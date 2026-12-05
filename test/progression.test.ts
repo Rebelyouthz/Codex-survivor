@@ -1,0 +1,181 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { BUILDINGS, Progression, type Building } from '../src/progression.ts'
+
+function complete(game: Progression, building: Building) {
+  while (!game.buildInfo(building).completed) {
+    assert.equal(game.build(building), true)
+  }
+}
+
+function supply(game: Progression) {
+  for (const resource of ['wood', 'stone', 'ore', 'scrap', 'essence'] as const) {
+    assert.equal(game.gather(resource, 500), true)
+  }
+}
+
+test('hideout starts empty and a dependent building requires a commissioned prerequisite', () => {
+  const game = new Progression()
+  assert.equal(game.state.buildings.hearth, 0)
+  assert.equal(game.state.resources.wood, 0)
+  supply(game)
+  assert.equal(game.build('forge'), false)
+  assert.equal(game.build('hearth'), true)
+  assert.equal(game.build('forge'), false)
+  complete(game, 'hearth')
+  assert.equal(game.state.buildings.hearth, BUILDINGS.hearth.phases.length)
+  assert.equal(game.build('forge'), true)
+})
+
+test('construction refuses a phase if resources are missing', () => {
+  const game = new Progression()
+  assert.equal(game.build('hearth'), true)
+  const before = game.state
+  assert.equal(game.build('hearth'), false)
+  assert.equal(game.state, before)
+})
+
+test('a failed save leaves the previous snapshot and inventory intact', () => {
+  const game = new Progression(undefined, () => { throw new Error('Storage unavailable') })
+  assert.throws(() => game.gather('wood', 5), /Storage unavailable/)
+  assert.equal(game.state.resources.wood, 0)
+})
+
+test('normalization preserves valid values and rejects malformed persisted data', () => {
+  const game = new Progression({
+    resources: { wood: 12, stone: -15, ore: 'bad' },
+    buildings: { hearth: 900 },
+    milestones: [1, 1, 3, 10],
+    hero: { attributes: { strength: 2, precision: null } },
+  })
+  assert.equal(game.state.resources.wood, 12)
+  assert.equal(game.state.resources.stone, 0)
+  assert.equal(game.state.resources.ore, 0)
+  assert.equal(game.state.buildings.hearth, BUILDINGS.hearth.phases.length)
+  assert.equal(game.state.hero.attributes.strength, 2)
+  assert.equal(game.state.hero.attributes.precision, 0)
+  assert.deepEqual(game.state.milestones, [1, 10])
+})
+
+test('death preserves XP and secured loot while a run ID is credited once', () => {
+  const game = new Progression()
+  const run = { id: 'run-1', outcome: 'death' as const, xp: 120, loot: { ore: 8 }, secured: { ore: 2 } }
+  assert.equal(game.finishRun(run), true)
+  assert.equal(game.state.stats.deaths, 1)
+  assert.equal(game.state.resources.ore, 2)
+  assert.equal(game.state.hero.level, 2)
+  assert.equal(game.spendAttribute('strength'), true)
+  assert.equal(game.state.hero.attributes.strength, 1)
+  assert.equal(game.learnSkill('dash'), true)
+  assert.equal(game.learnSkill('dash'), false)
+  assert.equal(game.finishRun(run), false)
+  assert.equal(game.state.stats.deaths, 1)
+})
+
+test('endless milestones pay once, including minute 11 and onward', () => {
+  const game = new Progression()
+  assert.equal(game.awardMilestone(3), false)
+  assert.equal(game.awardMilestone(1), true)
+  const reloaded = new Progression(game.state)
+  assert.equal(reloaded.awardMilestone(1), false)
+  assert.equal(reloaded.awardMilestone(11), true)
+  assert.deepEqual(reloaded.state.milestones, [1, 11])
+})
+
+test('forge keeps weapon, rune level, rarity and tier as distinct equipment properties', () => {
+  const game = new Progression()
+  supply(game)
+  assert.equal(game.forge('katana'), false)
+  complete(game, 'hearth')
+  complete(game, 'forge')
+  assert.equal(game.forge('katana'), true)
+  assert.equal(game.forge('katana'), true)
+  const [base, duplicate] = game.state.inventory.items.filter(item => item.kind === 'katana')
+  assert.equal(game.upgradeItem(base.id), true)
+  assert.equal(game.mergeItems(base.id, duplicate.id), true)
+  assert.equal(game.equip(base.id), true)
+  assert.equal(game.forge('ember-rune'), true)
+  const rune = game.state.inventory.items.find(item => item.kind === 'ember-rune')!
+  assert.equal(game.socketRune(base.id, rune.id), true)
+  assert.equal(game.salvageItem(rune.id), false)
+  const item = game.state.inventory.items.find(item => item.id === base.id)!
+  assert.equal(item.level, 2)
+  assert.equal(item.rarity, 'Uncommon')
+  assert.equal(item.tier, 1)
+  assert.equal(item.runeId, rune.id)
+  assert.equal(game.state.inventory.equipped.melee, base.id)
+})
+
+test('pet progression persists and forbids simultaneous expedition and patrol', () => {
+  const game = new Progression()
+  supply(game)
+  complete(game, 'hearth')
+  complete(game, 'hatchery')
+  assert.equal(game.findEgg('mossling'), true)
+  const id = game.state.pets[0].id
+  assert.equal(game.petCare(id), true)
+  assert.equal(game.state.pets[0].stage, 'juvenile')
+  assert.equal(game.petCare(id), true)
+  assert.equal(game.assignPet(id, 'expedition'), true)
+  assert.equal(game.findEgg('mossling'), true)
+  const second = game.state.pets[1].id
+  assert.equal(game.petCare(second), true)
+  assert.equal(game.petCare(second), true)
+  assert.equal(game.assignPet(second, 'expedition'), false)
+  assert.equal(game.assignPet(second, 'patrol'), true)
+  assert.equal(game.breedPets(id, second), false)
+  assert.equal(game.finishRun({ outcome: 'death', xp: 0 }), true)
+  assert.equal(game.state.pets[0].assignment, 'home')
+  assert.equal(game.assignPet(second, 'home'), true)
+  assert.equal(game.breedPets(id, second), true)
+  assert.equal(new Progression(game.state).state.pets[2].stage, 'egg')
+})
+
+test('trading stock requires the completed shop and debits scrap once', () => {
+  const game = new Progression()
+  supply(game)
+  assert.equal(game.trade('wood-bundle'), false)
+  complete(game, 'hearth')
+  complete(game, 'stash')
+  complete(game, 'shop')
+  const before = game.state.resources
+  assert.equal(game.trade('wood-bundle'), true)
+  assert.equal(game.state.resources.wood, before.wood + 5)
+  assert.equal(game.state.resources.scrap, before.scrap - 3)
+})
+
+test('installed implants persist and cannot be purchased twice', () => {
+  const game = new Progression()
+  supply(game)
+  assert.equal(game.installImplant('hydraulic-legs'), false)
+  complete(game, 'hearth')
+  complete(game, 'forge')
+  complete(game, 'questboard')
+  complete(game, 'ripperdoc')
+  assert.equal(game.installImplant('hydraulic-legs'), true)
+  const reloaded = new Progression(game.state)
+  assert.deepEqual(reloaded.state.hero.implants, ['hydraulic-legs'])
+  assert.equal(reloaded.installImplant('hydraulic-legs'), false)
+})
+
+test('victories unlock the next expedition once and reject progression through a locked stage', () => {
+  const game = new Progression()
+  assert.equal(game.state.unlockedStage, 1)
+  assert.equal(game.finishRun({ stage: 2, outcome: 'victory', xp: 0 }), false)
+  assert.equal(game.finishRun({ stage: 1, outcome: 'death', xp: 0 }), true)
+  assert.equal(game.state.unlockedStage, 1)
+  assert.equal(game.finishRun({ stage: 1, outcome: 'victory', xp: 0 }), true)
+  assert.equal(game.state.unlockedStage, 2)
+  assert.equal(game.finishRun({ stage: 2, outcome: 'victory', xp: 0 }), true)
+  assert.equal(game.finishRun({ stage: 3, outcome: 'victory', xp: 0 }), true)
+  assert.equal(new Progression(game.state).state.unlockedStage, 3)
+})
+
+test('personal cabin requires the hearth and is directly buildable', () => {
+  const game = new Progression()
+  supply(game)
+  assert.equal(game.build('home'), false)
+  complete(game, 'hearth')
+  complete(game, 'home')
+  assert.equal(game.buildInfo('home').completed, true)
+})

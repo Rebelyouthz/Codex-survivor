@@ -1,0 +1,630 @@
+const RESOURCES = ['wood', 'stone', 'ore', 'scrap', 'essence'] as const
+const ATTRIBUTES = ['strength', 'agility', 'vitality', 'precision'] as const
+export const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Relic', 'Mythical'] as const
+const EQUIPMENT_SLOTS = ['melee', 'ranged', 'armor'] as const
+const MOD_SLOTS = ['sight', 'magazine', 'barrel', 'wrap'] as const
+const PET_SPECIES = ['mossling', 'sparkwing'] as const
+const PET_STAGES = ['egg', 'juvenile', 'adult'] as const
+const PET_ASSIGNMENTS = ['home', 'expedition', 'patrol'] as const
+const MAX_QUANTITY = 1_000_000_000
+
+export type Resource = typeof RESOURCES[number]
+export type Attribute = typeof ATTRIBUTES[number]
+export type Rarity = typeof RARITIES[number]
+export type EquipmentSlot = typeof EQUIPMENT_SLOTS[number]
+type ModSlot = typeof MOD_SLOTS[number]
+export type PetSpecies = typeof PET_SPECIES[number]
+export type PetAssignment = typeof PET_ASSIGNMENTS[number]
+type Supply = Partial<Record<Resource, number>>
+
+export type Building = 'hearth' | 'forge' | 'shop' | 'questboard' | 'stash' | 'hatchery' | 'ripperdoc' | 'home'
+type BuildingPhase = { label: string; cost: Supply }
+type BuildingSpec = { label: string; requires: Building[]; phases: BuildingPhase[] }
+
+export const BUILDINGS: Record<Building, BuildingSpec> = {
+  hearth: {
+    label: 'Härd', requires: [], phases: [
+      { label: 'Röj gläntan', cost: {} },
+      { label: 'Lägg stenringen', cost: { stone: 3 } },
+      { label: 'Tänd elden', cost: { wood: 3 } },
+    ],
+  },
+  home: {
+    label: 'Stuga', requires: ['hearth'], phases: [
+      { label: 'Lägg grunden', cost: { stone: 5 } },
+      { label: 'Sätt syllar och res reglarna', cost: { wood: 8 } },
+      { label: 'Spika väggar, golv och tak', cost: { wood: 8, scrap: 2 } },
+      { label: 'Möblera stugan', cost: { wood: 3 } },
+    ],
+  },
+  forge: {
+    label: 'Smedja', requires: ['hearth'], phases: [
+      { label: 'Lägg grunden', cost: { stone: 5 } },
+      { label: 'Res reglarna', cost: { wood: 6 } },
+      { label: 'Lägg taket', cost: { wood: 4 } },
+      { label: 'Montera ässjan', cost: { stone: 3, ore: 3 } },
+    ],
+  },
+  shop: {
+    label: 'Handelsbod', requires: ['hearth', 'stash'], phases: [
+      { label: 'Lägg golvet', cost: { wood: 5, stone: 2 } },
+      { label: 'Res väggar och tak', cost: { wood: 6 } },
+      { label: 'Montera disken', cost: { wood: 3, scrap: 2 } },
+    ],
+  },
+  questboard: {
+    label: 'Missionshus', requires: ['hearth'], phases: [
+      { label: 'Lägg grunden', cost: { stone: 3 } },
+      { label: 'Res stommen', cost: { wood: 5 } },
+      { label: 'Häng upp uppdragstavlan', cost: { wood: 2, scrap: 1 } },
+    ],
+  },
+  stash: {
+    label: 'Förråd', requires: ['hearth'], phases: [
+      { label: 'Lägg golvet', cost: { stone: 3 } },
+      { label: 'Res väggar och tak', cost: { wood: 5 } },
+      { label: 'Montera lådorna', cost: { wood: 3 } },
+    ],
+  },
+  hatchery: {
+    label: 'Kläckeri', requires: ['hearth'], phases: [
+      { label: 'Röj och hägna in', cost: { wood: 5 } },
+      { label: 'Bygg ett skydd', cost: { wood: 4, stone: 2 } },
+      { label: 'Montera kuvösen', cost: { scrap: 4, essence: 2 } },
+    ],
+  },
+  ripperdoc: {
+    label: 'Implantatklinik', requires: ['forge', 'questboard'], phases: [
+      { label: 'Lägg grunden', cost: { stone: 5 } },
+      { label: 'Res väggar och tak', cost: { wood: 6, scrap: 3 } },
+      { label: 'Starta klinikens system', cost: { ore: 6, essence: 4 } },
+    ],
+  },
+}
+
+export type Skill = 'dash' | 'counter' | 'dual-wield' | 'finisher'
+export const SKILLS: Record<Skill, { label: string; cost: number; requires: Skill[] }> = {
+  dash: { label: 'Kedjedash', cost: 1, requires: [] },
+  counter: { label: 'Kontring', cost: 1, requires: [] },
+  'dual-wield': { label: 'Dubbla pistoler', cost: 2, requires: ['dash'] },
+  finisher: { label: 'Luftavslut', cost: 2, requires: ['counter'] },
+}
+
+export type ShopOffer = 'wood-bundle' | 'stone-bundle' | 'ore-bundle'
+export const SHOP_OFFERS: Record<ShopOffer, { label: string; cost: Supply; gain: Supply }> = {
+  'wood-bundle': { label: 'Virke', cost: { scrap: 3 }, gain: { wood: 5 } },
+  'stone-bundle': { label: 'Byggsten', cost: { scrap: 3 }, gain: { stone: 5 } },
+  'ore-bundle': { label: 'Smältmalm', cost: { scrap: 5 }, gain: { ore: 3 } },
+}
+
+export type Implant = 'hydraulic-legs' | 'infrared-optics' | 'titan-frame' | 'neural-link'
+export const IMPLANTS: Record<Implant, { label: string; description: string; cost: Supply }> = {
+  'hydraulic-legs': { label: 'Hydrauliska ben', description: 'Ökad rörelsehastighet.', cost: { ore: 4, scrap: 6 } },
+  'infrared-optics': { label: 'Infraröd optik', description: 'Förstärkta distansträffar.', cost: { scrap: 5, essence: 3 } },
+  'titan-frame': { label: 'Titanskelett', description: 'Ökad maximal hälsa.', cost: { ore: 8, scrap: 3 } },
+  'neural-link': { label: 'Neurolänk', description: 'Snabbare återhämtning för specialförmågor.', cost: { scrap: 7, essence: 6 } },
+}
+
+export type ItemKind =
+  | 'katana' | 'pistol' | 'shotgun' | 'machinegun' | 'launcher' | 'armor'
+  | 'ember-rune' | 'frost-rune' | 'optic' | 'magazine' | 'barrel' | 'wrap'
+
+type ItemSpec = { label: string; slot: EquipmentSlot | ModSlot | 'rune'; cost: Supply; mods?: ModSlot[] }
+export const ITEMS: Record<ItemKind, ItemSpec> = {
+  katana: { label: 'Katana', slot: 'melee', cost: { ore: 3, wood: 1 }, mods: ['wrap'] },
+  pistol: { label: 'Pistol', slot: 'ranged', cost: { ore: 2, scrap: 2 }, mods: ['sight', 'magazine', 'barrel'] },
+  shotgun: { label: 'Hagelgevär', slot: 'ranged', cost: { ore: 4, scrap: 3 }, mods: ['sight', 'magazine', 'barrel'] },
+  machinegun: { label: 'Kulspruta', slot: 'ranged', cost: { ore: 6, scrap: 6 }, mods: ['sight', 'magazine', 'barrel'] },
+  launcher: { label: 'Raketkastare', slot: 'ranged', cost: { ore: 9, scrap: 6 }, mods: ['sight', 'barrel'] },
+  armor: { label: 'Skyddsväst', slot: 'armor', cost: { ore: 2, scrap: 3 } },
+  'ember-rune': { label: 'Glödruna', slot: 'rune', cost: { essence: 3, stone: 1 } },
+  'frost-rune': { label: 'Frostruna', slot: 'rune', cost: { essence: 3, stone: 1 } },
+  optic: { label: 'Reflexsikte', slot: 'sight', cost: { scrap: 3, essence: 1 } },
+  magazine: { label: 'Större magasin', slot: 'magazine', cost: { ore: 2, scrap: 2 } },
+  barrel: { label: 'Precisionspipa', slot: 'barrel', cost: { ore: 3, scrap: 1 } },
+  wrap: { label: 'Handtagslindning', slot: 'wrap', cost: { wood: 1, scrap: 2 } },
+}
+
+export type Item = {
+  id: string
+  kind: ItemKind
+  level: number
+  rarity: Rarity
+  tier: number
+  runeId?: string
+  mods: Partial<Record<ModSlot, string>>
+}
+
+export type Pet = {
+  id: string
+  species: PetSpecies
+  stage: typeof PET_STAGES[number]
+  assignment: PetAssignment
+}
+
+export type ProgressionState = {
+  version: 1
+  unlockedStage: number
+  resources: Record<Resource, number>
+  buildings: Record<Building, number>
+  hero: {
+    level: number
+    xp: number
+    rarity: Rarity
+    attributePoints: number
+    skillPoints: number
+    attributes: Record<Attribute, number>
+    skills: Skill[]
+    implants: Implant[]
+  }
+  inventory: { items: Item[]; equipped: Partial<Record<EquipmentSlot, string>> }
+  pets: Pet[]
+  milestones: number[]
+  stats: { deaths: number; extractions: number; victories: number }
+  completedRuns: string[]
+  nextId: number
+}
+
+export type RunResult = {
+  id?: string
+  stage?: number
+  outcome: 'death' | 'extract' | 'victory'
+  xp: number
+  loot?: Supply
+  secured?: Supply
+}
+
+function count(value: unknown, limit = MAX_QUANTITY): number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? Math.min(value, limit) : 0
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : {}
+}
+
+function list(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : []
+}
+
+function isOneOf<T extends string>(choices: readonly T[], value: unknown): value is T {
+  return typeof value === 'string' && choices.some(choice => choice === value)
+}
+
+function hasKey<K extends string>(table: Record<K, unknown>, key: unknown): key is K {
+  return typeof key === 'string' && Object.hasOwn(table, key)
+}
+
+function keyed<K extends string, V>(keys: readonly K[], value: (key: K) => V): Record<K, V> {
+  return Object.fromEntries(keys.map(key => [key, value(key)])) as Record<K, V>
+}
+
+const BUILDING_IDS = Object.keys(BUILDINGS) as Building[]
+
+function isMilestone(minute: unknown): minute is number {
+  return count(minute) === minute && ((minute as number) >= 10 || [1, 2, 4, 5, 7].includes(minute as number))
+}
+
+function levelAt(xp: number) {
+  return 1 + Math.floor((Math.sqrt(1 + xp / 12.5) - 1) / 2)
+}
+
+function normalizeItems(raw: unknown) {
+  const items = new Map<string, Item>()
+  const possibleLinks = new Map<string, Record<string, unknown>>()
+  for (const candidate of list(raw)) {
+    const item = record(candidate)
+    if (typeof item.id !== 'string' || !item.id || !hasKey(ITEMS, item.kind) || items.has(item.id)) continue
+    const tier = count(item.tier, 5) || 1
+    items.set(item.id, {
+      id: item.id,
+      kind: item.kind,
+      level: count(item.level, tier * 3) || 1,
+      rarity: isOneOf(RARITIES, item.rarity) ? item.rarity : 'Common',
+      tier,
+      mods: {},
+    })
+    possibleLinks.set(item.id, item)
+  }
+
+  const mounted = new Set<string>()
+  for (const item of items.values()) {
+    const spec = ITEMS[item.kind]
+    if (!isOneOf(EQUIPMENT_SLOTS, spec.slot)) continue
+    const rawItem = possibleLinks.get(item.id)!
+    const rune = typeof rawItem.runeId === 'string' ? items.get(rawItem.runeId) : undefined
+    if (rune && ITEMS[rune.kind].slot === 'rune' && !mounted.has(rune.id)) {
+      item.runeId = rune.id
+      mounted.add(rune.id)
+    }
+    const rawMods = record(rawItem.mods)
+    for (const slot of spec.mods ?? []) {
+      const id = rawMods[slot]
+      const mod = typeof id === 'string' ? items.get(id) : undefined
+      if (mod && ITEMS[mod.kind].slot === slot && !mounted.has(mod.id)) {
+        item.mods[slot] = mod.id
+        mounted.add(mod.id)
+      }
+    }
+  }
+  return items
+}
+
+export function normalizeSave(raw: unknown): ProgressionState {
+  const saved = record(raw)
+  const resources = record(saved.resources)
+  const buildings = record(saved.buildings)
+  const hero = record(saved.hero)
+  const attributes = record(hero.attributes)
+  const inventory = record(saved.inventory)
+  const equipment = record(inventory.equipped)
+  const stats = record(saved.stats)
+  const items = normalizeItems(inventory.items)
+  const equipped: ProgressionState['inventory']['equipped'] = {}
+  for (const slot of EQUIPMENT_SLOTS) {
+    const id = equipment[slot]
+    const item = typeof id === 'string' ? items.get(id) : undefined
+    if (item && ITEMS[item.kind].slot === slot) equipped[slot] = item.id
+  }
+
+  const pets = new Map<string, Pet>()
+  let hasExpeditionPet = false
+  for (const candidate of list(saved.pets)) {
+    const pet = record(candidate)
+    if (typeof pet.id !== 'string' || !pet.id || pets.has(pet.id) || !isOneOf(PET_SPECIES, pet.species)) continue
+    const stage = isOneOf(PET_STAGES, pet.stage) ? pet.stage : 'egg'
+    let assignment = isOneOf(PET_ASSIGNMENTS, pet.assignment) && stage === 'adult' ? pet.assignment : 'home'
+    if (assignment === 'expedition') {
+      if (hasExpeditionPet) assignment = 'home'
+      hasExpeditionPet = true
+    }
+    pets.set(pet.id, { id: pet.id, species: pet.species, stage, assignment })
+  }
+
+  const xp = count(hero.xp)
+  return {
+    version: 1,
+    unlockedStage: count(saved.unlockedStage, 3) || 1,
+    resources: keyed(RESOURCES, resource => count(resources[resource])),
+    buildings: keyed(BUILDING_IDS, building => count(buildings[building], BUILDINGS[building].phases.length)),
+    hero: {
+      level: levelAt(xp),
+      xp,
+      rarity: isOneOf(RARITIES, hero.rarity) ? hero.rarity : 'Common',
+      attributePoints: count(hero.attributePoints),
+      skillPoints: count(hero.skillPoints),
+      attributes: keyed(ATTRIBUTES, attribute => count(attributes[attribute])),
+      skills: [...new Set(list(hero.skills).filter((skill): skill is Skill => hasKey(SKILLS, skill)))],
+      implants: [...new Set(list(hero.implants).filter((implant): implant is Implant => hasKey(IMPLANTS, implant)))],
+    },
+    inventory: { items: [...items.values()], equipped },
+    pets: [...pets.values()],
+    milestones: [...new Set(list(saved.milestones).filter(isMilestone))].sort((a, b) => a - b),
+    stats: { deaths: count(stats.deaths), extractions: count(stats.extractions), victories: count(stats.victories) },
+    completedRuns: [...new Set(list(saved.completedRuns).filter((id): id is string => typeof id === 'string' && id.length > 0))],
+    nextId: count(saved.nextId) || 1,
+  }
+}
+
+function freezeSnapshot<T>(value: T): T {
+  if (typeof value !== 'object' || value === null) return value
+  for (const nested of Object.values(value)) freezeSnapshot(nested)
+  return Object.freeze(value)
+}
+
+function addStock(state: ProgressionState, supplied: Supply = {}) {
+  for (const resource of RESOURCES) state.resources[resource] = count(state.resources[resource] + count(supplied[resource]))
+}
+
+function pay(state: ProgressionState, cost: Supply) {
+  if (RESOURCES.some(resource => state.resources[resource] < (cost[resource] ?? 0))) return false
+  for (const resource of RESOURCES) state.resources[resource] -= cost[resource] ?? 0
+  return true
+}
+
+function isComplete(state: ProgressionState, id: Building) {
+  return state.buildings[id] === BUILDINGS[id].phases.length
+}
+
+function isMounted(state: ProgressionState, id: string) {
+  return state.inventory.items.some(item => item.runeId === id || Object.values(item.mods).includes(id))
+}
+
+function nextId(state: ProgressionState, prefix: string) {
+  let id: string
+  do {
+    id = prefix + state.nextId++
+  } while (state.inventory.items.some(item => item.id === id) || state.pets.some(pet => pet.id === id))
+  return id
+}
+
+export class Progression {
+  #state: ProgressionState
+  #save?: (state: ProgressionState) => void
+  #committing = false
+
+  constructor(raw?: unknown, save?: (state: ProgressionState) => void) {
+    this.#state = freezeSnapshot(normalizeSave(raw))
+    this.#save = save
+  }
+
+  get state() {
+    return this.#state
+  }
+
+  #change(change: (draft: ProgressionState) => boolean) {
+    if (this.#committing) return false
+    const draft = structuredClone(this.#state)
+    if (!change(draft)) return false
+    this.#committing = true
+    try {
+      const snapshot = freezeSnapshot(draft)
+      this.#save?.(snapshot)
+      this.#state = snapshot
+      return true
+    } finally {
+      this.#committing = false
+    }
+  }
+
+  gather(resource: Resource, amount = 1) {
+    if (!isOneOf(RESOURCES, resource) || count(amount) === 0) return false
+    return this.#change(state => {
+      addStock(state, { [resource]: amount })
+      return true
+    })
+  }
+
+  buildInfo(id: Building) {
+    const spec = BUILDINGS[id]
+    const phase = this.#state.buildings[id]
+    const nextPhase = spec.phases[phase]
+    return {
+      label: spec.label,
+      phase,
+      completed: !nextPhase,
+      next: nextPhase?.label ?? null,
+      cost: { ...nextPhase?.cost },
+      blockedBy: spec.requires.filter(requirement => !isComplete(this.#state, requirement)),
+    }
+  }
+
+  build(id: Building) {
+    if (!hasKey(BUILDINGS, id)) return false
+    const info = this.buildInfo(id)
+    if (info.completed || info.blockedBy.length) return false
+    return this.#change(state => {
+      if (!pay(state, info.cost)) return false
+      state.buildings[id]++
+      return true
+    })
+  }
+
+  finishRun(result: RunResult) {
+    if (!['death', 'extract', 'victory'].includes(result.outcome)) return false
+    if (result.id && this.#state.completedRuns.includes(result.id)) return false
+    const stage = result.stage ?? 1
+    if (!Number.isInteger(stage) || stage < 1 || stage > this.#state.unlockedStage) return false
+    return this.#change(state => {
+      if (result.id) state.completedRuns.push(result.id)
+      const stat = result.outcome === 'death' ? 'deaths' : result.outcome === 'extract' ? 'extractions' : 'victories'
+      state.stats[stat]++
+      if (result.outcome === 'victory') state.unlockedStage = Math.max(state.unlockedStage, Math.min(3, stage + 1))
+      addStock(state, result.secured)
+      if (result.outcome !== 'death') addStock(state, result.loot)
+      state.hero.xp = count(state.hero.xp + count(result.xp))
+      const newLevel = levelAt(state.hero.xp)
+      const gained = newLevel - state.hero.level
+      state.hero.level = newLevel
+      state.hero.attributePoints = count(state.hero.attributePoints + gained)
+      state.hero.skillPoints = count(state.hero.skillPoints + gained)
+      for (const pet of state.pets) {
+        if (pet.assignment === 'expedition') pet.assignment = 'home'
+      }
+      return true
+    })
+  }
+
+  awardMilestone(minute: number) {
+    if (!isMilestone(minute) || this.#state.milestones.includes(minute)) return false
+    return this.#change(state => {
+      state.milestones.push(minute)
+      state.milestones.sort((a, b) => a - b)
+      addStock(state, { essence: Math.min(minute, 10) })
+      return true
+    })
+  }
+
+  spendAttribute(attribute: Attribute) {
+    if (!isOneOf(ATTRIBUTES, attribute) || !this.#state.hero.attributePoints) return false
+    return this.#change(state => {
+      state.hero.attributePoints--
+      state.hero.attributes[attribute]++
+      return true
+    })
+  }
+
+  learnSkill(id: Skill) {
+    if (!hasKey(SKILLS, id)) return false
+    const skill = SKILLS[id]
+    const hero = this.#state.hero
+    if (hero.skills.includes(id) || hero.skillPoints < skill.cost) return false
+    if (skill.requires.some(requirement => !hero.skills.includes(requirement))) return false
+    return this.#change(state => {
+      state.hero.skillPoints -= skill.cost
+      state.hero.skills.push(id)
+      return true
+    })
+  }
+
+  ascendHero() {
+    return this.#change(state => {
+      const rank = RARITIES.indexOf(state.hero.rarity) + 1
+      if (rank >= RARITIES.length || state.hero.level < (rank + 1) * 2) return false
+      if (!pay(state, { essence: rank * 4 })) return false
+      state.hero.rarity = RARITIES[rank]
+      return true
+    })
+  }
+
+  trade(id: ShopOffer) {
+    if (!hasKey(SHOP_OFFERS, id) || !isComplete(this.#state, 'shop')) return false
+    return this.#change(state => {
+      const offer = SHOP_OFFERS[id]
+      if (!pay(state, offer.cost)) return false
+      addStock(state, offer.gain)
+      return true
+    })
+  }
+
+  installImplant(id: Implant) {
+    if (!hasKey(IMPLANTS, id) || !isComplete(this.#state, 'ripperdoc')) return false
+    if (this.#state.hero.implants.includes(id)) return false
+    return this.#change(state => {
+      if (!pay(state, IMPLANTS[id].cost)) return false
+      state.hero.implants.push(id)
+      return true
+    })
+  }
+
+  forge(kind: ItemKind) {
+    if (!hasKey(ITEMS, kind) || !isComplete(this.#state, 'forge')) return false
+    return this.#change(state => {
+      if (!pay(state, ITEMS[kind].cost)) return false
+      state.inventory.items.push({ id: nextId(state, 'item-'), kind, level: 1, rarity: 'Common', tier: 1, mods: {} })
+      return true
+    })
+  }
+
+  equip(id: string) {
+    return this.#change(state => {
+      const item = state.inventory.items.find(entry => entry.id === id)
+      if (!item) return false
+      const slot = ITEMS[item.kind].slot
+      if (!isOneOf(EQUIPMENT_SLOTS, slot)) return false
+      state.inventory.equipped[slot] = id
+      return true
+    })
+  }
+
+  upgradeItem(id: string) {
+    return this.#change(state => {
+      if (!isComplete(state, 'forge')) return false
+      const item = state.inventory.items.find(entry => entry.id === id)
+      if (!item || item.level >= item.tier * 3 || !pay(state, { scrap: item.level + 1 })) return false
+      item.level++
+      return true
+    })
+  }
+
+  ascendItem(id: string) {
+    return this.#change(state => {
+      if (!isComplete(state, 'forge')) return false
+      const item = state.inventory.items.find(entry => entry.id === id)
+      if (!item || item.tier >= 5 || item.level < item.tier * 3) return false
+      if (!pay(state, { ore: item.tier * 3, essence: item.tier * 2 })) return false
+      item.tier++
+      return true
+    })
+  }
+
+  mergeItems(baseId: string, donorId: string) {
+    if (baseId === donorId) return false
+    return this.#change(state => {
+      if (!isComplete(state, 'forge') || isMounted(state, donorId)) return false
+      if (Object.values(state.inventory.equipped).includes(donorId)) return false
+      const base = state.inventory.items.find(item => item.id === baseId)
+      const donor = state.inventory.items.find(item => item.id === donorId)
+      if (!base || !donor || base.kind !== donor.kind || base.tier !== donor.tier || base.rarity !== donor.rarity) return false
+      const rarity = RARITIES[RARITIES.indexOf(base.rarity) + 1]
+      if (!rarity) return false
+      base.rarity = rarity
+      base.level = Math.max(base.level, donor.level)
+      state.inventory.items = state.inventory.items.filter(item => item.id !== donorId)
+      return true
+    })
+  }
+
+  salvageItem(id: string) {
+    return this.#change(state => {
+      if (!isComplete(state, 'forge') || isMounted(state, id)) return false
+      if (Object.values(state.inventory.equipped).includes(id)) return false
+      const item = state.inventory.items.find(entry => entry.id === id)
+      if (!item) return false
+      state.inventory.items = state.inventory.items.filter(entry => entry.id !== id)
+      addStock(state, { scrap: item.tier + item.level - 1 })
+      return true
+    })
+  }
+
+  socketRune(baseId: string, runeId?: string) {
+    return this.#change(state => {
+      if (!isComplete(state, 'forge')) return false
+      const base = state.inventory.items.find(item => item.id === baseId)
+      if (!base || !isOneOf(EQUIPMENT_SLOTS, ITEMS[base.kind].slot)) return false
+      if (runeId === undefined) {
+        delete base.runeId
+        return true
+      }
+      const rune = state.inventory.items.find(item => item.id === runeId)
+      if (!rune || ITEMS[rune.kind].slot !== 'rune' || isMounted(state, runeId)) return false
+      base.runeId = runeId
+      return true
+    })
+  }
+
+  attachMod(baseId: string, slot: ModSlot, modId?: string) {
+    return this.#change(state => {
+      if (!isComplete(state, 'forge')) return false
+      const base = state.inventory.items.find(item => item.id === baseId)
+      if (!base || !ITEMS[base.kind].mods?.includes(slot)) return false
+      if (modId === undefined) {
+        delete base.mods[slot]
+        return true
+      }
+      const mod = state.inventory.items.find(item => item.id === modId)
+      if (!mod || ITEMS[mod.kind].slot !== slot || isMounted(state, modId)) return false
+      base.mods[slot] = modId
+      return true
+    })
+  }
+
+  findEgg(species: PetSpecies) {
+    if (!isOneOf(PET_SPECIES, species)) return false
+    return this.#change(state => {
+      if (!isComplete(state, 'hatchery') || !pay(state, { essence: 1 })) return false
+      state.pets.push({ id: nextId(state, 'pet-'), species, stage: 'egg', assignment: 'home' })
+      return true
+    })
+  }
+
+  petCare(id: string) {
+    return this.#change(state => {
+      const pet = state.pets.find(entry => entry.id === id)
+      if (!pet || pet.assignment !== 'home' || pet.stage === 'adult' || !pay(state, { essence: 1 })) return false
+      pet.stage = pet.stage === 'egg' ? 'juvenile' : 'adult'
+      return true
+    })
+  }
+
+  assignPet(id: string, assignment: PetAssignment) {
+    if (!isOneOf(PET_ASSIGNMENTS, assignment)) return false
+    return this.#change(state => {
+      const pet = state.pets.find(entry => entry.id === id)
+      if (!pet || pet.stage !== 'adult') return false
+      if (assignment === 'expedition' && state.pets.some(entry => entry.id !== id && entry.assignment === 'expedition')) return false
+      pet.assignment = assignment
+      return true
+    })
+  }
+
+  breedPets(firstId: string, secondId: string) {
+    if (firstId === secondId) return false
+    return this.#change(state => {
+      const parents = state.pets.filter(pet => pet.id === firstId || pet.id === secondId)
+      if (parents.length !== 2 || parents.some(pet => pet.stage !== 'adult' || pet.assignment !== 'home')) return false
+      if (parents[0].species !== parents[1].species || !pay(state, { essence: 3 })) return false
+      state.pets.push({ id: nextId(state, 'pet-'), species: parents[0].species, stage: 'egg', assignment: 'home' })
+      return true
+    })
+  }
+}

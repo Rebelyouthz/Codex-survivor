@@ -1,0 +1,709 @@
+import * as THREE from 'three'
+
+export type Biome = 'salisbury' | 'gobekli' | 'antarctica' | 'hideout' | 'desert' | 'hollow'
+
+interface Theme {
+  sky: number
+  ground: number
+  stone: number
+  forest: number
+  glow: number
+  sun: number
+  fill: number
+  fog: number
+}
+
+const themes: Record<Biome, Theme> = {
+  salisbury: {sky: 0x112725, ground: 0x405345, stone: 0x879287, forest: 0x36554a, glow: 0x88ffe0, sun: 0xaff2db, fill: 0xb5c6c6, fog: 0.022},
+  gobekli: {sky: 0x32271f, ground: 0x725743, stone: 0x9e8a68, forest: 0x53472a, glow: 0xffc882, sun: 0xffd0a6, fill: 0xbeb0a4, fog: 0.020},
+  desert: {sky: 0x311a2c, ground: 0x6a3b46, stone: 0xa17071, forest: 0x4a2d4d, glow: 0xffaaa3, sun: 0xffbc8e, fill: 0xb8a5da, fog: 0.022},
+  antarctica: {sky: 0x122432, ground: 0x628a93, stone: 0x667680, forest: 0x355d70, glow: 0x9af5ff, sun: 0xd5efff, fill: 0x9cc8ff, fog: 0.020},
+  hollow: {sky: 0x101326, ground: 0x35384f, stone: 0x525274, forest: 0x353359, glow: 0xad9bff, sun: 0x9abafe, fill: 0xa491e8, fog: 0.022},
+  hideout: {sky: 0x253734, ground: 0x526045, stone: 0x6e7464, forest: 0x364c30, glow: 0xf6bf81, sun: 0xffd591, fill: 0xa8cacc, fog: 0.019},
+}
+
+function randomStream(seed: number) {
+  let state = seed >>> 0
+  return () => {
+    state = Math.imul(1664525, state) + 1013904223 >>> 0
+    return state / 4294967296
+  }
+}
+
+function terrainHeight(x: number, z: number) {
+  const edge = THREE.MathUtils.smoothstep(Math.hypot(x, z), 13, 30)
+  return -0.035 + (Math.sin(x * 0.19) * 0.42 + Math.sin(z * 0.25 + x * 0.08) * 0.28 + Math.cos(x * 0.31 - z * 0.23) * 0.13) * edge
+}
+
+function roughStone(seed: number) {
+  const random = randomStream(seed)
+  const geometry = new THREE.BoxGeometry(1, 1, 1, 6, 8, 6)
+  const position = geometry.getAttribute('position')
+  const colors = new Float32Array(position.count * 3)
+  const phase = random() * 6
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i)
+    const y = position.getY(i)
+    const z = position.getZ(i)
+    const wave = Math.sin(x * 9 + y * 14 + z * 6 + phase)
+    const grain = Math.sin(x * 53 + y * 27 - z * 17 + phase)
+    const chamfer = Math.pow(Math.abs(x) * 2 * Math.abs(y) * 2 * Math.abs(z) * 2, 1.15) * 0.22
+    const irregularity = 1 - chamfer + wave * 0.048 + grain * 0.021
+    position.setXYZ(i, x * irregularity + 0.065 * y, y * irregularity + 0.024 * Math.cos(x * 10 + z * 6), z * irregularity - 0.075 * y)
+    const shade = 0.80 + 0.14 * wave + 0.09 * grain + y * 0.20
+    colors.set([shade * 0.97, shade, shade * 0.94], i * 3)
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+function terrainGrain(random: () => number) {
+  const size = 128
+  const pixels = new Uint8Array(size * size * 4)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / size * Math.PI * 2
+      const v = y / size * Math.PI * 2
+      const depth = Math.sin(u * 3 + v * 5 + Math.cos(v * 8)) * Math.cos(v * 9 - u * 7)
+      const brightness = 221 + depth * 20 - random() * 31
+      pixels.set([brightness, brightness, brightness, 255], (x + y * size) * 4)
+    }
+  }
+  const texture = new THREE.DataTexture(pixels, size, size)
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
+  texture.repeat.set(28, 28)
+  texture.magFilter = THREE.LinearFilter
+  texture.minFilter = THREE.LinearMipmapLinearFilter
+  texture.generateMipmaps = true
+  texture.needsUpdate = true
+  return texture
+}
+
+function groundMesh(theme: Theme, random: () => number) {
+  const geometry = new THREE.PlaneGeometry(150, 150, 170, 170)
+  geometry.rotateX(-Math.PI / 2)
+  const position = geometry.getAttribute('position')
+  const colors = new Float32Array(position.count * 3)
+  const base = new THREE.Color(theme.ground)
+  const moss = base.clone().multiplyScalar(1.28)
+  const dirt = base.clone().lerp(new THREE.Color(0x756557), 0.29)
+  const tint = new THREE.Color()
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i)
+    const z = position.getZ(i)
+    const distance = Math.hypot(x, z)
+    const field = Math.sin(x * 0.3 + z * 0.109) * Math.sin(z * 0.25 - x * 0.17)
+    const track = Math.max(0, 1 - Math.abs(x + Math.sin(z * 0.14) * 2.7) / 3.5) * 0.65
+    const ring = Math.max(0, 1 - Math.abs(distance - 10.1) / 1.95) * 0.45
+    tint.copy(base).lerp(moss, 0.43 + field * 0.34).lerp(dirt, Math.max(track, ring)).multiplyScalar(0.78 + random() * 0.29)
+    colors.set([tint.r, tint.g, tint.b], i * 3)
+    position.setY(i, terrainHeight(x, z))
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  geometry.computeVertexNormals()
+  const grain = terrainGrain(random)
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({vertexColors: true, map: grain, bumpMap: grain, bumpScale: 0.08, roughness: 0.97}))
+  mesh.receiveShadow = true
+  return mesh
+}
+
+function treeCanopy() {
+  const geometry = new THREE.IcosahedronGeometry(1, 1)
+  const position = geometry.getAttribute('position')
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i)
+    const y = position.getY(i)
+    const z = position.getZ(i)
+    const scale = 1 + Math.sin(x * 21 - z * 13 + y * 15) * 0.18
+    position.setXYZ(i, x * scale, y * scale, z * scale)
+  }
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+export class World {
+  private root = new THREE.Group()
+  private campStructures = new THREE.Group()
+  private capsule = new THREE.Group()
+  private construction: THREE.Group[] = []
+  private buildingProgress: Record<string, number> = {}
+  private time = 0
+  private water: THREE.ShaderMaterial[] = []
+  private emitters: Array<{light: THREE.PointLight, intensity: number, phase: number}> = []
+  private motes?: THREE.ShaderMaterial
+  private biome?: Biome
+  private readonly scene: THREE.Scene
+
+  constructor(scene: THREE.Scene) {
+    this.scene = scene
+    this.scene.add(this.root)
+    this.setBiome('salisbury')
+  }
+
+  setBiome(name: Biome, seed = 1933) {
+    if (this.biome === name && seed === this.root.userData.seed) return
+    this.clear()
+    this.biome = name
+    this.root.userData.seed = seed
+    const theme = themes[name]
+    const random = randomStream(seed)
+    this.scene.background = new THREE.Color(theme.sky)
+    this.scene.fog = new THREE.FogExp2(theme.sky, theme.fog)
+    this.root.add(new THREE.HemisphereLight(theme.fill, 0x23252c, 1.78))
+    const sunlight = new THREE.DirectionalLight(theme.sun, name === 'hideout' ? 2.55 : 2.1)
+    sunlight.position.set(-15, 23, -10)
+    sunlight.castShadow = true
+    sunlight.shadow.bias = -0.00029
+    sunlight.shadow.normalBias = 0.045
+    sunlight.shadow.radius = 3
+    sunlight.shadow.mapSize.set(1536, 1536)
+    Object.assign(sunlight.shadow.camera, {left: -26, right: 26, top: 26, bottom: -26, near: 0.5, far: 77})
+    const rim = new THREE.DirectionalLight(theme.glow, 0.45)
+    rim.position.set(13, 14, 17)
+    this.root.add(sunlight, sunlight.target, rim, groundMesh(theme, random))
+
+    if (name === 'salisbury') this.ring(theme, random)
+    else if (name === 'gobekli') this.pillars(theme, random)
+    else if (name === 'antarctica') this.station(theme, random)
+    else if (name === 'desert') this.pyramids(theme)
+    else if (name === 'hollow') this.crystals(theme, random)
+    else this.hideout(theme, random)
+
+    if (name === 'salisbury' || name === 'hideout') this.forest(theme, random, name === 'hideout')
+    this.groundCover(theme, random, name === 'salisbury' || name === 'hideout')
+    this.air(theme, random)
+  }
+
+  update(seconds: number) {
+    this.time = seconds
+    for (const material of this.water) material.uniforms.time.value = seconds
+    if (this.motes) this.motes.uniforms.time.value = seconds
+    for (const emitter of this.emitters) {
+      emitter.light.intensity = emitter.intensity * (0.86 + 0.10 * Math.sin(seconds * 4.37 + emitter.phase) + 0.04 * Math.sin(seconds * 13.97 + emitter.phase))
+    }
+    for (let i = this.construction.length - 1; i >= 0; i--) {
+      const group = this.construction[i]
+      const progress = THREE.MathUtils.smoothstep(seconds - group.userData.started, 0, 0.54)
+      group.position.y = (1 - progress) * 0.75
+      group.scale.y = 0.87 + progress * 0.13
+      if (progress === 1) this.construction.splice(i, 1)
+    }
+  }
+
+  setBuildings(buildings: Record<string, number>) {
+    if (this.biome !== 'hideout') return
+    const pads: Record<string, {x: number; z: number; width: number; depth: number; color: number}> = {
+      forge: {x: 4.2, z: -5.8, width: 4.9, depth: 3.8, color: 0x905e44},
+      shop: {x: 9.5, z: -1.6, width: 4.0, depth: 3.15, color: 0xa57b50},
+      questboard: {x: -4.7, z: -6.2, width: 3.2, depth: 2.8, color: 0x887159},
+      stash: {x: 5.9, z: 5.0, width: 3.1, depth: 3.2, color: 0x79614b},
+      hatchery: {x: -8.0, z: 4.3, width: 3.65, depth: 3.2, color: 0x6a7953},
+      ripperdoc: {x: 0.5, z: -11.1, width: 4.1, depth: 3.0, color: 0x52777d},
+    }
+    const names = ['hearth', ...Object.keys(pads)]
+    for (const name of names) {
+      const stage = Math.max(0, Math.floor(buildings[name] || 0))
+      const oldStage = this.buildingProgress[name]
+      if (oldStage === stage) continue
+      const previous = this.campStructures.getObjectByName(name)
+      if (previous) {
+        this.disposeGroup(previous)
+        this.campStructures.remove(previous)
+      }
+      this.buildingProgress[name] = stage
+      if (!stage) continue
+      const group = name === 'hearth' ? this.hearth(stage) : this.cabin(pads[name], stage, name)
+      group.name = name
+      this.campStructures.add(group)
+      if (oldStage !== undefined && stage > oldStage) {
+        group.userData.started = this.time
+        this.construction.push(group)
+      }
+    }
+  }
+
+  setCapsule(x: number, z: number, open = true) {
+    if (this.capsule.parent) this.removeCapsule()
+    this.capsule.position.set(x, 0, z)
+    const metal = new THREE.MeshStandardMaterial({color: 0x344653, metalness: 0.52, roughness: 0.47})
+    const trim = new THREE.MeshStandardMaterial({color: 0x80969a, metalness: 0.33, roughness: 0.54})
+    const glass = new THREE.MeshStandardMaterial({color: 0x1e5254, metalness: 0.2, roughness: 0.3, emissive: 0x193a37, emissiveIntensity: 0.8})
+    const lamp = new THREE.MeshBasicMaterial({color: 0x9fffe9})
+    const base = new THREE.Mesh(new THREE.CapsuleGeometry(0.65, 1.7, 5, 12), metal)
+    base.position.y = 0.48
+    base.rotation.x = Math.PI / 2
+    base.castShadow = true
+    const rim = new THREE.Mesh(new THREE.CapsuleGeometry(0.58, 1.54, 4, 12), trim)
+    rim.position.y = 0.69
+    rim.rotation.x = Math.PI / 2
+    rim.scale.set(1, 1, 0.61)
+    const canopy = new THREE.Mesh(new THREE.CapsuleGeometry(0.52, 1.52, 5, 12), glass)
+    canopy.position.set(open ? 0.52 : 0, open ? 1.02 : 0.88, 0)
+    canopy.rotation.x = Math.PI / 2
+    canopy.rotation.z = open ? 0.25 : 0
+    canopy.scale.z = 0.59
+    canopy.castShadow = true
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.025, 1.55), lamp)
+    stripe.position.set(-0.49, 0.91, 0)
+    this.capsule.add(base, rim, canopy, stripe)
+    this.root.add(this.capsule)
+  }
+
+  removeCapsule() {
+    this.disposeGroup(this.capsule)
+    this.root.remove(this.capsule)
+  }
+
+  dispose() {
+    this.clear()
+    this.scene.remove(this.root)
+    this.scene.fog = null
+    this.scene.background = null
+  }
+
+  private clear() {
+    this.disposeGroup(this.root)
+    this.campStructures.clear()
+    this.capsule.clear()
+    this.construction = []
+    this.buildingProgress = {}
+    this.emitters = []
+    this.water = []
+    this.motes = undefined
+  }
+
+  private disposeGroup(group: THREE.Object3D) {
+    const geometries = new Set<THREE.BufferGeometry>()
+    const materials = new Set<THREE.Material>()
+    group.traverse(object => {
+      if (object instanceof THREE.Mesh || object instanceof THREE.Points || object instanceof THREE.LineSegments) {
+        geometries.add(object.geometry)
+        for (const material of [object.material].flat()) materials.add(material)
+      }
+      if (object instanceof THREE.DirectionalLight || object instanceof THREE.PointLight) object.shadow.dispose()
+      if (object instanceof THREE.InstancedMesh) object.dispose()
+    })
+    for (const geometry of geometries) geometry.dispose()
+    const textures = new Set<THREE.Texture>()
+    for (const material of materials) {
+      if (material instanceof THREE.MeshStandardMaterial) {
+        if (material.map) textures.add(material.map)
+        if (material.bumpMap) textures.add(material.bumpMap)
+      }
+      material.dispose()
+    }
+    for (const texture of textures) texture.dispose()
+    group.clear()
+  }
+
+  private part(parent: THREE.Group, material: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material)
+    mesh.position.set(x, y, z)
+    mesh.castShadow = true
+    mesh.receiveShadow = true
+    parent.add(mesh)
+    return mesh
+  }
+
+  private hearth(stage: number) {
+    const group = new THREE.Group()
+    group.position.set(-3.1, 0, 3.3)
+    const gravel = new THREE.Mesh(new THREE.CircleGeometry(1.38, 22), new THREE.MeshStandardMaterial({color: 0x4d483c, roughness: 1}))
+    gravel.rotation.x = -Math.PI / 2
+    gravel.position.y = 0.02
+    group.add(gravel)
+    const stone = new THREE.MeshStandardMaterial({color: 0x777469, roughness: 0.92, vertexColors: true})
+    const wood = new THREE.MeshStandardMaterial({color: 0x574037, roughness: 0.92})
+    if (stage >= 2) {
+      for (let i = 0; i < 10; i++) {
+        const angle = i * Math.PI / 5
+        const rock = new THREE.Mesh(roughStone(i + 108), stone)
+        rock.position.set(Math.sin(angle) * 1.19, 0.14, Math.cos(angle) * 1.19)
+        rock.scale.set(0.50, 0.27, 0.34)
+        rock.rotation.y = Math.PI / 2 - angle
+        group.add(rock)
+      }
+    }
+    if (stage >= 3) {
+      for (const angle of [-0.5, 0.65, 1.57]) this.part(group, wood, 0, 0.14, 0, 0.27, 0.28, 1.25).rotation.y = angle
+      const flame = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 0), new THREE.MeshBasicMaterial({color: 0xff9a51}))
+      flame.scale.y = 1.62
+      flame.position.y = 0.59
+      const light = new THREE.PointLight(0xff9d55, 37, 13, 2)
+      light.position.set(0, 1.15, 0)
+      group.add(flame, light)
+      this.part(group, wood, 0, 0.52, 2.2, 2.25, 0.17, 0.68)
+      this.part(group, wood, -0.75, 0.22, 2.2, 0.22, 0.48, 0.40)
+      this.part(group, wood, 0.75, 0.22, 2.2, 0.22, 0.48, 0.40)
+    }
+    return group
+  }
+
+  private cabin(pad: {x: number; z: number; width: number; depth: number; color: number}, stage: number, name: string) {
+    const group = new THREE.Group()
+    group.position.set(pad.x, 0, pad.z)
+    const {width, depth} = pad
+    const concrete = new THREE.MeshStandardMaterial({color: 0x737061, roughness: 1})
+    const trim = new THREE.MeshStandardMaterial({color: 0x5c4234, roughness: 0.88})
+    const roof = new THREE.MeshStandardMaterial({color: name === 'ripperdoc' ? 0x476669 : 0x474e42, roughness: 0.92})
+    this.part(group, concrete, 0, 0.09, 0, width + 0.5, 0.26, depth + 0.46)
+    const planks = Array.from({length: 4}, (_, i) => new THREE.MeshStandardMaterial({
+      color: new THREE.Color(pad.color).multiplyScalar(0.84 + i * 0.11),
+      roughness: 0.93,
+    }))
+    for (let i = 0; i < 9; i++) this.part(group, planks[i % 4], (i - 4) * width / 9, 0.26, 0, width / 9 - 0.024, 0.13, depth)
+    if (stage === 1) return group
+    for (const side of [-1, 1]) {
+      for (const edge of [-1, 1]) this.part(group, trim, side * (width / 2 - 0.10), 1.42, edge * (depth / 2 - 0.11), 0.2, 2.35, 0.21)
+      for (let i = 0; i < 5; i++) this.part(group, planks[(i + 1) % 4], side * (width / 2 - 0.08), 0.55 + i * 0.35, -0.08, 0.12, 0.32, depth - 0.18)
+      this.part(group, trim, side * (width / 2 - 0.09), 2.47, 0, 0.15, 0.17, depth)
+    }
+    for (let i = 0; i < 6; i++) this.part(group, planks[i % 4], 0, 0.52 + i * 0.34, -depth / 2 + 0.065, width, 0.32, 0.14)
+    if (stage >= (name === 'forge' ? 3 : 2)) {
+      for (const side of [-1, 1]) {
+        const span = (width / 2 + 0.36) / Math.cos(0.34)
+        const sheet = this.part(group, roof, side * (width / 4 + 0.13), 2.73, 0, span, 0.17, depth + 0.52)
+        sheet.rotation.z = -side * 0.34
+        for (let i = 0; i < 5; i++) {
+          const rib = this.part(group, trim, side * (width / 4 + 0.13), 2.825, (i - 2) * (depth + 0.42) / 5, span, 0.046, 0.07)
+          rib.rotation.z = -side * 0.34
+        }
+      }
+      this.part(group, trim, 0, 3.145, 0, 0.15, 0.15, depth + 0.56)
+    }
+    if (stage >= (name === 'forge' ? 4 : 3)) {
+      const glowColor = name === 'ripperdoc' ? 0x9ffde9 : 0xffbf79
+      const glass = new THREE.MeshBasicMaterial({color: glowColor})
+      this.part(group, glass, -width / 2 + 0.27, 1.89, depth / 2 + 0.06, 0.17, 0.23, 0.22)
+      this.part(group, trim, width * 0.16, 0.65, depth * 0.30, width * 0.57, 0.82, 0.62)
+      if (name === 'forge') this.part(group, concrete, -width * 0.30, 2.54, -depth * 0.27, 0.73, 2.95, 0.65)
+      if (name === 'questboard') this.part(group, planks[3], 0, 1.49, -depth * 0.43, width * 0.62, 0.8, 0.12)
+      const light = new THREE.PointLight(glowColor, 14, 6, 2)
+      light.position.set(-width / 2 + 0.27, 1.85, depth / 2 + 0.26)
+      group.add(light)
+    }
+    return group
+  }
+
+  private lamp(color: number, strength: number, distance: number, x: number, y: number, z: number) {
+    const light = new THREE.PointLight(color, strength, distance, 2)
+    light.position.set(x, y, z)
+    this.root.add(light)
+    this.emitters.push({light, intensity: strength, phase: x + z})
+  }
+
+  private rock(material: THREE.Material, seed: number, x: number, z: number, w: number, h: number, d: number, angle: number, y = 0) {
+    const mesh = new THREE.Mesh(roughStone(seed), material)
+    mesh.scale.set(w, h, d)
+    mesh.position.set(x, y + h / 2, z)
+    mesh.rotation.y = angle
+    mesh.castShadow = true
+    mesh.receiveShadow = true
+    this.root.add(mesh)
+    return mesh
+  }
+
+  private stoneMaterial(theme: Theme) {
+    return new THREE.MeshStandardMaterial({color: theme.stone, roughness: 0.91, vertexColors: true})
+  }
+
+  private ring(theme: Theme, random: () => number) {
+    const stone = this.stoneMaterial(theme)
+    const ruins = [1, 3, 5, 6, 10, 11, 12, 16, 20, 21, 22, 24, 26, 29]
+    const lintels = new Set([5, 10, 11, 20, 21])
+    for (const index of ruins) {
+      const angle = index * Math.PI * 2 / 30
+      const x = Math.cos(angle) * 10.0
+      const z = Math.sin(angle) * 10.0
+      const height = 3.32 + random() * 0.67
+      const upright = this.rock(stone, 230 + index, x, z, 1.22 + random() * 0.38, height, 0.89 + random() * 0.28, Math.PI / 2 - angle)
+      upright.rotation.z = (random() - 0.5) * 0.11
+      if (lintels.has(index)) {
+        const joint = angle + Math.PI / 30
+        this.rock(stone, 730 + index, Math.cos(joint) * 9.94, Math.sin(joint) * 9.94, 3.05, 0.66, 1.13, Math.PI / 2 - joint, 3.45)
+      }
+    }
+    const inner = [0.2, 2.2, 3.6, 4.9]
+    for (let i = 0; i < inner.length; i++) {
+      const angle = inner[i]
+      const x = Math.cos(angle) * 6.55
+      const z = Math.sin(angle) * 6.55
+      const dx = Math.sin(angle) * 1.23
+      const dz = -Math.cos(angle) * 1.23
+      const height = 4.15 + i * 0.19
+      this.rock(stone, 440 + i, x - dx, z - dz, 1.38, height, 1.10, Math.PI / 2 - angle + 0.08)
+      this.rock(stone, 550 + i, x + dx, z + dz, 1.37, height - 0.12, 1.13, Math.PI / 2 - angle)
+      if (i !== 0) this.rock(stone, 660 + i, x, z, 4.04, 0.65, 1.25, Math.PI / 2 - angle, height - 0.04)
+    }
+    for (let i = 0; i < 13; i++) {
+      const angle = random() * Math.PI * 2
+      const distance = 10.8 + random() * 7
+      this.rock(stone, 900 + i, Math.cos(angle) * distance, Math.sin(angle) * distance, 0.45 + random() * 1.3, 0.28 + random() * 0.62, 0.5 + random() * 0.95, angle)
+    }
+    const altar = this.rock(stone, 970, 0, 0, 3.4, 0.32, 2.35, -0.46)
+    altar.receiveShadow = false
+    this.sigil(theme.glow, 0, 0, 4.2, 0.013)
+    this.sigil(theme.glow, 0, 0, 0.89, 0.34)
+    this.lamp(theme.glow, 47, 13, 0, 2.1, 0)
+    this.lamp(0xd38c53, 54, 13, -9, 1.45, 5)
+    this.rock(stone, 622, -11.8, -15.0, 1.1, 3.0, 1.0, 0.16, terrainHeight(-11.8, -15.0))
+  }
+
+  private sigil(color: number, x: number, z: number, radius: number, y: number) {
+    const verts: number[] = []
+    const segment = (x1: number, z1: number, x2: number, z2: number) => verts.push(x1, y, z1, x2, y, z2)
+    const at = (r: number, angle: number) => [x + Math.cos(angle) * r, z + Math.sin(angle) * r] as const
+    for (let n = 0; n < 72; n++) {
+      const angle = n * Math.PI * 2 / 72
+      if (n % 6 < 5) segment(...at(radius, angle), ...at(radius, angle + Math.PI * 2 / 72))
+      if (n % 4 === 0) {
+        segment(...at(radius * 1.02, angle), ...at(radius * 1.12, angle))
+        segment(...at(radius * 0.92, angle - 0.035), ...at(radius * 0.92, angle + 0.035))
+      }
+    }
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3))
+    this.root.add(new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({color, transparent: true, opacity: 0.66})))
+  }
+
+  private forest(theme: Theme, random: () => number, warm: boolean) {
+    const count = 178
+    const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.14, 0.29, 1, 6), new THREE.MeshStandardMaterial({color: 0x3e382e, roughness: 1}), count)
+    const needles = new THREE.InstancedMesh(treeCanopy(), new THREE.MeshStandardMaterial({color: 0xffffff, roughness: 0.99}), count * 3)
+    const dummy = new THREE.Object3D()
+    const color = new THREE.Color(theme.forest)
+    for (let i = 0; i < count; i++) {
+      const angle = random() * Math.PI * 2
+      let radius = 16.8 + Math.pow(random(), 1.4) * 42
+      if (warm) radius += 4
+      if (Math.abs(Math.cos(angle)) < 0.16 && Math.sin(angle) > 0) radius += 15
+      const x = Math.cos(angle) * radius
+      const z = Math.sin(angle) * radius
+      const y = terrainHeight(x, z)
+      const height = 3 + random() * 5.2
+      dummy.rotation.set(0, random() * 6.28, (random() - 0.5) * 0.09)
+      dummy.position.set(x, y + height * 0.44, z)
+      dummy.scale.setScalar(1)
+      dummy.scale.y = height * 0.88
+      dummy.updateMatrix()
+      trunks.setMatrixAt(i, dummy.matrix)
+      const spread = 0.65 + random() * 0.55
+      for (let k = 0; k < 3; k++) {
+        const r = (1.3 - k * 0.27) * spread * height * 0.22
+        dummy.position.set(x + (random() - 0.5) * 0.45, y + height * (0.51 + k * 0.19), z + (random() - 0.5) * 0.45)
+        dummy.scale.set(r, height * (0.27 - k * 0.034), r)
+        dummy.updateMatrix()
+        needles.setMatrixAt(i * 3 + k, dummy.matrix)
+        needles.setColorAt(i * 3 + k, color.clone().multiplyScalar(0.64 + random() * 0.8 + k * 0.12))
+      }
+    }
+    trunks.receiveShadow = true
+    trunks.castShadow = true
+    needles.receiveShadow = true
+    needles.castShadow = true
+    this.root.add(trunks, needles)
+  }
+
+  private groundCover(theme: Theme, random: () => number, grassy: boolean) {
+    const grassGeometry = new THREE.BufferGeometry()
+    grassGeometry.setAttribute('position', new THREE.Float32BufferAttribute([
+      -0.08, 0, 0, 0.05, 0, 0, -0.10, 0.28, -0.04,
+      0.0, 0, -0.10, 0.0, 0, 0.07, 0.055, 0.35, 0.10,
+      0.10, 0, 0.09, 0.18, 0, 0.12, 0.19, 0.22, 0.16,
+    ], 3))
+    grassGeometry.computeVertexNormals()
+    const geometry = grassy ? grassGeometry : new THREE.IcosahedronGeometry(0.32, 0)
+    if (!grassy) grassGeometry.dispose()
+    const count = grassy ? 2400 : 470
+    const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({color: 0xffffff, roughness: 1, side: THREE.DoubleSide}), count)
+    const dummy = new THREE.Object3D()
+    const color = new THREE.Color(grassy ? theme.forest : theme.stone)
+    for (let i = 0; i < count; i++) {
+      const angle = random() * Math.PI * 2
+      const radius = 3.6 + Math.sqrt(random()) * 38
+      const x = Math.cos(angle) * radius
+      const z = Math.sin(angle) * radius
+      let scale = 0.34 + random() * 1.49
+      if (radius < 11.7 || (Math.abs(x + Math.sin(z * 0.14) * 2.7) < 2.2 && z > 1)) scale *= 0.36
+      dummy.position.set(x, terrainHeight(x, z) - 0.02, z)
+      dummy.rotation.set(0, random() * 6.28, 0)
+      dummy.scale.set(scale, scale * (grassy ? 1 : 0.45), scale)
+      dummy.updateMatrix()
+      mesh.setMatrixAt(i, dummy.matrix)
+      mesh.setColorAt(i, color.clone().multiplyScalar(0.60 + random() * 0.92))
+    }
+    mesh.receiveShadow = true
+    this.root.add(mesh)
+  }
+
+  private pillars(theme: Theme, random: () => number) {
+    const stone = this.stoneMaterial(theme)
+    for (let ring = 0; ring < 3; ring++) {
+      const radius = 6.2 + ring * 5.3
+      for (let i = 0; i < 10 + ring * 3; i++) {
+        const angle = i * Math.PI * 2 / (10 + ring * 3) + ring * 0.12
+        if (Math.sin(angle) > 0.88 && Math.abs(Math.cos(angle)) < 0.31) continue
+        const height = 2.1 + random() * 1.25
+        const x = Math.cos(angle) * radius
+        const z = Math.sin(angle) * radius
+        this.rock(stone, 219 + i + ring * 20, x, z, 0.94, height, 0.52, -angle)
+        this.rock(stone, 318 + i + ring * 24, x, z, 1.75, 0.53, 0.68, -angle, height - 0.15)
+      }
+    }
+    this.sigil(theme.glow, 0, 0, 3.4, 0.02)
+    this.lamp(theme.glow, 35, 17, 0, 2.7, 0)
+  }
+
+  private station(theme: Theme, random: () => number) {
+    const steel = new THREE.MeshStandardMaterial({color: 0x465964, metalness: 0.43, roughness: 0.61})
+    const emissive = new THREE.MeshStandardMaterial({color: 0x8addff, emissive: 0x37a2d9, emissiveIntensity: 1.9})
+    const box = new THREE.BoxGeometry(1, 1, 1)
+    const piece = (material: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number) => {
+      const mesh = new THREE.Mesh(box, material)
+      mesh.position.set(x, y, z)
+      mesh.scale.set(w, h, d)
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+      this.root.add(mesh)
+    }
+    for (const [x, z] of [[-13, -12], [13, -9], [-15, 6], [16, 8], [0, -17]]) {
+      piece(steel, x, 1.8, z, 6, 3.6, 4.2)
+      piece(steel, x, 3.65, z, 6.4, 0.27, 4.6)
+      piece(emissive, x, 2.45, z + 2.14, 3.85, 0.18, 0.1)
+      this.lamp(theme.glow, 17, 8, x, 2.1, z + 2.6)
+    }
+    const stone = this.stoneMaterial(theme)
+    for (let i = 0; i < 24; i++) {
+      const angle = random() * 6.28
+      const radius = 20 + random() * 27
+      this.rock(stone, 601 + i, Math.cos(angle) * radius, Math.sin(angle) * radius, 1 + random() * 4, 1 + random() * 5.6, 1 + random() * 4.2, angle)
+    }
+    this.sigil(theme.glow, 0, -4, 3.3, 0.025)
+  }
+
+  private pyramids(theme: Theme) {
+    const material = new THREE.MeshStandardMaterial({color: theme.stone, roughness: 0.88, flatShading: true})
+    const geometry = new THREE.CylinderGeometry(0, 1, 1, 4, 1)
+    for (const [x, z, scale] of [[0, -17, 12], [-18, -1, 8], [18, 7, 6]]) {
+      const pyramid = new THREE.Mesh(geometry, material)
+      pyramid.scale.set(scale, scale * 0.79, scale)
+      pyramid.position.set(x, scale * 0.395, z)
+      pyramid.rotation.y = Math.PI / 4
+      pyramid.receiveShadow = true
+      pyramid.castShadow = true
+      this.root.add(pyramid)
+    }
+    this.sigil(theme.glow, 0, -5, 2.6, 0.025)
+  }
+
+  private crystals(theme: Theme, random: () => number) {
+    const crystal = new THREE.MeshStandardMaterial({color: 0x635eff, emissive: 0x33256a, emissiveIntensity: 0.86, roughness: 0.53, flatShading: true})
+    const geometry = new THREE.OctahedronGeometry(1, 0)
+    for (let i = 0; i < 24; i++) {
+      const angle = random() * Math.PI * 2
+      const radius = 9 + random() * 28
+      const height = 1.0 + random() * 4.0
+      const mesh = new THREE.Mesh(geometry, crystal)
+      mesh.position.set(Math.cos(angle) * radius, height * 0.54, Math.sin(angle) * radius)
+      mesh.scale.set(0.24 * height, height, 0.27 * height)
+      mesh.rotation.set(angle * 0.15, angle, -0.21)
+      this.root.add(mesh)
+    }
+    this.sigil(theme.glow, 0, 0, 4.1, 0.018)
+    this.lamp(theme.glow, 34, 15, 0, 1.9, 0)
+  }
+
+  private waterSurface(w: number, h: number, x: number, y: number, z: number, waterfall: boolean) {
+    const material = new THREE.ShaderMaterial({
+      uniforms: {time: {value: 0}, fall: {value: waterfall ? 1.0 : 0.0}},
+      vertexShader: `
+        varying vec2 uvSurface;
+        void main() {
+          uvSurface = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `
+        uniform float time;
+        uniform float fall;
+        varying vec2 uvSurface;
+        void main() {
+          vec2 uv = uvSurface;
+          float ripples = sin(uv.y * (26.0 + 74.0 * fall) + time * (2.1 + fall * 8.0) + sin(uv.x * 23.0) * 1.6);
+          float strands = sin(uv.x * 36.0 + sin(uv.y * 16.0 + time * 2.0) * 0.4);
+          float glint = pow(max(0.0, ripples * 0.5 + 0.5), 4.0) * (0.14 + 0.36 * fall);
+          float edge = smoothstep(0.0, 0.16, uv.x) * (1.0 - smoothstep(0.86, 1.0, uv.x));
+          vec3 water = mix(vec3(0.065, 0.30, 0.29), vec3(0.55, 0.85, 0.78), fall * 0.56 + glint + strands * 0.057);
+          gl_FragColor = vec4(water, (0.68 + glint * 0.18) * edge);
+        }`,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material)
+    mesh.position.set(x, y, z)
+    mesh.rotation.x = waterfall ? -0.10 : -Math.PI / 2
+    this.water.push(material)
+    this.root.add(mesh)
+  }
+
+  private hideout(theme: Theme, random: () => number) {
+    const stone = this.stoneMaterial(theme)
+    for (let i = 0; i < 15; i++) {
+      const x = -24 + i * 1.30
+      const z = -14 + Math.cos(i * 0.6) * 1.6
+      const height = 2.7 + random() * 4.0
+      this.rock(stone, 812 + i, x, z, 2.4, height, 4.0 + random() * 1.6, random() * 6.28)
+    }
+    this.waterSurface(3.2, 5.8, -16.7, 2.9, -11.0, true)
+    this.waterSurface(4.0, 20, -16.7, 0.022, -1.0, false)
+    const timber = new THREE.MeshStandardMaterial({color: 0x815e3d, roughness: 0.94})
+    const beam = new THREE.BoxGeometry(0.23, 0.2, 3.5)
+    for (let i = 0; i < 7; i++) {
+      const mesh = new THREE.Mesh(beam, timber)
+      mesh.position.set(-16.7, 0.21 + Math.sin(i / 6 * Math.PI) * 0.10, 2 + i * 0.26)
+      mesh.rotation.y = Math.PI / 2
+      mesh.castShadow = true
+      this.root.add(mesh)
+    }
+    this.root.add(this.campStructures)
+  }
+
+  private air(theme: Theme, random: () => number) {
+    const parameters = new Float32Array(126 * 3)
+    const points = new Float32Array(126 * 3)
+    for (let i = 0; i < 126; i++) {
+      points.set([(random() - 0.5) * 53, random() * 5 + 0.28, (random() - 0.5) * 48], i * 3)
+      parameters.set([random() * Math.PI * 2, 0.35 + random() * 0.65, 0.5 + random() * 1.8], i * 3)
+    }
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.BufferAttribute(points, 3))
+    geometry.setAttribute('phase', new THREE.BufferAttribute(parameters, 3))
+    const material = new THREE.ShaderMaterial({
+      uniforms: {time: {value: 0}, tint: {value: new THREE.Color(theme.glow)}},
+      vertexShader: `
+        uniform float time;
+        attribute vec3 phase;
+        varying float alpha;
+        void main() {
+          vec3 drift = vec3(sin(time * phase.y * 0.21 + phase.x), sin(time * 0.31 + phase.x), cos(time * 0.21 + phase.x));
+          vec4 view = modelViewMatrix * vec4(position + drift * phase.z, 1.0);
+          gl_Position = projectionMatrix * view;
+          gl_PointSize = clamp(54.0 * phase.z / -view.z, 1.0, 6.0);
+          alpha = (0.18 + 0.25 * sin(time * 0.71 * phase.y + phase.x)) * exp(-length(view.xyz) * 0.018);
+        }`,
+      fragmentShader: `
+        uniform vec3 tint;
+        varying float alpha;
+        void main() {
+          float falloff = exp(-12.0 * dot(gl_PointCoord - 0.5, gl_PointCoord - 0.5));
+          gl_FragColor = vec4(tint, max(alpha, 0.0) * falloff);
+        }`,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    })
+    this.motes = material
+    this.root.add(new THREE.Points(geometry, material))
+  }
+}
