@@ -1,5 +1,6 @@
 import { BUILDINGS, IMPLANTS, ITEMS, RARITIES, SHOP_OFFERS, SKILLS } from './progression.ts';
 import type { Progression } from './progression.ts';
+import type { AmmoId } from './combat.ts';
 
 const TAB_LABELS = {
   build: 'Bygg',
@@ -40,6 +41,40 @@ const SKILL_DESCRIPTION: Record<Skill, string> = {
 const ATTRIBUTE_LABELS = {
   strength: 'Styrka', agility: 'Smidighet', vitality: 'Uthållighet', precision: 'Precision',
 };
+const EQUIPMENT_LABELS = { melee: 'Närstrid', ranged: 'Distans', armor: 'Skydd' } as const;
+const ITEM_MARKS: Record<keyof typeof ITEMS, string> = {
+  katana: 'KAT', pistol: 'PST', shotgun: 'HAG', machinegun: 'KSP', launcher: 'RKT',
+  armor: 'VST', 'ember-rune': 'ELD', 'frost-rune': 'IS', optic: 'SIK', magazine: 'MAG',
+  barrel: 'PIP', wrap: 'LIN',
+};
+const AMMO_SETTINGS = 'noll.loadout.ammo';
+const INVENTORY_PAGE_SIZE = 60;
+
+export const AMMUNITION = {
+  standard: { label: 'Standard', description: 'Vanliga projektiler med vapnets grundegenskaper.' },
+  hollow: { label: 'Hålspets', description: 'Högre skada mot lätt skyddade mål.' },
+  dumdum: { label: 'Dumdum', description: 'Mer balansskada mot oskyddade mål och sämre verkan mot rustning.' },
+  armor: { label: 'Pansarbrytande', description: 'Tränger igenom mål och kringgår tung rustning.' },
+  ice: { label: 'Is', description: 'Saktar ner träffade mål.' },
+  fire: { label: 'Eld', description: 'Antänder träffade mål.' },
+  poison: { label: 'Gift', description: 'Orsakar skada över tid.' },
+  electric: { label: 'Elektrisk', description: 'Laddar träffen med elektricitet.' },
+} satisfies Partial<Record<AmmoId, { label: string; description: string }>>;
+type SelectableAmmo = keyof typeof AMMUNITION;
+
+function isAmmo(value: unknown): value is SelectableAmmo {
+  return typeof value === 'string' && Object.hasOwn(AMMUNITION, value);
+}
+
+function readAmmo(): Record<string, SelectableAmmo> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(AMMO_SETTINGS) ?? '{}');
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {};
+    return Object.fromEntries(Object.entries(saved).filter((entry): entry is [string, SelectableAmmo] => isAmmo(entry[1])));
+  } catch {
+    return {};
+  }
+}
 
 type Attribute = keyof typeof ATTRIBUTE_LABELS;
 
@@ -88,6 +123,8 @@ export class HideoutPanel {
   private activeTab: Tab = 'build';
   private message = '';
   private selectedItem = '';
+  private inventoryPage = 0;
+  private ammoByItem = readAmmo();
 
   constructor(root: HTMLElement, progression: Progression, onChange?: () => void) {
     this.root = root;
@@ -99,6 +136,24 @@ export class HideoutPanel {
   select(tab: Tab) {
     this.activeTab = tab;
     this.message = '';
+    this.render();
+  }
+
+  activeAmmo(): SelectableAmmo {
+    const id = this.progression.state.inventory.equipped.ranged;
+    const selected = id ? this.ammoByItem[id] : undefined;
+    return isAmmo(selected) ? selected : 'standard';
+  }
+
+  private selectAmmo(id: string, ammo: SelectableAmmo) {
+    this.ammoByItem[id] = ammo;
+    try {
+      localStorage.setItem(AMMO_SETTINGS, JSON.stringify(this.ammoByItem));
+    } catch {
+      // The selected ammo remains available for the current browser session.
+    }
+    this.message = `${AMMUNITION[ammo].label} laddad för nästa expedition.`;
+    this.onChange?.();
     this.render();
   }
 
@@ -269,30 +324,8 @@ export class HideoutPanel {
     const view = element('div');
     const inventory = this.progression.state.inventory;
     const forge = this.progression.buildInfo('forge').completed;
-    const carried = section('Utrustning');
-    const list = element('div', 'hideout-list');
-    for (const item of inventory.items) {
-      const selected = this.selectedItem === item.id;
-      const equipped = Object.values(inventory.equipped).includes(item.id);
-      const label = ITEMS[item.kind].label;
-      const description = `${item.rarity} · Tier ${item.tier} · Nivå ${item.level}${equipped ? ' · Utrustad' : ''}`;
-      const entry = row(label, description, equipped ? 'done' : 'ready');
-      entry.view.dataset.rarity = item.rarity.toLocaleLowerCase('en-US');
-      const toggle = element('button', 'hideout-action', selected ? 'Stäng' : 'Visa');
-      toggle.type = 'button';
-      toggle.dataset.campAction = `item-${item.id}`;
-      toggle.setAttribute('aria-expanded', String(selected));
-      toggle.addEventListener('click', () => {
-        this.selectedItem = selected ? '' : item.id;
-        this.message = '';
-        this.render();
-      });
-      entry.actions.append(toggle);
-      list.append(entry.view);
-      if (selected) list.append(this.renderItemActions(item, forge, equipped));
-    }
-    if (!inventory.items.length) list.append(element('p', 'hideout-empty', 'Ingen utrustning i förrådet.'));
-    carried.append(list);
+    const equipment = this.renderEquipment();
+    const carried = this.renderInventory(forge);
 
     const bench = section('Smedja', forge ? 'Välj ett recept.' : 'Färdigställ smedjan innan du kan tillverka och bearbeta utrustning.');
     if (forge) {
@@ -315,7 +348,120 @@ export class HideoutPanel {
         market.append(entry.view);
       }
     }
-    view.append(carried, bench, market);
+    view.append(equipment, carried, bench, market);
+    return view;
+  }
+
+  private inspectItem(id: string) {
+    const items = this.progression.state.inventory.items;
+    const index = items.findIndex(item => item.id === id);
+    if (index < 0) return;
+    this.selectedItem = this.selectedItem === id ? '' : id;
+    this.inventoryPage = Math.floor(index / INVENTORY_PAGE_SIZE);
+    this.message = '';
+    this.render();
+  }
+
+  private renderEquipment() {
+    const inventory = this.progression.state.inventory;
+    const view = section('Utrustad');
+    const slots = element('div', 'hideout-equipment');
+    for (const slot of keys(EQUIPMENT_LABELS)) {
+      const item = inventory.items.find(candidate => candidate.id === inventory.equipped[slot]);
+      if (!item) {
+        const empty = element('div', 'hideout-slot hideout-slot-empty');
+        empty.append(element('span', '', EQUIPMENT_LABELS[slot]), element('strong', '', 'Tom plats'));
+        slots.append(empty);
+        continue;
+      }
+      const button = element('button', 'hideout-slot');
+      button.type = 'button';
+      button.dataset.campAction = `slot-${slot}`;
+      button.dataset.rarity = item.rarity.toLowerCase();
+      button.setAttribute('aria-pressed', String(this.selectedItem === item.id));
+      button.setAttribute('aria-label', `${EQUIPMENT_LABELS[slot]}, ${ITEMS[item.kind].label}, ${item.rarity}`);
+      button.append(element('span', '', EQUIPMENT_LABELS[slot]), element('strong', '', ITEMS[item.kind].label));
+      button.addEventListener('click', () => this.inspectItem(item.id));
+      slots.append(button);
+    }
+    view.append(slots);
+    const rangedId = inventory.equipped.ranged;
+    if (rangedId) {
+      const selected = this.activeAmmo();
+      const ammo = element('div', 'hideout-ammo');
+      const select = this.pick('Ammunition till distansvapnet', keys(AMMUNITION).map(id => ({
+        id, label: AMMUNITION[id].label,
+      })));
+      select.id = 'hideout-ammo-select';
+      select.dataset.campAction = 'ammo';
+      select.value = selected;
+      select.addEventListener('change', () => {
+        if (isAmmo(select.value)) this.selectAmmo(rangedId, select.value);
+      });
+      const label = element('label', '', 'Ammunition');
+      label.htmlFor = select.id;
+      const description = element('p', 'hideout-muted', AMMUNITION[selected].description);
+      description.id = 'hideout-ammo-description';
+      select.setAttribute('aria-describedby', description.id);
+      ammo.append(label, select, description);
+      view.append(ammo);
+    }
+    return view;
+  }
+
+  private renderInventory(forge: boolean) {
+    const inventory = this.progression.state.inventory;
+    const count = inventory.items.length;
+    const pageCount = Math.max(1, Math.ceil(count / INVENTORY_PAGE_SIZE));
+    this.inventoryPage = Math.min(this.inventoryPage, pageCount - 1);
+    const first = this.inventoryPage * INVENTORY_PAGE_SIZE;
+    const items = inventory.items.slice(first, first + INVENTORY_PAGE_SIZE);
+    const equipped = new Set(Object.values(inventory.equipped));
+    const view = section('Ryggsäck', `${count} föremål`);
+    const grid = element('div', 'hideout-pack');
+    grid.setAttribute('aria-label', 'Ryggsäck, tio kolumner och sex rader');
+    for (let index = 0; index < INVENTORY_PAGE_SIZE; index += 1) {
+      const item = items[index];
+      if (!item) {
+        const empty = element('span', 'hideout-pack-empty');
+        empty.setAttribute('aria-hidden', 'true');
+        grid.append(empty);
+        continue;
+      }
+      const button = element('button', 'hideout-pack-cell', ITEM_MARKS[item.kind]);
+      button.type = 'button';
+      button.dataset.campAction = `item-${item.id}`;
+      button.dataset.rarity = item.rarity.toLowerCase();
+      button.dataset.equipped = String(equipped.has(item.id));
+      button.setAttribute('aria-pressed', String(this.selectedItem === item.id));
+      const label = `${ITEMS[item.kind].label}, ${item.rarity}, nivå ${item.level}${equipped.has(item.id) ? ', utrustad' : ''}`;
+      button.title = label;
+      button.setAttribute('aria-label', label);
+      button.addEventListener('click', () => this.inspectItem(item.id));
+      grid.append(button);
+    }
+    view.append(grid);
+    if (pageCount > 1) {
+      const pages = element('div', 'hideout-actions');
+      const navigate = (direction: number) => {
+        this.inventoryPage += direction;
+        this.selectedItem = '';
+      };
+      pages.append(
+        this.action('inventory-prev', 'Föregående', () => navigate(-1), this.inventoryPage === 0),
+        element('span', 'hideout-muted', `${this.inventoryPage + 1} / ${pageCount}`),
+        this.action('inventory-next', 'Nästa', () => navigate(1), this.inventoryPage >= pageCount - 1),
+      );
+      view.append(pages);
+    }
+    const selected = items.find(item => item.id === this.selectedItem);
+    if (selected) {
+      const active = equipped.has(selected.id);
+      const description = `${selected.rarity} · Tier ${selected.tier} · Nivå ${selected.level}${active ? ' · Utrustad' : ''}`;
+      const details = row(ITEMS[selected.kind].label, description, active ? 'done' : 'ready');
+      details.view.dataset.rarity = selected.rarity.toLowerCase();
+      view.append(details.view, this.renderItemActions(selected, forge, active));
+    }
     return view;
   }
 

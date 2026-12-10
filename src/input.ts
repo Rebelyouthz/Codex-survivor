@@ -69,7 +69,7 @@ function createStick(side: StickSide): Stick {
   element.className = 'touch-stick';
   element.dataset.stick = side;
   element.setAttribute('role', 'group');
-  element.setAttribute('aria-label', side === 'move' ? 'Rörelse och dash' : 'Sikte och special');
+  element.setAttribute('aria-label', side === 'move' ? 'Rörelse och dash' : 'Sikta och skjut');
   const knob = document.createElement('span');
   knob.className = 'touch-knob';
   element.append(knob);
@@ -78,6 +78,19 @@ function createStick(side: StickSide): Stick {
 
 function isUiTarget(target: EventTarget | null): boolean {
   return target instanceof Element && Boolean(target.closest('button, a[href], input, select, textarea, [contenteditable], [role="button"]'));
+}
+
+function isEditingTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && Boolean(target.closest('input, select, textarea, [contenteditable]'));
+}
+
+function capturePointer(element: HTMLElement, pointerId: number): void {
+  try {
+    element.setPointerCapture?.(pointerId);
+  } catch (error) {
+    // The global listeners also track a pointer whose capture has already ended.
+    if (!(error instanceof DOMException) || error.name !== 'NotFoundError') throw error;
+  }
 }
 
 export class GameInput {
@@ -91,6 +104,7 @@ export class GameInput {
   private readonly surface: HTMLElement;
   private readonly aimAt: (clientX: number, clientY: number) => Vector;
   private enabled = false;
+  private hasTouch = false;
   private mouse: Vector | null = null;
   private mouseButtons = 0;
   private lastAim: Vector = { x: 0, y: -1 };
@@ -108,8 +122,12 @@ export class GameInput {
     this.aimAt = aimAt;
     const signal = this.listeners.signal;
     const options = { signal };
+    const coarsePointer = window.matchMedia?.('(any-pointer: coarse)');
+    this.hasTouch = navigator.maxTouchPoints > 0 || coarsePointer?.matches === true;
+    coarsePointer?.addEventListener('change', this.onPointerCapability, options);
     window.addEventListener('keydown', this.keyDown, options);
     window.addEventListener('keyup', this.keyUp, options);
+    window.addEventListener('pointerdown', this.observePointer, { signal, capture: true });
     window.addEventListener('pointermove', this.pointerMove, options);
     window.addEventListener('pointerup', this.pointerUp, options);
     window.addEventListener('pointercancel', this.pointerUp, options);
@@ -124,8 +142,7 @@ export class GameInput {
   setEnabled(enabled: boolean): void {
     if (this.enabled !== enabled) this.clear();
     this.enabled = enabled;
-    this.touchControls.hidden = !enabled;
-    this.touchControls.classList.toggle('is-active', enabled);
+    this.updateTouchControls();
   }
 
   configure(settings: Partial<InputSettings>): void {
@@ -168,8 +185,10 @@ export class GameInput {
       0,
     );
     const movement = this.moveStick.pointerId !== null ? this.moveStick.vector : keyboard.x || keyboard.y ? keyboard : pad.move;
-    if (this.aimStick.vector.x || this.aimStick.vector.y) {
-      this.lastAim = this.aimStick.vector;
+    const touchAiming = this.aimStick.pointerId !== null;
+    const touchFiring = touchAiming && (this.aimStick.vector.x !== 0 || this.aimStick.vector.y !== 0);
+    if (touchAiming) {
+      if (touchFiring) this.lastAim = this.aimStick.vector;
       this.aimMode = 'stick';
     } else if (pad.aim.x || pad.aim.y) {
       this.lastAim = pad.aim;
@@ -187,9 +206,9 @@ export class GameInput {
     const frame = {
       moveX: movement.x,
       moveY: movement.y,
-      aimX: this.specialIntent?.x ?? this.lastAim.x,
-      aimY: this.specialIntent?.y ?? this.lastAim.y,
-      attack: Boolean(this.mouseButtons & 1) || pad.attack || Math.hypot(this.aimStick.vector.x, this.aimStick.vector.y) > 0.22,
+      aimX: this.lastAim.x,
+      aimY: this.lastAim.y,
+      attack: touchAiming ? touchFiring : Boolean(this.mouseButtons & 1) || pad.attack,
       block: Boolean(this.mouseButtons & 2) || this.keys.has('KeyQ') || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || pad.block || touchBlock,
       interact: this.keys.has('KeyE') || pad.interact || touchInteract,
       dash: this.actions.has('dash'),
@@ -197,6 +216,8 @@ export class GameInput {
       dashY: this.dashIntent?.direction.y,
       dashPower: this.dashIntent?.power,
       special: this.actions.has('special'),
+      specialX: this.specialIntent?.x,
+      specialY: this.specialIntent?.y,
       reload: this.actions.has('reload'),
       swap: this.actions.has('swap'),
     };
@@ -247,7 +268,8 @@ export class GameInput {
   }
 
   private keyDown = (event: KeyboardEvent): void => {
-    if (!this.enabled || isUiTarget(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!this.enabled || isEditingTarget(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
+    if ((event.code === 'Space' || event.code === 'Tab') && isUiTarget(event.target)) return;
     const action = actionKeys[event.code];
     if (action) {
       event.preventDefault();
@@ -269,7 +291,16 @@ export class GameInput {
   };
 
   private pointerMove = (event: PointerEvent): void => {
-    if (!this.enabled || event.pointerType === 'touch') return;
+    if (!this.enabled) return;
+    if (this.moveStick.pointerId === event.pointerId) {
+      this.moveTouchStick(this.moveStick, 'dash', event);
+      return;
+    }
+    if (this.aimStick.pointerId === event.pointerId) {
+      this.moveTouchStick(this.aimStick, 'special', event);
+      return;
+    }
+    if (event.pointerType === 'touch') return;
     if (event.target !== this.surface && this.mouseButtons === 0) return;
     this.mouse = { x: event.clientX, y: event.clientY };
     this.aimMode = 'mouse';
@@ -277,9 +308,32 @@ export class GameInput {
   };
 
   private pointerUp = (event: PointerEvent): void => {
+    this.touchHeld.delete(event.pointerId);
+    if (this.moveStick.pointerId === event.pointerId) this.releaseStick(this.moveStick);
+    if (this.aimStick.pointerId === event.pointerId) this.releaseStick(this.aimStick);
     if (event.pointerType === 'touch') return;
     this.mouseButtons &= event.buttons;
   };
+
+  private observePointer = (event: PointerEvent): void => {
+    if (event.pointerType === 'touch' && !this.hasTouch) {
+      this.hasTouch = true;
+      this.updateTouchControls();
+    }
+  };
+
+  private onPointerCapability = (event: MediaQueryListEvent): void => {
+    if (event.matches && !this.hasTouch) {
+      this.hasTouch = true;
+      this.updateTouchControls();
+    }
+  };
+
+  private updateTouchControls(): void {
+    this.touchControls.hidden = !this.enabled || !this.hasTouch;
+    this.touchControls.classList.toggle('is-active', this.enabled);
+    this.touchControls.classList.toggle('has-touch', this.hasTouch);
+  }
 
   private onContextMenu = (event: MouseEvent): void => { if (this.enabled) event.preventDefault(); };
   private onBlur = (): void => { this.clear(); };
@@ -299,13 +353,11 @@ export class GameInput {
       button.addEventListener('pointerdown', (event) => {
         if (!this.enabled) return;
         event.preventDefault();
-        button.setPointerCapture?.(event.pointerId);
+        capturePointer(button, event.pointerId);
         if (action === 'block' || action === 'interact') this.touchHeld.set(event.pointerId, action);
         else this.actions.add(action);
       }, { signal });
       const release = (event: PointerEvent) => { this.touchHeld.delete(event.pointerId); };
-      button.addEventListener('pointerup', release, { signal });
-      button.addEventListener('pointercancel', release, { signal });
       button.addEventListener('lostpointercapture', release, { signal });
       button.addEventListener('click', (event) => {
         if (!this.enabled || event.detail !== 0 || action === 'block' || action === 'interact') return;
@@ -313,42 +365,40 @@ export class GameInput {
       }, { signal });
       actions.append(button);
     }
-    this.bindStick(this.moveStick, 'dash');
-    this.bindStick(this.aimStick, 'special');
+    this.bindStick(this.moveStick);
+    this.bindStick(this.aimStick);
+    this.touchControls.addEventListener('contextmenu', this.onContextMenu, { signal: this.listeners.signal });
     this.touchControls.append(this.moveStick.element, actions, this.aimStick.element);
     this.surface.parentElement?.append(this.touchControls);
   }
 
-  private bindStick(stick: Stick, action: Action): void {
+  private bindStick(stick: Stick): void {
     const signal = this.listeners.signal;
     stick.element.addEventListener('pointerdown', (event) => {
-      if (!this.enabled || stick.pointerId !== null) return;
+      if (!this.enabled || stick.pointerId !== null || event.pointerType === 'mouse') return;
       event.preventDefault();
       stick.pointerId = event.pointerId;
       stick.origin = { x: event.clientX, y: event.clientY };
-      stick.element.setPointerCapture?.(event.pointerId);
+      capturePointer(stick.element, event.pointerId);
       stick.element.classList.add('is-held');
     }, { signal });
-    stick.element.addEventListener('pointermove', (event) => {
-      if (!this.enabled || stick.pointerId !== event.pointerId) return;
-      const radius = Math.max(28, stick.element.clientWidth * 0.39);
-      const x = (event.clientX - stick.origin.x) / radius;
-      const y = (event.clientY - stick.origin.y) / radius;
-      const aim = action === 'special';
-      const visual = stickVector(x, y, aim ? this.settings.aimDeadzone : this.settings.moveDeadzone);
-      const invertX = aim && this.settings.invertAimX ? -1 : 1;
-      const invertY = aim && this.settings.invertAimY ? -1 : 1;
-      stick.vector = { x: visual.x * invertX, y: visual.y * invertY };
-      stick.element.style.setProperty('--stick-x', `${visual.x * radius}px`);
-      stick.element.style.setProperty('--stick-y', `${visual.y * radius}px`);
-      this.detectSwipe(stick.swipe, x * invertX, y * invertY, action, event.timeStamp);
-    }, { signal });
-    const release = (event: PointerEvent) => {
+    stick.element.addEventListener('lostpointercapture', (event) => {
       if (stick.pointerId === event.pointerId) this.releaseStick(stick);
-    };
-    stick.element.addEventListener('pointerup', release, { signal });
-    stick.element.addEventListener('pointercancel', release, { signal });
-    stick.element.addEventListener('lostpointercapture', release, { signal });
+    }, { signal });
+  }
+
+  private moveTouchStick(stick: Stick, action: 'dash' | 'special', event: PointerEvent): void {
+    const radius = Math.max(28, stick.element.clientWidth * 0.39);
+    const x = (event.clientX - stick.origin.x) / radius;
+    const y = (event.clientY - stick.origin.y) / radius;
+    const aim = action === 'special';
+    const visual = stickVector(x, y, aim ? this.settings.aimDeadzone : this.settings.moveDeadzone);
+    const invertX = aim && this.settings.invertAimX ? -1 : 1;
+    const invertY = aim && this.settings.invertAimY ? -1 : 1;
+    stick.vector = { x: visual.x * invertX, y: visual.y * invertY };
+    stick.element.style.setProperty('--stick-x', `${visual.x * radius}px`);
+    stick.element.style.setProperty('--stick-y', `${visual.y * radius}px`);
+    this.detectSwipe(stick.swipe, x * invertX, y * invertY, action, event.timeStamp);
   }
 
   private detectSwipe(swipe: Swipe, x: number, y: number, action: Action, now: number): void {

@@ -21,7 +21,13 @@ class FakeElement extends EventTarget {
   dataset: Record<string, string> = {};
   clientWidth = 100;
   parentElement: FakeElement | null = null;
-  classList = { add() {}, remove() {}, toggle() {} };
+  hidden = false;
+  classes = new Set<string>();
+  classList = {
+    add: (name: string) => { this.classes.add(name); },
+    remove: (name: string) => { this.classes.delete(name); },
+    toggle: (name: string, active: boolean) => { if (active) this.classes.add(name); else this.classes.delete(name); },
+  };
   style = { setProperty() {} };
   append(...children: FakeElement[]) { for (const child of children) { this.children.push(child); child.parentElement = this; } }
   closest() { return null; }
@@ -32,11 +38,12 @@ class FakeElement extends EventTarget {
 const windowEvents = new EventTarget();
 const documentEvents = Object.assign(new EventTarget(), { createElement: () => new FakeElement() });
 let pads: unknown[] = [];
+let maxTouches = 0;
 Object.defineProperties(globalThis, {
   window: { value: windowEvents },
   document: { value: documentEvents },
   Element: { value: FakeElement },
-  navigator: { value: { getGamepads: () => pads } },
+  navigator: { value: { getGamepads: () => pads, get maxTouchPoints() { return maxTouches; } } },
 });
 
 function fire(target: EventTarget, name: string, properties: Record<string, unknown> = {}) {
@@ -78,7 +85,7 @@ test('dual touch pointers stay independent and a fast swipe is consumed exactly 
   const input = new GameInput(surface as unknown as HTMLElement, () => ({ x: 8, y: 1 }));
   input.setEnabled(true);
   const [move, , aim] = shell.children[1].children;
-  const touch = (element: FakeElement, type: string, pointerId: number, x: number, y: number) => fire(element, type, { pointerType: 'touch', pointerId, clientX: x, clientY: y });
+  const touch = (element: FakeElement, type: string, pointerId: number, x: number, y: number) => fire(type === 'pointerdown' ? element : windowEvents, type, { pointerType: 'touch', pointerId, clientX: x, clientY: y });
   touch(move, 'pointerdown', 1, 0, 0);
   touch(aim, 'pointerdown', 2, 0, 0);
   touch(move, 'pointermove', 1, 50, 0);
@@ -110,8 +117,8 @@ test('a completed special swipe preserves its direction independently of regular
   input.sample();
   const [, , aim] = shell.children[1].children;
   fire(aim, 'pointerdown', { pointerType: 'touch', pointerId: 7, clientX: 0, clientY: 0 });
-  fire(aim, 'pointermove', { pointerType: 'touch', pointerId: 7, clientX: 0, clientY: -50 });
-  fire(aim, 'pointerup', { pointerType: 'touch', pointerId: 7, clientX: 0, clientY: -50 });
+  fire(windowEvents, 'pointermove', { pointerType: 'touch', pointerId: 7, clientX: 0, clientY: -50 });
+  fire(windowEvents, 'pointerup', { pointerType: 'touch', pointerId: 7, clientX: 0, clientY: -50 });
   const frame = input.sample();
   assert.equal(frame.special, true);
   assert.equal(frame.specialX, 0);
@@ -136,4 +143,64 @@ test('a held gamepad stick after returning from a modal does not cause a dash', 
   assert.equal(input.sample().dash, false);
   input.dispose();
   pads = [];
+});
+
+test('touch-capable devices display the sticks only during active input', () => {
+  const shell = new FakeElement();
+  const surface = new FakeElement();
+  shell.append(surface);
+  maxTouches = 5;
+  const input = new GameInput(surface as unknown as HTMLElement, () => ({ x: 1, y: 0 }));
+  const controls = shell.children[1];
+  assert.equal(controls.hidden, true);
+  input.setEnabled(true);
+  assert.equal(controls.hidden, false);
+  assert.equal(controls.classes.has('has-touch'), true);
+  input.setEnabled(false);
+  assert.equal(controls.hidden, true);
+  input.dispose();
+  maxTouches = 0;
+});
+
+test('a late touch enables controls and global moves drive only the captured stick', () => {
+  const shell = new FakeElement();
+  const surface = new FakeElement();
+  shell.append(surface);
+  const input = new GameInput(surface as unknown as HTMLElement, () => ({ x: -1, y: 0 }));
+  const controls = shell.children[1];
+  const [move, , aim] = controls.children;
+  input.setEnabled(true);
+  assert.equal(controls.hidden, true);
+  fire(windowEvents, 'pointerdown', { pointerType: 'touch' });
+  assert.equal(controls.hidden, false);
+  fire(move, 'pointerdown', { pointerType: 'touch', pointerId: 1, clientX: 0, clientY: 0 });
+  fire(aim, 'pointerdown', { pointerType: 'touch', pointerId: 2, clientX: 0, clientY: 0 });
+  fire(windowEvents, 'pointermove', { pointerType: 'touch', pointerId: 1, clientX: -50, clientY: 0 });
+  fire(windowEvents, 'pointermove', { pointerType: 'touch', pointerId: 2, clientX: 0, clientY: 20 });
+  const frame = input.sample();
+  assert.equal(frame.moveX, -1);
+  assert.ok(frame.aimY > 0);
+  assert.equal(frame.attack, true);
+  assert.equal(input.sample().attack, true);
+  fire(windowEvents, 'pointerup', { pointerType: 'touch', pointerId: 2 });
+  assert.equal(input.sample().attack, false);
+  assert.equal(input.sample().moveX, -1);
+  input.dispose();
+});
+
+test('a touch aiming pointer at neutral owns aim and suppresses mouse fire on a hybrid', () => {
+  const shell = new FakeElement();
+  const surface = new FakeElement();
+  shell.append(surface);
+  const input = new GameInput(surface as unknown as HTMLElement, () => ({ x: -1, y: 0 }));
+  const [, , aim] = shell.children[1].children;
+  input.setEnabled(true);
+  fire(surface, 'pointerdown', { pointerType: 'mouse', button: 0 });
+  assert.equal(input.sample().attack, true);
+  fire(aim, 'pointerdown', { pointerType: 'touch', pointerId: 2, clientX: 0, clientY: 0 });
+  assert.equal(input.sample().attack, false);
+  fire(windowEvents, 'pointermove', { pointerType: 'touch', pointerId: 2, clientX: 0, clientY: 20 });
+  assert.equal(input.sample().attack, true);
+  assert.ok(input.sample().aimY > 0);
+  input.dispose();
 });

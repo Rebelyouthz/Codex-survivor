@@ -1,5 +1,5 @@
 export const missions = [
-  { title: 'Ringen under Salisbury', location: 'Stonehenge · Salisbury Plain', coordinate: '51°10′44″ N', biomes: ['salisbury', 'salisbury', 'salisbury'], places: ['Stonehenge', 'Kalkgångarna', 'Ringen under stenarna'] },
+  { title: 'Ringen under Salisbury', location: 'Stonehenge · Salisbury Plain', coordinate: '51°10′44″ N', biomes: ['salisbury', 'quarry', 'vault'], places: ['Stonehenge', 'Kalkgångarna', 'Ringen under stenarna'] },
   { title: 'Minnet i sanden', location: 'Göbekli Tepe · Glasöknen', coordinate: '37°13′23″ N', biomes: ['gobekli', 'desert', 'desert'], places: ['Göbekli Tepe', 'Glasöknen', 'Pyramidkomplexet'] },
   { title: 'Under den vita horisonten', location: 'Antarktis · Hollow Earth', coordinate: '77°50′ S', biomes: ['antarctica', 'antarctica', 'hollow'], places: ['Stationen', 'Isschaktet', 'Hollow Earth'] },
 ] as const

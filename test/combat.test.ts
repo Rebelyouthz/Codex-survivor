@@ -104,7 +104,7 @@ test('objectives charge nearby and pay their award once', () => {
 })
 
 test('endless checkpoints fire once at the configured active times', () => {
-  const sim = new CombatSim({ endless: true, maxHealth: 1e6 })
+  const sim = new CombatSim({ endless: true, maxHealth: 1e6, autoPowers: { aura: 0 } })
   const checkpoints: number[] = []
   for (let i = 0; i < 240 * 60; i += 1) {
     sim.step(idle)
@@ -176,7 +176,7 @@ test('collecting additional copies merges a card in place into an evolution', ()
 })
 
 test('campaign opens its boss window at 80 percent and stops exactly at the deadline', () => {
-  const sim = new CombatSim({ duration: 10, maxHealth: 500 })
+  const sim = new CombatSim({ duration: 10, maxHealth: 500, autoPowers: { aura: 0 } })
   advance(sim, 479)
   assert.ok(!sim.enemies.some((enemy) => enemy.active && enemy.kind === 'boss'))
   sim.step(idle)
@@ -198,4 +198,126 @@ test('charging a rune opens the first gate before its normal pacing deadline', (
   advance(sim, 5 * 60, { ...idle, interact: true })
   assert.equal(rune.complete, true)
   assert.equal(sim.phase, 2)
+})
+
+test('automatic survivor powers deal damage without a manual attack', () => {
+  const sim = new CombatSim({
+    maxHealth: 500,
+    damageMultiplier: 0.6,
+    autoPowers: { aura: 1, meteor: 1, waterfall: 1, lightning: 1 },
+  })
+  const landed = new Set<string>()
+  let damage = false
+  let manualAttack = false
+  for (let tick = 0; tick < 360; tick += 1) {
+    sim.step(idle)
+    for (const event of sim.events) {
+      if (event.type === 'power' && event.powerPhase === 'impact' && event.powerId) landed.add(event.powerId)
+      damage ||= event.type === 'hit' && Boolean(event.powerId)
+      manualAttack ||= event.type === 'attack'
+    }
+    const card = sim.cardChoices[0]
+    if (card) sim.chooseCard(card.id)
+  }
+  assert.deepEqual(landed, new Set(['aura', 'meteor', 'waterfall', 'lightning']))
+  assert.ok(damage)
+  assert.equal(manualAttack, false)
+})
+
+test('the first reward offers distinct automatic powers with visible rarity', () => {
+  const sim = new CombatSim()
+  sim.xp = sim.xpRequired
+  sim.step(idle)
+  assert.equal(sim.powerLevels.aura, 1)
+  assert.ok(sim.cardChoices.every((card) => card.kind === 'power' && card.rarity !== undefined))
+  const meteor = sim.cardChoices.find((card) => card.id === 'meteor')
+  assert.ok(meteor)
+  assert.equal(sim.chooseCard(meteor.id), true)
+  assert.equal(sim.powerLevels.meteor, 1)
+})
+
+test('shock and electric-shot upgrades change manual projectile combat', () => {
+  const sim = new CombatSim({ primary: 'pistol', maxHealth: 999, autoPowers: { aura: 0 }, damageMultiplier: 0.3 })
+  for (let count = 0; count < 60 && !(sim.cardLevels['electric-shot'] && sim.cardLevels.shock); count += 1) {
+    sim.xp = sim.xpRequired
+    sim.step(idle)
+    const desired = sim.cardChoices.find((card) => (
+      (card.id === 'electric-shot' || card.id === 'shock') && !sim.cardLevels[card.id]
+    ))
+    const card = desired ?? sim.cardChoices.find((choice) => choice.kind === 'stat') ?? sim.cardChoices[0]
+    assert.ok(card)
+    sim.chooseCard(card.id)
+  }
+  assert.ok(sim.cardLevels['electric-shot'])
+  assert.ok(sim.cardLevels.shock)
+
+  const enemy = sim.enemies.find((entry) => entry.active)
+  assert.ok(enemy)
+  sim.step({ ...idle, aimX: enemy.x, aimY: enemy.y, attack: true })
+  assert.ok(sim.projectiles.some((projectile) => projectile.active && projectile.element === 'electric'))
+  let shock = false
+  for (let tick = 0; tick < 90; tick += 1) {
+    sim.step(idle)
+    shock ||= sim.events.some((event) => event.powerId === 'shock')
+  }
+  assert.ok(shock)
+})
+
+test('a dry gun automatically switches to a loaded backup before using the katana', () => {
+  const sim = new CombatSim({
+    primary: 'rocket', secondary: 'katana', loadout: ['rocket', 'shotgun', 'pistol'],
+    maxHealth: 1e6, damageMultiplier: 0, autoPowers: { aura: 0 },
+  })
+  const attack = { ...idle, attack: true }
+  const attacks = new Set<WeaponId | 'enemy'>()
+  for (let tick = 0; tick < 1900; tick += 1) {
+    sim.step(attack)
+    for (const event of sim.events) {
+      if (event.type === 'attack') attacks.add(event.weapon)
+    }
+  }
+  assert.deepEqual(sim.loadout, ['rocket', 'shotgun', 'pistol', 'katana'])
+  assert.deepEqual([...attacks], ['rocket', 'shotgun'])
+  assert.equal(sim.currentWeapon, 'shotgun')
+})
+
+test('projectiles stop at the nearest scenery segment impact', () => {
+  const segments: number[][] = []
+  const sim = new CombatSim({
+    primary: 'pistol', autoPowers: { aura: 0 },
+    traceScenery: (...segment: number[]) => {
+      segments.push(segment)
+      return 0.5
+    },
+  })
+  sim.step({ ...idle, attack: true })
+  assert.equal(segments.length, 1)
+  assert.ok(segments[0][2] > segments[0][0])
+  assert.ok(!sim.projectiles.some((projectile) => projectile.active))
+})
+
+test('only a penetrating hit carries an exit point beyond its entry', () => {
+  function firstHit(ammo: 'standard' | 'armor') {
+    const sim = new CombatSim({ primary: 'pistol', ammo, autoPowers: { aura: 0 } })
+    sim.step(idle)
+    const enemy = sim.enemies.find((entry) => entry.active)
+    assert.ok(enemy)
+    sim.step({ ...idle, aimX: enemy.x, aimY: enemy.y, attack: true })
+    for (let tick = 0; tick < 30; tick += 1) {
+      const hit = sim.events.find((event) => event.type === 'hit')
+      if (hit) return { ...hit }
+      sim.step(idle)
+    }
+    assert.fail('Expected a projectile hit')
+  }
+
+  const standard = firstHit('standard')
+  assert.equal(standard.exitX, undefined)
+  assert.equal(standard.exitY, undefined)
+  const penetrating = firstHit('armor')
+  assert.ok(penetrating.exitX !== undefined && penetrating.exitY !== undefined)
+  assert.equal(penetrating.exitZ, penetrating.z)
+  const exitAlongTravel = (penetrating.exitX - penetrating.x) * penetrating.dx
+    + (penetrating.exitY - penetrating.y) * penetrating.dy
+  assert.ok(exitAlongTravel > 0.4)
 })

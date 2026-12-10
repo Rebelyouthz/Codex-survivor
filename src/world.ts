@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-export type Biome = 'salisbury' | 'gobekli' | 'antarctica' | 'hideout' | 'desert' | 'hollow'
+export type Biome = 'quarry' | 'vault' | 'salisbury' | 'gobekli' | 'antarctica' | 'hideout' | 'desert' | 'hollow'
 
 interface Theme {
   sky: number
@@ -15,6 +15,8 @@ interface Theme {
 
 const themes: Record<Biome, Theme> = {
   salisbury: {sky: 0x112725, ground: 0x405345, stone: 0x879287, forest: 0x36554a, glow: 0x88ffe0, sun: 0xaff2db, fill: 0xb5c6c6, fog: 0.022},
+  quarry: {sky: 0x182124, ground: 0x4c4940, stone: 0x918479, forest: 0x50443d, glow: 0xffc388, sun: 0xe7d2aa, fill: 0x9ca9bf, fog: 0.027},
+  vault: {sky: 0x111f2a, ground: 0x293d45, stone: 0x465b63, forest: 0x354657, glow: 0x7affd8, sun: 0xa2c8e3, fill: 0x8cabc0, fog: 0.026},
   gobekli: {sky: 0x32271f, ground: 0x725743, stone: 0x9e8a68, forest: 0x53472a, glow: 0xffc882, sun: 0xffd0a6, fill: 0xbeb0a4, fog: 0.020},
   desert: {sky: 0x311a2c, ground: 0x6a3b46, stone: 0xa17071, forest: 0x4a2d4d, glow: 0xffaaa3, sun: 0xffbc8e, fill: 0xb8a5da, fog: 0.022},
   antarctica: {sky: 0x122432, ground: 0x628a93, stone: 0x667680, forest: 0x355d70, glow: 0x9af5ff, sun: 0xd5efff, fill: 0x9cc8ff, fog: 0.020},
@@ -122,6 +124,57 @@ function treeCanopy() {
   return geometry
 }
 
+type Scenery = {
+  x: number
+  z: number
+  radius: number
+  kind: 'tree' | 'rock' | 'crystal'
+  height: number
+  ground: number
+  health: number
+  lastEffect: number
+  mesh?: THREE.Mesh
+  tree?: {
+    index: number
+    trunk: THREE.Matrix4
+    crowns: THREE.Matrix4[]
+    start: number
+    nudgeX: number
+    nudgeZ: number
+  }
+}
+
+type Debris = {
+  life: number
+  x: number
+  y: number
+  z: number
+  vx: number
+  vy: number
+  vz: number
+  spin: number
+  size: number
+  color: number
+  leaf: boolean
+}
+
+const SCENERY_CELL = 4
+const SCENERY_EXTENT = 12
+const DEBRIS_LIMIT = 128
+const DEBRIS_COLORS: Record<Scenery['kind'], number[]> = {
+  tree: [0x88af50, 0xb6b976, 0xcaa569],
+  crystal: [0xb69bff, 0x867aff, 0xe7d9ff],
+  rock: [0x938a75, 0xb5a98b, 0x6a685a],
+}
+
+function sceneryCell(value: number) {
+  return Math.max(-SCENERY_EXTENT, Math.min(SCENERY_EXTENT, Math.floor(value / SCENERY_CELL)))
+}
+
+function sceneryKey(x: number, z: number) {
+  return x + z * (SCENERY_EXTENT * 2 + 1)
+}
+
 export class World {
   private root = new THREE.Group()
   private campStructures = new THREE.Group()
@@ -133,6 +186,20 @@ export class World {
   private emitters: Array<{light: THREE.PointLight, intensity: number, phase: number}> = []
   private motes?: THREE.ShaderMaterial
   private biome?: Biome
+  private readonly scenery = new Map<number, Scenery[]>()
+  private readonly shakenTrees = new Set<Scenery>()
+  private trunkMesh?: THREE.InstancedMesh
+  private crownMesh?: THREE.InstancedMesh
+  private debrisMesh?: THREE.InstancedMesh
+  private readonly debris: Debris[] = Array.from({length: DEBRIS_LIMIT}, () => ({
+    life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, size: 0, color: 0, leaf: false,
+  }))
+  private debrisCursor = 0
+  private debrisActive = 0
+  private debrisRandom = randomStream(25)
+  private readonly matrix = new THREE.Matrix4()
+  private readonly debrisTransform = new THREE.Object3D()
+  private readonly debrisColor = new THREE.Color()
   private readonly scene: THREE.Scene
 
   constructor(scene: THREE.Scene) {
@@ -148,6 +215,7 @@ export class World {
     this.root.userData.seed = seed
     const theme = themes[name]
     const random = randomStream(seed)
+    this.debrisRandom = randomStream(seed ^ 0x7f39a4)
     this.scene.background = new THREE.Color(theme.sky)
     this.scene.fog = new THREE.FogExp2(theme.sky, theme.fog)
     this.root.add(new THREE.HemisphereLight(theme.fill, 0x23252c, 1.78))
@@ -164,6 +232,7 @@ export class World {
     this.root.add(sunlight, sunlight.target, rim, groundMesh(theme, random))
 
     if (name === 'salisbury') this.ring(theme, random)
+    else if (name === 'quarry' || name === 'vault') this.underground(theme, random, name === 'vault')
     else if (name === 'gobekli') this.pillars(theme, random)
     else if (name === 'antarctica') this.station(theme, random)
     else if (name === 'desert') this.pyramids(theme)
@@ -171,12 +240,19 @@ export class World {
     else this.hideout(theme, random)
 
     if (name === 'salisbury' || name === 'hideout') this.forest(theme, random, name === 'hideout')
+    if (name === 'gobekli' || name === 'vault' || name === 'desert' || name === 'antarctica') {
+      this.rockClusters(theme, random, name === 'antarctica')
+    }
     this.groundCover(theme, random, name === 'salisbury' || name === 'hideout')
     this.air(theme, random)
+    this.setupDebris()
   }
 
   update(seconds: number) {
+    const delta = Math.min(0.06, Math.max(0, seconds - this.time))
     this.time = seconds
+    this.updateTrees()
+    this.updateDebris(delta)
     for (const material of this.water) material.uniforms.time.value = seconds
     if (this.motes) this.motes.uniforms.time.value = seconds
     for (const emitter of this.emitters) {
@@ -191,9 +267,74 @@ export class World {
     }
   }
 
+  /** Traces a friendly projectile segment against visible scenery on the gameplay plane. */
+  impact(x0: number, z0: number, x1: number, z1: number, power = 1): number | undefined {
+    const dx = x1 - x0
+    const dz = z1 - z0
+    const lengthSq = dx * dx + dz * dz
+    if (!(lengthSq > 0) || !Number.isFinite(lengthSq)) return
+    const minX = sceneryCell(Math.min(x0, x1))
+    const maxX = sceneryCell(Math.max(x0, x1))
+    const minZ = sceneryCell(Math.min(z0, z1))
+    const maxZ = sceneryCell(Math.max(z0, z1))
+    let closest = Infinity
+    let result: Scenery | undefined
+    for (let z = minZ; z <= maxZ; z++) {
+      for (let x = minX; x <= maxX; x++) {
+        const bucket = this.scenery.get(sceneryKey(x, z))
+        if (!bucket) continue
+        for (const prop of bucket) {
+          if (prop.health <= 0) continue
+          const ox = x0 - prop.x
+          const oz = z0 - prop.z
+          const outside = ox * ox + oz * oz - prop.radius * prop.radius
+          const along = ox * dx + oz * dz
+          const discriminant = along * along - lengthSq * outside
+          if (outside > 0 && (along >= 0 || discriminant < 0)) continue
+          const fraction = outside <= 0 ? 0 : (-along - Math.sqrt(discriminant)) / lengthSq
+          if (fraction < closest && fraction <= 1) {
+            closest = fraction
+            result = prop
+          }
+        }
+      }
+    }
+    if (!result) return
+    const length = Math.sqrt(lengthSq)
+    const force = Number.isFinite(power) ? THREE.MathUtils.clamp(power, 0.1, 4) : 1
+    this.strike(result, x0 + dx * closest, z0 + dz * closest, dx / length, dz / length, force)
+    return closest
+  }
+
+  /** Brushes branches when a moving actor crosses a tree's base radius. */
+  contact(x: number, z: number, movement: number) {
+    if (!this.trunkMesh || !Number.isFinite(x) || !Number.isFinite(z) || !(movement > 0.18)) return
+    const minX = sceneryCell(x - 0.66)
+    const maxX = sceneryCell(x + 0.66)
+    const minZ = sceneryCell(z - 0.66)
+    const maxZ = sceneryCell(z + 0.66)
+    for (let cellZ = minZ; cellZ <= maxZ; cellZ++) {
+      for (let cellX = minX; cellX <= maxX; cellX++) {
+        const bucket = this.scenery.get(sceneryKey(cellX, cellZ))
+        if (!bucket) continue
+        for (const prop of bucket) {
+          if (!prop.tree || this.time - prop.lastEffect < 0.6) continue
+          const dx = prop.x - x
+          const dz = prop.z - z
+          const distanceSq = dx * dx + dz * dz
+          if (distanceSq > (prop.radius + 0.66) ** 2) continue
+          const distance = Math.sqrt(distanceSq) || 1
+          this.shakeTree(prop, distanceSq > 0 ? dx / distance : 0.6, dz / distance, 0.45 + Math.min(1, movement) * 0.5)
+          return
+        }
+      }
+    }
+  }
+
   setBuildings(buildings: Record<string, number>) {
     if (this.biome !== 'hideout') return
     const pads: Record<string, {x: number; z: number; width: number; depth: number; color: number}> = {
+      home: {x: 2.4, z: 1.6, width: 3.8, depth: 3.2, color: 0x906f51},
       forge: {x: 4.2, z: -5.8, width: 4.9, depth: 3.8, color: 0x905e44},
       shop: {x: 9.5, z: -1.6, width: 4.0, depth: 3.15, color: 0xa57b50},
       questboard: {x: -4.7, z: -6.2, width: 3.2, depth: 2.8, color: 0x887159},
@@ -271,6 +412,163 @@ export class World {
     this.emitters = []
     this.water = []
     this.motes = undefined
+    this.scenery.clear()
+    this.shakenTrees.clear()
+    this.trunkMesh = undefined
+    this.crownMesh = undefined
+    this.debrisMesh = undefined
+    this.debrisCursor = 0
+    this.debrisActive = 0
+    for (const fragment of this.debris) fragment.life = 0
+  }
+
+  private addScenery(prop: Scenery) {
+    const minX = sceneryCell(prop.x - prop.radius)
+    const maxX = sceneryCell(prop.x + prop.radius)
+    const minZ = sceneryCell(prop.z - prop.radius)
+    const maxZ = sceneryCell(prop.z + prop.radius)
+    for (let z = minZ; z <= maxZ; z++) {
+      for (let x = minX; x <= maxX; x++) {
+        const key = sceneryKey(x, z)
+        const bucket = this.scenery.get(key)
+        if (bucket) bucket.push(prop)
+        else this.scenery.set(key, [prop])
+      }
+    }
+  }
+
+  private destructible(mesh: THREE.Mesh, kind: 'rock' | 'crystal', height: number, radius: number) {
+    this.addScenery({
+      x: mesh.position.x, z: mesh.position.z, radius, kind, height,
+      ground: terrainHeight(mesh.position.x, mesh.position.z),
+      health: kind === 'crystal' ? 1.4 : 2.0,
+      lastEffect: -Infinity,
+      mesh,
+    })
+  }
+
+  private strike(prop: Scenery, x: number, z: number, dx: number, dz: number, power: number) {
+    if (prop.tree) {
+      if (this.time - prop.lastEffect >= 0.16) this.shakeTree(prop, dx, dz, Math.min(1.65, 0.65 + power * 0.36))
+      return
+    }
+    prop.health -= power
+    if (prop.health <= 0 && prop.mesh) {
+      prop.mesh.visible = false
+      this.emitDebris(prop.x, prop.ground + prop.height * 0.45, prop.z, dx, dz, prop.kind, 14)
+    } else if (this.time - prop.lastEffect >= 0.09) {
+      this.emitDebris(x, prop.ground + Math.min(prop.height * 0.65, 1.15), z, -dx, -dz, prop.kind, 4)
+    }
+    prop.lastEffect = this.time
+  }
+
+  private shakeTree(prop: Scenery, dx: number, dz: number, intensity: number) {
+    const tree = prop.tree
+    if (!tree) return
+    tree.start = this.time
+    tree.nudgeX = dx * intensity
+    tree.nudgeZ = dz * intensity
+    prop.lastEffect = this.time
+    this.shakenTrees.add(prop)
+    this.emitDebris(prop.x, prop.ground + prop.height * 0.56, prop.z, dx, dz, 'tree', intensity > 1 ? 9 : 6)
+  }
+
+  private updateTrees() {
+    if (!this.shakenTrees.size || !this.trunkMesh || !this.crownMesh) return
+    for (const prop of this.shakenTrees) {
+      const tree = prop.tree!
+      const elapsed = this.time - tree.start
+      const swing = elapsed < 0.74 ? Math.sin(elapsed * 19) * (1 - elapsed / 0.74) * 0.48 : 0
+      this.matrix.copy(tree.trunk)
+      this.matrix.elements[12] += tree.nudgeX * swing * 0.16
+      this.matrix.elements[14] += tree.nudgeZ * swing * 0.16
+      this.matrix.elements[4] += tree.nudgeX * swing * 0.32
+      this.matrix.elements[6] += tree.nudgeZ * swing * 0.32
+      this.trunkMesh.setMatrixAt(tree.index, this.matrix)
+      for (let i = 0; i < tree.crowns.length; i++) {
+        this.matrix.copy(tree.crowns[i])
+        this.matrix.elements[12] += tree.nudgeX * swing * (0.50 + i * 0.24)
+        this.matrix.elements[14] += tree.nudgeZ * swing * (0.50 + i * 0.24)
+        this.crownMesh.setMatrixAt(tree.index * 3 + i, this.matrix)
+      }
+      if (elapsed >= 0.74) this.shakenTrees.delete(prop)
+    }
+    this.trunkMesh.instanceMatrix.needsUpdate = true
+    this.crownMesh.instanceMatrix.needsUpdate = true
+  }
+
+  private setupDebris() {
+    const mesh = new THREE.InstancedMesh(
+      new THREE.OctahedronGeometry(1, 0),
+      new THREE.MeshStandardMaterial({color: 0xffffff, roughness: 0.84, flatShading: true}),
+      DEBRIS_LIMIT,
+    )
+    mesh.count = 0
+    mesh.frustumCulled = false
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    mesh.setColorAt(0, this.debrisColor.setHex(0xffffff))
+    mesh.instanceColor?.setUsage(THREE.DynamicDrawUsage)
+    this.debrisMesh = mesh
+    this.root.add(mesh)
+  }
+
+  private emitDebris(x: number, y: number, z: number, dx: number, dz: number, kind: Scenery['kind'], count: number) {
+    const random = this.debrisRandom
+    const leaf = kind === 'tree'
+    const colors = DEBRIS_COLORS[kind]
+    for (let i = 0; i < count; i++) {
+      const fragment = this.debris[this.debrisCursor]
+      if (fragment.life <= 0) this.debrisActive++
+      this.debrisCursor = (this.debrisCursor + 1) % DEBRIS_LIMIT
+      fragment.leaf = leaf
+      fragment.life = 0.5 + random() * (leaf ? 1.25 : 0.78)
+      fragment.x = x + (random() - 0.5) * (leaf ? 1.55 : 0.24)
+      fragment.y = y + random() * (leaf ? 0.55 : 0.16)
+      fragment.z = z + (random() - 0.5) * (leaf ? 1.55 : 0.24)
+      fragment.vx = dx * (0.4 + random() * 1.4) + (random() - 0.5) * 3
+      fragment.vz = dz * (0.4 + random() * 1.4) + (random() - 0.5) * 3
+      fragment.vy = leaf ? random() * 1.1 + 0.15 : random() * 4.1 + 0.7
+      fragment.spin = random() * 6.28
+      fragment.size = (leaf ? 0.075 : 0.09) + random() * (leaf ? 0.10 : 0.13)
+      fragment.color = colors[i % colors.length]
+    }
+  }
+
+  private updateDebris(delta: number) {
+    const mesh = this.debrisMesh
+    if (!mesh || (!this.debrisActive && !mesh.count)) return
+    let count = 0
+    for (const fragment of this.debris) {
+      if (fragment.life <= 0) continue
+      fragment.life -= delta
+      if (fragment.life <= 0) {
+        this.debrisActive--
+        continue
+      }
+      fragment.vy -= delta * (fragment.leaf ? 3.8 : 13)
+      fragment.x += fragment.vx * delta
+      fragment.y += fragment.vy * delta
+      fragment.z += fragment.vz * delta
+      const ground = terrainHeight(fragment.x, fragment.z) + 0.075
+      if (fragment.y < ground) {
+        fragment.y = ground
+        fragment.vy *= -0.29
+        fragment.vx *= 0.72
+        fragment.vz *= 0.72
+      }
+      fragment.spin += delta * (fragment.leaf ? 5.7 : 9.2)
+      const size = fragment.size * Math.min(1, fragment.life * 4.5)
+      this.debrisTransform.position.set(fragment.x, fragment.y, fragment.z)
+      this.debrisTransform.rotation.set(fragment.spin, fragment.spin * 0.63, fragment.spin * 0.27)
+      this.debrisTransform.scale.set(size, size * (fragment.leaf ? 0.24 : 0.83), size * (fragment.leaf ? 0.62 : 0.72))
+      this.debrisTransform.updateMatrix()
+      mesh.setMatrixAt(count, this.debrisTransform.matrix)
+      mesh.setColorAt(count, this.debrisColor.setHex(fragment.color))
+      count++
+    }
+    mesh.count = count
+    mesh.instanceMatrix.needsUpdate = true
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
   }
 
   private disposeGroup(group: THREE.Object3D) {
@@ -408,6 +706,22 @@ export class World {
     return new THREE.MeshStandardMaterial({color: theme.stone, roughness: 0.91, vertexColors: true})
   }
 
+  private rockClusters(theme: Theme, random: () => number, ice: boolean) {
+    const color = new THREE.Color(ice ? 0x99c3cb : theme.stone).multiplyScalar(1.13)
+    const material = new THREE.MeshStandardMaterial({color, roughness: ice ? 0.52 : 0.94, vertexColors: true})
+    for (let i = 0; i < 7; i++) {
+      const angle = (i + 0.25 + random() * 0.5) * Math.PI * 2 / 7
+      const distance = 10.5 + random() * 7.5
+      const x = Math.cos(angle) * distance
+      const z = Math.sin(angle) * distance
+      const width = 0.95 + random() * 0.92
+      const height = 0.72 + random() * 0.48
+      const depth = 1.0 + random() * 0.53
+      const mesh = this.rock(material, 420 + i, x, z, width, height, depth, angle, terrainHeight(x, z))
+      this.destructible(mesh, ice ? 'crystal' : 'rock', height, Math.min(width, depth) * 0.51)
+    }
+  }
+
   private ring(theme: Theme, random: () => number) {
     const stone = this.stoneMaterial(theme)
     const ruins = [1, 3, 5, 6, 10, 11, 12, 16, 20, 21, 22, 24, 26, 29]
@@ -439,7 +753,11 @@ export class World {
     for (let i = 0; i < 13; i++) {
       const angle = random() * Math.PI * 2
       const distance = 10.8 + random() * 7
-      this.rock(stone, 900 + i, Math.cos(angle) * distance, Math.sin(angle) * distance, 0.45 + random() * 1.3, 0.28 + random() * 0.62, 0.5 + random() * 0.95, angle)
+      const width = 0.45 + random() * 1.3
+      const height = 0.28 + random() * 0.62
+      const depth = 0.5 + random() * 0.95
+      const mesh = this.rock(stone, 900 + i, Math.cos(angle) * distance, Math.sin(angle) * distance, width, height, depth, angle)
+      if (height >= 0.48) this.destructible(mesh, 'rock', height, Math.min(width, depth) * 0.52)
     }
     const altar = this.rock(stone, 970, 0, 0, 3.4, 0.32, 2.35, -0.46)
     altar.receiveShadow = false
@@ -448,6 +766,50 @@ export class World {
     this.lamp(theme.glow, 47, 13, 0, 2.1, 0)
     this.lamp(0xd38c53, 54, 13, -9, 1.45, 5)
     this.rock(stone, 622, -11.8, -15.0, 1.1, 3.0, 1.0, 0.16, terrainHeight(-11.8, -15.0))
+  }
+
+  private underground(theme: Theme, random: () => number, vault: boolean) {
+    const stone = new THREE.MeshStandardMaterial({ color: theme.stone, roughness: 0.9, vertexColors: true })
+    const count = vault ? 28 : 40
+    const walls = new THREE.InstancedMesh(roughStone(vault ? 121 : 241), stone, count)
+    const transform = new THREE.Object3D()
+    for (let index = 0; index < count; index++) {
+      const angle = index * Math.PI * 2 / count
+      const radius = 23 + random() * 2.5
+      const height = 4.5 + random() * 3.5
+      transform.position.set(Math.cos(angle) * radius, height / 2 - 0.9, Math.sin(angle) * radius)
+      transform.scale.set(3.6 + random() * 2.6, height, 3.3 + random() * 2.6)
+      transform.rotation.set(0, -angle + (random() - 0.5) * 0.4, (random() - 0.5) * 0.26)
+      transform.updateMatrix()
+      walls.setMatrixAt(index, transform.matrix)
+    }
+    walls.castShadow = true
+    walls.receiveShadow = true
+    this.root.add(walls)
+    if (vault) {
+      this.sigil(theme.glow, 0, 0, 9.2, 0.032)
+      this.sigil(theme.glow, 0, 0, 5.7, 0.029)
+      for (let index = 0; index < 6; index++) {
+        const angle = index * Math.PI / 3
+        const x = Math.cos(angle) * 13.8
+        const z = Math.sin(angle) * 13.8
+        this.rock(stone, 123 + index, x, z, 0.95, 4.4, 1.15, -angle)
+        this.sigil(theme.glow, x, z, 0.95, 0.025)
+      }
+    } else {
+      this.lamp(theme.glow, 35, 10, -5, 1.8, -8)
+      this.lamp(theme.glow, 28, 8, 7, 1.6, 8)
+      for (let index = 0; index < 14; index++) {
+        const angle = random() * Math.PI * 2
+        const radius = 14 + random() * 6
+        const width = 0.9 + random() * 2.2
+        const height = 0.4 + random() * 0.75
+        const depth = 0.8 + random() * 1.8
+        const rock = this.rock(stone, 320 + index, Math.cos(angle) * radius, Math.sin(angle) * radius,
+          width, height, depth, angle)
+        if (height >= 0.55) this.destructible(rock, 'rock', height, Math.min(width, depth) * 0.55)
+      }
+    }
   }
 
   private sigil(color: number, x: number, z: number, radius: number, y: number) {
@@ -471,6 +833,8 @@ export class World {
     const count = 178
     const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.14, 0.29, 1, 6), new THREE.MeshStandardMaterial({color: 0x3e382e, roughness: 1}), count)
     const needles = new THREE.InstancedMesh(treeCanopy(), new THREE.MeshStandardMaterial({color: 0xffffff, roughness: 0.99}), count * 3)
+    trunks.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    needles.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     const dummy = new THREE.Object3D()
     const color = new THREE.Color(theme.forest)
     for (let i = 0; i < count; i++) {
@@ -488,6 +852,9 @@ export class World {
       dummy.scale.y = height * 0.88
       dummy.updateMatrix()
       trunks.setMatrixAt(i, dummy.matrix)
+      const tree = radius < 25 ? {
+        index: i, trunk: dummy.matrix.clone(), crowns: [] as THREE.Matrix4[], start: 0, nudgeX: 0, nudgeZ: 0,
+      } : undefined
       const spread = 0.65 + random() * 0.55
       for (let k = 0; k < 3; k++) {
         const r = (1.3 - k * 0.27) * spread * height * 0.22
@@ -495,13 +862,17 @@ export class World {
         dummy.scale.set(r, height * (0.27 - k * 0.034), r)
         dummy.updateMatrix()
         needles.setMatrixAt(i * 3 + k, dummy.matrix)
+        if (tree) tree.crowns.push(dummy.matrix.clone())
         needles.setColorAt(i * 3 + k, color.clone().multiplyScalar(0.64 + random() * 0.8 + k * 0.12))
       }
+      if (tree) this.addScenery({x, z, height, ground: y, radius: 0.31, kind: 'tree', health: Infinity, lastEffect: -Infinity, tree})
     }
     trunks.receiveShadow = true
     trunks.castShadow = true
     needles.receiveShadow = true
     needles.castShadow = true
+    this.trunkMesh = trunks
+    this.crownMesh = needles
     this.root.add(trunks, needles)
   }
 
@@ -609,6 +980,7 @@ export class World {
       mesh.scale.set(0.24 * height, height, 0.27 * height)
       mesh.rotation.set(angle * 0.15, angle, -0.21)
       this.root.add(mesh)
+      if (radius < 23) this.destructible(mesh, 'crystal', height, height * 0.25)
     }
     this.sigil(theme.glow, 0, 0, 4.1, 0.018)
     this.lamp(theme.glow, 34, 15, 0, 1.9, 0)

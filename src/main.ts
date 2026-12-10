@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { Actors } from './actors'
-import { CombatSim, type WeaponId } from './combat'
+import { CombatSim, type SurvivorPowerId, type WeaponId } from './combat'
 import { GameInput } from './input'
-import { HideoutPanel } from './hideout'
+import { AMMUNITION, HideoutPanel } from './hideout'
 import { Progression } from './progression'
 import { World } from './world'
 import { GameSound } from './sound'
@@ -25,12 +25,13 @@ const modal = element('modal')
 const modalContent = element('modal-content')
 const notice = element('notification')
 const panel = element('hideout-panel')
+const compactGraphics = matchMedia('(any-pointer: coarse)').matches
 const audio = new GameSound()
 audio.enabled = settings.sound
 
 let renderer: THREE.WebGLRenderer
 try {
-  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+  renderer = new THREE.WebGLRenderer({ antialias: !compactGraphics, powerPreference: 'high-performance' })
 } catch {
   const error = document.createElement('p')
   error.className = 'modal-content'
@@ -40,7 +41,8 @@ try {
   throw new Error('WebGL 2 unavailable')
 }
 
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+const renderScale = Math.min(window.devicePixelRatio || 1, compactGraphics ? 1.2 : 1.5)
+renderer.setPixelRatio(renderScale)
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFShadowMap
 renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -59,7 +61,9 @@ const aimTarget = new THREE.Vector3()
 const ndc = new THREE.Vector2()
 const focus = new THREE.Vector3()
 const view = new THREE.Vector3()
-const introPosition = { x: 0, y: 7.6 }
+const capsulePosition = { x: 0, y: 7.6 }
+const introPosition = { ...capsulePosition }
+let introBeat: 'stone' | 'capsule' = 'stone'
 const introRune = new THREE.Mesh(
   new THREE.TorusGeometry(0.73, 0.035, 8, 48),
   new THREE.MeshBasicMaterial({ color: 0xadffe0 }),
@@ -79,6 +83,11 @@ let sim: CombatSim | undefined
 let modalKind = ''
 let selectedStage = 1
 let renderedPhase = 0
+let trial = false
+let hudSignature = ''
+let statusSignature = ''
+let frameAverage = 16.7
+let scaleCheckedAt = 0
 let seed = 0
 let runId = ''
 let accumulator = 0
@@ -113,6 +122,7 @@ function showModal(kind: string, content: string, wide = false): void {
   modalKind = kind
   controller.setEnabled(false)
   modalContent.classList.toggle('wide', wide)
+  modalContent.classList.toggle('reward-modal', kind === 'cards')
   modalContent.innerHTML = content
   modal.hidden = false
   modalContent.querySelector<HTMLElement>('button, input')?.focus()
@@ -182,9 +192,16 @@ function enterIntro(): void {
   closeModal()
   showScreen('intro')
   world.setBiome('salisbury', 31)
-  world.setCapsule(0, 7.6, true)
-  introPosition.x = 0
-  introPosition.y = 7.6
+  world.setCapsule(capsulePosition.x, capsulePosition.y, true)
+  Object.assign(introPosition, capsulePosition)
+  introBeat = 'stone'
+  introRune.position.set(0, 0.08, 0)
+  setProgress('health', 100, 100)
+  setProgress('guard', 70, 70)
+  setProgress('xp', 0, 100)
+  element('boss-hud').hidden = true
+  element('power-hud').hidden = true
+  element('loadout').replaceChildren()
   focus.set(0, 0, 5)
   element('hud-chapter').textContent = 'PROLOG'
   element('hud-place').textContent = 'Salisbury Plain'
@@ -192,7 +209,7 @@ function enterIntro(): void {
   element('phase').textContent = 'KAPSELN'
   element('objective-kind').textContent = 'HUVUDUPPDRAG'
   element('objective').textContent = 'Följ det gröna ljuset till stenen.'
-  element('objective-guide').textContent = 'Rör dig norrut och håll E vid cirkeln.'
+  element('objective-guide').textContent = compactGraphics ? 'Vänster spak uppåt. Håll Använd vid cirkeln.' : 'Rör dig norrut och håll E vid cirkeln.'
   element<HTMLProgressElement>('objective-progress').hidden = true
   element('weapon-label').textContent = 'OBEVÄPNAD'
   element('ammo').textContent = '—'
@@ -208,12 +225,37 @@ const weaponNames: Record<WeaponId, string> = {
   katana: 'Katana', pistol: 'Pistol', shotgun: 'Hagelgevär', machineGun: 'Kulspruta', rocket: 'Raketkastare',
 }
 
-function startRun(endless = false): void {
+const powerNames: Record<SurvivorPowerId, string> = {
+  aura: 'Aura', meteor: 'Meteor', waterfall: 'Vattenfall', lightning: 'Blixt',
+}
+
+const powerSymbols: Record<string, string> = {
+  aura: '◎', meteor: '☄', waterfall: '≋', lightning: 'ϟ', 'electric-shot': 'ϟ', shock: '↯',
+  edge: '⟡', vital: '+', stock: '▰', stride: '»', cadence: '▤',
+}
+
+const rarityColors: Record<string, string> = {
+  Common: '#b0b5bf', Uncommon: '#57dc82', Rare: '#66a7ff', Epic: '#bc83ff',
+  Legendary: '#ffac50', Mythical: '#ff687d',
+}
+
+const weaponSymbols: Record<WeaponId, string> = {
+  pistol: 'P', shotgun: 'H', machineGun: 'K', rocket: 'R', katana: '刃',
+}
+
+const displayNumber = new Intl.NumberFormat('sv-SE')
+const trialDuration = 240
+let loadoutAmmoLabel = ''
+
+function startRun(endless = false, short = false): void {
   const profile = progression.state
   if (selectedStage > profile.unlockedStage || (endless && profile.stats.victories === 0)) return
   closeModal()
   audio.start()
   showScreen('run')
+  trial = short
+  hudSignature = ''
+  statusSignature = ''
   seed = Math.floor(Math.random() * 0x7fff_ffff)
   runId = crypto.randomUUID?.() ?? Date.now() + '-' + seed
   const ranged = profile.inventory.items.find(item => item.id === profile.inventory.equipped.ranged)
@@ -226,26 +268,35 @@ function startRun(endless = false): void {
   const hydraulics = Number(implants.includes('hydraulic-legs'))
   const frame = Number(implants.includes('titan-frame'))
   const neural = Number(implants.includes('neural-link'))
+  const firearm = weapons[ranged?.kind ?? 'pistol'] ?? 'pistol'
+  const chosenAmmo = hideout.activeAmmo()
+  const ammo = chosenAmmo !== 'standard' ? chosenAmmo : rune?.kind === 'ember-rune' ? 'fire' : rune?.kind === 'frost-rune' ? 'ice' : 'standard'
+  loadoutAmmoLabel = AMMUNITION[ammo]?.label ?? 'Standard'
   sim = new CombatSim({
     stage: selectedStage,
     seed,
     endless,
+    duration: trial ? trialDuration : undefined,
+    traceScenery: (x0, y0, x1, y1, power) => world.impact(x0, y0, x1, y1, power),
     maxHealth: 100 + attrs.vitality * 6 + frame * 20 + (armor ? 12 + armor.level * 2 : 0),
     moveSpeed: 6 + attrs.agility * 0.11 + hydraulics * 0.45,
     damageMultiplier: 1 + attrs.strength * 0.045 + attrs.precision * 0.015 + optics * 0.07 + ((ranged?.level ?? 1) + (melee?.level ?? 1) - 2) * 0.035,
-    primary: 'katana',
-    secondary: weapons[ranged?.kind ?? 'pistol'] ?? 'pistol',
+    primary: firearm,
+    secondary: 'katana',
+    loadout: [firearm, 'shotgun', 'pistol', 'katana'],
     pet: profile.pets.some(pet => pet.assignment === 'expedition'),
-    ammo: rune?.kind === 'ember-rune' ? 'fire' : rune?.kind === 'frost-rune' ? 'ice' : 'standard',
+    ammo,
     dashMultiplier: 1 + Number(profile.hero.skills.includes('dash')) * 0.22 + hydraulics * 0.2,
     attackSpeed: 1 + neural * 0.12 + Number(Boolean(ranged?.mods.magazine)) * 0.06,
   })
+  if (trial) sim.xpRequired = 12
   actors.clear()
+  world.removeCapsule()
   renderedPhase = 0
   changePhase()
   focus.set(sim.player.x, 0, sim.player.y)
   updateHud()
-  toast(endless ? 'Endless · överlev så länge du kan' : 'Sektormål visas i expeditionsloggen')
+  toast(endless ? 'Endless · överlev så länge du kan' : compactGraphics ? 'Vänster spak rör dig. Höger spak siktar och skjuter.' : 'Sikta med musen och håll vänster musknapp.')
 }
 
 function changePhase(): void {
@@ -254,7 +305,7 @@ function changePhase(): void {
   const mission = missions[sim.stage - 1]
   const biome = mission.biomes[renderedPhase - 1]
   if (biome) world.setBiome(biome, seed)
-  element('hud-chapter').textContent = sim.endless ? 'ENDLESS' : mission.title.toUpperCase()
+  element('hud-chapter').textContent = sim.endless ? 'ENDLESS' : trial ? 'SNABBSTRID · SALISBURY' : mission.title.toUpperCase()
   element('hud-place').textContent = mission.places[renderedPhase - 1]
 }
 
@@ -270,7 +321,7 @@ function updateHud(): void {
   const time = formatTime(sim.elapsed)
   element('clock').textContent = time
   element('phase').textContent = sim.endless ? 'ÖVERLEVNAD' : 'SEKTOR ' + sim.phase + ' / 3'
-  element('score').textContent = new Intl.NumberFormat('sv-SE').format(sim.score)
+  element('score').textContent = displayNumber.format(sim.score)
   element('combo').textContent = '×' + sim.multiplier + ' · KEDJA ' + sim.combo
   element('health-number').textContent = Math.ceil(player.health) + ' / ' + player.maxHealth
   setProgress('health', player.health, player.maxHealth)
@@ -280,14 +331,60 @@ function updateHud(): void {
   element('dash-state').textContent = player.dashCooldown > 0 ? 'DASH LADDAR' : 'DASH REDO'
   element('weapon-label').textContent = weaponNames[sim.currentWeapon].toUpperCase()
   element('ammo').textContent = sim.currentWeapon === 'katana' ? '∞' : player.magazine + ' / ' + player.reserve
-  element('weapon-detail').textContent = player.reloadTimer > 0 ? 'LADDAR OM' : sim.currentWeapon === 'katana' ? 'NÄRSTRID' : 'SKJUTVAPEN'
+  element('weapon-detail').textContent = player.reloadTimer > 0 ? 'LADDAR OM' : sim.currentWeapon === 'katana' ? 'NÄRSTRID' : loadoutAmmoLabel.toUpperCase()
   const objective = sim.objectives.find(task => !task.complete)
   element('objective-kind').textContent = objective?.kind === 'ore' ? 'FYNDIGHET' : 'HUVUDUPPDRAG'
-  element('objective').textContent = objective?.label ?? 'Överlev nästa våg.'
-  element('objective-guide').textContent = objective ? 'Gå till markeringen och håll E.' : 'Håll dig i rörelse.'
+  const boss = sim.enemies.find(enemy => enemy.active && enemy.kind === 'boss')
+  element('boss-hud').hidden = !boss
+  if (boss) {
+    element('boss-name').textContent = ['Ringväktaren', 'Prisman', 'Kuratorn'][sim.stage - 1]
+    setProgress('boss-health', boss.health, boss.maxHealth)
+  }
+  element('objective').textContent = boss ? 'Besegra ' + element('boss-name').textContent : objective?.label ?? 'Överlev nästa våg.'
+  if (boss) element('objective-guide').textContent = 'Tidsfönstret stängs vid ' + formatTime(sim.duration) + '.'
+  else if (objective) {
+    const dx = objective.x - player.x
+    const dy = objective.y - player.y
+    const distance = Math.hypot(dx, dy)
+    const direction = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][Math.round(Math.atan2(dx, -dy) * 4 / Math.PI + 8) % 8]
+    element('objective-guide').textContent = distance < 1.75 ? 'Håll E / Använd för att aktivera.' : direction + '  ' + Math.ceil(distance) + ' m till markeringen'
+  } else element('objective-guide').textContent = 'Håll dig i rörelse.'
   const bar = element<HTMLProgressElement>('objective-progress')
   bar.hidden = !objective || objective.progress <= 0
   if (objective) setProgress('objective-progress', objective.progress, objective.target)
+  const weaponsKey = sim.loadout.join(',') + ':' + sim.currentWeapon
+  if (hudSignature !== weaponsKey) {
+    hudSignature = weaponsKey
+    const loadout = element('loadout')
+    loadout.replaceChildren(...sim.loadout.map(id => {
+      const slot = document.createElement('span')
+      slot.className = 'weapon-slot' + (id === sim?.currentWeapon ? ' active' : '')
+      slot.textContent = weaponSymbols[id]
+      slot.title = weaponNames[id]
+      slot.setAttribute('aria-label', weaponNames[id])
+      return slot
+    }))
+  }
+  const powers = Object.entries(sim.powerLevels).filter((entry): entry is [SurvivorPowerId, number] => entry[1] > 0)
+  const powerKey = powers.map(([id, rank]) => id + rank).join(',')
+  if (statusSignature !== powerKey || element('power-hud').hidden) {
+    statusSignature = powerKey
+    const powerHud = element('power-hud')
+    powerHud.hidden = powers.length === 0
+    powerHud.replaceChildren(...powers.map(([id, rank]) => {
+      const slot = document.createElement('span')
+      slot.className = 'power-slot'
+      slot.dataset.power = id
+      slot.title = powerNames[id] + ' ' + rank
+      slot.setAttribute('aria-label', slot.title)
+      slot.textContent = powerSymbols[id]
+      const number = document.createElement('small')
+      number.className = 'power-rank'
+      number.textContent = String(rank)
+      slot.append(number)
+      return slot
+    }))
+  }
 }
 
 function setProgress(id: string, value: number, max: number): void {
@@ -298,41 +395,60 @@ function setProgress(id: string, value: number, max: number): void {
 
 function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   if (!sim) return
-  const { score, level, stage, endless, securedLoot, elapsed } = sim
-  const finalOutcome = endless && outcome === 'victory' ? 'extract' : outcome
-  progression.finishRun({
-    id: runId,
-    stage,
-    outcome: finalOutcome,
-    xp: Math.max(6, Math.floor(score / 55) + level * 4),
-    loot: securedLoot,
-    secured: {
-      scrap: Math.floor(securedLoot.scrap / 2),
-      ore: Math.floor(securedLoot.ore / 2),
-      essence: securedLoot.essence,
-    },
-  })
-  const campTitle = finalOutcome === 'death' ? 'Ankaret drar dig hem' : finalOutcome === 'victory' ? 'Expeditionen är säkrad' : 'Tillbaka till gläntan'
+  const { score, level, stage, endless, securedLoot, elapsed, endReason } = sim
+  const finalOutcome = (endless || trial) && outcome === 'victory' ? 'extract' : outcome
+  const secured = {
+    scrap: Math.floor(securedLoot.scrap / 2),
+    ore: Math.floor(securedLoot.ore / 2),
+    essence: securedLoot.essence,
+  }
+  try {
+    progression.finishRun({
+      id: runId,
+      stage,
+      outcome: finalOutcome,
+      xp: Math.max(6, Math.floor(score / 55) + level * 4),
+      loot: { scrap: securedLoot.scrap - secured.scrap, ore: securedLoot.ore - secured.ore },
+      secured,
+    })
+  } catch {
+    showModal('save-error', '<h2 id="modal-heading">Rapporten behöver sparas</h2><p>Webbläsaren kunde inte skriva till spellagringen.</p><div class="modal-actions"><button class="primary" data-action="retry-save">Försök igen</button></div>')
+    return
+  }
+  const campTitle = endReason === 'timeout' ? 'Tidsfönstret stängdes' : finalOutcome === 'death' ? 'Ankaret drar dig hem' : finalOutcome === 'victory' ? 'Expeditionen är säkrad' : 'Tillbaka till gläntan'
+  const reportTitle = trial && outcome === 'victory' ? 'Snabbstriden är vunnen' : campTitle
   enterCamp()
   if (modalKind === 'home') return
-  showModal('result', '<span class="kicker">EXPEDITIONSRAPPORT · ' + formatTime(elapsed) + '</span><h2 id="modal-heading">' + campTitle + '</h2><p>' + score.toLocaleString('sv-SE') + ' poäng · runnivå ' + level + '. ' + (finalOutcome === 'death' ? 'Säkrad last och erfarenhet följde med.' : 'Lasten är överförd till Hideout.') + '</p><div class="modal-actions"><button class="primary" data-action="close">Till Hideout</button></div>')
+  showModal('result', '<span class="kicker">EXPEDITIONSRAPPORT · ' + formatTime(elapsed) + '</span><h2 id="modal-heading">' + reportTitle + '</h2><p>' + score.toLocaleString('sv-SE') + ' poäng · runnivå ' + level + '. ' + (finalOutcome === 'death' ? 'Säkrad last och erfarenhet följde med.' : 'Lasten är överförd till Hideout.') + '</p><div class="modal-actions"><button class="primary" data-action="close">Till Hideout</button></div>')
 }
 
 function showCards(): void {
   if (!sim) return
   showModal('cards', '<span class="kicker">RUNNIVÅ ' + sim.level + '</span><h2 id="modal-heading">Välj uppgradering</h2><div class="cards"></div>', true)
+  audio.reward()
   const grid = modalContent.querySelector('.cards')!
   for (const card of sim.cardChoices) {
     const button = document.createElement('button')
-    button.className = 'upgrade-card'
+    button.className = 'upgrade-card reward-card'
     button.dataset.card = card.id
+    button.style.setProperty('--rarity', rarityColors[card.rarity] ?? rarityColors.Common)
+    const icon = document.createElement('span')
+    icon.className = 'card-icon'
+    icon.setAttribute('aria-hidden', 'true')
+    icon.dataset.power = card.id
+    icon.textContent = powerSymbols[card.id] ?? '◇'
     const rank = document.createElement('small')
-    rank.textContent = card.level ? 'MERGE · ' + card.level + ' → ' + card.nextLevel : 'NY · ' + card.nextLevel
+    rank.className = 'card-rank'
+    const kind = card.kind === 'power' ? 'Automatisk' : card.kind === 'weapon' ? 'Vapen' : 'Passiv'
+    rank.textContent = card.rarity + ' · ' + kind
     const name = document.createElement('strong')
     name.textContent = card.title
     const description = document.createElement('span')
     description.textContent = card.description
-    button.append(rank, name, description)
+    const growth = document.createElement('span')
+    growth.className = 'card-growth'
+    growth.textContent = card.level ? 'Rang ' + card.level + ' → ' + card.nextLevel : 'Lås upp · Rang ' + card.nextLevel
+    button.append(icon, rank, name, description, growth)
     grid.append(button)
   }
   grid.querySelector('button')?.focus()
@@ -344,7 +460,7 @@ function showPause(): void {
 }
 
 function showControls(): void {
-  showModal('controls', '<span class="kicker">KONTROLLER</span><h2 id="modal-heading">Styrning</h2><dl><dt><kbd>WASD</kbd></dt><dd>Rörelse</dd><dt><kbd>MUS</kbd></dt><dd>Sikta och attackera</dd><dt><kbd>SPACE</kbd></dt><dd>Dash</dd><dt><kbd>Q</kbd></dt><dd>Blockera. Tajma trycket för att parera.</dd><dt><kbd>F</kbd></dt><dd>Special eller finisher</dd><dt><kbd>1</kbd> <kbd>R</kbd></dt><dd>Byt vapen / ladda om</dd><dt><kbd>E</kbd></dt><dd>Håll vid mål för att interagera</dd></dl><p>Handkontroll och pekskärm använder vänster spak för rörelse och höger spak för sikte. Svep åt vänster eller höger på respektive spak för ett riktat dash- eller specialdrag.</p><div class="modal-actions"><button class="primary" data-action="back">Tillbaka</button></div>')
+  showModal('controls', '<span class="kicker">KONTROLLER</span><h2 id="modal-heading">Styrning</h2><dl><dt><kbd>WASD</kbd></dt><dd>Rörelse</dd><dt><kbd>MUS</kbd></dt><dd>Sikta och attackera</dd><dt><kbd>SPACE</kbd></dt><dd>Dash</dd><dt><kbd>Q</kbd></dt><dd>Blockera. Tajma trycket för att parera.</dd><dt><kbd>F</kbd></dt><dd>Special eller finisher</dd><dt><kbd>1</kbd> <kbd>R</kbd></dt><dd>Byt vapen / ladda om</dd><dt><kbd>E</kbd></dt><dd>Håll vid mål för att interagera</dd></dl><p>På pekskärm rör du dig med vänster spak. Håll höger spak utåt för att sikta och skjuta. Ett snabbt svep med vänster spak gör en dash, och ett med höger spak använder specialdraget. Krafter du väljer under rundan utlöses automatiskt.</p><div class="modal-actions"><button class="primary" data-action="back">Tillbaka</button></div>')
 }
 
 function showSettings(): void {
@@ -401,6 +517,10 @@ document.addEventListener('click', event => {
       if (!settings.firstSignal && selectedStage === 1) enterIntro()
       else startRun()
       break
+    case 'trial':
+      selectedStage = 1
+      startRun(false, true)
+      break
     case 'hideout': enterCamp(); break
     case 'menu': enterMenu(); break
     case 'pause': showPause(); break
@@ -411,6 +531,7 @@ document.addEventListener('click', event => {
     case 'deploy': titleRunSelector(); break
     case 'endless': startRun(true); break
     case 'extract': finishRun('extract'); break
+    case 'retry-save': finishRun(sim?.status === 'dead' ? 'death' : sim?.status === 'victory' ? 'victory' : 'extract'); break
     case 'signal':
       settings.firstSignal = true
       writePreferences(settings)
@@ -447,21 +568,44 @@ function resize(): void {
 window.addEventListener('resize', resize)
 resize()
 updateMission()
+menu.inert = false
+menu.removeAttribute('aria-busy')
 
 function frame(now: number): void {
   requestAnimationFrame(frame)
-  const delta = Math.min(0.085, (now - previous) / 1000)
+  const frameTime = now - previous
+  const delta = Math.min(0.085, frameTime / 1000)
   previous = now
   if (screen === 'menu') return
+  if (compactGraphics && !modalKind && frameTime < 100) {
+    frameAverage += (frameTime - frameAverage) * 0.045
+    if (now - scaleCheckedAt > 2500) {
+      scaleCheckedAt = now
+      const scale = renderer.getPixelRatio()
+      if (frameAverage > 24 && scale > 0.84) renderer.setPixelRatio(Math.max(0.82, scale - 0.12))
+      else if (frameAverage < 17 && scale < renderScale) renderer.setPixelRatio(Math.min(renderScale, scale + 0.06))
+    }
+  }
   if (noticeTime < now) notice.hidden = true
   if (screen === 'intro') {
     if (!modalKind) {
       const command = controller.sample()
       introPosition.x = THREE.MathUtils.clamp(introPosition.x + command.moveX * delta * 4.5, -12, 12)
       introPosition.y = THREE.MathUtils.clamp(introPosition.y + command.moveY * delta * 4.5, -12, 12)
-      const close = Math.hypot(introPosition.x, introPosition.y) <= 1.6
+      const target = introBeat === 'stone' ? { x: 0, y: 0 } : capsulePosition
+      const close = Math.hypot(introPosition.x - target.x, introPosition.y - target.y) <= 1.6
       if (close && command.interact) {
-        showModal('signal', '<span class="kicker">STONEHENGE · SIGNAL 01</span><h2 id="modal-heading">Stenen svarar</h2><p>Runan rör sig under din hand. En platta försvinner ner i marken och någon ropar <strong>!!#^!#</strong> bakom dig.</p><p>Tillbaka vid kapseln fångar du en katana som Sera kastar åt dig. Hon trycker in en modul i din nacke. Minnet kommer tillbaka. Meridian skickade dig hit för att hitta plattan innan porten stängs.</p><div class="modal-actions"><button class="primary" data-action="signal">Dra katanan <span>↗</span></button></div>')
+        if (introBeat === 'stone') {
+          introBeat = 'capsule'
+          introRune.position.set(capsulePosition.x, 0.08, capsulePosition.y - 0.5)
+          if (settings.shake) shake = 0.65
+          element('phase').textContent = 'SIGNALEN'
+          element('objective').textContent = 'Tillbaka till kapseln.'
+          element('objective-guide').textContent = compactGraphics ? 'Gå söderut. Håll Använd vid kapseln.' : 'Följ ljuset söderut. Håll E vid kapseln.'
+          toast('Plattan sjunker. Bakom dig skriker någon: !!#^!#')
+        } else {
+          showModal('signal', '<span class="kicker">STONEHENGE · SIGNAL 01</span><h2 id="modal-heading">Sera</h2><p>En främling kastar en katana till dig. När du vänder dig står den första väktaren redan på stigen.</p><p>Sera trycker in en modul i din nacke. Minnet återvänder. Meridian skickade dig hit för att hitta plattan innan porten stängs.</p><div class="modal-actions"><button class="primary" data-action="signal">Dra katanan <span>↗</span></button></div>')
+        }
       }
     }
     introRune.scale.setScalar(1 + Math.sin(now / 310) * 0.1)
@@ -476,6 +620,7 @@ function frame(now: number): void {
         const input = controller.sample()
         const before = active.elapsed
         active.step(input)
+        world.contact(active.player.x, active.player.y, Math.hypot(input.moveX, input.moveY))
         actors.consume(active)
         accumulator -= step
         audio.play(active.events)

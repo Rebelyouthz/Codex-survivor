@@ -180,3 +180,88 @@ input[type=range], input[type=checkbox] { accent-color: var(--accent) }
 @media (prefers-reduced-motion: reduce) {
   *,*::before,*::after { scroll-behavior: auto !important; transition-duration: 0s !important }
 }
+#boss-hud { position: absolute; top: 91px; left: 50%; transform: translateX(-50%); width: min(250px, 30vw); text-align: center; color: #ffe3d9; font: 700 18px var(--display); text-shadow: 0 2px 6px #000 }
+#boss-health { width: 100%; height: 6px; display: block; margin-top: 5px; accent-color: #da756d }
+
+.hero-copy > .text-button + .text-button { margin-left: 18px }
+.touch-controls.is-active { display: none }
+.touch-controls.is-active.has-touch { display: block }
+.touch-stick {
+  width: 96px;
+  height: 96px;
+  bottom: max(110px, calc(env(safe-area-inset-bottom) + 88px));
+  left: max(13px, calc(env(safe-area-inset-left) + 7px));
+  user-select: none;
+  -webkit-touch-callout: none;
+  box-shadow: inset 0 0 26px #06120d, 0 2px 12px #070d0c77;
+  background: radial-gradient(circle, #73977924 28%, #152820b0 29%, #17271fb3 53%, #17271fdf 54%);
+}
+.touch-stick[data-stick="aim"] { right: max(13px, calc(env(safe-area-inset-right) + 7px)); left: auto; border-color: #b7c8f19a }
+.touch-stick::after { content: 'RÖR'; position: absolute; bottom: 8px; color: #e1f3de; font: 9px var(--mono); letter-spacing: .14em; pointer-events: none }
+.touch-stick[data-stick="aim"]::after { content: 'SIKTA'; color: #e1e9ff }
+.touch-knob { transform: translate(var(--stick-x, 0px), var(--stick-y, 0px)); box-shadow: 0 2px 12px #0009 }
+.touch-actions { bottom: max(113px, calc(env(safe-area-inset-bottom) + 90px)); width: min(174px, 42vw); gap: 4px; display: grid; grid-template-columns: repeat(3, 1fr) }
+.touch-actions button { min-height: 44px; min-width: 0; padding: 3px 1px; border-radius: 6px; font-size: 11px; user-select: none; -webkit-touch-callout: none }
+.touch-actions button:active { background: #527256 }
+.hud-top,.hud-bottom { left: max(3%, env(safe-area-inset-left)); right: max(3%, env(safe-area-inset-right)) }
+.hud-top { top: max(18px, calc(env(safe-area-inset-top) + 6px)) }
+.hud-bottom { bottom: max(14px, calc(env(safe-area-inset-bottom) + 5px)) }
+.hud-objective,.hud-score { top: max(77px, calc(env(safe-area-inset-top) + 64px)) }
+.hud-objective { left: max(3%, env(safe-area-inset-left)) }
+.hud-score { right: max(3%, env(safe-area-inset-right)) }
+#boss-hud { top: max(135px, calc(env(safe-area-inset-top) + 115px)); width: min(300px, 60vw) }
+#power-hud { position: absolute; right: max(3%, env(safe-area-inset-right)); top: max(179px, calc(env(safe-area-inset-top) + 147px)); display: flex; gap: 5px }
+.power-slot,.card-icon { background: #101e22; border: 1px solid #8eacaa78; display: grid; place-items: center; color: var(--accent); background-image: var(--power-art, none); background-size: 200% 200% }
+.power-slot { width: 33px; height: 33px; position: relative; font: 700 16px var(--display) }
+.power-rank { position: absolute; bottom: 0; right: 0; padding: 0 3px; background: #0a1616; color: #f1f8f2; font: 600 10px var(--mono) }
+[data-power="aura"] { background-position: left top }
+[data-power="meteor"] { background-position: right top }
+[data-power="waterfall"] { background-position: left bottom }
+[data-power="lightning"], [data-power="shock"], [data-power="electric-shot"] { background-position: right bottom }
+#loadout { display: flex; gap: 4px; justify-content: flex-end; margin-top: 6px; color: #aac3b5 }
+#loadout .weapon-slot { display: grid; place-items: center; width: 23px; height: 20px; font: 10px var(--mono); background: #101c17; border: 1px solid var(--border) }
+#loadout .weapon-slot.active { color: #d8f6cd; border-color: #9cce8b; background: #344c35 }
+
+.reward-modal { border-color: #7fb7a2; background: radial-gradient(ellipse at 50% 0%, #274c3eee, #0d1915 58%); animation: reward-open .28s cubic-bezier(.2,.7,.25,1) both }
+@keyframes reward-open { from { opacity: 0; transform: translateY(8px) scale(.98) } to { opacity: 1; transform: translateY(0) scale(1) } }
+.reward-modal .cards { margin-top: 24px }
+.reward-card { color: #edf5f2; --rarity: #b0b5bf; position: relative; border-color: color-mix(in srgb, var(--rarity), transparent 46%); border-top: 2px solid var(--rarity); background: linear-gradient(155deg, color-mix(in srgb, var(--rarity) 13%, #14211d), #111c18 60%); min-height: 194px }
+.reward-card:hover,.reward-card:focus-visible { border-color: var(--rarity); background: color-mix(in srgb, var(--rarity) 18%, #14211d) }
+.reward-card .card-rank { color: var(--rarity); font-size: 10px; text-transform: uppercase; letter-spacing: .08em }
+.reward-card .card-icon { color: var(--rarity); border-color: color-mix(in srgb, var(--rarity), transparent 43%); width: 47px; height: 47px; margin-bottom: 5px; font-size: 24px; background-color: #0a1512 }
+.reward-card .card-growth { padding-top: 5px; margin-top: auto; font: 600 11px var(--mono); color: #dfeddf }
+@media (max-width: 570px) {
+  .masthead { padding-top: env(safe-area-inset-top) }
+  .menu-footer { padding-bottom: env(safe-area-inset-bottom) }
+  .hero h1 { font-size: clamp(45px, 12vw, 75px) }
+  .weapon { min-width: 104px; padding: 7px 8px }
+  .weapon b { font-size: 24px }
+  .vitals { padding: 7px 8px }
+  .hud-location { max-width: 34vw }
+  .hud-location .kicker { font-size: 8px; overflow-wrap: anywhere }
+  .run-clock b { font-size: 27px }
+  .reward-modal { padding: 16px }
+  .reward-modal h2 { font-size: 39px }
+  .reward-modal .cards { margin-top: 14px; gap: 7px }
+  .reward-card { display: grid; grid-template-columns: 38px 1fr; gap: 3px 9px; min-height: 94px }
+  .reward-card .card-icon { grid-row: span 4; width: 38px; height: 38px; margin: 0 }
+  .reward-card .card-growth { padding: 0 }
+  .reward-card strong { font-size: 22px }
+  .reward-card span { font-size: 11px }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .touch-stick { bottom: max(36px, calc(env(safe-area-inset-bottom) + 20px)); width: 86px; height: 86px }
+  .touch-actions { bottom: max(9px, env(safe-area-inset-bottom)); width: min(250px, 42vw); grid-template-columns: repeat(6,1fr) }
+  .touch-actions button { min-height: 44px }
+  .vitals { margin-left: 94px; max-width: 146px }
+  .weapon { margin-right: 94px }
+  #power-hud { top: max(144px, calc(env(safe-area-inset-top) + 131px)) }
+  .reward-card { min-height: 148px }
+  .reward-modal .cards { margin-top: 11px }
+}
+@media (prefers-reduced-motion: reduce) { .reward-modal { animation: none } }
+:is(.power-slot,.card-icon):is([data-power="aura"],[data-power="meteor"],[data-power="waterfall"],[data-power="lightning"],[data-power="shock"],[data-power="electric-shot"]) {
+  --power-art: url('/art/powers.webp');
+  font-size: 0;
+}
