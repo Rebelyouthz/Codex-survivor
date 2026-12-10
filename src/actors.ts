@@ -142,7 +142,9 @@ function mergeParts(pieces: readonly THREE.Mesh[]) {
   return result;
 }
 
-function bakeEnemy(kind: (typeof ENEMY_KINDS)[number]) {
+type MissingPart = 'head' | 'arm' | 'leg';
+
+function bakeEnemy(kind: (typeof ENEMY_KINDS)[number], missing?: MissingPart) {
   const dummy = new THREE.Group();
   const heavy = kind === 'brute' || kind === 'boss';
   const hood = kind === 'grunt';
@@ -163,6 +165,17 @@ function bakeEnemy(kind: (typeof ENEMY_KINDS)[number]) {
   }
   if (kind === 'shooter') {
     armor.push(part(dummy, box, whiteBasic, [0.42, 0.94, 0.5], [0.17, 0.17, 0.64]));
+  }
+  if (missing === 'arm') {
+    armor.splice(7, 1);
+    armor.splice(5, 1);
+    if (kind === 'shooter') armor.pop();
+  } else if (missing === 'leg') {
+    armor.splice(3, 1);
+  } else if (missing === 'head') {
+    const head = armor[1];
+    head.scale.x *= 0.53;
+    head.position.x -= 0.12;
   }
   const dark = [
     part(dummy, bevel, whiteBasic, [0, 1.5, 0.29], [0.34, 0.42, 0.11]),
@@ -356,6 +369,7 @@ type FallenActor = {
   heading: number;
   size: number;
   blood: boolean;
+  missing: MissingPart | null;
   scarX: number;
   scarY: number;
   scars: number;
@@ -379,6 +393,15 @@ export class Actors {
       batch(eyes, whiteBasic, ENEMY_CAPACITY),
     ] as const;
   });
+  private readonly damagedBodies = (['grunt', 'shooter'] as const).map((kind, index) => {
+    const damaged = (part: MissingPart) => {
+      const [armor, dark, eyes] = bakeEnemy(kind, part);
+      dark.dispose();
+      eyes.dispose();
+      return batch(armor, enemyBase[index], FALLEN_CAPACITY);
+    };
+    return { head: damaged('head'), arm: damaged('arm'), leg: damaged('leg') };
+  });
   private readonly shadows = batch(new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2), shadow, ENEMY_CAPACITY);
   private readonly telegraphs = batch(ringGeometry(0.92, 1.0), whiteBasic, ENEMY_CAPACITY);
   private readonly tellLines = batch(box, whiteBasic, ENEMY_CAPACITY);
@@ -401,7 +424,7 @@ export class Actors {
   private readonly objectiveTicks = batch(ringGeometry(0.98, 1.035, TAU / 32), whiteBasic, 120);
   private readonly objectiveCores = batch(oct, whiteBasic, 50);
   private readonly batches: THREE.InstancedMesh[] = [
-    ...this.enemyBatches.flat(), this.shadows, this.telegraphs, this.tellLines, this.shots, this.bolts,
+    ...this.enemyBatches.flat(), ...this.damagedBodies.flatMap(parts => Object.values(parts)), this.shadows, this.telegraphs, this.tellLines, this.shots, this.bolts,
     this.loot, this.sparks, this.splatter, this.debris, this.stains, this.rings, this.cases,
     this.flares, this.smoke, this.slashes, this.auras, this.streams, this.impacts, this.objectives,
     this.objectiveTicks, this.objectiveCores,
@@ -415,7 +438,7 @@ export class Actors {
   }));
   private readonly fallen: FallenActor[] = Array.from({ length: FALLEN_CAPACITY }, () => ({
     kind: 0, life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0,
-    heading: 0, size: 1, blood: false, scarX: 0, scarY: 0, scars: 0,
+    heading: 0, size: 1, blood: false, missing: null, scarX: 0, scarY: 0, scars: 0,
   }));
   private nextFallen = 0;
   private readonly lineDirection = new THREE.Vector3();
@@ -608,6 +631,10 @@ export class Actors {
     body.heading = Math.atan2(event.dx, event.dy);
     body.size = target ? Math.max(0.67, target.radius * (body.kind === 3 ? 1.78 : 1.91)) : 0.7;
     body.blood = blood;
+    const distance = Math.hypot(event.x - sim.player.x, event.y - sim.player.y);
+    body.missing = blood && !event.powerId && event.zone !== 'core'
+      && (event.weapon === 'shotgun' && distance < 5 || event.weapon === 'katana' && event.zone === 'head')
+      ? event.zone : null;
     body.scars = 0;
   }
 
@@ -951,7 +978,8 @@ export class Actors {
       const tilt = Math.PI * 0.48 * (1 - (1 - progress) ** 2);
       const size = body.size * Math.max(0.01, Math.min(1, body.life * 2.6));
       const tint = this.color.copy(body.kind > 1 ? STONE : TERRACOTTA).multiplyScalar(0.62);
-      this.draw(this.enemyBatches[body.kind][0], body.x, body.y, body.z + progress * 0.25 * size,
+      const damaged = body.missing && this.effects.blood > 0 ? this.damagedBodies[body.kind]?.[body.missing] : null;
+      this.draw(damaged ?? this.enemyBatches[body.kind][0], body.x, body.y, body.z + progress * 0.25 * size,
         size, size, size, body.heading, tint, tilt);
       if (!body.blood || this.effects.blood <= 0 || body.scars >= 4
         || Math.hypot(body.x - body.scarX, body.y - body.scarY) < 0.33) continue;
