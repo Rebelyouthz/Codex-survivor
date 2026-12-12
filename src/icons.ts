@@ -1,0 +1,50 @@
+const paths: Record<string, string> = {
+  block: 'M16 3 27 7v8q0 8-11 14Q5 23 5 15V7Z M16 7v17M9 10l7-3 7 3',
+  interact:
+    'M9 17V8a2 2 0 0 1 4 0v7-10a2 2 0 0 1 4 0v10-8a2 2 0 0 1 4 0v9-5a2 2 0 0 1 4 0v8q-1 9-9 9-5 0-8-5l-4-7q0-4 3-2l5 6',
+  swap: 'M4 13a12 12 0 0 1 21-4L28 13M28 5v8h-8M28 19A12 12 0 0 1 7 23l-3-4m0 8v-8h8',
+  katana: 'M10 19 26 3q0 7-6 13l-7 6M6 17l10 10M10 22l-6 6M7 25l2 2M4 22l6 6M15 5l1 4m-3-2h6',
+  pistol: 'M13 5a11 11 0 1 0 6 0M16 2v8m0 12v8M2 16h8m12 0h8M14 16a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  shotgun: 'M14 26 5 12l8 3 3-11 3 11 8-3-9 14ZM6 6l3 3m17-3-3 3',
+  machineGun: 'M4 23 18 9l4-1-1 4L7 26ZM11 25 25 11m-8 15 11-11M4 17 17 4',
+  rocket: 'M13 21l-2-4Q16 6 28 4q-1 11-12 17ZM11 15l-7 1 6-7 6-1m1 13-1 7 7-7 1-7M10 22l-6 6m14-15 2-2',
+  prism: 'M16 2 28 16 16 30 4 16ZM16 2l-4 14 4 14 4-14ZM4 16h24',
+  frost: 'M16 2v28M4 9l24 14M4 23 28 9M12 5l4 4 4-4M12 27l4-4 4 4M5 14l5-1-1-5m14 16-1-5 5-1',
+  wood: 'M16 2 7 14h5L5 23h22l-7-9h5ZM16 23v6',
+  stone: 'M3 19 8 9l10-4 9 7 2 10-8 5-14-2ZM8 9l6 7 13-4m-13 4-2 9',
+  ore: 'M4 19 8 6l6 3 4-6 8 5 2 11-11 9ZM14 9l3 19 5-15 4-5',
+  scrap: 'M12 4h8v4l4 3 4-1 2 7-5 2-1 4 1 4-7 2-3-4-5-1-4 1-3-7 4-2 1-5-1-4ZM12 16a4 4 0 1 0 8 0 4 4 0 1 0-8 0',
+  essence: 'M16 2Q14 10 8 14a9 9 0 1 0 16 0q-4 2-6 0ZM15 19l-2 5 3 3 4-4Z',
+  vital: 'M12 4h8v8h8v8h-8v8h-8v-8H4v-8h8Z',
+  stride: 'm5 5 11 11L5 27m11-22 11 11-11 11',
+  tempo: 'M5 8h16l-6 7h12L10 28l4-9H4ZM12 4h14',
+  field: 'M9 6q-12 10 0 20M23 6q12 10 0 20M16 10l6 6-6 6-6-6Z',
+  vamp: 'M4 7l12 6 12-6-4 14-8 7-8-7ZM10 15l6 6 6-6M16 5v8',
+  armor: 'M6 3h6l4 5 4-5h6v9l3 3-4 13H7L3 15l3-3ZM8 16h16M8 21h16',
+  barrel: 'M5 23 21 7l5 5-16 16ZM16 9l9 9M6 19l8 8',
+  magazine: 'M10 4h12v10l-3 14-12-3 3-12ZM10 9h12m-12 5h12m-13 5h12',
+}
+const alias: Record<string, string> = {
+  edge: 'katana',
+  muzzle: 'shotgun',
+  wrap: 'barrel',
+  guard: 'block',
+  sheath: 'katana',
+  optic: 'pistol',
+  focus: 'pistol',
+  thorns: 'block',
+  stock: 'magazine',
+  nova: 'frost',
+  rift: 'field',
+  machinegun: 'machineGun',
+  launcher: 'rocket',
+  'frost-rune': 'frost',
+  'ember-rune': 'essence',
+}
+export function glyph(id: string) {
+  return (
+    '<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+    (paths[alias[id] ?? id] ?? paths.prism) +
+    '"/></svg>'
+  )
+}

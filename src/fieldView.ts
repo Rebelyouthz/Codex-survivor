@@ -1,0 +1,254 @@
+import * as THREE from 'three'
+import { deposits, FieldWork, isResource, type FieldNode } from './field'
+import { BUILDINGS, type Building, type Progression } from './progression'
+import { glyph } from './icons'
+
+function batch(geometry: THREE.BufferGeometry, lit = true) {
+  const mesh = new THREE.InstancedMesh(
+    geometry,
+    lit
+      ? new THREE.MeshStandardMaterial({ roughness: 0.88, flatShading: true })
+      : new THREE.MeshBasicMaterial({ toneMapped: false }),
+    160,
+  )
+  mesh.count = 0
+  mesh.castShadow = lit
+  mesh.receiveShadow = lit
+  mesh.frustumCulled = false
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+  return mesh
+}
+
+export class FieldView {
+  private trunk = batch(new THREE.CylinderGeometry(0.13, 0.21, 1, 7))
+  private leaves = batch(new THREE.ConeGeometry(1, 1, 9))
+  private rock = batch(new THREE.DodecahedronGeometry(1, 0))
+  private box = batch(new THREE.BoxGeometry())
+  private chip = batch(new THREE.OctahedronGeometry(), false)
+  private rings = batch(new THREE.RingGeometry(0.93, 1, 40).rotateX(-Math.PI / 2), false)
+  private parts = [this.trunk, this.leaves, this.rock, this.box, this.chip, this.rings]
+  private dummy = new THREE.Object3D()
+  private color = new THREE.Color()
+  private point = new THREE.Vector3()
+  private root = new THREE.Group()
+  private labels = new Map<FieldNode, HTMLElement>()
+  private fallen = new Set<FieldNode>()
+  private field?: FieldWork
+  private layer: HTMLElement
+  private pivot = new THREE.Matrix4()
+  private bend = new THREE.Matrix4()
+  constructor(scene: THREE.Scene, layer: HTMLElement) {
+    this.root.add(...this.parts)
+    scene.add(this.root)
+    this.layer = layer
+  }
+  bind(field?: FieldWork) {
+    this.field = field
+    this.fallen.clear()
+    this.root.visible = !!field
+    this.layer.replaceChildren()
+    this.labels.clear()
+    if (!field) return
+    for (const n of field.nodes) {
+      const label = document.createElement('span')
+      const resource = isResource(n)
+      label.className = resource ? 'field-tag resource-tag' : 'field-tag'
+      if (resource) label.innerHTML = glyph(n.kind) + '<b>' + deposits[n.kind].label + '</b>'
+      else label.textContent = BUILDINGS[n.kind as Building].label
+      this.layer.append(label)
+      this.labels.set(n, label)
+    }
+  }
+  private draw(
+    mesh: THREE.InstancedMesh,
+    x: number,
+    h: number,
+    y: number,
+    w: number,
+    t: number,
+    d: number,
+    tint: number,
+    spin = 0,
+    tilt = 0,
+    local = false,
+  ) {
+    const o = this.dummy
+    o.position.set(x, h, y)
+    o.rotation.set(0, spin, tilt)
+    o.scale.set(w, t, d)
+    o.updateMatrix()
+    if (local) o.matrix.premultiply(this.pivot)
+    mesh.setMatrixAt(mesh.count, o.matrix)
+    mesh.setColorAt(mesh.count++, this.color.setHex(tint))
+  }
+  render(
+    p: { x: number; y: number },
+    camera: THREE.Camera,
+    time: number,
+    stock: Progression,
+    onFall: (node: FieldNode) => void,
+  ) {
+    const f = this.field
+    if (!f) return
+    for (const m of this.parts) m.count = 0
+    const width = innerWidth,
+      height = innerHeight
+    const nearest = f.nearest(p)
+    for (const [n, label] of this.labels) {
+      const { x, y, kind } = n
+      const d = Math.hypot(x - p.x, y - p.y)
+      const resource = isResource(n)
+      const selected = n === nearest
+      const depleted = resource && n.cooldown > 0
+      const completed = !resource && stock.buildInfo(kind as Building).completed
+      label.hidden = selected || depleted || d > (resource ? (f.camp ? 6.6 : 4) : 10)
+      if (!label.hidden) {
+        this.point.set(x, resource ? (kind === 'wood' ? 3.55 : 1.55) : 0.55, y).project(camera)
+        const tagX = ((1 + this.point.x) * width) / 2,
+          tagY = ((1 - this.point.y) * height) / 2
+        if (tagY < (height < 540 ? (tagX < 244 ? 149 : 112) : 204) || tagY > height - (height < 540 ? 86 : 190))
+          label.hidden = true
+        label.style.transform =
+          'translate(' +
+          Math.round(((1 + this.point.x) * width) / 2) +
+          'px,' +
+          Math.round(((1 - this.point.y) * height) / 2) +
+          'px) translate(-50%,-100%)'
+        label.classList.toggle('near', selected)
+        label.classList.toggle('built', completed)
+      }
+      const c = resource ? deposits[n.kind].color : completed ? 0x87f4c8 : 0xffcb76
+      if (!depleted) {
+        const radius = (selected ? 1.12 : 0.9) + 0.035 * Math.sin(time * 3 + n.x)
+        this.draw(this.rings, x, 0.062, y, radius, 1, radius, selected ? 0xffffff : c)
+      }
+      if (!resource) {
+        if (!stock.state.buildings[kind as Building]) {
+          for (let i = 0; i < 4; i++)
+            this.draw(
+              this.box,
+              x + (i % 2 ? 0.83 : -0.83),
+              0.2,
+              y + (i < 2 ? 0.83 : -0.83),
+              0.088,
+              0.45,
+              0.088,
+              0xb38a5f,
+              0.2,
+            )
+          this.draw(this.box, x, 0.08, y, 1.3, 0.09, 0.19, 0xa37e58, -0.67)
+          this.draw(this.box, x, 0.18, y, 1.4, 0.09, 0.17, 0xc09765, 0.67)
+        }
+        this.draw(this.chip, x, 0.75 + Math.sin(time * 3) * 0.1, y, 0.14, 0.29, 0.14, c, time)
+        continue
+      }
+      const wobble = Math.sin(n.pulse * 38) * n.pulse * 0.34
+      const fraction = 1 - (0.32 * n.progress) / n.hits
+      if (kind === 'wood') {
+        if (!depleted) this.fallen.delete(n)
+        const elapsed = depleted ? (f.camp ? 40 : 75) - n.cooldown : 0
+        this.draw(this.trunk, x, 0.17, y, 1.42, 0.4, 1.42, 0x765034)
+        if (elapsed > 3.1) continue
+        const hit = elapsed > 0.98
+        if (hit && !this.fallen.has(n)) {
+          this.fallen.add(n)
+          onFall(n)
+        }
+        const tilt = hit
+          ? 1.51 - 0.22 * Math.abs(Math.sin((elapsed - 0.98) * 11)) * Math.exp(-4 * (elapsed - 0.98))
+          : (1.51 * elapsed * elapsed) / 0.9604
+        const scale = Math.min(1, (3.1 - elapsed) * 1.6)
+        this.pivot
+          .makeRotationY(n.yaw)
+          .multiply(this.bend.makeRotationX(tilt + wobble))
+          .setPosition(x, 0.27, y)
+        this.draw(this.trunk, 0, 1.68, 0, scale, 3.55, scale, 0x804d2d, 0, 0, true)
+        for (let i = 0; i < 4; i++) {
+          const w = (1.03 - i * 0.15) * scale
+          this.draw(
+            this.leaves,
+            0,
+            1.75 + i * 0.5,
+            0,
+            w,
+            1.68 * scale,
+            w,
+            [0x234936, 0x326147, 0x477854, 0x5c9361][i],
+            i * 0.74,
+            0,
+            true,
+          )
+        }
+        for (let i = 0; i < 6; i++) {
+          const a = i * 2.39
+          this.draw(
+            this.leaves,
+            Math.sin(a) * 0.58,
+            1.58 + i * 0.26,
+            Math.cos(a) * 0.58,
+            0.42 * scale,
+            0.96 * scale,
+            0.49 * scale,
+            0x36684b,
+            a,
+            0.42,
+            true,
+          )
+        }
+        continue
+      }
+      if (depleted) continue
+      if (kind === 'scrap') {
+        for (let i = 0; i < 4; i++)
+          this.draw(this.box, x, 0.17 + i * 0.17, y, 1.21, 0.27, 0.68, i % 2 ? 0x778387 : 0x9c5535, i * 1.1, wobble)
+      } else {
+        this.draw(
+          this.rock,
+          x,
+          0.43,
+          y,
+          1.18 * fraction,
+          0.99 * fraction,
+          0.91 * fraction,
+          kind === 'ore' ? 0x514d49 : kind === 'essence' ? 0x514369 : 0xa3a496,
+          x,
+          wobble + 0.31,
+        )
+        this.draw(this.rock, x - 0.52, 0.25, y + 0.46, 0.58, 0.55 * fraction, 0.51, 0x707973, y + 0.5)
+      }
+      for (let i = 0; i < 6; i++) {
+        const a = i * 2.4 + x
+        this.draw(
+          this.rock,
+          x + 0.86 * Math.cos(a),
+          0.108,
+          y + 0.86 * Math.sin(a),
+          0.19,
+          0.21,
+          0.23,
+          i % 2 ? 0x655f57 : 0x848682,
+          a,
+        )
+      }
+      for (let i = 0; i < 4; i++) {
+        const a = i * 1.57 + x
+        this.draw(
+          this.chip,
+          x + 0.48 * Math.cos(a),
+          fraction * (kind === 'essence' ? 1.31 : 1.1),
+          y + 0.48 * Math.sin(a),
+          0.13,
+          (kind === 'essence' ? 0.65 : 0.27) * fraction,
+          0.105,
+          c,
+          a,
+          0.36 + wobble,
+        )
+      }
+    }
+    for (const m of this.parts) {
+      m.instanceMatrix.needsUpdate = true
+      if (m.instanceColor) m.instanceColor.needsUpdate = true
+    }
+  }
+}

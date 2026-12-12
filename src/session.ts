@@ -1,12 +1,31 @@
+export { FieldWork } from './field.ts'
 export const missions = [
-  { title: 'Ringen under Salisbury', location: 'Stonehenge · Salisbury Plain', coordinate: '51°10′44″ N', biomes: ['salisbury', 'quarry', 'vault'], places: ['Stonehenge', 'Kalkgångarna', 'Ringen under stenarna'] },
-  { title: 'Minnet i sanden', location: 'Göbekli Tepe · Glasöknen', coordinate: '37°13′23″ N', biomes: ['gobekli', 'desert', 'desert'], places: ['Göbekli Tepe', 'Glasöknen', 'Pyramidkomplexet'] },
-  { title: 'Under den vita horisonten', location: 'Antarktis · Hollow Earth', coordinate: '77°50′ S', biomes: ['antarctica', 'antarctica', 'hollow'], places: ['Stationen', 'Isschaktet', 'Hollow Earth'] },
+  {
+    title: 'Ringen under Salisbury',
+    location: 'Stonehenge · Salisbury Plain',
+    coordinate: '51°10′44″ N',
+    biomes: ['salisbury', 'quarry', 'vault'],
+    places: ['Stonehenge', 'Kalkgångarna', 'Ringen under stenarna'],
+  },
+  {
+    title: 'Minnet i sanden',
+    location: 'Göbekli Tepe · Glasöknen',
+    coordinate: '37°13′23″ N',
+    biomes: ['gobekli', 'desert', 'desert'],
+    places: ['Göbekli Tepe', 'Glasöknen', 'Pyramidkomplexet'],
+  },
+  {
+    title: 'Under den vita horisonten',
+    location: 'Antarktis · Hollow Earth',
+    coordinate: '77°50′ S',
+    biomes: ['antarctica', 'antarctica', 'hollow'],
+    places: ['Stationen', 'Isschaktet', 'Hollow Earth'],
+  },
 ] as const
 
 export function formatTime(seconds: number): string {
   const full = Math.max(0, Math.floor(seconds))
-  return [Math.floor(full / 60), full % 60].map(value => String(value).padStart(2, '0')).join(':')
+  return [Math.floor(full / 60), full % 60].map((value) => String(value).padStart(2, '0')).join(':')
 }
 
 export function reachedMilestones(before: number, after: number): number[] {
@@ -21,21 +40,36 @@ export function nextMission(current: number, completed: number): number {
   return Math.min(3, Math.max(current, completed + 1))
 }
 
-type Preferences = { sound: boolean; blood: number; shake: boolean; firstSignal: boolean; firstHome: boolean }
+type Preferences = {
+  sound: boolean
+  blood: number
+  shake: boolean
+  firstSignal: boolean
+  firstHome: boolean
+  aimDeadzone: number
+  swipes: boolean
+}
+
+export function normalizePreferences(raw: unknown): Preferences {
+  const saved = raw !== null && typeof raw === 'object' ? (raw as Partial<Preferences>) : {}
+  const bounded = (value: unknown, fallback: number, min: number, max: number) =>
+    typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback
+  return {
+    sound: saved.sound !== false,
+    blood: bounded(saved.blood, 1, 0, 1),
+    shake: saved.shake !== false,
+    firstSignal: saved.firstSignal === true,
+    firstHome: saved.firstHome === true,
+    aimDeadzone: bounded(saved.aimDeadzone, 0.2, 0.1, 0.45),
+    swipes: saved.swipes === true,
+  }
+}
 
 export function readPreferences(): Preferences {
-  const defaults: Preferences = { sound: true, blood: 1, shake: true, firstSignal: false, firstHome: false }
   try {
-    const saved = JSON.parse(localStorage.getItem('noll.settings') ?? '{}') as Partial<Preferences>
-    return {
-      sound: typeof saved.sound === 'boolean' ? saved.sound : defaults.sound,
-      blood: typeof saved.blood === 'number' && Number.isFinite(saved.blood) ? Math.min(1, Math.max(0, saved.blood)) : defaults.blood,
-      shake: typeof saved.shake === 'boolean' ? saved.shake : defaults.shake,
-      firstSignal: saved.firstSignal === true,
-      firstHome: saved.firstHome === true,
-    }
+    return normalizePreferences(JSON.parse(localStorage.getItem('noll.settings') ?? 'null'))
   } catch {
-    return defaults
+    return normalizePreferences(null)
   }
 }
 

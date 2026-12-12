@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { formatTime, reachedMilestones, nextMission } from '../src/session.ts'
+import { formatTime, reachedMilestones, nextMission, normalizePreferences } from '../src/session.ts'
 
 test('Endless milestones include the crossing tick and exclude repeat awards', () => {
   assert.deepEqual(reachedMilestones(59.99, 60), [1])
@@ -17,4 +17,21 @@ test('unlocking the final map stays within the campaign', () => {
   assert.equal(nextMission(1, 1), 2)
   assert.equal(nextMission(2, 1), 2)
   assert.equal(nextMission(3, 3), 3)
+})
+
+test('older saves keep their settings and gain the default touch preferences', () => {
+  const saved = normalizePreferences({ sound: false, blood: 0.4, firstSignal: true })
+  assert.equal(saved.sound, false)
+  assert.equal(saved.blood, 0.4)
+  assert.equal(saved.firstSignal, true)
+  assert.equal(saved.aimDeadzone, 0.2)
+  assert.equal(saved.swipes, false)
+})
+
+test('touch preferences accept bounded values and recover from corrupt saves', () => {
+  assert.equal(normalizePreferences({ aimDeadzone: 0.95 }).aimDeadzone, 0.45)
+  assert.equal(normalizePreferences({ aimDeadzone: -1 }).aimDeadzone, 0.1)
+  assert.equal(normalizePreferences({ aimDeadzone: NaN }).aimDeadzone, 0.2)
+  assert.equal(normalizePreferences({ swipes: false }).swipes, false)
+  assert.equal(normalizePreferences(null).swipes, false)
 })

@@ -1,3 +1,4 @@
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as THREE from 'three'
 
 export type Biome = 'quarry' | 'vault' | 'salisbury' | 'gobekli' | 'antarctica' | 'hideout' | 'desert' | 'hollow'
@@ -14,27 +15,102 @@ interface Theme {
 }
 
 const themes: Record<Biome, Theme> = {
-  salisbury: {sky: 0x112725, ground: 0x405345, stone: 0x879287, forest: 0x36554a, glow: 0x88ffe0, sun: 0xaff2db, fill: 0xb5c6c6, fog: 0.022},
-  quarry: {sky: 0x182124, ground: 0x4c4940, stone: 0x918479, forest: 0x50443d, glow: 0xffc388, sun: 0xe7d2aa, fill: 0x9ca9bf, fog: 0.027},
-  vault: {sky: 0x111f2a, ground: 0x293d45, stone: 0x465b63, forest: 0x354657, glow: 0x7affd8, sun: 0xa2c8e3, fill: 0x8cabc0, fog: 0.026},
-  gobekli: {sky: 0x32271f, ground: 0x725743, stone: 0x9e8a68, forest: 0x53472a, glow: 0xffc882, sun: 0xffd0a6, fill: 0xbeb0a4, fog: 0.020},
-  desert: {sky: 0x311a2c, ground: 0x6a3b46, stone: 0xa17071, forest: 0x4a2d4d, glow: 0xffaaa3, sun: 0xffbc8e, fill: 0xb8a5da, fog: 0.022},
-  antarctica: {sky: 0x122432, ground: 0x628a93, stone: 0x667680, forest: 0x355d70, glow: 0x9af5ff, sun: 0xd5efff, fill: 0x9cc8ff, fog: 0.020},
-  hollow: {sky: 0x101326, ground: 0x35384f, stone: 0x525274, forest: 0x353359, glow: 0xad9bff, sun: 0x9abafe, fill: 0xa491e8, fog: 0.022},
-  hideout: {sky: 0x253734, ground: 0x526045, stone: 0x6e7464, forest: 0x364c30, glow: 0xf6bf81, sun: 0xffd591, fill: 0xa8cacc, fog: 0.019},
+  salisbury: {
+    sky: 0x112725,
+    ground: 0x405345,
+    stone: 0x879287,
+    forest: 0x36554a,
+    glow: 0x88ffe0,
+    sun: 0xaff2db,
+    fill: 0xb5c6c6,
+    fog: 0.022,
+  },
+  quarry: {
+    sky: 0x182124,
+    ground: 0x4c4940,
+    stone: 0x918479,
+    forest: 0x50443d,
+    glow: 0xffc388,
+    sun: 0xe7d2aa,
+    fill: 0x9ca9bf,
+    fog: 0.027,
+  },
+  vault: {
+    sky: 0x111f2a,
+    ground: 0x293d45,
+    stone: 0x465b63,
+    forest: 0x354657,
+    glow: 0x7affd8,
+    sun: 0xa2c8e3,
+    fill: 0x8cabc0,
+    fog: 0.026,
+  },
+  gobekli: {
+    sky: 0x32271f,
+    ground: 0x725743,
+    stone: 0x9e8a68,
+    forest: 0x53472a,
+    glow: 0xffc882,
+    sun: 0xffd0a6,
+    fill: 0xbeb0a4,
+    fog: 0.02,
+  },
+  desert: {
+    sky: 0x311a2c,
+    ground: 0x6a3b46,
+    stone: 0xa17071,
+    forest: 0x4a2d4d,
+    glow: 0xffaaa3,
+    sun: 0xffbc8e,
+    fill: 0xb8a5da,
+    fog: 0.022,
+  },
+  antarctica: {
+    sky: 0x122432,
+    ground: 0x628a93,
+    stone: 0x667680,
+    forest: 0x355d70,
+    glow: 0x9af5ff,
+    sun: 0xd5efff,
+    fill: 0x9cc8ff,
+    fog: 0.02,
+  },
+  hollow: {
+    sky: 0x101326,
+    ground: 0x35384f,
+    stone: 0x525274,
+    forest: 0x353359,
+    glow: 0xad9bff,
+    sun: 0x9abafe,
+    fill: 0xa491e8,
+    fog: 0.022,
+  },
+  hideout: {
+    sky: 0x253734,
+    ground: 0x526045,
+    stone: 0x6e7464,
+    forest: 0x364c30,
+    glow: 0xf6bf81,
+    sun: 0xffd591,
+    fill: 0xa8cacc,
+    fog: 0.019,
+  },
 }
 
 function randomStream(seed: number) {
   let state = seed >>> 0
   return () => {
-    state = Math.imul(1664525, state) + 1013904223 >>> 0
+    state = (Math.imul(1664525, state) + 1013904223) >>> 0
     return state / 4294967296
   }
 }
 
 function terrainHeight(x: number, z: number) {
-  const edge = THREE.MathUtils.smoothstep(Math.hypot(x, z), 13, 30)
-  return -0.035 + (Math.sin(x * 0.19) * 0.42 + Math.sin(z * 0.25 + x * 0.08) * 0.28 + Math.cos(x * 0.31 - z * 0.23) * 0.13) * edge
+  const edge = THREE.MathUtils.smoothstep(Math.hypot(x, z), 28, 42)
+  return (
+    -0.035 +
+    (Math.sin(x * 0.19) * 0.42 + Math.sin(z * 0.25 + x * 0.08) * 0.28 + Math.cos(x * 0.31 - z * 0.23) * 0.13) * edge
+  )
 }
 
 function roughStone(seed: number) {
@@ -51,8 +127,13 @@ function roughStone(seed: number) {
     const grain = Math.sin(x * 53 + y * 27 - z * 17 + phase)
     const chamfer = Math.pow(Math.abs(x) * 2 * Math.abs(y) * 2 * Math.abs(z) * 2, 1.15) * 0.22
     const irregularity = 1 - chamfer + wave * 0.048 + grain * 0.021
-    position.setXYZ(i, x * irregularity + 0.065 * y, y * irregularity + 0.024 * Math.cos(x * 10 + z * 6), z * irregularity - 0.075 * y)
-    const shade = 0.80 + 0.14 * wave + 0.09 * grain + y * 0.20
+    position.setXYZ(
+      i,
+      x * irregularity + 0.065 * y,
+      y * irregularity + 0.024 * Math.cos(x * 10 + z * 6),
+      z * irregularity - 0.075 * y,
+    )
+    const shade = 0.8 + 0.14 * wave + 0.09 * grain + y * 0.2
     colors.set([shade * 0.97, shade, shade * 0.94], i * 3)
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
@@ -65,8 +146,8 @@ function terrainGrain(random: () => number) {
   const pixels = new Uint8Array(size * size * 4)
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const u = x / size * Math.PI * 2
-      const v = y / size * Math.PI * 2
+      const u = (x / size) * Math.PI * 2
+      const v = (y / size) * Math.PI * 2
       const depth = Math.sin(u * 3 + v * 5 + Math.cos(v * 8)) * Math.cos(v * 9 - u * 7)
       const brightness = 221 + depth * 20 - random() * 31
       pixels.set([brightness, brightness, brightness, 255], (x + y * size) * 4)
@@ -98,14 +179,27 @@ function groundMesh(theme: Theme, random: () => number) {
     const field = Math.sin(x * 0.3 + z * 0.109) * Math.sin(z * 0.25 - x * 0.17)
     const track = Math.max(0, 1 - Math.abs(x + Math.sin(z * 0.14) * 2.7) / 3.5) * 0.65
     const ring = Math.max(0, 1 - Math.abs(distance - 10.1) / 1.95) * 0.45
-    tint.copy(base).lerp(moss, 0.43 + field * 0.34).lerp(dirt, Math.max(track, ring)).multiplyScalar(0.78 + random() * 0.29)
+    tint
+      .copy(base)
+      .lerp(moss, 0.43 + field * 0.34)
+      .lerp(dirt, Math.max(track, ring))
+      .multiplyScalar(0.78 + random() * 0.29)
     colors.set([tint.r, tint.g, tint.b], i * 3)
     position.setY(i, terrainHeight(x, z))
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
   geometry.computeVertexNormals()
   const grain = terrainGrain(random)
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({vertexColors: true, map: grain, bumpMap: grain, bumpScale: 0.08, roughness: 0.97}))
+  const mesh = new THREE.Mesh(
+    geometry,
+    new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      map: grain,
+      bumpMap: grain,
+      bumpScale: 0.08,
+      roughness: 0.97,
+    }),
+  )
   mesh.receiveShadow = true
   return mesh
 }
@@ -183,7 +277,7 @@ export class World {
   private buildingProgress: Record<string, number> = {}
   private time = 0
   private water: THREE.ShaderMaterial[] = []
-  private emitters: Array<{light: THREE.PointLight, intensity: number, phase: number}> = []
+  private emitters: Array<{ light: THREE.PointLight; intensity: number; phase: number }> = []
   private motes?: THREE.ShaderMaterial
   private biome?: Biome
   private readonly scenery = new Map<number, Scenery[]>()
@@ -191,8 +285,18 @@ export class World {
   private trunkMesh?: THREE.InstancedMesh
   private crownMesh?: THREE.InstancedMesh
   private debrisMesh?: THREE.InstancedMesh
-  private readonly debris: Debris[] = Array.from({length: DEBRIS_LIMIT}, () => ({
-    life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, size: 0, color: 0, leaf: false,
+  private readonly debris: Debris[] = Array.from({ length: DEBRIS_LIMIT }, () => ({
+    life: 0,
+    x: 0,
+    y: 0,
+    z: 0,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    spin: 0,
+    size: 0,
+    color: 0,
+    leaf: false,
   }))
   private debrisCursor = 0
   private debrisActive = 0
@@ -226,7 +330,7 @@ export class World {
     sunlight.shadow.normalBias = 0.045
     sunlight.shadow.radius = 3
     sunlight.shadow.mapSize.set(1536, 1536)
-    Object.assign(sunlight.shadow.camera, {left: -26, right: 26, top: 26, bottom: -26, near: 0.5, far: 77})
+    Object.assign(sunlight.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 0.5, far: 77 })
     const rim = new THREE.DirectionalLight(theme.glow, 0.45)
     rim.position.set(13, 14, 17)
     this.root.add(sunlight, sunlight.target, rim, groundMesh(theme, random))
@@ -256,14 +360,24 @@ export class World {
     for (const material of this.water) material.uniforms.time.value = seconds
     if (this.motes) this.motes.uniforms.time.value = seconds
     for (const emitter of this.emitters) {
-      emitter.light.intensity = emitter.intensity * (0.86 + 0.10 * Math.sin(seconds * 4.37 + emitter.phase) + 0.04 * Math.sin(seconds * 13.97 + emitter.phase))
+      emitter.light.intensity =
+        emitter.intensity *
+        (0.86 + 0.1 * Math.sin(seconds * 4.37 + emitter.phase) + 0.04 * Math.sin(seconds * 13.97 + emitter.phase))
     }
     for (let i = this.construction.length - 1; i >= 0; i--) {
       const group = this.construction[i]
       const progress = THREE.MathUtils.smoothstep(seconds - group.userData.started, 0, 0.54)
-      group.position.y = (1 - progress) * 0.75
-      group.scale.y = 0.87 + progress * 0.13
-      if (progress === 1) this.construction.splice(i, 1)
+      for (let j = 0; j < group.children.length; j++) {
+        const item = group.children[j]
+        if (item.userData.restY === undefined) item.userData.restY = item.position.y
+        const t = THREE.MathUtils.smoothstep(progress * 1.35 - j / group.children.length, 0, 0.35)
+        item.visible = t > 0
+        item.position.y = item.userData.restY + 0.65 * (1 - t)
+      }
+      if (progress === 1) {
+        this.finishBuilding(group)
+        this.construction.splice(i, 1)
+      }
     }
   }
 
@@ -331,16 +445,45 @@ export class World {
     }
   }
 
+  private finishBuilding(group: THREE.Group) {
+    // All wooden and metal pieces are stationary after the last board settles.
+    const materials = new Map<THREE.Material, THREE.Mesh[]>()
+    for (const object of group.children) {
+      if (!(object instanceof THREE.Mesh) || object.material instanceof Array) continue
+      const parts = materials.get(object.material) ?? []
+      parts.push(object)
+      materials.set(object.material, parts)
+    }
+    for (const [material, parts] of materials) {
+      if (parts.length < 2) continue
+      const copies = parts.map((part) => {
+        part.updateMatrix()
+        return part.geometry.clone().applyMatrix4(part.matrix)
+      })
+      const geometry = mergeGeometries(copies)
+      for (const copy of copies) copy.dispose()
+      if (!geometry) continue
+      const merged = new THREE.Mesh(geometry, material)
+      merged.receiveShadow = parts.some((part) => part.receiveShadow)
+      merged.castShadow = parts.some((part) => part.castShadow)
+      for (const part of parts) {
+        group.remove(part)
+        part.geometry.dispose()
+      }
+      group.add(merged)
+    }
+  }
+
   setBuildings(buildings: Record<string, number>) {
     if (this.biome !== 'hideout') return
-    const pads: Record<string, {x: number; z: number; width: number; depth: number; color: number}> = {
-      home: {x: 2.4, z: 1.6, width: 3.8, depth: 3.2, color: 0x906f51},
-      forge: {x: 4.2, z: -5.8, width: 4.9, depth: 3.8, color: 0x905e44},
-      shop: {x: 9.5, z: -1.6, width: 4.0, depth: 3.15, color: 0xa57b50},
-      questboard: {x: -4.7, z: -6.2, width: 3.2, depth: 2.8, color: 0x887159},
-      stash: {x: 5.9, z: 5.0, width: 3.1, depth: 3.2, color: 0x79614b},
-      hatchery: {x: -8.0, z: 4.3, width: 3.65, depth: 3.2, color: 0x6a7953},
-      ripperdoc: {x: 0.5, z: -11.1, width: 4.1, depth: 3.0, color: 0x52777d},
+    const pads: Record<string, { x: number; z: number; width: number; depth: number; color: number }> = {
+      home: { x: 2.4, z: 1.6, width: 3.8, depth: 3.2, color: 0x906f51 },
+      forge: { x: 4.2, z: -5.8, width: 4.9, depth: 3.8, color: 0x905e44 },
+      shop: { x: 9.5, z: -1.6, width: 4.0, depth: 3.15, color: 0xa57b50 },
+      questboard: { x: -4.7, z: -6.2, width: 3.2, depth: 2.8, color: 0x887159 },
+      stash: { x: 5.9, z: 5.0, width: 3.1, depth: 3.2, color: 0x79614b },
+      hatchery: { x: -8.0, z: 4.3, width: 3.65, depth: 3.2, color: 0x6a7953 },
+      ripperdoc: { x: 0.5, z: -11.1, width: 4.1, depth: 3.0, color: 0x52777d },
     }
     const names = ['hearth', ...Object.keys(pads)]
     for (const name of names) {
@@ -349,6 +492,7 @@ export class World {
       if (oldStage === stage) continue
       const previous = this.campStructures.getObjectByName(name)
       if (previous) {
+        this.construction = this.construction.filter((g) => g !== previous)
         this.disposeGroup(previous)
         this.campStructures.remove(previous)
       }
@@ -360,17 +504,23 @@ export class World {
       if (oldStage !== undefined && stage > oldStage) {
         group.userData.started = this.time
         this.construction.push(group)
-      }
+      } else this.finishBuilding(group)
     }
   }
 
   setCapsule(x: number, z: number, open = true) {
     if (this.capsule.parent) this.removeCapsule()
     this.capsule.position.set(x, 0, z)
-    const metal = new THREE.MeshStandardMaterial({color: 0x344653, metalness: 0.52, roughness: 0.47})
-    const trim = new THREE.MeshStandardMaterial({color: 0x80969a, metalness: 0.33, roughness: 0.54})
-    const glass = new THREE.MeshStandardMaterial({color: 0x1e5254, metalness: 0.2, roughness: 0.3, emissive: 0x193a37, emissiveIntensity: 0.8})
-    const lamp = new THREE.MeshBasicMaterial({color: 0x9fffe9})
+    const metal = new THREE.MeshStandardMaterial({ color: 0x344653, metalness: 0.52, roughness: 0.47 })
+    const trim = new THREE.MeshStandardMaterial({ color: 0x80969a, metalness: 0.33, roughness: 0.54 })
+    const glass = new THREE.MeshStandardMaterial({
+      color: 0x1e5254,
+      metalness: 0.2,
+      roughness: 0.3,
+      emissive: 0x193a37,
+      emissiveIntensity: 0.8,
+    })
+    const lamp = new THREE.MeshBasicMaterial({ color: 0x9fffe9 })
     const base = new THREE.Mesh(new THREE.CapsuleGeometry(0.65, 1.7, 5, 12), metal)
     base.position.y = 0.48
     base.rotation.x = Math.PI / 2
@@ -439,7 +589,11 @@ export class World {
 
   private destructible(mesh: THREE.Mesh, kind: 'rock' | 'crystal', height: number, radius: number) {
     this.addScenery({
-      x: mesh.position.x, z: mesh.position.z, radius, kind, height,
+      x: mesh.position.x,
+      z: mesh.position.z,
+      radius,
+      kind,
+      height,
       ground: terrainHeight(mesh.position.x, mesh.position.z),
       health: kind === 'crystal' ? 1.4 : 2.0,
       lastEffect: -Infinity,
@@ -487,8 +641,8 @@ export class World {
       this.trunkMesh.setMatrixAt(tree.index, this.matrix)
       for (let i = 0; i < tree.crowns.length; i++) {
         this.matrix.copy(tree.crowns[i])
-        this.matrix.elements[12] += tree.nudgeX * swing * (0.50 + i * 0.24)
-        this.matrix.elements[14] += tree.nudgeZ * swing * (0.50 + i * 0.24)
+        this.matrix.elements[12] += tree.nudgeX * swing * (0.5 + i * 0.24)
+        this.matrix.elements[14] += tree.nudgeZ * swing * (0.5 + i * 0.24)
         this.crownMesh.setMatrixAt(tree.index * 3 + i, this.matrix)
       }
       if (elapsed >= 0.74) this.shakenTrees.delete(prop)
@@ -500,7 +654,7 @@ export class World {
   private setupDebris() {
     const mesh = new THREE.InstancedMesh(
       new THREE.OctahedronGeometry(1, 0),
-      new THREE.MeshStandardMaterial({color: 0xffffff, roughness: 0.84, flatShading: true}),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.84, flatShading: true }),
       DEBRIS_LIMIT,
     )
     mesh.count = 0
@@ -510,6 +664,11 @@ export class World {
     mesh.instanceColor?.setUsage(THREE.DynamicDrawUsage)
     this.debrisMesh = mesh
     this.root.add(mesh)
+  }
+
+  workImpact(x: number, z: number, wood: boolean, land = false) {
+    this.emitDebris(x, land ? 0.25 : wood ? 1.6 : 0.8, z, 0, 0, wood ? 'tree' : 'rock', land ? 26 : 9)
+    if (land) this.emitDebris(x, 0.16, z, 0, 0, 'rock', 9)
   }
 
   private emitDebris(x: number, y: number, z: number, dx: number, dz: number, kind: Scenery['kind'], count: number) {
@@ -529,7 +688,7 @@ export class World {
       fragment.vz = dz * (0.4 + random() * 1.4) + (random() - 0.5) * 3
       fragment.vy = leaf ? random() * 1.1 + 0.15 : random() * 4.1 + 0.7
       fragment.spin = random() * 6.28
-      fragment.size = (leaf ? 0.075 : 0.09) + random() * (leaf ? 0.10 : 0.13)
+      fragment.size = (leaf ? 0.075 : 0.09) + random() * (leaf ? 0.1 : 0.13)
       fragment.color = colors[i % colors.length]
     }
   }
@@ -574,7 +733,7 @@ export class World {
   private disposeGroup(group: THREE.Object3D) {
     const geometries = new Set<THREE.BufferGeometry>()
     const materials = new Set<THREE.Material>()
-    group.traverse(object => {
+    group.traverse((object) => {
       if (object instanceof THREE.Mesh || object instanceof THREE.Points || object instanceof THREE.LineSegments) {
         geometries.add(object.geometry)
         for (const material of [object.material].flat()) materials.add(material)
@@ -595,7 +754,16 @@ export class World {
     group.clear()
   }
 
-  private part(parent: THREE.Group, material: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number) {
+  private part(
+    parent: THREE.Group,
+    material: THREE.Material,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+  ) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material)
     mesh.position.set(x, y, z)
     mesh.castShadow = true
@@ -607,64 +775,100 @@ export class World {
   private hearth(stage: number) {
     const group = new THREE.Group()
     group.position.set(-3.1, 0, 3.3)
-    const gravel = new THREE.Mesh(new THREE.CircleGeometry(1.38, 22), new THREE.MeshStandardMaterial({color: 0x4d483c, roughness: 1}))
+    const gravel = new THREE.Mesh(
+      new THREE.CircleGeometry(1.38, 22),
+      new THREE.MeshStandardMaterial({ color: 0x4d483c, roughness: 1 }),
+    )
     gravel.rotation.x = -Math.PI / 2
     gravel.position.y = 0.02
     group.add(gravel)
-    const stone = new THREE.MeshStandardMaterial({color: 0x777469, roughness: 0.92, vertexColors: true})
-    const wood = new THREE.MeshStandardMaterial({color: 0x574037, roughness: 0.92})
+    const stone = new THREE.MeshStandardMaterial({ color: 0x777469, roughness: 0.92, vertexColors: true })
+    const wood = new THREE.MeshStandardMaterial({ color: 0x574037, roughness: 0.92 })
     if (stage >= 2) {
       for (let i = 0; i < 10; i++) {
-        const angle = i * Math.PI / 5
+        const angle = (i * Math.PI) / 5
         const rock = new THREE.Mesh(roughStone(i + 108), stone)
         rock.position.set(Math.sin(angle) * 1.19, 0.14, Math.cos(angle) * 1.19)
-        rock.scale.set(0.50, 0.27, 0.34)
+        rock.scale.set(0.5, 0.27, 0.34)
         rock.rotation.y = Math.PI / 2 - angle
         group.add(rock)
       }
     }
     if (stage >= 3) {
       for (const angle of [-0.5, 0.65, 1.57]) this.part(group, wood, 0, 0.14, 0, 0.27, 0.28, 1.25).rotation.y = angle
-      const flame = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 0), new THREE.MeshBasicMaterial({color: 0xff9a51}))
+      const flame = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(0.34, 0),
+        new THREE.MeshBasicMaterial({ color: 0xff9a51 }),
+      )
       flame.scale.y = 1.62
       flame.position.y = 0.59
       const light = new THREE.PointLight(0xff9d55, 37, 13, 2)
       light.position.set(0, 1.15, 0)
       group.add(flame, light)
       this.part(group, wood, 0, 0.52, 2.2, 2.25, 0.17, 0.68)
-      this.part(group, wood, -0.75, 0.22, 2.2, 0.22, 0.48, 0.40)
-      this.part(group, wood, 0.75, 0.22, 2.2, 0.22, 0.48, 0.40)
+      this.part(group, wood, -0.75, 0.22, 2.2, 0.22, 0.48, 0.4)
+      this.part(group, wood, 0.75, 0.22, 2.2, 0.22, 0.48, 0.4)
     }
     return group
   }
 
-  private cabin(pad: {x: number; z: number; width: number; depth: number; color: number}, stage: number, name: string) {
+  private cabin(
+    pad: { x: number; z: number; width: number; depth: number; color: number },
+    stage: number,
+    name: string,
+  ) {
     const group = new THREE.Group()
     group.position.set(pad.x, 0, pad.z)
-    const {width, depth} = pad
-    const concrete = new THREE.MeshStandardMaterial({color: 0x737061, roughness: 1})
-    const trim = new THREE.MeshStandardMaterial({color: 0x5c4234, roughness: 0.88})
-    const roof = new THREE.MeshStandardMaterial({color: name === 'ripperdoc' ? 0x476669 : 0x474e42, roughness: 0.92})
+    const { width, depth } = pad
+    const concrete = new THREE.MeshStandardMaterial({ color: 0x737061, roughness: 1 })
+    const trim = new THREE.MeshStandardMaterial({ color: 0x5c4234, roughness: 0.88 })
+    const roof = new THREE.MeshStandardMaterial({ color: name === 'ripperdoc' ? 0x476669 : 0x474e42, roughness: 0.92 })
     this.part(group, concrete, 0, 0.09, 0, width + 0.5, 0.26, depth + 0.46)
-    const planks = Array.from({length: 4}, (_, i) => new THREE.MeshStandardMaterial({
-      color: new THREE.Color(pad.color).multiplyScalar(0.84 + i * 0.11),
-      roughness: 0.93,
-    }))
-    for (let i = 0; i < 9; i++) this.part(group, planks[i % 4], (i - 4) * width / 9, 0.26, 0, width / 9 - 0.024, 0.13, depth)
+    const planks = Array.from(
+      { length: 4 },
+      (_, i) =>
+        new THREE.MeshStandardMaterial({
+          color: new THREE.Color(pad.color).multiplyScalar(0.84 + i * 0.11),
+          roughness: 0.93,
+        }),
+    )
+    for (let i = 0; i < 9; i++)
+      this.part(group, planks[i % 4], ((i - 4) * width) / 9, 0.26, 0, width / 9 - 0.024, 0.13, depth)
     if (stage === 1) return group
     for (const side of [-1, 1]) {
-      for (const edge of [-1, 1]) this.part(group, trim, side * (width / 2 - 0.10), 1.42, edge * (depth / 2 - 0.11), 0.2, 2.35, 0.21)
-      for (let i = 0; i < 5; i++) this.part(group, planks[(i + 1) % 4], side * (width / 2 - 0.08), 0.55 + i * 0.35, -0.08, 0.12, 0.32, depth - 0.18)
+      for (const edge of [-1, 1])
+        this.part(group, trim, side * (width / 2 - 0.1), 1.42, edge * (depth / 2 - 0.11), 0.2, 2.35, 0.21)
+      for (let i = 0; i < 5; i++)
+        this.part(
+          group,
+          planks[(i + 1) % 4],
+          side * (width / 2 - 0.08),
+          0.55 + i * 0.35,
+          -0.08,
+          0.12,
+          0.32,
+          depth - 0.18,
+        )
       this.part(group, trim, side * (width / 2 - 0.09), 2.47, 0, 0.15, 0.17, depth)
     }
-    for (let i = 0; i < 6; i++) this.part(group, planks[i % 4], 0, 0.52 + i * 0.34, -depth / 2 + 0.065, width, 0.32, 0.14)
+    for (let i = 0; i < 6; i++)
+      this.part(group, planks[i % 4], 0, 0.52 + i * 0.34, -depth / 2 + 0.065, width, 0.32, 0.14)
     if (stage >= (name === 'forge' ? 3 : 2)) {
       for (const side of [-1, 1]) {
         const span = (width / 2 + 0.36) / Math.cos(0.34)
         const sheet = this.part(group, roof, side * (width / 4 + 0.13), 2.73, 0, span, 0.17, depth + 0.52)
         sheet.rotation.z = -side * 0.34
         for (let i = 0; i < 5; i++) {
-          const rib = this.part(group, trim, side * (width / 4 + 0.13), 2.825, (i - 2) * (depth + 0.42) / 5, span, 0.046, 0.07)
+          const rib = this.part(
+            group,
+            trim,
+            side * (width / 4 + 0.13),
+            2.825,
+            ((i - 2) * (depth + 0.42)) / 5,
+            span,
+            0.046,
+            0.07,
+          )
           rib.rotation.z = -side * 0.34
         }
       }
@@ -672,10 +876,10 @@ export class World {
     }
     if (stage >= (name === 'forge' ? 4 : 3)) {
       const glowColor = name === 'ripperdoc' ? 0x9ffde9 : 0xffbf79
-      const glass = new THREE.MeshBasicMaterial({color: glowColor})
+      const glass = new THREE.MeshBasicMaterial({ color: glowColor })
       this.part(group, glass, -width / 2 + 0.27, 1.89, depth / 2 + 0.06, 0.17, 0.23, 0.22)
-      this.part(group, trim, width * 0.16, 0.65, depth * 0.30, width * 0.57, 0.82, 0.62)
-      if (name === 'forge') this.part(group, concrete, -width * 0.30, 2.54, -depth * 0.27, 0.73, 2.95, 0.65)
+      this.part(group, trim, width * 0.16, 0.65, depth * 0.3, width * 0.57, 0.82, 0.62)
+      if (name === 'forge') this.part(group, concrete, -width * 0.3, 2.54, -depth * 0.27, 0.73, 2.95, 0.65)
       if (name === 'questboard') this.part(group, planks[3], 0, 1.49, -depth * 0.43, width * 0.62, 0.8, 0.12)
       const light = new THREE.PointLight(glowColor, 14, 6, 2)
       light.position.set(-width / 2 + 0.27, 1.85, depth / 2 + 0.26)
@@ -688,10 +892,20 @@ export class World {
     const light = new THREE.PointLight(color, strength, distance, 2)
     light.position.set(x, y, z)
     this.root.add(light)
-    this.emitters.push({light, intensity: strength, phase: x + z})
+    this.emitters.push({ light, intensity: strength, phase: x + z })
   }
 
-  private rock(material: THREE.Material, seed: number, x: number, z: number, w: number, h: number, d: number, angle: number, y = 0) {
+  private rock(
+    material: THREE.Material,
+    seed: number,
+    x: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    angle: number,
+    y = 0,
+  ) {
     const mesh = new THREE.Mesh(roughStone(seed), material)
     mesh.scale.set(w, h, d)
     mesh.position.set(x, y + h / 2, z)
@@ -703,14 +917,14 @@ export class World {
   }
 
   private stoneMaterial(theme: Theme) {
-    return new THREE.MeshStandardMaterial({color: theme.stone, roughness: 0.91, vertexColors: true})
+    return new THREE.MeshStandardMaterial({ color: theme.stone, roughness: 0.91, vertexColors: true })
   }
 
   private rockClusters(theme: Theme, random: () => number, ice: boolean) {
     const color = new THREE.Color(ice ? 0x99c3cb : theme.stone).multiplyScalar(1.13)
-    const material = new THREE.MeshStandardMaterial({color, roughness: ice ? 0.52 : 0.94, vertexColors: true})
+    const material = new THREE.MeshStandardMaterial({ color, roughness: ice ? 0.52 : 0.94, vertexColors: true })
     for (let i = 0; i < 7; i++) {
-      const angle = (i + 0.25 + random() * 0.5) * Math.PI * 2 / 7
+      const angle = ((i + 0.25 + random() * 0.5) * Math.PI * 2) / 7
       const distance = 10.5 + random() * 7.5
       const x = Math.cos(angle) * distance
       const z = Math.sin(angle) * distance
@@ -727,15 +941,34 @@ export class World {
     const ruins = [1, 3, 5, 6, 10, 11, 12, 16, 20, 21, 22, 24, 26, 29]
     const lintels = new Set([5, 10, 11, 20, 21])
     for (const index of ruins) {
-      const angle = index * Math.PI * 2 / 30
+      const angle = (index * Math.PI * 2) / 30
       const x = Math.cos(angle) * 10.0
       const z = Math.sin(angle) * 10.0
       const height = 3.32 + random() * 0.67
-      const upright = this.rock(stone, 230 + index, x, z, 1.22 + random() * 0.38, height, 0.89 + random() * 0.28, Math.PI / 2 - angle)
+      const upright = this.rock(
+        stone,
+        230 + index,
+        x,
+        z,
+        1.22 + random() * 0.38,
+        height,
+        0.89 + random() * 0.28,
+        Math.PI / 2 - angle,
+      )
       upright.rotation.z = (random() - 0.5) * 0.11
       if (lintels.has(index)) {
         const joint = angle + Math.PI / 30
-        this.rock(stone, 730 + index, Math.cos(joint) * 9.94, Math.sin(joint) * 9.94, 3.05, 0.66, 1.13, Math.PI / 2 - joint, 3.45)
+        this.rock(
+          stone,
+          730 + index,
+          Math.cos(joint) * 9.94,
+          Math.sin(joint) * 9.94,
+          3.05,
+          0.66,
+          1.13,
+          Math.PI / 2 - joint,
+          3.45,
+        )
       }
     }
     const inner = [0.2, 2.2, 3.6, 4.9]
@@ -746,7 +979,7 @@ export class World {
       const dx = Math.sin(angle) * 1.23
       const dz = -Math.cos(angle) * 1.23
       const height = 4.15 + i * 0.19
-      this.rock(stone, 440 + i, x - dx, z - dz, 1.38, height, 1.10, Math.PI / 2 - angle + 0.08)
+      this.rock(stone, 440 + i, x - dx, z - dz, 1.38, height, 1.1, Math.PI / 2 - angle + 0.08)
       this.rock(stone, 550 + i, x + dx, z + dz, 1.37, height - 0.12, 1.13, Math.PI / 2 - angle)
       if (i !== 0) this.rock(stone, 660 + i, x, z, 4.04, 0.65, 1.25, Math.PI / 2 - angle, height - 0.04)
     }
@@ -756,7 +989,16 @@ export class World {
       const width = 0.45 + random() * 1.3
       const height = 0.28 + random() * 0.62
       const depth = 0.5 + random() * 0.95
-      const mesh = this.rock(stone, 900 + i, Math.cos(angle) * distance, Math.sin(angle) * distance, width, height, depth, angle)
+      const mesh = this.rock(
+        stone,
+        900 + i,
+        Math.cos(angle) * distance,
+        Math.sin(angle) * distance,
+        width,
+        height,
+        depth,
+        angle,
+      )
       if (height >= 0.48) this.destructible(mesh, 'rock', height, Math.min(width, depth) * 0.52)
     }
     const altar = this.rock(stone, 970, 0, 0, 3.4, 0.32, 2.35, -0.46)
@@ -774,7 +1016,7 @@ export class World {
     const walls = new THREE.InstancedMesh(roughStone(vault ? 121 : 241), stone, count)
     const transform = new THREE.Object3D()
     for (let index = 0; index < count; index++) {
-      const angle = index * Math.PI * 2 / count
+      const angle = (index * Math.PI * 2) / count
       const radius = 23 + random() * 2.5
       const height = 4.5 + random() * 3.5
       transform.position.set(Math.cos(angle) * radius, height / 2 - 0.9, Math.sin(angle) * radius)
@@ -790,7 +1032,7 @@ export class World {
       this.sigil(theme.glow, 0, 0, 9.2, 0.032)
       this.sigil(theme.glow, 0, 0, 5.7, 0.029)
       for (let index = 0; index < 6; index++) {
-        const angle = index * Math.PI / 3
+        const angle = (index * Math.PI) / 3
         const x = Math.cos(angle) * 13.8
         const z = Math.sin(angle) * 13.8
         this.rock(stone, 123 + index, x, z, 0.95, 4.4, 1.15, -angle)
@@ -805,8 +1047,16 @@ export class World {
         const width = 0.9 + random() * 2.2
         const height = 0.4 + random() * 0.75
         const depth = 0.8 + random() * 1.8
-        const rock = this.rock(stone, 320 + index, Math.cos(angle) * radius, Math.sin(angle) * radius,
-          width, height, depth, angle)
+        const rock = this.rock(
+          stone,
+          320 + index,
+          Math.cos(angle) * radius,
+          Math.sin(angle) * radius,
+          width,
+          height,
+          depth,
+          angle,
+        )
         if (height >= 0.55) this.destructible(rock, 'rock', height, Math.min(width, depth) * 0.55)
       }
     }
@@ -817,8 +1067,8 @@ export class World {
     const segment = (x1: number, z1: number, x2: number, z2: number) => verts.push(x1, y, z1, x2, y, z2)
     const at = (r: number, angle: number) => [x + Math.cos(angle) * r, z + Math.sin(angle) * r] as const
     for (let n = 0; n < 72; n++) {
-      const angle = n * Math.PI * 2 / 72
-      if (n % 6 < 5) segment(...at(radius, angle), ...at(radius, angle + Math.PI * 2 / 72))
+      const angle = (n * Math.PI * 2) / 72
+      if (n % 6 < 5) segment(...at(radius, angle), ...at(radius, angle + (Math.PI * 2) / 72))
       if (n % 4 === 0) {
         segment(...at(radius * 1.02, angle), ...at(radius * 1.12, angle))
         segment(...at(radius * 0.92, angle - 0.035), ...at(radius * 0.92, angle + 0.035))
@@ -826,13 +1076,23 @@ export class World {
     }
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3))
-    this.root.add(new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({color, transparent: true, opacity: 0.66})))
+    this.root.add(
+      new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.66 })),
+    )
   }
 
   private forest(theme: Theme, random: () => number, warm: boolean) {
     const count = 178
-    const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.14, 0.29, 1, 6), new THREE.MeshStandardMaterial({color: 0x3e382e, roughness: 1}), count)
-    const needles = new THREE.InstancedMesh(treeCanopy(), new THREE.MeshStandardMaterial({color: 0xffffff, roughness: 0.99}), count * 3)
+    const trunks = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.14, 0.29, 1, 6),
+      new THREE.MeshStandardMaterial({ color: 0x3e382e, roughness: 1 }),
+      count,
+    )
+    const needles = new THREE.InstancedMesh(
+      treeCanopy(),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.99 }),
+      count * 3,
+    )
     trunks.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     needles.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     const dummy = new THREE.Object3D()
@@ -852,9 +1112,17 @@ export class World {
       dummy.scale.y = height * 0.88
       dummy.updateMatrix()
       trunks.setMatrixAt(i, dummy.matrix)
-      const tree = radius < 25 ? {
-        index: i, trunk: dummy.matrix.clone(), crowns: [] as THREE.Matrix4[], start: 0, nudgeX: 0, nudgeZ: 0,
-      } : undefined
+      const tree =
+        radius < 25
+          ? {
+              index: i,
+              trunk: dummy.matrix.clone(),
+              crowns: [] as THREE.Matrix4[],
+              start: 0,
+              nudgeX: 0,
+              nudgeZ: 0,
+            }
+          : undefined
       const spread = 0.65 + random() * 0.55
       for (let k = 0; k < 3; k++) {
         const r = (1.3 - k * 0.27) * spread * height * 0.22
@@ -865,7 +1133,18 @@ export class World {
         if (tree) tree.crowns.push(dummy.matrix.clone())
         needles.setColorAt(i * 3 + k, color.clone().multiplyScalar(0.64 + random() * 0.8 + k * 0.12))
       }
-      if (tree) this.addScenery({x, z, height, ground: y, radius: 0.31, kind: 'tree', health: Infinity, lastEffect: -Infinity, tree})
+      if (tree)
+        this.addScenery({
+          x,
+          z,
+          height,
+          ground: y,
+          radius: 0.31,
+          kind: 'tree',
+          health: Infinity,
+          lastEffect: -Infinity,
+          tree,
+        })
     }
     trunks.receiveShadow = true
     trunks.castShadow = true
@@ -878,31 +1157,47 @@ export class World {
 
   private groundCover(theme: Theme, random: () => number, grassy: boolean) {
     const grassGeometry = new THREE.BufferGeometry()
-    grassGeometry.setAttribute('position', new THREE.Float32BufferAttribute([
-      -0.08, 0, 0, 0.05, 0, 0, -0.10, 0.28, -0.04,
-      0.0, 0, -0.10, 0.0, 0, 0.07, 0.055, 0.35, 0.10,
-      0.10, 0, 0.09, 0.18, 0, 0.12, 0.19, 0.22, 0.16,
-    ], 3))
+    grassGeometry.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute(
+        [
+          -0.08, 0, 0, 0.05, 0, 0, -0.1, 0.28, -0.04, 0.0, 0, -0.1, 0.0, 0, 0.07, 0.055, 0.35, 0.1, 0.1, 0, 0.09, 0.18,
+          0, 0.12, 0.19, 0.22, 0.16,
+        ],
+        3,
+      ),
+    )
     grassGeometry.computeVertexNormals()
     const geometry = grassy ? grassGeometry : new THREE.IcosahedronGeometry(0.32, 0)
     if (!grassy) grassGeometry.dispose()
-    const count = grassy ? 2400 : 470
-    const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({color: 0xffffff, roughness: 1, side: THREE.DoubleSide}), count)
+    const count = grassy ? 6200 : 490
+    const mesh = new THREE.InstancedMesh(
+      geometry,
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, side: THREE.DoubleSide }),
+      count,
+    )
     const dummy = new THREE.Object3D()
     const color = new THREE.Color(grassy ? theme.forest : theme.stone)
     for (let i = 0; i < count; i++) {
       const angle = random() * Math.PI * 2
-      const radius = 3.6 + Math.sqrt(random()) * 38
+      const radius = grassy && i < 2700 ? Math.sqrt(random()) * 15 : 3.6 + Math.sqrt(random()) * 38
       const x = Math.cos(angle) * radius
       const z = Math.sin(angle) * radius
       let scale = 0.34 + random() * 1.49
-      if (radius < 11.7 || (Math.abs(x + Math.sin(z * 0.14) * 2.7) < 2.2 && z > 1)) scale *= 0.36
+      if (radius < 2.8 || (Math.abs(x + Math.sin(z * 0.14) * 2.7) < 1.4 && z > 1)) scale *= 0.36
+      else if (grassy && radius < 15) scale *= 0.46 + 0.56 * (Math.sin(x * 2 + z) + Math.sin(z * 1.6 + x * 0.4)) * 0.46
       dummy.position.set(x, terrainHeight(x, z) - 0.02, z)
       dummy.rotation.set(0, random() * 6.28, 0)
       dummy.scale.set(scale, scale * (grassy ? 1 : 0.45), scale)
       dummy.updateMatrix()
       mesh.setMatrixAt(i, dummy.matrix)
-      mesh.setColorAt(i, color.clone().multiplyScalar(0.60 + random() * 0.92))
+      mesh.setColorAt(
+        i,
+        color
+          .clone()
+          .lerp(new THREE.Color(0xb9c568), random() * 0.55)
+          .multiplyScalar(0.7 + random() * 1.3),
+      )
     }
     mesh.receiveShadow = true
     this.root.add(mesh)
@@ -913,7 +1208,7 @@ export class World {
     for (let ring = 0; ring < 3; ring++) {
       const radius = 6.2 + ring * 5.3
       for (let i = 0; i < 10 + ring * 3; i++) {
-        const angle = i * Math.PI * 2 / (10 + ring * 3) + ring * 0.12
+        const angle = (i * Math.PI * 2) / (10 + ring * 3) + ring * 0.12
         if (Math.sin(angle) > 0.88 && Math.abs(Math.cos(angle)) < 0.31) continue
         const height = 2.1 + random() * 1.25
         const x = Math.cos(angle) * radius
@@ -927,8 +1222,8 @@ export class World {
   }
 
   private station(theme: Theme, random: () => number) {
-    const steel = new THREE.MeshStandardMaterial({color: 0x465964, metalness: 0.43, roughness: 0.61})
-    const emissive = new THREE.MeshStandardMaterial({color: 0x8addff, emissive: 0x37a2d9, emissiveIntensity: 1.9})
+    const steel = new THREE.MeshStandardMaterial({ color: 0x465964, metalness: 0.43, roughness: 0.61 })
+    const emissive = new THREE.MeshStandardMaterial({ color: 0x8addff, emissive: 0x37a2d9, emissiveIntensity: 1.9 })
     const box = new THREE.BoxGeometry(1, 1, 1)
     const piece = (material: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number) => {
       const mesh = new THREE.Mesh(box, material)
@@ -938,7 +1233,13 @@ export class World {
       mesh.receiveShadow = true
       this.root.add(mesh)
     }
-    for (const [x, z] of [[-13, -12], [13, -9], [-15, 6], [16, 8], [0, -17]]) {
+    for (const [x, z] of [
+      [-13, -12],
+      [13, -9],
+      [-15, 6],
+      [16, 8],
+      [0, -17],
+    ]) {
       piece(steel, x, 1.8, z, 6, 3.6, 4.2)
       piece(steel, x, 3.65, z, 6.4, 0.27, 4.6)
       piece(emissive, x, 2.45, z + 2.14, 3.85, 0.18, 0.1)
@@ -948,15 +1249,28 @@ export class World {
     for (let i = 0; i < 24; i++) {
       const angle = random() * 6.28
       const radius = 20 + random() * 27
-      this.rock(stone, 601 + i, Math.cos(angle) * radius, Math.sin(angle) * radius, 1 + random() * 4, 1 + random() * 5.6, 1 + random() * 4.2, angle)
+      this.rock(
+        stone,
+        601 + i,
+        Math.cos(angle) * radius,
+        Math.sin(angle) * radius,
+        1 + random() * 4,
+        1 + random() * 5.6,
+        1 + random() * 4.2,
+        angle,
+      )
     }
     this.sigil(theme.glow, 0, -4, 3.3, 0.025)
   }
 
   private pyramids(theme: Theme) {
-    const material = new THREE.MeshStandardMaterial({color: theme.stone, roughness: 0.88, flatShading: true})
+    const material = new THREE.MeshStandardMaterial({ color: theme.stone, roughness: 0.88, flatShading: true })
     const geometry = new THREE.CylinderGeometry(0, 1, 1, 4, 1)
-    for (const [x, z, scale] of [[0, -17, 12], [-18, -1, 8], [18, 7, 6]]) {
+    for (const [x, z, scale] of [
+      [0, -17, 12],
+      [-18, -1, 8],
+      [18, 7, 6],
+    ]) {
       const pyramid = new THREE.Mesh(geometry, material)
       pyramid.scale.set(scale, scale * 0.79, scale)
       pyramid.position.set(x, scale * 0.395, z)
@@ -969,7 +1283,13 @@ export class World {
   }
 
   private crystals(theme: Theme, random: () => number) {
-    const crystal = new THREE.MeshStandardMaterial({color: 0x635eff, emissive: 0x33256a, emissiveIntensity: 0.86, roughness: 0.53, flatShading: true})
+    const crystal = new THREE.MeshStandardMaterial({
+      color: 0x635eff,
+      emissive: 0x33256a,
+      emissiveIntensity: 0.86,
+      roughness: 0.53,
+      flatShading: true,
+    })
     const geometry = new THREE.OctahedronGeometry(1, 0)
     for (let i = 0; i < 24; i++) {
       const angle = random() * Math.PI * 2
@@ -988,7 +1308,7 @@ export class World {
 
   private waterSurface(w: number, h: number, x: number, y: number, z: number, waterfall: boolean) {
     const material = new THREE.ShaderMaterial({
-      uniforms: {time: {value: 0}, fall: {value: waterfall ? 1.0 : 0.0}},
+      uniforms: { time: { value: 0 }, fall: { value: waterfall ? 1.0 : 0.0 } },
       vertexShader: `
         varying vec2 uvSurface;
         void main() {
@@ -1014,7 +1334,7 @@ export class World {
     })
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material)
     mesh.position.set(x, y, z)
-    mesh.rotation.x = waterfall ? -0.10 : -Math.PI / 2
+    mesh.rotation.x = waterfall ? -0.1 : -Math.PI / 2
     this.water.push(material)
     this.root.add(mesh)
   }
@@ -1022,23 +1342,70 @@ export class World {
   private hideout(theme: Theme, random: () => number) {
     const stone = this.stoneMaterial(theme)
     for (let i = 0; i < 15; i++) {
-      const x = -24 + i * 1.30
+      const x = -24 + i * 1.3
       const z = -14 + Math.cos(i * 0.6) * 1.6
       const height = 2.7 + random() * 4.0
       this.rock(stone, 812 + i, x, z, 2.4, height, 4.0 + random() * 1.6, random() * 6.28)
     }
     this.waterSurface(3.2, 5.8, -16.7, 2.9, -11.0, true)
     this.waterSurface(4.0, 20, -16.7, 0.022, -1.0, false)
-    const timber = new THREE.MeshStandardMaterial({color: 0x815e3d, roughness: 0.94})
+    const timber = new THREE.MeshStandardMaterial({ color: 0x815e3d, roughness: 0.94 })
     const beam = new THREE.BoxGeometry(0.23, 0.2, 3.5)
     for (let i = 0; i < 7; i++) {
       const mesh = new THREE.Mesh(beam, timber)
-      mesh.position.set(-16.7, 0.21 + Math.sin(i / 6 * Math.PI) * 0.10, 2 + i * 0.26)
+      mesh.position.set(-16.7, 0.21 + Math.sin((i / 6) * Math.PI) * 0.1, 2 + i * 0.26)
       mesh.rotation.y = Math.PI / 2
       mesh.castShadow = true
       this.root.add(mesh)
     }
-    this.root.add(this.campStructures)
+    const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), timber, 100)
+    const flowers = new THREE.InstancedMesh(
+      new THREE.IcosahedronGeometry(1, 0),
+      new THREE.MeshStandardMaterial({ roughness: 1 }),
+      430,
+    )
+    const dummy = new THREE.Object3D()
+    posts.count = 0
+    const post = (x: number, y: number, z: number, w: number, h: number, d: number, angle: number) => {
+      dummy.position.set(x, y, z)
+      dummy.scale.set(w, h, d)
+      dummy.rotation.set(0, angle, 0.035)
+      dummy.updateMatrix()
+      posts.setMatrixAt(posts.count++, dummy.matrix)
+    }
+    for (const [x, z, count, a] of [
+      [-13, 6, 6, 0.22],
+      [-13, -9, 4, -0.14],
+      [7.2, 9, 5, 0.85],
+      [8, -10, 5, -0.05],
+      [-8, 10, 5, 0.05],
+    ]) {
+      for (let i = 0; i < count; i++) {
+        const dx = Math.cos(a) * 1.36,
+          dz = -Math.sin(a) * 1.36
+        post(x + i * dx, 0.48, z + i * dz, 0.18, 0.91 + 0.2 * random(), 0.18, a)
+        if (i > 0)
+          for (const y of [0.35, 0.74]) post(x + i * dx - dx * 0.5, y, z + i * dz - dz * 0.5, 1.51, 0.115, 0.08, a)
+      }
+    }
+    const flowerColors = [0xf1ad60, 0xeccd80, 0xe8cde9, 0xc0adf2].map((c) => new THREE.Color(c))
+    for (let i = 0; i < 430; i++) {
+      const group = i % 28,
+        angle = group * 2.399,
+        r = 3.1 + group * 0.34
+      dummy.position.set(
+        Math.sin(angle) * r + random() * 1.7,
+        0.11 + random() * 0.1,
+        Math.cos(angle) * r + random() * 1.4,
+      )
+      dummy.scale.set(0.035 + random() * 0.043, 0.047, 0.064)
+      dummy.updateMatrix()
+      flowers.setMatrixAt(i, dummy.matrix)
+      flowers.setColorAt(i, flowerColors[group % 4])
+    }
+    posts.castShadow = true
+    posts.receiveShadow = true
+    this.root.add(this.campStructures, posts, flowers)
   }
 
   private air(theme: Theme, random: () => number) {
@@ -1052,7 +1419,7 @@ export class World {
     geometry.setAttribute('position', new THREE.BufferAttribute(points, 3))
     geometry.setAttribute('phase', new THREE.BufferAttribute(parameters, 3))
     const material = new THREE.ShaderMaterial({
-      uniforms: {time: {value: 0}, tint: {value: new THREE.Color(theme.glow)}},
+      uniforms: { time: { value: 0 }, tint: { value: new THREE.Color(theme.glow) } },
       vertexShader: `
         uniform float time;
         attribute vec3 phase;

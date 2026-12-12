@@ -265,3 +265,15 @@ input[type=range], input[type=checkbox] { accent-color: var(--accent) }
   --power-art: url('/art/powers.webp');
   font-size: 0;
 }
+
+#training-progress { display: block; margin-top: 5px; color: #b6ecf0; font-size: 10px; white-space: nowrap }
+.settings-row { align-items: center }
+.settings-row output { margin-left: auto; font: 11px var(--mono); white-space: nowrap }
+.modal-content .settings-help { margin: -4px 0 12px; font-size: 12px }
+@media (any-pointer: coarse) {
+  .control-strip { display: none }
+}
+@media (max-width: 430px) {
+  .settings-row { gap: 7px; flex-wrap: wrap }
+  .settings-row input[type="range"] { max-width: 40% }
+}

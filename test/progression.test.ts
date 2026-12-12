@@ -36,7 +36,9 @@ test('construction refuses a phase if resources are missing', () => {
 })
 
 test('a failed save leaves the previous snapshot and inventory intact', () => {
-  const game = new Progression(undefined, () => { throw new Error('Storage unavailable') })
+  const game = new Progression(undefined, () => {
+    throw new Error('Storage unavailable')
+  })
   assert.throws(() => game.gather('wood', 5), /Storage unavailable/)
   assert.equal(game.state.resources.wood, 0)
 })
@@ -90,15 +92,15 @@ test('forge keeps weapon, rune level, rarity and tier as distinct equipment prop
   complete(game, 'forge')
   assert.equal(game.forge('katana'), true)
   assert.equal(game.forge('katana'), true)
-  const [base, duplicate] = game.state.inventory.items.filter(item => item.kind === 'katana')
+  const [base, duplicate] = game.state.inventory.items.filter((item) => item.kind === 'katana')
   assert.equal(game.upgradeItem(base.id), true)
   assert.equal(game.mergeItems(base.id, duplicate.id), true)
   assert.equal(game.equip(base.id), true)
   assert.equal(game.forge('ember-rune'), true)
-  const rune = game.state.inventory.items.find(item => item.kind === 'ember-rune')!
+  const rune = game.state.inventory.items.find((item) => item.kind === 'ember-rune')!
   assert.equal(game.socketRune(base.id, rune.id), true)
   assert.equal(game.salvageItem(rune.id), false)
-  const item = game.state.inventory.items.find(item => item.id === base.id)!
+  const item = game.state.inventory.items.find((item) => item.id === base.id)!
   assert.equal(item.level, 2)
   assert.equal(item.rarity, 'Uncommon')
   assert.equal(item.tier, 1)
@@ -178,4 +180,38 @@ test('personal cabin requires the hearth and is directly buildable', () => {
   complete(game, 'hearth')
   complete(game, 'home')
   assert.equal(game.buildInfo('home').completed, true)
+})
+
+test('the mission board opens card research only once and saves discovered powers', () => {
+  const camp = new Progression({ resources: { essence: 9 }, buildings: { hearth: 3, questboard: 2 } })
+  assert.equal(camp.research(0.999), false)
+  const built = new Progression({ resources: { essence: 9 }, buildings: { hearth: 3, questboard: 3 } })
+  assert.equal(built.research(0.999), true)
+  assert.equal(built.state.research[0].rarity, 'Mythical')
+  assert.equal(built.state.resources.essence, 6)
+  assert.equal(new Progression(built.state).state.research.length, 1)
+  assert.ok(built.research(0.1))
+  assert.equal(built.research(0.2), false)
+  assert.equal(built.state.resources.essence, 3)
+})
+
+test('contract rewards cannot be collected before the work, or twice after saving', () => {
+  const camp = new Progression()
+  assert.equal(camp.claimQuest('hearth'), false)
+  const built = new Progression({ buildings: { hearth: 3 } })
+  assert.equal(built.claimQuest('hearth'), true)
+  assert.ok(built.state.resources.scrap > 0)
+  assert.equal(new Progression(built.state).claimQuest('hearth'), false)
+})
+
+test('a crafted prism can be equipped and restored with its muzzle, a katana rejects that part', () => {
+  const game = new Progression({ resources: { ore: 40, scrap: 40, essence: 40 }, buildings: { forge: 4, hearth: 3 } })
+  assert.ok(game.findBlade())
+  assert.ok(game.forge('prism'))
+  assert.ok(game.forge('muzzle'))
+  const [blade, prism, mod] = game.state.inventory.items
+  assert.ok(game.equip(prism.id))
+  assert.equal(game.attachMod(blade.id, 'muzzle', mod.id), false)
+  assert.ok(game.attachMod(prism.id, 'muzzle', mod.id))
+  assert.equal(new Progression(game.state).state.inventory.items[1].mods.muzzle, mod.id)
 })

@@ -241,9 +241,9 @@ test('shock and electric-shot upgrades change manual projectile combat', () => {
   for (let count = 0; count < 60 && !(sim.cardLevels['electric-shot'] && sim.cardLevels.shock); count += 1) {
     sim.xp = sim.xpRequired
     sim.step(idle)
-    const desired = sim.cardChoices.find((card) => (
-      (card.id === 'electric-shot' || card.id === 'shock') && !sim.cardLevels[card.id]
-    ))
+    const desired = sim.cardChoices.find(
+      (card) => (card.id === 'electric-shot' || card.id === 'shock') && !sim.cardLevels[card.id],
+    )
     const card = desired ?? sim.cardChoices.find((choice) => choice.kind === 'stat') ?? sim.cardChoices[0]
     assert.ok(card)
     sim.chooseCard(card.id)
@@ -265,8 +265,12 @@ test('shock and electric-shot upgrades change manual projectile combat', () => {
 
 test('a dry gun automatically switches to a loaded backup before using the katana', () => {
   const sim = new CombatSim({
-    primary: 'rocket', secondary: 'katana', loadout: ['rocket', 'shotgun', 'pistol'],
-    maxHealth: 1e6, damageMultiplier: 0, autoPowers: { aura: 0 },
+    primary: 'rocket',
+    secondary: 'katana',
+    loadout: ['rocket', 'shotgun', 'pistol'],
+    maxHealth: 1e6,
+    damageMultiplier: 0,
+    autoPowers: { aura: 0 },
   })
   const attack = { ...idle, attack: true }
   const attacks = new Set<WeaponId | 'enemy'>()
@@ -284,7 +288,8 @@ test('a dry gun automatically switches to a loaded backup before using the katan
 test('projectiles stop at the nearest scenery segment impact', () => {
   const segments: number[][] = []
   const sim = new CombatSim({
-    primary: 'pistol', autoPowers: { aura: 0 },
+    primary: 'pistol',
+    autoPowers: { aura: 0 },
     traceScenery: (...segment: number[]) => {
       segments.push(segment)
       return 0.5
@@ -317,7 +322,231 @@ test('only a penetrating hit carries an exit point beyond its entry', () => {
   const penetrating = firstHit('armor')
   assert.ok(penetrating.exitX !== undefined && penetrating.exitY !== undefined)
   assert.equal(penetrating.exitZ, penetrating.z)
-  const exitAlongTravel = (penetrating.exitX - penetrating.x) * penetrating.dx
-    + (penetrating.exitY - penetrating.y) * penetrating.dy
+  const exitAlongTravel =
+    (penetrating.exitX - penetrating.x) * penetrating.dx + (penetrating.exitY - penetrating.y) * penetrating.dy
   assert.ok(exitAlongTravel > 0.4)
+})
+
+test('the trial earns its first power through normal attacks and XP pickups', () => {
+  const sim = new CombatSim({
+    seed: 874,
+    duration: 240,
+    trainingOpening: true,
+    primary: 'pistol',
+    autoPowers: { aura: 0 },
+  })
+  assert.equal(sim.xp, 0)
+  assert.equal(sim.xpRequired, 12)
+  let kills = 0
+  let collectedXp = 0
+  for (let tick = 0; tick < 7 * 60 && sim.status === 'active'; tick += 1) {
+    const target = sim.enemies.find((enemy) => enemy.active)
+    const drop = sim.pickups.find((pickup) => pickup.active && pickup.kind === 'xp')
+    const toward = drop ?? target
+    const aimX = target ? target.x - sim.player.x : 1
+    const aimY = target ? target.y - sim.player.y : 0
+    sim.step({
+      ...idle,
+      moveX: toward ? toward.x - sim.player.x : 0,
+      moveY: toward ? toward.y - sim.player.y : 0,
+      aimX,
+      aimY,
+      attack: tick > 40 && Boolean(target),
+    })
+    for (const event of sim.events) {
+      if (event.type === 'kill' && event.weapon === 'pistol') kills += 1
+      if (event.type === 'pickup' && event.message === 'xp') collectedXp += event.power
+    }
+  }
+  assert.equal(sim.status, 'cards')
+  assert.ok(kills >= 2)
+  assert.ok(collectedXp >= 12)
+  assert.equal(sim.cardChoices.length, 3)
+  assert.ok(sim.cardChoices.every((card) => card.kind === 'power'))
+})
+
+test('the trial opening separates enemy attacks and leaves room to recover after idle mistakes', () => {
+  const sim = new CombatSim({ seed: 61, duration: 240, trainingOpening: true, autoPowers: { aura: 0 } })
+  let firstHurt = Infinity
+  let maximumThreats = 0
+  let maximumWindups = 0
+  for (let tick = 0; tick < 10 * 60; tick += 1) {
+    sim.step(idle)
+    const active = sim.enemies.filter((enemy) => enemy.active)
+    assert.ok(active.every((enemy) => enemy.kind === 'grunt'))
+    maximumThreats = Math.max(maximumThreats, active.length)
+    maximumWindups = Math.max(maximumWindups, active.filter((enemy) => enemy.telegraph > 0).length)
+    if (sim.events.some((event) => event.type === 'hurt')) firstHurt = Math.min(firstHurt, sim.elapsed)
+  }
+  assert.ok(firstHurt >= 1.3 && firstHurt < 4)
+  assert.ok(maximumThreats >= 2 && maximumThreats <= 3)
+  assert.equal(maximumWindups, 1)
+  assert.ok(sim.player.health >= 45)
+
+  const injuredHealth = sim.player.health
+  let restorativeDropCollected = false
+  for (let tick = 0; tick < 110 && sim.status === 'active'; tick += 1) {
+    const target = sim.enemies.find((enemy) => enemy.active)
+    if (!target) break
+    sim.step({ ...idle, attack: true, aimX: target.x - sim.player.x, aimY: target.y - sim.player.y })
+    restorativeDropCollected ||= sim.events.some(
+      (event) => event.type === 'pickup' && event.message === 'health' && event.power > 12,
+    )
+  }
+  assert.ok(restorativeDropCollected)
+  assert.ok(sim.player.health > injuredHealth)
+})
+
+test('default runs and Endless retain the regular XP threshold and spawn sequence', () => {
+  const campaign = new CombatSim({ seed: 61, duration: 240 })
+  assert.equal(campaign.xpRequired, 24)
+  const endless = new CombatSim({ seed: 61, endless: true, autoPowers: { aura: 0 } })
+  const optedInEndless = new CombatSim({ seed: 61, endless: true, trainingOpening: true, autoPowers: { aura: 0 } })
+  assert.equal(optedInEndless.xpRequired, 24)
+  advance(endless, 8 * 60)
+  advance(optedInEndless, 8 * 60)
+  assert.deepEqual(endless.enemies, optedInEndless.enemies)
+  assert.deepEqual(endless.player, optedInEndless.player)
+})
+
+test('expedition opens with just the blade, then the first level offers a manual, automatic and passive choice', () => {
+  const sim = new CombatSim({ expedition: true })
+  assert.equal(sim.duration, 900)
+  assert.deepEqual(sim.loadout, ['katana'])
+  assert.equal(sim.powerLevels.aura, 0)
+  sim.step({ ...idle, swap: true, special: true })
+  assert.equal(sim.currentWeapon, 'katana')
+  assert.ok(!sim.events.some((e) => e.type === 'special'))
+  sim.xp = sim.xpRequired
+  const nearby = sim.enemies.find((e) => e.active)!
+  nearby.x = 1
+  nearby.y = 0
+  sim.step(idle)
+  assert.equal(sim.status, 'surge')
+  assert.ok(sim.player.invulnerable > 0)
+  assert.equal(sim.cardChoices.length, 0)
+  advance(sim, 16)
+  assert.ok(nearby.health < nearby.maxHealth)
+  assert.ok(nearby.knockX > 0)
+  assert.equal(sim.status, 'surge')
+  advance(sim, 45)
+  assert.deepEqual(
+    sim.cardChoices.map((c) => c.kind),
+    ['manual', 'power', 'stat'],
+  )
+  const chosen = sim.cardChoices[0].id
+  assert.ok(sim.chooseCard(chosen))
+  assert.equal(sim.currentWeapon, chosen)
+  sim.step({ ...idle, swap: true })
+  assert.equal(sim.currentWeapon, 'katana')
+})
+
+test('expedition specials accumulate in three kill tiers and spend only on deliberate use', () => {
+  const sim = new CombatSim({ expedition: true, damageMultiplier: 200 })
+  for (let i = 0; i < 1100 && sim.specialTier < 3; i++) {
+    for (const e of sim.enemies)
+      if (e.active) {
+        e.x = 1
+        e.y = 0
+      }
+    sim.step({ ...idle, attack: true })
+    if (sim.status === 'cards') sim.chooseCard(sim.cardChoices[2].id)
+  }
+  assert.equal(sim.specialTier, 3)
+  sim.step({ ...idle, special: true })
+  assert.equal(sim.specialTier, 0)
+  assert.equal(sim.events.find((e) => e.type === 'special')?.power, 3)
+})
+
+test('expedition directional shield does not protect the back', () => {
+  function receive(x: number) {
+    const sim = new CombatSim({ expedition: true })
+    sim.step(idle)
+    const e = sim.enemies.find((e) => e.active)!
+    e.x = x
+    e.y = 0
+    e.telegraph = 0.01
+    sim.step({ ...idle, block: true })
+    return sim.player.health
+  }
+  assert.equal(receive(0.7), 100)
+  assert.ok(receive(-0.7) < 100)
+})
+
+test('airborne patrols appear in the opening, stay elevated and fire in fans', () => {
+  const sim = new CombatSim({ expedition: true, maxHealth: 99999, seed: 100 })
+  let airborne = false,
+    volley = false
+  for (let i = 0; i < 2200; i++) {
+    sim.step(idle)
+    airborne ||= sim.enemies.some((e) => e.active && e.kind === 'wing' && e.z > 0.6)
+    volley ||= sim.projectiles.some((p) => p.active && !p.friendly && p.element === 'ice')
+  }
+  assert.ok(airborne && volley)
+})
+
+test('the level wave moves targets before cards pause the screen', () => {
+  const sim = new CombatSim({ expedition: true })
+  sim.step(idle)
+  const target = sim.enemies.find((e) => e.active)!
+  target.x = 1
+  target.y = 0
+  sim.xp = sim.xpRequired
+  advance(sim, 60)
+  assert.equal(sim.status, 'cards')
+  assert.ok(target.x > 2.5)
+})
+
+test('the equipped blueprint is offered first, and custom magazine and element work after the pick', () => {
+  const sim = new CombatSim({
+    expedition: true,
+    favorite: 'prism',
+    bonuses: { prism: { damage: 1.2, speed: 1, precision: 1, magazine: 4 } },
+    bladeElement: 'fire',
+  })
+  sim.step({ ...idle, attack: true })
+  assert.equal(sim.events.find((e) => e.type === 'attack')?.element, 'fire')
+  sim.xp = sim.xpRequired
+  advance(sim, 58)
+  assert.equal(sim.cardChoices[0].id, 'prism')
+  assert.ok(sim.chooseCard('prism'))
+  assert.equal(sim.player.magazine, 12)
+  advance(sim, 7)
+  sim.step({ ...idle, attack: true })
+  assert.equal(sim.events.find((e) => e.type === 'attack')?.element, 'electric')
+})
+
+test('a fully merged lightning card arcs sooner with the waterfall synergy', () => {
+  const run = (level: number) => {
+    const sim = new CombatSim({ expedition: true, maxHealth: 999, autoPowers: { waterfall: level, lightning: 5 } })
+    let casts = 0
+    for (let i = 0; i < 580; i++) {
+      sim.step(idle)
+      if (sim.events.some((e) => e.type === 'power' && e.powerId === 'lightning')) casts++
+      if (sim.status === 'cards') sim.chooseCard(sim.cardChoices[2].id)
+    }
+    return casts
+  }
+  assert.ok(run(3) > run(0))
+})
+
+test('rift telegraphs lock their position and let a player leave the danger circle', () => {
+  function evade(escape: boolean) {
+    const sim = new CombatSim({ expedition: true, maxHealth: 99999, seed: 4 })
+    advance(sim, 1800)
+    assert.ok(sim.rift && sim.rift.ticks > 36)
+    const { x, y } = sim.rift!
+    for (let i = 0; i < 60; i++) {
+      sim.step({ ...idle, moveY: escape ? 1 : 0 })
+      if (sim.rift) {
+        assert.equal(sim.rift.x, x)
+        assert.equal(sim.rift.y, y)
+      }
+      if (sim.events.some((e) => e.type === 'rupture'))
+        return sim.events.some((e) => e.type === 'hurt' && e.message === 'rift')
+    }
+    assert.fail('Ground warning never resolved')
+  }
+  assert.equal(evade(true), false)
+  assert.equal(evade(false), true)
 })
