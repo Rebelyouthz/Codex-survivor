@@ -1,5 +1,7 @@
-name: Deploy GitHub Pages
+name: Check GitHub Pages build
 
+# The repository's Pages environment publishes the root of gh-pages.
+# Verify the source on main without requesting a second deployment.
 on:
   push:
     branches: [main]
@@ -7,18 +9,13 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: github-pages
-  cancel-in-progress: false
+  group: verify-pages-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -29,9 +26,9 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build -- --base=./
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-      - uses: actions/deploy-pages@v4
-        id: deployment
+      - name: Check published assets
+        run: |
+          test -s dist/index.html
+          test -s dist/art/chronicle.webp
+          test -s dist/art/powers.webp
+          test -s dist/art/salisbury.webp
