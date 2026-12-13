@@ -1,4 +1,4 @@
-import { FieldWork, deposits, costText, isResource, type FieldNode } from './field'
+import { campGoal, FieldWork, deposits, costText, isResource, type FieldNode } from './field'
 import { FieldView } from './fieldView'
 import { glyph } from './icons'
 import * as THREE from 'three'
@@ -6,13 +6,26 @@ import { Actors } from './actors'
 import { CombatSim, SPECIALS, type SurvivorPowerId, type WeaponId } from './combat'
 import { GameInput } from './input'
 import { AMMUNITION, HideoutPanel } from './hideout'
-import { Progression, RARITIES, BUILDINGS, type Building, type Item, type Resource } from './progression'
-import { World } from './world'
+import {
+  caravan,
+  type ProgressionState,
+  Progression,
+  RARITIES,
+  BUILDINGS,
+  type Building,
+  type Item,
+  type Resource,
+} from './progression'
+import { TRAIL, TRADE_POST, World } from './world'
 import { GameSound } from './sound'
 import { connectProfile, formatTime, missions, readPreferences, reachedMilestones, writePreferences } from './session'
 import './style.css'
 import './hideout.css'
 import './expedition.css'
+import './rewards.css'
+import './journey.css'
+import { revealRewards, lootIcon, type Reward } from './rewards'
+import { scenes, chapterKey, canReturn, endingOptions, introSteps, rewardsSince } from './story'
 
 function element<T extends HTMLElement = HTMLElement>(id: string): T {
   const found = document.getElementById(id)
@@ -68,22 +81,18 @@ let panelOpen = false
 let needRelease = false
 let lastStock = ''
 let storyNext: (() => void) | undefined
-const homePosition = { x: -3.1, y: 1.9 }
-const bladePoint = { x: 0, y: 8 }
-const floorBlade = new THREE.Group()
-for (const [w, h, color, y] of [
-  [0.095, 1.35, 0xdbfffe, 0.76],
-  [0.41, 0.08, 0xffbf4f, 1.46],
-  [0.13, 0.48, 0x67452d, 1.74],
-]) {
-  const piece = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.09), new THREE.MeshBasicMaterial({ color }))
-  piece.position.y = y
-  floorBlade.add(piece)
-}
-floorBlade.position.set(bladePoint.x, 0, bladePoint.y)
-floorBlade.rotation.z = -0.49
-floorBlade.visible = false
-scene.add(floorBlade)
+let claiming = false
+let introStep = 0
+let pursuit: CombatSim | undefined
+let activation = 0
+let introUse = 0
+let introSpeed = 0
+let impactFreeze = 0
+let impactDelay = 0
+let kick = 0
+let goalPoint: Location | undefined
+let rewardAfter: (() => void) | undefined
+const projected = new THREE.Vector3()
 actors.effects.blood = settings.blood
 const aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
 const raycaster = new THREE.Raycaster()
@@ -91,21 +100,13 @@ const aimTarget = new THREE.Vector3()
 const ndc = new THREE.Vector2()
 const focus = new THREE.Vector3()
 const view = new THREE.Vector3()
-const capsulePosition = { x: 0, y: 17.4 }
-const introPosition = { ...capsulePosition }
-let introBeat: 'blade' | 'stone' | 'capsule' = 'blade'
-const introRune = new THREE.Mesh(
-  new THREE.TorusGeometry(0.73, 0.035, 8, 48),
-  new THREE.MeshBasicMaterial({ color: 0xadffe0 }),
-)
-introRune.rotation.x = -Math.PI / 2
-introRune.position.set(0, 0.08, 0)
-introRune.visible = false
-scene.add(introRune)
-
+const introPosition: Location = { ...TRAIL.capsule }
 const storage = await connectProfile()
 const progression = new Progression(storage.snapshot, storage.save)
-const hideout = new HideoutPanel(panel, progression, refreshCamp)
+const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState) => {
+  refreshCamp()
+  if (before) rewardScreen('Till din väska', rewardsSince(before, progression.state))
+})
 
 type Screen = 'menu' | 'camp' | 'intro' | 'run'
 let screen: Screen = 'menu'
@@ -132,13 +133,15 @@ const controller = new GameInput(renderer.domElement, (x, y) => {
   ndc.set(((x - rect.left) / rect.width) * 2 - 1, 1 - ((y - rect.top) / rect.height) * 2)
   raycaster.setFromCamera(ndc, camera)
   if (!raycaster.ray.intersectPlane(aimPlane, aimTarget)) return { x: 0, y: -1 }
-  const position = screen === 'intro' ? introPosition : screen === 'camp' ? homePosition : sim?.player
+  const position = screen === 'intro' ? introPosition : sim?.player
   return { x: aimTarget.x - (position?.x ?? 0), y: aimTarget.z - (position?.y ?? 0) }
 })
 controller.configure({ aimDeadzone: settings.aimDeadzone, swipes: true, buttonSpecial: !settings.swipes })
 
 function showScreen(next: Screen): void {
   screen = next
+  pursuit = undefined
+  activation = 0
   menu.hidden = next !== 'menu'
   hud.hidden = next === 'menu'
   hud.dataset.screen = next
@@ -148,13 +151,18 @@ function showScreen(next: Screen): void {
   working = false
   workTarget = undefined
   fieldView.bind(undefined)
-  floorBlade.visible = false
+  goalPoint = undefined
+  world.setTrail('off')
+  element('guide-arrow').hidden = true
+  element('pursuit').hidden = true
+  element('journey-help').hidden = next !== 'camp'
+  impactFreeze = impactDelay = kick = 0
   for (const id of ['work', 'level-flash', 'boss-hud', 'training-progress', 'power-hud', 'objective-progress'])
     element(id).hidden = true
   element('charge-hud').hidden = next !== 'run'
   element('leave-camp').hidden = next !== 'camp'
   element('field-stock').hidden = next !== 'camp' && next !== 'run'
-  introRune.visible = next === 'intro'
+
   notice.hidden = true
   controller.setEnabled(next !== 'menu')
   accumulator = 0
@@ -164,7 +172,8 @@ function showModal(kind: string, content: string, wide = false): void {
   if (modal.hidden) modalFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
   modalKind = kind
   controller.setEnabled(false)
-  modalContent.classList.toggle('story-box', kind === 'story' || kind === 'home')
+  modalContent.classList.toggle('story-box', kind === 'story')
+  modalContent.classList.toggle('trader-box', kind === 'trader')
   modalContent.classList.toggle('wide', wide)
   modalContent.classList.toggle('reward-modal', kind === 'cards')
   modalContent.innerHTML = content
@@ -175,7 +184,7 @@ function showModal(kind: string, content: string, wide = false): void {
 function closeModal(): void {
   modal.hidden = true
   modalKind = ''
-  controller.setEnabled(screen !== 'menu' && !panelOpen)
+  controller.setEnabled(screen !== 'menu' && !panelOpen && !claiming)
   if (modalFocus?.isConnected && !modalFocus.closest('[hidden]')) modalFocus.focus()
   modalFocus = null
 }
@@ -188,7 +197,13 @@ function updateMission(): void {
   const allowed = selectedStage <= progression.state.unlockedStage
   const start = menu.querySelector<HTMLButtonElement>('[data-action="start"]')!
   start.disabled = !allowed
-  element('start-label').textContent = allowed ? 'Starta expedition' : 'Expedition låst'
+  menu.querySelector<HTMLButtonElement>('[data-action="hideout"]')!.hidden = !canReturn(progression.state)
+  const showIntro = selectedStage === 1 && !progression.state.memories.includes('flash')
+  element('start-label').textContent = allowed
+    ? showIntro
+      ? 'Vakna i kapseln'
+      : 'Starta expedition'
+    : 'Expedition låst'
   element('region-duration').textContent = allowed ? '15 MIN' : 'KLARA FÖRRA KARTAN'
   menu.querySelectorAll<HTMLButtonElement>('[data-stage]').forEach((button) => {
     const active = Number(button.dataset.stage) === selectedStage
@@ -205,55 +220,137 @@ function refreshCamp(): void {
   endless.title = endless.disabled ? 'Klara Salisbury för att låsa upp' : 'Spela utan slut'
 }
 
-function story(speaker: 'Liv' | 'Sera', title: string, text: string, action: string, next: () => void, kind = 'story') {
-  storyNext = next
-  showModal(
-    kind,
-    '<div class="talker ' +
-      speaker.toLowerCase() +
-      '"></div><article><span class="kicker">' +
-      title +
-      '</span><h2 id="modal-heading">' +
-      speaker +
-      '</h2><p>' +
-      text +
-      '</p><button class="primary" data-action="story-next">' +
-      action +
-      ' <span><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16 16 4M5 4h11v11"/></svg></span></button></article>',
+function rewardScreen(title: string, items: Reward[], done?: () => void) {
+  if (!items.length) {
+    done?.()
+    return
+  }
+  claiming = true
+  needRelease = true
+  controller.setEnabled(false)
+  revealRewards(title, items, settings.sound, () => {
+    claiming = false
+    controller.setEnabled(!modalKind && screen !== 'menu' && !panelOpen)
+    done?.()
+  })
+}
+
+function panelArt(picture: number) {
+  return (
+    '<div aria-hidden="true" class="scene-art ' +
+    (picture >= 4 ? 'later' : 'early') +
+    '" style="--row:' +
+    (picture % 4) +
+    '"></div>'
   )
 }
-function enterCamp(): void {
-  closeModal()
-  showScreen('camp')
-  audio.start()
-  sim = undefined
-  actors.clear()
-  world.setBiome('hideout', 11)
-  world.setCapsule(-1.9, 5.25, true)
-  homePosition.x = -3.1
-  homePosition.y = 1.9
-  field = localCamp
-  fieldView.bind(field)
-  refreshCamp()
-  focus.set(homePosition.x, 0, homePosition.y)
-  actors.idle(homePosition.x, homePosition.y, 0)
-  element('hud-chapter').textContent = 'FRISTADEN'
-  element('hud-place').textContent = 'Kalkbrottet'
-  element('clock').textContent = 'LV ' + progression.state.hero.level
-  element('phase').textContent = 'LIV · ' + progression.state.hero.xp + ' XP'
-  if (!settings.firstHome) {
-    settings.firstHome = true
-    writePreferences(settings)
-    story(
-      'Sera',
-      'KALKBROTTET · TIDSANKARE 02',
-      'Din kapsel landade här för elva år sedan. Jag har väntat sedan dess. Röj platsen framför dig. Bryt kalkstenen, fäll en tall och tänd elden. Då kan de andra hitta oss.',
-      'Kliv ut i gläntan',
-      closeModal,
-      'home',
-    )
+function playScene(key: string, done: () => void = closeModal, replay = false) {
+  const scene = scenes[key]
+  if (!scene) {
+    done()
+    return
   }
+  let current = 0
+  function speak() {
+    const [speaker, text] = scene.lines[current]
+    const last = current === scene.lines.length - 1
+    storyNext = () => {
+      if (!last) {
+        current++
+        speak()
+        return
+      }
+      if (!replay) progression.remember(key)
+      needRelease = true
+      done()
+    }
+    showModal(
+      'story',
+      panelArt(scene.picture) +
+        '<article><div class="scene-name"><div class="talker ' +
+        speaker.toLowerCase() +
+        '"></div><div><span class="kicker">' +
+        scene.title +
+        '</span><h2 id="modal-heading">' +
+        speaker +
+        '</h2></div></div><p>' +
+        text +
+        '</p><div class="scene-foot"><small>' +
+        scene.lines.map((_, i) => (i === current ? '◆' : '◇')).join(' ') +
+        '</small><button class="primary" data-action="story-next">' +
+        (last ? (replay ? 'Tillbaka' : scene.action) : 'Fortsätt') +
+        ' <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="2"><path d="M2 14 13 3M4 3h9v9"/></svg></button></div></article>',
+    )
+    audio.signal(speaker === 'Sera' ? 3 : 2)
+  }
+  speak()
 }
+function memoryBook() {
+  const keys = progression.state.memories.filter((key) => Object.hasOwn(scenes, key))
+  const clues = keys.filter((k) => k.endsWith('-shard')).length
+  showModal(
+    'archive',
+    '<span class="kicker">MERIDIAN  /  LAGRAT I ANKARET</span><h2 id="modal-heading">Minnesarkiv</h2><p>' +
+      clues +
+      ' av 3 toner · Sök den markerade ådern på varje karta.</p><div class="memory-list">' +
+      keys.map((key) => '<button data-memory="' + key + '">' + scenes[key].title + ' <b>↗</b></button>').join('') +
+      '</div><div class="modal-actions"><button class="primary" data-action="close">Tillbaka</button></div>',
+  )
+}
+function trader() {
+  const gold = progression.state.coins
+  const offers = (Object.keys(caravan) as (keyof typeof caravan)[])
+    .map((id) => {
+      const offer = caravan[id]
+      const [k, v] = Object.entries(offer.gain)[0]
+      return (
+        '<button class="caravan-offer" data-buy="' +
+        id +
+        '" ' +
+        (gold < offer.cost ? 'disabled' : '') +
+        '>' +
+        lootIcon(k) +
+        '<span>' +
+        offer.label +
+        ' <strong>× ' +
+        v +
+        '</strong></span><b>' +
+        offer.cost +
+        ' ' +
+        lootIcon('coins') +
+        '</b></button>'
+      )
+    })
+    .join('')
+  showModal(
+    'trader',
+    panelArt(3) +
+      '<article><div class="scene-foot"><div><span class="kicker">VANDRAREN · VÄSTRA STIGEN</span><h2 id="modal-heading">Inez</h2></div><b class="purse">' +
+      lootIcon('coins') +
+      gold +
+      '</b></div><p>Guldådern finns i nordost. Prägla mynt i smedjan.</p><div class="caravan-list">' +
+      offers +
+      '</div><button class="secondary" data-action="close">Lämna ståndet</button></article>',
+  )
+}
+function showEnding(done: () => void) {
+  rewardAfter = done
+  const choices = endingOptions(progression.state.memories)
+  showModal(
+    'ending',
+    '<span class="kicker">DEN SISTA SEKUNDEN</span><h2 id="modal-heading">Livs val</h2>' +
+      panelArt(7) +
+      '<p>Vad vill du att Sera ska minnas?</p><div class="modal-actions">' +
+      choices
+        .map((choice) => '<button class="primary" data-ending="' + choice.id + '">' + choice.label + '</button>')
+        .join('') +
+      '</div>',
+  )
+}
+function enterCamp() {
+  startRun(false, false, true)
+}
+
 function visit(station: Building) {
   controller.setEnabled(false)
   panelOpen = true
@@ -279,13 +376,13 @@ function enterIntro(): void {
   audio.start()
   closeModal()
   showScreen('intro')
+  sim = undefined
   actors.clear()
   world.setBiome('salisbury', 31)
-  world.setCapsule(capsulePosition.x, capsulePosition.y, true)
-  Object.assign(introPosition, capsulePosition)
-  introBeat = 'blade'
-  introRune.position.set(bladePoint.x, 0.08, bladePoint.y)
-  floorBlade.visible = true
+  world.setCapsule(TRAIL.capsule.x, TRAIL.capsule.y, false)
+  Object.assign(introPosition, { x: -1.3, y: 44 })
+  introStep = 0
+  introUse = introSpeed = 0
   setProgress('health', 100, 100)
   setProgress('guard', 70, 70)
   setProgress('xp', 0, 100)
@@ -293,7 +390,8 @@ function enterIntro(): void {
   element('training-progress').hidden = true
   element('power-hud').hidden = true
   element('loadout').replaceChildren()
-  focus.set(0, 0, capsulePosition.y - 1)
+  focus.set(introPosition.x, 0, TRAIL.capsule.y - 1)
+  view.copy(focus)
   element('hud-chapter').textContent = 'PROLOG'
   element('hud-place').textContent = 'Salisbury Plain'
   element('clock').textContent = '—'
@@ -307,19 +405,18 @@ function enterIntro(): void {
   element('weapon-label').textContent = 'OBEVÄPNAD'
   element('ammo').textContent = '—'
   element('weapon-detail').textContent = ''
-  story(
-    'Liv',
-    'PROLOG · 51°10′44″ N',
-    'På insidan av glaset har någon ristat mitt namn. Under det står samma datum sjutton gånger. Jag hör en röst i radion. Hon ber mig följa ljuset norrut.',
-    'Öppna kapseln',
-    closeModal,
-  )
+  playScene('wake', () => {
+    world.setTrail('antenna')
+    closeModal()
+  })
 }
 
 const weapons: Record<string, WeaponId> = {
   prism: 'prism',
   frost: 'frost',
   katana: 'katana',
+  smg: 'smg',
+  rifle: 'rifle',
   pistol: 'pistol',
   shotgun: 'shotgun',
   machinegun: 'machineGun',
@@ -330,6 +427,8 @@ const weaponNames: Record<WeaponId, string> = {
   prism: 'Prismalans',
   frost: 'Rimfrost',
   katana: 'Katana',
+  smg: 'Kulsprutepistol',
+  rifle: 'Automatkarbin',
   pistol: 'Pistol',
   shotgun: 'Hagelgevär',
   machineGun: 'Kulspruta',
@@ -358,14 +457,20 @@ const displayNumber = new Intl.NumberFormat('sv-SE')
 const trialDuration = 120
 let loadoutAmmoLabel = ''
 
-function startRun(endless = false, short = false): void {
+function startRun(endless = false, short = false, perimeter = false): void {
+  if (perimeter && !canReturn(progression.state)) {
+    enterIntro()
+    return
+  }
   progression.findBlade()
   const profile = progression.state
-  if (selectedStage > profile.unlockedStage || (endless && profile.stats.victories === 0)) return
+  if (!perimeter && (selectedStage > profile.unlockedStage || (endless && profile.stats.victories === 0))) return
   closeModal()
   audio.start()
-  showScreen('run')
+  showScreen(perimeter ? 'camp' : 'run')
   trial = short
+  pendingScenes.length = 0
+  if (!trial && !perimeter && !endless) pendingScenes.push(chapterKey(selectedStage, 'entry'))
   hudSignature = ''
   statusSignature = ''
   seed = Math.floor(Math.random() * 0x7fff_ffff)
@@ -405,15 +510,17 @@ function startRun(endless = false, short = false): void {
     magazine: item?.mods.magazine ? 4 : 0,
     precision: item?.mods.sight ? 0.68 : 1,
   })
-  field = new FieldWork(false)
+  field = perimeter ? localCamp : new FieldWork(false)
   fieldView.bind(field)
+  const camps = progression.bonuses()
   sim = new CombatSim({
+    perimeter,
     expedition: true,
     discoveries: profile.research,
     skills: profile.hero.skills,
     favorite: ranged ? firearm : undefined,
     bonuses: { katana: bonuses(melee), [firearm]: bonuses(ranged) },
-    stage: selectedStage,
+    stage: perimeter ? 1 : selectedStage,
     seed,
     endless,
     duration: trial ? trialDuration : undefined,
@@ -435,15 +542,17 @@ function startRun(endless = false, short = false): void {
     bladeElement: bladeRune?.kind === 'ember-rune' ? 'fire' : bladeRune?.kind === 'frost-rune' ? 'ice' : undefined,
     maxHealth:
       100 +
+      camps.health +
       Number(!!armorRune) * 8 +
       Math.round(quality(armor) * 38) +
       Number(!!melee?.mods.guard) * 10 +
       attrs.vitality * 6 +
       frame * 20 +
       (armor ? 12 + armor.level * 2 : 0),
-    moveSpeed: 6 + attrs.agility * 0.11 + hydraulics * 0.45,
+    moveSpeed: 6 + camps.speed + attrs.agility * 0.11 + hydraulics * 0.45,
     damageMultiplier:
       1 +
+      camps.damage +
       attrs.strength * 0.045 +
       attrs.precision * 0.015 +
       optics * 0.07 +
@@ -455,6 +564,18 @@ function startRun(endless = false, short = false): void {
     attackSpeed: 1 + neural * 0.12 + Number(Boolean(ranged?.mods.magazine)) * 0.06,
   })
   actors.clear()
+  if (perimeter) {
+    world.setBiome('hideout', 11)
+    world.setCapsule(-1.9, 5.25, true)
+    sim.player.x = -3.1
+    sim.player.y = 1.9
+    focus.set(sim.player.x, 0, sim.player.y)
+    view.copy(focus)
+    refreshCamp()
+    updateHud()
+    updateField(sim.player, 0, false)
+    return
+  }
   world.removeCapsule()
   renderedPhase = 0
   changePhase()
@@ -481,28 +602,23 @@ function changePhase(): void {
       ? 'SNABBSTRID · SALISBURY'
       : mission.title.toUpperCase()
   element('hud-place').textContent = mission.places[renderedPhase - 1]
-  if (!trial && !sim.endless && renderedPhase > 1) {
-    const transmissions = [
-      [
-        'Det finns avtryck efter händer i kalken. Alla är mina. En av dem är så liten att den bara kan tillhöra ett barn.',
-        'Meridian har märkt varje platta med ett årtal. På den sista står det år jag föddes. Vem har minnena kommit ifrån?',
-      ],
-      [
-        'Sanden är glas. Under den ser jag ett rum fullt av kapslar. I varje kapsel sover någon jag känner.',
-        'Pyramiden är en sändare. Signalen går rakt genom jorden. Sera svarar från andra sidan innan jag hunnit ropa.',
-      ],
-      [
-        'Jag hittade bandet från polarexpeditionen. I bakgrunden sjunger du samma sång som när jag var liten.',
-        'Under isen finns en himmel till. Meridian vill återställa världen till dagen före min födelse. Då försvinner jag.',
-      ],
-    ]
-    story(
-      sim.stage === 3 ? 'Sera' : 'Liv',
-      mission.places[renderedPhase - 1].toUpperCase(),
-      transmissions[sim.stage - 1][renderedPhase - 2],
-      'Fortsätt',
-      closeModal,
-    )
+  if (!trial && !sim.endless && renderedPhase > 1)
+    pendingScenes.push(chapterKey(sim.stage, renderedPhase === 2 ? 'veil' : 'vault'))
+}
+
+const pendingScenes: string[] = []
+function campaignBeats(active: CombatSim) {
+  if (trial || active.endless || active.perimeter || modalKind || claiming || active.status !== 'active') return
+  if (active.enemies.some((e) => e.active && e.kind === 'boss')) {
+    const key = chapterKey(active.stage, 'boss')
+    if (!progression.state.memories.includes(key) && !pendingScenes.includes(key)) pendingScenes.push(key)
+  }
+  while (pendingScenes.length) {
+    const key = pendingScenes.shift()!
+    if (!progression.state.memories.includes(key)) {
+      playScene(key)
+      return
+    }
   }
 }
 
@@ -566,6 +682,17 @@ function updateHud(): void {
   const bar = element<HTMLProgressElement>('objective-progress')
   bar.hidden = !objective || objective.progress <= 0
   if (objective) setProgress('objective-progress', objective.progress, objective.target)
+  if (sim.perimeter) {
+    hud.dataset.screen = sim.inCamp ? 'camp' : 'field'
+    element('leave-camp').hidden = !sim.inCamp
+    element('journey-help').hidden = !sim.inCamp
+    element('charge-hud').hidden = sim.inCamp
+    changeText('clock', sim.inCamp ? 'LV ' + progression.state.hero.level : time)
+    changeText('phase', sim.inCamp ? 'ANKARET' : 'RESURSRUNDA')
+    changeText('hud-chapter', sim.inCamp ? 'FRISTADEN' : 'UTANFÖR RINGEN')
+    changeText('hud-place', sim.inCamp ? 'Kalkbrottet' : 'Väktarskogen')
+    guideHome(player)
+  } else goalPoint = boss ?? objective
   const weaponsKey = sim.loadout.join(',') + ':' + sim.currentWeapon
   if (hudSignature !== weaponsKey) {
     hudSignature = weaponsKey
@@ -614,8 +741,11 @@ function setProgress(id: string, value: number, max: number): void {
 function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   if (!sim) return
   const { score, level, stage, endless, securedLoot, elapsed, endReason } = sim
-  const oldLevel = progression.state.hero.level
-  const runStats = sim.kills + ' besegrade · ' + sim.wingKills + ' flygare'
+  const previousState = progression.state
+  const kills = sim.kills
+  const perimeter = sim.perimeter
+  const firstReturn = !canReturn(previousState)
+  const journey = !trial && !endless && !perimeter
   const finalOutcome = (endless || trial) && outcome === 'victory' ? 'extract' : outcome
   const secured = {
     scrap: Math.floor(securedLoot.scrap / 2),
@@ -625,8 +755,8 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   try {
     progression.finishRun({
       id: runId,
-      relay: sim.objectives[2].complete,
-      vein: sim.objectives[1].complete,
+      relay: !!sim.objectives[2]?.complete,
+      vein: !!sim.objectives[1]?.complete,
       wings: sim.wingKills,
       stage,
       outcome: finalOutcome,
@@ -641,48 +771,43 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
     )
     return
   }
-  const campTitle =
-    endReason === 'timeout'
+  const loot = rewardsSince(previousState, progression.state)
+  const title = perimeter
+    ? 'Resursrunda'
+    : endReason === 'timeout'
       ? 'Tidsfönstret stängdes'
       : finalOutcome === 'death'
-        ? 'Ankaret drar dig hem'
+        ? 'Återkallad'
         : finalOutcome === 'victory'
-          ? 'Expeditionen är säkrad'
-          : 'Tillbaka till gläntan'
-  const reportTitle = trial && outcome === 'victory' ? 'Snabbstriden är vunnen' : campTitle
+          ? 'Väktaren besegrad'
+          : 'Expedition säkrad'
   enterCamp()
-  const gained = progression.state.hero.level - oldLevel
-  const reward = gained
-    ? 'Profilnivå ' +
-      progression.state.hero.level +
-      ' · +' +
-      gained +
-      ' attributpoäng och +' +
-      gained +
-      ' färdighetspoäng.'
-    : 'Profilnivå ' + progression.state.hero.level + ' · ' + progression.state.hero.xp + ' XP'
-  if (modalKind === 'home') {
-    modalContent.querySelector('p')!.textContent += ' ' + reward
-    return
+  const showLoot = () => {
+    rewardScreen(title + ' · ' + formatTime(elapsed) + ' · ' + kills + ' besegrade', loot, () => {
+      if (firstReturn && !progression.buildInfo('hearth').completed) {
+        settings.firstHome = true
+        writePreferences(settings)
+        playScene('refuge')
+      } else {
+        closeModal()
+        toast(
+          'Profilnivå ' +
+            progression.state.hero.level +
+            ' · ' +
+            displayNumber.format(score) +
+            ' poäng · ' +
+            (finalOutcome === 'death' ? 'Säkrad last räddad' : 'Lasten är hemma'),
+        )
+      }
+    })
   }
-  showModal(
-    'result',
-    '<span class="kicker">EXPEDITIONSRAPPORT · ' +
-      formatTime(elapsed) +
-      '</span><h2 id="modal-heading">' +
-      reportTitle +
-      '</h2><p>' +
-      score.toLocaleString('sv-SE') +
-      ' poäng · runnivå ' +
-      level +
-      '</p><p>' +
-      runStats +
-      '</p><p>' +
-      reward +
-      '</p><p>' +
-      (finalOutcome === 'death' ? 'Säkrad last och erfarenhet följde med.' : 'Lasten är överförd till Hideout.') +
-      '</p><div class="modal-actions"><button class="primary" data-action="close">Till Hideout</button></div>',
-  )
+  if (journey && finalOutcome === 'victory')
+    playScene(chapterKey(stage, 'won'), () => {
+      if (stage === 3) showEnding(showLoot)
+      else showLoot()
+    })
+  else if (finalOutcome === 'death' && !progression.state.memories.includes('anchor')) playScene('anchor', showLoot)
+  else showLoot()
 }
 
 function showCards(): void {
@@ -738,7 +863,9 @@ function showCards(): void {
 function showPause(background = false): void {
   const exitAction =
     screen === 'run'
-      ? '<button class="secondary" data-action="extract">Extrahera</button>'
+      ? canReturn(progression.state)
+        ? '<button class="secondary" data-action="extract">Extrahera</button>'
+        : '<button class="secondary" data-action="menu">Avbryt försök</button>'
       : '<button class="secondary" data-action="menu">Huvudmeny</button>'
   showModal(
     'pause',
@@ -749,6 +876,7 @@ function showPause(background = false): void {
     <div class="modal-actions">
       <button class="secondary" data-action="controls">Styrning</button>
       <button class="secondary" data-action="settings">Inställningar</button>
+      <button class="secondary" data-action="memories">Minnesarkiv</button>
       ${exitAction}
       <button class="primary" data-action="close">Fortsätt</button>
     </div>
@@ -850,7 +978,29 @@ function titleRunSelector(): void {
 
 document.addEventListener('click', (event) => {
   const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button') : null
-  if (!target || target.disabled) return
+  if (!target || target.disabled || claiming) return
+  if (target.dataset.memory && progression.state.memories.includes(target.dataset.memory)) {
+    playScene(target.dataset.memory, memoryBook, true)
+    return
+  }
+  if (
+    target.dataset.ending &&
+    modalKind === 'ending' &&
+    endingOptions(progression.state.memories).some((e) => e.id === target.dataset.ending)
+  ) {
+    const after = rewardAfter
+    rewardAfter = undefined
+    playScene(target.dataset.ending, after)
+    return
+  }
+  if (target.dataset.buy && modalKind === 'trader') {
+    const old = progression.state
+    if (progression.purchase(target.dataset.buy as keyof typeof caravan)) {
+      trader()
+      rewardScreen('Köp hos Inez', rewardsSince(old, progression.state))
+    }
+    return
+  }
   if (target.dataset.stage) {
     selectedStage = Number(target.dataset.stage)
     updateMission()
@@ -878,6 +1028,9 @@ document.addEventListener('click', (event) => {
       next?.()
       break
     }
+    case 'memories':
+      memoryBook()
+      break
     case 'walk':
       resumeCamp()
       break
@@ -886,7 +1039,7 @@ document.addEventListener('click', (event) => {
       enterIntro()
       break
     case 'start':
-      if (!settings.firstSignal && selectedStage === 1) enterIntro()
+      if (!progression.state.memories.includes('flash') && selectedStage === 1) enterIntro()
       else startRun()
       break
     case 'trial':
@@ -933,6 +1086,7 @@ document.addEventListener('click', (event) => {
 })
 
 document.addEventListener('keydown', (event) => {
+  if (claiming || modalKind === 'ending') return
   if (event.code === 'Escape') {
     if (modalKind === 'cards' || modalKind === 'story' || modalKind === 'home') return
     if (panelOpen) {
@@ -963,7 +1117,7 @@ function resize(): void {
 
 document.addEventListener('visibilitychange', () => {
   accumulator = 0
-  if (document.hidden && !modalKind && !panelOpen && screen !== 'menu') showPause(true)
+  if (document.hidden && !claiming && !modalKind && !panelOpen && screen !== 'menu') showPause(true)
 })
 
 window.addEventListener('resize', resize)
@@ -996,13 +1150,20 @@ const hold = compactGraphics ? 'Håll handen' : 'Håll E'
 function updateField(p: Location, dt: number, interact: boolean) {
   field.update(dt)
   const aim = sim?.objectives.find((o) => !o.complete && Math.hypot(o.x - p.x, o.y - p.y) < 1.75)
-  const n = aim ? undefined : field.nearest(p)
+  const isTrader = field.camp && Math.hypot(p.x - TRADE_POST.x, p.y - TRADE_POST.y) < 2.4
+  const n = aim || isTrader ? undefined : field.nearest(p)
   workTarget = n
   working = false
   if (!interact) needRelease = false
   const site = n && !isResource(n) ? (n.kind as Building) : undefined
   const built = site && progression.buildInfo(site).completed
-  const ready = !!aim || !!built || (!!n && field.canWork(n, progression))
+  if (isTrader && interact && !needRelease) {
+    needRelease = true
+    if (progression.state.memories.includes('trader')) trader()
+    else playScene('trader', trader)
+    return true
+  }
+  const ready = isTrader || !!aim || !!built || (!!n && field.canWork(n, progression))
   if (interact && !needRelease && n && ready) {
     if (site && built) {
       visit(site)
@@ -1029,10 +1190,18 @@ function updateField(p: Location, dt: number, interact: boolean) {
               ' · ' +
               (progression.buildInfo(site).completed ? 'Färdig' : progression.buildInfo(site).next),
           )
-          if (progression.buildInfo(site).completed) audio.reward()
+          if (progression.buildInfo(site).completed) {
+            audio.reward()
+            if (!progression.state.memories.includes(site))
+              playScene(site, () => {
+                n.cooldown = 0
+                n.progress = 0
+                closeModal()
+              })
+          }
         } else if (isResource(n)) {
           const d = deposits[n.kind]
-          toast('+' + d.amount + ' ' + d.name + ' · sparat i lägret')
+          fieldAward(n.kind, d.amount)
         }
         needRelease = true
       }
@@ -1048,7 +1217,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
   const actionLabel = sim ? SPECIALS[sim.currentWeapon][Math.max(0, sim.specialTier - 1)] : ''
   controller.updateHud(
     ready,
-    sim?.currentWeapon ?? 'none',
+    sim?.inCamp ? 'none' : (sim?.currentWeapon ?? 'none'),
     sim?.specialTier ?? 0,
     (sim?.loadout.length ?? 0) > 1,
     sim ? 1 - sim.player.dashCooldown / 0.92 : 1,
@@ -1061,18 +1230,28 @@ function updateField(p: Location, dt: number, interact: boolean) {
     element('charge-hud').dataset.tier = String(sim.specialTier)
   }
   const bag = progression.state.resources
-  const key = Object.values(bag).join(':')
+  const key = Object.values(bag).join(':') + ':' + progression.state.coins
   if (lastStock !== key) {
     lastStock = key
-    element('field-stock').innerHTML = (Object.keys(deposits) as Resource[])
-      .map((k) => '<span title="' + deposits[k].name + '">' + glyph(k) + ' ' + bag[k] + '</span>')
-      .join('')
+    element('field-stock').innerHTML =
+      (Object.keys(deposits) as Resource[])
+        .filter((k) => k !== 'goldOre' || bag.goldOre > 0)
+        .map((k) => '<span title="' + deposits[k].name + '">' + glyph(k) + ' ' + bag[k] + '</span>')
+        .join('') +
+      '<span class="wallet" title="Guldmynt">' +
+      lootIcon('coins') +
+      ' ' +
+      progression.state.coins +
+      '</span>'
   }
-  element('work').hidden = !n && !aim
+  element('work').hidden = !n && !aim && !isTrader
   element('work').classList.toggle('blocked', !ready)
   const bar = element<HTMLProgressElement>('work-progress')
   bar.hidden = true
-  if (n) {
+  if (isTrader) {
+    changeText('work-title', 'Inez · Vandrande handelsbod')
+    changeText('work-info', hold + ' för att handla')
+  } else if (n) {
     if (isResource(n)) {
       const d = deposits[n.kind]
       changeText('work-title', d.label + ' · +' + d.amount + ' ' + d.name)
@@ -1095,28 +1274,47 @@ function updateField(p: Location, dt: number, interact: boolean) {
     bar.hidden = false
     setProgress('work-progress', aim.progress, aim.target)
   }
-  if (field.camp) {
-    const hearth = progression.buildInfo('hearth')
-    const missing =
-      hearth.phase === 1 && bag.stone < 3 ? 'stone' : hearth.phase === 2 && bag.wood < 3 ? 'wood' : undefined
-    const goal = missing
-      ? field.nodes.find((e) => e.kind === missing && !e.cooldown)
-      : field.nodes.find((e) => e.kind === 'hearth')
-    changeText('objective-kind', hearth.completed ? 'FRISTADEN · BYGGMÅL' : 'UPPDRAG 01 · TÄND ELDEN')
-    changeText(
-      'objective',
-      missing === 'stone' ? 'Bryt kalksten' : missing === 'wood' ? 'Fäll en tall' : (hearth.next ?? 'Gå till en tomt'),
-    )
-    changeText(
-      'objective-guide',
-      hearth.completed
-        ? 'Vid elden finns uppdrag och färdigheter.'
-        : (goal ? direction(p, goal) + ' · ' : '') + hold + ' vid målet.',
-    )
-  }
-  return !!n
+  return !!n || isTrader
 }
-
+function fieldAward(k: Resource, amount: number) {
+  const item = document.createElement('span')
+  item.className = 'fleeting-loot'
+  item.innerHTML = lootIcon(k) + '<b>+' + amount + ' ' + deposits[k].name + '</b>'
+  hud.append(item)
+  item.addEventListener('animationend', () => item.remove(), { once: true })
+  setTimeout(() => item.remove(), 2000)
+  audio.reward()
+}
+function guideHome(p: Location) {
+  const goal = campGoal(progression, field, p)
+  goalPoint = goal.trader ? TRADE_POST : goal.node
+  const near = goalPoint && Math.hypot(goalPoint.x - p.x, goalPoint.y - p.y) < 2.05
+  changeText('objective-kind', goal.chapter)
+  changeText('objective', goal.title)
+  changeText(
+    'objective-guide',
+    goal.node?.cooldown && goal.node.cooldown > 1
+      ? 'Åter om ' + Math.ceil(goal.node.cooldown) + ' s'
+      : near
+        ? hold + (goal.claim ? ' · Journal' : ' vid målet')
+        : goalPoint
+          ? direction(p, goalPoint) + (sim?.inCamp ? ' · Följ pilen' : ' · Utanför skyddet')
+          : '',
+  )
+}
+function pointToGoal(p: Location) {
+  const marker = element('guide-arrow')
+  const t = goalPoint
+  const distance = t ? Math.hypot(t.x - p.x, t.y - p.y) : 0
+  marker.hidden = !t || distance < 1.65 || !!modalKind || claiming || panelOpen
+  if (marker.hidden || !t) return
+  const angle = Math.atan2(t.x - p.x, (p.y - t.y) * 0.87)
+  projected.set(p.x, 0.82, p.y).project(camera)
+  const radius = Math.min(93, innerHeight * 0.151, innerWidth * 0.22)
+  marker.style.left = ((1 + projected.x) * innerWidth) / 2 + Math.sin(angle) * radius + 'px'
+  marker.style.top = ((1 - projected.y) * innerHeight) / 2 - Math.cos(angle) * radius + 'px'
+  marker.style.setProperty('--bearing', angle + 'rad')
+}
 function toolPose(p: Location) {
   if (working && workTarget) {
     const n = workTarget
@@ -1127,110 +1325,143 @@ function toolPose(p: Location) {
     )
   } else if (sim) {
     const vein = sim.objectives[1]
-    if (!vein.complete && vein.progress > 0 && Math.hypot(p.x - vein.x, p.y - vein.y) < 1.75 && miningVein)
+    if (vein && !vein.complete && vein.progress > 0 && Math.hypot(p.x - vein.x, p.y - vein.y) < 1.75 && miningVein)
       actors.work('pick', Math.atan2(vein.x - p.x, vein.y - p.y), vein.progress / 24)
   }
 }
 
 function exploreIntro(delta: number, now: number) {
-  const cmd = controller.sample()
-  const p = introPosition
-  p.x = THREE.MathUtils.clamp(p.x + cmd.moveX * delta * 4.8, -11, 11)
-  p.y = THREE.MathUtils.clamp(p.y + cmd.moveY * delta * 4.8, -11, 20)
-  const target = introBeat === 'blade' ? bladePoint : introBeat === 'stone' ? { x: 0, y: 0 } : capsulePosition
-  const close = Math.hypot(p.x - target.x, p.y - target.y) < 1.85
-  introRune.position.set(target.x, 0.1, target.y)
-  introRune.scale.setScalar(1 + Math.sin(now / 310) * 0.11)
-  changeText(
-    'objective',
-    introBeat === 'blade'
-      ? 'Hitta katanan på stigen'
-      : introBeat === 'stone'
-        ? 'Rör vid runstenen'
-        : 'Återvänd till kapseln',
+  const cmd = controller.sample(),
+    p = introPosition,
+    step = introSteps[introStep]
+  const target = TRAIL[step.target],
+    chase = step.target === 'capsule'
+  if (activation > 0) {
+    if (modalKind) return
+    activation = Math.max(0, activation - delta)
+    actors.explore(p.x, p.y, now / 1000, 0, 0, true)
+    element('work').hidden = true
+    goalPoint = undefined
+    view.set(p.x, 0, p.y)
+    if (activation === 0)
+      playScene('stone', () => {
+        introStep++
+        pursuit = new CombatSim({ pursuit: true, seed: 91, moveSpeed: 7.2 })
+        pursuit.player.x = p.x
+        pursuit.player.y = p.y
+        accumulator = 0
+        closeModal()
+      })
+    return
+  }
+  if (chase && pursuit) {
+    if (!modalKind && !claiming) {
+      accumulator += delta
+      const hero = pursuit.player
+      if (!cmd.attack && !cmd.block && Math.hypot(cmd.moveX, cmd.moveY) > 0.1) {
+        cmd.aimX = cmd.moveX
+        cmd.aimY = cmd.moveY
+      }
+      while (accumulator >= 1 / 60) {
+        pursuit.step(cmd)
+        hero.x = THREE.MathUtils.clamp(hero.x, -11, 11)
+        hero.y = THREE.MathUtils.clamp(hero.y, -7, 47)
+        actors.consume(pursuit)
+        audio.play(pursuit.events)
+        if (settings.shake && pursuit.events.some((e) => e.type === 'kill' || e.type === 'hurt')) shake = 0.16
+        accumulator -= 1 / 60
+      }
+      p.x = hero.x
+      p.y = hero.y
+      world.contact(p.x, p.y, Math.hypot(cmd.moveX, cmd.moveY))
+    }
+    actors.sync(pursuit, modalKind ? 0 : delta)
+  } else if (!modalKind && !claiming) {
+    const moving = Math.hypot(cmd.moveX, cmd.moveY) > 0.01
+    introSpeed = THREE.MathUtils.damp(introSpeed, moving ? 4.85 : 0, 18, delta)
+    p.x = THREE.MathUtils.clamp(p.x + cmd.moveX * delta * introSpeed, -11, 11)
+    p.y = THREE.MathUtils.clamp(p.y + cmd.moveY * delta * introSpeed, -7, 47)
+    world.contact(p.x, p.y, moving ? 1 : 0)
+  }
+  goalPoint = target
+  const near = Math.hypot(target.x - p.x, target.y - p.y) < 2
+  changeText('objective-kind', 'PROLOG  ·  0' + (introStep + 1) + ' / 04')
+  changeText('objective', step.goal)
+  changeText('objective-guide', near ? hold + ' tills mätaren fylls' : direction(p, target) + '  ·  Följ pilen')
+  changeText('phase', step.zone)
+  changeText('weapon-label', introStep >= 2 ? 'KATANA' : 'OBEVÄPNAD')
+  controller.updateHud(
+    near,
+    chase ? 'katana' : 'none',
+    pursuit?.specialTier ?? 0,
+    false,
+    pursuit ? 1 - pursuit.player.dashCooldown / 0.92 : 1,
+    pursuit?.readiness ?? 1,
+    '',
   )
-  changeText('objective-guide', close ? hold + ' vid ljuset.' : direction(p, target) + ' · Följ det gröna ljuset')
-  changeText('phase', introBeat === 'blade' ? 'KAPSELN' : introBeat === 'stone' ? 'RINGEN' : 'SIGNALEN')
-  changeText('weapon-label', introBeat === 'blade' ? 'OBEVÄPNAD' : 'KATANA')
-  controller.updateHud(close, 'none', 0, false, 1, 1, '')
-  if (!modalKind && close && cmd.interact) {
+  element('work').hidden = !near
+  if (near) {
+    changeText('work-title', step.use)
+    changeText('work-info', hold)
+    element('work-progress').hidden = false
+    setProgress('work-progress', introUse, 0.42)
+  }
+  if (!cmd.interact) needRelease = false
+  introUse = !modalKind && near && cmd.interact && !needRelease ? introUse + delta : 0
+  element('pursuit').hidden = !chase || !!modalKind
+  if (introUse >= 0.42) {
+    introUse = 0
+    needRelease = true
     audio.reward()
-    if (introBeat === 'blade') {
-      floorBlade.visible = false
-      progression.findBlade()
-      introBeat = 'stone'
-      story(
-        'Sera',
-        'RADIO · 02',
-        'Du slipade den åt mig när jag fyllde sexton. Du minns väl hur man håller den? Gå vidare norrut. Stenen där inne reagerar bara på din hand.',
-        'Ta katanan',
-        closeModal,
-      )
-    } else if (introBeat === 'stone') {
-      introBeat = 'capsule'
-      if (settings.shake) shake = 0.7
+    if (step.target === 'blade') progression.findBlade()
+    if (step.target === 'stone') {
+      if (settings.shake) shake = 0.68
       audio.impact('fall')
-      story(
-        'Liv',
-        'RUNSTENEN · 03',
-        'En skiva av metall snurrar under min hand. Stenen sjunker. Under marken ropar någon ”!!#^!#”. Sedan hör jag det på svenska. ”Mamma, stäng dörren.”',
-        'Spring tillbaka',
-        closeModal,
+      world.setTrail('capsule')
+      activation = 1.48
+      controller.setEnabled(false)
+      return
+    }
+    if (chase) {
+      playScene('capsule', () =>
+        playScene('flash', () => {
+          settings.firstSignal = true
+          writePreferences(settings)
+          progression.remember(chapterKey(1, 'entry'))
+          startRun()
+        }),
       )
     } else {
-      story(
-        'Sera',
-        'TIDSANKARET · 04',
-        'Jag var sexton när du gick in i ringen. Nu är jag äldre än du. Meridian skickade dig efter plattan. Varje gång de spolar tillbaka dig står min klocka kvar.',
-        'Återställ minnet',
-        () => {
-          story(
-            'Liv',
-            'EXPEDITION 01 · SALISBURY',
-            'Modulen bränner till i nacken. Jag minns kartan. En linje från Salisbury till Göbekli Tepe och vidare under isen. Jag minns också mitt löfte till Sera. Den här gången ska jag komma hem.',
-            'Dra katanan',
-            () => {
-              settings.firstSignal = true
-              writePreferences(settings)
-              startRun()
-            },
-          )
-        },
-      )
+      const key = step.target === 'antenna' ? 'radio' : step.target
+      playScene(key, () => {
+        introStep++
+        world.setTrail(introSteps[introStep].target)
+        closeModal()
+      })
     }
   }
-  actors.explore(p.x, p.y, now / 1000, cmd.moveX, cmd.moveY, introBeat !== 'blade')
-  view.set(p.x, 0, p.y + (introBeat === 'capsule' ? 1 : -1.4))
+  if (!pursuit) actors.explore(p.x, p.y, now / 1000, cmd.moveX, cmd.moveY, introStep >= 2)
+  view.set(p.x, 0, p.y + (chase ? 1.15 : step.target === 'stone' ? -0.96 : -1.15))
 }
 
-function walkCamp(delta: number, now: number) {
-  const cmd = controller.sample(),
-    p = homePosition
-  if (!modalKind && !panelOpen) {
-    p.x = THREE.MathUtils.clamp(p.x + cmd.moveX * delta * 5.1, -19, 14)
-    p.y = THREE.MathUtils.clamp(p.y + cmd.moveY * delta * 5.1, -11, 12)
-    for (const n of field.nodes) {
-      if (isResource(n) || n.kind === 'hearth' || !progression.state.buildings[n.kind as Building]) continue
-      const w = n.kind === 'forge' ? 2.65 : 2
-      if (Math.abs(p.x - n.x) < w && p.y < n.y - 0.17 && p.y > n.y - 3.85) {
-        const edge = Math.min(w - Math.abs(p.x - n.x), n.y - 0.17 - p.y, p.y - n.y + 3.85)
-        if (edge === w - Math.abs(p.x - n.x)) p.x = n.x + (p.x < n.x ? -w : w)
-        else p.y = p.y > n.y - 2 ? n.y - 0.17 : n.y - 3.85
-      }
+function avoidBuildings(p: Location) {
+  for (const n of field.nodes) {
+    if (isResource(n) || n.kind === 'hearth' || !progression.state.buildings[n.kind as Building]) continue
+    const w = n.kind === 'forge' ? 2.65 : 2
+    if (Math.abs(p.x - n.x) < w && p.y < n.y - 0.17 && p.y > n.y - 3.85) {
+      const x = w - Math.abs(p.x - n.x)
+      if (x <= Math.min(n.y - 0.17 - p.y, p.y - n.y + 3.85)) p.x = n.x + (p.x < n.x ? -w : w)
+      else p.y = p.y > n.y - 2 ? n.y - 0.17 : n.y - 3.85
     }
-    updateField(p, delta, cmd.interact)
-    world.contact(p.x, p.y, Math.hypot(cmd.moveX, cmd.moveY))
   }
-  actors.explore(p.x, p.y, now / 1000, cmd.moveX, cmd.moveY, false)
-  toolPose(p)
-  view.set(p.x, 0, p.y - 0.8)
 }
+
 let miningVein = false
 
 function frame(now: number): void {
   requestAnimationFrame(frame)
   const frameTime = now - previous
-  const delta = Math.min(0.085, frameTime / 1000)
+  const delta = THREE.MathUtils.clamp(frameTime / 1000, 0, 0.085)
   previous = now
   if (document.hidden || screen === 'menu') return
   if (compactGraphics && !modalKind && frameTime < 100) {
@@ -1245,15 +1476,28 @@ function frame(now: number): void {
   if (noticeTime < now) notice.hidden = true
   if (screen === 'intro') {
     exploreIntro(delta, now)
-  } else if (screen === 'run' && sim) {
+  } else if (sim) {
     const active = sim
-    if (!modalKind) {
+    impactDelay -= delta
+    impactFreeze = Math.max(0, impactFreeze - delta)
+    if (!modalKind && !panelOpen && !claiming && !impactFreeze) {
       accumulator += delta
       const step = 1 / 60
-      while (accumulator >= step && (active.status === 'active' || active.status === 'surge')) {
+      while (
+        !impactFreeze &&
+        !claiming &&
+        !modalKind &&
+        !panelOpen &&
+        accumulator >= step &&
+        (active.status === 'active' || active.status === 'surge')
+      ) {
         const input = controller.sample()
         if (active.status === 'active') {
           const near = updateField(active.player, step, input.interact)
+          if (panelOpen || modalKind || claiming) {
+            accumulator = 0
+            break
+          }
           if (near || needRelease) input.interact = false
           miningVein = input.interact
           if (input.interact || working) {
@@ -1265,12 +1509,41 @@ function frame(now: number): void {
           miningVein = false
         }
         const before = active.elapsed
+        const wasHome = active.inCamp
         active.step(input)
+        if (active.perimeter) {
+          avoidBuildings(active.player)
+          if (wasHome !== active.inCamp) {
+            inputTime = -Infinity
+            audio.signal(active.inCamp ? 2 : 3)
+            toast(active.inCamp ? 'Innanför skyddsringen' : 'Resursrunda · Väktare på väg')
+          }
+        }
         world.contact(active.player.x, active.player.y, Math.hypot(input.moveX, input.moveY))
         actors.consume(active)
         accumulator -= step
         audio.play(active.events)
         for (const event of active.events) {
+          if (
+            !active.perimeter &&
+            !trial &&
+            !active.endless &&
+            event.type === 'objective' &&
+            event.message === active.objectives[1]?.label
+          )
+            pendingScenes.push(chapterKey(active.stage, 'shard'))
+          if (
+            (event.type === 'parry' || event.type === 'kill' || (event.type === 'hit' && event.zone === 'head')) &&
+            impactDelay <= 0
+          ) {
+            impactFreeze =
+              event.type === 'parry' ? 0.062 : event.type === 'kill' && event.weapon === 'katana' ? 0.046 : 0.026
+            impactDelay = 0.135
+            if (settings.shake) {
+              kick = event.type === 'hit' ? 0.075 : 0.22
+              shake = Math.max(shake, event.type === 'kill' ? 0.115 : 0.052)
+            }
+          }
           if (event.type === 'warning' && active.elapsed < 33) toast('Röd ring · lämna området eller dasha')
           if (event.type === 'charge') {
             const text = element('level-flash')
@@ -1291,11 +1564,14 @@ function frame(now: number): void {
         }
         if (active.endless) {
           for (const minute of reachedMilestones(before, active.elapsed)) {
-            if (progression.awardMilestone(minute)) toast('Permanent milstolpe · ' + minute + ' min')
+            const old = progression.state
+            if (progression.awardMilestone(minute))
+              rewardScreen('Milstolpe · ' + minute + ' min', rewardsSince(old, progression.state))
           }
         }
       }
-      changePhase()
+      if (!active.perimeter) changePhase()
+      campaignBeats(active)
       if (active.status === 'cards') {
         accumulator = 0
         element('level-flash').hidden = true
@@ -1309,23 +1585,32 @@ function frame(now: number): void {
         updateHud()
         inputTime = now
       }
-      actors.sync(sim, modalKind ? 0 : delta)
+      actors.sync(sim, modalKind || panelOpen || claiming || impactFreeze ? 0 : delta)
       toolPose(sim.player)
       view.set(sim.player.x + sim.player.aimX * 0.55, 0, sim.player.y + sim.player.aimY * 0.55)
     }
-  } else {
-    walkCamp(delta, now)
   }
-  if (!modalKind && !panelOpen) audio.music(screen === 'run')
-  world.update(now / 1000)
-  focus.lerp(view, 1 - Math.exp(-delta * 9))
-  shake *= Math.pow(0.06, delta)
-  const zoom = screen === 'run' ? (camera.aspect < 0.8 ? 18.8 : 13.9) : camera.aspect < 0.8 ? 13.5 : 10.4
-  camera.position.set(focus.x + Math.sin(now / 20) * shake, zoom, focus.z + zoom * 0.53)
+  const hero = sim?.player ?? introPosition
+  if (!modalKind && !panelOpen && !claiming) audio.music(screen === 'run' || (!!sim && !sim.inCamp))
+  world.update(now / 1000, hero)
+  focus.lerp(view, 1 - Math.exp(-delta * 10))
+  shake *= Math.pow(0.0016, delta)
+  kick *= Math.exp(-delta * 11)
+  const portrait = camera.aspect < 0.8
+  const clearing = screen === 'intro' && introStep === 2 ? THREE.MathUtils.smoothstep(21 - hero.y, 0, 10) : 0
+  const far = screen === 'run' || (sim?.perimeter && !sim.inCamp)
+  const zoom = (far ? (portrait ? 16.9 : 12.45) : portrait ? 12.4 : 9.1) + clearing * 3.0 - kick
+  const easedZoom = THREE.MathUtils.damp(camera.position.y || zoom, zoom, 10, delta)
+  camera.position.set(
+    focus.x + Math.sin(now / 16) * shake,
+    easedZoom,
+    focus.z + easedZoom * (0.56 + 0.12 * clearing) + Math.cos(now / 14) * shake,
+  )
   camera.lookAt(focus.x, 0, focus.z)
   camera.updateMatrixWorld()
-  if (screen === 'camp' || sim)
-    fieldView.render(sim?.player ?? homePosition, camera, now / 1000, progression, (n) => {
+  pointToGoal(hero)
+  if (sim)
+    fieldView.render(hero, camera, now / 1000, progression, (n) => {
       audio.impact('fall')
       const x = n.x + Math.sin(n.yaw) * 3,
         y = n.y + Math.cos(n.yaw) * 3

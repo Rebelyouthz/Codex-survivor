@@ -20,6 +20,24 @@ test('fixed-tick movement is reproducible and remains inside the arena', () => {
   assert.ok(Math.hypot(first.player.x, first.player.y) <= first.arenaRadius)
 })
 
+test('walking ramps up smoothly, reverses on command and sheds momentum when released', () => {
+  const sim = new CombatSim({ moveSpeed: 6 })
+  const right = { ...idle, moveX: 1 }
+  sim.step(right)
+  const first = sim.player.x
+  assert.ok(first > 0 && first < 0.1)
+  sim.step(right)
+  assert.ok(sim.player.x - first > first)
+  advance(sim, 10, right)
+  const turn = sim.player.x
+  sim.step({ ...idle, moveX: -1 })
+  assert.ok(sim.player.x < turn)
+  advance(sim, 10, right)
+  const release = sim.player.x
+  advance(sim, 10)
+  assert.ok(sim.player.x > release && sim.player.x - release < 0.1)
+})
+
 test('dash uses movement direction and requires a fresh press', () => {
   const sim = new CombatSim()
   sim.step({ ...idle, moveX: -1, dash: true })
@@ -32,7 +50,14 @@ test('dash uses movement direction and requires a fresh press', () => {
 })
 
 test('firearms apply their magazine counts and schedule a reload', () => {
-  const magazines: Partial<Record<WeaponId, number>> = { pistol: 12, shotgun: 5, machineGun: 36, rocket: 2 }
+  const magazines: Partial<Record<WeaponId, number>> = {
+    pistol: 12,
+    smg: 24,
+    shotgun: 5,
+    machineGun: 36,
+    rifle: 20,
+    rocket: 2,
+  }
   for (const [weapon, magazine] of Object.entries(magazines)) {
     const sim = new CombatSim({ primary: weapon as WeaponId })
     assert.equal(sim.player.magazine, magazine)
@@ -45,6 +70,16 @@ test('firearms apply their magazine counts and schedule a reload', () => {
     assert.equal(sim.player.magazine, magazine)
     assert.ok(sim.player.reserve > 0)
   }
+})
+
+test('a held attack fires on its ready tick without an extra frame of cooldown', () => {
+  const sim = new CombatSim({ primary: 'pistol' })
+  const attacks: number[] = []
+  for (let tick = 0; tick <= 36; tick++) {
+    sim.step({ ...idle, attack: true })
+    if (sim.events.some((event) => event.type === 'attack')) attacks.push(tick)
+  }
+  assert.deepEqual(attacks, [0, 12, 24, 36])
 })
 
 test('katana hits produce scores and defeated enemies reuse a dedicated pool', () => {
@@ -441,6 +476,93 @@ test('expedition opens with just the blade, then the first level offers a manual
   assert.equal(sim.currentWeapon, 'katana')
 })
 
+function levelUp(sim: CombatSim) {
+  sim.xp = sim.xpRequired
+  advance(sim, 55)
+  assert.equal(sim.status, 'cards')
+  assert.equal(sim.cardChoices.length, 3)
+  assert.equal(new Set(sim.cardChoices.map((choice) => choice.id)).size, 3)
+  return sim.cardChoices
+}
+
+test('new expeditions offer the next missing manual in order, even after a skipped offer', () => {
+  const order = ['pistol', 'smg', 'shotgun', 'machineGun', 'rifle', 'rocket', 'prism', 'frost']
+  for (const seed of [1, 119, 712345]) {
+    const sim = new CombatSim({ expedition: true, seed })
+    assert.equal(sim.xpRequired, 16)
+    const [first, power] = levelUp(sim)
+    assert.equal(first.id, 'pistol')
+    assert.ok(sim.chooseCard(power.id))
+    for (const id of order) {
+      const [manual, automatic, passive] = levelUp(sim)
+      assert.equal(manual.kind, 'manual')
+      assert.equal(manual.id, id)
+      assert.equal(manual.level, 0)
+      assert.equal(automatic.kind, 'power')
+      assert.ok(!['nova', 'rift'].includes(automatic.id))
+      assert.ok(['stat', 'weapon'].includes(passive.kind))
+      assert.ok(sim.chooseCard(id))
+      assert.equal(sim.currentWeapon, id)
+    }
+    assert.deepEqual(sim.loadout, ['katana', ...order])
+    const [upgrade] = levelUp(sim)
+    assert.equal(upgrade.kind, 'manual')
+    assert.equal(upgrade.nextLevel, 2)
+    assert.ok(sim.chooseCard(upgrade.id))
+    assert.equal(sim.loadout.length, 9)
+  }
+})
+
+test('a forged favorite skips ahead once, then the regular order resumes and discoveries retain their bonus', () => {
+  const sim = new CombatSim({
+    expedition: true,
+    favorite: 'smg',
+    autoPowers: { aura: 5, meteor: 5, waterfall: 5, lightning: 5 },
+    discoveries: [{ id: 'nova', rarity: 'Legendary' }],
+  })
+  const [favorite, discovery] = levelUp(sim)
+  assert.equal(favorite.id, 'smg')
+  assert.equal(discovery.id, 'nova')
+  assert.equal(discovery.nextLevel, 3)
+  assert.ok(sim.chooseCard(favorite.id))
+  assert.equal(levelUp(sim)[0].id, 'pistol')
+  assert.ok(sim.chooseCard('pistol'))
+  assert.equal(levelUp(sim)[0].id, 'shotgun')
+  assert.ok(sim.chooseCard('nova'))
+  assert.equal(sim.powerLevels.nova, 3)
+})
+
+test('a declined favorite expires and full power ranks still leave three distinct cards', () => {
+  const sim = new CombatSim({
+    expedition: true,
+    favorite: 'rifle',
+    autoPowers: { aura: 5, meteor: 5, waterfall: 5, lightning: 5 },
+  })
+  for (let index = 0; index < 15; index++) {
+    const [manual, bonus] = levelUp(sim)
+    assert.equal(manual.id, index === 0 ? 'rifle' : 'pistol')
+    assert.ok(bonus.kind === 'stat' || bonus.kind === 'weapon')
+    assert.ok(sim.chooseCard(bonus.id))
+  }
+})
+
+test('the two new manuals have distinct special effects that spend the earned charge', () => {
+  for (const weapon of ['smg', 'rifle'] as const) {
+    const sim = new CombatSim({ expedition: true, favorite: weapon })
+    levelUp(sim)
+    assert.ok(sim.chooseCard(weapon))
+    sim.charge = 12
+    sim.step({ ...idle, special: true })
+    assert.equal(sim.charge, 0)
+    const effect = sim.events.find((event) => event.type === 'special')
+    assert.ok(effect?.message && effect.weapon === weapon)
+    const shots = sim.projectiles.filter((p) => p.active && p.weapon === weapon)
+    assert.ok(shots.length > 1)
+    assert.ok(shots.every((p) => p.element === effect.element))
+    assert.ok(shots.every((p) => (weapon === 'smg' ? p.element === 'electric' : p.hitsRemaining > 1)))
+  }
+})
+
 test('expedition specials accumulate in three kill tiers and spend only on deliberate use', () => {
   const sim = new CombatSim({ expedition: true, damageMultiplier: 200 })
   for (let i = 0; i < 1100 && sim.specialTier < 3; i++) {
@@ -549,4 +671,153 @@ test('rift telegraphs lock their position and let a player leave the danger circ
   }
   assert.equal(evade(true), false)
   assert.equal(evade(false), true)
+})
+
+test('camp stays peaceful without a deadline, objectives, checkpoints or automatic powers firing', () => {
+  const sim = new CombatSim({ perimeter: true, duration: 3, endless: true, autoPowers: { aura: 2 } })
+  assert.equal(sim.inCamp, true)
+  assert.deepEqual(sim.objectives, [])
+  assert.equal(sim.interact(), false)
+  assert.deepEqual(sim.loadout, ['katana'])
+  for (let tick = 0; tick < 61 * 60; tick++) {
+    sim.step({ ...idle, attack: true, special: true })
+    assert.equal(sim.events.length, 0)
+  }
+  assert.equal(sim.phase, 1)
+  assert.equal(sim.status, 'active')
+  assert.equal(sim.player.health, sim.player.maxHealth)
+  assert.equal(sim.securedLoot.essence, 0)
+  assert.equal(sim.rift, null)
+  assert.ok(!sim.enemies.some((enemy) => enemy.active))
+})
+
+test('walking out gives four quiet seconds each trip, with free movement all the way to the field rim', () => {
+  const sim = new CombatSim({ perimeter: true })
+  const outbound = { ...idle, moveX: 1, moveY: 1 }
+  advance(sim, 100, outbound)
+  assert.equal(sim.inCamp, true)
+  for (let i = 0; i < 80 && sim.inCamp; i++) sim.step(outbound)
+  assert.equal(sim.inCamp, false)
+  advance(sim, 239, outbound)
+  assert.ok(Math.abs(Math.hypot(sim.player.x, sim.player.y) - 27) < 1e-6)
+  assert.ok(!sim.enemies.some((e) => e.active))
+  sim.step(idle)
+  const foe = sim.enemies.find((e) => e.active)
+  assert.ok(foe)
+  assert.ok(Math.hypot(foe.x - sim.player.x, foe.y - sim.player.y) > 4)
+  advance(sim, 200, { ...idle, moveX: -1, moveY: -1 })
+  assert.equal(sim.inCamp, true)
+  assert.ok(!sim.enemies.some((e) => e.active || e.telegraph > 0))
+  advance(sim, 240, outbound)
+  assert.equal(sim.inCamp, false)
+  assert.ok(!sim.enemies.some((e) => e.active))
+  advance(sim, 100)
+  assert.ok(sim.enemies.some((e) => e.active))
+})
+
+test('perimeter threats stay outside the camp circle, even on knockback and after a surge', () => {
+  const sim = new CombatSim({ perimeter: true, seed: 33, maxHealth: 9999, duration: 5 })
+  sim.player.x = 12
+  const [manual] = levelUp(sim)
+  assert.ok(sim.chooseCard(manual.id))
+  advance(sim, 240)
+  const foe = sim.enemies.find((e) => e.active)
+  assert.ok(foe)
+  Object.assign(foe, { x: 12.2, y: 0, knockX: -30 })
+  sim.xp = sim.xpRequired
+  let attacks = 0
+  let threats = 0
+  for (let tick = 0; tick < 40 * 60; tick++) {
+    if (sim.status === 'cards') sim.chooseCard(sim.cardChoices[0].id)
+    sim.step({ ...idle, attack: true, aimX: -1 })
+    attacks += Number(sim.events.some((event) => event.type === 'attack'))
+    const active = sim.enemies.filter((enemy) => enemy.active)
+    threats = Math.max(threats, active.length)
+    for (const enemy of active) {
+      assert.notEqual(enemy.kind, 'boss')
+      assert.ok(Math.hypot(enemy.x, enemy.y) - enemy.radius >= 11.5 - 1e-6)
+    }
+    for (const shot of sim.projectiles) {
+      if (shot.active) assert.ok(Math.hypot(shot.x, shot.y) - shot.radius >= 11.5 - 1e-6)
+    }
+  }
+  assert.ok(attacks > 0)
+  assert.ok(threats > 1 && threats <= 6)
+  assert.equal(sim.rift, null)
+  assert.equal(sim.status, 'active')
+  sim.player.x = 11.5
+  const health = sim.player.health
+  sim.step({ ...idle, attack: true })
+  assert.equal(sim.inCamp, true)
+  assert.ok(!sim.enemies.some((e) => e.active || e.telegraph > 0))
+  assert.ok(!sim.projectiles.some((p) => p.active))
+  advance(sim, 200)
+  assert.equal(sim.player.health, health)
+})
+
+test('returning to camp cancels incoming shots, telegraphs and delayed specials without rewarding a kill', () => {
+  const sim = new CombatSim({ perimeter: true })
+  sim.player.x = 14
+  advance(sim, 241)
+  const foe = sim.enemies.find((e) => e.active)
+  assert.ok(foe)
+  Object.assign(foe, { x: 20, y: 0, kind: 'shooter', telegraph: 0.01 })
+  sim.charge = 12
+  sim.step({ ...idle, special: true })
+  assert.ok(sim.projectiles.some((p) => p.active && !p.friendly))
+  foe.telegraph = 0.2
+  sim.player.x = 11.5
+  sim.step(idle)
+  assert.ok(!sim.projectiles.some((p) => p.active))
+  assert.equal(foe.telegraph, 0)
+  assert.equal(foe.active, false)
+  for (let i = 0; i < 30; i++) {
+    sim.step(idle)
+    assert.ok(!sim.events.some((e) => e.type === 'attack' || e.type === 'hurt'))
+  }
+  assert.equal(sim.kills, 0)
+  assert.equal(sim.xp, 0)
+})
+
+test('perimeter fights can end in defeat or yield normal loot and level choices', () => {
+  const idleTrip = new CombatSim({ perimeter: true, maxHealth: 1, duration: 3 })
+  idleTrip.player.y = -20
+  advance(idleTrip, 20 * 60)
+  assert.equal(idleTrip.status, 'dead')
+  assert.equal(idleTrip.endReason, 'defeat')
+
+  const sim = new CombatSim({ perimeter: true, damageMultiplier: 3, seed: 7 })
+  sim.player.y = -20
+  let leveled = false
+  for (let tick = 0; tick < 24 * 60; tick++) {
+    const e = sim.enemies.find((entry) => entry.active)
+    sim.step({
+      ...idle,
+      attack: Boolean(e),
+      aimX: e ? e.x - sim.player.x : 1,
+      aimY: e ? e.y - sim.player.y : 0,
+    })
+    if (sim.status === 'cards') {
+      assert.equal(sim.cardChoices[0].id, 'pistol')
+      assert.ok(sim.chooseCard(sim.cardChoices[2].id))
+      leveled = true
+    }
+    if (leveled && sim.securedLoot.scrap > 0) break
+  }
+  assert.ok(leveled)
+  assert.ok(sim.kills >= 2 && sim.securedLoot.scrap > 0)
+})
+
+test('the pursuit is a playable katana encounter along all 44 metres of the trail, with a tutorial safety net', () => {
+  const sim = new CombatSim({ pursuit: true, seed: 91, expedition: true, maxHealth: 1, moveSpeed: 7 })
+  assert.equal(sim.objectives.length, 0)
+  advance(sim, 180)
+  assert.ok(sim.enemies.some((e) => e.active))
+  advance(sim, 180, { ...idle, attack: true })
+  assert.ok(sim.kills > 0)
+  advance(sim, 400, { ...idle, moveY: 1 })
+  assert.ok(sim.player.y > 44)
+  assert.equal(sim.level, 1)
+  assert.equal(sim.status, 'active')
+  assert.equal(sim.currentWeapon, 'katana')
 })

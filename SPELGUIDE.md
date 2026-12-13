@@ -2,19 +2,22 @@
 
 [Spela på GitHub Pages](https://rebelyouthz.github.io/Codex-survivor/) · [Ladda ned spelet som en zip](https://rebelyouthz.github.io/Codex-survivor/Codex-Survivor.zip)
 
+## Börja vid kapseln
+
+Välj **Vakna i kapseln** eller **Spela om prologen** på en äldre profil. Följ den gyllene pilen till antennen, katanan och till sist runan vid Stonehenge. Håll in handknappen vid målet tills mätaren är full. Vid flykten får du slåss eller springa förbi väktarna. Ankaret håller dig vid liv tills du når kapseln igen. Den första vanliga striden börjar efter återblicken.
+
+En ny profil får tillgång till lägret vid första döden eller om du vinner. Dina tidigare sparade framsteg finns kvar. I **Minnen** och i pausmenyn går det att läsa upptäckta scener igen. [Berättelse och fortsatt manusplan](BERATTELSE.md) innehåller spoilers.
+
 ## Första kvällen i Kalkbrottet
 
-Välj **Prolog** om du redan har en sparfil och vill se hur Liv möter Sera. Följ ljuset norrut från kapseln och håll handknappen vid katanan. Rör vid stenen och återvänd till kapseln. Varje ny runda börjar med bara katanan. Det första kortvalet kan ge dig ett distansvapen.
+1. Gå fram till härden och håll in handen för att röja. Släpp när steget är klart.
+2. Följ pilen utanför skyddsringen till kalksten. Bryt den med hackan. Pilen vänder tillbaka när du har tillräckligt.
+3. Lägg stenringen, ge dig ut efter en tall och hugg tills den faller. Gå tillbaka och tänd elden. Härden ger 12 extra livspoäng på nästa resa.
+4. Använd handen vid elden och välj **Hämta belöning** i journalen. Vänta in belöningarna eller hoppa över animationen. Föremålen är redan sparade.
+5. Besök Inez vid den västra stigen. Hon tar mynt som du får från uppdrag och kampanjbossar. En sällsynt guldåder finns i nordost. I den färdiga smedjan kan du prägla 18 mynt per guldmalm.
+6. Följ pilen till nästa byggsteg. Du kan också bygga i annan ordning när kraven för en tomt är uppfyllda. Välj **Expedition** inne i lägret för att resa vidare.
 
-Du kommer hem när du dör eller väljer **Extrahera** i pausmenyn. Du kan också välja **Till lägret** direkt.
-
-1. Stå vid härden och håll handen tills tomten är röjd. Släpp när steget är klart.
-2. Gå norrut till kalkstenen. Håll handen tills Liv har slagit tre slag med hackan.
-3. Gå tillbaka och lägg stenringen. Gå västerut till en tall. Liv tar fram yxan. Håll in handen tills trädet faller.
-4. Tänd härden. När det står **Öppet** använder du handen igen för att hämta den första belöningen. Här finns även Livs egenskaper och byggplanen.
-5. Vid de andra tomterna ser du vad nästa byggsteg kostar. Smedjan ligger nordost om elden och missionshuset norrut. En orange åder ger malm, ett vrak ger skrot och lila kristaller ger essens.
-
-Material som du själv bryter sparas direkt i profilen. Lös last från strid har en säkrad del vid död. Extraktion tar hem hela lasten. Sparfilen hör till webbläsaren på enheten. Zipfilen innehåller spelet och källkoden. Din spelprofil följer inte med.
+Du har fyra sekunder på dig innan fiender börjar dyka upp utanför skyddsringen. Gå tillbaka in för att avbryta jakten. Material som du bryter sparas direkt. En del av lös last från strid säkras vid död. Extraktion tar hem hela lasten när lägret är upplåst. Sparfilen hör till webbläsaren på enheten. Zipfilen innehåller spelet och källkoden. Din spelprofil följer inte med.
 
 ## Styrning
 
@@ -27,6 +30,8 @@ Material som du själv bryter sparas direkt i profilen. Lös last från strid ha
 | Interagera | Håll handen nära målet | Håll E |
 | Byt vapen | De två pilarna | 1 |
 | Special | Vapensymbolen vid höger spak | F |
+
+Varje expedition börjar med katanan. Om du väljer de manuella vapenkorten i tur och ordning får du pistol, kulsprutepistol, hagelgevär, kulspruta och automatkarbin före specialvapnen. Ett utrustat favoritvapen kan ändra det första erbjudandet.
 
 Fyra, åtta och tolv besegrade fiender ger de tre specialnivåerna innan bonusar. Du använder hela laddningen när du aktiverar draget. Båda spakarnas ytterringar visar återhämtning. När du blockerar behöver du möta faran. En röd markring träffar när den inre cirkeln når ytterkanten.
 

@@ -1,6 +1,7 @@
 import { BUILDINGS, type Progression, type Resource, type Building } from './progression.ts'
 
 export const deposits = {
+  goldOre: { label: 'Guldåder', name: 'guldmalm', amount: 1, hits: 5, color: 0xffcc36 },
   wood: { label: 'Tall', name: 'trä', amount: 6, hits: 4, color: 0xb1e897 },
   stone: { label: 'Kalksten', name: 'sten', amount: 5, hits: 3, color: 0xe9e3ce },
   ore: { label: 'Järnmalm', name: 'malm', amount: 4, hits: 4, color: 0xffae5f },
@@ -56,20 +57,34 @@ export class FieldWork {
     }
     const layout: [Resource, number, number][] = camp
       ? [
-          ['wood', -6.7, 1.3],
-          ['stone', -3.9, -0.6],
-          ['ore', 1.2, -2.5],
-          ['scrap', -0.8, 6.8],
-          ['essence', -8.6, -3.4],
-          ['wood', -10.5, 3],
-          ['wood', 2, 9.3],
-          ['wood', 9.8, 5.6],
-          ['stone', -6.4, 8.5],
-          ['ore', -10, 0],
-          ['stone', -9.4, -7],
-          ['scrap', 7.9, -8.3],
-          ['essence', 7.1, 2.1],
-          ['wood', -12, -4.6],
+          ['stone', -4, -13.8],
+          ['wood', -12.8, 2],
+          ['wood', -15, 6],
+          ['wood', -19, 9],
+          ['ore', -19, -2],
+          ['scrap', -17, -11],
+          ['wood', -12, -15],
+          ['stone', -11, -9],
+          ['essence', -21, 4],
+          ['ore', -9, 15],
+          ['stone', -4, 17],
+          ['wood', -14, 17],
+          ['scrap', 4, 15],
+          ['wood', 10, 13],
+          ['ore', 15, 8],
+          ['stone', 13, 3],
+          ['wood', 19, 6],
+          ['scrap', 18, -3],
+          ['wood', 14, -8],
+          ['stone', 13, -16],
+          ['ore', 8, -14],
+          ['essence', 3, -17],
+          ['wood', -1, -21],
+          ['scrap', -8, -21],
+          ['stone', 22, 4],
+          ['ore', 9, 21],
+          ['wood', -4, 22],
+          ['goldOre', 17.5, -17],
         ]
       : [
           ['wood', -3.9, 1.9],
@@ -176,7 +191,7 @@ export class FieldWork {
       if (isResource(n)) {
         const d = deposits[n.kind]
         stock.gather(n.kind, d.amount)
-        n.cooldown = this.camp ? 40 : 75
+        n.cooldown = n.kind === 'goldOre' ? 300 : this.camp ? 40 : 75
       } else {
         stock.build(n.kind as Building)
         n.cooldown = 0.72
@@ -184,5 +199,58 @@ export class FieldWork {
       n.progress = n.hits
     }
     return true
+  }
+}
+
+export const projects: Building[] = ['hearth', 'forge', 'questboard', 'home', 'stash', 'shop', 'hatchery', 'ripperdoc']
+export type Goal = { chapter: string; title: string; node?: FieldNode; trader?: boolean; claim?: boolean }
+export function campGoal(stock: Progression, field: FieldWork, p: Point): Goal {
+  const hearth = field.nodes.find((n) => n.kind === 'hearth')
+  for (const [index, site] of projects.entries()) {
+    const info = stock.buildInfo(site)
+    const chapter = 'BYGGUPPDRAG 0' + (index + 1) + ' · ' + info.label.toUpperCase()
+    if (info.completed) {
+      if (
+        (site === 'hearth' || site === 'forge' || site === 'questboard' || site === 'home') &&
+        !stock.state.claimed.includes(site)
+      )
+        return { chapter, title: 'Hämta belöning vid elden', node: hearth, claim: true }
+      if (site === 'hearth' && !stock.state.memories.includes('trader'))
+        return { chapter: 'SIDOUPPDRAG · VÄST', title: 'Hitta vandraren Inez', trader: true }
+      continue
+    }
+    const missing = (Object.keys(info.cost) as Resource[]).find((k) => stock.state.resources[k] < (info.cost[k] ?? 0))
+    if (missing) {
+      const bag = stock.state.resources
+      const candidates = field.nodes.filter((n) => n.kind === missing)
+      const dist = (n: FieldNode) => Math.hypot(n.x - p.x, n.y - p.y)
+      const node = candidates.sort((a, b) => a.cooldown - b.cooldown || dist(a) - dist(b))[0]
+      return {
+        chapter,
+        title:
+          (missing === 'wood'
+            ? 'Fäll en tall'
+            : missing === 'scrap'
+              ? 'Bärga skrot'
+              : 'Bryt ' + deposits[missing].name) +
+          ' · ' +
+          bag[missing] +
+          '/' +
+          info.cost[missing],
+        node,
+      }
+    }
+    return { chapter, title: info.next!, node: field.nodes.find((n) => n.kind === site) }
+  }
+  if (!stock.state.memories.includes('mined-gold'))
+    return {
+      chapter: 'SIDOUPPDRAG · GULD',
+      title: 'Sök i nordöstra brottet',
+      node: field.nodes.find((n) => n.kind === 'goldOre'),
+    }
+  return {
+    chapter: 'FRISTADEN',
+    title: 'Välj expedition eller sök fler fynd',
+    node: field.nodes.find((n) => n.kind === 'questboard'),
   }
 }

@@ -9,7 +9,7 @@ function batch(geometry: THREE.BufferGeometry, lit = true) {
     lit
       ? new THREE.MeshStandardMaterial({ roughness: 0.88, flatShading: true })
       : new THREE.MeshBasicMaterial({ toneMapped: false }),
-    160,
+    320,
   )
   mesh.count = 0
   mesh.castShadow = lit
@@ -210,12 +210,27 @@ export class FieldView {
           1.18 * fraction,
           0.99 * fraction,
           0.91 * fraction,
-          kind === 'ore' ? 0x514d49 : kind === 'essence' ? 0x514369 : 0xa3a496,
+          kind === 'goldOre' ? 0x534230 : kind === 'ore' ? 0x514d49 : kind === 'essence' ? 0x514369 : 0xa3a496,
           x,
           wobble + 0.31,
         )
         this.draw(this.rock, x - 0.52, 0.25, y + 0.46, 0.58, 0.55 * fraction, 0.51, 0x707973, y + 0.5)
       }
+      if (kind === 'goldOre')
+        for (let j = 0; j < 9; j++) {
+          this.draw(
+            this.chip,
+            x + 0.59 * Math.sin(j * 2.39),
+            (0.42 + 0.059 * j) * fraction,
+            y + 0.48 * Math.cos(j * 2.39),
+            0.25,
+            0.44,
+            0.28,
+            j % 2 ? 0xa6691f : 0xffe270,
+            j,
+            0.62 + wobble,
+          )
+        }
       for (let i = 0; i < 6; i++) {
         const a = i * 2.4 + x
         this.draw(

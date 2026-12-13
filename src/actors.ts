@@ -1,13 +1,14 @@
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import type { CombatSim, CombatEvent, WeaponId } from './combat.ts'
+import { LivRig } from './livRig.ts'
+import { Foes, ENEMY_KINDS, foeSize, type FallenActor } from './foes.ts'
+import { BladeTrail, crescentGeometry, stainGeometry } from './impact.ts'
+import type { CombatSim, CombatEvent, Enemy, WeaponId } from './combat.ts'
 
 const TAU = Math.PI * 2
 const ENEMY_CAPACITY = 256
 const SHOT_CAPACITY = 2200
 const FX_CAPACITY = 1100
 const FALLEN_CAPACITY = 32
-const ENEMY_KINDS = ['grunt', 'shooter', 'brute', 'boss', 'wing'] as const
 const elementTint = {
   physical: new THREE.Color('#ffe3a2'),
   fire: new THREE.Color('#ff7a47'),
@@ -18,7 +19,7 @@ const elementTint = {
 }
 const TERRACOTTA = new THREE.Color('#b35046')
 const BONE = new THREE.Color('#a29e82')
-const FLESH = new THREE.Color('#a92e3c')
+const FLESH = new THREE.Color('#c82943')
 const WHITE = new THREE.Color('#ecfff3')
 const RED = new THREE.Color('#e95c50')
 const BLUE = new THREE.Color('#9cdeff')
@@ -61,32 +62,56 @@ const gunProfiles = {
     casing: null,
   },
   pistol: {
-    length: 0.48,
-    width: 0.1,
+    length: 0.305,
+    width: 0.078,
     muzzle: 0.32,
     flash: 1,
     recoil: 0.17,
     settle: 8.8,
-    handX: 0.39,
-    handY: 1.15,
-    handZ: 0.47,
+    handX: 0.17,
+    handY: 1.24,
+    handZ: 0.42,
     casing: BRASS,
   },
   shotgun: {
-    length: 0.96,
-    width: 0.136,
+    length: 0.89,
+    width: 0.115,
     muzzle: 0.65,
     flash: 3,
     recoil: 0.44,
     settle: 5.6,
-    handX: 0.26,
-    handY: 1.2,
-    handZ: 0.47,
+    handX: 0.22,
+    handY: 1.22,
+    handZ: 0.38,
     casing: SHELL,
   },
+  smg: {
+    length: 0.56,
+    width: 0.115,
+    muzzle: 0.24,
+    flash: 1,
+    recoil: 0.1,
+    settle: 15,
+    handX: 0.27,
+    handY: 1.17,
+    handZ: 0.42,
+    casing: BRASS,
+  },
+  rifle: {
+    length: 1.09,
+    width: 0.102,
+    muzzle: 0.54,
+    flash: 2,
+    recoil: 0.29,
+    settle: 6,
+    handX: 0.21,
+    handY: 1.23,
+    handZ: 0.38,
+    casing: BRASS,
+  },
   machineGun: {
-    length: 0.89,
-    width: 0.12,
+    length: 0.81,
+    width: 0.105,
     muzzle: 0.28,
     flash: 1,
     recoil: 0.13,
@@ -103,7 +128,7 @@ const gunProfiles = {
     flash: 2,
     recoil: 0.3,
     settle: 4.1,
-    handX: 0.43,
+    handX: 0.29,
     handY: 1.38,
     handZ: 0.19,
     casing: null,
@@ -139,15 +164,7 @@ const bevel = new THREE.DodecahedronGeometry(0.7, 0)
 const hard = new THREE.IcosahedronGeometry(0.7, 0)
 const oct = new THREE.OctahedronGeometry(0.7)
 const tube = new THREE.CylinderGeometry(0.42, 0.55, 1, 7)
-const sphere = new THREE.SphereGeometry(0.5, 12, 8)
 const whiteBasic = optics(0xffffff)
-const enemyBase = [
-  standard(0x80776a, 0.06, 0.91),
-  standard(0x4b4945, 0.35, 0.8),
-  standard(0xa6a7a5, 0.22, 0.83),
-  standard(0xbfb0ab, 0.34, 0.8),
-  standard(0x7794b9),
-]
 const shadow = new THREE.MeshBasicMaterial({
   color: 0x020608,
   transparent: true,
@@ -213,153 +230,21 @@ function batch(geometry: THREE.BufferGeometry, material: THREE.Material, size: n
   return mesh
 }
 
-function mergeParts(pieces: readonly THREE.Mesh[]) {
-  const copies = pieces.map((piece) => {
-    piece.updateMatrix()
-    const geometry = piece.geometry.index ? piece.geometry.toNonIndexed() : piece.geometry.clone()
-    return geometry.applyMatrix4(piece.matrix)
-  })
-  const result = mergeGeometries(copies)
-  for (const copy of copies) copy.dispose()
-  if (!result) throw new Error('Failed to assemble actor geometry')
-  return result
-}
-
-type MissingPart = 'head' | 'arm' | 'leg' | 'upper' | 'lower' | 'neck'
-
-function bakeEnemy(kind: (typeof ENEMY_KINDS)[number], missing?: MissingPart) {
-  const dummy = new THREE.Group()
-  const heavy = kind === 'brute' || kind === 'boss'
-  const hood = kind === 'grunt'
-  const bulk = heavy ? 1.22 : 0.83
-  const armor: THREE.Mesh[] = [
-    part(dummy, bevel, whiteBasic, [0, 0.93, 0], [0.85 * bulk, 0.94, 0.57 * bulk]),
-    part(dummy, heavy ? hard : bevel, whiteBasic, [0, 1.54, 0.04], [hood ? 0.52 : 0.47, 0.63, 0.52]),
-    part(dummy, tube, whiteBasic, [-0.27 * bulk, 0.38, 0], [0.32 * bulk, 0.73, 0.33], -0.17),
-    part(dummy, tube, whiteBasic, [0.27 * bulk, 0.37, 0.03], [0.32 * bulk, 0.73, 0.33], 0.2),
-    part(dummy, hard, whiteBasic, [-0.53 * bulk, 1.09, 0], [0.45 * bulk, 0.42, 0.47], 0.2),
-    part(dummy, hard, whiteBasic, [0.53 * bulk, 1.09, 0], [0.45 * bulk, 0.42, 0.47], -0.2),
-    part(dummy, tube, whiteBasic, [-0.55 * bulk, 0.8, 0.15], [0.27 * bulk, 0.58, 0.29], -0.3),
-    part(dummy, tube, whiteBasic, [0.55 * bulk, 0.82, 0.23], [0.29 * bulk, 0.59, 0.3], 0.36),
-  ]
-  if (heavy) {
-    armor.push(part(dummy, oct, whiteBasic, [-0.73 * bulk, 1.28, 0.02], [0.25, 0.58, 0.44], 0.6))
-    armor.push(part(dummy, oct, whiteBasic, [0.73 * bulk, 1.28, 0.02], [0.25, 0.58, 0.44], -0.6))
-  }
-  if (kind === 'shooter') {
-    armor.push(part(dummy, box, whiteBasic, [0.42, 0.94, 0.5], [0.17, 0.17, 0.64]))
-  }
-  if (kind === 'wing') {
-    armor.splice(2, 2)
-    armor.push(part(dummy, oct, whiteBasic, [0, 1.14, -0.38], [0.34, 0.4, 0.8]))
-  }
-  if (missing === 'upper' || missing === 'lower') {
-    const torso = armor[0]
-    torso.scale.y *= 0.54
-    torso.rotation.z = 0.42
-    torso.position.y += missing === 'upper' ? 0.24 : -0.24
-    if (missing === 'upper') armor.splice(2, 2)
-    else {
-      armor.splice(4)
-      armor.splice(1, 1)
-    }
-  } else if (missing === 'neck') armor.splice(1, 1)
-  else if (missing === 'arm') {
-    armor.splice(7, 1)
-    armor.splice(5, 1)
-    if (kind === 'shooter') armor.pop()
-  } else if (missing === 'leg') {
-    armor.splice(3, 1)
-  } else if (missing === 'head') {
-    const head = armor[1]
-    head.scale.x *= 0.53
-    head.position.x -= 0.12
-  }
-  const dark = [
-    part(dummy, bevel, whiteBasic, [0, 1.5, 0.29], [0.34, 0.42, 0.11]),
-    part(dummy, bevel, whiteBasic, [0, 0.77, -0.13], [0.81 * bulk, 0.92, 0.33]),
-    part(dummy, bevel, whiteBasic, [-0.25 * bulk, 0.105, 0.13], [0.25 * bulk, 0.22, 0.51]),
-    part(dummy, bevel, whiteBasic, [0.25 * bulk, 0.105, 0.13], [0.25 * bulk, 0.22, 0.51]),
-  ]
-  const glow = [
-    part(dummy, box, whiteBasic, [0, 1.61, 0.35], [hood ? 0.18 : 0.24, 0.045, 0.04]),
-    part(dummy, oct, whiteBasic, [0, 1.08, 0.383 * bulk], [0.11, 0.19, 0.06]),
-  ]
-  return [mergeParts(armor), mergeParts(dark), mergeParts(glow)]
-}
-
 function buildHero() {
-  const hero = new THREE.Group()
-  const trunk = new THREE.Group()
-  hero.add(trunk)
+  const rig = new LivRig()
   const look = standard(0x38483e, 0.21, 0.72)
   const shade = standard(0x171f20, 0.25, 0.78)
-  const stripes = standard(0x776b50, 0.22, 0.6)
+  const stripes = standard(0xae8551, 0.22, 0.6)
   const steel = standard(0xb6bbb2, 0.78, 0.29)
-  const face = standard(0x905e4a, 0.06, 0.76)
-  const hair = standard(0x232525, 0.06, 0.91)
   const glow = optics(0x89ffe6)
-  const cloakMaterial = standard(0x34433d, 0.04, 0.98)
-  cloakMaterial.side = THREE.DoubleSide
-  part(trunk, bevel, shade, [0, 0.96, 0], [0.53, 0.63, 0.45])
-  part(trunk, bevel, look, [0, 1.19, 0.02], [0.7, 0.61, 0.5])
-  part(trunk, bevel, shade, [0, 0.8, 0.014], [0.7, 0.24, 0.5])
-  part(trunk, box, stripes, [0, 0.9, 0.27], [0.41, 0.058, 0.08], 0.18)
-  part(trunk, box, glow, [-0.13, 1.26, 0.32], [0.073, 0.024, 0.024])
-  part(trunk, sphere, face, [0, 1.62, 0.035], [0.43, 0.49, 0.42])
-  part(trunk, bevel, hair, [0, 1.72, -0.015], [0.52, 0.39, 0.48])
-  part(trunk, bevel, hair, [0, 1.65, -0.23], [0.28, 0.28, 0.29])
-  part(trunk, tube, hair, [0.04, 1.48, -0.27], [0.14, 0.39, 0.15], 0.17)
-  part(trunk, box, shade, [0, 1.59, 0.223], [0.36, 0.11, 0.08])
-  part(trunk, box, glow, [0.006, 1.616, 0.273], [0.29, 0.033, 0.022], -0.025)
-  const cloak = part(
-    trunk,
-    shape([
-      [-0.41, 0.03],
-      [-0.29, -0.81],
-      [-0.06, -0.76],
-      [0.09, -0.87],
-      [0.36, -0.74],
-      [0.28, 0.05],
-    ]),
-    cloakMaterial,
-    [0, 1.37, -0.25],
-    [1, 1, 1],
-    0.05,
-  )
-  cloak.rotation.x = 0.3
-  const stains = [
-    part(trunk, hard, standard(0x581b28), [-0.19, 1.2, 0.28], [0.09, 0.043, 0.013], 0.31),
-    part(trunk, hard, standard(0x581b28), [0.15, 1.02, 0.23], [0.11, 0.073, 0.012], -0.2),
-    part(trunk, hard, standard(0x581b28), [0.222, 1.27, 0.25], [0.054, 0.066, 0.012], -0.62),
-  ]
-  for (const stain of stains) stain.visible = false
-  const shoulders = [-1, 1].map((side) => {
-    const arm = new THREE.Group()
-    arm.position.set(side * 0.38, 1.32, 0.015)
-    part(arm, bevel, look, [0, 0, 0], [0.29, 0.3, 0.4])
-    part(arm, tube, shade, [side * 0.05, -0.15, 0.055], [0.17, 0.38, 0.21], side * 0.28)
-    part(arm, bevel, look, [side * 0.085, -0.34, 0.15], [0.2, 0.28, 0.2], side * 0.28)
-    part(arm, bevel, shade, [side * 0.09, -0.48, 0.21], [0.13, 0.18, 0.14])
-    trunk.add(arm)
-    return arm
-  })
-  const legs = [-1, 1].map((side) => {
-    const leg = new THREE.Group()
-    leg.position.set(side * 0.185, 0.82, 0)
-    part(leg, tube, shade, [0, -0.16, 0], [0.23, 0.41, 0.23], side * 0.08)
-    part(leg, bevel, look, [0.015, -0.35, 0.05], [0.25, 0.21, 0.26])
-    part(leg, tube, shade, [0.024, -0.55, 0.03], [0.19, 0.37, 0.25])
-    part(leg, bevel, look, [0.024, -0.68, 0.105], [0.2, 0.2, 0.37])
-    hero.add(leg)
-    return leg
-  })
   const weapon = new THREE.Group()
-  weapon.position.set(0.47, 0.84, 0.24)
-  trunk.add(weapon)
+  weapon.name = 'Liv · equipment'
+  rig.right.add(weapon)
   const sword = new THREE.Group()
-  sword.rotation.set(Math.PI * 0.54, 0, -0.31)
-  part(sword, box, shadesForHandle(), [0, 0.08, 0], [0.087, 0.32, 0.065])
+  sword.name = 'katana'
+  sword.rotation.x = Math.PI / 2
+  part(sword, box, shade, [0, 0.025, 0], [0.087, 0.4, 0.065])
+  for (const y of [-0.16, 0.14, 0.19]) part(sword, box, stripes, [0, y, 0], [0.096, 0.036, 0.072], 0.09)
   part(sword, tube, stripes, [0, 0.25, 0], [0.23, 0.046, 0.14])
   const blade = shape([
     [-0.037, 0.28],
@@ -371,16 +256,19 @@ function buildHero() {
   const bladeMaterial = steel.clone()
   bladeMaterial.side = THREE.DoubleSide
   part(sword, blade, bladeMaterial, [0, 0, 0], [1, 1, 1])
-  part(sword, box, lightBlade(), [0.035, 0.73, 0.008], [0.018, 0.9, 0.017])
+  part(sword, box, optics(0xc5fff2), [0.035, 0.8, 0], [0.027, 1.04, 0.025])
   weapon.add(sword)
 
   const guns = new Map<Gun, { model: THREE.Group; action: THREE.Object3D; magazine: THREE.Object3D }>()
-  for (const key of ['pistol', 'shotgun', 'machineGun', 'rocket', 'prism', 'frost'] as const) {
+  for (const key of Object.keys(gunProfiles) as Gun[]) {
     const gun = new THREE.Group()
+    gun.name = key
+    const crossSection = key === 'pistol' ? 0.73 : 0.87
+    gun.scale.set(crossSection, crossSection, 1)
     const { length, width } = gunProfiles[key]
     const action = new THREE.Group()
     gun.add(action)
-    part(gun, bevel, shade, [0, -0.04, 0.05], [0.13, 0.4, 0.19], 0.15)
+    part(gun, box, shade, [0, -0.045, 0.018], [0.089, 0.214, 0.107], 0.08)
     part(gun, box, look, [0, 0.08, length * 0.28], [width * 1.29, width * 1.55, length * 0.65])
     const barrel = part(
       key === 'pistol' ? action : gun,
@@ -400,18 +288,26 @@ function buildHero() {
       for (const sign of [-1, 1])
         part(gun, box, steel, [sign * width, 0.12, length * 0.65], [0.05, 0.14, length * 0.86])
     } else if (key === 'pistol') {
-      part(action, box, shade, [0, 0.15, length * 0.27], [0.125, 0.12, length * 0.7])
-      part(magazine, box, steel, [0, -0.19, 0.025], [0.086, 0.07, 0.12])
+      part(action, box, shade, [0, 0.139, length * 0.35], [0.114, 0.08, length * 0.84])
+      part(magazine, box, steel, [0, -0.151, 0.025], [0.086, 0.035, 0.11])
     } else if (key === 'shotgun') {
       const lower = part(gun, tube, shade, [0, 0.009, length * 0.69], [width * 0.7, length * 0.58, width * 0.7])
       lower.rotation.x = Math.PI / 2
       part(action, box, stripes, [0, 0.016, length * 0.62], [width * 1.65, 0.105, 0.24])
       part(gun, bevel, stripes, [0, 0.034, -0.14], [0.14, 0.14, 0.3])
       part(magazine, box, steel, [0, -0.07, 0.19], [0.09, 0.02, 0.13])
+    } else if (key === 'smg' || key === 'rifle') {
+      const long = key === 'rifle'
+      const accent = long ? stripes : optics(0xff8557)
+      part(gun, bevel, shade, [0, 0.08, -0.14], [0.15, 0.18, long ? 0.38 : 0.23])
+      part(gun, box, accent, [0, 0.13, length * 0.55], [width * 1.5, 0.08, length * 0.22])
+      part(magazine, box, shade, [0, -0.075, 0.19], [0.106, 0.183, 0.13])
+      part(action, box, steel, [0, 0.18, 0.1], [width, 0.065, 0.31])
+      if (long) part(gun, tube, shade, [0, 0.25, 0.26], [0.12, 0.36, 0.12]).rotation.x = Math.PI / 2
     } else if (key === 'machineGun') {
       part(gun, box, steel, [0, 0.195, 0.29], [0.106, 0.032, 0.36])
       part(gun, bevel, shade, [0, 0.07, -0.14], [0.16, 0.16, 0.36])
-      part(magazine, box, shade, [0, -0.12, 0.18], [0.16, 0.26, 0.14], 0.13)
+      part(magazine, box, shade, [0, -0.083, 0.18], [0.115, 0.198, 0.12], 0.13)
       part(action, box, steel, [0.105, 0.132, 0.24], [0.06, 0.044, 0.11])
     } else {
       for (const z of [0.13, 0.44, 0.82]) {
@@ -428,15 +324,7 @@ function buildHero() {
     guns.set(key, { model: gun, action, magazine })
   }
 
-  return { hero, trunk, shoulders, legs, cloak, weapon, sword, guns, stains }
-}
-
-function shadesForHandle() {
-  return standard(0x242c2a, 0.27, 0.6)
-}
-
-function lightBlade() {
-  return new THREE.MeshBasicMaterial({ color: 0xd1e7db })
+  return { rig, weapon, sword, guns }
 }
 
 function buildPet() {
@@ -465,11 +353,13 @@ type Fx = {
   active: boolean
   type:
     | 'spark'
+    | 'contact'
     | 'stain'
     | 'ring'
     | 'debris'
     | 'case'
     | 'flare'
+    | 'muzzle'
     | 'smoke'
     | 'slash'
     | 'aura'
@@ -493,29 +383,12 @@ type Fx = {
 type ImpactMark = {
   enemy: number
   generation: number
+  local: THREE.Vector3
   angle: number
-  height: number
+  cut: boolean
   scale: number
   life: number
   blood: boolean
-}
-
-type FallenActor = {
-  kind: number
-  life: number
-  x: number
-  y: number
-  z: number
-  vx: number
-  vy: number
-  heading: number
-  size: number
-  blood: boolean
-  missing: MissingPart | null
-  scarX: number
-  scarY: number
-  scars: number
-  pose: 'kneel' | 'fall' | 'shock' | 'crush' | 'spin' | 'split'
 }
 
 export class Actors {
@@ -528,37 +401,19 @@ export class Actors {
   private readonly reticle = new THREE.Group()
   private readonly aimTip = new THREE.Mesh(ringGeometry(0.1, 0.13), optics(0xa0f4dd))
   private readonly guard = new THREE.Mesh(ringGeometry(0.9, 1.06, 2.61, -Math.PI / 2 - 1.305), phantom.clone())
-  private readonly enemyBatches = ENEMY_KINDS.map((kind, index) => {
-    const [armor, dark, eyes] = bakeEnemy(kind)
-    return [
-      batch(armor, enemyBase[index], ENEMY_CAPACITY + FALLEN_CAPACITY),
-      batch(dark, standard(0x282625), ENEMY_CAPACITY),
-      batch(eyes, whiteBasic, ENEMY_CAPACITY),
-    ] as const
-  })
-  private readonly damagedBodies = (['grunt', 'shooter'] as const).map((kind, index) => {
-    const damaged = (part: MissingPart) => {
-      const [armor, dark, eyes] = bakeEnemy(kind, part)
-      dark.dispose()
-      eyes.dispose()
-      return batch(armor, enemyBase[index], FALLEN_CAPACITY)
-    }
-    return {
-      head: damaged('head'),
-      arm: damaged('arm'),
-      leg: damaged('leg'),
-      upper: damaged('upper'),
-      lower: damaged('lower'),
-      neck: damaged('neck'),
-    }
-  })
-  private readonly wings = batch(bevel, standard(0x739ab2), ENEMY_CAPACITY * 2)
+  private readonly foes = new Foes(ENEMY_CAPACITY, FALLEN_CAPACITY)
+  private readonly trail = new BladeTrail()
   private readonly light = new THREE.PointLight(0xff9933, 0, 6)
   private readonly tools = new THREE.Group()
   private readonly pick = new THREE.Group()
   private readonly axe = new THREE.Group()
+  private readonly hammer = new THREE.Group()
   private stabbing = 0
-  private readonly shadows = batch(new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2), shadow, ENEMY_CAPACITY)
+  private readonly shadows = batch(
+    new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2),
+    shadow,
+    ENEMY_CAPACITY + FALLEN_CAPACITY,
+  )
   private readonly telegraphs = batch(ringGeometry(0.92, 1.0), whiteBasic, ENEMY_CAPACITY)
   private readonly tellLines = batch(box, whiteBasic, ENEMY_CAPACITY)
   private readonly shots = batch(new THREE.SphereGeometry(1, 7, 4), whiteBasic, SHOT_CAPACITY)
@@ -567,22 +422,33 @@ export class Actors {
   private readonly sparks = batch(hard, whiteBasic, FX_CAPACITY)
   private readonly splatter = batch(oct, whiteBasic, FX_CAPACITY)
   private readonly debris = batch(bevel, standard(0x9b7b76), FX_CAPACITY)
-  private readonly stains = batch(new THREE.CircleGeometry(1, 7).rotateX(-Math.PI / 2), whiteBasic, FX_CAPACITY)
+  private readonly stains = batch(stainGeometry(), whiteBasic, FX_CAPACITY)
   private readonly rings = batch(ringGeometry(0.86, 1), phantom, FX_CAPACITY)
   private readonly cases = batch(tube, standard(0xffffff, 0.58, 0.51), 160)
   private readonly flares = batch(oct, phantom, 160)
   private readonly smoke = batch(hard, mist, 160)
-  private readonly slashes = batch(ringGeometry(0.79, 1, Math.PI * 0.88, Math.PI * 0.05), phantom, 80)
+  private readonly slashes = batch(
+    crescentGeometry(),
+    new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.75,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    }),
+    80,
+  )
   private readonly auras = batch(ringGeometry(0.965, 1), phantom, 48)
-  private readonly streams = batch(box, phantom, 240)
-  private readonly impacts = batch(oct, whiteBasic, 170)
+  private readonly streams = batch(box, phantom, 640)
+  private readonly impacts = batch(oct, whiteBasic, 360)
+  private readonly contactPoint = new THREE.Vector3()
+  private readonly muzzle = new THREE.Vector3()
   private readonly objectives = batch(ringGeometry(0.87, 1.0), whiteBasic, 50)
   private readonly objectiveTicks = batch(ringGeometry(0.98, 1.035, TAU / 32), whiteBasic, 120)
   private readonly objectiveCores = batch(oct, whiteBasic, 50)
   private readonly batches: THREE.InstancedMesh[] = [
-    this.wings,
-    ...this.enemyBatches.flat(),
-    ...this.damagedBodies.flatMap((parts) => Object.values(parts)),
+    ...this.foes.batches,
     this.shadows,
     this.telegraphs,
     this.tellLines,
@@ -625,7 +491,8 @@ export class Actors {
     enemy: 0,
     generation: 0,
     angle: 0,
-    height: 0,
+    local: new THREE.Vector3(),
+    cut: false,
     scale: 0,
     life: 0,
     blood: false,
@@ -659,13 +526,6 @@ export class Actors {
   private readonly right = new THREE.Vector3(1, 0, 0)
   private readonly up = new THREE.Vector3(0, 1, 0)
   private readonly color = new THREE.Color()
-  private readonly enemyTints = [
-    new THREE.Color('#f5a888'),
-    new THREE.Color('#ff7b99'),
-    new THREE.Color('#ffb07a'),
-    new THREE.Color('#fde38c'),
-    new THREE.Color('#76eeff'),
-  ]
   private nextFx = 0
   private seen: CombatSim | undefined
   private seenTick = -1
@@ -676,6 +536,11 @@ export class Actors {
   private dash = 0
   private yaw = 0
   private gait = 0
+  private move = 0
+  private velocityX = 0
+  private velocityY = 0
+  private previousTick?: number
+  private lastMotion?: number
   private previousX = 0
   private previousY = 0
   private facingRight = false
@@ -683,17 +548,30 @@ export class Actors {
   private lastWeapon: WeaponId = 'katana'
 
   constructor(scene: THREE.Scene) {
-    this.root.add(this.hero.hero, this.companion.pet, this.heroShadow, this.reticle, this.guard, ...this.batches)
-    this.root.add(this.light)
-    this.hero.trunk.add(this.tools)
-    this.tools.add(this.axe, this.pick)
+    this.root.add(this.hero.rig.root, this.companion.pet, this.heroShadow, this.reticle, this.guard, ...this.batches)
+    this.root.add(this.light, this.trail.mesh)
+    this.hero.rig.right.add(this.tools)
+    this.tools.name = 'Liv · tools'
+    this.axe.name = 'axe'
+    this.pick.name = 'pick'
+    this.hammer.name = 'hammer'
+    this.slashes.name = 'Slash'
+    this.splatter.name = 'Splatter'
+    this.stains.name = 'Ground marks'
+    this.impacts.name = 'Contact marks'
+    this.streams.name = 'Light streaks'
+    this.flares.name = 'Impact light'
+    this.tools.add(this.axe, this.pick, this.hammer)
     this.tools.visible = false
     const handle = standard(0x955734)
     const metal = standard(0xbac8c7, 0.58, 0.4)
-    for (const tool of [this.axe, this.pick]) {
+    for (const tool of [this.axe, this.pick, this.hammer]) {
+      tool.rotation.x = Math.PI / 2
       part(tool, tube, handle, [0, 0.41, 0], [0.095, 1.28, 0.095])
       part(tool, box, metal, [0, 1, 0], [0.23, 0.23, 0.28])
     }
+    part(this.hammer, box, metal, [0, 1, 0], [0.28, 0.31, 0.55])
+    this.hammer.scale.setScalar(0.73)
     part(this.axe, bevel, metal, [0, 0.99, 0.25], [0.16, 0.41, 0.38])
     part(this.axe, box, optics(0xe4f6e8), [0, 0.98, 0.44], [0.08, 0.41, 0.046])
     for (const sign of [-1, 1])
@@ -728,12 +606,17 @@ export class Actors {
     this.hitTilt = 0
     this.dash = 0
     this.bloodSpots = 0
-    for (const stain of this.hero.stains) stain.visible = false
+    this.foes.clear()
+    this.trail.clear()
+    this.gait = this.yaw = this.velocityX = this.velocityY = this.move = 0
+    this.lastMotion = undefined
+    this.previousTick = undefined
+    this.facingRight = false
     for (const mesh of this.batches) mesh.count = 0
     for (const effect of this.fx) effect.active = false
     for (const mark of this.marks) mark.life = 0
     for (const fallen of this.fallen) fallen.life = 0
-    this.hero.hero.visible = false
+    this.hero.rig.root.visible = false
     this.companion.pet.visible = false
     this.heroShadow.visible = false
     this.guard.visible = false
@@ -744,6 +627,9 @@ export class Actors {
     this.clear()
     this.root.removeFromParent()
     for (const mesh of this.batches) mesh.dispose()
+    this.foes.dispose()
+    this.hero.rig.dispose()
+    this.trail.dispose()
   }
 
   private draw(
@@ -848,9 +734,9 @@ export class Actors {
         Math.max(z, 0.18),
         Math.cos(angle) * speed,
         Math.sin(angle) * speed,
-        speed * (0.33 + Math.random() * 0.78),
-        blood ? 0.39 + Math.random() * 0.62 : 0.15 + Math.random() * 0.24,
-        blood ? 0.034 + Math.random() * 0.11 : 0.027 + Math.random() * 0.073,
+        speed * (blood ? 0.08 + Math.random() * 0.46 : 0.33 + Math.random() * 0.78),
+        blood ? 1.6 : 0.17 + Math.random() * 0.19,
+        blood ? (0.063 + Math.random() * 0.095) * Math.sqrt(this.effects.blood) : 0.042 + Math.random() * 0.067,
         color,
         blood,
       )
@@ -859,8 +745,7 @@ export class Actors {
 
   private fire(event: CombatEvent, gun: Gun) {
     const profile = gunProfiles[gun]
-    this.recoil = Math.min(1, Math.max(this.recoil * 0.65, 0.76) + 0.1)
-    const aimAngle = Math.atan2(event.dx, event.dy)
+    this.recoil = 1
     const muzzle = profile.handZ + profile.length
     const x = event.x + event.dx * muzzle + event.dy * profile.handX
     const y = event.y + event.dy * muzzle - event.dx * profile.handX
@@ -868,12 +753,12 @@ export class Actors {
     this.light.position.set(x, height, y)
     this.light.color.copy(event.element === 'physical' ? GOLD : elementTint[event.element])
     this.light.intensity = profile.muzzle * 22
-    this.poolFx('flare', x, y, height, 0, 0, 1, 0.064, profile.muzzle * 0.75, WHITE, false, aimAngle)
+    this.poolFx('muzzle', x, y, height, 0, 0, 1, 0.064, profile.muzzle * 0.75, WHITE, false, 0)
     this.burst(event, gun === 'shotgun' ? 7 : 3, GOLD, 4, false, 0.62, x, y, height)
     for (let petal = 0; petal < profile.flash; petal++) {
-      const angle = aimAngle + (petal - (profile.flash - 1) / 2) * 0.26
+      const angle = (petal - (profile.flash - 1) / 2) * 0.26
       this.poolFx(
-        'flare',
+        'muzzle',
         x,
         y,
         height,
@@ -903,7 +788,7 @@ export class Actors {
         profile.casing,
       )
     }
-    if (gun !== 'machineGun' || this.seenTick % 3 === 0) {
+    if ((gun !== 'machineGun' && gun !== 'smg') || this.seenTick % 3 === 0) {
       this.poolFx(
         'smoke',
         x,
@@ -961,7 +846,9 @@ export class Actors {
     body.vx = event.dx * travel
     body.vy = event.dy * travel
     body.heading = Math.atan2(event.dx, event.dy)
-    body.size = target ? Math.max(0.67, target.radius * (body.kind === 3 ? 1.78 : 1.91)) : 0.7
+    body.facing = Math.atan2(sim.player.x - body.x, sim.player.y - body.y)
+    body.seed = sim.tick + (event.targetId ?? 0)
+    body.size = target && target.generation === event.targetGeneration ? foeSize(target) : 0.7
     body.blood = blood
     const distance = Math.hypot(event.x - sim.player.x, event.y - sim.player.y)
     body.missing =
@@ -974,6 +861,7 @@ export class Actors {
     if (body.missing === 'head' && event.weapon === 'katana') body.missing = 'neck'
     if (body.pose === 'split') body.missing = 'lower'
     body.scars = 0
+    this.foes.capture(body, event)
   }
 
   private impact(event: CombatEvent, sim: CombatSim) {
@@ -982,8 +870,30 @@ export class Actors {
     const ballistic = !event.powerId && event.weapon !== 'katana' && event.weapon !== 'enemy'
     const heavy =
       event.powerId === 'meteor' || (!event.powerId && (event.weapon === 'rocket' || event.weapon === 'shotgun'))
-    if (killed) this.defeat(event, sim, living, heavy)
-    if (!killed) {
+    const cut = event.weapon === 'katana' && !event.powerId
+    const tint = event.element === 'physical' ? (cut ? AURA : GOLD) : elementTint[event.element]
+    if (killed) {
+      this.defeat(event, sim, living, heavy)
+      this.poolFx('ring', event.x, event.y, 0.16, 0, 0, 0, 0.32, heavy ? 1.56 : 1.09, tint)
+    } else {
+      // The simulation emits a hit followed by a kill on the same tick. Draw the contact only once.
+      const strength = heavy ? 1.22 : event.zone === 'head' ? 1.06 : 0.8
+      const angle = Math.atan2(event.dx, event.dy)
+      this.poolFx(
+        'contact',
+        event.x,
+        event.y,
+        event.z,
+        event.dx,
+        event.dy,
+        cut ? 1 : 0,
+        0.158,
+        strength,
+        tint,
+        false,
+        angle,
+      )
+      this.foes.hit(event)
       const enemy = event.targetId === undefined ? undefined : sim.enemies[event.targetId]
       if (enemy?.active && enemy.generation === event.targetGeneration) {
         const mark = this.marks[this.nextMark]
@@ -993,20 +903,37 @@ export class Actors {
         const facing = Math.atan2(sim.player.x - enemy.x, sim.player.y - enemy.y)
         const surface = Math.atan2(event.x - enemy.x, event.y - enemy.y)
         mark.angle = surface - facing
-        mark.height = Math.min(1.48, Math.max(0.39, event.z - enemy.z))
-        mark.scale = ballistic ? 0.07 : 0.11
-        mark.life = ballistic ? 3.2 : 2
+        // Keep a local point, not the current screen location. The limb can move for several seconds.
+        const side = Math.sin(mark.angle)
+        const sign = Math.abs(side) > 0.12 ? Math.sign(side) : this.facingRight ? 1 : -1
+        const normal = Math.cos(mark.angle)
+        switch (event.zone) {
+          case 'head':
+            mark.local.set(side * 0.28, 1.65, normal * 0.29)
+            break
+          case 'leg':
+            mark.local.set(sign * 0.2, 0.42, normal * 0.17)
+            break
+          case 'arm':
+            mark.local.set(sign * 0.46, 1.2, normal * 0.14)
+            break
+          default:
+            mark.local.set(side * 0.36, 1.18, normal * 0.29)
+        }
+        mark.cut = cut
+        mark.scale = (ballistic ? 0.145 : 0.175) * Math.min(1.25, foeSize(enemy))
+        mark.life = ballistic ? 4.8 : 2.4
         mark.blood = living
       }
     }
 
-    if (event.element === 'electric') {
+    if (event.element === 'electric' && !killed) {
       this.poolFx('lightning', event.x, event.y, 0.14, event.dx, event.dy, 0, 0.24, 0.92, LIGHTNING)
     }
     if (event.element !== 'physical') {
       this.burst(event, killed ? 7 : 4, elementTint[event.element], heavy ? 6 : 3.6, false, 2.5)
     } else if (living) {
-      this.burst(event, ballistic ? 2 : 3, GOLD, 2.6, false, 1.6)
+      this.burst(event, killed ? 7 : ballistic ? 3 : 5, tint, killed ? 6.7 : 4.8, false, killed ? 3.8 : 2.7)
     } else {
       this.burst(event, killed ? 8 : 5, STONE, 5, false, 2.35)
       if (!killed) {
@@ -1053,13 +980,26 @@ export class Actors {
     }
     if (!killed) return
     const heading = Math.atan2(event.dx, event.dy)
-    this.poolFx('stain', event.x, event.y, 0.031, 0, 0, 0, 12, 0.42, FLESH, true, heading)
+    this.poolFx(
+      'stain',
+      event.x,
+      event.y,
+      0.031,
+      0,
+      0,
+      0,
+      12,
+      0.58 * Math.sqrt(this.effects.blood),
+      FLESH,
+      true,
+      heading,
+    )
     if (heavy || (!event.powerId && event.weapon === 'katana')) {
       const tint = event.zone === 'head' ? BONE : TERRACOTTA
       this.poolFx('debris', event.x, event.y, event.z, event.dx * 4.5, event.dy * 4.5, 3.2, 5, 0.26, tint, true)
     }
     if (Math.hypot(event.x - sim.player.x, event.y - sim.player.y) < 1.9) {
-      this.bloodSpots = Math.min(this.hero.stains.length, this.bloodSpots + 1)
+      this.bloodSpots = Math.min(3, this.bloodSpots + 1)
     }
   }
 
@@ -1195,13 +1135,14 @@ export class Actors {
           this.burst(event, 55, GOLD, 9)
           break
         case 'attack': {
-          if (event.message === 'stab') this.stabbing = 0.31
           if (event.weapon === 'enemy') break
-          this.strike = 1
-          this.facingRight = !this.facingRight
+          this.stabbing = event.message === 'stab' ? 1 : 0
           if (event.weapon !== 'katana') {
             this.fire(event, event.weapon)
           } else {
+            this.strike = this.stabbing ? 0 : 1
+            this.facingRight = !this.facingRight
+            this.trail.clear(event.element === 'physical' ? AURA : elementTint[event.element])
             const heading = Math.atan2(event.dx, event.dy)
             this.poolFx(
               'slash',
@@ -1237,6 +1178,8 @@ export class Actors {
           if (event.type === 'special' && event.weapon !== 'enemy') {
             if (event.weapon === 'katana') {
               this.strike = 1
+              this.facingRight = !this.facingRight
+              this.trail.clear(GOLD)
               for (let i = 0; i < event.power; i++)
                 this.poolFx(
                   'slash',
@@ -1265,59 +1208,75 @@ export class Actors {
           break
         }
         case 'hurt':
-          this.hitTilt = 1
+          const side = event.dx * Math.cos(this.yaw) - event.dy * Math.sin(this.yaw)
+          this.hitTilt = Math.sign(side) || (sim.tick % 2 ? 1 : -1)
           this.burst(event, 9, RED, 4)
           break
       }
     }
   }
 
-  idle(x: number, y: number, seconds: number) {
-    this.hero.hero.visible = true
-    this.companion.pet.visible = false
-    this.heroShadow.visible = true
-    this.reticle.visible = false
-    this.guard.visible = false
-    this.hero.hero.position.set(x, 0, y)
-    this.hero.hero.rotation.y = Math.PI * 0.15
+  private placeHero(x: number, y: number, z: number, weapon?: WeaponId) {
+    const { rig } = this.hero
+    rig.root.visible = this.heroShadow.visible = true
+    rig.root.position.set(x, z, y)
+    rig.root.rotation.y = this.yaw
     this.heroShadow.position.set(x, 0.018, y)
-    this.hero.trunk.rotation.set(0.02, 0, 0.04 + Math.sin(seconds * 1.8) * 0.025)
-    this.hero.cloak.rotation.x = 0.27 + Math.sin(seconds * 2.6) * 0.09
-    this.hero.weapon.position.set(0.47, 0.84, 0.24)
-    this.hero.weapon.rotation.set(Math.PI * 0.12, -0.07, 0.19)
-    this.hero.shoulders[1].rotation.set(-0.2, 0, 0.17)
-    this.setWeapon('katana')
-  }
-
-  explore(x: number, y: number, seconds: number, dx: number, dy: number, armed: boolean) {
-    this.idle(x, y, seconds)
-    const movement = Math.min(1, Math.hypot(dx, dy))
-    if (movement > 0.02) this.yaw = Math.atan2(dx, dy)
-    this.hero.hero.rotation.y = this.yaw
-    this.hero.legs[0].rotation.x = Math.sin(seconds * 11) * 0.54 * movement
-    this.hero.legs[1].rotation.x = -this.hero.legs[0].rotation.x
-    this.hero.trunk.position.y = Math.abs(Math.sin(seconds * 11)) * 0.06 * movement
-    this.hero.cloak.rotation.x += movement * 0.48
-    this.hero.cloak.rotation.z = Math.sin(seconds * 7) * (0.05 + movement * 0.08)
-    this.hero.shoulders[0].rotation.x = -this.hero.legs[0].rotation.x
-    this.hero.weapon.visible = armed
+    this.hero.weapon.visible = !!weapon
+    if (weapon) this.setWeapon(weapon)
     this.tools.visible = false
   }
 
+  private walk(dt: number, heading: number) {
+    const delta = heading - this.yaw
+    const turn = Math.atan2(Math.sin(delta), Math.cos(delta))
+    this.yaw += turn * (1 - Math.exp(-dt * 24))
+    const speed = Math.hypot(this.velocityX, this.velocityY)
+    this.move += (Math.min(speed, 1) - this.move) * (1 - Math.exp(-dt * 17))
+    this.gait += dt * Math.min(16, 5 + this.move * 8 + Math.max(0, speed - 1) * 2)
+    const sin = Math.sin(this.yaw),
+      cos = Math.cos(this.yaw)
+    return {
+      move: this.move,
+      gait: this.gait,
+      strafe: speed > 0.01 ? (cos * this.velocityX - sin * this.velocityY) / speed : 0,
+      forward: speed > 0.01 ? (sin * this.velocityX + cos * this.velocityY) / speed : 0,
+      turn: THREE.MathUtils.clamp(turn, -1, 1),
+    }
+  }
+
+  idle(x: number, y: number, seconds: number) {
+    this.yaw = Math.PI * 0.15
+    this.lastMotion = undefined
+    this.move = 0
+    this.explore(x, y, seconds, 0, 0, false)
+  }
+
+  explore(x: number, y: number, seconds: number, dx: number, dy: number, armed: boolean) {
+    const dt = this.lastMotion === undefined ? 1 / 60 : THREE.MathUtils.clamp(seconds - this.lastMotion, 0, 0.085)
+    this.lastMotion = seconds
+    this.companion.pet.visible = this.reticle.visible = this.guard.visible = false
+    this.velocityX = dx
+    this.velocityY = dy
+    const stride = this.walk(dt, Math.hypot(dx, dy) > 0.02 ? Math.atan2(dx, dy) : this.yaw)
+    const weapon = armed ? 'katana' : undefined
+    this.placeHero(x, y, 0, weapon)
+    this.hero.rig.pose({ time: seconds, weapon, ...stride })
+  }
+
   work(tool: 'axe' | 'pick' | 'hammer', yaw: number, progress: number) {
-    this.hero.hero.rotation.y = yaw
+    this.hero.rig.root.rotation.y = this.yaw = yaw
     this.hero.weapon.visible = false
     this.tools.visible = true
     this.axe.visible = tool === 'axe'
-    this.pick.visible = !this.axe.visible
-    const phase = progress % 1
-    const stroke = Math.pow(phase, 2.7)
-    this.tools.position.set(0.32, 1.07, 0.51)
-    this.tools.rotation.set(-0.42 + 2.18 * stroke, 0.04, tool === 'axe' ? -0.69 : 0.12)
-    this.tools.scale.setScalar(tool === 'hammer' ? 0.76 : 1)
-    this.hero.trunk.rotation.x = 0.06 + stroke * 0.28
-    this.hero.shoulders[1].rotation.x = -2.38 + stroke * 1.3
-    this.hero.shoulders[0].rotation.x = -2.15 + stroke * 1.2
+    this.pick.visible = tool === 'pick'
+    this.hammer.visible = tool === 'hammer'
+    this.hero.rig.pose({
+      time: this.lastMotion ?? 0,
+      tool: progress % 1,
+      stains: this.effects.blood > 0 ? this.bloodSpots : 0,
+    })
+    this.trail.clear()
   }
 
   private setWeapon(weapon: WeaponId) {
@@ -1329,76 +1288,62 @@ export class Actors {
 
   private animateHero(sim: CombatSim, dt: number) {
     const player = sim.player
-    const movement = Math.min(
-      1,
-      Math.hypot(player.x - this.previousX, player.y - this.previousY) / (Math.max(0.012, dt) * 4),
-    )
-    this.previousX = player.x
-    this.previousY = player.y
+    // Estimate velocity only on simulation ticks. A 120 Hz display sees the same fixed tick twice.
+    if (this.previousTick !== sim.tick) {
+      if (this.previousTick !== undefined && sim.tick > this.previousTick) {
+        const sampleSeconds = (sim.tick - this.previousTick) / 60
+        this.velocityX = (player.x - this.previousX) / (5.6 * sampleSeconds)
+        this.velocityY = (player.y - this.previousY) / (5.6 * sampleSeconds)
+      } else {
+        this.yaw = Math.atan2(player.aimX, player.aimY)
+        this.velocityX = this.velocityY = 0
+      }
+      this.previousTick = sim.tick
+      this.previousX = player.x
+      this.previousY = player.y
+    }
+    this.lastMotion = sim.elapsed
     const weapon = player.weapon
     const sword = weapon === 'katana'
     const profile = !sword ? gunProfiles[weapon] : undefined
-    this.strike = Math.max(0, this.strike - dt * (sword ? 3.8 : 9))
+    this.strike = Math.max(0, this.strike - dt * 3.65)
+    this.stabbing = Math.max(0, this.stabbing - dt / 0.31)
     this.recoil *= Math.exp(-dt * (profile?.settle ?? 9))
-    this.hitTilt *= Math.exp(-dt * 10)
+    this.hitTilt *= Math.exp(-dt * 9)
     this.dash = Math.max(0, this.dash - dt * 5)
-    this.gait += dt * (2 + 11 * movement)
-    const targetAngle = Math.atan2(player.aimX, player.aimY)
-    const shortest = Math.atan2(Math.sin(targetAngle - this.yaw), Math.cos(targetAngle - this.yaw))
-    this.yaw += shortest * Math.min(1, dt * 25)
-    this.hero.hero.visible = true
-    this.heroShadow.visible = true
-    this.hero.hero.position.set(player.x, player.z, player.y)
-    this.hero.hero.rotation.y = this.yaw
-    this.heroShadow.position.set(player.x, 0.018, player.y)
-    this.hero.trunk.position.y = Math.sin(this.gait * 2) * movement * 0.041
-    this.hero.trunk.rotation.set(
-      0.07 + movement * 0.1 + this.dash * 0.22 - this.recoil * 0.1,
-      (sword ? this.strike * (this.facingRight ? 0.33 : -0.33) : -0.09) + this.hitTilt * 0.12,
-      Math.sin(this.gait) * 0.04 + this.hitTilt * 0.16,
-    )
-    this.hero.cloak.rotation.x = 0.29 + Math.sin(this.gait) * 0.1 + movement * 0.46 + this.dash * 0.3
-    this.hero.legs[0].rotation.x = Math.sin(this.gait) * 0.47 * movement - this.dash * 0.32
-    this.hero.legs[1].rotation.x = -Math.sin(this.gait) * 0.47 * movement + this.dash * 0.38
-    const loading = player.reloadTimer > 0
-    const reloadT = loading
-      ? Math.max(0, Math.min(1, 1 - player.reloadTimer / Math.max(0.001, this.reloadDuration)))
-      : 0
-    const reloadPose = Math.sin(reloadT * Math.PI)
-    this.hero.shoulders[0].rotation.set(
-      player.blocking ? -1.32 : profile ? -0.58 - reloadPose * 0.94 : Math.sin(this.gait) * 0.34 * movement,
-      0,
-      profile ? -0.34 : -0.12,
-    )
-    this.hero.shoulders[1].rotation.set(
-      sword ? -0.38 - this.strike * 1.15 : -0.87 + this.recoil * 0.15 + reloadPose * 0.34,
-      0,
-      sword ? 0.31 + this.strike * (this.facingRight ? 1.17 : -0.55) : -0.24,
-    )
-    this.setWeapon(weapon)
-    if (weapon === 'katana') {
-      const arc = this.strike * (this.facingRight ? 1.3 : -1.3)
-      this.hero.weapon.position.set(0.46 - this.strike * 0.24, 0.92 + this.strike * 0.23, 0.34 + this.strike * 0.19)
-      this.hero.weapon.rotation.set(0.24 - this.strike * 0.31, arc, 0.21 + arc * 0.27)
-    } else {
+    const stride = this.walk(dt, Math.atan2(player.aimX, player.aimY))
+    this.placeHero(player.x, player.y, player.z, weapon)
+
+    const reload =
+      player.reloadTimer > 0
+        ? THREE.MathUtils.clamp(1 - player.reloadTimer / Math.max(0.001, this.reloadDuration), 0, 1)
+        : 0
+    this.hero.rig.pose({
+      time: sim.elapsed,
+      ...stride,
+      weapon,
+      profile,
+      reload,
+      recoil: this.recoil,
+      dash: this.dash,
+      strike: sword ? this.strike : 0,
+      facingRight: this.facingRight,
+      stab: sword ? this.stabbing : 0,
+      hit: this.hitTilt,
+      block: player.blocking,
+      stains: this.effects.blood > 0 ? this.bloodSpots : 0,
+    })
+    this.trail.update(this.hero.rig.right, dt, sword && this.strike > 0.36 && this.strike < 0.9)
+    if (weapon !== 'katana') {
       const gun = this.hero.guns.get(weapon)!
-      const pose = gunProfiles[weapon]
-      this.hero.weapon.position.set(
-        pose.handX,
-        pose.handY - reloadPose * 0.12,
-        pose.handZ - this.recoil * pose.recoil * 0.4,
-      )
-      this.hero.weapon.rotation.set(
-        -pose.recoil * this.recoil - reloadPose * 0.25,
-        -reloadPose * 0.38,
-        reloadPose * 0.64,
-      )
+      const reloadPose = Math.sin(reload * Math.PI)
+      this.hero.rig.right.localToWorld(this.muzzle.set(0, 0.076, gunProfiles[weapon].length))
       const cycle =
         weapon === 'shotgun'
           ? Math.sin(Math.PI * Math.min(1, this.recoil * 1.14)) * 0.23
-          : this.recoil * (weapon === 'pistol' ? 0.09 : 0.035)
+          : this.recoil * (weapon === 'pistol' ? 0.055 : 0.035)
       gun.action.position.z = -cycle
-      gun.magazine.position.y = -reloadPose * (weapon === 'machineGun' ? 0.39 : 0.22)
+      gun.magazine.position.y = -reloadPose * (weapon === 'machineGun' ? 0.28 : 0.19)
       gun.magazine.position.z = -reloadPose * (weapon === 'rocket' ? 0.35 : 0.09)
       gun.magazine.rotation.z = reloadPose * 0.25
     }
@@ -1410,69 +1355,21 @@ export class Actors {
     this.guard.visible = player.blocking
     this.guard.rotation.y = this.yaw
     this.guard.position.set(player.x, 0.093, player.y)
-    for (let index = 0; index < this.hero.stains.length; index++) {
-      this.hero.stains[index].visible = this.effects.blood > 0 && index < this.bloodSpots
-    }
   }
 
   sync(sim: CombatSim, dt: number) {
     this.consume(sim)
-    this.hero.weapon.visible = true
-    this.tools.visible = false
     this.light.intensity *= Math.exp(-dt * 12)
-    this.stabbing = Math.max(0, this.stabbing - dt)
     this.animateHero(sim, dt)
-    if (this.stabbing > 0) {
-      this.hero.weapon.rotation.set(Math.PI * 0.5, 0, 0)
-      this.hero.weapon.position.set(0.24, 1.25, 1.1 * Math.sin(this.stabbing * 10))
-    }
     for (const mesh of this.batches) mesh.count = 0
 
     for (const enemy of sim.enemies) {
       if (!enemy.active) continue
       const kind = ENEMY_KINDS.indexOf(enemy.kind)
-      const pieces = this.enemyBatches[Math.max(0, kind)]
-      const size = Math.max(0.67, enemy.radius * (kind === 3 ? 1.78 : 1.91))
-      const wobble = Math.sin(sim.elapsed * 11 + enemy.id * 2.399)
-      const height =
-        enemy.z +
-        Math.abs(wobble) * 0.037 +
-        (enemy.statusElement === 'electric' && enemy.statusTime > 0 ? 0.09 * Math.sin(sim.elapsed * 59) : 0)
+      const size = foeSize(enemy)
       const heading = Math.atan2(sim.player.x - enemy.x, sim.player.y - enemy.y)
-      if (kind === 4) {
-        for (const side of [-1, 1]) {
-          const reach = side * (0.83 + 0.14 * wobble)
-          this.draw(
-            this.wings,
-            enemy.x + Math.cos(heading) * reach,
-            enemy.y - Math.sin(heading) * reach,
-            height + 0.98 + wobble * 0.51,
-            1.52,
-            0.092,
-            0.52,
-            heading + side * 0.37,
-            BLUE,
-            wobble,
-          )
-        }
-      }
-      this.color.copy(kind > 1 ? BONE : TERRACOTTA)
-      if (enemy.statusTime > 0) this.color.lerp(elementTint[enemy.statusElement], 0.31)
-      if (enemy.flash > 0) this.color.lerp(WHITE, 0.64)
-      const compression = enemy.flash > 0 ? 0.055 : 0
-      this.draw(
-        pieces[0],
-        enemy.x,
-        enemy.y,
-        height,
-        size * (1 + compression),
-        size * (1 + wobble * 0.025 - compression),
-        size,
-        heading,
-        this.color,
-      )
-      this.draw(pieces[1], enemy.x, enemy.y, height, size, size, size, heading)
-      this.draw(pieces[2], enemy.x, enemy.y, height, size, size, size, heading, this.enemyTints[Math.max(0, kind)])
+      this.foes.live(enemy, heading, sim.elapsed, dt)
+      if (enemy.statusTime > 0 && enemy.statusElement === 'electric') this.arcs(enemy, size, sim.tick)
       this.draw(this.shadows, enemy.x, enemy.y, 0.016, size * 0.64, 1, size * 0.57, heading)
       if (enemy.telegraph > 0) {
         const radius = Math.max(0.8, enemy.radius * 1.6) * (1 + 0.08 * Math.sin(sim.elapsed * 25))
@@ -1571,7 +1468,7 @@ export class Actors {
         this.draw(this.debris, goal.x, goal.y, 0.49, 0.95, 0.98, 0.85, 0.77, STONE)
         for (let i = 0; i < 5; i++) {
           this.draw(
-            this.impacts,
+            this.objectiveCores,
             goal.x + Math.sin(i * 1.25) * 0.37,
             goal.y + Math.cos(i * 1.25) * 0.37,
             0.78,
@@ -1634,49 +1531,16 @@ export class Actors {
     for (const body of this.fallen) {
       if (body.life <= 0) continue
       body.life -= dt
-      body.x += body.vx * dt
-      body.y += body.vy * dt
+      if (body.life <= 0) continue
+      // Integrate an exponentially slowing slide identically at different frame rates.
+      body.x += (body.vx * (1 - friction)) / 3.1
+      body.y += (body.vy * (1 - friction)) / 3.1
       body.vx *= friction
       body.vy *= friction
-      body.z = Math.max(0, body.z - 2.4 * dt)
       const age = 2.9 - body.life
-      const delay = body.pose === 'kneel' ? 0.44 : body.pose === 'shock' ? 0.29 : 0
-      if (body.pose === 'spin') body.heading += dt * 16 * Math.exp(-age * 3)
-      if (body.pose === 'shock' && age < 0.48) body.heading += Math.sin(age * 107) * 0.16
-      const progress = Math.max(0, Math.min(1, (age - delay) * 4.6))
-      const tilt = Math.PI * 0.48 * (1 - (1 - progress) ** 2)
-      const size = body.size * Math.max(0.01, Math.min(1, body.life * 2.6))
-      const tint = this.color.copy(body.kind > 1 ? STONE : TERRACOTTA).multiplyScalar(0.62)
-      const damaged = body.missing && this.effects.blood > 0 ? this.damagedBodies[body.kind]?.[body.missing] : null
-      this.draw(
-        damaged ?? this.enemyBatches[body.kind][0],
-        body.x,
-        body.y,
-        body.z + progress * 0.25 * size,
-        size,
-        size * (body.pose === 'crush' ? 0.19 : body.pose === 'kneel' && age < 0.44 ? 0.64 : 1),
-        size * (body.pose === 'crush' ? 0.42 : 1),
-        body.heading,
-        tint,
-        tilt,
-      )
-      if (body.pose === 'split' && this.effects.blood > 0) {
-        const half = this.damagedBodies[body.kind]?.upper
-        const reach = Math.min(age * 3, 1.14)
-        if (half)
-          this.draw(
-            half,
-            body.x + Math.cos(body.heading) * reach,
-            body.y - Math.sin(body.heading) * reach,
-            body.z + 0.16 + Math.max(0, age * (3.3 - age * 6)),
-            size,
-            size,
-            size,
-            body.heading - reach * 0.85,
-            tint,
-            -tilt,
-          )
-      }
+      this.foes.fallen(body, age, this.effects.blood > 0)
+      const size = body.size * Math.max(0, Math.min(1, body.life * 2.6))
+      this.draw(this.shadows, body.x, body.y, 0.015, size * 0.49, 1, size * 0.69, body.heading)
       if (
         !body.blood ||
         this.effects.blood <= 0 ||
@@ -1713,24 +1577,39 @@ export class Actors {
         mark.life = 0
         continue
       }
-      if (mark.blood && this.effects.blood <= 0) continue
-      const facing = Math.atan2(sim.player.x - target.x, sim.player.y - target.y)
-      const angle = facing + mark.angle
-      const reach = target.radius * (Math.abs(Math.sin(mark.angle)) > 0.72 ? 0.8 : 0.58)
-      const x = target.x + Math.sin(angle) * reach
-      const y = target.y + Math.cos(angle) * reach
+      if (mark.life <= 0) continue
+      const p = this.foes.contact(target, this.contactPoint.copy(mark.local))
+      const angle = Math.atan2(sim.player.x - target.x, sim.player.y - target.y) + mark.angle
       const scale = mark.scale * Math.min(1, mark.life * 2)
-      this.draw(
-        this.impacts,
-        x,
-        y,
-        target.z + mark.height,
-        scale,
-        scale * 1.12,
-        scale * 0.45,
-        angle,
-        mark.blood ? FLESH : SCORCH,
-      )
+      const width = mark.cut ? scale * 1.72 : scale
+      const height = mark.cut ? scale * 0.48 : scale
+      const rim = mark.blood && this.effects.blood > 0 ? FLESH : BRASS
+      this.draw(this.impacts, p.x, p.z, p.y, width, height, scale * 0.57, angle, rim)
+      this.draw(this.impacts, p.x, p.z, p.y + scale * 0.19, width * 0.77, height * 0.87, scale * 0.68, angle, SCORCH)
+    }
+  }
+
+  private arcs(enemy: Enemy, size: number, tick: number) {
+    // A flickering arc follows each electrified foe, even after the initial flash has faded.
+    const pulse = Math.floor(tick / 3) + enemy.id * 11
+    if (pulse % 5 > 2) return
+    const p = this.foes.contact(enemy, this.contactPoint.set(0, 1.14, 0))
+    let x = p.x,
+      y = p.z,
+      z = p.y + size * 0.69
+    this.color.copy(LIGHTNING).multiplyScalar(2.9 * Math.min(1, enemy.statusTime * 4))
+    const segments = this.effects.density < 0.8 ? 4 : 6
+    for (let i = 1; i <= segments; i++) {
+      const t = i / segments
+      const a = pulse * 1.9 + (i % 2 ? 0.7 : -0.5) + t * 2.1
+      const radius = Math.sin(Math.PI * t) * (i % 2 ? 0.72 : 0.45) * size
+      const nextX = p.x + Math.cos(a) * radius
+      const nextY = p.z + Math.sin(a) * radius
+      const nextZ = p.y + size * (0.69 - 1.46 * t)
+      this.drawLine(x, y, z, nextX, nextY, nextZ, 0.047 * size, this.color)
+      x = nextX
+      y = nextY
+      z = nextZ
     }
   }
 
@@ -1743,8 +1622,51 @@ export class Actors {
         continue
       }
       const lifetime = effect.life / effect.duration
-      if (effect.blood && this.effects.blood <= 0) continue
+      if (effect.blood && this.effects.blood <= 0) {
+        effect.active = false
+        continue
+      }
       switch (effect.type) {
+        case 'contact': {
+          const { x, y, z, rotation, scale } = effect
+          const cut = effect.dz > 0
+          const radius = scale * (1 - lifetime * 0.53)
+          const light = scale * lifetime
+          this.color.copy(effect.color).multiplyScalar(3.2 * lifetime)
+          this.draw(this.flares, x, y, z, light * 0.86, light * 0.95, light, rotation, this.color)
+          // A bright edge across the stroke followed by short rays that separate and fade.
+          this.draw(
+            this.sparks,
+            x,
+            y,
+            z,
+            light * 0.11,
+            light * 0.14,
+            light * (cut ? 1.53 : 0.78),
+            rotation + (cut ? 1.27 : 0),
+            WHITE,
+            0.26,
+          )
+          const rays = cut ? 4 : 5
+          for (let i = 0; i < rays; i++) {
+            const a = rotation + (i * TAU) / rays + 0.31
+            const dx = Math.sin(a) * radius,
+              dy = Math.cos(a) * radius
+            const dz = radius * (i % 2 ? 0.47 : 0.22)
+            const inset = 1 - lifetime * 0.96
+            this.drawLine(
+              x + dx * inset,
+              y + dy * inset,
+              z + dz * inset,
+              x + dx,
+              y + dy,
+              z + dz,
+              0.083 * light,
+              this.color,
+            )
+          }
+          break
+        }
         case 'debris': {
           if (effect.z > 0.11 || effect.dz > 0) {
             effect.x += effect.dx * dt
@@ -1768,39 +1690,59 @@ export class Actors {
           break
         }
         case 'spark': {
+          const g = effect.blood ? 15.6 : 9
           effect.x += effect.dx * dt
           effect.y += effect.dy * dt
-          effect.z += effect.dz * dt
-          effect.dz -= 9 * dt
+          effect.z += (effect.dz - 0.5 * g * dt) * dt
+          effect.dz -= g * dt
           if (effect.z <= 0.035 && effect.dz < 0) {
             if (effect.blood) {
               effect.type = 'stain'
               effect.duration = 7 + Math.random() * 5
               effect.life = effect.duration
-              effect.z = 0.027
+              effect.z = 0.027 + Math.random() * 0.006
+              effect.rotation = Math.atan2(effect.dx, effect.dy)
+              effect.scale *= 1.28
             } else {
               effect.active = false
             }
             break
           }
-          const size = effect.scale * (0.3 + lifetime * 0.7)
-          const direction = effect.blood ? Math.atan2(effect.dx, effect.dy) : effect.rotation
+          const size = effect.scale * (0.32 + lifetime * 0.68)
+          const horizontal = Math.hypot(effect.dx, effect.dy)
+          const direction = Math.atan2(effect.dx, effect.dy)
+          if (!effect.blood) {
+            const trail = Math.min(0.078 * lifetime, effect.duration - effect.life)
+            this.color.copy(effect.color).multiplyScalar(2.4 * lifetime)
+            this.drawLine(
+              effect.x,
+              effect.y,
+              effect.z,
+              effect.x - effect.dx * trail,
+              effect.y - effect.dy * trail,
+              effect.z - effect.dz * trail,
+              size * 0.62,
+              this.color,
+            )
+          }
           this.draw(
             effect.blood ? this.splatter : this.sparks,
             effect.x,
             effect.y,
             effect.z,
             size,
-            size * 0.78,
-            size * (effect.blood ? 2.2 : 1.5),
+            size * 0.82,
+            size * (effect.blood ? 1 + horizontal * 0.44 : 1.52),
             direction,
             effect.color,
+            -Math.atan2(effect.dz, horizontal),
           )
           break
         }
         case 'stain': {
-          const size = effect.scale * Math.min(1, lifetime * 3)
-          this.color.copy(effect.color).multiplyScalar(0.34 + lifetime * 0.32)
+          const spread = 1 - 0.46 * Math.exp(-19 * (effect.duration - effect.life))
+          const size = effect.scale * spread * Math.min(1, lifetime * 3)
+          this.color.copy(effect.color).multiplyScalar(0.18 + lifetime * 0.39)
           this.draw(this.stains, effect.x, effect.y, effect.z, size * 0.77, 1, size * 1.48, effect.rotation, this.color)
           break
         }
@@ -1837,18 +1779,21 @@ export class Actors {
           )
           break
         }
+        case 'muzzle':
         case 'flare': {
+          const anchored = effect.type === 'muzzle'
+          if (anchored && this.lastWeapon === 'katana') break
           const size = effect.scale * Math.min(1, lifetime * 1.8)
           this.color.copy(effect.color).multiplyScalar(lifetime * 2.4)
           this.draw(
             this.flares,
-            effect.x,
-            effect.y,
-            effect.z,
+            anchored ? this.muzzle.x : effect.x,
+            anchored ? this.muzzle.z : effect.y,
+            anchored ? this.muzzle.y : effect.z,
             size,
             size * 0.74,
             size * (1.45 + effect.dz),
-            effect.rotation,
+            anchored ? this.yaw + effect.rotation : effect.rotation,
             this.color,
           )
           break
@@ -1873,10 +1818,10 @@ export class Actors {
           break
         }
         case 'slash': {
-          const angle = effect.rotation + (0.32 - lifetime) * effect.dz * 1.7
-          const size = effect.scale * (1.12 - 0.44 * lifetime)
-          this.color.copy(effect.color).multiplyScalar(lifetime * 1.9)
-          this.draw(this.slashes, effect.x, effect.y, effect.z, size, 1, size, angle, this.color)
+          const angle = effect.rotation + (lifetime - 0.61) * effect.dz * 0.9
+          const size = effect.scale * (1.1 - 0.27 * lifetime)
+          this.color.copy(effect.color).multiplyScalar(lifetime * 1.58)
+          this.draw(this.slashes, effect.x, effect.y, effect.z, size, 1, size, angle, this.color, -0.084 * effect.dz)
           break
         }
         case 'aura': {
@@ -1902,17 +1847,29 @@ export class Actors {
             effect.rotation + lifetime * 3,
             effect.color,
           )
-          this.color.copy(effect.color).multiplyScalar(1.72)
-          this.drawLine(
-            effect.x + offset,
-            effect.y - offset,
-            height,
-            effect.x + offset + 1.15,
-            effect.y - offset - 1.15,
-            height + 3.3,
-            size * 0.58,
-            this.color,
-          )
+          const x = effect.x + offset,
+            y = effect.y - offset
+          this.draw(this.flares, x, y, height, size * 1.5, size * 1.7, size * 1.5, 0, GOLD)
+          // Converging strands follow the same diagonal as the falling rock.
+          const strands = this.effects.density < 0.8 ? 3 : 6
+          for (let i = 0; i < strands; i++) {
+            const a = (i * TAU) / strands + lifetime * 2.8
+            const r = i ? size * 0.64 : 0
+            const dx = Math.sin(a) * r,
+              dy = Math.cos(a) * r
+            const reach = i ? 0.87 + 0.45 * Math.sin(i * 3.8) : 1.65
+            this.color.copy(i % 2 ? effect.color : GOLD).multiplyScalar(i ? 1.8 : 3.2)
+            this.drawLine(
+              x + dx,
+              y + dy,
+              height,
+              x + dx * 1.2 + reach,
+              y + dy * 1.2 - reach,
+              height + reach * 2.27,
+              size * (i ? 0.135 : 0.49),
+              this.color,
+            )
+          }
           break
         }
         case 'waterfall': {

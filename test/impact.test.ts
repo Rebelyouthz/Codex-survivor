@@ -1,0 +1,184 @@
+import { strict as assert } from 'node:assert'
+import { test } from 'node:test'
+import * as THREE from 'three'
+import { Actors } from '../src/actors.ts'
+import { CombatSim, type CombatEvent } from '../src/combat.ts'
+import { BladeTrail, crescentGeometry } from '../src/impact.ts'
+
+const frame = 1 / 60
+const idle = { moveX: 0, moveY: 0, aimX: 1, aimY: 0, attack: false }
+
+function batch(scene: THREE.Scene, name: string) {
+  const mesh = scene.getObjectByName(name)
+  assert.ok(mesh instanceof THREE.InstancedMesh, name)
+  return mesh
+}
+
+function position(mesh: THREE.InstancedMesh) {
+  const matrix = new THREE.Matrix4()
+  mesh.getMatrixAt(0, matrix)
+  return new THREE.Vector3().setFromMatrixPosition(matrix)
+}
+
+test('slash opens forward and its fading trail keeps past hand poses in world space', () => {
+  const crescent = crescentGeometry()
+  crescent.computeBoundingBox()
+  assert.ok(crescent.boundingBox!.min.z > 0)
+  crescent.dispose()
+  const trail = new BladeTrail()
+  const hero = new THREE.Group()
+  const hand = new THREE.Group()
+  hero.add(hand)
+  hero.rotation.y = Math.PI / 2
+  hand.position.y = 1.2
+  trail.update(hand, frame, true)
+  hero.position.x = 2
+  trail.update(hand, frame, true)
+  const points = trail.mesh.geometry.getAttribute('position')
+  assert.equal(trail.mesh.visible, true)
+  assert.ok(Math.abs(points.getX(1) - 3.36) < 0.001)
+  assert.ok(Math.abs(points.getX(3) - 1.36) < 0.001)
+  trail.update(hand, 0, false)
+  assert.equal(trail.mesh.visible, true)
+  trail.update(hand, 0.2, false)
+  assert.equal(trail.mesh.visible, false)
+  trail.dispose()
+})
+
+test('inventory and tools follow the hand through exploration, work and combat', () => {
+  const scene = new THREE.Scene()
+  const actors = new Actors(scene)
+  const equipment = scene.getObjectByName('Liv · equipment')!
+  const tools = scene.getObjectByName('Liv · tools')!
+  assert.ok(equipment.parent && equipment.parent === tools.parent)
+  actors.explore(2, 1, 0, 0, -1, false)
+  assert.equal(equipment.visible, false)
+  actors.explore(2, 1, 0.1, 0, -1, true)
+  assert.equal(equipment.visible, true)
+  assert.equal(equipment.getObjectByName('katana')!.visible, true)
+  for (const name of ['hammer', 'axe', 'pick'] as const) {
+    actors.work(name, 0, 0.3)
+    assert.equal(equipment.visible, false)
+    assert.equal(tools.visible, true)
+    assert.deepEqual(
+      tools.children.filter((child) => child.visible).map((child) => child.name),
+      [name],
+    )
+  }
+  for (const weapon of ['smg', 'rifle', 'katana'] as const) {
+    actors.clear()
+    const sim = new CombatSim({ primary: weapon })
+    sim.step({ ...idle, attack: true })
+    actors.sync(sim, frame)
+    assert.equal(tools.visible, false)
+    assert.equal(equipment.visible, true)
+    assert.deepEqual(
+      equipment.children.filter((child) => child.visible).map((child) => child.name),
+      [weapon],
+    )
+    if (weapon === 'katana') {
+      assert.equal(batch(scene, 'Slash').count, 1)
+      for (let i = 0; i < 4; i++) {
+        sim.step(idle)
+        actors.sync(sim, frame)
+      }
+      assert.equal(scene.getObjectByName('Liv · blade trail')!.visible, true)
+    } else assert.ok(batch(scene, 'Impact light').count > 0)
+  }
+  actors.dispose()
+  assert.equal(scene.children.length, 0)
+})
+
+function setupHit() {
+  const scene = new THREE.Scene()
+  const actors = new Actors(scene)
+  const sim = new CombatSim({ autoPowers: { aura: 0 } })
+  sim.step(idle)
+  const enemy = sim.enemies.find((e) => e.active)!
+  Object.assign(enemy, { x: 2, y: 0, kind: 'grunt', z: 0 })
+  const hit: CombatEvent = {
+    type: 'hit',
+    enemyKind: 'grunt',
+    weapon: 'pistol',
+    element: 'physical',
+    zone: 'core',
+    power: 11,
+    targetId: enemy.id,
+    targetGeneration: enemy.generation,
+    x: 1.7,
+    y: 0,
+    z: 0.9,
+    dx: 1,
+    dy: 0,
+  }
+  sim.events.length = 0
+  sim.events.push(hit)
+  return { scene, sim, actors, enemy, hit }
+}
+
+test('a contact mark follows its animated target, freezes on pause and clears on slot reuse', () => {
+  const { scene, sim, actors, enemy } = setupHit()
+  actors.consume(sim)
+  actors.sync(sim, frame)
+  const marks = batch(scene, 'Contact marks')
+  const count = marks.count
+  assert.ok(count > 0)
+  const initial = position(marks)
+  actors.sync(sim, 0)
+  assert.equal(marks.count, count)
+  assert.ok(position(marks).distanceTo(initial) < 0.001)
+  enemy.x += 2
+  actors.sync(sim, frame)
+  assert.ok(position(marks).x - initial.x > 1.5)
+  enemy.generation++
+  actors.sync(sim, frame)
+  assert.equal(marks.count, 0)
+  actors.dispose()
+})
+
+test('directional droplets settle and respect blood visibility without hiding hit feedback', () => {
+  for (const blood of [0, 1]) {
+    const { scene, sim, actors } = setupHit()
+    actors.effects.blood = blood
+    actors.sync(sim, frame)
+    const drops = batch(scene, 'Splatter')
+    const ground = batch(scene, 'Ground marks')
+    assert.ok(batch(scene, 'Impact light').count > 0)
+    assert.ok(batch(scene, 'Light streaks').count > 0)
+    assert.equal(drops.count > 0, !!blood)
+    if (blood) {
+      const firstX = position(drops).x
+      actors.sync(sim, frame)
+      assert.ok(position(drops).x > firstX)
+    }
+    for (let i = 0; i < 60; i++) actors.sync(sim, frame)
+    assert.equal(drops.count, 0)
+    assert.equal(ground.count > 0, !!blood)
+    actors.effects.blood = 0
+    actors.sync(sim, 0)
+    assert.equal(ground.count, 0)
+    actors.dispose()
+  }
+})
+
+test('electric kills retain bounded geometry, stop replaying and clear on a new run', () => {
+  const { scene, sim, actors, enemy, hit } = setupHit()
+  hit.element = 'electric'
+  sim.events.push({ ...hit, type: 'kill', x: enemy.x, y: enemy.y, z: 0.7 })
+  enemy.active = false
+  actors.sync(sim, frame)
+  assert.ok(batch(scene, 'Light streaks').count > 0)
+  assert.ok(batch(scene, 'Ground marks').count > 0)
+  for (let i = 0; i < 94; i++) actors.sync(sim, 1 / 30)
+  assert.equal(batch(scene, 'Impact light').count, 0)
+  scene.traverse((node) => {
+    if (!(node instanceof THREE.InstancedMesh)) return
+    assert.ok(node.count <= node.instanceMatrix.count)
+    assert.ok(node.instanceMatrix.array.subarray(0, node.count * 16).every(Number.isFinite))
+  })
+  actors.clear()
+  scene.traverse((node) => {
+    if (node instanceof THREE.InstancedMesh) assert.equal(node.count, 0)
+  })
+  actors.dispose()
+})

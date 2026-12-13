@@ -1,0 +1,1158 @@
+import * as THREE from 'three'
+import type { WeaponId } from './combat.ts'
+
+export interface LivPose {
+  time: number
+  /** One full running cycle, in radians. Movement direction is local to root. */
+  gait?: number
+  move?: number
+  strafe?: number
+  forward?: number
+  turn?: number
+  weapon?: WeaponId
+  profile?: { handX: number; handY: number; handZ: number; recoil: number }
+  /** Strike, stab, recoil and dash decay from 1 to 0. Reload and tool advance from 0 to 1. */
+  strike?: number
+  facingRight?: boolean
+  stab?: number
+  recoil?: number
+  reload?: number
+  dash?: number
+  hit?: number
+  block?: boolean
+  tool?: number
+  stains?: number
+}
+
+const { sin, cos, PI } = Math
+const { clamp, lerp, smoothstep } = THREE.MathUtils
+const down = new THREE.Vector3(0, -1, 0)
+const thigh = 455
+const arm = 332
+
+// Pattern dimensions in mm. Each section specifies height, two radii, centre
+// offset and the rise of the hem at the side and front respectively.
+type Section = [number, number, number, number?, number?, number?, number?]
+type Finish = number | [color: number, metalness: number, emission?: number]
+type Skin = THREE.Bone | THREE.Bone[]
+const weave = 0x171d24
+const seam = 0x0b1118
+const graphite: Finish = [0x33404c, 0.36, 0.044]
+const enamel: Finish = [0x54636e, 0.48, 0.049]
+const steel: Finish = [0xb2c5bd, 0.62]
+const copper: Finish = [0xd48a4a, 0.53]
+const leather = 0x583a30
+const turquoise: Finish = [0x18ffdb, 0.08, 1.24]
+const jade: Finish = [0x158982, 0.35, 0.22]
+const ember: Finish = [0xec491d, 0, 0.13]
+const saffron: Finish = [0xff922c, 0, 0.26]
+const oxblood = 0x8c2119
+const hair: Finish = [0x291e1f, 0.07, 0.04]
+const strand: Finish = [0x50302a, 0.05, 0.05]
+const skin: Finish = [0xe19a73, 0.03, 0.22]
+
+/** Bake all tailored surfaces into one indexed, vertex-coloured skin. */
+class Pattern {
+  bones: THREE.Bone[] = []
+  private vertices: number[] = []
+  private indices: number[] = []
+  private colors: number[] = []
+  private finish: number[] = []
+  private joints: number[] = []
+  private weights: number[] = []
+
+  bone(name: string, y = 0) {
+    const bone = new THREE.Bone()
+    bone.name = name
+    bone.position.y = y / 1000
+    this.bones.push(bone)
+    return bone
+  }
+
+  chain(name: string, links: number, step: number) {
+    return Array.from({ length: links + 1 }, (_, i) => this.bone(name + (i === links ? 'Tip' : i), -step * i))
+  }
+
+  // Closed elliptical panels or partial wraps, with optional squared-off sides.
+  loft(owner: Skin, paint: Finish, rows: Section[], count = 12, from = -PI, to = PI, power = 1) {
+    const [hex, metalness, glow = 0] = typeof paint === 'number' ? [paint, 0.04] : paint
+    const color = new THREE.Color(hex)
+    const closed = to - from >= 2 * PI
+    const width = closed ? count : count + 1
+    const ascending = rows[0][0] < rows[rows.length - 1][0]
+    const first = this.vertices.length / 3
+    for (let i = 0; i < rows.length; i++) {
+      const [y, rx, rz, x = 0, z = 0, riseX = 0, riseZ = 0] = rows[ascending ? i : rows.length - 1 - i]
+      let a: THREE.Bone,
+        b: THREE.Bone,
+        weight = 0
+      if (Array.isArray(owner)) {
+        const step = -owner[1].position.y * 1000
+        // Limb sleeves bend only around the elbow or knee. Hair and cloth
+        // distribute the bend over each link instead.
+        const position =
+          owner.length === 2 ? smoothstep(-y, step - 50, step + 50) : clamp(-y / step, 0, owner.length - 1)
+        const link = Math.min(owner.length - 2, Math.floor(position))
+        a = owner[link]
+        b = owner[link + 1]
+        weight = position - link
+      } else a = b = owner
+      const ia = this.bones.indexOf(a),
+        ib = this.bones.indexOf(b)
+      for (let j = 0; j < width; j++) {
+        const angle = lerp(from, to, j / count)
+        const u = Math.sign(sin(angle)) * Math.abs(sin(angle)) ** power
+        const v = Math.sign(cos(angle)) * Math.abs(cos(angle)) ** power
+        this.vertices.push((x + u * rx) / 1000, (y + u * riseX + v * riseZ) / 1000, (z + v * rz) / 1000)
+        this.colors.push(color.r, color.g, color.b)
+        this.finish.push(metalness, glow)
+        this.joints.push(ia, ib, 0, 0)
+        this.weights.push(1 - weight, weight, 0, 0)
+        if (!i || j >= count) continue
+        const p = first + (i - 1) * width + j
+        const q = first + (i - 1) * width + ((j + 1) % width)
+        this.indices.push(p, q, p + width, q, q + width, p + width)
+      }
+    }
+    if (closed) {
+      const last = first + width * (rows.length - 1)
+      for (let j = 1; j < count - 1; j++)
+        this.indices.push(first, first + j + 1, first + j, last, last + j, last + j + 1)
+    }
+  }
+
+  // Bevelled metalwork, buckles and insets.
+  pad(owner: Skin, paint: Finish, x: number, y: number, z: number, w: number, h: number, d: number, tilt = 0) {
+    this.loft(
+      owner,
+      paint,
+      [
+        [y - h, w * 0.82, d * 0.8, x, z, tilt],
+        [y - h * 0.67, w, d, x, z, tilt],
+        [y + h * 0.67, w, d, x, z, tilt],
+        [y + h, w * 0.82, d * 0.8, x, z, tilt],
+      ],
+      8,
+      -PI,
+      PI,
+      0.53,
+    )
+  }
+
+  sew() {
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.vertices, 3))
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3))
+    geometry.setAttribute('finish', new THREE.Float32BufferAttribute(this.finish, 2))
+    geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.joints, 4))
+    geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.weights, 4))
+    geometry.setIndex(this.indices)
+    geometry.computeVertexNormals()
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.79 })
+    // Vary surface finish within one draw. A fine cold rim separates Liv's
+    // black silhouette from the night scenes even without a bloom pass.
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader =
+        'attribute vec2 finish; varying vec2 vFinish;\n' +
+        shader.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n vFinish = finish;')
+      shader.fragmentShader =
+        'varying vec2 vFinish;\n' +
+        shader.fragmentShader.replace(
+          '#include <emissivemap_fragment>',
+          `
+          metalnessFactor = vFinish.x;
+          roughnessFactor -= 0.66 * vFinish.x;
+          float rim = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
+          totalEmissiveRadiance += diffuseColor.rgb * vFinish.y + vec3(0.055,0.14,0.16) * rim * rim * rim;
+        `,
+        )
+    }
+    const mesh = new THREE.SkinnedMesh(geometry, material)
+    mesh.add(...this.bones)
+    mesh.bind(new THREE.Skeleton(this.bones))
+    mesh.castShadow = true
+    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.55)
+    return mesh
+  }
+}
+
+function suit(p: Pattern, hips: THREE.Bone, chest: THREE.Bone) {
+  p.loft(
+    hips,
+    weave,
+    [
+      [-105, 78, 55],
+      [-76, 158, 100, 0, -12],
+      [-34, 196, 128, 0, -17],
+      [32, 194, 129, 0, -10],
+      [108, 163, 102],
+      [128, 146, 98],
+    ],
+    20,
+  )
+  p.loft(
+    hips,
+    leather,
+    [
+      [41, 198, 139, 0, -9, 21],
+      [89, 182, 120, 0, -6, 21],
+    ],
+    20,
+  )
+  p.loft(
+    hips,
+    seam,
+    [
+      [47, 200, 141, 0, -9, 21],
+      [78, 191, 131, 0, -6, 21],
+    ],
+    20,
+  )
+  p.pad(hips, copper, 0, 65, 132, 47, 29, 10, 5)
+  p.pad(hips, seam, 0, 65, 141, 35, 19, 8, 4)
+  p.pad(hips, turquoise, 0, 65, 150, 21, 6, 3, 3)
+  for (const s of [-1, 1]) {
+    p.pad(hips, graphite, s * 156, 63 + s * 16, -58, 56, 57, 57)
+    p.pad(hips, leather, s * 161, 82 + s * 16, -56, 58, 20, 61)
+    p.pad(hips, steel, s * 170, 64 + s * 16, -113, 12, 12, 5)
+    p.pad(hips, copper, s * 104, 59 + s * 10, 106, 9, 26, 13)
+  }
+
+  // Chest pivot at the waist. The cuirass has a curved ribcage, underarm
+  // cutaways, a floating sternum piece and overlapping abdominal lames.
+  p.loft(
+    chest,
+    weave,
+    [
+      [-47, 161, 105],
+      [28, 149, 101],
+      [79, 139, 99],
+      [153, 158, 111],
+      [226, 178, 126, 0, 6],
+      [285, 193, 145, 0, 13],
+      [338, 206, 132, 0, 4],
+      [381, 208, 114, 0, -2],
+      [406, 179, 91],
+      [438, 83, 67],
+    ],
+    20,
+  )
+  for (let i = 0; i < 3; i++) {
+    const width = [120, 124, 138][i],
+      y = 38 + i * 57,
+      depth = 102 + i * 7
+    p.loft(
+      chest,
+      graphite,
+      [
+        [y - 11, width - 18, depth, 0, 3, 0, -24],
+        [y, width, depth + 5, 0, 4, 0, -27],
+        [y + 63, width + 9, depth + 8, 0, 2, 0, -29],
+      ],
+      10,
+      -1.25,
+      1.25,
+    )
+  }
+  p.loft(
+    chest,
+    graphite,
+    [
+      [218, 172, 142, 0, 9, 0, -37],
+      [250, 184, 146, 0, 15, 0, -19],
+      [280, 188, 152, 0, 17],
+      [325, 202, 145, 0, 6],
+      [382, 207, 116],
+    ],
+    20,
+    -1.43,
+    1.43,
+  )
+  for (const s of [-1, 1]) {
+    p.loft(chest, enamel, [
+      [246, 10, 10, s * 35, 160, s * 8],
+      [295, 59, 22, s * 84, 132, s * 35],
+      [358, 66, 27, s * 108, 96, s * 23],
+      [397, 45, 28, s * 136, 70],
+    ])
+    p.pad(chest, jade, s * 110, 341, 124, 48, 8, 8, 15 * s)
+    p.pad(chest, turquoise, s * 93, 337, 134, 29, 5, 6, 9 * s)
+    p.pad(chest, enamel, s * 113, 302, -84, 50, 93, 31)
+  }
+  // The asymmetrical sling runs from the hip over the opposite shoulder.
+  p.loft(
+    chest,
+    leather,
+    [
+      [0, 23, 8, 126, 70],
+      [76, 24, 8, 73, 100],
+      [150, 25, 8, 18, 123],
+      [222, 25, 9, -34, 159],
+      [278, 25, 10, -73, 162],
+      [353, 28, 12, -121, 119],
+      [402, 27, 24, -152, 64],
+    ],
+    8,
+  )
+  p.pad(chest, copper, -42, 231, 169, 31, 29, 8, 18)
+  p.pad(chest, seam, -42, 231, 176, 21, 19, 5, 12)
+  // Recessed chronometer set into a spine-length plate.
+  p.loft(chest, seam, [
+    [46, 34, 19, 0, -98],
+    [228, 81, 48, 0, -116],
+    [382, 100, 48, 0, -110],
+  ])
+  p.pad(chest, jade, 0, 150, -147, 9, 59, 12)
+  for (let i = 0; i < 3; i++) p.pad(chest, turquoise, 0, 115 + i * 38, -160, 6, 12, 5)
+  for (const [radius, paint, depth] of [
+    [96, copper, 156],
+    [84, graphite, 165],
+    [69, turquoise, 174],
+    [56, seam, 179],
+    [33, jade, 186],
+    [22, turquoise, 191],
+  ] as const) {
+    p.loft(
+      chest,
+      paint,
+      Array.from({ length: 15 }, (_, i): Section => {
+        const a = PI * (i / 14 - 0.5)
+        return [295 + radius * sin(a), Math.max(1, radius * cos(a)), 7, 0, -depth]
+      }),
+      8,
+    )
+  }
+  p.loft(
+    chest,
+    weave,
+    [
+      [390, 78, 72],
+      [530, 69, 64],
+    ],
+    14,
+  )
+
+  // Folded, windblown neck wrap, pinned on one side.
+  p.loft(
+    chest,
+    oxblood,
+    [
+      [365, 140, 125, 0, -8, 26, -23],
+      [417, 157, 135],
+      [491, 120, 115],
+    ],
+    20,
+  )
+  p.loft(
+    chest,
+    ember,
+    [
+      [371, 145, 137, 0, 0, -21, -21],
+      [392, 166, 153, 0, 0, -37, -13],
+      [414, 177, 152, -3, -3, -43, -5],
+      [440, 152, 141, -6, -6, -29],
+    ],
+    20,
+  )
+  p.loft(
+    chest,
+    0xc23411,
+    [
+      [406, 172, 149, -2, 0, -21, -13],
+      [411, 174, 155, -3, -2, -24, -10],
+      [422, 158, 148, -7, 0, -20],
+    ],
+    20,
+  )
+  p.loft(
+    chest,
+    saffron,
+    [
+      [404, 159, 144, -8, -9, 41, -21],
+      [422, 169, 160, -9, -6, 40, -26],
+      [451, 154, 154, -7, -5, 28, -20],
+      [471, 135, 134, -3, -1, 23, -12],
+    ],
+    20,
+  )
+  p.loft(
+    chest,
+    ember,
+    [
+      [432, 166, 155, -7, -4, 33, -22],
+      [449, 159, 157, -6, -3, 30, -23],
+      [480, 135, 140, -3, -2, 22, -9],
+      [489, 112, 113, -1, 1, 20, -8],
+    ],
+    20,
+  )
+  p.loft(
+    chest,
+    saffron,
+    [
+      [478, 137, 140, -3, -2, 22, -10],
+      [486, 133, 138, -3, -2, 22, -10],
+      [488, 116, 113, -2, 0, 17, -8],
+    ],
+    20,
+  )
+  p.pad(chest, copper, -147, 419, -77, 42, 41, 28)
+  p.pad(chest, turquoise, -168, 433, -83, 19, 21, 23)
+}
+
+function portrait(p: Pattern, head: THREE.Bone) {
+  // Jaw, cheekbones, brow and bridge. Leave the lower face exposed.
+  p.loft(
+    head,
+    skin,
+    [
+      [-142, 23, 35, 0, 62],
+      [-131, 47, 66, 0, 43],
+      [-108, 72, 91, 0, 20],
+      [-81, 87, 108, 0, 9],
+      [-37, 104, 118, 0, 2],
+      [14, 105, 117, 0, -2],
+      [77, 97, 105, 0, -8],
+      [112, 82, 88, 0, -9],
+    ],
+    20,
+    -PI,
+    PI,
+    0.9,
+  )
+  p.loft(
+    head,
+    skin,
+    [
+      [-69, 8, 8, 0, 118],
+      [-61, 17, 15, 0, 124],
+      [-53, 12, 14, 0, 127],
+      [-5, 9, 6, 0, 117],
+    ],
+    10,
+  )
+  p.loft(
+    head,
+    [0x9b443b, 0.04, 0.18],
+    [
+      [-98, 10, 5, 0, 111],
+      [-91, 27, 6, 0, 113],
+      [-87, 16, 5, 0, 113],
+    ],
+    10,
+  )
+  p.loft(
+    head,
+    hair,
+    [
+      [-105, 64, 49, 0, -55, 0, 29],
+      [-39, 106, 92, 0, -45, 0, 71],
+      [20, 117, 129, 0, -24, 21, 58],
+      [88, 110, 125, 0, -23, 13, 26],
+      [132, 85, 96, 0, -30],
+      [155, 44, 49, 0, -34],
+      [160, 12, 19, 0, -43],
+    ],
+    20,
+  )
+  // Follow each lock over the crown, rotating the cross-section with
+  // the tangent. The asymmetric part leaves a few loose wisps at the temples.
+  type XYZ = [number, number, number]
+  function sweep(origin: XYZ, top: XYZ, width: number, paint: Finish) {
+    const path = new THREE.CubicBezierCurve3(
+      new THREE.Vector3(...origin),
+      new THREE.Vector3(...top),
+      new THREE.Vector3(top[0] * 0.68, 166, -95),
+      new THREE.Vector3(0, 126, -151),
+    )
+    const rows: Section[] = []
+    for (let i = 0; i <= 14; i++) {
+      const t = i / 14
+      const a = path.getPoint(t),
+        tangent = path.getTangent(t)
+      const r = width * (0.03 + Math.min(1, t * 6) * (1 - 0.65 * t ** 2))
+      rows.push([a.y, r, r * 0.68 * tangent.y, a.x, a.z, 0, -r * 0.68 * tangent.z])
+    }
+    p.loft(head, paint, rows, 8)
+  }
+  sweep([-95, -43, 74], [-91, 145, 79], 29, hair)
+  sweep([-94, 29, 75], [-58, 173, 124], 33, hair)
+  sweep([-47, 57, 98], [9, 188, 118], 30, strand)
+  sweep([17, 74, 105], [45, 164, 109], 30, hair)
+  sweep([99, -42, 69], [106, 144, 81], 25, hair)
+  sweep([76, 29, 87], [58, 159, 110], 23, hair)
+  sweep([-84, -56, 95], [-117, 139, 86], 7, strand)
+  sweep([-64, 23, 105], [-69, 175, 116], 5, strand)
+  for (const s of [-1, 1]) {
+    p.loft(
+      head,
+      hair,
+      [
+        [-91 - 25 * s, 1, 2, s * 83, 87],
+        [-24, 9, 15, s * 103, 70],
+        [46, 18, 19, s * 95, 55],
+        [87, 13, 23, s * 80, 52],
+      ],
+      8,
+    )
+    p.pad(head, graphite, s * 111, -24, -2, 22, 50, 40)
+    p.pad(head, copper, s * 128, -21, 1, 9, 35, 29)
+    p.pad(head, turquoise, s * 137, -20, 5, 6, 21, 18)
+  }
+  p.loft(head, hair, [
+    [69, 33, 39, 0, -129],
+    [120, 55, 58, 0, -139],
+    [164, 37, 31, 0, -139],
+  ])
+  p.loft(head, copper, [
+    [111, 54, 53, 0, -155],
+    [149, 54, 56, 0, -148],
+  ])
+  p.loft(head, turquoise, [
+    [122, 56, 56, 0, -156],
+    [139, 55, 57, 0, -154],
+  ])
+  // The lens curves around both temples and has a sharp illuminated brow.
+  p.loft(
+    head,
+    seam,
+    [
+      [-16, 111, 122, 0, 0, 0, -26],
+      [-9, 119, 137, 0, 0, 0, -28],
+      [27, 119, 133, 0, 0, 0, -18],
+      [39, 108, 117, 0, 0, 0, -18],
+    ],
+    24,
+    -1.6,
+    1.6,
+  )
+  p.loft(
+    head,
+    jade,
+    [
+      [-9, 120, 139, 0, 0, 0, -20],
+      [24, 120, 134, 0, 0, 0, -16],
+    ],
+    24,
+    -1.32,
+    1.32,
+  )
+  p.loft(
+    head,
+    turquoise,
+    [
+      [8, 121, 141, 0, 0, 0, -24],
+      [21, 121, 138, 0, 0, 0, -19],
+    ],
+    24,
+    -1.44,
+    1.44,
+  )
+}
+
+function limbs(p: Pattern, s: number) {
+  const name = s > 0 ? 'right' : 'left'
+  const upper = p.bone(name + 'Arm')
+  const lower = p.bone(name + 'Forearm', -arm)
+  const hand = p.bone(name + 'Hand')
+  const hip = p.bone(name + 'Thigh')
+  const shin = p.bone(name + 'Shin', -thigh)
+  const foot = p.bone(name + 'Foot')
+  p.loft([upper, lower], weave, [
+    [60, 32, 36],
+    [33, 61, 70],
+    [-26, 72, 79],
+    [-103, 58, 69],
+    [-157, 56, 66],
+    [-228, 50, 60],
+    [-291, 45, 50],
+    [-322, 44, 48],
+    [-349, 43, 48],
+    [-389, 54, 57],
+    [-446, 53, 55],
+    [-530, 39, 44],
+    [-612, 35, 38],
+    [-648, 32, 31],
+  ])
+  // Floating pauldrons follow the upper arms. The left one echoes the clock dial.
+  p.loft(
+    upper,
+    graphite,
+    [
+      [-107, 60, 74, s * 10, 0, -18 * s],
+      [-78, 70, 87, s * 8, 0, -22 * s],
+      [-8, 78, 96, s * 3],
+      [48, 65, 75],
+      [68, 34, 41],
+    ],
+    14,
+  )
+  p.loft(
+    upper,
+    s < 0 ? enamel : graphite,
+    [
+      [-44, 80, 96, s * 3, 0, -31 * s],
+      [-12, 84, 99, s * 3, 0, -28 * s],
+      [42, 72, 84, 0, 0, -16 * s],
+      [72, 39, 52],
+    ],
+    14,
+  )
+  p.loft(
+    upper,
+    s < 0 ? copper : steel,
+    [
+      [-42, 82, 98, s * 3, 0, -30 * s],
+      [-33, 84, 99, s * 3, 0, -30 * s],
+    ],
+    14,
+  )
+  p.loft(
+    upper,
+    s < 0 ? turquoise : jade,
+    [
+      [-19, 86, 101, s * 3, 0, -29 * s],
+      [-2, 86, 101, s * 3, 0, -29 * s],
+    ],
+    9,
+    s * 1.35 - 1.31,
+    s * 1.35 + 1.31,
+  )
+  p.loft(upper, seam, [
+    [-163, 59, 70],
+    [-194, 56, 66],
+  ])
+  p.loft(upper, s < 0 ? ember : graphite, [
+    [-167, 60, 71],
+    [-181, 59, 69],
+  ])
+  p.loft(lower, graphite, [
+    [-370, 48, 54, 0, 0, 18 * s],
+    [-402, 62, 67],
+    [-489, 55, 56],
+    [-566, 43, 48],
+    [-589, 40, 43],
+  ])
+  p.loft(
+    lower,
+    enamel,
+    [
+      [-391, 58, 62, 0, 0, 21 * s],
+      [-423, 66, 69],
+      [-507, 56, 57, 0, 0, -13 * s],
+    ],
+    10,
+    s * 1.48 - 1.31,
+    s * 1.48 + 1.31,
+  )
+  for (const offset of [0, 27])
+    p.loft(lower, offset ? copper : turquoise, [
+      [-535 - offset, 52, 55],
+      [-551 - offset, 50, 53],
+    ])
+  if (s < 0) {
+    p.pad(lower, copper, -52, -450, 8, 25, 67, 49)
+    p.pad(lower, jade, -72, -450, 8, 10, 53, 36)
+    p.pad(lower, turquoise, -81, -450, 8, 5, 36, 24)
+  }
+  p.loft(
+    hand,
+    seam,
+    [
+      [-62, 28, 40],
+      [-39, 48, 57],
+      [29, 49, 58],
+      [58, 30, 42],
+    ],
+    10,
+  )
+  for (let i = 0; i < 3; i++) p.pad(hand, graphite, s * 22, -32 + i * 23, 19, 25, 10, 39)
+  p.pad(hand, weave, -s * 36, 21, 24, 21, 22, 43)
+
+  p.loft(
+    [hip, shin],
+    weave,
+    [
+      [48, 77, 96],
+      [-32, 104, 120, 0, -6],
+      [-125, 101, 114],
+      [-202, 91, 106, 0, 6],
+      [-320, 71, 79, 0, 9],
+      [-403, 59, 66],
+      [-444, 61, 66],
+      [-473, 56, 61],
+      [-522, 61, 69],
+      [-602, 69, 82, 0, -10],
+      [-657, 64, 77, 0, -15],
+      [-771, 46, 52, 0, -8],
+      [-872, 43, 51],
+    ],
+    14,
+  )
+  p.loft(
+    hip,
+    graphite,
+    [
+      [-58, 107, 125, 0, -4],
+      [-196, 96, 112, 0, 4, 39 * s],
+      [-318, 73, 82, 0, 8, 21 * s],
+      [-365, 66, 75, 0, 3, 5 * s],
+    ],
+    9,
+    s * 1.43 - 0.79,
+    s * 1.43 + 0.79,
+  )
+  p.loft(
+    hip,
+    jade,
+    [
+      [-62, 109, 127],
+      [-200, 99, 115],
+      [-313, 77, 89],
+    ],
+    4,
+    s * 0.78 - 0.09,
+    s * 0.78 + 0.09,
+  )
+  p.loft(hip, seam, [
+    [-149, 105, 120, 0, 4, 20 * s],
+    [-190, 101, 117, 0, 5, 20 * s],
+  ])
+  if (s > 0) {
+    p.pad(hip, leather, 92, -171, -6, 36, 73, 65)
+    p.pad(hip, graphite, 110, -144, -6, 23, 38, 67)
+    p.pad(hip, copper, 133, -164, -9, 7, 17, 17)
+  }
+  p.loft(shin, graphite, [
+    [-397, 44, 25, 0, 58],
+    [-433, 62, 43, 0, 45],
+    [-486, 57, 36, 0, 47],
+    [-532, 32, 23, 0, 50],
+  ])
+  p.pad(shin, enamel, 0, -455, 80, 39, 39, 10, 8 * s)
+  p.pad(shin, turquoise, 0, -438, 91, 25, 5, 3, 6 * s)
+  p.loft(shin, seam, [
+    [-598, 73, 85, 0, -11, 0, 41],
+    [-649, 70, 82, 0, -13],
+    [-744, 58, 66, 0, -7],
+    [-821, 51, 58],
+    [-904, 57, 58],
+  ])
+  p.loft(
+    shin,
+    graphite,
+    [
+      [-558, 57, 58, 0, 16, 0, 23],
+      [-620, 69, 77],
+      [-759, 57, 66],
+      [-797, 49, 63, 0, 0, 0, -26],
+    ],
+    10,
+    -1.44,
+    1.44,
+  )
+  for (const h of [-646, -728])
+    p.loft(shin, enamel, [
+      [h, 71 + (h + 646) * 0.12, 84 + (h + 646) * 0.12, 0, -6, 14 * s],
+      [h - 17, 70 + (h + 646) * 0.12, 82 + (h + 646) * 0.12, 0, -6, 14 * s],
+    ])
+  p.loft(shin, jade, [
+    [-782, 57, 62],
+    [-804, 56, 62],
+  ])
+  p.loft(
+    foot,
+    seam,
+    [
+      [-99, 62, 131, 0, 53],
+      [-88, 68, 141, 0, 53],
+      [-62, 68, 142, 0, 52],
+      [-39, 62, 136, 0, 50],
+      [12, 51, 66, 0, -3],
+      [43, 47, 52],
+    ],
+    14,
+    -PI,
+    PI,
+    0.65,
+  )
+  p.loft(
+    foot,
+    graphite,
+    [
+      [-70, 69, 88, 0, 111],
+      [-47, 65, 79, 0, 114],
+      [-26, 55, 65, 0, 100],
+    ],
+    12,
+  )
+  p.pad(foot, turquoise, 0, -45, -82, 29, 7, 5)
+  return { s, upper, lower, hand, hip, shin, foot }
+}
+
+function tails(p: Pattern) {
+  const scarf = p.chain('scarf', 7, 128)
+  const short = p.chain('ribbon', 5, 119)
+  const pony = p.chain('ponytail', 5, 94)
+  for (const cloth of [scarf, short]) {
+    const wide = cloth === scarf
+    const length = wide ? 896 : 595
+    const rows: Section[] = [],
+      edges: Section[] = []
+    for (let i = 0; i <= 20; i++) {
+      const t = i / 20
+      const w = (wide ? 88 : 51) * (0.5 + 0.55 * sin(PI * (t + 0.03)) - 0.36 * t ** 6)
+      const x = t ** 3 * (wide ? 72 : -44)
+      rows.push([-t * length, w, 9 + 6 * (1 - t), x, 0, w * t * 0.4])
+      edges.push([-t * length + w * t * 0.34, w * 0.15, 6, x + w * 0.86])
+    }
+    p.loft(cloth, wide ? ember : oxblood, rows, 10)
+    p.loft(cloth, wide ? saffron : ember, edges, 6)
+    for (const i of [13, 15]) {
+      const [y, w, d, x] = rows[i]
+      p.loft(
+        cloth,
+        i === 13 ? copper : saffron,
+        [
+          [y, w + 2, d + 2, x, 0, w * 0.5],
+          [y - 19, w + 1, d + 2, x, 0, w * 0.5],
+        ],
+        10,
+      )
+    }
+  }
+  for (const s of [-1, 0, 1]) {
+    p.loft(
+      pony,
+      s === -1 ? strand : hair,
+      Array.from({ length: 15 }, (_, j): Section => {
+        const t = j / 14
+        const r = (0.81 + sin(PI * 1.13 * t) * 0.51 - t * 0.55) * (s === 0 ? 49 : 28)
+        return [-t * (470 - 51 * s ** 2), r, r * 0.94, s * (27 + 15 * sin(6 * t)) + 37 * t ** 2, 14 * s * cos(5 * t)]
+      }),
+      9,
+    )
+  }
+  return { scarf, short, pony }
+}
+
+function relative(target: THREE.Vector3, parent: THREE.Object3D, x: number, y: number, z: number) {
+  return target.set(x, y, z).applyQuaternion(parent.quaternion).add(parent.position)
+}
+
+/** Root and grip sockets use +Z forward. All joints solve in root space so
+ * aiming and foot placement stay independent of the twist in the spine. */
+export class LivRig {
+  readonly root = new THREE.Group()
+  readonly right = new THREE.Group()
+  readonly left = new THREE.Group()
+  private readonly body: THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
+  private readonly hips: THREE.Bone
+  private readonly chest: THREE.Bone
+  private readonly head: THREE.Bone
+  private readonly marks: THREE.Bone[]
+  private readonly sides: ReturnType<typeof limbs>[]
+  private readonly cloth: ReturnType<typeof tails>
+  private readonly direction = new THREE.Vector3()
+  private readonly pole = new THREE.Vector3()
+  private readonly point = new THREE.Vector3()
+  private lastTime = -1
+  private guard = 0
+
+  constructor() {
+    this.root.name = 'Liv'
+    this.right.name = 'rightGrip'
+    this.left.name = 'leftGrip'
+    const p = new Pattern()
+    this.hips = p.bone('pelvis')
+    this.chest = p.bone('chest')
+    this.head = p.bone('head')
+    suit(p, this.hips, this.chest)
+    portrait(p, this.head)
+    this.sides = [limbs(p, -1), limbs(p, 1)]
+    this.cloth = tails(p)
+    this.marks = [
+      [103, 289, 145],
+      [-64, 156, 107],
+      [40, 100, 112],
+    ].map(([x, y, z], i) => {
+      const bone = p.bone('mark' + i)
+      p.pad(bone, 0x7e1420, x, y, z, 32, 11, 9, 14)
+      p.pad(bone, 0x7e1420, x - 14, y - 25, z, 8, 15, 7)
+      return bone
+    })
+    this.body = p.sew()
+    this.root.add(this.body, this.right, this.left)
+    this.pose({ time: 0 })
+  }
+
+  dispose() {
+    this.body.skeleton.dispose()
+    this.body.geometry.dispose()
+    this.body.material.dispose()
+  }
+
+  // Analytic two-link solve. The projected pole picks the bend direction.
+  // Allow a little stretch for extreme grips instead of detaching the glove.
+  private bend(upper: THREE.Bone, lower: THREE.Bone, target: THREE.Vector3, a: number, b: number) {
+    const axis = this.direction.subVectors(target, upper.position)
+    const length = Math.max(0.001, axis.length())
+    axis.divideScalar(length)
+    const pole = this.pole.addScaledVector(axis, -axis.dot(this.pole)).normalize()
+    const stretch = Math.max(1, length / (a + b - 0.002))
+    const offset = (length * length + (a * a - b * b) * stretch * stretch) / (2 * length)
+    const depth = Math.sqrt(Math.max(0, (a * stretch) ** 2 - offset ** 2))
+    lower.position.copy(upper.position).addScaledVector(axis, offset).addScaledVector(pole, depth)
+    upper.quaternion.setFromUnitVectors(down, axis.subVectors(lower.position, upper.position).normalize())
+    lower.quaternion.setFromUnitVectors(down, axis.subVectors(target, lower.position).normalize())
+    upper.scale.y = lower.scale.y = stretch
+  }
+
+  pose(params: LivPose) {
+    const {
+      time,
+      move = 0,
+      gait = time * 12,
+      strafe = 0,
+      forward = 1,
+      turn = 0,
+      weapon,
+      strike = 0,
+      stab = 0,
+      recoil = 0,
+      reload = 0,
+      hit = 0,
+      dash = 0,
+      stains = 0,
+    } = params
+    const { chest, hips, head, right, left } = this
+    const sword = weapon === 'katana'
+    const gun = weapon && !sword
+    const dt = time - this.lastTime
+    this.lastTime = time
+    const guard = (this.guard = lerp(
+      this.guard,
+      params.block ? 1 : 0,
+      dt <= 0 || dt > 0.25 ? 1 : 1 - Math.exp(-dt * 29),
+    ))
+    const breath = sin(time * 2.45) * 0.8 + sin(time * 5.2) * 0.2
+    const sway = sin(time * 1.73) * (1 - move)
+    const run = move * (1 - 0.78 * dash)
+    const stride = sin(gait) * run
+    const bob = run * (0.03 * cos(gait * 2 + 0.4) - 0.051)
+    const side = params.facingRight ? 1 : -1
+    const t = 1 - strike
+    const swing = smoothstep(t, 0, 0.16) * (1 - smoothstep(t, 0.63, 1))
+    const arc = side * lerp(1.32, -1.57, smoothstep(t, 0.16, 0.56))
+    const thrust = sin(PI * stab) ** 2
+    const loading = sin(PI * reload)
+    const work = params.tool ?? 0
+    const windup = smoothstep(work, 0, 0.36) * (1 - smoothstep(work, 0.46, 0.74))
+    const stroke = smoothstep(work, 0.47, 0.76) * (1 - smoothstep(work, 0.8, 1))
+    const lean = 0.18 * run * forward + 0.51 * dash + stroke * 0.43 - windup * 0.11 + 0.16 * thrust
+    const twist = arc * swing * 0.39
+    const drop = 0.19 * dash + 0.085 * guard + 0.066 * swing + 0.09 * thrust + 0.084 * stroke
+
+    hips.position.set(sway * 0.012 - cos(gait) * run * 0.024, 0.965 + bob - drop, -0.035 * guard)
+    hips.rotation.set(
+      0.018 + lean * 0.23,
+      -0.19 * stride * forward + strafe * run * 0.55 + twist * 0.44 - 0.36 * turn,
+      0.047 * run * cos(gait) - 0.027 * sway,
+      'YXZ',
+    )
+    relative(chest.position, hips, 0, 0.105 + breath * 0.006, 0)
+    chest.rotation.set(
+      0.043 + lean + breath * 0.018 - recoil * 0.135 + guard * 0.13 - Math.abs(hit) * 0.19,
+      twist +
+        (gun ? 0.29 + 0.065 * stride * forward : 0.19 * stride * forward) +
+        0.13 * turn -
+        0.18 * thrust +
+        0.11 * strafe * run +
+        0.13 * hit +
+        0.24 * windup -
+        0.19 * stroke,
+      0.03 * sway - 0.053 * run * cos(gait) - 0.21 * strafe * run + 0.29 * hit - 0.07 * swing * side,
+      'YXZ',
+    )
+    relative(head.position, chest, 0, 0.631, 0.031)
+    head.rotation.set(
+      -0.027 + 0.13 * lean + 0.17 * loading + 0.32 * stroke + 0.022 * breath,
+      turn * 0.36 + twist * 0.26 + 0.079 * sway - loading * 0.13,
+      hit * 0.24 + 0.036 * sway - 0.09 * run * strafe,
+      'YXZ',
+    )
+
+    for (let i = 0; i < this.marks.length; i++) {
+      const mark = this.marks[i]
+      mark.position.copy(chest.position)
+      mark.quaternion.copy(chest.quaternion)
+      mark.scale.setScalar(i < stains ? 1 : 0)
+    }
+
+    for (const { foot, s, hip, shin } of this.sides) {
+      // The supporting foot stays flat. The other rolls off its toe and
+      // folds up behind the knee before reaching for the next contact.
+      const lift = Math.max(0, s * cos(gait))
+      const recovery = lift * lift * run
+      const step = s * stride
+      const plant = (1 - run) * (0.086 - guard * 0.22)
+      const reach = 0.358 * step - 0.114 * recovery + dash * s * 0.37
+      const across = s * (0.149 + 0.039 * guard + 0.04 * run * Math.abs(strafe))
+      foot.position.set(
+        across + strafe * (0.227 * step + s * 0.24 * dash),
+        0.1 + (0.209 - 0.053 * step) * recovery + dash * (s < 0 ? 0.125 : 0.013),
+        forward * reach + s * plant - 0.11 * s * Math.abs(strafe) * run,
+      )
+      foot.rotation.set(
+        (0.59 - step * 0.49) * recovery + (s < 0 ? 0.66 : 0) * dash,
+        0.105 * s + 0.67 * strafe * run - 0.31 * turn,
+        0,
+        'YXZ',
+      )
+      relative(hip.position, hips, s * 0.104, 0, 0)
+      this.pole.set(0.15 * s + 0.61 * run * strafe, 0, 1)
+      this.bend(hip, shin, foot.position, thigh / 1000, 0.439)
+    }
+
+    const level = hips.position.y - 0.965 + breath * 0.008
+    const drive = stride * forward
+    // Loose opposite-arm swing also forms the base pose for a carried blade.
+    for (const { s } of this.sides) {
+      const grip = s > 0 ? right : left
+      const pump = -s * drive
+      grip.position.set(
+        s * (0.31 + run * 0.044) - stride * s * strafe * 0.084,
+        0.858 + level + 0.24 * run + 0.14 * pump + 0.023 * s * sway,
+        0.101 + 0.333 * pump + 0.065 * run + 0.024 * sway,
+      )
+      grip.rotation.set(0.33 - pump * 0.28, 0.16 * s, -0.1 * s, 'YXZ')
+    }
+    if (params.tool !== undefined) {
+      right.position.set(
+        0.096 + 0.131 * windup,
+        1.155 + level + 0.494 * windup - 0.21 * stroke,
+        0.443 - 0.22 * windup + 0.19 * stroke,
+      )
+      right.rotation.set(-0.66 - 1.25 * windup + 1.22 * stroke, -0.15 + 0.29 * windup, 0.08, 'YXZ')
+      relative(left.position, right, -0.028, 0, -0.147)
+      left.quaternion.copy(right.quaternion)
+    } else if (sword) {
+      const carry = 0.19 * drive
+      right.position.set(0.341, 0.954 + level + 0.1 * run - carry * 0.28, 0.239 - carry)
+      right.position.lerp(
+        this.point.set(0.124 + 0.272 * sin(arc), 1.29 + level + 0.16 * side * sin(arc), 0.404 + 0.196 * cos(arc)),
+        swing,
+      )
+      right.position.lerp(this.point.set(0.09, 1.29 + level, 0.763), thrust)
+      right.rotation.set(
+        lerp(lerp(0.29 + carry, -0.32 * side * sin(arc), swing), -0.07, thrust),
+        lerp(0.29, arc, swing) * (1 - thrust),
+        lerp(0.16, -arc * 0.42, swing),
+        'YXZ',
+      )
+      left.position.lerp(this.point.set(-0.377 + 0.146 * sin(arc), 1.184 + level, 0.204 - 0.24 * cos(arc)), swing)
+      left.position.lerp(this.point.set(-0.34, 1.31 + level, -0.12), thrust)
+    } else if (gun) {
+      const profile = params.profile
+      const kick = recoil * (profile?.recoil ?? 0.2)
+      const raised = profile?.handY ?? 1.18
+      right.position.set(
+        (profile?.handX ?? 0.22) * (1 - 0.67 * loading) + 0.015 * stride,
+        raised + level + 0.12 * loading + kick * 0.24,
+        (profile?.handZ ?? 0.4) - 0.54 * kick - 0.105 * loading + 0.031 * run,
+      )
+      right.rotation.set(-kick - 0.52 * loading + 0.013 * breath, -0.59 * loading, 0.81 * loading, 'YXZ')
+      const support = weapon === 'pistol' ? 0.035 : weapon === 'rocket' ? 0.273 : 0.207
+      relative(left.position, right, -0.068, 0, support)
+      // Reach down to the belt, return under the grip, then settle back.
+      const grab = smoothstep(reload, 0.06, 0.38) * (1 - smoothstep(reload, 0.48, 0.73))
+      const seat = smoothstep(reload, 0.32, 0.66) * (1 - smoothstep(reload, 0.81, 1))
+      left.position.lerp(this.point.set(-0.22, 0.94 + level, 0.015), grab)
+      relative(this.point, right, -0.036, -0.175, 0.07)
+      left.position.lerp(this.point, seat)
+      left.rotation.set(-0.11, 0.2 * loading, 0.64 - 0.85 * grab)
+    }
+    if (guard > 0.001) {
+      left.position.lerp(this.point.set(-0.015, 1.41 + level, 0.468), guard)
+      left.rotation.set(
+        lerp(left.rotation.x, -0.33, guard),
+        lerp(left.rotation.y, 0, guard),
+        lerp(left.rotation.z, -0.98, guard),
+        'YXZ',
+      )
+      right.position.lerp(this.point.set(0.276, 1.19 + level, 0.424), guard)
+      right.rotation.set(
+        lerp(right.rotation.x, -0.86, guard),
+        lerp(right.rotation.y, -1.35, guard),
+        lerp(right.rotation.z, -0.64, guard),
+        'YXZ',
+      )
+    }
+    // Keep both grips on the same prop as the shoulders move through the
+    // stride. Retreating at full speed can otherwise overextend an arm.
+    const linked = params.tool !== undefined || (gun && !reload && !guard)
+    for (const { s, upper } of this.sides) {
+      const grip = s > 0 ? right : left
+      relative(upper.position, chest, s * 0.222, 0.366, gun && s < 0 ? 0.054 : 0.006)
+      const shift = this.point.subVectors(upper.position, grip.position)
+      const distance = shift.length()
+      if (distance > 0.668) {
+        shift.multiplyScalar(1 - 0.668 / distance)
+        grip.position.add(shift)
+        if (linked) (s > 0 ? left : right).position.add(shift)
+      }
+    }
+    for (const { s, upper, lower, hand } of this.sides) {
+      const grip = s > 0 ? right : left
+      hand.position.copy(grip.position)
+      hand.quaternion.copy(grip.quaternion)
+      this.pole.set(s * (0.49 + 0.26 * swing), -0.86, -0.98)
+      this.bend(upper, lower, grip.position, arm / 1000, 0.321)
+    }
+    const wind = move * 0.76 + 0.55 * dash
+    const trail = turn + strafe * run * 0.94 + twist * 0.69
+    relative(this.cloth.scarf[0].position, chest, -0.129, 0.406, -0.102)
+    relative(this.cloth.short[0].position, chest, -0.109, 0.417, -0.116)
+    relative(this.cloth.pony[0].position, head, 0, 0.132, -0.169)
+    this.flow(this.cloth.scarf, 0.128, time, dt, wind, trail, gait)
+    this.flow(this.cloth.short, 0.119, time + 0.31, dt, wind, trail, gait)
+    this.flow(this.cloth.pony, 0.094, time + 0.14, dt, wind, trail, gait)
+  }
+
+  // Shorter response at the pin than at the free end. Changing direction
+  // therefore sends a travelling wave through the fabric and hair.
+  private flow(
+    links: THREE.Bone[],
+    length: number,
+    time: number,
+    dt: number,
+    wind: number,
+    turn: number,
+    gait: number,
+  ) {
+    const pony = links === this.cloth.pony
+    const split = links === this.cloth.short
+    for (let i = 0; i < links.length; i++) {
+      const link = links[i]
+      const u = i / (links.length - 1)
+      const wave = sin(6.7 * time - u * 6.4)
+      const bounce = sin(gait * 2 - u * 5.3) * wind
+      const pitch =
+        (pony ? 0.14 : 0.45) +
+        (pony ? 1.73 : 0.86) * (1 - u) ** 3 +
+        wind * (0.49 + u * 0.44) +
+        (0.07 + 0.14 * u) * wave +
+        0.27 * bounce
+      const yaw = (pony ? -0.27 : split ? -0.13 : 0.43) + turn * (0.18 + u) + 0.26 * sin(3.1 * time - u * 5)
+      const roll = 0.13 * wave + (split ? 0.32 : pony ? 0.16 : -0.11) - 0.19 * u * turn
+      const rate = dt < 0 || dt > 0.25 ? 1 : 1 - Math.exp(-dt * (34 - 23 * u))
+      link.rotation.set(
+        lerp(link.rotation.x, pitch, rate),
+        lerp(link.rotation.y, yaw, rate),
+        lerp(link.rotation.z, roll, rate),
+        'YXZ',
+      )
+      if (i + 1 < links.length) relative(links[i + 1].position, link, 0, -length, 0)
+    }
+  }
+}

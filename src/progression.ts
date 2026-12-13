@@ -1,4 +1,4 @@
-const RESOURCES = ['wood', 'stone', 'ore', 'scrap', 'essence'] as const
+const RESOURCES = ['wood', 'stone', 'ore', 'scrap', 'essence', 'goldOre'] as const
 const ATTRIBUTES = ['strength', 'agility', 'vitality', 'precision'] as const
 export const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Relic', 'Mythical'] as const
 const EQUIPMENT_SLOTS = ['melee', 'ranged', 'armor'] as const
@@ -132,6 +132,8 @@ export const IMPLANTS: Record<Implant, { label: string; description: string; cos
 export type ItemKind =
   | 'katana'
   | 'pistol'
+  | 'smg'
+  | 'rifle'
   | 'shotgun'
   | 'machinegun'
   | 'launcher'
@@ -156,6 +158,18 @@ export const ITEMS: Record<ItemKind, ItemSpec> = {
     label: 'Pistol',
     slot: 'ranged',
     cost: { ore: 2, scrap: 2 },
+    mods: ['sight', 'magazine', 'barrel', 'muzzle'],
+  },
+  smg: {
+    label: 'Kulsprutepistol',
+    slot: 'ranged',
+    cost: { ore: 3, scrap: 3 },
+    mods: ['sight', 'magazine', 'barrel', 'muzzle'],
+  },
+  rifle: {
+    label: 'Automatkarbin',
+    slot: 'ranged',
+    cost: { ore: 7, scrap: 5 },
     mods: ['sight', 'magazine', 'barrel', 'muzzle'],
   },
   shotgun: {
@@ -203,16 +217,44 @@ export type Pet = {
   assignment: PetAssignment
 }
 
+export const caravan = {
+  timber: { label: 'Sågat virke', cost: 6, gain: { wood: 10 } },
+  chalk: { label: 'Byggsten', cost: 5, gain: { stone: 8 } },
+  metal: { label: 'Järnmalm', cost: 8, gain: { ore: 5 } },
+  parts: { label: 'Kapseldelar', cost: 6, gain: { scrap: 5 } },
+  shard: { label: 'Ekokristaller', cost: 12, gain: { essence: 3 } },
+}
 export const contracts = {
-  hearth: { title: 'En eld vid vattnet', goal: 'Tänd härden i gläntan', reward: { scrap: 3, essence: 1 } },
-  rescue: { title: 'Den andra signalen', goal: 'Aktivera ett tidsrelä i fält', reward: { ore: 5, essence: 3 } },
-  cache: { title: 'Under kalken', goal: 'Bryt den markerade ådern i fält', reward: { wood: 8, stone: 5 } },
-  hunt: { title: 'Skuggor över ringen', goal: 'Besegra fem flygare', reward: { essence: 6, scrap: 5 } },
-  home: { title: 'Två koppar vid bordet', goal: 'Färdigställ stugan', reward: { essence: 5, ore: 3 } },
+  hearth: { coins: 12, title: 'En eld vid vattnet', goal: 'Tänd härden i gläntan', reward: { scrap: 3, essence: 1 } },
+  rescue: {
+    coins: 15,
+    title: 'Den andra signalen',
+    goal: 'Aktivera ett tidsrelä i fält',
+    reward: { ore: 5, essence: 3 },
+  },
+  cache: { coins: 8, title: 'Under kalken', goal: 'Bryt den markerade ådern i fält', reward: { wood: 8, stone: 5 } },
+  hunt: { coins: 10, title: 'Skuggor över ringen', goal: 'Besegra fem flygare', reward: { essence: 6, scrap: 5 } },
+  merchant: {
+    coins: 6,
+    title: 'Vittnet vid västra stigen',
+    goal: 'Tala med vandraren Inez utanför skyddsringen',
+    reward: { wood: 4, ore: 2 },
+  },
+  forge: { coins: 10, title: 'Låna min hammare', goal: 'Bygg smedjan vid bäcken', reward: { stone: 4, scrap: 3 } },
+  survey: {
+    coins: 14,
+    title: 'Guldet i sprickan',
+    goal: 'Bryt guldmalm i yttersta stenröset',
+    reward: { essence: 2, ore: 3 },
+  },
+  questboard: { coins: 15, title: 'Frekvens 17', goal: 'Res missionshuset', reward: { wood: 8, stone: 5 } },
+  home: { coins: 18, title: 'Två koppar vid bordet', goal: 'Färdigställ stugan', reward: { essence: 5, ore: 3 } },
 }
 export type Contract = keyof typeof contracts
 type Research = { id: 'rift' | 'nova'; rarity: Rarity }
 export type ProgressionState = {
+  coins: number
+  memories: string[]
   claimed: Contract[]
   signals: number
   wings: number
@@ -361,6 +403,10 @@ export function normalizeSave(raw: unknown): ProgressionState {
   const xp = count(hero.xp)
   return {
     version: 1,
+    coins: count(saved.coins),
+    memories: [
+      ...new Set(list(saved.memories).filter((k): k is string => typeof k === 'string' && /^[a-z0-9-]{1,48}$/.test(k))),
+    ].slice(0, 200),
     claimed: [...new Set(list(saved.claimed).filter((key): key is Contract => hasKey(contracts, key)))],
     signals: count(saved.signals),
     wings: count(saved.wings),
@@ -457,10 +503,48 @@ export class Progression {
     }
   }
 
+  remember(key: string) {
+    if (!/^[a-z0-9-]{1,48}$/.test(key) || this.#state.memories.includes(key) || this.#state.memories.length >= 200)
+      return false
+    return this.#change((state) => {
+      state.memories.push(key)
+      return true
+    })
+  }
+
+  bonuses() {
+    const built = (id: Building) => Number(isComplete(this.#state, id))
+    return {
+      health: 12 * built('hearth') + 10 * built('home') + 6 * built('stash'),
+      damage: 0.1 * built('forge') + 0.05 * built('questboard'),
+      speed: 0.2 * built('shop'),
+    }
+  }
+
+  mint() {
+    if (!isComplete(this.#state, 'forge') || !this.#state.resources.goldOre) return false
+    return this.#change((state) => {
+      state.resources.goldOre--
+      state.coins = count(state.coins + 18)
+      return true
+    })
+  }
+  purchase(id: keyof typeof caravan) {
+    if (!hasKey(caravan, id)) return false
+    return this.#change((state) => {
+      const offer = caravan[id]
+      if (state.coins < offer.cost) return false
+      state.coins -= offer.cost
+      addStock(state, offer.gain)
+      return true
+    })
+  }
+
   gather(resource: Resource, amount = 1) {
     if (!isOneOf(RESOURCES, resource) || count(amount) === 0) return false
     return this.#change((state) => {
       addStock(state, { [resource]: amount })
+      if (resource === 'goldOre' && !state.memories.includes('mined-gold')) state.memories.push('mined-gold')
       return true
     })
   }
@@ -499,6 +583,7 @@ export class Progression {
       if (result.id) state.completedRuns.push(result.id)
       const stat = result.outcome === 'death' ? 'deaths' : result.outcome === 'extract' ? 'extractions' : 'victories'
       state.stats[stat]++
+      if (result.outcome === 'victory') state.coins = count(state.coins + 20 * stage)
       if (result.outcome === 'victory') state.unlockedStage = Math.max(state.unlockedStage, Math.min(3, stage + 1))
       state.signals += result.relay ? 1 : 0
       state.veins += result.vein ? 1 : 0
@@ -519,7 +604,9 @@ export class Progression {
   }
 
   questReady(id: Contract) {
-    if (id === 'hearth' || id === 'home') return isComplete(this.#state, id)
+    if (id === 'survey') return this.#state.memories.includes('mined-gold')
+    if (id === 'merchant') return this.#state.memories.includes('trader')
+    if (id === 'hearth' || id === 'home' || id === 'forge' || id === 'questboard') return isComplete(this.#state, id)
     return id === 'rescue' ? this.#state.signals > 0 : id === 'cache' ? this.#state.veins > 0 : this.#state.wings >= 5
   }
 
@@ -527,6 +614,7 @@ export class Progression {
     if (!hasKey(contracts, id) || this.#state.claimed.includes(id) || !this.questReady(id)) return false
     return this.#change((state) => {
       state.claimed.push(id)
+      state.coins = count(state.coins + contracts[id].coins)
       addStock(state, contracts[id].reward)
       return true
     })

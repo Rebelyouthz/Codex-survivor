@@ -1,6 +1,7 @@
+import { lootIcon } from './rewards.ts'
 import { glyph } from './icons.ts'
 import { contracts, BUILDINGS, IMPLANTS, ITEMS, RARITIES, SHOP_OFFERS, SKILLS } from './progression.ts'
-import type { Progression } from './progression.ts'
+import type { Progression, ProgressionState } from './progression.ts'
 import type { AmmoId } from './combat.ts'
 
 const TAB_LABELS = {
@@ -18,6 +19,7 @@ type Skill = keyof typeof SKILLS
 type Resource = keyof Progression['state']['resources']
 
 const RESOURCES: Record<Resource, string> = {
+  goldOre: 'Guldmalm',
   wood: 'Trä',
   stone: 'Sten',
   ore: 'Malm',
@@ -59,6 +61,8 @@ const ITEM_MARKS: Record<keyof typeof ITEMS, string> = {
   muzzle: 'EKO',
   katana: 'KAT',
   pistol: 'PST',
+  smg: 'KPI',
+  rifle: 'AK',
   shotgun: 'HAG',
   machinegun: 'KSP',
   launcher: 'RKT',
@@ -144,7 +148,7 @@ function row(title: string, description: string, state = 'ready') {
 export class HideoutPanel {
   private root: HTMLElement
   private progression: Progression
-  private onChange?: () => void
+  private onChange?: (before?: ProgressionState) => void
   private station: Building = 'hearth'
   private activeTab: Tab = 'build'
   private message = ''
@@ -152,7 +156,7 @@ export class HideoutPanel {
   private inventoryPage = 0
   private ammoByItem = readAmmo()
 
-  constructor(root: HTMLElement, progression: Progression, onChange?: () => void) {
+  constructor(root: HTMLElement, progression: Progression, onChange?: (before?: ProgressionState) => void) {
     this.root = root
     this.progression = progression
     this.onChange = onChange
@@ -248,13 +252,14 @@ export class HideoutPanel {
     button.disabled = disabled
     button.addEventListener('click', () => {
       try {
+        const before = this.progression.state
         const result = fn()
         const ok =
           result !== false &&
           result !== null &&
           !(typeof result === 'object' && result !== null && 'ok' in result && result.ok === false)
         this.message = ok ? success : 'Handlingen kan inte genomföras ännu.'
-        if (ok) this.onChange?.()
+        if (ok) this.onChange?.(before)
       } catch (error) {
         this.message = error instanceof Error ? error.message : 'Handlingen kunde inte genomföras.'
       }
@@ -270,8 +275,13 @@ export class HideoutPanel {
   private renderResources() {
     const display = element('div', 'hideout-inventory')
     display.setAttribute('aria-label', 'Material i förrådet')
+    const purse = element('div', 'hideout-resource')
+    purse.innerHTML = lootIcon('coins')
+    purse.append(element('span', '', 'Mynt'), element('b', '', String(this.progression.state.coins)))
+    display.append(purse)
     for (const id of keys(RESOURCES)) {
       const cell = element('div', 'hideout-resource')
+      cell.innerHTML = lootIcon(id)
       cell.append(element('span', '', RESOURCES[id]), element('b', '', String(this.progression.state.resources[id])))
       display.append(cell)
     }
@@ -411,14 +421,31 @@ export class HideoutPanel {
   private renderJournal() {
     const stats = this.progression.state.stats
     const view = section('Uppdrag', 'Fynd och profilpoäng följer med till nästa expedition.')
-    for (const key of keys(contracts)) {
+    const boost = this.progression.bonuses()
+    view.append(
+      row(
+        'Inför nästa resa',
+        'Fristaden ger +' +
+          boost.health +
+          ' liv, +' +
+          Math.round(boost.damage * 100) +
+          ' % skada och +' +
+          boost.speed.toLocaleString('sv-SE') +
+          ' fart.',
+      ).view,
+    )
+    for (const key of keys(contracts).sort(
+      (a, b) =>
+        Number(this.progression.questReady(b) && !this.progression.state.claimed.includes(b)) -
+        Number(this.progression.questReady(a) && !this.progression.state.claimed.includes(a)),
+    )) {
       const mission = contracts[key]
       const done = this.progression.state.claimed.includes(key)
       const ready = this.progression.questReady(key)
       const suffix = key === 'hunt' ? ' · ' + Math.min(5, this.progression.state.wings) + '/5' : ''
       const item = row(
         mission.title,
-        mission.goal + suffix + ' · ' + costText(mission.reward),
+        mission.goal + suffix + ' · ' + costText(mission.reward) + ' · ' + mission.coins + ' guldmynt',
         done ? 'done' : ready ? 'ready' : 'locked',
       )
       if (done) item.actions.append(element('strong', '', '✓'))
@@ -515,6 +542,14 @@ export class HideoutPanel {
       forge ? 'Välj ett recept.' : 'Färdigställ smedjan innan du kan tillverka och bearbeta utrustning.',
     )
     if (forge) {
+      const owned = this.progression.state.resources.goldOre
+      const mint = row(
+        'Prägla guldmynt',
+        '1 guldmalm ger 18 mynt · Guldådern finns i nordost utanför ringen.',
+        owned ? 'ready' : 'locked',
+      )
+      mint.actions.append(this.action('mint', 'Prägla', () => this.progression.mint(), !owned, '18 mynt präglade.'))
+      bench.append(mint.view)
       for (const id of keys(ITEMS)) {
         const recipe = ITEMS[id]
         const ready = this.canPay(recipe.cost)
@@ -551,7 +586,7 @@ export class HideoutPanel {
     if (this.station === 'shop') view.append(market)
     else {
       view.append(equipment, carried)
-      if (forge) view.append(bench)
+      if (forge) view.prepend(bench)
     }
     return view
   }

@@ -298,7 +298,7 @@
   padding: 12px 20px;
   background: #11201eeb;
 }
-#hud:not([data-screen='run']) :is(.hud-score, .hud-bottom) {
+#hud:is([data-screen='camp'],[data-screen='intro']) :is(.hud-score, .hud-bottom) {
   display: none;
 }
 #hud[data-screen='camp'] .hud-objective {

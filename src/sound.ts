@@ -41,6 +41,13 @@ export class GameSound {
           } else if (event.weapon === 'shotgun') {
             this.noise('shotgun', 1050, 0.24, 0.85)
             this.tone('shotgun-low', 115, 28, 0.24, 0.65, 'sine')
+          } else if (event.weapon === 'smg') {
+            this.noise('zip', 3900, 0.076, 0.4)
+            this.tone('pulse', 256, 81, 0.08, 0.28, 'triangle')
+          } else if (event.weapon === 'rifle') {
+            this.noise('thwack', 1850, 0.16, 0.55)
+            this.tone('crack', 171, 46, 0.13, 0.46, 'sine')
+            this.tone('echo', 399, 94, 0.12, 0.08, 'triangle', 0.067)
           } else if (event.weapon === 'machineGun') {
             this.noise('automatic', 3100, 0.07, 0.43)
             this.tone('automatic-low', 155, 64, 0.075, 0.3, 'triangle')
@@ -54,7 +61,10 @@ export class GameSound {
           break
         case 'kill':
           this.noise('crumble', event.powerId === 'meteor' ? 187 : 440, 0.21, 0.43)
-          this.tone('collapse', 136, 34, 0.18, 0.32, 'sine')
+          this.tone('collapse', 118 + Math.random() * 44, 32, 0.22, 0.48, 'sine')
+          if (event.weapon === 'katana')
+            this.tone('edge', 670 + Math.random() * 210, 230, 0.16, 0.14, 'triangle', 0.026)
+          this.noise('impact-tail', 970 + Math.random() * 440, 0.145, 0.32)
           break
         case 'special':
           this.tone('special', 210, 72, 0.25, 0.46, 'sawtooth')
@@ -73,7 +83,8 @@ export class GameSound {
           this.tone('wave-bass', 180, 32, 0.48, 0.66, 'sine')
           break
         case 'hit':
-          this.noise('hit', event.element === 'electric' ? 1750 : 510, 0.085, 0.16)
+          this.noise('hit', event.element === 'electric' ? 1750 : 670 + Math.random() * 160, 0.11, 0.4)
+          this.tone('body', event.weapon === 'katana' ? 155 : 124, 40, 0.088, 0.36, 'sine')
           this.tone('hit-tone', event.element === 'electric' ? 710 : 107, 48, 0.075, 0.23, 'triangle')
           break
         case 'reload':
@@ -149,6 +160,13 @@ export class GameSound {
       this.noise('axe', 780, 0.17, 0.58)
       this.tone('log', pitch, pitch * 0.45, 0.195, 0.51, 'triangle')
       this.tone('chips', pitch * 3.1, pitch, 0.13, 0.14, 'sine', 0.06)
+    }
+  }
+
+  signal(count: number) {
+    for (let i = 0; i < count; i++) {
+      this.tone('morse' + i, 550, 450, 0.056, 0.095, 'triangle', 0.105 * i)
+      this.tone('tap' + i, 183, 68, 0.087, 0.19, 'sine', 0.105 * i)
     }
   }
 

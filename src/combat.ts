@@ -1,4 +1,4 @@
-export type WeaponId = 'katana' | 'pistol' | 'shotgun' | 'machineGun' | 'rocket' | 'prism' | 'frost'
+export type WeaponId = 'katana' | 'pistol' | 'smg' | 'shotgun' | 'machineGun' | 'rifle' | 'rocket' | 'prism' | 'frost'
 export type ElementId = 'physical' | 'fire' | 'ice' | 'poison' | 'electric'
 export type AmmoId = 'standard' | 'hollow' | 'dumdum' | 'armor' | ElementId
 export type SurvivorPowerId = 'aura' | 'meteor' | 'waterfall' | 'lightning' | 'rift' | 'nova'
@@ -53,6 +53,8 @@ export interface CombatOptions {
   duration?: number
   trainingOpening?: boolean
   expedition?: boolean
+  pursuit?: boolean
+  perimeter?: boolean
   favorite?: WeaponId
   discoveries?: readonly { id: 'rift' | 'nova'; rarity: string }[]
   bonuses?: Partial<Record<WeaponId, { damage: number; speed: number; magazine: number; precision: number }>>
@@ -212,6 +214,16 @@ export const WEAPON_SPECS: Readonly<Record<WeaponId, WeaponSpec>> = {
     pellets: 1,
     spread: 0.025,
   },
+  smg: {
+    damage: 15,
+    cadence: 0.095,
+    magazine: 24,
+    reserve: 192,
+    reload: 0.68,
+    velocity: 37,
+    pellets: 1,
+    spread: 0.1,
+  },
   shotgun: {
     damage: 11,
     cadence: 0.52,
@@ -223,7 +235,7 @@ export const WEAPON_SPECS: Readonly<Record<WeaponId, WeaponSpec>> = {
     spread: 0.24,
   },
   machineGun: {
-    damage: 13,
+    damage: 16,
     cadence: 0.075,
     magazine: 36,
     reserve: 252,
@@ -231,6 +243,16 @@ export const WEAPON_SPECS: Readonly<Record<WeaponId, WeaponSpec>> = {
     velocity: 40,
     pellets: 1,
     spread: 0.13,
+  },
+  rifle: {
+    damage: 29,
+    cadence: 0.15,
+    magazine: 20,
+    reserve: 160,
+    reload: 0.88,
+    velocity: 48,
+    pellets: 1,
+    spread: 0.035,
   },
   rocket: {
     damage: 105,
@@ -249,18 +271,28 @@ const SURVIVOR_POWERS: readonly SurvivorPowerId[] = ['aura', 'meteor', 'waterfal
 export const SPECIALS: Record<WeaponId, [string, string, string]> = {
   katana: ['Månskära', 'Himmelslyft', 'Fallande stjärna'],
   pistol: ['Träffpunkt', 'Dubbelblick', 'Dödens öga'],
+  smg: ['Gnistsvärm', 'Blixtfläkt', 'Åskfront'],
   shotgun: ['Stormkägla', 'Jordskred', 'Splitterstorm'],
   machineGun: ['Korseld', 'Eldregn', 'Glödspiral'],
+  rifle: ['Gryningsstråle', 'Ljuslinje', 'Solstorm'],
   rocket: ['Tvillingkomet', 'Eldvägg', 'Domedag'],
   prism: ['Ljusspjut', 'Prisma', 'Solhjul'],
   frost: ['Isfläkt', 'Polarnatt', 'Snöstorm'],
 }
-const MANUALS: CardDefinition[] = [
+// The first unowned weapon in this list stays on offer until the player takes it.
+const MANUALS: (CardDefinition & { id: WeaponId })[] = [
   {
     id: 'pistol',
     title: 'Väktarpistol',
     description: 'Snabba enkelskott. Specialen låser siktet på huvudhöjd.',
     rarity: 'Common',
+    kind: 'manual',
+  },
+  {
+    id: 'smg',
+    title: 'Kulsprutepistol',
+    description: 'Snabba skott i tät följd. Specialen skickar ut en solfjäder av gnistor som ger elskada.',
+    rarity: 'Uncommon',
     kind: 'manual',
   },
   {
@@ -274,6 +306,13 @@ const MANUALS: CardDefinition[] = [
     id: 'machineGun',
     title: 'Kulspruta',
     description: 'Snabb eldgivning. Ladda specialen för en spiral av eld.',
+    rarity: 'Rare',
+    kind: 'manual',
+  },
+  {
+    id: 'rifle',
+    title: 'Automatkarbin',
+    description: 'Träffsäkra skott med hög skada. Specialen skär genom flera fiender i rad.',
     rarity: 'Rare',
     kind: 'manual',
   },
@@ -441,6 +480,9 @@ const ENEMIES: Record<EnemyKind, { radius: number; health: number; move: number;
 const STEP = 1 / 60
 const TWO_PI = 2 * Math.PI
 const CHECKPOINTS = new Set([1, 2, 4, 5, 7, 10])
+export const CAMP_RADIUS = 11.5
+export const FIELD_RADIUS = 27
+const FIELD_GRACE_TICKS = 4 * 60
 
 function limit(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value))
@@ -551,7 +593,9 @@ export class CombatSim {
   readonly stage: number
   readonly endless: boolean
   readonly duration: number
-  readonly arenaRadius = 28
+  readonly pursuit: boolean
+  readonly perimeter: boolean
+  readonly arenaRadius: number
 
   status: RunStatus = 'active'
   endReason: 'defeat' | 'timeout' | null = null
@@ -599,6 +643,7 @@ export class CombatSim {
   private readonly activeProjectiles: Projectile[] = []
   private readonly activePickups: Pickup[] = []
   private spawnTimer = 0
+  private fieldTicks = 0
   private nextTrainingWindup = 0
   private trainingRecoveryDropped = false
   private attackTimer = 0
@@ -627,15 +672,19 @@ export class CombatSim {
   constructor(options: CombatOptions = {}) {
     this.randomState = (options.seed ?? 732123) >>> 0 || 732123
     this.stage = limit(Math.floor(finite(options.stage ?? 1, 1)), 1, 3)
-    this.endless = options.endless ?? false
-    this.duration = Math.max(3, finite(options.duration ?? 900, 900))
-    this.expedition = options.expedition === true
+    this.perimeter = options.perimeter === true
+    this.pursuit = !this.perimeter && options.pursuit === true
+    this.arenaRadius = this.perimeter ? FIELD_RADIUS : this.pursuit ? 55 : 28
+    this.endless = !this.perimeter && options.endless === true
+    this.duration = this.perimeter || this.pursuit ? Infinity : Math.max(3, finite(options.duration ?? 900, 900))
+    this.expedition = this.perimeter || this.pursuit || options.expedition === true
     this.discoveries = options.discoveries ?? []
     this.favorite = options.favorite
     this.bonuses = options.bonuses ?? {}
     this.skills = options.skills ?? []
-    this.trainingOpening = options.trainingOpening === true && !this.endless
+    this.trainingOpening = options.trainingOpening === true && !this.endless && !this.perimeter
     if (this.trainingOpening) this.xpRequired = 12
+    else if (this.expedition) this.xpRequired = 16
     const primary = this.expedition ? 'katana' : (options.primary ?? options.loadout?.[0] ?? 'katana')
     const secondary = options.secondary ?? (primary === 'pistol' ? 'katana' : 'pistol')
     const weapons: readonly WeaponId[] = options.loadout
@@ -666,8 +715,10 @@ export class CombatSim {
     this.magazines = {
       katana: WEAPON_SPECS.katana.magazine,
       pistol: WEAPON_SPECS.pistol.magazine,
+      smg: WEAPON_SPECS.smg.magazine,
       shotgun: WEAPON_SPECS.shotgun.magazine,
       machineGun: WEAPON_SPECS.machineGun.magazine,
+      rifle: WEAPON_SPECS.rifle.magazine,
       rocket: WEAPON_SPECS.rocket.magazine,
       prism: WEAPON_SPECS.prism.magazine,
       frost: WEAPON_SPECS.frost.magazine,
@@ -675,8 +726,10 @@ export class CombatSim {
     this.reserves = {
       katana: WEAPON_SPECS.katana.reserve,
       pistol: WEAPON_SPECS.pistol.reserve,
+      smg: WEAPON_SPECS.smg.reserve,
       shotgun: WEAPON_SPECS.shotgun.reserve,
       machineGun: WEAPON_SPECS.machineGun.reserve,
+      rifle: WEAPON_SPECS.rifle.reserve,
       rocket: WEAPON_SPECS.rocket.reserve,
       prism: WEAPON_SPECS.prism.reserve,
       frost: WEAPON_SPECS.frost.reserve,
@@ -703,6 +756,10 @@ export class CombatSim {
       reloadTimer: 0,
       weapon: primary,
       blocking: false,
+    }
+    if (this.perimeter || this.pursuit) {
+      this.objectives = []
+      return
     }
     const objectiveLabels = [
       ['Runsten', 'Kalkåder', 'Tidsrelä'],
@@ -752,6 +809,9 @@ export class CombatSim {
   get currentWeapon() {
     return this.player.weapon
   }
+  get inCamp() {
+    return this.perimeter && Math.hypot(this.player.x, this.player.y) <= CAMP_RADIUS
+  }
   private get inTrainingOpening() {
     return this.trainingOpening && this.elapsed < 12
   }
@@ -769,6 +829,7 @@ export class CombatSim {
           e.knockX *= 0.9
           e.knockY *= 0.9
         }
+        if (this.perimeter) this.boundFieldEnemies()
       }
       if (this.surgeTicks >= 54) this.openCards()
       return
@@ -777,6 +838,11 @@ export class CombatSim {
     this.tick += 1
     this.advanceTimers()
     this.updateAim(input)
+    if (input.swap && !this.heldSwap) this.swap()
+    this.updateGuard(Boolean(input.block))
+    if (input.dash && !this.heldDash) this.startDash(input)
+    this.updateMovement(input)
+    const combatActive = !this.perimeter || this.updatePerimeter()
     if (this.stabTick > 0 && this.stabTick <= this.tick) {
       this.stabTick = this.tick
       this.emit(
@@ -796,27 +862,40 @@ export class CombatSim {
       this.swing(82 * this.damageScale, false, true, this.stabX, this.stabY)
       this.stabTick = 0
     }
-    if (input.swap && !this.heldSwap) this.swap()
-    this.updateGuard(Boolean(input.block))
-    if (input.dash && !this.heldDash) this.startDash(input)
-    this.updateMovement(input)
     if (input.reload && !this.heldReload) this.startReload()
-    if (input.special && !this.heldSpecial && !this.player.blocking) this.special(input)
-    if (input.attack && !this.player.blocking) this.attack()
+    if (combatActive && !this.player.blocking) {
+      if (input.special && !this.heldSpecial) this.special(input)
+      if (input.attack) this.attack()
+    }
     this.heldDash = Boolean(input.dash)
     this.heldSpecial = Boolean(input.special)
     this.heldBlock = Boolean(input.block)
     this.heldReload = Boolean(input.reload)
     this.heldSwap = Boolean(input.swap)
     if (input.interact) this.interact()
-    this.updatePacing()
-    if (this.expedition) this.updateRift()
+    if (this.pursuit) {
+      // Three sentries emerge at the seal. Interception pairs meet Liv farther down the trail.
+      if (this.tick === 1) {
+        this.spawnEnemy('grunt', 3.3)
+        this.spawnEnemy('grunt', 4)
+        this.spawnEnemy('grunt', 4.4)
+      }
+      if (this.phase < 3 && this.player.y >= 12 + 16 * (this.phase - 1)) {
+        this.phase++
+        this.spawnEnemy('grunt', 5)
+        this.spawnEnemy('grunt', 6)
+      }
+    } else if (!this.perimeter) {
+      this.updatePacing()
+      if (this.expedition) this.updateRift()
+    }
     if (this.status !== 'active') return
     this.updateEnemies()
+    if (this.perimeter) this.boundFieldEnemies()
     if (this.status !== 'active') return
     this.updateProjectiles()
     if (this.status !== 'active') return
-    this.updatePowers()
+    if (combatActive) this.updatePowers()
     if (this.status !== 'active') return
     this.updatePickups()
     if (this.pet) this.updatePet(this.pet)
@@ -959,7 +1038,8 @@ export class CombatSim {
     player.invulnerable = Math.max(0, player.invulnerable - STEP)
     player.dashCooldown = Math.max(0, player.dashCooldown - STEP)
     player.specialCooldown = Math.max(0, player.specialCooldown - STEP)
-    this.attackTimer = Math.max(0, this.attackTimer - STEP)
+    // Floating point residues at exact multiples of STEP must not add another frame.
+    this.attackTimer = this.attackTimer <= STEP + 1e-9 ? 0 : this.attackTimer - STEP
     this.parryTimer = Math.max(0, this.parryTimer - STEP)
     this.counterTimer = Math.max(0, this.counterTimer - STEP)
     this.chainTimer = Math.max(0, this.chainTimer - STEP)
@@ -1007,6 +1087,8 @@ export class CombatSim {
     const velocity = limit(finite(input.dashPower ?? 1, 1), 0.72, 1.35) * this.baseDashMultiplier * 17
     this.dashVX = (x / magnitude) * velocity
     this.dashVY = (y / magnitude) * velocity
+    this.moveVX = 0
+    this.moveVY = 0
     this.dashTimer = 0.17
     player.invulnerable = Math.max(player.invulnerable, 0.18)
     player.dashCooldown = Math.max(0.37, 0.92 - 0.065 * this.cardLevel('stride'))
@@ -1027,13 +1109,16 @@ export class CombatSim {
       const length = Math.max(1, Math.hypot(x, y))
       const speed =
         (this.baseMoveSpeed * (1 + 0.09 * this.cardLevel('stride')) + this.runeMove) * (player.blocking ? 0.57 : 1)
-      this.moveVX += ((x / length) * speed - this.moveVX) * 0.38
-      this.moveVY += ((y / length) * speed - this.moveVY) * 0.38
+      // Brake faster on release or reversal than when building speed from rest.
+      const braking = (x === 0 && y === 0) || x * this.moveVX + y * this.moveVY < -0.01
+      const response = braking ? 0.6 : 0.43
+      this.moveVX += ((x / length) * speed - this.moveVX) * response
+      this.moveVY += ((y / length) * speed - this.moveVY) * response
       player.x += this.moveVX * STEP
       player.y += this.moveVY * STEP
     }
     const length = Math.hypot(player.x, player.y)
-    const limitRadius = this.arenaRadius - player.radius
+    const limitRadius = this.perimeter ? FIELD_RADIUS : this.arenaRadius - player.radius
     if (length <= limitRadius) return
     player.x *= limitRadius / length
     player.y *= limitRadius / length
@@ -1169,7 +1254,7 @@ export class CombatSim {
     player.specialCooldown = this.expedition ? 0.68 : Math.max(2.8, 6.35 - this.cardLevel('stock') * 0.24)
     this.attackTimer = Math.max(this.attackTimer, 0.2)
     const weapon = this.currentWeapon
-    const element = this.attackElement
+    const element = weapon === 'machineGun' ? 'fire' : weapon === 'smg' ? 'electric' : this.attackElement
     const swipeX = finite(input.specialX ?? 0, 0)
     const swipeY = finite(input.specialY ?? 0, 0)
     const swipeLength = Math.hypot(swipeX, swipeY)
@@ -1202,6 +1287,12 @@ export class CombatSim {
       return
     }
     const angle = Math.atan2(aimY, aimX)
+    if (weapon === 'rifle') {
+      for (let i = -tier; i <= tier; i++) {
+        this.fireFriendly(angle + i * 0.075, damage * (1 + tier * 0.2), weapon, element, true)
+      }
+      return
+    }
     const spiral = tier === 3 && (weapon === 'machineGun' || weapon === 'prism' || weapon === 'frost')
     const spread = spiral
       ? TWO_PI
@@ -1220,13 +1311,7 @@ export class CombatSim {
             : 5 + tier * 5
     for (let i = 0; i < count; i++) {
       const offset = (i / (spiral ? count : count - 1) - 0.5) * spread
-      this.fireFriendly(
-        angle + offset,
-        damage * (0.96 + tier * 0.18),
-        weapon,
-        weapon === 'machineGun' ? 'fire' : element,
-        true,
-      )
+      this.fireFriendly(angle + offset, damage * (0.96 + tier * 0.18), weapon, element, true)
     }
   }
 
@@ -1292,7 +1377,10 @@ export class CombatSim {
           ? 2
           : 1,
     )
-    if (projectile) projectile.critical = special && weapon === 'pistol'
+    if (projectile && special) {
+      projectile.critical = weapon === 'pistol'
+      if (weapon === 'rifle') projectile.hitsRemaining = 3
+    }
   }
 
   private spawnProjectile(
@@ -1310,6 +1398,7 @@ export class CombatSim {
     life: number,
     hitsRemaining: number,
   ) {
+    if (this.perimeter && Math.hypot(x, y) <= CAMP_RADIUS + radius) return
     const id = this.projectileFree.pop()
     if (id === undefined) return
     const projectile = this.projectiles[id]
@@ -1340,6 +1429,13 @@ export class CombatSim {
       if (!projectile) continue
       const dx = projectile.vx * STEP
       const dy = projectile.vy * STEP
+      if (
+        this.perimeter &&
+        collisionTime(projectile.x, projectile.y, dx, dy, 0, 0, CAMP_RADIUS + projectile.radius) !== Infinity
+      ) {
+        this.releaseProjectile(i, projectile)
+        continue
+      }
       projectile.life -= STEP
       if (projectile.friendly) {
         let target: Enemy | undefined
@@ -1489,6 +1585,44 @@ export class CombatSim {
     }
   }
 
+  /** Retreat cancels the encounter without granting kills or removing uncollected loot. */
+  private updatePerimeter(): boolean {
+    if (this.inCamp) {
+      if (this.fieldTicks === 0) return false
+      this.fieldTicks = 0
+      this.spawnTimer = 0
+      this.stabTick = 0
+      this.meteorImpact = null
+      this.shockSource = null
+      for (let i = this.activeEnemies.length - 1; i >= 0; i--) this.releaseEnemy(this.activeEnemies[i])
+      for (let i = this.activeProjectiles.length - 1; i >= 0; i--) this.releaseProjectile(i, this.activeProjectiles[i])
+      return false
+    }
+
+    this.fieldTicks++
+    if (this.fieldTicks <= FIELD_GRACE_TICKS) return false
+    const seconds = (this.fieldTicks - FIELD_GRACE_TICKS) * STEP
+    const cap = Math.min(6, 3 + Math.floor(seconds / 12))
+    this.spawnTimer -= STEP
+    if (this.spawnTimer <= 0 && this.activeEnemies.length < cap) {
+      const roll = this.random()
+      const kind = seconds > 20 && roll < 0.08 ? 'wing' : seconds > 8 && roll < 0.22 ? 'shooter' : 'grunt'
+      this.spawnEnemy(kind, 5.5 + this.random() * 2.5)
+      this.spawnTimer = Math.max(1.8, 2.8 - seconds / 60)
+    }
+    return true
+  }
+
+  private boundFieldEnemies() {
+    for (const enemy of this.activeEnemies) {
+      const radius = Math.hypot(enemy.x, enemy.y)
+      const clamped = limit(radius, CAMP_RADIUS + enemy.radius, FIELD_RADIUS - enemy.radius)
+      if (radius === clamped) continue
+      enemy.x = radius ? (enemy.x / radius) * clamped : clamped
+      enemy.y = radius ? (enemy.y / radius) * clamped : 0
+    }
+  }
+
   private updatePacing() {
     const phaseDuration = this.endless ? 120 : this.duration / 3
     const timedPhase = Math.min(3, Math.floor(this.elapsed / phaseDuration) + 1)
@@ -1564,9 +1698,21 @@ export class CombatSim {
     const enemy = this.enemies[id]
     if (!enemy) return false
     const angle = this.random() * TWO_PI
-    const x = this.player.x + Math.cos(angle) * distance
-    const y = this.player.y + Math.sin(angle) * distance
-    const scale = Math.min(1, (this.arenaRadius - 1.2) / Math.max(0.01, Math.hypot(x, y)))
+    let x = this.player.x + Math.cos(angle) * distance
+    let y = this.player.y + Math.sin(angle) * distance
+    if (this.pursuit) {
+      x = this.player.x + (this.activeEnemies.length % 2 ? -1 : 1) * 1.5
+      y = this.player.y + (this.tick === 1 && this.activeEnemies.length === 2 ? -distance : distance)
+    }
+    const radius = Math.hypot(x, y)
+    if (this.perimeter && (radius < CAMP_RADIUS + 1.2 || radius > FIELD_RADIUS - 1.2)) {
+      // Move around the ring instead of clipping the spawn onto a player near either boundary.
+      const ring = limit(Math.hypot(this.player.x, this.player.y), CAMP_RADIUS + 1.2, FIELD_RADIUS - 1.2)
+      const bearing = Math.atan2(this.player.y, this.player.x) + (angle < Math.PI ? 1 : -1) * (distance / ring)
+      x = Math.cos(bearing) * ring
+      y = Math.sin(bearing) * ring
+    }
+    const scale = this.perimeter ? 1 : Math.min(1, (this.arenaRadius - 1.2) / Math.max(0.01, radius))
     const spec = ENEMIES[kind]
     const pressure = this.endless ? 1 + this.elapsed / 660 : 1 + (this.phase - 1) * 0.22
     enemy.active = true
@@ -1769,6 +1915,15 @@ export class CombatSim {
     if (enemy.health <= 0) this.kill(enemy, weapon, element, dx, dy, zone, contact?.powerId)
   }
 
+  private releaseEnemy(enemy: Enemy) {
+    enemy.active = false
+    enemy.health = 0
+    enemy.telegraph = 0
+    const index = this.activeEnemies.indexOf(enemy)
+    if (index !== -1) this.activeEnemies.splice(index, 1)
+    this.enemyFree.push(enemy.id)
+  }
+
   private kill(
     enemy: Enemy,
     weapon: WeaponId | 'enemy',
@@ -1783,11 +1938,7 @@ export class CombatSim {
     this.charge = Math.min(12, this.charge + 1 + 0.2 * this.cardLevel('focus'))
     if (this.kills % 6 === 0)
       this.player.health = Math.min(this.player.maxHealth, this.player.health + 3 * this.cardLevel('vamp'))
-    enemy.active = false
-    enemy.health = 0
-    const index = this.activeEnemies.indexOf(enemy)
-    if (index !== -1) this.activeEnemies.splice(index, 1)
-    this.enemyFree.push(enemy.id)
+    this.releaseEnemy(enemy)
     const spec = ENEMIES[enemy.kind]
     this.addScore(enemy.kind === 'boss' ? 1250 : enemy.kind === 'brute' ? 115 : 52, 'kill')
     const event = this.emit(
@@ -1808,6 +1959,7 @@ export class CombatSim {
       event.targetGeneration = enemy.generation
       event.powerId = powerId
     }
+    if (this.pursuit) return
     this.spawnPickup(enemy.x, enemy.y, 'xp', spec.xp)
     if (this.random() < 0.57) this.spawnPickup(enemy.x + 0.22, enemy.y, 'scrap', enemy.kind === 'brute' ? 5 : 2)
     const supply = this.random()
@@ -1865,12 +2017,12 @@ export class CombatSim {
 
   private hurt(damage: number, defended: boolean, source?: string) {
     const player = this.player
-    if (player.invulnerable > 0 || this.status !== 'active') return
+    if (player.invulnerable > 0 || this.status !== 'active' || this.inCamp) return
     if (defended && player.guard > 0) {
       player.guard = Math.max(0, player.guard - damage * 1.25)
       damage *= 0.22
     }
-    player.health = Math.max(0, player.health - damage)
+    player.health = Math.max(this.pursuit ? 1 : 0, player.health - damage)
     player.invulnerable = 0.44
     this.combo = Math.floor(this.combo / 2)
     this.multiplier = Math.max(1, this.multiplier - 2)
@@ -2209,7 +2361,11 @@ export class CombatSim {
   private openCards() {
     this.xp -= this.xpRequired
     this.level += 1
-    this.xpRequired = Math.round(24 + (this.level - 1) * 10 + (this.level - 1) ** 1.12)
+    const earned = this.level - 1
+    // Let a new expedition build its first loadout quickly, then increase the cost of each rank.
+    this.xpRequired = this.expedition
+      ? 16 + Math.min(earned, 4) * 6 + Math.max(0, earned - 4) * 12
+      : Math.round(24 + earned * 10 + earned ** 1.12)
     if (this.expedition) {
       this.status = 'cards'
       const available = [
@@ -2217,18 +2373,25 @@ export class CombatSim {
         ...EXTRAS.filter((c) => c.kind !== 'power' || this.discoveries.some((d) => d.id === c.id)),
       ]
       const manuals = MANUALS.filter((c) => this.cardLevel(c.id) < 5)
+      const next = manuals.find((c) => !this.loadout.includes(c.id))
       const powers = available.filter((c) => c.kind === 'power' && this.cardLevel(c.id) < 5)
       const passive = available.filter((c) => (c.kind === 'weapon' || c.kind === 'stat') && this.cardLevel(c.id) < 5)
       const pick = (pool: CardDefinition[]) => pool[Math.floor(this.random() * pool.length)]
+      // Keep the seeded power and passive rolls stable even when only one manual is eligible.
       const chosen = [
-        (this.level === 2 && manuals.find((c) => c.id === this.favorite)) || pick(manuals),
+        (this.level === 2 && manuals.find((c) => c.id === this.favorite)) || pick(next ? [next] : manuals),
         pick(powers),
         pick(passive),
       ]
       this.cardChoices = []
       for (let def of chosen) {
-        if (!def)
-          def = pick(CARDS.filter((c) => c.kind === 'stat' && !this.cardChoices.some((item) => item.id === c.id)))
+        if (!def) {
+          const remaining = available.filter(
+            (c) => !chosen.includes(c) && !this.cardChoices.some((item) => item.id === c.id),
+          )
+          const upgrades = remaining.filter((c) => this.cardLevel(c.id) < 5)
+          def = pick(upgrades.length ? upgrades : remaining.filter((c) => c.kind === 'stat'))
+        }
         const level = this.cardLevel(def.id)
         const discovery = this.discoveries.find((d) => d.id === def.id)
         const rank = discovery
