@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#0a1110">
     <meta name="description" content="Nollpunkten är ett top-down actionroguelite om en försvunnen expedition och ett hem utanför tiden.">
     <title>Codex Survivor — Nollpunkten</title>
-    <script type="module" crossorigin src="./assets/index-9G_1rImS.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-CsR-BoC3.css">
+    <script type="module" crossorigin src="./assets/index-Dsg5Rsv-.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-41IU2mE6.css">
   </head>
   <body>
     <div id="game"></div>
@@ -21,13 +21,13 @@
           <div class="hero-copy">
             <div class="eyebrow"><span></span> EXPEDITIONSPROTOKOLL 01</div>
             <h1>NOLL<span>PUNKTEN</span></h1>
-            <p>Du vaknar utan minnen vid Stonehenge. Under stenarna finns något som Meridian vill ha. Varje gång du dör vaknar du igen.</p>
+            <p>Du lovade att vara borta i nio minuter. Din dotter har väntat ett helt liv. Följ signalen till Stonehenge.</p>
             <div class="hero-actions">
               <button class="primary" data-action="start" autofocus><span aria-hidden="true">▷</span><b id="start-label">Starta expedition</b><span aria-hidden="true" class="action-arrow"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16 16 4M5 4h11v11"/></svg></span></button>
               <button class="secondary" data-action="hideout">Till lägret <span aria-hidden="true"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16 16 4M5 4h11v11"/></svg></span></button>
             </div>
             <button class="text-button" data-action="trial"><span aria-hidden="true">ϟ</span> Snabbstrid · 2 min</button>
-            <button class="text-button" data-action="prologue">Prolog</button>
+            <button class="text-button" data-action="prologue">Spela om prologen</button>
             <button class="text-button" data-action="controls"><span aria-hidden="true">⌘</span> Styrning</button>
           </div>
           <aside class="region" aria-label="Vald expedition">
@@ -48,6 +48,9 @@
       </section>
 
       <section id="hud" hidden aria-label="Expedition">
+        <div id="guide-arrow" hidden aria-hidden="true"><svg viewBox="0 0 42 46"><path d="M21 2 39 36 21 27 3 36Z" fill="#ffcb68" stroke="#432009" stroke-width="2"/><path d="M21 5 35 31 21 23Z" fill="#fff3ba"/><path d="m11 38 10-5 10 5-10 5Z" fill="#ffe2a1" stroke="#432009"/></svg></div>
+        <div id="pursuit" hidden>‼  # ^ ! #</div>
+        <button id="journey-help" class="secondary" data-action="memories" hidden>Minnen</button>
         <div id="field-labels"></div>
         <div id="field-stock" hidden></div>
         <div id="level-flash" hidden>LEVEL UP</div>
