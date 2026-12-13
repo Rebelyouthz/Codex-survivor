@@ -1,0 +1,354 @@
+#crossing {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  pointer-events: none;
+  color: #f8eaca;
+  background: radial-gradient(ellipse at center, #1c3535f7, #060f15 75%);
+  animation: veil 1.65s both;
+}
+#crossing div {
+  position: relative;
+  isolation: isolate;
+  padding: 18px;
+  animation: traverse 1.65s both;
+}
+#crossing div::before,
+#crossing div::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: -1;
+  width: min(57vw, 58vh);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%) rotate(45deg);
+  border: 1px solid #efbc6552;
+  box-shadow:
+    inset 0 0 45px #fcc56013,
+    0 0 45px #fcc5600a;
+}
+#crossing div::after {
+  border-radius: 50%;
+  border: 3px double #f5bc6254;
+  animation: gate 1.65s ease-out both;
+}
+#crossing small {
+  font: 600 12px var(--mono);
+  letter-spacing: 0.24em;
+  color: #ffc875;
+}
+#crossing h2 {
+  font: 700 clamp(38px, 8vw, 88px)/1 var(--display);
+  margin: 14px auto;
+  text-shadow: 0 0 30px #ffc87544;
+}
+#crossing p {
+  font-size: 14px;
+  color: #c4e7d2;
+}
+@keyframes veil {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  22%,
+  78% {
+    opacity: 1;
+  }
+}
+@keyframes traverse {
+  from {
+    transform: scale(0.88);
+  }
+  to {
+    transform: scale(1.05);
+  }
+}
+@keyframes gate {
+  from {
+    transform: translate(-50%, -50%) scale(0.2);
+  }
+  to {
+    transform: translate(-50%, -50%) scale(1.8);
+    opacity: 0;
+  }
+}
+#compass-toggle {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: max(17px, calc(10px + env(safe-area-inset-bottom)));
+  pointer-events: auto;
+  font-size: 13px;
+  padding: 12px;
+  background: #10201eef;
+}
+#hud #power-hud .power-slot,
+#modal-content .reward-card .card-icon {
+  background: radial-gradient(ellipse at 40% 15%, #344343, #0c131d 85%);
+}
+#hud #power-hud .power-slot svg,
+#hud #loadout .weapon-slot svg {
+  width: 93%;
+  height: 93%;
+}
+#hud #field-stock svg {
+  width: 20px;
+  height: 20px;
+}
+#modal-content .reward-card .card-icon {
+  position: relative;
+  overflow: hidden;
+  width: clamp(72px, 10vw, 106px);
+  aspect-ratio: 1;
+  height: auto;
+  border: 1px solid var(--rarity);
+}
+#modal-content .reward-card .card-icon.painted {
+  background: url('/art/cards.webp') var(--pos) / 400% 400%;
+}
+#modal-content .reward-card .card-icon svg {
+  width: 92%;
+  height: 92%;
+}
+.reward-card .card-icon::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 28%, #ffffff66 47%, transparent 66%);
+  animation: glint 0.85s 0.32s ease-out both;
+}
+@keyframes glint {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(110%);
+  }
+}
+.reward-card .card-growth {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.reward-card .pips {
+  display: flex;
+  gap: 3px;
+  transform: skew(-22deg);
+}
+.reward-card .pips i {
+  height: 7px;
+  width: 10px;
+  background: #ffffff1a;
+  border: 1px solid #ffffff24;
+}
+.reward-card .pips i.past {
+  background: var(--rarity);
+}
+.reward-card .pips i.gain {
+  background: #fff;
+  box-shadow: 0 0 7px var(--rarity);
+}
+@media (max-width: 680px) and (orientation: portrait) {
+  #modal-content .reward-card {
+    display: grid;
+    grid-template-columns: clamp(60px, 19vw, 90px) 1fr;
+    gap: 4px 11px;
+    align-items: center;
+  }
+  #modal-content .reward-card .card-icon {
+    grid-row: 1/5;
+    width: 100%;
+    margin: 0;
+  }
+  #modal-content .reward-card .card-rank {
+    font-size: 10px;
+  }
+  #modal-content .reward-card .card-growth {
+    font-size: 10px;
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  #compass-toggle {
+    padding: 7px 10px;
+    bottom: max(61px, calc(52px + env(safe-area-inset-bottom)));
+  }
+  #modal-content .reward-card .card-icon {
+    width: clamp(40px, 14vh, 68px);
+    margin: 0;
+  }
+  #hud #field-stock svg {
+    width: 17px;
+    height: 17px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #crossing,
+  #crossing div,
+  #crossing div::after,
+  .reward-card .card-icon::after {
+    animation: none;
+  }
+  .reward-card .card-icon::after {
+    display: none;
+  }
+}
+.hideout-section .branch-title {
+  margin: 13px 0 7px;
+  color: #f6cb83;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font: 600 11px var(--mono);
+  padding: 10px 6px;
+  border-bottom: 1px solid #ffc96a42;
+}
+.quest-group summary {
+  cursor: pointer;
+}
+.quest-group[open] summary {
+  color: #99ebce;
+  background: linear-gradient(90deg, #23585466, transparent);
+}
+.quest-group .hideout-item {
+  margin-top: 5px;
+}
+.hideout-item[data-depth='1'] {
+  margin-left: 12px;
+  border-left: 2px solid #78bcaa80;
+}
+.hideout-item[data-depth='2'] {
+  margin-left: 24px;
+  border-left: 2px solid #ffcc78;
+}
+.hideout-item .attr-step {
+  display: block;
+  color: #cad2cb;
+  font-size: 11px;
+  line-height: 1.25;
+}
+@media (max-width: 480px) {
+  .hideout-attributes .hideout-text {
+    flex-wrap: wrap;
+  }
+}
+#menu-chapter {
+  color: #ffd98e;
+}
+#echo-track {
+  pointer-events: auto;
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  top: calc(127px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 6px 12px;
+  min-height: 40px;
+  font-size: 12px;
+  color: #efe5ff;
+  background: linear-gradient(110deg, #301e46f7, #0f1321ee);
+  border: 1px solid #cb91fc93;
+  border-radius: 4px;
+}
+#echo-track[aria-pressed='true'] {
+  border-color: #fad785;
+  box-shadow: 0 0 15px #fdbe5d55;
+}
+#echo-track i,
+#echo-track svg {
+  width: 24px;
+  height: 24px;
+}
+@media (max-width: 680px) and (orientation: portrait) {
+  #echo-track {
+    top: calc(191px + env(safe-area-inset-top));
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  #echo-track {
+    top: calc(87px + env(safe-area-inset-top));
+    min-height: 33px;
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+}
+.menu .sector.sealed i {
+  background: transparent;
+  transform: none;
+  width: 8px;
+  height: 7px;
+  border: 1px solid #d5bc8e;
+  position: relative;
+}
+.menu .sector.sealed i::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  width: 100%;
+  height: 6px;
+  border: 1px solid #d5bc8e;
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+  box-sizing: border-box;
+}
+#modal-content.reward-modal {
+  padding-inline: clamp(14px, 3vw, 34px);
+  border: 1px solid #e1b97799;
+  box-shadow:
+    inset 0 0 0 3px #0e1b20,
+    inset 0 0 0 4px #dfbc7233,
+    0 17px 80px #000b;
+  background:
+    linear-gradient(120deg, #0e2424ef, #101920ec),
+    url(/art/salisbury.webp) center / cover;
+}
+.reward-modal .reward-card {
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 3px #0a1616,
+    inset 0 0 22px color-mix(in srgb, var(--rarity) 13%, transparent),
+    0 8px 18px #0004;
+}
+.reward-modal .reward-card::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 10px;
+  height: 10px;
+  border-top: 2px solid var(--rarity);
+  border-right: 2px solid var(--rarity);
+}
+.reward-modal .reward-card:focus:not(:focus-visible) {
+  outline: none;
+}
+.reward-modal .reward-card:focus-visible {
+  outline: 1px solid var(--rarity);
+  outline-offset: 2px;
+}
+@media (max-width: 680px) and (orientation: portrait) {
+  #hud .hud-location > div {
+    min-width: 0;
+  }
+  #hud #hud-chapter {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 33vw;
+  }
+  #hud #hud-place {
+    display: block;
+    line-height: 1.04;
+    font-size: clamp(16px, 4.4vw, 20px);
+  }
+}

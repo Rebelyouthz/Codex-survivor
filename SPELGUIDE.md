@@ -31,11 +31,15 @@ Du har fyra sekunder på dig innan fiender börjar dyka upp utanför skyddsringe
 | Byt vapen | De två pilarna | 1 |
 | Special | Vapensymbolen vid höger spak | F |
 
-Varje expedition börjar med katanan. Om du väljer de manuella vapenkorten i tur och ordning får du pistol, kulsprutepistol, hagelgevär, kulspruta och automatkarbin före specialvapnen. Ett utrustat favoritvapen kan ändra det första erbjudandet.
+**Första livet börjar med en katana.** Vid första kortvalet erbjuds Väktarpistolen. Efter första hemkomsten får du behålla en pistol även om du föll innan du hann välja den. Senare startar du med katanan och ett valt distansvapen. Smid fler i lägret för att låsa upp deras kort permanent. Solskivan vänder tillbaka, Stormspiran skickar blixtar vidare mellan fiender. Du kan plocka upp fler vapen under en expedition.
 
 Fyra, åtta och tolv besegrade fiender ger de tre specialnivåerna innan bonusar. Du använder hela laddningen när du aktiverar draget. Båda spakarnas ytterringar visar återhämtning. När du blockerar behöver du möta faran. En röd markring träffar när den inre cirkeln når ytterkanten.
 
-En kampanjbana har ett fönster på 15 minuter. Bossen börjar dyka upp vid 12 minuter. Snabbstriden varar högst två minuter och öppnar lugnare. Aktivera runstenar och reläer för att ta dig vidare tidigare. Vid nivåökning slår en våg undan fienderna innan du väljer kort. Välj samma kort för högre rang. Vattenfall och Kedjeblixt i rang tre ger tätare blixtar tillsammans.
+Varje kampanjkarta har tre sektorer och ett tidsfönster på 15 minuter. Ladda runstenen, öppna passagen, bryt ådern, öppna nästa passage och starta reläet. Varje passage fyller på ammunition, ger en essens och återställer upp till 16 liv. När reläet är aktivt kommer väktaren efter 160, 200 respektive 240 besegrade fiender på de tre kartorna, eller när klockan nått 12 minuter. Snabbstrid låses upp vid första hemkomsten och varar högst två minuter.
+
+**Tre förlorade röster** är ett valfritt sidouppdrag. I andra sektorn på varje karta kan du välja **Sök ton**. Följ pilen och bryt ekoskärvan med handknappen. Bekräfta minnet. Du får behålla tonen mellan försöken. Alla tre ger en belöning vid elden och ett tredje val i slutet. Huvuduppdraget fortsätter även om du missar skärvan.
+
+Vid nivåökning slår en våg undan fienderna innan du väljer kort. Välj samma kort för högre rang. Vattenfall och Kedjeblixt i rang tre ger tätare blixtar tillsammans.
 
 ## Fristaden
 
@@ -50,11 +54,13 @@ En kampanjbana har ett fönster på 15 minuter. Bossen börjar dyka upp vid 12 m
 | Kläckeri | Ägg, skötsel, avel och tilldelning |
 | Implantatklinik | Implantat som följer med mellan försök |
 
-I smedjan kan du dra en sak från rutnätet till en utrustningsplats. Dra en kompatibel del till vapnet eller tryck på föremålet för att visa alternativen. Ett utrustat distansvapen garanterar motsvarande erbjudande vid första nivåvalet. I missionshusets signalarkiv kan du spendera tre intjänade essenser och låsa upp en kraft i kortleken. Båda nya krafterna kan hittas en gång var. Ingen betalning med riktiga pengar förekommer.
+I smedjan kan du dra en sak från rutnätet till en utrustningsplats. Dra en kompatibel del till vapnet eller tryck på föremålet för att visa alternativen. Ett utrustat distansvapen följer med direkt vid nästa avfärd. I missionshusets signalarkiv kan du spendera tre intjänade essenser och låsa upp en kraft i kortleken. Båda nya krafterna kan hittas en gång var. Ingen betalning med riktiga pengar förekommer.
+
+**Vid elden** visar journalen dina hämtbara belöningar först. Välj Liv för att fördela poäng på sex attribut och åtta färdigheter. Räckvidd ökar fyndradien med 0,25 meter per steg upp till 16 steg. Resonans ger 0,04 extra specialladdning per fiende upp till 25 steg. Efterbild kortar dashens väntetid och Livstråd läker dig var sjätte seger över en fiende. Efter fem dödsfall kan du stänga av och återaktivera pilen i lägret.
 
 ## Utveckling
 
-Källan finns på `main`. GitHub Pages använder webbbygget i roten på `gh-pages`. I Node 24 kan du köra följande.
+Källan finns på `main`. GitHub Pages använder webbbygget i roten på `gh-pages`. Spelet och typsnitten laddas från samma webbplats. För spel på Pages behövs bara webbläsaren. Öppna Spela.html från en uppackad zip på dator för att spela offline. Följande kommandon gäller lokal utveckling med Node 24.
 
 ```sh
 npm ci

@@ -1,5 +1,5 @@
 const RESOURCES = ['wood', 'stone', 'ore', 'scrap', 'essence', 'goldOre'] as const
-const ATTRIBUTES = ['strength', 'agility', 'vitality', 'precision'] as const
+const ATTRIBUTES = ['strength', 'agility', 'vitality', 'precision', 'reach', 'resonance'] as const
 export const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Relic', 'Mythical'] as const
 const EQUIPMENT_SLOTS = ['melee', 'ranged', 'armor'] as const
 const MOD_SLOTS = ['sight', 'magazine', 'barrel', 'wrap', 'muzzle', 'edge', 'guard', 'sheath'] as const
@@ -98,11 +98,15 @@ export const BUILDINGS: Record<Building, BuildingSpec> = {
   },
 }
 
-export type Skill = 'dash' | 'counter' | 'dual-wield' | 'finisher'
+export type Skill = 'dash' | 'counter' | 'dual-wield' | 'finisher' | 'afterimage' | 'siphon' | 'surge' | 'harvest'
 export const SKILLS: Record<Skill, { label: string; cost: number; requires: Skill[] }> = {
   dash: { label: 'Kedjedash', cost: 1, requires: [] },
   counter: { label: 'Kontring', cost: 1, requires: [] },
   'dual-wield': { label: 'Dubbla pistoler', cost: 2, requires: ['dash'] },
+  afterimage: { label: 'Efterbild', cost: 2, requires: ['dash'] },
+  siphon: { label: 'Livstråd', cost: 2, requires: ['counter'] },
+  surge: { label: 'Överladdning', cost: 3, requires: ['afterimage', 'dual-wield'] },
+  harvest: { label: 'Skördetid', cost: 3, requires: ['siphon', 'finisher'] },
   finisher: { label: 'Luftavslut', cost: 2, requires: ['counter'] },
 }
 
@@ -131,6 +135,8 @@ export const IMPLANTS: Record<Implant, { label: string; description: string; cos
 
 export type ItemKind =
   | 'katana'
+  | 'sun'
+  | 'storm'
   | 'pistol'
   | 'smg'
   | 'rifle'
@@ -154,6 +160,13 @@ export type ItemKind =
 type ItemSpec = { label: string; slot: EquipmentSlot | ModSlot | 'rune'; cost: Supply; mods?: ModSlot[] }
 export const ITEMS: Record<ItemKind, ItemSpec> = {
   katana: { label: 'Katana', slot: 'melee', cost: { ore: 3, wood: 1 }, mods: ['wrap', 'edge', 'guard', 'sheath'] },
+  sun: { label: 'Solskiva', slot: 'ranged', cost: { ore: 5, essence: 3, scrap: 2 }, mods: ['edge', 'guard', 'wrap'] },
+  storm: {
+    label: 'Stormspira',
+    slot: 'ranged',
+    cost: { ore: 4, essence: 5, wood: 4 },
+    mods: ['sight', 'wrap', 'muzzle'],
+  },
   pistol: {
     label: 'Pistol',
     slot: 'ranged',
@@ -225,6 +238,43 @@ export const caravan = {
   shard: { label: 'Ekokristaller', cost: 12, gain: { essence: 3 } },
 }
 export const contracts = {
+  mastery: {
+    coins: 18,
+    title: 'En kropp som minns',
+    goal: 'Lär dig fyra färdigheter vid härden',
+    reward: { scrap: 6, essence: 4 },
+  },
+  echoes: {
+    coins: 24,
+    title: 'Tre förlorade röster',
+    goal: 'Bryt ekoskärvan i sektor två på varje karta',
+    reward: { ore: 12, essence: 8 },
+  },
+  apprentice: {
+    coins: 9,
+    title: 'Mitt första smide',
+    goal: 'Smid ett nytt distansvapen i smedjan',
+    reward: { scrap: 4, essence: 2 },
+  },
+  tuning: {
+    coins: 12,
+    title: 'Det som passar',
+    goal: 'Montera en mod på din utrustning',
+    reward: { ore: 5, essence: 3 },
+  },
+  archive: {
+    coins: 14,
+    title: 'Rösten i bruset',
+    goal: 'Avkoda ett kort i missionshuset',
+    reward: { stone: 5, wood: 8 },
+  },
+  passage: {
+    coins: 10,
+    title: 'Över tröskeln',
+    goal: 'Nå den andra sektorn på en kampanjkarta',
+    reward: { ore: 4, scrap: 3 },
+  },
+
   hearth: { coins: 12, title: 'En eld vid vattnet', goal: 'Tänd härden i gläntan', reward: { scrap: 3, essence: 1 } },
   rescue: {
     coins: 15,
@@ -255,6 +305,7 @@ type Research = { id: 'rift' | 'nova'; rarity: Rarity }
 export type ProgressionState = {
   coins: number
   memories: string[]
+  blueprints: ItemKind[]
   claimed: Contract[]
   signals: number
   wings: number
@@ -403,6 +454,13 @@ export function normalizeSave(raw: unknown): ProgressionState {
   const xp = count(hero.xp)
   return {
     version: 1,
+    blueprints: [
+      ...new Set(
+        [...list(saved.blueprints), ...[...items.values()].map((item) => item.kind)].filter(
+          (k): k is ItemKind => hasKey(ITEMS, k) && ITEMS[k].slot === 'ranged',
+        ),
+      ),
+    ],
     coins: count(saved.coins),
     memories: [
       ...new Set(list(saved.memories).filter((k): k is string => typeof k === 'string' && /^[a-z0-9-]{1,48}$/.test(k))),
@@ -474,13 +532,22 @@ function nextId(state: ProgressionState, prefix: string) {
   return id
 }
 
+function grantSidearm(state: ProgressionState) {
+  if (state.blueprints.includes('pistol')) return
+  state.blueprints.push('pistol')
+  const id = nextId(state, 'item-')
+  state.inventory.items.push({ id, kind: 'pistol', level: 1, rarity: 'Common', tier: 1, mods: {} })
+  state.inventory.equipped.ranged ??= id
+}
 export class Progression {
   #state: ProgressionState
   #save?: (state: ProgressionState) => void
   #committing = false
 
   constructor(raw?: unknown, save?: (state: ProgressionState) => void) {
-    this.#state = freezeSnapshot(normalizeSave(raw))
+    const restored = normalizeSave(raw)
+    if (restored.stats.deaths || restored.stats.victories) grantSidearm(restored)
+    this.#state = freezeSnapshot(restored)
     this.#save = save
   }
 
@@ -583,6 +650,7 @@ export class Progression {
       if (result.id) state.completedRuns.push(result.id)
       const stat = result.outcome === 'death' ? 'deaths' : result.outcome === 'extract' ? 'extractions' : 'victories'
       state.stats[stat]++
+      if (result.outcome !== 'extract') grantSidearm(state)
       if (result.outcome === 'victory') state.coins = count(state.coins + 20 * stage)
       if (result.outcome === 'victory') state.unlockedStage = Math.max(state.unlockedStage, Math.min(3, stage + 1))
       state.signals += result.relay ? 1 : 0
@@ -604,6 +672,12 @@ export class Progression {
   }
 
   questReady(id: Contract) {
+    if (id === 'mastery') return this.#state.hero.skills.length >= 4
+    if (id === 'echoes') return [1, 2, 3].every((s) => this.#state.memories.includes('a' + s + '-shard'))
+    if (id === 'apprentice') return this.#state.blueprints.some((k) => k !== 'pistol')
+    if (id === 'tuning') return this.#state.inventory.items.some((item) => Object.keys(item.mods).length > 0)
+    if (id === 'archive') return this.#state.research.length > 0
+    if (id === 'passage') return this.#state.memories.some((k) => k.endsWith('-veil'))
     if (id === 'survey') return this.#state.memories.includes('mined-gold')
     if (id === 'merchant') return this.#state.memories.includes('trader')
     if (id === 'hearth' || id === 'home' || id === 'forge' || id === 'questboard') return isComplete(this.#state, id)
@@ -663,6 +737,11 @@ export class Progression {
   }
 
   spendAttribute(attribute: Attribute) {
+    if (
+      (attribute === 'reach' && this.#state.hero.attributes.reach >= 16) ||
+      (attribute === 'resonance' && this.#state.hero.attributes.resonance >= 25)
+    )
+      return false
     if (!isOneOf(ATTRIBUTES, attribute) || !this.#state.hero.attributePoints) return false
     return this.#change((state) => {
       state.hero.attributePoints--
@@ -718,6 +797,7 @@ export class Progression {
     if (!hasKey(ITEMS, kind) || !isComplete(this.#state, 'forge')) return false
     return this.#change((state) => {
       if (!pay(state, ITEMS[kind].cost)) return false
+      if (ITEMS[kind].slot === 'ranged' && !state.blueprints.includes(kind)) state.blueprints.push(kind)
       state.inventory.items.push({ id: nextId(state, 'item-'), kind, level: 1, rarity: 'Common', tier: 1, mods: {} })
       return true
     })

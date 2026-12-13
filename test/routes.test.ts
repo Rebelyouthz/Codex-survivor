@@ -1,0 +1,119 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { CombatSim } from '../src/combat.ts'
+import { Progression } from '../src/progression.ts'
+import { FieldWork } from '../src/field.ts'
+const idle = { moveX: 0, moveY: 0, aimX: 1, aimY: 0, attack: false }
+function level(s: CombatSim) {
+  s.xp = s.xpRequired
+  for (let i = 0; i < 55; i++) s.step(idle)
+  assert.equal(s.cardChoices.length, 3)
+  assert.equal(new Set(s.cardChoices.map((c) => c.id)).size, 3)
+  return s.cardChoices
+}
+test('first trip gives the pistol, no locked manual cards leak through', () => {
+  const s = new CombatSim({ route: true, expedition: true, unlockedManuals: [], maxHealth: 10000 })
+  assert.deepEqual(s.loadout, ['katana'])
+  assert.equal(level(s)[0].id, 'pistol')
+  assert.ok(s.chooseCard('pistol'))
+  for (let i = 0; i < 7; i++) {
+    const c = level(s)
+    assert.ok(!c.some((x) => x.kind === 'manual'))
+    assert.ok(s.chooseCard(c[0].id))
+  }
+})
+test('first return adds a permanent sidearm once, crafting unlocks the selected start and the deck', () => {
+  const p = new Progression({
+    buildings: { forge: 4, hearth: 3 },
+    resources: { wood: 40, ore: 40, scrap: 40, essence: 40 },
+  })
+  p.findBlade()
+  p.finishRun({ outcome: 'death', xp: 10 })
+  p.finishRun({ outcome: 'death', xp: 10 })
+  assert.equal(p.state.inventory.items.filter((i) => i.kind === 'pistol').length, 1)
+  assert.equal(p.state.inventory.items.find((i) => i.id === p.state.inventory.equipped.ranged)?.kind, 'pistol')
+  assert.ok(p.forge('sun'))
+  assert.ok(p.forge('storm'))
+  assert.deepEqual(new Progression(p.state).state.blueprints, ['pistol', 'sun', 'storm'])
+  const s = new CombatSim({
+    expedition: true,
+    route: true,
+    starter: 'sun',
+    unlockedManuals: ['pistol', 'sun', 'storm'],
+  })
+  assert.deepEqual(s.loadout, ['katana', 'sun'])
+  assert.equal(s.currentWeapon, 'katana')
+  assert.equal(level(s)[0].id, 'storm')
+})
+test('sectors need passage and objective interaction in sequence, by walking there', () => {
+  for (let stage = 1; stage <= 3; stage++) {
+    const s = new CombatSim({ stage, expedition: true, route: true, maxHealth: 20000 })
+    assert.equal(s.arenaRadius, 39)
+    for (const kind of ['rune', 'passage', 'ore', 'passage', 'relay']) {
+      const t = s.activeObjective!
+      assert.equal(t.kind, kind)
+      assert.equal(s.interact(), false)
+      Object.assign(s.player, { x: t.x, y: t.y })
+      for (let i = 0; i < t.target; i++) s.step({ ...idle, interact: true })
+      assert.ok(t.complete)
+    }
+    assert.equal(s.phase, 3)
+    assert.ok(!s.activeObjective)
+    assert.equal(s.securedLoot.ore, 8)
+  }
+})
+test('disc returns and storm hits chain, including after reuse', () => {
+  const s = new CombatSim({ loadout: ['sun'], primary: 'sun' })
+  s.step({ ...idle, attack: true })
+  for (let i = 0; i < 32; i++) s.step(idle)
+  assert.ok(s.projectiles.some((p) => p.active && p.returning && p.vx < 0))
+  const t = new CombatSim({ loadout: ['storm'], primary: 'storm' })
+  t.step({ ...idle, attack: true })
+  assert.ok(t.projectiles.some((p) => p.active && p.element === 'electric'))
+})
+test('campaign fields scatter limited materials across the outer paths', () => {
+  for (let phase = 1; phase <= 3; phase++) {
+    const field = new FieldWork(false, phase)
+    assert.ok(field.nodes.length < 20)
+    assert.equal(new Set(field.nodes.map((n) => n.kind)).size, 5)
+    assert.ok(field.nodes.some((n) => Math.hypot(n.x, n.y) > 25))
+  }
+})
+
+import { campGoal } from '../src/field.ts'
+import { scenes } from '../src/story.ts'
+test('mentor scenes and next affordable craft are available through the first five deaths', () => {
+  const camp = new FieldWork(true),
+    pos = { x: 0, y: 0 }
+  const p = new Progression({
+    stats: { deaths: 2 },
+    claimed: ['hearth', 'forge'],
+    memories: ['trader'],
+    buildings: { hearth: 3, forge: 4 },
+  })
+  for (let i = 2; i <= 5; i++) assert.ok(scenes['return-' + i])
+  assert.equal(campGoal(p, camp, pos).node?.kind, 'ore')
+  p.gather('ore', 3)
+  assert.equal(campGoal(p, camp, pos).node?.kind, 'scrap')
+  p.gather('scrap', 3)
+  assert.equal(campGoal(p, camp, pos).node?.kind, 'forge')
+  p.forge('smg')
+  assert.equal(campGoal(p, camp, pos).node?.kind, 'hearth')
+  assert.ok(p.claimQuest('apprentice'))
+  assert.equal(p.claimQuest('apprentice'), false)
+})
+test('new enemies spawn, lock a charge and cast an electric fan', () => {
+  const s = new CombatSim({ route: true, expedition: true, maxHealth: 200000, seed: 1891 })
+  const seen = new Set<string>()
+  for (let i = 0; i < 6400; i++) {
+    s.step(idle)
+    for (const e of s.enemies)
+      if (e.active) {
+        if (e.kind === 'ram' && e.chargeTime) seen.add('ram')
+        if (e.kind === 'seer' && e.telegraph) seen.add('seer')
+      }
+    if (s.projectiles.some((p) => p.active && !p.friendly && p.element === 'electric')) seen.add('fan')
+    if (seen.size === 3) break
+  }
+  assert.deepEqual([...seen].sort(), ['fan', 'ram', 'seer'])
+})

@@ -24,6 +24,7 @@ import './hideout.css'
 import './expedition.css'
 import './rewards.css'
 import './journey.css'
+import './atlas.css'
 import { revealRewards, lootIcon, type Reward } from './rewards'
 import { scenes, chapterKey, canReturn, endingOptions, introSteps, rewardsSince } from './story'
 
@@ -114,6 +115,10 @@ let sim: CombatSim | undefined
 let modalKind = ''
 let selectedStage = 1
 let renderedPhase = 0
+let crossing = 0
+let hiddenUntilReady = false
+let guided = true
+let trackEcho = false
 let trial = false
 let hudSignature = ''
 let statusSignature = ''
@@ -139,6 +144,12 @@ const controller = new GameInput(renderer.domElement, (x, y) => {
 controller.configure({ aimDeadzone: settings.aimDeadzone, swipes: true, buttonSpecial: !settings.swipes })
 
 function showScreen(next: Screen): void {
+  trackEcho = false
+  element('echo-track').hidden = true
+  crossing = 0
+  hiddenUntilReady = false
+  element('crossing').hidden = true
+  element('compass-toggle').hidden = true
   screen = next
   pursuit = undefined
   activation = 0
@@ -191,13 +202,28 @@ function closeModal(): void {
 
 function updateMission(): void {
   const mission = missions[selectedStage - 1]
+  element('echo-track').querySelector('i')!.innerHTML = lootIcon('fragments')
   element('region-title').textContent = mission.title
   element('region-location').textContent = mission.location
   element('region-coordinate').textContent = mission.coordinate
   const allowed = selectedStage <= progression.state.unlockedStage
   const start = menu.querySelector<HTMLButtonElement>('[data-action="start"]')!
   start.disabled = !allowed
-  menu.querySelector<HTMLButtonElement>('[data-action="hideout"]')!.hidden = !canReturn(progression.state)
+  const unlocked = canReturn(progression.state)
+  for (const name of ['hideout', 'trial'])
+    menu.querySelector<HTMLButtonElement>('[data-action="' + name + '"]')!.hidden = !unlocked
+  menu.querySelector<HTMLButtonElement>('[data-action="prologue"]')!.hidden =
+    !progression.state.memories.includes('flash')
+  element('menu-chapter').textContent = unlocked
+    ? 'EXPEDITION 0' + selectedStage + ' · PROFIL ' + progression.state.hero.level
+    : 'PROLOG · SALISBURY'
+  menu.querySelector('.hero-copy > p')!.textContent = unlocked
+    ? [
+        'Följ Seras signal under stencirkeln. Två passager skiljer dig från reläet och den första väktaren.',
+        'Spåra den stulna rösten genom glasöknen. Vem har lyssnat på er i alla dessa år?',
+        'Ta dig genom isen till arkivet. Vilken tid ska du lämna kvar åt Sera?',
+      ][selectedStage - 1]
+    : 'Du lovade att vara borta i nio minuter. Din dotter har väntat ett helt liv. Följ signalen till Stonehenge.'
   const showIntro = selectedStage === 1 && !progression.state.memories.includes('flash')
   element('start-label').textContent = allowed
     ? showIntro
@@ -208,6 +234,7 @@ function updateMission(): void {
   menu.querySelectorAll<HTMLButtonElement>('[data-stage]').forEach((button) => {
     const active = Number(button.dataset.stage) === selectedStage
     button.classList.toggle('chosen', active)
+    button.classList.toggle('sealed', Number(button.dataset.stage) > progression.state.unlockedStage)
     button.setAttribute('aria-pressed', String(active))
   })
 }
@@ -292,7 +319,7 @@ function memoryBook() {
     'archive',
     '<span class="kicker">MERIDIAN  /  LAGRAT I ANKARET</span><h2 id="modal-heading">Minnesarkiv</h2><p>' +
       clues +
-      ' av 3 toner · Sök den markerade ådern på varje karta.</p><div class="memory-list">' +
+      ' av 3 toner · Bryt den lila ekoskärvan i varje kartas andra sektor.</p><div class="memory-list">' +
       keys.map((key) => '<button data-memory="' + key + '">' + scenes[key].title + ' <b>↗</b></button>').join('') +
       '</div><div class="modal-actions"><button class="primary" data-action="close">Tillbaka</button></div>',
   )
@@ -412,6 +439,8 @@ function enterIntro(): void {
 }
 
 const weapons: Record<string, WeaponId> = {
+  sun: 'sun',
+  storm: 'storm',
   prism: 'prism',
   frost: 'frost',
   katana: 'katana',
@@ -424,6 +453,8 @@ const weapons: Record<string, WeaponId> = {
 }
 
 const weaponNames: Record<WeaponId, string> = {
+  sun: 'Solskiva',
+  storm: 'Stormspira',
   prism: 'Prismalans',
   frost: 'Rimfrost',
   katana: 'Katana',
@@ -510,7 +541,8 @@ function startRun(endless = false, short = false, perimeter = false): void {
     magazine: item?.mods.magazine ? 4 : 0,
     precision: item?.mods.sight ? 0.68 : 1,
   })
-  field = perimeter ? localCamp : new FieldWork(false)
+  const route = !perimeter && !short && !endless
+  field = perimeter ? localCamp : new FieldWork(false, route ? 1 : 0)
   fieldView.bind(field)
   const camps = progression.bonuses()
   sim = new CombatSim({
@@ -518,7 +550,11 @@ function startRun(endless = false, short = false, perimeter = false): void {
     expedition: true,
     discoveries: profile.research,
     skills: profile.hero.skills,
-    favorite: ranged ? firearm : undefined,
+    reach: attrs.reach,
+    resonance: attrs.resonance,
+    route,
+    starter: ranged ? firearm : profile.blueprints.includes('pistol') ? 'pistol' : undefined,
+    unlockedManuals: profile.blueprints.map((id) => weapons[id]).filter(Boolean),
     bonuses: { katana: bonuses(melee), [firearm]: bonuses(ranged) },
     stage: perimeter ? 1 : selectedStage,
     seed,
@@ -545,7 +581,7 @@ function startRun(endless = false, short = false, perimeter = false): void {
       camps.health +
       Number(!!armorRune) * 8 +
       Math.round(quality(armor) * 38) +
-      Number(!!melee?.mods.guard) * 10 +
+      (Number(!!melee?.mods.guard) + Number(!!ranged?.mods.guard)) * 10 +
       attrs.vitality * 6 +
       frame * 20 +
       (armor ? 12 + armor.level * 2 : 0),
@@ -595,7 +631,24 @@ function changePhase(): void {
   renderedPhase = sim.phase
   const mission = missions[sim.stage - 1]
   const biome = mission.biomes[renderedPhase - 1]
-  if (biome) world.setBiome(biome, seed)
+  if (sim.route && renderedPhase > 1) {
+    crossing = 1.65
+    hiddenUntilReady = true
+    accumulator = 0
+    needRelease = true
+    controller.setEnabled(false)
+    const cover = element('crossing')
+    element('echo-track').hidden = true
+    cover.innerHTML =
+      '<div><small>PASSAGE 0' +
+      (renderedPhase - 1) +
+      '  /  02</small><h2>' +
+      mission.places[renderedPhase - 1] +
+      '</h2><p>+16 liv upp till max · +1 essens · Ammunition</p></div>'
+    cover.hidden = false
+    audio.reward()
+    audio.impact('fall')
+  } else if (biome) world.setBiome(biome, seed, renderedPhase, sim.arenaRadius)
   element('hud-chapter').textContent = sim.endless
     ? 'ENDLESS'
     : trial
@@ -606,9 +659,31 @@ function changePhase(): void {
     pendingScenes.push(chapterKey(sim.stage, renderedPhase === 2 ? 'veil' : 'vault'))
 }
 
+function advancePassage(active: CombatSim, dt: number) {
+  crossing = Math.max(0, crossing - dt)
+  if (hiddenUntilReady && crossing <= 1.23) {
+    hiddenUntilReady = false
+    const biome = missions[active.stage - 1].biomes[renderedPhase - 1]
+    world.setBiome(biome, seed, renderedPhase, active.arenaRadius)
+    field = new FieldWork(false, renderedPhase)
+    fieldView.bind(field)
+    workTarget = undefined
+    working = miningVein = false
+    actors.clear()
+    element('work').hidden = true
+    notice.hidden = true
+    updateHud()
+  }
+  if (!crossing) {
+    element('crossing').hidden = true
+    controller.setEnabled(!modalKind && !claiming)
+    campaignBeats(active)
+  }
+}
 const pendingScenes: string[] = []
 function campaignBeats(active: CombatSim) {
-  if (trial || active.endless || active.perimeter || modalKind || claiming || active.status !== 'active') return
+  if (crossing || trial || active.endless || active.perimeter || modalKind || claiming || active.status !== 'active')
+    return
   if (active.enemies.some((e) => e.active && e.kind === 'boss')) {
     const key = chapterKey(active.stage, 'boss')
     if (!progression.state.memories.includes(key) && !pendingScenes.includes(key)) pendingScenes.push(key)
@@ -650,8 +725,15 @@ function updateHud(): void {
   element('ammo').textContent = sim.currentWeapon === 'katana' ? '∞' : player.magazine + ' / ' + player.reserve
   element('weapon-detail').textContent =
     player.reloadTimer > 0 ? 'LADDAR OM' : sim.currentWeapon === 'katana' ? 'NÄRSTRID' : loadoutAmmoLabel.toUpperCase()
-  const objective = sim.objectives.find((task) => !task.complete)
-  element('objective-kind').textContent = objective?.kind === 'ore' ? 'SIDOUPPDRAG · BRYT MALM' : 'HUVUDUPPDRAG'
+  const objective = sim.activeObjective
+  if (sim.route && !hiddenUntilReady)
+    world.setRouteTarget(objective?.x ?? 0, objective?.y ?? 0, objective?.kind ?? 'off')
+  element('objective-kind').textContent =
+    objective?.kind === 'ore'
+      ? 'HUVUDUPPDRAG · BRYT MALM'
+      : objective?.kind === 'passage'
+        ? 'PASSAGE · NÄSTA SEKTOR'
+        : 'HUVUDUPPDRAG'
   const boss = sim.enemies.find((enemy) => enemy.active && enemy.kind === 'boss')
   element('boss-hud').hidden = !boss
   if (boss) {
@@ -672,6 +754,11 @@ function updateHud(): void {
     element('objective-guide').textContent =
       distance < 1.75 ? hold + ' för att aktivera.' : direction + ' · ' + Math.ceil(distance) + ' m'
   } else element('objective-guide').textContent = 'Håll dig i rörelse.'
+  if (sim.gatesCleared && !boss) {
+    changeText('objective-kind', 'VÄKTARENS SIGILL')
+    changeText('objective', 'Besegra ' + Math.min(sim.kills, sim.bossGoal) + ' / ' + sim.bossGoal)
+    changeText('objective-guide', 'Boss vid målet eller 12:00')
+  }
   if (trial && sim.level === 1 && !boss) {
     element('objective-kind').textContent = 'FÖRSTA UPPGRADERINGEN'
     element('objective').textContent = 'Samla blå gnistor'
@@ -693,6 +780,28 @@ function updateHud(): void {
     changeText('hud-place', sim.inCamp ? 'Kalkbrottet' : 'Väktarskogen')
     guideHome(player)
   } else goalPoint = boss ?? objective
+  const side = element('echo-track')
+  const echo =
+    sim.route &&
+    sim.phase === 2 &&
+    !hiddenUntilReady &&
+    !progression.state.memories.includes(chapterKey(sim.stage, 'shard'))
+      ? field.nodes.find((n) => n.kind === 'essence' && n.cooldown <= 0)
+      : undefined
+  side.hidden = !echo
+  if (echo) {
+    side.setAttribute('aria-pressed', String(trackEcho))
+    changeText('echo-label', trackEcho ? 'Följ huvudspår' : 'Sidouppdrag · Sök ton')
+    if (trackEcho) {
+      goalPoint = echo
+      changeText('objective-kind', 'SIDOUPPDRAG · SÅNG ' + sim.stage + ' / 3')
+      changeText('objective', 'Bryt den lila ekoskärvan')
+      changeText(
+        'objective-guide',
+        Math.hypot(echo.x - player.x, echo.y - player.y) < 2 ? hold + ' för att bryta' : direction(player, echo),
+      )
+    }
+  } else trackEcho = false
   const weaponsKey = sim.loadout.join(',') + ':' + sim.currentWeapon
   if (hudSignature !== weaponsKey) {
     hudSignature = weaponsKey
@@ -701,7 +810,7 @@ function updateHud(): void {
       ...sim.loadout.map((id) => {
         const slot = document.createElement('span')
         slot.className = 'weapon-slot' + (id === sim?.currentWeapon ? ' active' : '')
-        slot.innerHTML = glyph(id)
+        slot.innerHTML = lootIcon(id)
         slot.title = weaponNames[id]
         slot.setAttribute('aria-label', weaponNames[id])
         return slot
@@ -721,7 +830,7 @@ function updateHud(): void {
         slot.dataset.power = id
         slot.title = powerNames[id] + ' ' + rank
         slot.setAttribute('aria-label', slot.title)
-        if (id === 'rift' || id === 'nova') slot.innerHTML = glyph(id)
+        slot.innerHTML = lootIcon(id)
         const number = document.createElement('small')
         number.className = 'power-rank'
         number.textContent = String(rank)
@@ -788,6 +897,8 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
         settings.firstHome = true
         writePreferences(settings)
         playScene('refuge')
+      } else if (finalOutcome === 'death' && scenes['return-' + progression.state.stats.deaths]) {
+        playScene('return-' + progression.state.stats.deaths)
       } else {
         closeModal()
         toast(
@@ -810,6 +921,24 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   else showLoot()
 }
 
+const cardPaint = [
+  'aura',
+  'meteor',
+  'waterfall',
+  'lightning',
+  'rift',
+  'nova',
+  'shock',
+  'electric-shot',
+  'edge',
+  'tempo',
+  'stride',
+  'vital',
+  'sun',
+  'storm',
+  'vamp',
+  'thorns',
+]
 function showCards(): void {
   if (!sim) return
   showModal(
@@ -830,8 +959,19 @@ function showCards(): void {
     icon.className = 'card-icon'
     icon.setAttribute('aria-hidden', 'true')
     icon.dataset.power = card.id
-    if (!['aura', 'meteor', 'lightning', 'waterfall', 'electric-shot', 'shock'].includes(card.id))
-      icon.innerHTML = glyph(card.id)
+    const art = cardPaint.indexOf(card.id)
+    if (art >= 0) {
+      icon.classList.add('painted')
+      icon.style.setProperty('--pos', ((art % 4) * 100) / 3 + '% ' + (Math.floor(art / 4) * 100) / 3 + '%')
+    } else icon.innerHTML = lootIcon(card.id)
+    button.dataset.rank = String(card.nextLevel)
+    button.dataset.kind = card.kind
+    const track = document.createElement('span')
+    track.className = 'pips'
+    track.innerHTML = Array.from(
+      { length: 5 },
+      (_, i) => '<i class="' + (i < card.level ? 'past' : i < card.nextLevel ? 'gain' : '') + '"></i>',
+    ).join('')
     const rank = document.createElement('small')
     rank.className = 'card-rank'
     const kind =
@@ -854,6 +994,7 @@ function showCards(): void {
     const growth = document.createElement('span')
     growth.className = 'card-growth'
     growth.textContent = card.level ? 'Rang ' + card.level + ' → ' + card.nextLevel : 'Lås upp · Rang ' + card.nextLevel
+    growth.append(track)
     button.append(icon, rank, name, description, growth)
     grid.append(button)
   }
@@ -978,7 +1119,7 @@ function titleRunSelector(): void {
 
 document.addEventListener('click', (event) => {
   const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button') : null
-  if (!target || target.disabled || claiming) return
+  if (!target || target.disabled || claiming || (crossing && !modalKind)) return
   if (target.dataset.memory && progression.state.memories.includes(target.dataset.memory)) {
     playScene(target.dataset.memory, memoryBook, true)
     return
@@ -1012,6 +1153,7 @@ document.addEventListener('click', (event) => {
     return
   }
   if (target.dataset.card && sim?.chooseCard(target.dataset.card)) {
+    audio.reward()
     const power = powerNames[target.dataset.card as SurvivorPowerId]
     closeModal()
     if (sim.loadout.includes(target.dataset.card as WeaponId))
@@ -1028,6 +1170,17 @@ document.addEventListener('click', (event) => {
       next?.()
       break
     }
+    case 'echo':
+      if (sim?.route && sim.phase === 2) {
+        trackEcho = !trackEcho
+        updateHud()
+        audio.signal(2)
+      }
+      break
+    case 'guide':
+      guided = !guided
+      if (sim) guideHome(sim.player)
+      break
     case 'memories':
       memoryBook()
       break
@@ -1043,6 +1196,7 @@ document.addEventListener('click', (event) => {
       else startRun()
       break
     case 'trial':
+      if (!canReturn(progression.state)) break
       selectedStage = 1
       startRun(false, true)
       break
@@ -1086,7 +1240,7 @@ document.addEventListener('click', (event) => {
 })
 
 document.addEventListener('keydown', (event) => {
-  if (claiming || modalKind === 'ending') return
+  if (claiming || modalKind === 'ending' || (crossing && !modalKind)) return
   if (event.code === 'Escape') {
     if (modalKind === 'cards' || modalKind === 'story' || modalKind === 'home') return
     if (panelOpen) {
@@ -1149,7 +1303,9 @@ function changeText(id: string, text: string) {
 const hold = compactGraphics ? 'Håll handen' : 'Håll E'
 function updateField(p: Location, dt: number, interact: boolean) {
   field.update(dt)
-  const aim = sim?.objectives.find((o) => !o.complete && Math.hypot(o.x - p.x, o.y - p.y) < 1.75)
+  const aim = sim?.objectives.find(
+    (o) => !o.complete && (!sim?.route || o === sim.activeObjective) && Math.hypot(o.x - p.x, o.y - p.y) < 1.75,
+  )
   const isTrader = field.camp && Math.hypot(p.x - TRADE_POST.x, p.y - TRADE_POST.y) < 2.4
   const n = aim || isTrader ? undefined : field.nearest(p)
   workTarget = n
@@ -1202,6 +1358,22 @@ function updateField(p: Location, dt: number, interact: boolean) {
         } else if (isResource(n)) {
           const d = deposits[n.kind]
           fieldAward(n.kind, d.amount)
+          if (
+            n.kind === 'essence' &&
+            sim?.route &&
+            sim.phase === 2 &&
+            !progression.state.memories.includes(chapterKey(sim.stage, 'shard'))
+          ) {
+            trackEcho = false
+            audio.reward()
+            playScene(chapterKey(sim.stage, 'shard'), () => {
+              closeModal()
+              rewardScreen('En ton till ankaret', [
+                { key: 'essence', label: 'Essens', amount: d.amount, rarity: 'Epic' },
+                { key: 'fragments', label: 'Minne ' + sim!.stage + ' av 3', amount: 1, rarity: 'Legendary' },
+              ])
+            })
+          }
         }
         needRelease = true
       }
@@ -1236,7 +1408,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
     element('field-stock').innerHTML =
       (Object.keys(deposits) as Resource[])
         .filter((k) => k !== 'goldOre' || bag.goldOre > 0)
-        .map((k) => '<span title="' + deposits[k].name + '">' + glyph(k) + ' ' + bag[k] + '</span>')
+        .map((k) => '<span title="' + deposits[k].name + '">' + lootIcon(k) + ' ' + bag[k] + '</span>')
         .join('') +
       '<span class="wallet" title="Guldmynt">' +
       lootIcon('coins') +
@@ -1286,6 +1458,20 @@ function fieldAward(k: Resource, amount: number) {
   audio.reward()
 }
 function guideHome(p: Location) {
+  const free = progression.state.stats.deaths >= 5
+  const toggle = element('compass-toggle')
+  toggle.hidden = !free || !sim?.inCamp
+  toggle.textContent = guided ? 'Dölj pil' : 'Visa pil'
+  if (free && !guided) {
+    goalPoint = undefined
+    changeText('objective-kind', 'FRI UTFORSKNING')
+    changeText('objective', sim?.inCamp ? 'Välj din expedition' : 'Samla fynd i skogen')
+    changeText(
+      'objective-guide',
+      sim?.inCamp ? 'Håll handen vid en byggnad.' : direction(p, { x: 0, y: 0 }) + ' till elden',
+    )
+    return
+  }
   const goal = campGoal(progression, field, p)
   goalPoint = goal.trader ? TRADE_POST : goal.node
   const near = goalPoint && Math.hypot(goalPoint.x - p.x, goalPoint.y - p.y) < 2.05
@@ -1480,7 +1666,8 @@ function frame(now: number): void {
     const active = sim
     impactDelay -= delta
     impactFreeze = Math.max(0, impactFreeze - delta)
-    if (!modalKind && !panelOpen && !claiming && !impactFreeze) {
+    if (crossing && !modalKind) advancePassage(active, delta)
+    else if (!modalKind && !panelOpen && !claiming && !impactFreeze) {
       accumulator += delta
       const step = 1 / 60
       while (
@@ -1524,14 +1711,6 @@ function frame(now: number): void {
         accumulator -= step
         audio.play(active.events)
         for (const event of active.events) {
-          if (
-            !active.perimeter &&
-            !trial &&
-            !active.endless &&
-            event.type === 'objective' &&
-            event.message === active.objectives[1]?.label
-          )
-            pendingScenes.push(chapterKey(active.stage, 'shard'))
           if (
             (event.type === 'parry' || event.type === 'kill' || (event.type === 'hit' && event.zone === 'head')) &&
             impactDelay <= 0
@@ -1585,7 +1764,7 @@ function frame(now: number): void {
         updateHud()
         inputTime = now
       }
-      actors.sync(sim, modalKind || panelOpen || claiming || impactFreeze ? 0 : delta)
+      actors.sync(sim, crossing || modalKind || panelOpen || claiming || impactFreeze ? 0 : delta)
       toolPose(sim.player)
       view.set(sim.player.x + sim.player.aimX * 0.55, 0, sim.player.y + sim.player.aimY * 0.55)
     }

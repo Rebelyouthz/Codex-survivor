@@ -1,6 +1,7 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as THREE from 'three'
-import { CAMP_RADIUS, FIELD_RADIUS } from './combat.ts'
+import { CAMPAIGN_RADIUS, CAMP_RADIUS, FIELD_RADIUS } from './combat.ts'
+import { landmarks, routeBeacon, type Site } from './landmarks.ts'
 import {
   CampView,
   streamZ,
@@ -28,7 +29,27 @@ interface Theme {
   fog: number
 }
 
-const themes: Record<Biome, Theme> = {
+const themes: Record<Site | 'hideout', Theme> = {
+  shaft: {
+    sky: 0x051936,
+    ground: 0x2a5873,
+    stone: 0x548ab3,
+    forest: 0x385892,
+    glow: 0x68faff,
+    sun: 0x77c8ff,
+    fill: 0xada7ff,
+    fog: 0.026,
+  },
+  pyramid: {
+    sky: 0x392740,
+    ground: 0x544035,
+    stone: 0xa57c58,
+    forest: 0x573970,
+    glow: 0xffc763,
+    sun: 0xffcc79,
+    fill: 0xd7a4e0,
+    fog: 0.019,
+  },
   salisbury: {
     sky: 0x112725,
     ground: 0x354e45,
@@ -119,9 +140,17 @@ function randomStream(seed: number) {
   }
 }
 
-function terrainHeight(x: number, z: number, trail = false) {
+// The rune occupies the inner lane, with ore, relays and passages in the outer one.
+// Keep random projectile-blocking scenery away from these approaches in every seed.
+function outcropRadius(random: () => number) {
+  const ring = random()
+  return ring < 0.25 ? 9 + random() * 3 : ring < 0.6 ? 19 + random() * 3 : 33 + random() * 5
+}
+
+function terrainHeight(x: number, z: number, trail = false, camp = false) {
   // Actors move in a plane. Keep the entire walk from the pod to the circle on it.
-  const edge = THREE.MathUtils.smoothstep(Math.hypot(x, trail ? Math.min(z, 0) : z), 28, 42)
+  const start = camp ? 28 : CAMPAIGN_RADIUS + 1
+  const edge = THREE.MathUtils.smoothstep(Math.hypot(x, trail ? Math.min(z, 0) : z), start, start + 14)
   return (
     -0.035 +
     (Math.sin(x * 0.19) * 0.42 + Math.sin(z * 0.25 + x * 0.08) * 0.28 + Math.cos(x * 0.31 - z * 0.23) * 0.13) * edge
@@ -156,7 +185,11 @@ function roughStone(seed: number) {
   return geometry
 }
 
-function terrainGrain(random: () => number) {
+function terrainGrain(random: () => number, theme: Theme) {
+  const tile = theme === themes.vault || theme === themes.pyramid
+  const ice = theme === themes.antarctica || theme === themes.shaft
+  const stone = theme === themes.quarry || theme === themes.gobekli
+  const sand = theme === themes.desert
   const size = 128
   const pixels = new Uint8Array(size * size * 4)
   for (let y = 0; y < size; y++) {
@@ -164,8 +197,21 @@ function terrainGrain(random: () => number) {
       const u = (x / size) * Math.PI * 2
       const v = (y / size) * Math.PI * 2
       const depth = Math.sin(u * 3 + v * 5 + Math.cos(v * 8)) * Math.cos(v * 9 - u * 7)
-      const brightness = 221 + depth * 20 - random() * 31
-      pixels.set([brightness, brightness, brightness, 255], (x + y * size) * 4)
+      // A periodic height field keeps slab edges and mineral veins seamless at tile boundaries.
+      const grain = random()
+      let value = 221 + depth * 20 - grain * 31
+      if (tile) {
+        const edge = Math.min((x + (Math.floor(y / 32) % 2) * 32) % 64, y % 32)
+        value += (edge === 0 ? -90 : edge === 1 ? 32 : 0) + 10 * Math.sin(3 * u + Math.sin(4 * v))
+      } else if (ice || stone) {
+        const seam = Math.abs(
+          Math.sin(v * 2 + u + Math.sin(2 * u - v) * 1.5 + Math.cos(6 * u + 4 * v) * 0.26 + depth * 0.21),
+        )
+        value += seam < 0.065 ? (ice ? 58 : -86) : seam < 0.145 ? (ice ? -30 : 30) : depth * 13
+      } else if (sand) value += Math.sin(v * 13 + 3 * Math.sin(u + 2 * v) + 0.4 * Math.cos(4 * u)) * 22
+      const i = (x + y * size) * 4
+      pixels[i] = pixels[i + 1] = pixels[i + 2] = Math.min(255, Math.max(0, value))
+      pixels[i + 3] = 255
     }
   }
   const texture = new THREE.DataTexture(pixels, size, size)
@@ -182,14 +228,13 @@ function groundMesh(theme: Theme, random: () => number) {
   const camp = theme === themes.hideout
   const trail = theme === themes.salisbury
   const outside = trail || camp
-  const geometry = outside ? new THREE.PlaneGeometry(74, 86, 118, 138) : new THREE.PlaneGeometry(150, 150, 170, 170)
-  if (trail) geometry.translate(0, -9, 0)
+  const geometry = camp ? new THREE.PlaneGeometry(74, 86, 118, 138) : new THREE.PlaneGeometry(150, 150, 180, 180)
   geometry.rotateX(-Math.PI / 2)
   const position = geometry.getAttribute('position')
   const colors = new Float32Array(position.count * 3)
   const base = new THREE.Color(theme.ground)
-  const moss = base.clone().multiplyScalar(1.28)
-  const dirt = base.clone().lerp(new THREE.Color(0x756557), 0.29)
+  const highlight = base.clone().lerp(new THREE.Color(theme.stone), 0.59)
+  const low = base.clone().lerp(new THREE.Color(theme.sky), 0.72)
   const tint = new THREE.Color()
   const soil = new THREE.Color(camp ? 0x99774e : 0x927c61)
   const fern = new THREE.Color(camp ? 0x526637 : 0x6a7645)
@@ -214,30 +259,42 @@ function groundMesh(theme: Theme, random: () => number) {
         tint.lerp(burnt, 1 - THREE.MathUtils.smoothstep(crash, 0.95, 3.2))
       }
     } else {
-      const track = Math.max(0, 1 - Math.abs(x + Math.sin(z * 0.14) * 2.7) / 3.5) * 0.65
-      const ring = Math.max(0, 1 - Math.abs(distance - 10.1) / 1.95) * 0.45
+      const drift = Math.sin(z * 0.21 + x * 0.07) * Math.cos(x * 0.19)
+      const dunes = Math.sin(z * 1.53 + Math.sin(x * 0.28 + z * 0.31) * 2 + drift * 1.7)
+      let patch = field * 0.21 + drift * 0.34
+      if (theme === themes.vault) patch += Math.cos(distance * 1.61) * 0.14 + Math.cos(Math.atan2(z, x) * 18) * 0.12
+      else if (theme === themes.quarry)
+        patch += 0.53 * Math.max(0, 1 - Math.abs(x - 2 * Math.sin(z * 0.11)) / 3.5) + dunes * 0.06
+      else if (theme === themes.pyramid)
+        patch += (Math.abs(x) < 5 ? 0.25 : -0.07) + Math.cos(x * 1.88) * Math.cos(z * 1.88) * 0.13
+      else if (theme === themes.desert) patch += Math.pow(0.5 + 0.5 * dunes, 3) * 0.37
+      else if (theme === themes.gobekli) patch += Math.sin(distance * 0.72) * 0.21
+      else if (theme === themes.hollow) patch += Math.cos(distance * 0.86 + drift * 6) * 0.23
+      else if (theme === themes.shaft)
+        patch += 0.27 * Math.sin(distance * 0.72) - 0.86 * (1 - THREE.MathUtils.smoothstep(distance, 0, 6))
+      else patch += dunes * 0.12 + 0.3
       tint
         .copy(base)
-        .lerp(moss, 0.43 + field * 0.34)
-        .lerp(dirt, Math.max(track, ring))
-        .multiplyScalar(0.78 + random() * 0.29)
+        .lerp(patch > 0 ? highlight : low, Math.min(1, Math.abs(patch)))
+        .multiplyScalar(0.84 + random() * 0.23)
     }
     colors.set([tint.r, tint.g, tint.b], i * 3)
-    position.setY(i, terrainHeight(x, z, trail))
+    position.setY(i, terrainHeight(x, z, trail, camp))
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
   geometry.computeVertexNormals()
-  const grain = terrainGrain(random)
+  const grain = terrainGrain(random, theme)
   const mesh = new THREE.Mesh(
     geometry,
     new THREE.MeshStandardMaterial({
       vertexColors: true,
       map: grain,
       bumpMap: grain,
-      bumpScale: 0.08,
+      bumpScale: outside ? 0.08 : 0.18,
       roughness: 0.97,
     }),
   )
+  mesh.name = 'terrain'
   mesh.receiveShadow = true
   return mesh
 }
@@ -324,6 +381,9 @@ export class World {
   private emitters: Array<{ light: THREE.PointLight; intensity: number; phase: number }> = []
   private motes?: THREE.ShaderMaterial
   private biome?: Biome
+  private landmark?: ReturnType<typeof landmarks>
+  private beacon?: ReturnType<typeof routeBeacon>
+  private beacons = new Map<string, ReturnType<typeof routeBeacon>>()
   private readonly scenery = new Map<number, Scenery[]>()
   private readonly shakenTrees = new Set<Scenery>()
   private trunkMesh?: THREE.InstancedMesh
@@ -356,12 +416,14 @@ export class World {
     this.setBiome('salisbury')
   }
 
-  setBiome(name: Biome, seed = 1933) {
-    if (this.biome === name && seed === this.root.userData.seed) return
+  setBiome(name: Biome, seed = 1933, phase = 1, radius = CAMPAIGN_RADIUS) {
+    const site = name === 'antarctica' && phase === 2 ? 'shaft' : name === 'desert' && phase === 3 ? 'pyramid' : name
+    const settings = this.root.userData
+    if (site === settings.site && seed === settings.seed && radius === settings.radius) return
     this.clear()
     this.biome = name
-    this.root.userData.seed = seed
-    const theme = themes[name]
+    Object.assign(settings, { seed, site, radius })
+    const theme = themes[site]
     const random = randomStream(seed)
     this.debrisRandom = randomStream(seed ^ 0x7f39a4)
     this.scene.background = new THREE.Color(theme.sky)
@@ -376,25 +438,52 @@ export class World {
     sunlight.shadow.radius = 3
     sunlight.shadow.mapSize.set(1536, 1536)
     Object.assign(sunlight.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 0.5, far: 77 })
-    const rim = new THREE.DirectionalLight(theme.glow, 0.45)
+    const rim = new THREE.DirectionalLight(theme.glow, name === 'hideout' ? 0.49 : 0.61)
     rim.position.set(13, 14, 17)
     this.root.add(sunlight, sunlight.target, rim, groundMesh(theme, random))
 
-    if (name === 'salisbury') this.ring(theme, random)
-    else if (name === 'quarry' || name === 'vault') this.underground(theme, random, name === 'vault')
-    else if (name === 'gobekli') this.pillars(theme, random)
-    else if (name === 'antarctica') this.station(theme, random)
-    else if (name === 'desert') this.pyramids(theme)
-    else if (name === 'hollow') this.crystals(theme, random)
-    else this.hideout(theme, random)
-
-    if (name === 'salisbury' || name === 'hideout') this.forest(theme, random, name === 'hideout')
-    if (name === 'gobekli' || name === 'vault' || name === 'desert' || name === 'antarctica') {
-      this.rockClusters(theme, random, name === 'antarctica')
+    if (site === 'hideout') this.hideout(theme, random)
+    else {
+      this.landmark = landmarks(site, theme.glow, radius)
+      this.clipStructures(this.landmark.group)
+      this.root.add(this.landmark.group)
+      if (site === 'salisbury') this.ring(theme, random)
+      else if (site === 'quarry' || site === 'vault') this.underground(theme, random, site === 'vault')
+      else if (site === 'hollow') this.crystals(theme, random)
+      else this.sigil(theme.glow, 0, 0, site === 'shaft' ? 5.3 : 3.4, 0.028)
+      if (site !== 'salisbury' && site !== 'hollow' && site !== 'quarry')
+        this.rockClusters(theme, random, site === 'antarctica' || site === 'shaft')
     }
+    if (name === 'salisbury' || name === 'hideout') this.forest(theme, random, name === 'hideout')
     this.groundCover(theme, random, name === 'salisbury' || name === 'hideout')
     this.air(theme, random)
     this.setupDebris()
+  }
+
+  private clipStructures(group: THREE.Group) {
+    group.traverse((object) => {
+      if (object instanceof THREE.Mesh) this.cutAway(object.material)
+    })
+  }
+
+  setRouteTarget(x: number, y: number, kind: string) {
+    const current = this.beacon?.group
+    if (current && this.beacons.get(kind) === this.beacon && current.position.x === x && current.position.z === y)
+      return
+    if (this.beacon) this.beacon.group.visible = false
+    this.beacon = undefined
+    if (this.biome === 'hideout' || !Number.isFinite(x) || !Number.isFinite(y)) return
+    if (kind !== 'rune' && kind !== 'ore' && kind !== 'relay' && kind !== 'passage') return
+    let beacon = this.beacons.get(kind)
+    if (!beacon) {
+      beacon = routeBeacon(kind)
+      this.clipStructures(beacon.group)
+      this.beacons.set(kind, beacon)
+      this.root.add(beacon.group)
+    }
+    beacon.group.visible = true
+    beacon.group.position.set(x, 0, y)
+    this.beacon = beacon
   }
 
   setTrail(beat: TrailBeat) {
@@ -413,15 +502,19 @@ export class World {
     this.wind.value = seconds
     this.hero.set(hero?.x ?? 1000, hero?.y ?? 1000)
     this.camp?.animate(seconds, hero)
+    this.landmark?.animate(seconds)
+    this.beacon?.animate(seconds)
     if (this.trail?.visible && this.sunlight) {
       // Keep the sun's shadow map on the walk without changing its resolution.
       const offset = Math.max(0, Math.round((hero?.y ?? TRAIL.capsule.y) / 12) * 12)
-      this.sunlight.target.position.z = offset
-      this.sunlight.position.z = offset - 10
+      this.sunlight.target.position.set(0, 0, offset)
+      this.sunlight.position.set(-15, 23, offset - 10)
       this.trail.animate(seconds, hero ?? TRAIL.stone, this.lid)
     } else if (this.sunlight) {
-      this.sunlight.target.position.z = 0
-      this.sunlight.position.z = -10
+      const x = this.camp ? 0 : Math.round((hero?.x ?? 0) / 10) * 10
+      const z = this.camp ? 0 : Math.round((hero?.y ?? 0) / 10) * 10
+      this.sunlight.target.position.set(x, 0, z)
+      this.sunlight.position.set(x - 15, 23, z - 10)
     }
     this.updateTrees()
     this.updateDebris(delta)
@@ -609,6 +702,8 @@ export class World {
     this.capsule = this.lid = undefined
     this.trail = undefined
     this.camp = undefined
+    this.landmark = this.beacon = undefined
+    this.beacons.clear()
     this.sunlight = undefined
     this.construction = []
     this.buildingProgress = {}
@@ -1003,16 +1098,17 @@ export class World {
 
   private stoneMaterial(theme: Theme) {
     const material = new THREE.MeshStandardMaterial({ color: theme.stone, roughness: 0.91, vertexColors: true })
-    if (theme === themes.salisbury) this.cutAway(material)
+    if (theme !== themes.hideout) this.cutAway(material)
     return material
   }
 
   private rockClusters(theme: Theme, random: () => number, ice: boolean) {
     const color = new THREE.Color(ice ? 0x99c3cb : theme.stone).multiplyScalar(1.13)
     const material = new THREE.MeshStandardMaterial({ color, roughness: ice ? 0.52 : 0.94, vertexColors: true })
-    for (let i = 0; i < 7; i++) {
-      const angle = ((i + 0.25 + random() * 0.5) * Math.PI * 2) / 7
-      const distance = 10.5 + random() * 7.5
+    this.cutAway(material)
+    for (let i = 0; i < 12; i++) {
+      const angle = ((i + 0.25 + random() * 0.5) * Math.PI * 2) / 12
+      const distance = outcropRadius(random)
       const x = Math.cos(angle) * distance
       const z = Math.sin(angle) * distance
       const width = 0.95 + random() * 0.92
@@ -1072,7 +1168,7 @@ export class World {
     }
     for (let i = 0; i < 13; i++) {
       const angle = random() * Math.PI * 2
-      const distance = 10.8 + random() * 7
+      const distance = outcropRadius(random)
       const width = 0.45 + random() * 1.3
       const height = 0.28 + random() * 0.62
       const depth = 0.5 + random() * 0.95
@@ -1099,12 +1195,13 @@ export class World {
 
   private underground(theme: Theme, random: () => number, vault: boolean) {
     const stone = new THREE.MeshStandardMaterial({ color: theme.stone, roughness: 0.9, vertexColors: true })
-    const count = vault ? 28 : 40
+    this.cutAway(stone)
+    const count = vault ? 39 : 48
     const walls = new THREE.InstancedMesh(roughStone(vault ? 121 : 241), stone, count)
     const transform = new THREE.Object3D()
     for (let index = 0; index < count; index++) {
       const angle = (index * Math.PI * 2) / count
-      const radius = 23 + random() * 2.5
+      const radius = this.root.userData.radius + 4.5 + random() * 2.5
       const height = 4.5 + random() * 3.5
       transform.position.set(Math.cos(angle) * radius, height / 2 - 0.9, Math.sin(angle) * radius)
       transform.scale.set(3.6 + random() * 2.6, height, 3.3 + random() * 2.6)
@@ -1118,19 +1215,12 @@ export class World {
     if (vault) {
       this.sigil(theme.glow, 0, 0, 9.2, 0.032)
       this.sigil(theme.glow, 0, 0, 5.7, 0.029)
-      for (let index = 0; index < 6; index++) {
-        const angle = (index * Math.PI) / 3
-        const x = Math.cos(angle) * 13.8
-        const z = Math.sin(angle) * 13.8
-        this.rock(stone, 123 + index, x, z, 0.95, 4.4, 1.15, -angle)
-        this.sigil(theme.glow, x, z, 0.95, 0.025)
-      }
     } else {
       this.lamp(theme.glow, 35, 10, -5, 1.8, -8)
       this.lamp(theme.glow, 28, 8, 7, 1.6, 8)
       for (let index = 0; index < 14; index++) {
         const angle = random() * Math.PI * 2
-        const radius = 14 + random() * 6
+        const radius = outcropRadius(random)
         const width = 0.9 + random() * 2.2
         const height = 0.4 + random() * 0.75
         const depth = 0.8 + random() * 1.8
@@ -1208,7 +1298,8 @@ export class World {
     this.cutAway(needles.material)
     for (let i = 0; i < count; i++) {
       const angle = i * 2.39996
-      let radius = warm ? FIELD_RADIUS + 1.75 + random() ** 2 * 11 : 17 + random() ** 1.4 * 19
+      let radius = warm ? FIELD_RADIUS + 1.75 + random() ** 2 * 11 : 19 + Math.sqrt(random()) * 28
+      if (!warm && radius > 22 && radius < 33) radius += 11
       let x = Math.cos(angle) * radius
       let z = Math.sin(angle) * radius
       if (warm && i < copses.length) {
@@ -1220,7 +1311,7 @@ export class World {
       }
       if (!warm && z > 14 && Math.abs(x - trailX(z)) < 5.2) x = trailX(z) + (x < trailX(z) ? -6 : 6)
       radius = Math.hypot(x, z)
-      const y = terrainHeight(x, z, !warm)
+      const y = terrainHeight(x, z, !warm, warm)
       const height = 3.4 + random() * (warm && radius < FIELD_RADIUS ? 1.9 : 4.1)
       color.setHex(theme.forest).lerp(jade, random() ** 1.4)
       dummy.rotation.set(0, random() * 6.28, (random() - 0.5) * 0.09)
@@ -1230,7 +1321,7 @@ export class World {
       dummy.updateMatrix()
       trunks.setMatrixAt(i, dummy.matrix)
       const tree =
-        radius < (warm ? FIELD_RADIUS : 25)
+        radius < (warm ? FIELD_RADIUS : CAMPAIGN_RADIUS)
           ? {
               index: i,
               trunk: dummy.matrix.clone(),
@@ -1300,7 +1391,7 @@ export class World {
         i,
         color
           .clone()
-          .lerp(new THREE.Color(0xb9c568), random() * 0.55)
+          .lerp(new THREE.Color(theme.glow), random() * 0.22)
           .multiplyScalar(0.7 + random() * 1.3),
       )
     }
@@ -1370,7 +1461,7 @@ export class World {
       chip = 0
     for (let i = 0; i < 17100 && ix < tufts.count; i++) {
       const a = random() * Math.PI * 2
-      const r = Math.sqrt(random()) * (camp ? 29 : 23)
+      const r = Math.sqrt(random()) * (camp ? 29 : i % 3 ? 41 : 23)
       let x = Math.sin(a) * r,
         z = Math.cos(a) * r
       if (!camp && i % 2 === 0) {
@@ -1424,85 +1515,6 @@ export class World {
     this.root.add(tufts, blooms, gravel)
   }
 
-  private pillars(theme: Theme, random: () => number) {
-    const stone = this.stoneMaterial(theme)
-    for (let ring = 0; ring < 3; ring++) {
-      const radius = 6.2 + ring * 5.3
-      for (let i = 0; i < 10 + ring * 3; i++) {
-        const angle = (i * Math.PI * 2) / (10 + ring * 3) + ring * 0.12
-        if (Math.sin(angle) > 0.88 && Math.abs(Math.cos(angle)) < 0.31) continue
-        const height = 2.1 + random() * 1.25
-        const x = Math.cos(angle) * radius
-        const z = Math.sin(angle) * radius
-        this.rock(stone, 219 + i + ring * 20, x, z, 0.94, height, 0.52, -angle)
-        this.rock(stone, 318 + i + ring * 24, x, z, 1.75, 0.53, 0.68, -angle, height - 0.15)
-      }
-    }
-    this.sigil(theme.glow, 0, 0, 3.4, 0.02)
-    this.lamp(theme.glow, 35, 17, 0, 2.7, 0)
-  }
-
-  private station(theme: Theme, random: () => number) {
-    const steel = new THREE.MeshStandardMaterial({ color: 0x465964, metalness: 0.43, roughness: 0.61 })
-    const emissive = new THREE.MeshStandardMaterial({ color: 0x8addff, emissive: 0x37a2d9, emissiveIntensity: 1.9 })
-    const box = new THREE.BoxGeometry(1, 1, 1)
-    const piece = (material: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number) => {
-      const mesh = new THREE.Mesh(box, material)
-      mesh.position.set(x, y, z)
-      mesh.scale.set(w, h, d)
-      mesh.castShadow = true
-      mesh.receiveShadow = true
-      this.root.add(mesh)
-    }
-    for (const [x, z] of [
-      [-13, -12],
-      [13, -9],
-      [-15, 6],
-      [16, 8],
-      [0, -17],
-    ]) {
-      piece(steel, x, 1.8, z, 6, 3.6, 4.2)
-      piece(steel, x, 3.65, z, 6.4, 0.27, 4.6)
-      piece(emissive, x, 2.45, z + 2.14, 3.85, 0.18, 0.1)
-      this.lamp(theme.glow, 17, 8, x, 2.1, z + 2.6)
-    }
-    const stone = this.stoneMaterial(theme)
-    for (let i = 0; i < 24; i++) {
-      const angle = random() * 6.28
-      const radius = 20 + random() * 27
-      this.rock(
-        stone,
-        601 + i,
-        Math.cos(angle) * radius,
-        Math.sin(angle) * radius,
-        1 + random() * 4,
-        1 + random() * 5.6,
-        1 + random() * 4.2,
-        angle,
-      )
-    }
-    this.sigil(theme.glow, 0, -4, 3.3, 0.025)
-  }
-
-  private pyramids(theme: Theme) {
-    const material = new THREE.MeshStandardMaterial({ color: theme.stone, roughness: 0.88, flatShading: true })
-    const geometry = new THREE.CylinderGeometry(0, 1, 1, 4, 1)
-    for (const [x, z, scale] of [
-      [0, -17, 12],
-      [-18, -1, 8],
-      [18, 7, 6],
-    ]) {
-      const pyramid = new THREE.Mesh(geometry, material)
-      pyramid.scale.set(scale, scale * 0.79, scale)
-      pyramid.position.set(x, scale * 0.395, z)
-      pyramid.rotation.y = Math.PI / 4
-      pyramid.receiveShadow = true
-      pyramid.castShadow = true
-      this.root.add(pyramid)
-    }
-    this.sigil(theme.glow, 0, -5, 2.6, 0.025)
-  }
-
   private crystals(theme: Theme, random: () => number) {
     const crystal = new THREE.MeshStandardMaterial({
       color: 0x635eff,
@@ -1511,17 +1523,18 @@ export class World {
       roughness: 0.53,
       flatShading: true,
     })
+    this.cutAway(crystal)
     const geometry = new THREE.OctahedronGeometry(1, 0)
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 19; i++) {
       const angle = random() * Math.PI * 2
-      const radius = 9 + random() * 28
+      const radius = outcropRadius(random)
       const height = 1.0 + random() * 4.0
       const mesh = new THREE.Mesh(geometry, crystal)
       mesh.position.set(Math.cos(angle) * radius, height * 0.54, Math.sin(angle) * radius)
       mesh.scale.set(0.24 * height, height, 0.27 * height)
       mesh.rotation.set(angle * 0.15, angle, -0.21)
       this.root.add(mesh)
-      if (radius < 23) this.destructible(mesh, 'crystal', height, height * 0.25)
+      if (radius < CAMPAIGN_RADIUS) this.destructible(mesh, 'crystal', height, height * 0.25)
     }
     this.sigil(theme.glow, 0, 0, 4.1, 0.018)
     this.lamp(theme.glow, 34, 15, 0, 1.9, 0)
@@ -1578,12 +1591,16 @@ export class World {
   }
 
   private air(theme: Theme, random: () => number) {
-    const count = theme === themes.salisbury ? 295 : 126
+    const snow = theme === themes.antarctica || theme === themes.shaft
+    const sand = theme === themes.desert || theme === themes.gobekli
+    const count = theme === themes.hideout ? 126 : snow ? 1560 : sand ? 890 : 544
     const parameters = new Float32Array(count * 3)
     const points = new Float32Array(count * 3)
     for (let i = 0; i < count; i++) {
-      const z = i < 126 ? (random() - 0.5) * 48 : 12 + random() * 37
-      const x = i < 126 ? (random() - 0.5) * 53 : trailX(z) + (random() - 0.5) * 18
+      const trail = theme === themes.salisbury && i < 169
+      const camp = theme === themes.hideout
+      const z = trail ? 12 + random() * 37 : (random() - 0.5) * (camp ? 48 : 90)
+      const x = trail ? trailX(z) + (random() - 0.5) * 18 : (random() - 0.5) * (camp ? 53 : 90)
       points.set([x, random() * 4 + 0.28, z], i * 3)
       parameters.set([random() * Math.PI * 2, 0.35 + random() * 0.65, 0.5 + random() * 1.8], i * 3)
     }
@@ -1591,17 +1608,30 @@ export class World {
     geometry.setAttribute('position', new THREE.BufferAttribute(points, 3))
     geometry.setAttribute('phase', new THREE.BufferAttribute(parameters, 3))
     const material = new THREE.ShaderMaterial({
-      uniforms: { time: { value: 0 }, tint: { value: new THREE.Color(theme.glow) } },
+      uniforms: {
+        time: { value: 0 },
+        tint: { value: new THREE.Color(snow ? 0xe9fcff : theme.glow) },
+        weather: { value: snow ? -1 : sand ? 1 : 0 },
+      },
       vertexShader: `
         uniform float time;
+        uniform float weather;
         attribute vec3 phase;
         varying float alpha;
         void main() {
           vec3 drift = vec3(sin(time * phase.y * 0.21 + phase.x), sin(time * 0.31 + phase.x), cos(time * 0.21 + phase.x));
-          vec4 view = modelViewMatrix * vec4(position + drift * phase.z, 1.0);
+          vec3 point = position + drift * phase.z;
+          if (weather < 0.0) {
+            point.y = mod(position.y * 1.8 - time * (0.63 + phase.y), 7.0);
+            point.x += 3.2 * sin(time * 0.36 + phase.x);
+          } else if (weather > 0.0) {
+            point.x = mod(point.x + time * (2.6 + phase.y) + 45.0, 90.0) - 45.0;
+            point.y = 0.11 + 0.21 * abs(point.y);
+          }
+          vec4 view = modelViewMatrix * vec4(point, 1.0);
           gl_Position = projectionMatrix * view;
           gl_PointSize = clamp(68.0 * phase.z / -view.z, 1.0, 9.0);
-          alpha = (0.23 + 0.39 * sin(time * 0.71 * phase.y + phase.x)) * exp(-length(view.xyz) * 0.018);
+          alpha = (0.23 + abs(weather) * 0.22 + 0.39 * sin(time * 0.71 * phase.y + phase.x)) * exp(-length(view.xyz) * 0.018);
         }`,
       fragmentShader: `
         uniform vec3 tint;

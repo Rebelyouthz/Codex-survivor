@@ -1,12 +1,12 @@
 import { lootIcon } from './rewards.ts'
-import { glyph } from './icons.ts'
 import { contracts, BUILDINGS, IMPLANTS, ITEMS, RARITIES, SHOP_OFFERS, SKILLS } from './progression.ts'
 import type { Progression, ProgressionState } from './progression.ts'
 import type { AmmoId } from './combat.ts'
 
 const TAB_LABELS = {
   build: 'Byggplan',
-  arsenal: 'Arsenal',
+  arsenal: 'Utrustning',
+  forge: 'Recept',
   character: 'Liv',
   pets: 'Följeslagare',
   journal: 'Journal',
@@ -39,10 +39,14 @@ const BUILDING_DESCRIPTION: Record<Building, string> = {
 }
 
 const SKILL_DESCRIPTION: Record<Skill, string> = {
-  dash: 'Förbättra utrymmet för snabba undanmanövrer.',
-  counter: 'Gör den tajmade pareringen till ett offensivt verktyg.',
-  'dual-wield': 'Öppna vägen till ett snabbare avståndsbygge.',
-  finisher: 'Öppna ett avslut när fiendens balans bryts.',
+  dash: 'Dashens räckvidd ökar med 22 % av grundvärdet.',
+  counter: 'Tajmad kontring ger 2,45× skada i stället för 1,65×.',
+  'dual-wield': 'Avfyra båda pistolerna vid samma attack.',
+  finisher: 'Lås upp katanans luftavslut redan vid specialnivå två.',
+  afterimage: 'Korta dashens återhämtning med 0,14 sekunder.',
+  siphon: 'Var sjätte besegrad fiende läker 3 liv.',
+  surge: 'Varje besegrad fiende laddar specialen med 0,35 extra.',
+  harvest: 'Varje erfarenhetskristall ger 1 extra XP.',
 }
 
 const ATTRIBUTE_LABELS = {
@@ -50,32 +54,86 @@ const ATTRIBUTE_LABELS = {
   agility: 'Smidighet',
   vitality: 'Uthållighet',
   precision: 'Precision',
+  reach: 'Räckvidd',
+  resonance: 'Resonans',
 }
 const EQUIPMENT_LABELS = { melee: 'Närstrid', ranged: 'Distans', armor: 'Skydd' } as const
-const ITEM_MARKS: Record<keyof typeof ITEMS, string> = {
-  prism: 'PRS',
-  frost: 'FRS',
-  edge: 'EGG',
-  guard: 'PAR',
-  sheath: 'SLD',
-  muzzle: 'EKO',
-  katana: 'KAT',
-  pistol: 'PST',
-  smg: 'KPI',
-  rifle: 'AK',
-  shotgun: 'HAG',
-  machinegun: 'KSP',
-  launcher: 'RKT',
-  armor: 'VST',
-  'ember-rune': 'ELD',
-  'frost-rune': 'IS',
-  optic: 'SIK',
-  magazine: 'MAG',
-  barrel: 'PIP',
-  wrap: 'LIN',
+const CATEGORIES = { weapons: 'Vapen', armor: 'Skydd', parts: 'Delar', rune: 'Runor', mint: 'Mynt' }
+type Category = keyof typeof CATEGORIES
+type EquipmentSlot = keyof typeof EQUIPMENT_LABELS
+const TAB_ART: Record<Tab, string> = {
+  build: 'home',
+  arsenal: 'bag',
+  forge: 'forge',
+  character: 'attribute',
+  pets: 'mossling',
+  journal: 'questboard',
 }
+const MISSION_ART: Record<keyof typeof contracts, string> = {
+  mastery: 'skill',
+  echoes: 'fragments',
+  passage: 'nova',
+  apprentice: 'sun',
+  tuning: 'optic',
+  archive: 'fragments',
+  hearth: 'hearth',
+  rescue: 'rift',
+  cache: 'stone',
+  hunt: 'sparkwing',
+  merchant: 'shop',
+  forge: 'forge',
+  survey: 'goldOre',
+  questboard: 'questboard',
+  home: 'home',
+}
+const RARITY_LABELS = {
+  Common: 'Vanlig',
+  Uncommon: 'Ovanlig',
+  Rare: 'Sällsynt',
+  Epic: 'Episk',
+  Legendary: 'Legendarisk',
+  Relic: 'Relik',
+  Mythical: 'Mytisk',
+}
+const ITEM_GUIDE: Record<ItemKind, string> = {
+  katana: 'Närstrid · snabba svep',
+  pistol: 'Snabba enkelskott',
+  smg: 'Täta skurar · elektrisk special',
+  shotgun: 'Bred salva på nära håll',
+  machinegun: 'Hög eldtakt · eldspiral',
+  rifle: 'Hög skada på avstånd',
+  launcher: 'Sprängskada över en yta',
+  prism: 'Genomborrande ljusstråle',
+  frost: 'Tre splittrande isfragment',
+  sun: 'En skiva som återvänder',
+  storm: 'Blixtar mellan flera mål',
+  armor: '+14 liv på nivå 1',
+  'ember-rune': 'Eld på vapen · +8 liv i västen',
+  'frost-rune': 'Is på vapen · +8 liv i västen',
+  optic: 'Mindre spridning',
+  magazine: '+4 i magasinet',
+  barrel: '+12 % skada',
+  muzzle: '+12 % hastighet',
+  edge: '+12 % skada',
+  guard: '+10 liv',
+  sheath: '+16 % längre dash',
+  wrap: '+12 % hastighet',
+}
+
+function categoryOf(kind: ItemKind): Category {
+  const slot = ITEMS[kind].slot
+  if (slot === 'melee' || slot === 'ranged') return 'weapons'
+  if (slot === 'armor' || slot === 'rune') return slot
+  return 'parts'
+}
+
+function equipmentSlot(slot: string): slot is EquipmentSlot {
+  return Object.hasOwn(EQUIPMENT_LABELS, slot)
+}
+
 const AMMO_SETTINGS = 'noll.loadout.ammo'
-const INVENTORY_PAGE_SIZE = 60
+// Keep a swipeable strip between pages even when every inventory cell handles drag gestures.
+const INVENTORY_PAGE_SIZE = 24
 
 export const AMMUNITION = {
   standard: { label: 'Standard', description: 'Vanliga projektiler med vapnets grundegenskaper.' },
@@ -128,21 +186,40 @@ function costText(cost: Partial<Record<Resource, number>>): string {
     .join(' · ')
 }
 
-function section(title: string, description = '') {
+function art(key: string, style = 'hideout-art') {
+  const icon = element('span', style)
+  icon.innerHTML = lootIcon(key)
+  icon.setAttribute('aria-hidden', 'true')
+  return icon
+}
+
+function section(title: string, description = '', icon = '') {
   const view = element('section', 'hideout-section')
-  view.append(element('h3', '', title))
+  const heading = element('h3', '', title)
+  if (icon) heading.prepend(art(icon, 'hideout-emblem'))
+  view.append(heading)
   if (description) view.append(element('p', 'hideout-muted', description))
   return view
 }
 
-function row(title: string, description: string, state = 'ready') {
+function row(title: string, description: string, icon: string, state = 'ready') {
   const view = element('article', 'hideout-item')
   view.dataset.state = state
-  const text = element('div')
-  text.append(element('strong', '', title), element('span', 'hideout-detail', description))
+  const text = element('div', 'hideout-text')
+  text.append(element('strong', '', title))
+  if (description) text.append(element('span', 'hideout-detail', description))
   const actions = element('div', 'hideout-actions')
-  view.append(text, actions)
+  view.append(art(icon), text, actions)
   return { view, text, actions }
+}
+
+function choice(key: string, label: string, selected: boolean | undefined, activate: () => void) {
+  const button = element('button', selected === undefined ? 'hideout-action hideout-secondary' : 'hideout-tab', label)
+  button.type = 'button'
+  button.dataset.campAction = key
+  if (selected !== undefined) button.setAttribute('aria-pressed', String(selected))
+  button.addEventListener('click', activate)
+  return button
 }
 
 export class HideoutPanel {
@@ -154,6 +231,7 @@ export class HideoutPanel {
   private message = ''
   private selectedItem = ''
   private inventoryPage = 0
+  private category: Category = 'weapons'
   private ammoByItem = readAmmo()
 
   constructor(root: HTMLElement, progression: Progression, onChange?: (before?: ProgressionState) => void) {
@@ -165,20 +243,29 @@ export class HideoutPanel {
 
   visit(station: Building) {
     this.station = station
-    this.select(
-      station === 'hatchery'
-        ? 'pets'
-        : station === 'ripperdoc' || station === 'home'
-          ? 'character'
-          : station === 'hearth' || station === 'questboard'
-            ? 'journal'
-            : 'arsenal',
-    )
-    this.root.scrollTop = 0
+    this.selectedItem = ''
+    this.inventoryPage = 0
+    this.category = 'weapons'
+    this.select(this.tabs()[0])
+  }
+
+  private tabs(): Tab[] {
+    const tabs: Record<Building, Tab[]> = {
+      hearth: ['journal', 'character', 'build', 'arsenal'],
+      questboard: ['journal', 'build'],
+      home: ['character', 'arsenal'],
+      hatchery: ['pets'],
+      forge: ['forge', 'arsenal'],
+      shop: ['arsenal'],
+      stash: ['arsenal'],
+      ripperdoc: ['character'],
+    }
+    return tabs[this.station]
   }
 
   select(tab: Tab) {
     this.activeTab = tab
+    this.root.scrollTop = 0
     this.message = ''
     this.render()
   }
@@ -208,23 +295,13 @@ export class HideoutPanel {
         : undefined
     const navigation = element('nav', 'hideout-nav')
     navigation.setAttribute('aria-label', 'Fristaden')
-    const tabs: Record<Building, Tab[]> = {
-      hearth: ['journal', 'character', 'build'],
-      questboard: ['journal', 'build'],
-      home: ['character', 'arsenal'],
-      hatchery: ['pets'],
-      forge: ['arsenal'],
-      shop: ['arsenal'],
-      stash: ['arsenal'],
-      ripperdoc: ['character'],
-    }
-    for (const tab of tabs[this.station]) {
-      const button = element('button', 'hideout-tab', TAB_LABELS[tab])
-      button.type = 'button'
-      button.dataset.campAction = `tab-${tab}`
-      button.setAttribute('aria-pressed', String(this.activeTab === tab))
-      button.addEventListener('click', () => this.select(tab))
-      navigation.append(button)
+    const tabs = this.tabs()
+    if (tabs.length > 1) {
+      for (const tab of tabs) {
+        const button = choice('tab-' + tab, TAB_LABELS[tab], this.activeTab === tab, () => this.select(tab))
+        button.prepend(art(TAB_ART[tab], 'hideout-emblem'))
+        navigation.append(button)
+      }
     }
 
     const status = element('p', 'hideout-status', this.message)
@@ -232,11 +309,14 @@ export class HideoutPanel {
     const views = {
       build: () => this.renderBuild(),
       arsenal: () => this.renderArsenal(),
+      forge: () => this.renderForge(),
       character: () => this.renderCharacter(),
       pets: () => this.renderPets(),
       journal: () => this.renderJournal(),
     }
-    this.root.replaceChildren(navigation, this.renderResources(), status, views[this.activeTab]())
+    const toolbar = element('div', 'hideout-toolbar')
+    toolbar.append(navigation, status)
+    this.root.replaceChildren(toolbar, this.renderResources(), views[this.activeTab]())
     if (active) {
       const previous = Array.from(this.root.querySelectorAll<HTMLElement>('[data-camp-action]')).find(
         (node) => node.dataset.campAction === active,
@@ -275,17 +355,33 @@ export class HideoutPanel {
   private renderResources() {
     const display = element('div', 'hideout-inventory')
     display.setAttribute('aria-label', 'Material i förrådet')
-    const purse = element('div', 'hideout-resource')
-    purse.innerHTML = lootIcon('coins')
-    purse.append(element('span', '', 'Mynt'), element('b', '', String(this.progression.state.coins)))
-    display.append(purse)
-    for (const id of keys(RESOURCES)) {
+    const { resources, coins } = this.progression.state
+    for (const id of ['coins', ...keys(RESOURCES)] as const) {
       const cell = element('div', 'hideout-resource')
+      const amount = id === 'coins' ? coins : resources[id]
+      const label = id === 'coins' ? 'Mynt' : RESOURCES[id]
       cell.innerHTML = lootIcon(id)
-      cell.append(element('span', '', RESOURCES[id]), element('b', '', String(this.progression.state.resources[id])))
+      cell.title = label + ' · ' + amount
+      cell.append(element('span', '', label), element('b', '', String(amount)))
       display.append(cell)
     }
     return display
+  }
+
+  private amounts(stock: Partial<Record<Resource | 'coins', number>>, reward = false) {
+    const amounts = element('div', 'hideout-cost')
+    for (const id of keys(stock)) {
+      const count = stock[id]
+      if (!count) continue
+      const available = id === 'coins' ? this.progression.state.coins : this.progression.state.resources[id]
+      const short = !reward && available < count
+      const label = id === 'coins' ? 'mynt' : RESOURCES[id].toLowerCase()
+      const amount = element('span', short ? 'missing' : '', (reward ? '+' : '') + count + ' ' + label)
+      amount.prepend(art(id, 'hideout-emblem'))
+      if (short) amount.append(element('small', '', 'saknar ' + (count - available)))
+      amounts.append(amount)
+    }
+    return amounts
   }
 
   private renderBuild() {
@@ -300,8 +396,9 @@ export class HideoutPanel {
         ? 'I drift'
         : blocked
           ? `${BUILDING_DESCRIPTION[id]} Först ${info.blockedBy.map((requirement) => BUILDINGS[requirement].label.toLocaleLowerCase('sv-SE')).join(', ')}.`
-          : `${info.next ?? 'Bygg'}${costText(info.cost) ? ` · ${costText(info.cost)}` : ''}`
-      const item = row(info.label, description, info.completed ? 'done' : ready ? 'ready' : 'locked')
+          : (info.next ?? 'Bygg')
+      const item = row(info.label, description, id, info.completed ? 'done' : ready ? 'ready' : 'locked')
+      if (!blocked && !info.completed) item.text.append(this.amounts(info.cost))
       const phases = element('div', 'hideout-construction')
       phases.setAttribute('aria-label', `${info.phase} av ${BUILDINGS[id].phases.length} delsteg`)
       for (let index = 0; index < BUILDINGS[id].phases.length; index += 1) {
@@ -322,18 +419,32 @@ export class HideoutPanel {
     const hero = this.progression.state.hero
     const stats = section(
       `Liv · nivå ${hero.level}`,
-      `${hero.rarity} · ${hero.xp} XP · ${hero.attributePoints} attributpoäng`,
+      `${RARITY_LABELS[hero.rarity]} · ${hero.xp} XP · ${hero.attributePoints} attributpoäng`,
+      'xp',
     )
+    stats.classList.add('hideout-hero')
+    stats.prepend(element('div', 'talker liv'))
     const attributes = element('div', 'hideout-attributes')
+    const effects = {
+      strength: '+4,5 % skada',
+      agility: '+0,11 fart',
+      vitality: '+6 liv',
+      precision: '+1,5 % skada',
+      reach: '+0,25 m fyndradie',
+      resonance: '+0,04 laddning per fiende',
+    }
     for (const id of keys(ATTRIBUTE_LABELS)) {
+      const cap = id === 'reach' ? 16 : id === 'resonance' ? 25 : Infinity
+      const maxed = hero.attributes[id] >= cap
       const attribute: Attribute = id
-      const item = row(ATTRIBUTE_LABELS[attribute], String(hero.attributes[attribute]))
+      const item = row(ATTRIBUTE_LABELS[attribute], String(hero.attributes[attribute]), id)
+      item.text.append(element('small', 'attr-step', maxed ? 'MAX' : effects[id]))
       item.actions.append(
         this.action(
           `attribute-${attribute}`,
           '+',
           () => this.progression.spendAttribute(attribute),
-          hero.attributePoints < 1,
+          maxed || hero.attributePoints < 1,
           `${ATTRIBUTE_LABELS[attribute]} ökade.`,
         ),
       )
@@ -344,28 +455,43 @@ export class HideoutPanel {
       attributes.append(item.view)
     }
     stats.append(attributes)
-    const tree = section('Färdighetsträd', `${hero.skillPoints} färdighetspoäng`)
-    for (const id of keys(SKILLS)) {
-      const skill = SKILLS[id]
-      const known = hero.skills.includes(id)
-      const missing = skill.requires.filter((required) => !hero.skills.includes(required))
-      const notes = missing.length ? ` · Först ${missing.map((required) => SKILLS[required].label).join(', ')}` : ''
-      const item = row(
-        skill.label,
-        known ? 'Upplåst' : `${SKILL_DESCRIPTION[id]} · ${skill.cost} poäng${notes}`,
-        known ? 'done' : missing.length ? 'locked' : 'ready',
+    const tree = section('Färdighetsträd', `${hero.skillPoints} färdighetspoäng`, 'skill')
+    const branches: Skill[][] = [
+      ['dash', 'dual-wield', 'afterimage', 'surge'],
+      ['counter', 'finisher', 'siphon', 'harvest'],
+    ]
+    for (const branch of branches) {
+      tree.append(
+        element(
+          'h4',
+          'branch-title',
+          branch[0] === 'dash' ? '01  /  Rörlighet & laddning' : '02  /  Kontring & överlevnad',
+        ),
       )
-      if (!known)
-        item.actions.append(
-          this.action(
-            `skill-${id}`,
-            'Lär dig',
-            () => this.progression.learnSkill(id),
-            hero.skillPoints < skill.cost || !!missing.length,
-            `${skill.label} upplåst.`,
-          ),
+      for (const id of branch) {
+        const skill = SKILLS[id]
+        const known = hero.skills.includes(id)
+        const missing = skill.requires.filter((required) => !hero.skills.includes(required))
+        const notes = missing.length ? ` · Först ${missing.map((required) => SKILLS[required].label).join(', ')}` : ''
+        const item = row(
+          skill.label,
+          known ? '✓ ' + SKILL_DESCRIPTION[id] : `${SKILL_DESCRIPTION[id]} · ${skill.cost} poäng${notes}`,
+          id,
+          known ? 'done' : missing.length || hero.skillPoints < skill.cost ? 'locked' : 'ready',
         )
-      tree.append(item.view)
+        if (!known)
+          item.actions.append(
+            this.action(
+              `skill-${id}`,
+              'Lär dig',
+              () => this.progression.learnSkill(id),
+              hero.skillPoints < skill.cost || !!missing.length,
+              `${skill.label} upplåst.`,
+            ),
+          )
+        item.view.dataset.depth = String(skill.requires.length)
+        tree.append(item.view)
+      }
     }
     view.append(stats, tree)
     const rarity = RARITIES.indexOf(hero.rarity) + 1
@@ -374,7 +500,8 @@ export class HideoutPanel {
       const requiredLevel = (rarity + 1) * 2
       const rank = section(
         'Minnesresonans',
-        `Nästa steg ${RARITIES[rarity]} · Nivå ${requiredLevel} · ${essence} essens`,
+        `Nästa steg ${RARITY_LABELS[RARITIES[rarity]]} · Nivå ${requiredLevel} · ${essence} essens`,
+        'essence',
       )
       rank.append(
         this.action(
@@ -389,7 +516,7 @@ export class HideoutPanel {
     }
     const clinic = this.progression.buildInfo('ripperdoc').completed
     const implants = section(
-      'Implantatklinik',
+      'Implantat',
       clinic ? 'Installera teknik för nästa expedition.' : 'Bygg implantatkliniken för att installera teknik.',
     )
     if (clinic) {
@@ -398,9 +525,12 @@ export class HideoutPanel {
         const installed = hero.implants.includes(id)
         const item = row(
           implant.label,
-          installed ? implant.description : `${implant.description} · ${costText(implant.cost)}`,
+          implant.description,
+          id,
           installed ? 'done' : this.canPay(implant.cost) ? 'ready' : 'locked',
         )
+        if (installed) item.actions.append(element('span', 'hideout-ready', 'Installerat'))
+        else item.text.append(this.amounts(implant.cost))
         if (!installed)
           item.actions.append(
             this.action(
@@ -432,39 +562,71 @@ export class HideoutPanel {
           ' % skada och +' +
           boost.speed.toLocaleString('sv-SE') +
           ' fart.',
+        'bag',
       ).view,
     )
-    for (const key of keys(contracts).sort(
-      (a, b) =>
-        Number(this.progression.questReady(b) && !this.progression.state.claimed.includes(b)) -
-        Number(this.progression.questReady(a) && !this.progression.state.claimed.includes(a)),
-    )) {
-      const mission = contracts[key]
-      const done = this.progression.state.claimed.includes(key)
-      const ready = this.progression.questReady(key)
-      const suffix = key === 'hunt' ? ' · ' + Math.min(5, this.progression.state.wings) + '/5' : ''
-      const item = row(
-        mission.title,
-        mission.goal + suffix + ' · ' + costText(mission.reward) + ' · ' + mission.coins + ' guldmynt',
-        done ? 'done' : ready ? 'ready' : 'locked',
-      )
-      if (done) item.actions.append(element('strong', '', '✓'))
-      else if (ready)
-        item.actions.append(
-          this.action(
-            'quest-' + key,
-            'Hämta belöning',
-            () => this.progression.claimQuest(key),
-            false,
-            'Belöning hämtad.',
-          ),
+    const state = this.progression.state
+    const order: (keyof typeof contracts)[] = [
+      'hearth',
+      'merchant',
+      'forge',
+      'apprentice',
+      'tuning',
+      'questboard',
+      'archive',
+      'passage',
+      'rescue',
+      'home',
+    ]
+    const groups = ['Redo att hämta', 'Huvuduppdrag', 'Sidouppdrag', 'Avslutade uppdrag']
+    const list = [...order, ...keys(contracts).filter((id) => !order.includes(id))]
+    const sectionOf = (id: keyof typeof contracts) =>
+      state.claimed.includes(id) ? 3 : this.progression.questReady(id) ? 0 : order.includes(id) ? 1 : 2
+    for (const [index, name] of groups.entries()) {
+      const tasks = list.filter((key) => sectionOf(key) === index)
+      if (!tasks.length) continue
+      const group = element('details', 'quest-group')
+      group.open = index <= 1
+      group.append(element('summary', 'branch-title', name + ' · ' + tasks.length))
+      view.append(group)
+      for (const key of tasks) {
+        const mission = contracts[key]
+        const done = this.progression.state.claimed.includes(key)
+        const ready = this.progression.questReady(key)
+        const suffix =
+          key === 'mastery'
+            ? ' · ' + Math.min(4, state.hero.skills.length) + '/4'
+            : key === 'echoes'
+              ? ' · ' + [1, 2, 3].filter((s) => state.memories.includes('a' + s + '-shard')).length + '/3'
+              : key === 'hunt'
+                ? ' · ' + Math.min(5, this.progression.state.wings) + '/5'
+                : ''
+        const item = row(
+          mission.title,
+          mission.goal + suffix,
+          MISSION_ART[key],
+          done ? 'done' : ready ? 'ready' : 'locked',
         )
-      view.append(item.view)
+        if (!done) item.text.append(this.amounts({ ...mission.reward, coins: mission.coins }, true))
+        if (done) item.actions.append(element('span', 'hideout-ready', 'Hämtad'))
+        else if (ready)
+          item.actions.append(
+            this.action(
+              'quest-' + key,
+              'Hämta belöning',
+              () => this.progression.claimQuest(key),
+              false,
+              'Belöning hämtad.',
+            ),
+          )
+        group.append(item.view)
+      }
     }
     if (this.station === 'questboard') {
       const archive = section(
         'Signalarkiv',
-        'Lås upp ett nytt kraftkort för 3 essens. Ett starkare fynd ger fler startranger. Varje kraft kan upptäckas en gång.',
+        'Avkoda en ny kraft för 3 essens. Sällsynta kort börjar på högre nivå. Varje kraft kan upptäckas en gång.',
+        'fragments',
       )
       const outcomes = element('div', 'odds')
       for (const [id, chance] of [
@@ -475,7 +637,7 @@ export class HideoutPanel {
         ['Legendary', 4],
         ['Mythical', 1],
       ] as const) {
-        const chanceTag = element('span', '', id + ' ' + chance + ' %')
+        const chanceTag = element('span', '', RARITY_LABELS[id] + ' ' + chance + ' %')
         chanceTag.dataset.rarity = id.toLowerCase()
         outcomes.append(chanceTag)
       }
@@ -484,8 +646,9 @@ export class HideoutPanel {
         const reward = element(
           'div',
           'archive-reveal',
-          (card.id === 'rift' ? 'Gravitationsbrunn' : 'Polstjärna') + ' · ' + card.rarity,
+          (card.id === 'rift' ? 'Gravitationsbrunn' : 'Polstjärna') + ' · ' + RARITY_LABELS[card.rarity],
         )
+        reward.prepend(art(card.id, 'hideout-emblem'))
         reward.dataset.rarity = card.rarity.toLowerCase()
         archive.append(reward)
       }
@@ -515,130 +678,233 @@ export class HideoutPanel {
       row(
         'En signal under Salisbury',
         board ? 'Välj nästa expedition när du har förberett utrustningen.' : 'Färdigställ uppdragstavlan vid lägret.',
+        'questboard',
         board ? 'ready' : 'locked',
       ).view,
-      row('Dödsfall', String(stats.deaths)).view,
-      row('Extraktioner', String(stats.extractions)).view,
-      row('Kartsegrar', String(stats.victories)).view,
+      row('Dödsfall', String(stats.deaths), 'heart').view,
+      row('Extraktioner', String(stats.extractions), 'bag').view,
+      row('Kartsegrar', String(stats.victories), 'xp').view,
       row(
         'Endless',
         this.progression.state.milestones.length
           ? `Säkrade minuter ${this.progression.state.milestones.join(', ')}`
           : 'Inga milstolpar säkrade',
+        'rift',
       ).view,
     )
     return view
   }
 
   private renderArsenal() {
-    const view = element('div')
-    const inventory = this.progression.state.inventory
-    const forge = this.station === 'forge' && this.progression.buildInfo('forge').completed
-    const equipment = this.renderEquipment()
-    const carried = this.renderInventory(forge)
-
-    const bench = section(
-      'Smedja',
-      forge ? 'Välj ett recept.' : 'Färdigställ smedjan innan du kan tillverka och bearbeta utrustning.',
-    )
-    if (forge) {
-      const owned = this.progression.state.resources.goldOre
-      const mint = row(
-        'Prägla guldmynt',
-        '1 guldmalm ger 18 mynt · Guldådern finns i nordost utanför ringen.',
-        owned ? 'ready' : 'locked',
+    if (this.station === 'shop') {
+      const shop = this.progression.buildInfo('shop').completed
+      const market = section(
+        'Byteshandel',
+        shop ? 'Byt skrot mot byggmaterial.' : 'Bygg handelsboden för att börja handla.',
+        'shop',
       )
-      mint.actions.append(this.action('mint', 'Prägla', () => this.progression.mint(), !owned, '18 mynt präglade.'))
-      bench.append(mint.view)
-      for (const id of keys(ITEMS)) {
-        const recipe = ITEMS[id]
-        const ready = this.canPay(recipe.cost)
-        const entry = row(recipe.label, costText(recipe.cost), ready ? 'ready' : 'locked')
-        entry.actions.append(
-          this.action(
-            `forge-${id}`,
-            'Tillverka',
-            () => this.progression.forge(id),
-            !ready,
-            `${recipe.label} tillverkad.`,
-          ),
-        )
-        bench.append(entry.view)
-      }
-    }
-    const shop = this.progression.buildInfo('shop').completed
-    const market = section('Handelsbod', shop ? 'Byt material i disken.' : 'Bygg handelsboden för att börja handla.')
-    if (shop) {
+      if (!shop) return market
       for (const id of keys(SHOP_OFFERS)) {
         const offer = SHOP_OFFERS[id]
         const ready = this.canPay(offer.cost)
-        const entry = row(
-          offer.label,
-          `${costText(offer.gain)} för ${costText(offer.cost)}`,
-          ready ? 'ready' : 'locked',
-        )
+        const entry = row(offer.label, costText(offer.gain), id, ready ? 'ready' : 'locked')
+        entry.text.append(this.amounts(offer.cost))
         entry.actions.append(
           this.action(`trade-${id}`, 'Byt', () => this.progression.trade(id), !ready, 'Material lagt i förrådet.'),
         )
         market.append(entry.view)
       }
+      return market
     }
-    if (this.station === 'shop') view.append(market)
-    else {
-      view.append(equipment, carried)
-      if (forge) view.prepend(bench)
+    const view = element('div')
+    const forge = this.station === 'forge' && this.progression.buildInfo('forge').completed
+    view.append(this.renderEquipment(), this.renderInventory(forge))
+    return view
+  }
+
+  private showCategory(id: Category) {
+    this.category = id
+    this.select('forge')
+  }
+
+  private renderForge() {
+    if (!this.progression.buildInfo('forge').completed) {
+      return section('Smedja', 'Färdigställ smedjan innan du kan tillverka och bearbeta utrustning.', 'forge')
+    }
+    const view = element('div')
+    const filters = element('div', 'hideout-filters')
+    filters.setAttribute('role', 'group')
+    filters.setAttribute('aria-label', 'Recept')
+    for (const id of keys(CATEGORIES)) {
+      filters.append(choice('filter-' + id, CATEGORIES[id], this.category === id, () => this.showCategory(id)))
+    }
+    const bench = element('section', 'hideout-section hideout-bench')
+    bench.append(filters)
+    view.append(this.renderEquipment(), bench)
+    if (this.category === 'mint') {
+      const owned = this.progression.state.resources.goldOre
+      const mint = row(
+        'Prägla 18 mynt',
+        'Guldådern finns i nordost utanför ringen.',
+        'coins',
+        owned ? 'ready' : 'locked',
+      )
+      mint.text.append(this.amounts({ goldOre: 1 }))
+      mint.actions.append(this.action('mint', 'Prägla', () => this.progression.mint(), !owned, '18 mynt präglade.'))
+      bench.append(mint.view)
+      return view
+    }
+
+    const { inventory, blueprints } = this.progression.state
+    const hint = {
+      weapons:
+        'När du smider ett distansvapen låser du upp dess kort för alltid. Välj Utrusta för att börja med vapnet.',
+      armor: 'En väst ger extra liv. Sätt i en runa för ytterligare 8 liv.',
+      parts: 'Välj ett vapen under Utrustning för att montera delar. Du kan ta loss och återanvända dem.',
+      rune: 'Välj ett vapen eller en väst under Utrustning. Varje föremål har en plats för en runa.',
+    }
+    bench.append(element('p', 'hideout-muted', hint[this.category]))
+    for (const id of keys(ITEMS)) {
+      if (categoryOf(id) !== this.category) continue
+      const recipe = ITEMS[id]
+      const ready = this.canPay(recipe.cost)
+      const equipped = inventory.items.find(
+        (item) => item.kind === id && Object.values(inventory.equipped).includes(item.id),
+      )
+      const owned = inventory.items.filter((item) => item.kind === id)
+      const entry = row(recipe.label, ITEM_GUIDE[id], id, equipped ? 'done' : ready ? 'ready' : 'locked')
+      if (recipe.slot === 'ranged') {
+        const unlocked = blueprints.includes(id)
+        entry.text.append(
+          element('span', unlocked ? 'hideout-ready' : 'hideout-note', unlocked ? 'Kort upplåst' : 'Nytt vapenkort'),
+        )
+      } else if (this.category === 'parts') {
+        const compatible = keys(ITEMS).filter((kind) => ITEMS[kind].mods?.some((slot) => slot === recipe.slot))
+        const choices = compatible.map((kind) => ITEMS[kind].label)
+        const summary = element('details', 'hideout-compatible')
+        summary.append(
+          element('summary', '', 'Passar ' + choices.length + ' vapen'),
+          element('p', 'hideout-muted', choices.join(' · ')),
+        )
+        entry.text.append(summary)
+      }
+      entry.text.append(this.amounts(recipe.cost))
+      if (equipped) entry.actions.append(element('span', 'hideout-ready', 'Utrustad'))
+      else if (owned.length && equipmentSlot(recipe.slot)) {
+        const preferred = owned.find((item) => item.id === this.selectedItem) ?? owned[0]
+        entry.actions.append(this.equipButton(preferred))
+      } else if (owned.length) {
+        entry.actions.append(element('span', 'hideout-ready', owned.length + ' i väskan'))
+      }
+      const craft = this.action(
+        'forge-' + id,
+        owned.length ? 'Smid igen' : 'Smid',
+        () => {
+          if (!this.progression.forge(id)) return false
+          const items = this.progression.state.inventory.items
+          this.selectedItem = items.at(-1)!.id
+          this.inventoryPage = Math.floor((items.length - 1) / INVENTORY_PAGE_SIZE)
+          return true
+        },
+        !ready,
+        recipe.label + ' ligger i ryggsäcken.',
+      )
+      if (owned.length) craft.classList.add('hideout-secondary')
+      craft.setAttribute('aria-label', 'Smid ' + recipe.label + (owned.length ? ' igen' : ''))
+      entry.actions.append(craft)
+      bench.append(entry.view)
     }
     return view
   }
 
-  private inspectItem(id: string) {
+  private equipButton(item: InventoryItem) {
+    const name = ITEMS[item.kind].label
+    const button = this.action(
+      'equip-' + item.id,
+      'Utrusta',
+      () => {
+        if (!this.progression.equip(item.id)) return false
+        this.selectedItem = item.id
+        return true
+      },
+      false,
+      name + ' följer med på nästa expedition.',
+    )
+    button.setAttribute('aria-label', 'Utrusta ' + name + ' · nivå ' + item.level)
+    return button
+  }
+
+  private inspectItem(id: string, toggle = true) {
     const items = this.progression.state.inventory.items
     const index = items.findIndex((item) => item.id === id)
     if (index < 0) return
-    this.selectedItem = this.selectedItem === id ? '' : id
+    this.selectedItem = toggle && this.selectedItem === id ? '' : id
     this.inventoryPage = Math.floor(index / INVENTORY_PAGE_SIZE)
     this.message = ''
     this.render()
+    if (this.selectedItem) {
+      this.root.querySelector('.hideout-selected')?.scrollIntoView({ block: 'start' })
+    }
   }
 
   private renderEquipment() {
-    const inventory = this.progression.state.inventory
-    const view = section('Utrustad')
+    const { inventory, stats, blueprints } = this.progression.state
+    const view = section('Nästa expedition')
     const slots = element('div', 'hideout-equipment')
     for (const slot of keys(EQUIPMENT_LABELS)) {
       const item = inventory.items.find((candidate) => candidate.id === inventory.equipped[slot])
-      if (!item) {
-        const empty = element('div', 'hideout-slot hideout-slot-empty')
-        empty.append(element('span', '', EQUIPMENT_LABELS[slot]), element('strong', '', 'Tom plats'))
-        slots.append(empty)
-        continue
-      }
-      const button = element('button', 'hideout-slot')
-      button.type = 'button'
-      button.dataset.campAction = `slot-${slot}`
-      button.dataset.rarity = item.rarity.toLowerCase()
-      button.setAttribute('aria-pressed', String(this.selectedItem === item.id))
-      button.setAttribute('aria-label', `${EQUIPMENT_LABELS[slot]}, ${ITEMS[item.kind].label}, ${item.rarity}`)
-      button.append(element('span', '', EQUIPMENT_LABELS[slot]), element('strong', '', ITEMS[item.kind].label))
-      button.addEventListener('click', () => this.inspectItem(item.id))
+      const fallback =
+        slot === 'melee'
+          ? 'Katana'
+          : slot === 'ranged' && blueprints.includes('pistol')
+            ? ITEMS.pistol.label
+            : 'Tom plats'
+      const empty = !item && fallback === 'Tom plats'
+      const icon = item?.kind ?? (slot === 'melee' ? 'katana' : slot === 'ranged' ? 'pistol' : 'armor')
+      const name = item ? ITEMS[item.kind].label : fallback
+      const selected = this.activeTab === 'arsenal' && !!item && this.selectedItem === item.id
+      const button = choice('slot-' + slot, name, selected, () => {
+        const target = item ?? inventory.items.find((candidate) => ITEMS[candidate.kind].slot === slot)
+        if (!target && this.station === 'forge') {
+          this.showCategory(slot === 'armor' ? 'armor' : 'weapons')
+          this.root.querySelector('.hideout-filters')?.scrollIntoView({ block: 'start' })
+          return
+        }
+        this.activeTab = 'arsenal'
+        if (!target) {
+          this.message = 'Smid ny utrustning i smedjan.'
+          this.render()
+          return
+        }
+        this.inspectItem(target.id, selected)
+      })
+      button.className = 'hideout-slot'
+      button.dataset.equip = slot
+      if (item) button.dataset.rarity = item.rarity.toLowerCase()
+      else if (empty) button.classList.add('hideout-slot-empty')
+      button.setAttribute('aria-label', EQUIPMENT_LABELS[slot] + ' · ' + name + ' · Välj utrustning')
+      button.replaceChildren(
+        element('small', '', EQUIPMENT_LABELS[slot]),
+        art(icon),
+        element('strong', '', name),
+        element('span', '', item ? 'Nivå ' + item.level : empty ? 'Välj' : 'Grundvapen'),
+      )
       slots.append(button)
     }
-    const doll = element('div', 'paper-doll')
-    const portrait = element('div', 'doll-portrait')
-    portrait.setAttribute('aria-label', 'Liv')
-    doll.append(portrait, slots)
+    view.append(slots)
+    if (!inventory.equipped.ranged && !stats.deaths && !blueprints.includes('pistol')) {
+      view.append(
+        element('p', 'hideout-muted', 'Pistolen erbjuds i första kortvalet och blir din när du dör första gången.'),
+      )
+    }
+    if (this.activeTab === 'forge') return view
     view.append(
-      doll,
       element(
         'p',
         'hideout-muted',
-        'Dra föremål till en plats eller välj dem i ryggsäcken. Ditt distansvapen dyker upp i första kortvalet.',
+        'Du börjar med katanan och ditt valda distansvapen. Tryck på en plats för att byta eller dra dit ett föremål ur ryggsäcken.',
       ),
     )
-    for (let i = 0; i < slots.children.length; i++) {
-      const target = slots.children[i] as HTMLElement
-      target.dataset.equip = keys(EQUIPMENT_LABELS)[i]
-    }
     const rangedId = inventory.equipped.ranged
     if (rangedId) {
       const selected = this.activeAmmo()
@@ -658,9 +924,19 @@ export class HideoutPanel {
       })
       const label = element('label', '', 'Ammunition')
       label.htmlFor = select.id
-      const description = element('p', 'hideout-muted', AMMUNITION[selected].description)
+      const ranged = inventory.items.find((item) => item.id === rangedId)
+      const rune = inventory.items.find((item) => item.id === ranged?.runeId)
+      const inherent: Partial<Record<ItemKind, string>> = { sun: 'eld', frost: 'is', storm: 'el', prism: 'el' }
+      const fixed = ranged && inherent[ranged.kind]
+      const detail = fixed
+        ? ITEMS[ranged.kind].label + ' behåller sitt element (' + fixed + ').'
+        : selected === 'standard' && rune
+          ? ITEMS[rune.kind].label + ' styr standardammunitionens element.'
+          : AMMUNITION[selected].description
+      const description = element('p', 'hideout-muted', detail)
       description.id = 'hideout-ammo-description'
       select.setAttribute('aria-describedby', description.id)
+      label.prepend(art('ammo-' + selected, 'hideout-emblem'))
       ammo.append(label, select, description)
       view.append(ammo)
     }
@@ -675,10 +951,17 @@ export class HideoutPanel {
     const first = this.inventoryPage * INVENTORY_PAGE_SIZE
     const items = inventory.items.slice(first, first + INVENTORY_PAGE_SIZE)
     const equipped = new Set(Object.values(inventory.equipped))
-    const view = section('Ryggsäck', `${count} föremål`)
+    const view = section(
+      'Ryggsäck · ' + count,
+      forge
+        ? 'Välj ett föremål för att förbättra det eller montera delar.'
+        : 'Besök smedjan för att förbättra utrustningen.',
+      'bag',
+    )
     const grid = element('div', 'hideout-pack')
-    grid.setAttribute('aria-label', 'Ryggsäck, tio kolumner och sex rader')
-    for (let index = 0; index < INVENTORY_PAGE_SIZE; index += 1) {
+    grid.setAttribute('aria-label', 'Föremål i ryggsäcken')
+    const mounted = this.mountedIds()
+    for (let index = 0; index < Math.max(items.length, 6); index += 1) {
       const item = items[index]
       if (!item) {
         const empty = element('span', 'hideout-pack-empty')
@@ -686,16 +969,17 @@ export class HideoutPanel {
         grid.append(empty)
         continue
       }
-      const button = element('button', 'hideout-pack-cell', ITEM_MARKS[item.kind])
+      const button = element('button', 'hideout-pack-cell')
       button.type = 'button'
-      button.innerHTML = glyph(item.kind)
+      button.innerHTML = lootIcon(item.kind)
       button.dataset.item = item.id
       this.drag(button, item)
       button.dataset.campAction = `item-${item.id}`
       button.dataset.rarity = item.rarity.toLowerCase()
       button.dataset.equipped = String(equipped.has(item.id))
+      button.dataset.mounted = String(mounted.has(item.id))
       button.setAttribute('aria-pressed', String(this.selectedItem === item.id))
-      const label = `${ITEMS[item.kind].label}, ${item.rarity}, nivå ${item.level}${equipped.has(item.id) ? ', utrustad' : ''}`
+      const label = `${ITEMS[item.kind].label}, ${RARITY_LABELS[item.rarity]}, nivå ${item.level}${equipped.has(item.id) ? ', utrustad' : ''}`
       button.title = label
       button.setAttribute('aria-label', label)
       button.addEventListener('click', () => this.inspectItem(item.id))
@@ -718,10 +1002,50 @@ export class HideoutPanel {
     const selected = items.find((item) => item.id === this.selectedItem)
     if (selected) {
       const active = equipped.has(selected.id)
-      const description = `${selected.rarity} · Tier ${selected.tier} · Nivå ${selected.level}${active ? ' · Utrustad' : ''}`
-      const details = row(ITEMS[selected.kind].label, description, active ? 'done' : 'ready')
+      const state = active ? ' · Utrustad' : mounted.has(selected.id) ? ' · Monterad' : ''
+      const description = `${RARITY_LABELS[selected.rarity]} · Grad ${selected.tier} · Nivå ${selected.level}${state}`
+      const details = row(ITEMS[selected.kind].label, description, selected.kind, active ? 'done' : 'ready')
+      details.view.classList.add('hideout-selected')
       details.view.dataset.rarity = selected.rarity.toLowerCase()
-      view.append(details.view, this.renderItemActions(selected, forge, active))
+      details.text.append(element('span', 'hideout-detail', ITEM_GUIDE[selected.kind]))
+      const slot = ITEMS[selected.kind].slot
+      if (equipmentSlot(slot)) {
+        if (!active) details.actions.append(this.equipButton(selected))
+        const alternatives = inventory.items.filter(
+          (candidate) => ITEMS[candidate.kind].slot === slot && candidate.id !== selected.id,
+        )
+        if (active && alternatives.length) {
+          const picker = this.pick(
+            'Byt ' + EQUIPMENT_LABELS[slot].toLowerCase(),
+            alternatives.map((candidate) => ({
+              id: candidate.id,
+              label:
+                ITEMS[candidate.kind].label + ' · ' + RARITY_LABELS[candidate.rarity] + ' · Nivå ' + candidate.level,
+            })),
+          )
+          const change = element('div', 'hideout-actions')
+          change.append(
+            picker,
+            this.action(
+              'change-' + slot,
+              'Byt',
+              () => {
+                if (!this.progression.equip(picker.value)) return false
+                this.selectedItem = picker.value
+                this.inventoryPage = Math.floor(
+                  inventory.items.findIndex((candidate) => candidate.id === picker.value) / INVENTORY_PAGE_SIZE,
+                )
+                return true
+              },
+              false,
+              'Startutrustningen är uppdaterad.',
+            ),
+          )
+          details.view.append(change)
+        }
+      }
+      view.append(details.view)
+      if (forge) view.append(this.renderItemActions(selected, active))
     }
     return view
   }
@@ -744,7 +1068,7 @@ export class HideoutPanel {
           if (ev.pointerId !== pointerId || Math.hypot(ev.clientX - clientX, ev.clientY - clientY) < 8) return
           if (!ghost) {
             ghost = element('div', 'drag-icon')
-            ghost.innerHTML = glyph(item.kind)
+            ghost.innerHTML = lootIcon(item.kind)
             document.body.append(ghost)
           }
           ghost.style.transform = 'translate(' + ev.clientX + 'px,' + ev.clientY + 'px) translate(-50%,-50%)'
@@ -768,6 +1092,7 @@ export class HideoutPanel {
           const base =
             destination.dataset.item ??
             this.progression.state.inventory.equipped[destination.dataset.equip as keyof typeof EQUIPMENT_LABELS]
+          const before = this.progression.state
           const ok =
             slot === destination.dataset.equip
               ? this.progression.equip(item.id)
@@ -779,6 +1104,7 @@ export class HideoutPanel {
                     slot !== 'ranged' &&
                     slot !== 'armor' &&
                     this.progression.attachMod(base, slot, item.id))
+          if (ok) this.onChange?.(before)
           this.message = ok ? 'Utrustningen är uppdaterad.' : 'Föremålet passar inte här.'
           this.render()
         },
@@ -789,26 +1115,85 @@ export class HideoutPanel {
     })
   }
 
-  private renderItemActions(item: InventoryItem, forge: boolean, equipped: boolean) {
+  private renderFittings(item: InventoryItem, mounted: Set<string>) {
+    const inventory = this.progression.state.inventory.items
+    const fittings = section('Delar och runor')
+    const slots = [...(ITEMS[item.kind].mods ?? []), 'rune'] as const
+    for (const slot of slots) {
+      const rune = slot === 'rune'
+      const id = rune ? item.runeId : item.mods[slot]
+      const attached = inventory.find((candidate) => candidate.id === id)
+      const compatible = inventory.filter(
+        (candidate) => ITEMS[candidate.kind].slot === slot && !mounted.has(candidate.id),
+      )
+      const kind = attached?.kind ?? compatible[0]?.kind ?? keys(ITEMS).find((key) => ITEMS[key].slot === slot)!
+      const emptyRune = rune && !attached && !compatible.length
+      const title = emptyRune ? 'Runplats' : ITEMS[kind].label
+      const detail = emptyRune ? 'Välj eld eller is' : ITEM_GUIDE[kind]
+      const entry = row(title, detail, kind, attached ? 'done' : compatible.length ? 'ready' : 'locked')
+      const mount = (partId?: string) =>
+        rune ? this.progression.socketRune(item.id, partId) : this.progression.attachMod(item.id, slot, partId)
+      if (attached) {
+        entry.text.append(element('span', 'hideout-ready', 'Monterad · nivå ' + attached.level))
+        entry.actions.append(
+          this.action(
+            rune ? 'unsocket-' + item.id : 'detach-' + item.id + '-' + slot,
+            'Ta loss',
+            () => mount(),
+            false,
+            'Föremålet ligger nu löst i ryggsäcken.',
+          ),
+        )
+      }
+      if (compatible.length) {
+        const picker = this.pick(
+          rune ? 'Välj runa' : 'Välj kompatibel del',
+          compatible.map((part) => ({
+            id: part.id,
+            label: ITEMS[part.kind].label + ' · ' + RARITY_LABELS[part.rarity] + ' · Nivå ' + part.level,
+          })),
+        )
+        const controls = element('div', 'hideout-actions')
+        const insert = this.action(
+          rune ? 'socket-' + item.id : 'attach-' + item.id + '-' + slot,
+          attached ? 'Byt' : rune ? 'Sätt i runa' : 'Montera',
+          () => mount(picker.value),
+          false,
+          rune ? 'Runan är infattad.' : 'Delen monterades.',
+        )
+        if (compatible.length === 1 && !attached) entry.actions.append(insert)
+        else {
+          controls.append(picker, insert)
+          entry.view.append(controls)
+        }
+      } else if (!attached) {
+        if (rune) {
+          const recipes = choice('show-runes', 'Till runor', undefined, () => this.showCategory('rune'))
+          entry.actions.append(recipes)
+        } else {
+          const cost = ITEMS[kind].cost
+          entry.text.append(this.amounts(cost))
+          entry.actions.append(
+            this.action(
+              'craft-' + item.id + '-' + slot,
+              'Smid',
+              () => this.progression.forge(kind),
+              !this.canPay(cost),
+              title + ' kan nu monteras.',
+            ),
+          )
+        }
+      }
+      fittings.append(entry.view)
+    }
+    return fittings
+  }
+
+  private renderItemActions(item: InventoryItem, equipped: boolean) {
     const options = element('div', 'hideout-item-options')
     const actions = element('div', 'hideout-actions')
     const details = ITEMS[item.kind]
-    const equippable = ['melee', 'ranged', 'armor'].includes(details.slot)
-    if (equippable) {
-      actions.append(
-        this.action(
-          `equip-${item.id}`,
-          'Utrusta',
-          () => this.progression.equip(item.id),
-          equipped,
-          `${details.label} utrustad.`,
-        ),
-      )
-    }
-    if (!forge) {
-      options.append(actions)
-      return options
-    }
+    const equippable = equipmentSlot(details.slot)
     actions.append(
       this.action(
         `upgrade-${item.id}`,
@@ -819,13 +1204,15 @@ export class HideoutPanel {
       ),
       this.action(
         `ascend-${item.id}`,
-        `Höj tier · ${costText({ ore: item.tier * 3, essence: item.tier * 2 })}`,
+        `Höj grad · ${costText({ ore: item.tier * 3, essence: item.tier * 2 })}`,
         () => this.progression.ascendItem(item.id),
         item.level < item.tier * 3 || item.tier >= 5 || !this.canPay({ ore: item.tier * 3, essence: item.tier * 2 }),
-        'Föremålet har nått nästa tier.',
+        'Föremålet har nått nästa grad.',
       ),
     )
     options.append(actions)
+    if (item.tier < 5 && item.level < item.tier * 3)
+      options.append(element('p', 'hideout-muted', 'Nå nivå ' + item.tier * 3 + ' för att höja graden.'))
     const inventory = this.progression.state.inventory.items
     const mounted = this.mountedIds()
     const donors = inventory.filter(
@@ -848,7 +1235,7 @@ export class HideoutPanel {
         picker,
         this.action(
           `merge-${item.id}`,
-          `Slå ihop · ${nextRarity}`,
+          `Slå ihop · ${RARITY_LABELS[nextRarity]}`,
           () => this.progression.mergeItems(item.id, picker.value),
           false,
           'Kopiorna förenades.',
@@ -856,82 +1243,30 @@ export class HideoutPanel {
       )
       options.append(controls)
     }
-    const runes = inventory.filter((candidate) => ITEMS[candidate.kind].slot === 'rune' && !mounted.has(candidate.id))
-    const socketed = inventory.find((candidate) => candidate.id === item.runeId)
-    if (socketed) {
-      options.append(
-        this.action(
-          `unsocket-${item.id}`,
-          `Ta loss ${ITEMS[socketed.kind].label}`,
-          () => this.progression.socketRune(item.id),
-          false,
-          'Runan ligger nu lös i förrådet.',
-        ),
-      )
-    }
-    if (runes.length && equippable) {
-      const picker = this.pick(
-        'Välj runa',
-        runes.map((rune) => ({ id: rune.id, label: `${ITEMS[rune.kind].label} · ${rune.rarity}` })),
-      )
-      const controls = element('div', 'hideout-actions')
-      controls.append(
-        picker,
-        this.action(
-          `socket-${item.id}`,
-          'Sätt i runa',
-          () => this.progression.socketRune(item.id, picker.value),
-          false,
-          'Runan är infattad.',
-        ),
-      )
-      options.append(controls)
-    }
-    const bonuses: Record<string, string> = {
-      sight: 'Sikte · mindre spridning',
-      barrel: 'Pipa · +12 % skada',
-      magazine: 'Magasin · +4 kapacitet',
-      muzzle: 'Ekomynning · +12 % hastighet',
-      guard: 'Parerplåt · +10 liv',
-      sheath: 'Vindslida · längre dash',
-      wrap: 'Lindning · +12 % hastighet',
-      edge: 'Runegg · +12 % skada',
-    }
-    for (const slot of details.mods ?? []) {
-      options.append(element('small', 'hideout-muted', (item.mods[slot] ? '◆ ' : '◇ ') + bonuses[slot]))
-      const attached = inventory.find((candidate) => candidate.id === item.mods[slot])
-      const compatible = inventory.filter(
-        (candidate) => ITEMS[candidate.kind].slot === slot && !mounted.has(candidate.id),
-      )
-      const controls = element('div', 'hideout-actions')
-      if (attached) {
-        controls.append(
-          this.action(
-            `detach-${item.id}-${slot}`,
-            `Ta loss ${ITEMS[attached.kind].label}`,
-            () => this.progression.attachMod(item.id, slot),
-            false,
-            'Delen ligger nu lös i förrådet.',
-          ),
-        )
-      }
-      if (compatible.length) {
+    if (equippable) options.append(this.renderFittings(item, mounted))
+    else {
+      const parent = inventory.find((base) => base.runeId === item.id || Object.values(base.mods).includes(item.id))
+      const compatible = inventory.filter((base) => {
+        const spec = ITEMS[base.kind]
+        return details.slot === 'rune' ? equipmentSlot(spec.slot) : spec.mods?.some((slot) => slot === details.slot)
+      })
+      const target = parent ? [parent] : compatible
+      const help = parent
+        ? 'Monterad på ' + ITEMS[parent.kind].label
+        : target.length
+          ? 'Välj utrustning för att montera ' + details.label.toLowerCase() + '.'
+          : 'Smid ett kompatibelt vapen först.'
+      options.append(element('p', 'hideout-muted', help))
+      if (target.length) {
+        const controls = element('div', 'hideout-actions')
         const picker = this.pick(
-          'Välj kompatibel del',
-          compatible.map((part) => ({ id: part.id, label: ITEMS[part.kind].label })),
+          'Välj utrustning',
+          target.map((base) => ({ id: base.id, label: ITEMS[base.kind].label + ' · Nivå ' + base.level })),
         )
-        controls.append(
-          picker,
-          this.action(
-            `attach-${item.id}-${slot}`,
-            'Montera',
-            () => this.progression.attachMod(item.id, slot, picker.value),
-            false,
-            'Delen monterades.',
-          ),
-        )
+        const open = choice('open-base-' + item.id, 'Visa utrustning', undefined, () => this.inspectItem(picker.value))
+        controls.append(picker, open)
+        options.append(controls)
       }
-      if (controls.childElementCount) options.append(controls)
     }
     if (!equipped && !mounted.has(item.id)) {
       const confirmation = element('details', 'hideout-salvage')
@@ -1001,6 +1336,8 @@ export class HideoutPanel {
           'Gnisterägget ligger i djurhuset.',
         ),
       )
+      supplies.classList.add('hideout-eggs')
+      for (const button of supplies.querySelectorAll('button')) button.prepend(art(button.dataset.campAction!))
       view.append(supplies)
     }
     return view
@@ -1013,6 +1350,7 @@ export class HideoutPanel {
     const entry = row(
       species,
       [stages[pet.stage], assignments[pet.assignment]].filter(Boolean).join(' · '),
+      pet.stage === 'egg' ? 'egg-' + pet.species : pet.species,
       pet.assignment === 'expedition' ? 'done' : 'ready',
     )
     if (hatchery) {

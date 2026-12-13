@@ -1,4 +1,4 @@
-import { BUILDINGS, type Progression, type Resource, type Building } from './progression.ts'
+import { ITEMS, BUILDINGS, type Progression, type Resource, type Building } from './progression.ts'
 
 export const deposits = {
   goldOre: { label: 'Guldåder', name: 'guldmalm', amount: 1, hits: 5, color: 0xffcc36 },
@@ -41,7 +41,7 @@ export function costText(n: FieldNode, stock: Progression) {
 export class FieldWork {
   readonly nodes: FieldNode[] = []
   readonly camp: boolean
-  constructor(camp: boolean) {
+  constructor(camp: boolean, phase = 0) {
     this.camp = camp
     const add = (kind: FieldNode['kind'], x: number, y: number) => {
       this.nodes.push({
@@ -113,7 +113,55 @@ export class FieldWork {
           ['wood', 20, -3],
           ['ore', 0, -23],
         ]
-    for (const entry of layout) add(...entry)
+    if (!camp && phase) {
+      // A few clusters along the three routes, with open space for dodging.
+      const paths: [Resource, number, number][][] = [
+        [
+          ['wood', -6, -1],
+          ['stone', -9, -6],
+          ['ore', -10, -13],
+          ['scrap', -3, -17],
+          ['essence', 11, -20],
+          ['wood', 16, -9],
+          ['wood', -18, 8],
+          ['scrap', 25, 8],
+          ['stone', 6, 18],
+          ['ore', -27, -9],
+          ['wood', -22, -18],
+          ['essence', 26, -18],
+          ['wood', 13, 27],
+        ],
+        [
+          ['wood', 20, -17],
+          ['ore', 23, -8],
+          ['stone', 19, 3],
+          ['scrap', 17, 12],
+          ['essence', 6, 17],
+          ['wood', -11, 19],
+          ['stone', -23, 13],
+          ['ore', -19, -12],
+          ['wood', 6, -8],
+          ['wood', -28, 8],
+          ['ore', 29, 15],
+          ['scrap', -6, 29],
+        ],
+        [
+          ['stone', -14, 13],
+          ['wood', -9, 6],
+          ['scrap', -8, -4],
+          ['ore', -14, -15],
+          ['essence', -4, -23],
+          ['wood', 14, -17],
+          ['ore', 16, 8],
+          ['stone', 24, 16],
+          ['scrap', 7, 22],
+          ['wood', -26, -11],
+          ['wood', 30, -3],
+          ['essence', 13, 30],
+        ],
+      ]
+      for (const row of paths[phase - 1]) add(...row)
+    } else for (const entry of layout) add(...entry)
     if (camp) for (const key of Object.keys(sites) as Building[]) add(key, ...sites[key])
   }
 
@@ -206,6 +254,17 @@ export const projects: Building[] = ['hearth', 'forge', 'questboard', 'home', 's
 export type Goal = { chapter: string; title: string; node?: FieldNode; trader?: boolean; claim?: boolean }
 export function campGoal(stock: Progression, field: FieldWork, p: Point): Goal {
   const hearth = field.nodes.find((n) => n.kind === 'hearth')
+  function supplies(cost: Partial<Record<Resource, number>>, chapter: string): Goal | undefined {
+    const missing = (Object.keys(cost) as Resource[]).find((k) => stock.state.resources[k] < (cost[k] ?? 0))
+    if (!missing) return
+    const dist = (n: FieldNode) => Math.hypot(n.x - p.x, n.y - p.y)
+    const node = field.nodes
+      .filter((n) => n.kind === missing)
+      .sort((a, b) => a.cooldown - b.cooldown || dist(a) - dist(b))[0]
+    const action =
+      missing === 'wood' ? 'Fäll en tall' : missing === 'scrap' ? 'Bärga skrot' : 'Bryt ' + deposits[missing].name
+    return { chapter, title: action + ' · ' + stock.state.resources[missing] + '/' + cost[missing], node }
+  }
   for (const [index, site] of projects.entries()) {
     const info = stock.buildInfo(site)
     const chapter = 'BYGGUPPDRAG 0' + (index + 1) + ' · ' + info.label.toUpperCase()
@@ -217,29 +276,41 @@ export function campGoal(stock: Progression, field: FieldWork, p: Point): Goal {
         return { chapter, title: 'Hämta belöning vid elden', node: hearth, claim: true }
       if (site === 'hearth' && !stock.state.memories.includes('trader'))
         return { chapter: 'SIDOUPPDRAG · VÄST', title: 'Hitta vandraren Inez', trader: true }
+      const state = stock.state
+      if (state.stats.deaths >= 1 && state.stats.deaths <= 5) {
+        const claim = (chapter: string) => ({ chapter, title: 'Hämta belöning vid elden', node: hearth, claim: true })
+        const forge = field.nodes.find((n) => n.kind === 'forge')
+        if (site === 'forge') {
+          if (!state.claimed.includes('apprentice')) {
+            const chapter = 'SMEDJAN · NYTT VAPEN'
+            if (stock.questReady('apprentice')) return claim(chapter)
+            return supplies(ITEMS.smg.cost, chapter) ?? { chapter, title: 'Smid kulsprutepistolen', node: forge }
+          }
+          if (!state.claimed.includes('tuning')) {
+            const chapter = 'SMEDJAN · MODDAR'
+            if (stock.questReady('tuning')) return claim(chapter)
+            if (!state.inventory.items.some((i) => i.kind === 'wrap')) {
+              return supplies(ITEMS.wrap.cost, chapter) ?? { chapter, title: 'Smid en handtagslindning', node: forge }
+            }
+            return { chapter, title: 'Fäst lindningen på katanan', node: forge }
+          }
+        }
+        if (site === 'questboard' && !state.claimed.includes('archive')) {
+          const chapter = 'MISSIONSHUSET · ARKIV'
+          if (stock.questReady('archive')) return claim(chapter)
+          return (
+            supplies({ essence: 3 }, chapter) ?? {
+              chapter,
+              title: 'Avkoda ett kraftkort',
+              node: field.nodes.find((n) => n.kind === 'questboard'),
+            }
+          )
+        }
+      }
       continue
     }
-    const missing = (Object.keys(info.cost) as Resource[]).find((k) => stock.state.resources[k] < (info.cost[k] ?? 0))
-    if (missing) {
-      const bag = stock.state.resources
-      const candidates = field.nodes.filter((n) => n.kind === missing)
-      const dist = (n: FieldNode) => Math.hypot(n.x - p.x, n.y - p.y)
-      const node = candidates.sort((a, b) => a.cooldown - b.cooldown || dist(a) - dist(b))[0]
-      return {
-        chapter,
-        title:
-          (missing === 'wood'
-            ? 'Fäll en tall'
-            : missing === 'scrap'
-              ? 'Bärga skrot'
-              : 'Bryt ' + deposits[missing].name) +
-          ' · ' +
-          bag[missing] +
-          '/' +
-          info.cost[missing],
-        node,
-      }
-    }
+    const gather = supplies(info.cost, chapter)
+    if (gather) return gather
     return { chapter, title: info.next!, node: field.nodes.find((n) => n.kind === site) }
   }
   if (!stock.state.memories.includes('mined-gold'))

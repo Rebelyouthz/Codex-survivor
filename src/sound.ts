@@ -35,6 +35,12 @@ export class GameSound {
           if (event.weapon === 'katana') {
             this.noise('blade', 2200, 0.13, 0.23)
             this.tone('blade-tone', 420, 105, 0.12, 0.14, 'triangle')
+          } else if (event.weapon === 'sun') {
+            this.tone('solar', 182, 720, 0.32, 0.23, 'triangle')
+            this.noise('orbit', 1380, 0.3, 0.26)
+          } else if (event.weapon === 'storm') {
+            this.noise('static', 4250, 0.19, 0.42)
+            this.tone('thunder', 238, 35, 0.23, 0.38, 'triangle')
           } else if (event.weapon === 'frost' || event.weapon === 'prism') {
             this.tone('plasma', event.weapon === 'frost' ? 760 : 1480, 135, 0.22, 0.28, 'triangle')
             this.noise('spark', 3400, 0.13, 0.38)

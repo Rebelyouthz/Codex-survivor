@@ -1,5 +1,48 @@
 import * as THREE from 'three'
 
+// Shared by the hand prop and every flying disc. Six swept rays surround a
+// raised, faceted hub, all in one vertex-coloured draw.
+export function sunDiscGeometry() {
+  const positions: number[] = []
+  const colors: number[] = []
+  const paint = new THREE.Color()
+  type Point = [number, number, number]
+  const point = (r: number, a: number, h = 0): Point => [Math.sin(a) * r, h, Math.cos(a) * r]
+  const face = (a: Point, b: Point, c: Point, color: number) => {
+    positions.push(...a, ...b, ...c)
+    paint.setHex(color)
+    for (let i = 0; i < 3; i++) colors.push(paint.r, paint.g, paint.b)
+  }
+  const step = Math.PI / 3
+  for (let i = 0; i < 6; i++) {
+    const a = i * step
+    const heel = point(0.57, a)
+    const tip = point(1, a + 0.77)
+    const edge = point(0.86, a + 0.12)
+    const notch = point(0.67, a + 0.53)
+    const ridge = point(0.77, a + 0.24, 0.09)
+    face(heel, edge, ridge, 0xff9a22)
+    face(edge, tip, ridge, 0xffef86)
+    face(tip, notch, ridge, 0xff6a13)
+    face(heel, ridge, notch, 0xac341e)
+    face(point(0.18, a), heel, point(0.32, a + 0.53), 0xff6b23)
+    for (let j = 0; j < 4; j++) {
+      const start = a + (j * step) / 4
+      const end = start + step / 4
+      const inner = point(0.47, start, 0.03)
+      const outer = point(0.64, start)
+      const next = point(0.64, end)
+      face(inner, outer, next, 0xff832a)
+      face(inner, next, point(0.47, end, 0.03), 0xffdf67)
+      face(point(0, 0, 0.2), point(0.27, start), point(0.27, end), i % 2 ? 0xffe569 : 0xffffe2)
+    }
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+  return geometry
+}
+
 // A thin leading edge with a translucent inner trail. Local +Z is the actor's forward axis.
 export function crescentGeometry() {
   const geometry = new THREE.BufferGeometry()

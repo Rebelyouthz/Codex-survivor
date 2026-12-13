@@ -66,11 +66,11 @@ Ingen runda behöver förloras med flit. En seger öppnar också vägen hem. Ett
 
 Pilen föreslår ordningen. Spelaren får bygga andra hus när deras förkrav är klara. Lägret underlättar resan också för en spelare som väljer att göra flera byggprojekt före nästa stridsförsök.
 
-## Tre akter · En ledtråd i varje åder
+## Tre akter · En ton på varje karta
 
 ### I. Salisbury, kalkgångarna och valvet
 
-**Målet är att komma åt plattan.** Runstenen skyndar på vägen under marken. I kalkgången känner Liv igen Seras krokiga lillfinger i ett avtryck. Den som går till den markerade kalkådern hör timern och tallriken som ställs fram. Tidsreläet ger tillgång till valvet och försvagar motståndet inför bossen.
+**Målet är att komma åt plattan.** Runstenen visar vägen till den första passagen. I andra sektorn skiljs vägarna åt. Kalkådern öppnar nästa passage, medan en frivillig omväg till ekoskärvan ger den första tonen. I kalkgången känner Liv igen Seras krokiga lillfinger i ett avtryck. Den som går till den markerade kalkådern hör timern och tallriken som ställs fram. Tidsreläet ger tillgång till valvet och försvagar motståndet inför bossen.
 
 Ringväktaren bär Meridians namnbricka nummer ett. På kragen sitter samma damm som på Livs. Spelaren får själv dra slutsatsen om vart de återställda kropparna tog vägen. På baksidan av plattan står Livs begäran om att få glömma. Inez nekade den. Vem raderade då Livs minnen?
 
@@ -92,7 +92,7 @@ Den inre himlen visar Liv alla versioner av köket där hon kom hem i tid. Sera 
 |---|---|---|
 | Stanna med Sera | Besegra Kuratorn | Klockan i elden. Sera skär ett streck för Liv strax under sitt eget. |
 | Vrid tillbaka klockan | Besegra Kuratorn | Flickan är sexton och arg för att Liv kom sent. På ärmen sitter ett silvergrått hår. |
-| Spela de tre tonerna | Hämta minnet i respektive kartas markerade åder, även över flera försök, och besegra Kuratorn | Tre knackningar. Två svar. Sera ställer fram en tredje kopp åt sitt yngre jag. |
+| Spela de tre tonerna | Bryt den lila ekoskärvan i respektive kartas andra sektor och spara minnet, även över flera försök, och besegra Kuratorn | Tre knackningar. Två svar. Sera ställer fram en tredje kopp åt sitt yngre jag. |
 
 Valet sparar en slutscen. Spelaren behåller profilen, kan fortsätta spela och se andra slut vid en senare seger. Återläsning i arkivet delar aldrig ut belöningar på nytt.
 

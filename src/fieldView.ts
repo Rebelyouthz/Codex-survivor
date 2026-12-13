@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { deposits, FieldWork, isResource, type FieldNode } from './field'
 import { BUILDINGS, type Building, type Progression } from './progression'
-import { glyph } from './icons'
+import { lootIcon } from './rewards'
 
 function batch(geometry: THREE.BufferGeometry, lit = true) {
   const mesh = new THREE.InstancedMesh(
@@ -53,7 +53,7 @@ export class FieldView {
       const label = document.createElement('span')
       const resource = isResource(n)
       label.className = resource ? 'field-tag resource-tag' : 'field-tag'
-      if (resource) label.innerHTML = glyph(n.kind) + '<b>' + deposits[n.kind].label + '</b>'
+      if (resource) label.innerHTML = lootIcon(n.kind) + '<b>' + deposits[n.kind].label + '</b>'
       else label.textContent = BUILDINGS[n.kind as Building].label
       this.layer.append(label)
       this.labels.set(n, label)

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { LivRig } from './livRig.ts'
 import { Foes, ENEMY_KINDS, foeSize, type FallenActor } from './foes.ts'
-import { BladeTrail, crescentGeometry, stainGeometry } from './impact.ts'
+import { BladeTrail, crescentGeometry, stainGeometry, sunDiscGeometry } from './impact.ts'
 import type { CombatSim, CombatEvent, Enemy, WeaponId } from './combat.ts'
 
 const TAU = Math.PI * 2
@@ -9,6 +9,7 @@ const ENEMY_CAPACITY = 256
 const SHOT_CAPACITY = 2200
 const FX_CAPACITY = 1100
 const FALLEN_CAPACITY = 32
+const RAM_REACH = 7.36
 const elementTint = {
   physical: new THREE.Color('#ffe3a2'),
   fire: new THREE.Color('#ff7a47'),
@@ -33,8 +34,32 @@ const AURA = new THREE.Color('#81f7c7')
 const WATER = new THREE.Color('#7bccff')
 const LIGHTNING = new THREE.Color('#9fa9ff')
 const METEOR = new THREE.Color('#ff9c5e')
+const SUN = new THREE.Color('#ff8725')
+const STORM = new THREE.Color('#b588ff')
+const AIM = new THREE.Color('#a0f4dd')
 
-type Gun = Exclude<WeaponId, 'katana'>
+type Relic = 'sun' | 'storm'
+type Gun = Exclude<WeaponId, 'katana' | Relic>
+
+// Silhouette, trail, radiance and movement are distinct even without elemental ammunition.
+const flight = {
+  pistol: { core: 0.23, tail: 0.5, width: 0.035, hue: GOLD, impulse: 1 },
+  smg: { core: 0.14, tail: 0.34, width: 0.026, hue: new THREE.Color('#a9ffe6'), impulse: 0.72 },
+  shotgun: { core: 0.115, tail: 0.24, width: 0.043, hue: METEOR, impulse: 1.55 },
+  machineGun: { core: 0.36, tail: 0.92, width: 0.062, hue: new THREE.Color('#ffa13d'), impulse: 1.27 },
+  rifle: { core: 0.27, tail: 1.25, width: 0.031, hue: new THREE.Color('#e6f5ff'), impulse: 1.13 },
+  rocket: { core: 0.51, tail: 0.94, width: 0.09, hue: SUN, impulse: 1.66 },
+  frost: { core: 0.41, tail: 0.75, width: 0.045, hue: WATER, impulse: 0.67 },
+  prism: { core: 0.35, tail: 1.55, width: 0.069, hue: AURA, impulse: 1.32 },
+} satisfies Record<Gun, { core: number; tail: number; width: number; hue: THREE.Color; impulse: number }>
+function signature(id: WeaponId | 'enemy') {
+  return id === 'katana' || id === 'enemy' || id === 'sun' || id === 'storm' ? undefined : flight[id]
+}
+
+const relicProfiles = {
+  sun: { handX: 0.24, handY: 1.08, handZ: 0.36, recoil: 0.12, settle: 7.3, reach: 0.37, color: SUN },
+  storm: { handX: 0.19, handY: 1.16, handZ: 0.31, recoil: 0.25, settle: 8.6, reach: 0.97, color: STORM },
+}
 
 const gunProfiles = {
   prism: {
@@ -174,6 +199,18 @@ const shadow = new THREE.MeshBasicMaterial({
   polygonOffsetFactor: -1,
 })
 
+// Feather circular contact shadows in the existing instanced pass, including on mobile.
+shadow.onBeforeCompile = (shader) => {
+  shader.vertexShader =
+    'varying vec2 contactUv;\n' +
+    shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ncontactUv=uv*2.-1.;')
+  shader.fragmentShader =
+    'varying vec2 contactUv;\n' +
+    shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      'diffuseColor.a*=1.-smoothstep(.15,1.,dot(contactUv,contactUv));\n#include <opaque_fragment>',
+    )
+}
 const phantom = new THREE.MeshBasicMaterial({
   color: 0xffffff,
   transparent: true,
@@ -228,6 +265,58 @@ function batch(geometry: THREE.BufferGeometry, material: THREE.Material, size: n
   mesh.frustumCulled = false
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   return mesh
+}
+
+function buildRelics(weapon: THREE.Group) {
+  const sun = new THREE.Group()
+  const storm = new THREE.Group()
+  sun.name = 'sun'
+  storm.name = 'storm'
+  sun.visible = storm.visible = false
+  weapon.add(sun, storm)
+  const bronze = standard(0xe4a451, 0.55, 0.43)
+  const obsidian = standard(0x392753, 0.38, 0.35)
+  const iris = optics(0xad6dff)
+  const light = optics(0xefe1ff)
+  const disc = part(
+    sun,
+    sunDiscGeometry(),
+    new THREE.MeshBasicMaterial({
+      side: THREE.DoubleSide,
+      vertexColors: true,
+    }),
+    [0, 0.11, relicProfiles.sun.reach],
+    [0.41, 0.41, 0.41],
+  )
+  part(sun, tube, bronze, [0, 0, 0.12], [0.11, 0.47, 0.11]).rotation.x = Math.PI / 2
+  part(sun, bevel, obsidian, [0, 0, 0.36], [0.24, 0.12, 0.24])
+  part(sun, tube, optics(0xff9b25), [0, 0.08, 0.36], [0.13, 0.06, 0.13])
+
+  // The head is a split crescent framing a suspended crystal. Keep its face
+  // parallel to the arena so the silhouette reads from the overhead camera.
+  part(storm, tube, obsidian, [0, 0, 0.18], [0.105, 1.1, 0.105]).rotation.x = Math.PI / 2
+  part(storm, oct, iris, [0, 0, -0.39], [0.115, 0.115, 0.25])
+  for (const z of [-0.27, 0.31, 0.64]) {
+    part(storm, tube, bronze, [0, 0, z], [0.16, 0.075, 0.16]).rotation.x = Math.PI / 2
+  }
+  const crescent = ringGeometry(0.25, 0.327, Math.PI * 1.36, -0.18 * Math.PI)
+  iris.side = THREE.DoubleSide
+  part(storm, crescent, iris, [0, 0.015, relicProfiles.storm.reach], [1, 1, 1])
+  const crystal = new THREE.Group()
+  crystal.position.z = relicProfiles.storm.reach
+  storm.add(crystal)
+  part(crystal, oct, iris, [0, 0, 0], [0.22, 0.22, 0.39])
+  part(crystal, oct, light, [0, 0.085, 0], [0.12, 0.17, 0.28])
+  for (const s of [-1, 1]) {
+    part(storm, oct, bronze, [s * 0.24, 0, 1.1], [0.13, 0.14, 0.34]).rotation.y = -s * 0.38
+    part(crystal, oct, light, [s * 0.205, 0, 0], [0.055, 0.055, 0.13])
+  }
+  const disposeRelics = () => {
+    disc.geometry.dispose()
+    crescent.dispose()
+    for (const material of [disc.material, bronze, obsidian, iris, light]) material.dispose()
+  }
+  return { sun, storm, disc, crystal, disposeRelics }
 }
 
 function buildHero() {
@@ -324,7 +413,7 @@ function buildHero() {
     guns.set(key, { model: gun, action, magazine })
   }
 
-  return { rig, weapon, sword, guns }
+  return { rig, weapon, sword, guns, ...buildRelics(weapon) }
 }
 
 function buildPet() {
@@ -366,6 +455,8 @@ type Fx = {
     | 'meteor'
     | 'waterfall'
     | 'lightning'
+    | 'arc'
+    | 'afterglow'
   x: number
   y: number
   z: number
@@ -418,6 +509,7 @@ export class Actors {
   private readonly tellLines = batch(box, whiteBasic, ENEMY_CAPACITY)
   private readonly shots = batch(new THREE.SphereGeometry(1, 7, 4), whiteBasic, SHOT_CAPACITY)
   private readonly bolts = batch(new THREE.SphereGeometry(1, 7, 4), whiteBasic, SHOT_CAPACITY)
+  private readonly sunDiscs = batch(this.hero.disc.geometry, this.hero.disc.material, 128)
   private readonly loot = batch(oct, whiteBasic, 500)
   private readonly sparks = batch(hard, whiteBasic, FX_CAPACITY)
   private readonly splatter = batch(oct, whiteBasic, FX_CAPACITY)
@@ -454,6 +546,7 @@ export class Actors {
     this.tellLines,
     this.shots,
     this.bolts,
+    this.sunDiscs,
     this.loot,
     this.sparks,
     this.splatter,
@@ -540,6 +633,7 @@ export class Actors {
   private velocityX = 0
   private velocityY = 0
   private previousTick?: number
+  private trailTick = -1
   private lastMotion?: number
   private previousX = 0
   private previousY = 0
@@ -561,6 +655,10 @@ export class Actors {
     this.impacts.name = 'Contact marks'
     this.streams.name = 'Light streaks'
     this.flares.name = 'Impact light'
+    this.sunDiscs.name = 'Sun discs'
+    this.reticle.name = 'Aim'
+    this.objectives.name = 'Objective ring'
+    this.objectiveTicks.name = 'Objective progress'
     this.tools.add(this.axe, this.pick, this.hammer)
     this.tools.visible = false
     const handle = standard(0x955734)
@@ -578,7 +676,7 @@ export class Actors {
       part(this.pick, oct, metal, [0, 0.9, sign * 0.29], [0.105, 0.14, 0.44]).rotation.x = sign * 0.33
     this.reticle.add(this.aimTip)
     for (let i = 0; i < 4; i++) {
-      const dash = new THREE.Mesh(ringGeometry(0.15, 0.17, Math.PI * 0.14, (i * Math.PI) / 2), optics(0xa0f4dd))
+      const dash = new THREE.Mesh(ringGeometry(0.15, 0.17, Math.PI * 0.14, (i * Math.PI) / 2), this.aimTip.material)
       this.reticle.add(dash)
     }
     this.guard.position.y = 0.09
@@ -611,6 +709,7 @@ export class Actors {
     this.gait = this.yaw = this.velocityX = this.velocityY = this.move = 0
     this.lastMotion = undefined
     this.previousTick = undefined
+    this.trailTick = -1
     this.facingRight = false
     for (const mesh of this.batches) mesh.count = 0
     for (const effect of this.fx) effect.active = false
@@ -628,6 +727,7 @@ export class Actors {
     this.root.removeFromParent()
     for (const mesh of this.batches) mesh.dispose()
     this.foes.dispose()
+    this.hero.disposeRelics()
     this.hero.rig.dispose()
     this.trail.dispose()
   }
@@ -743,9 +843,25 @@ export class Actors {
     }
   }
 
-  private fire(event: CombatEvent, gun: Gun) {
-    const profile = gunProfiles[gun]
+  private fire(event: CombatEvent, gun: Gun | Relic) {
     this.recoil = 1
+    if (gun === 'sun' || gun === 'storm') {
+      const { handX, handY, handZ, reach, color } = relicProfiles[gun]
+      const x = event.x + event.dx * (handZ + reach) + event.dy * handX
+      const y = event.y + event.dy * (handZ + reach) - event.dx * handX
+      this.light.position.set(x, handY, y)
+      this.light.color.copy(color)
+      this.light.intensity = 12
+      this.poolFx('muzzle', x, y, handY, 0, 0, 0, 0.18, 0.62, color, false, 0)
+      if (gun === 'sun') {
+        this.poolFx('slash', event.x, event.y, handY, 0, 0, 1, 0.22, 1.15, SUN, false, Math.atan2(event.dx, event.dy))
+      } else {
+        this.poolFx('ring', x, y, handY, 0, 0, 0, 0.25, 0.86, STORM)
+      }
+      this.burst(event, 6, color, 3.2, false, 2.2, x, y, handY)
+      return
+    }
+    const profile = gunProfiles[gun]
     const muzzle = profile.handZ + profile.length
     const x = event.x + event.dx * muzzle + event.dy * profile.handX
     const y = event.y + event.dy * muzzle - event.dx * profile.handX
@@ -826,25 +942,45 @@ export class Actors {
     body.pose =
       event.powerId === 'meteor' && event.zone === 'core'
         ? 'crush'
-        : event.element === 'electric'
-          ? 'shock'
-          : blood && event.weapon === 'katana' && !event.powerId && event.zone === 'core'
-            ? 'split'
-            : heavy || variant === 2
-              ? 'spin'
-              : variant === 1
-                ? 'kneel'
-                : 'fall'
+        : event.element === 'ice'
+          ? 'freeze'
+          : event.element === 'poison'
+            ? 'wither'
+            : event.element === 'fire' && !heavy
+              ? 'burn'
+              : event.element === 'electric'
+                ? 'shock'
+                : blood && event.weapon === 'katana' && !event.powerId && event.zone === 'core'
+                  ? 'split'
+                  : heavy || variant === 2
+                    ? 'spin'
+                    : variant === 1
+                      ? 'kneel'
+                      : 'fall'
     const travel =
-      body.pose === 'crush' ? 1.1 : heavy ? 10.4 : body.pose === 'kneel' ? 1.1 : event.weapon === 'katana' ? 4.3 : 3.1
+      body.pose === 'freeze'
+        ? 0.55
+        : body.pose === 'wither'
+          ? 1.25
+          : body.pose === 'crush'
+            ? 1.1
+            : heavy
+              ? 10.4
+              : body.pose === 'kneel'
+                ? 1.1
+                : event.weapon === 'katana'
+                  ? 4.3
+                  : 3.1
     const target = event.targetId === undefined ? undefined : sim.enemies[event.targetId]
     body.kind = ENEMY_KINDS.indexOf(event.enemyKind)
     body.life = 2.9
     body.x = body.scarX = event.x
     body.y = body.scarY = event.y
     body.z = Math.max(0, event.z - 0.7)
-    body.vx = event.dx * travel
-    body.vy = event.dy * travel
+    const force = event.powerId ? 1 : (signature(event.weapon)?.impulse ?? 1)
+    const momentum = travel * Math.sqrt(force)
+    body.vx = event.dx * momentum
+    body.vy = event.dy * momentum
     body.heading = Math.atan2(event.dx, event.dy)
     body.facing = Math.atan2(sim.player.x - body.x, sim.player.y - body.y)
     body.seed = sim.tick + (event.targetId ?? 0)
@@ -867,18 +1003,44 @@ export class Actors {
   private impact(event: CombatEvent, sim: CombatSim) {
     const killed = event.type === 'kill'
     const living = event.enemyKind === 'grunt' || event.enemyKind === 'shooter'
-    const ballistic = !event.powerId && event.weapon !== 'katana' && event.weapon !== 'enemy'
+    const solar = !event.powerId && event.weapon === 'sun'
+    const storm = !event.powerId && event.weapon === 'storm'
+    const ballistic = !solar && !storm && !event.powerId && event.weapon !== 'katana' && event.weapon !== 'enemy'
+    const profile = event.powerId ? undefined : signature(event.weapon)
     const heavy =
       event.powerId === 'meteor' || (!event.powerId && (event.weapon === 'rocket' || event.weapon === 'shotgun'))
-    const cut = event.weapon === 'katana' && !event.powerId
-    const tint = event.element === 'physical' ? (cut ? AURA : GOLD) : elementTint[event.element]
+    const cut = solar || (event.weapon === 'katana' && !event.powerId)
+    const tint = solar
+      ? SUN
+      : storm
+        ? STORM
+        : event.element === 'physical'
+          ? cut
+            ? AURA
+            : (profile?.hue ?? GOLD)
+          : elementTint[event.element]
     if (killed) {
       this.defeat(event, sim, living, heavy)
+      if (event.element === 'ice') {
+        this.poolFx('ring', event.x, event.y, 0.11, 0, 0, 0, 0.47, 1.66, WATER)
+        this.burst(event, 11, WHITE, 4.4)
+      } else if (event.element === 'poison' || event.element === 'fire') {
+        this.poolFx('smoke', event.x, event.y, 0.44, event.dx * 0.3, event.dy * 0.3, 1.6, 0.64, 0.65, tint)
+      }
+      if (heavy || storm || solar || event.element === 'ice') {
+        const brightness = heavy ? 23 : 14
+        if (this.light.intensity < brightness) {
+          this.light.position.set(event.x, 1.22, event.y)
+          this.light.color.copy(tint)
+          this.light.intensity = brightness
+        }
+      }
       this.poolFx('ring', event.x, event.y, 0.16, 0, 0, 0, 0.32, heavy ? 1.56 : 1.09, tint)
     } else {
       // The simulation emits a hit followed by a kill on the same tick. Draw the contact only once.
-      const strength = heavy ? 1.22 : event.zone === 'head' ? 1.06 : 0.8
+      const strength = (event.zone === 'head' ? 1.1 : 0.88) * (profile?.impulse ?? (heavy ? 1.32 : 1))
       const angle = Math.atan2(event.dx, event.dy)
+      if (solar) this.poolFx('slash', event.x, event.y, event.z, 0, 0, -1, 0.19, 0.91, GOLD, false, angle)
       this.poolFx(
         'contact',
         event.x,
@@ -931,7 +1093,7 @@ export class Actors {
       this.poolFx('lightning', event.x, event.y, 0.14, event.dx, event.dy, 0, 0.24, 0.92, LIGHTNING)
     }
     if (event.element !== 'physical') {
-      this.burst(event, killed ? 7 : 4, elementTint[event.element], heavy ? 6 : 3.6, false, 2.5)
+      this.burst(event, killed ? 7 : 4, tint, heavy ? 6 : 3.6, false, 2.5)
     } else if (living) {
       this.burst(event, killed ? 7 : ballistic ? 3 : 5, tint, killed ? 6.7 : 4.8, false, killed ? 3.8 : 2.7)
     } else {
@@ -955,9 +1117,19 @@ export class Actors {
       event,
       droplets,
       FLESH,
-      heavy ? 7.4 : 4.7,
+      (profile?.impulse ?? (heavy ? 1.57 : 1)) * 4.7,
       true,
-      event.powerId === 'meteor' ? TAU : heavy ? 2.3 : ballistic ? 0.89 : 1.65,
+      event.powerId === 'meteor'
+        ? TAU
+        : heavy
+          ? 2.3
+          : ballistic
+            ? event.weapon === 'rifle'
+              ? 0.42
+              : event.weapon === 'machineGun'
+                ? 1.12
+                : 0.89
+            : 1.65,
     )
     if (killed && (event.zone === 'head' || heavy || event.weapon === 'katana')) {
       const count = Math.ceil(this.effects.blood * (heavy ? 7 : 4))
@@ -1088,7 +1260,12 @@ export class Actors {
         break
       case 'shock':
       case 'lightning':
-        this.poolFx('lightning', event.x, event.y, 0.12, event.dx, event.dy, 0, 0.27, radius, LIGHTNING)
+        // The chain carries a unit vector and the actual jump distance.
+        if (event.dx || event.dy) {
+          this.poolFx('arc', event.x, event.y, event.z, event.dx, event.dy, 0, 0.23, radius, STORM)
+        } else {
+          this.poolFx('lightning', event.x, event.y, 0.12, event.dx, event.dy, 0, 0.27, radius, LIGHTNING)
+        }
         this.poolFx('ring', event.x, event.y, 0.11, 0, 0, 0, 0.35, radius, LIGHTNING)
         this.burst(event, 10, LIGHTNING, 5.8)
         break
@@ -1283,6 +1460,8 @@ export class Actors {
     if (weapon === this.lastWeapon) return
     this.lastWeapon = weapon
     this.hero.sword.visible = weapon === 'katana'
+    this.hero.sun.visible = weapon === 'sun'
+    this.hero.storm.visible = weapon === 'storm'
     for (const [id, gun] of this.hero.guns) gun.model.visible = id === weapon
   }
 
@@ -1305,7 +1484,8 @@ export class Actors {
     this.lastMotion = sim.elapsed
     const weapon = player.weapon
     const sword = weapon === 'katana'
-    const profile = !sword ? gunProfiles[weapon] : undefined
+    const relic = weapon === 'sun' || weapon === 'storm'
+    const profile = sword ? undefined : relic ? relicProfiles[weapon] : gunProfiles[weapon]
     this.strike = Math.max(0, this.strike - dt * 3.65)
     this.stabbing = Math.max(0, this.stabbing - dt / 0.31)
     this.recoil *= Math.exp(-dt * (profile?.settle ?? 9))
@@ -1334,7 +1514,21 @@ export class Actors {
       stains: this.effects.blood > 0 ? this.bloodSpots : 0,
     })
     this.trail.update(this.hero.rig.right, dt, sword && this.strike > 0.36 && this.strike < 0.9)
-    if (weapon !== 'katana') {
+    if (weapon === 'sun') {
+      const disc = this.hero.disc
+      const ready = 1 - THREE.MathUtils.smoothstep(this.recoil, 0.06, 0.57)
+      disc.scale.setScalar(0.41 * ready)
+      disc.rotation.y = sim.elapsed * 3.9 - 2.5 * this.recoil
+      disc.rotation.z = 0.13 + this.recoil * 0.66
+      disc.position.y = 0.165 + 0.026 * Math.sin(sim.elapsed * 4.2)
+      disc.getWorldPosition(this.muzzle)
+    } else if (weapon === 'storm') {
+      const crystal = this.hero.crystal
+      crystal.rotation.z = sim.elapsed * 2.2 - this.recoil * 3.5
+      crystal.position.y = 0.028 * Math.sin(sim.elapsed * 4.8)
+      crystal.scale.setScalar(1 + 0.48 * this.recoil - 0.5 * Math.sin(reload * Math.PI))
+      crystal.getWorldPosition(this.muzzle)
+    } else if (!sword) {
       const gun = this.hero.guns.get(weapon)!
       const reloadPose = Math.sin(reload * Math.PI)
       this.hero.rig.right.localToWorld(this.muzzle.set(0, 0.076, gunProfiles[weapon].length))
@@ -1348,10 +1542,12 @@ export class Actors {
       gun.magazine.rotation.z = reloadPose * 0.25
     }
     this.aimTip.visible = !sword
+    this.aimTip.material.color.copy(relic ? relicProfiles[weapon].color : AIM)
     this.reticle.visible = true
-    const reach = player.weapon === 'katana' ? 1.48 : 2.4
+    const reach = sword ? 1.48 : relic ? 2.8 : 2.4
     this.reticle.position.set(player.x + player.aimX * reach, 0.085, player.y + player.aimY * reach)
-    this.reticle.rotation.y = this.yaw
+    this.reticle.rotation.y = this.yaw + (relic ? sim.elapsed * (weapon === 'sun' ? 2.8 : -1.3) : 0)
+    this.reticle.scale.setScalar(relic ? 1.35 + this.recoil * 0.67 : 1)
     this.guard.visible = player.blocking
     this.guard.rotation.y = this.yaw
     this.guard.position.set(player.x, 0.093, player.y)
@@ -1362,27 +1558,56 @@ export class Actors {
     this.light.intensity *= Math.exp(-dt * 12)
     this.animateHero(sim, dt)
     for (const mesh of this.batches) mesh.count = 0
+    const sample = dt > 0 && this.trailTick !== sim.tick
+    if (sample) this.trailTick = sim.tick
 
     for (const enemy of sim.enemies) {
       if (!enemy.active) continue
-      const kind = ENEMY_KINDS.indexOf(enemy.kind)
+      const ram = enemy.kind === 'ram'
+      const seer = enemy.kind === 'seer'
+      const charging = ram && (enemy.chargeTime ?? 0) > 0
       const size = foeSize(enemy)
-      const heading = Math.atan2(sim.player.x - enemy.x, sim.player.y - enemy.y)
+      const heading =
+        ram && (charging || enemy.telegraph > 0) && (enemy.chargeX || enemy.chargeY)
+          ? Math.atan2(enemy.chargeX ?? 0, enemy.chargeY ?? 0)
+          : Math.atan2(sim.player.x - enemy.x, sim.player.y - enemy.y)
       this.foes.live(enemy, heading, sim.elapsed, dt)
       if (enemy.statusTime > 0 && enemy.statusElement === 'electric') this.arcs(enemy, size, sim.tick)
-      this.draw(this.shadows, enemy.x, enemy.y, 0.016, size * 0.64, 1, size * 0.57, heading)
+      this.draw(this.shadows, enemy.x, enemy.y, 0.016, size * 0.64, 1, size * (ram ? 0.91 : 0.57), heading)
+      if (charging && sample && sim.tick % 3 === 0) {
+        this.poolFx('smoke', enemy.x, enemy.y, 0.17, -Math.sin(heading), -Math.cos(heading), 0.7, 0.37, 0.68, STONE)
+      }
       if (enemy.telegraph > 0) {
         const radius = Math.max(0.8, enemy.radius * 1.6) * (1 + 0.08 * Math.sin(sim.elapsed * 25))
-        this.draw(this.telegraphs, enemy.x, enemy.y, 0.055, radius, 1, radius, 0, RED)
-        const range = kind === 1 ? 3.2 : kind === 3 ? 5.2 : 1.5
+        const tint = seer ? STORM : RED
+        this.draw(this.telegraphs, enemy.x, enemy.y, 0.055, radius, 1, radius, 0, tint)
+        if (ram) {
+          // Both edges stay locked to the committed path even as Liv dodges.
+          const x = Math.sin(heading),
+            y = Math.cos(heading)
+          for (let s = -1; s <= 1; s += 2) {
+            const edgeX = enemy.x + y * s * enemy.radius
+            const edgeY = enemy.y - x * s * enemy.radius
+            this.drawLine(edgeX, edgeY, 0.08, edgeX + x * RAM_REACH, edgeY + y * RAM_REACH, 0.08, 0.095, RED)
+          }
+        }
+        const range = ram
+          ? RAM_REACH - radius
+          : seer
+            ? 6.4
+            : enemy.kind === 'shooter'
+              ? 3.2
+              : enemy.kind === 'boss'
+                ? 5.2
+                : 1.5
         const lead = radius + range * 0.5
-        this.color.copy(RED).multiplyScalar(0.47 + 0.44 * Math.min(1, enemy.telegraph * 3))
+        this.color.copy(tint).multiplyScalar(0.47 + 0.44 * Math.min(1, enemy.telegraph * 3))
         this.draw(
           this.tellLines,
           enemy.x + Math.sin(heading) * lead,
           enemy.y + Math.cos(heading) * lead,
           0.058,
-          0.036,
+          ram ? 0.12 : 0.036,
           0.012,
           range,
           heading,
@@ -1394,54 +1619,102 @@ export class Actors {
     for (const projectile of sim.projectiles) {
       if (!projectile.active) continue
       const angle = Math.atan2(projectile.vx, projectile.vy)
-      const color = projectile.friendly ? (elementTint[projectile.element] ?? GOLD) : elementTint.enemy
-      const size = projectile.friendly ? Math.max(0.052, projectile.radius) : Math.max(0.105, projectile.radius * 1.2)
-      const stretch = projectile.friendly
-        ? projectile.weapon === 'rocket'
-          ? 0.48
-          : projectile.weapon === 'pistol'
-            ? 0.22
-            : projectile.weapon === 'machineGun'
-              ? 0.3
-              : 0.13
-        : size * 1.52
-      this.draw(this.shots, projectile.x, projectile.y, projectile.z + 0.115, size, size * 0.8, stretch, angle, color)
-      this.color.copy(color).multiplyScalar(0.57)
-      if (projectile.friendly && (projectile.weapon !== 'shotgun' || projectile.id % 3 === 0)) {
-        const length = Math.hypot(projectile.vx, projectile.vy) || 1
-        const trail =
-          projectile.weapon === 'prism'
-            ? 1.4
-            : projectile.weapon === 'rocket'
-              ? 0.78
-              : projectile.weapon === 'machineGun'
-                ? 0.54
-                : 0.38
-        this.drawLine(
-          projectile.x,
-          projectile.y,
-          projectile.z + 0.11,
-          projectile.x - (projectile.vx / length) * trail * 1.4,
-          projectile.y - (projectile.vy / length) * trail * 1.4,
-          projectile.z + 0.11,
-          projectile.weapon === 'prism' ? 0.088 : 0.026,
-          projectile.weapon === 'rocket' ? METEOR : color,
-        )
-        if (projectile.weapon === 'rocket' && sim.tick % 2 === 0 && dt > 0)
-          this.poolFx('smoke', projectile.x, projectile.y, projectile.z, 0, 0, 0.55, 0.42, 0.23, SMOKE)
-        const trailingX = projectile.x - (projectile.vx / length) * trail
-        const trailingY = projectile.y - (projectile.vy / length) * trail
+      if (projectile.weapon === 'sun') {
+        const { x, y, z, returning } = projectile
+        const spin = sim.elapsed * 16 + projectile.id
+        const size = Math.max(0.39, projectile.radius)
+        const hue = returning ? GOLD : SUN
+        this.draw(this.sunDiscs, x, y, z, size, size, size, spin, returning ? WHITE : GOLD, 0.17)
+        this.draw(this.flares, x, y, z, size * 1.8, size * 0.68, size * 1.8, spin, hue)
+        // Stamp the real path so the tail turns at each ricochet.
+        if (sample) this.poolFx('afterglow', x, y, z, 0, 0, 0, 0.16, size, hue, false, spin)
+        continue
+      }
+      if (projectile.weapon === 'storm' || (!projectile.friendly && projectile.element === 'electric')) {
+        const { x, y, z, friendly } = projectile
+        const dx = Math.sin(angle),
+          dy = Math.cos(angle)
+        const hue = friendly ? STORM : elementTint.enemy
+        const size = Math.max(0.14, projectile.radius)
+        this.draw(this.shots, x, y, z, size, size, size * 1.6, angle, friendly ? WHITE : hue)
+        this.draw(this.flares, x, y, z, size * 4, size * 4, size * 5, angle, hue)
+        const seed = sim.tick * 0.53 + projectile.id
+        const distance = Math.hypot(x - this.muzzle.x, y - this.muzzle.z)
+        if (friendly && sim.player.weapon === 'storm' && distance < 1.65 && this.recoil > 0.35) {
+          // Attach the first few frames of the bolt to the moving crystal.
+          const length = Math.max(0.001, distance)
+          this.drawArc(
+            x,
+            y,
+            z,
+            (x - this.muzzle.x) / length,
+            (y - this.muzzle.z) / length,
+            length,
+            seed,
+            1,
+            hue,
+            this.muzzle.y - z,
+          )
+        } else {
+          this.drawArc(x, y, z, dx, dy, friendly ? 1.65 : 0.82, seed, 1, hue)
+        }
+        continue
+      }
+      const { x, y, vx, vy, element, weapon } = projectile
+      const z = projectile.z + 0.115
+      const profile = signature(weapon)
+      if (!projectile.friendly || !profile) {
+        const r = Math.max(0.105, projectile.radius * 1.2)
+        this.draw(this.shots, x, y, z, r, r * 0.8, r * 1.52, angle, elementTint.enemy)
         this.draw(
-          this.bolts,
-          trailingX,
-          trailingY,
-          projectile.z + 0.115,
-          size * 0.45,
-          size * 0.45,
-          stretch * 1.7,
+          this.flares,
+          x,
+          y,
+          z,
+          r * 2,
+          r * 2,
+          r * 2.7,
           angle,
-          this.color,
+          element === 'physical' ? elementTint.enemy : elementTint[element],
         )
+        continue
+      }
+      const color = element === 'physical' ? profile.hue : elementTint[element]
+      const r = Math.max(0.056, projectile.radius)
+      const length = Math.hypot(vx, vy) || 1
+      const dx = vx / length,
+        dy = vy / length
+      const tail = profile.tail
+      const tx = x - dx * tail,
+        ty = y - dy * tail
+      this.draw(this.shots, x, y, z, r, r * 0.82, profile.core, angle, weapon === 'shotgun' ? color : WHITE)
+      this.draw(this.flares, x, y, z, r * 2.4, r * 2.4, profile.core * 2.1, angle, color)
+      if (weapon === 'shotgun' && projectile.id % 3 !== 0) continue
+      this.drawLine(x, y, z, tx, ty, z, profile.width, color)
+      this.color.copy(color).multiplyScalar(0.53)
+      this.draw(this.bolts, tx, ty, z, r * 0.38, r * 0.39, tail * 0.48, angle, this.color)
+      if (weapon === 'prism' || weapon === 'frost') {
+        const offset = weapon === 'prism' ? 0.105 : 0.185
+        const phase = sim.elapsed * 19 + projectile.id
+        const drift = Math.cos(phase) * offset,
+          rise = Math.sin(phase) * offset
+        for (let side = -1; side <= 1; side += 2) {
+          const a = tx + dy * drift * side,
+            b = ty - dx * drift * side,
+            c = z + rise * side
+          if (weapon === 'prism') this.drawLine(x, y, z, a, b, c, 0.03, side === 1 ? STORM : WATER)
+          else this.draw(this.sparks, a, b, c, 0.105, 0.1, 0.36, angle + side * 0.26, WATER, phase)
+        }
+      } else if (weapon === 'rocket') {
+        this.draw(this.flares, tx, ty, z, 0.4, 0.4, 0.87, angle, METEOR)
+        if (sample) this.poolFx('smoke', tx, ty, z, 0, 0, 0.55, 0.42, 0.26, SMOKE)
+      } else if (weapon === 'machineGun') {
+        this.drawLine(tx - 0.15 * dx, ty - 0.15 * dy, z, tx - 0.48 * dx, ty - 0.48 * dy, z, 0.034, GOLD)
+      } else if (weapon === 'rifle') {
+        this.drawLine(x, y, z, x + 0.4 * dx, y + 0.4 * dy, z, 0.018, WHITE)
+      }
+      if (sample && element !== 'physical' && (sim.tick + projectile.id) % 3 === 0) {
+        this.poolFx('spark', tx, ty, z, -dx, -dy, 0.8, 0.23, 0.09, color)
       }
     }
 
@@ -1463,8 +1736,10 @@ export class Actors {
         this.draw(this.sparks, x + radius * Math.sin(a), y + radius * Math.cos(a), 0.2, 0.085, 0.25, 0.085, a, METEOR)
       }
     }
+    const active = sim.route ? sim.activeObjective : undefined
     for (const goal of sim.objectives) {
-      if (goal.kind === 'ore' && !goal.complete) {
+      if (sim.route && (goal !== active || Math.hypot(goal.x - sim.player.x, goal.y - sim.player.y) > 4)) continue
+      if (!sim.route && goal.kind === 'ore' && !goal.complete) {
         this.draw(this.debris, goal.x, goal.y, 0.49, 0.95, 0.98, 0.85, 0.77, STONE)
         for (let i = 0; i < 5; i++) {
           this.draw(
@@ -1481,20 +1756,22 @@ export class Actors {
         }
       }
       const tint = goal.complete ? BLUE : GOLD
-      const radius = goal.kind === 'rune' ? 1.75 : goal.kind === 'ore' ? 0.93 : 1.4
+      const radius = sim.route || goal.kind === 'rune' ? 1.75 : goal.kind === 'ore' ? 0.93 : 1.4
       this.color.copy(tint).multiplyScalar(goal.complete ? 0.72 : 0.36)
       this.draw(this.objectives, goal.x, goal.y, 0.06, radius, 1, radius, sim.elapsed * 0.2, this.color)
-      this.draw(
-        this.objectiveCores,
-        goal.x,
-        goal.y,
-        0.57 + Math.sin(sim.elapsed * 2.5) * 0.15,
-        0.24,
-        0.68,
-        0.24,
-        sim.elapsed,
-        tint,
-      )
+      if (!sim.route) {
+        this.draw(
+          this.objectiveCores,
+          goal.x,
+          goal.y,
+          0.57 + Math.sin(sim.elapsed * 2.5) * 0.15,
+          0.24,
+          0.68,
+          0.24,
+          sim.elapsed,
+          tint,
+        )
+      }
       const progress = goal.complete ? 24 : Math.ceil(Math.min(1, goal.progress / goal.target) * 24)
       for (let index = 0; index < progress; index++) {
         this.draw(this.objectiveTicks, goal.x, goal.y, 0.067, radius, 1, radius, (-index * TAU) / 24, tint)
@@ -1613,6 +1890,41 @@ export class Actors {
     }
   }
 
+  private drawArc(
+    x: number,
+    y: number,
+    z: number,
+    dx: number,
+    dy: number,
+    distance: number,
+    seed: number,
+    strength: number,
+    tint: THREE.Color,
+    rise = 0,
+  ) {
+    const count = THREE.MathUtils.clamp(Math.ceil(distance * 2.2), 5, this.effects.density < 0.8 ? 8 : 13)
+    let ax = x,
+      ay = y,
+      az = z
+    for (let i = 1; i <= count; i++) {
+      const t = i / count
+      const bend = Math.sin(t * Math.PI) * Math.min(0.37, distance * 0.13)
+      const jitter = Math.sin(seed + i * 2.7) * bend
+      const bx = x - dx * distance * t + dy * jitter
+      const by = y - dy * distance * t - dx * jitter
+      const bz = z + rise * t + Math.sin(seed * 1.7 + i * 3.2) * bend
+      this.color.copy(tint).multiplyScalar(3.2 * strength)
+      this.drawLine(ax, ay, az, bx, by, bz, 0.098 * strength, this.color)
+      if (this.effects.density >= 0.8) {
+        this.color.copy(WHITE).multiplyScalar(2.4 * strength)
+        this.drawLine(ax, ay, az, bx, by, bz, 0.035 * strength, this.color)
+      }
+      ax = bx
+      ay = by
+      az = bz
+    }
+  }
+
   private stepFx(dt: number) {
     for (const effect of this.fx) {
       if (!effect.active) continue
@@ -1702,7 +2014,27 @@ export class Actors {
               effect.life = effect.duration
               effect.z = 0.027 + Math.random() * 0.006
               effect.rotation = Math.atan2(effect.dx, effect.dy)
-              effect.scale *= 1.28
+              const horizontal = Math.hypot(effect.dx, effect.dy)
+              effect.scale *= 1 + Math.min(0.83, horizontal * 0.11)
+              if (horizontal > 3.5 && this.tickBudget >= 2) {
+                this.tickBudget -= 2
+                for (let side = -1; side <= 1; side += 2) {
+                  const speed = 0.16 + Math.random() * 0.15
+                  this.poolFx(
+                    'spark',
+                    effect.x,
+                    effect.y,
+                    0.06,
+                    effect.dx * speed + effect.dy * 0.12 * side,
+                    effect.dy * speed - effect.dx * 0.12 * side,
+                    0.6 + Math.random(),
+                    0.45,
+                    effect.scale * 0.5,
+                    FLESH,
+                    true,
+                  )
+                }
+              }
             } else {
               effect.active = false
             }
@@ -1894,6 +2226,19 @@ export class Actors {
               this.color,
             )
           }
+          break
+        }
+        case 'arc': {
+          const { x, y, z, dx, dy, scale, rotation, color } = effect
+          this.drawArc(x, y, z, dx, dy, scale, rotation + Math.floor(lifetime * 5), lifetime, color)
+          break
+        }
+        case 'afterglow': {
+          const { x, y, z, scale, rotation } = effect
+          const size = scale * lifetime
+          this.color.copy(effect.color).multiplyScalar(2.6 * lifetime)
+          this.draw(this.slashes, x, y, z, size, 1, size, rotation, this.color)
+          this.draw(this.flares, x, y, z, size, size * 0.55, size, rotation, this.color)
           break
         }
         case 'lightning': {

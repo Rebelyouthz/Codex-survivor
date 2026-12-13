@@ -1,5 +1,3 @@
-import { glyph } from './icons.ts'
-
 export type Reward = { key: string; label: string; amount: number; rarity?: string }
 
 type Cue = 'drop' | 'slam' | 'fly' | 'store' | 'finish'
@@ -64,7 +62,609 @@ function log(x: number, y: number) {
     </g>`
 }
 
+// Artwork stays in the same 64-unit coordinate system at HUD and card size.
+// Bake repeated details into the markup once, never during a frame.
+function group(transform: string, art: string) {
+  return `<g transform="${transform}">${art}</g>`
+}
+
+function radial(count: number, motif: string) {
+  return Array.from({ length: count }, (_, i) => group(`rotate(${(i * 360) / count} 32 32)`, motif)).join('')
+}
+
+function pair(half: string) {
+  return half + group('translate(64 0) scale(-1 1)', half)
+}
+
+function disc(color: string, radius: number, x = 32, y = 32) {
+  return `<circle fill="#${color}" cx="${x}" cy="${y}" r="${radius}"/>`
+}
+
+function gem(x: number, y: number, r: number, shade: string, face: string, light: string) {
+  return group(
+    `translate(${x} ${y}) scale(${r / 10})`,
+    disc(shade, 10, 0, 0) +
+      disc(face, 8.5, 0, -1) +
+      paint(light, 'M-8 1Q-9-9 2-9L-3-3 5-6 7 0 0 4Z') +
+      paint('ffffff', 'M-7-3Q-6-8 1-8L-3-4ZM4 5 8 1 7 5Z'),
+  )
+}
+
+const weaponArt = {
+  sun:
+    radial(
+      6,
+      paint('c24121', 'M16 21Q17 5 37 2L33 8Q39 8 43 15L37 21Z') +
+        paint('ff9b23', 'M16 21Q21 6 37 2L29 10 39 12 35 17 24 16Z') +
+        paint('fff992', 'M16 21Q20 5 37 2L30 5 31 6Q24 8 16 21M20 17 28 11 36 13 27 13Z'),
+    ) +
+    disc('fff6ad', 21) +
+    disc('f6971c', 19.5) +
+    disc('8e3219', 17) +
+    disc('4f2231', 15) +
+    radial(6, paint('ffb42c', 'M26 21 32 11 37 21 32 31Z') + paint('ffffbf', 'M26 21 32 11 31 21Z')) +
+    gem(32, 32, 11, 'c94023', 'ff8217', 'ffe840') +
+    paint('ffffdf', 'M32 20 34 29 42 32 34 34 32 43 30 35 21 32 30 30Z') +
+    shine,
+  storm:
+    paint(
+      '8b56ff',
+      'M4 35 18 23 14 28 24 23 14 39 14 33ZM44 49 51 35 52 38 62 25 54 44 52 41ZM18 17 27 3 26 10 33 4 25 17 24 12Z',
+    ) +
+    group(
+      'rotate(45 32 32)',
+      paint(
+        '504a95',
+        'M25 29 19 24 13 12 23 3 20 14 31 21 43 14 41 3 51 12 45 24 39 29 36 32 36 65 32 73 28 65 28 32Z',
+      ) +
+        paint('b989ff', 'M14 12 23 3 18 14 26 24 32 27V72L28 63V31L19 24ZM41 3 51 12 45 24 43 21 47 13Z') +
+        paint(
+          'ffe7a4',
+          'M14 12 23 3 16 13 24 25 14 18ZM41 3 51 12 48 13ZM24 25H40L37 32 32 36 27 32ZM27 60 37 56V60L27 64Z',
+        ) +
+        paint('563888', 'M21 12 32-7 43 12 32 27Z') +
+        paint('9970ff', 'M21 12 32-7 43 12 32 20Z') +
+        paint('dfbaff', 'M21 12 32-7 30 13 32 25ZM36 4 43 12 36 17Z') +
+        paint('fffaff', 'M32-7 27 11 21 12ZM34 2 32 10 40 11 33 14 31 22 30 13 24 11 31 9ZM29 35 32 37 30 56Z') +
+        gem(32, 29, 4, '52229c', 'af5bff', 'ffbaff'),
+    ) +
+    paint('d6fcff', 'M4 35 22 26 13 37 16 31ZM41 52 51 36 53 40 62 25 54 43 51 40ZM18 17 27 3 24 11Z') +
+    shine,
+  prism:
+    paint('bf49c6', 'M2 62 11 44 25 31 14 27 30 20 61 2 43 35 37 50 33 39 20 54Z') +
+    paint('6c32c4', 'M11 44 24 42 20 54 2 62ZM24 42 61 2 43 35 34 39Z') +
+    paint('ec79ff', 'M29 36 29 20 61 2 44 25ZM2 62 11 44 19 43Z') +
+    paint('64ddff', 'M61 2 45 25 31 34ZM15 27 29 20 27 30ZM35 38 43 35 37 50ZM3 48 11 32 18 34Z') +
+    paint('fff4ff', 'M24 37 61 2 42 23 30 36ZM28 20 61 2 35 20 29 32ZM36 39 44 34 37 49Z') +
+    paint('ffbf39', 'M12 25 37 40 38 52 30 41 17 34ZM12 45 20 51 16 55 8 50Z') +
+    paint('fff4ac', 'M12 25 25 33 18 32ZM12 45 20 51 10 48Z') +
+    gem(26, 37, 5, '7b1c95', 'e358f2', 'ffc3ff') +
+    shine,
+  frost:
+    pair(
+      paint('366fc6', 'M1 12 22 24 31 48 25 57 11 40Z') +
+        paint('63dcff', 'M1 12 16 31 25 55 11 40ZM1 12 22 24 17 30Z') +
+        paint('dbfcff', 'M1 12 13 37 25 55 11 40ZM1 12 22 24 18 26Z'),
+    ) +
+    paint('1e4fa0', 'M19 23 32 1 45 23 38 51 32 61 26 51Z') +
+    paint('50bbff', 'M19 23 32 1 45 23 32 39ZM19 23 32 39 32 60Z') +
+    paint('8dfaff', 'M19 23 32 1 32 39ZM32 40 45 23 32 60Z') +
+    paint('f6ffff', 'M19 23 32 1 24 24 32 39ZM32 1 45 23 36 27Z') +
+    pair(paint('86efff', 'M2 44 12 46 20 57ZM5 28 8 38 2 35Z')) +
+    shine,
+}
+
+const pistol =
+  group(
+    'rotate(-27 32 32)',
+    paint('25324d', 'M9 10H60L64 25 58 30H35L32 39H22L17 54H2L9 30 3 26Z') +
+      paint('496281', 'M10 15H61V24H56L52 28H24L17 50H3L9 30 4 25Z') +
+      paint('ceb583', 'M10 10H60V21H28L20 26H4Z') +
+      paint('fff3c1', 'M10 10H60V14H9L4 25ZM16 16H21L17 21H12ZM23 16H28L24 21H19Z') +
+      paint('9f6237', 'M4 51 9 31H19L15 51Z') +
+      paint('efb64e', 'M2 50H18V55H1ZM9 31H19L9 35ZM37 20H56L50 24H34Z') +
+      paint('68ffff', 'M35 15H53L49 18H32ZM9 41 13 37 16 40 12 45Z'),
+  ) + shine
+
+const rangedArt = {
+  pistol,
+  smg:
+    group(
+      'rotate(-32 32 32)',
+      paint('323362', 'M2 13H46L49 16H61L63 28 46 30 44 36H39L42 52H32L28 35H20L16 47H5L9 34 3 32Z') +
+        paint('237299', 'M4 14H44V29H23L16 34 12 45H5L9 31 3 29Z') +
+        paint('73fff6', 'M3 13H45L42 20H24L20 24H3ZM49 17H62V21H49ZM35 48H42V51H35Z') +
+        paint('ffae43', 'M30 33H38L40 46H33ZM5 28H19L12 32H5ZM51 14H56V29H51Z') +
+        paint('ddffff', 'M3 13H44L33 16H4ZM30 33H33L36 45H33Z') +
+        paint('232340', 'M8 16H12L10 22H6ZM15 16H19L17 22H13ZM30 23H41V26H30Z'),
+    ) + shine,
+  rifle:
+    group(
+      'rotate(-42 32 32)',
+      paint('243d4b', 'M-3 15H12L18 10H38L43 14H61V18H68V26H43L38 32 41 42 30 45 26 33H18L15 43H6L10 29-3 35Z') +
+        paint('4d906b', 'M-3 16H42V25H25L21 30H11L-3 33ZM26 32H36L40 41 30 44Z') +
+        paint('abdc88', 'M-3 16H39L35 21H15L11 25-2 26ZM42 15H60V20H42Z') +
+        paint('ffd06d', 'M15 8H38V14H15ZM26 27H38L35 30H26ZM57 16H61V26H57Z') +
+        paint('4c5267', 'M19 7H33V14H19ZM44 15H47V24H44ZM51 15H54V24H51Z') +
+        paint('eeffdf', 'M-3 16H39L31 18H-3ZM17 8H35V10H17ZM26 32 31 33 32 42Z'),
+    ) + shine,
+  shotgun:
+    group(
+      'rotate(-39 32 32)',
+      paint('602743', 'M-4 18H15L22 15H66V30H34L29 37H18L15 32-2 42-5 38Z') +
+        paint('e44440', 'M-4 19H17L24 15H65V23H33L25 29H11L-3 37Z') +
+        paint('acbdd8', 'M29 13H66V19H29ZM17 19H31V28H16Z') +
+        paint('ffac49', 'M34 22H53L51 31H34ZM9 18H14V29H9ZM58 13H62V29H58Z') +
+        paint('743352', 'M37 24H40V31H37ZM44 24H47V31H44Z') +
+        paint('fff6c1', 'M-4 18H14V21H-4ZM18 18H32L24 22H18ZM29 13H66V15H29Z'),
+    ) + shine,
+  machinegun:
+    group(
+      'rotate(-36 32 32)',
+      paint('34334e', 'M-1 16 7 11 28 11 33 16 64 16 64 33 32 33 23 43 14 33 1 36Z') +
+        paint('b75026', 'M-1 16 7 11H28L34 16V31H16L12 25H-1ZM39 15H61V30H39Z') +
+        paint('ffc440', 'M0 16 7 11H28L33 16ZM39 15H61V19H39ZM39 22H61V25H39ZM39 28H61V30H39Z') +
+        paint('98a6bf', 'M33 12H41V34H33ZM55 12H64V34H55ZM2 19H15V31H2Z') +
+        paint('fff4cd', 'M33 12H41V18H33ZM55 12H64V18H55ZM3 20H15V23H3Z') +
+        gem(23, 35, 14, '343151', '878aa1', 'eaf3fa') +
+        disc('793333', 10, 23, 35) +
+        gem(23, 35, 7, 'b83b25', 'ff9a1f', 'ffe552'),
+    ) + shine,
+  launcher:
+    group(
+      'rotate(45 32 32)',
+      paint('f54228', 'M13 46 17 32 24 31 32 42 40 31 47 32 51 46 39 40 39 53 32 72 25 53 25 40Z') +
+        paint('ffcc38', 'M23 41H41L32 68ZM18 42 12 56 19 50ZM46 42 52 56 45 50Z') +
+        paint('fff6ba', 'M28 42H36L32 60Z') +
+        paint('5b4b73', 'M20 32Q18 7 32-5 46 7 44 32L39 42H25Z') +
+        paint('b0bed7', 'M20 32Q18 7 32-5 38 8 34 32L28 42Z') +
+        paint('f13a34', 'M22 11Q26 0 32-5 39 2 42 11ZM21 34H43L41 38H23Z') +
+        paint('fff4ce', 'M23 11 32-5 28 11ZM21 31 22 13H26L25 31Z') +
+        gem(33, 22, 7, '48385e', '04b4df', '98fbff'),
+    ) + shine,
+}
+
+const powerArt = {
+  aura:
+    disc('164754', 26) +
+    disc('28c096', 24) +
+    disc('0e444d', 21) +
+    radial(6, paint('9effbc', 'M32 1 36 8 32 14 28 8Z') + paint('ffffd9', 'M32 1V9L28 8Z')) +
+    paint('36efb5', 'M32 7 37 24 48 16 42 39 32 55 22 39 16 16 27 24Z') +
+    paint('09676a', 'M32 20 38 32 32 47 26 32Z') +
+    paint('fff9b8', 'M32 6 32 20 26 32 16 16 27 24ZM32 55 38 32 48 16 42 39ZM32 24 35 32 32 40 29 32Z') +
+    paint('adffb5', 'M4 28Q-4 42 33 37 59 34 60 23 71 38 30 41-9 44 4 28Z'),
+  meteor:
+    paint('d73827', 'M3 42 13 14 14 26 28 10 26 18 42 5 38 12 61 2 53 24 58 22 40 45 52 41 28 59 12 59Z') +
+    paint('ff8420', 'M4 39 13 23 12 34 32 11 28 23 61 2 38 36 56 24 32 53 16 57Z') +
+    paint('ffe745', 'M4 45 11 30 12 37 40 14 31 30 55 8 28 45 39 40 27 59 10 60Z') +
+    paint('fffcba', 'M12 30 29 22 23 32 49 15 33 41 34 49 23 59Z') +
+    paint('96233b', 'M4 39 12 31 25 31 36 41 31 54 22 61 9 58 2 50Z') +
+    paint('ff6b22', 'M4 39 12 31 25 31 36 41 24 38 21 47 28 52 16 50 8 56 12 45Z') +
+    paint('442345', 'M11 36 21 35 17 45 14 46 7 41ZM24 41 33 43 29 51 24 48ZM12 56 17 52 24 57 21 60Z') +
+    paint('ffdf60', 'M49 51 59 42 54 52ZM4 23 10 10 4 14ZM14 43 23 37 17 43 19 48Z'),
+  waterfall:
+    paint('1354b7', 'M1 48Q13 47 18 26C24-2 59 1 61 27L51 22 53 33Q42 22 39 33 36 45 60 48 35 69 1 48Z') +
+    paint('168ffa', 'M1 48C29 46 11 2 50 10 22 15 43 47 59 49L40 52 48 55Q24 61 1 48Z') +
+    paint(
+      '42e5fb',
+      'M3 49C33 38 12 11 47 9 26 16 37 32 21 47L31 43 18 51ZM34 33Q37 44 57 49L42 50 50 54Q31 51 34 33Z',
+    ) +
+    paint(
+      'b7fff9',
+      'M15 22Q20 9 33 9L29 5Q43 1 52 11L52 7 61 17 59 16 62 28 51 23 53 33Q42 21 37 36 31 14 49 18 38 10 27 17L29 13ZM9 48Q19 45 24 30 22 47 9 48Z',
+    ) +
+    paint(
+      'ffffff',
+      'M20 14 31 11 29 5Q46 3 52 15L41 10 32 15 35 10ZM58 22 53 13 59 17ZM4 37Q3 30 14 28 12 37 4 37ZM48 41Q49 34 58 33L52 41Z',
+    ) +
+    disc('83e8ff', 2, 9, 20) +
+    disc('ddffef', 2, 59, 39),
+  lightning:
+    paint('5d3cba', 'M32 1 10 27 16 29 4 49 24 37 15 63 48 35 45 47 61 26 42 31 57 4Z') +
+    paint('9a82ff', 'M34 1 11 29 24 24 17 42 52 19 36 22 57 4ZM46 28 60 24 43 49 46 38 35 44Z') +
+    paint('5de8ff', 'M32 3 7 35 19 29 3 54 25 33 21 33 39 5ZM45 29 62 20 49 36 55 36 39 55 43 42 33 46Z') +
+    paint('ffdd48', 'M36 3 16 36 29 32 15 63 53 19 37 24 57 3Z') +
+    paint('ffffda', 'M39 2 20 32 33 29 15 63 47 23 33 27 57 2ZM5 51 14 33 19 32ZM41 53 51 37 46 37 59 25Z') +
+    shine,
+  shock:
+    radial(
+      3,
+      paint('6455f7', 'M18 37 9 31 1 34 8 24 16 26 10 14 23 18 33 1 37 22 29 31Z') +
+        paint('82cfff', 'M8 24 22 28 16 19 25 22 33 1 31 31 14 32 5 37 10 30Z') +
+        paint('ffffff', 'M7 34 10 28 27 30 33 2 30 35 13 30Z'),
+    ) +
+    gem(32, 32, 16, '6340dc', 'ae81ff', '99faff') +
+    paint('fffcff', 'M32 13 36 27 50 24 38 34 43 46 32 38 19 49 26 34 14 25 28 27Z'),
+  'electric-shot':
+    paint('117ada', 'M2 57 19 32 5 36 33 16 22 18 40 7 60 3 55 24 21 58 26 48Z') +
+    paint('29e6ff', 'M3 50 32 20 8 35 17 26 4 27 36 14 61 3 46 31 7 62 23 44ZM25 61 52 36 45 50 60 42 44 56 42 51Z') +
+    paint('2655a9', 'M18 39 44 10 61 3 53 20 25 46Z') +
+    paint('fff365', 'M17 37 44 10 61 3 53 20 27 47Z') +
+    paint('ffffff', 'M4 56 44 10 61 3 31 31ZM6 30 23 24 16 24 30 11 8 24 14 24ZM29 59 44 47 47 48 55 39 44 44Z') +
+    paint('1f76b9', 'M27 27 36 38 33 41 24 31Z') +
+    shine,
+  rift:
+    group(
+      'rotate(-27 32 32)',
+      disc('522891', 24) +
+        disc('a957ff', 21) +
+        disc('ff9dff', 17) +
+        disc('130d33', 15) +
+        paint('753de4', 'M10 28C-25 46 76 52 57 24 82 48 2 58 2 38ZM12 21C24-3 50 0 57 22 45 4 27 3 12 21Z') +
+        paint('e670fa', 'M17 24Q-12 37 32 34 75 32 47 23 84 29 46 38-17 48 17 24Z') +
+        paint('fff7fc', 'M17 24Q-12 37 32 34 75 32 47 23 84 32 37 37-14 40 17 24ZM17 32Q18 14 36 15 21 19 17 32Z'),
+    ) + shine,
+  nova:
+    radial(
+      6,
+      paint('306dd6', 'M32 1 41 21 32 34 23 21Z') +
+        paint('48e9fc', 'M32 1 37 19 32 29 23 21ZM22 7 26 12 23 17 18 12Z') +
+        paint('e1fffc', 'M32 1V30L26 19ZM22 7 22 12 18 12Z'),
+    ) +
+    disc('0282bb', 13) +
+    radial(6, paint('a3fffd', 'M32 7 35 29 32 35 29 29Z')) +
+    paint('ffffff', 'M32 17 36 28 47 32 36 36 32 47 28 36 17 32 28 28Z'),
+}
+
+const shield =
+  paint('ae5a22', 'M3 11 32 2 61 11 56 41 32 62 8 41Z') +
+  paint('ffd568', 'M3 11 32 2 61 11 54 37 32 59 10 37Z') +
+  paint('fff9c3', 'M3 11 32 2 12 16 10 37ZM32 59 54 37 48 36Z') +
+  paint('255595', 'M11 15 32 8 53 15 49 36 32 51 15 36Z') +
+  paint('4ac5e2', 'M11 15 32 8V51L15 36ZM32 8 53 15 32 30Z') +
+  paint('c6ffff', 'M11 15 32 8 15 36ZM32 51 42 21 49 36Z')
+
+const passiveArt = {
+  vamp:
+    pair(
+      paint('8f1b58', 'M1 7 28 20 30 55 15 42 22 42 9 31 16 32 6 22Z') +
+        paint('ff467a', 'M1 7 28 20 25 27 9 20 17 26 6 22ZM11 31 25 35 25 40Z') +
+        paint('ffab98', 'M1 7 28 20 12 16Z'),
+    ) +
+    paint('b31d51', 'M32 5C29 20 16 30 16 42A16 16 0 0 0 48 42C48 30 35 20 32 5Z') +
+    gem(32, 42, 15, '810939', 'ff2251', 'ff858b') +
+    paint('fff9df', 'M32 6 29 28 21 32ZM3 40Q13 61 49 40 56 35 59 26 58 45 29 50 7 56 3 40Z'),
+  focus:
+    paint('8232bc', 'M2 32 19 13 32 10 45 13 62 32 48 51 32 55 16 51Z') +
+    paint('fa72cb', 'M2 32Q32-4 62 32 32 68 2 32Z') +
+    paint('ffebe8', 'M6 32Q33 6 58 32 32 57 6 32Z') +
+    gem(32, 32, 15, '482065', 'ab38ef', 'ff92ff') +
+    paint('ffed65', 'M34 2 21 36 32 34 27 62 45 27 34 29 45 2Z') +
+    paint('fffff2', 'M34 2 24 33 34 32 27 62 41 29 31 31 42 2Z'),
+  thorns:
+    shield +
+    pair(paint('1550a1', 'M6 31 23 25 27 29 21 31 9 49Z') + paint('fff9bf', 'M1 15 24 28 20 34 9 36Z')) +
+    paint('fffef0', 'M32 2 37 24 56 27 37 33 32 56 26 33 10 27 27 24Z') +
+    gem(32, 28, 8, '1664ab', '09c4de', '88fff2'),
+  edge:
+    paint('92284d', 'M4 41Q38 24 60 2 52 33 19 51L4 61Z') +
+    paint('ff6c30', 'M1 37Q37 24 60 2 49 31 4 54Z') +
+    paint('fff682', 'M8 41Q45 21 60 2 49 30 8 46ZM20 55 48 34 41 45 57 38 29 58 33 50Z') +
+    paint('fffef1', 'M3 29 17 25 20 8 23 23 39 22 24 29 21 47 17 32ZM35 17 48 2 40 15Z') +
+    gem(20, 27, 4, 'cc341c', 'ff7628', 'ffdda2'),
+  tempo:
+    paint('934435', 'M1 24 11 10 35 10 32 16 48 16 61 36 44 55 27 55 33 49 3 49 16 36Z') +
+    paint('ff9d28', 'M1 19 12 9H34L29 13H46L62 32 44 51H27L42 32 28 16 29 20ZM26 26 35 32 25 42H4L15 31 9 26Z') +
+    paint('ffef78', 'M1 19 12 9H34L29 13H46L62 32 54 30 42 18 2 20ZM3 43 15 31H35L25 38H12Z') +
+    paint('fffde1', 'M25 10 44 16 56 32 43 46 32 48 46 32 36 19ZM1 32H27L17 35Z'),
+  stride:
+    paint('4968d7', 'M29 5 54 11 46 33 60 47 58 55 17 55 19 43 27 36Z') +
+    paint('24b4d2', 'M29 5 54 11 40 35 56 47 22 46 30 34Z') +
+    paint('81ffda', 'M28 5 54 11 53 17 28 12ZM25 37 7 29 21 30 1 11 30 17 37 23 36 32ZM18 47 59 49 58 52 18 51Z') +
+    paint('fffaca', 'M1 11 32 18 17 19ZM7 29 27 31 25 35ZM5 41H26L15 45Z') +
+    gem(35, 29, 7, '4539a3', '805aff', 'fcdeff'),
+  vital:
+    pair(
+      paint('167e68', 'M31 59Q2 53 3 22L17 36 12 28Q33 35 31 59Z') +
+        paint('62fda6', 'M30 56 3 22 8 43ZM16 10 19 2 24 14Z'),
+    ) +
+    paint('93223f', 'M32 17C15-9-5 24 32 53 69 24 49-9 32 17Z') +
+    paint('ff415f', 'M32 17C15-9-4 24 32 48 62 22 49-6 32 17Z') +
+    paint('ffb794', 'M13 24Q14 5 27 16Z') +
+    paint('ffffc3', 'M28 16H36V24H44V32H36V40H28V32H20V24H28Z'),
+  field:
+    radial(
+      3,
+      paint('196d99', 'M11 9Q32-6 53 9 31 1 11 9ZM9 25 23 29 21 36 5 38Z') +
+        paint('4cedce', 'M9 10Q30-4 53 9 31 2 9 10ZM7 27 20 32 5 35ZM19 12 32 8 42 12 32 19Z') +
+        paint('fffdd6', 'M19 12 32 8 32 19Z'),
+    ) +
+    gem(32, 32, 11, '086576', '20eabc', 'a6ffec') +
+    shine,
+  stock:
+    paint('343b53', 'M3 17 40 7 61 16V51L27 59 3 50Z') +
+    paint('549474', 'M4 18 27 24V54L4 46ZM27 24 60 16V46L27 54Z') +
+    paint('a3d8aa', 'M3 17 40 7 61 16 27 25Z') +
+    paint('244753', 'M3 26 27 34 61 26V30L27 39 3 30ZM14 13 36 21V53L31 54V23L9 15Z') +
+    paint('ffb130', 'M23 57V24L28 23V57ZM51 51V19L56 17V50ZM3 17 8 19V50L3 48ZM38 30 46 28V40L38 42Z') +
+    paint('fff8b1', 'M3 17 40 7 18 17 27 25ZM24 26 27 25 24 49ZM38 31 46 29 38 36Z'),
+}
+
+function rune(shade: string, face: string, rim: string, glow: string, mark: string) {
+  return (
+    paint(shade, 'M19 3 43 2 56 18 52 49 34 62 12 51 7 20Z') +
+    paint(face, 'M19 3 43 2 54 18 47 45 32 54 15 46 7 20Z') +
+    paint(rim, 'M19 3 43 2 52 14 40 7 22 9 14 22 15 46 7 20ZM32 54 47 45 52 49 34 62Z') +
+    paint(shade, 'M22 9 41 8 49 18 44 43 32 51 19 43 14 22Z') +
+    paint(glow, mark) +
+    shine
+  )
+}
+
+const scope =
+  disc('303855', 26) +
+  disc('9ea8c3', 24) +
+  disc('343c55', 20) +
+  gem(32, 32, 17, '182d75', '1864ba', '2cdcf1') +
+  radial(4, paint('fff5c3', 'M30 3H34V23H30Z')) +
+  gem(32, 32, 5, 'f8404e', 'ff9e38', 'fff774')
+
+const modArt = {
+  'ember-rune': rune(
+    '762040',
+    'e4542a',
+    'ffab53',
+    'fffa81',
+    'M35 10Q19 17 26 31L20 27Q18 40 32 45 24 40 33 31 40 39 34 45 48 37 40 20L34 28Q31 20 35 10Z',
+  ),
+  'frost-rune': rune(
+    '264879',
+    '168ccd',
+    '6aedff',
+    'd4fffc',
+    'M32 10 36 23 43 18 39 29 44 38 35 34 32 47 29 34 20 38 25 29 21 18 29 23ZM32 24 29 29 32 34 35 29Z',
+  ),
+  optic:
+    group('translate(5 1) scale(.84)', scope) +
+    paint('516477', 'M12 46H52L59 59H5Z') +
+    paint('ffd486', 'M12 46H52L54 50H10ZM9 53H21L17 58H6Z'),
+  magazine: group(
+    'rotate(20 32 32)',
+    paint('37415c', 'M15 5H49V24L41 58H11L15 25Z') +
+      paint('718da6', 'M15 5H39V25L31 58H11L15 25Z') +
+      paint('a2d8d0', 'M15 5H20V25L16 57H11L15 25ZM33 16H37V25L31 48H27Z') +
+      paint('ff9b31', 'M13 4H51V12H13ZM9 51H45V59H9ZM23 19H30V24H23ZM22 29H29V34H22Z') +
+      paint('fff2ab', 'M13 4H39V8H13ZM9 51H32V55H9Z'),
+  ),
+  barrel: group(
+    'rotate(45 32 32)',
+    paint('455276', 'M19 4H45V54L39 64H26L19 54Z') +
+      paint('94c6d9', 'M19 4H37V58L27 64 19 54Z') +
+      paint('eeffff', 'M21 7H26V56L21 51Z') +
+      paint('df8a39', 'M17 7H47V17H17ZM17 41H47V51H17Z') +
+      paint('ffec9b', 'M17 7H33V17H17ZM17 41H33V51H17Z') +
+      '<ellipse cx="32" cy="5" rx="13" ry="7" stroke="#bce3f0" stroke-width="3" fill="#162844"/>',
+  ),
+  muzzle:
+    paint('44548c', 'M3 32 33 5 60 32 32 60 15 56 4 46Z') +
+    paint('8da5ce', 'M3 32 33 5 46 15 8 50Z') +
+    paint('ffd265', 'M12 23 39 49 34 56 6 29Z') +
+    disc('392b67', 21, 41, 23) +
+    disc('b874f9', 18, 41, 23) +
+    disc('ffafff', 14, 41, 23) +
+    disc('342658', 11, 41, 23) +
+    gem(41, 23, 6, 'b849eb', 'f266ff', 'ffe4ff') +
+    shine,
+  guard:
+    radial(
+      4,
+      paint('a04728', 'M14 15 32 3 49 15 32 36Z') +
+        paint('ffb033', 'M14 15 32 3 48 15 32 26Z') +
+        paint('fff6b8', 'M15 15 32 3 32 12Z'),
+    ) +
+    disc('85322c', 19) +
+    disc('ffcc55', 16) +
+    disc('0e716f', 13) +
+    paint('99f8c1', 'M21 33 32 21 43 33 32 44Z') +
+    paint('30374b', 'M29 24H35V40H29Z'),
+  sheath: group(
+    'rotate(42 32 32)',
+    paint('1c4850', 'M21-1H43L37 60 24 69Z') +
+      paint('318775', 'M21-1H35L31 61 24 69Z') +
+      paint('75e5c4', 'M21-1H26L27 57 24 69Z') +
+      paint('ffbd4f', 'M19-1H45V10H19ZM21 18H42V23H21ZM24 56H38V64L24 70ZM31 27 36 35 30 47 26 35Z') +
+      paint('fffaac', 'M19-1H26V10H19ZM31 27 30 37 26 35Z') +
+      paint('f6503e', 'M21 13H41V18H21ZM23 13Q3 33 12 52L4 44Q0 24 23 13Z'),
+  ),
+  wrap:
+    paint('822642', 'M7 25 37 3 61 30 33 56 7 60 13 48Z') +
+    paint('e44442', 'M7 25 37 3 47 18 15 42ZM2 55 27 47 35 55 8 63Z') +
+    paint('ff9270', 'M12 22 19 16 24 28 17 33ZM24 13 31 8 36 19 29 25Z') +
+    disc('8d2544', 21, 41, 24) +
+    disc('ffcd79', 18, 41, 24) +
+    disc('c02d3b', 14, 41, 24) +
+    disc('ff8d65', 11, 41, 24) +
+    disc('4f2535', 8, 41, 24) +
+    shine,
+}
+
+const heroArt = {
+  reach: radial(4, paint('39dcb4', 'M32 1 43 14 32 10 21 14Z')) + gem(32, 32, 17, '255782', '4ac6df', 'eefdfb') + shine,
+  resonance:
+    disc('6437b6', 25) +
+    radial(6, paint('f1a5ff', 'M32 0 37 15 32 27 27 15Z')) +
+    gem(32, 32, 13, '8444db', 'cd73ff', 'ffeafd'),
+  afterimage:
+    radial(3, paint('57afff', 'M32 4Q68 12 56 40L46 21Z')) + gem(32, 32, 15, '2a5a85', '25ffcb', 'fffffd') + shine,
+  siphon: shield + paint('c72451', 'M32 5Q64 53 32 53Q0 53 32 5Z') + paint('ffd4ce', 'M29 22Q14 44 31 44Z'),
+  surge: scope + paint('f8c059', 'M39 1 13 38 29 36 23 62 52 23 37 26Z') + shine,
+  harvest:
+    radial(7, paint('fcbe45', 'M30 2 38 17 30 28 26 19Z')) + gem(32, 32, 14, '55893f', 'a1e354', 'f2fddb') + shine,
+  strength:
+    paint('923746', 'M4 20 24 6 46 8 59 20 53 45 42 59 13 54 11 42Z') +
+    paint('e45539', 'M4 20 24 6 46 8 57 20 46 34 31 34 43 40 14 48 11 42Z') +
+    paint(
+      'ffab50',
+      'M4 20 13 14 17 30 10 34ZM15 13 24 6 28 27 20 30ZM27 6 36 7 37 25 31 27ZM39 7 48 10 46 22 40 25ZM14 48 51 41 45 51 13 55Z',
+    ) +
+    paint('782344', 'M25 29 47 20 58 22 47 37 37 34 24 41Z') +
+    paint('ffb051', 'M28 31 49 22 57 22 50 29 30 35Z') +
+    paint('fff9b4', 'M4 20 13 14 14 20ZM15 13 24 6 25 14ZM27 6 36 7 28 11ZM14 48 51 41 13 51Z'),
+  agility:
+    paint('165c79', 'M8 57Q6 10 60 2L50 34 40 34 42 40 27 51 12 54Z') +
+    paint('2bc795', 'M8 57Q6 10 60 2L37 33 23 48Z') +
+    paint('a2f177', 'M8 57Q6 10 60 2L38 15 34 12 30 20 26 15 25 23 14 34ZM60 2 50 26 39 29 30 39 35 41 14 53Z') +
+    paint('fffbd5', 'M1 61 19 39 60 2 25 41 7 62ZM24 18 42 6 36 4 24 7Z') +
+    shine,
+  vitality:
+    shield +
+    paint('e63855', 'M32 22C13 5 10 27 32 43 54 27 51 5 32 22Z') +
+    paint('fffecd', 'M5 31 21 29 26 22 32 34 39 24 42 29 59 30 40 33 38 31 32 40 26 29 23 33Z'),
+  precision: scope + shine,
+  dash:
+    paint('4e53bd', 'M2 25 32 15 43 6 61 32 49 54 23 50 4 39 21 34Z') +
+    paint('369df2', 'M2 25 41 11 57 20 49 31 22 30ZM6 43 32 33 57 33 50 50 27 52Z') +
+    paint('80fafa', 'M2 25 41 11 33 18ZM3 44 31 35 32 42ZM48 6 62 32 46 58 49 40 55 31Z') +
+    paint('ecffff', 'M20 6 40 14 54 31 37 51 15 57 35 37 11 32 37 26Z'),
+  counter:
+    group('translate(-1 8) scale(.8)', shield) +
+    paint('e16630', 'M9 10 27 15 34 32 44 19 37 14 59 3 62 29 52 24 34 48Z') +
+    paint('ffcf54', 'M5 4 24 12 34 32 48 16 37 14 59 3 59 25 52 20 34 42Z') +
+    paint('fffdcf', 'M5 4 24 12 34 32 46 19 34 37 21 16ZM37 14 59 3 48 16Z'),
+  'dual-wield': pair(group('translate(26 3) scale(.62)', pistol)),
+  finisher:
+    paint('c6324d', 'M4 49 25 40 17 11 32 24 46 2 45 40 61 48 32 62Z') +
+    paint('ff6241', 'M16 3 32 14 49 3 32 50ZM3 37 23 48 21 56ZM61 37 43 56 41 48Z') +
+    paint('ffce46', 'M20 9 32 15 43 11 32 46ZM1 52 24 50 32 55 41 50 63 52 32 61Z') +
+    paint('fffee8', 'M28 1 36 1 32 48ZM12 41 32 52 52 41 32 58Z'),
+  'hydraulic-legs':
+    paint('344367', 'M14 4H46L35 26 42 44 58 52V60H19L15 41 8 25Z') +
+    paint('79b6cc', 'M14 4H31L22 30 33 49 45 55H21L15 41 8 25Z') +
+    paint('d2ffff', 'M14 4H23L14 25H8ZM30 31 36 31 43 46 35 42Z') +
+    paint('ffae31', 'M13 1H47L44 9H12ZM19 45 42 40V48L21 51Z') +
+    gem(21, 26, 13, '41528c', '0383bc', '39fffd') +
+    shine,
+  'infrared-optics':
+    paint('45475b', 'M2 16 32 10 62 16 58 44 44 52 32 41 20 52 6 44Z') +
+    paint('aebacf', 'M2 16 32 10 62 16 56 22H8ZM4 26 16 46 24 49 8 45Z') +
+    paint('f23f49', 'M8 22H56L51 39 42 42 32 35 22 42 13 39Z') +
+    paint('ff9855', 'M8 22H56L38 31 31 28 14 37Z') +
+    paint('fff3a7', 'M1 31 21 28 26 18 28 27 63 25 27 31 24 37 21 32Z'),
+  'titan-frame':
+    pair(
+      paint('566287', 'M3 9 26 3 32 19 26 58 10 43Z') +
+        paint(
+          'a6d9df',
+          'M3 9 23 3 26 11 14 16 5 14ZM10 19 28 25 28 32 10 26ZM13 31 28 36 27 42 15 38ZM16 42 28 47 26 56Z',
+        ) +
+        paint('fafffc', 'M3 9 23 3 9 13ZM10 19 28 25 10 23Z'),
+    ) +
+    paint('47ffc7', 'M32 8 36 20 32 62 28 20Z') +
+    gem(32, 21, 8, '32688e', '33db92', 'd4ff8a'),
+  'neural-link':
+    radial(
+      5,
+      paint('6968ff', 'M32 4 37 19 32 35 24 16Z') +
+        paint('bc9bff', 'M32 7 32 29 26 15Z') +
+        gem(32, 8, 6, '7a38ba', 'e758ff', 'ffbffa'),
+    ) +
+    disc('5f50ab', 18) +
+    disc('3a275c', 14) +
+    gem(32, 32, 11, '1677bd', '13e4e6', 'd9ffff') +
+    shine,
+}
+
+const mossEgg =
+  paint('199579', 'M32 2C11 2-7 60 32 60S53 2 32 2Z') +
+  paint('99eda9', 'M32 2C16 2-1 48 30 53 53 52 52 16 32 2Z') +
+  paint('fffbce', 'M14 30Q17 10 32 2L22 24ZM12 33 32 45 52 33 51 39 32 52 13 39Z') +
+  paint('257361', 'M32 39Q14 19 31 27 32 14 43 14 42 27 34 31Z')
+const sparkEgg =
+  paint('da5730', 'M32 2C11 2-7 60 32 60S53 2 32 2Z') +
+  paint('ffb646', 'M32 2C16 2-1 48 30 53 53 52 52 16 32 2Z') +
+  paint('fffdba', 'M14 30Q17 10 32 2L22 24ZM32 15 38 30 50 24 42 40 32 48 22 40 14 24 26 30Z') +
+  gem(32, 34, 7, '353873', '16bbe3', 'c5fff9')
+
+const campArt = {
+  'egg-mossling': mossEgg + shine,
+  'egg-sparkwing': sparkEgg + shine,
+  hearth:
+    group('translate(2 9) scale(.9)', pair(log(15, 47))) +
+    paint('dd3f28', 'M32 1Q53 16 45 26L56 16Q62 49 32 50 4 48 8 19L18 28Q18 7 32 1Z') +
+    paint('ff9818', 'M32 1Q32 17 42 25L50 31Q52 47 32 50 15 46 12 29L23 34Q22 13 32 1Z') +
+    paint('fff693', 'M32 16Q44 32 40 41L45 37Q37 58 22 38L29 41Q25 32 32 16Z'),
+  home:
+    paint('814335', 'M9 29 32 9 56 24V56H9Z') +
+    paint('da8441', 'M9 33 32 14 52 33V52H9ZM42 7H51V24H42Z') +
+    paint('376c64', 'M1 34 32 2 63 34 55 38 32 17 8 38Z') +
+    paint('a3e298', 'M1 34 32 2 63 34 32 9 6 36Z') +
+    paint('603728', 'M15 54V35H28V54ZM32 45V31H48V45Z') +
+    paint('ffec95', 'M34 34H39V43H34ZM41 34H46V43H41ZM24 42H26V45H24Z'),
+  forge:
+    paint('40507a', 'M2 23H61Q60 36 42 39L46 50 54 54V59H13V54L22 49 25 40Q7 39 2 23Z') +
+    paint('8daabc', 'M2 23H61L56 31H18L27 38H19ZM25 40H36L28 50 46 50 52 54H13L22 49Z') +
+    paint('f1f8ee', 'M2 23H61L59 26H5ZM25 40 31 40 23 50Z') +
+    paint('ff8130', 'M15 23 8 9 25 19 21 3 35 15 42 1 43 19 57 11 51 23Z') +
+    paint('ffeb73', 'M20 24 14 15 30 21 26 8 36 20 41 6 40 21 50 17 47 24Z'),
+  shop:
+    paint('764331', 'M8 16H56V57H8Z') +
+    paint('efae54', 'M5 38H59V57H5ZM8 27H13V38H8ZM51 27H56V38H51Z') +
+    paint('f45439', 'M11 6H53L62 23V29H2V23Z') +
+    paint('fff2aa', 'M16 6H24L19 29H9ZM29 6H35L37 29H27ZM40 6H48L55 29H45ZM5 38H59V42H5Z') +
+    gem(32, 46, 11, '9f542a', 'ff9f22', 'ffed7c'),
+  questboard:
+    paint('784023', 'M4 10H60V48H53V59H44V48H20V59H11V48H4Z') +
+    paint('c47838', 'M4 10H60V43H4ZM9 6H19V12H9ZM45 6H55V12H45Z') +
+    paint('ffe7a7', 'M9 19 27 14 31 35 13 40ZM35 14 54 16 51 40 33 37Z') +
+    paint('9d6336', 'M37 24H50V27H37ZM36 29H45V32H36Z') +
+    paint('c43534', 'M14 22 20 20 21 30 18 31ZM18 33H22V37H18Z') +
+    disc('eeeecc', 3, 43, 16),
+  stash:
+    paint('6e3924', 'M4 20 11 9H53L60 20V56H4Z') +
+    paint('bf6a32', 'M5 20H59V28H5ZM5 33H59V51H5Z') +
+    paint('f7b76b', 'M11 9H53L60 20H4ZM5 33H59V36H5Z') +
+    paint('456578', 'M9 10H18V56H9ZM46 10H55V56H46ZM4 26H60V33H4Z') +
+    paint('a4d8dd', 'M9 10H18V20H9ZM46 10H55V20H46ZM4 26H60V29H4Z') +
+    paint('ffda6f', 'M24 24H40V39H24Z') +
+    disc('683823', 4, 32, 31),
+  hatchery:
+    group('translate(-4 7) scale(.72)', mossEgg) +
+    group('translate(19 2) scale(.72)', sparkEgg) +
+    paint('b4692f', 'M1 33 32 43 63 33 53 52 32 60 11 52Z') +
+    paint('ffcc7b', 'M1 33 53 52 7 43ZM63 33 11 52 57 42ZM11 52 32 56 53 52 32 60Z'),
+  ripperdoc:
+    paint('31587b', 'M21 2H43V20H61V44H43V62H21V44H3V20H21Z') +
+    paint('27dab4', 'M21 2H43V20H61V40H39V57H21V40H3V20H21Z') +
+    paint('d9ffce', 'M21 2H43L29 9V27H3V20H21Z') +
+    gem(32, 32, 14, '156283', '1d9cb4', '4efbad') +
+    paint('ffffff', 'M3 32 19 29 27 23 33 36 39 25 45 30 61 32 42 34 39 32 32 44 26 30 21 34Z'),
+}
+
+// Element crests mark ammunition choices without resembling the armor slot.
+function crest(shade: string, light: string, symbol: string) {
+  return (
+    paint('35425b', 'M4 20 32 2 60 20V46L32 62 4 46Z') +
+    paint(light, 'M4 17 32 2 60 17V42L32 57 4 42Z') +
+    paint(shade, 'M9 20 32 7 55 20V40L32 52 9 40Z') +
+    paint('fffbe4', symbol) +
+    paint('ffffff', 'M4 17 32 2 9 20 4 42Z')
+  )
+}
+const ammoArt = {
+  'ammo-standard': crest('50647b', 'bbd5dc', 'M32 13 43 23V39H21V23Z'),
+  'ammo-hollow': crest('a36329', 'ffc679', 'M17 30 32 14 47 30 32 46ZM24 30 32 38 40 30 32 22Z'),
+  'ammo-dumdum': crest('a53149', 'ff858b', 'M18 16 32 24 46 16 39 30 46 44 32 36 18 44 25 30Z'),
+  'ammo-armor': crest('4253a0', '8ca9ff', 'M32 10 46 29 36 24 36 44H28V24L18 29Z'),
+  'ammo-ice': crest('1686b6', '80f4ff', 'M32 10 36 24 48 20 39 30 48 40 36 36 32 49 28 36 16 40 25 30 16 20 28 24Z'),
+  'ammo-fire': crest('cb371e', 'ffab3d', 'M34 10C29 20 46 22 44 33Q43 46 32 46 14 44 20 25L26 32Q21 21 34 10Z'),
+  'ammo-poison': crest(
+    '418946',
+    'c5ff57',
+    'M32 12C14 31 16 44 32 44S50 31 32 12ZM26 29 23 35 30 36ZM38 29 34 36 41 35Z',
+  ),
+  'ammo-electric': crest('81369b', 'e686ff', 'M32 13H45L33 27H44L23 47 29 32H19Z'),
+}
+
 const art: Record<string, string> = {
+  ...ammoArt,
+  ...campArt,
+  ...heroArt,
+  ...modArt,
+  ...passiveArt,
+  ...powerArt,
+  ...rangedArt,
+  ...weaponArt,
   wood:
     log(14, 43) +
     log(19, 28) +
@@ -194,8 +794,11 @@ const aliases: Record<string, string> = {
   'wood-bundle': 'wood',
   'stone-bundle': 'stone',
   'ore-bundle': 'ore',
-  'egg-mossling': 'egg',
-  'egg-sparkwing': 'egg',
+  timber: 'wood',
+  chalk: 'stone',
+  metal: 'ore',
+  parts: 'scrap',
+  shard: 'essence',
   attributePoints: 'attribute',
   skillPoints: 'skill',
   gold: 'coins',
@@ -206,6 +809,8 @@ const aliases: Record<string, string> = {
   fragment: 'fragments',
   pet: 'mossling',
   machineGun: 'machinegun',
+  rocket: 'launcher',
+  health: 'heart',
 }
 const colors: Record<string, string> = {
   wood: '#fabb76',
@@ -228,46 +833,19 @@ const colors: Record<string, string> = {
   nova: '#73eaff',
   frost: '#77d7f0',
   prism: '#cb8dff',
+  sun: '#ffb53b',
+  storm: '#c4afff',
+  'egg-sparkwing': '#ffbd6d',
+  'egg-mossling': '#a1fdb4',
 }
 
 function canonical(key: string) {
   return Object.hasOwn(aliases, key) ? aliases[key] : key
 }
 
-const badges = new Set([
-  'smg',
-  'rifle',
-  'pistol',
-  'shotgun',
-  'machinegun',
-  'launcher',
-  'prism',
-  'frost',
-  'rift',
-  'nova',
-  'ember-rune',
-  'frost-rune',
-  'optic',
-  'magazine',
-  'barrel',
-  'wrap',
-  'muzzle',
-  'edge',
-  'guard',
-  'sheath',
-])
-
 export function lootIcon(key: string): string {
   const id = canonical(key)
-  let piece = Object.hasOwn(art, id) ? art[id] : art.gift
-  if (badges.has(id)) {
-    const color = colors[id] ?? '#ffcd82'
-    piece =
-      paint('263349', 'M5 18 32 3 59 18V46L32 61 5 46Z') +
-      `<path fill="${color}" fill-opacity=".12" stroke="${color}" stroke-width="2" d="M5 18 32 3 59 18V46L32 61 5 46Z"/>
-        <g color="${color}">${glyph(id).replace('<svg ', '<svg x="11" y="11" width="42" height="42" ')}</g>` +
-      paint('fff0b0', 'M32 2 36 6 32 10 28 6ZM32 54 36 58 32 62 28 58Z')
-  }
+  const piece = Object.hasOwn(art, id) ? art[id] : art.gift
   return `<svg class="loot-icon" viewBox="0 0 64 64" aria-hidden="true" focusable="false">${piece}</svg>`
 }
 

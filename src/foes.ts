@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { CombatEvent, Enemy, EnemyKind, HitZone } from './combat.ts'
 
-export const ENEMY_KINDS = ['grunt', 'shooter', 'brute', 'boss', 'wing'] as const
+export const ENEMY_KINDS = ['grunt', 'shooter', 'brute', 'boss', 'wing', 'ram', 'seer'] as const
 export type MissingPart = 'head' | 'arm' | 'leg' | 'upper' | 'lower' | 'neck'
 
 export interface FallenActor {
@@ -21,7 +21,7 @@ export interface FallenActor {
   scarX: number
   scarY: number
   scars: number
-  pose: 'kneel' | 'fall' | 'shock' | 'crush' | 'spin' | 'split'
+  pose: 'kneel' | 'fall' | 'shock' | 'crush' | 'spin' | 'split' | 'wither' | 'burn' | 'freeze'
 }
 
 export function foeSize(enemy: Enemy) {
@@ -45,6 +45,8 @@ const palette = {
   brute: { dark: 0x392c39, mid: 0x794341, edge: 0xe75d27, light: 0xff761c },
   boss: { dark: 0x241e36, mid: 0x754057, edge: 0xf8a63e, light: 0xffdb64 },
   wing: { dark: 0x192644, mid: 0x375bae, edge: 0x60bfea, light: 0x7affff },
+  ram: { dark: 0x362b33, mid: 0x99432e, edge: 0xff902e, light: 0xffca43 },
+  seer: { dark: 0x231433, mid: 0x692cb1, edge: 0xb553ff, light: 0xff99f1 },
 }
 type Point = [number, number, number]
 type Ring = [height: number, width: number, depth: number, forward?: number, side?: number]
@@ -106,7 +108,144 @@ class Carving {
   }
 }
 
+function ramHead() {
+  const mesh = new Carving()
+  const { dark, mid, light } = palette.ram
+  mesh.loft(
+    [
+      [-0.28, 0, 0, 0.21],
+      [-0.2, 0.21, 0.19, 0.24],
+      [0, 0.34, 0.39, 0.07],
+      [0.19, 0.39, 0.31],
+      [0.32, 0.28, 0.28, -0.07],
+      [0.4, 0, 0, -0.14],
+    ],
+    [dark, ink, dark, mid, brass],
+    8,
+  )
+  for (const s of SIDES) {
+    // Broad curled horns, with a bright tip visible beyond the muzzle.
+    mesh.loft(
+      [
+        [-0.18, 0, 0, 0.68, s * 0.36],
+        [-0.14, 0.085, 0.14, 0.36, s * 0.54],
+        [0.04, 0.12, 0.17, 0.08, s * 0.62],
+        [0.24, 0.15, 0.17, -0.05, s * 0.54],
+        [0.34, 0.14, 0.17, -0.09, s * 0.35],
+        [0.36, 0, 0, -0.07, s * 0.19],
+      ],
+      [ivory, brass, ivory, brass, dark],
+    )
+    mesh.shard([s * 0.09, 0.078, 0.43], [s * 0.34, 0.17, 0.27], 0.063, light, 3.2)
+    mesh.shard([0, 0.025, 0.49], [s * 0.34, 0.29, 0.08], 0.069, brass)
+  }
+  mesh.shard([0, -0.01, 0.46], [0, 0.43, -0.14], 0.093, light, 1.5, 0.6)
+  return mesh
+}
+
+function ramShell() {
+  const mesh = new Carving()
+  const { dark, mid, edge } = palette.ram
+  mesh.loft(
+    [
+      [-0.26, 0, 0],
+      [-0.17, 0.365, 0.61],
+      [0.1, 0.46, 0.78],
+      [0.34, 0.43, 0.7, 0.04],
+      [0.46, 0, 0, 0.12],
+    ],
+    [ink, dark, mid, shale],
+    8,
+  )
+  for (let i = 0; i < 3; i++) {
+    const z = i * 0.33 - 0.34
+    const y = 0.38 + i * 0.05
+    for (const s of SIDES) {
+      mesh.shard([0, y, z], [s * 0.57, 0.12, z - 0.21], 0.196, i === 1 ? shale : mid, 0, 0.56)
+      mesh.shard([0, y + 0.07, z], [s * 0.54, 0.31, z - 0.19], 0.054, edge, 0.59)
+    }
+    mesh.shard([0, y - 0.08, z], [0, y + 0.19, z - 0.23], 0.095, brass)
+  }
+  return mesh
+}
+
+function hoof() {
+  const mesh = new Carving()
+  mesh.loft(
+    [
+      [-0.39, 0.13, 0.15, 0.035],
+      [-0.29, 0.141, 0.16, 0.03],
+      [-0.23, 0.089, 0.093],
+      [-0.06, 0.123, 0.144],
+      [0.048, 0, 0],
+    ],
+    [ink, brass, shale, palette.ram.mid],
+  )
+  return mesh
+}
+
+function seerEye() {
+  const mesh = new Carving()
+  const { dark, mid, edge, light } = palette.seer
+  mesh.loft(
+    [
+      [-0.26, 0, 0],
+      [0.12, 0.366, 0.368],
+      [0.35, 0.25, 0.254, -0.08],
+      [0.58, 0, 0, -0.22],
+    ],
+    [dark, mid, edge],
+    8,
+  )
+  mesh.shard([-0.336, 0.13, 0.215], [0.336, 0.13, 0.215], 0.194, ink, 0, 0.5)
+  mesh.shard([0, -0.039, 0.38], [0, 0.33, 0.357], 0.093, light, 4, 0.5)
+  for (const s of SIDES) {
+    mesh.shard([s * 0.16, 0.103, 0], [s * 0.58, 0.51, -0.23], 0.1, brass)
+    mesh.shard([s * 0.424, 0.35, -0.18], [s * 0.27, 0.76, -0.24], 0.07, edge, 0.98)
+  }
+  return mesh
+}
+
+function seerRobe() {
+  const mesh = new Carving()
+  const { dark, mid, edge, light } = palette.seer
+  mesh.loft(
+    [
+      [-0.68, 0, 0, -0.15],
+      [-0.27, 0.225, 0.196],
+      [0.14, 0.169, 0.15],
+      [0.37, 0.34, 0.27],
+      [0.51, 0.49, 0.36],
+      [0.61, 0, 0],
+    ],
+    [edge, dark, mid, brass, dark],
+    8,
+  )
+  for (const s of SIDES) {
+    mesh.shard([s * 0.21, 0.46, 0.14], [s * 0.55, -0.59, -0.34], 0.16, mid)
+    mesh.shard([s * 0.28, 0.5, 0.1], [s * 0.43, -0.37, -0.16], 0.049, edge, 0.66)
+    mesh.shard([s * 0.21, 0.33, -0.17], [s * 0.69, 0.81, -0.51], 0.147, mid)
+  }
+  mesh.shard([0, -0.32, 0.18], [0, 0.43, 0.29], 0.086, light, 1.45)
+  return mesh
+}
+
+function seerOrbit() {
+  const mesh = new Carving()
+  // Seven floating diamonds echo the seven projectiles of the cast.
+  for (let i = 0; i < 7; i++) {
+    const a = (i * TAU) / 7
+    const x = Math.sin(a) * 0.74,
+      z = Math.cos(a) * 0.74
+    mesh.shard([x, -0.14, z], [x, 0.19, z], 0.08, palette.seer.light, 1.9, 0.54)
+    mesh.shard([x, 0, z], [Math.sin(a + 0.68) * 0.74, 0, Math.cos(a + 0.68) * 0.74], 0.024, palette.seer.edge, 1.1)
+  }
+  return mesh
+}
+
 function mask(kind: EnemyKind) {
+  if (kind === 'ram') return ramHead()
+  if (kind === 'seer') return seerEye()
   const mesh = new Carving()
   const { dark, mid, edge, light } = palette[kind]
   const heavy = kind === 'brute' || kind === 'boss'
@@ -153,6 +292,8 @@ function mask(kind: EnemyKind) {
 }
 
 function carapace(kind: EnemyKind) {
+  if (kind === 'ram') return ramShell()
+  if (kind === 'seer') return seerRobe()
   const mesh = new Carving()
   const { dark, mid, edge, light } = palette[kind]
   const heavy = kind === 'brute' || kind === 'boss'
@@ -375,8 +516,10 @@ function figures(batch: (name: string, carving: Carving, count?: number) => THRE
       kind === 'grunt' || kind === 'shooter' || kind === 'boss' ? batch(kind + '-mantle', mantle(kind)) : null,
     ),
     halo: batch('halo', halo()),
+    orbit: batch('seer-orbit', seerOrbit()),
+    hoof: batch('ram-hoof', hoof(), 4),
     wings: SIDES.map((s) => batch('wing-' + (s === -1 ? 'left' : 'right'), wing(s))),
-    thigh: batch('thigh', thigh, 2),
+    thigh: batch('thigh', thigh, 4),
     shin: batch('shin', shin, 2),
     foot: batch('foot', foot, 2),
     arm: batch('arm', arm, 2),
@@ -492,6 +635,10 @@ export class Foes {
       point.z += 0.028 * Math.sign(point.z)
       return point.applyMatrix4(m.head)
     }
+    if (point.y < 0.65 && enemy.kind === 'seer') {
+      point.set(sign * 0.17, -0.24, Math.sign(point.z) * 0.11)
+      return point.applyMatrix4(m.chest)
+    }
     if (point.y < 0.65 && enemy.kind !== 'wing') {
       point.set(sign * 0.04, point.y - 0.41, Math.sign(point.z) * 0.134)
       return point.applyMatrix4(m.shins[side])
@@ -499,6 +646,10 @@ export class Foes {
     if (Math.abs(point.x) > 0.33) {
       point.set(sign * 0.086, point.y - 1.265, Math.sign(point.z) * 0.1)
       return point.applyMatrix4(m.arms[side])
+    }
+    if (enemy.kind === 'ram') {
+      point.set(point.x * 1.24, 0.31, point.z * 1.92)
+      return point.applyMatrix4(m.chest)
     }
     point.y -= 0.785
     if (heavy) point.x *= 1.37
@@ -515,7 +666,17 @@ export class Foes {
     m.dx = event.dx / length
     m.dy = event.dy / length
     m.impact = 0
-    m.force = clamp(0.73 + event.power * 0.011, 0.78, 1.35)
+    const weight =
+      event.powerId === 'meteor'
+        ? 1.6
+        : event.weapon === 'shotgun'
+          ? 1.42
+          : event.weapon === 'smg'
+            ? 0.85
+            : event.weapon === 'prism'
+              ? 1.3
+              : 1
+    m.force = clamp((0.73 + event.power * 0.011) * weight, 0.66, 1.62)
   }
 
   capture(body: FallenActor, event: CombatEvent) {
@@ -530,9 +691,10 @@ export class Foes {
     const p = m.pose
     const kind = enemy.kind
     const size = foeSize(enemy)
-    const heavy = kind === 'brute' || kind === 'boss'
-    const winged = kind === 'wing'
-    const ranged = winged || kind === 'shooter' || kind === 'boss'
+    const ram = kind === 'ram'
+    const heavy = ram || kind === 'brute' || kind === 'boss'
+    const hovering = kind === 'wing' || kind === 'seer'
+    const ranged = hovering || kind === 'shooter' || kind === 'boss'
     const seed = enemy.id * 2.399 + enemy.generation
     if (m.generation !== enemy.generation) {
       m.generation = enemy.generation
@@ -552,9 +714,9 @@ export class Foes {
     if (dt > 0 && sample > 0) {
       m.elapsed = elapsed
       const distance = Math.hypot(m.x - enemy.x, m.y - enemy.y) / size
-      const moving = !winged && !enemy.telegraph && enemy.z < 0.06
+      const moving = !hovering && !enemy.telegraph && enemy.z < 0.06
       // A planted foot covers 0.69 model units during half a cycle.
-      if (moving) p.phase = (p.phase + Math.min(sample * 3, distance / 1.38)) % 1
+      if (moving) p.phase = (p.phase + Math.min(sample * (ram ? 5 : 3), distance / 1.38)) % 1
       const weight = moving ? Math.min(1, distance / (sample * 0.79)) : 0
       p.stride = mix(p.stride, weight, 1 - Math.exp(-sample * 19))
       m.x = enemy.x
@@ -581,7 +743,7 @@ export class Foes {
     const breath = Math.sin(elapsed * (heavy ? 2.7 : 4.2) + seed)
     const zapped = enemy.statusTime > 0 && enemy.statusElement === 'electric'
     const twitch = zapped ? Math.sin(elapsed * 58 + seed) : 0
-    const air = winged ? 0 : Math.min(1, enemy.z * 3)
+    const air = hovering ? 0 : Math.min(1, enemy.z * 3)
     const flinch = m.force * (heavy ? 0.62 : 1) * (1 - smooth(m.impact, 0.052, 0.32))
     const snap = flinch * (0.38 + 0.62 * smooth(m.impact, 0, 0.06))
     const forward = m.dx * Math.sin(heading) + m.dy * Math.cos(heading)
@@ -595,7 +757,7 @@ export class Foes {
     p.trailing = 0.23 + p.stride * 0.32 + breath * 0.098 + step * 0.085 + air * 0.26
     p.turn = elapsed * 0.57 + seed
     p.hip =
-      (winged ? 0.38 : 0.762) +
+      (hovering ? 0.38 : 0.762) +
       breath * 0.014 +
       Math.abs(step) * 0.059 -
       p.windup * 0.095 -
@@ -616,6 +778,20 @@ export class Foes {
       lead * recover * (m.zone === 'arm' ? 0.56 : 0.24)
     p.roll = step * 0.113 + lead * p.windup * 0.12 - across * snap * 0.58 + twitch * 0.093 + p.buckle * lead * 0.24
     p.nod = -0.35 - 0.74 * p.pitch + forward * snap * (m.zone === 'head' ? 0.63 : 0.21) + twitch * 0.19
+    if (ram) {
+      // Brace on all four hooves, then tuck the horns for the whole rush.
+      if (enemy.chargeTime) p.strike = 1
+      const brace = p.windup + p.strike
+      p.hip = 0.67 + 0.052 * Math.abs(step) - 0.124 * brace - p.buckle * 0.095
+      p.pitch = 0.14 * brace + 0.049 * step + forward * snap * 0.22
+      p.roll *= 0.48
+      p.twist = 0.067 * walk + p.side * recover * 0.15
+      p.nod = 0.18 * brace - 0.15 + 0.08 * breath + forward * snap * 0.36
+    } else if (kind === 'seer') {
+      p.hip = 0.56 + p.windup * 0.17 - p.strike * 0.09
+      p.pitch *= 0.63
+      p.turn = elapsed * 1.64 + seed + p.windup * 1.33
+    }
     this.tint.setRGB(0.19 * p.windup, 0.026 * p.windup, 0)
     if (enemy.statusTime > 0) this.tint.lerp(elements[enemy.statusElement], 0.23 + 0.077 * breath)
     this.tint.addScalar(1.47 * smooth(enemy.flash, 0, 0.096))
@@ -639,9 +815,12 @@ export class Foes {
     const spin = variant === 'spin'
     const shock = variant === 'shock'
     const crush = variant === 'crush'
-    const kneel = variant === 'kneel'
+    const frozen = variant === 'freeze'
+    const burning = variant === 'burn'
+    const withering = variant === 'wither'
+    const kneel = variant === 'kneel' || withering
     const split = variant === 'split' && blood
-    const delay = kneel ? 0.42 : shock ? 0.33 : 0
+    const delay = frozen ? 0.31 : withering ? 0.58 : burning ? 0.22 : kneel ? 0.42 : shock ? 0.33 : 0
     const duration = spin ? 0.61 : crush ? 0.21 : split ? 0.36 : 0.44
     const land = duration + delay
     const fold = smooth(age, 0, 0.19)
@@ -674,9 +853,28 @@ export class Foes {
     p.turn = start.turn + side * 0.83 * fold
     p.trailing = mix(start.trailing, 0.17 + 0.62 * recoil, fold)
 
+    if (frozen) {
+      p.spread = 0.32
+      p.stride = start.stride * 0.66
+      p.nod = -0.12
+      p.buckle = 0.06
+      p.pitch = start.pitch
+      p.twist = start.twist
+    } else if (burning) {
+      p.spread += 0.82 * (1 - drop)
+      p.twist += Math.sin(age * 20) * (1 - drop) * 0.43
+      p.nod -= 0.52 * (1 - drop)
+    } else if (withering) {
+      p.pitch += 0.67 * fold * (1 - drop)
+      p.nod += 0.53 * fold * (1 - drop)
+      p.spread *= 0.27
+    }
     const dim = smooth(age, 0.05, 0.61) * 0.69
     const flash = 1.37 * (1 - smooth(age, 0.025, 0.143))
     this.tint.setScalar(flash - dim)
+    if (frozen) this.tint.lerp(elements.ice, 0.86 * (1 - smooth(age, 0.35, 1.34)))
+    if (burning) this.tint.lerp(elements.fire, 0.62 * (1 - smooth(age, 0.21, 0.9)))
+    if (withering) this.tint.lerp(elements.poison, 0.53 * (1 - smooth(age, 0.23, 0.98)))
     if (shock) this.tint.lerp(elements.electric, Math.abs(tremor) * 0.81)
     this.position.set(body.x, height + size * (mix(p.hip, 0.25, drop) + bounce), body.y)
     this.axis.set(Math.cos(direction), 0, -Math.sin(direction))
@@ -738,13 +936,46 @@ export class Foes {
     joint.premultiply(this.scaled).setPosition(x, y, z)
   }
 
+  private poseRam(index: number, p: Pose, motion?: Motion) {
+    const { chests, heads, thigh, hoof } = this.models
+    motion?.chest.copy(this.trunk)
+    this.draw(chests[index], this.trunk)
+    this.joint(this.detail, this.trunk, 0, 0.154, 0.65, p.nod, -p.twist * 0.61, -p.roll)
+    motion?.head.copy(this.detail)
+    this.draw(heads[index], this.detail)
+    // Opposite diagonals advance together. The front and rear knees fold
+    // in opposite directions and the planted half of each stride stays flat.
+    for (let i = 0; i < 2; i++) {
+      const side = SIDES[i]
+      for (const end of SIDES) {
+        const phase = (p.phase + (end === side ? 0.5 : 0)) % 1
+        const swing = Math.max(0, 2 * phase - 1)
+        const lift = Math.sin(swing * Math.PI) * p.stride
+        const reach = phase < 0.5 ? 1 - 4 * phase : 2 * smooth(swing, 0, 1) - 1
+        const step = p.stride * reach * 0.325 + end * p.windup * 0.099
+        const height = p.hip - 0.058 - lift * 0.168
+        const bend = end * Math.acos(clamp(Math.hypot(step, height) / 0.68, 0, 1))
+        const hip = Math.atan2(-step, height) + bend
+        this.joint(this.upper, this.base, side * 0.303, 0, end * 0.4, hip, 0, side * (0.08 + p.spread * 0.37))
+        if (!motion) this.support(this.upper, 0.34, 0.12)
+        this.draw(thigh, this.upper, 1.39, 0.83)
+        this.joint(this.lower, this.upper, 0, -0.34, 0, -2 * bend)
+        if (!motion) this.support(this.lower, 0.34, 0.105)
+        this.draw(hoof, this.lower)
+        if (motion) (end === 1 ? motion.arms : motion.shins)[i].copy(this.lower)
+      }
+    }
+  }
+
   private pose(index: number, p: Pose, missing: MissingPart | null, motion?: Motion) {
     const kind = ENEMY_KINDS[index]
     const heavy = kind === 'brute' || kind === 'boss'
     const winged = kind === 'wing'
-    const ranged = kind === 'shooter' || winged || kind === 'boss'
+    const seer = kind === 'seer'
+    const ranged = kind === 'shooter' || winged || seer || kind === 'boss'
     const models = this.models
     this.joint(this.trunk, this.base, 0, 0, 0, p.pitch, p.twist, p.roll)
+    if (kind === 'ram') return this.poseRam(index, p, motion)
     if (missing !== 'lower') {
       motion?.chest.copy(this.trunk)
       this.draw(models.chests[index], this.trunk)
@@ -761,6 +992,10 @@ export class Foes {
       if (kind === 'boss') {
         this.joint(this.detail, this.trunk, 0, 0.62, -0.5, -0.69, 0, p.turn)
         this.draw(models.halo, this.detail, 1 + p.windup * 0.15, 1 + p.windup * 0.15)
+      } else if (seer) {
+        const radius = 1 + p.windup * 0.39 - p.strike * 0.43
+        this.joint(this.detail, this.trunk, 0, 0.8 + 0.12 * p.windup, p.strike * 0.59, 0.28, p.turn, -0.19)
+        this.draw(models.orbit, this.detail, radius, 1 + p.windup)
       }
     }
 
@@ -770,7 +1005,7 @@ export class Foes {
       if (winged) {
         this.joint(this.detail, this.trunk, side * 0.25, 0.46, -0.102, p.flap * 0.29, side * 0.11, side * p.flap)
         this.draw(models.wings[i], this.detail)
-      } else if (missing !== 'upper' && !(missing === 'leg' && lead)) {
+      } else if (!seer && missing !== 'upper' && !(missing === 'leg' && lead)) {
         const half = (p.phase + 0.5 * i) % 1
         const swing = Math.max(0, (half - 0.5) * 2)
         const lift = Math.sin(swing * Math.PI)
@@ -805,7 +1040,7 @@ export class Foes {
       const drawBack = ranged ? -0.87 : kind === 'brute' ? -2.05 : lead ? 1.29 : -0.54
       const thrust = ranged ? -1.26 : lead || heavy ? -1.94 : 0.51
       const swing = 0.11 + 0.66 * gait + p.windup * drawBack + p.strike * thrust - p.stagger * (lead ? 0.96 : 0.49)
-      const open = (heavy ? 0.33 : 0.215) + p.spread + p.windup * (ranged ? 0.79 : 0.39)
+      const open = (seer ? 0.61 : heavy ? 0.33 : 0.215) + p.spread + p.windup * (ranged ? 0.79 : 0.39)
       this.joint(
         this.upper,
         this.trunk,

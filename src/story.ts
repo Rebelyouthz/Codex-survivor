@@ -1,4 +1,4 @@
-import { ITEMS, type ProgressionState, type Resource } from './progression.ts'
+import { ITEMS, SKILLS, type ProgressionState, type Resource } from './progression.ts'
 import { deposits } from './field.ts'
 import type { Reward } from './rewards.ts'
 
@@ -110,13 +110,65 @@ export const scenes: Record<string, Scene> = {
       'Två koppar på en sten. Hon håller handen över den ena för att behålla värmen. Jag vågar inte fråga hur länge hon har suttit där.',
     ],
   ),
+  'return-2': page(
+    'ANDRA HEMKOMSTEN   /   Den andra fickan',
+    2,
+    'Följ pilen',
+    [
+      'Liv',
+      'Jag trevar efter en sak vid bältet. Sera lägger sin hand ovanpå min. I handflatan ligger en liten mässingsnyckel med två hål.',
+    ],
+    [
+      'Sera',
+      'Till väskan. Katanan i ena facket, pistolen i det andra. Byt med pilarna. Det du smider här kan du bära med dig från start eller hitta som kort.',
+    ],
+  ),
+  'return-3': page(
+    'TREDJE HEMKOMSTEN   /   Första natten',
+    2,
+    'Till gläntan',
+    [
+      'Liv',
+      'Jag vaknar av att någon syr i min ärm. Varje gång jag kommer tillbaka är revan där igen. Sera sprättar bort den gamla tråden och börjar om.',
+    ],
+    [
+      'Sera',
+      'Vi kan ändra det som följer med dig. Gör en lindning i smedjan och fäst den på katanan under Utrustning. Då minns handen lite snabbare.',
+    ],
+  ),
+  'return-4': page(
+    'FJÄRDE HEMKOMSTEN   /   Störd mottagning',
+    3,
+    'Lyssna efter signalen',
+    [
+      'Inez',
+      'I går kom ett meddelande från din radio. Det var medan du satt här med mig. Rösten bad oss göra plats för en tredje stol.',
+    ],
+    [
+      'Liv',
+      'Tre ekoskärvor räcker för att skilja rösterna åt. I missionshusets arkiv kan vi göra om den ena till en kraft som dyker upp i kortleken.',
+    ],
+  ),
+  'return-5': page(
+    'FEMTE HEMKOMSTEN   /   Min egen karta',
+    2,
+    'Välj din väg',
+    [
+      'Sera',
+      'När du var borta flyttade jag kartan. Den hängde för högt för mig när jag var liten. Det slog mig att du kanske hade hängt den precis lagom för dig.',
+    ],
+    [
+      'Liv',
+      'Vi lägger den på bordet. Det finns plats för oss båda. Nu bestämmer jag själv vilka spår vi följer. Jag kan stänga av byggpilen i lägret.',
+    ],
+  ),
   refuge: page(
     'KALKBROTTET    /    Den första elden',
     2,
     'Röj platsen vid pilen',
     [
       'Sera',
-      'Här är ankarets skyddsring. Utanför finns väktare. Röj härden här först. Följ sedan pilen ut, bryt kalksten och kom hem med den. När stenringen är klar behöver vi virke.',
+      'Pistolen finns nu i väskan. Byt med pilarna. Här är ankarets skyddsring. Utanför finns väktare. Röj härden här först. Följ sedan pilen ut, bryt kalksten och kom hem med den. När stenringen är klar behöver vi virke.',
     ],
     [
       'Sera',
@@ -198,7 +250,7 @@ export const scenes: Record<string, Scene> = {
   ]),
   'a1-entry': page('SALISBURY    /    På nytt', 1, 'Sök runstenen', [
     'Sera',
-    'Väktarna håller passagen stängd. Ladda runstenen för att hitta kalkgången. Där finns en åder med ett av dina gamla minnen.',
+    'Väktarna håller passagen stängd. Ladda runstenen för att hitta kalkgången. En lila ekoskärva där inne bär ett gammalt minne.',
   ]),
   'a1-veil': page(
     'KALKGÅNGARNA    /    Barnet',
@@ -209,6 +261,10 @@ export const scenes: Record<string, Scene> = {
       'Små händer i den vita kalken. Ett avtryck med krokigt lillfinger. Sera bröt sitt när hon var sju. Hon har varit här förut.',
     ],
     ['Sera', 'Följ avtrycken. Varje gång de skickade tillbaka dig gick jag ner ett stycke till.'],
+    [
+      'Sera',
+      'Bryt kalkådern för att öppna vägen. Om du hinner, följ tonen i den lila skärvan också. Jag har försökt minnas hur sången börjar.',
+    ],
   ),
   'a1-shard': page('SÅNG I    /    Kökstimern', 4, 'Spara första tonen', [
     'Liv',
@@ -330,6 +386,7 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
   add('xp', 'Profil-XP', after.hero.xp - before.hero.xp, 'Rare')
   add('attribute', 'Attributpoäng', after.hero.attributePoints - before.hero.attributePoints, 'Epic')
   add('skill', 'Färdighetspoäng', after.hero.skillPoints - before.hero.skillPoints, 'Epic')
+  for (const id of after.hero.skills) if (!before.hero.skills.includes(id)) add(id, SKILLS[id].label, 1, 'Epic')
   for (const item of after.inventory.items) {
     const old = before.inventory.items.find((i) => i.id === item.id)
     if (!old || item.rarity !== old.rarity || item.tier > old.tier || item.level > old.level)
