@@ -10,8 +10,8 @@
     <link rel="icon" type="image/png" href="./meridian.png">
     <link rel="apple-touch-icon" sizes="180x180" href="./meridian.png">
     <title>Codex Survivor — Nollpunkten</title>
-    <script type="module" crossorigin src="./assets/index-CSFx3_tb.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-CIIm_1Ph.css">
+    <script type="module" crossorigin src="./assets/index-Dfyzv2cQ.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DtTwzGaQ.css">
   </head>
   <body>
     <div id="game"></div>
@@ -59,6 +59,8 @@
         <div id="field-labels"></div>
         <div id="field-stock" hidden></div>
         <button id="echo-track" hidden data-action="echo" aria-pressed="false"><i></i><b id="echo-label"></b></button>
+        <div id="tempo-cue" hidden aria-live="polite"><b></b><small></small></div>
+        <div id="impact-edge" aria-hidden="true"></div>
         <div id="level-flash" hidden>LEVEL UP</div>
         <div id="charge-hud" hidden><div id="charge-bar"><i></i><i></i><i></i></div><b id="special-label"></b></div>
         <div id="work" hidden><b id="work-title"></b><small id="work-info"></small><progress id="work-progress" hidden></progress></div>
@@ -77,7 +79,7 @@
         <div id="boss-hud" hidden><span id="boss-name"></span><progress id="boss-health" max="1" value="1" aria-label="Bossens hälsa"></progress></div>
         <div id="notification" role="status" hidden></div>
         <div id="power-hud" aria-label="Automatiska krafter" hidden></div>
-        <div class="hud-score"><span>POÄNG</span><b id="score">0</b><span id="combo">×1 · KEDJA 0</span></div>
+        <div class="hud-score"><span>POÄNG</span><b id="score">0</b><span id="combo">×1 · KEDJA 0</span><i id="chain-clock" aria-hidden="true"></i></div>
         <footer class="hud-bottom">
           <div class="vitals">
             <div class="vital-title"><strong>LIV</strong><span id="health-number">100 / 100</span></div>
