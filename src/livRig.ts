@@ -20,6 +20,7 @@ export interface LivPose {
   dash?: number
   hit?: number
   block?: boolean
+  dual?: boolean
   tool?: number
   stains?: number
 }
@@ -1072,6 +1073,15 @@ export class LivRig {
       left.position.lerp(this.point, seat)
       left.rotation.set(-0.11, 0.2 * loading, 0.64 - 0.85 * grab)
     }
+    if (gun && params.dual) {
+      // The left grip tracks a second prop independently throughout the stride.
+      left.position.set(
+        -0.238 - 0.075 * loading,
+        right.position.y - 0.035 - 0.04 * stride,
+        right.position.z - 0.047 - 0.04 * run,
+      )
+      left.rotation.set(right.rotation.x * 0.84 + 0.035 * stride, 0.075 + 0.36 * loading, -0.11 - 0.62 * loading, 'YXZ')
+    }
     if (guard > 0.001) {
       left.position.lerp(this.point.set(-0.015, 1.41 + level, 0.468), guard)
       left.rotation.set(
@@ -1090,7 +1100,7 @@ export class LivRig {
     }
     // Keep both grips on the same prop as the shoulders move through the
     // stride. Retreating at full speed can otherwise overextend an arm.
-    const linked = params.tool !== undefined || (gun && !reload && !guard)
+    const linked = params.tool !== undefined || (gun && !reload && !guard && !params.dual)
     for (const { s, upper } of this.sides) {
       const grip = s > 0 ? right : left
       relative(upper.position, chest, s * 0.222, 0.366, gun && s < 0 ? 0.054 : 0.006)

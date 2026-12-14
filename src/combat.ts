@@ -59,6 +59,8 @@ export interface CombatOptions {
   perimeter?: boolean
   route?: boolean
   starter?: WeaponId
+  reserveWeapon?: WeaponId
+  tuning?: Partial<Record<SurvivorPowerId, number>>
   unlockedManuals?: readonly WeaponId[]
   favorite?: WeaponId
   discoveries?: readonly { id: 'rift' | 'nova'; rarity: string }[]
@@ -180,6 +182,7 @@ export interface CombatEvent {
   exitY?: number
   exitZ?: number
   powerId?: PowerEffectId
+  halfWidth?: number
   powerPhase?: 'cast' | 'impact'
 }
 export interface CombatObjective {
@@ -519,6 +522,7 @@ const ENEMIES: Record<EnemyKind, { radius: number; health: number; move: number;
   brute: { radius: 0.72, health: 135, move: 1.34, damage: 25, xp: 17 },
   boss: { radius: 1.28, health: 860, move: 1.75, damage: 28, xp: 140 },
 }
+export const BOSS_FAN = [-0.82, -0.59, -0.39, -0.17, 0, 0.17, 0.39, 0.59, 0.82] as const
 const STEP = 1 / 60
 const TWO_PI = 2 * Math.PI
 const CHECKPOINTS = new Set([1, 2, 4, 5, 7, 10])
@@ -628,6 +632,11 @@ export class CombatSim {
   get attractRadius() {
     return this.baseReach + this.cardLevel('field') * 0.65
   }
+  private shelterUsed = false
+  private readonly tuning: NonNullable<CombatOptions['tuning']>
+  private tuned(id: SurvivorPowerId, slot: number) {
+    return ((this.tuning[id] ?? 0) & (1 << slot)) !== 0
+  }
   private readonly skills: readonly string[]
   private readonly favorite?: WeaponId
   rift: { x: number; y: number; ticks: number; radius: number } | null = null
@@ -639,6 +648,9 @@ export class CombatSim {
   kills = 0
   wingKills = 0
   charge = 0
+  get dualPistols() {
+    return this.currentWeapon === 'pistol' && this.skills.includes('dual-wield')
+  }
   get specialTier() {
     return Math.min(3, Math.floor(this.charge / 4))
   }
@@ -685,7 +697,7 @@ export class CombatSim {
     nova: 25,
   }
   private readonly arcTargets = new Set<number>()
-  private meteorImpact: { x: number; y: number; tick: number } | null = null
+  private meteorImpact: { echo?: boolean; x: number; y: number; tick: number } | null = null
   private shockSource: { x: number; y: number } | null = null
   private nextShockTick = 0
   private shockCharge = 0
@@ -745,7 +757,11 @@ export class CombatSim {
     this.favorite = options.favorite
     this.bonuses = options.bonuses ?? {}
     this.skills = options.skills ?? []
-    this.baseReach = 2.75 + Math.min(16, Math.max(0, finite(options.reach ?? 0, 0))) * 0.25
+    this.tuning = options.tuning ?? {}
+    this.baseReach =
+      2.75 +
+      (this.skills.includes('gather') ? 1.25 : 0) +
+      Math.min(16, Math.max(0, finite(options.reach ?? 0, 0))) * 0.25
     this.resonance = Math.min(25, Math.max(0, finite(options.resonance ?? 0, 0))) * 0.04
     this.trainingOpening = options.trainingOpening === true && !this.endless && !this.perimeter
     if (this.trainingOpening) this.xpRequired = 12
@@ -766,12 +782,26 @@ export class CombatSim {
       this.loadout.push(options.starter)
       this.cardLevels[options.starter] = 1
     }
+    const reserve = options.reserveWeapon
+    if (
+      this.expedition &&
+      !this.pursuit &&
+      this.skills.includes('harness') &&
+      reserve &&
+      this.unlockedManuals?.includes(reserve) &&
+      !this.loadout.includes(reserve)
+    ) {
+      this.loadout.push(reserve)
+      this.cardLevels[reserve] = 1
+    }
     this.bladeElement = options.bladeElement
     this.ammo = options.ammo ?? 'standard'
     this.traceScenery = options.traceScenery
     this.activePowerLevels = {
-      aura: this.normalizePowerLevel(options.autoPowers?.aura ?? (this.expedition ? 0 : 1)),
-      meteor: this.normalizePowerLevel(options.autoPowers?.meteor ?? 0),
+      aura: this.normalizePowerLevel(
+        options.autoPowers?.aura ?? (this.expedition && !this.skills.includes('aurora') ? 0 : 1),
+      ),
+      meteor: this.normalizePowerLevel(options.autoPowers?.meteor ?? (this.skills.includes('ignition') ? 1 : 0)),
       waterfall: this.normalizePowerLevel(options.autoPowers?.waterfall ?? 0),
       rift: this.normalizePowerLevel(options.autoPowers?.rift ?? 0),
       nova: this.normalizePowerLevel(options.autoPowers?.nova ?? 0),
@@ -1160,6 +1190,7 @@ export class CombatSim {
     event.exitY = undefined
     event.exitZ = undefined
     event.powerId = undefined
+    event.halfWidth = undefined
     event.powerPhase = undefined
     this.eventPool[index] = event
     this.events.push(event)
@@ -1202,8 +1233,9 @@ export class CombatSim {
   private updateGuard(block: boolean) {
     const player = this.player
     player.blocking = block && player.guard > 0 && this.dashTimer <= 0
-    if (player.blocking && !this.heldBlock) this.parryTimer = 0.115
-    if (!player.blocking) player.guard = Math.min(player.maxGuard, player.guard + STEP * 23)
+    if (player.blocking && !this.heldBlock) this.parryTimer = this.skills.includes('mirror') ? 0.18 : 0.115
+    if (!player.blocking)
+      player.guard = Math.min(player.maxGuard, player.guard + STEP * (this.skills.includes('brace') ? 35 : 23))
   }
 
   private startDash(input: InputFrame) {
@@ -1223,13 +1255,14 @@ export class CombatSim {
     this.moveVX = 0
     this.moveVY = 0
     this.dashTimer = 0.17
-    player.invulnerable = Math.max(player.invulnerable, 0.18)
+    player.invulnerable = Math.max(player.invulnerable, this.skills.includes('slip') ? 0.31 : 0.18)
     player.dashCooldown = Math.max(
       0.37,
       0.92 - (this.skills.includes('afterimage') ? 0.14 : 0) - 0.065 * this.cardLevel('stride'),
     )
     player.blocking = false
     this.attackTimer = Math.min(this.attackTimer, 0.075)
+    if (this.skills.includes('wake')) this.shockwave(2.8, 12 * this.damageScale)
     this.emit('dash', player.x, player.y, 0, 1, x / magnitude, y / magnitude)
   }
 
@@ -1287,7 +1320,10 @@ export class CombatSim {
     const weapon = this.currentWeapon
     if (weapon === 'katana' || player.reloadTimer > 0 || player.reserve <= 0 || player.magazine >= player.maxMagazine)
       return
-    player.reloadTimer = WEAPON_SPECS[weapon].reload * (this.cardLevel('tempo') >= 3 ? 0.75 : 1)
+    player.reloadTimer =
+      WEAPON_SPECS[weapon].reload *
+      (this.skills.includes('quick') ? 0.85 : 1) *
+      (this.cardLevel('tempo') >= 3 ? 0.75 : 1)
     this.emit('reload', player.x, player.y, player.z, player.reloadTimer)
   }
 
@@ -1363,13 +1399,14 @@ export class CombatSim {
     if (weapon === 'katana') {
       this.katanaChain = (this.katanaChain + 1) % 3
       this.swing(damage, counter || this.katanaChain === 0, false)
+      if (!this.katanaChain && this.skills.includes('crescendo'))
+        this.areaPower('nova', player.x, player.y, 2.7, 14, 'ice')
       return
     }
     this.magazines[weapon] -= 1
     this.syncWeapon()
     const angle = Math.atan2(player.aimY, player.aimX)
-    if (weapon === 'pistol' && this.skills.includes('dual-wield'))
-      this.fireFriendly(angle - 0.085, damage * 0.75, weapon, this.attackElement)
+    if (this.dualPistols) this.fireFriendly(angle - 0.085, damage * 0.75, weapon, this.attackElement)
     for (let i = 0; i < spec.pellets; i += 1) {
       const offset = spec.pellets > 1 ? (i / (spec.pellets - 1) - 0.5) * 2 : 0
       const spread =
@@ -1381,7 +1418,11 @@ export class CombatSim {
   }
 
   private weaponScale(weapon: WeaponId) {
-    return (this.bonuses[weapon]?.damage ?? 1) * (1 + Math.max(0, this.cardLevel(weapon) - 1) * 0.26)
+    return (
+      (weapon === 'katana' && this.skills.includes('keen') ? 1.14 : 1) *
+      (this.bonuses[weapon]?.damage ?? 1) *
+      (1 + Math.max(0, this.cardLevel(weapon) - 1) * 0.26)
+    )
   }
   private special(input: InputFrame) {
     const player = this.player
@@ -1466,7 +1507,10 @@ export class CombatSim {
 
   private swing(damage: number, launch: boolean, special: boolean, aimX = this.player.aimX, aimY = this.player.aimY) {
     const player = this.player
-    const radius = (special ? 4.1 : 2.08) + (this.cardLevel('edge') >= 3 ? 0.46 : 0)
+    const radius =
+      (this.skills.includes('reachblade') ? 0.48 : 0) +
+      (special ? 4.1 : 2.08) +
+      (this.cardLevel('edge') >= 3 ? 0.46 : 0)
     for (let index = this.activeEnemies.length - 1; index >= 0; index -= 1) {
       const enemy = this.activeEnemies[index]
       if (!enemy?.active) continue
@@ -1910,6 +1954,7 @@ export class CombatSim {
     enemy.z = kind === 'wing' ? 1 : 0
     enemy.radius = spec.radius
     enemy.maxHealth = Math.round(spec.health * pressure * (1 + 0.24 * (this.stage - 1)))
+    if (this.route && kind === 'boss') enemy.maxHealth = Math.round(enemy.maxHealth * 1.35)
     enemy.health = enemy.maxHealth
     enemy.kind = kind
     enemy.flash = 0
@@ -2028,7 +2073,14 @@ export class CombatSim {
             )
           }
         }
-        enemy.attackTimer = ranged ? (enemy.kind === 'boss' ? 1.65 : 2.15) : 0.78
+        enemy.attackTimer =
+          this.route && enemy.kind === 'boss' && enemy.health <= enemy.maxHealth * 0.5
+            ? 0.85
+            : ranged
+              ? enemy.kind === 'boss'
+                ? 1.65
+                : 2.15
+              : 0.78
         continue
       }
       const attackDistance = enemy.kind === 'ram' ? 7.3 : ranged ? (enemy.kind === 'boss' ? 13 : 10.5) : reach
@@ -2036,6 +2088,13 @@ export class CombatSim {
         if (trainingGrunt) {
           if (this.tick < this.nextTrainingWindup) continue
           this.nextTrainingWindup = this.tick + 69
+        }
+        if (this.route && enemy.kind === 'boss' && enemy.health <= enemy.maxHealth * 0.5) {
+          // The second phase commits to a direction. The same vector feeds the ground cues.
+          enemy.chargeX = directionX
+          enemy.chargeY = directionY
+          enemy.telegraph = 0.69
+          continue
         }
         if (enemy.kind === 'ram') {
           enemy.chargeX = directionX
@@ -2060,6 +2119,30 @@ export class CombatSim {
     if (this.expedition && enemy.kind === 'wing') {
       dx += this.moveVX * 0.118
       dy += this.moveVY * 0.118
+    }
+    if (enemy.kind === 'boss' && this.route && (enemy.chargeX || enemy.chargeY)) {
+      const bearing = Math.atan2(enemy.chargeY ?? 0, enemy.chargeX ?? 0)
+      for (const offset of BOSS_FAN) {
+        const vx = Math.cos(bearing + offset),
+          vy = Math.sin(bearing + offset)
+        this.spawnProjectile(
+          enemy.x + vx * enemy.radius,
+          enemy.y + vy * enemy.radius,
+          0.63,
+          vx,
+          vy,
+          9.3,
+          ENEMIES.boss.damage,
+          false,
+          'enemy',
+          'electric',
+          0.18,
+          2.4,
+          1,
+        )
+      }
+      enemy.chargeX = enemy.chargeY = 0
+      return
     }
     const angle = Math.atan2(dy, dx)
     const radial = enemy.kind === 'boss'
@@ -2107,7 +2190,7 @@ export class CombatSim {
     contact?: HitContact,
   ) {
     if (!enemy.active) return
-    let impact = damage
+    let impact = damage * (contact?.powerId && this.skills.includes('fuse') ? 1.15 : 1)
     if (element === 'electric' && enemy.statusElement === 'ice' && enemy.statusTime > 0) impact *= 1.35
     if (weapon === 'shotgun' && !contact?.powerId) {
       enemy.knockX += dx * 1.6
@@ -2125,6 +2208,29 @@ export class CombatSim {
       enemy.statusPower = contact?.powerId
       enemy.statusElement = element
       enemy.statusTime = element === 'ice' ? 1.75 : element === 'fire' ? 1.2 : 2.2
+    }
+    if (
+      this.route &&
+      enemy.kind === 'boss' &&
+      enemy.health > enemy.maxHealth * 0.5 &&
+      enemy.health - impact <= enemy.maxHealth * 0.5 &&
+      enemy.health > impact
+    ) {
+      this.nextRift = Math.min(this.nextRift, this.tick + 36)
+      this.emit(
+        'phase',
+        enemy.x,
+        enemy.y,
+        0.15,
+        2,
+        0,
+        0,
+        'enemy',
+        'electric',
+        'core',
+        'boss',
+        'Fas II · Undvik de lila linjerna',
+      )
     }
     enemy.health -= impact
     enemy.flash = 0.105
@@ -2219,7 +2325,7 @@ export class CombatSim {
     ) {
       this.trainingRecoveryDropped = true
       this.spawnPickup(enemy.x - 0.24, enemy.y, 'health', 16)
-    } else if (supply < (this.expedition ? 0.055 : 0.11)) {
+    } else if (supply < (this.route && this.phase === 3 ? 0.032 : this.expedition ? 0.055 : 0.11)) {
       this.spawnPickup(enemy.x - 0.24, enemy.y, 'health', 12)
     }
     if (supply > 0.84) this.refillAmmo(0.08)
@@ -2235,6 +2341,7 @@ export class CombatSim {
     this.counterTimer = 0.8
     player.guard = Math.min(player.maxGuard, player.guard + 10)
     if (this.cardLevel('thorns')) this.shockwave(3.2, 12 * this.cardLevel('thorns'))
+    if (this.skills.includes('mirror')) this.charge = Math.min(12, this.charge + 2)
     this.addScore(85, 'parry')
     this.emit('parry', player.x, player.y, 0.9, power, player.aimX, player.aimY, this.currentWeapon, 'electric')
   }
@@ -2275,6 +2382,25 @@ export class CombatSim {
     this.combo = Math.floor(this.combo / 2)
     this.multiplier = Math.max(1, this.multiplier - 2)
     this.emit('hurt', player.x, player.y, 0.75, damage, 0, 0, 'enemy', 'physical', 'core', undefined, source)
+    if (player.health === 0 && !this.shelterUsed && this.skills.includes('shelter')) {
+      this.shelterUsed = true
+      player.health = Math.ceil(player.maxHealth * 0.25)
+      player.invulnerable = 2
+      this.emit(
+        'surge',
+        player.x,
+        player.y,
+        0.1,
+        3,
+        0,
+        0,
+        this.currentWeapon,
+        'ice',
+        'core',
+        undefined,
+        'Sista andetaget',
+      )
+    }
     if (player.health === 0) {
       this.endReason = 'defeat'
       this.status = 'dead'
@@ -2323,7 +2449,11 @@ export class CombatSim {
       if (pickup.kind === 'xp') this.xp += pickup.value + (this.skills.includes('harvest') ? 1 : 0)
       else if (pickup.kind === 'scrap') this.securedLoot.scrap += pickup.value
       else if (pickup.kind === 'ore') this.securedLoot.ore += pickup.value
-      else player.health = Math.min(player.maxHealth, player.health + pickup.value)
+      else
+        player.health = Math.min(
+          player.maxHealth,
+          player.health + pickup.value + (this.skills.includes('remedy') ? 8 : 0),
+        )
       this.emit(
         'pickup',
         pickup.x,
@@ -2399,8 +2529,16 @@ export class CombatSim {
     if (meteor && this.tick >= meteor.tick) {
       this.meteorImpact = null
       const level = this.powerLevels.meteor
-      this.areaPower('meteor', meteor.x, meteor.y, 2.45 + 0.32 * level, 53 + 10 * level, 'fire')
-      if (level === 5) this.areaPower('meteor', meteor.x + 2.6, meteor.y - 1.6, 2.7, 66, 'fire')
+      const radius = 2.45 + 0.32 * level + (this.tuned('meteor', 0) ? 0.9 : 0)
+      this.areaPower('meteor', meteor.x, meteor.y, radius, (53 + 10 * level) * (meteor.echo ? 0.72 : 1), 'fire')
+      if (!meteor.echo && this.tuned('meteor', 1)) {
+        const target = this.nearestEnemy(meteor.x, meteor.y, 6)
+        const x = target?.x ?? meteor.x - 1.6,
+          y = target?.y ?? meteor.y + 1
+        this.meteorImpact = { x, y, tick: this.tick + 21, echo: true }
+        this.emitPower('meteor', x, y, 0, radius, 0, 0, 'fire', 'cast')
+      }
+      if (!meteor.echo && level === 5) this.areaPower('meteor', meteor.x + 2.6, meteor.y - 1.6, 2.7, 66, 'fire')
     }
     if (this.status !== 'active') return
 
@@ -2413,16 +2551,26 @@ export class CombatSim {
           id,
           player.x,
           player.y,
-          2.35 + level * 0.3,
-          8 + 5.2 * level,
+          2.35 + level * 0.3 + (this.tuned(id, 0) ? 1 : 0),
+          8 + 5.2 * level + (this.tuned(id, 1) ? 6 : 0),
           level >= 3 ? 'electric' : 'physical',
         )
         this.nextPowerTick[id] = this.tick + 83 - level * 6
       } else {
-        const target = this.nearestEnemy(player.x, player.y, id === 'waterfall' ? 8 : 13)
+        const target = this.nearestEnemy(player.x, player.y, id === 'waterfall' ? (this.tuned(id, 1) ? 11 : 8) : 13)
         if (!target) continue
         if (id === 'meteor') {
-          this.emitPower(id, target.x, target.y, 0, 2.45 + 0.32 * level, 0, 0, 'fire', 'cast')
+          this.emitPower(
+            id,
+            target.x,
+            target.y,
+            0,
+            2.45 + 0.32 * level + (this.tuned(id, 0) ? 0.9 : 0),
+            0,
+            0,
+            'fire',
+            'cast',
+          )
           this.meteorImpact = { x: target.x, y: target.y, tick: this.tick + 19 }
           this.nextPowerTick[id] = this.tick + 298 - level * 19
         } else if (id === 'rift' || id === 'nova') {
@@ -2431,8 +2579,8 @@ export class CombatSim {
             id,
             pull ? target.x : player.x,
             pull ? target.y : player.y,
-            4 + 0.4 * level,
-            15 + level * 5,
+            4 + 0.4 * level + (this.tuned(id, 0) ? 1.5 : 0),
+            15 + level * 5 + (!pull && this.tuned(id, 1) ? 12 : 0),
             pull ? 'electric' : 'ice',
           )
           this.nextPowerTick[id] = this.tick + 245 - 15 * level
@@ -2446,12 +2594,14 @@ export class CombatSim {
             player.y,
             13,
             17 + 6 * level,
-            2 + level + (level === 5 ? 3 : 0),
-            3.8 + 0.25 * level,
+            2 + level + (level === 5 ? 3 : 0) + (this.tuned(id, 0) ? 2 : 0),
+            3.8 + 0.25 * level + (this.tuned(id, 1) ? 1.8 : 0),
           )
           this.nextPowerTick[id] = this.tick + (this.synergy ? 142 : 207) - level * 14
         }
       }
+      if (this.skills.includes('pulse'))
+        this.nextPowerTick[id] = this.tick + Math.round((this.nextPowerTick[id] - this.tick) * 0.9)
       if (this.status !== 'active') return
     }
   }
@@ -2471,6 +2621,7 @@ export class CombatSim {
     if (!event) return
     event.powerId = id
     event.powerPhase = phase
+    return event
   }
 
   private areaPower(id: SurvivorPowerId, x: number, y: number, radius: number, damage: number, element: ElementId) {
@@ -2484,8 +2635,9 @@ export class CombatSim {
       const directionX = dx / Math.max(distance, 0.01)
       const directionY = dy / Math.max(distance, 0.01)
       if (id === 'rift') {
-        enemy.knockX = -directionX * distance * 4.8
-        enemy.knockY = -directionY * distance * 4.8
+        const pull = this.tuned(id, 1) ? 7.2 : 4.8
+        enemy.knockX = -directionX * distance * pull
+        enemy.knockY = -directionY * distance * pull
       }
       if (id === 'meteor' && distance < radius * 0.45) {
         enemy.liftSpeed = 0
@@ -2517,9 +2669,10 @@ export class CombatSim {
     const distance = Math.hypot(dx, dy)
     const directionX = distance > 0.01 ? dx / distance : player.aimX
     const directionY = distance > 0.01 ? dy / distance : player.aimY
-    const length = 7.5 + level * 0.6
-    const width = 0.95 + level * 0.26
-    this.emitPower('waterfall', player.x, player.y, 0.22, length, directionX, directionY, 'ice')
+    const length = 7.5 + level * 0.6 + (this.tuned('waterfall', 1) ? 3 : 0)
+    const width = (0.95 + level * 0.26) * (this.tuned('waterfall', 0) ? 1.45 : 1)
+    const wave = this.emitPower('waterfall', player.x, player.y, 0.22, length, directionX, directionY, 'ice')
+    if (wave) wave.halfWidth = width
     for (let index = this.activeEnemies.length - 1; index >= 0; index -= 1) {
       const enemy = this.activeEnemies[index]
       const offsetX = enemy.x - player.x

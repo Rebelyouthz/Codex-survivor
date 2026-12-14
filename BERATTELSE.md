@@ -144,3 +144,11 @@ Trigga en scen utifrån vad spelaren gjorde senast. Prioritera en ny räddad per
 5. **Sista sekunden.** Bygg tre separata slutbilder i 3D med samma kamerahöjd som den första köksscenen. Det dolda slutet ska fungera även utan ljud. Tre visuella pulser får två svar.
 
 Alla nya filmsekvenser ska kunna hoppas över och återspelas från arkivet. En avbruten film ska gå att återuppta utan dubbla belöningar. Testa varje kapitel med ljud av, i båda mobilriktningarna och med en sparfil som redan har alla hus.
+
+## Spelbar brevväxling i fristaden
+
+Breven följer arbetet med att göra fristaden beboelig. Oavsett hur många gånger Liv har dött har Sera levt varje dag som passerat. De kan bara komma närmare varandra om Liv stannar upp och svarar.
+
+1. **Det gula kuvertet** öppnas vid den färdiga härden. Sera har skrivit de svar som hennes mamma aldrig skickade. Liv kan läsa en helt vanlig tisdag högt eller våga skriva ett eget svar. Brevet eller tisdagen återkommer i sista scenen.
+2. **Avtrycket** öppnas efter smedjan. Inez hittar Meridians inspelning av Seras röst. Om Liv skrev ett svar har Sera lappen i fickan. Låter Liv henne lyssna hör de även Liv sjunga i bakgrunden. Smälter de ned kopian gör de en sked till deras första måltid.
+3. **Tisdag** öppnas när stugan står färdig. Frågan om nästa passage får vänta blir ett val om var Liv vill sitta. Den första scenens vardag har blivit möjlig. Ett svar per brev sparas i profilen, tillsammans med en permanent förändring av Livs egenskaper.

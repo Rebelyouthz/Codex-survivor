@@ -1,0 +1,142 @@
+import { WEAPON_SPECS, type WeaponId, type CardChoice } from './combat.ts'
+import { lootIcon } from './rewards.ts'
+import { CIRCUITS, type Tuning } from './talents.ts'
+const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches
+const number = (n: number) => n.toLocaleString('sv-SE', { maximumFractionDigits: 2 })
+export function cardMetric(c: CardChoice, tuning: Tuning) {
+  const n = c.nextLevel,
+    id = c.id,
+    slot = id as keyof Tuning
+  const mask = tuning[slot] ?? 0,
+    a = !!(mask & 1),
+    b = !!(mask & 2)
+  if (c.kind === 'manual') {
+    const spec = WEAPON_SPECS[id as WeaponId]
+    return c.level
+      ? 'Skada +' + 26 * (n - 1) + ' % från grundvärdet'
+      : number(spec.damage) + ' grundskada · ' + number(spec.cadence) + ' s'
+  }
+  const stats: Record<string, string> = {
+    aura: number(2.35 + 0.3 * n + (a ? 1 : 0)) + ' m · ' + number(8 + 5.2 * n + (b ? 6 : 0)) + ' grundskada',
+    meteor: number(2.45 + 0.32 * n + (a ? 0.9 : 0)) + ' m · ' + (1 + Number(b) + Number(n === 5)) + ' nedslag',
+    waterfall:
+      number(7.5 + 0.6 * n + (b ? 3 : 0)) + ' m · ' + number(2 * (0.95 + 0.26 * n) * (a ? 1.45 : 1)) + ' m bredd',
+    lightning:
+      2 + n + (n === 5 ? 3 : 0) + (a ? 2 : 0) + ' mål · ' + number(3.8 + 0.25 * n + (b ? 1.8 : 0)) + ' m per hopp',
+    nova: number(4 + 0.4 * n + (a ? 1.5 : 0)) + ' m · ' + (15 + 5 * n + (b ? 12 : 0)) + ' grundskada',
+    rift: number(4 + 0.4 * n + (a ? 1.5 : 0)) + ' m · ' + (b ? '+50 % dragkraft' : 'Drar in mål'),
+    edge: '+' + 18 * n + ' % skada',
+    tempo: '+' + 13 * n + ' % tempo',
+    stride: '+' + 9 * n + ' % fart',
+    vital: '+18 maxliv · läker 24',
+    vamp: '+' + 3 * n + ' liv var sjätte seger',
+    stock: '+' + 8 * n + ' % specialskada',
+    field: '+' + number(0.65 * n) + ' m fyndradie',
+    focus: '+' + 20 * n + ' % grundladdning',
+    'electric-shot': '+' + 13 * n + ' % elprojektilskada',
+    thorns: 12 * n + ' skada vid parering',
+    shock: 1 + n + ' mål per urladdning',
+  }
+  return (stats[id] ?? '') + (mask && Object.hasOwn(CIRCUITS, id) ? ' · MOD' : '')
+}
+
+export async function sealCard(target: HTMLButtonElement) {
+  const siblings = target.parentElement?.querySelectorAll('button') ?? []
+  for (const card of siblings) card.disabled = true
+  if (!motion()) return
+  const r = target.getBoundingClientRect()
+  const shiftX = (innerWidth - r.width) / 2 - r.left,
+    shiftY = (innerHeight - r.height) / 2 - r.top
+  const layer = document.createElement('div')
+  layer.className = 'ash-layer'
+  document.body.append(layer)
+  target.style.zIndex = '4'
+  for (const card of siblings) {
+    const box = card.getBoundingClientRect()
+    if (card === target) continue
+    card.animate(
+      [
+        { clipPath: 'inset(0)', filter: 'brightness(1)' },
+        { clipPath: 'polygon(0 0,100% 0,100% 100%,0 100%)', filter: 'brightness(1.9) sepia(1)', offset: 0.16 },
+        {
+          clipPath: 'polygon(0 0,100% 0,100% 0,0 0)',
+          transform: 'translateY(-28px) scale(.92)',
+          filter: 'brightness(3) sepia(1)',
+          opacity: 0,
+        },
+      ],
+      { duration: 480, fill: 'forwards' },
+    )
+    for (let i = 0; i < 22; i++) {
+      const spark = document.createElement('i')
+      const y = Math.random()
+      spark.style.left = box.left + box.width * Math.random() + 'px'
+      spark.style.top = box.top + box.height * y + 'px'
+      spark.animate(
+        [
+          { opacity: 0 },
+          { opacity: 1, offset: 0.12 },
+          { opacity: 0, transform: 'translate(' + (Math.random() * 124 - 62) + 'px,-85px) rotate(230deg) scale(.18)' },
+        ],
+        { duration: 350, delay: (1 - y) * 280, fill: 'both' },
+      )
+      layer.append(spark)
+    }
+  }
+  const focal = 'translate(' + shiftX + 'px,' + shiftY + 'px)'
+  const animation = target.animate(
+    [
+      { transform: 'scale(1)' },
+      { transform: focal + ' scale(1.06) rotateX(-3deg)', filter: 'brightness(1.28)', offset: 0.46 },
+      { transform: focal + ' scale(1.07)', offset: 0.77 },
+      { transform: focal + ' scale(.3)', opacity: 0, filter: 'brightness(3.2)' },
+    ],
+    { duration: 710, easing: 'ease-in-out', fill: 'forwards' },
+  )
+  try {
+    await animation.finished
+  } catch {
+  } finally {
+    layer.remove()
+  }
+}
+
+export function gatherFlight(hud: HTMLElement, key: string, label: string, amount: number) {
+  const item = document.createElement('span')
+  item.className = 'fleeting-loot'
+  item.innerHTML = lootIcon(key) + '<b>+' + amount + ' ' + label + '</b>'
+  hud.append(item)
+  if (!motion()) {
+    setTimeout(() => item.remove(), 900)
+    return
+  }
+  // Stock is refreshed just after the work tick, so measure the destination on the next frame.
+  requestAnimationFrame(() => {
+    const bag = hud.querySelector<HTMLElement>('.stock-bag')
+    if (!bag || hud.hidden) {
+      item.remove()
+      return
+    }
+    const r = bag.getBoundingClientRect(),
+      a = item.getBoundingClientRect()
+    const dx = r.x + r.width / 2 - a.x - a.width / 2,
+      dy = r.y + r.height / 2 - a.y - a.height / 2
+    const fx = item.animate(
+      [
+        { opacity: 0, scale: 0.4 },
+        { opacity: 1, scale: 1.12, offset: 0.14 },
+        { opacity: 1, scale: 1, offset: 0.49 },
+        { translate: dx * 0.6 + 40 + 'px ' + dy * 0.7 + 'px', scale: 0.74, offset: 0.8 },
+        { scale: 0.15, translate: dx + 'px ' + dy + 'px' },
+      ],
+      { duration: 1030, easing: 'ease-in-out', fill: 'both' },
+    )
+    fx.onfinish = () => {
+      item.remove()
+      bag.animate([{ scale: 1.45, filter: 'brightness(2)' }, { scale: 1 }], { duration: 390 })
+      hud
+        .querySelector<HTMLElement>('[data-stock="' + key + '"]')
+        ?.animate([{ color: '#fff', scale: 1.55 }, { scale: 1 }], { duration: 460 })
+    }
+  })
+}

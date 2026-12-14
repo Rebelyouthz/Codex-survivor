@@ -1,0 +1,32 @@
+from pathlib import Path
+import base64, re, zipfile, subprocess
+dist=Path('dist')
+html=(dist/'index.html').read_text()
+script=re.search(r'<script type="module"[^>]+src="([^"]+)"[^>]*></script>',html)
+style=re.search(r'<link rel="stylesheet"[^>]+href="([^"]+)"[^>]*>',html)
+js=(dist/script[1]).read_text()
+css=(dist/style[1]).read_text()
+css=re.sub(r'^@import.*?";','',css,count=1)
+assert not css.startswith('@import')
+refs=[]
+for art in (dist/'art').glob('*.webp'):
+  key='--image-'+art.stem
+  refs.append(key+':url(data:image/webp;base64,'+base64.b64encode(art.read_bytes()).decode()+');')
+  css=css.replace('url(../art/'+art.name+')','var('+key+')')
+for font in (dist/'fonts').glob('*.woff2'):
+  css=css.replace('url(../fonts/'+font.name+')','url(data:font/woff2;base64,'+base64.b64encode(font.read_bytes()).decode()+')')
+assert '../fonts/' not in css
+assert '../art/' not in css
+html=html.replace(style[0],'<style>:root{'+''.join(refs)+'}'+css+'</style>')
+html=html.replace(script[0],'<script type="module">'+js.replace('</script','<\\/script')+'</script>')
+logo = base64.b64encode((dist/'meridian.png').read_bytes()).decode()
+html = html.replace('./meridian.png', 'data:image/png;base64,'+logo)
+files=subprocess.check_output(['git','ls-files'],text=True).splitlines()
+with zipfile.ZipFile(dist/'Codex-Survivor.zip','w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+  z.writestr('Codex Survivor/Spela.html',html)
+  z.write('SPELGUIDE.md','Codex Survivor/Spelguide.md')
+  z.write('node_modules/three/LICENSE','Codex Survivor/Three-LICENSE.txt')
+  for path in files:
+    if path.startswith('.'):continue
+    z.write(path,'Codex Survivor/Kallkod/'+path)
+(dist/'.nojekyll').touch()

@@ -89,6 +89,10 @@ export class GameSound {
           this.tone('wave-bass', 180, 32, 0.48, 0.66, 'sine')
           break
         case 'hit':
+          if (event.element === 'ice') this.tone('crystal', 1830, 990, 0.22, 0.115, 'sine')
+          if (event.element === 'fire') this.noise('burn', 420, 0.2, 0.18)
+          if (event.element === 'poison') this.tone('acid', 326, 810, 0.086, 0.14, 'sine')
+          if (event.zone === 'head') this.tone('mark', 1250, 520, 0.135, 0.15, 'triangle')
           this.noise('hit', event.element === 'electric' ? 1750 : 670 + Math.random() * 160, 0.11, 0.4)
           this.tone('body', event.weapon === 'katana' ? 155 : 124, 40, 0.088, 0.36, 'sine')
           this.tone('hit-tone', event.element === 'electric' ? 710 : 107, 48, 0.075, 0.23, 'triangle')
@@ -102,6 +106,10 @@ export class GameSound {
             this.noise('thunder', 1800, 0.27, 0.42)
             this.tone('thunder-low', 78, 28, 0.31, 0.32, 'sine')
           } else if (event.powerId === 'meteor') {
+            if (event.powerPhase === 'cast') {
+              this.tone('falling', 720, 100, 0.32, 0.2, 'triangle')
+              break
+            }
             this.noise('meteor', 560, 0.48, 0.65)
             this.tone('meteor-low', 105, 25, 0.48, 0.55, 'triangle')
           } else if (event.powerId === 'waterfall') this.noise('water', 620, 0.43, 0.34)
@@ -167,6 +175,20 @@ export class GameSound {
       this.tone('log', pitch, pitch * 0.45, 0.195, 0.51, 'triangle')
       this.tone('chips', pitch * 3.1, pitch, 0.13, 0.14, 'sine', 0.06)
     }
+  }
+
+  ui(action: 'tap' | 'node' | 'learn' | 'fit' | 'card') {
+    if (action === 'node') this.tone('node', 493, 740, 0.2, 0.11, 'sine')
+    else if (action === 'fit') {
+      this.noise('socket', 1600, 0.08, 0.23)
+      this.tone('clasp', 205, 51, 0.13, 0.33, 'triangle')
+      this.tone('lock', 880, 659, 0.25, 0.12, 'sine', 0.17)
+    } else if (action === 'learn' || action === 'card') {
+      this.noise('cinders', 2350, 0.38, 0.16)
+      this.tone('seal', 225, 43, 0.38, 0.32, 'triangle')
+      for (const [i, n] of [392, 494, 587, 784].entries())
+        this.tone('unfold' + i, n * 0.97, n, 0.43, 0.12, 'sine', i * 0.085)
+    } else this.tone('tap', 330, 174, 0.067, 0.088, 'triangle')
   }
 
   signal(count: number) {

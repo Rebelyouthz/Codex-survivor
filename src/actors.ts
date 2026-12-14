@@ -1,7 +1,10 @@
+import { addSockets, fit } from './inspect.ts'
+import type { Item } from './progression.ts'
 import * as THREE from 'three'
 import { LivRig } from './livRig.ts'
 import { Foes, ENEMY_KINDS, foeSize, type FallenActor } from './foes.ts'
 import { BladeTrail, crescentGeometry, stainGeometry, sunDiscGeometry } from './impact.ts'
+import { BOSS_FAN } from './combat.ts'
 import type { CombatSim, CombatEvent, Enemy, WeaponId } from './combat.ts'
 
 const TAU = Math.PI * 2
@@ -413,7 +416,15 @@ function buildHero() {
     guns.set(key, { model: gun, action, magazine })
   }
 
-  return { rig, weapon, sword, guns, ...buildRelics(weapon) }
+  const relics = buildRelics(weapon)
+  addSockets(sword, 'katana', 1)
+  addSockets(relics.sun, 'sun', 0.42)
+  addSockets(relics.storm, 'storm', 0.97)
+  for (const [id, g] of guns) addSockets(g.model, id, gunProfiles[id].length, g.magazine)
+  const secondary = guns.get('pistol')!.model.clone()
+  secondary.visible = false
+  rig.left.add(secondary)
+  return { rig, weapon, sword, guns, secondary, ...relics }
 }
 
 function buildPet() {
@@ -610,6 +621,19 @@ export class Actors {
   private nextFallen = 0
   private readonly lineDirection = new THREE.Vector3()
   private nextMark = 0
+  modelFor(id: WeaponId) {
+    return id === 'katana'
+      ? this.hero.sword
+      : id === 'storm'
+        ? this.hero.storm
+        : id === 'sun'
+          ? this.hero.sun
+          : this.hero.guns.get(id)!.model
+  }
+  equipModel(id: WeaponId, item?: Item, rune?: string) {
+    fit(this.modelFor(id), item, rune)
+    if (id === 'pistol') fit(this.hero.secondary, item, rune)
+  }
   private tickBudget = 0
   private readonly matrix = new THREE.Matrix4()
   private readonly modelPosition = new THREE.Vector3()
@@ -626,6 +650,7 @@ export class Actors {
   private recoil = 0
   private reloadDuration = 1
   private hitTilt = 0
+  private readonly dashOrigin = new THREE.Vector2()
   private dash = 0
   private yaw = 0
   private gait = 0
@@ -1254,7 +1279,18 @@ export class Actors {
         this.burst(event, 25, METEOR, 7.6)
         break
       case 'waterfall':
-        this.poolFx('waterfall', event.x, event.y, 0.21, event.dx, event.dy, 0, 0.56, radius, WATER)
+        this.poolFx(
+          'waterfall',
+          event.x,
+          event.y,
+          0.21,
+          event.dx,
+          event.dy,
+          event.halfWidth ?? 1.21,
+          0.47,
+          radius,
+          WATER,
+        )
         this.poolFx('ring', event.x, event.y, 0.18, 0, 0, 0, 0.56, radius, WATER)
         this.burst(event, 16, WATER, 5.7, false, 1.9)
         break
@@ -1316,6 +1352,13 @@ export class Actors {
           this.stabbing = event.message === 'stab' ? 1 : 0
           if (event.weapon !== 'katana') {
             this.fire(event, event.weapon)
+            if (event.weapon === 'pistol' && sim.dualPistols) {
+              const d = gunProfiles.pistol.handZ + gunProfiles.pistol.length - 0.047
+              const x = event.x + d * event.dx - 0.238 * event.dy,
+                y = event.y + d * event.dy + 0.238 * event.dx
+              this.poolFx('muzzle', x, y, 1.3, 0, 0, 1, 0.082, 0.29, elementTint[event.element], false, -0.085)
+              this.burst(event, 3, GOLD, 3.8, false, 0.65, x, y, 1.3)
+            }
           } else {
             this.strike = this.stabbing ? 0 : 1
             this.facingRight = !this.facingRight
@@ -1381,6 +1424,7 @@ export class Actors {
         }
         case 'dash': {
           this.dash = 1
+          this.dashOrigin.set(event.x, event.y)
           this.burst(event, 11, BLUE, 2.2)
           break
         }
@@ -1399,6 +1443,7 @@ export class Actors {
     rig.root.position.set(x, z, y)
     rig.root.rotation.y = this.yaw
     this.heroShadow.position.set(x, 0.018, y)
+    this.hero.secondary.visible = false
     this.hero.weapon.visible = !!weapon
     if (weapon) this.setWeapon(weapon)
     this.tools.visible = false
@@ -1493,6 +1538,27 @@ export class Actors {
     this.dash = Math.max(0, this.dash - dt * 5)
     const stride = this.walk(dt, Math.atan2(player.aimX, player.aimY))
     this.placeHero(player.x, player.y, player.z, weapon)
+    if (this.dash > 0) {
+      const vx = player.x - this.dashOrigin.x,
+        vy = player.y - this.dashOrigin.y
+      const length = Math.max(0.15, Math.hypot(vx, vy))
+      const trail = 1 - this.dash * this.dash
+      this.color.copy(BLUE).multiplyScalar(this.dash * 1.7)
+      for (const side of [-0.24, 0, 0.24]) {
+        const x = player.x + (vy * side) / length,
+          y = player.y - (vx * side) / length
+        this.drawLine(
+          this.dashOrigin.x + vx * trail + (vy * side) / length,
+          this.dashOrigin.y + vy * trail - (vx * side) / length,
+          0.11,
+          x,
+          y,
+          0.36 + side,
+          0.048 + this.dash * 0.036,
+          this.color,
+        )
+      }
+    }
 
     const reload =
       player.reloadTimer > 0
@@ -1511,8 +1577,10 @@ export class Actors {
       stab: sword ? this.stabbing : 0,
       hit: this.hitTilt,
       block: player.blocking,
+      dual: sim.dualPistols,
       stains: this.effects.blood > 0 ? this.bloodSpots : 0,
     })
+    this.hero.secondary.visible = sim.dualPistols && !player.blocking
     this.trail.update(this.hero.rig.right, dt, sword && this.strike > 0.36 && this.strike < 0.9)
     if (weapon === 'sun') {
       const disc = this.hero.disc
@@ -1590,6 +1658,25 @@ export class Actors {
             const edgeY = enemy.y - x * s * enemy.radius
             this.drawLine(edgeX, edgeY, 0.08, edgeX + x * RAM_REACH, edgeY + y * RAM_REACH, 0.08, 0.095, RED)
           }
+        }
+        if (enemy.kind === 'boss' && sim.route && (enemy.chargeX || enemy.chargeY)) {
+          const angle = Math.atan2(enemy.chargeY ?? 0, enemy.chargeX ?? 0)
+          this.color.copy(STORM).multiplyScalar(1.7 - enemy.telegraph)
+          for (const offset of BOSS_FAN) {
+            const dx = Math.cos(angle + offset),
+              dy = Math.sin(angle + offset)
+            this.drawLine(
+              enemy.x + dx * enemy.radius,
+              enemy.y + dy * enemy.radius,
+              0.12,
+              enemy.x + dx * 14,
+              enemy.y + dy * 14,
+              0.12,
+              0.038,
+              this.color,
+            )
+          }
+          continue
         }
         const range = ram
           ? RAM_REACH - radius
@@ -2072,10 +2159,24 @@ export class Actors {
           break
         }
         case 'stain': {
-          const spread = 1 - 0.46 * Math.exp(-19 * (effect.duration - effect.life))
+          // A fast droplet skids along its incoming direction before it spreads.
+          const age = effect.duration - effect.life
+          const glide = 0.019 * Math.exp(-age * 23)
+          const smear = 1 + Math.min(1.8, Math.hypot(effect.dx, effect.dy) * 0.115)
+          const spread = 1 - 0.46 * Math.exp(-19 * age)
           const size = effect.scale * spread * Math.min(1, lifetime * 3)
           this.color.copy(effect.color).multiplyScalar(0.18 + lifetime * 0.39)
-          this.draw(this.stains, effect.x, effect.y, effect.z, size * 0.77, 1, size * 1.48, effect.rotation, this.color)
+          this.draw(
+            this.stains,
+            effect.x + effect.dx * (0.019 - glide),
+            effect.y + effect.dy * (0.019 - glide),
+            effect.z,
+            size * 0.77,
+            1,
+            size * 1.24 * smear,
+            effect.rotation,
+            this.color,
+          )
           break
         }
         case 'ring': {
@@ -2205,26 +2306,35 @@ export class Actors {
           break
         }
         case 'waterfall': {
-          const angle = Math.atan2(effect.dx, effect.dy)
-          const wave = 1 - lifetime
-          this.color.copy(effect.color).multiplyScalar(lifetime * 1.65)
-          this.draw(this.slashes, effect.x, effect.y, 0.32, effect.scale, 1, effect.scale, angle, this.color)
-          const columns = this.effects.density < 0.8 ? 4 : 7
+          const wave = 1 - lifetime * lifetime
+          const width = effect.dz
+          const front = effect.scale * wave
+          const columns = this.effects.density < 0.8 ? 6 : 11
+          const x = effect.x + effect.dx * front,
+            y = effect.y + effect.dy * front
+          this.color.copy(WATER).multiplyScalar(Math.min(1.7, lifetime * 4))
+          this.drawLine(
+            x - effect.dy * width,
+            y + effect.dx * width,
+            0.25,
+            x + effect.dy * width,
+            y - effect.dx * width,
+            0.25,
+            0.19,
+            this.color,
+          )
           for (let column = 0; column < columns; column++) {
-            const across = (column / (columns - 1) - 0.5) * effect.scale * 1.42
-            const x = effect.x + Math.cos(angle) * across + effect.dx * wave * 1.1
-            const y = effect.y - Math.sin(angle) * across + effect.dy * wave * 1.1
-            const peak = (0.45 + Math.sin((column + 1) * 1.4) * 0.16) * effect.scale * lifetime
-            this.drawLine(
-              x - effect.dx * 0.4,
-              y - effect.dy * 0.4,
-              peak + 0.12,
-              x,
-              y,
-              effect.z,
-              0.085 + lifetime * 0.11,
-              this.color,
-            )
+            const along = (column / (columns - 1) - 0.5) * 2
+            const crest = (1 - along * along) * 0.68 + 0.21 * Math.sin(column * 2.5 + wave * 4.7)
+            const a = x + effect.dy * width * along,
+              b = y - effect.dx * width * along
+            const peak = (0.62 + crest) * Math.sin(Math.PI * (0.2 + 0.8 * wave)) + 0.13
+            const tail = Math.min(front, 1.8 + crest)
+            const tx = a - effect.dx * tail,
+              ty = b - effect.dy * tail
+            this.drawLine(tx, ty, 0.18, a, b, peak, ((0.1 + 0.2 * lifetime) * width) / 1.6, this.color)
+            this.drawLine(a, b, peak, a + effect.dx * 0.26, b + effect.dy * 0.26, peak * 0.88, 0.09 * lifetime, WHITE)
+            this.drawLine(tx, ty, 0.095, a, b, 0.095, 0.07 * lifetime, this.color)
           }
           break
         }

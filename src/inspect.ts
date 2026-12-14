@@ -1,0 +1,248 @@
+import * as THREE from 'three'
+import type { Item } from './progression.ts'
+import type { WeaponId } from './combat.ts'
+
+// Both the held model and its inspection copy use these same decorative sockets.
+const box = new THREE.BoxGeometry()
+const prism = new THREE.OctahedronGeometry()
+const tube = new THREE.CylinderGeometry(0.5, 0.5, 1, 12).rotateX(Math.PI / 2)
+const dark = new THREE.MeshStandardMaterial({ color: 0x283641, metalness: 0.48, roughness: 0.5 })
+const gold = new THREE.MeshStandardMaterial({ color: 0xd9a355, metalness: 0.5, roughness: 0.31 })
+const jade = new THREE.MeshBasicMaterial({ color: 0x61fee1 })
+const ruby = new THREE.MeshBasicMaterial({ color: 0xff7442 })
+const frost = new THREE.MeshBasicMaterial({ color: 0x84cdff })
+export function addSockets(root: THREE.Object3D, id: WeaponId, length: number, magazine?: THREE.Object3D) {
+  function socket(name: string, parent = root) {
+    const g = new THREE.Group()
+    g.name = 'fitting-' + name
+    g.visible = false
+    parent.add(g)
+    return g
+  }
+  function piece(
+    parent: THREE.Object3D,
+    geo: THREE.BufferGeometry,
+    material: THREE.Material,
+    x: number,
+    y: number,
+    z: number,
+    a: number,
+    b: number,
+    c: number,
+  ) {
+    const m = new THREE.Mesh(geo, material)
+    m.position.set(x, y, z)
+    m.scale.set(a, b, c)
+    parent.add(m)
+    return m
+  }
+  const blade = id === 'katana',
+    disc = id === 'sun',
+    rod = id === 'storm'
+  const model = blade ? new THREE.Group() : root
+  if (blade) {
+    model.rotation.x = -Math.PI / 2
+    root.add(model)
+  }
+  if (blade || disc || rod) {
+    const band = socket('wrap', model)
+    for (let n = 0; n < 6; n++)
+      piece(band, tube, n % 2 ? gold : dark, 0, 0, (disc ? 0.01 : -0.14) + n * 0.047, 0.116, 0.116, 0.043).rotation.x =
+        0.18
+    if (!rod) {
+      const edge = socket('edge', model),
+        guard = socket('guard', model)
+      piece(guard, box, gold, 0, 0, 0.24, 0.42, 0.09, 0.08)
+      for (const sign of [-1, 1]) piece(guard, prism, jade, sign * 0.205, 0, 0.24, 0.049, 0.05, 0.077)
+      if (blade) {
+        piece(edge, box, jade, -0.034, 0, 0.78, 0.024, 0.036, 0.96)
+        const sheath = socket('sheath', model)
+        piece(sheath, tube, dark, 0.161, -0.08, 0.64, 0.091, 0.092, 1.14)
+        for (const z of [0.12, 0.21, 1.17]) piece(sheath, tube, gold, 0.161, -0.08, z, 0.103, 0.106, 0.043)
+      } else {
+        for (let j = 0; j < 8; j++)
+          piece(
+            edge,
+            prism,
+            jade,
+            Math.sin((j * Math.PI) / 4) * 0.4,
+            0.11,
+            0.37 + 0.4 * Math.cos((j * Math.PI) / 4),
+            0.065,
+            0.044,
+            0.065,
+          )
+      }
+    }
+  }
+  if (!blade && !disc) {
+    const mag = socket('magazine', magazine ?? root)
+    const pos = id === 'pistol' ? 0.024 : 0.185
+    piece(mag, box, dark, 0, -0.209, pos, 0.115, 0.245, 0.117)
+    piece(mag, box, gold, 0, -0.335, pos, 0.135, 0.043, 0.15)
+    for (let j = 0; j < 3; j++) piece(mag, box, jade, 0, -0.208 - j * 0.037, pos, 0.119, 0.012, 0.054)
+    const sight = socket('sight')
+    piece(sight, box, dark, 0, 0.173, length * 0.25, 0.083, 0.112, 0.104)
+    piece(sight, tube, dark, 0, 0.257, length * 0.25, 0.118, 0.123, 0.22)
+    for (const sign of [-1, 1]) piece(sight, tube, gold, 0, 0.257, length * 0.25 + sign * 0.093, 0.129, 0.132, 0.029)
+    piece(sight, tube, jade, 0, 0.257, length * 0.25, 0.09, 0.09, 0.228)
+    const barrel = socket('barrel')
+    piece(barrel, tube, gold, 0, 0.088, length * 0.83, 0.143, 0.143, length * 0.37)
+    for (let j = 0; j < 3; j++) piece(barrel, tube, dark, 0, 0.088, length * (0.76 + 0.088 * j), 0.157, 0.157, 0.021)
+    const muzzle = socket('muzzle')
+    const h = rod ? 0 : 0.088
+    piece(muzzle, tube, dark, 0, h, length + 0.096, 0.158, 0.158, 0.24)
+    for (let i = 0; i < 4; i++)
+      piece(muzzle, tube, i === 3 ? jade : gold, 0, h, length + 0.01 + i * 0.062, 0.167, 0.167, 0.015)
+  }
+  for (const color of ['ice', 'fire']) {
+    const rune = socket(color, model)
+    for (const side of [-1, 1])
+      piece(
+        rune,
+        prism,
+        color === 'ice' ? frost : ruby,
+        side * 0.08,
+        blade ? 0 : 0.093,
+        blade ? 0.27 : 0.074,
+        0.053,
+        0.08,
+        0.063,
+      )
+  }
+}
+export function fit(root: THREE.Object3D, item?: Item, rune?: string) {
+  root.traverse((m) => {
+    if (!m.name.startsWith('fitting-')) return
+    const key = m.name.substring(8)
+    m.visible =
+      key === 'fire'
+        ? rune === 'ember-rune'
+        : key === 'ice'
+          ? rune === 'frost-rune'
+          : !!item?.mods[key as keyof Item['mods']]
+  })
+}
+
+// Render into the existing WebGL buffer before the game clears it for the next frame.
+// The inspection panel never opens a second WebGL context on mobile.
+export class Inspection {
+  private scene = new THREE.Scene()
+  private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 30)
+  private pivot = new THREE.Group()
+  private canvas?: HTMLCanvasElement
+  private ctx?: CanvasRenderingContext2D | null
+  private angle = 0
+  private pitch = 0.1
+  private zoom = 1
+  private lastId = ''
+  private lastTime = 0
+  private start = 0
+  private extent = 1
+  private width = 1
+  private sockets: THREE.Object3D[] = []
+  private lamp = new THREE.DirectionalLight(0xffe6bf, 4)
+  constructor() {
+    const rim = new THREE.DirectionalLight(0x67eefc, 3.8)
+    rim.position.set(1, 2, -3)
+    this.scene.background = new THREE.Color(0x07121a)
+    this.scene.add(this.pivot, new THREE.HemisphereLight(0xfaffff, 0x656e83, 1.6), this.lamp, rim)
+    this.camera.position.z = 5
+  }
+  set(canvas: HTMLCanvasElement, model: THREE.Object3D, item: Item, rune?: string) {
+    this.canvas = canvas
+    this.ctx = canvas.getContext('2d', { alpha: false })
+    this.start = performance.now()
+    this.pivot.clear()
+    if (item.id !== this.lastId) {
+      this.angle = 0
+      this.pitch = item.kind === 'sun' || item.kind === 'storm' ? 0.95 : 0.2
+      this.zoom = 1
+    }
+    this.lastId = item.id
+    const clone = model.clone()
+    clone.visible = true
+    fit(clone, item, rune)
+    const turn = new THREE.Group()
+    turn.rotation.y = Math.PI / 2
+    turn.add(clone)
+    turn.updateMatrixWorld(true)
+    const bounds = new THREE.Box3()
+    this.sockets = []
+    turn.traverseVisible((node) => {
+      if (node.name.startsWith('fitting-')) this.sockets.push(node)
+      if (node instanceof THREE.Mesh) {
+        if (!node.geometry.boundingBox) node.geometry.computeBoundingBox()
+        bounds.union(node.geometry.boundingBox.clone().applyMatrix4(node.matrixWorld))
+      }
+    })
+    turn.position.copy(bounds.getCenter(new THREE.Vector3())).negate()
+    const size = bounds.getSize(new THREE.Vector3())
+    this.extent = Math.max(0.15, size.y / 2, size.z * 0.23)
+    this.width = size.x / 2
+    this.pivot.add(turn)
+    let x = 0,
+      y = 0
+    canvas.onpointerdown = (e) => {
+      canvas.setPointerCapture(e.pointerId)
+      x = e.clientX
+      y = e.clientY
+    }
+    canvas.onpointermove = (e) => {
+      if (!canvas.hasPointerCapture(e.pointerId)) return
+      this.angle += (e.clientX - x) * 0.018
+      this.pitch += (e.clientY - y) * 0.014
+      x = e.clientX
+      y = e.clientY
+    }
+    canvas.ondblclick = () => {
+      this.angle = 0
+      this.pitch = 0.17
+      this.zoom = 1
+    }
+    const parent = canvas.parentElement!
+    for (const b of parent.querySelectorAll<HTMLButtonElement>('[data-magnify]'))
+      b.onclick = () => {
+        this.zoom = THREE.MathUtils.clamp(this.zoom * Number(b.dataset.magnify), 0.6, 2.4)
+      }
+  }
+  render(renderer: THREE.WebGLRenderer, now: number) {
+    const c = this.canvas
+    if (!c || !this.ctx || !c.isConnected || !c.clientWidth || now - this.lastTime < 33) return
+    this.lastTime = now
+    const scale = renderer.getPixelRatio()
+    const w = Math.min(680, renderer.domElement.width, Math.ceil(c.clientWidth * 1.6))
+    const h = Math.min(renderer.domElement.height, Math.floor((w * c.clientHeight) / c.clientWidth))
+    if (h < 1) return
+    if (c.width !== w || c.height !== h) {
+      c.width = w
+      c.height = h
+    }
+    const aspect = w / h
+    const top = (Math.max(this.extent, this.width / aspect) * 1.32) / this.zoom
+    Object.assign(this.camera, { left: -top * aspect, right: top * aspect, top, bottom: -top })
+    this.camera.updateProjectionMatrix()
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const t = reduced ? 1 : THREE.MathUtils.clamp((performance.now() - this.start) / 560, 0, 1)
+    const glide = (1 - t) ** 3
+    this.pivot.rotation.set(
+      this.pitch,
+      this.angle + 0.3 * glide + (reduced ? 0 : 0.16 * Math.sin(now * 0.001)),
+      0.08,
+      'YXZ',
+    )
+    for (const s of this.sockets) {
+      const key = s.name.slice(8)
+      s.position.set(
+        0,
+        glide * (key === 'magazine' ? -0.47 : key === 'sight' ? 0.51 : 0.23),
+        glide * (key === 'muzzle' ? 0.55 : 0.085),
+      )
+    }
+    this.lamp.position.set(-1 + glide * 6, 2, 2)
+    renderer.setViewport(0, 0, w / scale, h / scale)
+    renderer.render(this.scene, this.camera)
+    this.ctx.drawImage(renderer.domElement, 0, renderer.domElement.height - h, w, h, 0, 0, w, h)
+    renderer.setViewport(0, 0, renderer.domElement.width / scale, renderer.domElement.height / scale)
+  }
+}

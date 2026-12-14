@@ -1,3 +1,8 @@
+import { weapons, weaponBonuses } from './equipment.ts'
+import { WEAPON_SPECS } from './combat.ts'
+import { letters, nextLetter } from './letters.ts'
+import { openTree } from './constellation.ts'
+import { CIRCUITS, tuneCosts } from './talents.ts'
 import { lootIcon } from './rewards.ts'
 import { contracts, BUILDINGS, IMPLANTS, ITEMS, RARITIES, SHOP_OFFERS, SKILLS } from './progression.ts'
 import type { Progression, ProgressionState } from './progression.ts'
@@ -10,12 +15,12 @@ const TAB_LABELS = {
   character: 'Liv',
   pets: 'Följeslagare',
   journal: 'Journal',
+  circuits: 'Kraftmoddar',
 }
 
 type Tab = keyof typeof TAB_LABELS
 type Building = keyof typeof BUILDINGS
 type ItemKind = keyof typeof ITEMS
-type Skill = keyof typeof SKILLS
 type Resource = keyof Progression['state']['resources']
 
 const RESOURCES: Record<Resource, string> = {
@@ -38,17 +43,6 @@ const BUILDING_DESCRIPTION: Record<Building, string> = {
   ripperdoc: 'Förbered Liv för svårare expeditioner med teknologi.',
 }
 
-const SKILL_DESCRIPTION: Record<Skill, string> = {
-  dash: 'Dashens räckvidd ökar med 22 % av grundvärdet.',
-  counter: 'Tajmad kontring ger 2,45× skada i stället för 1,65×.',
-  'dual-wield': 'Avfyra båda pistolerna vid samma attack.',
-  finisher: 'Lås upp katanans luftavslut redan vid specialnivå två.',
-  afterimage: 'Korta dashens återhämtning med 0,14 sekunder.',
-  siphon: 'Var sjätte besegrad fiende läker 3 liv.',
-  surge: 'Varje besegrad fiende laddar specialen med 0,35 extra.',
-  harvest: 'Varje erfarenhetskristall ger 1 extra XP.',
-}
-
 const ATTRIBUTE_LABELS = {
   strength: 'Styrka',
   agility: 'Smidighet',
@@ -68,6 +62,7 @@ const TAB_ART: Record<Tab, string> = {
   character: 'attribute',
   pets: 'mossling',
   journal: 'questboard',
+  circuits: 'meteor',
 }
 const MISSION_ART: Record<keyof typeof contracts, string> = {
   mastery: 'skill',
@@ -223,6 +218,8 @@ function choice(key: string, label: string, selected: boolean | undefined, activ
 }
 
 export class HideoutPanel {
+  inspect?: (canvas: HTMLCanvasElement, item: InventoryItem, rune?: string) => void
+  letter?: (index: number) => void
   private root: HTMLElement
   private progression: Progression
   private onChange?: (before?: ProgressionState) => void
@@ -252,7 +249,7 @@ export class HideoutPanel {
   private tabs(): Tab[] {
     const tabs: Record<Building, Tab[]> = {
       hearth: ['journal', 'character', 'build', 'arsenal'],
-      questboard: ['journal', 'build'],
+      questboard: ['journal', 'circuits', 'build'],
       home: ['character', 'arsenal'],
       hatchery: ['pets'],
       forge: ['forge', 'arsenal'],
@@ -313,6 +310,7 @@ export class HideoutPanel {
       character: () => this.renderCharacter(),
       pets: () => this.renderPets(),
       journal: () => this.renderJournal(),
+      circuits: () => this.renderCircuits(),
     }
     const toolbar = element('div', 'hideout-toolbar')
     toolbar.append(navigation, status)
@@ -455,45 +453,7 @@ export class HideoutPanel {
       attributes.append(item.view)
     }
     stats.append(attributes)
-    const tree = section('Färdighetsträd', `${hero.skillPoints} färdighetspoäng`, 'skill')
-    const branches: Skill[][] = [
-      ['dash', 'dual-wield', 'afterimage', 'surge'],
-      ['counter', 'finisher', 'siphon', 'harvest'],
-    ]
-    for (const branch of branches) {
-      tree.append(
-        element(
-          'h4',
-          'branch-title',
-          branch[0] === 'dash' ? '01  /  Rörlighet & laddning' : '02  /  Kontring & överlevnad',
-        ),
-      )
-      for (const id of branch) {
-        const skill = SKILLS[id]
-        const known = hero.skills.includes(id)
-        const missing = skill.requires.filter((required) => !hero.skills.includes(required))
-        const notes = missing.length ? ` · Först ${missing.map((required) => SKILLS[required].label).join(', ')}` : ''
-        const item = row(
-          skill.label,
-          known ? '✓ ' + SKILL_DESCRIPTION[id] : `${SKILL_DESCRIPTION[id]} · ${skill.cost} poäng${notes}`,
-          id,
-          known ? 'done' : missing.length || hero.skillPoints < skill.cost ? 'locked' : 'ready',
-        )
-        if (!known)
-          item.actions.append(
-            this.action(
-              `skill-${id}`,
-              'Lär dig',
-              () => this.progression.learnSkill(id),
-              hero.skillPoints < skill.cost || !!missing.length,
-              `${skill.label} upplåst.`,
-            ),
-          )
-        item.view.dataset.depth = String(skill.requires.length)
-        tree.append(item.view)
-      }
-    }
-    view.append(stats, tree)
+    view.append(this.talentBanner(), stats)
     const rarity = RARITIES.indexOf(hero.rarity) + 1
     if (rarity < RARITIES.length) {
       const essence = rarity * 4
@@ -548,9 +508,90 @@ export class HideoutPanel {
     return view
   }
 
+  private talentBanner() {
+    const game = this.progression
+    const { echoes, hero } = game.state
+    const wrap = element('section', 'talent-banner')
+    const open = choice('talents', '', undefined, () =>
+      openTree(game, (old) => {
+        this.render()
+        this.onChange?.(old)
+      }),
+    )
+    open.innerHTML =
+      lootIcon('skill') +
+      '<span><small>FÄRDIGHETSTRÄD · ' +
+      hero.skills.length +
+      ' / 24</small><strong>Minnesväven</strong></span><b>' +
+      hero.skillPoints +
+      ' FP ›</b>'
+    wrap.append(open)
+    const training = element('div', 'training')
+    const line = element('div')
+    line.innerHTML =
+      lootIcon('echoes') +
+      '<b>' +
+      echoes +
+      (echoes === 1 ? ' dödseko' : ' dödsekon') +
+      '</b> · Växla ett eko vid härden'
+    training.append(line)
+    if (this.station === 'hearth')
+      training.append(
+        this.action(
+          'train-skill',
+          '+1 färdighetspoäng',
+          () => game.train('skill'),
+          !echoes || hero.skills.length >= Object.keys(SKILLS).length,
+        ),
+        this.action('train-attribute', '+2 attributpoäng', () => game.train('attribute'), !echoes),
+      )
+    wrap.append(training)
+    return wrap
+  }
+
+  private renderCircuits() {
+    const view = section(
+      'Kraftmoddar',
+      'Båda förbättringarna kan monteras samtidigt. De följer med mellan försök och används när kraften aktiveras.',
+      'nova',
+    )
+    const state = this.progression.state
+    for (const id of keys(CIRCUITS)) {
+      const [name, ...mods] = CIRCUITS[id]
+      const mask = state.tuning[id] ?? 0
+      const panel = element('article', 'circuit-card')
+      const head = element('div')
+      head.innerHTML = lootIcon(id) + '<strong>' + name + '</strong><b>' + ((mask & 1) + (mask >> 1)) + ' / 2</b>'
+      panel.append(head)
+      if ((id === 'nova' || id === 'rift') && !state.research.some((x) => x.id === id))
+        panel.append(
+          element('p', 'hideout-muted', 'Avkoda kortet i journalens signalarkiv för att få det under en expedition.'),
+        )
+      for (const i of [0, 1] as const) {
+        const row = element('div')
+        const done = !!(mask & (1 << i))
+        const desc = element('span', '', mods[i])
+        if (!done) desc.append(this.amounts(tuneCosts[i]))
+        row.append(
+          desc,
+          this.action(
+            'tune-' + id + '-' + i,
+            done ? '✓ Aktiv' : 'Montera',
+            () => this.progression.tune(id, i),
+            done || !this.canPay(tuneCosts[i]),
+            'Permanent kraftmodd monterad.',
+          ),
+        )
+        panel.append(row)
+      }
+      view.append(panel)
+    }
+    return view
+  }
   private renderJournal() {
     const stats = this.progression.state.stats
     const view = section('Uppdrag', 'Fynd och profilpoäng följer med till nästa expedition.')
+    if (this.station === 'hearth') view.prepend(this.talentBanner())
     const boost = this.progression.bonuses()
     view.append(
       row(
@@ -566,6 +607,19 @@ export class HideoutPanel {
       ).view,
     )
     const state = this.progression.state
+    const current = nextLetter(state)
+    if (current !== -1) {
+      const letter = letters[current]
+      const ready = this.progression.buildInfo(letter.building).completed
+      const story = row(
+        letter.title,
+        'Brev ' + (current + 1) + ' / 3 · ' + (ready ? 'Välj ett svar och få en permanent bonus' : letter.gate),
+        'fragments',
+        ready ? 'ready' : 'locked',
+      )
+      if (ready) story.actions.append(choice('letter', 'Öppna', undefined, () => this.letter?.(current)))
+      view.append(story.view)
+    }
     const order: (keyof typeof contracts)[] = [
       'hearth',
       'merchant',
@@ -718,7 +772,29 @@ export class HideoutPanel {
     }
     const view = element('div')
     const forge = this.station === 'forge' && this.progression.buildInfo('forge').completed
-    view.append(this.renderEquipment(), this.renderInventory(forge))
+    view.append(this.renderEquipment())
+    const state = this.progression.state
+    if (state.hero.skills.includes('harness')) {
+      const extra = section(
+        'Reservhölster',
+        'Välj en extra ritning att ta med ut. Reserven använder grundvärden.',
+        'harness',
+      )
+      const primary = state.inventory.items.find((i) => i.id === state.inventory.equipped.ranged)?.kind ?? 'pistol'
+      const options = state.blueprints.filter((k) => k !== primary)
+      for (const k of options) {
+        const chosen = k === state.reserveWeapon
+        const button = choice('reserve-' + k, ITEMS[k].label + (chosen ? ' ✓' : ''), chosen, () => {
+          this.progression.reserve(chosen ? undefined : k)
+          this.render()
+        })
+        button.prepend(art(k, 'hideout-emblem'))
+        extra.append(button)
+      }
+      if (!options.length) extra.append(element('p', 'hideout-muted', 'Smid ett till distansvapen i smedjan.'))
+      view.append(extra)
+    }
+    view.append(this.renderInventory(forge))
     return view
   }
 
@@ -1045,6 +1121,43 @@ export class HideoutPanel {
         }
       }
       view.append(details.view)
+      if (slot === 'ranged' || slot === 'melee') {
+        const deck = element('section', 'inspect-deck')
+        const amount = Object.keys(selected.mods).length + Number(!!selected.runeId)
+        deck.innerHTML =
+          '<header><b>3D / ' +
+          ITEMS[selected.kind].label +
+          '</b><span>' +
+          amount +
+          ' av ' +
+          ((ITEMS[selected.kind].mods?.length ?? 0) + 1) +
+          ' platser</span></header><canvas aria-label="Rotera föremålet med fingret"></canvas><div><button data-magnify=".8" aria-label="Zooma ut">−</button><small>Dra för att rotera</small><button data-magnify="1.25" aria-label="Zooma in">+</button></div>'
+        const stat = weaponBonuses(items, selected)
+        const spec = WEAPON_SPECS[weapons[selected.kind]]
+        const values = [
+          [
+            'Skada',
+            (spec.pellets > 1 ? spec.pellets + ' × ' : '') +
+              (spec.damage * stat.damage).toLocaleString('sv-SE', { maximumFractionDigits: 1 }),
+            stat.damage > 1,
+          ],
+          [
+            'Intervall',
+            (spec.cadence / stat.speed).toLocaleString('sv-SE', { maximumFractionDigits: 3 }) + ' s',
+            stat.speed > 1,
+          ],
+          ...(spec.magazine
+            ? [['Kapacitet', spec.magazine + stat.magazine, stat.magazine > 0]]
+            : [['Skydd', selected.mods.guard ? '+10 liv' : '–', !!selected.mods.guard]]),
+        ]
+        const strip = element('section', 'inspect-stats')
+        strip.innerHTML = values
+          .map(([k, v, up]) => '<span>' + k + '<b class="' + (up ? 'improved' : '') + '">' + v + '</b></span>')
+          .join('')
+        deck.append(strip, element('p', 'inspect-foot', 'Vapnets värden med delar, före hjältebonusar och kort.'))
+        view.append(deck)
+        this.inspect?.(deck.querySelector('canvas')!, selected, items.find((i) => i.id === selected.runeId)?.kind)
+      }
       if (forge) view.append(this.renderItemActions(selected, active))
     }
     return view

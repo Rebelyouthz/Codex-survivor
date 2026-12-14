@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180" fill="none">
+  <defs>
+    <linearGradient id="g" x2="0.24" y2="1">
+      <stop stop-color="#fff5c3"/><stop offset=".42" stop-color="#ffc460"/>
+      <stop offset=".62" stop-color="#ae6832"/><stop offset="1" stop-color="#ffe4a0"/>
+    </linearGradient>
+    <radialGradient id="b"><stop stop-color="#20747d"/><stop offset=".65" stop-color="#0e3036"/><stop offset="1" stop-color="#06121b"/></radialGradient>
+    <g id="quarter" stroke="#99dfcf" stroke-width="1.8">
+      <path d="M90 14v20m63 56h14"/><path d="M99 18l-1 6m10-4-1.6 6m11-2-2.5 6m10-2-3 5m10-1-3.5 5m10 3-4 4"/>
+    </g>
+  </defs>
+  <rect width="180" height="180" fill="url(#b)"/>
+  <g stroke="url(#g)">
+    <circle cx="90" cy="90" r="79" stroke-width="2"/>
+    <circle cx="90" cy="90" r="64" stroke-width="5" stroke-dasharray="82.53 18" stroke-dashoffset="-9"/>
+    <path d="M34 34l112 112M34 146L146 34" stroke-width="2"/>
+  </g>
+  <use href="#quarter"/><use href="#quarter" transform="rotate(90 90 90)"/>
+  <use href="#quarter" transform="rotate(180 90 90)"/><use href="#quarter" transform="rotate(270 90 90)"/>
+  <path d="M90 9L111 69L159 90L111 111L90 171L69 111L21 90L69 69Z" fill="#061c22" stroke="url(#g)" stroke-width="6"/>
+  <path d="M90 31V90L75 73ZM137 90H90L108 76ZM90 149V90L105 107ZM43 90H90L72 104Z" fill="url(#g)"/>
+  <path d="M90 63L111 90L90 117L69 90Z" fill="#2fe4cd" stroke="#071a22" stroke-width="5"/>
+  <path d="M90 68L106 90H90Z" fill="#fff"/><path d="M90 112L74 90H90Z" fill="#087280"/>
+</svg>

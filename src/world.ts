@@ -457,6 +457,7 @@ export class World {
     if (name === 'salisbury' || name === 'hideout') this.forest(theme, random, name === 'hideout')
     this.groundCover(theme, random, name === 'salisbury' || name === 'hideout')
     this.air(theme, random)
+    if (site === 'salisbury') this.rain(random)
     this.setupDebris()
   }
 
@@ -500,6 +501,9 @@ export class World {
     const delta = Math.min(0.06, Math.max(0, seconds - this.time))
     this.time = seconds
     this.wind.value = seconds
+    if (this.biome === 'salisbury' && this.sunlight) {
+      this.sunlight.intensity = 2.06 - 0.24 * Math.sin(seconds * 0.115) - 0.08 * Math.sin(seconds * 0.32)
+    }
     this.hero.set(hero?.x ?? 1000, hero?.y ?? 1000)
     this.camp?.animate(seconds, hero)
     this.landmark?.animate(seconds)
@@ -1560,6 +1564,11 @@ export class World {
           float glint = pow(max(0.0, ripples * 0.5 + 0.5), 4.0) * (0.14 + 0.36 * fall);
           float edge = smoothstep(0.0, 0.16, uv.x) * (1.0 - smoothstep(0.86, 1.0, uv.x));
           vec3 water = mix(vec3(0.065, 0.30, 0.29), vec3(0.55, 0.85, 0.78), fall * 0.56 + glint + strands * 0.057);
+          // A painted sky reflection sheared by the two surface waves.
+          float offset = ripples*.016 + strands*.008;
+          float cloud = smoothstep(.34,.78,uv.y + offset + .11*sin(uv.x*21.+time*.13));
+          float reflection = 1. - smoothstep(.015,.17,abs(uv.x-.52+offset*2.7));
+          water += (1.0-fall)*(cloud*vec3(.06,.13,.17) + vec3(.34,.29,.15)*reflection*(.08+glint*4.4));
           gl_FragColor = vec4(water, (0.68 + glint * 0.18) * edge);
         }`,
       transparent: true,
@@ -1588,6 +1597,61 @@ export class World {
     this.root.add(this.campStructures, this.camp)
     this.lamp(0xffaf55, 17, 7, TRADE_POST.x - 0.6, 2.24, TRADE_POST.y + 0.42)
     this.lamp(0xffb94d, 22, 7.3, -10.86, 1.86, -4.06)
+  }
+
+  // Fixed world-space impact points, wrapped around Liv, with one draw call for
+  // both the rain streaks and the widening ripples on impact.
+  private rain(random: () => number) {
+    const positions: number[] = [],
+      segments: number[] = []
+    for (let i = 0; i < 265; i++) {
+      const x = random() * 26,
+        z = random() * 26,
+        seed = random()
+      positions.push(x, seed, z, x, seed, z)
+      segments.push(-2, -1)
+      if (i % 3 === 0)
+        for (let j = 0; j < 9; j++) {
+          positions.push(x, seed, z, x, seed, z)
+          segments.push(j, j + 1)
+        }
+    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    geo.setAttribute('segment', new THREE.Float32BufferAttribute(segments, 1))
+    const material = new THREE.ShaderMaterial({
+      uniforms: { time: this.wind, center: { value: this.hero } },
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `
+      attribute float segment;
+      uniform float time;
+      uniform vec2 center;
+      varying float wet;
+      void main(){
+        float phase = fract(position.y + time*(1.15 + .35*position.y));
+        vec2 p = mod(position.xz-center+13.,26.) - 13.;
+        float strength = .55+.31*sin(.115*time)+.1*sin(.32*time);
+        wet=(1.-smoothstep(10.,13.,max(abs(p.x),abs(p.y))))*strength;
+        float height=.061;
+        if(segment<0.){
+          float h = max(0.,(.77-phase)*9.);
+          wet *= .43*smoothstep(0.,.07,phase)*smoothstep(0.,.12,h);
+          height+=h+(segment+2.)*.38;
+          p -= vec2(.15+.08*sin(.81*time),.09)*height;
+        }else{
+          float age=(phase-.77)/.23;
+          wet*=.48*step(0.,age)*(1.-age);
+          p+=vec2(cos(.698132*segment),sin(.698132*segment))*max(0.,age)*.25;
+        }
+        p+=center;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p.x,height,p.y,1.);
+      }`,
+      fragmentShader: `varying float wet;void main(){gl_FragColor=vec4(.71,.91,1.,wet);}`,
+    })
+    const lines = new THREE.LineSegments(geo, material)
+    lines.frustumCulled = false
+    this.root.add(lines)
   }
 
   private air(theme: Theme, random: () => number) {

@@ -1,4 +1,4 @@
-export type Reward = { key: string; label: string; amount: number; rarity?: string }
+export type Reward = { detail?: string; key: string; label: string; amount: number; rarity?: string }
 
 type Cue = 'drop' | 'slam' | 'fly' | 'store' | 'finish'
 
@@ -480,6 +480,28 @@ const modArt = {
 }
 
 const heroArt = {
+  echoes:
+    radial(3, paint('b07aff', 'M28 0 39 15 32 22 24 11Z')) + gem(32, 32, 20, '523699', '9dcfff', 'ebfaff') + shine,
+  keen: crest('9b3525', 'ffac66', 'M18 45 38 14 48 10 43 23 25 43 23 49Z'),
+  reachblade: crest('ac5029', 'ffd384', 'M12 41Q17 5 51 18Q27 18 20 43ZM25 47Q28 23 46 23Q32 29 32 45Z'),
+  crescendo: crest('97375f', 'ff8077', 'M16 20 26 36 23 46 13 32ZM27 10 37 29 32 42 27 30ZM48 20 38 36 41 46 51 32Z'),
+  slip: crest('0b7b76', '50efbd', 'M31 13 20 31 30 47 12 32ZM33 13 44 31 34 47 52 32ZM32 21 38 32 32 40 26 32Z'),
+  wake: crest(
+    '146882',
+    '69ebce',
+    'M12 30 27 24 32 12 37 24 52 30 37 34 32 48 27 34ZM14 17 23 22 17 24ZM47 43 40 38 46 36Z',
+  ),
+  brace: shield + paint('fff7ce', 'M20 21H44V27H35V40H29V27H20Z'),
+  mirror: crest('2873a4', '8cd9ff', 'M12 29 32 10 52 29 32 48ZM22 29 32 39 42 29 32 19ZM28 29 32 24 36 29 32 34Z'),
+  shelter: crest('3a54b7', '9bd7ff', 'M32 46Q2 26 20 19Q28 16 32 25Q42 10 49 24Q53 32 32 46Z'),
+  gather: crest('44762b', 'c5ed76', 'M16 17H25V33C25 43 39 43 39 33V17H48V34Q34 59 16 34ZM28 15H36L32 27Z'),
+  remedy: crest('39704f', '9fed93', 'M27 13H37V25H49V35H37V47H27V35H15V25H27Z'),
+  quick: crest('a55721', 'f9c862', 'M45 17Q21 5 15 29Q15 45 31 46L28 38Q14 23 32 20L30 26 50 24ZM33 31 50 28 40 44Z'),
+  harness: crest('814530', 'ffc05b', 'M16 14H29V36L21 48 16 35ZM35 14H48V35L43 48 35 36Z'),
+  pulse: crest('684db0', 'bd97ff', 'M10 31H20L26 17 33 32 40 12 45 31H54V35H41L40 28 33 46 26 29 23 35H10Z'),
+  aurora: crest('7c3ba4', 'edabfc', 'M12 22 21 32 32 13 41 32 52 22 43 42H21ZM24 46H40V48H24Z'),
+  fuse: crest('5c3089', 'cc86ff', 'M31 10 35 22 49 14 42 27 53 33 38 35 32 50 27 36 12 40 22 27 18 16 29 22Z'),
+  ignition: crest('8f4382', 'ffafd1', 'M19 38Q12 26 42 12L33 27 50 19 39 35Q33 49 19 38ZM22 34 27 37 33 31 27 28Z'),
   reach: radial(4, paint('39dcb4', 'M32 1 43 14 32 10 21 14Z')) + gem(32, 32, 17, '255782', '4ac6df', 'eefdfb') + shine,
   resonance:
     disc('6437b6', 25) +
@@ -976,7 +998,7 @@ function card(item: Reward) {
     <i>${check}</i>
   </div>`
   const amount = tile.querySelector('strong')!
-  amount.textContent = '+' + item.amount.toLocaleString('sv-SE')
+  amount.textContent = item.detail ? '✓' : '+' + item.amount.toLocaleString('sv-SE')
   if (item.amount >= 10000) amount.classList.add('loot-large')
   // Swedish compounds otherwise wrap mid-syllable on small phones without a hyphenation dictionary.
   tile.querySelector('.loot-label')!.textContent = item.label.replace(
@@ -1076,6 +1098,14 @@ export function revealRewards(title: string, items: Reward[], sound: boolean, do
   const layer = dialog.querySelector<HTMLElement>('.loot-effects')!
   const counter = dialog.querySelector<HTMLElement>('.loot-count')!
   const grid = dialog.querySelector('ul')!
+  if (items.length === 1 && items[0].detail) {
+    dialog.classList.add('skill-award')
+    bag.innerHTML = lootIcon(items[0].key)
+    const description = document.createElement('p')
+    description.textContent = items[0].detail
+    description.className = 'reward-explain'
+    counter.after(description)
+  }
   const tiles = items.map(card)
   grid.append(...tiles)
   if (tiles.length < 3) grid.classList.add('loot-few')

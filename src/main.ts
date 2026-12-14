@@ -1,3 +1,7 @@
+import { weapons, quality, weaponBonuses } from './equipment.ts'
+import { letters } from './letters.ts'
+import { cardMetric, sealCard, gatherFlight } from './presentation.ts'
+import { Inspection } from './inspect.ts'
 import { campGoal, FieldWork, deposits, costText, isResource, type FieldNode } from './field'
 import { FieldView } from './fieldView'
 import { glyph } from './icons'
@@ -13,7 +17,6 @@ import {
   RARITIES,
   BUILDINGS,
   type Building,
-  type Item,
   type Resource,
 } from './progression'
 import { TRAIL, TRADE_POST, World } from './world'
@@ -106,7 +109,17 @@ const storage = await connectProfile()
 const progression = new Progression(storage.snapshot, storage.save)
 const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState) => {
   refreshCamp()
-  if (before) rewardScreen('Till din väska', rewardsSince(before, progression.state))
+  if (before) {
+    const state = progression.state
+    const learned = state.hero.skills.length > before.hero.skills.length
+    const modded =
+      state.tuning !== before.tuning &&
+      Object.keys(state.tuning).some((k) => state.tuning[k as SurvivorPowerId] !== before.tuning[k as SurvivorPowerId])
+    rewardScreen(
+      learned ? 'Färdighet upplåst' : modded ? 'Kraft förstärkt' : 'Till din väska',
+      rewardsSince(before, state),
+    )
+  }
 })
 
 type Screen = 'menu' | 'camp' | 'intro' | 'run'
@@ -144,6 +157,7 @@ const controller = new GameInput(renderer.domElement, (x, y) => {
 controller.configure({ aimDeadzone: settings.aimDeadzone, swipes: true, buttonSpecial: !settings.swipes })
 
 function showScreen(next: Screen): void {
+  haul = {}
   trackEcho = false
   element('echo-track').hidden = true
   crossing = 0
@@ -155,6 +169,7 @@ function showScreen(next: Screen): void {
   activation = 0
   menu.hidden = next !== 'menu'
   hud.hidden = next === 'menu'
+  hud.classList.remove('wounded')
   hud.dataset.screen = next
   panelOpen = false
   camp.hidden = true
@@ -360,6 +375,66 @@ function trader() {
       '</div><button class="secondary" data-action="close">Lämna ståndet</button></article>',
   )
 }
+hideout.letter = (index) => {
+  const l = letters[index]
+  const intro =
+    index === 2
+      ? progression.state.memories.includes('letter-0-0')
+        ? 'Det är tisdag. Din tur att diska. '
+        : 'Jag läste ditt brev i morse. '
+      : ''
+  const question =
+    index === 1 && progression.state.memories.includes('letter-0-1') ? 'Sera har din lapp i fickan. ' : ''
+  showModal(
+    'story',
+    panelArt(l.picture) +
+      '<article><div class="scene-name"><div class="talker ' +
+      l.speaker.toLowerCase() +
+      '"></div><div><span class="kicker">BREV 0' +
+      (index + 1) +
+      ' · ' +
+      l.speaker +
+      '</span><h2 id="modal-heading">' +
+      l.title +
+      '</h2></div></div><p>' +
+      intro +
+      question +
+      l.text +
+      '</p><div class="letter-choice"><small>Välj ett svar · valet är permanent</small>' +
+      l.options
+        .map((o, j) => '<button data-answer="' + j + '">' + o.title + ' <b>' + o.bonus + '</b></button>')
+        .join('') +
+      '<button data-later>Läs senare</button></div></article>',
+  )
+  modalContent.querySelector<HTMLElement>('[data-later]')!.onclick = closeModal
+  for (const button of modalContent.querySelectorAll<HTMLButtonElement>('[data-answer]')) {
+    button.onclick = () => {
+      const choice = Number(button.dataset.answer)
+      if (!progression.readLetter(index, choice)) return
+      const option = l.options[choice]
+      hideout.render()
+      showModal(
+        'story',
+        panelArt(l.picture) +
+          '<article><div class="scene-name"><div class="talker liv"></div><h2 id="modal-heading">Liv</h2></div><p>' +
+          option.reply +
+          '</p><button class="primary" data-accept>Kom ihåg</button></article>',
+      )
+      modalContent.querySelector<HTMLElement>('[data-accept]')!.onclick = () => {
+        closeModal()
+        rewardScreen(l.title, [
+          {
+            key: option.key,
+            label: option.bonus,
+            amount: 1,
+            rarity: 'Legendary',
+            detail: 'Permanent från nästa expedition',
+          },
+        ])
+      }
+    }
+  }
+}
 function showEnding(done: () => void) {
   rewardAfter = done
   const choices = endingOptions(progression.state.memories)
@@ -438,20 +513,8 @@ function enterIntro(): void {
   })
 }
 
-const weapons: Record<string, WeaponId> = {
-  sun: 'sun',
-  storm: 'storm',
-  prism: 'prism',
-  frost: 'frost',
-  katana: 'katana',
-  smg: 'smg',
-  rifle: 'rifle',
-  pistol: 'pistol',
-  shotgun: 'shotgun',
-  machinegun: 'machineGun',
-  launcher: 'rocket',
-}
-
+const inspection = new Inspection()
+hideout.inspect = (canvas, item, rune) => inspection.set(canvas, actors.modelFor(weapons[item.kind]), item, rune)
 const weaponNames: Record<WeaponId, string> = {
   sun: 'Solskiva',
   storm: 'Stormspira',
@@ -520,6 +583,9 @@ function startRun(endless = false, short = false, perimeter = false): void {
   const frame = Number(implants.includes('titan-frame'))
   const neural = Number(implants.includes('neural-link'))
   const firearm = weapons[ranged?.kind ?? 'pistol'] ?? 'pistol'
+  for (const id of Object.values(weapons)) actors.equipModel(id)
+  actors.equipModel('katana', melee, bladeRune?.kind)
+  actors.equipModel(firearm, ranged, rune?.kind)
   const chosenAmmo = hideout.activeAmmo()
   const ammo =
     chosenAmmo !== 'standard'
@@ -530,17 +596,6 @@ function startRun(endless = false, short = false, perimeter = false): void {
           ? 'ice'
           : 'standard'
   loadoutAmmoLabel = AMMUNITION[ammo]?.label ?? 'Standard'
-  const quality = (item?: Item) => (item ? (item.level - 1) * 0.055 + RARITIES.indexOf(item.rarity) * 0.08 : 0)
-  const fitted = (item?: Item) =>
-    profile.inventory.items
-      .filter((part) => part.id === item?.runeId || Object.values(item?.mods ?? {}).includes(part.id))
-      .reduce((bonus, part) => bonus + quality(part) * 0.5, 0)
-  const bonuses = (item?: Item) => ({
-    damage: 1 + quality(item) + fitted(item) + Number(!!(item?.mods.edge || item?.mods.barrel)) * 0.12,
-    speed: item?.mods.wrap || item?.mods.muzzle ? 1.12 : 1,
-    magazine: item?.mods.magazine ? 4 : 0,
-    precision: item?.mods.sight ? 0.68 : 1,
-  })
   const route = !perimeter && !short && !endless
   field = perimeter ? localCamp : new FieldWork(false, route ? 1 : 0)
   fieldView.bind(field)
@@ -550,12 +605,17 @@ function startRun(endless = false, short = false, perimeter = false): void {
     expedition: true,
     discoveries: profile.research,
     skills: profile.hero.skills,
+    reserveWeapon: profile.reserveWeapon ? weapons[profile.reserveWeapon] : undefined,
+    tuning: profile.tuning,
     reach: attrs.reach,
     resonance: attrs.resonance,
     route,
     starter: ranged ? firearm : profile.blueprints.includes('pistol') ? 'pistol' : undefined,
     unlockedManuals: profile.blueprints.map((id) => weapons[id]).filter(Boolean),
-    bonuses: { katana: bonuses(melee), [firearm]: bonuses(ranged) },
+    bonuses: {
+      katana: weaponBonuses(profile.inventory.items, melee),
+      [firearm]: weaponBonuses(profile.inventory.items, ranged),
+    },
     stage: perimeter ? 1 : selectedStage,
     seed,
     endless,
@@ -713,6 +773,8 @@ function updateHud(): void {
   element('combo').textContent = '×' + sim.multiplier + ' · KEDJA ' + sim.combo
   element('health-number').textContent = Math.ceil(player.health) + ' / ' + player.maxHealth
   setProgress('health', player.health, player.maxHealth)
+  hud.classList.toggle('wounded', player.health <= player.maxHealth * 0.28)
+  changeText('xp-numbers', Math.floor(sim.xp) + ' / ' + sim.xpRequired + ' XP')
   setProgress('guard', player.guard, player.maxGuard)
   setProgress('xp', sim.xp, sim.xpRequired)
   const trainingProgress = element('training-progress')
@@ -743,7 +805,11 @@ function updateHud(): void {
   element('objective').textContent = boss
     ? 'Besegra ' + element('boss-name').textContent
     : (objective?.label ?? 'Överlev nästa våg.')
-  if (boss) element('objective-guide').textContent = 'Tidsfönstret stängs vid ' + formatTime(sim.duration) + '.'
+  if (boss)
+    element('objective-guide').textContent =
+      sim.route && boss.health <= boss.maxHealth * 0.5
+        ? 'Fas II · Gå åt sidan när linjerna låses.'
+        : 'Tidsfönstret stängs vid ' + formatTime(sim.duration) + '.'
   else if (objective) {
     const dx = objective.x - player.x
     const dy = objective.y - player.y
@@ -881,6 +947,7 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
     return
   }
   const loot = rewardsSince(previousState, progression.state)
+  for (const key of Object.keys(haul) as Resource[]) loot.push({ key, amount: haul[key]!, label: deposits[key].name })
   const title = perimeter
     ? 'Resursrunda'
     : endReason === 'timeout'
@@ -921,6 +988,7 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   else showLoot()
 }
 
+let choosing = false
 const cardPaint = [
   'aura',
   'meteor',
@@ -995,7 +1063,17 @@ function showCards(): void {
     growth.className = 'card-growth'
     growth.textContent = card.level ? 'Rang ' + card.level + ' → ' + card.nextLevel : 'Lås upp · Rang ' + card.nextLevel
     growth.append(track)
-    button.append(icon, rank, name, description, growth)
+    const metric = document.createElement('em')
+    metric.className = 'card-stat'
+    metric.textContent = cardMetric(card, progression.state.tuning)
+    if (card.nextLevel === 5) button.classList.add('evolved')
+    const stamp = document.createElement('i')
+    stamp.className = 'card-seal'
+    if (art >= 0) {
+      stamp.innerHTML = lootIcon(card.id)
+      icon.append(stamp)
+    }
+    button.append(icon, rank, name, description, metric, growth)
     grid.append(button)
   }
   grid.querySelector('button')?.focus()
@@ -1117,7 +1195,28 @@ function titleRunSelector(): void {
   )
 }
 
-document.addEventListener('click', (event) => {
+document.addEventListener(
+  'click',
+  (e) => {
+    if (!(e.target instanceof Element)) return
+    const b = e.target.closest('button:not(:disabled)')
+    if (!b || b.closest('.touch-actions,.loot-reveal')) return
+    audio.start()
+    audio.ui(
+      b.hasAttribute('data-node')
+        ? 'node'
+        : b.hasAttribute('data-learn')
+          ? 'learn'
+          : b.hasAttribute('data-card')
+            ? 'card'
+            : b.matches('[data-camp-action^=attach-],[data-camp-action^=tune-]')
+              ? 'fit'
+              : 'tap',
+    )
+  },
+  true,
+)
+document.addEventListener('click', async (event) => {
   const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button') : null
   if (!target || target.disabled || claiming || (crossing && !modalKind)) return
   if (target.dataset.memory && progression.state.memories.includes(target.dataset.memory)) {
@@ -1152,7 +1251,15 @@ document.addEventListener('click', (event) => {
     startRun()
     return
   }
-  if (target.dataset.card && sim?.chooseCard(target.dataset.card)) {
+  if (target.dataset.card && sim && modalKind === 'cards' && !choosing) {
+    choosing = true
+    const active = sim
+    try {
+      await sealCard(target)
+    } finally {
+      choosing = false
+    }
+    if (active !== sim || modalKind !== 'cards' || !active.chooseCard(target.dataset.card)) return
     audio.reward()
     const power = powerNames[target.dataset.card as SurvivorPowerId]
     closeModal()
@@ -1243,6 +1350,7 @@ document.addEventListener('keydown', (event) => {
   if (claiming || modalKind === 'ending' || (crossing && !modalKind)) return
   if (event.code === 'Escape') {
     if (modalKind === 'cards' || modalKind === 'story' || modalKind === 'home') return
+    if (panelOpen && modalKind) return
     if (panelOpen) {
       resumeCamp()
       return
@@ -1406,9 +1514,15 @@ function updateField(p: Location, dt: number, interact: boolean) {
   if (lastStock !== key) {
     lastStock = key
     element('field-stock').innerHTML =
+      '<span class="stock-bag">' +
+      lootIcon('bag') +
+      '</span>' +
       (Object.keys(deposits) as Resource[])
         .filter((k) => k !== 'goldOre' || bag.goldOre > 0)
-        .map((k) => '<span title="' + deposits[k].name + '">' + lootIcon(k) + ' ' + bag[k] + '</span>')
+        .map(
+          (k) =>
+            '<span data-stock="' + k + '" title="' + deposits[k].name + '">' + lootIcon(k) + ' ' + bag[k] + '</span>',
+        )
         .join('') +
       '<span class="wallet" title="Guldmynt">' +
       lootIcon('coins') +
@@ -1449,14 +1563,11 @@ function updateField(p: Location, dt: number, interact: boolean) {
   return !!n || isTrader
 }
 function fieldAward(k: Resource, amount: number) {
-  const item = document.createElement('span')
-  item.className = 'fleeting-loot'
-  item.innerHTML = lootIcon(k) + '<b>+' + amount + ' ' + deposits[k].name + '</b>'
-  hud.append(item)
-  item.addEventListener('animationend', () => item.remove(), { once: true })
-  setTimeout(() => item.remove(), 2000)
+  gatherFlight(hud, k, deposits[k].name, amount)
   audio.reward()
+  if (sim?.perimeter) haul[k] = (haul[k] ?? 0) + amount
 }
+let haul: Partial<Record<Resource, number>> = {}
 function guideHome(p: Location) {
   const free = progression.state.stats.deaths >= 5
   const toggle = element('compass-toggle')
@@ -1649,7 +1760,7 @@ function frame(now: number): void {
   const frameTime = now - previous
   const delta = THREE.MathUtils.clamp(frameTime / 1000, 0, 0.085)
   previous = now
-  if (document.hidden || screen === 'menu') return
+  if (document.hidden || screen === 'menu' || (panelOpen && document.querySelector('.star-map[open]'))) return
   if (compactGraphics && !modalKind && frameTime < 100) {
     frameAverage += (frameTime - frameAverage) * 0.045
     if (now - scaleCheckedAt > 2500) {
@@ -1703,6 +1814,16 @@ function frame(now: number): void {
           if (wasHome !== active.inCamp) {
             inputTime = -Infinity
             audio.signal(active.inCamp ? 2 : 3)
+            if (active.inCamp && Object.keys(haul).length) {
+              const goods = (Object.keys(haul) as Resource[]).map((key) => ({
+                key,
+                label: deposits[key].name,
+                amount: haul[key]!,
+                rarity: key === 'goldOre' ? 'Legendary' : key === 'essence' ? 'Epic' : 'Common',
+              }))
+              haul = {}
+              rewardScreen('Hemförda fynd', goods)
+            }
             toast(active.inCamp ? 'Innanför skyddsringen' : 'Resursrunda · Väktare på väg')
           }
         }
@@ -1723,6 +1844,7 @@ function frame(now: number): void {
               shake = Math.max(shake, event.type === 'kill' ? 0.115 : 0.052)
             }
           }
+          if (event.message === 'Sista andetaget') toast('Sista andetaget · skydd i två sekunder')
           if (event.type === 'warning' && active.elapsed < 33) toast('Röd ring · lämna området eller dasha')
           if (event.type === 'charge') {
             const text = element('level-flash')
@@ -1739,7 +1861,7 @@ function frame(now: number): void {
           }
           if (settings.shake && ['explosion', 'hurt', 'parry'].includes(event.type))
             shake = Math.max(shake, event.type === 'explosion' ? 0.31 : 0.15)
-          if (event.message && ['objective', 'checkpoint', 'phase'].includes(event.type)) toast(event.message)
+          if (event.message && ['objective', 'checkpoint', 'phase', 'surge'].includes(event.type)) toast(event.message)
         }
         if (active.endless) {
           for (const minute of reachedMilestones(before, active.elapsed)) {
@@ -1796,6 +1918,7 @@ function frame(now: number): void {
       world.workImpact(x, y, true, true)
       if (settings.shake) shake = 0.21
     })
+  if (panelOpen) inspection.render(renderer, now)
   renderer.render(scene, camera)
 }
 

@@ -1,3 +1,5 @@
+import { letters } from './letters.ts'
+import { CIRCUITS } from './talents.ts'
 import { ITEMS, SKILLS, type ProgressionState, type Resource } from './progression.ts'
 import { deposits } from './field.ts'
 import type { Reward } from './rewards.ts'
@@ -183,6 +185,10 @@ export const scenes: Record<string, Scene> = {
     ['Liv', 'Jag tog med den hemifrån. Jag skulle ju bara vara borta i nio minuter.'],
     [
       'Sera',
+      'Din hand skakar precis som min gjorde efter min första återkomst. Det är ett dödseko. Vid elden kan du växla varje eko mot en färdighetspoäng eller två attributpoäng. Öppna Minnesväven för att välja.',
+    ],
+    [
+      'Sera',
       'Elden håller ankaret stabilt. Nästa gång tål du 12 mer skada. Hämta dina mynt här vid elden. Följ sedan lyktorna i väster till Inez.',
     ],
   ),
@@ -358,6 +364,17 @@ export const scenes: Record<string, Scene> = {
     ],
   ),
 }
+for (const [i, l] of letters.entries()) {
+  for (const [j, option] of l.options.entries()) {
+    scenes['letter-' + i + '-' + j] = page(
+      'BREV 0' + (i + 1) + '    /    ' + l.title,
+      l.picture,
+      'Stäng brevet',
+      [l.speaker, l.text],
+      ['Liv', option.reply],
+    )
+  }
+}
 export function chapterKey(stage: number, beat: 'entry' | 'veil' | 'vault' | 'boss' | 'shard' | 'won') {
   return 'a' + stage + '-' + beat
 }
@@ -382,11 +399,18 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
       after.resources[key] - before.resources[key],
       key === 'goldOre' ? 'Legendary' : key === 'essence' ? 'Epic' : 'Common',
     )
+  add('echoes', 'Dödseko', after.echoes - before.echoes, 'Epic')
+  for (const key of Object.keys(CIRCUITS) as (keyof typeof CIRCUITS)[]) {
+    const added = (after.tuning[key] ?? 0) & ~(before.tuning[key] ?? 0)
+    for (const i of [0, 1]) if (added & (1 << i)) add(key, CIRCUITS[key][1 + i].split(' · ')[0], 1, 'Legendary')
+  }
   add('coins', 'Guldmynt', after.coins - before.coins, 'Legendary')
   add('xp', 'Profil-XP', after.hero.xp - before.hero.xp, 'Rare')
   add('attribute', 'Attributpoäng', after.hero.attributePoints - before.hero.attributePoints, 'Epic')
   add('skill', 'Färdighetspoäng', after.hero.skillPoints - before.hero.skillPoints, 'Epic')
-  for (const id of after.hero.skills) if (!before.hero.skills.includes(id)) add(id, SKILLS[id].label, 1, 'Epic')
+  for (const id of after.hero.skills)
+    if (!before.hero.skills.includes(id))
+      result.push({ key: id, label: SKILLS[id].label, amount: 1, rarity: 'Epic', detail: SKILLS[id].desc })
   for (const item of after.inventory.items) {
     const old = before.inventory.items.find((i) => i.id === item.id)
     if (!old || item.rarity !== old.rarity || item.tier > old.tier || item.level > old.level)

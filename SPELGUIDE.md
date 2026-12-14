@@ -56,7 +56,30 @@ Vid nivåökning slår en våg undan fienderna innan du väljer kort. Välj samm
 
 I smedjan kan du dra en sak från rutnätet till en utrustningsplats. Dra en kompatibel del till vapnet eller tryck på föremålet för att visa alternativen. Ett utrustat distansvapen följer med direkt vid nästa avfärd. I missionshusets signalarkiv kan du spendera tre intjänade essenser och låsa upp en kraft i kortleken. Båda nya krafterna kan hittas en gång var. Ingen betalning med riktiga pengar förekommer.
 
-**Vid elden** visar journalen dina hämtbara belöningar först. Välj Liv för att fördela poäng på sex attribut och åtta färdigheter. Räckvidd ökar fyndradien med 0,25 meter per steg upp till 16 steg. Resonans ger 0,04 extra specialladdning per fiende upp till 25 steg. Efterbild kortar dashens väntetid och Livstråd läker dig var sjätte seger över en fiende. Efter fem dödsfall kan du stänga av och återaktivera pilen i lägret.
+**Vid elden** visar journalen vilka uppdrag du kan hämta belöningar för. Välj Liv för att fördela poäng på sex attribut och öppna Minnesvävens 24 färdigheter. Räckvidd ökar fyndradien med 0,25 meter per steg upp till 16 steg. Resonans ger 0,04 extra specialladdning per fiende upp till 25 steg. Efterbild kortar dashens väntetid och Livstråd läker dig var sjätte seger över en fiende. Efter fem dödsfall kan du stänga av och återaktivera pilen i lägret.
+
+## Minnesväven och dödsekon
+
+Varje gång Liv dör får hon ett dödseko. Bygg härden i fristaden och öppna journalen där. Växla ett eko mot **1 färdighetspoäng** eller **2 attributpoäng**. Du får spara ekon. Välj **Minnesväven** för att se vad du vill lära dig härnäst.
+
+Dra i kartan med ett finger, nyp för att zooma eller tryck på en gren för att centrera den. Med mus kan du rulla för att zooma. Tryck på en symbol för att granska effekten, priset och kraven. Bekräfta med **Lär dig**. Tända linjer visar vilka krav som är uppfyllda.
+
+| Gren | Vad den öppnar |
+| --- | --- |
+| Närstrid | Längre svep, tidigare luftavslut och en köldvåg på tredje hugget |
+| Rörelse | Tätare dash, längre skydd och en tryckfront som rensar projektiler |
+| Försvar | Kontring, snabbare sköld, specialladdning och en räddning vid dödlig träff |
+| Överlevnad | Större fyndradie, läkning och mer erfarenhet. Livstråd kräver Kontring från Försvar |
+| Distans | Kortare omladdning, en extra vapenplats och dubbla pistoler |
+| Automatik | Tätare pulser, förstärkt skada och möjligheten att börja med Aura och Meteorregn |
+
+**Smedjan** visar vapnet i 3D under Utrustning. Rotera modellen och prova delarna du har smitt. Värdena under modellen gäller före hjältebonusar och kort. Med Reservhölster kan du välja en annan upplåst ritning som tredje startvapen. Reserven använder grundvärden.
+
+**Missionshuset** har fliken Kraftmoddar. Där kan du köpa två permanenta förbättringar per automatisk kraft. De fungerar tillsammans. Exempelvis låter Tvilling en andra meteor falla och Nedslagsfält ökar radien på båda nedslagen. Lås upp själva kortet i signalarkivet om det gäller Polstjärna eller Gravitationsbrunn.
+
+**Breven** ligger i journalen. Bygg härden, smedjan och stugan för att låsa upp dem i tur och ordning. Välj Läs senare om du vill vänta. Ett svar sparas så snart du väljer det och ger en permanent bonus från nästa expedition.
+
+**Väktarens andra fas** börjar vid halva livet. De lysande linjerna på marken visar vart attacken går. När de syns är riktningen låst. Ta dig ur solfjädern eller ställ dig i en lucka.
 
 ## Utveckling
 

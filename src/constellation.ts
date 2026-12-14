@@ -1,0 +1,254 @@
+import { BRANCHES, SKILLS, type Skill } from './talents.ts'
+import type { Progression, ProgressionState } from './progression.ts'
+import { lootIcon } from './rewards.ts'
+
+const W = 1536,
+  H = 552
+const graph = BRANCHES.flatMap((b, i) =>
+  b.ids.map((id, j) => ({
+    id,
+    x: 128 + i * 256 + [0, -57, 57, 0][j],
+    y: [118, 263, 263, 421][j],
+    color: b.color,
+    branch: i,
+  })),
+)
+const at = (id: Skill) => graph.find((n) => n.id === id)!
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+function sky() {
+  let stars = ''
+  for (let i = 1; i <= 360; i++) {
+    const x = (i * 173.33 + Math.sin(i * 17) * 43 + W) % W,
+      y = (i * 57.17 + Math.sin(i * 7) * 97 + H) % H
+    stars +=
+      '<circle cx="' +
+      x.toFixed(1) +
+      '" cy="' +
+      y.toFixed(1) +
+      '" r="' +
+      (i % 9 === 1 ? 1.5 : 0.7) +
+      '" opacity="' +
+      (0.25 + (i % 7) * 0.1) +
+      '"/>'
+  }
+  const dial = Array.from(
+    { length: 72 },
+    (_, i) => '<path d="M0 -188v' + (i % 6 === 0 ? 18 : 6) + '" transform="rotate(' + i * 5 + ')"/>',
+  ).join('')
+  return (
+    '<g fill="#e2ead7">' +
+    stars +
+    '</g>' +
+    BRANCHES.map(
+      (b, i) =>
+        '<g transform="translate(' +
+        (i * 256 + 128) +
+        ' 268)" stroke="' +
+        b.color +
+        '" stroke-width=".8" opacity=".23" fill="none">' +
+        dial +
+        '<circle r="188"/><circle r="178"/><circle r="98"/><path d="M0 -203 104 0 0 204 -104 0Z M-127 0H127 M0 -194V194"/></g>',
+    ).join('')
+  )
+}
+export function openTree(game: Progression, onChange: (old: ProgressionState) => void) {
+  const dlg = document.createElement('dialog')
+  dlg.className = 'star-map'
+  dlg.setAttribute('aria-label', 'Minnesväven · färdighetsträd')
+  dlg.innerHTML = `<header><div><small>MERIDIAN / LIV</small><h2>Minnesväven</h2></div><b data-points></b><button aria-label="Stäng" data-close>×</button></header>
+ <nav aria-label="Grenar">${BRANCHES.map((b, i) => `<button style="--hue:${b.color}" data-branch="${i}">${b.name}</button>`).join('')}</nav>
+ <section class="star-space"><div class="star-sheet"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${sky()}<g class="links"></g></svg>
+ ${BRANCHES.map((b, i) => `<h3 style="left:${128 + i * 256}px;--hue:${b.color}">0${i + 1} · ${b.name}</h3>`).join('')}
+ ${graph.map((n) => `<button class="star-node" data-node="${n.id}" style="left:${n.x}px;top:${n.y}px;--hue:${n.color}"><i>${lootIcon(n.id)}</i><small></small><b>${SKILLS[n.id].label}</b></button>`).join('')}</div>
+ <div class="star-zoom"><button data-zoom="1.25" aria-label="Zooma in">+</button><button data-zoom=".8" aria-label="Zooma ut">−</button><button data-fit aria-label="Centrera">◎</button></div></section>
+ <footer aria-live="polite"></footer>`
+  document.body.append(dlg)
+  const $ = <T extends HTMLElement = HTMLElement>(css: string) => dlg.querySelector<T>(css)!
+  const space = $('.star-space'),
+    sheet = $('.star-sheet'),
+    footer = $('footer')
+  let id: Skill =
+    graph.find(
+      (n) =>
+        !game.state.hero.skills.includes(n.id) &&
+        SKILLS[n.id].requires.every((parent) => game.state.hero.skills.includes(parent)),
+    )?.id ?? 'keen'
+  let x = 0,
+    y = 0,
+    z = 1,
+    drag = false
+  const points = new Map<number, { x: number; y: number }>()
+  function draw() {
+    const cx = space.clientWidth / 2,
+      cy = space.clientHeight / 2
+    x = Math.min(cx, Math.max(cx - W * z, x))
+    y = Math.min(cy, Math.max(cy - H * z, y))
+    sheet.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) scale(' + z + ')'
+  }
+  function center(reset = false) {
+    if (reset) z = Math.min(1.05, Math.max(0.67, space.clientHeight / 515))
+    x = space.clientWidth / 2 - at(id).x * z
+    y = space.clientHeight / 2 - (z * H <= space.clientHeight + 30 ? H / 2 : at(id).y) * z
+    draw()
+  }
+  function zoom(factor: number, px = space.clientWidth / 2, py = space.clientHeight / 2) {
+    const next = Math.max(0.48, Math.min(1.7, z * factor))
+    x = px - ((px - x) * next) / z
+    y = py - ((py - y) * next) / z
+    z = next
+    draw()
+  }
+  function render() {
+    const hero = game.state.hero,
+      known = (k: Skill) => hero.skills.includes(k)
+    const n = at(id),
+      s = SKILLS[id],
+      missing = s.requires.filter((k) => !known(k))
+    $('[data-points]').textContent = hero.skillPoints + ' FP · ' + hero.skills.length + '/24'
+    dlg.style.setProperty('--hue', n.color)
+    for (const node of graph) {
+      const b = $<HTMLButtonElement>('[data-node="' + node.id + '"]')
+      const spec = SKILLS[node.id]
+      b.dataset.state = known(node.id)
+        ? 'owned'
+        : spec.requires.some((p) => !known(p))
+          ? 'locked'
+          : hero.skillPoints >= spec.cost
+            ? 'ready'
+            : 'open'
+      b.setAttribute('aria-pressed', String(node.id === id))
+      b.querySelector('small')!.textContent = known(node.id) ? '✓' : String(spec.cost)
+    }
+    $('.links').innerHTML = graph
+      .map((child) =>
+        SKILLS[child.id].requires
+          .map((k) => {
+            const a = at(k),
+              b = child,
+              on = known(k),
+              mid = (a.y + b.y) * 0.5
+            const d =
+              a.branch === b.branch
+                ? `M${a.x} ${a.y} C${a.x} ${mid} ${b.x} ${mid} ${b.x} ${b.y}`
+                : `M${a.x} ${a.y} C${a.x + 155} ${a.y} ${b.x - 110} ${b.y - 100} ${b.x} ${b.y}`
+            return `<path d="${d}" stroke="#050d13" stroke-width="8"/><path d="${d}" stroke="${on ? child.color : '#555e63'}" stroke-width="${on ? 3 : 2}" class="${on ? 'lit' : ''}" ${known(child.id) ? '' : 'stroke-dasharray="7 5"'}/>`
+          })
+          .join(''),
+      )
+      .join('')
+    for (const b of dlg.querySelectorAll<HTMLButtonElement>('[data-branch]'))
+      b.setAttribute('aria-pressed', String(Number(b.dataset.branch) === n.branch))
+    const active = $('[data-branch="' + n.branch + '"]')
+    active.parentElement!.scrollLeft =
+      active.offsetLeft - active.parentElement!.clientWidth / 2 + active.offsetWidth / 2
+    const requirements = missing.length
+      ? 'Kräver ' + missing.map((k) => SKILLS[k].label).join(' + ')
+      : known(id)
+        ? 'Permanent · aktiv nästa resa'
+        : hero.skillPoints < s.cost
+          ? 'Växla ett dödseko vid härden eller höj profilnivån.'
+          : 'Permanent · kostar ' + s.cost + ' FP'
+    footer.innerHTML = `<i>${lootIcon(id)}</i><div><small>${BRANCHES[n.branch].name} / ${known(id) ? 'INLÄRD' : s.cost + ' FP'}</small><h3>${s.label}</h3><p>${s.desc}</p><em>${requirements}</em></div><button data-learn ${known(id) || missing.length || hero.skillPoints < s.cost ? 'disabled' : ''}>${known(id) ? '✓ Inlärd' : missing.length ? 'Låst' : 'Lär dig · ' + s.cost + ' FP'}</button>`
+    $('[data-learn]').onclick = () => {
+      const old = game.state
+      if (dlg.dataset.pending || !game.learnSkill(id)) return
+      render()
+      const node = $('[data-node="' + id + '"]')
+      if (!reduced())
+        node.animate(
+          [{ transform: 'scale(1)' }, { transform: 'scale(1.45)', filter: 'brightness(3)' }, { transform: 'scale(1)' }],
+          { duration: 570 },
+        )
+      // Let the new connections light up before the full-screen reward.
+      dlg.dataset.pending = 'true'
+      setTimeout(
+        () => {
+          delete dlg.dataset.pending
+          onChange(old)
+        },
+        reduced() ? 0 : 480,
+      )
+    }
+  }
+  function select(k: Skill, reset = false) {
+    id = k
+    render()
+    center(reset)
+  }
+  for (const b of dlg.querySelectorAll<HTMLButtonElement>('[data-node]')) {
+    b.onclick = (e) => {
+      if (!drag || e.detail === 0) select(b.dataset.node as Skill)
+    }
+    b.onfocus = () => {
+      if (b.matches(':focus-visible') && !points.size) select(b.dataset.node as Skill)
+    }
+  }
+  for (const b of dlg.querySelectorAll<HTMLButtonElement>('[data-branch]')) {
+    b.onclick = () => {
+      const group = BRANCHES[Number(b.dataset.branch)]
+      select(group.ids.find((k) => !game.state.hero.skills.includes(k)) ?? group.ids[3], true)
+    }
+  }
+  for (const b of dlg.querySelectorAll<HTMLButtonElement>('[data-zoom]')) b.onclick = () => zoom(Number(b.dataset.zoom))
+  $('[data-fit]').onclick = () => center(true)
+  $('[data-close]').onclick = () => {
+    if (!dlg.dataset.pending) dlg.close()
+  }
+  dlg.oncancel = (e) => {
+    if (dlg.dataset.pending) e.preventDefault()
+  }
+  space.onwheel = (e) => {
+    e.preventDefault()
+    const r = space.getBoundingClientRect()
+    zoom(Math.exp(-e.deltaY * 0.0016), e.clientX - r.left, e.clientY - r.top)
+  }
+  space.onpointerdown = (e) => {
+    if ((e.target as Element).closest('.star-zoom')) return
+    if (!points.size) drag = false
+    const r = space.getBoundingClientRect()
+    points.set(e.pointerId, { x: e.clientX - r.left, y: e.clientY - r.top })
+    ;((e.target as Element).closest('button') ?? space).setPointerCapture(e.pointerId)
+  }
+  let distance = 0
+  space.onpointermove = (e) => {
+    const p = points.get(e.pointerId)
+    if (!p) return
+    const r = space.getBoundingClientRect(),
+      nx = e.clientX - r.left,
+      ny = e.clientY - r.top
+    const other = [...points.values()].find((q) => q !== p)
+    if (other) {
+      drag = true
+      const a = Math.hypot(p.x - other.x, p.y - other.y),
+        b = Math.hypot(nx - other.x, ny - other.y)
+      if (a > 8) zoom(b / a, other.x, other.y)
+    } else {
+      distance += Math.hypot(nx - p.x, ny - p.y)
+      if (distance > 5) drag = true
+      if (drag) {
+        x += nx - p.x
+        y += ny - p.y
+        draw()
+      }
+    }
+    p.x = nx
+    p.y = ny
+  }
+  space.onpointercancel = space.onpointerup = (e) => {
+    points.delete(e.pointerId)
+    if (!points.size) distance = 0
+  }
+  dlg.onkeydown = (e) => {
+    e.stopPropagation()
+    if (e.key === '+' || e.key === '-') zoom(e.key === '+' ? 1.25 : 0.8)
+  }
+  const resize = () => center(true)
+  window.addEventListener('resize', resize)
+  dlg.onclose = () => {
+    window.removeEventListener('resize', resize)
+    dlg.remove()
+  }
+  dlg.showModal()
+  render()
+  center(true)
+}

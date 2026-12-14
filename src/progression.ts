@@ -1,3 +1,6 @@
+import { letters, letterBonus, nextLetter } from './letters.ts'
+import { SKILLS, CIRCUITS, tuneCosts, type Skill, type Tuning } from './talents.ts'
+export { SKILLS, type Skill } from './talents.ts'
 const RESOURCES = ['wood', 'stone', 'ore', 'scrap', 'essence', 'goldOre'] as const
 const ATTRIBUTES = ['strength', 'agility', 'vitality', 'precision', 'reach', 'resonance'] as const
 export const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Relic', 'Mythical'] as const
@@ -96,18 +99,6 @@ export const BUILDINGS: Record<Building, BuildingSpec> = {
       { label: 'Starta klinikens system', cost: { ore: 6, essence: 4 } },
     ],
   },
-}
-
-export type Skill = 'dash' | 'counter' | 'dual-wield' | 'finisher' | 'afterimage' | 'siphon' | 'surge' | 'harvest'
-export const SKILLS: Record<Skill, { label: string; cost: number; requires: Skill[] }> = {
-  dash: { label: 'Kedjedash', cost: 1, requires: [] },
-  counter: { label: 'Kontring', cost: 1, requires: [] },
-  'dual-wield': { label: 'Dubbla pistoler', cost: 2, requires: ['dash'] },
-  afterimage: { label: 'Efterbild', cost: 2, requires: ['dash'] },
-  siphon: { label: 'Livstråd', cost: 2, requires: ['counter'] },
-  surge: { label: 'Överladdning', cost: 3, requires: ['afterimage', 'dual-wield'] },
-  harvest: { label: 'Skördetid', cost: 3, requires: ['siphon', 'finisher'] },
-  finisher: { label: 'Luftavslut', cost: 2, requires: ['counter'] },
 }
 
 export type ShopOffer = 'wood-bundle' | 'stone-bundle' | 'ore-bundle'
@@ -303,6 +294,9 @@ export const contracts = {
 export type Contract = keyof typeof contracts
 type Research = { id: 'rift' | 'nova'; rarity: Rarity }
 export type ProgressionState = {
+  echoes: number
+  tuning: Tuning
+  reserveWeapon?: ItemKind
   coins: number
   memories: string[]
   blueprints: ItemKind[]
@@ -461,6 +455,12 @@ export function normalizeSave(raw: unknown): ProgressionState {
         ),
       ),
     ],
+    echoes: count(saved.echoes),
+    tuning: keyed(Object.keys(CIRCUITS) as (keyof Tuning)[], (k) => count(record(saved.tuning)[k], 3)),
+    reserveWeapon:
+      hasKey(ITEMS, saved.reserveWeapon) && ITEMS[saved.reserveWeapon].slot === 'ranged'
+        ? saved.reserveWeapon
+        : undefined,
     coins: count(saved.coins),
     memories: [
       ...new Set(list(saved.memories).filter((k): k is string => typeof k === 'string' && /^[a-z0-9-]{1,48}$/.test(k))),
@@ -579,12 +579,25 @@ export class Progression {
     })
   }
 
+  readLetter(index: number, option: number) {
+    const l = letters[index]
+    if (
+      !l ||
+      nextLetter(this.#state) !== index ||
+      !isComplete(this.#state, l.building) ||
+      !Number.isInteger(option) ||
+      !l.options[option]
+    )
+      return false
+    return this.remember('letter-' + index + '-' + option)
+  }
   bonuses() {
+    const bonus = letterBonus(this.#state)
     const built = (id: Building) => Number(isComplete(this.#state, id))
     return {
-      health: 12 * built('hearth') + 10 * built('home') + 6 * built('stash'),
-      damage: 0.1 * built('forge') + 0.05 * built('questboard'),
-      speed: 0.2 * built('shop'),
+      health: bonus.health + 12 * built('hearth') + 10 * built('home') + 6 * built('stash'),
+      damage: bonus.damage + 0.1 * built('forge') + 0.05 * built('questboard'),
+      speed: bonus.speed + 0.2 * built('shop'),
     }
   }
 
@@ -650,6 +663,7 @@ export class Progression {
       if (result.id) state.completedRuns.push(result.id)
       const stat = result.outcome === 'death' ? 'deaths' : result.outcome === 'extract' ? 'extractions' : 'victories'
       state.stats[stat]++
+      if (result.outcome === 'death') state.echoes = count(state.echoes + 1)
       if (result.outcome !== 'extract') grantSidearm(state)
       if (result.outcome === 'victory') state.coins = count(state.coins + 20 * stage)
       if (result.outcome === 'victory') state.unlockedStage = Math.max(state.unlockedStage, Math.min(3, stage + 1))
@@ -750,6 +764,34 @@ export class Progression {
     })
   }
 
+  train(kind: 'skill' | 'attribute') {
+    if (!isComplete(this.#state, 'hearth') || !this.#state.echoes || (kind !== 'skill' && kind !== 'attribute'))
+      return false
+    if (kind === 'skill' && this.#state.hero.skills.length === Object.keys(SKILLS).length) return false
+    return this.#change((state) => {
+      state.echoes--
+      if (kind === 'skill') state.hero.skillPoints++
+      else state.hero.attributePoints += 2
+      return true
+    })
+  }
+  tune(id: keyof Tuning, index: 0 | 1) {
+    if (!hasKey(CIRCUITS, id) || !isComplete(this.#state, 'questboard') || (index !== 0 && index !== 1)) return false
+    const mask = this.#state.tuning[id] ?? 0
+    if (mask & (1 << index)) return false
+    return this.#change((state) => {
+      if (!pay(state, tuneCosts[index])) return false
+      state.tuning[id] = mask | (1 << index)
+      return true
+    })
+  }
+  reserve(kind?: ItemKind) {
+    if (!this.#state.hero.skills.includes('harness') || (kind && !this.#state.blueprints.includes(kind))) return false
+    return this.#change((state) => {
+      state.reserveWeapon = kind
+      return true
+    })
+  }
   learnSkill(id: Skill) {
     if (!hasKey(SKILLS, id)) return false
     const skill = SKILLS[id]
