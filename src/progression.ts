@@ -229,6 +229,18 @@ export const caravan = {
   shard: { label: 'Ekokristaller', cost: 12, gain: { essence: 3 } },
 }
 export const contracts = {
+  timebreak: {
+    coins: 15,
+    title: 'Mellan hjärtslagen',
+    goal: 'Utlös tre Tidsbrott. Dasha just när en attack träffar.',
+    reward: { essence: 3, scrap: 5 },
+  },
+  streak: {
+    coins: 20,
+    title: 'Den tolfte tonen',
+    goal: 'Nå 55 i samma kedja och få ×12 i poäng.',
+    reward: { essence: 4, ore: 5 },
+  },
   mastery: {
     coins: 18,
     title: 'En kropp som minns',
@@ -302,6 +314,8 @@ export type ProgressionState = {
   blueprints: ItemKind[]
   claimed: Contract[]
   signals: number
+  bestChain: number
+  perfectDodges: number
   wings: number
   veins: number
   research: Research[]
@@ -330,6 +344,8 @@ export type ProgressionState = {
 export type RunResult = {
   relay?: boolean
   vein?: boolean
+  bestChain?: number
+  perfectDodges?: number
   wings?: number
   id?: string
   stage?: number
@@ -467,6 +483,8 @@ export function normalizeSave(raw: unknown): ProgressionState {
     ].slice(0, 200),
     claimed: [...new Set(list(saved.claimed).filter((key): key is Contract => hasKey(contracts, key)))],
     signals: count(saved.signals),
+    bestChain: count(saved.bestChain),
+    perfectDodges: count(saved.perfectDodges),
     wings: count(saved.wings),
     veins: count(saved.veins),
     research: (['rift', 'nova'] as const).flatMap((id) => {
@@ -670,6 +688,8 @@ export class Progression {
       state.signals += result.relay ? 1 : 0
       state.veins += result.vein ? 1 : 0
       state.wings += count(result.wings)
+      state.perfectDodges = count(state.perfectDodges + count(result.perfectDodges))
+      state.bestChain = Math.max(state.bestChain, count(result.bestChain))
       addStock(state, result.secured)
       if (result.outcome !== 'death') addStock(state, result.loot)
       state.hero.xp = count(state.hero.xp + count(result.xp))
@@ -686,6 +706,8 @@ export class Progression {
   }
 
   questReady(id: Contract) {
+    if (id === 'timebreak') return this.#state.perfectDodges >= 3
+    if (id === 'streak') return this.#state.bestChain >= 55
     if (id === 'mastery') return this.#state.hero.skills.length >= 4
     if (id === 'echoes') return [1, 2, 3].every((s) => this.#state.memories.includes('a' + s + '-shard'))
     if (id === 'apprentice') return this.#state.blueprints.some((k) => k !== 'pistol')

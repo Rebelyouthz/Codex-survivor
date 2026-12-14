@@ -12,6 +12,8 @@ export interface LivPose {
   weapon?: WeaponId
   profile?: { handX: number; handY: number; handZ: number; recoil: number }
   /** Strike, stab, recoil and dash decay from 1 to 0. Reload and tool advance from 0 to 1. */
+  rising?: boolean
+  brake?: number
   strike?: number
   facingRight?: boolean
   stab?: number
@@ -397,6 +399,14 @@ function suit(p: Pattern, hips: THREE.Bone, chest: THREE.Bone) {
     ],
     20,
   )
+  // Meridian dial on the back of the mantle. The gold rim and luminous
+  // face are stitched into the same mesh so the ornament follows the torso.
+  p.pad(chest, graphite, 3, 308, -128, 91, 92, 18)
+  p.pad(chest, copper, 3, 308, -142, 78, 79, 12)
+  p.pad(chest, graphite, 3, 308, -151, 64, 65, 10)
+  p.pad(chest, turquoise, 3, 308, -159, 15, 51, 9)
+  p.pad(chest, saffron, 3, 308, -164, 37, 11, 8)
+  for (const x of [-1, 1]) for (const y of [-1, 1]) p.pad(chest, saffron, 3 + x * 42, 308 + y * 42, -151, 8, 8, 8)
   p.pad(chest, copper, -147, 419, -77, 42, 41, 28)
   p.pad(chest, turquoise, -168, 433, -83, 19, 21, 23)
 }
@@ -939,20 +949,31 @@ export class LivRig {
     const breath = sin(time * 2.45) * 0.8 + sin(time * 5.2) * 0.2
     const sway = sin(time * 1.73) * (1 - move)
     const run = move * (1 - 0.78 * dash)
+    const stop = params.brake ?? 0
     const stride = sin(gait) * run
     const bob = run * (0.03 * cos(gait * 2 + 0.4) - 0.051)
     const side = params.facingRight ? 1 : -1
     const t = 1 - strike
     const swing = smoothstep(t, 0, 0.16) * (1 - smoothstep(t, 0.63, 1))
     const arc = side * lerp(1.32, -1.57, smoothstep(t, 0.16, 0.56))
+    const liftCut = params.rising ? swing : 0
+    const heave = liftCut * (smoothstep(t, 0.12, 0.58) - 0.47)
     const thrust = sin(PI * stab) ** 2
     const loading = sin(PI * reload)
     const work = params.tool ?? 0
     const windup = smoothstep(work, 0, 0.36) * (1 - smoothstep(work, 0.46, 0.74))
     const stroke = smoothstep(work, 0.47, 0.76) * (1 - smoothstep(work, 0.8, 1))
-    const lean = 0.18 * run * forward + 0.51 * dash + stroke * 0.43 - windup * 0.11 + 0.16 * thrust
+    const lean =
+      -heave * 0.43 - stop * 0.085 + 0.18 * run * forward + 0.51 * dash + stroke * 0.43 - windup * 0.11 + 0.16 * thrust
     const twist = arc * swing * 0.39
-    const drop = 0.19 * dash + 0.085 * guard + 0.066 * swing + 0.09 * thrust + 0.084 * stroke
+    const drop =
+      stop * 0.058 +
+      Math.max(0, -heave) * 0.19 +
+      0.19 * dash +
+      0.085 * guard +
+      0.066 * swing +
+      0.09 * thrust +
+      0.084 * stroke
 
     hips.position.set(sway * 0.012 - cos(gait) * run * 0.024, 0.965 + bob - drop, -0.035 * guard)
     hips.rotation.set(
@@ -995,9 +1016,12 @@ export class LivRig {
       // folds up behind the knee before reaching for the next contact.
       const lift = Math.max(0, s * cos(gait))
       const recovery = lift * lift * run
-      const step = s * stride
+      // The planted half travels at constant speed relative to the hips.
+      // Ease into the recovery arc above the ground.
+      const plantPhase = (2 * Math.asin(Math.max(-1, Math.min(1, s * sin(gait))))) / PI
+      const step = lift > 0 ? s * stride : plantPhase * run
       const plant = (1 - run) * (0.086 - guard * 0.22)
-      const reach = 0.358 * step - 0.114 * recovery + dash * s * 0.37
+      const reach = 0.395 * step - 0.114 * recovery + dash * s * 0.37
       const across = s * (0.149 + 0.039 * guard + 0.04 * run * Math.abs(strafe))
       foot.position.set(
         across + strafe * (0.227 * step + s * 0.24 * dash),
@@ -1044,15 +1068,22 @@ export class LivRig {
         this.point.set(0.124 + 0.272 * sin(arc), 1.29 + level + 0.16 * side * sin(arc), 0.404 + 0.196 * cos(arc)),
         swing,
       )
+      right.position.y += heave * 0.65
+      right.position.z += liftCut * 0.08
       right.position.lerp(this.point.set(0.09, 1.29 + level, 0.763), thrust)
       right.rotation.set(
-        lerp(lerp(0.29 + carry, -0.32 * side * sin(arc), swing), -0.07, thrust),
+        lerp(lerp(0.29 + carry, -0.32 * side * sin(arc), swing) - heave * 1.12, -0.07, thrust),
         lerp(0.29, arc, swing) * (1 - thrust),
         lerp(0.16, -arc * 0.42, swing),
         'YXZ',
       )
       left.position.lerp(this.point.set(-0.377 + 0.146 * sin(arc), 1.184 + level, 0.204 - 0.24 * cos(arc)), swing)
       left.position.lerp(this.point.set(-0.34, 1.31 + level, -0.12), thrust)
+      if (liftCut > 0) {
+        relative(this.point, right, -0.052, -0.096, 0)
+        left.position.lerp(this.point, liftCut)
+        left.quaternion.slerp(right.quaternion, liftCut)
+      }
     } else if (gun) {
       const profile = params.profile
       const kick = recoil * (profile?.recoil ?? 0.2)
@@ -1119,7 +1150,7 @@ export class LivRig {
       this.pole.set(s * (0.49 + 0.26 * swing), -0.86, -0.98)
       this.bend(upper, lower, grip.position, arm / 1000, 0.321)
     }
-    const wind = move * 0.76 + 0.55 * dash
+    const wind = move * 0.76 + 0.55 * dash + stop * 0.42 + 0.12 * (1 + sin(time * 2.15))
     const trail = turn + strafe * run * 0.94 + twist * 0.69
     relative(this.cloth.scarf[0].position, chest, -0.129, 0.406, -0.102)
     relative(this.cloth.short[0].position, chest, -0.109, 0.417, -0.116)

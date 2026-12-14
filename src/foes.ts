@@ -24,6 +24,26 @@ export interface FallenActor {
   pose: 'kneel' | 'fall' | 'shock' | 'crush' | 'spin' | 'split' | 'wither' | 'burn' | 'freeze'
 }
 
+// The slide, landing particles and pose use the same contact time, including
+// the extra time a hovering creature takes to reach the ground.
+export function groundContact(body: FallenActor) {
+  const mode = body.pose
+  const delay =
+    mode === 'freeze'
+      ? 0.31
+      : mode === 'wither'
+        ? 0.58
+        : mode === 'burn'
+          ? 0.22
+          : mode === 'kneel'
+            ? 0.42
+            : mode === 'shock'
+              ? 0.33
+              : 0
+  const duration = mode === 'spin' ? 0.61 : mode === 'crush' ? 0.21 : mode === 'split' ? 0.36 : 0.44
+  const jolt = mode === 'crush' || mode === 'kneel' || mode === 'wither' ? 0 : mode === 'spin' ? 5.38 : 1.87
+  return Math.max(delay + duration, (jolt + Math.sqrt(jolt * jolt + 36 * Math.max(0, body.z))) / 18)
+}
 export function foeSize(enemy: Enemy) {
   return Math.max(0.67, enemy.radius * (enemy.kind === 'boss' ? 1.78 : 1.91))
 }
@@ -744,14 +764,15 @@ export class Foes {
     const zapped = enemy.statusTime > 0 && enemy.statusElement === 'electric'
     const twitch = zapped ? Math.sin(elapsed * 58 + seed) : 0
     const air = hovering ? 0 : Math.min(1, enemy.z * 3)
+    const limp = heavy || hovering ? 0 : 1 - smooth(enemy.health / Math.max(1, enemy.maxHealth), 0.08, 0.46)
     const flinch = m.force * (heavy ? 0.62 : 1) * (1 - smooth(m.impact, 0.052, 0.32))
     const snap = flinch * (0.38 + 0.62 * smooth(m.impact, 0, 0.06))
     const forward = m.dx * Math.sin(heading) + m.dy * Math.cos(heading)
     const across = m.dx * Math.cos(heading) - m.dy * Math.sin(heading)
     const lead = p.side
     const recover = Math.sin(m.impact * 19) * (1 - smooth(m.impact, 0.18, 0.4))
-    p.stagger = snap
-    p.buckle = m.zone === 'leg' ? snap : 0
+    p.stagger = snap + limp * 0.22
+    p.buckle = (m.zone === 'leg' ? snap : 0) + limp * (0.16 + 0.1 * walk)
     p.spread = air * 0.43 + snap * 0.51
     p.flap = Math.sin(elapsed * 13 + seed) * 0.91 + 0.13 + p.windup * 0.42 - p.strike * 0.57
     p.trailing = 0.23 + p.stride * 0.32 + breath * 0.098 + step * 0.085 + air * 0.26
@@ -792,6 +813,10 @@ export class Foes {
       p.pitch *= 0.63
       p.turn = elapsed * 1.64 + seed + p.windup * 1.33
     }
+    // Wounded creatures drag their weight over the supporting leg.
+    p.pitch += limp * (0.25 + 0.06 * breath)
+    p.roll += lead * limp * (0.13 + 0.06 * step)
+    p.nod -= limp * 0.16
     this.tint.setRGB(0.19 * p.windup, 0.026 * p.windup, 0)
     if (enemy.statusTime > 0) this.tint.lerp(elements[enemy.statusElement], 0.23 + 0.077 * breath)
     this.tint.addScalar(1.47 * smooth(enemy.flash, 0, 0.096))
@@ -821,14 +846,14 @@ export class Foes {
     const kneel = variant === 'kneel' || withering
     const split = variant === 'split' && blood
     const delay = frozen ? 0.31 : withering ? 0.58 : burning ? 0.22 : kneel ? 0.42 : shock ? 0.33 : 0
-    const duration = spin ? 0.61 : crush ? 0.21 : split ? 0.36 : 0.44
-    const land = duration + delay
+    const land = groundContact(body)
     const fold = smooth(age, 0, 0.19)
-    const drop = smooth(age, delay, land)
+    const t = clamp((age - delay) / (land - delay), 0, 1)
+    const drop = t * t * (1.55 - 0.55 * t)
     const recoil = smooth(age, 0, 0.072) * (1 - smooth(age, 0.072, land))
     const tremor = shock ? Math.sin(age * 88) * (1 - drop) : 0
     const settle = Math.max(0, age - land)
-    const bounce = Math.max(0, settle * (1.72 - settle * 10))
+    const bounce = (crush ? 0.25 : spin ? 1.32 : 1) * Math.max(0, settle * (2.33 - settle * 13))
     const jolt = crush ? 0 : spin ? 5.38 : kneel ? 0 : 1.87
     const height = Math.max(0, body.z + age * (jolt - 9 * age))
     const size = body.size * Math.min(1, body.life * 2.6)

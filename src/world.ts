@@ -1,3 +1,4 @@
+import { Footfalls, weatherGround, surfaceFor, GroundWindow } from './terrain.ts'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as THREE from 'three'
 import { CAMPAIGN_RADIUS, CAMP_RADIUS, FIELD_RADIUS } from './combat.ts'
@@ -373,6 +374,11 @@ export class World {
   private camp?: CampView
   private sunlight?: THREE.DirectionalLight
   private readonly hero = new THREE.Vector2(1000, 1000)
+  private visibleGround?: GroundWindow
+  fitView(camera: THREE.PerspectiveCamera) {
+    this.visibleGround?.fit(camera)
+  }
+  private prints?: Footfalls
   private readonly wind = { value: 0 }
   private construction: THREE.Group[] = []
   private buildingProgress: Record<string, number> = {}
@@ -440,7 +446,12 @@ export class World {
     Object.assign(sunlight.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 0.5, far: 77 })
     const rim = new THREE.DirectionalLight(theme.glow, name === 'hideout' ? 0.49 : 0.61)
     rim.position.set(13, 14, 17)
-    this.root.add(sunlight, sunlight.target, rim, groundMesh(theme, random))
+    const ground = groundMesh(theme, random)
+    this.visibleGround = new GroundWindow(ground.geometry)
+    const surface = surfaceFor(name)
+    weatherGround(ground.material, surface, this.wind)
+    this.prints = new Footfalls(surface, this.wind)
+    this.root.add(sunlight, sunlight.target, rim, ground, this.prints.mesh)
 
     if (site === 'hideout') this.hideout(theme, random)
     else {
@@ -585,6 +596,11 @@ export class World {
     return closest
   }
 
+  plant(x: number, z: number, yaw: number) {
+    this.prints?.put(x, z, yaw, this.time)
+    return this.prints?.surface ?? 'stone'
+  }
+
   /** Brushes branches when a moving actor crosses a tree's base radius. */
   contact(x: number, z: number, movement: number) {
     if (!this.trunkMesh || !Number.isFinite(x) || !Number.isFinite(z) || !(movement > 0.18)) return
@@ -701,6 +717,8 @@ export class World {
   }
 
   private clear() {
+    this.visibleGround = undefined
+    this.prints = undefined
     this.disposeGroup(this.root)
     this.campStructures.clear()
     this.capsule = this.lid = undefined
@@ -1433,12 +1451,19 @@ export class World {
     const leaves = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
     leaves.onBeforeCompile = (shader) => {
       shader.uniforms.windTime = this.wind
+      shader.uniforms.traveller = { value: this.hero }
       shader.vertexShader =
-        'uniform float windTime;\n' +
+        'uniform vec2 traveller;uniform float windTime;\n' +
         shader.vertexShader.replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
         vec2 patchPos = instanceMatrix[3].xz;
+        vec2 displace=patchPos-traveller;
+        float rangeSq=dot(displace,displace);
+        float bend=(1.-smoothstep(.04,1.17,rangeSq))*position.y;
+        vec2 push=displace*bend*inversesqrt(max(.05,rangeSq));
+        transformed.xz+=vec2(dot(instanceMatrix[0].xz,push),dot(instanceMatrix[2].xz,push))*.91;
+        transformed.y-=bend*.48;
         float gust = sin(dot(patchPos, vec2(0.8, 1.26)) + windTime * 2.2);
         gust += 0.43 * sin(dot(patchPos, vec2(-1.6, 0.61)) + windTime * 3.3);
         transformed.xz += position.y * position.y * vec2(gust * 0.53, 0.22 * gust);`,
@@ -1516,6 +1541,7 @@ export class World {
     blooms.count = flower
     gravel.count = chip
     tufts.receiveShadow = blooms.receiveShadow = gravel.receiveShadow = true
+    this.visibleGround?.register(tufts, blooms, gravel)
     this.root.add(tufts, blooms, gravel)
   }
 

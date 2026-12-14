@@ -16,6 +16,7 @@ export type EventType =
   | 'hurt'
   | 'parry'
   | 'dash'
+  | 'evade'
   | 'explosion'
   | 'reload'
   | 'pickup'
@@ -676,6 +677,10 @@ export class CombatSim {
   tick = 0
   score = 0
   combo = 0
+  bestChain = 0
+  get chainRemaining() {
+    return this.combo > 0 ? this.chainTimer / 3.25 : 0
+  }
   multiplier = 1
   level = 1
   xp = 0
@@ -725,6 +730,25 @@ export class CombatSim {
   private parryTimer = 0
   private counterTimer = 0
   private dashTimer = 0
+  private dodgeWindow = 0
+  private focusTicks = 0
+  get timeScale() {
+    return this.status === 'active' && !this.inCamp && this.focusTicks > 0 ? 0.46 : 1
+  }
+  get riposteReady() {
+    return this.counterTimer > 0
+  }
+  perfectDodges = 0
+  private evade() {
+    if (!this.dodgeWindow || this.inCamp || this.status !== 'active' || this.pursuit) return
+    this.dodgeWindow = 0
+    this.perfectDodges++
+    this.focusTicks = 14
+    this.counterTimer = 0.8
+    this.charge = Math.min(12, this.charge + 2)
+    this.addScore(125, 'parry')
+    this.emit('evade', this.player.x, this.player.y, 0.34, 2, this.player.aimX, this.player.aimY)
+  }
   private dashVX = 0
   private dashVY = 0
   private moveVX = 0
@@ -1198,6 +1222,8 @@ export class CombatSim {
   }
 
   private advanceTimers() {
+    if (this.dodgeWindow > 0) this.dodgeWindow--
+    if (this.focusTicks > 0) this.focusTicks--
     const player = this.player
     player.invulnerable = Math.max(0, player.invulnerable - STEP)
     player.dashCooldown = Math.max(0, player.dashCooldown - STEP)
@@ -1207,7 +1233,7 @@ export class CombatSim {
     this.parryTimer = Math.max(0, this.parryTimer - STEP)
     this.counterTimer = Math.max(0, this.counterTimer - STEP)
     this.chainTimer = Math.max(0, this.chainTimer - STEP)
-    if (this.chainTimer === 0 && this.combo !== 0) {
+    if (this.chainTimer === 0 && (this.combo !== 0 || this.multiplier > 1)) {
       this.combo = 0
       this.multiplier = 1
     }
@@ -1254,6 +1280,7 @@ export class CombatSim {
     this.dashVY = (y / magnitude) * velocity
     this.moveVX = 0
     this.moveVY = 0
+    this.dodgeWindow = player.invulnerable <= 0 && !this.pursuit ? 7 : 0
     this.dashTimer = 0.17
     player.invulnerable = Math.max(player.invulnerable, this.skills.includes('slip') ? 0.31 : 0.18)
     player.dashCooldown = Math.max(
@@ -1380,7 +1407,7 @@ export class CombatSim {
       spec.cadence / ((this.bonuses[weapon]?.speed ?? 1) * this.baseAttackSpeed * (1 + 0.13 * this.cardLevel('tempo')))
     const counter = this.counterTimer > 0
     this.counterTimer = 0
-    this.emit(
+    const strikeEvent = this.emit(
       'attack',
       player.x,
       player.y,
@@ -1398,6 +1425,7 @@ export class CombatSim {
       (counter ? (this.skills.includes('counter') ? 2.45 : 1.65) : 1)
     if (weapon === 'katana') {
       this.katanaChain = (this.katanaChain + 1) % 3
+      if (strikeEvent && this.katanaChain === 0) strikeEvent.message = 'rising'
       this.swing(damage, counter || this.katanaChain === 0, false)
       if (!this.katanaChain && this.skills.includes('crescendo'))
         this.areaPower('nova', player.x, player.y, 2.7, 14, 'ice')
@@ -1752,6 +1780,11 @@ export class CombatSim {
           player.y,
           player.radius + projectile.radius,
         )
+        if (time !== Infinity && player.invulnerable > 0 && this.dodgeWindow) {
+          this.evade()
+          this.releaseProjectile(i, projectile)
+          continue
+        }
         if (time !== Infinity && player.invulnerable <= 0) {
           if (this.parryTimer > 0 && this.facing(-dx, -dy)) {
             this.parry(projectile.damage)
@@ -1764,7 +1797,7 @@ export class CombatSim {
             projectile.hitsRemaining = 1
             continue
           }
-          this.hurt(projectile.damage, this.facing(-dx, -dy))
+          this.hurt(projectile.damage, this.facing(-dx, -dy), undefined, dx, dy)
           this.releaseProjectile(i, projectile)
           continue
         }
@@ -1812,6 +1845,7 @@ export class CombatSim {
   /** Retreat cancels the encounter without granting kills or removing uncollected loot. */
   private updatePerimeter(): boolean {
     if (this.inCamp) {
+      this.dodgeWindow = this.counterTimer = this.focusTicks = 0
       if (this.fieldTicks === 0) return false
       this.fieldTicks = 0
       this.spawnTimer = 0
@@ -1913,7 +1947,7 @@ export class CombatSim {
     this.nextRift = this.tick + (this.bossSpawned ? 215 : 605 - this.phase * 61)
     this.emit('rupture', r.x, r.y, 0.16, r.radius, 0, 0, 'enemy', 'fire')
     if (Math.hypot(p.x - r.x, p.y - r.y) < r.radius) {
-      this.hurt(14 + this.phase * 3, false, 'rift')
+      this.hurt(14 + this.phase * 3, false, 'rift', p.x - r.x, p.y - r.y)
     }
     if (this.phase > 1) {
       const rays = this.bossSpawned ? 16 : 8
@@ -2032,7 +2066,7 @@ export class CombatSim {
             this.parry(spec.damage)
             enemy.knockX = -vx * 13
             enemy.knockY = -vy * 13
-          } else this.hurt(spec.damage, this.facing(-vx, -vy))
+          } else this.hurt(spec.damage, this.facing(-vx, -vy), undefined, vx, vy)
           enemy.chargeTime = 0
         }
         continue
@@ -2070,6 +2104,9 @@ export class CombatSim {
             this.hurt(
               spec.damage * (1 + 0.15 * (this.stage - 1)) * openingDamage,
               this.facing(-directionX, -directionY),
+              undefined,
+              directionX,
+              directionY,
             )
           }
         }
@@ -2370,7 +2407,8 @@ export class CombatSim {
     }
   }
 
-  private hurt(damage: number, defended: boolean, source?: string) {
+  private hurt(damage: number, defended: boolean, source?: string, dx = 0, dy = 0) {
+    if (this.dodgeWindow) this.evade()
     const player = this.player
     if (player.invulnerable > 0 || this.status !== 'active' || this.inCamp) return
     if (defended && player.guard > 0) {
@@ -2381,7 +2419,21 @@ export class CombatSim {
     player.invulnerable = 0.44
     this.combo = Math.floor(this.combo / 2)
     this.multiplier = Math.max(1, this.multiplier - 2)
-    this.emit('hurt', player.x, player.y, 0.75, damage, 0, 0, 'enemy', 'physical', 'core', undefined, source)
+    const dir = Math.hypot(dx, dy) || 1
+    this.emit(
+      'hurt',
+      player.x,
+      player.y,
+      0.75,
+      damage,
+      dx / dir,
+      dy / dir,
+      'enemy',
+      'physical',
+      'core',
+      undefined,
+      source,
+    )
     if (player.health === 0 && !this.shelterUsed && this.skills.includes('shelter')) {
       this.shelterUsed = true
       player.health = Math.ceil(player.maxHealth * 0.25)
@@ -2412,6 +2464,7 @@ export class CombatSim {
     const variety = source === this.lastSource ? 1 : 1.28
     this.lastSource = source
     this.combo += source === 'parry' || source === 'objective' ? 3 : 1
+    this.bestChain = Math.max(this.combo, this.bestChain)
     this.chainTimer = 3.25
     this.multiplier = Math.min(12, Math.max(this.multiplier, 1 + Math.floor(this.combo / 5)))
     this.score += Math.round(points * variety * this.multiplier)

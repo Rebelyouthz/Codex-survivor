@@ -33,6 +33,10 @@ export class GameSound {
         case 'attack':
           if (event.weapon === 'enemy') break
           if (event.weapon === 'katana') {
+            if (event.message === 'rising') {
+              this.tone('lift', 105, 540, 0.18, 0.22, 'triangle')
+              this.noise('air', 810, 0.2, 0.29)
+            }
             this.noise('blade', 2200, 0.13, 0.23)
             this.tone('blade-tone', 420, 105, 0.12, 0.14, 'triangle')
           } else if (event.weapon === 'sun') {
@@ -124,6 +128,12 @@ export class GameSound {
         case 'parry':
           this.tone('parry', 950, 270, 0.25, 0.26, 'triangle')
           break
+        case 'evade':
+          this.tone('time-stop', 420, 56, 0.34, 0.33, 'sine')
+          this.noise('slip', 4700, 0.16, 0.13)
+          this.tone('glass', 1318, 1312, 0.41, 0.13, 'sine', 0.045)
+          this.tone('glass-tail', 1976, 1970, 0.46, 0.085, 'sine', 0.114)
+          break
         case 'dash':
           this.tone('dash', 135, 410, 0.12, 0.12, 'sine')
           break
@@ -135,6 +145,21 @@ export class GameSound {
     }
   }
 
+  step(surface: import('./terrain.ts').Surface, side: number) {
+    const freq =
+      surface === 'rain'
+        ? 1700
+        : surface === 'grass'
+          ? 980
+          : surface === 'sand'
+            ? 1850
+            : surface === 'snow'
+              ? 2820
+              : 700
+    this.noise('tread', freq * (side === 1 ? 1 : 0.86), surface === 'stone' ? 0.072 : 0.124, 0.093)
+    this.tone('heel', surface === 'stone' ? 162 : 105, 51, 0.086, 0.099, 'sine')
+    if (surface === 'rain') this.tone('drop', 366, 780, 0.08, 0.028, 'triangle', 0.046)
+  }
   private beat = 0
   private nextBeat = 0
   music(combat: boolean) {

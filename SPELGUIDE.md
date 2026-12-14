@@ -35,6 +35,12 @@ Du har fyra sekunder på dig innan fiender börjar dyka upp utanför skyddsringe
 
 Fyra, åtta och tolv besegrade fiender ger de tre specialnivåerna innan bonusar. Du använder hela laddningen när du aktiverar draget. Båda spakarnas ytterringar visar återhämtning. När du blockerar behöver du möta faran. En röd markring träffar när den inre cirkeln når ytterkanten.
 
+**Tidsbrott.** Svep på vänster spak precis när en fiende eller projektil är på väg att träffa Liv. Träffen måste sammanfalla med de första sju simuleringsstegen av dashen, ungefär 0,12 sekunder. En turkos ring och ett klockljud bekräftar att du lyckats. Tiden saktar in i ungefär en halv sekund och du får två steg specialladdning. Attackera medan **KONTRA** visas för att få 1,65 gånger skadan på nästa vanliga attack. Med Kontring i Minnesväven blir det 2,45 gånger skadan. En dash ger högst ett Tidsbrott. Funktionen börjar efter flykten i prologen.
+
+**Håll kedjan vid liv.** Mätaren under poängen töms på 3,25 sekunder utan en ny poänggivande handling. Träffar och segrar fyller på den. En parering eller ett Tidsbrott lägger till tre steg. Var femte steg höjer multiplikatorn, som mest till ×12. Om du blir träffad halveras kedjan och du förlorar två multiplikatorsteg.
+
+**Två sidouppdrag i journalen.** Mellan hjärtslagen kräver tre Tidsbrott totalt. Den tolfte tonen kräver 55 steg i en enda kedja. Resultaten sparas vid återkomsten till lägret och belöningarna hämtas där. Journalen visar även ditt kedjerekord.
+
 Varje kampanjkarta har tre sektorer och ett tidsfönster på 15 minuter. Ladda runstenen, öppna passagen, bryt ådern, öppna nästa passage och starta reläet. Varje passage fyller på ammunition, ger en essens och återställer upp till 16 liv. När reläet är aktivt kommer väktaren efter 160, 200 respektive 240 besegrade fiender på de tre kartorna, eller när klockan nått 12 minuter. Snabbstrid låses upp vid första hemkomsten och varar högst två minuter.
 
 **Tre förlorade röster** är ett valfritt sidouppdrag. I andra sektorn på varje karta kan du välja **Sök ton**. Följ pilen och bryt ekoskärvan med handknappen. Bekräfta minnet. Du får behålla tonen mellan försöken. Alla tre ger en belöning vid elden och ett tredje val i slutet. Huvuduppdraget fortsätter även om du missar skärvan.

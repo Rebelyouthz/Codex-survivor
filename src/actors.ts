@@ -2,7 +2,7 @@ import { addSockets, fit } from './inspect.ts'
 import type { Item } from './progression.ts'
 import * as THREE from 'three'
 import { LivRig } from './livRig.ts'
-import { Foes, ENEMY_KINDS, foeSize, type FallenActor } from './foes.ts'
+import { Foes, ENEMY_KINDS, foeSize, groundContact, type FallenActor } from './foes.ts'
 import { BladeTrail, crescentGeometry, stainGeometry, sunDiscGeometry } from './impact.ts'
 import { BOSS_FAN } from './combat.ts'
 import type { CombatSim, CombatEvent, Enemy, WeaponId } from './combat.ts'
@@ -494,6 +494,7 @@ type ImpactMark = {
 }
 
 export class Actors {
+  onStep?: (x: number, z: number, angle: number, side: number) => void
   readonly effects = { blood: 1, density: coarsePointer ? 0.63 : 1 }
 
   private readonly root = new THREE.Group()
@@ -646,6 +647,8 @@ export class Actors {
   private nextFx = 0
   private seen: CombatSim | undefined
   private seenTick = -1
+  private rising = false
+  private brake = 0
   private strike = 0
   private recoil = 0
   private reloadDuration = 1
@@ -719,6 +722,8 @@ export class Actors {
   }
 
   clear() {
+    this.brake = 0
+    this.rising = false
     this.seen = undefined
     this.seenTick = -1
     this.strike = 0
@@ -1315,6 +1320,26 @@ export class Actors {
     this.tickBudget = Math.round(69 * this.effects.density)
     for (const event of sim.events) {
       switch (event.type) {
+        case 'evade':
+          this.poolFx('ring', event.x, event.y, 0.14, 0, 0, 0, 0.38, 2.1, WATER)
+          for (let i = 0; i < 12; i++) {
+            const angle = (i * TAU) / 12
+            const x = Math.sin(angle),
+              y = Math.cos(angle)
+            this.poolFx(
+              'spark',
+              event.x + x * 1.37,
+              event.y + y * 1.37,
+              0.32,
+              -x * 4.8,
+              -y * 4.8,
+              2,
+              0.26,
+              i % 3 ? 0.046 : 0.08,
+              i % 3 ? WATER : GOLD,
+            )
+          }
+          break
         case 'rupture':
           this.poolFx('ring', event.x, event.y, 0.35, 0, 0, 0, 0.4, event.power, RED)
           this.poolFx('flare', event.x, event.y, 0.47, 0, 0, 0.1, 0.24, 1.22, METEOR)
@@ -1349,6 +1374,7 @@ export class Actors {
           break
         case 'attack': {
           if (event.weapon === 'enemy') break
+          this.rising = event.message === 'rising'
           this.stabbing = event.message === 'stab' ? 1 : 0
           if (event.weapon !== 'katana') {
             this.fire(event, event.weapon)
@@ -1360,7 +1386,9 @@ export class Actors {
               this.burst(event, 3, GOLD, 3.8, false, 0.65, x, y, 1.3)
             }
           } else {
-            this.strike = this.stabbing ? 0 : 1
+            // The simulation already made contact. Start in the cutting arc
+            // so hit-stop holds a readable pose, even for one-frame kills.
+            this.strike = this.stabbing ? 0 : 0.79
             this.facingRight = !this.facingRight
             this.trail.clear(event.element === 'physical' ? AURA : elementTint[event.element])
             const heading = Math.atan2(event.dx, event.dy)
@@ -1371,10 +1399,10 @@ export class Actors {
               0.62,
               0,
               0,
-              this.facingRight ? 1 : -1,
+              (this.facingRight ? 1 : -1) * (this.rising ? 2 : 1),
               0.24,
               event.power > 1 ? 2.8 : 2.03,
-              event.element === 'physical' ? WHITE : elementTint[event.element],
+              this.rising ? GOLD : event.element === 'physical' ? WHITE : elementTint[event.element],
               false,
               heading,
             )
@@ -1397,7 +1425,8 @@ export class Actors {
         case 'objective': {
           if (event.type === 'special' && event.weapon !== 'enemy') {
             if (event.weapon === 'katana') {
-              this.strike = 1
+              this.rising = false
+              this.strike = 0.79
               this.facingRight = !this.facingRight
               this.trail.clear(GOLD)
               for (let i = 0; i < event.power; i++)
@@ -1454,12 +1483,17 @@ export class Actors {
     const turn = Math.atan2(Math.sin(delta), Math.cos(delta))
     this.yaw += turn * (1 - Math.exp(-dt * 24))
     const speed = Math.hypot(this.velocityX, this.velocityY)
+    this.brake = Math.max(this.brake * Math.exp(-dt * 9), this.move - Math.min(speed, 1))
     this.move += (Math.min(speed, 1) - this.move) * (1 - Math.exp(-dt * 17))
-    this.gait += dt * Math.min(16, 5 + this.move * 8 + Math.max(0, speed - 1) * 2)
+    const oldPhase = Math.floor((this.gait + Math.PI * 0.5) / Math.PI)
+    this.gait += dt * Math.min(17, 3.9 + this.move * 10.1 + Math.max(0, speed - 1) * 2)
+    const phase = Math.floor((this.gait + Math.PI * 0.5) / Math.PI)
     const sin = Math.sin(this.yaw),
       cos = Math.cos(this.yaw)
     return {
       move: this.move,
+      contact: phase !== oldPhase && speed > 0.4 ? (phase % 2 ? 1 : -1) : 0,
+      brake: this.brake,
       gait: this.gait,
       strafe: speed > 0.01 ? (cos * this.velocityX - sin * this.velocityY) / speed : 0,
       forward: speed > 0.01 ? (sin * this.velocityX + cos * this.velocityY) / speed : 0,
@@ -1483,6 +1517,13 @@ export class Actors {
     const stride = this.walk(dt, Math.hypot(dx, dy) > 0.02 ? Math.atan2(dx, dy) : this.yaw)
     const weapon = armed ? 'katana' : undefined
     this.placeHero(x, y, 0, weapon)
+    if (stride.contact)
+      this.onStep?.(
+        x + Math.cos(this.yaw) * stride.contact * 0.15 + dx * 0.32,
+        y - Math.sin(this.yaw) * stride.contact * 0.15 + dy * 0.32,
+        this.yaw,
+        stride.contact,
+      )
     this.hero.rig.pose({ time: seconds, weapon, ...stride })
   }
 
@@ -1538,6 +1579,14 @@ export class Actors {
     this.dash = Math.max(0, this.dash - dt * 5)
     const stride = this.walk(dt, Math.atan2(player.aimX, player.aimY))
     this.placeHero(player.x, player.y, player.z, weapon)
+    if (stride.contact && this.dash < 0.2 && player.z < 0.12) {
+      const offset = stride.contact * 0.146
+      const x = player.x + Math.cos(this.yaw) * offset + this.velocityX * 0.29
+      const y = player.y - Math.sin(this.yaw) * offset + this.velocityY * 0.29
+      this.onStep?.(x, y, Math.atan2(this.velocityX, this.velocityY), stride.contact)
+      this.poolFx('smoke', x, y, 0.046, -this.velocityX * 0.38, -this.velocityY * 0.38, 0.44, 0.28, 0.14, STONE)
+      if (sim.timeScale < 1) this.poolFx('ring', x, y, 0.06, 0, 0, 0, 0.28, 0.39, WATER)
+    }
     if (this.dash > 0) {
       const vx = player.x - this.dashOrigin.x,
         vy = player.y - this.dashOrigin.y
@@ -1572,6 +1621,7 @@ export class Actors {
       reload,
       recoil: this.recoil,
       dash: this.dash,
+      rising: this.rising,
       strike: sword ? this.strike : 0,
       facingRight: this.facingRight,
       stab: sword ? this.stabbing : 0,
@@ -1891,21 +1941,68 @@ export class Actors {
   }
 
   private stepFallen(dt: number) {
-    const friction = Math.exp(-dt * 3.1)
     for (const body of this.fallen) {
       if (body.life <= 0) continue
       body.life -= dt
       if (body.life <= 0) continue
-      // Integrate an exponentially slowing slide identically at different frame rates.
-      body.x += (body.vx * (1 - friction)) / 3.1
-      body.y += (body.vy * (1 - friction)) / 3.1
-      body.vx *= friction
-      body.vy *= friction
       const age = 2.9 - body.life
+      const landed = groundContact(body)
+      const airTime = Math.min(dt, Math.max(0, landed - age + dt))
+      // Split the interval at ground contact, so one large frame and several
+      // smaller frames integrate the same deceleration and distance.
+      const airDrag = body.pose === 'spin' ? 1.72 : 2.86
+      const air = Math.exp(-airDrag * airTime)
+      const drag = body.pose === 'freeze' ? 2.3 : 5.7
+      const friction = Math.exp(-drag * (dt - airTime))
+      const stride = (1 - air) / airDrag + (air * (1 - friction)) / drag
+      body.x += body.vx * stride
+      body.y += body.vy * stride
+      body.vx *= air * friction
+      body.vy *= air * friction
       this.foes.fallen(body, age, this.effects.blood > 0)
       const size = body.size * Math.max(0, Math.min(1, body.life * 2.6))
+      if (age >= landed && age - dt < landed) {
+        const frozen = body.pose === 'freeze',
+          hot = body.pose === 'burn'
+        const tint = frozen ? WATER : hot ? METEOR : STONE
+        this.poolFx('smoke', body.x, body.y, 0.14, 0, 0, 0.73, 0.37, 0.45 * size, tint)
+        if (frozen || hot || body.pose === 'shock') {
+          for (let i = 0; i < 7; i++) {
+            const a = (i * TAU) / 7 + body.heading
+            this.poolFx(
+              frozen ? 'debris' : 'spark',
+              body.x,
+              body.y,
+              0.28,
+              Math.sin(a) * 2.8,
+              Math.cos(a) * 2.8,
+              1 + i * 0.36,
+              0.49,
+              frozen ? 0.15 : 0.06,
+              body.pose === 'shock' ? LIGHTNING : tint,
+            )
+          }
+        }
+        if (body.blood && this.effects.blood > 0) {
+          this.poolFx(
+            'stain',
+            body.x,
+            body.y,
+            0.034,
+            0,
+            0,
+            0,
+            9,
+            0.48 * size * this.effects.blood,
+            FLESH,
+            true,
+            body.heading,
+          )
+        }
+      }
       this.draw(this.shadows, body.x, body.y, 0.015, size * 0.49, 1, size * 0.69, body.heading)
       if (
+        age < landed ||
         !body.blood ||
         this.effects.blood <= 0 ||
         body.scars >= 13 ||
@@ -2254,7 +2351,23 @@ export class Actors {
           const angle = effect.rotation + (lifetime - 0.61) * effect.dz * 0.9
           const size = effect.scale * (1.1 - 0.27 * lifetime)
           this.color.copy(effect.color).multiplyScalar(lifetime * 1.58)
-          this.draw(this.slashes, effect.x, effect.y, effect.z, size, 1, size, angle, this.color, -0.084 * effect.dz)
+          const rising = Math.abs(effect.dz) > 1
+          const incline = rising ? -0.52 : -0.084 * effect.dz
+          const height = rising ? 0.33 + 1.12 * (1 - lifetime) : effect.z
+          this.draw(this.slashes, effect.x, effect.y, height, size, 1, size, angle, this.color, incline)
+          if (rising && lifetime > 0.34)
+            this.draw(
+              this.slashes,
+              effect.x,
+              effect.y,
+              height - 0.16,
+              size * 0.93,
+              1,
+              size * 0.93,
+              angle - 0.12 * effect.dz,
+              GOLD,
+              incline,
+            )
           break
         }
         case 'aura': {

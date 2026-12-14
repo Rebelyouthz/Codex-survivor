@@ -65,6 +65,8 @@ const TAB_ART: Record<Tab, string> = {
   circuits: 'meteor',
 }
 const MISSION_ART: Record<keyof typeof contracts, string> = {
+  timebreak: 'slip',
+  streak: 'crescendo',
   mastery: 'skill',
   echoes: 'fragments',
   passage: 'nova',
@@ -648,13 +650,17 @@ export class HideoutPanel {
         const done = this.progression.state.claimed.includes(key)
         const ready = this.progression.questReady(key)
         const suffix =
-          key === 'mastery'
-            ? ' · ' + Math.min(4, state.hero.skills.length) + '/4'
-            : key === 'echoes'
-              ? ' · ' + [1, 2, 3].filter((s) => state.memories.includes('a' + s + '-shard')).length + '/3'
-              : key === 'hunt'
-                ? ' · ' + Math.min(5, this.progression.state.wings) + '/5'
-                : ''
+          key === 'timebreak'
+            ? ' · ' + Math.min(3, state.perfectDodges) + '/3'
+            : key === 'streak'
+              ? ' · ' + Math.min(55, state.bestChain) + '/55'
+              : key === 'mastery'
+                ? ' · ' + Math.min(4, state.hero.skills.length) + '/4'
+                : key === 'echoes'
+                  ? ' · ' + [1, 2, 3].filter((s) => state.memories.includes('a' + s + '-shard')).length + '/3'
+                  : key === 'hunt'
+                    ? ' · ' + Math.min(5, this.progression.state.wings) + '/5'
+                    : ''
         const item = row(
           mission.title,
           mission.goal + suffix,
@@ -735,6 +741,8 @@ export class HideoutPanel {
         'questboard',
         board ? 'ready' : 'locked',
       ).view,
+      row('Längsta kedja', String(state.bestChain), 'crescendo').view,
+      row('Tidsbrott', String(state.perfectDodges), 'slip').view,
       row('Dödsfall', String(stats.deaths), 'heart').view,
       row('Extraktioner', String(stats.extractions), 'bag').view,
       row('Kartsegrar', String(stats.victories), 'xp').view,

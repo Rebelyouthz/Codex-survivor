@@ -76,6 +76,7 @@ const scene = new THREE.Scene()
 const camera = new THREE.PerspectiveCamera(54, 1, 0.1, 160)
 const world = new World(scene)
 const actors = new Actors(scene)
+actors.onStep = (x, z, heading, side) => audio.step(world.plant(x, z, heading), side)
 const fieldView = new FieldView(scene, element('field-labels'))
 const localCamp = new FieldWork(true)
 let field = localCamp
@@ -94,6 +95,55 @@ let introSpeed = 0
 let impactFreeze = 0
 let impactDelay = 0
 let kick = 0
+const recoilCamera = new THREE.Vector2()
+function combatCue(title: string, sub: string) {
+  const cue = element('tempo-cue')
+  cue.querySelector('b')!.textContent = title
+  cue.querySelector('small')!.textContent = sub
+  cue.hidden = false
+  for (const a of cue.getAnimations()) a.cancel()
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const animation = cue.animate(
+    [
+      { opacity: 0, translate: reduced ? 'none' : '0 9px' },
+      { opacity: 1, translate: 'none', offset: 0.11 },
+      { opacity: 1, offset: 0.71 },
+      { opacity: 0, translate: reduced ? 'none' : '0 -12px' },
+    ],
+    { duration: 900 },
+  )
+  animation.onfinish = () => {
+    cue.hidden = true
+  }
+}
+function feedback(event: import('./combat.ts').CombatEvent) {
+  const { type, dx, dy } = event
+  if (type === 'evade' || type === 'parry')
+    combatCue(type === 'evade' ? 'Tidsbrott' : 'Parering', type === 'evade' ? '+2 laddning  ·  Kontra nu' : 'Kontra nu')
+  if (type === 'hurt' || type === 'evade') {
+    const edge = element('impact-edge')
+    edge.style.background =
+      type === 'hurt'
+        ? 'radial-gradient(ellipse at ' + (50 + 40 * dx) + '% ' + (50 + 40 * dy) + '%, transparent 48%, #cb2b35ab 100%)'
+        : 'radial-gradient(ellipse, transparent 47%, #54ebe678 96%)'
+    edge.animate([{ opacity: 0.85 }, { opacity: 0 }], { duration: type === 'evade' ? 535 : 330 })
+  }
+  if (!settings.shake) return
+  if (type === 'hurt' || (type === 'attack' && event.weapon !== 'katana')) {
+    const rate =
+      type === 'hurt'
+        ? 0.15
+        : event.weapon === 'rocket'
+          ? 0.18
+          : event.weapon === 'shotgun'
+            ? 0.13
+            : event.weapon === 'smg'
+              ? 0.022
+              : 0.041
+    const impulse = type === 'hurt' ? rate : -rate
+    recoilCamera.set(recoilCamera.x + dx * impulse, recoilCamera.y + dy * impulse).clampLength(0, 0.22)
+  }
+}
 let goalPoint: Location | undefined
 let rewardAfter: (() => void) | undefined
 const projected = new THREE.Vector3()
@@ -169,7 +219,8 @@ function showScreen(next: Screen): void {
   activation = 0
   menu.hidden = next !== 'menu'
   hud.hidden = next === 'menu'
-  hud.classList.remove('wounded')
+  hud.classList.remove('wounded', 'max-chain', 'ready-counter')
+  element('score').dataset.factor = '1'
   hud.dataset.screen = next
   panelOpen = false
   camp.hidden = true
@@ -183,6 +234,8 @@ function showScreen(next: Screen): void {
   element('pursuit').hidden = true
   element('journey-help').hidden = next !== 'camp'
   impactFreeze = impactDelay = kick = 0
+  recoilCamera.set(0, 0)
+  element('tempo-cue').hidden = true
   for (const id of ['work', 'level-flash', 'boss-hud', 'training-progress', 'power-hud', 'objective-progress'])
     element(id).hidden = true
   element('charge-hud').hidden = next !== 'run'
@@ -769,7 +822,22 @@ function updateHud(): void {
   const time = formatTime(sim.elapsed)
   element('clock').textContent = time
   element('phase').textContent = sim.endless ? 'ÖVERLEVNAD' : 'SEKTOR ' + sim.phase + ' / 3'
-  element('score').textContent = displayNumber.format(sim.score)
+  const score = element('score')
+  score.textContent = displayNumber.format(sim.score)
+  if (sim.multiplier > Number(score.dataset.factor ?? 1) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    score.animate(
+      [
+        { scale: '1', color: '#ffe5a7' },
+        { scale: '1.21', color: '#fff', offset: 0.27 },
+        { scale: '1', color: '#ffcb72' },
+      ],
+      { duration: 285 },
+    )
+  }
+  score.dataset.factor = String(sim.multiplier)
+  element('chain-clock').style.transform = 'scaleX(' + sim.chainRemaining + ')'
+  hud.classList.toggle('max-chain', sim.multiplier === 12)
+  hud.classList.toggle('ready-counter', sim.riposteReady)
   element('combo').textContent = '×' + sim.multiplier + ' · KEDJA ' + sim.combo
   element('health-number').textContent = Math.ceil(player.health) + ' / ' + player.maxHealth
   setProgress('health', player.health, player.maxHealth)
@@ -782,7 +850,11 @@ function updateHud(): void {
   if (!trainingProgress.hidden)
     trainingProgress.textContent = 'Första kraften · ' + sim.xp + '/' + sim.xpRequired + ' XP'
   element('level').textContent = 'NIVÅ ' + sim.level
-  element('dash-state').textContent = player.dashCooldown > 0 ? 'DASH LADDAR' : 'DASH REDO'
+  element('dash-state').textContent = sim.riposteReady
+    ? 'KONTRA'
+    : player.dashCooldown > 0
+      ? 'DASH LADDAR'
+      : 'DASH REDO'
   element('weapon-label').textContent = weaponNames[sim.currentWeapon].toUpperCase()
   element('ammo').textContent = sim.currentWeapon === 'katana' ? '∞' : player.magazine + ' / ' + player.reserve
   element('weapon-detail').textContent =
@@ -917,6 +989,8 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   if (!sim) return
   const { score, level, stage, endless, securedLoot, elapsed, endReason } = sim
   const previousState = progression.state
+  const newBest = sim.bestChain > previousState.bestChain && sim.bestChain >= 5
+  const report = newBest ? ' · Nytt kedjerekord ' + sim.bestChain : ''
   const kills = sim.kills
   const perimeter = sim.perimeter
   const firstReturn = !canReturn(previousState)
@@ -933,6 +1007,8 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
       relay: !!sim.objectives[2]?.complete,
       vein: !!sim.objectives[1]?.complete,
       wings: sim.wingKills,
+      perfectDodges: sim.perfectDodges,
+      bestChain: sim.bestChain,
       stage,
       outcome: finalOutcome,
       xp: Math.max(10, Math.floor(score / 110) + level * 5),
@@ -959,7 +1035,7 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
           : 'Expedition säkrad'
   enterCamp()
   const showLoot = () => {
-    rewardScreen(title + ' · ' + formatTime(elapsed) + ' · ' + kills + ' besegrade', loot, () => {
+    rewardScreen(title + ' · ' + formatTime(elapsed) + ' · ' + kills + ' besegrade' + report, loot, () => {
       if (firstReturn && !progression.buildInfo('hearth').completed) {
         settings.firstHome = true
         writePreferences(settings)
@@ -1106,7 +1182,7 @@ function showPause(background = false): void {
 function showControls(): void {
   showModal(
     'controls',
-    '<span class="kicker">KONTROLLER</span><h2 id="modal-heading">Styrning</h2><dl><dt><kbd>WASD</kbd></dt><dd>Rörelse</dd><dt><kbd>MUS</kbd></dt><dd>Sikta och attackera</dd><dt><kbd>SPACE</kbd></dt><dd>Dash</dd><dt><kbd>Q</kbd></dt><dd>Blockera. Tajma trycket för att parera.</dd><dt><kbd>F</kbd></dt><dd>Special eller finisher</dd><dt><kbd>1</kbd> <kbd>R</kbd></dt><dd>Byt vapen / ladda om</dd><dt><kbd>E</kbd></dt><dd>Håll vid mål för att interagera</dd></dl><p>På pekskärm rör du dig med vänster spak. Håll höger spak utåt för att sikta och skjuta. Svep snabbt med vänster spak för dash. Håll skölden och rikta med höger spak. Tryck på vapensymbolen vid 4, 8 eller 12 besegrade fiender för en special. Pilarna byter vapen. Håll handen vid en fyndighet eller tomt för att arbeta. Krafter du väljer under rundan utlöses automatiskt.</p><div class="modal-actions"><button class="primary" data-action="back">Tillbaka</button></div>',
+    '<span class="kicker">KONTROLLER</span><h2 id="modal-heading">Styrning</h2><dl><dt><kbd>WASD</kbd></dt><dd>Rörelse</dd><dt><kbd>MUS</kbd></dt><dd>Sikta och attackera</dd><dt><kbd>SPACE</kbd></dt><dd>Dash</dd><dt><kbd>Q</kbd></dt><dd>Blockera. Tajma trycket för att parera.</dd><dt><kbd>F</kbd></dt><dd>Special eller finisher</dd><dt><kbd>1</kbd> <kbd>R</kbd></dt><dd>Byt vapen / ladda om</dd><dt><kbd>E</kbd></dt><dd>Håll vid mål för att interagera</dd></dl><p>På pekskärm rör du dig med vänster spak. Håll höger spak utåt för att sikta och skjuta. Svep snabbt med vänster spak för dash. Undvik en träff i början av dashen för att utlösa Tidsbrott. Tiden saktar in och nästa vanliga attack blir en kontring. Håll skölden och rikta med höger spak. Tryck på vapensymbolen vid 4, 8 eller 12 besegrade fiender för en special. Pilarna byter vapen. Håll handen vid en fyndighet eller tomt för att arbeta. Krafter du väljer under rundan utlöses automatiskt.</p><div class="modal-actions"><button class="primary" data-action="back">Tillbaka</button></div>',
   )
 }
 
@@ -1779,7 +1855,7 @@ function frame(now: number): void {
     impactFreeze = Math.max(0, impactFreeze - delta)
     if (crossing && !modalKind) advancePassage(active, delta)
     else if (!modalKind && !panelOpen && !claiming && !impactFreeze) {
-      accumulator += delta
+      accumulator += delta * active.timeScale
       const step = 1 / 60
       while (
         !impactFreeze &&
@@ -1832,6 +1908,7 @@ function frame(now: number): void {
         accumulator -= step
         audio.play(active.events)
         for (const event of active.events) {
+          feedback(event)
           if (
             (event.type === 'parry' || event.type === 'kill' || (event.type === 'hit' && event.zone === 'head')) &&
             impactDelay <= 0
@@ -1886,7 +1963,7 @@ function frame(now: number): void {
         updateHud()
         inputTime = now
       }
-      actors.sync(sim, crossing || modalKind || panelOpen || claiming || impactFreeze ? 0 : delta)
+      actors.sync(sim, crossing || modalKind || panelOpen || claiming || impactFreeze ? 0 : delta * sim.timeScale)
       toolPose(sim.player)
       view.set(sim.player.x + sim.player.aimX * 0.55, 0, sim.player.y + sim.player.aimY * 0.55)
     }
@@ -1901,14 +1978,19 @@ function frame(now: number): void {
   const clearing = screen === 'intro' && introStep === 2 ? THREE.MathUtils.smoothstep(21 - hero.y, 0, 10) : 0
   const far = screen === 'run' || (sim?.perimeter && !sim.inCamp)
   const zoom = (far ? (portrait ? 16.9 : 12.45) : portrait ? 12.4 : 9.1) + clearing * 3.0 - kick
-  const easedZoom = THREE.MathUtils.damp(camera.position.y || zoom, zoom, 10, delta)
+  const focusTime = sim?.timeScale === 0.46 && settings.shake && !matchMedia('(prefers-reduced-motion: reduce)').matches
+  recoilCamera.multiplyScalar(Math.exp(-delta * 15))
+  const easedZoom = THREE.MathUtils.damp(camera.position.y || zoom, zoom - (focusTime ? 0.84 : 0), 10, delta)
   camera.position.set(
     focus.x + Math.sin(now / 16) * shake,
     easedZoom,
     focus.z + easedZoom * (0.56 + 0.12 * clearing) + Math.cos(now / 14) * shake,
   )
-  camera.lookAt(focus.x, 0, focus.z)
+  camera.position.x += recoilCamera.x
+  camera.position.z += recoilCamera.y
+  camera.lookAt(focus.x + recoilCamera.x, 0, focus.z + recoilCamera.y)
   camera.updateMatrixWorld()
+  world.fitView(camera)
   pointToGoal(hero)
   if (sim)
     fieldView.render(hero, camera, now / 1000, progression, (n) => {
