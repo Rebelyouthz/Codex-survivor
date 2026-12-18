@@ -56,15 +56,17 @@ export function stickVector(x: number, y: number, deadzone: number): Vector {
   return { x: x * scale, y: y * scale }
 }
 
-export function isSwipe(from: number, to: number, elapsed: number): boolean {
-  return from <= 0.26 && to >= 0.86 && elapsed >= 0 && elapsed <= 145
+const swipeWindow = 180
+const thumbTravel = { dash: 1.65, special: 1.85 }
+export function isSwipe(from: number, to: number, elapsed: number, threshold = 0.86): boolean {
+  return from <= 0.26 && to >= threshold && elapsed >= 0 && elapsed <= swipeWindow
 }
 
 function newSwipe(): Swipe {
   return { from: 0, started: 0, armed: true }
 }
 
-function advanceSwipe(state: Swipe, distance: number, now: number): boolean {
+function advanceSwipe(state: Swipe, distance: number, now: number, threshold: number): boolean {
   if (distance <= 0.26) {
     state.from = distance
     state.started = 0
@@ -73,11 +75,11 @@ function advanceSwipe(state: Swipe, distance: number, now: number): boolean {
   }
   if (!state.armed) return false
   if (!state.started) state.started = now
-  if (now - state.started > 145) {
+  if (now - state.started > swipeWindow) {
     state.armed = false
     return false
   }
-  if (!isSwipe(state.from, distance, now - state.started)) return false
+  if (!isSwipe(state.from, distance, now - state.started, threshold)) return false
   state.armed = false
   return true
 }
@@ -87,7 +89,7 @@ function createStick(side: StickSide): Stick {
   element.className = 'touch-stick'
   element.dataset.stick = side
   element.setAttribute('role', 'group')
-  element.setAttribute('aria-label', side === 'move' ? 'Rörelse och dash' : 'Sikta och skjut')
+  element.setAttribute('aria-label', side === 'move' ? 'Movement and dash' : 'Aim and fire')
   const knob = document.createElement('span')
   knob.className = 'touch-knob'
   element.append(knob)
@@ -162,7 +164,7 @@ export class GameInput {
     window.addEventListener('keydown', this.keyDown, options)
     window.addEventListener('keyup', this.keyUp, options)
     window.addEventListener('pointerdown', this.observePointer, { signal, capture: true })
-    window.addEventListener('pointermove', this.pointerMove, options)
+    window.addEventListener('pointermove', this.pointerMove, { ...options, passive: false })
     window.addEventListener('pointerup', this.pointerEnd, { signal, capture: true })
     window.addEventListener('pointercancel', this.pointerEnd, { signal, capture: true })
     window.addEventListener('blur', this.onBlur, options)
@@ -374,10 +376,12 @@ export class GameInput {
   private pointerMove = (event: PointerEvent): void => {
     if (!this.active) return
     if (this.moveStick.pointerId === event.pointerId) {
+      if (event.cancelable) event.preventDefault()
       this.moveTouchStick(this.moveStick, 'dash', event)
       return
     }
     if (this.aimStick.pointerId === event.pointerId) {
+      if (event.cancelable) event.preventDefault()
       this.moveTouchStick(this.aimStick, 'special', event)
       return
     }
@@ -453,8 +457,8 @@ export class GameInput {
     const labels = [
       ['special', 'Special'],
       ['block', 'Block'],
-      ['interact', 'Använd'],
-      ['swap', 'Byt vapen'],
+      ['interact', 'Interact'],
+      ['swap', 'Swap weapon'],
     ] as const
     for (const [action, label] of labels) {
       const button = document.createElement('button')
@@ -539,6 +543,7 @@ export class GameInput {
     stick.vector = { x: visual.x * invertX, y: visual.y * invertY }
     stick.element.style.setProperty('--stick-x', `${visual.x * radius}px`)
     stick.element.style.setProperty('--stick-y', `${visual.y * radius}px`)
+    stick.element.style.setProperty('--swipe-progress', String(Math.min(1, Math.hypot(x, y) / thumbTravel[action])))
     if (aim && this.settings.buttonSpecial) return
     this.detectSwipe(stick.swipe, x * invertX, y * invertY, action, event.timeStamp, event.pointerId)
   }
@@ -552,12 +557,13 @@ export class GameInput {
     pointerId?: number,
   ): void {
     const distance = Math.hypot(x, y)
-    if (!this.settings.swipes || !advanceSwipe(swipe, distance, now)) return
+    const threshold = pointerId === undefined ? 0.86 : thumbTravel[action]
+    if (!this.settings.swipes || !advanceSwipe(swipe, distance, now, threshold)) return
     const direction = { x: x / distance, y: y / distance }
     const pending: PointerAction = { action }
     if (action === 'dash') {
-      const speed = 1 - (now - swipe.started) / 145
-      const reach = Math.min(1, (distance - 0.86) / 0.65)
+      const speed = 1 - (now - swipe.started) / swipeWindow
+      const reach = Math.min(1, (distance - threshold) / 0.65)
       pending.dash = { direction, power: 0.76 + 0.22 * speed + 0.3 * reach }
     } else {
       pending.special = direction
@@ -583,6 +589,7 @@ export class GameInput {
     stick.pointerId = null
     stick.vector = neutral
     stick.swipe = newSwipe()
+    stick.element.style.removeProperty?.('--swipe-progress')
     stick.element.classList.remove('is-held')
     stick.element.style.setProperty('--stick-x', '0px')
     stick.element.style.setProperty('--stick-y', '0px')

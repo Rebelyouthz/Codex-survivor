@@ -79,7 +79,33 @@
   background: #070d0c;
 }
 * { box-sizing: border-box }
-body { margin: 0; overflow: hidden }
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+html { -webkit-text-size-adjust: 100% }
+body { position: fixed; inset: 0 }
+#game { touch-action: none }
+#game[data-graphics-paused]::after {
+  content: "Restoring graphics…";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #070d0c;
+  color: #d6e5d6;
+}
+#app img { -webkit-user-drag: none }
+.settings-actions { display: flex; justify-content: space-between; gap: 12px; margin-top: 16px }
+.settings-row select { max-width: 46%; padding: 5px 9px; font: inherit; color: inherit; border: 1px solid var(--border); background: var(--surface) }
+.reset-progress { border-color: #db796f; }
+
 button { font: inherit; color: inherit; cursor: pointer }
 button:focus-visible { outline: 2px solid #d6ffb5; outline-offset: 4px }
 button:disabled { cursor: default; opacity: .48 }
@@ -260,8 +286,8 @@ input[type=range], input[type=checkbox] { accent-color: var(--accent) }
   background: radial-gradient(circle, #73977924 28%, #152820b0 29%, #17271fb3 53%, #17271fdf 54%);
 }
 .touch-stick[data-stick="aim"] { right: max(13px, calc(env(safe-area-inset-right) + 7px)); left: auto; border-color: #b7c8f19a }
-.touch-stick::after { content: 'RÖR'; position: absolute; bottom: 8px; color: #e1f3de; font: 9px var(--mono); letter-spacing: .14em; pointer-events: none }
-.touch-stick[data-stick="aim"]::after { content: 'SIKTA'; color: #e1e9ff }
+.touch-stick::after { content: 'MOVE'; position: absolute; bottom: 8px; color: #e1f3de; font: 9px var(--mono); letter-spacing: .14em; pointer-events: none }
+.touch-stick[data-stick="aim"]::after { content: 'AIM'; color: #e1e9ff }
 .touch-knob { transform: translate(var(--stick-x, 0px), var(--stick-y, 0px)); box-shadow: 0 2px 12px #0009 }
 .touch-actions { bottom: max(113px, calc(env(safe-area-inset-bottom) + 90px)); width: min(174px, 42vw); gap: 4px; display: grid; grid-template-columns: repeat(3, 1fr) }
 .touch-actions button { min-height: 44px; min-width: 0; padding: 3px 1px; border-radius: 6px; font-size: 11px; user-select: none; -webkit-touch-callout: none }

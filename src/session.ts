@@ -1,25 +1,25 @@
 export { FieldWork } from './field.ts'
 export const missions = [
   {
-    title: 'Ringen under Salisbury',
+    title: 'The Ring Beneath Salisbury',
     location: 'Stonehenge · Salisbury Plain',
     coordinate: '51°10′44″ N',
     biomes: ['salisbury', 'quarry', 'vault'],
-    places: ['Stonehenge', 'Kalkgångarna', 'Ringen under stenarna'],
+    places: ['Stonehenge', 'Chalk Tunnels', 'The Ring Beneath the Stones'],
   },
   {
-    title: 'Minnet i sanden',
-    location: 'Göbekli Tepe · Glasöknen',
+    title: 'Memory in the Sand',
+    location: 'Göbekli Tepe · Glass Desert',
     coordinate: '37°13′23″ N',
     biomes: ['gobekli', 'desert', 'desert'],
-    places: ['Göbekli Tepe', 'Glasöknen', 'Pyramidkomplexet'],
+    places: ['Göbekli Tepe', 'Glass Desert', 'Pyramid Complex'],
   },
   {
-    title: 'Under den vita horisonten',
-    location: 'Antarktis · Hollow Earth',
+    title: 'Beneath the White Horizon',
+    location: 'Antarctica · Hollow Earth',
     coordinate: '77°50′ S',
     biomes: ['antarctica', 'antarctica', 'hollow'],
-    places: ['Stationen', 'Isschaktet', 'Hollow Earth'],
+    places: ['The Station', 'Ice Shaft', 'Hollow Earth'],
   },
 ] as const
 
@@ -40,7 +40,10 @@ export function nextMission(current: number, completed: number): number {
   return Math.min(3, Math.max(current, completed + 1))
 }
 
+export const GRAPHICS = ['auto', 'low', 'medium', 'high'] as const
+export type Graphics = (typeof GRAPHICS)[number]
 type Preferences = {
+  graphics: Graphics
   sound: boolean
   blood: number
   shake: boolean
@@ -55,13 +58,14 @@ export function normalizePreferences(raw: unknown): Preferences {
   const bounded = (value: unknown, fallback: number, min: number, max: number) =>
     typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback
   return {
+    graphics: GRAPHICS.find((quality) => quality === saved.graphics) ?? 'auto',
     sound: saved.sound !== false,
     blood: bounded(saved.blood, 1, 0, 1),
     shake: saved.shake !== false,
     firstSignal: saved.firstSignal === true,
     firstHome: saved.firstHome === true,
     aimDeadzone: bounded(saved.aimDeadzone, 0.2, 0.1, 0.45),
-    swipes: saved.swipes === true,
+    swipes: saved.swipes !== false,
   }
 }
 
@@ -83,7 +87,11 @@ export function writePreferences(settings: Preferences): void {
 
 const storageKey = 'noll.profile'
 
-export async function connectProfile(): Promise<{ snapshot: unknown; save: (state: unknown) => void }> {
+export async function connectProfile(): Promise<{
+  snapshot: unknown
+  save: (state: unknown) => void
+  writeReset: () => Promise<void>
+}> {
   let snapshot: unknown
   try {
     snapshot = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
@@ -112,13 +120,35 @@ export async function connectProfile(): Promise<{ snapshot: unknown; save: (stat
   }
   return {
     snapshot,
+    async writeReset() {
+      // An empty object is a deliberate fresh profile. It also wins over an older IndexedDB snapshot.
+      let local = false
+      try {
+        localStorage.setItem(storageKey, '{}')
+        local = true
+      } catch {
+        if (!database) throw new Error('Profile storage unavailable.')
+      }
+      if (!database) return
+      const connected = database
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const transaction = connected.transaction('profile', 'readwrite')
+          transaction.oncomplete = () => resolve()
+          transaction.onabort = () => reject(transaction.error)
+          transaction.objectStore('profile').put({}, 'primary')
+        })
+      } catch (error) {
+        if (!local) throw error
+      }
+    },
     save(state) {
       let recoveryWritten = false
       try {
         localStorage.setItem(storageKey, JSON.stringify(state))
         recoveryWritten = true
       } catch {
-        if (!database) throw new Error('Profilen kunde inte sparas.')
+        if (!database) throw new Error('The profile could not be saved.')
       }
       try {
         database?.transaction('profile', 'readwrite').objectStore('profile').put(state, 'primary')

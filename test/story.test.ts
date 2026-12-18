@@ -21,7 +21,7 @@ test('every map has a beginning, phase scenes, discovery, boss and a conclusion.
   }
   assert.equal(endingOptions([]).length, 2)
   assert.equal(endingOptions(['a1-shard', 'a2-shard', 'a3-shard']).length, 3)
-  for (const scene of Object.values(scenes)) for (const line of scene.lines) assert.ok(line[1].length <= 240)
+  for (const scene of Object.values(scenes)) for (const line of scene.lines) assert.ok(line[1].length <= 280)
 })
 test('reward display is a delta after saving, and never shows purchases as gains twice', () => {
   const p = new Progression({ buildings: { hearth: 3, forge: 4 } })

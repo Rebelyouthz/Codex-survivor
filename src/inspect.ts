@@ -127,6 +127,7 @@ export function fit(root: THREE.Object3D, item?: Item, rune?: string) {
 // Render into the existing WebGL buffer before the game clears it for the next frame.
 // The inspection panel never opens a second WebGL context on mobile.
 export class Inspection {
+  private readonly viewport = new THREE.Vector4()
   private scene = new THREE.Scene()
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 30)
   private pivot = new THREE.Group()
@@ -240,9 +241,16 @@ export class Inspection {
       )
     }
     this.lamp.position.set(-1 + glide * 6, 2, 2)
+    renderer.getViewport(this.viewport)
     renderer.setViewport(0, 0, w / scale, h / scale)
-    renderer.render(this.scene, this.camera)
-    this.ctx.drawImage(renderer.domElement, 0, renderer.domElement.height - h, w, h, 0, 0, w, h)
-    renderer.setViewport(0, 0, renderer.domElement.width / scale, renderer.domElement.height / scale)
+    try {
+      renderer.render(this.scene, this.camera)
+      if (!renderer.getContext().isContextLost()) {
+        this.ctx.drawImage(renderer.domElement, 0, renderer.domElement.height - h, w, h, 0, 0, w, h)
+      }
+    } finally {
+      // The weapon preview shares the WebGL framebuffer with the game.
+      renderer.setViewport(this.viewport)
+    }
   }
 }

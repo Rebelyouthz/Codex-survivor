@@ -297,87 +297,87 @@ export const WEAPON_SPECS: Readonly<Record<WeaponId, WeaponSpec>> = {
 type CardDefinition = Pick<CardChoice, 'id' | 'title' | 'description' | 'rarity' | 'kind'>
 const SURVIVOR_POWERS: readonly SurvivorPowerId[] = ['aura', 'meteor', 'waterfall', 'lightning', 'rift', 'nova']
 export const SPECIALS: Record<WeaponId, [string, string, string]> = {
-  sun: ['Dubbel sol', 'Dagjämning', 'Solkorona'],
-  storm: ['Åskgnista', 'Molnbrott', 'Himmelsstorm'],
-  katana: ['Månskära', 'Himmelslyft', 'Fallande stjärna'],
-  pistol: ['Träffpunkt', 'Dubbelblick', 'Dödens öga'],
-  smg: ['Gnistsvärm', 'Blixtfläkt', 'Åskfront'],
-  shotgun: ['Stormkägla', 'Jordskred', 'Splitterstorm'],
-  machineGun: ['Korseld', 'Eldregn', 'Glödspiral'],
-  rifle: ['Gryningsstråle', 'Ljuslinje', 'Solstorm'],
-  rocket: ['Tvillingkomet', 'Eldvägg', 'Domedag'],
-  prism: ['Ljusspjut', 'Prisma', 'Solhjul'],
-  frost: ['Isfläkt', 'Polarnatt', 'Snöstorm'],
+  sun: ['Twin Suns', 'Equinox', 'Solar Corona'],
+  storm: ['Thunder Spark', 'Cloudbreak', 'Sky Storm'],
+  katana: ['Crescent', 'Skyward Lift', 'Falling Star'],
+  pistol: ['Deadeye', 'Double Take', "Death's Eye"],
+  smg: ['Sparkswarm', 'Lightning Fan', 'Thunderfront'],
+  shotgun: ['Storm Cone', 'Landslide', 'Shrapnel Storm'],
+  machineGun: ['Crossfire', 'Rain of Fire', 'Ember Spiral'],
+  rifle: ['Dawnbeam', 'Light Line', 'Solar Storm'],
+  rocket: ['Twin Comet', 'Firewall', 'Doomsday'],
+  prism: ['Light Spear', 'Prism', 'Sunwheel'],
+  frost: ['Ice Fan', 'Polar Night', 'Blizzard'],
 }
 // The first unowned weapon in this list stays on offer until the player takes it.
-const MANUALS: (CardDefinition & { id: WeaponId })[] = [
+export const MANUALS: (CardDefinition & { id: WeaponId })[] = [
   {
     id: 'pistol',
-    title: 'Väktarpistol',
-    description: 'Snabba enkelskott. Specialen låser siktet på huvudhöjd.',
+    title: 'Warden Pistol',
+    description: 'Rapid single shots. The special aims at head height.',
     rarity: 'Common',
     kind: 'manual',
   },
   {
     id: 'smg',
-    title: 'Kulsprutepistol',
-    description: 'Snabba skott i tät följd. Specialen skickar ut en solfjäder av gnistor som ger elskada.',
+    title: 'Submachine Gun',
+    description: 'Rapid bursts. The special releases a fan of sparks that deal lightning damage.',
     rarity: 'Uncommon',
     kind: 'manual',
   },
   {
     id: 'shotgun',
-    title: 'Hagelgevär',
-    description: 'En bred salva på nära håll. Specialen slår undan en hel front.',
+    title: 'Shotgun',
+    description: 'A wide spread at close range. The special knocks back a whole line of enemies.',
     rarity: 'Uncommon',
     kind: 'manual',
   },
   {
     id: 'machineGun',
-    title: 'Kulspruta',
-    description: 'Snabb eldgivning. Ladda specialen för en spiral av eld.',
+    title: 'Machine Gun',
+    description: 'High rate of fire. Charge the special to unleash a spiral of flame.',
     rarity: 'Rare',
     kind: 'manual',
   },
   {
     id: 'rifle',
-    title: 'Automatkarbin',
-    description: 'Träffsäkra skott med hög skada. Specialen skär genom flera fiender i rad.',
+    title: 'Assault Rifle',
+    description: 'Accurate, high-damage shots. The special pierces a line of enemies.',
     rarity: 'Rare',
     kind: 'manual',
   },
   {
     id: 'rocket',
-    title: 'Raketkastare',
-    description: 'Sprängskada i en cirkel. Specialen delar kometen.',
+    title: 'Rocket Launcher',
+    description: 'Deals splash damage. The special splits the comet.',
     rarity: 'Epic',
     kind: 'manual',
   },
   {
     id: 'prism',
-    title: 'Prismalans',
-    description: 'En ljusstråle som bryter igenom fyra fiender och ger elskada.',
+    title: 'Prism Lance',
+    description: 'A beam that pierces four enemies and deals lightning damage.',
     rarity: 'Epic',
     kind: 'manual',
   },
   {
     id: 'frost',
-    title: 'Rimfrost',
-    description: 'Tre isfragment i en solfjäder. Frusna fiender kan splittras.',
+    title: 'Rime',
+    description: 'Fires three ice shards in a fan. Frozen enemies can shatter.',
     rarity: 'Rare',
     kind: 'manual',
   },
   {
     id: 'sun',
-    title: 'Solskiva',
-    description: 'En glödande skiva studsar vidare och återvänder genom svärmen.',
+    title: 'Solar Disc',
+    description: 'A glowing disc bounces on and returns through the swarm.',
     rarity: 'Epic',
     kind: 'manual',
   },
   {
     id: 'storm',
-    title: 'Stormspira',
-    description: 'En båge hoppar från nedslaget till två nya mål.',
+    title: 'Stormspire',
+    description: 'Lightning arcs from the impact to two more targets.',
     rarity: 'Epic',
     kind: 'manual',
   },
@@ -385,123 +385,123 @@ const MANUALS: (CardDefinition & { id: WeaponId })[] = [
 const EXTRAS: CardDefinition[] = [
   {
     id: 'rift',
-    title: 'Gravitationsbrunn',
-    description: 'Drar samman fiender kring en punkt. Kombinera med meteor.',
+    title: 'Gravity Well',
+    description: 'Pulls enemies toward a point. Combine it with a meteor.',
     rarity: 'Epic',
     kind: 'power',
   },
   {
     id: 'nova',
-    title: 'Polstjärna',
-    description: 'En isring fryser fiender omkring dig. Blixtar förstärks av is.',
+    title: 'North Star',
+    description: 'A ring of ice freezes nearby enemies. Ice amplifies lightning damage.',
     rarity: 'Epic',
     kind: 'power',
   },
   {
     id: 'vamp',
-    title: 'Livstråd',
-    description: 'Var sjätte besegrad fiende läker dig. +3 liv per rang.',
+    title: 'Lifeline',
+    description: 'Every sixth enemy defeated restores 3 HP per rank.',
     rarity: 'Rare',
     kind: 'stat',
   },
   {
     id: 'focus',
-    title: 'Nervimpuls',
-    description: 'Fyll specialmätaren 20 % snabbare per rang.',
+    title: 'Nerve Impulse',
+    description: 'Fill the special meter 20% faster per rank.',
     rarity: 'Rare',
     kind: 'stat',
   },
   {
     id: 'thorns',
-    title: 'Spegelsköld',
-    description: 'Tajmade blockeringar sänder ut en skadevåg.',
+    title: 'Mirror Shield',
+    description: 'A well-timed block sends out a damaging shockwave.',
     rarity: 'Epic',
     kind: 'stat',
   },
 ]
-const CARDS: readonly CardDefinition[] = [
+export const CARDS: readonly CardDefinition[] = [
   {
     id: 'aura',
-    title: 'Runvakt',
-    description: 'Pulser nära dig skadar fiender. Större radie och skada per nivå. Nivå 3 får elektriska pulser.',
+    title: 'Rune Guard',
+    description:
+      'Pulses damage nearby enemies. Radius and damage increase each level. At level 3, the pulses become electric.',
     rarity: 'Uncommon',
     kind: 'power',
   },
   {
     id: 'meteor',
-    title: 'Meteorregn',
-    description: 'En meteor faller vid en fiende, spränger ytan och antänder fiender i närheten.',
+    title: 'Meteor Shower',
+    description: 'A meteor strikes near an enemy, damaging the ground and igniting nearby enemies.',
     rarity: 'Epic',
     kind: 'power',
   },
   {
     id: 'waterfall',
-    title: 'Vattenfall',
-    description: 'En våg går mot närmaste hot, skjuter bort fiender och kyler dem.',
+    title: 'Waterfall',
+    description: 'A wave surges toward the nearest threat, knocking enemies back and chilling them.',
     rarity: 'Rare',
     kind: 'power',
   },
   {
     id: 'lightning',
-    title: 'Kedjeblixt',
-    description: 'Blixtar hoppar mellan fiender. Fler mål och starkare urladdning per nivå.',
+    title: 'Chain Lightning',
+    description: 'Lightning jumps between enemies. It hits more targets and deals more damage at higher levels.',
     rarity: 'Rare',
     kind: 'power',
   },
   {
     id: 'shock',
     title: 'Shock',
-    description:
-      'Elektriska träffar slår en båge till närliggande fiender. Var tredje manuell träff kan också utlösa den.',
+    description: 'Electric hits arc to nearby enemies. Every third manual hit can also trigger an arc.',
     rarity: 'Epic',
     kind: 'weapon',
   },
   {
     id: 'electric-shot',
-    title: 'Elprojektil',
-    description: 'Fysiska skott blir elektriska. Uppgraderingar höjer elskadan, och nivå 3 låter skott penetera.',
+    title: 'Electric Rounds',
+    description: 'Physical shots become electric. Upgrades boost lightning damage. At level 3, shots pierce enemies.',
     rarity: 'Rare',
     kind: 'weapon',
   },
   {
     id: 'edge',
-    title: 'Skärpa',
-    description: '+18 % vapenskada. Nivå 3 ger genomborrande eld och längre katanasvep.',
+    title: 'Keen Edge',
+    description: '+18% weapon damage. Level 3 grants piercing fire and a wider katana sweep.',
     rarity: 'Uncommon',
     kind: 'weapon',
   },
   {
     id: 'tempo',
-    title: 'Stridstempo',
-    description: '+13 % attackhastighet. Nivå 3 ger snabbare omladdning.',
+    title: 'Battle Rhythm',
+    description: '+13% attack speed. Level 3 also speeds up reloading.',
     rarity: 'Uncommon',
     kind: 'stat',
   },
   {
     id: 'stride',
-    title: 'Fassteg',
-    description: '+9 % rörelsefart och kortare dashcooldown.',
+    title: 'Phase Step',
+    description: '+9% movement speed and a shorter dash cooldown.',
     rarity: 'Common',
     kind: 'stat',
   },
   {
     id: 'vital',
-    title: 'Livskärna',
-    description: '+18 maxhälsa och återställ 24 hälsa.',
+    title: 'Vital Core',
+    description: '+18 maximum health and restore 24 HP.',
     rarity: 'Common',
     kind: 'stat',
   },
   {
     id: 'field',
-    title: 'Resonansfält',
-    description: 'Plocka upp fynd längre bort. Nivå 3 laddar eld med elektricitet.',
+    title: 'Resonance Field',
+    description: 'Pick up loot from farther away. At level 3, shots gain lightning damage.',
     rarity: 'Uncommon',
     kind: 'stat',
   },
   {
     id: 'stock',
-    title: 'Fältförråd',
-    description: 'Fyll på ammunition och öka specialens skadebonus.',
+    title: 'Field Supplies',
+    description: 'Restock ammo and boost special attack damage.',
     rarity: 'Rare',
     kind: 'weapon',
   },
@@ -895,14 +895,14 @@ export class CombatSim {
       return
     }
     const objectiveLabels = [
-      ['Runsten', 'Kalkåder', 'Tidsrelä'],
-      ['Prismasten', 'Glasmalm', 'Spegelrelä'],
-      ['Ekosten', 'Isotopåder', 'Ankarrelä'],
-    ][this.stage - 1] ?? ['Runsten', 'Kalkåder', 'Tidsrelä']
+      ['Runestone', 'Chalk Vein', 'Time Relay'],
+      ['Prism Stone', 'Glass Ore', 'Mirror Relay'],
+      ['Echo Stone', 'Isotope Vein', 'Anchor Relay'],
+    ][this.stage - 1] ?? ['Runestone', 'Chalk Vein', 'Time Relay']
     this.objectives = [
       {
         id: 'rune',
-        label: objectiveLabels[0] ?? 'Runsten',
+        label: objectiveLabels[0] ?? 'Runestone',
         kind: 'rune',
         x: -7,
         y: -4,
@@ -912,7 +912,7 @@ export class CombatSim {
       },
       {
         id: 'ore',
-        label: objectiveLabels[1] ?? 'Malm',
+        label: objectiveLabels[1] ?? 'Ore',
         kind: 'ore',
         x: 8,
         y: 4,
@@ -922,7 +922,7 @@ export class CombatSim {
       },
       {
         id: 'relay',
-        label: objectiveLabels[2] ?? 'Relä',
+        label: objectiveLabels[2] ?? 'Relay',
         kind: 'relay',
         x: 4,
         y: -11,
@@ -938,9 +938,9 @@ export class CombatSim {
       Object.assign(this.objectives[1], { x: 24 * x, y: 9 * y })
       Object.assign(this.objectives[2], { x: -9 * x, y: -25 * y })
       const gates = [
-        ['Ned i kalkgången', 'Öppna valvet'],
-        ['Passera glasvallen', 'Gå in i pyramiden'],
-        ['Öppna isschaktet', 'Ned till den inre solen'],
+        ['Descend into the chalk tunnels', 'Open the vault'],
+        ['Cross the glass ridge', 'Enter the pyramid'],
+        ['Open the ice shaft', 'Down to the Inner Sun'],
       ][this.stage - 1]
       this.objectives.push(
         {
@@ -1133,7 +1133,7 @@ export class CombatSim {
         'physical',
         'core',
         undefined,
-        'Ny sektor',
+        'New sector',
       )
     } else if (objective.kind === 'rune') {
       this.runeDamage = 0.2
@@ -1890,7 +1890,7 @@ export class CombatSim {
     const phase = Math.max(this.phase, timedPhase, objectivePhase)
     if (!this.route && phase > this.phase) {
       this.phase = phase
-      this.emit('phase', 0, 0, 0, phase, 0, 0, this.currentWeapon, 'physical', 'core', undefined, 'Ny sektor')
+      this.emit('phase', 0, 0, 0, phase, 0, 0, this.currentWeapon, 'physical', 'core', undefined, 'New sector')
     }
     const minute = this.tick / 3600
     if (this.endless && Number.isInteger(minute) && (CHECKPOINTS.has(minute) || minute > 10)) {
@@ -2266,7 +2266,7 @@ export class CombatSim {
         'electric',
         'core',
         'boss',
-        'Fas II · Undvik de lila linjerna',
+        'Phase II · Dodge the purple lines',
       )
     }
     enemy.health -= impact
@@ -2438,20 +2438,7 @@ export class CombatSim {
       this.shelterUsed = true
       player.health = Math.ceil(player.maxHealth * 0.25)
       player.invulnerable = 2
-      this.emit(
-        'surge',
-        player.x,
-        player.y,
-        0.1,
-        3,
-        0,
-        0,
-        this.currentWeapon,
-        'ice',
-        'core',
-        undefined,
-        'Sista andetaget',
-      )
+      this.emit('surge', player.x, player.y, 0.1, 3, 0, 0, this.currentWeapon, 'ice', 'core', undefined, 'Last Breath')
     }
     if (player.health === 0) {
       this.endReason = 'defeat'
@@ -2861,12 +2848,12 @@ export class CombatSim {
         const rarity =
           level === 4 ? 'Mythical' : level === 3 ? 'Legendary' : ((discovery?.rarity as CardRarity) ?? def.rarity)
         const nextLevel = Math.min(5, level + 1 + (level === 0 ? Math.floor(rank / 2) : 0))
-        const evolve = nextLevel === 5 ? 'Evolution · ' : level === 0 && discovery ? 'Forskning · ' : ''
+        const evolve = nextLevel === 5 ? 'Evolution · ' : level === 0 && discovery ? 'Research · ' : ''
         this.cardChoices.push({
           ...def,
           title: evolve + def.title,
           description:
-            level && def.kind === 'manual' ? '+26 % skada, fyller på ammunition och byter vapen.' : def.description,
+            level && def.kind === 'manual' ? '+26% damage, refills ammo, and equips the weapon.' : def.description,
           level,
           nextLevel,
           rarity,

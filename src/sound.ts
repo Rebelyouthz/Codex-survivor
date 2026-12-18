@@ -1,7 +1,37 @@
+import type { Cue } from './rewards.ts'
 import type { CombatEvent } from './combat'
+import { AudioAssets } from './audioAssets.ts'
+import { voiceAsset, type Speaker } from './voiceLines.ts'
 
 export class GameSound {
-  enabled = true
+  private soundEnabled = true
+  private assets?: AudioAssets
+  get enabled() {
+    return this.soundEnabled
+  }
+  set enabled(value: boolean) {
+    this.soundEnabled = value
+    if (!value) {
+      this.assets?.stopVoice()
+      void this.context?.suspend().catch(() => undefined)
+    }
+  }
+
+  voice(speaker: Speaker, line: string) {
+    if (this.enabled) this.assets?.voice(voiceAsset(speaker, line))
+  }
+  warmVoice(speaker: Speaker, line: string) {
+    this.assets?.warm([voiceAsset(speaker, line)])
+  }
+  stopVoice() {
+    this.assets?.stopVoice()
+  }
+  suspend() {
+    void this.context?.suspend().catch(() => undefined)
+  }
+  resume() {
+    if (this.enabled) void this.context?.resume().catch(() => undefined)
+  }
   private context?: AudioContext
   private output?: GainNode
   private noiseBuffer?: AudioBuffer
@@ -16,6 +46,21 @@ export class GameSound {
         this.output.gain.value = 0.26
         const limiter = this.context.createDynamicsCompressor()
         this.output.connect(limiter).connect(this.context.destination)
+        this.assets = new AudioAssets(this.context, limiter)
+        this.assets.warm([
+          'katana',
+          'katana-rise',
+          'pistol',
+          'dash',
+          'timebreak',
+          'hit',
+          'parry',
+          'tap',
+          'reward',
+          'warning',
+          'step-rain',
+          'step-stone',
+        ])
         this.noiseBuffer = this.context.createBuffer(1, this.context.sampleRate, this.context.sampleRate)
         const samples = this.noiseBuffer.getChannelData(0)
         for (let index = 0; index < samples.length; index++) samples[index] = Math.random() * 2 - 1
@@ -29,6 +74,13 @@ export class GameSound {
   play(events: readonly CombatEvent[]): void {
     if (!this.enabled || !this.context || !this.output || this.context.state !== 'running') return
     for (const event of events) {
+      const sample = combatSound(event)
+      if (
+        sample &&
+        this.assets?.effect(sample, ['warning', 'charge', 'parry', 'timebreak'].includes(sample) ? 0.66 : 0.49)
+      ) {
+        continue
+      }
       switch (event.type) {
         case 'attack':
           if (event.weapon === 'enemy') break
@@ -146,6 +198,7 @@ export class GameSound {
   }
 
   step(surface: import('./terrain.ts').Surface, side: number) {
+    if (this.enabled && this.context?.state === 'running' && this.assets?.effect('step-' + surface, 0.22, 0.13)) return
     const freq =
       surface === 'rain'
         ? 1700
@@ -162,7 +215,10 @@ export class GameSound {
   }
   private beat = 0
   private nextBeat = 0
-  music(combat: boolean) {
+  music(track: string, ambient?: string) {
+    if (!this.enabled || this.context?.state !== 'running') return
+    if (this.assets?.loops(track, ambient)) return
+    const combat = ['salisbury', 'gobekli', 'antarctica', 'endless', 'boss'].includes(track)
     const c = this.context
     if (!this.enabled || !c || c.state !== 'running' || c.currentTime < this.nextBeat) return
     this.nextBeat = c.currentTime + (combat ? 0.295 : 0.61)
@@ -185,6 +241,7 @@ export class GameSound {
   }
 
   impact(kind: 'wood' | 'stone' | 'fall' | 'build') {
+    if (this.enabled && this.context?.state === 'running' && this.assets?.effect('work-' + kind, 0.52)) return
     if (kind === 'fall') {
       this.noise('brush', 1200, 0.74, 0.57)
       this.noise('thunk', 190, 0.68, 0.86)
@@ -203,6 +260,7 @@ export class GameSound {
   }
 
   ui(action: 'tap' | 'node' | 'learn' | 'fit' | 'card') {
+    if (this.enabled && this.context?.state === 'running' && this.assets?.effect(action, 0.33, 0.06, false)) return
     if (action === 'node') this.tone('node', 493, 740, 0.2, 0.11, 'sine')
     else if (action === 'fit') {
       this.noise('socket', 1600, 0.08, 0.23)
@@ -217,13 +275,23 @@ export class GameSound {
   }
 
   signal(count: number) {
+    if (this.enabled && this.context?.state === 'running' && this.assets?.effect('signal', 0.34, 0.4, false)) return
     for (let i = 0; i < count; i++) {
       this.tone('morse' + i, 550, 450, 0.056, 0.095, 'triangle', 0.105 * i)
       this.tone('tap' + i, 183, 68, 0.087, 0.19, 'sine', 0.105 * i)
     }
   }
 
+  rewardCue(step: Cue) {
+    if (!this.enabled || this.context?.state !== 'running') return
+    if (step === 'finish') this.reward()
+    if (step === 'drop') this.assets?.effect('card', 0.26, 0.2)
+    if (step === 'slam') this.assets?.effect('node', 0.45, 0.15)
+    if (step === 'store') this.assets?.effect('pickup', 0.4, 0.1)
+  }
+
   reward(): void {
+    if (this.enabled && this.context?.state === 'running' && this.assets?.effect('reward', 0.48, 0.3, false)) return
     this.tone('reward-root', 261.63, 261.63, 0.55, 0.28, 'sine')
     this.tone('reward-fifth', 392, 392, 0.63, 0.18, 'triangle', 0.07)
     this.tone('reward-octave', 523.25, 523.25, 0.74, 0.14, 'sine', 0.15)
@@ -275,5 +343,26 @@ export class GameSound {
     oscillator.connect(envelope).connect(this.output)
     oscillator.start(now)
     oscillator.stop(now + length)
+  }
+}
+
+function combatSound(event: CombatEvent): string | undefined {
+  switch (event.type) {
+    case 'attack':
+      if (event.weapon === 'enemy') return
+      if (event.weapon !== 'katana') return event.weapon
+      return event.message === 'rising' ? 'katana-rise' : event.message === 'stab' ? 'katana-stab' : 'katana'
+    case 'hit':
+      return event.element !== 'physical' ? event.element : event.zone === 'head' ? 'headshot' : 'hit'
+    case 'special':
+      return event.weapon === 'enemy' ? undefined : 'special-' + event.weapon
+    case 'power':
+      return event.powerId === 'meteor' ? 'meteor-' + (event.powerPhase ?? 'impact') : event.powerId
+    case 'evade':
+      return 'timebreak'
+    case 'rupture':
+      return 'surge'
+    default:
+      return event.type
   }
 }

@@ -1,4 +1,5 @@
 import { weapons, quality, weaponBonuses } from './equipment.ts'
+import { narration, merchantGreeting, seraLetterPreface, seraLetterAlternate, inezLetterPreface } from './voiceLines.ts'
 import { letters } from './letters.ts'
 import { cardMetric, sealCard, gatherFlight } from './presentation.ts'
 import { Inspection } from './inspect.ts'
@@ -57,7 +58,7 @@ try {
   const error = document.createElement('p')
   error.className = 'modal-content'
   error.textContent =
-    'Nollpunkten behöver WebGL 2. Aktivera grafikacceleration eller öppna spelet i en webbläsare med WebGL 2.'
+    'Nollpunkten requires WebGL 2. Enable graphics acceleration or open the game in a browser that supports WebGL 2.'
   game.append(error)
   menu.hidden = true
   throw new Error('WebGL 2 unavailable')
@@ -69,7 +70,7 @@ renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFShadowMap
 renderer.toneMapping = THREE.ACESFilmicToneMapping
 renderer.toneMappingExposure = 1.15
-renderer.domElement.setAttribute('aria-label', 'Nollpunktens spelvärld')
+renderer.domElement.setAttribute('aria-label', 'Nollpunkten game world')
 game.append(renderer.domElement)
 
 const scene = new THREE.Scene()
@@ -77,8 +78,16 @@ const camera = new THREE.PerspectiveCamera(54, 1, 0.1, 160)
 const world = new World(scene)
 const actors = new Actors(scene)
 actors.onStep = (x, z, heading, side) => audio.step(world.plant(x, z, heading), side)
+function applyGraphics() {
+  const quality = settings.graphics
+  const scale = quality === 'low' ? 0.76 : quality === 'medium' ? 1 : quality === 'high' ? 1.65 : renderScale
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, scale))
+  renderer.shadowMap.enabled = quality !== 'low'
+  actors.effects.density =
+    quality === 'low' ? 0.5 : quality === 'medium' ? 0.72 : compactGraphics && quality !== 'high' ? 0.83 : 1
+}
 const fieldView = new FieldView(scene, element('field-labels'))
-const localCamp = new FieldWork(true)
+let localCamp = new FieldWork(true)
 let field = localCamp
 let workTarget: FieldNode | undefined
 let working = false
@@ -119,7 +128,7 @@ function combatCue(title: string, sub: string) {
 function feedback(event: import('./combat.ts').CombatEvent) {
   const { type, dx, dy } = event
   if (type === 'evade' || type === 'parry')
-    combatCue(type === 'evade' ? 'Tidsbrott' : 'Parering', type === 'evade' ? '+2 laddning  ·  Kontra nu' : 'Kontra nu')
+    combatCue(type === 'evade' ? 'Timebreak' : 'Parry', type === 'evade' ? '+2 charge · Counter now' : 'Counter now')
   if (type === 'hurt' || type === 'evade') {
     const edge = element('impact-edge')
     edge.style.background =
@@ -166,7 +175,7 @@ const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState)
       state.tuning !== before.tuning &&
       Object.keys(state.tuning).some((k) => state.tuning[k as SurvivorPowerId] !== before.tuning[k as SurvivorPowerId])
     rewardScreen(
-      learned ? 'Färdighet upplåst' : modded ? 'Kraft förstärkt' : 'Till din väska',
+      learned ? 'Skill unlocked' : modded ? 'Power upgraded' : 'Added to your pack',
       rewardsSince(before, state),
     )
   }
@@ -248,6 +257,7 @@ function showScreen(next: Screen): void {
 }
 
 function showModal(kind: string, content: string, wide = false): void {
+  audio.stopVoice()
   if (modal.hidden) modalFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
   modalKind = kind
   controller.setEnabled(false)
@@ -261,6 +271,7 @@ function showModal(kind: string, content: string, wide = false): void {
 }
 
 function closeModal(): void {
+  audio.stopVoice()
   modal.hidden = true
   modalKind = ''
   controller.setEnabled(screen !== 'menu' && !panelOpen && !claiming)
@@ -283,22 +294,22 @@ function updateMission(): void {
   menu.querySelector<HTMLButtonElement>('[data-action="prologue"]')!.hidden =
     !progression.state.memories.includes('flash')
   element('menu-chapter').textContent = unlocked
-    ? 'EXPEDITION 0' + selectedStage + ' · PROFIL ' + progression.state.hero.level
-    : 'PROLOG · SALISBURY'
+    ? 'EXPEDITION 0' + selectedStage + ' · PROFILE ' + progression.state.hero.level
+    : 'PROLOGUE · SALISBURY'
   menu.querySelector('.hero-copy > p')!.textContent = unlocked
     ? [
-        'Följ Seras signal under stencirkeln. Två passager skiljer dig från reläet och den första väktaren.',
-        'Spåra den stulna rösten genom glasöknen. Vem har lyssnat på er i alla dessa år?',
-        'Ta dig genom isen till arkivet. Vilken tid ska du lämna kvar åt Sera?',
+        "Follow Sera's signal beneath the stone circle. Two passages lead to the relay and the first Warden.",
+        'Trace the stolen voice through the Glass Desert. Who has been listening all these years?',
+        'Cross the ice to reach the archive. Which timeline will you leave for Sera?',
       ][selectedStage - 1]
-    : 'Du lovade att vara borta i nio minuter. Din dotter har väntat ett helt liv. Följ signalen till Stonehenge.'
+    : "You promised you'd be gone for nine minutes. Your daughter has waited a lifetime. Follow the signal to Stonehenge."
   const showIntro = selectedStage === 1 && !progression.state.memories.includes('flash')
   element('start-label').textContent = allowed
     ? showIntro
-      ? 'Vakna i kapseln'
-      : 'Starta expedition'
-    : 'Expedition låst'
-  element('region-duration').textContent = allowed ? '15 MIN' : 'KLARA FÖRRA KARTAN'
+      ? 'Wake in the capsule'
+      : 'Start expedition'
+    : 'Expedition locked'
+  element('region-duration').textContent = allowed ? '15 MIN' : 'CLEAR THE PREVIOUS MAP'
   menu.querySelectorAll<HTMLButtonElement>('[data-stage]').forEach((button) => {
     const active = Number(button.dataset.stage) === selectedStage
     button.classList.toggle('chosen', active)
@@ -312,7 +323,7 @@ function refreshCamp(): void {
   world.setBuildings(state.buildings)
   const endless = element<HTMLButtonElement>('endless')
   endless.disabled = state.stats.victories === 0
-  endless.title = endless.disabled ? 'Klara Salisbury för att låsa upp' : 'Spela utan slut'
+  endless.title = endless.disabled ? 'Clear Salisbury to unlock' : 'Play Endless'
 }
 
 function rewardScreen(title: string, items: Reward[], done?: () => void) {
@@ -322,12 +333,18 @@ function rewardScreen(title: string, items: Reward[], done?: () => void) {
   }
   claiming = true
   needRelease = true
+  audio.stopVoice()
   controller.setEnabled(false)
-  revealRewards(title, items, settings.sound, () => {
-    claiming = false
-    controller.setEnabled(!modalKind && screen !== 'menu' && !panelOpen)
-    done?.()
-  })
+  revealRewards(
+    title,
+    items,
+    (step) => audio.rewardCue(step),
+    () => {
+      claiming = false
+      controller.setEnabled(!modalKind && screen !== 'menu' && !panelOpen)
+      done?.()
+    },
+  )
 }
 
 function panelArt(picture: number) {
@@ -373,10 +390,12 @@ function playScene(key: string, done: () => void = closeModal, replay = false) {
         '</p><div class="scene-foot"><small>' +
         scene.lines.map((_, i) => (i === current ? '◆' : '◇')).join(' ') +
         '</small><button class="primary" data-action="story-next">' +
-        (last ? (replay ? 'Tillbaka' : scene.action) : 'Fortsätt') +
+        (last ? (replay ? 'Back' : scene.action) : 'Continue') +
         ' <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="2"><path d="M2 14 13 3M4 3h9v9"/></svg></button></div></article>',
     )
-    audio.signal(speaker === 'Sera' ? 3 : 2)
+    audio.voice(speaker, text)
+    const next = scene.lines[current + 1]
+    if (next) audio.warmVoice(...next)
   }
   speak()
 }
@@ -385,11 +404,11 @@ function memoryBook() {
   const clues = keys.filter((k) => k.endsWith('-shard')).length
   showModal(
     'archive',
-    '<span class="kicker">MERIDIAN  /  LAGRAT I ANKARET</span><h2 id="modal-heading">Minnesarkiv</h2><p>' +
+    '<span class="kicker">MERIDIAN / ANCHOR ARCHIVE</span><h2 id="modal-heading">Memory Archive</h2><p>' +
       clues +
-      ' av 3 toner · Bryt den lila ekoskärvan i varje kartas andra sektor.</p><div class="memory-list">' +
+      ' of 3 notes · Break the purple Echo Shard in sector two of each map.</p><div class="memory-list">' +
       keys.map((key) => '<button data-memory="' + key + '">' + scenes[key].title + ' <b>↗</b></button>').join('') +
-      '</div><div class="modal-actions"><button class="primary" data-action="close">Tillbaka</button></div>',
+      '</div><div class="modal-actions"><button class="primary" data-action="close">Back</button></div>',
   )
 }
 function trader() {
@@ -420,30 +439,29 @@ function trader() {
   showModal(
     'trader',
     panelArt(3) +
-      '<article><div class="scene-foot"><div><span class="kicker">VANDRAREN · VÄSTRA STIGEN</span><h2 id="modal-heading">Inez</h2></div><b class="purse">' +
+      '<article><div class="scene-foot"><div><span class="kicker">THE WANDERER · WEST TRAIL</span><h2 id="modal-heading">Inez</h2></div><b class="purse">' +
       lootIcon('coins') +
       gold +
-      '</b></div><p>Guldådern finns i nordost. Prägla mynt i smedjan.</p><div class="caravan-list">' +
+      '</b></div><p>' +
+      merchantGreeting +
+      '</p><div class="caravan-list">' +
       offers +
-      '</div><button class="secondary" data-action="close">Lämna ståndet</button></article>',
+      '</div><button class="secondary" data-action="close">Leave the stall</button></article>',
   )
+  audio.voice('Inez', merchantGreeting)
 }
+hideout.describe = (text) => (text ? audio.voice('Narrator', text) : audio.stopVoice())
 hideout.letter = (index) => {
   const l = letters[index]
   const intro =
-    index === 2
-      ? progression.state.memories.includes('letter-0-0')
-        ? 'Det är tisdag. Din tur att diska. '
-        : 'Jag läste ditt brev i morse. '
-      : ''
-  const question =
-    index === 1 && progression.state.memories.includes('letter-0-1') ? 'Sera har din lapp i fickan. ' : ''
+    index === 2 ? (progression.state.memories.includes('letter-0-0') ? seraLetterPreface : seraLetterAlternate) : ''
+  const question = index === 1 && progression.state.memories.includes('letter-0-1') ? inezLetterPreface : ''
   showModal(
     'story',
     panelArt(l.picture) +
       '<article><div class="scene-name"><div class="talker ' +
       l.speaker.toLowerCase() +
-      '"></div><div><span class="kicker">BREV 0' +
+      '"></div><div><span class="kicker">LETTER 0' +
       (index + 1) +
       ' · ' +
       l.speaker +
@@ -453,12 +471,13 @@ hideout.letter = (index) => {
       intro +
       question +
       l.text +
-      '</p><div class="letter-choice"><small>Välj ett svar · valet är permanent</small>' +
+      '</p><div class="letter-choice"><small>Choose a response · your choice is permanent</small>' +
       l.options
         .map((o, j) => '<button data-answer="' + j + '">' + o.title + ' <b>' + o.bonus + '</b></button>')
         .join('') +
-      '<button data-later>Läs senare</button></div></article>',
+      '<button data-later>Read later</button></div></article>',
   )
+  audio.voice(l.speaker, intro + question + l.text)
   modalContent.querySelector<HTMLElement>('[data-later]')!.onclick = closeModal
   for (const button of modalContent.querySelectorAll<HTMLButtonElement>('[data-answer]')) {
     button.onclick = () => {
@@ -471,8 +490,9 @@ hideout.letter = (index) => {
         panelArt(l.picture) +
           '<article><div class="scene-name"><div class="talker liv"></div><h2 id="modal-heading">Liv</h2></div><p>' +
           option.reply +
-          '</p><button class="primary" data-accept>Kom ihåg</button></article>',
+          '</p><button class="primary" data-accept>Remember</button></article>',
       )
+      audio.voice('Liv', option.reply)
       modalContent.querySelector<HTMLElement>('[data-accept]')!.onclick = () => {
         closeModal()
         rewardScreen(l.title, [
@@ -481,7 +501,7 @@ hideout.letter = (index) => {
             label: option.bonus,
             amount: 1,
             rarity: 'Legendary',
-            detail: 'Permanent från nästa expedition',
+            detail: 'Permanent from the next expedition',
           },
         ])
       }
@@ -493,9 +513,9 @@ function showEnding(done: () => void) {
   const choices = endingOptions(progression.state.memories)
   showModal(
     'ending',
-    '<span class="kicker">DEN SISTA SEKUNDEN</span><h2 id="modal-heading">Livs val</h2>' +
+    '<span class="kicker">THE LAST SECOND</span><h2 id="modal-heading">Liv\'s choice</h2>' +
       panelArt(7) +
-      '<p>Vad vill du att Sera ska minnas?</p><div class="modal-actions">' +
+      '<p>What do you want Sera to remember?</p><div class="modal-actions">' +
       choices
         .map((choice) => '<button class="primary" data-ending="' + choice.id + '">' + choice.label + '</button>')
         .join('') +
@@ -524,7 +544,13 @@ function enterMenu(): void {
   sim = undefined
   actors.clear()
   showScreen('menu')
+  audio.music('menu-meridian')
   updateMission()
+}
+
+function narrateIntroGoal() {
+  const objective = introSteps[introStep]
+  if (objective) audio.voice('Narrator', objective.goal + '.')
 }
 
 function enterIntro(): void {
@@ -547,17 +573,17 @@ function enterIntro(): void {
   element('loadout').replaceChildren()
   focus.set(introPosition.x, 0, TRAIL.capsule.y - 1)
   view.copy(focus)
-  element('hud-chapter').textContent = 'PROLOG'
+  element('hud-chapter').textContent = 'PROLOGUE'
   element('hud-place').textContent = 'Salisbury Plain'
   element('clock').textContent = '—'
-  element('phase').textContent = 'KAPSELN'
-  element('objective-kind').textContent = 'HUVUDUPPDRAG'
-  element('objective').textContent = 'Följ det gröna ljuset till stenen.'
+  element('phase').textContent = 'THE CAPSULE'
+  element('objective-kind').textContent = 'MAIN QUEST'
+  element('objective').textContent = 'Follow the green light to the stone.'
   element('objective-guide').textContent = compactGraphics
-    ? 'Vänster spak uppåt. Håll Använd vid cirkeln.'
-    : 'Rör dig norrut och håll E vid cirkeln.'
+    ? 'Push the left stick up. Hold Interact at the circle.'
+    : 'Move north and hold E at the circle.'
   element<HTMLProgressElement>('objective-progress').hidden = true
-  element('weapon-label').textContent = 'OBEVÄPNAD'
+  element('weapon-label').textContent = 'UNARMED'
   element('ammo').textContent = '—'
   element('weapon-detail').textContent = ''
   playScene('wake', () => {
@@ -569,26 +595,26 @@ function enterIntro(): void {
 const inspection = new Inspection()
 hideout.inspect = (canvas, item, rune) => inspection.set(canvas, actors.modelFor(weapons[item.kind]), item, rune)
 const weaponNames: Record<WeaponId, string> = {
-  sun: 'Solskiva',
-  storm: 'Stormspira',
-  prism: 'Prismalans',
-  frost: 'Rimfrost',
+  sun: 'Solar Disc',
+  storm: 'Stormspire',
+  prism: 'Prism Lance',
+  frost: 'Rime',
   katana: 'Katana',
-  smg: 'Kulsprutepistol',
-  rifle: 'Automatkarbin',
+  smg: 'Submachine Gun',
+  rifle: 'Assault Rifle',
   pistol: 'Pistol',
-  shotgun: 'Hagelgevär',
-  machineGun: 'Kulspruta',
-  rocket: 'Raketkastare',
+  shotgun: 'Shotgun',
+  machineGun: 'Machine Gun',
+  rocket: 'Rocket Launcher',
 }
 
 const powerNames: Record<SurvivorPowerId, string> = {
-  rift: 'Gravitationsbrunn',
-  nova: 'Polstjärna',
+  rift: 'Gravity Well',
+  nova: 'North Star',
   aura: 'Aura',
   meteor: 'Meteor',
-  waterfall: 'Vattenfall',
-  lightning: 'Blixt',
+  waterfall: 'Waterfall',
+  lightning: 'Lightning',
 }
 
 const rarityColors: Record<string, string> = {
@@ -600,7 +626,7 @@ const rarityColors: Record<string, string> = {
   Mythical: '#ff687d',
 }
 
-const displayNumber = new Intl.NumberFormat('sv-SE')
+const displayNumber = new Intl.NumberFormat('en-US')
 const trialDuration = 120
 let loadoutAmmoLabel = ''
 
@@ -730,12 +756,13 @@ function startRun(endless = false, short = false, perimeter = false): void {
   changePhase()
   focus.set(sim.player.x, 0, sim.player.y)
   updateHud()
+  if (!endless && compactGraphics) audio.voice('Narrator', narration.aim)
   toast(
     endless
-      ? 'Endless · överlev så länge du kan'
+      ? 'Endless · survive as long as you can'
       : compactGraphics
-        ? 'Styr med vänster. Dra höger spak för att hugga.'
-        : 'Sikta med musen och håll vänster musknapp.',
+        ? 'Move with the left stick. Push the right stick outward to strike.'
+        : 'Aim with the mouse and hold the left mouse button.',
   )
 }
 
@@ -757,7 +784,7 @@ function changePhase(): void {
       (renderedPhase - 1) +
       '  /  02</small><h2>' +
       mission.places[renderedPhase - 1] +
-      '</h2><p>+16 liv upp till max · +1 essens · Ammunition</p></div>'
+      '</h2><p>+16 HP up to max · +1 essence · ammo</p></div>'
     cover.hidden = false
     audio.reward()
     audio.impact('fall')
@@ -765,7 +792,7 @@ function changePhase(): void {
   element('hud-chapter').textContent = sim.endless
     ? 'ENDLESS'
     : trial
-      ? 'SNABBSTRID · SALISBURY'
+      ? 'QUICK RUN · SALISBURY'
       : mission.title.toUpperCase()
   element('hud-place').textContent = mission.places[renderedPhase - 1]
   if (!trial && !sim.endless && renderedPhase > 1)
@@ -821,7 +848,7 @@ function updateHud(): void {
   const player = sim.player
   const time = formatTime(sim.elapsed)
   element('clock').textContent = time
-  element('phase').textContent = sim.endless ? 'ÖVERLEVNAD' : 'SEKTOR ' + sim.phase + ' / 3'
+  element('phase').textContent = sim.endless ? 'SURVIVAL' : 'SECTOR ' + sim.phase + ' / 3'
   const score = element('score')
   score.textContent = displayNumber.format(sim.score)
   if (sim.multiplier > Number(score.dataset.factor ?? 1) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -838,7 +865,7 @@ function updateHud(): void {
   element('chain-clock').style.transform = 'scaleX(' + sim.chainRemaining + ')'
   hud.classList.toggle('max-chain', sim.multiplier === 12)
   hud.classList.toggle('ready-counter', sim.riposteReady)
-  element('combo').textContent = '×' + sim.multiplier + ' · KEDJA ' + sim.combo
+  element('combo').textContent = '×' + sim.multiplier + ' · CHAIN ' + sim.combo
   element('health-number').textContent = Math.ceil(player.health) + ' / ' + player.maxHealth
   setProgress('health', player.health, player.maxHealth)
   hud.classList.toggle('wounded', player.health <= player.maxHealth * 0.28)
@@ -847,62 +874,61 @@ function updateHud(): void {
   setProgress('xp', sim.xp, sim.xpRequired)
   const trainingProgress = element('training-progress')
   trainingProgress.hidden = !trial || sim.level !== 1
-  if (!trainingProgress.hidden)
-    trainingProgress.textContent = 'Första kraften · ' + sim.xp + '/' + sim.xpRequired + ' XP'
-  element('level').textContent = 'NIVÅ ' + sim.level
+  if (!trainingProgress.hidden) trainingProgress.textContent = 'First power · ' + sim.xp + '/' + sim.xpRequired + ' XP'
+  element('level').textContent = 'LEVEL ' + sim.level
   element('dash-state').textContent = sim.riposteReady
-    ? 'KONTRA'
+    ? 'COUNTER'
     : player.dashCooldown > 0
-      ? 'DASH LADDAR'
-      : 'DASH REDO'
+      ? 'DASH RECHARGING'
+      : 'DASH READY'
   element('weapon-label').textContent = weaponNames[sim.currentWeapon].toUpperCase()
   element('ammo').textContent = sim.currentWeapon === 'katana' ? '∞' : player.magazine + ' / ' + player.reserve
   element('weapon-detail').textContent =
-    player.reloadTimer > 0 ? 'LADDAR OM' : sim.currentWeapon === 'katana' ? 'NÄRSTRID' : loadoutAmmoLabel.toUpperCase()
+    player.reloadTimer > 0 ? 'RELOADING' : sim.currentWeapon === 'katana' ? 'MELEE' : loadoutAmmoLabel.toUpperCase()
   const objective = sim.activeObjective
   if (sim.route && !hiddenUntilReady)
     world.setRouteTarget(objective?.x ?? 0, objective?.y ?? 0, objective?.kind ?? 'off')
   element('objective-kind').textContent =
     objective?.kind === 'ore'
-      ? 'HUVUDUPPDRAG · BRYT MALM'
+      ? 'MAIN QUEST · MINE ORE'
       : objective?.kind === 'passage'
-        ? 'PASSAGE · NÄSTA SEKTOR'
-        : 'HUVUDUPPDRAG'
+        ? 'PASSAGE · NEXT SECTOR'
+        : 'MAIN QUEST'
   const boss = sim.enemies.find((enemy) => enemy.active && enemy.kind === 'boss')
   element('boss-hud').hidden = !boss
   if (boss) {
-    element('boss-name').textContent = ['Ringväktaren', 'Prisman', 'Kuratorn'][sim.stage - 1]
+    element('boss-name').textContent = ['Ring Warden', 'The Prism', 'The Curator'][sim.stage - 1]
     setProgress('boss-health', boss.health, boss.maxHealth)
   }
   element('objective').textContent = boss
-    ? 'Besegra ' + element('boss-name').textContent
-    : (objective?.label ?? 'Överlev nästa våg.')
+    ? 'Defeat ' + element('boss-name').textContent
+    : (objective?.label ?? 'Survive the next wave.')
   if (boss)
     element('objective-guide').textContent =
       sim.route && boss.health <= boss.maxHealth * 0.5
-        ? 'Fas II · Gå åt sidan när linjerna låses.'
-        : 'Tidsfönstret stängs vid ' + formatTime(sim.duration) + '.'
+        ? 'Phase II · Step aside as the lines lock.'
+        : 'The time window closes at ' + formatTime(sim.duration) + '.'
   else if (objective) {
     const dx = objective.x - player.x
     const dy = objective.y - player.y
     const distance = Math.hypot(dx, dy)
-    const direction = ['Norr', 'Nordost', 'Öster', 'Sydost', 'Söder', 'Sydväst', 'Väster', 'Nordväst'][
+    const direction = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest'][
       Math.round((Math.atan2(dx, -dy) * 4) / Math.PI + 8) % 8
     ]
     element('objective-guide').textContent =
-      distance < 1.75 ? hold + ' för att aktivera.' : direction + ' · ' + Math.ceil(distance) + ' m'
-  } else element('objective-guide').textContent = 'Håll dig i rörelse.'
+      distance < 1.75 ? hold + ' to activate.' : direction + ' · ' + Math.ceil(distance) + ' m'
+  } else element('objective-guide').textContent = 'Stay in motion.'
   if (sim.gatesCleared && !boss) {
-    changeText('objective-kind', 'VÄKTARENS SIGILL')
-    changeText('objective', 'Besegra ' + Math.min(sim.kills, sim.bossGoal) + ' / ' + sim.bossGoal)
-    changeText('objective-guide', 'Boss vid målet eller 12:00')
+    changeText('objective-kind', "WARDEN'S SEAL")
+    changeText('objective', 'Defeat ' + Math.min(sim.kills, sim.bossGoal) + ' / ' + sim.bossGoal)
+    changeText('objective-guide', 'Boss appears at the target or 12:00')
   }
   if (trial && sim.level === 1 && !boss) {
-    element('objective-kind').textContent = 'FÖRSTA UPPGRADERINGEN'
-    element('objective').textContent = 'Samla blå gnistor'
+    element('objective-kind').textContent = 'FIRST UPGRADE'
+    element('objective').textContent = 'Collect blue sparks'
     element('objective-guide').textContent = compactGraphics
-      ? 'Hugg med höger spak och plocka upp blå gnistor.'
-      : 'Hugg med musknappen och ta de blå gnistorna.'
+      ? 'Strike with the right stick and collect blue sparks.'
+      : 'Click to strike and collect blue sparks.'
   }
   const bar = element<HTMLProgressElement>('objective-progress')
   bar.hidden = !objective || objective.progress <= 0
@@ -913,9 +939,9 @@ function updateHud(): void {
     element('journey-help').hidden = !sim.inCamp
     element('charge-hud').hidden = sim.inCamp
     changeText('clock', sim.inCamp ? 'LV ' + progression.state.hero.level : time)
-    changeText('phase', sim.inCamp ? 'ANKARET' : 'RESURSRUNDA')
-    changeText('hud-chapter', sim.inCamp ? 'FRISTADEN' : 'UTANFÖR RINGEN')
-    changeText('hud-place', sim.inCamp ? 'Kalkbrottet' : 'Väktarskogen')
+    changeText('phase', sim.inCamp ? 'THE ANCHOR' : 'SUPPLY RUN')
+    changeText('hud-chapter', sim.inCamp ? 'THE HIDEOUT' : 'BEYOND THE RING')
+    changeText('hud-place', sim.inCamp ? 'Chalk Quarry' : "Warden's Woods")
     guideHome(player)
   } else goalPoint = boss ?? objective
   const side = element('echo-track')
@@ -929,14 +955,14 @@ function updateHud(): void {
   side.hidden = !echo
   if (echo) {
     side.setAttribute('aria-pressed', String(trackEcho))
-    changeText('echo-label', trackEcho ? 'Följ huvudspår' : 'Sidouppdrag · Sök ton')
+    changeText('echo-label', trackEcho ? 'Track main quest' : 'Side quest · Trace the note')
     if (trackEcho) {
       goalPoint = echo
-      changeText('objective-kind', 'SIDOUPPDRAG · SÅNG ' + sim.stage + ' / 3')
-      changeText('objective', 'Bryt den lila ekoskärvan')
+      changeText('objective-kind', 'SIDE QUEST · SONG ' + sim.stage + ' / 3')
+      changeText('objective', 'Break the purple Echo Shard')
       changeText(
         'objective-guide',
-        Math.hypot(echo.x - player.x, echo.y - player.y) < 2 ? hold + ' för att bryta' : direction(player, echo),
+        Math.hypot(echo.x - player.x, echo.y - player.y) < 2 ? hold + ' to mine' : direction(player, echo),
       )
     }
   } else trackEcho = false
@@ -1018,21 +1044,21 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   } catch {
     showModal(
       'save-error',
-      '<h2 id="modal-heading">Rapporten behöver sparas</h2><p>Webbläsaren kunde inte skriva till spellagringen.</p><div class="modal-actions"><button class="primary" data-action="retry-save">Försök igen</button></div>',
+      '<h2 id="modal-heading">Report needs saving</h2><p>Your browser could not write to game storage.</p><div class="modal-actions"><button class="primary" data-action="retry-save">Try again</button></div>',
     )
     return
   }
   const loot = rewardsSince(previousState, progression.state)
   for (const key of Object.keys(haul) as Resource[]) loot.push({ key, amount: haul[key]!, label: deposits[key].name })
   const title = perimeter
-    ? 'Resursrunda'
+    ? 'Supply Run'
     : endReason === 'timeout'
-      ? 'Tidsfönstret stängdes'
+      ? 'The time window closed'
       : finalOutcome === 'death'
-        ? 'Återkallad'
+        ? 'Recalled'
         : finalOutcome === 'victory'
-          ? 'Väktaren besegrad'
-          : 'Expedition säkrad'
+          ? 'Warden defeated'
+          : 'Expedition secured'
   enterCamp()
   const showLoot = () => {
     rewardScreen(title + ' · ' + formatTime(elapsed) + ' · ' + kills + ' besegrade' + report, loot, () => {
@@ -1045,12 +1071,12 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
       } else {
         closeModal()
         toast(
-          'Profilnivå ' +
+          'Profile level ' +
             progression.state.hero.level +
             ' · ' +
             displayNumber.format(score) +
-            ' poäng · ' +
-            (finalOutcome === 'death' ? 'Säkrad last räddad' : 'Lasten är hemma'),
+            ' points · ' +
+            (finalOutcome === 'death' ? 'Secured loot recovered' : 'Your loot made it home'),
         )
       }
     })
@@ -1087,9 +1113,9 @@ function showCards(): void {
   if (!sim) return
   showModal(
     'cards',
-    '<span class="kicker">RUNNIVÅ ' +
+    '<span class="kicker">RUN LEVEL ' +
       sim.level +
-      '</span><h2 id="modal-heading">Välj uppgradering</h2><div class="cards"></div>',
+      '</span><h2 id="modal-heading">Select upgrade</h2><div class="cards"></div>',
     true,
   )
   audio.reward()
@@ -1120,12 +1146,12 @@ function showCards(): void {
     rank.className = 'card-rank'
     const kind =
       card.kind === 'power'
-        ? 'Automatisk'
+        ? 'Automatic'
         : card.kind === 'manual'
-          ? 'Manuellt vapen'
+          ? 'Manual weapon'
           : card.kind === 'weapon'
-            ? 'Vapenmod'
-            : 'Passiv'
+            ? 'Weapon Mod'
+            : 'Passive'
     rank.textContent = card.rarity + ' · ' + kind
     const name = document.createElement('strong')
     name.textContent = card.title
@@ -1133,11 +1159,11 @@ function showCards(): void {
     description.textContent = card.description
     if (card.id === 'lightning' || card.id === 'waterfall') {
       const partner = card.id === 'lightning' ? 'waterfall' : 'lightning'
-      if (sim.powerLevels[partner]) description.textContent += ' Synergi när båda når rang 3.'
+      if (sim.powerLevels[partner]) description.textContent += ' Synergy when both reach rank 3.'
     }
     const growth = document.createElement('span')
     growth.className = 'card-growth'
-    growth.textContent = card.level ? 'Rang ' + card.level + ' → ' + card.nextLevel : 'Lås upp · Rang ' + card.nextLevel
+    growth.textContent = card.level ? 'Rank ' + card.level + ' → ' + card.nextLevel : 'Unlock · Rank ' + card.nextLevel
     growth.append(track)
     const metric = document.createElement('em')
     metric.className = 'card-stat'
@@ -1153,27 +1179,39 @@ function showCards(): void {
     grid.append(button)
   }
   grid.querySelector('button')?.focus()
+  audio.voice('Narrator', narration.cards)
+  const previews = document.createElement('div')
+  previews.className = 'card-voice-controls'
+  for (const [index, card] of sim.cardChoices.entries()) {
+    const listen = document.createElement('button')
+    listen.type = 'button'
+    listen.textContent = 'Listen to card ' + (index + 1)
+    listen.setAttribute('aria-label', 'Listen to ' + card.title)
+    listen.addEventListener('click', () => audio.voice('Narrator', card.description))
+    previews.append(listen)
+  }
+  grid.after(previews)
 }
 
 function showPause(background = false): void {
   const exitAction =
     screen === 'run'
       ? canReturn(progression.state)
-        ? '<button class="secondary" data-action="extract">Extrahera</button>'
-        : '<button class="secondary" data-action="menu">Avbryt försök</button>'
-      : '<button class="secondary" data-action="menu">Huvudmeny</button>'
+        ? '<button class="secondary" data-action="extract">Extract</button>'
+        : '<button class="secondary" data-action="menu">Abandon run</button>'
+      : '<button class="secondary" data-action="menu">Main Menu</button>'
   showModal(
     'pause',
     `
-    <span class="kicker">EXPEDITION PAUSAD</span>
-    <h2 id="modal-heading">Paus</h2>
-    ${background ? '<p>Expeditionen pausades när spelet hamnade i bakgrunden.</p>' : ''}
+    <span class="kicker">EXPEDITION PAUSED</span>
+    <h2 id="modal-heading">Paused</h2>
+    ${background ? '<p>The expedition paused when the game went into the background.</p>' : ''}
     <div class="modal-actions">
-      <button class="secondary" data-action="controls">Styrning</button>
-      <button class="secondary" data-action="settings">Inställningar</button>
-      <button class="secondary" data-action="memories">Minnesarkiv</button>
+      <button class="secondary" data-action="controls">Controls</button>
+      <button class="secondary" data-action="settings">Settings</button>
+      <button class="secondary" data-action="memories">Memory Archive</button>
       ${exitAction}
-      <button class="primary" data-action="close">Fortsätt</button>
+      <button class="primary" data-action="close">Continue</button>
     </div>
   `,
   )
@@ -1182,29 +1220,24 @@ function showPause(background = false): void {
 function showControls(): void {
   showModal(
     'controls',
-    '<span class="kicker">KONTROLLER</span><h2 id="modal-heading">Styrning</h2><dl><dt><kbd>WASD</kbd></dt><dd>Rörelse</dd><dt><kbd>MUS</kbd></dt><dd>Sikta och attackera</dd><dt><kbd>SPACE</kbd></dt><dd>Dash</dd><dt><kbd>Q</kbd></dt><dd>Blockera. Tajma trycket för att parera.</dd><dt><kbd>F</kbd></dt><dd>Special eller finisher</dd><dt><kbd>1</kbd> <kbd>R</kbd></dt><dd>Byt vapen / ladda om</dd><dt><kbd>E</kbd></dt><dd>Håll vid mål för att interagera</dd></dl><p>På pekskärm rör du dig med vänster spak. Håll höger spak utåt för att sikta och skjuta. Svep snabbt med vänster spak för dash. Undvik en träff i början av dashen för att utlösa Tidsbrott. Tiden saktar in och nästa vanliga attack blir en kontring. Håll skölden och rikta med höger spak. Tryck på vapensymbolen vid 4, 8 eller 12 besegrade fiender för en special. Pilarna byter vapen. Håll handen vid en fyndighet eller tomt för att arbeta. Krafter du väljer under rundan utlöses automatiskt.</p><div class="modal-actions"><button class="primary" data-action="back">Tillbaka</button></div>',
+    '<span class="kicker">CONTROLS</span><h2 id="modal-heading">Controls</h2><dl><dt><kbd>WASD</kbd></dt><dd>Movement</dd><dt><kbd>MOUSE</kbd></dt><dd>Aim and attack</dd><dt><kbd>SPACE</kbd></dt><dd>Dash</dd><dt><kbd>Q</kbd></dt><dd>Block. Time the input to parry.</dd><dt><kbd>F</kbd></dt><dd>Special or finisher</dd><dt><kbd>1</kbd> <kbd>R</kbd></dt><dd>Swap weapon / reload</dd><dt><kbd>E</kbd></dt><dd>Hold at a target to interact</dd></dl><p>Use the left stick to move and the right stick to aim and fire. Flick the left stick well past its rim to dash. If Special Swipe is enabled, flick the right stick even farther to trigger a special. Dodge an incoming hit as the dash begins to trigger Timebreak. Time slows and your next regular attack becomes a counter. Hold the shield and aim toward the threat. Tap the weapon icon for a charged special. The arrows swap weapons. Hold Interact at a resource or building site to work. Powers from your cards activate automatically.</p><div class="modal-actions"><button class="primary" data-action="back">Back</button></div>',
   )
+  audio.voice('Narrator', narration.controls)
 }
 
 function showSettings(): void {
   showModal(
     'settings',
-    `
-    <span class="kicker">PERSONLIGA VAL</span>
-    <h2 id="modal-heading">Inställningar</h2>
-    <label class="settings-row">Ljud <input id="sound-setting" type="checkbox"></label>
-    <label class="settings-row">Kameraimpuls <input id="shake-setting" type="checkbox"></label>
-    <label class="settings-row">Blodeffekter <input id="blood-setting" type="range" min="0" max="1" step=".1"></label>
-    <div class="settings-row">
-      <label for="aim-setting">Dödzon för höger spak</label>
-      <output id="aim-value" for="aim-setting"></output>
-      <input id="aim-setting" type="range" min=".10" max=".45" step=".01" aria-describedby="aim-help">
-    </div>
-    <p id="aim-help" class="settings-help">Dödzonen avgör hur långt du för spaken innan siktet reagerar.</p>
-    <label class="settings-row">Svep även till höger för special <input id="swipe-setting" type="checkbox"></label>
-    <div class="modal-actions"><button class="primary" data-action="back">Tillbaka</button></div>
-  `,
+    '\n    <span class="kicker">PREFERENCES</span>\n    <h2 id="modal-heading">Settings</h2>\n    <label class="settings-row">Sound <input id="sound-setting" type="checkbox"></label>\n    <label class="settings-row">Camera shake <input id="shake-setting" type="checkbox"></label>\n    <label class="settings-row">Blood effects <input id="blood-setting" type="range" min="0" max="1" step=".1"></label>\n    <div class="settings-row">\n      <label for="aim-setting">Right-stick deadzone</label>\n      <output id="aim-value" for="aim-setting"></output>\n      <input id="aim-setting" type="range" min=".10" max=".45" step=".01" aria-describedby="aim-help">\n    </div>\n    <p id="aim-help" class="settings-help">The deadzone controls how far the stick moves before aim responds.</p>\n    <label class="settings-row">Enable long right-stick swipe for special <input id="swipe-setting" type="checkbox"></label>\n    <label class="settings-row" for="graphics-setting">Graphics quality\n      <select id="graphics-setting">\n        <option value="auto">Auto</option>\n        <option value="low">Low</option>\n        <option value="medium">Medium</option>\n        <option value="high">High</option>\n      </select>\n    </label>\n    <div class="settings-actions"><button class="secondary reset-progress" data-action="reset-profile">Reset progress</button>\n    <button class="primary" data-action="back">Back</button></div>\n  ',
   )
+  audio.voice('Narrator', narration.settings)
+  const graphics = element<HTMLSelectElement>('graphics-setting')
+  graphics.value = settings.graphics
+  graphics.onchange = () => {
+    settings.graphics = graphics.value as typeof settings.graphics
+    applyGraphics()
+    writePreferences(settings)
+  }
   const sound = element<HTMLInputElement>('sound-setting')
   const blood = element<HTMLInputElement>('blood-setting')
   const shakeToggle = element<HTMLInputElement>('shake-setting')
@@ -1253,7 +1286,7 @@ function titleRunSelector(): void {
         '" ' +
         (locked ? 'disabled' : '') +
         '><small>' +
-        (locked ? 'LÅST' : '15 MIN') +
+        (locked ? 'LOCKED' : '15 MIN') +
         '</small><strong>' +
         mission.title +
         '</strong><span>' +
@@ -1264,11 +1297,12 @@ function titleRunSelector(): void {
     .join('')
   showModal(
     'deploy',
-    '<span class="kicker">UPPDRAG</span><h2 id="modal-heading">Välj expedition</h2><div class="cards">' +
+    '<span class="kicker">MISSIONS</span><h2 id="modal-heading">Choose expedition</h2><div class="cards">' +
       list +
-      '</div><div class="modal-actions"><button class="secondary" data-action="close">Tillbaka</button></div>',
+      '</div><div class="modal-actions"><button class="secondary" data-action="close">Back</button></div>',
     true,
   )
+  audio.voice('Narrator', narration.deploy)
 }
 
 document.addEventListener(
@@ -1278,6 +1312,7 @@ document.addEventListener(
     const b = e.target.closest('button:not(:disabled)')
     if (!b || b.closest('.touch-actions,.loot-reveal')) return
     audio.start()
+    if (screen === 'menu') audio.music('menu-meridian')
     audio.ui(
       b.hasAttribute('data-node')
         ? 'node'
@@ -1313,7 +1348,7 @@ document.addEventListener('click', async (event) => {
     const old = progression.state
     if (progression.purchase(target.dataset.buy as keyof typeof caravan)) {
       trader()
-      rewardScreen('Köp hos Inez', rewardsSince(old, progression.state))
+      rewardScreen('Buy from Inez', rewardsSince(old, progression.state))
     }
     return
   }
@@ -1329,6 +1364,7 @@ document.addEventListener('click', async (event) => {
   }
   if (target.dataset.card && sim && modalKind === 'cards' && !choosing) {
     choosing = true
+    const spokenCard = sim.cardChoices.find((card) => card.id === target.dataset.card)
     const active = sim
     try {
       await sealCard(target)
@@ -1339,10 +1375,15 @@ document.addEventListener('click', async (event) => {
     audio.reward()
     const power = powerNames[target.dataset.card as SurvivorPowerId]
     closeModal()
+    if (spokenCard) audio.voice('Narrator', spokenCard.description)
     if (sim.loadout.includes(target.dataset.card as WeaponId))
       toast(weaponNames[sim.currentWeapon] + ' · ' + SPECIALS[sim.currentWeapon].join(' / '))
     if (power)
-      toast(sim.synergy ? 'Synergi · Vatten leder ström. Tätare blixtar!' : power + ' · utlöses automatiskt i strid')
+      toast(
+        sim.synergy
+          ? 'Synergy · Water conducts lightning. More frequent strikes!'
+          : power + ' · activates automatically in combat',
+      )
     updateHud()
     return
   }
@@ -1402,6 +1443,33 @@ document.addEventListener('click', async (event) => {
     case 'settings':
       showSettings()
       break
+    case 'reset-profile':
+      showModal(
+        'reset-profile',
+        '<h2 id="modal-heading">Reset progress?</h2><p>This erases your saved campaign, equipment, upgrades and records. Sound, graphics and controls are kept.</p><div class="modal-actions"><button class="secondary" data-action="settings">Keep my progress</button><button class="primary reset-progress" data-action="confirm-reset">Erase progress</button></div>',
+      )
+      break
+    case 'confirm-reset':
+      if (modalKind !== 'reset-profile') break
+      target.disabled = true
+      try {
+        await storage.writeReset()
+        progression.reset()
+        hideout.resetLoadout()
+        localCamp = new FieldWork(true)
+        field = localCamp
+        fieldView.bind(localCamp)
+        settings.firstHome = settings.firstSignal = false
+        writePreferences(settings)
+        selectedStage = 1
+        enterMenu()
+      } catch {
+        showModal(
+          'settings',
+          '<h2 id="modal-heading">Could not reset progress</h2><p>Your profile could not be saved. Check that browser storage is available and try again.</p><button class="primary" data-action="settings">Back to settings</button>',
+        )
+      }
+      break
     case 'back':
       if (screen !== 'menu') showPause()
       else closeModal()
@@ -1436,7 +1504,7 @@ document.addEventListener('keydown', (event) => {
     else if (screen === 'camp') enterMenu()
   }
   if (event.code === 'Tab' && !modal.hidden) {
-    const items = Array.from(modalContent.querySelectorAll<HTMLElement>('button:not(:disabled), input'))
+    const items = Array.from(modalContent.querySelectorAll<HTMLElement>('button:not(:disabled), input, select'))
     const index = items.indexOf(document.activeElement as HTMLElement)
     if (items.length && (event.shiftKey ? index <= 0 : index === items.length - 1)) {
       event.preventDefault()
@@ -1445,20 +1513,48 @@ document.addEventListener('keydown', (event) => {
   }
 })
 
+let resizeFrame = 0
+let canvasWidth = 0
+let canvasHeight = 0
 function resize(): void {
-  const width = Math.max(1, game.clientWidth)
-  const height = Math.max(1, game.clientHeight)
-  renderer.setSize(width, height)
+  resizeFrame = 0
+  const { clientWidth: width, clientHeight: height } = game
+  // Safari can report a zero-sized layout during rotation and toolbar transitions.
+  if (!width || !height || (width === canvasWidth && height === canvasHeight)) return
+  canvasWidth = width
+  canvasHeight = height
+  renderer.setSize(width, height, false)
   camera.aspect = width / height
   camera.updateProjectionMatrix()
 }
+function scheduleResize(): void {
+  if (!resizeFrame) resizeFrame = requestAnimationFrame(resize)
+}
+let contextLost = false
+renderer.domElement.addEventListener('webglcontextlost', (event) => {
+  event.preventDefault()
+  contextLost = true
+  accumulator = 0
+  game.dataset.graphicsPaused = 'true'
+})
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  contextLost = false
+  delete game.dataset.graphicsPaused
+  canvasWidth = canvasHeight = 0
+  resize()
+})
 
 document.addEventListener('visibilitychange', () => {
   accumulator = 0
+  if (document.hidden) audio.suspend()
+  else audio.resume()
   if (document.hidden && !claiming && !modalKind && !panelOpen && screen !== 'menu') showPause(true)
 })
 
-window.addEventListener('resize', resize)
+window.addEventListener('resize', scheduleResize)
+window.visualViewport?.addEventListener('resize', scheduleResize)
+new ResizeObserver(scheduleResize).observe(game)
+applyGraphics()
 resize()
 updateMission()
 menu.inert = false
@@ -1470,7 +1566,7 @@ function direction(p: Location, t: Location) {
   const x = t.x - p.x,
     y = t.y - p.y
   return (
-    ['Norr', 'Nordost', 'Öster', 'Sydost', 'Söder', 'Sydväst', 'Väster', 'Nordväst'][
+    ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest'][
       Math.round((Math.atan2(x, -y) * 4) / Math.PI + 8) % 8
     ] +
     ' ' +
@@ -1484,7 +1580,7 @@ function changeText(id: string, text: string) {
   if (node.textContent !== text) node.textContent = text
 }
 
-const hold = compactGraphics ? 'Håll handen' : 'Håll E'
+const hold = compactGraphics ? 'Hold Interact' : 'Hold E'
 function updateField(p: Location, dt: number, interact: boolean) {
   field.update(dt)
   const aim = sim?.objectives.find(
@@ -1514,7 +1610,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
       working = field.work(n, p, dt, progression)
     } catch {
       needRelease = true
-      toast('Lagringen är full. Frigör utrymme för att spara.')
+      toast('The storage is full. Free up space to save.')
       return true
     }
     if (working && Math.floor(n.progress) > before) {
@@ -1528,7 +1624,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
           toast(
             BUILDINGS[site].label +
               ' · ' +
-              (progression.buildInfo(site).completed ? 'Färdig' : progression.buildInfo(site).next),
+              (progression.buildInfo(site).completed ? 'Complete' : progression.buildInfo(site).next),
           )
           if (progression.buildInfo(site).completed) {
             audio.reward()
@@ -1552,9 +1648,9 @@ function updateField(p: Location, dt: number, interact: boolean) {
             audio.reward()
             playScene(chapterKey(sim.stage, 'shard'), () => {
               closeModal()
-              rewardScreen('En ton till ankaret', [
+              rewardScreen('A note for the Anchor', [
                 { key: 'essence', label: 'Essens', amount: d.amount, rarity: 'Epic' },
-                { key: 'fragments', label: 'Minne ' + sim!.stage + ' av 3', amount: 1, rarity: 'Legendary' },
+                { key: 'fragments', label: 'Memory ' + sim!.stage + ' av 3', amount: 1, rarity: 'Legendary' },
               ])
             })
           }
@@ -1600,7 +1696,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
             '<span data-stock="' + k + '" title="' + deposits[k].name + '">' + lootIcon(k) + ' ' + bag[k] + '</span>',
         )
         .join('') +
-      '<span class="wallet" title="Guldmynt">' +
+      '<span class="wallet" title="Gold Coins">' +
       lootIcon('coins') +
       ' ' +
       progression.state.coins +
@@ -1611,19 +1707,19 @@ function updateField(p: Location, dt: number, interact: boolean) {
   const bar = element<HTMLProgressElement>('work-progress')
   bar.hidden = true
   if (isTrader) {
-    changeText('work-title', 'Inez · Vandrande handelsbod')
-    changeText('work-info', hold + ' för att handla')
+    changeText('work-title', 'Inez · Traveling Trader')
+    changeText('work-info', hold + ' to trade')
   } else if (n) {
     if (isResource(n)) {
       const d = deposits[n.kind]
       changeText('work-title', d.label + ' · +' + d.amount + ' ' + d.name)
       changeText(
         'work-info',
-        hold + ' · ' + (n.kind === 'wood' ? 'Yxa' : 'Hacka') + ' · ' + Math.floor(n.progress) + '/' + n.hits,
+        hold + ' · ' + (n.kind === 'wood' ? 'Axe' : 'Mine') + ' · ' + Math.floor(n.progress) + '/' + n.hits,
       )
     } else if (site) {
       const info = progression.buildInfo(site)
-      changeText('work-title', info.label + ' · ' + (info.next ?? 'Öppet'))
+      changeText('work-title', info.label + ' · ' + (info.next ?? 'Open'))
       changeText('work-info', (ready ? hold + '  ' : '') + costText(n, progression))
     }
     if (!built && n.progress > 0) {
@@ -1648,14 +1744,14 @@ function guideHome(p: Location) {
   const free = progression.state.stats.deaths >= 5
   const toggle = element('compass-toggle')
   toggle.hidden = !free || !sim?.inCamp
-  toggle.textContent = guided ? 'Dölj pil' : 'Visa pil'
+  toggle.textContent = guided ? 'Hide arrow' : 'Show arrow'
   if (free && !guided) {
     goalPoint = undefined
-    changeText('objective-kind', 'FRI UTFORSKNING')
-    changeText('objective', sim?.inCamp ? 'Välj din expedition' : 'Samla fynd i skogen')
+    changeText('objective-kind', 'FREE EXPLORATION')
+    changeText('objective', sim?.inCamp ? 'Choose your expedition' : 'Gather supplies in the woods')
     changeText(
       'objective-guide',
-      sim?.inCamp ? 'Håll handen vid en byggnad.' : direction(p, { x: 0, y: 0 }) + ' till elden',
+      sim?.inCamp ? 'Hold Interact near a building.' : direction(p, { x: 0, y: 0 }) + ' to the hearth',
     )
     return
   }
@@ -1667,11 +1763,11 @@ function guideHome(p: Location) {
   changeText(
     'objective-guide',
     goal.node?.cooldown && goal.node.cooldown > 1
-      ? 'Åter om ' + Math.ceil(goal.node.cooldown) + ' s'
+      ? 'Back in ' + Math.ceil(goal.node.cooldown) + ' s'
       : near
-        ? hold + (goal.claim ? ' · Journal' : ' vid målet')
+        ? hold + (goal.claim ? ' · Journal' : ' at the goal')
         : goalPoint
-          ? direction(p, goalPoint) + (sim?.inCamp ? ' · Följ pilen' : ' · Utanför skyddet')
+          ? direction(p, goalPoint) + (sim?.inCamp ? ' · Follow the arrow' : ' · Beyond the shield')
           : '',
   )
 }
@@ -1703,7 +1799,13 @@ function toolPose(p: Location) {
   }
 }
 
+let narratedIntroGoal = -1
 function exploreIntro(delta: number, now: number) {
+  if (modalKind) narratedIntroGoal = -1
+  else if (introStep !== narratedIntroGoal) {
+    narratedIntroGoal = introStep
+    narrateIntroGoal()
+  }
   const cmd = controller.sample(),
     p = introPosition,
     step = introSteps[introStep]
@@ -1758,11 +1860,11 @@ function exploreIntro(delta: number, now: number) {
   }
   goalPoint = target
   const near = Math.hypot(target.x - p.x, target.y - p.y) < 2
-  changeText('objective-kind', 'PROLOG  ·  0' + (introStep + 1) + ' / 04')
+  changeText('objective-kind', 'PROLOGUE · 0' + (introStep + 1) + ' / 04')
   changeText('objective', step.goal)
-  changeText('objective-guide', near ? hold + ' tills mätaren fylls' : direction(p, target) + '  ·  Följ pilen')
+  changeText('objective-guide', near ? hold + ' until the meter fills' : direction(p, target) + '  · Follow the arrow')
   changeText('phase', step.zone)
-  changeText('weapon-label', introStep >= 2 ? 'KATANA' : 'OBEVÄPNAD')
+  changeText('weapon-label', introStep >= 2 ? 'KATANA' : 'UNARMED')
   controller.updateHud(
     near,
     chase ? 'katana' : 'none',
@@ -1836,8 +1938,9 @@ function frame(now: number): void {
   const frameTime = now - previous
   const delta = THREE.MathUtils.clamp(frameTime / 1000, 0, 0.085)
   previous = now
-  if (document.hidden || screen === 'menu' || (panelOpen && document.querySelector('.star-map[open]'))) return
-  if (compactGraphics && !modalKind && frameTime < 100) {
+  if (contextLost || document.hidden || screen === 'menu' || (panelOpen && document.querySelector('.star-map[open]')))
+    return
+  if (settings.graphics === 'auto' && compactGraphics && !modalKind && frameTime < 100) {
     frameAverage += (frameTime - frameAverage) * 0.045
     if (now - scaleCheckedAt > 2500) {
       scaleCheckedAt = now
@@ -1898,9 +2001,9 @@ function frame(now: number): void {
                 rarity: key === 'goldOre' ? 'Legendary' : key === 'essence' ? 'Epic' : 'Common',
               }))
               haul = {}
-              rewardScreen('Hemförda fynd', goods)
+              rewardScreen('Loot brought home', goods)
             }
-            toast(active.inCamp ? 'Innanför skyddsringen' : 'Resursrunda · Väktare på väg')
+            toast(active.inCamp ? 'Inside the shield ring' : 'Supply run · Wardens incoming')
           }
         }
         world.contact(active.player.x, active.player.y, Math.hypot(input.moveX, input.moveY))
@@ -1921,8 +2024,11 @@ function frame(now: number): void {
               shake = Math.max(shake, event.type === 'kill' ? 0.115 : 0.052)
             }
           }
-          if (event.message === 'Sista andetaget') toast('Sista andetaget · skydd i två sekunder')
-          if (event.type === 'warning' && active.elapsed < 33) toast('Röd ring · lämna området eller dasha')
+          if (event.message === 'Last Breath') toast('Last Breath · protected for two seconds')
+          if (event.type === 'warning' && active.elapsed < 33) {
+            if (notice.hidden) audio.voice('Narrator', narration.redRing)
+            toast('Red circle · leave the area or dash')
+          }
           if (event.type === 'charge') {
             const text = element('level-flash')
             text.textContent = 'LEVEL UP  ·  ' + event.power
@@ -1944,7 +2050,7 @@ function frame(now: number): void {
           for (const minute of reachedMilestones(before, active.elapsed)) {
             const old = progression.state
             if (progression.awardMilestone(minute))
-              rewardScreen('Milstolpe · ' + minute + ' min', rewardsSince(old, progression.state))
+              rewardScreen('Milestone · ' + minute + ' min', rewardsSince(old, progression.state))
           }
         }
       }
@@ -1969,7 +2075,30 @@ function frame(now: number): void {
     }
   }
   const hero = sim?.player ?? introPosition
-  if (!modalKind && !panelOpen && !claiming) audio.music(screen === 'run' || (!!sim && !sim.inCamp))
+  const currentBiome =
+    screen === 'intro'
+      ? 'salisbury'
+      : screen === 'camp'
+        ? 'hideout'
+        : missions[selectedStage - 1].biomes[Math.min(2, (sim?.phase ?? 1) - 1)]
+  const mapTrack = ['salisbury', 'gobekli', 'antarctica'][selectedStage - 1]
+  const ambient =
+    currentBiome === 'desert'
+      ? 'gobekli'
+      : currentBiome === 'vault' || currentBiome === 'quarry'
+        ? 'cave'
+        : currentBiome
+  const track =
+    screen === 'intro'
+      ? 'prologue'
+      : sim?.endless
+        ? 'endless'
+        : screen === 'camp' && (!sim || sim.inCamp)
+          ? 'hideout'
+          : !element('boss-hud').hidden
+            ? 'boss'
+            : mapTrack
+  audio.music(track, 'amb-' + ambient)
   world.update(now / 1000, hero)
   focus.lerp(view, 1 - Math.exp(-delta * 10))
   shake *= Math.pow(0.0016, delta)

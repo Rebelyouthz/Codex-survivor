@@ -1,6 +1,6 @@
 export type Reward = { detail?: string; key: string; label: string; amount: number; rarity?: string }
 
-type Cue = 'drop' | 'slam' | 'fly' | 'store' | 'finish'
+export type Cue = 'drop' | 'slam' | 'fly' | 'store' | 'finish'
 
 // All sound and movement share the same beat. A larger collection gets a faster cadence.
 export function playReveals(count: number, cue: (step: Cue, index: number, beat: number) => void) {
@@ -872,13 +872,13 @@ export function lootIcon(key: string): string {
 }
 
 const rarityTints: Record<string, [string, string]> = {
-  common: ['Vanlig', '#ccdbdf'],
-  uncommon: ['Ovanlig', '#8bf1ad'],
-  rare: ['Sällsynt', '#78bcff'],
-  epic: ['Episk', '#cd9aff'],
-  legendary: ['Legendarisk', '#ffbc58'],
-  relic: ['Relik', '#6bf6e5'],
-  mythical: ['Mytisk', '#ff849c'],
+  common: ['Common', '#ccdbdf'],
+  uncommon: ['Uncommon', '#8bf1ad'],
+  rare: ['rare', '#78bcff'],
+  epic: ['Epic', '#cd9aff'],
+  legendary: ['Legendary', '#ffbc58'],
+  relic: ['Relic', '#6bf6e5'],
+  mythical: ['Mythical', '#ff849c'],
 }
 
 // The pitch follows a D major pentatonic scale. The impact, bell and its echo all start
@@ -998,7 +998,7 @@ function card(item: Reward) {
     <i>${check}</i>
   </div>`
   const amount = tile.querySelector('strong')!
-  amount.textContent = item.detail ? '✓' : '+' + item.amount.toLocaleString('sv-SE')
+  amount.textContent = item.detail ? '✓' : '+' + item.amount.toLocaleString('en-US')
   if (item.amount >= 10000) amount.classList.add('loot-large')
   // Swedish compounds otherwise wrap mid-syllable on small phones without a hyphenation dictionary.
   tile.querySelector('.loot-label')!.textContent = item.label.replace(
@@ -1074,7 +1074,12 @@ function fly(layer: HTMLElement, icon: HTMLElement, bag: HTMLElement, color: str
   }
 }
 
-export function revealRewards(title: string, items: Reward[], sound: boolean, done: () => void): void {
+export function revealRewards(
+  title: string,
+  items: Reward[],
+  sound: boolean | ((step: Cue) => void),
+  done: () => void,
+): void {
   if (!items.length) return done()
   const dialog = document.createElement('dialog')
   dialog.className = 'loot-reveal'
@@ -1089,8 +1094,8 @@ export function revealRewards(title: string, items: Reward[], sound: boolean, do
       </div>
       <div role="status" class="loot-count"></div>
     </div>
-    <ul class="loot-grid" aria-label="Belöningar" aria-busy="true"></ul>
-    <button type="button" autofocus>Hoppa över ${forward}</button>
+    <ul class="loot-grid" aria-label="Rewards" aria-busy="true"></ul>
+    <button type="button" autofocus>Skip ${forward}</button>
   </section><div class="loot-effects" aria-hidden="true"></div>`
 
   const button = dialog.querySelector('button')!
@@ -1111,11 +1116,11 @@ export function revealRewards(title: string, items: Reward[], sound: boolean, do
   if (tiles.length < 3) grid.classList.add('loot-few')
   if (tiles.length > 6) grid.classList.add('loot-many')
   dialog.querySelector('h2')!.textContent = title
-  counter.textContent = `Insamlat 0 / ${items.length}`
+  counter.textContent = `Collected 0 / ${items.length}`
   document.body.append(dialog)
   dialog.showModal()
 
-  const music = soundtrack(sound)
+  const music = typeof sound === 'boolean' ? soundtrack(sound) : undefined
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   let complete = false
   let skip = () => {}
@@ -1144,7 +1149,10 @@ export function revealRewards(title: string, items: Reward[], sound: boolean, do
   }
 
   function cue(step: Cue, index: number, beat: number) {
-    if (!document.hidden) music?.play(step, index)
+    if (!document.hidden) {
+      if (typeof sound === 'function') sound(step)
+      else music?.play(step, index)
+    }
     if (step === 'finish') {
       complete = true
       dialog.classList.add('is-complete')
@@ -1154,8 +1162,8 @@ export function revealRewards(title: string, items: Reward[], sound: boolean, do
       const scrollable = grid.scrollHeight > grid.clientHeight
       if (scrollable) grid.tabIndex = 0
       layer.replaceChildren()
-      button.innerHTML = 'Fortsätt ' + arrow
-      counter.textContent = scrollable ? `Insamlat ${items.length} / ${items.length}` : 'Allt insamlat'
+      button.innerHTML = 'Continue ' + arrow
+      counter.textContent = scrollable ? `Collected ${items.length} / ${items.length}` : 'All loot collected'
       if (!reduced && !document.hidden) burst(layer, bag, '#ffdc85', 26)
       return
     }
@@ -1176,7 +1184,7 @@ export function revealRewards(title: string, items: Reward[], sound: boolean, do
       fly(layer, icon, bag, tint, beat * 0.43)
     } else if (step === 'store') {
       tile.classList.add('stored')
-      counter.textContent = `Insamlat ${index + 1} / ${items.length}`
+      counter.textContent = `Collected ${index + 1} / ${items.length}`
       bag.animate(
         [
           { transform: 'translateY(0)' },

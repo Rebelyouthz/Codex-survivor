@@ -215,3 +215,15 @@ test('a crafted prism can be equipped and restored with its muzzle, a katana rej
   assert.ok(game.attachMod(prism.id, 'muzzle', mod.id))
   assert.equal(new Progression(game.state).state.inventory.items[1].mods.muzzle, mod.id)
 })
+
+test('reset gives the opening profile and writes the reset through to storage', () => {
+  let saved: unknown
+  const p = new Progression(undefined, (value) => {
+    saved = value
+  })
+  p.finishRun({ outcome: 'death', xp: 100 })
+  assert.equal(p.state.stats.deaths, 1)
+  assert.equal(p.reset(), true)
+  assert.deepEqual(p.state, new Progression().state)
+  assert.deepEqual(new Progression(saved).state, p.state)
+})

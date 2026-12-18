@@ -26,100 +26,104 @@ type BuildingSpec = { label: string; requires: Building[]; phases: BuildingPhase
 
 export const BUILDINGS: Record<Building, BuildingSpec> = {
   hearth: {
-    label: 'Härd',
+    label: 'Hearth',
     requires: [],
     phases: [
-      { label: 'Röj gläntan', cost: {} },
-      { label: 'Lägg stenringen', cost: { stone: 3 } },
-      { label: 'Tänd elden', cost: { wood: 3 } },
+      { label: 'Clear the glade', cost: {} },
+      { label: 'Lay the stone ring', cost: { stone: 3 } },
+      { label: 'Light the fire', cost: { wood: 3 } },
     ],
   },
   home: {
-    label: 'Stuga',
+    label: 'Cabin',
     requires: ['hearth'],
     phases: [
-      { label: 'Lägg grunden', cost: { stone: 5 } },
-      { label: 'Sätt syllar och res reglarna', cost: { wood: 8 } },
-      { label: 'Spika väggar, golv och tak', cost: { wood: 8, scrap: 2 } },
-      { label: 'Möblera stugan', cost: { wood: 3 } },
+      { label: 'lay the foundation', cost: { stone: 5 } },
+      { label: 'Lay the sill beams and raise the frame', cost: { wood: 8 } },
+      { label: 'Build the walls, floor and roof', cost: { wood: 8, scrap: 2 } },
+      { label: 'Furnish the cabin', cost: { wood: 3 } },
     ],
   },
   forge: {
-    label: 'Smedja',
+    label: 'Forge',
     requires: ['hearth'],
     phases: [
-      { label: 'Lägg grunden', cost: { stone: 5 } },
-      { label: 'Res reglarna', cost: { wood: 6 } },
-      { label: 'Lägg taket', cost: { wood: 4 } },
-      { label: 'Montera ässjan', cost: { stone: 3, ore: 3 } },
+      { label: 'lay the foundation', cost: { stone: 5 } },
+      { label: 'Raise the frame', cost: { wood: 6 } },
+      { label: 'Lay the roof', cost: { wood: 4 } },
+      { label: 'Install the forge', cost: { stone: 3, ore: 3 } },
     ],
   },
   shop: {
-    label: 'Handelsbod',
+    label: 'Trading Post',
     requires: ['hearth', 'stash'],
     phases: [
-      { label: 'Lägg golvet', cost: { wood: 5, stone: 2 } },
-      { label: 'Res väggar och tak', cost: { wood: 6 } },
-      { label: 'Montera disken', cost: { wood: 3, scrap: 2 } },
+      { label: 'Put the floor', cost: { wood: 5, stone: 2 } },
+      { label: 'Raise the walls and roof', cost: { wood: 6 } },
+      { label: 'Build the counter', cost: { wood: 3, scrap: 2 } },
     ],
   },
   questboard: {
-    label: 'Missionshus',
+    label: 'Mission House',
     requires: ['hearth'],
     phases: [
-      { label: 'Lägg grunden', cost: { stone: 3 } },
-      { label: 'Res stommen', cost: { wood: 5 } },
-      { label: 'Häng upp uppdragstavlan', cost: { wood: 2, scrap: 1 } },
+      { label: 'lay the foundation', cost: { stone: 3 } },
+      { label: 'Raise the structure', cost: { wood: 5 } },
+      { label: 'Hang up the mission board', cost: { wood: 2, scrap: 1 } },
     ],
   },
   stash: {
-    label: 'Förråd',
+    label: 'Storage',
     requires: ['hearth'],
     phases: [
-      { label: 'Lägg golvet', cost: { stone: 3 } },
-      { label: 'Res väggar och tak', cost: { wood: 5 } },
-      { label: 'Montera lådorna', cost: { wood: 3 } },
+      { label: 'Put the floor', cost: { stone: 3 } },
+      { label: 'Raise the walls and roof', cost: { wood: 5 } },
+      { label: 'Mount the boxes', cost: { wood: 3 } },
     ],
   },
   hatchery: {
-    label: 'Kläckeri',
+    label: 'Hatchery',
     requires: ['hearth'],
     phases: [
-      { label: 'Röj och hägna in', cost: { wood: 5 } },
-      { label: 'Bygg ett skydd', cost: { wood: 4, stone: 2 } },
-      { label: 'Montera kuvösen', cost: { scrap: 4, essence: 2 } },
+      { label: 'Clear and fence the pen', cost: { wood: 5 } },
+      { label: 'Build a shelter', cost: { wood: 4, stone: 2 } },
+      { label: 'Install the incubator', cost: { scrap: 4, essence: 2 } },
     ],
   },
   ripperdoc: {
-    label: 'Implantatklinik',
+    label: 'Implant Clinic',
     requires: ['forge', 'questboard'],
     phases: [
-      { label: 'Lägg grunden', cost: { stone: 5 } },
-      { label: 'Res väggar och tak', cost: { wood: 6, scrap: 3 } },
-      { label: 'Starta klinikens system', cost: { ore: 6, essence: 4 } },
+      { label: 'lay the foundation', cost: { stone: 5 } },
+      { label: 'Raise the walls and roof', cost: { wood: 6, scrap: 3 } },
+      { label: 'Start the clinic systems', cost: { ore: 6, essence: 4 } },
     ],
   },
 }
 
 export type ShopOffer = 'wood-bundle' | 'stone-bundle' | 'ore-bundle'
 export const SHOP_OFFERS: Record<ShopOffer, { label: string; cost: Supply; gain: Supply }> = {
-  'wood-bundle': { label: 'Virke', cost: { scrap: 3 }, gain: { wood: 5 } },
-  'stone-bundle': { label: 'Byggsten', cost: { scrap: 3 }, gain: { stone: 5 } },
-  'ore-bundle': { label: 'Smältmalm', cost: { scrap: 5 }, gain: { ore: 3 } },
+  'wood-bundle': { label: 'Timber', cost: { scrap: 3 }, gain: { wood: 5 } },
+  'stone-bundle': { label: 'Building Stone', cost: { scrap: 3 }, gain: { stone: 5 } },
+  'ore-bundle': { label: 'Smelting Ore', cost: { scrap: 5 }, gain: { ore: 3 } },
 }
 
 export type Implant = 'hydraulic-legs' | 'infrared-optics' | 'titan-frame' | 'neural-link'
 export const IMPLANTS: Record<Implant, { label: string; description: string; cost: Supply }> = {
-  'hydraulic-legs': { label: 'Hydrauliska ben', description: 'Ökad rörelsehastighet.', cost: { ore: 4, scrap: 6 } },
+  'hydraulic-legs': {
+    label: 'Hydraulic Legs',
+    description: 'Increased speed of movement.',
+    cost: { ore: 4, scrap: 6 },
+  },
   'infrared-optics': {
-    label: 'Infraröd optik',
-    description: 'Förstärkta distansträffar.',
+    label: 'Infrared Optics',
+    description: 'Improves ranged damage.',
     cost: { scrap: 5, essence: 3 },
   },
-  'titan-frame': { label: 'Titanskelett', description: 'Ökad maximal hälsa.', cost: { ore: 8, scrap: 3 } },
+  'titan-frame': { label: 'Titanium Frame', description: 'Increased maximum health.', cost: { ore: 8, scrap: 3 } },
   'neural-link': {
-    label: 'Neurolänk',
-    description: 'Snabbare återhämtning för specialförmågor.',
+    label: 'Neural Link',
+    description: 'Faster recovery for special abilities.',
     cost: { scrap: 7, essence: 6 },
   },
 }
@@ -151,9 +155,9 @@ export type ItemKind =
 type ItemSpec = { label: string; slot: EquipmentSlot | ModSlot | 'rune'; cost: Supply; mods?: ModSlot[] }
 export const ITEMS: Record<ItemKind, ItemSpec> = {
   katana: { label: 'Katana', slot: 'melee', cost: { ore: 3, wood: 1 }, mods: ['wrap', 'edge', 'guard', 'sheath'] },
-  sun: { label: 'Solskiva', slot: 'ranged', cost: { ore: 5, essence: 3, scrap: 2 }, mods: ['edge', 'guard', 'wrap'] },
+  sun: { label: 'Solar Disc', slot: 'ranged', cost: { ore: 5, essence: 3, scrap: 2 }, mods: ['edge', 'guard', 'wrap'] },
   storm: {
-    label: 'Stormspira',
+    label: 'Stormspire',
     slot: 'ranged',
     cost: { ore: 4, essence: 5, wood: 4 },
     mods: ['sight', 'wrap', 'muzzle'],
@@ -165,43 +169,48 @@ export const ITEMS: Record<ItemKind, ItemSpec> = {
     mods: ['sight', 'magazine', 'barrel', 'muzzle'],
   },
   smg: {
-    label: 'Kulsprutepistol',
+    label: 'Submachine Gun',
     slot: 'ranged',
     cost: { ore: 3, scrap: 3 },
     mods: ['sight', 'magazine', 'barrel', 'muzzle'],
   },
   rifle: {
-    label: 'Automatkarbin',
+    label: 'Assault Rifle',
     slot: 'ranged',
     cost: { ore: 7, scrap: 5 },
     mods: ['sight', 'magazine', 'barrel', 'muzzle'],
   },
   shotgun: {
-    label: 'Hagelgevär',
+    label: 'Shotgun',
     slot: 'ranged',
     cost: { ore: 4, scrap: 3 },
     mods: ['sight', 'magazine', 'barrel', 'muzzle'],
   },
   machinegun: {
-    label: 'Kulspruta',
+    label: 'Machine Gun',
     slot: 'ranged',
     cost: { ore: 6, scrap: 6 },
     mods: ['sight', 'magazine', 'barrel', 'muzzle'],
   },
-  launcher: { label: 'Raketkastare', slot: 'ranged', cost: { ore: 9, scrap: 6 }, mods: ['sight', 'barrel', 'muzzle'] },
-  prism: { label: 'Prismalans', slot: 'ranged', cost: { ore: 7, essence: 4 }, mods: ['sight', 'muzzle', 'magazine'] },
-  frost: { label: 'Rimfrost', slot: 'ranged', cost: { ore: 5, essence: 3 }, mods: ['magazine', 'barrel', 'muzzle'] },
-  armor: { label: 'Skyddsväst', slot: 'armor', cost: { ore: 2, scrap: 3 } },
-  'ember-rune': { label: 'Glödruna', slot: 'rune', cost: { essence: 3, stone: 1 } },
-  'frost-rune': { label: 'Frostruna', slot: 'rune', cost: { essence: 3, stone: 1 } },
-  optic: { label: 'Reflexsikte', slot: 'sight', cost: { scrap: 3, essence: 1 } },
-  magazine: { label: 'Större magasin', slot: 'magazine', cost: { ore: 2, scrap: 2 } },
-  barrel: { label: 'Precisionspipa', slot: 'barrel', cost: { ore: 3, scrap: 1 } },
-  muzzle: { label: 'Ekomynning', slot: 'muzzle', cost: { ore: 2, essence: 1 } },
-  edge: { label: 'Runegg', slot: 'edge', cost: { ore: 2, scrap: 1 } },
-  guard: { label: 'Parerplåt', slot: 'guard', cost: { ore: 1, scrap: 1 } },
-  sheath: { label: 'Vindslida', slot: 'sheath', cost: { wood: 2, essence: 1 } },
-  wrap: { label: 'Handtagslindning', slot: 'wrap', cost: { wood: 1, scrap: 2 } },
+  launcher: {
+    label: 'Rocket Launcher',
+    slot: 'ranged',
+    cost: { ore: 9, scrap: 6 },
+    mods: ['sight', 'barrel', 'muzzle'],
+  },
+  prism: { label: 'Prism Lance', slot: 'ranged', cost: { ore: 7, essence: 4 }, mods: ['sight', 'muzzle', 'magazine'] },
+  frost: { label: 'Rime', slot: 'ranged', cost: { ore: 5, essence: 3 }, mods: ['magazine', 'barrel', 'muzzle'] },
+  armor: { label: 'Protective Vest', slot: 'armor', cost: { ore: 2, scrap: 3 } },
+  'ember-rune': { label: 'Ember Rune', slot: 'rune', cost: { essence: 3, stone: 1 } },
+  'frost-rune': { label: 'Frost Rune', slot: 'rune', cost: { essence: 3, stone: 1 } },
+  optic: { label: 'Reflex Sight', slot: 'sight', cost: { scrap: 3, essence: 1 } },
+  magazine: { label: 'Extended Magazine', slot: 'magazine', cost: { ore: 2, scrap: 2 } },
+  barrel: { label: 'Precision Barrel', slot: 'barrel', cost: { ore: 3, scrap: 1 } },
+  muzzle: { label: 'Echo Muzzle', slot: 'muzzle', cost: { ore: 2, essence: 1 } },
+  edge: { label: 'Rune Edge', slot: 'edge', cost: { ore: 2, scrap: 1 } },
+  guard: { label: 'Guard Plate', slot: 'guard', cost: { ore: 1, scrap: 1 } },
+  sheath: { label: 'Wind Sheath', slot: 'sheath', cost: { wood: 2, essence: 1 } },
+  wrap: { label: 'Grip Wrap', slot: 'wrap', cost: { wood: 1, scrap: 2 } },
 }
 
 export type Item = {
@@ -222,86 +231,106 @@ export type Pet = {
 }
 
 export const caravan = {
-  timber: { label: 'Sågat virke', cost: 6, gain: { wood: 10 } },
-  chalk: { label: 'Byggsten', cost: 5, gain: { stone: 8 } },
-  metal: { label: 'Järnmalm', cost: 8, gain: { ore: 5 } },
-  parts: { label: 'Kapseldelar', cost: 6, gain: { scrap: 5 } },
-  shard: { label: 'Ekokristaller', cost: 12, gain: { essence: 3 } },
+  timber: { label: 'Sawn Timber', cost: 6, gain: { wood: 10 } },
+  chalk: { label: 'Building Stone', cost: 5, gain: { stone: 8 } },
+  metal: { label: 'Iron ore', cost: 8, gain: { ore: 5 } },
+  parts: { label: 'Capsule Parts', cost: 6, gain: { scrap: 5 } },
+  shard: { label: 'Echo Crystals', cost: 12, gain: { essence: 3 } },
 }
 export const contracts = {
   timebreak: {
     coins: 15,
-    title: 'Mellan hjärtslagen',
-    goal: 'Utlös tre Tidsbrott. Dasha just när en attack träffar.',
+    title: 'Between Heartbeats',
+    goal: 'Trigger Timebreak three times. Dash just as an attack lands.',
     reward: { essence: 3, scrap: 5 },
   },
   streak: {
     coins: 20,
-    title: 'Den tolfte tonen',
-    goal: 'Nå 55 i samma kedja och få ×12 i poäng.',
+    title: 'The Twelfth Tone',
+    goal: 'Reach a chain of 55 for a ×12 score multiplier.',
     reward: { essence: 4, ore: 5 },
   },
   mastery: {
     coins: 18,
-    title: 'En kropp som minns',
-    goal: 'Lär dig fyra färdigheter vid härden',
+    title: 'A Body That Remembers',
+    goal: 'Learn four skills at the hearth',
     reward: { scrap: 6, essence: 4 },
   },
   echoes: {
     coins: 24,
-    title: 'Tre förlorade röster',
-    goal: 'Bryt ekoskärvan i sektor två på varje karta',
+    title: 'Three Lost Voices',
+    goal: 'Break the Echo Shard in sector two of every map',
     reward: { ore: 12, essence: 8 },
   },
   apprentice: {
     coins: 9,
-    title: 'Mitt första smide',
-    goal: 'Smid ett nytt distansvapen i smedjan',
+    title: 'My First Forging',
+    goal: 'Craft a new ranged weapon at the forge',
     reward: { scrap: 4, essence: 2 },
   },
   tuning: {
     coins: 12,
-    title: 'Det som passar',
-    goal: 'Montera en mod på din utrustning',
+    title: 'A Perfect Fit',
+    goal: 'Fit a mod to your equipment',
     reward: { ore: 5, essence: 3 },
   },
   archive: {
     coins: 14,
-    title: 'Rösten i bruset',
-    goal: 'Avkoda ett kort i missionshuset',
+    title: 'A Voice in the Static',
+    goal: 'Decode a card at the mission house',
     reward: { stone: 5, wood: 8 },
   },
   passage: {
     coins: 10,
-    title: 'Över tröskeln',
-    goal: 'Nå den andra sektorn på en kampanjkarta',
+    title: 'Over the threshold',
+    goal: 'Reach the second sector on a campaign map',
     reward: { ore: 4, scrap: 3 },
   },
 
-  hearth: { coins: 12, title: 'En eld vid vattnet', goal: 'Tänd härden i gläntan', reward: { scrap: 3, essence: 1 } },
+  hearth: {
+    coins: 12,
+    title: 'A fire at the water',
+    goal: 'Light the hearth in the glade',
+    reward: { scrap: 3, essence: 1 },
+  },
   rescue: {
     coins: 15,
-    title: 'Den andra signalen',
-    goal: 'Aktivera ett tidsrelä i fält',
+    title: 'The Second Signal',
+    goal: 'Activate a time relay in the field',
     reward: { ore: 5, essence: 3 },
   },
-  cache: { coins: 8, title: 'Under kalken', goal: 'Bryt den markerade ådern i fält', reward: { wood: 8, stone: 5 } },
-  hunt: { coins: 10, title: 'Skuggor över ringen', goal: 'Besegra fem flygare', reward: { essence: 6, scrap: 5 } },
+  cache: {
+    coins: 8,
+    title: 'Beneath the Chalk',
+    goal: 'Mine the marked vein in the field',
+    reward: { wood: 8, stone: 5 },
+  },
+  hunt: {
+    coins: 10,
+    title: 'Shadows over the ring',
+    goal: 'Defeat five winged enemies',
+    reward: { essence: 6, scrap: 5 },
+  },
   merchant: {
     coins: 6,
-    title: 'Vittnet vid västra stigen',
-    goal: 'Tala med vandraren Inez utanför skyddsringen',
+    title: 'Witness on the West Trail',
+    goal: 'Speak to Inez beyond the shield ring',
     reward: { wood: 4, ore: 2 },
   },
-  forge: { coins: 10, title: 'Låna min hammare', goal: 'Bygg smedjan vid bäcken', reward: { stone: 4, scrap: 3 } },
+  forge: {
+    coins: 10,
+    title: 'Borrow My Hammer',
+    goal: 'Build the forge by the stream',
+    reward: { stone: 4, scrap: 3 },
+  },
   survey: {
     coins: 14,
-    title: 'Guldet i sprickan',
-    goal: 'Bryt guldmalm i yttersta stenröset',
+    title: 'Gold in the Crack',
+    goal: 'Mine gold ore at the outer cairn',
     reward: { essence: 2, ore: 3 },
   },
-  questboard: { coins: 15, title: 'Frekvens 17', goal: 'Res missionshuset', reward: { wood: 8, stone: 5 } },
-  home: { coins: 18, title: 'Två koppar vid bordet', goal: 'Färdigställ stugan', reward: { essence: 5, ore: 3 } },
+  questboard: { coins: 15, title: 'Frequency 17', goal: 'Build the mission house', reward: { wood: 8, stone: 5 } },
+  home: { coins: 18, title: 'Two Cups at the Table', goal: 'Colorful Cottage', reward: { essence: 5, ore: 3 } },
 }
 export type Contract = keyof typeof contracts
 type Research = { id: 'rift' | 'nova'; rarity: Rarity }
@@ -571,6 +600,13 @@ export class Progression {
 
   get state() {
     return this.#state
+  }
+
+  reset() {
+    return this.#change((draft) => {
+      Object.assign(draft, normalizeSave(null))
+      return true
+    })
   }
 
   #change(change: (draft: ProgressionState) => boolean) {

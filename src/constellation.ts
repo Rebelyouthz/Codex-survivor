@@ -51,16 +51,20 @@ function sky() {
     ).join('')
   )
 }
-export function openTree(game: Progression, onChange: (old: ProgressionState) => void) {
+export function openTree(
+  game: Progression,
+  onChange: (old: ProgressionState) => void,
+  describe?: (text?: string) => void,
+) {
   const dlg = document.createElement('dialog')
   dlg.className = 'star-map'
-  dlg.setAttribute('aria-label', 'Minnesväven · färdighetsträd')
-  dlg.innerHTML = `<header><div><small>MERIDIAN / LIV</small><h2>Minnesväven</h2></div><b data-points></b><button aria-label="Stäng" data-close>×</button></header>
- <nav aria-label="Grenar">${BRANCHES.map((b, i) => `<button style="--hue:${b.color}" data-branch="${i}">${b.name}</button>`).join('')}</nav>
+  dlg.setAttribute('aria-label', 'Memory Weave skill tree')
+  dlg.innerHTML = `<header><div><small>MERIDIAN / LIV</small><h2>Memory Weave</h2></div><b data-points></b><button aria-label="Close" data-close>×</button></header>
+ <nav aria-label="Branches">${BRANCHES.map((b, i) => `<button style="--hue:${b.color}" data-branch="${i}">${b.name}</button>`).join('')}</nav>
  <section class="star-space"><div class="star-sheet"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${sky()}<g class="links"></g></svg>
  ${BRANCHES.map((b, i) => `<h3 style="left:${128 + i * 256}px;--hue:${b.color}">0${i + 1} · ${b.name}</h3>`).join('')}
  ${graph.map((n) => `<button class="star-node" data-node="${n.id}" style="left:${n.x}px;top:${n.y}px;--hue:${n.color}"><i>${lootIcon(n.id)}</i><small></small><b>${SKILLS[n.id].label}</b></button>`).join('')}</div>
- <div class="star-zoom"><button data-zoom="1.25" aria-label="Zooma in">+</button><button data-zoom=".8" aria-label="Zooma ut">−</button><button data-fit aria-label="Centrera">◎</button></div></section>
+ <div class="star-zoom"><button data-zoom="1.25" aria-label="Zoom in">+</button><button data-zoom=".8" aria-label="Zoom out">−</button><button data-fit aria-label="Center">◎</button></div></section>
  <footer aria-live="polite"></footer>`
   document.body.append(dlg)
   const $ = <T extends HTMLElement = HTMLElement>(css: string) => dlg.querySelector<T>(css)!
@@ -104,7 +108,7 @@ export function openTree(game: Progression, onChange: (old: ProgressionState) =>
     const n = at(id),
       s = SKILLS[id],
       missing = s.requires.filter((k) => !known(k))
-    $('[data-points]').textContent = hero.skillPoints + ' FP · ' + hero.skills.length + '/24'
+    $('[data-points]').textContent = hero.skillPoints + ' SP · ' + hero.skills.length + '/24'
     dlg.style.setProperty('--hue', n.color)
     for (const node of graph) {
       const b = $<HTMLButtonElement>('[data-node="' + node.id + '"]')
@@ -142,13 +146,13 @@ export function openTree(game: Progression, onChange: (old: ProgressionState) =>
     active.parentElement!.scrollLeft =
       active.offsetLeft - active.parentElement!.clientWidth / 2 + active.offsetWidth / 2
     const requirements = missing.length
-      ? 'Kräver ' + missing.map((k) => SKILLS[k].label).join(' + ')
+      ? 'Requires ' + missing.map((k) => SKILLS[k].label).join(' + ')
       : known(id)
-        ? 'Permanent · aktiv nästa resa'
+        ? 'Permanent · active on the next expedition'
         : hero.skillPoints < s.cost
-          ? 'Växla ett dödseko vid härden eller höj profilnivån.'
-          : 'Permanent · kostar ' + s.cost + ' FP'
-    footer.innerHTML = `<i>${lootIcon(id)}</i><div><small>${BRANCHES[n.branch].name} / ${known(id) ? 'INLÄRD' : s.cost + ' FP'}</small><h3>${s.label}</h3><p>${s.desc}</p><em>${requirements}</em></div><button data-learn ${known(id) || missing.length || hero.skillPoints < s.cost ? 'disabled' : ''}>${known(id) ? '✓ Inlärd' : missing.length ? 'Låst' : 'Lär dig · ' + s.cost + ' FP'}</button>`
+          ? 'Trade a death echo at the hearth or raise your profile level.'
+          : 'Permanent · costs ' + s.cost + ' SP'
+    footer.innerHTML = `<i>${lootIcon(id)}</i><div><small>${BRANCHES[n.branch].name} / ${known(id) ? 'LEARNED' : s.cost + ' SP'}</small><h3>${s.label}</h3><p>${s.desc}</p><em>${requirements}</em></div><button data-learn ${known(id) || missing.length || hero.skillPoints < s.cost ? 'disabled' : ''}>${known(id) ? '✓ learned' : missing.length ? 'Locked' : 'Learn · ' + s.cost + ' SP'}</button>`
     $('[data-learn]').onclick = () => {
       const old = game.state
       if (dlg.dataset.pending || !game.learnSkill(id)) return
@@ -174,6 +178,7 @@ export function openTree(game: Progression, onChange: (old: ProgressionState) =>
     id = k
     render()
     center(reset)
+    describe?.(SKILLS[k].desc)
   }
   for (const b of dlg.querySelectorAll<HTMLButtonElement>('[data-node]')) {
     b.onclick = (e) => {
@@ -246,6 +251,7 @@ export function openTree(game: Progression, onChange: (old: ProgressionState) =>
   window.addEventListener('resize', resize)
   dlg.onclose = () => {
     window.removeEventListener('resize', resize)
+    describe?.()
     dlg.remove()
   }
   dlg.showModal()

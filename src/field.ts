@@ -1,12 +1,12 @@
 import { ITEMS, BUILDINGS, type Progression, type Resource, type Building } from './progression.ts'
 
 export const deposits = {
-  goldOre: { label: 'Guldåder', name: 'guldmalm', amount: 1, hits: 5, color: 0xffcc36 },
-  wood: { label: 'Tall', name: 'trä', amount: 6, hits: 4, color: 0xb1e897 },
-  stone: { label: 'Kalksten', name: 'sten', amount: 5, hits: 3, color: 0xe9e3ce },
-  ore: { label: 'Järnmalm', name: 'malm', amount: 4, hits: 4, color: 0xffae5f },
-  scrap: { label: 'Kapselvrak', name: 'skrot', amount: 3, hits: 3, color: 0x96d9ff },
-  essence: { label: 'Ekoskärva', name: 'essens', amount: 2, hits: 4, color: 0xd19aff },
+  goldOre: { label: 'Gold Vein', name: 'guldmalm', amount: 1, hits: 5, color: 0xffcc36 },
+  wood: { label: 'Pine', name: 'wood', amount: 6, hits: 4, color: 0xb1e897 },
+  stone: { label: 'Limestone', name: 'stone', amount: 5, hits: 3, color: 0xe9e3ce },
+  ore: { label: 'Iron ore', name: 'ore', amount: 4, hits: 4, color: 0xffae5f },
+  scrap: { label: 'Capsule Wreck', name: 'scrap', amount: 3, hits: 3, color: 0x96d9ff },
+  essence: { label: 'Echo Shard', name: 'essence', amount: 2, hits: 4, color: 0xd19aff },
 }
 export const sites: Record<Building, [number, number]> = {
   hearth: [-3.1, 3.3],
@@ -33,7 +33,7 @@ export function isResource(n: FieldNode): n is FieldNode & { kind: Resource } {
 export function costText(n: FieldNode, stock: Progression) {
   if (isResource(n)) return ''
   const info = stock.buildInfo(n.kind as Building)
-  if (info.blockedBy.length) return 'Kräver ' + info.blockedBy.map((k) => BUILDINGS[k].label).join(' + ')
+  if (info.blockedBy.length) return 'Requires ' + info.blockedBy.map((k) => BUILDINGS[k].label).join(' + ')
   return (Object.keys(info.cost) as Resource[])
     .map((k) => stock.state.resources[k] + '/' + info.cost[k] + ' ' + deposits[k].name)
     .join(' · ')
@@ -262,46 +262,51 @@ export function campGoal(stock: Progression, field: FieldWork, p: Point): Goal {
       .filter((n) => n.kind === missing)
       .sort((a, b) => a.cooldown - b.cooldown || dist(a) - dist(b))[0]
     const action =
-      missing === 'wood' ? 'Fäll en tall' : missing === 'scrap' ? 'Bärga skrot' : 'Bryt ' + deposits[missing].name
+      missing === 'wood' ? 'Fell a pine' : missing === 'scrap' ? 'Salvage scrap' : 'Mine ' + deposits[missing].name
     return { chapter, title: action + ' · ' + stock.state.resources[missing] + '/' + cost[missing], node }
   }
   for (const [index, site] of projects.entries()) {
     const info = stock.buildInfo(site)
-    const chapter = 'BYGGUPPDRAG 0' + (index + 1) + ' · ' + info.label.toUpperCase()
+    const chapter = 'BUILD QUEST 0' + (index + 1) + ' · ' + info.label.toUpperCase()
     if (info.completed) {
       if (
         (site === 'hearth' || site === 'forge' || site === 'questboard' || site === 'home') &&
         !stock.state.claimed.includes(site)
       )
-        return { chapter, title: 'Hämta belöning vid elden', node: hearth, claim: true }
+        return { chapter, title: 'Claim your reward at the hearth', node: hearth, claim: true }
       if (site === 'hearth' && !stock.state.memories.includes('trader'))
-        return { chapter: 'SIDOUPPDRAG · VÄST', title: 'Hitta vandraren Inez', trader: true }
+        return { chapter: 'SIDE QUEST · WEST', title: 'Find Inez the wanderer', trader: true }
       const state = stock.state
       if (state.stats.deaths >= 1 && state.stats.deaths <= 5) {
-        const claim = (chapter: string) => ({ chapter, title: 'Hämta belöning vid elden', node: hearth, claim: true })
+        const claim = (chapter: string) => ({
+          chapter,
+          title: 'Claim your reward at the hearth',
+          node: hearth,
+          claim: true,
+        })
         const forge = field.nodes.find((n) => n.kind === 'forge')
         if (site === 'forge') {
           if (!state.claimed.includes('apprentice')) {
-            const chapter = 'SMEDJAN · NYTT VAPEN'
+            const chapter = 'FORGE · NEW WEAPON'
             if (stock.questReady('apprentice')) return claim(chapter)
-            return supplies(ITEMS.smg.cost, chapter) ?? { chapter, title: 'Smid kulsprutepistolen', node: forge }
+            return supplies(ITEMS.smg.cost, chapter) ?? { chapter, title: 'Forge the submachine gun', node: forge }
           }
           if (!state.claimed.includes('tuning')) {
-            const chapter = 'SMEDJAN · MODDAR'
+            const chapter = 'FORGE · MODS'
             if (stock.questReady('tuning')) return claim(chapter)
             if (!state.inventory.items.some((i) => i.kind === 'wrap')) {
-              return supplies(ITEMS.wrap.cost, chapter) ?? { chapter, title: 'Smid en handtagslindning', node: forge }
+              return supplies(ITEMS.wrap.cost, chapter) ?? { chapter, title: 'Craft a grip wrap', node: forge }
             }
-            return { chapter, title: 'Fäst lindningen på katanan', node: forge }
+            return { chapter, title: 'Fit the grip wrap to the katana', node: forge }
           }
         }
         if (site === 'questboard' && !state.claimed.includes('archive')) {
-          const chapter = 'MISSIONSHUSET · ARKIV'
+          const chapter = 'MISSION HOUSE · ARCHIVE'
           if (stock.questReady('archive')) return claim(chapter)
           return (
             supplies({ essence: 3 }, chapter) ?? {
               chapter,
-              title: 'Avkoda ett kraftkort',
+              title: 'Decode a power card',
               node: field.nodes.find((n) => n.kind === 'questboard'),
             }
           )
@@ -315,13 +320,13 @@ export function campGoal(stock: Progression, field: FieldWork, p: Point): Goal {
   }
   if (!stock.state.memories.includes('mined-gold'))
     return {
-      chapter: 'SIDOUPPDRAG · GULD',
-      title: 'Sök i nordöstra brottet',
+      chapter: 'SIDE QUEST · GOLD',
+      title: 'Search the northeastern quarry',
       node: field.nodes.find((n) => n.kind === 'goldOre'),
     }
   return {
-    chapter: 'FRISTADEN',
-    title: 'Välj expedition eller sök fler fynd',
+    chapter: 'THE HIDEOUT',
+    title: 'Choose an expedition or search for more loot',
     node: field.nodes.find((n) => n.kind === 'questboard'),
   }
 }

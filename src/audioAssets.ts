@@ -1,0 +1,176 @@
+import { audioClips } from './audioIndex.ts'
+
+type LoopChannel = {
+  source?: AudioBufferSourceNode
+  gain?: GainNode
+  key?: string
+}
+type OfflineAudio = Window & { nollAudio?: Record<string, string> }
+
+export class AudioAssets {
+  private readonly cache = new Map<string, AudioBuffer>()
+  private readonly pending = new Map<string, Promise<AudioBuffer | undefined>>()
+  private readonly absent = new Set<string>()
+  private readonly last = new Map<string, number>()
+  private readonly installed: ReadonlySet<string> = new Set(audioClips)
+  private readonly music: LoopChannel = {}
+  private readonly ambient: LoopChannel = {}
+  private readonly score: GainNode
+  private readonly active = new Set<AudioBufferSourceNode>()
+  private speaker?: AudioBufferSourceNode
+  private voiceRequest = 0
+
+  constructor(privateContext: AudioContext, main: AudioNode) {
+    this.context = privateContext
+    this.main = main
+    this.score = privateContext.createGain()
+    this.score.connect(main)
+  }
+
+  private readonly context: AudioContext
+  private readonly main: AudioNode
+
+  private load(key: string) {
+    if (!this.installed.has(key) || this.absent.has(key)) return Promise.resolve(undefined)
+    const cached = this.cache.get(key)
+    if (cached) {
+      this.cache.delete(key)
+      this.cache.set(key, cached)
+      return Promise.resolve(cached)
+    }
+    const request = this.pending.get(key)
+    if (request) return request
+
+    const url = (window as OfflineAudio).nollAudio?.[key] ?? './audio/' + key + '.mp3'
+    const promise = fetch(url)
+      .then((response) => {
+        if (!response.ok) throw new Error('Audio clip unavailable')
+        return response.arrayBuffer()
+      })
+      .then((data) => this.context.decodeAudioData(data))
+      .then((audio) => {
+        this.cache.set(key, audio)
+        // Keep short combat sounds resident, with a separate limit for long tracks and dialogue.
+        const variable = [...this.cache.keys()].filter((id) => !effectClip(id))
+        for (const id of variable.slice(0, -18)) this.cache.delete(id)
+        return audio
+      })
+      .catch(() => {
+        this.absent.add(key)
+        return undefined
+      })
+      .finally(() => this.pending.delete(key))
+    this.pending.set(key, promise)
+    return promise
+  }
+
+  warm(keys: readonly string[]) {
+    for (const key of keys) void this.load(key)
+  }
+
+  effect(key: string, volume = 0.6, minimumGap = 0.065, vary = true): boolean {
+    const buffer = this.cache.get(key)
+    if (!buffer) {
+      void this.load(key)
+      return false
+    }
+    const now = this.context.currentTime
+    if (now - (this.last.get(key) ?? -1) < minimumGap || this.active.size >= 18) return true
+    this.last.set(key, now)
+    const source = this.context.createBufferSource()
+    const gain = this.context.createGain()
+    source.buffer = buffer
+    if (vary) source.playbackRate.value = 0.96 + Math.random() * 0.08
+    gain.gain.value = volume
+    source.connect(gain).connect(this.main)
+    this.active.add(source)
+    source.onended = () => {
+      this.active.delete(source)
+      source.disconnect()
+      gain.disconnect()
+    }
+    source.start()
+    return true
+  }
+
+  voice(key: string) {
+    this.stopVoice()
+    const request = this.voiceRequest
+    void this.load(key).then((buffer) => {
+      if (!buffer || request !== this.voiceRequest || this.context.state !== 'running') return
+      const now = this.context.currentTime
+      const source = this.context.createBufferSource()
+      const gain = this.context.createGain()
+      this.score.gain.setTargetAtTime(0.35, now, 0.09)
+      source.buffer = buffer
+      gain.gain.value = 0.92
+      source.connect(gain).connect(this.main)
+      this.speaker = source
+      source.onended = () => {
+        if (this.speaker === source) {
+          this.speaker = undefined
+          this.score.gain.setTargetAtTime(1, this.context.currentTime, 0.18)
+        }
+        source.disconnect()
+        gain.disconnect()
+      }
+      source.start()
+    })
+  }
+
+  stopVoice() {
+    this.voiceRequest++
+    if (this.speaker) {
+      this.speaker.stop()
+      this.speaker = undefined
+    }
+    this.score.gain.setTargetAtTime(1, this.context.currentTime, 0.13)
+  }
+
+  loops(music: string, ambient?: string): boolean {
+    this.loop(this.music, music, 0.43)
+    this.loop(this.ambient, ambient, 0.23)
+    return this.installed.has(music) && !this.absent.has(music)
+  }
+
+  private loop(channel: LoopChannel, key: string | undefined, volume: number) {
+    if (channel.key === key) return
+    channel.key = key
+    const crossfade = (buffer?: AudioBuffer) => {
+      if (channel.key !== key) return
+      const now = this.context.currentTime
+      const previous = channel.source
+      const previousGain = channel.gain
+      if (previous && previousGain) {
+        previousGain.gain.cancelScheduledValues(now)
+        previousGain.gain.setTargetAtTime(0, now, 0.18)
+        previous.stop(now + 0.85)
+      }
+      channel.source = channel.gain = undefined
+      if (!buffer) return
+      const source = this.context.createBufferSource()
+      const gain = this.context.createGain()
+      source.buffer = buffer
+      source.loop = true
+      gain.gain.setValueAtTime(0, now)
+      gain.gain.linearRampToValueAtTime(volume, now + 0.7)
+      source.connect(gain).connect(this.score)
+      source.onended = () => {
+        source.disconnect()
+        gain.disconnect()
+      }
+      source.start()
+      channel.source = source
+      channel.gain = gain
+    }
+    if (!key) crossfade()
+    else void this.load(key).then(crossfade)
+  }
+}
+
+function effectClip(id: string) {
+  return (
+    !/^(?:amb-|liv-|sera-|inez-|narrator-)/.test(id) &&
+    !['menu-meridian', 'prologue', 'hideout', 'salisbury', 'gobekli', 'antarctica', 'boss', 'endless'].includes(id)
+  )
+}

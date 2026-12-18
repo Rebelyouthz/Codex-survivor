@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="sv">
+<html lang="en">
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0a1110">
-    <meta name="description" content="Nollpunkten är ett top-down actionroguelite om en försvunnen expedition och ett hem utanför tiden.">
+    <meta name="description" content="Nollpunkten is a top-down action roguelite about a lost expedition and a home beyond time.">
     <meta name="apple-mobile-web-app-title" content="Nollpunkten">
     <meta name="mobile-web-app-capable" content="yes">
     <link rel="icon" type="image/png" href="./meridian.png">
@@ -14,36 +14,36 @@
   <body>
     <div id="game"></div>
     <div id="app">
-      <section id="main-menu" class="menu" aria-label="Huvudmeny" aria-busy="true" inert>
+      <section id="main-menu" class="menu" aria-label="Main Menu" aria-busy="true" inert>
         <header class="masthead">
-          <div class="brand"><span class="sigil" aria-hidden="true"><img alt="" width="35" height="35" src="./meridian.png"></span><strong>MERIDIAN</strong><span class="brand-divider"></span><span class="archive-label">EXPEDITIONSARKIV</span></div>
-          <div class="header-actions"><span class="online"><i></i> TIDSANKARE AKTIVT</span><button class="icon-button" data-action="settings" title="Inställningar" aria-label="Inställningar">⚙</button></div>
+          <div class="brand"><span class="sigil" aria-hidden="true"><img alt="" width="35" height="35" src="./meridian.png"></span><strong>MERIDIAN</strong><span class="brand-divider"></span><span class="archive-label">EXPEDITION ARCHIVE</span></div>
+          <div class="header-actions"><span class="online"><i></i> TIME ANCHOR ACTIVE</span><button class="icon-button" data-action="settings" title="Settings" aria-label="Settings">⚙</button></div>
         </header>
         <main class="hero">
           <div class="hero-copy">
-            <div class="eyebrow"><span></span> <b id="menu-chapter">PROLOG · 01</b></div>
+            <div class="eyebrow"><span></span> <b id="menu-chapter">PROLOGUE · 01</b></div>
             <h1>NOLL<span>PUNKTEN</span></h1>
-            <p>Du lovade att vara borta i nio minuter. Din dotter har väntat ett helt liv. Följ signalen till Stonehenge.</p>
+            <p>You promised you'd be gone for nine minutes. Your daughter has waited a lifetime. Follow the signal to Stonehenge.</p>
             <div class="hero-actions">
-              <button class="primary" data-action="start" autofocus><span aria-hidden="true">▷</span><b id="start-label">Starta expedition</b><span aria-hidden="true" class="action-arrow"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16 16 4M5 4h11v11"/></svg></span></button>
-              <button class="secondary" data-action="hideout" hidden>Till lägret <span aria-hidden="true"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16 16 4M5 4h11v11"/></svg></span></button>
+              <button class="primary" data-action="start" autofocus><span aria-hidden="true">▷</span><b id="start-label">Start expedition</b><span aria-hidden="true" class="action-arrow"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16 16 4M5 4h11v11"/></svg></span></button>
+              <button class="secondary" data-action="hideout" hidden>To the Hideout <span aria-hidden="true"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16 16 4M5 4h11v11"/></svg></span></button>
             </div>
-            <button class="text-button" data-action="trial" hidden><span aria-hidden="true">ϟ</span> Snabbstrid · 2 min</button>
-            <button class="text-button" data-action="prologue" hidden>Spela om prologen</button>
-            <button class="text-button" data-action="controls"><span aria-hidden="true">⌘</span> Styrning</button>
+            <button class="text-button" data-action="trial" hidden><span aria-hidden="true">ϟ</span> Quick Run · 2 min</button>
+            <button class="text-button" data-action="prologue" hidden>Replay the prologue</button>
+            <button class="text-button" data-action="controls"><span aria-hidden="true">⌘</span> Controls</button>
           </div>
-          <aside class="region" aria-label="Vald expedition">
-            <div class="region-heading"><span aria-hidden="true">◈</span> VALD EXPEDITION</div>
-            <h2 id="region-title">Ringen under Salisbury</h2>
+          <aside class="region" aria-label="Selected expedition">
+            <div class="region-heading"><span aria-hidden="true">◈</span> SELECTED EXPEDITION</div>
+            <h2 id="region-title">The Ring Beneath Salisbury</h2>
             <p id="region-location">Stonehenge · Salisbury Plain</p>
             <div class="region-meta"><span id="region-coordinate">51°10′44″ N</span><span>◆</span><span id="region-duration">15 MIN</span></div>
           </aside>
         </main>
         <footer class="menu-footer">
-          <div class="sectors" aria-label="Välj expedition">
+          <div class="sectors" aria-label="Choose expedition">
             <button class="sector chosen" data-stage="1"><span>01</span><strong>Salisbury</strong><i></i></button>
-            <button class="sector" data-stage="2"><span>02</span><strong>Minnet i sanden</strong><i></i></button>
-            <button class="sector" data-stage="3"><span>03</span><strong>Vita horisonten</strong><i></i></button>
+            <button class="sector" data-stage="2"><span>02</span><strong>Memory in the Sand</strong><i></i></button>
+            <button class="sector" data-stage="3"><span>03</span><strong>White Horizon</strong><i></i></button>
           </div>
           <span class="foot-version">CODEX<span>·</span>SURVIVOR</span>
         </footer>
@@ -52,11 +52,9 @@
       <section id="hud" hidden aria-label="Expedition">
         <div id="guide-arrow" hidden aria-hidden="true"><svg viewBox="0 0 42 46"><path d="M21 2 39 36 21 27 3 36Z" fill="#ffcb68" stroke="#432009" stroke-width="2"/><path d="M21 5 35 31 21 23Z" fill="#fff3ba"/><path d="m11 38 10-5 10 5-10 5Z" fill="#ffe2a1" stroke="#432009"/></svg></div>
         <div id="pursuit" hidden>‼  # ^ ! #</div>
-        <button id="journey-help" class="secondary" data-action="memories" hidden>Minnen</button>
-        <button id="compass-toggle" class="secondary" data-action="guide" hidden>Dölj pil</button>
+        <button id="journey-help" class="secondary" data-action="memories" hidden>Memories</button>
+        <button id="compass-toggle" class="secondary" data-action="guide" hidden>Hide arrow</button>
         <div id="field-labels"></div>
-        <div id="field-stock" hidden></div>
-        <button id="echo-track" hidden data-action="echo" aria-pressed="false"><i></i><b id="echo-label"></b></button>
         <div id="tempo-cue" hidden aria-live="polite"><b></b><small></small></div>
         <div id="impact-edge" aria-hidden="true"></div>
         <div id="level-flash" hidden>LEVEL UP</div>
@@ -65,46 +63,50 @@
         <button id="leave-camp" class="secondary" data-action="deploy" hidden>Expedition <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16 16 4M5 4h11v11"/></svg></button>
         <header class="hud-top">
           <div class="hud-location"><span class="sigil"><img alt="" width="35" height="35" src="./meridian.png"></span><div><span class="kicker" id="hud-chapter"></span><b id="hud-place"></b></div></div>
-          <div class="run-clock"><b id="clock">00:00</b><span id="phase">SEKTOR 1 / 3</span></div>
-          <button class="icon-button" data-action="pause" aria-label="Pausa"><svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor"><path d="M4 3h4v14H4zm8 0h4v14h-4z"/></svg></button>
+          <div class="run-clock"><b id="clock">00:00</b><span id="phase">SECTOR 1 / 3</span></div>
+          <button class="icon-button" data-action="pause" aria-label="Pause"><svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor"><path d="M4 3h4v14H4zm8 0h4v14h-4z"/></svg></button>
         </header>
+        <div class="hud-readout">
         <div class="hud-objective">
-          <span class="kicker" id="objective-kind">HUVUDUPPDRAG</span>
-          <b id="objective">Följ signalen.</b>
+          <span class="kicker" id="objective-kind">MAIN QUEST</span>
+          <b id="objective">Follow the signal.</b>
           <small id="objective-guide"></small>
           <progress id="objective-progress" max="1" value="0" hidden></progress>
         </div>
-        <div id="boss-hud" hidden><span id="boss-name"></span><progress id="boss-health" max="1" value="1" aria-label="Bossens hälsa"></progress></div>
+        <div id="boss-hud" hidden><span id="boss-name"></span><progress id="boss-health" max="1" value="1" aria-label="Boss health"></progress></div>
+        <div id="power-hud" aria-label="Automatic powers" hidden></div>
+        <div class="hud-score"><span>SCORE</span><b id="score">0</b><span id="combo">×1 · CHAIN 0</span><i id="chain-clock" aria-hidden="true"></i></div>
+        <div id="field-stock" hidden></div>
+        <button id="echo-track" hidden data-action="echo" aria-pressed="false"><i></i><b id="echo-label"></b></button>
+        </div>
         <div id="notification" role="status" hidden></div>
-        <div id="power-hud" aria-label="Automatiska krafter" hidden></div>
-        <div class="hud-score"><span>POÄNG</span><b id="score">0</b><span id="combo">×1 · KEDJA 0</span><i id="chain-clock" aria-hidden="true"></i></div>
         <footer class="hud-bottom">
           <div class="vitals">
             <div class="vital-title"><strong>LIV</strong><span id="health-number">100 / 100</span></div>
-            <progress id="health" class="bar health" max="100" value="100" aria-label="Hälsa"></progress>
+            <progress id="health" class="bar health" max="100" value="100" aria-label="Health"></progress>
             <progress id="guard" class="bar guard" max="100" value="100" aria-label="Guard"></progress>
-            <div class="vital-title"><span id="level">NIVÅ 1</span><span id="dash-state">DASH REDO</span></div>
+            <div class="vital-title"><span id="level">LEVEL 1</span><span id="dash-state">DASH READY</span></div>
             <small id="xp-numbers"></small><small id="training-progress" hidden></small>
-            <progress id="xp" class="bar xp" max="100" value="0" aria-label="Erfarenhet"></progress>
+            <progress id="xp" class="bar xp" max="100" value="0" aria-label="Experience"></progress>
           </div>
-          <div class="control-strip"><kbd>WASD</kbd> Rörelse <kbd>Q</kbd> Parera <kbd>SPACE</kbd> Dash <kbd>1</kbd> Byt</div>
-          <div class="weapon"><span id="weapon-label">KATANA</span><b id="ammo">∞</b><small id="weapon-detail">NÄRSTRID</small><div id="loadout" aria-label="Vapen i lasten"></div></div>
+          <div class="control-strip"><kbd>WASD</kbd> Movement <kbd>Q</kbd> Parry <kbd>SPACE</kbd> Dash <kbd>1</kbd> Trade</div>
+          <div class="weapon"><span id="weapon-label">KATANA</span><b id="ammo">∞</b><small id="weapon-detail">MELEE</small><div id="loadout" aria-label="Weapon loadout"></div></div>
         </footer>
       </section>
 
       <section id="crossing" aria-live="polite" hidden></section>
       <section id="camp" class="camp-screen" hidden aria-label="Hideout">
         <header class="camp-title">
-          <div><span class="kicker">TIDSANKARET</span><h2 id="station">Hideout</h2><p>Kalkbrottet</p></div>
-          <button class="icon-button" data-action="walk" aria-label="Tillbaka till lägret">×</button>
+          <div><span class="kicker">THE TIME ANCHOR</span><h2 id="station">Hideout</h2><p>Chalk Quarry</p></div>
+          <button class="icon-button" data-action="walk" aria-label="Return to the Hideout">×</button>
         </header>
         <div id="hideout-panel"></div>
-        <footer class="camp-footer"><button class="secondary" data-action="endless" id="endless">Endless</button><button class="primary" data-action="deploy">Till expedition <span><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16 16 4M5 4h11v11"/></svg></span></button></footer>
+        <footer class="camp-footer"><button class="secondary" data-action="endless" id="endless">Endless</button><button class="primary" data-action="deploy">Deploy <span><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16 16 4M5 4h11v11"/></svg></span></button></footer>
       </section>
       <section id="modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-heading">
         <div id="modal-content" class="modal-content"></div>
       </section>
-      <noscript>Aktivera JavaScript för att spela Nollpunkten.</noscript>
+      <noscript>Enable JavaScript to play Nollpunkten.</noscript>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

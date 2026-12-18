@@ -5,10 +5,10 @@ import { deposits } from './field.ts'
 import type { Reward } from './rewards.ts'
 
 export const introSteps = [
-  { target: 'antenna', zone: 'RADIOSKUGGA', goal: 'Väck den fallna antennen', use: 'Koppla in radion' },
-  { target: 'blade', zone: 'STIGEN', goal: 'Hitta katanan vid stigen', use: 'Ta upp katanan' },
-  { target: 'stone', zone: 'STONEHENGE', goal: 'Tryck in runan i stenen', use: 'Lägg handen mot runan' },
-  { target: 'capsule', zone: 'JAKTEN', goal: 'Tillbaka till kapseln!', use: 'Öppna nödpanelen' },
+  { target: 'antenna', zone: 'RADIO SHADOW', goal: 'Power up the fallen antenna', use: 'Connect the radio' },
+  { target: 'blade', zone: 'THE TRAIL', goal: 'Find the katana on the trail', use: 'Pick up the katana' },
+  { target: 'stone', zone: 'STONEHENGE', goal: 'Press the rune into the stone', use: 'Put your palm on the rune' },
+  { target: 'capsule', zone: 'THE CHASE', goal: 'Back to the capsule!', use: 'Open the emergency panel' },
 ] as const
 export function canReturn(state: ProgressionState) {
   return !!(
@@ -25,351 +25,351 @@ function page(title: string, picture: number, action: string, ...lines: Line[]):
 }
 export const scenes: Record<string, Scene> = {
   wake: page(
-    'PROLOG  ·  01    /    Sjutton streck',
+    'PROLOGUE · 01 / Seventeen Marks',
     0,
-    'Kliv ur kapseln',
+    'Leave the capsule',
     [
       'Liv',
-      'Glaset är immigt på insidan. Jag torkar av det med ärmen. Sjutton streck. Ett namn, ristat med en nyckel. Liv. Det står på min jacka också.',
+      "The glass has fogged up on the inside. I wipe it with my sleeve. Seventeen marks. A name scratched in with a key. Liv. It's on my jacket, too.",
     ],
     [
       'Liv',
-      'Någon knackar tre korta slag i hörsnäckan. Utanför reser sig en antenn över gräset. Den blinkar i samma takt.',
+      'Three short taps in my earpiece. An antenna rises above the grass outside. It flashes in the same rhythm.',
     ],
   ),
   radio: page(
-    'PROLOG  ·  02    /    Tre korta',
+    'PROLOGUE · 02 / Three Short Taps',
     0,
-    'Följ stigen',
-    ['Sera', 'Tre knackningar genom väggen. Du svarade alltid med två. Prova.'],
-    ['Liv', 'Två slag med nageln. Kvinnan börjar gråta. Jag kan höra att hon försöker skratta bort det.'],
+    'Follow the trail',
+    ['Sera', 'Three knocks through the wall. You always answered with two. Try it.'],
+    ['Liv', 'Two taps with my fingernail. The woman starts crying. I can hear her trying to laugh it off.'],
     [
       'Sera',
-      'Följ stigen uppför backen. Jag lämnade en sak åt dig där träden glesnar. Du kommer känna igen det orange bandet.',
+      "Follow the trail uphill. I left something for you where the trees thin out. You'll recognize the orange ribbon.",
     ],
   ),
   blade: page(
-    'PROLOG  ·  03    /    Knuten',
+    'PROLOGUE · 03 / The Knot',
     0,
-    'Bär katanan till ringen',
-    [
-      'Liv',
-      'En katana. Den röda lindningen har gått upp i ena änden. Mina fingrar gör en knut som jag aldrig har sett förut.',
-    ],
+    'Take the katana to the ring',
+    ['Liv', "A katana. The red wrap has come loose at one end. My fingers tie a knot I've never seen before."],
     [
       'Sera',
-      'När jag var sexton lärde du mig knyta så där med vänster hand. Du hade den högra i gips. Framför dig ligger Stonehenge. Leta efter spiralen.',
+      'I was sixteen when you taught me that knot, left-handed. Your right hand was in a cast. Stonehenge is up ahead. Look for the spiral.',
     ],
   ),
   stone: page(
-    'PROLOG  ·  04    /    Handavtrycket',
+    'PROLOGUE · 04 / The Handprint',
     1,
-    'Spring till kapseln',
+    'Run to the capsule',
     [
       'Liv',
-      'Under handflatan ger stenen efter. En metallskiva skruvar sig ett halvt varv. Hela blocket sjunker. I springan under det står någon på andra sidan och trycker sin hand mot min.',
+      'The stone gives beneath my palm. A metal disc turns halfway and the whole block sinks. Through the gap, someone on the other side presses their hand to mine.',
     ],
     [
       'Sera',
-      'Hör du ropen? »!!#^!#« … översättaren har fastnat. De säger ditt namn, Liv. Jag håller ankaret öppet. Hugg med höger spak eller spring förbi dem!',
+      "Hear them shouting? The translator's jammed. They're saying your name, Liv. I'll keep the Anchor open. Strike with the right stick, or run past them!",
     ],
   ),
   capsule: page(
-    'PROLOG  ·  05    /    Den som väntade',
+    'PROLOGUE · 05 / The One Who Waited',
     0,
-    'Sätt in minnesnyckeln',
+    'Insert the memory key',
     [
       'Liv',
-      'Nödluckan sitter fast. En kvinna med silverfläta slår undan väktaren bakom mig. Hon vet precis var hon ska trycka. Ur kapseln tar hon ett litet svart frö.',
+      'The emergency hatch is jammed. A woman with a silver braid strikes down the Warden behind me. She knows exactly where to press. She takes a little black seed from the capsule.',
     ],
     [
       'Sera',
-      'Det här satt i din nacke när du reste. Jag tog ut det förra gången. Om du vill veta vad du lovade mig måste du låta mig sätta tillbaka det.',
+      'This was in the back of your neck when you left. I took it out last time. If you want to know what you promised me, you have to let me put it back.',
     ],
   ),
   flash: page(
-    'MINNESFRAGMENT    /    Avresan',
+    'MEMORY FRAGMENT / Departure',
     1,
-    'Försvara ringen',
+    'Defend the ring',
     [
       'Liv',
-      'Vit korridor. En flicka i för stor jacka räknar ner från tio. Jag har arbetat åt Meridian i tolv år. Den här resan genom tiden skulle ta nio minuter. Hämta plattan under Stonehenge. Tillbaka i tid till middagen.',
+      "A white corridor. A girl in a jacket too big for her counts backward from ten. I've worked for Meridian for twelve years. This trip through time was meant to take nine minutes. Get the plate under Stonehenge. Home in time for dinner.",
     ],
-    ['Liv', 'Sera. Min dotter. Du har fått min mammas grå hår.'],
-    ['Sera', 'Och du har fortfarande gipsdammet på kragen. Vi tar middagen sen. De kommer.'],
+    ['Liv', "Sera. My daughter. You've got my mother's silver hair."],
+    ['Sera', "And you've still got plaster dust on your collar. Dinner can wait. They're coming."],
   ),
   anchor: page(
-    'TIDSANKARE 02    /    Ett andetag senare',
+    'TIME ANCHOR 02 / One Breath Later',
     2,
-    'Se dig omkring',
-    ['Liv', 'Jag kände marken mot ansiktet. Sedan vaknade jag här med gräs i munnen och en hacka i handen. Jag dog.'],
+    'Look around',
+    [
+      'Liv',
+      'I felt my face hit the ground. Then I woke up here with grass in my mouth and a pickaxe in my hand. I died.',
+    ],
     [
       'Sera',
-      'När din puls stannar hämtar kapseln den sista levande versionen av dig. Jag kopplade om mottagaren till kalkbrottet. Sjutton gånger har Meridian fått dig tillbaka. Nu fick jag dig.',
+      'When your pulse stops, the capsule recalls the last living version of you. I rerouted the receiver to the chalk quarry. Meridian brought you back seventeen times. This time it was me.',
     ],
     [
       'Liv',
-      'Två koppar på en sten. Hon håller handen över den ena för att behålla värmen. Jag vågar inte fråga hur länge hon har suttit där.',
+      "Two cups on a stone. She's keeping her hand over one to keep it warm. I don't dare ask how long she's been sitting there.",
     ],
   ),
   'return-2': page(
-    'ANDRA HEMKOMSTEN   /   Den andra fickan',
+    'SECOND RETURN / The Other Pocket',
     2,
-    'Följ pilen',
+    'Follow the arrow',
     [
       'Liv',
-      'Jag trevar efter en sak vid bältet. Sera lägger sin hand ovanpå min. I handflatan ligger en liten mässingsnyckel med två hål.',
+      "I feel around my belt. Sera puts her hand on mine. There's a small brass key in her palm, with two holes in it.",
     ],
     [
       'Sera',
-      'Till väskan. Katanan i ena facket, pistolen i det andra. Byt med pilarna. Det du smider här kan du bära med dig från start eller hitta som kort.',
+      "It's for your pack. Katana in one slot, pistol in the other. Use the arrows to switch. Anything you forge here can go with you or appear in a card draw.",
     ],
   ),
   'return-3': page(
-    'TREDJE HEMKOMSTEN   /   Första natten',
+    'THIRD RETURN / The First Night',
     2,
-    'Till gläntan',
+    'Go to the glade',
     [
       'Liv',
-      'Jag vaknar av att någon syr i min ärm. Varje gång jag kommer tillbaka är revan där igen. Sera sprättar bort den gamla tråden och börjar om.',
+      'I wake to someone sewing my sleeve. Every time I come back, the tear is there again. Sera picks out the old thread and starts over.',
     ],
     [
       'Sera',
-      'Vi kan ändra det som följer med dig. Gör en lindning i smedjan och fäst den på katanan under Utrustning. Då minns handen lite snabbare.',
+      'We can change what comes back with you. Make a grip wrap at the forge and fit it to the katana under Equipment. Your hand will remember a little faster.',
     ],
   ),
   'return-4': page(
-    'FJÄRDE HEMKOMSTEN   /   Störd mottagning',
+    'FOURTH RETURN / Interference',
     3,
-    'Lyssna efter signalen',
+    'Listen for the signal',
     [
       'Inez',
-      'I går kom ett meddelande från din radio. Det var medan du satt här med mig. Rösten bad oss göra plats för en tredje stol.',
+      'Yesterday I heard a message on your radio. You were right here with me. The voice asked us to make room for a third chair.',
     ],
     [
       'Liv',
-      'Tre ekoskärvor räcker för att skilja rösterna åt. I missionshusets arkiv kan vi göra om den ena till en kraft som dyker upp i kortleken.',
+      'Three Echo Shards are enough to tell the voices apart. In the Signal Archive we can turn one of them into a power that appears in your deck.',
     ],
   ),
   'return-5': page(
-    'FEMTE HEMKOMSTEN   /   Min egen karta',
+    'FIFTH RETURN / A Map of My Own',
     2,
-    'Välj din väg',
+    'Choose your path',
     [
       'Sera',
-      'När du var borta flyttade jag kartan. Den hängde för högt för mig när jag var liten. Det slog mig att du kanske hade hängt den precis lagom för dig.',
+      'While you were away I moved the map. It hung too high for me as a child. It occurred to me that you might have hung it just right for you.',
     ],
     [
       'Liv',
-      'Vi lägger den på bordet. Det finns plats för oss båda. Nu bestämmer jag själv vilka spår vi följer. Jag kan stänga av byggpilen i lägret.',
+      "Let's put it on the table. There's room for both of us. I'm choosing which leads we follow now. I can turn off the building arrow in the Hideout.",
     ],
   ),
   refuge: page(
-    'KALKBROTTET    /    Den första elden',
+    'CHALK QUARRY / The First Fire',
     2,
-    'Röj platsen vid pilen',
+    'Clear the site at the arrow',
     [
       'Sera',
-      'Pistolen finns nu i väskan. Byt med pilarna. Här är ankarets skyddsring. Utanför finns väktare. Röj härden här först. Följ sedan pilen ut, bryt kalksten och kom hem med den. När stenringen är klar behöver vi virke.',
+      "Your pistol's in the pack. Use the arrows to switch. This is the Anchor's shield ring. Wardens are waiting outside. Clear the hearth first. Then follow the arrow, mine some chalk and bring it back. Once the stone ring is up, we'll need timber.",
     ],
     [
       'Sera',
-      'Hackan och yxan hänger i bältet. Håll in handen vid fyndet tills det lossnar. Materialet skickas hit direkt, även om du själv faller på vägen.',
+      "The pickaxe and axe are on your belt. Hold Interact at a deposit until it breaks loose. The material comes straight here, even if you don't make it back.",
     ],
   ),
   hearth: page(
-    'HÄRDEN    /    Två koppar',
+    'THE HEARTH / Two Cups',
     2,
-    'Hämta belöningen vid elden',
-    ['Sera', 'Titta på kanten av din kopp. Där är märket efter min första tand. Jag trodde att du hade slängt den.'],
-    ['Liv', 'Jag tog med den hemifrån. Jag skulle ju bara vara borta i nio minuter.'],
+    'Claim the reward at the hearth',
+    ['Sera', "Look at the rim of your cup. That's the mark my first tooth left. I thought you'd thrown it out."],
+    ['Liv', 'I brought it from home. I was only going to be gone nine minutes.'],
     [
       'Sera',
-      'Din hand skakar precis som min gjorde efter min första återkomst. Det är ett dödseko. Vid elden kan du växla varje eko mot en färdighetspoäng eller två attributpoäng. Öppna Minnesväven för att välja.',
+      "Your hand is shaking like mine did after my first return. That's a death echo. At the hearth, trade each echo for one skill point or two attribute points. Open the Memory Weave to choose.",
     ],
     [
       'Sera',
-      'Elden håller ankaret stabilt. Nästa gång tål du 12 mer skada. Hämta dina mynt här vid elden. Följ sedan lyktorna i väster till Inez.',
+      "The fire stabilizes the Anchor. Next run you'll have 12 more health. Collect your coins by the fire, then follow the lanterns west to Inez.",
     ],
   ),
   trader: page(
-    'VÄSTRA STIGEN    /    Vandraren',
+    'WEST TRAIL / The Wanderer',
     3,
-    'Se Inez varor',
+    "See Inez's wares",
     [
       'Inez',
-      'Förra gången bad du mig sälja din klocka. Jag vägrade. Den går baklänges. I dag har den börjat gå framåt igen.',
+      'Last time you asked me to sell your watch. I refused. It runs backward. Today it started running forward again.',
     ],
     [
       'Inez',
-      'Jag tar guldmynt. Du får dem för uppdrag och besegrade väktare. I nordost går en guldåder genom berget. Bygg smedjan så kan du prägla egna mynt.',
+      "I take gold coins. You earn them for quests and defeated Wardens. There's a gold vein in the rock to the northeast. Build a forge and you can mint your own.",
     ],
   ),
   forge: page(
-    'SMEDJAN    /    Ett namn i stålet',
+    'THE FORGE / A Name in the Steel',
     2,
-    'Gå till elden',
+    'Go to the Fire',
     [
       'Liv',
-      'När järnet blir varmt träder ett namn fram i bladet. Inez var med när Meridian sände iväg mig. Hon stod på andra sidan glaset.',
+      'As the iron heats up, a name emerges on the blade. Inez was there when Meridian sent me away. She stood on the other side of the glass.',
     ],
     [
       'Sera',
-      'Nu gör du 10 procent mer skada på nästa försök. Hämta belöningen vid elden och bygg missionshuset. Jag behöver en antenn som når under stenarna.',
+      "You'll deal ten percent more damage on the next run. Claim the reward at the hearth and build the mission house. I need an antenna that can reach beneath the stones.",
     ],
   ),
   questboard: page(
-    'MISSIONSHUSET    /    Frekvens 17',
+    'THE MISSION HOUSE / Frequency 17',
     2,
-    'Öppna journalen vid elden',
+    'Open the journal at the hearth',
     [
       'Sera',
-      'Du hör sjutton versioner av din egen röst. Någon har spelat in alla dina sista ord. I den sista inspelningen säger du åt mig att leta efter tre sånger i berget.',
+      'You can hear seventeen versions of your own voice. Someone recorded all your last words. In the final recording you tell me to look for three songs in the rock.',
     ],
     [
       'Liv',
-      'En åder på varje plats. Vi tar dem en i taget. Signalen ger oss ytterligare 5 procent skada på nästa försök.',
+      "A vein at each site. We'll take them one at a time. The signal gives us another five percent damage on the next run.",
     ],
   ),
   home: page(
-    'STUGAN    /    Karmen',
+    'THE CABIN / The Doorframe',
     2,
-    'Gå till härden',
-    ['Liv', 'Hon ställer sig med ryggen mot dörrposten för att jag ska markera hur lång hon är. Jag får stå på tå.'],
-    ['Sera', 'Skriv dagens datum. Vi kan börja räkna härifrån. Nu får du 10 till i liv när du ger dig av.'],
+    'Go to the hearth',
+    ['Liv', 'She stands against the doorframe so I can mark how tall she is. I have to stand on tiptoe.'],
+    ['Sera', "Write today's date. We can start counting from here. You'll have ten more health when you leave."],
   ),
-  stash: page('FÖRRÅDET    /    Namnlappar', 2, 'Fortsätt bygga', [
+  stash: page('THE STOREHOUSE / Name Tags', 2, 'Continue to build', [
     'Sera',
-    'Jag har märkt alla lådor. På den översta står det Livs saker. De ska stå där tills du själv vill flytta dem. Du får 6 extra liv på nästa resa.',
+    "I've labeled every crate. The top one says Liv's Things. They'll stay there until you decide to move them. You'll have six extra health on your next trip.",
   ]),
-  shop: page('HANDELSBODEN    /    En grön duk', 3, 'Fortsätt', [
+  shop: page('THE TRADING POST / A Green Cloth', 3, 'Continue', [
     'Inez',
-    'Jag lämnar material här som du kan byta mot skrot. Mig hittar du fortfarande ute på stigen. Prova de nya sulorna. De borde ge dig lite extra fart.',
+    "I'll leave materials here to trade for scrap. You can still find me out on the trail. Try the new soles. They should make you a little faster.",
   ]),
-  hatchery: page('KLÄCKERIET    /    Ett hjärtslag', 2, 'Se till äggen', [
+  hatchery: page('THE HATCHERY / A Heartbeat', 2, 'Check the eggs', [
     'Sera',
-    'Ägget svarar på ljudet av min röst. Det knackade tre gånger. Det här är första gången jag får lära någon annan att svara.',
+    'The egg responds to my voice. It knocked three times. For once I get to teach someone else how to answer.',
   ]),
-  ripperdoc: page('KLINIKEN    /    Den artonde platsen', 2, 'Besök kliniken', [
+  ripperdoc: page('THE CLINIC / The Eighteenth Slot', 2, 'Visit the clinic', [
     'Liv',
-    'Under minnesnyckeln finns en ledig kontakt. Meridians tekniker trodde väl att de skulle få en chans till. Den här gången väljer jag vad som får sitta där.',
+    "There's an empty socket under the memory key. Meridian's technicians must have expected another chance. This time I decide what goes in it.",
   ]),
-  'a1-entry': page('SALISBURY    /    På nytt', 1, 'Sök runstenen', [
+  'a1-entry': page('SALISBURY / Again', 1, 'Find the runestone', [
     'Sera',
-    'Väktarna håller passagen stängd. Ladda runstenen för att hitta kalkgången. En lila ekoskärva där inne bär ett gammalt minne.',
+    'The Wardens are holding the passage shut. Charge the runestone to find the chalk tunnels. A purple Echo Shard inside holds an old memory.',
   ]),
   'a1-veil': page(
-    'KALKGÅNGARNA    /    Barnet',
+    'THE CHALK TUNNELS / The Child',
     4,
-    'Sök kalkådern',
+    'Find the chalk vein',
     [
       'Liv',
-      'Små händer i den vita kalken. Ett avtryck med krokigt lillfinger. Sera bröt sitt när hon var sju. Hon har varit här förut.',
+      "Little hands in the white chalk. A print with a crooked little finger. Sera broke hers when she was seven. She's been here before.",
     ],
-    ['Sera', 'Följ avtrycken. Varje gång de skickade tillbaka dig gick jag ner ett stycke till.'],
+    ['Sera', 'Follow the prints. Every time they sent you back, I went a little deeper.'],
     [
       'Sera',
-      'Bryt kalkådern för att öppna vägen. Om du hinner, följ tonen i den lila skärvan också. Jag har försökt minnas hur sången börjar.',
+      "Mine the chalk vein to open the way. If there's time, follow the note in the purple shard, too. I've been trying to remember how the song begins.",
     ],
   ),
-  'a1-shard': page('SÅNG I    /    Kökstimern', 4, 'Spara första tonen', [
+  'a1-shard': page('SONG I / The Kitchen Timer', 4, 'Save the first note', [
     'Liv',
-    'I sprickan hör jag en timer ringa. En flicka stänger av den och väntar vid ett köksbord. När ljuset slocknar ställer hon fram en tallrik till.',
+    'In the crack I hear a timer ring. A girl turns it off and waits at a kitchen table. When the light goes out, she sets out another plate.',
   ]),
-  'a1-vault': page('UNDER STENARNA    /    Arkivet', 4, 'Håll passagen öppen', [
+  'a1-vault': page('BENEATH THE STONES / The Archive', 4, 'Hold the passage open', [
     'Sera',
-    'På plattan står namnen på dem som Meridian hämtat ur tiden. Det sista är överstruket. Inuti strecket finns en karta. Göbekli Tepe.',
+    'The plate lists everyone Meridian pulled out of time. The last name is crossed out. There is a map inside the line. Göbekli Tepe.',
   ]),
-  'a1-boss': page('RINGVÄKTAREN    /    Uniformen', 4, 'Bryt sigillet', [
+  'a1-boss': page('THE RING WARDEN / The Uniform', 4, 'Break the seal', [
     'Liv',
-    'Under benmasken sitter en namnbricka från Meridian. Nummer ett. Väktaren har samma gipsdamm på kragen som jag.',
+    "There's a Meridian name tag under the bone mask. Number one. The Warden has the same plaster dust on her collar as I do.",
   ]),
   'a1-won': page(
-    'FÖRSTA PLATTAN    /    Vittnet',
+    'FIRST PLATE / The Witness',
     4,
-    'Bär plattan hem',
+    'Bring the plate home',
     [
       'Liv',
-      'Jag vänder plattan. På baksidan står min egen begäran om att få glömma. Under den har Inez skrivit ett enda ord. Nekas.',
+      'I turn over the plate. On the back is my own request to forget. Under it, Inez has written a single word. Denied.',
     ],
-    ['Sera', 'Det finns ett vittne till. En av de långa grå. Hitta henne vid pelarna i Turkiet.'],
+    ['Sera', "There's one more witness. One of the Tall Greys. Find her at the pillars in Turkey."],
   ),
-  'a2-entry': page('GÖBEKLI TEPE    /    Djuren', 5, 'Väck prismastenen', [
+  'a2-entry': page('GÖBEKLI TEPE / The Animals', 5, 'Wake the prism stone', [
     'Sera',
-    'Räven, ormen, gamen. Varje pelare pekar mot en annan himmel. Den långa grå väntar där skuggorna möts.',
+    'The fox, the snake, the vulture. Each pillar points to a different sky. The Tall Grey is waiting where the shadows meet.',
   ]),
-  'a2-veil': page('GLASÖKNEN    /    Budbärarna', 5, 'Sök glasmalmen', [
+  'a2-veil': page('THE GLASS DESERT / The Messengers', 5, 'Find the glass ore', [
     'Liv',
-    'De korta grå går under glaset. Den långa lägger två fingrar på sin strupe. Ur min radio kommer en röst som jag känner från de gamla banden. Inez.',
+    'The short Greys walk beneath the glass. The tall one puts two fingers to her throat. A voice I know from the old tapes comes over my radio. Inez.',
   ]),
-  'a2-shard': page('SÅNG II    /    Den lediga stolen', 5, 'Spara andra tonen', [
+  'a2-shard': page('SONG II / The Empty Chair', 5, 'Save the second note', [
     'Inez',
-    'Jag hade lovat att hämta din dotter vid köksbordet. När jag kom dit var hon redan vuxen. Vi gick tillbaka dit varje födelsedag och bytte vattnet i vasen.',
+    "I promised I'd pick up your daughter at the kitchen table. When I got there she was already grown. We went back on every birthday and changed the water in the vase.",
   ]),
-  'a2-vault': page('PYRAMIDKOMPLEXET    /    Spegeln', 5, 'Hitta prismats kärna', [
+  'a2-vault': page('THE PYRAMID COMPLEX / The Mirror', 5, "Find the prism's core", [
     'Sera',
-    'Pyramiderna speglar ljuset rakt genom jordskorpan. Meridian kallar byggarna Anunnaki. I deras egen skrift betyder tecknet ungefär de som minns åt andra.',
+    "The pyramids reflect light right through the Earth's crust. Meridian calls the builders Anunnaki. In their own writing, the sign means something like those who remember for others.",
   ]),
-  'a2-boss': page('PRISMAN    /    Lånad röst', 5, 'Följ den riktiga signalen', [
+  'a2-boss': page('THE PRISM / A Borrowed Voice', 5, 'Follow the real signal', [
     'Sera',
-    'Den kan prata som jag. Lyssna på rytmen mellan orden. Den svarar med tre slag. Vi svarar alltid med två.',
+    'It can sound like me. Listen to the pauses between words. It answers with three taps. We always answer with two.',
   ]),
-  'a2-won': page('ANDRA PLATTAN    /    Mottagaren', 5, 'Förbered polarresan', [
+  'a2-won': page('SECOND PLATE / The Receiver', 5, 'Prepare for the polar expedition', [
     'Liv',
-    'Under glaset hittar jag min klocka. Inez har ställt den på nio minuter. En sekund återstår. På urtavlan speglas polarskenet.',
+    "I find my watch beneath the glass. Inez set it to nine minutes. There's one second left. The aurora is reflected on its face.",
   ]),
-  'a3-entry': page('ANTARKTIS    /    Sista skiftet', 6, 'Väck ekostenen', [
+  'a3-entry': page('ANTARCTICA / The Last Shift', 6, 'Wake the echo stone', [
     'Liv',
-    'Stationen är öde. En kaffebryggare står fortfarande på. Över radion hörs sjutton kvinnor som räknar ner i otakt.',
+    'The station is deserted. A coffee machine is still running. Seventeen women count down out of sync over the radio.',
   ]),
-  'a3-veil': page('ISSCHAKTET    /    Reservplanen', 6, 'Sök isotopådern', [
+  'a3-veil': page('ICE SHAFT / The Fallback Plan', 6, 'Find the isotope vein', [
     'Inez',
-    'Jag skrev återställningsordern. Meridian vill rädda alla de förlorade genom att radera tiden efter din avresa. En människas nittonde födelsedag är ett rätt högt pris. Fråga Sera.',
+    "I wrote the reset order. Meridian wants to save everyone it lost by erasing the time after you left. A person's nineteenth birthday is a high price to pay. Ask Sera.",
   ]),
-  'a3-shard': page('SÅNG III    /    Sista takten', 6, 'Spara tredje tonen', [
+  'a3-shard': page('SONG III / The Last Beat', 6, 'Save the third note', [
     'Sera',
-    'På min nittonårsdag slutade jag duka för två. Jag tog din plats i expeditionen och började leta. Du behöver inte ge mig de åren tillbaka. De är mina.',
+    "On my nineteenth birthday I stopped laying two places. I took your place on the expedition and started looking. You don't have to give me those years back. They're mine.",
   ]),
-  'a3-vault': page('HOLLOW EARTH    /    Den inre solen', 7, 'Sök Kuratorn', [
+  'a3-vault': page('HOLLOW EARTH / The Inner Sun', 7, 'Find the Curator', [
     'Liv',
-    'Under våra fötter en himmel. Över våra huvuden tusen floder. I varje flod ser jag ett liv där jag kom hem i tid. Sera ser inget av dem.',
+    'A sky beneath our feet. A thousand rivers over our heads. In each river I see a life where I came home in time. Sera sees none of them.',
   ]),
-  'a3-boss': page('KURATORN    /    Sista sekunden', 7, 'Försvara ankaret', [
+  'a3-boss': page('THE CURATOR / The Last Second', 7, 'Defend the Anchor', [
     'Sera',
-    'Om han får ihop plattorna blir jag sexton igen. Den flickan skulle ge vad som helst för att få hem dig. Jag är rädd för hur mycket jag fortfarande håller med henne.',
+    "If he puts the plates together, I'll be sixteen again. That girl would give anything to bring you home. I'm afraid how much I still agree with her.",
   ]),
-  'a3-won': page('NOLLPUNKTEN    /    Vad får finnas kvar?', 7, 'Välj vad Liv gör', [
+  'a3-won': page('NOLLPUNKTEN / What Gets to Stay?', 7, 'Choose what Liv does', [
     'Liv',
-    'Klockan i min hand går att vrida åt båda håll. För första gången kan jag se kvinnan vid min sida och flickan i köket på samma gång.',
+    'The watch in my hand can turn either way. For the first time I can see the woman beside me and the girl in the kitchen at once.',
   ]),
-  anchorend: page('SLUT    /    Den nya dörrposten', 2, 'Till gläntan', [
+  anchorend: page('ENDING / The New Doorframe', 2, 'Go to the glade', [
     'Liv',
-    'Jag lägger klockan i elden. Alla kök slocknar utom vårt. Sera tar en kniv och skär ett nytt streck i dörrposten. Strax nedanför sitt eget.',
+    'I put the watch in the fire. Every kitchen goes dark but ours. Sera takes a knife and cuts another notch in the doorframe, just beneath her own.',
   ]),
-  rewindend: page('SLUT    /    Nio minuter', 0, 'Till gläntan', [
+  rewindend: page('ENDING / Nine Minutes', 0, 'Go to the glade', [
     'Liv',
-    'Jag öppnar dörren till köket. Sera är sexton och arg för att jag är sen. När jag kramar henne hittar jag ett silvergrått hår på min ärm. Ingen av oss vet vems det är.',
+    "I open the kitchen door. Sera is sixteen and angry that I'm late. When I hug her I find a silver hair on my sleeve. Neither of us knows whose it is.",
   ]),
   chorusend: page(
-    'DOLT SLUT    /    En tredje kopp',
+    'HIDDEN ENDING / A Third Cup',
     7,
-    'Till gläntan',
+    'Go to the glade',
     [
       'Liv',
-      'Jag spelar de tre tonerna i stället för att vrida om. Från andra sidan väggen knackar ett barn tre gånger. Vi svarar med två, tillsammans.',
+      'I play the three notes instead of turning back the clock. A child knocks three times on the far side of the wall. We answer with two, together.',
     ],
     [
       'Sera',
-      'Jag tar ner en kopp till. På andra sidan bordet ser en sextonårig flicka upp på mig och frågar om det gör ont att bli gammal. Jag säger att hon ska få se.',
+      "I take down another cup. Across the table, a sixteen-year-old girl looks up and asks if it hurts to grow old. I tell her she'll find out.",
     ],
   ),
 }
 for (const [i, l] of letters.entries()) {
   for (const [j, option] of l.options.entries()) {
     scenes['letter-' + i + '-' + j] = page(
-      'BREV 0' + (i + 1) + '    /    ' + l.title,
+      'LETTER 0' + (i + 1) + '    /    ' + l.title,
       l.picture,
-      'Stäng brevet',
+      'Close the letter',
       [l.speaker, l.text],
       ['Liv', option.reply],
     )
@@ -380,11 +380,11 @@ export function chapterKey(stage: number, beat: 'entry' | 'veil' | 'vault' | 'bo
 }
 export function endingOptions(memories: readonly string[]) {
   const endings = [
-    { id: 'anchorend', label: 'Stanna med Sera' },
-    { id: 'rewindend', label: 'Vrid tillbaka klockan' },
+    { id: 'anchorend', label: 'Stay with Sera' },
+    { id: 'rewindend', label: 'Turn back the clock' },
   ]
   if ([1, 2, 3].every((s) => memories.includes(chapterKey(s, 'shard'))))
-    endings.push({ id: 'chorusend', label: 'Spela de tre tonerna' })
+    endings.push({ id: 'chorusend', label: 'Play the three notes' })
   return endings
 }
 export function rewardsSince(before: ProgressionState, after: ProgressionState): Reward[] {
@@ -399,28 +399,28 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
       after.resources[key] - before.resources[key],
       key === 'goldOre' ? 'Legendary' : key === 'essence' ? 'Epic' : 'Common',
     )
-  add('echoes', 'Dödseko', after.echoes - before.echoes, 'Epic')
+  add('echoes', 'Death Echo', after.echoes - before.echoes, 'Epic')
   for (const key of Object.keys(CIRCUITS) as (keyof typeof CIRCUITS)[]) {
     const added = (after.tuning[key] ?? 0) & ~(before.tuning[key] ?? 0)
     for (const i of [0, 1]) if (added & (1 << i)) add(key, CIRCUITS[key][1 + i].split(' · ')[0], 1, 'Legendary')
   }
-  add('coins', 'Guldmynt', after.coins - before.coins, 'Legendary')
-  add('xp', 'Profil-XP', after.hero.xp - before.hero.xp, 'Rare')
-  add('attribute', 'Attributpoäng', after.hero.attributePoints - before.hero.attributePoints, 'Epic')
-  add('skill', 'Färdighetspoäng', after.hero.skillPoints - before.hero.skillPoints, 'Epic')
+  add('coins', 'Gold Coins', after.coins - before.coins, 'Legendary')
+  add('xp', 'Profile XP', after.hero.xp - before.hero.xp, 'Rare')
+  add('attribute', 'Attribute Points', after.hero.attributePoints - before.hero.attributePoints, 'Epic')
+  add('skill', 'Skill Points', after.hero.skillPoints - before.hero.skillPoints, 'Epic')
   for (const id of after.hero.skills)
     if (!before.hero.skills.includes(id))
       result.push({ key: id, label: SKILLS[id].label, amount: 1, rarity: 'Epic', detail: SKILLS[id].desc })
   for (const item of after.inventory.items) {
     const old = before.inventory.items.find((i) => i.id === item.id)
     if (!old || item.rarity !== old.rarity || item.tier > old.tier || item.level > old.level)
-      add(item.kind, ITEMS[item.kind].label + ' · Nivå ' + item.level, 1, item.rarity)
+      add(item.kind, ITEMS[item.kind].label + ' · Level ' + item.level, 1, item.rarity)
   }
   for (const pet of after.pets)
     if (!before.pets.some((p) => p.id === pet.id))
-      add(pet.species, pet.species === 'sparkwing' ? 'Gnistvinge' : 'Mossling', 1, 'Rare')
+      add(pet.species, pet.species === 'sparkwing' ? 'Sparkwing' : 'Mossling', 1, 'Rare')
   for (const r of after.research)
     if (!before.research.some((s) => s.id === r.id))
-      add(r.id, r.id === 'rift' ? 'Gravitationsbrunn' : 'Polstjärna', 1, r.rarity)
+      add(r.id, r.id === 'rift' ? 'Gravity Well' : 'North Star', 1, r.rarity)
   return result
 }

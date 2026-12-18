@@ -1,5 +1,5 @@
 from pathlib import Path
-import base64, re, zipfile, subprocess
+import base64, json, re, zipfile, subprocess
 dist=Path('dist')
 html=(dist/'index.html').read_text()
 script=re.search(r'<script type="module"[^>]+src="([^"]+)"[^>]*></script>',html)
@@ -19,14 +19,20 @@ assert '../fonts/' not in css
 assert '../art/' not in css
 html=html.replace(style[0],'<style>:root{'+''.join(refs)+'}'+css+'</style>')
 html=html.replace(script[0],'<script type="module">'+js.replace('</script','<\\/script')+'</script>')
+audio = {
+    clip.stem: 'data:audio/mpeg;base64,' + base64.b64encode(clip.read_bytes()).decode()
+    for clip in sorted((dist / 'audio').glob('*.mp3'))
+}
+if audio:
+    html = html.replace('</head>', '<script>window.nollAudio=' + json.dumps(audio, separators=(',', ':')) + ';</script></head>', 1)
 logo = base64.b64encode((dist/'meridian.png').read_bytes()).decode()
 html = html.replace('./meridian.png', 'data:image/png;base64,'+logo)
 files=subprocess.check_output(['git','ls-files'],text=True).splitlines()
 with zipfile.ZipFile(dist/'Codex-Survivor.zip','w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
-  z.writestr('Codex Survivor/Spela.html',html)
-  z.write('SPELGUIDE.md','Codex Survivor/Spelguide.md')
+  z.writestr('Codex Survivor/Play.html',html)
+  z.write('SPELGUIDE.md','Codex Survivor/Game Guide.md')
   z.write('node_modules/three/LICENSE','Codex Survivor/Three-LICENSE.txt')
   for path in files:
     if path.startswith('.'):continue
-    z.write(path,'Codex Survivor/Kallkod/'+path)
+    z.write(path,'Codex Survivor/Source/'+path)
 (dist/'.nojekyll').touch()

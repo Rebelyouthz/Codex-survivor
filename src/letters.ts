@@ -3,79 +3,79 @@ import type { ProgressionState } from './progression.ts'
 // Choices are written atomically with their reward. The archive only replays the dialogue.
 export const letters = [
   {
-    title: 'Det gula kuvertet',
-    gate: 'Bygg härden',
+    title: 'The Yellow Envelope',
+    gate: 'Build the hearth',
     building: 'hearth',
     speaker: 'Sera',
     picture: 2,
-    text: 'Jag skrev till dig varje födelsedag tills jag blev äldre än du. Sedan började jag skriva svaren också. Det här är det enda kuvertet jag aldrig öppnat. Vill du läsa det högt?',
+    text: 'I wrote you a letter on every birthday until I was older than you. Then I started writing replies, too. This is the only envelope I never opened. Will you read it out loud?',
     options: [
       {
-        title: 'Läs för henne',
-        bonus: '+6 maxliv',
+        title: 'Read to her',
+        bonus: '+6 max HP',
         key: 'vitality',
         reply:
-          '”Kära Sera. Jag kom hem på en tisdag. Vi bråkade om vem som skulle diska.” Hon tar brevet ur handen på mig. ”Jag kunde inte komma på något jag hellre ville.”',
+          "“Dear Sera. I came home on a Tuesday. We argued over who would do the dishes.” She takes the letter from my hand. “I couldn't think of anything I'd rather do.”",
         hp: 6,
       },
       {
-        title: 'Skriv ett riktigt svar',
-        bonus: '+3 % skada',
+        title: 'Write a real answer',
+        bonus: '+3% damage',
         key: 'keen',
         reply:
-          'Jag skriver ”Jag är rädd för att du har lärt dig leva utan mig.” Sera läser två gånger. Sedan lägger hon till ett ord med sin egen penna. ”Också.”',
+          "I write, “I'm afraid you've learned to live without me.” Sera reads it twice. Then she adds one word in her own handwriting. “Same.”",
         damage: 3,
       },
     ],
   },
   {
-    title: 'Avtrycket',
-    gate: 'Bygg smedjan',
+    title: 'The Handprint',
+    gate: 'Build the forge',
     building: 'forge',
     speaker: 'Inez',
     picture: 3,
-    text: 'Under städet hittade jag en plåt med en liten hand i sot. Meridian skannade den för att bygga en röst som kunde få dig att gå tillbaka in i kapseln. Den första inspelningen finns kvar.',
+    text: "Under the anvil I found a plate with a child's handprint in soot. Meridian scanned it to build a voice that could lure you back into the capsule. The first recording survived.",
     options: [
       {
-        title: 'Låt Sera lyssna först',
-        bonus: '+0,12 fart',
+        title: 'Let Sera Listen First',
+        bonus: '+0.12 speed',
         key: 'slip',
         reply:
-          'Flickan på bandet viskar att hon tappat en tand. Sera skrattar. ”Lyssna i bakgrunden, mamma.” Någon sjunger falskt i köket. Jag känner igen min egen röst.',
+          "The girl on the tape whispers that she's lost a tooth. Sera laughs. “Listen to the background, Mum.” Someone is singing off-key in the kitchen. It's me.",
         speed: 12,
       },
       {
-        title: 'Smält ned kopian',
-        bonus: '+8 maxliv',
+        title: 'Melt down the copy',
+        bonus: '+8 max HP',
         key: 'brace',
         reply:
-          'Ansiktet i metallen spricker. Vi gjuter en liten sked. ”Den är sned”, säger Sera, och använder den ändå när vi äter soppa.',
+          "The face in the metal cracks. We cast a little spoon. “It's crooked,” Sera says. She uses it anyway when we eat soup.",
         hp: 8,
       },
     ],
   },
   {
-    title: 'Tisdag',
-    gate: 'Färdigställ stugan',
+    title: 'Tuesday',
+    gate: 'Finish the cabin',
     building: 'home',
     speaker: 'Sera',
     picture: 2,
-    text: 'Inez säger att vi har nio minuter tills nästa passage öppnar. Det räcker precis. Det finns en sak jag aldrig kunnat skriva åt dig. Var vill du sitta?',
+    text: 'Inez says we have nine minutes until the next passage opens. Just enough time. There is one thing I never managed to write to you. Where would you like to sit?',
     options: [
       {
-        title: 'Vid hennes sida',
-        bonus: '+10 maxliv',
+        title: 'by her side',
+        bonus: '+10 max HP',
         key: 'shelter',
         reply:
-          'Vi sitter axel mot axel. När timern ringer rycker vi båda till. Sera stänger av den och skjuter brödet mot mig. Den här gången öppnar vi nästa passage när vi har ätit klart.',
+          "We sit shoulder to shoulder. When the timer rings, we both flinch. Sera turns it off and slides the bread toward me. This time we open the passage after we've eaten.",
         hp: 10,
       },
       {
-        title: 'Mitt emot henne',
-        bonus: '+4 % skada',
+        title: 'Across from her',
+        bonus: '+4% damage',
         key: 'crescendo',
         reply:
-          'Hon ritar mitt ansikte på baksidan av inköpslistan. ”Om ankaret någon gång tar fel vill jag känna igen dig.” För första gången ritar hon mig med rynkor.',
+          'She draws my face on the back of the shopping list. “If the Anchor ever brings back the wrong one, I want to know you.” For the first time, she draws lines around my eyes.',
         damage: 4,
       },
     ],

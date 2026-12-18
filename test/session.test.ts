@@ -25,7 +25,7 @@ test('older saves keep their settings and gain the default touch preferences', (
   assert.equal(saved.blood, 0.4)
   assert.equal(saved.firstSignal, true)
   assert.equal(saved.aimDeadzone, 0.2)
-  assert.equal(saved.swipes, false)
+  assert.equal(saved.swipes, true)
 })
 
 test('touch preferences accept bounded values and recover from corrupt saves', () => {
@@ -33,5 +33,5 @@ test('touch preferences accept bounded values and recover from corrupt saves', (
   assert.equal(normalizePreferences({ aimDeadzone: -1 }).aimDeadzone, 0.1)
   assert.equal(normalizePreferences({ aimDeadzone: NaN }).aimDeadzone, 0.2)
   assert.equal(normalizePreferences({ swipes: false }).swipes, false)
-  assert.equal(normalizePreferences(null).swipes, false)
+  assert.equal(normalizePreferences(null).swipes, true)
 })

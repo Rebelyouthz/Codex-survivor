@@ -2,7 +2,7 @@ import { WEAPON_SPECS, type WeaponId, type CardChoice } from './combat.ts'
 import { lootIcon } from './rewards.ts'
 import { CIRCUITS, type Tuning } from './talents.ts'
 const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches
-const number = (n: number) => n.toLocaleString('sv-SE', { maximumFractionDigits: 2 })
+const number = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 })
 export function cardMetric(c: CardChoice, tuning: Tuning) {
   const n = c.nextLevel,
     id = c.id,
@@ -13,8 +13,8 @@ export function cardMetric(c: CardChoice, tuning: Tuning) {
   if (c.kind === 'manual') {
     const spec = WEAPON_SPECS[id as WeaponId]
     return c.level
-      ? 'Skada +' + 26 * (n - 1) + ' % från grundvärdet'
-      : number(spec.damage) + ' grundskada · ' + number(spec.cadence) + ' s'
+      ? 'Damage +' + 26 * (n - 1) + ' % from the base value'
+      : number(spec.damage) + ' base damage · ' + number(spec.cadence) + ' s'
   }
   const stats: Record<string, string> = {
     aura: number(2.35 + 0.3 * n + (a ? 1 : 0)) + ' m · ' + number(8 + 5.2 * n + (b ? 6 : 0)) + ' grundskada',
@@ -22,20 +22,20 @@ export function cardMetric(c: CardChoice, tuning: Tuning) {
     waterfall:
       number(7.5 + 0.6 * n + (b ? 3 : 0)) + ' m · ' + number(2 * (0.95 + 0.26 * n) * (a ? 1.45 : 1)) + ' m bredd',
     lightning:
-      2 + n + (n === 5 ? 3 : 0) + (a ? 2 : 0) + ' mål · ' + number(3.8 + 0.25 * n + (b ? 1.8 : 0)) + ' m per hopp',
+      2 + n + (n === 5 ? 3 : 0) + (a ? 2 : 0) + ' targets · ' + number(3.8 + 0.25 * n + (b ? 1.8 : 0)) + ' m per jump',
     nova: number(4 + 0.4 * n + (a ? 1.5 : 0)) + ' m · ' + (15 + 5 * n + (b ? 12 : 0)) + ' grundskada',
-    rift: number(4 + 0.4 * n + (a ? 1.5 : 0)) + ' m · ' + (b ? '+50 % dragkraft' : 'Drar in mål'),
-    edge: '+' + 18 * n + ' % skada',
+    rift: number(4 + 0.4 * n + (a ? 1.5 : 0)) + ' m · ' + (b ? '+50% pull strength' : 'Pulls in targets'),
+    edge: '+' + 18 * n + ' % damage',
     tempo: '+' + 13 * n + ' % tempo',
     stride: '+' + 9 * n + ' % fart',
-    vital: '+18 maxliv · läker 24',
-    vamp: '+' + 3 * n + ' liv var sjätte seger',
+    vital: '+18 max HP · heal 24',
+    vamp: '+' + 3 * n + ' HP every sixth defeat',
     stock: '+' + 8 * n + ' % specialskada',
     field: '+' + number(0.65 * n) + ' m fyndradie',
     focus: '+' + 20 * n + ' % grundladdning',
     'electric-shot': '+' + 13 * n + ' % elprojektilskada',
-    thorns: 12 * n + ' skada vid parering',
-    shock: 1 + n + ' mål per urladdning',
+    thorns: 12 * n + ' damage on parry',
+    shock: 1 + n + ' targets per discharge',
   }
   return (stats[id] ?? '') + (mask && Object.hasOwn(CIRCUITS, id) ? ' · MOD' : '')
 }
