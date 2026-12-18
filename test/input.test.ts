@@ -415,3 +415,21 @@ test('a lone movement thumb turns Liv, then the right stick takes priority and r
   assert.equal(input.sample().aimY, 1)
   input.dispose()
 })
+
+test('HUD reload queues only one game tick and respects modal input locks', () => {
+  const shell = new FakeElement(),
+    surface = new FakeElement()
+  shell.append(surface)
+  const input = new GameInput(surface as unknown as HTMLElement, () => ({ x: 1, y: 0 }))
+  input.requestReload()
+  input.setEnabled(true)
+  assert.equal(input.sample().reload, false)
+  input.requestReload()
+  assert.equal(input.sample().reload, true)
+  assert.equal(input.sample().reload, false)
+  input.requestReload()
+  input.setEnabled(false)
+  input.setEnabled(true)
+  assert.equal(input.sample().reload, false)
+  input.dispose()
+})

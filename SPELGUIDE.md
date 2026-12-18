@@ -13,10 +13,11 @@ You promised to be gone for nine minutes. Follow Sera's signal beneath Stoneheng
 | Special | Weapon icon or a longer right-stick flick when swipe is enabled | F |
 | Interact | Hold the hand button beside an objective, resource or building | Hold E |
 | Switch weapon | Circular arrows | 1 |
+| Reload | Tap the ammo panel | R |
 
 A dash at the moment of impact triggers Timebreak. Time slows, you gain two special charge, and the next attack counters. Hold a damage chain to raise the score multiplier to ×12.
 
-On a phone, tap the backpack or pause button to review your objective, carried weapons, automatic powers and supplies. A nearby interaction temporarily takes the place of the objective. Special charge is shown below your weapon and ammo.
+On a phone, tap the backpack or pause button to review your objective, carried weapons, automatic powers and supplies. A nearby interaction temporarily takes the place of the objective. Special charge is shown below your weapon and ammo. The thin line on the ammo panel tracks the magazine, turns red when low and fills in blue during a reload. Empty weapons reload automatically if you have reserve ammo. Switching cancels a reload.
 
 ## Campaign and the Hideout
 

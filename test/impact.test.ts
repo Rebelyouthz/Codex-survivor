@@ -1,3 +1,4 @@
+import { CameraRecoil } from '../src/reaction.ts'
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import * as THREE from 'three'
@@ -232,4 +233,108 @@ test('powers and level pulses keep their own impulse regardless of the weapon in
   assert.equal(fallStyle({ ...hit, weapon: 'katana' }, true, 0), 'split')
   assert.equal(fallStyle({ ...hit, weapon: 'katana', element: 'electric' }, true, 0), 'shock')
   actors.dispose()
+})
+
+test('dual flashes clear the fitted barrels, eject separately and stay in the world on swap', () => {
+  const scene = new THREE.Scene()
+  const actors = new Actors(scene)
+  const sim = new CombatSim({ primary: 'pistol', skills: ['dual-wield'] })
+  actors.equipModel('pistol', {
+    id: 'gun',
+    kind: 'pistol',
+    level: 1,
+    tier: 1,
+    rarity: 'Common',
+    mods: { muzzle: 'tube' },
+  })
+  sim.step({ ...idle, attack: true, moveY: 1 })
+  actors.sync(sim, frame)
+  const cases = batch(scene, 'Ejected cases')
+  assert.equal(cases.count, 2)
+  const flashes = actors['fx'].filter((e) => e.active && e.type === 'muzzle')
+  assert.equal(flashes.length, 4)
+  const origins = [actors.modelFor('pistol'), actors['hero'].secondary].map((m) =>
+    m.localToWorld(new THREE.Vector3(0, 0.088, 0.305 + 0.216)),
+  )
+  assert.ok(origins[0].distanceTo(origins[1]) > 0.27)
+  for (const point of origins) {
+    assert.equal(flashes.filter((e) => new THREE.Vector3(e.x, e.z, e.y).distanceTo(point) < 0.001).length, 2)
+  }
+  assert.equal(sim.projectiles.filter((p) => p.active && p.offHand).length, 1)
+  sim.step({ ...idle, swap: true, aimX: -1 })
+  actors.sync(sim, frame)
+  assert.equal(actors['hero'].secondary.visible, false)
+  assert.equal(sim.currentWeapon, 'katana')
+  assert.ok(flashes.every((e) => e.active && origins.some((v) => Math.abs(e.x - v.x) < 1e-5)))
+  actors.dispose()
+})
+
+test('pump extraction is tied to simulation time and cannot repeat on pause', () => {
+  const scene = new THREE.Scene()
+  const actors = new Actors(scene)
+  const sim = new CombatSim({ primary: 'shotgun' })
+  sim.step({ ...idle, attack: true })
+  actors.sync(sim, frame)
+  const cases = batch(scene, 'Ejected cases')
+  assert.equal(cases.count, 0)
+  for (let n = 0; n < 8; n++) {
+    sim.step(idle)
+    actors.sync(sim, frame)
+  }
+  assert.equal(cases.count, 0)
+  for (let n = 0; n < 2; n++) {
+    sim.step(idle)
+    actors.sync(sim, frame)
+  }
+  assert.equal(cases.count, 1)
+  const slide = actors.modelFor('shotgun').getObjectByName('action')!
+  assert.ok(slide.position.z < -0.17)
+  actors.sync(sim, 0)
+  assert.equal(cases.count, 1)
+  for (let n = 0; n < 13; n++) sim.step(idle)
+  actors.sync(sim, frame)
+  assert.equal(cases.count, 1)
+  assert.ok(Math.abs(slide.position.z) < 0.001)
+  actors.dispose()
+})
+
+test('dash streaks survive the render batch reset', () => {
+  const scene = new THREE.Scene()
+  const actors = new Actors(scene)
+  const sim = new CombatSim()
+  sim.step({ ...idle, dash: true, moveX: 1 })
+  actors.sync(sim, frame)
+  assert.ok(batch(scene, 'Light streaks').count >= 3)
+  actors.dispose()
+})
+
+test('headshot and penetrating contact accents expire independently of ground marks', () => {
+  const { sim, actors, hit } = setupHit()
+  Object.assign(hit, { weapon: 'rifle', zone: 'head', exitX: 2.3, exitY: 0, exitZ: 1.5 })
+  actors.sync(sim, frame)
+  const has = (type: string) => actors['fx'].some((e) => e.active && e.type === type)
+  assert.ok(has('perforation') && has('headshot'))
+  actors.sync(sim, 0.14)
+  assert.ok(!has('perforation') && has('headshot'))
+  actors.sync(sim, 0.12)
+  assert.ok(!has('headshot'))
+  actors.dispose()
+})
+
+test('weapon camera impulse is directional, bounded and consistent at different render rates', () => {
+  const kick = (weapon: 'shotgun' | 'smg', fps: number) => {
+    const spring = new CameraRecoil()
+    const sim = new CombatSim({ primary: weapon })
+    sim.step({ ...idle, attack: true })
+    spring.push(sim.events.find((e) => e.type === 'attack')!)
+    for (let n = 0; n < fps / 30; n++) spring.advance(1 / fps)
+    assert.equal(spring.y, 0)
+    assert.ok(spring.x < 0 && spring.x >= -0.14)
+    const result = Math.abs(spring.x)
+    spring.advance(0.5)
+    assert.ok(Math.abs(spring.x) < 0.0001)
+    return result
+  }
+  assert.ok(Math.abs(kick('shotgun', 30) - kick('shotgun', 120)) < 1e-6)
+  assert.ok(kick('shotgun', 60) > 5 * kick('smg', 60))
 })

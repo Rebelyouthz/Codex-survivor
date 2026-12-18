@@ -59,3 +59,52 @@ export function fallStyle(e: CombatEvent, organic: boolean, seed: number): Fall 
   if (e.weapon === 'smg' || (e.weapon === 'pistol' && seed % 3 === 1)) return 'kneel'
   return 'fall'
 }
+
+// Peak displacement in world units. A critically damped spring lets closely
+// spaced rounds accumulate gently without wobbling past the aim point.
+const cameraTravel = {
+  pistol: 0.045,
+  smg: 0.019,
+  machineGun: 0.033,
+  rifle: 0.063,
+  shotgun: 0.13,
+  rocket: 0.166,
+  sun: 0.027,
+  storm: 0.051,
+  prism: 0.08,
+  frost: 0.056,
+  katana: 0,
+  enemy: 0,
+} satisfies Record<WeaponId | 'enemy', number>
+const frequency = 32
+export class CameraRecoil {
+  x = 0
+  y = 0
+  private vx = 0
+  private vy = 0
+
+  reset() {
+    this.x = this.y = this.vx = this.vy = 0
+  }
+
+  push(event: CombatEvent) {
+    const { type, dx, dy, weapon, power } = event
+    if (type !== 'attack' && type !== 'special' && type !== 'hurt') return
+    const peak = type === 'hurt' ? 0.14 : -cameraTravel[weapon] * (type === 'special' ? 1 + power * 0.12 : 1)
+    this.vx += dx * peak * frequency * Math.E
+    this.vy += dy * peak * frequency * Math.E
+    const cap = Math.max(1, Math.hypot(this.vx, this.vy) / 17)
+    this.vx /= cap
+    this.vy /= cap
+  }
+
+  advance(seconds: number) {
+    const decay = Math.exp(-frequency * seconds)
+    const ax = (this.vx + frequency * this.x) * seconds
+    const ay = (this.vy + frequency * this.y) * seconds
+    this.x = (this.x + ax) * decay
+    this.y = (this.y + ay) * decay
+    this.vx = (this.vx - frequency * ax) * decay
+    this.vy = (this.vy - frequency * ay) * decay
+  }
+}

@@ -7,7 +7,7 @@ import { campGoal, FieldWork, deposits, costText, isResource, type FieldNode } f
 import { FieldView } from './fieldView'
 import { glyph } from './icons'
 import * as THREE from 'three'
-import { reaction } from './reaction.ts'
+import { CameraRecoil, reaction } from './reaction.ts'
 import { Actors } from './actors'
 import { CombatSim, SPECIALS, type SurvivorPowerId, type WeaponId } from './combat'
 import { GameInput } from './input'
@@ -107,7 +107,7 @@ let introSpeed = 0
 let impactFreeze = 0
 let impactDelay = 0
 let kick = 0
-const recoilCamera = new THREE.Vector2()
+const recoilCamera = new CameraRecoil()
 function combatCue(title: string, sub: string) {
   const cue = element('tempo-cue')
   cue.querySelector('b')!.textContent = title
@@ -132,6 +132,15 @@ function feedback(event: import('./combat.ts').CombatEvent) {
   const { type, dx, dy } = event
   if (type === 'evade' || type === 'parry')
     combatCue(type === 'evade' ? 'Timebreak' : 'Parry', type === 'evade' ? '+2 charge · Counter now' : 'Counter now')
+  if (type === 'loaded' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    element('ammo').animate(
+      [
+        { color: '#87faff', textShadow: '0 0 12px #42d4ff' },
+        { color: '#fff', textShadow: '0 0 0 transparent' },
+      ],
+      { duration: 340 },
+    )
+  }
   if (type === 'hurt' || type === 'evade') {
     const edge = element('impact-edge')
     edge.style.background =
@@ -140,21 +149,7 @@ function feedback(event: import('./combat.ts').CombatEvent) {
         : 'radial-gradient(ellipse, transparent 47%, #54ebe678 96%)'
     edge.animate([{ opacity: 0.85 }, { opacity: 0 }], { duration: type === 'evade' ? 535 : 330 })
   }
-  if (!settings.shake) return
-  if (type === 'hurt' || (type === 'attack' && event.weapon !== 'katana')) {
-    const rate =
-      type === 'hurt'
-        ? 0.15
-        : event.weapon === 'rocket'
-          ? 0.18
-          : event.weapon === 'shotgun'
-            ? 0.13
-            : event.weapon === 'smg'
-              ? 0.022
-              : 0.041
-    const impulse = type === 'hurt' ? rate : -rate
-    recoilCamera.set(recoilCamera.x + dx * impulse, recoilCamera.y + dy * impulse).clampLength(0, 0.22)
-  }
+  if (settings.shake) recoilCamera.push(event)
 }
 let goalPoint: Location | undefined
 let rewardAfter: (() => void) | undefined
@@ -216,6 +211,16 @@ const controller = new GameInput(renderer.domElement, (x, y) => {
   const position = screen === 'intro' ? introPosition : sim?.player
   return { x: aimTarget.x - (position?.x ?? 0), y: aimTarget.z - (position?.y ?? 0) }
 })
+const reloadButton = element<HTMLButtonElement>('reload-weapon')
+reloadButton.addEventListener('pointerdown', (event) => {
+  // Secondary touches may never produce a click while another thumb is moving.
+  if (event.button !== 0 || reloadButton.disabled) return
+  event.preventDefault()
+  controller.requestReload()
+})
+reloadButton.addEventListener('click', (event) => {
+  if (event.detail === 0) controller.requestReload()
+})
 controller.configure({ aimDeadzone: settings.aimDeadzone, swipes: true, buttonSpecial: !settings.swipes })
 
 function showScreen(next: Screen): void {
@@ -246,7 +251,7 @@ function showScreen(next: Screen): void {
   element('pursuit').hidden = true
   element('journey-help').hidden = next !== 'camp'
   impactFreeze = impactDelay = kick = 0
-  recoilCamera.set(0, 0)
+  recoilCamera.reset()
   element('tempo-cue').hidden = true
   for (const id of ['work', 'level-flash', 'boss-hud', 'training-progress', 'power-hud', 'objective-progress'])
     element(id).hidden = true
@@ -888,10 +893,24 @@ function updateHud(): void {
     : player.dashCooldown > 0
       ? 'DASH RECHARGING'
       : 'DASH READY'
+  reloadButton.disabled = !sim.canReload
+  const ammoPanel = reloadButton.parentElement!
+  const state = player.reloadTimer > 0 ? 'loading' : sim.canReload ? 'ready' : 'idle'
+  if (ammoPanel.dataset.reload !== state) ammoPanel.dataset.reload = state
+  const lowAmmo = sim.canReload && player.magazine <= Math.ceil(player.maxMagazine / 4)
+  ammoPanel.toggleAttribute('data-low', lowAmmo)
+  const fill = player.reloadTimer > 0 ? sim.reloadProgress : player.magazine / (player.maxMagazine || 1)
+  ammoPanel.style.setProperty('--mag-fill', String(fill))
   element('weapon-label').textContent = weaponNames[sim.currentWeapon].toUpperCase()
   element('ammo').textContent = sim.currentWeapon === 'katana' ? '∞' : player.magazine + ' / ' + player.reserve
   element('weapon-detail').textContent =
-    player.reloadTimer > 0 ? 'RELOADING' : sim.currentWeapon === 'katana' ? 'MELEE' : loadoutAmmoLabel.toUpperCase()
+    player.reloadTimer > 0
+      ? 'RELOADING'
+      : sim.currentWeapon === 'katana'
+        ? 'MELEE'
+        : lowAmmo
+          ? 'RELOAD'
+          : loadoutAmmoLabel.toUpperCase()
   const objective = sim.activeObjective
   if (sim.route && !hiddenUntilReady)
     world.setRouteTarget(objective?.x ?? 0, objective?.y ?? 0, objective?.kind ?? 'off')
@@ -1266,7 +1285,7 @@ function showControls(): void {
     [
       'swap',
       'Switch weapons',
-      'Tap the circular arrows to cycle. Empty weapons reload automatically.',
+      'Tap the arrows to switch. Tap ammo to reload early. Empty weapons reload automatically.',
       '1 · R to reload',
     ],
     ['interact', 'Interact', 'Hold the hand near a resource, building or objective.', 'Hold E'],
@@ -1336,6 +1355,10 @@ function showSettings(): void {
   }
   shakeToggle.onchange = () => {
     settings.shake = shakeToggle.checked
+    if (!settings.shake) {
+      shake = kick = 0
+      recoilCamera.reset()
+    }
     writePreferences(settings)
   }
 }
@@ -2193,7 +2216,7 @@ function frame(now: number): void {
   const far = screen === 'run' || (sim?.perimeter && !sim.inCamp)
   const zoom = (far ? 12.45 + portrait * 4.45 : 9.1 + portrait * 3.3) + clearing * 3.0 - kick
   const focusTime = sim?.timeScale === 0.46 && settings.shake && !matchMedia('(prefers-reduced-motion: reduce)').matches
-  recoilCamera.multiplyScalar(Math.exp(-delta * 15))
+  recoilCamera.advance(delta)
   const easedZoom = THREE.MathUtils.damp(camera.position.y || zoom, zoom - (focusTime ? 0.84 : 0), 10, delta)
   camera.position.set(
     focus.x + Math.sin(now / 16) * shake,

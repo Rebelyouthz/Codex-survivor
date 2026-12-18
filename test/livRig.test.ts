@@ -149,3 +149,14 @@ test('the supporting foot stays on a world point through the weight transfer', (
   }
   rig.dispose()
 })
+
+test('a rapid aim correction leads the feet without redirecting the stride', () => {
+  const rig = new LivRig()
+  const pose = { time: 1, weapon: 'rifle' as const, move: 1, gait: 1.4 }
+  rig.pose(pose)
+  const foot = joint(rig, 'rightFoot').position.clone()
+  rig.pose({ ...pose, aimTurn: 0.68 })
+  assert.ok(Math.abs(rig.right.rotation.y - 0.68) < 0.01)
+  assert.ok(joint(rig, 'rightFoot').position.distanceTo(foot) < 0.001)
+  rig.dispose()
+})

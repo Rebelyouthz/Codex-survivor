@@ -153,6 +153,17 @@ export class GameSound {
           this.tone('body', event.weapon === 'katana' ? 155 : 124, 40, 0.088, 0.36, 'sine')
           this.tone('hit-tone', event.element === 'electric' ? 710 : 107, 48, 0.075, 0.23, 'triangle')
           break
+        case 'loaded': {
+          const energy = ['sun', 'storm', 'prism', 'frost'].includes(event.weapon)
+          if (energy) {
+            this.tone('resonator', 460, 1620, 0.18, 0.12, 'sine')
+          } else {
+            const heavy = ['rocket', 'shotgun', 'machineGun'].includes(event.weapon)
+            this.noise('latch', heavy ? 1420 : 3560, 0.067, 0.27)
+            this.tone('seat', heavy ? 284 : 612, heavy ? 75 : 173, 0.063, 0.19, 'triangle', 0.027)
+          }
+          break
+        }
         case 'reload':
           this.noise('reload', 3300, 0.115, 0.19)
           this.tone('clip', 900, 480, 0.13, 0.14, 'triangle')
@@ -348,6 +359,8 @@ export class GameSound {
 
 function combatSound(event: CombatEvent): string | undefined {
   switch (event.type) {
+    case 'loaded':
+      return
     case 'attack':
       if (event.weapon === 'enemy') return
       if (event.weapon !== 'katana') return event.weapon

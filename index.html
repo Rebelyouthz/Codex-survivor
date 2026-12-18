@@ -90,8 +90,10 @@
             <progress id="xp" class="bar xp" max="100" value="0" aria-label="Experience"></progress>
           </div>
           <div id="charge-hud" hidden><div id="charge-bar"><i></i><i></i><i></i></div><b id="special-label"></b></div>
-          <div class="control-strip"><kbd>WASD</kbd> Movement <kbd>Q</kbd> Parry <kbd>SPACE</kbd> Dash <kbd>1</kbd> Trade</div>
-          <div class="weapon"><span id="weapon-label">KATANA</span><b id="ammo">∞</b><small id="weapon-detail">MELEE</small><div id="loadout" aria-label="Weapon loadout"></div></div>
+          <div class="control-strip"><kbd>WASD</kbd> Movement <kbd>Q</kbd> Parry <kbd>SPACE</kbd> Dash <kbd>1</kbd> Switch <kbd>R</kbd> Reload</div>
+          <div class="weapon">
+            <button type="button" id="reload-weapon" aria-label="Reload weapon" title="Reload weapon" disabled></button>
+            <span id="weapon-label">KATANA</span><b id="ammo">∞</b><small id="weapon-detail">MELEE</small><div id="loadout" aria-label="Weapon loadout"></div></div>
         </footer>
       </section>
 

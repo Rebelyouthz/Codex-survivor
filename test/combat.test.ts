@@ -821,3 +821,41 @@ test('the pursuit is a playable katana encounter along all 44 metres of the trai
   assert.equal(sim.status, 'active')
   assert.equal(sim.currentWeapon, 'katana')
 })
+
+test('empty auto reload survives lifting aim, quick reload uses the real duration, swap cancels it', () => {
+  const sim = new CombatSim({ primary: 'rocket', skills: ['quick'] })
+  assert.equal(sim.canReload, false)
+  sim.step({ ...idle, attack: true })
+  assert.equal(sim.canReload, true)
+  advance(sim, 45)
+  sim.step({ ...idle, attack: true })
+  assert.equal(sim.player.magazine, 0)
+  for (let i = 0; i < 50 && !sim.player.reloadTimer; i++) sim.step(idle)
+  assert.ok(Math.abs(sim.player.reloadTimer - 1.3 * 0.85) < 0.001)
+  assert.equal(sim.readiness, 0)
+  advance(sim, 33)
+  assert.ok(Math.abs(sim.reloadProgress - 0.5) < 0.01)
+  assert.equal(sim.readiness, sim.reloadProgress)
+  sim.step({ ...idle, swap: true })
+  assert.equal(sim.player.reloadTimer, 0)
+  assert.equal(sim.reloadProgress, 0)
+  assert.equal(sim.player.magazine, 12)
+})
+
+test('magazine seating feedback plays once for a completed reload, never on a cancelled one', () => {
+  const sim = new CombatSim({ primary: 'pistol' })
+  sim.step({ ...idle, attack: true })
+  sim.step({ ...idle, reload: true })
+  let rounds = 0
+  for (let i = 0; i < 50; i++) {
+    sim.step(idle)
+    for (const event of sim.events) if (event.type === 'loaded') rounds += event.power
+  }
+  assert.equal(rounds, 1)
+  sim.step({ ...idle, attack: true })
+  sim.step({ ...idle, reload: true })
+  for (let i = 0; i < 50; i++) {
+    sim.step({ ...idle, swap: i === 0 })
+    assert.ok(!sim.events.some((e) => e.type === 'loaded'))
+  }
+})

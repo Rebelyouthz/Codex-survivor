@@ -162,6 +162,12 @@ export class Inspection {
     }
     this.lastId = item.id
     const clone = model.clone()
+    // Inspection can open after a death mid-reload. Display a fully seated prop.
+    for (const name of ['action', 'magazine']) {
+      const part = clone.getObjectByName(name)
+      part?.position.set(0, 0, 0)
+      part?.rotation.set(0, 0, 0)
+    }
     clone.visible = true
     fit(clone, item, rune)
     const turn = new THREE.Group()

@@ -2,7 +2,7 @@ import { fallStyle, reaction } from './reaction.ts'
 import { addSockets, fit } from './inspect.ts'
 import type { Item } from './progression.ts'
 import * as THREE from 'three'
-import { LivRig } from './livRig.ts'
+import { LivRig, pumpStroke, shellFeed } from './livRig.ts'
 import { Foes, ENEMY_KINDS, foeSize, groundContact, type FallenActor } from './foes.ts'
 import { BladeTrail, crescentGeometry, stainGeometry, sunDiscGeometry } from './impact.ts'
 import { BOSS_FAN } from './combat.ts'
@@ -360,18 +360,14 @@ function buildHero() {
     gun.scale.set(crossSection, crossSection, 1)
     const { length, width } = gunProfiles[key]
     const action = new THREE.Group()
+    action.name = 'action'
     gun.add(action)
     part(gun, box, shade, [0, -0.045, 0.018], [0.089, 0.214, 0.107], 0.08)
     part(gun, box, look, [0, 0.08, length * 0.28], [width * 1.29, width * 1.55, length * 0.65])
-    const barrel = part(
-      key === 'pistol' ? action : gun,
-      tube,
-      steel,
-      [0, 0.088, length * 0.73],
-      [width, length * 0.63, width],
-    )
+    const barrel = part(gun, tube, steel, [0, 0.088, length * 0.73], [width, length * 0.63, width])
     barrel.rotation.x = Math.PI / 2
     const magazine = new THREE.Group()
+    magazine.name = 'magazine'
     gun.add(magazine)
     if (key === 'prism' || key === 'frost') {
       const gems = optics(key === 'prism' ? 0xcf83ff : 0x61efff)
@@ -425,7 +421,12 @@ function buildHero() {
   const secondary = guns.get('pistol')!.model.clone()
   secondary.visible = false
   rig.left.add(secondary)
-  return { rig, weapon, sword, guns, secondary, ...relics }
+  const leftPistol = {
+    model: secondary,
+    action: secondary.getObjectByName('action')!,
+    magazine: secondary.getObjectByName('magazine')!,
+  }
+  return { rig, weapon, sword, guns, secondary, leftPistol, ...relics }
 }
 
 function buildPet() {
@@ -455,6 +456,8 @@ type Fx = {
   type:
     | 'spark'
     | 'contact'
+    | 'headshot'
+    | 'perforation'
     | 'stain'
     | 'ring'
     | 'debris'
@@ -549,6 +552,17 @@ export class Actors {
   private readonly impacts = batch(oct, whiteBasic, 360)
   private readonly contactPoint = new THREE.Vector3()
   private readonly muzzle = new THREE.Vector3()
+  private readonly leftMuzzle = new THREE.Vector3()
+  private readonly port = new THREE.Vector3()
+  private readonly launch = new THREE.Vector3()
+  private readonly leftLaunch = new THREE.Vector3()
+  private readonly extensions: Partial<Record<WeaponId, number>> = {}
+  private shotTick = -1
+  private shotTime = -1
+  private shotWeapon?: WeaponId
+  private pendingShot?: CombatEvent
+  private queued = false
+  private spentShell = false
   private readonly objectives = batch(ringGeometry(0.87, 1.0), whiteBasic, 50)
   private readonly objectiveTicks = batch(ringGeometry(0.98, 1.035, TAU / 32), whiteBasic, 120)
   private readonly objectiveCores = batch(oct, whiteBasic, 50)
@@ -634,6 +648,7 @@ export class Actors {
   }
   equipModel(id: WeaponId, item?: Item, rune?: string) {
     fit(this.modelFor(id), item, rune)
+    this.extensions[id] = item?.mods.muzzle ? 0.216 : 0
     if (id === 'pistol') fit(this.hero.secondary, item, rune)
   }
   private tickBudget = 0
@@ -654,7 +669,6 @@ export class Actors {
   private readonly footfall = new THREE.Vector3()
   private strike = 0
   private recoil = 0
-  private reloadDuration = 1
   private hitTilt = 0
   private readonly dashOrigin = new THREE.Vector2()
   private dash = 0
@@ -684,6 +698,7 @@ export class Actors {
     this.splatter.name = 'Splatter'
     this.stains.name = 'Ground marks'
     this.impacts.name = 'Contact marks'
+    this.cases.name = 'Ejected cases'
     this.streams.name = 'Light streaks'
     this.flares.name = 'Impact light'
     this.sunDiscs.name = 'Sun discs'
@@ -735,6 +750,9 @@ export class Actors {
     this.light.intensity = 0
     this.tools.visible = false
     this.recoil = 0
+    this.queued = this.spentShell = false
+    this.shotTick = this.shotTime = -1
+    this.shotWeapon = undefined
     this.hitTilt = 0
     this.dash = 0
     this.bloodSpots = 0
@@ -877,36 +895,73 @@ export class Actors {
     }
   }
 
-  private fire(event: CombatEvent, gun: Gun | Relic) {
-    this.recoil = 1
+  // The simulation reuses events on the next tick. Snapshot the firing impulse
+  // until the rig has placed both hands for this frame, including on hit-stop.
+  private queueShot(event: CombatEvent, sim: CombatSim) {
+    this.pendingShot = this.pendingShot ? Object.assign(this.pendingShot, event) : { ...event }
+    this.queued = true
+    this.shotTick = sim.tick
+    this.shotTime = sim.elapsed
+    this.shotWeapon = event.weapon === 'enemy' ? undefined : event.weapon
+    this.spentShell = event.weapon === 'shotgun'
+  }
+
+  private eject(gun: Gun, left: boolean) {
+    const casing = gunProfiles[gun].casing
+    if (!casing) return
+    const model = left ? this.hero.secondary : this.hero.guns.get(gun)!.model
+    const side = left ? -1 : 1
+    model.localToWorld(this.port.set(0.083 * side, 0.13, 0.13))
+    const dx = Math.sin(this.yaw),
+      dy = Math.cos(this.yaw)
+    const lateral = side * (1.86 + Math.random() * 1.24)
+    const back = 0.56 + Math.random() * 0.78
+    this.poolFx(
+      'case',
+      this.port.x,
+      this.port.z,
+      this.port.y,
+      dy * lateral - dx * back + this.velocityX * 2.3,
+      -dx * lateral - dy * back + this.velocityY * 2.3,
+      1.35 + Math.random() * 1.18,
+      2,
+      gun === 'shotgun' ? 0.13 : 0.083,
+      casing,
+    )
+  }
+
+  private fire(event: CombatEvent, gun: Gun | Relic, left = false) {
+    // Capture a world-space origin. A spent flash must never jump to a
+    // different barrel as the player turns, holsters or switches weapons.
+    const tip = left ? this.leftLaunch.copy(this.leftMuzzle) : this.launch.copy(this.muzzle)
+    const { x, z: y, y: height } = tip
+    const heading = Math.atan2(event.dx, event.dy) - (left ? 0.085 : 0)
     if (gun === 'sun' || gun === 'storm') {
-      const { handX, handY, handZ, reach, color } = relicProfiles[gun]
-      const x = event.x + event.dx * (handZ + reach) + event.dy * handX
-      const y = event.y + event.dy * (handZ + reach) - event.dx * handX
-      this.light.position.set(x, handY, y)
+      const { color } = relicProfiles[gun]
+      this.light.position.copy(tip)
       this.light.color.copy(color)
       this.light.intensity = 12
-      this.poolFx('muzzle', x, y, handY, 0, 0, 0, 0.18, 0.62, color, false, 0)
+      this.poolFx('muzzle', x, y, height, 0, 0, 0, 0.18, 0.62, color, false, heading)
       if (gun === 'sun') {
-        this.poolFx('slash', event.x, event.y, handY, 0, 0, 1, 0.22, 1.15, SUN, false, Math.atan2(event.dx, event.dy))
+        this.poolFx('slash', event.x, event.y, height, 0, 0, 1, 0.22, 1.15, SUN, false, heading)
       } else {
-        this.poolFx('ring', x, y, handY, 0, 0, 0, 0.25, 0.86, STORM)
+        this.poolFx('ring', x, y, height, 0, 0, 0, 0.25, 0.86, STORM)
       }
-      this.burst(event, 6, color, 3.2, false, 2.2, x, y, handY)
+      this.burst(event, 6, color, 3.2, false, 2.2, x, y, height)
       return
     }
     const profile = gunProfiles[gun]
-    const muzzle = profile.handZ + profile.length
-    const x = event.x + event.dx * muzzle + event.dy * profile.handX
-    const y = event.y + event.dy * muzzle - event.dx * profile.handX
-    const height = profile.handY + 0.1
-    this.light.position.set(x, height, y)
-    this.light.color.copy(event.element === 'physical' ? GOLD : elementTint[event.element])
-    this.light.intensity = profile.muzzle * 22
-    this.poolFx('muzzle', x, y, height, 0, 0, 1, 0.064, profile.muzzle * 0.75, WHITE, false, 0)
-    this.burst(event, gun === 'shotgun' ? 7 : 3, GOLD, 4, false, 0.62, x, y, height)
+    const tint = event.element === 'physical' ? GOLD : elementTint[event.element]
+    if (left) this.light.position.lerp(tip, 0.5)
+    else {
+      this.light.position.copy(tip)
+      this.light.color.copy(tint)
+      this.light.intensity = profile.muzzle * 22
+    }
+    this.poolFx('muzzle', x, y, height, 0, 0, 1, 0.064, profile.muzzle * 0.75, WHITE, false, heading)
+    this.burst(event, gun === 'shotgun' ? 7 : 3, tint, 4, false, 0.62, x, y, height)
     for (let petal = 0; petal < profile.flash; petal++) {
-      const angle = (petal - (profile.flash - 1) / 2) * 0.26
+      const angle = heading + (petal - (profile.flash - 1) / 2) * 0.26
       this.poolFx(
         'muzzle',
         x,
@@ -922,22 +977,7 @@ export class Actors {
         angle,
       )
     }
-
-    if (profile.casing) {
-      const vent = profile.handX + 0.11
-      this.poolFx(
-        'case',
-        event.x + event.dy * vent,
-        event.y - event.dx * vent,
-        height,
-        event.dy * 2.8 - event.dx * 1.4,
-        -event.dx * 2.8 - event.dy * 1.4,
-        2.4,
-        2.0,
-        gun === 'shotgun' ? 0.13 : 0.083,
-        profile.casing,
-      )
-    }
+    if (gun !== 'shotgun') this.eject(gun, left)
     if ((gun !== 'machineGun' && gun !== 'smg') || this.seenTick % 3 === 0) {
       this.poolFx(
         'smoke',
@@ -1053,7 +1093,10 @@ export class Actors {
       this.poolFx('ring', event.x, event.y, 0.16, 0, 0, 0, 0.32, heavy ? 1.56 : 1.09, tint)
     } else {
       // The simulation emits a hit followed by a kill on the same tick. Draw the contact only once.
-      const strength = (event.zone === 'head' ? 1.1 : 0.88) * (profile?.impulse ?? (heavy ? 1.32 : 1))
+      const strength =
+        (event.weapon === 'shotgun' && !event.powerId ? 0.51 : 1) *
+        (event.zone === 'head' ? 1.1 : 0.88) *
+        (profile?.impulse ?? (heavy ? 1.32 : 1))
       const angle = Math.atan2(event.dx, event.dy)
       if (solar) this.poolFx('slash', event.x, event.y, event.z, 0, 0, -1, 0.19, 0.91, GOLD, false, angle)
       this.poolFx(
@@ -1070,6 +1113,23 @@ export class Actors {
         false,
         angle,
       )
+      if (ballistic && event.zone === 'head') {
+        this.poolFx('headshot', event.x, event.y, event.z + 0.17, 0, 0, 0, 0.24, 0.44, GOLD)
+      }
+      if (event.exitX !== undefined && event.exitY !== undefined && event.exitZ !== undefined) {
+        this.poolFx(
+          'perforation',
+          event.x,
+          event.y,
+          event.z,
+          event.exitX - event.x,
+          event.exitY - event.y,
+          event.exitZ - event.z,
+          0.12,
+          profile?.width ?? 0.04,
+          tint,
+        )
+      }
       this.foes.hit(event)
       const enemy = event.targetId === undefined ? undefined : sim.enemies[event.targetId]
       if (enemy?.active && enemy.generation === event.targetGeneration && (ballistic || cut)) {
@@ -1377,14 +1437,7 @@ export class Actors {
           this.rising = event.message === 'rising'
           this.stabbing = event.message === 'stab' ? 1 : 0
           if (event.weapon !== 'katana') {
-            this.fire(event, event.weapon)
-            if (event.weapon === 'pistol' && sim.dualPistols) {
-              const d = gunProfiles.pistol.handZ + gunProfiles.pistol.length - 0.047
-              const x = event.x + d * event.dx - 0.238 * event.dy,
-                y = event.y + d * event.dy + 0.238 * event.dx
-              this.poolFx('muzzle', x, y, 1.3, 0, 0, 1, 0.082, 0.29, elementTint[event.element], false, -0.085)
-              this.burst(event, 3, GOLD, 3.8, false, 0.65, x, y, 1.3)
-            }
+            this.queueShot(event, sim)
           } else {
             // The simulation already made contact. Start in the cutting arc
             // so hit-stop holds a readable pose, even for one-frame kills.
@@ -1416,9 +1469,6 @@ export class Actors {
         case 'power':
           this.power(event)
           break
-        case 'reload':
-          this.reloadDuration = event.power
-          break
         case 'parry':
         case 'special':
         case 'explosion':
@@ -1444,7 +1494,7 @@ export class Actors {
                   false,
                   Math.atan2(event.dx, event.dy),
                 )
-            } else this.fire(event, event.weapon)
+            } else this.queueShot(event, sim)
           }
           const tint = event.type === 'explosion' ? RED : event.type === 'parry' ? BLUE : GOLD
           this.burst(event, event.type === 'explosion' ? 23 : 12, tint, 7)
@@ -1596,10 +1646,18 @@ export class Actors {
     const profile = sword ? undefined : relic ? relicProfiles[weapon] : gunProfiles[weapon]
     this.strike = Math.max(0, this.strike - dt * 3.65)
     this.stabbing = Math.max(0, this.stabbing - dt / 0.31)
-    this.recoil *= Math.exp(-dt * (profile?.settle ?? 9))
+    if (weapon !== this.shotWeapon) {
+      this.queued = this.spentShell = false
+      this.shotWeapon = undefined
+    }
+    const age = this.shotWeapon ? sim.elapsed - this.shotTime : 10
+    this.recoil = Math.exp(-age * (profile?.settle ?? 9))
+    const pump = weapon === 'shotgun' ? pumpStroke(age) : 0
     this.hitTilt *= Math.exp(-dt * 9)
     this.dash = Math.max(0, this.dash - dt * 5)
-    const stride = this.walk(dt, Math.atan2(player.aimX, player.aimY))
+    const firing = this.queued && this.pendingShot
+    const heading = firing ? Math.atan2(firing.dx, firing.dy) : Math.atan2(player.aimX, player.aimY)
+    const stride = this.walk(dt, heading)
     this.placeHero(player.x, player.y, player.z, weapon)
     if (this.dash > 0) {
       const vx = player.x - this.dashOrigin.x,
@@ -1623,10 +1681,9 @@ export class Actors {
       }
     }
 
-    const reload =
-      player.reloadTimer > 0
-        ? THREE.MathUtils.clamp(1 - player.reloadTimer / Math.max(0.001, this.reloadDuration), 0, 1)
-        : 0
+    const reload = sim.reloadProgress
+    const shells = weapon === 'shotgun' ? Math.min(player.maxMagazine - player.magazine, player.reserve) : 0
+    const feed = shellFeed(reload, shells)
     this.hero.rig.pose({
       time: sim.elapsed,
       ...stride,
@@ -1634,6 +1691,10 @@ export class Actors {
       profile,
       reload,
       recoil: this.recoil,
+      pump,
+      feed,
+      aimTurn: Math.atan2(Math.sin(heading - this.yaw), Math.cos(heading - this.yaw)),
+      shoulder: age < 0.42 ? age * 26 * Math.exp(-age * 11) : 0,
       dash: this.dash,
       rising: this.rising,
       strike: sword ? this.strike : 0,
@@ -1667,24 +1728,41 @@ export class Actors {
       crystal.getWorldPosition(this.muzzle)
     } else if (!sword) {
       const gun = this.hero.guns.get(weapon)!
-      const reloadPose = Math.sin(reload * Math.PI)
-      this.hero.rig.right.localToWorld(this.muzzle.set(0, 0.076, gunProfiles[weapon].length))
-      const cycle =
-        weapon === 'shotgun'
-          ? Math.sin(Math.PI * Math.min(1, this.recoil * 1.14)) * 0.23
-          : this.recoil * (weapon === 'pistol' ? 0.055 : 0.035)
-      gun.action.position.z = -cycle
-      gun.magazine.position.y = -reloadPose * (weapon === 'machineGun' ? 0.28 : 0.19)
-      gun.magazine.position.z = -reloadPose * (weapon === 'rocket' ? 0.35 : 0.09)
-      gun.magazine.rotation.z = reloadPose * 0.25
+      const length = gunProfiles[weapon].length + (this.extensions[weapon] || 0)
+      const action = weapon === 'shotgun' ? pump * 0.19 : this.recoil * (weapon === 'pistol' ? 0.055 : 0.035)
+      const detach =
+        THREE.MathUtils.smoothstep(reload, 0.11, 0.34) * (1 - THREE.MathUtils.smoothstep(reload, 0.54, 0.76))
+      gun.action.position.z = -action
+      gun.magazine.position.y = weapon === 'shotgun' ? -feed * 0.056 : -detach * (weapon === 'machineGun' ? 0.28 : 0.19)
+      gun.magazine.position.z = -detach * (weapon === 'rocket' ? 0.35 : weapon === 'shotgun' ? 0 : 0.09)
+      gun.magazine.rotation.z = weapon === 'shotgun' ? 0 : detach * 0.25
+      gun.model.localToWorld(this.muzzle.set(0, 0.088, length))
+      if (this.hero.secondary.visible) {
+        const second = this.hero.leftPistol
+        second.action.position.z = -action * 0.92
+        second.magazine.position.copy(gun.magazine.position)
+        second.magazine.rotation.z = -gun.magazine.rotation.z
+        second.model.localToWorld(this.leftMuzzle.set(0, 0.088, length))
+      }
+      if (this.spentShell && age >= 0.15) {
+        this.eject('shotgun', false)
+        this.spentShell = false
+      }
+    }
+    if (firing && !sword) {
+      this.fire(firing, weapon)
+      if (this.hero.secondary.visible) this.fire(firing, weapon, true)
+      this.queued = false
     }
     this.aimTip.visible = !sword
-    this.aimTip.material.color.copy(relic ? relicProfiles[weapon].color : AIM)
+    this.aimTip.material.color.copy(player.reloadTimer > 0 ? BLUE : relic ? relicProfiles[weapon].color : AIM)
+    this.aimTip.scale.setScalar(player.reloadTimer > 0 ? 0.24 + 0.76 * reload : 1)
     this.reticle.visible = true
     const reach = sword ? 1.48 : relic ? 2.8 : 2.4
     this.reticle.position.set(player.x + player.aimX * reach, 0.085, player.y + player.aimY * reach)
     this.reticle.rotation.y = this.yaw + (relic ? sim.elapsed * (weapon === 'sun' ? 2.8 : -1.3) : 0)
-    this.reticle.scale.setScalar(relic ? 1.35 + this.recoil * 0.67 : 1)
+    const bloom = sword ? 0.36 * this.strike : this.recoil * (profile?.recoil ?? 0) * 2.45
+    this.reticle.scale.setScalar(relic ? 1.35 + this.recoil * 0.67 : 1 + bloom)
     this.guard.visible = player.blocking
     this.guard.rotation.y = this.yaw
     this.guard.position.set(player.x, 0.093, player.y)
@@ -1693,8 +1771,8 @@ export class Actors {
   sync(sim: CombatSim, dt: number) {
     this.consume(sim)
     this.light.intensity *= Math.exp(-dt * 12)
-    this.animateHero(sim, dt)
     for (const mesh of this.batches) mesh.count = 0
+    this.animateHero(sim, dt)
     const sample = dt > 0 && this.trailTick !== sim.tick
     if (sample) this.trailTick = sim.tick
 
@@ -1816,8 +1894,10 @@ export class Actors {
         }
         continue
       }
-      const { x, y, vx, vy, element, weapon } = projectile
-      const z = projectile.z + 0.115
+      const { vx, vy, element, weapon } = projectile
+      let x = projectile.x,
+        y = projectile.y,
+        z = projectile.z + 0.115
       const profile = signature(weapon)
       if (!projectile.friendly || !profile) {
         const r = Math.max(0.105, projectile.radius * 1.2)
@@ -1840,15 +1920,45 @@ export class Actors {
       const length = Math.hypot(vx, vy) || 1
       const dx = vx / length,
         dy = vy / length
-      const tail = profile.tail
-      const tx = x - dx * tail,
-        ty = y - dy * tail
+      let tail = profile.tail
+      let tx = x - dx * tail,
+        ty = y - dy * tail,
+        tz = z
+      // The collision sweep begins close to the body for point-blank hits.
+      // Clip the first few visible samples to the muzzle, then converge on
+      // the simulated path. Never pull old tracers around with the wrist.
+      if (projectile.bornTick === this.shotTick && weapon === this.shotWeapon) {
+        const origin = projectile.offHand ? this.leftLaunch : this.launch
+        const forward = (x - origin.x) * dx + (y - origin.z) * dy
+        if (forward <= 0) continue
+        if (forward < 1.55 + tail) {
+          const front = THREE.MathUtils.smoothstep(forward, 0, 1.55)
+          const rear = THREE.MathUtils.smoothstep(forward - tail, 0, 1.55)
+          tail = Math.min(tail, forward)
+          tx = THREE.MathUtils.lerp(origin.x + dx * (forward - tail), tx, rear)
+          ty = THREE.MathUtils.lerp(origin.z + dy * (forward - tail), ty, rear)
+          tz = THREE.MathUtils.lerp(origin.y, z, rear)
+          x = THREE.MathUtils.lerp(origin.x + dx * forward, x, front)
+          y = THREE.MathUtils.lerp(origin.z + dy * forward, y, front)
+          z = THREE.MathUtils.lerp(origin.y, z, front)
+        }
+      }
       this.draw(this.shots, x, y, z, r, r * 0.82, profile.core, angle, weapon === 'shotgun' ? color : WHITE)
       this.draw(this.flares, x, y, z, r * 2.4, r * 2.4, profile.core * 2.1, angle, color)
       if (weapon === 'shotgun' && projectile.id % 3 !== 0) continue
-      this.drawLine(x, y, z, tx, ty, z, profile.width, color)
+      this.drawLine(x, y, z, tx, ty, tz, profile.width, color)
       this.color.copy(color).multiplyScalar(0.53)
-      this.draw(this.bolts, tx, ty, z, r * 0.38, r * 0.39, tail * 0.48, angle, this.color)
+      this.draw(
+        this.bolts,
+        tx + dx * tail * 0.24,
+        ty + dy * tail * 0.24,
+        tz,
+        r * 0.38,
+        r * 0.39,
+        tail * 0.48,
+        angle,
+        this.color,
+      )
       if (weapon === 'prism' || weapon === 'frost') {
         const offset = weapon === 'prism' ? 0.105 : 0.185
         const phase = sim.elapsed * 19 + projectile.id
@@ -1857,20 +1967,20 @@ export class Actors {
         for (let side = -1; side <= 1; side += 2) {
           const a = tx + dy * drift * side,
             b = ty - dx * drift * side,
-            c = z + rise * side
+            c = tz + rise * side
           if (weapon === 'prism') this.drawLine(x, y, z, a, b, c, 0.03, side === 1 ? STORM : WATER)
           else this.draw(this.sparks, a, b, c, 0.105, 0.1, 0.36, angle + side * 0.26, WATER, phase)
         }
       } else if (weapon === 'rocket') {
-        this.draw(this.flares, tx, ty, z, 0.4, 0.4, 0.87, angle, METEOR)
-        if (sample) this.poolFx('smoke', tx, ty, z, 0, 0, 0.55, 0.42, 0.26, SMOKE)
-      } else if (weapon === 'machineGun') {
+        this.draw(this.flares, tx, ty, tz, 0.4, 0.4, 0.87, angle, METEOR)
+        if (sample) this.poolFx('smoke', tx, ty, tz, 0, 0, 0.55, 0.42, 0.26, SMOKE)
+      } else if (weapon === 'machineGun' && tail === profile.tail && tz === z) {
         this.drawLine(tx - 0.15 * dx, ty - 0.15 * dy, z, tx - 0.48 * dx, ty - 0.48 * dy, z, 0.034, GOLD)
       } else if (weapon === 'rifle') {
         this.drawLine(x, y, z, x + 0.4 * dx, y + 0.4 * dy, z, 0.018, WHITE)
       }
       if (sample && element !== 'physical' && (sim.tick + projectile.id) % 3 === 0) {
-        this.poolFx('spark', tx, ty, z, -dx, -dy, 0.8, 0.23, 0.09, color)
+        this.poolFx('spark', tx, ty, tz, -dx, -dy, 0.8, 0.23, 0.09, color)
       }
     }
 
@@ -2165,6 +2275,49 @@ export class Actors {
         continue
       }
       switch (effect.type) {
+        case 'perforation': {
+          const { x, y, z, dx, dy, dz } = effect
+          const head = 1.15 + (1 - lifetime) * 0.52
+          const tail = head * (1 - lifetime)
+          this.color.copy(effect.color).multiplyScalar(lifetime * 2.8)
+          this.drawLine(
+            x + dx * tail,
+            y + dy * tail,
+            z + dz * tail,
+            x + dx * head,
+            y + dy * head,
+            z + dz * head,
+            effect.scale * 2.5 * lifetime,
+            this.color,
+          )
+          break
+        }
+        case 'headshot': {
+          // Four short, converging ticks at the actual skull contact. They
+          // share the existing streak batch and vanish during the fall.
+          const { x, y, z, scale } = effect
+          const radius = scale * (0.53 + lifetime * lifetime)
+          this.color
+            .copy(effect.color)
+            .lerp(WHITE, lifetime)
+            .multiplyScalar(lifetime * 3)
+          for (let i = 0; i < 4; i++) {
+            const dx = i & 1 ? 1 : -1,
+              dy = i & 2 ? 1 : -1
+            const tip = radius * 0.48
+            this.drawLine(
+              x + dx * radius,
+              y + dy * radius,
+              z,
+              x + dx * tip,
+              y + dy * tip,
+              z,
+              0.062 * lifetime,
+              this.color,
+            )
+          }
+          break
+        }
         case 'contact': {
           const { x, y, z, rotation, scale } = effect
           const cut = effect.dz > 0
@@ -2353,19 +2506,17 @@ export class Actors {
         }
         case 'muzzle':
         case 'flare': {
-          const anchored = effect.type === 'muzzle'
-          if (anchored && this.lastWeapon === 'katana') break
           const size = effect.scale * Math.min(1, lifetime * 1.8)
           this.color.copy(effect.color).multiplyScalar(lifetime * 2.4)
           this.draw(
             this.flares,
-            anchored ? this.muzzle.x : effect.x,
-            anchored ? this.muzzle.z : effect.y,
-            anchored ? this.muzzle.y : effect.z,
+            effect.x,
+            effect.y,
+            effect.z,
             size,
             size * 0.74,
             size * (1.45 + effect.dz),
-            anchored ? this.yaw + effect.rotation : effect.rotation,
+            effect.rotation,
             this.color,
           )
           break

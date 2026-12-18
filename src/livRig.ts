@@ -22,6 +22,10 @@ export interface LivPose {
   facingRight?: boolean
   stab?: number
   recoil?: number
+  shoulder?: number
+  aimTurn?: number
+  pump?: number
+  feed?: number
   reload?: number
   dash?: number
   hit?: number
@@ -33,6 +37,16 @@ export interface LivPose {
 
 const { sin, cos, PI } = Math
 const { clamp, lerp, smoothstep } = THREE.MathUtils
+// All three parts of the pump (hand, slide, extraction) use simulation time.
+export function pumpStroke(age: number) {
+  return smoothstep(age, 0.065, 0.17) * (1 - smoothstep(age, 0.19, 0.32))
+}
+
+export function shellFeed(progress: number, shells: number) {
+  const phase = clamp((progress - 0.15) / 0.68, 0, 1) * shells
+  return sin(PI * (phase % 1)) ** 2
+}
+
 const down = new THREE.Vector3(0, -1, 0)
 const thigh = 455
 const arm = 332
@@ -971,7 +985,11 @@ export class LivRig {
     const liftCut = params.rising ? swing : 0
     const heave = liftCut * (smoothstep(t, 0.12, 0.58) - 0.47)
     const thrust = sin(PI * stab) ** 2
-    const loading = sin(PI * reload)
+    const loading = smoothstep(reload, 0, 0.3) * (1 - smoothstep(reload, 0.73, 1))
+    const aimTurn = gun ? clamp(params.aimTurn ?? 0, -1.02, 1.02) * (1 - guard) * (1 - loading) : 0
+    // The bolt responds immediately. The shoulder catches the stock later
+    // and carries less of a pistol shot than a full shotgun blast.
+    const catchForce = (params.shoulder ?? recoil) * (params.profile?.recoil ?? 0.2)
     const work = params.tool ?? 0
     const windup = smoothstep(work, 0, 0.36) * (1 - smoothstep(work, 0.46, 0.74))
     const stroke = smoothstep(work, 0.47, 0.76) * (1 - smoothstep(work, 0.8, 1))
@@ -1007,8 +1025,11 @@ export class LivRig {
     )
     relative(chest.position, hips, 0, 0.105 + breath * 0.006, 0)
     chest.rotation.set(
-      0.043 + lean + breath * 0.018 - recoil * 0.135 + guard * 0.13 - Math.abs(hit) * 0.19,
+      0.043 + lean + breath * 0.018 - 0.48 * catchForce + guard * 0.13 - Math.abs(hit) * 0.19,
       twist +
+        0.5 * aimTurn -
+        0.17 * catchForce -
+        0.21 * loading +
         (gun ? 0.29 + 0.065 * stride * forward : 0.19 * stride * forward) +
         0.13 * turn -
         0.18 * thrust +
@@ -1117,21 +1138,32 @@ export class LivRig {
     } else if (gun) {
       const profile = params.profile
       const kick = recoil * (profile?.recoil ?? 0.2)
-      const cycle = weapon === 'shotgun' ? sin(PI * Math.min(1, recoil * 1.14)) : 0
+      const pump = params.pump ?? 0
+      const feed = params.feed ?? 0
+      const tubeFed = weapon === 'shotgun'
+      const heavy = weapon === 'rocket'
+      const seatKick = smoothstep(reload, 0.63, 0.75) * (1 - smoothstep(reload, 0.75, 0.86))
       const raised = profile?.handY ?? 1.18
       right.position.set(
         (profile?.handX ?? 0.22) * (1 - 0.67 * loading) + 0.015 * stride,
-        raised + level + 0.12 * loading + kick * 0.24,
-        (profile?.handZ ?? 0.4) - 0.54 * kick - 0.105 * loading + 0.031 * run,
+        raised + level + (heavy ? -0.17 : 0.12) * loading + kick * 0.24 + seatKick * 0.035 - pump * 0.039,
+        (profile?.handZ ?? 0.4) - 0.42 * kick - 0.21 * catchForce - 0.105 * loading + 0.031 * run,
       )
-      right.rotation.set(-kick - 0.52 * loading + 0.013 * breath, -0.59 * loading, 0.81 * loading, 'YXZ')
+      right.rotation.set(
+        -kick - (heavy ? 0.15 : 0.52) * loading + 0.013 * breath + 0.12 * pump,
+        -0.59 * loading,
+        (tubeFed ? 1.18 : 0.81) * loading + kick * 0.22,
+        'YXZ',
+      )
       const support = weapon === 'pistol' ? 0.035 : weapon === 'rocket' ? 0.273 : 0.207
-      relative(left.position, right, -0.068, 0, support - cycle * 0.17)
+      relative(left.position, right, -0.068, 0, support - pump * 0.19)
       // Reach down to the belt, return under the grip, then settle back.
-      const grab = smoothstep(reload, 0.06, 0.38) * (1 - smoothstep(reload, 0.48, 0.73))
-      const seat = smoothstep(reload, 0.32, 0.66) * (1 - smoothstep(reload, 0.81, 1))
+      const grab = tubeFed ? 0 : smoothstep(reload, 0.06, 0.38) * (1 - smoothstep(reload, 0.48, 0.73))
+      const seat = tubeFed ? loading : smoothstep(reload, 0.4, 0.66) * (1 - smoothstep(reload, 0.81, 1))
       left.position.lerp(this.point.set(-0.22, 0.94 + level, 0.015), grab)
-      relative(this.point, right, -0.036, -0.175, 0.07)
+      if (tubeFed) relative(this.point, right, -0.065, -0.17 + 0.096 * feed, 0.055 + 0.13 * feed)
+      else if (heavy) relative(this.point, right, -0.104, 0.018, -0.27 + seatKick * 0.12)
+      else relative(this.point, right, -0.036, -0.264 + 0.088 * seatKick, weapon === 'pistol' ? 0.024 : 0.17)
       left.position.lerp(this.point, seat)
       left.rotation.set(-0.11, 0.2 * loading, 0.64 - 0.85 * grab)
     }
@@ -1139,10 +1171,23 @@ export class LivRig {
       // The left grip tracks a second prop independently throughout the stride.
       left.position.set(
         -0.238 - 0.075 * loading,
-        right.position.y - 0.035 - 0.04 * stride,
+        right.position.y - 0.035 - 0.04 * stride + 0.16 * catchForce,
         right.position.z - 0.047 - 0.04 * run,
       )
-      left.rotation.set(right.rotation.x * 0.84 + 0.035 * stride, 0.075 + 0.36 * loading, -0.11 - 0.62 * loading, 'YXZ')
+      left.rotation.set(
+        right.rotation.x * 0.84 + 0.035 * stride,
+        -0.085 + 0.36 * loading,
+        -0.11 - 0.62 * loading - 0.11 * recoil,
+        'YXZ',
+      )
+    }
+    if (aimTurn) {
+      // The arms lead the turn while the feet and hips catch up.
+      for (const { s } of this.sides) {
+        const grip = s > 0 ? right : left
+        grip.position.applyAxisAngle(THREE.Object3D.DEFAULT_UP, aimTurn)
+        grip.rotation.y += aimTurn
+      }
     }
     if (guard > 0.001) {
       left.position.lerp(this.point.set(-0.015, 1.41 + level, 0.468), guard)

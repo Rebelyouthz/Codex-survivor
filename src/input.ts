@@ -186,6 +186,10 @@ export class GameInput {
     return this.enabled && !document.hidden
   }
 
+  requestReload(): void {
+    if (this.active) this.actions.add('reload')
+  }
+
   configure(settings: Partial<InputSettings>): void {
     this.settings = { ...this.settings, ...settings }
     this.settings.moveDeadzone = Math.max(0, Math.min(0.9, this.settings.moveDeadzone))

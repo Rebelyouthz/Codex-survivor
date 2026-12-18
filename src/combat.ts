@@ -19,6 +19,7 @@ export type EventType =
   | 'evade'
   | 'explosion'
   | 'reload'
+  | 'loaded'
   | 'pickup'
   | 'objective'
   | 'checkpoint'
@@ -138,6 +139,8 @@ export interface Enemy {
   statusElement: ElementId
 }
 export interface Projectile {
+  bornTick: number
+  offHand: boolean
   id: number
   active: boolean
   x: number
@@ -580,6 +583,8 @@ function createEnemy(id: number): Enemy {
 
 function createProjectile(id: number): Projectile {
   return {
+    bornTick: -1,
+    offHand: false,
     id,
     active: false,
     x: 0,
@@ -657,13 +662,17 @@ export class CombatSim {
   get specialTier() {
     return Math.min(3, Math.floor(this.charge / 4))
   }
+  private reloadDuration = 1
+  private attackDuration = 1
+  get canReload() {
+    const p = this.player
+    return this.currentWeapon !== 'katana' && !p.reloadTimer && p.reserve > 0 && p.magazine < p.maxMagazine
+  }
+  get reloadProgress() {
+    return this.player.reloadTimer > 0 ? limit(1 - this.player.reloadTimer / this.reloadDuration, 0, 1) : 0
+  }
   get readiness() {
-    const spec = WEAPON_SPECS[this.currentWeapon]
-    return limit(
-      1 - (this.player.reloadTimer > 0 ? this.player.reloadTimer / spec.reload : this.attackTimer / spec.cadence),
-      0,
-      1,
-    )
+    return this.player.reloadTimer > 0 ? this.reloadProgress : limit(1 - this.attackTimer / this.attackDuration, 0, 1)
   }
   readonly powerLevels: Readonly<Record<SurvivorPowerId, number>>
   readonly stage: number
@@ -1031,7 +1040,9 @@ export class CombatSim {
       this.swing(82 * this.damageScale, false, true, this.stabX, this.stabY)
       this.stabTick = 0
     }
-    if (input.reload && !this.heldReload) this.startReload()
+    // Finish cycling the final shot even if the player lifts the aim thumb.
+    if (this.canReload && ((input.reload && !this.heldReload) || (!this.player.magazine && !this.attackTimer)))
+      this.startReload()
     if (combatActive && !this.player.blocking) {
       if (input.special && !this.heldSpecial) this.special(input)
       if (input.attack) this.attack()
@@ -1242,13 +1253,14 @@ export class CombatSim {
       this.multiplier = 1
     }
     if (player.reloadTimer <= 0) return
-    player.reloadTimer = Math.max(0, player.reloadTimer - STEP)
+    player.reloadTimer = player.reloadTimer <= STEP + 1e-9 ? 0 : player.reloadTimer - STEP
     if (player.reloadTimer > 0) return
     const weapon = this.currentWeapon
     const amount = Math.min(player.maxMagazine - player.magazine, this.reserves[weapon])
     this.magazines[weapon] += amount
     this.reserves[weapon] -= amount
     this.syncWeapon()
+    if (amount > 0) this.emit('loaded', player.x, player.y, player.z, amount)
   }
 
   private updateAim(input: InputFrame) {
@@ -1349,12 +1361,12 @@ export class CombatSim {
   private startReload() {
     const player = this.player
     const weapon = this.currentWeapon
-    if (weapon === 'katana' || player.reloadTimer > 0 || player.reserve <= 0 || player.magazine >= player.maxMagazine)
-      return
-    player.reloadTimer =
+    if (!this.canReload) return
+    this.reloadDuration =
       WEAPON_SPECS[weapon].reload *
       (this.skills.includes('quick') ? 0.85 : 1) *
       (this.cardLevel('tempo') >= 3 ? 0.75 : 1)
+    player.reloadTimer = this.reloadDuration
     this.emit('reload', player.x, player.y, player.z, player.reloadTimer)
   }
 
@@ -1409,6 +1421,7 @@ export class CombatSim {
     const spec = WEAPON_SPECS[weapon]
     this.attackTimer =
       spec.cadence / ((this.bonuses[weapon]?.speed ?? 1) * this.baseAttackSpeed * (1 + 0.13 * this.cardLevel('tempo')))
+    this.attackDuration = this.attackTimer
     const counter = this.counterTimer > 0
     this.counterTimer = 0
     const strikeEvent = this.emit(
@@ -1438,7 +1451,10 @@ export class CombatSim {
     this.magazines[weapon] -= 1
     this.syncWeapon()
     const angle = Math.atan2(player.aimY, player.aimX)
-    if (this.dualPistols) this.fireFriendly(angle - 0.085, damage * 0.75, weapon, this.attackElement)
+    if (this.dualPistols) {
+      const second = this.fireFriendly(angle + 0.085, damage * 0.75, weapon, this.attackElement)
+      if (second) second.offHand = true
+    }
     for (let i = 0; i < spec.pellets; i += 1) {
       const offset = spec.pellets > 1 ? (i / (spec.pellets - 1) - 0.5) * 2 : 0
       const spread =
@@ -1463,6 +1479,7 @@ export class CombatSim {
     this.charge = 0
     player.specialCooldown = this.expedition ? 0.68 : Math.max(2.8, 6.35 - this.cardLevel('stock') * 0.24)
     this.attackTimer = Math.max(this.attackTimer, 0.2)
+    this.attackDuration = this.attackTimer
     const weapon = this.currentWeapon
     const element = weapon === 'machineGun' ? 'fire' : weapon === 'smg' ? 'electric' : this.attackElement
     const swipeX = finite(input.specialX ?? 0, 0)
@@ -1533,7 +1550,8 @@ export class CombatSim {
             : 5 + tier * 5
     for (let i = 0; i < count; i++) {
       const offset = (i / (spiral ? count : count - 1) - 0.5) * spread
-      this.fireFriendly(angle + offset, damage * (0.96 + tier * 0.18), weapon, element, true)
+      const shot = this.fireFriendly(angle + offset, damage * (0.96 + tier * 0.18), weapon, element, true)
+      if (shot && this.dualPistols) shot.offHand = offset > 0
     }
   }
 
@@ -1611,6 +1629,7 @@ export class CombatSim {
       projectile.critical = weapon === 'pistol'
       if (weapon === 'rifle') projectile.hitsRemaining = 3
     }
+    return projectile
   }
 
   private spawnProjectile(
@@ -1634,6 +1653,8 @@ export class CombatSim {
     const projectile = this.projectiles[id]
     if (!projectile) return
     projectile.active = true
+    projectile.bornTick = this.tick
+    projectile.offHand = false
     projectile.x = x
     projectile.y = y
     projectile.z = z

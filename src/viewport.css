@@ -703,3 +703,63 @@
     }
   }
 }
+
+/* The ammo readout doubles as a reload target without moving either stick. */
+#hud .hud-bottom .weapon {
+  position: relative;
+  --mag-color: #ffcd7d;
+}
+#hud .weapon[data-low] {
+  --mag-color: #ff8267;
+}
+#hud .weapon[data-low] :is(#ammo, #weapon-detail) {
+  color: #ffab8b;
+}
+#hud .weapon[data-reload='loading'] {
+  --mag-color: #79edff;
+}
+#hud .weapon[data-reload='loading'] #weapon-detail {
+  color: var(--mag-color);
+}
+#hud .weapon::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  pointer-events: none;
+  background: var(--mag-color);
+  box-shadow: 0 0 7px var(--mag-color);
+  transform-origin: left center;
+  transform: scaleX(var(--mag-fill, 0));
+  transition: transform 85ms linear;
+}
+#hud .weapon #reload-weapon {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  z-index: 1;
+  background: transparent;
+  touch-action: none;
+  border: none;
+  pointer-events: auto;
+  box-shadow: none;
+  transform: none;
+}
+#hud .weapon #reload-weapon:disabled {
+  pointer-events: none;
+}
+#hud .weapon #reload-weapon:enabled:is(:active, :focus-visible) {
+  background: #83edff29;
+  box-shadow: inset 0 0 0 1px #8cedff;
+}
+@media (any-pointer: coarse) {
+  #hud .weapon #reload-weapon {
+    min-height: 44px;
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+  }
+}
