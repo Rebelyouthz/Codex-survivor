@@ -1246,11 +1246,15 @@
   #hud .hud-readout #power-hud { max-height: 36px; overflow: hidden; flex-wrap: nowrap; }
 }
 @media (pointer: coarse) and (orientation: landscape) {
-  #hud .hud-readout { top: calc(48px + env(safe-area-inset-top)); }
-  #hud .hud-readout .hud-objective { max-width: 36vw; }
-  #hud .hud-readout #boss-hud { grid-column: 1 / -1; grid-row: 1; justify-self: center; width: min(29vw, 260px); }
-  #hud .hud-readout #field-stock { max-width: min(55vw, 415px); }
-  #hud .hud-readout #echo-track { grid-column: 2; grid-row: 2; justify-self: end; max-width: 24vw; }
+  #hud .hud-readout {
+    top: calc(48px + env(safe-area-inset-top));
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) max-content;
+  }
+  #hud .hud-readout .hud-score { grid-column: 3; }
+  #hud .hud-readout #boss-hud { grid-column: 2; grid-row: 1; justify-self: center; width: min(100%, 260px); }
+  #hud .hud-readout #field-stock { grid-column: 1 / 3; grid-row: 2; max-width: min(55vw, 415px); }
+  #hud .hud-readout #power-hud { grid-row: 3; }
+  #hud .hud-readout #echo-track { grid-column: 3; grid-row: 2; justify-self: end; max-width: 24vw; }
   #hud #work { max-width: 38vw; }
 }
 .card-voice-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 9px; }
