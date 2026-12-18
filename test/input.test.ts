@@ -390,3 +390,28 @@ test('four thumb buttons leave dash to movement and reload to the weapon', () =>
   ])
   input.dispose()
 })
+
+test('a lone movement thumb turns Liv, then the right stick takes priority and retains aim on release', () => {
+  const shell = new FakeElement()
+  const surface = new FakeElement()
+  shell.append(surface)
+  const input = new GameInput(surface as unknown as HTMLElement, () => ({ x: 8, y: 1 }))
+  input.setEnabled(true)
+  const [move, , aim] = shell.children[1].children
+  const touch = (element: FakeElement, type: string, pointerId: number, x: number, y: number) =>
+    fire(type === 'pointerdown' ? element : windowEvents, type, {
+      pointerType: 'touch',
+      pointerId,
+      clientX: x,
+      clientY: y,
+    })
+  touch(move, 'pointerdown', 1, 0, 0)
+  touch(move, 'pointermove', 1, 50, 0)
+  assert.equal(input.sample().aimX, 1)
+  touch(aim, 'pointerdown', 2, 0, 0)
+  touch(aim, 'pointermove', 2, 0, 50)
+  assert.equal(input.sample().aimY, 1)
+  touch(aim, 'pointerup', 2, 0, 50)
+  assert.equal(input.sample().aimY, 1)
+  input.dispose()
+})

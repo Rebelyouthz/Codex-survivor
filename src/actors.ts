@@ -1,3 +1,4 @@
+import { fallStyle, reaction } from './reaction.ts'
 import { addSockets, fit } from './inspect.ts'
 import type { Item } from './progression.ts'
 import * as THREE from 'three'
@@ -649,6 +650,8 @@ export class Actors {
   private seenTick = -1
   private rising = false
   private brake = 0
+  private readonly drift = new THREE.Vector2()
+  private readonly footfall = new THREE.Vector3()
   private strike = 0
   private recoil = 0
   private reloadDuration = 1
@@ -723,6 +726,7 @@ export class Actors {
 
   clear() {
     this.brake = 0
+    this.drift.set(0, 0)
     this.rising = false
     this.seen = undefined
     this.seenTick = -1
@@ -964,59 +968,40 @@ export class Actors {
     }
   }
 
-  private defeat(event: CombatEvent, sim: CombatSim, blood: boolean, heavy: boolean) {
+  private defeat(event: CombatEvent, sim: CombatSim, blood: boolean) {
     if (!event.enemyKind) return
     const body = this.fallen[this.nextFallen]
     this.nextFallen = (this.nextFallen + 1) % this.fallen.length
-    const variant = ((event.targetId ?? 0) + sim.tick) % 3
-    body.pose =
-      event.powerId === 'meteor' && event.zone === 'core'
-        ? 'crush'
-        : event.element === 'ice'
-          ? 'freeze'
-          : event.element === 'poison'
-            ? 'wither'
-            : event.element === 'fire' && !heavy
-              ? 'burn'
-              : event.element === 'electric'
-                ? 'shock'
-                : blood && event.weapon === 'katana' && !event.powerId && event.zone === 'core'
-                  ? 'split'
-                  : heavy || variant === 2
-                    ? 'spin'
-                    : variant === 1
-                      ? 'kneel'
-                      : 'fall'
-    const travel =
-      body.pose === 'freeze'
-        ? 0.55
-        : body.pose === 'wither'
-          ? 1.25
-          : body.pose === 'crush'
-            ? 1.1
-            : heavy
-              ? 10.4
-              : body.pose === 'kneel'
-                ? 1.1
-                : event.weapon === 'katana'
-                  ? 4.3
-                  : 3.1
+    const seed = sim.tick + (event.targetId ?? 0)
+    const style = reaction(event)
+    const mass = event.enemyKind === 'boss' ? 0.39 : event.enemyKind === 'brute' || event.enemyKind === 'ram' ? 0.65 : 1
+    const distance = Math.hypot(event.x - sim.player.x, event.y - sim.player.y)
+    const close =
+      event.weapon === 'shotgun' && !event.powerId && event.source !== 'level' && event.source !== 'counter'
+        ? THREE.MathUtils.clamp(1.28 - distance * 0.084, 0.48, 1.17)
+        : 1
+    body.pose = fallStyle(event, blood, seed)
+    const collapse = body.pose === 'kneel' || body.pose === 'wither' || body.pose === 'crush'
+    const travel = collapse ? 0.94 : body.pose === 'freeze' ? 1.15 : style.velocity * close
+    body.lift = (event.source === 'launch' ? 5.2 : style.lift) * Math.sqrt(mass) * close
+    const lever = event.eccentricity ?? 0
+    const torque = Math.abs(lever) > 0.04 ? lever * 1.8 : (seed % 2 ? 1 : -1) * (0.84 + 0.09 * (seed % 5))
+    body.turn = style.turn * mass * torque * (collapse ? 0.23 : 1)
+    body.friction = style.friction
     const target = event.targetId === undefined ? undefined : sim.enemies[event.targetId]
     body.kind = ENEMY_KINDS.indexOf(event.enemyKind)
     body.life = 2.9
     body.x = body.scarX = event.x
     body.y = body.scarY = event.y
     body.z = Math.max(0, event.z - 0.7)
-    const force = event.powerId ? 1 : (signature(event.weapon)?.impulse ?? 1)
-    const momentum = travel * Math.sqrt(force)
+    const momentum = travel * mass
     body.vx = event.dx * momentum
     body.vy = event.dy * momentum
-    body.heading = Math.atan2(event.dx, event.dy)
+    body.heading = Math.atan2(event.dx, event.dy) + (momentum < 0 ? Math.PI : 0)
     body.facing = Math.atan2(sim.player.x - body.x, sim.player.y - body.y)
-    body.seed = sim.tick + (event.targetId ?? 0)
+    body.seed = seed
     body.size = target && target.generation === event.targetGeneration ? foeSize(target) : 0.7
     body.blood = blood
-    const distance = Math.hypot(event.x - sim.player.x, event.y - sim.player.y)
     body.missing =
       blood &&
       !event.powerId &&
@@ -1033,13 +1018,13 @@ export class Actors {
   private impact(event: CombatEvent, sim: CombatSim) {
     const killed = event.type === 'kill'
     const living = event.enemyKind === 'grunt' || event.enemyKind === 'shooter'
-    const solar = !event.powerId && event.weapon === 'sun'
-    const storm = !event.powerId && event.weapon === 'storm'
-    const ballistic = !solar && !storm && !event.powerId && event.weapon !== 'katana' && event.weapon !== 'enemy'
-    const profile = event.powerId ? undefined : signature(event.weapon)
-    const heavy =
-      event.powerId === 'meteor' || (!event.powerId && (event.weapon === 'rocket' || event.weapon === 'shotgun'))
-    const cut = solar || (event.weapon === 'katana' && !event.powerId)
+    const direct = !event.powerId && event.source !== 'level' && event.source !== 'counter' && event.source !== 'pet'
+    const solar = direct && event.weapon === 'sun'
+    const storm = direct && event.weapon === 'storm'
+    const ballistic = !solar && !storm && direct && event.weapon !== 'katana' && event.weapon !== 'enemy'
+    const profile = direct ? signature(event.weapon) : undefined
+    const heavy = event.powerId === 'meteor' || (direct && (event.weapon === 'rocket' || event.weapon === 'shotgun'))
+    const cut = solar || (event.weapon === 'katana' && direct)
     const tint = solar
       ? SUN
       : storm
@@ -1050,8 +1035,8 @@ export class Actors {
             : (profile?.hue ?? GOLD)
           : elementTint[event.element]
     if (killed) {
-      this.defeat(event, sim, living, heavy)
-      if (event.element === 'ice') {
+      this.defeat(event, sim, living)
+      if (event.element === 'ice' || event.source === 'shatter') {
         this.poolFx('ring', event.x, event.y, 0.11, 0, 0, 0, 0.47, 1.66, WATER)
         this.burst(event, 11, WHITE, 4.4)
       } else if (event.element === 'poison' || event.element === 'fire') {
@@ -1087,7 +1072,7 @@ export class Actors {
       )
       this.foes.hit(event)
       const enemy = event.targetId === undefined ? undefined : sim.enemies[event.targetId]
-      if (enemy?.active && enemy.generation === event.targetGeneration) {
+      if (enemy?.active && enemy.generation === event.targetGeneration && (ballistic || cut)) {
         const mark = this.marks[this.nextMark]
         this.nextMark = (this.nextMark + 1) % this.marks.length
         mark.enemy = enemy.id
@@ -1115,6 +1100,21 @@ export class Actors {
         mark.cut = cut
         mark.scale = (ballistic ? 0.145 : 0.175) * Math.min(1.25, foeSize(enemy))
         mark.life = ballistic ? 4.8 : 2.4
+        // Entry and exit are different points on the same moving body.
+        if (ballistic && event.exitX !== undefined && event.exitY !== undefined) {
+          const exit = this.marks[this.nextMark]
+          this.nextMark = (this.nextMark + 1) % this.marks.length
+          exit.enemy = enemy.id
+          exit.generation = enemy.generation
+          exit.angle = Math.atan2(event.exitX - enemy.x, event.exitY - enemy.y) - facing
+          exit.local.copy(mark.local)
+          exit.local.z = Math.cos(exit.angle) * (event.zone === 'arm' || event.zone === 'leg' ? 0.16 : 0.29)
+          if (event.zone === 'core' || event.zone === 'head') exit.local.x = Math.sin(exit.angle) * 0.28
+          exit.scale = mark.scale * 1.22
+          exit.cut = false
+          exit.blood = living
+          exit.life = mark.life
+        }
         mark.blood = living
       }
     }
@@ -1161,7 +1161,7 @@ export class Actors {
                 : 0.89
             : 1.65,
     )
-    if (killed && (event.zone === 'head' || heavy || event.weapon === 'katana')) {
+    if (killed && (event.zone === 'head' || heavy || cut)) {
       const count = Math.ceil(this.effects.blood * (heavy ? 7 : 4))
       for (let i = 0; i < count; i++) {
         const side = Math.random() * 4 - 2
@@ -1196,7 +1196,7 @@ export class Actors {
       true,
       heading,
     )
-    if (heavy || (!event.powerId && event.weapon === 'katana')) {
+    if (heavy || cut) {
       const tint = event.zone === 'head' ? BONE : TERRACOTTA
       this.poolFx('debris', event.x, event.y, event.z, event.dx * 4.5, event.dy * 4.5, 3.2, 5, 0.26, tint, true)
     }
@@ -1481,24 +1481,52 @@ export class Actors {
   private walk(dt: number, heading: number) {
     const delta = heading - this.yaw
     const turn = Math.atan2(Math.sin(delta), Math.cos(delta))
-    this.yaw += turn * (1 - Math.exp(-dt * 24))
+    this.yaw += turn * (1 - Math.exp(-dt * (this.recoil > 0.55 || this.strike > 0.38 ? 42 : 24)))
     const speed = Math.hypot(this.velocityX, this.velocityY)
-    this.brake = Math.max(this.brake * Math.exp(-dt * 9), this.move - Math.min(speed, 1))
-    this.move += (Math.min(speed, 1) - this.move) * (1 - Math.exp(-dt * 17))
-    const oldPhase = Math.floor((this.gait + Math.PI * 0.5) / Math.PI)
-    this.gait += dt * Math.min(17, 3.9 + this.move * 10.1 + Math.max(0, speed - 1) * 2)
-    const phase = Math.floor((this.gait + Math.PI * 0.5) / Math.PI)
+    const amount = Math.min(1, speed)
+    // Follow the velocity, not stick deflection. The difference between the
+    // delayed centre of mass and current motion drives banking and braking.
+    const vx = (this.velocityX * amount) / (speed || 1)
+    const vy = (this.velocityY * amount) / (speed || 1)
+    const dx = vx - this.drift.x
+    const dy = vy - this.drift.y
+    const weight = 1 - Math.exp(-dt * 10)
+    this.drift.x += dx * weight
+    this.drift.y += dy * weight
+    this.brake = Math.max(this.brake * Math.exp(-dt * 9), this.move - amount)
+    this.move += (amount - this.move) * (1 - Math.exp(-dt * 19))
     const sin = Math.sin(this.yaw),
       cos = Math.cos(this.yaw)
+    const bearing = Math.hypot(this.drift.x, this.drift.y)
+    const strafe = (cos * this.drift.x - sin * this.drift.y) / Math.max(0.055, bearing)
+    const forward = (sin * this.drift.x + cos * this.drift.y) / Math.max(0.055, bearing)
+    const cadence = Math.min(18, 5 + 8.6 * Math.sqrt(speed) + 1.65 * Math.abs(strafe))
+    // At sprint speed each foot spends less than half the cycle on the ground.
+    // The leg sweeps backwards at the same speed as the actor travels.
+    const reach = 0.41 - 0.115 * Math.abs(strafe)
+    const halfStance = THREE.MathUtils.clamp((reach * cadence) / Math.max(0.01, speed * 5.6), 0.54, Math.PI / 2)
+    const step = Math.floor((this.gait + halfStance) / Math.PI)
+    this.gait += dt * cadence * Math.min(1, speed * 8) * (1 - this.dash)
+    const phase = Math.floor((this.gait + halfStance) / Math.PI)
     return {
       move: this.move,
-      contact: phase !== oldPhase && speed > 0.4 ? (phase % 2 ? 1 : -1) : 0,
+      contact: phase !== step && speed > 0.16 ? (phase % 2 ? 1 : -1) : 0,
       brake: this.brake,
       gait: this.gait,
-      strafe: speed > 0.01 ? (cos * this.velocityX - sin * this.velocityY) / speed : 0,
-      forward: speed > 0.01 ? (sin * this.velocityX + cos * this.velocityY) / speed : 0,
+      halfStance,
+      reach: Math.min(reach, (speed * 5.6 * halfStance) / cadence),
+      bank: THREE.MathUtils.clamp(cos * dx - sin * dy, -1, 1),
+      drive: THREE.MathUtils.clamp(sin * dx + cos * dy, -1, 1),
+      strafe,
+      forward,
       turn: THREE.MathUtils.clamp(turn, -1, 1),
     }
+  }
+
+  private plant(side: number) {
+    const foot = this.hero.rig.footPosition(side, this.footfall)
+    this.onStep?.(foot.x, foot.z, Math.atan2(this.velocityX, this.velocityY), side)
+    return foot
   }
 
   idle(x: number, y: number, seconds: number) {
@@ -1517,14 +1545,8 @@ export class Actors {
     const stride = this.walk(dt, Math.hypot(dx, dy) > 0.02 ? Math.atan2(dx, dy) : this.yaw)
     const weapon = armed ? 'katana' : undefined
     this.placeHero(x, y, 0, weapon)
-    if (stride.contact)
-      this.onStep?.(
-        x + Math.cos(this.yaw) * stride.contact * 0.15 + dx * 0.32,
-        y - Math.sin(this.yaw) * stride.contact * 0.15 + dy * 0.32,
-        this.yaw,
-        stride.contact,
-      )
     this.hero.rig.pose({ time: seconds, weapon, ...stride })
+    if (stride.contact) this.plant(stride.contact)
   }
 
   work(tool: 'axe' | 'pick' | 'hammer', yaw: number, progress: number) {
@@ -1579,14 +1601,6 @@ export class Actors {
     this.dash = Math.max(0, this.dash - dt * 5)
     const stride = this.walk(dt, Math.atan2(player.aimX, player.aimY))
     this.placeHero(player.x, player.y, player.z, weapon)
-    if (stride.contact && this.dash < 0.2 && player.z < 0.12) {
-      const offset = stride.contact * 0.146
-      const x = player.x + Math.cos(this.yaw) * offset + this.velocityX * 0.29
-      const y = player.y - Math.sin(this.yaw) * offset + this.velocityY * 0.29
-      this.onStep?.(x, y, Math.atan2(this.velocityX, this.velocityY), stride.contact)
-      this.poolFx('smoke', x, y, 0.046, -this.velocityX * 0.38, -this.velocityY * 0.38, 0.44, 0.28, 0.14, STONE)
-      if (sim.timeScale < 1) this.poolFx('ring', x, y, 0.06, 0, 0, 0, 0.28, 0.39, WATER)
-    }
     if (this.dash > 0) {
       const vx = player.x - this.dashOrigin.x,
         vy = player.y - this.dashOrigin.y
@@ -1630,6 +1644,11 @@ export class Actors {
       dual: sim.dualPistols,
       stains: this.effects.blood > 0 ? this.bloodSpots : 0,
     })
+    if (stride.contact && this.dash < 0.2 && player.z < 0.12) {
+      const { x, z: y } = this.plant(stride.contact)
+      this.poolFx('smoke', x, y, 0.046, -this.velocityX * 0.38, -this.velocityY * 0.38, 0.44, 0.28, 0.14, STONE)
+      if (sim.timeScale < 1) this.poolFx('ring', x, y, 0.06, 0, 0, 0, 0.28, 0.39, WATER)
+    }
     this.hero.secondary.visible = sim.dualPistols && !player.blocking
     this.trail.update(this.hero.rig.right, dt, sword && this.strike > 0.36 && this.strike < 0.9)
     if (weapon === 'sun') {
@@ -1950,15 +1969,19 @@ export class Actors {
       const airTime = Math.min(dt, Math.max(0, landed - age + dt))
       // Split the interval at ground contact, so one large frame and several
       // smaller frames integrate the same deceleration and distance.
-      const airDrag = body.pose === 'spin' ? 1.72 : 2.86
+      const airDrag = body.pose === 'spin' ? 1.72 : body.pose === 'slam' || body.pose === 'sweep' ? 1.42 : 2.86
       const air = Math.exp(-airDrag * airTime)
-      const drag = body.pose === 'freeze' ? 2.3 : 5.7
+      const drag = body.friction ?? 5.7
       const friction = Math.exp(-drag * (dt - airTime))
       const stride = (1 - air) / airDrag + (air * (1 - friction)) / drag
       body.x += body.vx * stride
       body.y += body.vy * stride
       body.vx *= air * friction
       body.vy *= air * friction
+      if (age - dt < landed && age >= landed) {
+        body.scarX = body.x
+        body.scarY = body.y
+      }
       this.foes.fallen(body, age, this.effects.blood > 0)
       const size = body.size * Math.max(0, Math.min(1, body.life * 2.6))
       if (age >= landed && age - dt < landed) {
@@ -2009,9 +2032,28 @@ export class Actors {
         Math.hypot(body.x - body.scarX, body.y - body.scarY) < 0.21
       )
         continue
+      const span = Math.hypot(body.x - body.scarX, body.y - body.scarY)
+      const steps = Math.min(13 - body.scars, Math.ceil(span / 0.24))
+      for (let k = 1; k < steps; k++) {
+        const f = k / steps
+        this.poolFx(
+          'stain',
+          body.scarX + (body.x - body.scarX) * f,
+          body.scarY + (body.y - body.scarY) * f,
+          0.032,
+          0,
+          0,
+          0,
+          8.5,
+          (0.35 - body.scars * 0.016) * this.effects.blood,
+          FLESH,
+          true,
+          body.heading,
+        )
+      }
       body.scarX = body.x
       body.scarY = body.y
-      body.scars++
+      body.scars += steps
       this.poolFx(
         'stain',
         body.x,

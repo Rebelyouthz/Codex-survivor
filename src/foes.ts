@@ -1,3 +1,4 @@
+import { reaction, type Fall } from './reaction.ts'
 import * as THREE from 'three'
 import type { CombatEvent, Enemy, EnemyKind, HitZone } from './combat.ts'
 
@@ -21,28 +22,54 @@ export interface FallenActor {
   scarX: number
   scarY: number
   scars: number
-  pose: 'kneel' | 'fall' | 'shock' | 'crush' | 'spin' | 'split' | 'wither' | 'burn' | 'freeze'
+  pose: Fall
+  lift?: number
+  turn?: number
+  friction?: number
 }
 
-// The slide, landing particles and pose use the same contact time, including
-// the extra time a hovering creature takes to reach the ground.
+function delayFor(mode: Fall) {
+  switch (mode) {
+    case 'freeze':
+      return 0.31
+    case 'wither':
+      return 0.58
+    case 'burn':
+      return 0.22
+    case 'kneel':
+      return 0.42
+    case 'shock':
+      return 0.33
+    default:
+      return 0
+  }
+}
+
+function launchSpeed(body: FallenActor) {
+  if (body.pose === 'crush' || body.pose === 'kneel' || body.pose === 'wither') return 0
+  return body.lift ?? (body.pose === 'spin' ? 5.38 : 1.87)
+}
+
+// The slide, landing particles and pose use one contact time. A falling
+// flyer must finish the ballistic arc before its feet can hit the ground.
 export function groundContact(body: FallenActor) {
   const mode = body.pose
-  const delay =
-    mode === 'freeze'
-      ? 0.31
-      : mode === 'wither'
-        ? 0.58
-        : mode === 'burn'
-          ? 0.22
-          : mode === 'kneel'
-            ? 0.42
-            : mode === 'shock'
-              ? 0.33
-              : 0
-  const duration = mode === 'spin' ? 0.61 : mode === 'crush' ? 0.21 : mode === 'split' ? 0.36 : 0.44
-  const jolt = mode === 'crush' || mode === 'kneel' || mode === 'wither' ? 0 : mode === 'spin' ? 5.38 : 1.87
-  return Math.max(delay + duration, (jolt + Math.sqrt(jolt * jolt + 36 * Math.max(0, body.z))) / 18)
+  const duration =
+    mode === 'spin'
+      ? 0.61
+      : mode === 'crush'
+        ? 0.21
+        : mode === 'split'
+          ? 0.36
+          : mode === 'slam'
+            ? 0.31
+            : mode === 'sweep'
+              ? 0.28
+              : mode === 'snap'
+                ? 0.37
+                : 0.44
+  const jolt = launchSpeed(body)
+  return Math.max(delayFor(mode) + duration, (jolt + Math.sqrt(jolt * jolt + 36 * Math.max(0, body.z))) / 18)
 }
 export function foeSize(enemy: Enemy) {
   return Math.max(0.67, enemy.radius * (enemy.kind === 'boss' ? 1.78 : 1.91))
@@ -554,6 +581,9 @@ class Pose {
   twist = 0
   roll = 0
   nod = 0
+  advance = 1
+  lateral = 0
+  reach = 0
   phase = 0
   stride = 0
   windup = 0
@@ -579,6 +609,12 @@ class Motion {
   dx = 0
   dy = 0
   force = 0
+  recovery = 0.3
+  torque = 0
+  cut = false
+  angle = 0
+  advance = 1
+  lateral = 0
   zone: HitZone = 'core'
   pose = new Pose()
   chest = new THREE.Matrix4()
@@ -685,24 +721,33 @@ export class Foes {
     const length = Math.hypot(event.dx, event.dy) || 1
     m.dx = event.dx / length
     m.dy = event.dy / length
+    const profile = reaction(event)
+    const recent = m.generation === event.targetGeneration && m.impact < 0.11
+    const carry = recent ? m.force * 0.33 * (1 - m.impact / 0.11) : 0
     m.impact = 0
-    const weight =
-      event.powerId === 'meteor'
-        ? 1.6
-        : event.weapon === 'shotgun'
-          ? 1.42
-          : event.weapon === 'smg'
-            ? 0.85
-            : event.weapon === 'prism'
-              ? 1.3
-              : 1
-    m.force = clamp((0.73 + event.power * 0.011) * weight, 0.66, 1.62)
+    m.recovery = profile.recovery
+    m.cut =
+      !event.powerId &&
+      (event.weapon === 'katana' || event.weapon === 'sun') &&
+      event.source !== 'level' &&
+      event.source !== 'counter'
+    const edge = (event.x - m.x) * m.dy - (event.y - m.y) * m.dx
+    m.torque = event.eccentricity ?? clamp(edge * 2.4, -1, 1)
+    if (m.cut) m.torque = (event.source === 'launch' ? -1 : 1) * (event.zone === 'arm' ? -1 : 1)
+    m.force = clamp((0.79 + event.power * 0.01) * profile.force + carry, 0.48, 1.77)
   }
 
   capture(body: FallenActor, event: CombatEvent) {
     const m = event.targetId === undefined ? undefined : this.motion[event.targetId]
     const pose = this.captured.get(body) ?? new Pose()
     Object.assign(pose, m && m.generation === event.targetGeneration ? m.pose : rest)
+    if (m && m.generation === event.targetGeneration) {
+      body.facing = m.angle
+      if (body.missing === 'arm' || body.missing === 'leg') {
+        const side = Math.cos(m.angle) * event.dy - Math.sin(m.angle) * event.dx
+        pose.side = Math.sign(side * (event.eccentricity ?? 0)) || pose.side
+      }
+    }
     this.captured.set(body, pose)
   }
 
@@ -719,6 +764,9 @@ export class Foes {
     if (m.generation !== enemy.generation) {
       m.generation = enemy.generation
       m.elapsed = elapsed
+      m.angle = heading
+      m.advance = 1
+      m.lateral = 0
       m.x = enemy.x
       m.y = enemy.y
       if (m.hitGeneration !== enemy.generation) m.impact = 1
@@ -730,10 +778,21 @@ export class Foes {
     }
     // Measure strides at simulation frequency. A second render of one tick on a
     // 120 Hz display must not be interpreted as the creature standing still.
+    const delta = heading - m.angle
+    m.angle += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * (heavy ? 12 : 19)))
+    if (!ram || (!enemy.chargeTime && !enemy.telegraph)) heading = m.angle
     const sample = elapsed - m.elapsed
     if (dt > 0 && sample > 0) {
       m.elapsed = elapsed
-      const distance = Math.hypot(m.x - enemy.x, m.y - enemy.y) / size
+      const dx = enemy.x - m.x,
+        dy = enemy.y - m.y
+      const length = Math.hypot(dx, dy)
+      const distance = length / size
+      if (length > 0.001 && m.impact > 0.14) {
+        const rate = 1 - Math.exp(-sample * 15)
+        m.advance = mix(m.advance, (dx * Math.sin(heading) + dy * Math.cos(heading)) / length, rate)
+        m.lateral = mix(m.lateral, (dx * Math.cos(heading) - dy * Math.sin(heading)) / length, rate)
+      }
       const moving = !hovering && !enemy.telegraph && enemy.z < 0.06
       // A planted foot covers 0.69 model units during half a cycle.
       if (moving) p.phase = (p.phase + Math.min(sample * (ram ? 5 : 3), distance / 1.38)) % 1
@@ -765,12 +824,17 @@ export class Foes {
     const twitch = zapped ? Math.sin(elapsed * 58 + seed) : 0
     const air = hovering ? 0 : Math.min(1, enemy.z * 3)
     const limp = heavy || hovering ? 0 : 1 - smooth(enemy.health / Math.max(1, enemy.maxHealth), 0.08, 0.46)
-    const flinch = m.force * (heavy ? 0.62 : 1) * (1 - smooth(m.impact, 0.052, 0.32))
+    const recovery = m.impact / m.recovery
+    const flinch = m.force * (heavy ? 0.62 : 1) * (1 - smooth(recovery, 0.15, 1))
     const snap = flinch * (0.38 + 0.62 * smooth(m.impact, 0, 0.06))
     const forward = m.dx * Math.sin(heading) + m.dy * Math.cos(heading)
     const across = m.dx * Math.cos(heading) - m.dy * Math.sin(heading)
     const lead = p.side
-    const recover = Math.sin(m.impact * 19) * (1 - smooth(m.impact, 0.18, 0.4))
+    const recover = Math.sin(recovery * 5.8) * (1 - smooth(recovery, 0.43, 1.15))
+    p.advance = m.advance
+    p.lateral = m.lateral
+    const whip = m.force * (heavy ? 0.44 : 1) * m.torque * recover
+    p.reach = (m.zone === 'arm' ? 0.54 : 0.21) * whip
     p.stagger = snap + limp * 0.22
     p.buckle = (m.zone === 'leg' ? snap : 0) + limp * (0.16 + 0.1 * walk)
     p.spread = air * 0.43 + snap * 0.51
@@ -813,6 +877,9 @@ export class Foes {
       p.pitch *= 0.63
       p.turn = elapsed * 1.64 + seed + p.windup * 1.33
     }
+    p.twist += whip * (m.cut ? 0.81 : 0.4)
+    p.roll -= 0.18 * m.lateral * p.stride + whip * 0.16
+    p.nod += whip * 0.26
     // Wounded creatures drag their weight over the supporting leg.
     p.pitch += limp * (0.25 + 0.06 * breath)
     p.roll += lead * limp * (0.13 + 0.06 * step)
@@ -845,7 +912,10 @@ export class Foes {
     const withering = variant === 'wither'
     const kneel = variant === 'kneel' || withering
     const split = variant === 'split' && blood
-    const delay = frozen ? 0.31 : withering ? 0.58 : burning ? 0.22 : kneel ? 0.42 : shock ? 0.33 : 0
+    const slam = variant === 'slam'
+    const sweep = variant === 'sweep'
+    const snap = variant === 'snap'
+    const delay = delayFor(variant)
     const land = groundContact(body)
     const fold = smooth(age, 0, 0.19)
     const t = clamp((age - delay) / (land - delay), 0, 1)
@@ -854,13 +924,20 @@ export class Foes {
     const tremor = shock ? Math.sin(age * 88) * (1 - drop) : 0
     const settle = Math.max(0, age - land)
     const bounce = (crush ? 0.25 : spin ? 1.32 : 1) * Math.max(0, settle * (2.33 - settle * 13))
-    const jolt = crush ? 0 : spin ? 5.38 : kneel ? 0 : 1.87
+    const jolt = launchSpeed(body)
     const height = Math.max(0, body.z + age * (jolt - 9 * age))
     const size = body.size * Math.min(1, body.life * 2.6)
-    const rotation = spin ? side * 5.64 * (1 - (1 - Math.min(1, age / land)) ** 2) : side * drop * 0.34
-    const direction = kneel || crush ? facing : body.heading + (shock ? side * 1.18 : 0)
+    const rotation = (body.turn ?? side * (spin ? 5.64 : 0.34)) * (1 - (1 - Math.min(1, age / land)) ** 2)
+    const direction = sweep
+      ? body.heading + Math.PI
+      : kneel || crush
+        ? facing
+        : body.heading + (shock ? side * 1.18 : 0)
     const tilt = drop * 1.54 - bounce * 1.55 + recoil * (spin ? 0.45 : 0.12)
 
+    p.advance = start.advance
+    p.lateral = start.lateral
+    p.reach = start.reach * (1 - fold)
     p.side = start.side
     p.phase = start.phase
     p.hip = mix(start.hip, kneel ? 0.4 : crush ? 0.47 : 0.71, fold)
@@ -878,7 +955,22 @@ export class Foes {
     p.turn = start.turn + side * 0.83 * fold
     p.trailing = mix(start.trailing, 0.17 + 0.62 * recoil, fold)
 
-    if (frozen) {
+    if (slam) {
+      // The torso is driven first, with arms and legs trailing its momentum.
+      p.pitch -= recoil * 0.46
+      p.spread += recoil * 0.42
+      p.buckle += smooth(age, 0.06, 0.19) * (1 - drop) * 0.76
+      p.nod += recoil * 0.66
+    } else if (sweep) {
+      p.buckle += 0.98 * recoil
+      p.hip -= 0.19 * recoil
+      p.roll += side * recoil * 0.47
+      p.pitch += 0.83 * recoil
+    } else if (snap) {
+      p.nod -= 0.84 * recoil
+      p.roll -= side * 0.57 * recoil
+      p.spread *= 0.62
+    } else if (frozen) {
       p.spread = 0.32
       p.stride = start.stride * 0.66
       p.nod = -0.12
@@ -1035,7 +1127,7 @@ export class Foes {
         const swing = Math.max(0, (half - 0.5) * 2)
         const lift = Math.sin(swing * Math.PI)
         const reach = half < 0.5 ? 1 - 4 * half : 2 * smooth(swing, 0, 1) - 1
-        const step = reach * p.stride * 0.345 + (lead ? 1 : -1) * (0.061 + p.strike * 0.19)
+        const step = reach * p.stride * p.advance * 0.345 + (lead ? 1 : -1) * (0.061 + p.strike * 0.19)
         const ankle = p.hip - 0.085 - p.stride * lift * 0.179
         // Equal-length thigh and calf. Solve both angles for the planted ankle.
         const bend = Math.acos(clamp(Math.hypot(ankle, step) / 0.84, 0.02, 1))
@@ -1048,7 +1140,7 @@ export class Foes {
           0,
           hip + p.buckle * (lead ? 0.24 : -0.16),
           0,
-          side * (0.061 + p.spread * (lead ? 0.55 : 0.22)),
+          side * (0.061 + p.spread * (lead ? 0.55 : 0.22)) + p.lateral * p.stride * reach * 0.31,
         )
         if (!motion) this.support(this.upper, 0.42, 0.106)
         this.draw(models.thigh, this.upper, heavy ? 1.34 : 1)
@@ -1074,7 +1166,7 @@ export class Foes {
         0,
         swing,
         -side * p.strike * 0.24,
-        side * open,
+        side * open + p.reach,
       )
       if (!motion) this.support(this.upper, 0.36, 0.123)
       motion?.arms[i].copy(this.upper)

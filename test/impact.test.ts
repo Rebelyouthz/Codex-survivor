@@ -182,3 +182,54 @@ test('electric kills retain bounded geometry, stop replaying and clear on a new 
   })
   actors.dispose()
 })
+
+test('a penetrating shot leaves both points attached, then releases both on pool reuse', () => {
+  const { scene, sim, actors, enemy, hit } = setupHit()
+  Object.assign(hit, { weapon: 'rifle', exitX: 2.3, exitY: 0, exitZ: 0.9 })
+  actors.sync(sim, frame)
+  const marks = batch(scene, 'Contact marks')
+  assert.equal(marks.count, 4)
+  const far = new THREE.Matrix4()
+  marks.getMatrixAt(2, far)
+  assert.ok(far.elements[12] > position(marks).x)
+  enemy.generation++
+  actors.sync(sim, frame)
+  assert.equal(marks.count, 0)
+  actors.dispose()
+})
+
+test('a close shotgun blast slides farther than a distant blast, without frame-dependent drag', () => {
+  function travel(distance: number, fps: number) {
+    const { sim, actors, enemy, hit } = setupHit()
+    hit.weapon = 'shotgun'
+    enemy.active = false
+    sim.events.push({ ...hit, type: 'kill', x: distance, z: 0.7 })
+    for (let i = 0; i < fps; i++) actors.sync(sim, 1 / fps)
+    const body = actors['fallen'][0]
+    assert.equal(body.pose, 'slam')
+    assert.ok(body.scars > 0 && body.scars <= 13)
+    actors.dispose()
+    return body.x - distance
+  }
+  assert.ok(travel(2, 60) > travel(9, 60) * 1.8)
+  assert.ok(Math.abs(travel(2, 30) - travel(2, 120)) < 1e-5)
+})
+
+test('powers and level pulses keep their own impulse regardless of the weapon in hand', async () => {
+  const { reaction, fallStyle } = await import('../src/reaction.ts')
+  const { hit, actors } = setupHit()
+  for (const weapon of ['shotgun', 'katana', 'prism'] as const) {
+    const pulse = { ...hit, weapon, source: 'level' }
+    assert.equal(fallStyle(pulse, true, 0), 'slam')
+    assert.equal(reaction(pulse).velocity, 9.1)
+    assert.equal(fallStyle({ ...hit, weapon, powerId: 'meteor' }, true, 0), 'crush')
+    assert.equal(fallStyle({ ...hit, weapon, powerId: 'meteor', zone: 'leg' }, true, 0), 'spin')
+    assert.ok(reaction({ ...hit, weapon, powerId: 'rift' }).velocity < 0)
+  }
+  assert.equal(fallStyle({ ...hit, weapon: 'smg' }, true, 0), 'kneel')
+  assert.equal(fallStyle({ ...hit, weapon: 'rifle', zone: 'head' }, true, 0), 'snap')
+  assert.equal(fallStyle({ ...hit, weapon: 'rifle', zone: 'leg' }, true, 0), 'sweep')
+  assert.equal(fallStyle({ ...hit, weapon: 'katana' }, true, 0), 'split')
+  assert.equal(fallStyle({ ...hit, weapon: 'katana', element: 'electric' }, true, 0), 'shock')
+  actors.dispose()
+})

@@ -29,7 +29,7 @@ const RESOURCES: Record<Resource, string> = {
   stone: 'Stone',
   ore: 'Ore',
   scrap: 'Scrap',
-  essence: 'Essens',
+  essence: 'Essence',
 }
 
 const BUILDING_DESCRIPTION: Record<Building, string> = {
@@ -619,7 +619,7 @@ export class HideoutPanel {
           Math.round(boost.damage * 100) +
           ' % damage and +' +
           boost.speed.toLocaleString('en-US') +
-          ' fart.',
+          ' speed.',
         'bag',
       ).view,
     )
@@ -1161,7 +1161,7 @@ export class HideoutPanel {
           amount +
           ' of ' +
           ((ITEMS[selected.kind].mods?.length ?? 0) + 1) +
-          ' platser</span></header><canvas aria-label="Rotate item"></canvas><div><button data-magnify=".8" aria-label="Zoom out">−</button><small>Drag to Rotate</small><button data-magnify="1.25" aria-label="Zoom in">+</button></div>'
+          ' slots</span></header><canvas aria-label="Rotate item"></canvas><div><button data-magnify=".8" aria-label="Zoom out">−</button><small>Drag to Rotate</small><button data-magnify="1.25" aria-label="Zoom in">+</button></div>'
         const stat = weaponBonuses(items, selected)
         const spec = WEAPON_SPECS[weapons[selected.kind]]
         const values = [

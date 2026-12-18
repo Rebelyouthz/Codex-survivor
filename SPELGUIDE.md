@@ -16,6 +16,8 @@ You promised to be gone for nine minutes. Follow Sera's signal beneath Stoneheng
 
 A dash at the moment of impact triggers Timebreak. Time slows, you gain two special charge, and the next attack counters. Hold a damage chain to raise the score multiplier to ×12.
 
+On a phone, tap the backpack or pause button to review your objective, carried weapons, automatic powers and supplies. A nearby interaction temporarily takes the place of the objective. Special charge is shown below your weapon and ammo.
+
 ## Campaign and the Hideout
 
 The campaign has three maps with three sectors each. The objective panel shows how to charge the stone, break the marked vein, open passages and activate the time relay. Track the purple Echo Shard in each map's second sector to unlock the secret ending.

@@ -7,6 +7,7 @@ import { campGoal, FieldWork, deposits, costText, isResource, type FieldNode } f
 import { FieldView } from './fieldView'
 import { glyph } from './icons'
 import * as THREE from 'three'
+import { reaction } from './reaction.ts'
 import { Actors } from './actors'
 import { CombatSim, SPECIALS, type SurvivorPowerId, type WeaponId } from './combat'
 import { GameInput } from './input'
@@ -29,6 +30,7 @@ import './expedition.css'
 import './rewards.css'
 import './journey.css'
 import './atlas.css'
+import './viewport.css'
 import { revealRewards, lootIcon, type Reward } from './rewards'
 import { scenes, chapterKey, canReturn, endingOptions, introSteps, rewardsSince } from './story'
 
@@ -46,6 +48,7 @@ const camp = element('camp')
 const modal = element('modal')
 const modalContent = element('modal-content')
 const notice = element('notification')
+element('pack-button').innerHTML = lootIcon('bag')
 const panel = element('hideout-panel')
 const compactGraphics = matchMedia('(any-pointer: coarse)').matches
 const audio = new GameSound()
@@ -260,6 +263,8 @@ function showModal(kind: string, content: string, wide = false): void {
   audio.stopVoice()
   if (modal.hidden) modalFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
   modalKind = kind
+  modalContent.dataset.view = kind
+  modalContent.scrollTop = 0
   controller.setEnabled(false)
   modalContent.classList.toggle('story-box', kind === 'story')
   modalContent.classList.toggle('trader-box', kind === 'trader')
@@ -267,7 +272,9 @@ function showModal(kind: string, content: string, wide = false): void {
   modalContent.classList.toggle('reward-modal', kind === 'cards')
   modalContent.innerHTML = content
   modal.hidden = false
-  modalContent.querySelector<HTMLElement>('button, input')?.focus()
+  modal.scrollTop = 0
+  const first = kind === 'pause' ? '[data-action="close"]' : 'button, input'
+  modalContent.querySelector<HTMLElement>(first)?.focus({ preventScroll: true })
 }
 
 function closeModal(): void {
@@ -1205,6 +1212,7 @@ function showPause(background = false): void {
     `
     <span class="kicker">EXPEDITION PAUSED</span>
     <h2 id="modal-heading">Paused</h2>
+    <div class="field-report"></div>
     ${background ? '<p>The expedition paused when the game went into the background.</p>' : ''}
     <div class="modal-actions">
       <button class="secondary" data-action="controls">Controls</button>
@@ -1215,12 +1223,68 @@ function showPause(background = false): void {
     </div>
   `,
   )
+  const report = modalContent.querySelector<HTMLElement>('.field-report')!
+  const objective = document.createElement('section')
+  objective.className = 'report-goal'
+  for (const id of ['objective-kind', 'objective', 'objective-guide']) {
+    const node = document.createElement(id === 'objective' ? 'b' : 'small')
+    node.textContent = element(id).textContent
+    objective.append(node)
+  }
+  report.append(objective)
+  if (sim) {
+    for (const [id, title] of [
+      ['loadout', 'Loadout'],
+      ['power-hud', 'Active powers'],
+      ['field-stock', 'Supplies'],
+    ]) {
+      const row = document.createElement('section')
+      const heading = document.createElement('small')
+      heading.textContent = title
+      row.append(heading)
+      for (const child of element(id).children) {
+        if (child.classList.contains('stock-bag')) continue
+        const tag = document.createElement('span')
+        const icon = child.querySelector('svg')
+        if (icon) tag.append(icon.cloneNode(true))
+        const name = child.getAttribute('title') ?? ''
+        tag.append(id === 'field-stock' ? child.textContent!.trim() + ' ' + name : name)
+        if (child.classList.contains('active')) tag.className = 'equipped'
+        row.append(tag)
+      }
+      if (row.children.length > 1) report.append(row)
+    }
+  }
 }
 
 function showControls(): void {
+  const gestures = [
+    ['stride', 'Move & dash', 'Left stick. Flick well past the rim to dash.', 'WASD · Space'],
+    ['pistol', 'Aim & attack', 'Push the right stick toward your target.', 'Mouse · Click'],
+    ['block', 'Block & parry', 'Hold the shield and aim. Block just before impact to parry.', 'Q'],
+    ['katana', 'Special', 'Tap the weapon icon or flick farther past the right rim with Special Swipe enabled.', 'F'],
+    [
+      'swap',
+      'Switch weapons',
+      'Tap the circular arrows to cycle. Empty weapons reload automatically.',
+      '1 · R to reload',
+    ],
+    ['interact', 'Interact', 'Hold the hand near a resource, building or objective.', 'Hold E'],
+  ]
   showModal(
     'controls',
-    '<span class="kicker">CONTROLS</span><h2 id="modal-heading">Controls</h2><dl><dt><kbd>WASD</kbd></dt><dd>Movement</dd><dt><kbd>MOUSE</kbd></dt><dd>Aim and attack</dd><dt><kbd>SPACE</kbd></dt><dd>Dash</dd><dt><kbd>Q</kbd></dt><dd>Block. Time the input to parry.</dd><dt><kbd>F</kbd></dt><dd>Special or finisher</dd><dt><kbd>1</kbd> <kbd>R</kbd></dt><dd>Swap weapon / reload</dd><dt><kbd>E</kbd></dt><dd>Hold at a target to interact</dd></dl><p>Use the left stick to move and the right stick to aim and fire. Flick the left stick well past its rim to dash. If Special Swipe is enabled, flick the right stick even farther to trigger a special. Dodge an incoming hit as the dash begins to trigger Timebreak. Time slows and your next regular attack becomes a counter. Hold the shield and aim toward the threat. Tap the weapon icon for a charged special. The arrows swap weapons. Hold Interact at a resource or building site to work. Powers from your cards activate automatically.</p><div class="modal-actions"><button class="primary" data-action="back">Back</button></div>',
+    `
+    <span class="kicker">FIELD MANUAL</span>
+    <h2 id="modal-heading">Controls</h2>
+    <div class="gesture-list">${gestures
+      .map(
+        ([icon, action, touch, key]) =>
+          `<section>${glyph(icon)}<div><b>${action}</b><kbd>${key}</kbd><p>${touch}</p></div></section>`,
+      )
+      .join('')}</div>
+    <div class="modal-actions"><p>Dash as a hit lands to trigger Timebreak. Your next attack counters.</p><button class="primary" data-action="back">Back</button></div>
+  `,
+    true,
   )
   audio.voice('Narrator', narration.controls)
 }
@@ -1519,11 +1583,21 @@ let canvasHeight = 0
 function resize(): void {
   resizeFrame = 0
   const { clientWidth: width, clientHeight: height } = game
-  // Safari can report a zero-sized layout during rotation and toolbar transitions.
-  if (!width || !height || (width === canvasWidth && height === canvasHeight)) return
+  // The display area and the drawing buffer have different pixel densities.
+  // Never reuse a pre-rotation canvas while the toolbar is resizing the page.
+  if (!width || !height) return
+  const canvas = renderer.domElement
+  const ratio = renderer.getPixelRatio()
+  if (
+    width === canvasWidth &&
+    height === canvasHeight &&
+    canvas.width === Math.floor(width * ratio) &&
+    canvas.height === Math.floor(height * ratio)
+  )
+    return
   canvasWidth = width
   canvasHeight = height
-  renderer.setSize(width, height, false)
+  renderer.setDrawingBufferSize(width, height, ratio)
   camera.aspect = width / height
   camera.updateProjectionMatrix()
 }
@@ -1547,10 +1621,19 @@ renderer.domElement.addEventListener('webglcontextrestored', () => {
 document.addEventListener('visibilitychange', () => {
   accumulator = 0
   if (document.hidden) audio.suspend()
-  else audio.resume()
+  else {
+    audio.resume()
+    restoreView()
+  }
   if (document.hidden && !claiming && !modalKind && !panelOpen && screen !== 'menu') showPause(true)
 })
 
+function restoreView() {
+  canvasWidth = canvasHeight = 0
+  scheduleResize()
+}
+window.addEventListener('pageshow', restoreView)
+window.addEventListener('orientationchange', restoreView)
 window.addEventListener('resize', scheduleResize)
 window.visualViewport?.addEventListener('resize', scheduleResize)
 new ResizeObserver(scheduleResize).observe(game)
@@ -1649,8 +1732,8 @@ function updateField(p: Location, dt: number, interact: boolean) {
             playScene(chapterKey(sim.stage, 'shard'), () => {
               closeModal()
               rewardScreen('A note for the Anchor', [
-                { key: 'essence', label: 'Essens', amount: d.amount, rarity: 'Epic' },
-                { key: 'fragments', label: 'Memory ' + sim!.stage + ' av 3', amount: 1, rarity: 'Legendary' },
+                { key: 'essence', label: 'Essence', amount: d.amount, rarity: 'Epic' },
+                { key: 'fragments', label: 'Memory ' + sim!.stage + ' of 3', amount: 1, rarity: 'Legendary' },
               ])
             })
           }
@@ -1728,7 +1811,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
     }
   } else if (aim) {
     changeText('work-title', aim.label)
-    changeText('work-info', hold + (aim.kind === 'ore' ? ' · Hacka' : ' · Aktivera'))
+    changeText('work-info', hold + (aim.kind === 'ore' ? ' · Mine' : ' · Activate'))
     bar.hidden = false
     setProgress('work-progress', aim.progress, aim.target)
   }
@@ -1779,9 +1862,9 @@ function pointToGoal(p: Location) {
   if (marker.hidden || !t) return
   const angle = Math.atan2(t.x - p.x, (p.y - t.y) * 0.87)
   projected.set(p.x, 0.82, p.y).project(camera)
-  const radius = Math.min(93, innerHeight * 0.151, innerWidth * 0.22)
-  marker.style.left = ((1 + projected.x) * innerWidth) / 2 + Math.sin(angle) * radius + 'px'
-  marker.style.top = ((1 - projected.y) * innerHeight) / 2 - Math.cos(angle) * radius + 'px'
+  const radius = Math.min(84, canvasHeight * 0.128, canvasWidth * 0.2)
+  marker.style.left = ((1 + projected.x) * canvasWidth) / 2 + Math.sin(angle) * radius + 'px'
+  marker.style.top = ((1 - projected.y) * canvasHeight) / 2 - Math.cos(angle) * radius + 'px'
   marker.style.setProperty('--bearing', angle + 'rad')
 }
 function toolPose(p: Location) {
@@ -1915,7 +1998,8 @@ function exploreIntro(delta: number, now: number) {
       })
     }
   }
-  if (!pursuit) actors.explore(p.x, p.y, now / 1000, cmd.moveX, cmd.moveY, introStep >= 2)
+  if (!pursuit)
+    actors.explore(p.x, p.y, now / 1000, (cmd.moveX * introSpeed) / 5.6, (cmd.moveY * introSpeed) / 5.6, introStep >= 2)
   view.set(p.x, 0, p.y + (chase ? 1.15 : step.target === 'stone' ? -0.96 : -1.15))
 }
 
@@ -2016,12 +2100,13 @@ function frame(now: number): void {
             (event.type === 'parry' || event.type === 'kill' || (event.type === 'hit' && event.zone === 'head')) &&
             impactDelay <= 0
           ) {
-            impactFreeze =
-              event.type === 'parry' ? 0.062 : event.type === 'kill' && event.weapon === 'katana' ? 0.046 : 0.026
+            const force = reaction(event).force
+            const blade = event.weapon === 'katana' && !event.powerId && event.source === 'katana'
+            impactFreeze = event.type === 'parry' ? 0.062 : blade ? 0.046 : 0.024 * force
             impactDelay = 0.135
             if (settings.shake) {
-              kick = event.type === 'hit' ? 0.075 : 0.22
-              shake = Math.max(shake, event.type === 'kill' ? 0.115 : 0.052)
+              kick = (event.type === 'hit' ? 0.075 : 0.19) * force
+              shake = Math.max(shake, (event.type === 'kill' ? 0.105 : 0.052) * force)
             }
           }
           if (event.message === 'Last Breath') toast('Last Breath · protected for two seconds')
@@ -2103,10 +2188,10 @@ function frame(now: number): void {
   focus.lerp(view, 1 - Math.exp(-delta * 10))
   shake *= Math.pow(0.0016, delta)
   kick *= Math.exp(-delta * 11)
-  const portrait = camera.aspect < 0.8
+  const portrait = 1 - THREE.MathUtils.smoothstep(camera.aspect, 0.49, 1.03)
   const clearing = screen === 'intro' && introStep === 2 ? THREE.MathUtils.smoothstep(21 - hero.y, 0, 10) : 0
   const far = screen === 'run' || (sim?.perimeter && !sim.inCamp)
-  const zoom = (far ? (portrait ? 16.9 : 12.45) : portrait ? 12.4 : 9.1) + clearing * 3.0 - kick
+  const zoom = (far ? 12.45 + portrait * 4.45 : 9.1 + portrait * 3.3) + clearing * 3.0 - kick
   const focusTime = sim?.timeScale === 0.46 && settings.shake && !matchMedia('(prefers-reduced-motion: reduce)').matches
   recoilCamera.multiplyScalar(Math.exp(-delta * 15))
   const easedZoom = THREE.MathUtils.damp(camera.position.y || zoom, zoom - (focusTime ? 0.84 : 0), 10, delta)
@@ -2130,6 +2215,11 @@ function frame(now: number): void {
       if (settings.shake) shake = 0.21
     })
   if (panelOpen) inspection.render(renderer, now)
+  // Three floors the buffer size but rounds viewport coordinates.
+  // Derive the world viewport from the actual canvas, even at fractional
+  // resolution after a rotation, forge preview or adaptive quality change.
+  const scale = renderer.getPixelRatio()
+  renderer.setViewport(0, 0, renderer.domElement.width / scale, renderer.domElement.height / scale)
   renderer.render(scene, camera)
 }
 

@@ -135,6 +135,7 @@ export class GameInput {
   private hasTouch = false
   private mouse: Vector | null = null
   private mouseButtons = 0
+  private holdAimUntil = 0
   private lastAim: Vector = { x: 0, y: -1 }
   private aimMode: AimMode = 'mouse'
   private dashIntent: DashIntent | null = null
@@ -196,6 +197,7 @@ export class GameInput {
   }
 
   clear(): void {
+    this.holdAimUntil = 0
     this.keys.clear()
     this.actions.clear()
     this.mouseButtons = 0
@@ -256,6 +258,19 @@ export class GameInput {
       this.actions.add(action)
       if (dash) dashIntent = dash
       if (special) specialIntent = special
+    }
+    // Give the thumb time to move from the aim stick to a special or
+    // block. Otherwise face the travel direction when exploring one-handed.
+    if (touchAiming) this.holdAimUntil = performance.now() + 260
+    else if (
+      this.moveStick.pointerId !== null &&
+      !touchBlock &&
+      !this.actions.has('special') &&
+      !pad.attack &&
+      performance.now() >= this.holdAimUntil &&
+      Math.hypot(movement.x, movement.y) > 0.1
+    ) {
+      this.lastAim = movement
     }
     const frame = {
       moveX: movement.x,

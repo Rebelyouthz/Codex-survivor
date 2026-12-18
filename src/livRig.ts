@@ -6,6 +6,10 @@ export interface LivPose {
   /** One full running cycle, in radians. Movement direction is local to root. */
   gait?: number
   move?: number
+  halfStance?: number
+  reach?: number
+  bank?: number
+  drive?: number
   strafe?: number
   forward?: number
   turn?: number
@@ -897,6 +901,10 @@ export class LivRig {
     this.pose({ time: 0 })
   }
 
+  footPosition(side: number, out: THREE.Vector3) {
+    return this.sides[side < 0 ? 0 : 1].foot.getWorldPosition(out)
+  }
+
   dispose() {
     this.body.skeleton.dispose()
     this.body.geometry.dispose()
@@ -951,7 +959,11 @@ export class LivRig {
     const run = move * (1 - 0.78 * dash)
     const stop = params.brake ?? 0
     const stride = sin(gait) * run
-    const bob = run * (0.03 * cos(gait * 2 + 0.4) - 0.051)
+    const bank = params.bank ?? 0
+    const acceleration = params.drive ?? 0
+    const push = 0.5 - 0.5 * cos(gait * 2 - 0.28)
+    const bob = run * (0.079 * push - 0.088)
+    const transfer = run * cos(gait - 0.24)
     const side = params.facingRight ? 1 : -1
     const t = 1 - strike
     const swing = smoothstep(t, 0, 0.16) * (1 - smoothstep(t, 0.63, 1))
@@ -964,7 +976,14 @@ export class LivRig {
     const windup = smoothstep(work, 0, 0.36) * (1 - smoothstep(work, 0.46, 0.74))
     const stroke = smoothstep(work, 0.47, 0.76) * (1 - smoothstep(work, 0.8, 1))
     const lean =
-      -heave * 0.43 - stop * 0.085 + 0.18 * run * forward + 0.51 * dash + stroke * 0.43 - windup * 0.11 + 0.16 * thrust
+      -heave * 0.43 -
+      stop * 0.085 +
+      0.18 * run * forward +
+      0.16 * acceleration +
+      dash * (0.31 + 0.2 * forward) +
+      stroke * 0.43 -
+      windup * 0.11 +
+      0.16 * thrust
     const twist = arc * swing * 0.39
     const drop =
       stop * 0.058 +
@@ -975,11 +994,15 @@ export class LivRig {
       0.09 * thrust +
       0.084 * stroke
 
-    hips.position.set(sway * 0.012 - cos(gait) * run * 0.024, 0.965 + bob - drop, -0.035 * guard)
+    hips.position.set(
+      sway * 0.012 - transfer * 0.042 - 0.036 * bank + 0.031 * side * swing,
+      0.965 + bob - drop,
+      -0.035 * guard - 0.037 * acceleration + 0.068 * thrust,
+    )
     hips.rotation.set(
       0.018 + lean * 0.23,
       -0.19 * stride * forward + strafe * run * 0.55 + twist * 0.44 - 0.36 * turn,
-      0.047 * run * cos(gait) - 0.027 * sway,
+      0.069 * transfer - 0.027 * sway,
       'YXZ',
     )
     relative(chest.position, hips, 0, 0.105 + breath * 0.006, 0)
@@ -993,13 +1016,19 @@ export class LivRig {
         0.13 * hit +
         0.24 * windup -
         0.19 * stroke,
-      0.03 * sway - 0.053 * run * cos(gait) - 0.21 * strafe * run + 0.29 * hit - 0.07 * swing * side,
+      0.03 * sway -
+        0.055 * transfer -
+        0.155 * strafe * run -
+        bank * 0.21 -
+        dash * strafe * 0.36 +
+        0.29 * hit -
+        0.07 * swing * side,
       'YXZ',
     )
     relative(head.position, chest, 0, 0.631, 0.031)
     head.rotation.set(
       -0.027 + 0.13 * lean + 0.17 * loading + 0.32 * stroke + 0.022 * breath,
-      turn * 0.36 + twist * 0.26 + 0.079 * sway - loading * 0.13,
+      turn * 0.48 + twist * 0.26 + 0.079 * sway - loading * 0.13,
       hit * 0.24 + 0.036 * sway - 0.09 * run * strafe,
       'YXZ',
     )
@@ -1014,24 +1043,25 @@ export class LivRig {
     for (const { foot, s, hip, shin } of this.sides) {
       // The supporting foot stays flat. The other rolls off its toe and
       // folds up behind the knee before reaching for the next contact.
-      const lift = Math.max(0, s * cos(gait))
-      const recovery = lift * lift * run
-      // The planted half travels at constant speed relative to the hips.
-      // Ease into the recovery arc above the ground.
-      const plantPhase = (2 * Math.asin(Math.max(-1, Math.min(1, s * sin(gait))))) / PI
-      const step = lift > 0 ? s * stride : plantPhase * run
+      const half = params.halfStance ?? PI / 2
+      const phase = THREE.MathUtils.euclideanModulo(gait + (s > 0 ? PI : 0) + half, 2 * PI)
+      const flight = clamp((phase - 2 * half) / (2 * PI - 2 * half), 0, 1)
+      const step = phase <= 2 * half ? 1 - phase / half : 2 * smoothstep(flight, 0, 1) - 1
+      const recovery = sin(PI * flight) ** 2 * run
+      const toe = sin(PI * smoothstep(flight, 0, 0.73)) * run
       const plant = (1 - run) * (0.086 - guard * 0.22)
-      const reach = 0.395 * step - 0.114 * recovery + dash * s * 0.37
+      const sweep = (params.reach ?? 0.395 * run) * (1 - dash) * step
+      const reach = sweep - 0.105 * toe + dash * s * 0.37
       const across = s * (0.149 + 0.039 * guard + 0.04 * run * Math.abs(strafe))
       foot.position.set(
-        across + strafe * (0.227 * step + s * 0.24 * dash),
-        0.1 + (0.209 - 0.053 * step) * recovery + dash * (s < 0 ? 0.125 : 0.013),
-        forward * reach + s * plant - 0.11 * s * Math.abs(strafe) * run,
+        across + strafe * (sweep + s * 0.24 * dash),
+        0.1 + (0.108 + 0.079 * move) * recovery + 0.077 * toe + dash * (s < 0 ? 0.125 : 0.013),
+        forward * reach + s * plant - 0.11 * s * Math.abs(strafe) * run + s * thrust * 0.135,
       )
       foot.rotation.set(
-        (0.59 - step * 0.49) * recovery + (s < 0 ? 0.66 : 0) * dash,
+        0.86 * toe - 0.16 * recovery + (s < 0 ? 0.66 : 0) * dash,
         0.105 * s + 0.67 * strafe * run - 0.31 * turn,
-        0,
+        0.16 * bank * recovery,
         'YXZ',
       )
       relative(hip.position, hips, s * 0.104, 0, 0)
@@ -1087,6 +1117,7 @@ export class LivRig {
     } else if (gun) {
       const profile = params.profile
       const kick = recoil * (profile?.recoil ?? 0.2)
+      const cycle = weapon === 'shotgun' ? sin(PI * Math.min(1, recoil * 1.14)) : 0
       const raised = profile?.handY ?? 1.18
       right.position.set(
         (profile?.handX ?? 0.22) * (1 - 0.67 * loading) + 0.015 * stride,
@@ -1095,7 +1126,7 @@ export class LivRig {
       )
       right.rotation.set(-kick - 0.52 * loading + 0.013 * breath, -0.59 * loading, 0.81 * loading, 'YXZ')
       const support = weapon === 'pistol' ? 0.035 : weapon === 'rocket' ? 0.273 : 0.207
-      relative(left.position, right, -0.068, 0, support)
+      relative(left.position, right, -0.068, 0, support - cycle * 0.17)
       // Reach down to the belt, return under the grip, then settle back.
       const grab = smoothstep(reload, 0.06, 0.38) * (1 - smoothstep(reload, 0.48, 0.73))
       const seat = smoothstep(reload, 0.32, 0.66) * (1 - smoothstep(reload, 0.81, 1))
@@ -1151,7 +1182,7 @@ export class LivRig {
       this.bend(upper, lower, grip.position, arm / 1000, 0.321)
     }
     const wind = move * 0.76 + 0.55 * dash + stop * 0.42 + 0.12 * (1 + sin(time * 2.15))
-    const trail = turn + strafe * run * 0.94 + twist * 0.69
+    const trail = turn + strafe * run * 0.94 + twist * 0.69 + bank * 0.74
     relative(this.cloth.scarf[0].position, chest, -0.129, 0.406, -0.102)
     relative(this.cloth.short[0].position, chest, -0.109, 0.417, -0.116)
     relative(this.cloth.pony[0].position, head, 0, 0.132, -0.169)

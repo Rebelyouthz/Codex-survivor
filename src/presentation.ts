@@ -17,23 +17,23 @@ export function cardMetric(c: CardChoice, tuning: Tuning) {
       : number(spec.damage) + ' base damage · ' + number(spec.cadence) + ' s'
   }
   const stats: Record<string, string> = {
-    aura: number(2.35 + 0.3 * n + (a ? 1 : 0)) + ' m · ' + number(8 + 5.2 * n + (b ? 6 : 0)) + ' grundskada',
-    meteor: number(2.45 + 0.32 * n + (a ? 0.9 : 0)) + ' m · ' + (1 + Number(b) + Number(n === 5)) + ' nedslag',
+    aura: number(2.35 + 0.3 * n + (a ? 1 : 0)) + ' m · ' + number(8 + 5.2 * n + (b ? 6 : 0)) + ' base damage',
+    meteor: number(2.45 + 0.32 * n + (a ? 0.9 : 0)) + ' m · ' + (1 + Number(b) + Number(n === 5)) + ' impacts',
     waterfall:
-      number(7.5 + 0.6 * n + (b ? 3 : 0)) + ' m · ' + number(2 * (0.95 + 0.26 * n) * (a ? 1.45 : 1)) + ' m bredd',
+      number(7.5 + 0.6 * n + (b ? 3 : 0)) + ' m · ' + number(2 * (0.95 + 0.26 * n) * (a ? 1.45 : 1)) + ' m wide',
     lightning:
       2 + n + (n === 5 ? 3 : 0) + (a ? 2 : 0) + ' targets · ' + number(3.8 + 0.25 * n + (b ? 1.8 : 0)) + ' m per jump',
-    nova: number(4 + 0.4 * n + (a ? 1.5 : 0)) + ' m · ' + (15 + 5 * n + (b ? 12 : 0)) + ' grundskada',
+    nova: number(4 + 0.4 * n + (a ? 1.5 : 0)) + ' m · ' + (15 + 5 * n + (b ? 12 : 0)) + ' base damage',
     rift: number(4 + 0.4 * n + (a ? 1.5 : 0)) + ' m · ' + (b ? '+50% pull strength' : 'Pulls in targets'),
     edge: '+' + 18 * n + ' % damage',
     tempo: '+' + 13 * n + ' % tempo',
-    stride: '+' + 9 * n + ' % fart',
+    stride: '+' + 9 * n + ' % move speed',
     vital: '+18 max HP · heal 24',
     vamp: '+' + 3 * n + ' HP every sixth defeat',
-    stock: '+' + 8 * n + ' % specialskada',
-    field: '+' + number(0.65 * n) + ' m fyndradie',
-    focus: '+' + 20 * n + ' % grundladdning',
-    'electric-shot': '+' + 13 * n + ' % elprojektilskada',
+    stock: '+' + 8 * n + ' % special damage',
+    field: '+' + number(0.65 * n) + ' m pickup radius',
+    focus: '+' + 20 * n + ' % base charge',
+    'electric-shot': '+' + 13 * n + ' % electric shot damage',
     thorns: 12 * n + ' damage on parry',
     shock: 1 + n + ' targets per discharge',
   }
@@ -112,7 +112,8 @@ export function gatherFlight(hud: HTMLElement, key: string, label: string, amoun
   }
   // Stock is refreshed just after the work tick, so measure the destination on the next frame.
   requestAnimationFrame(() => {
-    const bag = hud.querySelector<HTMLElement>('.stock-bag')
+    const pack = hud.querySelector<HTMLElement>('#pack-button')
+    const bag = pack?.offsetWidth ? pack : hud.querySelector<HTMLElement>('.stock-bag')
     if (!bag || hud.hidden) {
       item.remove()
       return

@@ -1,3 +1,4 @@
+import { cutAway } from './visibility.ts'
 import * as THREE from 'three'
 import { deposits, FieldWork, isResource, type FieldNode } from './field'
 import { BUILDINGS, type Building, type Progression } from './progression'
@@ -35,9 +36,12 @@ export class FieldView {
   private fallen = new Set<FieldNode>()
   private field?: FieldWork
   private layer: HTMLElement
+  private markers: number[] = []
+  private hero = new THREE.Vector2()
   private pivot = new THREE.Matrix4()
   private bend = new THREE.Matrix4()
   constructor(scene: THREE.Scene, layer: HTMLElement) {
+    for (const mesh of [this.trunk, this.leaves, this.rock]) cutAway(mesh.material, this.hero)
     this.root.add(...this.parts)
     scene.add(this.root)
     this.layer = layer
@@ -91,8 +95,13 @@ export class FieldView {
     const f = this.field
     if (!f) return
     for (const m of this.parts) m.count = 0
-    const width = innerWidth,
-      height = innerHeight
+    this.hero.set(p.x, p.y)
+    const width = this.layer.clientWidth || innerWidth,
+      height = this.layer.clientHeight || innerHeight
+    const short = height < 540
+    const pad = short ? 145 : Math.min(height * 0.32, 218)
+    const markers = this.markers
+    markers.length = 0
     const nearest = f.nearest(p)
     for (const [n, label] of this.labels) {
       const { x, y, kind } = n
@@ -106,8 +115,17 @@ export class FieldView {
         this.point.set(x, resource ? (kind === 'wood' ? 3.55 : 1.55) : 0.55, y).project(camera)
         const tagX = ((1 + this.point.x) * width) / 2,
           tagY = ((1 - this.point.y) * height) / 2
-        if (tagY < (height < 540 ? (tagX < 244 ? 149 : 112) : 204) || tagY > height - (height < 540 ? 86 : 190))
-          label.hidden = true
+        // A label belongs to the world, so drop it before it crosses a
+        // thumb, the objective rail, another marker or the player's reticle.
+        const side = Math.min(tagX, width - tagX)
+        label.hidden =
+          side < (resource ? 24 : 62) ||
+          tagY < (short ? 114 : 173) ||
+          tagY > height - (short && side < 196 ? 188 : pad) ||
+          (Math.abs(tagX - width / 2) < 70 && Math.abs(tagY - height / 2) < 57)
+        for (let i = 0; !label.hidden && i < markers.length; i += 2)
+          if (Math.abs(markers[i] - tagX) < 108 && Math.abs(markers[i + 1] - tagY) < 34) label.hidden = true
+        if (!label.hidden) markers.push(tagX, tagY)
         label.style.transform =
           'translate(' +
           Math.round(((1 + this.point.x) * width) / 2) +

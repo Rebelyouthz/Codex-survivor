@@ -1,0 +1,61 @@
+import type { CombatEvent, WeaponId } from './combat.ts'
+
+// All parameters are shared by the live flinch and the captured death pose.
+// Velocity and lift are world units per second, rotation is in radians.
+function response(force: number, recovery: number, velocity: number, lift: number, turn: number, friction: number) {
+  return { force, recovery, velocity, lift, turn, friction }
+}
+const manual = {
+  pistol: response(0.94, 0.25, 2.9, 0.66, 0.31, 6),
+  smg: response(0.61, 0.15, 2.1, 0.38, 0.21, 7),
+  rifle: response(1.09, 0.21, 4.7, 1.21, 0.23, 5),
+  shotgun: response(1.55, 0.4, 10.1, 2.45, 0.63, 3.2),
+  machineGun: response(1.23, 0.29, 6.4, 1.79, 0.91, 4.8),
+  rocket: response(1.72, 0.44, 11.6, 5.38, 4.35, 4.5),
+  katana: response(1.1, 0.32, 3.55, 1.14, 1.24, 5.8),
+  storm: response(1.17, 0.34, 2.24, 0.32, 0.47, 5),
+  sun: response(1.12, 0.29, 4.1, 1.7, 2.94, 5.5),
+  prism: response(1.33, 0.34, 7.9, 1.34, 0.17, 4),
+  frost: response(0.72, 0.39, 2.26, 0, 0.09, 2.4),
+  enemy: response(0.9, 0.29, 2.2, 0.78, 0.45, 6),
+} satisfies Record<WeaponId | 'enemy', ReturnType<typeof response>>
+const powers = {
+  meteor: response(1.65, 0.46, 8.3, 3.65, 2.8, 4),
+  waterfall: response(1.09, 0.37, 7.7, 0.3, 0.57, 2.25),
+  rift: response(1.06, 0.39, -5.3, 2.2, 3.9, 4.8),
+  aura: response(0.62, 0.23, 2.4, 0.32, 0.61, 5),
+  nova: response(1.2, 0.36, 7.6, 1.72, 0.67, 3.1),
+  lightning: manual.storm,
+  shock: manual.storm,
+}
+const pulse = response(1.38, 0.38, 9.1, 3.1, 0.83, 4)
+export function reaction(e: CombatEvent) {
+  if (e.powerId) return powers[e.powerId]
+  if (e.source === 'level' || e.source === 'counter') return pulse
+  if (e.source === 'pet') return manual.storm
+  return manual[e.weapon]
+}
+export type Fall =
+  'kneel' | 'fall' | 'shock' | 'crush' | 'spin' | 'split' | 'wither' | 'burn' | 'freeze' | 'sweep' | 'slam' | 'snap'
+
+export function fallStyle(e: CombatEvent, organic: boolean, seed: number): Fall {
+  if (e.powerId === 'meteor') return e.zone === 'core' ? 'crush' : 'spin'
+  if (e.source === 'level' || e.source === 'counter') return 'slam'
+  if (e.source === 'shatter') return 'crush'
+  if (e.powerId === 'waterfall') return 'sweep'
+  if (e.powerId === 'rift') return 'spin'
+  if (!e.powerId && e.weapon === 'rocket') return 'spin'
+  if (e.weapon === 'prism' && !e.powerId) return 'slam'
+  if (e.element === 'electric') return 'shock'
+  if (e.element === 'ice') return 'freeze'
+  if (e.element === 'fire') return 'burn'
+  if (e.element === 'poison') return 'wither'
+  if (e.powerId) return 'fall'
+  if (e.weapon === 'shotgun') return e.zone === 'leg' ? 'sweep' : 'slam'
+  if (e.zone === 'leg') return e.source === 'launch' ? 'spin' : 'sweep'
+  if (e.weapon === 'katana' && organic && e.zone === 'core') return 'split'
+  if (e.weapon === 'sun') return 'spin'
+  if (e.zone === 'head') return 'snap'
+  if (e.weapon === 'smg' || (e.weapon === 'pistol' && seed % 3 === 1)) return 'kneel'
+  return 'fall'
+}

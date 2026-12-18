@@ -165,6 +165,8 @@ export interface Pickup {
   value: number
 }
 export interface CombatEvent {
+  source?: string
+  eccentricity?: number
   type: EventType
   x: number
   y: number
@@ -1213,6 +1215,8 @@ export class CombatSim {
     event.exitX = undefined
     event.exitY = undefined
     event.exitZ = undefined
+    event.source = undefined
+    event.eccentricity = undefined
     event.powerId = undefined
     event.halfWidth = undefined
     event.powerPhase = undefined
@@ -1720,8 +1724,6 @@ export class CombatSim {
             this.explode(projectile, projectile.x + dx * first, projectile.y + dy * first)
           } else {
             const roll = this.random()
-            const zone =
-              projectile.critical || roll < 0.13 ? 'head' : roll < 0.26 ? 'arm' : roll < 0.34 ? 'leg' : 'core'
             const unarmored = target.kind !== 'brute' && target.kind !== 'boss'
             const ammunitionBonus =
               this.ammo === 'hollow' && unarmored ? 1.22 : this.ammo === 'dumdum' ? (unarmored ? 1.13 : 0.85) : 1
@@ -1734,6 +1736,19 @@ export class CombatSim {
             const offsetLength = Math.hypot(offsetX, offsetY)
             const surfaceX = target.x + (offsetLength > 0.001 ? offsetX / offsetLength : -directionX) * target.radius
             const surfaceY = target.y + (offsetLength > 0.001 ? offsetY / offsetLength : -directionY) * target.radius
+            // A grazing shot crosses the outside of the silhouette. Only a
+            // central chord or a guaranteed critical can reach the head.
+            const graze =
+              Math.abs((surfaceX - target.x) * directionY - (surfaceY - target.y) * directionX) / target.radius
+            const zone = projectile.critical
+              ? 'head'
+              : graze > 0.66
+                ? 'arm'
+                : roll < 0.13
+                  ? 'head'
+                  : roll < 0.21
+                    ? 'leg'
+                    : 'core'
             const chord = 2 * ((target.x - surfaceX) * directionX + (target.y - surfaceY) * directionY)
             this.hit(
               target,
@@ -2229,7 +2244,7 @@ export class CombatSim {
     if (!enemy.active) return
     let impact = damage * (contact?.powerId && this.skills.includes('fuse') ? 1.15 : 1)
     if (element === 'electric' && enemy.statusElement === 'ice' && enemy.statusTime > 0) impact *= 1.35
-    if (weapon === 'shotgun' && !contact?.powerId) {
+    if (weapon === 'shotgun' && source === 'shotgun' && !contact?.powerId) {
       enemy.knockX += dx * 1.6
       enemy.knockY += dy * 1.6
     }
@@ -2272,6 +2287,10 @@ export class CombatSim {
     enemy.health -= impact
     enemy.flash = 0.105
     const height = enemy.z + (zone === 'head' ? 1.5 : zone === 'leg' ? 0.35 : 0.9)
+    const eccentricity =
+      contact?.x !== undefined && contact.y !== undefined
+        ? limit(((contact.x - enemy.x) * dy - (contact.y - enemy.y) * dx) / Math.max(0.01, enemy.radius), -1, 1)
+        : 0
     const event = this.emit(
       'hit',
       contact?.x ?? enemy.x - dx * enemy.radius,
@@ -2286,6 +2305,8 @@ export class CombatSim {
       enemy.kind,
     )
     if (event) {
+      event.source = source
+      event.eccentricity = eccentricity
       event.targetId = enemy.id
       event.targetGeneration = enemy.generation
       event.powerId = contact?.powerId
@@ -2297,7 +2318,7 @@ export class CombatSim {
     }
     this.addScore(7 + Math.round(impact * 0.14), source)
     if (impact > 0 && !contact?.powerId && source !== 'pet' && weapon !== 'enemy') this.chargeShock(enemy, element)
-    if (enemy.health <= 0) this.kill(enemy, weapon, element, dx, dy, zone, contact?.powerId)
+    if (enemy.health <= 0) this.kill(enemy, weapon, element, dx, dy, zone, contact?.powerId, source, eccentricity)
   }
 
   private releaseEnemy(enemy: Enemy) {
@@ -2317,6 +2338,8 @@ export class CombatSim {
     dy: number,
     zone: HitZone,
     powerId?: PowerEffectId,
+    source?: string,
+    eccentricity = 0,
   ) {
     this.kills++
     if (enemy.kind === 'wing') this.wingKills++
@@ -2346,6 +2369,8 @@ export class CombatSim {
       enemy.kind,
     )
     if (event) {
+      event.source = source
+      event.eccentricity = eccentricity
       event.targetId = enemy.id
       event.targetGeneration = enemy.generation
       event.powerId = powerId

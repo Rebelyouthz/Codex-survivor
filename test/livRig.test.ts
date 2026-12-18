@@ -132,3 +132,20 @@ test('work and combat stay in reach through the full action', () => {
   }
   rig.dispose()
 })
+
+test('the supporting foot stays on a world point through the weight transfer', () => {
+  const rig = new LivRig()
+  const contact = new THREE.Vector3()
+  for (const forward of [-1, 1]) {
+    const anchor = new THREE.Vector3()
+    for (let frame = 0; frame <= 10; frame++) {
+      const t = frame / 10
+      rig.root.position.z = forward * t * 0.8
+      rig.pose({ time: t * 0.14, move: 1, forward, gait: Math.PI - 1 + t * 2, halfStance: 1, reach: 0.4 })
+      rig.footPosition(1, contact)
+      if (!frame) anchor.copy(contact)
+      assert.ok(contact.distanceTo(anchor) < 1e-6)
+    }
+  }
+  rig.dispose()
+})

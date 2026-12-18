@@ -1,0 +1,705 @@
+/* One display rectangle, independent of automatic render resolution. */
+#game,
+#app {
+  height: 100dvh;
+  width: 100%;
+  inset: 0 auto auto 0;
+  overflow: clip;
+}
+#game canvas,
+#field-labels {
+  position: absolute;
+  inset: 0;
+}
+#pack-button {
+  display: none;
+}
+.hud-readout {
+  display: contents;
+}
+#hud .hud-location > div {
+  min-width: 0;
+}
+#hud :is(#hud-place, #hud-chapter) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#hud .hud-location {
+  max-width: 38%;
+  min-width: 0;
+}
+#hud .hud-bottom {
+  pointer-events: none;
+}
+#hud #charge-hud {
+  bottom: 36px;
+}
+@media (min-width: 971px) and (min-height: 611px) and (pointer: fine) {
+  #hud .control-strip { position: absolute; width: 100%; bottom: 0; text-align: center }
+  #hud .hud-bottom { align-items: flex-end }
+  #hud #boss-hud { top: 135px }
+  #hud #echo-track { top: 177px }
+  #hud:has(#echo-track:not([hidden])) :is(#notification,#tempo-cue) { top: 228px }
+}
+
+/* On a small display only one prompt occupies the upper left rail.
+   Keep the central aiming corridor free even when collecting loot. */
+@media (any-pointer: coarse), (max-width: 970px), (max-height: 610px) {
+  #hud {
+    --edge-l: max(10px, env(safe-area-inset-left));
+    --edge-r: max(10px, env(safe-area-inset-right));
+    --edge-t: max(6px, env(safe-area-inset-top));
+    --edge-b: max(7px, env(safe-area-inset-bottom));
+    background: linear-gradient(#031112d9, transparent 26%, transparent 76%, #02101599);
+  }
+  #hud .hud-top {
+    inset: var(--edge-t) var(--edge-r) auto var(--edge-l);
+    align-items: center;
+    gap: 5px;
+  }
+  #hud .hud-location {
+    margin-right: auto;
+    max-width: 32%;
+    text-shadow: 0 1px 5px black;
+  }
+  #hud .hud-location .sigil,
+  #hud #hud-chapter {
+    display: none;
+  }
+  #hud #hud-place {
+    font-size: clamp(17px, 4.7vw, 22px);
+  }
+  #hud .run-clock {
+    width: 32%;
+    text-shadow: 0 1px 4px #000;
+  }
+  #hud .run-clock b {
+    font-size: 23px;
+  }
+  #hud #phase {
+    font-size: 9px;
+    margin-top: 3px;
+    letter-spacing: 0.06em;
+  }
+  #hud .hud-top button {
+    width: 40px;
+    height: 40px;
+    background: #051818a8;
+    border-color: #b7c8b759;
+    border-radius: 6px;
+  }
+  #hud:not([data-screen='intro']) #pack-button {
+    display: grid;
+  }
+  #pack-button svg {
+    width: 27px;
+    height: 27px;
+  }
+  #hud .hud-readout {
+    position: absolute;
+    inset: calc(var(--edge-t) + 46px) var(--edge-r) auto var(--edge-l);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    align-items: start;
+    gap: 4px 8px;
+  }
+  #hud .hud-readout :is(.hud-objective, .hud-score, #boss-hud, #echo-track, #notification, #work) {
+    position: relative;
+    inset: auto;
+    transform: none;
+    margin: 0;
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+    padding: 5px 9px;
+    backdrop-filter: none;
+  }
+  #hud .hud-readout :is(.hud-objective, #work, #notification) {
+    grid-area: 1 / 1;
+    justify-self: start;
+    text-align: left;
+    background: linear-gradient(100deg, #04191ae8, #09191599);
+    border: 0;
+    border-left: 2px solid #bce7ad;
+    font-size: 13px;
+    line-height: 1.22;
+    overflow-wrap: anywhere;
+    max-width: min(100%, 330px);
+  }
+  #hud .hud-readout #work {
+    border-color: #ffcb82;
+  }
+  #hud .hud-readout #work b {
+    font-size: 17px;
+  }
+  #hud .hud-readout #notification {
+    color: #ffdf97;
+    border-color: currentColor;
+    font: 600 15px/1.18 var(--display);
+  }
+  #hud :is(#objective-guide, #work-info) {
+    margin-top: 2px;
+    color: #d3e2d9;
+    font-size: 11px;
+  }
+  #hud #objective-kind {
+    display: none;
+  }
+  #hud #objective-progress,
+  #hud #work-progress {
+    margin: 4px 0 0;
+    height: 4px;
+  }
+  #hud .hud-readout:has(#work:not([hidden])) :is(.hud-objective, #notification),
+  #hud .hud-readout:has(#notification:not([hidden])) .hud-objective,
+  #hud .hud-readout :is(#field-stock, #power-hud),
+  #hud .hud-score span:first-child,
+  #hud .control-strip {
+    display: none;
+  }
+  #hud .hud-readout .hud-score {
+    grid-area: 1 / 2;
+    justify-self: end;
+    background: linear-gradient(270deg, #04191acc, transparent);
+    border: 0;
+    text-shadow: 0 2px 3px #000;
+  }
+  #hud .hud-score b {
+    font-size: 21px;
+    margin: 0 0 1px;
+    color: #ffe3a1;
+  }
+  #hud #combo {
+    font-size: 9px;
+    letter-spacing: 0;
+    color: #f7f0db;
+  }
+  #hud #chain-clock {
+    margin: 3px 0 0;
+  }
+  #hud .hud-readout #boss-hud {
+    grid-column: 1/-1;
+    justify-self: center;
+    width: min(100%, 320px);
+    padding: 2px;
+    font-size: 15px;
+  }
+  #hud .hud-readout #echo-track {
+    grid-column: 1/-1;
+    justify-self: start;
+    font-size: 11px;
+    min-height: 36px;
+  }
+  #hud .hud-bottom {
+    inset: auto var(--edge-r) var(--edge-b) var(--edge-l);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 8px;
+    row-gap: 0;
+  }
+  #hud:is([data-screen='intro'], [data-screen='camp']) .hud-bottom {
+    display: none;
+  }
+  #hud .hud-bottom :is(.vitals, .weapon, #charge-hud) {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    margin: 0;
+    background: #051619d9;
+    backdrop-filter: none;
+    padding: 5px 8px;
+    border-width: 0;
+    box-shadow: none;
+  }
+  #hud .hud-bottom .vitals {
+    grid-area: 1 / 1 / 3;
+    border-left: 2px solid #8cdfcc;
+    align-self: stretch;
+  }
+  #hud.wounded .hud-bottom .vitals {
+    border-color: #ff6868;
+  }
+  #hud .vital-title {
+    gap: 2px;
+    font-size: 9px;
+    letter-spacing: 0;
+  }
+  #hud #dash-state {
+    text-align: right;
+  }
+  #hud .bar {
+    margin: 3px 0;
+    height: 4px;
+  }
+  #hud .health {
+    height: 8px;
+  }
+  #hud #xp {
+    margin-bottom: 0;
+  }
+  #hud .hud-bottom .weapon {
+    grid-area: 1 / 2;
+    border-right: 2px solid #ffd180;
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 1px 5px;
+    padding-bottom: 2px;
+  }
+  #hud #weapon-label,
+  #hud #weapon-detail {
+    color: #ffe8c9;
+    font-size: 9px;
+    text-align: left;
+    letter-spacing: 0;
+    overflow-wrap: anywhere;
+  }
+  #hud #weapon-detail {
+    color: #c4cfcb;
+  }
+  #hud #ammo {
+    margin: 0;
+    grid-area: 1 / 2 / 3;
+    font-size: 20px;
+    white-space: nowrap;
+  }
+  #hud #loadout {
+    display: none;
+  }
+  #hud .hud-bottom #charge-hud {
+    grid-area: 2 / 2;
+    position: static;
+    transform: none;
+    border-right: 2px solid #ffd180;
+    line-height: 1;
+    padding-top: 2px;
+  }
+  #hud #charge-bar {
+    height: 5px;
+  }
+  #hud #special-label {
+    display: block;
+    font-size: 9px;
+    margin-top: 3px;
+    letter-spacing: 0;
+  }
+  #hud #charge-hud[data-tier='3'] #charge-bar {
+    box-shadow: 0 0 9px #ffa34c;
+  }
+  #hud :is(#journey-help, #compass-toggle, #leave-camp) {
+    bottom: var(--edge-b);
+    padding: 8px 9px;
+    min-height: 42px;
+    font-size: 12px;
+  }
+  #hud #journey-help {
+    left: var(--edge-l);
+  }
+  #hud #leave-camp {
+    right: var(--edge-r);
+  }
+  #hud #tempo-cue {
+    top: 26%;
+    padding: 3px 15px;
+  }
+  #hud:has(#tempo-cue:not([hidden])) #notification {
+    visibility: visible;
+  }
+  .touch-controls {
+    --lift: calc(91px + env(safe-area-inset-bottom));
+    --diam: clamp(76px, 22vw, 98px);
+    --action: clamp(45px, 12.7vw, 55px);
+    --in: calc(var(--diam) + 9px);
+  }
+  .touch-controls :is(.touch-stick, .touch-actions button) {
+    opacity: 0.84;
+  }
+  .touch-controls :is(.touch-stick.is-held, .touch-actions button:active) {
+    opacity: 1;
+  }
+  .touch-controls .touch-actions button[data-ready='no'] {
+    opacity: 0.45;
+  }
+}
+@media (orientation: landscape) and (max-height: 610px) {
+  #hud .hud-readout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+  #hud .hud-readout .hud-score {
+    grid-area: 1 / 3;
+  }
+  #hud .hud-readout #boss-hud {
+    grid-area: 1 / 2;
+  }
+  #hud .hud-readout #echo-track {
+    grid-area: 1 / 2;
+    justify-self: center;
+    white-space: normal;
+  }
+  #hud .hud-readout:has(#boss-hud:not([hidden])) #echo-track {
+    grid-area: 2 / 3;
+    justify-self: end;
+  }
+  #hud .hud-bottom {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: min(368px, calc(100vw - 338px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  }
+  #hud :is(#xp-numbers, #training-progress) {
+    display: none;
+  }
+  #hud :is(#journey-help, #leave-camp) {
+    transform: none;
+    right: auto;
+    left: calc(50% + 4px);
+  }
+  #hud #journey-help {
+    left: auto;
+    right: calc(50% + 4px);
+  }
+  #hud #compass-toggle {
+    bottom: calc(48px + var(--edge-b));
+    min-height: 32px;
+  }
+  .touch-controls {
+    --diam: clamp(68px, 22vh, 90px);
+    --action: 46px;
+    --lift: max(14px, calc(env(safe-area-inset-bottom) + 6px));
+  }
+}
+@media (orientation: landscape) and (max-width: 660px) {
+  #hud .hud-bottom {
+    width: min(264px, calc(100vw - 290px));
+  }
+  #hud .hud-bottom :is(.weapon, .vitals, #charge-hud) {
+    padding-inline: 5px;
+  }
+  #hud #ammo {
+    font-size: 17px;
+  }
+  #hud #dash-state {
+    display: none;
+  }
+  .touch-controls {
+    --diam: 68px;
+    --action: 44px;
+    --in: 75px;
+  }
+}
+
+/* Expedition menu and field manual. Actions stay reachable in short browser windows. */
+#modal-content:is([data-view='pause'], [data-view='settings'], [data-view='controls']) {
+  background:
+    linear-gradient(120deg, #061516ed, #0d2021f9 68%),
+    url('/art/salisbury.webp') 45% 45% / cover;
+  border-color: #9dbbb461;
+  border-top: 2px solid #ffc978;
+  padding: clamp(14px, 3vw, 26px);
+  box-shadow:
+    inset 0 0 0 4px #071519cc,
+    0 12px 55px #0009;
+}
+#modal-content:is([data-view='pause'], [data-view='settings'], [data-view='controls']) h2 {
+  font-size: clamp(34px, 6vh, 52px);
+  margin: 4px 0 14px;
+}
+#modal-content:is([data-view='pause'], [data-view='settings'], [data-view='controls']) :is(button, select) {
+  font-size: 14px;
+  min-height: 42px;
+  padding: 8px 10px;
+}
+#modal-content[data-view='settings'] select {
+  font-size: 16px;
+}
+#modal-content[data-view='settings'] .settings-row {
+  min-height: 48px;
+  gap: 8px;
+}
+#modal-content[data-view='settings'] input[type='checkbox'] {
+  width: 21px;
+  height: 21px;
+  flex-shrink: 0;
+}
+#modal-content[data-view='settings'] input[type='range'] {
+  height: 25px;
+}
+#modal-content[data-view='pause'] {
+  width: min(100%, 660px);
+}
+#modal-content[data-view='pause'] .modal-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-top: 15px;
+}
+#modal-content[data-view='pause'] .primary {
+  grid-column: 1 / -1;
+}
+.field-report section {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 0;
+  border-top: 1px solid #a9cab330;
+}
+.field-report small {
+  flex: 0 0 100%;
+  font: 600 10px var(--mono);
+  color: #b7d5c7;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+.field-report span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #0412189e;
+  padding: 3px 6px;
+  font-size: 12px;
+  border: 1px solid #b6daca29;
+}
+.field-report .equipped {
+  border-color: #ffd28b99;
+  color: #ffe4ab;
+}
+.field-report svg,
+.gesture-list svg {
+  width: 24px;
+  height: 24px;
+}
+.field-report .report-goal {
+  background: linear-gradient(90deg, #78b8991c, transparent);
+  border-left: 2px solid #abefbb;
+  padding-left: 12px;
+}
+.report-goal b {
+  display: block;
+  font-size: 16px;
+}
+.report-goal small:last-child {
+  color: #ffda96;
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.gesture-list {
+  display: grid;
+  gap: 8px 19px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr));
+}
+.gesture-list section {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 6px;
+  align-items: start;
+  border-top: 1px solid #b0dab32b;
+  padding-top: 9px;
+}
+.gesture-list svg {
+  color: #ffcf83;
+}
+.gesture-list kbd {
+  display: inline-block;
+  margin-left: 7px;
+  color: #b7e9ed;
+}
+#modal-content[data-view='controls'] p {
+  margin: 4px 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+#modal-content[data-view='controls'] .modal-actions p {
+  flex: 1;
+  color: #f0d7ad;
+}
+#modal-content[data-view='controls'] .modal-actions {
+  align-items: center;
+  margin-top: 10px;
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  #modal-content[data-view='pause'] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 145px;
+    grid-template-rows: auto auto 1fr;
+    column-gap: 16px;
+    max-height: calc(100dvh - 16px - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+    padding: 12px 17px;
+  }
+  #modal-content[data-view='pause'] .modal-actions {
+    grid-area: 1 / 2 / span 4;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-self: center;
+    gap: 4px;
+  }
+  #modal-content[data-view='pause'] .field-report {
+    min-height: 0;
+    overflow-y: auto;
+  }
+  #modal-content[data-view='pause'] h2 {
+    font-size: 29px;
+    margin: 0 0 6px;
+  }
+  #modal-content[data-view='pause'] .kicker {
+    display: none;
+  }
+  #modal-content[data-view='pause'] .field-report {
+    grid-row: 2 / 4;
+  }
+  #modal-content[data-view='pause'] :is(p, button) {
+    font-size: 13px;
+    margin: 0;
+    min-height: 37px;
+  }
+  #modal-content[data-view='pause'] p {
+    min-height: auto;
+  }
+  .field-report section {
+    padding-block: 6px;
+    gap: 4px;
+  }
+  .field-report svg {
+    width: 19px;
+    height: 19px;
+  }
+  .field-report span {
+    font-size: 11px;
+  }
+}
+
+#main-menu {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#main-menu .hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 20px;
+  min-height: min-content;
+}
+#main-menu .region {
+  position: static;
+  max-width: 290px;
+  align-self: end;
+  justify-self: start;
+}
+#main-menu .menu-footer {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+#main-menu .masthead {
+  padding-top: env(safe-area-inset-top);
+}
+#main-menu .hero-actions .primary {
+  background: linear-gradient(105deg, #cef2aa, #91d7ba);
+  border: 1px solid #eeffdc;
+}
+#main-menu .hero-actions button:active,
+#main-menu .sector:active {
+  transform: scale(0.97);
+}
+@media (orientation: portrait), (max-width: 600px) {
+  #main-menu .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(8px, 4vh, 48px);
+    padding: 18px 16px;
+  }
+  #main-menu .region {
+    width: 100%;
+    max-width: none;
+    padding: 10px 14px;
+  }
+  #main-menu .region-meta {
+    margin: 0;
+    padding-top: 6px;
+  }
+  #main-menu .region-heading {
+    font-size: 9px;
+  }
+  #main-menu .region h2 {
+    margin-top: 4px;
+  }
+  #main-menu .hero-copy > p {
+    margin-block: 16px;
+  }
+  #main-menu .hero-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  #main-menu .hero-actions:has([hidden]) {
+    grid-template-columns: 1fr;
+  }
+  #main-menu .hero-actions button {
+    padding: 9px 5px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  #main-menu .hero-copy > .text-button {
+    margin-top: 6px;
+    min-height: 38px;
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  #main-menu .hero {
+    grid-template-columns: minmax(0, 1fr) min(30vw, 250px);
+    gap: 14px;
+    padding: 8px 0;
+  }
+  #main-menu :is(.hero, .masthead, .menu-footer) {
+    margin-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+  }
+  #main-menu .hero h1 {
+    font-size: min(8vw, 16vh);
+  }
+  #main-menu .hero-copy > p {
+    margin: 8px 0;
+  }
+  #main-menu .hero-actions {
+    display: flex;
+    gap: 6px;
+  }
+  #main-menu .hero-actions button {
+    padding: 8px;
+    min-height: 42px;
+    gap: 5px;
+    font-size: 13px;
+  }
+  #main-menu .action-arrow,
+  #main-menu .hero-actions .secondary span {
+    margin: 0;
+  }
+  #main-menu .region {
+    min-width: 0;
+    padding: 9px 11px;
+    align-self: center;
+    width: 100%;
+  }
+  #main-menu .region h2 {
+    font-size: 21px;
+  }
+  #main-menu :is(.online, .archive-label, .brand-divider, .foot-version) {
+    display: none;
+  }
+  #main-menu .hero-copy > .text-button {
+    margin: 3px 5px 0 0;
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .field-report,
+  .gesture-list {
+    animation: report-in 0.22s ease-out both;
+  }
+  @keyframes report-in {
+    from {
+      opacity: 0;
+      transform: translateY(5px);
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { cutAway } from './visibility.ts'
 import { Footfalls, weatherGround, surfaceFor, GroundWindow } from './terrain.ts'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as THREE from 'three'
@@ -1086,36 +1087,8 @@ export class World {
     return mesh
   }
 
-  // Clip a soft-edged window only where a tree or standing stone is
-  // between the overhead camera and Liv. Keep its full shadow and collision.
   private cutAway(material: THREE.Material) {
-    material.onBeforeCompile = (shader) => {
-      shader.uniforms.heroGround = { value: this.hero }
-      shader.vertexShader =
-        'varying vec3 propWorld;\n' +
-        shader.vertexShader.replace(
-          '#include <project_vertex>',
-          `#include <project_vertex>
-         vec4 prop = vec4(transformed, 1.0);
-         #ifdef USE_INSTANCING
-           prop = instanceMatrix * prop;
-         #endif
-         propWorld = (modelMatrix * prop).xyz;`,
-        )
-      shader.fragmentShader =
-        'varying vec3 propWorld; uniform vec2 heroGround;\n' +
-        shader.fragmentShader.replace(
-          '#include <clipping_planes_fragment>',
-          `#include <clipping_planes_fragment>
-         vec2 ray = (cameraPosition.xz - heroGround) / cameraPosition.y;
-         vec2 gap = propWorld.xz - heroGround - ray * (propWorld.y - 0.8);
-         float d = dot(gap, gap);
-         if (propWorld.y > 0.26 && d < 2.9) {
-           float noise = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))));
-           if (smoothstep(0.85, 2.90, d) < noise) discard;
-         }`,
-        )
-    }
+    cutAway(material, this.hero)
   }
 
   private stoneMaterial(theme: Theme) {
