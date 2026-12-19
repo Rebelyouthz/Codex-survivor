@@ -249,8 +249,10 @@ test('dual flashes clear the fitted barrels, eject separately and stay in the wo
   })
   sim.step({ ...idle, attack: true, moveY: 1 })
   actors.sync(sim, frame)
-  const cases = batch(scene, 'Ejected cases')
+  // Pistols spit short brass; each gun has its own spent case.
+  const cases = batch(scene, 'Spent pistol')
   assert.equal(cases.count, 2)
+  assert.equal(batch(scene, 'Spent shotgun').count, 0)
   const flashes = actors['fx'].filter((e) => e.active && e.type === 'muzzle')
   assert.equal(flashes.length, 4)
   const origins = [actors.modelFor('pistol'), actors['hero'].secondary].map((m) =>
@@ -275,7 +277,7 @@ test('pump extraction is tied to simulation time and cannot repeat on pause', ()
   const sim = new CombatSim({ primary: 'shotgun' })
   sim.step({ ...idle, attack: true })
   actors.sync(sim, frame)
-  const cases = batch(scene, 'Ejected cases')
+  const cases = batch(scene, 'Spent shotgun')
   assert.equal(cases.count, 0)
   for (let n = 0; n < 8; n++) {
     sim.step(idle)
@@ -337,4 +339,22 @@ test('weapon camera impulse is directional, bounded and consistent at different 
   }
   assert.ok(Math.abs(kick('shotgun', 30) - kick('shotgun', 120)) < 1e-6)
   assert.ok(kick('shotgun', 60) > 5 * kick('smg', 60))
+})
+
+test('every gun drops its own spent case: belt links with machine-gun steel, glowing cells from the crystal gun', () => {
+  for (const [primary, kinds] of [
+    ['machineGun', ['Spent machineGun', 'Spent link']],
+    ['rifle', ['Spent rifle']],
+    ['smg', ['Spent smg']],
+    ['prism', ['Spent prism']],
+  ] as const) {
+    const scene = new THREE.Scene()
+    const actors = new Actors(scene)
+    const sim = new CombatSim({ primary })
+    sim.step({ ...idle, attack: true })
+    actors.sync(sim, frame)
+    for (const name of kinds) assert.equal(batch(scene, name).count, 1, primary + ' ' + name)
+    assert.equal(batch(scene, 'Spent pistol').count, 0)
+    actors.dispose()
+  }
 })

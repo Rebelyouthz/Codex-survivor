@@ -1,6 +1,6 @@
 import { letters } from './letters.ts'
 import { CIRCUITS } from './talents.ts'
-import { ITEMS, SKILLS, type ProgressionState, type Resource } from './progression.ts'
+import { IMPLANTS, ITEMS, SKILLS, type ProgressionState, type Resource } from './progression.ts'
 import { VAULT } from './combat.ts'
 import { deposits } from './field.ts'
 import type { Reward } from './rewards.ts'
@@ -407,6 +407,18 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
   }
   add('coins', 'Gold Coins', after.coins - before.coins, 'Legendary')
   add('xp', 'Profile XP', after.hero.xp - before.hero.xp, 'Rare')
+  if (after.hero.level > before.hero.level)
+    result.push({ key: 'xp', label: 'Profile level ' + after.hero.level, amount: 1, rarity: 'Legendary' })
+  if (after.hero.rarity !== before.hero.rarity)
+    result.push({
+      key: 'resonance',
+      label: 'Memory Resonance · ' + after.hero.rarity,
+      amount: 1,
+      rarity: after.hero.rarity,
+    })
+  for (const id of after.hero.implants)
+    if (!before.hero.implants.includes(id))
+      result.push({ key: id, label: IMPLANTS[id].label, amount: 1, rarity: 'Epic', detail: IMPLANTS[id].description })
   add('attribute', 'Attribute Points', after.hero.attributePoints - before.hero.attributePoints, 'Epic')
   add('skill', 'Skill Points', after.hero.skillPoints - before.hero.skillPoints, 'Epic')
   for (const id of after.hero.skills)
@@ -416,7 +428,32 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
     const old = before.inventory.items.find((i) => i.id === item.id)
     if (!old || item.rarity !== old.rarity || item.tier > old.tier || item.level > old.level)
       add(item.kind, ITEMS[item.kind].label + ' · Level ' + item.level, 1, item.rarity)
+    // Parts and runes fitted to gear show what they went into.
+    if (!old) continue
+    const fitted = [
+      ...Object.entries(item.mods).filter(([slot, id]) => old.mods[slot as keyof typeof old.mods] !== id),
+      ...(item.runeId && item.runeId !== old.runeId ? [['rune', item.runeId]] : []),
+    ]
+    for (const [, id] of fitted) {
+      const part = after.inventory.items.find((entry) => entry.id === id)
+      if (part)
+        result.push({
+          key: part.kind,
+          label: ITEMS[part.kind].label + ' fitted',
+          amount: 1,
+          rarity: part.rarity,
+          detail: 'Now on your ' + ITEMS[item.kind].label,
+        })
+    }
   }
+  for (const kind of after.blueprints)
+    if (!before.blueprints.includes(kind))
+      result.push({
+        key: kind,
+        label: ITEMS[kind as keyof typeof ITEMS]?.label + ' card unlocked',
+        amount: 1,
+        rarity: 'Epic',
+      })
   for (const pet of after.pets)
     if (!before.pets.some((p) => p.id === pet.id))
       add(pet.species, pet.species === 'sparkwing' ? 'Sparkwing' : 'Mossling', 1, 'Rare')

@@ -1,6 +1,6 @@
-import { weapons, quality, weaponBonuses } from './equipment.ts'
+import { GEAR, weapons, quality, weaponBonuses } from './equipment.ts'
 import { Narrator } from './narrator.ts'
-import { CAPSULE, SPAWN } from './campLayout.ts'
+import { CAPSULE, SPAWN, keepOut } from './campLayout.ts'
 import { stationKicker, stationLogo } from './stationArt.ts'
 import { buildLabel, moveTo, newerBuild } from './update.ts'
 import { lightGuns } from './gunModels.ts'
@@ -29,6 +29,8 @@ import {
   type RecordMode,
   type RunRecord,
   type RunSummary,
+  ATTRIBUTE_GAINS,
+  HERO,
 } from './progression'
 import { TRAIL, TRADE_POST, World } from './world'
 import { GameSound } from './sound'
@@ -197,8 +199,20 @@ const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState)
       state.tuning !== before.tuning &&
       Object.keys(state.tuning).some((k) => state.tuning[k as SurvivorPowerId] !== before.tuning[k as SurvivorPowerId])
     const drew = JSON.stringify(state.vault) !== JSON.stringify(before.vault)
+    const implanted = state.hero.implants.length > before.hero.implants.length
+    const geared = JSON.stringify(state.inventory.items) !== JSON.stringify(before.inventory.items)
     rewardScreen(
-      learned ? 'Skill unlocked' : modded ? 'Power upgraded' : drew ? 'Card Vault' : 'Added to your pack',
+      learned
+        ? 'Skill unlocked'
+        : modded
+          ? 'Power upgraded'
+          : drew
+            ? 'Card Vault'
+            : implanted
+              ? 'Implant installed'
+              : geared
+                ? 'Gear upgraded'
+                : 'Added to your pack',
       rewardsSince(before, state),
     )
   }
@@ -226,6 +240,8 @@ let runId = ''
 let chase: RunRecord | undefined
 let chased = { time: false, score: false }
 let accumulator = 0
+/** The whole game runs at this fraction of real time: steadier, more readable fights. */
+const PACE = 0.85
 let shake = 0
 let noticeTime = 0
 let inputTime = 0
@@ -787,7 +803,9 @@ function startRun(endless = false, short = false, perimeter = false): void {
     route,
     starter: ranged ? firearm : profile.blueprints.includes('pistol') ? 'pistol' : undefined,
     unlockedManuals: profile.blueprints.map((id) => weapons[id]).filter(Boolean),
+    // Every weapon, even one drawn as a card mid-run, starts as bare gear; equipped gear carries its upgrades.
     bonuses: {
+      ...Object.fromEntries(Object.values(weapons).map((id) => [id, weaponBonuses(profile.inventory.items)])),
       katana: weaponBonuses(profile.inventory.items, melee),
       [firearm]: weaponBonuses(profile.inventory.items, ranged),
     },
@@ -811,28 +829,29 @@ function startRun(endless = false, short = false, perimeter = false): void {
       return reach
     },
     bladeElement: bladeRune?.kind === 'ember-rune' ? 'fire' : bladeRune?.kind === 'frost-rune' ? 'ice' : undefined,
+    // Liv starts fragile; the camp, gear, attributes and implants are what make her strong.
     maxHealth:
-      100 +
+      HERO.health +
       camps.health +
-      Number(!!armorRune) * 8 +
-      Math.round(quality(armor) * 38) +
-      (Number(!!melee?.mods.guard) + Number(!!ranged?.mods.guard)) * 10 +
-      attrs.vitality * 6 +
-      frame * 20 +
-      (armor ? 12 + armor.level * 2 : 0),
-    moveSpeed: 6 + camps.speed + attrs.agility * 0.11 + hydraulics * 0.45,
+      Number(!!armorRune) * 12 +
+      Math.round(quality(armor) * 55) +
+      (Number(!!melee?.mods.guard) + Number(!!ranged?.mods.guard)) * GEAR.guard +
+      attrs.vitality * ATTRIBUTE_GAINS.vitality +
+      frame * 28 +
+      (armor ? 14 + armor.level * 4 : 0),
+    moveSpeed: HERO.speed + camps.speed + attrs.agility * ATTRIBUTE_GAINS.agility + hydraulics * 0.55,
     damageMultiplier:
-      1 +
+      HERO.damage +
       camps.damage +
-      attrs.strength * 0.045 +
-      attrs.precision * 0.015 +
-      optics * 0.07 +
-      RARITIES.indexOf(profile.hero.rarity) * 0.035,
+      attrs.strength * ATTRIBUTE_GAINS.strength +
+      attrs.precision * ATTRIBUTE_GAINS.precision +
+      optics * 0.1 +
+      RARITIES.indexOf(profile.hero.rarity) * 0.05,
     pet: profile.pets.some((pet) => pet.assignment === 'expedition'),
     ammo,
     dashMultiplier:
       1 + Number(!!melee?.mods.sheath) * 0.16 + Number(profile.hero.skills.includes('dash')) * 0.22 + hydraulics * 0.2,
-    attackSpeed: 1 + neural * 0.12 + Number(Boolean(ranged?.mods.magazine)) * 0.06,
+    attackSpeed: 1 + neural * 0.15 + Number(Boolean(ranged?.mods.magazine)) * 0.06,
   })
   // Freeze the personal best this run chases, so the HUD can celebrate passing it.
   const mode = recordMode(sim)
@@ -1976,12 +1995,15 @@ function updateField(p: Location, dt: number, interact: boolean) {
           )
           if (progression.buildInfo(site).completed) {
             audio.reward()
+            const built = () => rewardScreen(BUILDINGS[site].label + ' built', buildingRewards(site))
             if (!progression.state.memories.includes(site))
               playScene(site, () => {
                 n.cooldown = 0
                 n.progress = 0
                 closeModal()
+                built()
               })
+            else built()
           }
         } else if (isResource(n)) {
           const d = deposits[n.kind]
@@ -2082,6 +2104,34 @@ function updateField(p: Location, dt: number, interact: boolean) {
   }
   return !!n || isTrader
 }
+/** What a finished house gives: the house itself, its lasting bonus and the menu it opens. */
+function buildingRewards(site: Building): Reward[] {
+  const lasting: Partial<Record<Building, string>> = {
+    hearth: '+12 max HP on every expedition',
+    home: '+10 max HP on every expedition',
+    stash: '+6 max HP on every expedition',
+    forge: '+10% damage on every expedition',
+    questboard: '+5% damage on every expedition',
+    shop: '+0.2 movement speed on every expedition',
+  }
+  const opens: Record<Building, string> = {
+    hearth: 'The camp plan and the journal',
+    home: "Liv's training and the Memory Weave",
+    forge: 'Recipes, crafting and weapon parts',
+    shop: 'Barter for building materials',
+    questboard: 'Missions, the Card Vault and power mods',
+    stash: 'Your equipment and backpack',
+    hatchery: 'Companions and eggs',
+    ripperdoc: 'Implants',
+  }
+  return [
+    { key: site, label: BUILDINGS[site].label, amount: 1, rarity: 'Legendary', detail: 'Opens: ' + opens[site] },
+    ...(lasting[site]
+      ? [{ key: 'heart', label: 'Lasting bonus', amount: 1, rarity: 'Epic', detail: lasting[site] }]
+      : []),
+  ]
+}
+
 function fieldAward(k: Resource, amount: number) {
   gatherFlight(hud, k, deposits[k].name, amount)
   audio.reward()
@@ -2179,7 +2229,7 @@ function exploreIntro(delta: number, now: number) {
   }
   if (chase && pursuit) {
     if (!modalKind && !claiming) {
-      accumulator += delta
+      accumulator += delta * PACE
       const hero = pursuit.player
       if (!cmd.attack && !cmd.block && Math.hypot(cmd.moveX, cmd.moveY) > 0.1) {
         cmd.aimX = cmd.moveX
@@ -2198,7 +2248,7 @@ function exploreIntro(delta: number, now: number) {
       p.y = hero.y
       world.contact(p.x, p.y, Math.hypot(cmd.moveX, cmd.moveY))
     }
-    actors.sync(pursuit, modalKind ? 0 : delta)
+    actors.sync(pursuit, modalKind ? 0 : delta * PACE)
   } else if (!modalKind && !claiming) {
     const moving = Math.hypot(cmd.moveX, cmd.moveY) > 0.01
     introSpeed = THREE.MathUtils.damp(introSpeed, moving ? 4.85 : 0, 18, delta)
@@ -2269,15 +2319,7 @@ function exploreIntro(delta: number, now: number) {
 }
 
 function avoidBuildings(p: Location) {
-  for (const n of field.nodes) {
-    if (isResource(n) || n.kind === 'hearth' || !progression.state.buildings[n.kind as Building]) continue
-    const w = n.kind === 'forge' ? 2.65 : 2
-    if (Math.abs(p.x - n.x) < w && p.y < n.y - 0.17 && p.y > n.y - 3.85) {
-      const x = w - Math.abs(p.x - n.x)
-      if (x <= Math.min(n.y - 0.17 - p.y, p.y - n.y + 3.85)) p.x = n.x + (p.x < n.x ? -w : w)
-      else p.y = p.y > n.y - 2 ? n.y - 0.17 : n.y - 3.85
-    }
-  }
+  keepOut(p, (name) => progression.state.buildings[name] || 0)
 }
 
 let miningVein = false
@@ -2301,14 +2343,14 @@ function frame(now: number): void {
   }
   if (noticeTime < now) notice.hidden = true
   if (screen === 'intro') {
-    exploreIntro(delta, now)
+    exploreIntro(delta * PACE, now)
   } else if (sim) {
     const active = sim
     impactDelay -= delta
     impactFreeze = Math.max(0, impactFreeze - delta)
     if (crossing && !modalKind) advancePassage(active, delta)
     else if (!modalKind && !panelOpen && !claiming && !impactFreeze) {
-      accumulator += delta * active.timeScale
+      accumulator += delta * active.timeScale * PACE
       const step = 1 / 60
       while (
         !impactFreeze &&
@@ -2425,7 +2467,10 @@ function frame(now: number): void {
         updateHud()
         inputTime = now
       }
-      actors.sync(sim, crossing || modalKind || panelOpen || claiming || impactFreeze ? 0 : delta * sim.timeScale)
+      actors.sync(
+        sim,
+        crossing || modalKind || panelOpen || claiming || impactFreeze ? 0 : delta * sim.timeScale * PACE,
+      )
       toolPose(sim.player)
       view.set(sim.player.x + sim.player.aimX * 0.55, 0, sim.player.y + sim.player.aimY * 0.55)
     }

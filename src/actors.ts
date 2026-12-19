@@ -32,7 +32,6 @@ const RED = new THREE.Color('#e95c50')
 const BLUE = new THREE.Color('#9cdeff')
 const GOLD = new THREE.Color('#ffd274')
 const BRASS = new THREE.Color('#b38543')
-const SHELL = new THREE.Color('#ad4c35')
 const SMOKE = new THREE.Color('#79858a')
 const STONE = new THREE.Color('#9d9e89')
 const SCORCH = new THREE.Color('#332628')
@@ -78,7 +77,6 @@ const gunProfiles = {
     handX: 0.3,
     handY: 1.14,
     handZ: 0.3,
-    casing: null,
   },
   frost: {
     length: 0.82,
@@ -90,7 +88,6 @@ const gunProfiles = {
     handX: 0.27,
     handY: 1.19,
     handZ: 0.4,
-    casing: null,
   },
   pistol: {
     length: 0.305,
@@ -102,7 +99,6 @@ const gunProfiles = {
     handX: 0.17,
     handY: 1.24,
     handZ: 0.42,
-    casing: BRASS,
   },
   shotgun: {
     length: 0.89,
@@ -114,7 +110,6 @@ const gunProfiles = {
     handX: 0.22,
     handY: 1.22,
     handZ: 0.38,
-    casing: SHELL,
   },
   smg: {
     length: 0.56,
@@ -126,7 +121,6 @@ const gunProfiles = {
     handX: 0.27,
     handY: 1.17,
     handZ: 0.42,
-    casing: BRASS,
   },
   rifle: {
     length: 1.09,
@@ -138,7 +132,6 @@ const gunProfiles = {
     handX: 0.21,
     handY: 1.23,
     handZ: 0.38,
-    casing: BRASS,
   },
   machineGun: {
     length: 0.81,
@@ -150,7 +143,6 @@ const gunProfiles = {
     handX: 0.22,
     handY: 1.18,
     handZ: 0.4,
-    casing: BRASS,
   },
   rocket: {
     length: 1.19,
@@ -162,7 +154,6 @@ const gunProfiles = {
     handX: 0.29,
     handY: 1.38,
     handZ: 0.19,
-    casing: null,
   },
 } satisfies Record<
   Gun,
@@ -176,7 +167,6 @@ const gunProfiles = {
     handX: number
     handY: number
     handZ: number
-    casing: THREE.Color | null
   }
 >
 
@@ -195,6 +185,98 @@ const bevel = new THREE.DodecahedronGeometry(0.7, 0)
 const hard = new THREE.IcosahedronGeometry(0.7, 0)
 const oct = new THREE.OctahedronGeometry(0.7)
 const tube = new THREE.CylinderGeometry(0.42, 0.55, 1, 7)
+
+/**
+ * Spent cases differ by weapon: short brass for the pistol, nickel for the
+ * SMG, long bottlenecked brass for the rifle, lacquered steel with belt links
+ * for the machine gun, a red hull on a brass head for the shotgun, and glowing
+ * spent cells for the crystal and frost guns. Each shape lies along x, one unit long.
+ */
+export type CaseKind = 'pistol' | 'smg' | 'rifle' | 'machineGun' | 'link' | 'shotgun' | 'prism' | 'frost'
+function caseShape(profile: [number, number][], split = -1, head = 0xd2a24c, body = 0xffffff) {
+  const geometry = new THREE.LatheGeometry(
+    profile.map(([r, y]) => new THREE.Vector2(r, y)),
+    9,
+  )
+  const position = geometry.getAttribute('position')
+  const colors = new Float32Array(position.count * 3)
+  const a = new THREE.Color(head),
+    b = new THREE.Color(body)
+  for (let i = 0; i < position.count; i++) {
+    const c = position.getY(i) <= split ? a : b
+    colors.set([c.r, c.g, c.b], i * 3)
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  geometry.translate(0, -0.5, 0)
+  geometry.rotateZ(-Math.PI / 2)
+  return geometry
+}
+const straightCase: [number, number][] = [
+  [0, 0],
+  [0.5, 0],
+  [0.53, 0.05],
+  [0.45, 0.1],
+  [0.5, 0.15],
+  [0.48, 1],
+  [0.4, 1],
+  [0.4, 0.9],
+]
+const neckedCase: [number, number][] = [
+  [0, 0],
+  [0.5, 0],
+  [0.53, 0.04],
+  [0.45, 0.08],
+  [0.5, 0.12],
+  [0.47, 0.7],
+  [0.3, 0.8],
+  [0.27, 1],
+  [0.2, 1],
+  [0.2, 0.92],
+]
+const hullCase: [number, number][] = [
+  [0, 0],
+  [0.56, 0],
+  [0.56, 0.06],
+  [0.5, 0.08],
+  [0.5, 0.24],
+  [0.48, 0.25],
+  [0.48, 0.93],
+  [0.36, 1],
+  [0.1, 1],
+]
+export const CASES: Record<CaseKind, { geometry: THREE.BufferGeometry; length: number; width: number; glow?: boolean }> = {
+  pistol: { geometry: caseShape(straightCase), length: 0.1, width: 0.056 },
+  smg: { geometry: caseShape(straightCase), length: 0.105, width: 0.054 },
+  rifle: { geometry: caseShape(neckedCase), length: 0.17, width: 0.058 },
+  machineGun: { geometry: caseShape(neckedCase), length: 0.22, width: 0.082 },
+  link: {
+    geometry: new THREE.TorusGeometry(0.5, 0.12, 4, 10, Math.PI * 1.25).rotateY(Math.PI / 2),
+    length: 0.07,
+    width: 0.09,
+  },
+  shotgun: { geometry: caseShape(hullCase, 0.245, 0xd2a24c, 0xb8372b), length: 0.2, width: 0.1 },
+  prism: { geometry: new THREE.OctahedronGeometry(0.5, 0).scale(1.6, 0.8, 0.8), length: 0.09, width: 0.06, glow: true },
+  frost: { geometry: new THREE.OctahedronGeometry(0.5, 0).scale(1.2, 0.9, 0.9), length: 0.1, width: 0.08, glow: true },
+}
+export const CASE_COLORS: Record<CaseKind, THREE.Color> = {
+  pistol: new THREE.Color('#c9973f'),
+  smg: new THREE.Color('#c3c8cc'),
+  rifle: new THREE.Color('#d6a54e'),
+  machineGun: new THREE.Color('#6f6d58'),
+  link: new THREE.Color('#3e4043'),
+  shotgun: new THREE.Color('#ffffff'),
+  prism: new THREE.Color('#d3a8ff'),
+  frost: new THREE.Color('#bdf6ff'),
+}
+const CASE_OF: Partial<Record<Gun, CaseKind>> = {
+  pistol: 'pistol',
+  smg: 'smg',
+  rifle: 'rifle',
+  machineGun: 'machineGun',
+  shotgun: 'shotgun',
+  prism: 'prism',
+  frost: 'frost',
+}
 const whiteBasic = optics(0xffffff)
 function contactShadow() {
   const material = new THREE.MeshBasicMaterial({
@@ -471,6 +553,8 @@ type Fx = {
   rotation: number
   color: THREE.Color
   blood: boolean
+  /** Which spent case or cell a 'case' effect is. */
+  kind: CaseKind
 }
 
 type ImpactMark = {
@@ -523,7 +607,25 @@ export class Actors {
   private readonly debris = batch(bevel, standard(0x9b7b76), FX_CAPACITY)
   private readonly stains = batch(stainGeometry(), whiteBasic, FX_CAPACITY)
   private readonly rings = batch(ringGeometry(0.86, 1), phantom, FX_CAPACITY)
-  private readonly cases = batch(tube, standard(0xffffff, 0.58, 0.51), 160)
+  private readonly caseMetal = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.78, roughness: 0.3 })
+  private readonly caseHull = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.38, roughness: 0.42 })
+  private readonly caseGlow = new THREE.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0.9,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  })
+  private readonly caseMeshes = Object.fromEntries(
+    (Object.keys(CASES) as CaseKind[]).map((kind) => {
+      const spec = CASES[kind]
+      const material = spec.glow ? this.caseGlow : kind === 'shotgun' ? this.caseHull : this.caseMetal
+      const mesh = batch(spec.geometry, material, kind === 'link' || kind === 'machineGun' ? 90 : 60)
+      mesh.name = 'Spent ' + kind
+      mesh.castShadow = !spec.glow
+      return [kind, mesh]
+    }),
+  ) as Record<CaseKind, THREE.InstancedMesh>
   private readonly flares = batch(oct, phantom, 160)
   private readonly smoke = batch(hard, mist, 160)
   private readonly slashes = batch(
@@ -555,6 +657,7 @@ export class Actors {
   private pendingShot?: CombatEvent
   private queued = false
   private spentShell = false
+  private readonly caseEuler = new THREE.Euler()
   private readonly objectives = batch(ringGeometry(0.87, 1.0), whiteBasic, 50)
   private readonly objectiveTicks = batch(ringGeometry(0.98, 1.035, TAU / 32), whiteBasic, 120)
   private readonly objectiveCores = batch(oct, whiteBasic, 50)
@@ -572,7 +675,7 @@ export class Actors {
     this.debris,
     this.stains,
     this.rings,
-    this.cases,
+    ...Object.values(this.caseMeshes),
     this.flares,
     this.smoke,
     this.slashes,
@@ -597,6 +700,7 @@ export class Actors {
     duration: 1,
     scale: 1,
     rotation: 0,
+    kind: 'pistol',
     color: new THREE.Color(),
     blood: false,
   }))
@@ -718,7 +822,6 @@ export class Actors {
     this.splatter.name = 'Splatter'
     this.stains.name = 'Ground marks'
     this.impacts.name = 'Contact marks'
-    this.cases.name = 'Ejected cases'
     this.streams.name = 'Light streaks'
     this.flares.name = 'Impact light'
     this.sunDiscs.name = 'Sun discs'
@@ -829,6 +932,26 @@ export class Actors {
     mesh.count++
   }
 
+  private drawCase(
+    mesh: THREE.InstancedMesh,
+    effect: Fx,
+    length: number,
+    width: number,
+    tumble: number,
+    roll: number,
+    color: THREE.Color,
+  ) {
+    if (mesh.count === mesh.instanceMatrix.count) return
+    this.modelPosition.set(effect.x, effect.z, effect.y)
+    this.modelScale.set(length, width, width)
+    this.caseEuler.set(roll, effect.rotation, tumble, 'YZX')
+    this.modelRotation.setFromEuler(this.caseEuler)
+    this.matrix.compose(this.modelPosition, this.modelRotation, this.modelScale)
+    mesh.setMatrixAt(mesh.count, this.matrix)
+    mesh.setColorAt(mesh.count, color)
+    mesh.count++
+  }
+
   private drawLine(
     x: number,
     y: number,
@@ -882,6 +1005,8 @@ export class Actors {
     effect.color.copy(color)
     effect.rotation = rotation
     effect.blood = blood
+    effect.kind = 'pistol'
+    return effect
   }
 
   private burst(
@@ -929,8 +1054,9 @@ export class Actors {
   }
 
   private eject(gun: Gun, left: boolean) {
-    const casing = gunProfiles[gun].casing
-    if (!casing) return
+    const kind = CASE_OF[gun]
+    if (!kind) return
+    const casing = CASE_COLORS[kind]
     const model = left ? this.hero.secondary : this.hero.guns.get(gun)!.model
     const side = left ? -1 : 1
     model.localToWorld(this.port.set(0.083 * side, 0.13, 0.13))
@@ -946,10 +1072,24 @@ export class Actors {
       dy * lateral - dx * back + this.velocityX * 2.3,
       -dx * lateral - dy * back + this.velocityY * 2.3,
       1.35 + Math.random() * 1.18,
-      2,
-      gun === 'shotgun' ? 0.13 : 0.083,
+      kind === 'prism' || kind === 'frost' ? 0.9 : 2.4,
+      1,
       casing,
-    )
+    ).kind = kind
+    // Belt-fed: every round also drops its link, flung a little wider.
+    if (gun === 'machineGun')
+      this.poolFx(
+        'case',
+        this.port.x,
+        this.port.z,
+        this.port.y - 0.04,
+        dy * lateral * 0.7 + this.velocityX * 2.3,
+        -dx * lateral * 0.7 + this.velocityY * 2.3,
+        0.9 + Math.random() * 0.6,
+        2.4,
+        1,
+        CASE_COLORS.link,
+      ).kind = 'link'
   }
 
   private fire(event: CombatEvent, gun: Gun | Relic, left = false) {
@@ -2775,18 +2915,16 @@ export class Actors {
               effect.dy *= 0.51
             }
           }
-          const size = effect.scale * Math.min(1, lifetime * 4)
-          this.draw(
-            this.cases,
-            effect.x,
-            effect.y,
-            effect.z,
-            size * 0.55,
-            size * 0.76,
-            size * 1.27,
-            effect.rotation,
-            effect.color,
-          )
+          const spec = CASES[effect.kind]
+          const grow = Math.min(1, lifetime * 6)
+          const airborne = effect.z > 0.046 || effect.dz > 0
+          // Tumbling end over end in the air, then lying on its side once it settles.
+          const tumble = airborne ? effect.rotation * 1.7 : Math.sin(effect.rotation) * 0.06
+          const roll = airborne ? effect.rotation * 0.9 : effect.rotation * 0.13
+          if (spec.glow) {
+            this.color.copy(effect.color).multiplyScalar(0.4 + lifetime * 1.2)
+            this.drawCase(this.caseMeshes[effect.kind], effect, spec.length * grow, spec.width * grow, tumble, roll, this.color)
+          } else this.drawCase(this.caseMeshes[effect.kind], effect, spec.length * grow, spec.width * grow, tumble, roll, effect.color)
           break
         }
         case 'muzzle':

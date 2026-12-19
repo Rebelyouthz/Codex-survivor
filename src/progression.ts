@@ -14,6 +14,10 @@ const ATTRIBUTES = [
   'luck',
 ] as const
 /** Highest value each attribute can reach. */
+/** Liv's starting body before the camp, gear and training. */
+export const HERO = { health: 85, speed: 5.8, damage: 0.92 }
+/** What one attribute point is worth. */
+export const ATTRIBUTE_GAINS = { strength: 0.055, agility: 0.13, vitality: 8, precision: 0.02 }
 export const ATTRIBUTE_CAPS: Partial<Record<(typeof ATTRIBUTES)[number], number>> = {
   reach: 16,
   resonance: 25,
@@ -22,6 +26,8 @@ export const ATTRIBUTE_CAPS: Partial<Record<(typeof ATTRIBUTES)[number], number>
   luck: 20,
 }
 export const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Relic', 'Mythical'] as const
+/** Forge levels a gear tier holds before it can ascend; five tiers in all. */
+export const LEVELS_PER_TIER = 4
 const EQUIPMENT_SLOTS = ['melee', 'ranged', 'armor'] as const
 const MOD_SLOTS = ['sight', 'magazine', 'barrel', 'wrap', 'muzzle', 'edge', 'guard', 'sheath'] as const
 const PET_SPECIES = ['mossling', 'sparkwing'] as const
@@ -495,7 +501,7 @@ function normalizeItems(raw: unknown) {
     items.set(item.id, {
       id: item.id,
       kind: item.kind,
-      level: count(item.level, tier * 3) || 1,
+      level: count(item.level, tier * LEVELS_PER_TIER) || 1,
       rarity: isOneOf(RARITIES, item.rarity) ? item.rarity : 'Common',
       tier,
       mods: {},
@@ -1026,7 +1032,7 @@ export class Progression {
     return this.#change((state) => {
       if (!isComplete(state, 'forge')) return false
       const item = state.inventory.items.find((entry) => entry.id === id)
-      if (!item || item.level >= item.tier * 3 || !pay(state, { scrap: item.level + 1 })) return false
+      if (!item || item.level >= item.tier * LEVELS_PER_TIER || !pay(state, { scrap: item.level + 1 })) return false
       item.level++
       return true
     })
@@ -1036,7 +1042,7 @@ export class Progression {
     return this.#change((state) => {
       if (!isComplete(state, 'forge')) return false
       const item = state.inventory.items.find((entry) => entry.id === id)
-      if (!item || item.tier >= 5 || item.level < item.tier * 3) return false
+      if (!item || item.tier >= 5 || item.level < item.tier * LEVELS_PER_TIER) return false
       if (!pay(state, { ore: item.tier * 3, essence: item.tier * 2 })) return false
       item.tier++
       return true

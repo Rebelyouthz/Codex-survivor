@@ -32,6 +32,8 @@ The Hideout unlocks after your first defeat or return. The fire burns at the cen
 - **Mission House:** the journal, the Card Vault, the Signal Archive and power mods. The Card Vault sells a level-up card draw for 60 coins; a new card joins every expedition deck, and a duplicate raises its grade so it starts at a higher rank.
 - **Trading Post, Hatchery and Implant Clinic:** barter for materials, raise companions and install implants.
 
+Liv starts fragile and her bare weapons start modest, so the camp, gear, attributes and implants are what make her strong. Each gear tier holds four forge levels before it can ascend, and every level, rarity grade and fitted part adds clearly more than before. Whenever you gain something, whether loot, a finished house, a profile level, an implant or a fitted part, the reward screen shows what you got.
+
 Listen to Sera and Inez through story scenes, letters and the Memory Archive.
 
 Fallen foes drop experience runes: dark stone tablets with a white glyph, framed and edged in the colour of their grade. Grey-white common runes come from grunts, green uncommon from shooters and wings, blue rare from seers and rams, purple epic from brutes and orange legendary from Wardens; rarer runes are worth more, and now and then a foe drops one grade higher. The killing blow throws the rune 0.1 to 2.5 m along its path, farther and spinning faster the harder it lands; it tumbles, bounces and settles flat. A rune that falls within your pickup reach flies back to you after its first bounce; others wait on the ground. Epic and legendary runes raise a beam of light so you can find them.

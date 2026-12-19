@@ -35,3 +35,36 @@ export function doorstep(name: Building): [number, number] {
 /** The landing capsule rests on the open south side; Liv wakes between it and the fire. */
 export const CAPSULE = { x: 1.25, z: 7.05 }
 export const SPAWN = { x: 0.2, y: 3.4 }
+
+/**
+ * Keep Liv out of the houses and the fire. Each house is a box turned to face
+ * the fire; the push goes out along the shallowest side, in the house's own frame.
+ */
+export function keepOut(p: { x: number; y: number }, stage: (name: Building) => number) {
+  for (const name of Object.keys(PLOTS) as (keyof typeof PLOTS)[]) {
+    if (!stage(name)) continue
+    const plot = PLOTS[name]
+    const c = Math.cos(plot.angle),
+      s = Math.sin(plot.angle)
+    const dx = p.x - plot.x,
+      dz = p.y - plot.z
+    let lx = dx * c + dz * s
+    let lz = -dx * s + dz * c
+    const hw = plot.width / 2 + 0.3,
+      hd = plot.depth / 2 + 0.3
+    if (Math.abs(lx) >= hw || Math.abs(lz) >= hd) continue
+    if (hw - Math.abs(lx) < hd - Math.abs(lz)) lx = (lx < 0 ? -1 : 1) * hw
+    else lz = (lz < 0 ? -1 : 1) * hd
+    p.x = plot.x + lx * c - lz * s
+    p.y = plot.z + lx * s + lz * c
+  }
+  // The stone ring around the fire.
+  if (stage('hearth') >= 2) {
+    const d = Math.hypot(p.x, p.y)
+    if (d < 1.25) {
+      const k = d > 1e-6 ? 1.25 / d : 0
+      p.x = d > 1e-6 ? p.x * k : 0
+      p.y = d > 1e-6 ? p.y * k : 1.25
+    }
+  }
+}

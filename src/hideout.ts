@@ -1,4 +1,4 @@
-import { weapons, weaponBonuses } from './equipment.ts'
+import { GEAR, weapons, weaponBonuses } from './equipment.ts'
 import { VAULT, WEAPON_SPECS } from './combat.ts'
 import { letters, nextLetter } from './letters.ts'
 import { openTree } from './constellation.ts'
@@ -7,6 +7,7 @@ import { lootIcon } from './rewards.ts'
 import {
   contracts,
   ATTRIBUTE_CAPS,
+  ATTRIBUTE_GAINS,
   BUILDINGS,
   IMPLANTS,
   ITEMS,
@@ -118,17 +119,17 @@ const ITEM_GUIDE: Record<ItemKind, string> = {
   frost: 'Three splitting ice shards',
   sun: 'A returning disc',
   storm: 'Lightning arcs between targets',
-  armor: '+14 HP at level 1',
-  'ember-rune': 'Fire on weapons · +8 HP on armor',
-  'frost-rune': 'Ice on weapons · +8 HP on armor',
+  armor: '+18 HP at level 1',
+  'ember-rune': 'Fire on weapons · +12 HP on armor',
+  'frost-rune': 'Ice on weapons · +12 HP on armor',
   optic: 'Tighter spread',
-  magazine: '+4 rounds per magazine',
-  barrel: '+12% damage',
-  muzzle: '+12% speed',
-  edge: '+12% damage',
-  guard: '+10 HP',
+  magazine: '+' + GEAR.magazine + ' rounds per magazine',
+  barrel: '+' + Math.round(GEAR.edge * 100) + '% damage',
+  muzzle: '+' + Math.round((GEAR.speed - 1) * 100) + '% speed',
+  edge: '+' + Math.round(GEAR.edge * 100) + '% damage',
+  guard: '+' + GEAR.guard + ' HP',
   sheath: '+16% longer dash',
-  wrap: '+12% speed',
+  wrap: '+' + Math.round((GEAR.speed - 1) * 100) + '% speed',
 }
 
 function categoryOf(kind: ItemKind): Category {
@@ -277,7 +278,7 @@ export function weaponStats(
     rows.push(row('Capacity', spec.magazine + now.magazine, spec.magazine + bare.magazine, (v) => number(v, 0)))
     rows.push(row('Accuracy', 100 / now.precision, 100 / bare.precision, (v) => number(v, 0) + '%', true))
   } else {
-    const guard = item.mods.guard ? 10 : 0
+    const guard = item.mods.guard ? GEAR.guard : 0
     rows.push(row('Armor', guard, 0, (v) => (v ? '+' + v + ' HP' : '–')))
   }
   return rows
@@ -558,10 +559,10 @@ export class HideoutPanel {
     stats.prepend(element('div', 'talker liv'))
     const attributes = element('div', 'hideout-attributes')
     const effects = {
-      strength: '+4.5% damage',
-      agility: '+0.11 speed',
-      vitality: '+6 HP',
-      precision: '+1.5% damage',
+      strength: '+' + ATTRIBUTE_GAINS.strength * 100 + '% damage',
+      agility: '+' + ATTRIBUTE_GAINS.agility + ' speed',
+      vitality: '+' + ATTRIBUTE_GAINS.vitality + ' HP',
+      precision: '+' + ATTRIBUTE_GAINS.precision * 100 + '% damage',
       reach: '+0.25 m pickup radius',
       resonance: '+0.04 charge per enemy',
       haste: 'Powers recover 1.5% faster',
@@ -1480,20 +1481,22 @@ export class HideoutPanel {
         `upgrade-${item.id}`,
         `Upgrade · ${item.level + 1} scrap`,
         () => this.progression.upgradeItem(item.id),
-        item.level >= item.tier * 3 || !this.canPay({ scrap: item.level + 1 }),
+        item.level >= item.tier * GEAR.levelsPerTier || !this.canPay({ scrap: item.level + 1 }),
         'The object was given a new level.',
       ),
       this.action(
         `ascend-${item.id}`,
         `Ascend · ${costText({ ore: item.tier * 3, essence: item.tier * 2 })}`,
         () => this.progression.ascendItem(item.id),
-        item.level < item.tier * 3 || item.tier >= 5 || !this.canPay({ ore: item.tier * 3, essence: item.tier * 2 }),
+        item.level < item.tier * GEAR.levelsPerTier ||
+          item.tier >= 5 ||
+          !this.canPay({ ore: item.tier * 3, essence: item.tier * 2 }),
         'Item advanced to the next tier.',
       ),
     )
     options.append(actions)
-    if (item.tier < 5 && item.level < item.tier * 3)
-      options.append(element('p', 'hideout-muted', 'Reach level ' + item.tier * 3 + ' to ascend.'))
+    if (item.tier < 5 && item.level < item.tier * GEAR.levelsPerTier)
+      options.append(element('p', 'hideout-muted', 'Reach level ' + item.tier * GEAR.levelsPerTier + ' to ascend.'))
     const inventory = this.progression.state.inventory.items
     const mounted = this.mountedIds()
     const donors = inventory.filter(
