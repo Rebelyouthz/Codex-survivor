@@ -1,3 +1,4 @@
+import { wardenHints } from './wardens.ts'
 import { Descent, descentDuration } from './descent.ts'
 import { artifactGate } from './coffer.ts'
 import { fieldLines } from './fieldLines.ts'
@@ -1131,10 +1132,9 @@ function updateHud(): void {
     ? 'Defeat ' + element('boss-name').textContent
     : (objective?.label ?? 'Survive the next wave.')
   if (boss)
-    element('objective-guide').textContent =
-      sim.route && boss.health <= boss.maxHealth * 0.5
-        ? 'Phase II · Step aside as the lines lock.'
-        : 'The time window closes at ' + formatTime(sim.duration) + '.'
+    element('objective-guide').textContent = sim.route
+      ? wardenHints[sim.stage - 1][Number(boss.health <= boss.maxHealth * 0.5)]
+      : 'The time window closes at ' + formatTime(sim.duration) + '.'
   else if (objective) {
     const dx = objective.x - player.x
     const dy = objective.y - player.y

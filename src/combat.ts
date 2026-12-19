@@ -1,3 +1,4 @@
+import { convergenceRadius, lockedVolley, wardenHints, type Volley } from './wardens.ts'
 import { SwordInput, type Cut } from './techniques.ts'
 export const CAMPAIGN_RADIUS = 39
 export type WeaponId =
@@ -129,6 +130,9 @@ export interface CombatPet {
   flash: number
 }
 export interface Enemy {
+  volley?: Volley
+  volleyIndex?: number
+  secondPhase?: boolean
   hunter?: boolean
   returnPounce?: boolean
   id: number
@@ -200,7 +204,7 @@ export interface Pickup {
   spinX: number
   spinY: number
   spinZ: number
-  /** Rune grade for experience: 0 common, 1 uncommon, 2 rare, 3 epic, 4 legendary. */
+  /** Rune grade for experience: 0 common, 1 uncommon, 2 rare, 3 epic, 4 legendary, 5 mythical. */
   rarity: number
   /** Resting on the ground. */
   landed: boolean
@@ -702,7 +706,7 @@ const ENEMIES: Record<EnemyKind, { radius: number; health: number; move: number;
   brute: { radius: 0.72, health: 135, move: 1.34, damage: 25, xp: 17 },
   boss: { radius: 1.28, health: 860, move: 1.75, damage: 28, xp: 140 },
 }
-export const BOSS_FAN = [-0.82, -0.59, -0.39, -0.17, 0, 0.17, 0.39, 0.59, 0.82] as const
+export { BOSS_FAN } from './wardens.ts'
 const STEP = 1 / 60
 const TWO_PI = 2 * Math.PI
 const CHECKPOINTS = new Set([1, 2, 4, 5, 7, 10])
@@ -761,7 +765,7 @@ export const BALANCE = {
   /** Multiplies the time between spawns; above 1 means fewer foes. */
   spawnInterval: 1.1,
   /** Extra health for a campaign Warden on top of foeHealth: a duel of about half a minute. */
-  bossHealth: 5,
+  bossHealth: 10.5,
   /** Scales the Warden's blows and volleys, so the longer duel stays fair. */
   bossDamage: 0.55,
   /** While the Warden fights, other foes arrive this much more slowly. */
@@ -2611,7 +2615,6 @@ export class CombatSim {
         BALANCE.foeHealth *
         (kind === 'boss' && this.route ? BALANCE.bossHealth : kind === 'boss' && this.endless ? DEPTH_WARDEN : 1),
     )
-    if (this.route && kind === 'boss') enemy.maxHealth = Math.round(enemy.maxHealth * 1.35)
     enemy.hunter =
       kind === 'ram' &&
       this.profileRun &&
@@ -2629,6 +2632,9 @@ export class CombatSim {
     enemy.health = enemy.maxHealth
     enemy.kind = kind
     enemy.flash = 0
+    enemy.volley = undefined
+    enemy.volleyIndex = 0
+    enemy.secondPhase = false
     enemy.chargeTime = enemy.chargeX = enemy.chargeY = 0
     enemy.telegraph = 0
     enemy.attackTimer = 0.25 + this.random() * 0.72
@@ -2755,7 +2761,14 @@ export class CombatSim {
           continue
         }
         if (ranged) {
+          const locked = enemy.volley
           this.enemyFire(enemy, directionX, directionY)
+          if (locked) {
+            enemy.attackTimer = locked.delay
+            enemy.volley = undefined
+            enemy.volleyIndex = (enemy.volleyIndex ?? 0) + 1
+            continue
+          }
         } else if (distance <= reach + 0.18) {
           if (this.parryTimer > 0 && this.facing(-directionX, -directionY) && player.invulnerable <= 0) {
             this.parry(spec.damage)
@@ -2801,12 +2814,19 @@ export class CombatSim {
           if (this.tick < this.nextTrainingWindup) continue
           this.nextTrainingWindup = this.tick + 69
         }
-        if (this.route && enemy.kind === 'boss' && enemy.health <= enemy.maxHealth * 0.5) {
-          // The second phase commits to a direction. The same vector feeds the ground cues.
-          enemy.chargeX = directionX
-          enemy.chargeY = directionY
-          enemy.telegraph = 0.69
-          continue
+        if (this.route && enemy.kind === 'boss') {
+          const late = enemy.health <= enemy.maxHealth * 0.5
+          if (late && !enemy.secondPhase) {
+            enemy.secondPhase = true
+            enemy.volleyIndex = 0
+          }
+          enemy.volley = lockedVolley(this.stage, late, enemy.volleyIndex ?? 0)
+          if (enemy.volley) {
+            enemy.chargeX = distance < 0.001 ? 1 : directionX
+            enemy.chargeY = directionY
+            enemy.telegraph = enemy.volley.windup
+            continue
+          }
         }
         if (enemy.kind === 'ram') {
           enemy.chargeX = directionX
@@ -2834,24 +2854,27 @@ export class CombatSim {
       dx += this.moveVX * 0.118
       dy += this.moveVY * 0.118
     }
-    if (enemy.kind === 'boss' && this.route && (enemy.chargeX || enemy.chargeY)) {
+    if (enemy.kind === 'boss' && this.route && enemy.volley) {
+      const plan = enemy.volley
+      const start = plan.inward ? convergenceRadius : enemy.radius
+      const direction = plan.inward ? -1 : 1
       const bearing = Math.atan2(enemy.chargeY ?? 0, enemy.chargeX ?? 0)
-      for (const offset of BOSS_FAN) {
+      for (const offset of plan.offsets) {
         const vx = Math.cos(bearing + offset),
           vy = Math.sin(bearing + offset)
         this.spawnProjectile(
-          enemy.x + vx * enemy.radius,
-          enemy.y + vy * enemy.radius,
+          enemy.x + vx * start,
+          enemy.y + vy * start,
           0.63,
-          vx,
-          vy,
-          9.3,
+          vx * direction,
+          vy * direction,
+          plan.speed,
           ENEMIES.boss.damage * BALANCE.bossDamage,
           false,
           'enemy',
-          'electric',
+          plan.element,
           0.18,
-          2.4,
+          plan.inward ? (start - enemy.radius) / plan.speed : 2.4,
           1,
         )
       }
@@ -2993,7 +3016,7 @@ export class CombatSim {
         'electric',
         'core',
         'boss',
-        'Phase II · Dodge the purple lines',
+        wardenHints[this.stage - 1][1],
       )
     }
     enemy.health -= impact

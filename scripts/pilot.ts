@@ -32,7 +32,8 @@ export function pilotStep(s: CombatSim, seed: number, pilot: Pilot, profile: { s
       const choice = casual
         ? s.cardChoices[Math.floor(random() * s.cardChoices.length)]
         : (s.cardChoices.find((c) => c.kind === 'power') ?? s.cardChoices[0])
-      s.chooseCard(choice.id)
+      const refine = choice.level && (choice.kind === 'manual' || choice.kind === 'power')
+      s.chooseCard(choice.id, refine ? (s.level % 2 ? 'rapid' : 'focus') : undefined)
     }
     const p = s.player,
       o = s.activeObjective

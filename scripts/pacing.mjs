@@ -10,16 +10,16 @@ const runs = Number(process.argv[2] ?? 10)
 
 // Save states along the meta curve. A pilot never edits HP, kills or objectives.
 const profiles = {
-  first: {profileLevel:1,maxHealth:85, moveSpeed:5.8, damageMultiplier:0.92*0.88,unlockedManuals:[]},
+  first: { profileLevel: 1, maxHealth: 85, moveSpeed: 5.8, damageMultiplier: 0.92 * 0.88, unlockedManuals: [] },
   hearth: {
-    profileLevel:3,
+    profileLevel: 3,
     starter: 'pistol',
     unlockedManuals: ['pistol'],
     maxHealth: 112,
     skills: ['keen', 'gather', 'counter', 'siphon'],
   },
   veteran: {
-    profileLevel:24,
+    profileLevel: 24,
     starter: 'pistol',
     unlockedManuals: ['pistol', 'shotgun'],
     reserveWeapon: 'shotgun',
@@ -66,7 +66,8 @@ function play(seed, stage, profile, pilot) {
   }
 }
 
-const mmss = (t) => (t == null ? '  -  ' : Math.floor(t / 60) + ':' + String(Math.round(t % 60)).padStart(2, '0'))
+const mmss = (t) =>
+  t == null ? '  -  ' : Math.floor(Math.round(t) / 60) + ':' + String(Math.round(t) % 60).padStart(2, '0')
 const median = (xs) => {
   const v = xs.filter((x) => x != null).sort((a, b) => a - b)
   return v.length ? v[Math.floor(v.length / 2)] : null

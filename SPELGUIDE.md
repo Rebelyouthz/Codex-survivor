@@ -104,3 +104,7 @@ At profile level 4, every chest also contains one of ten artifacts. Your first l
 ## The way down
 
 In Salisbury, breaking a passage seal raises the rune slab. Liv runs down a spiral stone stair while the next sector is prepared. Combat pauses during the descent. Press Skip to enter immediately. With reduced motion enabled on your device, the shorter sector card replaces the moving camera. Skipping does not change the reward or skip the following dialogue.
+
+## Reading a Warden
+
+Watch the travelling lights during the wind-up. The Ring Warden replaces a rotating burst with an electric fan below half health. The Prism casts two alternating fire sweeps, then answers in groups of three with a recovery window after the third. The Curator uses twelve ice spokes. In phase two, the outward wave alternates with a closing ring. Move across a line before the shot arrives, then hold the gap.

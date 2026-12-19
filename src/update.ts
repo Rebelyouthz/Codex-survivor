@@ -15,7 +15,7 @@ export function buildLabel() {
 
 /** The id of a newer build on the server, if there is one. */
 export async function newerBuild(): Promise<string | undefined> {
-  if (BUILD === 'dev' || !/^https?:$/.test(location.protocol)) return
+  if (BUILD === 'dev' || 'zeroMedia' in window || !/^https?:$/.test(location.protocol)) return
   try {
     const response = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' })
     if (!response.ok) return

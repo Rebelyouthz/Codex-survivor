@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import { LivRig, pumpStroke, shellFeed } from './livRig.ts'
 import { Foes, ENEMY_KINDS, foeSize, groundContact, innerLight, type FallenActor, type Severed } from './foes.ts'
 import { BladeTrail, crescentGeometry, stainGeometry, sunDiscGeometry } from './impact.ts'
-import { BOSS_FAN } from './combat.ts'
+import { convergenceRadius } from './wardens.ts'
 import { RuneView, RUNE_COLORS } from './runes.ts'
 import { buildGun } from './gunModels.ts'
 import type { CombatSim, CombatEvent, Enemy, WeaponId } from './combat.ts'
@@ -2143,22 +2143,27 @@ export class Actors {
             this.drawLine(edgeX, edgeY, 0.08, edgeX + x * RAM_REACH, edgeY + y * RAM_REACH, 0.08, 0.095, RED)
           }
         }
-        if (enemy.kind === 'boss' && sim.route && (enemy.chargeX || enemy.chargeY)) {
+        if (enemy.kind === 'boss' && sim.route && enemy.volley) {
+          const plan = enemy.volley
+          const extent = plan.inward ? convergenceRadius : 14
           const angle = Math.atan2(enemy.chargeY ?? 0, enemy.chargeX ?? 0)
-          this.color.copy(STORM).multiplyScalar(1.7 - enemy.telegraph)
-          for (const offset of BOSS_FAN) {
+          this.color.copy(plan.element === 'electric' ? STORM : plan.element === 'fire' ? METEOR : WATER).multiplyScalar(1.7 - enemy.telegraph)
+          for (const offset of plan.offsets) {
             const dx = Math.cos(angle + offset),
               dy = Math.sin(angle + offset)
             this.drawLine(
               enemy.x + dx * enemy.radius,
               enemy.y + dy * enemy.radius,
               0.12,
-              enemy.x + dx * 14,
-              enemy.y + dy * 14,
+              enemy.x + dx * extent,
+              enemy.y + dy * extent,
               0.12,
               0.038,
               this.color,
             )
+            const travel = (1 - enemy.telegraph / plan.windup) * (extent - enemy.radius)
+            const mark = plan.inward ? extent - travel : enemy.radius + travel
+            this.draw(this.flares, enemy.x + dx * mark, enemy.y + dy * mark, 0.16, 0.38, 0.18, 0.38, 0, this.color)
           }
           continue
         }
