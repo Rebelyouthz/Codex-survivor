@@ -81,7 +81,7 @@ export const SKILLS = {
     label: 'Harvest Time',
     cost: 3,
     requires: ['siphon', 'remedy'],
-    desc: 'Each blue experience crystal grants 1 extra XP.',
+    desc: 'Each experience rune grants 1 extra XP.',
   },
   quick: {
     label: 'Quick Hands',
@@ -131,6 +131,56 @@ export const SKILLS = {
     requires: ['aurora', 'fuse'],
     desc: 'Start with Meteor Shower at rank 1. Mission house upgrades apply immediately.',
   },
+  // Synergy: each node unlocks a synergy card that joins the level-up draw once both its halves are in play.
+  'storm-tide': {
+    label: 'Storm Tide',
+    cost: 1,
+    requires: [],
+    desc: 'Unlocks the Storm Tide card: with Chain Lightning and Waterfall, their synergy starts at once.',
+  },
+  firestorm: {
+    label: 'Firestorm',
+    cost: 2,
+    requires: ['storm-tide'],
+    desc: 'Unlocks the Firestorm card: with Rune Guard and Meteor Shower, pulses set foes ablaze.',
+  },
+  shatterpoint: {
+    label: 'Shatterpoint',
+    cost: 2,
+    requires: ['storm-tide'],
+    desc: 'Unlocks the Shatterpoint card: with ice and lightning, frozen foes take 70% more electric damage.',
+  },
+  convergence: {
+    label: 'Convergence',
+    cost: 3,
+    requires: ['firestorm', 'shatterpoint'],
+    desc: 'Unlocks the Convergence card: with three automatic powers, each power hits 5% harder per power.',
+  },
+  // Evolution: shapes the level-up draw itself and what an evolved card becomes.
+  quickening: {
+    label: 'Quickening',
+    cost: 1,
+    requires: [],
+    desc: 'A card one rank from its evolution is always among your level-up choices.',
+  },
+  'second-look': {
+    label: 'Second Look',
+    cost: 2,
+    requires: ['quickening'],
+    desc: 'Once per expedition, redraw the level-up cards.',
+  },
+  'wide-draw': {
+    label: 'Wide Draw',
+    cost: 2,
+    requires: ['quickening'],
+    desc: 'Level-ups offer four cards instead of three.',
+  },
+  apex: {
+    label: 'Apex',
+    cost: 3,
+    requires: ['second-look', 'wide-draw'],
+    desc: 'Evolved automatic powers deal 25% more damage and recover 10% faster.',
+  },
 } as const
 export type Skill = keyof typeof SKILLS
 export const BRANCHES: Path[] = [
@@ -140,6 +190,8 @@ export const BRANCHES: Path[] = [
   { name: 'Survival', color: '#c0e987', ids: ['gather', 'siphon', 'remedy', 'harvest'] },
   { name: 'Ranged', color: '#ffd382', ids: ['quick', 'harness', 'surge', 'dual-wield'] },
   { name: 'Automation', color: '#d7a2ff', ids: ['pulse', 'aurora', 'fuse', 'ignition'] },
+  { name: 'Synergy', color: '#7fe3ff', ids: ['storm-tide', 'firestorm', 'shatterpoint', 'convergence'] },
+  { name: 'Evolution', color: '#ffb35c', ids: ['quickening', 'second-look', 'wide-draw', 'apex'] },
 ]
 export const CIRCUITS = {
   meteor: ['Meteor Shower', 'Impact Zone · +0.9 m radius', 'Twin Strike · a second meteor after 0.35 s'],

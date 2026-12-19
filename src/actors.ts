@@ -3,9 +3,11 @@ import { addSockets, fit } from './inspect.ts'
 import type { Item } from './progression.ts'
 import * as THREE from 'three'
 import { LivRig, pumpStroke, shellFeed } from './livRig.ts'
-import { Foes, ENEMY_KINDS, foeSize, groundContact, type FallenActor } from './foes.ts'
+import { Foes, ENEMY_KINDS, foeSize, groundContact, innerLight, type FallenActor, type Severed } from './foes.ts'
 import { BladeTrail, crescentGeometry, stainGeometry, sunDiscGeometry } from './impact.ts'
 import { BOSS_FAN } from './combat.ts'
+import { RuneView, RUNE_COLORS } from './runes.ts'
+import { buildGun } from './gunModels.ts'
 import type { CombatSim, CombatEvent, Enemy, WeaponId } from './combat.ts'
 
 const TAU = Math.PI * 2
@@ -368,63 +370,11 @@ function buildHero() {
 
   const guns = new Map<Gun, { model: THREE.Group; action: THREE.Object3D; magazine: THREE.Object3D }>()
   for (const key of Object.keys(gunProfiles) as Gun[]) {
-    const gun = new THREE.Group()
-    gun.name = key
-    const crossSection = key === 'pistol' ? 0.73 : 0.87
-    gun.scale.set(crossSection, crossSection, 1)
     const { length, width } = gunProfiles[key]
-    const action = new THREE.Group()
-    action.name = 'action'
-    gun.add(action)
-    part(gun, box, shade, [0, -0.045, 0.018], [0.089, 0.214, 0.107], 0.08)
-    part(gun, box, look, [0, 0.08, length * 0.28], [width * 1.29, width * 1.55, length * 0.65])
-    const barrel = part(gun, tube, steel, [0, 0.088, length * 0.73], [width, length * 0.63, width])
-    barrel.rotation.x = Math.PI / 2
-    const magazine = new THREE.Group()
-    magazine.name = 'magazine'
-    gun.add(magazine)
-    if (key === 'prism' || key === 'frost') {
-      const gems = optics(key === 'prism' ? 0xcf83ff : 0x61efff)
-      for (let i = 0; i < 5; i++) {
-        part(gun, oct, gems, [0, 0.15, 0.13 + length * i * 0.19], [0.11, 0.12 + i * 0.018, 0.14], 0.21)
-      }
-      for (const sign of [-1, 1])
-        part(gun, box, steel, [sign * width, 0.12, length * 0.65], [0.05, 0.14, length * 0.86])
-    } else if (key === 'pistol') {
-      part(action, box, shade, [0, 0.139, length * 0.35], [0.114, 0.08, length * 0.84])
-      part(magazine, box, steel, [0, -0.151, 0.025], [0.086, 0.035, 0.11])
-    } else if (key === 'shotgun') {
-      const lower = part(gun, tube, shade, [0, 0.009, length * 0.69], [width * 0.7, length * 0.58, width * 0.7])
-      lower.rotation.x = Math.PI / 2
-      part(action, box, stripes, [0, 0.016, length * 0.62], [width * 1.65, 0.105, 0.24])
-      part(gun, bevel, stripes, [0, 0.034, -0.14], [0.14, 0.14, 0.3])
-      part(magazine, box, steel, [0, -0.07, 0.19], [0.09, 0.02, 0.13])
-    } else if (key === 'smg' || key === 'rifle') {
-      const long = key === 'rifle'
-      const accent = long ? stripes : optics(0xff8557)
-      part(gun, bevel, shade, [0, 0.08, -0.14], [0.15, 0.18, long ? 0.38 : 0.23])
-      part(gun, box, accent, [0, 0.13, length * 0.55], [width * 1.5, 0.08, length * 0.22])
-      part(magazine, box, shade, [0, -0.075, 0.19], [0.106, 0.183, 0.13])
-      part(action, box, steel, [0, 0.18, 0.1], [width, 0.065, 0.31])
-      if (long) part(gun, tube, shade, [0, 0.25, 0.26], [0.12, 0.36, 0.12]).rotation.x = Math.PI / 2
-    } else if (key === 'machineGun') {
-      part(gun, box, steel, [0, 0.195, 0.29], [0.106, 0.032, 0.36])
-      part(gun, bevel, shade, [0, 0.07, -0.14], [0.16, 0.16, 0.36])
-      part(magazine, box, shade, [0, -0.083, 0.18], [0.115, 0.198, 0.12], 0.13)
-      part(action, box, steel, [0.105, 0.132, 0.24], [0.06, 0.044, 0.11])
-    } else {
-      for (const z of [0.13, 0.44, 0.82]) {
-        const collar = part(gun, tube, shade, [0, 0.085, z], [0.29, 0.078, 0.29])
-        collar.rotation.x = Math.PI / 2
-      }
-      const charge = part(magazine, oct, glow, [0, 0.1, -0.16], [0.16, 0.16, 0.31])
-      charge.rotation.x = Math.PI / 2
-      part(action, box, stripes, [0, 0.27, 0.33], [0.14, 0.06, 0.25])
-    }
-    part(gun, box, glow, [0, 0.177, length * 0.18], [0.049, 0.04, 0.084])
-    gun.visible = false
-    weapon.add(gun)
-    guns.set(key, { model: gun, action, magazine })
+    const gun = buildGun(key, length, width)
+    gun.model.visible = false
+    weapon.add(gun.model)
+    guns.set(key, gun)
   }
 
   const relics = buildRelics(weapon)
@@ -463,6 +413,29 @@ function buildPet() {
   const aura = part(pet, ringGeometry(0.52, 0.59), phantom.clone(), [0, 0.11, 0], [1, 1, 1])
   pet.visible = false
   return { pet, tail, aura }
+}
+
+/** A part taken off a foe, flying on its own until it settles and fades. */
+type Piece = {
+  life: number
+  kind: number
+  part: Severed
+  side: number
+  x: number
+  y: number
+  z: number
+  vx: number
+  vy: number
+  vz: number
+  rx: number
+  ry: number
+  rz: number
+  spinX: number
+  spinY: number
+  spinZ: number
+  size: number
+  flesh: boolean
+  landed: boolean
 }
 
 type Fx = {
@@ -509,6 +482,8 @@ type ImpactMark = {
   scale: number
   life: number
   blood: boolean
+  /** A blade wound on a big foe: it gapes wider as the foe weakens, and stone ones glow inside. */
+  deep: boolean
 }
 
 export class Actors {
@@ -540,7 +515,9 @@ export class Actors {
   private readonly shots = batch(new THREE.SphereGeometry(1, 7, 4), whiteBasic, SHOT_CAPACITY)
   private readonly bolts = batch(new THREE.SphereGeometry(1, 7, 4), whiteBasic, SHOT_CAPACITY)
   private readonly sunDiscs = batch(this.hero.disc.geometry, (this.hero.disc.material as THREE.Material).clone(), 128)
-  private readonly loot = batch(oct, whiteBasic, 500)
+  private readonly loot = batch(oct, whiteBasic, 256)
+  private readonly runes = new RuneView(contactShadow())
+  private readonly tumble = new THREE.Euler()
   private readonly sparks = batch(hard, whiteBasic, FX_CAPACITY)
   private readonly splatter = batch(oct, whiteBasic, FX_CAPACITY)
   private readonly debris = batch(bevel, standard(0x9b7b76), FX_CAPACITY)
@@ -605,6 +582,7 @@ export class Actors {
     this.objectives,
     this.objectiveTicks,
     this.objectiveCores,
+    ...this.runes.meshes,
   ]
   private readonly fx: Fx[] = Array.from({ length: FX_CAPACITY }, () => ({
     active: false,
@@ -622,6 +600,32 @@ export class Actors {
     color: new THREE.Color(),
     blood: false,
   }))
+  private readonly pieces: Piece[] = Array.from({ length: 40 }, () => ({
+    life: 0,
+    kind: 0,
+    part: 'head' as Severed,
+    side: 1,
+    x: 0,
+    y: 0,
+    z: 0,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    rx: 0,
+    ry: 0,
+    rz: 0,
+    spinX: 0,
+    spinY: 0,
+    spinZ: 0,
+    size: 1,
+    flesh: true,
+    landed: false,
+  }))
+  private nextPiece = 0
+  private readonly pieceMatrix = new THREE.Matrix4()
+  private readonly pieceRotation = new THREE.Quaternion()
+  private readonly pieceEuler = new THREE.Euler()
+  private readonly inner = new THREE.Color()
   private readonly marks: ImpactMark[] = Array.from({ length: 170 }, () => ({
     enemy: 0,
     generation: 0,
@@ -631,6 +635,7 @@ export class Actors {
     scale: 0,
     life: 0,
     blood: false,
+    deep: false,
   }))
   private readonly fallen: FallenActor[] = Array.from({ length: FALLEN_CAPACITY }, () => ({
     kind: 0,
@@ -781,6 +786,7 @@ export class Actors {
     for (const mesh of this.batches) mesh.count = 0
     for (const effect of this.fx) effect.active = false
     for (const mark of this.marks) mark.life = 0
+    for (const piece of this.pieces) piece.life = 0
     for (const fallen of this.fallen) fallen.life = 0
     this.hero.rig.root.visible = false
     this.companion.pet.visible = false
@@ -793,6 +799,7 @@ export class Actors {
     this.clear()
     this.root.removeFromParent()
     for (const mesh of this.batches) mesh.dispose()
+    this.runes.dispose()
     this.foes.dispose()
     this.hero.disposeRelics()
     this.hero.rig.dispose()
@@ -1057,17 +1064,168 @@ export class Actors {
     body.seed = seed
     body.size = target && target.generation === event.targetGeneration ? foeSize(target) : 0.7
     body.blood = blood
-    body.missing =
-      blood &&
-      !event.powerId &&
-      event.zone !== 'core' &&
-      ((event.weapon === 'shotgun' && distance < 5) || (event.weapon === 'katana' && event.zone === 'head'))
-        ? event.zone
-        : null
-    if (body.missing === 'head' && event.weapon === 'katana') body.missing = 'neck'
+    // Blasts and heavy rounds take parts off every kind, flesh or stone: a close
+    // shotgun blast takes a limb or the head, a rifle or machine-gun headshot the head.
+    const kind = event.enemyKind
+    const ram = kind === 'ram'
+    const direct = !event.powerId && event.source !== 'level' && event.source !== 'counter'
+    const blast = direct && event.weapon === 'shotgun' && distance < 5 && event.zone !== 'core'
+    const popped =
+      direct && event.zone === 'head' && (event.weapon === 'rifle' || event.weapon === 'machineGun')
+    body.missing = !ram && (blast || popped) && event.zone !== 'core' ? event.zone : null
     if (body.pose === 'split') body.missing = 'lower'
     body.scars = 0
     this.foes.capture(body, event)
+    if (this.effects.blood <= 0) return
+    // Parts the blow took off fly on their own.
+    const size = body.size
+    const across = Math.atan2(event.dx, event.dy) + Math.PI / 2
+    const sideX = Math.sin(across),
+      sideY = Math.cos(across)
+    const lead = (seed % 2 ? 1 : -1) as number
+    if (body.pose === 'behead') {
+      this.sever(body.kind, 'head', lead, event.x, event.y, size * 1.42, event.dx * 1.6 + sideX * lead * 0.9, event.dy * 1.6 + sideY * lead * 0.9, 4.6, size, blood)
+      this.sever(body.kind, 'arm', lead, event.x + sideX * lead * size * 0.4, event.y + sideY * lead * size * 0.4, size * 1.2, sideX * lead * 2.4 + event.dx, sideY * lead * 2.4 + event.dy, 3.1, size, blood)
+    } else if (body.missing === 'arm' || body.missing === 'leg') {
+      const height = body.missing === 'arm' ? size * 1.2 : size * 0.45
+      this.sever(body.kind, body.missing, lead, event.x, event.y, height, event.dx * 3.4, event.dy * 3.4, 2.6, size, blood)
+    }
+    this.spray(event, body, blood)
+  }
+
+  /** A shot tears a wing off a flyer: the wing spins away and the flyer spirals down. */
+  private tearWing(event: CombatEvent, sim: CombatSim) {
+    const enemy = event.targetId === undefined ? undefined : sim.enemies[event.targetId]
+    if (!enemy || !event.enemyKind) return
+    const fx = sim.player.x - enemy.x,
+      fy = sim.player.y - enemy.y
+    const length = Math.hypot(fx, fy) || 1
+    // The flyer's own +X on the ground, given that it faces the hero.
+    const rightX = fy / length,
+      rightY = -fx / length
+    const side = event.power
+    const size = foeSize(enemy)
+    const x = enemy.x + rightX * side * size * 0.55
+    const y = enemy.y + rightY * side * size * 0.55
+    const z = enemy.z + size * 0.95
+    if (this.effects.blood > 0)
+      this.sever(
+        ENEMY_KINDS.indexOf(event.enemyKind),
+        'wing',
+        side,
+        x,
+        y,
+        z,
+        rightX * side * 2.6 + event.dx * 1.8,
+        rightY * side * 2.6 + event.dy * 1.8,
+        2.2,
+        size,
+        false,
+      )
+    const glow = innerLight(event.enemyKind, this.inner)
+    this.burst(event, 12, glow, 5.2, false, TAU, x, y, z)
+    this.burst(event, 8, STONE, 4, false, TAU, x, y, z)
+    this.poolFx('flare', x, y, z, 0, 0, 0.1, 0.18, 0.8, glow)
+    this.poolFx('ring', x, y, z, 0, 0, 0, 0.3, 0.9, glow)
+  }
+
+  /** Throw a severed part. */
+  private sever(
+    kind: number,
+    part: Severed,
+    side: number,
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    size: number,
+    flesh: boolean,
+  ) {
+    const piece = this.pieces[this.nextPiece]
+    this.nextPiece = (this.nextPiece + 1) % this.pieces.length
+    piece.life = 3.4
+    piece.kind = kind
+    piece.part = part
+    piece.side = side
+    piece.x = x
+    piece.y = y
+    piece.z = z
+    piece.vx = vx
+    piece.vy = vy
+    piece.vz = vz
+    piece.rx = Math.random() * TAU
+    piece.ry = Math.random() * TAU
+    piece.rz = 0
+    const spin = part === 'wing' ? 6 : 9
+    piece.spinX = (Math.random() - 0.5) * spin * 2
+    piece.spinY = (part === 'wing' ? 16 : 6) * (Math.random() < 0.5 ? -1 : 1)
+    piece.spinZ = (Math.random() - 0.5) * spin * 2
+    piece.size = size
+    piece.flesh = flesh
+    piece.landed = false
+  }
+
+  /**
+   * The spray of a cut, laid along the line of the blade: a ring at the waist,
+   * a sheet down the middle, a fountain from the neck. Flesh bleeds; stone
+   * kinds shed chips and sparks of their inner light.
+   */
+  private spray(event: CombatEvent, body: FallenActor, flesh: boolean) {
+    const pose = body.pose
+    if (pose !== 'split' && pose !== 'cleave' && pose !== 'behead' && pose !== 'hinge') return
+    const kind = event.enemyKind
+    if (!kind) return
+    const size = body.size
+    const glow = flesh ? FLESH : innerLight(kind, this.inner)
+    const amount = Math.min(this.tickBudget, Math.round((flesh ? 18 : 14) * this.effects.density))
+    this.tickBudget -= amount
+    const facing = Math.atan2(event.dx, event.dy)
+    for (let i = 0; i < amount; i++) {
+      const t = i / Math.max(1, amount - 1)
+      let x = body.x,
+        y = body.y,
+        z: number,
+        vx: number,
+        vy: number,
+        vz: number
+      if (pose === 'cleave') {
+        // A sheet down the middle, thrown to both sides.
+        const side = i % 2 ? 1 : -1
+        z = size * (0.3 + 1.2 * t)
+        vx = Math.cos(facing) * side * (2.2 + Math.random() * 2.4)
+        vy = -Math.sin(facing) * side * (2.2 + Math.random() * 2.4)
+        vz = 0.6 + Math.random() * 2
+      } else if (pose === 'behead') {
+        z = size * 1.38
+        const a = Math.random() * TAU
+        vx = Math.cos(a) * 1.1 + event.dx * 1.6
+        vy = Math.sin(a) * 1.1 + event.dy * 1.6
+        vz = 3 + Math.random() * 3.2
+      } else {
+        // A ring at the waist.
+        const a = (i / amount) * TAU + Math.random() * 0.4
+        z = size * 0.82
+        vx = Math.cos(a) * (2 + Math.random() * 2.6)
+        vy = Math.sin(a) * (2 + Math.random() * 2.6)
+        vz = 0.4 + Math.random() * 1.6
+        x += Math.cos(a) * size * 0.2
+        y += Math.sin(a) * size * 0.2
+      }
+      if (flesh)
+        this.poolFx('spark', x, y, z, vx, vy, vz, 1.6, (0.07 + Math.random() * 0.09) * Math.sqrt(this.effects.blood), glow, true)
+      else
+        this.poolFx(i % 3 ? 'debris' : 'spark', x, y, z, vx, vy, vz + 1, i % 3 ? 0.6 : 0.42, i % 3 ? 0.07 : 0.05, i % 3 ? STONE : glow)
+    }
+    if (!flesh) {
+      this.poolFx('flare', body.x, body.y, size * 0.9, 0, 0, 0.2, 0.22, 0.9 * size, glow)
+      if (this.light.intensity < 12) {
+        this.light.position.set(body.x, 1.1, body.y)
+        this.light.color.copy(glow)
+        this.light.intensity = 12
+      }
+    }
   }
 
   private impact(event: CombatEvent, sim: CombatSim) {
@@ -1173,8 +1331,9 @@ export class Actors {
             mark.local.set(side * 0.36, 1.18, normal * 0.29)
         }
         mark.cut = cut
-        mark.scale = (ballistic ? 0.145 : 0.175) * Math.min(1.25, foeSize(enemy))
-        mark.life = ballistic ? 4.8 : 2.4
+        mark.deep = cut && (enemy.kind === 'brute' || enemy.kind === 'boss' || enemy.kind === 'ram')
+        mark.scale = (ballistic ? 0.145 : mark.deep ? 0.26 : 0.175) * Math.min(1.25, foeSize(enemy))
+        mark.life = ballistic ? 4.8 : mark.deep ? 9 : 2.4
         // Entry and exit are different points on the same moving body.
         if (ballistic && event.exitX !== undefined && event.exitY !== undefined) {
           const exit = this.marks[this.nextMark]
@@ -1187,6 +1346,7 @@ export class Actors {
           if (event.zone === 'core' || event.zone === 'head') exit.local.x = Math.sin(exit.angle) * 0.28
           exit.scale = mark.scale * 1.22
           exit.cut = false
+          exit.deep = false
           exit.blood = living
           exit.life = mark.life
         }
@@ -1477,6 +1637,9 @@ export class Actors {
           }
           break
         }
+        case 'sever':
+          this.tearWing(event, sim)
+          break
         case 'hit':
         case 'kill':
           this.impact(event, sim)
@@ -2001,11 +2164,39 @@ export class Actors {
 
     for (const item of sim.pickups) {
       if (!item.active) continue
-      const tint = item.kind === 'xp' ? BLUE : item.kind === 'health' ? RED : GOLD
-      const size = item.kind === 'xp' ? 0.16 : 0.25
-      const bob = 0.25 + Math.sin(sim.elapsed * 4 + item.id) * 0.065
-      this.draw(this.loot, item.x, item.y, bob, size, size * 1.4, size, item.id + sim.elapsed, tint)
+      if (item.kind === 'xp') {
+        this.runes.draw(item, sim.elapsed, dt)
+        // Rare and better runes shed a little light dust while they fly.
+        if (!item.landed && item.rarity >= 2 && sample && (sim.tick + item.id) % 2 === 0)
+          this.poolFx(
+            'spark',
+            item.x,
+            item.y,
+            item.z + 0.12,
+            (Math.random() - 0.5) * 0.6,
+            (Math.random() - 0.5) * 0.6,
+            0.5,
+            0.32,
+            0.035 + 0.01 * item.rarity,
+            RUNE_COLORS[item.rarity]!,
+          )
+        continue
+      }
+      const tint = item.kind === 'health' ? RED : GOLD
+      const size = 0.25
+      const rest = item.landed ? 0.25 + Math.sin(sim.elapsed * 4 + item.id) * 0.065 : 0
+      this.runes.shadow(item.x, item.y, item.z, 0.2)
+      if (this.loot.count === this.loot.instanceMatrix.count) continue
+      this.modelPosition.set(item.x, item.z + rest + 0.12, item.y)
+      this.modelScale.set(size, size * 1.4, size)
+      this.tumble.set(item.rx, item.ry + (item.landed ? sim.elapsed * 1.5 : 0), item.rz)
+      this.modelRotation.setFromEuler(this.tumble)
+      this.matrix.compose(this.modelPosition, this.modelRotation, this.modelScale)
+      this.loot.setMatrixAt(this.loot.count, this.matrix)
+      this.loot.setColorAt(this.loot.count, tint)
+      this.loot.count++
     }
+    this.runes.finish()
 
     if (sim.rift) {
       const { x, y, ticks, radius } = sim.rift
@@ -2069,6 +2260,7 @@ export class Actors {
     }
 
     this.stepFallen(dt)
+    this.stepPieces(dt)
     this.stepMarks(sim, dt)
     this.stepFx(dt)
     for (const mesh of this.batches) {
@@ -2109,6 +2301,16 @@ export class Actors {
       }
       this.foes.fallen(body, age, this.effects.blood > 0)
       const size = body.size * Math.max(0, Math.min(1, body.life * 2.6))
+      if (body.pose === 'behead' && age < 0.9 && dt > 0 && this.effects.blood > 0 && this.tickBudget > 0) {
+        // The neck pumps a few times as the body goes down.
+        this.tickBudget--
+        const neck = size * THREE.MathUtils.lerp(1.38, 0.62, THREE.MathUtils.smoothstep(age, 0.3, 0.8))
+        const a = Math.random() * TAU
+        if (body.blood)
+          this.poolFx('spark', body.x, body.y, neck, Math.cos(a) * 0.7, Math.sin(a) * 0.7, 3 + Math.random() * 2.5, 1.5, 0.07 * Math.sqrt(this.effects.blood), FLESH, true)
+        else
+          this.poolFx('spark', body.x, body.y, neck, Math.cos(a) * 0.5, Math.sin(a) * 0.5, 2.4, 0.4, 0.05, innerLight(ENEMY_KINDS[body.kind]!, this.inner))
+      }
       if (age >= landed && age - dt < landed) {
         const frozen = body.pose === 'freeze',
           hot = body.pose === 'burn'
@@ -2196,6 +2398,66 @@ export class Actors {
     }
   }
 
+  /** Severed parts: a ballistic arc, a tumbling spin, a short bounce and a slide, then they fade. */
+  private stepPieces(dt: number) {
+    for (const piece of this.pieces) {
+      if (piece.life <= 0) continue
+      piece.life -= dt
+      if (piece.life <= 0) continue
+      if (!piece.landed) {
+        piece.vz -= 15 * dt
+        piece.x += piece.vx * dt
+        piece.y += piece.vy * dt
+        piece.z += piece.vz * dt
+        piece.rx += piece.spinX * dt
+        piece.ry += piece.spinY * dt
+        piece.rz += piece.spinZ * dt
+        // A trail of drops, or of chips and light for the stone kinds.
+        if (dt > 0 && Math.random() < dt * 26 && this.tickBudget > 0) {
+          this.tickBudget--
+          if (piece.flesh)
+            this.poolFx('spark', piece.x, piece.y, piece.z, 0, 0, -0.4, 1.4, 0.06 * Math.sqrt(this.effects.blood), FLESH, true)
+          else
+            this.poolFx('spark', piece.x, piece.y, piece.z, 0, 0, 0.3, 0.3, 0.04, innerLight(ENEMY_KINDS[piece.kind]!, this.inner))
+        }
+        const floor = 0.08 * piece.size
+        if (piece.z <= floor && piece.vz < 0) {
+          piece.z = floor
+          if (piece.vz < -1.4) {
+            piece.vz = -piece.vz * 0.3
+            piece.vx *= 0.5
+            piece.vy *= 0.5
+            piece.spinX *= 0.45
+            piece.spinY *= 0.45
+            piece.spinZ *= 0.45
+            if (piece.flesh)
+              this.poolFx('stain', piece.x, piece.y, 0.033, 0, 0, 0, 8, 0.32 * piece.size * this.effects.blood, FLESH, true, piece.ry)
+            else this.poolFx('smoke', piece.x, piece.y, 0.12, 0, 0, 0.5, 0.35, 0.3 * piece.size, STONE)
+          } else {
+            piece.landed = true
+            piece.vz = 0
+          }
+        }
+      } else {
+        // Slide to a stop and roll onto a side.
+        const friction = Math.exp(-7 * dt)
+        piece.x += piece.vx * dt
+        piece.y += piece.vy * dt
+        piece.vx *= friction
+        piece.vy *= friction
+        piece.rx += (Math.round(piece.rx / (Math.PI / 2)) * (Math.PI / 2) - piece.rx) * Math.min(1, dt * 9)
+        piece.rz += (Math.round(piece.rz / (Math.PI / 2)) * (Math.PI / 2) - piece.rz) * Math.min(1, dt * 9)
+      }
+      const size = piece.size * Math.min(1, piece.life * 2.4)
+      this.pieceEuler.set(piece.rx, piece.ry, piece.rz)
+      this.pieceRotation.setFromEuler(this.pieceEuler)
+      this.modelPosition.set(piece.x, piece.z, piece.y)
+      this.pieceMatrix.compose(this.modelPosition, this.pieceRotation, this.modelScale.setScalar(size))
+      this.foes.severed(piece.kind, piece.part, piece.side, this.pieceMatrix, -0.18)
+      this.draw(this.shadows, piece.x, piece.y, 0.015, size * 0.22, 1, size * 0.22, 0)
+    }
+  }
+
   private stepMarks(sim: CombatSim, dt: number) {
     for (const mark of this.marks) {
       if (mark.life <= 0) continue
@@ -2208,12 +2470,20 @@ export class Actors {
       if (mark.life <= 0) continue
       const p = this.foes.contact(target, this.contactPoint.copy(mark.local))
       const angle = Math.atan2(sim.player.x - target.x, sim.player.y - target.y) + mark.angle
-      const scale = mark.scale * Math.min(1, mark.life * 2)
-      const width = mark.cut ? scale * 1.72 : scale
-      const height = mark.cut ? scale * 0.48 : scale
+      // Deep cuts on big foes gape wider as the foe weakens.
+      const gape = mark.deep ? 1 + 0.9 * (1 - target.health / Math.max(1, target.maxHealth)) : 1
+      const scale = mark.scale * Math.min(1, mark.life * 2) * gape
+      const width = mark.cut ? scale * (mark.deep ? 2.3 : 1.72) : scale
+      const height = mark.cut ? scale * (mark.deep ? 0.62 : 0.48) : scale
       const rim = mark.blood && this.effects.blood > 0 ? FLESH : BRASS
       this.draw(this.impacts, p.x, p.z, p.y, width, height, scale * 0.57, angle, rim)
       this.draw(this.impacts, p.x, p.z, p.y + scale * 0.19, width * 0.77, height * 0.87, scale * 0.68, angle, SCORCH)
+      if (mark.deep && this.effects.blood > 0) {
+        // The inside shows: raw red for flesh, the molten core for stone.
+        if (mark.blood) this.color.copy(FLESH).multiplyScalar(0.8)
+        else innerLight(target.kind, this.color).multiplyScalar(1.6 + 0.4 * Math.sin(sim.elapsed * 7 + mark.angle))
+        this.draw(this.impacts, p.x, p.z, p.y + scale * 0.27, width * 0.62, height * 0.42, scale * 0.3, angle, this.color)
+      }
     }
   }
 

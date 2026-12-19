@@ -18,7 +18,11 @@ export function cardMetric(c: CardChoice, tuning: Tuning) {
   }
   const stats: Record<string, string> = {
     aura: number(2.35 + 0.3 * n + (a ? 1 : 0)) + ' m · ' + number(8 + 5.2 * n + (b ? 6 : 0)) + ' base damage',
-    meteor: number(2.45 + 0.32 * n + (a ? 0.9 : 0)) + ' m · ' + (1 + Number(b) + Number(n === 5)) + ' impacts',
+    meteor:
+      number(2.45 + 0.32 * n + (a ? 0.9 : 0)) +
+      ' m · ' +
+      (1 + Number(b) + Number(n === 5)) +
+      (1 + Number(b) + Number(n === 5) === 1 ? ' impact' : ' impacts'),
     waterfall:
       number(7.5 + 0.6 * n + (b ? 3 : 0)) + ' m · ' + number(2 * (0.95 + 0.26 * n) * (a ? 1.45 : 1)) + ' m wide',
     lightning:

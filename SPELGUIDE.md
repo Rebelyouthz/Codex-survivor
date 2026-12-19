@@ -23,16 +23,33 @@ On a phone, tap the backpack or pause button to review your objective, carried w
 
 The campaign has three maps with three sectors each, about eight minutes per map. The objective panel shows how to charge the stone, break the marked vein, open passages and activate the time relay. Each passage stays sealed until enough Wardens have fallen, or until the sector clock on the panel runs out. Defeat the map's Warden to win. Track the purple Echo Shard in each map's second sector to unlock the secret ending.
 
-The Hideout unlocks after your first defeat or return. Gather supplies outside the shield ring and hold Interact at a building marker. Use the hearth to trade death echoes and open the Memory Weave skill tree. The Forge lets you equip and modify weapons. The Mission House lets you decode power cards and mount upgrades. Listen to Sera and Inez through story scenes, letters and the Memory Archive.
+The Hideout unlocks after your first defeat or return. The fire burns at the centre of the camp and the houses stand around it with their doors to the flames. Gather supplies outside the shield ring and hold Interact at a building marker to raise it one phase at a time: each house is built the way it would be in the field, foundation first, then frame or walls, roof, and finally what is used inside. A house's menu opens only once it is finished, and inside you see that house's own seal and interior.
+
+- **Hearth:** the camp plan, the journal and quest rewards. Trade death echoes here for skill or attribute points. Until the Cabin stands, Liv also trains by the fire.
+- **Cabin:** Liv's attributes and the Memory Weave skill tree, with eight branches. Synergy skills fuse two powers into a new card; Evolution skills give the hand an extra card, a redraw and stronger level-5 powers. Haste, Grit and Fortune join the attributes.
+- **Forge:** recipes, crafting and fitting parts to weapons. Fitted parts show on the 3D weapon, and its stats show what they add in green and what they cost in red.
+- **Storage:** equipment, ammunition and the backpack.
+- **Mission House:** the journal, the Card Vault, the Signal Archive and power mods. The Card Vault sells a level-up card draw for 60 coins; a new card joins every expedition deck, and a duplicate raises its grade so it starts at a higher rank.
+- **Trading Post, Hatchery and Implant Clinic:** barter for materials, raise companions and install implants.
+
+Listen to Sera and Inez through story scenes, letters and the Memory Archive.
+
+Fallen foes drop experience runes: dark stone tablets with a white glyph, framed and edged in the colour of their grade. Grey-white common runes come from grunts, green uncommon from shooters and wings, blue rare from seers and rams, purple epic from brutes and orange legendary from Wardens; rarer runes are worth more, and now and then a foe drops one grade higher. The killing blow throws the rune 0.1 to 2.5 m along its path, farther and spinning faster the harder it lands; it tumbles, bounces and settles flat. A rune that falls within your pickup reach flies back to you after its first bounce; others wait on the ground. Epic and legendary runes raise a beam of light so you can find them.
+
+Every foe breaks when it falls. The katana cleaves: foes are split in two, cut through at the waist or beheaded, and big foes are left with deep, glowing wounds as they nearly come apart. Shotguns and heavy rounds tear off limbs, and a rifle can take a head. Shooting the wing of a flyer sends it spinning to the ground, where it keeps coming on foot if it survives.
 
 Unlock additional weapons through crafting and take a reserve weapon after learning Reserve Holster. The first run starts with a katana; the pistol can be drawn as a card and is granted on your first defeat. Draw duplicate cards to rank up automatic powers and gear. Once Salisbury is cleared, Endless appears beside the maps when you choose an expedition. It is a dive for a high score: every five minutes you reach a new depth with a short breather, a Warden and a larger score multiplier. Deep in a dive, Overdrive cards keep your power growing. The game keeps your records for time, score, depth and defeated wardens, shows the time to beat during the dive and tells you when you pass it. Campaign maps remember your fastest victory.
 
 ## Settings
 
 - **Graphics quality** offers Auto, Low, Medium and High. Auto adjusts resolution on touch devices. Low lowers resolution and particle density and removes real-time shadows.
-- **Sound** controls the original ElevenLabs soundtrack, English voices, ambient tracks and effects. The browser enables audio once you interact with the game. Core scene dialogue and major instructions retain subtitles.
+- **Sound** controls the original ElevenLabs soundtrack, English voices, ambient tracks and effects. Every weapon has recorded shots in several takes, its own reload, and brass that rings on the ground after a shot. The browser enables audio once you interact with the game. The narrator explains each screen once per profile and shows a live caption while he speaks; use the Listen buttons on the upgrade cards to hear a card again. Story scenes and letters keep their text on screen. Buttons press in with a click.
 - **Special Swipe** can be disabled. The special button stays available while a longer right-stick swipe is enabled.
 - **Reset progress** asks for confirmation before removing your campaign progress, equipment and records. Sound, graphics and controls are kept.
+
+## Updates
+
+The menu shows which build is running in its lower right corner. When a newer version has been published, the game moves to it by itself the next time you are in the menu.
 
 ## Run locally
 

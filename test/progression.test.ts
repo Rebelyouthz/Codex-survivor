@@ -61,7 +61,7 @@ test('normalization preserves valid values and rejects malformed persisted data'
 
 test('death preserves XP and secured loot while a run ID is credited once', () => {
   const game = new Progression()
-  const run = { id: 'run-1', outcome: 'death' as const, xp: 120, loot: { ore: 8 }, secured: { ore: 2 } }
+  const run = { id: 'run-1', outcome: 'death' as const, xp: 200, loot: { ore: 8 }, secured: { ore: 2 } }
   assert.equal(game.finishRun(run), true)
   assert.equal(game.state.stats.deaths, 1)
   assert.equal(game.state.resources.ore, 2)

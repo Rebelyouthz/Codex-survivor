@@ -2,7 +2,25 @@ import { letters, letterBonus, nextLetter } from './letters.ts'
 import { SKILLS, CIRCUITS, tuneCosts, type Skill, type Tuning } from './talents.ts'
 export { SKILLS, type Skill } from './talents.ts'
 const RESOURCES = ['wood', 'stone', 'ore', 'scrap', 'essence', 'goldOre'] as const
-const ATTRIBUTES = ['strength', 'agility', 'vitality', 'precision', 'reach', 'resonance'] as const
+const ATTRIBUTES = [
+  'strength',
+  'agility',
+  'vitality',
+  'precision',
+  'reach',
+  'resonance',
+  'haste',
+  'grit',
+  'luck',
+] as const
+/** Highest value each attribute can reach. */
+export const ATTRIBUTE_CAPS: Partial<Record<(typeof ATTRIBUTES)[number], number>> = {
+  reach: 16,
+  resonance: 25,
+  haste: 20,
+  grit: 20,
+  luck: 20,
+}
 export const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Relic', 'Mythical'] as const
 const EQUIPMENT_SLOTS = ['melee', 'ranged', 'armor'] as const
 const MOD_SLOTS = ['sight', 'magazine', 'barrel', 'wrap', 'muzzle', 'edge', 'guard', 'sheath'] as const
@@ -38,9 +56,9 @@ export const BUILDINGS: Record<Building, BuildingSpec> = {
     label: 'Cabin',
     requires: ['hearth'],
     phases: [
-      { label: 'lay the foundation', cost: { stone: 5 } },
-      { label: 'Lay the sill beams and raise the frame', cost: { wood: 8 } },
-      { label: 'Build the walls, floor and roof', cost: { wood: 8, scrap: 2 } },
+      { label: 'Lay the stone footing', cost: { stone: 5 } },
+      { label: 'Stack the log walls', cost: { wood: 8 } },
+      { label: 'Raise the roof and chimney', cost: { wood: 8, scrap: 2 } },
       { label: 'Furnish the cabin', cost: { wood: 3 } },
     ],
   },
@@ -48,37 +66,37 @@ export const BUILDINGS: Record<Building, BuildingSpec> = {
     label: 'Forge',
     requires: ['hearth'],
     phases: [
-      { label: 'lay the foundation', cost: { stone: 5 } },
-      { label: 'Raise the frame', cost: { wood: 6 } },
-      { label: 'Lay the roof', cost: { wood: 4 } },
-      { label: 'Install the forge', cost: { stone: 3, ore: 3 } },
+      { label: 'Lay the flagstone floor', cost: { stone: 5 } },
+      { label: 'Raise the timber frame', cost: { wood: 6 } },
+      { label: 'Roof the smithy', cost: { wood: 4 } },
+      { label: 'Build the forge and anvil', cost: { stone: 3, ore: 3 } },
     ],
   },
   shop: {
     label: 'Trading Post',
     requires: ['hearth', 'stash'],
     phases: [
-      { label: 'Put the floor', cost: { wood: 5, stone: 2 } },
-      { label: 'Raise the walls and roof', cost: { wood: 6 } },
-      { label: 'Build the counter', cost: { wood: 3, scrap: 2 } },
+      { label: 'Build the plank deck', cost: { wood: 5, stone: 2 } },
+      { label: 'Raise the walls and awning', cost: { wood: 6 } },
+      { label: 'Stock the counter and shelves', cost: { wood: 3, scrap: 2 } },
     ],
   },
   questboard: {
     label: 'Mission House',
     requires: ['hearth'],
     phases: [
-      { label: 'lay the foundation', cost: { stone: 3 } },
-      { label: 'Raise the structure', cost: { wood: 5 } },
-      { label: 'Hang up the mission board', cost: { wood: 2, scrap: 1 } },
+      { label: 'Lay the stone plinth', cost: { stone: 3 } },
+      { label: 'Raise the timber frame and roof', cost: { wood: 5 } },
+      { label: 'Put up the mission board and antenna', cost: { wood: 2, scrap: 1 } },
     ],
   },
   stash: {
     label: 'Storage',
     requires: ['hearth'],
     phases: [
-      { label: 'Put the floor', cost: { stone: 3 } },
-      { label: 'Raise the walls and roof', cost: { wood: 5 } },
-      { label: 'Mount the boxes', cost: { wood: 3 } },
+      { label: 'Set the piers and floor', cost: { stone: 3 } },
+      { label: 'Raise the barn walls and roof', cost: { wood: 5 } },
+      { label: 'Stack the crates and shelves', cost: { wood: 3 } },
     ],
   },
   hatchery: {
@@ -86,7 +104,7 @@ export const BUILDINGS: Record<Building, BuildingSpec> = {
     requires: ['hearth'],
     phases: [
       { label: 'Clear and fence the pen', cost: { wood: 5 } },
-      { label: 'Build a shelter', cost: { wood: 4, stone: 2 } },
+      { label: 'Build a thatched shelter', cost: { wood: 4, stone: 2 } },
       { label: 'Install the incubator', cost: { scrap: 4, essence: 2 } },
     ],
   },
@@ -94,8 +112,8 @@ export const BUILDINGS: Record<Building, BuildingSpec> = {
     label: 'Implant Clinic',
     requires: ['forge', 'questboard'],
     phases: [
-      { label: 'lay the foundation', cost: { stone: 5 } },
-      { label: 'Raise the walls and roof', cost: { wood: 6, scrap: 3 } },
+      { label: 'Pour the concrete slab', cost: { stone: 5 } },
+      { label: 'Raise the metal walls and roof', cost: { wood: 6, scrap: 3 } },
       { label: 'Start the clinic systems', cost: { ore: 6, essence: 4 } },
     ],
   },
@@ -253,7 +271,7 @@ export const contracts = {
   mastery: {
     coins: 18,
     title: 'A Body That Remembers',
-    goal: 'Learn four skills at the hearth',
+    goal: 'Learn four skills in the Memory Weave',
     reward: { scrap: 6, essence: 4 },
   },
   echoes: {
@@ -334,6 +352,26 @@ export const contracts = {
 }
 export type Contract = keyof typeof contracts
 type Research = { id: 'rift' | 'nova'; rarity: Rarity }
+/** Level-up cards that can be won in the Card Vault. */
+export const VAULT_CARDS = ['executioner', 'frenzy', 'scavenger', 'second-wind'] as const
+export type VaultCard = (typeof VAULT_CARDS)[number]
+export const VAULT_COST = 60
+type VaultEntry = { id: VaultCard; rarity: Rarity }
+
+/** Draw odds for a card's grade, common to mythical; the same table as the Signal Archive. */
+export function vaultRarity(roll: number): Rarity {
+  return roll < 0.4
+    ? 'Common'
+    : roll < 0.68
+      ? 'Uncommon'
+      : roll < 0.86
+        ? 'Rare'
+        : roll < 0.95
+          ? 'Epic'
+          : roll < 0.99
+            ? 'Legendary'
+            : 'Mythical'
+}
 
 /** Personal bests for one way of playing. Times are whole seconds. */
 export type RunRecord = { time: number; score: number; kills: number; level: number; depth: number }
@@ -368,6 +406,8 @@ export type ProgressionState = {
   wings: number
   veins: number
   research: Research[]
+  /** Cards won in the Card Vault, each at its best grade so far. */
+  vault: VaultEntry[]
   version: 1
   unlockedStage: number
   resources: Record<Resource, number>
@@ -436,8 +476,13 @@ function isMilestone(minute: unknown): minute is number {
   return count(minute) === minute && ((minute as number) >= 10 || [1, 2, 4, 5, 7].includes(minute as number))
 }
 
-function levelAt(xp: number) {
-  return 1 + Math.floor((Math.sqrt(1 + xp / 12.5) - 1) / 2)
+/**
+ * Liv's level for her lifetime XP: 160 for level 2, 480 for 3, 960 for 4, 1600 for 5.
+ * Each level pays one skill point and one attribute point, so a first lost run
+ * is worth a level, and later levels ask for a few good runs each.
+ */
+export function levelAt(xp: number) {
+  return 1 + Math.floor((Math.sqrt(1 + xp / 20) - 1) / 2)
 }
 
 function normalizeItems(raw: unknown) {
@@ -544,11 +589,18 @@ export function normalizeSave(raw: unknown): ProgressionState {
         .find((r) => r.id === id)
       return entry && isOneOf(RARITIES, entry.rarity) ? [{ id, rarity: entry.rarity }] : []
     }),
+    vault: VAULT_CARDS.flatMap((id) => {
+      const entry = list(saved.vault)
+        .map(record)
+        .find((r) => r.id === id)
+      return entry && isOneOf(RARITIES, entry.rarity) ? [{ id, rarity: entry.rarity }] : []
+    }),
     unlockedStage: count(saved.unlockedStage, 3) || 1,
     resources: keyed(RESOURCES, (resource) => count(resources[resource])),
     buildings: keyed(BUILDING_IDS, (building) => count(buildings[building], BUILDINGS[building].phases.length)),
     hero: {
-      level: levelAt(xp),
+      // A level once reached is kept, even when the curve later asks for more XP.
+      level: Math.max(count(hero.level, 99) || 1, levelAt(xp)),
       xp,
       rarity: isOneOf(RARITIES, hero.rarity) ? hero.rarity : 'Common',
       attributePoints: count(hero.attributePoints),
@@ -767,7 +819,7 @@ export class Progression {
       addStock(state, result.secured)
       if (result.outcome !== 'death') addStock(state, result.loot)
       state.hero.xp = count(state.hero.xp + count(result.xp))
-      const newLevel = levelAt(state.hero.xp)
+      const newLevel = Math.max(state.hero.level, levelAt(state.hero.xp))
       const gained = newLevel - state.hero.level
       state.hero.level = newLevel
       state.hero.attributePoints = count(state.hero.attributePoints + gained)
@@ -826,6 +878,28 @@ export class Progression {
     })
   }
 
+  /**
+   * Draw a card from the Card Vault at the Mission House. A new card joins the
+   * expedition deck; a duplicate raises the card one grade, or to the drawn
+   * grade if that is higher, so it starts at a higher rank.
+   */
+  drawCard(roll: number, pick: number) {
+    if (!isComplete(this.#state, 'questboard') || !(roll >= 0 && roll < 1) || !(pick >= 0 && pick < 1)) return false
+    if (this.#state.coins < VAULT_COST) return false
+    return this.#change((state) => {
+      state.coins -= VAULT_COST
+      const id = VAULT_CARDS[Math.floor(pick * VAULT_CARDS.length)]!
+      const rarity = vaultRarity(roll)
+      const owned = state.vault.find((entry) => entry.id === id)
+      if (!owned) state.vault.push({ id, rarity })
+      else {
+        const grade = Math.max(RARITIES.indexOf(owned.rarity) + 1, RARITIES.indexOf(rarity))
+        owned.rarity = RARITIES[Math.min(RARITIES.length - 1, grade)]!
+      }
+      return true
+    })
+  }
+
   findBlade() {
     if (this.#state.inventory.items.some((item) => item.kind === 'katana')) return false
     return this.#change((state) => {
@@ -847,11 +921,7 @@ export class Progression {
   }
 
   spendAttribute(attribute: Attribute) {
-    if (
-      (attribute === 'reach' && this.#state.hero.attributes.reach >= 16) ||
-      (attribute === 'resonance' && this.#state.hero.attributes.resonance >= 25)
-    )
-      return false
+    if (this.#state.hero.attributes[attribute] >= (ATTRIBUTE_CAPS[attribute] ?? Infinity)) return false
     if (!isOneOf(ATTRIBUTES, attribute) || !this.#state.hero.attributePoints) return false
     return this.#change((state) => {
       state.hero.attributePoints--

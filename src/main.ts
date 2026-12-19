@@ -1,4 +1,9 @@
 import { weapons, quality, weaponBonuses } from './equipment.ts'
+import { Narrator } from './narrator.ts'
+import { CAPSULE, SPAWN } from './campLayout.ts'
+import { stationKicker, stationLogo } from './stationArt.ts'
+import { buildLabel, moveTo, newerBuild } from './update.ts'
+import { lightGuns } from './gunModels.ts'
 import { narration, merchantGreeting, seraLetterPreface, seraLetterAlternate, inezLetterPreface } from './voiceLines.ts'
 import { letters } from './letters.ts'
 import { cardMetric, sealCard, gatherFlight } from './presentation.ts'
@@ -43,6 +48,7 @@ import './rewards.css'
 import './journey.css'
 import './atlas.css'
 import './viewport.css'
+import './buttons.css'
 import { revealRewards, lootIcon, type Reward } from './rewards'
 import { scenes, chapterKey, canReturn, endingOptions, introSteps, rewardsSince } from './story'
 import { stabilizeShadowCasters } from './shadowDepth.ts'
@@ -65,6 +71,8 @@ element('pack-button').innerHTML = lootIcon('bag')
 const panel = element('hideout-panel')
 const compactGraphics = matchMedia('(any-pointer: coarse)').matches
 const audio = new GameSound()
+const narrator = new Narrator(audio, element('app'))
+narrator.follow(() => (modal.hidden ? null : modalContent.querySelector<HTMLElement>('#modal-heading')))
 audio.enabled = settings.sound
 
 let renderer: THREE.WebGLRenderer
@@ -88,6 +96,8 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping
 renderer.toneMappingExposure = 1.15
 renderer.domElement.setAttribute('aria-label', 'Nollpunkten game world')
 game.append(renderer.domElement)
+// Gun metals reflect a soft studio room, in the hand and in the inspector.
+lightGuns(renderer)
 
 const scene = new THREE.Scene()
 const camera = new THREE.PerspectiveCamera(54, 1, 0.1, 160)
@@ -186,8 +196,9 @@ const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState)
     const modded =
       state.tuning !== before.tuning &&
       Object.keys(state.tuning).some((k) => state.tuning[k as SurvivorPowerId] !== before.tuning[k as SurvivorPowerId])
+    const drew = JSON.stringify(state.vault) !== JSON.stringify(before.vault)
     rewardScreen(
-      learned ? 'Skill unlocked' : modded ? 'Power upgraded' : 'Added to your pack',
+      learned ? 'Skill unlocked' : modded ? 'Power upgraded' : drew ? 'Card Vault' : 'Added to your pack',
       rewardsSince(before, state),
     )
   }
@@ -500,9 +511,9 @@ function trader() {
       offers +
       '</div><button class="secondary" data-action="close">Leave the stall</button></article>',
   )
-  audio.voice('Inez', merchantGreeting)
+  narrator.once(merchantGreeting, 'Inez', false)
 }
-hideout.describe = (text) => (text ? audio.voice('Narrator', text) : audio.stopVoice())
+hideout.describe = (text) => (text ? narrator.once(text, 'Narrator', false) : audio.stopVoice())
 hideout.letter = (index) => {
   const l = letters[index]
   const intro =
@@ -583,8 +594,21 @@ function visit(station: Building) {
   panelOpen = true
   camp.hidden = false
   element('station').textContent = BUILDINGS[station].label
+  // Step inside: the house's own seal, its name and its interior behind the menu.
+  element('station-kicker').textContent = stationKicker(station)
+  element('station-logo').innerHTML = stationLogo(station)
+  camp.dataset.station = station
   hideout.visit(station)
 }
+// Development builds expose a few hooks for layout and playtest scripts.
+if (import.meta.env.DEV)
+  Object.assign(window, {
+    __visit: visit,
+    __sim: () => sim,
+    __progression: progression,
+    __refresh: () => refreshCamp(),
+    __world: world,
+  })
 function resumeCamp() {
   camp.hidden = true
   panelOpen = false
@@ -598,11 +622,22 @@ function enterMenu(): void {
   showScreen('menu')
   audio.music('menu-meridian')
   updateMission()
+  void checkForUpdate()
+}
+
+// A newer deploy may be live while this tab still runs a cached copy. Check from
+// the menu, where nothing is lost by reloading, and at most once a minute.
+let updateChecked = -Infinity
+async function checkForUpdate() {
+  if (screen !== 'menu' || performance.now() - updateChecked < 60_000) return
+  updateChecked = performance.now()
+  const build = await newerBuild()
+  if (build && screen === 'menu' && modal.hidden && !claiming) moveTo(build)
 }
 
 function narrateIntroGoal() {
   const objective = introSteps[introStep]
-  if (objective) audio.voice('Narrator', objective.goal + '.')
+  if (objective) narrator.once(objective.goal + '.')
 }
 
 function enterIntro(): void {
@@ -740,12 +775,15 @@ function startRun(endless = false, short = false, perimeter = false): void {
   sim = new CombatSim({
     perimeter,
     expedition: true,
-    discoveries: profile.research,
+    discoveries: [...profile.research, ...profile.vault],
     skills: profile.hero.skills,
     reserveWeapon: profile.reserveWeapon ? weapons[profile.reserveWeapon] : undefined,
     tuning: profile.tuning,
     reach: attrs.reach,
     resonance: attrs.resonance,
+    haste: attrs.haste,
+    grit: attrs.grit,
+    luck: attrs.luck,
     route,
     starter: ranged ? firearm : profile.blueprints.includes('pistol') ? 'pistol' : undefined,
     unlockedManuals: profile.blueprints.map((id) => weapons[id]).filter(Boolean),
@@ -806,9 +844,9 @@ function startRun(endless = false, short = false, perimeter = false): void {
   actors.clear()
   if (perimeter) {
     world.setBiome('hideout', 11)
-    world.setCapsule(-1.9, 5.25, true)
-    sim.player.x = -3.1
-    sim.player.y = 1.9
+    world.setCapsule(CAPSULE.x, CAPSULE.z, true)
+    sim.player.x = SPAWN.x
+    sim.player.y = SPAWN.y
     focus.set(sim.player.x, 0, sim.player.y)
     view.copy(focus)
     refreshCamp()
@@ -821,7 +859,7 @@ function startRun(endless = false, short = false, perimeter = false): void {
   changePhase()
   focus.set(sim.player.x, 0, sim.player.y)
   updateHud()
-  if (!endless && compactGraphics) audio.voice('Narrator', narration.aim)
+  if (!endless && compactGraphics) narrator.once(narration.aim, 'Narrator', false)
   toast(
     endless
       ? 'Endless · survive as long as you can'
@@ -1025,10 +1063,10 @@ function updateHud(): void {
   }
   if (trial && sim.level === 1 && !boss) {
     element('objective-kind').textContent = 'FIRST UPGRADE'
-    element('objective').textContent = 'Collect blue sparks'
+    element('objective').textContent = 'Collect glowing runes'
     element('objective-guide').textContent = compactGraphics
-      ? 'Strike with the right stick and collect blue sparks.'
-      : 'Click to strike and collect blue sparks.'
+      ? 'Strike with the right stick and collect the runes foes drop.'
+      : 'Click to strike and collect the runes foes drop.'
   }
   const bar = element<HTMLProgressElement>('objective-progress')
   bar.hidden = !objective || objective.progress <= 0
@@ -1242,7 +1280,7 @@ const cardPaint = [
   'vamp',
   'thorns',
 ]
-function showCards(): void {
+function showCards(redrawn = false): void {
   if (!sim) return
   showModal(
     'cards',
@@ -1251,8 +1289,9 @@ function showCards(): void {
       '</span><h2 id="modal-heading">Select upgrade</h2><div class="cards"></div>',
     true,
   )
-  audio.reward()
+  if (!redrawn) audio.reward()
   const grid = modalContent.querySelector('.cards')!
+  if (sim.cardChoices.length > 3) grid.classList.add('wide')
   for (const card of sim.cardChoices) {
     const button = document.createElement('button')
     button.className = 'upgrade-card reward-card'
@@ -1312,7 +1351,7 @@ function showCards(): void {
     grid.append(button)
   }
   grid.querySelector('button')?.focus()
-  audio.voice('Narrator', narration.cards)
+  narrator.once(narration.cards)
   const previews = document.createElement('div')
   previews.className = 'card-voice-controls'
   for (const [index, card] of sim.cardChoices.entries()) {
@@ -1320,10 +1359,23 @@ function showCards(): void {
     listen.type = 'button'
     listen.textContent = 'Listen to card ' + (index + 1)
     listen.setAttribute('aria-label', 'Listen to ' + card.title)
-    listen.addEventListener('click', () => audio.voice('Narrator', card.description))
+    listen.addEventListener('click', () => narrator.say(card.description))
     previews.append(listen)
   }
   grid.after(previews)
+  // Second Look (skill tree): deal a fresh hand once per run.
+  if (sim.rerolls > 0) {
+    const again = document.createElement('button')
+    again.type = 'button'
+    again.className = 'secondary card-redraw'
+    again.textContent = 'Redraw cards · ' + sim.rerolls + ' left'
+    again.addEventListener('click', () => {
+      if (!sim?.redraw()) return
+      audio.ui('card')
+      showCards(true)
+    })
+    previews.after(again)
+  }
 }
 
 function showPause(background = false): void {
@@ -1412,7 +1464,7 @@ function showControls(): void {
   `,
     true,
   )
-  audio.voice('Narrator', narration.controls)
+  narrator.once(narration.controls)
 }
 
 function showSettings(): void {
@@ -1420,7 +1472,7 @@ function showSettings(): void {
     'settings',
     '\n    <span class="kicker">PREFERENCES</span>\n    <h2 id="modal-heading">Settings</h2>\n    <label class="settings-row">Sound <input id="sound-setting" type="checkbox"></label>\n    <label class="settings-row">Camera shake <input id="shake-setting" type="checkbox"></label>\n    <label class="settings-row">Blood effects <input id="blood-setting" type="range" min="0" max="1" step=".1"></label>\n    <div class="settings-row">\n      <label for="aim-setting">Right-stick deadzone</label>\n      <output id="aim-value" for="aim-setting"></output>\n      <input id="aim-setting" type="range" min=".10" max=".45" step=".01" aria-describedby="aim-help">\n    </div>\n    <p id="aim-help" class="settings-help">The deadzone controls how far the stick moves before aim responds.</p>\n    <label class="settings-row">Enable long right-stick swipe for special <input id="swipe-setting" type="checkbox"></label>\n    <label class="settings-row" for="graphics-setting">Graphics quality\n      <select id="graphics-setting">\n        <option value="auto">Auto</option>\n        <option value="low">Low</option>\n        <option value="medium">Medium</option>\n        <option value="high">High</option>\n      </select>\n    </label>\n    <div class="settings-actions"><button class="secondary reset-progress" data-action="reset-profile">Reset progress</button>\n    <button class="primary" data-action="back">Back</button></div>\n  ',
   )
-  audio.voice('Narrator', narration.settings)
+  narrator.once(narration.settings)
   const graphics = element<HTMLSelectElement>('graphics-setting')
   graphics.value = settings.graphics
   graphics.onchange = () => {
@@ -1518,9 +1570,33 @@ function titleRunSelector(): void {
       '</div><div class="modal-actions"><button class="secondary" data-action="close">Back</button></div>',
     true,
   )
-  audio.voice('Narrator', narration.deploy)
+  narrator.once(narration.deploy)
 }
 
+// Buttons press in on contact: the face sinks onto its edge and clicks on the way down.
+let pressedButton: Element | null = null
+let pressedAt = -Infinity
+function releaseButton() {
+  document.querySelector('.is-pressed')?.classList.remove('is-pressed')
+}
+document.addEventListener(
+  'pointerdown',
+  (e) => {
+    if (!(e.target instanceof Element) || (e.pointerType === 'mouse' && e.button !== 0)) return
+    const b = e.target.closest('button:not(:disabled)')
+    if (!b || b.closest('.touch-actions,.loot-reveal')) return
+    releaseButton()
+    b.classList.add('is-pressed')
+    pressedButton = b
+    pressedAt = performance.now()
+    audio.start()
+    audio.press()
+    if (e.pointerType === 'touch') navigator.vibrate?.(6)
+  },
+  { capture: true, passive: true },
+)
+for (const type of ['pointerup', 'pointercancel', 'dragstart', 'blur'])
+  addEventListener(type, releaseButton, { capture: true, passive: true })
 document.addEventListener(
   'click',
   (e) => {
@@ -1529,17 +1605,20 @@ document.addEventListener(
     if (!b || b.closest('.touch-actions,.loot-reveal')) return
     audio.start()
     if (screen === 'menu') audio.music('menu-meridian')
-    audio.ui(
-      b.hasAttribute('data-node')
-        ? 'node'
-        : b.hasAttribute('data-learn')
-          ? 'learn'
-          : b.hasAttribute('data-card')
-            ? 'card'
-            : b.matches('[data-camp-action^=attach-],[data-camp-action^=tune-]')
-              ? 'fit'
-              : 'tap',
-    )
+    const pressed = pressedButton === b && performance.now() - pressedAt < 1500
+    pressedButton = null
+    const action = b.hasAttribute('data-node')
+      ? 'node'
+      : b.hasAttribute('data-learn')
+        ? 'learn'
+        : b.hasAttribute('data-card')
+          ? 'card'
+          : b.matches('[data-camp-action^=attach-],[data-camp-action^=tune-]')
+            ? 'fit'
+            : 'tap'
+    // A pointer press already clicked on the way down; keyboard presses click here.
+    if (action === 'tap' && pressed) audio.release()
+    else audio.ui(action)
   },
   true,
 )
@@ -1591,7 +1670,7 @@ document.addEventListener('click', async (event) => {
     audio.reward()
     const power = powerNames[target.dataset.card as SurvivorPowerId]
     closeModal()
-    if (spokenCard) audio.voice('Narrator', spokenCard.description)
+    if (spokenCard) narrator.once(spokenCard.description)
     if (sim.loadout.includes(target.dataset.card as WeaponId))
       toast(weaponNames[sim.currentWeapon] + ' · ' + SPECIALS[sim.currentWeapon].join(' / '))
     if (power)
@@ -1677,6 +1756,7 @@ document.addEventListener('click', async (event) => {
         fieldView.bind(localCamp)
         settings.firstHome = settings.firstSignal = false
         writePreferences(settings)
+        narrator.reset()
         selectedStage = 1
         enterMenu()
       } catch {
@@ -1778,6 +1858,7 @@ document.addEventListener('visibilitychange', () => {
     restoreView()
   }
   if (document.hidden && !claiming && !modalKind && !panelOpen && screen !== 'menu') showPause(true)
+  if (!document.hidden) void checkForUpdate()
 })
 
 function restoreView() {
@@ -1788,12 +1869,44 @@ window.addEventListener('pageshow', restoreView)
 window.addEventListener('orientationchange', restoreView)
 window.addEventListener('resize', scheduleResize)
 window.visualViewport?.addEventListener('resize', scheduleResize)
+
+// Mobile browsers can still zoom the page (a double tap, or focus on a field). The
+// HUD must fill the screen, so once nothing is being edited, snap back to 1x.
+const viewportMeta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
+let unzooming = false
+function unzoom() {
+  const view = window.visualViewport
+  if (!view || !viewportMeta || unzooming || (view.scale <= 1.01 && view.offsetLeft < 1 && view.offsetTop < 1)) return
+  const active = document.activeElement
+  if (
+    active instanceof HTMLInputElement ||
+    active instanceof HTMLSelectElement ||
+    active instanceof HTMLTextAreaElement
+  )
+    return
+  unzooming = true
+  const content = viewportMeta.content
+  viewportMeta.content = content.replace('initial-scale=1.0', 'initial-scale=1.0, minimum-scale=1.0')
+  window.scrollTo(0, 0)
+  requestAnimationFrame(() => {
+    viewportMeta.content = content
+    unzooming = false
+  })
+}
+window.visualViewport?.addEventListener('resize', unzoom)
+window.visualViewport?.addEventListener('scroll', unzoom)
+document.addEventListener('focusout', () => setTimeout(unzoom, 250))
 new ResizeObserver(scheduleResize).observe(game)
 applyGraphics()
 resize()
 updateMission()
+const buildTag = document.createElement('small')
+buildTag.id = 'build-label'
+buildTag.textContent = buildLabel()
+menu.append(buildTag)
 menu.inert = false
 menu.removeAttribute('aria-busy')
+void checkForUpdate()
 
 type Location = { x: number; y: number }
 
@@ -2269,7 +2382,7 @@ function frame(now: number): void {
             if (settings.shake) shake = Math.max(shake, 0.24)
           }
           if (event.type === 'warning' && active.elapsed < 33) {
-            if (notice.hidden) audio.voice('Narrator', narration.redRing)
+            if (notice.hidden) narrator.once(narration.redRing, 'Narrator', false)
             toast('Red circle · leave the area or dash')
           }
           if (event.type === 'charge') {

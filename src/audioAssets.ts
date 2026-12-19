@@ -17,6 +17,7 @@ export class AudioAssets {
   private readonly ambient: LoopChannel = {}
   private readonly score: GainNode
   private readonly active = new Set<AudioBufferSourceNode>()
+  private readonly groups = new Map<string, { source: AudioBufferSourceNode; gain: GainNode }[]>()
   private speaker?: AudioBufferSourceNode
   private voiceRequest = 0
 
@@ -68,36 +69,70 @@ export class AudioAssets {
     for (const key of keys) void this.load(key)
   }
 
-  effect(key: string, volume = 0.6, minimumGap = 0.065, vary = true): boolean {
+  /**
+   * Play a short clip. `group` and `voices` cap how many clips of one weapon ring at once:
+   * the oldest is faded out quickly, so a machine gun never smears into a wall of tails.
+   */
+  effect(
+    key: string,
+    volume = 0.6,
+    minimumGap = 0.065,
+    vary = true,
+    extra: { delay?: number; group?: string; voices?: number; rate?: number } = {},
+  ): boolean {
     const buffer = this.cache.get(key)
     if (!buffer) {
       void this.load(key)
       return false
     }
     const now = this.context.currentTime
-    if (now - (this.last.get(key) ?? -1) < minimumGap || this.active.size >= 18) return true
+    if (now - (this.last.get(key) ?? -1) < minimumGap || this.active.size >= 24) return true
     this.last.set(key, now)
     const source = this.context.createBufferSource()
     const gain = this.context.createGain()
     source.buffer = buffer
-    if (vary) source.playbackRate.value = 0.96 + Math.random() * 0.08
+    source.playbackRate.value = extra.rate ?? (vary ? 0.96 + Math.random() * 0.08 : 1)
     gain.gain.value = volume
     source.connect(gain).connect(this.main)
     this.active.add(source)
+    const voice = { source, gain }
+    const group = extra.group ? (this.groups.get(extra.group) ?? []) : undefined
+    if (group && extra.group) {
+      this.groups.set(extra.group, group)
+      while (extra.voices && group.length >= extra.voices) {
+        const old = group.shift()!
+        old.gain.gain.setTargetAtTime(0, now, 0.012)
+        try {
+          old.source.stop(now + 0.07)
+        } catch {
+          // Already finished.
+        }
+      }
+      group.push(voice)
+    }
     source.onended = () => {
       this.active.delete(source)
+      if (group) {
+        const index = group.indexOf(voice)
+        if (index >= 0) group.splice(index, 1)
+      }
       source.disconnect()
       gain.disconnect()
     }
-    source.start()
+    source.start(now + Math.max(0, extra.delay ?? 0))
     return true
   }
 
-  voice(key: string) {
+  /** Play a voice line. `started` gets its length in seconds, or 0 when it cannot play. */
+  voice(key: string, started?: (seconds: number) => void) {
     this.stopVoice()
     const request = this.voiceRequest
     void this.load(key).then((buffer) => {
-      if (!buffer || request !== this.voiceRequest || this.context.state !== 'running') return
+      if (request !== this.voiceRequest) return
+      if (!buffer || this.context.state !== 'running') {
+        started?.(0)
+        return
+      }
       const now = this.context.currentTime
       const source = this.context.createBufferSource()
       const gain = this.context.createGain()
@@ -115,6 +150,7 @@ export class AudioAssets {
         gain.disconnect()
       }
       source.start()
+      started?.(buffer.duration)
     })
   }
 

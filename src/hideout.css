@@ -14,7 +14,6 @@
 #camp .camp-title {
   padding: 13px var(--camp-padding);
   border-bottom-color: #d3b4788c;
-  background: linear-gradient(90deg, #0b191c 3%, #0c2022d1 28%, #101a2333), url('/art/salisbury.webp') 56% 51% / cover;
 }
 #camp .camp-title h2 {
   font: 700 38px/1 var(--display);
@@ -339,3 +338,90 @@
 .hideout-section.hideout-hero { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
 .hideout-hero > .talker.liv { grid-row: span 2; width: 58px; border-radius: 50%; border: 1px solid #d5b379; }
 .hideout-hero > .hideout-attributes { grid-column: 1/-1; }
+/* What a part changes: gains in green, losses in red, the words in the normal colour. */
+.part-effect { display: block; margin-top: 3px; font-size: 12px; line-height: 1.4; color: var(--camp-ink); }
+.part-effect b { font: 700 11.5px var(--mono); white-space: nowrap; }
+.part-effect .gain { color: #63e58c; }
+.part-effect .loss { color: #ff6b62; }
+/* Card Vault: one tile per card, framed in the grade it was won at. Sealed cards stay dark. */
+.vault-shelf { display: grid; gap: 7px; margin: 4px 0 12px; }
+.vault-card { --tone: #b0b5bf; display: grid; grid-template-columns: 44px 1fr; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--tone) 70%, transparent); background: linear-gradient(100deg, color-mix(in srgb, var(--tone) 16%, #0f1a1c), #0c1517 70%); box-shadow: inset 0 1px 0 #ffffff12, 0 0 18px -8px var(--tone); animation: deal 0.5s ease-out; }
+.vault-card b { display: block; font: 700 17px var(--display); color: var(--tone); }
+.vault-card small { display: block; font-size: 12px; line-height: 1.35; color: var(--camp-ink); }
+.vault-card .hideout-emblem { width: 44px; height: 44px; }
+.vault-card.sealed { --tone: #4f5b5e; filter: saturate(0.2); opacity: 0.75; }
+.vault-card.sealed .hideout-emblem { filter: brightness(0.25); }
+.vault-card[data-rarity='uncommon'] { --tone: #57dc82; }
+.vault-card[data-rarity='rare'] { --tone: #66a7ff; }
+.vault-card[data-rarity='epic'] { --tone: #bc83ff; }
+.vault-card[data-rarity='legendary'] { --tone: #ffac50; }
+.vault-card[data-rarity='relic'] { --tone: #6bf6e5; }
+.vault-card[data-rarity='mythical'] { --tone: #ff687d; }
+
+/* Inside a house: its seal on the header, its interior painted behind the menu. */
+#camp.camp-screen { isolation: isolate; overflow: hidden; }
+#camp.camp-screen::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--interior, none) var(--interior-focus, 50% 50%) / cover no-repeat;
+  filter: blur(1.5px) saturate(1.1) brightness(0.78);
+  opacity: 0.78;
+  transform: scale(1.05);
+  transition: opacity 0.35s ease;
+}
+#camp.camp-screen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(180deg, #0a151700 0%, #0a1517a6 22%, #0a15178c 60%, #0a1517d0 100%),
+    linear-gradient(90deg, #0a1517b3, #0a151740 75%, #0a151780);
+}
+#camp .camp-title {
+  justify-content: flex-start;
+  gap: 14px;
+  min-height: 138px;
+  align-items: flex-end;
+  background: linear-gradient(0deg, #08131599 0%, #0813150d 46%),
+    linear-gradient(90deg, #091416e0 4%, #0b1a1d8c 38%, #0c1a1d14 74%, #0c1a1d00),
+    var(--interior, url('/art/salisbury.webp')) var(--interior-focus, 56% 51%) / cover;
+  box-shadow: inset 0 -26px 30px -22px #050c0ee6;
+}
+#camp .camp-title .station-name { flex: 1; min-width: 0; }
+#camp .camp-title > button { margin-left: auto; align-self: flex-start; }
+#camp .station-logo {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  filter: drop-shadow(0 0 10px var(--seal, #ffd88c66)) drop-shadow(0 4px 8px #000c);
+  animation: seal-in 0.5s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+}
+#camp .station-logo:empty { display: none; }
+#camp .station-logo svg { width: 100%; height: 100%; display: block; }
+@keyframes seal-in {
+  from { transform: scale(0.6) rotate(-25deg); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { #camp .station-logo { animation: none; } }
+@media (max-width: 570px) {
+  #camp .station-logo { width: 46px; height: 46px; }
+  #camp .camp-title { min-height: 96px; gap: 10px; }
+}
+/* Phones held sideways have little height: a slim header, the painting kept as a strip. */
+@media (max-height: 520px) {
+  #camp .station-logo { width: 36px; height: 36px; }
+  #camp .camp-title { min-height: 0; gap: 9px; align-items: center; }
+}
+#camp[data-station='hearth'] { --interior: url('/art/interiors/hearth.webp'); --interior-focus: 50% 62%; --seal: #ff9a4a66; }
+#camp[data-station='home'] { --interior: url('/art/interiors/home.webp'); --interior-focus: 45% 55%; --seal: #d9a06666; }
+#camp[data-station='forge'] { --interior: url('/art/interiors/forge.webp'); --interior-focus: 40% 60%; --seal: #ff7a3a66; }
+#camp[data-station='shop'] { --interior: url('/art/interiors/shop.webp'); --interior-focus: 45% 50%; --seal: #e8c35a66; }
+#camp[data-station='questboard'] { --interior: url('/art/interiors/questboard.webp'); --interior-focus: 55% 45%; --seal: #7fe3ff66; }
+#camp[data-station='stash'] { --interior: url('/art/interiors/stash.webp'); --interior-focus: 50% 55%; --seal: #c97a5a66; }
+#camp[data-station='hatchery'] { --interior: url('/art/interiors/hatchery.webp'); --interior-focus: 45% 55%; --seal: #a8e07a66; }
+#camp[data-station='ripperdoc'] { --interior: url('/art/interiors/ripperdoc.webp'); --interior-focus: 40% 50%; --seal: #7ff3e466; }

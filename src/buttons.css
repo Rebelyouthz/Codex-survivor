@@ -1,0 +1,86 @@
+/*
+ * Tactile menu buttons. Each one stands on a darker edge, lit from above, and
+ * sinks onto that edge when pressed: the face travels down by the edge height
+ * while the drop shadow tightens, so the press reads as physical depth.
+ * `.is-pressed` mirrors :active for touch screens, where :active can lag.
+ */
+:is(.primary, .secondary, .icon-button, .card-voice-controls button, .hideout-action) {
+  --lift: 4px;
+  --edge: #030806;
+  --glint: #ffffff1f;
+  position: relative;
+  transform: translateY(0);
+  box-shadow:
+    0 var(--lift) 0 var(--edge),
+    0 calc(var(--lift) + 7px) 16px -6px #000000d9,
+    inset 0 1px 0 var(--glint),
+    inset 0 -2px 0 #00000033;
+  transition:
+    transform 0.16s cubic-bezier(0.25, 1.7, 0.5, 1),
+    box-shadow 0.16s ease,
+    background-color 0.16s,
+    color 0.16s,
+    border-color 0.16s,
+    filter 0.16s;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.primary {
+  --edge: #46704c;
+  --glint: #ffffff8c;
+  background-image: linear-gradient(180deg, #ffffff3d, #ffffff00 52%, #00000014);
+}
+#main-menu .hero-actions .primary {
+  --edge: #356a57;
+  background: linear-gradient(180deg, #ffffff45, #ffffff00 50%, #0000001a), linear-gradient(105deg, #cef2aa, #91d7ba);
+}
+.secondary,
+.icon-button,
+.card-voice-controls button {
+  --edge: #2c4339;
+  background-image: linear-gradient(180deg, #ffffff12, #ffffff00 58%);
+}
+.hideout-action {
+  --edge: #8a5f26;
+  --glint: #fff6dd9e;
+}
+.hideout-action.hideout-secondary,
+.hideout-action:disabled {
+  --edge: #050c0d;
+  --glint: #ffffff17;
+}
+.hideout-attributes .hideout-action,
+.hideout-item .hideout-action {
+  --lift: 3px;
+}
+
+@media (hover: hover) {
+  :is(.primary, .secondary, .icon-button, .card-voice-controls button, .hideout-action):enabled:hover {
+    --lift: 5px;
+    transform: translateY(-1px);
+  }
+}
+
+:is(.primary, .secondary, .icon-button, .card-voice-controls button, .hideout-action):enabled:is(:active, .is-pressed) {
+  transform: translateY(var(--lift));
+  box-shadow:
+    0 0 0 var(--edge),
+    0 2px 5px -2px #000000e6,
+    inset 0 2px 6px #00000052,
+    inset 0 1px 0 #ffffff0d;
+  filter: brightness(0.94);
+  scale: none;
+  transition-duration: 0.045s;
+}
+
+:is(.primary, .secondary, .icon-button, .card-voice-controls button, .hideout-action):disabled {
+  --lift: 2px;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.primary, .secondary, .icon-button, .card-voice-controls button, .hideout-action) {
+    transition-duration: 0.01s;
+  }
+}

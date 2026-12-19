@@ -1,0 +1,459 @@
+// Experience runes: dark stone tablets thrown out of a fallen foe. Each one
+// tumbles on every axis, lands with a low bounce and lies flat, a white rune
+// glowing in its face inside a frame and edges lit in the colour of its grade.
+//
+// Everything is instanced: one batch of stones, one of face decals (all five
+// glyphs in one atlas), one of ground light, one of loot beams and one of
+// contact shadows, so a screen full of runes costs five draw calls.
+import * as THREE from 'three'
+import type { Pickup } from './combat.ts'
+
+/** Grade colours, common to legendary: grey-white, green, blue, purple, orange. */
+export const RUNE_COLORS = ['#d8dee8', '#3fe07f', '#3d9bff', '#b05cff', '#ff8a1f'].map((hex) => new THREE.Color(hex))
+/** Dark stone, faintly stained by the grade. */
+const STONE = ['#24262b', '#1a2a21', '#1a2232', '#261d33', '#33231a'].map((hex) => new THREE.Color(hex))
+/** Stone scale per grade: rarer runes are a little larger. */
+const SIZE = [0.34, 0.36, 0.39, 0.43, 0.54] as const
+/** How strongly the edges glow per grade. */
+const EDGE = [0.75, 0.95, 1.1, 1.3, 1.6] as const
+/** Ground light radius per grade. */
+const POOL = [0.42, 0.5, 0.6, 0.74, 1.15] as const
+/** Loot beam height per grade: only epic and legendary stand out from afar. */
+const BEAM = [0, 0, 0, 1.7, 3.4] as const
+
+const HALF_THICKNESS = 0.14
+const CELL = 128
+const CELLS = 8
+
+function runeShape() {
+  // A worn hexagonal tablet with rounded corners, pointy end towards the camera's north.
+  const shape = new THREE.Shape()
+  const corners: [number, number][] = []
+  for (let i = 0; i < 6; i++) {
+    const angle = Math.PI / 2 + (i * Math.PI) / 3
+    corners.push([Math.cos(angle) * 0.45, Math.sin(angle) * 0.5])
+  }
+  const round = 0.24
+  for (let i = 0; i < 6; i++) {
+    const [x, y] = corners[i]
+    const [px, py] = corners[(i + 5) % 6]
+    const [nx, ny] = corners[(i + 1) % 6]
+    const inX = x + (px - x) * round,
+      inY = y + (py - y) * round
+    const outX = x + (nx - x) * round,
+      outY = y + (ny - y) * round
+    if (i === 0) shape.moveTo(inX, inY)
+    else shape.lineTo(inX, inY)
+    shape.quadraticCurveTo(x, y, outX, outY)
+  }
+  shape.closePath()
+  return { shape, corners, round }
+}
+
+function stoneGeometry() {
+  const { shape } = runeShape()
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.14,
+    bevelEnabled: true,
+    bevelThickness: 0.07,
+    bevelSize: 0.065,
+    bevelSegments: 3,
+    curveSegments: 5,
+  })
+  geometry.center()
+  geometry.rotateX(-Math.PI / 2)
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+function decalGeometry() {
+  // One quad on each face, a hair above the stone. The lower quad reads the
+  // same way up once the stone flips over on its long axis.
+  const top = new THREE.PlaneGeometry(0.9, 1).rotateX(-Math.PI / 2).translate(0, HALF_THICKNESS + 0.004, 0)
+  const bottom = new THREE.PlaneGeometry(0.9, 1).rotateX(Math.PI / 2).translate(0, -HALF_THICKNESS - 0.004, 0)
+  const positions = [top, bottom].flatMap((part) => Array.from(part.attributes.position!.array))
+  const uvs = [top, bottom].flatMap((part) => Array.from(part.attributes.uv!.array))
+  const index = [0, 2, 1, 2, 3, 1, 4, 6, 5, 6, 7, 5]
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+  geometry.setIndex(index)
+  top.dispose()
+  bottom.dispose()
+  return geometry
+}
+
+/** Elder Futhark strokes per grade, in a unit square (y down): ᚠ ᚢ ᛉ ᛟ ᛞ. */
+const GLYPHS: [number, number][][][] = [
+  // Fehu
+  [
+    [
+      [0.4, 0.2],
+      [0.4, 0.82],
+    ],
+    [
+      [0.4, 0.42],
+      [0.64, 0.24],
+    ],
+    [
+      [0.4, 0.58],
+      [0.64, 0.4],
+    ],
+  ],
+  // Uruz
+  [
+    [
+      [0.36, 0.82],
+      [0.36, 0.2],
+      [0.64, 0.4],
+      [0.64, 0.82],
+    ],
+  ],
+  // Algiz
+  [
+    [
+      [0.5, 0.18],
+      [0.5, 0.84],
+    ],
+    [
+      [0.5, 0.48],
+      [0.3, 0.26],
+    ],
+    [
+      [0.5, 0.48],
+      [0.7, 0.26],
+    ],
+  ],
+  // Othala
+  [
+    [
+      [0.5, 0.18],
+      [0.7, 0.42],
+      [0.33, 0.82],
+    ],
+    [
+      [0.5, 0.18],
+      [0.3, 0.42],
+      [0.67, 0.82],
+    ],
+  ],
+  // Dagaz
+  [
+    [
+      [0.3, 0.22],
+      [0.3, 0.8],
+      [0.7, 0.22],
+      [0.7, 0.8],
+      [0.3, 0.22],
+    ],
+  ],
+]
+
+/** Without a document (tests, workers) the runes fall back to plain white textures. */
+function blank() {
+  const texture = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
+  texture.needsUpdate = true
+  return texture
+}
+
+function decalTexture() {
+  if (typeof document === 'undefined') return blank()
+  const canvas = document.createElement('canvas')
+  canvas.width = CELL * CELLS
+  canvas.height = CELL
+  const context = canvas.getContext('2d')!
+  context.fillStyle = '#000'
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  const { corners, round } = runeShape()
+  // The face spans 0.9 by 1 in stone units; map it onto the cell.
+  const toCell = (x: number, y: number): [number, number] => [(x / 0.9 + 0.5) * CELL, (0.5 - y) * CELL]
+  for (let grade = 0; grade < 5; grade++) {
+    const left = grade * CELL
+    const color = RUNE_COLORS[grade]!
+    const css = '#' + color.getHexString()
+    context.save()
+    context.translate(left, 0)
+    // Light seeping from under the glyph.
+    const seep = context.createRadialGradient(CELL / 2, CELL / 2, 2, CELL / 2, CELL / 2, CELL * 0.42)
+    seep.addColorStop(0, 'rgba(' + [color.r, color.g, color.b].map((v) => Math.round(v * 255 * 0.32)) + ',1)')
+    seep.addColorStop(1, 'rgba(0,0,0,1)')
+    context.fillStyle = seep
+    context.fillRect(0, 0, CELL, CELL)
+    // The inlaid frame, following the stone's own outline, inset.
+    const inset = grade === 4 ? [0.8, 0.66] : [0.8]
+    for (const scale of inset) {
+      context.beginPath()
+      for (let i = 0; i < 6; i++) {
+        const [x, y] = corners[i]!
+        const [px, py] = corners[(i + 5) % 6]!
+        const [nx, ny] = corners[(i + 1) % 6]!
+        const a = toCell((x + (px - x) * round) * scale, (y + (py - y) * round) * scale)
+        const c = toCell(x * scale, y * scale)
+        const b = toCell((x + (nx - x) * round) * scale, (y + (ny - y) * round) * scale)
+        if (i === 0) context.moveTo(...a)
+        else context.lineTo(...a)
+        context.quadraticCurveTo(c[0], c[1], b[0], b[1])
+      }
+      context.closePath()
+      context.strokeStyle = css
+      context.lineWidth = scale === 0.8 ? 5 : 2.5
+      context.shadowColor = css
+      context.shadowBlur = 9
+      context.stroke()
+      context.stroke()
+    }
+    // The glyph: a white core with a soft white halo.
+    context.lineCap = 'round'
+    context.lineJoin = 'round'
+    for (const [width, blur, style] of [
+      [13, 16, 'rgba(255,255,255,0.35)'],
+      [7.5, 8, '#ffffff'],
+    ] as const) {
+      context.strokeStyle = style
+      context.lineWidth = width
+      context.shadowColor = '#ffffff'
+      context.shadowBlur = blur
+      for (const stroke of GLYPHS[grade]!) {
+        context.beginPath()
+        stroke.forEach(([x, y], i) => {
+          const px = (0.18 + x * 0.64) * CELL,
+            py = (0.18 + y * 0.64) * CELL
+          if (i === 0) context.moveTo(px, py)
+          else context.lineTo(px, py)
+        })
+        context.stroke()
+      }
+    }
+    context.restore()
+  }
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.anisotropy = 4
+  return texture
+}
+
+function poolTexture() {
+  if (typeof document === 'undefined') return blank()
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 64
+  const context = canvas.getContext('2d')!
+  const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32)
+  gradient.addColorStop(0, 'rgba(255,255,255,1)')
+  gradient.addColorStop(0.25, 'rgba(255,255,255,0.55)')
+  gradient.addColorStop(0.6, 'rgba(255,255,255,0.14)')
+  gradient.addColorStop(1, 'rgba(255,255,255,0)')
+  context.fillStyle = gradient
+  context.fillRect(0, 0, 64, 64)
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  return texture
+}
+
+function beamTexture() {
+  if (typeof document === 'undefined') return blank()
+  const canvas = document.createElement('canvas')
+  canvas.width = 4
+  canvas.height = 128
+  const context = canvas.getContext('2d')!
+  const gradient = context.createLinearGradient(0, 128, 0, 0)
+  gradient.addColorStop(0, 'rgba(255,255,255,1)')
+  gradient.addColorStop(0.18, 'rgba(255,255,255,0.55)')
+  gradient.addColorStop(1, 'rgba(255,255,255,0)')
+  context.fillStyle = gradient
+  context.fillRect(0, 0, 4, 128)
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  return texture
+}
+
+function glowBatch(geometry: THREE.BufferGeometry, material: THREE.Material, size: number) {
+  const mesh = new THREE.InstancedMesh(geometry, material, size)
+  mesh.count = 0
+  mesh.frustumCulled = false
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(size * 3).fill(1), 3).setUsage(
+    THREE.DynamicDrawUsage,
+  )
+  return mesh
+}
+
+function additive(map: THREE.Texture, side: THREE.Side = THREE.FrontSide) {
+  return new THREE.MeshBasicMaterial({
+    map,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side,
+    toneMapped: false,
+    forceSinglePass: true,
+  })
+}
+
+export class RuneView {
+  readonly meshes: THREE.InstancedMesh[]
+  private readonly stones: THREE.InstancedMesh
+  private readonly decals: THREE.InstancedMesh
+  private readonly pools: THREE.InstancedMesh
+  private readonly beams: THREE.InstancedMesh
+  private readonly shadows: THREE.InstancedMesh
+  private readonly glow: THREE.InstancedBufferAttribute
+  private readonly cell: THREE.InstancedBufferAttribute
+  private readonly textures: THREE.Texture[]
+  private readonly matrix = new THREE.Matrix4()
+  private readonly position = new THREE.Vector3()
+  private readonly scale = new THREE.Vector3()
+  private readonly rotation = new THREE.Quaternion()
+  private readonly euler = new THREE.Euler()
+  private readonly flat = new THREE.Quaternion()
+  private readonly color = new THREE.Color()
+  /** Seconds since each pool slot landed, to fade beams in. */
+  private readonly rested = new Float32Array(256)
+  private readonly births = new Int32Array(256).fill(-1)
+
+  constructor(shadowMaterial: THREE.Material, capacity = 256) {
+    const decal = decalTexture()
+    const pool = poolTexture()
+    const beam = beamTexture()
+    this.textures = [decal, pool, beam]
+
+    const stone = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, metalness: 0.08 })
+    const stoneGeo = stoneGeometry()
+    this.glow = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage)
+    stoneGeo.setAttribute('runeGlow', this.glow)
+    // The rarity light lives in the bevels and sides: faces stay dark stone.
+    stone.onBeforeCompile = (shader) => {
+      shader.vertexShader =
+        'attribute vec3 runeGlow;\nvarying vec3 vRuneGlow;\nvarying float vRuneRim;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvRuneGlow = runeGlow;\nvRuneRim = abs(normal.y);',
+        )
+      shader.fragmentShader =
+        'varying vec3 vRuneGlow;\nvarying float vRuneRim;\n' +
+        shader.fragmentShader.replace(
+          '#include <emissivemap_fragment>',
+          // A lit seam along the bevel; the walls and faces stay dark stone.
+          '#include <emissivemap_fragment>\nfloat runeSeam = (vRuneRim - 0.62) / 0.2;\n' +
+            'totalEmissiveRadiance += vRuneGlow * (0.07 + exp(-runeSeam * runeSeam));',
+        )
+    }
+    stone.customProgramCacheKey = () => 'rune-stone'
+    this.stones = glowBatch(stoneGeo, stone, capacity)
+
+    const decalGeo = decalGeometry()
+    this.cell = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage)
+    decalGeo.setAttribute('runeCell', this.cell)
+    const face = additive(decal)
+    face.onBeforeCompile = (shader) => {
+      shader.vertexShader =
+        'attribute float runeCell;\n' +
+        shader.vertexShader.replace(
+          '#include <uv_vertex>',
+          '#include <uv_vertex>\nvMapUv.x = (vMapUv.x + runeCell) * ' + (1 / CELLS).toFixed(4) + ';',
+        )
+    }
+    face.customProgramCacheKey = () => 'rune-face'
+    this.decals = glowBatch(decalGeo, face, capacity)
+
+    this.pools = glowBatch(
+      new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
+      Object.assign(additive(pool), { polygonOffset: true, polygonOffsetFactor: -2 }),
+      capacity,
+    )
+    this.beams = glowBatch(
+      new THREE.CylinderGeometry(0.075, 0.045, 1, 12, 1, true).translate(0, 0.5, 0),
+      additive(beam, THREE.DoubleSide),
+      capacity,
+    )
+    this.shadows = glowBatch(new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2), shadowMaterial, capacity)
+    this.meshes = [this.shadows, this.pools, this.stones, this.decals, this.beams]
+  }
+
+  /** Draw one rune. Call between the owner's count reset and its upload. */
+  draw(item: Pickup, elapsed: number, dt: number) {
+    if (this.stones.count === this.stones.instanceMatrix.count) return
+    const grade = Math.max(0, Math.min(4, item.rarity))
+    if (this.births[item.id] !== item.born) {
+      this.births[item.id] = item.born
+      this.rested[item.id] = 0
+    }
+    if (item.landed) this.rested[item.id] = this.rested[item.id]! + dt
+    const size = SIZE[grade]
+    const pulse = 0.82 + 0.18 * Math.sin(elapsed * 3.1 + item.id * 1.7)
+    // How close the stone lies to flat on one of its faces.
+    const flat = Math.abs(Math.cos(item.rx)) * Math.abs(Math.cos(item.rz))
+    const center = item.z + size * (HALF_THICKNESS + (1 - flat) * (0.42 - HALF_THICKNESS))
+    const ground = Math.max(0, 1 - item.z / 1.8)
+
+    this.position.set(item.x, center, item.y)
+    this.euler.set(item.rx, item.ry, item.rz)
+    this.rotation.setFromEuler(this.euler)
+    this.scale.setScalar(size)
+    this.matrix.compose(this.position, this.rotation, this.scale)
+    this.put(this.stones, STONE[grade]!)
+    this.color.copy(RUNE_COLORS[grade]!).multiplyScalar(EDGE[grade] * (item.landed ? pulse : 1.15))
+    this.glow.setXYZ(this.stones.count - 1, this.color.r, this.color.g, this.color.b)
+    this.color.setScalar(item.landed ? 0.78 + 0.32 * pulse : 1.2)
+    this.put(this.decals, this.color)
+    this.cell.setX(this.decals.count - 1, grade)
+
+    this.shadow(item.x, item.y, item.z, size * 0.5)
+
+    // Light thrown on the ground below, strongest once it rests.
+    this.position.set(item.x, 0.03, item.y)
+    this.scale.setScalar(POOL[grade] * (0.9 + 0.1 * pulse))
+    this.matrix.compose(this.position, this.flat, this.scale)
+    this.color.copy(RUNE_COLORS[grade]!).multiplyScalar((0.16 + 0.08 * grade) * ground * (item.landed ? pulse : 0.7))
+    this.put(this.pools, this.color)
+
+    // A loot beam rises from resting epic and legendary runes.
+    if (BEAM[grade] > 0 && item.landed) {
+      const rise = Math.min(1, this.rested[item.id]! / 0.35)
+      this.position.set(item.x, 0.02, item.y)
+      this.scale.set(1 + 0.4 * (grade - 3), BEAM[grade] * rise * (0.94 + 0.06 * pulse), 1 + 0.4 * (grade - 3))
+      this.matrix.compose(this.position, this.flat, this.scale)
+      this.color.copy(RUNE_COLORS[grade]!).multiplyScalar(0.7 * rise)
+      this.put(this.beams, this.color)
+    }
+  }
+
+  /** A soft contact shadow under any thrown drop, shrinking as it rises. */
+  shadow(x: number, y: number, z: number, radius: number) {
+    const lift = Math.min(1, z / 1.6)
+    this.position.set(x, 0.018, y)
+    this.scale.setScalar(radius * (1 - 0.5 * lift))
+    this.matrix.compose(this.position, this.flat, this.scale)
+    this.put(this.shadows)
+  }
+
+  /** Push the runes' own per-instance attributes after drawing. */
+  finish() {
+    for (const [mesh, attribute, width] of [
+      [this.stones, this.glow, 3],
+      [this.decals, this.cell, 1],
+    ] as const) {
+      attribute.clearUpdateRanges()
+      if (mesh.count) {
+        attribute.addUpdateRange(0, mesh.count * width)
+        attribute.needsUpdate = true
+      }
+    }
+    for (const mesh of this.meshes) mesh.visible = mesh.count > 0
+  }
+
+  dispose() {
+    for (const mesh of this.meshes) {
+      mesh.geometry.dispose()
+      if (mesh !== this.shadows) (mesh.material as THREE.Material).dispose()
+      mesh.dispose()
+    }
+    for (const texture of this.textures) texture.dispose()
+  }
+
+  private put(mesh: THREE.InstancedMesh, color?: THREE.Color) {
+    if (mesh.count === mesh.instanceMatrix.count) return
+    mesh.setMatrixAt(mesh.count, this.matrix)
+    if (color) mesh.setColorAt(mesh.count, color)
+    mesh.count++
+  }
+}

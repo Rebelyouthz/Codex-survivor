@@ -5,6 +5,8 @@ import * as THREE from 'three'
 import { CAMPAIGN_RADIUS, CAMP_RADIUS, FIELD_RADIUS } from './combat.ts'
 import { landmarks, routeBeacon, type Site } from './landmarks.ts'
 import { groundDressing } from './dressing.ts'
+import { buildStructure } from './campBuildings.ts'
+import { PLOTS } from './campLayout.ts'
 import {
   CampView,
   streamZ,
@@ -569,18 +571,33 @@ export class World {
     }
     for (let i = this.construction.length - 1; i >= 0; i--) {
       const group = this.construction[i]
-      const progress = THREE.MathUtils.smoothstep(seconds - group.userData.started, 0, 0.54)
-      for (let j = 0; j < group.children.length; j++) {
-        const item = group.children[j]
+      const fresh: THREE.Object3D[] = group.userData.fresh ?? group.children
+      const progress = THREE.MathUtils.clamp(
+        (seconds - group.userData.started) / (group.userData.duration ?? 0.6),
+        0,
+        1,
+      )
+      // Pieces go up in the order a builder would place them, each dropping into its seat.
+      for (let j = 0; j < fresh.length; j++) {
+        const item = fresh[j]
         if (item.userData.restY === undefined) item.userData.restY = item.position.y
-        const t = THREE.MathUtils.smoothstep(progress * 1.35 - j / group.children.length, 0, 0.35)
+        const t = THREE.MathUtils.smoothstep(progress * 1.3 - (j / fresh.length) * 1.0, 0, 0.3)
         item.visible = t > 0
-        item.position.y = item.userData.restY + 0.65 * (1 - t)
+        item.position.y = item.userData.restY + 0.8 * (1 - t) * (1 - t)
       }
       if (progress === 1) {
+        for (const item of fresh) {
+          item.visible = true
+          if (item.userData.restY !== undefined) item.position.y = item.userData.restY
+        }
+        group.userData.fresh = undefined
         this.finishBuilding(group)
         this.construction.splice(i, 1)
       }
+    }
+    for (const group of this.campStructures.children) {
+      const lives = group.userData.lives as ((t: number) => void)[] | undefined
+      if (lives) for (const live of lives) live(seconds)
     }
   }
 
@@ -657,7 +674,7 @@ export class World {
     // All wooden and metal pieces are stationary after the last board settles.
     const materials = new Map<THREE.Material, THREE.Mesh[]>()
     for (const object of group.children) {
-      if (!(object instanceof THREE.Mesh) || object.material instanceof Array) continue
+      if (!(object instanceof THREE.Mesh) || object.material instanceof Array || object.userData.live) continue
       const parts = materials.get(object.material) ?? []
       parts.push(object)
       materials.set(object.material, parts)
@@ -684,16 +701,7 @@ export class World {
 
   setBuildings(buildings: Record<string, number>) {
     if (this.biome !== 'hideout') return
-    const pads: Record<string, { x: number; z: number; width: number; depth: number; color: number }> = {
-      home: { x: 2.4, z: 1.6, width: 3.8, depth: 3.2, color: 0x906f51 },
-      forge: { x: 4.2, z: -5.8, width: 4.9, depth: 3.8, color: 0x905e44 },
-      shop: { x: 9.5, z: -1.6, width: 4.0, depth: 3.15, color: 0xa57b50 },
-      questboard: { x: -4.7, z: -6.2, width: 3.2, depth: 2.8, color: 0x887159 },
-      stash: { x: 5.9, z: 5.0, width: 3.1, depth: 3.2, color: 0x79614b },
-      hatchery: { x: -8.0, z: 4.3, width: 3.65, depth: 3.2, color: 0x6a7953 },
-      ripperdoc: { x: 0.5, z: -11.1, width: 4.1, depth: 3.0, color: 0x52777d },
-    }
-    const names = ['hearth', ...Object.keys(pads)]
+    const names = ['hearth', ...Object.keys(PLOTS)] as (keyof typeof PLOTS | 'hearth')[]
     for (const name of names) {
       const stage = Math.max(0, Math.floor(buildings[name] || 0))
       const oldStage = this.buildingProgress[name]
@@ -706,13 +714,26 @@ export class World {
       }
       this.buildingProgress[name] = stage
       if (!stage) continue
-      const group = name === 'hearth' ? this.hearth(stage) : this.cabin(pads[name], stage, name)
-      if (name !== 'hearth')
-        for (const piece of group.children) if (piece instanceof THREE.Mesh) this.cutAway(piece.material)
+      const plot = name === 'hearth' ? undefined : PLOTS[name]
+      const { group } = buildStructure(name, stage, plot?.width, plot?.depth)
+      if (plot) {
+        group.position.set(plot.x, 0, plot.z)
+        // Every door turns to the fire.
+        group.rotation.y = -plot.angle
+      }
+      const materials = new Set<THREE.Material>()
+      for (const piece of group.children)
+        if (piece instanceof THREE.Mesh && !piece.userData.live) materials.add(piece.material as THREE.Material)
+      if (name !== 'hearth') for (const material of materials) this.cutAway(material)
       group.name = name
       this.campStructures.add(group)
       if (oldStage !== undefined && stage > oldStage) {
+        // Only what this phase adds is raised; the rest of the house stands still.
+        const fresh = group.children.filter((child) => (child.userData.stage ?? stage) > oldStage)
+        group.userData.fresh = fresh
         group.userData.started = this.time
+        group.userData.duration = Math.min(2.4, 0.9 + fresh.length * 0.012)
+        for (const child of fresh) child.visible = false
         this.construction.push(group)
       } else this.finishBuilding(group)
     }
@@ -935,6 +956,8 @@ export class World {
         geometries.add(object.geometry)
         for (const material of [object.material].flat()) materials.add(material)
       }
+      // Sprites share one quad; only their own materials go.
+      if (object instanceof THREE.Sprite) materials.add(object.material)
       if (object instanceof THREE.DirectionalLight || object instanceof THREE.PointLight) object.shadow.dispose()
       if (object instanceof THREE.InstancedMesh) object.dispose()
     })
@@ -949,140 +972,6 @@ export class World {
     }
     for (const texture of textures) texture.dispose()
     group.clear()
-  }
-
-  private part(
-    parent: THREE.Group,
-    material: THREE.Material,
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-  ) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material)
-    mesh.position.set(x, y, z)
-    mesh.castShadow = true
-    mesh.receiveShadow = true
-    parent.add(mesh)
-    return mesh
-  }
-
-  private hearth(stage: number) {
-    const group = new THREE.Group()
-    group.position.set(-3.1, 0, 3.3)
-    const gravel = new THREE.Mesh(
-      new THREE.CircleGeometry(1.38, 22),
-      new THREE.MeshStandardMaterial({ color: 0x4d483c, roughness: 1 }),
-    )
-    gravel.rotation.x = -Math.PI / 2
-    gravel.position.y = 0.02
-    group.add(gravel)
-    const stone = new THREE.MeshStandardMaterial({ color: 0x777469, roughness: 0.92, vertexColors: true })
-    const wood = new THREE.MeshStandardMaterial({ color: 0x574037, roughness: 0.92 })
-    if (stage >= 2) {
-      for (let i = 0; i < 10; i++) {
-        const angle = (i * Math.PI) / 5
-        const rock = new THREE.Mesh(roughStone(i + 108), stone)
-        rock.position.set(Math.sin(angle) * 1.19, 0.14, Math.cos(angle) * 1.19)
-        rock.scale.set(0.5, 0.27, 0.34)
-        rock.rotation.y = Math.PI / 2 - angle
-        group.add(rock)
-      }
-    }
-    if (stage >= 3) {
-      for (const angle of [-0.5, 0.65, 1.57]) this.part(group, wood, 0, 0.14, 0, 0.27, 0.28, 1.25).rotation.y = angle
-      const flame = new THREE.Mesh(
-        new THREE.IcosahedronGeometry(0.34, 0),
-        new THREE.MeshBasicMaterial({ color: 0xff9a51 }),
-      )
-      flame.scale.y = 1.62
-      flame.position.y = 0.59
-      const light = new THREE.PointLight(0xff9d55, 37, 13, 2)
-      light.position.set(0, 1.15, 0)
-      group.add(flame, light)
-      this.part(group, wood, 0, 0.52, 2.2, 2.25, 0.17, 0.68)
-      this.part(group, wood, -0.75, 0.22, 2.2, 0.22, 0.48, 0.4)
-      this.part(group, wood, 0.75, 0.22, 2.2, 0.22, 0.48, 0.4)
-    }
-    return group
-  }
-
-  private cabin(
-    pad: { x: number; z: number; width: number; depth: number; color: number },
-    stage: number,
-    name: string,
-  ) {
-    const group = new THREE.Group()
-    group.position.set(pad.x, 0, pad.z)
-    const { width, depth } = pad
-    const concrete = new THREE.MeshStandardMaterial({ color: 0x737061, roughness: 1 })
-    const trim = new THREE.MeshStandardMaterial({ color: 0x5c4234, roughness: 0.88 })
-    const roof = new THREE.MeshStandardMaterial({ color: name === 'ripperdoc' ? 0x476669 : 0x474e42, roughness: 0.92 })
-    this.part(group, concrete, 0, 0.09, 0, width + 0.5, 0.26, depth + 0.46)
-    const planks = Array.from(
-      { length: 4 },
-      (_, i) =>
-        new THREE.MeshStandardMaterial({
-          color: new THREE.Color(pad.color).multiplyScalar(0.84 + i * 0.11),
-          roughness: 0.93,
-        }),
-    )
-    for (let i = 0; i < 9; i++)
-      this.part(group, planks[i % 4], ((i - 4) * width) / 9, 0.26, 0, width / 9 - 0.024, 0.13, depth)
-    if (stage === 1) return group
-    for (const side of [-1, 1]) {
-      for (const edge of [-1, 1])
-        this.part(group, trim, side * (width / 2 - 0.1), 1.42, edge * (depth / 2 - 0.11), 0.2, 2.35, 0.21)
-      for (let i = 0; i < 5; i++)
-        this.part(
-          group,
-          planks[(i + 1) % 4],
-          side * (width / 2 - 0.08),
-          0.55 + i * 0.35,
-          -0.08,
-          0.12,
-          0.32,
-          depth - 0.18,
-        )
-      this.part(group, trim, side * (width / 2 - 0.09), 2.47, 0, 0.15, 0.17, depth)
-    }
-    for (let i = 0; i < 6; i++)
-      this.part(group, planks[i % 4], 0, 0.52 + i * 0.34, -depth / 2 + 0.065, width, 0.32, 0.14)
-    if (stage >= (name === 'forge' ? 3 : 2)) {
-      for (const side of [-1, 1]) {
-        const span = (width / 2 + 0.36) / Math.cos(0.34)
-        const sheet = this.part(group, roof, side * (width / 4 + 0.13), 2.73, 0, span, 0.17, depth + 0.52)
-        sheet.rotation.z = -side * 0.34
-        for (let i = 0; i < 5; i++) {
-          const rib = this.part(
-            group,
-            trim,
-            side * (width / 4 + 0.13),
-            2.825,
-            ((i - 2) * (depth + 0.42)) / 5,
-            span,
-            0.046,
-            0.07,
-          )
-          rib.rotation.z = -side * 0.34
-        }
-      }
-      this.part(group, trim, 0, 3.145, 0, 0.15, 0.15, depth + 0.56)
-    }
-    if (stage >= (name === 'forge' ? 4 : 3)) {
-      const glowColor = name === 'ripperdoc' ? 0x9ffde9 : 0xffbf79
-      const glass = new THREE.MeshBasicMaterial({ color: glowColor })
-      this.part(group, glass, -width / 2 + 0.27, 1.89, depth / 2 + 0.06, 0.17, 0.23, 0.22)
-      this.part(group, trim, width * 0.16, 0.65, depth * 0.3, width * 0.57, 0.82, 0.62)
-      if (name === 'forge') this.part(group, concrete, -width * 0.3, 2.54, -depth * 0.27, 0.73, 2.95, 0.65)
-      if (name === 'questboard') this.part(group, planks[3], 0, 1.49, -depth * 0.43, width * 0.62, 0.8, 0.12)
-      const light = new THREE.PointLight(glowColor, 14, 6, 2)
-      light.position.set(-width / 2 + 0.27, 1.85, depth / 2 + 0.26)
-      group.add(light)
-    }
-    return group
   }
 
   private lamp(color: number, strength: number, distance: number, x: number, y: number, z: number) {

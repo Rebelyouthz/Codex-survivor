@@ -3,7 +3,9 @@ import * as THREE from 'three'
 import type { CombatEvent, Enemy, EnemyKind, HitZone } from './combat.ts'
 
 export const ENEMY_KINDS = ['grunt', 'shooter', 'brute', 'boss', 'wing', 'ram', 'seer'] as const
-export type MissingPart = 'head' | 'arm' | 'leg' | 'upper' | 'lower' | 'neck'
+export type MissingPart = 'head' | 'arm' | 'leg' | 'upper' | 'lower' | 'neck' | 'shoulder'
+/** A part a blade or a blast can take off and throw: drawn on its own by `Foes.severed`. */
+export type Severed = 'head' | 'arm' | 'leg' | 'wing'
 
 export interface FallenActor {
   kind: number
@@ -40,13 +42,26 @@ function delayFor(mode: Fall) {
       return 0.42
     case 'shock':
       return 0.33
+    case 'behead':
+      // The body stays on its feet a moment after the head is gone.
+      return 0.3
+    case 'hinge':
+      return 0.16
     default:
       return 0
   }
 }
 
 function launchSpeed(body: FallenActor) {
-  if (body.pose === 'crush' || body.pose === 'kneel' || body.pose === 'wither') return 0
+  if (
+    body.pose === 'crush' ||
+    body.pose === 'kneel' ||
+    body.pose === 'wither' ||
+    body.pose === 'behead' ||
+    body.pose === 'hinge'
+  )
+    return 0
+  if (body.pose === 'cleave') return 0.7
   return body.lift ?? (body.pose === 'spin' ? 5.38 : 1.87)
 }
 
@@ -67,7 +82,11 @@ export function groundContact(body: FallenActor) {
               ? 0.28
               : mode === 'snap'
                 ? 0.37
-                : 0.44
+                : mode === 'cleave'
+                  ? 0.5
+                  : mode === 'behead' || mode === 'hinge'
+                    ? 0.48
+                    : 0.44
   const jolt = launchSpeed(body)
   return Math.max(delayFor(mode) + duration, (jolt + Math.sqrt(jolt * jolt + 36 * Math.max(0, body.z))) / 18)
 }
@@ -94,6 +113,10 @@ const palette = {
   wing: { dark: 0x192644, mid: 0x375bae, edge: 0x60bfea, light: 0x7affff },
   ram: { dark: 0x362b33, mid: 0x99432e, edge: 0xff902e, light: 0xffca43 },
   seer: { dark: 0x231433, mid: 0x692cb1, edge: 0xb553ff, light: 0xff99f1 },
+}
+/** The light inside each kind: what shows through a cut in the stone ones. */
+export function innerLight(kind: EnemyKind, out: THREE.Color) {
+  return out.setHex(palette[kind].light)
 }
 type Point = [number, number, number]
 type Ring = [height: number, width: number, depth: number, forward?: number, side?: number]
@@ -448,6 +471,47 @@ function wing(side: number) {
   return mesh
 }
 
+/**
+ * The face a blade leaves: a flat, ragged plate in the XZ plane, normal +Y.
+ * Flesh shows meat and a spine; the stone kinds show a molten core in their
+ * own light colour inside a dark shell.
+ */
+function cutFace(kind: EnemyKind) {
+  const mesh = new Carving()
+  const flesh = kind === 'grunt' || kind === 'shooter'
+  const { dark, light } = palette[kind]
+  const rim: Point[] = []
+  const inner: Point[] = []
+  const sides = 11
+  for (let i = 0; i < sides; i++) {
+    const a = (i * TAU) / sides
+    const ragged = 0.86 + 0.14 * Math.sin(i * 2.7 + kind.length)
+    rim.push([Math.sin(a) * ragged, 0, Math.cos(a) * ragged])
+    inner.push([Math.sin(a) * ragged * 0.62, 0.012, Math.cos(a) * ragged * 0.62])
+  }
+  const center: Point = [0, 0.02, 0]
+  for (let i = 0; i < sides; i++) {
+    const k = (i + 1) % sides
+    mesh.tri(rim[i]!, rim[k]!, inner[i]!, flesh ? 0x3c0710 : dark)
+    mesh.tri(inner[i]!, rim[k]!, inner[k]!, flesh ? 0x5a0b16 : shale)
+    mesh.tri(inner[i]!, inner[k]!, center, flesh ? (i % 2 ? 0x9e1424 : 0xc0242c) : light, flesh ? 0.32 : 1.6)
+  }
+  if (flesh) {
+    // A pale spine in the middle of the wound.
+    mesh.loft(
+      [
+        [0.03, 0.14, 0.12],
+        [0.06, 0.1, 0.09],
+        [0.08, 0, 0],
+      ],
+      0xead8b4,
+      6,
+      0.08,
+    )
+  }
+  return mesh
+}
+
 function halo() {
   const mesh = new Carving()
   for (let i = 0; i < 16; i++) {
@@ -566,6 +630,7 @@ function figures(batch: (name: string, carving: Carving, count?: number) => THRE
     orbit: batch('seer-orbit', seerOrbit()),
     hoof: batch('ram-hoof', hoof(), 4),
     wings: SIDES.map((s) => batch('wing-' + (s === -1 ? 'left' : 'right'), wing(s))),
+    cuts: ENEMY_KINDS.map((kind) => batch(kind + '-cut', cutFace(kind), 2)),
     thigh: batch('thigh', thigh, 4),
     shin: batch('shin', shin, 2),
     foot: batch('foot', foot, 2),
@@ -595,6 +660,8 @@ class Pose {
   trailing = 0
   turn = 0
   side = 1
+  /** The wing side a flyer has lost, or 0. */
+  crippled = 0
 }
 
 class Motion {
@@ -648,6 +715,7 @@ export class Foes {
   private readonly lower = new THREE.Matrix4()
   private readonly detail = new THREE.Matrix4()
   private readonly scaled = new THREE.Matrix4()
+  private readonly shift = new THREE.Matrix4()
   private readonly axis = new THREE.Vector3()
   private readonly rotation = new THREE.Quaternion()
   private readonly incline = new THREE.Quaternion()
@@ -758,7 +826,9 @@ export class Foes {
     const size = foeSize(enemy)
     const ram = kind === 'ram'
     const heavy = ram || kind === 'brute' || kind === 'boss'
-    const hovering = kind === 'wing' || kind === 'seer'
+    // A flyer that lost a wing comes down and fights on foot.
+    const crippled = kind === 'wing' ? enemy.crippled : 0
+    const hovering = (kind === 'wing' && !crippled) || kind === 'seer'
     const ranged = hovering || kind === 'shooter' || kind === 'boss'
     const seed = enemy.id * 2.399 + enemy.generation
     if (m.generation !== enemy.generation) {
@@ -839,6 +909,13 @@ export class Foes {
     p.buckle = (m.zone === 'leg' ? snap : 0) + limp * (0.16 + 0.1 * walk)
     p.spread = air * 0.43 + snap * 0.51
     p.flap = Math.sin(elapsed * 13 + seed) * 0.91 + 0.13 + p.windup * 0.42 - p.strike * 0.57
+    p.crippled = crippled
+    if (crippled) {
+      // The remaining wing beats in panic while it spirals down, then drags.
+      const falling = enemy.z > 0.05
+      p.flap = falling ? Math.sin(elapsed * 31 + seed) * 1.25 : -0.55 + Math.sin(elapsed * 7 + seed) * 0.2
+      if (falling) heading += elapsed * 13 * crippled
+    }
     p.trailing = 0.23 + p.stride * 0.32 + breath * 0.098 + step * 0.085 + air * 0.26
     p.turn = elapsed * 0.57 + seed
     p.hip =
@@ -892,7 +969,8 @@ export class Foes {
       enemy.z + size * (p.hip + twitch * 0.055),
       enemy.y + m.dy * snap * 0.125,
     )
-    this.rotation.setFromEuler(this.euler.set(-air * 0.41, heading, air * lead * 0.24, 'YXZ'))
+    const tumble = crippled && enemy.z > 0.05 ? crippled * 0.62 : 0
+    this.rotation.setFromEuler(this.euler.set(-air * 0.41, heading, air * lead * 0.24 + tumble, 'YXZ'))
     this.base.compose(this.position, this.rotation, this.scale.setScalar(size))
     this.pose(ENEMY_KINDS.indexOf(kind), p, null, m)
   }
@@ -910,7 +988,10 @@ export class Foes {
     const frozen = variant === 'freeze'
     const burning = variant === 'burn'
     const withering = variant === 'wither'
-    const kneel = variant === 'kneel' || withering
+    const behead = variant === 'behead' && blood
+    const hinge = variant === 'hinge' && blood
+    const cleave = variant === 'cleave' && blood
+    const kneel = variant === 'kneel' || withering || behead || hinge
     const split = variant === 'split' && blood
     const slam = variant === 'slam'
     const sweep = variant === 'sweep'
@@ -993,12 +1074,35 @@ export class Foes {
     if (burning) this.tint.lerp(elements.fire, 0.62 * (1 - smooth(age, 0.21, 0.9)))
     if (withering) this.tint.lerp(elements.poison, 0.53 * (1 - smooth(age, 0.23, 0.98)))
     if (shock) this.tint.lerp(elements.electric, Math.abs(tremor) * 0.81)
+    if (cleave) return this.cleaved(body, p, age, size, height, facing, land)
+    if (behead) {
+      // Headless, the body sways a beat before its knees give.
+      p.roll += side * 0.2 * Math.sin(age * 9) * (1 - smooth(age, 0.1, 0.5))
+      p.nod = 0
+    }
     this.position.set(body.x, height + size * (mix(p.hip, 0.25, drop) + bounce), body.y)
     this.axis.set(Math.cos(direction), 0, -Math.sin(direction))
     this.incline.setFromAxisAngle(this.axis, tilt)
     this.rotation.setFromEuler(this.euler.set(0, facing + rotation + tremor * 0.16, 0)).premultiply(this.incline)
     this.base.compose(this.position, this.rotation, this.scale.setScalar(size))
-    this.pose(body.kind, p, split ? 'lower' : blood ? body.missing : null)
+    this.pose(body.kind, p, split || hinge ? 'lower' : behead ? 'shoulder' : blood ? body.missing : null)
+    if (split || hinge) this.wound(body.kind, this.trunk, 0, 0.03, 0, 0, 0, 0.36, 0.27)
+    if (behead) {
+      this.wound(body.kind, this.trunk, 0, 0.6, 0.09, 0, 0.35, 0.15, 0.13)
+      this.wound(body.kind, this.trunk, p.side * 0.4, 0.5, 0, p.side * -1.2, 0, 0.13, 0.12)
+    }
+    if (hinge) {
+      // Too heavy to part: the upper body folds open along the cut, hinged on one side.
+      const open = 1.05 * smooth(age, 0.02, 0.34) * (1 - 0.25 * drop)
+      this.shift.makeTranslation(side * 0.34, 0.02, 0)
+      this.base.multiply(this.shift)
+      this.shift.makeRotationZ(-side * open)
+      this.base.multiply(this.shift)
+      this.shift.makeTranslation(-side * 0.34, 0, 0)
+      this.base.multiply(this.shift)
+      this.pose(body.kind, p, 'upper')
+      this.wound(body.kind, this.trunk, 0, 0.01, 0, Math.PI, 0, 0.36, 0.27)
+    }
     if (split) {
       // The released upper body tumbles independently of the collapsing knees.
       this.axis.set(Math.cos(direction), 0, -Math.sin(direction))
@@ -1011,7 +1115,105 @@ export class Foes {
       this.rotation.setFromEuler(this.euler.set(0, facing - side * drop * 1.29, 0)).premultiply(this.incline)
       this.base.compose(this.position, this.rotation, this.scale.setScalar(size))
       this.pose(body.kind, p, 'upper')
+      this.wound(body.kind, this.trunk, 0, 0.01, 0, Math.PI, 0, 0.36, 0.27)
     }
+  }
+
+  /**
+   * Cloven top to bottom. Each half tips away about its own foot, or about its
+   * centre for a flyer that falls out of the air spinning. Big foes only crack
+   * open into a V and sag, still joined at the base.
+   */
+  private cleaved(body: FallenActor, p: Pose, age: number, size: number, height: number, facing: number, land: number) {
+    const kind = ENEMY_KINDS[body.kind]
+    const big = kind === 'brute' || kind === 'boss' || kind === 'ram'
+    const flyer = kind === 'wing' || kind === 'seer'
+    const fall = smooth(age, 0.02, land + 0.15)
+    // Big foes open like a cracked boulder: joined at the feet, gaping at the top.
+    const open = big ? 0.52 * smooth(age, 0.02, 0.24) : (flyer ? 0.9 : 1.42) * fall * fall * (1.6 - 0.6 * fall)
+    const apart = big ? 0 : 0.07 + 0.16 * smooth(age, 0, 0.3)
+    const sag = big ? smooth(age, 0.3, land + 0.5) : 0
+    p.hip = mix(p.hip, 0.42, sag)
+    p.buckle = mix(p.buckle, 1, sag)
+    const pivot = flyer ? 0 : -p.hip
+    for (const half of SIDES) {
+      const yaw = facing + (flyer ? half * age * 4.2 * (1 - fall * 0.5) : 0)
+      this.position.set(body.x, height + size * (flyer ? 0.5 : p.hip), body.y)
+      this.rotation.setFromEuler(this.euler.set(0, yaw, 0))
+      this.base.compose(this.position, this.rotation, this.scale.setScalar(size))
+      this.shift.makeTranslation(half * apart, pivot, 0)
+      this.base.multiply(this.shift)
+      this.shift.makeRotationZ(-half * open)
+      this.base.multiply(this.shift)
+      this.shift.makeTranslation(0, -pivot, 0)
+      this.base.multiply(this.shift)
+      this.pose(body.kind, p, null, undefined, half)
+    }
+  }
+
+  /** Draw a part a blade or blast took off, at a world transform. */
+  severed(index: number, part: Severed, side: number, matrix: THREE.Matrix4, light: number) {
+    const kind = ENEMY_KINDS[index]
+    const heavy = kind === 'brute' || kind === 'boss'
+    const models = this.models
+    this.tint.setScalar(light)
+    if (part === 'head') {
+      // Spin about the middle of the head, not the neck.
+      this.shift.makeTranslation(0, -0.16, 0)
+      this.detail.copy(matrix).multiply(this.shift)
+      this.draw(models.heads[index], this.detail)
+      this.wound(index, this.detail, 0, 0.02, 0.02, Math.PI, 0, 0.14, 0.12)
+    } else if (part === 'arm') {
+      this.shift.makeTranslation(0, 0.18, 0)
+      this.detail.copy(matrix).multiply(this.shift)
+      this.draw(models.arm, this.detail, heavy ? 1.39 : 1)
+      this.joint(this.lower, this.detail, 0, -0.36, 0, -0.85, 0, -side * 0.19)
+      this.draw(heavy ? models.fist : models.claw, this.lower, heavy ? 1.74 : 1, heavy ? 1.17 : 1)
+      this.wound(index, this.detail, 0, 0, 0, 0, 0, 0.09, 0.09)
+    } else if (part === 'leg') {
+      this.shift.makeTranslation(0, 0.4, 0)
+      this.detail.copy(matrix).multiply(this.shift)
+      this.draw(models.thigh, this.detail, heavy ? 1.34 : 1)
+      this.joint(this.lower, this.detail, 0, -0.42, 0, 0.5)
+      this.draw(models.shin, this.lower, heavy ? 1.4 : 1)
+      this.joint(this.upper, this.lower, 0, -0.42, 0, -0.4, side * 0.16)
+      this.draw(models.foot, this.upper, heavy ? 1.31 : 1)
+      this.wound(index, this.detail, 0, 0, 0, 0, 0, 0.1, 0.1)
+    } else {
+      this.shift.makeTranslation(-side * 0.6, 0, 0.4)
+      this.detail.copy(matrix).multiply(this.shift)
+      this.draw(models.wings[side < 0 ? 0 : 1], this.detail)
+    }
+  }
+
+  /** A cut face on a joint. The plate's normal is +Y before `roll` (about Z) and `pitch` (about X). */
+  private wound(
+    index: number,
+    joint: THREE.Matrix4,
+    x: number,
+    y: number,
+    z: number,
+    roll: number,
+    pitch: number,
+    width: number,
+    depth: number,
+  ) {
+    const mesh = this.models.cuts[index]
+    if (!mesh || mesh.count >= mesh.instanceMatrix.count) return
+    this.joint(this.scaled, joint, x, y, z, pitch, 0, roll)
+    this.scaled.scale(this.scale.set(width, 1, depth))
+    mesh.setMatrixAt(mesh.count, this.scaled)
+    mesh.setColorAt(mesh.count++, this.tint)
+  }
+
+  /** Draw a part, or with `half` only one side of it: squeezed to half width and slid out to that side. */
+  private part(mesh: THREE.InstancedMesh, joint: THREE.Matrix4, half: number, halfWidth: number, width = 1, height = 1) {
+    if (!half) return this.draw(mesh, joint, width, height)
+    if (mesh.count >= mesh.instanceMatrix.count) return
+    this.shift.makeTranslation(half * halfWidth * 0.5 * width, 0, 0)
+    this.scaled.copy(joint).multiply(this.shift).scale(this.scale.set(0.5 * width, height, width))
+    mesh.setMatrixAt(mesh.count, this.scaled)
+    mesh.setColorAt(mesh.count++, this.tint)
   }
 
   private joint(
@@ -1053,17 +1255,19 @@ export class Foes {
     joint.premultiply(this.scaled).setPosition(x, y, z)
   }
 
-  private poseRam(index: number, p: Pose, motion?: Motion) {
+  private poseRam(index: number, p: Pose, motion?: Motion, half = 0) {
     const { chests, heads, thigh, hoof } = this.models
     motion?.chest.copy(this.trunk)
-    this.draw(chests[index], this.trunk)
+    this.part(chests[index], this.trunk, half, 0.4)
     this.joint(this.detail, this.trunk, 0, 0.154, 0.65, p.nod, -p.twist * 0.61, -p.roll)
     motion?.head.copy(this.detail)
-    this.draw(heads[index], this.detail)
+    this.part(heads[index], this.detail, half, 0.3)
+    if (half) this.wound(index, this.trunk, 0, 0.12, 0.1, (half * Math.PI) / 2, 0, 0.24, 0.62)
     // Opposite diagonals advance together. The front and rear knees fold
     // in opposite directions and the planted half of each stride stays flat.
     for (let i = 0; i < 2; i++) {
       const side = SIDES[i]
+      if (half && side !== half) continue
       for (const end of SIDES) {
         const phase = (p.phase + (end === side ? 0.5 : 0)) % 1
         const swing = Math.max(0, 2 * phase - 1)
@@ -1084,7 +1288,7 @@ export class Foes {
     }
   }
 
-  private pose(index: number, p: Pose, missing: MissingPart | null, motion?: Motion) {
+  private pose(index: number, p: Pose, missing: MissingPart | null, motion?: Motion, half = 0) {
     const kind = ENEMY_KINDS[index]
     const heavy = kind === 'brute' || kind === 'boss'
     const winged = kind === 'wing'
@@ -1092,21 +1296,26 @@ export class Foes {
     const ranged = kind === 'shooter' || winged || seer || kind === 'boss'
     const models = this.models
     this.joint(this.trunk, this.base, 0, 0, 0, p.pitch, p.twist, p.roll)
-    if (kind === 'ram') return this.poseRam(index, p, motion)
+    if (kind === 'ram') return this.poseRam(index, p, motion, half)
     if (missing !== 'lower') {
       motion?.chest.copy(this.trunk)
-      this.draw(models.chests[index], this.trunk)
+      this.part(models.chests[index], this.trunk, half, heavy ? 0.5 : 0.36)
       const cape = models.cloth[index]
       if (cape) {
         this.joint(this.detail, this.trunk, 0, 0.53, -0.259, p.trailing, p.roll * 0.41, -p.roll)
-        this.draw(cape, this.detail, heavy ? 1.3 : 1, kind === 'shooter' ? 1.04 : 0.83)
+        this.part(cape, this.detail, half, 0.34, heavy ? 1.3 : 1, kind === 'shooter' ? 1.04 : 0.83)
       }
-      if (missing !== 'head' && missing !== 'neck') {
+      if (missing !== 'head' && missing !== 'neck' && missing !== 'shoulder') {
         this.joint(this.detail, this.trunk, 0, 0.625, 0.106, p.nod, -p.twist * 0.55, -p.roll * 0.42)
         motion?.head.copy(this.detail)
-        this.draw(models.heads[index], this.detail)
+        this.part(models.heads[index], this.detail, half, 0.17)
+        if (half) this.wound(index, this.detail, 0, 0.16, 0, (half * Math.PI) / 2, 0, 0.15, 0.13)
       }
-      if (kind === 'boss') {
+      // The face the blade left down the middle of each half.
+      if (half) this.wound(index, this.trunk, 0, 0.32, 0.02, (half * Math.PI) / 2, 0, 0.33, heavy ? 0.3 : 0.24)
+      if (half === -1) {
+        // The halo and the seer's orbit stay with one half.
+      } else if (kind === 'boss') {
         this.joint(this.detail, this.trunk, 0, 0.62, -0.5, -0.69, 0, p.turn)
         this.draw(models.halo, this.detail, 1 + p.windup * 0.15, 1 + p.windup * 0.15)
       } else if (seer) {
@@ -1119,10 +1328,17 @@ export class Foes {
     for (let i = 0; i < 2; i++) {
       const side = SIDES[i]
       const lead = side === p.side
-      if (winged) {
+      if (winged && side !== p.crippled && (!half || side === half) && missing !== 'lower') {
         this.joint(this.detail, this.trunk, side * 0.25, 0.46, -0.102, p.flap * 0.29, side * 0.11, side * p.flap)
         this.draw(models.wings[i], this.detail)
-      } else if (!seer && missing !== 'upper' && !(missing === 'leg' && lead)) {
+      }
+      if (half && side !== half) continue
+      if (
+        (!winged || p.crippled) &&
+        !seer &&
+        missing !== 'upper' &&
+        !(missing === 'leg' && lead)
+      ) {
         const half = (p.phase + 0.5 * i) % 1
         const swing = Math.max(0, (half - 0.5) * 2)
         const lift = Math.sin(swing * Math.PI)
@@ -1151,7 +1367,7 @@ export class Foes {
         this.joint(this.detail, this.lower, 0, -0.42, 0, -hip - 2 * bend + lift * p.stride * 0.39, side * 0.16)
         this.draw(models.foot, this.detail, heavy ? 1.31 : 1)
       }
-      if (missing === 'lower' || (missing === 'arm' && lead)) continue
+      if (missing === 'lower' || ((missing === 'arm' || missing === 'shoulder') && lead)) continue
 
       const gait = side * Math.cos(p.phase * TAU) * p.stride
       const drawBack = ranged ? -0.87 : kind === 'brute' ? -2.05 : lead ? 1.29 : -0.54

@@ -36,9 +36,42 @@ export function reaction(e: CombatEvent) {
   return manual[e.weapon]
 }
 export type Fall =
-  'kneel' | 'fall' | 'shock' | 'crush' | 'spin' | 'split' | 'wither' | 'burn' | 'freeze' | 'sweep' | 'slam' | 'snap'
+  | 'kneel'
+  | 'fall'
+  | 'shock'
+  | 'crush'
+  | 'spin'
+  | 'split'
+  | 'wither'
+  | 'burn'
+  | 'freeze'
+  | 'sweep'
+  | 'slam'
+  | 'snap'
+  | 'cleave'
+  | 'behead'
+  | 'hinge'
 
-export function fallStyle(e: CombatEvent, organic: boolean, seed: number): Fall {
+/** The three katana kills, in the order a seed cycles through them. */
+export const CLEAVES = ['split', 'cleave', 'behead'] as const
+
+/**
+ * A plain katana kill always cuts. Ordinary foes come apart one of three ways:
+ * across the waist, down the middle, or through the neck and shoulder. Big foes
+ * are too heavy to part: the blade bites deep and they fold open along the cut.
+ * Flyers are halved, one wing to each side.
+ */
+function cleave(e: CombatEvent, seed: number): Fall {
+  const kind = e.enemyKind
+  if (kind === 'boss' || kind === 'brute') return seed % 2 ? 'cleave' : 'hinge'
+  if (kind === 'ram') return 'cleave'
+  if (kind === 'wing' || kind === 'seer') return 'cleave'
+  if (e.zone === 'head') return 'behead'
+  if (e.zone === 'leg') return seed % 2 ? 'split' : 'cleave'
+  return CLEAVES[(seed + (e.source === 'launch' ? 1 : 0)) % 3]!
+}
+
+export function fallStyle(e: CombatEvent, _organic: boolean, seed: number): Fall {
   if (e.powerId === 'meteor') return e.zone === 'core' ? 'crush' : 'spin'
   if (e.source === 'level' || e.source === 'counter') return 'slam'
   if (e.source === 'shatter') return 'crush'
@@ -46,6 +79,7 @@ export function fallStyle(e: CombatEvent, organic: boolean, seed: number): Fall 
   if (e.powerId === 'rift') return 'spin'
   if (!e.powerId && e.weapon === 'rocket') return 'spin'
   if (e.weapon === 'prism' && !e.powerId) return 'slam'
+  if (e.weapon === 'katana' && !e.powerId && e.element === 'physical' && e.source !== 'pet') return cleave(e, seed)
   if (e.element === 'electric') return 'shock'
   if (e.element === 'ice') return 'freeze'
   if (e.element === 'fire') return 'burn'
@@ -53,7 +87,6 @@ export function fallStyle(e: CombatEvent, organic: boolean, seed: number): Fall 
   if (e.powerId) return 'fall'
   if (e.weapon === 'shotgun') return e.zone === 'leg' ? 'sweep' : 'slam'
   if (e.zone === 'leg') return e.source === 'launch' ? 'spin' : 'sweep'
-  if (e.weapon === 'katana' && organic && e.zone === 'core') return 'split'
   if (e.weapon === 'sun') return 'spin'
   if (e.zone === 'head') return 'snap'
   if (e.weapon === 'smg' || (e.weapon === 'pistol' && seed % 3 === 1)) return 'kneel'

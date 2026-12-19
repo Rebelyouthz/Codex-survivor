@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Item } from './progression.ts'
 import type { WeaponId } from './combat.ts'
+import { lightGuns, modPart } from './gunModels.ts'
 
 // Both the held model and its inspection copy use these same decorative sockets.
 const box = new THREE.BoxGeometry()
@@ -76,24 +77,15 @@ export function addSockets(root: THREE.Object3D, id: WeaponId, length: number, m
     }
   }
   if (!blade && !disc) {
-    const mag = socket('magazine', magazine ?? root)
-    const pos = id === 'pistol' ? 0.024 : 0.185
-    piece(mag, box, dark, 0, -0.209, pos, 0.115, 0.245, 0.117)
-    piece(mag, box, gold, 0, -0.335, pos, 0.135, 0.043, 0.15)
-    for (let j = 0; j < 3; j++) piece(mag, box, jade, 0, -0.208 - j * 0.037, pos, 0.119, 0.012, 0.054)
-    const sight = socket('sight')
-    piece(sight, box, dark, 0, 0.173, length * 0.25, 0.083, 0.112, 0.104)
-    piece(sight, tube, dark, 0, 0.257, length * 0.25, 0.118, 0.123, 0.22)
-    for (const sign of [-1, 1]) piece(sight, tube, gold, 0, 0.257, length * 0.25 + sign * 0.093, 0.129, 0.132, 0.029)
-    piece(sight, tube, jade, 0, 0.257, length * 0.25, 0.09, 0.09, 0.228)
-    const barrel = socket('barrel')
-    piece(barrel, tube, gold, 0, 0.088, length * 0.83, 0.143, 0.143, length * 0.37)
-    for (let j = 0; j < 3; j++) piece(barrel, tube, dark, 0, 0.088, length * (0.76 + 0.088 * j), 0.157, 0.157, 0.021)
-    const muzzle = socket('muzzle')
-    const h = rod ? 0 : 0.088
-    piece(muzzle, tube, dark, 0, h, length + 0.096, 0.158, 0.158, 0.24)
-    for (let i = 0; i < 4; i++)
-      piece(muzzle, tube, i === 3 ? jade : gold, 0, h, length + 0.01 + i * 0.062, 0.167, 0.167, 0.015)
+    // Fitted parts are machined models, shown only when the matching mod is mounted.
+    const small = id === 'pistol'
+    socket('magazine', magazine ?? root).add(modPart('magazine', length, small))
+    socket('sight').add(modPart('sight', length, small))
+    socket('barrel').add(modPart('barrel', length, small))
+    const muzzle = modPart('muzzle', length, small)
+    // The Stormspire's rod has its tip on the axis, not on a raised bore.
+    if (rod) muzzle.position.y = -0.088
+    socket('muzzle').add(muzzle)
   }
   for (const color of ['ice', 'fire']) {
     const rune = socket(color, model)
@@ -216,6 +208,7 @@ export class Inspection {
   render(renderer: THREE.WebGLRenderer, now: number) {
     const c = this.canvas
     if (!c || !this.ctx || !c.isConnected || !c.clientWidth || now - this.lastTime < 33) return
+    lightGuns(renderer)
     this.lastTime = now
     const scale = renderer.getPixelRatio()
     const w = Math.min(680, renderer.domElement.width, Math.ceil(c.clientWidth * 1.6))

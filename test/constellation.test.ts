@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { Progression, SKILLS } from '../src/progression.ts'
 import { BRANCHES, CIRCUITS } from '../src/talents.ts'
 import { CombatSim } from '../src/combat.ts'
-test('every node is reachable in one of six distinct paths, including migrated skills', () => {
-  const p = new Progression({ hero: { skillPoints: 150 } })
+test('every node is reachable in one of eight distinct paths, including migrated skills', () => {
+  const p = new Progression({ hero: { skillPoints: 250 } })
   const nodes = BRANCHES.flatMap((b) => b.ids)
-  assert.equal(new Set(nodes).size, 24)
+  assert.equal(BRANCHES.length, 8)
+  assert.equal(new Set(nodes).size, 32)
   assert.deepEqual(new Set(Object.keys(SKILLS)), new Set(nodes))
   for (const id of nodes) {
     assert.ok(p.learnSkill(id), id)

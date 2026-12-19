@@ -599,7 +599,6 @@
   background: linear-gradient(105deg, #cef2aa, #91d7ba);
   border: 1px solid #eeffdc;
 }
-#main-menu .hero-actions button:active,
 #main-menu .sector:active {
   transform: scale(0.97);
 }

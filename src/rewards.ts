@@ -678,8 +678,80 @@ const ammoArt = {
   'ammo-electric': crest('81369b', 'e686ff', 'M32 13H45L33 27H44L23 47 29 32H19Z'),
 }
 
+// Synergy and Evolution skills, the three late attributes and the Card Vault cards.
+const deckArt = {
+  'storm-tide': crest(
+    '17587a',
+    '5fd8ff',
+    'M10 40Q18 32 26 40T42 40T56 38V46Q48 50 42 46T26 46T10 46ZM34 8 23 28H31L26 40 43 20H35L39 8Z',
+  ),
+  firestorm: crest(
+    '8a2c1d',
+    'ff8a3d',
+    'M32 8Q45 21 39 30Q47 27 45 40Q41 51 32 51Q21 51 19 40Q17 29 28 23Q26 32 32 34Q37 23 32 8Z',
+  ),
+  shatterpoint: crest(
+    '225878',
+    '9fe8ff',
+    'M32 9 40 23 32 29 24 23ZM19 27 28 31 24 46 13 38ZM45 27 51 38 40 46 36 31ZM30 35H34L36 51H28Z',
+  ),
+  convergence:
+    crest(
+      '3e2d86',
+      'a991ff',
+      'M32 9 37 21H27ZM55 32 43 37V27ZM32 55 27 43H37ZM9 32 21 27V37ZM32 25 39 32 32 39 25 32Z',
+    ) + disc('ffe9a8', 2.6),
+  quickening: crest('6e4a12', 'ffd35c', 'M13 18 25 32 13 46H21L33 32 21 18ZM30 18 42 32 30 46H38L50 32 38 18Z'),
+  'second-look':
+    crest('1f5d58', '74f0d6', 'M9 32Q32 13 55 32Q32 51 9 32Z') +
+    disc('1f5d58', 8) +
+    disc('fffbe4', 3.2) +
+    paint('1f5d58', 'M44 12 52 16 45 21Z'),
+  'wide-draw':
+    crest('5a3a1a', 'f2b260', 'M15 21 28 17 32 46 19 50ZM27 13H38V47H27ZM37 17 50 21 45 50 33 46Z') +
+    paint('5a3a1a', 'M29 17H36V43H29Z') +
+    paint('f2b260', 'M30 25 32.5 21 35 25 32.5 29Z'),
+  apex: crest('7a2c4a', 'ff9ac2', 'M13 44 19 21 27 33 32 12 37 33 45 21 51 44ZM13 46H51V50H13Z'),
+  haste:
+    radial(5, paint('ffd45c', 'M32 1 37 14 32 11 27 14Z')) +
+    gem(32, 32, 16, '8a5a12', 'ffc83d', 'fff7d6') +
+    paint('7a3d00', 'M34 22 27 33H32L29 42 38 30H33Z') +
+    shine,
+  grit:
+    paint('4a3829', 'M32 3 57 13V34Q57 52 32 61Q7 52 7 34V13Z') +
+    paint('957457', 'M32 8 52 16V34Q52 49 32 56Q12 49 12 34V16Z') +
+    paint('d8b48a', 'M21 22 32 17 43 22 41 37 32 43 23 37Z') +
+    paint('fff1d8', 'M23 23 32 19 31 30 24 35Z'),
+  luck:
+    radial(4, paint('2f9e4f', 'M32 30Q17 24 21 11Q30 6 32 17Q34 6 43 11Q47 24 32 30Z')) +
+    radial(4, paint('7ef08f', 'M32 26Q24 21 26 14Q30 12 32 19Z')) +
+    disc('1c6b34', 5) +
+    paint('e9ffe6', 'M31 34 33 34 35 58 31 58Z') +
+    shine,
+  executioner:
+    paint('3a2b2e', 'M29 5H35V60H29Z') +
+    paint('8b9aa5', 'M35 8Q60 12 58 36Q47 29 35 32Z') +
+    paint('ff5a4f', 'M35 12Q55 16 55 32Q46 27 35 29Z') +
+    paint('fff2ea', 'M37 13Q50 16 53 23L37 18Z'),
+  frenzy:
+    radial(6, paint('ff4d6d', 'M32 1 39 16 32 13 25 16Z')) +
+    disc('6a1230', 18) +
+    paint('ff8a5b', 'M23 21 42 32 23 43 28 32Z') +
+    shine,
+  scavenger:
+    paint('3d4b63', 'M13 13H26V36Q26 45 32 45Q38 45 38 36V13H51V36Q51 57 32 57Q13 57 13 36Z') +
+    paint('e84b4b', 'M13 13H26V22H13Z') +
+    paint('5aa7ff', 'M38 13H51V22H38Z') +
+    paint('ffe28a', 'M32 2 34 8 40 10 34 12 32 18 30 12 24 10 30 8Z'),
+  'second-wind':
+    pair(paint('ff9b3d', 'M32 47Q11 45 4 21Q19 30 30 29Z') + paint('c4471c', 'M32 50Q17 50 11 37Q22 41 30 40Z')) +
+    paint('ffd76a', 'M32 52 25 36 32 17 39 36Z') +
+    paint('fff6d6', 'M32 23 35 36 32 45 29 36Z'),
+}
+
 const art: Record<string, string> = {
   ...ammoArt,
+  ...deckArt,
   ...campArt,
   ...heroArt,
   ...modArt,
@@ -874,7 +946,7 @@ export function lootIcon(key: string): string {
 const rarityTints: Record<string, [string, string]> = {
   common: ['Common', '#ccdbdf'],
   uncommon: ['Uncommon', '#8bf1ad'],
-  rare: ['rare', '#78bcff'],
+  rare: ['Rare', '#78bcff'],
   epic: ['Epic', '#cd9aff'],
   legendary: ['Legendary', '#ffbc58'],
   relic: ['Relic', '#6bf6e5'],

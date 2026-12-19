@@ -2,7 +2,7 @@ import { BRANCHES, SKILLS, type Skill } from './talents.ts'
 import type { Progression, ProgressionState } from './progression.ts'
 import { lootIcon } from './rewards.ts'
 
-const W = 1536,
+const W = BRANCHES.length * 256,
   H = 552
 const graph = BRANCHES.flatMap((b, i) =>
   b.ids.map((id, j) => ({
@@ -108,7 +108,7 @@ export function openTree(
     const n = at(id),
       s = SKILLS[id],
       missing = s.requires.filter((k) => !known(k))
-    $('[data-points]').textContent = hero.skillPoints + ' SP · ' + hero.skills.length + '/24'
+    $('[data-points]').textContent = hero.skillPoints + ' SP · ' + hero.skills.length + '/' + graph.length
     dlg.style.setProperty('--hue', n.color)
     for (const node of graph) {
       const b = $<HTMLButtonElement>('[data-node="' + node.id + '"]')

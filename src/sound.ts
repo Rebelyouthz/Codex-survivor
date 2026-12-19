@@ -17,14 +17,18 @@ export class GameSound {
     }
   }
 
-  voice(speaker: Speaker, line: string) {
-    if (this.enabled) this.assets?.voice(voiceAsset(speaker, line))
+  /** Called whenever a voice line is cut off, so its caption can go too. */
+  onVoiceStop?: () => void
+  voice(speaker: Speaker, line: string, started?: (seconds: number) => void) {
+    if (this.enabled && this.assets) this.assets.voice(voiceAsset(speaker, line), started)
+    else started?.(0)
   }
   warmVoice(speaker: Speaker, line: string) {
     this.assets?.warm([voiceAsset(speaker, line)])
   }
   stopVoice() {
     this.assets?.stopVoice()
+    this.onVoiceStop?.()
   }
   suspend() {
     void this.context?.suspend().catch(() => undefined)
@@ -36,6 +40,38 @@ export class GameSound {
   private output?: GainNode
   private noiseBuffer?: AudioBuffer
   private last = new Map<string, number>()
+  private lastTake = new Map<string, number>()
+
+  /** Round-robin through a clip's takes (key, key-2, key-3…) without playing the same take twice in a row. */
+  private take(key: string) {
+    const count = TAKES[key] ?? 1
+    if (count < 2) return key
+    let index = Math.floor(Math.random() * count)
+    if (index === this.lastTake.get(key)) index = (index + 1 + Math.floor(Math.random() * (count - 1))) % count
+    this.lastTake.set(key, index)
+    return index ? key + '-' + (index + 1) : key
+  }
+
+  /** Play a recorded clip for a combat event, with the weapon's own level, voice limit and brass. */
+  private sample(key: string, event: CombatEvent) {
+    const assets = this.assets
+    if (!assets) return false
+    const gun = event.type === 'attack' ? FIREARMS[event.weapon] : undefined
+    const level = MIX[key] ?? (['warning', 'charge', 'parry', 'timebreak'].includes(key) ? 0.66 : 0.49)
+    const played = assets.effect(this.take(key), level, gun ? 0.03 : 0.065, true, {
+      group: gun ? key : undefined,
+      voices: gun?.voices,
+    })
+    // Spent brass rings on the ground a beat after the shot.
+    if (played && gun && Math.random() < gun.brass)
+      assets.effect(this.take('casings'), 0.1 + Math.random() * 0.07, 0.12, false, {
+        delay: 0.24 + Math.random() * 0.22,
+        group: 'casings',
+        voices: 3,
+        rate: gun.shell + Math.random() * 0.12,
+      })
+    return played
+  }
 
   start(): void {
     if (!this.enabled) return
@@ -48,9 +84,13 @@ export class GameSound {
         this.output.connect(limiter).connect(this.context.destination)
         this.assets = new AudioAssets(this.context, limiter)
         this.assets.warm([
+          ...Object.keys(FIREARMS).flatMap((key) =>
+            Array.from({ length: TAKES[key] ?? 1 }, (_, i) => (i ? key + '-' + (i + 1) : key)),
+          ),
+          'casings',
           'katana',
+          'katana-2',
           'katana-rise',
-          'pistol',
           'dash',
           'timebreak',
           'hit',
@@ -74,13 +114,22 @@ export class GameSound {
   play(events: readonly CombatEvent[]): void {
     if (!this.enabled || !this.context || !this.output || this.context.state !== 'running') return
     for (const event of events) {
-      const sample = combatSound(event)
-      if (
-        sample &&
-        this.assets?.effect(sample, ['warning', 'charge', 'parry', 'timebreak'].includes(sample) ? 0.66 : 0.49)
-      ) {
+      if (event.type === 'rune') {
+        this.rune(event.dx, event.power)
         continue
       }
+      if (event.type === 'sever') {
+        // A wing torn off: a dry crack and a ripping tail.
+        this.noise('tear', 2100, 0.2, 0.38)
+        this.tone('tear-crack', 340, 70, 0.14, 0.3, 'triangle')
+        this.tone('tear-whine', 900, 420, 0.32, 0.07, 'sine', 0.05)
+        continue
+      }
+      // Rarer runes add a bright lift over the pickup sample. dx carries the grade.
+      if (event.type === 'pickup' && event.message === 'xp' && event.dx >= 2)
+        this.tone('rune-take', 1400 + 180 * event.dx, 2637, 0.18, 0.045 + 0.012 * event.dx, 'sine')
+      const sample = combatSound(event)
+      if (sample && this.sample(sample, event)) continue
       switch (event.type) {
         case 'attack':
           if (event.weapon === 'enemy') break
@@ -285,11 +334,37 @@ export class GameSound {
     } else this.tone('tap', 330, 174, 0.067, 0.088, 'triangle')
   }
 
+  /** A button pressed in: the familiar tap with a little body under it. */
+  press() {
+    if (!this.enabled || this.context?.state !== 'running') return
+    if (!this.assets?.effect('tap', 0.3, 0.04, false)) this.tone('tap', 330, 174, 0.067, 0.088, 'triangle')
+    this.tone('press-body', 150, 68, 0.07, 0.1, 'sine')
+  }
+
+  /** The same button springing back. */
+  release() {
+    if (!this.enabled || this.context?.state !== 'running') return
+    this.tone('release', 1180, 860, 0.035, 0.028, 'triangle')
+  }
+
   signal(count: number) {
     if (this.enabled && this.context?.state === 'running' && this.assets?.effect('signal', 0.34, 0.4, false)) return
     for (let i = 0; i < count; i++) {
       this.tone('morse' + i, 550, 450, 0.056, 0.095, 'triangle', 0.105 * i)
       this.tone('tap' + i, 183, 68, 0.087, 0.19, 'sine', 0.105 * i)
+    }
+  }
+
+  /** A rune stone touching down: a stone clink, and a ring that grows with its grade. */
+  private rune(grade: number, speed: number) {
+    const weight = Math.min(1, speed / 6)
+    this.noise('rune-clink', 2500 + grade * 260, 0.055, 0.05 + 0.07 * weight)
+    const ring = RUNE_RING[Math.max(0, Math.min(4, Math.round(grade)))]
+    this.tone('rune-ring', ring, ring * 0.985, 0.16 + 0.09 * grade, 0.022 + 0.016 * grade, 'sine')
+    if (grade >= 3) this.tone('rune-fifth', ring * 1.5, ring * 1.49, 0.42 + 0.2 * (grade - 3), 0.03, 'sine', 0.06)
+    if (grade >= 4) {
+      this.tone('rune-octave', ring * 2, ring * 1.98, 0.95, 0.032, 'sine', 0.12)
+      this.tone('rune-root', ring / 2, ring / 2, 0.9, 0.04, 'triangle', 0.02)
     }
   }
 
@@ -357,10 +432,88 @@ export class GameSound {
   }
 }
 
-function combatSound(event: CombatEvent): string | undefined {
+/** Ring pitch per rune grade, common to legendary: E6, F#6, A6, B6, D7. */
+const RUNE_RING = [1318.5, 1480, 1760, 1975.5, 2349.3] as const
+
+/** Recorded takes per clip: key, key-2, key-3… (ElevenLabs, trimmed so the transient lands at once). */
+export const TAKES: Record<string, number> = {
+  pistol: 2,
+  smg: 2,
+  rifle: 3,
+  shotgun: 2,
+  machineGun: 4,
+  rocket: 2,
+  prism: 2,
+  frost: 2,
+  sun: 2,
+  storm: 2,
+  katana: 4,
+  'katana-rise': 3,
+  'katana-stab': 3,
+  'reload-out-light': 2,
+  'reload-in-light': 2,
+  'reload-out-rifle': 2,
+  'reload-in-rifle': 2,
+  'reload-shells': 2,
+  pump: 2,
+  'reload-out-heavy': 2,
+  'reload-in-heavy': 2,
+  'reload-in-rocket': 1,
+  'reload-out-energy': 2,
+  'reload-in-energy': 2,
+  casings: 3,
+}
+
+/** Shot clips: how many may ring at once, how often brass falls, and how heavy it sounds. */
+const FIREARMS: Record<string, { voices: number; brass: number; shell: number }> = {
+  pistol: { voices: 4, brass: 0.7, shell: 1.05 },
+  smg: { voices: 4, brass: 0.35, shell: 1.1 },
+  rifle: { voices: 4, brass: 0.6, shell: 0.95 },
+  shotgun: { voices: 3, brass: 0.65, shell: 0.72 },
+  machineGun: { voices: 5, brass: 0.3, shell: 0.88 },
+  rocket: { voices: 2, brass: 0, shell: 1 },
+  prism: { voices: 4, brass: 0, shell: 1 },
+  frost: { voices: 4, brass: 0, shell: 1 },
+  sun: { voices: 3, brass: 0, shell: 1 },
+  storm: { voices: 3, brass: 0, shell: 1 },
+}
+
+/** Mix levels: rapid fire sits lower so it never buries the rest of the fight. */
+const MIX: Record<string, number> = {
+  pistol: 0.56,
+  smg: 0.42,
+  rifle: 0.58,
+  shotgun: 0.68,
+  machineGun: 0.44,
+  rocket: 0.64,
+  prism: 0.5,
+  frost: 0.5,
+  sun: 0.5,
+  storm: 0.52,
+  pump: 0.46,
+  'reload-shells': 0.42,
+}
+
+/** Which reload foley a weapon uses. */
+function reloadKit(weapon: string) {
+  if (weapon === 'pistol' || weapon === 'smg') return 'light'
+  if (weapon === 'rifle') return 'rifle'
+  if (weapon === 'machineGun') return 'heavy'
+  if (weapon === 'rocket') return 'rocket'
+  return 'energy'
+}
+
+export function combatSound(event: CombatEvent): string | undefined {
   switch (event.type) {
-    case 'loaded':
+    case 'rune':
+    case 'sever':
       return
+    case 'reload':
+      if (event.weapon === 'shotgun') return 'reload-shells'
+      // The launcher's spent tube unlatches with the same heavy clank as the machine gun's cover.
+      return 'reload-out-' + (event.weapon === 'rocket' ? 'heavy' : reloadKit(event.weapon))
+    case 'loaded':
+      return event.weapon === 'shotgun' ? 'pump' : 'reload-in-' + reloadKit(event.weapon)
     case 'attack':
       if (event.weapon === 'enemy') return
       if (event.weapon !== 'katana') return event.weapon

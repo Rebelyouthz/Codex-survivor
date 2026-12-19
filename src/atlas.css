@@ -780,7 +780,6 @@
 .circuit-card .hideout-cost {
   margin-top: 5px;
 }
-#camp .hideout-action:active,
 #camp .hideout-tab:active,
 .star-map button:active {
   filter: brightness(1.6);
@@ -1095,7 +1094,8 @@
 }
 .inspect-stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   margin: 4px 10px 0;
   border-block: 1px solid #57605b73;
   padding-block: 9px;
@@ -1112,13 +1112,25 @@
 }
 .inspect-stats b {
   display: block;
-  color: #ffdfa9;
+  color: var(--text);
   font-size: 13px;
   margin-top: 3px;
   text-transform: none;
 }
-.inspect-stats .improved {
-  color: #8fefc2;
+/* What the fitted parts changed: gains in green, losses in red. */
+.inspect-stats i {
+  display: block;
+  min-height: 14px;
+  margin-top: 2px;
+  font: 700 11px var(--mono);
+  font-style: normal;
+  letter-spacing: 0.02em;
+}
+.inspect-stats .gain {
+  color: #63e58c;
+}
+.inspect-stats .loss {
+  color: #ff6b62;
 }
 .inspect-deck .inspect-foot {
   color: #a7bbbb;

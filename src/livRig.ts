@@ -882,6 +882,8 @@ export class LivRig {
   private readonly marks: THREE.Bone[]
   private readonly sides: ReturnType<typeof limbs>[]
   private readonly cloth: ReturnType<typeof tails>
+  /** Angular velocity of every cloth and hair link, for spring-driven secondary motion. */
+  private readonly swing = new Map<THREE.Bone, THREE.Vector3>()
   private readonly direction = new THREE.Vector3()
   private readonly pole = new THREE.Vector3()
   private readonly point = new THREE.Vector3()
@@ -976,7 +978,7 @@ export class LivRig {
     const bank = params.bank ?? 0
     const acceleration = params.drive ?? 0
     const push = 0.5 - 0.5 * cos(gait * 2 - 0.28)
-    const bob = run * (0.079 * push - 0.088)
+    const bob = run * (0.092 * push - 0.094)
     const transfer = run * cos(gait - 0.24)
     const side = params.facingRight ? 1 : -1
     const t = 1 - strike
@@ -996,7 +998,7 @@ export class LivRig {
     const lean =
       -heave * 0.43 -
       stop * 0.085 +
-      0.18 * run * forward +
+      0.29 * run * forward +
       0.16 * acceleration +
       dash * (0.31 + 0.2 * forward) +
       stroke * 0.43 -
@@ -1013,24 +1015,25 @@ export class LivRig {
       0.084 * stroke
 
     hips.position.set(
-      sway * 0.012 - transfer * 0.042 - 0.036 * bank + 0.031 * side * swing,
+      sway * 0.012 - transfer * 0.058 - 0.036 * bank + 0.031 * side * swing,
       0.965 + bob - drop,
       -0.035 * guard - 0.037 * acceleration + 0.068 * thrust,
     )
     hips.rotation.set(
       0.018 + lean * 0.23,
-      -0.19 * stride * forward + strafe * run * 0.55 + twist * 0.44 - 0.36 * turn,
-      0.069 * transfer - 0.027 * sway,
+      -0.27 * stride * forward + strafe * run * 0.55 + twist * 0.44 - 0.36 * turn,
+      0.105 * transfer - 0.027 * sway,
       'YXZ',
     )
     relative(chest.position, hips, 0, 0.105 + breath * 0.006, 0)
     chest.rotation.set(
-      0.043 + lean + breath * 0.018 - 0.48 * catchForce + guard * 0.13 - Math.abs(hit) * 0.19,
+      // Each footfall folds the chest forward a little before it springs up.
+      0.043 + lean + breath * 0.018 - 0.48 * catchForce + guard * 0.13 - Math.abs(hit) * 0.19 + 0.06 * run * (push - 0.5),
       twist +
         0.5 * aimTurn -
         0.17 * catchForce -
         0.21 * loading +
-        (gun ? 0.29 + 0.065 * stride * forward : 0.19 * stride * forward) +
+        (gun ? 0.29 + 0.065 * stride * forward : 0.31 * stride * forward) +
         0.13 * turn -
         0.18 * thrust +
         0.11 * strafe * run +
@@ -1038,7 +1041,7 @@ export class LivRig {
         0.24 * windup -
         0.19 * stroke,
       0.03 * sway -
-        0.055 * transfer -
+        0.085 * transfer -
         0.155 * strafe * run -
         bank * 0.21 -
         dash * strafe * 0.36 +
@@ -1076,7 +1079,7 @@ export class LivRig {
       const across = s * (0.149 + 0.039 * guard + 0.04 * run * Math.abs(strafe))
       foot.position.set(
         across + strafe * (sweep + s * 0.24 * dash),
-        0.1 + (0.108 + 0.079 * move) * recovery + 0.077 * toe + dash * (s < 0 ? 0.125 : 0.013),
+        0.1 + (0.118 + 0.12 * move) * recovery + 0.077 * toe + dash * (s < 0 ? 0.125 : 0.013),
         forward * reach + s * plant - 0.11 * s * Math.abs(strafe) * run + s * thrust * 0.135,
       )
       foot.rotation.set(
@@ -1096,12 +1099,13 @@ export class LivRig {
     for (const { s } of this.sides) {
       const grip = s > 0 ? right : left
       const pump = -s * drive
+      // Pump the arms harder at speed, elbows bent, hands crossing a little towards the centre.
       grip.position.set(
-        s * (0.31 + run * 0.044) - stride * s * strafe * 0.084,
-        0.858 + level + 0.24 * run + 0.14 * pump + 0.023 * s * sway,
-        0.101 + 0.333 * pump + 0.065 * run + 0.024 * sway,
+        s * (0.31 + run * 0.02) - stride * s * strafe * 0.084 - s * 0.05 * run * Math.max(0, pump),
+        0.858 + level + 0.26 * run + 0.19 * pump + 0.023 * s * sway,
+        0.101 + 0.42 * pump + 0.075 * run + 0.024 * sway,
       )
-      grip.rotation.set(0.33 - pump * 0.28, 0.16 * s, -0.1 * s, 'YXZ')
+      grip.rotation.set(0.33 - pump * 0.36, 0.16 * s, -0.1 * s, 'YXZ')
     }
     if (params.tool !== undefined) {
       right.position.set(
@@ -1113,7 +1117,7 @@ export class LivRig {
       relative(left.position, right, -0.028, 0, -0.147)
       left.quaternion.copy(right.quaternion)
     } else if (sword) {
-      const carry = 0.19 * drive
+      const carry = 0.27 * drive
       right.position.set(0.341, 0.954 + level + 0.1 * run - carry * 0.28, 0.239 - carry)
       right.position.lerp(
         this.point.set(0.124 + 0.272 * sin(arc), 1.29 + level + 0.16 * side * sin(arc), 0.404 + 0.196 * cos(arc)),
@@ -1236,8 +1240,9 @@ export class LivRig {
     this.flow(this.cloth.pony, 0.094, time + 0.14, dt, wind, trail, gait)
   }
 
-  // Shorter response at the pin than at the free end. Changing direction
-  // therefore sends a travelling wave through the fabric and hair.
+  // Each link is a damped spring towards a wind-blown target: stiff at the pin,
+  // loose at the free end. Changing direction sends a travelling wave through
+  // the fabric and hair, and at speed the free end whips and flutters.
   private flow(
     links: THREE.Bone[],
     length: number,
@@ -1249,26 +1254,49 @@ export class LivRig {
   ) {
     const pony = links === this.cloth.pony
     const split = links === this.cloth.short
+    const gust = Math.min(1.4, wind)
     for (let i = 0; i < links.length; i++) {
       const link = links[i]
       const u = i / (links.length - 1)
-      const wave = sin(6.7 * time - u * 6.4)
+      // Faster, stronger ripples the harder the wind; they travel to the free end.
+      const wave = sin((6.7 + 7 * gust) * time - u * (6.4 + 2.5 * gust))
+      const flutter = sin((9.3 + 6 * gust) * time - u * 7.6 + (split ? 1.7 : 0))
       const bounce = sin(gait * 2 - u * 5.3) * wind
       const pitch =
         (pony ? 0.14 : 0.45) +
         (pony ? 1.73 : 0.86) * (1 - u) ** 3 +
-        wind * (0.49 + u * 0.44) +
-        (0.07 + 0.14 * u) * wave +
-        0.27 * bounce
-      const yaw = (pony ? -0.27 : split ? -0.13 : 0.43) + turn * (0.18 + u) + 0.26 * sin(3.1 * time - u * 5)
-      const roll = 0.13 * wave + (split ? 0.32 : pony ? 0.16 : -0.11) - 0.19 * u * turn
-      const rate = dt < 0 || dt > 0.25 ? 1 : 1 - Math.exp(-dt * (34 - 23 * u))
-      link.rotation.set(
-        lerp(link.rotation.x, pitch, rate),
-        lerp(link.rotation.y, yaw, rate),
-        lerp(link.rotation.z, roll, rate),
-        'YXZ',
-      )
+        wind * (0.55 + u * 0.5) +
+        (0.07 + 0.14 * u) * (1 + 1.6 * gust) * wave +
+        0.36 * bounce
+      // At speed the fabric streams straight back instead of hanging to one side.
+      const rest = (pony ? -0.27 : split ? -0.13 : 0.43) * (1 - 0.55 * Math.min(1, gust))
+      const yaw =
+        rest + turn * (0.18 + u) + 0.26 * sin(3.1 * time - u * 5) + (0.06 + 0.3 * u) * gust * flutter
+      const roll =
+        (0.13 + 0.22 * u * gust) * wave + (split ? 0.32 : pony ? 0.16 : -0.11) - 0.19 * u * turn
+      const velocity = this.swing.get(link) ?? this.swing.set(link, new THREE.Vector3()).get(link)!
+      if (dt < 0 || dt > 0.25) {
+        // A jump in time (first frame, resume): settle at once.
+        link.rotation.set(pitch, yaw, roll, 'YXZ')
+        velocity.set(0, 0, 0)
+      } else if (dt > 0) {
+        // Semi-implicit spring per axis; the hair is lighter and livelier than the scarf.
+        const stiffness = (pony ? 300 : 240) - (pony ? 200 : 175) * u
+        const damping = 2 * Math.sqrt(stiffness) * (pony ? 0.34 : 0.4)
+        const steps = dt > 1 / 50 ? 2 : 1
+        const h = dt / steps
+        for (let k = 0; k < steps; k++) {
+          velocity.x += (stiffness * (pitch - link.rotation.x) - damping * velocity.x) * h
+          velocity.y += (stiffness * (yaw - link.rotation.y) - damping * velocity.y) * h
+          velocity.z += (stiffness * (roll - link.rotation.z) - damping * velocity.z) * h
+          link.rotation.set(
+            link.rotation.x + velocity.x * h,
+            link.rotation.y + velocity.y * h,
+            link.rotation.z + velocity.z * h,
+            'YXZ',
+          )
+        }
+      }
       if (i + 1 < links.length) relative(links[i + 1].position, link, 0, -length, 0)
     }
   }

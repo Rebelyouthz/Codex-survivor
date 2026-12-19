@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0a1110">
     <meta name="description" content="Nollpunkten is a top-down action roguelite about a lost expedition and a home beyond time.">
     <meta name="apple-mobile-web-app-title" content="Nollpunkten">
@@ -100,7 +100,8 @@
       <section id="crossing" aria-live="polite" hidden></section>
       <section id="camp" class="camp-screen" hidden aria-label="Hideout">
         <header class="camp-title">
-          <div><span class="kicker">THE TIME ANCHOR</span><h2 id="station">Hideout</h2><p>Chalk Quarry</p></div>
+          <span class="station-logo" id="station-logo" aria-hidden="true"></span>
+          <div class="station-name"><span class="kicker" id="station-kicker">THE TIME ANCHOR</span><h2 id="station">Hideout</h2><p>Chalk Quarry</p></div>
           <button class="icon-button" data-action="walk" aria-label="Return to the Hideout">×</button>
         </header>
         <div id="hideout-panel"></div>

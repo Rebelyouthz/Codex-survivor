@@ -1,10 +1,21 @@
 import { weapons, weaponBonuses } from './equipment.ts'
-import { WEAPON_SPECS } from './combat.ts'
+import { VAULT, WEAPON_SPECS } from './combat.ts'
 import { letters, nextLetter } from './letters.ts'
 import { openTree } from './constellation.ts'
 import { CIRCUITS, tuneCosts } from './talents.ts'
 import { lootIcon } from './rewards.ts'
-import { contracts, BUILDINGS, IMPLANTS, ITEMS, RARITIES, SHOP_OFFERS, SKILLS } from './progression.ts'
+import {
+  contracts,
+  ATTRIBUTE_CAPS,
+  BUILDINGS,
+  IMPLANTS,
+  ITEMS,
+  RARITIES,
+  SHOP_OFFERS,
+  SKILLS,
+  VAULT_CARDS,
+  VAULT_COST,
+} from './progression.ts'
 import type { Progression, ProgressionState } from './progression.ts'
 import type { AmmoId } from './combat.ts'
 
@@ -50,6 +61,9 @@ const ATTRIBUTE_LABELS = {
   precision: 'Precision',
   reach: 'Range',
   resonance: 'Resonance',
+  haste: 'Haste',
+  grit: 'Grit',
+  luck: 'Fortune',
 }
 const EQUIPMENT_LABELS = { melee: 'Melee', ranged: 'Ranged', armor: 'Armor' } as const
 const CATEGORIES = { weapons: 'Weapons', armor: 'Armor', parts: 'Parts', rune: 'Runes', mint: 'Coins' }
@@ -86,7 +100,7 @@ const MISSION_ART: Record<keyof typeof contracts, string> = {
 const RARITY_LABELS = {
   Common: 'Common',
   Uncommon: 'Uncommon',
-  Rare: 'rare',
+  Rare: 'Rare',
   Epic: 'Epic',
   Legendary: 'Legendary',
   Relic: 'Relic',
@@ -219,6 +233,56 @@ function choice(key: string, label: string, selected: boolean | undefined, activ
   return button
 }
 
+type StatRow = { label: string; value: string; delta: string; change: number }
+
+/** The stats that differ between two builds of a weapon, as coloured chips. */
+function partEffect(items: readonly InventoryItem[], before: InventoryItem, after: InventoryItem) {
+  return weaponStats(items, after, before)
+    .filter((row) => row.change)
+    .map((row) => '<b class="' + (row.change > 0 ? 'gain' : 'loss') + '">' + row.label + ' ' + row.delta + '</b>')
+    .join(' · ')
+}
+
+/**
+ * The weapon's numbers with its fitted parts and rune, each beside what the
+ * parts changed compared with the bare weapon: more is a gain, less a loss.
+ */
+export function weaponStats(
+  items: readonly InventoryItem[],
+  item: InventoryItem,
+  baseline: InventoryItem = { ...item, mods: {}, runeId: undefined },
+): StatRow[] {
+  const spec = WEAPON_SPECS[weapons[item.kind]]
+  const now = weaponBonuses(items, item)
+  const bare = weaponBonuses(items, baseline)
+  const number = (value: number, digits = 1) => value.toLocaleString('en-US', { maximumFractionDigits: digits })
+  const row = (label: string, value: number, base: number, show: (v: number) => string, percent = false): StatRow => {
+    const change = Math.abs(value - base) < 1e-6 ? 0 : value - base
+    const amount = percent ? Math.round((value / base - 1) * 100) : change
+    const delta = (change > 0 ? '+' : '−') + (percent ? Math.abs(amount) + '%' : number(Math.abs(change)))
+    return { label, value: show(value), delta, change }
+  }
+  const pellets = spec.pellets > 1 ? spec.pellets + ' × ' : ''
+  const rows = [
+    row('Damage', spec.damage * now.damage, spec.damage * bare.damage, (v) => pellets + number(v)),
+    row(
+      item.kind === 'katana' ? 'Swings' : 'Fire rate',
+      now.speed / spec.cadence,
+      bare.speed / spec.cadence,
+      (v) => number(v) + ' /s',
+      true,
+    ),
+  ]
+  if (spec.magazine) {
+    rows.push(row('Capacity', spec.magazine + now.magazine, spec.magazine + bare.magazine, (v) => number(v, 0)))
+    rows.push(row('Accuracy', 100 / now.precision, 100 / bare.precision, (v) => number(v, 0) + '%', true))
+  } else {
+    const guard = item.mods.guard ? 10 : 0
+    rows.push(row('Armor', guard, 0, (v) => (v ? '+' + v + ' HP' : '–')))
+  }
+  return rows
+}
+
 export class HideoutPanel {
   inspect?: (canvas: HTMLCanvasElement, item: InventoryItem, rune?: string) => void
   letter?: (index: number) => void
@@ -259,11 +323,17 @@ export class HideoutPanel {
     this.select(this.tabs()[0])
   }
 
+  /**
+   * Each house keeps its own work: the fire holds the camp plan and the journal,
+   * Liv's training lives in the cabin, gear in the storage barn and the forge.
+   * Until the cabin stands, Liv trains by the fire.
+   */
   private tabs(): Tab[] {
+    const cabin = this.progression.buildInfo('home').completed
     const tabs: Record<Building, Tab[]> = {
-      hearth: ['journal', 'character', 'build', 'arsenal'],
-      questboard: ['journal', 'circuits', 'build'],
-      home: ['character', 'arsenal'],
+      hearth: cabin ? ['journal', 'build'] : ['journal', 'character', 'build'],
+      questboard: ['journal', 'circuits'],
+      home: ['character'],
       hatchery: ['pets'],
       forge: ['forge', 'arsenal'],
       shop: ['arsenal'],
@@ -334,6 +404,57 @@ export class HideoutPanel {
       )
       if (previous && !previous.hasAttribute('disabled')) previous.focus({ preventScroll: true })
     }
+  }
+
+  /** The Card Vault: spend coins to win new level-up cards for every expedition. */
+  private vault() {
+    const state = this.progression.state
+    const vault = section(
+      'Card Vault',
+      'Draw a level-up card for ' +
+        VAULT_COST +
+        ' coins. New cards join every expedition deck; a duplicate raises the card a grade, so it starts at a higher rank.',
+      'gift',
+    )
+    vault.classList.add('card-vault')
+    const outcomes = element('div', 'odds')
+    for (const [id, chance] of [
+      ['Common', 40],
+      ['Uncommon', 28],
+      ['Rare', 18],
+      ['Epic', 9],
+      ['Legendary', 4],
+      ['Mythical', 1],
+    ] as const) {
+      const chanceTag = element('span', '', RARITY_LABELS[id] + ' ' + chance + ' %')
+      chanceTag.dataset.rarity = id.toLowerCase()
+      outcomes.append(chanceTag)
+    }
+    vault.append(outcomes)
+    const shelf = element('div', 'vault-shelf')
+    for (const id of VAULT_CARDS) {
+      const won = state.vault.find((entry) => entry.id === id)
+      const spec = VAULT.find((card) => card.id === id)!
+      const card = element('div', 'vault-card' + (won ? '' : ' sealed'))
+      card.dataset.rarity = (won?.rarity ?? 'Common').toLowerCase()
+      card.append(art(id, 'hideout-emblem'))
+      const text = element('div')
+      text.append(element('b', '', won ? spec.title : 'Sealed card'))
+      text.append(element('small', '', won ? RARITY_LABELS[won.rarity] + ' · ' + spec.description : 'Not drawn yet'))
+      card.append(text)
+      shelf.append(card)
+    }
+    vault.append(shelf)
+    vault.append(
+      this.action(
+        'vault-draw',
+        'Draw a card · ' + VAULT_COST + ' coins',
+        () => this.progression.drawCard(Math.random(), Math.random()),
+        state.coins < VAULT_COST,
+        'A card joined the expedition deck.',
+      ),
+    )
+    return vault
   }
 
   private action(key: string, label: string, fn: () => unknown, disabled = false, success = '') {
@@ -443,9 +564,12 @@ export class HideoutPanel {
       precision: '+1.5% damage',
       reach: '+0.25 m pickup radius',
       resonance: '+0.04 charge per enemy',
+      haste: 'Powers recover 1.5% faster',
+      grit: '1.2% less damage taken',
+      luck: '+0.4% rarer rune drops',
     }
     for (const id of keys(ATTRIBUTE_LABELS)) {
-      const cap = id === 'reach' ? 16 : id === 'resonance' ? 25 : Infinity
+      const cap = ATTRIBUTE_CAPS[id] ?? Infinity
       const maxed = hero.attributes[id] >= cap
       const attribute: Attribute = id
       const item = row(ATTRIBUTE_LABELS[attribute], String(hero.attributes[attribute]), id)
@@ -521,10 +645,20 @@ export class HideoutPanel {
     return view
   }
 
-  private talentBanner() {
+  private talentBanner(tree = true) {
     const game = this.progression
     const { echoes, hero } = game.state
     const wrap = element('section', 'talent-banner')
+    if (!tree) {
+      // The Memory Weave now hangs in the cabin; the fire still takes death echoes.
+      const note = element('div', 'talent-elsewhere')
+      note.innerHTML =
+        lootIcon('skill') +
+        '<span><small>MEMORY WEAVE · ' +
+        hero.skillPoints +
+        ' SP</small><strong>Learn skills in the Cabin</strong></span>'
+      wrap.append(note)
+    }
     const open = choice('talents', '', undefined, () =>
       openTree(
         game,
@@ -539,10 +673,12 @@ export class HideoutPanel {
       lootIcon('skill') +
       '<span><small>SKILL TREE · ' +
       hero.skills.length +
-      ' / 24</small><strong>Memory Weave</strong></span><b>' +
+      ' / ' +
+      Object.keys(SKILLS).length +
+      '</small><strong>Memory Weave</strong></span><b>' +
       hero.skillPoints +
       ' SP ›</b>'
-    wrap.append(open)
+    if (tree) wrap.append(open)
     const training = element('div', 'training')
     const line = element('div')
     line.innerHTML =
@@ -608,7 +744,7 @@ export class HideoutPanel {
   private renderJournal() {
     const stats = this.progression.state.stats
     const view = section('Quests', 'Loot and profile points carry over to your next expedition.')
-    if (this.station === 'hearth') view.prepend(this.talentBanner())
+    if (this.station === 'hearth') view.prepend(this.talentBanner(!this.progression.buildInfo('home').completed))
     const boost = this.progression.bonuses()
     view.append(
       row(
@@ -738,6 +874,7 @@ export class HideoutPanel {
           ),
         )
       view.prepend(archive)
+      view.prepend(this.vault())
     }
 
     const board = this.progression.buildInfo('questboard').completed
@@ -871,11 +1008,7 @@ export class HideoutPanel {
       if (recipe.slot === 'ranged') {
         const unlocked = blueprints.includes(id)
         entry.text.append(
-          element(
-            'span',
-            unlocked ? 'hideout-ready' : 'hideout-note',
-            unlocked ? 'Card unlocked' : 'New weapon card',
-          ),
+          element('span', unlocked ? 'hideout-ready' : 'hideout-note', unlocked ? 'Card unlocked' : 'New weapon card'),
         )
       } else if (this.category === 'parts') {
         const compatible = keys(ITEMS).filter((kind) => ITEMS[kind].mods?.some((slot) => slot === recipe.slot))
@@ -957,8 +1090,8 @@ export class HideoutPanel {
           ? 'Katana'
           : slot === 'ranged' && blueprints.includes('pistol')
             ? ITEMS.pistol.label
-            : "Empty slot"
-      const empty = !item && fallback === "Empty slot"
+            : 'Empty slot'
+      const empty = !item && fallback === 'Empty slot'
       const icon = item?.kind ?? (slot === 'melee' ? 'katana' : slot === 'ranged' ? 'pistol' : 'armor')
       const name = item ? ITEMS[item.kind].label : fallback
       const selected = this.activeTab === 'arsenal' && !!item && this.selectedItem === item.id
@@ -1094,12 +1227,7 @@ export class HideoutPanel {
         this.selectedItem = ''
       }
       pages.append(
-        this.action(
-          'inventory-prev',
-          'Previous',
-          () => navigate(-1),
-          this.inventoryPage === 0,
-        ),
+        this.action('inventory-prev', 'Previous', () => navigate(-1), this.inventoryPage === 0),
         element('span', 'hideout-muted', `${this.inventoryPage + 1} / ${pageCount}`),
         this.action('inventory-next', 'Next', () => navigate(1), this.inventoryPage >= pageCount - 1),
       )
@@ -1162,31 +1290,26 @@ export class HideoutPanel {
           ' of ' +
           ((ITEMS[selected.kind].mods?.length ?? 0) + 1) +
           ' slots</span></header><canvas aria-label="Rotate item"></canvas><div><button data-magnify=".8" aria-label="Zoom out">−</button><small>Drag to Rotate</small><button data-magnify="1.25" aria-label="Zoom in">+</button></div>'
-        const stat = weaponBonuses(items, selected)
-        const spec = WEAPON_SPECS[weapons[selected.kind]]
-        const values = [
-          [
-            'Damage',
-            (spec.pellets > 1 ? spec.pellets + ' × ' : '') +
-              (spec.damage * stat.damage).toLocaleString('en-US', { maximumFractionDigits: 1 }),
-            stat.damage > 1,
-          ],
-          [
-            'Interval',
-            (spec.cadence / stat.speed).toLocaleString('en-US', { maximumFractionDigits: 3 }) + ' s',
-            stat.speed > 1,
-          ],
-          ...(spec.magazine
-            ? [['Capacity', spec.magazine + stat.magazine, stat.magazine > 0]]
-            : [['Armor', selected.mods.guard ? '+10 HP' : '–', !!selected.mods.guard]]),
-        ]
         const strip = element('section', 'inspect-stats')
-        strip.innerHTML = values
-          .map(([k, v, up]) => '<span>' + k + '<b class="' + (up ? 'improved' : '') + '">' + v + '</b></span>')
+        strip.innerHTML = weaponStats(items, selected)
+          .map(
+            (row) =>
+              '<span>' +
+              row.label +
+              '<b>' +
+              row.value +
+              '</b>' +
+              (row.change ? '<i class="' + (row.change > 0 ? 'gain' : 'loss') + '">' + row.delta + '</i>' : '<i></i>') +
+              '</span>',
+          )
           .join('')
         deck.append(
           strip,
-          element('p', 'inspect-foot', 'Weapon stats with parts fitted, before character and card bonuses.'),
+          element(
+            'p',
+            'inspect-foot',
+            'With parts fitted, before character and card bonuses. Green is gained from parts, red is lost.',
+          ),
         )
         view.append(deck)
         this.inspect?.(deck.querySelector('canvas')!, selected, items.find((i) => i.id === selected.runeId)?.kind)
@@ -1277,6 +1400,18 @@ export class HideoutPanel {
       const title = emptyRune ? 'Rune Socket' : ITEMS[kind].label
       const detail = emptyRune ? 'Choose fire or ice' : ITEM_GUIDE[kind]
       const entry = row(title, detail, kind, attached ? 'done' : compatible.length ? 'ready' : 'locked')
+      // What this part does to the weapon's numbers: green for gains, red for losses.
+      const without = rune ? { ...item, runeId: undefined } : { ...item, mods: { ...item.mods, [slot]: undefined } }
+      const candidate = attached?.id ?? compatible[0]?.id
+      if (candidate) {
+        const withPart = rune ? { ...item, runeId: candidate } : { ...item, mods: { ...item.mods, [slot]: candidate } }
+        const effect = partEffect(inventory, without, withPart)
+        if (effect) {
+          const note = element('span', 'part-effect')
+          note.innerHTML = (attached ? 'Gives ' : 'Fitting gives ') + effect
+          entry.text.append(note)
+        }
+      }
       const mount = (partId?: string) =>
         rune ? this.progression.socketRune(item.id, partId) : this.progression.attachMod(item.id, slot, partId)
       if (attached) {
@@ -1409,9 +1544,7 @@ export class HideoutPanel {
           'Choose Equipment',
           target.map((base) => ({ id: base.id, label: ITEMS[base.kind].label + ' · Level ' + base.level })),
         )
-        const open = choice('open-base-' + item.id, 'View equipment', undefined, () =>
-          this.inspectItem(picker.value),
-        )
+        const open = choice('open-base-' + item.id, 'View equipment', undefined, () => this.inspectItem(picker.value))
         controls.append(picker, open)
         options.append(controls)
       }

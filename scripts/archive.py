@@ -9,10 +9,12 @@ css=(dist/style[1]).read_text()
 css=re.sub(r'^@import.*?";','',css,count=1)
 assert not css.startswith('@import')
 refs=[]
-for art in (dist/'art').glob('*.webp'):
-  key='--image-'+art.stem
+for art in sorted((dist/'art').rglob('*.webp')):
+  # Interiors live in a subfolder, so the key carries the folder: --image-interiors-forge.
+  rel=art.relative_to(dist/'art').as_posix()
+  key='--image-'+rel[:-5].replace('/','-')
   refs.append(key+':url(data:image/webp;base64,'+base64.b64encode(art.read_bytes()).decode()+');')
-  css=css.replace('url(../art/'+art.name+')','var('+key+')')
+  css=css.replace('url(../art/'+rel+')','var('+key+')')
 for font in (dist/'fonts').glob('*.woff2'):
   css=css.replace('url(../fonts/'+font.name+')','url(data:font/woff2;base64,'+base64.b64encode(font.read_bytes()).decode()+')')
 assert '../fonts/' not in css

@@ -1,6 +1,7 @@
 import { letters } from './letters.ts'
 import { CIRCUITS } from './talents.ts'
 import { ITEMS, SKILLS, type ProgressionState, type Resource } from './progression.ts'
+import { VAULT } from './combat.ts'
 import { deposits } from './field.ts'
 import type { Reward } from './rewards.ts'
 
@@ -422,5 +423,18 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
   for (const r of after.research)
     if (!before.research.some((s) => s.id === r.id))
       add(r.id, r.id === 'rift' ? 'Gravity Well' : 'North Star', 1, r.rarity)
+  // Cards won in the Card Vault, and duplicates that raised a card's grade.
+  for (const card of after.vault) {
+    const old = before.vault.find((entry) => entry.id === card.id)
+    if (old && old.rarity === card.rarity) continue
+    const spec = VAULT.find((entry) => entry.id === card.id)
+    result.push({
+      key: card.id,
+      label: (old ? 'Upgraded · ' : 'New card · ') + (spec?.title ?? card.id),
+      amount: 1,
+      rarity: card.rarity,
+      detail: spec?.description,
+    })
+  }
   return result
 }

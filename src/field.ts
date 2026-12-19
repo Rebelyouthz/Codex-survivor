@@ -1,4 +1,5 @@
 import { ITEMS, BUILDINGS, type Progression, type Resource, type Building } from './progression.ts'
+import { doorstep } from './campLayout.ts'
 
 export const deposits = {
   goldOre: { label: 'Gold Vein', name: 'guldmalm', amount: 1, hits: 5, color: 0xffcc36 },
@@ -8,15 +9,16 @@ export const deposits = {
   scrap: { label: 'Capsule Wreck', name: 'scrap', amount: 3, hits: 3, color: 0x96d9ff },
   essence: { label: 'Echo Shard', name: 'essence', amount: 2, hits: 4, color: 0xd19aff },
 }
+// Work and entry points sit on each doorstep, facing the fire at the centre of the camp.
 export const sites: Record<Building, [number, number]> = {
-  hearth: [-3.1, 3.3],
-  home: [2.4, 3.55],
-  forge: [4.2, -3.6],
-  shop: [9.5, 0.3],
-  questboard: [-4.7, -4.5],
-  stash: [5.9, 6.9],
-  hatchery: [-8, 6.2],
-  ripperdoc: [0.5, -9.3],
+  hearth: doorstep('hearth'),
+  home: doorstep('home'),
+  forge: doorstep('forge'),
+  shop: doorstep('shop'),
+  questboard: doorstep('questboard'),
+  stash: doorstep('stash'),
+  hatchery: doorstep('hatchery'),
+  ripperdoc: doorstep('ripperdoc'),
 }
 type Point = { x: number; y: number }
 export type FieldNode = Point & {

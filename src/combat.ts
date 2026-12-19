@@ -31,6 +31,8 @@ export type EventType =
   | 'rupture'
   | 'warning'
   | 'depth'
+  | 'rune'
+  | 'sever'
 
 export interface InputFrame {
   moveX: number
@@ -66,11 +68,18 @@ export interface CombatOptions {
   tuning?: Partial<Record<SurvivorPowerId, number>>
   unlockedManuals?: readonly WeaponId[]
   favorite?: WeaponId
-  discoveries?: readonly { id: 'rift' | 'nova'; rarity: string }[]
+  /** Cards decoded in the Signal Archive or won in the Card Vault, with the grade they were found at. */
+  discoveries?: readonly { id: string; rarity: string }[]
   bonuses?: Partial<Record<WeaponId, { damage: number; speed: number; magazine: number; precision: number }>>
   skills?: readonly string[]
   reach?: number
   resonance?: number
+  /** Attribute points: automatic powers recover 1.5% faster per point, up to 20. */
+  haste?: number
+  /** Attribute points: 1.2% less damage taken per point, up to 20. */
+  grit?: number
+  /** Attribute points: +0.4% chance per point that a rune drops a grade higher, up to 20. */
+  luck?: number
   maxHealth?: number
   damageMultiplier?: number
   moveSpeed?: number
@@ -138,6 +147,8 @@ export interface Enemy {
   statusWeapon?: WeaponId | 'enemy'
   statusPower?: PowerEffectId
   statusElement: ElementId
+  /** A flyer that lost a wing: -1 or 1 is the side it lost, in its own frame. 0 while whole. */
+  crippled: number
 }
 export interface Projectile {
   bornTick: number
@@ -167,7 +178,74 @@ export interface Pickup {
   y: number
   kind: 'xp' | 'scrap' | 'ore' | 'health'
   value: number
+  /** Where the drop left its foe. */
+  ox: number
+  oy: number
+  /** Height above the ground while the drop is still flying or bouncing. */
+  z: number
+  vx: number
+  vy: number
+  vz: number
+  /** Orientation in radians and spin in radians per second, about all three axes. */
+  rx: number
+  ry: number
+  rz: number
+  spinX: number
+  spinY: number
+  spinZ: number
+  /** Rune grade for experience: 0 common, 1 uncommon, 2 rare, 3 epic, 4 legendary. */
+  rarity: number
+  /** Resting on the ground. */
+  landed: boolean
+  /** Ground contacts so far. Magnetism takes a drop once it has touched down. */
+  bounces: number
+  /** The hero stood within reach when it fell, so it flies home after its first bounce. */
+  claimed: boolean
+  /** Tick the drop was spawned, so a renderer can tell reused slots apart. */
+  born: number
 }
+
+/** Experience runes, from common to legendary. Each grade is worth more. */
+export const RUNE_XP = [8, 12, 16, 20, 140] as const
+/** The rune grade each foe drops. */
+export const RUNE_GRADE: Record<EnemyKind, number> = {
+  grunt: 0,
+  shooter: 1,
+  wing: 1,
+  seer: 2,
+  ram: 2,
+  brute: 3,
+  boss: 4,
+}
+/** Chance that a drop comes out one grade higher than the foe usually gives (up to epic). */
+const LUCKY_RUNE = 0.03
+/** How hard each weapon and power throws what a foe drops, from 0 to 1. */
+const THROW: Record<WeaponId | PowerEffectId, number> = {
+  sun: 0.5,
+  storm: 0.45,
+  katana: 0.78,
+  pistol: 0.34,
+  smg: 0.3,
+  shotgun: 0.86,
+  machineGun: 0.4,
+  rifle: 0.6,
+  rocket: 1,
+  prism: 0.45,
+  frost: 0.36,
+  aura: 0.3,
+  meteor: 1,
+  waterfall: 0.62,
+  lightning: 0.55,
+  rift: 0.7,
+  nova: 0.9,
+  shock: 0.5,
+}
+// Drop physics, in metres and seconds: a firm, slightly heavier than real gravity
+// reads better from the high camera, with a low bounce and grass friction.
+const DROP_GRAVITY = 15.5
+const DROP_BOUNCE = 0.36
+const DROP_FRICTION = 0.58
+const DROP_START = 0.8
 export interface CombatEvent {
   source?: string
   eccentricity?: number
@@ -425,6 +503,77 @@ const EXTRAS: CardDefinition[] = [
     kind: 'stat',
   },
 ]
+/**
+ * Cards won in the Card Vault. Once drawn they join the level-up pool for
+ * every expedition, starting at a higher rank the rarer the draw.
+ */
+export const VAULT: readonly CardDefinition[] = [
+  {
+    id: 'executioner',
+    title: 'Executioner',
+    description: 'Hits cut down any foe but a Warden left below 8% health, +2% per rank.',
+    rarity: 'Epic',
+    kind: 'weapon',
+  },
+  {
+    id: 'frenzy',
+    title: 'Frenzy',
+    description: 'Each kill speeds up your attacks 4% for three seconds, stacking three times per rank.',
+    rarity: 'Rare',
+    kind: 'stat',
+  },
+  {
+    id: 'scavenger',
+    title: 'Scavenger',
+    description: 'Each rune grants 1 more XP per rank, and loot answers from 0.4 m farther.',
+    rarity: 'Uncommon',
+    kind: 'stat',
+  },
+  {
+    id: 'second-wind',
+    title: 'Second Wind',
+    description: 'Once per expedition, rise again from a fatal blow with 30% health, +10% per rank.',
+    rarity: 'Legendary',
+    kind: 'stat',
+  },
+]
+
+/** Synergy cards: the skill tree unlocks them; they appear once both halves are in play. */
+export const SYNERGIES: readonly (CardDefinition & { skill: string })[] = [
+  {
+    id: 'storm-tide',
+    skill: 'storm-tide',
+    title: 'Synergy · Storm Tide',
+    description: 'Chain Lightning and Waterfall fuse now: lightning strikes far more often while both flow.',
+    rarity: 'Legendary',
+    kind: 'stat',
+  },
+  {
+    id: 'firestorm',
+    skill: 'firestorm',
+    title: 'Synergy · Firestorm',
+    description: 'Rune Guard pulses set foes ablaze in the heat of your meteors.',
+    rarity: 'Legendary',
+    kind: 'stat',
+  },
+  {
+    id: 'shatterpoint',
+    skill: 'shatterpoint',
+    title: 'Synergy · Shatterpoint',
+    description: 'Electric hits on frozen foes deal 70% more damage instead of 35%.',
+    rarity: 'Legendary',
+    kind: 'stat',
+  },
+  {
+    id: 'convergence',
+    skill: 'convergence',
+    title: 'Synergy · Convergence',
+    description: 'Automatic powers deal 5% more damage for every automatic power you carry.',
+    rarity: 'Mythical',
+    kind: 'stat',
+  },
+]
+
 export const CARDS: readonly CardDefinition[] = [
   {
     id: 'aura',
@@ -648,6 +797,7 @@ function createEnemy(id: number): Enemy {
     knockY: 0,
     statusTime: 0,
     statusElement: 'physical',
+    crippled: 0,
   }
 }
 
@@ -674,7 +824,31 @@ function createProjectile(id: number): Projectile {
 }
 
 function createPickup(id: number): Pickup {
-  return { id, active: false, x: 0, y: 0, kind: 'xp', value: 0 }
+  return {
+    id,
+    active: false,
+    x: 0,
+    y: 0,
+    kind: 'xp',
+    value: 0,
+    ox: 0,
+    oy: 0,
+    z: 0,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    rx: 0,
+    ry: 0,
+    rz: 0,
+    spinX: 0,
+    spinY: 0,
+    spinZ: 0,
+    rarity: 0,
+    landed: true,
+    bounces: 0,
+    claimed: false,
+    born: 0,
+  }
 }
 
 export class CombatSim {
@@ -732,8 +906,16 @@ export class CombatSim {
   private readonly bonuses: NonNullable<CombatOptions['bonuses']>
   private readonly baseReach: number
   private readonly resonance: number
+  private readonly haste: number
+  private readonly grit: number
+  private readonly luck: number
+  /** Redraws left on the level-up screen (Second Look). */
+  rerolls = 0
+  private frenzyStacks = 0
+  private frenzyTime = 0
+  private secondWindUsed = false
   get attractRadius() {
-    return this.baseReach + this.cardLevel('field') * 0.65
+    return this.baseReach + this.cardLevel('field') * 0.65 + this.cardLevel('scavenger') * 0.4
   }
   private shelterUsed = false
   private readonly tuning: NonNullable<CombatOptions['tuning']>
@@ -794,6 +976,8 @@ export class CombatSim {
   cardChoices: CardChoice[] = []
 
   private randomState: number
+  /** A separate stream for how drops scatter, so loot never shifts the rest of a seeded run. */
+  private scatterState: number
   private readonly bladeElement?: ElementId
   private readonly ammo: AmmoId
   private readonly trainingOpening: boolean
@@ -874,6 +1058,7 @@ export class CombatSim {
 
   constructor(options: CombatOptions = {}) {
     this.randomState = (options.seed ?? 732123) >>> 0 || 732123
+    this.scatterState = (this.randomState ^ 0x9e3779b9) >>> 0 || 0x51ed27
     this.stage = limit(Math.floor(finite(options.stage ?? 1, 1)), 1, 3)
     this.perimeter = options.perimeter === true
     this.pursuit = !this.perimeter && options.pursuit === true
@@ -887,12 +1072,16 @@ export class CombatSim {
     this.favorite = options.favorite
     this.bonuses = options.bonuses ?? {}
     this.skills = options.skills ?? []
+    this.rerolls = this.skills.includes('second-look') ? 1 : 0
     this.tuning = options.tuning ?? {}
     this.baseReach =
       2.75 +
       (this.skills.includes('gather') ? 1.25 : 0) +
       Math.min(16, Math.max(0, finite(options.reach ?? 0, 0))) * 0.25
     this.resonance = Math.min(25, Math.max(0, finite(options.resonance ?? 0, 0))) * 0.04
+    this.haste = Math.min(20, Math.max(0, finite(options.haste ?? 0, 0)))
+    this.grit = Math.min(20, Math.max(0, finite(options.grit ?? 0, 0)))
+    this.luck = Math.min(20, Math.max(0, finite(options.luck ?? 0, 0)))
     this.trainingOpening = options.trainingOpening === true && !this.endless && !this.perimeter
     if (this.trainingOpening) this.xpRequired = 12
     else if (this.expedition) this.xpRequired = this.levelCost(0)
@@ -1077,7 +1266,10 @@ export class CombatSim {
     return this.tick / 60
   }
   get synergy() {
-    return this.powerLevels.lightning >= 3 && this.powerLevels.waterfall >= 3
+    return (
+      (this.powerLevels.lightning >= 3 && this.powerLevels.waterfall >= 3) ||
+      (this.cardLevel('storm-tide') > 0 && this.powerLevels.lightning > 0 && this.powerLevels.waterfall > 0)
+    )
   }
   get currentWeapon() {
     return this.player.weapon
@@ -1289,6 +1481,13 @@ export class CombatSim {
     return (this.randomState >>> 0) / 4294967296
   }
 
+  private scatter() {
+    this.scatterState ^= this.scatterState << 13
+    this.scatterState ^= this.scatterState >>> 17
+    this.scatterState ^= this.scatterState << 5
+    return (this.scatterState >>> 0) / 4294967296
+  }
+
   private cardLevel(id: string) {
     return this.cardLevels[id] ?? 0
   }
@@ -1353,6 +1552,7 @@ export class CombatSim {
     this.parryTimer = Math.max(0, this.parryTimer - STEP)
     this.counterTimer = Math.max(0, this.counterTimer - STEP)
     this.chainTimer = Math.max(0, this.chainTimer - STEP)
+    if (this.frenzyTime > 0 && (this.frenzyTime -= STEP) <= 0) this.frenzyStacks = 0
     if (this.chainTimer === 0 && (this.combo !== 0 || this.multiplier > 1)) {
       this.combo = 0
       this.multiplier = 1
@@ -1525,7 +1725,11 @@ export class CombatSim {
     }
     const spec = WEAPON_SPECS[weapon]
     this.attackTimer =
-      spec.cadence / ((this.bonuses[weapon]?.speed ?? 1) * this.baseAttackSpeed * (1 + 0.13 * this.cardLevel('tempo')))
+      spec.cadence /
+      ((this.bonuses[weapon]?.speed ?? 1) *
+        this.baseAttackSpeed *
+        (1 + 0.13 * this.cardLevel('tempo')) *
+        (1 + 0.04 * this.frenzyStacks))
     this.attackDuration = this.attackTimer
     const counter = this.counterTimer > 0
     this.counterTimer = 0
@@ -2162,6 +2366,7 @@ export class CombatSim {
     enemy.x = x * scale
     enemy.y = y * scale
     enemy.z = kind === 'wing' ? 1 : 0
+    enemy.crippled = 0
     enemy.radius = spec.radius
     enemy.maxHealth = Math.round(
       spec.health *
@@ -2219,6 +2424,14 @@ export class CombatSim {
         const a = Math.atan2(enemy.y - player.y, enemy.x - player.x)
         enemy.x -= Math.sin(a) * STEP * 1.1
         enemy.y += Math.cos(a) * STEP * 1.1
+      } else if (enemy.kind === 'wing' && enemy.crippled) {
+        // One wing gone: it spirals down, then runs at the hero on foot.
+        if (enemy.z > 0 || enemy.liftSpeed > 0) {
+          enemy.z = Math.max(0, enemy.z + enemy.liftSpeed * STEP)
+          enemy.liftSpeed -= 11 * STEP
+          if (enemy.z === 0) enemy.liftSpeed = 0
+          if (enemy.z > 0.05) continue
+        }
       } else if (enemy.kind === 'wing') {
         enemy.z = 1.05 + Math.sin(this.elapsed * 4 + enemy.id) * 0.28
         const heading = Math.atan2(enemy.y - player.y, enemy.x - player.x)
@@ -2253,7 +2466,11 @@ export class CombatSim {
         }
         continue
       }
-      const ranged = enemy.kind === 'seer' || enemy.kind === 'wing' || enemy.kind === 'shooter' || enemy.kind === 'boss'
+      const ranged =
+        enemy.kind === 'seer' ||
+        (enemy.kind === 'wing' && !enemy.crippled) ||
+        enemy.kind === 'shooter' ||
+        enemy.kind === 'boss'
       const trainingGrunt = this.inTrainingOpening && enemy.kind === 'grunt'
       const reach = enemy.radius + player.radius + (enemy.kind === 'brute' ? 0.55 : 0.32)
       if (enemy.telegraph > 0) {
@@ -2331,7 +2548,8 @@ export class CombatSim {
       const stopDistance = ranged ? (enemy.kind === 'boss' ? 4.0 : 6.2) : reach * 0.77
       if (distance <= stopDistance) continue
       const slow = enemy.statusTime > 0 && enemy.statusElement === 'ice' ? 0.52 : 1
-      const speed = spec.move * slow * (1 + (this.phase - 1) * 0.1 + (this.stage - 1) * 0.07)
+      const limp = enemy.crippled ? 0.78 : 1
+      const speed = spec.move * slow * limp * (1 + (this.phase - 1) * 0.1 + (this.stage - 1) * 0.07)
       enemy.x += directionX * speed * STEP
       enemy.y += directionY * speed * STEP
     }
@@ -2412,13 +2630,27 @@ export class CombatSim {
   ) {
     if (!enemy.active) return
     let impact = damage * (contact?.powerId && this.skills.includes('fuse') ? 1.15 : 1)
-    if (element === 'electric' && enemy.statusElement === 'ice' && enemy.statusTime > 0) impact *= 1.35
+    if (contact?.powerId) impact *= this.powerBoost(contact.powerId)
+    if (element === 'electric' && enemy.statusElement === 'ice' && enemy.statusTime > 0)
+      impact *= this.cardLevel('shatterpoint') > 0 ? 1.7 : 1.35
     if (weapon === 'shotgun' && source === 'shotgun' && !contact?.powerId) {
       enemy.knockX += dx * 1.6
       enemy.knockY += dy * 1.6
     }
     if (enemy.kind === 'boss' && !this.bossExposed) impact *= 0.84
     if (enemy.kind === 'brute' && weapon !== 'katana' && this.ammo !== 'armor') impact *= 0.78
+    // A ranged shot that grazes a flyer tears through a wing instead of the body.
+    const wingShot =
+      enemy.kind === 'wing' &&
+      !enemy.crippled &&
+      zone === 'arm' &&
+      !contact?.powerId &&
+      weapon !== 'katana' &&
+      weapon !== 'enemy' &&
+      source !== 'level' &&
+      source !== 'counter' &&
+      source !== 'pet'
+    if (wingShot) impact *= 0.55
     if (enemy.statusTime > 0 && enemy.statusElement === 'ice' && (source === 'explosion' || source === 'launch')) {
       impact *= 1.42
       enemy.statusTime = 0
@@ -2454,6 +2686,16 @@ export class CombatSim {
       )
     }
     enemy.health -= impact
+    // Executioner: a foe left barely standing is cut down.
+    const execute = this.cardLevel('executioner')
+    if (
+      execute &&
+      enemy.health > 0 &&
+      enemy.kind !== 'boss' &&
+      weapon !== 'enemy' &&
+      enemy.health < enemy.maxHealth * (0.06 + 0.02 * execute)
+    )
+      enemy.health = 0
     enemy.flash = 0.105
     const height = enemy.z + (zone === 'head' ? 1.5 : zone === 'leg' ? 0.35 : 0.9)
     const eccentricity =
@@ -2487,7 +2729,33 @@ export class CombatSim {
     }
     this.addScore(7 + Math.round(impact * 0.14), source)
     if (impact > 0 && !contact?.powerId && source !== 'pet' && weapon !== 'enemy') this.chargeShock(enemy, element)
-    if (enemy.health <= 0) this.kill(enemy, weapon, element, dx, dy, zone, contact?.powerId, source, eccentricity)
+    if (wingShot && enemy.health > 0) this.cripple(enemy, contact, dx, dy)
+    if (enemy.health <= 0)
+      this.kill(enemy, weapon, element, dx, dy, zone, contact?.powerId, source, eccentricity, impact)
+  }
+
+  /**
+   * Tear a wing off a flyer. It spirals to the ground and keeps coming on foot.
+   * The side is in the flyer's own frame, which faces the hero.
+   */
+  private cripple(enemy: Enemy, contact: HitContact | undefined, dx: number, dy: number) {
+    const fx = this.player.x - enemy.x,
+      fy = this.player.y - enemy.y
+    const length = Math.hypot(fx, fy) || 1
+    const ox = (contact?.x ?? enemy.x - dx * enemy.radius) - enemy.x
+    const oy = (contact?.y ?? enemy.y - dy * enemy.radius) - enemy.y
+    // Local +X faces (fy, -fx) on the ground when the model looks along (fx, fy).
+    enemy.crippled = (ox * fy - oy * fx) / length >= 0 ? 1 : -1
+    enemy.liftSpeed = 1.6
+    enemy.telegraph = 0
+    enemy.attackTimer = Math.max(enemy.attackTimer, 1.1)
+    const event = this.emit('sever', enemy.x, enemy.y, enemy.z + 1, enemy.crippled, dx, dy, this.currentWeapon)
+    if (event) {
+      event.message = 'wing'
+      event.enemyKind = enemy.kind
+      event.targetId = enemy.id
+      event.targetGeneration = enemy.generation
+    }
   }
 
   private releaseEnemy(enemy: Enemy) {
@@ -2509,9 +2777,15 @@ export class CombatSim {
     powerId?: PowerEffectId,
     source?: string,
     eccentricity = 0,
+    impact = 0,
   ) {
     this.kills++
     if (enemy.kind === 'wing') this.wingKills++
+    const frenzy = this.cardLevel('frenzy')
+    if (frenzy) {
+      this.frenzyStacks = Math.min(3 * frenzy, this.frenzyStacks + 1)
+      this.frenzyTime = 3
+    }
     this.charge = Math.min(
       12,
       this.charge + 1 + this.resonance + (this.skills.includes('surge') ? 0.35 : 0) + 0.2 * this.cardLevel('focus'),
@@ -2545,8 +2819,19 @@ export class CombatSim {
       event.powerId = powerId
     }
     if (this.pursuit) return
-    this.spawnPickup(enemy.x, enemy.y, 'xp', spec.xp)
-    if (this.random() < 0.57) this.spawnPickup(enemy.x + 0.22, enemy.y, 'scrap', enemy.kind === 'brute' ? 5 : 2)
+    // The killing blow throws the drops: heavier weapons and harder hits send them
+    // farther and spin them faster. Burning or poison leaves them close.
+    const push = dx || dy ? (weapon === 'enemy' ? 0.5 : THROW[powerId ?? weapon]) : 0.12
+    const force = limit(
+      push * (0.55 + 0.45 * Math.min(1, impact / enemy.maxHealth)) + (zone === 'head' ? 0.08 : 0),
+      0,
+      1,
+    )
+    const grade =
+      enemy.kind === 'boss' ? 4 : Math.min(3, RUNE_GRADE[enemy.kind] + (this.scatter() < LUCKY_RUNE + 0.004 * this.luck ? 1 : 0))
+    this.spawnPickup(enemy.x, enemy.y, 'xp', RUNE_XP[grade], dx, dy, force, grade)
+    if (this.random() < 0.57)
+      this.spawnPickup(enemy.x, enemy.y, 'scrap', enemy.kind === 'brute' ? 5 : 2, dx, dy, force * 0.6)
     const supply = this.random()
     if (
       this.inTrainingOpening &&
@@ -2555,9 +2840,9 @@ export class CombatSim {
       this.player.maxHealth - this.player.health >= 7
     ) {
       this.trainingRecoveryDropped = true
-      this.spawnPickup(enemy.x - 0.24, enemy.y, 'health', 16)
+      this.spawnPickup(enemy.x, enemy.y, 'health', 16, dx, dy, force * 0.5)
     } else if (supply < (this.route && this.phase === 3 ? 0.032 : this.expedition ? 0.055 : 0.11)) {
-      this.spawnPickup(enemy.x - 0.24, enemy.y, 'health', 12)
+      this.spawnPickup(enemy.x, enemy.y, 'health', 12, dx, dy, force * 0.5)
     }
     if (supply > 0.84) this.refillAmmo(0.08)
     if (enemy.kind === 'boss' && this.endless) {
@@ -2627,6 +2912,7 @@ export class CombatSim {
     if (player.invulnerable > 0 || this.status !== 'active' || this.inCamp) return
     // In Endless the wardens hit harder with every minute, so survival has an end.
     damage *= BALANCE.incoming * (this.endless ? endlessThreat(this.elapsed, ENDLESS_SHARPENS) : 1)
+    damage *= 1 - 0.012 * this.grit
     if (defended && player.guard > 0) {
       player.guard = Math.max(0, player.guard - damage * 1.25)
       damage *= 0.22
@@ -2656,10 +2942,26 @@ export class CombatSim {
       player.invulnerable = 2
       this.emit('surge', player.x, player.y, 0.1, 3, 0, 0, this.currentWeapon, 'ice', 'core', undefined, 'Last Breath')
     }
+    const wind = this.cardLevel('second-wind')
+    if (player.health === 0 && wind && !this.secondWindUsed) {
+      this.secondWindUsed = true
+      player.health = Math.ceil(player.maxHealth * (0.2 + 0.1 * wind))
+      player.invulnerable = 2.5
+      this.emit('surge', player.x, player.y, 0.1, 3, 0, 0, this.currentWeapon, 'fire', 'core', undefined, 'Second Wind')
+    }
     if (player.health === 0) {
       this.endReason = 'defeat'
       this.status = 'dead'
     }
+  }
+
+  /** Extra damage for automatic powers from Convergence and, once evolved, Apex. */
+  private powerBoost(powerId: PowerEffectId) {
+    let boost = 1
+    if (this.cardLevel('convergence') > 0)
+      boost *= 1 + 0.05 * SURVIVOR_POWERS.filter((id) => this.powerLevels[id] > 0).length
+    if (this.skills.includes('apex') && powerId !== 'shock' && this.powerLevels[powerId] >= 5) boost *= 1.25
+    return boost
   }
 
   private addScore(points: number, source: string) {
@@ -2673,7 +2975,21 @@ export class CombatSim {
     this.score += Math.round(points * variety * this.multiplier * this.depthBonus)
   }
 
-  private spawnPickup(x: number, y: number, kind: Pickup['kind'], value: number) {
+  /**
+   * Throw a drop out of a falling foe. It leaves along the killing blow,
+   * spread a little to either side, and travels 0.1 to 2.5 m depending on the
+   * blow's force before gravity, a low bounce and grass friction settle it.
+   */
+  private spawnPickup(
+    x: number,
+    y: number,
+    kind: Pickup['kind'],
+    value: number,
+    dx = 0,
+    dy = 0,
+    force = 0.3,
+    rarity = 0,
+  ) {
     const id = this.pickupFree.pop()
     if (id === undefined) return
     const pickup = this.pickups[id]
@@ -2683,7 +2999,78 @@ export class CombatSim {
     pickup.y = y
     pickup.kind = kind
     pickup.value = value
+    pickup.rarity = rarity
+    pickup.born = this.tick
+    pickup.ox = x
+    pickup.oy = y
+    const length = Math.hypot(dx, dy)
+    const heading =
+      (length > 0.01 ? Math.atan2(dy, dx) : this.scatter() * TWO_PI) + (this.scatter() - 0.5) * (1.6 - force * 0.9)
+    // Reach on the first arc; the bounces add the rest of the 0.1 to 2.5 m.
+    const reach = 0.1 + 2.4 * force ** 1.5 * (0.8 + 0.2 * this.scatter()) * 0.76
+    const lift = 2.6 + 2.4 * force + this.scatter() * 0.6
+    const flight = (lift + Math.sqrt(lift * lift + 2 * DROP_GRAVITY * DROP_START)) / DROP_GRAVITY
+    const speed = reach / flight
+    pickup.z = DROP_START
+    pickup.vx = Math.cos(heading) * speed
+    pickup.vy = Math.sin(heading) * speed
+    pickup.vz = lift
+    // Flip and spin on every axis at once; harder blows spin faster.
+    const spin = 7 + 19 * force
+    pickup.rx = this.scatter() * TWO_PI
+    pickup.ry = this.scatter() * TWO_PI
+    pickup.rz = this.scatter() * TWO_PI
+    pickup.spinX = spin * (0.55 + this.scatter() * 0.9) * (this.scatter() < 0.5 ? -1 : 1)
+    pickup.spinY = spin * (0.45 + this.scatter() * 0.9) * (this.scatter() < 0.5 ? -1 : 1)
+    pickup.spinZ = spin * (0.35 + this.scatter() * 0.8) * (this.scatter() < 0.5 ? -1 : 1)
+    pickup.landed = false
+    pickup.bounces = 0
+    pickup.claimed = Math.hypot(this.player.x - x, this.player.y - y) <= this.attractRadius
     this.activePickups.push(pickup)
+  }
+
+  /** Integrate one step of a drop's flight: gravity, bounce, friction and spin. */
+  private flyPickup(pickup: Pickup) {
+    pickup.vz -= DROP_GRAVITY * STEP
+    pickup.z += pickup.vz * STEP
+    pickup.x += pickup.vx * STEP
+    pickup.y += pickup.vy * STEP
+    pickup.rx += pickup.spinX * STEP
+    pickup.ry += pickup.spinY * STEP
+    pickup.rz += pickup.spinZ * STEP
+    // Stay inside the playable ground.
+    const limitRadius = this.perimeter ? FIELD_RADIUS - 0.4 : this.arenaRadius - 0.4
+    const radius = Math.hypot(pickup.x, pickup.y)
+    if (radius > limitRadius) {
+      pickup.x *= limitRadius / radius
+      pickup.y *= limitRadius / radius
+      pickup.vx = pickup.vy = 0
+    }
+    if (pickup.z > 0 || pickup.vz > 0) return
+    pickup.z = 0
+    pickup.bounces++
+    // First touchdown: a stone clink, brighter for rarer runes. dx carries the grade.
+    if (pickup.bounces === 1 && pickup.kind === 'xp')
+      this.emit('rune', pickup.x, pickup.y, 0, -pickup.vz, pickup.rarity, 0, this.currentWeapon, 'physical', 'core')
+    if (pickup.vz < -1.1) {
+      pickup.vz = -pickup.vz * DROP_BOUNCE
+      pickup.vx *= DROP_FRICTION
+      pickup.vy *= DROP_FRICTION
+      pickup.spinX *= 0.55
+      pickup.spinY *= 0.55
+      pickup.spinZ *= 0.55
+      return
+    }
+    pickup.vx = pickup.vy = pickup.vz = 0
+    pickup.spinX = pickup.spinY = pickup.spinZ = 0
+    pickup.landed = true
+  }
+
+  /** A landed drop tips over onto one of its flat faces, keeping its heading. */
+  private settlePickup(pickup: Pickup) {
+    pickup.rx += (Math.round(pickup.rx / Math.PI) * Math.PI - pickup.rx) * 0.22
+    pickup.rz += (Math.round(pickup.rz / Math.PI) * Math.PI - pickup.rz) * 0.22
+    if (pickup.z > 0) pickup.z = Math.max(0, pickup.z - STEP * 1.6)
   }
 
   private updatePickups() {
@@ -2692,17 +3079,31 @@ export class CombatSim {
     for (let index = this.activePickups.length - 1; index >= 0; index -= 1) {
       const pickup = this.activePickups[index]
       if (!pickup) continue
+      if (!pickup.landed) {
+        this.flyPickup(pickup)
+        if (!pickup.bounces) continue
+      } else this.settlePickup(pickup)
       const dx = player.x - pickup.x
       const dy = player.y - pickup.y
       const distance = Math.hypot(dx, dy)
-      if (distance > attractRadius) continue
+      // A thrown drop still answers a hero who stands within reach of the foe it fell
+      // from, so a hard blow never costs loot; it only flies home from farther away.
+      const reach = attractRadius + Math.hypot(pickup.x - pickup.ox, pickup.y - pickup.oy)
+      if (distance > reach && !pickup.claimed) continue
       if (distance > 0.43) {
-        const fraction = Math.min(1, (STEP * (7.5 + 2.8 * (attractRadius - distance))) / distance)
+        const speed = Math.max(pickup.claimed ? 9 : 0, 7.5 + 2.8 * (reach - distance))
+        const fraction = Math.min(1, (STEP * speed) / distance)
         pickup.x += dx * fraction
         pickup.y += dy * fraction
+        // Called home, a resting drop rises and turns as it flies to the hero.
+        if (pickup.landed) {
+          pickup.z = Math.min(0.55, pickup.z + STEP * 3.2)
+          pickup.ry += STEP * 9
+        }
         continue
       }
-      if (pickup.kind === 'xp') this.xp += pickup.value + (this.skills.includes('harvest') ? 1 : 0)
+      if (pickup.kind === 'xp')
+        this.xp += pickup.value + (this.skills.includes('harvest') ? 1 : 0) + this.cardLevel('scavenger')
       else if (pickup.kind === 'scrap') this.securedLoot.scrap += pickup.value
       else if (pickup.kind === 'ore') this.securedLoot.ore += pickup.value
       else
@@ -2716,7 +3117,7 @@ export class CombatSim {
         pickup.y,
         0.2,
         pickup.value,
-        0,
+        pickup.kind === 'xp' ? pickup.rarity : 0,
         0,
         this.currentWeapon,
         'physical',
@@ -2809,7 +3210,7 @@ export class CombatSim {
           player.y,
           2.35 + level * 0.3 + (this.tuned(id, 0) ? 1 : 0),
           8 + 5.2 * level + (this.tuned(id, 1) ? 6 : 0),
-          level >= 3 ? 'electric' : 'physical',
+          this.cardLevel('firestorm') > 0 ? 'fire' : level >= 3 ? 'electric' : 'physical',
         )
         this.nextPowerTick[id] = this.tick + 83 - level * 6
       } else {
@@ -2856,8 +3257,13 @@ export class CombatSim {
           this.nextPowerTick[id] = this.tick + (this.synergy ? 142 : 207) - level * 14
         }
       }
-      if (this.skills.includes('pulse'))
-        this.nextPowerTick[id] = this.tick + Math.round((this.nextPowerTick[id] - this.tick) * 0.9)
+      // Pulse Engine, Haste and an evolved power under Apex all shorten the wait.
+      const recovery =
+        (this.skills.includes('pulse') ? 0.9 : 1) *
+        (1 - 0.015 * this.haste) *
+        (level >= 5 && this.skills.includes('apex') ? 0.9 : 1)
+      if (recovery !== 1)
+        this.nextPowerTick[id] = this.tick + Math.round((this.nextPowerTick[id] - this.tick) * recovery)
       if (this.status !== 'active') return
     }
   }
@@ -3023,6 +3429,111 @@ export class CombatSim {
     return Math.round(expeditionXp(earned) * (this.perimeter ? 0.5 : 1))
   }
 
+  /** Redraw the level-up cards once per run (Second Look). */
+  redraw() {
+    if (this.status !== 'cards' || this.rerolls <= 0 || !this.expedition) return false
+    this.rerolls--
+    this.drawCards(true)
+    return true
+  }
+
+  /** Whether a synergy's two halves are both in play this run. */
+  private synergyReady(id: string) {
+    const has = (power: SurvivorPowerId) => this.powerLevels[power] > 0
+    if (id === 'storm-tide') return has('lightning') && has('waterfall')
+    if (id === 'firestorm') return has('aura') && has('meteor')
+    if (id === 'shatterpoint') {
+      const cold = has('nova') || this.bladeElement === 'ice' || this.ammo === 'ice' || this.loadout.includes('frost')
+      const spark = has('lightning') || this.cardLevel('shock') > 0 || this.cardLevel('electric-shot') > 0
+      return cold && spark
+    }
+    return SURVIVOR_POWERS.filter(has).length >= 3
+  }
+
+  private drawCards(again = false) {
+    const available = [
+      ...CARDS,
+      ...EXTRAS.filter((c) => c.kind !== 'power' || this.discoveries.some((d) => d.id === c.id)),
+      ...VAULT.filter((c) => this.discoveries.some((d) => d.id === c.id)),
+    ]
+    const manuals = MANUALS.filter((c) => {
+      if (this.cardLevel(c.id) >= 5) return false
+      if (!this.unlockedManuals) return c.id !== 'sun' && c.id !== 'storm'
+      if (c.id === 'pistol') return !this.loadout.includes(c.id) && this.loadout.length === 1
+      return this.unlockedManuals.includes(c.id)
+    })
+    const next = manuals.find((c) => !this.loadout.includes(c.id))
+    const powers = available.filter((c) => c.kind === 'power' && this.cardLevel(c.id) < 5)
+    const passive = available.filter((c) => (c.kind === 'weapon' || c.kind === 'stat') && this.cardLevel(c.id) < 5)
+    const pick = (pool: CardDefinition[]) => pool[Math.floor(this.random() * pool.length)]
+    // Keep the seeded power and passive rolls stable even when only one manual is eligible.
+    const chosen = [
+      (this.level === 2 && manuals.find((c) => c.id === this.favorite)) || pick(next ? [next] : manuals),
+      pick(powers),
+      pick(passive),
+    ]
+    // Once most upgrades are spent, or deep into Endless, the third card is Overdrive.
+    if (powers.length + passive.length < 4 || (this.endless && this.level >= 16)) chosen[2] = OVERDRIVE
+    // Skill tree draws use their own stream, so the rest of a seeded run is unchanged.
+    const extra = (pool: CardDefinition[]) => pool[Math.floor(this.scatter() * pool.length)]
+    // Quickening: a card one rank from its evolution always shows up.
+    if (this.skills.includes('quickening')) {
+      const near = [...powers, ...passive].filter((c) => this.cardLevel(c.id) === 4 && !chosen.includes(c))
+      const card = extra(near)
+      if (card) chosen[card.kind === 'power' ? 1 : 2] = card
+    }
+    // A synergy unlocked in the skill tree can take the third slot once its halves are in play.
+    const synergies = SYNERGIES.filter(
+      (c) => this.skills.includes(c.skill) && !this.cardLevel(c.id) && this.synergyReady(c.id),
+    )
+    if (synergies.length && chosen[2] !== OVERDRIVE && (again || this.scatter() < 0.5)) chosen[2] = extra(synergies)
+    // Wide Draw: a fourth card.
+    if (this.skills.includes('wide-draw')) {
+      const card = extra([...powers, ...passive].filter((c) => !chosen.includes(c)))
+      if (card) chosen.push(card)
+    }
+    this.cardChoices = []
+    for (let def of chosen) {
+      if (!def) {
+        const remaining = available.filter(
+          (c) => !chosen.includes(c) && !this.cardChoices.some((item) => item.id === c.id),
+        )
+        const upgrades = remaining.filter((c) => this.cardLevel(c.id) < 5)
+        def = pick(upgrades.length ? upgrades : remaining.filter((c) => c.kind === 'stat'))
+      }
+      if (def === OVERDRIVE) {
+        const stack = Math.min(4, this.overdrive % 5)
+        this.cardChoices.push({ ...OVERDRIVE, level: stack, nextLevel: stack + 1 })
+        continue
+      }
+      const level = this.cardLevel(def.id)
+      const discovery = this.discoveries.find((d) => d.id === def.id)
+      const rank = discovery
+        ? ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Relic', 'Mythical'].indexOf(discovery.rarity)
+        : 0
+      const rarity =
+        level === 4 ? 'Mythical' : level === 3 ? 'Legendary' : ((discovery?.rarity as CardRarity) ?? def.rarity)
+      const nextLevel = Math.min(5, level + 1 + (level === 0 ? Math.floor(rank / 2) : 0))
+      const evolve =
+        nextLevel === 5
+          ? 'Evolution · '
+          : level === 0 && discovery
+            ? VAULT.some((card) => card.id === def.id)
+              ? 'Vault · '
+              : 'Research · '
+            : ''
+      this.cardChoices.push({
+        ...def,
+        title: evolve + def.title,
+        description:
+          level && def.kind === 'manual' ? '+26% damage, refills ammo, and equips the weapon.' : def.description,
+        level,
+        nextLevel,
+        rarity,
+      })
+    }
+  }
+
   private openCards() {
     this.xp -= this.xpRequired
     this.level += 1
@@ -3030,61 +3541,7 @@ export class CombatSim {
     this.xpRequired = this.expedition ? this.levelCost(earned) : Math.round(24 + earned * 10 + earned ** 1.12)
     if (this.expedition) {
       this.status = 'cards'
-      const available = [
-        ...CARDS,
-        ...EXTRAS.filter((c) => c.kind !== 'power' || this.discoveries.some((d) => d.id === c.id)),
-      ]
-      const manuals = MANUALS.filter((c) => {
-        if (this.cardLevel(c.id) >= 5) return false
-        if (!this.unlockedManuals) return c.id !== 'sun' && c.id !== 'storm'
-        if (c.id === 'pistol') return !this.loadout.includes(c.id) && this.loadout.length === 1
-        return this.unlockedManuals.includes(c.id)
-      })
-      const next = manuals.find((c) => !this.loadout.includes(c.id))
-      const powers = available.filter((c) => c.kind === 'power' && this.cardLevel(c.id) < 5)
-      const passive = available.filter((c) => (c.kind === 'weapon' || c.kind === 'stat') && this.cardLevel(c.id) < 5)
-      const pick = (pool: CardDefinition[]) => pool[Math.floor(this.random() * pool.length)]
-      // Keep the seeded power and passive rolls stable even when only one manual is eligible.
-      const chosen = [
-        (this.level === 2 && manuals.find((c) => c.id === this.favorite)) || pick(next ? [next] : manuals),
-        pick(powers),
-        pick(passive),
-      ]
-      // Once most upgrades are spent, or deep into Endless, the third card is Overdrive.
-      if (powers.length + passive.length < 4 || (this.endless && this.level >= 16)) chosen[2] = OVERDRIVE
-      this.cardChoices = []
-      for (let def of chosen) {
-        if (!def) {
-          const remaining = available.filter(
-            (c) => !chosen.includes(c) && !this.cardChoices.some((item) => item.id === c.id),
-          )
-          const upgrades = remaining.filter((c) => this.cardLevel(c.id) < 5)
-          def = pick(upgrades.length ? upgrades : remaining.filter((c) => c.kind === 'stat'))
-        }
-        if (def === OVERDRIVE) {
-          const stack = Math.min(4, this.overdrive % 5)
-          this.cardChoices.push({ ...OVERDRIVE, level: stack, nextLevel: stack + 1 })
-          continue
-        }
-        const level = this.cardLevel(def.id)
-        const discovery = this.discoveries.find((d) => d.id === def.id)
-        const rank = discovery
-          ? ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Relic', 'Mythical'].indexOf(discovery.rarity)
-          : 0
-        const rarity =
-          level === 4 ? 'Mythical' : level === 3 ? 'Legendary' : ((discovery?.rarity as CardRarity) ?? def.rarity)
-        const nextLevel = Math.min(5, level + 1 + (level === 0 ? Math.floor(rank / 2) : 0))
-        const evolve = nextLevel === 5 ? 'Evolution · ' : level === 0 && discovery ? 'Research · ' : ''
-        this.cardChoices.push({
-          ...def,
-          title: evolve + def.title,
-          description:
-            level && def.kind === 'manual' ? '+26% damage, refills ammo, and equips the weapon.' : def.description,
-          level,
-          nextLevel,
-          rarity,
-        })
-      }
+      this.drawCards()
       return
     }
     const pool = CARDS.filter(
