@@ -100,3 +100,7 @@ In campaign and Endless expeditions, listen for a shriek after 35 seconds. The S
 Complete all three Hearth phases, then walk to the fire and open **Coffer**. Claim one free delivery per UTC day. The seven visits need not be consecutive. The seventh gives a Legendary chest and the next starts a fresh route. Victories and first-time Endless milestones also award a sealed chest and a Ward Key. Spend one key to open any chest, or fuse three unopened chests of the same grade into one of the next grade.
 
 At profile level 4, every chest also contains one of ten artifacts. Your first level-4 reward includes a Rare chest. Before then, chests contain supplies only. Bind up to two artifacts for the next expedition. Each trades a stat for another. Two matching inscriptions add a bonus. Complete the Forge to temper artifacts at the Coffer using essence and scrap. Every four ranks you can ascend to the next grade, up to Mythical rank 24. A duplicate raises the existing rank or brings it up to the chest's grade, whichever is higher. A maxed duplicate becomes six essence.
+
+## The way down
+
+In Salisbury, breaking a passage seal raises the rune slab. Liv runs down a spiral stone stair while the next sector is prepared. Combat pauses during the descent. Press Skip to enter immediately. With reduced motion enabled on your device, the shorter sector card replaces the moving camera. Skipping does not change the reward or skip the following dialogue.

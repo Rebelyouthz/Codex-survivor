@@ -160,3 +160,17 @@ test('a rapid aim correction leads the feet without redirecting the stride', () 
   assert.ok(joint(rig, 'rightFoot').position.distanceTo(foot) < 0.001)
   rig.dispose()
 })
+
+test('scarf and ponytail remain finite through a dash, turn, frame hitch and resume', () => {
+  const rig = new LivRig()
+  let time = 0
+  for (let i = 0; i < 100; i++) {
+    time += i % 17 === 0 ? 0.23 : i % 23 === 0 ? 0.75 : 1 / 60
+    rig.pose({ time, turn: Math.sin(i * 0.27) * 2, move: 1, dash: i % 5 === 0 ? 1 : 0, gait: i * 0.6 })
+    for (const name of ['scarfTip', 'ponytailTip', 'ribbonTip']) {
+      const offset = joint(rig, name).position.distanceTo(joint(rig, 'chest').position)
+      assert.ok(Number.isFinite(offset) && offset < 1.6, name + ' ' + offset)
+    }
+  }
+  rig.dispose()
+})

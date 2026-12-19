@@ -1,3 +1,4 @@
+import { Descent, descentDuration } from './descent.ts'
 import { artifactGate } from './coffer.ts'
 import { fieldLines } from './fieldLines.ts'
 import { studioIdent } from './ident'
@@ -257,7 +258,16 @@ let sim: CombatSim | undefined
 let modalKind = ''
 let selectedStage = 1
 let renderedPhase = 0
+let descent: Descent | undefined
+let onStairs = false
 let crossing = 0
+const stoneStep = (side: number) => audio.step('stone', side)
+function leaveShaft() {
+  onStairs = false
+  document.body.classList.remove('in-shaft')
+  element('crossing').classList.remove('shaft')
+}
+
 let hiddenUntilReady = false
 let guided = true
 let trackEcho = false
@@ -315,6 +325,7 @@ function showScreen(next: Screen): void {
   trackEcho = false
   element('echo-track').hidden = true
   crossing = 0
+  leaveShaft()
   hiddenUntilReady = false
   element('crossing').hidden = true
   element('compass-toggle').hidden = true
@@ -917,13 +928,15 @@ function startRun(endless = false, short = false, perimeter = false): void {
   changePhase()
   focus.set(sim.player.x, 0, sim.player.y)
   updateHud()
-  if (!endless && compactGraphics) !sim.oneHand && narrator.once(narration.aim, 'Narrator', false)
+  if (!endless && compactGraphics && !sim.oneHand) narrator.once(narration.aim, 'Narrator', false)
   toast(
     endless
       ? 'Endless · survive as long as you can'
-      : compactGraphics
-        ? 'Move with the left stick. Push the right stick outward to strike.'
-        : 'Aim with the mouse and hold the left mouse button.',
+      : sim.oneHand
+        ? 'One hand · Move to engage. Liv aims and attacks.'
+        : compactGraphics
+          ? 'Move with the left stick. Push the right stick outward to strike.'
+          : 'Aim with the mouse and hold the left mouse button.',
   )
 }
 
@@ -933,7 +946,13 @@ function changePhase(): void {
   const mission = missions[sim.stage - 1]
   const biome = mission.biomes[renderedPhase - 1]
   if (sim.route && renderedPhase > 1) {
-    crossing = 1.65
+    onStairs = sim.stage === 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (onStairs) {
+      descent ??= new Descent()
+      document.body.classList.add('in-shaft')
+      element('crossing').classList.add('shaft')
+    }
+    crossing = onStairs ? descentDuration : 1.65
     hiddenUntilReady = true
     accumulator = 0
     needRelease = true
@@ -946,6 +965,15 @@ function changePhase(): void {
       '  /  02</small><h2>' +
       mission.places[renderedPhase - 1] +
       '</h2><p>+16 HP up to max · +1 essence · ammo</p></div>'
+    if (onStairs) {
+      const skip = document.createElement('button')
+      skip.type = 'button'
+      skip.textContent = 'Skip  ›'
+      skip.onclick = () => {
+        if (onStairs) crossing = 0.001
+      }
+      cover.append(skip)
+    }
     cover.hidden = false
     audio.reward()
     audio.impact('fall')
@@ -977,6 +1005,7 @@ function advancePassage(active: CombatSim, dt: number) {
   }
   if (!crossing) {
     element('crossing').hidden = true
+    leaveShaft()
     controller.setEnabled(!modalKind && !claiming)
     campaignBeats(active)
   }
@@ -2788,7 +2817,8 @@ function frame(now: number): void {
   // New casters appear as weapons, foes and buildings spawn; a twice-a-second
   // sweep keeps every one on a fixed shadow program.
   if (renderer.shadowMap.enabled && ++shadowSweep % 30 === 1) stabilizeShadowCasters(scene)
-  renderer.render(scene, camera)
+  if (onStairs && descent && crossing > 0) descent.draw(renderer, camera.aspect, descentDuration - crossing, stoneStep)
+  else renderer.render(scene, camera)
 }
 
 requestAnimationFrame(frame)

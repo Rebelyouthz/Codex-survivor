@@ -887,6 +887,9 @@ export class LivRig {
   private readonly direction = new THREE.Vector3()
   private readonly pole = new THREE.Vector3()
   private readonly point = new THREE.Vector3()
+  private readonly spineAxis = new THREE.Vector3()
+  private readonly clothContact = new THREE.Vector3()
+  private readonly clothPush = new THREE.Vector3()
   private lastTime = -1
   private guard = 0
 
@@ -1235,6 +1238,7 @@ export class LivRig {
     relative(this.cloth.scarf[0].position, chest, -0.129, 0.406, -0.102)
     relative(this.cloth.short[0].position, chest, -0.109, 0.417, -0.116)
     relative(this.cloth.pony[0].position, head, 0, 0.132, -0.169)
+    this.spineAxis.subVectors(this.head.position, this.hips.position)
     this.flow(this.cloth.scarf, 0.128, time, dt, wind, trail, gait)
     this.flow(this.cloth.short, 0.119, time + 0.31, dt, wind, trail, gait)
     this.flow(this.cloth.pony, 0.094, time + 0.14, dt, wind, trail, gait)
@@ -1283,7 +1287,7 @@ export class LivRig {
         // Semi-implicit spring per axis; the hair is lighter and livelier than the scarf.
         const stiffness = (pony ? 300 : 240) - (pony ? 200 : 175) * u
         const damping = 2 * Math.sqrt(stiffness) * (pony ? 0.34 : 0.4)
-        const steps = dt > 1 / 50 ? 2 : 1
+        const steps = Math.max(1, Math.ceil(dt * 90))
         const h = dt / steps
         for (let k = 0; k < steps; k++) {
           velocity.x += (stiffness * (pitch - link.rotation.x) - damping * velocity.x) * h
@@ -1297,7 +1301,25 @@ export class LivRig {
           )
         }
       }
-      if (i + 1 < links.length) relative(links[i + 1].position, link, 0, -length, 0)
+      if (i + 1 < links.length) {
+        const tip = links[i + 1].position
+        relative(tip, link, 0, -length, 0)
+        // Project out of a moving torso capsule, then constrain the segment
+        // length again. Keep the angular spring independent of collision so
+        // repeating a simulation tick cannot integrate a second impulse.
+        const axis = this.spineAxis
+        const base = this.hips.position
+        const offset = this.clothPush.subVectors(tip, base)
+        const along = clamp(offset.dot(axis) / Math.max(0.001, axis.lengthSq()), 0, 0.96)
+        const centre = this.clothContact.copy(base).addScaledVector(axis, along)
+        const radius = (pony ? 0.165 : 0.193) + 0.022 * along
+        offset.subVectors(tip, centre)
+        if (offset.lengthSq() < radius * radius) {
+          if (offset.lengthSq() < 1e-8) offset.set(0, 0, -1)
+          tip.copy(centre).addScaledVector(offset.normalize(), radius)
+          tip.sub(link.position).setLength(length).add(link.position)
+        }
+      }
     }
   }
 }
