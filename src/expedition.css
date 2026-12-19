@@ -1022,3 +1022,8 @@
     left: 28%;
   }
 }
+
+#boss-health.warding {
+  box-shadow: inset 0 0 0 1px #b4ebff, 0 0 9px #56cfff;
+  filter: hue-rotate(193deg) saturate(.8);
+}

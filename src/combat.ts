@@ -1,3 +1,4 @@
+import { handling, temper, type Handling } from './handling.ts'
 import { convergenceRadius, lockedVolley, wardenHints, type Volley } from './wardens.ts'
 import { SwordInput, type Cut } from './techniques.ts'
 export const CAMPAIGN_RADIUS = 39
@@ -88,6 +89,7 @@ export interface CombatOptions {
   luck?: number
   maxHealth?: number
   damageMultiplier?: number
+  movement?: Partial<Handling>
   moveSpeed?: number
   primary?: WeaponId
   secondary?: WeaponId
@@ -159,6 +161,8 @@ export interface Enemy {
   statusPower?: PowerEffectId
   statusElement: ElementId
   /** A flyer that lost a wing: -1 or 1 is the side it lost, in its own frame. 0 while whole. */
+  wardUntil: number
+  wardLoad: number
   crippled: number
 }
 export interface Projectile {
@@ -758,6 +762,8 @@ export const OVERDRIVE: CardDefinition = {
 export const BALANCE = {
   /** Multiplies every foe's health. */
   foeHealth: 0.65,
+  /** A fresh campaign grunt takes two clean opening cuts. */
+  fieldHealth: 0.98,
   /** Multiplies all damage Liv takes from foes, shots and rifts. */
   incoming: 0.6,
   /** Scales shots from ordinary foes. Ranged chip damage dominates long runs. */
@@ -825,6 +831,8 @@ function createEnemy(id: number): Enemy {
     knockY: 0,
     statusTime: 0,
     statusElement: 'physical',
+    wardUntil: 0,
+    wardLoad: 0,
     crippled: 0,
   }
 }
@@ -1025,6 +1033,7 @@ export class CombatSim {
   private nextShockTick = 0
   private shockCharge = 0
   private readonly baseElement: ElementId
+  private readonly handling: Handling
   private readonly baseMoveSpeed: number
   private readonly baseDamage: number
   private readonly baseAttackSpeed: number
@@ -1233,6 +1242,9 @@ export class CombatSim {
       if (this.powerLevels[id] > 0) this.cardLevels[id] = this.powerLevels[id]
     }
     this.baseElement = options.element ?? 'physical'
+    this.handling = profile
+      ? handling(options.movement)
+      : { acceleration: 0.43, steering: 0.43, braking: 0.6, strafe: 1, retreat: 1 }
     this.baseMoveSpeed = Math.max(0, finite(options.moveSpeed ?? 5.2, 5.2))
     this.baseDamage = Math.max(0, finite(options.damageMultiplier ?? 1, 1))
     this.baseAttackSpeed = Math.max(0.1, finite(options.attackSpeed ?? 1, 1))
@@ -1410,7 +1422,8 @@ export class CombatSim {
     if (input.swap && !this.heldSwap) this.swap()
     this.updateGuard(Boolean(input.block))
     if (this.canDash && input.dash && !this.heldDash) this.startDash(input)
-    this.updateMovement(input)
+    const auto = this.oneHand && !this.player.blocking && !input.interact && !input.working && this.autoAim()
+    this.updateMovement(input, auto)
     const combatActive = !this.perimeter || this.updatePerimeter()
     if (this.stabTick > 0 && this.stabTick <= this.tick) {
       this.stabTick = this.tick
@@ -1435,7 +1448,6 @@ export class CombatSim {
     if (this.canReload && ((input.reload && !this.heldReload) || (!this.player.magazine && !this.attackTimer)))
       this.startReload()
     if (combatActive && !this.player.blocking) {
-      const auto = this.oneHand && !input.interact && !input.working && this.autoAim()
       this.markElite()
       if (input.special && !this.heldSpecial) {
         if (this.canExecute) this.execute(this.vulnerable!)
@@ -1755,7 +1767,7 @@ export class CombatSim {
     this.emit('dash', player.x, player.y, 0, 1, x / magnitude, y / magnitude)
   }
 
-  private updateMovement(input: InputFrame) {
+  private updateMovement(input: InputFrame, auto: boolean) {
     const player = this.player
     if (this.dashTimer > 0) {
       player.x += this.dashVX * STEP
@@ -1775,15 +1787,30 @@ export class CombatSim {
       const x = finite(input.moveX, 0)
       const y = finite(input.moveY, 0)
       const length = Math.max(1, Math.hypot(x, y))
+      // Unarmed travel stays free. Only combat footwork depends on aim.
+      const moving = Math.hypot(x, y)
+      const facing =
+        moving > 0.001 && ((this.oneHand ? auto : input.attack) || player.blocking)
+          ? limit((x * player.aimX + y * player.aimY) / moving, -1, 1)
+          : 1
+      const stride =
+        facing >= 0
+          ? this.handling.strafe + (1 - this.handling.strafe) * facing
+          : this.handling.strafe + (this.handling.strafe - this.handling.retreat) * facing
       const speed =
+        stride *
         (this.tick < this.tailwind ? 1.18 : 1) *
         (this.baseMoveSpeed * (1 + 0.09 * this.cardLevel('stride')) + this.runeMove) *
         (player.blocking ? 0.57 : 1)
       // Brake faster on release or reversal than when building speed from rest.
       const braking = (x === 0 && y === 0) || x * this.moveVX + y * this.moveVY < -0.01
-      const response = braking ? 0.6 : 0.43
-      this.moveVX += ((x / length) * speed - this.moveVX) * response
-      this.moveVY += ((y / length) * speed - this.moveVY) * response
+      // Split correction into the requested heading and remaining lateral
+      // momentum. Steering can improve without making the first step faster.
+      const lateral = moving > 0.001 ? (this.moveVY * x - this.moveVX * y) / (moving * moving) : 0
+      const response = braking ? this.handling.braking : this.handling.acceleration
+      const correction = braking ? 0 : (this.handling.steering - response) * lateral
+      this.moveVX += ((x / length) * speed - this.moveVX) * response + correction * y
+      this.moveVY += ((y / length) * speed - this.moveVY) * response - correction * x
       player.x += this.moveVX * STEP
       player.y += this.moveVY * STEP
     }
@@ -1840,7 +1867,8 @@ export class CombatSim {
   }
 
   private get damageScale() {
-    return this.baseDamage * (1 + 0.18 * this.cardLevel('edge') + this.runeDamage) * (1 + 0.08 * this.overdrive)
+    const value = this.baseDamage * (1 + 0.18 * this.cardLevel('edge') + this.runeDamage) * (1 + 0.08 * this.overdrive)
+    return this.profileRun ? temper(value, 1.45, 1.3) : value
   }
 
   private get attackElement(): ElementId {
@@ -1966,12 +1994,12 @@ export class CombatSim {
   }
 
   private weaponScale(weapon: WeaponId) {
-    return (
+    const value =
       (1 + 0.12 * (this.focusRanks[weapon] ?? 0)) *
       (weapon === 'katana' && this.skills.includes('keen') ? 1.14 : 1) *
       (this.bonuses[weapon]?.damage ?? 1) *
       (1 + Math.max(0, this.cardLevel(weapon) - 1) * 0.26)
-    )
+    return this.profileRun ? temper(value, 1.35, 1.65) : value
   }
   private special(input: InputFrame) {
     const player = this.player
@@ -2606,13 +2634,14 @@ export class CombatSim {
     enemy.x = x * scale
     enemy.y = y * scale
     enemy.z = kind === 'wing' ? 1 : 0
+    enemy.wardUntil = enemy.wardLoad = 0
     enemy.crippled = 0
     enemy.radius = spec.radius
     enemy.maxHealth = Math.round(
       spec.health *
         pressure *
         (1 + 0.24 * (this.stage - 1)) *
-        BALANCE.foeHealth *
+        (this.profileRun && kind !== 'boss' && !this.pursuit ? BALANCE.fieldHealth : BALANCE.foeHealth) *
         (kind === 'boss' && this.route ? BALANCE.bossHealth : kind === 'boss' && this.endless ? DEPTH_WARDEN : 1),
     )
     enemy.hunter =
@@ -2988,6 +3017,17 @@ export class CombatSim {
       impact *= 1.42
       enemy.statusTime = 0
       source = 'shatter'
+    }
+    // Warden shell: apply the curve to the whole volley, so 8 pellets and
+    // one slug with equal raw damage pierce the same amount of armour.
+    if (this.profileRun && this.route && enemy.kind === 'boss') {
+      if (this.tick >= enemy.wardUntil) {
+        enemy.wardLoad = 0
+        enemy.wardUntil = this.tick + 60
+      }
+      const prior = enemy.wardLoad
+      enemy.wardLoad += impact / enemy.maxHealth
+      impact = (temper(enemy.wardLoad, 0.045, 100) - temper(prior, 0.045, 100)) * enemy.maxHealth
     }
     if (element !== 'physical') {
       enemy.statusWeapon = weapon

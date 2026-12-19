@@ -42,6 +42,10 @@ export function pumpStroke(age: number) {
   return smoothstep(age, 0.065, 0.17) * (1 - smoothstep(age, 0.19, 0.32))
 }
 
+// The slide comes back only after seating, with a much faster forward stroke.
+export function chamberStroke(t: number) {
+  return smoothstep(t, 0.74, 0.85) * (1 - smoothstep(t, 0.85, 0.904))
+}
 export function shellFeed(progress: number, shells: number) {
   const phase = clamp((progress - 0.15) / 0.68, 0, 1) * shells
   return sin(PI * (phase % 1)) ** 2
@@ -1031,7 +1035,13 @@ export class LivRig {
     relative(chest.position, hips, 0, 0.105 + breath * 0.006, 0)
     chest.rotation.set(
       // Each footfall folds the chest forward a little before it springs up.
-      0.043 + lean + breath * 0.018 - 0.48 * catchForce + guard * 0.13 - Math.abs(hit) * 0.19 + 0.06 * run * (push - 0.5),
+      0.043 +
+        lean +
+        breath * 0.018 -
+        0.48 * catchForce +
+        guard * 0.13 -
+        Math.abs(hit) * 0.19 +
+        0.06 * run * (push - 0.5),
       twist +
         0.5 * aimTurn -
         0.17 * catchForce -
@@ -1150,15 +1160,22 @@ export class LivRig {
       const tubeFed = weapon === 'shotgun'
       const heavy = weapon === 'rocket'
       const seatKick = smoothstep(reload, 0.63, 0.75) * (1 - smoothstep(reload, 0.75, 0.86))
+      const rack = heavy || tubeFed ? 0 : chamberStroke(reload)
       const raised = profile?.handY ?? 1.18
       right.position.set(
         (profile?.handX ?? 0.22) * (1 - 0.67 * loading) + 0.015 * stride,
-        raised + level + (heavy ? -0.17 : 0.12) * loading + kick * 0.24 + seatKick * 0.035 - pump * 0.039,
-        (profile?.handZ ?? 0.4) - 0.42 * kick - 0.21 * catchForce - 0.105 * loading + 0.031 * run,
+        raised +
+          level +
+          (heavy ? -0.17 : 0.12) * loading +
+          kick * 0.24 +
+          seatKick * 0.055 -
+          pump * 0.039 -
+          rack * 0.034,
+        (profile?.handZ ?? 0.4) - 0.42 * kick - 0.21 * catchForce - 0.105 * loading + 0.031 * run - rack * 0.048,
       )
       right.rotation.set(
         -kick - (heavy ? 0.15 : 0.52) * loading + 0.013 * breath + 0.12 * pump,
-        -0.59 * loading,
+        -0.59 * loading + rack * 0.22,
         (tubeFed ? 1.18 : 0.81) * loading + kick * 0.22,
         'YXZ',
       )
@@ -1172,7 +1189,12 @@ export class LivRig {
       else if (heavy) relative(this.point, right, -0.104, 0.018, -0.27 + seatKick * 0.12)
       else relative(this.point, right, -0.036, -0.264 + 0.088 * seatKick, weapon === 'pistol' ? 0.024 : 0.17)
       left.position.lerp(this.point, seat)
-      left.rotation.set(-0.11, 0.2 * loading, 0.64 - 0.85 * grab)
+      if (!tubeFed && !heavy) {
+        const grip = smoothstep(reload, 0.695, 0.77) * (1 - smoothstep(reload, 0.88, 0.985))
+        relative(this.point, right, -0.062, 0.085, (weapon === 'pistol' ? 0.09 : 0.21) - rack * 0.105)
+        left.position.lerp(this.point, grip)
+      }
+      left.rotation.set(-0.11 - rack * 0.4, 0.2 * loading, 0.64 - 0.85 * grab - rack * 0.7)
     }
     if (gun && params.dual) {
       // The left grip tracks a second prop independently throughout the stride.
@@ -1274,10 +1296,8 @@ export class LivRig {
         0.36 * bounce
       // At speed the fabric streams straight back instead of hanging to one side.
       const rest = (pony ? -0.27 : split ? -0.13 : 0.43) * (1 - 0.55 * Math.min(1, gust))
-      const yaw =
-        rest + turn * (0.18 + u) + 0.26 * sin(3.1 * time - u * 5) + (0.06 + 0.3 * u) * gust * flutter
-      const roll =
-        (0.13 + 0.22 * u * gust) * wave + (split ? 0.32 : pony ? 0.16 : -0.11) - 0.19 * u * turn
+      const yaw = rest + turn * (0.18 + u) + 0.26 * sin(3.1 * time - u * 5) + (0.06 + 0.3 * u) * gust * flutter
+      const roll = (0.13 + 0.22 * u * gust) * wave + (split ? 0.32 : pony ? 0.16 : -0.11) - 0.19 * u * turn
       const velocity = this.swing.get(link) ?? this.swing.set(link, new THREE.Vector3()).get(link)!
       if (dt < 0 || dt > 0.25) {
         // A jump in time (first frame, resume): settle at once.

@@ -3,7 +3,7 @@ import { fallStyle, reaction } from './reaction.ts'
 import { addSockets, fit } from './inspect.ts'
 import type { Item } from './progression.ts'
 import * as THREE from 'three'
-import { LivRig, pumpStroke, shellFeed } from './livRig.ts'
+import { LivRig, pumpStroke, shellFeed, chamberStroke } from './livRig.ts'
 import { Foes, ENEMY_KINDS, foeSize, groundContact, innerLight, type FallenActor, type Severed } from './foes.ts'
 import { BladeTrail, crescentGeometry, stainGeometry, sunDiscGeometry } from './impact.ts'
 import { convergenceRadius } from './wardens.ts'
@@ -1127,7 +1127,14 @@ export class Actors {
       this.light.intensity = profile.muzzle * 22
     }
     this.poolFx('muzzle', x, y, height, 0, 0, 1, 0.064, profile.muzzle * 0.75, WHITE, false, heading)
-    this.burst(event, gun === 'shotgun' ? 7 : 3, tint, 4, false, 0.62, x, y, height)
+    const spread = gun === 'shotgun' ? 1.45 : gun === 'rifle' ? 0.24 : gun === 'machineGun' ? 0.8 : 0.52
+    this.burst(event, gun === 'shotgun' ? 8 : 3, tint, gun === 'rifle' ? 7 : 4, false, spread, x, y, height)
+    // A broad pressure front on a shell, a very narrow incandescent jet on a rifle.
+    const jet = gun === 'rifle' ? 0.46 : gun === 'shotgun' ? 0.19 : gun === 'rocket' ? 0.29 : 0.12
+    this.poolFx('muzzle', x + event.dx * jet, y + event.dy * jet, height, 0, 0,
+      gun === 'rifle' ? 4.2 : 0.7, 0.082, gun === 'shotgun' ? 0.68 : 0.22, tint, false, heading)
+    if (gun === 'rocket') this.poolFx('smoke', x - event.dx * 1.23, y - event.dy * 1.23, height,
+      -event.dx * 2.5, -event.dy * 2.5, 0.85, 0.55, 0.72, STONE)
     for (let petal = 0; petal < profile.flash; petal++) {
       const angle = heading + (petal - (profile.flash - 1) / 2) * 0.26
       this.poolFx(
@@ -2066,15 +2073,20 @@ export class Actors {
       const action = weapon === 'shotgun' ? pump * 0.19 : this.recoil * (weapon === 'pistol' ? 0.055 : 0.035)
       const detach =
         THREE.MathUtils.smoothstep(reload, 0.11, 0.34) * (1 - THREE.MathUtils.smoothstep(reload, 0.54, 0.76))
-      gun.action.position.z = -action
+      const chamber = weapon === 'shotgun' || weapon === 'rocket' ? 0 : chamberStroke(reload)
+      gun.action.position.z = -action - chamber * (weapon === 'pistol' ? 0.075 : 0.11)
+      gun.magazine.position.x = -detach * (weapon === 'shotgun' ? 0 : weapon === 'machineGun' ? 0.16 : 0.075)
+      gun.magazine.rotation.x = weapon === 'shotgun' ? feed * 0.11 : detach * -0.32
       gun.magazine.position.y = weapon === 'shotgun' ? -feed * 0.056 : -detach * (weapon === 'machineGun' ? 0.28 : 0.19)
       gun.magazine.position.z = -detach * (weapon === 'rocket' ? 0.35 : weapon === 'shotgun' ? 0 : 0.09)
       gun.magazine.rotation.z = weapon === 'shotgun' ? 0 : detach * 0.25
       gun.model.localToWorld(this.muzzle.set(0, 0.088, length))
       if (this.hero.secondary.visible) {
         const second = this.hero.leftPistol
-        second.action.position.z = -action * 0.92
+        second.action.position.z = gun.action.position.z * 0.92
         second.magazine.position.copy(gun.magazine.position)
+        second.magazine.position.x *= -1
+        second.magazine.rotation.x = gun.magazine.rotation.x
         second.magazine.rotation.z = -gun.magazine.rotation.z
         second.model.localToWorld(this.leftMuzzle.set(0, 0.088, length))
       }
@@ -2287,6 +2299,11 @@ export class Actors {
       }
       this.draw(this.shots, x, y, z, r, r * 0.82, profile.core, angle, weapon === 'shotgun' ? color : WHITE)
       this.draw(this.flares, x, y, z, r * 2.4, r * 2.4, profile.core * 2.1, angle, color)
+      if (projectile.hitsRemaining > 1 && (weapon === 'rifle' || weapon === 'machineGun' || weapon === 'pistol')) {
+        const wave = 0.055 + 0.025 * Math.sin(sim.tick * 0.67 + projectile.id)
+        this.drawLine(x - dy * wave, y + dx * wave, z, tx, ty, tz, 0.014, WHITE)
+        this.drawLine(x + dy * wave, y - dx * wave, z, tx, ty, tz, 0.014, GOLD)
+      }
       if (weapon === 'shotgun' && projectile.id % 3 !== 0) continue
       this.drawLine(x, y, z, tx, ty, tz, profile.width, color)
       this.color.copy(color).multiplyScalar(0.53)

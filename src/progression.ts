@@ -1,3 +1,4 @@
+import { handlingCaps } from './handling.ts'
 import {
   artifactGate,
   artifacts,
@@ -16,6 +17,11 @@ const RESOURCES = ['wood', 'stone', 'ore', 'scrap', 'essence', 'goldOre'] as con
 const ATTRIBUTES = [
   'strength',
   'agility',
+  'acceleration',
+  'braking',
+  'steering',
+  'strafe',
+  'retreat',
   'vitality',
   'precision',
   'reach',
@@ -26,10 +32,15 @@ const ATTRIBUTES = [
 ] as const
 /** Highest value each attribute can reach. */
 /** Liv's starting body before the camp, gear and training. */
-export const HERO = { health: 85, speed: 5.8, damage: 0.92 }
+export const HERO = { health: 85, speed: 4.65, damage: 0.87 }
 /** What one attribute point is worth. */
 export const ATTRIBUTE_GAINS = { strength: 0.055, agility: 0.13, vitality: 8, precision: 0.02 }
 export const ATTRIBUTE_CAPS: Partial<Record<(typeof ATTRIBUTES)[number], number>> = {
+  ...handlingCaps,
+  strength: 20,
+  agility: 16,
+  vitality: 24,
+  precision: 20,
   reach: 16,
   resonance: 25,
   haste: 20,

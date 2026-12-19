@@ -188,8 +188,9 @@ function buildBlade() {
   for (let i = 0; i < 5; i++) p.add('box', 0xc85944, 0, 1.74 + i * 0.115, 0, 0.174, 0.06, 0.158, 0, -0.35)
   p.add('lamp', amber, 0, 2.34, 0, 0.17, 0.09, 0.18)
   const sword = p.build('trail-blade')
-  sword.rotation.set(-0.49, 0, -0.83)
-  sword.position.set(blade.x - 0.7, 0.16, blade.y + 0.24)
+  sword.scale.setScalar(0.52)
+  sword.rotation.set(-0.35, 0, -0.57)
+  sword.position.set(blade.x - 0.31, 0.24, blade.y + 0.11)
   return sword
 }
 
@@ -297,7 +298,7 @@ export class TrailView extends THREE.Group {
     this.pulse.scale.setScalar(radius * (1 + 0.04 * pulse))
     this.halo.scale.setScalar(radius * (1 - 0.053 * pulse))
     this.light.intensity = 10 + 2.5 * pulse
-    this.blade.position.y = 0.29 + Math.sin(seconds * 2.5) * 0.055
+    // The point stays embedded. Only the beacon above it pulses.
     if (lid && this.beat === 'antenna') {
       const opening = smoothstep(elapsed, 0.18, 1.53)
       lid.position.x = 1.11 * opening

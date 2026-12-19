@@ -26,7 +26,7 @@ The campaign has three maps with three sectors each, about eight minutes per map
 The Hideout unlocks after your first defeat or return. The fire burns at the centre of the camp and the houses stand around it with their doors to the flames. Gather supplies outside the shield ring and hold Interact at a building marker to raise it one phase at a time: each house is built the way it would be in the field, foundation first, then frame or walls, roof, and finally what is used inside. A house's menu opens only once it is finished, and inside you see that house's own seal and interior.
 
 - **Hearth:** the camp plan, the journal and quest rewards. Trade death echoes here for skill or attribute points. Until the Cabin stands, Liv also trains by the fire.
-- **Cabin:** Liv's attributes and the Memory Weave skill tree, with eight branches. Synergy skills fuse two powers into a new card; Evolution skills give the hand an extra card, a redraw and stronger level-5 powers. Haste, Grit and Fortune join the attributes.
+- **Cabin:** Liv's attributes and the Memory Weave skill tree, with sixteen branches. Synergy skills fuse two powers into a new card; Evolution skills give the hand an extra card, a redraw and stronger level-5 powers. Haste, Grit and Fortune join the attributes.
 - **Forge:** recipes, crafting and fitting parts to weapons. Fitted parts show on the 3D weapon, and its stats show what they add in green and what they cost in red.
 - **Storage:** equipment, ammunition and the backpack.
 - **Mission House:** the journal, the Card Vault, the Signal Archive and power mods. The Card Vault sells a level-up card draw for 60 coins; a new card joins every expedition deck, and a duplicate raises its grade so it starts at a higher rank.
@@ -108,3 +108,11 @@ In Salisbury, breaking a passage seal raises the rune slab. Liv runs down a spir
 ## Reading a Warden
 
 Watch the travelling lights during the wind-up. The Ring Warden replaces a rotating burst with an electric fan below half health. The Prism casts two alternating fire sweeps, then answers in groups of three with a recovery window after the third. The Curator uses twelve ice spokes. In phase two, the outward wave alternates with a closing ring. Move across a line before the shot arrives, then hold the gap.
+
+## Footwork and armour
+
+The stone on the approach holds the Red Knot katana. On first recovery, inspect its damage before hero modifiers, cadence, reach and opening chain. The campaign runs at 80% speed. Liv starts at 4.65 metres per simulation second. Under fire, strafing starts at 74% speed and backpedalling at 61%. Free movement and one-handed travel without a target keep full pace. Train Strafe and Retreat separately to restore full speed. Acceleration changes the first step, Steering sheds sideways drift through a turn, and Braking helps you stop or reverse. Each takes ten points.
+
+A basic foe can survive a fresh blade's first clean strike. High gear and damage multipliers keep improving with diminishing returns. A blue glow on the Warden bar signals reactive armour. Hits beyond 4.5% of its health in a one-second burst do progressively less damage. The shell resets each second. Keep firing or use the moment to reposition.
+
+Watch the ammo panel for the draw, seat and lock stages of a reload, or the shell indicator on a shotgun.

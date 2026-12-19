@@ -19,7 +19,7 @@ import { glyph } from './icons'
 import * as THREE from 'three'
 import { CameraRecoil, reaction } from './reaction.ts'
 import { Actors } from './actors'
-import { CombatSim, SPECIALS, type SurvivorPowerId, type WeaponId } from './combat'
+import { CombatSim, SPECIALS, WEAPON_SPECS, type SurvivorPowerId, type WeaponId } from './combat'
 import { GameInput } from './input'
 import { AMMUNITION, HideoutPanel } from './hideout'
 import {
@@ -888,6 +888,7 @@ function startRun(endless = false, short = false, perimeter = false): void {
       attrs.vitality * ATTRIBUTE_GAINS.vitality +
       frame * 28 +
       (armor ? 14 + armor.level * 4 : 0),
+    movement: attrs,
     moveSpeed: HERO.speed + camps.speed + attrs.agility * ATTRIBUTE_GAINS.agility + hydraulics * 0.55,
     damageMultiplier:
       HERO.damage +
@@ -1107,7 +1108,15 @@ function updateHud(): void {
   element('ammo').textContent = sim.currentWeapon === 'katana' ? '∞' : player.magazine + ' / ' + player.reserve
   element('weapon-detail').textContent =
     player.reloadTimer > 0
-      ? 'RELOADING'
+      ? (sim.currentWeapon === 'shotgun'
+          ? 'SHELL '
+          : sim.reloadProgress < 0.4
+            ? 'DRAW '
+            : sim.reloadProgress < 0.75
+              ? 'SEAT '
+              : 'LOCK ') +
+        Math.floor(sim.reloadProgress * 100) +
+        '%'
       : sim.currentWeapon === 'katana'
         ? 'MELEE'
         : lowAmmo
@@ -1126,6 +1135,7 @@ function updateHud(): void {
   element('boss-hud').hidden = !boss
   if (boss) {
     element('boss-name').textContent = ['Ring Warden', 'The Prism', 'The Curator'][sim.stage - 1]
+    element('boss-health').classList.toggle('warding', boss.wardLoad > 0.045 && boss.wardUntil > sim.tick)
     setProgress('boss-health', boss.health, boss.maxHealth)
   }
   element('objective').textContent = boss
@@ -2505,7 +2515,7 @@ function exploreIntro(delta: number, now: number) {
     actors.sync(pursuit, modalKind ? 0 : delta * PACE)
   } else if (!modalKind && !claiming) {
     const moving = Math.hypot(cmd.moveX, cmd.moveY) > 0.01
-    introSpeed = THREE.MathUtils.damp(introSpeed, moving ? 4.85 : 0, 18, delta)
+    introSpeed = THREE.MathUtils.damp(introSpeed, moving ? HERO.speed : 0, 12, delta)
     p.x = THREE.MathUtils.clamp(p.x + cmd.moveX * delta * introSpeed, -11, 11)
     p.y = THREE.MathUtils.clamp(p.y + cmd.moveY * delta * introSpeed, -7, 47)
     world.contact(p.x, p.y, moving ? 1 : 0)
@@ -2542,7 +2552,37 @@ function exploreIntro(delta: number, now: number) {
     introUse = 0
     needRelease = true
     audio.reward()
-    if (step.target === 'blade') progression.findBlade()
+    if (step.target === 'blade') {
+      const first = progression.findBlade()
+      const inspect = () =>
+        playScene('blade', () => {
+          introStep++
+          world.setTrail(introSteps[introStep].target)
+          closeModal()
+        })
+      if (first) {
+        const spec = WEAPON_SPECS.katana
+        rewardScreen(
+          'Katana recovered',
+          [
+            {
+              key: 'katana',
+              label: 'Red Knot · Katana',
+              rarity: 'Common',
+              amount: 1,
+              detail:
+                'Lv 1 · ' +
+                Math.round(spec.damage * GEAR.base) +
+                ' weapon damage · ' +
+                spec.cadence +
+                ' s · 2.08 m · 3-hit chain',
+            },
+          ],
+          inspect,
+        )
+      } else inspect()
+      return
+    }
     if (step.target === 'stone') {
       if (settings.shake) shake = 0.68
       audio.impact('fall')
@@ -2561,8 +2601,7 @@ function exploreIntro(delta: number, now: number) {
         }),
       )
     } else {
-      const key = step.target === 'antenna' ? 'radio' : step.target
-      playScene(key, () => {
+      playScene('radio', () => {
         introStep++
         world.setTrail(introSteps[introStep].target)
         closeModal()
@@ -2599,7 +2638,7 @@ function frame(now: number): void {
   }
   if (noticeTime < now) notice.hidden = true
   if (screen === 'intro') {
-    exploreIntro(delta * PACE, now)
+    if (!claiming) exploreIntro(delta * PACE, now)
   } else if (sim) {
     const active = sim
     impactDelay -= delta

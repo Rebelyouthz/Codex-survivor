@@ -873,12 +873,14 @@ const art: Record<string, string> = {
     paint('3e5371', 'M9 35 32 44 55 35 51 41 32 48 13 41Z') +
     paint('ffd666', 'M32 20 39 28 32 37 25 28Z'),
   katana:
-    paint('354360', 'M12 42 58 2Q59 16 47 28L24 50Z') +
-    paint('75c9e6', 'M14 41 58 2 50 22 23 47Z') +
-    paint('e1fffe', 'M58 2Q55 19 42 29L22 48 19 44Z') +
-    paint('af4634', 'M2 54 15 40 24 48 10 62Z') +
-    paint('ffda74', 'M8 37 12 33 31 51 27 55ZM2 55 5 52 13 59 10 62ZM8 49 11 46 19 53 16 56Z') +
-    shine,
+    paint('22334a', 'M11 45 Q37 25 61 2 Q59 16 21 51Z') +
+    paint('81b7cb', 'M14 44 Q44 22 60 3 Q58 12 19 49Z') +
+    paint('f0ffff', 'M18 46 Q49 20 60 3 Q57 16 20 49Z') +
+    paint('ffc16b', 'M9 39 13 37 26 51 24 54Z') +
+    paint('351f21', 'M2 57 15 44 21 50 7 63Z') +
+    paint('d54232', 'M4 55 6 53 12 58 10 60ZM8 51 10 49 16 54 14 56ZM12 47 14 45 20 50 18 52Z') +
+    paint('ffe7a4', 'M1 57 4 55 10 61 7 64ZM14 43 18 40 23 46 20 49Z') +
+    paint('ffffff', 'M48 9 50 16 56 18 50 19 49 26 47 19 41 18 47 16Z'),
   gift:
     paint('ae3a31', 'M9 23H55V57H9Z') +
     paint('e75836', 'M5 18H59V30H5Z') +
@@ -941,6 +943,11 @@ function canonical(key: string) {
 
 // The socket colour identifies the branch. Diamonds show the technique's order.
 const insignia: Record<string, [string, string, number]> = {
+  acceleration: ['dash', '#98dd9a', 1],
+  braking: ['brace', '#fbba88', 2],
+  steering: ['afterimage', '#6aacfb', 3],
+  strafe: ['slip', '#8af1e4', 2],
+  retreat: ['wake', '#ffc086', 4],
   fourth: ['katana', '#ff7551', 1],
   fifth: ['finisher', '#ff7551', 2],
   crosscut: ['keen', '#ff7551', 3],

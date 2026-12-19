@@ -254,10 +254,15 @@ test('dual flashes clear the fitted barrels, eject separately and stay in the wo
   assert.equal(cases.count, 2)
   assert.equal(batch(scene, 'Spent shotgun').count, 0)
   const flashes = actors['fx'].filter((e) => e.active && e.type === 'muzzle')
-  assert.equal(flashes.length, 4)
+  assert.equal(flashes.length, 6)
+  // Two anchored flashes and one forward jet per muzzle.
   const origins = [actors.modelFor('pistol'), actors['hero'].secondary].map((m) =>
     m.localToWorld(new THREE.Vector3(0, 0.088, 0.305 + 0.216)),
   )
+  const anchored = flashes.filter((e) => originsAtBarrel(e.x, e.y))
+  function originsAtBarrel(x: number, y: number) {
+    return origins.some((v) => Math.hypot(x - v.x, y - v.z) < 0.001)
+  }
   assert.ok(origins[0].distanceTo(origins[1]) > 0.27)
   for (const point of origins) {
     assert.equal(flashes.filter((e) => new THREE.Vector3(e.x, e.z, e.y).distanceTo(point) < 0.001).length, 2)
@@ -267,7 +272,10 @@ test('dual flashes clear the fitted barrels, eject separately and stay in the wo
   actors.sync(sim, frame)
   assert.equal(actors['hero'].secondary.visible, false)
   assert.equal(sim.currentWeapon, 'katana')
-  assert.ok(flashes.every((e) => e.active && origins.some((v) => Math.abs(e.x - v.x) < 1e-5)))
+  assert.equal(anchored.length, 4)
+  assert.ok(anchored.every((e) => e.active && originsAtBarrel(e.x, e.y)))
+  for (const origin of origins)
+    assert.equal(flashes.filter((e) => Math.abs(Math.hypot(e.x - origin.x, e.y - origin.z) - 0.12) < 0.001).length, 1)
   actors.dispose()
 })
 

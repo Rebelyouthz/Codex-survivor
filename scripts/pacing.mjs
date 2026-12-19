@@ -1,3 +1,5 @@
+import { HERO } from '../src/progression.ts'
+import { GEAR, weaponBonuses } from '../src/equipment.ts'
 // Pacing report for the campaign: when each level arrives, how long sectors
 // last, when the boss appears, how runs end and what a run pays out.
 // Node 22.6+: node --experimental-strip-types scripts/pacing.mjs [runs]
@@ -9,10 +11,24 @@ import { pilotStep } from './pilot.ts'
 const runs = Number(process.argv[2] ?? 10)
 
 // Save states along the meta curve. A pilot never edits HP, kills or objectives.
+// A stress test with five Mythical parts, rather than a promise about typical gear.
+const perfect = { level: 20, rarity: 'Mythical' }
+const parts = ['barrel', 'muzzle', 'sight', 'magazine', 'guard']
+const fitted = weaponBonuses(
+  [...parts, 'rune'].map((id) => ({ id, ...perfect })),
+  { ...perfect, mods: Object.fromEntries(parts.map((id) => [id, id])), runeId: 'rune' },
+)
 const profiles = {
-  first: { profileLevel: 1, maxHealth: 85, moveSpeed: 5.8, damageMultiplier: 0.92 * 0.88, unlockedManuals: [] },
+  first: {
+    profileLevel: 1,
+    maxHealth: HERO.health,
+    moveSpeed: HERO.speed,
+    damageMultiplier: HERO.damage * GEAR.base,
+    unlockedManuals: [],
+  },
   hearth: {
     profileLevel: 3,
+    moveSpeed: HERO.speed + 0.26,
     starter: 'pistol',
     unlockedManuals: ['pistol'],
     maxHealth: 112,
@@ -20,6 +36,8 @@ const profiles = {
   },
   veteran: {
     profileLevel: 24,
+    movement: { acceleration: 6, steering: 6, braking: 5, strafe: 5, retreat: 5 },
+    moveSpeed: 6.1,
     starter: 'pistol',
     unlockedManuals: ['pistol', 'shotgun'],
     reserveWeapon: 'shotgun',
@@ -30,6 +48,24 @@ const profiles = {
   },
 }
 
+profiles.peak = {
+  ...profiles.veteran,
+  profileLevel: 80,
+  movement: { acceleration: 10, steering: 10, braking: 10, strafe: 10, retreat: 10 },
+  starter: 'rifle',
+  unlockedManuals: ['rifle', 'pistol', 'shotgun'],
+  maxHealth: 540,
+  moveSpeed: 7.6,
+  damageMultiplier: 3.12,
+  attackSpeed: 1.32,
+  bonuses: { rifle: fitted, katana: fitted },
+  haste: 20,
+  grit: 20,
+  luck: 20,
+  reach: 16,
+  resonance: 25,
+  pet: true,
+}
 function play(seed, stage, profile, pilot) {
   const s = new CombatSim({ seed, stage, route: true, expedition: true, ...profile })
   const step = pilotStep(s, seed, pilot, profile)

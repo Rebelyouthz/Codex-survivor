@@ -70,6 +70,11 @@ const BUILDING_DESCRIPTION: Record<Building, string> = {
 const ATTRIBUTE_LABELS = {
   strength: 'Strength',
   agility: 'Agility',
+  acceleration: 'First step',
+  braking: 'Braking',
+  steering: 'Turn response',
+  strafe: 'Strafe',
+  retreat: 'Backpedal',
   vitality: 'Endurance',
   precision: 'Precision',
   reach: 'Range',
@@ -575,6 +580,11 @@ export class HideoutPanel {
     const effects = {
       strength: '+' + ATTRIBUTE_GAINS.strength * 100 + '% damage',
       agility: '+' + ATTRIBUTE_GAINS.agility + ' speed',
+      acceleration: 'Faster takeoff · +2.6 points',
+      braking: 'Stop and reverse · +2.9 points',
+      steering: 'Turn while moving · +2.7 points',
+      strafe: 'Side speed · +2.6% of run speed',
+      retreat: 'Reverse · +3.9% of run speed',
       vitality: '+' + ATTRIBUTE_GAINS.vitality + ' HP',
       precision: '+' + ATTRIBUTE_GAINS.precision * 100 + '% damage',
       reach: '+0.25 m pickup radius',
