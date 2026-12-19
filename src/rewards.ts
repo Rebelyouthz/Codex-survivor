@@ -492,6 +492,7 @@ const heroArt = {
     'M12 30 27 24 32 12 37 24 52 30 37 34 32 48 27 34ZM14 17 23 22 17 24ZM47 43 40 38 46 36Z',
   ),
   brace: shield + paint('fff7ce', 'M20 21H44V27H35V40H29V27H20Z'),
+  block: group('translate(5 4) scale(.84)', shield),
   mirror: crest('2873a4', '8cd9ff', 'M12 29 32 10 52 29 32 48ZM22 29 32 39 42 29 32 19ZM28 29 32 24 36 29 32 34Z'),
   shelter: crest('3a54b7', '9bd7ff', 'M32 46Q2 26 20 19Q28 16 32 25Q42 10 49 24Q53 32 32 46Z'),
   gather: crest('44762b', 'c5ed76', 'M16 17H25V33C25 43 39 43 39 33V17H48V34Q34 59 16 34ZM28 15H36L32 27Z'),
@@ -940,7 +941,9 @@ function canonical(key: string) {
 export function lootIcon(key: string): string {
   const id = canonical(key)
   const piece = Object.hasOwn(art, id) ? art[id] : art.gift
-  return `<svg class="loot-icon" viewBox="0 0 64 64" aria-hidden="true" focusable="false">${piece}</svg>`
+  // Only art that has a painted badge gets a hook for its image.
+  const hook = id === 'block' ? ' data-art="block"' : ''
+  return `<svg class="loot-icon"${hook} viewBox="0 0 64 64" aria-hidden="true" focusable="false">${piece}</svg>`
 }
 
 const rarityTints: Record<string, [string, string]> = {

@@ -119,6 +119,8 @@ let localCamp = new FieldWork(true)
 let field = localCamp
 let workTarget: FieldNode | undefined
 let working = false
+/** True this frame while Use is held on something that can be worked. Read by the hold meter. */
+let useHeld = false
 let panelOpen = false
 let needRelease = false
 let lastStock = ''
@@ -1458,7 +1460,12 @@ function showControls(): void {
   const gestures = [
     ['stride', 'Move & dash', 'Left stick. Flick well past the rim to dash.', 'WASD · Space'],
     ['pistol', 'Aim & attack', 'Push the right stick toward your target.', 'Mouse · Click'],
-    ['block', 'Block & parry', 'Hold the shield and aim. Block just before impact to parry.', 'Q'],
+    [
+      'block',
+      'Block & parry',
+      'Learn Raise Guard in the Defence branch first. Hold Block and the guard turns to the attack by itself. Raise it just before impact to parry.',
+      'Q',
+    ],
     ['katana', 'Special', 'Tap the weapon icon or flick farther past the right rim with Special Swipe enabled.', 'F'],
     [
       'swap',
@@ -1958,6 +1965,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
   workTarget = n
   working = false
   if (!interact) needRelease = false
+  useHeld = interact && !needRelease
   const site = n && !isResource(n) ? (n.kind as Building) : undefined
   const built = site && progression.buildInfo(site).completed
   if (isTrader && interact && !needRelease) {
@@ -2045,6 +2053,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
     sim ? 1 - sim.player.dashCooldown / 0.92 : 1,
     sim?.readiness ?? 1,
     actionLabel,
+    sim?.canBlock ?? false,
   )
   if (sim) {
     changeText('special-label', actionLabel + '  ' + Math.floor(sim.charge) + '/12')
@@ -2182,6 +2191,33 @@ function pointToGoal(p: Location) {
   marker.style.top = ((1 - projected.y) * canvasHeight) / 2 - Math.cos(angle) * radius + 'px'
   marker.style.setProperty('--bearing', angle + 'rad')
 }
+// A small bar above Liv. Holding Use fills it as the work progresses; holding Block shows the guard left.
+function holdMeter(p: Location) {
+  const meter = element('hold-meter')
+  const player = (sim ?? pursuit)?.player
+  let fill = -1,
+    kind = 'use'
+  if (player?.blocking) {
+    fill = player.guard / Math.max(1, player.maxGuard)
+    kind = 'guard'
+  } else if (useHeld && !element('work').hidden) {
+    const bar = element<HTMLProgressElement>('work-progress')
+    if (!bar.hidden && bar.max > 0 && bar.value > 0) fill = bar.value / bar.max
+  }
+  useHeld = false
+  const on = fill >= 0 && !modalKind && !panelOpen
+  meter.classList.toggle('is-on', on)
+  if (!on) return
+  if (meter.dataset.kind !== kind) {
+    meter.dataset.kind = kind
+    meter.querySelector('b')!.textContent = kind === 'guard' ? 'GUARD' : ''
+  }
+  meter.toggleAttribute('data-low', kind === 'guard' && fill < 0.3)
+  meter.style.setProperty('--fill', Math.min(1, fill).toFixed(3))
+  projected.set(p.x, 2.25, p.y).project(camera)
+  meter.style.left = ((1 + projected.x) * canvasWidth) / 2 + 'px'
+  meter.style.top = ((1 - projected.y) * canvasHeight) / 2 + 'px'
+}
 function toolPose(p: Location) {
   if (working && workTarget) {
     const n = workTarget
@@ -2271,6 +2307,7 @@ function exploreIntro(delta: number, now: number) {
     pursuit ? 1 - pursuit.player.dashCooldown / 0.92 : 1,
     pursuit?.readiness ?? 1,
     '',
+    pursuit?.canBlock ?? false,
   )
   element('work').hidden = !near
   if (near) {
@@ -2281,6 +2318,7 @@ function exploreIntro(delta: number, now: number) {
   }
   if (!cmd.interact) needRelease = false
   introUse = !modalKind && near && cmd.interact && !needRelease ? introUse + delta : 0
+  useHeld = cmd.interact && !needRelease
   element('pursuit').hidden = !chase || !!modalKind
   if (introUse >= 0.42) {
     introUse = 0
@@ -2522,6 +2560,7 @@ function frame(now: number): void {
   camera.updateMatrixWorld()
   world.fitView(camera)
   pointToGoal(hero)
+  holdMeter(hero)
   if (sim)
     fieldView.render(hero, camera, now / 1000, progression, (n) => {
       audio.impact('fall')

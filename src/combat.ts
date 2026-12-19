@@ -1577,9 +1577,15 @@ export class CombatSim {
     this.player.aimY = y / magnitude
   }
 
+  /** Blocking is learned in the Defence branch (Raise Guard). */
+  get canBlock() {
+    return this.skills.includes('block')
+  }
+
   private updateGuard(block: boolean) {
     const player = this.player
-    player.blocking = block && player.guard > 0 && this.dashTimer <= 0
+    player.blocking = block && this.canBlock && player.guard > 0 && this.dashTimer <= 0
+    if (player.blocking) this.guardAim(!this.heldBlock)
     if (player.blocking && !this.heldBlock) this.parryTimer = this.skills.includes('mirror') ? 0.18 : 0.115
     if (!player.blocking)
       player.guard = Math.min(player.maxGuard, player.guard + STEP * (this.skills.includes('brace') ? 35 : 23))
@@ -2828,7 +2834,9 @@ export class CombatSim {
       1,
     )
     const grade =
-      enemy.kind === 'boss' ? 4 : Math.min(3, RUNE_GRADE[enemy.kind] + (this.scatter() < LUCKY_RUNE + 0.004 * this.luck ? 1 : 0))
+      enemy.kind === 'boss'
+        ? 4
+        : Math.min(3, RUNE_GRADE[enemy.kind] + (this.scatter() < LUCKY_RUNE + 0.004 * this.luck ? 1 : 0))
     this.spawnPickup(enemy.x, enemy.y, 'xp', RUNE_XP[grade], dx, dy, force, grade)
     if (this.random() < 0.57)
       this.spawnPickup(enemy.x, enemy.y, 'scrap', enemy.kind === 'brute' ? 5 : 2, dx, dy, force * 0.6)
@@ -2880,6 +2888,42 @@ export class CombatSim {
     if (this.skills.includes('mirror')) this.charge = Math.min(12, this.charge + 2)
     this.addScore(85, 'parry')
     this.emit('parry', player.x, player.y, 0.9, power, player.aimX, player.aimY, this.currentWeapon, 'electric')
+  }
+
+  // The guard turns toward whatever will land first: a hostile shot on its way in, an
+  // attacker winding up, or simply the closest enemy. Raising it snaps; holding it tracks.
+  private guardAim(raise: boolean) {
+    const p = this.player
+    let best = Infinity,
+      tx = 0,
+      ty = 0
+    for (const shot of this.activeProjectiles) {
+      if (shot.friendly) continue
+      const dx = shot.x - p.x,
+        dy = shot.y - p.y,
+        d = Math.hypot(dx, dy)
+      const closing = -(dx * shot.vx + dy * shot.vy) / Math.max(0.001, d)
+      if (d > 9 || closing <= 0.2) continue
+      const eta = d / closing
+      if (eta < best) [best, tx, ty] = [eta, dx, dy]
+    }
+    for (const e of this.activeEnemies) {
+      const dx = e.x - p.x,
+        dy = e.y - p.y,
+        d = Math.hypot(dx, dy)
+      if (d > 4.5) continue
+      const eta = (d * (e.telegraph > 0 ? 0.35 : 1)) / 3
+      if (eta < best) [best, tx, ty] = [eta, dx, dy]
+    }
+    const d = Math.hypot(tx, ty)
+    if (!Number.isFinite(best) || d < 0.001) return
+    const want = Math.atan2(ty, tx),
+      now = Math.atan2(p.aimY, p.aimX)
+    const turn = Math.atan2(Math.sin(want - now), Math.cos(want - now))
+    const step = raise ? Math.abs(turn) : 20 * STEP
+    const next = now + Math.sign(turn) * Math.min(Math.abs(turn), step)
+    p.aimX = Math.cos(next)
+    p.aimY = Math.sin(next)
   }
 
   private facing(x: number, y: number) {

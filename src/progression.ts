@@ -612,7 +612,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
       attributePoints: count(hero.attributePoints),
       skillPoints: count(hero.skillPoints),
       attributes: keyed(ATTRIBUTES, (attribute) => count(attributes[attribute])),
-      skills: [...new Set(list(hero.skills).filter((skill): skill is Skill => hasKey(SKILLS, skill)))],
+      skills: guarded([...new Set(list(hero.skills).filter((skill): skill is Skill => hasKey(SKILLS, skill)))]),
       implants: [...new Set(list(hero.implants).filter((implant): implant is Implant => hasKey(IMPLANTS, implant)))],
     },
     inventory: { items: [...items.values()], equipped },
@@ -676,6 +676,15 @@ function grantSidearm(state: ProgressionState) {
   state.inventory.items.push({ id, kind: 'pistol', level: 1, rarity: 'Common', tier: 1, mods: {} })
   state.inventory.equipped.ranged ??= id
 }
+// Saves from before Raise Guard existed could already block. Anyone who learned a node
+// that builds on the guard keeps it, so no old profile loses the ability.
+const AFTER_GUARD: readonly Skill[] = ['counter', 'brace', 'mirror', 'shelter', 'siphon']
+function guarded(skills: Skill[]): Skill[] {
+  return skills.includes('block') || !skills.some((skill) => AFTER_GUARD.includes(skill))
+    ? skills
+    : ['block', ...skills]
+}
+
 export class Progression {
   #state: ProgressionState
   #save?: (state: ProgressionState) => void

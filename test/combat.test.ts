@@ -581,19 +581,25 @@ test('expedition specials accumulate in three kill tiers and spend only on delib
   assert.equal(sim.events.find((e) => e.type === 'special')?.power, 3)
 })
 
-test('expedition directional shield does not protect the back', () => {
-  function receive(x: number) {
-    const sim = new CombatSim({ expedition: true })
+test('blocking is learned, and the raised guard turns toward the attack by itself', () => {
+  function receive(x: number, skills: string[]) {
+    const sim = new CombatSim({ expedition: true, skills })
     sim.step(idle)
     const e = sim.enemies.find((e) => e.active)!
     e.x = x
     e.y = 0
     e.telegraph = 0.01
     sim.step({ ...idle, block: true })
-    return sim.player.health
+    return { health: sim.player.health, aim: sim.player.aimX, blocking: sim.player.blocking }
   }
-  assert.equal(receive(0.7), 100)
-  assert.ok(receive(-0.7) < 100)
+  const untrained = receive(0.7, [])
+  assert.equal(untrained.blocking, false)
+  assert.ok(untrained.health < 100)
+  assert.equal(receive(0.7, ['block']).health, 100)
+  // The stick still points right, but the guard meets the attacker on the left.
+  const behind = receive(-0.7, ['block'])
+  assert.equal(behind.health, 100)
+  assert.ok(behind.aim < -0.9)
 })
 
 test('airborne patrols appear in the opening, stay elevated and fire in fans', () => {

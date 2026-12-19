@@ -40,10 +40,17 @@ export const SKILLS = {
     requires: ['afterimage', 'slip'],
     desc: 'Each dash knocks enemies and projectiles away within 2.8 m of where it began.',
   },
+  // Raising a guard is learned, not given. The block finds the closest threat by itself.
+  block: {
+    label: 'Raise Guard',
+    cost: 1,
+    requires: [],
+    desc: 'Learn to block. Hold Block and Liv turns her guard toward the nearest attack by herself. Blocked hits deal 78% less damage.',
+  },
   counter: {
     label: 'Riposte',
     cost: 1,
-    requires: [],
+    requires: ['block'],
     desc: 'After a perfect parry, your next attack deals 2.45× damage instead of 1.65×.',
   },
   brace: {
@@ -186,7 +193,7 @@ export type Skill = keyof typeof SKILLS
 export const BRANCHES: Path[] = [
   { name: 'Melee', color: '#ff9973', ids: ['keen', 'reachblade', 'finisher', 'crescendo'] },
   { name: 'Movement', color: '#67e8ce', ids: ['dash', 'afterimage', 'slip', 'wake'] },
-  { name: 'Defence', color: '#85c9ff', ids: ['counter', 'brace', 'mirror', 'shelter'] },
+  { name: 'Defence', color: '#85c9ff', ids: ['block', 'counter', 'brace', 'mirror', 'shelter'] },
   { name: 'Survival', color: '#c0e987', ids: ['gather', 'siphon', 'remedy', 'harvest'] },
   { name: 'Ranged', color: '#ffd382', ids: ['quick', 'harness', 'surge', 'dual-wield'] },
   { name: 'Automation', color: '#d7a2ff', ids: ['pulse', 'aurora', 'fuse', 'ignition'] },

@@ -572,3 +572,11 @@
     transition: none;
   }
 }
+
+/* Raise Guard wears the same shield badge as the Block button, in the tree and on reward tiles. */
+.loot-icon[data-art='block'] {
+  background: url('/art/hud/block.webp') center / 100% 100% no-repeat;
+}
+.loot-icon[data-art='block'] > * {
+  display: none;
+}

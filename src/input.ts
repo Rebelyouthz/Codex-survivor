@@ -452,11 +452,21 @@ export class GameInput {
   }
 
   private buttons = new Map<string, HTMLButtonElement>()
-  updateHud(near: boolean, weapon: string, tier: number, swap: boolean, dash: number, ready: number, label: string) {
+  updateHud(
+    near: boolean,
+    weapon: string,
+    tier: number,
+    swap: boolean,
+    dash: number,
+    ready: number,
+    label: string,
+    guard = false,
+  ) {
     const buttons = this.buttons
     const special = buttons.get('special')!
     if (special.dataset.weapon !== weapon) {
-      special.innerHTML = glyph(weapon)
+      // The badge is the special itself; the chip in its corner names the weapon it comes from.
+      special.innerHTML = weapon === 'none' ? '' : '<span class="weapon-chip">' + glyph(weapon) + '</span>'
       special.dataset.weapon = weapon
     }
     special.setAttribute('aria-label', label)
@@ -464,7 +474,10 @@ export class GameInput {
     special.dataset.ready = tier ? 'yes' : 'no'
     buttons.get('interact')!.dataset.ready = near ? 'yes' : 'no'
     buttons.get('swap')!.dataset.ready = swap ? 'yes' : 'no'
-    buttons.get('block')!.dataset.ready = weapon === 'none' ? 'no' : 'yes'
+    const block = buttons.get('block')!
+    // Block only appears once Raise Guard is learned in the Defence branch.
+    if (block.hidden === guard) block.hidden = !guard
+    block.dataset.ready = weapon === 'none' ? 'no' : 'yes'
     this.moveStick.element.style.setProperty('--ready', Math.round(dash * 360) + 'deg')
     this.aimStick.element.style.setProperty('--ready', Math.round(ready * 360) + 'deg')
   }
@@ -473,10 +486,11 @@ export class GameInput {
     this.touchControls.className = 'touch-controls'
     const actions = document.createElement('div')
     actions.className = 'touch-actions'
+    // Dash has no button: flick the move stick past its rim.
     const labels = [
       ['special', 'Special'],
       ['block', 'Block'],
-      ['interact', 'Interact'],
+      ['interact', 'Use'],
       ['swap', 'Swap weapon'],
     ] as const
     for (const [action, label] of labels) {
@@ -484,7 +498,7 @@ export class GameInput {
       button.type = 'button'
       button.dataset.action = action
       button.setAttribute('aria-label', label)
-      button.innerHTML = glyph(action === 'special' ? 'katana' : action)
+      if (action === 'block') button.hidden = true
       this.buttons.set(action, button)
       const signal = this.listeners.signal
       button.addEventListener(
@@ -495,6 +509,7 @@ export class GameInput {
           event.preventDefault()
           const hold = action === 'block' || action === 'interact' ? action : undefined
           this.touchButtons.set(event.pointerId, { element: button, hold })
+          button.classList.add('is-held')
           if (action !== 'block' && action !== 'interact') this.pointerActions.set(event.pointerId, { action })
           capturePointer(button, event.pointerId)
         },
@@ -600,6 +615,7 @@ export class GameInput {
     const binding = this.touchButtons.get(pointerId)
     if (!binding) return
     this.touchButtons.delete(pointerId)
+    binding.element.classList.remove('is-held')
     releasePointer(binding.element, pointerId)
   }
 

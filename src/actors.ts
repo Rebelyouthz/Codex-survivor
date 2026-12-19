@@ -2081,7 +2081,8 @@ export class Actors {
     this.reticle.rotation.y = this.yaw + (relic ? sim.elapsed * (weapon === 'sun' ? 2.8 : -1.3) : 0)
     const bloom = sword ? 0.36 * this.strike : this.recoil * (profile?.recoil ?? 0) * 2.45
     this.reticle.scale.setScalar(relic ? 1.35 + this.recoil * 0.67 : 1 + bloom)
-    this.guard.visible = player.blocking
+    // The guard aims itself, so no arc on the ground gives away where it faces.
+    this.guard.visible = false
     this.guard.rotation.y = this.yaw
     this.guard.position.set(player.x, 0.093, player.y)
   }

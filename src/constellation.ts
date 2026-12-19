@@ -2,17 +2,35 @@ import { BRANCHES, SKILLS, type Skill } from './talents.ts'
 import type { Progression, ProgressionState } from './progression.ts'
 import { lootIcon } from './rewards.ts'
 
+// Rows follow the prerequisites inside a branch, so a branch can grow deeper than four nodes.
+function depthOf(id: Skill, ids: readonly Skill[]): number {
+  const inside = SKILLS[id].requires.filter((parent) => ids.includes(parent as Skill)) as Skill[]
+  return inside.length ? 1 + Math.max(...inside.map((parent) => depthOf(parent, ids))) : 0
+}
+const ROW = 150,
+  TOP = 118
+const rows = Math.max(...BRANCHES.map((b) => 1 + Math.max(...b.ids.map((id) => depthOf(id, b.ids)))))
 const W = BRANCHES.length * 256,
-  H = 552
-const graph = BRANCHES.flatMap((b, i) =>
-  b.ids.map((id, j) => ({
-    id,
-    x: 128 + i * 256 + [0, -57, 57, 0][j],
-    y: [118, 263, 263, 421][j],
-    color: b.color,
-    branch: i,
-  })),
-)
+  H = TOP + (rows - 1) * ROW + 131,
+  MID = H / 2
+const SPREAD: Record<number, number[]> = { 1: [0], 2: [-57, 57], 3: [-82, 0, 82] }
+const graph = BRANCHES.flatMap((b, i) => {
+  const depth = b.ids.map((id) => depthOf(id, b.ids))
+  const own = 1 + Math.max(...depth)
+  // Shorter branches sit centred beside the deepest one.
+  const shift = ((rows - own) / 2) * ROW
+  return b.ids.map((id, j) => {
+    const row = b.ids.filter((_, k) => depth[k] === depth[j])
+    const offsets = SPREAD[row.length] ?? row.map((_, k) => (k - (row.length - 1) / 2) * 70)
+    return {
+      id,
+      x: 128 + i * 256 + offsets[row.indexOf(id)],
+      y: TOP + shift + depth[j] * ROW,
+      color: b.color,
+      branch: i,
+    }
+  })
+})
 const at = (id: Skill) => graph.find((n) => n.id === id)!
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 function sky() {
@@ -43,7 +61,9 @@ function sky() {
       (b, i) =>
         '<g transform="translate(' +
         (i * 256 + 128) +
-        ' 268)" stroke="' +
+        ' ' +
+        MID +
+        ')" stroke="' +
         b.color +
         '" stroke-width=".8" opacity=".23" fill="none">' +
         dial +
@@ -61,7 +81,7 @@ export function openTree(
   dlg.setAttribute('aria-label', 'Memory Weave skill tree')
   dlg.innerHTML = `<header><div><small>MERIDIAN / LIV</small><h2>Memory Weave</h2></div><b data-points></b><button aria-label="Close" data-close>×</button></header>
  <nav aria-label="Branches">${BRANCHES.map((b, i) => `<button style="--hue:${b.color}" data-branch="${i}">${b.name}</button>`).join('')}</nav>
- <section class="star-space"><div class="star-sheet"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${sky()}<g class="links"></g></svg>
+ <section class="star-space"><div class="star-sheet" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${sky()}<g class="links"></g></svg>
  ${BRANCHES.map((b, i) => `<h3 style="left:${128 + i * 256}px;--hue:${b.color}">0${i + 1} · ${b.name}</h3>`).join('')}
  ${graph.map((n) => `<button class="star-node" data-node="${n.id}" style="left:${n.x}px;top:${n.y}px;--hue:${n.color}"><i>${lootIcon(n.id)}</i><small></small><b>${SKILLS[n.id].label}</b></button>`).join('')}</div>
  <div class="star-zoom"><button data-zoom="1.25" aria-label="Zoom in">+</button><button data-zoom=".8" aria-label="Zoom out">−</button><button data-fit aria-label="Center">◎</button></div></section>
@@ -90,7 +110,7 @@ export function openTree(
     sheet.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) scale(' + z + ')'
   }
   function center(reset = false) {
-    if (reset) z = Math.min(1.05, Math.max(0.67, space.clientHeight / 515))
+    if (reset) z = Math.min(1.05, Math.max(0.67, space.clientHeight / (H - 37)))
     x = space.clientWidth / 2 - at(id).x * z
     y = space.clientHeight / 2 - (z * H <= space.clientHeight + 30 ? H / 2 : at(id).y) * z
     draw()

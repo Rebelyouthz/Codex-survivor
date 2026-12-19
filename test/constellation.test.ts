@@ -7,7 +7,7 @@ test('every node is reachable in one of eight distinct paths, including migrated
   const p = new Progression({ hero: { skillPoints: 250 } })
   const nodes = BRANCHES.flatMap((b) => b.ids)
   assert.equal(BRANCHES.length, 8)
-  assert.equal(new Set(nodes).size, 32)
+  assert.equal(new Set(nodes).size, 33)
   assert.deepEqual(new Set(Object.keys(SKILLS)), new Set(nodes))
   for (const id of nodes) {
     assert.ok(p.learnSkill(id), id)
@@ -15,6 +15,10 @@ test('every node is reachable in one of eight distinct paths, including migrated
   }
   const old = new Progression({ hero: { skills: ['dual-wield', 'siphon'] } })
   assert.ok(old.state.hero.skills.includes('dual-wield'))
+  // Profiles that blocked before Raise Guard existed keep the guard.
+  assert.ok(old.state.hero.skills.includes('block'))
+  assert.ok(new Progression({ hero: { skills: ['counter'] } }).state.hero.skills.includes('block'))
+  assert.equal(new Progression({ hero: { skills: ['keen'] } }).state.hero.skills.includes('block'), false)
 })
 test('one echo per lost life, no repeated training or run payouts', () => {
   const p = new Progression({ buildings: { hearth: 3 } })

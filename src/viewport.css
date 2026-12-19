@@ -319,7 +319,7 @@
     opacity: 1;
   }
   .touch-controls .touch-actions button[data-ready='no'] {
-    opacity: 0.45;
+    opacity: 0.8;
   }
 }
 @media (orientation: landscape) and (max-height: 610px) {
