@@ -129,6 +129,8 @@ export interface CombatPet {
   flash: number
 }
 export interface Enemy {
+  hunter?: boolean
+  returnPounce?: boolean
   id: number
   generation: number
   active: boolean
@@ -252,6 +254,7 @@ const DROP_BOUNCE = 0.36
 const DROP_FRICTION = 0.58
 const DROP_START = 0.8
 export interface CombatEvent {
+  hunter?: boolean
   source?: string
   eccentricity?: number
   type: EventType
@@ -1078,6 +1081,8 @@ export class CombatSim {
   readonly canSpecial: boolean
   readonly manualSlots: number
   readonly automaticSlots: number
+  private nextHunt = 35 * 60
+  private hunter?: Enemy
   private katanaChain = 0
   private readonly sword = new SwordInput()
   private lastCut = -100
@@ -1629,6 +1634,7 @@ export class CombatSim {
     event.weapon = weapon
     event.element = element
     event.zone = zone
+    event.hunter = false
     event.enemyKind = enemyKind
     event.message = message
     event.targetId = undefined
@@ -2518,7 +2524,9 @@ export class CombatSim {
     const pressure = this.endless ? minute * 0.42 : (this.elapsed / this.duration) * 3.2
     const roll = this.random()
     let kind: EnemyKind = 'grunt'
-    if ((this.route || this.endless) && this.tick > 1000 && roll > 0.54 && roll < 0.64) kind = 'ram'
+    if (this.profileRun && (this.route || this.endless) && this.tick >= this.nextHunt && !this.hunter?.active)
+      kind = 'ram'
+    else if ((this.route || this.endless) && this.tick > 1000 && roll > 0.54 && roll < 0.64) kind = 'ram'
     else if ((this.route || this.endless) && this.tick > 1750 && roll > 0.32 && roll < 0.39) kind = 'seer'
     else if (this.expedition && this.tick > 540 && roll > 0.39 && roll < 0.54) kind = 'wing'
     else if (this.tick > 240 && roll < Math.min(0.38, 0.18 + pressure * 0.045)) kind = 'shooter'
@@ -2604,6 +2612,19 @@ export class CombatSim {
         (kind === 'boss' && this.route ? BALANCE.bossHealth : kind === 'boss' && this.endless ? DEPTH_WARDEN : 1),
     )
     if (this.route && kind === 'boss') enemy.maxHealth = Math.round(enemy.maxHealth * 1.35)
+    enemy.hunter =
+      kind === 'ram' &&
+      this.profileRun &&
+      (this.route || this.endless) &&
+      this.tick >= this.nextHunt &&
+      !this.hunter?.active
+    enemy.returnPounce = false
+    if (enemy.hunter) {
+      this.hunter = enemy
+      this.nextHunt = this.tick + 60 * 75
+      enemy.maxHealth = Math.round(enemy.maxHealth * 2.35)
+      this.emit('warning', enemy.x, enemy.y, 1, 1, 0, 0, 'enemy', 'physical', 'core', 'ram', 'Skinwalker')
+    }
     if (this.oneHand) enemy.maxHealth *= 2.5
     enemy.health = enemy.maxHealth
     enemy.kind = kind
@@ -2688,10 +2709,18 @@ export class CombatSim {
         if (distance < enemy.radius + player.radius + 0.18) {
           if (this.parryTimer > 0 && this.facing(-vx, -vy)) {
             this.parry(spec.damage)
+            if (enemy.hunter) enemy.returnPounce = false
             enemy.knockX = -vx * 13
             enemy.knockY = -vy * 13
           } else this.hurt(spec.damage, this.facing(-vx, -vy), undefined, vx, vy)
           enemy.chargeTime = 0
+        }
+        // A missed pounce leaves a second, clearly telegraphed return lane.
+        if (enemy.hunter && !enemy.chargeTime && enemy.returnPounce && distance > 1) {
+          enemy.chargeX = directionX
+          enemy.chargeY = directionY
+          enemy.telegraph = 0.48
+          enemy.returnPounce = false
         }
         continue
       }
@@ -2706,6 +2735,21 @@ export class CombatSim {
         enemy.telegraph = Math.max(0, enemy.telegraph - STEP)
         if (enemy.telegraph > 0) continue
         if (enemy.kind === 'ram') {
+          if (enemy.hunter)
+            this.emit(
+              'attack',
+              enemy.x,
+              enemy.y,
+              1,
+              1,
+              enemy.chargeX,
+              enemy.chargeY,
+              'enemy',
+              'physical',
+              'core',
+              'ram',
+              'Claw',
+            )
           enemy.chargeTime = 0.46
           enemy.attackTimer = 2.3
           continue
@@ -2767,7 +2811,8 @@ export class CombatSim {
         if (enemy.kind === 'ram') {
           enemy.chargeX = directionX
           enemy.chargeY = directionY
-          enemy.telegraph = 0.65
+          enemy.returnPounce = !!enemy.hunter
+          enemy.telegraph = enemy.hunter ? 0.78 : 0.65
           continue
         }
         enemy.telegraph =
@@ -2985,6 +3030,7 @@ export class CombatSim {
       event.source = source
       if (crit) event.message = crit
       event.eccentricity = eccentricity
+      event.hunter = enemy.hunter
       event.targetId = enemy.id
       event.targetGeneration = enemy.generation
       event.powerId = contact?.powerId
@@ -3020,12 +3066,14 @@ export class CombatSim {
     if (event) {
       event.message = 'wing'
       event.enemyKind = enemy.kind
+      event.hunter = enemy.hunter
       event.targetId = enemy.id
       event.targetGeneration = enemy.generation
     }
   }
 
   private releaseEnemy(enemy: Enemy) {
+    if (this.hunter === enemy) this.hunter = undefined
     enemy.active = false
     enemy.health = 0
     enemy.telegraph = 0
@@ -3081,6 +3129,7 @@ export class CombatSim {
     if (event) {
       event.source = source
       event.eccentricity = eccentricity
+      event.hunter = enemy.hunter
       event.targetId = enemy.id
       event.targetGeneration = enemy.generation
       event.powerId = powerId
@@ -3099,7 +3148,9 @@ export class CombatSim {
         ? this.stage === 3 || (this.endless && this.depth >= 2)
           ? 5
           : 4
-        : Math.min(3, RUNE_GRADE[enemy.kind] + (this.scatter() < LUCKY_RUNE + 0.004 * this.luck ? 1 : 0))
+        : enemy.hunter
+          ? 4
+          : Math.min(3, RUNE_GRADE[enemy.kind] + (this.scatter() < LUCKY_RUNE + 0.004 * this.luck ? 1 : 0))
     this.spawnPickup(enemy.x, enemy.y, 'xp', RUNE_XP[grade], dx, dy, force, grade)
     if (this.random() < 0.57)
       this.spawnPickup(enemy.x, enemy.y, 'scrap', enemy.kind === 'brute' ? 5 : 2, dx, dy, force * 0.6)

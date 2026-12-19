@@ -1,3 +1,4 @@
+import { SkinwalkerView } from './skinwalker.ts'
 import { fallStyle, reaction } from './reaction.ts'
 import { addSockets, fit } from './inspect.ts'
 import type { Item } from './progression.ts'
@@ -581,6 +582,7 @@ export class Actors {
   private readonly reticle = new THREE.Group()
   private readonly aimTip = new THREE.Mesh(ringGeometry(0.1, 0.13), optics(0xa0f4dd))
   private readonly guard = new THREE.Mesh(ringGeometry(0.9, 1.06, 2.61, -Math.PI / 2 - 1.305), phantom.clone())
+  private readonly hunter = new SkinwalkerView()
   private readonly foes = new Foes(ENEMY_CAPACITY, FALLEN_CAPACITY)
   private readonly trail = new BladeTrail()
   private readonly light = new THREE.PointLight(0xff9933, 0, 6)
@@ -813,7 +815,7 @@ export class Actors {
   private lastWeapon: WeaponId = 'katana'
 
   constructor(scene: THREE.Scene) {
-    this.root.add(this.hero.rig.root, this.companion.pet, this.heroShadow, this.reticle, this.guard, ...this.batches)
+    this.root.add(this.hunter.root, this.hero.rig.root, this.companion.pet, this.heroShadow, this.reticle, this.guard, ...this.batches)
     this.root.add(this.light, this.trail.mesh)
     this.hero.rig.right.add(this.tools)
     this.tools.name = 'Liv · tools'
@@ -881,6 +883,7 @@ export class Actors {
     this.hitTilt = 0
     this.dash = 0
     this.bloodSpots = 0
+    this.hunter.clear()
     this.foes.clear()
     this.trail.clear()
     this.gait = this.yaw = this.velocityX = this.velocityY = this.move = 0
@@ -905,6 +908,7 @@ export class Actors {
     this.root.removeFromParent()
     for (const mesh of this.batches) mesh.dispose()
     this.runes.dispose()
+    this.hunter.dispose()
     this.foes.dispose()
     this.hero.disposeRelics()
     this.hero.rig.dispose()
@@ -1372,7 +1376,7 @@ export class Actors {
 
   private impact(event: CombatEvent, sim: CombatSim) {
     const killed = event.type === 'kill'
-    const living = event.enemyKind === 'grunt' || event.enemyKind === 'shooter'
+    const living = !!event.hunter || event.enemyKind === 'grunt' || event.enemyKind === 'shooter'
     const direct = !event.powerId && event.source !== 'level' && event.source !== 'counter' && event.source !== 'pet'
     const solar = direct && event.weapon === 'sun'
     const storm = direct && event.weapon === 'storm'
@@ -1390,7 +1394,7 @@ export class Actors {
             : (profile?.hue ?? GOLD)
           : elementTint[event.element]
     if (killed) {
-      this.defeat(event, sim, living)
+      if (!event.hunter || !this.hunter.down(event)) this.defeat(event, sim, living)
       if (event.element === 'ice' || event.source === 'shatter') {
         this.poolFx('ring', event.x, event.y, 0.11, 0, 0, 0, 0.47, 1.66, WATER)
         this.burst(event, 11, WHITE, 4.4)
@@ -2104,6 +2108,8 @@ export class Actors {
     this.light.intensity *= Math.exp(-dt * 12)
     for (const mesh of this.batches) mesh.count = 0
     this.animateHero(sim, dt)
+    if ((sim.route || sim.endless) && sim.tick > 15 * 60) this.hunter.prepare()
+    this.hunter.begin(dt)
     const sample = dt > 0 && this.trailTick !== sim.tick
     if (sample) this.trailTick = sim.tick
 
@@ -2117,7 +2123,7 @@ export class Actors {
         ram && (charging || enemy.telegraph > 0) && (enemy.chargeX || enemy.chargeY)
           ? Math.atan2(enemy.chargeX ?? 0, enemy.chargeY ?? 0)
           : Math.atan2(sim.player.x - enemy.x, sim.player.y - enemy.y)
-      this.foes.live(enemy, heading, sim.elapsed, dt)
+      if (!enemy.hunter || !this.hunter.draw(enemy, heading, dt)) this.foes.live(enemy, heading, sim.elapsed, dt)
       if (enemy.statusTime > 0 && enemy.statusElement === 'electric') this.arcs(enemy, size, sim.tick)
       this.draw(this.shadows, enemy.x, enemy.y, 0.016, size * 0.64, 1, size * (ram ? 0.91 : 0.57), heading)
       if (charging && sample && sim.tick % 3 === 0) {

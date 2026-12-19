@@ -90,3 +90,7 @@ Directional cuts use manual aim. In one-hand mode hold your course for the basic
 Repeat manual and automatic cards grant a second choice for that weapon or power this run. Focus adds 12% damage and Rapid adds 8% attack rate per selection. Back returns to the same draw. Piercing Rounds passes through extra bodies, while Split Shot adds a weaker projectile per rank without spending more ammunition. Demolition turns impacts on cover into a source of guard and area damage. Precision rewards consecutive weapon hits. Try combining Permafrost and Heat Shock with opposite elements.
 
 The last map's guardian and deep Endless Wardens can drop red Mythical XP runes worth 210 XP.
+
+## The Skinwalker
+
+In campaign and Endless expeditions, listen for a shriek after 35 seconds. The Skinwalker lowers its head and commits to the red lane. Step sideways, then watch for a shorter second wind-up if it missed. A parry stops the pursuit. Mercy Cut works during the last quarter of its life. The hunter leaves a Legendary XP rune and another can hunt after 75 seconds.

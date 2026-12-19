@@ -162,6 +162,7 @@ function combatCue(title: string, sub: string) {
 let lastBark = -20000
 function feedback(event: import('./combat.ts').CombatEvent) {
   const { type, dx, dy } = event
+  if (type === 'warning' && event.message === 'Skinwalker') combatCue('Skinwalker', 'Dodge twice or parry the rush')
   const execution = type === 'attack' && event.message === 'execution'
   if (execution || (performance.now() - lastBark > 16000 && element('caption').hidden)) {
     const bark = execution

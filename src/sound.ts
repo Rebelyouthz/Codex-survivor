@@ -98,6 +98,9 @@ export class GameSound {
           'tap',
           'reward',
           'warning',
+          'skinwalker_claw_01',
+          'skinwalker_death_01',
+          'skinwalker_shriek_01',
           'step-rain',
           'step-stone',
         ])
@@ -114,6 +117,9 @@ export class GameSound {
   play(events: readonly CombatEvent[]): void {
     if (!this.enabled || !this.context || !this.output || this.context.state !== 'running') return
     for (const event of events) {
+      if (event.message === 'Skinwalker') this.assets?.effect('skinwalker_shriek_01', 0.5)
+      if (event.message === 'Claw') this.assets?.effect('skinwalker_claw_01', 0.6)
+      if (event.hunter && event.type === 'kill') this.assets?.effect('skinwalker_death_01', 0.56)
       if (event.type === 'rune') {
         this.rune(event.dx, event.power)
         continue
@@ -359,7 +365,7 @@ export class GameSound {
   private rune(grade: number, speed: number) {
     const weight = Math.min(1, speed / 6)
     this.noise('rune-clink', 2500 + grade * 260, 0.055, 0.05 + 0.07 * weight)
-    const ring = RUNE_RING[Math.max(0, Math.min(4, Math.round(grade)))]
+    const ring = RUNE_RING[Math.max(0, Math.min(RUNE_RING.length - 1, Math.round(grade)))]
     this.tone('rune-ring', ring, ring * 0.985, 0.16 + 0.09 * grade, 0.022 + 0.016 * grade, 'sine')
     if (grade >= 3) this.tone('rune-fifth', ring * 1.5, ring * 1.49, 0.42 + 0.2 * (grade - 3), 0.03, 'sine', 0.06)
     if (grade >= 4) {
@@ -433,7 +439,7 @@ export class GameSound {
 }
 
 /** Ring pitch per rune grade, common to legendary: E6, F#6, A6, B6, D7. */
-const RUNE_RING = [1318.5, 1480, 1760, 1975.5, 2349.3] as const
+const RUNE_RING = [1318.5, 1480, 1760, 1975.5, 2349.3, 2637] as const
 
 /** Recorded takes per clip: key, key-2, key-3… (ElevenLabs, trimmed so the transient lands at once). */
 export const TAKES: Record<string, number> = {
