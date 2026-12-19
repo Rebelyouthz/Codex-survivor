@@ -10,6 +10,7 @@ const READING = 2.6
 const HOLD = 1.4
 
 export class Narrator {
+  enabled = true
   private readonly heard: Set<string>
   private readonly bubble: HTMLElement
   private readonly who: HTMLElement
@@ -57,6 +58,7 @@ export class Narrator {
    * caption off when the same words are already on screen.
    */
   once(line: string, speaker: Speaker = 'Narrator', caption = true) {
+    if (speaker === 'Narrator' && !this.enabled) return false
     const key = voiceAsset(speaker, line)
     if (this.heard.has(key)) return false
     this.heard.add(key)
@@ -67,6 +69,7 @@ export class Narrator {
 
   /** Speak a line now, whether or not it was heard before. */
   say(line: string, speaker: Speaker = 'Narrator', caption = true) {
+    if (speaker === 'Narrator' && !this.enabled) return
     if (!caption) {
       this.hide()
       this.audio.voice(speaker, line)

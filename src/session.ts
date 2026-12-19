@@ -72,6 +72,8 @@ type Preferences = {
   firstHome: boolean
   aimDeadzone: number
   swipes: boolean
+  oneHand: boolean
+  narrator: boolean
 }
 
 export function normalizePreferences(raw: unknown): Preferences {
@@ -87,6 +89,8 @@ export function normalizePreferences(raw: unknown): Preferences {
     firstHome: saved.firstHome === true,
     aimDeadzone: bounded(saved.aimDeadzone, 0.2, 0.1, 0.45),
     swipes: saved.swipes !== false,
+    oneHand: saved.oneHand === true,
+    narrator: saved.narrator !== false,
   }
 }
 

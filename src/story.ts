@@ -29,6 +29,7 @@ export const scenes: Record<string, Scene> = {
     'PROLOGUE · 01 / Seventeen Marks',
     0,
     'Leave the capsule',
+    ['Liv', "Mission log. I'm Liv, Meridian retrieval agent. I volunteered to cross time in this capsule. Nine minutes to find the plate beneath Stonehenge and come back."],
     [
       'Liv',
       "The glass has fogged up on the inside. I wipe it with my sleeve. Seventeen marks. A name scratched in with a key. Liv. It's on my jacket, too.",
@@ -76,6 +77,7 @@ export const scenes: Record<string, Scene> = {
     'PROLOGUE · 05 / The One Who Waited',
     0,
     'Insert the memory key',
+    ['Sera', "The plate can put a moment back the way it was. Meridian kept sending you back whenever you failed. Each reset stole another piece of your memory."],
     [
       'Liv',
       'The emergency hatch is jammed. A woman with a silver braid strikes down the Warden behind me. She knows exactly where to press. She takes a little black seed from the capsule.',
@@ -339,7 +341,7 @@ export const scenes: Record<string, Scene> = {
     'Sera',
     "If he puts the plates together, I'll be sixteen again. That girl would give anything to bring you home. I'm afraid how much I still agree with her.",
   ]),
-  'a3-won': page('NOLLPUNKTEN / What Gets to Stay?', 7, 'Choose what Liv does', [
+  'a3-won': page('ZERO POINT / What Gets to Stay?', 7, 'Choose what Liv does', [
     'Liv',
     'The watch in my hand can turn either way. For the first time I can see the woman beside me and the girl in the kitchen at once.',
   ]),

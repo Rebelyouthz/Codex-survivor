@@ -10,14 +10,16 @@ const runs = Number(process.argv[2] ?? 10)
 
 // Save states along the meta curve. A pilot never edits HP, kills or objectives.
 const profiles = {
-  first: {},
+  first: {profileLevel:1,maxHealth:85, moveSpeed:5.8, damageMultiplier:0.92*0.88,unlockedManuals:[]},
   hearth: {
+    profileLevel:3,
     starter: 'pistol',
     unlockedManuals: ['pistol'],
     maxHealth: 112,
     skills: ['keen', 'gather', 'counter', 'siphon'],
   },
   veteran: {
+    profileLevel:24,
     starter: 'pistol',
     unlockedManuals: ['pistol', 'shotgun'],
     reserveWeapon: 'shotgun',

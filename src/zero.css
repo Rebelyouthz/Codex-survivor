@@ -1,0 +1,253 @@
+.studio-ident {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 50% 70%, #1d0e08, #030305 61%);
+  animation: studio-end 5.8s both;
+  touch-action: manipulation;
+}
+.studio-ident > div {
+  position: relative;
+  width: min(79vw, 124vh, 1400px);
+  aspect-ratio: 3/2;
+  background: url('/art/tt.webp') center/contain no-repeat;
+  animation: studio-fall 1.65s both;
+}
+.studio-ident > div::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(112deg, transparent 44%, #fff3ccad 50%, transparent 56%) 100% 0 / 300% 100%;
+  mask: url('/art/tt.webp') center/contain no-repeat;
+  animation: studio-shine 1.4s 1.6s both;
+}
+.studio-ident button {
+  position: absolute;
+  right: max(22px, env(safe-area-inset-right));
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  padding: 14px;
+  color: #ffe0ac;
+  background: #0d0a08;
+  border: 1px solid #fff3;
+}
+.studio-ident i {
+  position: absolute;
+  top: 69%;
+  left: 13%;
+  height: 4%;
+  width: 2px;
+  background: #dba538;
+  animation: studio-drip 2.8s 1.2s both infinite;
+  transform-origin: top;
+}
+.studio-ident i::after {
+  content: '';
+  position: absolute;
+  bottom: -2px;
+  left: -2px;
+  width: 6px;
+  height: 7px;
+  border-radius: 50%;
+  background: inherit;
+}
+.studio-ident i:nth-child(2) {
+  left: 24%;
+  animation-delay: 1.55s;
+  background: #c5231c;
+}
+.studio-ident i:nth-child(3) {
+  left: 35%;
+  animation-delay: 1.9s;
+}
+.studio-ident i:nth-child(4) {
+  left: 68%;
+  animation-delay: 2.1s;
+  background: #c5231c;
+}
+.studio-ident i:nth-child(5) {
+  left: 79%;
+  animation-delay: 1.45s;
+}
+.studio-ident i:nth-child(6) {
+  left: 90%;
+  animation-delay: 2.4s;
+  background: #c5231c;
+}
+@keyframes studio-end {
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes studio-fall {
+  0% {
+    transform: translateY(-100vh);
+    opacity: 0;
+  }
+  67% {
+    transform: translateY(0) scale(1.02, 0.96);
+    opacity: 1;
+  }
+  80% {
+    transform: translateY(-1%) scale(0.99, 1.02);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes studio-shine {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@keyframes studio-drip {
+  0% {
+    transform: scaleY(0);
+  }
+  85% {
+    transform: scaleY(1);
+  }
+  100% {
+    transform: scaleY(1.4);
+    opacity: 0;
+  }
+}
+#main-menu {
+  background:
+    linear-gradient(90deg, #030f11c9, transparent 71%),
+    linear-gradient(0deg, #020a0cdf, transparent 47%),
+    url('/art/zero.webp') 73% 48% / cover,
+    #081212;
+}
+#main-menu .hero h1 {
+  font-size: clamp(50px, min(10vw, 18vh), 166px);
+  line-height: 0.91;
+  letter-spacing: -0.04em;
+  color: #fffbef;
+}
+#main-menu .hero h1 span {
+  color: #ffd68b;
+}
+#main-menu .hero h1 em {
+  display: block;
+  font: 600 0.218em/1.35 var(--mono);
+  letter-spacing: 0.68em;
+  margin: 0.48em 0.2em;
+  color: #ffcf77;
+}
+#main-menu .hero-copy > p {
+  text-shadow: 0 1px 5px #000;
+  max-width: min(420px, 50vw);
+}
+@media (orientation: portrait) {
+  #main-menu {
+    background:
+      linear-gradient(0deg, #041018 1%, #041018dd 39%, transparent 84%),
+      url('/art/zero.webp') 83% top / auto 64% no-repeat,
+      #041018;
+  }
+  #main-menu .hero h1 {
+    font-size: 15.5vw;
+  }
+  #main-menu .hero-copy > p {
+    max-width: 90vw;
+  }
+  #main-menu .hero {
+    align-content: end;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-ident,
+  .studio-ident > div,
+  .studio-ident > div::after {
+    animation: none;
+  }
+  .studio-ident i {
+    display: none;
+  }
+}
+.studio-ident i:nth-child(1) {
+  top: 79.4%;
+}
+.studio-ident i:nth-child(2) {
+  top: 82.1%;
+}
+.studio-ident i:nth-child(3) {
+  top: 81.3%;
+}
+.studio-ident i:nth-child(4) {
+  top: 81.1%;
+}
+.studio-ident i:nth-child(5) {
+  top: 95.7%;
+}
+.studio-ident i:nth-child(6) {
+  top: 76.9%;
+}
+.one-hand .touch-controls [data-stick='aim'],
+.special-locked .touch-actions [data-action='special'] {
+  display: none !important;
+}
+.one-hand .touch-actions button[data-action='interact'] {
+  bottom: var(--base);
+  right: var(--right);
+}
+.one-hand .touch-actions button[data-action='block'] {
+  bottom: var(--high);
+  right: var(--right);
+}
+.one-hand .touch-actions button[data-action='special'] {
+  right: auto;
+  left: calc(var(--left) + var(--in));
+  bottom: var(--base);
+}
+#modal-content[data-view='recall'] {
+  text-align: center;
+  max-width: 460px;
+  background:
+    linear-gradient(180deg, #0c2123e0, #041014fa),
+    url('/art/zero.webp') 75% center/cover;
+  border: 1px solid #d5ab6959;
+  border-top: 2px solid #ffbd5b;
+}
+#modal-content[data-view='recall'] label {
+  display: block;
+  text-align: left;
+  font: 12px var(--mono);
+  color: #e4eedf;
+}
+#modal-content[data-view='recall'] progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  accent-color: #ffc170;
+  margin: 7px 0 15px;
+}
+#modal-content[data-view='recall'] progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #ff9941, #ffe49d);
+}
+#modal-content[data-view='recall'] label + label progress::-webkit-progress-value {
+  background: #de6754;
+}
+.recall-icon {
+  width: min(120px, 24vh);
+  margin: 0 auto 15px;
+  filter: drop-shadow(0 0 18px #ffa23096);
+  animation: reveal-zero 0.52s both;
+}
+@keyframes reveal-zero {
+  from {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(0.91);
+  }
+}

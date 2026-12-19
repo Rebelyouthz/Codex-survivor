@@ -30,11 +30,11 @@ if audio:
 logo = base64.b64encode((dist/'meridian.png').read_bytes()).decode()
 html = html.replace('./meridian.png', 'data:image/png;base64,'+logo)
 files=subprocess.check_output(['git','ls-files'],text=True).splitlines()
-with zipfile.ZipFile(dist/'Codex-Survivor.zip','w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
-  z.writestr('Codex Survivor/Play.html',html)
-  z.write('SPELGUIDE.md','Codex Survivor/Game Guide.md')
-  z.write('node_modules/three/LICENSE','Codex Survivor/Three-LICENSE.txt')
+with zipfile.ZipFile(dist/'Zero-Point-Recalled.zip','w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+  z.writestr('Zero Point Recalled/Play.html',html)
+  z.write('SPELGUIDE.md','Zero Point Recalled/Game Guide.md')
+  z.write('node_modules/three/LICENSE','Zero Point Recalled/Three-LICENSE.txt')
   for path in files:
     if path.startswith('.'):continue
-    z.write(path,'Codex Survivor/Source/'+path)
+    z.write(path,'Zero Point Recalled/Source/'+path)
 (dist/'.nojekyll').touch()

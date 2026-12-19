@@ -1,4 +1,4 @@
-# Codex Survivor · Nollpunkten
+# Zero Point: Recalled
 
 [Spela på GitHub Pages](https://rebelyouthz.github.io/Codex-survivor/) · [Ladda ner spelet och källkoden](https://rebelyouthz.github.io/Codex-survivor/Codex-Survivor.zip) · [Spelguide](SPELGUIDE.md)
 

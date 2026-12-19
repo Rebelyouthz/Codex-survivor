@@ -124,7 +124,7 @@ export const SKILLS = {
     label: 'Aurora',
     cost: 2,
     requires: ['pulse'],
-    desc: 'Start with Aura at rank 1. The next Aura card raises its rank.',
+    desc: 'Start expeditions with Aura at rank 2.',
   },
   fuse: {
     label: 'Stardust',
@@ -136,7 +136,7 @@ export const SKILLS = {
     label: 'Starfall',
     cost: 3,
     requires: ['aurora', 'fuse'],
-    desc: 'Start with Meteor Shower at rank 1. Mission house upgrades apply immediately.',
+    desc: 'Start expeditions with Meteor Shower at rank 2.',
   },
   // Synergy: each node unlocks a synergy card that joins the level-up draw once both its halves are in play.
   'storm-tide': {

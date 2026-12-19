@@ -35,6 +35,7 @@ export type EventType =
   | 'sever'
 
 export interface InputFrame {
+  working?: boolean
   moveX: number
   moveY: number
   aimX: number
@@ -54,6 +55,9 @@ export interface InputFrame {
 }
 
 export interface CombatOptions {
+  profileLevel?: number
+  veteranControls?: boolean
+  oneHand?: boolean
   seed?: number
   stage?: number
   endless?: boolean
@@ -937,7 +941,7 @@ export class CombatSim {
     return this.currentWeapon === 'pistol' && this.skills.includes('dual-wield')
   }
   get specialTier() {
-    return Math.min(3, Math.floor(this.charge / 4))
+    return this.canSpecial ? Math.min(3, Math.floor(this.charge / 4)) : 0
   }
   private reloadDuration = 1
   private attackDuration = 1
@@ -1051,6 +1055,12 @@ export class CombatSim {
   private heldBlock = false
   private heldReload = false
   private heldSwap = false
+  private readonly profileRun: boolean
+  readonly oneHand: boolean
+  readonly canDash: boolean
+  readonly canSpecial: boolean
+  readonly manualSlots: number
+  readonly automaticSlots: number
   private katanaChain = 0
   private lastObjectiveTick = -1
   private runeDamage = 0
@@ -1072,6 +1082,22 @@ export class CombatSim {
     this.favorite = options.favorite
     this.bonuses = options.bonuses ?? {}
     this.skills = options.skills ?? []
+    const profile = options.profileLevel !== undefined
+    this.profileRun = profile
+    const veteran = !!options.veteranControls || !profile
+    this.oneHand = !!options.oneHand
+    this.canDash = veteran || (options.profileLevel ?? 1) >= 2 || this.skills.includes('dash')
+    this.canSpecial = veteran || (options.profileLevel ?? 1) >= 3 || this.skills.includes('finisher')
+    this.manualSlots = veteran
+      ? 11
+      : 2 + Number(this.skills.includes('harness')) + Number(this.skills.includes('sling'))
+    this.automaticSlots = veteran
+      ? 6
+      : 2 +
+        Number(this.skills.includes('relay')) +
+        Number(this.skills.includes('duplex')) +
+        Number(this.skills.includes('trinity')) +
+        Number(this.skills.includes('array'))
     this.rerolls = this.skills.includes('second-look') ? 1 : 0
     this.tuning = options.tuning ?? {}
     this.baseReach =
@@ -1113,6 +1139,10 @@ export class CombatSim {
       this.loadout.push(reserve)
       this.cardLevels[reserve] = 1
     }
+    if (profile && this.expedition && !this.pursuit && this.loadout.length === 1) {
+      this.loadout.push('pistol')
+      this.cardLevels.pistol = 1
+    }
     this.bladeElement = options.bladeElement
     this.ammo = options.ammo ?? 'standard'
     this.traceScenery = options.traceScenery
@@ -1125,6 +1155,10 @@ export class CombatSim {
       rift: this.normalizePowerLevel(options.autoPowers?.rift ?? 0),
       nova: this.normalizePowerLevel(options.autoPowers?.nova ?? 0),
       lightning: this.normalizePowerLevel(options.autoPowers?.lightning ?? 0),
+    }
+    if (profile && !this.pursuit) {
+      this.activePowerLevels.aura = this.skills.includes('aurora') ? 2 : 1
+      this.activePowerLevels.meteor = this.skills.includes('ignition') ? 2 : 1
     }
     this.powerLevels = this.activePowerLevels
     for (const id of SURVIVOR_POWERS) {
@@ -1305,7 +1339,7 @@ export class CombatSim {
     this.updateAim(input)
     if (input.swap && !this.heldSwap) this.swap()
     this.updateGuard(Boolean(input.block))
-    if (input.dash && !this.heldDash) this.startDash(input)
+    if (this.canDash && input.dash && !this.heldDash) this.startDash(input)
     this.updateMovement(input)
     const combatActive = !this.perimeter || this.updatePerimeter()
     if (this.stabTick > 0 && this.stabTick <= this.tick) {
@@ -1331,8 +1365,9 @@ export class CombatSim {
     if (this.canReload && ((input.reload && !this.heldReload) || (!this.player.magazine && !this.attackTimer)))
       this.startReload()
     if (combatActive && !this.player.blocking) {
-      if (input.special && !this.heldSpecial) this.special(input)
-      if (input.attack) this.attack()
+      const auto = this.oneHand && !input.interact && !input.working && this.autoAim()
+      if (this.canSpecial && input.special && !this.heldSpecial) this.special(input)
+      if (this.oneHand ? auto : input.attack) this.attack()
     }
     this.heldDash = Boolean(input.dash)
     this.heldSpecial = Boolean(input.special)
@@ -1566,6 +1601,24 @@ export class CombatSim {
     this.reserves[weapon] -= amount
     this.syncWeapon()
     if (amount > 0) this.emit('loaded', player.x, player.y, player.z, amount)
+  }
+
+  private autoAim() {
+    const p = this.player
+    const target = this.nearestEnemy(
+      p.x,
+      p.y,
+      this.currentWeapon === 'katana' ? 2.45 : this.currentWeapon === 'shotgun' ? 10 : 14,
+    )
+    if (!target || !target.active) return false
+    const dx = target.x - p.x,
+      dy = target.y - p.y
+    const length = Math.hypot(dx, dy)
+    if (length > 0.001) {
+      p.aimX = dx / length
+      p.aimY = dy / length
+    }
+    return true
   }
 
   private updateAim(input: InputFrame) {
@@ -2382,6 +2435,7 @@ export class CombatSim {
         (kind === 'boss' && this.route ? BALANCE.bossHealth : kind === 'boss' && this.endless ? DEPTH_WARDEN : 1),
     )
     if (this.route && kind === 'boss') enemy.maxHealth = Math.round(enemy.maxHealth * 1.35)
+    if (this.oneHand) enemy.maxHealth *= 2.5
     enemy.health = enemy.maxHealth
     enemy.kind = kind
     enemy.flash = 0
@@ -3500,14 +3554,19 @@ export class CombatSim {
       ...EXTRAS.filter((c) => c.kind !== 'power' || this.discoveries.some((d) => d.id === c.id)),
       ...VAULT.filter((c) => this.discoveries.some((d) => d.id === c.id)),
     ]
+    const powerCount = SURVIVOR_POWERS.filter((id) => this.powerLevels[id] > 0).length
+    const eligible = available.filter(
+      (c) => c.kind !== 'power' || powerCount < this.automaticSlots || this.cardLevel(c.id),
+    )
     const manuals = MANUALS.filter((c) => {
+      if (!this.loadout.includes(c.id) && this.loadout.length >= this.manualSlots) return false
       if (this.cardLevel(c.id) >= 5) return false
       if (!this.unlockedManuals) return c.id !== 'sun' && c.id !== 'storm'
-      if (c.id === 'pistol') return !this.loadout.includes(c.id) && this.loadout.length === 1
+      if (c.id === 'pistol') return this.loadout.includes(c.id) ? this.profileRun : this.loadout.length === 1
       return this.unlockedManuals.includes(c.id)
     })
     const next = manuals.find((c) => !this.loadout.includes(c.id))
-    const powers = available.filter((c) => c.kind === 'power' && this.cardLevel(c.id) < 5)
+    const powers = eligible.filter((c) => c.kind === 'power' && this.cardLevel(c.id) < 5)
     const passive = available.filter((c) => (c.kind === 'weapon' || c.kind === 'stat') && this.cardLevel(c.id) < 5)
     const pick = (pool: CardDefinition[]) => pool[Math.floor(this.random() * pool.length)]
     // Keep the seeded power and passive rolls stable even when only one manual is eligible.
@@ -3539,7 +3598,7 @@ export class CombatSim {
     this.cardChoices = []
     for (let def of chosen) {
       if (!def) {
-        const remaining = available.filter(
+        const remaining = eligible.filter(
           (c) => !chosen.includes(c) && !this.cardChoices.some((item) => item.id === c.id),
         )
         const upgrades = remaining.filter((c) => this.cardLevel(c.id) < 5)

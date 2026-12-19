@@ -1,4 +1,4 @@
-# Codex Survivor · Nollpunkten
+# Zero Point: Recalled
 
 You promised to be gone for nine minutes. Follow Sera's signal beneath Stonehenge and find out why a lifetime passed while you were away.
 
@@ -66,3 +66,9 @@ npm run dev
 npm run build -- --base=./
 python3 scripts/archive.py
 ```
+
+## Recalled · Starting a new profile
+
+Liv volunteered for a nine-minute recovery mission. The Anchor restores her after death, but the world she left keeps moving. The capsule sequence teaches the katana first. On entering the expedition you also carry a pistol, Meteor Shower and Aura. Crafted weapons replace the sidearm. The default profile can carry two manual and two automatic weapons. Returning profiles from earlier releases retain the original freedom to equip powers.
+
+Dash unlocks at profile level 2. Weapon specials unlock at level 3. At the end of a run you see profile XP, vital signs, new abilities and secured items. After your first death, turn on **One hand** in Settings to let Liv aim and attack while you move. This applies when you deploy. Enemies and bosses have 2.5× health in this mode. Gathering pauses attacks. The narrator can be muted separately from music, combat sounds and story dialogue. The simulation runs at 80% of the original speed.

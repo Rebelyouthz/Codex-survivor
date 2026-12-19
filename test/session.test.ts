@@ -35,3 +35,10 @@ test('touch preferences accept bounded values and recover from corrupt saves', (
   assert.equal(normalizePreferences({ swipes: false }).swipes, false)
   assert.equal(normalizePreferences(null).swipes, true)
 })
+
+test('one-handed play is opt-in and narrator can be muted independently', () => {
+  assert.equal(normalizePreferences(null).oneHand, false)
+  assert.equal(normalizePreferences({ oneHand: true, narrator: false }).oneHand, true)
+  assert.equal(normalizePreferences({ oneHand: true, narrator: false }).narrator, false)
+  assert.equal(normalizePreferences({ narrator: false }).sound, true)
+})

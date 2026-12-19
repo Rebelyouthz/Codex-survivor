@@ -1,3 +1,5 @@
+import { fieldLines } from './fieldLines.ts'
+import { studioIdent } from './ident'
 import { GEAR, weapons, quality, weaponBonuses } from './equipment.ts'
 import { Narrator } from './narrator.ts'
 import { CAPSULE, SPAWN, keepOut } from './campLayout.ts'
@@ -51,6 +53,7 @@ import './journey.css'
 import './atlas.css'
 import './viewport.css'
 import './buttons.css'
+import './zero.css'
 import { revealRewards, lootIcon, type Reward } from './rewards'
 import { scenes, chapterKey, canReturn, endingOptions, introSteps, rewardsSince } from './story'
 import { stabilizeShadowCasters } from './shadowDepth.ts'
@@ -74,6 +77,7 @@ const panel = element('hideout-panel')
 const compactGraphics = matchMedia('(any-pointer: coarse)').matches
 const audio = new GameSound()
 const narrator = new Narrator(audio, element('app'))
+narrator.enabled = settings.narrator
 narrator.follow(() => (modal.hidden ? null : modalContent.querySelector<HTMLElement>('#modal-heading')))
 audio.enabled = settings.sound
 
@@ -84,7 +88,7 @@ try {
   const error = document.createElement('p')
   error.className = 'modal-content'
   error.textContent =
-    'Nollpunkten requires WebGL 2. Enable graphics acceleration or open the game in a browser that supports WebGL 2.'
+    'Zero Point: Recalled requires WebGL 2. Enable graphics acceleration or open the game in a browser that supports WebGL 2.'
   game.append(error)
   menu.hidden = true
   throw new Error('WebGL 2 unavailable')
@@ -96,7 +100,7 @@ renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFShadowMap
 renderer.toneMapping = THREE.ACESFilmicToneMapping
 renderer.toneMappingExposure = 1.15
-renderer.domElement.setAttribute('aria-label', 'Nollpunkten game world')
+renderer.domElement.setAttribute('aria-label', 'Zero Point: Recalled game world')
 game.append(renderer.domElement)
 // Gun metals reflect a soft studio room, in the hand and in the inspector.
 lightGuns(renderer)
@@ -243,7 +247,7 @@ let chase: RunRecord | undefined
 let chased = { time: false, score: false }
 let accumulator = 0
 /** The whole game runs at this fraction of real time: steadier, more readable fights. */
-const PACE = 0.85
+const PACE = 0.8
 let shake = 0
 let noticeTime = 0
 let inputTime = 0
@@ -661,6 +665,7 @@ function narrateIntroGoal() {
 function enterIntro(): void {
   audio.start()
   closeModal()
+  document.body.classList.remove('one-hand', 'special-locked')
   showScreen('intro')
   sim = undefined
   actors.clear()
@@ -793,6 +798,9 @@ function startRun(endless = false, short = false, perimeter = false): void {
   sim = new CombatSim({
     perimeter,
     expedition: true,
+    profileLevel: profile.hero.level,
+    veteranControls: profile.veteranControls,
+    oneHand: settings.oneHand && profile.stats.deaths > 0,
     discoveries: [...profile.research, ...profile.vault],
     skills: profile.hero.skills,
     reserveWeapon: profile.reserveWeapon ? weapons[profile.reserveWeapon] : undefined,
@@ -855,6 +863,8 @@ function startRun(endless = false, short = false, perimeter = false): void {
       1 + Number(!!melee?.mods.sheath) * 0.16 + Number(profile.hero.skills.includes('dash')) * 0.22 + hydraulics * 0.2,
     attackSpeed: 1 + neural * 0.15 + Number(Boolean(ranged?.mods.magazine)) * 0.06,
   })
+  document.body.classList.toggle('one-hand', sim.oneHand)
+  document.body.classList.toggle('special-locked', !sim.canSpecial)
   // Freeze the personal best this run chases, so the HUD can celebrate passing it.
   const mode = recordMode(sim)
   chase = mode ? { ...progression.state.records[mode] } : undefined
@@ -880,7 +890,7 @@ function startRun(endless = false, short = false, perimeter = false): void {
   changePhase()
   focus.set(sim.player.x, 0, sim.player.y)
   updateHud()
-  if (!endless && compactGraphics) narrator.once(narration.aim, 'Narrator', false)
+  if (!endless && compactGraphics) !sim.oneHand && narrator.once(narration.aim, 'Narrator', false)
   toast(
     endless
       ? 'Endless · survive as long as you can'
@@ -1021,11 +1031,13 @@ function updateHud(): void {
   trainingProgress.hidden = !trial || sim.level !== 1
   if (!trainingProgress.hidden) trainingProgress.textContent = 'First power · ' + sim.xp + '/' + sim.xpRequired + ' XP'
   element('level').textContent = 'LEVEL ' + sim.level
-  element('dash-state').textContent = sim.riposteReady
-    ? 'COUNTER'
-    : player.dashCooldown > 0
-      ? 'DASH RECHARGING'
-      : 'DASH READY'
+  element('dash-state').textContent = !sim.canDash
+    ? 'DASH · LV 2'
+    : sim.riposteReady
+      ? 'COUNTER'
+      : player.dashCooldown > 0
+        ? 'DASH RECHARGING'
+        : 'DASH READY'
   reloadButton.disabled = !sim.canReload
   const ammoPanel = reloadButton.parentElement!
   const state = player.reloadTimer > 0 ? 'loading' : sim.canReload ? 'ready' : 'idle'
@@ -1183,6 +1195,8 @@ function setProgress(id: string, value: number, max: number): void {
 function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   if (!sim) return
   const { score, level, stage, endless, securedLoot, elapsed, endReason } = sim
+  const finalHp = Math.max(0, sim.player.health),
+    maxHp = sim.player.maxHealth
   const previousState = progression.state
   const newBest = sim.bestChain > previousState.bestChain && sim.bestChain >= 5
   const mode = recordMode(sim)
@@ -1253,6 +1267,86 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
             : 'Expedition secured'
   enterCamp()
   const showLoot = () => {
+    const before = previousState.hero,
+      after = progression.state.hero
+    const gates: [string, string, string][] = []
+    if (previousState.stats.deaths === 0 && finalOutcome === 'death')
+      gates.push(['focus', 'One hand mode', fieldLines.oneHand])
+    if (!previousState.veteranControls) {
+      if (before.level < 2 && after.level >= 2 && !before.skills.includes('dash'))
+        gates.push(['dash', 'Dash', fieldLines.dash])
+      if (before.level < 3 && after.level >= 3 && !before.skills.includes('finisher'))
+        gates.push(['katana', 'Special attacks', fieldLines.special])
+    }
+    const floor = 80 * after.level * (after.level - 1)
+    const progress = Math.max(0, after.xp - floor)
+    const showGate = () => {
+      const gate = gates.shift()
+      if (!gate) {
+        closeModal()
+        takeLoot()
+        return
+      }
+      showModal(
+        'recall',
+        '<div class="recall-icon">' +
+          lootIcon(gate[0]) +
+          '</div><span class="kicker">UNLOCKED</span><h2>' +
+          gate[1] +
+          '</h2><p>' +
+          gate[2] +
+          '</p><button class="primary" data-action="story-next">Continue</button>',
+      )
+      storyNext = showGate
+      audio.reward()
+      narrator.once(gate[2], 'Narrator', false)
+    }
+    showModal(
+      'recall',
+      '<span class="kicker">' +
+        title.toUpperCase() +
+        ' · ' +
+        formatTime(elapsed) +
+        '</span><h2>Profile ' +
+        after.level +
+        (after.level > before.level ? ' · Level up' : '') +
+        '</h2>' +
+        '<p>+' +
+        (after.xp - before.xp) +
+        ' XP · ' +
+        kills +
+        ' defeated · ' +
+        displayNumber.format(score) +
+        ' points</p>' +
+        '<label>Next level · ' +
+        progress +
+        ' / ' +
+        160 * after.level +
+        ' XP<progress max="' +
+        160 * after.level +
+        '" value="' +
+        progress +
+        '"></progress></label>' +
+        '<label>Vital signs · ' +
+        Math.ceil(finalHp) +
+        ' / ' +
+        maxHp +
+        ' HP<progress max="' +
+        maxHp +
+        '" value="' +
+        finalHp +
+        '"></progress></label>' +
+        '<p>' +
+        (after.level > before.level ? '+' + (after.level - before.level) + ' skill and attribute points. ' : '') +
+        (loot.length ? loot.length + ' secured rewards.' : '') +
+        '</p>' +
+        '<button class="primary" data-action="story-next">' +
+        (gates.length ? 'View unlocks' : 'Continue') +
+        '</button>',
+    )
+    storyNext = showGate
+  }
+  const takeLoot = () => {
     rewardScreen(title + ' · ' + formatTime(elapsed) + ' · ' + kills + ' defeated' + report, loot, () => {
       if (firstReturn && !progression.buildInfo('hearth').completed) {
         settings.firstHome = true
@@ -1498,6 +1592,33 @@ function showSettings(): void {
     'settings',
     '\n    <span class="kicker">PREFERENCES</span>\n    <h2 id="modal-heading">Settings</h2>\n    <label class="settings-row">Sound <input id="sound-setting" type="checkbox"></label>\n    <label class="settings-row">Camera shake <input id="shake-setting" type="checkbox"></label>\n    <label class="settings-row">Blood effects <input id="blood-setting" type="range" min="0" max="1" step=".1"></label>\n    <div class="settings-row">\n      <label for="aim-setting">Right-stick deadzone</label>\n      <output id="aim-value" for="aim-setting"></output>\n      <input id="aim-setting" type="range" min=".10" max=".45" step=".01" aria-describedby="aim-help">\n    </div>\n    <p id="aim-help" class="settings-help">The deadzone controls how far the stick moves before aim responds.</p>\n    <label class="settings-row">Enable long right-stick swipe for special <input id="swipe-setting" type="checkbox"></label>\n    <label class="settings-row" for="graphics-setting">Graphics quality\n      <select id="graphics-setting">\n        <option value="auto">Auto</option>\n        <option value="low">Low</option>\n        <option value="medium">Medium</option>\n        <option value="high">High</option>\n      </select>\n    </label>\n    <div class="settings-actions"><button class="secondary reset-progress" data-action="reset-profile">Reset progress</button>\n    <button class="primary" data-action="back">Back</button></div>\n  ',
   )
+  const available = progression.state.stats.deaths > 0
+  element('sound-setting')
+    .closest('label')!
+    .insertAdjacentHTML(
+      'afterend',
+      '<label class="settings-row">Narrator<input id="narrator-setting" type="checkbox"></label>' +
+        '<label class="settings-row">One hand · auto aim &amp; attack<input type="checkbox" id="one-hand"></label>' +
+        '<p class="settings-help">' +
+        (available
+          ? 'Applies from your next expedition. All enemies, including bosses, have 2.5× health.'
+          : 'Unlocks after your first death. Enemies have 2.5× health.') +
+        '</p>',
+    )
+  const hand = element<HTMLInputElement>('one-hand')
+  hand.checked = available && settings.oneHand
+  hand.disabled = !available
+  hand.onchange = () => {
+    settings.oneHand = available && hand.checked
+    writePreferences(settings)
+  }
+  const speech = element<HTMLInputElement>('narrator-setting')
+  speech.checked = settings.narrator
+  speech.onchange = () => {
+    narrator.enabled = settings.narrator = speech.checked
+    if (!speech.checked) audio.stopVoice()
+    writePreferences(settings)
+  }
   narrator.once(narration.settings)
   const graphics = element<HTMLSelectElement>('graphics-setting')
   graphics.value = settings.graphics
@@ -1630,7 +1751,7 @@ document.addEventListener(
     const b = e.target.closest('button:not(:disabled)')
     if (!b || b.closest('.touch-actions,.loot-reveal')) return
     audio.start()
-    if (screen === 'menu') audio.music('menu-meridian')
+    if (screen === 'menu' && !menu.inert) audio.music('menu-meridian')
     const pressed = pressedButton === b && performance.now() - pressedAt < 1500
     pressedButton = null
     const action = b.hasAttribute('data-node')
@@ -1696,7 +1817,7 @@ document.addEventListener('click', async (event) => {
     audio.reward()
     const power = powerNames[target.dataset.card as SurvivorPowerId]
     closeModal()
-    if (spokenCard) narrator.once(spokenCard.description)
+    if (spokenCard) narrator.say(spokenCard.description)
     if (sim.loadout.includes(target.dataset.card as WeaponId))
       toast(weaponNames[sim.currentWeapon] + ' · ' + SPECIALS[sim.currentWeapon].join(' / '))
     if (power)
@@ -1780,7 +1901,7 @@ document.addEventListener('click', async (event) => {
         localCamp = new FieldWork(true)
         field = localCamp
         fieldView.bind(localCamp)
-        settings.firstHome = settings.firstSignal = false
+        settings.oneHand = settings.firstHome = settings.firstSignal = false
         writePreferences(settings)
         narrator.reset()
         selectedStage = 1
@@ -1815,7 +1936,7 @@ document.addEventListener('click', async (event) => {
 document.addEventListener('keydown', (event) => {
   if (claiming || modalKind === 'ending' || (crossing && !modalKind)) return
   if (event.code === 'Escape') {
-    if (modalKind === 'cards' || modalKind === 'story' || modalKind === 'home') return
+    if (modalKind === 'recall' || modalKind === 'cards' || modalKind === 'story' || modalKind === 'home') return
     if (panelOpen && modalKind) return
     if (panelOpen) {
       resumeCamp()
@@ -1930,8 +2051,7 @@ const buildTag = document.createElement('small')
 buildTag.id = 'build-label'
 buildTag.textContent = buildLabel()
 menu.append(buildTag)
-menu.inert = false
-menu.removeAttribute('aria-busy')
+studioIdent(menu, settings.sound)
 void checkForUpdate()
 
 type Location = { x: number; y: number }
@@ -2050,13 +2170,16 @@ function updateField(p: Location, dt: number, interact: boolean) {
     sim?.inCamp ? 'none' : (sim?.currentWeapon ?? 'none'),
     sim?.specialTier ?? 0,
     (sim?.loadout.length ?? 0) > 1,
-    sim ? 1 - sim.player.dashCooldown / 0.92 : 1,
+    sim && !sim.canDash ? 0 : sim ? 1 - sim.player.dashCooldown / 0.92 : 1,
     sim?.readiness ?? 1,
     actionLabel,
     sim?.canBlock ?? false,
   )
   if (sim) {
-    changeText('special-label', actionLabel + '  ' + Math.floor(sim.charge) + '/12')
+    changeText(
+      'special-label',
+      sim.canSpecial ? actionLabel + '  ' + Math.floor(sim.charge) + '/12' : 'SPECIAL · PROFILE LV 3',
+    )
     element('charge-bar').style.setProperty('--charge', Math.floor((sim.charge / 12) * 100) + '%')
     element('charge-hud').dataset.tier = String(sim.specialTier)
   }
@@ -2398,15 +2521,16 @@ function frame(now: number): void {
         accumulator >= step &&
         (active.status === 'active' || active.status === 'surge')
       ) {
-        const input = controller.sample()
+        const input: import('./combat').InputFrame = controller.sample()
         if (active.status === 'active') {
-          const near = updateField(active.player, step, input.interact)
+          const near = updateField(active.player, step, !!input.interact)
           if (panelOpen || modalKind || claiming) {
             accumulator = 0
             break
           }
           if (near || needRelease) input.interact = false
-          miningVein = input.interact
+          miningVein = !!input.interact
+          input.working = working || miningVein
           if (input.interact || working) {
             input.attack = false
             input.special = false

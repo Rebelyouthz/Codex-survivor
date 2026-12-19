@@ -414,6 +414,7 @@ export type ProgressionState = {
   research: Research[]
   /** Cards won in the Card Vault, each at its best grade so far. */
   vault: VaultEntry[]
+  veteranControls: boolean
   version: 1
   unlockedStage: number
   resources: Record<Resource, number>
@@ -565,6 +566,18 @@ export function normalizeSave(raw: unknown): ProgressionState {
 
   const xp = count(hero.xp)
   return {
+    // Before Recalled these actions were available from the beginning.
+    veteranControls:
+      saved.veteranControls === true ||
+      (saved.veteranControls === undefined &&
+        saved.version === 1 &&
+        Boolean(
+          count(stats.deaths) ||
+          count(stats.victories) ||
+          count(stats.extractions) ||
+          count(hero.xp) ||
+          list(hero.skills).length,
+        )),
     version: 1,
     blueprints: [
       ...new Set(
