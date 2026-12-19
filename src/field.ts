@@ -17,6 +17,7 @@ export const sites: Record<Building, [number, number]> = {
   shop: doorstep('shop'),
   questboard: doorstep('questboard'),
   stash: doorstep('stash'),
+  observatory: doorstep('observatory'),
   hatchery: doorstep('hatchery'),
   ripperdoc: doorstep('ripperdoc'),
 }
@@ -252,7 +253,17 @@ export class FieldWork {
   }
 }
 
-export const projects: Building[] = ['hearth', 'forge', 'questboard', 'home', 'stash', 'shop', 'hatchery', 'ripperdoc']
+export const projects: Building[] = [
+  'hearth',
+  'forge',
+  'questboard',
+  'home',
+  'stash',
+  'shop',
+  'hatchery',
+  'ripperdoc',
+  'observatory',
+]
 export type Goal = { chapter: string; title: string; node?: FieldNode; trader?: boolean; claim?: boolean }
 export function campGoal(stock: Progression, field: FieldWork, p: Point): Goal {
   const hearth = field.nodes.find((n) => n.kind === 'hearth')

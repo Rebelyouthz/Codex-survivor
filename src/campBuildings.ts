@@ -1267,6 +1267,71 @@ function clinic(k: Kit, w: number, d: number) {
   }
 }
 
+/** A split rotunda, with the star lens turning above the etching table. */
+function observatory(k: Kit) {
+  const brass = 0xd3914e,
+    patina = 0x377c7e,
+    heart = 0x78edff
+  const metal = { surface: 'metal' as const },
+    glow = { surface: 'glow' as const }
+  if (!k.stage(1)) return
+  k.cyl(0x515362, 0, 0.1, 0, 1.81, 0.22, 'y', { seg: 20 })
+  k.cyl(0x966448, 0, 0.24, 0, 1.69, 0.09, 'y', { seg: 20 })
+  for (let i = 0; i < 20; i++) {
+    const a = (i * Math.PI) / 10
+    k.stone(0x838593, 1.72 * Math.sin(a), 0.18, 1.72 * Math.cos(a), 0.52, 0.38, 0.28, { ry: a })
+  }
+  for (let i = 0; i < 2; i++) k.box(0x777882, 0, 0.19 - 0.09 * i, 1.8 + i * 0.24, 1.32, 0.16, 0.29)
+  if (!k.stage(2)) return
+  for (let i = 1; i < 12; i++) {
+    const a = (i * Math.PI) / 6,
+      x = 1.6 * Math.sin(a),
+      z = 1.6 * Math.cos(a)
+    k.cyl(0x542f21, x, 1.24, z, 0.095, 2.12)
+    for (const y of [0.48, 2.06]) k.cyl(brass, x, y, z, 0.114, 0.14, 'y', metal)
+    if (i === 11) continue
+    const b = a + Math.PI / 12
+    for (let n = 0; n < 4; n++)
+      k.box(0x69402c, 1.55 * Math.sin(b), 0.4 + 0.18 * n, 1.55 * Math.cos(b), 0.84, 0.165, 0.11, { ry: b })
+  }
+  k.ring(brass, 0, 2.22, 0, 1.68, 0.112, { ...metal, rx: Math.PI / 2 })
+  if (!k.stage(3)) return
+  for (let i = 1; i < 16; i++) {
+    const a = ((i - 0.5) * Math.PI) / 8
+    const shell = new THREE.SphereGeometry(1.81, 3, 7, Math.PI / 2 + a, Math.PI / 8 - 0.012, 0, Math.PI / 2)
+    shell.scale(1, 0.72, 1)
+    k.piece(shell, i % 3 ? patina : 0x326265, 0, 2.25, 0, metal)
+    const rib = new THREE.TorusGeometry(1.82, 0.036, 4, 8, Math.PI / 2)
+    rib.scale(1, 0.72, 1)
+    k.piece(rib, brass, 0, 2.25, 0, { ...metal, ry: -Math.PI / 2 - a })
+  }
+  k.cyl(brass, 0, 3.54, 0, 0.27, 0.12, 'y', metal)
+  if (!k.stage(4)) return
+  // The barrel points through the southern slit. Mounts share the same axis.
+  const tube = (color: number, t: number, r: number, length: number, lit = false) => {
+    k.cyl(color, 0, 2.25 + t * 0.68, t * 0.733, r, length, 'z', { ...(lit ? glow : metal), rx: -0.748, seg: 14 })
+  }
+  k.cyl(0x303348, 0, 1.2, 0, 0.17, 1.85, 'y', metal)
+  tube(0x233141, 1.21, 0.223, 2.72)
+  for (const t of [0.18, 0.64, 1.44, 2.05, 2.46]) tube(brass, t, 0.26, 0.12)
+  tube(brass, 2.59, 0.345, 0.21)
+  tube(heart, 2.7, 0.265, 0.022, true)
+  k.cyl(0x603825, -0.66, 0.56, 0.81, 0.11, 0.63)
+  k.cyl(brass, -0.66, 0.91, 0.81, 0.49, 0.09, 'y', metal)
+  for (const n of [1, -1]) {
+    const wheel = k.ring(brass, -0.66, 1.37, 0.81, 0.38, 0.022, { ...metal, rx: n * 0.65 })
+    k.live(wheel, (t) => {
+      wheel.rotation.y = n * t * 0.64
+    })
+  }
+  const lens = k.piece(new THREE.OctahedronGeometry(0.15), heart, -0.66, 1.37, 0.81, glow)
+  k.live(lens, (t) => {
+    lens.rotation.y = t
+    lens.position.y = 1.37 + 0.042 * Math.sin(2 * t)
+  })
+  k.light(heart, 4, 3, -0.48, 1.39, 1.27, 0.09)
+}
+
 const builders: Record<string, (k: Kit, w: number, d: number) => void> = {
   hearth: (k) => hearth(k),
   home: cabin,
@@ -1275,6 +1340,7 @@ const builders: Record<string, (k: Kit, w: number, d: number) => void> = {
   questboard: missionHouse,
   stash: storage,
   hatchery,
+  observatory,
   ripperdoc: clinic,
 }
 

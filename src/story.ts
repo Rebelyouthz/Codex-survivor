@@ -256,6 +256,10 @@ export const scenes: Record<string, Scene> = {
     'Inez',
     "I'll leave materials here to trade for scrap. You can still find me out on the trail. Try the new soles. They should make you a little faster.",
   ]),
+  observatory: page('THE OBSERVATORY / Borrowed Light', 2, 'Etch the recovered cards', [
+    'Sera',
+    'The sky has moved since you left. I kept plotting your way home, one star at a time. Hold a card under the lens. See those scratches? They’re my handwriting.',
+  ]),
   hatchery: page('THE HATCHERY / A Heartbeat', 2, 'Check the eggs', [
     'Sera',
     'The egg responds to my voice. It knocked three times. For once I get to teach someone else how to answer.',
@@ -484,14 +488,19 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
   // Cards won in the Card Vault, and duplicates that raised a card's grade.
   for (const card of after.vault) {
     const old = before.vault.find((entry) => entry.id === card.id)
-    if (old && old.rarity === card.rarity) continue
+    if (old && old.rarity === card.rarity && old.mod === card.mod && old.level === card.level) continue
     const spec = VAULT.find((entry) => entry.id === card.id)
     result.push({
       key: card.id,
       label: (old ? 'Upgraded · ' : 'New card · ') + (spec?.title ?? card.id),
       amount: 1,
       rarity: card.rarity,
-      detail: spec?.description,
+      detail:
+        'Card Lv ' +
+        (card.level ?? 1) +
+        (card.mod === 'prime' ? ' · Prime +3 charge' : card.mod === 'mend' ? ' · Mend +12 HP' : '') +
+        ' · ' +
+        (spec?.description ?? ''),
     })
   }
   return result

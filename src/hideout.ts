@@ -10,7 +10,7 @@ import {
   utcDay,
 } from './coffer.ts'
 import { GEAR, weapons, weaponBonuses } from './equipment.ts'
-import { VAULT, WEAPON_SPECS } from './combat.ts'
+import { BONDS, FIELD_CARDS, VAULT, WEAPON_SPECS } from './combat.ts'
 import { letters, nextLetter } from './letters.ts'
 import { openTree } from './constellation.ts'
 import { CIRCUITS, tuneCosts } from './talents.ts'
@@ -27,6 +27,8 @@ import {
   SKILLS,
   VAULT_CARDS,
   VAULT_COST,
+  cardCost,
+  modCost,
 } from './progression.ts'
 import type { Progression, ProgressionState } from './progression.ts'
 import type { AmmoId } from './combat.ts'
@@ -38,6 +40,8 @@ const TAB_LABELS = {
   character: 'Liv',
   pets: 'Companions',
   coffer: 'Coffer',
+  vault: 'Card Vault',
+  etch: 'Star lens',
   journal: 'Journal',
   circuits: 'Power Mods',
 }
@@ -63,6 +67,7 @@ const BUILDING_DESCRIPTION: Record<Building, string> = {
   shop: 'Trade supplies with returning expeditions.',
   questboard: 'Collect field reports and prepare the next assignment.',
   stash: 'Store materials and equipment for the next attempt.',
+  observatory: 'Etch permanent card levels and mods under the star lens.',
   hatchery: 'Hatch eggs and raise your companions.',
   ripperdoc: 'Outfit Liv with technology for harder expeditions.',
 }
@@ -94,6 +99,8 @@ const TAB_ART: Record<Tab, string> = {
   character: 'attribute',
   pets: 'mossling',
   coffer: 'ward-key',
+  vault: 'gift',
+  etch: 'observatory',
   journal: 'questboard',
   circuits: 'meteor',
 }
@@ -351,7 +358,8 @@ export class HideoutPanel {
     const cabin = this.progression.buildInfo('home').completed
     const tabs: Record<Building, Tab[]> = {
       hearth: cabin ? ['journal', 'coffer', 'build'] : ['journal', 'coffer', 'character', 'build'],
-      questboard: ['journal', 'circuits'],
+      questboard: ['journal', 'vault', 'circuits'],
+      observatory: ['etch'],
       home: ['character'],
       hatchery: ['pets'],
       forge: ['forge', 'arsenal'],
@@ -412,6 +420,8 @@ export class HideoutPanel {
       character: () => this.renderCharacter(),
       pets: () => this.renderPets(),
       coffer: () => this.renderCoffer(),
+      vault: () => this.vault(),
+      etch: () => this.vault(true),
       journal: () => this.renderJournal(),
       circuits: () => this.renderCircuits(),
     }
@@ -427,14 +437,16 @@ export class HideoutPanel {
   }
 
   /** The Card Vault: spend coins to win new level-up cards for every expedition. */
-  private vault() {
+  private vault(lens = false) {
     const state = this.progression.state
     const vault = section(
-      'Card Vault',
-      'Draw a level-up card for ' +
-        VAULT_COST +
-        ' coins. New cards join every expedition deck; a duplicate raises the card a grade, so it starts at a higher rank.',
-      'gift',
+      lens ? 'Star lens · ' + state.vault.length + ' / ' + VAULT_CARDS.length : 'Card Vault',
+      lens
+        ? 'Each permanent level adds one rank to your first pick, up to rank 5. Fit one etching per card. Prime adds 3 special charge on each pick. Mend heals 12 HP. Replacing an etching costs the same.'
+        : 'Draw a level-up card for ' +
+            VAULT_COST +
+            ' coins. A duplicate raises its grade. At Mythical it adds a level, then 8 essence when maxed. Train cards in the Observatory. Weapons need an open slot.',
+      lens ? 'observatory' : 'gift',
     )
     vault.classList.add('card-vault')
     const outcomes = element('div', 'odds')
@@ -450,30 +462,104 @@ export class HideoutPanel {
       chanceTag.dataset.rarity = id.toLowerCase()
       outcomes.append(chanceTag)
     }
-    vault.append(outcomes)
+    if (lens) {
+      const cover = element('div', 'lens-window')
+      cover.append(
+        element(
+          'span',
+          '',
+          'SERA’S WORKBENCH   /   ' + state.coins + ' coins  ·  ' + state.resources.essence + ' essence',
+        ),
+      )
+      vault.prepend(cover)
+      if (!state.vault.length)
+        vault.append(
+          element('p', 'hideout-note', 'Open a chest at the Hearth or draw a card at the Mission House to begin.'),
+        )
+    } else vault.append(outcomes)
     const shelf = element('div', 'vault-shelf')
     for (const id of VAULT_CARDS) {
       const won = state.vault.find((entry) => entry.id === id)
+      if (lens && !won) continue
       const spec = VAULT.find((card) => card.id === id)!
       const card = element('div', 'vault-card' + (won ? '' : ' sealed'))
       card.dataset.rarity = (won?.rarity ?? 'Common').toLowerCase()
       card.append(art(id, 'hideout-emblem'))
       const text = element('div')
-      text.append(element('b', '', won ? spec.title : 'Sealed card'))
-      text.append(element('small', '', won ? RARITY_LABELS[won.rarity] + ' · ' + spec.description : 'Not drawn yet'))
-      card.append(text)
+      const family = FIELD_CARDS.some((c) => c.id === id)
+        ? 'Environment'
+        : spec.kind === 'manual'
+          ? 'Manual'
+          : spec.kind === 'power'
+            ? 'Automatic'
+            : 'Passive'
+      text.append(
+        element(
+          'small',
+          'vault-grade',
+          family +
+            ' · ' +
+            (won
+              ? RARITY_LABELS[won.rarity] + ' · LV ' + (won.level ?? 1) + (won.mod ? ' · ' + won.mod.toUpperCase() : '')
+              : 'Sealed'),
+        ),
+      )
+      text.append(element('b', '', spec.title), element('small', '', spec.description))
+      if (won && lens) {
+        const actions = element('div', 'lens-actions')
+        for (const mode of ['level', 'prime', 'mend'] as const) {
+          const level = won.level ?? 1
+          const cost = mode === 'level' ? cardCost(level) : modCost
+          const done = mode === 'level' ? level >= 3 : won.mod === mode
+          const name =
+            mode === 'level' ? (done ? 'Max level' : 'Lv ' + (level + 1)) : mode === 'prime' ? 'Prime' : 'Mend'
+          const button = this.action(
+            'etch-' + id + '-' + mode,
+            name + (done ? (mode === 'level' ? '' : ' ✓') : ' · ' + cost.coins + 'c / ' + cost.essence + 'e'),
+            () => this.progression.etchCard(id, mode),
+            done || state.coins < cost.coins || state.resources.essence < cost.essence,
+            'Etching saved.',
+          )
+          button.title = done ? name : cost.coins + ' coins and ' + cost.essence + ' essence'
+          actions.append(button)
+        }
+        card.append(actions)
+      }
+      card.querySelector('.lens-actions') ? card.insertBefore(text, card.lastChild) : card.append(text)
       shelf.append(card)
     }
+    if (!lens)
+      vault.append(
+        this.action(
+          'vault-draw',
+          'Draw a card · ' + VAULT_COST + ' coins',
+          () => this.progression.drawCard(Math.random(), Math.random()),
+          state.coins < VAULT_COST,
+          'A card joined the expedition deck.',
+        ),
+      )
     vault.append(shelf)
-    vault.append(
-      this.action(
-        'vault-draw',
-        'Draw a card · ' + VAULT_COST + ' coins',
-        () => this.progression.drawCard(Math.random(), Math.random()),
-        state.coins < VAULT_COST,
-        'A card joined the expedition deck.',
-      ),
-    )
+    if (lens) {
+      const list = element('div', 'lens-bonds')
+      list.append(
+        element('h3', '', 'Fusion charts'),
+        element(
+          'p',
+          'hideout-muted',
+          'Pick both cards on the same expedition to trigger a fusion. Keep both original effects.',
+        ),
+      )
+      for (const bond of BONDS) {
+        const pair = element('div', 'lens-pair')
+        const names = [bond.a, bond.b].map((id) => VAULT.find((c) => c.id === id)!.title)
+        pair.append(art(bond.a, 'hideout-emblem'), art(bond.b, 'hideout-emblem'))
+        const desc = element('div')
+        desc.append(element('b', '', bond.name), element('small', '', names.join(' + ') + ' · ' + bond.effect))
+        pair.append(desc)
+        list.append(pair)
+      }
+      vault.append(list)
+    }
     return vault
   }
 
@@ -741,7 +827,11 @@ export class HideoutPanel {
       const head = element('div')
       head.innerHTML = lootIcon(id) + '<strong>' + name + '</strong><b>' + ((mask & 1) + (mask >> 1)) + ' / 2</b>'
       panel.append(head)
-      if ((id === 'nova' || id === 'rift') && !state.research.some((x) => x.id === id))
+      if (
+        (id === 'nova' || id === 'rift') &&
+        !state.research.some((x) => x.id === id) &&
+        !state.vault.some((x) => x.id === id)
+      )
         panel.append(
           element('p', 'hideout-muted', 'Decode the card in the Signal Archive to draw it on an expedition.'),
         )
@@ -803,8 +893,8 @@ export class HideoutPanel {
         'p',
         'hideout-muted',
         hero.level >= artifactGate
-          ? 'One key opens a chest. Each contains coins, salvage and one artifact. Fuse three equal chests to improve the grade.'
-          : 'Open now for coins and salvage, or save your chest until profile level 4 for an artifact too.',
+          ? 'Every chest holds a card of its grade, coins, salvage and an artifact. Fuse three equal chests to improve the grade. Epic and higher favour missing cards.'
+          : 'Open for a permanent level-up card, coins and salvage. At profile level 4 you also get an artifact. Epic and higher guarantee a missing card while any remain.',
       ),
     )
     if (!box.chests.some(Boolean))
@@ -829,7 +919,7 @@ export class HideoutPanel {
         this.action(
           'open-chest-' + i,
           'Open · 1 key',
-          () => game.openChest(i, Math.random()),
+          () => game.openChest(i, Math.random(), Math.random()),
           box.keys < 1,
           'Seal broken.',
         ),
@@ -1034,7 +1124,6 @@ export class HideoutPanel {
           ),
         )
       view.prepend(archive)
-      view.prepend(this.vault())
     }
 
     const board = this.progression.buildInfo('questboard').completed

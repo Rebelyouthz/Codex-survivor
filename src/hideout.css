@@ -425,3 +425,27 @@
 #camp[data-station='stash'] { --interior: url('/art/interiors/stash.webp'); --interior-focus: 50% 55%; --seal: #c97a5a66; }
 #camp[data-station='hatchery'] { --interior: url('/art/interiors/hatchery.webp'); --interior-focus: 45% 55%; --seal: #a8e07a66; }
 #camp[data-station='ripperdoc'] { --interior: url('/art/interiors/ripperdoc.webp'); --interior-focus: 40% 50%; --seal: #7ff3e466; }
+#camp[data-station='observatory'] { --interior: url('/art/interiors/observatory.webp'); --interior-focus: 53% 37%; --seal: #95bbff88; }
+.lens-window {
+  position:relative;
+  display:flex;
+  align-items:end;
+  min-height:clamp(92px,22dvh,210px);
+  margin: -4px 0 12px;
+  padding:12px;
+  background:linear-gradient(transparent 45%,#050b19ed),url('/art/interiors/observatory.webp') left 87% / 132% auto;
+  border:1px solid #deb77899;
+  box-shadow:inset 0 0 22px #07111f;
+  color:#ffe3a3;
+  font:700 12px/1.45 var(--display);
+  letter-spacing:.08em;
+}
+.lens-actions {grid-column:1/-1; display:flex; flex-wrap:wrap; gap:5px}
+.lens-actions button {flex:1 1 98px; min-height:42px; white-space:normal; padding:6px; font-size:12px}
+.vault-card .vault-grade {text-transform:uppercase; color:var(--tone);font-size:10px;letter-spacing:.08em}
+.vault-card.sealed {--tone:#b4bdce}
+.vault-card.sealed .hideout-emblem {filter:brightness(.7)}
+.lens-pair {display:grid;grid-template-columns:34px 34px 1fr; gap:6px;align-items:center; padding:10px 0; border-top:1px solid #f6c78433}
+.lens-pair b {display:block;color:#ffdd99}
+.lens-pair .hideout-emblem {width:34px; height:34px}
+.card-vault .vault-shelf {grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); margin-top:12px}

@@ -39,6 +39,13 @@ export function lightGuns(renderer: THREE.WebGLRenderer) {
   lit = true
   const generator = new THREE.PMREMGenerator(renderer)
   const room = new RoomEnvironment()
+  // Keep cool skylight and warm side highlights distinct even on a tiny
+  // polished barrel. The reflection map is baked just once for all guns.
+  for (const light of room.children)
+    if (light instanceof THREE.Mesh && light.material instanceof THREE.MeshBasicMaterial)
+      light.material.color.multiply(
+        new THREE.Color(light.position.y > 16 ? 0xd4eaff : light.position.x < 0 ? 0xffdda8 : 0xa3e9ff),
+      )
   const texture = generator.fromScene(room, 0.04).texture
   for (const material of Object.values(GUN_MATERIALS))
     if (material instanceof THREE.MeshStandardMaterial) {
@@ -62,7 +69,8 @@ class Kit {
     this.matrix.compose(new THREE.Vector3(x, y, z), this.rotation, new THREE.Vector3(1, 1, 1))
     const copy = geometry.index ? geometry.toNonIndexed() : geometry.clone()
     // Merged parts must share one attribute layout.
-    for (const name of Object.keys(copy.attributes)) if (name !== 'position' && name !== 'normal') copy.deleteAttribute(name)
+    for (const name of Object.keys(copy.attributes))
+      if (name !== 'position' && name !== 'normal') copy.deleteAttribute(name)
     copy.applyMatrix4(this.matrix)
     const list = this.parts.get(material) ?? []
     list.push(copy)
@@ -70,7 +78,19 @@ class Kit {
     return this
   }
 
-  box(material: Material, w: number, h: number, d: number, x: number, y: number, z: number, r = 0.008, rx = 0, ry = 0, rz = 0) {
+  box(
+    material: Material,
+    w: number,
+    h: number,
+    d: number,
+    x: number,
+    y: number,
+    z: number,
+    r = 0.008,
+    rx = 0,
+    ry = 0,
+    rz = 0,
+  ) {
     return this.add(rounded(w, h, d, r), material, x, y, z, rx, ry, rz)
   }
 
@@ -146,7 +166,8 @@ function seam(kit: Kit, color: Material, y: number, from: number, to: number, x 
 }
 function rail(kit: Kit, y: number, from: number, to: number, width = 0.04) {
   kit.box('dark', width, 0.012, to - from, 0, y, (from + to) / 2, 0.003)
-  for (let z = from + 0.012; z < to - 0.008; z += 0.024) kit.box('dark', width + 0.012, 0.01, 0.01, 0, y + 0.009, z, 0.002)
+  for (let z = from + 0.012; z < to - 0.008; z += 0.024)
+    kit.box('dark', width + 0.012, 0.01, 0.01, 0, y + 0.009, z, 0.002)
 }
 function muzzleCrown(kit: Kit, radius: number, z: number) {
   kit.tube('bright', radius, 0.024, 0, BORE, z - 0.012, 16)
@@ -215,7 +236,8 @@ export function buildGun(id: GunId, length: number, width: number) {
       action.box('bright', 0.02, 0.022, 0.05, 0.05, 0.11, 0.12, 0.004)
       action.box('dark', 0.006, 0.03, 0.07, 0.045, 0.1, 0.16, 0.002)
       mag.box('dark', 0.05, 0.2, 0.06, 0, -0.06, 0.17, 0.006, 0.08)
-      for (let i = 0; i < 4; i++) mag.box('metal', 0.054, 0.006, 0.064, 0, -0.01 - i * 0.04, 0.17 + i * 0.003, 0.002, 0.08)
+      for (let i = 0; i < 4; i++)
+        mag.box('metal', 0.054, 0.006, 0.064, 0, -0.01 - i * 0.04, 0.17 + i * 0.003, 0.002, 0.08)
       mag.box('brass', 0.04, 0.012, 0.04, 0, 0.04, 0.17, 0.004)
       break
     }
@@ -273,7 +295,8 @@ export function buildGun(id: GunId, length: number, width: number) {
       ])
       // Pump fore-end, with grip grooves.
       action.box('wood', 0.085, 0.07, 0.24, 0, BORE - 0.055, L * 0.62, 0.02)
-      for (let i = 0; i < 6; i++) action.box('dark', 0.089, 0.072, 0.008, 0, BORE - 0.055, L * 0.62 - 0.09 + i * 0.036, 0.003)
+      for (let i = 0; i < 6; i++)
+        action.box('dark', 0.089, 0.072, 0.008, 0, BORE - 0.055, L * 0.62 - 0.09 + i * 0.036, 0.003)
       mag.box('brass', 0.024, 0.024, 0.06, 0.05, 0.1, 0.12, 0.006)
       break
     }
@@ -289,7 +312,8 @@ export function buildGun(id: GunId, length: number, width: number) {
       body.box('dark', 0.02, 0.05, 0.03, 0, 0.21, 0.04, 0.004)
       body.box('dark', 0.02, 0.05, 0.03, 0, 0.21, 0.26, 0.004)
       body.box('metal', 0.022, 0.02, 0.26, 0, 0.24, 0.15, 0.006)
-      for (const side of [-1, 1]) body.box('dark', 0.012, 0.012, 0.2, side * 0.035, -0.01, L - 0.17, 0.004, -0.6, side * 0.25)
+      for (const side of [-1, 1])
+        body.box('dark', 0.012, 0.012, 0.2, side * 0.035, -0.01, L - 0.17, 0.004, -0.6, side * 0.25)
       body.box('polymer', 0.08, 0.12, 0.26, 0, 0.05, -0.19, 0.02)
       seam(body, 'glow', 0.12, 0.0, 0.38, 0.052, 0.003, 0.01)
       seam(body, 'glow', 0.12, 0.0, 0.38, -0.052, 0.003, 0.01)
@@ -403,7 +427,8 @@ export function modPart(kind: 'sight' | 'barrel' | 'muzzle' | 'magazine', length
       // A ported compensator with a glowing crown.
       kit.box('dark', 0.07, 0.07, 0.2, 0, BORE, L + 0.1, 0.014)
       for (let i = 0; i < 3; i++) kit.box('ember', 0.04, 0.012, 0.022, 0, BORE + 0.033, L + 0.05 + i * 0.045, 0.004)
-      for (const side of [-1, 1]) for (let i = 0; i < 2; i++) kit.box('dark', 0.012, 0.03, 0.02, side * 0.036, BORE, L + 0.07 + i * 0.06, 0.004)
+      for (const side of [-1, 1])
+        for (let i = 0; i < 2; i++) kit.box('dark', 0.012, 0.03, 0.02, side * 0.036, BORE, L + 0.07 + i * 0.06, 0.004)
       kit.tube('brass', 0.04, 0.02, 0, BORE, L + 0.01, 16)
       kit.tube('glow', 0.03, 0.006, 0, BORE, L + 0.2, 16)
       break
@@ -420,7 +445,8 @@ export function modPart(kind: 'sight' | 'barrel' | 'muzzle' | 'magazine', length
       const [by, bz] = at(length)
       kit.box('brass', small ? 0.074 : 0.084, 0.024, small ? 0.098 : 0.12, 0, by, bz, 0.006, rake)
       const [wy, wz] = at(length * 0.6)
-      for (const side of [-1, 1]) kit.box('glow', 0.004, length * 0.42, 0.02, side * (small ? 0.032 : 0.036), wy, wz, 0.002, rake)
+      for (const side of [-1, 1])
+        kit.box('glow', 0.004, length * 0.42, 0.02, side * (small ? 0.032 : 0.036), wy, wz, 0.002, rake)
       break
     }
   }

@@ -60,6 +60,13 @@ const SEALS: Record<Building, Seal> = {
       '<path d="M12 22 32 12l20 10v22L32 54 12 44z"/><path fill="#2a1a12" d="M32 32v22l-1 0V32zM12 22l20 10 20-10-1-.5L32 31 13 21.5z" opacity=".7"/>' +
       '<path fill="#2a1a12" d="M15 27l14 7v2l-14-7zM15 36l14 7v2l-14-7zM49 27l-14 7v2l14-7zM49 36l-14 7v2l14-7z" opacity=".45"/>',
   },
+  observatory: {
+    kicker: 'STAR LENS · CARD ETCHING',
+    color: '#87cbff',
+    glow: '#fce7ac',
+    emblem:
+      '<path d="M32 6l5 21 21 5-21 5-5 21-5-21-21-5 21-5z"/><ellipse cx="32" cy="32" rx="26" ry="12" transform="rotate(-38 32 32)" fill="none" stroke="#ffe0a2" stroke-width="3"/><circle cx="32" cy="32" r="4" fill="white"/>',
+  },
   hatchery: {
     kicker: 'HATCHERY · COMPANIONS',
     color: '#a8e07a',

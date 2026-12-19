@@ -1,3 +1,4 @@
+import { FIELD_CARDS } from './combat.ts'
 import { wardenHints } from './wardens.ts'
 import { Descent, descentDuration } from './descent.ts'
 import { artifactGate } from './coffer.ts'
@@ -840,7 +841,15 @@ function startRun(endless = false, short = false, perimeter = false): void {
     profileLevel: profile.hero.level,
     veteranControls: profile.veteranControls,
     oneHand: settings.oneHand && profile.stats.deaths > 0,
-    discoveries: [...profile.research, ...profile.vault],
+    discoveries: [
+      ...profile.vault.map((c) => {
+        const research = profile.research.find((r) => r.id === c.id)
+        return research && RARITIES.indexOf(research.rarity) > RARITIES.indexOf(c.rarity)
+          ? { ...c, rarity: research.rarity }
+          : c
+      }),
+      ...profile.research.filter((r) => !profile.vault.some((c) => c.id === r.id)),
+    ],
     skills: profile.hero.skills,
     reserveWeapon: profile.reserveWeapon ? weapons[profile.reserveWeapon] : undefined,
     tuning: profile.tuning,
@@ -1533,7 +1542,7 @@ function showCards(redrawn = false): void {
           : card.kind === 'weapon'
             ? 'Weapon Mod'
             : 'Passive'
-    rank.textContent = card.rarity + ' · ' + kind
+    rank.textContent = card.rarity + ' · ' + (FIELD_CARDS.some((c) => c.id === card.id) ? 'Environment' : kind)
     const name = document.createElement('strong')
     name.textContent = card.title
     const description = document.createElement('span')
@@ -2358,6 +2367,7 @@ function buildingRewards(site: Building): Reward[] {
     shop: 'Barter for building materials',
     questboard: 'Missions, the Card Vault and power mods',
     stash: 'Your equipment and backpack',
+    observatory: 'Card levels, etchings and fusions',
     hatchery: 'Companions and eggs',
     ripperdoc: 'Implants',
   }

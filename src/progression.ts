@@ -66,7 +66,8 @@ export type PetSpecies = (typeof PET_SPECIES)[number]
 export type PetAssignment = (typeof PET_ASSIGNMENTS)[number]
 type Supply = Partial<Record<Resource, number>>
 
-export type Building = 'hearth' | 'forge' | 'shop' | 'questboard' | 'stash' | 'hatchery' | 'ripperdoc' | 'home'
+export type Building =
+  'hearth' | 'forge' | 'shop' | 'questboard' | 'stash' | 'hatchery' | 'ripperdoc' | 'home' | 'observatory'
 type BuildingPhase = { label: string; cost: Supply }
 type BuildingSpec = { label: string; requires: Building[]; phases: BuildingPhase[] }
 
@@ -134,6 +135,16 @@ export const BUILDINGS: Record<Building, BuildingSpec> = {
       { label: 'Clear and fence the pen', cost: { wood: 5 } },
       { label: 'Build a thatched shelter', cost: { wood: 4, stone: 2 } },
       { label: 'Install the incubator', cost: { scrap: 4, essence: 2 } },
+    ],
+  },
+  observatory: {
+    label: 'Observatory',
+    requires: ['questboard', 'forge'],
+    phases: [
+      { label: 'Cut a circular foundation', cost: { stone: 8 } },
+      { label: 'Join the cedar ribs', cost: { wood: 9, scrap: 3 } },
+      { label: 'Rivet the copper dome', cost: { ore: 6, scrap: 4 } },
+      { label: 'Align the star lens', cost: { essence: 4, ore: 3 } },
     ],
   },
   ripperdoc: {
@@ -381,10 +392,39 @@ export const contracts = {
 export type Contract = keyof typeof contracts
 type Research = { id: 'rift' | 'nova'; rarity: Rarity }
 /** Level-up cards that can be won in the Card Vault. */
-export const VAULT_CARDS = ['executioner', 'frenzy', 'scavenger', 'second-wind'] as const
+export const VAULT_CARDS = [
+  'executioner',
+  'frenzy',
+  'scavenger',
+  'second-wind',
+  'suture',
+  'sun',
+  'storm',
+  'rift',
+  'nova',
+  'cinder-step',
+  'cold-front',
+  'lode',
+  'undertow',
+  'fault',
+] as const
 export type VaultCard = (typeof VAULT_CARDS)[number]
 export const VAULT_COST = 60
-type VaultEntry = { id: VaultCard; rarity: Rarity }
+export type Etching = 'prime' | 'mend'
+export type VaultEntry = { id: VaultCard; rarity: Rarity; level?: number; mod?: Etching }
+export const cardCost = (level: number) => ({ coins: 16 * level, essence: 2 * level })
+export const modCost = { coins: 24, essence: 3 }
+function grantCard(state: ProgressionState, id: VaultCard, rarity: Rarity) {
+  const owned = state.vault.find((c) => c.id === id)
+  if (!owned) state.vault.push({ id, rarity })
+  else if (owned.rarity === 'Mythical') {
+    if ((owned.level ?? 1) < 3) owned.level = (owned.level ?? 1) + 1
+    else addStock(state, { essence: 8 })
+  } else {
+    const grade = Math.max(RARITIES.indexOf(owned.rarity) + 1, RARITIES.indexOf(rarity))
+    owned.rarity = RARITIES[grade]!
+  }
+}
 
 /** Draw odds for a card's grade, common to mythical; the same table as the Signal Archive. */
 export function vaultRarity(roll: number): Rarity {
@@ -636,7 +676,11 @@ export function normalizeSave(raw: unknown): ProgressionState {
       const entry = list(saved.vault)
         .map(record)
         .find((r) => r.id === id)
-      return entry && isOneOf(RARITIES, entry.rarity) ? [{ id, rarity: entry.rarity }] : []
+      if (!entry || !isOneOf(RARITIES, entry.rarity)) return []
+      const card: VaultEntry = { id, rarity: entry.rarity }
+      if (count(entry.level, 3) > 1) card.level = count(entry.level, 3)
+      if (entry.mod === 'prime' || entry.mod === 'mend') card.mod = entry.mod
+      return [card]
     }),
     unlockedStage: count(saved.unlockedStage, 3) || 1,
     resources: keyed(RESOURCES, (resource) => count(resources[resource])),
@@ -948,17 +992,26 @@ export class Progression {
     return this.#change((state) => {
       state.coins -= VAULT_COST
       const id = VAULT_CARDS[Math.floor(pick * VAULT_CARDS.length)]!
-      const rarity = vaultRarity(roll)
-      const owned = state.vault.find((entry) => entry.id === id)
-      if (!owned) state.vault.push({ id, rarity })
-      else {
-        const grade = Math.max(RARITIES.indexOf(owned.rarity) + 1, RARITIES.indexOf(rarity))
-        owned.rarity = RARITIES[Math.min(RARITIES.length - 1, grade)]!
-      }
+      grantCard(state, id, vaultRarity(roll))
       return true
     })
   }
 
+  etchCard(id: VaultCard, action: Etching | 'level') {
+    if (!isComplete(this.#state, 'observatory') || !['level', 'prime', 'mend'].includes(action)) return false
+    return this.#change((state) => {
+      const card = state.vault.find((c) => c.id === id)
+      if (!card || card.mod === action) return false
+      const level = card.level ?? 1
+      if (action === 'level' && level >= 3) return false
+      const cost = action === 'level' ? cardCost(level) : modCost
+      if (state.coins < cost.coins || !pay(state, { essence: cost.essence })) return false
+      state.coins -= cost.coins
+      if (action === 'level') card.level = level + 1
+      else card.mod = action
+      return true
+    })
+  }
   findBlade() {
     if (this.#state.inventory.items.some((item) => item.kind === 'katana')) return false
     return this.#change((state) => {
@@ -988,10 +1041,11 @@ export class Progression {
       return true
     })
   }
-  openChest(grade: number, roll: number) {
+  openChest(grade: number, roll: number, cardRoll = roll) {
     if (
       !Number.isInteger(grade) ||
       !this.#state.coffer.chests[grade] ||
+      !(cardRoll >= 0 && cardRoll < 1) ||
       !this.#state.coffer.keys ||
       !(roll >= 0 && roll < 1) ||
       !isComplete(this.#state, 'hearth')
@@ -1000,6 +1054,10 @@ export class Progression {
     return this.#change((state) => {
       const box = state.coffer
       box.keys--
+      // Epic or higher chests protect against duplicates until the set is complete.
+      const missing = grade >= 3 ? VAULT_CARDS.filter((id) => !state.vault.some((c) => c.id === id)) : []
+      const pool = missing.length ? missing : VAULT_CARDS
+      grantCard(state, pool[Math.floor(cardRoll * pool.length)]!, grades[grade]!)
       box.chests[grade]--
       state.coins = count(state.coins + 3 + grade * 3)
       addStock(state, { scrap: grade + 1, essence: Math.floor(grade / 2), ore: grade > 2 ? 2 : 0 })

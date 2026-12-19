@@ -99,7 +99,7 @@ In campaign and Endless expeditions, listen for a shriek after 35 seconds. The S
 
 Complete all three Hearth phases, then walk to the fire and open **Coffer**. Claim one free delivery per UTC day. The seven visits need not be consecutive. The seventh gives a Legendary chest and the next starts a fresh route. Victories and first-time Endless milestones also award a sealed chest and a Ward Key. Spend one key to open any chest, or fuse three unopened chests of the same grade into one of the next grade.
 
-At profile level 4, every chest also contains one of ten artifacts. Your first level-4 reward includes a Rare chest. Before then, chests contain supplies only. Bind up to two artifacts for the next expedition. Each trades a stat for another. Two matching inscriptions add a bonus. Complete the Forge to temper artifacts at the Coffer using essence and scrap. Every four ranks you can ascend to the next grade, up to Mythical rank 24. A duplicate raises the existing rank or brings it up to the chest's grade, whichever is higher. A maxed duplicate becomes six essence.
+At profile level 4, every chest also contains one of ten artifacts. Your first level-4 reward includes a Rare chest. At every profile level you also get a permanent card of the chest’s grade and supplies. Bind up to two artifacts for the next expedition. Each trades a stat for another. Two matching inscriptions add a bonus. Complete the Forge to temper artifacts at the Coffer using essence and scrap. Every four ranks you can ascend to the next grade, up to Mythical rank 24. A duplicate raises the existing rank or brings it up to the chest's grade, whichever is higher. A maxed duplicate becomes six essence.
 
 ## The way down
 
@@ -116,3 +116,19 @@ The stone on the approach holds the Red Knot katana. On first recovery, inspect 
 A basic foe can survive a fresh blade's first clean strike. High gear and damage multipliers keep improving with diminishing returns. A blue glow on the Warden bar signals reactive armour. Hits beyond 4.5% of its health in a one-second burst do progressively less damage. The shell resets each second. Keep firing or use the moment to reposition.
 
 Watch the ammo panel for the draw, seat and lock stages of a reload, or the shell indicator on a shotgun.
+
+## The Observatory and the fourteen-card collection
+
+A chest always supplies one card, from Common to Mythical. Epic or higher guarantees a missing card until the collection is complete. A duplicate raises the grade at least one step, passing through Relic on the way to Mythical. Another Mythical copy increases the permanent level. A maxed duplicate returns eight essence. The Mission House has a separate **Card Vault** tab with a preview of every card and the draw odds.
+
+Build the Observatory southwest of the Hearth after completing the Forge and Mission House. The four phases require eight stone, nine wood, seven scrap, nine ore and four essence in total. Hold Use at its door for Sera’s star lens. Level 2 costs 16 coins and two essence. Level 3 costs 32 coins and four essence. Each added level gives one extra rank on the first pick in a run, up to rank 5. Rarity and level stack. Etch one mod for 24 coins and three essence. **Prime** adds three special charge every time you choose that card. **Mend** heals 12 HP instead. Replacing a mod costs the same.
+
+An unlocked card can appear in the hand when you gain a level. Solar Disc and Stormspire need a free manual slot. Gravity Well and North Star need a free automatic slot. The stronger grade from research or the Vault applies. Suture heals on a successful reload. Five environment cards add attacks when you dash, reload, hit scenery, level up or chain kills. Each evolves at rank 5.
+
+| Pick both in one run | Fusion | Added effect |
+| --- | --- | --- |
+| North Star and Cinder Step | Steam Veil | Freeze enemies where you finish a dash. |
+| Gravity Well and Magnetic Seam | Event Horizon | Impacts on cover pull enemies into a blast of fire. |
+| Suture and Cold Front | Blue Stitch | A successful reload also restores eight guard. |
+
+Both originals stay active. No cards are consumed.

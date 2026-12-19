@@ -76,7 +76,7 @@ export interface CombatOptions {
   unlockedManuals?: readonly WeaponId[]
   favorite?: WeaponId
   /** Cards decoded in the Signal Archive or won in the Card Vault, with the grade they were found at. */
-  discoveries?: readonly { id: string; rarity: string }[]
+  discoveries?: readonly { id: string; rarity: string; level?: number; mod?: 'prime' | 'mend' }[]
   bonuses?: Partial<Record<WeaponId, { damage: number; speed: number; magazine: number; precision: number }>>
   skills?: readonly string[]
   reach?: number
@@ -539,6 +539,39 @@ const EXTRAS: CardDefinition[] = [
  * Cards won in the Card Vault. Once drawn they join the level-up pool for
  * every expedition, starting at a higher rank the rarer the draw.
  */
+export const FIELD_CARDS = [
+  {
+    id: 'cinder-step',
+    title: 'Cinder Step',
+    description: 'Dashing ignites the ground you leave. +6 damage per rank. At rank 5, ignite your landing too.',
+  },
+  {
+    id: 'cold-front',
+    title: 'Cold Front',
+    description: 'Finish a reload to release a freezing ring. +0.3 m per rank. At rank 5 the ring doubles its damage.',
+  },
+  {
+    id: 'lode',
+    title: 'Magnetic Seam',
+    description: 'Hitting cover pulls foes into the impact every 0.8 s. +5 damage per rank. Evolve for a wider pull.',
+  },
+  {
+    id: 'undertow',
+    title: 'Undertow',
+    description: 'Each level wave draws a gravity well. +7 damage per rank. Evolve to freeze the centre.',
+  },
+  {
+    id: 'fault',
+    title: 'Fault Line',
+    description:
+      'Every eighth kill fractures the ground under Liv. +6 damage per rank. Evolve for a fracture every fifth kill.',
+  },
+] as const
+export const BONDS = [
+  { a: 'nova', b: 'cinder-step', name: 'Steam Veil', effect: 'Dash also freezes the landing.' },
+  { a: 'rift', b: 'lode', name: 'Event Horizon', effect: 'Cover pulls erupt in fire.' },
+  { a: 'suture', b: 'cold-front', name: 'Blue Stitch', effect: 'Reloading also restores 8 guard.' },
+] as const
 export const VAULT: readonly CardDefinition[] = [
   {
     id: 'executioner',
@@ -568,6 +601,16 @@ export const VAULT: readonly CardDefinition[] = [
     rarity: 'Legendary',
     kind: 'stat',
   },
+  {
+    id: 'suture',
+    title: 'Suture',
+    description: 'Each manual reload or empty magazine refill restores 1 HP per rank.',
+    rarity: 'Rare',
+    kind: 'stat',
+  },
+  ...MANUALS.filter((c) => c.id === 'sun' || c.id === 'storm'),
+  ...EXTRAS.filter((c) => c.kind === 'power'),
+  ...FIELD_CARDS.map((c) => ({ ...c, rarity: 'Rare' as const, kind: 'stat' as const })),
 ]
 
 /** Synergy cards: the skill tree unlocks them; they appear once both halves are in play. */
@@ -1030,6 +1073,8 @@ export class CombatSim {
   private readonly arcTargets = new Set<number>()
   private meteorImpact: { echo?: boolean; x: number; y: number; tick: number } | null = null
   private shockSource: { x: number; y: number } | null = null
+  private nextLode = 0
+  private nextFault = 0
   private nextShockTick = 0
   private shockCharge = 0
   private readonly baseElement: ElementId
@@ -1402,7 +1447,11 @@ export class CombatSim {
     if (this.status === 'surge') {
       this.tick++
       this.surgeTicks++
-      if (this.surgeTicks === 13) this.shockwave(5.4, 22 + this.level * 2)
+      if (this.surgeTicks === 13) {
+        this.shockwave(5.4, 22 + this.level * 2)
+        const n = this.cardLevel('undertow')
+        if (n) this.areaPower('rift', this.player.x, this.player.y, 5.6, 7 * n, n === 5 ? 'ice' : 'physical')
+      }
       if (this.surgeTicks > 13) {
         for (const e of this.activeEnemies) {
           e.x += e.knockX * STEP
@@ -1447,6 +1496,13 @@ export class CombatSim {
     // Finish cycling the final shot even if the player lifts the aim thumb.
     if (this.canReload && ((input.reload && !this.heldReload) || (!this.player.magazine && !this.attackTimer)))
       this.startReload()
+    // Resolve fractures outside the kill loop. A secondary kill cannot
+    // recursively trigger a fracture or invalidate the current target list.
+    const fault = this.cardLevel('fault')
+    if (combatActive && fault && this.kills - this.nextFault >= (fault === 5 ? 5 : 8)) {
+      this.nextFault = this.kills
+      this.areaPower('meteor', this.player.x, this.player.y, 2.7 + fault * 0.12, 12 + 6 * fault, 'physical')
+    }
     if (combatActive && !this.player.blocking) {
       this.markElite()
       if (input.special && !this.heldSpecial) {
@@ -1520,7 +1576,27 @@ export class CombatSim {
       const ranks = branch === 'focus' ? this.focusRanks : this.rapidRanks
       ranks[id] = (ranks[id] ?? 0) + 1
     }
+    const mod = this.discoveries.find((d) => d.id === id)?.mod
+    if (mod === 'prime') this.charge = Math.min(12, this.charge + 3)
+    if (mod === 'mend') this.player.health = Math.min(this.player.maxHealth, this.player.health + 12)
     this.cardLevels[id] = choice.nextLevel
+    if (id === 'fault' && this.nextFault === 0) this.nextFault = this.kills
+    for (const bond of BONDS)
+      if ((id === bond.a || id === bond.b) && !choice.level && this.cardLevel(bond.a) && this.cardLevel(bond.b))
+        this.emit(
+          'phase',
+          this.player.x,
+          this.player.y,
+          1,
+          1,
+          0,
+          0,
+          'enemy',
+          'electric',
+          'core',
+          undefined,
+          'Fusion · ' + bond.name + ' · ' + bond.effect,
+        )
     for (const powerId of SURVIVOR_POWERS) {
       if (powerId === id) this.activePowerLevels[powerId] = choice.nextLevel
     }
@@ -1693,7 +1769,16 @@ export class CombatSim {
     this.magazines[weapon] += amount
     this.reserves[weapon] -= amount
     this.syncWeapon()
-    if (amount > 0) this.emit('loaded', player.x, player.y, player.z, amount)
+    if (amount > 0) {
+      this.emit('loaded', player.x, player.y, player.z, amount)
+      const heal = this.cardLevel('suture'),
+        cold = this.cardLevel('cold-front')
+      if (heal) player.health = Math.min(player.maxHealth, player.health + heal)
+      if (cold) {
+        this.areaPower('nova', player.x, player.y, 2 + 0.3 * cold, (cold === 5 ? 2 : 1) * (9 + 4 * cold), 'ice')
+        if (heal) player.guard = Math.min(player.maxGuard, player.guard + 8)
+      }
+    }
   }
 
   private autoAim() {
@@ -1763,6 +1848,8 @@ export class CombatSim {
     )
     player.blocking = false
     this.attackTimer = Math.min(this.attackTimer, 0.075)
+    const cinder = this.cardLevel('cinder-step')
+    if (cinder) this.areaPower('meteor', player.x, player.y, 1.8 + cinder * 0.16, 8 + 6 * cinder, 'fire')
     if (this.skills.includes('wake')) this.shockwave(2.8, 12 * this.damageScale)
     this.emit('dash', player.x, player.y, 0, 1, x / magnitude, y / magnitude)
   }
@@ -1774,6 +1861,9 @@ export class CombatSim {
       player.y += this.dashVY * STEP
       this.dashTimer = Math.max(0, this.dashTimer - STEP)
       if (!this.dashTimer) {
+        const cinder = this.cardLevel('cinder-step')
+        if (cinder === 5) this.areaPower('meteor', player.x, player.y, 2.4, 38, 'fire')
+        if (cinder && this.cardLevel('nova')) this.areaPower('nova', player.x, player.y, 2.7, 18, 'ice')
         if (this.skills.includes('drawcut') && this.currentWeapon === 'katana') {
           const speed = Math.hypot(this.dashVX, this.dashVY) || 1
           const x = this.dashVX / speed,
@@ -2274,6 +2364,14 @@ export class CombatSim {
           sceneryPower * (this.skills.includes('forester') ? 2 : 1),
         )
         if (sceneryHit !== undefined && Number.isFinite(sceneryHit) && sceneryHit >= 0 && sceneryHit <= 1) {
+          const ore = this.cardLevel('lode')
+          if (ore && this.tick >= this.nextLode) {
+            this.nextLode = this.tick + 48
+            const px = projectile.x + dx * segment * sceneryHit,
+              py = projectile.y + dy * segment * sceneryHit
+            this.areaPower('rift', px, py, ore === 5 ? 4.6 : 3, 8 + 5 * ore, 'physical')
+            if (this.cardLevel('rift')) this.areaPower('meteor', px, py, 2.2, 22, 'fire')
+          }
           if (this.skills.includes('salvage') && this.tick >= this.salvageTick) {
             this.salvageTick = this.tick + 60
             this.player.guard = Math.min(this.player.maxGuard, this.player.guard + 4)
@@ -3872,12 +3970,23 @@ export class CombatSim {
     return SURVIVOR_POWERS.filter(has).length >= 3
   }
 
+  private bondReady(id: string) {
+    return !this.cardLevel(id)
+      ? BONDS.find((b) => (b.a === id ? this.cardLevel(b.b) : b.b === id && this.cardLevel(b.a)))
+      : undefined
+  }
   private drawCards(again = false) {
     const available = [
       ...CARDS,
       ...(this.profileRun ? BALLISTICS : []),
       ...EXTRAS.filter((c) => c.kind !== 'power' || this.discoveries.some((d) => d.id === c.id)),
-      ...VAULT.filter((c) => this.discoveries.some((d) => d.id === c.id)),
+      ...VAULT.filter(
+        (c) =>
+          c.kind !== 'manual' &&
+          c.kind !== 'power' &&
+          (c.id !== 'cinder-step' || this.canDash) &&
+          this.discoveries.some((d) => d.id === c.id),
+      ),
     ]
     const powerCount = SURVIVOR_POWERS.filter((id) => this.powerLevels[id] > 0).length
     const eligible = available.filter(
@@ -3886,11 +3995,17 @@ export class CombatSim {
     const manuals = MANUALS.filter((c) => {
       if (!this.loadout.includes(c.id) && this.loadout.length >= this.manualSlots) return false
       if (this.cardLevel(c.id) >= 5) return false
+      if (this.discoveries.some((d) => d.id === c.id)) return true
       if (!this.unlockedManuals) return c.id !== 'sun' && c.id !== 'storm'
       if (c.id === 'pistol') return this.loadout.includes(c.id) ? this.profileRun : this.loadout.length === 1
       return this.unlockedManuals.includes(c.id)
     })
-    const next = manuals.find((c) => !this.loadout.includes(c.id))
+    const recovered = manuals.filter((c) => !this.loadout.includes(c.id) && this.discoveries.some((d) => d.id === c.id))
+    const next =
+      manuals.find((c) => c.id === 'pistol' && !this.loadout.includes(c.id)) ??
+      (recovered.length
+        ? recovered[Math.floor(this.scatter() * recovered.length)]
+        : manuals.find((c) => !this.loadout.includes(c.id)))
     const powers = eligible.filter((c) => c.kind === 'power' && this.cardLevel(c.id) < 5)
     const passive = available.filter((c) => (c.kind === 'weapon' || c.kind === 'stat') && this.cardLevel(c.id) < 5)
     const pick = (pool: CardDefinition[]) => pool[Math.floor(this.random() * pool.length)]
@@ -3939,9 +4054,11 @@ export class CombatSim {
       const rank = discovery
         ? ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Relic', 'Mythical'].indexOf(discovery.rarity)
         : 0
-      const rarity =
-        level === 4 ? 'Mythical' : level === 3 ? 'Legendary' : ((discovery?.rarity as CardRarity) ?? def.rarity)
-      const nextLevel = Math.min(5, level + 1 + (level === 0 ? Math.floor(rank / 2) : 0))
+      const rarity = level === 3 && rank < 4 ? 'Legendary' : ((discovery?.rarity as CardRarity) ?? def.rarity)
+      const nextLevel = Math.min(
+        5,
+        level + 1 + (level === 0 ? Math.floor(rank / 2) + ((discovery?.level ?? 1) - 1) : 0),
+      )
       const evolve =
         nextLevel === 5
           ? 'Evolution · '
@@ -3952,12 +4069,14 @@ export class CombatSim {
             : ''
       this.cardChoices.push({
         ...def,
-        title: evolve + def.title,
+        title: (this.bondReady(def.id) ? 'Fusion · ' : evolve) + def.title,
         description:
-          level && def.kind === 'manual' ? '+26% damage, refills ammo, and equips the weapon.' : def.description,
+          (level && def.kind === 'manual' ? '+26% damage, refills ammo, and equips the weapon.' : def.description) +
+          (discovery?.mod === 'prime' ? ' +3 charge.' : discovery?.mod === 'mend' ? ' +12 HP.' : '') +
+          (this.bondReady(def.id) ? ' ' + this.bondReady(def.id)!.effect : ''),
         level,
         nextLevel,
-        rarity,
+        rarity: nextLevel === 5 ? 'Mythical' : rarity,
       })
     }
   }

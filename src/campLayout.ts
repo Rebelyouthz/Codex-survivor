@@ -7,7 +7,7 @@ import type { Building } from './progression.ts'
  */
 export type Plot = { x: number; z: number; width: number; depth: number; angle: number }
 
-const RING = 7.6
+const RING = 8.6
 function plot(degrees: number, width: number, depth: number, radius = RING): Plot {
   const angle = (degrees * Math.PI) / 180
   return { x: Math.sin(angle) * radius, z: -Math.cos(angle) * radius, width, depth, angle }
@@ -15,7 +15,8 @@ function plot(degrees: number, width: number, depth: number, radius = RING): Plo
 
 /** Footprints, clockwise from the south-west; the angle is measured from north. */
 export const PLOTS: Record<Exclude<Building, 'hearth'>, Plot> = {
-  hatchery: plot(-126, 3.7, 3.3),
+  observatory: plot(-158, 3.8, 3.8),
+  hatchery: plot(-122, 3.7, 3.3),
   shop: plot(-86, 4.0, 3.2),
   home: plot(-45, 3.9, 3.3),
   questboard: plot(0, 3.4, 3.0),
