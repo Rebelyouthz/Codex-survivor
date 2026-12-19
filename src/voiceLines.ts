@@ -27,3 +27,15 @@ export function voiceAsset(speaker: Speaker, line: string): string {
   for (let i = 0; i < line.length; i++) hash = Math.imul(hash ^ line.charCodeAt(i), 16777619)
   return `${speaker.toLowerCase()}-${(hash >>> 0).toString(36)}`
 }
+
+export const lensVoices: Record<string, string> = {
+  'cinder-step': 'Cinder Step. Dash to ignite the ground.',
+  'cold-front': 'Cold Front. Reload to freeze nearby enemies.',
+  lode: 'Magnetic Seam. Hit cover to pull enemies in.',
+  undertow: 'Undertow. Level up to form a gravity well.',
+  fault: 'Fault Line. Chain kills to rupture the ground.',
+  suture: 'Suture. Reload to heal.',
+  'Steam Veil': 'Steam Veil. Freeze enemies where you land.',
+  'Event Horizon': 'Event Horizon. Pull enemies into a blast.',
+  'Blue Stitch': 'Blue Stitch. Reload to restore guard.',
+}

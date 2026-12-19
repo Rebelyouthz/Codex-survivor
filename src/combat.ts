@@ -297,6 +297,7 @@ export interface CombatObjective {
   complete: boolean
 }
 export interface CardChoice {
+  fusion?: string
   id: string
   title: string
   description: string
@@ -1581,22 +1582,6 @@ export class CombatSim {
     if (mod === 'mend') this.player.health = Math.min(this.player.maxHealth, this.player.health + 12)
     this.cardLevels[id] = choice.nextLevel
     if (id === 'fault' && this.nextFault === 0) this.nextFault = this.kills
-    for (const bond of BONDS)
-      if ((id === bond.a || id === bond.b) && !choice.level && this.cardLevel(bond.a) && this.cardLevel(bond.b))
-        this.emit(
-          'phase',
-          this.player.x,
-          this.player.y,
-          1,
-          1,
-          0,
-          0,
-          'enemy',
-          'electric',
-          'core',
-          undefined,
-          'Fusion · ' + bond.name + ' · ' + bond.effect,
-        )
     for (const powerId of SURVIVOR_POWERS) {
       if (powerId === id) this.activePowerLevels[powerId] = choice.nextLevel
     }
@@ -4067,13 +4052,15 @@ export class CombatSim {
               ? 'Vault · '
               : 'Research · '
             : ''
+      const fusion = this.bondReady(def.id)
       this.cardChoices.push({
         ...def,
-        title: (this.bondReady(def.id) ? 'Fusion · ' : evolve) + def.title,
+        fusion: fusion?.name,
+        title: (fusion ? 'Fusion · ' : evolve) + def.title,
         description:
           (level && def.kind === 'manual' ? '+26% damage, refills ammo, and equips the weapon.' : def.description) +
           (discovery?.mod === 'prime' ? ' +3 charge.' : discovery?.mod === 'mend' ? ' +12 HP.' : '') +
-          (this.bondReady(def.id) ? ' ' + this.bondReady(def.id)!.effect : ''),
+          (fusion ? ' ' + fusion.effect : ''),
         level,
         nextLevel,
         rarity: nextLevel === 5 ? 'Mythical' : rarity,

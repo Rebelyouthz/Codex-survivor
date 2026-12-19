@@ -1,3 +1,6 @@
+import { lensVoices, voiceAsset } from '../src/voiceLines.ts'
+import { audioClips } from '../src/audioIndex.ts'
+import { scenes } from '../src/story.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Progression, VAULT_CARDS } from '../src/progression.ts'
@@ -99,4 +102,21 @@ test('Cinder Step burns on departure and its North Star fusion freezes the landi
     if (sim.events.some((e) => e.powerId === 'nova' && e.x > 2)) landed = true
   }
   assert.ok(landed)
+})
+
+test('the second half of a fusion advertises the effect and calls an installed voice', () => {
+  const sim = new CombatSim({
+    expedition: true,
+    profileLevel: 4,
+    skills: ['relay'],
+    discoveries: [{ id: 'nova', rarity: 'Common' }],
+  })
+  sim.cardLevels['cinder-step'] = 1
+  for (let i = 0; i < 100 && !sim.cardChoices.some((c) => c.id === 'nova'); i++) sim['drawCards']()
+  const nova = sim.cardChoices.find((c) => c.id === 'nova')!
+  assert.equal(nova.fusion, 'Steam Veil')
+  assert.match(nova.description, /landing/)
+  assert.ok(audioClips.includes(voiceAsset('Narrator', lensVoices[nova.fusion])))
+  for (const line of Object.values(lensVoices)) assert.ok(audioClips.includes(voiceAsset('Narrator', line)))
+  for (const [speaker, line] of scenes.observatory.lines) assert.ok(audioClips.includes(voiceAsset(speaker, line)))
 })

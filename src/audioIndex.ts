@@ -1,5 +1,15 @@
 // ElevenLabs clips bundled with this release.
 export const audioClips: readonly string[] = [
+  'sera-tvt5l1',
+  'narrator-ru8mv1',
+  'narrator-x9unxs',
+  'narrator-dmzk5a',
+  'narrator-1ny8ks2',
+  'narrator-1ibrhtt',
+  'narrator-1cnk7kl',
+  'narrator-14tnr9h',
+  'narrator-ckwe1m',
+  'narrator-11rrd5h',
   'skinwalker_claw_01',
   'skinwalker_shriek_01',
   'skinwalker_death_01',

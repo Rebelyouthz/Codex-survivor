@@ -10,7 +10,14 @@ import { CAPSULE, SPAWN, keepOut } from './campLayout.ts'
 import { stationKicker, stationLogo } from './stationArt.ts'
 import { buildLabel, moveTo, newerBuild } from './update.ts'
 import { lightGuns } from './gunModels.ts'
-import { narration, merchantGreeting, seraLetterPreface, seraLetterAlternate, inezLetterPreface } from './voiceLines.ts'
+import {
+  lensVoices,
+  narration,
+  merchantGreeting,
+  seraLetterPreface,
+  seraLetterAlternate,
+  inezLetterPreface,
+} from './voiceLines.ts'
 import { letters } from './letters.ts'
 import { cardMetric, sealCard, gatherFlight } from './presentation.ts'
 import { Inspection } from './inspect.ts'
@@ -1925,10 +1932,15 @@ document.addEventListener('click', async (event) => {
     audio.reward()
     const power = powerNames[target.dataset.card as SurvivorPowerId]
     closeModal()
-    if (spokenCard) narrator.say(choice ? fieldLines[choice] : spokenCard.description)
+    if (spokenCard) {
+      narrator.say(
+        choice ? fieldLines[choice] : (lensVoices[spokenCard.fusion ?? spokenCard.id] ?? spokenCard.description),
+      )
+    }
     if (sim.loadout.includes(target.dataset.card as WeaponId))
       toast(weaponNames[sim.currentWeapon] + ' · ' + SPECIALS[sim.currentWeapon].join(' / '))
-    if (power)
+    if (spokenCard?.fusion) toast('Fusion · ' + spokenCard.fusion)
+    else if (power)
       toast(
         sim.synergy
           ? 'Synergy · Water conducts lightning. More frequent strikes!'

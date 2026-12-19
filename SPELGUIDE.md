@@ -132,3 +132,5 @@ An unlocked card can appear in the hand when you gain a level. Solar Disc and St
 | Suture and Cold Front | Blue Stitch | A successful reload also restores eight guard. |
 
 Both originals stay active. No cards are consumed.
+
+Sera tells you why she built the star lens when the Observatory opens. The narrator calls out each new field effect and names a fusion when you pick its second half. Toggle the narrator in Settings.
