@@ -110,6 +110,8 @@ export class BladeTrail {
       depthWrite: false,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
+      // Additive and order independent: one pass, not Three's back-then-front pair.
+      forceSinglePass: true,
     }),
   )
 

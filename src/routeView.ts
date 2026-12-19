@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { CAMP_RADIUS, FIELD_RADIUS } from './combat.ts'
+import { CAMP_RADIUS, CLEAR_RADIUS, FIELD_RADIUS } from './combat.ts'
 
 export type GroundPoint = { x: number; y: number }
 export const TRAIL = {
@@ -401,6 +401,8 @@ function trader() {
 export class CampView extends THREE.Group {
   private readonly keeper = trader()
   private readonly ward = ring(CAMP_RADIUS, 0.065, 0xffbe66, 0.78)
+  // A faint outer line marks the clear ground wardens will not cross.
+  private readonly clearing = ring(CLEAR_RADIUS, 0.05, 0xffbe66, 0.3)
   private readonly marker = ring(1.47, 0.038, 0xffdd85)
 
   constructor(random: () => number) {
@@ -430,6 +432,14 @@ export class CampView extends THREE.Group {
         p.add('lamp', 0xffc270, x, 0.094, z, 0.044, 0.014, i % 3 ? 0.19 : 0.36, a)
       }
     }
+    // Small ward stones along the clear ground's edge, each with a low glow.
+    for (let i = 0; i < 28; i++) {
+      const a = gate + ((i + 0.5) * tau) / 28
+      const x = Math.sin(a) * CLEAR_RADIUS
+      const z = Math.cos(a) * CLEAR_RADIUS
+      p.add('rock', 0x7d735f, x, 0.06, z, 0.34, 0.22, 0.3, a)
+      p.add('lamp', 0xffc270, x, 0.24, z, 0.1, 0.07, 0.1, a)
+    }
     for (let i = 0; i < 200; i++) {
       const a = (i * tau) / 200
       const radius = FIELD_RADIUS + 0.4 + random() * 0.61
@@ -448,12 +458,14 @@ export class CampView extends THREE.Group {
     }
     this.ward.name = 'camp-boundary'
     this.ward.position.y = 0.045
+    this.clearing.name = 'clear-ground'
+    this.clearing.position.y = 0.04
     this.marker.position.y = 0.086
     const tent = new THREE.Group()
     tent.position.set(TRADE_POST.x, 0, TRADE_POST.y)
     tent.rotation.y = 0.39
     tent.add(marketStall(), this.keeper, this.marker)
-    this.add(tent, p.build('camp-lanterns'), this.ward)
+    this.add(tent, p.build('camp-lanterns'), this.ward, this.clearing)
   }
 
   animate(seconds: number, hero?: GroundPoint) {

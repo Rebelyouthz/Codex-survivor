@@ -143,7 +143,9 @@ export class GroundWindow {
     this.floor = ground
   }
   register(...meshes: THREE.InstancedMesh[]) {
-    this.banks = meshes.map(vegetationBank)
+    this.banks.push(...meshes.map(vegetationBank))
+    // Trim the new layers on the next fit even if the camera has not moved.
+    this.left = Infinity
   }
   fit(camera: THREE.PerspectiveCamera) {
     let x0 = Infinity,

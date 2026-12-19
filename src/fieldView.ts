@@ -17,8 +17,18 @@ function batch(geometry: THREE.BufferGeometry, lit = true) {
   mesh.receiveShadow = lit
   mesh.frustumCulled = false
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+  // Colour exists from the first frame so the shadow pass never sees the
+  // batch change shader layout.
+  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(320 * 3).fill(1), 3).setUsage(
+    THREE.DynamicDrawUsage,
+  )
   return mesh
 }
+
+const LEAF_TINTS = [0x234936, 0x326147, 0x477854, 0x5c9361]
+
+/** Last values written to a label, so unchanged frames touch no DOM. */
+type Tag = { el: HTMLElement; hidden: boolean; x: number; y: number; near: boolean; built: boolean }
 
 export class FieldView {
   private trunk = batch(new THREE.CylinderGeometry(0.13, 0.21, 1, 7))
@@ -32,7 +42,10 @@ export class FieldView {
   private color = new THREE.Color()
   private point = new THREE.Vector3()
   private root = new THREE.Group()
-  private labels = new Map<FieldNode, HTMLElement>()
+  private nodes: FieldNode[] = []
+  private tags: Tag[] = []
+  private width = 0
+  private height = 0
   private fallen = new Set<FieldNode>()
   private field?: FieldWork
   private layer: HTMLElement
@@ -45,13 +58,22 @@ export class FieldView {
     this.root.add(...this.parts)
     scene.add(this.root)
     this.layer = layer
+    // Reading clientWidth every frame forces a synchronous layout whenever the
+    // HUD has just changed. Measure only when the layer actually resizes.
+    const measure = () => {
+      this.width = layer.clientWidth
+      this.height = layer.clientHeight
+    }
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(measure).observe(layer)
+    addEventListener('resize', measure)
   }
   bind(field?: FieldWork) {
     this.field = field
     this.fallen.clear()
     this.root.visible = !!field
     this.layer.replaceChildren()
-    this.labels.clear()
+    this.nodes = []
+    this.tags = []
     if (!field) return
     for (const n of field.nodes) {
       const label = document.createElement('span')
@@ -59,8 +81,10 @@ export class FieldView {
       label.className = resource ? 'field-tag resource-tag' : 'field-tag'
       if (resource) label.innerHTML = lootIcon(n.kind) + '<b>' + deposits[n.kind].label + '</b>'
       else label.textContent = BUILDINGS[n.kind as Building].label
+      label.hidden = true
       this.layer.append(label)
-      this.labels.set(n, label)
+      this.nodes.push(n)
+      this.tags.push({ el: label, hidden: true, x: NaN, y: NaN, near: false, built: false })
     }
   }
   private draw(
@@ -96,45 +120,55 @@ export class FieldView {
     if (!f) return
     for (const m of this.parts) m.count = 0
     this.hero.set(p.x, p.y)
-    const width = this.layer.clientWidth || innerWidth,
-      height = this.layer.clientHeight || innerHeight
+    if (!this.width) {
+      this.width = this.layer.clientWidth
+      this.height = this.layer.clientHeight
+    }
+    const width = this.width || innerWidth,
+      height = this.height || innerHeight
     const short = height < 540
     const pad = short ? 145 : Math.min(height * 0.32, 218)
     const markers = this.markers
     markers.length = 0
     const nearest = f.nearest(p)
-    for (const [n, label] of this.labels) {
+    for (let index = 0; index < this.nodes.length; index++) {
+      const n = this.nodes[index]
+      const tag = this.tags[index]
       const { x, y, kind } = n
       const d = Math.hypot(x - p.x, y - p.y)
       const resource = isResource(n)
       const selected = n === nearest
       const depleted = resource && n.cooldown > 0
       const completed = !resource && stock.buildInfo(kind as Building).completed
-      label.hidden = selected || depleted || d > (resource ? (f.camp ? 6.6 : 4) : 10)
-      if (!label.hidden) {
+      let hidden = selected || depleted || d > (resource ? (f.camp ? 6.6 : 4) : 10)
+      if (!hidden) {
         this.point.set(x, resource ? (kind === 'wood' ? 3.55 : 1.55) : 0.55, y).project(camera)
         const tagX = ((1 + this.point.x) * width) / 2,
           tagY = ((1 - this.point.y) * height) / 2
         // A label belongs to the world, so drop it before it crosses a
         // thumb, the objective rail, another marker or the player's reticle.
         const side = Math.min(tagX, width - tagX)
-        label.hidden =
+        hidden =
           side < (resource ? 24 : 62) ||
           tagY < (short ? 114 : 173) ||
           tagY > height - (short && side < 196 ? 188 : pad) ||
           (Math.abs(tagX - width / 2) < 70 && Math.abs(tagY - height / 2) < 57)
-        for (let i = 0; !label.hidden && i < markers.length; i += 2)
-          if (Math.abs(markers[i] - tagX) < 108 && Math.abs(markers[i + 1] - tagY) < 34) label.hidden = true
-        if (!label.hidden) markers.push(tagX, tagY)
-        label.style.transform =
-          'translate(' +
-          Math.round(((1 + this.point.x) * width) / 2) +
-          'px,' +
-          Math.round(((1 - this.point.y) * height) / 2) +
-          'px) translate(-50%,-100%)'
-        label.classList.toggle('near', selected)
-        label.classList.toggle('built', completed)
+        for (let i = 0; !hidden && i < markers.length; i += 2)
+          if (Math.abs(markers[i] - tagX) < 108 && Math.abs(markers[i + 1] - tagY) < 34) hidden = true
+        if (!hidden) {
+          markers.push(tagX, tagY)
+          const px = Math.round(tagX),
+            py = Math.round(tagY)
+          if (px !== tag.x || py !== tag.y) {
+            tag.x = px
+            tag.y = py
+            tag.el.style.transform = 'translate(' + px + 'px,' + py + 'px) translate(-50%,-100%)'
+          }
+          if (tag.near !== selected) tag.el.classList.toggle('near', (tag.near = selected))
+          if (tag.built !== completed) tag.el.classList.toggle('built', (tag.built = completed))
+        }
       }
+      if (tag.hidden !== hidden) tag.el.hidden = tag.hidden = hidden
       const c = resource ? deposits[n.kind].color : completed ? 0x87f4c8 : 0xffcb76
       if (!depleted) {
         const radius = (selected ? 1.12 : 0.9) + 0.035 * Math.sin(time * 3 + n.x)
@@ -191,7 +225,7 @@ export class FieldView {
             w,
             1.68 * scale,
             w,
-            [0x234936, 0x326147, 0x477854, 0x5c9361][i],
+            LEAF_TINTS[i],
             i * 0.74,
             0,
             true,
@@ -279,9 +313,17 @@ export class FieldView {
         )
       }
     }
+    // Upload only the instances drawn this frame, not the whole 320-slot buffer.
     for (const m of this.parts) {
+      if (!m.count) continue
+      m.instanceMatrix.clearUpdateRanges()
+      m.instanceMatrix.addUpdateRange(0, m.count * 16)
       m.instanceMatrix.needsUpdate = true
-      if (m.instanceColor) m.instanceColor.needsUpdate = true
+      if (m.instanceColor) {
+        m.instanceColor.clearUpdateRanges()
+        m.instanceColor.addUpdateRange(0, m.count * 3)
+        m.instanceColor.needsUpdate = true
+      }
     }
   }
 }

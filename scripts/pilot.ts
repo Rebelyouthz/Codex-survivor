@@ -1,0 +1,101 @@
+// Scripted pilots for balance reports. They read the same state a player
+// sees and press the same inputs; they never edit HP, kills or objectives.
+//
+// expert: perfect aim, straight lines, dashes through every rift, picks powers.
+// casual: late and noisy aim, weaves while travelling, misses half the dashes,
+//         rarely spends specials and picks cards at random.
+// Both go to the active objective and hunt the nearest foe while a seal holds.
+
+import type { CombatSim } from '../src/combat.ts'
+
+export function rng(seed: number) {
+  let s = seed >>> 0
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0
+    let t = Math.imul(s ^ (s >>> 15), 1 | s)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+export type Pilot = 'expert' | 'casual'
+
+/** Returns a function that plays one simulation tick for the given pilot. */
+export function pilotStep(s: CombatSim, seed: number, pilot: Pilot, profile: { starter?: string } = {}) {
+  const random = rng(seed * 7919 + s.stage)
+  const casual = pilot === 'casual'
+  let aimX = 0,
+    aimY = 1,
+    weave = 0
+  return (i: number) => {
+    if (s.status === 'cards') {
+      const choice = casual
+        ? s.cardChoices[Math.floor(random() * s.cardChoices.length)]
+        : (s.cardChoices.find((c) => c.kind === 'power') ?? s.cardChoices[0])
+      s.chooseCard(choice.id)
+    }
+    const p = s.player,
+      o = s.activeObjective
+    let nearest = Infinity,
+      ex = 0,
+      ey = 1,
+      crowd = 0
+    for (const e of s.enemies) {
+      if (!e.active) continue
+      const x = e.x - p.x,
+        y = e.y - p.y,
+        d = x * x + y * y
+      if (d < 9) crowd++
+      if (d < nearest) {
+        nearest = d
+        ex = x
+        ey = y
+      }
+    }
+    if (!casual || i % 12 === 0) {
+      const a = Math.atan2(ey, ex) + (casual ? (random() - 0.5) * 0.55 : 0)
+      aimX = Math.cos(a)
+      aimY = Math.sin(a)
+    }
+    // A sealed passage, or the seal on the boss, means: go and fight.
+    const hunt = !o || s.sealRemaining(o) > 0
+    let dx = o ? o.x - p.x : 9 * Math.sin(i / 90) - p.x,
+      dy = o ? o.y - p.y : 9 * Math.cos(i / 90) - p.y
+    if (hunt && nearest < Infinity) {
+      const reach = Math.sqrt(nearest)
+      // Fight at the range the weapon in hand is built for.
+      const keep = p.weapon === 'katana' ? 1.1 : p.weapon === 'shotgun' ? 2.2 : 4.5
+      const toward = reach > keep ? 1 : reach < keep * 0.6 ? -1 : 0
+      dx = (ex / reach) * toward * 3
+      dy = (ey / reach) * toward * 3
+    }
+    const d = Math.hypot(dx, dy)
+    let mx = d > 0.7 ? dx / d : 0,
+      my = d > 0.7 ? dy / d : 0
+    if (casual) {
+      weave += 0.035
+      const side = Math.sin(weave) * 0.85
+      const turned = mx - my * side
+      my = my + mx * side
+      mx = turned
+      // Hold ground and fight when surrounded.
+      if (crowd >= 4 && d > 2) mx = my = 0
+      const m = Math.hypot(mx, my) || 1
+      mx /= m
+      my /= m
+    }
+    s.step({
+      moveX: mx,
+      moveY: my,
+      aimX,
+      aimY,
+      attack: true,
+      interact: !!o && Math.hypot(o.x - p.x, o.y - p.y) < 1.6,
+      special: s.specialTier === 3 && (!casual || random() < 0.02),
+      swap: i === 1 && !!profile.starter,
+      dash: s.rift?.ticks === 6 && (!casual || random() < 0.5),
+      dashX: dx,
+      dashY: dy,
+    })
+  }
+}

@@ -21,11 +21,11 @@ On a phone, tap the backpack or pause button to review your objective, carried w
 
 ## Campaign and the Hideout
 
-The campaign has three maps with three sectors each. The objective panel shows how to charge the stone, break the marked vein, open passages and activate the time relay. Track the purple Echo Shard in each map's second sector to unlock the secret ending.
+The campaign has three maps with three sectors each, about eight minutes per map. The objective panel shows how to charge the stone, break the marked vein, open passages and activate the time relay. Each passage stays sealed until enough Wardens have fallen, or until the sector clock on the panel runs out. Defeat the map's Warden to win. Track the purple Echo Shard in each map's second sector to unlock the secret ending.
 
 The Hideout unlocks after your first defeat or return. Gather supplies outside the shield ring and hold Interact at a building marker. Use the hearth to trade death echoes and open the Memory Weave skill tree. The Forge lets you equip and modify weapons. The Mission House lets you decode power cards and mount upgrades. Listen to Sera and Inez through story scenes, letters and the Memory Archive.
 
-Unlock additional weapons through crafting and take a reserve weapon after learning Reserve Holster. The first run starts with a katana; the pistol can be drawn as a card and is granted on your first defeat. Draw duplicate cards to rank up automatic powers and gear. Once Salisbury is cleared, try Endless and claim its milestone rewards.
+Unlock additional weapons through crafting and take a reserve weapon after learning Reserve Holster. The first run starts with a katana; the pistol can be drawn as a card and is granted on your first defeat. Draw duplicate cards to rank up automatic powers and gear. Once Salisbury is cleared, Endless appears beside the maps when you choose an expedition. It is a dive for a high score: every five minutes you reach a new depth with a short breather, a Warden and a larger score multiplier. Deep in a dive, Overdrive cards keep your power growing. The game keeps your records for time, score, depth and defeated wardens, shows the time to beat during the dive and tells you when you pass it. Campaign maps remember your fastest victory.
 
 ## Settings
 

@@ -36,6 +36,27 @@ export function reachedMilestones(before: number, after: number): number[] {
   return reached
 }
 
+/**
+ * Hero XP a finished run pays into the profile. It rewards what the player did,
+ * not the score multiplier: wardens defeated, run level, time survived, sectors
+ * opened and campaign victories, weighted by map. An early death on Salisbury
+ * pays about 250 (hero level 2), a Salisbury victory about 650 and a victory on
+ * the last map about 1,100, so the Memory Weave fills over roughly 30 runs.
+ */
+export function runXp(run: {
+  kills: number
+  level: number
+  elapsed: number
+  phase: number
+  stage: number
+  route: boolean
+  status: string
+}): number {
+  const sectors = run.route ? (Math.max(1, run.phase) - 1) * 30 * run.stage : 0
+  const victory = run.status === 'victory' ? (run.route ? 150 * run.stage : 40) : 0
+  return Math.max(10, Math.round(run.kills * 0.3 + run.level * 12 + (run.elapsed / 60) * 8 + sectors + victory))
+}
+
 export function nextMission(current: number, completed: number): number {
   return Math.min(3, Math.max(current, completed + 1))
 }

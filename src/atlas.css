@@ -1208,3 +1208,55 @@
 .card-voice-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 9px; }
 .card-voice-controls button { border: 1px solid #85aba970; padding: 5px 9px; background: #14252d; color: #d3ebe3; font: 500 11px var(--mono); min-height: 32px; }
 @media (pointer: coarse) { .card-voice-controls button { min-height: 40px; } }
+
+/* Personal bests. The record line turns gold the moment a run passes it. */
+#phase.record,
+#score.record {
+  color: #ffd27a;
+  text-shadow: 0 0 10px #ffb84a99;
+}
+#phase.record {
+  animation: record-glow 1.4s ease-in-out infinite alternate;
+}
+@keyframes record-glow {
+  from {
+    opacity: 0.78;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #phase.record {
+    animation: none;
+  }
+}
+#camp #endless:has(small) {
+  flex-direction: column;
+  gap: 2px;
+  padding-block: 5px;
+  line-height: 1.1;
+}
+#endless small {
+  font: 500 10px/1.2 var(--mono);
+  letter-spacing: 0.03em;
+  color: #ffd27a;
+  opacity: 0.88;
+}
+
+/* Four routes out of the hideout: the three maps and the Endless dive. */
+#modal-content[data-view='deploy'] .cards {
+  grid-template-columns: repeat(4, 1fr);
+}
+@media (max-width: 640px) {
+  #modal-content[data-view='deploy'] .cards {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.endless-card:not(:disabled) small {
+  color: #ffd27a;
+}
+.endless-card:not(:disabled) {
+  border-color: #ffd27a55;
+  background: linear-gradient(160deg, #2a2410cc, #10180fcc 60%);
+}

@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as THREE from 'three'
 import { CAMPAIGN_RADIUS, CAMP_RADIUS, FIELD_RADIUS } from './combat.ts'
 import { landmarks, routeBeacon, type Site } from './landmarks.ts'
+import { groundDressing } from './dressing.ts'
 import {
   CampView,
   streamZ,
@@ -226,6 +227,10 @@ function terrainGrain(random: () => number, theme: Theme) {
   return texture
 }
 
+const SNOW_CRUST = new THREE.Color(0xd2e4ec)
+const SNOW_HOLLOW = new THREE.Color(0x87a9bd)
+const SCOURED_ICE = new THREE.Color(0x5f97b3)
+
 function groundMesh(theme: Theme, random: () => number) {
   const camp = theme === themes.hideout
   const trail = theme === themes.salisbury
@@ -279,6 +284,17 @@ function groundMesh(theme: Theme, random: () => number) {
         .copy(base)
         .lerp(patch > 0 ? highlight : low, Math.min(1, Math.abs(patch)))
         .multiplyScalar(0.84 + random() * 0.23)
+      if (theme === themes.antarctica) {
+        // Wind-packed snow: a bright crust over the ridges, blue hollows between
+        // drifts and glassy ice wherever the wind has scoured the surface bare.
+        const crust = 0.5 + 0.5 * dunes
+        const scour = THREE.MathUtils.smoothstep(drift + field * 0.6, 0.38, 0.86)
+        tint
+          .copy(SNOW_HOLLOW)
+          .lerp(SNOW_CRUST, 0.32 + crust * 0.46 + field * 0.14)
+          .lerp(SCOURED_ICE, scour * 0.72)
+          .multiplyScalar(0.9 + random() * 0.12)
+      }
     }
     colors.set([tint.r, tint.g, tint.b], i * 3)
     position.setY(i, terrainHeight(x, z, trail, camp))
@@ -471,6 +487,16 @@ export class World {
     this.air(theme, random)
     if (site === 'salisbury') this.rain(random)
     this.setupDebris()
+    if (site !== 'hideout') this.dress(site, seed)
+  }
+
+  private dress(site: Site, seed: number) {
+    // A separate stream leaves every existing placement in the site untouched.
+    const dressing = groundDressing(site, randomStream(seed ^ 0x5eed17), (x, z) => terrainHeight(x, z))
+    if (!dressing) return
+    if (dressing.sway) this.sway(dressing.sway)
+    this.root.add(...dressing.meshes)
+    this.visibleGround?.register(...dressing.meshes)
   }
 
   private clipStructures(group: THREE.Group) {
@@ -1422,6 +1448,26 @@ export class World {
     grass.setAttribute('color', new THREE.Float32BufferAttribute(hues, 3))
     grass.computeVertexNormals()
     const leaves = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
+    this.sway(leaves)
+    const tufts = new THREE.InstancedMesh(grass, leaves, 14600)
+    const blooms = new THREE.InstancedMesh(
+      new THREE.OctahedronGeometry(1),
+      new THREE.MeshLambertMaterial({ flatShading: true }),
+      1350,
+    )
+    const gravel = new THREE.InstancedMesh(
+      new THREE.IcosahedronGeometry(1),
+      new THREE.MeshLambertMaterial({ flatShading: true }),
+      560,
+    )
+    tufts.name = 'wind-grass'
+    this.plantMeadow(camp, random, tufts, blooms, gravel)
+  }
+
+  // All wind motion runs on the GPU. Weight the tips of the leaves so
+  // adjacent tufts bend together while the roots stay fixed, and part them
+  // around Liv as she walks through.
+  private sway(leaves: THREE.Material) {
     leaves.onBeforeCompile = (shader) => {
       shader.uniforms.windTime = this.wind
       shader.uniforms.traveller = { value: this.hero }
@@ -1442,18 +1488,15 @@ export class World {
         transformed.xz += position.y * position.y * vec2(gust * 0.53, 0.22 * gust);`,
         )
     }
-    const tufts = new THREE.InstancedMesh(grass, leaves, 14600)
-    const blooms = new THREE.InstancedMesh(
-      new THREE.OctahedronGeometry(1),
-      new THREE.MeshLambertMaterial({ flatShading: true }),
-      1350,
-    )
-    const gravel = new THREE.InstancedMesh(
-      new THREE.IcosahedronGeometry(1),
-      new THREE.MeshLambertMaterial({ flatShading: true }),
-      560,
-    )
-    tufts.name = 'wind-grass'
+  }
+
+  private plantMeadow(
+    camp: boolean,
+    random: () => number,
+    tufts: THREE.InstancedMesh,
+    blooms: THREE.InstancedMesh,
+    gravel: THREE.InstancedMesh,
+  ) {
     const petals = [0xffc15e, 0xffeaae, 0xff7341, 0xc499ee, 0xc2ded7]
     const dummy = new THREE.Object3D()
     const color = new THREE.Color()
@@ -1573,6 +1616,8 @@ export class World {
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
+      // A single plane only ever shows one face; skip the second transparent pass.
+      forceSinglePass: true,
     })
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material)
     mesh.position.set(x, y, z)

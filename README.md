@@ -21,4 +21,4 @@ npm run build -- --base=./
 python3 scripts/archive.py
 ```
 
-Det sista kommandot paketerar det färdiga webbbygget, spelguiden och den Git-spårade källkoden i `dist/Codex-Survivor.zip`. Kör `node --experimental-strip-types scripts/route-balance.mjs` med Node 24 för att jämföra tre profiler med samma styrning och tolv fasta slumptalsfrön på första kartan.
+Det sista kommandot paketerar det färdiga webbbygget, spelguiden och den Git-spårade källkoden i `dist/Codex-Survivor.zip`. Kör `node --experimental-strip-types scripts/route-balance.mjs` med Node 24 för att jämföra tre profiler med samma styrning och tolv fasta slumptalsfrön på första kartan. `node --experimental-strip-types scripts/pacing.mjs` visar balansen för hela kampanjen: vinstandel, sektortider, bossen och när varje nivå kommer, för en skicklig och en vanlig spelare. Alla svårighetsvärden finns samlade i `BALANCE` i `src/combat.ts`.

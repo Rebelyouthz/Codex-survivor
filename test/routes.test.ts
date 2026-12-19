@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CombatSim } from '../src/combat.ts'
+import { CombatSim, SEAL_SECONDS } from '../src/combat.ts'
 import { Progression } from '../src/progression.ts'
 import { FieldWork } from '../src/field.ts'
 const idle = { moveX: 0, moveY: 0, aimX: 1, aimY: 0, attack: false }
@@ -54,6 +54,14 @@ test('sectors need passage and objective interaction in sequence, by walking the
       assert.equal(t.kind, kind)
       assert.equal(s.interact(), false)
       Object.assign(s.player, { x: t.x, y: t.y })
+      if (kind === 'passage') {
+        // A passage stays sealed until the sector's wardens have fallen.
+        assert.ok(s.sealRemaining(t) > 0)
+        s.step({ ...idle, interact: true })
+        assert.equal(t.progress, 0)
+        s.kills = s.passageGoal(t)
+        assert.equal(s.sealRemaining(t), 0)
+      }
       for (let i = 0; i < t.target; i++) s.step({ ...idle, interact: true })
       assert.ok(t.complete)
     }
@@ -116,4 +124,36 @@ test('new enemies spawn, lock a charge and cast an electric fan', () => {
     if (seen.size === 3) break
   }
   assert.deepEqual([...seen].sort(), ['fan', 'ram', 'seer'])
+})
+
+test('a sealed passage also opens on its own when the sector clock runs out', () => {
+  const s = new CombatSim({ expedition: true, route: true, maxHealth: 1e9, seed: 3 })
+  const rune = s.activeObjective!
+  Object.assign(s.player, { x: rune.x, y: rune.y })
+  for (let i = 0; i < rune.target; i++) s.step({ ...idle, interact: true })
+  const door = s.activeObjective!
+  assert.equal(door.kind, 'passage')
+  assert.ok(s.kills < s.passageGoal(door))
+  for (let i = 0; i < SEAL_SECONDS * 60 && s.sealRemaining(door) > 0; i++) s.step(idle)
+  assert.equal(s.sealRemaining(door), 0)
+  assert.ok(s.elapsed <= SEAL_SECONDS + 1)
+})
+
+test('the campaign map is a few minutes of fighting, not a sprint between markers', async () => {
+  const { pilotStep } = await import('../scripts/pilot.ts')
+  const lengths: number[] = []
+  for (let seed = 101; seed < 105; seed++) {
+    const s = new CombatSim({ seed, route: true, expedition: true, maxHealth: 400 })
+    const step = pilotStep(s, seed, 'expert')
+    let second = 0
+    for (let i = 0; i < 60 * 905 && !['dead', 'victory'].includes(s.status); i++) {
+      step(i)
+      if (!second && s.phase >= 2) second = s.elapsed
+    }
+    assert.ok(second > 90, 'sector 2 opened after ' + second + ' s')
+    assert.ok(s.level >= 8 && s.level <= 20, 'level ' + s.level)
+    lengths.push(s.elapsed)
+  }
+  const median = lengths.sort((a, b) => a - b)[2]
+  assert.ok(median > 5 * 60 && median < 12 * 60, 'median run ' + median + ' s')
 })

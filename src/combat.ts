@@ -30,6 +30,7 @@ export type EventType =
   | 'surge'
   | 'rupture'
   | 'warning'
+  | 'depth'
 
 export interface InputFrame {
   moveX: number
@@ -533,8 +534,77 @@ const STEP = 1 / 60
 const TWO_PI = 2 * Math.PI
 const CHECKPOINTS = new Set([1, 2, 4, 5, 7, 10])
 export const CAMP_RADIUS = 11.5
+// Open ground around the hideout: no warden spawns or walks inside this ring,
+// so stepping out of the gate never drops Liv straight into a fight. The
+// supply field beyond it, out to FIELD_RADIUS, is where the fighting happens.
+export const CLEAR_RADIUS = CAMP_RADIUS + 6
 export const FIELD_RADIUS = 27
 const FIELD_GRACE_TICKS = 4 * 60
+// Campaign pacing. Each passage stays sealed until enough wardens fall, so a
+// sector lasts a few minutes of fighting instead of a sprint between markers.
+// A player who survives but kills slowly is never stuck: the seal also breaks
+// after SEAL_SECONDS in the sector.
+export const SEAL_KILLS = [180, 450] as const
+export const SEAL_SECONDS = 230
+export const BOSS_KILLS = 760
+// The first stretch of every run eases in so the opening teaches instead of swarms.
+const OPENING_SECONDS = 90
+// Endless is a dive for a high score. Every DEPTH_SECONDS the run descends one
+// depth: a short lull, a Warden, and a larger score multiplier. Threat keeps
+// rising without a wall, so skill and build decide how deep a run reaches.
+export const DEPTH_SECONDS = 300
+const DEPTH_LULL = 7
+// Threat grows steadily at first and accelerates the deeper a dive goes, so
+// every run ends eventually and a record means something.
+const ENDLESS_TOUGHENS = 420
+const ENDLESS_SHARPENS = 1500
+const ENDLESS_ACCELERATES = 1500
+export function endlessThreat(seconds: number, steady: number) {
+  return 1 + seconds / steady + (seconds / ENDLESS_ACCELERATES) ** 2
+}
+// A depth Warden is this much tougher than a campaign foe at the same moment.
+const DEPTH_WARDEN = 2.4
+
+/** Offered once most upgrades are spent: a boost that stacks without limit. */
+export const OVERDRIVE: CardDefinition = {
+  id: 'overdrive',
+  title: 'Overdrive',
+  description: '+8% damage and +10 maximum health. Stacks without limit.',
+  rarity: 'Legendary',
+  kind: 'stat',
+}
+
+/**
+ * Global difficulty, in one place. Tuned with scripts/pacing.mjs against the
+ * level curve below so a run's power and its threat grow together.
+ */
+export const BALANCE = {
+  /** Multiplies every foe's health. */
+  foeHealth: 0.65,
+  /** Multiplies all damage Liv takes from foes, shots and rifts. */
+  incoming: 0.6,
+  /** Scales shots from ordinary foes. Ranged chip damage dominates long runs. */
+  shots: 0.7,
+  /** Multiplies the time between spawns; above 1 means fewer foes. */
+  spawnInterval: 1.1,
+  /** Extra health for a campaign Warden on top of foeHealth: a duel of about half a minute. */
+  bossHealth: 5,
+  /** Scales the Warden's blows and volleys, so the longer duel stays fair. */
+  bossDamage: 0.55,
+  /** While the Warden fights, other foes arrive this much more slowly. */
+  bossLull: 1.6,
+}
+
+/**
+ * Sparks needed for the next level after `earned` level-ups. Tuned against the
+ * measured spark income of a campaign map (about 1,300 a minute once the opening
+ * has eased in): the first card at about 0:20, level 5 near 1:45, level 10 near
+ * 4:45. Past level 10 each rank grows faster, so a long Endless run keeps a
+ * card roughly every minute instead of every few seconds.
+ */
+export function expeditionXp(earned: number): number {
+  return 80 + 110 * Math.min(earned, 9) + 90 * Math.max(0, earned - 9)
+}
 
 function limit(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value))
@@ -627,8 +697,33 @@ export class CombatSim {
     return this.route && this.phase === 3 && this.objectives[2].complete
   }
   get bossGoal() {
-    return 120 + this.stage * 40
+    return Math.round(BOSS_KILLS * (1 + 0.12 * (this.stage - 1)))
   }
+  /** Kills that break the seal on a passage, cumulative across the map. */
+  passageGoal(objective: CombatObjective) {
+    const index = objective.id === 'door2' ? 1 : 0
+    return Math.round(SEAL_KILLS[index] * (1 + 0.12 * (this.stage - 1)))
+  }
+  /** Seconds until a sealed passage opens on its own, or 0 once it can be charged. */
+  sealRemaining(objective: CombatObjective | undefined) {
+    if (!this.route || !objective || objective.kind !== 'passage' || objective.complete) return 0
+    if (this.kills >= this.passageGoal(objective)) return 0
+    return Math.max(0, SEAL_SECONDS - (this.elapsed - this.sectorStarted))
+  }
+  private sectorStarted = 0
+  /** Endless depth, starting at 1; 0 outside Endless. */
+  get depth() {
+    return this.endless ? 1 + Math.floor(this.elapsed / DEPTH_SECONDS) : 0
+  }
+  /** Score multiplier for the current Endless depth. */
+  get depthBonus() {
+    return this.endless ? 1 + 0.25 * (this.depth - 1) : 1
+  }
+  private reachedDepth = 1
+  private lullUntil = 0
+  private wardenDepth = 1
+  /** Stacks of Overdrive taken this run. */
+  overdrive = 0
   readonly securedLoot = { scrap: 0, ore: 0, essence: 0 }
   readonly cardLevels: Record<string, number> = {}
   readonly loadout: WeaponId[]
@@ -800,7 +895,7 @@ export class CombatSim {
     this.resonance = Math.min(25, Math.max(0, finite(options.resonance ?? 0, 0))) * 0.04
     this.trainingOpening = options.trainingOpening === true && !this.endless && !this.perimeter
     if (this.trainingOpening) this.xpRequired = 12
-    else if (this.expedition) this.xpRequired = 16
+    else if (this.expedition) this.xpRequired = this.levelCost(0)
     const primary = this.expedition ? 'katana' : (options.primary ?? options.loadout?.[0] ?? 'katana')
     const secondary = options.secondary ?? (primary === 'pistol' ? 'katana' : 'pistol')
     const weapons: readonly WeaponId[] = options.loadout
@@ -1098,6 +1193,14 @@ export class CombatSim {
     if (this.status !== 'cards') return false
     const choice = this.cardChoices.find((card) => card.id === id)
     if (!choice) return false
+    if (id === OVERDRIVE.id) {
+      this.overdrive += 1
+      this.player.maxHealth += 10
+      this.player.health = Math.min(this.player.maxHealth, this.player.health + 10)
+      this.cardChoices = []
+      this.status = 'active'
+      return true
+    }
     this.cardLevels[id] = choice.nextLevel
     for (const powerId of SURVIVOR_POWERS) {
       if (powerId === id) this.activePowerLevels[powerId] = choice.nextLevel
@@ -1124,12 +1227,14 @@ export class CombatSim {
       (item) => !item.complete && Math.hypot(item.x - this.player.x, item.y - this.player.y) <= 1.75,
     )
     if (!objective || (this.route && this.activeObjective !== objective)) return false
+    if (this.sealRemaining(objective) > 0) return false
     this.lastObjectiveTick = this.tick
     objective.progress += 1
     if (objective.progress < objective.target) return true
     objective.complete = true
     if (objective.kind === 'passage') {
       this.phase++
+      this.sectorStarted = this.elapsed
       this.player.invulnerable = 2.4
       this.player.health = Math.min(this.player.maxHealth, this.player.health + 16)
       this.securedLoot.essence += 1
@@ -1379,7 +1484,7 @@ export class CombatSim {
   }
 
   private get damageScale() {
-    return this.baseDamage * (1 + 0.18 * this.cardLevel('edge') + this.runeDamage)
+    return this.baseDamage * (1 + 0.18 * this.cardLevel('edge') + this.runeDamage) * (1 + 0.08 * this.overdrive)
   }
 
   private get attackElement(): ElementId {
@@ -1910,7 +2015,7 @@ export class CombatSim {
   private boundFieldEnemies() {
     for (const enemy of this.activeEnemies) {
       const radius = Math.hypot(enemy.x, enemy.y)
-      const clamped = limit(radius, CAMP_RADIUS + enemy.radius, FIELD_RADIUS - enemy.radius)
+      const clamped = limit(radius, CLEAR_RADIUS + enemy.radius, FIELD_RADIUS - enemy.radius)
       if (radius === clamped) continue
       enemy.x = radius ? (enemy.x / radius) * clamped : clamped
       enemy.y = radius ? (enemy.y / radius) * clamped : 0
@@ -1918,15 +2023,41 @@ export class CombatSim {
   }
 
   private updatePacing() {
-    const phaseDuration = this.endless ? 120 : this.duration / 3
-    const timedPhase = Math.min(3, Math.floor(this.elapsed / phaseDuration) + 1)
+    const timedPhase = this.endless
+      ? Math.min(3, this.depth)
+      : Math.min(3, Math.floor(this.elapsed / (this.duration / 3)) + 1)
     const runeCharged = this.objectives[0].complete
     const relayCharged = this.objectives[2].complete
     const objectivePhase = this.endless ? 1 : relayCharged && this.phase >= 2 ? 3 : runeCharged ? 2 : 1
     const phase = Math.max(this.phase, timedPhase, objectivePhase)
     if (!this.route && phase > this.phase) {
       this.phase = phase
-      this.emit('phase', 0, 0, 0, phase, 0, 0, this.currentWeapon, 'physical', 'core', undefined, 'New sector')
+      if (!this.endless)
+        this.emit('phase', 0, 0, 0, phase, 0, 0, this.currentWeapon, 'physical', 'core', undefined, 'New sector')
+    }
+    if (this.endless && this.depth > this.reachedDepth) {
+      // A new depth: a breath, a little health back, then a Warden rises.
+      this.reachedDepth = this.depth
+      this.lullUntil = this.elapsed + DEPTH_LULL
+      this.player.health = Math.min(this.player.maxHealth, this.player.health + 15)
+      const p = this.player
+      this.emit(
+        'depth',
+        p.x,
+        p.y,
+        0,
+        this.depth,
+        0,
+        0,
+        this.currentWeapon,
+        'physical',
+        'core',
+        undefined,
+        'Depth ' + this.depth,
+      )
+    }
+    if (this.endless && this.wardenDepth < this.reachedDepth && this.elapsed >= this.lullUntil) {
+      if (this.spawnEnemy('boss', 7)) this.wardenDepth = this.reachedDepth
     }
     const minute = this.tick / 3600
     if (this.endless && Number.isInteger(minute) && (CHECKPOINTS.has(minute) || minute > 10)) {
@@ -1943,6 +2074,7 @@ export class CombatSim {
       if (this.spawnEnemy('boss', 6.2)) this.bossSpawned = true
     }
     this.spawnTimer -= STEP
+    if (this.endless && this.elapsed < this.lullUntil) return
     if (this.spawnTimer > 0 || this.activeEnemies.length >= 180) return
     if (this.inTrainingOpening) {
       if (this.activeEnemies.length < 3) {
@@ -1959,12 +2091,20 @@ export class CombatSim {
     else if (this.expedition && this.tick > 540 && roll > 0.39 && roll < 0.54) kind = 'wing'
     else if (this.tick > 240 && roll < Math.min(0.38, 0.18 + pressure * 0.045)) kind = 'shooter'
     else if (this.phase > 1 && roll > Math.max(0.66, 0.86 - pressure * 0.025)) kind = 'brute'
+    // Ease the opening in: about one foe a second at the start, full pressure after OPENING_SECONDS.
+    const warm = Math.min(1, this.elapsed / Math.min(OPENING_SECONDS, this.duration * 0.3))
+    const opening = warm * warm * (3 - 2 * warm)
     this.spawnEnemy(kind, this.tick === 1 ? 3.7 : 5 + this.random() * 4.5)
     if (this.phase > 1 && pressure > 1 && roll > 0.6) this.spawnEnemy('grunt', 6.6 + this.random() * 3)
-    if (this.expedition && this.tick > 150 && roll < 0.48) this.spawnEnemy('grunt', 7 + this.random() * 4)
-    this.spawnTimer = this.expedition
-      ? Math.max(0.26, 0.81 - pressure * 0.124 - this.stage * 0.04)
-      : Math.max(0.24, 1.12 - 0.15 * pressure - (this.stage - 1) * 0.09)
+    if (this.expedition && this.tick > 150 && roll < 0.48 * (0.3 + 0.7 * opening))
+      this.spawnEnemy('grunt', 7 + this.random() * 4)
+    this.spawnTimer =
+      (this.expedition
+        ? Math.max(0.26, 0.81 - pressure * 0.124 - this.stage * 0.04)
+        : Math.max(0.24, 1.12 - 0.15 * pressure - (this.stage - 1) * 0.09)) *
+      (1 + 1.1 * (1 - opening)) *
+      BALANCE.spawnInterval *
+      (this.bossSpawned && this.activeEnemies.some((e) => e.kind === 'boss') ? BALANCE.bossLull : 1)
   }
 
   private updateRift() {
@@ -1980,13 +2120,13 @@ export class CombatSim {
     const r = this.rift
     if (!r || --r.ticks > 0) return
     this.rift = null
-    this.nextRift = this.tick + (this.bossSpawned ? 215 : 605 - this.phase * 61)
+    this.nextRift = this.tick + (this.bossSpawned ? 330 : 605 - this.phase * 61)
     this.emit('rupture', r.x, r.y, 0.16, r.radius, 0, 0, 'enemy', 'fire')
     if (Math.hypot(p.x - r.x, p.y - r.y) < r.radius) {
       this.hurt(14 + this.phase * 3, false, 'rift', p.x - r.x, p.y - r.y)
     }
     if (this.phase > 1) {
-      const rays = this.bossSpawned ? 16 : 8
+      const rays = this.bossSpawned ? 12 : 8
       for (let i = 0; i < rays; i++) {
         const a = (i * TWO_PI) / rays + this.elapsed
         this.spawnProjectile(r.x, r.y, 0.38, Math.cos(a), Math.sin(a), 5.5, 8, false, 'enemy', 'fire', 0.14, 1.9, 1)
@@ -2007,23 +2147,29 @@ export class CombatSim {
       y = this.player.y + (this.tick === 1 && this.activeEnemies.length === 2 ? -distance : distance)
     }
     const radius = Math.hypot(x, y)
-    if (this.perimeter && (radius < CAMP_RADIUS + 1.2 || radius > FIELD_RADIUS - 1.2)) {
+    if (this.perimeter && (radius < CLEAR_RADIUS + 1.2 || radius > FIELD_RADIUS - 1.2)) {
       // Move around the ring instead of clipping the spawn onto a player near either boundary.
-      const ring = limit(Math.hypot(this.player.x, this.player.y), CAMP_RADIUS + 1.2, FIELD_RADIUS - 1.2)
+      const ring = limit(Math.hypot(this.player.x, this.player.y), CLEAR_RADIUS + 1.2, FIELD_RADIUS - 1.2)
       const bearing = Math.atan2(this.player.y, this.player.x) + (angle < Math.PI ? 1 : -1) * (distance / ring)
       x = Math.cos(bearing) * ring
       y = Math.sin(bearing) * ring
     }
     const scale = this.perimeter ? 1 : Math.min(1, (this.arenaRadius - 1.2) / Math.max(0.01, radius))
     const spec = ENEMIES[kind]
-    const pressure = this.endless ? 1 + this.elapsed / 660 : 1 + (this.phase - 1) * 0.22
+    const pressure = this.endless ? endlessThreat(this.elapsed, ENDLESS_TOUGHENS) : 1 + (this.phase - 1) * 0.22
     enemy.active = true
     enemy.generation += 1
     enemy.x = x * scale
     enemy.y = y * scale
     enemy.z = kind === 'wing' ? 1 : 0
     enemy.radius = spec.radius
-    enemy.maxHealth = Math.round(spec.health * pressure * (1 + 0.24 * (this.stage - 1)))
+    enemy.maxHealth = Math.round(
+      spec.health *
+        pressure *
+        (1 + 0.24 * (this.stage - 1)) *
+        BALANCE.foeHealth *
+        (kind === 'boss' && this.route ? BALANCE.bossHealth : kind === 'boss' && this.endless ? DEPTH_WARDEN : 1),
+    )
     if (this.route && kind === 'boss') enemy.maxHealth = Math.round(enemy.maxHealth * 1.35)
     enemy.health = enemy.maxHealth
     enemy.kind = kind
@@ -2138,7 +2284,10 @@ export class CombatSim {
           } else {
             const openingDamage = trainingGrunt ? 0.5 : 1
             this.hurt(
-              spec.damage * (1 + 0.15 * (this.stage - 1)) * openingDamage,
+              spec.damage *
+                (1 + 0.15 * (this.stage - 1)) *
+                openingDamage *
+                (enemy.kind === 'boss' ? BALANCE.bossDamage : 1),
               this.facing(-directionX, -directionY),
               undefined,
               directionX,
@@ -2205,7 +2354,7 @@ export class CombatSim {
           vx,
           vy,
           9.3,
-          ENEMIES.boss.damage,
+          ENEMIES.boss.damage * BALANCE.bossDamage,
           false,
           'enemy',
           'electric',
@@ -2219,8 +2368,7 @@ export class CombatSim {
     }
     const angle = Math.atan2(dy, dx)
     const radial = enemy.kind === 'boss'
-    const options =
-      enemy.kind === 'seer' ? 7 : enemy.kind === 'wing' ? 3 : radial ? 12 + this.stage * 3 : this.stage === 1 ? 1 : 3
+    const options = enemy.kind === 'seer' ? 7 : enemy.kind === 'wing' ? 3 : radial ? 12 + this.stage * 3 : this.stage
     for (let i = 0; i < options; i += 1) {
       const offset = radial ? (i / options) * TWO_PI + this.elapsed * 0.4 : (i - (options - 1) / 2) * 0.19
       const px = Math.cos(angle + offset)
@@ -2232,7 +2380,7 @@ export class CombatSim {
         px,
         py,
         enemy.kind === 'seer' ? 4.2 + Math.abs(i - 3) * 0.65 : radial ? 6.1 : 8.2,
-        ENEMIES[enemy.kind].damage,
+        ENEMIES[enemy.kind].damage * (enemy.kind === 'boss' ? BALANCE.bossDamage : BALANCE.shots),
         false,
         'enemy',
         enemy.kind === 'seer'
@@ -2412,7 +2560,27 @@ export class CombatSim {
       this.spawnPickup(enemy.x - 0.24, enemy.y, 'health', 12)
     }
     if (supply > 0.84) this.refillAmmo(0.08)
-    if (enemy.kind !== 'boss' || this.endless) return
+    if (enemy.kind === 'boss' && this.endless) {
+      // A depth Warden pays out but never ends the dive.
+      this.securedLoot.essence += 2 + this.depth
+      this.addScore(400 * this.depth, 'warden')
+      this.emit(
+        'checkpoint',
+        enemy.x,
+        enemy.y,
+        0,
+        this.depth,
+        0,
+        0,
+        this.currentWeapon,
+        'physical',
+        'core',
+        undefined,
+        'Warden down',
+      )
+      return
+    }
+    if (enemy.kind !== 'boss') return
     this.securedLoot.essence += 10 + this.stage * 3
     this.securedLoot.ore += 6 + this.stage
     this.status = 'victory'
@@ -2457,6 +2625,8 @@ export class CombatSim {
     if (this.dodgeWindow) this.evade()
     const player = this.player
     if (player.invulnerable > 0 || this.status !== 'active' || this.inCamp) return
+    // In Endless the wardens hit harder with every minute, so survival has an end.
+    damage *= BALANCE.incoming * (this.endless ? endlessThreat(this.elapsed, ENDLESS_SHARPENS) : 1)
     if (defended && player.guard > 0) {
       player.guard = Math.max(0, player.guard - damage * 1.25)
       damage *= 0.22
@@ -2500,7 +2670,7 @@ export class CombatSim {
     this.bestChain = Math.max(this.combo, this.bestChain)
     this.chainTimer = 3.25
     this.multiplier = Math.min(12, Math.max(this.multiplier, 1 + Math.floor(this.combo / 5)))
-    this.score += Math.round(points * variety * this.multiplier)
+    this.score += Math.round(points * variety * this.multiplier * this.depthBonus)
   }
 
   private spawnPickup(x: number, y: number, kind: Pickup['kind'], value: number) {
@@ -2847,14 +3017,17 @@ export class CombatSim {
     }
   }
 
+  // Supply runs around the hideout meet a handful of wardens at a time, so their
+  // levels cost half as much as on a campaign map.
+  private levelCost(earned: number) {
+    return Math.round(expeditionXp(earned) * (this.perimeter ? 0.5 : 1))
+  }
+
   private openCards() {
     this.xp -= this.xpRequired
     this.level += 1
     const earned = this.level - 1
-    // Let a new expedition build its first loadout quickly, then increase the cost of each rank.
-    this.xpRequired = this.expedition
-      ? 16 + Math.min(earned, 4) * 6 + Math.max(0, earned - 4) * 12
-      : Math.round(24 + earned * 10 + earned ** 1.12)
+    this.xpRequired = this.expedition ? this.levelCost(earned) : Math.round(24 + earned * 10 + earned ** 1.12)
     if (this.expedition) {
       this.status = 'cards'
       const available = [
@@ -2877,6 +3050,8 @@ export class CombatSim {
         pick(powers),
         pick(passive),
       ]
+      // Once most upgrades are spent, or deep into Endless, the third card is Overdrive.
+      if (powers.length + passive.length < 4 || (this.endless && this.level >= 16)) chosen[2] = OVERDRIVE
       this.cardChoices = []
       for (let def of chosen) {
         if (!def) {
@@ -2885,6 +3060,11 @@ export class CombatSim {
           )
           const upgrades = remaining.filter((c) => this.cardLevel(c.id) < 5)
           def = pick(upgrades.length ? upgrades : remaining.filter((c) => c.kind === 'stat'))
+        }
+        if (def === OVERDRIVE) {
+          const stack = Math.min(4, this.overdrive % 5)
+          this.cardChoices.push({ ...OVERDRIVE, level: stack, nextLevel: stack + 1 })
+          continue
         }
         const level = this.cardLevel(def.id)
         const discovery = this.discoveries.find((d) => d.id === def.id)

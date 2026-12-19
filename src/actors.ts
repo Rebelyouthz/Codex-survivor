@@ -194,26 +194,28 @@ const hard = new THREE.IcosahedronGeometry(0.7, 0)
 const oct = new THREE.OctahedronGeometry(0.7)
 const tube = new THREE.CylinderGeometry(0.42, 0.55, 1, 7)
 const whiteBasic = optics(0xffffff)
-const shadow = new THREE.MeshBasicMaterial({
-  color: 0x020608,
-  transparent: true,
-  opacity: 0.45,
-  depthWrite: false,
-  polygonOffset: true,
-  polygonOffsetFactor: -1,
-})
-
-// Feather circular contact shadows in the existing instanced pass, including on mobile.
-shadow.onBeforeCompile = (shader) => {
-  shader.vertexShader =
-    'varying vec2 contactUv;\n' +
-    shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ncontactUv=uv*2.-1.;')
-  shader.fragmentShader =
-    'varying vec2 contactUv;\n' +
-    shader.fragmentShader.replace(
-      '#include <opaque_fragment>',
-      'diffuseColor.a*=1.-smoothstep(.15,1.,dot(contactUv,contactUv));\n#include <opaque_fragment>',
-    )
+function contactShadow() {
+  const material = new THREE.MeshBasicMaterial({
+    color: 0x020608,
+    transparent: true,
+    opacity: 0.45,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  })
+  // Feather circular contact shadows in the existing instanced pass, including on mobile.
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'varying vec2 contactUv;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ncontactUv=uv*2.-1.;')
+    shader.fragmentShader =
+      'varying vec2 contactUv;\n' +
+      shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        'diffuseColor.a*=1.-smoothstep(.15,1.,dot(contactUv,contactUv));\n#include <opaque_fragment>',
+      )
+  }
+  return material
 }
 const phantom = new THREE.MeshBasicMaterial({
   color: 0xffffff,
@@ -222,6 +224,10 @@ const phantom = new THREE.MeshBasicMaterial({
   depthWrite: false,
   blending: THREE.AdditiveBlending,
   side: THREE.DoubleSide,
+  // Additive light is order independent. Without this, Three.js draws every
+  // transparent double-sided batch twice and recompiles its program choice
+  // between the back and front pass.
+  forceSinglePass: true,
 })
 
 const mist = new THREE.MeshBasicMaterial({
@@ -263,11 +269,19 @@ function ringGeometry(inner: number, outer: number, arc = TAU, start = 0) {
   return new THREE.RingGeometry(inner, outer, 48, 1, start, arc).rotateX(-Math.PI / 2)
 }
 
+const NEUTRAL = new THREE.Color(1, 1, 1)
+
 function batch(geometry: THREE.BufferGeometry, material: THREE.Material, size: number) {
   const mesh = new THREE.InstancedMesh(geometry, material, size)
   mesh.count = 0
   mesh.frustumCulled = false
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+  // Several batches share one material. Give each one per-instance colour from
+  // the start so the material always resolves to the same shader variant,
+  // instead of alternating as batches gain colour during play.
+  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(size * 3).fill(1), 3).setUsage(
+    THREE.DynamicDrawUsage,
+  )
   return mesh
 }
 
@@ -446,7 +460,7 @@ function buildPet() {
     }
   }
   const tail = part(pet, bevel, pale, [-0.04, 0.29, -0.48], [0.2, 0.21, 0.5], 0.17)
-  const aura = part(pet, ringGeometry(0.52, 0.59), phantom, [0, 0.11, 0], [1, 1, 1])
+  const aura = part(pet, ringGeometry(0.52, 0.59), phantom.clone(), [0, 0.11, 0], [1, 1, 1])
   pet.visible = false
   return { pet, tail, aura }
 }
@@ -504,7 +518,7 @@ export class Actors {
   private readonly root = new THREE.Group()
   private readonly hero = buildHero()
   private readonly companion = buildPet()
-  private readonly heroShadow = new THREE.Mesh(new THREE.CircleGeometry(0.65, 24).rotateX(-Math.PI / 2), shadow)
+  private readonly heroShadow = new THREE.Mesh(new THREE.CircleGeometry(0.65, 24).rotateX(-Math.PI / 2), contactShadow())
   private readonly reticle = new THREE.Group()
   private readonly aimTip = new THREE.Mesh(ringGeometry(0.1, 0.13), optics(0xa0f4dd))
   private readonly guard = new THREE.Mesh(ringGeometry(0.9, 1.06, 2.61, -Math.PI / 2 - 1.305), phantom.clone())
@@ -518,14 +532,14 @@ export class Actors {
   private stabbing = 0
   private readonly shadows = batch(
     new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2),
-    shadow,
+    contactShadow(),
     ENEMY_CAPACITY + FALLEN_CAPACITY,
   )
   private readonly telegraphs = batch(ringGeometry(0.92, 1.0), whiteBasic, ENEMY_CAPACITY)
   private readonly tellLines = batch(box, whiteBasic, ENEMY_CAPACITY)
   private readonly shots = batch(new THREE.SphereGeometry(1, 7, 4), whiteBasic, SHOT_CAPACITY)
   private readonly bolts = batch(new THREE.SphereGeometry(1, 7, 4), whiteBasic, SHOT_CAPACITY)
-  private readonly sunDiscs = batch(this.hero.disc.geometry, this.hero.disc.material, 128)
+  private readonly sunDiscs = batch(this.hero.disc.geometry, (this.hero.disc.material as THREE.Material).clone(), 128)
   private readonly loot = batch(oct, whiteBasic, 500)
   private readonly sparks = batch(hard, whiteBasic, FX_CAPACITY)
   private readonly splatter = batch(oct, whiteBasic, FX_CAPACITY)
@@ -544,6 +558,7 @@ export class Actors {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
     }),
     80,
   )
@@ -803,7 +818,7 @@ export class Actors {
     if (tilt) this.modelRotation.multiply(this.leanRotation.setFromAxisAngle(this.right, tilt))
     this.matrix.compose(this.modelPosition, this.modelRotation, this.modelScale)
     mesh.setMatrixAt(mesh.count, this.matrix)
-    if (color) mesh.setColorAt(mesh.count, color)
+    mesh.setColorAt(mesh.count, color ?? NEUTRAL)
     mesh.count++
   }
 

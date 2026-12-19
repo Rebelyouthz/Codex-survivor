@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CombatSim, type InputFrame, type WeaponId } from '../src/combat.ts'
+import { CLEAR_RADIUS, CombatSim, expeditionXp, type InputFrame, type WeaponId } from '../src/combat.ts'
 
 const idle: InputFrame = { moveX: 0, moveY: 0, aimX: 1, aimY: 0, attack: false }
 
@@ -489,7 +489,7 @@ test('new expeditions offer the next missing manual in order, even after a skipp
   const order = ['pistol', 'smg', 'shotgun', 'machineGun', 'rifle', 'rocket', 'prism', 'frost']
   for (const seed of [1, 119, 712345]) {
     const sim = new CombatSim({ expedition: true, seed })
-    assert.equal(sim.xpRequired, 16)
+    assert.equal(sim.xpRequired, expeditionXp(0))
     const [first, power] = levelUp(sim)
     assert.equal(first.id, 'pistol')
     assert.ok(sim.chooseCard(power.id))
@@ -565,7 +565,8 @@ test('the two new manuals have distinct special effects that spend the earned ch
 
 test('expedition specials accumulate in three kill tiers and spend only on deliberate use', () => {
   const sim = new CombatSim({ expedition: true, damageMultiplier: 200 })
-  for (let i = 0; i < 1100 && sim.specialTier < 3; i++) {
+  // The opening eases in, so give the kill tiers the first half minute.
+  for (let i = 0; i < 2400 && sim.specialTier < 3; i++) {
     for (const e of sim.enemies)
       if (e.active) {
         e.x = 1
@@ -659,6 +660,8 @@ test('rift telegraphs lock their position and let a player leave the danger circ
     assert.ok(sim.rift && sim.rift.ticks > 36)
     const { x, y } = sim.rift!
     for (let i = 0; i < 60; i++) {
+      // Keep other foes away so only the rift can land a hit.
+      for (const e of sim.enemies) if (e.active) Object.assign(e, { x: 30, y: 30 })
       sim.step({ ...idle, moveY: escape ? 1 : 0 })
       if (sim.rift) {
         assert.equal(sim.rift.x, x)
@@ -755,6 +758,27 @@ test('perimeter threats stay outside the camp circle, even on knockback and afte
   assert.equal(sim.player.health, health)
 })
 
+test('the ground right outside the camp stays clear, while the field beyond keeps its fights', () => {
+  for (const seed of [3, 11, 33]) {
+    // Liv waits just outside the gate, then walks out into the supply field.
+    const sim = new CombatSim({ perimeter: true, seed, maxHealth: 1e6 })
+    sim.player.y = -12.6
+    let seen = 0
+    for (let tick = 0; tick < 70 * 60; tick++) {
+      if (sim.status === 'cards') sim.chooseCard(sim.cardChoices[0].id)
+      if (tick === 45 * 60) sim.player.y = -22
+      sim.step(idle)
+      for (const enemy of sim.enemies) {
+        if (!enemy.active) continue
+        seen++
+        assert.ok(Math.hypot(enemy.x, enemy.y) - enemy.radius >= CLEAR_RADIUS - 1e-6, 'warden at the camp')
+      }
+    }
+    assert.ok(seen > 0)
+    assert.ok(sim.player.health < sim.player.maxHealth, 'the field beyond still fights')
+  }
+})
+
 test('returning to camp cancels incoming shots, telegraphs and delayed specials without rewarding a kill', () => {
   const sim = new CombatSim({ perimeter: true })
   sim.player.x = 14
@@ -786,10 +810,11 @@ test('perimeter fights can end in defeat or yield normal loot and level choices'
   assert.equal(idleTrip.status, 'dead')
   assert.equal(idleTrip.endReason, 'defeat')
 
-  const sim = new CombatSim({ perimeter: true, damageMultiplier: 3, seed: 7 })
+  // A full first level takes about ten wardens, so stand long enough to earn it.
+  const sim = new CombatSim({ perimeter: true, damageMultiplier: 3, maxHealth: 400, seed: 7 })
   sim.player.y = -20
   let leveled = false
-  for (let tick = 0; tick < 24 * 60; tick++) {
+  for (let tick = 0; tick < 60 * 60; tick++) {
     const e = sim.enemies.find((entry) => entry.active)
     sim.step({
       ...idle,

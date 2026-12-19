@@ -20,10 +20,22 @@ import {
   BUILDINGS,
   type Building,
   type Resource,
+  improvedRecords,
+  type RecordMode,
+  type RunRecord,
+  type RunSummary,
 } from './progression'
 import { TRAIL, TRADE_POST, World } from './world'
 import { GameSound } from './sound'
-import { connectProfile, formatTime, missions, readPreferences, reachedMilestones, writePreferences } from './session'
+import {
+  connectProfile,
+  formatTime,
+  missions,
+  readPreferences,
+  reachedMilestones,
+  runXp,
+  writePreferences,
+} from './session'
 import './style.css'
 import './hideout.css'
 import './expedition.css'
@@ -33,6 +45,7 @@ import './atlas.css'
 import './viewport.css'
 import { revealRewards, lootIcon, type Reward } from './rewards'
 import { scenes, chapterKey, canReturn, endingOptions, introSteps, rewardsSince } from './story'
+import { stabilizeShadowCasters } from './shadowDepth.ts'
 
 function element<T extends HTMLElement = HTMLElement>(id: string): T {
   const found = document.getElementById(id)
@@ -162,6 +175,7 @@ const ndc = new THREE.Vector2()
 const focus = new THREE.Vector3()
 const view = new THREE.Vector3()
 const introPosition: Location = { ...TRAIL.capsule }
+const displayNumber = new Intl.NumberFormat('en-US')
 const storage = await connectProfile()
 const progression = new Progression(storage.snapshot, storage.save)
 const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState) => {
@@ -196,6 +210,10 @@ let frameAverage = 16.7
 let scaleCheckedAt = 0
 let seed = 0
 let runId = ''
+// The personal best this run is chasing, frozen at the start so the HUD can
+// celebrate the moment it is passed.
+let chase: RunRecord | undefined
+let chased = { time: false, score: false }
 let accumulator = 0
 let shake = 0
 let noticeTime = 0
@@ -203,8 +221,17 @@ let inputTime = 0
 let previous = performance.now()
 let modalFocus: HTMLElement | null = null
 
+// Mouse aim needs the canvas bounds on every sample. Reading them live forces
+// a synchronous layout after each HUD change, so measure only on resize.
+let canvasRect = renderer.domElement.getBoundingClientRect()
+const measureCanvas = () => {
+  canvasRect = renderer.domElement.getBoundingClientRect()
+}
+if (typeof ResizeObserver !== 'undefined') new ResizeObserver(measureCanvas).observe(renderer.domElement)
+addEventListener('resize', measureCanvas)
+addEventListener('scroll', measureCanvas, { passive: true })
 const controller = new GameInput(renderer.domElement, (x, y) => {
-  const rect = renderer.domElement.getBoundingClientRect()
+  const rect = canvasRect.width ? canvasRect : renderer.domElement.getBoundingClientRect()
   ndc.set(((x - rect.left) / rect.width) * 2 - 1, 1 - ((y - rect.top) / rect.height) * 2)
   raycaster.setFromCamera(ndc, camera)
   if (!raycaster.ray.intersectPlane(aimPlane, aimTarget)) return { x: 0, y: -1 }
@@ -321,7 +348,12 @@ function updateMission(): void {
       ? 'Wake in the capsule'
       : 'Start expedition'
     : 'Expedition locked'
-  element('region-duration').textContent = allowed ? '15 MIN' : 'CLEAR THE PREVIOUS MAP'
+  const fastest = progression.state.records[('map' + selectedStage) as RecordMode].time
+  element('region-duration').textContent = !allowed
+    ? 'CLEAR THE PREVIOUS MAP'
+    : fastest
+      ? 'BEST ' + formatTime(fastest)
+      : '8 MIN'
   menu.querySelectorAll<HTMLButtonElement>('[data-stage]').forEach((button) => {
     const active = Number(button.dataset.stage) === selectedStage
     button.classList.toggle('chosen', active)
@@ -336,6 +368,14 @@ function refreshCamp(): void {
   const endless = element<HTMLButtonElement>('endless')
   endless.disabled = state.stats.victories === 0
   endless.title = endless.disabled ? 'Clear Salisbury to unlock' : 'Play Endless'
+  // Show the dive to beat right on the button.
+  const best = state.records.endless
+  endless.replaceChildren('Endless')
+  if (!endless.disabled && best.time) {
+    const line = document.createElement('small')
+    line.textContent = 'Depth ' + best.depth + ' · ' + formatTime(best.time) + ' · ' + displayNumber.format(best.score)
+    endless.append(line)
+  }
 }
 
 function rewardScreen(title: string, items: Reward[], done?: () => void) {
@@ -638,9 +678,15 @@ const rarityColors: Record<string, string> = {
   Mythical: '#ff687d',
 }
 
-const displayNumber = new Intl.NumberFormat('en-US')
 const trialDuration = 120
 let loadoutAmmoLabel = ''
+
+function recordMode(active: CombatSim): RecordMode | undefined {
+  if (active.perimeter || active.pursuit) return
+  if (active.endless) return 'endless'
+  if (trial) return 'quick'
+  return active.route ? (('map' + active.stage) as RecordMode) : undefined
+}
 
 function startRun(endless = false, short = false, perimeter = false): void {
   if (perimeter && !canReturn(progression.state)) {
@@ -750,6 +796,13 @@ function startRun(endless = false, short = false, perimeter = false): void {
       1 + Number(!!melee?.mods.sheath) * 0.16 + Number(profile.hero.skills.includes('dash')) * 0.22 + hydraulics * 0.2,
     attackSpeed: 1 + neural * 0.12 + Number(Boolean(ranged?.mods.magazine)) * 0.06,
   })
+  // Freeze the personal best this run chases, so the HUD can celebrate passing it.
+  const mode = recordMode(sim)
+  chase = mode ? { ...progression.state.records[mode] } : undefined
+  chased = { time: false, score: false }
+  element('score').classList.remove('record')
+  element('phase').classList.remove('record')
+
   actors.clear()
   if (perimeter) {
     world.setBiome('hideout', 11)
@@ -860,8 +913,29 @@ function updateHud(): void {
   const player = sim.player
   const time = formatTime(sim.elapsed)
   element('clock').textContent = time
-  element('phase').textContent = sim.endless ? 'SURVIVAL' : 'SECTOR ' + sim.phase + ' / 3'
   const score = element('score')
+  if (sim.endless) {
+    // Endless is a chase: show the depth and the time to beat, then celebrate passing it.
+    const best = chase?.time ?? 0
+    const deeper = best > 0 && sim.elapsed > best
+    changeText(
+      'phase',
+      'DEPTH ' + sim.depth + ' · ' + (deeper ? 'NEW RECORD' : best ? 'BEST ' + formatTime(best) : 'FIRST DIVE'),
+    )
+    element('phase').classList.toggle('record', deeper)
+    if (deeper && !chased.time) {
+      chased.time = true
+      combatCue('New record', 'Deeper than ever before')
+      audio.reward()
+    }
+    const topScore = chase?.score ?? 0
+    if (topScore > 0 && sim.score > topScore && !chased.score) {
+      chased.score = true
+      score.classList.add('record')
+      combatCue('Highscore', 'Past ' + displayNumber.format(topScore))
+      audio.reward()
+    }
+  } else changeText('phase', 'SECTOR ' + sim.phase + ' / 3')
   score.textContent = displayNumber.format(sim.score)
   if (sim.multiplier > Number(score.dataset.factor ?? 1) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     score.animate(
@@ -959,6 +1033,16 @@ function updateHud(): void {
   const bar = element<HTMLProgressElement>('objective-progress')
   bar.hidden = !objective || objective.progress <= 0
   if (objective) setProgress('objective-progress', objective.progress, objective.target)
+  const seal = boss ? 0 : sim.sealRemaining(objective)
+  if (objective && seal > 0) {
+    // The passage opens once enough wardens fall, or on its own when the sector clock runs out.
+    const goal = sim.passageGoal(objective)
+    changeText('objective-kind', 'SEALED PASSAGE')
+    changeText('objective', 'Defeat ' + Math.min(sim.kills, goal) + ' / ' + goal)
+    changeText('objective-guide', 'The seal also breaks in ' + formatTime(seal))
+    setProgress('objective-progress', sim.kills, goal)
+    element('objective-progress').hidden = false
+  }
   if (sim.perimeter) {
     hud.dataset.screen = sim.inCamp ? 'camp' : 'field'
     element('leave-camp').hidden = !sim.inCamp
@@ -1042,7 +1126,27 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   const { score, level, stage, endless, securedLoot, elapsed, endReason } = sim
   const previousState = progression.state
   const newBest = sim.bestChain > previousState.bestChain && sim.bestChain >= 5
-  const report = newBest ? ' · Nytt kedjerekord ' + sim.bestChain : ''
+  const mode = recordMode(sim)
+  const summary: RunSummary | undefined = mode && {
+    mode,
+    time: Math.floor(elapsed),
+    score,
+    kills: sim.kills,
+    level,
+    depth: sim.depth,
+  }
+  const broken = summary ? improvedRecords(previousState.records[summary.mode], summary, outcome === 'victory') : []
+  const record =
+    broken.includes('time') && (endless || summary?.time)
+      ? endless
+        ? ' · New record'
+        : outcome === 'victory'
+          ? ' · Fastest victory'
+          : ''
+      : broken.includes('score')
+        ? ' · New highscore'
+        : ''
+  const report = record + (newBest ? ' · New chain record ' + sim.bestChain : '')
   const kills = sim.kills
   const perimeter = sim.perimeter
   const firstReturn = !canReturn(previousState)
@@ -1063,7 +1167,8 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
       bestChain: sim.bestChain,
       stage,
       outcome: finalOutcome,
-      xp: Math.max(10, Math.floor(score / 110) + level * 5),
+      xp: runXp(sim),
+      run: summary,
       loot: { scrap: securedLoot.scrap - secured.scrap, ore: securedLoot.ore - secured.ore },
       secured,
     })
@@ -1078,16 +1183,18 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   for (const key of Object.keys(haul) as Resource[]) loot.push({ key, amount: haul[key]!, label: deposits[key].name })
   const title = perimeter
     ? 'Supply Run'
-    : endReason === 'timeout'
-      ? 'The time window closed'
-      : finalOutcome === 'death'
-        ? 'Recalled'
-        : finalOutcome === 'victory'
-          ? 'Warden defeated'
-          : 'Expedition secured'
+    : endless
+      ? 'Dive ended · Depth ' + sim.depth
+      : endReason === 'timeout'
+        ? 'The time window closed'
+        : finalOutcome === 'death'
+          ? 'Recalled'
+          : finalOutcome === 'victory'
+            ? 'Warden defeated'
+            : 'Expedition secured'
   enterCamp()
   const showLoot = () => {
-    rewardScreen(title + ' · ' + formatTime(elapsed) + ' · ' + kills + ' besegrade' + report, loot, () => {
+    rewardScreen(title + ' · ' + formatTime(elapsed) + ' · ' + kills + ' defeated' + report, loot, () => {
       if (firstReturn && !progression.buildInfo('hearth').completed) {
         settings.firstHome = true
         writePreferences(settings)
@@ -1363,25 +1470,47 @@ function showSettings(): void {
   }
 }
 
+// Endless sits beside the campaign maps, with the dive to beat on the card.
+function endlessCard(): string {
+  const best = progression.state.records.endless
+  const open = progression.state.stats.victories > 0
+  return (
+    '<button class="upgrade-card endless-card" data-action="endless" ' +
+    (open ? '' : 'disabled') +
+    '><small>' +
+    (!open
+      ? 'CLEAR SALISBURY'
+      : best.time
+        ? 'RECORD · DEPTH ' + best.depth + ' · ' + formatTime(best.time)
+        : 'NO RECORD YET') +
+    '</small><strong>Endless</strong><span>' +
+    (best.score ? displayNumber.format(best.score) + ' points to beat' : 'How deep can you go?') +
+    '</span></button>'
+  )
+}
+
 function titleRunSelector(): void {
-  const list = missions
-    .map((mission, index) => {
-      const locked = index + 1 > progression.state.unlockedStage
-      return (
-        '<button class="upgrade-card" data-deploy-stage="' +
-        (index + 1) +
-        '" ' +
-        (locked ? 'disabled' : '') +
-        '><small>' +
-        (locked ? 'LOCKED' : '15 MIN') +
-        '</small><strong>' +
-        mission.title +
-        '</strong><span>' +
-        mission.location +
-        '</span></button>'
-      )
-    })
-    .join('')
+  const records = progression.state.records
+  const list =
+    missions
+      .map((mission, index) => {
+        const locked = index + 1 > progression.state.unlockedStage
+        const fastest = records[('map' + (index + 1)) as RecordMode].time
+        return (
+          '<button class="upgrade-card" data-deploy-stage="' +
+          (index + 1) +
+          '" ' +
+          (locked ? 'disabled' : '') +
+          '><small>' +
+          (locked ? 'LOCKED' : fastest ? 'BEST ' + formatTime(fastest) : '8 MIN') +
+          '</small><strong>' +
+          mission.title +
+          '</strong><span>' +
+          mission.location +
+          '</span></button>'
+        )
+      })
+      .join('') + endlessCard()
   showModal(
     'deploy',
     '<span class="kicker">MISSIONS</span><h2 id="modal-heading">Choose expedition</h2><div class="cards">' +
@@ -2039,6 +2168,7 @@ function avoidBuildings(p: Location) {
 }
 
 let miningVein = false
+let shadowSweep = 0
 
 function frame(now: number): void {
   requestAnimationFrame(frame)
@@ -2133,6 +2263,11 @@ function frame(now: number): void {
             }
           }
           if (event.message === 'Last Breath') toast('Last Breath · protected for two seconds')
+          if (event.type === 'depth') {
+            combatCue('Depth ' + event.power, '×' + (1 + 0.25 * ((event.power ?? 1) - 1)) + ' score · A Warden rises')
+            audio.signal(2)
+            if (settings.shake) shake = Math.max(shake, 0.24)
+          }
           if (event.type === 'warning' && active.elapsed < 33) {
             if (notice.hidden) audio.voice('Narrator', narration.redRing)
             toast('Red circle · leave the area or dash')
@@ -2243,6 +2378,9 @@ function frame(now: number): void {
   // resolution after a rotation, forge preview or adaptive quality change.
   const scale = renderer.getPixelRatio()
   renderer.setViewport(0, 0, renderer.domElement.width / scale, renderer.domElement.height / scale)
+  // New casters appear as weapons, foes and buildings spawn; a twice-a-second
+  // sweep keeps every one on a fixed shadow program.
+  if (renderer.shadowMap.enabled && ++shadowSweep % 30 === 1) stabilizeShadowCasters(scene)
   renderer.render(scene, camera)
 }
 

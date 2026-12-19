@@ -334,6 +334,26 @@ export const contracts = {
 }
 export type Contract = keyof typeof contracts
 type Research = { id: 'rift' | 'nova'; rarity: Rarity }
+
+/** Personal bests for one way of playing. Times are whole seconds. */
+export type RunRecord = { time: number; score: number; kills: number; level: number; depth: number }
+export const RECORD_MODES = ['endless', 'quick', 'map1', 'map2', 'map3'] as const
+export type RecordMode = (typeof RECORD_MODES)[number]
+/** A finished run, as the record book sees it. */
+export type RunSummary = RunRecord & { mode: RecordMode }
+
+/**
+ * Which personal bests a run beat. On campaign maps the time record is the
+ * fastest victory; everywhere else a longer run is the better one.
+ */
+export function improvedRecords(before: RunRecord, run: RunSummary, won: boolean): (keyof RunRecord)[] {
+  const map = run.mode.startsWith('map')
+  const better: (keyof RunRecord)[] = []
+  if (map ? won && (!before.time || run.time < before.time) : run.time > before.time) better.push('time')
+  for (const key of ['score', 'kills', 'level', 'depth'] as const) if (run[key] > before[key]) better.push(key)
+  return better
+}
+
 export type ProgressionState = {
   echoes: number
   tuning: Tuning
@@ -365,6 +385,7 @@ export type ProgressionState = {
   inventory: { items: Item[]; equipped: Partial<Record<EquipmentSlot, string>> }
   pets: Pet[]
   milestones: number[]
+  records: Record<RecordMode, RunRecord>
   stats: { deaths: number; extractions: number; victories: number }
   completedRuns: string[]
   nextId: number
@@ -382,6 +403,7 @@ export type RunResult = {
   xp: number
   loot?: Supply
   secured?: Supply
+  run?: RunSummary
 }
 
 function count(value: unknown, limit = MAX_QUANTITY): number {
@@ -538,6 +560,16 @@ export function normalizeSave(raw: unknown): ProgressionState {
     inventory: { items: [...items.values()], equipped },
     pets: [...pets.values()],
     milestones: [...new Set(list(saved.milestones).filter(isMilestone))].sort((a, b) => a - b),
+    records: keyed(RECORD_MODES, (mode) => {
+      const best = record(record(saved.records)[mode])
+      return {
+        time: count(best.time),
+        score: count(best.score),
+        kills: count(best.kills),
+        level: count(best.level),
+        depth: count(best.depth),
+      }
+    }),
     stats: { deaths: count(stats.deaths), extractions: count(stats.extractions), victories: count(stats.victories) },
     completedRuns: [
       ...new Set(list(saved.completedRuns).filter((id): id is string => typeof id === 'string' && id.length > 0)),
@@ -726,6 +758,12 @@ export class Progression {
       state.wings += count(result.wings)
       state.perfectDodges = count(state.perfectDodges + count(result.perfectDodges))
       state.bestChain = Math.max(state.bestChain, count(result.bestChain))
+      const run = result.run
+      if (run && hasKey(state.records, run.mode)) {
+        const best = state.records[run.mode]
+        const won = result.outcome === 'victory'
+        for (const key of improvedRecords(best, run, won)) best[key] = count(Math.floor(run[key]))
+      }
       addStock(state, result.secured)
       if (result.outcome !== 'death') addStock(state, result.loot)
       state.hero.xp = count(state.hero.xp + count(result.xp))
