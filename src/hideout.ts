@@ -1,3 +1,14 @@
+import {
+  artifactGate,
+  artifacts,
+  attunement,
+  describeArtifact,
+  grades,
+  gradeOf,
+  inscriptions,
+  supplyRoute,
+  utcDay,
+} from './coffer.ts'
 import { GEAR, weapons, weaponBonuses } from './equipment.ts'
 import { VAULT, WEAPON_SPECS } from './combat.ts'
 import { letters, nextLetter } from './letters.ts'
@@ -26,6 +37,7 @@ const TAB_LABELS = {
   forge: 'Recipes',
   character: 'Liv',
   pets: 'Companions',
+  coffer: 'Coffer',
   journal: 'Journal',
   circuits: 'Power Mods',
 }
@@ -76,6 +88,7 @@ const TAB_ART: Record<Tab, string> = {
   forge: 'forge',
   character: 'attribute',
   pets: 'mossling',
+  coffer: 'ward-key',
   journal: 'questboard',
   circuits: 'meteor',
 }
@@ -332,7 +345,7 @@ export class HideoutPanel {
   private tabs(): Tab[] {
     const cabin = this.progression.buildInfo('home').completed
     const tabs: Record<Building, Tab[]> = {
-      hearth: cabin ? ['journal', 'build'] : ['journal', 'character', 'build'],
+      hearth: cabin ? ['journal', 'coffer', 'build'] : ['journal', 'coffer', 'character', 'build'],
       questboard: ['journal', 'circuits'],
       home: ['character'],
       hatchery: ['pets'],
@@ -393,6 +406,7 @@ export class HideoutPanel {
       forge: () => this.renderForge(),
       character: () => this.renderCharacter(),
       pets: () => this.renderPets(),
+      coffer: () => this.renderCoffer(),
       journal: () => this.renderJournal(),
       circuits: () => this.renderCircuits(),
     }
@@ -742,6 +756,136 @@ export class HideoutPanel {
     }
     return view
   }
+  private renderCoffer() {
+    const game = this.progression
+    const { coffer: box, hero, resources } = game.state
+    const canClaim = utcDay() > box.day
+    const day = box.visits % 7
+    const gradeColors = ['#cfdddf', '#89df91', '#66baff', '#cf97f5', '#ffb04e', '#ff5469']
+    const view = section(
+      'Anchor deliveries',
+      'One delivery per UTC day. Missed days never reset your route.',
+      'ward-key',
+    )
+    const track = element('div', 'delivery-track')
+    supplyRoute.forEach((g, i) => {
+      const tile = element('div', i === day ? 'current' : i < day ? 'claimed' : '')
+      tile.style.setProperty('--seal', gradeColors[g])
+      tile.title = grades[g] + ' chest'
+      tile.append(art('chest'), element('span', '', i < day ? '✓' : String(i + 1)))
+      track.append(tile)
+    })
+    view.append(
+      track,
+      this.action(
+        'daily-delivery',
+        canClaim
+          ? 'Claim day ' + (day + 1) + ' · ' + grades[supplyRoute[day]] + ' chest + key'
+          : 'Collected · next at 00:00 UTC',
+        () => game.claimSupply(),
+        !canClaim,
+        'Delivery secured.',
+      ),
+    )
+    view.append(
+      element('h3', '', 'Sealed chests · ' + box.keys + ' keys'),
+      element(
+        'p',
+        'hideout-muted',
+        hero.level >= artifactGate
+          ? 'One key opens a chest. Each contains coins, salvage and one artifact. Fuse three equal chests to improve the grade.'
+          : 'Open now for coins and salvage, or save your chest until profile level 4 for an artifact too.',
+      ),
+    )
+    if (!box.chests.some(Boolean))
+      view.append(
+        element('p', 'hideout-muted', 'Defeat a map boss or reach a new Endless milestone for another chest.'),
+      )
+    box.chests.forEach((n, i) => {
+      if (!n) return
+      const chest = row(
+        grades[i] + ' × ' + n,
+        3 +
+          i * 3 +
+          ' coins · ' +
+          (i + 1) +
+          ' scrap' +
+          (i >= 2 ? ' · ' + Math.floor(i / 2) + ' essence' : '') +
+          (i > 2 ? ' · 2 ore' : ''),
+        'chest',
+      )
+      chest.view.style.setProperty('--item-tint', gradeColors[i])
+      chest.actions.append(
+        this.action(
+          'open-chest-' + i,
+          'Open · 1 key',
+          () => game.openChest(i, Math.random()),
+          box.keys < 1,
+          'Seal broken.',
+        ),
+      )
+      if (i < 5 && n >= 3)
+        chest.actions.append(this.action('merge-chest-' + i, 'Fuse → ' + grades[i + 1], () => game.mergeChests(i)))
+      view.append(chest.view)
+    })
+    if (hero.level < artifactGate) return view
+    const pair = attunement(box).pair
+    const details = section(
+      'Artifacts · ' + box.equipped.length + '/2',
+      pair < 0
+        ? 'Match two inscriptions to activate the set. Effects apply next expedition.'
+        : artifacts[pair * 2][1] + ' set active · ' + inscriptions[pair],
+      'artifact-0',
+    )
+    const slots = element('div', 'inscription-pair')
+    for (let i = 0; i < 2; i++) {
+      const id = box.equipped[i]
+      const tile = element('div', id === undefined ? 'sealed' : 'bound')
+      if (id !== undefined) tile.append(art('artifact-' + id))
+      tile.append(element('span', '', id === undefined ? 'Empty socket' : artifacts[id][0]))
+      slots.append(tile)
+    }
+    details.append(slots)
+    box.ranks.forEach((rank, id) => {
+      if (!rank) return
+      const [name, tag] = artifacts[id],
+        bound = box.equipped.includes(id)
+      const tier = gradeOf(rank)
+      const item = row(
+        name + ' · ' + grades[tier] + ' · Lv ' + rank,
+        describeArtifact(id, rank),
+        'artifact-' + id,
+        bound ? 'done' : 'ready',
+      )
+      item.view.style.setProperty('--item-tint', gradeColors[tier])
+      item.text.append(element('span', 'hideout-detail', tag + ' 2/2 · ' + inscriptions[Math.floor(id / 2)]))
+      item.actions.append(
+        this.action(
+          'bind-' + id,
+          bound ? 'Remove' : 'Bind',
+          () => game.equipArtifact(id),
+          !bound && box.equipped.length === 2,
+          'Loadout saved.',
+        ),
+      )
+      const cost = Math.ceil(rank / 4)
+      if (rank < 24) {
+        const forge = game.buildInfo('forge').completed
+        item.actions.append(
+          this.action(
+            'temper-' + id,
+            forge ? (rank % 4 === 0 ? 'Ascend' : 'Temper') + ' · ' + cost + ' essence + 2 scrap' : 'Build the Forge',
+            () => game.temperArtifact(id),
+            !forge || resources.essence < cost || resources.scrap < 2,
+          ),
+        )
+      }
+      details.append(item.view)
+    })
+    view.append(details)
+    return view
+  }
+
   private renderJournal() {
     const stats = this.progression.state.stats
     const view = section('Quests', 'Loot and profile points carry over to your next expedition.')
@@ -761,6 +905,11 @@ export class HideoutPanel {
       ).view,
     )
     const state = this.progression.state
+    if (this.station === 'hearth' && utcDay() > state.coffer.day) {
+      const gift = row('A delivery is waiting', 'Open the Coffer to collect a chest and Ward Key.', 'ward-key')
+      gift.actions.append(choice('visit-coffer', 'Coffer', undefined, () => this.select('coffer')))
+      view.append(gift.view)
+    }
     const current = nextLetter(state)
     if (current !== -1) {
       const letter = letters[current]

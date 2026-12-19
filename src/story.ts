@@ -1,3 +1,4 @@
+import { artifacts, grades, gradeOf } from './coffer.ts'
 import { letters } from './letters.ts'
 import { CIRCUITS } from './talents.ts'
 import { IMPLANTS, ITEMS, SKILLS, type ProgressionState, type Resource } from './progression.ts'
@@ -29,7 +30,10 @@ export const scenes: Record<string, Scene> = {
     'PROLOGUE · 01 / Seventeen Marks',
     0,
     'Leave the capsule',
-    ['Liv', "Mission log. I'm Liv, Meridian retrieval agent. I volunteered to cross time in this capsule. Nine minutes to find the plate beneath Stonehenge and come back."],
+    [
+      'Liv',
+      "Mission log. I'm Liv, Meridian retrieval agent. I volunteered to cross time in this capsule. Nine minutes to find the plate beneath Stonehenge and come back.",
+    ],
     [
       'Liv',
       "The glass has fogged up on the inside. I wipe it with my sleeve. Seventeen marks. A name scratched in with a key. Liv. It's on my jacket, too.",
@@ -77,7 +81,10 @@ export const scenes: Record<string, Scene> = {
     'PROLOGUE · 05 / The One Who Waited',
     0,
     'Insert the memory key',
-    ['Sera', "The plate can put a moment back the way it was. Meridian kept sending you back whenever you failed. Each reset stole another piece of your memory."],
+    [
+      'Sera',
+      'The plate can put a moment back the way it was. Meridian kept sending you back whenever you failed. Each reset stole another piece of your memory.',
+    ],
     [
       'Liv',
       'The emergency hatch is jammed. A woman with a silver braid strikes down the Warden behind me. She knows exactly where to press. She takes a little black seed from the capsule.',
@@ -402,6 +409,18 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
       after.resources[key] - before.resources[key],
       key === 'goldOre' ? 'Legendary' : key === 'essence' ? 'Epic' : 'Common',
     )
+  add('ward-key', 'Ward Key', after.coffer.keys - before.coffer.keys, 'Rare')
+  after.coffer.chests.forEach((v, i) => add('chest', grades[i] + ' chest', v - before.coffer.chests[i], grades[i]))
+  after.coffer.ranks.forEach((v, i) => {
+    if (v > before.coffer.ranks[i])
+      result.push({
+        key: 'artifact-' + i,
+        label: artifacts[i][0],
+        detail: (before.coffer.ranks[i] ? 'Rank up' : 'NEW') + ' · ' + artifacts[i][1] + ' · Lv ' + v,
+        amount: 1,
+        rarity: grades[gradeOf(v)],
+      })
+  })
   add('echoes', 'Death Echo', after.echoes - before.echoes, 'Epic')
   for (const key of Object.keys(CIRCUITS) as (keyof typeof CIRCUITS)[]) {
     const added = (after.tuning[key] ?? 0) & ~(before.tuning[key] ?? 0)

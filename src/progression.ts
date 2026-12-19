@@ -1,3 +1,14 @@
+import {
+  artifactGate,
+  artifacts,
+  attunement,
+  grades,
+  grantChest,
+  normalizeCoffer,
+  supplyRoute,
+  utcDay,
+  type Coffer,
+} from './coffer.ts'
 import { letters, letterBonus, nextLetter } from './letters.ts'
 import { SKILLS, CIRCUITS, tuneCosts, type Skill, type Tuning } from './talents.ts'
 export { SKILLS, type Skill } from './talents.ts'
@@ -399,6 +410,7 @@ export function improvedRecords(before: RunRecord, run: RunSummary, won: boolean
 }
 
 export type ProgressionState = {
+  coffer: Coffer
   echoes: number
   tuning: Tuning
   reserveWeapon?: ItemKind
@@ -593,6 +605,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
         ? saved.reserveWeapon
         : undefined,
     coins: count(saved.coins),
+    coffer: normalizeCoffer(record(saved.coffer)),
     memories: [
       ...new Set(list(saved.memories).filter((k): k is string => typeof k === 'string' && /^[a-z0-9-]{1,48}$/.test(k))),
     ].slice(0, 200),
@@ -759,11 +772,16 @@ export class Progression {
   }
   bonuses() {
     const bonus = letterBonus(this.#state)
+    const worn =
+      this.#state.hero.level >= artifactGate
+        ? attunement(this.#state.coffer)
+        : { health: 0, damage: 0, speed: 0, rate: 0 }
     const built = (id: Building) => Number(isComplete(this.#state, id))
     return {
-      health: bonus.health + 12 * built('hearth') + 10 * built('home') + 6 * built('stash'),
-      damage: bonus.damage + 0.1 * built('forge') + 0.05 * built('questboard'),
-      speed: bonus.speed + 0.2 * built('shop'),
+      rate: worn.rate,
+      health: worn.health + bonus.health + 12 * built('hearth') + 10 * built('home') + 6 * built('stash'),
+      damage: worn.damage + bonus.damage + 0.1 * built('forge') + 0.05 * built('questboard'),
+      speed: worn.speed + bonus.speed + 0.2 * built('shop'),
     }
   }
 
@@ -849,6 +867,8 @@ export class Progression {
       state.hero.xp = count(state.hero.xp + count(result.xp))
       const newLevel = Math.max(state.hero.level, levelAt(state.hero.xp))
       const gained = newLevel - state.hero.level
+      if (state.hero.level < artifactGate && newLevel >= artifactGate) grantChest(state.coffer, 2)
+      if (result.outcome === 'victory') grantChest(state.coffer, stage + 2)
       state.hero.level = newLevel
       state.hero.attributePoints = count(state.hero.attributePoints + gained)
       state.hero.skillPoints = count(state.hero.skillPoints + gained)
@@ -938,9 +958,85 @@ export class Progression {
     })
   }
 
+  claimSupply(day = utcDay()) {
+    const box = this.#state.coffer
+    if (!isComplete(this.#state, 'hearth') || !Number.isSafeInteger(day) || day <= box.day) return false
+    return this.#change((state) => {
+      grantChest(state.coffer, supplyRoute[box.visits % 7])
+      state.coffer.day = day
+      state.coffer.visits++
+      return true
+    })
+  }
+  mergeChests(grade: number) {
+    if (!Number.isInteger(grade) || grade < 0 || grade >= grades.length - 1 || this.#state.coffer.chests[grade] < 3)
+      return false
+    return this.#change(({ coffer }) => {
+      coffer.chests[grade] -= 3
+      coffer.chests[grade + 1]++
+      return true
+    })
+  }
+  openChest(grade: number, roll: number) {
+    if (
+      !Number.isInteger(grade) ||
+      !this.#state.coffer.chests[grade] ||
+      !this.#state.coffer.keys ||
+      !(roll >= 0 && roll < 1) ||
+      !isComplete(this.#state, 'hearth')
+    )
+      return false
+    return this.#change((state) => {
+      const box = state.coffer
+      box.keys--
+      box.chests[grade]--
+      state.coins = count(state.coins + 3 + grade * 3)
+      addStock(state, { scrap: grade + 1, essence: Math.floor(grade / 2), ore: grade > 2 ? 2 : 0 })
+      if (state.hero.level >= artifactGate) {
+        const id = Math.floor(roll * artifacts.length)
+        if (box.ranks[id] === 24) addStock(state, { essence: 6 })
+        else box.ranks[id] = Math.min(24, Math.max(grade * 4 + 1, box.ranks[id] + 1))
+      }
+      return true
+    })
+  }
+  equipArtifact(id: number) {
+    if (this.#state.hero.level < artifactGate || !Number.isInteger(id) || !this.#state.coffer.ranks[id]) return false
+    return this.#change(({ coffer }) => {
+      const slot = coffer.equipped.indexOf(id)
+      if (slot !== -1) coffer.equipped.splice(slot, 1)
+      else if (coffer.equipped.length < 2) coffer.equipped.push(id)
+      else return false
+      return true
+    })
+  }
+  temperArtifact(id: number) {
+    const rank = this.#state.coffer.ranks[id]
+    if (
+      this.#state.hero.level < artifactGate ||
+      !isComplete(this.#state, 'forge') ||
+      !Number.isInteger(id) ||
+      !rank ||
+      rank >= 24
+    )
+      return false
+    const cost = Math.ceil(rank / 4)
+    if (this.#state.resources.essence < cost || this.#state.resources.scrap < 2) return false
+    return this.#change((state) => {
+      state.resources.essence -= cost
+      state.resources.scrap -= 2
+      state.coffer.ranks[id]++
+      return true
+    })
+  }
+
   awardMilestone(minute: number) {
     if (!isMilestone(minute) || this.#state.milestones.includes(minute)) return false
     return this.#change((state) => {
+      grantChest(
+        state.coffer,
+        minute >= 15 ? 5 : minute >= 10 ? 4 : minute >= 7 ? 3 : minute >= 4 ? 2 : minute >= 2 ? 1 : 0,
+      )
       state.milestones.push(minute)
       state.milestones.sort((a, b) => a - b)
       addStock(state, { essence: Math.min(minute, 10) })

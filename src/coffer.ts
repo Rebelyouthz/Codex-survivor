@@ -1,0 +1,77 @@
+/** Five pairs recovered from different versions of the same expedition.
+ * Negative values are flat trade-offs. Only the positive stat levels up. */
+export const artifacts = [
+  ['Ash compass', 'Ember', 'surge', -6, 9, 0, 0],
+  ['Sera’s match', 'Ember', 'firestorm', 0, 0, -12, 9],
+  ['Tide glass', 'Tide', 'waterfall', 12, 0, 0, -4],
+  ['Drowned bell', 'Tide', 'aura', 0, -4, 30, 0],
+  ['Broken gnomon', 'Sky', 'lightning', -8, 0, 0, 11],
+  ['Parallax lens', 'Sky', 'apex', 0, 7, -20, 0],
+  ['Ivory seal', 'Chalk', 'stone', 17, -5, 0, 0],
+  ['White flint', 'Chalk', 'keen', 0, 10, 0, -5],
+  ['Needle of Nine', 'Time', 'afterimage', -5, 0, 36, 0],
+  ['Echo reel', 'Time', 'rift', 0, -5, 0, 13],
+] as const
+export const inscriptions = ['+7% damage', '+16 HP', '+0.4 speed', '+10 HP and +4% damage', '+10% attack rate']
+export const artifactGate = 4
+export const grades = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythical'] as const
+export const supplyRoute = [0, 1, 1, 2, 2, 3, 4] as const
+export const utcDay = () => Math.floor(Date.now() / 86400000)
+export type Coffer = {
+  day: number
+  visits: number
+  keys: number
+  chests: number[]
+  ranks: number[]
+  equipped: number[]
+}
+export function normalizeCoffer(raw: Record<string, unknown>): Coffer {
+  const n = (v: unknown, cap = 1e9) =>
+    typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? Math.min(cap, v) : 0
+  const read = (key: string, i: number, limit: number) => (Array.isArray(raw[key]) ? n(raw[key][i], limit) : 0)
+  const ranks = artifacts.map((_, i) => read('ranks', i, 24))
+  const equipped = Array.isArray(raw.equipped)
+    ? [...new Set(raw.equipped.filter((v) => Number.isInteger(v) && ranks[v] > 0))].slice(0, 2)
+    : []
+  return {
+    day: n(raw.day),
+    visits: n(raw.visits),
+    keys: n(raw.keys),
+    chests: grades.map((_, i) => read('chests', i, 1e9)),
+    ranks,
+    equipped,
+  }
+}
+export const gradeOf = (rank: number) => Math.floor((rank - 1) / 4)
+export function artifactStats(id: number, rank: number) {
+  const spec = artifacts[id]
+  const scaled = (n: number) => (n > 0 ? Math.round(n * (1 + 0.035 * (rank - 1))) : n)
+  return [scaled(spec[3]), scaled(spec[4]), scaled(spec[5]), scaled(spec[6])]
+}
+export function describeArtifact(id: number, rank: number) {
+  return artifactStats(id, rank)
+    .map((v, i) =>
+      !v ? '' : (v > 0 ? '+' : '') + (i === 2 ? v / 100 : v) + [' HP', '% damage', ' speed', '% attack rate'][i],
+    )
+    .filter(Boolean)
+    .join(' · ')
+}
+export function attunement(box: Coffer) {
+  const stats = [0, 0, 0, 0]
+  for (const id of box.equipped) artifactStats(id, box.ranks[id]).forEach((v, i) => (stats[i] += v))
+  const [a, b] = box.equipped
+  const pair = b !== undefined && artifacts[a][1] === artifacts[b][1] ? Math.floor(a / 2) : -1
+  if (pair === 0) stats[1] += 7
+  if (pair === 1) stats[0] += 16
+  if (pair === 2) stats[2] += 40
+  if (pair === 3) {
+    stats[0] += 10
+    stats[1] += 4
+  }
+  if (pair === 4) stats[3] += 10
+  return { health: stats[0], damage: stats[1] / 100, speed: stats[2] / 100, rate: stats[3] / 100, pair }
+}
+export function grantChest(box: Coffer, grade: number) {
+  box.keys = Math.min(1e9, box.keys + 1)
+  box.chests[grade] = Math.min(1e9, box.chests[grade] + 1)
+}

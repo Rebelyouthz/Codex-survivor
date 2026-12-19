@@ -1,3 +1,4 @@
+import { artifactGate } from './coffer.ts'
 import { fieldLines } from './fieldLines.ts'
 import { studioIdent } from './ident'
 import { GEAR, weapons, quality, weaponBonuses } from './equipment.ts'
@@ -230,17 +231,21 @@ const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState)
     const implanted = state.hero.implants.length > before.hero.implants.length
     const geared = JSON.stringify(state.inventory.items) !== JSON.stringify(before.inventory.items)
     rewardScreen(
-      learned
-        ? 'Skill unlocked'
-        : modded
-          ? 'Power upgraded'
-          : drew
-            ? 'Card Vault'
-            : implanted
-              ? 'Implant installed'
-              : geared
-                ? 'Gear upgraded'
-                : 'Added to your pack',
+      state.coffer.keys < before.coffer.keys
+        ? 'Chest opened'
+        : state.coffer.visits > before.coffer.visits
+          ? 'Daily delivery'
+          : learned
+            ? 'Skill unlocked'
+            : modded
+              ? 'Power upgraded'
+              : drew
+                ? 'Card Vault'
+                : implanted
+                  ? 'Implant installed'
+                  : geared
+                    ? 'Gear upgraded'
+                    : 'Added to your pack',
       rewardsSince(before, state),
     )
   }
@@ -883,7 +888,7 @@ function startRun(endless = false, short = false, perimeter = false): void {
     ammo,
     dashMultiplier:
       1 + Number(!!melee?.mods.sheath) * 0.16 + Number(profile.hero.skills.includes('dash')) * 0.22 + hydraulics * 0.2,
-    attackSpeed: 1 + neural * 0.15 + Number(Boolean(ranged?.mods.magazine)) * 0.06,
+    attackSpeed: 1 + camps.rate + neural * 0.15 + Number(Boolean(ranged?.mods.magazine)) * 0.06,
   })
   document.body.classList.toggle('one-hand', sim.oneHand)
   document.body.classList.toggle('special-locked', !sim.canSpecial)
@@ -1300,6 +1305,12 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
       if (before.level < 3 && after.level >= 3 && !before.skills.includes('finisher'))
         gates.push(['katana', 'Special attacks', fieldLines.special])
     }
+    if (before.level < artifactGate && after.level >= artifactGate)
+      gates.push([
+        'artifact-0',
+        'Artifacts unlocked',
+        'Open the rare chest at the Hearth. Bind two artifacts with matching inscriptions to activate a set bonus.',
+      ])
     const floor = 80 * after.level * (after.level - 1)
     const progress = Math.max(0, after.xp - floor)
     const showGate = () => {
