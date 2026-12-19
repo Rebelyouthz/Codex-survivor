@@ -159,8 +159,29 @@ function combatCue(title: string, sub: string) {
     cue.hidden = true
   }
 }
+let lastBark = -20000
 function feedback(event: import('./combat.ts').CombatEvent) {
   const { type, dx, dy } = event
+  const execution = type === 'attack' && event.message === 'execution'
+  if (execution || (performance.now() - lastBark > 16000 && element('caption').hidden)) {
+    const bark = execution
+      ? fieldLines.finish
+      : type === 'hurt' && sim && sim.player.health < sim.player.maxHealth * 0.35
+        ? fieldLines.hurt
+        : type === 'kill' && sim && sim.kills % 15 === 0
+          ? fieldLines.kill
+          : type === 'dash'
+            ? fieldLines.go
+            : undefined
+    if (bark) {
+      lastBark = performance.now()
+      narrator.say(bark, 'Liv')
+    }
+  }
+  if (execution) combatCue('Mercy cut', 'Execution')
+  if (type === 'hit' && event.message?.toLowerCase().includes('critical'))
+    combatCue(event.message, Math.round(event.power) + ' damage')
+  if (type === 'attack' && event.message === 'spin') combatCue('Red orbit', '360° cut')
   if (type === 'evade' || type === 'parry')
     combatCue(type === 'evade' ? 'Timebreak' : 'Parry', type === 'evade' ? '+2 charge · Counter now' : 'Counter now')
   if (type === 'loaded' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -1395,6 +1416,28 @@ const cardPaint = [
   'vamp',
   'thorns',
 ]
+function refineCard(card: import('./combat.ts').CardChoice) {
+  return new Promise<'focus' | 'rapid' | undefined>((resolve) => {
+    const dlg = document.createElement('dialog')
+    dlg.className = 'refine'
+    dlg.setAttribute('aria-label', 'Refine ' + card.title)
+    dlg.innerHTML = `<small>RANK ${card.level} → ${card.nextLevel} · EXTRA BONUS</small><h2>${card.title}</h2>
+      <p>Keep this rank's upgrade and choose a bonus for this run.</p>
+      <button value="focus">${lootIcon('keen')}<strong>Focused strike</strong><span>+12% damage</span></button>
+      <button value="rapid">${lootIcon('quick')}<strong>Rapid strike</strong><span>+8% attack rate</span></button>
+      <button value="back">Back to cards</button>`
+    document.body.append(dlg)
+    dlg.onclick = (e) => {
+      const b = (e.target as Element).closest('button')
+      if (b) dlg.close(b.value)
+    }
+    dlg.onclose = () => {
+      dlg.remove()
+      resolve(dlg.returnValue === 'rapid' || dlg.returnValue === 'focus' ? dlg.returnValue : undefined)
+    }
+    dlg.showModal()
+  })
+}
 function showCards(redrawn = false): void {
   if (!sim) return
   showModal(
@@ -1808,16 +1851,21 @@ document.addEventListener('click', async (event) => {
     choosing = true
     const spokenCard = sim.cardChoices.find((card) => card.id === target.dataset.card)
     const active = sim
+    let choice: 'focus' | 'rapid' | undefined
     try {
+      if (spokenCard?.level && (spokenCard.kind === 'manual' || spokenCard.kind === 'power')) {
+        choice = await refineCard(spokenCard)
+        if (!choice || sim !== active || modalKind !== 'cards') return
+      }
       await sealCard(target)
     } finally {
       choosing = false
     }
-    if (active !== sim || modalKind !== 'cards' || !active.chooseCard(target.dataset.card)) return
+    if (active !== sim || modalKind !== 'cards' || !active.chooseCard(target.dataset.card, choice)) return
     audio.reward()
     const power = powerNames[target.dataset.card as SurvivorPowerId]
     closeModal()
-    if (spokenCard) narrator.say(spokenCard.description)
+    if (spokenCard) narrator.say(choice ? fieldLines[choice] : spokenCard.description)
     if (sim.loadout.includes(target.dataset.card as WeaponId))
       toast(weaponNames[sim.currentWeapon] + ' · ' + SPECIALS[sim.currentWeapon].join(' / '))
     if (power)
@@ -2164,11 +2212,13 @@ function updateField(p: Location, dt: number, interact: boolean) {
       audio.impact('stone')
     }
   }
-  const actionLabel = sim ? SPECIALS[sim.currentWeapon][Math.max(0, sim.specialTier - 1)] : ''
+  const execute = sim?.canExecute
+  document.body.classList.toggle('special-locked', !!sim && !sim.canSpecial && !execute)
+  const actionLabel = execute ? 'Mercy cut' : sim ? SPECIALS[sim.currentWeapon][Math.max(0, sim.specialTier - 1)] : ''
   controller.updateHud(
     ready,
     sim?.inCamp ? 'none' : (sim?.currentWeapon ?? 'none'),
-    sim?.specialTier ?? 0,
+    execute ? 3 : (sim?.specialTier ?? 0),
     (sim?.loadout.length ?? 0) > 1,
     sim && !sim.canDash ? 0 : sim ? 1 - sim.player.dashCooldown / 0.92 : 1,
     sim?.readiness ?? 1,
@@ -2178,10 +2228,14 @@ function updateField(p: Location, dt: number, interact: boolean) {
   if (sim) {
     changeText(
       'special-label',
-      sim.canSpecial ? actionLabel + '  ' + Math.floor(sim.charge) + '/12' : 'SPECIAL · PROFILE LV 3',
+      execute
+        ? 'FINISH · Special / F'
+        : sim.canSpecial
+          ? actionLabel + '  ' + Math.floor(sim.charge) + '/12'
+          : 'SPECIAL · PROFILE LV 3',
     )
     element('charge-bar').style.setProperty('--charge', Math.floor((sim.charge / 12) * 100) + '%')
-    element('charge-hud').dataset.tier = String(sim.specialTier)
+    element('charge-hud').dataset.tier = String(execute ? 3 : sim.specialTier)
   }
   const bag = progression.state.resources
   const key = Object.values(bag).join(':') + ':' + progression.state.coins
@@ -2566,13 +2620,33 @@ function frame(now: number): void {
         audio.play(active.events)
         for (const event of active.events) {
           feedback(event)
+          if (event.type === 'attack' && event.message === 'execution') {
+            impactFreeze = 0.102
+            impactDelay = 0.2
+            if (settings.shake) {
+              kick = 0.24
+              shake = 0.18
+            }
+          }
           if (
-            (event.type === 'parry' || event.type === 'kill' || (event.type === 'hit' && event.zone === 'head')) &&
+            (event.type === 'parry' ||
+              event.type === 'kill' ||
+              (event.type === 'hit' && (event.zone === 'head' || (event.weapon === 'katana' && !event.powerId)))) &&
             impactDelay <= 0
           ) {
             const force = reaction(event).force
-            const blade = event.weapon === 'katana' && !event.powerId && event.source === 'katana'
-            impactFreeze = event.type === 'parry' ? 0.062 : blade ? 0.046 : 0.024 * force
+            const blade =
+              event.weapon === 'katana' && !event.powerId && ['katana', 'launch', 'air'].includes(event.source ?? '')
+            impactFreeze =
+              event.type === 'parry'
+                ? 0.062
+                : blade
+                  ? event.source === 'launch'
+                    ? 0.057
+                    : event.type === 'kill'
+                      ? 0.048
+                      : 0.027
+                  : 0.024 * force
             impactDelay = 0.135
             if (settings.shake) {
               kick = (event.type === 'hit' ? 0.075 : 0.19) * force

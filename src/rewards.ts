@@ -938,6 +938,51 @@ function canonical(key: string) {
   return Object.hasOwn(aliases, key) ? aliases[key] : key
 }
 
+// The socket colour identifies the branch. Diamonds show the technique's order.
+const insignia: Record<string, [string, string, number]> = {
+  fourth: ['katana', '#ff7551', 1],
+  fifth: ['finisher', '#ff7551', 2],
+  crosscut: ['keen', '#ff7551', 3],
+  spin: ['crescendo', '#ff7551', 4],
+  iaido: ['reachblade', '#ffab78', 1],
+  risingcut: ['wake', '#ffab78', 2],
+  plunge: ['meteor', '#ffab78', 3],
+  execution: ['katana', '#ffab78', 4],
+  sling: ['rifle', '#ffce6d', 1],
+  piercer: ['pistol', '#ffce6d', 2],
+  fragment: ['shotgun', '#ffce6d', 3],
+  headhunter: ['dual-wield', '#ffce6d', 4],
+  critical: ['keen', '#ff7591', 1],
+  supercrit: ['surge', '#ff7591', 2],
+  redline: ['apex', '#ff7591', 3],
+  megacrit: ['mirror', '#ff7591', 4],
+  relay: ['aura', '#8ebaff', 1],
+  duplex: ['lightning', '#8ebaff', 2],
+  trinity: ['waterfall', '#8ebaff', 3],
+  array: ['nova', '#8ebaff', 4],
+  slide: ['dash', '#68edc4', 1],
+  rush: ['afterimage', '#68edc4', 2],
+  drawcut: ['katana', '#68edc4', 3],
+  backdraft: ['wake', '#68edc4', 4],
+  forester: ['wood', '#e6ba89', 1],
+  splinter: ['scrap', '#e6ba89', 2],
+  salvage: ['stone', '#e6ba89', 3],
+  quarry: ['ore', '#e6ba89', 4],
+  conduct: ['lightning', '#cf9afa', 1],
+  cautery: ['firestorm', '#cf9afa', 2],
+  permafrost: ['nova', '#cf9afa', 3],
+  thermal: ['shatterpoint', '#cf9afa', 4],
+  pierce: ['rifle', '#f3846b', 2],
+  split: ['shotgun', '#64e9fb', 3],
+}
+for (const [id, [image, color, rank]] of Object.entries(insignia)) {
+  const pins = Array.from(
+    { length: rank },
+    (_, i) => '<path fill="#fff3bc" d="M' + (32 + (i - (rank - 1) / 2) * 8) + ' 54l3 4-3 4-3-4z"/>',
+  ).join('')
+  art[id] =
+    `<circle cx="32" cy="30" r="28" fill="#192132" stroke="${color}" stroke-width="2"/><path d="M2 32 8 20V43ZM62 32 56 20V43Z" fill="#ab7745"/><g transform="translate(9 6) scale(.72)">${art[canonical(image)]}</g>${pins}`
+}
 export function lootIcon(key: string): string {
   const id = canonical(key)
   const piece = Object.hasOwn(art, id) ? art[id] : art.gift

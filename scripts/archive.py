@@ -27,6 +27,12 @@ audio = {
 }
 if audio:
     html = html.replace('</head>', '<script>window.nollAudio=' + json.dumps(audio, separators=(',', ':')) + ';</script></head>', 1)
+media = {}
+for asset in sorted((dist / 'media').glob('*')):
+    mime = {'.mp4': 'video/mp4', '.glb': 'model/gltf-binary'}[asset.suffix]
+    media[asset.name] = 'data:' + mime + ';base64,' + base64.b64encode(asset.read_bytes()).decode()
+if media:
+    html = html.replace('</head>', '<script>window.zeroMedia=' + json.dumps(media, separators=(',', ':')) + ';</script></head>', 1)
 logo = base64.b64encode((dist/'meridian.png').read_bytes()).decode()
 html = html.replace('./meridian.png', 'data:image/png;base64,'+logo)
 files=subprocess.check_output(['git','ls-files'],text=True).splitlines()

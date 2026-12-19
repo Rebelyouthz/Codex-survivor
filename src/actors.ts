@@ -588,6 +588,8 @@ export class Actors {
   private readonly pick = new THREE.Group()
   private readonly axe = new THREE.Group()
   private readonly hammer = new THREE.Group()
+  private flourish = 0
+  private plunge = 0
   private stabbing = 0
   private readonly shadows = batch(
     new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2),
@@ -869,7 +871,7 @@ export class Actors {
     this.seen = undefined
     this.seenTick = -1
     this.strike = 0
-    this.stabbing = 0
+    this.flourish = this.plunge = this.stabbing = 0
     this.light.intensity = 0
     this.tools.visible = false
     this.recoil = 0
@@ -1750,7 +1752,10 @@ export class Actors {
         case 'attack': {
           if (event.weapon === 'enemy') break
           this.rising = event.message === 'rising'
-          this.stabbing = event.message === 'stab' ? 1 : 0
+          this.stabbing = event.message === 'stab' || event.message === 'execution' ? 1 : 0
+          this.flourish = event.message === 'spin' ? 1 : 0
+          this.plunge = event.message === 'plunge' ? 1 : 0
+          if (event.message === 'crosscut') this.facingRight = event.dx < 0
           if (event.weapon !== 'katana') {
             this.queueShot(event, sim)
           } else {
@@ -1760,6 +1765,9 @@ export class Actors {
             this.facingRight = !this.facingRight
             this.trail.clear(event.element === 'physical' ? AURA : elementTint[event.element])
             const heading = Math.atan2(event.dx, event.dy)
+            if (this.flourish || event.message === 'execution') {
+              this.poolFx('slash', event.x, event.y, 0.94, 0, 0, -1, 0.3, 2.63, GOLD, false, heading + Math.PI)
+            }
             this.poolFx(
               'slash',
               event.x,
@@ -1976,7 +1984,11 @@ export class Actors {
     const firing = this.queued && this.pendingShot
     const heading = firing ? Math.atan2(firing.dx, firing.dy) : Math.atan2(player.aimX, player.aimY)
     const stride = this.walk(dt, heading)
+    this.flourish = Math.max(0, this.flourish - dt * 3.8)
+    this.plunge = Math.max(0, this.plunge - dt * 4.5)
     this.placeHero(player.x, player.y, player.z, weapon)
+    if (sword && this.flourish) this.hero.rig.root.rotation.y -= 2 * Math.PI * this.flourish ** 1.35
+    if (sword && this.plunge) this.hero.rig.root.position.y += 0.55 * this.plunge ** 2
     if (this.dash > 0) {
       const vx = player.x - this.dashOrigin.x,
         vy = player.y - this.dashOrigin.y

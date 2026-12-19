@@ -31,6 +31,8 @@ export function cardMetric(c: CardChoice, tuning: Tuning) {
     rift: number(4 + 0.4 * n + (a ? 1.5 : 0)) + ' m · ' + (b ? '+50% pull strength' : 'Pulls in targets'),
     edge: '+' + 18 * n + ' % damage',
     tempo: '+' + 13 * n + ' % tempo',
+    pierce: '+' + n + ' enemies per bullet',
+    split: '+' + n + ' projectiles · ' + (42 + 4 * n) + '% damage each',
     stride: '+' + 9 * n + ' % move speed',
     vital: '+18 max HP · heal 24',
     vamp: '+' + 3 * n + ' HP every sixth defeat',

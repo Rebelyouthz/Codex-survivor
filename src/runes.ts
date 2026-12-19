@@ -8,18 +8,20 @@
 import * as THREE from 'three'
 import type { Pickup } from './combat.ts'
 
-/** Grade colours, common to legendary: grey-white, green, blue, purple, orange. */
-export const RUNE_COLORS = ['#d8dee8', '#3fe07f', '#3d9bff', '#b05cff', '#ff8a1f'].map((hex) => new THREE.Color(hex))
+/** Grade colours, common to mythical: grey-white, green, blue, purple, orange, red. */
+export const RUNE_COLORS = ['#d8dee8', '#3fe07f', '#3d9bff', '#b05cff', '#ff8a1f', '#ff244e'].map(
+  (hex) => new THREE.Color(hex),
+)
 /** Dark stone, faintly stained by the grade. */
-const STONE = ['#24262b', '#1a2a21', '#1a2232', '#261d33', '#33231a'].map((hex) => new THREE.Color(hex))
+const STONE = ['#24262b', '#1a2a21', '#1a2232', '#261d33', '#33231a', '#42131a'].map((hex) => new THREE.Color(hex))
 /** Stone scale per grade: rarer runes are a little larger. */
-const SIZE = [0.34, 0.36, 0.39, 0.43, 0.54] as const
+const SIZE = [0.34, 0.36, 0.39, 0.43, 0.54, 0.64] as const
 /** How strongly the edges glow per grade. */
-const EDGE = [0.75, 0.95, 1.1, 1.3, 1.6] as const
+const EDGE = [0.75, 0.95, 1.1, 1.3, 1.6, 1.9] as const
 /** Ground light radius per grade. */
-const POOL = [0.42, 0.5, 0.6, 0.74, 1.15] as const
-/** Loot beam height per grade: only epic and legendary stand out from afar. */
-const BEAM = [0, 0, 0, 1.7, 3.4] as const
+const POOL = [0.42, 0.5, 0.6, 0.74, 1.15, 1.38] as const
+/** Loot beam height per grade: only epic and higher stand out from afar. */
+const BEAM = [0, 0, 0, 1.7, 3.4, 4.1] as const
 
 const HALF_THICKNESS = 0.14
 const CELL = 128
@@ -147,6 +149,16 @@ const GLYPHS: [number, number][][][] = [
       [0.3, 0.22],
     ],
   ],
+  // Othala
+  [
+    [
+      [0.3, 0.81],
+      [0.71, 0.41],
+      [0.5, 0.18],
+      [0.29, 0.41],
+      [0.7, 0.81],
+    ],
+  ],
 ]
 
 /** Without a document (tests, workers) the runes fall back to plain white textures. */
@@ -167,7 +179,7 @@ function decalTexture() {
   const { corners, round } = runeShape()
   // The face spans 0.9 by 1 in stone units; map it onto the cell.
   const toCell = (x: number, y: number): [number, number] => [(x / 0.9 + 0.5) * CELL, (0.5 - y) * CELL]
-  for (let grade = 0; grade < 5; grade++) {
+  for (let grade = 0; grade < RUNE_COLORS.length; grade++) {
     const left = grade * CELL
     const color = RUNE_COLORS[grade]!
     const css = '#' + color.getHexString()
@@ -180,7 +192,7 @@ function decalTexture() {
     context.fillStyle = seep
     context.fillRect(0, 0, CELL, CELL)
     // The inlaid frame, following the stone's own outline, inset.
-    const inset = grade === 4 ? [0.8, 0.66] : [0.8]
+    const inset = grade >= 4 ? [0.8, 0.66] : [0.8]
     for (const scale of inset) {
       context.beginPath()
       for (let i = 0; i < 6; i++) {
@@ -372,7 +384,7 @@ export class RuneView {
   /** Draw one rune. Call between the owner's count reset and its upload. */
   draw(item: Pickup, elapsed: number, dt: number) {
     if (this.stones.count === this.stones.instanceMatrix.count) return
-    const grade = Math.max(0, Math.min(4, item.rarity))
+    const grade = Math.max(0, Math.min(RUNE_COLORS.length - 1, item.rarity))
     if (this.births[item.id] !== item.born) {
       this.births[item.id] = item.born
       this.rested[item.id] = 0
@@ -406,7 +418,7 @@ export class RuneView {
     this.color.copy(RUNE_COLORS[grade]!).multiplyScalar((0.16 + 0.08 * grade) * ground * (item.landed ? pulse : 0.7))
     this.put(this.pools, this.color)
 
-    // A loot beam rises from resting epic and legendary runes.
+    // A loot beam rises from resting epic and higher runes.
     if (BEAM[grade] > 0 && item.landed) {
       const rise = Math.min(1, this.rested[item.id]! / 0.35)
       this.position.set(item.x, 0.02, item.y)

@@ -1,3 +1,4 @@
+import { mediaFile } from './media.ts'
 import { BRANCHES, SKILLS, type Skill } from './talents.ts'
 import type { Progression, ProgressionState } from './progression.ts'
 import { lootIcon } from './rewards.ts'
@@ -6,6 +7,17 @@ import { lootIcon } from './rewards.ts'
 function depthOf(id: Skill, ids: readonly Skill[]): number {
   const inside = SKILLS[id].requires.filter((parent) => ids.includes(parent as Skill)) as Skill[]
   return inside.length ? 1 + Math.max(...inside.map((parent) => depthOf(parent, ids))) : 0
+}
+const lessons: Partial<Record<Skill, string>> = {
+  fourth: 'combo',
+  fifth: 'combo',
+  spin: 'spin',
+  crosscut: 'crosscut',
+  execution: 'execution',
+  risingcut: 'rising',
+  plunge: 'plunge',
+  drawcut: 'dash',
+  backdraft: 'dash',
 }
 const ROW = 150,
   TOP = 118
@@ -82,7 +94,7 @@ export function openTree(
   dlg.innerHTML = `<header><div><small>MERIDIAN / LIV</small><h2>Memory Weave</h2></div><b data-points></b><button aria-label="Close" data-close>×</button></header>
  <nav aria-label="Branches">${BRANCHES.map((b, i) => `<button style="--hue:${b.color}" data-branch="${i}">${b.name}</button>`).join('')}</nav>
  <section class="star-space"><div class="star-sheet" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${sky()}<g class="links"></g></svg>
- ${BRANCHES.map((b, i) => `<h3 style="left:${128 + i * 256}px;--hue:${b.color}">0${i + 1} · ${b.name}</h3>`).join('')}
+ ${BRANCHES.map((b, i) => `<h3 style="left:${128 + i * 256}px;--hue:${b.color}">${String(i + 1).padStart(2, '0')} · ${b.name}</h3>`).join('')}
  ${graph.map((n) => `<button class="star-node" data-node="${n.id}" style="left:${n.x}px;top:${n.y}px;--hue:${n.color}"><i>${lootIcon(n.id)}</i><small></small><b>${SKILLS[n.id].label}</b></button>`).join('')}</div>
  <div class="star-zoom"><button data-zoom="1.25" aria-label="Zoom in">+</button><button data-zoom=".8" aria-label="Zoom out">−</button><button data-fit aria-label="Center">◎</button></div></section>
  <footer aria-live="polite"></footer>`
@@ -173,6 +185,21 @@ export function openTree(
           ? 'Trade a death echo at the hearth or raise your profile level.'
           : 'Permanent · costs ' + s.cost + ' SP'
     footer.innerHTML = `<i>${lootIcon(id)}</i><div><small>${BRANCHES[n.branch].name} / ${known(id) ? 'LEARNED' : s.cost + ' SP'}</small><h3>${s.label}</h3><p>${s.desc}</p><em>${requirements}</em></div><button data-learn ${known(id) || missing.length || hero.skillPoints < s.cost ? 'disabled' : ''}>${known(id) ? '✓ learned' : missing.length ? 'Locked' : 'Learn · ' + s.cost + ' SP'}</button>`
+    const lesson = lessons[id]
+    if (lesson) {
+      const tape = document.createElement('video')
+      tape.className = 'move-reel'
+      tape.playsInline = true
+      tape.loop = true
+      tape.muted = true
+      tape.autoplay = !reduced()
+      tape.controls = reduced()
+      tape.setAttribute('aria-label', s.label + ' demonstration')
+      tape.src = mediaFile(lesson + '.mp4')
+      const badge = footer.querySelector('i')!
+      tape.addEventListener('error', () => tape.replaceWith(badge), { once: true })
+      badge.replaceWith(tape)
+    }
     $('[data-learn]').onclick = () => {
       const old = game.state
       if (dlg.dataset.pending || !game.learnSkill(id)) return

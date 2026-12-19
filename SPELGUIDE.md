@@ -72,3 +72,21 @@ python3 scripts/archive.py
 Liv volunteered for a nine-minute recovery mission. The Anchor restores her after death, but the world she left keeps moving. The capsule sequence teaches the katana first. On entering the expedition you also carry a pistol, Meteor Shower and Aura. Crafted weapons replace the sidearm. The default profile can carry two manual and two automatic weapons. Returning profiles from earlier releases retain the original freedom to equip powers.
 
 Dash unlocks at profile level 2. Weapon specials unlock at level 3. At the end of a run you see profile XP, vital signs, new abilities and secured items. After your first death, turn on **One hand** in Settings to let Liv aim and attack while you move. This applies when you deploy. Enemies and bosses have 2.5× health in this mode. Gathering pauses attacks. The narrator can be muted separately from music, combat sounds and story dialogue. The simulation runs at 80% of the original speed.
+
+## The sword school
+
+Hold aim for two cuts and a launcher. Release for a moment to restart the chain. Learn Second Draw and Last Word for an air catch and a fifth-hit thrust. In **Memory Weave**, scroll across the sixteen branch tabs and select a technique to see its cost, prerequisites and, for the sword forms, a looping demonstration.
+
+| Technique | Gesture with the katana |
+| --- | --- |
+| Reversal | Snap your aim from left to right or back. Cross the middle quickly. |
+| Red Orbit | Rotate aim through at least three quarters of a circle in under 0.8 seconds. Keep the thumb inside the ring to avoid firing your special. |
+| Skylark / Gravestone | Sweep from the side to the top to launch, or down to slam an airborne foe. |
+| Passing Blade / Backdraft | Finish a dash to cut along the dash path or burst outward. |
+| Mercy Cut | Within 3.1 m of a weakened ram, seer or brute (25% life) or boss (8%), look for FINISH and tap Special or press F. Spend no charge. |
+
+Directional cuts use manual aim. In one-hand mode hold your course for the basic chain or use Special for an execution. A fresh profile has two manual slots and two automatic slots. Harness and Back Sling raise the manual limit to four. The Relay path raises the automatic limit to six. Older characters keep their unlocked capacity.
+
+Repeat manual and automatic cards grant a second choice for that weapon or power this run. Focus adds 12% damage and Rapid adds 8% attack rate per selection. Back returns to the same draw. Piercing Rounds passes through extra bodies, while Split Shot adds a weaker projectile per rank without spending more ammunition. Demolition turns impacts on cover into a source of guard and area damage. Precision rewards consecutive weapon hits. Try combining Permafrost and Heat Shock with opposite elements.
+
+The last map's guardian and deep Endless Wardens can drop red Mythical XP runes worth 210 XP.
