@@ -1,3 +1,4 @@
+import { dive } from './shrike.ts'
 import { SkinwalkerView } from './skinwalker.ts'
 import { fallStyle, reaction } from './reaction.ts'
 import { addSockets, fit } from './inspect.ts'
@@ -503,6 +504,7 @@ type Piece = {
   life: number
   kind: number
   part: Severed
+  shrike?: boolean
   side: number
   x: number
   y: number
@@ -1277,8 +1279,9 @@ export class Actors {
         2.2,
         size,
         false,
+        enemy.shrike,
       )
-    const glow = innerLight(event.enemyKind, this.inner)
+    const glow = enemy.shrike ? GOLD : innerLight(event.enemyKind, this.inner)
     this.burst(event, 12, glow, 5.2, false, TAU, x, y, z)
     this.burst(event, 8, STONE, 4, false, TAU, x, y, z)
     this.poolFx('flare', x, y, z, 0, 0, 0.1, 0.18, 0.8, glow)
@@ -1298,11 +1301,13 @@ export class Actors {
     vz: number,
     size: number,
     flesh: boolean,
+    shrike = false,
   ) {
     const piece = this.pieces[this.nextPiece]
     this.nextPiece = (this.nextPiece + 1) % this.pieces.length
     piece.life = 3.4
     piece.kind = kind
+    piece.shrike = shrike
     piece.part = part
     piece.side = side
     piece.x = x
@@ -1473,6 +1478,8 @@ export class Actors {
         const side = Math.sin(mark.angle)
         const sign = Math.abs(side) > 0.12 ? Math.sign(side) : this.facingRight ? 1 : -1
         const normal = Math.cos(mark.angle)
+        // Vary marks in body space without consuming the combat RNG or spawning decal objects.
+        const variation = ((sim.tick * 31 + this.nextMark * 17) % 29) / 28 - 0.5
         switch (event.zone) {
           case 'head':
             mark.local.set(side * 0.28, 1.65, normal * 0.29)
@@ -1484,11 +1491,14 @@ export class Actors {
             mark.local.set(sign * 0.46, 1.2, normal * 0.14)
             break
           default:
-            mark.local.set(side * 0.36, 1.18, normal * 0.29)
+            const spread = event.weapon === 'smg' ? 0.26 : event.weapon === 'shotgun' ? 0.32 : 0.09
+            mark.local.set(side * 0.34 + (ballistic ? spread * variation : 0), 1.18 + (ballistic ? 0.16 * variation : 0), normal * 0.29)
         }
         mark.cut = cut
         mark.deep = cut && (enemy.kind === 'brute' || enemy.kind === 'boss' || enemy.kind === 'ram')
-        mark.scale = (ballistic ? 0.145 : mark.deep ? 0.26 : 0.175) * Math.min(1.25, foeSize(enemy))
+        const hole = event.weapon === 'machineGun' ? 0.19 : event.weapon === 'rifle' ? 0.155 :
+          event.weapon === 'smg' ? 0.094 : event.weapon === 'shotgun' ? 0.122 : 0.133
+        mark.scale = (ballistic ? hole : mark.deep ? 0.26 : 0.175) * Math.min(1.25, foeSize(enemy))
         mark.life = ballistic ? 4.8 : mark.deep ? 9 : 2.4
         // Entry and exit are different points on the same moving body.
         if (ballistic && event.exitX !== undefined && event.exitY !== undefined) {
@@ -2132,22 +2142,35 @@ export class Actors {
       if (!enemy.active) continue
       const ram = enemy.kind === 'ram'
       const seer = enemy.kind === 'seer'
-      const charging = ram && (enemy.chargeTime ?? 0) > 0
+      const aerial = enemy.shrike && !enemy.crippled
+      const charging = (ram || aerial) && (enemy.chargeTime ?? 0) > 0
       const size = foeSize(enemy)
       const heading =
-        ram && (charging || enemy.telegraph > 0) && (enemy.chargeX || enemy.chargeY)
+        (ram || aerial) && (charging || enemy.telegraph > 0) && (enemy.chargeX || enemy.chargeY)
           ? Math.atan2(enemy.chargeX ?? 0, enemy.chargeY ?? 0)
           : Math.atan2(sim.player.x - enemy.x, sim.player.y - enemy.y)
       if (!enemy.hunter || !this.hunter.draw(enemy, heading, dt)) this.foes.live(enemy, heading, sim.elapsed, dt)
       if (enemy.statusTime > 0 && enemy.statusElement === 'electric') this.arcs(enemy, size, sim.tick)
       this.draw(this.shadows, enemy.x, enemy.y, 0.016, size * 0.64, 1, size * (ram ? 0.91 : 0.57), heading)
-      if (charging && sample && sim.tick % 3 === 0) {
+      if (aerial && charging && sample && sim.tick % 2 === 0) {
+        this.poolFx('spark', enemy.x, enemy.y, enemy.z + 0.47, -Math.sin(heading) * 3, -Math.cos(heading) * 3, 0.6, 0.22, 0.06, GOLD)
+      } else if (charging && sample && sim.tick % 3 === 0) {
         this.poolFx('smoke', enemy.x, enemy.y, 0.17, -Math.sin(heading), -Math.cos(heading), 0.7, 0.37, 0.68, STONE)
       }
       if (enemy.telegraph > 0) {
         const radius = Math.max(0.8, enemy.radius * 1.6) * (1 + 0.08 * Math.sin(sim.elapsed * 25))
-        const tint = seer ? STORM : RED
+        const tint = aerial ? GOLD : seer ? STORM : RED
         this.draw(this.telegraphs, enemy.x, enemy.y, 0.055, radius, 1, radius, 0, tint)
+        if (aerial) {
+          const x = Math.sin(heading), y = Math.cos(heading)
+          const width = enemy.radius + 0.14
+          for (let side = -1; side <= 1; side += 2) {
+            const a = enemy.x + y * side * width, b = enemy.y - x * side * width
+            this.drawLine(a, b, 0.08, a + x * dive.reach, b + y * dive.reach, 0.08, 0.058, GOLD)
+            const f = (1 - enemy.telegraph / dive.warning) * (dive.reach - 0.6)
+            this.drawLine(a + x * f, b + y * f, 0.09, enemy.x + x * (f + 0.6), enemy.y + y * (f + 0.6), 0.09, 0.11, WHITE)
+          }
+        }
         if (ram) {
           // Both edges stay locked to the committed path even as Liv dodges.
           const x = Math.sin(heading),
@@ -2495,6 +2518,9 @@ export class Actors {
         else
           this.poolFx('spark', body.x, body.y, neck, Math.cos(a) * 0.5, Math.sin(a) * 0.5, 2.4, 0.4, 0.05, innerLight(ENEMY_KINDS[body.kind]!, this.inner))
       }
+      if (body.pose === 'shock' && age < 1.5 && Math.floor(age * 7) > Math.floor((age - dt) * 7)) {
+        this.poolFx('smoke', body.x, body.y, 0.28 + size * Math.max(0, 0.6 - age), 0.19, 0.06, 0.95, 0.53, 0.39 * size, SMOKE)
+      }
       if (age >= landed && age - dt < landed) {
         const frozen = body.pose === 'freeze',
           hot = body.pose === 'burn'
@@ -2637,7 +2663,7 @@ export class Actors {
       this.pieceRotation.setFromEuler(this.pieceEuler)
       this.modelPosition.set(piece.x, piece.z, piece.y)
       this.pieceMatrix.compose(this.modelPosition, this.pieceRotation, this.modelScale.setScalar(size))
-      this.foes.severed(piece.kind, piece.part, piece.side, this.pieceMatrix, -0.18)
+      this.foes.severed(piece.kind, piece.part, piece.side, this.pieceMatrix, -0.18, piece.shrike)
       this.draw(this.shadows, piece.x, piece.y, 0.015, size * 0.22, 1, size * 0.22, 0)
     }
   }

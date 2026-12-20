@@ -251,7 +251,7 @@
     transform: scale(0.91);
   }
 }
-.star-map footer .move-reel {
+.star-map footer .lesson-open {
   display: block;
   width: clamp(135px, 21vw, 240px);
   aspect-ratio: 25/14;
@@ -261,23 +261,69 @@
   flex: none;
 }
 @media (max-width: 620px) {
-  .star-map footer:has(.move-reel) {
+  .star-map footer:has(.lesson-open) {
     grid-template-columns: minmax(88px, 30%) 1fr;
   }
-  .star-map footer .move-reel {
+  .star-map footer .lesson-open {
     width: 100%;
   }
 }
 @media (max-height: 500px) and (orientation: landscape) {
-  .star-map footer .move-reel {
+  .star-map footer .lesson-open {
     width: min(100%, 150px);
   }
-  .star-map footer:has(.move-reel) {
+  .star-map footer:has(.lesson-open) {
     display: flex;
   }
   .star-map footer button {
     flex: none;
   }
+}
+.lesson-open {
+  cursor: zoom-in;
+  position: relative;
+  overflow: hidden;
+  align-self:center;
+}
+.lesson-open:focus-visible {outline: 2px solid #fff2cc;outline-offset:3px}
+.lesson-open::after {
+  content: '↗';
+  position:absolute;
+  right:0;
+  bottom:0;
+  background:#07141edb;
+  color:#fff1b1;
+  font:700 15px/1 var(--sans);
+  padding:4px;
+  pointer-events:none;
+}
+.lesson-open video,.lesson-film video {display:block;width:100%;height:100%;object-fit:contain;background:#081619}
+.lesson-open video {pointer-events:none}
+dialog.lesson-player {
+  background:linear-gradient(155deg,#173739,#08141c 74%);
+  color: #fff3da;
+  width:min(94vw,740px);
+  max-height:94dvh;
+  padding:12px;
+  border:1px solid #bd975d;
+  box-shadow:0 12px 54px #000b;
+  overscroll-behavior:contain;
+}
+dialog.lesson-player::backdrop {background:#02070cde}
+.lesson-player header,.lesson-player nav {display:flex;align-items:center;gap:8px;justify-content:space-between}
+.lesson-player header {font:600 26px var(--display);margin-bottom:9px}
+.lesson-player button {min-width:42px;min-height:42px;padding:5px 12px;background:#10292e;border:1px solid #799e97;color:white}
+.lesson-player header button {font-size:23px}
+.lesson-player nav button {flex:1}
+.lesson-player button[aria-pressed=true] {background:#f3c878;color:#1b1913}
+.lesson-player p {font:15px/1.45 var(--sans);margin:12px 0}
+.lesson-film {aspect-ratio:16/9;align-self:center;max-height:53dvh}
+@media (orientation:landscape) and (max-height:500px){
+ dialog.lesson-player[open] {display:grid;grid-template-columns: minmax(0,1.52fr) minmax(0,1fr);column-gap:13px;width:min(94vw,940px)}
+ .lesson-film {grid-column:1;grid-row:1/4;max-height:80dvh;width:100%}
+ .lesson-player header {margin:0;font-size:21px}
+ .lesson-player p {font-size:13px;line-height:1.32}
+ .lesson-player nav button {padding:4px;font-size:13px}
 }
 dialog.refine {
   color: #fbf2da;

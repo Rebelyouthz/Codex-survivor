@@ -9,6 +9,8 @@ function depthOf(id: Skill, ids: readonly Skill[]): number {
   return inside.length ? 1 + Math.max(...inside.map((parent) => depthOf(parent, ids))) : 0
 }
 const lessons: Partial<Record<Skill, string>> = {
+  block: 'guard',
+  counter: 'guard',
   fourth: 'combo',
   fifth: 'combo',
   spin: 'spin',
@@ -45,6 +47,48 @@ const graph = BRANCHES.flatMap((b, i) => {
 })
 const at = (id: Skill) => graph.find((n) => n.id === id)!
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+// Borrow the playing element. Even in the offline edition a second decoder is unnecessary.
+function watchLesson(tape: HTMLVideoElement, trigger: HTMLElement, name: string, help: string) {
+  const panel = document.createElement('dialog')
+  panel.className = 'lesson-player'
+  panel.setAttribute('aria-label', name + ' demonstration')
+  panel.innerHTML =
+    '<header><strong></strong><button type="button" aria-label="Close demonstration" autofocus>×</button></header><div class="lesson-film"></div><p></p><nav aria-label="Playback"><button type="button">Replay</button><button type="button" aria-pressed="false">½ speed</button></nav>'
+  panel.querySelector('strong')!.textContent = name
+  panel.querySelector('p')!.textContent = help
+  panel.querySelector('.lesson-film')!.append(tape)
+  const [close, replay, speed] = panel.querySelectorAll('button')
+  close.onclick = () => panel.close()
+  const play = () =>
+    void tape.play().catch(() => {
+      /* Native controls remain available. */
+    })
+  replay.onclick = () => {
+    tape.currentTime = 0
+    play()
+  }
+  speed.onclick = () => {
+    tape.playbackRate = tape.playbackRate === 1 ? 0.5 : 1
+    speed.setAttribute('aria-pressed', String(tape.playbackRate === 0.5))
+    play()
+  }
+  panel.onkeydown = (e) => e.stopPropagation()
+  panel.onclose = () => {
+    tape.controls = false
+    tape.playbackRate = 1
+    trigger.prepend(tape)
+    panel.remove()
+    if (reduced() || !trigger.isConnected) tape.pause()
+    else play()
+    trigger.focus({ preventScroll: true })
+  }
+  document.body.append(panel)
+  panel.showModal()
+  tape.controls = true
+  tape.currentTime = 0
+  play()
+}
+
 function sky() {
   let stars = ''
   for (let i = 1; i <= 360; i++) {
@@ -193,12 +237,24 @@ export function openTree(
       tape.loop = true
       tape.muted = true
       tape.autoplay = !reduced()
-      tape.controls = reduced()
+      const trigger = document.createElement('span')
+      trigger.className = 'lesson-open'
+      trigger.setAttribute('role', 'button')
+      trigger.tabIndex = 0
+      trigger.setAttribute('aria-label', 'Enlarge ' + s.label + ' demonstration')
+      trigger.onclick = () => watchLesson(tape, trigger, s.label, s.desc)
+      trigger.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          trigger.click()
+        }
+      }
+      trigger.append(tape)
       tape.setAttribute('aria-label', s.label + ' demonstration')
       tape.src = mediaFile(lesson + '.mp4')
       const badge = footer.querySelector('i')!
-      tape.addEventListener('error', () => tape.replaceWith(badge), { once: true })
-      badge.replaceWith(tape)
+      tape.addEventListener('error', () => trigger.replaceWith(badge), { once: true })
+      badge.replaceWith(trigger)
     }
     $('[data-learn]').onclick = () => {
       const old = game.state

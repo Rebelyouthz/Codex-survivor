@@ -26,7 +26,7 @@ import { campGoal, FieldWork, deposits, costText, isResource, type FieldNode } f
 import { FieldView } from './fieldView'
 import { glyph } from './icons'
 import * as THREE from 'three'
-import { CameraRecoil, reaction } from './reaction.ts'
+import { bladeContact, CameraRecoil, impactBeat, reaction } from './reaction.ts'
 import { Actors } from './actors'
 import { CombatSim, SPECIALS, WEAPON_SPECS, type SurvivorPowerId, type WeaponId } from './combat'
 import { GameInput } from './input'
@@ -175,6 +175,8 @@ let lastBark = -20000
 function feedback(event: import('./combat.ts').CombatEvent) {
   const { type, dx, dy } = event
   if (type === 'warning' && event.message === 'Skinwalker') combatCue('Skinwalker', 'Dodge twice or parry the rush')
+  if (type === 'warning' && event.message === 'Shrike')
+    combatCue('Shrike', 'Sidestep the gold lane · Parry to ground it')
   const execution = type === 'attack' && event.message === 'execution'
   if (execution || (performance.now() - lastBark > 16000 && element('caption').hidden)) {
     const bark = execution
@@ -196,7 +198,12 @@ function feedback(event: import('./combat.ts').CombatEvent) {
     combatCue(event.message, Math.round(event.power) + ' damage')
   if (type === 'attack' && event.message === 'spin') combatCue('Red orbit', '360° cut')
   if (type === 'evade' || type === 'parry')
-    combatCue(type === 'evade' ? 'Timebreak' : 'Parry', type === 'evade' ? '+2 charge · Counter now' : 'Counter now')
+    combatCue(
+      type === 'evade' ? 'Timebreak' : 'Parry',
+      type === 'evade'
+        ? (event.power ? '+' + Number(event.power.toFixed(2)) + ' charge' : 'Fully charged') + ' · Counter now'
+        : 'Counter now',
+    )
   if (type === 'loaded' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     element('ammo').animate(
       [
@@ -2718,6 +2725,7 @@ function frame(now: number): void {
         actors.consume(active)
         accumulator -= step
         audio.play(active.events)
+        const beat = impactDelay <= 0 ? impactBeat(active.events) : undefined
         for (const event of active.events) {
           feedback(event)
           if (event.type === 'attack' && event.message === 'execution') {
@@ -2728,15 +2736,9 @@ function frame(now: number): void {
               shake = 0.18
             }
           }
-          if (
-            (event.type === 'parry' ||
-              event.type === 'kill' ||
-              (event.type === 'hit' && (event.zone === 'head' || (event.weapon === 'katana' && !event.powerId)))) &&
-            impactDelay <= 0
-          ) {
+          if (event === beat) {
             const force = reaction(event).force
-            const blade =
-              event.weapon === 'katana' && !event.powerId && ['katana', 'launch', 'air'].includes(event.source ?? '')
+            const blade = bladeContact(event)
             impactFreeze =
               event.type === 'parry'
                 ? 0.062
@@ -2749,6 +2751,7 @@ function frame(now: number): void {
                   : 0.024 * force
             impactDelay = 0.135
             if (settings.shake) {
+              if (blade) recoilCamera.blade(event)
               kick = (event.type === 'hit' ? 0.075 : 0.19) * force
               shake = Math.max(shake, (event.type === 'kill' ? 0.105 : 0.052) * force)
             }

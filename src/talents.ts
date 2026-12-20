@@ -45,7 +45,7 @@ export const SKILLS = {
     label: 'Raise Guard',
     cost: 1,
     requires: [],
-    desc: 'Learn to block. Hold Block and Liv turns her guard toward the nearest attack by herself. Blocked hits deal 78% less damage.',
+    desc: 'Hold Block to face threats and take 78% less damage. Raise it just before impact to parry. A parry tears a diving Shrike out of the air.',
   },
   counter: {
     label: 'Riposte',

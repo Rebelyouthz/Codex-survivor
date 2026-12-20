@@ -139,6 +139,14 @@ A basic foe can survive a fresh blade's first clean strike. High gear and damage
 
 Watch the ammo panel for the draw, seat and lock stages of a reload, or the shell indicator on a shotgun.
 
+## Reading a Shrike dive
+
+Once the first 36 simulation seconds have passed, look for a flyer with bronze, blade-shaped feathers. The Shrike gives a rising whistle and marks a gold lane for 0.8 seconds. Step across the lane instead of running along it. It commits to the direction it marked and takes 50% extra damage for 0.8 seconds after the pass. Ordinary blue flyers still shoot.
+
+Shooting a wing or parrying the dive brings the Shrike down. It can still chase you on foot. Select **Raise Guard** or **Riposte** under Defence in the Memory Weave to watch the timing. Tap any skill video to enlarge it, replay it or watch at half speed. A perfect dodge reports the charge you actually earned, including implant boosts and the meter cap.
+
+Blade contact now gives one directional camera impulse per swing, even in a crowd. Disable screen shake in Settings to turn it off. A brief blue-white skeleton marks an electrical hit on ordinary rigged enemies. A lethal shock leaves a smoking husk.
+
 ## The Observatory and the fourteen-card collection
 
 A chest always supplies one card, from Common to Mythical. Epic or higher guarantees a missing card until the collection is complete. A duplicate raises the grade at least one step, passing through Relic on the way to Mythical. Another Mythical copy increases the permanent level. A maxed duplicate returns eight essence. The Mission House has a separate **Card Vault** tab with a preview of every card and the draw odds.

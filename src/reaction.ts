@@ -35,6 +35,38 @@ export function reaction(e: CombatEvent) {
   if (e.source === 'pet') return manual.storm
   return manual[e.weapon]
 }
+export function bladeContact(e: CombatEvent) {
+  return e.weapon === 'katana' && !e.powerId && (e.source === 'katana' || e.source === 'launch' || e.source === 'air')
+}
+
+// A slash can emit many hits and kills in the same tick. Prefer its finishing beat,
+// without multiplying camera travel or hit-stop by the number of bodies hit.
+export function impactBeat(events: readonly CombatEvent[]) {
+  let best: CombatEvent | undefined
+  let priority = 0
+  for (const e of events) {
+    if (e.type === 'attack' && e.message === 'execution') return undefined
+    const rank =
+      e.type === 'parry'
+        ? 6
+        : e.type === 'kill'
+          ? bladeContact(e)
+            ? 5
+            : 3
+          : e.type === 'hit'
+            ? bladeContact(e)
+              ? 4
+              : e.zone === 'head'
+                ? 2
+                : 0
+            : 0
+    if (rank > priority) {
+      priority = rank
+      best = e
+    }
+  }
+  return best
+}
 export type Fall =
   | 'kneel'
   | 'fall'
@@ -120,10 +152,22 @@ export class CameraRecoil {
     this.x = this.y = this.vx = this.vy = 0
   }
 
+  // One impulse on confirmed blade contact, independent of how many targets the arc overlaps.
+  blade(event: CombatEvent) {
+    const strength =
+      event.source === 'launch' ? 0.128 : event.source === 'air' ? 0.155 : event.type === 'kill' ? 0.105 : 0.061
+    const side = event.zone === 'arm' ? -0.48 : 0.32
+    this.impulse(event.dx - side * event.dy, event.dy + side * event.dx, strength)
+  }
+
   push(event: CombatEvent) {
     const { type, dx, dy, weapon, power } = event
     if (type !== 'attack' && type !== 'special' && type !== 'hurt') return
     const peak = type === 'hurt' ? 0.14 : -cameraTravel[weapon] * (type === 'special' ? 1 + power * 0.12 : 1)
+    this.impulse(dx, dy, peak)
+  }
+
+  private impulse(dx: number, dy: number, peak: number) {
     this.vx += dx * peak * frequency * Math.E
     this.vy += dy * peak * frequency * Math.E
     const cap = Math.max(1, Math.hypot(this.vx, this.vy) / 17)

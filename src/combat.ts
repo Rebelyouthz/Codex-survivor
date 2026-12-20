@@ -1,3 +1,4 @@
+import { altitude, dive, diveSpeed } from './shrike.ts'
 import { cyberStats, type CircuitRanks } from './clinic.ts'
 import { handling, temper, type Handling } from './handling.ts'
 import { convergenceRadius, lockedVolley, wardenHints, type Volley } from './wardens.ts'
@@ -140,6 +141,8 @@ export interface Enemy {
   secondPhase?: boolean
   hunter?: boolean
   returnPounce?: boolean
+  shrike?: boolean
+  grazed?: boolean
   id: number
   generation: number
   active: boolean
@@ -1125,9 +1128,10 @@ export class CombatSim {
     if (this.kestrel) this.player.dashCooldown *= 0.5
     this.focusTicks = 14
     this.counterTimer = 0.8
-    this.charge = Math.min(12, this.charge + (this.cyber.relay ? 3 : 2))
+    const gained = Math.min(12 - this.charge, this.cyber.relay ? 3 : 2)
+    this.charge += gained
     this.addScore(125, 'parry')
-    this.emit('evade', this.player.x, this.player.y, 0.34, 2, this.player.aimX, this.player.aimY)
+    this.emit('evade', this.player.x, this.player.y, 0.34, gained, this.player.aimX, this.player.aimY)
   }
   private dashVX = 0
   private dashVY = 0
@@ -1148,6 +1152,7 @@ export class CombatSim {
   readonly manualSlots: number
   readonly automaticSlots: number
   private nextHunt = 35 * 60
+  private nextDive = 36 * 60
   private hunter?: Enemy
   private katanaChain = 0
   private readonly sword = new SwordInput()
@@ -2740,6 +2745,12 @@ export class CombatSim {
         (this.profileRun && kind !== 'boss' && !this.pursuit ? BALANCE.fieldHealth : BALANCE.foeHealth) *
         (kind === 'boss' && this.route ? BALANCE.bossHealth : kind === 'boss' && this.endless ? DEPTH_WARDEN : 1),
     )
+    enemy.shrike = kind === 'wing' && this.profileRun && (this.route || this.endless) && this.tick >= this.nextDive
+    enemy.grazed = false
+    if (enemy.shrike) {
+      this.nextDive = this.tick + 60 * (20 - 2 * this.stage)
+      enemy.maxHealth = Math.round(enemy.maxHealth * 1.55)
+    }
     enemy.hunter =
       kind === 'ram' &&
       this.profileRun &&
@@ -2813,6 +2824,9 @@ export class CombatSim {
           if (enemy.z === 0) enemy.liftSpeed = 0
           if (enemy.z > 0.05) continue
         }
+      } else if (enemy.shrike) {
+        this.flyShrike(enemy)
+        continue
       } else if (enemy.kind === 'wing') {
         enemy.z = 1.05 + Math.sin(this.elapsed * 4 + enemy.id) * 0.28
         const heading = Math.atan2(enemy.y - player.y, enemy.x - player.x)
@@ -2974,6 +2988,65 @@ export class CombatSim {
     }
   }
 
+  private flyShrike(e: Enemy) {
+    const p = this.player
+    const dx = p.x - e.x,
+      dy = p.y - e.y
+    const distance = Math.max(0.001, Math.hypot(dx, dy))
+    const vx = e.chargeX ?? 0,
+      vy = e.chargeY ?? 0
+    if (e.chargeTime) {
+      const dt = Math.min(STEP, e.chargeTime)
+      e.chargeTime -= dt
+      e.x += vx * dt * diveSpeed
+      e.y += vy * dt * diveSpeed
+      e.z = altitude(e.chargeTime)
+      if (!e.grazed && e.z < 1.2 && Math.hypot(p.x - e.x, p.y - e.y) <= p.radius + e.radius + 0.14) {
+        e.grazed = true
+        const damage = 15 + this.stage * 2
+        if (this.parryTimer > 0 && this.facing(-vx, -vy) && p.invulnerable <= 0) {
+          this.parry(damage)
+          if (e.active) {
+            this.cripple(e, undefined, -vx, -vy)
+            e.knockX = -vx * 10
+            e.knockY = -vy * 10
+          }
+        } else this.hurt(damage, this.facing(-vx, -vy), 'Shrike', vx, vy)
+      }
+      if (!e.chargeTime) e.attackTimer = dive.cooldown
+      return
+    }
+    if (e.telegraph > 0) {
+      e.telegraph = Math.max(0, e.telegraph - STEP)
+      e.z = 1.08 + 0.75 * Math.sin(((1 - e.telegraph / dive.warning) * Math.PI) / 2)
+      if (!e.telegraph) {
+        e.chargeTime = dive.duration
+        this.emit('attack', e.x, e.y, e.z, 1, vx, vy, 'enemy', 'physical', 'core', 'wing', 'Stooping')
+      }
+      return
+    }
+    const recovery = e.attackTimer - (dive.cooldown - dive.recovery)
+    if (recovery > 0) {
+      e.z = 1.08 - 0.84 * Math.sin((recovery * Math.PI) / dive.recovery)
+      return
+    }
+    e.z = 1.08 + Math.sin(this.elapsed * 5 + e.id) * 0.19
+    if (distance <= dive.approach && !e.attackTimer) {
+      e.chargeX = distance <= 0.001 ? 1 : dx / distance
+      e.chargeY = distance <= 0.001 ? 0 : dy / distance
+      e.telegraph = dive.warning
+      e.grazed = false
+      this.emit('warning', e.x, e.y, e.z, 1, e.chargeX, e.chargeY, 'enemy', 'physical', 'core', 'wing', 'Shrike')
+      return
+    }
+    // Bank into another pass. A chilled flyer takes longer to line up.
+    const forward = distance > 6.4 ? 3.8 : distance < 4.8 ? -2.9 : 0
+    const side = e.id % 2 ? 2 : -2
+    const step = (STEP * (e.statusTime > 0 && e.statusElement === 'ice' ? 0.52 : 1)) / distance
+    e.x += (dx * forward - dy * side) * step
+    e.y += (dy * forward + dx * side) * step
+  }
+
   private enemyFire(enemy: Enemy, dx: number, dy: number) {
     if (this.expedition && enemy.kind === 'wing') {
       dx += this.moveVX * 0.118
@@ -3109,6 +3182,7 @@ export class CombatSim {
       source !== 'counter' &&
       source !== 'pet'
     if (wingShot) impact *= 0.55
+    if (enemy.shrike && !enemy.crippled && enemy.attackTimer > dive.cooldown - dive.recovery) impact *= 1.5
     if (enemy.statusTime > 0 && enemy.statusElement === 'ice' && (source === 'explosion' || source === 'launch')) {
       impact *= 1.42
       enemy.statusTime = 0
@@ -3219,6 +3293,7 @@ export class CombatSim {
     // Local +X faces (fy, -fx) on the ground when the model looks along (fx, fy).
     enemy.crippled = (ox * fy - oy * fx) / length >= 0 ? 1 : -1
     enemy.liftSpeed = 1.6
+    enemy.chargeTime = 0
     enemy.telegraph = 0
     enemy.attackTimer = Math.max(enemy.attackTimer, 1.1)
     const event = this.emit('sever', enemy.x, enemy.y, enemy.z + 1, enemy.crippled, dx, dy, this.currentWeapon)
@@ -3386,7 +3461,7 @@ export class CombatSim {
         dy = e.y - p.y,
         d = Math.hypot(dx, dy)
       if (d > 4.5) continue
-      const eta = (d * (e.telegraph > 0 ? 0.35 : 1)) / 3
+      const eta = e.shrike && e.chargeTime ? d / diveSpeed : (d * (e.telegraph > 0 ? 0.35 : 1)) / 3
       if (eta < best) [best, tx, ty] = [eta, dx, dy]
     }
     const d = Math.hypot(tx, ty)

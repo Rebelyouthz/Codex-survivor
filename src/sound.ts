@@ -117,6 +117,16 @@ export class GameSound {
   play(events: readonly CombatEvent[]): void {
     if (!this.enabled || !this.context || !this.output || this.context.state !== 'running') return
     for (const event of events) {
+      if (event.message === 'Shrike' && event.type === 'warning') {
+        this.tone('shrike', 610, 1250, 0.27, 0.13, 'sine')
+        this.tone('shrike-echo', 970, 1600, 0.23, 0.08, 'sine', 0.32)
+        continue
+      }
+      if (event.message === 'Stooping') {
+        this.noise('stoop', 1800, 0.35, 0.26)
+        this.tone('stoop-fall', 470, 64, 0.45, 0.11, 'triangle')
+        continue
+      }
       if (event.message === 'Skinwalker') this.assets?.effect('skinwalker_shriek_01', 0.5)
       if (event.message === 'Claw') this.assets?.effect('skinwalker_claw_01', 0.6)
       if (event.hunter && event.type === 'kill') this.assets?.effect('skinwalker_death_01', 0.56)
