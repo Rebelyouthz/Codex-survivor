@@ -66,6 +66,8 @@ import './atlas.css'
 import './viewport.css'
 import './buttons.css'
 import './zero.css'
+import './survey.css'
+import { supplyMap } from './survey'
 import { revealRewards, lootIcon, type Reward } from './rewards'
 import { scenes, chapterKey, canReturn, endingOptions, introSteps, rewardsSince } from './story'
 import { stabilizeShadowCasters } from './shadowDepth.ts'
@@ -290,6 +292,7 @@ function leaveShaft() {
 
 let hiddenUntilReady = false
 let guided = true
+let trackedSupply: FieldNode | undefined
 let trackEcho = false
 let trial = false
 let hudSignature = ''
@@ -594,6 +597,17 @@ function trader() {
   )
   narrator.once(merchantGreeting, 'Inez', false)
 }
+hideout.survey = () => {
+  if (!sim?.perimeter) return
+  return supplyMap(field, sim.player, (site) => {
+    if (!sim?.perimeter || site.cooldown) return
+    trackedSupply = site
+    guided = true
+    audio.signal(2)
+    resumeCamp()
+    guideHome(sim.player)
+  })
+}
 hideout.describe = (text) => (text ? narrator.once(text, 'Narrator', false) : audio.stopVoice())
 hideout.letter = (index) => {
   const l = letters[index]
@@ -848,6 +862,8 @@ function startRun(endless = false, short = false, perimeter = false): void {
           : 'standard'
   loadoutAmmoLabel = AMMUNITION[ammo]?.label ?? 'Standard'
   const route = !perimeter && !short && !endless
+  trackedSupply = undefined
+  if (perimeter) localCamp = new FieldWork(true, 0, profile.depleted)
   field = perimeter ? localCamp : new FieldWork(false, route ? 1 : 0)
   fieldView.bind(field)
   const camps = progression.bonuses()
@@ -895,9 +911,7 @@ function startRun(endless = false, short = false, perimeter = false): void {
       if (obstruction !== undefined) return reach * obstruction
       if (!hit) return
       const n = hit.node
-      if (n.pulse <= 0.1) {
-        n.pulse = 0.23
-        n.yaw = Math.atan2(x1 - x0, y1 - y0)
+      if (field.strike(n, x1 - x0, y1 - y0, power)) {
         world.workImpact(n.x, n.y, n.kind === 'wood')
       }
       return reach
@@ -1322,6 +1336,7 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
       id: runId,
       relay: !!sim.objectives[2]?.complete,
       vein: !!sim.objectives[1]?.complete,
+      timberHits: sim.timberHits,
       wings: sim.wingKills,
       perfectDodges: sim.perfectDodges,
       bestChain: sim.bestChain,
@@ -1969,7 +1984,8 @@ document.addEventListener('click', async (event) => {
       }
       break
     case 'guide':
-      guided = !guided
+      if (trackedSupply) trackedSupply = undefined
+      else guided = !guided
       if (sim) guideHome(sim.player)
       break
     case 'memories':
@@ -2200,6 +2216,13 @@ function changeText(id: string, text: string) {
 }
 
 const hold = compactGraphics ? 'Hold Interact' : 'Hold E'
+function landTimber(x: number, y: number, dx: number, dy: number, length: number) {
+  const hits = sim?.timberImpact(x, y, dx, dy, length)
+  if (hits) toast('Timber! · ' + hits + (hits === 1 ? ' hit' : ' hits'))
+  audio.impact('fall')
+  world.workImpact(x + dx * length, y + dy * length, true, true)
+  if (settings.shake) shake = hits ? 0.29 : 0.21
+}
 function updateField(p: Location, dt: number, interact: boolean) {
   field.update(dt)
   const aim = sim?.objectives.find(
@@ -2345,7 +2368,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
   } else if (n) {
     if (isResource(n)) {
       const d = deposits[n.kind]
-      changeText('work-title', d.label + ' · +' + d.amount + ' ' + d.name)
+      changeText('work-title', (n.fallAge === undefined ? d.label : 'Fallen pine') + ' · +' + d.amount + ' ' + d.name)
       changeText(
         'work-info',
         hold + ' · ' + (n.kind === 'wood' ? 'Axe' : 'Mine') + ' · ' + Math.floor(n.progress) + '/' + n.hits,
@@ -2405,8 +2428,9 @@ let haul: Partial<Record<Resource, number>> = {}
 function guideHome(p: Location) {
   const free = progression.state.stats.deaths >= 5
   const toggle = element('compass-toggle')
-  toggle.hidden = !free || !sim?.inCamp
-  toggle.textContent = guided ? 'Hide arrow' : 'Show arrow'
+  if (trackedSupply?.cooldown) trackedSupply = undefined
+  toggle.hidden = !trackedSupply && (!free || !sim?.inCamp)
+  toggle.textContent = trackedSupply ? 'Stop tracking' : guided ? 'Hide arrow' : 'Show arrow'
   if (free && !guided) {
     goalPoint = undefined
     changeText('objective-kind', 'FREE EXPLORATION')
@@ -2417,7 +2441,10 @@ function guideHome(p: Location) {
     )
     return
   }
-  const goal = campGoal(progression, field, p)
+  const goal: ReturnType<typeof campGoal> =
+    trackedSupply && isResource(trackedSupply)
+      ? { chapter: 'SUPPLY RUN · TRACKED', title: 'Gather ' + deposits[trackedSupply.kind].name, node: trackedSupply }
+      : campGoal(progression, field, p)
   goalPoint = goal.trader ? TRADE_POST : goal.node
   const near = goalPoint && Math.hypot(goalPoint.x - p.x, goalPoint.y - p.y) < 2.05
   changeText('objective-kind', goal.chapter)
@@ -2703,11 +2730,23 @@ function frame(now: number): void {
         const before = active.elapsed
         const wasHome = active.inCamp
         active.step(input)
+        if (active.status === 'active') {
+          field.advanceTimber(step, landTimber)
+          world.advanceTimber(step, landTimber)
+        }
         if (active.perimeter) {
           avoidBuildings(active.player)
           if (wasHome !== active.inCamp) {
             inputTime = -Infinity
             audio.signal(active.inCamp ? 2 : 3)
+            if (active.inCamp && active.timberHits) {
+              try {
+                if (progression.bankTimber(active.timberHits)) active.timberHits = 0
+              } catch {
+                // Keep the unbanked hits on the run so finishRun can retry them.
+                toast('Could not save your contract. Check device storage.')
+              }
+            }
             if (active.inCamp && Object.keys(haul).length) {
               const goods = (Object.keys(haul) as Resource[]).map((key) => ({
                 key,
@@ -2862,14 +2901,7 @@ function frame(now: number): void {
   world.fitView(camera)
   pointToGoal(hero)
   holdMeter(hero)
-  if (sim)
-    fieldView.render(hero, camera, now / 1000, progression, (n) => {
-      audio.impact('fall')
-      const x = n.x + Math.sin(n.yaw) * 3,
-        y = n.y + Math.cos(n.yaw) * 3
-      world.workImpact(x, y, true, true)
-      if (settings.shake) shake = 0.21
-    })
+  if (sim) fieldView.render(hero, camera, now / 1000, progression)
   if (panelOpen) {
     wardrobe.render(renderer, now)
     inspection.render(renderer, now)

@@ -30,6 +30,7 @@ const powers = {
 }
 const pulse = response(1.38, 0.38, 9.1, 3.1, 0.83, 4)
 export function reaction(e: CombatEvent) {
+  if (e.source === 'timber') return pulse
   if (e.powerId) return powers[e.powerId]
   if (e.source === 'level' || e.source === 'counter') return pulse
   if (e.source === 'pet') return manual.storm
@@ -106,7 +107,7 @@ function cleave(e: CombatEvent, seed: number): Fall {
 export function fallStyle(e: CombatEvent, _organic: boolean, seed: number): Fall {
   if (e.powerId === 'meteor') return e.zone === 'core' ? 'crush' : 'spin'
   if (e.source === 'level' || e.source === 'counter') return 'slam'
-  if (e.source === 'shatter') return 'crush'
+  if (e.source === 'shatter' || e.source === 'timber') return 'crush'
   if (e.powerId === 'waterfall') return 'sweep'
   if (e.powerId === 'rift') return 'spin'
   if (!e.powerId && e.weapon === 'rocket') return 'spin'

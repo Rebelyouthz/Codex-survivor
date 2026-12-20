@@ -386,6 +386,12 @@ export const contracts = {
     goal: 'Mine the marked vein in the field',
     reward: { wood: 8, stone: 5 },
   },
+  timber: {
+    coins: 14,
+    title: 'The Last Lumberjack',
+    goal: 'Hit three enemies with falling trees. The last shot sets the direction.',
+    reward: { wood: 8, essence: 3 },
+  },
   hunt: {
     coins: 10,
     title: 'Shadows over the ring',
@@ -491,12 +497,14 @@ export type ProgressionState = {
   tuning: Tuning
   reserveWeapon?: ItemKind
   coins: number
+  depleted: string[]
   memories: string[]
   blueprints: ItemKind[]
   claimed: Contract[]
   signals: number
   bestChain: number
   perfectDodges: number
+  timberHits: number
   wings: number
   veins: number
   research: Research[]
@@ -531,6 +539,7 @@ export type RunResult = {
   vein?: boolean
   bestChain?: number
   perfectDodges?: number
+  timberHits?: number
   wings?: number
   id?: string
   stage?: number
@@ -692,6 +701,13 @@ export function normalizeSave(raw: unknown): ProgressionState {
       ),
     },
     coffer: normalizeCoffer(record(saved.coffer)),
+    depleted: [
+      ...new Set(
+        list(saved.depleted).filter(
+          (id): id is string => typeof id === 'string' && /^[a-zA-Z]+:-?[0-9.]+:-?[0-9.]+$/.test(id) && id.length < 48,
+        ),
+      ),
+    ].slice(0, 128),
     memories: [
       ...new Set(list(saved.memories).filter((k): k is string => typeof k === 'string' && /^[a-z0-9-]{1,48}$/.test(k))),
     ].slice(0, 200),
@@ -699,6 +715,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
     signals: count(saved.signals),
     bestChain: count(saved.bestChain),
     perfectDodges: count(saved.perfectDodges),
+    timberHits: count(saved.timberHits),
     wings: count(saved.wings),
     veins: count(saved.veins),
     research: (['rift', 'nova'] as const).flatMap((id) => {
@@ -894,9 +911,11 @@ export class Progression {
     })
   }
 
-  gather(resource: Resource, amount = 1) {
+  gather(resource: Resource, amount = 1, deposit?: string) {
+    if (deposit && this.#state.depleted.includes(deposit)) return false
     if (!isOneOf(RESOURCES, resource) || count(amount) === 0) return false
     return this.#change((state) => {
+      if (deposit) state.depleted.push(deposit)
       addStock(state, { [resource]: amount })
       if (resource === 'goldOre' && !state.memories.includes('mined-gold')) state.memories.push('mined-gold')
       return true
@@ -928,6 +947,14 @@ export class Progression {
     })
   }
 
+  bankTimber(hits: number) {
+    if (!count(hits)) return false
+    return this.#change((state) => {
+      state.timberHits = count(state.timberHits + count(hits))
+      return true
+    })
+  }
+
   finishRun(result: RunResult) {
     if (!['death', 'extract', 'victory'].includes(result.outcome)) return false
     if (result.id && this.#state.completedRuns.includes(result.id)) return false
@@ -943,11 +970,13 @@ export class Progression {
       if (result.outcome === 'victory') state.unlockedStage = Math.max(state.unlockedStage, Math.min(3, stage + 1))
       state.signals += result.relay ? 1 : 0
       state.veins += result.vein ? 1 : 0
+      state.timberHits = count(state.timberHits + count(result.timberHits))
       state.wings += count(result.wings)
       state.perfectDodges = count(state.perfectDodges + count(result.perfectDodges))
       state.bestChain = Math.max(state.bestChain, count(result.bestChain))
       const run = result.run
       if (run && hasKey(state.records, run.mode)) {
+        if (run.mode !== 'quick') state.depleted = []
         const best = state.records[run.mode]
         const won = result.outcome === 'victory'
         for (const key of improvedRecords(best, run, won)) best[key] = count(Math.floor(run[key]))
@@ -982,6 +1011,7 @@ export class Progression {
     if (id === 'tuning') return this.#state.inventory.items.some((item) => Object.keys(item.mods).length > 0)
     if (id === 'archive') return this.#state.research.length > 0
     if (id === 'passage') return this.#state.memories.some((k) => k.endsWith('-veil'))
+    if (id === 'timber') return this.#state.timberHits >= 3
     if (id === 'survey') return this.#state.memories.includes('mined-gold')
     if (id === 'merchant') return this.#state.memories.includes('trader')
     if (id === 'hearth' || id === 'home' || id === 'forge' || id === 'questboard') return isComplete(this.#state, id)

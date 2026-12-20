@@ -1,3 +1,4 @@
+import { timberAngle } from './timber'
 import { cutAway } from './visibility.ts'
 import * as THREE from 'three'
 import { deposits, FieldWork, isResource, type FieldNode } from './field'
@@ -46,7 +47,6 @@ export class FieldView {
   private tags: Tag[] = []
   private width = 0
   private height = 0
-  private fallen = new Set<FieldNode>()
   private field?: FieldWork
   private layer: HTMLElement
   private markers: number[] = []
@@ -69,7 +69,6 @@ export class FieldView {
   }
   bind(field?: FieldWork) {
     this.field = field
-    this.fallen.clear()
     this.root.visible = !!field
     this.layer.replaceChildren()
     this.nodes = []
@@ -109,13 +108,7 @@ export class FieldView {
     mesh.setMatrixAt(mesh.count, o.matrix)
     mesh.setColorAt(mesh.count++, this.color.setHex(tint))
   }
-  render(
-    p: { x: number; y: number },
-    camera: THREE.Camera,
-    time: number,
-    stock: Progression,
-    onFall: (node: FieldNode) => void,
-  ) {
+  render(p: { x: number; y: number }, camera: THREE.Camera, time: number, stock: Progression) {
     const f = this.field
     if (!f) return
     for (const m of this.parts) m.count = 0
@@ -142,7 +135,9 @@ export class FieldView {
       const completed = !resource && stock.buildInfo(kind as Building).completed
       let hidden = selected || depleted || d > (resource ? (f.camp ? 6.6 : 4) : 10)
       if (!hidden) {
-        this.point.set(x, resource ? (kind === 'wood' ? 3.55 : 1.55) : 0.55, y).project(camera)
+        this.point
+          .set(x, resource ? (kind === 'wood' && n.fallAge === undefined ? 3.55 : 1.55) : 0.55, y)
+          .project(camera)
         const tagX = ((1 + this.point.x) * width) / 2,
           tagY = ((1 - this.point.y) * height) / 2
         // A label belongs to the world, so drop it before it crosses a
@@ -197,39 +192,19 @@ export class FieldView {
       const wobble = Math.sin(n.pulse * 38) * n.pulse * 0.34
       const fraction = 1 - (0.32 * n.progress) / n.hits
       if (kind === 'wood') {
-        if (!depleted) this.fallen.delete(n)
-        const elapsed = depleted ? (f.camp ? 40 : 75) - n.cooldown : 0
+        const elapsed = n.fallAge ?? 0
         this.draw(this.trunk, x, 0.17, y, 1.42, 0.4, 1.42, 0x765034)
-        if (elapsed > 3.1) continue
-        const hit = elapsed > 0.98
-        if (hit && !this.fallen.has(n)) {
-          this.fallen.add(n)
-          onFall(n)
-        }
-        const tilt = hit
-          ? 1.51 - 0.22 * Math.abs(Math.sin((elapsed - 0.98) * 11)) * Math.exp(-4 * (elapsed - 0.98))
-          : (1.51 * elapsed * elapsed) / 0.9604
-        const scale = Math.min(1, (3.1 - elapsed) * 1.6)
+        if (depleted && elapsed > 3.1) continue
+        const tilt = timberAngle(elapsed)
+        const scale = depleted ? Math.min(1, (3.1 - elapsed) * 1.6) : 1
         this.pivot
           .makeRotationY(n.yaw)
           .multiply(this.bend.makeRotationX(tilt + wobble))
           .setPosition(x, 0.27, y)
         this.draw(this.trunk, 0, 1.68, 0, scale, 3.55, scale, 0x804d2d, 0, 0, true)
         for (let i = 0; i < 4; i++) {
-          const w = (1.03 - i * 0.15) * scale
-          this.draw(
-            this.leaves,
-            0,
-            1.75 + i * 0.5,
-            0,
-            w,
-            1.68 * scale,
-            w,
-            LEAF_TINTS[i],
-            i * 0.74,
-            0,
-            true,
-          )
+          const w = (1.03 - i * 0.15) * scale * Math.max(0.28, 1 - Math.max(0, elapsed - 1))
+          this.draw(this.leaves, 0, 1.75 + i * 0.5, 0, w, 1.68 * scale, w, LEAF_TINTS[i], i * 0.74, 0, true)
         }
         for (let i = 0; i < 6; i++) {
           const a = i * 2.39

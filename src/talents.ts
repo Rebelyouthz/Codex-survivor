@@ -327,7 +327,12 @@ export const SKILLS = {
     requires: ['rush', 'drawcut'],
     cost: 3,
   },
-  forester: { label: 'Timber', desc: 'Double projectile damage to destructible scenery.', requires: [], cost: 1 },
+  forester: {
+    label: 'Timber',
+    desc: 'Double damage to scenery. Fell pines onto enemies with three pistol shots.',
+    requires: [],
+    cost: 1,
+  },
   splinter: {
     label: 'Splinter',
     desc: 'Hitting cover showers nearby enemies with fragments once every half second.',

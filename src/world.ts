@@ -1,3 +1,4 @@
+import { LANDING, PINE_STRENGTH, timberAngle, type TimberImpact } from './timber.ts'
 import { cutAway } from './visibility.ts'
 import { Footfalls, weatherGround, surfaceFor, GroundWindow } from './terrain.ts'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -350,6 +351,7 @@ type Scenery = {
     start: number
     nudgeX: number
     nudgeZ: number
+    age: number
   }
 }
 
@@ -657,7 +659,7 @@ export class World {
         const bucket = this.scenery.get(sceneryKey(cellX, cellZ))
         if (!bucket) continue
         for (const prop of bucket) {
-          if (!prop.tree || this.time - prop.lastEffect < 0.6) continue
+          if (!prop.tree || prop.health <= 0 || this.time - prop.lastEffect < 0.6) continue
           const dx = prop.x - x
           const dz = prop.z - z
           const distanceSq = dx * dx + dz * dz
@@ -821,7 +823,9 @@ export class World {
 
   private strike(prop: Scenery, x: number, z: number, dx: number, dz: number, power: number) {
     if (prop.tree) {
-      if (this.time - prop.lastEffect >= 0.16) this.shakeTree(prop, dx, dz, Math.min(1.65, 0.65 + power * 0.36))
+      prop.health -= power
+      if (prop.health <= 0) this.shakeTree(prop, dx, dz, 1)
+      else if (this.time - prop.lastEffect >= 0.16) this.shakeTree(prop, dx, dz, Math.min(1.65, 0.65 + power * 0.36))
       return
     }
     prop.health -= power
@@ -845,10 +849,56 @@ export class World {
     this.emitDebris(prop.x, prop.ground + prop.height * 0.56, prop.z, dx, dz, 'tree', intensity > 1 ? 9 : 6)
   }
 
+  advanceTimber(dt: number, land: TimberImpact) {
+    for (const prop of this.shakenTrees) {
+      if (prop.health > 0) continue
+      const tree = prop.tree!
+      const previous = tree.age
+      tree.age += dt
+      if (previous < LANDING && tree.age >= LANDING) land(prop.x, prop.z, tree.nudgeX, tree.nudgeZ, prop.height)
+    }
+  }
+
+  private readonly hinge = new THREE.Matrix4()
+  private readonly fallAxis = new THREE.Vector3()
+
+  private tipTree(prop: Scenery) {
+    const tree = prop.tree!
+    const scale = THREE.MathUtils.clamp((3.1 - tree.age) * 1.6, 0, 1)
+    const base = prop.ground + 0.18
+    this.hinge
+      .makeRotationAxis(this.fallAxis.set(tree.nudgeZ, 0, -tree.nudgeX), timberAngle(tree.age))
+      .setPosition(prop.x, base, prop.z)
+    // Rotate the original transforms about the foot, preserving the crown offsets.
+    for (let i = -1; i < tree.crowns.length; i++) {
+      const trunk = i < 0
+      this.matrix.copy(trunk ? tree.trunk : tree.crowns[i])
+      const m = this.matrix.elements
+      m[12] -= prop.x
+      m[13] -= base
+      m[14] -= prop.z
+      this.matrix.premultiply(this.hinge)
+      this.matrix.multiplyScalar(scale)
+      this.matrix.elements[15] = 1
+      this.matrix.elements[12] += (1 - scale) * prop.x
+      this.matrix.elements[13] += (1 - scale) * base
+      this.matrix.elements[14] += (1 - scale) * prop.z
+      if (trunk) {
+        if (scale === 0) this.matrix.makeScale(1, 0.34, 1).setPosition(prop.x, base, prop.z)
+        this.trunkMesh!.setMatrixAt(tree.index, this.matrix)
+      } else this.crownMesh!.setMatrixAt(tree.index * 3 + i, this.matrix)
+    }
+    if (scale === 0) this.shakenTrees.delete(prop)
+  }
+
   private updateTrees() {
     if (!this.shakenTrees.size || !this.trunkMesh || !this.crownMesh) return
     for (const prop of this.shakenTrees) {
       const tree = prop.tree!
+      if (prop.health <= 0) {
+        this.tipTree(prop)
+        continue
+      }
       const elapsed = this.time - tree.start
       const swing = elapsed < 0.74 ? Math.sin(elapsed * 19) * (1 - elapsed / 0.74) * 0.48 : 0
       this.matrix.copy(tree.trunk)
@@ -1239,6 +1289,7 @@ export class World {
               start: 0,
               nudgeX: 0,
               nudgeZ: 0,
+              age: 0,
             }
           : undefined
       const spread = 0.65 + random() * 0.55
@@ -1259,7 +1310,7 @@ export class World {
           ground: y,
           radius: 0.31,
           kind: 'tree',
-          health: Infinity,
+          health: PINE_STRENGTH,
           lastEffect: -Infinity,
           tree,
         })

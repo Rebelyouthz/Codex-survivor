@@ -19,6 +19,16 @@ Blocking is a skill. Once Raise Guard is learned, holding Block turns Liv's guar
 
 On a phone, tap the backpack or pause button to review your objective, carried weapons, automatic powers and supplies. A nearby interaction temporarily takes the place of the objective. Special charge is shown below your weapon and ammo. The thin line on the ammo panel tracks the magazine, turns red when low and fills in blue during a reload. Empty weapons reload automatically if you have reserve ammo. Switching cancels a reload.
 
+## Timber and supply runs
+
+At the Hearth, open **Build Plan → Woodland survey**. Each count shows sites left out of the total. Pick a material and tap **Track** to follow the arrow to its nearest site. Hold Interact to gather. The arrow switches back to your quest after gathering or tapping **Stop tracking**.
+
+The woods remember what you take, including the single gold vein. A campaign or Endless run replenishes the perimeter when you finish it, even on defeat. Waiting in camp, a quick trial, and reloading the save leave harvested sites empty.
+
+A pine falls in the direction of the last shot. Lure a pack past the trunk and shoot through the base. Five pistol shots bring it down, or three with **Timber** in Demolition. The crown hits harder than the base. A flying enemy can clear it. A marked pine still needs two axe strokes at its stump after it lands. You can also fell and harvest a standing pine with four axe strokes.
+
+**The Last Lumberjack** pays 14 coins, 8 wood and 3 essence for three hits with falling trees. Return through the shield or finish the run to bank your progress, then claim the contract in the Journal.
+
 ## Campaign and the Hideout
 
 The campaign has three maps with three sectors each, about eight minutes per map. The objective panel shows how to charge the stone, break the marked vein, open passages and activate the time relay. Each passage stays sealed until enough Wardens have fallen, or until the sector clock on the panel runs out. Defeat the map's Warden to win. Track the purple Echo Shard in each map's second sector to unlock the secret ending.

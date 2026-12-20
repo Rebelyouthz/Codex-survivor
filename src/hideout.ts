@@ -141,6 +141,7 @@ const MISSION_ART: Record<keyof typeof contracts, string> = {
   merchant: 'shop',
   forge: 'forge',
   survey: 'goldOre',
+  timber: 'wood',
   questboard: 'questboard',
   home: 'home',
 }
@@ -336,6 +337,7 @@ export function weaponStats(
 
 export class HideoutPanel {
   private implant: keyof typeof IMPLANTS = 'infrared-optics'
+  survey?: () => HTMLElement | undefined
   fitBody?: (canvas: HTMLCanvasElement, worn: Outfit, ranks?: CircuitRanks) => void
   inspect?: (canvas: HTMLCanvasElement, item: InventoryItem, rune?: string) => void
   letter?: (index: number) => void
@@ -655,6 +657,15 @@ export class HideoutPanel {
 
   private renderBuild() {
     const view = element('div')
+    const map = this.survey?.()
+    if (map) {
+      const area = section(
+        'Woodland survey',
+        'Pick a material to track its nearest site. Finish a campaign or Endless run to replenish the woods.',
+      )
+      area.append(map)
+      view.append(area)
+    }
     const builds = section('Construction', 'Go to the gold marker at the site and hold Interact to build.')
     const list = element('div', 'hideout-list')
     for (const id of keys(BUILDINGS)) {
@@ -669,7 +680,7 @@ export class HideoutPanel {
       const item = row(info.label, description, id, info.completed ? 'done' : ready ? 'ready' : 'locked')
       if (!blocked && !info.completed) item.text.append(this.amounts(info.cost))
       const phases = element('div', 'hideout-construction')
-      phases.setAttribute('aria-label', `${info.phase} of ${BUILDINGS[id].phases.length} delsteg`)
+      phases.setAttribute('aria-label', `${info.phase} of ${BUILDINGS[id].phases.length} stages`)
       for (let index = 0; index < BUILDINGS[id].phases.length; index += 1) {
         const piece = element('span')
         piece.dataset.built = String(index < info.phase)
@@ -1168,9 +1179,11 @@ export class HideoutPanel {
                 ? ' · ' + Math.min(4, state.hero.skills.length) + '/4'
                 : key === 'echoes'
                   ? ' · ' + [1, 2, 3].filter((s) => state.memories.includes('a' + s + '-shard')).length + '/3'
-                  : key === 'hunt'
-                    ? ' · ' + Math.min(5, this.progression.state.wings) + '/5'
-                    : ''
+                  : key === 'timber'
+                    ? ' · ' + Math.min(3, state.timberHits) + '/3'
+                    : key === 'hunt'
+                      ? ' · ' + Math.min(5, this.progression.state.wings) + '/5'
+                      : ''
         const item = row(
           mission.title,
           mission.goal + suffix,

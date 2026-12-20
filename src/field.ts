@@ -1,8 +1,9 @@
+import { LANDING, PINE_STRENGTH, type TimberImpact } from './timber.ts'
 import { ITEMS, BUILDINGS, type Progression, type Resource, type Building } from './progression.ts'
 import { doorstep } from './campLayout.ts'
 
 export const deposits = {
-  goldOre: { label: 'Gold Vein', name: 'guldmalm', amount: 1, hits: 5, color: 0xffcc36 },
+  goldOre: { label: 'Gold Vein', name: 'gold ore', amount: 1, hits: 5, color: 0xffcc36 },
   wood: { label: 'Pine', name: 'wood', amount: 6, hits: 4, color: 0xb1e897 },
   stone: { label: 'Limestone', name: 'stone', amount: 5, hits: 3, color: 0xe9e3ce },
   ore: { label: 'Iron ore', name: 'ore', amount: 4, hits: 4, color: 0xffae5f },
@@ -29,6 +30,11 @@ export type FieldNode = Point & {
   cooldown: number
   yaw: number
   pulse: number
+  integrity?: number
+  fallAge?: number
+}
+function depositKey(n: FieldNode) {
+  return n.kind + ':' + n.x + ':' + n.y
 }
 export function isResource(n: FieldNode): n is FieldNode & { kind: Resource } {
   return Object.hasOwn(deposits, n.kind)
@@ -44,7 +50,7 @@ export function costText(n: FieldNode, stock: Progression) {
 export class FieldWork {
   readonly nodes: FieldNode[] = []
   readonly camp: boolean
-  constructor(camp: boolean, phase = 0) {
+  constructor(camp: boolean, phase = 0, depleted: readonly string[] = []) {
     this.camp = camp
     const add = (kind: FieldNode['kind'], x: number, y: number) => {
       this.nodes.push({
@@ -165,16 +171,57 @@ export class FieldWork {
       ]
       for (const row of paths[phase - 1]) add(...row)
     } else for (const entry of layout) add(...entry)
+    if (camp)
+      for (const n of this.nodes) {
+        if (!depleted.includes(depositKey(n))) continue
+        n.cooldown = Infinity
+        n.progress = n.hits
+        if (n.kind === 'wood') n.fallAge = 4
+      }
     if (camp) for (const key of Object.keys(sites) as Building[]) add(key, ...sites[key])
   }
 
   update(dt: number) {
     for (const n of this.nodes) {
       n.pulse = Math.max(0, n.pulse - dt)
-      if (n.cooldown > 0) {
+      if (n.cooldown > 0 && Number.isFinite(n.cooldown)) {
         n.cooldown = Math.max(0, n.cooldown - dt)
-        if (!n.cooldown) n.progress = 0
+        if (!n.cooldown) {
+          n.progress = 0
+          if (isResource(n)) n.hits = deposits[n.kind].hits
+          n.fallAge = undefined
+          n.integrity = undefined
+        }
       }
+    }
+  }
+
+  strike(n: FieldNode, dx: number, dy: number, power: number) {
+    if (n.cooldown || n.fallAge !== undefined || !isResource(n)) return false
+    const shake = n.pulse <= 0.1
+    if (shake) {
+      n.pulse = 0.23
+      n.yaw = Math.atan2(dx, dy)
+    }
+    if (n.kind === 'wood') {
+      n.integrity = (n.integrity ?? PINE_STRENGTH) - power
+      if (n.integrity <= 0) {
+        n.yaw = Math.atan2(dx, dy)
+        n.fallAge = 0
+        n.progress = 0
+        n.hits = 2
+        return true
+      }
+    }
+    return shake
+  }
+
+  advanceTimber(dt: number, land: TimberImpact) {
+    for (const n of this.nodes) {
+      if (n.fallAge === undefined || n.fallAge > 3.1) continue
+      const previous = n.fallAge
+      n.fallAge += dt
+      if (previous < LANDING && n.fallAge >= LANDING) land(n.x, n.y, Math.sin(n.yaw), Math.cos(n.yaw), 3.45)
     }
   }
 
@@ -187,7 +234,7 @@ export class FieldWork {
     let node: FieldNode | undefined
     let fraction = Infinity
     for (const n of this.nodes) {
-      if (n.cooldown > 0 || !isResource(n)) continue
+      if (n.cooldown > 0 || n.fallAge !== undefined || !isResource(n)) continue
       const rx = x - n.x,
         ry = y - n.y,
         r = n.kind === 'wood' ? 0.26 : n.kind === 'scrap' ? 0.48 : 0.73
@@ -219,7 +266,7 @@ export class FieldWork {
   }
 
   canWork(n: FieldNode, stock: Progression) {
-    if (n.cooldown > 0) return false
+    if (n.cooldown > 0 || (n.fallAge !== undefined && n.fallAge < LANDING)) return false
     if (isResource(n)) return true
     if (!this.camp) return false
     const info = stock.buildInfo(n.kind as Building)
@@ -236,13 +283,19 @@ export class FieldWork {
     const before = Math.floor(n.progress)
     n.progress += Math.min(dt, 0.09) / 0.42
     if (Math.floor(n.progress) === before) return true
-    n.yaw = Math.atan2(n.x - p.x, n.y - p.y)
+    if (n.fallAge === undefined) n.yaw = Math.atan2(n.x - p.x, n.y - p.y)
     n.pulse = 0.26
     if (n.progress >= n.hits) {
       if (isResource(n)) {
         const d = deposits[n.kind]
-        stock.gather(n.kind, d.amount)
-        n.cooldown = n.kind === 'goldOre' ? 300 : this.camp ? 40 : 75
+        // Leave the final stroke retryable if the storage write throws.
+        n.progress = n.hits - 1
+        if (!stock.gather(n.kind, d.amount, this.camp ? depositKey(n) : undefined)) {
+          n.cooldown = Infinity
+          return false
+        }
+        if (n.kind === 'wood') n.fallAge = n.fallAge === undefined ? 0 : 2.45
+        n.cooldown = this.camp ? Infinity : 75
       } else {
         stock.build(n.kind as Building)
         n.cooldown = 0.72
@@ -272,10 +325,17 @@ export function campGoal(stock: Progression, field: FieldWork, p: Point): Goal {
     if (!missing) return
     const dist = (n: FieldNode) => Math.hypot(n.x - p.x, n.y - p.y)
     const node = field.nodes
-      .filter((n) => n.kind === missing)
+      .filter((n) => n.kind === missing && Number.isFinite(n.cooldown))
       .sort((a, b) => a.cooldown - b.cooldown || dist(a) - dist(b))[0]
+    if (!node) return { chapter, title: 'No ' + deposits[missing].name + ' left · Deploy to replenish' }
     const action =
-      missing === 'wood' ? 'Fell a pine' : missing === 'scrap' ? 'Salvage scrap' : 'Mine ' + deposits[missing].name
+      missing === 'wood'
+        ? node.fallAge === undefined
+          ? 'Fell a pine'
+          : 'Split the logs'
+        : missing === 'scrap'
+          ? 'Salvage scrap'
+          : 'Mine ' + deposits[missing].name
     return { chapter, title: action + ' · ' + stock.state.resources[missing] + '/' + cost[missing], node }
   }
   for (const [index, site] of projects.entries()) {

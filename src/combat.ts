@@ -1021,6 +1021,7 @@ export class CombatSim {
   private stabY = 0
   kills = 0
   wingKills = 0
+  timberHits = 0
   charge = 0
   get dualPistols() {
     return this.currentWeapon === 'pistol' && this.skills.includes('dual-wield')
@@ -3110,6 +3111,29 @@ export class CombatSim {
         1,
       )
     }
+  }
+
+  /** Only the downed trunk and crown hit. High fliers clear the canopy. */
+  timberImpact(x: number, y: number, dx: number, dy: number, length: number) {
+    if (this.status !== 'active' || !(length > 0)) return 0
+    let contacts = 0
+    for (let i = this.activeEnemies.length - 1; i >= 0; i--) {
+      const e = this.activeEnemies[i]
+      if (!e.active || e.z > 1) continue
+      const rx = e.x - x,
+        ry = e.y - y
+      const along = Math.max(0, Math.min(length, rx * dx + ry * dy))
+      const weight = along / length
+      const width = e.radius + 0.24 + 0.58 * weight
+      if ((rx - dx * along) ** 2 + (ry - dy * along) ** 2 > width * width) continue
+      const impulse = (4 + 6 * weight) * (e.kind === 'boss' ? 0.18 : 1)
+      e.knockX += dx * impulse
+      e.knockY += dy * impulse
+      this.hit(e, (36 + 38 * weight) * this.damageScale, 'enemy', 'physical', dx, dy, 'core', 'timber')
+      contacts++
+    }
+    this.timberHits += contacts
+    return contacts
   }
 
   private hit(
