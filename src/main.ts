@@ -240,6 +240,7 @@ const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState)
       Object.keys(state.tuning).some((k) => state.tuning[k as SurvivorPowerId] !== before.tuning[k as SurvivorPowerId])
     const drew = JSON.stringify(state.vault) !== JSON.stringify(before.vault)
     const implanted = state.hero.implants.length > before.hero.implants.length
+    const upgraded = state.hero.implants.some((id) => state.clinic.ranks[id] !== before.clinic.ranks[id])
     const geared = JSON.stringify(state.inventory.items) !== JSON.stringify(before.inventory.items)
     rewardScreen(
       state.coffer.keys < before.coffer.keys
@@ -254,9 +255,11 @@ const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState)
                 ? 'Card Vault'
                 : implanted
                   ? 'Implant installed'
-                  : geared
-                    ? 'Gear upgraded'
-                    : 'Added to your pack',
+                  : upgraded
+                    ? 'Implant upgraded'
+                    : geared
+                      ? 'Gear upgraded'
+                      : 'Added to your pack',
       rewardsSince(before, state),
     )
   }
@@ -445,7 +448,7 @@ function updateMission(): void {
 
 function refreshCamp(): void {
   const state = progression.state
-  actors.dress(outfit(state.inventory))
+  actors.dress(outfit(state.inventory), state.clinic.ranks)
   world.setBuildings(state.buildings)
   const endless = element<HTMLButtonElement>('endless')
   endless.disabled = state.stats.victories === 0
@@ -753,7 +756,7 @@ function enterIntro(): void {
 
 const inspection = new Inspection()
 const wardrobe = new Inspection()
-hideout.fitBody = (canvas, worn) => wardrobe.setBody(canvas, worn)
+hideout.fitBody = (canvas, worn, ranks = progression.state.clinic.ranks) => wardrobe.setBody(canvas, worn, ranks)
 hideout.inspect = (canvas, item, rune) => inspection.set(canvas, actors.modelFor(weapons[item.kind]), item, rune)
 const weaponNames: Record<WeaponId, string> = {
   sun: 'Solar Disc',
@@ -821,13 +824,8 @@ function startRun(endless = false, short = false, perimeter = false): void {
   const bladeRune = profile.inventory.items.find((item) => item.id === melee?.runeId)
 
   const worn = outfit(profile.inventory)
-  actors.dress(worn)
+  actors.dress(worn, profile.clinic.ranks)
   const attrs = profile.hero.attributes
-  const implants = profile.hero.implants
-  const optics = Number(implants.includes('infrared-optics'))
-  const hydraulics = Number(implants.includes('hydraulic-legs'))
-  const frame = Number(implants.includes('titan-frame'))
-  const neural = Number(implants.includes('neural-link'))
   const firearm = weapons[ranged?.kind ?? 'pistol'] ?? 'pistol'
   for (const id of Object.values(weapons)) actors.equipModel(id)
   actors.equipModel('katana', melee, bladeRune?.kind)
@@ -899,27 +897,25 @@ function startRun(endless = false, short = false, perimeter = false): void {
     },
     bladeElement: bladeRune?.kind === 'ember-rune' ? 'fire' : bladeRune?.kind === 'frost-rune' ? 'ice' : undefined,
     // Liv starts fragile; the camp, gear, attributes and implants are what make her strong.
+    implants: profile.clinic.ranks,
     outfit: outfitStats(worn),
     maxHealth:
       HERO.health +
       camps.health +
       (Number(!!melee?.mods.guard) + Number(!!ranged?.mods.guard)) * GEAR.guard +
-      attrs.vitality * ATTRIBUTE_GAINS.vitality +
-      frame * 28,
+      attrs.vitality * ATTRIBUTE_GAINS.vitality,
     movement: attrs,
-    moveSpeed: HERO.speed + camps.speed + attrs.agility * ATTRIBUTE_GAINS.agility + hydraulics * 0.55,
+    moveSpeed: HERO.speed + camps.speed + attrs.agility * ATTRIBUTE_GAINS.agility,
     damageMultiplier:
       HERO.damage +
       camps.damage +
       attrs.strength * ATTRIBUTE_GAINS.strength +
       attrs.precision * ATTRIBUTE_GAINS.precision +
-      optics * 0.1 +
       RARITIES.indexOf(profile.hero.rarity) * 0.05,
     pet: profile.pets.some((pet) => pet.assignment === 'expedition'),
     ammo,
-    dashMultiplier:
-      1 + Number(!!melee?.mods.sheath) * 0.16 + Number(profile.hero.skills.includes('dash')) * 0.22 + hydraulics * 0.2,
-    attackSpeed: 1 + camps.rate + neural * 0.15 + Number(Boolean(ranged?.mods.magazine)) * 0.06,
+    dashMultiplier: 1 + Number(!!melee?.mods.sheath) * 0.16 + Number(profile.hero.skills.includes('dash')) * 0.22,
+    attackSpeed: 1 + camps.rate + Number(Boolean(ranged?.mods.magazine)) * 0.06,
   })
   document.body.classList.toggle('one-hand', sim.oneHand)
   document.body.classList.toggle('special-locked', !sim.canSpecial)

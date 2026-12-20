@@ -52,6 +52,7 @@ const profiles = {
 profiles.peak = {
   ...profiles.veteran,
   profileLevel: 80,
+  implants: { 'infrared-optics': 24, 'hydraulic-legs': 24, 'titan-frame': 24, 'neural-link': 24 },
   movement: { acceleration: 10, steering: 10, braking: 10, strafe: 10, retreat: 10 },
   starter: 'rifle',
   unlockedManuals: ['rifle', 'pistol', 'shotgun'],

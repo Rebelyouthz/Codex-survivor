@@ -1,3 +1,4 @@
+import type { CircuitRanks } from './clinic.ts'
 import { LivRig } from './livRig.ts'
 import type { Outfit } from './outfit.ts'
 import * as THREE from 'three'
@@ -186,7 +187,7 @@ export class Inspection {
     this.pivot.add(turn)
     this.controls(canvas)
   }
-  setBody(canvas: HTMLCanvasElement, worn: Outfit) {
+  setBody(canvas: HTMLCanvasElement, worn: Outfit, ranks: CircuitRanks) {
     if (!this.rig) {
       this.rig = new LivRig()
       this.rig.root.position.y = -1.05
@@ -198,7 +199,7 @@ export class Inspection {
     this.canvas = canvas
     this.ctx = canvas.getContext('2d', { alpha: false })
     this.start = performance.now()
-    this.rig.dress(worn)
+    this.rig.dress(worn, ranks)
     this.controls(canvas)
   }
   private controls(canvas: HTMLCanvasElement) {

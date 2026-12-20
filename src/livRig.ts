@@ -1,3 +1,4 @@
+import { signal, type CircuitRanks } from './clinic.ts'
 import { family, gem, type Outfit } from './outfit.ts'
 import { BODY_SLOTS } from './progression.ts'
 import * as THREE from 'three'
@@ -934,10 +935,14 @@ export class LivRig {
   // are the original rest pose even if equipment changes midway through a step.
   private fitted?: THREE.SkinnedMesh
   private wardrobeKey = ''
-  dress(worn: Outfit) {
-    const signature = Object.values(worn)
-      .map((i) => i.kind + ':' + i.rarity + ':' + i.tier + ':' + !!i.runeId)
-      .join('|')
+  dress(worn: Outfit, ranks: CircuitRanks = {}) {
+    const signature =
+      Object.values(worn)
+        .map((i) => i.kind + ':' + i.rarity + ':' + i.tier + ':' + !!i.runeId)
+        .join('|') +
+      Object.entries(ranks)
+        .map(([id, rank]) => id + rank)
+        .join('|')
     if (signature === this.wardrobeKey) return
     this.wardrobeKey = signature
     if (this.fitted) {
@@ -1098,6 +1103,36 @@ export class LivRig {
             p.pad(this.head, focus, s * 120, -101, 24, 17, heavy ? 18 : 32, 16)
             break
         }
+      }
+    }
+    // The clinic and the expedition share one skinned overlay, even with four live circuits.
+    const emitter = (rank: number): Finish => [parseInt(signal(rank).slice(1), 16), 0.18, 1.35]
+    const eyes = ranks['infrared-optics'],
+      brain = ranks['neural-link']
+    const frame = ranks['titan-frame'],
+      legs = ranks['hydraulic-legs']
+    for (const { s, shin } of this.sides) {
+      if (eyes) {
+        p.pad(this.head, graphite, s * 61, -19, 122, 67, 30, 22)
+        p.pad(this.head, emitter(eyes), s * 61, -17, 143, 54, 9, 7)
+      }
+      if (brain) {
+        p.pad(this.head, graphite, s * 141, 0, 1, 16, 59, 46)
+        p.pad(this.head, emitter(brain), s * 156, 0, 1, 7, 31, 26)
+        for (let i = 0; i < 3; i++) p.pad(this.head, emitter(brain), s * (121 - i * 8), 53 + i * 22, 29, 8, 7, 11)
+      }
+      if (frame) {
+        for (let i = 0; i < 4; i++) {
+          const y = 147 + i * 52
+          p.pad(chest, graphite, s * 119, y, 150, 78, 24, 33)
+          p.pad(chest, emitter(frame), s * 120, y, 181, 50, 6, 6)
+          p.pad(chest, emitter(frame), s * 83, y, -174, 41, 7, 8)
+        }
+      }
+      if (legs) {
+        p.pad(shin, graphite, s * 89, -647, 4, 30, 151, 35)
+        p.pad(shin, copper, s * 103, -709, 17, 19, 69, 34)
+        p.pad(shin, emitter(legs), s * 105, -594, 35, 13, 72, 13)
       }
     }
     const overlay = new THREE.SkinnedMesh(p.cut(), this.body.material)

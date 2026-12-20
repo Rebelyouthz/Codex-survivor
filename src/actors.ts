@@ -765,8 +765,8 @@ export class Actors {
   private nextFallen = 0
   private readonly lineDirection = new THREE.Vector3()
   private nextMark = 0
-  dress(worn: import('./outfit.ts').Outfit) {
-    this.hero.rig.dress(worn)
+  dress(worn: import('./outfit.ts').Outfit, ranks: import('./clinic.ts').CircuitRanks) {
+    this.hero.rig.dress(worn, ranks)
   }
   modelFor(id: WeaponId) {
     return id === 'katana'

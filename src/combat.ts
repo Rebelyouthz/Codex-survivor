@@ -1,3 +1,4 @@
+import { cyberStats, type CircuitRanks } from './clinic.ts'
 import { handling, temper, type Handling } from './handling.ts'
 import { convergenceRadius, lockedVolley, wardenHints, type Volley } from './wardens.ts'
 import { SwordInput, type Cut } from './techniques.ts'
@@ -58,6 +59,7 @@ export interface InputFrame {
 }
 
 export interface CombatOptions {
+  implants?: CircuitRanks
   outfit?: ReturnType<typeof import('./outfit.ts').outfitStats>
   profileLevel?: number
   veteranControls?: boolean
@@ -985,6 +987,7 @@ export class CombatSim {
   private readonly expedition: boolean
   private readonly discoveries: NonNullable<CombatOptions['discoveries']>
   private readonly bonuses: NonNullable<CombatOptions['bonuses']>
+  private readonly cyber: ReturnType<typeof cyberStats>
   private readonly kestrel: boolean
   private readonly bastion: boolean
   private readonly baseReach: number
@@ -1122,7 +1125,7 @@ export class CombatSim {
     if (this.kestrel) this.player.dashCooldown *= 0.5
     this.focusTicks = 14
     this.counterTimer = 0.8
-    this.charge = Math.min(12, this.charge + 2)
+    this.charge = Math.min(12, this.charge + (this.cyber.relay ? 3 : 2))
     this.addScore(125, 'parry')
     this.emit('evade', this.player.x, this.player.y, 0.34, 2, this.player.aimX, this.player.aimY)
   }
@@ -1227,6 +1230,8 @@ export class CombatSim {
         Number(this.skills.includes('array'))
     this.rerolls = this.skills.includes('second-look') ? 1 : 0
     this.tuning = options.tuning ?? {}
+    const cyber = cyberStats(options.implants ?? {})
+    this.cyber = cyber
     const gear = options.outfit
     this.kestrel = gear?.kestrel === 6
     this.bastion = gear?.bastion === 6
@@ -1299,10 +1304,10 @@ export class CombatSim {
     this.handling = profile
       ? handling(options.movement)
       : { acceleration: 0.43, steering: 0.43, braking: 0.6, strafe: 1, retreat: 1 }
-    this.baseMoveSpeed = Math.max(0, finite(options.moveSpeed ?? 5.2, 5.2) + (gear?.speed ?? 0))
-    this.baseDamage = Math.max(0, finite(options.damageMultiplier ?? 1, 1) + (gear?.damage ?? 0) / 100)
-    this.baseAttackSpeed = Math.max(0.1, finite(options.attackSpeed ?? 1, 1) + (gear?.rate ?? 0) / 100)
-    this.baseDashMultiplier = limit(finite(options.dashMultiplier ?? 1, 1), 0.4, 2.2)
+    this.baseMoveSpeed = Math.max(0, finite(options.moveSpeed ?? 5.2, 5.2) + (gear?.speed ?? 0) + cyber.speed)
+    this.baseDamage = Math.max(0, finite(options.damageMultiplier ?? 1, 1) + ((gear?.damage ?? 0) + cyber.power) / 100)
+    this.baseAttackSpeed = Math.max(0.1, finite(options.attackSpeed ?? 1, 1) + ((gear?.rate ?? 0) + cyber.rate) / 100)
+    this.baseDashMultiplier = limit(finite(options.dashMultiplier ?? 1, 1) + cyber.dash / 100, 0.4, 2.2)
     this.pet = options.pet ? { x: -0.75, y: 0.65, z: 0.18, flash: 0 } : null
     this.magazines = {
       sun: WEAPON_SPECS.sun.magazine,
@@ -1333,7 +1338,7 @@ export class CombatSim {
     if (this.skills.includes('sling'))
       for (const id of Object.keys(this.reserves) as WeaponId[]) this.reserves[id] = Math.ceil(this.reserves[id] * 1.12)
     for (const id of Object.keys(this.bonuses) as WeaponId[]) this.magazines[id] += this.bonuses[id]?.magazine ?? 0
-    const health = Math.max(1, finite(options.maxHealth ?? 100, 100) + (gear?.health ?? 0))
+    const health = Math.max(1, finite(options.maxHealth ?? 100, 100) + (gear?.health ?? 0) + cyber.health)
     this.player = {
       x: 0,
       y: 0,
@@ -3350,8 +3355,8 @@ export class CombatSim {
   private parry(power: number) {
     const player = this.player
     this.parryTimer = 0
-    this.counterTimer = 0.8
-    player.guard = Math.min(player.maxGuard, player.guard + 10)
+    this.counterTimer = this.cyber.rebound ? 1.15 : 0.8
+    player.guard = Math.min(player.maxGuard, player.guard + (this.cyber.rebound ? 18 : 10))
     if (this.bastion) this.shockwave(3.6, 22 * this.damageScale)
     if (this.cardLevel('thorns')) this.shockwave(3.2, 12 * this.cardLevel('thorns'))
     if (this.skills.includes('mirror')) this.charge = Math.min(12, this.charge + 2)

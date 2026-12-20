@@ -328,6 +328,14 @@
   overflow-wrap: anywhere;
   hyphens: auto;
 }
+.loot-detail {
+  font: 12px/1.32 var(--sans);
+  color: #c9dedc;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  padding: 1px 3px;
+}
+.loot-piece:has(.loot-detail) strong { display: none; }
 .loot-label::first-letter {
   text-transform: uppercase;
 }

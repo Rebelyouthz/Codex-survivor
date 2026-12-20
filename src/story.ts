@@ -1,3 +1,4 @@
+import { grade, linked, links, readout, serial } from './clinic.ts'
 import { artifacts, grades, gradeOf } from './coffer.ts'
 import { letters } from './letters.ts'
 import { CIRCUITS } from './talents.ts'
@@ -441,9 +442,22 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
       amount: 1,
       rarity: after.hero.rarity,
     })
-  for (const id of after.hero.implants)
-    if (!before.hero.implants.includes(id))
-      result.push({ key: id, label: IMPLANTS[id].label, amount: 1, rarity: 'Epic', detail: IMPLANTS[id].description })
+  add('wire', 'Synapse Wire', after.clinic.wire - before.clinic.wire, 'Rare')
+  add('core', 'Warden Core', after.clinic.cores - before.clinic.cores, 'Legendary')
+  for (const id of after.hero.implants) {
+    const rank = after.clinic.ranks[id] ?? 1
+    if (!before.hero.implants.includes(id) || rank > (before.clinic.ranks[id] ?? 0))
+      result.push({
+        key: id,
+        label: IMPLANTS[id].label,
+        amount: 1,
+        rarity: grade(rank),
+        detail: serial(rank) + ' · ' + readout(id, rank),
+      })
+  }
+  for (const pair of links)
+    if (linked(after.clinic.ranks, pair) && !linked(before.clinic.ranks, pair))
+      result.push({ key: pair.parts[1], label: pair.name + ' linked', amount: 1, rarity: 'Rare', detail: pair.effect })
   add('attribute', 'Attribute Points', after.hero.attributePoints - before.hero.attributePoints, 'Epic')
   add('skill', 'Skill Points', after.hero.skillPoints - before.hero.skillPoints, 'Epic')
   for (const id of after.hero.skills)

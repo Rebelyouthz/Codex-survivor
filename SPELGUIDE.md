@@ -55,6 +55,15 @@ Open **Storage → Equipment** and tap a slot or an item in the backpack. Drag L
 
 Bonuses stack within a set. You can mix four pieces of one set with two of the other. Tap a set name to see its thresholds. Learn the relevant dash or guard ability before relying on its six-piece effect.
 
+## Implant Clinic
+
+Build the Forge and Mission House, then finish the clinic. Tap a socket to see its next version on Liv before paying. Drag her to rotate the scan. Basic installation costs ordinary materials. Each grade has four levels, from Common I to Mythical IV. Older implants start at Epic I and keep their original stats.
+
+Every chest contains 2–7 Synapse Wire. Epic, Legendary and Mythical chests also contain one Warden Core. Clearing a campaign map grants one core and twice the map number in wire. Upgrades cost wire. Ascending into Epic, Legendary or Mythical also costs a core. Your parts stay in camp, even before you build the clinic.
+
+- **Reflex relay** activates when Hydraulic Legs and Neural Link both reach Rare. A perfect dodge builds 3 special charge instead of 2.
+- **Counterpulse** activates when Titanium Frame and Infrared Optics both reach Rare. A parry recovers 18 guard instead of 10 and extends the counter window from 0.8 to 1.15 seconds.
+
 ## Settings
 
 - **Graphics quality** offers Auto, Low, Medium and High. Auto adjusts resolution on touch devices. Low lowers resolution and particle density and removes real-time shadows.

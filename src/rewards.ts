@@ -559,6 +559,16 @@ const heroArt = {
     paint('ffae31', 'M13 1H47L44 9H12ZM19 45 42 40V48L21 51Z') +
     gem(21, 26, 13, '41528c', '0383bc', '39fffd') +
     shine,
+  wire:
+    paint('3176a5', 'M9 10 38 3 55 18 24 28ZM10 15 23 30 55 22 54 46 21 59 9 44Z') +
+    paint('87eaff', 'M8 12 23 24 56 15 56 23 23 32 8 18ZM8 39 22 51 56 39 56 46 22 60 8 46Z') +
+    paint('efa349', 'M10 22 23 35 54 26 54 30 23 40 10 28ZM10 31 22 42 54 33 54 37 22 49 10 36Z') +
+    shine,
+  core:
+    paint('d7792a', 'M32 1 60 18 60 48 32 63 4 48 4 18Z') +
+    paint('463850', 'M32 7 55 21 55 44 32 57 9 44 9 21Z') +
+    gem(32, 32, 19, 'ae402c', 'ff9931', 'fff999') +
+    shine,
   'infrared-optics':
     paint('45475b', 'M2 16 32 10 62 16 58 44 44 52 32 41 20 52 6 44Z') +
     paint('aebacf', 'M2 16 32 10 62 16 56 22H8ZM4 26 16 46 24 49 8 45Z') +
@@ -1330,6 +1340,15 @@ export function revealRewards(
     counter.after(description)
   }
   const tiles = items.map(card)
+  if (items.length > 1) {
+    items.forEach((item, index) => {
+      if (!item.detail) return
+      const info = document.createElement('span')
+      info.className = 'loot-detail'
+      info.textContent = item.detail
+      tiles[index]!.querySelector('.loot-piece')!.append(info)
+    })
+  }
   grid.append(...tiles)
   if (tiles.length < 3) grid.classList.add('loot-few')
   if (tiles.length > 6) grid.classList.add('loot-many')

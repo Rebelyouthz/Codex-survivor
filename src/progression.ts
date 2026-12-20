@@ -1,3 +1,4 @@
+import { legacyRank, maxRank, surgery, type CircuitRanks } from './clinic.ts'
 import { handlingCaps } from './handling.ts'
 import {
   artifactGate,
@@ -175,13 +176,13 @@ export const IMPLANTS: Record<Implant, { label: string; description: string; cos
   },
   'infrared-optics': {
     label: 'Infrared Optics',
-    description: 'Improves ranged damage.',
+    description: 'Improves attack power.',
     cost: { scrap: 5, essence: 3 },
   },
   'titan-frame': { label: 'Titanium Frame', description: 'Increased maximum health.', cost: { ore: 8, scrap: 3 } },
   'neural-link': {
     label: 'Neural Link',
-    description: 'Faster recovery for special abilities.',
+    description: 'Increases attack rate.',
     cost: { scrap: 7, essence: 6 },
   },
 }
@@ -484,6 +485,7 @@ export function improvedRecords(before: RunRecord, run: RunSummary, won: boolean
 }
 
 export type ProgressionState = {
+  clinic: { wire: number; cores: number; ranks: CircuitRanks }
   coffer: Coffer
   echoes: number
   tuning: Tuning
@@ -650,6 +652,9 @@ export function normalizeSave(raw: unknown): ProgressionState {
     pets.set(pet.id, { id: pet.id, species: pet.species, stage, assignment })
   }
 
+  const implants = [...new Set(list(hero.implants).filter((implant): implant is Implant => hasKey(IMPLANTS, implant)))]
+  const clinic = record(saved.clinic)
+  const ranks = record(clinic.ranks)
   const xp = count(hero.xp)
   return {
     // Before Recalled these actions were available from the beginning.
@@ -679,6 +684,13 @@ export function normalizeSave(raw: unknown): ProgressionState {
         ? saved.reserveWeapon
         : undefined,
     coins: count(saved.coins),
+    clinic: {
+      wire: count(clinic.wire),
+      cores: count(clinic.cores),
+      ranks: Object.fromEntries(
+        implants.map((id) => [id, count(ranks[id], maxRank) || (saved.clinic ? 1 : legacyRank)]),
+      ),
+    },
     coffer: normalizeCoffer(record(saved.coffer)),
     memories: [
       ...new Set(list(saved.memories).filter((k): k is string => typeof k === 'string' && /^[a-z0-9-]{1,48}$/.test(k))),
@@ -717,7 +729,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
       skillPoints: count(hero.skillPoints),
       attributes: keyed(ATTRIBUTES, (attribute) => count(attributes[attribute])),
       skills: guarded([...new Set(list(hero.skills).filter((skill): skill is Skill => hasKey(SKILLS, skill)))]),
-      implants: [...new Set(list(hero.implants).filter((implant): implant is Implant => hasKey(IMPLANTS, implant)))],
+      implants,
     },
     inventory: { items: [...items.values()], equipped },
     pets: [...pets.values()],
@@ -946,7 +958,11 @@ export class Progression {
       const newLevel = Math.max(state.hero.level, levelAt(state.hero.xp))
       const gained = newLevel - state.hero.level
       if (state.hero.level < artifactGate && newLevel >= artifactGate) grantChest(state.coffer, 2)
-      if (result.outcome === 'victory') grantChest(state.coffer, stage + 2)
+      if (result.outcome === 'victory') {
+        grantChest(state.coffer, stage + 2)
+        state.clinic.wire = count(state.clinic.wire + stage * 2)
+        state.clinic.cores = count(state.clinic.cores + 1)
+      }
       state.hero.level = newLevel
       state.hero.attributePoints = count(state.hero.attributePoints + gained)
       state.hero.skillPoints = count(state.hero.skillPoints + gained)
@@ -1082,6 +1098,8 @@ export class Progression {
       const pool = missing.length ? missing : VAULT_CARDS
       grantCard(state, pool[Math.floor(cardRoll * pool.length)]!, grades[grade]!)
       box.chests[grade]--
+      state.clinic.wire = count(state.clinic.wire + 2 + grade)
+      if (grade >= 3) state.clinic.cores = count(state.clinic.cores + 1)
       state.coins = count(state.coins + 3 + grade * 3)
       addStock(state, { scrap: grade + 1, essence: Math.floor(grade / 2), ore: grade > 2 ? 2 : 0 })
       if (state.hero.level >= artifactGate) {
@@ -1213,6 +1231,21 @@ export class Progression {
     return this.#change((state) => {
       if (!pay(state, IMPLANTS[id].cost)) return false
       state.hero.implants.push(id)
+      state.clinic.ranks[id] = 1
+      return true
+    })
+  }
+
+  refineImplant(id: Implant) {
+    if (!isComplete(this.#state, 'ripperdoc') || !this.#state.hero.implants.includes(id)) return false
+    const rank = this.#state.clinic.ranks[id]
+    if (!rank || rank >= maxRank) return false
+    const cost = surgery(rank)
+    return this.#change(({ clinic }) => {
+      if (clinic.wire < cost.wire || clinic.cores < cost.cores) return false
+      clinic.wire -= cost.wire
+      clinic.cores -= cost.cores
+      clinic.ranks[id] = rank + 1
       return true
     })
   }

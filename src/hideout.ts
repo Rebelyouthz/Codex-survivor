@@ -1,3 +1,4 @@
+import { linked, links, maxRank, readout, serial, signal, surgery, type CircuitRanks } from './clinic.ts'
 import {
   artifactGate,
   artifacts,
@@ -334,7 +335,8 @@ export function weaponStats(
 }
 
 export class HideoutPanel {
-  fitBody?: (canvas: HTMLCanvasElement, worn: Outfit) => void
+  private implant: keyof typeof IMPLANTS = 'infrared-optics'
+  fitBody?: (canvas: HTMLCanvasElement, worn: Outfit, ranks?: CircuitRanks) => void
   inspect?: (canvas: HTMLCanvasElement, item: InventoryItem, rune?: string) => void
   letter?: (index: number) => void
   describe?: (text?: string) => void
@@ -455,7 +457,7 @@ export class HideoutPanel {
     const fitting = this.activeTab === 'arsenal' && this.station !== 'shop'
     this.root.classList.toggle('has-fitting', fitting)
     const page = views[this.activeTab]()
-    if (fitting) this.root.replaceChildren(toolbar, page)
+    if (fitting || this.station === 'ripperdoc') this.root.replaceChildren(toolbar, page)
     else this.root.replaceChildren(toolbar, this.renderResources(), page)
     if (active) {
       const previous = Array.from(this.root.querySelectorAll<HTMLElement>('[data-camp-action]')).find(
@@ -645,7 +647,7 @@ export class HideoutPanel {
       const label = id === 'coins' ? 'coins' : RESOURCES[id].toLowerCase()
       const amount = element('span', short ? 'missing' : '', (reward ? '+' : '') + count + ' ' + label)
       amount.prepend(art(id, 'hideout-emblem'))
-      if (short) amount.append(element('small', '', 'saknar ' + (count - available)))
+      if (short) amount.append(element('small', '', 'short by ' + (count - available)))
       amounts.append(amount)
     }
     return amounts
@@ -681,7 +683,116 @@ export class HideoutPanel {
     return view
   }
 
+  private renderClinic() {
+    if (!this.progression.buildInfo('ripperdoc').completed)
+      return section('Clinic offline', 'Complete the Implant Clinic to connect.')
+    const { clinic, inventory } = this.progression.state
+    const id = this.implant,
+      spec = IMPLANTS[id]
+    const rank = clinic.ranks[id] ?? 0
+    const next = Math.min(maxRank, rank + 1)
+    const page = element('section', 'clinic')
+    const body = element('div', 'clinic-scan')
+    const stage = element('div', 'clinic-body')
+    const canvas = element('canvas')
+    canvas.setAttribute('aria-label', 'Drag to rotate Liv with the selected implant fitted')
+    const controls = element('div', 'clinic-zoom')
+    for (const dir of [-1, 1]) {
+      const button = element('button', '', dir < 0 ? '−' : '+')
+      button.type = 'button'
+      button.setAttribute('aria-label', dir < 0 ? 'Zoom out' : 'Zoom in')
+      button.dataset.magnify = String(dir < 0 ? 0.8 : 1.25)
+      controls.append(button)
+    }
+    stage.append(canvas, element('small', '', rank === maxRank ? 'ONLINE' : 'PREVIEW'), controls)
+    body.append(stage)
+    this.fitBody?.(canvas, outfit(inventory), { ...clinic.ranks, [id]: next })
+    for (const key of ['neural-link', 'infrared-optics', 'titan-frame', 'hydraulic-legs'] as const) {
+      const current = clinic.ranks[key] ?? 0
+      const socket = choice('socket-' + key, '', key === id, () => {
+        this.implant = key
+        this.message = ''
+        this.render()
+      })
+      socket.className = 'clinic-socket'
+      socket.style.setProperty('--tone', signal(current || 1))
+      socket.append(
+        art(key, 'clinic-glyph'),
+        element('strong', '', IMPLANTS[key].label),
+        element('small', '', serial(current)),
+      )
+      body.append(socket)
+    }
+    const panel = element('div', 'clinic-read')
+    const title = element('div', 'clinic-header')
+    title.append(element('strong', '', spec.label), element('span', '', serial(rank)))
+    title.style.setProperty('--tone', signal(rank))
+    const strip = element('div', 'clinic-strip')
+    for (let i = 1; i <= maxRank; i++) {
+      const segment = element('i', i <= rank ? 'on' : i === next ? 'target' : '')
+      segment.style.setProperty('--tone', signal(i))
+      strip.append(segment)
+    }
+    panel.append(title, strip)
+    if (rank) panel.append(element('span', 'clinic-current', readout(id, rank)))
+    if (rank < maxRank) {
+      const after = element('b', 'clinic-projected', serial(next) + '  →  ' + readout(id, next))
+      after.style.setProperty('--tone', signal(next))
+      panel.append(after)
+      const action = element('div', 'clinic-action')
+      if (rank) {
+        const { wire, cores, promote } = surgery(rank)
+        const parts = element('div', 'clinic-stock')
+        for (const [key, name, held, need] of [
+          ['wire', 'Wire', clinic.wire, wire],
+          ['core', 'Cores', clinic.cores, cores],
+        ] as const) {
+          const part = element('span', held < need ? 'short' : '', name + ' ' + held + (need ? ' / ' + need : ''))
+          part.prepend(art(key, 'hideout-emblem'))
+          parts.append(part)
+        }
+        action.append(
+          parts,
+          this.action(
+            'refine-' + id,
+            promote ? 'Ascend' : 'Upgrade',
+            () => this.progression.refineImplant(id),
+            clinic.wire < wire || clinic.cores < cores,
+          ),
+        )
+      } else {
+        action.append(
+          this.amounts(spec.cost),
+          this.action('implant-' + id, 'Install', () => this.progression.installImplant(id), !this.canPay(spec.cost)),
+        )
+      }
+      panel.append(action)
+    } else panel.append(element('b', 'clinic-projected', 'Fully calibrated'))
+    const pair = links.find((pair) => pair.parts.some((part) => part === id))!
+    const link = element('div', 'clinic-pair' + (linked(clinic.ranks, pair) ? ' live' : ''))
+    link.append(element('b', '', pair.name + ' · ' + (linked(clinic.ranks, pair) ? 'Online' : 'Both Rare required')))
+    const sockets = element('div')
+    for (const part of pair.parts) {
+      const ready = (clinic.ranks[part] ?? 0) >= 9
+      const text = element('span', ready ? 'ready' : '', (ready ? '✓ ' : '') + IMPLANTS[part].label)
+      text.prepend(art(part, 'hideout-emblem'))
+      sockets.append(text)
+    }
+    link.append(sockets, element('span', '', pair.effect))
+    panel.append(
+      link,
+      element(
+        'p',
+        'clinic-hint',
+        'Every chest supplies Synapse Wire. Epic or better also holds a Warden Core. Defeat a map boss for both.',
+      ),
+    )
+    page.append(body, panel)
+    return page
+  }
+
   private renderCharacter() {
+    if (this.station === 'ripperdoc') return this.renderClinic()
     const view = element('div')
     const hero = this.progression.state.hero
     const stats = section(
@@ -751,37 +862,6 @@ export class HideoutPanel {
       )
       view.append(rank)
     }
-    const clinic = this.progression.buildInfo('ripperdoc').completed
-    const implants = section(
-      'Implants',
-      clinic ? 'Install technology for the next expedition.' : 'Build the implant clinic to install technology.',
-    )
-    if (clinic) {
-      for (const id of keys(IMPLANTS)) {
-        const implant = IMPLANTS[id]
-        const installed = hero.implants.includes(id)
-        const item = row(
-          implant.label,
-          implant.description,
-          id,
-          installed ? 'done' : this.canPay(implant.cost) ? 'ready' : 'locked',
-        )
-        if (installed) item.actions.append(element('span', 'hideout-ready', 'Installed'))
-        else item.text.append(this.amounts(implant.cost))
-        if (!installed)
-          item.actions.append(
-            this.action(
-              `implant-${id}`,
-              'Install',
-              () => this.progression.installImplant(id),
-              !this.canPay(implant.cost),
-              `${implant.label} installerad.`,
-            ),
-          )
-        implants.append(item.view)
-      }
-    }
-    if (this.station === 'ripperdoc') view.replaceChildren(implants)
     return view
   }
 
