@@ -42,6 +42,19 @@ Every foe breaks when it falls. The katana cleaves: foes are split in two, cut t
 
 Unlock additional weapons through crafting and take a reserve weapon after learning Reserve Holster. The first run starts with a katana; the pistol can be drawn as a card and is granted on your first defeat. Draw duplicate cards to rank up automatic powers and gear. Once Salisbury is cleared, Endless appears beside the maps when you choose an expedition. It is a dive for a high score: every five minutes you reach a new depth with a short breather, a Warden and a larger score multiplier. Deep in a dive, Overdrive cards keep your power growing. The game keeps your records for time, score, depth and defeated wardens, shows the time to beat during the dive and tells you when you pass it. Campaign maps remember your fastest victory.
 
+## Fitting Liv for an expedition
+
+Craft clothing and jewellery under **Forge → Gear**. Each of the six slots offers a light Kestrel piece and a heavy Bastion piece. The Protective Vest you already own counts toward Bastion. Upgrades, merging, ascension and rune sockets work on each piece. A socketed rune adds 12 HP on the torso or 3 HP in another body slot.
+
+Open **Storage → Equipment** and tap a slot or an item in the backpack. Drag Liv to turn her, use + and − to zoom, and choose Walk to check the fit in motion. The comparison includes any set bonus you would gain or lose. Trying on a piece leaves your loadout unchanged until you equip it. You can also drag a piece directly onto its slot. Your bonuses apply on deployment.
+
+| Set | 2 pieces | 4 pieces | 6 pieces |
+| --- | --- | --- | --- |
+| Kestrel | +0.5 m pickup radius | +0.18 m/s movement speed | A perfect dash halves the remaining dash cooldown. |
+| Bastion | +14 HP | +15 guard capacity | A parry releases a force wave. |
+
+Bonuses stack within a set. You can mix four pieces of one set with two of the other. Tap a set name to see its thresholds. Learn the relevant dash or guard ability before relying on its six-piece effect.
+
 ## Settings
 
 - **Graphics quality** offers Auto, Low, Medium and High. Auto adjusts resolution on touch devices. Low lowers resolution and particle density and removes real-time shadows.

@@ -1,3 +1,4 @@
+import { outfitStats } from '../src/outfit.ts'
 import { HERO } from '../src/progression.ts'
 import { GEAR, weaponBonuses } from '../src/equipment.ts'
 // Pacing report for the campaign: when each level arrives, how long sectors
@@ -66,6 +67,20 @@ profiles.peak = {
   resonance: 25,
   pet: true,
 }
+// The old peak estimate included a chest piece in the health total.
+// Replace it with actual fully upgraded suit and socket values.
+const suit = (kinds) =>
+  outfitStats(
+    Object.fromEntries(
+      ['armor', 'trousers', 'boots', 'amulet', 'rings', 'earrings'].map((slot, i) => [
+        slot,
+        { ...perfect, kind: kinds[i], runeId: 'rune' + i },
+      ]),
+    ),
+  )
+profiles.peak.maxHealth = 336
+profiles.peak.outfit = suit(['mantle', 'trousers', 'boots', 'amulet', 'rings', 'earrings'])
+profiles.bastion = { ...profiles.peak, outfit: suit(['armor', 'greaves', 'sabatons', 'seal', 'bands', 'studs']) }
 function play(seed, stage, profile, pilot) {
   const s = new CombatSim({ seed, stage, route: true, expedition: true, ...profile })
   const step = pilotStep(s, seed, pilot, profile)

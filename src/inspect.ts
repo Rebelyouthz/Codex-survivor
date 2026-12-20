@@ -1,3 +1,5 @@
+import { LivRig } from './livRig.ts'
+import type { Outfit } from './outfit.ts'
 import * as THREE from 'three'
 import type { Item } from './progression.ts'
 import type { WeaponId } from './combat.ts'
@@ -125,6 +127,8 @@ export class Inspection {
   private pivot = new THREE.Group()
   private canvas?: HTMLCanvasElement
   private ctx?: CanvasRenderingContext2D | null
+  private rig?: LivRig
+  private stride = 0
   private angle = 0
   private pitch = 0.1
   private zoom = 1
@@ -180,6 +184,24 @@ export class Inspection {
     this.extent = Math.max(0.15, size.y / 2, size.z * 0.23)
     this.width = size.x / 2
     this.pivot.add(turn)
+    this.controls(canvas)
+  }
+  setBody(canvas: HTMLCanvasElement, worn: Outfit) {
+    if (!this.rig) {
+      this.rig = new LivRig()
+      this.rig.root.position.y = -1.05
+      this.pivot.add(this.rig.root)
+      this.extent = 0.88
+      this.width = 0.36
+      this.angle = -0.2
+    }
+    this.canvas = canvas
+    this.ctx = canvas.getContext('2d', { alpha: false })
+    this.start = performance.now()
+    this.rig.dress(worn)
+    this.controls(canvas)
+  }
+  private controls(canvas: HTMLCanvasElement) {
     let x = 0,
       y = 0
     canvas.onpointerdown = (e) => {
@@ -190,7 +212,7 @@ export class Inspection {
     canvas.onpointermove = (e) => {
       if (!canvas.hasPointerCapture(e.pointerId)) return
       this.angle += (e.clientX - x) * 0.018
-      this.pitch += (e.clientY - y) * 0.014
+      this.pitch = THREE.MathUtils.clamp(this.pitch + (e.clientY - y) * 0.014, -1.3, 1.3)
       x = e.clientX
       y = e.clientY
     }
@@ -208,7 +230,10 @@ export class Inspection {
   render(renderer: THREE.WebGLRenderer, now: number) {
     const c = this.canvas
     if (!c || !this.ctx || !c.isConnected || !c.clientWidth || now - this.lastTime < 33) return
+    const rect = c.getBoundingClientRect()
+    if (rect.top > innerHeight || rect.bottom < 0) return
     lightGuns(renderer)
+    const dt = Math.max(0, Math.min(0.066, (now - this.lastTime) * 0.001))
     this.lastTime = now
     const scale = renderer.getPixelRatio()
     const w = Math.min(680, renderer.domElement.width, Math.ceil(c.clientWidth * 1.6))
@@ -225,10 +250,15 @@ export class Inspection {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
     const t = reduced ? 1 : THREE.MathUtils.clamp((performance.now() - this.start) / 560, 0, 1)
     const glide = (1 - t) ** 3
+    if (this.rig) {
+      this.stride = THREE.MathUtils.damp(this.stride, c.dataset.walk === 'yes' ? 1 : 0, 10, dt)
+      const time = reduced && this.stride < 0.01 ? 0 : now / 1000
+      this.rig.pose({ time, move: this.stride, gait: time * 8.6, forward: 1 })
+    }
     this.pivot.rotation.set(
       this.pitch,
       this.angle + 0.3 * glide + (reduced ? 0 : 0.16 * Math.sin(now * 0.001)),
-      0.08,
+      this.rig ? 0 : 0.08,
       'YXZ',
     )
     for (const s of this.sockets) {

@@ -50,7 +50,8 @@ export const ATTRIBUTE_CAPS: Partial<Record<(typeof ATTRIBUTES)[number], number>
 export const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Relic', 'Mythical'] as const
 /** Forge levels a gear tier holds before it can ascend; five tiers in all. */
 export const LEVELS_PER_TIER = 4
-const EQUIPMENT_SLOTS = ['melee', 'ranged', 'armor'] as const
+export const BODY_SLOTS = ['armor', 'trousers', 'boots', 'amulet', 'rings', 'earrings'] as const
+const EQUIPMENT_SLOTS = ['melee', 'ranged', ...BODY_SLOTS] as const
 const MOD_SLOTS = ['sight', 'magazine', 'barrel', 'wrap', 'muzzle', 'edge', 'guard', 'sheath'] as const
 const PET_SPECIES = ['mossling', 'sparkwing'] as const
 const PET_STAGES = ['egg', 'juvenile', 'adult'] as const
@@ -198,6 +199,17 @@ export type ItemKind =
   | 'prism'
   | 'frost'
   | 'armor'
+  | 'mantle'
+  | 'trousers'
+  | 'greaves'
+  | 'boots'
+  | 'sabatons'
+  | 'amulet'
+  | 'seal'
+  | 'rings'
+  | 'bands'
+  | 'earrings'
+  | 'studs'
   | 'ember-rune'
   | 'frost-rune'
   | 'optic'
@@ -258,6 +270,17 @@ export const ITEMS: Record<ItemKind, ItemSpec> = {
   prism: { label: 'Prism Lance', slot: 'ranged', cost: { ore: 7, essence: 4 }, mods: ['sight', 'muzzle', 'magazine'] },
   frost: { label: 'Rime', slot: 'ranged', cost: { ore: 5, essence: 3 }, mods: ['magazine', 'barrel', 'muzzle'] },
   armor: { label: 'Protective Vest', slot: 'armor', cost: { ore: 2, scrap: 3 } },
+  mantle: { label: 'Kite Jacket', slot: 'armor', cost: { wood: 3, scrap: 4, essence: 1 } },
+  trousers: { label: 'Scout Chaps', slot: 'trousers', cost: { wood: 2, scrap: 3 } },
+  greaves: { label: 'Iron Chausses', slot: 'trousers', cost: { ore: 3, scrap: 2 } },
+  boots: { label: 'Trail Boots', slot: 'boots', cost: { wood: 2, scrap: 2 } },
+  sabatons: { label: 'Slate Treads', slot: 'boots', cost: { stone: 3, ore: 2 } },
+  amulet: { label: 'Dawn Prism', slot: 'amulet', cost: { essence: 3, ore: 2 } },
+  seal: { label: 'Gate Seal', slot: 'amulet', cost: { essence: 2, stone: 4 } },
+  rings: { label: 'Twin Winds', slot: 'rings', cost: { essence: 2, ore: 3 } },
+  bands: { label: 'Iron Vows', slot: 'rings', cost: { stone: 2, ore: 4 } },
+  earrings: { label: 'Sky Chimes', slot: 'earrings', cost: { scrap: 3, essence: 3 } },
+  studs: { label: 'Watchfires', slot: 'earrings', cost: { ore: 2, essence: 3 } },
   'ember-rune': { label: 'Ember Rune', slot: 'rune', cost: { essence: 3, stone: 1 } },
   'frost-rune': { label: 'Frost Rune', slot: 'rune', cost: { essence: 3, stone: 1 } },
   optic: { label: 'Reflex Sight', slot: 'sight', cost: { scrap: 3, essence: 1 } },
@@ -1215,6 +1238,16 @@ export class Progression {
     })
   }
 
+  unequipBody(id: string) {
+    return this.#change((state) => {
+      for (const slot of BODY_SLOTS)
+        if (id && state.inventory.equipped[slot] === id) {
+          delete state.inventory.equipped[slot]
+          return true
+        }
+      return false
+    })
+  }
   upgradeItem(id: string) {
     return this.#change((state) => {
       if (!isComplete(state, 'forge')) return false

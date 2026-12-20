@@ -1,3 +1,5 @@
+import { family, gem, type Outfit } from './outfit.ts'
+import { BODY_SLOTS } from './progression.ts'
 import * as THREE from 'three'
 import type { WeaponId } from './combat.ts'
 
@@ -164,7 +166,7 @@ class Pattern {
     )
   }
 
-  sew() {
+  cut() {
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.vertices, 3))
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3))
@@ -173,6 +175,10 @@ class Pattern {
     geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.weights, 4))
     geometry.setIndex(this.indices)
     geometry.computeVertexNormals()
+    return geometry
+  }
+  sew() {
+    const geometry = this.cut()
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.79 })
     // Vary surface finish within one draw. A fine cold rim separates Liv's
     // black silhouette from the night scenes even without a bloom pass.
@@ -924,11 +930,191 @@ export class LivRig {
     this.pose({ time: 0 })
   }
 
+  // Tailor one indexed overlay to the existing skeleton. The bind matrices
+  // are the original rest pose even if equipment changes midway through a step.
+  private fitted?: THREE.SkinnedMesh
+  private wardrobeKey = ''
+  dress(worn: Outfit) {
+    const signature = Object.values(worn)
+      .map((i) => i.kind + ':' + i.rarity + ':' + i.tier + ':' + !!i.runeId)
+      .join('|')
+    if (signature === this.wardrobeKey) return
+    this.wardrobeKey = signature
+    if (this.fitted) {
+      this.fitted.removeFromParent()
+      this.fitted.geometry.dispose()
+      this.fitted = undefined
+    }
+    if (!signature) return
+    const p = new Pattern()
+    p.bones = this.body.skeleton.bones
+    const chest = this.chest
+    for (const slot of BODY_SLOTS) {
+      const item = worn[slot]
+      if (!item) continue
+      const heavy = family(item) === 'Bastion'
+      const plate: Finish = heavy ? [0x697381, 0.56, 0.11] : [0x257777, 0.36, 0.15]
+      const piping: Finish = heavy ? [0xf5ab51, 0.51, 0.33] : [0x7affde, 0.32, 0.5]
+      const light: Finish = [gem(item), 0.22, 0.95]
+      const focus: Finish = item.runeId ? [0xffde8a, 0.16, 1.3] : light
+      if (slot === 'armor') {
+        p.loft(
+          chest,
+          plate,
+          [
+            [65, 159, 129],
+            [162, 183, 148],
+            [255, 208, 182, 0, 9],
+            [301, 220, 183, 0, 10],
+            [380, 219, 146],
+            [410, 167, 119],
+          ],
+          18,
+          -1.68,
+          1.68,
+        )
+        for (let i = 0; i < item.tier; i++) {
+          p.loft(
+            chest,
+            piping,
+            [
+              [73 + i * 19, 164 + i * 5, 134 + i * 4],
+              [80 + i * 19, 165 + i * 5, 136 + i * 4],
+            ],
+            12,
+            -1.43,
+            1.43,
+          )
+        }
+        p.loft(
+          chest,
+          plate,
+          [
+            [128, 175, 148],
+            [240, 214, 177],
+            [365, 224, 158],
+            [395, 195, 131],
+          ],
+          12,
+          1.63,
+          4.65,
+        )
+        p.pad(chest, light, 0, 300, -177, 32, 49, 10)
+      }
+      if (slot === 'amulet') {
+        p.pad(chest, copper, 0, 277, 204, 41, 49, 12)
+        p.pad(chest, focus, 0, 276, 220, 26, 34, 8)
+      }
+      for (const { s, hip, shin, foot, hand, upper } of this.sides) {
+        switch (slot) {
+          case 'armor':
+            p.loft(
+              upper,
+              plate,
+              [
+                [91, 30, 39],
+                [65, 87, 97],
+                [-20, 96, 109],
+                [-(heavy ? 109 : 61), 80, 88],
+              ],
+              12,
+            )
+            p.pad(upper, light, 89 * s, 4, 0, 8, 34, 29)
+            p.pad(chest, piping, s * 93, 326, 174, 79, 10, 8, 34 * s)
+            break
+          case 'trousers':
+            p.loft(
+              hip,
+              plate,
+              [
+                [-67, 116, 132],
+                [-192, 108, 127],
+                [-326, 84, 95, 0, 7],
+                [-391, 69, 79],
+              ],
+              12,
+              s * 0.9 - 1.42,
+              s * 0.9 + 1.42,
+            )
+            for (const h of [-131, -165])
+              p.loft(
+                hip,
+                piping,
+                [
+                  [h, 115, 136, 0, 1, 18 * s],
+                  [h - 11, 114, 135, 0, 1, 18 * s],
+                ],
+                12,
+              )
+            p.pad(hip, light, s * 72, -256, 65, 21, 35, 13, 9 * s)
+            if (heavy) p.pad(shin, plate, 0, -453, 92, 55, 61, 17)
+            break
+          case 'boots':
+            p.loft(
+              shin,
+              plate,
+              [
+                [-587, 82, 99, 0, -4, 0, 27],
+                [-667, 75, 92, 0, -4],
+                [-802, 62, 74],
+                [-858, 58, 66],
+              ],
+              12,
+            )
+            p.loft(
+              shin,
+              piping,
+              [
+                [-598, 84, 103, 0, -4, 0, 25],
+                [-620, 83, 100, 0, -4, 0, 24],
+              ],
+              12,
+            )
+            p.pad(shin, light, 0, -688, 83, 16, 43, 9)
+            p.loft(foot, plate, [
+              [-70, 73, 102, 0, 106],
+              [-39, 72, 88, 0, 108],
+              [-12, 56, 69, 0, 96],
+            ])
+            p.pad(foot, piping, 0, -73, 200, 48, 9, 6)
+            break
+          case 'amulet':
+            for (let i = 1; i <= 9; i++) p.pad(chest, piping, s * i * 12, 285 + i * 14, 208 - i * i * 0.96, 9, 11, 7)
+            break
+          case 'rings':
+            p.loft(
+              hand,
+              piping,
+              [
+                [-14, 53, 60],
+                [7, 53, 60],
+              ],
+              12,
+            )
+            p.pad(hand, focus, s * 49, -5, 18, 14, 17, 14)
+            break
+          case 'earrings':
+            p.pad(this.head, piping, s * 119, -58, 22, 10, 38, 10)
+            p.pad(this.head, focus, s * 120, -101, 24, 17, heavy ? 18 : 32, 16)
+            break
+        }
+      }
+    }
+    const overlay = new THREE.SkinnedMesh(p.cut(), this.body.material)
+    overlay.name = 'Liv · fitted gear'
+    overlay.bind(this.body.skeleton, this.body.bindMatrix)
+    overlay.boundingSphere = this.body.boundingSphere
+    overlay.castShadow = true
+    this.fitted = overlay
+    this.root.add(overlay)
+  }
+
   footPosition(side: number, out: THREE.Vector3) {
     return this.sides[side < 0 ? 0 : 1].foot.getWorldPosition(out)
   }
 
   dispose() {
+    this.fitted?.geometry.dispose()
     this.body.skeleton.dispose()
     this.body.geometry.dispose()
     this.body.material.dispose()
@@ -985,7 +1171,12 @@ export class LivRig {
     const bank = params.bank ?? 0
     const acceleration = params.drive ?? 0
     const push = 0.5 - 0.5 * cos(gait * 2 - 0.28)
-    const bob = run * (0.092 * push - 0.094)
+    // Short, lower steps when retreating. Keep the centre of mass over
+    // the planted foot as the upper body continues to track the target.
+    const reverse = Math.max(0, -forward)
+    const lateral = Math.abs(strafe)
+    const braceStep = Math.min(1, reverse + 0.7 * lateral)
+    const bob = run * (0.092 * push * (1 - 0.42 * braceStep) - 0.094)
     const transfer = run * cos(gait - 0.24)
     const side = params.facingRight ? 1 : -1
     const t = 1 - strike
@@ -1086,18 +1277,24 @@ export class LivRig {
       const step = phase <= 2 * half ? 1 - phase / half : 2 * smoothstep(flight, 0, 1) - 1
       const recovery = sin(PI * flight) ** 2 * run
       const toe = sin(PI * smoothstep(flight, 0, 0.73)) * run
+      const heel = sin(PI * smoothstep(flight, 0.5, 1)) * run
+      const roll = toe * (1 - 0.8 * braceStep) - heel * (0.14 + 0.38 * reverse)
+      const outside = Math.max(0, strafe * s)
       const plant = (1 - run) * (0.086 - guard * 0.22)
       const sweep = (params.reach ?? 0.395 * run) * (1 - dash) * step
-      const reach = sweep - 0.105 * toe + dash * s * 0.37
+      const reach = sweep - 0.105 * toe * (1 - reverse) + dash * s * 0.37
       const across = s * (0.149 + 0.039 * guard + 0.04 * run * Math.abs(strafe))
       foot.position.set(
-        across + strafe * (sweep + s * 0.24 * dash),
-        0.1 + (0.118 + 0.12 * move) * recovery + 0.077 * toe + dash * (s < 0 ? 0.125 : 0.013),
+        across + strafe * (sweep + s * 0.24 * dash) + s * 0.065 * outside * recovery,
+        0.1 +
+          (0.118 + 0.12 * move) * recovery * (1 - 0.5 * braceStep) +
+          0.077 * Math.abs(roll) +
+          dash * (s < 0 ? 0.125 : 0.013),
         forward * reach + s * plant - 0.11 * s * Math.abs(strafe) * run + s * thrust * 0.135,
       )
       foot.rotation.set(
-        0.86 * toe - 0.16 * recovery + (s < 0 ? 0.66 : 0) * dash,
-        0.105 * s + 0.67 * strafe * run - 0.31 * turn,
+        0.86 * roll - 0.16 * recovery * (1 - reverse) + (s < 0 ? 0.66 : 0) * dash,
+        0.105 * s + (0.24 + 0.5 * outside) * strafe * run - 0.31 * turn,
         0.16 * bank * recovery,
         'YXZ',
       )

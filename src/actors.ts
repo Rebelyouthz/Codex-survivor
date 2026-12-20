@@ -765,6 +765,9 @@ export class Actors {
   private nextFallen = 0
   private readonly lineDirection = new THREE.Vector3()
   private nextMark = 0
+  dress(worn: import('./outfit.ts').Outfit) {
+    this.hero.rig.dress(worn)
+  }
   modelFor(id: WeaponId) {
     return id === 'katana'
       ? this.hero.sword
@@ -1890,7 +1893,7 @@ export class Actors {
     const cadence = Math.min(18, 5 + 8.6 * Math.sqrt(speed) + 1.65 * Math.abs(strafe))
     // At sprint speed each foot spends less than half the cycle on the ground.
     // The leg sweeps backwards at the same speed as the actor travels.
-    const reach = 0.41 - 0.115 * Math.abs(strafe)
+    const reach = 0.41 - 0.115 * Math.abs(strafe) - 0.085 * Math.max(0, -forward)
     const halfStance = THREE.MathUtils.clamp((reach * cadence) / Math.max(0.01, speed * 5.6), 0.54, Math.PI / 2)
     const step = Math.floor((this.gait + halfStance) / Math.PI)
     this.gait += dt * cadence * Math.min(1, speed * 8) * (1 - this.dash)

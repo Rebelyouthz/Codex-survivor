@@ -58,6 +58,7 @@ export interface InputFrame {
 }
 
 export interface CombatOptions {
+  outfit?: ReturnType<typeof import('./outfit.ts').outfitStats>
   profileLevel?: number
   veteranControls?: boolean
   oneHand?: boolean
@@ -984,6 +985,8 @@ export class CombatSim {
   private readonly expedition: boolean
   private readonly discoveries: NonNullable<CombatOptions['discoveries']>
   private readonly bonuses: NonNullable<CombatOptions['bonuses']>
+  private readonly kestrel: boolean
+  private readonly bastion: boolean
   private readonly baseReach: number
   private readonly resonance: number
   private readonly haste: number
@@ -1116,6 +1119,7 @@ export class CombatSim {
     if (!this.dodgeWindow || this.inCamp || this.status !== 'active' || this.pursuit) return
     this.dodgeWindow = 0
     this.perfectDodges++
+    if (this.kestrel) this.player.dashCooldown *= 0.5
     this.focusTicks = 14
     this.counterTimer = 0.8
     this.charge = Math.min(12, this.charge + 2)
@@ -1223,8 +1227,12 @@ export class CombatSim {
         Number(this.skills.includes('array'))
     this.rerolls = this.skills.includes('second-look') ? 1 : 0
     this.tuning = options.tuning ?? {}
+    const gear = options.outfit
+    this.kestrel = gear?.kestrel === 6
+    this.bastion = gear?.bastion === 6
     this.baseReach =
       2.75 +
+      (gear?.reach ?? 0) +
       (this.skills.includes('gather') ? 1.25 : 0) +
       Math.min(16, Math.max(0, finite(options.reach ?? 0, 0))) * 0.25
     this.resonance = Math.min(25, Math.max(0, finite(options.resonance ?? 0, 0))) * 0.04
@@ -1291,9 +1299,9 @@ export class CombatSim {
     this.handling = profile
       ? handling(options.movement)
       : { acceleration: 0.43, steering: 0.43, braking: 0.6, strafe: 1, retreat: 1 }
-    this.baseMoveSpeed = Math.max(0, finite(options.moveSpeed ?? 5.2, 5.2))
-    this.baseDamage = Math.max(0, finite(options.damageMultiplier ?? 1, 1))
-    this.baseAttackSpeed = Math.max(0.1, finite(options.attackSpeed ?? 1, 1))
+    this.baseMoveSpeed = Math.max(0, finite(options.moveSpeed ?? 5.2, 5.2) + (gear?.speed ?? 0))
+    this.baseDamage = Math.max(0, finite(options.damageMultiplier ?? 1, 1) + (gear?.damage ?? 0) / 100)
+    this.baseAttackSpeed = Math.max(0.1, finite(options.attackSpeed ?? 1, 1) + (gear?.rate ?? 0) / 100)
     this.baseDashMultiplier = limit(finite(options.dashMultiplier ?? 1, 1), 0.4, 2.2)
     this.pet = options.pet ? { x: -0.75, y: 0.65, z: 0.18, flash: 0 } : null
     this.magazines = {
@@ -1325,7 +1333,7 @@ export class CombatSim {
     if (this.skills.includes('sling'))
       for (const id of Object.keys(this.reserves) as WeaponId[]) this.reserves[id] = Math.ceil(this.reserves[id] * 1.12)
     for (const id of Object.keys(this.bonuses) as WeaponId[]) this.magazines[id] += this.bonuses[id]?.magazine ?? 0
-    const health = Math.max(1, finite(options.maxHealth ?? 100, 100))
+    const health = Math.max(1, finite(options.maxHealth ?? 100, 100) + (gear?.health ?? 0))
     this.player = {
       x: 0,
       y: 0,
@@ -1335,8 +1343,8 @@ export class CombatSim {
       aimX: 1,
       aimY: 0,
       radius: 0.38,
-      guard: 70,
-      maxGuard: 70,
+      guard: 70 + (gear?.guard ?? 0),
+      maxGuard: 70 + (gear?.guard ?? 0),
       dashCooldown: 0,
       specialCooldown: 0,
       invulnerable: 0,
@@ -3344,6 +3352,7 @@ export class CombatSim {
     this.parryTimer = 0
     this.counterTimer = 0.8
     player.guard = Math.min(player.maxGuard, player.guard + 10)
+    if (this.bastion) this.shockwave(3.6, 22 * this.damageScale)
     if (this.cardLevel('thorns')) this.shockwave(3.2, 12 * this.cardLevel('thorns'))
     if (this.skills.includes('mirror')) this.charge = Math.min(12, this.charge + 2)
     this.addScore(85, 'parry')

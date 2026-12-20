@@ -751,7 +751,83 @@ const deckArt = {
     paint('fff6d6', 'M32 23 35 36 32 45 29 36Z'),
 }
 
+function leggings(heavy: boolean) {
+  return (
+    paint('192b43', 'M14 5H50L56 40 51 60 34 57 32 28 29 59 12 61 8 39Z') +
+    paint(heavy ? '8f6344' : '157b89', 'M14 11H49L53 40 48 54 37 54 33 20 30 19 25 55 14 56 12 42Z') +
+    paint(heavy ? 'ffe2a6' : '9fffea', 'M15 7H49V13H15ZM16 15 24 16 17 42 13 42ZM40 16 48 16 51 41 46 42Z') +
+    (heavy ? paint('adb8d1', 'M10 31 26 34 23 48 14 51 9 43ZM36 33 54 30 55 42 48 49 37 46Z') : '') +
+    gem(32, 10, 6, 'a95421', 'ffbe44', 'fffdd6') +
+    shine
+  )
+}
+function boot(heavy: boolean) {
+  return (
+    paint('1a2037', 'M10 8 40 5 38 32 58 44 61 54 51 59H10L7 47 14 34Z') +
+    paint(heavy ? '887257' : '1f8986', 'M12 11 36 7 35 32 53 45 52 51 11 51 17 35Z') +
+    paint(heavy ? 'ffc767' : '6cf6db', 'M10 7 39 5 38 14 12 17ZM12 45 51 49 56 55H10Z') +
+    paint(
+      'd0e6f4',
+      heavy
+        ? 'M24 19 40 18 37 36 29 35ZM42 40 54 42 58 51 39 48Z'
+        : 'M15 21 36 17 36 20 15 24ZM16 29 35 25 34 28 17 32Z',
+    ) +
+    gem(19, 38, 6, '743231', 'ec782c', 'ffc85e') +
+    shine
+  )
+}
+function jewels(heavy: boolean, drops: boolean) {
+  const gold = heavy ? 'ffc462' : '9cfff0'
+  return (
+    [0, 1]
+      .map((i) =>
+        group(
+          'translate(' + (i ? 18 : -6) + ' ' + (i ? 2 : -4) + ')',
+          disc('57392c', 14, 26, 38) +
+            disc(gold, 12, 26, 37) +
+            disc('132234', 8, 26, 37) +
+            (drops ? paint('ffe7b0', 'M23 15H29V31H23Z') + gem(26, 16, 7, '743122', 'ff9933', 'ffffa4') : '') +
+            gem(
+              26,
+              drops ? 45 : 24,
+              heavy ? 10 : 8,
+              '49336b',
+              heavy ? 'e96636' : '3cbdc3',
+              heavy ? 'ffdc65' : '8dfff9',
+            ),
+        ),
+      )
+      .join('') + shine
+  )
+}
+function pendant(heavy: boolean) {
+  return (
+    paint('ffd091', 'M5 5 12 5Q17 23 32 30Q48 21 53 5H59Q51 29 32 37Q12 25 5 5Z') +
+    paint('9c5e40', 'M12 33 32 19 52 33 44 52 32 62 19 52Z') +
+    paint(heavy ? 'ffcb6e' : '5ffbe8', heavy ? 'M16 32 32 24 48 32 42 50 32 58 22 50Z' : 'M17 36 32 23 47 36 32 58Z') +
+    gem(32, 39, 12, '212245', heavy ? 'ff8d32' : '23a7bf', 'ffffe3') +
+    shine
+  )
+}
+
 const art: Record<string, string> = {
+  mantle:
+    paint('10405a', 'M17 7 28 4 32 12 38 4 49 9 61 38 48 43 43 31 51 58 33 51 14 60 19 29 15 43 2 38Z') +
+    paint('118780', 'M17 8 32 21 47 9 58 34 50 38 42 21 41 35 47 53 33 48 15 55 22 33 20 20 13 40 6 36Z') +
+    paint('70ecd6', 'M16 9 31 22 46 9 42 20 31 30 18 20ZM22 35 40 35 41 40 20 40Z') +
+    gem(31, 35, 5, '944b32', 'ffc353', 'ffffc2') +
+    shine,
+  trousers: leggings(false),
+  greaves: leggings(true),
+  boots: boot(false),
+  sabatons: boot(true),
+  rings: jewels(false, false),
+  bands: jewels(true, false),
+  earrings: jewels(false, true),
+  studs: jewels(true, true),
+  amulet: pendant(false),
+  seal: pendant(true),
+
   ...ammoArt,
   ...deckArt,
   ...campArt,

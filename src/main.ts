@@ -4,7 +4,8 @@ import { Descent, descentDuration } from './descent.ts'
 import { artifactGate } from './coffer.ts'
 import { fieldLines } from './fieldLines.ts'
 import { studioIdent } from './ident'
-import { GEAR, weapons, quality, weaponBonuses } from './equipment.ts'
+import { outfit, outfitStats } from './outfit.ts'
+import { GEAR, weapons, weaponBonuses } from './equipment.ts'
 import { Narrator } from './narrator.ts'
 import { CAPSULE, SPAWN, keepOut } from './campLayout.ts'
 import { stationKicker, stationLogo } from './stationArt.ts'
@@ -444,6 +445,7 @@ function updateMission(): void {
 
 function refreshCamp(): void {
   const state = progression.state
+  actors.dress(outfit(state.inventory))
   world.setBuildings(state.buildings)
   const endless = element<HTMLButtonElement>('endless')
   endless.disabled = state.stats.victories === 0
@@ -750,6 +752,8 @@ function enterIntro(): void {
 }
 
 const inspection = new Inspection()
+const wardrobe = new Inspection()
+hideout.fitBody = (canvas, worn) => wardrobe.setBody(canvas, worn)
 hideout.inspect = (canvas, item, rune) => inspection.set(canvas, actors.modelFor(weapons[item.kind]), item, rune)
 const weaponNames: Record<WeaponId, string> = {
   sun: 'Solar Disc',
@@ -816,8 +820,8 @@ function startRun(endless = false, short = false, perimeter = false): void {
   const rune = profile.inventory.items.find((item) => item.id === ranged?.runeId)
   const bladeRune = profile.inventory.items.find((item) => item.id === melee?.runeId)
 
-  const armor = profile.inventory.items.find((item) => item.id === profile.inventory.equipped.armor)
-  const armorRune = profile.inventory.items.find((item) => item.id === armor?.runeId)
+  const worn = outfit(profile.inventory)
+  actors.dress(worn)
   const attrs = profile.hero.attributes
   const implants = profile.hero.implants
   const optics = Number(implants.includes('infrared-optics'))
@@ -895,15 +899,13 @@ function startRun(endless = false, short = false, perimeter = false): void {
     },
     bladeElement: bladeRune?.kind === 'ember-rune' ? 'fire' : bladeRune?.kind === 'frost-rune' ? 'ice' : undefined,
     // Liv starts fragile; the camp, gear, attributes and implants are what make her strong.
+    outfit: outfitStats(worn),
     maxHealth:
       HERO.health +
       camps.health +
-      Number(!!armorRune) * 12 +
-      Math.round(quality(armor) * 55) +
       (Number(!!melee?.mods.guard) + Number(!!ranged?.mods.guard)) * GEAR.guard +
       attrs.vitality * ATTRIBUTE_GAINS.vitality +
-      frame * 28 +
-      (armor ? 14 + armor.level * 4 : 0),
+      frame * 28,
     movement: attrs,
     moveSpeed: HERO.speed + camps.speed + attrs.agility * ATTRIBUTE_GAINS.agility + hydraulics * 0.55,
     damageMultiplier:
@@ -2869,7 +2871,10 @@ function frame(now: number): void {
       world.workImpact(x, y, true, true)
       if (settings.shake) shake = 0.21
     })
-  if (panelOpen) inspection.render(renderer, now)
+  if (panelOpen) {
+    wardrobe.render(renderer, now)
+    inspection.render(renderer, now)
+  }
   // Three floors the buffer size but rounds viewport coordinates.
   // Derive the world viewport from the actual canvas, even at fractional
   // resolution after a rotation, forge preview or adaptive quality change.
