@@ -2,16 +2,16 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0a1110">
-    <meta name="description" content="Nollpunkten is a top-down action roguelite about a lost expedition and a home beyond time.">
-    <meta name="apple-mobile-web-app-title" content="Nollpunkten">
+    <meta name="description" content="Zero Point: Recalled is a top-down action roguelite about a lost expedition and a home beyond time.">
+    <meta name="apple-mobile-web-app-title" content="Zero Point: Recalled">
     <meta name="mobile-web-app-capable" content="yes">
     <link rel="icon" type="image/png" href="./meridian.png">
     <link rel="apple-touch-icon" sizes="180x180" href="./meridian.png">
-    <title>Codex Survivor — Nollpunkten</title>
-    <script type="module" crossorigin src="./assets/index-DAZJhkob.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DnV9cc9O.css">
+    <title>Zero Point: Recalled</title>
+    <script type="module" crossorigin src="./assets/index-CzfqghG5.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CJivI9A8.css">
   </head>
   <body>
     <div id="game"></div>
@@ -24,7 +24,7 @@
         <main class="hero">
           <div class="hero-copy">
             <div class="eyebrow"><span></span> <b id="menu-chapter">PROLOGUE · 01</b></div>
-            <h1>NOLL<span>PUNKTEN</span></h1>
+            <h1>ZERO <span>POINT</span><em>RECALLED</em></h1>
             <p>You promised you'd be gone for nine minutes. Your daughter has waited a lifetime. Follow the signal to Stonehenge.</p>
             <div class="hero-actions">
               <button class="primary" data-action="start" autofocus><span aria-hidden="true">▷</span><b id="start-label">Start expedition</b><span aria-hidden="true" class="action-arrow"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16 16 4M5 4h11v11"/></svg></span></button>
@@ -47,11 +47,12 @@
             <button class="sector" data-stage="2"><span>02</span><strong>Memory in the Sand</strong><i></i></button>
             <button class="sector" data-stage="3"><span>03</span><strong>White Horizon</strong><i></i></button>
           </div>
-          <span class="foot-version">CODEX<span>·</span>SURVIVOR</span>
+          <span class="foot-version">ZERO POINT<span>·</span>RECALLED</span>
         </footer>
       </section>
 
       <section id="hud" hidden aria-label="Expedition">
+        <div id="hold-meter" aria-hidden="true"><b></b><i></i></div>
         <div id="guide-arrow" hidden aria-hidden="true"><svg viewBox="0 0 42 46"><path d="M21 2 39 36 21 27 3 36Z" fill="#ffcb68" stroke="#432009" stroke-width="2"/><path d="M21 5 35 31 21 23Z" fill="#fff3ba"/><path d="m11 38 10-5 10 5-10 5Z" fill="#ffe2a1" stroke="#432009"/></svg></div>
         <div id="pursuit" hidden>‼  # ^ ! #</div>
         <button id="journey-help" class="secondary" data-action="memories" hidden>Memories</button>
@@ -102,7 +103,8 @@
       <section id="crossing" aria-live="polite" hidden></section>
       <section id="camp" class="camp-screen" hidden aria-label="Hideout">
         <header class="camp-title">
-          <div><span class="kicker">THE TIME ANCHOR</span><h2 id="station">Hideout</h2><p>Chalk Quarry</p></div>
+          <span class="station-logo" id="station-logo" aria-hidden="true"></span>
+          <div class="station-name"><span class="kicker" id="station-kicker">THE TIME ANCHOR</span><h2 id="station">Hideout</h2><p>Chalk Quarry</p></div>
           <button class="icon-button" data-action="walk" aria-label="Return to the Hideout">×</button>
         </header>
         <div id="hideout-panel"></div>
@@ -111,7 +113,7 @@
       <section id="modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-heading">
         <div id="modal-content" class="modal-content"></div>
       </section>
-      <noscript>Enable JavaScript to play Nollpunkten.</noscript>
+      <noscript>Enable JavaScript to play Zero Point: Recalled.</noscript>
     </div>
   </body>
 </html>
