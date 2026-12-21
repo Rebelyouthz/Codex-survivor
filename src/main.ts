@@ -1,3 +1,5 @@
+import { openAtlas, linkHint } from './pathAtlas.ts'
+import { completion } from './mastery.ts'
 import { blessings, timed } from './urns.ts'
 import { MAX_RANK, type PathOption } from './refinement.ts'
 import { lockStart } from './chamber.ts'
@@ -1608,7 +1610,7 @@ function refineCard(card: import('./combat.ts').CardChoice, paths: PathOption[])
     dlg.style.setProperty('--tone', rarityColors[card.rarity] ?? rarityColors.Common)
     dlg.setAttribute('aria-label', 'Refine ' + card.title)
     dlg.innerHTML = `<header>${lootIcon(card.id)}<div><small>${card.rarity.toUpperCase()} / RANK ${card.level} → ${card.nextLevel}</small><h2>${card.title}</h2></div></header>
-    <p>Gain the rank and one bonus for this run.</p>
+    <p>${linkHint(sim!, card)}</p>
     ${paths.map((path, i) => `<button style="--path:${path.color};--delay:${i * 60}ms" value="${path.id}">${lootIcon(path.icon)}<strong>${path.title}</strong><span>${path.text}</span><b>${path.cap === 1 ? '◆' : path.picked + 1 + '/' + path.cap}</b></button>`).join('')}
     <button value="back">Back to cards</button>`
     document.body.append(dlg)
@@ -1680,10 +1682,13 @@ function showCards(redrawn = false): void {
             : 'Passive'
     rank.textContent = card.rarity + ' · ' + (FIELD_CARDS.some((c) => c.id === card.id) ? 'Environment' : kind)
     const name = document.createElement('strong')
-    name.textContent = card.title
+    const unlock = completion(sim.cardLevels, card.id, card.nextLevel)
+    name.textContent = unlock ? 'Fuse · ' + unlock[2] : card.title
     const description = document.createElement('span')
-    description.textContent = card.description
-    if (card.id === 'lightning' || card.id === 'waterfall') {
+    description.textContent = unlock
+      ? (card.id === 'edge' ? card.title : card.title.replace('Mastery · ', '')) + ' · ' + unlock[3]
+      : card.description
+    if (!unlock && (card.id === 'lightning' || card.id === 'waterfall')) {
       const partner = card.id === 'lightning' ? 'waterfall' : 'lightning'
       if (sim.powerLevels[partner]) description.textContent += ' Synergy when both reach rank 3.'
     }
@@ -1693,7 +1698,7 @@ function showCards(redrawn = false): void {
     growth.append(track)
     const metric = document.createElement('em')
     metric.className = 'card-stat'
-    metric.textContent = cardMetric(card, progression.state.tuning)
+    metric.textContent = cardMetric(card, progression.state.tuning, sim)
     if (card.nextLevel >= 5) button.classList.add('evolved')
     const stamp = document.createElement('i')
     stamp.className = 'card-seal'
@@ -1704,18 +1709,33 @@ function showCards(redrawn = false): void {
     button.append(icon, rank, name, description, metric, growth)
     grid.append(button)
   }
-  grid.querySelector('button')?.focus()
-  narrator.once(narration.cards)
+  grid.querySelector('button')?.focus({ preventScroll: true })
+  if (narrator.once(narration.cards, 'Narrator', false)) {
+    const intro = document.createElement('p')
+    intro.className = 'rank-intro'
+    intro.textContent = narration.cards
+    grid.before(intro)
+  }
   const previews = document.createElement('div')
   previews.className = 'card-voice-controls'
   for (const [index, card] of sim.cardChoices.entries()) {
     const listen = document.createElement('button')
     listen.type = 'button'
-    listen.textContent = 'Listen to card ' + (index + 1)
+    listen.textContent = 'Listen ' + (index + 1)
     listen.setAttribute('aria-label', 'Listen to ' + card.title)
-    listen.addEventListener('click', () => narrator.say(card.description))
+    const fusion = completion(sim.cardLevels, card.id, card.nextLevel)
+    listen.addEventListener('click', () =>
+      narrator.say(fusion ? card.title + '. ' + fusion[3] : card.description, 'Narrator', false),
+    )
     previews.append(listen)
   }
+  const atlas = document.createElement('button')
+  atlas.className = 'open-atlas'
+  atlas.textContent = 'Fusions'
+  atlas.onclick = () => {
+    if (sim) openAtlas(sim)
+  }
+  previews.prepend(atlas)
   grid.after(previews)
   // Second Look (skill tree): deal a fresh hand once per run.
   if (sim.rerolls > 0) {
@@ -2070,7 +2090,14 @@ document.addEventListener('click', async (event) => {
     if (active !== sim || modalKind !== 'cards' || !active.chooseCard(target.dataset.card, choice?.id)) return
     audio.reward()
     const power = powerNames[target.dataset.card as SurvivorPowerId]
+    const paired = spokenCard && completion(sim.cardLevels, spokenCard.id, spokenCard.nextLevel)
     closeModal()
+    if (paired) {
+      narrator.say(paired[2] + '. ' + paired[3] + (choice ? ' ' + choice.text : ''))
+      toast('Fusion · ' + paired[2] + ' · ' + paired[3])
+      updateHud()
+      return
+    }
     if (spokenCard) {
       narrator.say(
         choice

@@ -1,0 +1,31 @@
+import { MAX_RANK } from './refinement.ts'
+
+// Distinct from the early Vault bonds. Both ingredients stay usable and
+// their ranks alone determine activation, including when acquired in reverse.
+export const unisons = [
+  ['lightning', 'waterfall', 'Tempest', 'Each wave calls a bolt on the nearest foe for 35% lightning damage.'],
+  ['meteor', 'rift', 'Singularity', 'Gravity Wells ignite the enemies they gather.'],
+  ['aura', 'nova', 'Icebound', 'Every third Rune Guard pulse also chills the ring.'],
+  ['pistol', 'rifle', 'Crossfire', 'Pistol and rifle rounds gain one extra piercing hit.'],
+  ['shotgun', 'rocket', 'Breach', 'Shells gain a pellet. Rocket blast radius grows by 0.4 m.'],
+  ['smg', 'machineGun', 'Overclock', 'Both weapons gain 12% faster reloads and 15% projectile speed.'],
+  ['prism', 'frost', 'Polar Light', 'Both beams and shards gain 25% collision width.'],
+  ['sun', 'storm', 'Solstice', 'Solar Disc can hit once more. Stormspire jumps one more time.'],
+  ['katana', 'edge', 'Crescent', 'Ordinary katana sweeps gain 0.25 m reach and a wider arc.'],
+] as const
+const pairs = new Map<string, (typeof unisons)[number]>()
+for (const pair of unisons) {
+  pairs.set(pair[0], pair)
+  pairs.set(pair[1], pair)
+}
+export const ceiling = (id: string) => (id === 'edge' ? 5 : MAX_RANK)
+export function fused(levels: Readonly<Record<string, number>>, id: string) {
+  const pair = pairs.get(id)
+  return !!pair && (levels[pair[0]] ?? 0) >= ceiling(pair[0]) && (levels[pair[1]] ?? 0) >= ceiling(pair[1])
+}
+export function completion(levels: Readonly<Record<string, number>>, id: string, next: number) {
+  const pair = pairs.get(id)
+  if (!pair || next < ceiling(id)) return
+  const other = id === pair[0] ? pair[1] : pair[0]
+  if ((levels[other] ?? 0) >= ceiling(other)) return pair
+}

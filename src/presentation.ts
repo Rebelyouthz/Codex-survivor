@@ -1,10 +1,11 @@
-import { manualGrowth } from './refinement.ts'
+import { manualGrowth, type PathId } from './refinement.ts'
 import { WEAPON_SPECS, type WeaponId, type CardChoice } from './combat.ts'
 import { lootIcon } from './rewards.ts'
 import { CIRCUITS, type Tuning } from './talents.ts'
 const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches
 const number = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 })
-export function cardMetric(c: CardChoice, tuning: Tuning) {
+export function cardMetric(c: CardChoice, tuning: Tuning, run?: Pick<import('./combat.ts').CombatSim, 'pathRank'>) {
+  const branch = (id: PathId) => run?.pathRank(c.id, id) ?? 0
   const n = Math.min(5, c.nextLevel),
     id = c.id,
     slot = id as keyof Tuning
@@ -19,21 +20,43 @@ export function cardMetric(c: CardChoice, tuning: Tuning) {
       : number(spec.damage) + ' base damage · ' + number(spec.cadence) + ' s'
   }
   const stats: Record<string, string> = {
-    aura: number(2.35 + 0.3 * n + (a ? 1 : 0)) + ' m · ' + number(8 + 5.2 * n + (b ? 6 : 0)) + ' base damage',
+    aura:
+      number(2.35 + 0.3 * n + 0.4 * branch('signature') + (a ? 1 : 0)) +
+      ' m · ' +
+      number(8 + 5.2 * n + (b ? 6 : 0)) +
+      ' base damage',
     meteor:
-      number(2.45 + 0.32 * n + (a ? 0.9 : 0)) +
+      number(2.45 + 0.32 * n + 0.45 * branch('signature') + (a ? 0.9 : 0)) +
       ' m · ' +
       (1 + Number(b) + Number(n === 5)) +
       (1 + Number(b) + Number(n === 5) === 1 ? ' impact' : ' impacts'),
     waterfall:
-      number(7.5 + 0.6 * n + (b ? 3 : 0)) + ' m · ' + number(2 * (0.95 + 0.26 * n) * (a ? 1.45 : 1)) + ' m wide',
+      number(7.5 + 0.6 * n + 1.6 * branch('echo') + (b ? 3 : 0)) +
+      ' m · ' +
+      number(2 * (0.95 + 0.26 * n) * (1 + 0.22 * branch('signature')) * (a ? 1.45 : 1)) +
+      ' m wide',
     lightning:
-      2 + n + (n === 5 ? 3 : 0) + (a ? 2 : 0) + ' targets · ' + number(3.8 + 0.25 * n + (b ? 1.8 : 0)) + ' m per jump',
-    nova: number(4 + 0.4 * n + (a ? 1.5 : 0)) + ' m · ' + (15 + 5 * n + (b ? 12 : 0)) + ' base damage',
-    rift: number(4 + 0.4 * n + (a ? 1.5 : 0)) + ' m · ' + (b ? '+50% pull strength' : 'Pulls in targets'),
+      2 +
+      n +
+      (n === 5 ? 3 : 0) +
+      (a ? 2 : 0) +
+      branch('signature') +
+      ' targets · ' +
+      number(3.8 + 0.25 * n + (b ? 1.8 : 0) + 0.9 * branch('echo')) +
+      ' m per jump' +
+      (branch('technique') ? ' · +1 bolt' : ''),
+    nova:
+      number(4 + 0.4 * n + 0.65 * branch('signature') + (a ? 1.5 : 0)) +
+      ' m · ' +
+      (15 + 5 * n + (b ? 12 : 0)) +
+      ' base damage',
+    rift:
+      number(4 + 0.4 * n + 0.8 * branch('echo') + (a ? 1.5 : 0)) +
+      ' m · ' +
+      (b ? '+50% pull strength' : 'Pulls in targets'),
     edge: '+' + 18 * n + ' % damage',
     tempo: '+' + 13 * n + ' % tempo',
-    pierce: '+' + n + ' enemies per bullet',
+    pierce: '+' + n + (n === 1 ? ' enemy' : ' enemies') + ' per bullet',
     split: 'Up to 2 side shots · 1 heavy / 3 shotgun · +' + 4 * n + '% side damage',
     stride: '+' + 9 * n + ' % speed rating',
     vital: '+18 max HP · heal 24',
