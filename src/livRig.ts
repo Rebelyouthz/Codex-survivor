@@ -1,3 +1,4 @@
+import { KNOT_GRIP } from './redKnot.ts'
 import { signal, type CircuitRanks } from './clinic.ts'
 import { family, gem, type Outfit } from './outfit.ts'
 import { BODY_SLOTS } from './progression.ts'
@@ -20,6 +21,9 @@ export interface LivPose {
   profile?: { handX: number; handY: number; handZ: number; recoil: number }
   /** Strike, stab, recoil and dash decay from 1 to 0. Reload and tool advance from 0 to 1. */
   rising?: boolean
+  bladeStep?: number
+  chamber?: number
+  preparation?: number
   brake?: number
   strike?: number
   facingRight?: boolean
@@ -1215,10 +1219,17 @@ export class LivRig {
     const transfer = run * cos(gait - 0.24)
     const side = params.facingRight ? 1 : -1
     const t = 1 - strike
-    const swing = smoothstep(t, 0, 0.16) * (1 - smoothstep(t, 0.63, 1))
-    const arc = side * lerp(1.32, -1.57, smoothstep(t, 0.16, 0.56))
-    const liftCut = params.rising ? swing : 0
-    const heave = liftCut * (smoothstep(t, 0.12, 0.58) - 0.47)
+    // Pelvis initiates the turn, then the shoulders and finally the edge.
+    // The following hand pulls on the pommel rather than floating off the weapon.
+    const step = params.bladeStep ?? 1
+    const next = params.chamber ?? 0
+    const ready = next ? (params.preparation ?? 0) : 0
+    const lead = next % 2 ? 1 : -1
+    const swing = smoothstep(t, 0, 0.15) * (1 - smoothstep(t, 0.6, 1))
+    const path = smoothstep(t, 0.115, 0.535)
+    const arc = side * lerp(1.38, -1.42, path) * (step === 4 ? 0.61 : 1)
+    const heave = swing * (path - 0.5) * (params.rising ? 1 : step === 2 ? -0.12 : step === 4 ? -1.09 : -0.65)
+    const driveCut = swing * (1 - smoothstep(t, 0.34, 0.61))
     const thrust = sin(PI * stab) ** 2
     const loading = smoothstep(reload, 0, 0.3) * (1 - smoothstep(reload, 0.73, 1))
     const aimTurn = gun ? clamp(params.aimTurn ?? 0, -1.02, 1.02) * (1 - guard) * (1 - loading) : 0
@@ -1236,8 +1247,11 @@ export class LivRig {
       dash * (0.31 + 0.2 * forward) +
       stroke * 0.43 -
       windup * 0.11 +
-      0.16 * thrust
-    const twist = arc * swing * 0.39
+      0.16 * thrust +
+      0.14 * driveCut -
+      0.058 * ready
+    const twist = lerp(side * swing * lerp(0.52, -0.61, smoothstep(t, 0.08, 0.45)), lead * 0.46, ready)
+    const hipTurn = lerp(side * swing * lerp(0.23, -0.32, smoothstep(t, 0.04, 0.36)), lead * 0.19, ready)
     const drop =
       stop * 0.058 +
       Math.max(0, -heave) * 0.19 +
@@ -1250,11 +1264,11 @@ export class LivRig {
     hips.position.set(
       sway * 0.012 - transfer * 0.058 - 0.036 * bank + 0.031 * side * swing,
       0.965 + bob - drop,
-      -0.035 * guard - 0.037 * acceleration + 0.068 * thrust,
+      -0.035 * guard - 0.037 * acceleration + 0.068 * thrust + 0.062 * driveCut - 0.025 * ready,
     )
     hips.rotation.set(
       0.018 + lean * 0.23,
-      -0.27 * stride * forward + strafe * run * 0.55 + twist * 0.44 - 0.36 * turn,
+      -0.27 * stride * forward + strafe * run * 0.55 + hipTurn - 0.36 * turn,
       0.105 * transfer - 0.027 * sway,
       'YXZ',
     )
@@ -1362,28 +1376,21 @@ export class LivRig {
       relative(left.position, right, -0.028, 0, -0.147)
       left.quaternion.copy(right.quaternion)
     } else if (sword) {
-      const carry = 0.27 * drive
-      right.position.set(0.341, 0.954 + level + 0.1 * run - carry * 0.28, 0.239 - carry)
+      const carry = 0.1 * drive
+      const high = next === 3 ? -0.26 : next === 2 || next === 5 ? 0 : next === 4 ? 0.37 : 0.22
+      right.position.set(0.095, 1.097 + level + 0.04 * run, 0.466 - carry)
       right.position.lerp(
-        this.point.set(0.124 + 0.272 * sin(arc), 1.29 + level + 0.16 * side * sin(arc), 0.404 + 0.196 * cos(arc)),
+        this.point.set(0.043 + 0.32 * sin(arc), 1.247 + level + 0.69 * heave, 0.386 + 0.252 * cos(arc)),
         swing,
       )
-      right.position.y += heave * 0.65
-      right.position.z += liftCut * 0.08
-      right.position.lerp(this.point.set(0.09, 1.29 + level, 0.763), thrust)
+      right.position.lerp(this.point.set(0.025, 1.29 + level, 0.763), thrust)
+      right.position.lerp(this.point.set(lead * 0.29, 1.253 + level + high, 0.38), ready)
       right.rotation.set(
-        lerp(lerp(0.29 + carry, -0.32 * side * sin(arc), swing) - heave * 1.12, -0.07, thrust),
-        lerp(0.29, arc, swing) * (1 - thrust),
-        lerp(0.16, -arc * 0.42, swing),
+        lerp(lerp(lerp(-0.15 + carry, -heave * 1.29, swing), -0.07, thrust), -high * 1.45, ready),
+        lerp(lerp(0.17, arc, swing) * (1 - thrust), lead * (next === 5 ? 0.11 : next === 4 ? 0.61 : 1.26), ready),
+        lerp(lerp(0.56, -arc * 0.34, swing), -lead * 0.31, ready),
         'YXZ',
       )
-      left.position.lerp(this.point.set(-0.377 + 0.146 * sin(arc), 1.184 + level, 0.204 - 0.24 * cos(arc)), swing)
-      left.position.lerp(this.point.set(-0.34, 1.31 + level, -0.12), thrust)
-      if (liftCut > 0) {
-        relative(this.point, right, -0.052, -0.096, 0)
-        left.position.lerp(this.point, liftCut)
-        left.quaternion.slerp(right.quaternion, liftCut)
-      }
     } else if (gun) {
       const profile = params.profile
       const kick = recoil * (profile?.recoil ?? 0.2)
@@ -1468,7 +1475,12 @@ export class LivRig {
     }
     // Keep both grips on the same prop as the shoulders move through the
     // stride. Retreating at full speed can otherwise overextend an arm.
-    const linked = params.tool !== undefined || (gun && !reload && !guard && !params.dual)
+    const swordGrip = sword && params.tool === undefined
+    if (swordGrip) {
+      relative(left.position, right, 0, 0, -KNOT_GRIP)
+      left.quaternion.copy(right.quaternion)
+    }
+    const linked = swordGrip || params.tool !== undefined || (gun && !reload && !guard && !params.dual)
     for (const { s, upper } of this.sides) {
       const grip = s > 0 ? right : left
       relative(upper.position, chest, s * 0.222, 0.366, gun && s < 0 ? 0.054 : 0.006)

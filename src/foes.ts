@@ -11,6 +11,9 @@ export type Severed = 'head' | 'arm' | 'leg' | 'wing'
 export interface FallenActor {
   kind: number
   life: number
+  age: number
+  slot: number
+  zone?: HitZone
   x: number
   y: number
   z: number
@@ -39,6 +42,8 @@ function delayFor(mode: Fall) {
       return 0.58
     case 'burn':
       return 0.22
+    case 'stumble':
+      return 0.21
     case 'kneel':
       return 0.42
     case 'shock':
@@ -55,6 +60,7 @@ function delayFor(mode: Fall) {
 
 function launchSpeed(body: FallenActor) {
   if (
+    body.pose === 'stumble' ||
     body.pose === 'crush' ||
     body.pose === 'kneel' ||
     body.pose === 'wither' ||
@@ -92,7 +98,11 @@ export function groundContact(body: FallenActor) {
   return Math.max(delayFor(mode) + duration, (jolt + Math.sqrt(jolt * jolt + 36 * Math.max(0, body.z))) / 18)
 }
 export function foeSize(enemy: Enemy) {
-  return Math.max(0.67, enemy.radius * (enemy.kind === 'boss' ? 1.78 : 1.91))
+  return enemyScale(enemy.kind, enemy.radius)
+}
+
+export function enemyScale(kind: EnemyKind, radius: number) {
+  return Math.max(0.67, radius * (kind === 'boss' ? 1.78 : 1.91))
 }
 
 const TAU = Math.PI * 2
@@ -661,6 +671,8 @@ function figures(batch: (name: string, carving: Carving, count?: number) => THRE
 }
 
 class Pose {
+  tear = 0
+  woundZone?: HitZone
   shrike = false
   hip = 0.785
   pitch = 0
@@ -721,6 +733,29 @@ const elements = {
   poison: new THREE.Color(0x85e729),
 }
 
+// A resting body only needs the final matrices and a common tint. Fixed
+// storage per pool slot, with no skeleton solves or matrix allocation during replay.
+class RestFrame {
+  count = 0
+  blood = false
+  tint = new THREE.Color()
+  meshes: THREE.InstancedMesh[] = new Array(48)
+  transforms = new Float32Array(16 * 48)
+
+  save(mesh: THREE.InstancedMesh, matrix: THREE.Matrix4) {
+    this.meshes[this.count] = mesh
+    matrix.toArray(this.transforms, this.count++ * 16)
+  }
+  replay(scratch: THREE.Matrix4) {
+    for (let i = 0; i < this.count; i++) {
+      const mesh = this.meshes[i]
+      if (mesh.count === mesh.instanceMatrix.count) continue
+      mesh.setMatrixAt(mesh.count, scratch.fromArray(this.transforms, i * 16))
+      mesh.setColorAt(mesh.count++, this.tint)
+    }
+  }
+}
+
 // Reuse one skeleton to pose every instance. Only the transforms needed by
 // surface marks and the pose at the instant of defeat persist between frames.
 export class Foes {
@@ -743,6 +778,8 @@ export class Foes {
   private readonly material = material()
   private readonly motion: Motion[]
   private readonly captured = new WeakMap<FallenActor, Pose>()
+  private readonly resting: RestFrame[]
+  private recording?: RestFrame
   private readonly falling = new Pose()
   private readonly tint = new THREE.Color()
   private readonly base = new THREE.Matrix4()
@@ -760,6 +797,7 @@ export class Foes {
   private readonly scale = new THREE.Vector3()
 
   constructor(capacity: number, fallenCapacity: number) {
+    this.resting = Array.from({ length: fallenCapacity }, () => new RestFrame())
     this.motion = Array.from({ length: capacity }, () => new Motion())
     this.bones.name = 'foe-induction'
     this.bones.count = 0
@@ -846,11 +884,12 @@ export class Foes {
       event.source !== 'counter'
     const edge = (event.x - m.x) * m.dy - (event.y - m.y) * m.dx
     m.torque = event.eccentricity ?? clamp(edge * 2.4, -1, 1)
-    if (m.cut) m.torque = (event.source === 'launch' ? -1 : 1) * (event.zone === 'arm' ? -1 : 1)
+    if (m.cut && !m.torque) m.torque = (event.source === 'launch' ? -1 : 1) * (event.zone === 'arm' ? -1 : 1)
     m.force = clamp((0.79 + event.power * 0.01) * profile.force * (event.primed ? 1.19 : 1) + carry, 0.48, 1.77)
   }
 
   capture(body: FallenActor, event: CombatEvent) {
+    this.resting[body.slot].count = 0
     const m = event.targetId === undefined ? undefined : this.motion[event.targetId]
     const pose = this.captured.get(body) ?? new Pose()
     Object.assign(pose, m && m.generation === event.targetGeneration ? m.pose : rest)
@@ -1024,6 +1063,46 @@ export class Foes {
         p.strike = 1 - lift
       } else p.roll += (enemy.id % 2 ? 1 : -1) * 0.34 * (1 - p.windup)
     }
+    if (m.cut && recovery < 1) {
+      // The leading joint gives way first; the rest of the body catches up.
+      const torque = snap * m.torque
+      if (m.zone === 'leg') {
+        p.hip -= 0.14 * snap
+        p.buckle += 0.38 * snap
+      } else if (m.zone === 'head') p.nod -= 0.68 * snap
+      else if (m.zone === 'arm') p.reach += 0.61 * torque
+      else p.pitch += 0.35 * snap
+      switch (kind) {
+        case 'ram':
+          p.nod += 0.46 * snap
+          p.roll -= torque * 0.31
+          break
+        case 'brute':
+          p.hip -= 0.092 * snap
+          p.pitch += 0.29 * snap
+          break
+        case 'boss':
+          p.turn += 1.6 * torque
+          p.spread += 0.27 * snap
+          break
+        case 'wing':
+          p.flap -= 1.17 * snap
+          p.roll += torque * 0.64
+          break
+        case 'seer':
+          p.turn += 1.9 * torque
+          p.hip -= 0.16 * snap
+          break
+        case 'shooter':
+          p.spread += 0.38 * snap
+          p.pitch -= 0.22 * snap
+          break
+        case 'grunt':
+          p.roll -= torque * 0.48
+          p.buckle += snap * 0.23
+          break
+      }
+    }
     p.twist += whip * (m.cut ? 0.81 : 0.4)
     p.roll -= 0.18 * m.lateral * p.stride + whip * 0.16
     p.nod += whip * 0.26
@@ -1032,9 +1111,15 @@ export class Foes {
     p.roll += lead * limp * (0.13 + 0.06 * step)
     p.nod -= limp * 0.16
     this.tint.setRGB(0.19 * p.windup, 0.026 * p.windup, 0)
+    if (enemy.swarm) this.tint.setRGB(0.33, 0.072, -0.035)
     if (enemy.shrike) this.tint.setRGB(0.12 + 0.15 * p.windup, 0.046 + p.windup * 0.06, 0.005)
     if (enemy.statusTime > 0) this.tint.lerp(elements[enemy.statusElement], 0.23 + 0.077 * breath)
-    this.tint.addScalar(1.47 * smooth(enemy.flash, 0, 0.096))
+    if (m.cut) {
+      const heat = smooth(enemy.flash, 0, 0.096)
+      this.tint.r += 0.61 * heat
+      this.tint.g += 0.32 * heat
+      this.tint.b += 0.17 * heat
+    } else this.tint.addScalar(1.47 * smooth(enemy.flash, 0, 0.096))
     this.position.set(
       enemy.x + m.dx * snap * 0.125,
       enemy.z + size * (p.hip + twitch * 0.055),
@@ -1047,6 +1132,18 @@ export class Foes {
     if (this.voltage) this.tint.setRGB(-0.77 * this.voltage, 0.07, 0.2)
     this.pose(ENEMY_KINDS.indexOf(kind), p, null, m)
     this.voltage = 0
+  }
+
+  settled(body: FallenActor, blood: boolean) {
+    if (body.life < 0.4) return this.fallen(body, 2.1, blood)
+    const rest = this.resting[body.slot]
+    if (rest.count && rest.blood === blood) return rest.replay(this.scaled)
+    rest.count = 0
+    rest.blood = blood
+    this.recording = rest
+    this.fallen(body, 2.1, blood)
+    rest.tint.copy(this.tint)
+    this.recording = undefined
   }
 
   fallen(body: FallenActor, age: number, blood: boolean) {
@@ -1090,7 +1187,10 @@ export class Foes {
         : body.heading + (shock ? side * 1.18 : 0)
     const tilt = drop * 1.54 - bounce * 1.55 + recoil * (spin ? 0.45 : 0.12)
 
+    p.crippled = start.crippled
     p.shrike = start.shrike
+    p.woundZone = body.zone
+    p.tear = variant === 'ragged' && blood ? smooth(age, 0, 0.15) * (1 - 0.24 * drop) : 0
     p.advance = start.advance
     p.lateral = start.lateral
     p.reach = start.reach * (1 - fold)
@@ -1111,7 +1211,27 @@ export class Foes {
     p.turn = start.turn + side * 0.83 * fold
     p.trailing = mix(start.trailing, 0.17 + 0.62 * recoil, fold)
 
-    if (slam) {
+    if (variant === 'spiral') {
+      p.flap = -0.6 + Math.sin(age * 23) * (1 - drop)
+      p.roll += side * 0.97 * recoil
+      p.pitch += 0.84 * recoil
+      p.spread *= 0.36
+    } else if (variant === 'stumble') {
+      const catchStep = smooth(age, 0, 0.17) * (1 - drop)
+      p.phase += 0.44 * catchStep
+      p.stride += 0.88 * catchStep
+      p.buckle += 0.78 * catchStep
+      p.hip -= 0.21 * catchStep
+      p.pitch += 0.69 * catchStep
+      p.reach -= side * catchStep * 0.51
+    } else if (variant === 'ragged' || variant === 'sever') {
+      p.roll -= side * recoil * 0.58
+      p.twist += side * 0.67 * recoil
+      if (body.zone === 'leg') p.buckle += 1.21 * recoil
+      if (body.zone === 'arm') p.spread *= 0.42
+      if (body.zone === 'head') p.nod -= 0.9 * recoil
+      if (body.zone === 'core') p.pitch += 1.06 * recoil
+    } else if (slam) {
       // The torso is driven first, with arms and legs trailing its momentum.
       p.pitch -= recoil * 0.46
       p.spread += recoil * 0.42
@@ -1143,7 +1263,7 @@ export class Foes {
       p.spread *= 0.27
     }
     const dim = smooth(age, 0.05, 0.61) * 0.69
-    const flash = 1.37 * (1 - smooth(age, 0.025, 0.143))
+    const flash = 0.74 * (1 - smooth(age, 0.016, 0.125))
     this.tint.setScalar(flash - dim)
     if (frozen) this.tint.lerp(elements.ice, 0.86 * (1 - smooth(age, 0.35, 1.34)))
     if (burning) this.tint.lerp(elements.fire, 0.62 * (1 - smooth(age, 0.21, 0.9)))
@@ -1161,12 +1281,20 @@ export class Foes {
     this.rotation.setFromEuler(this.euler.set(0, facing + rotation + tremor * 0.16, 0)).premultiply(this.incline)
     this.base.compose(this.position, this.rotation, this.scale.setScalar(size))
     this.voltage = shock ? 1 - smooth(age, 0.1, 0.27) : 0
-    this.pose(body.kind, p, split || hinge ? 'lower' : behead ? 'shoulder' : blood ? body.missing : null)
+    const shoulder = behead && body.zone !== 'head'
+    this.pose(
+      body.kind,
+      p,
+      split || hinge ? 'lower' : shoulder ? 'shoulder' : behead ? 'neck' : blood ? body.missing : null,
+    )
     this.voltage = 0
+    if (p.tear && body.zone === 'core') {
+      this.wound(body.kind, this.trunk, 0, 0.33, 0.245, side * 0.49, 1.47, 0.39, p.tear * 0.078)
+    }
     if (split || hinge) this.wound(body.kind, this.trunk, 0, 0.03, 0, 0, 0, 0.36, 0.27)
     if (behead) {
       this.wound(body.kind, this.trunk, 0, 0.6, 0.09, 0, 0.35, 0.15, 0.13)
-      this.wound(body.kind, this.trunk, p.side * 0.4, 0.5, 0, p.side * -1.2, 0, 0.13, 0.12)
+      if (shoulder) this.wound(body.kind, this.trunk, p.side * 0.4, 0.5, 0, p.side * -1.2, 0, 0.13, 0.12)
     }
     if (hinge) {
       // Too heavy to part: the upper body folds open along the cut, hinged on one side.
@@ -1279,6 +1407,7 @@ export class Foes {
     if (!mesh || mesh.count >= mesh.instanceMatrix.count) return
     this.joint(this.scaled, joint, x, y, z, pitch, 0, roll)
     this.scaled.scale(this.scale.set(width, 1, depth))
+    this.recording?.save(mesh, this.scaled)
     mesh.setMatrixAt(mesh.count, this.scaled)
     mesh.setColorAt(mesh.count++, this.tint)
   }
@@ -1299,6 +1428,7 @@ export class Foes {
       .copy(joint)
       .multiply(this.shift)
       .scale(this.scale.set(0.5 * width, height, width))
+    this.recording?.save(mesh, this.scaled)
     mesh.setMatrixAt(mesh.count, this.scaled)
     mesh.setColorAt(mesh.count++, this.tint)
   }
@@ -1322,6 +1452,7 @@ export class Foes {
     if (mesh.count >= mesh.instanceMatrix.count) return
     const matrix =
       width === 1 && height === 1 ? joint : this.scaled.copy(joint).scale(this.scale.set(width, height, width))
+    this.recording?.save(mesh, matrix)
     mesh.setMatrixAt(mesh.count, matrix)
     mesh.setColorAt(mesh.count++, this.tint)
   }
@@ -1434,7 +1565,9 @@ export class Foes {
         this.part(cape, this.detail, half, 0.34, heavy ? 1.3 : 1, kind === 'shooter' ? 1.04 : 0.83)
       }
       if (missing !== 'head' && missing !== 'neck' && missing !== 'shoulder') {
-        this.joint(this.detail, this.trunk, 0, 0.625, 0.106, p.nod, -p.twist * 0.55, -p.roll * 0.42)
+        const neck = p.woundZone === 'head' ? p.tear * p.side : 0
+        this.joint(this.detail, this.trunk, 0.083 * neck, 0.625, 0.106, p.nod, -p.twist * 0.55, -p.roll * 0.42 + neck)
+        if (neck) this.wound(index, this.trunk, 0, 0.606, 0.107, 0, 0.13, 0.14, 0.13)
         motion?.head.copy(this.detail)
         if (this.voltage) this.bone(this.detail, 0, 0.055, 0.04, 0.158, 0.187, 0.16)
         this.part(models.heads[index], this.detail, half, 0.17)
@@ -1457,6 +1590,8 @@ export class Foes {
     for (let i = 0; i < 2; i++) {
       const side = SIDES[i]
       const lead = side === p.side
+      const leg = lead && p.woundZone === 'leg' ? p.tear : 0
+      const arm = lead && p.woundZone === 'arm' ? p.tear : 0
       if (winged && side !== p.crippled && (!half || side === half) && missing !== 'lower') {
         this.joint(this.detail, this.trunk, side * 0.25, 0.46, -0.102, p.flap * 0.29, side * 0.11, side * p.flap)
         this.draw(p.shrike ? models.blades[i] : models.wings[i], this.detail)
@@ -1484,7 +1619,8 @@ export class Foes {
         )
         if (!motion) this.support(this.upper, 0.42, 0.106)
         this.draw(models.thigh, this.upper, heavy ? 1.34 : 1)
-        this.joint(this.lower, this.upper, 0, -0.42, 0, bend * 2)
+        this.joint(this.lower, this.upper, 0, -0.42 - 0.07 * leg, 0, bend * 2, 0, side * leg * 1.35)
+        if (leg) this.wound(index, this.upper, 0, -0.42, 0, 0, 0, 0.118, 0.12)
         if (!motion) this.support(this.lower, 0.42, 0.107)
         motion?.shins[i].copy(this.lower)
         if (this.voltage) {
@@ -1516,7 +1652,17 @@ export class Foes {
       motion?.arms[i].copy(this.upper)
       this.draw(models.arm, this.upper, heavy ? 1.39 : 1)
       const bend = mix(winged ? -1.14 : -0.77 - 0.23 * gait, -0.12, p.strike)
-      this.joint(this.lower, this.upper, 0, -0.36, 0, bend - p.windup * 0.42, 0, -side * 0.19)
+      this.joint(
+        this.lower,
+        this.upper,
+        0,
+        -0.36 - 0.09 * arm,
+        0,
+        bend - p.windup * 0.42,
+        0,
+        side * (arm * 1.61 - 0.19),
+      )
+      if (arm) this.wound(index, this.upper, 0, -0.36, 0, 0, 0, 0.117, 0.11)
       if (!motion) this.support(this.lower, 0.56, 0.085)
       if (this.voltage) {
         this.bone(this.upper, 0, -0.18, 0, 0.053, 0.2, 0.053)

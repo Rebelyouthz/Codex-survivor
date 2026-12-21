@@ -97,3 +97,74 @@ test('the last map guardian releases a red mythical rune', () => {
   sim.step({ ...aim, special: true, attack: false })
   assert.ok(sim.pickups.some((p) => p.active && p.kind === 'xp' && p.rarity === 5 && p.value === 210))
 })
+
+test('all chain lengths preserve opening cuts, rate and wrapping, even with attack speed upgrades', () => {
+  for (const len of [3, 4, 5])
+    for (const speed of [1, 1.8, 2.4]) {
+      const sim = new CombatSim({ attackSpeed: speed, skills: ['fourth', 'fifth'].slice(0, len - 3) })
+      const steps = []
+      const period = Math.ceil(18 / speed)
+      for (let i = 0; i < period * (len + 1); i++) {
+        sim.step(aim)
+        const evt = sim.events.find((a) => a.type === 'attack' && a.weapon === 'katana')
+        if (evt) {
+          assert.equal(i, steps.length * period)
+          assert.equal(evt.bladePeriod, period / 60)
+          steps.push(evt.bladeStep)
+          assert.equal(sim.nextBladeStep, (steps.length % len) + 1)
+        }
+      }
+      assert.deepEqual(steps, [...Array.from({ length: len }, (_, i) => i + 1), 1])
+      sim.step({ ...aim, attack: false })
+      assert.equal(sim.nextBladeStep, 0)
+    }
+})
+
+test('sentries brace against an early sword while bronze divers and three ember runners fall to one swing', () => {
+  const fresh = { profileLevel: 1, expedition: true, route: true, damageMultiplier: 0.87 * 0.88 }
+  for (const opts of [{ pursuit: true }, fresh, { ...fresh, damageMultiplier: 1.16 * 1.2, skills: ['keen'] }]) {
+    const s = new CombatSim(opts)
+    s['spawnEnemy']('grunt', 1)
+    const e = s.enemies.find((e) => e.active)!
+    Object.assign(e, { x: 1.2, y: 0 })
+    s.step(aim)
+    assert.ok(e.active && e.health < e.maxHealth)
+    for (let i = 0; i < 18; i++) s.step(aim)
+    assert.ok(!e.active)
+  }
+  const s = new CombatSim(fresh)
+  s.tick = 2300
+  s['spawnEnemy']('wing', 1.5)
+  const wing = s.enemies.find((e) => e.shrike)!
+  Object.assign(wing, { x: 1.5, y: 0, chargeTime: 0.3, chargeX: -1, chargeY: 0 })
+  s.step(aim)
+  const kill = s.events.find((e) => e.type === 'kill' && e.enemyKind === 'wing')
+  assert.ok(kill)
+  assert.equal(kill.diveX, -1)
+  assert.equal(kill.defeatedRadius, 0.41)
+  assert.ok(!wing.active || wing.generation !== kill.targetGeneration)
+  const pack = new CombatSim({ ...fresh, seed: 1234 })
+  pack.tick = 1100
+  for (let t = 0; t < 500 && !pack.enemies.some((e) => e.swarm); t++) pack.step({ ...aim, attack: false })
+  const runners = pack.enemies.filter((e) => e.swarm)
+  assert.equal(runners.length, 3)
+  for (const [i, e] of runners.entries()) Object.assign(e, { x: 1.6, y: (i - 1) * 0.45 })
+  pack.step(aim)
+  assert.ok(runners.every((e) => !e.active))
+  pack['spawnEnemy']('grunt', 3)
+  assert.ok(runners.some((e) => e.active && !e.swarm && e.radius === 0.45))
+})
+
+test('Crescendo still fires after every three regular cuts when the chain has five steps', () => {
+  const s = new CombatSim({ expedition: true, skills: ['crescendo', 'fourth', 'fifth'] })
+  const beats = []
+  let swings = 0
+  for (let i = 0; i < 18 * 10; i++) {
+    s.step(aim)
+    for (const e of s.events) {
+      if (e.type === 'attack' && e.bladeStep) swings++
+      if (e.type === 'power' && e.powerId === 'nova') beats.push(swings)
+    }
+  }
+  assert.deepEqual(beats, [3, 6, 9])
+})

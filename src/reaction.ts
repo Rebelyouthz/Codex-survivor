@@ -84,24 +84,40 @@ export type Fall =
   | 'cleave'
   | 'behead'
   | 'hinge'
+  | 'stumble'
+  | 'spiral'
+  | 'ragged'
+  | 'sever'
 
-/** The three katana kills, in the order a seed cycles through them. */
 export const CLEAVES = ['split', 'cleave', 'behead'] as const
 
-/**
- * A plain katana kill always cuts. Ordinary foes come apart one of three ways:
- * across the waist, down the middle, or through the neck and shoulder. Big foes
- * are too heavy to part: the blade bites deep and they fold open along the cut.
- * Flyers are halved, one wing to each side.
- */
-function cleave(e: CombatEvent, seed: number): Fall {
+// One fifth of normal cuts separate the trunk or head. Use a cosmetic
+// roll, independent of drops, attack cadence and reused pool indices.
+function bladeFall(e: CombatEvent, seed: number): Fall {
+  const roll = seed % 20
+  const hard = e.source === 'air' || e.source === 'launch'
+  const part = roll < (hard ? 7 : 4)
   const kind = e.enemyKind
-  if (kind === 'boss' || kind === 'brute') return seed % 2 ? 'cleave' : 'hinge'
-  if (kind === 'ram') return 'cleave'
-  if (kind === 'wing' || kind === 'seer') return 'cleave'
-  if (e.zone === 'head') return 'behead'
-  if (e.zone === 'leg') return seed % 2 ? 'split' : 'cleave'
-  return CLEAVES[(seed + (e.source === 'launch' ? 1 : 0)) % 3]!
+  if (kind === 'wing') return part ? 'cleave' : roll < 13 ? 'spiral' : roll < 17 ? 'slam' : 'spin'
+  if (kind === 'seer') return part ? 'cleave' : roll < 11 ? 'spin' : roll < 16 ? 'snap' : 'slam'
+  if (kind === 'ram') return part ? 'cleave' : roll < 10 ? 'sweep' : roll < 15 ? 'slam' : 'fall'
+  if (kind === 'brute' || kind === 'boss') {
+    if (roll < (hard ? 4 : 2)) return 'cleave'
+    if (roll < 7) return 'hinge'
+    if (roll < 12) return 'ragged'
+    return kind === 'boss' ? (roll < 16 ? 'kneel' : 'slam') : roll < 17 ? 'stumble' : 'sweep'
+  }
+  if (part) {
+    if (e.zone === 'head') return 'behead'
+    if (e.zone === 'arm' && roll % 2) return 'behead'
+    return roll % 2 ? 'cleave' : 'split'
+  }
+  if (roll < 7 && (e.zone === 'arm' || e.zone === 'leg')) return 'sever'
+  if (roll < 11) return 'ragged'
+  if (e.zone === 'head') return roll < 16 ? 'snap' : 'kneel'
+  if (e.zone === 'leg') return roll < 16 ? 'sweep' : 'stumble'
+  if (kind === 'shooter') return roll < 14 ? 'spin' : roll < 17 ? 'snap' : 'kneel'
+  return roll < 15 ? 'stumble' : roll < 18 ? 'fall' : 'kneel'
 }
 
 export function fallStyle(e: CombatEvent, _organic: boolean, seed: number): Fall {
@@ -112,7 +128,7 @@ export function fallStyle(e: CombatEvent, _organic: boolean, seed: number): Fall
   if (e.powerId === 'rift') return 'spin'
   if (!e.powerId && e.weapon === 'rocket') return 'spin'
   if (e.weapon === 'prism' && !e.powerId) return 'slam'
-  if (e.weapon === 'katana' && !e.powerId && e.element === 'physical' && e.source !== 'pet') return cleave(e, seed)
+  if (e.weapon === 'katana' && !e.powerId && e.element === 'physical' && e.source !== 'pet') return bladeFall(e, seed)
   if (e.element === 'electric') return 'shock'
   if (e.element === 'ice') return 'freeze'
   if (e.element === 'fire') return 'burn'
@@ -157,7 +173,7 @@ export class CameraRecoil {
   blade(event: CombatEvent) {
     const strength =
       event.source === 'launch' ? 0.128 : event.source === 'air' ? 0.155 : event.type === 'kill' ? 0.105 : 0.061
-    const side = event.zone === 'arm' ? -0.48 : 0.32
+    const side = event.eccentricity || (event.zone === 'arm' ? -0.48 : 0.32)
     this.impulse(event.dx - side * event.dy, event.dy + side * event.dx, strength)
   }
 

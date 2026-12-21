@@ -82,3 +82,27 @@ test('stowing the earned pistol survives reload and keeps the item and blueprint
   assert.ok(reloaded.equip(id))
   assert.equal(reloaded.state.inventory.equipped.ranged, id)
 })
+
+test('the whole woodland rejects imported automatic powers and automatic level cards, including rerolls', () => {
+  const sim = new CombatSim({ ...veteran, perimeter: true, autoPowers: { aura: 5, meteor: 5 } })
+  assert.equal(sim.automaticSlots, 0)
+  sim.player.x = 16
+  for (let n = 0; n < 12; n++) {
+    sim.xp = sim.xpRequired
+    for (let i = 0; i < 60 && sim.status !== 'cards'; i++) sim.step(idle)
+    assert.equal(sim.status, 'cards')
+    for (let i = 0; i < 5; i++) {
+      assert.ok(sim.cardChoices.length >= 3)
+      assert.ok(sim.cardChoices.every((c) => c.kind !== 'power'))
+      sim['drawCards'](true)
+    }
+    assert.ok(sim.chooseCard(sim.cardChoices[0].id))
+  }
+  for (let i = 0; i < 600; i++) {
+    sim.player.x = i === 280 ? 0 : 16
+    sim.step(idle)
+    assert.ok(!sim.events.some((e) => e.powerId === 'meteor' || e.powerId === 'aura'))
+  }
+  assert.ok(sim.enemyCount > 0)
+  assert.ok(Object.values(sim.powerLevels).every((n) => n === 0))
+})

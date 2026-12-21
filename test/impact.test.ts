@@ -1,3 +1,4 @@
+import { KNOT_TIP } from '../src/redKnot.ts'
 import { CameraRecoil } from '../src/reaction.ts'
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
@@ -37,8 +38,8 @@ test('slash opens forward and its fading trail keeps past hand poses in world sp
   trail.update(hand, frame, true)
   const points = trail.mesh.geometry.getAttribute('position')
   assert.equal(trail.mesh.visible, true)
-  assert.ok(Math.abs(points.getX(1) - 3.36) < 0.001)
-  assert.ok(Math.abs(points.getX(3) - 1.36) < 0.001)
+  assert.ok(Math.abs(points.getX(1) - 2 - KNOT_TIP) < 0.001)
+  assert.ok(Math.abs(points.getX(3) - KNOT_TIP) < 0.001)
   trail.update(hand, 0, false)
   assert.equal(trail.mesh.visible, true)
   trail.update(hand, 0.2, false)
@@ -365,4 +366,50 @@ test('every gun drops its own spent case: belt links with machine-gun steel, glo
     assert.equal(batch(scene, 'Spent pistol').count, 0)
     actors.dispose()
   }
+})
+
+test('quiet scenes retain and reuse settled poses, a surge fades them without replaying the landing', () => {
+  const { scene, sim, actors, hit, enemy } = setupHit()
+  actors.sync(sim, frame)
+  sim['releaseEnemy'](enemy)
+  sim.tick++
+  sim.events.length = 0
+  sim.events.push({ ...hit, type: 'kill', weapon: 'katana', source: 'katana' })
+  actors.sync(sim, frame)
+  const body = actors['fallen'][0]
+  assert.ok(body.life > 8)
+  for (let i = 0; i < 36; i++) actors.sync(sim, 0.1)
+  const saved = actors['foes']['resting'][0]
+  assert.ok(saved.count > 5)
+  const mesh = saved.meshes[0]
+  const before = position(mesh)
+  actors.sync(sim, 0)
+  assert.ok(position(mesh).distanceTo(before) < 1e-6)
+  assert.ok(scene.children.length > 0)
+  const age = body.age
+  for (let i = 0; i < 45; i++) sim['spawnEnemy']('grunt', 7)
+  actors.sync(sim, frame)
+  assert.ok(body.life > 0.35 && body.life < 0.43)
+  assert.ok(Math.abs(body.age - age - frame) < 1e-7)
+  for (let i = 0; i < 32; i++) actors.sync(sim, frame)
+  assert.ok(body.life <= 0)
+  actors.dispose()
+})
+
+test('living blade cuts follow the target with different slopes, and do not bleed through slot reuse', () => {
+  const { sim, actors, hit, enemy } = setupHit()
+  for (const side of [-1, 1]) {
+    hit.weapon = 'katana'
+    hit.source = 'katana'
+    hit.eccentricity = side * 0.68
+    sim.tick++
+    actors.sync(sim, frame)
+  }
+  const marks = actors['marks']
+  assert.ok(marks[0].slope < 0 && marks[1].slope > 0)
+  sim.events.length = 0
+  enemy.generation++
+  actors.sync(sim, frame)
+  assert.ok(marks.every((m) => m.life <= 0))
+  actors.dispose()
 })

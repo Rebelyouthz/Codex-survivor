@@ -143,6 +143,7 @@ export interface Enemy {
   hunter?: boolean
   returnPounce?: boolean
   shrike?: boolean
+  swarm?: boolean
   grazed?: boolean
   id: number
   generation: number
@@ -270,6 +271,11 @@ const DROP_BOUNCE = 0.36
 const DROP_FRICTION = 0.58
 const DROP_START = 0.8
 export interface CombatEvent {
+  bladeStep?: number
+  bladePeriod?: number
+  defeatedRadius?: number
+  diveX?: number
+  diveY?: number
   primed?: boolean
   hunter?: boolean
   source?: string
@@ -1171,9 +1177,13 @@ export class CombatSim {
   readonly manualSlots: number
   readonly automaticSlots: number
   private nextHunt = 35 * 60
+  private nextPack = 18 * 60
   private nextDive = 36 * 60
   private hunter?: Enemy
+  // Visual anticipation only. Never queue another attack after the aim stick is released.
+  nextBladeStep = 0
   private katanaChain = 0
+  private frostCuts = 0
   private readonly sword = new SwordInput()
   private lastCut = -100
   private tailwind = 0
@@ -1252,6 +1262,7 @@ export class CombatSim {
         Number(this.skills.includes('duplex')) +
         Number(this.skills.includes('trinity')) +
         Number(this.skills.includes('array'))
+    if (this.perimeter) this.automaticSlots = 0
     this.rerolls = this.skills.includes('second-look') ? 1 : 0
     this.tuning = options.tuning ?? {}
     const cyber = cyberStats(options.implants ?? {})
@@ -1302,15 +1313,17 @@ export class CombatSim {
     this.bladeElement = options.bladeElement
     this.ammo = options.ammo ?? 'standard'
     this.traceScenery = options.traceScenery
+    // The woodland is a manual hunting ground even with a veteran kit.
+    const powers = this.perimeter ? undefined : options.autoPowers
     this.activePowerLevels = {
       // Expedition powers are earned in this run. The standalone combat
       // sandbox can still request explicit powers for training and tests.
-      aura: this.normalizePowerLevel(options.autoPowers?.aura ?? (this.expedition || profile ? 0 : 1)),
-      meteor: this.normalizePowerLevel(options.autoPowers?.meteor ?? 0),
-      waterfall: this.normalizePowerLevel(options.autoPowers?.waterfall ?? 0),
-      rift: this.normalizePowerLevel(options.autoPowers?.rift ?? 0),
-      nova: this.normalizePowerLevel(options.autoPowers?.nova ?? 0),
-      lightning: this.normalizePowerLevel(options.autoPowers?.lightning ?? 0),
+      aura: this.normalizePowerLevel(powers?.aura ?? (this.expedition || profile ? 0 : 1)),
+      meteor: this.normalizePowerLevel(powers?.meteor ?? 0),
+      waterfall: this.normalizePowerLevel(powers?.waterfall ?? 0),
+      rift: this.normalizePowerLevel(powers?.rift ?? 0),
+      nova: this.normalizePowerLevel(powers?.nova ?? 0),
+      lightning: this.normalizePowerLevel(powers?.lightning ?? 0),
     }
     this.powerLevels = this.activePowerLevels
     for (const id of SURVIVOR_POWERS) {
@@ -1465,6 +1478,9 @@ export class CombatSim {
   get currentWeapon() {
     return this.player.weapon
   }
+  get enemyCount() {
+    return this.activeEnemies.length
+  }
   get inCamp() {
     return this.perimeter && Math.hypot(this.player.x, this.player.y) <= CAMP_RADIUS
   }
@@ -1535,8 +1551,16 @@ export class CombatSim {
     const fault = this.cardLevel('fault')
     if (combatActive && fault && this.kills - this.nextFault >= (fault === 5 ? 5 : 8)) {
       this.nextFault = this.kills
-      this.areaPower('meteor', this.player.x, this.player.y, 2.7 + fault * 0.12, 12 + 6 * fault, 'physical')
+      this.areaPower(
+        this.perimeter ? 'nova' : 'meteor',
+        this.player.x,
+        this.player.y,
+        2.7 + fault * 0.12,
+        12 + 6 * fault,
+        'physical',
+      )
     }
+    this.nextBladeStep = 0
     if (combatActive && !this.player.blocking) {
       this.markElite()
       if (input.special && !this.heldSpecial) {
@@ -1545,7 +1569,10 @@ export class CombatSim {
       }
       if (input.attack && !this.oneHand && this.currentWeapon === 'katana')
         this.sword.sample(this.tick, this.player.aimX, this.player.aimY, this.skills)
-      if (this.oneHand ? auto : input.attack) this.attack()
+      if (this.oneHand ? auto : input.attack) {
+        this.attack()
+        if (this.currentWeapon === 'katana') this.nextBladeStep = this.katanaChain + 1
+      }
     }
     this.heldDash = Boolean(input.dash)
     this.heldSpecial = Boolean(input.special)
@@ -1754,6 +1781,8 @@ export class CombatSim {
     event.exitY = undefined
     event.exitZ = undefined
     event.source = undefined
+    event.bladeStep = event.bladePeriod = undefined
+    event.defeatedRadius = event.diveX = event.diveY = undefined
     event.eccentricity = undefined
     event.powerId = undefined
     event.halfWidth = undefined
@@ -1872,7 +1901,15 @@ export class CombatSim {
     player.blocking = false
     this.attackTimer = Math.min(this.attackTimer, 0.075)
     const cinder = this.cardLevel('cinder-step')
-    if (cinder) this.areaPower('meteor', player.x, player.y, 1.8 + cinder * 0.16, 8 + 6 * cinder, 'fire')
+    if (cinder)
+      this.areaPower(
+        this.perimeter ? 'nova' : 'meteor',
+        player.x,
+        player.y,
+        1.8 + cinder * 0.16,
+        8 + 6 * cinder,
+        'fire',
+      )
     if (this.skills.includes('wake')) this.shockwave(2.8, 12 * this.damageScale)
     this.emit('dash', player.x, player.y, 0, 1, x / magnitude, y / magnitude)
   }
@@ -1885,7 +1922,7 @@ export class CombatSim {
       this.dashTimer = Math.max(0, this.dashTimer - STEP)
       if (!this.dashTimer) {
         const cinder = this.cardLevel('cinder-step')
-        if (cinder === 5) this.areaPower('meteor', player.x, player.y, 2.4, 38, 'fire')
+        if (cinder === 5) this.areaPower(this.perimeter ? 'nova' : 'meteor', player.x, player.y, 2.4, 38, 'fire')
         if (cinder && this.cardLevel('nova')) this.areaPower('nova', player.x, player.y, 2.7, 18, 'ice')
         if (this.skills.includes('drawcut') && this.currentWeapon === 'katana') {
           const speed = Math.hypot(this.dashVX, this.dashVY) || 1
@@ -2072,12 +2109,17 @@ export class CombatSim {
                   ? 1.08
                   : 1
       if (strikeEvent) {
+        strikeEvent.bladeStep = step
+        strikeEvent.bladePeriod = Math.ceil(this.attackTimer * 60 - 1e-8) / 60
         strikeEvent.message = cut || undefined
         strikeEvent.power = Math.max(strikeEvent.power, weight)
       }
-      this.swing(damage * weight, counter || cut === 'rising', false, player.aimX, player.aimY, cut)
-      if (!this.katanaChain && this.skills.includes('crescendo'))
+      this.swing(damage * weight, counter || cut === 'rising', false, player.aimX, player.aimY, cut, step)
+      // A longer chain should never reduce the frequency of Crescendo.
+      if (this.skills.includes('crescendo') && ++this.frostCuts === 3) {
+        this.frostCuts = 0
         this.areaPower('nova', player.x, player.y, 2.7, 14, 'ice')
+      }
       return
     }
     if (strikeEvent) strikeEvent.primed = this.primed
@@ -2209,6 +2251,7 @@ export class CombatSim {
     aimX = this.player.aimX,
     aimY = this.player.aimY,
     cut: Cut = '',
+    step = 0,
   ) {
     const player = this.player
     const radius =
@@ -2233,21 +2276,50 @@ export class CombatSim {
         special &&
         (this.stabTick === this.tick || (enemy.kind !== 'boss' && enemy.health <= enemy.maxHealth * 0.31)) &&
         enemy.kind !== 'boss'
-      const zone = finisher || descending ? 'head' : launch ? 'leg' : this.katanaChain === 1 ? 'arm' : 'core'
+      // Contact height follows the blade path and the foe's position in the arc.
+      // Use the step before wrapping so learning a longer chain never changes strikes 1–3.
+      const offset = directionX * aimY - directionY * aimX
+      const edge = (step % 2 ? 1 : -1) * offset
+      const zone =
+        finisher || descending
+          ? 'head'
+          : launch || (step === 1 && edge < -0.54)
+            ? 'leg'
+            : cut === 'stab'
+              ? 'core'
+              : edge > 0.62 || step === 4
+                ? 'head'
+                : step === 1 || edge < -0.46
+                  ? 'arm'
+                  : 'core'
+      const fragile = enemy.swarm || (enemy.shrike && !enemy.crippled)
+      // A sentry braces against ordinary swings. Preserve criticals, counters,
+      // aerial follow-ups and specials, and let sufficiently good steel break through.
+      const braced =
+        this.profileRun &&
+        !fragile &&
+        !special &&
+        !descending &&
+        !launch &&
+        (enemy.kind === 'grunt' || enemy.kind === 'shooter' || enemy.kind === 'wing')
+      const force = braced ? 0.91 * Math.min(26, damage) + 0.46 * Math.max(0, damage - 26) : damage
       if (launch && enemy.kind !== 'boss') enemy.liftSpeed = enemy.kind === 'brute' ? 3.25 : 6.5
-      enemy.knockX = directionX * (special ? 5.8 : 2.0)
-      enemy.knockY = directionY * (special ? 5.8 : 2.0)
+      const push = special ? 5.8 : launch ? 3.1 : step === 2 || step === 4 ? 2.65 : 1.72
+      enemy.knockX = directionX * push
+      enemy.knockY = directionY * push
       this.hit(
         enemy,
-        finisher
-          ? enemy.health + 1
-          : damage * (descending ? (cut === 'plunge' ? 3 : this.skills.includes('fourth') ? 2 : 1.5) : 1),
+        finisher || (fragile && damage > 0)
+          ? Math.max(enemy.health + 1, damage)
+          : force * (descending ? (cut === 'plunge' ? 3 : this.skills.includes('fourth') ? 2 : 1.5) : 1),
         'katana',
         this.attackElement,
         directionX,
         directionY,
         zone,
         descending ? 'air' : launch ? 'launch' : 'katana',
+        undefined,
+        (step % 2 ? -1 : 1) * (0.44 + 0.39 * Math.abs(offset)),
       )
     }
   }
@@ -2702,7 +2774,18 @@ export class CombatSim {
     // Ease the opening in: about one foe a second at the start, full pressure after OPENING_SECONDS.
     const warm = Math.min(1, this.elapsed / Math.min(OPENING_SECONDS, this.duration * 0.3))
     const opening = warm * warm * (3 - 2 * warm)
-    this.spawnEnemy(kind, this.tick === 1 ? 3.7 : 5 + this.random() * 4.5)
+    if (
+      kind === 'grunt' &&
+      this.profileRun &&
+      (this.route || this.endless) &&
+      this.tick >= this.nextPack &&
+      this.activeEnemies.length <= 177
+    ) {
+      // Three small runners on one bearing replace a normal spawn.
+      const bearing = this.random() * TWO_PI
+      for (let i = -1; i <= 1; i++) this.spawnEnemy('grunt', i ? 7.3 : 6.7, bearing + i * 0.135)
+      this.nextPack = this.tick + 60 * 23
+    } else this.spawnEnemy(kind, this.tick === 1 ? 3.7 : 5 + this.random() * 4.5)
     if (this.phase > 1 && pressure > 1 && roll > 0.6) this.spawnEnemy('grunt', 6.6 + this.random() * 3)
     if (this.expedition && this.tick > 150 && roll < 0.48 * (0.3 + 0.7 * opening))
       this.spawnEnemy('grunt', 7 + this.random() * 4)
@@ -2742,12 +2825,12 @@ export class CombatSim {
     }
   }
 
-  private spawnEnemy(kind: EnemyKind, distance: number) {
+  private spawnEnemy(kind: EnemyKind, distance: number, packAngle?: number) {
     const id = this.enemyFree.pop()
     if (id === undefined) return false
     const enemy = this.enemies[id]
     if (!enemy) return false
-    const angle = this.random() * TWO_PI
+    const angle = packAngle ?? this.random() * TWO_PI
     let x = this.player.x + Math.cos(angle) * distance
     let y = this.player.y + Math.sin(angle) * distance
     if (this.pursuit) {
@@ -2772,14 +2855,16 @@ export class CombatSim {
     enemy.z = kind === 'wing' ? 1 : 0
     enemy.wardUntil = enemy.wardLoad = 0
     enemy.crippled = 0
-    enemy.radius = spec.radius
+    enemy.swarm = packAngle !== undefined && kind === 'grunt'
+    enemy.radius = enemy.swarm ? 0.32 : spec.radius
     enemy.maxHealth = Math.round(
       spec.health *
         pressure *
         (1 + 0.24 * (this.stage - 1)) *
-        (this.profileRun && kind !== 'boss' && !this.pursuit ? BALANCE.fieldHealth : BALANCE.foeHealth) *
+        ((this.profileRun || this.pursuit) && kind !== 'boss' ? BALANCE.fieldHealth : BALANCE.foeHealth) *
         (kind === 'boss' && this.route ? BALANCE.bossHealth : kind === 'boss' && this.endless ? DEPTH_WARDEN : 1),
     )
+    if (enemy.swarm) enemy.maxHealth = Math.ceil(enemy.maxHealth * 0.32)
     enemy.shrike = kind === 'wing' && this.profileRun && (this.route || this.endless) && this.tick >= this.nextDive
     enemy.grazed = false
     if (enemy.shrike) {
@@ -2959,7 +3044,7 @@ export class CombatSim {
             enemy.knockX = -directionX * 6
             enemy.knockY = -directionY * 6
           } else {
-            const openingDamage = trainingGrunt ? 0.5 : 1
+            const openingDamage = enemy.swarm ? 0.38 : trainingGrunt ? 0.5 : 1
             this.hurt(
               spec.damage *
                 (1 + 0.15 * (this.stage - 1)) *
@@ -3017,7 +3102,8 @@ export class CombatSim {
       if (distance <= stopDistance) continue
       const slow = enemy.statusTime > 0 && enemy.statusElement === 'ice' ? 0.52 : 1
       const limp = enemy.crippled ? 0.78 : 1
-      const speed = spec.move * slow * limp * (1 + (this.phase - 1) * 0.1 + (this.stage - 1) * 0.07)
+      const speed =
+        spec.move * (enemy.swarm ? 1.32 : 1) * slow * limp * (1 + (this.phase - 1) * 0.1 + (this.stage - 1) * 0.07)
       enemy.x += directionX * speed * STEP
       enemy.y += directionY * speed * STEP
     }
@@ -3180,6 +3266,7 @@ export class CombatSim {
     zone: HitZone,
     source: string,
     contact?: HitContact,
+    bladeTorque = 0,
   ) {
     if (!enemy.active) return
     let impact = damage * (contact?.powerId && this.skills.includes('fuse') ? 1.15 : 1)
@@ -3299,7 +3386,7 @@ export class CombatSim {
     const eccentricity =
       contact?.x !== undefined && contact.y !== undefined
         ? limit(((contact.x - enemy.x) * dy - (contact.y - enemy.y) * dx) / Math.max(0.01, enemy.radius), -1, 1)
-        : 0
+        : bladeTorque
     const event = this.emit(
       'hit',
       contact?.x ?? enemy.x - dx * enemy.radius,
@@ -3416,6 +3503,12 @@ export class CombatSim {
       enemy.kind,
     )
     if (event) {
+      // A replacement may take the same pool slot before the renderer sees this kill.
+      event.defeatedRadius = enemy.radius
+      if (enemy.shrike && enemy.chargeTime) {
+        event.diveX = enemy.chargeX
+        event.diveY = enemy.chargeY
+      }
       event.source = source
       event.eccentricity = eccentricity
       event.hunter = enemy.hunter
@@ -3440,8 +3533,17 @@ export class CombatSim {
         : enemy.hunter
           ? 4
           : Math.min(3, RUNE_GRADE[enemy.kind] + (this.scatter() < LUCKY_RUNE + 0.004 * this.luck ? 1 : 0))
-    this.spawnPickup(enemy.x, enemy.y, 'xp', RUNE_XP[grade], dx, dy, force, grade)
-    if (this.random() < 0.57)
+    this.spawnPickup(
+      enemy.x,
+      enemy.y,
+      'xp',
+      enemy.swarm ? Math.ceil(RUNE_XP[grade] / 3) : RUNE_XP[grade],
+      dx,
+      dy,
+      force,
+      grade,
+    )
+    if (this.random() < (enemy.swarm ? 0.19 : 0.57))
       this.spawnPickup(enemy.x, enemy.y, 'scrap', enemy.kind === 'brute' ? 5 : 2, dx, dy, force * 0.6)
     const supply = this.random()
     if (

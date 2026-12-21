@@ -1,3 +1,4 @@
+import { redKnot, KNOT_TIP } from './redKnot.ts'
 import * as THREE from 'three'
 import { CAMP_RADIUS, CLEAR_RADIUS, FIELD_RADIUS } from './combat.ts'
 
@@ -179,16 +180,12 @@ function buildRelay() {
 }
 
 function buildBlade() {
-  const p = new Props()
-  p.add('box', 0x92bcd3, 0, 0.75, 0, 0.16, 1.5, 0.08)
-  p.add('lamp', 0xe7ffff, 0.05, 0.75, 0.054, 0.089, 1.46, 0.04)
-  p.add('post', bronze, 0, 1.56, 0, 0.62, 0.09, 0.4)
-  p.add('lamp', amber, 0, 1.6, 0, 0.57, 0.05, 0.16)
-  p.add('box', dark, 0, 1.96, 0, 0.16, 0.7, 0.14)
-  for (let i = 0; i < 5; i++) p.add('box', 0xc85944, 0, 1.74 + i * 0.115, 0, 0.174, 0.06, 0.158, 0, -0.35)
-  p.add('lamp', amber, 0, 2.34, 0, 0.17, 0.09, 0.18)
-  const sword = p.build('trail-blade')
-  sword.scale.setScalar(0.52)
+  const sword = new THREE.Group()
+  sword.name = 'trail-blade'
+  const steel = redKnot()
+  steel.rotation.z = Math.PI
+  steel.position.y = KNOT_TIP
+  sword.add(steel)
   sword.rotation.set(-0.35, 0, -0.57)
   sword.position.set(blade.x - 0.31, 0.24, blade.y + 0.11)
   return sword

@@ -1,3 +1,4 @@
+import { redKnot } from './redKnot.ts'
 import { dive } from './shrike.ts'
 import { SkinwalkerView } from './skinwalker.ts'
 import { fallStyle, reaction } from './reaction.ts'
@@ -5,7 +6,16 @@ import { addSockets, fit } from './inspect.ts'
 import type { Item } from './progression.ts'
 import * as THREE from 'three'
 import { LivRig, pumpStroke, shellFeed, chamberStroke } from './livRig.ts'
-import { Foes, ENEMY_KINDS, foeSize, groundContact, innerLight, type FallenActor, type Severed } from './foes.ts'
+import {
+  Foes,
+  ENEMY_KINDS,
+  enemyScale,
+  foeSize,
+  groundContact,
+  innerLight,
+  type FallenActor,
+  type Severed,
+} from './foes.ts'
 import { BladeTrail, crescentGeometry, stainGeometry, sunDiscGeometry } from './impact.ts'
 import { convergenceRadius } from './wardens.ts'
 import { RuneView, RUNE_COLORS } from './runes.ts'
@@ -340,17 +350,6 @@ function part(
   return mesh
 }
 
-function shape(points: readonly [number, number][]) {
-  const path = new THREE.Shape()
-  for (let index = 0; index < points.length; index++) {
-    const [x, y] = points[index]
-    if (index === 0) path.moveTo(x, y)
-    else path.lineTo(x, y)
-  }
-  path.closePath()
-  return new THREE.ShapeGeometry(path)
-}
-
 function ringGeometry(inner: number, outer: number, arc = TAU, start = 0) {
   return new THREE.RingGeometry(inner, outer, 48, 1, start, arc).rotateX(-Math.PI / 2)
 }
@@ -426,9 +425,6 @@ function buildRelics(weapon: THREE.Group) {
 function buildHero() {
   const rig = new LivRig()
   const look = standard(0x38483e, 0.21, 0.72)
-  const shade = standard(0x171f20, 0.25, 0.78)
-  const stripes = standard(0xae8551, 0.22, 0.6)
-  const steel = standard(0xb6bbb2, 0.78, 0.29)
   const glow = optics(0x89ffe6)
   const weapon = new THREE.Group()
   weapon.name = 'Liv · equipment'
@@ -436,20 +432,7 @@ function buildHero() {
   const sword = new THREE.Group()
   sword.name = 'katana'
   sword.rotation.x = Math.PI / 2
-  part(sword, box, shade, [0, 0.025, 0], [0.087, 0.4, 0.065])
-  for (const y of [-0.16, 0.14, 0.19]) part(sword, box, stripes, [0, y, 0], [0.096, 0.036, 0.072], 0.09)
-  part(sword, tube, stripes, [0, 0.25, 0], [0.23, 0.046, 0.14])
-  const blade = shape([
-    [-0.037, 0.28],
-    [-0.036, 1.17],
-    [-0.012, 1.36],
-    [0.046, 1.29],
-    [0.055, 0.28],
-  ])
-  const bladeMaterial = steel.clone()
-  bladeMaterial.side = THREE.DoubleSide
-  part(sword, blade, bladeMaterial, [0, 0, 0], [1, 1, 1])
-  part(sword, box, optics(0xc5fff2), [0.035, 0.8, 0], [0.027, 1.04, 0.025])
+  sword.add(redKnot())
   weapon.add(sword)
 
   const guns = new Map<Gun, { model: THREE.Group; action: THREE.Object3D; magazine: THREE.Object3D }>()
@@ -565,6 +548,7 @@ type ImpactMark = {
   generation: number
   local: THREE.Vector3
   angle: number
+  slope: number
   cut: boolean
   scale: number
   life: number
@@ -745,10 +729,13 @@ export class Actors {
     scale: 0,
     life: 0,
     blood: false,
+    slope: 0,
     deep: false,
   }))
-  private readonly fallen: FallenActor[] = Array.from({ length: FALLEN_CAPACITY }, () => ({
+  private readonly fallen: FallenActor[] = Array.from({ length: FALLEN_CAPACITY }, (_, slot) => ({
+    slot,
     kind: 0,
+    age: 0,
     life: 0,
     x: 0,
     y: 0,
@@ -792,6 +779,7 @@ export class Actors {
   private readonly leanRotation = new THREE.Quaternion()
   private readonly right = new THREE.Vector3(1, 0, 0)
   private readonly up = new THREE.Vector3(0, 1, 0)
+  private readonly forward = new THREE.Vector3(0, 0, 1)
   private readonly color = new THREE.Color()
   private nextFx = 0
   private seen: CombatSim | undefined
@@ -800,6 +788,9 @@ export class Actors {
   private brake = 0
   private readonly drift = new THREE.Vector2()
   private readonly footfall = new THREE.Vector3()
+  private bladeStep = 0
+  private bladeAt = -100
+  private bladePeriod = 0.3
   private strike = 0
   private recoil = 0
   private hitTilt = 0
@@ -877,7 +868,8 @@ export class Actors {
     this.rising = false
     this.seen = undefined
     this.seenTick = -1
-    this.strike = 0
+    this.bladeAt = -100
+    this.bladeStep = this.strike = 0
     this.flourish = this.plunge = this.stabbing = 0
     this.light.intensity = 0
     this.tools.visible = false
@@ -931,12 +923,14 @@ export class Actors {
     angle: number,
     color?: THREE.Color,
     tilt = 0,
+    roll = 0,
   ) {
     if (mesh.count === mesh.instanceMatrix.count) return
     this.modelPosition.set(x, z, y)
     this.modelScale.set(sx, sy, sz)
     this.modelRotation.setFromAxisAngle(this.up, angle)
     if (tilt) this.modelRotation.multiply(this.leanRotation.setFromAxisAngle(this.right, tilt))
+    if (roll) this.modelRotation.multiply(this.leanRotation.setFromAxisAngle(this.forward, roll))
     this.matrix.compose(this.modelPosition, this.modelRotation, this.modelScale)
     mesh.setMatrixAt(mesh.count, this.matrix)
     mesh.setColorAt(mesh.count, color ?? NEUTRAL)
@@ -1196,7 +1190,8 @@ export class Actors {
     if (!event.enemyKind) return
     const body = this.fallen[this.nextFallen]
     this.nextFallen = (this.nextFallen + 1) % this.fallen.length
-    const seed = sim.tick + (event.targetId ?? 0)
+    const hash = Math.imul(sim.tick + 131 * (event.targetId ?? 0) + 733 * (event.targetGeneration ?? 0), 0x9e3779b1)
+    const seed = (hash ^ (hash >>> 16)) >>> 0
     const style = reaction(event)
     const mass = event.enemyKind === 'boss' ? 0.39 : event.enemyKind === 'brute' || event.enemyKind === 'ram' ? 0.65 : 1
     const distance = Math.hypot(event.x - sim.player.x, event.y - sim.player.y)
@@ -1214,7 +1209,9 @@ export class Actors {
     body.friction = style.friction
     const target = event.targetId === undefined ? undefined : sim.enemies[event.targetId]
     body.kind = ENEMY_KINDS.indexOf(event.enemyKind)
-    body.life = 2.9
+    body.age = 0
+    body.life = 8.5
+    body.zone = event.zone
     body.x = body.scarX = event.x
     body.y = body.scarY = event.y
     body.z = Math.max(0, event.z - 0.7)
@@ -1224,7 +1221,11 @@ export class Actors {
     body.heading = Math.atan2(event.dx, event.dy) + (momentum < 0 ? Math.PI : 0)
     body.facing = Math.atan2(sim.player.x - body.x, sim.player.y - body.y)
     body.seed = seed
-    body.size = target && target.generation === event.targetGeneration ? foeSize(target) : 0.7
+    body.size = event.defeatedRadius
+      ? enemyScale(event.enemyKind, event.defeatedRadius)
+      : target && target.generation === event.targetGeneration
+        ? foeSize(target)
+        : 0.7
     body.blood = blood
     // Blasts and heavy rounds take parts off every kind, flesh or stone: a close
     // shotgun blast takes a limb or the head, a rifle or machine-gun headshot the head.
@@ -1236,6 +1237,15 @@ export class Actors {
       direct && event.zone === 'head' && (event.weapon === 'rifle' || event.weapon === 'machineGun')
     body.missing = !ram && (blast || popped) && event.zone !== 'core' ? event.zone : null
     if (body.pose === 'split') body.missing = 'lower'
+    if (body.pose === 'sever' && (event.zone === 'arm' || event.zone === 'leg')) body.missing = event.zone
+    if (event.diveX !== undefined && event.diveY !== undefined) {
+      body.vx += event.diveX * 5
+      body.vy += event.diveY * 5
+    }
+    if (body.pose === 'spiral') {
+      body.turn = torque * 5.2
+      body.lift = 0.44
+    }
     body.scars = 0
     this.foes.capture(body, event)
     if (this.effects.blood <= 0) return
@@ -1247,7 +1257,20 @@ export class Actors {
     const lead = (seed % 2 ? 1 : -1) as number
     if (body.pose === 'behead') {
       this.sever(body.kind, 'head', lead, event.x, event.y, size * 1.42, event.dx * 1.6 + sideX * lead * 0.9, event.dy * 1.6 + sideY * lead * 0.9, 4.6, size, blood)
-      this.sever(body.kind, 'arm', lead, event.x + sideX * lead * size * 0.4, event.y + sideY * lead * size * 0.4, size * 1.2, sideX * lead * 2.4 + event.dx, sideY * lead * 2.4 + event.dy, 3.1, size, blood)
+      if (body.zone !== 'head')
+        this.sever(
+          body.kind,
+          'arm',
+          lead,
+          event.x + sideX * lead * size * 0.4,
+          event.y + sideY * lead * size * 0.4,
+          size * 1.2,
+          sideX * lead * 2.4 + event.dx,
+          sideY * lead * 2.4 + event.dy,
+          3.1,
+          size,
+          blood,
+        )
     } else if (body.missing === 'arm' || body.missing === 'leg') {
       const height = body.missing === 'arm' ? size * 1.2 : size * 0.45
       this.sever(body.kind, body.missing, lead, event.x, event.y, height, event.dx * 3.4, event.dy * 3.4, 2.6, size, blood)
@@ -1479,6 +1502,7 @@ export class Actors {
         const facing = Math.atan2(sim.player.x - enemy.x, sim.player.y - enemy.y)
         const surface = Math.atan2(event.x - enemy.x, event.y - enemy.y)
         mark.angle = surface - facing
+        mark.slope = 0
         // Keep a local point, not the current screen location. The limb can move for several seconds.
         const side = Math.sin(mark.angle)
         const sign = Math.abs(side) > 0.12 ? Math.sign(side) : this.facingRight ? 1 : -1
@@ -1499,8 +1523,19 @@ export class Actors {
             const spread = event.weapon === 'smg' ? 0.26 : event.weapon === 'shotgun' ? 0.32 : 0.09
             mark.local.set(side * 0.34 + (ballistic ? spread * variation : 0), 1.18 + (ballistic ? 0.16 * variation : 0), normal * 0.29)
         }
+        if (cut) {
+          const slant = (event.eccentricity || sign * 0.48) * (event.source === 'launch' ? -1 : 1)
+          mark.slope = slant + variation * 0.46
+          mark.local.y += 0.18 * variation
+          if (event.zone === 'core') mark.local.x += variation * 0.22
+        }
         mark.cut = cut
-        mark.deep = cut && (enemy.kind === 'brute' || enemy.kind === 'boss' || enemy.kind === 'ram')
+        mark.deep =
+          cut &&
+          (enemy.health <= enemy.maxHealth * 0.54 ||
+            enemy.kind === 'brute' ||
+            enemy.kind === 'boss' ||
+            enemy.kind === 'ram')
         const hole = event.weapon === 'machineGun' ? 0.19 : event.weapon === 'rifle' ? 0.155 :
           event.weapon === 'smg' ? 0.094 : event.weapon === 'shotgun' ? 0.122 : 0.133
         mark.scale = (ballistic ? hole : mark.deep ? 0.26 : 0.175) * Math.min(1.25, foeSize(enemy))
@@ -1516,6 +1551,7 @@ export class Actors {
           exit.local.z = Math.cos(exit.angle) * (event.zone === 'arm' || event.zone === 'leg' ? 0.16 : 0.29)
           if (event.zone === 'core' || event.zone === 'head') exit.local.x = Math.sin(exit.angle) * 0.28
           exit.scale = mark.scale * 1.22
+          exit.slope = 0
           exit.cut = false
           exit.deep = false
           exit.blood = living
@@ -1784,29 +1820,50 @@ export class Actors {
           this.stabbing = event.message === 'stab' || event.message === 'execution' ? 1 : 0
           this.flourish = event.message === 'spin' ? 1 : 0
           this.plunge = event.message === 'plunge' ? 1 : 0
-          if (event.message === 'crosscut') this.facingRight = event.dx < 0
           if (event.weapon !== 'katana') {
             this.queueShot(event, sim)
           } else {
-            // The simulation already made contact. Start in the cutting arc
-            // so hit-stop holds a readable pose, even for one-frame kills.
-            this.strike = this.stabbing ? 0 : 0.79
-            this.facingRight = !this.facingRight
+            // The contact frame is also the pose held during hit-stop. The clock
+            // follows the simulation, including attack speed, timebreak and pauses.
+            this.bladeAt = sim.tick
+            this.bladePeriod = event.bladePeriod ?? 0.32
+            this.bladeStep = event.bladeStep ?? 0
+            this.facingRight =
+              event.message === 'crosscut'
+                ? event.dx >= 0
+                : this.bladeStep
+                  ? this.bladeStep % 2 === 1
+                  : !this.facingRight
             this.trail.clear(event.element === 'physical' ? AURA : elementTint[event.element])
             const heading = Math.atan2(event.dx, event.dy)
             if (this.flourish || event.message === 'execution') {
               this.poolFx('slash', event.x, event.y, 0.94, 0, 0, -1, 0.3, 2.63, GOLD, false, heading + Math.PI)
             }
+            if (this.stabbing) {
+              this.poolFx(
+                'perforation',
+                event.x,
+                event.y,
+                1.18,
+                event.dx * 2.15,
+                event.dy * 2.15,
+                0.06,
+                0.16,
+                0.047,
+                GOLD,
+              )
+              break
+            }
             this.poolFx(
               'slash',
               event.x,
               event.y,
-              0.62,
+              this.bladeStep === 4 ? 1.18 : this.bladeStep === 2 ? 0.98 : 0.83,
               0,
               0,
               (this.facingRight ? 1 : -1) * (this.rising ? 2 : 1),
-              0.24,
-              event.power > 1 ? 2.8 : 2.03,
+              Math.min(0.19, this.bladePeriod * 0.73),
+              this.flourish ? 2.6 : this.rising ? 2.22 : 1.98,
               this.rising ? GOLD : event.element === 'physical' ? WHITE : elementTint[event.element],
               false,
               heading,
@@ -1837,7 +1894,9 @@ export class Actors {
           if (event.type === 'special' && event.weapon !== 'enemy') {
             if (event.weapon === 'katana') {
               this.rising = false
-              this.strike = 0.79
+              this.stabbing = this.bladeStep = 0
+              this.bladeAt = sim.tick
+              this.bladePeriod = 0.32
               this.facingRight = !this.facingRight
               this.trail.clear(GOLD)
               for (let i = 0; i < event.power; i++)
@@ -2005,8 +2064,10 @@ export class Actors {
     const sword = weapon === 'katana'
     const relic = weapon === 'sun' || weapon === 'storm'
     const profile = sword ? undefined : relic ? relicProfiles[weapon] : gunProfiles[weapon]
-    this.strike = Math.max(0, this.strike - dt * 3.65)
-    this.stabbing = Math.max(0, this.stabbing - dt / 0.31)
+    const beat = THREE.MathUtils.clamp((sim.tick - this.bladeAt) / (60 * this.bladePeriod), 0, 1)
+    if (!sword) this.bladeAt = -100
+    this.strike = sword && !this.stabbing ? (1 - beat) * 0.7 : 0
+    this.stabbing = sword && this.stabbing ? (1 - beat) * 0.58 : 0
     if (weapon !== this.shotWeapon) {
       this.queued = this.spentShell = false
       this.shotWeapon = undefined
@@ -2062,6 +2123,9 @@ export class Actors {
       shoulder: age < 0.42 ? age * 26 * Math.exp(-age * 11) : 0,
       dash: this.dash,
       rising: this.rising,
+      bladeStep: this.bladeStep,
+      chamber: sword && this.bladeStep && sim.nextBladeStep && beat < 1 ? sim.nextBladeStep : 0,
+      preparation: THREE.MathUtils.smoothstep(beat, 0.48, 0.87),
       strike: sword ? this.strike : 0,
       facingRight: this.facingRight,
       stab: sword ? this.stabbing : 0,
@@ -2076,7 +2140,7 @@ export class Actors {
       if (sim.timeScale < 1) this.poolFx('ring', x, y, 0.06, 0, 0, 0, 0.28, 0.39, WATER)
     }
     this.hero.secondary.visible = sim.dualPistols && !player.blocking
-    this.trail.update(this.hero.rig.right, dt, sword && this.strike > 0.36 && this.strike < 0.9)
+    this.trail.update(this.hero.rig.right, dt, sword && this.strike > 0.29 && this.strike < 0.9)
     if (weapon === 'sun') {
       const disc = this.hero.disc
       const ready = 1 - THREE.MathUtils.smoothstep(this.recoil, 0.06, 0.57)
@@ -2153,7 +2217,7 @@ export class Actors {
     for (const mesh of this.batches) mesh.count = 0
     this.animateHero(sim, dt)
     if ((sim.route || sim.endless) && sim.tick > 15 * 60) this.hunter.prepare()
-    this.hunter.begin(dt)
+    this.hunter.begin(dt, sim.enemyCount)
     const sample = dt > 0 && this.trailTick !== sim.tick
     if (sample) this.trailTick = sim.tick
 
@@ -2488,7 +2552,7 @@ export class Actors {
       this.companion.aura.visible = pet.flash > 0
     }
 
-    this.stepFallen(dt)
+    this.stepFallen(dt, sim.enemyCount)
     this.stepPieces(dt)
     this.stepMarks(sim, dt)
     this.stepFx(dt)
@@ -2505,12 +2569,24 @@ export class Actors {
     }
   }
 
-  private stepFallen(dt: number) {
+  private stepFallen(dt: number, living: number) {
+    // At most eight long-lived bodies. Crowds reclaim the existing pool
+    // progressively. Age never jumps when the budget contracts.
+    let load = living
+    for (const body of this.fallen) if (body.life > 0) load += 2
+    const limit = load <= 16 ? 8.5 : load <= 24 ? 5 : load <= 42 ? 2.9 : 1.85
     for (const body of this.fallen) {
       if (body.life <= 0) continue
-      body.life -= dt
+      body.life = Math.min(body.life, Math.max(0.42, limit - body.age)) - dt
       if (body.life <= 0) continue
-      const age = 2.9 - body.life
+      const age = (body.age += dt)
+      if (age > 2.1 && age - dt > 2.1) {
+        // Settled. No more drag, contact, spray or trail work.
+        this.foes.settled(body, this.effects.blood > 0)
+        const size = body.size * Math.min(1, body.life * 2.6)
+        this.draw(this.shadows, body.x, body.y, 0.015, size * 0.49, 1, size * 0.69, body.heading)
+        continue
+      }
       const landed = groundContact(body)
       const airTime = Math.min(dt, Math.max(0, landed - age + dt))
       // Split the interval at ground contact, so one large frame and several
@@ -2708,13 +2784,37 @@ export class Actors {
       const width = mark.cut ? scale * (mark.deep ? 2.3 : 1.72) : scale
       const height = mark.cut ? scale * (mark.deep ? 0.62 : 0.48) : scale
       const rim = mark.blood && this.effects.blood > 0 ? FLESH : BRASS
-      this.draw(this.impacts, p.x, p.z, p.y, width, height, scale * 0.57, angle, rim)
-      this.draw(this.impacts, p.x, p.z, p.y + scale * 0.19, width * 0.77, height * 0.87, scale * 0.68, angle, SCORCH)
+      this.draw(this.impacts, p.x, p.z, p.y, width, height, scale * 0.57, angle, rim, 0, mark.slope)
+      this.draw(
+        this.impacts,
+        p.x,
+        p.z,
+        p.y + scale * 0.19,
+        width * 0.77,
+        height * 0.87,
+        scale * 0.68,
+        angle,
+        SCORCH,
+        0,
+        mark.slope,
+      )
       if (mark.deep && this.effects.blood > 0) {
         // The inside shows: raw red for flesh, the molten core for stone.
         if (mark.blood) this.color.copy(FLESH).multiplyScalar(0.8)
         else innerLight(target.kind, this.color).multiplyScalar(1.6 + 0.4 * Math.sin(sim.elapsed * 7 + mark.angle))
-        this.draw(this.impacts, p.x, p.z, p.y + scale * 0.27, width * 0.62, height * 0.42, scale * 0.3, angle, this.color)
+        this.draw(
+          this.impacts,
+          p.x,
+          p.z,
+          p.y + scale * 0.27,
+          width * 0.62,
+          height * 0.42,
+          scale * 0.3,
+          angle,
+          this.color,
+          0,
+          mark.slope,
+        )
       }
     }
   }
@@ -3060,7 +3160,7 @@ export class Actors {
           const size = effect.scale * (1.1 - 0.27 * lifetime)
           this.color.copy(effect.color).multiplyScalar(lifetime * 1.58)
           const rising = Math.abs(effect.dz) > 1
-          const incline = rising ? -0.52 : -0.084 * effect.dz
+          const incline = rising ? -0.52 : effect.z > 1.1 ? 0.43 : -0.084 * effect.dz
           const height = rising ? 0.33 + 1.12 * (1 - lifetime) : effect.z
           this.draw(this.slashes, effect.x, effect.y, height, size, 1, size, angle, this.color, incline)
           if (rising && lifetime > 0.34)

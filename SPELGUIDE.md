@@ -21,6 +21,8 @@ On a phone, tap the backpack or pause button to review your objective, carried w
 
 ## Timber and supply runs
 
+The woodland around camp uses your equipped weapons. Level choices there offer manual weapons and upgrades. Automatic powers such as Meteor Strike and Aura are reserved for expeditions and Endless. Card discoveries, talents and upgrades stay on your profile.
+
 At the Hearth, open **Build Plan → Woodland survey**. Each count shows sites left out of the total. Pick a material and tap **Track** to follow the arrow to its nearest site. Hold Interact to gather. The arrow switches back to your quest after gathering or tapping **Stop tracking**.
 
 The woods remember what you take, including the single gold vein. A campaign or Endless run replenishes the perimeter when you finish it, even on defeat. Waiting in camp, a quick trial, and reloading the save leave harvested sites empty.
@@ -48,7 +50,15 @@ Listen to Sera and Inez through story scenes, letters and the Memory Archive.
 
 Fallen foes drop experience runes: dark stone tablets with a white glyph, framed and edged in the colour of their grade. Grey-white common runes come from grunts, green uncommon from shooters and wings, blue rare from seers and rams, purple epic from brutes and orange legendary from Wardens; rarer runes are worth more, and now and then a foe drops one grade higher. The killing blow throws the rune 0.1 to 2.5 m along its path, farther and spinning faster the harder it lands; it tumbles, bounces and settles flat. A rune that falls within your pickup reach flies back to you after its first bounce; others wait on the ground. Epic and legendary runes raise a beam of light so you can find them.
 
-Every foe breaks when it falls. The katana cleaves: foes are split in two, cut through at the waist or beheaded, and big foes are left with deep, glowing wounds as they nearly come apart. Shotguns and heavy rounds tear off limbs, and a rifle can take a head. Shooting the wing of a flyer sends it spinning to the ground, where it keeps coming on foot if it survives.
+## Red Knot · sword forms
+
+Hold attack for a diagonal opening cut, a level return and a rising third strike. In **Memory Weave → Sword forms**, **Second draw** adds a descending fourth cut for airborne targets. **Last word** finishes the sequence with a narrow, long thrust. Keep the target in front for the thrust. Leave more than 0.7 seconds between swings to restart the chain. Crescendo triggers on every third regular swing even when you know the longer forms.
+
+An ordinary sentry takes two clean opening cuts with starter gear. The smaller, copper-red runners close in groups of three. Catch them with one sweep. An airborne bronze Shrike also falls to a single katana hit. Its dive still carries it forward as it falls. Ordinary ranged flyers are sturdier.
+
+The angle and height of a strike affect the wound and the way a foe falls. Expect stumbles, knee drops, twisting falls and partial cuts more often than full splits. A launcher or airborne finish has a higher chance to separate the body. Remains linger for up to 8.5 seconds on a quiet field and fade sooner as the fight gets crowded.
+
+Shotguns and heavy rounds tear off limbs, and a rifle can take a head. Shooting the wing of a flyer sends it spinning to the ground, where it keeps coming on foot if it survives.
 
 Every run begins with the katana in hand. Only a ranged weapon equipped in camp and a selected Reserve Holster weapon come along. To travel with just the blade, choose **Leave ranged weapon in camp** under Equipment and clear the reserve selection. Your weapons, mods and blueprints stay in your backpack. Weapons drawn during a run do not carry over.
 

@@ -1,3 +1,4 @@
+import { KNOT_TIP, curve } from './redKnot.ts'
 import * as THREE from 'three'
 
 // Shared by the hand prop and every flying disc. Six swept rays surround a
@@ -139,7 +140,7 @@ export class BladeTrail {
       this.age[0] = 0
       anchor.updateWorldMatrix(true, false)
       for (let i = 0; i < 2; i++) {
-        const point = this.point.set(0, 0, i ? 1.36 : 0.59).applyMatrix4(anchor.matrixWorld)
+        const point = this.point.set(i ? curve(1) + 0.022 : 0, 0, i ? KNOT_TIP : 0.39).applyMatrix4(anchor.matrixWorld)
         this.positions.setXYZ(i, point.x, point.y, point.z)
       }
       this.positions.needsUpdate = true

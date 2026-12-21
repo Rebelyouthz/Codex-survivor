@@ -1,3 +1,4 @@
+import { curve, KNOT_TIP } from './redKnot.ts'
 import type { CircuitRanks } from './clinic.ts'
 import { LivRig } from './livRig.ts'
 import type { Outfit } from './outfit.ts'
@@ -46,6 +47,8 @@ export function addSockets(root: THREE.Object3D, id: WeaponId, length: number, m
   const model = blade ? new THREE.Group() : root
   if (blade) {
     model.rotation.x = -Math.PI / 2
+    model.position.y = -0.085
+    model.scale.setScalar(0.88)
     root.add(model)
   }
   if (blade || disc || rod) {
@@ -59,7 +62,22 @@ export function addSockets(root: THREE.Object3D, id: WeaponId, length: number, m
       piece(guard, box, gold, 0, 0, 0.24, 0.42, 0.09, 0.08)
       for (const sign of [-1, 1]) piece(guard, prism, jade, sign * 0.205, 0, 0.24, 0.049, 0.05, 0.077)
       if (blade) {
-        piece(edge, box, jade, -0.034, 0, 0.78, 0.024, 0.036, 0.96)
+        for (let i = 0; i < 6; i++) {
+          const t = (i + 0.5) / 6
+          const length = KNOT_TIP - 0.21
+          const glint = piece(
+            edge,
+            box,
+            jade,
+            (curve(t) - 0.02) / 0.88,
+            0,
+            (0.27 + t * length) / 0.88,
+            0.016,
+            0.031,
+            length / 5.2,
+          )
+          glint.rotation.y = Math.atan((0.156 * t) / length)
+        }
         const sheath = socket('sheath', model)
         piece(sheath, tube, dark, 0.161, -0.08, 0.64, 0.091, 0.092, 1.14)
         for (const z of [0.12, 0.21, 1.17]) piece(sheath, tube, gold, 0.161, -0.08, z, 0.103, 0.106, 0.043)

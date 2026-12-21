@@ -1199,9 +1199,11 @@ function updateHud(): void {
   if (trial && sim.level === 1 && !boss) {
     element('objective-kind').textContent = 'FIRST UPGRADE'
     element('objective').textContent = 'Collect glowing runes'
-    element('objective-guide').textContent = compactGraphics
-      ? 'Strike with the right stick and collect the runes foes drop.'
-      : 'Click to strike and collect the runes foes drop.'
+    element('objective-guide').textContent = sim.oneHand
+      ? 'Move close to attack automatically. Pick up the runes.'
+      : compactGraphics
+        ? 'Hold the right stick to chain cuts. Pick up the runes.'
+        : 'Hold click to chain cuts. Pick up the runes.'
   }
   const bar = element<HTMLProgressElement>('objective-progress')
   bar.hidden = !objective || objective.progress <= 0
@@ -1683,16 +1685,21 @@ function showPause(background = false): void {
 }
 
 function showControls(): void {
+  const assisted = sim?.oneHand ?? (settings.oneHand && progression.state.stats.deaths > 0)
   const gestures = [
     ['stride', 'Move & dash', 'Left stick. Flick well past the rim to dash.', 'WASD · Space'],
-    ['pistol', 'Aim & attack', 'Push the right stick toward your target.', 'Mouse · Click'],
+    assisted
+      ? ['katana', 'Auto attack', 'Close the distance. Liv aims and chains her strikes automatically.', 'Move']
+      : ['pistol', 'Aim & attack', 'Hold the right stick toward a target to chain attacks.', 'Mouse · Hold click'],
     [
       'block',
       'Block & parry',
       'Learn Raise Guard in the Defence branch first. Hold Block and the guard turns to the attack by itself. Raise it just before impact to parry.',
       'Q',
     ],
-    ['katana', 'Special', 'Tap the weapon icon or flick farther past the right rim with Special Swipe enabled.', 'F'],
+    assisted
+      ? ['katana', 'Special', 'Tap the weapon icon when charged.', 'F']
+      : ['katana', 'Special', 'Tap the weapon icon or flick farther past the right rim with Special Swipe enabled.', 'F'],
     [
       'swap',
       'Switch weapons',
@@ -2812,7 +2819,7 @@ function frame(now: number): void {
                     ? 0.057
                     : event.type === 'kill'
                       ? 0.048
-                      : 0.027
+                      : 0.035
                   : 0.024 * force
             impactDelay = 0.135
             if (settings.shake) {

@@ -174,3 +174,29 @@ test('scarf and ponytail remain finite through a dash, turn, frame hitch and res
   }
   rig.dispose()
 })
+
+test('the rear glove stays on the Red Knot pommel through running cuts, preparation and thrusts', () => {
+  const rig = new LivRig()
+  const offset = new THREE.Vector3()
+  for (let step = 1; step <= 5; step++)
+    for (let i = 0; i <= 30; i++) {
+      const t = i / 30
+      rig.pose({
+        time: t,
+        weapon: 'katana',
+        move: 1,
+        forward: -1,
+        gait: t * 6.28,
+        bladeStep: step,
+        facingRight: step % 2 === 1,
+        strike: step === 5 ? 0 : 0.7 * (1 - t),
+        stab: step === 5 ? 0.58 * (1 - t) : 0,
+        rising: step === 3,
+        chamber: (step % 5) + 1,
+        preparation: t * t,
+      })
+      offset.set(0, 0, -0.166).applyQuaternion(rig.right.quaternion).add(rig.right.position)
+      assert.ok(offset.distanceTo(rig.left.position) < 1e-6)
+    }
+  rig.dispose()
+})
