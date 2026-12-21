@@ -3,6 +3,7 @@ import { signal, type CircuitRanks } from './clinic.ts'
 import { family, gem, type Outfit } from './outfit.ts'
 import { BODY_SLOTS } from './progression.ts'
 import * as THREE from 'three'
+import { ScarfPanel } from './scarf.ts'
 import type { WeaponId } from './combat.ts'
 
 export interface LivPose {
@@ -898,7 +899,9 @@ export class LivRig {
   private readonly marks: THREE.Bone[]
   private readonly sides: ReturnType<typeof limbs>[]
   private readonly cloth: ReturnType<typeof tails>
-  /** Angular velocity of every cloth and hair link, for spring-driven secondary motion. */
+  /** Independent free hems use gravity. The hair keeps its original spring rig. */
+  private readonly longPanel = new ScarfPanel()
+  private readonly shortPanel = new ScarfPanel()
   private readonly swing = new Map<THREE.Bone, THREE.Vector3>()
   private readonly direction = new THREE.Vector3()
   private readonly pole = new THREE.Vector3()
@@ -1527,8 +1530,8 @@ export class LivRig {
     relative(this.cloth.short[0].position, chest, -0.109, 0.417, -0.116)
     relative(this.cloth.pony[0].position, head, 0, 0.132, -0.169)
     this.spineAxis.subVectors(this.head.position, this.hips.position)
-    this.flow(this.cloth.scarf, 0.128, time, dt, wind, trail, gait)
-    this.flow(this.cloth.short, 0.119, time + 0.31, dt, wind, trail, gait)
+    this.longPanel.update(this.cloth.scarf, 0.128, hips.position, this.spineAxis, time, dt, move, dash, trail, gait)
+    this.shortPanel.update(this.cloth.short, 0.119, hips.position, this.spineAxis, time, dt, move, dash, trail, gait)
     this.flow(this.cloth.pony, 0.094, time + 0.14, dt, wind, trail, gait)
   }
 

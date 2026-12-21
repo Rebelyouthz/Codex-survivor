@@ -1,7 +1,8 @@
 import type { CardChoice, SurvivorPowerId, WeaponId } from './combat.ts'
 
 export const MAX_RANK = 7
-export type PathId = 'focus' | 'rapid' | 'reserve' | 'fork' | 'signature' | 'surge' | 'ward' | 'hunt'
+export type PathId =
+  'focus' | 'rapid' | 'reserve' | 'fork' | 'signature' | 'surge' | 'ward' | 'hunt' | 'technique' | 'echo' | 'cycle'
 type Route = { title: string; icon: string; text: string; color: string }
 export type PathOption = Route & { id: PathId; picked: number; cap: number }
 const gold = '#ffc777',
@@ -36,7 +37,35 @@ const signatures: Record<WeaponId | SurvivorPowerId, Route> = {
   rift: perk('Event horizon', 'rift', 'Pull enemies in 30% harder', violet),
   aura: perk('Outer halo', 'aura', '+0.4 m aura radius', sea),
   waterfall: perk('Floodplain', 'waterfall', 'Widen the wave by 22%', blue),
-  lightning: perk('Conductor', 'lightning', 'Jump to two more targets', violet),
+  lightning: perk('Conductor', 'lightning', '+1 bounce to a fresh enemy', violet),
+}
+
+const techniques: Record<WeaponId | SurvivorPowerId, Route> = {
+  lightning: perk('Forked sky', 'forked-sky', '+1 bolt at 45% power. Prefers an untouched target.', gold),
+  meteor: perk('Ember bed', 'meteor', 'Keep the impact burning for another 0.6 s.', flare),
+  waterfall: perk('Undertow', 'waterfall', 'Draw enemies toward the centre of the wave.', sea),
+  rift: perk('Crushing core', 'rift', '+25% damage inside the central 2 m.', violet),
+  nova: perk('Deep winter', 'nova', 'Chill lasts another 0.5 s.', blue),
+  aura: perk('Repulsor', 'aura', 'Push enemies out of the inner half of the ring.', sea),
+  katana: perk('Half moon', 'katana', 'Widen the arc of normal cuts on both sides.', gold),
+  pistol: perk('First blood', 'pistol', 'The first round of a full magazine pierces two extra targets.', flare),
+  smg: perk('Slipstream', 'smg', 'Travel 25% faster and farther per burst.', sea),
+  shotgun: perk('Breaching load', 'shotgun', 'Pellets shove their targets back.', gold),
+  rifle: perk('Tracer core', 'rifle', 'Each round keeps flying through one extra target.', blue),
+  machineGun: perk('Heavy links', 'machineGun', 'Increase bullet width by 40%.', gold),
+  rocket: perk('Flashpoint', 'rocket', 'Standard rockets ignite targets for 1.2 s.', flare),
+  prism: perk('Light sheet', 'prism', 'Widen the lance by 45%.', sea),
+  frost: perk('Permafrost', 'frost', 'Shards chill for another 0.5 s.', blue),
+  sun: perk('Long orbit', 'sun', 'Add one ricochet before the disc expires.', gold),
+  storm: perk('High voltage', 'storm', 'Arcs can bridge another 1.3 m between targets.', violet),
+}
+const echoes: Record<SurvivorPowerId, Route> = {
+  lightning: perk('Arc bridge', 'storm', '+0.9 m reach per jump.', blue),
+  meteor: perk('Aftershock', 'meteor', 'A smaller second blast deals 22% damage at the impact point.', gold),
+  waterfall: perk('High tide', 'waterfall', 'Extend the wave by 1.6 m.', blue),
+  nova: perk('Ice teeth', 'frost', '+22% damage along the outer third of the ring.', violet),
+  aura: perk('Resonance', 'aura', 'Every third pulse reaches 1.1 m farther.', violet),
+  rift: perk('Accretion', 'rift', 'Expand the pull radius by 0.8 m.', blue),
 }
 export function sideLimit(id: string) {
   return id === 'shotgun' ? 3 : id === 'rocket' || id === 'sun' || id === 'storm' || id === 'prism' ? 1 : 2
@@ -60,10 +89,14 @@ export function pathsFor(
     if (picked < cap) choices.push({ ...route, id, cap, picked })
   }
   add('focus', paths.focus, 3)
-  add('rapid', paths.rapid, 3)
+  if (card.kind === 'power') add('cycle', perk('Short circuit', 'quick', '−8% base cooldown for this power', sea), 2)
+  else add('rapid', paths.rapid, 3)
   add('hunt', paths.hunt, 2)
   const signature = signatures[card.id as keyof typeof signatures]
-  if (signature) add('signature', signature, 1)
+  if (signature) add('signature', signature, card.id === 'lightning' ? 2 : 1)
+  const technique = techniques[card.id as keyof typeof techniques]
+  if (technique && (card.id !== 'lightning' || card.nextLevel >= 3)) add('technique', technique, 1)
+  if (card.kind === 'power' && echoes[card.id as SurvivorPowerId]) add('echo', echoes[card.id as SurvivorPowerId], 1)
   if (card.kind === 'manual' && card.id !== 'katana') {
     add('reserve', paths.reserve, 2)
     const pellet = card.id === 'shotgun'
@@ -87,10 +120,27 @@ export function pathsFor(
     return Math.floor((state / 4294967296) * n)
   }
   // Guarantee one distinctive option when possible.
-  const unique = choices.filter((x) => x.id === 'fork' || x.id === 'signature')
-  const first = unique.length ? unique[roll(unique.length)] : choices[roll(choices.length)]
+  const unique = choices.filter(
+    (x) => x.id === 'fork' || x.id === 'signature' || x.id === 'technique' || x.id === 'echo',
+  )
+  const milestone =
+    card.id === 'lightning'
+      ? card.nextLevel === 2
+        ? 'signature'
+        : card.nextLevel >= 3 && !ranks.technique
+          ? 'technique'
+          : undefined
+      : undefined
+  const first =
+    unique.find((x) => x.id === milestone) ??
+    (unique.length ? unique[roll(unique.length)] : choices[roll(choices.length)])
   const hand = [first]
   choices.splice(choices.indexOf(first), 1)
+  // Keep the remaining offers variable. A guaranteed milestone is a choice, not a free cast.
+  if (card.kind === 'power' && card.nextLevel === 4) {
+    const index = choices.findIndex((x) => x.id === 'cycle')
+    if (index >= 0) hand.push(choices.splice(index, 1)[0])
+  }
   while (hand.length < 3 && choices.length) hand.push(choices.splice(roll(choices.length), 1)[0])
   return hand
 }

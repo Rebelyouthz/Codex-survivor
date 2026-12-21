@@ -137,6 +137,28 @@ Repeat manual and automatic cards grant a second choice for that weapon or power
 
 The last map's guardian and deep Endless Wardens can drop red Mythical XP runes worth 210 XP.
 
+## Building a run
+
+Open **Fusions** on a level-up screen before choosing. Gold steps show what the current hand offers. Your cards evolve at rank 5. Weapons and automatic powers have two further mastery ranks. Bring both ingredients to the end of their tracks and they fuse immediately. Keep both cards and all their paths until the run ends. These are separate from early Vault bonds and the rank 3 Waterfall synergy.
+
+**Chain Lightning** always offers Conductor on the way to rank 2 for one extra bounce. Take it twice at most. From rank 3 look for Forked Sky, one extra bolt at 45% damage that seeks an untouched enemy. At rank 4 look for Short Circuit, which cuts the cooldown by 8% per pick, twice at most. These are choices. Taking one leaves the other two behind. A rising rank still improves your base power.
+
+Each weapon has its own techniques. Try Half Moon on a katana for wider sweeps, First Blood for two additional piercing hits at the top of a pistol magazine or Undertow to gather targets down the middle of Waterfall. Ember Bed extends burning while Aftershock produces one smaller follow-up. Neither repeats indefinitely.
+
+| Fusion | Max both | Result |
+| --- | --- | --- |
+| Tempest | Chain Lightning + Waterfall | Each wave calls a 35% bolt. |
+| Singularity | Gravity Well + Meteor Shower | The pull ignites its targets. |
+| Icebound | Rune Guard + North Star | Every third pulse chills. |
+| Crossfire | Pistol + Assault Rifle | Each round pierces another target. |
+| Breach | Shotgun + Rocket Launcher | One more pellet and 0.4 m more rocket blast radius. |
+| Overclock | SMG + Machine Gun | Shorter reloads and faster bullets. |
+| Polar Light | Prism Lance + Rime | Broader beams and shards. |
+| Solstice | Solar Disc + Stormspire | One more hit and one more arc. |
+| Crescent | Red Knot + Keen Edge | Longer, wider ordinary sweeps. Keen Edge caps at 5. |
+
+Liv's two scarf panels fall at rest, trail a sprint and settle after a stop.
+
 ## Reading shots in the dark
 
 Watch the weapon name and magazine strip for elemental colours. Fire glows orange, ice glows cyan, poison glows green and electricity glows violet. A low magazine, a reload and the gold timing window take priority on the strip. Weapons with an intrinsic element show it even when you selected different ammunition at camp.
