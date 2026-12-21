@@ -139,6 +139,10 @@ The last map's guardian and deep Endless Wardens can drop red Mythical XP runes 
 
 ## The Skinwalker
 
+Up close, watch the claw. When the red fan appears, step around the hunter or raise Guard just before the swipe lands. The hunter is exposed while recovering. With 55% health or less remaining, a blade, shotgun, rifle or machine gun strike to a limb can stop the return pounce. Leg hits slow pursuit and losing an arm weakens the swipe. The final hit determines how the hunter falls.
+
+Liv now rolls through each step at walking speed and leans into the run as you push the stick farther.
+
 In campaign and Endless expeditions, listen for a shriek after 35 seconds. The Skinwalker lowers its head and commits to the red lane. Step sideways, then watch for a shorter second wind-up if it missed. A parry stops the pursuit. Mercy Cut works during the last quarter of its life. The hunter leaves a Legendary XP rune and another can hunt after 75 seconds.
 
 ## Rewards · Hearth

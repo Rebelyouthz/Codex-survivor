@@ -2,11 +2,35 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { CombatEvent, Enemy } from './combat.ts'
 import { mediaFile } from './media.ts'
+import { claw, hunterFall } from './hunt.ts'
+import { arm, breakMask, HunterDamage } from './hunterDamage.ts'
 
-// One hunter per hunting ground. Its rig is loaded once and reused across expeditions.
-// Keep the batched ram as a playable fallback during loading and on decoding failure.
+const smooth = THREE.MathUtils.smoothstep
+const xAxis = new THREE.Vector3(1, 0, 0),
+  yAxis = new THREE.Vector3(0, 1, 0),
+  zAxis = new THREE.Vector3(0, 0, 1)
+type Joint = { bone: THREE.Object3D; rest: THREE.Quaternion; fall: THREE.Quaternion }
+const names = [
+  'thigh_l',
+  'thigh_r',
+  'shin_l',
+  'shin_r',
+  'upper_arm_l',
+  'upper_arm_r',
+  'forearm_l',
+  'forearm_r',
+  'jaw',
+  'chest',
+  'head',
+  'neck',
+  'hips',
+  'spine',
+] as const
+type JointName = (typeof names)[number]
 export class SkinwalkerView {
   readonly root = new THREE.Group()
+  readonly fragments = new THREE.Group()
+  private damage?: HunterDamage
   private mixer?: THREE.AnimationMixer
   private body?: THREE.Group
   private material?: THREE.MeshStandardMaterial
@@ -15,29 +39,30 @@ export class SkinwalkerView {
   private step = 0
   private id = -1
   private generation = -1
-  private collapse = 0
   private age = 0
+  private duration = 0
   private side = 1
-  private twist = 0
   private dx = 0
   private dy = 0
-  private crush = false
-  private flipped = false
   private phase = 0
-  private bones: THREE.Object3D[] = []
-  private rest: THREE.Quaternion[] = []
-  private names = [
-    'thigh_l',
-    'thigh_r',
-    'shin_l',
-    'shin_r',
-    'upper_arm_l',
-    'upper_arm_r',
-    'jaw',
-    'chest',
-    'head',
-    'neck',
-  ]
+  private woundTime = 0
+  private force = 0
+  private zone: CombatEvent['zone'] = 'core'
+  private fall: ReturnType<typeof hunterFall> = 'fold'
+  private joint = {} as Record<JointName, Joint>
+  private readonly axis = new THREE.Vector3()
+  private readonly q = new THREE.Quaternion()
+  private readonly rotation = new THREE.Quaternion()
+  private speed = 0
+  private initialY = 0
+  private initialTurn = 0
+  private yaw = 0
+  private torn = 0
+  private readonly neck = new THREE.Vector3()
+  private lastPulse = 0
+  private lastTrail = 0
+  private pulseJoint?: JointName
+  private windLength = 0
   constructor() {
     this.root.visible = false
   }
@@ -46,112 +71,255 @@ export class SkinwalkerView {
     this.loading = true
     new GLTFLoader().load(
       mediaFile('skinwalker.glb'),
-      (gltf) => {
-        const model = gltf.scene
-        this.body = model
-        this.root.add(model)
-        model.traverse((o) => {
-          if (o instanceof THREE.SkinnedMesh) {
-            o.frustumCulled = false
-            o.castShadow = true
-            o.receiveShadow = true
-            this.material = o.material as THREE.MeshStandardMaterial
-            this.material.emissive.set(0xff4924)
-            this.material.emissiveIntensity = 0
-          }
-        })
-        if (this.disposed) {
-          this.dispose()
-          return
-        }
-        const box = new THREE.Box3().setFromObject(model, true)
-        const scale = 2.2 / (box.max.y - box.min.y)
-        model.scale.setScalar(scale)
-        model.position.y = -box.min.y * scale
-        this.bones = this.names.map((name) => model.getObjectByName(name)!)
-        this.rest = this.bones.map((b) => b.quaternion.clone())
-        this.flipped = model.getObjectByName('nose')!.getWorldPosition(new THREE.Vector3()).x > 0
-        this.mixer = new THREE.AnimationMixer(model)
-        this.mixer.clipAction(gltf.animations[0]).play()
-      },
+      (gltf) => this.bind(gltf.scene, gltf.animations[0]),
       undefined,
       () => {
-        this.loading = false
         this.disposed = true
       },
     )
   }
+  bind(model: THREE.Group, clip: THREE.AnimationClip) {
+    this.body = model
+    this.root.add(model)
+    if (this.disposed) {
+      this.dispose()
+      return
+    }
+    const box = new THREE.Box3().setFromObject(model, true)
+    const scale = 2.2 / (box.max.y - box.min.y)
+    model.scale.setScalar(scale)
+    model.position.y = -box.min.y * scale
+    model.traverse((o) => {
+      if (o instanceof THREE.SkinnedMesh) {
+        o.frustumCulled = false
+        o.castShadow = true
+        o.receiveShadow = true
+        this.material = o.material as THREE.MeshStandardMaterial
+        this.material.emissive.set(0xff4924)
+        this.material.emissiveIntensity = 0
+        this.damage = new HunterDamage(o)
+        this.fragments.add(this.damage.root)
+      }
+    })
+    for (const name of names) {
+      const bone = model.getObjectByName(name)!
+      this.joint[name] = { bone, rest: bone.quaternion.clone(), fall: bone.quaternion.clone() }
+    }
+    this.mixer = new THREE.AnimationMixer(model)
+    this.mixer.clipAction(clip).play()
+  }
+  // The GLB looks along +X. Its two sides use different bone rolls. Rotate
+  // around character axes expressed in the parent's frame, never raw Euler X.
+  private rotate(name: JointName, axis: THREE.Vector3, radians: number) {
+    const b = this.joint[name].bone
+    b.parent!.getWorldQuaternion(this.q).invert().multiply(this.root.quaternion)
+    this.axis.copy(axis).applyQuaternion(this.q)
+    b.quaternion.premultiply(this.rotation.setFromAxisAngle(this.axis, radians))
+  }
   clear() {
     this.id = -1
-    this.collapse = 0
+    this.duration = 0
     this.root.visible = false
+    this.fragments.visible = false
+    this.damage?.reset()
   }
-  begin(dt: number, living: number) {
-    this.root.visible = false
-    if (this.collapse <= 0 || !this.body) return
-    this.age += dt
-    this.collapse = Math.max(0, this.collapse - dt)
-    if (living > 16) this.collapse = Math.min(this.collapse, Math.max(0.35, 1.8 - this.age))
-    const f = Math.min(1, this.age * 2.5)
-    this.root.visible = true
-    this.root.position.x += this.dx * dt * (1 - f)
-    this.root.position.z += this.dy * dt * (1 - f)
-    this.root.position.y = this.crush ? 0 : Math.sin(Math.PI * f) * 0.28 + 0.28 * f
-    this.root.rotation.z = this.crush ? 0 : this.side * 1.55 * f * f
-    this.root.rotation.y += this.twist * dt * (1 - f)
-    this.root.scale.y = this.crush ? Math.max(0.09, 1 - f * 2) : 1
-    this.root.position.y -= Math.max(0, 0.35 - this.collapse) * 3.2
-    if (this.material) this.material.emissiveIntensity = Math.max(0, 0.15 - f)
+  hit(e: CombatEvent, blood: number) {
+    if (this.id !== e.targetId || this.generation !== e.targetGeneration) return false
+    this.woundTime = 0.24
+    this.zone = e.zone
+    this.side = Math.sign(e.eccentricity || e.dy) || 1
+    this.force = Math.min(1.3, 0.27 + e.power / 70 + (e.weapon === 'shotgun' ? 0.28 : 0))
+    if (blood > 0 && !e.powerId && e.weapon !== 'enemy' && e.source !== 'level' && e.source !== 'pet') {
+      this.damage?.mark(e)
+      if (e.exitX !== undefined) this.damage?.mark(e, true)
+    }
+    return true
   }
-  down(event: CombatEvent) {
-    if (!this.mixer || this.id !== event.targetId || this.generation !== event.targetGeneration) return false
-    this.collapse = 7
-    this.age = 0
-    this.side = Math.sign(event.eccentricity || event.dy) || 1
-    this.twist = this.side * (event.zone === 'arm' ? 5 : event.zone === 'leg' ? 1 : 2.4)
-    this.crush = event.powerId === 'meteor'
-    const force = event.weapon === 'shotgun' || event.weapon === 'rocket' ? 10 : 4
-    this.dx = event.dx * force
-    this.dy = event.dy * force
+  down(e: CombatEvent, blood: number) {
+    if (!this.mixer || this.id !== e.targetId || this.generation !== e.targetGeneration) return false
+    this.duration = 7
+    this.age = this.lastTrail = this.lastPulse = 0
+    this.side = Math.sign(e.eccentricity || e.dy) || 1
+    this.fall = hunterFall(e)
+    this.initialY = this.root.position.y
+    this.initialTurn = this.root.rotation.y
+    const force = this.fall === 'blast' ? 9 : this.fall === 'slice' ? 3.8 : this.fall === 'crush' ? 0 : 2.7
+    this.dx = e.dx * force
+    this.dy = e.dy * force
+    this.root.position.x = e.x
+    this.root.position.z = e.y
+    this.root.updateMatrixWorld(true)
+    for (const key of names) this.joint[key].fall.copy(this.joint[key].bone.quaternion)
+    const mask = blood > 0 ? breakMask(e, this.side) : 0
+    this.pulseJoint = !mask
+      ? undefined
+      : mask === arm(this.side)
+        ? this.side > 0
+          ? 'upper_arm_r'
+          : 'upper_arm_l'
+        : e.zone === 'leg'
+          ? this.side > 0
+            ? 'thigh_r'
+            : 'thigh_l'
+          : e.zone === 'core'
+            ? 'spine'
+            : 'neck'
+    if (mask) this.damage?.detach(mask, e.dx, e.dy, force * 0.68)
     this.id = -1
     return true
   }
-  draw(enemy: Enemy, yaw: number, dt: number) {
-    if (!this.mixer) return false
-    this.id = enemy.id
-    this.generation = enemy.generation
-    this.collapse = 0
-    const flash = enemy.flash / 0.105
-    const wind = enemy.telegraph > 0 ? 1 - enemy.telegraph / 0.78 : 0
-    const pounce = (enemy.chargeTime ?? 0) > 0 ? Math.sin(((enemy.chargeTime ?? 0) / 0.46) * Math.PI) : 0
-    const moving = enemy.telegraph <= 0 && !enemy.chargeTime
-    this.step += dt * (moving ? 11 : 5)
-    this.phase += dt
-    const stride = moving ? Math.sin(this.step) : 0
-    this.root.visible = true
-    this.root.position.set(enemy.x, enemy.z + Math.abs(stride) * 0.08 + pounce * 0.4, enemy.y)
-    this.root.rotation.set(0, yaw + (this.flipped ? -Math.PI / 2 : Math.PI / 2), flash * 0.12, 'YXZ')
-    this.root.scale.y = 1 - wind * 0.16
-    for (let i = 0; i < this.bones.length; i++) this.bones[i].quaternion.copy(this.rest[i])
-    this.mixer.update(dt)
-    for (let i = 0; i < 2; i++) {
-      const sign = i === 0 ? 1 : -1
-      this.bones[i].rotation.x += sign * stride * 0.46 + pounce * 0.42
-      this.bones[i + 2].rotation.x -= Math.max(0, sign * stride) * 0.52
-      this.bones[i + 4].rotation.x += -sign * stride * 0.34 + wind * 0.54 - pounce * 1.35
+  begin(
+    dt: number,
+    living: number,
+    blood: number,
+    trace: (x: number, z: number, y: number, kind: 'trail' | 'pulse' | 'smoke') => void,
+  ) {
+    this.root.visible = false
+    this.fragments.visible = false
+    if (!this.duration || !this.material) return
+    this.age += dt
+    const a = this.age
+    if (living > 16) this.duration = Math.min(this.duration, Math.max(a + 0.38, 1.9))
+    if (a >= this.duration) {
+      this.duration = 0
+      return
     }
-    const flinch = flash * Math.sin((1 - flash) * Math.PI)
-    this.bones[6].rotation.y += flinch * (enemy.knockX * Math.cos(yaw) - enemy.knockY * Math.sin(yaw)) * 0.18
-    this.bones[6].rotation.x += 0.3 * wind + 0.42 * pounce - 0.36 * flinch
-    this.bones[7].rotation.x += wind * 0.25 + pounce * 0.45 - flash * 0.38
-    this.bones[8].rotation.y += Math.sin(this.phase * 4) * 0.1
-    this.bones[9].rotation.x -= wind * 0.2
-    if (this.material) this.material.emissiveIntensity = 0.08 + flash * 0.8 + wind * 0.35
+    const crush = this.fall === 'crush',
+      shock = this.fall === 'shock',
+      blast = this.fall === 'blast'
+    const delay = this.fall === 'kneel' ? 0.38 : this.fall === 'freeze' ? 0.3 : shock ? 0.17 : 0
+    const f = smooth(a, delay, delay + (blast ? 0.35 : this.fall === 'wither' ? 0.79 : 0.51))
+    const fold = smooth(a, 0, 0.28)
+    const flight = blast ? Math.sin(f * Math.PI) * 0.55 : 0
+    const sliding = (1 - Math.exp(-a * 3.6)) / 3.6
+    this.root.visible = true
+    this.root.position.x += this.dx * dt * Math.exp(-a * 3.6)
+    this.root.position.z += this.dy * dt * Math.exp(-a * 3.6)
+    this.root.position.y =
+      this.initialY * (1 - f) + flight + f * (crush ? 0 : 0.23) - Math.max(0, a - this.duration + 0.4) * 3
+    this.root.rotation.set(
+      this.side * f * (this.fall === 'slice' ? 1.48 : 0.48),
+      this.initialTurn + this.side * sliding * (blast ? 6 : 2),
+      crush ? 0 : f * (this.fall === 'snap' ? 1.56 : this.fall === 'slice' ? -0.26 : -1.38),
+      'YXZ',
+    )
+    this.root.scale.y = crush ? 1 - 0.91 * smooth(a, 0, 0.16) : 1
+    for (const key of names) this.joint[key].bone.quaternion.copy(this.joint[key].fall)
+    this.rotate('spine', zAxis, (blast ? 0.46 : shock ? 0.25 : -0.67) * fold)
+    this.rotate('head', zAxis, (this.fall === 'snap' ? 0.98 : -0.5) * fold)
+    this.rotate('chest', yAxis, this.side * 0.42 * f)
+    this.rotate('thigh_l', zAxis, 0.78 * fold)
+    this.rotate('shin_l', zAxis, -1.05 * fold)
+    this.rotate('shin_r', zAxis, -0.65 * f)
+    this.rotate('upper_arm_l', xAxis, -0.54 * fold)
+    this.rotate('upper_arm_r', xAxis, 0.38 * f)
+    this.material.emissive.setHex(shock ? 0x8beeff : this.fall === 'freeze' ? 0x579dee : 0xee4e19)
+    this.material.emissiveIntensity = shock
+      ? 2 * (1 - smooth(a, 0.08, 0.22))
+      : this.fall === 'freeze'
+        ? 0.55 * (1 - f)
+        : 0.25 * (1 - fold)
+    this.material.color.setScalar(shock || this.fall === 'wither' ? 1 - 0.79 * fold : 1)
+    this.root.updateMatrixWorld(true)
+    this.fragments.visible = true
+    this.damage?.update(dt, blood > 0)
+    if (dt && a > this.lastTrail + 0.085 && a < 1.6) {
+      this.lastTrail = a
+      if (shock || this.fall === 'wither') trace(this.root.position.x, this.root.position.z, 0.44, 'smoke')
+      else if (blood && a < 0.92 && flight < 0.17) trace(this.root.position.x, this.root.position.z, 0.04, 'trail')
+    }
+    if (blood && this.pulseJoint && a > this.lastPulse + 0.19 && a < 1) {
+      this.lastPulse = a
+      this.joint[this.pulseJoint].bone.getWorldPosition(this.neck)
+      trace(this.neck.x, this.neck.z, Math.max(0.13, this.neck.y), 'pulse')
+    }
+  }
+  draw(e: Enemy, yaw: number, dt: number, blood: number) {
+    if (!this.mixer || !this.material) return false
+    const fresh = this.id !== e.id || this.generation !== e.generation
+    if (fresh) {
+      this.damage?.reset()
+      this.id = e.id
+      this.generation = e.generation
+      this.speed = this.woundTime = this.torn = this.duration = this.step = this.windLength = 0
+      this.yaw = yaw
+      this.material.color.setScalar(1)
+    }
+    this.windLength = e.telegraph > 0 ? Math.max(this.windLength, e.telegraph) : 0
+    const wind = this.windLength ? 1 - e.telegraph / this.windLength : 0
+    const load = e.telegraph > 0 ? 0.24 + 0.76 * smooth(wind, 0, 0.93) : 0
+    const jump = e.chargeTime ? Math.sin((Math.PI * e.chargeTime) / 0.46) : 0
+    const raking = !!(e.swiping || e.followThrough)
+    const sweep = e.followThrough ? 1 - smooth(claw.recovery - e.followThrough, 0.07, claw.recovery) : 0
+    const side = e.torn ? -e.torn : 1
+    const travel = fresh ? 0 : Math.hypot(e.x - this.root.position.x, e.y - this.root.position.z)
+    const pace =
+      !e.telegraph && !e.chargeTime && !e.followThrough ? Math.min(1, travel / Math.max(0.001, dt * 2.35)) : 0
+    this.speed = THREE.MathUtils.damp(this.speed, pace, 16, dt)
+    this.step += Math.min(travel, 0.23) * 4.2
+    this.phase += dt
+    const stride = Math.sin(this.step) * this.speed
+    const turn = yaw - this.yaw
+    this.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * (e.telegraph ? 24 : 13)))
+    this.woundTime = Math.max(0, this.woundTime - dt)
+    const kick = this.force * Math.sin(Math.PI * (this.woundTime / 0.24) ** 3)
+    const buckle = this.zone === 'leg' ? kick * 0.19 : 0
+    this.root.visible = true
+    this.root.position.set(e.x, e.z + Math.abs(stride) * 0.056 + jump * 0.48 - buckle, e.y)
+    this.root.rotation.set(0, this.yaw - Math.PI / 2, 0, 'YXZ')
+    this.root.scale.y = 1 - 0.12 * load - 0.045 * sweep
+    for (const key of names) this.joint[key].bone.quaternion.copy(this.joint[key].rest)
+    this.mixer.update(dt)
+    for (const key of names) this.joint[key].rest.copy(this.joint[key].bone.quaternion)
+    this.rotate('spine', zAxis, -0.14 * this.speed - 0.17 * load - 0.45 * jump + kick * 0.19)
+    this.rotate(
+      'chest',
+      yAxis,
+      0.16 * stride +
+        (raking ? side * (0.62 * load - 0.86 * sweep) : 0) +
+        this.side * kick * (this.zone === 'arm' ? 0.73 : 0.33),
+    )
+    this.rotate('head', zAxis, 0.18 * this.speed + 0.21 * load + kick * (this.zone === 'head' ? 0.66 : 0.17))
+    this.rotate('neck', yAxis, 0.1 * Math.sin(this.phase * 3) + this.side * kick * 0.2)
+    this.rotate('jaw', zAxis, -0.44 * (load + jump + sweep))
+    for (let i = 0; i < 2; i++) {
+      const sign = i === 0 ? -1 : 1
+      const leg = sign * stride * (e.limping && i === 0 ? 0.22 : 0.59)
+      const clawing = raking && sign === side
+      this.rotate(i ? 'thigh_r' : 'thigh_l', zAxis, leg + 0.27 * load + jump * sign * 0.48 + buckle)
+      this.rotate(i ? 'shin_r' : 'shin_l', zAxis, -Math.max(0, leg) * 0.75 - load * 0.36 - jump * 0.38 - buckle * 2)
+      this.rotate(
+        i ? 'upper_arm_r' : 'upper_arm_l',
+        xAxis,
+        sign * (0.69 - 0.34 * jump - (clawing ? 0.68 * load + 0.43 * sweep : 0)),
+      )
+      this.rotate(
+        i ? 'upper_arm_r' : 'upper_arm_l',
+        yAxis,
+        sign *
+          (0.39 -
+            0.34 * sign * stride +
+            0.88 * jump +
+            (clawing ? 1.32 * sweep - 0.83 * load : 0) +
+            (this.zone === 'arm' ? kick * 0.6 : 0)),
+      )
+      this.rotate(i ? 'forearm_r' : 'forearm_l', zAxis, 0.33 + 0.32 * load + 0.36 * jump)
+    }
+    this.material.emissive.setHex(e.statusTime > 0 && e.statusElement === 'electric' ? 0x6daaff : 0xff4924)
+    this.material.emissiveIntensity = 0.045 + kick * 0.65 + load * 0.32 + e.flash * 4
+    this.root.updateMatrixWorld(true)
+    if (e.torn && !this.torn && blood > 0) {
+      this.torn = e.torn
+      this.damage?.detach(arm(e.torn), -Math.sin(yaw), -Math.cos(yaw), 2.6)
+    }
+    this.fragments.visible = true
+    this.damage?.update(dt, blood > 0)
     return true
   }
   dispose() {
     this.disposed = true
     this.mixer?.stopAllAction()
+    this.damage?.dispose()
     this.body?.traverse((o) => {
       if (o instanceof THREE.SkinnedMesh) {
         o.skeleton.dispose()
@@ -160,6 +328,7 @@ export class SkinwalkerView {
         o.material.dispose()
       }
     })
+    this.fragments.clear()
     this.root.clear()
     this.body = undefined
   }

@@ -1216,7 +1216,8 @@ export class LivRig {
     const reverse = Math.max(0, -forward)
     const lateral = Math.abs(strafe)
     const braceStep = Math.min(1, reverse + 0.7 * lateral)
-    const bob = run * (0.092 * push * (1 - 0.42 * braceStep) - 0.094)
+    const sprint = smoothstep(move, 0.38, 0.94) * (1 - braceStep)
+    const bob = run * ((0.048 + sprint * 0.022) * push * (1 - 0.42 * braceStep) - 0.079)
     const transfer = run * cos(gait - 0.24)
     const side = params.facingRight ? 1 : -1
     const t = 1 - strike
@@ -1243,7 +1244,7 @@ export class LivRig {
     const lean =
       -heave * 0.43 -
       stop * 0.085 +
-      0.29 * run * forward +
+      (0.13 + 0.094 * sprint) * run * forward +
       0.16 * acceleration +
       dash * (0.31 + 0.2 * forward) +
       stroke * 0.43 -
@@ -1263,14 +1264,14 @@ export class LivRig {
       0.084 * stroke
 
     hips.position.set(
-      sway * 0.012 - transfer * 0.058 - 0.036 * bank + 0.031 * side * swing,
+      sway * 0.012 - transfer * (0.043 - 0.015 * sprint) - 0.036 * bank + 0.031 * side * swing,
       0.965 + bob - drop,
       -0.035 * guard - 0.037 * acceleration + 0.068 * thrust + 0.062 * driveCut - 0.025 * ready,
     )
     hips.rotation.set(
       0.018 + lean * 0.23,
-      -0.27 * stride * forward + strafe * run * 0.55 + hipTurn - 0.36 * turn,
-      0.105 * transfer - 0.027 * sway,
+      -0.18 * stride * forward + strafe * run * 0.55 + hipTurn - 0.36 * turn,
+      0.073 * transfer - 0.027 * sway,
       'YXZ',
     )
     const collapse=params.collapse??0
@@ -1292,7 +1293,7 @@ export class LivRig {
         0.5 * aimTurn -
         0.17 * catchForce -
         0.21 * loading +
-        (gun ? 0.29 + 0.065 * stride * forward : 0.31 * stride * forward) +
+        (gun ? 0.29 + 0.065 * stride * forward : (sword ? 0.105 : 0.204) * stride * forward) +
         0.13 * turn -
         0.18 * thrust +
         0.11 * strafe * run +
@@ -1331,27 +1332,31 @@ export class LivRig {
       const half = params.halfStance ?? PI / 2
       const phase = THREE.MathUtils.euclideanModulo(gait + (s > 0 ? PI : 0) + half, 2 * PI)
       const flight = clamp((phase - 2 * half) / (2 * PI - 2 * half), 0, 1)
-      const step = phase <= 2 * half ? 1 - phase / half : 2 * smoothstep(flight, 0, 1) - 1
-      const recovery = sin(PI * flight) ** 2 * run
+      // Cubic recovery matches the ground velocity at toe-off and at heel
+      // strike. The foot can travel past the hip before returning to plant.
+      const tangent = Math.min(2.1, (2 * PI - 2 * half) / half)
+      const step = phase <= 2 * half ? 1 - phase / half :
+        2 * smoothstep(flight, 0, 1) - 1 - tangent * flight * (1 - flight) * (1 - 2 * flight)
+      const recovery = sin(PI * (flight + 0.11 * sprint * sin(PI * flight))) ** 2 * run
       const toe = sin(PI * smoothstep(flight, 0, 0.73)) * run
       const heel = sin(PI * smoothstep(flight, 0.5, 1)) * run
       const roll = toe * (1 - 0.8 * braceStep) - heel * (0.14 + 0.38 * reverse)
       const outside = Math.max(0, strafe * s)
       const plant = (1 - run) * (0.086 - guard * 0.22)
       const sweep = (params.reach ?? 0.395 * run) * (1 - dash) * step
-      const reach = sweep - 0.105 * toe * (1 - reverse) + dash * s * 0.37
-      const across = s * (0.149 + 0.039 * guard + 0.04 * run * Math.abs(strafe))
+      const reach = sweep - 0.062 * toe * (1 - reverse) + dash * s * 0.37
+      const across = s * (0.149 - 0.052 * sprint * run + 0.039 * guard + 0.04 * run * Math.abs(strafe))
       foot.position.set(
         across + strafe * (sweep + s * 0.24 * dash) + s * 0.065 * outside * recovery,
         0.1 +
-          (0.118 + 0.12 * move) * recovery * (1 - 0.5 * braceStep) +
+          (0.095 + 0.148 * sprint) * recovery * (1 - 0.5 * braceStep) +
           0.077 * Math.abs(roll) +
           dash * (s < 0 ? 0.125 : 0.013),
         forward * reach + s * plant - 0.11 * s * Math.abs(strafe) * run + s * thrust * 0.135,
       )
       foot.rotation.set(
-        0.86 * roll - 0.16 * recovery * (1 - reverse) + (s < 0 ? 0.66 : 0) * dash,
-        0.105 * s + (0.24 + 0.5 * outside) * strafe * run - 0.31 * turn,
+        (0.55 + 0.37 * sprint) * roll - 0.16 * recovery * (1 - reverse) + (s < 0 ? 0.66 : 0) * dash,
+        (0.105 - 0.065 * sprint) * s + (0.24 + 0.5 * outside) * strafe * run - 0.31 * turn,
         0.16 * bank * recovery,
         'YXZ',
       )
@@ -1388,9 +1393,9 @@ export class LivRig {
       relative(left.position, right, -0.028, 0, -0.147)
       left.quaternion.copy(right.quaternion)
     } else if (sword) {
-      const carry = 0.1 * drive
+      const carry = 0.047 * drive
       const high = next === 3 ? -0.26 : next === 2 || next === 5 ? 0 : next === 4 ? 0.37 : 0.22
-      right.position.set(0.095, 1.097 + level + 0.04 * run, 0.466 - carry)
+      right.position.set(0.095 + 0.066 * run - 0.028 * transfer, 1.097 + 0.74 * level + 0.038 * run, 0.466 - carry - 0.045 * run)
       right.position.lerp(
         this.point.set(0.043 + 0.32 * sin(arc), 1.247 + level + 0.69 * heave, 0.386 + 0.252 * cos(arc)),
         swing,

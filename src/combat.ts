@@ -1,3 +1,4 @@
+import { claw, inClaw } from './hunt.ts'
 import { vessels, blessings, type Vessel } from './urns.ts'
 import { MAX_RANK, manualGrowth, pathsFor, sideLimit, sidePercent, type PathId } from './refinement.ts'
 import { lockStart, lockEnd, bonusDamage, shotImpulse } from './chamber.ts'
@@ -146,6 +147,10 @@ export interface Enemy {
   secondPhase?: boolean
   hunter?: boolean
   returnPounce?: boolean
+  swiping?: boolean
+  followThrough?: number
+  torn?: number
+  limping?: boolean
   shrike?: boolean
   swarm?: boolean
   grazed?: boolean
@@ -3013,6 +3018,9 @@ export class CombatSim {
       (this.route || this.endless) &&
       this.tick >= this.nextHunt &&
       !this.hunter?.active
+    enemy.swiping = false
+    enemy.followThrough = enemy.torn = 0
+    enemy.limping = false
     enemy.returnPounce = false
     if (enemy.hunter) {
       this.hunter = enemy
@@ -3100,6 +3108,10 @@ export class CombatSim {
       const distance = Math.hypot(dx, dy)
       const directionX = dx / Math.max(distance, 0.001)
       const directionY = dy / Math.max(distance, 0.001)
+      if (enemy.hunter && enemy.followThrough) {
+        enemy.followThrough = Math.max(0, enemy.followThrough - STEP)
+        continue
+      }
       if (enemy.kind === 'ram' && enemy.chargeTime) {
         const dt = Math.min(enemy.chargeTime, STEP)
         enemy.chargeTime -= dt
@@ -3135,6 +3147,24 @@ export class CombatSim {
       if (enemy.telegraph > 0) {
         enemy.telegraph = Math.max(0, enemy.telegraph - STEP)
         if (enemy.telegraph > 0) continue
+        if (enemy.hunter && enemy.swiping) {
+          const x = enemy.chargeX ?? 0,
+            y = enemy.chargeY ?? 1
+          enemy.swiping = false
+          enemy.followThrough = claw.recovery
+          enemy.attackTimer = 1.38
+          this.emit('attack', enemy.x, enemy.y, 1, 1, x, y, 'enemy', 'physical', 'core', 'ram', 'Rake')
+          if (inClaw(dx, dy, x, y)) {
+            const defended = this.facing(-x, -y)
+            if (defended && this.parryTimer > 0) {
+              this.parry(spec.damage)
+              enemy.knockX = -x * 11
+              enemy.knockY = -y * 11
+              enemy.followThrough = 0.76
+            } else this.hurt(enemy.torn ? 12 : spec.damage, defended, undefined, x, y)
+          }
+          continue
+        }
         if (enemy.kind === 'ram') {
           if (enemy.hunter)
             this.emit(
@@ -3226,8 +3256,10 @@ export class CombatSim {
         if (enemy.kind === 'ram') {
           enemy.chargeX = directionX
           enemy.chargeY = directionY
-          enemy.returnPounce = !!enemy.hunter
-          enemy.telegraph = enemy.hunter ? 0.78 : 0.65
+          enemy.swiping = !!enemy.hunter && distance <= claw.reach
+          if (distance < 0.001) enemy.chargeY = 1
+          enemy.returnPounce = !!enemy.hunter && !enemy.swiping && !enemy.torn && !enemy.limping
+          enemy.telegraph = enemy.swiping ? claw.windup : enemy.hunter ? 0.78 : 0.65
           continue
         }
         enemy.telegraph =
@@ -3237,7 +3269,7 @@ export class CombatSim {
       const stopDistance = ranged ? (enemy.kind === 'boss' ? 4.0 : 6.2) : reach * 0.77
       if (distance <= stopDistance) continue
       const slow = enemy.statusTime > 0 && enemy.statusElement === 'ice' ? 0.52 : 1
-      const limp = enemy.crippled ? 0.78 : 1
+      const limp = enemy.crippled || enemy.limping ? 0.78 : 1
       const speed =
         spec.move * (enemy.swarm ? 1.32 : 1) * slow * limp * (1 + (this.phase - 1) * 0.1 + (this.stage - 1) * 0.07)
       enemy.x += directionX * speed * STEP
@@ -3559,6 +3591,20 @@ export class CombatSim {
     }
     this.addScore(7 + Math.round(impact * 0.14), source)
     if (impact > 0 && !contact?.powerId && source !== 'pet' && weapon !== 'enemy') this.chargeShock(enemy, element)
+    if (
+      enemy.hunter &&
+      enemy.health > 0 &&
+      !contact?.powerId &&
+      enemy.health <= enemy.maxHealth * 0.55 &&
+      (weapon === 'katana' || weapon === 'shotgun' || weapon === 'machineGun' || weapon === 'rifle') &&
+      source !== 'level' &&
+      source !== 'pet' &&
+      source !== 'counter'
+    ) {
+      if (zone === 'leg') enemy.limping = true
+      if (zone === 'arm' && !enemy.torn) enemy.torn = eccentricity < 0 ? -1 : 1
+      if (enemy.torn || enemy.limping) enemy.returnPounce = false
+    }
     if (wingShot && enemy.health > 0) this.cripple(enemy, contact, dx, dy)
     if (enemy.health <= 0)
       this.kill(enemy, weapon, element, dx, dy, zone, contact?.powerId, source, eccentricity, impact)

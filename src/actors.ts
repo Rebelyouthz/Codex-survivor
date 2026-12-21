@@ -1,3 +1,4 @@
+import { claw } from './hunt.ts'
 import { redKnot } from './redKnot.ts'
 import { dive } from './shrike.ts'
 import { SkinwalkerView } from './skinwalker.ts'
@@ -811,7 +812,7 @@ export class Actors {
   private lastWeapon: WeaponId = 'katana'
 
   constructor(scene: THREE.Scene) {
-    this.root.add(this.hunter.root, this.hero.rig.root, this.companion.pet, this.heroShadow, this.reticle, this.guard, ...this.batches)
+    this.root.add(this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.companion.pet, this.heroShadow, this.reticle, this.guard, ...this.batches)
     this.root.add(this.light, this.trail.mesh)
     this.hero.rig.right.add(this.tools)
     this.tools.name = 'Liv · tools'
@@ -1437,7 +1438,7 @@ export class Actors {
             : (profile?.hue ?? GOLD)
           : elementTint[event.element]
     if (killed) {
-      if (!event.hunter || !this.hunter.down(event)) this.defeat(event, sim, living)
+      if (!event.hunter || !this.hunter.down(event, this.effects.blood)) this.defeat(event, sim, living)
       if (event.element === 'ice' || event.source === 'shatter') {
         this.poolFx('ring', event.x, event.y, 0.11, 0, 0, 0, 0.47, 1.66, WATER)
         this.burst(event, 11, WHITE, 4.4)
@@ -1492,9 +1493,10 @@ export class Actors {
           tint,
         )
       }
-      this.foes.hit(event)
+      const rigged = event.hunter && this.hunter.hit(event, this.effects.blood)
+      if (!rigged) this.foes.hit(event)
       const enemy = event.targetId === undefined ? undefined : sim.enemies[event.targetId]
-      if (enemy?.active && enemy.generation === event.targetGeneration && (ballistic || cut)) {
+      if (!rigged && enemy?.active && enemy.generation === event.targetGeneration && (ballistic || cut)) {
         const mark = this.marks[this.nextMark]
         this.nextMark = (this.nextMark + 1) % this.marks.length
         mark.enemy = enemy.id
@@ -1815,7 +1817,14 @@ export class Actors {
           this.burst(event, 55, GOLD, 9)
           break
         case 'attack': {
-          if (event.weapon === 'enemy') break
+          if (event.weapon === 'enemy') {
+            if (event.message === 'Rake') {
+              const angle = Math.atan2(event.dx, event.dy)
+              for (let i = 0; i < 3; i++)
+                this.poolFx('slash', event.x, event.y, 0.72 + i * 0.16, 0, 0, -0.5, 0.18, 2.08 - i * 0.11, RED, false, angle + (i - 1) * 0.11)
+            }
+            break
+          }
           this.rising = event.message === 'rising'
           this.stabbing = event.message === 'stab' || event.message === 'execution' ? 1 : 0
           this.flourish = event.message === 'spin' ? 1 : 0
@@ -1970,11 +1979,12 @@ export class Actors {
     const bearing = Math.hypot(this.drift.x, this.drift.y)
     const strafe = (cos * this.drift.x - sin * this.drift.y) / Math.max(0.055, bearing)
     const forward = (sin * this.drift.x + cos * this.drift.y) / Math.max(0.055, bearing)
-    const cadence = Math.min(18, 5 + 8.6 * Math.sqrt(speed) + 1.65 * Math.abs(strafe))
+    const jog = THREE.MathUtils.smoothstep(speed, 0.34, 0.89)
+    const cadence = Math.min(17.6, 4.55 + 7.7 * Math.sqrt(speed) + 1.05 * jog + 1.45 * Math.abs(strafe))
     // At sprint speed each foot spends less than half the cycle on the ground.
     // The leg sweeps backwards at the same speed as the actor travels.
-    const reach = 0.41 - 0.115 * Math.abs(strafe) - 0.085 * Math.max(0, -forward)
-    const halfStance = THREE.MathUtils.clamp((reach * cadence) / Math.max(0.01, speed * 5.6), 0.54, Math.PI / 2)
+    const reach = 0.335 + 0.082 * jog - 0.115 * Math.abs(strafe) - 0.085 * Math.max(0, -forward)
+    const halfStance = THREE.MathUtils.clamp((reach * cadence) / Math.max(0.01, speed * 5.6), 0.54, 1.88 - jog * 0.34)
     const step = Math.floor((this.gait + halfStance) / Math.PI)
     this.gait += dt * cadence * Math.min(1, speed * 8) * (1 - this.dash)
     const phase = Math.floor((this.gait + halfStance) / Math.PI)
@@ -2214,6 +2224,15 @@ export class Actors {
     this.guard.position.set(player.x, 0.093, player.y)
   }
 
+  private readonly hunterTrace = (x: number, y: number, z: number, kind: 'trail' | 'pulse' | 'smoke') => {
+    if (kind === 'smoke') this.poolFx('smoke', x, y, z, 0.12, 0, 0.87, 0.66, 0.31, SMOKE)
+    else if (kind === 'trail') this.poolFx('stain', x, y, z, 0, 0, 0, 9, 0.38 * this.effects.blood, FLESH, true)
+    else for (let n = 0; n < 5; n++) {
+      const t = Math.random() * TAU
+      this.poolFx('spark', x, y, z, Math.cos(t), Math.sin(t), 2 + Math.random() * 2.8, 1.5, 0.076 * Math.sqrt(this.effects.blood), FLESH, true)
+    }
+  }
+
   private readonly view = new THREE.Frustum()
   private readonly viewMatrix = new THREE.Matrix4()
   private readonly bounds = new THREE.Sphere(new THREE.Vector3(), 3.2)
@@ -2228,7 +2247,7 @@ export class Actors {
     for (const mesh of this.batches) mesh.count = 0
     this.animateHero(sim, dt)
     if ((sim.route || sim.endless) && sim.tick > 15 * 60) this.hunter.prepare()
-    this.hunter.begin(dt, sim.enemyCount)
+    this.hunter.begin(dt, sim.enemyCount, this.effects.blood, this.hunterTrace)
     const sample = dt > 0 && this.trailTick !== sim.tick
     if (sample) this.trailTick = sim.tick
 
@@ -2240,14 +2259,14 @@ export class Actors {
       const charging = (ram || aerial) && (enemy.chargeTime ?? 0) > 0
       const size = foeSize(enemy)
       const heading =
-        (ram || aerial) && (charging || enemy.telegraph > 0) && (enemy.chargeX || enemy.chargeY)
+        (ram || aerial) && (charging || enemy.followThrough || enemy.telegraph > 0) && (enemy.chargeX || enemy.chargeY)
           ? Math.atan2(enemy.chargeX ?? 0, enemy.chargeY ?? 0)
           : Math.atan2(sim.player.x - enemy.x, sim.player.y - enemy.y)
       if (cull && !charging && !enemy.telegraph && !enemy.hunter && size < 2) {
         this.bounds.center.set(enemy.x, enemy.z + 1, enemy.y)
         if (!this.view.intersectsSphere(this.bounds)) continue
       }
-      if (!enemy.hunter || !this.hunter.draw(enemy, heading, dt)) this.foes.live(enemy, heading, sim.elapsed, dt)
+      if (!enemy.hunter || !this.hunter.draw(enemy, heading, dt, this.effects.blood)) this.foes.live(enemy, heading, sim.elapsed, dt)
       if (enemy.statusTime > 0 && enemy.statusElement === 'electric') this.arcs(enemy, size, sim.tick)
       this.draw(this.shadows, enemy.x, enemy.y, 0.016, size * 0.64, 1, size * (ram ? 0.91 : 0.57), heading)
       if (aerial && charging && sample && sim.tick % 2 === 0) {
@@ -2269,7 +2288,17 @@ export class Actors {
             this.drawLine(a + x * f, b + y * f, 0.09, enemy.x + x * (f + 0.6), enemy.y + y * (f + 0.6), 0.09, 0.11, WHITE)
           }
         }
-        if (ram) {
+        if (enemy.swiping) {
+          let px = enemy.x, py = enemy.y
+          for (let j = 0; j <= 12; j++) {
+            const a = heading + claw.halfAngle * (j / 6 - 1)
+            const x = enemy.x + Math.sin(a) * claw.reach, y = enemy.y + Math.cos(a) * claw.reach
+            this.drawLine(px, py, 0.085, x, y, 0.085, j === 0 ? 0.05 : 0.093, RED)
+            px = x
+            py = y
+          }
+          this.drawLine(px, py, 0.085, enemy.x, enemy.y, 0.085, 0.05, RED)
+        } else if (ram) {
           // Both edges stay locked to the committed path even as Liv dodges.
           const x = Math.sin(heading),
             y = Math.cos(heading)

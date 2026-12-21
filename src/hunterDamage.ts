@@ -1,0 +1,228 @@
+import * as T from 'three'
+import type { CombatEvent } from './combat.ts'
+
+// A mask per triangle in the original GLB. The two flight buffers are reused:
+// one for a mid-fight injury and one for the final blow. No new rigs or textures.
+const HEAD = 1,
+  LEFT = 2,
+  RIGHT = 4,
+  LEG_L = 8,
+  LEG_R = 16,
+  TORSO = 32
+export const arm = (side: number) => (side < 0 ? LEFT : RIGHT)
+export function breakMask(e: CombatEvent, side: number) {
+  if (e.powerId || e.source === 'level' || e.source === 'pet' || e.source === 'counter' || e.element === 'electric')
+    return 0
+  const blade = e.weapon === 'katana' || e.weapon === 'sun'
+  const heavy = e.weapon === 'machineGun' || e.weapon === 'shotgun' || e.weapon === 'rocket'
+  if (!blade && !heavy) return 0
+  if (e.zone === 'head' || e.source === 'execution') return HEAD
+  if (e.zone === 'arm') return arm(side)
+  if (e.zone === 'leg') return side < 0 ? LEG_L : LEG_R
+  if (e.weapon === 'rocket' || e.source === 'launch' || e.source === 'air') return TORSO
+  return blade ? 0 : arm(side)
+}
+function tag(name: string) {
+  if (/head|nose|hair|jaw|tongue|muzzle/.test(name)) return HEAD | TORSO
+  if (/clavicle|arm|hand|claw/.test(name)) return arm(name.endsWith('_l') ? -1 : 1) | TORSO
+  if (/shin|foot|thigh/.test(name)) return name.endsWith('_l') ? LEG_L : LEG_R
+  if (/spine2|chest|neck/.test(name)) return TORSO
+  return 0
+}
+const dark = new T.Color(0x230914),
+  rim = new T.Color(0x9d1c28)
+export class HunterDamage {
+  readonly root = new T.Group()
+  private mesh: T.SkinnedMesh
+  private source: Uint16Array
+  private live: T.BufferAttribute
+  private mask: Uint8Array
+  private gone = 0
+  private next = 0
+  private scratch = new T.Vector3()
+  private center = new T.Vector3()
+  private obj = new T.Object3D()
+  private pieces: { mesh: T.Mesh; speed: T.Vector3; spin: T.Vector3; floor: number; age: number }[] = []
+  private wounds = new T.InstancedMesh(new T.SphereGeometry(1, 7, 5), new T.MeshBasicMaterial(), 24)
+  private scars = Array.from({ length: 12 }, () => ({ vertex: -1, tag: 0, radius: 0, angle: 0, cut: false }))
+  private cursor = 0
+  constructor(mesh: T.SkinnedMesh) {
+    this.mesh = mesh
+    const g = mesh.geometry
+    const index = g.index!
+    this.source = Uint16Array.from(index.array)
+    this.mask = new Uint8Array(index.count / 3)
+    const boneTags = mesh.skeleton.bones.map((b) => tag(b.name))
+    const { skinIndex: joints, skinWeight: weights, position } = g.attributes
+    for (let i = 0; i < index.count; i += 3) {
+      let best = -1
+      for (let j = 0; j < 3; j++) {
+        const vertex = this.source[i + j]
+        for (let k = 0; k < 4; k++) {
+          const w = weights.getComponent(vertex, k)
+          if (w > best) {
+            best = w
+            this.mask[i / 3] = boneTags[joints.getComponent(vertex, k)]
+          }
+        }
+      }
+    }
+    this.live = index.setUsage(T.DynamicDrawUsage)
+    this.wounds.frustumCulled = false
+    this.wounds.count = 0
+    this.root.add(this.wounds)
+    for (let i = 0; i < 2; i++) {
+      const geo = new T.BufferGeometry()
+      geo.setIndex(new T.BufferAttribute(new Uint16Array(index.count), 1).setUsage(T.DynamicDrawUsage))
+      geo.setAttribute(
+        'position',
+        new T.BufferAttribute(new Float32Array(position.count * 3), 3).setUsage(T.DynamicDrawUsage),
+      )
+      geo.setAttribute('uv', g.attributes.uv)
+      const part = new T.Mesh(geo, mesh.material)
+      part.frustumCulled = false
+      part.visible = false
+      part.castShadow = true
+      this.pieces.push({ mesh: part, speed: new T.Vector3(), spin: new T.Vector3(), floor: 0, age: 0 })
+      this.root.add(part)
+    }
+  }
+  reset() {
+    if (this.gone) {
+      this.live.set(this.source)
+      this.live.needsUpdate = true
+      this.mesh.geometry.setDrawRange(0, this.source.length)
+    }
+    this.gone = this.next = this.cursor = this.wounds.count = 0
+    for (const s of this.scars) s.vertex = -1
+    for (const part of this.pieces) part.mesh.visible = false
+  }
+  private vertex(id: number) {
+    return this.mesh.getVertexPosition(id, this.scratch).applyMatrix4(this.mesh.matrixWorld)
+  }
+  // Pin each mark to a sampled skinned vertex instead of a generic ram hitbox.
+  mark(e: CombatEvent, exit = false) {
+    const x = exit ? e.exitX! : e.x,
+      z = exit ? e.exitY! : e.y
+    const area = e.zone === 'head' ? HEAD : e.zone === 'arm' ? LEFT | RIGHT : e.zone === 'leg' ? LEG_L | LEG_R : 0
+    const scar = this.scars[this.cursor++ % this.scars.length]
+    let best = Infinity
+    scar.vertex = -1
+    for (let i = (this.cursor % 13) * 3; i < this.source.length; i += 3 * 43) {
+      const region = this.mask[i / 3]
+      if (region & this.gone || (area ? !(region & area) : region !== 0 && region !== TORSO)) continue
+      const p = this.vertex(this.source[i])
+      const cost = (p.x - x) ** 2 + (p.y - e.z) ** 2 + (p.z - z) ** 2
+      if (cost < best) {
+        best = cost
+        scar.vertex = this.source[i]
+        scar.tag = region
+      }
+    }
+    scar.radius =
+      (e.weapon === 'machineGun' ? 0.077 : e.weapon === 'smg' ? 0.04 : e.weapon === 'shotgun' ? 0.065 : 0.052) *
+      (exit ? 1.26 : 1)
+    scar.cut = e.weapon === 'katana' || e.weapon === 'sun'
+    scar.angle = Math.atan2(e.dx, e.dy)
+  }
+  detach(mask: number, dx: number, dz: number, force: number) {
+    if (!mask || mask & this.gone || this.next >= 2) return
+    const piece = this.pieces[this.next]
+    const geo = piece.mesh.geometry,
+      pos = geo.attributes.position,
+      index = geo.index!
+    const all = this.source
+    let moving = 0,
+      standing = 0
+    const ctr = this.center.set(0, 0, 0)
+    for (let i = 0; i < all.length; i += 3) {
+      const region = this.mask[i / 3]
+      if (region & this.gone) continue
+      if (region & mask) {
+        for (let j = 0; j < 3; j++) {
+          const id = all[i + j],
+            v = this.vertex(id)
+          pos.setXYZ(id, v.x, v.y, v.z)
+          ctr.add(v)
+          index.setX(moving++, id)
+        }
+      } else for (let j = 0; j < 3; j++) this.live.setX(standing++, all[i + j])
+    }
+    if (!moving) return
+    this.gone |= mask
+    this.next++
+    this.live.needsUpdate = true
+    this.mesh.geometry.setDrawRange(0, standing)
+    ctr.divideScalar(moving)
+    for (let i = 0; i < pos.count; i++) pos.setXYZ(i, pos.getX(i) - ctr.x, pos.getY(i) - ctr.y, pos.getZ(i) - ctr.z)
+    pos.needsUpdate = true
+    index.needsUpdate = true
+    // computeVertexNormals visits the full index even for a shorter draw range.
+    index.array.fill(0, moving)
+    geo.setDrawRange(0, moving)
+    geo.computeVertexNormals()
+    const sign = mask === LEFT || mask === LEG_L ? -1 : 1
+    piece.mesh.position.copy(ctr)
+    piece.mesh.rotation.set(0, 0, 0)
+    piece.speed.set(dx * force + dz * sign * 1.6, mask === TORSO ? 1.8 : 3.3, dz * force - dx * sign * 1.6)
+    piece.spin.set(sign * 5, 3.8, sign * 7)
+    piece.floor = mask === HEAD ? 0.21 : mask === TORSO ? 0.37 : 0.13
+    piece.age = 0
+    piece.mesh.visible = true
+  }
+  update(dt: number, visible: boolean) {
+    this.root.visible = visible
+    if (!visible) return
+    const obj = this.obj,
+      marks = this.wounds
+    marks.count = 0
+    for (const s of this.scars) {
+      if (s.vertex < 0 || s.tag & this.gone) continue
+      obj.position.copy(this.vertex(s.vertex))
+      obj.rotation.set(0, s.angle, s.cut ? 0.42 : 0, 'YXZ')
+      obj.scale.set(s.cut ? 0.25 : s.radius, s.cut ? 0.035 : s.radius, s.radius)
+      for (let n = 0; n < 2; n++) {
+        obj.updateMatrix()
+        marks.setMatrixAt(marks.count, obj.matrix)
+        marks.setColorAt(marks.count++, n ? dark : rim)
+        obj.scale.x *= 0.69
+        obj.scale.y *= 0.66
+        obj.scale.z *= 1.13
+      }
+    }
+    if (marks.count) {
+      marks.instanceMatrix.needsUpdate = true
+      marks.instanceColor!.needsUpdate = true
+    }
+    for (const p of this.pieces) {
+      if (!p.mesh.visible) continue
+      p.age += dt
+      if (p.age > 5.5) {
+        p.mesh.visible = false
+        continue
+      }
+      const v = p.speed,
+        r = p.mesh.rotation,
+        at = p.mesh.position
+      v.y -= 16 * dt
+      at.addScaledVector(v, dt)
+      if (at.y < p.floor) {
+        at.y = p.floor
+        v.y = v.y < -1.6 ? -v.y * 0.29 : 0
+        v.multiplyScalar(Math.exp(-6 * dt))
+        p.spin.multiplyScalar(Math.exp(-7 * dt))
+      }
+      r.x += p.spin.x * dt
+      r.y += p.spin.y * dt
+      r.z += p.spin.z * dt
+      if (p.age > 5) at.y = p.floor - (p.age - 5) * 2
+    }
+  }
+  dispose() {
+    this.wounds.geometry.dispose()
+    ;(this.wounds.material as T.Material).dispose()
+    this.wounds.dispose()
+    for (const p of this.pieces) p.mesh.geometry.dispose()
+    this.root.clear()
+  }
+}

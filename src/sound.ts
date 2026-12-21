@@ -128,7 +128,7 @@ export class GameSound {
         continue
       }
       if (event.message === 'Skinwalker') this.assets?.effect('skinwalker_shriek_01', 0.5)
-      if (event.message === 'Claw') this.assets?.effect('skinwalker_claw_01', 0.6)
+      if (event.message === 'Claw' || event.message === 'Rake') this.assets?.effect('skinwalker_claw_01', 0.6)
       if (event.hunter && event.type === 'kill') this.assets?.effect('skinwalker_death_01', 0.56)
       if (event.type === 'rune') {
         this.rune(event.dx, event.power)

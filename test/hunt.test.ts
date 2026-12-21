@@ -7,7 +7,7 @@ function hunt() {
     route: true,
     expedition: true,
     profileLevel: 4,
-    skills: ['execution'],
+    skills: ['execution', 'block'],
     autoPowers: { aura: 0, meteor: 0 },
     maxHealth: 500,
   })
@@ -43,4 +43,82 @@ test('missing a hunter rush generates one committed return telegraph, not an inf
   assert.ok(e.chargeTime)
   for (let i = 0; i < 28; i++) s.step(aim)
   assert.equal(e.telegraph, 0)
+})
+
+test('the close swipe stays committed, can miss, and has a parry window', () => {
+  for (const mode of ['stand', 'sidestep', 'parry']) {
+    const { s, e } = hunt()
+    Object.assign(e, { x: 1.75, y: 0, attackTimer: 0 })
+    s.step(aim)
+    assert.ok(e.swiping && !e.returnPounce)
+    if (mode === 'sidestep') s.player.x = 3.45
+    const start = s.player.health
+    for (let i = 0; i < 36 && e.swiping; i++) s.step({ ...aim, block: mode === 'parry' && e.telegraph <= 0.06 })
+    assert.ok(!e.swiping && e.followThrough && !e.chargeTime)
+    assert.equal(s.player.health < start, mode === 'stand')
+    if (mode === 'parry') assert.ok(e.knockX > 0)
+  }
+})
+
+test('limb trauma stops a return pounce and clears on slot reuse', () => {
+  for (const zone of ['leg', 'arm'] as const) {
+    const { s, e } = hunt()
+    e.returnPounce = true
+    s['hit'](e, e.health * 0.51, 'katana', 'physical', 1, 0, zone, 'katana')
+    assert.ok(e.health > 0 && !e.returnPounce)
+    assert.equal(!!e.torn, zone === 'arm')
+    assert.equal(e.limping, zone === 'leg')
+    s['hit'](e, 999, 'katana', 'physical', 1, 0, 'core', 'katana')
+    s['spawnEnemy']('grunt', 2)
+    assert.ok(e.active && !e.limping && !e.torn && !e.swiping)
+  }
+})
+
+import { readFileSync } from 'node:fs'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { SkinwalkerView } from '../src/skinwalker.ts'
+test('the shipped hunter rig sheds two distinct pieces, resets and respects blood settings', async (t) => {
+  const globals = globalThis as Record<string, unknown>
+  for (const [k, v] of Object.entries({ self: globalThis, createImageBitmap: async () => ({}) })) {
+    if (k in globals) continue
+    globals[k] = v
+    t.after(() => {
+      delete globals[k]
+    })
+  }
+  const data = readFileSync('public/media/skinwalker.glb')
+  const { scene, animations } = await new GLTFLoader().parseAsync(new Uint8Array(data).buffer, '')
+  const view = new SkinwalkerView()
+  t.after(() => view.dispose())
+  view.bind(scene, animations[0])
+  const damage = view['damage']!
+  const g = damage['mesh'].geometry
+  const count = g.index!.count
+  for (const blood of [1, 0]) {
+    const { s, e } = hunt()
+    view.draw(e, 0, 0.016, blood)
+    s['hit'](e, e.health * 0.51, 'shotgun', 'physical', 1, 0, 'arm', 'shotgun')
+    assert.ok(
+      view.hit(
+        s.events.find((v) => v.type === 'hit')!,
+        blood,
+      ),
+    )
+    view.draw(e, 0, 0.016, blood)
+    const remaining = g.drawRange.count
+    assert.equal(remaining < count, !!blood)
+    s['hit'](e, 999, 'katana', 'physical', 1, 0, 'head', 'katana')
+    assert.ok(
+      view.down(
+        s.events.find((v) => v.type === 'kill')!,
+        blood,
+      ),
+    )
+    view.begin(0.2, 0, blood, () => {})
+    assert.equal(g.drawRange.count < remaining, !!blood)
+    assert.equal(damage['next'], 2 * blood)
+    view.clear()
+    assert.equal(g.drawRange.count, count)
+    assert.equal(damage['next'], 0)
+  }
 })
