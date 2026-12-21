@@ -592,6 +592,18 @@ export function planDemise(e: CombatEvent, species: Species, seed: number, dista
             up: 1.1,
           }),
         () => plan('lanced', { forward: 8.2, up: 1.4, char: 0.35, finish: 'seared', tumble: 2 }),
+        // The beam sweeps: both arms and the head part before the body folds.
+        () =>
+          plan('beam sweep', {
+            cuts: [cut(arm, upperArm, 0.08), cut(LIMB.head, neck, 0.13), cut(otherArm, upperArm, 0.18)],
+            finish: 'seared',
+            stand: 0.3,
+            char: 0.2,
+            forward: 0.9,
+            up: 0.2,
+          }),
+        () =>
+          plan('burned through', { clip: 'dieBack', hold: 0.6, char: 0.55, finish: 'seared', forward: 2.2, up: 0.4 }),
         () => plan('hollowed', { burst: 0.5, char: 0.6, finish: 'seared', forward: 5, up: 2 }),
       )()
     case 'pistol':

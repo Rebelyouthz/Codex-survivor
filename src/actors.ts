@@ -1254,7 +1254,18 @@ export class Actors {
         : 1
     body.pose = fallStyle(event, blood, seed)
     const collapse = body.pose === 'kneel' || body.pose === 'wither' || body.pose === 'crush'
-    const travel = collapse ? 0.94 : body.pose === 'freeze' ? 1.15 : style.velocity * close
+    // Bodies that keep their feet for a beat only stagger; one that is thrown really flies.
+    const travel = collapse
+      ? 0.94
+      : body.pose === 'freeze'
+        ? 1.15
+        : body.pose === 'topple' || body.pose === 'flail'
+          ? Math.sign(style.velocity) * 1.05
+          : body.pose === 'riddle' || body.pose === 'corkscrew'
+            ? THREE.MathUtils.clamp(style.velocity * close * 0.5, -1.9, 1.9)
+            : body.pose === 'flip'
+              ? Math.sign(style.velocity) * Math.max(4.2, Math.abs(style.velocity) * close)
+              : style.velocity * close
     body.lift = (event.source === 'launch' ? 5.2 : style.lift) * Math.sqrt(mass) * close
     const lever = event.eccentricity ?? 0
     const torque = Math.abs(lever) > 0.04 ? lever * 1.8 : (seed % 2 ? 1 : -1) * (0.84 + 0.09 * (seed % 5))
@@ -2834,12 +2845,42 @@ export class Actors {
         else
           this.poolFx('spark', body.x, body.y, neck, Math.cos(a) * 0.5, Math.sin(a) * 0.5, 2.4, 0.4, 0.05, innerLight(ENEMY_KINDS[body.kind]!, this.inner))
       }
+      if (body.pose === 'riddle' && age < 0.42 && this.tickBudget > 0 && Math.floor(age * 15) > Math.floor((age - dt) * 15)) {
+        // One more round goes through with every jerk.
+        this.tickBudget--
+        const spread = (Math.random() - 0.5) * 2.4
+        const tone = body.blood ? FLESH : innerLight(ENEMY_KINDS[body.kind]!, this.inner)
+        const heading = body.heading
+        const amount = this.effects.blood > 0 ? 4 : 2
+        for (let i = 0; i < amount; i++)
+          this.poolFx(
+            'spark',
+            body.x,
+            body.y,
+            size * (0.7 + Math.random() * 0.7),
+            Math.sin(heading) * (2.4 + i) + Math.cos(heading) * spread,
+            Math.cos(heading) * (2.4 + i) - Math.sin(heading) * spread,
+            1 + Math.random() * 2,
+            0.7,
+            0.05 + 0.03 * Math.random(),
+            tone,
+            body.blood && this.effects.blood > 0,
+          )
+      }
+      if (body.pose === 'flail' && age < 1.5 && this.tickBudget > 0 && Math.floor(age * 22) > Math.floor((age - dt) * 22)) {
+        this.tickBudget--
+        const a = Math.random() * TAU
+        const high = size * (1.2 - Math.min(0.9, Math.max(0, age - 0.75) * 1.6)) * (0.35 + Math.random() * 0.8)
+        this.poolFx('spark', body.x + Math.cos(a) * size * 0.24, body.y + Math.sin(a) * size * 0.24, high, Math.cos(a) * 0.4, Math.sin(a) * 0.4, 1.9, 0.42, 0.11 * size, METEOR)
+        if (Math.floor(age * 22) % 3 === 0)
+          this.poolFx('smoke', body.x, body.y, high + 0.3, 0.1, 0.05, 1.5, 0.7, 0.36 * size, SMOKE)
+      }
       if (body.pose === 'shock' && age < 1.5 && Math.floor(age * 7) > Math.floor((age - dt) * 7)) {
         this.poolFx('smoke', body.x, body.y, 0.28 + size * Math.max(0, 0.6 - age), 0.19, 0.06, 0.95, 0.53, 0.39 * size, SMOKE)
       }
       if (age >= landed && age - dt < landed) {
         const frozen = body.pose === 'freeze',
-          hot = body.pose === 'burn'
+          hot = body.pose === 'burn' || body.pose === 'flail'
         const tint = frozen ? WATER : hot ? METEOR : STONE
         this.poolFx('smoke', body.x, body.y, 0.14, 0, 0, 0.73, 0.37, 0.45 * size, tint)
         if (frozen || hot || body.pose === 'shock') {
