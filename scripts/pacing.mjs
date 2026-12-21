@@ -82,6 +82,7 @@ const suit = (kinds) =>
 profiles.peak.maxHealth = 336
 profiles.peak.outfit = suit(['mantle', 'trousers', 'boots', 'amulet', 'rings', 'earrings'])
 profiles.bastion = { ...profiles.peak, outfit: suit(['armor', 'greaves', 'sabatons', 'seal', 'bands', 'studs']) }
+profiles.rewired = { ...profiles.bastion, programs: Object.keys(profiles.peak.implants) }
 function play(seed, stage, profile, pilot) {
   const s = new CombatSim({ seed, stage, route: true, expedition: true, ...profile })
   const step = pilotStep(s, seed, pilot, profile)

@@ -1,4 +1,6 @@
 import {
+  consignment,
+  shipment,
   phases,
   lesson,
   lessons,
@@ -10,7 +12,18 @@ import {
   tuneGate,
 } from './workshop.ts'
 import { runSpeed } from './handling.ts'
-import { cyberStats, linked, links, maxRank, readout, serial, signal, surgery, type CircuitRanks } from './clinic.ts'
+import {
+  firmware,
+  cyberStats,
+  linked,
+  links,
+  maxRank,
+  readout,
+  serial,
+  signal,
+  surgery,
+  type CircuitRanks,
+} from './clinic.ts'
 import {
   artifactGate,
   artifacts,
@@ -22,17 +35,7 @@ import {
   supplyRoute,
   utcDay,
 } from './coffer.ts'
-import {
-  bonuses,
-  gearGuide,
-  isWearSlot,
-  outfit,
-  outfitStats,
-  setNotes,
-  stitches,
-  type Outfit,
-  type WearSlot,
-} from './outfit.ts'
+import { bonuses, gearGuide, isWearSlot, outfit, outfitStats, setNotes, stitches, type Outfit } from './outfit.ts'
 import { GEAR, weapons, weaponBonuses } from './equipment.ts'
 import { BONDS, FIELD_CARDS, VAULT, WEAPON_SPECS } from './combat.ts'
 import { letters, nextLetter } from './letters.ts'
@@ -60,9 +63,16 @@ import type { AmmoId } from './combat.ts'
 
 const TAB_LABELS = {
   build: 'Unlocks',
-  arsenal: 'Equipment',
+  arsenal: 'Equip',
+  guns: 'Weapons',
+  mods: 'Mods',
+  improve: 'Upgrade & Merge',
+  market: 'Materials',
+  supply: 'Gear',
+  surgery: 'Ripperdoc',
+  skills: 'Skill Tree',
   forge: 'Recipes',
-  character: 'Liv',
+  character: 'Attributes',
   pets: 'Companions',
   coffer: 'Coffer',
   vault: 'Card Vault',
@@ -129,6 +139,13 @@ type EquipmentSlot = keyof typeof EQUIPMENT_LABELS
 const TAB_ART: Record<Tab, string> = {
   build: 'home',
   arsenal: 'bag',
+  guns: 'pistol',
+  mods: 'optic',
+  improve: 'edge',
+  market: 'weave',
+  supply: 'armor',
+  surgery: 'core',
+  skills: 'skill',
   forge: 'forge',
   character: 'attribute',
   pets: 'mossling',
@@ -301,14 +318,15 @@ function choice(key: string, label: string, selected: boolean | undefined, activ
 
 type StatRow = { label: string; value: string; delta: string; change: number }
 
-/** The stats that differ between two builds of a weapon, as coloured chips. */
-function partEffect(items: readonly InventoryItem[], before: InventoryItem, after: InventoryItem) {
-  return weaponStats(items, after, before)
-    .filter((row) => row.change)
-    .map((row) => '<b class="' + (row.change > 0 ? 'gain' : 'loss') + '">' + row.label + ' ' + row.delta + '</b>')
-    .join(' · ')
+export function rankItems(items: readonly InventoryItem[]) {
+  return [...items].sort(
+    (a, b) =>
+      RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity) ||
+      b.tier - a.tier ||
+      b.level - a.level ||
+      a.kind.localeCompare(b.kind),
+  )
 }
-
 /**
  * The weapon's numbers with its fitted parts and rune, each beside what the
  * parts changed compared with the bare weapon: more is a gain, less a loss.
@@ -345,7 +363,7 @@ export function weaponStats(
     rows.push(row('Accuracy', 100 / now.precision, 100 / bare.precision, (v) => number(v, 0) + '%', true))
   } else {
     const guard = item.mods.guard ? GEAR.guard : 0
-    rows.push(row('Armor', guard, 0, (v) => (v ? '+' + v + ' HP' : '–')))
+    rows.push(row('Armor', guard, baseline.mods.guard ? GEAR.guard : 0, (v) => (v ? '+' + v + ' HP' : '–')))
   }
   return rows
 }
@@ -389,15 +407,31 @@ export class HideoutPanel {
     if (!this.progression.buildInfo(station).completed) return
     const first = this.progression.visitStation(station)
     this.station = station
+    this.focusSlot = this.socket = this.modTarget = ''
+    this.original = false
     this.selectedItem = ''
     this.inventoryPage = 0
-    this.category = 'weapons'
-    this.select(this.tabs()[0], first ? BUILDING_DESCRIPTION[station] : '')
+    this.original = false
+    this.category = station === 'forge' && !this.progression.state.workshop.calibrated ? 'parts' : 'weapons'
+    const lesson =
+      station === 'stash' &&
+      this.progression.buildInfo('forge').completed &&
+      !this.progression.state.workshop.calibrated &&
+      this.progression.state.inventory.items.some((i) => i.kind === 'wrap')
+    if (lesson) {
+      this.activeTab = 'mods'
+      this.socket = 'wrap'
+      this.modTarget = this.progression.state.inventory.items.find((i) => i.kind === 'katana')?.id ?? ''
+    }
+    this.select(
+      station === 'home' ? 'character' : lesson ? 'mods' : this.tabs()[0],
+      first ? BUILDING_DESCRIPTION[station] : '',
+    )
   }
 
   /**
    * Each house keeps its own work: the fire holds the camp plan and the journal,
-   * Liv's training lives in the cabin, gear in the storage barn and the forge.
+   * Liv trains in the cabin. The forge makes gear and the armory fits it.
    * The fire mirrors the Weave once Liv's cabin stands.
    */
   private tabs(): Tab[] {
@@ -405,11 +439,11 @@ export class HideoutPanel {
       hearth: ['journal', 'build', 'coffer'],
       questboard: ['vault', 'circuits', 'coffer'],
       observatory: ['etch'],
-      home: ['character'],
+      home: ['skills', 'character'],
       hatchery: ['pets'],
-      forge: ['forge', 'arsenal'],
-      shop: ['arsenal'],
-      stash: ['arsenal'],
+      forge: ['forge', 'improve'],
+      shop: ['market', 'supply', 'surgery'],
+      stash: ['arsenal', 'guns', 'mods'],
       ripperdoc: ['character'],
     }
     return tabs[this.station]
@@ -417,6 +451,11 @@ export class HideoutPanel {
 
   select(tab: Tab, message = '') {
     if (!this.tabs().includes(tab) || !this.progression.buildInfo(this.station).completed) return
+    if (this.activeTab !== tab) {
+      this.focusSlot = this.socket = this.selectedItem = ''
+      this.inventoryPage = 0
+      this.original = false
+    }
     this.activeTab = tab
     this.root.scrollTop = 0
     this.message = message
@@ -459,7 +498,7 @@ export class HideoutPanel {
           'tab-' + tab,
           tab === 'coffer' && this.station === 'hearth' ? 'Rewards' : TAB_LABELS[tab],
           this.activeTab === tab,
-          () => this.select(tab),
+          () => (tab === 'skills' ? this.openSkills() : this.select(tab)),
         )
         button.prepend(art(TAB_ART[tab], 'hideout-emblem'))
         navigation.append(button)
@@ -470,7 +509,14 @@ export class HideoutPanel {
     status.setAttribute('role', 'status')
     const views = {
       build: () => this.renderBuild(),
-      arsenal: () => this.renderArsenal(),
+      arsenal: () => this.gearRoom(),
+      guns: () => this.gearRoom(),
+      mods: () => this.gearRoom(),
+      improve: () => this.renderInventory(),
+      market: () => this.market(),
+      surgery: () => this.counter(),
+      supply: () => this.counter(),
+      skills: () => this.talentBanner(),
       forge: () => this.renderForge(),
       character: () => this.renderCharacter(),
       pets: () => this.renderPets(),
@@ -482,8 +528,9 @@ export class HideoutPanel {
     }
     const toolbar = element('div', 'hideout-toolbar')
     toolbar.append(navigation, status)
-    const fitting = this.activeTab === 'arsenal' && this.station !== 'shop'
+    const fitting = this.station === 'stash'
     this.root.classList.toggle('has-fitting', fitting)
+    this.root.closest('#camp')?.classList.toggle('gear-open', fitting)
     const page = views[this.activeTab]()
     if (fitting || this.station === 'ripperdoc') this.root.replaceChildren(toolbar, page)
     else this.root.replaceChildren(toolbar, this.renderResources(), page)
@@ -847,11 +894,36 @@ export class HideoutPanel {
       } else {
         action.append(
           this.amounts(spec.cost),
-          this.action('implant-' + id, 'Install', () => this.progression.installImplant(id), !this.canPay(spec.cost)),
+          element('small', clinic.wire < 3 ? 'loss' : 'gain', 'Wire ' + clinic.wire + '/3 · Shop or chests'),
+          this.action(
+            'implant-' + id,
+            'Install',
+            () => this.progression.installImplant(id),
+            clinic.wire < 3 || !this.canPay(spec.cost),
+          ),
         )
       }
       panel.append(action)
     } else panel.append(element('b', 'clinic-projected', 'Fully calibrated'))
+    const w = this.progression.state.workshop
+    const known = w.programs.includes(id)
+    const active = w.activePrograms.includes(id)
+    const mode = element('div', 'clinic-pair' + (active ? ' live' : ''))
+    mode.append(
+      element('b', '', firmware[id].name + (active ? ' · Active' : '')),
+      element('span', '', firmware[id].detail),
+    )
+    if (rank >= 5) {
+      mode.append(
+        this.action(
+          'program-' + id,
+          known ? (active ? 'Restore standard' : 'Enable') : 'Install · 2 Wire + 1 Core',
+          () => this.progression.switchProgram(id),
+          !known && (clinic.cores < 1 || clinic.wire < 2),
+        ),
+      )
+    } else mode.append(element('small', '', 'Alternate program · requires Uncommon I'))
+    panel.append(mode)
     const pair = links.find((pair) => pair.parts.some((part) => part === id))!
     const link = element('div', 'clinic-pair' + (linked(clinic.ranks, pair) ? ' live' : ''))
     link.append(element('b', '', pair.name + ' · ' + (linked(clinic.ranks, pair) ? 'Online' : 'Both Rare required')))
@@ -892,7 +964,7 @@ export class HideoutPanel {
       this.progression.bonuses().speed +
       hero.attributes.agility * ATTRIBUTE_GAINS.agility +
       outfitStats(outfit(inventory)).speed +
-      cyberStats(clinic.ranks).speed
+      cyberStats(clinic.ranks, this.progression.state.workshop.activePrograms).speed
     const pace = runSpeed(rating).toFixed(2)
     stats.append(
       element(
@@ -940,7 +1012,7 @@ export class HideoutPanel {
       attributes.append(item.view)
     }
     stats.append(attributes)
-    view.append(this.talentBanner(), stats)
+    view.append(stats)
     const rarity = RARITIES.indexOf(hero.rarity) + 1
     if (rarity < RARITIES.length) {
       const essence = rarity * 4
@@ -964,6 +1036,17 @@ export class HideoutPanel {
     return view
   }
 
+  private openSkills() {
+    if (!this.progression.buildInfo('home').completed) return
+    openTree(
+      this.progression,
+      (before) => {
+        this.render()
+        this.onChange?.(before)
+      },
+      this.describe,
+    )
+  }
   private talentBanner(tree = true) {
     const game = this.progression
     const { echoes, hero } = game.state
@@ -978,26 +1061,19 @@ export class HideoutPanel {
         ' SP</small><strong>Build the Cabin to learn skills</strong></span>'
       wrap.append(note)
     }
-    const open = choice('talents', '', undefined, () =>
-      openTree(
-        game,
-        (old) => {
-          this.render()
-          this.onChange?.(old)
-        },
-        this.describe,
-      ),
-    )
-    open.innerHTML =
-      lootIcon('skill') +
-      '<span><small>SKILL TREE · ' +
-      hero.skills.length +
-      ' / ' +
-      Object.keys(SKILLS).length +
-      '</small><strong>Memory Weave</strong></span><b>' +
-      hero.skillPoints +
-      ' SP ›</b>'
-    if (tree) wrap.append(open)
+    if (tree) {
+      const open = choice('talents', '', undefined, () => this.openSkills())
+      open.innerHTML =
+        lootIcon('skill') +
+        '<span><small>MEMORY WEAVE · ' +
+        hero.skills.length +
+        ' / ' +
+        Object.keys(SKILLS).length +
+        '</small><strong>Open Skill Tree</strong></span><b>' +
+        hero.skillPoints +
+        ' SP</b>'
+      wrap.append(open)
+    }
     const training = element('div', 'training')
     const line = element('div')
     line.innerHTML =
@@ -1207,11 +1283,14 @@ export class HideoutPanel {
     if (currentPair) {
       const game = this.progression
       const next = currentPair.find((id) => !game.buildInfo(id).completed || !lesson(game.state, id))
-      const task = next
-        ? game.buildInfo(next).completed
-          ? lessons[next]
-          : game.buildInfo(next).next
-        : 'Deploy · survive 20s, defeat 8 foes or win'
+      const task =
+        next === 'forge' && !game.state.workshop.calibrated && game.state.inventory.items.some((i) => i.kind === 'wrap')
+          ? 'Gear → Mods → Katana → Wrap → Fit'
+          : next
+            ? game.buildInfo(next).completed
+              ? lessons[next]
+              : game.buildInfo(next).next
+            : 'Deploy · survive 20s, defeat 8 foes or win'
       const guide = row(
         next ? 'Rebuild · ' + BUILDINGS[next].label : 'Return to the field',
         task ?? 'Visit the site',
@@ -1364,126 +1443,98 @@ export class HideoutPanel {
     return view
   }
 
-  private weaponRack() {
-    const { items, equipped } = this.progression.state.inventory
-    const guns = items.filter((i) => ITEMS[i.kind].slot === 'ranged')
-    const old = guns.find((i) => i.id === equipped.ranged)
-    const preview = guns.find((i) => i.id === this.selectedItem) ?? old ?? guns[0]
-    const rack = element('section', 'gun-rack')
-    if (!preview) return rack
-    const title = element('strong', '', 'Equipped · ' + (old ? ITEMS[old.kind].label : 'Katana only'))
-    title.dataset.equip = 'ranged'
-    title.prepend(art(old?.kind ?? 'katana', 'hideout-emblem'))
-    const grid = element('div', 'gear-grid')
-    for (const gun of guns) {
-      const option = choice('rack-' + gun.id, ITEMS[gun.kind].label, preview === gun, () => {
-        this.selectedItem = gun.id
-        this.inventoryPage = Math.floor(items.indexOf(gun) / INVENTORY_PAGE_SIZE)
-        this.render()
-      })
-      option.prepend(art(gun.kind, 'hideout-emblem'))
-      option.append(element('small', '', gun.rarity + ' · Lv ' + gun.level))
-      option.dataset.rarity = gun.rarity.toLowerCase()
-      if (gun === old) option.classList.add('in-use')
-      this.drag(option, gun)
-      grid.append(option)
-    }
-    const stats = element('div', 'fit-stats')
-    for (const line of weaponStats(items, preview, old ?? preview)) {
-      const tile = element('div')
-      tile.append(element('small', '', line.label), element('strong', '', line.value))
-      if (line.change) tile.append(element('span', line.change > 0 ? 'gain' : 'loss', line.delta))
-      stats.append(tile)
-    }
-    rack.append(title, grid, stats)
-    if (preview !== old) {
-      const equip = this.equipButton(preview)
-      equip.textContent = 'Equip ' + ITEMS[preview.kind].label
-      rack.append(equip)
-    }
-    rack.append(
-      choice('rack-detail', 'View ' + ITEMS[preview.kind].label + ' · 3D & parts', undefined, () =>
-        this.inspectItem(preview.id, false),
-      ),
-    )
-    return rack
-  }
-  private renderArsenal() {
-    if (this.station === 'shop') {
-      const shop = this.progression.buildInfo('shop').completed
-      const market = section(
-        'Barter',
-        shop ? 'Change the scrap to building materials.' : 'Build the trading post to start trading.',
-        'shop',
+  private counter() {
+    const game = this.progression
+    const { workshop: w, coins, clinic } = game.state
+    if (this.activeTab === 'surgery') {
+      const store = section(
+        'Clinic supplies',
+        'Restocks after each expedition. Install at the Ripperdoc with three Wire and the listed materials.',
+        'core',
       )
-      if (!shop) return market
-      const stock = this.progression.state
-      market.append(
-        element(
-          'p',
-          'hideout-note',
-          stock.workshop.purchased
-            ? 'Rare stock sold · returns after your next expedition'
-            : 'One rare material shipment per expedition. Choose one.',
-        ),
-      )
-      for (const id of keys(materials)) {
-        const order = row(
-          materials[id],
-          id === 'weave' ? 'Clothing and jewellery' : 'Weapon modifications',
+      for (const id of keys(shipment)) {
+        const spec = shipment[id],
+          sold = w.sold.includes(id)
+        const entry = row(
+          spec.units + ' × ' + spec.label,
+          (id === 'wire' ? 'Install or refine · ' + clinic.wire : 'Ascend Epic and above · ' + clinic.cores) + ' held',
           id,
-          stock.workshop.purchased ? 'locked' : 'ready',
         )
-        order.actions.append(
+        entry.actions.append(
           this.action(
-            'buy-' + id,
-            'Buy · ' + specialPrice + ' coins',
-            () => this.progression.buyMaterial(id),
-            stock.workshop.purchased || stock.coins < specialPrice,
-            'Delivered to the Forge.',
+            'order-' + id,
+            sold ? 'Sold' : spec.price + ' coins',
+            () => game.orderStock(id),
+            sold || coins < spec.price,
           ),
         )
-        market.append(order.view)
+        store.append(entry.view)
       }
-      for (const id of keys(SHOP_OFFERS)) {
-        const offer = SHOP_OFFERS[id]
-        const ready = this.canPay(offer.cost)
-        const entry = row(offer.label, costText(offer.gain), id, ready ? 'ready' : 'locked')
-        entry.text.append(this.amounts(offer.cost))
-        entry.actions.append(
-          this.action(`trade-${id}`, 'Trade', () => this.progression.trade(id), !ready, 'Materials moved to storage.'),
-        )
-        market.append(entry.view)
-      }
-      return market
+      return store
     }
-    const view = element('div')
-    const forge = this.station === 'forge' && this.progression.buildInfo('forge').completed
-    view.append(this.weaponRack(), this.renderEquipment())
-    const state = this.progression.state
-    if (state.hero.skills.includes('harness')) {
-      const extra = section(
-        'Reserve Holster',
-        'Choose an extra blueprint to take with you. The reserve weapon uses base stats.',
-        'harness',
+    const store = section(
+      'Caravan stock',
+      'Choose one piece per expedition. Equip or fit it in Gear & Inventory.',
+      'bag',
+    )
+    for (const { id, rarity, price } of consignment(w)) {
+      const sold = w.sold.includes('gear')
+      const entry = row(ITEMS[id].label, rarity + ' · ' + ITEM_GUIDE[id], id)
+      entry.view.dataset.rarity = rarity.toLowerCase()
+      entry.actions.append(
+        this.action('order-' + id, sold ? 'Sold' : price + ' coins', () => game.orderStock(id), sold || coins < price),
       )
-      const primary = state.inventory.items.find((i) => i.id === state.inventory.equipped.ranged)?.kind
-      const options = state.blueprints.filter((k) => k !== primary)
-      for (const k of options) {
-        const chosen = k === state.reserveWeapon
-        const button = choice('reserve-' + k, ITEMS[k].label + (chosen ? ' ✓' : ''), chosen, () => {
-          this.progression.reserve(chosen ? undefined : k)
-          this.render()
-        })
-        button.prepend(art(k, 'hideout-emblem'))
-        extra.append(button)
-      }
-      if (!options.length) extra.append(element('p', 'hideout-muted', 'Craft another ranged weapon at the forge.'))
-      view.append(extra)
+      store.append(entry.view)
     }
-    if (forge) view.append(this.renderResources())
-    view.append(this.renderInventory(forge))
-    return view
+    return store
+  }
+  private market() {
+    const shop = this.progression.buildInfo('shop').completed
+    const market = section(
+      'Barter',
+      shop ? 'Change the scrap to building materials.' : 'Build the trading post to start trading.',
+      'shop',
+    )
+    if (!shop) return market
+    const stock = this.progression.state
+    market.append(
+      element(
+        'p',
+        'hideout-note',
+        stock.workshop.purchased
+          ? 'Rare stock sold · returns after your next expedition'
+          : 'One rare material shipment per expedition. Choose one.',
+      ),
+    )
+    for (const id of keys(materials)) {
+      const order = row(
+        materials[id],
+        id === 'weave' ? 'Clothing and jewellery' : 'Weapon modifications',
+        id,
+        stock.workshop.purchased ? 'locked' : 'ready',
+      )
+      order.actions.append(
+        this.action(
+          'buy-' + id,
+          'Buy · ' + specialPrice + ' coins',
+          () => this.progression.buyMaterial(id),
+          stock.workshop.purchased || stock.coins < specialPrice,
+          'Delivered to the Forge.',
+        ),
+      )
+      market.append(order.view)
+    }
+    for (const id of keys(SHOP_OFFERS)) {
+      const offer = SHOP_OFFERS[id]
+      const ready = this.canPay(offer.cost)
+      const entry = row(offer.label, costText(offer.gain), id, ready ? 'ready' : 'locked')
+      entry.text.append(this.amounts(offer.cost))
+      entry.actions.append(
+        this.action(`trade-${id}`, 'Trade', () => this.progression.trade(id), !ready, 'Materials moved to storage.'),
+      )
+      market.append(entry.view)
+    }
+    return market
   }
 
   private showCategory(id: Category) {
@@ -1504,6 +1555,21 @@ export class HideoutPanel {
     }
     const bench = element('section', 'hideout-section hideout-bench')
     bench.append(filters)
+    const w = this.progression.state.workshop
+    if (!w.calibrated) {
+      const wrap = this.progression.state.inventory.items.some((i) => i.kind === 'wrap')
+      const step = row(
+        wrap ? '02 · Return to Gear & Inventory' : '01 · Craft a Grip Wrap',
+        wrap
+          ? 'Open Mods. Select Katana, tap the Wrap socket, then the grip below. Compare with Original and tap Fit.'
+          : 'Use one precision part, one wood and two scrap under Parts. You can also find a grip in a chest.',
+        'wrap',
+        'ready',
+      )
+      if (!wrap && this.category !== 'parts')
+        step.actions.append(choice('guide-wrap', 'Parts', undefined, () => this.showCategory('parts')))
+      bench.append(step.view)
+    }
     view.append(bench)
     const stock = this.progression.state
     bench.append(
@@ -1532,7 +1598,7 @@ export class HideoutPanel {
           element(
             'small',
             'hideout-note',
-            done ? 'Available under Equipment' : !ready ? goal : 'Permanent · 1 part, 1 ore, 2 scrap',
+            done ? 'Gear → Weapons' : !ready ? goal : 'Permanent · 1 part, 1 ore, 2 scrap',
           ),
         )
         if (!done)
@@ -1563,11 +1629,12 @@ export class HideoutPanel {
       weapons: 'Crafting a ranged weapon permanently unlocks its card. Equip it to start your expedition with it.',
       armor:
         'Kestrel favours speed. Bastion favours defence. Match 2, 4 or 6 pieces. Chest runes grant 12 HP, other worn runes grant 3 HP.',
-      parts: 'Choose a weapon under Equipment to fit parts. Fitted parts can be removed and reused.',
-      rune: 'Choose a weapon or wearable under Equipment. Each item takes one rune.',
+      parts:
+        'In Gear & Inventory open Mods, select a weapon and tap its socket. Preview a part, then tap Fit. Fitted parts can be removed and reused.',
+      rune: 'In Gear & Inventory open Mods and choose a weapon or wearable. Each item takes one rune.',
     }
     bench.append(element('p', 'hideout-muted', hint[this.category]))
-    for (const id of keys(ITEMS)) {
+    for (const id of keys(ITEMS).sort((a, b) => Number(b === 'wrap') - Number(a === 'wrap'))) {
       if (categoryOf(id) !== this.category) continue
       const recipe = ITEMS[id]
       const plan = pattern(stock, id)
@@ -1594,21 +1661,14 @@ export class HideoutPanel {
       }
       entry.text.append(element('small', 'hideout-note', plan.hint || plan.requirement), this.amounts(recipe.cost))
       if (equipped) entry.actions.append(element('span', 'hideout-ready', 'Equipped'))
-      else if (owned.length && equipmentSlot(recipe.slot)) {
-        const preferred = owned.find((item) => item.id === this.selectedItem) ?? owned[0]
-        entry.actions.append(this.equipButton(preferred))
-      } else if (owned.length) {
+      else if (owned.length) {
         entry.actions.append(element('span', 'hideout-ready', owned.length + ' in your pack'))
       }
       const craft = this.action(
         'forge-' + id,
         owned.length ? 'Forge again' : 'Forge',
         () => {
-          if (!this.progression.forge(id)) return false
-          const items = this.progression.state.inventory.items
-          this.selectedItem = items.at(-1)!.id
-          this.inventoryPage = Math.floor((items.length - 1) / INVENTORY_PAGE_SIZE)
-          return true
+          return this.progression.forge(id)
         },
         !ready,
         recipe.label + ' is in your backpack.',
@@ -1639,7 +1699,7 @@ export class HideoutPanel {
   }
 
   private inspectItem(id: string, toggle = true) {
-    const items = this.progression.state.inventory.items
+    const items = rankItems(this.progression.state.inventory.items)
     const index = items.findIndex((item) => item.id === id)
     if (index < 0) return
     this.selectedItem = toggle && this.selectedItem === id ? '' : id
@@ -1647,248 +1707,419 @@ export class HideoutPanel {
     this.message = ''
     this.render()
     if (this.selectedItem) {
-      if (isWearSlot(ITEMS[items[index].kind].slot)) this.root.scrollTop = 0
-      else this.root.querySelector('.hideout-selected')?.scrollIntoView({ block: 'start' })
+      this.root.querySelector('.hideout-selected')?.scrollIntoView({ block: 'start' })
     }
   }
 
-  private fittingRoom(view: HTMLElement, slots: HTMLElement) {
-    const inventory = this.progression.state.inventory
-    const candidate = inventory.items.find((i) => i.id === this.selectedItem && isWearSlot(ITEMS[i.kind].slot))
-    const preview = candidate && !Object.values(inventory.equipped).includes(candidate.id) ? candidate : undefined
-    const actual = outfit(inventory),
-      worn = outfit(inventory, preview)
-    const prior = outfitStats(actual),
-      current = outfitStats(worn)
-    const figure = element('div', 'fit-stage')
-    const label = element('small', '', preview ? 'TRY ON' : 'LIV  /  01')
-    const canvas = element('canvas')
-    canvas.setAttribute('aria-label', 'Liv wearing the selected gear. Drag to turn.')
-    const controls = element('div', 'fit-zoom')
-    for (const [text, scale] of [
-      ['−', '0.78'],
-      ['+', '1.28'],
-    ]) {
-      const button = element('button', '', text)
-      button.type = 'button'
-      button.setAttribute('aria-label', text === '+' ? 'Zoom in' : 'Zoom out')
-      button.dataset.magnify = scale
-      controls.append(button)
-    }
-    const walk = choice('fit-motion', 'Walk', false, () => {
-      const running = canvas.dataset.walk === 'yes'
-      canvas.dataset.walk = running ? 'no' : 'yes'
-      walk.textContent = running ? 'Walk' : 'Rest'
-      walk.setAttribute('aria-pressed', String(!running))
-    })
-    walk.className = ''
-    controls.insertBefore(walk, controls.lastChild)
-    figure.append(canvas, label, controls)
-    slots.prepend(figure)
-    slots.classList.add('body-layout')
-    this.fitBody?.(canvas, worn)
-    if (candidate) {
-      const swap = element('div', 'fit-choice')
-      const slot = ITEMS[candidate.kind].slot as WearSlot
-      const old = actual[slot]
-      const title = element('div')
-      title.append(
-        element('strong', '', ITEMS[candidate.kind].label + ' · Lv ' + candidate.level),
-        element(
-          'small',
-          '',
-          preview
-            ? old
-              ? 'Replaces ' + ITEMS[old.kind].label + ' · Lv ' + old.level
-              : 'Empty ' + EQUIPMENT_LABELS[slot].toLowerCase() + ' slot'
-            : 'Equipped · ' + candidate.rarity,
-        ),
+  private focusSlot = ''
+  private modTarget = ''
+  private socket = ''
+  private original = false
+  fittingSound?: (key: string) => void
+
+  private browse(slot = '', id = '') {
+    this.selectedItem = id
+    this.focusSlot = slot
+    this.inventoryPage = 0
+    this.original = false
+    this.message = ''
+    this.render()
+  }
+  private targetFor(item: InventoryItem) {
+    this.activeTab = 'mods'
+    this.modTarget = item.id
+    this.socket = isWearSlot(ITEMS[item.kind].slot) ? 'rune' : ''
+    this.browse()
+  }
+
+  private gearRoom() {
+    const game = this.progression
+    const { inventory, workshop } = game.state
+    const { items, equipped } = inventory
+    const sorted = rankItems(items)
+    const active = new Set(Object.values(equipped)),
+      mounted = this.mountedIds()
+    const find = (id?: string) => items.find((i) => i.id === id)
+    const selected = find(this.selectedItem)
+    const modding = this.activeTab === 'mods'
+    const guns = this.activeTab === 'guns'
+    const page = element('section', 'loadout-room')
+    const stage = element('div', 'gear-stage')
+    const controls = element('div', 'gear-controls')
+    const report = element('div', 'gear-report')
+    const line = element('div', 'gear-line')
+    const totals = element('div', 'gear-values')
+    const actions = element('div', 'gear-ops')
+    const hint = (s: string) => line.append(element('small', '', s))
+    const describe = (item: InventoryItem) => {
+      line.append(element('strong', '', ITEMS[item.kind].label))
+      hint(
+        item.rarity +
+          ' · Lv ' +
+          item.level +
+          (active.has(item.id) ? ' · Equipped' : mounted.has(item.id) ? ' · Fitted' : ''),
       )
-      swap.append(art(candidate.kind, 'hideout-emblem'), title)
-      if (preview) swap.append(this.equipButton(candidate))
-      else
-        swap.append(
-          this.action('remove-' + slot, 'Remove', () => {
-            this.selectedItem = ''
-            return this.progression.unequipBody(candidate.id)
-          }),
-        )
-      const pieces = inventory.items.filter((i) => ITEMS[i.kind].slot === slot)
-      const choices = element('div', 'fit-alts')
-      if (pieces.length > 1) {
-        const select = this.pick(
-          'Try on ' + EQUIPMENT_LABELS[slot],
-          pieces.map((i) => ({ id: i.id, label: ITEMS[i.kind].label + ' · ' + i.rarity + ' · Lv ' + i.level })),
-        )
-        select.value = candidate.id
-        select.refresh()
-        select.onchange = () => this.inspectItem(select.value, false)
-        choices.append(select)
+    }
+    const addValue = (label: string, value: string, delta = '') => {
+      const cell = element('div')
+      cell.append(element('small', '', label), element('b', '', value))
+      if (delta) cell.append(element('em', delta.startsWith('+') ? 'gain' : 'loss', delta))
+      totals.append(cell)
+    }
+    const picker = (title: string, collection: InventoryItem[], id: string, onPick: (id: string) => void) => {
+      const pick = this.pick(
+        title,
+        collection.map((item) => ({
+          id: item.id,
+          icon: item.kind,
+          label: ITEMS[item.kind].label,
+          detail: item.rarity + ' · Lv ' + item.level,
+        })),
+      )
+      pick.value = id
+      pick.refresh()
+      pick.onchange = () => onPick(pick.value)
+      return pick
+    }
+    const armory = sorted.filter((i) => ['melee', 'ranged'].includes(ITEMS[i.kind].slot))
+    let pool = sorted
+    let filter = 'Inventory'
+    const model = (weapon: InventoryItem, baseline: InventoryItem) => {
+      const canvas = element('canvas')
+      canvas.setAttribute('aria-label', '3D ' + ITEMS[weapon.kind].label + ' · drag to rotate')
+      const box = element('div', 'gear-model')
+      box.dataset.item = weapon.id
+      box.append(canvas)
+      for (const [text, scale] of [
+        ['−', '.82'],
+        ['+', '1.22'],
+      ]) {
+        const button = element('button', '', text)
+        button.dataset.magnify = scale
+        box.append(button)
       }
-      choices.append(choice('fit-close', 'Done', undefined, () => this.inspectItem(candidate.id)))
-      swap.append(choices)
-      view.append(swap)
+      stage.append(box)
+      this.inspect?.(canvas, weapon, find(weapon.runeId)?.kind)
+      for (const stat of weaponStats(items, weapon, baseline))
+        addValue(stat.label, stat.value, stat.change ? stat.delta : '')
     }
-    const totals = element('div', 'fit-stats')
-    for (const stat of keys(bonuses)) {
-      const tile = element('div')
-      const value = Number(current[stat].toFixed(2)),
-        delta = Number((current[stat] - prior[stat]).toFixed(2))
-      tile.append(element('small', '', bonuses[stat]), element('strong', '', String(value)))
-      if (delta) tile.append(element('span', delta > 0 ? 'gain' : 'loss', (delta > 0 ? '+' : '') + delta))
-      totals.append(tile)
-    }
-    totals.setAttribute('aria-label', 'Bonuses from clothing, jewelry and sets')
-    view.append(totals)
-    const tracks = element('div', 'fit-tracks')
-    for (const set of ['Kestrel', 'Bastion'] as const) {
-      const key = set === 'Kestrel' ? 'kestrel' : 'bastion'
-      const track = element('details', 'fit-track')
-      const summary = element('summary')
-      summary.append(element('b', '', set + ' · ' + current[key] + '/6'))
-      for (let n = 1; n <= 6; n++) summary.append(element('i', n <= current[key] ? 'active' : ''))
-      track.append(summary)
-      setNotes[set].forEach((note, i) =>
-        track.append(element('p', current[key] >= (i + 1) * 2 ? 'live' : '', (i + 1) * 2 + ' · ' + note)),
-      )
-      if (preview && prior[key] !== current[key] && Math.floor(prior[key] / 2) !== Math.floor(current[key] / 2))
-        track.open = true
-      tracks.append(track)
-    }
-    view.append(tracks)
-  }
-
-  private renderEquipment() {
-    const { inventory, stats, blueprints } = this.progression.state
-    const view = section('Next Expedition')
-    view.classList.add('outfit-view')
-    const slots = element('div', 'hideout-equipment')
-    for (const slot of keys(EQUIPMENT_LABELS)) {
-      const item = inventory.items.find((candidate) => candidate.id === inventory.equipped[slot])
-      const fallback = slot === 'melee' ? 'Katana' : 'Empty slot'
-      const empty = !item && fallback === 'Empty slot'
-      const icon = item?.kind ?? (slot === 'melee' ? 'katana' : slot === 'ranged' ? 'pistol' : slot)
-      const trial = inventory.items.find(
-        (i) => i.id === this.selectedItem && ITEMS[i.kind].slot === slot && isWearSlot(slot),
-      )
-      const name = item ? ITEMS[item.kind].label : fallback
-      const selected = this.activeTab === 'arsenal' && !!item && this.selectedItem === item.id
-      const button = choice('slot-' + slot, name, selected, () => {
-        const target = item ?? inventory.items.find((candidate) => ITEMS[candidate.kind].slot === slot)
-        if (!target && this.station === 'forge') {
-          this.showCategory(isWearSlot(slot) ? 'armor' : 'weapons')
-          this.root.querySelector('.hideout-filters')?.scrollIntoView({ block: 'start' })
-          return
+    const body = (preview?: InventoryItem) => {
+      const figure = element('div', 'fit-stage')
+      const canvas = element('canvas')
+      canvas.setAttribute('aria-label', 'Liv · drag to rotate')
+      figure.append(canvas, element('small', '', preview ? 'PREVIEW' : 'EQUIPPED'))
+      stage.append(figure)
+      const actual = outfitStats(outfit(inventory))
+      const worn = outfit(inventory, preview)
+      const after = outfitStats(worn)
+      for (const stat of keys(bonuses)) {
+        const delta = Number((after[stat] - actual[stat]).toFixed(2))
+        addValue(bonuses[stat], String(+after[stat].toFixed(2)), delta ? (delta > 0 ? '+' : '') + delta : '')
+      }
+      const info = choice('set-info', 'Sets', undefined, () => {
+        const dlg = document.createElement('dialog')
+        dlg.className = 'set-book'
+        for (const [set, num] of [
+          ['Kestrel', after.kestrel],
+          ['Bastion', after.bastion],
+        ] as const) {
+          dlg.append(element('h3', '', set + ' · ' + num + '/6'))
+          setNotes[set].forEach((note, i) =>
+            dlg.append(element('p', num >= (i + 1) * 2 ? 'gain' : '', 2 * (i + 1) + ' · ' + note)),
+          )
         }
-        this.activeTab = 'arsenal'
-        if (!target) {
-          this.message = 'Craft new gear at the forge.'
+        dlg.append(choice('done', 'Done', undefined, () => dlg.close()))
+        dlg.onclose = () => dlg.remove()
+        document.body.append(dlg)
+        dlg.showModal()
+      })
+      const tools = element('div', 'spin-tools')
+      const walk = choice('fit-motion', 'Walk', false, () => {
+        const active = canvas.dataset.walk !== 'yes'
+        canvas.dataset.walk = active ? 'yes' : 'no'
+        walk.textContent = active ? 'Rest' : 'Walk'
+        walk.setAttribute('aria-pressed', String(active))
+      })
+      const zoom = (label: string, factor: string) => {
+        const b = element('button', '', label)
+        b.dataset.magnify = factor
+        return b
+      }
+      tools.append(zoom('−', '.8'), walk, info, zoom('+', '1.25'))
+      figure.append(tools)
+      this.fitBody?.(canvas, worn)
+    }
+
+    if (modding) {
+      const targets = sorted.filter((i) => equipmentSlot(ITEMS[i.kind].slot))
+      const base = targets.find((i) => i.id === this.modTarget) ?? find(equipped.melee) ?? targets[0]
+      if (!base) return section('No equipment', 'Make your first weapon at the Forge.', 'forge')
+      this.modTarget = base.id
+      const wearable = isWearSlot(ITEMS[base.kind].slot)
+      const slots = [...(ITEMS[base.kind].mods ?? []), 'rune'] as const
+      const idAt = (slot: (typeof slots)[number]) => (slot === 'rune' ? base.runeId : base.mods[slot])
+      const current = slots.find((k) => k === this.socket)
+      const old = current ? find(idAt(current)) : undefined
+      const candidate = selected && current && ITEMS[selected.kind].slot === current ? selected : undefined
+      const preview = candidate && candidate !== old && !this.original ? candidate : undefined
+      const next = { ...base, mods: { ...base.mods } }
+      if (preview && current) {
+        if (current === 'rune') next.runeId = preview.id
+        else next.mods[current] = preview.id
+      }
+      const bar = element('div', 'socket-bar')
+      const choose = picker('Choose equipment', targets, base.id, (id) => this.targetFor(find(id)!))
+      choose.dataset.campAction = 'mod-target'
+      bar.append(choose)
+      for (const key of slots) {
+        const part = find(idAt(key))
+        const b = choice('socket-' + key, '', current === key, () => {
+          this.socket = current === key ? '' : key
+          this.browse()
+        })
+        b.dataset.item = base.id
+        b.dataset.socket = key
+        b.append(
+          art(part?.kind ?? (key === 'sight' ? 'optic' : key === 'rune' ? 'ember-rune' : key), 'hideout-emblem'),
+          element('small', '', key === 'magazine' ? 'Mag' : key),
+        )
+        if (part) b.dataset.rarity = part.rarity.toLowerCase()
+        bar.append(b)
+      }
+      controls.append(bar)
+      const compatible = sorted.filter(
+        (item) =>
+          slots.some((slot) => slot === ITEMS[item.kind].slot) &&
+          (!mounted.has(item.id) || slots.some((slot) => idAt(slot) === item.id)),
+      )
+      pool = compatible.filter((i) => !current || ITEMS[i.kind].slot === current)
+      filter = current ?? 'Compatible'
+      if (wearable) {
+        stage.classList.add('body-only')
+        body(next)
+      } else model(next, base)
+      const fitting = candidate ?? old
+      if (fitting) {
+        describe(fitting)
+        hint(!game.buildInfo('forge').completed ? 'Build the Forge to fit parts.' : ITEM_GUIDE[fitting.kind])
+        const slot = current!
+        const apply = (part?: string) => {
+          const ok = slot === 'rune' ? game.socketRune(base.id, part) : game.attachMod(base.id, slot, part)
+          if (ok) {
+            this.fittingSound?.(slot)
+            this.selectedItem = part ?? ''
+            this.original = false
+          }
+          return ok
+        }
+        if (old && fitting !== old) hint('Replaces ' + old.rarity + ' · Lv ' + old.level)
+        if (fitting === old) actions.append(this.action('detach', 'Remove', () => apply()))
+        else
+          actions.append(
+            choice('original', this.original ? 'Preview' : 'Original', undefined, () => {
+              this.original = !this.original
+              this.render()
+            }),
+            this.action('bind', old ? 'Replace' : 'Fit', () => apply(fitting.id), !game.buildInfo('forge').completed),
+          )
+      } else {
+        line.append(element('strong', '', ITEMS[base.kind].label))
+        hint(
+          !game.buildInfo('forge').completed
+            ? 'Build the Forge to fit parts.'
+            : pool.length
+              ? 'Tap a part to try it, or drag it to its socket.'
+              : 'Find parts in chests, at the Shop or in Forge → Parts.',
+        )
+      }
+    } else if (guns) {
+      pool = armory
+      filter = 'Weapons'
+      const gun =
+        selected && pool.includes(selected) ? selected : (find(equipped.ranged) ?? find(equipped.melee) ?? pool[0])
+      if (!gun) return section('Weapons', 'Recover the katana or craft a weapon at the Forge.', 'katana')
+      const slot = ITEMS[gun.kind].slot as EquipmentSlot
+      const current = find(equipped[slot])
+      model(gun, current ?? gun)
+      describe(gun)
+      hint(current && current !== gun ? 'vs ' + ITEMS[current.kind].label : ITEM_GUIDE[gun.kind])
+      if (current !== gun) actions.append(this.equipButton(gun))
+      else if (slot === 'ranged') actions.append(this.action('stow-ranged', 'Stow', () => game.stowRanged()))
+      actions.append(choice('modify', 'Mods', undefined, () => this.targetFor(gun)))
+      controls.append(this.ammunition(gun))
+      if (game.state.hero.skills.includes('harness')) {
+        const options = game.state.blueprints.filter((k) => k !== find(equipped.ranged)?.kind)
+        const reserve = this.pick('Reserve weapon', [
+          { id: '', label: 'Reserve · None' },
+          ...options.map((k) => ({ id: k, icon: k, label: 'Reserve · ' + ITEMS[k].label })),
+        ])
+        reserve.value = game.state.reserveWeapon ?? ''
+        reserve.refresh()
+        reserve.onchange = () => {
+          game.reserve(options.find((k) => k === reserve.value))
           this.render()
-          return
         }
-        this.inspectItem(target.id, selected)
-      })
-      button.className = 'hideout-slot'
-      button.dataset.equip = slot
-      if (trial && trial !== item) button.classList.add('fit-replaced')
-      if (item) button.dataset.rarity = item.rarity.toLowerCase()
-      else if (empty) button.classList.add('hideout-slot-empty')
-      button.setAttribute('aria-label', EQUIPMENT_LABELS[slot] + ' · ' + name + ' · Choose equipment')
-      button.replaceChildren(
-        element('small', '', EQUIPMENT_LABELS[slot]),
-        art(icon),
-        element('strong', '', name),
-        element('span', '', item ? 'Level ' + item.level : empty ? 'Choose' : 'Base Weapon'),
-      )
-      slots.append(button)
-    }
-    view.append(slots)
-    this.fittingRoom(view, slots)
-    if (!inventory.equipped.ranged && !stats.deaths && !blueprints.includes('pistol')) {
-      view.append(element('p', 'hideout-muted', 'Recover the pistol after your first death.'))
-    }
-    view.append(
-      element(
-        'p',
-        'hideout-muted',
-        'Your katana and equipped weapons travel with you. Tap a slot or drag from the backpack. Pick automatic powers at level-up each run.',
-      ),
-    )
-    const rangedId = inventory.equipped.ranged
-    if (rangedId) {
-      const selected = this.activeAmmo()
-      const ammo = element('div', 'hideout-ammo')
-      const select = this.pick(
-        'Ranged weapon ammunition',
-        keys(AMMUNITION)
-          .filter((id) => id === 'standard' || this.progression.state.workshop.ammo.includes(id))
-          .map((id) => ({
-            id,
-            label: AMMUNITION[id].label,
-            icon: 'ammo-' + id,
-            detail: AMMUNITION[id].description,
-          })),
-      )
-      select.id = 'hideout-ammo-select'
-      select.dataset.campAction = 'ammo'
-      select.value = selected
-      select.refresh()
-      select.addEventListener('change', () => {
-        if (isAmmo(select.value)) this.selectAmmo(rangedId, select.value)
-      })
-      const label = element('label', '', 'Ammo')
-      label.htmlFor = select.id
-      const ranged = inventory.items.find((item) => item.id === rangedId)
-      const rune = inventory.items.find((item) => item.id === ranged?.runeId)
-      const inherent: Partial<Record<ItemKind, string>> = {
-        sun: 'fire',
-        frost: 'ice',
-        storm: 'electric',
-        prism: 'electric',
+        controls.append(reserve)
       }
-      const fixed = ranged && inherent[ranged.kind]
-      const detail = fixed
-        ? ITEMS[ranged.kind].label + ' keeps its element (' + fixed + ').'
-        : selected === 'standard' && rune
-          ? ITEMS[rune.kind].label + ' sets the element of standard rounds.'
-          : AMMUNITION[selected].description
-      const description = element('p', 'hideout-muted', detail)
-      description.id = 'hideout-ammo-description'
-      select.setAttribute('aria-describedby', description.id)
-      label.prepend(art('ammo-' + selected, 'hideout-emblem'))
-      if (fixed) ammo.append(art('ammo-' + fixed, 'hideout-emblem'), description)
-      else
-        ammo.append(
-          label,
-          select,
-          description,
-          element('small', 'hideout-note', 'Unlock rounds at the Forge · Recipes / Ammo.'),
+    } else {
+      stage.classList.add('gear-body')
+      for (const slot of keys(EQUIPMENT_LABELS)) {
+        const old = find(equipped[slot])
+        const b = choice('slot-' + slot, '', this.focusSlot === slot, () =>
+          this.focusSlot === slot ? this.browse() : this.browse(slot, old?.id),
         )
-      view.append(ammo)
-      view.append(
-        this.action(
-          'stow-ranged',
-          'Leave ranged weapon in camp',
-          () => this.progression.stowRanged(),
-          false,
-          'Ranged weapon stored in your backpack.',
-        ),
-      )
+        b.dataset.equip = slot
+        b.className = 'gear-holder'
+        if (old) b.dataset.rarity = old.rarity.toLowerCase()
+        b.append(
+          art(old?.kind ?? (slot === 'melee' ? 'katana' : slot === 'ranged' ? 'pistol' : slot), 'hideout-emblem'),
+          element('small', '', EQUIPMENT_LABELS[slot]),
+        )
+        b.title = old ? ITEMS[old.kind].label : 'Empty'
+        stage.append(b)
+      }
+      body(selected && isWearSlot(ITEMS[selected.kind].slot) && !active.has(selected.id) ? selected : undefined)
+      if (this.focusSlot) {
+        filter = EQUIPMENT_LABELS[this.focusSlot as EquipmentSlot]
+        pool = sorted.filter((i) => ITEMS[i.kind].slot === this.focusSlot)
+      }
+      if (selected) {
+        describe(selected)
+        const slot = ITEMS[selected.kind].slot
+        if (equipmentSlot(slot)) {
+          const old = find(equipped[slot])
+          if (old !== selected) {
+            hint(old ? 'vs ' + ITEMS[old.kind].label + ' · Lv ' + old.level : 'Empty slot')
+            actions.append(this.equipButton(selected))
+          } else if (isWearSlot(slot))
+            actions.append(this.action('unequip', 'Remove', () => game.unequipBody(selected.id)))
+          else if (slot === 'ranged') actions.append(this.action('stow-ranged', 'Stow', () => game.stowRanged()))
+          if (!isWearSlot(slot)) {
+            totals.replaceChildren()
+            for (const stat of weaponStats(items, selected, old ?? selected))
+              addValue(stat.label, stat.value, stat.change ? stat.delta : '')
+          }
+          actions.append(choice('modify', 'Mods', undefined, () => this.targetFor(selected)))
+        } else {
+          const compatible = sorted.filter((base) =>
+            slot === 'rune' ? equipmentSlot(ITEMS[base.kind].slot) : ITEMS[base.kind].mods?.includes(slot),
+          )
+          const parent = compatible.find((i) => i.runeId === selected.id || Object.values(i.mods).includes(selected.id))
+          const target = parent ?? compatible.find((i) => active.has(i.id)) ?? compatible[0]
+          hint(parent ? 'On ' + ITEMS[parent.kind].label : ITEM_GUIDE[selected.kind])
+          if (target)
+            actions.append(
+              choice('try-mod', 'Try on', undefined, () => {
+                this.activeTab = 'mods'
+                this.modTarget = target.id
+                this.socket = slot
+                this.browse('', selected.id)
+              }),
+            )
+        }
+      } else {
+        line.append(element('strong', '', this.focusSlot ? filter : 'Gear & Inventory'))
+        hint(
+          !pool.length
+            ? 'No items here yet. Tap the slot again for all items.'
+            : workshop.crafted.includes('wrap') && !workshop.calibrated
+              ? 'Open Mods → Katana → Wrap. Preview the grip and tap Fit.'
+              : 'Tap a slot to filter. Drag an item onto its slot or tap to compare.',
+        )
+      }
     }
-    return view
+    const pages = Math.max(1, Math.ceil(pool.length / 10))
+    this.inventoryPage = Math.min(this.inventoryPage, pages - 1)
+    const bag = element('div', 'gear-bag')
+    const rail = element('div', 'gear-rail')
+    const reset = choice(
+      'all-slots',
+      filter + ' · ' + pool.length + (this.focusSlot || this.socket ? ' ×' : ''),
+      undefined,
+      () => {
+        this.socket = ''
+        this.browse()
+      },
+    )
+    rail.append(reset)
+    if (pages > 1) {
+      for (const [label, d] of [
+        ['‹', -1],
+        ['›', 1],
+      ] as const) {
+        const b = choice('bag-' + d, label, undefined, () => {
+          this.inventoryPage += d
+          this.render()
+        })
+        b.disabled = this.inventoryPage + d < 0 || this.inventoryPage + d >= pages
+        if (d > 0) rail.append(element('span', '', this.inventoryPage + 1 + ' / ' + pages))
+        rail.append(b)
+      }
+    } else rail.append(element('small', '', 'RARITY ↓'))
+    const grid = element('div', 'gear-cells')
+    for (let i = 0; i < 10; i++) {
+      const item = pool[10 * this.inventoryPage + i]
+      if (!item) {
+        grid.append(element('div', 'empty-bay'))
+        continue
+      }
+      const b = choice('item-' + item.id, '', selected === item, () => {
+        if (modding) {
+          this.socket = ITEMS[item.kind].slot
+          this.inventoryPage = 0
+        }
+        this.selectedItem = selected === item ? '' : item.id
+        this.original = false
+        this.message = ''
+        this.render()
+      })
+      b.dataset.item = item.id
+      b.dataset.rarity = item.rarity.toLowerCase()
+      b.title = ITEMS[item.kind].label + ' · ' + item.rarity + ' · Lv ' + item.level
+      b.setAttribute('aria-label', b.title)
+      b.append(art(item.kind, 'hideout-emblem'), element('b', '', 'L' + item.level))
+      if (active.has(item.id) || mounted.has(item.id)) b.append(element('i', '', '✓'))
+      this.drag(b, item)
+      grid.append(b)
+    }
+    report.append(line, actions, totals)
+    bag.append(rail, grid)
+    page.append(stage, controls, report, bag)
+    return page
+  }
+  private ammunition(gun: InventoryItem) {
+    if (ITEMS[gun.kind].slot !== 'ranged') return element('span', '', 'Melee · two-handed')
+    if (gun.id !== this.progression.state.inventory.equipped.ranged)
+      return element('span', '', 'Equip to select ammunition')
+    const fixed: Partial<Record<ItemKind, string>> = { sun: 'Fire', prism: 'Electric', storm: 'Electric', frost: 'Ice' }
+    if (fixed[gun.kind]) return element('span', '', 'Intrinsic · ' + fixed[gun.kind])
+    const selected = this.activeAmmo()
+    const select = this.pick(
+      'Ammunition',
+      keys(AMMUNITION)
+        .filter((id) => id === 'standard' || this.progression.state.workshop.ammo.includes(id))
+        .map((id) => ({ id, label: AMMUNITION[id].label, icon: 'ammo-' + id, detail: AMMUNITION[id].description })),
+    )
+    select.id = 'hideout-ammo-select'
+    select.value = selected
+    select.refresh()
+    select.onchange = () => {
+      if (isAmmo(select.value)) this.selectAmmo(gun.id, select.value)
+    }
+    return select
   }
 
-  private renderInventory(forge: boolean) {
+  private renderInventory() {
     const inventory = this.progression.state.inventory
     const count = inventory.items.length
     const pageCount = Math.max(1, Math.ceil(count / INVENTORY_PAGE_SIZE))
     this.inventoryPage = Math.min(this.inventoryPage, pageCount - 1)
     const first = this.inventoryPage * INVENTORY_PAGE_SIZE
-    const items = inventory.items.slice(first, first + INVENTORY_PAGE_SIZE)
+    const items = rankItems(inventory.items).slice(first, first + INVENTORY_PAGE_SIZE)
     const equipped = new Set(Object.values(inventory.equipped))
     const view = section(
       'Backpack · ' + count,
-      forge ? 'Choose an item to improve it or assemble parts.' : 'Visit the forge to improve the equipment.',
+      'Select a base to upgrade, merge three matching items or salvage a spare. Equipped and fitted items are protected.',
       'bag',
     )
     const grid = element('div', 'hideout-pack')
@@ -1906,7 +2137,6 @@ export class HideoutPanel {
       button.type = 'button'
       button.innerHTML = lootIcon(item.kind)
       button.dataset.item = item.id
-      this.drag(button, item)
       button.dataset.campAction = `item-${item.id}`
       button.dataset.rarity = item.rarity.toLowerCase()
       button.dataset.equipped = String(equipped.has(item.id))
@@ -1941,51 +2171,7 @@ export class HideoutPanel {
       details.view.classList.add('hideout-selected')
       details.view.dataset.rarity = selected.rarity.toLowerCase()
       details.text.append(element('span', 'hideout-detail', ITEM_GUIDE[selected.kind]))
-      const slot = ITEMS[selected.kind].slot
-      if (isWearSlot(slot))
-        details.actions.append(
-          choice('try-' + selected.id, 'View on Liv', undefined, () => this.inspectItem(selected.id, false)),
-        )
-      if (equipmentSlot(slot)) {
-        if (!active) details.actions.append(this.equipButton(selected))
-      }
-      view.append(details.view)
-      if (slot === 'ranged' || slot === 'melee') {
-        const deck = element('section', 'inspect-deck')
-        const amount = Object.keys(selected.mods).length + Number(!!selected.runeId)
-        deck.innerHTML =
-          '<header><b>3D / ' +
-          ITEMS[selected.kind].label +
-          '</b><span>' +
-          amount +
-          ' of ' +
-          ((ITEMS[selected.kind].mods?.length ?? 0) + 1) +
-          ' slots</span></header><canvas aria-label="Rotate item"></canvas><div><button data-magnify=".8" aria-label="Zoom out">−</button><small>Drag to Rotate</small><button data-magnify="1.25" aria-label="Zoom in">+</button></div>'
-        const strip = element('section', 'inspect-stats')
-        strip.innerHTML = weaponStats(items, selected)
-          .map(
-            (row) =>
-              '<span>' +
-              row.label +
-              '<b>' +
-              row.value +
-              '</b>' +
-              (row.change ? '<i class="' + (row.change > 0 ? 'gain' : 'loss') + '">' + row.delta + '</i>' : '<i></i>') +
-              '</span>',
-          )
-          .join('')
-        deck.append(
-          strip,
-          element(
-            'p',
-            'inspect-foot',
-            'With parts fitted, before character and card bonuses. Green is gained from parts, red is lost.',
-          ),
-        )
-        view.append(deck)
-        this.inspect?.(deck.querySelector('canvas')!, selected, items.find((i) => i.id === selected.runeId)?.kind)
-      }
-      if (forge) view.append(this.renderItemActions(selected, active))
+      view.append(details.view, this.renderItemActions(selected, active))
     }
     return view
   }
@@ -2027,7 +2213,7 @@ export class HideoutPanel {
           const destination = document
             .elementFromPoint(ev.clientX, ev.clientY)
             ?.closest<HTMLElement>('[data-equip],[data-item]')
-          if (!destination || !this.root.contains(destination)) return
+          if (!destination || !this.root.contains(destination) || destination.closest('.gear-cells')) return
           const slot = ITEMS[item.kind].slot
           const base =
             destination.dataset.item ??
@@ -2036,12 +2222,22 @@ export class HideoutPanel {
           const ok =
             slot === destination.dataset.equip
               ? this.progression.equip(item.id)
-              : this.station === 'forge' &&
+              : this.station === 'stash' &&
+                (!destination.dataset.socket || destination.dataset.socket === slot) &&
                 base &&
                 (slot === 'rune'
                   ? this.progression.socketRune(base, item.id)
                   : !equipmentSlot(slot) && this.progression.attachMod(base, slot, item.id))
-          if (ok) this.onChange?.(before)
+          if (ok) {
+            if (!equipmentSlot(slot)) this.fittingSound?.(slot)
+            this.selectedItem = item.id
+            if (!equipmentSlot(slot) && base) {
+              this.activeTab = 'mods'
+              this.modTarget = base
+              this.socket = slot
+            }
+            this.onChange?.(before)
+          }
           this.message = ok ? 'The equipment is updated.' : 'The object does not fit here.'
           this.render()
         },
@@ -2052,102 +2248,10 @@ export class HideoutPanel {
     })
   }
 
-  private renderFittings(item: InventoryItem, mounted: Set<string>) {
-    const inventory = this.progression.state.inventory.items
-    const fittings = section('Parts and runes')
-    const slots = [...(ITEMS[item.kind].mods ?? []), 'rune'] as const
-    for (const slot of slots) {
-      const rune = slot === 'rune'
-      const id = rune ? item.runeId : item.mods[slot]
-      const attached = inventory.find((candidate) => candidate.id === id)
-      const compatible = inventory.filter(
-        (candidate) => ITEMS[candidate.kind].slot === slot && !mounted.has(candidate.id),
-      )
-      const kind = attached?.kind ?? compatible[0]?.kind ?? keys(ITEMS).find((key) => ITEMS[key].slot === slot)!
-      const emptyRune = rune && !attached && !compatible.length
-      const title = emptyRune ? 'Rune Socket' : ITEMS[kind].label
-      const detail = emptyRune ? 'Choose fire or ice' : ITEM_GUIDE[kind]
-      const entry = row(title, detail, kind, attached ? 'done' : compatible.length ? 'ready' : 'locked')
-      // What this part does to the weapon's numbers: green for gains, red for losses.
-      const without = rune ? { ...item, runeId: undefined } : { ...item, mods: { ...item.mods, [slot]: undefined } }
-      const candidate = attached?.id ?? compatible[0]?.id
-      if (candidate) {
-        const withPart = rune ? { ...item, runeId: candidate } : { ...item, mods: { ...item.mods, [slot]: candidate } }
-        const effect = isWearSlot(ITEMS[item.kind].slot)
-          ? ITEMS[item.kind].slot === 'armor'
-            ? '+12 HP'
-            : '+3 HP'
-          : partEffect(inventory, without, withPart)
-        if (effect) {
-          const note = element('span', 'part-effect')
-          note.innerHTML = (attached ? 'Gives ' : 'Fitting gives ') + effect
-          entry.text.append(note)
-        }
-      }
-      const mount = (partId?: string) =>
-        rune ? this.progression.socketRune(item.id, partId) : this.progression.attachMod(item.id, slot, partId)
-      if (attached) {
-        entry.text.append(element('span', 'hideout-ready', 'Fitted · level ' + attached.level))
-        entry.actions.append(
-          this.action(
-            rune ? 'unsocket-' + item.id : 'detach-' + item.id + '-' + slot,
-            'Remove',
-            () => mount(),
-            false,
-            'Item returned to the backpack.',
-          ),
-        )
-      }
-      if (compatible.length) {
-        const picker = this.pick(
-          rune ? 'Choose a rune' : 'Choose the Compatible Part',
-          compatible.map((part) => ({
-            id: part.id,
-            label: ITEMS[part.kind].label + ' · ' + RARITY_LABELS[part.rarity] + ' · Level ' + part.level,
-          })),
-        )
-        const controls = element('div', 'hideout-actions')
-        const insert = this.action(
-          rune ? 'socket-' + item.id : 'attach-' + item.id + '-' + slot,
-          attached ? 'Trade' : rune ? 'Socket rune' : 'Fit',
-          () => mount(picker.value),
-          false,
-          rune ? 'Rune socketed.' : 'Part fitted.',
-        )
-        if (compatible.length === 1 && !attached) entry.actions.append(insert)
-        else {
-          controls.append(picker, insert)
-          entry.view.append(controls)
-        }
-      } else if (!attached) {
-        if (rune) {
-          const recipes = choice('show-runes', 'To runes', undefined, () => this.showCategory('rune'))
-          entry.actions.append(recipes)
-        } else {
-          const cost = ITEMS[kind].cost
-          const plan = pattern(this.progression.state, kind)
-          entry.text.append(element('small', 'hideout-note', plan.hint || plan.requirement), this.amounts(cost))
-          entry.actions.append(
-            this.action(
-              'craft-' + item.id + '-' + slot,
-              'Forge',
-              () => this.progression.forge(kind),
-              !plan.ready || !this.canPay(cost),
-              title + ' can now be assembled.',
-            ),
-          )
-        }
-      }
-      fittings.append(entry.view)
-    }
-    return fittings
-  }
-
   private renderItemActions(item: InventoryItem, equipped: boolean) {
     const options = element('div', 'hideout-item-options')
     const actions = element('div', 'hideout-actions')
     const details = ITEMS[item.kind]
-    const equippable = equipmentSlot(details.slot)
     actions.append(
       this.action(
         `upgrade-${item.id}`,
@@ -2180,52 +2284,39 @@ export class HideoutPanel {
         candidate.kind === item.kind &&
         candidate.tier === item.tier &&
         candidate.rarity === item.rarity &&
+        !candidate.runeId &&
+        !Object.keys(candidate.mods).length &&
         !mounted.has(candidate.id) &&
         !Object.values(this.progression.state.inventory.equipped).includes(candidate.id),
     )
     const nextRarity = RARITIES[RARITIES.indexOf(item.rarity) + 1]
-    if (donors.length && nextRarity) {
-      const picker = this.pick(
-        'Choose a duplicate to consume',
-        donors.map((donor, index) => ({ id: donor.id, label: `${details.label} ${index + 1} · Level ${donor.level}` })),
-      )
-      const controls = element('div', 'hideout-actions')
-      controls.append(
-        picker,
-        this.action(
-          `merge-${item.id}`,
-          `Merge · ${RARITY_LABELS[nextRarity]}`,
-          () => this.progression.mergeItems(item.id, picker.value),
-          false,
-          'Duplicates merged.',
+    if (nextRarity) {
+      donors.sort((a, b) => a.level - b.level)
+      const [a, b] = donors
+      const group = element('details', 'hideout-salvage')
+      group.append(element('summary', '', 'Merge · ' + Math.min(3, donors.length + 1) + '/3 · ' + nextRarity))
+      group.append(
+        element(
+          'p',
+          'hideout-muted',
+          a && b
+            ? 'Consume two free ' +
+                details.label +
+                ' copies (Lv ' +
+                a.level +
+                ' and ' +
+                b.level +
+                '). Keep the highest level and all parts on the base.'
+            : 'Need two spare copies of the same kind, rarity and tier. Remove parts and runes from spares first.',
         ),
       )
-      options.append(controls)
-    }
-    if (equippable) options.append(this.renderFittings(item, mounted))
-    else {
-      const parent = inventory.find((base) => base.runeId === item.id || Object.values(base.mods).includes(item.id))
-      const compatible = inventory.filter((base) => {
-        const spec = ITEMS[base.kind]
-        return details.slot === 'rune' ? equipmentSlot(spec.slot) : spec.mods?.some((slot) => slot === details.slot)
-      })
-      const target = parent ? [parent] : compatible
-      const help = parent
-        ? 'Fitted to ' + ITEMS[parent.kind].label
-        : target.length
-          ? 'Choose equipment to assemble ' + details.label.toLowerCase() + '.'
-          : 'Craft a compatible weapon first.'
-      options.append(element('p', 'hideout-muted', help))
-      if (target.length) {
-        const controls = element('div', 'hideout-actions')
-        const picker = this.pick(
-          'Choose Equipment',
-          target.map((base) => ({ id: base.id, label: ITEMS[base.kind].label + ' · Level ' + base.level })),
+      if (a && b)
+        group.append(
+          this.action('merge-' + item.id, 'Confirm merge → ' + nextRarity, () =>
+            this.progression.mergeItems(item.id, a.id, b.id),
+          ),
         )
-        const open = choice('open-base-' + item.id, 'View equipment', undefined, () => this.inspectItem(picker.value))
-        controls.append(picker, open)
-        options.append(controls)
-      }
+      options.append(group)
     }
     if (!equipped && !mounted.has(item.id)) {
       const confirmation = element('details', 'hideout-salvage')

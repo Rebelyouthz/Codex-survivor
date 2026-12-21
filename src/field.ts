@@ -347,11 +347,22 @@ export function campGoal(stock: Progression, field: FieldWork, p: Point): Goal {
       return { chapter, title: 'Claim your reward at the hearth', node: hearth, claim: true }
     if (phases[state.workshop.chapter]?.includes(site) && !lesson(state, site)) {
       if (site === 'forge') {
+        if (
+          !state.workshop.calibrated &&
+          state.inventory.items.some((item) => item.kind === 'wrap') &&
+          state.inventory.items.some((item) => item.kind === 'katana')
+        ) {
+          return {
+            chapter: 'FIRST FIT · GEAR & INVENTORY',
+            title: 'Mods · Katana → Wrap → Fit',
+            node: field.nodes.find((n) => n.kind === 'stash'),
+          }
+        }
         if (!state.workshop.parts) return { chapter, title: 'Return from an expedition for parts' }
         const missing = supplies(ITEMS.wrap.cost, chapter)
         if (missing) return missing
       }
-      if (site === 'questboard' && !state.vault.length) {
+      if (site === 'questboard' && !state.research.length) {
         const missing = supplies({ essence: 3 }, chapter)
         if (missing) return missing
       }

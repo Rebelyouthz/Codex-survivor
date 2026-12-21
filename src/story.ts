@@ -1,5 +1,5 @@
 import { ammoPaths, phases, type Round } from './workshop.ts'
-import { grade, linked, links, readout, serial } from './clinic.ts'
+import { firmware, grade, linked, links, readout, serial } from './clinic.ts'
 import { artifacts, grades, gradeOf } from './coffer.ts'
 import { letters } from './letters.ts'
 import { CIRCUITS } from './talents.ts'
@@ -147,7 +147,7 @@ export const scenes: Record<string, Scene> = {
     ],
     [
       'Sera',
-      'We can change what comes back with you. Make a grip wrap at the forge and fit it to the katana under Equipment. Your hand will remember a little faster.',
+      'We can change what comes back with you. Make a grip wrap at the forge and take it to Gear and fit it to the katana in Mods. Your hand will remember a little faster.',
     ],
   ),
   'return-4': page(
@@ -227,7 +227,7 @@ export const scenes: Record<string, Scene> = {
     ],
     [
       'Sera',
-      "You'll deal ten percent more damage on the next run. Claim your reward, craft a grip wrap, then take it into the field. We can build the Mission House when you return. I need an antenna that can reach beneath the stones.",
+      "You'll deal ten percent more damage on the next run. Claim your reward, craft a grip wrap, then fit it in Gear before going back out. We can build the Mission House when you return. I need an antenna that can reach beneath the stones.",
     ],
   ),
   questboard: page(
@@ -250,7 +250,7 @@ export const scenes: Record<string, Scene> = {
     ['Liv', 'She stands against the doorframe so I can mark how tall she is. I have to stand on tiptoe.'],
     ['Sera', "Write today's date. We can start counting from here. You'll have ten more health when you leave."],
   ),
-  stash: page('THE STOREHOUSE / Name Tags', 2, 'Continue to build', [
+  stash: page('THE ARMORY / Name Tags', 2, 'Continue to build', [
     'Sera',
     "I've labeled every crate. The top one says Liv's Things. They'll stay there until you decide to move them. You'll have six extra health on your next trip.",
   ]),
@@ -461,6 +461,15 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
       amount: 1,
       rarity: after.hero.rarity,
     })
+  for (const id of w.programs)
+    if (!before.workshop.programs.includes(id))
+      result.push({
+        key: id,
+        label: firmware[id].name + ' installed',
+        rarity: 'Uncommon',
+        amount: 1,
+        detail: firmware[id].detail,
+      })
   add('wire', 'Synapse Wire', after.clinic.wire - before.clinic.wire, 'Rare')
   add('core', 'Warden Core', after.clinic.cores - before.clinic.cores, 'Legendary')
   for (const id of after.hero.implants) {

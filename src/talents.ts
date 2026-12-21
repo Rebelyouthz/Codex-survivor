@@ -100,7 +100,7 @@ export const SKILLS = {
     label: 'Reserve Holster',
     cost: 2,
     requires: ['quick'],
-    desc: 'Bring a second ranged weapon from your blueprints. Choose it under Equipment.',
+    desc: 'Bring a second ranged weapon from your blueprints. Choose it in Gear → Weapons.',
   },
   surge: {
     label: 'Overcharge',

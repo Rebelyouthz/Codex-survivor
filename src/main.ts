@@ -71,6 +71,7 @@ import './buttons.css'
 import './zero.css'
 import './survey.css'
 import './workshop.css'
+import './gear.css'
 import { supplyMap } from './survey'
 import { revealRewards, lootIcon, type Reward } from './rewards'
 import { scenes, chapterKey, canReturn, endingOptions, introSteps, rewardsSince } from './story'
@@ -831,6 +832,7 @@ function enterIntro(): void {
 
 const inspection = new Inspection()
 const wardrobe = new Inspection()
+hideout.fittingSound = (key) => audio.fitPart(key)
 hideout.fitBody = (canvas, worn, ranks = progression.state.clinic.ranks) => wardrobe.setBody(canvas, worn, ranks)
 hideout.inspect = (canvas, item, rune) => inspection.set(canvas, actors.modelFor(weapons[item.kind]), item, rune)
 const weaponNames: Record<WeaponId, string> = {
@@ -974,6 +976,7 @@ function startRun(endless = false, short = false, perimeter = false): void {
     },
     bladeElement: bladeRune?.kind === 'ember-rune' ? 'fire' : bladeRune?.kind === 'frost-rune' ? 'ice' : undefined,
     // Liv starts fragile; the camp, gear, attributes and implants are what make her strong.
+    programs: profile.workshop.activePrograms,
     implants: profile.clinic.ranks,
     outfit: outfitStats(worn),
     maxHealth:

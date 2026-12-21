@@ -1,4 +1,7 @@
 import {
+  consignment,
+  shipment,
+  chestPart,
   materials,
   specialPrice,
   ammoPaths,
@@ -134,7 +137,7 @@ export const BUILDINGS: Record<Building, BuildingSpec> = {
     ],
   },
   stash: {
-    label: 'Storage',
+    label: 'Gear & Inventory',
     requires: ['hearth'],
     phases: [
       { label: 'Set the piers and floor', cost: { stone: 3 } },
@@ -703,6 +706,10 @@ export function normalizeSave(raw: unknown): ProgressionState {
       parts: count(w.parts),
       weave: count(w.weave),
       alloy: count(w.alloy),
+      programs: implants.filter((id) => list(w.programs).includes(id)),
+      activePrograms: implants.filter((id) => list(w.programs).includes(id) && list(w.activePrograms).includes(id)),
+      sold: ['wire', 'core', 'gear'].filter((id) => list(w.sold).includes(id)),
+      calibrated: w.calibrated === true || [...items.values()].some((i) => Object.keys(i.mods).length > 0),
       purchased: w.purchased === true,
       sorties: count(w.sorties),
       boxes: count(w.boxes),
@@ -1210,6 +1217,16 @@ export class Progression {
       const box = state.coffer
       box.keys--
       state.workshop.boxes++
+      const part = chestPart(state.workshop.boxes, grade)
+      if (part)
+        state.inventory.items.push({
+          id: nextId(state, 'item-'),
+          kind: part,
+          rarity: grades[grade]!,
+          level: 1,
+          tier: 1,
+          mods: {},
+        })
       if (grade >= 3 || state.workshop.boxes % 2 === 1) state.workshop.alloy++
       if (grade >= 3 || state.workshop.boxes % 2 === 0) state.workshop.weave++
       state.workshop.parts += 1 + Math.floor(grade / 2)
@@ -1364,17 +1381,62 @@ export class Progression {
     })
   }
 
+  orderStock(id: ItemKind | 'wire' | 'core') {
+    if (!isComplete(this.#state, 'shop')) return false
+    return this.#change((state) => {
+      const w = state.workshop
+      const medical = id === 'wire' || id === 'core'
+      const key = medical ? id : 'gear'
+      if (w.sold.includes(key)) return false
+      if (medical) {
+        const { price, units } = shipment[id]
+        if (state.coins < price) return false
+        state.coins -= price
+        if (id === 'wire') state.clinic.wire += units
+        else state.clinic.cores += units
+      } else {
+        const offer = consignment(w).find((o) => o.id === id)
+        if (!offer || state.coins < offer.price) return false
+        state.coins -= offer.price
+        state.inventory.items.push({
+          id: nextId(state, 'item-'),
+          kind: id,
+          level: 1,
+          tier: 1,
+          rarity: offer.rarity,
+          mods: {},
+        })
+      }
+      w.sold.push(key)
+      return true
+    })
+  }
   installImplant(id: Implant) {
     if (!hasKey(IMPLANTS, id) || !isComplete(this.#state, 'ripperdoc')) return false
     if (this.#state.hero.implants.includes(id)) return false
     return this.#change((state) => {
-      if (!pay(state, IMPLANTS[id].cost)) return false
+      if (state.clinic.wire < 3 || !pay(state, IMPLANTS[id].cost)) return false
+      state.clinic.wire -= 3
       state.hero.implants.push(id)
       state.clinic.ranks[id] = 1
       return true
     })
   }
 
+  switchProgram(id: Implant) {
+    if (!isComplete(this.#state, 'ripperdoc') || (this.#state.clinic.ranks[id] ?? 0) < 5) return false
+    return this.#change(({ clinic, workshop: w }) => {
+      if (!w.programs.includes(id)) {
+        if (clinic.cores < 1 || clinic.wire < 2) return false
+        clinic.cores--
+        clinic.wire -= 2
+        w.programs.push(id)
+      }
+      if (w.activePrograms.includes(id)) w.activePrograms = w.activePrograms.filter((k) => k !== id)
+      else w.activePrograms.push(id)
+      return true
+    })
+  }
   refineImplant(id: Implant) {
     if (!isComplete(this.#state, 'ripperdoc') || !this.#state.hero.implants.includes(id)) return false
     const rank = this.#state.clinic.ranks[id]
@@ -1457,20 +1519,32 @@ export class Progression {
     })
   }
 
-  mergeItems(baseId: string, donorId: string) {
-    if (baseId === donorId) return false
+  mergeItems(baseId: string, first: string, second: string) {
+    if (new Set([baseId, first, second]).size !== 3 || !isComplete(this.#state, 'forge')) return false
     return this.#change((state) => {
-      if (!isComplete(state, 'forge') || isMounted(state, donorId)) return false
-      if (Object.values(state.inventory.equipped).includes(donorId)) return false
-      const base = state.inventory.items.find((item) => item.id === baseId)
-      const donor = state.inventory.items.find((item) => item.id === donorId)
-      if (!base || !donor || base.kind !== donor.kind || base.tier !== donor.tier || base.rarity !== donor.rarity)
-        return false
+      const bag = state.inventory
+      const base = bag.items.find((item) => item.id === baseId)
+      if (!base) return false
       const rarity = RARITIES[RARITIES.indexOf(base.rarity) + 1]
       if (!rarity) return false
+      const donors = bag.items.filter((i) => i.id === first || i.id === second)
+      if (
+        donors.length !== 2 ||
+        donors.some(
+          (d) =>
+            d.kind !== base.kind ||
+            d.tier !== base.tier ||
+            d.rarity !== base.rarity ||
+            isMounted(state, d.id) ||
+            Object.values(bag.equipped).includes(d.id) ||
+            d.runeId ||
+            Object.keys(d.mods).length,
+        )
+      )
+        return false
       base.rarity = rarity
-      base.level = Math.max(base.level, donor.level)
-      state.inventory.items = state.inventory.items.filter((item) => item.id !== donorId)
+      base.level = Math.max(base.level, ...donors.map((d) => d.level))
+      bag.items = bag.items.filter((i) => i.id !== first && i.id !== second)
       return true
     })
   }
@@ -1515,6 +1589,7 @@ export class Progression {
       const mod = state.inventory.items.find((item) => item.id === modId)
       if (!mod || ITEMS[mod.kind].slot !== slot || isMounted(state, modId)) return false
       base.mods[slot] = modId
+      state.workshop.calibrated = true
       return true
     })
   }

@@ -30,17 +30,27 @@ export const linked = (ranks: CircuitRanks, pair: (typeof links)[number]) =>
   pair.parts.every((id) => (ranks[id] ?? 0) >= 9)
 
 // These are additive bonuses. At Epic I they exactly reproduce all four old implants.
-export function cyberStats(ranks: CircuitRanks) {
+export const firmware = {
+  'hydraulic-legs': { name: 'Spring heels', detail: '+12% dash speed · −0.12 speed rating' },
+  'infrared-optics': { name: 'Long exposure', detail: '+6% attack power · −4% attack rate' },
+  'titan-frame': { name: 'Ballast', detail: '+16 HP · −0.16 speed rating' },
+  'neural-link': { name: 'Redline', detail: '+8% attack rate · −10 HP' },
+} as const
+export function cyberStats(ranks: CircuitRanks, active: readonly Implant[] = []) {
   const legs = ranks['hydraulic-legs'] ?? 0
   const frame = ranks['titan-frame'] ?? 0
   const eyes = ranks['infrared-optics'] ?? 0
   const brain = ranks['neural-link'] ?? 0
+  const spring = legs >= 5 && active.includes('hydraulic-legs')
+  const exposure = eyes >= 5 && active.includes('infrared-optics')
+  const ballast = frame >= 5 && active.includes('titan-frame')
+  const redline = brain >= 5 && active.includes('neural-link')
   return {
-    health: frame ? 2 + frame * 2 : 0,
-    speed: legs ? (29 + legs * 2) / 100 : 0,
-    dash: legs ? 7 + legs : 0,
-    power: eyes ? (7 + eyes) / 2 : 0,
-    rate: brain ? 2 + brain : 0,
+    health: (frame ? 2 + frame * 2 : 0) + (ballast ? 16 : 0) - (redline ? 10 : 0),
+    speed: (legs ? (29 + legs * 2) / 100 : 0) - (ballast ? 0.16 : 0) - (spring ? 0.12 : 0),
+    dash: legs ? 7 + legs + (spring ? 12 : 0) : 0,
+    power: eyes ? (7 + eyes) / 2 + (exposure ? 6 : 0) : 0,
+    rate: (brain ? 2 + brain : 0) + (redline ? 8 : 0) - (exposure ? 4 : 0),
     relay: linked(ranks, links[0]),
     rebound: linked(ranks, links[1]),
   }

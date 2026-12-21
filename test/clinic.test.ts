@@ -46,7 +46,7 @@ test('clinic parts arrive before construction, with no second payout for repeat 
   assert.equal(p.refineImplant('neural-link'), false)
 })
 test('missing cores leave wire intact, ranks stop at Mythical IV and reset removes fitted circuits', () => {
-  const p = new Progression({ buildings, resources: { scrap: 10, essence: 8 }, clinic: { wire: 100 } })
+  const p = new Progression({ buildings, resources: { scrap: 10, essence: 8 }, clinic: { wire: 103 } })
   const id = 'neural-link'
   assert.equal(p.installImplant(id), true)
   assert.equal(p.state.clinic.ranks[id], 1)
@@ -96,4 +96,26 @@ test('a clinic preview can combine four implants in one reusable overlay without
   rig.dress({})
   assert.equal(rig.root.getObjectByName('Liv · fitted gear'), undefined)
   rig.dispose()
+})
+test('clinic programs are a paid, reversible tradeoff after Uncommon, not a free implant', () => {
+  const id = 'neural-link'
+  const p = new Progression({ buildings, clinic: { wire: 9, cores: 1 }, resources: { scrap: 10, essence: 8 } })
+  assert.ok(!p.switchProgram(id))
+  assert.ok(p.installImplant(id))
+  assert.ok(!p.switchProgram(id))
+  for (let i = 1; i < 5; i++) assert.ok(p.refineImplant(id))
+  assert.equal(p.state.clinic.wire, 1)
+  assert.ok(!p.switchProgram(id))
+  const q = new Progression({ ...p.state, clinic: { ...p.state.clinic, wire: 2 } })
+  const before = q.state
+  assert.ok(q.switchProgram(id))
+  assert.ok(rewardsSince(before, q.state).some((r) => r.label.includes('Redline')))
+  const saved = new Progression(q.state)
+  const sim = new CombatSim({ implants: saved.state.clinic.ranks, programs: saved.state.workshop.activePrograms })
+  assert.equal(sim.player.maxHealth, 90)
+  assert.equal(saved.state.clinic.wire, 0)
+  assert.equal(saved.state.clinic.cores, 0)
+  assert.ok(saved.switchProgram(id))
+  assert.deepEqual(saved.state.workshop.activePrograms, [])
+  assert.ok(saved.switchProgram(id))
 })

@@ -157,6 +157,7 @@ export class Inspection {
   private extent = 1
   private width = 1
   private sockets: THREE.Object3D[] = []
+  private mounted = new Map<string, string>()
   private lamp = new THREE.DirectionalLight(0xffe6bf, 4)
   constructor() {
     const rim = new THREE.DirectionalLight(0x67eefc, 3.8)
@@ -175,6 +176,7 @@ export class Inspection {
       this.pitch = item.kind === 'sun' || item.kind === 'storm' ? 0.95 : 0.2
       this.zoom = 1
     }
+    if (this.lastId !== item.id) this.mounted.clear()
     this.lastId = item.id
     const clone = model.clone()
     // Inspection can open after a death mid-reload. Display a fully seated prop.
@@ -191,13 +193,21 @@ export class Inspection {
     turn.updateMatrixWorld(true)
     const bounds = new THREE.Box3()
     this.sockets = []
+    const mounted = new Map<string, string>()
     turn.traverseVisible((node) => {
-      if (node.name.startsWith('fitting-')) this.sockets.push(node)
+      if (node.name.startsWith('fitting-')) {
+        const key = node.name.slice(8)
+        const id = (key === 'ice' || key === 'fire' ? item.runeId : item.mods[key as keyof Item['mods']]) ?? key
+        mounted.set(key, id)
+        if (this.mounted.get(key) !== id) this.sockets.push(node)
+        node.position.set(0, 0, 0)
+      }
       if (node instanceof THREE.Mesh) {
         if (!node.geometry.boundingBox) node.geometry.computeBoundingBox()
         bounds.union(node.geometry.boundingBox.clone().applyMatrix4(node.matrixWorld))
       }
     })
+    this.mounted = mounted
     turn.position.copy(bounds.getCenter(new THREE.Vector3())).negate()
     const size = bounds.getSize(new THREE.Vector3())
     this.extent = Math.max(0.15, size.y / 2, size.z * 0.23)

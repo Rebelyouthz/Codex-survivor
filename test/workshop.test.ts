@@ -21,7 +21,13 @@ test('a new profile must finish each pair, use its services and then go into the
         assert.equal(game.state.workshop.chapter, 0)
         assert.ok(game.learnSkill('keen'))
       }
-      if (b === 'forge') assert.ok(game.forge('wrap'))
+      if (b === 'forge') {
+        assert.ok(game.findBlade())
+        assert.ok(game.forge('wrap'))
+        assert.ok(game.finishRun({ outcome: 'death', xp: 0, run }))
+        assert.equal(game.state.workshop.chapter, 1)
+        assert.ok(game.attachMod(game.state.inventory.equipped.melee!, 'wrap', game.state.inventory.items.at(-1)!.id))
+      }
       if (b === 'questboard') assert.ok(game.research(0))
       assert.ok(game.visitStation(b))
     }
@@ -114,4 +120,47 @@ test('a shop shipment and depleted woodland cannot be reset by reloading or extr
   assert.ok(saved.buyMaterial('alloy'))
   assert.ok(saved.forge('magazine'))
   assert.ok(!saved.forge('magazine'))
+})
+test('shop shipments are paid once and sold stock survives a reload until a real expedition', () => {
+  const game = new Progression({ coins: 110, buildings: { shop: 3 }, workshop: { sorties: 0 } })
+  assert.ok(!new Progression({ coins: 110 }).orderStock('wire'))
+  assert.ok(!game.orderStock('sun'))
+  assert.ok(game.orderStock('wire'))
+  assert.ok(game.orderStock('core'))
+  assert.ok(game.orderStock('wrap'))
+  assert.equal(game.state.inventory.items.at(-1)?.rarity, 'Uncommon')
+  const copy = new Progression(game.state)
+  assert.equal(copy.state.clinic.wire, 3)
+  assert.equal(copy.state.clinic.cores, 1)
+  assert.equal(copy.state.coins, 12)
+  assert.deepEqual(copy.state.workshop.sold, ['wire', 'core', 'gear'])
+  assert.ok(!copy.orderStock('boots'))
+  copy.finishRun({ outcome: 'extract', xp: 0, run: { ...run, time: 0 } })
+  assert.equal(copy.state.workshop.sold.length, 3)
+  copy.finishRun({ outcome: 'death', xp: 0, run })
+  assert.equal(copy.state.workshop.sold.length, 0)
+  assert.ok(!copy.orderStock('wire'))
+})
+test('two donors must be distinct, unmounted, identical and free of socketed parts', () => {
+  const p = new Progression({
+    buildings: { forge: 4 },
+    workshop: { parts: 10, alloy: 10, sorties: 8 },
+    resources: stock,
+  })
+  for (const kind of ['pistol', 'pistol', 'pistol', 'magazine', 'wrap'] as const) assert.ok(p.forge(kind))
+  const [base, a, b, mag, wrap] = p.state.inventory.items
+  assert.ok(p.equip(base.id))
+  assert.ok(p.attachMod(a.id, 'magazine', mag.id))
+  assert.ok(!p.mergeItems(base.id, a.id, b.id))
+  assert.ok(p.attachMod(a.id, 'magazine'))
+  assert.ok(p.attachMod(base.id, 'magazine', mag.id))
+  assert.ok(!p.mergeItems(base.id, a.id, a.id))
+  assert.ok(!p.mergeItems(base.id, a.id, wrap.id))
+  assert.ok(!p.mergeItems(a.id, base.id, b.id))
+  assert.ok(p.upgradeItem(b.id))
+  assert.ok(p.mergeItems(base.id, a.id, b.id))
+  assert.equal(p.state.inventory.items.length, 3)
+  assert.equal(p.state.inventory.items[0].level, 2)
+  assert.equal(p.state.inventory.items[0].mods.magazine, mag.id)
+  assert.equal(p.state.inventory.items[0].rarity, 'Uncommon')
 })

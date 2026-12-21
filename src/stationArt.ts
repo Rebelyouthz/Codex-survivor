@@ -26,7 +26,7 @@ const SEALS: Record<Building, Seal> = {
       '<path fill="#ffe6a8" d="M39 37h5v5h-5z"/><path fill="#22180f" d="M17 38h11v1.6H17zM17 44h11v1.6H17zM36 47h11v1.6H36z" opacity=".5"/>',
   },
   forge: {
-    kicker: 'SMITHY · WEAPONS AND MODS',
+    kicker: 'SMITHY · CRAFT AND REFINE',
     color: '#ff7a3a',
     glow: '#ffc27a',
     emblem:
@@ -53,7 +53,7 @@ const SEALS: Record<Building, Seal> = {
       '<circle cx="32" cy="32" r="2.6" fill="#ffffff"/>',
   },
   stash: {
-    kicker: 'STORAGE · EQUIPMENT',
+    kicker: 'LOADOUT · FITTING ROOM',
     color: '#c97a5a',
     glow: '#ffd0b0',
     emblem:

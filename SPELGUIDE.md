@@ -39,8 +39,8 @@ The Hideout unlocks after your first defeat or return. The fire burns at the cen
 
 - **Hearth:** the camp plan, the journal and quest rewards. Trade death echoes here for skill or attribute points. Build the Cabin to learn skills or raise attributes. The fire then gains a shortcut to the Memory Weave.
 - **Cabin:** Liv's attributes and the Memory Weave skill tree, with sixteen branches. Synergy skills fuse two powers into a new card; Evolution skills give the hand an extra card, a redraw and stronger level-5 powers. Haste, Grit and Fortune join the attributes.
-- **Forge:** recipes, crafting and fitting parts to weapons. Fitted parts show on the 3D weapon, and its stats show what they add in green and what they cost in red.
-- **Storage:** equipment, ammunition and the backpack.
+- **Forge:** make items under Recipes. Use Upgrade & Merge for levels, ascension, three-copy merges and salvage.
+- **Gear & Inventory** has three tabs. Equip is the fitting room. Weapons changes the loadout and ammo. Mods fits parts to weapons and runes to wearable gear.
 - **Mission House:** the Card Vault (including the Signal Archive), power mods and a Coffer shortcut. The Card Vault sells a level-up card draw for 60 coins; a new card joins every expedition deck, and a duplicate raises its grade so it starts at a higher rank.
 - **Trading Post, Hatchery and Implant Clinic:** barter for materials, raise companions and install implants.
 
@@ -60,7 +60,7 @@ The angle and height of a strike affect the wound and the way a foe falls. Expec
 
 Shotguns and heavy rounds tear off limbs, and a rifle can take a head. Shooting the wing of a flyer sends it spinning to the ground, where it keeps coming on foot if it survives.
 
-Every run begins with the katana in hand. Only a ranged weapon equipped in camp and a selected Reserve Holster weapon come along. To travel with just the blade, choose **Leave ranged weapon in camp** under Equipment and clear the reserve selection. Your weapons, mods and blueprints stay in your backpack. Weapons drawn during a run do not carry over.
+Every run begins with the katana in hand. Only a ranged weapon equipped in camp and a selected Reserve Holster weapon come along. To travel with just the blade, choose **Stow** under Gear & Inventory → Weapons and clear the reserve selection. Your weapons, mods and blueprints stay in your backpack. Weapons drawn during a run do not carry over.
 
 Automatic slots start empty every run. Pick a power at level-up to activate it. Research, Power Mods and talents improve your picks without filling a slot. Aurora grants an extra rank on the first Rune Guard (Aura) pick, and Starfall does the same for Meteor Shower.
 
@@ -68,20 +68,20 @@ Unlock additional weapons through crafting and take a reserve weapon after learn
 
 ## Fitting Liv for an expedition
 
-Craft clothing and jewellery under **Forge → Gear**. Each of the six slots offers a light Kestrel piece and a heavy Bastion piece. The Protective Vest you already own counts toward Bastion. Upgrades, merging, ascension and rune sockets work on each piece. A socketed rune adds 12 HP on the torso or 3 HP in another body slot.
+Craft clothing and jewellery under **Forge → Recipes → Gear**. Each of the six slots offers a light Kestrel piece and a heavy Bastion piece. The Protective Vest you already own counts toward Bastion. Upgrades, merging, ascension and rune sockets work on each piece. A socketed rune adds 12 HP on the torso or 3 HP in another body slot.
 
-Open **Storage → Equipment** and tap a slot or an item in the backpack. Drag Liv to turn her, use + and − to zoom, and choose Walk to check the fit in motion. The comparison includes any set bonus you would gain or lose. Trying on a piece leaves your loadout unchanged until you equip it. You can also drag a piece directly onto its slot. Your bonuses apply on deployment.
+Open **Gear & Inventory → Equip** and tap a slot or an item in the backpack. Drag Liv to turn her, use + and − to zoom, and choose Walk to check the fit in motion. The comparison includes any set bonus you would gain or lose. Trying on a piece leaves your loadout unchanged until you equip it. You can also drag a piece directly onto its slot. Your bonuses apply on deployment.
 
 | Set | 2 pieces | 4 pieces | 6 pieces |
 | --- | --- | --- | --- |
 | Kestrel | +0.5 m pickup radius | +0.18 speed rating | A perfect dash halves the remaining dash cooldown. |
 | Bastion | +14 HP | +15 guard capacity | A parry releases a force wave. |
 
-Bonuses stack within a set. You can mix four pieces of one set with two of the other. Tap a set name to see its thresholds. Learn the relevant dash or guard ability before relying on its six-piece effect.
+Bonuses stack within a set. You can mix four pieces of one set with two of the other. Tap Sets to see the thresholds. Learn the relevant dash or guard ability before relying on its six-piece effect.
 
 ## Implant Clinic
 
-Build the Forge and Mission House, then finish the clinic. Tap a socket to see its next version on Liv before paying. Drag her to rotate the scan. Basic installation costs ordinary materials. Each grade has four levels, from Common I to Mythical IV. Older implants start at Epic I and keep their original stats.
+Build the Forge and Mission House, then finish the clinic. Tap a socket to see its next version on Liv before paying. Drag her to rotate the scan. Each installation needs three Synapse Wire plus the displayed materials. Buy wire at the Trading Post or collect it from chests and Wardens. Each grade has four levels, from Common I to Mythical IV. Older implants start at Epic I and keep their original stats.
 
 Every chest contains 2–7 Synapse Wire. Epic, Legendary and Mythical chests also contain one Warden Core. Clearing a campaign map grants one core and twice the map number in wire. Upgrades cost wire. Ascending into Epic, Legendary or Mythical also costs a core. Your parts stay in camp, even before you build the clinic.
 
@@ -141,7 +141,7 @@ The last map's guardian and deep Endless Wardens can drop red Mythical XP runes 
 
 In campaign and Endless expeditions, listen for a shriek after 35 seconds. The Skinwalker lowers its head and commits to the red lane. Step sideways, then watch for a shorter second wind-up if it missed. A parry stops the pursuit. Mercy Cut works during the last quarter of its life. The hunter leaves a Legendary XP rune and another can hunt after 75 seconds.
 
-## The Coffer · Hearth
+## Rewards · Hearth
 
 Complete all three Hearth phases, then walk to the fire and open **Rewards**. Claim one free delivery per UTC day. The seven visits need not be consecutive. The seventh gives a Legendary chest and the next starts a fresh route. Victories and first-time Endless milestones also award a sealed chest and a Ward Key. Spend one key to open any chest, or fuse three unopened chests of the same grade into one of the next grade.
 
@@ -200,7 +200,7 @@ Sera tells you why she built the star lens when the Observatory opens. The narra
 Finish the last construction animation, then select **Done** to hear the story. Follow the gold marker. These sites open in order.
 
 1. Light the Hearth, claim **A fire at the water**, build the Cabin and spend your free skill point.
-2. Check your loadout in Storage. Build the Forge and use one of the two supplied precision parts to craft a Grip Wrap or another recipe.
+2. Visit Gear & Inventory. Build the Forge, claim its reward and craft a Grip Wrap in Recipes → Parts. In Gear & Inventory → Mods, select Katana and tap Wrap. Tap the grip below the weapon, compare it with Original, then tap Fit. A compatible part recovered from a chest works too.
 3. Build the Mission House. Spend the three supplied essence to decode a signal in Card Vault. Check the offers at the Trading Post.
 4. Visit the Hatchery and Implant Clinic.
 5. The Observatory opens for permanent card training.
@@ -209,7 +209,7 @@ After using each pair, deploy on a campaign or Endless run. Survive 20 seconds, 
 
 A qualifying return pays two precision parts, plus one each for 45 kills and 150 seconds, and five for victory. Chests and most contracts also grant parts. A recipe costs one to three parts as well as materials. Each qualifying expedition and each of your first three chests adds one pattern mark. Victories add two extra marks. Item levels cost a part each and ascension costs the current tier in parts.
 
-Under **Forge → Recipes → Ammo**, read the contract on each round. Claim that contract, then craft the round once. Under **Equipment**, tap a weapon tile to compare it to the equipped weapon and use **Equip** to confirm. Select the pistol the same way to switch back. Tap Ammo for the unlocked rounds. Elemental weapons keep their intrinsic element.
+Under **Forge → Recipes → Ammo**, read the contract on each round. Claim that contract, then craft the round once. Under **Gear & Inventory → Weapons**, tap a weapon tile to compare it to the equipped weapon and use **Equip** to confirm. Select the pistol the same way to switch back. Tap the current ammo type below the equipped gun for unlocked rounds. Elemental weapons keep their intrinsic element.
 
 Return with a power on one qualifying expedition for its first circuit and three for its second. Pay parts and materials under **Mission House → Power Mods**. In the Memory Weave, tap a looping demonstration to enlarge it.
 
@@ -224,3 +224,13 @@ Repeat weapon and power cards offer a choice of run bonuses. You can go back wit
 ## A working forge
 
 Collect precision parts on expeditions and from chests. Returning also alternates Anchor silk for clothing and jewellery with Star alloy for weapon parts. A victory pays two of each. Building the Forge gives one of each plus two precision parts. After building the Trading Post you can spend 24 coins on one extra shipment between expeditions.
+
+## Choosing what to keep
+
+In **Equip**, tap a slot to filter the bag. Tap the same slot again to see everything. Items are ordered by rarity, tier and level. The check mark means an item is equipped or fitted. Each page holds ten items. In **Mods**, use the named weapon button to change the preview target. Tap a socket to see matching parts. Original toggles the comparison. Fit or drag onto the matching socket to commit. Removed parts go back into the bag.
+
+At **Forge → Upgrade & Merge**, select the item to keep. A merge consumes two free copies of the same kind, rarity and tier. The two lowest-level eligible copies are shown before confirmation. Remove their fittings first. The base keeps its fittings and the highest level of the three. Mythical is the limit.
+
+At the **Trading Post**, Materials offers silk or alloy. Gear offers one of two rotating items for coins. Ripperdoc sells three Wire for 18 coins and one Core for 54. Each purchase restocks on your next qualifying return. Earn 3–10 coins on a qualifying expedition in addition to quest, boss and chest rewards. Every Rare or better chest, and every third opening of any grade, includes a weapon part matching the chest grade.
+
+At **Implant Clinic**, each implant opens a second program at Uncommon I. Pay two Wire and one Core once per program. Switch back to standard at any time for free. Spring Heels trades movement speed for dash speed. Long Exposure trades attack rate for power. Ballast trades movement speed for HP. Redline trades 10 HP for 8% attack rate.

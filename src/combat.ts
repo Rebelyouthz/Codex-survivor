@@ -64,6 +64,7 @@ export interface InputFrame {
 }
 
 export interface CombatOptions {
+  programs?: readonly (keyof CircuitRanks)[]
   implants?: CircuitRanks
   outfit?: ReturnType<typeof import('./outfit.ts').outfitStats>
   profileLevel?: number
@@ -1318,7 +1319,7 @@ export class CombatSim {
     if (this.perimeter) this.automaticSlots = 0
     this.rerolls = this.skills.includes('second-look') ? 1 : 0
     this.tuning = options.tuning ?? {}
-    const cyber = cyberStats(options.implants ?? {})
+    const cyber = cyberStats(options.implants ?? {}, options.programs)
     this.cyber = cyber
     const gear = options.outfit
     this.kestrel = gear?.kestrel === 6

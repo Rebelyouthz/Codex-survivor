@@ -34,3 +34,40 @@ test('all seven hero models and flight effects render without changing the comba
   }
   actors.dispose()
 })
+
+test('finishing each house keeps a fixed number of camera-visible light slots', () => {
+  const scene = new THREE.Scene()
+  const world = new World(scene)
+  world.setBiome('hideout', 17)
+  const visible = () => {
+    const camera = new THREE.PerspectiveCamera()
+    const lights: THREE.PointLight[] = []
+    scene.traverseVisible((o) => {
+      if (o instanceof THREE.PointLight && o.layers.test(camera.layers)) lights.push(o)
+    })
+    return lights
+  }
+  const lamps = visible()
+  const progress: Record<string, number> = {}
+  for (const [i, site] of [
+    'hearth',
+    'home',
+    'forge',
+    'shop',
+    'questboard',
+    'stash',
+    'ripperdoc',
+    'hatchery',
+    'observatory',
+  ].entries()) {
+    progress[site] = 4
+    world.setBuildings(progress)
+    world.update(10 + i * 4, { x: 0, y: 0 })
+    assert.deepEqual(
+      visible().map((l) => l.uuid),
+      lamps.map((l) => l.uuid),
+    )
+    assert.ok(visible().some((l) => l.intensity > 0))
+  }
+  world.dispose()
+})

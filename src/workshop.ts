@@ -1,4 +1,4 @@
-import type { Building, ItemKind, ProgressionState, RunResult } from './progression.ts'
+import type { Implant, Building, ItemKind, ProgressionState, RunResult } from './progression.ts'
 import type { Tuning } from './talents.ts'
 
 export const phases: readonly (readonly Building[])[] = [
@@ -12,8 +12,8 @@ export const itinerary = phases.flat()
 export const lessons: Record<Building, string> = {
   hearth: 'Claim A fire at the water in Quests',
   home: 'Learn a skill in the Memory Weave',
-  stash: 'Check your loadout in Storage',
-  forge: 'Craft your first item at the Forge',
+  stash: 'Check your loadout in Gear & Inventory',
+  forge: 'Forge a Grip Wrap and fit it in Gear → Mods',
   questboard: 'Decode a signal in the Card Vault',
   shop: 'Inspect the Trading Post offers',
   hatchery: 'Inspect the nursery',
@@ -36,6 +36,10 @@ export type Workshop = {
   parts: number
   alloy: number
   weave: number
+  programs: Implant[]
+  activePrograms: Implant[]
+  sold: string[]
+  calibrated: boolean
   purchased: boolean
   sorties: number
   boxes: number
@@ -50,9 +54,9 @@ export function lesson(s: ProgressionState, id: Building) {
     case 'home':
       return s.hero.skills.length > 0 || (s.workshop.visited.includes(id) && !s.hero.skillPoints)
     case 'forge':
-      return !!s.workshop.crafted.length
+      return s.workshop.calibrated
     case 'questboard':
-      return !!s.research.length || (!!s.vault.length && s.workshop.visited.includes('questboard'))
+      return !!s.research.length
     default:
       return s.workshop.visited.includes(id)
   }
@@ -70,7 +74,7 @@ export function gate(s: ProgressionState, id: Building, finished: (s: Progressio
         {
           hearth: 'Hearth',
           home: 'Cabin',
-          stash: 'Storage',
+          stash: 'Gear & Inventory',
           forge: 'Forge',
           questboard: 'Mission House',
           shop: 'Trading Post',
@@ -99,6 +103,8 @@ export function fieldReturn(
   const w = s.workshop
   s.depleted = []
   w.purchased = false
+  w.sold = []
+  s.coins += Math.min(10, 3 + Math.floor(run.kills / 20))
   if (r.outcome === 'victory') {
     w.alloy += 2
     w.weave += 2
@@ -167,3 +173,41 @@ export function tuneGate(s: ProgressionState, id: keyof Tuning, index: 0 | 1) {
 
 export const materials = { weave: 'Anchor silk', alloy: 'Star alloy' } as const
 export const specialPrice = 24
+
+// A finite caravan consignment. Prices are in earned coins. Inventory IDs
+// are resolved in Progression, never supplied by a button or a saved quote.
+export const shipment = {
+  wire: { price: 18, units: 3, label: 'Synapse Wire' },
+  core: { price: 54, units: 1, label: 'Warden Core' },
+}
+const wear: ItemKind[] = [
+  'boots',
+  'mantle',
+  'trousers',
+  'armor',
+  'greaves',
+  'sabatons',
+  'rings',
+  'amulet',
+  'earrings',
+  'seal',
+  'bands',
+  'studs',
+]
+const parts: ItemKind[] = ['wrap', 'magazine', 'optic', 'edge', 'barrel', 'guard', 'muzzle', 'sheath']
+export function consignment(w: Workshop) {
+  const n = w.sorties
+  const rarity = n >= 9 && n % 3 === 0 ? ('Rare' as const) : ('Uncommon' as const)
+  const gear = wear[n % wear.length],
+    part = parts[n % parts.length]
+  const price = rarity === 'Rare' ? 58 : 32
+  return [
+    { id: gear, price, rarity },
+    { id: part, price: price - 6, rarity },
+  ]
+}
+
+export function chestPart(boxes: number, grade: number): ItemKind | undefined {
+  if (grade < 2 && boxes % 3 !== 0) return
+  return parts[(boxes + grade) % parts.length]
+}

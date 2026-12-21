@@ -324,6 +324,22 @@ export class GameSound {
     } else if (i % 3 === 0) this.noise('wind', 630, 1.3, 0.07)
   }
 
+  fitPart(key: string) {
+    const soft = key === 'wrap' || key === 'sheath'
+    const metal = key === 'magazine' || key === 'barrel'
+    const pitch = soft ? 330 : metal ? 790 : key === 'sight' ? 1810 : key === 'rune' ? 2280 : 1120
+    this.noise('socket-' + key, soft ? 1800 : 3500, soft ? 0.27 : 0.09, 0.14)
+    this.tone('seat-' + key, pitch, pitch * 0.44, soft ? 0.12 : 0.055, 0.08, 'triangle', 0.11)
+    this.tone(
+      'catch-' + key,
+      pitch * 1.35,
+      pitch * 0.88,
+      key === 'rune' ? 0.34 : 0.06,
+      0.08,
+      'sine',
+      metal ? 0.195 : 0.15,
+    )
+  }
   impact(kind: 'wood' | 'stone' | 'fall' | 'build') {
     if (this.enabled && this.context?.state === 'running' && this.assets?.effect('work-' + kind, 0.52)) return
     if (kind === 'fall') {
