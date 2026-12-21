@@ -10,18 +10,22 @@ const idle = { moveX: 0, moveY: 0, aimX: 1, aimY: 0, attack: false }
 const fresh = { profileLevel: 1, expedition: true, route: true, unlockedManuals: [] }
 test('new campaign slots and profile gates have real combat effects', () => {
   const run = new CombatSim(fresh)
-  assert.deepEqual(run.loadout, ['katana', 'pistol'])
-  assert.deepEqual([run.powerLevels.aura, run.powerLevels.meteor], [1, 1])
+  assert.deepEqual(run.loadout, ['katana'])
+  assert.ok(Object.values(run.powerLevels).every((rank) => rank === 0))
   run.charge = 12
   run.step({ ...idle, dash: true, special: true, moveX: 1 })
   assert.equal(run.player.dashCooldown, 0)
   assert.equal(run.player.specialCooldown, 0)
   assert.equal(new CombatSim({ ...fresh, profileLevel: 2 }).canDash, true)
   assert.equal(new CombatSim({ ...fresh, profileLevel: 3 }).canSpecial, true)
-  for (let i = 0; i < 20; i++) {
-    run['drawCards']()
-    for (const c of run.cardChoices) if (c.kind === 'power') assert.ok(['aura', 'meteor'].includes(c.id))
-  }
+  run.xp = run.xpRequired
+  for (let i = 0; i < 60 && run.status !== 'cards'; i++) run.step(idle)
+  assert.equal(run.cardChoices[0]?.id, 'pistol')
+  assert.ok(run.cardChoices.some((c) => c.kind === 'power' && c.level === 0))
+  assert.deepEqual(run.loadout, ['katana'])
+  assert.ok(run.chooseCard('pistol'))
+  assert.deepEqual(run.loadout, ['katana', 'pistol'])
+  assert.ok(Object.values(run.powerLevels).every((rank) => rank === 0))
 })
 test('old saves keep actions while a new profile stays gated on reload', () => {
   const old = new Progression({ version: 1, stats: { deaths: 1 }, hero: { xp: 100, skills: ['keen'] } })

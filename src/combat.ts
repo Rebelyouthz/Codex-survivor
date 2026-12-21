@@ -1299,26 +1299,18 @@ export class CombatSim {
       this.loadout.push(reserve)
       this.cardLevels[reserve] = 1
     }
-    if (profile && this.expedition && !this.pursuit && this.loadout.length === 1) {
-      this.loadout.push('pistol')
-      this.cardLevels.pistol = 1
-    }
     this.bladeElement = options.bladeElement
     this.ammo = options.ammo ?? 'standard'
     this.traceScenery = options.traceScenery
     this.activePowerLevels = {
-      aura: this.normalizePowerLevel(
-        options.autoPowers?.aura ?? (this.expedition && !this.skills.includes('aurora') ? 0 : 1),
-      ),
-      meteor: this.normalizePowerLevel(options.autoPowers?.meteor ?? (this.skills.includes('ignition') ? 1 : 0)),
+      // Expedition powers are earned in this run. The standalone combat
+      // sandbox can still request explicit powers for training and tests.
+      aura: this.normalizePowerLevel(options.autoPowers?.aura ?? (this.expedition || profile ? 0 : 1)),
+      meteor: this.normalizePowerLevel(options.autoPowers?.meteor ?? 0),
       waterfall: this.normalizePowerLevel(options.autoPowers?.waterfall ?? 0),
       rift: this.normalizePowerLevel(options.autoPowers?.rift ?? 0),
       nova: this.normalizePowerLevel(options.autoPowers?.nova ?? 0),
       lightning: this.normalizePowerLevel(options.autoPowers?.lightning ?? 0),
-    }
-    if (profile && !this.pursuit) {
-      this.activePowerLevels.aura = this.skills.includes('aurora') ? 2 : 1
-      this.activePowerLevels.meteor = this.skills.includes('ignition') ? 2 : 1
     }
     this.powerLevels = this.activePowerLevels
     for (const id of SURVIVOR_POWERS) {
@@ -4192,10 +4184,13 @@ export class CombatSim {
         ? ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Relic', 'Mythical'].indexOf(discovery.rarity)
         : 0
       const rarity = level === 3 && rank < 4 ? 'Legendary' : ((discovery?.rarity as CardRarity) ?? def.rarity)
-      const nextLevel = Math.min(
-        5,
-        level + 1 + (level === 0 ? Math.floor(rank / 2) + ((discovery?.level ?? 1) - 1) : 0),
-      )
+      // A learned talent improves the first pick without occupying a slot
+      // before the player chooses it. Show the real rank on the offer.
+      const trained =
+        (def.id === 'aura' && this.skills.includes('aurora')) ||
+        (def.id === 'meteor' && this.skills.includes('ignition'))
+      const firstPick = Math.floor(rank / 2) + ((discovery?.level ?? 1) - 1) + Number(trained)
+      const nextLevel = Math.min(5, level + 1 + (level === 0 ? firstPick : 0))
       const evolve =
         nextLevel === 5
           ? 'Evolution · '

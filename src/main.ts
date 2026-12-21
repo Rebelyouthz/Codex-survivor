@@ -836,6 +836,8 @@ function startRun(endless = false, short = false, perimeter = false): void {
   if (!trial && !perimeter && !endless) pendingScenes.push(chapterKey(selectedStage, 'entry'))
   hudSignature = ''
   statusSignature = ''
+  // The pause report copies these children even while the strip is hidden.
+  element('power-hud').replaceChildren()
   seed = Math.floor(Math.random() * 0x7fff_ffff)
   runId = crypto.randomUUID?.() ?? Date.now() + '-' + seed
   const ranged = profile.inventory.items.find((item) => item.id === profile.inventory.equipped.ranged)
@@ -890,7 +892,7 @@ function startRun(endless = false, short = false, perimeter = false): void {
     grit: attrs.grit,
     luck: attrs.luck,
     route,
-    starter: ranged ? firearm : profile.blueprints.includes('pistol') ? 'pistol' : undefined,
+    starter: ranged ? firearm : undefined,
     unlockedManuals: profile.blueprints.map((id) => weapons[id]).filter(Boolean),
     // Every weapon, even one drawn as a card mid-run, starts as bare gear; equipped gear carries its upgrades.
     bonuses: {

@@ -1333,7 +1333,7 @@ export class HideoutPanel {
         'Choose an extra blueprint to take with you. The reserve weapon uses base stats.',
         'harness',
       )
-      const primary = state.inventory.items.find((i) => i.id === state.inventory.equipped.ranged)?.kind ?? 'pistol'
+      const primary = state.inventory.items.find((i) => i.id === state.inventory.equipped.ranged)?.kind
       const options = state.blueprints.filter((k) => k !== primary)
       for (const k of options) {
         const chosen = k === state.reserveWeapon
@@ -1585,12 +1585,7 @@ export class HideoutPanel {
     const slots = element('div', 'hideout-equipment')
     for (const slot of keys(EQUIPMENT_LABELS)) {
       const item = inventory.items.find((candidate) => candidate.id === inventory.equipped[slot])
-      const fallback =
-        slot === 'melee'
-          ? 'Katana'
-          : slot === 'ranged' && blueprints.includes('pistol')
-            ? ITEMS.pistol.label
-            : 'Empty slot'
+      const fallback = slot === 'melee' ? 'Katana' : 'Empty slot'
       const empty = !item && fallback === 'Empty slot'
       const icon = item?.kind ?? (slot === 'melee' ? 'katana' : slot === 'ranged' ? 'pistol' : slot)
       const trial = inventory.items.find(
@@ -1636,7 +1631,7 @@ export class HideoutPanel {
       element(
         'p',
         'hideout-muted',
-        'You start with the katana and a ranged weapon. Tap a slot to swap or drag an item from the backpack.',
+        'Your katana and equipped weapons travel with you. Tap a slot or drag from the backpack. Pick automatic powers at level-up each run.',
       ),
     )
     const rangedId = inventory.equipped.ranged
@@ -1678,6 +1673,15 @@ export class HideoutPanel {
       label.prepend(art('ammo-' + selected, 'hideout-emblem'))
       ammo.append(label, select, description)
       view.append(ammo)
+      view.append(
+        this.action(
+          'stow-ranged',
+          'Leave ranged weapon in camp',
+          () => this.progression.stowRanged(),
+          false,
+          'Ranged weapon stored in your backpack.',
+        ),
+      )
     }
     return view
   }

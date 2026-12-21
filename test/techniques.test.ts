@@ -60,6 +60,9 @@ test('repeat picks stack on the selected weapon only', () => {
     const sim = new CombatSim({ profileLevel: 2, expedition: true, route: true, unlockedManuals: [] })
     sim['drawCards']()
     sim.status = 'cards'
+    assert.ok(sim.chooseCard('pistol'))
+    sim['drawCards']()
+    sim.status = 'cards'
     assert.ok(sim.chooseCard('pistol', branch))
     sim.step(aim)
     return sim

@@ -1314,6 +1314,14 @@ export class Progression {
     })
   }
 
+  stowRanged() {
+    return this.#change((state) => {
+      if (!state.inventory.equipped.ranged) return false
+      delete state.inventory.equipped.ranged
+      return true
+    })
+  }
+
   unequipBody(id: string) {
     return this.#change((state) => {
       for (const slot of BODY_SLOTS)

@@ -63,6 +63,8 @@ test('a vaulted weapon needs a free slot, inherits its upgrades and heals only o
       profileLevel: 4,
       seed: 42,
       expedition: true,
+      // Explicitly fill both automatic slots to test that a vaulted third is blocked.
+      autoPowers: { aura: 1, meteor: 1 },
       starter: 'pistol',
       unlockedManuals: ['pistol'],
       skills: free ? ['harness'] : [],

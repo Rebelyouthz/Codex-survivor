@@ -124,7 +124,7 @@ export const SKILLS = {
     label: 'Aurora',
     cost: 2,
     requires: ['pulse'],
-    desc: 'Start expeditions with Aura at rank 2.',
+    desc: 'Gain one extra rank when you first choose Rune Guard (Aura) each run.',
   },
   fuse: {
     label: 'Stardust',
@@ -136,7 +136,7 @@ export const SKILLS = {
     label: 'Starfall',
     cost: 3,
     requires: ['aurora', 'fuse'],
-    desc: 'Start expeditions with Meteor Shower at rank 2.',
+    desc: 'Gain one extra rank when you first choose Meteor Shower each run.',
   },
   // Synergy: each node unlocks a synergy card that joins the level-up draw once both its halves are in play.
   'storm-tide': {
