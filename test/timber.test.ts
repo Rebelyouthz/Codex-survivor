@@ -135,6 +135,7 @@ test('the survey locates the nearest remaining site. Only a real expedition rest
   saved.finishRun(result)
   const record = { kills: 0, depth: 0, score: 0, level: 1, time: 40 }
   saved.finishRun({ ...result, run: { ...record, mode: 'quick' } })
+  saved.finishRun({ ...result, run: { ...record, mode: 'map1', time: 0 } })
   assert.equal(saved.state.depleted.length, 1)
   saved.finishRun({ ...result, run: { ...record, mode: 'map1' } })
   assert.equal(survey(camp(), origin)[0].ready.length, 10)

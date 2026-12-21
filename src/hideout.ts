@@ -1,4 +1,14 @@
-import { ammoPaths, itinerary, pattern, tuneGate } from './workshop.ts'
+import {
+  phases,
+  lesson,
+  lessons,
+  materials,
+  specialPrice,
+  ammoPaths,
+  itinerary,
+  pattern,
+  tuneGate,
+} from './workshop.ts'
 import { runSpeed } from './handling.ts'
 import { cyberStats, linked, links, maxRank, readout, serial, signal, surgery, type CircuitRanks } from './clinic.ts'
 import {
@@ -49,7 +59,7 @@ import type { Progression, ProgressionState } from './progression.ts'
 import type { AmmoId } from './combat.ts'
 
 const TAB_LABELS = {
-  build: 'Build Plan',
+  build: 'Unlocks',
   arsenal: 'Equipment',
   forge: 'Recipes',
   character: 'Liv',
@@ -57,7 +67,7 @@ const TAB_LABELS = {
   coffer: 'Coffer',
   vault: 'Card Vault',
   etch: 'Star lens',
-  journal: 'Journal',
+  journal: 'Quests',
   circuits: 'Power Mods',
 }
 
@@ -445,7 +455,12 @@ export class HideoutPanel {
     const tabs = this.tabs()
     if (tabs.length > 1) {
       for (const tab of tabs) {
-        const button = choice('tab-' + tab, TAB_LABELS[tab], this.activeTab === tab, () => this.select(tab))
+        const button = choice(
+          'tab-' + tab,
+          tab === 'coffer' && this.station === 'hearth' ? 'Rewards' : TAB_LABELS[tab],
+          this.activeTab === tab,
+          () => this.select(tab),
+        )
         button.prepend(art(TAB_ART[tab], 'hideout-emblem'))
         navigation.append(button)
       }
@@ -720,7 +735,10 @@ export class HideoutPanel {
       area.append(map)
       view.append(area)
     }
-    const builds = section('Construction', 'Go to the gold marker at the site and hold Interact to build.')
+    const builds = section(
+      'Building unlocks',
+      'Finish each pair, use both buildings, then deploy. Survive 20 seconds, defeat eight foes or win the map.',
+    )
     const list = element('div', 'hideout-list')
     for (const id of itinerary) {
       const info = this.progression.buildInfo(id)
@@ -745,7 +763,7 @@ export class HideoutPanel {
       list.append(item.view)
     }
     builds.append(list)
-    view.append(builds)
+    view.prepend(builds)
     return view
   }
 
@@ -1185,6 +1203,30 @@ export class HideoutPanel {
     const stats = this.progression.state.stats
     const view = section('Quests', 'Loot and profile points carry over to your next expedition.')
     if (this.station === 'hearth') view.prepend(this.talentBanner(this.progression.buildInfo('home').completed))
+    const currentPair = phases[this.progression.state.workshop.chapter]
+    if (currentPair) {
+      const game = this.progression
+      const next = currentPair.find((id) => !game.buildInfo(id).completed || !lesson(game.state, id))
+      const task = next
+        ? game.buildInfo(next).completed
+          ? lessons[next]
+          : game.buildInfo(next).next
+        : 'Deploy · survive 20s, defeat 8 foes or win'
+      const guide = row(
+        next ? 'Rebuild · ' + BUILDINGS[next].label : 'Return to the field',
+        task ?? 'Visit the site',
+        next ?? 'xp',
+        'ready',
+      )
+      if (!next) {
+        const upcoming = phases[game.state.workshop.chapter + 1]
+        if (upcoming)
+          guide.text.append(
+            element('small', 'hideout-note', 'Opens ' + upcoming.map((id) => BUILDINGS[id].label).join(' + ')),
+          )
+      }
+      view.prepend(guide.view)
+    }
     const boost = this.progression.bonuses()
     view.append(
       row(
@@ -1220,7 +1262,7 @@ export class HideoutPanel {
     }
     const order: (keyof typeof contracts)[] = [
       'hearth',
-      'merchant',
+      'home',
       'forge',
       'apprentice',
       'tuning',
@@ -1228,7 +1270,7 @@ export class HideoutPanel {
       'archive',
       'passage',
       'rescue',
-      'home',
+      'merchant',
     ]
     const groups = ['Ready to claim', 'Main Quests', 'Side Quests', 'Completed quests']
     const list = [...order, ...keys(contracts).filter((id) => !order.includes(id))]
@@ -1375,6 +1417,34 @@ export class HideoutPanel {
         'shop',
       )
       if (!shop) return market
+      const stock = this.progression.state
+      market.append(
+        element(
+          'p',
+          'hideout-note',
+          stock.workshop.purchased
+            ? 'Rare stock sold · returns after your next expedition'
+            : 'One rare material shipment per expedition. Choose one.',
+        ),
+      )
+      for (const id of keys(materials)) {
+        const order = row(
+          materials[id],
+          id === 'weave' ? 'Clothing and jewellery' : 'Weapon modifications',
+          id,
+          stock.workshop.purchased ? 'locked' : 'ready',
+        )
+        order.actions.append(
+          this.action(
+            'buy-' + id,
+            'Buy · ' + specialPrice + ' coins',
+            () => this.progression.buyMaterial(id),
+            stock.workshop.purchased || stock.coins < specialPrice,
+            'Delivered to the Forge.',
+          ),
+        )
+        market.append(order.view)
+      }
       for (const id of keys(SHOP_OFFERS)) {
         const offer = SHOP_OFFERS[id]
         const ready = this.canPay(offer.cost)
@@ -1440,9 +1510,18 @@ export class HideoutPanel {
       element(
         'p',
         'hideout-note',
-        'Precision parts · ' + stock.workshop.parts + ' held. Earn more on expeditions, in chests and from contracts.',
+        'Precision parts · ' +
+          stock.workshop.parts +
+          ' held. Find parts and rare materials in chests or on expeditions. Buy silk or alloy at the Trading Post.',
       ),
     )
+    const supplies = element('div', 'craft-stock')
+    for (const id of keys(materials)) {
+      const amount = element('span', '', materials[id] + ' · ' + stock.workshop[id])
+      amount.prepend(art(id, 'hideout-emblem'))
+      supplies.append(amount)
+    }
+    bench.append(supplies)
     if (this.category === 'ammo') {
       for (const id of keys(ammoPaths)) {
         const [name, quest, goal] = ammoPaths[id]
@@ -1492,7 +1571,7 @@ export class HideoutPanel {
       if (categoryOf(id) !== this.category) continue
       const recipe = ITEMS[id]
       const plan = pattern(stock, id)
-      const ready = plan.known && stock.workshop.parts >= plan.cost && this.canPay(recipe.cost)
+      const ready = plan.ready && this.canPay(recipe.cost)
       const equipped = inventory.items.find(
         (item) => item.kind === id && Object.values(inventory.equipped).includes(item.id),
       )
@@ -1513,10 +1592,7 @@ export class HideoutPanel {
         )
         entry.text.append(summary)
       }
-      entry.text.append(
-        element('small', 'hideout-note', plan.hint || 'Precision parts · ' + plan.cost),
-        this.amounts(recipe.cost),
-      )
+      entry.text.append(element('small', 'hideout-note', plan.hint || plan.requirement), this.amounts(recipe.cost))
       if (equipped) entry.actions.append(element('span', 'hideout-ready', 'Equipped'))
       else if (owned.length && equipmentSlot(recipe.slot)) {
         const preferred = owned.find((item) => item.id === this.selectedItem) ?? owned[0]
@@ -2050,16 +2126,13 @@ export class HideoutPanel {
         } else {
           const cost = ITEMS[kind].cost
           const plan = pattern(this.progression.state, kind)
-          entry.text.append(
-            element('small', 'hideout-note', plan.hint || 'Precision parts · ' + plan.cost),
-            this.amounts(cost),
-          )
+          entry.text.append(element('small', 'hideout-note', plan.hint || plan.requirement), this.amounts(cost))
           entry.actions.append(
             this.action(
               'craft-' + item.id + '-' + slot,
               'Forge',
               () => this.progression.forge(kind),
-              !plan.known || this.progression.state.workshop.parts < plan.cost || !this.canPay(cost),
+              !plan.ready || !this.canPay(cost),
               title + ' can now be assembled.',
             ),
           )

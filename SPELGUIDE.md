@@ -11,7 +11,7 @@ You promised to be gone for nine minutes. Follow Sera's signal beneath Stoneheng
 | Dash | Flick well past the left stick's rim in the direction you want to go | Space |
 | Block and parry | Hold the shield badge (right side). Learn Raise Guard in the Defence branch first | Hold Q |
 | Special | The core badge beside the right stick (it turns into a burst when charged) or a longer right-stick flick when swipe is enabled | F |
-| Use | Hold the large hand badge above the right stick near an objective, resource or building | Hold E |
+| Use | Hold the large hand badge above the right stick near a resource, the katana or a building | Hold E |
 | Switch weapon | The arrows badge above the left stick | 1 |
 | Reload | Tap the ammo panel | R |
 
@@ -23,13 +23,13 @@ On a phone, tap the backpack or pause button to review your objective, carried w
 
 The woodland around camp uses your equipped weapons. Level choices there offer manual weapons and upgrades. Automatic powers such as Meteor Strike and Aura are reserved for expeditions and Endless. Card discoveries, talents and upgrades stay on your profile.
 
-At the Hearth, open **Build Plan → Woodland survey**. Each count shows sites left out of the total. Pick a material and tap **Track** to follow the arrow to its nearest site. Hold Interact to gather. The arrow switches back to your quest after gathering or tapping **Stop tracking**.
+At the Hearth, open **Unlocks → Woodland survey**. Each count shows sites left out of the total. Pick a material and tap **Track** to follow the arrow to its nearest site. Hold Interact to gather. The arrow switches back to your quest after gathering or tapping **Stop tracking**.
 
-The woods remember what you take, including the single gold vein. A campaign or Endless run replenishes the perimeter when you finish it, even on defeat. Waiting in camp, a quick trial, and reloading the save leave harvested sites empty.
+The woods remember what you take, including the single gold vein. A campaign or Endless run replenishes the perimeter after 20 seconds, eight kills or a victory, even if you die. Waiting in camp, a quick trial, and reloading the save leave harvested sites empty.
 
 A pine falls in the direction of the last shot. Lure a pack past the trunk and shoot through the base. Five pistol shots bring it down, or three with **Timber** in Demolition. The crown hits harder than the base. A flying enemy can clear it. A marked pine still needs two axe strokes at its stump after it lands. You can also fell and harvest a standing pine with four axe strokes.
 
-**The Last Lumberjack** pays 14 coins, 8 wood and 3 essence for three hits with falling trees. Return through the shield or finish the run to bank your progress, then claim the contract in the Journal.
+**The Last Lumberjack** pays 14 coins, 8 wood and 3 essence for three hits with falling trees. Return through the shield or finish the run to bank your progress, then claim the contract in Hearth → Quests.
 
 ## Campaign and the Hideout
 
@@ -143,7 +143,7 @@ In campaign and Endless expeditions, listen for a shriek after 35 seconds. The S
 
 ## The Coffer · Hearth
 
-Complete all three Hearth phases, then walk to the fire and open **Coffer**. Claim one free delivery per UTC day. The seven visits need not be consecutive. The seventh gives a Legendary chest and the next starts a fresh route. Victories and first-time Endless milestones also award a sealed chest and a Ward Key. Spend one key to open any chest, or fuse three unopened chests of the same grade into one of the next grade.
+Complete all three Hearth phases, then walk to the fire and open **Rewards**. Claim one free delivery per UTC day. The seven visits need not be consecutive. The seventh gives a Legendary chest and the next starts a fresh route. Victories and first-time Endless milestones also award a sealed chest and a Ward Key. Spend one key to open any chest, or fuse three unopened chests of the same grade into one of the next grade.
 
 At profile level 4, every chest also contains one of ten artifacts. Your first level-4 reward includes a Rare chest. At every profile level you also get a permanent card of the chest’s grade and supplies. Bind up to two artifacts for the next expedition. Each trades a stat for another. Two matching inscriptions add a bonus. Complete the Forge to temper artifacts at the Coffer using essence and scrap. Every four ranks you can ascend to the next grade, up to Mythical rank 24. A duplicate raises the existing rank or brings it up to the chest's grade, whichever is higher. A maxed duplicate becomes six essence.
 
@@ -165,7 +165,7 @@ A basic foe can survive a fresh blade's first clean strike. High gear and damage
 
 Tap the ammo panel or press **R** to reload. Empty magazines reload automatically. Hold the aim stick during the reload. Lift your thumb as the marker above Liv enters the gold band. Returning a controller stick to centre, tapping ammo or pressing **R** in that same window also works. A rising chime and a gold pulse confirm success. The last part of the animation runs 2.5 times faster. The next normal shot gets 35% more damage and tighter spread, including every pellet and both pistols. Switching weapons clears the bonus. An early or late attempt adds 0.15 seconds, once per reload. Keep holding to reload at normal speed.
 
-Earn five perfect reloads on campaign or Endless runs to claim **Like Clockwork** in the Journal for 18 coins, 4 ore and 6 scrap. Progress is recorded when the run ends.
+Earn five perfect reloads on campaign or Endless runs to claim **Like Clockwork** in Hearth → Quests for 18 coins, 4 ore and 6 scrap. Progress is recorded when the run ends.
 
 Bullet impacts now push light targets more than brutes and bosses. Central hits carry the most momentum. A grazing hit can twist a shoulder while a low hit buckles the supporting leg. The gold tracer marks a primed shot. On the Woodland survey, the arrow on Track points toward the selected deposit.
 
@@ -212,3 +212,15 @@ A qualifying return pays two precision parts, plus one each for 45 kills and 150
 Under **Forge → Recipes → Ammo**, read the contract on each round. Claim that contract, then craft the round once. Under **Equipment**, tap a weapon tile to compare it to the equipped weapon and use **Equip** to confirm. Select the pistol the same way to switch back. Tap Ammo for the unlocked rounds. Elemental weapons keep their intrinsic element.
 
 Return with a power on one qualifying expedition for its first circuit and three for its second. Pay parts and materials under **Mission House → Power Mods**. In the Memory Weave, tap a looping demonstration to enlarge it.
+
+## Field choices
+
+Stand inside an open objective ring. You can attack and block while it charges. Leaving pauses the meter. Passage seals still require the kills or time shown. Building, gathering and pulling the katana free still use the hand.
+
+Break a glowing urn with a slash or a shot. Four appear in each campaign sector. Wind boosts speed rating by 16% for 22s, Ember adds 20% attack damage for 20s and Tempo adds 15% attack rate for 18s. Echo adds 20% of a level. One Bloodstone per expedition heals 14 HP or becomes XP at full health. A Crown can appear after sector one (40% chance, once per run) and grants one level. Nothing carries into camp.
+
+Repeat weapon and power cards offer a choice of run bonuses. You can go back without losing the roll. A personal Fork adds a single weaker shot. A rocket gets 22% of its base damage, a pistol 32% and an extra pellet 75%. Watch for signatures such as Duelist on the pistol or Floodplain on Waterfall. Weapon and power mastery can reach rank seven. Late ranks give smaller gains.
+
+## A working forge
+
+Collect precision parts on expeditions and from chests. Returning also alternates Anchor silk for clothing and jewellery with Star alloy for weapon parts. A victory pays two of each. Building the Forge gives one of each plus two precision parts. After building the Trading Post you can spend 24 coins on one extra shipment between expeditions.

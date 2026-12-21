@@ -63,7 +63,13 @@ test('sectors need passage and objective interaction in sequence, by walking the
         s.kills = s.passageGoal(t)
         assert.equal(s.sealRemaining(t), 0)
       }
-      for (let i = 0; i < t.target; i++) s.step({ ...idle, interact: true })
+      s.step(idle)
+      assert.equal(t.progress, 1)
+      s.player.x += 3
+      s.step(idle)
+      assert.equal(t.progress, 1)
+      s.player.x = t.x
+      for (let i = 1; i < t.target; i++) s.step(idle)
       assert.ok(t.complete)
     }
     assert.equal(s.phase, 3)

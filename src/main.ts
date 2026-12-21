@@ -1,3 +1,5 @@
+import { blessings, timed } from './urns.ts'
+import { MAX_RANK, type PathOption } from './refinement.ts'
 import { lockStart } from './chamber.ts'
 import { FIELD_CARDS } from './combat.ts'
 import { wardenHints } from './wardens.ts'
@@ -1242,7 +1244,7 @@ function updateHud(): void {
       Math.round((Math.atan2(dx, -dy) * 4) / Math.PI + 8) % 8
     ]
     element('objective-guide').textContent =
-      distance < 1.75 ? hold + ' to activate.' : direction + ' · ' + Math.ceil(distance) + ' m'
+      distance < 1.75 ? 'Stay inside the ring' : direction + ' · ' + Math.ceil(distance) + ' m'
   } else element('objective-guide').textContent = 'Stay in motion.'
   if (sim.gatesCleared && !boss) {
     changeText('objective-kind', "WARDEN'S SEAL")
@@ -1320,12 +1322,28 @@ function updateHud(): void {
     )
   }
   const powers = Object.entries(sim.powerLevels).filter((entry): entry is [SurvivorPowerId, number] => entry[1] > 0)
-  const powerKey = powers.map(([id, rank]) => id + rank).join(',')
+  const boons = timed.filter((k) => sim!.blessingEnds[k] > sim!.tick)
+  const powerKey =
+    boons.map((k) => k + Math.ceil((sim!.blessingEnds[k] - sim!.tick) / 60)).join(',') +
+    '|' +
+    powers.map(([id, rank]) => id + rank).join(',')
   if (statusSignature !== powerKey || (powers.length && element('power-hud').hidden)) {
     statusSignature = powerKey
     const powerHud = element('power-hud')
-    powerHud.hidden = powers.length === 0
+    powerHud.hidden = powers.length + boons.length === 0
     powerHud.replaceChildren(
+      ...boons.map((k) => {
+        const slot = document.createElement('span')
+        slot.className = 'power-slot timed-boon'
+        slot.title = blessings[k].title
+        slot.setAttribute('aria-label', slot.title)
+        slot.innerHTML =
+          lootIcon(blessings[k].icon) +
+          '<small class="power-rank">' +
+          Math.ceil((sim!.blessingEnds[k] - sim!.tick) / 60) +
+          's</small>'
+        return slot
+      }),
       ...powers.map(([id, rank]) => {
         const slot = document.createElement('span')
         slot.className = 'power-slot'
@@ -1568,24 +1586,35 @@ const cardPaint = [
   'vamp',
   'thorns',
 ]
-function refineCard(card: import('./combat.ts').CardChoice) {
-  return new Promise<'focus' | 'rapid' | undefined>((resolve) => {
+function refineCard(card: import('./combat.ts').CardChoice, paths: PathOption[]) {
+  return new Promise<PathOption | undefined>((resolve) => {
     const dlg = document.createElement('dialog')
     dlg.className = 'refine'
+    dlg.style.setProperty('--tone', rarityColors[card.rarity] ?? rarityColors.Common)
     dlg.setAttribute('aria-label', 'Refine ' + card.title)
-    dlg.innerHTML = `<small>RANK ${card.level} → ${card.nextLevel} · EXTRA BONUS</small><h2>${card.title}</h2>
-      <p>Keep this rank's upgrade and choose a bonus for this run.</p>
-      <button value="focus">${lootIcon('keen')}<strong>Focused strike</strong><span>+12% damage</span></button>
-      <button value="rapid">${lootIcon('quick')}<strong>Rapid strike</strong><span>+8% attack rate</span></button>
-      <button value="back">Back to cards</button>`
+    dlg.innerHTML = `<header>${lootIcon(card.id)}<div><small>${card.rarity.toUpperCase()} / RANK ${card.level} → ${card.nextLevel}</small><h2>${card.title}</h2></div></header>
+    <p>Gain the rank and one bonus for this run.</p>
+    ${paths.map((path, i) => `<button style="--path:${path.color};--delay:${i * 60}ms" value="${path.id}">${lootIcon(path.icon)}<strong>${path.title}</strong><span>${path.text}</span><b>${path.cap === 1 ? '◆' : path.picked + 1 + '/' + path.cap}</b></button>`).join('')}
+    <button value="back">Back to cards</button>`
     document.body.append(dlg)
+    dlg.onkeydown = (e) => e.stopPropagation()
     dlg.onclick = (e) => {
       const b = (e.target as Element).closest('button')
-      if (b) dlg.close(b.value)
+      if (!b || b.disabled) return
+      if (b.value === 'back') return dlg.close()
+      for (const button of dlg.querySelectorAll('button')) button.disabled = true
+      audio.rewardCue('slam')
+      b.classList.add('bound')
+      setTimeout(
+        () => {
+          if (dlg.open) dlg.close(b.value)
+        },
+        matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 210,
+      )
     }
     dlg.onclose = () => {
       dlg.remove()
-      resolve(dlg.returnValue === 'rapid' || dlg.returnValue === 'focus' ? dlg.returnValue : undefined)
+      resolve(paths.find((path) => path.id === dlg.returnValue))
     }
     dlg.showModal()
   })
@@ -1621,7 +1650,7 @@ function showCards(redrawn = false): void {
     const track = document.createElement('span')
     track.className = 'pips'
     track.innerHTML = Array.from(
-      { length: 5 },
+      { length: card.kind === 'manual' || card.kind === 'power' ? MAX_RANK : 5 },
       (_, i) => '<i class="' + (i < card.level ? 'past' : i < card.nextLevel ? 'gain' : '') + '"></i>',
     ).join('')
     const rank = document.createElement('small')
@@ -1650,7 +1679,7 @@ function showCards(redrawn = false): void {
     const metric = document.createElement('em')
     metric.className = 'card-stat'
     metric.textContent = cardMetric(card, progression.state.tuning)
-    if (card.nextLevel === 5) button.classList.add('evolved')
+    if (card.nextLevel >= 5) button.classList.add('evolved')
     const stamp = document.createElement('i')
     stamp.className = 'card-seal'
     if (art >= 0) {
@@ -1772,7 +1801,7 @@ function showControls(): void {
       'Tap the arrows to switch. Tap ammo to reload, or let an empty magazine reload itself. Hold the aim stick during reload. Lift your thumb in the gold band for a faster finish and +35% on the next shot. Early or late adds 0.15s.',
       '1 · R to reload',
     ],
-    ['interact', 'Interact', 'Hold the hand near a resource, building or objective.', 'Hold E'],
+    ['interact', 'Interact', 'Hold near resources or buildings. Objective rings charge by standing inside.', 'Hold E'],
   ]
   showModal(
     'controls',
@@ -2013,29 +2042,34 @@ document.addEventListener('click', async (event) => {
     choosing = true
     const spokenCard = sim.cardChoices.find((card) => card.id === target.dataset.card)
     const active = sim
-    let choice: 'focus' | 'rapid' | undefined
+    let choice: PathOption | undefined
     try {
       if (spokenCard?.level && (spokenCard.kind === 'manual' || spokenCard.kind === 'power')) {
-        choice = await refineCard(spokenCard)
+        choice = await refineCard(spokenCard, active.optionsFor(spokenCard))
         if (!choice || sim !== active || modalKind !== 'cards') return
       }
       await sealCard(target)
     } finally {
       choosing = false
     }
-    if (active !== sim || modalKind !== 'cards' || !active.chooseCard(target.dataset.card, choice)) return
+    if (active !== sim || modalKind !== 'cards' || !active.chooseCard(target.dataset.card, choice?.id)) return
     audio.reward()
     const power = powerNames[target.dataset.card as SurvivorPowerId]
     closeModal()
     if (spokenCard) {
       narrator.say(
-        choice ? fieldLines[choice] : (lensVoices[spokenCard.fusion ?? spokenCard.id] ?? spokenCard.description),
+        choice
+          ? choice.id === 'focus' || choice.id === 'rapid'
+            ? fieldLines[choice.id]
+            : choice.title + '. ' + choice.text
+          : (lensVoices[spokenCard.fusion ?? spokenCard.id] ?? spokenCard.description),
       )
     }
-    if (sim.loadout.includes(target.dataset.card as WeaponId))
+    if (choice) toast(spokenCard!.title + ' · ' + choice.title + ' · ' + choice.text)
+    else if (sim.loadout.includes(target.dataset.card as WeaponId))
       toast(weaponNames[sim.currentWeapon] + ' · ' + SPECIALS[sim.currentWeapon].join(' / '))
-    if (spokenCard?.fusion) toast('Fusion · ' + spokenCard.fusion)
-    else if (power)
+    if (!choice && spokenCard?.fusion) toast('Fusion · ' + spokenCard.fusion)
+    else if (!choice && power)
       toast(
         sim.synergy
           ? 'Synergy · Water conducts lightning. More frequent strikes!'
@@ -2317,7 +2351,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
     else playScene('trader', trader)
     return true
   }
-  const ready = isTrader || !!aim || !!built || (!!n && field.canWork(n, progression))
+  const ready = isTrader || !!built || (!!n && field.canWork(n, progression))
   if (interact && !needRelease && n && ready) {
     if (site && built) {
       visit(site)
@@ -2381,7 +2415,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
       }
     }
   }
-  if (aim && interact && aim.kind === 'ore' && !needRelease) {
+  if (aim && aim.kind === 'ore') {
     const hit = aim.progress % 24 === 23
     if (hit) {
       world.workImpact(aim.x, aim.y, false)
@@ -2435,7 +2469,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
       '</span>'
   }
   element('work').hidden = !n && !aim && !isTrader
-  element('work').classList.toggle('blocked', !ready)
+  element('work').classList.toggle('blocked', !ready && !aim)
   const bar = element<HTMLProgressElement>('work-progress')
   bar.hidden = true
   if (isTrader) {
@@ -2460,11 +2494,11 @@ function updateField(p: Location, dt: number, interact: boolean) {
     }
   } else if (aim) {
     changeText('work-title', aim.label)
-    changeText('work-info', hold + (aim.kind === 'ore' ? ' · Mine' : ' · Activate'))
+    changeText('work-info', sim?.sealRemaining(aim) ? 'Sealed · defeat more enemies' : 'Stay in the ring · hands free')
     bar.hidden = false
     setProgress('work-progress', aim.progress, aim.target)
   }
-  return !!n || isTrader
+  return !!n || isTrader || !!aim
 }
 /** What a finished house gives: the house itself, its lasting bonus and the menu it opens. */
 function buildingRewards(site: Building): Reward[] {
@@ -2479,7 +2513,7 @@ function buildingRewards(site: Building): Reward[] {
   const opens: Record<Building, string> = {
     hearth: 'The camp plan and the journal',
     home: 'Memory Weave · +1 skill point · choose your first skill',
-    forge: 'Recipes and 2 precision parts · try a grip wrap',
+    forge: 'Recipes · 2 precision parts, 1 Anchor silk and 1 Star alloy',
     shop: 'Barter for building materials',
     questboard: '3 essence · decode your first signal in the Card Vault',
     stash: 'Your equipment and backpack',
@@ -2502,7 +2536,7 @@ function fieldAward(k: Resource, amount: number) {
 }
 let haul: Partial<Record<Resource, number>> = {}
 function guideHome(p: Location) {
-  const free = progression.state.stats.deaths >= 5
+  const free = progression.state.stats.deaths >= 5 && progression.buildInfo('observatory').completed
   const toggle = element('compass-toggle')
   if (trackedSupply?.cooldown) trackedSupply = undefined
   toggle.hidden = !trackedSupply && (!free || !sim?.inCamp)
@@ -2521,6 +2555,7 @@ function guideHome(p: Location) {
     trackedSupply && isResource(trackedSupply)
       ? { chapter: 'SUPPLY RUN · TRACKED', title: 'Gather ' + deposits[trackedSupply.kind].name, node: trackedSupply }
       : campGoal(progression, field, p)
+  element('leave-camp').classList.toggle('quest-deploy', goal.chapter === 'NEXT EXPEDITION')
   goalPoint = goal.trader ? TRADE_POST : goal.node
   const near = goalPoint && Math.hypot(goalPoint.x - p.x, goalPoint.y - p.y) < 2.05
   changeText('objective-kind', goal.chapter)
@@ -2530,7 +2565,7 @@ function guideHome(p: Location) {
     goal.node?.cooldown && goal.node.cooldown > 1
       ? 'Back in ' + Math.ceil(goal.node.cooldown) + ' s'
       : near
-        ? hold + (goal.claim ? ' · Journal' : ' at the goal')
+        ? hold + (goal.claim ? ' · Quests' : ' at the goal')
         : goalPoint
           ? direction(p, goalPoint) + (sim?.inCamp ? ' · Follow the arrow' : ' · Beyond the shield')
           : '',
@@ -2962,7 +2997,11 @@ function frame(now: number): void {
         updateHud()
         inputTime = now
       }
-      actors.sync(sim, crossing || modalKind || panelOpen || claiming || impactFreeze ? 0 : delta * sim.timeScale)
+      actors.sync(
+        sim,
+        crossing || modalKind || panelOpen || claiming || impactFreeze ? 0 : delta * sim.timeScale,
+        camera,
+      )
       if (sim.status !== 'dead') toolPose(sim.player)
       view.set(sim.player.x + sim.player.aimX * 0.55, 0, sim.player.y + sim.player.aimY * 0.55)
     }
@@ -3016,7 +3055,7 @@ function frame(now: number): void {
   world.fitView(camera)
   pointToGoal(hero)
   holdMeter(hero)
-  if (sim) fieldView.render(hero, camera, now / 1000, progression)
+  if (sim) fieldView.render(hero, camera, now / 1000, progression, sim)
   if (panelOpen) {
     wardrobe.render(renderer, now)
     inspection.render(renderer, now)

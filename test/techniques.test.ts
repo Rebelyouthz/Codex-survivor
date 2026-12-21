@@ -57,7 +57,8 @@ test('rounds inherit pass-through, split and reserve upgrades without consuming 
 })
 test('repeat picks stack on the selected weapon only', () => {
   function upgrade(branch?: 'focus' | 'rapid') {
-    const sim = new CombatSim({ profileLevel: 2, expedition: true, route: true, unlockedManuals: [] })
+    // This seed offers both paths on the second pistol draw.
+    const sim = new CombatSim({ seed: 34, profileLevel: 2, expedition: true, route: true, unlockedManuals: [] })
     sim['drawCards']()
     sim.status = 'cards'
     assert.ok(sim.chooseCard('pistol'))

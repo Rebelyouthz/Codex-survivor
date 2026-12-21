@@ -1,3 +1,5 @@
+import { blessings } from './urns.ts'
+import type { CombatSim } from './combat.ts'
 import { timberAngle } from './timber'
 import { cutAway } from './visibility.ts'
 import * as THREE from 'three'
@@ -32,13 +34,34 @@ const LEAF_TINTS = [0x234936, 0x326147, 0x477854, 0x5c9361]
 type Tag = { el: HTMLElement; hidden: boolean; x: number; y: number; near: boolean; built: boolean }
 
 export class FieldView {
+  private pots = batch(
+    new THREE.LatheGeometry(
+      [
+        [0.05, 0],
+        [0.2, 0],
+        [0.24, 0.08],
+        [0.19, 0.16],
+        [0.34, 0.42],
+        [0.36, 0.63],
+        [0.23, 0.82],
+        [0.18, 0.84],
+        [0.18, 0.92],
+        [0.24, 0.95],
+        [0.24, 1],
+        [0.16, 1],
+        [0.12, 0.82],
+        [0.01, 0.7],
+      ].map(([x, y]) => new THREE.Vector2(x, y)),
+      10,
+    ),
+  )
   private trunk = batch(new THREE.CylinderGeometry(0.13, 0.21, 1, 7))
   private leaves = batch(new THREE.ConeGeometry(1, 1, 9))
   private rock = batch(new THREE.DodecahedronGeometry(1, 0))
   private box = batch(new THREE.BoxGeometry())
   private chip = batch(new THREE.OctahedronGeometry(), false)
   private rings = batch(new THREE.RingGeometry(0.93, 1, 40).rotateX(-Math.PI / 2), false)
-  private parts = [this.trunk, this.leaves, this.rock, this.box, this.chip, this.rings]
+  private parts = [this.trunk, this.leaves, this.rock, this.box, this.chip, this.rings, this.pots]
   private dummy = new THREE.Object3D()
   private color = new THREE.Color()
   private point = new THREE.Vector3()
@@ -108,7 +131,7 @@ export class FieldView {
     mesh.setMatrixAt(mesh.count, o.matrix)
     mesh.setColorAt(mesh.count++, this.color.setHex(tint))
   }
-  render(p: { x: number; y: number }, camera: THREE.Camera, time: number, stock: Progression) {
+  render(p: { x: number; y: number }, camera: THREE.Camera, time: number, stock: Progression, sim?: CombatSim) {
     const f = this.field
     if (!f) return
     for (const m of this.parts) m.count = 0
@@ -288,6 +311,44 @@ export class FieldView {
         )
       }
     }
+    if (sim)
+      for (const urn of sim.urns) {
+        const { x, y, kind, phase, brokenAt } = urn
+        if (phase !== sim.phase || Math.abs(x - p.x) > 18 || Math.abs(y - p.y) > 18) continue
+        const tint = blessings[kind].tint
+        if (brokenAt >= 0) {
+          const age = (sim.tick - brokenAt) / 60
+          if (age > 1.3) continue
+          const shrink = Math.min(1, (1.3 - age) * 3)
+          for (let i = 0; i < 15; i++) {
+            const a = i * 2.39 + x,
+              fall = Math.max(0, 0.5 + age * (1.9 + (i % 5) * 0.65) - 8 * age * age)
+            const r = 0.21 + Math.min(0.7, age) * (0.68 + (i % 6) * 0.38)
+            this.draw(
+              this.chip,
+              x + Math.cos(a) * r,
+              0.04 + fall,
+              y + Math.sin(a) * r,
+              0.105 * shrink,
+              0.14 * shrink,
+              0.063 * shrink,
+              i % 3 ? tint : 0xebaf68,
+              a,
+              age * 9 + i,
+            )
+          }
+          continue
+        }
+        this.draw(this.pots, x, 0.02, y, 1, 1, 1, sim.stage === 2 ? 0xa95025 : sim.stage === 3 ? 0x435c79 : 0x156367)
+        const glow = 0.47 + 0.07 * Math.sin(3 * time + x)
+        this.draw(this.rings, x, 0.044, y, glow, 1, glow, tint)
+        this.draw(this.rings, x, 1.022, y, 0.246, 1, 0.246, 0xffd079)
+        this.draw(this.chip, x, 1.34 + glow * 0.2, y, 0.16, 0.25, 0.16, tint, time * 1.6)
+        for (let j = 0; j < 6; j++) {
+          const a = (j * Math.PI) / 3
+          this.draw(this.chip, x + 0.353 * Math.sin(a), 0.58, y + 0.353 * Math.cos(a), 0.068, 0.185, 0.048, tint, a)
+        }
+      }
     // Upload only the instances drawn this frame, not the whole 320-slot buffer.
     for (const m of this.parts) {
       if (!m.count) continue

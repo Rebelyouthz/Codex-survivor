@@ -93,3 +93,25 @@ test('legacy saves keep completed out-of-order houses, arsenal and unlocked upgr
   assert.ok(pattern(game.state, 'sun').known)
   assert.equal(new Progression(game.state).state.tuning.meteor, 3)
 })
+test('a shop shipment and depleted woodland cannot be reset by reloading or extracting instantly', () => {
+  const fresh = new Progression({
+    coins: 90,
+    resources: stock,
+    buildings: { shop: 3, forge: 4 },
+    workshop: { parts: 30, sorties: 12 },
+  })
+  assert.ok(!fresh.forge('armor'))
+  assert.ok(!fresh.forge('magazine'))
+  assert.ok(fresh.buyMaterial('weave'))
+  assert.ok(fresh.forge('armor'))
+  assert.equal(fresh.state.coins, 66)
+  assert.ok(!fresh.buyMaterial('alloy'))
+  const saved = new Progression(fresh.state)
+  assert.ok(!saved.buyMaterial('alloy'))
+  saved.finishRun({ outcome: 'extract', xp: 0, run: { ...run, time: 0 } })
+  assert.ok(!saved.buyMaterial('alloy'))
+  saved.finishRun({ outcome: 'death', xp: 0, run })
+  assert.ok(saved.buyMaterial('alloy'))
+  assert.ok(saved.forge('magazine'))
+  assert.ok(!saved.forge('magazine'))
+})

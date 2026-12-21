@@ -33,7 +33,10 @@ export function pilotStep(s: CombatSim, seed: number, pilot: Pilot, profile: { s
         ? s.cardChoices[Math.floor(random() * s.cardChoices.length)]
         : (s.cardChoices.find((c) => c.kind === 'power') ?? s.cardChoices[0])
       const refine = choice.level && (choice.kind === 'manual' || choice.kind === 'power')
-      s.chooseCard(choice.id, refine ? (s.level % 2 ? 'rapid' : 'focus') : undefined)
+      const offered = s.optionsFor(choice)
+      const wanted = s.level % 2 ? 'rapid' : 'focus'
+      const path = casual ? offered[0] : (offered.find((item) => item.id === wanted) ?? offered[0])
+      if (!s.chooseCard(choice.id, refine ? path.id : undefined)) throw Error('Pilot could not take ' + choice.id)
     }
     const p = s.player,
       o = s.activeObjective

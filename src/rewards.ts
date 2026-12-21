@@ -676,6 +676,17 @@ function crest(shade: string, light: string, symbol: string) {
   )
 }
 const ammoArt = {
+  'precision-parts': crest(
+    '2864ab',
+    '8ce3ff',
+    'M12 30 25 15 34 21 41 16 49 24 42 32 48 41 34 49 25 43 20 47 12 38 18 32ZM24 31 32 39 40 31 32 23Z',
+  ),
+  weave: crest(
+    '824da1',
+    'faaffd',
+    'M16 17Q28 21 47 14L43 24Q30 30 19 25ZM18 28Q33 34 45 26L42 36Q32 42 20 36ZM18 39Q32 46 45 38L49 45Q32 53 15 45Z',
+  ),
+  alloy: crest('813941', 'ffca80', 'M11 39 19 23 43 14 53 30 45 43 21 49ZM19 24 25 35 48 28 41 21 25 29Z'),
   'ammo-standard': crest('50647b', 'bbd5dc', 'M32 13 43 23V39H21V23Z'),
   'ammo-hollow': crest('a36329', 'ffc679', 'M17 30 32 14 47 30 32 46ZM24 30 32 38 40 30 32 22Z'),
   'ammo-dumdum': crest('a53149', 'ff858b', 'M18 16 32 24 46 16 39 30 46 44 32 36 18 44 25 30Z'),

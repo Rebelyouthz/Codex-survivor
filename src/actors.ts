@@ -2214,7 +2214,15 @@ export class Actors {
     this.guard.position.set(player.x, 0.093, player.y)
   }
 
-  sync(sim: CombatSim, dt: number) {
+  private readonly view = new THREE.Frustum()
+  private readonly viewMatrix = new THREE.Matrix4()
+  private readonly bounds = new THREE.Sphere(new THREE.Vector3(), 3.2)
+
+  sync(sim: CombatSim, dt: number, camera?: THREE.Camera) {
+    // Use the last rendered camera with a generous margin for camera motion.
+    // Always simulate every foe and keep distant attack warnings visible.
+    const cull = camera && sim.enemyCount > 16
+    if (cull) this.view.setFromProjectionMatrix(this.viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     this.consume(sim)
     this.light.intensity *= Math.exp(-dt * 12)
     for (const mesh of this.batches) mesh.count = 0
@@ -2235,6 +2243,10 @@ export class Actors {
         (ram || aerial) && (charging || enemy.telegraph > 0) && (enemy.chargeX || enemy.chargeY)
           ? Math.atan2(enemy.chargeX ?? 0, enemy.chargeY ?? 0)
           : Math.atan2(sim.player.x - enemy.x, sim.player.y - enemy.y)
+      if (cull && !charging && !enemy.telegraph && !enemy.hunter && size < 2) {
+        this.bounds.center.set(enemy.x, enemy.z + 1, enemy.y)
+        if (!this.view.intersectsSphere(this.bounds)) continue
+      }
       if (!enemy.hunter || !this.hunter.draw(enemy, heading, dt)) this.foes.live(enemy, heading, sim.elapsed, dt)
       if (enemy.statusTime > 0 && enemy.statusElement === 'electric') this.arcs(enemy, size, sim.tick)
       this.draw(this.shadows, enemy.x, enemy.y, 0.016, size * 0.64, 1, size * (ram ? 0.91 : 0.57), heading)

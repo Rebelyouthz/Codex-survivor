@@ -1,4 +1,15 @@
-import { ammoPaths, fieldReturn, gate, pattern, tuneGate, type Workshop, type Round, phases } from './workshop.ts'
+import {
+  materials,
+  specialPrice,
+  ammoPaths,
+  fieldReturn,
+  gate,
+  pattern,
+  tuneGate,
+  type Workshop,
+  type Round,
+  phases,
+} from './workshop.ts'
 import { legacyRank, maxRank, surgery, type CircuitRanks } from './clinic.ts'
 import { handlingCaps } from './handling.ts'
 import {
@@ -690,6 +701,9 @@ export function normalizeSave(raw: unknown): ProgressionState {
       chapter: inherited ? (oldChapter < 0 ? phases.length : oldChapter) : count(w.chapter, phases.length),
       visited: inherited ? completed : BUILDING_IDS.filter((id) => list(w.visited).includes(id)),
       parts: count(w.parts),
+      weave: count(w.weave),
+      alloy: count(w.alloy),
+      purchased: w.purchased === true,
       sorties: count(w.sorties),
       boxes: count(w.boxes),
       crafted: (Object.keys(ITEMS) as ItemKind[]).filter(
@@ -1003,7 +1017,11 @@ export class Progression {
       state.buildings[id]++
       if (isComplete(state, id)) {
         if (id === 'home') state.hero.skillPoints++
-        if (id === 'forge') state.workshop.parts += 2
+        if (id === 'forge') {
+          state.workshop.parts += 2
+          state.workshop.weave++
+          state.workshop.alloy++
+        }
         if (id === 'questboard') addStock(state, { essence: 3 })
       }
       return true
@@ -1041,7 +1059,6 @@ export class Progression {
       const run = result.run
       if (run && hasKey(state.records, run.mode)) {
         if (run.mode !== 'quick') {
-          state.depleted = []
           state.perfectReloads = count(state.perfectReloads + count(result.perfectReloads))
         }
         const best = state.records[run.mode]
@@ -1193,6 +1210,8 @@ export class Progression {
       const box = state.coffer
       box.keys--
       state.workshop.boxes++
+      if (grade >= 3 || state.workshop.boxes % 2 === 1) state.workshop.alloy++
+      if (grade >= 3 || state.workshop.boxes % 2 === 0) state.workshop.weave++
       state.workshop.parts += 1 + Math.floor(grade / 2)
       // Epic or higher chests protect against duplicates until the set is complete.
       const missing = grade >= 3 ? VAULT_CARDS.filter((id) => !state.vault.some((c) => c.id === id)) : []
@@ -1320,6 +1339,21 @@ export class Progression {
     })
   }
 
+  buyMaterial(id: keyof typeof materials) {
+    if (
+      !hasKey(materials, id) ||
+      !isComplete(this.#state, 'shop') ||
+      this.#state.workshop.purchased ||
+      this.#state.coins < specialPrice
+    )
+      return false
+    return this.#change((state) => {
+      state.coins -= specialPrice
+      state.workshop[id]++
+      state.workshop.purchased = true
+      return true
+    })
+  }
   trade(id: ShopOffer) {
     if (!hasKey(SHOP_OFFERS, id) || !isComplete(this.#state, 'shop')) return false
     return this.#change((state) => {
@@ -1359,7 +1393,8 @@ export class Progression {
     if (!hasKey(ITEMS, kind) || !isComplete(this.#state, 'forge')) return false
     return this.#change((state) => {
       const plan = pattern(state, kind)
-      if (!plan.known || state.workshop.parts < plan.cost || !pay(state, ITEMS[kind].cost)) return false
+      if (!plan.ready || !pay(state, ITEMS[kind].cost)) return false
+      if (plan.material) state.workshop[plan.material]--
       state.workshop.parts -= plan.cost
       if (!state.workshop.crafted.includes(kind)) state.workshop.crafted.push(kind)
       if (ITEMS[kind].slot === 'ranged' && !state.blueprints.includes(kind)) state.blueprints.push(kind)

@@ -388,6 +388,17 @@ function sceneryKey(x: number, z: number) {
 
 export class World {
   private root = new THREE.Group()
+  // Adding a point light changes the program key of every lit material.
+  // Keep the program fixed while building and relay the nearest lanterns.
+  private readonly lanterns = Array.from({ length: 4 }, () => new THREE.PointLight(0xffffff, 0))
+  private readonly litSites: THREE.PointLight[] = []
+  private readonly lightPos = new THREE.Vector3()
+  private lightDistance(light: THREE.PointLight) {
+    light.getWorldPosition(this.lightPos)
+    return (this.hero.x - this.lightPos.x) ** 2 + (this.hero.y - this.lightPos.z) ** 2
+  }
+  private readonly nearestLight = (a: THREE.PointLight, b: THREE.PointLight) =>
+    this.lightDistance(a) - this.lightDistance(b)
   private campStructures = new THREE.Group()
   private capsule?: THREE.Group
   private lid?: THREE.Group
@@ -600,9 +611,26 @@ export class World {
         this.construction.splice(i, 1)
       }
     }
+    if (this.biome !== 'hideout') return
+    this.litSites.length = 0
     for (const group of this.campStructures.children) {
+      const lamp = group.userData.lamp as THREE.PointLight | undefined
+      if (lamp?.visible) this.litSites.push(lamp)
       const lives = group.userData.lives as ((t: number) => void)[] | undefined
       if (lives) for (const live of lives) live(seconds)
+    }
+    if (this.litSites.length > this.lanterns.length) this.litSites.sort(this.nearestLight)
+    for (let i = 0; i < this.lanterns.length; i++) {
+      const target = this.lanterns[i],
+        light = this.litSites[i]
+      if (!light) {
+        target.intensity = 0
+        continue
+      }
+      light.getWorldPosition(target.position)
+      target.intensity = light.intensity
+      target.distance = light.distance
+      target.color.copy(light.color)
     }
   }
 
@@ -731,6 +759,11 @@ export class World {
         if (piece instanceof THREE.Mesh && !piece.userData.live) materials.add(piece.material as THREE.Material)
       if (name !== 'hearth') for (const material of materials) this.cutAway(material)
       group.name = name
+      const lamp = group.children.find((o) => o instanceof THREE.PointLight)
+      if (lamp) {
+        lamp.layers.disableAll()
+        group.userData.lamp = lamp
+      }
       this.campStructures.add(group)
       if (oldStage !== undefined && stage > oldStage) {
         // Only what this phase adds is raised; the rest of the house stands still.
@@ -773,6 +806,7 @@ export class World {
     this.visibleGround = undefined
     this.prints = undefined
     this.disposeGroup(this.root)
+    this.litSites.length = 0
     this.campStructures.clear()
     this.capsule = this.lid = undefined
     this.trail = undefined
@@ -1581,7 +1615,8 @@ export class World {
     this.waterSurface(3.2, 5.3, 0.2, 2.6, -FIELD_RADIUS - 2.5, true)
     this.waterSurface(7.5, 3.3, 0.2, 0.073, -FIELD_RADIUS - 1.51, false)
     this.camp = new CampView(random)
-    this.root.add(this.campStructures, this.camp)
+    for (const light of this.lanterns) light.intensity = 0
+    this.root.add(this.campStructures, this.camp, ...this.lanterns)
     this.lamp(0xffaf55, 17, 7, TRADE_POST.x - 0.6, 2.24, TRADE_POST.y + 0.42)
     this.lamp(0xffb94d, 22, 7.3, -10.86, 1.86, -4.06)
   }

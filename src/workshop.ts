@@ -10,7 +10,7 @@ export const phases: readonly (readonly Building[])[] = [
 ]
 export const itinerary = phases.flat()
 export const lessons: Record<Building, string> = {
-  hearth: 'Claim A fire at the water in the Journal',
+  hearth: 'Claim A fire at the water in Quests',
   home: 'Learn a skill in the Memory Weave',
   stash: 'Check your loadout in Storage',
   forge: 'Craft your first item at the Forge',
@@ -34,6 +34,9 @@ export type Workshop = {
   chapter: number
   visited: Building[]
   parts: number
+  alloy: number
+  weave: number
+  purchased: boolean
   sorties: number
   boxes: number
   crafted: ItemKind[]
@@ -87,8 +90,20 @@ export function fieldReturn(
   finished: (s: ProgressionState, b: Building) => boolean,
 ) {
   const run = r.run
-  if (!run || run.mode === 'quick' || (run.time < 20 && run.kills < 8 && r.outcome !== 'victory')) return
+  if (
+    !run ||
+    !['map1', 'map2', 'map3', 'endless'].includes(run.mode) ||
+    (run.time < 20 && run.kills < 8 && r.outcome !== 'victory')
+  )
+    return
   const w = s.workshop
+  s.depleted = []
+  w.purchased = false
+  if (r.outcome === 'victory') {
+    w.alloy += 2
+    w.weave += 2
+  } else if (w.sorties % 2 === 0) w.weave++
+  else w.alloy++
   const pair = phases[w.chapter]
   if (pair?.every((b) => finished(s, b) && lesson(s, b))) w.chapter++
   w.sorties++
@@ -112,9 +127,30 @@ export function pattern(s: ProgressionState, id: ItemKind) {
   const tier = tiers.findIndex((row) => row.includes(id))
   const cost = 1 + Number(tier >= 3) + Number(tier >= 5)
   const score = w.sorties + Math.min(3, w.boxes) + s.stats.victories * 2
+  const material: 'weave' | 'alloy' | undefined = [
+    'armor',
+    'mantle',
+    'trousers',
+    'greaves',
+    'boots',
+    'sabatons',
+    'amulet',
+    'seal',
+    'rings',
+    'bands',
+    'earrings',
+    'studs',
+  ].includes(id)
+    ? 'weave'
+    : ['optic', 'magazine', 'barrel', 'muzzle', 'edge', 'guard', 'sheath'].includes(id)
+      ? 'alloy'
+      : undefined
   const known = w.crafted.includes(id) || s.blueprints.includes(id) || score >= tier
   return {
     cost,
+    material,
+    ready: known && w.parts >= cost && (!material || w[material] > 0),
+    requirement: 'Precision parts · ' + cost + (material ? ' + 1 ' + materials[material] : ''),
     known,
     hint: known ? '' : 'Pattern · ' + score + '/' + tier + ' marks · expeditions, first 3 chests or Wardens (+2)',
   }
@@ -128,3 +164,6 @@ export function tuneGate(s: ProgressionState, id: keyof Tuning, index: 0 | 1) {
   if (w.parts < index + 1) return 'Recover more parts on an expedition'
   return ''
 }
+
+export const materials = { weave: 'Anchor silk', alloy: 'Star alloy' } as const
+export const specialPrice = 24

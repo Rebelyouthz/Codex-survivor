@@ -310,3 +310,153 @@
     transform: rotate(18deg);
   }
 }
+dialog.refine {
+  background:
+    linear-gradient(180deg, #071620de, #09171dfb 55%),
+    url('/art/salisbury.webp') center/cover;
+  max-height: 88dvh;
+  overscroll-behavior: contain;
+  border: 1px solid var(--tone);
+  color: #fff7e6;
+}
+.refine header {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  padding: 0 6px 6px;
+}
+.refine header svg {
+  width: 60px;
+  height: 60px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 3px 8px #000b);
+}
+.refine header small {
+  color: var(--tone);
+}
+.refine header h2 {
+  margin: 0;
+  line-height: 1.04;
+}
+.refine button:not(:last-child) {
+  position: relative;
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  border-left: 3px solid var(--path);
+  border-color: color-mix(in srgb, var(--path), transparent 40%);
+  background: linear-gradient(108deg, color-mix(in srgb, var(--path) 20%, #112327), #0b171f);
+  padding: 10px;
+  overflow: hidden;
+}
+.refine button:not(:last-child) b {
+  grid-area: 1/3/3/4;
+  color: var(--path);
+  font: 700 12px var(--mono);
+}
+.refine button:not(:last-child) strong {
+  font: 700 19px var(--display);
+  color: var(--path);
+}
+.refine button:not(:last-child) span {
+  color: #ebf3ee;
+  font: 500 13px/1.3 var(--sans);
+}
+.refine button:last-child {
+  background: #15262c;
+  color: #c3dfdb;
+  border: 1px solid #5b7878;
+  border-radius: 2px;
+  font: 600 14px var(--sans);
+}
+.refine button.bound:disabled {
+  filter: brightness(1.7);
+  opacity: 1;
+  transform: scale(1.03);
+  box-shadow: 0 0 17px var(--path);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .refine button:not(:last-child) {
+    animation: raise-notice 0.28s var(--delay) both;
+  }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  dialog.refine[open] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+    max-height: 94dvh;
+    width: min(95vw, 780px);
+    padding: 10px;
+  }
+  .refine header {
+    grid-column: 1/3;
+    padding-bottom: 0;
+  }
+  .refine header svg {
+    width: 34px;
+    height: 34px;
+  }
+  .refine header h2 {
+    font-size: 19px;
+  }
+  .refine p {
+    margin: auto;
+    font-size: 12px;
+  }
+  .refine button:not(:last-child) {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    gap: 3px;
+    margin: 0;
+    padding: 7px;
+  }
+  .refine button:not(:last-child) svg {
+    width: 34px;
+    height: 34px;
+  }
+  .refine button:not(:last-child) b {
+    position: absolute;
+    right: 10px;
+    top: 14px;
+  }
+  .refine button:not(:last-child) span {
+    font-size: 12px;
+  }
+  .refine button:last-child {
+    margin: 0;
+    grid-column: 1/-1;
+  }
+}
+.craft-stock {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+  padding: 8px;
+  background: #0d1920;
+  border-block: 1px solid #aa855459;
+}
+.craft-stock span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #ffe4b9;
+  font: 600 14px var(--display);
+}
+.craft-stock .hideout-emblem {
+  width: 26px;
+  height: 26px;
+}
+#hud #leave-camp.quest-deploy {
+  border-color: #ffdc91;
+  color: #ffe3a2;
+  box-shadow:
+    0 0 17px #e58b3277,
+    inset 0 0 14px #f6aa4829;
+}
+#power-hud .timed-boon {
+  border-color: #ffcc78;
+  background: #2e2112;
+}

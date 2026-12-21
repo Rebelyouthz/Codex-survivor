@@ -86,7 +86,7 @@ test('endless milestones pay once, including minute 11 and onward', () => {
 })
 
 test('forge keeps weapon, rune level, rarity and tier as distinct equipment properties', () => {
-  const game = new Progression({ workshop: { chapter: 5, parts: 100, sorties: 10 } })
+  const game = new Progression({ workshop: { chapter: 5, parts: 100, weave: 25, alloy: 25, sorties: 10 } })
   supply(game)
   assert.equal(game.forge('katana'), false)
   complete(game, 'hearth')
@@ -110,7 +110,7 @@ test('forge keeps weapon, rune level, rarity and tier as distinct equipment prop
 })
 
 test('pet progression persists and forbids simultaneous expedition and patrol', () => {
-  const game = new Progression({ workshop: { chapter: 5, parts: 100, sorties: 10 } })
+  const game = new Progression({ workshop: { chapter: 5, parts: 100, weave: 25, alloy: 25, sorties: 10 } })
   supply(game)
   complete(game, 'hearth')
   complete(game, 'hatchery')
@@ -135,7 +135,7 @@ test('pet progression persists and forbids simultaneous expedition and patrol', 
 })
 
 test('trading stock requires the completed shop and debits scrap once', () => {
-  const game = new Progression({ workshop: { chapter: 5, parts: 100, sorties: 10 } })
+  const game = new Progression({ workshop: { chapter: 5, parts: 100, weave: 25, alloy: 25, sorties: 10 } })
   supply(game)
   assert.equal(game.trade('wood-bundle'), false)
   complete(game, 'hearth')
@@ -148,7 +148,7 @@ test('trading stock requires the completed shop and debits scrap once', () => {
 })
 
 test('installed implants persist and cannot be purchased twice', () => {
-  const game = new Progression({ workshop: { chapter: 5, parts: 100, sorties: 10 } })
+  const game = new Progression({ workshop: { chapter: 5, parts: 100, weave: 25, alloy: 25, sorties: 10 } })
   supply(game)
   assert.equal(game.installImplant('hydraulic-legs'), false)
   complete(game, 'hearth')
@@ -207,7 +207,7 @@ test('contract rewards cannot be collected before the work, or twice after savin
 
 test('a crafted prism can be equipped and restored with its muzzle, a katana rejects that part', () => {
   const game = new Progression({
-    workshop: { parts: 10, sorties: 10 },
+    workshop: { parts: 10, weave: 25, alloy: 25, sorties: 10 },
     resources: { ore: 40, scrap: 40, essence: 40 },
     buildings: { forge: 4, hearth: 3 },
   })

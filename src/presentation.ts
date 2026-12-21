@@ -1,19 +1,21 @@
+import { manualGrowth } from './refinement.ts'
 import { WEAPON_SPECS, type WeaponId, type CardChoice } from './combat.ts'
 import { lootIcon } from './rewards.ts'
 import { CIRCUITS, type Tuning } from './talents.ts'
 const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches
 const number = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 })
 export function cardMetric(c: CardChoice, tuning: Tuning) {
-  const n = c.nextLevel,
+  const n = Math.min(5, c.nextLevel),
     id = c.id,
     slot = id as keyof Tuning
+  if (c.nextLevel > 5) return 'Mastery ' + (c.nextLevel - 5) + ' / 2 · Evolved'
   const mask = tuning[slot] ?? 0,
     a = !!(mask & 1),
     b = !!(mask & 2)
   if (c.kind === 'manual') {
     const spec = WEAPON_SPECS[id as WeaponId]
     return c.level
-      ? 'Damage +' + 26 * (n - 1) + ' % from the base value'
+      ? 'Damage +' + Math.round(100 * manualGrowth(id, n)) + ' % from the base value'
       : number(spec.damage) + ' base damage · ' + number(spec.cadence) + ' s'
   }
   const stats: Record<string, string> = {
@@ -32,7 +34,7 @@ export function cardMetric(c: CardChoice, tuning: Tuning) {
     edge: '+' + 18 * n + ' % damage',
     tempo: '+' + 13 * n + ' % tempo',
     pierce: '+' + n + ' enemies per bullet',
-    split: '+' + n + ' projectiles · ' + (42 + 4 * n) + '% damage each',
+    split: 'Up to 2 side shots · 1 heavy / 3 shotgun · +' + 4 * n + '% side damage',
     stride: '+' + 9 * n + ' % speed rating',
     vital: '+18 max HP · heal 24',
     vamp: '+' + 3 * n + ' HP every sixth defeat',
