@@ -57,7 +57,7 @@ export function impactBeat(events: readonly CombatEvent[]) {
           : e.type === 'hit'
             ? bladeContact(e)
               ? 4
-              : e.zone === 'head'
+              : e.primed || e.zone === 'head'
                 ? 2
                 : 0
             : 0
@@ -164,7 +164,8 @@ export class CameraRecoil {
   push(event: CombatEvent) {
     const { type, dx, dy, weapon, power } = event
     if (type !== 'attack' && type !== 'special' && type !== 'hurt') return
-    const peak = type === 'hurt' ? 0.14 : -cameraTravel[weapon] * (type === 'special' ? 1 + power * 0.12 : 1)
+    const peak =
+      type === 'hurt' ? 0.14 : -cameraTravel[weapon] * (type === 'special' ? 1 + power * 0.12 : event.primed ? 1.3 : 1)
     this.impulse(dx, dy, peak)
   }
 

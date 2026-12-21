@@ -144,6 +144,14 @@ export class GameSound {
       // Rarer runes add a bright lift over the pickup sample. dx carries the grade.
       if (event.type === 'pickup' && event.message === 'xp' && event.dx >= 2)
         this.tone('rune-take', 1400 + 180 * event.dx, 2637, 0.18, 0.045 + 0.012 * event.dx, 'sine')
+      // Layer over the weapon's recorded latch and report, including when
+      // a held trigger fires on the same tick as the latch.
+      if (event.primed && event.type === 'loaded') {
+        this.tone('lock-low', 715, 883, 0.094, 0.1, 'triangle')
+        this.tone('lock-high', 1320, 1760, 0.18, 0.073, 'sine', 0.048)
+      } else if (event.primed && event.type === 'attack') {
+        this.tone('charged-round', 154, 38, 0.15, 0.33, 'sine')
+      }
       const sample = combatSound(event)
       if (sample && this.sample(sample, event)) continue
       switch (event.type) {

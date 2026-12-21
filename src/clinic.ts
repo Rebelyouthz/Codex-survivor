@@ -53,7 +53,7 @@ export function readout(id: Implant, rank: number) {
     case 'infrared-optics':
       return '+' + v.power + '% attack power'
     case 'hydraulic-legs':
-      return '+' + v.speed.toFixed(2) + ' m/s · +' + v.dash + '% dash speed'
+      return '+' + v.speed.toFixed(2) + ' speed rating · +' + v.dash + '% dash speed'
     case 'neural-link':
       return '+' + v.rate + '% attack rate'
   }

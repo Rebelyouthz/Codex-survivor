@@ -35,7 +35,7 @@ export const gem = (i: Item) => accents[RARITIES.indexOf(i.rarity)]
 export const bonuses = {
   health: 'HP',
   guard: 'Guard',
-  speed: 'm/s',
+  speed: 'speed rating',
   rate: '% rate',
   damage: '% power',
   reach: 'm pickup',
@@ -104,7 +104,7 @@ export function outfitStats(worn: Outfit) {
   return { health, guard, speed, rate, damage, reach, kestrel, bastion }
 }
 export const setNotes = {
-  Kestrel: ['+0.5 m pickup', '+0.18 m/s', 'Perfect dash refunds half its cooldown'],
+  Kestrel: ['+0.5 m pickup', '+0.18 speed rating', 'Perfect dash refunds half its cooldown'],
   Bastion: ['+14 HP', '+15 guard', 'Parry releases a force wave'],
 }
 export function gearGuide(kind: keyof typeof stitches) {

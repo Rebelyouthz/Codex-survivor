@@ -699,6 +699,7 @@ class Motion {
   force = 0
   recovery = 0.3
   torque = 0
+  ballistic = false
   cut = false
   angle = 0
   advance = 1
@@ -836,7 +837,8 @@ export class Foes {
     const recent = m.generation === event.targetGeneration && m.impact < 0.11
     const carry = recent ? m.force * 0.33 * (1 - m.impact / 0.11) : 0
     m.impact = 0
-    m.recovery = profile.recovery
+    m.ballistic = !event.powerId && event.source === event.weapon && event.weapon !== 'katana' && event.weapon !== 'sun'
+    m.recovery = profile.recovery * (event.primed ? 1.18 : 1)
     m.cut =
       !event.powerId &&
       (event.weapon === 'katana' || event.weapon === 'sun') &&
@@ -845,7 +847,7 @@ export class Foes {
     const edge = (event.x - m.x) * m.dy - (event.y - m.y) * m.dx
     m.torque = event.eccentricity ?? clamp(edge * 2.4, -1, 1)
     if (m.cut) m.torque = (event.source === 'launch' ? -1 : 1) * (event.zone === 'arm' ? -1 : 1)
-    m.force = clamp((0.79 + event.power * 0.01) * profile.force + carry, 0.48, 1.77)
+    m.force = clamp((0.79 + event.power * 0.01) * profile.force * (event.primed ? 1.19 : 1) + carry, 0.48, 1.77)
   }
 
   capture(body: FallenActor, event: CombatEvent) {
@@ -989,6 +991,15 @@ export class Foes {
       lead * recover * (m.zone === 'arm' ? 0.56 : 0.24)
     p.roll = step * 0.113 + lead * p.windup * 0.12 - across * snap * 0.58 + twitch * 0.093 + p.buckle * lead * 0.24
     p.nod = -0.35 - 0.74 * p.pitch + forward * snap * (m.zone === 'head' ? 0.63 : 0.21) + twitch * 0.19
+    if (m.ballistic && recovery < 1) {
+      // The hit shoulder turns first. The head trails the torso, then catches
+      // up as the support leg bends. Glancing shots transfer the most torque.
+      const turn = m.torque * snap
+      p.twist += turn * (m.zone === 'arm' ? 0.72 : 0.44)
+      p.roll -= turn * 0.28
+      p.nod += forward * snap * Math.cos(recovery * 6.28) * (m.zone === 'head' ? 0.51 : 0.16)
+      p.hip -= snap * (m.zone === 'leg' ? 0.115 : 0.052) * smooth(recovery, 0.06, 0.46)
+    }
     if (ram) {
       // Brace on all four hooves, then tuck the horns for the whole rush.
       if (enemy.chargeTime) p.strike = 1

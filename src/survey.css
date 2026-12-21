@@ -123,3 +123,14 @@
     gap: 1px;
   }
 }
+#hideout-panel .woodland-track:enabled::after {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  width: 12px;
+  height: 14px;
+  margin-left: 7px;
+  background: currentColor;
+  clip-path: polygon(50% 0, 100% 100%, 50% 75%, 0 100%);
+  transform: rotate(var(--bearing));
+}

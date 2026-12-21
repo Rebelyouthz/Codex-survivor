@@ -386,6 +386,12 @@ export const contracts = {
     goal: 'Mine the marked vein in the field',
     reward: { wood: 8, stone: 5 },
   },
+  deadeye: {
+    coins: 18,
+    title: 'Like Clockwork',
+    goal: 'Time five reloads in campaign or Endless. Tap ammo or press R in the gold band.',
+    reward: { ore: 4, scrap: 6 },
+  },
   timber: {
     coins: 14,
     title: 'The Last Lumberjack',
@@ -504,6 +510,7 @@ export type ProgressionState = {
   signals: number
   bestChain: number
   perfectDodges: number
+  perfectReloads: number
   timberHits: number
   wings: number
   veins: number
@@ -539,6 +546,7 @@ export type RunResult = {
   vein?: boolean
   bestChain?: number
   perfectDodges?: number
+  perfectReloads?: number
   timberHits?: number
   wings?: number
   id?: string
@@ -715,6 +723,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
     signals: count(saved.signals),
     bestChain: count(saved.bestChain),
     perfectDodges: count(saved.perfectDodges),
+    perfectReloads: count(saved.perfectReloads),
     timberHits: count(saved.timberHits),
     wings: count(saved.wings),
     veins: count(saved.veins),
@@ -976,7 +985,10 @@ export class Progression {
       state.bestChain = Math.max(state.bestChain, count(result.bestChain))
       const run = result.run
       if (run && hasKey(state.records, run.mode)) {
-        if (run.mode !== 'quick') state.depleted = []
+        if (run.mode !== 'quick') {
+          state.depleted = []
+          state.perfectReloads = count(state.perfectReloads + count(result.perfectReloads))
+        }
         const best = state.records[run.mode]
         const won = result.outcome === 'victory'
         for (const key of improvedRecords(best, run, won)) best[key] = count(Math.floor(run[key]))
@@ -1011,6 +1023,7 @@ export class Progression {
     if (id === 'tuning') return this.#state.inventory.items.some((item) => Object.keys(item.mods).length > 0)
     if (id === 'archive') return this.#state.research.length > 0
     if (id === 'passage') return this.#state.memories.some((k) => k.endsWith('-veil'))
+    if (id === 'deadeye') return this.#state.perfectReloads >= 5
     if (id === 'timber') return this.#state.timberHits >= 3
     if (id === 'survey') return this.#state.memories.includes('mined-gold')
     if (id === 'merchant') return this.#state.memories.includes('trader')

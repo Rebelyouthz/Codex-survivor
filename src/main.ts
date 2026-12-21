@@ -1,3 +1,4 @@
+import { lockStart } from './chamber.ts'
 import { FIELD_CARDS } from './combat.ts'
 import { wardenHints } from './wardens.ts'
 import { Descent, descentDuration } from './descent.ts'
@@ -1129,7 +1130,6 @@ function updateHud(): void {
       : player.dashCooldown > 0
         ? 'DASH RECHARGING'
         : 'DASH READY'
-  reloadButton.disabled = !sim.canReload
   const ammoPanel = reloadButton.parentElement!
   const state = player.reloadTimer > 0 ? 'loading' : sim.canReload ? 'ready' : 'idle'
   if (ammoPanel.dataset.reload !== state) ammoPanel.dataset.reload = state
@@ -1139,8 +1139,9 @@ function updateHud(): void {
   ammoPanel.style.setProperty('--mag-fill', String(fill))
   element('weapon-label').textContent = weaponNames[sim.currentWeapon].toUpperCase()
   element('ammo').textContent = sim.currentWeapon === 'katana' ? '∞' : player.magazine + ' / ' + player.reserve
-  element('weapon-detail').textContent =
-    player.reloadTimer > 0
+  element('weapon-detail').textContent = sim.primed
+    ? 'PRIMED'
+    : player.reloadTimer > 0
       ? (sim.currentWeapon === 'shotgun'
           ? 'SHELL '
           : sim.reloadProgress < 0.4
@@ -1334,6 +1335,7 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
       id: runId,
       relay: !!sim.objectives[2]?.complete,
       vein: !!sim.objectives[1]?.complete,
+      perfectReloads: sim.perfectReloads,
       timberHits: sim.timberHits,
       wings: sim.wingKills,
       perfectDodges: sim.perfectDodges,
@@ -1692,7 +1694,7 @@ function showControls(): void {
     [
       'swap',
       'Switch weapons',
-      'Tap the arrows to switch. Tap ammo to reload early. Empty weapons reload automatically.',
+      'Tap the arrows to switch. Tap ammo to reload, or let an empty magazine reload itself. Tap ammo once in the gold band for a faster finish and +35% damage on your next shot.',
       '1 · R to reload',
     ],
     ['interact', 'Interact', 'Hold the hand near a resource, building or objective.', 'Hold E'],
@@ -2396,7 +2398,7 @@ function buildingRewards(site: Building): Reward[] {
     stash: '+6 max HP on every expedition',
     forge: '+10% damage on every expedition',
     questboard: '+5% damage on every expedition',
-    shop: '+0.2 movement speed on every expedition',
+    shop: '+0.2 speed rating on every expedition',
   }
   const opens: Record<Building, string> = {
     hearth: 'The camp plan and the journal',
@@ -2475,6 +2477,18 @@ function pointToGoal(p: Location) {
 function holdMeter(p: Location) {
   const meter = element('hold-meter')
   const player = (sim ?? pursuit)?.player
+  // Sample on every rendered frame. The slower objective HUD can miss short
+  // reload windows, particularly with both Quick Hands and Tempo equipped.
+  if (sim) {
+    const phase = sim.reloadPhase
+    const panel = reloadButton.parentElement!
+    if (panel.dataset.chamber !== phase) {
+      panel.dataset.chamber = phase
+      reloadButton.setAttribute('aria-label', sim.canTimeReload ? 'Time reload in the gold band' : 'Reload weapon')
+    }
+    const blocked = !sim.canReload && !sim.canTimeReload
+    if (reloadButton.disabled !== blocked) reloadButton.disabled = blocked
+  }
   let fill = -1,
     kind = 'use'
   if (player?.blocking) {
@@ -2483,6 +2497,17 @@ function holdMeter(p: Location) {
   } else if (useHeld && !element('work').hidden) {
     const bar = element<HTMLProgressElement>('work-progress')
     if (!bar.hidden && bar.max > 0 && bar.value > 0) fill = bar.value / bar.max
+  } else if (sim && sim.player.reloadTimer > 0) {
+    fill = sim.reloadProgress
+    kind = 'chamber'
+    const phase = sim.reloadPhase
+    if (meter.dataset.phase !== phase || meter.dataset.kind !== kind) {
+      meter.dataset.phase = phase
+      meter.style.setProperty('--early', lockStart * 100 + '%')
+      meter.style.setProperty('--late', sim.lockLimit * 100 + '%')
+      meter.querySelector('b')!.textContent =
+        phase === 'gold' ? (compactGraphics ? 'TAP AMMO' : 'RELOAD NOW') : phase === 'lock' ? 'PERFECT' : 'RELOADING'
+    }
   }
   useHeld = false
   const on = fill >= 0 && !modalKind && !panelOpen
@@ -2490,7 +2515,7 @@ function holdMeter(p: Location) {
   if (!on) return
   if (meter.dataset.kind !== kind) {
     meter.dataset.kind = kind
-    meter.querySelector('b')!.textContent = kind === 'guard' ? 'GUARD' : ''
+    if (kind !== 'chamber') meter.querySelector('b')!.textContent = kind === 'guard' ? 'GUARD' : ''
   }
   meter.toggleAttribute('data-low', kind === 'guard' && fill < 0.3)
   meter.style.setProperty('--fill', Math.min(1, fill).toFixed(3))

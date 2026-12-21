@@ -36,11 +36,24 @@
   bottom: 36px;
 }
 @media (min-width: 971px) and (min-height: 611px) and (pointer: fine) {
-  #hud .control-strip { position: absolute; width: 100%; bottom: 0; text-align: center }
-  #hud .hud-bottom { align-items: flex-end }
-  #hud #boss-hud { top: 135px }
-  #hud #echo-track { top: 177px }
-  #hud:has(#echo-track:not([hidden])) :is(#notification,#tempo-cue) { top: 228px }
+  #hud .control-strip {
+    position: absolute;
+    width: 100%;
+    bottom: 0;
+    text-align: center;
+  }
+  #hud .hud-bottom {
+    align-items: flex-end;
+  }
+  #hud #boss-hud {
+    top: 135px;
+  }
+  #hud #echo-track {
+    top: 177px;
+  }
+  #hud:has(#echo-track:not([hidden])) :is(#notification, #tempo-cue) {
+    top: 228px;
+  }
 }
 
 /* On a small display only one prompt occupies the upper left rail.
@@ -761,4 +774,72 @@
     bottom: auto;
     transform: translateY(-50%);
   }
+}
+
+/* The thin gold band is the exact timing window for this magazine. */
+#hold-meter[data-kind='chamber'] {
+  width: 88px;
+  height: 8px;
+  margin-left: -44px;
+  background: #10191fee;
+  border-radius: 2px;
+  box-shadow:
+    0 0 0 1px #000b,
+    0 0 0 2px #84a1a6a6;
+}
+#hold-meter[data-kind='chamber']::before {
+  content: '';
+  position: absolute;
+  inset: 1px 2px;
+  background: linear-gradient(
+    90deg,
+    transparent var(--early),
+    #fbb659 var(--early) var(--late),
+    transparent var(--late)
+  );
+}
+#hold-meter[data-kind='chamber'] i {
+  background: #70dcff55;
+  border-radius: 0;
+  box-shadow: none;
+}
+#hold-meter[data-kind='chamber'] i::after {
+  content: '';
+  position: absolute;
+  right: -1px;
+  top: -4px;
+  width: 3px;
+  height: 12px;
+  background: #fff;
+  box-shadow:
+    0 0 5px #fff,
+    0 0 2px #000;
+}
+#hold-meter[data-kind='chamber']:is([data-phase='miss'], [data-phase='late'])::before {
+  opacity: 0;
+}
+#hold-meter[data-kind='chamber'][data-phase='lock'] i {
+  background: #ffd584;
+}
+#hold-meter[data-kind='chamber']:is([data-phase='gold'], [data-phase='lock']) b {
+  color: #ffe198;
+  text-shadow:
+    0 1px 2px black,
+    0 0 6px black,
+    0 0 8px #f3923094;
+}
+#hud .weapon:is([data-chamber='gold'], [data-chamber='lock'], [data-chamber='primed']) {
+  --mag-color: #ffcd67;
+  box-shadow:
+    0 0 12px #efa53b66,
+    inset 0 0 0 1px #ffc869,
+    inset 0 0 15px #f1902c50;
+}
+#hud .weapon:is([data-chamber='gold'], [data-chamber='lock'], [data-chamber='primed']) #weapon-detail {
+  color: #ffe094;
+}
+.hideout-section.hideout-hero .run-rating {
+  grid-column: 1 / -1;
+  padding: 6px 0;
+  color: #b7ddcf;
 }

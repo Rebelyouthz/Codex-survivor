@@ -72,7 +72,8 @@ export function supplyMap(field: FieldWork, origin: Location, track: (node: Spot
     if (target) {
       svg += `<path class="woodland-path" d="M${origin.x} ${origin.y}L${target.x} ${target.y}"/>
       <circle r="1.85" cx="${target.x}" cy="${target.y}" fill="none" stroke="#ffe2a1" stroke-width=".34"/>`
-      route.textContent = 'Track ' + deposits[row.kind].name + ' · ' + Math.round(distance(target, origin)) + ' m  ↗'
+      route.textContent = 'Track ' + deposits[row.kind].name + ' · ' + Math.round(distance(target, origin)) + ' m'
+      route.style.setProperty('--bearing', Math.atan2(target.x - origin.x, origin.y - target.y) + 'rad')
       route.onclick = () => track(target)
     } else route.textContent = 'All sites cleared'
     pins.innerHTML = svg

@@ -1109,6 +1109,10 @@ export class Actors {
     const tip = left ? this.leftLaunch.copy(this.leftMuzzle) : this.launch.copy(this.muzzle)
     const { x, z: y, y: height } = tip
     const heading = Math.atan2(event.dx, event.dy) - (left ? 0.085 : 0)
+    if (event.primed) {
+      this.poolFx('ring', x, y, height, 0, 0, 0, 0.16, 0.64, GOLD)
+      this.burst(event, 7, GOLD, 5.4, false, 1.05, x, y, height)
+    }
     if (gun === 'sun' || gun === 'storm') {
       const { color } = relicProfiles[gun]
       this.light.position.copy(tip)
@@ -1391,6 +1395,7 @@ export class Actors {
 
   private impact(event: CombatEvent, sim: CombatSim) {
     const killed = event.type === 'kill'
+    if (event.primed && !killed) this.burst(event, event.weapon === 'shotgun' ? 2 : 7, GOLD, 4)
     const living = !!event.hunter || event.enemyKind === 'grunt' || event.enemyKind === 'shooter'
     const direct = !event.powerId && event.source !== 'level' && event.source !== 'counter' && event.source !== 'pet'
     const solar = direct && event.weapon === 'sun'
@@ -1809,6 +1814,12 @@ export class Actors {
           }
           break
         }
+        case 'loaded':
+          if (event.primed) {
+            this.poolFx('ring', event.x, event.y, 0.12, 0, 0, 0, 0.28, 1.24, GOLD)
+            this.burst(event, 10, GOLD, 2.4)
+          }
+          break
         case 'sever':
           this.tearWing(event, sim)
           break
@@ -2001,7 +2012,7 @@ export class Actors {
       this.shotWeapon = undefined
     }
     const age = this.shotWeapon ? sim.elapsed - this.shotTime : 10
-    this.recoil = Math.exp(-age * (profile?.settle ?? 9))
+    this.recoil = Math.exp(-age * (profile?.settle ?? 9)) * (this.pendingShot?.primed ? 1.18 : 1)
     const pump = weapon === 'shotgun' ? pumpStroke(age) : 0
     this.hitTilt *= Math.exp(-dt * 9)
     this.dash = Math.max(0, this.dash - dt * 5)
@@ -2114,7 +2125,15 @@ export class Actors {
       this.queued = false
     }
     this.aimTip.visible = !sword
-    this.aimTip.material.color.copy(player.reloadTimer > 0 ? BLUE : relic ? relicProfiles[weapon].color : AIM)
+    this.aimTip.material.color.copy(
+      sim.primed || sim.reloadPhase === 'gold' || sim.reloadPhase === 'lock'
+        ? GOLD
+        : player.reloadTimer > 0
+          ? BLUE
+          : relic
+            ? relicProfiles[weapon].color
+            : AIM,
+    )
     this.aimTip.scale.setScalar(player.reloadTimer > 0 ? 0.24 + 0.76 * reload : 1)
     this.reticle.visible = true
     const reach = sword ? 1.48 : relic ? 2.8 : 2.4
@@ -2331,7 +2350,10 @@ export class Actors {
         this.drawLine(x + dy * wave, y - dx * wave, z, tx, ty, tz, 0.014, GOLD)
       }
       if (weapon === 'shotgun' && projectile.id % 3 !== 0) continue
-      this.drawLine(x, y, z, tx, ty, tz, profile.width, color)
+      if (projectile.primed) {
+        this.drawLine(x, y, z, tx, ty, tz, profile.width * 1.85, GOLD)
+        this.drawLine(x, y, z, tx, ty, tz, profile.width * 0.78, WHITE)
+      } else this.drawLine(x, y, z, tx, ty, tz, profile.width, color)
       this.color.copy(color).multiplyScalar(0.53)
       this.draw(
         this.bolts,

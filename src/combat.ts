@@ -1,3 +1,4 @@
+import { lockStart, lockEnd, bonusDamage, shotImpulse } from './chamber.ts'
 import { altitude, dive, diveSpeed } from './shrike.ts'
 import { cyberStats, type CircuitRanks } from './clinic.ts'
 import { handling, runSpeed, temper, type Handling } from './handling.ts'
@@ -172,6 +173,7 @@ export interface Enemy {
   crippled: number
 }
 export interface Projectile {
+  primed?: boolean
   bornTick: number
   offHand: boolean
   id: number
@@ -268,6 +270,7 @@ const DROP_BOUNCE = 0.36
 const DROP_FRICTION = 0.58
 const DROP_START = 0.8
 export interface CombatEvent {
+  primed?: boolean
   hunter?: boolean
   source?: string
   eccentricity?: number
@@ -745,6 +748,7 @@ export const CARDS: readonly CardDefinition[] = [
 ]
 
 interface HitContact {
+  primed?: boolean
   x?: number
   y?: number
   exitDistance?: number
@@ -1021,6 +1025,7 @@ export class CombatSim {
   private stabY = 0
   kills = 0
   wingKills = 0
+  perfectReloads = 0
   timberHits = 0
   charge = 0
   get dualPistols() {
@@ -1030,6 +1035,19 @@ export class CombatSim {
     return this.canSpecial ? Math.min(3, Math.floor(this.charge / 4)) : 0
   }
   private reloadDuration = 1
+  private reloadAttempt: 'open' | 'miss' | 'lock' = 'open'
+  primed = false
+  get lockLimit() {
+    return lockEnd(this.reloadDuration)
+  }
+  get reloadPhase() {
+    if (!this.player.reloadTimer) return this.primed ? 'primed' : 'idle'
+    if (this.reloadAttempt !== 'open') return this.reloadAttempt
+    return this.reloadProgress < lockStart ? 'draw' : this.reloadProgress <= this.lockLimit ? 'gold' : 'late'
+  }
+  get canTimeReload() {
+    return this.player.reloadTimer > 0 && this.reloadAttempt === 'open' && this.reloadProgress <= this.lockLimit
+  }
   private attackDuration = 1
   get canReload() {
     const p = this.player
@@ -1486,6 +1504,10 @@ export class CombatSim {
     }
     if (this.status !== 'active') return
     this.tick += 1
+    // Evaluate the position that was on screen when the button was pressed,
+    // before advancing the reload. Holding R cannot auto-hit the timing band.
+    if (input.reload && !this.heldReload && this.canTimeReload && !input.swap)
+      this.reloadAttempt = this.reloadPhase === 'gold' ? 'lock' : 'miss'
     this.advanceTimers()
     this.updateAim(input)
     if (input.swap && !this.heldSwap) this.swap()
@@ -1730,6 +1752,7 @@ export class CombatSim {
     event.weapon = weapon
     event.element = element
     event.zone = zone
+    event.primed = false
     event.hunter = false
     event.enemyKind = enemyKind
     event.message = message
@@ -1766,7 +1789,8 @@ export class CombatSim {
       this.multiplier = 1
     }
     if (player.reloadTimer <= 0) return
-    player.reloadTimer = player.reloadTimer <= STEP + 1e-9 ? 0 : player.reloadTimer - STEP
+    const delta = this.reloadAttempt === 'lock' ? STEP * 2.5 : STEP
+    player.reloadTimer = player.reloadTimer <= delta + 1e-9 ? 0 : player.reloadTimer - delta
     if (player.reloadTimer > 0) return
     const weapon = this.currentWeapon
     const amount = Math.min(player.maxMagazine - player.magazine, this.reserves[weapon])
@@ -1774,7 +1798,10 @@ export class CombatSim {
     this.reserves[weapon] -= amount
     this.syncWeapon()
     if (amount > 0) {
-      this.emit('loaded', player.x, player.y, player.z, amount)
+      this.primed = this.reloadAttempt === 'lock'
+      if (this.primed) this.perfectReloads++
+      const loaded = this.emit('loaded', player.x, player.y, player.z, amount)
+      if (loaded) loaded.primed = this.primed
       const heal = this.cardLevel('suture'),
         cold = this.cardLevel('cold-front')
       if (heal) player.health = Math.min(player.maxHealth, player.health + heal)
@@ -1932,6 +1959,7 @@ export class CombatSim {
     if (weapon === this.currentWeapon) return
     this.player.weapon = weapon
     this.player.reloadTimer = 0
+    this.primed = false
     this.attackTimer = Math.min(this.attackTimer, 0.09)
     this.katanaChain = 0
     this.syncWeapon()
@@ -1945,6 +1973,7 @@ export class CombatSim {
       WEAPON_SPECS[weapon].reload *
       (this.skills.includes('quick') ? 0.85 : 1) *
       (this.cardLevel('tempo') >= 3 ? 0.75 : 1)
+    this.reloadAttempt = 'open'
     player.reloadTimer = this.reloadDuration
     this.emit('reload', player.x, player.y, player.z, player.reloadTimer)
   }
@@ -2059,6 +2088,7 @@ export class CombatSim {
         this.areaPower('nova', player.x, player.y, 2.7, 14, 'ice')
       return
     }
+    if (strikeEvent) strikeEvent.primed = this.primed
     this.magazines[weapon] -= 1
     this.syncWeapon()
     const angle = Math.atan2(player.aimY, player.aimX)
@@ -2082,9 +2112,11 @@ export class CombatSim {
       const spread =
         (offset + (this.random() - 0.5) * (spec.pellets > 1 ? 0.22 : 0.8)) *
         spec.spread *
+        (this.primed ? 0.65 : 1) *
         (this.bonuses[weapon]?.precision ?? 1)
       this.fireFriendly(angle + spread, damage, weapon, this.attackElement)
     }
+    this.primed = false
   }
 
   private weaponScale(weapon: WeaponId) {
@@ -2254,6 +2286,10 @@ export class CombatSim {
           ? 2
           : 1,
     )
+    if (projectile && !special && this.primed) {
+      projectile.primed = true
+      projectile.damage *= bonusDamage
+    }
     if (projectile && weapon === 'sun') {
       projectile.hitsRemaining = special ? 6 : 4
       projectile.life = 1.6
@@ -2292,6 +2328,7 @@ export class CombatSim {
     projectile.active = true
     projectile.bornTick = this.tick
     projectile.offHand = false
+    projectile.primed = false
     projectile.x = x
     projectile.y = y
     projectile.z = z
@@ -2447,6 +2484,9 @@ export class CombatSim {
                   : roll < (this.skills.includes('headhunter') ? 0.31 : 0.21)
                     ? 'leg'
                     : 'core'
+            const impulse = shotImpulse(projectile.weapon, target.kind, zone, graze, !!projectile.primed)
+            target.knockX += directionX * impulse
+            target.knockY += directionY * impulse
             const chord = 2 * ((target.x - surfaceX) * directionX + (target.y - surfaceY) * directionY)
             this.hit(
               target,
@@ -2458,6 +2498,7 @@ export class CombatSim {
               zone,
               projectile.weapon,
               {
+                primed: projectile.primed,
                 x: surfaceX,
                 y: surfaceY,
                 exitDistance: projectile.hitsRemaining > 1 && chord > 0.02 ? chord : undefined,
@@ -2551,6 +2592,7 @@ export class CombatSim {
         directionY,
         distance < 1 ? 'core' : 'leg',
         'explosion',
+        projectile.primed ? { primed: true } : undefined,
       )
     }
   }
@@ -3188,10 +3230,6 @@ export class CombatSim {
     if (contact?.powerId) impact *= this.powerBoost(contact.powerId)
     if (element === 'electric' && enemy.statusElement === 'ice' && enemy.statusTime > 0)
       impact *= this.cardLevel('shatterpoint') > 0 ? 1.7 : 1.35
-    if (weapon === 'shotgun' && source === 'shotgun' && !contact?.powerId) {
-      enemy.knockX += dx * 1.6
-      enemy.knockY += dy * 1.6
-    }
     if (enemy.kind === 'boss' && !this.bossExposed) impact *= 0.84
     if (enemy.kind === 'brute' && weapon !== 'katana' && this.ammo !== 'armor') impact *= 0.78
     // A ranged shot that grazes a flyer tears through a wing instead of the body.
@@ -3285,6 +3323,7 @@ export class CombatSim {
     )
     if (event) {
       event.source = source
+      event.primed = contact?.primed ?? false
       if (crit) event.message = crit
       event.eccentricity = eccentricity
       event.hunter = enemy.hunter

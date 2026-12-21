@@ -60,7 +60,7 @@ Open **Storage → Equipment** and tap a slot or an item in the backpack. Drag L
 
 | Set | 2 pieces | 4 pieces | 6 pieces |
 | --- | --- | --- | --- |
-| Kestrel | +0.5 m pickup radius | +0.18 m/s movement speed | A perfect dash halves the remaining dash cooldown. |
+| Kestrel | +0.5 m pickup radius | +0.18 speed rating | A perfect dash halves the remaining dash cooldown. |
 | Bastion | +14 HP | +15 guard capacity | A parry releases a force wave. |
 
 Bonuses stack within a set. You can mix four pieces of one set with two of the other. Tap a set name to see its thresholds. Learn the relevant dash or guard ability before relying on its six-piece effect.
@@ -147,7 +147,13 @@ The stone on the approach holds the Red Knot katana. On first recovery, inspect 
 
 A basic foe can survive a fresh blade's first clean strike. High gear and damage multipliers keep improving with diminishing returns. A blue glow on the Warden bar signals reactive armour. Hits beyond 4.5% of its health in a one-second burst do progressively less damage. The shell resets each second. Keep firing or use the moment to reposition.
 
-Watch the ammo panel for the draw, seat and lock stages of a reload, or the shell indicator on a shotgun.
+### Perfect reload
+
+Tap the ammo panel or press **R** to reload. Empty magazines reload automatically. While the marker above Liv crosses the gold band, tap ammo or press **R** again. A rising chime and a gold pulse confirm success. The last part of the animation runs 2.5 times faster. The next normal shot gets 35% more damage and tighter spread, including every pellet and both pistols. Switching weapons clears the bonus. Holding the button or pressing too soon gives an ordinary reload with no penalty.
+
+Earn five perfect reloads on campaign or Endless runs to claim **Like Clockwork** in the Journal for 18 coins, 4 ore and 6 scrap. Progress is recorded when the run ends.
+
+Bullet impacts now push light targets more than brutes and bosses. Central hits carry the most momentum. A grazing hit can twist a shoulder while a low hit buckles the supporting leg. The gold tracer marks a primed shot. On the Woodland survey, the arrow on Track points toward the selected deposit.
 
 ## Reading a Shrike dive
 

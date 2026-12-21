@@ -144,6 +144,7 @@ const MISSION_ART: Record<keyof typeof contracts, string> = {
   forge: 'forge',
   survey: 'goldOre',
   timber: 'wood',
+  deadeye: 'pistol',
   questboard: 'questboard',
   home: 'home',
 }
@@ -824,7 +825,11 @@ export class HideoutPanel {
       cyberStats(clinic.ranks).speed
     const pace = runSpeed(rating).toFixed(2)
     stats.append(
-      element('p', 'hideout-muted', 'Run speed · ' + pace + ' m/s with current gear. Gains taper above 5.8 m/s.'),
+      element(
+        'p',
+        'hideout-muted run-rating',
+        'Run speed · ' + pace + ' m/s with current gear. Gains taper above 5.8 m/s.',
+      ),
     )
     const attributes = element('div', 'hideout-attributes')
     const effects = {
@@ -1192,11 +1197,13 @@ export class HideoutPanel {
                 ? ' · ' + Math.min(4, state.hero.skills.length) + '/4'
                 : key === 'echoes'
                   ? ' · ' + [1, 2, 3].filter((s) => state.memories.includes('a' + s + '-shard')).length + '/3'
-                  : key === 'timber'
-                    ? ' · ' + Math.min(3, state.timberHits) + '/3'
-                    : key === 'hunt'
-                      ? ' · ' + Math.min(5, this.progression.state.wings) + '/5'
-                      : ''
+                  : key === 'deadeye'
+                    ? ' · ' + Math.min(5, state.perfectReloads) + '/5'
+                    : key === 'timber'
+                      ? ' · ' + Math.min(3, state.timberHits) + '/3'
+                      : key === 'hunt'
+                        ? ' · ' + Math.min(5, this.progression.state.wings) + '/5'
+                        : ''
         const item = row(
           mission.title,
           mission.goal + suffix,
