@@ -433,3 +433,24 @@ test('HUD reload queues only one game tick and respects modal input locks', () =
   assert.equal(input.sample().reload, false)
   input.dispose()
 })
+
+test('only lifting the right thumb emits a single reload timing gesture', () => {
+  const shell = new FakeElement(),
+    surface = new FakeElement()
+  shell.append(surface)
+  const input = new GameInput(surface as unknown as HTMLElement, () => ({ x: 1, y: 0 }))
+  input.setEnabled(true)
+  const [move, , aim] = shell.children[1].children
+  for (const [stick, type] of [
+    [move, 'pointerup'],
+    [aim, 'pointercancel'],
+    [aim, 'pointerup'],
+  ] as const) {
+    const event = { pointerId: 8, pointerType: 'touch', clientX: 50, clientY: 100 }
+    fire(stick, 'pointerdown', event)
+    fire(windowEvents, type, event)
+    assert.equal(input.sample().releaseAim, stick === aim && type === 'pointerup')
+    assert.equal(input.sample().releaseAim, false)
+  }
+  input.dispose()
+})

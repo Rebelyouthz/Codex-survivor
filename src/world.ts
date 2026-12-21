@@ -401,6 +401,9 @@ export class World {
   }
   private prints?: Footfalls
   private readonly wind = { value: 0 }
+  get building() {
+    return this.construction.length > 0
+  }
   private construction: THREE.Group[] = []
   private buildingProgress: Record<string, number> = {}
   private time = 0

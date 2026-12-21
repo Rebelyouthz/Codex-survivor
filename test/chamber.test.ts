@@ -177,3 +177,31 @@ test('the fastest automatic reload still allows at least nine ticks and fires on
   assert.ok(trigger.events.some((e) => e.type === 'loaded' && e.primed))
   assert.ok(trigger.events.some((e) => e.type === 'attack' && e.primed))
 })
+
+test('lifting aim in gold locks the chamber once, and early or late costs exactly nine ticks', () => {
+  const lift = { ...idle, releaseAim: true }
+  for (const phase of ['draw', 'gold', 'late'] as const) {
+    const s = start(),
+      normal = start()
+    while (s.reloadPhase !== phase && s.tick < 90) {
+      s.step(idle)
+      normal.step(idle)
+    }
+    assert.equal(s.reloadPhase, phase)
+    const t = s.reloadProgress
+    s.step(lift)
+    normal.step(idle)
+    assert.ok(s.reloadProgress >= t)
+    assert.equal(s.reloadPhase, phase === 'gold' ? 'lock' : 'miss')
+    assert.ok(!s.canTimeReload)
+    while (s.player.reloadTimer && s.tick < 150) s.step(lift)
+    while (normal.player.reloadTimer && normal.tick < 150) normal.step(idle)
+    if (phase === 'gold') assert.ok(s.tick < normal.tick)
+    else assert.equal(s.tick - normal.tick, 9)
+    assert.equal(s.perfectReloads, Number(phase === 'gold'))
+  }
+  const s = new CombatSim({ primary: 'pistol' })
+  s.step(shoot)
+  s.step(lift)
+  assert.equal(s.player.reloadTimer, 0)
+})

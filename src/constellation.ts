@@ -18,8 +18,14 @@ const lessons: Partial<Record<Skill, string>> = {
   execution: 'execution',
   risingcut: 'rising',
   plunge: 'plunge',
-  drawcut: 'dash',
-  backdraft: 'dash',
+  'dual-wield': 'twins',
+  drawcut: 'drawcut',
+  backdraft: 'backdraft',
+  slide: 'slide',
+  wake: 'wake',
+  finisher: 'finisher',
+  crescendo: 'crescendo',
+  mirror: 'guard',
 }
 const ROW = 150,
   TOP = 118
@@ -132,6 +138,7 @@ export function openTree(
   onChange: (old: ProgressionState) => void,
   describe?: (text?: string) => void,
 ) {
+  if (!game.buildInfo('home').completed) return
   const dlg = document.createElement('dialog')
   dlg.className = 'star-map'
   dlg.setAttribute('aria-label', 'Memory Weave skill tree')

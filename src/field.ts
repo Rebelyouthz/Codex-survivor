@@ -1,3 +1,4 @@
+import { itinerary, lessons, lesson, phases } from './workshop.ts'
 import { LANDING, PINE_STRENGTH, type TimberImpact } from './timber.ts'
 import { ITEMS, BUILDINGS, type Progression, type Resource, type Building } from './progression.ts'
 import { doorstep } from './campLayout.ts'
@@ -42,6 +43,7 @@ export function isResource(n: FieldNode): n is FieldNode & { kind: Resource } {
 export function costText(n: FieldNode, stock: Progression) {
   if (isResource(n)) return ''
   const info = stock.buildInfo(n.kind as Building)
+  if (info.lock) return info.lock
   if (info.blockedBy.length) return 'Requires ' + info.blockedBy.map((k) => BUILDINGS[k].label).join(' + ')
   return (Object.keys(info.cost) as Resource[])
     .map((k) => stock.state.resources[k] + '/' + info.cost[k] + ' ' + deposits[k].name)
@@ -272,6 +274,7 @@ export class FieldWork {
     const info = stock.buildInfo(n.kind as Building)
     return (
       !info.completed &&
+      !info.lock &&
       !info.blockedBy.length &&
       (Object.keys(info.cost) as Resource[]).every((k) => stock.state.resources[k] >= (info.cost[k] ?? 0))
     )
@@ -306,17 +309,7 @@ export class FieldWork {
   }
 }
 
-export const projects: Building[] = [
-  'hearth',
-  'forge',
-  'questboard',
-  'home',
-  'stash',
-  'shop',
-  'hatchery',
-  'ripperdoc',
-  'observatory',
-]
+export const projects: Building[] = itinerary
 export type Goal = { chapter: string; title: string; node?: FieldNode; trader?: boolean; claim?: boolean }
 export function campGoal(stock: Progression, field: FieldWork, p: Point): Goal {
   const hearth = field.nodes.find((n) => n.kind === 'hearth')
@@ -338,59 +331,35 @@ export function campGoal(stock: Progression, field: FieldWork, p: Point): Goal {
           : 'Mine ' + deposits[missing].name
     return { chapter, title: action + ' · ' + stock.state.resources[missing] + '/' + cost[missing], node }
   }
+  const state = stock.state
   for (const [index, site] of projects.entries()) {
     const info = stock.buildInfo(site)
     const chapter = 'BUILD QUEST 0' + (index + 1) + ' · ' + info.label.toUpperCase()
-    if (info.completed) {
-      if (
-        (site === 'hearth' || site === 'forge' || site === 'questboard' || site === 'home') &&
-        !stock.state.claimed.includes(site)
-      )
-        return { chapter, title: 'Claim your reward at the hearth', node: hearth, claim: true }
-      if (site === 'hearth' && !stock.state.memories.includes('trader'))
-        return { chapter: 'SIDE QUEST · WEST', title: 'Find Inez the wanderer', trader: true }
-      const state = stock.state
-      if (state.stats.deaths >= 1 && state.stats.deaths <= 5) {
-        const claim = (chapter: string) => ({
-          chapter,
-          title: 'Claim your reward at the hearth',
-          node: hearth,
-          claim: true,
-        })
-        const forge = field.nodes.find((n) => n.kind === 'forge')
-        if (site === 'forge') {
-          if (!state.claimed.includes('apprentice')) {
-            const chapter = 'FORGE · NEW WEAPON'
-            if (stock.questReady('apprentice')) return claim(chapter)
-            return supplies(ITEMS.smg.cost, chapter) ?? { chapter, title: 'Forge the submachine gun', node: forge }
-          }
-          if (!state.claimed.includes('tuning')) {
-            const chapter = 'FORGE · MODS'
-            if (stock.questReady('tuning')) return claim(chapter)
-            if (!state.inventory.items.some((i) => i.kind === 'wrap')) {
-              return supplies(ITEMS.wrap.cost, chapter) ?? { chapter, title: 'Craft a grip wrap', node: forge }
-            }
-            return { chapter, title: 'Fit the grip wrap to the katana', node: forge }
-          }
-        }
-        if (site === 'questboard' && !state.claimed.includes('archive')) {
-          const chapter = 'MISSION HOUSE · ARCHIVE'
-          if (stock.questReady('archive')) return claim(chapter)
-          return (
-            supplies({ essence: 3 }, chapter) ?? {
-              chapter,
-              title: 'Decode a power card',
-              node: field.nodes.find((n) => n.kind === 'questboard'),
-            }
-          )
-        }
-      }
-      continue
+    const node = field.nodes.find((n) => n.kind === site)
+    if (!info.completed) {
+      if (info.lock) return { chapter: 'NEXT EXPEDITION', title: info.lock }
+      return supplies(info.cost, chapter) ?? { chapter, title: info.next!, node }
     }
-    const gather = supplies(info.cost, chapter)
-    if (gather) return gather
-    return { chapter, title: info.next!, node: field.nodes.find((n) => n.kind === site) }
+    if (
+      (site === 'hearth' || site === 'home' || site === 'forge' || site === 'questboard') &&
+      !state.claimed.includes(site)
+    )
+      return { chapter, title: 'Claim your reward at the hearth', node: hearth, claim: true }
+    if (phases[state.workshop.chapter]?.includes(site) && !lesson(state, site)) {
+      if (site === 'forge') {
+        if (!state.workshop.parts) return { chapter, title: 'Return from an expedition for parts' }
+        const missing = supplies(ITEMS.wrap.cost, chapter)
+        if (missing) return missing
+      }
+      if (site === 'questboard' && !state.vault.length) {
+        const missing = supplies({ essence: 3 }, chapter)
+        if (missing) return missing
+      }
+      return { chapter: 'FIRST VISIT · ' + info.label.toUpperCase(), title: lessons[site], node }
+    }
   }
+  if (!state.memories.includes('trader'))
+    return { chapter: 'SIDE QUEST · WEST', title: 'Find Inez the wanderer', trader: true }
   if (!stock.state.memories.includes('mined-gold'))
     return {
       chapter: 'SIDE QUEST · GOLD',

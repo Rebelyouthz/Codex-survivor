@@ -37,11 +37,11 @@ The campaign has three maps with three sectors each, about eight minutes per map
 
 The Hideout unlocks after your first defeat or return. The fire burns at the centre of the camp and the houses stand around it with their doors to the flames. Gather supplies outside the shield ring and hold Interact at a building marker to raise it one phase at a time: each house is built the way it would be in the field, foundation first, then frame or walls, roof, and finally what is used inside. A house's menu opens only once it is finished, and inside you see that house's own seal and interior.
 
-- **Hearth:** the camp plan, the journal and quest rewards. Trade death echoes here for skill or attribute points. Until the Cabin stands, Liv also trains by the fire.
+- **Hearth:** the camp plan, the journal and quest rewards. Trade death echoes here for skill or attribute points. Build the Cabin to learn skills or raise attributes. The fire then gains a shortcut to the Memory Weave.
 - **Cabin:** Liv's attributes and the Memory Weave skill tree, with sixteen branches. Synergy skills fuse two powers into a new card; Evolution skills give the hand an extra card, a redraw and stronger level-5 powers. Haste, Grit and Fortune join the attributes.
 - **Forge:** recipes, crafting and fitting parts to weapons. Fitted parts show on the 3D weapon, and its stats show what they add in green and what they cost in red.
 - **Storage:** equipment, ammunition and the backpack.
-- **Mission House:** the journal, the Card Vault, the Signal Archive and power mods. The Card Vault sells a level-up card draw for 60 coins; a new card joins every expedition deck, and a duplicate raises its grade so it starts at a higher rank.
+- **Mission House:** the Card Vault (including the Signal Archive), power mods and a Coffer shortcut. The Card Vault sells a level-up card draw for 60 coins; a new card joins every expedition deck, and a duplicate raises its grade so it starts at a higher rank.
 - **Trading Post, Hatchery and Implant Clinic:** barter for materials, raise companions and install implants.
 
 Liv starts fragile and her bare weapons start modest, so the camp, gear, attributes and implants are what make her strong. Each gear tier holds four forge levels before it can ascend, and every level, rarity grade and fitted part adds clearly more than before. Whenever you gain something, whether loot, a finished house, a profile level, an implant or a fitted part, the reward screen shows what you got.
@@ -163,7 +163,7 @@ A basic foe can survive a fresh blade's first clean strike. High gear and damage
 
 ### Perfect reload
 
-Tap the ammo panel or press **R** to reload. Empty magazines reload automatically. While the marker above Liv crosses the gold band, tap ammo or press **R** again. A rising chime and a gold pulse confirm success. The last part of the animation runs 2.5 times faster. The next normal shot gets 35% more damage and tighter spread, including every pellet and both pistols. Switching weapons clears the bonus. Holding the button or pressing too soon gives an ordinary reload with no penalty.
+Tap the ammo panel or press **R** to reload. Empty magazines reload automatically. Hold the aim stick during the reload. Lift your thumb as the marker above Liv enters the gold band. Returning a controller stick to centre, tapping ammo or pressing **R** in that same window also works. A rising chime and a gold pulse confirm success. The last part of the animation runs 2.5 times faster. The next normal shot gets 35% more damage and tighter spread, including every pellet and both pistols. Switching weapons clears the bonus. An early or late attempt adds 0.15 seconds, once per reload. Keep holding to reload at normal speed.
 
 Earn five perfect reloads on campaign or Endless runs to claim **Like Clockwork** in the Journal for 18 coins, 4 ore and 6 scrap. Progress is recorded when the run ends.
 
@@ -194,3 +194,21 @@ An unlocked card can appear in the hand when you gain a level. Solar Disc and St
 Both originals stay active. No cards are consumed.
 
 Sera tells you why she built the star lens when the Observatory opens. The narrator calls out each new field effect and names a fusion when you pick its second half. Toggle the narrator in Settings.
+
+## The first nights at the Anchor
+
+Finish the last construction animation, then select **Done** to hear the story. Follow the gold marker. These sites open in order.
+
+1. Light the Hearth, claim **A fire at the water**, build the Cabin and spend your free skill point.
+2. Check your loadout in Storage. Build the Forge and use one of the two supplied precision parts to craft a Grip Wrap or another recipe.
+3. Build the Mission House. Spend the three supplied essence to decode a signal in Card Vault. Check the offers at the Trading Post.
+4. Visit the Hatchery and Implant Clinic.
+5. The Observatory opens for permanent card training.
+
+After using each pair, deploy on a campaign or Endless run. Survive 20 seconds, defeat eight foes or win the map. A defeat still counts. Trials and woodland trips do not. Existing houses stay open.
+
+A qualifying return pays two precision parts, plus one each for 45 kills and 150 seconds, and five for victory. Chests and most contracts also grant parts. A recipe costs one to three parts as well as materials. Each qualifying expedition and each of your first three chests adds one pattern mark. Victories add two extra marks. Item levels cost a part each and ascension costs the current tier in parts.
+
+Under **Forge → Recipes → Ammo**, read the contract on each round. Claim that contract, then craft the round once. Under **Equipment**, tap a weapon tile to compare it to the equipped weapon and use **Equip** to confirm. Select the pistol the same way to switch back. Tap Ammo for the unlocked rounds. Elemental weapons keep their intrinsic element.
+
+Return with a power on one qualifying expedition for its first circuit and three for its second. Pay parts and materials under **Mission House → Power Mods**. In the Memory Weave, tap a looping demonstration to enlarge it.

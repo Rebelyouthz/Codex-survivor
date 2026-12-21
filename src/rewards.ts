@@ -1307,6 +1307,7 @@ export function revealRewards(
   items: Reward[],
   sound: boolean | ((step: Cue) => void),
   done: () => void,
+  grade?: string,
 ): void {
   if (!items.length) return done()
   const dialog = document.createElement('dialog')
@@ -1435,5 +1436,31 @@ export function revealRewards(
     }
   }
   if (reduced) cue('finish', items.length, 0)
-  else skip = playReveals(items.length, cue)
+  else if (grade) {
+    const glow = rarityTints[grade.toLowerCase()] ?? rarityTints.common
+    const lid = document.createElement('div')
+    lid.className = 'vault-opening'
+    lid.style.setProperty('--beam', glow[1])
+    lid.innerHTML =
+      '<div><svg viewBox="0 0 160 130" aria-hidden="true"><path fill="#10232e" stroke="currentColor" stroke-width="3" d="M16 62H144V108L130 122H30L16 108Z"/><path fill="#b48042" d="M24 64H34V112H24ZM126 64H136V112H126Z"/><g class="vault-lid"><path fill="#123441" stroke="currentColor" stroke-width="3" d="M12 60V33L28 17H132L148 33V60Z"/><path fill="#bb8951" d="M24 27 33 18H42L34 29V57H24ZM126 29 118 18H127L136 27V57H126Z"/></g><path fill="currentColor" d="M12 58H148V64H12ZM80 44 99 63 80 87 61 63Z"/><path fill="#162435" d="M80 53 89 63 80 75 71 63Z"/></svg><strong>' +
+      glow[0] +
+      '</strong></div>'
+    dialog.append(lid)
+    dialog.classList.add('unsealing')
+    const clear = () => {
+      lid.remove()
+      dialog.classList.remove('unsealing')
+    }
+    if (typeof sound === 'function') sound('fly')
+    const timer = setTimeout(() => {
+      clear()
+      burst(layer, bag, glow[1], 34)
+      skip = playReveals(items.length, cue)
+    }, 1300)
+    skip = () => {
+      clearTimeout(timer)
+      clear()
+      cue('finish', items.length, 0)
+    }
+  } else skip = playReveals(items.length, cue)
 }

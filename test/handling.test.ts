@@ -32,7 +32,10 @@ test('acceleration, steering and braking are separate fixed-tick upgrades', () =
   assert.equal(drift({ steering: 10 }, 0), drift({}, 0))
 })
 test('old saves keep earned strength and train each new movement stat up to ten', () => {
-  const game = new Progression({ hero: { attributes: { strength: 38 }, attributePoints: 60 } } as never)
+  const game = new Progression({
+    buildings: { home: 4 },
+    hero: { attributes: { strength: 38 }, attributePoints: 60 },
+  } as never)
   for (const key of Object.keys(handlingCaps) as (keyof Handling)[]) {
     for (let i = 0; i < 10; i++) assert.ok(game.spendAttribute(key))
     assert.equal(game.spendAttribute(key), false)

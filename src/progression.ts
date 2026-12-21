@@ -1,3 +1,4 @@
+import { ammoPaths, fieldReturn, gate, pattern, tuneGate, type Workshop, type Round, phases } from './workshop.ts'
 import { legacyRank, maxRank, surgery, type CircuitRanks } from './clinic.ts'
 import { handlingCaps } from './handling.ts'
 import {
@@ -389,7 +390,7 @@ export const contracts = {
   deadeye: {
     coins: 18,
     title: 'Like Clockwork',
-    goal: 'Time five reloads in campaign or Endless. Tap ammo or press R in the gold band.',
+    goal: 'Time five reloads in campaign or Endless. Release aim or press R in the gold band.',
     reward: { ore: 4, scrap: 6 },
   },
   timber: {
@@ -423,7 +424,12 @@ export const contracts = {
     reward: { essence: 2, ore: 3 },
   },
   questboard: { coins: 15, title: 'Frequency 17', goal: 'Build the mission house', reward: { wood: 8, stone: 5 } },
-  home: { coins: 18, title: 'Two Cups at the Table', goal: 'Colorful Cottage', reward: { essence: 5, ore: 3 } },
+  home: {
+    coins: 18,
+    title: 'Two Cups at the Table',
+    goal: 'Build the Cabin by the hearth',
+    reward: { essence: 5, ore: 3 },
+  },
 }
 export type Contract = keyof typeof contracts
 type Research = { id: 'rift' | 'nova'; rarity: Rarity }
@@ -497,6 +503,7 @@ export function improvedRecords(before: RunRecord, run: RunSummary, won: boolean
 }
 
 export type ProgressionState = {
+  workshop: Workshop
   clinic: { wire: number; cores: number; ranks: CircuitRanks }
   coffer: Coffer
   echoes: number
@@ -542,6 +549,7 @@ export type ProgressionState = {
 }
 
 export type RunResult = {
+  powerPicks?: (keyof Tuning)[]
   relay?: boolean
   vein?: boolean
   bestChain?: number
@@ -673,7 +681,25 @@ export function normalizeSave(raw: unknown): ProgressionState {
   const clinic = record(saved.clinic)
   const ranks = record(clinic.ranks)
   const xp = count(hero.xp)
+  const w = record(saved.workshop)
+  const inherited = saved.workshop === undefined
+  const completed = BUILDING_IDS.filter((id) => count(buildings[id]) >= BUILDINGS[id].phases.length)
+  const oldChapter = phases.findIndex((pair) => pair.some((id) => !completed.includes(id)))
   return {
+    workshop: {
+      chapter: inherited ? (oldChapter < 0 ? phases.length : oldChapter) : count(w.chapter, phases.length),
+      visited: inherited ? completed : BUILDING_IDS.filter((id) => list(w.visited).includes(id)),
+      parts: count(w.parts),
+      sorties: count(w.sorties),
+      boxes: count(w.boxes),
+      crafted: (Object.keys(ITEMS) as ItemKind[]).filter(
+        (id) =>
+          list(w.crafted).includes(id) ||
+          (inherited && [...items.values()].some((i) => i.kind === id && id !== 'pistol' && id !== 'katana')),
+      ),
+      ammo: (Object.keys(ammoPaths) as Round[]).filter((id) => list(w.ammo).includes(id)),
+      powers: keyed(Object.keys(CIRCUITS) as (keyof Tuning)[], (k) => count(record(w.powers)[k], 99)),
+    },
     // Before Recalled these actions were available from the beginning.
     veteranControls:
       saved.veteranControls === true ||
@@ -931,11 +957,34 @@ export class Progression {
     })
   }
 
+  visitStation(id: Building) {
+    if (!isComplete(this.#state, id) || this.#state.workshop.visited.includes(id)) return false
+    return this.#change((s) => {
+      s.workshop.visited.push(id)
+      return true
+    })
+  }
+  craftAmmo(id: Round) {
+    if (
+      !hasKey(ammoPaths, id) ||
+      !isComplete(this.#state, 'forge') ||
+      this.#state.workshop.ammo.includes(id) ||
+      !this.#state.claimed.includes(ammoPaths[id][1])
+    )
+      return false
+    return this.#change((s) => {
+      if (!s.workshop.parts || !pay(s, { ore: 1, scrap: 2 })) return false
+      s.workshop.parts--
+      s.workshop.ammo.push(id)
+      return true
+    })
+  }
   buildInfo(id: Building) {
     const spec = BUILDINGS[id]
     const phase = this.#state.buildings[id]
     const nextPhase = spec.phases[phase]
     return {
+      lock: gate(this.#state, id, isComplete),
       label: spec.label,
       phase,
       completed: !nextPhase,
@@ -948,10 +997,15 @@ export class Progression {
   build(id: Building) {
     if (!hasKey(BUILDINGS, id)) return false
     const info = this.buildInfo(id)
-    if (info.completed || info.blockedBy.length) return false
+    if (info.completed || info.lock || info.blockedBy.length) return false
     return this.#change((state) => {
       if (!pay(state, info.cost)) return false
       state.buildings[id]++
+      if (isComplete(state, id)) {
+        if (id === 'home') state.hero.skillPoints++
+        if (id === 'forge') state.workshop.parts += 2
+        if (id === 'questboard') addStock(state, { essence: 3 })
+      }
       return true
     })
   }
@@ -973,6 +1027,7 @@ export class Progression {
       if (result.id) state.completedRuns.push(result.id)
       const stat = result.outcome === 'death' ? 'deaths' : result.outcome === 'extract' ? 'extractions' : 'victories'
       state.stats[stat]++
+      fieldReturn(state, result, isComplete)
       if (result.outcome === 'death') state.echoes = count(state.echoes + 1)
       if (result.outcome !== 'extract') grantSidearm(state)
       if (result.outcome === 'victory') state.coins = count(state.coins + 20 * stage)
@@ -1035,6 +1090,7 @@ export class Progression {
     if (!hasKey(contracts, id) || this.#state.claimed.includes(id) || !this.questReady(id)) return false
     return this.#change((state) => {
       state.claimed.push(id)
+      if (id !== 'hearth' && id !== 'home') state.workshop.parts++
       state.coins = count(state.coins + contracts[id].coins)
       addStock(state, contracts[id].reward)
       return true
@@ -1136,6 +1192,8 @@ export class Progression {
     return this.#change((state) => {
       const box = state.coffer
       box.keys--
+      state.workshop.boxes++
+      state.workshop.parts += 1 + Math.floor(grade / 2)
       // Epic or higher chests protect against duplicates until the set is complete.
       const missing = grade >= 3 ? VAULT_CARDS.filter((id) => !state.vault.some((c) => c.id === id)) : []
       const pool = missing.length ? missing : VAULT_CARDS
@@ -1198,6 +1256,7 @@ export class Progression {
   }
 
   spendAttribute(attribute: Attribute) {
+    if (!isComplete(this.#state, 'home')) return false
     if (this.#state.hero.attributes[attribute] >= (ATTRIBUTE_CAPS[attribute] ?? Infinity)) return false
     if (!isOneOf(ATTRIBUTES, attribute) || !this.#state.hero.attributePoints) return false
     return this.#change((state) => {
@@ -1220,10 +1279,12 @@ export class Progression {
   }
   tune(id: keyof Tuning, index: 0 | 1) {
     if (!hasKey(CIRCUITS, id) || !isComplete(this.#state, 'questboard') || (index !== 0 && index !== 1)) return false
+    if (tuneGate(this.#state, id, index)) return false
     const mask = this.#state.tuning[id] ?? 0
     if (mask & (1 << index)) return false
     return this.#change((state) => {
       if (!pay(state, tuneCosts[index])) return false
+      state.workshop.parts -= index + 1
       state.tuning[id] = mask | (1 << index)
       return true
     })
@@ -1236,7 +1297,7 @@ export class Progression {
     })
   }
   learnSkill(id: Skill) {
-    if (!hasKey(SKILLS, id)) return false
+    if (!isComplete(this.#state, 'home') || !hasKey(SKILLS, id)) return false
     const skill = SKILLS[id]
     const hero = this.#state.hero
     if (hero.skills.includes(id) || hero.skillPoints < skill.cost) return false
@@ -1249,6 +1310,7 @@ export class Progression {
   }
 
   ascendHero() {
+    if (!isComplete(this.#state, 'home')) return false
     return this.#change((state) => {
       const rank = RARITIES.indexOf(state.hero.rarity) + 1
       if (rank >= RARITIES.length || state.hero.level < (rank + 1) * 2) return false
@@ -1296,7 +1358,10 @@ export class Progression {
   forge(kind: ItemKind) {
     if (!hasKey(ITEMS, kind) || !isComplete(this.#state, 'forge')) return false
     return this.#change((state) => {
-      if (!pay(state, ITEMS[kind].cost)) return false
+      const plan = pattern(state, kind)
+      if (!plan.known || state.workshop.parts < plan.cost || !pay(state, ITEMS[kind].cost)) return false
+      state.workshop.parts -= plan.cost
+      if (!state.workshop.crafted.includes(kind)) state.workshop.crafted.push(kind)
       if (ITEMS[kind].slot === 'ranged' && !state.blueprints.includes(kind)) state.blueprints.push(kind)
       state.inventory.items.push({ id: nextId(state, 'item-'), kind, level: 1, rarity: 'Common', tier: 1, mods: {} })
       return true
@@ -1337,6 +1402,8 @@ export class Progression {
       if (!isComplete(state, 'forge')) return false
       const item = state.inventory.items.find((entry) => entry.id === id)
       if (!item || item.level >= item.tier * LEVELS_PER_TIER || !pay(state, { scrap: item.level + 1 })) return false
+      if (!state.workshop.parts) return false
+      state.workshop.parts--
       item.level++
       return true
     })
@@ -1348,6 +1415,8 @@ export class Progression {
       const item = state.inventory.items.find((entry) => entry.id === id)
       if (!item || item.tier >= 5 || item.level < item.tier * LEVELS_PER_TIER) return false
       if (!pay(state, { ore: item.tier * 3, essence: item.tier * 2 })) return false
+      if (state.workshop.parts < item.tier) return false
+      state.workshop.parts -= item.tier
       item.tier++
       return true
     })

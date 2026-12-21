@@ -31,7 +31,7 @@ test('reward display is a delta after saving, and never shows purchases as gains
     rewardsSince(first, p.state)
       .map((i) => i.key)
       .sort(),
-    ['coins', 'essence', 'scrap'],
+    ['ammo-hollow', 'coins', 'essence', 'scrap'],
   )
   const second = p.state
   p.purchase('timber')

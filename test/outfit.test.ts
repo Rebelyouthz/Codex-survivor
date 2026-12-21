@@ -11,6 +11,7 @@ const light: ItemKind[] = ['mantle', 'trousers', 'boots', 'amulet', 'rings', 'ea
 const heavy: ItemKind[] = ['armor', 'greaves', 'sabatons', 'seal', 'bands', 'studs']
 function forge(kinds: ItemKind[]) {
   const p = new Progression({
+    workshop: { parts: 100, sorties: 12 },
     buildings: { forge: 4 },
     resources: { ore: 500, wood: 500, stone: 500, essence: 500, scrap: 500 },
   })

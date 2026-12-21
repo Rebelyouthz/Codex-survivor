@@ -55,6 +55,7 @@ export interface InputFrame {
   special?: boolean
   specialX?: number
   specialY?: number
+  releaseAim?: boolean
   reload?: boolean
   swap?: boolean
   interact?: boolean
@@ -1052,7 +1053,7 @@ export class CombatSim {
     return this.reloadProgress < lockStart ? 'draw' : this.reloadProgress <= this.lockLimit ? 'gold' : 'late'
   }
   get canTimeReload() {
-    return this.player.reloadTimer > 0 && this.reloadAttempt === 'open' && this.reloadProgress <= this.lockLimit
+    return this.player.reloadTimer > 0 && this.reloadAttempt === 'open'
   }
   private attackDuration = 1
   get canReload() {
@@ -1514,8 +1515,15 @@ export class CombatSim {
     this.tick += 1
     // Evaluate the position that was on screen when the button was pressed,
     // before advancing the reload. Holding R cannot auto-hit the timing band.
-    if (input.reload && !this.heldReload && this.canTimeReload && !input.swap)
+    if ((input.releaseAim || (input.reload && !this.heldReload)) && this.canTimeReload && !input.swap) {
       this.reloadAttempt = this.reloadPhase === 'gold' ? 'lock' : 'miss'
+      // Spread the extra nine ticks over the remaining motion so the marker never jumps backwards.
+      if (this.reloadAttempt === 'miss') {
+        const remaining = this.player.reloadTimer
+        this.reloadDuration *= (remaining + 9 * STEP) / remaining
+        this.player.reloadTimer += 9 * STEP
+      }
+    }
     this.advanceTimers()
     this.updateAim(input)
     if (input.swap && !this.heldSwap) this.swap()

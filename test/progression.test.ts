@@ -24,7 +24,8 @@ test('hideout starts empty and a dependent building requires a commissioned prer
   assert.equal(game.build('forge'), false)
   complete(game, 'hearth')
   assert.equal(game.state.buildings.hearth, BUILDINGS.hearth.phases.length)
-  assert.equal(game.build('forge'), true)
+  assert.equal(game.build('forge'), false)
+  assert.equal(game.build('home'), true)
 })
 
 test('construction refuses a phase if resources are missing', () => {
@@ -60,7 +61,7 @@ test('normalization preserves valid values and rejects malformed persisted data'
 })
 
 test('death preserves XP and secured loot while a run ID is credited once', () => {
-  const game = new Progression()
+  const game = new Progression({ buildings: { home: 4 } })
   const run = { id: 'run-1', outcome: 'death' as const, xp: 200, loot: { ore: 8 }, secured: { ore: 2 } }
   assert.equal(game.finishRun(run), true)
   assert.equal(game.state.stats.deaths, 1)
@@ -85,7 +86,7 @@ test('endless milestones pay once, including minute 11 and onward', () => {
 })
 
 test('forge keeps weapon, rune level, rarity and tier as distinct equipment properties', () => {
-  const game = new Progression()
+  const game = new Progression({ workshop: { chapter: 5, parts: 100, sorties: 10 } })
   supply(game)
   assert.equal(game.forge('katana'), false)
   complete(game, 'hearth')
@@ -109,7 +110,7 @@ test('forge keeps weapon, rune level, rarity and tier as distinct equipment prop
 })
 
 test('pet progression persists and forbids simultaneous expedition and patrol', () => {
-  const game = new Progression()
+  const game = new Progression({ workshop: { chapter: 5, parts: 100, sorties: 10 } })
   supply(game)
   complete(game, 'hearth')
   complete(game, 'hatchery')
@@ -134,7 +135,7 @@ test('pet progression persists and forbids simultaneous expedition and patrol', 
 })
 
 test('trading stock requires the completed shop and debits scrap once', () => {
-  const game = new Progression()
+  const game = new Progression({ workshop: { chapter: 5, parts: 100, sorties: 10 } })
   supply(game)
   assert.equal(game.trade('wood-bundle'), false)
   complete(game, 'hearth')
@@ -147,7 +148,7 @@ test('trading stock requires the completed shop and debits scrap once', () => {
 })
 
 test('installed implants persist and cannot be purchased twice', () => {
-  const game = new Progression()
+  const game = new Progression({ workshop: { chapter: 5, parts: 100, sorties: 10 } })
   supply(game)
   assert.equal(game.installImplant('hydraulic-legs'), false)
   complete(game, 'hearth')
@@ -205,7 +206,11 @@ test('contract rewards cannot be collected before the work, or twice after savin
 })
 
 test('a crafted prism can be equipped and restored with its muzzle, a katana rejects that part', () => {
-  const game = new Progression({ resources: { ore: 40, scrap: 40, essence: 40 }, buildings: { forge: 4, hearth: 3 } })
+  const game = new Progression({
+    workshop: { parts: 10, sorties: 10 },
+    resources: { ore: 40, scrap: 40, essence: 40 },
+    buildings: { forge: 4, hearth: 3 },
+  })
   assert.ok(game.findBlade())
   assert.ok(game.forge('prism'))
   assert.ok(game.forge('muzzle'))

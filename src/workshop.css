@@ -1,0 +1,312 @@
+.gun-rack:empty {
+  display: none;
+}
+.gun-rack {
+  margin: 12px auto;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  padding: 12px;
+  background: linear-gradient(130deg, #133139ed, #07111af2);
+  border: 1px solid #92784a;
+  box-shadow: inset 0 0 30px #04070980;
+}
+.gun-rack > strong {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #ffd88b;
+  font: 600 19px var(--display);
+}
+.gun-rack .fit-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.gear-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(88px, 100%), 1fr));
+  gap: 7px;
+  max-height: min(28dvh, 230px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#camp .gear-grid button,
+.gear-dialog button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  padding: 7px;
+  color: #e5efee;
+  background: linear-gradient(150deg, #28434c, #0a1921);
+  border: 1px solid #66818d;
+  font: 600 14px var(--display);
+  min-height: 44px;
+}
+#camp .gear-grid button[aria-pressed='true'],
+.gear-dialog button[aria-pressed='true'] {
+  color: #ffeac2;
+  border-color: #ffc878;
+  background: radial-gradient(ellipse at 50% 20%, #82633788, #1b1a18);
+  box-shadow: inset 0 0 12px #ec984526;
+}
+.gear-grid button small,
+.gear-dialog button small {
+  font: 500 11px/1.3 var(--sans);
+  color: #c3d8d6;
+}
+.gear-grid button.in-use::after {
+  content: '✓';
+  position: absolute;
+  right: 4px;
+  top: 3px;
+  border-radius: 50%;
+  color: #0d1d23;
+  background: #97f2cc;
+  font-size: 12px;
+  width: 17px;
+}
+.gear-grid .hideout-emblem,
+.gear-dialog .hideout-emblem,
+.gun-rack > strong .hideout-emblem {
+  width: 37px;
+  height: 37px;
+  display: grid;
+  place-items: center;
+}
+.gear-grid svg,
+.gear-picker svg,
+.gear-dialog svg,
+.site-ready svg,
+.gun-rack > strong svg {
+  width: 100%;
+  height: 100%;
+}
+.gear-picker {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+}
+.gear-picker .hideout-emblem {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+.gear-picker::after {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border: solid #ffd28c;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  margin: 0 4px 5px;
+}
+.gear-dialog {
+  background: linear-gradient(125deg, #183844, #071015);
+  border: 1px solid #bf985c;
+  color: #ffe9b8;
+  padding: 14px;
+  width: min(470px, 94vw);
+  max-height: 85dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.gear-dialog[open] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.gear-dialog h3,
+.gear-dialog button:last-child {
+  grid-column: 1/-1;
+  margin: 0;
+}
+.gear-dialog::backdrop {
+  background: #010a10cd;
+  backdrop-filter: blur(6px);
+}
+.hideout-ammo small {
+  grid-column: 1/-1;
+}
+.hideout-filters {
+  flex-wrap: wrap;
+}
+.hideout-filters button {
+  flex: 1 0 auto;
+}
+.hideout-text small.hideout-note,
+.circuit-card small.hideout-note {
+  display: block;
+  margin: 4px 0;
+  color: #ffdb97;
+}
+.site-ready {
+  position: fixed;
+  z-index: 90;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(10dvh + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: min(90vw, 395px);
+  padding: 12px;
+  border: 1px solid #fab76a;
+  background: linear-gradient(120deg, #15454a, #0b171d);
+  box-shadow: 0 14px 36px #000b;
+  font: 700 23px var(--display);
+  color: #fff3dc;
+  text-align: left;
+  animation: raise-notice 0.4s both;
+}
+.site-ready svg {
+  width: 46px;
+  height: 46px;
+}
+.site-ready small {
+  display: block;
+  color: #a7ffd5;
+  font: 600 11px var(--mono);
+  letter-spacing: 0.13em;
+}
+.site-ready b {
+  background: #ffdb91;
+  color: #211e18;
+  padding: 11px;
+  font-size: 16px;
+}
+.recall-seal {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #ffe495;
+  font: 800 30px var(--display);
+}
+.recall-seal svg {
+  width: 52px;
+  height: 52px;
+  filter: drop-shadow(0 0 12px #ffbd5a99);
+}
+.recall-box progress {
+  width: 100%;
+  height: 16px;
+  accent-color: #ffc864;
+}
+.recall-box label {
+  display: block;
+}
+.recall-box label + label progress {
+  accent-color: #7fd2b2;
+}
+.vault-opening {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  pointer-events: none;
+  color: var(--beam);
+  text-align: center;
+  isolation: isolate;
+}
+.vault-opening > div {
+  animation: unlock-slam 1.3s both;
+  filter: drop-shadow(0 0 14px currentColor);
+}
+.vault-opening::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -50%;
+  background: repeating-conic-gradient(currentColor 0deg, transparent 11deg 26deg);
+  mask-image: radial-gradient(circle, #0008, transparent 42%);
+  animation: glow-turn 1.3s ease-in both;
+}
+.vault-opening svg {
+  display: block;
+  width: min(52vw, 36dvh, 240px);
+  overflow: visible;
+}
+.vault-opening strong {
+  font: 700 22px var(--display);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.vault-lid {
+  transform-origin: 50% 36%;
+  animation: release-lid 1.3s both;
+}
+.unsealing .loot-frame {
+  background: none;
+  box-shadow: none;
+  border-color: transparent;
+}
+.unsealing .loot-frame > :not(button),
+.unsealing .loot-frame::before,
+.unsealing .loot-frame::after {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .recall-seal,
+  .recall-box progress {
+    transform-origin: left;
+    animation: raise-notice 0.7s both;
+  }
+}
+@keyframes raise-notice {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+    filter: brightness(2);
+  }
+}
+@keyframes unlock-slam {
+  0% {
+    opacity: 0;
+    transform: translateY(-60%) scale(0.6);
+  }
+  24% {
+    transform: scale(1.09, 0.92);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  78% {
+    transform: scale(1.12);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.4);
+    filter: brightness(4);
+  }
+}
+@keyframes release-lid {
+  0%,
+  44% {
+    transform: none;
+  }
+  57% {
+    transform: translateY(-3px) rotate(3deg);
+  }
+  69% {
+    transform: translateY(-4px) rotate(-3deg);
+  }
+  90%,
+  100% {
+    transform: translateY(-48px) rotate(10deg);
+  }
+}
+@keyframes glow-turn {
+  from {
+    opacity: 0;
+    transform: rotate(-25deg);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(18deg);
+  }
+}

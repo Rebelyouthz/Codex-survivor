@@ -2,7 +2,7 @@ import { lockStart } from './chamber.ts'
 import { FIELD_CARDS } from './combat.ts'
 import { wardenHints } from './wardens.ts'
 import { Descent, descentDuration } from './descent.ts'
-import { artifactGate } from './coffer.ts'
+import { grades, artifactGate } from './coffer.ts'
 import { fieldLines } from './fieldLines.ts'
 import { studioIdent } from './ident'
 import { outfit, outfitStats } from './outfit.ts'
@@ -68,6 +68,7 @@ import './viewport.css'
 import './buttons.css'
 import './zero.css'
 import './survey.css'
+import './workshop.css'
 import { supplyMap } from './survey'
 import { revealRewards, lootIcon, type Reward } from './rewards'
 import { scenes, chapterKey, canReturn, endingOptions, introSteps, rewardsSince } from './story'
@@ -145,6 +146,27 @@ let needRelease = false
 let lastStock = ''
 let storyNext: (() => void) | undefined
 let claiming = false
+let completedSite: (() => void) | undefined
+function admire(site: Building, done: () => void) {
+  claiming = true
+  needRelease = true
+  controller.setEnabled(false)
+  completedSite = () => {
+    completedSite = undefined
+    const banner = document.createElement('button')
+    banner.className = 'site-ready'
+    banner.innerHTML =
+      lootIcon(site) + '<span><small>BUILDING COMPLETE</small>' + BUILDINGS[site].label + '</span><b>Done</b>'
+    banner.onclick = () => {
+      banner.remove()
+      claiming = false
+      done()
+    }
+    document.body.append(banner)
+    banner.focus({ preventScroll: true })
+    audio.reward()
+  }
+}
 let introStep = 0
 let pursuit: CombatSim | undefined
 let activation = 0
@@ -248,7 +270,22 @@ const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState)
     const modded =
       state.tuning !== before.tuning &&
       Object.keys(state.tuning).some((k) => state.tuning[k as SurvivorPowerId] !== before.tuning[k as SurvivorPowerId])
-    const drew = JSON.stringify(state.vault) !== JSON.stringify(before.vault)
+    const chest = state.coffer.chests.findIndex((count, i) => count < before.coffer.chests[i])
+    const draw =
+      state.coins < before.coins &&
+      state.resources.essence >= before.resources.essence &&
+      (JSON.stringify(state.vault) !== JSON.stringify(before.vault) ||
+        state.resources.essence >= before.resources.essence + 8)
+    const decoded = state.research.length > before.research.length
+    const drops = rewardsSince(before, state)
+    const grade =
+      chest >= 0
+        ? grades[chest]
+        : decoded
+          ? state.research.at(-1)?.rarity
+          : draw
+            ? (drops.find((x) => state.vault.some((c) => c.id === x.key))?.rarity ?? 'Mythical')
+            : undefined
     const implanted = state.hero.implants.length > before.hero.implants.length
     const upgraded = state.hero.implants.some((id) => state.clinic.ranks[id] !== before.clinic.ranks[id])
     const geared = JSON.stringify(state.inventory.items) !== JSON.stringify(before.inventory.items)
@@ -261,16 +298,20 @@ const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState)
             ? 'Skill unlocked'
             : modded
               ? 'Power upgraded'
-              : drew
-                ? 'Card Vault'
-                : implanted
-                  ? 'Implant installed'
-                  : upgraded
-                    ? 'Implant upgraded'
-                    : geared
-                      ? 'Gear upgraded'
-                      : 'Added to your pack',
-      rewardsSince(before, state),
+              : decoded
+                ? 'Signal decoded'
+                : draw
+                  ? 'Card Vault'
+                  : implanted
+                    ? 'Implant installed'
+                    : upgraded
+                      ? 'Implant upgraded'
+                      : geared
+                        ? 'Gear upgraded'
+                        : 'Added to your pack',
+      drops,
+      undefined,
+      grade,
     )
   }
 })
@@ -391,6 +432,7 @@ function showModal(kind: string, content: string, wide = false): void {
   modalContent.dataset.view = kind
   modalContent.scrollTop = 0
   controller.setEnabled(false)
+  modalContent.classList.toggle('recall-box', kind === 'recall')
   modalContent.classList.toggle('story-box', kind === 'story')
   modalContent.classList.toggle('trader-box', kind === 'trader')
   modalContent.classList.toggle('wide', wide)
@@ -472,7 +514,7 @@ function refreshCamp(): void {
   }
 }
 
-function rewardScreen(title: string, items: Reward[], done?: () => void) {
+function rewardScreen(title: string, items: Reward[], done?: () => void, grade?: string) {
   if (!items.length) {
     done?.()
     return
@@ -490,6 +532,7 @@ function rewardScreen(title: string, items: Reward[], done?: () => void) {
       controller.setEnabled(!modalKind && screen !== 'menu' && !panelOpen)
       done?.()
     },
+    grade,
   )
 }
 
@@ -553,7 +596,16 @@ function memoryBook() {
     '<span class="kicker">MERIDIAN / ANCHOR ARCHIVE</span><h2 id="modal-heading">Memory Archive</h2><p>' +
       clues +
       ' of 3 notes · Break the purple Echo Shard in sector two of each map.</p><div class="memory-list">' +
-      keys.map((key) => '<button data-memory="' + key + '">' + scenes[key].title + ' <b>↗</b></button>').join('') +
+      keys
+        .map(
+          (key) =>
+            '<button data-memory="' +
+            key +
+            '">' +
+            scenes[key].title +
+            ' <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="#ffd28c" stroke-width="2" aria-hidden="true"><path d="M5 15 15 5M5 5H15V15"/></svg></button>',
+        )
+        .join('') +
       '</div><div class="modal-actions"><button class="primary" data-action="close">Back</button></div>',
   )
 }
@@ -684,6 +736,7 @@ function enterCamp() {
 }
 
 function visit(station: Building) {
+  if (!progression.buildInfo(station).completed) return
   controller.setEnabled(false)
   panelOpen = true
   camp.hidden = false
@@ -1337,6 +1390,7 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   try {
     progression.finishRun({
       id: runId,
+      powerPicks: (Object.keys(sim.powerLevels) as SurvivorPowerId[]).filter((k) => sim!.powerLevels[k] > 0),
       relay: !!sim.objectives[2]?.complete,
       vein: !!sim.objectives[1]?.complete,
       perfectReloads: sim.perfectReloads,
@@ -1456,6 +1510,13 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
         (gates.length ? 'View unlocks' : 'Continue') +
         '</button>',
     )
+    if (after.level > before.level) audio.reward()
+    const badge = document.createElement('div')
+    badge.className = 'recall-seal'
+    badge.innerHTML =
+      lootIcon(after.level > before.level ? 'skill' : 'echoes') + '<b>' + before.level + ' › ' + after.level + '</b>'
+    if (after.level === before.level) badge.lastElementChild!.textContent = 'LV ' + after.level
+    modalContent.prepend(badge)
     storyNext = showGate
   }
   const takeLoot = () => {
@@ -1699,11 +1760,16 @@ function showControls(): void {
     ],
     assisted
       ? ['katana', 'Special', 'Tap the weapon icon when charged.', 'F']
-      : ['katana', 'Special', 'Tap the weapon icon or flick farther past the right rim with Special Swipe enabled.', 'F'],
+      : [
+          'katana',
+          'Special',
+          'Tap the weapon icon or flick farther past the right rim with Special Swipe enabled.',
+          'F',
+        ],
     [
       'swap',
       'Switch weapons',
-      'Tap the arrows to switch. Tap ammo to reload, or let an empty magazine reload itself. Tap ammo once in the gold band for a faster finish and +35% damage on your next shot.',
+      'Tap the arrows to switch. Tap ammo to reload, or let an empty magazine reload itself. Hold the aim stick during reload. Lift your thumb in the gold band for a faster finish and +35% on the next shot. Early or late adds 0.15s.',
       '1 · R to reload',
     ],
     ['interact', 'Interact', 'Hold the hand near a resource, building or objective.', 'Hold E'],
@@ -2279,16 +2345,17 @@ function updateField(p: Location, dt: number, interact: boolean) {
               (progression.buildInfo(site).completed ? 'Complete' : progression.buildInfo(site).next),
           )
           if (progression.buildInfo(site).completed) {
-            audio.reward()
-            const built = () => rewardScreen(BUILDINGS[site].label + ' built', buildingRewards(site))
-            if (!progression.state.memories.includes(site))
-              playScene(site, () => {
-                n.cooldown = 0
-                n.progress = 0
-                closeModal()
-                built()
-              })
-            else built()
+            admire(site, () => {
+              n.cooldown = 0
+              n.progress = 0
+              const built = () => rewardScreen(BUILDINGS[site].label + ' built', buildingRewards(site))
+              if (!progression.state.memories.includes(site))
+                playScene(site, () => {
+                  closeModal()
+                  built()
+                })
+              else built()
+            })
           }
         } else if (isResource(n)) {
           const d = deposits[n.kind]
@@ -2411,10 +2478,10 @@ function buildingRewards(site: Building): Reward[] {
   }
   const opens: Record<Building, string> = {
     hearth: 'The camp plan and the journal',
-    home: "Liv's training and the Memory Weave",
-    forge: 'Recipes, crafting and weapon parts',
+    home: 'Memory Weave · +1 skill point · choose your first skill',
+    forge: 'Recipes and 2 precision parts · try a grip wrap',
     shop: 'Barter for building materials',
-    questboard: 'Missions, the Card Vault and power mods',
+    questboard: '3 essence · decode your first signal in the Card Vault',
     stash: 'Your equipment and backpack',
     observatory: 'Card levels, etchings and fusions',
     hatchery: 'Companions and eggs',
@@ -2515,7 +2582,19 @@ function holdMeter(p: Location) {
       meter.style.setProperty('--early', lockStart * 100 + '%')
       meter.style.setProperty('--late', sim.lockLimit * 100 + '%')
       meter.querySelector('b')!.textContent =
-        phase === 'gold' ? (compactGraphics ? 'TAP AMMO' : 'RELOAD NOW') : phase === 'lock' ? 'PERFECT' : 'RELOADING'
+        phase === 'gold'
+          ? compactGraphics && !sim.oneHand
+            ? 'RELEASE!'
+            : 'TAP / R'
+          : phase === 'lock'
+            ? 'PERFECT'
+            : phase === 'miss'
+              ? '+0.15 s'
+              : phase === 'late'
+                ? 'LATE'
+                : compactGraphics && !sim.oneHand
+                  ? 'LIFT IN GOLD'
+                  : 'TAP IN GOLD'
     }
   }
   useHeld = false
@@ -2870,7 +2949,12 @@ function frame(now: number): void {
         element('level-flash').hidden = true
         showCards()
       } else if (active.status === 'dead' || active.status === 'victory') {
-        finishRun(active.status === 'dead' ? 'death' : 'victory')
+        if (active.status === 'dead') {
+          controller.setEnabled(false)
+          accumulator = 0
+          actors.fallTime += delta
+          if (actors.fallTime >= 1.38) finishRun('death')
+        } else finishRun('victory')
       }
     }
     if (sim) {
@@ -2879,7 +2963,7 @@ function frame(now: number): void {
         inputTime = now
       }
       actors.sync(sim, crossing || modalKind || panelOpen || claiming || impactFreeze ? 0 : delta * sim.timeScale)
-      toolPose(sim.player)
+      if (sim.status !== 'dead') toolPose(sim.player)
       view.set(sim.player.x + sim.player.aimX * 0.55, 0, sim.player.y + sim.player.aimY * 0.55)
     }
   }
@@ -2909,6 +2993,7 @@ function frame(now: number): void {
             : mapTrack
   audio.music(track, 'amb-' + ambient)
   world.update(now / 1000, hero)
+  if (completedSite && !world.building) completedSite()
   focus.lerp(view, 1 - Math.exp(-delta * 10))
   shake *= Math.pow(0.0016, delta)
   kick *= Math.exp(-delta * 11)

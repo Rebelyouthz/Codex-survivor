@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Progression } from '../src/progression.ts'
 import { CombatSim } from '../src/combat.ts'
 test('the two mastery branches need their parent and persist without spending points twice', () => {
-  const p = new Progression({ hero: { skillPoints: 20, attributePoints: 2 } })
+  const p = new Progression({ buildings: { home: 4 }, hero: { skillPoints: 20, attributePoints: 2 } })
   assert.equal(p.learnSkill('afterimage'), false)
   assert.ok(p.learnSkill('dash'))
   assert.ok(p.learnSkill('afterimage'))

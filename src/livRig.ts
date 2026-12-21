@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import type { WeaponId } from './combat.ts'
 
 export interface LivPose {
+  collapse?: number
   time: number
   /** One full running cycle, in radians. Movement direction is local to root. */
   gait?: number
@@ -1272,6 +1273,11 @@ export class LivRig {
       0.105 * transfer - 0.027 * sway,
       'YXZ',
     )
+    const collapse=params.collapse??0
+    const kneel=smoothstep(collapse,0.07,0.58)
+    const fold=smoothstep(collapse,0.48,1.04)
+    hips.position.y-=kneel*0.42+fold*0.295
+    hips.position.z-=kneel*0.105
     relative(chest.position, hips, 0, 0.105 + breath * 0.006, 0)
     chest.rotation.set(
       // Each footfall folds the chest forward a little before it springs up.
@@ -1302,6 +1308,8 @@ export class LivRig {
         0.07 * swing * side,
       'YXZ',
     )
+    chest.rotation.x+=kneel*0.31+fold*1.03
+    chest.rotation.z-=kneel*0.25
     relative(head.position, chest, 0, 0.631, 0.031)
     head.rotation.set(
       -0.027 + 0.13 * lean + 0.17 * loading + 0.32 * stroke + 0.022 * breath,
@@ -1347,6 +1355,10 @@ export class LivRig {
         0.16 * bank * recovery,
         'YXZ',
       )
+      if(kneel){
+        foot.position.z-=kneel*(s<0?0.48:0.21)
+        foot.rotation.x+=kneel*1.1
+      }
       relative(hip.position, hips, s * 0.104, 0, 0)
       this.pole.set(0.15 * s + 0.61 * run * strafe, 0, 1)
       this.bend(hip, shin, foot.position, thigh / 1000, 0.439)
@@ -1491,6 +1503,11 @@ export class LivRig {
         grip.position.add(shift)
         if (linked) (s > 0 ? left : right).position.add(shift)
       }
+    }
+    if(kneel)for(const grip of [right,left]){
+      grip.position.y+=(0.12-grip.position.y)*kneel
+      grip.position.z+=(0.47+fold*0.24-grip.position.z)*kneel
+      grip.rotation.x+=kneel*0.72
     }
     for (const { s, upper, lower, hand } of this.sides) {
       const grip = s > 0 ? right : left

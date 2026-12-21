@@ -70,7 +70,6 @@ test('wayfinding walks each phase and sends the player to a live deposit, back t
   p.build('hearth')
   assert.equal(goal().node?.kind, 'hearth')
   p.claimQuest('hearth')
-  assert.equal(goal().trader, true)
-  p.remember('trader')
+  assert.match(goal().chapter, /CABIN/)
   assert.equal(goal().node?.kind, 'stone')
 })

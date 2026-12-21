@@ -1,8 +1,9 @@
+import { ammoPaths, phases, type Round } from './workshop.ts'
 import { grade, linked, links, readout, serial } from './clinic.ts'
 import { artifacts, grades, gradeOf } from './coffer.ts'
 import { letters } from './letters.ts'
 import { CIRCUITS } from './talents.ts'
-import { IMPLANTS, ITEMS, SKILLS, type ProgressionState, type Resource } from './progression.ts'
+import { BUILDINGS, IMPLANTS, ITEMS, SKILLS, type ProgressionState, type Resource } from './progression.ts'
 import { VAULT } from './combat.ts'
 import { deposits } from './field.ts'
 import type { Reward } from './rewards.ts'
@@ -196,11 +197,11 @@ export const scenes: Record<string, Scene> = {
     ['Liv', 'I brought it from home. I was only going to be gone nine minutes.'],
     [
       'Sera',
-      "Your hand is shaking like mine did after my first return. That's a death echo. At the hearth, trade each echo for one skill point or two attribute points. Open the Memory Weave to choose.",
+      "Your hand is shaking like mine did after my first return. That's a death echo. At the hearth, trade each echo for one skill point or two attribute points. Build the Cabin to spend them.",
     ],
     [
       'Sera',
-      "The fire stabilizes the Anchor. Next run you'll have 12 more health. Collect your coins by the fire, then follow the lanterns west to Inez.",
+      "The fire stabilizes the Anchor. Next run you'll have 12 more health. Claim your supplies by the fire. The footing for our cabin needs five stones.",
     ],
   ),
   trader: page(
@@ -226,7 +227,7 @@ export const scenes: Record<string, Scene> = {
     ],
     [
       'Sera',
-      "You'll deal ten percent more damage on the next run. Claim the reward at the hearth and build the mission house. I need an antenna that can reach beneath the stones.",
+      "You'll deal ten percent more damage on the next run. Claim your reward, craft a grip wrap, then take it into the field. We can build the Mission House when you return. I need an antenna that can reach beneath the stones.",
     ],
   ),
   questboard: page(
@@ -426,6 +427,22 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
         rarity: grades[gradeOf(v)],
       })
   })
+  const w = after.workshop
+  add('scrap', 'Precision parts', w.parts - before.workshop.parts, 'Rare')
+  if (w.chapter > before.workshop.chapter)
+    for (const id of phases[w.chapter] ?? [])
+      result.push({ key: id, label: 'New site · ' + BUILDINGS[id].label, amount: 1, rarity: 'Epic' })
+  for (const id of Object.keys(ammoPaths) as Round[]) {
+    const [label, contract] = ammoPaths[id]
+    if (after.claimed.includes(contract) && !before.claimed.includes(contract))
+      add('ammo-' + id, label + ' recipe', 1, 'Uncommon')
+    if (w.ammo.includes(id) && !before.workshop.ammo.includes(id)) add('ammo-' + id, label + ' unlocked', 1, 'Rare')
+  }
+  for (const id of Object.keys(w.powers) as (keyof typeof CIRCUITS)[]) {
+    const n = w.powers[id] ?? 0
+    if ((n === 1 || n === 3) && n !== (before.workshop.powers[id] ?? 0))
+      add(id, CIRCUITS[id][0] + ' · Circuit ' + (n === 1 ? 'I' : 'II'), 1, 'Epic')
+  }
   add('echoes', 'Death Echo', after.echoes - before.echoes, 'Epic')
   for (const key of Object.keys(CIRCUITS) as (keyof typeof CIRCUITS)[]) {
     const added = (after.tuning[key] ?? 0) & ~(before.tuning[key] ?? 0)

@@ -24,6 +24,7 @@ test('first trip gives the pistol, no locked manual cards leak through', () => {
 })
 test('first return adds a permanent sidearm once, crafting unlocks the selected start and the deck', () => {
   const p = new Progression({
+    workshop: { parts: 100, sorties: 12 },
     buildings: { forge: 4, hearth: 3 },
     resources: { wood: 40, ore: 40, scrap: 40, essence: 40 },
   })
@@ -95,18 +96,20 @@ test('mentor scenes and next affordable craft are available through the first fi
     pos = { x: 0, y: 0 }
   const p = new Progression({
     stats: { deaths: 2 },
-    claimed: ['hearth', 'forge'],
+    claimed: ['hearth', 'home', 'forge'],
+    workshop: { chapter: 1, visited: ['stash'], parts: 3, sorties: 2 },
     memories: ['trader'],
-    buildings: { hearth: 3, forge: 4 },
+    buildings: { hearth: 3, home: 4, stash: 4, forge: 4 },
   })
   for (let i = 2; i <= 5; i++) assert.ok(scenes['return-' + i])
-  assert.equal(campGoal(p, camp, pos).node?.kind, 'ore')
+  assert.equal(campGoal(p, camp, pos).node?.kind, 'wood')
+  p.gather('wood', 3)
   p.gather('ore', 3)
   assert.equal(campGoal(p, camp, pos).node?.kind, 'scrap')
   p.gather('scrap', 3)
   assert.equal(campGoal(p, camp, pos).node?.kind, 'forge')
-  p.forge('smg')
-  assert.equal(campGoal(p, camp, pos).node?.kind, 'hearth')
+  assert.ok(p.forge('smg'))
+  assert.match(campGoal(p, camp, pos).title, /Deploy/)
   assert.ok(p.claimQuest('apprentice'))
   assert.equal(p.claimQuest('apprentice'), false)
 })

@@ -58,6 +58,7 @@ test('bare gear starts modest and every upgrade, rarity and part counts for more
   assert.equal(LEVELS_PER_TIER, 4)
   // Each tier now holds four forge levels before it can ascend.
   const p = new Progression({
+    workshop: { parts: 100, sorties: 12 },
     buildings: { forge: 4 },
     resources: { scrap: 999 },
     inventory: { items: [item], equipped: { ranged: 'g' } },

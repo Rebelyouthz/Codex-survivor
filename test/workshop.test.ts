@@ -1,0 +1,95 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Progression, BUILDINGS, ITEMS, type Building, type ItemKind, type RunSummary } from '../src/progression.ts'
+import { pattern, phases, ammoPaths } from '../src/workshop.ts'
+const stock = { wood: 300, stone: 300, ore: 300, scrap: 300, essence: 300 }
+const run: RunSummary = { time: 24, kills: 3, score: 105, depth: 1, level: 2, mode: 'map1' }
+function complete(game: Progression, b: Building) {
+  for (const phase of BUILDINGS[b].phases)
+    assert.ok(game.build(b), b + ' · ' + phase.label + ' · ' + game.buildInfo(b).lock)
+}
+test('a new profile must finish each pair, use its services and then go into the field', () => {
+  let game = new Progression({ resources: stock })
+  for (const [chapter, pair] of phases.entries()) {
+    assert.equal(game.state.workshop.chapter, chapter)
+    for (const b of pair) {
+      assert.ok(!game.visitStation(b))
+      complete(game, b)
+      if (b === 'hearth') assert.ok(game.claimQuest('hearth'))
+      if (b === 'home') {
+        assert.ok(game.finishRun({ outcome: 'death', xp: 0, run }))
+        assert.equal(game.state.workshop.chapter, 0)
+        assert.ok(game.learnSkill('keen'))
+      }
+      if (b === 'forge') assert.ok(game.forge('wrap'))
+      if (b === 'questboard') assert.ok(game.research(0))
+      assert.ok(game.visitStation(b))
+    }
+    const next = phases[chapter + 1]?.[0]
+    if (next) assert.ok(!game.build(next))
+    for (const short of [
+      { ...run, mode: 'quick' as const },
+      { ...run, time: 2 },
+    ]) {
+      game.finishRun({ outcome: 'extract', xp: 0, run: short })
+      assert.equal(game.state.workshop.chapter, chapter)
+    }
+    const result = { id: 'chapter-' + chapter, outcome: 'death' as const, xp: 7, run }
+    assert.ok(game.finishRun(result))
+    assert.ok(!game.finishRun(result))
+    game = new Progression(game.state)
+    assert.equal(game.state.workshop.chapter, chapter + 1)
+  }
+})
+test('raw materials alone cannot buy skills, make ammo or max the forge', () => {
+  const game = new Progression({
+    buildings: { hearth: 3, home: 3, forge: 4 },
+    hero: { skillPoints: 9, attributePoints: 9 },
+    resources: stock,
+  })
+  assert.ok(!game.learnSkill('keen'))
+  assert.ok(!game.spendAttribute('strength'))
+  assert.ok(!game.craftAmmo('hollow'))
+  assert.ok(game.claimQuest('hearth'))
+  for (const kind of Object.keys(ITEMS) as ItemKind[]) assert.ok(!game.forge(kind))
+  assert.ok(!game.craftAmmo('hollow'))
+  assert.ok(game.finishRun({ outcome: 'extract', xp: 0, run }))
+  assert.ok(!pattern(game.state, 'sun').known)
+  assert.ok(!game.forge('sun'))
+  assert.ok(game.craftAmmo('hollow'))
+  assert.ok(!game.craftAmmo('hollow'))
+  assert.ok(!game.craftAmmo('fire'))
+  assert.ok(game.forge('smg'))
+  assert.equal(game.state.workshop.parts, 0)
+  const snapshot = game.state
+  assert.ok(!game.upgradeItem(snapshot.inventory.items.at(-1)!.id))
+  assert.equal(snapshot, game.state)
+  assert.equal(new Set(Object.values(ammoPaths).map((a) => a[1])).size, 7)
+  assert.deepEqual(new Progression(game.state).state.workshop.ammo, ['hollow'])
+})
+test('power mods require field experience with that power and the first circuit', () => {
+  const game = new Progression({ buildings: { questboard: 3 }, resources: stock, workshop: { parts: 9 } })
+  const play = () => game.finishRun({ outcome: 'death', xp: 0, run, powerPicks: ['aura'] })
+  assert.ok(!game.tune('aura', 0))
+  play()
+  assert.ok(!game.tune('meteor', 0))
+  assert.ok(!game.tune('aura', 1))
+  assert.ok(game.tune('aura', 0))
+  play()
+  assert.ok(!game.tune('aura', 1))
+  play()
+  assert.ok(game.tune('aura', 1))
+})
+test('legacy saves keep completed out-of-order houses, arsenal and unlocked upgrades', () => {
+  const game = new Progression({
+    buildings: { forge: 4, questboard: 3, hearth: 3 },
+    blueprints: ['sun'],
+    tuning: { meteor: 3 },
+    hero: { skills: ['keen'] },
+  })
+  assert.equal(game.state.workshop.chapter, 0)
+  assert.ok(game.buildInfo('forge').completed)
+  assert.deepEqual(game.state.hero.skills, ['keen'])
+  assert.ok(pattern(game.state, 'sun').known)
+  assert.equal(new Progression(game.state).state.tuning.meteor, 3)
+})

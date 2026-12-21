@@ -2043,7 +2043,9 @@ export class Actors {
     for (const [id, gun] of this.hero.guns) gun.model.visible = id === weapon
   }
 
+  fallTime = 0
   private animateHero(sim: CombatSim, dt: number) {
+    if(sim.status!=='dead')this.fallTime=0
     const player = sim.player
     // Estimate velocity only on simulation ticks. A 120 Hz display sees the same fixed tick twice.
     if (this.previousTick !== sim.tick) {
@@ -2113,6 +2115,7 @@ export class Actors {
     this.hero.rig.pose({
       time: sim.elapsed,
       ...stride,
+      collapse: this.fallTime,
       weapon,
       profile,
       reload,

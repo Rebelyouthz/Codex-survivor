@@ -4,7 +4,7 @@ import { Progression, SKILLS } from '../src/progression.ts'
 import { BRANCHES, CIRCUITS } from '../src/talents.ts'
 import { CombatSim } from '../src/combat.ts'
 test('every node is reachable in one of sixteen distinct paths, including migrated skills', () => {
-  const p = new Progression({ hero: { skillPoints: 250 } })
+  const p = new Progression({ buildings: { home: 4 }, hero: { skillPoints: 250 } })
   const nodes = BRANCHES.flatMap((b) => b.ids)
   assert.equal(BRANCHES.length, 16)
   assert.equal(new Set(nodes).size, 65)
@@ -33,7 +33,11 @@ test('one echo per lost life, no repeated training or run payouts', () => {
   assert.equal(new Progression(p.state).state.echoes, 0)
 })
 test('power workshop charges only once per upgrade and preserves the tuning', () => {
-  const p = new Progression({ buildings: { questboard: 3 }, resources: { essence: 100, ore: 100, scrap: 100 } })
+  const p = new Progression({
+    buildings: { questboard: 3 },
+    workshop: { parts: 100, powers: Object.fromEntries(Object.keys(CIRCUITS).map((id) => [id, 3])) },
+    resources: { essence: 100, ore: 100, scrap: 100 },
+  })
   for (const id of Object.keys(CIRCUITS) as (keyof typeof CIRCUITS)[]) {
     assert.ok(p.tune(id, 0))
     assert.equal(p.tune(id, 0), false)

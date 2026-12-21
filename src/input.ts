@@ -2,7 +2,7 @@ import { glyph } from './icons.ts'
 import type { InputFrame } from './combat.ts'
 
 type Vector = { x: number; y: number }
-type Action = 'dash' | 'special' | 'reload' | 'swap'
+type Action = 'releaseAim' | 'dash' | 'special' | 'reload' | 'swap'
 type StickSide = 'move' | 'aim'
 type AimMode = 'mouse' | 'stick'
 type Swipe = { from: number; started: number; armed: boolean }
@@ -143,6 +143,7 @@ export class GameInput {
   private padButtons: boolean[] | null = null
   private padIndex: number | null = null
   private readonly padBlockedButtons = new Set<number>()
+  private padWasAiming = false
   private padAimBlocked = false
   private padMoveSwipe = newSwipe()
   private padAimSwipe = newSwipe()
@@ -208,6 +209,7 @@ export class GameInput {
     this.dashIntent = null
     this.specialIntent = null
     this.padButtons = null
+    this.padWasAiming = false
     this.padIndex = null
     this.padBlockedButtons.clear()
     this.padAimBlocked = false
@@ -298,6 +300,7 @@ export class GameInput {
       specialX: specialIntent?.x,
       specialY: specialIntent?.y,
       reload: this.actions.has('reload'),
+      releaseAim: this.actions.has('releaseAim'),
       swap: this.actions.has('swap'),
     }
     this.actions.clear()
@@ -312,11 +315,13 @@ export class GameInput {
     const pad = pads && Array.from(pads).find((candidate) => candidate?.connected)
     if (!pad) {
       this.padButtons = null
+      this.padWasAiming = false
       this.padIndex = null
       return { move: neutral, aim: neutral, attack: false, block: false, interact: false }
     }
     if (this.padIndex !== pad.index) {
       this.padButtons = null
+      this.padWasAiming = false
       this.padIndex = pad.index
       this.padBlockedButtons.clear()
       this.padAimBlocked = false
@@ -355,13 +360,16 @@ export class GameInput {
       if (!buttons[index]) this.padBlockedButtons.delete(index)
       return Boolean(buttons[index]) && !this.padBlockedButtons.has(index)
     }
+    const aimed = !this.padAimBlocked && Math.hypot(aim.x, aim.y) > 0.22
+    if (this.padWasAiming && !aimed) this.actions.add('releaseAim')
+    this.padWasAiming = aimed
     const trigger = held(7)
     const bumper = held(4)
     const leftTrigger = held(6)
     return {
       move,
       aim,
-      attack: trigger || (!this.padAimBlocked && Math.hypot(aim.x, aim.y) > 0.22),
+      attack: trigger || aimed,
       block: bumper || leftTrigger,
       interact: held(1),
     }
@@ -415,7 +423,10 @@ export class GameInput {
     if (event.type === 'pointercancel') this.pointerActions.delete(event.pointerId)
     this.releaseTouchButton(event.pointerId)
     if (this.moveStick.pointerId === event.pointerId) this.releaseStick(this.moveStick)
-    if (this.aimStick.pointerId === event.pointerId) this.releaseStick(this.aimStick)
+    if (this.aimStick.pointerId === event.pointerId) {
+      if (event.type === 'pointerup' && this.active) this.actions.add('releaseAim')
+      this.releaseStick(this.aimStick)
+    }
     if (event.pointerType === 'touch') return
     this.mouseButtons &= event.buttons
   }
