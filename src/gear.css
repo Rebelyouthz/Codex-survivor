@@ -503,3 +503,64 @@
     font-size: 9px;
   }
 }
+
+/* A projected part and its destination carry the same colour until Fit commits it. */
+#camp .gear-model .fit-mode {
+  position: absolute;
+  top: 6px;
+  left: 7px;
+  z-index: 1;
+  pointer-events: none;
+  padding: 3px 6px;
+  font: 600 10px var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #a1e5d7;
+  background: #05131ed9;
+  border-left: 2px solid currentColor;
+}
+#camp .gear-model[data-mode='Preview'] .fit-mode {
+  color: #ffdb8d;
+}
+#camp .loadout-room button[data-preview] {
+  border-style: dashed;
+  border-color: #ffdc80;
+  outline: none;
+  box-shadow: inset 0 0 14px #fbbf4536;
+}
+#camp .loadout-room button[data-preview]::after {
+  content: '';
+  position: absolute;
+  inset: 3px 3px auto auto;
+  width: 5px;
+  height: 5px;
+  background: #ffe691;
+  transform: rotate(45deg);
+  box-shadow: 0 0 6px #ffc443;
+}
+#camp .gear-cells [aria-pressed='true'] .hideout-emblem {
+  filter: drop-shadow(0 0 4px var(--item-rarity, #8aece6));
+}
+@media (prefers-reduced-motion: no-preference) {
+  #camp .loadout-room button[data-preview] .hideout-emblem,
+  #camp .gear-model[data-mode='Preview'] .fit-mode {
+    animation: fitting-in 240ms ease-out;
+  }
+  #camp .gear-cells button .hideout-emblem {
+    transition: transform 140ms;
+  }
+  @media (hover: hover) {
+    #camp .gear-cells button:hover .hideout-emblem {
+      transform: scale(1.09);
+    }
+  }
+}
+@keyframes fitting-in {
+  from {
+    opacity: 0.35;
+    transform: translateY(3px) scale(0.85);
+  }
+  70% {
+    transform: scale(1.04);
+  }
+}

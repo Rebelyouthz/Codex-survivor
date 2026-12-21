@@ -711,6 +711,7 @@ class Motion {
   force = 0
   recovery = 0.3
   torque = 0
+  impactTint: keyof typeof elements = 'physical'
   ballistic = false
   cut = false
   angle = 0
@@ -868,6 +869,7 @@ export class Foes {
     if (!m || event.targetGeneration === undefined || event.targetGeneration < m.generation) return
     m.hitGeneration = event.targetGeneration
     m.zone = event.zone
+    m.impactTint = event.element
     const length = Math.hypot(event.dx, event.dy) || 1
     m.dx = event.dx / length
     m.dy = event.dy / length
@@ -1119,7 +1121,14 @@ export class Foes {
       this.tint.r += 0.61 * heat
       this.tint.g += 0.32 * heat
       this.tint.b += 0.17 * heat
-    } else this.tint.addScalar(1.47 * smooth(enemy.flash, 0, 0.096))
+    } else if (enemy.flash > 0) {
+      // Let the texture show through a short elemental rim when a round lands.
+      const flash = smooth(enemy.flash, 0, 0.096)
+      const glow = elements[m.impactTint]
+      this.tint.r += (0.12 + glow.r * 0.68) * flash
+      this.tint.g += (0.12 + glow.g * 0.68) * flash
+      this.tint.b += (0.12 + glow.b * 0.68) * flash
+    }
     this.position.set(
       enemy.x + m.dx * snap * 0.125,
       enemy.z + size * (p.hip + twitch * 0.055),

@@ -137,6 +137,12 @@ Repeat manual and automatic cards grant a second choice for that weapon or power
 
 The last map's guardian and deep Endless Wardens can drop red Mythical XP runes worth 210 XP.
 
+## Reading shots in the dark
+
+Watch the weapon name and magazine strip for elemental colours. Fire glows orange, ice glows cyan, poison glows green and electricity glows violet. A low magazine, a reload and the gold timing window take priority on the strip. Weapons with an intrinsic element show it even when you selected different ammunition at camp.
+
+A muzzle flash briefly lights Liv and the floor. A second light follows the brightest nearby shot, so automatic fire and shotgun volleys share a light. Watch the walls and the short shadows under enemies to follow shots across a dark room.
+
 ## The Skinwalker
 
 Up close, watch the claw. When the red fan appears, step around the hunter or raise Guard just before the swipe lands. The hunter is exposed while recovering. With 55% health or less remaining, a blade, shotgun, rifle or machine gun strike to a limb can stop the return pounce. Leg hits slow pursuit and losing an arm weakens the swipe. The final hit determines how the hunter falls.
@@ -231,7 +237,7 @@ Collect precision parts on expeditions and from chests. Returning also alternate
 
 ## Choosing what to keep
 
-In **Equip**, tap a slot to filter the bag. Tap the same slot again to see everything. Items are ordered by rarity, tier and level. The check mark means an item is equipped or fitted. Each page holds ten items. In **Mods**, use the named weapon button to change the preview target. Tap a socket to see matching parts. Original toggles the comparison. Fit or drag onto the matching socket to commit. Removed parts go back into the bag.
+In **Equip**, tap a slot to filter the bag. Tap the same slot again to see everything. Items are ordered by rarity, tier and level. The check mark means an item is equipped or fitted. Each page holds ten items. In **Mods**, use the named weapon button to change the preview target. Tap a socket to see matching parts. A dashed gold slot and diamond show the destination of a trial piece. The gun view shows Preview while testing a part. Tap Original to check your current setup and Preview to try the part again. Fit or drag onto the matching socket to commit. Removed parts go back into the bag.
 
 At **Forge → Upgrade & Merge**, select the item to keep. A merge consumes two free copies of the same kind, rarity and tier. The two lowest-level eligible copies are shown before confirmation. Remove their fittings first. The base keeps its fittings and the highest level of the three. Mythical is the limit.
 

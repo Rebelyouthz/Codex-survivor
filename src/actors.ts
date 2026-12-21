@@ -1,3 +1,4 @@
+import { ShotLight, lightBloom } from './shotLight.ts'
 import { claw } from './hunt.ts'
 import { redKnot } from './redKnot.ts'
 import { dive } from './shrike.ts'
@@ -327,6 +328,11 @@ const phantom = new THREE.MeshBasicMaterial({
   forceSinglePass: true,
 })
 
+const radiance = phantom.clone()
+radiance.vertexColors = true
+radiance.opacity = 0.39
+const jetGeometry = lightBloom(true)
+const glowGeometry = lightBloom(false)
 const mist = new THREE.MeshBasicMaterial({
   color: 0xffffff,
   transparent: true,
@@ -572,6 +578,7 @@ export class Actors {
   private readonly hunter = new SkinwalkerView()
   private readonly foes = new Foes(ENEMY_CAPACITY, FALLEN_CAPACITY)
   private readonly trail = new BladeTrail()
+  private readonly travel = new ShotLight()
   private readonly light = new THREE.PointLight(0xff9933, 0, 6)
   private readonly tools = new THREE.Group()
   private readonly pick = new THREE.Group()
@@ -583,7 +590,7 @@ export class Actors {
   private readonly shadows = batch(
     new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2),
     contactShadow(),
-    ENEMY_CAPACITY + FALLEN_CAPACITY,
+    ENEMY_CAPACITY + FALLEN_CAPACITY + 24,
   )
   private readonly telegraphs = batch(ringGeometry(0.92, 1.0), whiteBasic, ENEMY_CAPACITY)
   private readonly tellLines = batch(box, whiteBasic, ENEMY_CAPACITY)
@@ -617,7 +624,8 @@ export class Actors {
       return [kind, mesh]
     }),
   ) as Record<CaseKind, THREE.InstancedMesh>
-  private readonly flares = batch(oct, phantom, 160)
+  private readonly flares = batch(glowGeometry, radiance, 160)
+  private readonly jets = batch(jetGeometry, radiance, 96)
   private readonly smoke = batch(hard, mist, 160)
   private readonly slashes = batch(
     crescentGeometry(),
@@ -668,6 +676,7 @@ export class Actors {
     this.rings,
     ...Object.values(this.caseMeshes),
     this.flares,
+    this.jets,
     this.smoke,
     this.slashes,
     this.auras,
@@ -813,7 +822,7 @@ export class Actors {
 
   constructor(scene: THREE.Scene) {
     this.root.add(this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.companion.pet, this.heroShadow, this.reticle, this.guard, ...this.batches)
-    this.root.add(this.light, this.trail.mesh)
+    this.root.add(this.light, this.travel.lamp, this.trail.mesh)
     this.hero.rig.right.add(this.tools)
     this.tools.name = 'Liv · tools'
     this.axe.name = 'axe'
@@ -825,6 +834,7 @@ export class Actors {
     this.impacts.name = 'Contact marks'
     this.streams.name = 'Light streaks'
     this.flares.name = 'Impact light'
+    this.jets.name = 'Muzzle jets'
     this.sunDiscs.name = 'Sun discs'
     this.reticle.name = 'Aim'
     this.objectives.name = 'Objective ring'
@@ -872,6 +882,7 @@ export class Actors {
     this.bladeAt = -100
     this.bladeStep = this.strike = 0
     this.flourish = this.plunge = this.stabbing = 0
+    this.travel.clear()
     this.light.intensity = 0
     this.tools.visible = false
     this.recoil = 0
@@ -1110,9 +1121,11 @@ export class Actors {
     }
     if (gun === 'sun' || gun === 'storm') {
       const { color } = relicProfiles[gun]
-      this.light.position.copy(tip)
-      this.light.color.copy(color)
-      this.light.intensity = 12
+      if (this.light.intensity < 16) {
+        this.light.position.copy(tip)
+        this.light.color.copy(color)
+        this.light.intensity = 14
+      }
       this.poolFx('muzzle', x, y, height, 0, 0, 0, 0.18, 0.62, color, false, heading)
       if (gun === 'sun') {
         this.poolFx('slash', event.x, event.y, height, 0, 0, 1, 0.22, 1.15, SUN, false, heading)
@@ -1123,12 +1136,14 @@ export class Actors {
       return
     }
     const profile = gunProfiles[gun]
-    const tint = event.element === 'physical' ? GOLD : elementTint[event.element]
-    if (left) this.light.position.lerp(tip, 0.5)
-    else {
-      this.light.position.copy(tip)
+    const tint = event.element === 'physical' ? flight[gun].hue : elementTint[event.element]
+    // Leave a large detonation in place. Otherwise backlight the muzzle and Liv's hands.
+    const flash = profile.muzzle * (event.primed ? 36 : 27)
+    if (left && this.light.intensity === flash) this.light.position.lerp(tip, 0.5)
+    if (!left && this.light.intensity < 19) {
+      this.light.position.set(x - event.dx * 0.14, height + 0.12, y - event.dy * 0.14)
       this.light.color.copy(tint)
-      this.light.intensity = profile.muzzle * 22
+      this.light.intensity = flash
     }
     this.poolFx('muzzle', x, y, height, 0, 0, 1, 0.064, profile.muzzle * 0.75, WHITE, false, heading)
     const spread = gun === 'shotgun' ? 1.45 : gun === 'rifle' ? 0.24 : gun === 'machineGun' ? 0.8 : 0.52
@@ -2237,6 +2252,23 @@ export class Actors {
   private readonly viewMatrix = new THREE.Matrix4()
   private readonly bounds = new THREE.Sphere(new THREE.Vector3(), 3.2)
 
+  private castFlashShadow(x: number, y: number, radius: number) {
+    const a = this.light, b = this.travel.lamp
+    const ax = x - a.position.x, ay = y - a.position.z, bx = x - b.position.x, by = y - b.position.z
+    const da = ax * ax + ay * ay, db = bx * bx + by * by
+    const fa = a.intensity * Math.max(0, 1 - da / 15) / (1 + da)
+    const fb = b.intensity * Math.max(0, 1 - db / 11) / (1 + db)
+    const amount = Math.min(1, (Math.max(fa, fb) - 0.36) * 0.19)
+    if (amount <= 0) return false
+    const dx = fa >= fb ? ax : bx, dy = fa >= fb ? ay : by
+    const d = Math.sqrt(fa >= fb ? da : db)
+    const length = Math.min(d, 1, amount) * radius * 1.7
+    if (length < 0.06) return false
+    this.draw(this.shadows, x + dx * length / d, y + dy * length / d, 0.015,
+      radius * 0.76, 1, length + 0.18, Math.atan2(dx, dy))
+    return true
+  }
+
   sync(sim: CombatSim, dt: number, camera?: THREE.Camera) {
     // Use the last rendered camera with a generous margin for camera motion.
     // Always simulate every foe and keep distant attack warnings visible.
@@ -2357,6 +2389,7 @@ export class Actors {
       }
     }
 
+    this.travel.begin(sim.player.x, sim.player.y, dt)
     for (const projectile of sim.projectiles) {
       if (!projectile.active) continue
       const angle = Math.atan2(projectile.vx, projectile.vy)
@@ -2365,6 +2398,7 @@ export class Actors {
         const spin = sim.elapsed * 16 + projectile.id
         const size = Math.max(0.39, projectile.radius)
         const hue = returning ? GOLD : SUN
+        this.travel.track(projectile, hue, x, y, z)
         this.draw(this.sunDiscs, x, y, z, size, size, size, spin, returning ? WHITE : GOLD, 0.17)
         this.draw(this.flares, x, y, z, size * 1.8, size * 0.68, size * 1.8, spin, hue)
         // Stamp the real path so the tail turns at each ricochet.
@@ -2376,6 +2410,7 @@ export class Actors {
         const dx = Math.sin(angle),
           dy = Math.cos(angle)
         const hue = friendly ? STORM : elementTint.enemy
+        this.travel.track(projectile, hue, x, y, z)
         const size = Math.max(0.14, projectile.radius)
         this.draw(this.shots, x, y, z, size, size, size * 1.6, angle, friendly ? WHITE : hue)
         this.draw(this.flares, x, y, z, size * 4, size * 4, size * 5, angle, hue)
@@ -2407,6 +2442,7 @@ export class Actors {
         z = projectile.z + 0.115
       const profile = signature(weapon)
       if (!projectile.friendly || !profile) {
+        this.travel.track(projectile, elementTint[element], x, y, z)
         const r = Math.max(0.105, projectile.radius * 1.2)
         this.draw(this.shots, x, y, z, r, r * 0.8, r * 1.52, angle, elementTint.enemy)
         this.draw(
@@ -2450,6 +2486,7 @@ export class Actors {
           z = THREE.MathUtils.lerp(origin.y, z, front)
         }
       }
+      this.travel.track(projectile, color, x, y, z)
       this.draw(this.shots, x, y, z, r, r * 0.82, profile.core, angle, weapon === 'shotgun' ? color : WHITE)
       this.draw(this.flares, x, y, z, r * 2.4, r * 2.4, profile.core * 2.1, angle, color)
       if (projectile.hitsRemaining > 1 && (weapon === 'rifle' || weapon === 'machineGun' || weapon === 'pistol')) {
@@ -2487,8 +2524,14 @@ export class Actors {
           else this.draw(this.sparks, a, b, c, 0.105, 0.1, 0.36, angle + side * 0.26, WATER, phase)
         }
       } else if (weapon === 'rocket') {
-        this.draw(this.flares, tx, ty, tz, 0.4, 0.4, 0.87, angle, METEOR)
-        if (sample) this.poolFx('smoke', tx, ty, tz, 0, 0, 0.55, 0.42, 0.26, SMOKE)
+        const exhaust = 0.58 + 0.11 * Math.sin(sim.tick * 1.71 + projectile.id)
+        this.draw(this.flares, tx, ty, tz, 0.42, 0.39, exhaust * 1.55, angle, color)
+        this.drawLine(x, y, z, tx, ty, tz, 0.063, WHITE)
+        if (sample) {
+          this.poolFx('smoke', tx, ty, tz, -dx, -dy, 0.55, 0.42, 0.26, SMOKE)
+          const drift = Math.sin(sim.tick * 2.4) * 1.4
+          this.poolFx('spark', tx, ty, tz, -dx * 3 - dy * drift, -dy * 3 + dx * drift, drift, 0.2, 0.073, color)
+        }
       } else if (weapon === 'machineGun' && tail === profile.tail && tz === z) {
         this.drawLine(tx - 0.15 * dx, ty - 0.15 * dy, z, tx - 0.48 * dx, ty - 0.48 * dy, z, 0.034, GOLD)
       } else if (weapon === 'rifle') {
@@ -2496,6 +2539,17 @@ export class Actors {
       }
       if (sample && element !== 'physical' && (sim.tick + projectile.id) % 3 === 0) {
         this.poolFx('spark', tx, ty, tz, -dx, -dy, 0.8, 0.23, 0.09, color)
+      }
+    }
+
+    // Project a short, soft secondary shadow away from the stronger nearby light.
+    // These are extra instances in the floor contact pass, never six shadow faces per lamp.
+    if (this.light.intensity > 2 || this.travel.lamp.intensity > 2) {
+      this.castFlashShadow(sim.player.x, sim.player.y, 0.56)
+      let budget = 12
+      for (const foe of sim.enemies) {
+        if (foe.z > 0.45 || !foe.active) continue
+        if (this.castFlashShadow(foe.x, foe.y, foeSize(foe) * 0.58) && --budget === 0) break
       }
     }
 
@@ -3166,9 +3220,9 @@ export class Actors {
         case 'muzzle':
         case 'flare': {
           const size = effect.scale * Math.min(1, lifetime * 1.8)
-          this.color.copy(effect.color).multiplyScalar(lifetime * 2.4)
+          this.color.copy(effect.color).multiplyScalar(lifetime * 1.65)
           this.draw(
-            this.flares,
+            effect.type === 'muzzle' ? this.jets : this.flares,
             effect.x,
             effect.y,
             effect.z,

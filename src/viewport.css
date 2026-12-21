@@ -719,15 +719,23 @@
 /* The ammo readout doubles as a reload target without moving either stick. */
 #hud .hud-bottom .weapon {
   position: relative;
-  --mag-color: #ffcd7d;
+  --mag-color: var(--affinity, #ffcd7d);
 }
-#hud .weapon[data-low] {
+#hud .weapon[data-element='electric'] { --affinity: #bfbaff; }
+#hud .weapon[data-element='fire'] { --affinity: #ff9a61; }
+#hud .weapon[data-element='ice'] { --affinity: #81f3ff; }
+#hud .weapon[data-element='poison'] { --affinity: #b1f782; }
+#hud .weapon[data-element]:not([data-element='physical']) #weapon-label {
+  color: var(--affinity);
+  text-shadow: 0 1px 3px #000;
+}
+#hud .hud-bottom .weapon[data-low] {
   --mag-color: #ff8267;
 }
 #hud .weapon[data-low] :is(#ammo, #weapon-detail) {
   color: #ffab8b;
 }
-#hud .weapon[data-reload='loading'] {
+#hud .hud-bottom .weapon[data-reload='loading'] {
   --mag-color: #79edff;
 }
 #hud .weapon[data-reload='loading'] #weapon-detail {
@@ -828,7 +836,7 @@
     0 0 6px black,
     0 0 8px #f3923094;
 }
-#hud .weapon:is([data-chamber='gold'], [data-chamber='lock'], [data-chamber='primed']) {
+#hud .hud-bottom .weapon:is([data-chamber='gold'], [data-chamber='lock'], [data-chamber='primed']) {
   --mag-color: #ffcd67;
   box-shadow:
     0 0 12px #efa53b66,

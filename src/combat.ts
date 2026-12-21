@@ -2099,11 +2099,17 @@ export class CombatSim {
     return this.profileRun ? temper(value, 1.45, 1.3) : value
   }
 
-  private get attackElement(): ElementId {
-    if (this.currentWeapon === 'katana' && this.bladeElement) return this.bladeElement
+  get intrinsicElement(): ElementId | undefined {
     if (this.currentWeapon === 'sun') return 'fire'
     if (this.currentWeapon === 'prism' || this.currentWeapon === 'storm') return 'electric'
     if (this.currentWeapon === 'frost') return 'ice'
+    return undefined
+  }
+
+  get attackElement(): ElementId {
+    if (this.currentWeapon === 'katana' && this.bladeElement) return this.bladeElement
+    const fixed = this.intrinsicElement
+    if (fixed) return fixed
     if (
       this.currentWeapon !== 'katana' &&
       (this.ammo === 'fire' || this.ammo === 'ice' || this.ammo === 'poison' || this.ammo === 'electric')

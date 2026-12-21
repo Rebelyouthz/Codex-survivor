@@ -85,7 +85,7 @@ test('inventory and tools follow the hand through exploration, work and combat',
         actors.sync(sim, frame)
       }
       assert.equal(scene.getObjectByName('Liv · blade trail')!.visible, true)
-    } else assert.ok(batch(scene, 'Impact light').count > 0)
+    } else assert.ok(batch(scene, 'Muzzle jets').count > 0)
   }
   actors.dispose()
   assert.equal(scene.children.length, 0)

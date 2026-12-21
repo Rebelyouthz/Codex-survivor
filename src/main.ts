@@ -1193,6 +1193,8 @@ function updateHud(): void {
   const ammoPanel = reloadButton.parentElement!
   const state = player.reloadTimer > 0 ? 'loading' : sim.canReload ? 'ready' : 'idle'
   if (ammoPanel.dataset.reload !== state) ammoPanel.dataset.reload = state
+  const affinity = sim.attackElement
+  if (ammoPanel.dataset.element !== affinity) ammoPanel.dataset.element = affinity
   const lowAmmo = sim.canReload && player.magazine <= Math.ceil(player.maxMagazine / 4)
   ammoPanel.toggleAttribute('data-low', lowAmmo)
   const fill = player.reloadTimer > 0 ? sim.reloadProgress : player.magazine / (player.maxMagazine || 1)
@@ -1215,7 +1217,9 @@ function updateHud(): void {
         ? 'MELEE'
         : lowAmmo
           ? 'RELOAD'
-          : loadoutAmmoLabel.toUpperCase()
+          : affinity !== 'physical' && (loadoutAmmoLabel === 'Standard' || sim.intrinsicElement)
+            ? AMMUNITION[affinity].label.toUpperCase()
+            : loadoutAmmoLabel.toUpperCase()
   const objective = sim.activeObjective
   if (sim.route && !hiddenUntilReady)
     world.setRouteTarget(objective?.x ?? 0, objective?.y ?? 0, objective?.kind ?? 'off')

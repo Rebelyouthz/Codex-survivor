@@ -1784,11 +1784,13 @@ export class HideoutPanel {
     const armory = sorted.filter((i) => ['melee', 'ranged'].includes(ITEMS[i.kind].slot))
     let pool = sorted
     let filter = 'Inventory'
-    const model = (weapon: InventoryItem, baseline: InventoryItem) => {
+    const model = (weapon: InventoryItem, baseline: InventoryItem, status: string) => {
       const canvas = element('canvas')
       canvas.setAttribute('aria-label', '3D ' + ITEMS[weapon.kind].label + ' · drag to rotate')
       const box = element('div', 'gear-model')
       box.dataset.item = weapon.id
+      box.dataset.mode = status
+      box.append(element('small', 'fit-mode', status))
       box.append(canvas)
       for (const [text, scale] of [
         ['−', '.82'],
@@ -1872,13 +1874,17 @@ export class HideoutPanel {
       choose.dataset.campAction = 'mod-target'
       bar.append(choose)
       for (const key of slots) {
-        const part = find(idAt(key))
+        const trial = key === current && preview
+        const part = trial || find(idAt(key))
         const b = choice('socket-' + key, '', current === key, () => {
           this.socket = current === key ? '' : key
           this.browse()
         })
         b.dataset.item = base.id
         b.dataset.socket = key
+        if (trial) b.dataset.preview = 'true'
+        b.title = key + ' · ' + (part ? ITEMS[part.kind].label + (trial ? ' · Preview' : ' · Fitted') : 'Empty')
+        b.setAttribute('aria-label', b.title)
         b.append(
           art(part?.kind ?? (key === 'sight' ? 'optic' : key === 'rune' ? 'ember-rune' : key), 'hideout-emblem'),
           element('small', '', key === 'magazine' ? 'Mag' : key),
@@ -1897,7 +1903,7 @@ export class HideoutPanel {
       if (wearable) {
         stage.classList.add('body-only')
         body(next)
-      } else model(next, base)
+      } else model(next, base, preview ? 'Preview' : candidate && candidate !== old ? 'Original' : 'Fitted')
       const fitting = candidate ?? old
       if (fitting) {
         describe(fitting)
@@ -1940,7 +1946,7 @@ export class HideoutPanel {
       if (!gun) return section('Weapons', 'Recover the katana or craft a weapon at the Forge.', 'katana')
       const slot = ITEMS[gun.kind].slot as EquipmentSlot
       const current = find(equipped[slot])
-      model(gun, current ?? gun)
+      model(gun, current ?? gun, current === gun ? 'Equipped' : 'Preview')
       describe(gun)
       hint(current && current !== gun ? 'vs ' + ITEMS[current.kind].label : ITEM_GUIDE[gun.kind])
       if (current !== gun) actions.append(this.equipButton(gun))
@@ -1970,12 +1976,19 @@ export class HideoutPanel {
         )
         b.dataset.equip = slot
         b.className = 'gear-holder'
-        if (old) b.dataset.rarity = old.rarity.toLowerCase()
+        const trial = selected && ITEMS[selected.kind].slot === slot && !active.has(selected.id) ? selected : undefined
+        const shown = trial ?? old
+        if (trial) b.dataset.preview = 'true'
+        if (shown) b.dataset.rarity = shown.rarity.toLowerCase()
         b.append(
-          art(old?.kind ?? (slot === 'melee' ? 'katana' : slot === 'ranged' ? 'pistol' : slot), 'hideout-emblem'),
+          art(shown?.kind ?? (slot === 'melee' ? 'katana' : slot === 'ranged' ? 'pistol' : slot), 'hideout-emblem'),
           element('small', '', EQUIPMENT_LABELS[slot]),
         )
-        b.title = old ? ITEMS[old.kind].label : 'Empty'
+        b.title =
+          EQUIPMENT_LABELS[slot] +
+          ' · ' +
+          (shown ? ITEMS[shown.kind].label + (trial ? ' · Preview' : ' · Equipped') : 'Empty')
+        b.setAttribute('aria-label', b.title)
         stage.append(b)
       }
       body(selected && isWearSlot(ITEMS[selected.kind].slot) && !active.has(selected.id) ? selected : undefined)
