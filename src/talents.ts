@@ -311,7 +311,7 @@ export const SKILLS = {
   },
   rush: {
     label: 'Slipstream',
-    desc: 'Gain 18% movement speed for one second after a dash.',
+    desc: 'Gain 18% speed rating for one second after a dash.',
     requires: ['slide'],
     cost: 2,
   },

@@ -1,6 +1,6 @@
 import { altitude, dive, diveSpeed } from './shrike.ts'
 import { cyberStats, type CircuitRanks } from './clinic.ts'
-import { handling, temper, type Handling } from './handling.ts'
+import { handling, runSpeed, temper, type Handling } from './handling.ts'
 import { convergenceRadius, lockedVolley, wardenHints, type Volley } from './wardens.ts'
 import { SwordInput, type Cut } from './techniques.ts'
 export const CAMPAIGN_RADIUS = 39
@@ -717,7 +717,7 @@ export const CARDS: readonly CardDefinition[] = [
   {
     id: 'stride',
     title: 'Phase Step',
-    description: '+9% movement speed and a shorter dash cooldown.',
+    description: '+9% speed rating and a shorter dash cooldown. High speeds give smaller gains.',
     rarity: 'Common',
     kind: 'stat',
   },
@@ -1891,11 +1891,11 @@ export class CombatSim {
         facing >= 0
           ? this.handling.strafe + (1 - this.handling.strafe) * facing
           : this.handling.strafe + (this.handling.strafe - this.handling.retreat) * facing
-      const speed =
-        stride *
-        (this.tick < this.tailwind ? 1.18 : 1) *
+      const rating =
         (this.baseMoveSpeed * (1 + 0.09 * this.cardLevel('stride')) + this.runeMove) *
-        (player.blocking ? 0.57 : 1)
+        (this.tick < this.tailwind ? 1.18 : 1)
+      // The scripted escape uses a fixed sprint and no profile upgrades.
+      const speed = stride * (this.pursuit ? this.baseMoveSpeed : runSpeed(rating)) * (player.blocking ? 0.57 : 1)
       // Brake faster on release or reversal than when building speed from rest.
       const braking = (x === 0 && y === 0) || x * this.moveVX + y * this.moveVY < -0.01
       // Split correction into the requested heading and remaining lateral

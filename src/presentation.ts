@@ -33,7 +33,7 @@ export function cardMetric(c: CardChoice, tuning: Tuning) {
     tempo: '+' + 13 * n + ' % tempo',
     pierce: '+' + n + ' enemies per bullet',
     split: '+' + n + ' projectiles · ' + (42 + 4 * n) + '% damage each',
-    stride: '+' + 9 * n + ' % move speed',
+    stride: '+' + 9 * n + ' % speed rating',
     vital: '+18 max HP · heal 24',
     vamp: '+' + 3 * n + ' HP every sixth defeat',
     stock: '+' + 8 * n + ' % special damage',

@@ -69,3 +69,38 @@ test('a Warden resists sustained bursts equally for single and multi-shot attack
   assert.ok(volley(1) > 0.9)
   assert.ok(Math.abs(volley(1) - volley(10)) < 1e-8)
 })
+
+test('fresh travel and Agility use real metres per second, including on a diagonal', () => {
+  function measure(bonus: number, diagonal = false) {
+    const s = new CombatSim({ moveSpeed: HERO.speed + bonus })
+    const input = { ...aim, attack: false, moveY: diagonal ? 1 : 0 }
+    for (let i = 0; i < 100; i++) s.step(input)
+    const { x, y } = s.player
+    s.step(input)
+    return Math.hypot(s.player.x - x, s.player.y - y) * 60
+  }
+  assert.ok(Math.abs(measure(0) - 5.2) < 1e-5)
+  assert.ok(Math.abs(measure(0, true) - 5.2) < 1e-5)
+  assert.ok(Math.abs(measure(0.13) - 5.33) < 1e-5)
+  assert.ok(measure(16 * 0.13) > 6.5 && measure(16 * 0.13) < 6.7)
+})
+test('speed stacks stay responsive and bounded, without flattening the last upgrade', () => {
+  const maximum = (agility: number, stride: number, boost: boolean) => {
+    const s = new CombatSim({
+      moveSpeed: HERO.speed + 0.2 + agility * 0.13,
+      implants: { 'hydraulic-legs': 24 },
+      movement: handlingCaps,
+    })
+    s.cardLevels.stride = stride
+    s['runeMove'] = 0.35
+    if (boost) s['tailwind'] = 100
+    for (let i = 0; i < 48; i++) s.step({ ...aim, attack: false })
+    return s['moveVX']
+  }
+  const pace = maximum(16, 5, true)
+  assert.ok(7 < pace && pace < 7.6)
+  assert.ok(pace > maximum(15, 5, true))
+  assert.ok(pace > maximum(16, 4, true))
+  assert.ok(pace > maximum(16, 5, false))
+  assert.ok(maximum(10000, 5, true) < 7.6)
+})

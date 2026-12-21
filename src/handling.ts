@@ -18,3 +18,11 @@ export function handling(values: Partial<Handling> = {}) {
 export function temper(value: number, knee: number, slope: number) {
   return value <= knee ? value : knee + Math.log1p((value - knee) * slope) / slope
 }
+
+// Keep early Agility ranks linear. The remaining 1.8 m/s is shared by
+// equipment, implants and temporary boosts, so none can bypass the curve.
+export function runSpeed(raw: number) {
+  const extra = raw - 5.8
+  if (extra <= 0) return Math.max(0, raw)
+  return 5.8 + extra / (1 + extra / 1.8)
+}

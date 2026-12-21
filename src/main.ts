@@ -306,8 +306,6 @@ let runId = ''
 let chase: RunRecord | undefined
 let chased = { time: false, score: false }
 let accumulator = 0
-/** The whole game runs at this fraction of real time: steadier, more readable fights. */
-const PACE = 0.8
 let shake = 0
 let noticeTime = 0
 let inputTime = 0
@@ -2547,7 +2545,7 @@ function exploreIntro(delta: number, now: number) {
   }
   if (chase && pursuit) {
     if (!modalKind && !claiming) {
-      accumulator += delta * PACE
+      accumulator += delta
       const hero = pursuit.player
       if (!cmd.attack && !cmd.block && Math.hypot(cmd.moveX, cmd.moveY) > 0.1) {
         cmd.aimX = cmd.moveX
@@ -2566,7 +2564,7 @@ function exploreIntro(delta: number, now: number) {
       p.y = hero.y
       world.contact(p.x, p.y, Math.hypot(cmd.moveX, cmd.moveY))
     }
-    actors.sync(pursuit, modalKind ? 0 : delta * PACE)
+    actors.sync(pursuit, modalKind ? 0 : delta)
   } else if (!modalKind && !claiming) {
     const moving = Math.hypot(cmd.moveX, cmd.moveY) > 0.01
     introSpeed = THREE.MathUtils.damp(introSpeed, moving ? HERO.speed : 0, 12, delta)
@@ -2692,14 +2690,15 @@ function frame(now: number): void {
   }
   if (noticeTime < now) notice.hidden = true
   if (screen === 'intro') {
-    if (!claiming) exploreIntro(delta * PACE, now)
+    if (!claiming) exploreIntro(delta, now)
   } else if (sim) {
     const active = sim
     impactDelay -= delta
     impactFreeze = Math.max(0, impactFreeze - delta)
     if (crossing && !modalKind) advancePassage(active, delta)
     else if (!modalKind && !panelOpen && !claiming && !impactFreeze) {
-      accumulator += delta * active.timeScale * PACE
+      // Real-time 60 Hz simulation. Only a deliberate Timebreak slows the clock.
+      accumulator += delta * active.timeScale
       const step = 1 / 60
       while (
         !impactFreeze &&
@@ -2845,10 +2844,7 @@ function frame(now: number): void {
         updateHud()
         inputTime = now
       }
-      actors.sync(
-        sim,
-        crossing || modalKind || panelOpen || claiming || impactFreeze ? 0 : delta * sim.timeScale * PACE,
-      )
+      actors.sync(sim, crossing || modalKind || panelOpen || claiming || impactFreeze ? 0 : delta * sim.timeScale)
       toolPose(sim.player)
       view.set(sim.player.x + sim.player.aimX * 0.55, 0, sim.player.y + sim.player.aimY * 0.55)
     }

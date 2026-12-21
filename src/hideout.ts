@@ -1,4 +1,5 @@
-import { linked, links, maxRank, readout, serial, signal, surgery, type CircuitRanks } from './clinic.ts'
+import { runSpeed } from './handling.ts'
+import { cyberStats, linked, links, maxRank, readout, serial, signal, surgery, type CircuitRanks } from './clinic.ts'
 import {
   artifactGate,
   artifacts,
@@ -29,6 +30,7 @@ import { CIRCUITS, tuneCosts } from './talents.ts'
 import { lootIcon } from './rewards.ts'
 import {
   contracts,
+  HERO,
   ATTRIBUTE_CAPS,
   ATTRIBUTE_GAINS,
   BUILDINGS,
@@ -813,10 +815,21 @@ export class HideoutPanel {
     )
     stats.classList.add('hideout-hero')
     stats.prepend(element('div', 'talker liv'))
+    const { inventory, clinic } = this.progression.state
+    const rating =
+      HERO.speed +
+      this.progression.bonuses().speed +
+      hero.attributes.agility * ATTRIBUTE_GAINS.agility +
+      outfitStats(outfit(inventory)).speed +
+      cyberStats(clinic.ranks).speed
+    const pace = runSpeed(rating).toFixed(2)
+    stats.append(
+      element('p', 'hideout-muted', 'Run speed · ' + pace + ' m/s with current gear. Gains taper above 5.8 m/s.'),
+    )
     const attributes = element('div', 'hideout-attributes')
     const effects = {
       strength: '+' + ATTRIBUTE_GAINS.strength * 100 + '% damage',
-      agility: '+' + ATTRIBUTE_GAINS.agility + ' speed',
+      agility: pace + ' → ' + runSpeed(rating + ATTRIBUTE_GAINS.agility).toFixed(2) + ' m/s',
       acceleration: 'Faster takeoff · +2.6 points',
       braking: 'Stop and reverse · +2.9 points',
       steering: 'Turn while moving · +2.7 points',
