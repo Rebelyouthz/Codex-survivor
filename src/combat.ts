@@ -1,3 +1,4 @@
+import { BREEDS, FLIGHT, LOCK, SPECIES, STANDOFF, nextBreed, strikes, type Breed, type Strike } from './bestiary.ts'
 import { claw, inClaw } from './hunt.ts'
 import { vessels, blessings, type Vessel } from './urns.ts'
 import { MAX_RANK, manualGrowth, pathsFor, sideLimit, sidePercent, type PathId } from './refinement.ts'
@@ -9,7 +10,17 @@ import { convergenceRadius, lockedVolley, wardenHints, type Volley } from './war
 import { SwordInput, type Cut } from './techniques.ts'
 export const CAMPAIGN_RADIUS = 39
 export type WeaponId =
-  'sun' | 'storm' | 'katana' | 'pistol' | 'smg' | 'shotgun' | 'machineGun' | 'rifle' | 'rocket' | 'prism' | 'frost'
+  | 'sun'
+  | 'storm'
+  | 'katana'
+  | 'pistol'
+  | 'smg'
+  | 'shotgun'
+  | 'machineGun'
+  | 'rifle'
+  | 'rocket'
+  | 'prism'
+  | 'frost'
 export type ElementId = 'physical' | 'fire' | 'ice' | 'poison' | 'electric'
 export type AmmoId = 'standard' | 'hollow' | 'dumdum' | 'armor' | ElementId
 export type SurvivorPowerId = 'aura' | 'meteor' | 'waterfall' | 'lightning' | 'rift' | 'nova'
@@ -154,6 +165,19 @@ export interface Enemy {
   shrike?: boolean
   swarm?: boolean
   grazed?: boolean
+  /** One of the hunted creatures. It keeps the weapon response of its kind. */
+  breed?: Breed
+  /** The strike it has committed to, seconds into it, and its locked direction. */
+  strike?: number
+  strikeTime?: number
+  strikeX?: number
+  strikeY?: number
+  strikeReach?: number
+  /** Seconds left staggering after a heavy blow or a parry. */
+  stagger?: number
+  /** Side of a limb lost while still fighting: 1 right, -1 left. */
+  lostArm?: number
+  lostLeg?: number
   id: number
   generation: number
   active: boolean
@@ -288,6 +312,10 @@ export interface CombatEvent {
   diveY?: number
   primed?: boolean
   hunter?: boolean
+  breed?: Breed
+  /** Shape and reach of a creature's blow, for its effects. */
+  strike?: Strike['shape']
+  strikeReach?: number
   source?: string
   eccentricity?: number
   type: EventType
@@ -846,6 +874,8 @@ export const BALANCE = {
   bossDamage: 0.55,
   /** While the Warden fights, other foes arrive this much more slowly. */
   bossLull: 1.6,
+  /** Scales the blows of the bestiary. */
+  beasts: 0.8,
 }
 
 /**
@@ -1102,6 +1132,11 @@ export class CombatSim {
   private randomState: number
   /** A separate stream for how drops scatter, so loot never shifts the rest of a seeded run. */
   private scatterState: number
+  /** The bestiary's stream, its clock, and a bit mask of the breeds met so far. */
+  private wildState: number
+  private nextBeast = 0
+  private nextKing = SPECIES.king.from
+  private met = 0
   private readonly bladeElement?: ElementId
   private readonly ammo: AmmoId
   private readonly trainingOpening: boolean
@@ -1226,7 +1261,12 @@ export class CombatSim {
     if (this.currentWeapon !== 'katana' || !this.skills.includes('execution')) return
     let reach = 3.1
     for (const e of this.activeEnemies) {
-      if (!e.active || RUNE_GRADE[e.kind] < 2 || e.health / e.maxHealth > (e.kind === 'boss' ? 0.08 : 0.25)) continue
+      if (
+        !e.active ||
+        (e.breed ? SPECIES[e.breed].grade : RUNE_GRADE[e.kind]) < 2 ||
+        e.health / e.maxHealth > (e.kind === 'boss' ? 0.08 : 0.25)
+      )
+        continue
       const d = Math.hypot(e.x - this.player.x, e.y - this.player.y)
       if (d < reach) {
         this.vulnerable = e
@@ -1288,6 +1328,7 @@ export class CombatSim {
     this.randomState = (options.seed ?? 732123) >>> 0 || 732123
     this.pathSeed = this.randomState
     this.scatterState = (this.randomState ^ 0x9e3779b9) >>> 0 || 0x51ed27
+    this.wildState = (this.randomState ^ 0x6d2b79f5) >>> 0 || 0x2f6e2b1
     this.stage = limit(Math.floor(finite(options.stage ?? 1, 1)), 1, 3)
     this.perimeter = options.perimeter === true
     this.pursuit = !this.perimeter && options.pursuit === true
@@ -1799,6 +1840,13 @@ export class CombatSim {
     return (this.randomState >>> 0) / 4294967296
   }
 
+  private wild() {
+    this.wildState ^= this.wildState << 13
+    this.wildState ^= this.wildState >>> 17
+    this.wildState ^= this.wildState << 5
+    return (this.wildState >>> 0) / 4294967296
+  }
+
   private scatter() {
     this.scatterState ^= this.scatterState << 13
     this.scatterState ^= this.scatterState >>> 17
@@ -1843,6 +1891,8 @@ export class CombatSim {
     event.zone = zone
     event.primed = false
     event.hunter = false
+    event.breed = event.strike = undefined
+    event.strikeReach = 0
     event.enemyKind = enemyKind
     event.message = message
     event.targetId = undefined
@@ -2918,6 +2968,10 @@ export class CombatSim {
     else if (this.expedition && this.tick > 540 && roll > 0.39 && roll < 0.54) kind = 'wing'
     else if (this.tick > 240 && roll < Math.min(0.38, 0.18 + pressure * 0.045)) kind = 'shooter'
     else if (this.phase > 1 && roll > Math.max(0.66, 0.86 - pressure * 0.025)) kind = 'brute'
+    if (this.profileRun && (this.route || this.endless) && this.elapsed >= this.nextBeast && this.unleash()) {
+      this.spawnTimer = 0.5 * BALANCE.spawnInterval
+      return
+    }
     // Ease the opening in: about one foe a second at the start, full pressure after OPENING_SECONDS.
     const warm = Math.min(1, this.elapsed / Math.min(OPENING_SECONDS, this.duration * 0.3))
     const opening = warm * warm * (3 - 2 * warm)
@@ -2943,6 +2997,62 @@ export class CombatSim {
       (1 + 1.1 * (1 - opening)) *
       BALANCE.spawnInterval *
       (this.bossSpawned && this.activeEnemies.some((e) => e.kind === 'boss') ? BALANCE.bossLull : 1)
+  }
+
+  /** The bestiary keeps its own clock and its own random stream, so it never reorders the rest of a run. */
+  private unleash() {
+    const stage = this.endless ? Math.min(3, this.depth) : this.stage
+    const time = this.elapsed
+    const late = Math.min(1, time / 360)
+    let heavy = 0,
+      living = 0,
+      crowned = false
+    for (const e of this.activeEnemies) {
+      if (!e.breed) continue
+      living++
+      if (SPECIES[e.breed].health > 90) heavy++
+      if (e.breed === 'king') crowned = true
+    }
+    if (living >= 10 + 26 * late) return false
+    let breed = nextBreed(time, stage, this.met, this.wild())
+    if (time >= this.nextKing && !crowned && !this.bossSpawned) {
+      breed = 'king'
+      this.nextKing = time + 120
+    } else if (breed && heavy >= 3 + 6 * late && SPECIES[breed].health > 90) breed = 'bones'
+    if (!breed) return false
+    const species = SPECIES[breed]
+    const pack = species.pack + (species.pack > 1 ? Math.floor(late * 2.4) : 0)
+    const bearing = this.wild() * TWO_PI
+    const first = !((this.met >> BREEDS.indexOf(breed)) & 1)
+    let arrived: Enemy | undefined
+    for (let i = 0; i < pack; i++) {
+      const spread = (i - (pack - 1) / 2) * 0.17
+      if (this.spawnEnemy(species.kind, 7.4 + (i % 2) * 0.9 + this.wild() * 0.8, bearing + spread, breed))
+        arrived = this.activeEnemies[this.activeEnemies.length - 1]
+    }
+    if (!arrived) return false
+    this.met |= 1 << BREEDS.indexOf(breed)
+    if (first || breed === 'king') {
+      const event = this.emit(
+        'warning',
+        arrived.x,
+        arrived.y,
+        1,
+        1,
+        0,
+        0,
+        'enemy',
+        'physical',
+        'core',
+        species.kind,
+        species.name,
+      )
+      if (event) event.breed = breed
+    }
+    // Heavier arrivals buy a longer pause.
+    const cost = Math.min(2.6, (species.health * pack) / 110)
+    this.nextBeast = time + (4.1 - 1.5 * late - 0.2 * stage) * (0.55 + 0.45 * cost) * (this.bossSpawned ? 1.5 : 1)
+    return true
   }
 
   private updateRift() {
@@ -2972,7 +3082,7 @@ export class CombatSim {
     }
   }
 
-  private spawnEnemy(kind: EnemyKind, distance: number, packAngle?: number) {
+  private spawnEnemy(kind: EnemyKind, distance: number, packAngle?: number, breed?: Breed) {
     const id = this.enemyFree.pop()
     if (id === undefined) return false
     const enemy = this.enemies[id]
@@ -2993,16 +3103,21 @@ export class CombatSim {
       y = Math.sin(bearing) * ring
     }
     const scale = this.perimeter ? 1 : Math.min(1, (this.arenaRadius - 1.2) / Math.max(0.01, radius))
-    const spec = ENEMIES[kind]
+    const species = breed && SPECIES[breed]
+    const spec = species ?? ENEMIES[kind]
     const pressure = this.endless ? endlessThreat(this.elapsed, ENDLESS_TOUGHENS) : 1 + (this.phase - 1) * 0.22
     enemy.active = true
     enemy.generation += 1
     enemy.x = x * scale
     enemy.y = y * scale
-    enemy.z = kind === 'wing' ? 1 : 0
+    enemy.z = kind === 'wing' && !breed ? 1 : 0
+    enemy.breed = breed
+    enemy.strike = undefined
+    enemy.strikeTime = enemy.strikeX = enemy.strikeY = enemy.strikeReach = 0
+    enemy.stagger = enemy.lostArm = enemy.lostLeg = 0
     enemy.wardUntil = enemy.wardLoad = 0
     enemy.crippled = 0
-    enemy.swarm = packAngle !== undefined && kind === 'grunt'
+    enemy.swarm = !breed && packAngle !== undefined && kind === 'grunt'
     enemy.radius = enemy.swarm ? 0.32 : spec.radius
     enemy.maxHealth = Math.round(
       spec.health *
@@ -3012,13 +3127,15 @@ export class CombatSim {
         (kind === 'boss' && this.route ? BALANCE.bossHealth : kind === 'boss' && this.endless ? DEPTH_WARDEN : 1),
     )
     if (enemy.swarm) enemy.maxHealth = Math.ceil(enemy.maxHealth * 0.32)
-    enemy.shrike = kind === 'wing' && this.profileRun && (this.route || this.endless) && this.tick >= this.nextDive
+    enemy.shrike =
+      !breed && kind === 'wing' && this.profileRun && (this.route || this.endless) && this.tick >= this.nextDive
     enemy.grazed = false
     if (enemy.shrike) {
       this.nextDive = this.tick + 60 * (20 - 2 * this.stage)
       enemy.maxHealth = Math.round(enemy.maxHealth * 1.55)
     }
     enemy.hunter =
+      !breed &&
       kind === 'ram' &&
       this.profileRun &&
       (this.route || this.endless) &&
@@ -3081,6 +3198,10 @@ export class CombatSim {
       enemy.y += enemy.knockY * STEP
       enemy.knockX *= 0.9
       enemy.knockY *= 0.9
+      if (enemy.breed) {
+        this.stalk(enemy, SPECIES[enemy.breed])
+        continue
+      }
       if (enemy.kind === 'seer') {
         enemy.z = 0.6 + Math.sin(this.elapsed * 3 + enemy.id) * 0.2
         const a = Math.atan2(enemy.y - player.y, enemy.x - player.x)
@@ -3280,6 +3401,228 @@ export class CombatSim {
         spec.move * (enemy.swarm ? 1.32 : 1) * slow * limp * (1 + (this.phase - 1) * 0.1 + (this.stage - 1) * 0.07)
       enemy.x += directionX * speed * STEP
       enemy.y += directionY * speed * STEP
+    }
+  }
+
+  /** The bestiary: close in, commit to one readable blow with a locked aim, then recover. */
+  private stalk(e: Enemy, species: (typeof SPECIES)[Breed]) {
+    const p = this.player
+    const leaping = e.strike !== undefined && species.strikes[e.strike]?.shape === 'leap'
+    if (!leaping && (e.z > 0 || e.liftSpeed > 0)) {
+      e.z = Math.max(0, e.z + e.liftSpeed * STEP)
+      e.liftSpeed = e.z === 0 ? 0 : e.liftSpeed - 17 * STEP
+      if (e.z > 0.1) {
+        e.strike = undefined
+        e.telegraph = 0
+        return
+      }
+    }
+    if (e.stagger) {
+      e.stagger = Math.max(0, e.stagger - STEP)
+      return
+    }
+    const dx = p.x - e.x,
+      dy = p.y - e.y,
+      distance = Math.max(0.001, Math.hypot(dx, dy)),
+      ux = dx / distance,
+      uy = dy / distance
+    if (e.strike !== undefined) {
+      this.strikeStep(e, species, species.strikes[e.strike] ?? species.strikes[0], ux, uy, distance)
+      return
+    }
+    const chilled = e.statusTime > 0 && e.statusElement === 'ice' ? 0.52 : 1
+    if (e.attackTimer === 0) {
+      let pick = -1
+      for (let i = 0; i < species.strikes.length; i++) {
+        const s = species.strikes[i]
+        if (e.lostLeg && s.shape === 'leap') continue
+        if (e.lostArm && s.shape === 'disc') continue
+        // Leaps are for closing a gap, never for point-blank range.
+        if (distance > s.range + p.radius || (s.shape === 'leap' && distance < s.range * 0.45)) continue
+        if (pick < 0 || this.wild() < 0.5) pick = i
+      }
+      if (pick >= 0) {
+        const s = species.strikes[pick]
+        e.strike = pick
+        e.strikeTime = 0
+        e.strikeX = ux
+        e.strikeY = uy
+        e.strikeReach = s.reach
+        e.telegraph = s.windup
+        e.grazed = false
+        return
+      }
+    }
+    // Hunters come in on a curve and circle while they wait for an opening.
+    const stop = Math.max(e.radius + p.radius + 0.1, STANDOFF[e.breed!] * 0.72)
+    const nimble = species.run && !e.lostLeg ? 1 : 0
+    const side = e.id % 2 ? 1 : -1
+    let curve =
+      nimble * side * 0.42 * Math.sin(this.elapsed * 0.9 + e.id) * Math.min(1, Math.max(0, distance - 2.4) / 3)
+    let pace = 1
+    if (distance <= stop) {
+      if (!nimble || e.attackTimer < 0.2) return
+      curve = side * 1.7
+      pace = 0.34
+    } else if (species.kind === 'seer' && distance < 6 && distance > 4) {
+      curve = side * 1.5
+      pace = 0.7
+    }
+    const speed =
+      species.move * chilled * pace * (e.lostLeg ? 0.4 : 1) * (1 + (this.phase - 1) * 0.08 + (this.stage - 1) * 0.06)
+    const c = Math.cos(curve),
+      n = Math.sin(curve)
+    let vx = ux * c - uy * n,
+      vy = ux * n + uy * c
+    // Large bodies keep an arm's length from each other instead of melting together.
+    for (const other of this.activeEnemies) {
+      if (other === e || !other.breed) continue
+      const ox = e.x - other.x,
+        oy = e.y - other.y,
+        room = (e.radius + other.radius) * 1.15,
+        d2 = ox * ox + oy * oy
+      if (d2 > room * room || d2 < 0.0001) continue
+      const d = Math.sqrt(d2),
+        push = 1.4 * (1 - d / room)
+      vx += (ox / d) * push
+      vy += (oy / d) * push
+    }
+    e.x += vx * speed * STEP
+    e.y += vy * speed * STEP
+  }
+
+  private strikeStep(e: Enemy, species: (typeof SPECIES)[Breed], s: Strike, ux: number, uy: number, distance: number) {
+    const p = this.player
+    const before = e.strikeTime ?? 0,
+      time = before + STEP
+    e.strikeTime = time
+    const leap = s.shape === 'leap'
+    const lock = s.windup - (leap ? FLIGHT + 0.14 : Math.min(LOCK, s.windup * 0.5))
+    if (time < lock) {
+      e.strikeX = ux
+      e.strikeY = uy
+      if (leap) e.strikeReach = Math.min(s.reach, distance + 0.9)
+    }
+    const ax = e.strikeX ?? 1,
+      ay = e.strikeY ?? 0
+    e.telegraph = Math.max(0, s.windup - time)
+    if (leap && time > s.windup - FLIGHT && time <= s.windup + STEP) {
+      const u = Math.min(1, (time - s.windup + FLIGHT) / FLIGHT)
+      const step = ((e.strikeReach ?? s.reach) * STEP) / FLIGHT
+      e.x += ax * step
+      e.y += ay * step
+      e.z = Math.sin(u * Math.PI) * (e.breed === 'mothman' ? 1.25 : 0.62)
+      if (!e.grazed && Math.hypot(p.x - e.x, p.y - e.y) <= e.radius + p.radius + 0.16) {
+        e.grazed = true
+        this.maul(e, species, s, ax, ay)
+        if (e.strike === undefined) return
+      }
+    }
+    if (before < s.windup && time >= s.windup) {
+      e.telegraph = 0
+      if (leap) e.z = e.liftSpeed = 0
+      const event = this.emit(
+        'attack',
+        e.x,
+        e.y,
+        1,
+        s.shape === 'disc' ? s.width : 1,
+        ax,
+        ay,
+        'enemy',
+        'physical',
+        'core',
+        e.kind,
+        s.clip,
+      )
+      if (event) {
+        event.breed = e.breed
+        event.strike = s.shape
+        event.strikeReach = s.reach
+      }
+      if (s.shape === 'volley') this.castVolley(e, s, ax, ay)
+      else if (!leap && strikes(s, p.x - e.x, p.y - e.y, ax, ay, p.radius)) this.maul(e, species, s, ux, uy)
+      if (e.strike === undefined) return
+    }
+    if (time >= s.windup + s.recovery) {
+      e.strike = undefined
+      e.attackTimer = s.rest * (0.8 + 0.4 * this.wild())
+    }
+  }
+
+  /** The blow lands: parry, block or pain. */
+  private maul(e: Enemy, species: (typeof SPECIES)[Breed], s: Strike, x: number, y: number) {
+    const defended = this.facing(-x, -y)
+    if (defended && this.parryTimer > 0 && this.player.invulnerable <= 0) {
+      this.parry(s.damage)
+      e.strike = undefined
+      e.telegraph = 0
+      if (e.z > 0) e.z = 0.05
+      e.stagger = e.breed === 'king' || e.breed === 'wendigo' ? 0.6 : 0.95
+      e.attackTimer = 0.9
+      e.knockX = -x * 9
+      e.knockY = -y * 9
+      this.hit(e, 15 * this.damageScale, this.currentWeapon, 'physical', -x, -y, 'core', 'counter')
+      return
+    }
+    this.hurt(
+      s.damage * (1 + 0.15 * (this.stage - 1)) * (e.lostArm ? 0.7 : 1) * BALANCE.beasts,
+      defended,
+      species.name,
+      x,
+      y,
+    )
+  }
+
+  private castVolley(e: Enemy, s: Strike, x: number, y: number) {
+    const shots = 5
+    const bearing = Math.atan2(y, x)
+    for (let i = 0; i < shots; i++) {
+      const lane = i - (shots - 1) / 2
+      const px = Math.cos(bearing + lane * s.width),
+        py = Math.sin(bearing + lane * s.width)
+      this.spawnProjectile(
+        e.x + px * e.radius,
+        e.y + py * e.radius,
+        1.1,
+        px,
+        py,
+        5.6 - Math.abs(lane) * 0.4,
+        s.damage * BALANCE.shots,
+        false,
+        'enemy',
+        'electric',
+        0.16,
+        3.2,
+        1,
+      )
+    }
+  }
+
+  /**
+   * A heavy blow on a worn-down creature takes the limb it lands on, and the creature
+   * fights on without it. Light, automatic and area damage never does.
+   */
+  private maim(e: Enemy, weapon: WeaponId | 'enemy', source: string, zone: HitZone, lever: number, impact: number) {
+    if (zone !== 'arm' && zone !== 'leg') return
+    if (weapon === 'enemy' || source === 'level' || source === 'pet' || source === 'counter') return
+    if (zone === 'arm' ? e.lostArm : e.lostLeg) return
+    const heavy =
+      weapon === 'katana' || weapon === 'shotgun' || weapon === 'rifle' || weapon === 'rocket' || weapon === 'sun'
+    if (e.health > e.maxHealth * 0.55 || impact < e.maxHealth * (heavy ? 0.09 : 0.2)) return
+    const side = lever < 0 ? -1 : 1
+    if (zone === 'arm') e.lostArm = side
+    else e.lostLeg = side
+    e.strike = undefined
+    e.telegraph = 0
+    e.stagger = zone === 'leg' ? 0.8 : 0.55
+    const event = this.emit('sever', e.x, e.y, e.z + (zone === 'arm' ? 1.2 : 0.5), side, 0, 0, weapon)
+    if (event) {
+      event.message = zone
+      event.enemyKind = e.kind
+      event.breed = e.breed
+      event.targetId = e.id
+      event.targetGeneration = e.generation
     }
   }
 
@@ -3493,6 +3836,7 @@ export class CombatSim {
     if (enemy.kind === 'brute' && weapon !== 'katana' && this.ammo !== 'armor') impact *= 0.78
     // A ranged shot that grazes a flyer tears through a wing instead of the body.
     const wingShot =
+      !enemy.breed &&
       enemy.kind === 'wing' &&
       !enemy.crippled &&
       zone === 'arm' &&
@@ -3586,6 +3930,7 @@ export class CombatSim {
       if (crit) event.message = crit
       event.eccentricity = eccentricity
       event.hunter = enemy.hunter
+      event.breed = enemy.breed
       event.targetId = enemy.id
       event.targetGeneration = enemy.generation
       event.powerId = contact?.powerId
@@ -3612,6 +3957,17 @@ export class CombatSim {
       if (enemy.torn || enemy.limping) enemy.returnPounce = false
     }
     if (wingShot && enemy.health > 0) this.cripple(enemy, contact, dx, dy)
+    if (enemy.breed && enemy.health > 0) {
+      if (!contact?.powerId) this.maim(enemy, weapon, source, zone, eccentricity, impact)
+      // A blow worth a third of its life breaks the attack it was winding up.
+      if (enemy.strike !== undefined && enemy.telegraph > 0 && impact > enemy.maxHealth * 0.34) {
+        enemy.strike = undefined
+        enemy.telegraph = 0
+        enemy.stagger = 0.42
+        enemy.attackTimer = Math.max(enemy.attackTimer, 0.5)
+      }
+      if (enemy.breed === 'king' && !enemy.secondPhase && enemy.health < enemy.maxHealth * 0.5) this.callTheDead(enemy)
+    }
     if (enemy.health <= 0)
       this.kill(enemy, weapon, element, dx, dy, zone, contact?.powerId, source, eccentricity, impact)
   }
@@ -3640,6 +3996,15 @@ export class CombatSim {
       event.targetId = enemy.id
       event.targetGeneration = enemy.generation
     }
+  }
+
+  /** At half health the king tears its court out of the ground. */
+  private callTheDead(king: Enemy) {
+    king.secondPhase = true
+    this.emit('rupture', king.x, king.y, 0.16, 2.6, 0, 0, 'enemy', 'fire')
+    const bearing = Math.atan2(king.y - this.player.y, king.x - this.player.x)
+    const distance = Math.max(3.4, Math.hypot(king.x - this.player.x, king.y - this.player.y))
+    for (let i = 0; i < 5; i++) this.spawnEnemy('grunt', distance + (i % 2) * 0.8, bearing + (i - 2) * 0.34, 'bones')
   }
 
   private releaseEnemy(enemy: Enemy) {
@@ -3682,7 +4047,10 @@ export class CombatSim {
       )
     this.releaseEnemy(enemy)
     const spec = ENEMIES[enemy.kind]
-    this.addScore(enemy.kind === 'boss' ? 1250 : enemy.kind === 'brute' ? 115 : 52, 'kill')
+    this.addScore(
+      enemy.breed === 'king' ? 600 : enemy.kind === 'boss' ? 1250 : enemy.kind === 'brute' ? 115 : 52,
+      'kill',
+    )
     const event = this.emit(
       'kill',
       enemy.x,
@@ -3706,6 +4074,7 @@ export class CombatSim {
       event.source = source
       event.eccentricity = eccentricity
       event.hunter = enemy.hunter
+      event.breed = enemy.breed
       event.targetId = enemy.id
       event.targetGeneration = enemy.generation
       event.powerId = powerId
@@ -3724,9 +4093,13 @@ export class CombatSim {
         ? this.stage === 3 || (this.endless && this.depth >= 2)
           ? 5
           : 4
-        : enemy.hunter
+        : enemy.hunter || enemy.breed === 'king'
           ? 4
-          : Math.min(3, RUNE_GRADE[enemy.kind] + (this.scatter() < LUCKY_RUNE + 0.004 * this.luck ? 1 : 0))
+          : Math.min(
+              3,
+              (enemy.breed ? SPECIES[enemy.breed].grade : RUNE_GRADE[enemy.kind]) +
+                (this.scatter() < LUCKY_RUNE + 0.004 * this.luck ? 1 : 0),
+            )
     this.spawnPickup(
       enemy.x,
       enemy.y,
@@ -3840,6 +4213,7 @@ export class CombatSim {
         d = Math.max(0.001, Math.hypot(dx, dy))
       if (d > radius) continue
       e.telegraph = 0
+      if (e.breed) e.strike = undefined
       e.knockX = (dx / d) * 15
       e.knockY = (dy / d) * 15
       this.hit(e, damage, this.currentWeapon, 'physical', dx / d, dy / d, 'core', 'level')

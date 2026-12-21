@@ -1,0 +1,1905 @@
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { SPECIES, type Breed, type Species } from './bestiary.ts'
+import type { CombatEvent, Enemy } from './combat.ts'
+import {
+  creatureDepth,
+  creatureMaterial,
+  FIELD,
+  HEADER,
+  PALETTE_ROWS,
+  PALETTE_WIDTH,
+  type SharedUniforms,
+  uploadRows,
+} from './creatureShader.ts'
+import { LIMB, planDemise, stream, type Demise } from './demise.ts'
+import { mediaFile } from './media.ts'
+import { blend, layer, MAX_JOINTS, MotionLibrary, Pose, Skeleton, spin, swing, type ClipName } from './motion.ts'
+import { Ragdoll, WHOLE } from './ragdoll.ts'
+import { MothWings } from './mothWings.ts'
+
+/** What a wound throws around it. The scene decides how that looks. */
+export interface CreatureEffects {
+  spray(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    size: number,
+    inside: Species['inside'],
+  ): void
+  stain(x: number, z: number, size: number, inside: Species['inside']): void
+  smoke(x: number, y: number, z: number, size: number): void
+  spark(x: number, y: number, z: number, vx: number, vy: number, vz: number, kind: 'arc' | 'ember' | 'ice'): void
+  thud(x: number, z: number, force: number): void
+}
+
+interface Segment {
+  c: number[]
+  /** Long axis, half length and thickness, for tumbling along the ground. */
+  a: number[]
+  h: number
+  w: number
+  b: number
+  l: number
+}
+
+const { clamp, damp, smoothstep, lerp } = THREE.MathUtils
+const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+const PARTS = coarse ? 40 : 76
+const SHATTERS = coarse ? 8 : 16
+const MAX_SEGMENTS = 60
+const BODIES = 256
+const ROW = (HEADER + MAX_JOINTS * 3) * 4
+/** The joint chain behind each limb. Quarters of a limb's length fall on its joints. */
+const CHAIN: readonly (readonly number[])[] = [
+  [0, 1, 2, 3, 4],
+  [4, 5],
+  [7, 8, 9, 10],
+  [12, 13, 14, 15],
+  [16, 17, 18, 19],
+  [20, 21, 22, 23],
+]
+/** Thickness of the cut face, as a share of body height. */
+const GIRTH = [0.092, 0.044, 0.034, 0.034, 0.05, 0.05]
+const bit = (...nodes: number[]) => nodes.reduce((mask, n) => mask | (1 << n), 0)
+/** Particles that leave with a limb, and particles the body loses, per quarter of its length. */
+const AWAY: readonly (readonly [number, number][])[] = [
+  [],
+  [
+    [bit(2, 3), bit(3)],
+    [bit(2, 3), bit(3)],
+    [bit(2, 3), bit(3)],
+    [bit(2, 3), bit(3)],
+  ],
+  [
+    [bit(4, 5, 6), bit(5, 6)],
+    [bit(5, 6), bit(6)],
+    [bit(5, 6), 0],
+    [bit(5, 6), 0],
+  ],
+  [
+    [bit(7, 8, 9), bit(8, 9)],
+    [bit(8, 9), bit(9)],
+    [bit(8, 9), 0],
+    [bit(8, 9), 0],
+  ],
+  [
+    [bit(10, 11, 12, 16), bit(11, 12, 16)],
+    [bit(11, 12, 16), bit(12, 16)],
+    [bit(11, 12, 16), bit(16)],
+    [bit(11, 12, 16), bit(16)],
+  ],
+  [
+    [bit(13, 14, 15, 17), bit(14, 15, 17)],
+    [bit(14, 15, 17), bit(15, 17)],
+    [bit(14, 15, 17), bit(17)],
+    [bit(14, 15, 17), bit(17)],
+  ],
+]
+const UPPER = bit(1, 2, 3, 4, 5, 6, 7, 8, 9)
+const LOWER = bit(0, 1, 10, 11, 12, 13, 14, 15, 16, 17)
+
+const up = new THREE.Vector3(0, 1, 0)
+const qa = new THREE.Quaternion(),
+  qb = new THREE.Quaternion(),
+  qr = new THREE.Quaternion(),
+  ql = new THREE.Quaternion()
+const va = new THREE.Vector3(),
+  vb = new THREE.Vector3()
+const f3 = new Float32Array(3)
+const poseA = new Pose(),
+  poseB = new Pose(),
+  poseC = new Pose(),
+  poseD = new Pose()
+const localTurns = new Float32Array(MAX_JOINTS * 4),
+  localPoints = new Float32Array(MAX_JOINTS * 3)
+const worldTurns = new Float32Array(MAX_JOINTS * 4),
+  worldPoints = new Float32Array(MAX_JOINTS * 3)
+
+const fract = (v: number) => v - Math.floor(v)
+
+/** Move a solved pose from the creature's own space to the world. */
+function place(count: number, x: number, y: number, z: number, turn: THREE.Quaternion, size: number) {
+  const { x: rx, y: ry, z: rz, w: rw } = turn
+  for (let j = 0; j < count; j++) {
+    const o = j * 4,
+      p = j * 3
+    const ax = localTurns[o],
+      ay = localTurns[o + 1],
+      az = localTurns[o + 2],
+      aw = localTurns[o + 3]
+    worldTurns[o] = rw * ax + rx * aw + ry * az - rz * ay
+    worldTurns[o + 1] = rw * ay - rx * az + ry * aw + rz * ax
+    worldTurns[o + 2] = rw * az + rx * ay - ry * ax + rz * aw
+    worldTurns[o + 3] = rw * aw - rx * ax - ry * ay - rz * az
+    const px = localPoints[p] * size,
+      py = localPoints[p + 1] * size,
+      pz = localPoints[p + 2] * size
+    const tx = 2 * (ry * pz - rz * py),
+      ty = 2 * (rz * px - rx * pz),
+      tz = 2 * (rx * py - ry * px)
+    worldPoints[p] = px + rw * tx + ry * tz - rz * ty + x
+    worldPoints[p + 1] = py + rw * ty + rz * tx - rx * tz + y
+    worldPoints[p + 2] = pz + rw * tz + rx * ty - ry * tx + z
+  }
+}
+
+/** Write the skin matrix `T(p) R S T(-rest)` as three rows. */
+function matrix(
+  out: Float32Array,
+  o: number,
+  q: Float32Array,
+  i: number,
+  px: number,
+  py: number,
+  pz: number,
+  size: number,
+  rx: number,
+  ry: number,
+  rz: number,
+  squash = 1,
+) {
+  const x = q[i],
+    y = q[i + 1],
+    z = q[i + 2],
+    w = q[i + 3]
+  const x2 = x + x,
+    y2 = y + y,
+    z2 = z + z
+  const xx = x * x2,
+    xy = x * y2,
+    xz = x * z2,
+    yy = y * y2,
+    yz = y * z2,
+    zz = z * z2,
+    wx = w * x2,
+    wy = w * y2,
+    wz = w * z2
+  const a = (1 - yy - zz) * size,
+    b = (xy - wz) * size,
+    c = (xz + wy) * size
+  const s = size * squash
+  const d = (xy + wz) * s,
+    e = (1 - xx - zz) * s,
+    f = (yz - wx) * s
+  const g = (xz - wy) * size,
+    h = (yz + wx) * size,
+    k = (1 - xx - yy) * size
+  out[o] = a
+  out[o + 1] = b
+  out[o + 2] = c
+  out[o + 3] = px - a * rx - b * ry - c * rz
+  out[o + 4] = d
+  out[o + 5] = e
+  out[o + 6] = f
+  out[o + 7] = py * squash - d * rx - e * ry - f * rz
+  out[o + 8] = g
+  out[o + 9] = h
+  out[o + 10] = k
+  out[o + 11] = pz - g * rx - h * ry - k * rz
+}
+
+function joints(rig: Rig, turns: Float32Array, points: Float32Array, size: number, out: Float32Array, squash = 1) {
+  const { rest } = rig.skeleton
+  for (let j = 0; j < rig.count; j++) {
+    const p = j * 3
+    matrix(
+      out,
+      (HEADER + p) * 4,
+      turns,
+      j * 4,
+      points[p],
+      points[p + 1],
+      points[p + 2],
+      size,
+      rest[p],
+      rest[p + 1],
+      rest[p + 2],
+      squash,
+    )
+  }
+}
+
+/** One drawn mesh whose instances only carry the address of their pose. */
+class Batch {
+  readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshStandardMaterial>
+  count = 0
+  private readonly bases: THREE.InstancedBufferAttribute
+  constructor(
+    source: THREE.BufferGeometry,
+    material: THREE.MeshStandardMaterial,
+    depth: THREE.Material,
+    size: number,
+    name: string,
+  ) {
+    const geometry = new THREE.InstancedBufferGeometry()
+    geometry.index = source.index
+    for (const key in source.attributes) geometry.setAttribute(key, source.attributes[key])
+    this.bases = new THREE.InstancedBufferAttribute(new Float32Array(size), 1)
+    this.bases.setUsage(THREE.DynamicDrawUsage)
+    geometry.setAttribute('aBase', this.bases)
+    geometry.instanceCount = 0
+    this.mesh = new THREE.Mesh(geometry, material)
+    this.mesh.name = name
+    this.mesh.frustumCulled = false
+    this.mesh.castShadow = this.mesh.receiveShadow = true
+    this.mesh.customDepthMaterial = depth
+    this.mesh.visible = false
+  }
+  push(base: number) {
+    if (this.count < this.bases.count) this.bases.array[this.count++] = base
+  }
+  flush() {
+    const { mesh, bases, count } = this
+    mesh.visible = count > 0
+    mesh.geometry.instanceCount = count
+    if (!count) return
+    bases.clearUpdateRanges()
+    bases.addUpdateRange(0, count)
+    bases.needsUpdate = true
+  }
+  dispose() {
+    this.mesh.geometry.dispose()
+    this.mesh.material.dispose()
+    this.mesh.customDepthMaterial?.dispose()
+  }
+}
+
+/** Everything loaded for one breed. */
+class Rig {
+  readonly breed: Breed
+  readonly species: Species
+  readonly skeleton: Skeleton
+  readonly count: number
+  readonly tail: number
+  readonly segments: Segment[]
+  /** near whole, far whole, near open, far open */
+  readonly batches: Batch[]
+  /** Surface samples: position, normal, limb, joint, place along the limb. */
+  readonly skin: Float32Array
+  readonly textures: THREE.Texture[] = []
+
+  constructor(breed: Breed, scene: THREE.Group, library: MotionLibrary, shared: SharedUniforms) {
+    const data = scene.userData as { joints: number[][]; parents: number[]; fragments: Segment[]; tail: number }
+    this.breed = breed
+    this.species = SPECIES[breed]
+    this.skeleton = new Skeleton(data.joints, data.parents, library.rest, breed === 'mantid' ? 0.45 : 0)
+    this.count = data.joints.length
+    this.tail = data.tail
+    this.segments = data.fragments
+    const found: Record<string, THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>> = {}
+    scene.updateMatrixWorld(true)
+    scene.traverse((o) => {
+      if (o instanceof THREE.Mesh) found[o.name] = o
+    })
+    const near = unpack(found.near),
+      far = unpack(found.far)
+    const source = found.near.material
+    for (const t of [source.map, source.normalMap, source.roughnessMap])
+      if (t) {
+        t.anisotropy = coarse ? 2 : 6
+        this.textures.push(t)
+      }
+    const { glow } = this.species
+    const n = this.count
+    this.batches = [
+      new Batch(
+        near,
+        creatureMaterial(source, shared, n, glow, false, false),
+        creatureDepth(shared, n, false),
+        96,
+        breed + ' near',
+      ),
+      new Batch(
+        far,
+        creatureMaterial(source, shared, n, glow, false, true),
+        creatureDepth(shared, n, false),
+        200,
+        breed + ' far',
+      ),
+      new Batch(
+        near,
+        creatureMaterial(source, shared, n, glow, true, false),
+        creatureDepth(shared, n, true),
+        96,
+        breed + ' open',
+      ),
+      new Batch(
+        far,
+        creatureMaterial(source, shared, n, glow, true, true),
+        creatureDepth(shared, n, true),
+        200,
+        breed + ' open far',
+      ),
+    ]
+    source.dispose()
+    this.skin = this.sample(near)
+  }
+
+  /** Scatter reference points over the skin so a hit can find where it landed. */
+  private sample(g: THREE.BufferGeometry) {
+    const p = g.getAttribute('position'),
+      n = g.getAttribute('normal'),
+      part = g.getAttribute('aPart'),
+      joint = g.getAttribute('aJoint')
+    const count = 420,
+      out = new Float32Array(count * 9)
+    for (let i = 0; i < count; i++) {
+      const v = Math.floor(fract(i * 0.61803399 + 0.37) * p.count)
+      out.set(
+        [
+          p.getX(v),
+          p.getY(v),
+          p.getZ(v),
+          n.getX(v),
+          n.getY(v),
+          n.getZ(v),
+          part.getX(v),
+          joint.getX(v),
+          part.getZ(v) / 65535,
+        ],
+        i * 9,
+      )
+    }
+    return out
+  }
+  dispose() {
+    for (const b of this.batches) b.dispose()
+    for (const t of this.textures) t.dispose()
+  }
+}
+
+/** Undo the file's quantisation and give the skin attributes names of their own. */
+function unpack(mesh: THREE.Mesh) {
+  const from = mesh.geometry,
+    out = new THREE.BufferGeometry()
+  const p = from.getAttribute('position'),
+    position = new Float32Array(p.count * 3)
+  for (let i = 0; i < p.count; i++)
+    va.fromBufferAttribute(p, i)
+      .applyMatrix4(mesh.matrixWorld)
+      .toArray(position, i * 3)
+  out.setIndex(from.index)
+  out.setAttribute('position', new THREE.BufferAttribute(position, 3))
+  out.setAttribute('normal', from.getAttribute('normal'))
+  out.setAttribute('uv', from.getAttribute('uv'))
+  out.setAttribute('aJoint', from.getAttribute('skinIndex'))
+  out.setAttribute('aWeight', from.getAttribute('skinWeight'))
+  out.setAttribute('aPart', from.getAttribute('_part'))
+  return out
+}
+
+/** How one living creature moves between frames. */
+class Mover {
+  generation = -1
+  breed?: Breed
+  seen = 0
+  x = 0
+  y = 0
+  yaw = 0
+  phase = 0
+  pace = 0
+  run = 0
+  walk = 0
+  size = 1
+  seed = 0
+  clock = 0
+  mirror = false
+  /** Which way each strike is played; alternates between blows. */
+  strikeMirror = false
+  strikeClip: ClipName = 'claw'
+  strikeAt = 0
+  strikeWeight = 0
+  striking = false
+  hitClip: ClipName = 'hitGut'
+  hitAt = 9
+  hitLength = 0.5
+  hitWeight = 0
+  hitMirror = false
+  /** Springs in the creature's own frame: torso pitch and roll, head pitch and roll, tail, turn. */
+  readonly spring = new Float32Array(12)
+  flash = 0
+  frost = 0
+  shock = 0
+  venom = 0
+  char = 0
+  readonly wounds = new Float32Array(16)
+  nextWound = 0
+  readonly from = new Float32Array(6)
+  readonly to = new Float32Array(6)
+  crawl = 0
+  lostArm = 0
+  lostLeg = 0
+  open = false
+  bleed = 0
+  readonly tint = new Float32Array(3)
+  reset(enemy: Enemy, breed: Breed) {
+    this.generation = enemy.generation
+    this.breed = breed
+    const r = stream(enemy.id * 7919 + enemy.generation * 104729 + 11)
+    r()
+    this.x = enemy.x
+    this.y = enemy.y
+    this.seed = r() * 40
+    this.phase = r()
+    this.clock = r() * 10
+    this.mirror = r() < 0.5
+    this.strikeMirror = r() < 0.5
+    this.size = SPECIES[breed].height * (0.94 + r() * 0.13)
+    this.pace = this.run = this.walk = this.crawl = 0
+    this.striking = this.open = false
+    this.strikeWeight = this.hitWeight = this.flash = 0
+    this.frost = this.shock = this.venom = this.char = 0
+    this.hitAt = 9
+    this.lostArm = this.lostLeg = this.bleed = this.nextWound = 0
+    this.spring.fill(0)
+    this.wounds.fill(0)
+    this.from.fill(0)
+    this.to.fill(1)
+    const value = 0.86 + r() * 0.26,
+      warm = (r() - 0.5) * 0.12
+    this.tint[0] = value * (1 + warm)
+    this.tint[1] = value
+    this.tint[2] = value * (1 - warm)
+    this.yaw = NaN
+  }
+}
+
+/** A body, half a body or one limb after death. */
+class Part {
+  active = false
+  rig!: Rig
+  readonly ragdoll = new Ragdoll()
+  readonly row = new Float32Array(ROW)
+  readonly from = new Float32Array(6)
+  readonly to = new Float32Array(6)
+  readonly plane = new Float32Array(4)
+  side = 1
+  /** Cut faces per limb: joint, bind centre, bind direction, radius. Zero radius means closed. */
+  readonly caps = new Float32Array(6 * 8)
+  readonly wounds = new Float32Array(16)
+  readonly tint = new Float32Array(3)
+  size = 1
+  seed = 0
+  age = 0
+  life = 9
+  finish = 0
+  grit = 0.03
+  char = 0
+  charTo = 0
+  frost = 0
+  frostTo = 0
+  shock = 0
+  venom = 0
+  venomTo = 0
+  heat = 1
+  dissolve = 0
+  squash = 1
+  /** The scripted part of a death. Loose limbs have none. */
+  plan?: Demise
+  readonly pose = new Pose()
+  x = 0
+  y = 0
+  z = 0
+  yaw = 0
+  dx = 0
+  dz = 0
+  hitX = 0
+  hitY = 0
+  hitZ = 0
+  next = 0
+  released = false
+  sliced = false
+  burst = false
+  topple = 0
+  toppleSpeed = 0
+  shatter?: Shatter
+  bleeding = 0
+  bleedLimb = 0
+  landed = false
+  thudded = 0
+  wings = 0
+  dirty = true
+}
+
+/** Loose segments of one body. */
+class Shatter {
+  active = false
+  count = 0
+  left = 0
+  readonly cells = new Float32Array(MAX_SEGMENTS * 12)
+  readonly state = new Uint8Array(MAX_SEGMENTS)
+  readonly delay = new Float32Array(MAX_SEGMENTS)
+  readonly p = new Float32Array(MAX_SEGMENTS * 3)
+  readonly v = new Float32Array(MAX_SEGMENTS * 3)
+  readonly q = new Float32Array(MAX_SEGMENTS * 4)
+  readonly w = new Float32Array(MAX_SEGMENTS * 3)
+  readonly calm = new Float32Array(MAX_SEGMENTS)
+  clock = 0
+  force = 1
+  lift = 1
+}
+
+const FINISH = { torn: 0, clean: 1, seared: 2, ice: 3 }
+const INSIDE = { blood: 0, ichor: 1, bone: 2 }
+
+export class Creatures {
+  readonly root = new THREE.Group()
+  effects?: CreatureEffects
+  /** 0 hides gore: bodies still fall, nothing is severed and no blood flies. */
+  gore = 1
+  /** Lets the renderer build shaders and upload textures before a breed is first seen. */
+  warm?: (body: THREE.Object3D, textures: readonly THREE.Texture[]) => Promise<unknown>
+  /** Distance from the hero at which the light mesh takes over. */
+  detail = coarse ? 7 : 15
+  private readonly data = new Float32Array(PALETTE_WIDTH * PALETTE_ROWS * 4)
+  private readonly texture = new THREE.DataTexture(
+    this.data,
+    PALETTE_WIDTH,
+    PALETTE_ROWS,
+    THREE.RGBAFormat,
+    THREE.FloatType,
+  )
+  private readonly shared: SharedUniforms = { palette: { value: this.texture }, clock: { value: 0 } }
+  private readonly rigs = new Map<Breed, Rig>()
+  private readonly loading = new Set<Breed>()
+  private library?: MotionLibrary
+  private libraryRequest?: Promise<MotionLibrary>
+  private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  private readonly movers = Array.from({ length: BODIES }, () => new Mover())
+  private readonly parts = Array.from({ length: PARTS }, () => new Part())
+  private readonly shatters = Array.from({ length: SHATTERS }, () => new Shatter())
+  private readonly wings = new MothWings()
+  private nextPart = 0
+  private used = 0
+  private frame = 0
+  private disposed = false
+  private heroX = 0
+  private heroZ = 0
+
+  constructor() {
+    this.root.name = 'Bestiary'
+    this.root.add(this.wings.mesh)
+    this.texture.needsUpdate = true
+  }
+
+  /** Fetch a breed ahead of its first appearance. Safe to call every frame. */
+  prepare(breed: Breed) {
+    // Headless tests have no media to load.
+    if (this.loading.has(breed) || this.disposed || typeof window === 'undefined') return
+    this.loading.add(breed)
+    this.libraryRequest ??= fetch(mediaFile('bestiary.bin'))
+      .then((r) => r.arrayBuffer())
+      .then((data) => (this.library = new MotionLibrary(data)))
+    return Promise.all([this.libraryRequest, this.loader.loadAsync(mediaFile(breed + '.glb'))])
+      .then(async ([library, file]) => {
+        if (this.disposed) return
+        const rig = new Rig(breed, file.scene, library, this.shared)
+        const body = new THREE.Group()
+        body.name = breed
+        for (const batch of rig.batches) body.add(batch.mesh)
+        this.root.add(body)
+        await this.warm?.(body, rig.textures).catch(() => undefined)
+        if (this.disposed) rig.dispose()
+        else this.rigs.set(breed, rig)
+      })
+      .catch((error: unknown) => {
+        // The older body of the same kind stands in, and a later wave tries again.
+        console.warn('Creature unavailable:', breed, error)
+        this.libraryRequest = this.library ? this.libraryRequest : undefined
+        setTimeout(() => this.loading.delete(breed), 8000)
+      })
+  }
+  ready(breed: Breed) {
+    return this.rigs.has(breed)
+  }
+
+  /** Start a frame. Everything drawn afterwards claims its own run of the palette. */
+  begin(dt: number, heroX: number, heroZ: number) {
+    this.used = 0
+    this.frame++
+    this.heroX = heroX
+    this.heroZ = heroZ
+    this.shared.clock.value = (this.shared.clock.value + dt) % 600
+    for (const rig of this.rigs.values()) for (const batch of rig.batches) batch.count = 0
+    this.wings.begin()
+  }
+
+  private claim(texels: number) {
+    if (this.used + texels > PALETTE_WIDTH * PALETTE_ROWS) return -1
+    const at = this.used
+    this.used += texels
+    return at
+  }
+
+  /** Draw a living creature. Returns false while its body is still loading. */
+  live(enemy: Enemy, heading: number, dt: number, visible = true) {
+    const breed = enemy.breed
+    if (!breed) return false
+    const rig = this.rigs.get(breed)
+    if (!rig || !this.library) {
+      this.prepare(breed)
+      return false
+    }
+    const m = this.movers[enemy.id % BODIES]
+    if (m.generation !== enemy.generation || m.breed !== breed) m.reset(enemy, breed)
+    this.advance(m, rig, enemy, heading, dt)
+    if (!visible) return true
+    this.compose(m, rig, enemy)
+    const base = this.claim(HEADER + rig.count * 3)
+    if (base < 0) return true
+    const far = Math.hypot(enemy.x - this.heroX, enemy.y - this.heroZ) > this.detail
+    this.header(base * 4, rig, m.from, m.to, m.wounds, m.tint, enemy.telegraph > 0 ? 2.1 : 1)
+    const d = this.data,
+      o = base * 4
+    d[o + FIELD.edge * 4 + 1] = 0.035
+    d[o + FIELD.edge * 4 + 2] = m.char * 0.42
+    d[o + FIELD.body * 4 + 3] = 0.9 * m.char
+    d[o + FIELD.edge * 4 + 3] = m.seed
+    d[o + FIELD.state * 4] = m.flash
+    d[o + FIELD.state * 4 + 1] = m.frost * 0.62
+    d[o + FIELD.state * 4 + 2] = m.shock
+    d[o + FIELD.state * 4 + 3] = m.venom * 0.75
+    joints(rig, worldTurns, worldPoints, m.size, this.scratch)
+    d.set(this.scratch.subarray(HEADER * 4, (HEADER + rig.count * 3) * 4), o + HEADER * 4)
+    rig.batches[(m.open ? 2 : 0) + (far ? 1 : 0)].push(base)
+    if (breed === 'mothman')
+      this.wings.live(
+        worldTurns,
+        worldPoints,
+        rig.skeleton.rest,
+        m.size,
+        m.clock,
+        enemy.z > 0.2 ? 1 : 0.3,
+        m.striking ? 1 : 0,
+        m.flash,
+      )
+    return true
+  }
+  private readonly scratch = new Float32Array(ROW)
+
+  private header(
+    o: number,
+    rig: Rig,
+    from: Float32Array,
+    to: Float32Array,
+    wounds: Float32Array,
+    tint: Float32Array,
+    glow: number,
+  ) {
+    const d = this.data
+    d.fill(0, o, o + HEADER * 4)
+    for (let i = 0; i < 4; i++) {
+      d[o + i] = from[i]
+      d[o + 4 + i] = to[i]
+    }
+    d[o + 8] = from[4]
+    d[o + 9] = from[5]
+    d[o + 10] = to[4]
+    d[o + 11] = to[5]
+    d.set(tint, o + FIELD.tone * 4)
+    d[o + FIELD.tone * 4 + 3] = glow
+    d[o + FIELD.body * 4 + 1] = INSIDE[rig.species.inside]
+    d[o + FIELD.body * 4 + 2] = 1
+    d.set(wounds, o + FIELD.wounds * 4)
+  }
+
+  /** Integrate gait, blows and flinches for one creature. */
+  private advance(m: Mover, rig: Rig, enemy: Enemy, heading: number, dt: number) {
+    const { species } = rig
+    m.seen = this.frame
+    m.clock += dt
+    if (dt > 0) {
+      const dx = enemy.x - m.x,
+        dy = enemy.y - m.y
+      const speed = Math.min(12, Math.hypot(dx, dy) / dt)
+      const ahead = dx * Math.sin(heading) + dy * Math.cos(heading) >= -0.001 ? 1 : -0.7
+      m.pace = damp(m.pace, speed, 11, dt)
+      const relative = m.pace / m.size
+      const clips = this.library!.clips
+      m.run = species.run ? damp(m.run, smoothstep(relative, 1.15, 1.75), 7, dt) : 0
+      m.walk = damp(m.walk, smoothstep(relative, 0.04, 0.32), 9, dt)
+      const crawling = enemy.lostLeg ? 1 : 0
+      m.crawl = damp(m.crawl, crawling, 7, dt)
+      const stride = lerp(
+        lerp(clips[species.walk].stride, species.run ? clips[species.run].stride : 1, m.run),
+        clips.crawl.stride,
+        m.crawl,
+      )
+      m.phase = fract(m.phase + (m.pace * dt * ahead) / (stride * m.size) + 1)
+    }
+    m.x = enemy.x
+    m.y = enemy.y
+    // Turn like a body with weight, not like a sprite.
+    const target = heading - Math.PI / 2
+    if (Number.isNaN(m.yaw)) m.yaw = target
+    let delta = target - m.yaw
+    delta = Math.atan2(Math.sin(delta), Math.cos(delta))
+    const rate = clamp(delta * (enemy.strike === undefined ? 9 : 14), -7, 7)
+    m.yaw += Math.abs(delta) < 0.002 ? delta : rate * Math.min(dt, 0.05)
+
+    const s = m.spring
+    // Lean into turns, then settle.
+    this.pull(s, 0, 0, 120, 13, dt)
+    this.pull(s, 2, clamp(rate * 0.035 * m.walk, -0.2, 0.2), 90, 12, dt)
+    this.pull(s, 4, 0, 170, 12, dt)
+    this.pull(s, 6, 0, 150, 11, dt)
+    this.pull(s, 8, clamp(-rate * 0.11, -0.6, 0.6) + Math.sin(m.clock * 2.1 + m.seed) * 0.2, 42, 5, dt)
+    this.pull(s, 10, m.walk * 0.24 + Math.sin(m.clock * 1.3) * 0.07, 40, 6, dt)
+
+    if (enemy.strike !== undefined) {
+      const strike = species.strikes[enemy.strike] ?? species.strikes[0]
+      if (!m.striking) {
+        m.striking = true
+        m.strikeClip = strike.clip
+        // A creature that lost an arm strikes with the other one.
+        m.strikeMirror = m.lostArm ? m.lostArm > 0 : !m.strikeMirror
+      }
+      const contact = this.library!.clips[strike.clip].contact
+      const t = enemy.strikeTime ?? 0
+      const u = t / strike.windup
+      // Rear back early, hold where the player can read it, then strike.
+      m.strikeAt =
+        u < 1
+          ? contact *
+            (u < 0.34
+              ? 0.6 * smoothstep(u, 0, 0.34)
+              : u < 0.8
+                ? 0.6 + 0.08 * ((u - 0.34) / 0.46)
+                : 0.68 + 0.32 * ((u - 0.8) / 0.2) ** 1.6)
+          : contact + (t - strike.windup)
+      const left = strike.windup + strike.recovery - t
+      m.strikeWeight = damp(m.strikeWeight, smoothstep(left, 0, 0.24), 16, dt)
+    } else {
+      m.striking = false
+      m.strikeWeight = damp(m.strikeWeight, 0, 11, dt)
+    }
+    m.hitAt += dt
+    m.flash = Math.max(0, m.flash - dt * 7.5)
+    const ill = enemy.statusTime > 0 ? enemy.statusElement : undefined
+    m.frost = damp(m.frost, ill === 'ice' ? 1 : 0, 6, dt)
+    m.shock = damp(m.shock, ill === 'electric' ? 1 : 0, 9, dt)
+    m.venom = damp(m.venom, ill === 'poison' ? 1 : 0, 3, dt)
+    m.char = damp(m.char, ill === 'fire' ? 1 : 0, 2.4, dt)
+
+    if (enemy.lostArm && !m.lostArm) {
+      m.lostArm = enemy.lostArm
+      this.dismember(m, rig, enemy, enemy.lostArm > 0 ? LIMB.armR : LIMB.armL, 0.2 + 0.24 * fract(m.seed))
+    }
+    if (enemy.lostLeg && !m.lostLeg) {
+      m.lostLeg = enemy.lostLeg
+      this.dismember(m, rig, enemy, enemy.lostLeg > 0 ? LIMB.legR : LIMB.legL, 0.24 + 0.16 * fract(m.seed * 3))
+    }
+    if (m.bleed > 0 && dt > 0) {
+      m.bleed -= dt
+      if (this.gore > 0 && fract(m.clock * 9) < dt * 9) {
+        const limb = m.lostLeg ? (m.lostLeg > 0 ? 5 : 4) : m.lostArm > 0 ? 3 : 2
+        const j = CHAIN[limb][1] * 3
+        this.effects?.spray(
+          worldPoints[j] || m.x,
+          m.size * 0.5,
+          worldPoints[j + 2] || m.y,
+          Math.random() - 0.5,
+          0.6,
+          Math.random() - 0.5,
+          0.05,
+          species.inside,
+        )
+        this.effects?.stain(m.x, m.y, 0.16, species.inside)
+      }
+    }
+  }
+
+  private pull(s: Float32Array, i: number, rest: number, stiff: number, drag: number, dt: number) {
+    const step = Math.min(dt, 0.034)
+    s[i + 1] += ((rest - s[i]) * stiff - s[i + 1] * drag) * step
+    s[i] = clamp(s[i] + s[i + 1] * step, -1.1, 1.1)
+  }
+
+  /** Build the pose of a living creature in `poseA`, then place it in the world. */
+  private compose(m: Mover, rig: Rig, enemy: Enemy) {
+    const library = this.library!,
+      { species, skeleton } = rig,
+      { clips } = library
+    const pose = library.sample(species.walk, m.phase * clips[species.walk].seconds, poseA, m.mirror)
+    if (m.run > 0.01 && species.run)
+      blend(pose, library.sample(species.run, m.phase * clips[species.run].seconds, poseB, m.mirror), m.run)
+    if (m.walk < 0.99) {
+      // Standing still is a held breath, never a frozen frame.
+      const idle = library.sample('howl', 0.05 + 0.06 * Math.sin(m.clock * 0.9 + m.seed), poseB, m.mirror)
+      swing(idle, 1, 15, 0, 0, 1, 0.03 * Math.sin(m.clock * 1.9 + m.seed))
+      blend(pose, idle, 1 - m.walk)
+    }
+    if (m.crawl > 0.01)
+      blend(pose, library.sample('crawl', m.phase * clips.crawl.seconds, poseB, m.lostLeg < 0), m.crawl)
+    const breath = Math.sin(m.clock * (1.7 + 0.5 * fract(m.seed)) + m.seed)
+    if (species.hunch) {
+      const lean = -species.hunch * (0.8 + 0.4 * fract(m.seed * 7)) * (1 - m.crawl)
+      swing(pose, 1, 15, 0, 0, 1, lean * 0.5)
+      swing(pose, 3, 15, 0, 0, 1, lean * 0.5)
+      swing(pose, 4, 5, 0, 0, 1, -lean * 0.95)
+    }
+    swing(pose, 3, 15, 0, 0, 1, breath * 0.022)
+    if (m.strikeWeight > 0.01) {
+      const take = library.sample(m.strikeClip, m.strikeAt, poseB, m.strikeMirror)
+      // The simulation carries a leap across the ground; the clip only shapes it.
+      if (m.strikeClip === 'pounce') take.x *= 0.12
+      if (m.strikeClip === 'cast') this.summon(take, m)
+      // Legs keep walking under a light swipe; heavy blows take the whole body.
+      const whole =
+        m.strikeClip === 'claw' || m.strikeClip === 'slash' || m.strikeClip === 'cast' ? 1 - 0.55 * m.walk : 1
+      const w = m.strikeWeight * (1 - m.crawl * 0.6)
+      blend(pose, take, w * whole, 0, 1)
+      blend(pose, take, w, 1, 16)
+      blend(pose, take, w * whole, 16)
+    }
+    if (m.hitAt < m.hitLength && m.hitWeight > 0) {
+      const u = m.hitAt / m.hitLength
+      const w = m.hitWeight * smoothstep(u, 0, 0.08) * (1 - smoothstep(u, 0.45, 1))
+      layer(
+        pose,
+        library.sample(m.hitClip, m.hitAt * 1.15, poseB, m.hitMirror),
+        library.sample(m.hitClip, 0, poseC, m.hitMirror),
+        w,
+      )
+    }
+    const s = m.spring
+    swing(pose, 1, 15, 0, 0, 1, s[0] * 0.5)
+    swing(pose, 3, 15, 0, 0, 1, s[0] * 0.5)
+    swing(pose, 1, 15, 1, 0, 0, s[2] * 0.6)
+    swing(pose, 3, 15, 1, 0, 0, s[2] * 0.4)
+    swing(pose, 4, 5, 0, 0, 1, s[4])
+    swing(pose, 4, 5, 1, 0, 0, s[6])
+    if (m.shock > 0.05) this.convulse(pose, m.clock, m.shock * 0.5)
+    if (rig.tail > 0) {
+      const o = rig.tail * 4,
+        host = skeleton.parent[rig.tail] * 4
+      for (let k = 0; k < 4; k++) pose.q[o + k] = pose.q[host + k]
+      const cloth = rig.breed === 'bones'
+      swing(pose, rig.tail, rig.tail, 0, 1, 0, s[8] * (cloth ? 0.25 : 1))
+      swing(pose, rig.tail, rig.tail, 0, 0, 1, cloth ? -Math.abs(s[10]) * 1.1 - m.run * 0.5 : s[10])
+    }
+    skeleton.solve(pose, localTurns, localPoints)
+    // Flyers hang from the air and tip forward into a dive.
+    const air = clamp(enemy.z / 0.7, 0, 1)
+    ql.setFromAxisAngle(va.set(0, 0, 1), -0.34 * air * m.walk - (m.striking ? 0.34 * air : 0))
+    qr.setFromAxisAngle(up, m.yaw).multiply(ql)
+    place(
+      rig.count,
+      enemy.x,
+      Math.max(0, enemy.z) + (air ? Math.sin(m.clock * 2.6) * 0.08 * air : 0),
+      enemy.y,
+      qr,
+      m.size,
+    )
+  }
+
+  /** Both arms rise slowly, then snap towards the target. */
+  private summon(pose: Pose, m: Mover) {
+    const contact = this.library!.clips.cast.contact
+    const rise = smoothstep(m.strikeAt, 0, contact * 0.62),
+      throwing = smoothstep(m.strikeAt, contact * 0.8, contact)
+    const settle = 1 - smoothstep(m.strikeAt, contact + 0.15, contact + 0.6)
+    const raise = (0.9 * rise + 0.75 * throwing) * settle
+    swing(pose, 7, 10, 1, 0, 0, 0.42 * rise * settle * (1 - throwing * 0.7))
+    swing(pose, 12, 15, 1, 0, 0, -0.42 * rise * settle * (1 - throwing * 0.7))
+    swing(pose, 7, 10, 0, 0, 1, raise)
+    swing(pose, 12, 15, 0, 0, 1, raise)
+    swing(pose, 1, 15, 0, 0, 1, (0.16 * rise - 0.34 * throwing) * settle)
+    swing(pose, 4, 5, 0, 0, 1, (0.2 * rise - 0.1 * throwing) * settle)
+  }
+
+  /** Electric current: every muscle fires at once. */
+  private convulse(pose: Pose, t: number, weight: number) {
+    for (let j = 1; j < 24; j++) {
+      const a = Math.sin(t * 71 + j * 12.9) * Math.sin(t * 43 + j * 4.7)
+      swing(pose, j, j, Math.sin(j * 2.1), Math.cos(j * 3.3), Math.sin(j * 5.1), a * 0.3 * weight)
+    }
+    swing(pose, 3, 5, 0, 0, 1, 0.34 * weight)
+  }
+
+  /** Where on the body a blow landed: writes the sample's index and returns it. */
+  private locate(rig: Rig, event: CombatEvent, yaw: number, size: number, seed: number) {
+    // Shot direction in the creature's own frame.
+    const c = Math.cos(yaw),
+      s = Math.sin(yaw)
+    const dx = event.dx * c - event.dy * s,
+      dz = event.dx * s + event.dy * c
+    const side = Math.sign(event.eccentricity ?? 0)
+    const { skin } = rig
+    let best = 0,
+      score = -1e9
+    for (let i = 0; i < skin.length; i += 9) {
+      const limb = skin[i + 6]
+      let v = -(skin[i + 3] * dx + skin[i + 5] * dz) * 1.2 + fract(i * 0.317 + seed) * 0.9
+      if (event.zone === 'head') v += limb === 1 ? 3 : 0
+      else if (event.zone === 'arm')
+        v += limb === (side < 0 ? 2 : 3) ? 3 - skin[i + 8] : limb === 2 || limb === 3 ? 1 : 0
+      else if (event.zone === 'leg') v += limb === (side < 0 ? 4 : 5) ? 3 - skin[i + 8] : limb >= 4 ? 1 : 0
+      else v += limb === 0 ? 2.4 + skin[i + 8] * 0.8 : 0
+      v -= Math.abs(skin[i + 1] - clamp((event.z - 0.05) / size, 0.1, 0.95)) * 0.8
+      if (v > score) {
+        score = v
+        best = i
+      }
+    }
+    return best
+  }
+
+  /** React to a hit that did not kill. */
+  hit(event: CombatEvent) {
+    const m = event.targetId === undefined ? undefined : this.movers[event.targetId % BODIES]
+    if (!m?.breed || m.generation !== event.targetGeneration) return false
+    const rig = this.rigs.get(m.breed)
+    if (!rig) return false
+    const force = this.force(event)
+    const seed = m.clock * 7.3
+    const at = this.locate(rig, event, m.yaw, m.size, seed)
+    this.wound(m.wounds, m.nextWound++ % 4, rig, at, event)
+    m.flash = Math.min(1, m.flash + 0.35 + force * 0.4)
+    // Clips carry the big reactions, springs carry the direction of every blow.
+    if (m.hitAt > 0.13 || force > m.hitWeight) {
+      const heavy = force > 0.75
+      m.hitClip = event.zone === 'head' ? 'hitHead' : heavy ? 'stagger' : event.zone === 'arm' ? 'hitSide' : 'hitGut'
+      m.hitMirror = (event.eccentricity ?? 0) < 0 !== fract(seed) > 0.82
+      m.hitAt = 0
+      m.hitLength = heavy ? 0.72 : 0.44
+      m.hitWeight = clamp(0.45 + force * 0.55, 0, 1) * (rig.species.height > 2.6 ? 0.6 : 1)
+    }
+    const c = Math.cos(m.yaw),
+      s = Math.sin(m.yaw)
+    const along = event.dx * c - event.dy * s,
+      across = event.dx * s + event.dy * c
+    const kick = force * (event.zone === 'head' ? 5 : 7.5)
+    m.spring[1] -= along * kick
+    m.spring[3] += across * kick
+    const snap = event.zone === 'head' ? 15 : 5
+    m.spring[5] -= along * force * snap
+    m.spring[7] += across * force * snap
+    m.spring[9] += across * force * 4
+    this.splash(rig, at, m, event, force)
+    return true
+  }
+
+  private force(event: CombatEvent) {
+    if (event.powerId) return 0.8
+    switch (event.weapon) {
+      case 'rocket':
+        return 1.2
+      case 'shotgun':
+        return 0.8
+      case 'rifle':
+        return 0.85
+      case 'katana':
+        return 0.8
+      case 'prism':
+      case 'sun':
+        return 0.62
+      case 'machineGun':
+        return 0.42
+      case 'smg':
+        return 0.26
+      default:
+        return 0.46
+    }
+  }
+
+  private wound(out: Float32Array, slot: number, rig: Rig, at: number, event: CombatEvent) {
+    const { skin } = rig,
+      o = slot * 4
+    out[o] = skin[at]
+    out[o + 1] = skin[at + 1]
+    out[o + 2] = skin[at + 2]
+    const w = event.weapon
+    out[o + 3] =
+      w === 'katana' && !event.powerId
+        ? -(0.07 + 0.03 * fract(at * 0.37))
+        : w === 'shotgun' || w === 'rocket' || event.powerId
+          ? 0.044
+          : w === 'rifle' || w === 'prism'
+            ? 0.03
+            : w === 'smg'
+              ? 0.017
+              : 0.023
+  }
+
+  /** Throw matter from the point of a hit, in the direction the shot leaves. */
+  private splash(rig: Rig, at: number, m: Mover, event: CombatEvent, force: number) {
+    if (!this.effects || this.gore <= 0) return
+    const { skin } = rig
+    const c = Math.cos(m.yaw),
+      s = Math.sin(m.yaw)
+    const x = m.x + (skin[at] * c + skin[at + 2] * s) * m.size,
+      z = m.y + (-skin[at] * s + skin[at + 2] * c) * m.size
+    const y = m.crawl > 0.5 ? 0.3 : skin[at + 1] * m.size
+    const { inside } = rig.species
+    const n = Math.max(2, Math.round((2 + force * 5) * this.gore))
+    for (let i = 0; i < n; i++) {
+      // Most of it leaves with the round; a little spits back towards the shooter.
+      const back = i % 4 === 3 ? -0.45 : 1
+      const speed = (2 + Math.random() * 5) * (0.6 + force * 0.7) * back
+      this.effects.spray(
+        x + event.dx * 0.12 * back,
+        y,
+        z + event.dy * 0.12 * back,
+        event.dx * speed + (Math.random() - 0.5) * 2.2,
+        0.5 + Math.random() * 2.4 * (0.5 + force),
+        event.dy * speed + (Math.random() - 0.5) * 2.2,
+        0.045 + Math.random() * 0.06 * (0.6 + force * 0.6),
+        inside,
+      )
+    }
+  }
+
+  /** Take a limb off a creature that keeps fighting. */
+  private dismember(m: Mover, rig: Rig, enemy: Enemy, limb: number, at: number) {
+    if (this.gore <= 0) return
+    this.compose(m, rig, enemy)
+    const part = this.claimPart(rig)
+    this.dress(part, m)
+    part.ragdoll.start(
+      rig.skeleton,
+      worldTurns,
+      worldPoints,
+      m.size,
+      AWAY[limb][Math.min(3, Math.floor(at * 4))][0],
+      0,
+      0,
+      0,
+      rig.species.bulk,
+    )
+    part.from.fill(2)
+    part.to.fill(-1)
+    part.from[limb] = at
+    part.to[limb] = 1
+    this.capOff(part, limb, at, -1)
+    part.life = 7
+    part.bleeding = 0.7
+    part.bleedLimb = limb
+    const a = Math.random() * Math.PI * 2
+    part.ragdoll.pushAll(Math.cos(a) * 2.4, 2.6 + Math.random() * 1.6, Math.sin(a) * 2.4)
+    this.twirl(part, 9)
+    m.to[limb] = Math.min(m.to[limb], at)
+    m.open = true
+    m.bleed = 3.4
+    this.gush(part, limb, 12)
+  }
+
+  private dress(part: Part, m: Mover) {
+    part.size = m.size
+    part.seed = m.seed
+    part.tint.set(m.tint)
+    part.wounds.set(m.wounds)
+    part.from.set(m.from)
+    part.to.set(m.to)
+    part.frost = part.frostTo = m.frost * 0.6
+    part.char = part.charTo = m.char * 0.5
+    part.venom = part.venomTo = m.venom * 0.75
+  }
+
+  private claimPart(rig: Rig) {
+    let part = this.parts[this.nextPart]
+    for (let i = 0; i < PARTS && part.active; i++) {
+      this.nextPart = (this.nextPart + 1) % PARTS
+      part = this.parts[this.nextPart]
+    }
+    if (part.active) {
+      // All busy: give up the one closest to vanishing anyway.
+      for (const p of this.parts) if (p.life - p.age < part.life - part.age) part = p
+    }
+    this.nextPart = (this.nextPart + 1) % PARTS
+    if (part.shatter) part.shatter.active = false
+    part.active = true
+    part.rig = rig
+    part.shatter = undefined
+    part.plan = undefined
+    part.plane.fill(0)
+    part.caps.fill(0)
+    part.side = 1
+    part.age = part.dissolve = part.next = part.bleeding = part.wings = 0
+    part.life = coarse ? 7 : 10
+    part.finish = 0
+    part.grit = 0.03
+    part.char = part.charTo = part.frost = part.frostTo = part.shock = part.venom = part.venomTo = 0
+    part.heat = part.squash = 1
+    part.topple = part.toppleSpeed = 0
+    part.released = part.sliced = part.burst = part.landed = false
+    part.thudded = 0
+    part.dirty = true
+    return part
+  }
+
+  /** Remember an open end so its face can be drawn. `toward` is 1 for a stump, -1 for the loose piece. */
+  private capOff(part: Part, limb: number, at: number, toward: number) {
+    const chain = CHAIN[limb]
+    const quarter = Math.min(chain.length - 1, Math.floor(at * 4)),
+      f = at * 4 - quarter
+    const j = chain[quarter],
+      k = chain[Math.min(chain.length - 1, quarter + 1)]
+    const { rest } = part.rig.skeleton
+    let ax = rest[k * 3] - rest[j * 3],
+      ay = rest[k * 3 + 1] - rest[j * 3 + 1],
+      az = rest[k * 3 + 2] - rest[j * 3 + 2]
+    if (j === k) ay = 0.1
+    const o = limb * 8,
+      c = part.caps
+    c[o] = j
+    c[o + 1] = rest[j * 3] + ax * f
+    c[o + 2] = rest[j * 3 + 1] + ay * f
+    c[o + 3] = rest[j * 3 + 2] + az * f
+    const l = toward / (Math.hypot(ax, ay, az) || 1)
+    c[o + 4] = ax * l
+    c[o + 5] = ay * l
+    c[o + 6] = az * l
+    c[o + 7] = GIRTH[limb] * part.rig.species.bulk * (at > 0.45 && limb > 1 ? 0.7 : 1)
+  }
+
+  /** Begin a death. Returns false when this creature has no body here. */
+  fell(event: CombatEvent, distance: number) {
+    const breed = event.breed
+    const rig = breed && this.rigs.get(breed)
+    if (!rig || !this.library) return false
+    const id = (event.targetId ?? 0) % BODIES
+    const m = this.movers[id]
+    if (m.generation !== event.targetGeneration || m.breed !== breed) {
+      m.reset({ id, generation: event.targetGeneration ?? 0, x: event.x, y: event.y } as Enemy, breed)
+      m.yaw = Math.atan2(-event.dx, -event.dy) - Math.PI / 2
+    }
+    const at = this.locate(rig, event, m.yaw, m.size, m.clock)
+    this.wound(m.wounds, m.nextWound++ % 4, rig, at, event)
+    this.compose(m, rig, {
+      x: m.x,
+      y: m.y,
+      z: Math.max(0, event.z - rig.species.height * 0.5 - 0.3) * (rig.species.kind === 'wing' ? 1 : 0),
+    } as Enemy)
+    const seed = Math.floor(m.seed * 1e5) + event.targetGeneration! * 31
+    const plan = planDemise(event, rig.species, seed, distance)
+    if (this.gore <= 0) {
+      plan.cuts = []
+      plan.slice = undefined
+      plan.burst = 0
+      plan.brittle = false
+    }
+    // Limbs that are already gone cannot come off twice.
+    plan.cuts = plan.cuts.filter((c) => m.to[c.limb] > c.at + 0.02).sort((a, b) => a.delay - b.delay)
+    const part = this.claimPart(rig)
+    this.dress(part, m)
+    part.plan = plan
+    part.pose.copy(poseA)
+    part.x = m.x
+    part.z = m.y
+    part.y = 0
+    part.yaw = m.yaw
+    const l = Math.hypot(event.dx, event.dy) || 1
+    part.dx = event.dx / l
+    part.dz = event.dy / l
+    part.hitX = rig.skin[at]
+    part.hitY = rig.skin[at + 1]
+    part.hitZ = rig.skin[at + 2]
+    part.finish = FINISH[plan.finish]
+    part.grit =
+      plan.finish === 'clean' ? 0.004 : plan.finish === 'ice' ? 0.022 : plan.finish === 'seared' ? 0.014 : 0.04
+    part.charTo = Math.max(part.charTo, plan.char)
+    part.frostTo = Math.max(part.frostTo, plan.frost)
+    part.venomTo = Math.max(part.venomTo, plan.venom)
+    part.shock = plan.shock
+    part.wings = breed === 'mothman' ? 1 : 0
+    part.ragdoll.start(rig.skeleton, worldTurns, worldPoints, m.size, WHOLE, 0, 0, 0, rig.species.bulk)
+    part.ragdoll.friction = plan.slide
+    if (m.lostArm) part.ragdoll.keep(part.ragdoll.mask & ~AWAY[m.lostArm > 0 ? 3 : 2][0][1])
+    if (m.lostLeg) part.ragdoll.keep(part.ragdoll.mask & ~AWAY[m.lostLeg > 0 ? 5 : 4][1][1])
+    // The first jolt always follows the shot.
+    const jolt = 0.6 + this.force(event)
+    const node =
+      event.zone === 'head'
+        ? 3
+        : event.zone === 'arm'
+          ? (event.eccentricity ?? 1) < 0
+            ? 5
+            : 8
+          : event.zone === 'leg'
+            ? (event.eccentricity ?? 1) < 0
+              ? 11
+              : 14
+            : 1
+    part.ragdoll.push(node, part.dx * jolt * 2.6, 0.5, part.dz * jolt * 2.6, 0.3)
+    m.generation = -1
+    this.splash(rig, at, m, event, 1.1)
+    if (plan.char > 0.4) for (let i = 0; i < 3; i++) this.effects?.smoke(m.x, m.size * (0.3 + 0.25 * i), m.y, 0.5)
+    return true
+  }
+
+  /** Advance bodies and write every row. */
+  finish(dt: number) {
+    const step = Math.min(dt, 0.05)
+    for (const part of this.parts) {
+      if (!part.active) continue
+      if (step > 0) this.decay(part, step)
+      if (part.active) this.draw(part)
+    }
+    for (const rig of this.rigs.values()) for (const batch of rig.batches) batch.flush()
+    this.wings.flush()
+    if (this.used) {
+      this.texture.clearUpdateRanges()
+      for (const [start, count] of uploadRows(this.used)) this.texture.addUpdateRange(start, count)
+      this.texture.needsUpdate = true
+    }
+  }
+
+  private decay(part: Part, dt: number) {
+    const { ragdoll, plan, rig } = part
+    part.age += dt
+    const t = part.age
+    part.char = damp(part.char, part.charTo, 5, dt)
+    part.frost = damp(part.frost, part.frostTo, 14, dt)
+    part.venom = damp(part.venom, part.venomTo, 4, dt)
+    part.heat = Math.max(0.04, part.heat - dt * 0.55)
+    if (part.shock > 0) {
+      part.shock = Math.max(0, part.shock - dt)
+      if (Math.random() < dt * 22) {
+        const n = Math.floor(Math.random() * 18) * 3
+        this.effects?.spark(
+          ragdoll.p[n],
+          ragdoll.p[n + 1],
+          ragdoll.p[n + 2],
+          (Math.random() - 0.5) * 4,
+          Math.random() * 3,
+          (Math.random() - 0.5) * 4,
+          'arc',
+        )
+      }
+    }
+    if (part.char > 0.3 && t < 3.4 && Math.random() < dt * 9 * part.char) {
+      const n = Math.floor(Math.random() * 3) * 3
+      this.effects?.smoke(ragdoll.p[n], ragdoll.p[n + 1] + 0.1, ragdoll.p[n + 2], 0.34)
+      this.effects?.spark(
+        ragdoll.p[n],
+        ragdoll.p[n + 1],
+        ragdoll.p[n + 2],
+        (Math.random() - 0.5) * 0.8,
+        1.4 + Math.random(),
+        (Math.random() - 0.5) * 0.8,
+        'ember',
+      )
+    }
+    if (plan) {
+      while (part.next < plan.cuts.length && plan.cuts[part.next].delay <= t) {
+        const c = plan.cuts[part.next++]
+        this.sever(part, c.limb, c.at, plan)
+      }
+      if (plan.slice && !part.sliced && t >= plan.slice.delay) {
+        part.sliced = true
+        this.halve(part, plan)
+      }
+      const scripted = plan.stand + plan.hold
+      if (!part.released && t >= plan.stand + plan.hold * 0.5) this.release(part, plan)
+      if (plan.burst && !part.burst && t >= plan.burstDelay) this.crack(part, plan.burst, plan)
+      if (plan.implode && t < 0.5) this.gather(part, plan.implode * 0.13)
+      if (plan.crush) part.squash = 1 - 0.72 * plan.crush * smoothstep(t, 0.02, 0.13)
+      if (t < scripted + 0.26 && !plan.crush) {
+        this.act(part, plan, t)
+        const grip =
+          t < plan.stand
+            ? 0.62
+            : t < scripted
+              ? lerp(0.5, 0.16, (t - plan.stand) / Math.max(0.01, plan.hold))
+              : 0.16 * (1 - (t - scripted) / 0.26)
+        ragdoll.asleep = false
+        if (grip > 0.004)
+          ragdoll.step(dt, () => ragdoll.follow(worldPoints, worldTurns, plan.frost > 0.7 ? 0.96 : grip, part.size))
+        else ragdoll.step(dt)
+        part.dirty = true
+      } else if (ragdoll.step(dt)) part.dirty = true
+      if (plan.brittle && !part.burst && ragdoll.landed)
+        this.crack(part, plan.frost ? 1 : 0.45 + 0.5 * fract(part.seed * 5), plan)
+    } else if (ragdoll.step(dt)) part.dirty = true
+
+    if (ragdoll.landed && !part.landed) {
+      part.landed = true
+      const o = ragdoll.has(0) ? 0 : ragdoll.has(1) ? 3 : 0
+      const force = clamp(ragdoll.speed / 5, 0.2, 1.4) * rig.species.bulk
+      if (ragdoll.has(0) || ragdoll.has(1)) this.effects?.thud(ragdoll.p[o], ragdoll.p[o + 2], force)
+      if (this.gore > 0 && !part.frostTo)
+        this.effects?.stain(
+          ragdoll.p[o],
+          ragdoll.p[o + 2],
+          (ragdoll.has(0) ? 0.7 : 0.34) * part.size * 0.5,
+          rig.species.inside,
+        )
+    }
+    if (part.bleeding > 0) {
+      part.bleeding -= dt
+      if (Math.random() < dt * 34 * this.gore) this.gush(part, part.bleedLimb, 1)
+    }
+    if (part.shatter) this.tumble(part, part.shatter, dt)
+    const fade = part.frostTo > 0.5 ? 2.2 : 1.7
+    if (t > part.life - fade) part.dissolve = (t - part.life + fade) / fade
+    if (t >= part.life) {
+      part.active = false
+      if (part.shatter) part.shatter.active = false
+      part.shatter = undefined
+    }
+  }
+
+  /** The performed part of a death: a clip, tremors or a rigid topple. */
+  private act(part: Part, plan: Demise, t: number) {
+    const library = this.library!
+    const pose = poseA.copy(part.pose)
+    const { skeleton } = part.rig
+    const played = t - plan.stand
+    if (plan.clip && played > 0) {
+      const clip = plan.clip
+      const speed = clip === 'stagger' ? 1.1 : 1.25
+      blend(pose, library.sample(clip, 0.1 + played * speed, poseB, plan.mirror), smoothstep(played, 0, 0.16))
+    } else if (plan.frost < 0.5 && plan.stand) {
+      // Upright but no longer alive: the knees start to give and the head drops.
+      const give = smoothstep(t, 0, plan.stand + 0.05)
+      swing(pose, 3, 15, 0, 0, 1, -0.24 * give)
+      swing(pose, 4, 5, 0, 0, 1, -0.42 * give)
+      pose.low -= 0.025 * give
+    }
+    if (plan.rattle) {
+      const s = Math.sin(t * 74 + part.seed),
+        c = Math.sin(t * 57 + part.seed * 3)
+      const w = plan.rattle * (1 - smoothstep(t, 0.3, 0.9))
+      swing(pose, 1, 15, 0, 0, 1, (0.1 + s * 0.17) * w)
+      swing(pose, 3, 15, 0, 1, 0, c * 0.3 * w)
+      swing(pose, 4, 5, 1, 0, 0, s * 0.4 * w)
+      swing(pose, 7, 10, 0, 0, 1, c * 0.5 * w)
+      swing(pose, 12, 15, 0, 0, 1, s * 0.5 * w)
+    }
+    if (part.shock > 0) this.convulse(pose, t, Math.min(1, part.shock * 2.4))
+    skeleton.solve(pose, localTurns, localPoints)
+    const slide = plan.frost > 0.5 ? 0 : plan.forward * 0.16 * smoothstep(t, 0, 0.5)
+    qr.setFromAxisAngle(up, part.yaw)
+    if (plan.frost > 0.7 && !plan.burst && t > plan.stand * 0.5) {
+      // A statue tips over its feet as one piece.
+      part.toppleSpeed += (0.8 + Math.sin(part.topple) * 9) * 0.016
+      part.topple = Math.min(1.5, part.topple + part.toppleSpeed * 0.016)
+      qr.premultiply(qb.setFromAxisAngle(va.set(part.dz, 0, -part.dx), part.topple))
+      if (part.topple > 1.36) part.ragdoll.landed = true
+    }
+    place(part.rig.count, part.x + part.dx * slide, part.y, part.z + part.dz * slide, qr, part.size)
+  }
+
+  private release(part: Part, plan: Demise) {
+    part.released = true
+    const { ragdoll } = part
+    const back = ragdoll.p
+    ragdoll.pushAll(part.dx * plan.forward, plan.up, part.dz * plan.forward)
+    // Tumble rolls over the line of the shot; spin turns about the vertical.
+    if (plan.spin || plan.tumble)
+      ragdoll.twist(back[0], back[1] + 0.1, back[2], part.dz * plan.tumble, plan.spin, -part.dx * plan.tumble)
+  }
+
+  /** Pull every particle towards the middle, for a collapsing rift. */
+  private gather(part: Part, strength: number) {
+    const { ragdoll } = part,
+      { p } = ragdoll
+    const x = part.x,
+      y = part.size * 0.55,
+      z = part.z
+    for (let n = 0; n < 18; n++) {
+      p[n * 3] += (x - p[n * 3]) * strength
+      p[n * 3 + 1] += (y - p[n * 3 + 1]) * strength
+      p[n * 3 + 2] += (z - p[n * 3 + 2]) * strength
+    }
+    ragdoll.asleep = false
+  }
+
+  private twirl(part: Part, rate: number) {
+    const { ragdoll } = part
+    let x = 0,
+      y = 0,
+      z = 0,
+      n = 0
+    for (let i = 0; i < 18; i++)
+      if (ragdoll.has(i)) {
+        x += ragdoll.p[i * 3]
+        y += ragdoll.p[i * 3 + 1]
+        z += ragdoll.p[i * 3 + 2]
+        n++
+      }
+    ragdoll.twist(
+      x / n,
+      y / n,
+      z / n,
+      (Math.random() - 0.5) * 2 * rate,
+      (Math.random() - 0.5) * 2 * rate,
+      (Math.random() - 0.5) * 2 * rate,
+    )
+  }
+
+  /** Split one limb, or everything above a waist, from a body. */
+  private sever(part: Part, limb: number, at: number, plan: Demise) {
+    if (part.to[limb] <= at || part.from[limb] >= at) return
+    const piece = this.claimPart(part.rig)
+    if (piece === part) return
+    this.inherit(piece, part)
+    const { ragdoll } = part
+    if (limb === LIMB.torso) {
+      piece.ragdoll.split(ragdoll, ragdoll.mask & UPPER)
+      ragdoll.keep((ragdoll.mask & LOWER) | bit(1))
+      piece.from.set(part.from)
+      piece.to.set(part.to)
+      piece.from[0] = at
+      for (const l of [1, 2, 3]) this.hide(part, l)
+      for (const l of [4, 5]) this.hide(piece, l)
+      piece.wings = part.wings
+      part.wings = 0
+      for (let i = 8; i < 32; i++) piece.caps[i] = part.caps[i]
+    } else {
+      const [away, lost] = AWAY[limb][Math.min(3, Math.floor(at * 4))]
+      piece.ragdoll.split(ragdoll, away)
+      ragdoll.keep(ragdoll.mask & ~lost)
+      piece.from.fill(2)
+      piece.to.fill(-1)
+      piece.from[limb] = at
+      piece.to[limb] = part.to[limb]
+    }
+    part.to[limb] = at
+    this.capOff(part, limb, at, 1)
+    this.capOff(piece, limb, at, -1)
+    piece.bleedLimb = part.bleedLimb = limb
+    const dry = plan.finish === 'seared' || plan.finish === 'ice' || part.rig.species.inside === 'bone'
+    part.bleeding = dry ? 0 : 1.5
+    piece.bleeding = dry ? 0 : 0.8
+    piece.life = part.life + Math.random()
+    // Loose parts fly with the blow, scaled by how violent this death is.
+    const wild = clamp(0.5 + (plan.forward + plan.up) * 0.16, 0.5, 2.2)
+    const a = Math.random() * Math.PI * 2
+    const quiet = plan.finish === 'clean' ? 0.42 : 1
+    piece.ragdoll.pushAll(
+      part.dx * (1.2 + plan.forward * 0.45) * quiet + Math.cos(a) * wild * quiet,
+      (limb === LIMB.head ? 2.7 : 1.7) * wild * (limb === LIMB.torso ? 0.35 : 1) * (0.6 + quiet * 0.4) +
+        Math.random() * 0.8,
+      part.dz * (1.2 + plan.forward * 0.45) * quiet + Math.sin(a) * wild * quiet,
+    )
+    this.twirl(piece, (limb === LIMB.torso ? 2 : limb === LIMB.head ? 9 : 7) * wild * (0.4 + 0.6 * quiet))
+    part.dirty = piece.dirty = true
+    if (dry) this.chips(part, limb, plan.finish === 'ice' ? 'ice' : plan.finish === 'seared' ? 'ember' : undefined)
+    else this.gush(part, limb, plan.finish === 'clean' ? 16 : 22)
+  }
+
+  private inherit(piece: Part, part: Part) {
+    piece.size = part.size
+    piece.seed = part.seed
+    piece.tint.set(part.tint)
+    piece.wounds.set(part.wounds)
+    piece.finish = part.finish
+    piece.grit = part.grit
+    piece.char = part.char
+    piece.charTo = part.charTo
+    piece.frost = part.frost
+    piece.frostTo = part.frostTo
+    piece.venom = part.venom
+    piece.venomTo = part.venomTo
+    piece.plane.set(part.plane)
+    piece.side = part.side
+    piece.life = part.life
+    piece.heat = 1
+    piece.dx = part.dx
+    piece.dz = part.dz
+    piece.hitX = part.hitX
+    piece.hitY = part.hitY
+    piece.hitZ = part.hitZ
+  }
+  private hide(part: Part, limb: number) {
+    part.from[limb] = 2
+    part.to[limb] = -1
+    part.caps[limb * 8 + 7] = 0
+  }
+
+  /** Cut the whole body along a plane given in its standing pose. */
+  private halve(part: Part, plan: Demise) {
+    const slice = plan.slice!
+    const piece = this.claimPart(part.rig)
+    if (piece === part) return
+    const { rest } = part.rig.skeleton
+    const l = Math.hypot(slice.x, slice.y, slice.z)
+    const nx = slice.x / l,
+      ny = slice.y / l,
+      nz = slice.z / l
+    const d = nx * rest[9] + ny * slice.height
+    const reach = (j: number) => nx * rest[j * 3] + ny * rest[j * 3 + 1] + nz * rest[j * 3 + 2] - d
+    part.plane[0] = nx
+    part.plane[1] = ny
+    part.plane[2] = nz
+    part.plane[3] = d
+    this.inherit(piece, part)
+    piece.from.set(part.from)
+    piece.to.set(part.to)
+    piece.side = -1
+    piece.caps.set(part.caps)
+    // Limbs stay whole and go with the shoulder or hip they hang from.
+    let mine = 0,
+      other = 0
+    const nodes = [
+      [LIMB.armL, 7, bit(4, 5, 6)],
+      [LIMB.armR, 12, bit(7, 8, 9)],
+      [LIMB.legL, 16, bit(10, 11, 12, 16)],
+      [LIMB.legR, 20, bit(13, 14, 15, 17)],
+    ]
+    for (const [limb, joint, mask] of nodes) {
+      if (reach(joint) > 0) {
+        mine |= mask
+        this.hide(piece, limb)
+      } else {
+        other |= mask
+        this.hide(part, limb)
+      }
+    }
+    for (const [node, joint] of [
+      [0, 0],
+      [1, 3],
+      [2, 4],
+      [3, 5],
+    ]) {
+      const v = reach(joint)
+      if (v > -0.03) mine |= 1 << node
+      if (v < 0.03) other |= 1 << node
+    }
+    const complete = (mask: number) =>
+      (mask & 1 ? mask | bit(1, 10, 13) : mask) | (mask & bit(1, 2) ? bit(1, 2, 4, 7) : 0)
+    const { ragdoll } = part
+    const whole = ragdoll.mask
+    piece.ragdoll.split(ragdoll, complete(other))
+    ragdoll.keep(complete(mine) & (whole | bit(0, 1, 2, 4, 7, 10, 13)))
+    // Both faces of the cut, on the ribcage and on the skull.
+    for (const [target, sign] of [
+      [part, -1],
+      [piece, 1],
+    ] as const)
+      for (const limb of [0, 1]) {
+        const o = limb * 8,
+          c = target.caps
+        const j = limb ? 5 : 3
+        const off = reach(j)
+        c[o] = j
+        c[o + 1] = rest[j * 3] - nx * off
+        c[o + 2] = rest[j * 3 + 1] - ny * off
+        c[o + 3] = rest[j * 3 + 2] - nz * off
+        c[o + 4] = nx * sign
+        c[o + 5] = ny * sign
+        c[o + 6] = nz * sign
+        c[o + 7] = limb ? 0.07 : 0.15
+      }
+    // Part along the cut, in the direction it faces now.
+    const q = ragdoll.turns
+    spin(q, 12, nx, ny, nz, f3, 0)
+    const push = slice.part * 0.5
+    const lift = Math.max(0, f3[1]) * 0.3
+    ragdoll.pushAll(f3[0] * push, f3[1] * push * 0.4 + lift, f3[2] * push)
+    piece.ragdoll.pushAll(-f3[0] * push, -Math.abs(f3[1]) * push * 0.2, -f3[2] * push)
+    // The upper half slides down the face of the cut.
+    const tip = 1.3
+    ragdoll.twist(ragdoll.p[3], ragdoll.p[4] - 0.4, ragdoll.p[5], f3[2] * tip, 0, -f3[0] * tip)
+    piece.ragdoll.twist(ragdoll.p[3], ragdoll.p[4] - 0.4, ragdoll.p[5], -f3[2] * tip, 0, f3[0] * tip)
+    const dry = plan.finish === 'seared' || plan.finish === 'ice' || part.rig.species.inside === 'bone'
+    part.bleedLimb = piece.bleedLimb = 0
+    part.bleeding = piece.bleeding = dry ? 0 : 1.5
+    part.dirty = piece.dirty = true
+    if (dry) this.chips(part, 0, plan.finish === 'ice' ? 'ice' : plan.finish === 'seared' ? 'ember' : undefined)
+    else this.gush(part, 0, 34)
+  }
+
+  /** World position and direction of an open end, in `va` and `vb`. */
+  private opening(part: Part, limb: number) {
+    const o = limb * 8,
+      c = part.caps
+    if (!c[o + 7]) return false
+    const j = c[o],
+      { rest } = part.rig.skeleton,
+      { turns, points } = part.ragdoll
+    spin(turns, j * 4, c[o + 1] - rest[j * 3], c[o + 2] - rest[j * 3 + 1], c[o + 3] - rest[j * 3 + 2], f3, 0)
+    va.set(
+      points[j * 3] + f3[0] * part.size,
+      points[j * 3 + 1] + f3[1] * part.size,
+      points[j * 3 + 2] + f3[2] * part.size,
+    )
+    spin(turns, j * 4, c[o + 4], c[o + 5], c[o + 6], f3, 0)
+    vb.set(f3[0], f3[1], f3[2])
+    return true
+  }
+
+  private gush(part: Part, limb: number, amount: number) {
+    if (!this.effects || this.gore <= 0 || !this.opening(part, limb)) return
+    const { inside } = part.rig.species
+    const spread = GIRTH[limb] * part.size
+    for (let i = 0; i < amount * this.gore; i++) {
+      const speed = 1.4 + Math.random() * 3.6
+      this.effects.spray(
+        va.x + (Math.random() - 0.5) * spread,
+        va.y + (Math.random() - 0.5) * spread,
+        va.z + (Math.random() - 0.5) * spread,
+        vb.x * speed + (Math.random() - 0.5) * 1.8,
+        vb.y * speed + Math.random() * 1.8,
+        vb.z * speed + (Math.random() - 0.5) * 1.8,
+        0.05 + Math.random() * 0.075,
+        inside,
+      )
+    }
+    if (amount > 6) this.effects.stain(va.x, va.z, 0.5, inside)
+  }
+
+  private chips(part: Part, limb: number, kind?: 'ice' | 'ember') {
+    if (!this.effects || !this.opening(part, limb)) return
+    for (let i = 0; i < 12; i++) {
+      const x = (Math.random() - 0.5) * 5,
+        y = 1 + Math.random() * 3.4,
+        z = (Math.random() - 0.5) * 5
+      if (kind) this.effects.spark(va.x, va.y, va.z, x, y, z, kind)
+      else this.effects.spray(va.x, va.y, va.z, x, y, z, 0.04 + Math.random() * 0.05, 'bone')
+    }
+  }
+
+  /** Let segments go, starting where the blow landed. */
+  private crack(part: Part, share: number, plan: Demise) {
+    part.burst = true
+    if (this.gore <= 0) return
+    let set = this.shatters.find((s) => !s.active)
+    if (!set) {
+      // Reuse the oldest pile; its body fades out at once.
+      let oldest: Part | undefined
+      for (const p of this.parts) if (p.active && p.shatter && (!oldest || p.age > oldest.age)) oldest = p
+      if (!oldest?.shatter) return
+      set = oldest.shatter
+      oldest.shatter = undefined
+      oldest.active = false
+    }
+    const { segments } = part.rig
+    set.active = true
+    set.count = set.left = segments.length
+    set.clock = 0
+    set.cells.fill(0)
+    set.calm.fill(0)
+    const violence = plan.brittle && !plan.frost ? 0.5 : 1
+    set.force = clamp(0.5 + plan.forward * 0.16, 0.5, 1.6) * violence
+    set.lift = clamp(0.6 + plan.up * 0.35, 0.6, 2.4) * violence
+    // Order by distance from the wound with some disorder, then keep the nearest share.
+    const reach: number[] = []
+    for (let i = 0; i < segments.length; i++) {
+      const { c } = segments[i]
+      reach.push(
+        Math.hypot(c[0] - part.hitX, c[1] - part.hitY, c[2] - part.hitZ) + 0.16 * fract(part.seed * 13 + i * 0.618),
+      )
+    }
+    const limit =
+      share >= 1 ? Infinity : [...reach].sort((a, b) => a - b)[Math.max(0, Math.ceil(segments.length * share) - 1)]
+    for (let i = 0; i < segments.length; i++) {
+      const s = segments[i]
+      const gone = part.to[s.l] < part.from[s.l]
+      set.state[i] = gone || reach[i] > limit ? 0 : 1
+      set.delay[i] = reach[i] * (plan.brittle ? 0.1 : 0.16)
+    }
+    part.shatter = set
+    part.dirty = true
+    const { ragdoll } = part
+    const { effects } = this
+    if (effects) {
+      const { inside } = part.rig.species
+      const x = ragdoll.p[3],
+        y = ragdoll.p[4],
+        z = ragdoll.p[5]
+      for (let i = 0; i < 26 * share; i++) {
+        const a = Math.random() * Math.PI * 2,
+          v = 1 + Math.random() * 4.4 * set.force
+        if (plan.frost > 0.5)
+          effects.spark(x, y * Math.random() * 1.6, z, Math.cos(a) * v, 1 + Math.random() * 3, Math.sin(a) * v, 'ice')
+        else
+          effects.spray(
+            x,
+            y,
+            z,
+            Math.cos(a) * v + part.dx * 2,
+            1 + Math.random() * 3.6 * set.lift,
+            Math.sin(a) * v + part.dz * 2,
+            0.05 + Math.random() * 0.09,
+            inside,
+          )
+      }
+      if (plan.frost < 0.5 && share > 0.5) effects.stain(x, z, 1.2, inside)
+    }
+  }
+
+  /** Rigid segments with two ground contacts each, so bones roll and lie flat. */
+  private tumble(part: Part, set: Shatter, dt: number) {
+    const { segments, skeleton, count } = part.rig
+    const { rest } = skeleton
+    const { turns, points } = part.ragdoll
+    const { p, v, q, w, state } = set
+    const size = part.size
+    set.clock += dt
+    let live = false
+    for (let i = 0; i < set.count; i++) {
+      if (!state[i]) continue
+      const s = segments[i],
+        o = i * 3,
+        r = i * 4
+      if (state[i] === 1) {
+        if (set.clock < set.delay[i]) continue
+        // Leave the body exactly where the skeleton had it.
+        const j = s.b < count ? s.b : 0
+        spin(turns, j * 4, s.c[0] - rest[j * 3], s.c[1] - rest[j * 3 + 1], s.c[2] - rest[j * 3 + 2], f3, 0)
+        for (let k = 0; k < 3; k++) p[o + k] = points[j * 3 + k] + f3[k] * size
+        for (let k = 0; k < 4; k++) q[r + k] = turns[j * 4 + k]
+        const a = Math.random() * Math.PI * 2,
+          out = (0.7 + Math.random() * 2.7) * set.force
+        const cx = p[o] - part.ragdoll.p[3],
+          cz = p[o + 2] - part.ragdoll.p[5]
+        const cl = Math.hypot(cx, cz) || 1
+        v[o] = (cx / cl) * out + Math.cos(a) * 0.6 + part.dx * (1.6 + Math.random() * 2.4) * set.force
+        v[o + 1] = (0.8 + Math.random() * 3) * set.lift
+        v[o + 2] = (cz / cl) * out + Math.sin(a) * 0.6 + part.dz * (1.6 + Math.random() * 2.4) * set.force
+        for (let k = 0; k < 3; k++) w[o + k] = (Math.random() - 0.5) * 17
+        state[i] = 2
+      }
+      if (state[i] === 3) continue
+      live = true
+      v[o + 1] -= 14 * dt
+      const drag = Math.exp(-0.35 * dt)
+      v[o] *= drag
+      v[o + 2] *= drag
+      for (let k = 0; k < 3; k++) p[o + k] += v[o + k] * dt
+      // Integrate the turn.
+      const wx = w[o] * dt * 0.5,
+        wy = w[o + 1] * dt * 0.5,
+        wz = w[o + 2] * dt * 0.5
+      const x = q[r],
+        y = q[r + 1],
+        z = q[r + 2],
+        u = q[r + 3]
+      q[r] = x + wx * u + wy * z - wz * y
+      q[r + 1] = y + wy * u + wz * x - wx * z
+      q[r + 2] = z + wz * u + wx * y - wy * x
+      q[r + 3] = u - wx * x - wy * y - wz * z
+      const n = 1 / Math.hypot(q[r], q[r + 1], q[r + 2], q[r + 3])
+      for (let k = 0; k < 4; k++) q[r + k] *= n
+      const half = s.h * size,
+        thick = Math.max(0.018, s.w * size * 0.8)
+      spin(q, r, s.a[0], s.a[1], s.a[2], f3, 0)
+      const inertia = Math.max(0.0016, (half * half) / 3)
+      let touching = false
+      for (let end = -1; end <= 1; end += 2) {
+        const ax = f3[0] * half * end,
+          ay = f3[1] * half * end,
+          az = f3[2] * half * end
+        const depth = thick - (p[o + 1] + ay)
+        if (depth <= 0) continue
+        touching = true
+        p[o + 1] += depth * 0.55
+        // Speed of the contact point, then an impulse against it.
+        const px = v[o] + w[o + 1] * az - w[o + 2] * ay,
+          py = v[o + 1] + w[o + 2] * ax - w[o] * az,
+          pz = v[o + 2] + w[o] * ay - w[o + 1] * ax
+        if (py < 0) {
+          const j = (-(py < -0.7 ? 1.32 : 1) * py) / (1 + (ax * ax + az * az) / inertia)
+          const grip = Math.min(1, (0.55 * j) / (Math.hypot(px, pz) + 1e-4))
+          const jx = -px * grip * 0.6,
+            jz = -pz * grip * 0.6
+          v[o] += jx
+          v[o + 1] += j
+          v[o + 2] += jz
+          w[o] += (ay * jz - az * j) / inertia
+          w[o + 1] += (az * jx - ax * jz) / inertia
+          w[o + 2] += (ax * j - ay * jx) / inertia
+        }
+      }
+      const spinLimit = Math.hypot(w[o], w[o + 1], w[o + 2])
+      if (spinLimit > 26) for (let k = 0; k < 3; k++) w[o + k] *= 26 / spinLimit
+      if (touching) {
+        const roll = Math.exp(-7 * dt)
+        for (let k = 0; k < 3; k++) w[o + k] *= roll
+        v[o] *= roll
+        v[o + 2] *= roll
+        if (Math.hypot(v[o], v[o + 1], v[o + 2]) < 0.34 && spinLimit < 1.4) set.calm[i] += dt
+        else set.calm[i] = 0
+        if (set.calm[i] > 0.2) state[i] = 3
+      }
+      matrix(set.cells, i * 12, q, r, p[o], p[o + 1], p[o + 2], size, s.c[0], s.c[1], s.c[2])
+    }
+    if (live) part.dirty = true
+  }
+
+  private draw(part: Part) {
+    const { rig, ragdoll, shatter, row } = part
+    const texels = HEADER + rig.count * 3 + (shatter ? rig.segments.length * 3 : 0)
+    const base = this.claim(texels)
+    if (base < 0) return
+    if (part.dirty) {
+      joints(rig, ragdoll.turns, ragdoll.points, part.size, row, part.squash)
+      part.dirty = false
+    }
+    const d = this.data,
+      o = base * 4
+    this.header(o, rig, part.from, part.to, part.wounds, part.tint, Math.max(0, 1 - part.age * 2.2))
+    d.set(part.plane, o + FIELD.plane * 4)
+    const e = o + FIELD.edge * 4
+    d[e] = part.finish
+    d[e + 1] = part.finish === 2 ? part.grit * (0.3 + part.heat * 1.7) : part.grit
+    d[e + 2] = part.char
+    d[e + 3] = part.seed
+    const s = o + FIELD.state * 4
+    d[s] = Math.max(0, 0.7 - part.age * 7)
+    d[s + 1] = part.frost
+    d[s + 2] = Math.min(1, part.shock * 2)
+    d[s + 3] = part.venom
+    const b = o + FIELD.body * 4
+    d[b] = part.dissolve
+    d[b + 2] = part.side
+    d[b + 3] = (shatter ? 1 : 0) + clamp(part.heat, 0, 0.98)
+    for (let limb = 0; limb < 6; limb++) {
+      if (!this.opening(part, limb)) continue
+      const c = o + (FIELD.caps + limb * 2) * 4
+      d[c] = va.x
+      d[c + 1] = va.y * part.squash
+      d[c + 2] = va.z
+      d[c + 3] = part.caps[limb * 8 + 7] * part.size
+      d[c + 4] = vb.x
+      d[c + 5] = vb.y
+      d[c + 6] = vb.z
+    }
+    d.set(row.subarray(HEADER * 4, (HEADER + rig.count * 3) * 4), o + HEADER * 4)
+    if (shatter) d.set(shatter.cells.subarray(0, rig.segments.length * 12), o + (HEADER + rig.count * 3) * 4)
+    const far = Math.hypot(ragdoll.p[3] - this.heroX, ragdoll.p[5] - this.heroZ) > this.detail
+    rig.batches[far ? 3 : 2].push(base)
+    if (part.wings)
+      this.wings.dead(ragdoll.turns, ragdoll.points, rig.skeleton.rest, part.size, part.age, part.dissolve, part.char)
+  }
+
+  /** Number of bodies and loose parts on the ground, for the diagnostics. */
+  get remains() {
+    let n = 0
+    for (const p of this.parts) if (p.active) n++
+    return n
+  }
+
+  clear() {
+    for (const m of this.movers) m.generation = -1
+    for (const p of this.parts) {
+      p.active = false
+      p.shatter = undefined
+    }
+    for (const s of this.shatters) s.active = false
+    for (const rig of this.rigs.values())
+      for (const batch of rig.batches) {
+        batch.count = 0
+        batch.flush()
+      }
+    this.wings.begin()
+    this.wings.flush()
+  }
+
+  dispose() {
+    this.disposed = true
+    this.root.removeFromParent()
+    for (const rig of this.rigs.values()) rig.dispose()
+    this.rigs.clear()
+    this.wings.dispose()
+    this.texture.dispose()
+  }
+}

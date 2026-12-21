@@ -29,6 +29,7 @@ import { campGoal, FieldWork, deposits, costText, isResource, type FieldNode } f
 import { FieldView } from './fieldView'
 import { glyph } from './icons'
 import * as THREE from 'three'
+import { SPECIES } from './bestiary.ts'
 import { bladeContact, CameraRecoil, impactBeat, reaction } from './reaction.ts'
 import { Actors } from './actors'
 import { CombatSim, SPECIALS, WEAPON_SPECS, type SurvivorPowerId, type WeaponId } from './combat'
@@ -129,11 +130,17 @@ const camera = new THREE.PerspectiveCamera(54, 1, 0.1, 160)
 const world = new World(scene)
 const actors = new Actors(scene)
 actors.onStep = (x, z, heading, side) => audio.step(world.plant(x, z, heading), side)
+// Creatures arrive with their shaders built and textures uploaded, so nothing stalls mid-fight.
+actors.creatures.warm = (body, textures) => {
+  for (const texture of textures) renderer.initTexture(texture)
+  return renderer.compileAsync(body, camera, scene)
+}
 function applyGraphics() {
   const quality = settings.graphics
   const scale = quality === 'low' ? 0.76 : quality === 'medium' ? 1 : quality === 'high' ? 1.65 : renderScale
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, scale))
   renderer.shadowMap.enabled = quality !== 'low'
+  actors.creatures.detail = quality === 'low' ? 5 : quality === 'medium' ? 9 : quality === 'high' ? 22 : compactGraphics ? 7 : 15
   actors.effects.density =
     quality === 'low' ? 0.5 : quality === 'medium' ? 0.72 : compactGraphics && quality !== 'high' ? 0.83 : 1
 }
@@ -203,6 +210,7 @@ let lastBark = -20000
 function feedback(event: import('./combat.ts').CombatEvent) {
   const { type, dx, dy } = event
   if (type === 'warning' && event.message === 'Skinwalker') combatCue('Skinwalker', 'Dodge twice or parry the rush')
+  if (type === 'warning' && event.breed) combatCue(SPECIES[event.breed].name, SPECIES[event.breed].hint)
   if (type === 'warning' && event.message === 'Shrike')
     combatCue('Shrike', 'Sidestep the gold lane · Parry to ground it')
   const execution = type === 'attack' && event.message === 'execution'

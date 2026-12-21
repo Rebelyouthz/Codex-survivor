@@ -1,0 +1,770 @@
+import type { CombatEvent } from './combat.ts'
+import type { Species } from './bestiary.ts'
+import type { ClipName } from './motion.ts'
+
+/** Limb indices baked into every creature. */
+export const LIMB = { torso: 0, head: 1, armL: 2, armR: 3, legL: 4, legR: 5 } as const
+/** How the open end of a wound looks. */
+export type Finish = 'torn' | 'clean' | 'seared' | 'ice'
+export interface Cut {
+  limb: number
+  /** Share of the limb that stays on the body. Joints sit at quarters: 0.25 is an elbow or a knee. */
+  at: number
+  /** Seconds after the killing blow. */
+  delay: number
+}
+export interface Slice {
+  /** Plane normal in the creature's own standing pose: x forward, y up, z right. */
+  x: number
+  y: number
+  z: number
+  /** Height through which the plane passes, as a share of the body. */
+  height: number
+  delay: number
+  /** Speed at which the halves part. */
+  part: number
+}
+
+/** Everything the renderer needs to play one death. */
+export interface Demise {
+  name: string
+  /** Performance that carries the first part of the fall, before physics takes over. */
+  clip?: ClipName
+  mirror: boolean
+  hold: number
+  /** Seconds the body stays on its feet before anything lets go. */
+  stand: number
+  cuts: Cut[]
+  slice?: Slice
+  /** Share of the segments that come loose. */
+  burst: number
+  burstDelay: number
+  /** A frozen or skeletal body that breaks when it meets the ground. */
+  brittle: boolean
+  finish: Finish
+  forward: number
+  up: number
+  /** Turn about the vertical, tumble over the shot line, in radians per second. */
+  spin: number
+  tumble: number
+  /** Repeated small impacts, for automatic fire. */
+  rattle: number
+  char: number
+  frost: number
+  shock: number
+  venom: number
+  /** Pulls the body in on itself. */
+  implode: number
+  /** Flattens the body into the ground. */
+  crush: number
+  /** Drag of the slide along the ground. */
+  slide: number
+}
+
+const base = (name: string, over: Partial<Demise> = {}): Demise => ({
+  name,
+  mirror: false,
+  hold: 0,
+  stand: 0,
+  cuts: [],
+  burst: 0,
+  burstDelay: 0,
+  brittle: false,
+  finish: 'torn',
+  forward: 2.6,
+  up: 0.6,
+  spin: 0,
+  tumble: 0,
+  rattle: 0,
+  char: 0,
+  frost: 0,
+  shock: 0,
+  venom: 0,
+  implode: 0,
+  crush: 0,
+  slide: 0.42,
+  ...over,
+})
+
+/** Small deterministic stream, separate from the combat RNG. */
+export function stream(seed: number) {
+  let s = seed >>> 0 || 1
+  return () => {
+    s = Math.imul(s ^ (s >>> 15), 0x2c1b3c6d)
+    s = Math.imul(s ^ (s >>> 12), 0x297a2d39)
+    s ^= s >>> 15
+    return (s >>> 0) / 4294967296
+  }
+}
+
+const cut = (limb: number, at: number, delay = 0): Cut => ({ limb, at, delay })
+
+/**
+ * Choose a death that fits the weapon, the place it struck and the body it
+ * struck. Seeds only vary the performance; damage and drops are already settled.
+ */
+export function planDemise(e: CombatEvent, species: Species, seed: number, distance: number): Demise {
+  const r = stream(seed * 2654435761 + 97)
+  r()
+  const pick = <T>(...options: T[]) => options[Math.min(options.length - 1, Math.floor(r() * options.length))]
+  const span = (a: number, b: number) => a + (b - a) * r()
+  const lean = Math.sign(e.eccentricity ?? 0) || (r() < 0.5 ? -1 : 1)
+  const right = lean > 0
+  const arm = right ? LIMB.armR : LIMB.armL,
+    otherArm = right ? LIMB.armL : LIMB.armR
+  const leg = right ? LIMB.legR : LIMB.legL,
+    otherLeg = right ? LIMB.legL : LIMB.legR
+  const mirror = right
+  const heavy = species.height > 2.3 ? 0.72 : species.height < 1.7 ? 1.25 : 1
+  const bony = species.inside === 'bone'
+  const zone = e.zone
+  const plan = (name: string, over: Partial<Demise> = {}) => {
+    const d = base(name, { mirror, ...over })
+    d.forward *= heavy
+    d.up *= Math.sqrt(heavy)
+    // Dry bones never fall as one piece for long.
+    if (bony && !d.burst && !d.frost) {
+      d.brittle = true
+      if (d.burst === 0 && r() < 0.5 && !d.slice && d.hold < 0.5) {
+        d.burst = span(0.25, 0.6)
+        d.burstDelay = d.stand + d.hold * 0.5 + 0.04
+      }
+    }
+    return d
+  }
+  const neck = span(0.06, 0.2)
+  const upperArm = span(0.05, 0.2),
+    foreArm = span(0.27, 0.44)
+  const thigh = span(0.07, 0.2),
+    shin = span(0.27, 0.42)
+
+  // Forces that ignore the weapon in hand.
+  if (e.source === 'timber') return plan('timber', { crush: 1, forward: 0.8, up: 0, slide: 0.8 })
+  if (e.source === 'shatter') return plan('shatter', { burst: 1, finish: 'ice', frost: 1, forward: 3.4, up: 1.6 })
+  switch (e.powerId) {
+    case 'meteor':
+      return pick(
+        () => plan('meteor crater', { burst: 1, char: 1, forward: 4.6, up: 4.4, finish: 'seared' }),
+        () =>
+          plan('meteor half', {
+            cuts: [cut(LIMB.torso, span(0.3, 0.55))],
+            char: 1,
+            forward: 5.2,
+            up: 4.6,
+            tumble: span(3, 7) * lean,
+            finish: 'seared',
+          }),
+        () => plan('meteor crush', { crush: 1, char: 1, forward: 0.6, up: 0, finish: 'seared' }),
+      )()
+    case 'waterfall':
+      return plan('washed away', { forward: 7.4, up: 0.9, spin: span(2, 5) * lean, slide: 0.05 })
+    case 'rift':
+      return pick(
+        () => plan('imploded', { implode: 1, burst: 1, burstDelay: 0.46, forward: -1.2, up: 1.8, spin: 7 * lean }),
+        () =>
+          plan('rift torn', {
+            implode: 0.45,
+            cuts: [cut(arm, upperArm, 0.24), cut(otherLeg, thigh, 0.34)],
+            forward: -3.4,
+            up: 3,
+            spin: 9 * lean,
+          }),
+      )()
+    case 'nova':
+      return pick(
+        () => plan('nova thrown', { forward: 9.5, up: 3.2, tumble: 6 * lean, char: 0.35 }),
+        () => plan('nova torn', { cuts: [cut(arm, upperArm), cut(leg, shin)], forward: 8.4, up: 3.6, spin: 6 * lean }),
+        () => plan('nova burst', { burst: 0.9, forward: 7, up: 3.2 }),
+      )()
+    case 'aura':
+      return plan('repelled', { clip: 'dieBack', hold: 0.34, forward: 3.6, up: 0.5, char: 0.2 })
+    case 'lightning':
+    case 'shock':
+      return electrocuted()
+  }
+  if (e.source === 'level' || e.source === 'counter')
+    return plan('blown back', { forward: 9.2, up: 2.9, tumble: span(-4, 5), spin: span(1, 4) * lean })
+  if (e.source === 'pet') return electrocuted()
+
+  function electrocuted() {
+    return pick(
+      () => plan('electrocuted', { shock: span(0.7, 1.05), stand: 0.6, char: 0.55, forward: 0.8, up: 0.1 }),
+      () =>
+        plan('arc burst', {
+          shock: 0.55,
+          stand: 0.42,
+          char: 0.8,
+          cuts: [cut(pick(arm, otherArm), foreArm, 0.42), cut(LIMB.head, neck, 0.46)],
+          finish: 'seared',
+          forward: 1.4,
+          up: 1.2,
+        }),
+      () =>
+        plan('convulsion', { shock: 1.2, clip: 'dieKnees', hold: 0.7, char: 0.5, forward: 0.6, up: 0, rattle: 0.6 }),
+      // Every muscle locks: it stands, smokes and topples like a post.
+      () => plan('locked stiff', { shock: 1.1, stand: 0.95, char: 0.7, forward: 1.1, up: 0, tumble: 1.6 }),
+      () =>
+        plan('split by lightning', {
+          shock: 0.8,
+          stand: 0.26,
+          char: 0.75,
+          cuts: [cut(arm, 0.05, 0.26), cut(leg, thigh, 0.3)],
+          finish: 'seared',
+          forward: 2.6,
+          up: 1.6,
+          spin: 3 * lean,
+        }),
+      () => plan('grounded', { shock: 0.35, char: 0.9, forward: 5.4, up: 2.4, tumble: 4 * lean }),
+    )()
+  }
+  function frozen() {
+    return pick(
+      // Frozen through and struck at once: the top half slides off a standing pair of legs.
+      () =>
+        plan('sheared ice', {
+          frost: 1,
+          stand: 0.22,
+          cuts: [cut(LIMB.torso, span(0.16, 0.34), 0.22)],
+          brittle: true,
+          finish: 'ice',
+          forward: 2.4,
+          up: 0.5,
+          tumble: 2 * lean,
+        }),
+      () =>
+        plan('frozen mid-step', {
+          frost: 0.95,
+          clip: 'dieKnees',
+          hold: 0.55,
+          brittle: true,
+          finish: 'ice',
+          forward: 1.6,
+          up: 0.1,
+        }),
+      () =>
+        plan('frozen solid', {
+          frost: 1,
+          stand: span(0.32, 0.5),
+          burst: 1,
+          burstDelay: 0.5,
+          finish: 'ice',
+          forward: 1.6,
+          up: 0.8,
+        }),
+      () =>
+        plan('ice statue', {
+          frost: 1,
+          brittle: true,
+          finish: 'ice',
+          stand: 0.24,
+          forward: 1.1,
+          up: 0,
+          tumble: 1.6 * lean,
+        }),
+      () =>
+        plan('ice snapped', {
+          frost: 1,
+          stand: 0.34,
+          cuts: [cut(LIMB.torso, span(0.2, 0.5), 0.34)],
+          brittle: true,
+          finish: 'ice',
+          forward: 1.7,
+          up: 0.6,
+        }),
+      () =>
+        plan('limbs of ice', {
+          frost: 1,
+          stand: 0.3,
+          cuts: [cut(arm, upperArm, 0.18), cut(otherArm, foreArm, 0.27), cut(LIMB.head, neck, 0.4)],
+          brittle: true,
+          finish: 'ice',
+          forward: 0.9,
+          up: 0.3,
+        }),
+    )()
+  }
+  if (e.weapon === 'frost' || (e.element === 'ice' && e.weapon !== 'katana')) return frozen()
+  if (e.weapon === 'storm') return electrocuted()
+  if (e.element === 'poison')
+    return pick(
+      () => plan('withered', { venom: 1, clip: 'dieKnees', hold: 1, forward: 0.4, up: 0 }),
+      () =>
+        plan('rotted apart', {
+          venom: 1,
+          stand: 0.3,
+          cuts: [cut(arm, foreArm, 0.35), cut(leg, shin, 0.5)],
+          forward: 0.5,
+          up: 0,
+        }),
+      () => plan('retching', { venom: 1, clip: 'dieFall', hold: 1.1, forward: 0.3, up: 0 }),
+    )()
+
+  switch (e.weapon) {
+    case 'rocket':
+      return pick(
+        () => plan('blown to pieces', { burst: 1, char: 0.7, forward: 5.6, up: 5.6, finish: 'seared' }),
+        () =>
+          plan('legs left standing', {
+            cuts: [cut(LIMB.torso, span(0.12, 0.32))],
+            char: 0.6,
+            forward: 7.2,
+            up: 5.4,
+            tumble: 8 * lean,
+            finish: 'seared',
+          }),
+        () =>
+          plan('limbs scattered', {
+            cuts: [cut(arm, upperArm), cut(otherArm, foreArm), cut(leg, thigh), cut(LIMB.head, neck)],
+            char: 0.8,
+            forward: 6.4,
+            up: 5,
+            spin: 6 * lean,
+            finish: 'seared',
+          }),
+        () => plan('cartwheel', { cuts: [cut(leg, shin)], char: 0.55, forward: 9, up: 6.2, tumble: 9 * lean, spin: 3 }),
+        // Two steps on fire, then the knees go.
+        () =>
+          plan('burning walk', {
+            cuts: [cut(arm, upperArm)],
+            clip: 'dieKnees',
+            hold: 0.95,
+            char: 0.95,
+            forward: 1.2,
+            up: 0.3,
+          }),
+        () =>
+          plan('legs swept away', {
+            cuts: [cut(leg, thigh), cut(otherLeg, shin)],
+            char: 0.5,
+            forward: 3.4,
+            up: 2.6,
+            tumble: -7,
+            finish: 'seared',
+          }),
+        () =>
+          plan('torn at the shoulders', {
+            cuts: [cut(LIMB.head, neck), cut(arm, 0.04), cut(otherArm, 0.06, 0.05)],
+            burst: 0.3,
+            char: 0.65,
+            forward: 6,
+            up: 3.4,
+            tumble: 5 * lean,
+            finish: 'seared',
+          }),
+        () => plan('thrown like a doll', { char: 0.45, forward: 11, up: 4.4, spin: 9 * lean, tumble: 5, slide: 0.2 }),
+      )()
+    case 'shotgun': {
+      if (distance < 3.6) {
+        if (zone === 'head')
+          return pick(
+            () => plan('head gone', { cuts: [cut(LIMB.head, neck * 0.7)], forward: 6.4, up: 1.6, tumble: 2.4 }),
+            () =>
+              plan('headless walk', {
+                cuts: [cut(LIMB.head, neck * 0.7)],
+                clip: 'dieKnees',
+                hold: 0.85,
+                forward: 1.6,
+                up: 0.2,
+              }),
+          )()
+        if (zone === 'arm')
+          return pick(
+            () =>
+              plan('arm blown off', {
+                cuts: [cut(arm, upperArm)],
+                clip: 'dieSpin',
+                hold: 0.34,
+                forward: 4.8,
+                up: 1.4,
+                spin: 6 * lean,
+              }),
+            () =>
+              plan('shoulder gone', {
+                cuts: [cut(arm, 0.03), cut(LIMB.head, neck, 0.03)],
+                forward: 6.4,
+                up: 1.8,
+                spin: 5 * lean,
+              }),
+          )()
+        if (zone === 'leg')
+          return pick(
+            () => plan('leg blown off', { cuts: [cut(leg, shin)], forward: 2.2, up: 1.1, tumble: -5 }),
+            () =>
+              plan('both legs gone', {
+                cuts: [cut(leg, thigh), cut(otherLeg, shin)],
+                forward: 2.6,
+                up: 1.5,
+                tumble: -3.4,
+              }),
+          )()
+        return pick(
+          () => plan('blown in half', { cuts: [cut(LIMB.torso, span(0.18, 0.42))], forward: 7.2, up: 2.3, tumble: 5 }),
+          () => plan('thrown flat', { forward: 10.4, up: 2.2, tumble: 3.2, slide: 0.2 }),
+          () => plan('gutted', { cuts: [cut(otherArm, foreArm)], forward: 8.6, up: 2.4, spin: 3 * lean, tumble: 2 }),
+          () => plan('chest burst', { burst: 0.42, forward: 7.6, up: 2.6 }),
+        )()
+      }
+      return pick(
+        () => plan('peppered', { forward: 5.4, up: 1.3, spin: 2.2 * lean }),
+        () => plan('knocked down', { clip: 'dieBack', hold: 0.4, forward: 4.2, up: 0.9 }),
+        () => plan('spun by pellets', { clip: 'dieSpin', hold: 0.5, forward: 2.8, up: 0.7, spin: 3 * lean }),
+      )()
+    }
+    case 'machineGun':
+      return pick(
+        () =>
+          plan('chewed apart', {
+            rattle: 1,
+            stand: 0.22,
+            cuts: [
+              cut(arm, foreArm, 0.05),
+              cut(otherArm, upperArm, 0.14),
+              cut(zone === 'head' ? LIMB.head : leg, zone === 'head' ? neck : shin, 0.26),
+            ],
+            forward: 4.6,
+            up: 1.1,
+          }),
+        () =>
+          plan('cut down', {
+            rattle: 1,
+            stand: 0.16,
+            cuts: [cut(leg, shin, 0.08), cut(otherLeg, shin, 0.17)],
+            forward: 1.8,
+            up: 0.3,
+          }),
+        () =>
+          plan('sawn in two', {
+            rattle: 0.9,
+            stand: 0.2,
+            cuts: [cut(LIMB.torso, span(0.2, 0.5), 0.2)],
+            forward: 5,
+            up: 1.2,
+          }),
+        () => plan('danced back', { rattle: 1, clip: 'stagger', hold: 0.6, forward: 4.2, up: 0.8, spin: 2 * lean }),
+        () =>
+          plan('ripped spinning', {
+            rattle: 0.6,
+            cuts: [cut(arm, upperArm, 0.1)],
+            clip: 'dieSpin',
+            hold: 0.4,
+            forward: 3.6,
+            up: 1.1,
+            spin: 6 * lean,
+          }),
+      )()
+    case 'smg':
+      if (zone === 'head')
+        return pick(
+          () => plan('rattled skull', { rattle: 0.8, clip: 'hitHead', hold: 0.3, forward: 1.4, up: 0.2 }),
+          () =>
+            plan('stitched up', {
+              rattle: 0.9,
+              stand: 0.18,
+              cuts: [cut(LIMB.head, span(0.3, 0.38), 0.16)],
+              forward: 1.6,
+              up: 0.4,
+            }),
+        )()
+      return pick(
+        () => plan('bullet dance', { rattle: 1, stand: 0.34, clip: 'dieKnees', hold: 0.5, forward: 0.8, up: 0.1 }),
+        () => plan('riddled', { rattle: 0.8, clip: 'stagger', hold: 0.44, forward: 2.2, up: 0.3 }),
+        () => plan('unstrung', { rattle: 0.7, stand: 0.2, forward: 0.6, up: 0 }),
+        () =>
+          plan('twitched around', { rattle: 0.9, clip: 'dieSpin', hold: 0.62, forward: 1.4, up: 0.3, spin: 2 * lean }),
+        () =>
+          plan('fingers off', {
+            rattle: 0.8,
+            cuts: [cut(arm, span(0.44, 0.54), 0.05)],
+            clip: 'dieFall',
+            hold: 0.6,
+            forward: 1.2,
+            up: 0.2,
+          }),
+      )()
+    case 'rifle':
+      if (zone === 'head')
+        return pick(
+          () =>
+            plan('head off', {
+              cuts: [cut(LIMB.head, neck)],
+              stand: 0.26,
+              clip: 'dieKnees',
+              hold: 0.7,
+              forward: 1,
+              up: 0,
+            }),
+          () => plan('skull opened', { cuts: [cut(LIMB.head, span(0.29, 0.36))], forward: 3.4, up: 0.8, tumble: 1.4 }),
+          () =>
+            plan('snapped back', { cuts: [cut(LIMB.head, neck)], clip: 'dieBack', hold: 0.3, forward: 3.8, up: 0.9 }),
+        )()
+      if (zone === 'arm')
+        return pick(
+          () =>
+            plan('arm shot away', {
+              cuts: [cut(arm, foreArm)],
+              clip: 'dieSpin',
+              hold: 0.5,
+              forward: 2.8,
+              up: 0.7,
+              spin: 5 * lean,
+            }),
+          () => plan('shoulder shot', { cuts: [cut(arm, upperArm)], forward: 4.4, up: 1, spin: 6 * lean }),
+        )()
+      if (zone === 'leg')
+        return pick(
+          () =>
+            plan('knee shot out', {
+              cuts: [cut(leg, shin)],
+              clip: 'dieFall',
+              hold: 0.3,
+              forward: 1.1,
+              up: 0.2,
+              tumble: -2.6,
+            }),
+          () => plan('leg swept', { forward: 1.6, up: 0.5, tumble: -4.4 }),
+        )()
+      return pick(
+        () => plan('punched through', { clip: 'dieBack', hold: 0.26, forward: 5, up: 1.1 }),
+        () => plan('dropped', { stand: 0.12, forward: 0.8, up: 0 }),
+        () => plan('spun off its feet', { forward: 4.6, up: 1.3, spin: 6 * lean, tumble: 1.6 }),
+        () => plan('folded', { clip: 'dieFall', hold: 0.55, forward: 1.8, up: 0.2 }),
+      )()
+    case 'katana':
+      return bladework()
+    case 'sun':
+      return pick(
+        () =>
+          plan('seared head', {
+            cuts: [cut(LIMB.head, neck)],
+            finish: 'seared',
+            char: 0.3,
+            stand: 0.2,
+            forward: 1.2,
+            up: 0.3,
+          }),
+        () =>
+          plan('sun split', {
+            slice: { x: 0, y: 1, z: span(-0.5, 0.5), height: span(0.6, 0.72), delay: 0.1, part: 2.4 },
+            finish: 'seared',
+            char: 0.35,
+            forward: 2.6,
+            up: 1,
+          }),
+        () =>
+          plan('burning limbs', {
+            cuts: [cut(arm, upperArm), cut(otherArm, foreArm, 0.08)],
+            finish: 'seared',
+            char: 0.45,
+            clip: 'dieSpin',
+            hold: 0.4,
+            forward: 2,
+            up: 0.6,
+            spin: 5 * lean,
+          }),
+        () =>
+          plan('legs scythed', {
+            cuts: [cut(leg, shin), cut(otherLeg, shin, 0.05)],
+            finish: 'seared',
+            char: 0.4,
+            forward: 1.6,
+            up: 0.8,
+            tumble: -2,
+          }),
+        () => plan('set alight', { clip: 'stagger', hold: 0.8, char: 1, forward: 1.6, up: 0.1, finish: 'seared' }),
+      )()
+    case 'prism':
+      return pick(
+        () =>
+          plan('prism cleaved', {
+            slice: { x: 0.12, y: 0.22, z: 1, height: 0.62, delay: 0.16, part: 2.2 },
+            finish: 'seared',
+            char: 0.15,
+            stand: 0.16,
+            forward: 1.8,
+            up: 0.4,
+          }),
+        () =>
+          plan('three cuts of light', {
+            cuts: [cut(LIMB.head, neck, 0.12), cut(LIMB.torso, span(0.2, 0.45), 0.2)],
+            finish: 'seared',
+            stand: 0.12,
+            forward: 3.8,
+            up: 1.1,
+          }),
+        () => plan('lanced', { forward: 8.2, up: 1.4, char: 0.35, finish: 'seared', tumble: 2 }),
+        () => plan('hollowed', { burst: 0.5, char: 0.6, finish: 'seared', forward: 5, up: 2 }),
+      )()
+    case 'pistol':
+      if (e.element === 'fire')
+        return plan('set alight', { clip: 'stagger', hold: 0.8, char: 1, forward: 1.4, up: 0.1 })
+      if (zone === 'head')
+        return pick(
+          () => plan('clean headshot', { clip: 'hitHead', hold: 0.2, forward: 1.7, up: 0.3, tumble: 1.2 }),
+          () => plan('lights out', { stand: 0.1, forward: 0.4, up: 0 }),
+          () =>
+            plan('skull cap', {
+              cuts: [cut(LIMB.head, span(0.32, 0.4))],
+              clip: 'dieBack',
+              hold: 0.32,
+              forward: 2,
+              up: 0.5,
+            }),
+          () => plan('to its knees', { clip: 'dieKnees', hold: 1, forward: 0.4, up: 0 }),
+        )()
+      if (zone === 'arm')
+        return pick(
+          () => plan('winged', { clip: 'dieSpin', hold: 0.7, forward: 1.6, up: 0.4, spin: 2.6 * lean }),
+          () =>
+            plan('hand off', { cuts: [cut(arm, span(0.44, 0.52))], clip: 'dieFall', hold: 0.7, forward: 1.2, up: 0.2 }),
+        )()
+      if (zone === 'leg')
+        return pick(
+          () => plan('tripped', { forward: 1.4, up: 0.3, tumble: -3.6 }),
+          () => plan('knee buckled', { clip: 'dieKnees', hold: 0.8, forward: 0.9, up: 0 }),
+        )()
+      return pick(
+        () => plan('gut shot', { clip: 'dieKnees', hold: 1.1, forward: 0.5, up: 0 }),
+        () => plan('fell back', { clip: 'dieBack', hold: 0.7, forward: 1.8, up: 0.4 }),
+        () => plan('crumpled', { clip: 'dieFall', hold: 0.9, forward: 0.8, up: 0.1 }),
+        () => plan('staggered out', { clip: 'stagger', hold: 0.7, forward: 1.6, up: 0.2 }),
+        () => plan('went limp', { stand: 0.08, forward: 1, up: 0.1 }),
+      )()
+  }
+  if (e.element === 'fire')
+    return plan('burned down', { clip: 'stagger', hold: 0.9, char: 1, forward: 0.8, up: 0, finish: 'seared' })
+  if (e.element === 'electric') return electrocuted()
+  return pick(
+    () => plan('fell', { clip: 'dieBack', hold: 0.5, forward: 2.2, up: 0.4 }),
+    () => plan('slumped', { clip: 'dieKnees', hold: 0.8, forward: 0.8, up: 0 }),
+  )()
+
+  // A blade leaves clean faces. The body needs a beat to notice.
+  function bladework(): Demise {
+    const hard = e.source === 'air' || e.source === 'launch' || e.message === 'execution'
+    const finish: Finish = e.element === 'fire' ? 'seared' : e.element === 'ice' ? 'ice' : 'clean'
+    const extra: Partial<Demise> = {
+      finish,
+      char: e.element === 'fire' ? 0.4 : 0,
+      frost: e.element === 'ice' ? 0.8 : 0,
+      shock: e.element === 'electric' ? 0.6 : 0,
+      forward: 1.4,
+      up: 0.3,
+    }
+    const beat = span(0.12, 0.34)
+    const blade = (name: string, over: Partial<Demise>) => plan(name, { ...extra, ...over })
+    const slant = span(0.35, 0.8) * lean
+    if (e.source === 'air')
+      return pick(
+        () =>
+          blade('split down the middle', {
+            slice: { x: 0, y: 0.04 * lean, z: 1, height: 0.6, delay: beat, part: 2.1 },
+            stand: beat,
+            forward: 0.4,
+          }),
+        () => blade('driven into the ground', { crush: 0.7, cuts: [cut(arm, upperArm)], forward: 0.3, up: 0 }),
+      )()
+    if (e.source === 'launch')
+      return pick(
+        () =>
+          blade('carried upward', {
+            cuts: [cut(LIMB.torso, span(0.2, 0.45))],
+            forward: 1.8,
+            up: 6.4,
+            tumble: 6 * lean,
+          }),
+        () => blade('head sent flying', { cuts: [cut(LIMB.head, neck)], forward: 1.2, up: 5.2, spin: 4 * lean }),
+        () =>
+          blade('opened from below', {
+            slice: { x: 0.1, y: slant, z: 1, height: 0.62, delay: 0.05, part: 2.6 },
+            forward: 1.5,
+            up: 4.8,
+          }),
+      )()
+    if (zone === 'head')
+      return pick(
+        () =>
+          blade('beheaded', {
+            cuts: [cut(LIMB.head, neck)],
+            stand: beat,
+            clip: 'dieKnees',
+            hold: 0.8,
+            forward: 0.3,
+            up: 0,
+          }),
+        () =>
+          blade('beheaded standing', { cuts: [cut(LIMB.head, neck, beat)], stand: beat + 0.3, forward: 0.6, up: 0 }),
+        () =>
+          blade('through the jaw', {
+            cuts: [cut(LIMB.head, span(0.27, 0.34))],
+            stand: 0.14,
+            clip: 'dieSpin',
+            hold: 0.5,
+            forward: 0.8,
+            spin: 3 * lean,
+          }),
+      )()
+    if (zone === 'leg')
+      return pick(
+        () =>
+          blade('legs taken', {
+            cuts: [cut(leg, shin), cut(otherLeg, span(0.2, 0.36), 0.05)],
+            forward: 0.6,
+            up: 0.2,
+            tumble: -1.2,
+          }),
+        () =>
+          blade('leg taken', {
+            cuts: [cut(leg, span(0.1, 0.36))],
+            clip: 'dieFall',
+            hold: 0.3,
+            forward: 0.8,
+            spin: 2 * lean,
+          }),
+      )()
+    if (zone === 'arm')
+      return pick(
+        () => blade('disarmed', { cuts: [cut(arm, upperArm)], clip: 'dieSpin', hold: 0.6, forward: 1, spin: 3 * lean }),
+        () =>
+          blade('both arms', {
+            cuts: [cut(arm, foreArm), cut(otherArm, upperArm, 0.09)],
+            stand: 0.2,
+            clip: 'dieKnees',
+            hold: 0.8,
+            forward: 0.4,
+          }),
+        () =>
+          blade('shoulder to rib', {
+            slice: { x: 0.1, y: 1, z: 1.15 * lean, height: 0.7, delay: beat, part: 1.5 },
+            stand: beat,
+          }),
+      )()
+    return pick(
+      () =>
+        blade('cut at the waist', {
+          cuts: [cut(LIMB.torso, span(0.14, 0.34), beat)],
+          stand: beat,
+          forward: hard ? 2.6 : 1,
+          up: 0.5,
+        }),
+      () =>
+        blade('shoulder to hip', {
+          slice: { x: 0.08, y: 1, z: slant * 1.5, height: span(0.6, 0.7), delay: beat, part: 1.7 },
+          stand: beat,
+        }),
+      () =>
+        blade('split in two', {
+          slice: { x: 0, y: 0.1 * lean, z: 1, height: 0.6, delay: beat, part: 1.6 },
+          stand: beat,
+          forward: 0.7,
+        }),
+      () =>
+        blade('cross cut', {
+          slice: { x: 0, y: 1, z: slant, height: 0.62, delay: beat, part: 1.8 },
+          cuts: [cut(LIMB.head, neck, beat + 0.05), cut(arm, upperArm, beat)],
+          stand: beat,
+        }),
+      () => blade('ran through', { clip: 'dieKnees', hold: 1.1, forward: 0.4, up: 0 }),
+      () => blade('opened up', { clip: 'dieFall', hold: 0.8, cuts: [cut(otherArm, foreArm, 0.06)], forward: 0.8 }),
+    )()
+  }
+}
