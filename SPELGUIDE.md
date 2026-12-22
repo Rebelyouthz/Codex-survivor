@@ -78,6 +78,18 @@ Automatic slots start empty every run. Pick a power at level-up to activate it. 
 
 Unlock additional weapons through crafting and take a reserve weapon after learning Reserve Holster. You can draw the pistol as a card. Your first defeat grants a permanent pistol and equips it if the ranged slot is free. Draw duplicate cards to rank up automatic powers and gear. Once Salisbury is cleared, Endless appears beside the maps when you choose an expedition. It is a dive for a high score: every five minutes you reach a new depth with a short breather, a Warden and a larger score multiplier. Deep in a dive, Overdrive cards keep your power growing. The game keeps your records for time, score, depth and defeated wardens, shows the time to beat during the dive and tells you when you pass it. Campaign maps remember your fastest victory.
 
+## The camp page
+
+Press **Camp** in the Hideout to see every house on one page, in the order they are built. Each card says what the house is for, what waits there and what to build next. **Show me** closes the page and points the way. Press a finished house to open it from where you stand. The number on the button counts the houses with something for you. The Memory Archive opens from the same page.
+
+The first time you use a house a short guide points at the first thing to press. Skip it at any time.
+
+## Threat levels
+
+Beat a map and its next Threat level opens, up to Threat XII. Pick the level under the map before you deploy. Each step gives foes 20% more health, compounding, and 10% more damage. In return coins, essence and profile XP pay 12% more a step. Every third step adds a coupling from the Warden and every fourth raises the grade of the best part a won run brings home. Losing never lowers what you have opened.
+
+The first nights are meant to be hard. Expect to fall within the first minutes until the camp, your gear and your attributes catch up.
+
 ## Fitting Liv for an expedition
 
 Craft clothing and jewellery under **Forge → Recipes → Gear**. Each of the six slots offers a light Kestrel piece and a heavy Bastion piece. The Protective Vest you already own counts toward Bastion. Upgrades, merging, ascension and rune sockets work on each piece. A socketed rune adds 12 HP on the torso or 3 HP in another body slot.
@@ -107,6 +119,8 @@ Everything you carry in an expedition has its own icon, sorted by how it works.
 - **Manual** tools are square: your weapons and the dash. They strike when you do. The gold frame marks the weapon in your hand.
 - **Auto** powers are round. They strike on their own clock and move the way they attack: the Meteor drops, Lightning jolts, the Twin Moons keep circling.
 - **Passive** cards are small and always on. Those with a clock of their own, such as Frenzy, Cold Front and urn blessings, show it.
+
+A new profile carries two manual weapons, two automatic powers and two passives. Skills in the Memory Weave open more, up to three manual, four automatic and four passive. A full row stops offering new cards of that kind and favours upgrades instead.
 
 While something recharges its icon goes dark and a hand sweeps around it. The number counts whole seconds down to 2, then hundredths from 1.99 to 0.01, and 0 is the strike. The small number in the corner is the rank. A gold ring means full mastery. On a computer the row sits at the bottom of the screen; on phones, tablets and handhelds it sits under the objective. Pause to read the names.
 
@@ -162,6 +176,18 @@ Repeat manual and automatic cards grant a second choice for that weapon or power
 The last map's guardian and deep Endless Wardens can drop red Mythical XP runes worth 210 XP.
 
 ## Building a run
+
+**Spinning Blades** and **Reaper's Scythe** are automatic. Two blades circle Liv for a few seconds at a time, more join at ranks 3, 6 and 8, and at rank 8 they never leave. The scythe sweeps around her and fells any lesser foe it leaves below 12% health.
+
+Five passives change how every weapon hits.
+
+- **Ghost Step** gives a 4.5% chance to dodge a blow and slip aside unharmed.
+- **Extra Projectile** adds one projectile to every gun, up to the limit of each, and one spinning blade.
+- **Piercing rounds** pass through another enemy.
+- **Wide Reach** adds 7% area to blasts, automatic powers and katana sweeps.
+- **Deep Wounds** makes weapon hits bleed for 10% of their damage. Fire, poison and bleeding deal 12% more.
+
+A shot goes in on one side and out on the other when it pierces, and both sides bleed. A shotgun at close range throws the target back, and a body that slides leaves its track on the floor.
 
 Coil Harpoon, Fault Hammer and First Light join the initial draw pool. The pistol still has priority on the first hand. Leave a weapon slot open for new manual weapons. Draw Viper, Shardcaster, Cinder Trail, Twin Moons, Flux Core and Longshot at the Mission House or find them in chests. Train and etch all nine at the Observatory. Power Mods require expeditions with the power active. Filter the Vault by family to browse the collection.
 
@@ -230,7 +256,23 @@ Below 55% health, a heavy blow to an arm or a leg can take it off. The creature 
 
 Complete all three Hearth phases, then walk to the fire and open **Rewards**. Claim one free delivery per UTC day. The seven visits need not be consecutive. The seventh gives a Legendary chest and the next starts a fresh route. Victories and first-time Endless milestones also award a sealed chest and a Ward Key. Spend one key to open any chest, or fuse three unopened chests of the same grade into one of the next grade.
 
-At profile level 4, every chest also contains one of ten artifacts. Your first level-4 reward includes a Rare chest. At every profile level you also get a permanent card of the chest’s grade and supplies. Bind up to two artifacts for the next expedition. Each trades a stat for another. Two matching inscriptions add a bonus. Complete the Forge to temper artifacts at the Coffer using essence and scrap. Every four ranks you can ascend to the next grade, up to Mythical rank 24. A duplicate raises the existing rank or brings it up to the chest's grade, whichever is higher. A maxed duplicate becomes six essence.
+Every reward opens in its own way. A contract is stamped, a chest breaks its seal in the colour of its grade, and a card draw spins past before it lands on the card you keep. Press Skip to go straight to the result. With reduced motion enabled the result appears at once.
+
+### Artifacts
+
+From profile level 4 every chest also contains an artifact, and your first level-4 reward includes a Rare chest. At every profile level you also get a permanent card of the chest's grade and supplies. Each artifact raises one stat, often at the cost of another. There are fifteen, in five families of three.
+
+| Family | Two bound | Three bound |
+| --- | --- | --- |
+| Ember | +7% damage | **Wildfire.** Every tenth kill bursts into fire around the body. |
+| Tide | +16 HP | **Undertow.** Every 14 seconds a wave takes the next blow for you and freezes what stands close. |
+| Sky | +0.4 speed rating | **Overcast.** Every sixteenth weapon hit calls lightning that jumps between three foes. |
+| Chalk | +10 HP and +4% damage | **Bedrock.** Below 40% health you take 30% less damage. |
+| Time | +10% attack rate | **Ninth Second.** A perfect dodge readies your dash and gives +25% damage for 3 seconds. |
+
+You can bind two artifacts at level 4, three at level 8 and four at level 14. During an expedition the family power sits among your passives with its count or cooldown. Rare chests and better bring an artifact you are missing. Epic ones look first in the family you have the most of.
+
+Complete the Forge to temper artifacts at the Coffer using essence and scrap. Every four ranks you can ascend to the next grade, up to Mythical rank 24. A duplicate raises the existing rank or brings it up to the chest's grade, whichever is higher. A maxed duplicate becomes six essence.
 
 ## The way down
 
@@ -292,11 +334,23 @@ Finish the last construction animation, then select **Done** to hear the story. 
 
 After using each pair, deploy on a campaign or Endless run. Survive 20 seconds, defeat eight foes or win the map. A defeat still counts. Trials and woodland trips do not. Existing houses stay open.
 
-A qualifying return pays two precision parts, plus one each for 45 kills and 150 seconds, and five for victory. Chests and most contracts also grant parts. A recipe costs one to three parts as well as materials. Each qualifying expedition and each of your first three chests adds one pattern mark. Victories add two extra marks. Item levels cost a part each and ascension costs the current tier in parts.
+A qualifying return pays two precision parts, plus one each for 45 kills and 150 seconds, and two for victory. Chests and most contracts also grant parts. A recipe costs one to three parts as well as materials. Each qualifying expedition and each of your first three chests adds one pattern mark. Victories add two extra marks. An item's next level costs one part, plus one for every three levels it already has. Ascension costs the current tier in parts.
 
 Under **Forge → Recipes → Ammo**, read the contract on each round. Claim that contract, then craft the round once. Under **Gear & Inventory → Weapons**, tap a weapon tile to compare it to the equipped weapon and use **Equip** to confirm. Select the pistol the same way to switch back. Tap the current ammo type below the equipped gun for unlocked rounds. Elemental weapons keep their intrinsic element.
 
 Return with a power on one qualifying expedition for its first circuit and three for its second. Pay parts and materials under **Mission House → Power Mods**. In the Memory Weave, tap a looping demonstration to enlarge it.
+
+## Things on the field
+
+Liv names each of these the first time she walks up to one.
+
+- **Sealed caches** open when you stand by them for a moment or strike them. They hold couplings for the forge, and sometimes a weapon part.
+- **Ember Blooms**, and Rime Blooms in Antarctica, burst when struck and take everything near them. One can set off the next. Strike it and step back.
+- **Storm Stones** throw lightning that leaps between the enemies around them.
+- **Warden Teeth** are beds of spikes. Knock enemies onto them.
+- **The Golden Scarab** flies past at most three times in an expedition and stays about 17 seconds. Hit it before it leaves. It sheds XP and coins, and drops gear when it falls.
+
+Seating a weapon part costs one coupling for a Common part and up to five for a Mythical one. Raising it costs one coupling, plus one more for every three levels it already has. Couplings come from sealed caches, hunters and Wardens.
 
 ## Field choices
 

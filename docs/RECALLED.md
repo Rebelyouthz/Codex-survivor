@@ -11,6 +11,12 @@ The comparisons below are from the developer descriptions on Steam, not hands-on
 - [God of War Ragnarök](https://store.steampowered.com/app/2322010/) and [Skul](https://store.steampowered.com/app/1147560/) informed the focus on learning moves and mixing special effects. Liv's gestures use the same thumb as her basic aim, with a separate confirmation for executions.
 - [Brotato](https://store.steampowered.com/app/1942280/), [Vampire Survivors](https://store.steampowered.com/app/1794680/) and [Death Must Die](https://store.steampowered.com/app/2334730/) informed the distinction between permanent capacity, temporary cards and combinations.
 
+Later rounds drew on written guides and reviews rather than play tests.
+
+- [Jotunnslayer reviews](https://www.gamespew.com/2025/09/jotunnslayer-hordes-of-hel-review/) praise the weight of its blows and its use of the arena. Hits here answer with blood, wounds and thrown bodies in place of a white flash (`src/gore.ts`, `src/reaction.ts`, `src/demise.ts`), and the field holds blooms, storm stones and spikes (`src/spoils.ts`).
+- [Skul's inscriptions](https://earlyguides.com/skul-the-hero-slayer) stack in steps, and a full set changes play. The artifact families follow that shape with their own names, art and powers (`src/coffer.ts`).
+- [Halls of Torment](https://www.gamezebo.com/walkthroughs/halls-of-torment-ability-tier-list/) and [20 Minutes Till Dawn](https://20-minutes-till-dawn.fandom.com/wiki/Synergies) informed the automatic blades and the scythe.
+
 ## Asset provenance
 
 The studio ident uses the owner's graphics and sound from Rebelyouthz/unremembered, adapted from Godot to browser animation. The Skinwalker uses the same repository's Tripo model (blob a1ace36866abc2673d0692b61c18ea89a42b1896 on cursor/skinwalker-anim-first-0b16), its idle_scent animation, and the claw, shriek and death takes from assets/audio/elevenlabs. The runtime layers pounce, stride, recoil and collapse over that rig. gltfpack reduced the mesh to 8,858 triangles and the embedded texture was resized to 1024 pixels. The combat clips were rendered from the game's own actors and recorded without audio. The eclipse title image was generated for this edition. Twenty-three new English speech recordings were made through ElevenLabs MCP. Playback requires no external service.
@@ -30,6 +36,23 @@ The gilded frame, medal, wings, plaque and rune strips are modelled and rendered
 ## One Liv
 
 `src/heroKit.ts` turns the saved profile into the options a fight starts from. Runs, the camp and the total stats page all build Liv there. The page reads both columns from a real `CombatSim` through `CombatSim.standing`, one from a new profile and one from yours, so it cannot show a number the fight does not use. `test/profile.test.ts` runs her flat out and hits her once to hold it to that.
+
+## The climb
+
+`src/threat.ts` holds every number of the Threat levels. `scripts/campaign.mjs` plays whole campaigns on the real save, with building, gear, artifacts and upgrades between the nights:
+
+```sh
+node --experimental-strip-types scripts/campaign.mjs 14 1 casual
+```
+
+Run it for `expert` and `casual` after any change to pay, prices, health or damage. The first nights should end early, map one should fall around night four to six, and no profile should reach a point where it wins every night.
+
+## Keeping sixty frames
+
+- Foes, shots, pickups, effects, blood and creature bodies come from fixed pools. Nothing is allocated for them in a fight.
+- The number of lights never changes during play, because three.js rebuilds every lit program when it does. New meshes are in the scene from the start and hidden until needed, so their programs are ready.
+- The next sector is prepared behind the shut gate. A creature waits outside the ring until its body is loaded (`creatureReady` in `src/combat.ts`).
+- Trees are instanced in cells, and a cell outside the view is not drawn.
 
 ## Score, saving and warnings
 
