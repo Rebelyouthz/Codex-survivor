@@ -839,7 +839,7 @@ hideout.fitBody = (canvas, worn, ranks = progression.state.clinic.ranks) => ward
 hideout.inspect = (canvas, item, rune) => inspection.set(canvas, actors.modelFor(weapons[item.kind]), item, rune)
 const weaponNames: Record<WeaponId, string> = {
   sun: 'Solar Disc',
-  storm: 'Stormspire',
+  harpoon:'Coil Harpoon',viper:'Viper',shard:'Shardcaster',storm: 'Stormspire',
   prism: 'Prism Lance',
   frost: 'Rime',
   katana: 'Katana',
@@ -857,7 +857,7 @@ const powerNames: Record<SurvivorPowerId, string> = {
   aura: 'Aura',
   meteor: 'Meteor',
   waterfall: 'Waterfall',
-  lightning: 'Lightning',
+  quake:'Fault Hammer',pyre:'Cinder Trail',orbit:'Twin Moons',lightning: 'Lightning',
 }
 
 const rarityColors: Record<string, string> = {
@@ -1288,7 +1288,7 @@ function updateHud(): void {
     element('journey-help').hidden = !sim.inCamp
     element('charge-hud').hidden = sim.inCamp
     changeText('clock', sim.inCamp ? 'LV ' + progression.state.hero.level : time)
-    changeText('phase', sim.inCamp ? 'THE ANCHOR' : 'SUPPLY RUN')
+    changeText('phase', sim.inCamp ? 'CAMP · '+world.campPhase : 'SUPPLY RUN')
     changeText('hud-chapter', sim.inCamp ? 'THE HIDEOUT' : 'BEYOND THE RING')
     changeText('hud-place', sim.inCamp ? 'Chalk Quarry' : "Warden's Woods")
     guideHome(player)
@@ -1659,7 +1659,7 @@ function showCards(redrawn = false): void {
     const track = document.createElement('span')
     track.className = 'pips'
     track.innerHTML = Array.from(
-      { length: card.kind === 'manual' || card.kind === 'power' ? MAX_RANK : 5 },
+      { length: MAX_RANK },
       (_, i) => '<i class="' + (i < card.level ? 'past' : i < card.nextLevel ? 'gain' : '') + '"></i>',
     ).join('')
     const rank = document.createElement('small')
@@ -1686,12 +1686,12 @@ function showCards(redrawn = false): void {
     }
     const growth = document.createElement('span')
     growth.className = 'card-growth'
-    growth.textContent = card.level ? 'Rank ' + card.level + ' → ' + card.nextLevel : 'Unlock · Rank ' + card.nextLevel
+    growth.textContent=card.id.startsWith('supply-')?'Instant':(card.level ? 'Rank ' + card.level + ' → ' + card.nextLevel : 'Unlock · Rank ' + card.nextLevel)+' / '+MAX_RANK
     growth.append(track)
     const metric = document.createElement('em')
     metric.className = 'card-stat'
     metric.textContent = cardMetric(card, progression.state.tuning, sim)
-    if (card.nextLevel >= 5) button.classList.add('evolved')
+    if (card.nextLevel >= MAX_RANK) button.classList.add('evolved')
     const stamp = document.createElement('i')
     stamp.className = 'card-seal'
     if (art >= 0) {
@@ -3058,11 +3058,11 @@ function frame(now: number): void {
     screen === 'intro'
       ? 'prologue'
       : sim?.endless
-        ? 'endless'
+        ? 'iron-depths'
         : screen === 'camp' && (!sim || sim.inCamp)
-          ? 'hideout'
+          ? 'camp-embers'
           : !element('boss-hud').hidden
-            ? 'boss'
+            ? 'iron-depths'
             : mapTrack
   audio.music(track, 'amb-' + ambient)
   world.update(now / 1000, hero)

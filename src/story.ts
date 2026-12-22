@@ -4,7 +4,7 @@ import { artifacts, grades, gradeOf } from './coffer.ts'
 import { letters } from './letters.ts'
 import { CIRCUITS } from './talents.ts'
 import { BUILDINGS, IMPLANTS, ITEMS, SKILLS, type ProgressionState, type Resource } from './progression.ts'
-import { VAULT } from './combat.ts'
+import { VAULT, STARTER_CARDS } from './combat.ts'
 import { deposits } from './field.ts'
 import type { Reward } from './rewards.ts'
 
@@ -531,10 +531,11 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
   for (const card of after.vault) {
     const old = before.vault.find((entry) => entry.id === card.id)
     if (old && old.rarity === card.rarity && old.mod === card.mod && old.level === card.level) continue
-    const spec = VAULT.find((entry) => entry.id === card.id)
+    const starter=STARTER_CARDS.find(entry=>entry.id===card.id)
+    const spec = starter??VAULT.find((entry) => entry.id === card.id)
     result.push({
       key: card.id,
-      label: (old ? 'Upgraded · ' : 'New card · ') + (spec?.title ?? card.id),
+      label: (old || starter ? 'Upgraded · ' : 'New card · ') + (spec?.title ?? card.id),
       amount: 1,
       rarity: card.rarity,
       detail:

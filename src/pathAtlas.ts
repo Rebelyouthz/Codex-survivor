@@ -3,7 +3,7 @@ import type { CombatSim, CardChoice } from './combat.ts'
 import { lootIcon } from './rewards.ts'
 
 const names: Record<string, string> = {
-  lightning: 'Chain Lightning',
+'harpoon':'Coil Harpoon','viper':'Viper','shard':'Shardcaster','quake':'Fault Hammer','pyre':'Cinder Trail','orbit':'Twin Moons','opener':'First Light','reserve-core':'Flux Core','horizon':'Longshot',lightning: 'Chain Lightning',
   waterfall: 'Waterfall',
   meteor: 'Meteor Shower',
   rift: 'Gravity Well',
@@ -57,18 +57,26 @@ export function openAtlas(run: CombatSim) {
   const weight = (id: string) => rank(id) + (offered(id) ? 20 : 0)
   const ordered = [...unisons].sort(([a, b], [c, d]) => weight(c) + weight(d) - weight(a) - weight(b))
   dialog.innerHTML = `<header><div><small>LEVEL ${run.level} · MASTERY</small><h2>Fusions</h2></div><button type="button">Back</button></header>
- <section><p>Evolve at 5. Max both cards to fuse them automatically. Both keep their upgrades for this run. Gold shows your current choices.</p>
+ <section><p>Evolve at 8. Max both cards to fuse them automatically. Both keep their upgrades for this run. Gold shows your current choices. Track a pair to favour its lower rank next time. Locked cards still need a discovery or a free slot.</p>
  ${ordered
    .map(([a, b, title, effect]) => {
      const active = fused(run.cardLevels, a)
      const ready = run.cardChoices.some((c) => completion(run.cardLevels, c.id, c.nextLevel)?.[0] === a)
      const state = active ? 'Active' : ready ? 'Ready to fuse' : offered(a) || offered(b) ? 'In hand' : ''
-     return `<article data-state="${state}"><h3>${title}<small>${state}</small></h3><div class="pair">${recipe(a)}${recipe(b)}</div><p>${effect}</p></article>`
+     return `<article data-state="${state}"><h3>${title}<small>${state}</small></h3><div class="pair">${recipe(a)}${recipe(b)}</div><p>${effect}</p>${active?'':'<button type="button" class="track-pair" data-pair="'+a+'" aria-pressed="'+(run.trackedPair===a)+'">'+(run.trackedPair===a?'Tracking · Stop':'Track pair')+'</button>'}</article>`
    })
    .join('')}</section>`
   document.body.append(dialog)
   dialog.onkeydown = (e) => e.stopPropagation()
   dialog.querySelector('button')!.onclick = () => dialog.close()
+  for(const button of dialog.querySelectorAll<HTMLButtonElement>('.track-pair'))button.onclick=()=>{
+    run.trackedPair=run.trackedPair===button.dataset.pair?undefined:button.dataset.pair
+    for(const item of dialog.querySelectorAll<HTMLButtonElement>('.track-pair')){
+      const on=item.dataset.pair===run.trackedPair
+      item.setAttribute('aria-pressed',String(on))
+      item.textContent=on?'Tracking · Stop':'Track pair'
+    }
+  }
   dialog.onclose = () => dialog.remove()
   dialog.showModal()
 }

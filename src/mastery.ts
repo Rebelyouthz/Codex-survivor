@@ -12,13 +12,17 @@ export const unisons = [
   ['prism', 'frost', 'Polar Light', 'Both beams and shards gain 25% collision width.'],
   ['sun', 'storm', 'Solstice', 'Solar Disc can hit once more. Stormspire jumps one more time.'],
   ['katana', 'edge', 'Crescent', 'Ordinary katana sweeps gain 0.25 m reach and a wider arc.'],
+ ['harpoon','quake','Deep Fault','Each bolt gains one more piercing hit. Quakes gain 20% damage.'],
+ ['viper','pyre','Black Oil','Each dart pierces once more. Flame bursts spread 0.35 m farther.'],
+ ['shard','orbit','Cold Moon','Shards grow 30% wider. Satellites cycle 15% faster.'],
+ ['opener','reserve-core','Cold Start','First volleys gain 20% damage and powers recover 5% faster.'],
 ] as const
 const pairs = new Map<string, (typeof unisons)[number]>()
 for (const pair of unisons) {
   pairs.set(pair[0], pair)
   pairs.set(pair[1], pair)
 }
-export const ceiling = (id: string) => (id === 'edge' ? 5 : MAX_RANK)
+export const ceiling = (_id: string) => MAX_RANK
 export function fused(levels: Readonly<Record<string, number>>, id: string) {
   const pair = pairs.get(id)
   return !!pair && (levels[pair[0]] ?? 0) >= ceiling(pair[0]) && (levels[pair[1]] ?? 0) >= ceiling(pair[1])

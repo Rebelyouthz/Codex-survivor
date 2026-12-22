@@ -62,6 +62,9 @@ type Gun = Exclude<WeaponId, 'katana' | Relic>
 
 // Silhouette, trail, radiance and movement are distinct even without elemental ammunition.
 const flight = {
+  harpoon: { core: 0.81, tail: 1.15, width: 0.061, hue: METEOR, impulse: 1.49 },
+  viper: { core: 0.32, tail: 0.58, width: 0.033, hue: new THREE.Color('#aaff32'), impulse: 0.58 },
+  shard: { core: 0.26, tail: 0.7, width: 0.059, hue: WATER, impulse: 0.82 },
   pistol: { core: 0.23, tail: 0.5, width: 0.035, hue: GOLD, impulse: 1 },
   smg: { core: 0.14, tail: 0.34, width: 0.026, hue: new THREE.Color('#a9ffe6'), impulse: 0.72 },
   shotgun: { core: 0.115, tail: 0.24, width: 0.043, hue: METEOR, impulse: 1.55 },
@@ -81,6 +84,9 @@ const relicProfiles = {
 }
 
 const gunProfiles = {
+  harpoon: { length: 1.06, width: 0.15, muzzle: 1.18, flash: 0.38, recoil: 0.32, settle: 7, handX: 0.27, handY: 1.19, handZ: 0.4 },
+  viper: { length: 0.43, width: 0.1, muzzle: 0.45, flash: 0.16, recoil: 0.14, settle: 12, handX: 0.24, handY: 1.2, handZ: 0.54 },
+  shard: { length: 0.63, width: 0.21, muzzle: 0.65, flash: 0.26, recoil: 0.27, settle: 8, handX: 0.27, handY: 1.19, handZ: 0.4 },
   prism: {
     length: 1.28,
     width: 0.1,
@@ -289,6 +295,9 @@ const CASE_OF: Partial<Record<Gun, CaseKind>> = {
   machineGun: 'machineGun',
   shotgun: 'shotgun',
   prism: 'prism',
+  harpoon: 'rifle',
+  viper: 'prism',
+  shard: 'frost',
   frost: 'frost',
 }
 const whiteBasic = optics(0xffffff)
@@ -1667,6 +1676,19 @@ export class Actors {
   private power(event: CombatEvent) {
     const radius = Math.max(0.8, event.power)
     switch (event.powerId) {
+      case 'pyre':
+      case 'orbit':
+      case 'quake': {
+        const color = event.powerId === 'pyre' ? METEOR : event.powerId === 'orbit' ? WATER : GOLD
+        this.poolFx('ring', event.x, event.y, 0.14, 0, 0, 0, 0.39, radius, color)
+        this.poolFx('aura', event.x, event.y, 0.17, 0, 0, 0, 0.29, radius * 0.75, color)
+        for (let i = 0; i < 9; i++) {
+          const a = i * 0.698
+          const up = event.powerId === 'pyre' ? 5 : 2
+          this.poolFx('debris', event.x, event.y, 0.2, Math.cos(a) * radius * 2, Math.sin(a) * radius * 2, up, 0.35, 0.1, color)
+        }
+        break
+      }
       case 'nova':
       case 'rift': {
         const color = event.powerId === 'nova' ? WATER : LIGHTNING

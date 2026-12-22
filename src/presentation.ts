@@ -1,4 +1,4 @@
-import { manualGrowth, type PathId } from './refinement.ts'
+import { manualGrowth, passiveWeight,powerWeight, type PathId } from './refinement.ts'
 import { WEAPON_SPECS, type WeaponId, type CardChoice } from './combat.ts'
 import { lootIcon } from './rewards.ts'
 import { CIRCUITS, type Tuning } from './talents.ts'
@@ -6,10 +6,10 @@ const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches
 const number = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 })
 export function cardMetric(c: CardChoice, tuning: Tuning, run?: Pick<import('./combat.ts').CombatSim, 'pathRank'>) {
   const branch = (id: PathId) => run?.pathRank(c.id, id) ?? 0
-  const n = Math.min(5, c.nextLevel),
+  const n=c.kind==='power'?powerWeight(c.nextLevel):c.nextLevel,p=passiveWeight(c.nextLevel),
     id = c.id,
     slot = id as keyof Tuning
-  if (c.nextLevel > 5) return 'Mastery ' + (c.nextLevel - 5) + ' / 2 · Evolved'
+
   const mask = tuning[slot] ?? 0,
     a = !!(mask & 1),
     b = !!(mask & 2)
@@ -17,9 +17,23 @@ export function cardMetric(c: CardChoice, tuning: Tuning, run?: Pick<import('./c
     const spec = WEAPON_SPECS[id as WeaponId]
     return c.level
       ? 'Damage +' + Math.round(100 * manualGrowth(id, n)) + ' % from the base value'
-      : number(spec.damage) + ' base damage · ' + number(spec.cadence) + ' s'
+      : number(spec.damage*(1+manualGrowth(id,n))) + ' damage · ' + number(spec.cadence) + ' s'
   }
   const stats: Record<string, string> = {
+    'storm-tide':'Water & lightning · +'+number(2.6*(n-1))+'% damage',
+    firestorm:'Meteor & aura · +'+number(3*(n-1))+'% damage',
+    shatterpoint:'+'+number(70+5*(n-1))+'% on frozen targets',
+    convergence:'+'+number(5+.4*(n-1))+'% per auto',
+    'second-wind':number(20+10*p)+'% recovery',
+    suture:'+'+number(p)+' HP per reload',
+    quake: '2 impacts · '+number(1.65+.15*n+.6*branch('signature')+(a?.4:0))+' m radius',
+    orbit: (2+branch('signature'))+' moons · '+number(1.35+.12*n+.55*branch('echo')+(a?.35:0))+' m radius',
+    pyre:(3+branch('signature'))+' fires · '+number(1.2+.08*n+.45*branch('technique')+(a?.25:0))+' m radius',
+    opener:'+'+9*n+'% opening volley',
+    horizon:'+'+4*n+'% shot speed',
+    'reserve-core':'−'+1.5*n+'% cooldown',
+    executioner:'Execute below '+number(6+2*p)+'% HP',
+    frenzy:Math.round(3*p)+' stacks · +4% rate each',
     aura:
       number(2.35 + 0.3 * n + 0.4 * branch('signature') + (a ? 1 : 0)) +
       ' m · ' +
@@ -37,7 +51,7 @@ export function cardMetric(c: CardChoice, tuning: Tuning, run?: Pick<import('./c
       ' m wide',
     lightning:
       2 +
-      n +
+      Math.floor(n) +
       (n === 5 ? 3 : 0) +
       (a ? 2 : 0) +
       branch('signature') +
@@ -48,23 +62,23 @@ export function cardMetric(c: CardChoice, tuning: Tuning, run?: Pick<import('./c
     nova:
       number(4 + 0.4 * n + 0.65 * branch('signature') + (a ? 1.5 : 0)) +
       ' m · ' +
-      (15 + 5 * n + (b ? 12 : 0)) +
+      number(15 + 5 * n + (b ? 12 : 0)) +
       ' base damage',
     rift:
       number(4 + 0.4 * n + 0.8 * branch('echo') + (a ? 1.5 : 0)) +
       ' m · ' +
       (b ? '+50% pull strength' : 'Pulls in targets'),
-    edge: '+' + 18 * n + ' % damage',
-    tempo: '+' + 13 * n + ' % tempo',
-    pierce: '+' + n + (n === 1 ? ' enemy' : ' enemies') + ' per bullet',
-    split: 'Up to 2 side shots · 1 heavy / 3 shotgun · +' + 4 * n + '% side damage',
-    stride: '+' + 9 * n + ' % speed rating',
-    vital: '+18 max HP · heal 24',
-    vamp: '+' + 3 * n + ' HP every sixth defeat',
-    stock: '+' + 8 * n + ' % special damage',
+    edge: '+' + number(18 * p) + ' % damage',
+    tempo: '+' + number(13 * p) + ' % tempo',
+    pierce: '+' + Math.ceil(p) + (n === 1 ? ' enemy' : ' enemies') + ' per bullet'+(n>3?' · +'+(n-3)*2.5+'% damage':''),
+    split: 'Up to 2 side shots · 1 heavy / 3 shotgun · +' + number(4 * p) + '% side damage',
+    stride: '+' + number(9 * p) + ' % speed rating',
+    vital:n>4?'+9 max HP · heal 14': '+18 max HP · heal 24',
+    vamp: '+' + number(3 * p) + ' HP every sixth defeat',
+    stock: '+' + number(8 * p) + ' % special damage',
     field: '+' + number(0.65 * n) + ' m pickup radius',
-    focus: '+' + 20 * n + ' % base charge',
-    'electric-shot': '+' + 13 * n + ' % electric shot damage',
+    focus: '+' + number(20 * p) + ' % base charge',
+    'electric-shot': '+' + number(13 * p) + ' % electric shot damage',
     thorns: 12 * n + ' damage on parry',
     shock: 1 + n + ' targets per discharge',
   }

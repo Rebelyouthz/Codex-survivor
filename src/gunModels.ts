@@ -11,7 +11,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-export type GunId = 'pistol' | 'smg' | 'rifle' | 'shotgun' | 'machineGun' | 'rocket' | 'prism' | 'frost'
+export type GunId = 'harpoon'|'viper'|'shard'|'pistol' | 'smg' | 'rifle' | 'shotgun' | 'machineGun' | 'rocket' | 'prism' | 'frost'
 
 const BORE = 0.088
 
@@ -352,6 +352,28 @@ export function buildGun(id: GunId, length: number, width: number) {
       action.box('brass', 0.14, 0.05, 0.2, 0, 0.27, 0.33, 0.012)
       mag.tube('dark', 0.1, 0.05, 0, BORE + 0.02, -0.07, 20)
       mag.add(new THREE.OctahedronGeometry(0.06, 1), 'ember', 0, BORE + 0.02, -0.1, Math.PI / 2)
+      break
+    }
+    case 'harpoon':
+    case 'viper':
+    case 'shard':{
+      const heavy=id==='harpoon', fan=id==='shard', light=heavy?'ember':fan?'ice':'glow'
+      grip(body,'polymer',0,.17,.15)
+      triggerGroup(body,.03)
+      body.box('metal',width,.13,L*.58,0,.09,L*.22,.016)
+      for(let i=fan?-1:0;i<=(fan?1:0);i++){
+        const x=i*.076
+        body.tube('dark',heavy?.067:.034,L*.72,x,BORE,L*.63,10)
+        body.tube(light,heavy?.04:.023,.04,x,BORE,L,8)
+        for(let j=0;j<(heavy?6:3);j++)body.tube(j%2?'brass':light,heavy?.079:.042,.024,x,BORE,L*(.44+j*.085),10)
+      }
+      if(heavy){
+        for(const side of [-1,1])body.box('bright',.028,.07,.45,side*.091,BORE,L-.21,.008)
+        body.add(new THREE.OctahedronGeometry(.068,0).scale(.75,.75,2.3), 'brass',0,BORE,L)
+      }
+      action.box('brass',width,.04,L*.22,0,.17,.12,.008)
+      mag.box('polymer',.072,.2,.13,0,-.055,L*.26,.01)
+      mag.box(light,.078,.11,.08,0,-.07,L*.26,.01)
       break
     }
     case 'prism':

@@ -21,6 +21,8 @@ On a phone, tap the backpack or pause button to review your objective, carried w
 
 ## Timber and supply runs
 
+A four-minute cycle takes the camp through daylight, dusk, night and dawn. The perimeter has 22 finite deposits, enough for each construction chapter with some supplies left over.
+
 The woodland around camp uses your equipped weapons. Level choices there offer manual weapons and upgrades. Automatic powers such as Meteor Strike and Aura are reserved for expeditions and Endless. Card discoveries, talents and upgrades stay on your profile.
 
 At the Hearth, open **Unlocks → Woodland survey**. Each count shows sites left out of the total. Pick a material and tap **Track** to follow the arrow to its nearest site. Hold Interact to gather. The arrow switches back to your quest after gathering or tapping **Stop tracking**.
@@ -139,7 +141,11 @@ The last map's guardian and deep Endless Wardens can drop red Mythical XP runes 
 
 ## Building a run
 
-Open **Fusions** on a level-up screen before choosing. Gold steps show what the current hand offers. Your cards evolve at rank 5. Weapons and automatic powers have two further mastery ranks. Bring both ingredients to the end of their tracks and they fuse immediately. Keep both cards and all their paths until the run ends. These are separate from early Vault bonds and the rank 3 Waterfall synergy.
+Coil Harpoon, Fault Hammer and First Light join the initial draw pool. The pistol still has priority on the first hand. Leave a weapon slot open for new manual weapons. Draw Viper, Shardcaster, Cinder Trail, Twin Moons, Flux Core and Longshot at the Mission House or find them in chests. Train and etch all nine at the Observatory. Power Mods require expeditions with the power active. Filter the Vault by family to browse the collection.
+
+Camp Embers plays in the hideout. Iron Depths plays in boss fights and Endless.
+
+Open **Fusions** on a level-up screen before choosing. Gold steps show what the current hand offers. Cards now evolve at rank 8. Use **Track pair** to favour the lower eligible ingredient in future hands. Tracking respects unlocks and free slots. Bring both ingredients to the end of their tracks and they fuse immediately. Keep both cards and all their paths until the run ends. These are separate from early Vault bonds and the rank 3 Waterfall synergy.
 
 **Chain Lightning** always offers Conductor on the way to rank 2 for one extra bounce. Take it twice at most. From rank 3 look for Forked Sky, one extra bolt at 45% damage that seeks an untouched enemy. At rank 4 look for Short Circuit, which cuts the cooldown by 8% per pick, twice at most. These are choices. Taking one leaves the other two behind. A rising rank still improves your base power.
 
@@ -155,7 +161,11 @@ Each weapon has its own techniques. Try Half Moon on a katana for wider sweeps, 
 | Overclock | SMG + Machine Gun | Shorter reloads and faster bullets. |
 | Polar Light | Prism Lance + Rime | Broader beams and shards. |
 | Solstice | Solar Disc + Stormspire | One more hit and one more arc. |
-| Crescent | Red Knot + Keen Edge | Longer, wider ordinary sweeps. Keen Edge caps at 5. |
+| Crescent | Red Knot + Keen Edge | Longer, wider ordinary sweeps. |
+| Deep Fault | Coil Harpoon + Fault Hammer | Extra penetration and stronger quakes. |
+| Black Oil | Viper + Cinder Trail | Darts pierce and fire spreads farther. |
+| Cold Moon | Shardcaster + Twin Moons | Wider shards and faster satellites. |
+| Cold Start | First Light + Flux Core | Stronger opening volleys and faster recovery. |
 
 Liv's two scarf panels fall at rest, trail a sprint and settle after a stop.
 
@@ -209,13 +219,13 @@ Shooting a wing or parrying the dive brings the Shrike down. It can still chase 
 
 Blade contact now gives one directional camera impulse per swing, even in a crowd. Disable screen shake in Settings to turn it off. A brief blue-white skeleton marks an electrical hit on ordinary rigged enemies. A lethal shock leaves a smoking husk.
 
-## The Observatory and the fourteen-card collection
+## The Observatory and the twenty-card collection
 
 A chest always supplies one card, from Common to Mythical. Epic or higher guarantees a missing card until the collection is complete. A duplicate raises the grade at least one step, passing through Relic on the way to Mythical. Another Mythical copy increases the permanent level. A maxed duplicate returns eight essence. The Mission House has a separate **Card Vault** tab with a preview of every card and the draw odds.
 
 Build the Observatory southwest of the Hearth after completing the Forge and Mission House. The four phases require eight stone, nine wood, seven scrap, nine ore and four essence in total. Hold Use at its door for Sera’s star lens. Level 2 costs 16 coins and two essence. Level 3 costs 32 coins and four essence. Each added level gives one extra rank on the first pick in a run, up to rank 5. Rarity and level stack. Etch one mod for 24 coins and three essence. **Prime** adds three special charge every time you choose that card. **Mend** heals 12 HP instead. Replacing a mod costs the same.
 
-An unlocked card can appear in the hand when you gain a level. Solar Disc and Stormspire need a free manual slot. Gravity Well and North Star need a free automatic slot. The stronger grade from research or the Vault applies. Suture heals on a successful reload. Five environment cards add attacks when you dash, reload, hit scenery, level up or chain kills. Each evolves at rank 5.
+An unlocked card can appear in the hand when you gain a level. Solar Disc and Stormspire need a free manual slot. Gravity Well and North Star need a free automatic slot. The stronger grade from research or the Vault applies. Suture heals on a successful reload. Five environment cards add attacks when you dash, reload, hit scenery, level up or chain kills. Each evolves at rank 8.
 
 | Pick both in one run | Fusion | Added effect |
 | --- | --- | --- |
@@ -251,7 +261,7 @@ Stand inside an open objective ring. You can attack and block while it charges. 
 
 Break a glowing urn with a slash or a shot. Four appear in each campaign sector. Wind boosts speed rating by 16% for 22s, Ember adds 20% attack damage for 20s and Tempo adds 15% attack rate for 18s. Echo adds 20% of a level. One Bloodstone per expedition heals 14 HP or becomes XP at full health. A Crown can appear after sector one (40% chance, once per run) and grants one level. Nothing carries into camp.
 
-Repeat weapon and power cards offer a choice of run bonuses. You can go back without losing the roll. A personal Fork adds a single weaker shot. A rocket gets 22% of its base damage, a pistol 32% and an extra pellet 75%. Watch for signatures such as Duelist on the pistol or Floodplain on Waterfall. Weapon and power mastery can reach rank seven. Late ranks give smaller gains.
+Repeat weapon and power cards offer a choice of run bonuses. You can go back without losing the roll. A personal Fork adds a single weaker shot. A rocket gets 22% of its base damage, a pistol 32% and an extra pellet 75%. Watch for signatures such as Duelist on the pistol or Floodplain on Waterfall. Weapon and power mastery can reach rank eight. Late ranks give smaller gains.
 
 ## A working forge
 

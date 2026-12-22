@@ -120,15 +120,15 @@ test('the survey locates the nearest remaining site. Only a real expedition rest
   const origin = { x: 0, y: 0 }
   const scan = () => survey(field, origin)
   const woods = scan()[0]
-  assert.equal(woods.ready.length, 10)
+  assert.equal(woods.ready.length, 6)
   const tree = woods.ready[0]
   harvest(field, tree, stock)
   field.update(1000)
-  assert.equal(scan()[0].ready.length, 9)
+  assert.equal(scan()[0].ready.length, 5)
   assert.notEqual(scan()[0].ready[0], tree)
   const saved = new Progression(stock.state)
   const camp = () => new FieldWork(true, 0, saved.state.depleted)
-  assert.equal(survey(camp(), origin)[0].ready.length, 9)
+  assert.equal(survey(camp(), origin)[0].ready.length, 5)
   assert.equal(saved.gather('wood', 6, saved.state.depleted[0]), false)
   assert.equal(saved.state.resources.wood, 6)
   const result = { xp: 0, outcome: 'death' as const }
@@ -138,7 +138,7 @@ test('the survey locates the nearest remaining site. Only a real expedition rest
   saved.finishRun({ ...result, run: { ...record, mode: 'map1', time: 0 } })
   assert.equal(saved.state.depleted.length, 1)
   saved.finishRun({ ...result, run: { ...record, mode: 'map1' } })
-  assert.equal(survey(camp(), origin)[0].ready.length, 10)
+  assert.equal(survey(camp(), origin)[0].ready.length, 6)
   assert.equal(saved.state.resources.wood, 6)
 })
 
