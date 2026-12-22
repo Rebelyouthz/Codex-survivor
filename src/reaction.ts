@@ -15,7 +15,7 @@ const manual = {
   shotgun: response(1.55, 0.4, 10.1, 2.45, 0.63, 3.2),
   machineGun: response(1.23, 0.29, 6.4, 1.79, 0.91, 4.8),
   rocket: response(1.72, 0.44, 11.6, 5.38, 4.35, 4.5),
-  katana: response(1.1, 0.32, 3.55, 1.14, 1.24, 5.8),
+  katana: response(1.42, 0.36, 5.2, 1.3, 1.36, 4.9),
   storm: response(1.17, 0.34, 2.24, 0.32, 0.47, 5),
   sun: response(1.12, 0.29, 4.1, 1.7, 2.94, 5.5),
   prism: response(1.33, 0.34, 7.9, 1.34, 0.17, 4),
@@ -73,6 +73,18 @@ export function impactBeat(events: readonly CombatEvent[]) {
     }
   }
   return best
+}
+/**
+ * Hit-stop for steel, in seconds. Attacker and target hold the contact frame
+ * together: two to three frames for a quick cut, up to six for a blow that
+ * launches or drops several foes at once. The pause grows with the weight of the
+ * stroke, never with how often she swings.
+ */
+export function bladeStop(e: CombatEvent, events: readonly CombatEvent[]) {
+  const base = e.source === 'launch' ? 0.07 : e.source === 'air' ? 0.078 : e.type === 'kill' ? 0.06 : 0.044
+  let fallen = 0
+  for (const other of events) if (other.type === 'kill' && bladeContact(other)) fallen++
+  return Math.min(0.1, base + 0.008 * Math.max(0, Math.min(4, fallen) - 1))
 }
 export type Fall =
   | 'kneel'
@@ -199,7 +211,7 @@ export class CameraRecoil {
   // One impulse on confirmed blade contact, independent of how many targets the arc overlaps.
   blade(event: CombatEvent) {
     const strength =
-      event.source === 'launch' ? 0.128 : event.source === 'air' ? 0.155 : event.type === 'kill' ? 0.105 : 0.061
+      event.source === 'launch' ? 0.15 : event.source === 'air' ? 0.17 : event.type === 'kill' ? 0.13 : 0.085
     const side = event.eccentricity || (event.zone === 'arm' ? -0.48 : 0.32)
     this.impulse(event.dx - side * event.dy, event.dy + side * event.dx, strength)
   }

@@ -1,0 +1,377 @@
+import * as THREE from 'three'
+
+/**
+ * Blood as sheets instead of dots: a torn fan that leaves an entry or exit wound,
+ * the splash it makes on the ground, the streak a sliding body drags behind it.
+ *
+ * Everything lives in one instanced draw. A sheet is written once, when it is
+ * thrown; flight, tearing, landing and drying all run in the vertex and fragment
+ * shader from its age. Nothing is uploaded or stepped for sheets already in the
+ * world, and the ring buffer reuses the oldest.
+ */
+
+const TILE = 128
+const COLUMNS = 4
+/** Order of the tiles in the atlas. */
+export const SHEET = { fan: 0, splat: 1, skid: 2, pool: 3 } as const
+export type Sheet = keyof typeof SHEET
+
+/** Small, fixed generator so the atlas never depends on the run. */
+function noise(seed: number) {
+  let s = seed >>> 0
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0
+    return s / 4294967296
+  }
+}
+
+/** A height field per tile: soft drops are added together and the shader cuts the shore. */
+export function atlas() {
+  const width = TILE * COLUMNS
+  const field = new Float32Array(width * TILE)
+  // u runs across, v runs along the direction of travel; both 0..1 within a tile.
+  const drop = (tile: number, u: number, v: number, ru: number, rv = ru, weight = 1) => {
+    const x0 = Math.max(0, Math.floor((u - ru) * TILE)),
+      x1 = Math.min(TILE - 1, Math.ceil((u + ru) * TILE))
+    const y0 = Math.max(0, Math.floor((v - rv) * TILE)),
+      y1 = Math.min(TILE - 1, Math.ceil((v + rv) * TILE))
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) {
+        const dx = ((x + 0.5) / TILE - u) / ru,
+          dy = ((y + 0.5) / TILE - v) / rv
+        const d = dx * dx + dy * dy
+        if (d < 1) field[y * width + tile * TILE + x] += weight * (1 - d) * (1 - d)
+      }
+  }
+  let r = noise(71)
+  // Fan: a dense throat that tears into ligaments, beads and then a mist of drops.
+  for (let i = 0; i < 9; i++) {
+    const side = (i / 8 - 0.5) * 2 + (r() - 0.5) * 0.24
+    const reach = 0.2 + r() * r() * 0.62 - Math.abs(side) * 0.08
+    const steps = 22
+    for (let k = 0; k < steps; k++) {
+      const t = (k / steps) * reach
+      const spread = side * (0.045 + 0.4 * t) + Math.sin(t * 13 + i * 2.1) * 0.014
+      // Ligaments pinch before they part, so the threads never read as brush strokes.
+      const pinch = 0.55 + 0.45 * Math.sin(t * (26 + i * 3) + i)
+      const thick = (0.052 - 0.036 * (t / reach)) * pinch
+      if (thick > 0.009) drop(0, 0.5 + spread, 0.05 + t, thick, thick * 1.7, 0.8)
+    }
+    drop(0, 0.5 + side * (0.06 + 0.4 * reach), 0.08 + reach, 0.02 + r() * 0.02, 0.03 + r() * 0.03, 1.5)
+  }
+  for (let i = 0; i < 120; i++) {
+    const v = 0.16 + 0.8 * Math.pow(r(), 0.72)
+    const lean = (r() + r() - 1) * 0.92
+    const s = 0.006 + r() * r() * r() * 0.034
+    drop(0, 0.5 + lean * (0.06 + 0.46 * v), v, s, s * (1.2 + r() * 2.2), 1.6)
+  }
+  // Splat: a torn heart with fingers and satellites.
+  r = noise(5)
+  for (let i = 0; i < 26; i++) {
+    const a = r() * 6.283,
+      d = r() * 0.13
+    drop(1, 0.5 + Math.cos(a) * d, 0.5 + Math.sin(a) * d, 0.07 + r() * 0.07, undefined, 0.6)
+  }
+  for (let i = 0; i < 17; i++) {
+    const a = (i / 17) * 6.283 + (r() - 0.5) * 0.3
+    const reach = 0.2 + r() * 0.25
+    for (let k = 0; k < 14; k++) {
+      const t = 0.12 + (k / 14) * (reach - 0.1)
+      drop(1, 0.5 + Math.cos(a) * t, 0.5 + Math.sin(a) * t, 0.03 - 0.02 * (k / 14), undefined, 0.8)
+    }
+    const s = 0.016 + r() * 0.018
+    drop(1, 0.5 + Math.cos(a) * reach, 0.5 + Math.sin(a) * reach, s, undefined, 1.7)
+  }
+  for (let i = 0; i < 38; i++) {
+    const a = r() * 6.283,
+      d = 0.24 + r() * 0.23
+    drop(1, 0.5 + Math.cos(a) * d, 0.5 + Math.sin(a) * d, 0.006 + r() * 0.011, undefined, 1.8)
+  }
+  // Skid: parallel streaks with dry gaps. It tiles along v so segments join up.
+  r = noise(23)
+  for (let i = 0; i < 15; i++) {
+    const u = 0.17 + (i / 14) * 0.66 + (r() - 0.5) * 0.04
+    const wide = 0.018 + r() * 0.034
+    const phase = r() * 6.283
+    const wet = 0.45 + r() * 0.5
+    for (let k = -2; k < 34; k++) {
+      const v = k / 32
+      const pulse = 0.72 + 0.28 * Math.sin(v * 6.283 * (1 + (i % 3)) + phase)
+      drop(2, u + Math.sin(v * 6.283 + phase) * 0.012, v, wide * pulse, 0.07, wet * 0.62)
+    }
+  }
+  // Pool: one body of blood with a slow, lobed shore.
+  r = noise(91)
+  for (let i = 0; i < 34; i++) {
+    const a = r() * 6.283,
+      d = Math.sqrt(r()) * 0.25
+    drop(3, 0.5 + Math.cos(a) * d, 0.5 + Math.sin(a) * d * 0.92, 0.1 + r() * 0.09, undefined, 0.5)
+  }
+  for (let i = 0; i < 9; i++) {
+    const a = r() * 6.283
+    drop(3, 0.5 + Math.cos(a) * 0.36, 0.5 + Math.sin(a) * 0.36, 0.02 + r() * 0.035, undefined, 1.2)
+  }
+  const data = new Uint8Array(field.length)
+  for (let i = 0; i < field.length; i++) data[i] = Math.round(255 * (1 - Math.exp(-field[i]! * 0.9)))
+  return { data, width, height: TILE }
+}
+
+const vertex = /* glsl */ `
+attribute vec4 place;   // x, height, z, birth
+attribute vec4 throwBy; // direction x, z, climb, tile
+attribute vec4 sheet;   // width, length, life, flight (0 on the ground)
+attribute vec4 tone;    // colour, seed
+uniform float now;
+varying vec2 vUv;
+varying vec4 vTone;
+varying vec3 vAge;      // age share, flight, thickness of the sheet
+varying vec2 vAxis;
+#include <fog_pars_vertex>
+void main() {
+  float age = now - place.w;
+  float share = age / max(.001, sheet.z);
+  vTone = tone;
+  vAxis = throwBy.xy;
+  if (age < 0. || share >= 1.) {
+    gl_Position = vec4(0., 0., 2., 1.);
+    vUv = vec2(0.);
+    vAge = vec3(1.);
+    return;
+  }
+  float mirror = fract(tone.w * 7.31) > .5 ? 1. : -1.;
+  vUv = vec2((throwBy.w + .5 + position.x * mirror * .985) / ${COLUMNS}., clamp(position.y, .004, .996));
+  vec3 along = normalize(vec3(throwBy.x, 0., throwBy.y));
+  vec3 world;
+  if (sheet.w > 0.) {
+    // In the air: shoots out fast, stalls, and sags under its own weight.
+    float out_ = 1. - pow(1. - min(1., share * 1.25), 3.);
+    vec3 dir = normalize(along + vec3(0., throwBy.z, 0.));
+    float reach = sheet.y * (.22 + .78 * out_);
+    vec3 origin = place.xyz + dir * sheet.y * .34 * out_ * share;
+    vec3 at = origin + dir * reach * position.y;
+    at.y -= sheet.w * share * share * (.25 + position.y);
+    vec3 eye = normalize(cameraPosition - at);
+    vec3 across = normalize(cross(dir, eye));
+    world = at + across * position.x * sheet.x * (.4 + .6 * out_) * (.55 + .45 * position.y);
+    world.y = max(world.y, .05);
+  } else {
+    // On the ground: hits, then creeps outwards a little as it soaks in.
+    float spread = 1. - .38 * exp(-age * 21.) + .05 * min(1., age * .35);
+    vec3 across = vec3(along.z, 0., -along.x);
+    float l = throwBy.w == 0. ? position.y : position.y - .5;
+    world = place.xyz + along * l * sheet.y * (throwBy.w == 2. ? 1. : spread) + across * position.x * sheet.x * spread;
+  }
+  vAge = vec3(share, sheet.w, throwBy.z);
+  vec4 mvPosition = viewMatrix * vec4(world, 1.);
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}
+`
+const fragment = /* glsl */ `
+uniform sampler2D map;
+uniform float ambient;
+varying vec2 vUv;
+varying vec4 vTone;
+varying vec3 vAge;
+varying vec2 vAxis;
+#include <common>
+#include <fog_pars_fragment>
+void main() {
+  float h = texture2D(map, vUv).r;
+  float flying = step(.001, vAge.y);
+  // The shore walks inwards: a sheet in the air tears to drops, a stain dries from its thin edge.
+  float cut = mix(.1 + .74 * smoothstep(.62, 1., vAge.x), .13 + .78 * vAge.x * vAge.x, flying);
+  float body = smoothstep(cut, cut + .085, h);
+  if (body < .02) discard;
+  float depth = smoothstep(cut, cut + .5, h);
+  // Wet relief from the height itself, lit from a fixed high key.
+  vec2 slope = vec2(dFdx(h), dFdy(h));
+  float wet = mix(1. - smoothstep(.02, .5, vAge.x), 1., flying);
+  vec3 bump = normalize(vec3(-slope * 9., 1.));
+  float gleam = pow(max(0., dot(bump, normalize(vec3(-.42, .62, .7)))), 26.) * wet * smoothstep(.1, .5, depth);
+  float dry = (1. - flying) * smoothstep(.0, .7, vAge.x);
+  vec3 thin = vTone.rgb * mix(.62, .22, dry);
+  vec3 deep = vTone.rgb * vec3(.2, .13, .13) * mix(1., .6, dry);
+  vec3 tint = mix(thin, deep, depth) * ambient + vec3(.55, .42, .4) * gleam * .55 * ambient;
+  gl_FragColor = vec4(tint, body * mix(.93, .96, flying) * (1. - .5 * flying * smoothstep(.7, 1., vAge.x)));
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+}
+`
+
+export class Gore {
+  readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>
+  /** How many sheets one tick may still throw. */
+  budget = 0
+  private readonly size: number
+  private readonly arrays: THREE.InstancedBufferAttribute[]
+  private readonly map: THREE.DataTexture
+  private next = 0
+  private live = 0
+  private clock = 0
+  private until = 0
+  private changed: number[] = []
+
+  constructor(size = 320) {
+    this.size = size
+    const { data, width, height } = atlas()
+    this.map = new THREE.DataTexture(data, width, height, THREE.RedFormat)
+    this.map.minFilter = THREE.LinearMipmapLinearFilter
+    this.map.magFilter = THREE.LinearFilter
+    this.map.generateMipmaps = true
+    this.map.anisotropy = 2
+    this.map.needsUpdate = true
+    const geometry = new THREE.InstancedBufferGeometry()
+    geometry.setAttribute(
+      'position',
+      new THREE.BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0]), 3),
+    )
+    geometry.setIndex([0, 1, 2, 0, 2, 3])
+    this.arrays = ['place', 'throwBy', 'sheet', 'tone'].map((name) => {
+      const a = new THREE.InstancedBufferAttribute(new Float32Array(size * 4), 4).setUsage(THREE.DynamicDrawUsage)
+      geometry.setAttribute(name, a)
+      return a
+    })
+    geometry.instanceCount = 0
+    const material = new THREE.ShaderMaterial({
+      uniforms: THREE.UniformsUtils.merge([
+        THREE.UniformsLib.fog,
+        { now: { value: 0 }, ambient: { value: 1 }, map: { value: null } },
+      ]),
+      vertexShader: vertex,
+      fragmentShader: fragment,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    })
+    material.uniforms.map!.value = this.map
+    this.mesh = new THREE.Mesh(geometry, material)
+    this.mesh.name = 'Blood'
+    this.mesh.frustumCulled = false
+    this.mesh.visible = false
+    this.mesh.renderOrder = 1
+  }
+
+  /** How many sheets are in the world, dry ones included. */
+  get count() {
+    return this.live
+  }
+
+  private write(
+    kind: Sheet,
+    x: number,
+    height: number,
+    y: number,
+    dx: number,
+    dy: number,
+    climb: number,
+    width: number,
+    length: number,
+    life: number,
+    flight: number,
+    color: THREE.Color,
+    delay: number,
+  ) {
+    const i = this.next
+    this.next = (this.next + 1) % this.size
+    this.live = Math.min(this.size, this.live + 1)
+    const [place, thrown, sheet, tone] = this.arrays as [
+      THREE.InstancedBufferAttribute,
+      THREE.InstancedBufferAttribute,
+      THREE.InstancedBufferAttribute,
+      THREE.InstancedBufferAttribute,
+    ]
+    const birth = this.clock + delay
+    place.setXYZW(i, x, height, y, birth)
+    const l = Math.hypot(dx, dy) || 1
+    thrown.setXYZW(i, l === 1 && !dx && !dy ? 1 : dx / l, dy / l, climb, SHEET[kind])
+    sheet.setXYZW(i, width, length, life, flight)
+    tone.setXYZW(i, color.r, color.g, color.b, Math.random())
+    this.until = Math.max(this.until, birth + life)
+    this.changed.push(i)
+  }
+
+  /** A sheet of blood through the air. `climb` tilts it up, `sag` is how far it drops. */
+  fan(
+    x: number,
+    y: number,
+    z: number,
+    dx: number,
+    dy: number,
+    climb: number,
+    width: number,
+    length: number,
+    life: number,
+    color: THREE.Color,
+  ) {
+    if (this.budget-- <= 0) return
+    this.write('fan', x, z, y, dx, dy, climb, width, length, life, 0.5 + z * 0.5, color, 0)
+  }
+
+  /** Blood that stays: `delay` lets a splash land after the sheet that threw it. */
+  lay(
+    kind: Sheet,
+    x: number,
+    y: number,
+    dx: number,
+    dy: number,
+    width: number,
+    length: number,
+    life: number,
+    color: THREE.Color,
+    delay = 0,
+  ) {
+    if (this.budget-- <= 0) return
+    // Each layer a hair above the last, so overlapping stains never flicker.
+    this.write(kind, x, 0.024 + (this.next % 32) * 0.0004, y, dx, dy, 0, width, length, life, 0, color, delay)
+  }
+
+  /** `light` follows the daylight of the scene; blood is not a lamp. */
+  step(dt: number, light = 1) {
+    this.clock += dt
+    const { uniforms } = this.mesh.material
+    uniforms.now!.value = this.clock
+    uniforms.ambient!.value = light
+    this.mesh.visible = this.live > 0 && this.clock < this.until
+    this.mesh.geometry.instanceCount = this.live
+    if (!this.changed.length) return
+    // Only the rows written this frame travel to the graphics card.
+    for (const a of this.arrays) {
+      a.clearUpdateRanges()
+      let from = this.changed[0]!,
+        to = from
+      for (let k = 1; k < this.changed.length; k++) {
+        const i = this.changed[k]!
+        if (i === to + 1) to = i
+        else {
+          a.addUpdateRange(from * 4, (to - from + 1) * 4)
+          from = to = i
+        }
+      }
+      a.addUpdateRange(from * 4, (to - from + 1) * 4)
+      a.needsUpdate = true
+    }
+    this.changed.length = 0
+  }
+
+  clear() {
+    this.next = this.live = 0
+    this.until = 0
+    this.changed.length = 0
+    // The clock restarts, so shader precision never wears thin over a long evening.
+    this.clock = 0
+    this.mesh.visible = false
+    this.mesh.geometry.instanceCount = 0
+  }
+
+  dispose() {
+    this.mesh.geometry.dispose()
+    this.mesh.material.dispose()
+    this.map.dispose()
+  }
+}

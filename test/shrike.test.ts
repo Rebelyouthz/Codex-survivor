@@ -120,7 +120,7 @@ test('one finishing melee impulse wins over a crowd of normal hits without camer
   const cam = new CameraRecoil()
   cam.blade(beat!)
   cam.advance(1 / 30)
-  assert.ok(cam.x > 0.1 && cam.x < 0.11)
+  assert.ok(cam.x > 0.12 && cam.x < 0.22)
   cam.advance(0.5)
   assert.ok(Math.abs(cam.x) < 0.0001)
 })

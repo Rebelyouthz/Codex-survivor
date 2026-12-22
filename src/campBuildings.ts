@@ -1,3 +1,4 @@
+import { lamp } from './lanterns.ts'
 import * as THREE from 'three'
 
 /**
@@ -213,7 +214,7 @@ export class Kit {
 
   /** A point light that only exists once its phase is built; it can breathe like a flame. */
   light(color: number, intensity: number, distance: number, x: number, y: number, z: number, flicker = 0) {
-    const light = new THREE.PointLight(color, intensity, distance, 2)
+    const light = lamp(color, intensity, distance)
     light.position.set(x, y, z)
     light.userData.stage = this.phase
     light.userData.order = this.order++

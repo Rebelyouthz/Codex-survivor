@@ -41,6 +41,9 @@ export class HunterDamage {
   private next = 0
   private scratch = new T.Vector3()
   private center = new T.Vector3()
+  /** Which corners the current cut has placed already. Most are shared by six triangles. */
+  private placed: Uint32Array
+  private cuts = 0
   private obj = new T.Object3D()
   private pieces: { mesh: T.Mesh; speed: T.Vector3; spin: T.Vector3; floor: number; age: number }[] = []
   private wounds = new T.InstancedMesh(new T.SphereGeometry(1, 7, 5), new T.MeshBasicMaterial(), 24)
@@ -52,6 +55,7 @@ export class HunterDamage {
     const index = g.index!
     this.source = Uint16Array.from(index.array)
     this.mask = new Uint8Array(index.count / 3)
+    this.placed = new Uint32Array(g.attributes.position.count)
     const boneTags = mesh.skeleton.bones.map((b) => tag(b.name))
     const { skinIndex: joints, skinWeight: weights, position } = g.attributes
     for (let i = 0; i < index.count; i += 3) {
@@ -69,6 +73,8 @@ export class HunterDamage {
     }
     this.live = index.setUsage(T.DynamicDrawUsage)
     this.wounds.frustumCulled = false
+    // The colours belong to the shader, so have them there before the first wound.
+    this.wounds.setColorAt(0, dark)
     this.wounds.count = 0
     this.root.add(this.wounds)
     for (let i = 0; i < 2; i++) {
@@ -76,6 +82,10 @@ export class HunterDamage {
       geo.setIndex(new T.BufferAttribute(new Uint16Array(index.count), 1).setUsage(T.DynamicDrawUsage))
       geo.setAttribute(
         'position',
+        new T.BufferAttribute(new Float32Array(position.count * 3), 3).setUsage(T.DynamicDrawUsage),
+      )
+      geo.setAttribute(
+        'normal',
         new T.BufferAttribute(new Float32Array(position.count * 3), 3).setUsage(T.DynamicDrawUsage),
       )
       geo.setAttribute('uv', g.attributes.uv)
@@ -131,9 +141,13 @@ export class HunterDamage {
     const geo = piece.mesh.geometry,
       pos = geo.attributes.position,
       index = geo.index!
-    const all = this.source
+    const all = this.source,
+      at = pos.array as Float32Array,
+      up = geo.attributes.normal.array as Float32Array,
+      order = index.array as Uint16Array
     let moving = 0,
       standing = 0
+    const cut = ++this.cuts
     const ctr = this.center.set(0, 0, 0)
     for (let i = 0; i < all.length; i += 3) {
       const region = this.mask[i / 3]
@@ -141,10 +155,16 @@ export class HunterDamage {
       if (region & mask) {
         for (let j = 0; j < 3; j++) {
           const id = all[i + j],
-            v = this.vertex(id)
-          pos.setXYZ(id, v.x, v.y, v.z)
-          ctr.add(v)
-          index.setX(moving++, id)
+            o = id * 3
+          if (this.placed[id] !== cut) {
+            this.placed[id] = cut
+            this.vertex(id).toArray(at, o)
+            up[o] = up[o + 1] = up[o + 2] = 0
+          }
+          ctr.x += at[o]
+          ctr.y += at[o + 1]
+          ctr.z += at[o + 2]
+          order[moving++] = id
         }
       } else for (let j = 0; j < 3; j++) this.live.setX(standing++, all[i + j])
     }
@@ -154,13 +174,41 @@ export class HunterDamage {
     this.live.needsUpdate = true
     this.mesh.geometry.setDrawRange(0, standing)
     ctr.divideScalar(moving)
-    for (let i = 0; i < pos.count; i++) pos.setXYZ(i, pos.getX(i) - ctr.x, pos.getY(i) - ctr.y, pos.getZ(i) - ctr.z)
-    pos.needsUpdate = true
+    // Normals of the severed part alone, straight from its triangles.
+    for (let i = 0; i < moving; i += 3) {
+      const a = order[i] * 3,
+        b = order[i + 1] * 3,
+        c = order[i + 2] * 3
+      const x1 = at[c] - at[b],
+        y1 = at[c + 1] - at[b + 1],
+        z1 = at[c + 2] - at[b + 2]
+      const x2 = at[a] - at[b],
+        y2 = at[a + 1] - at[b + 1],
+        z2 = at[a + 2] - at[b + 2]
+      const nx = y1 * z2 - z1 * y2,
+        ny = z1 * x2 - x1 * z2,
+        nz = x1 * y2 - y1 * x2
+      for (let j = 0; j < 3; j++) {
+        const o = j ? (j > 1 ? c : b) : a
+        up[o] += nx
+        up[o + 1] += ny
+        up[o + 2] += nz
+      }
+    }
+    for (let id = 0; id < pos.count; id++) {
+      if (this.placed[id] !== cut) continue
+      const o = id * 3
+      at[o] -= ctr.x
+      at[o + 1] -= ctr.y
+      at[o + 2] -= ctr.z
+      const l = 1 / (Math.hypot(up[o], up[o + 1], up[o + 2]) || 1)
+      up[o] *= l
+      up[o + 1] *= l
+      up[o + 2] *= l
+    }
+    pos.needsUpdate = geo.attributes.normal.needsUpdate = true
     index.needsUpdate = true
-    // computeVertexNormals visits the full index even for a shorter draw range.
-    index.array.fill(0, moving)
     geo.setDrawRange(0, moving)
-    geo.computeVertexNormals()
     const sign = mask === LEFT || mask === LEG_L ? -1 : 1
     piece.mesh.position.copy(ctr)
     piece.mesh.rotation.set(0, 0, 0)

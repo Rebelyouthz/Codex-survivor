@@ -79,13 +79,13 @@ test('inventory and tools follow the hand through exploration, work and combat',
       [weapon],
     )
     if (weapon === 'katana') {
-      assert.equal(batch(scene, 'Slash').count, 1)
+      assert.ok(actors['flare'].burning().some((f) => f.kind === 'blade' && f.sweep !== 0))
       for (let i = 0; i < 4; i++) {
         sim.step(idle)
         actors.sync(sim, frame)
       }
       assert.equal(scene.getObjectByName('Liv · blade trail')!.visible, true)
-    } else assert.ok(batch(scene, 'Muzzle jets').count > 0)
+    } else assert.ok(actors['flare'].burning().some((f) => f.kind === weapon))
   }
   actors.dispose()
   assert.equal(scene.children.length, 0)
@@ -144,8 +144,9 @@ test('directional droplets settle and respect blood visibility without hiding hi
     actors.effects.blood = blood
     actors.sync(sim, frame)
     const drops = batch(scene, 'Splatter')
-    const ground = batch(scene, 'Ground marks')
-    assert.ok(batch(scene, 'Impact light').count > 0)
+    const ground = actors['gore']
+    // Blood is the answer to a hit. With blood off, light has to say it instead.
+    if (!blood) assert.ok(batch(scene, 'Impact light').count > 0)
     assert.ok(batch(scene, 'Light streaks').count > 0)
     assert.equal(drops.count > 0, !!blood)
     if (blood) {
@@ -170,7 +171,7 @@ test('electric kills retain bounded geometry, stop replaying and clear on a new 
   enemy.active = false
   actors.sync(sim, frame)
   assert.ok(batch(scene, 'Light streaks').count > 0)
-  assert.ok(batch(scene, 'Ground marks').count > 0)
+  assert.ok(actors['gore'].count > 0)
   for (let i = 0; i < 94; i++) actors.sync(sim, 1 / 30)
   assert.equal(batch(scene, 'Impact light').count, 0)
   scene.traverse((node) => {
@@ -254,29 +255,25 @@ test('dual flashes clear the fitted barrels, eject separately and stay in the wo
   const cases = batch(scene, 'Spent pistol')
   assert.equal(cases.count, 2)
   assert.equal(batch(scene, 'Spent shotgun').count, 0)
-  const flashes = actors['fx'].filter((e) => e.active && e.type === 'muzzle')
-  assert.equal(flashes.length, 6)
-  // Two anchored flashes and one forward jet per muzzle.
+  const flashes = () => actors['flare'].burning().filter((f) => f.kind === 'pistol')
+  // One flash per barrel, in the shape that belongs to the pistol.
+  assert.equal(flashes().length, 2)
   const origins = [actors.modelFor('pistol'), actors['hero'].secondary].map((m) =>
     m.localToWorld(new THREE.Vector3(0, 0.088, 0.305 + 0.216)),
   )
-  const anchored = flashes.filter((e) => originsAtBarrel(e.x, e.y))
-  function originsAtBarrel(x: number, y: number) {
-    return origins.some((v) => Math.hypot(x - v.x, y - v.z) < 0.001)
-  }
+  const anchored = () =>
+    flashes().every((f) => origins.some((v) => v.distanceTo(new THREE.Vector3(f.x, f.z, f.y)) < 0.001))
   assert.ok(origins[0].distanceTo(origins[1]) > 0.27)
-  for (const point of origins) {
-    assert.equal(flashes.filter((e) => new THREE.Vector3(e.x, e.z, e.y).distanceTo(point) < 0.001).length, 2)
-  }
+  assert.ok(anchored())
+  assert.notEqual(flashes()[0].y + flashes()[0].x, flashes()[1].y + flashes()[1].x)
   assert.equal(sim.projectiles.filter((p) => p.active && p.offHand).length, 1)
   sim.step({ ...idle, swap: true, aimX: -1 })
   actors.sync(sim, frame)
   assert.equal(actors['hero'].secondary.visible, false)
   assert.equal(sim.currentWeapon, 'katana')
-  assert.equal(anchored.length, 4)
-  assert.ok(anchored.every((e) => e.active && originsAtBarrel(e.x, e.y)))
-  for (const origin of origins)
-    assert.equal(flashes.filter((e) => Math.abs(Math.hypot(e.x - origin.x, e.y - origin.z) - 0.12) < 0.001).length, 1)
+  // Changing hands never drags a flash along.
+  assert.equal(flashes().length, 2)
+  assert.ok(anchored())
   actors.dispose()
 })
 

@@ -134,10 +134,11 @@ export class Footfalls {
 export class GroundWindow {
   private ray = new THREE.Vector3()
   private banks: ReturnType<typeof vegetationBank>[] = []
-  private left = Infinity
-  private right = -Infinity
-  private near = Infinity
-  private far = -Infinity
+  /** The ground in view, with six metres to spare on every side. */
+  left = Infinity
+  right = -Infinity
+  near = Infinity
+  far = -Infinity
   private floor: THREE.PlaneGeometry
   constructor(ground: THREE.PlaneGeometry) {
     this.floor = ground

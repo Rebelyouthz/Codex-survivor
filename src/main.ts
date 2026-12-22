@@ -5,6 +5,7 @@ import { lockStart } from './chamber.ts'
 import { FIELD_CARDS } from './combat.ts'
 import { wardenHints } from './wardens.ts'
 import { Descent, descentDuration } from './descent.ts'
+import { buildShaders, keepPrograms, rememberUnpacking, Sharpness } from './graphics.ts'
 import { grades, artifactGate } from './coffer.ts'
 import { fieldLines } from './fieldLines.ts'
 import { studioIdent } from './ident'
@@ -30,7 +31,8 @@ import { campGoal, FieldWork, deposits, costText, isResource, type FieldNode } f
 import { FieldView } from './fieldView'
 import * as THREE from 'three'
 import { SPECIES } from './bestiary.ts'
-import { bladeContact, CameraRecoil, impactBeat, reaction } from './reaction.ts'
+import { bladeContact, bladeStop, CameraRecoil, impactBeat, reaction } from './reaction.ts'
+import { routeBeacon } from './landmarks.ts'
 import { Actors } from './actors'
 import { CombatSim, SPECIALS, WEAPON_SPECS, type SurvivorPowerId, type WeaponId } from './combat'
 import { GameInput } from './input'
@@ -145,6 +147,9 @@ try {
 
 const renderScale = Math.min(window.devicePixelRatio || 1, compactGraphics ? 1.2 : 1.5)
 renderer.setPixelRatio(renderScale)
+rememberUnpacking(renderer.getContext() as WebGL2RenderingContext)
+// Asking whether a shader compiled forces it to finish on the spot. Only a developer needs the answer.
+renderer.debug.checkShaderErrors = import.meta.env.DEV
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFShadowMap
 renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -162,7 +167,47 @@ actors.onStep = (x, z, heading, side) => audio.step(world.plant(x, z, heading), 
 // Creatures arrive with their shaders built and textures uploaded, so nothing stalls mid-fight.
 actors.creatures.warm = (body, textures) => {
   for (const texture of textures) renderer.initTexture(texture)
-  return renderer.compileAsync(body, camera, scene)
+  return buildShaders(renderer, body, camera, scene)
+}
+let sharpness = new Sharpness(renderScale)
+/** Set while a new place builds its shaders, off screen. It ends with one hidden frame that uploads the rest. */
+let settling: 'no' | 'building' | 'ready' = 'no'
+/** Move to another place: keep every shader so far, and build what is new without holding up the frame. */
+function travelTo(...place: Parameters<World['setBiome']>) {
+  keepPrograms(renderer)
+  world.setBiome(...place)
+  warmScene()
+}
+let markers = false
+/** Seconds without a picture while the shaders of a new place are built. */
+let blind = 0
+function warmScene() {
+  settling = 'building'
+  blind = 0
+  // The marker of a goal is made when the goal appears. Its shaders come from a spare one.
+  const spare = markers ? undefined : routeBeacon('passage').group
+  markers = true
+  // The next task, so building the place and building its shaders never share a frame.
+  setTimeout(() => {
+    if (spare) void buildShaders(renderer, spare, camera, scene).catch(() => undefined)
+    void buildShaders(renderer, scene, camera, scene)
+      .catch(() => undefined)
+      .then(() => {
+        settling = 'ready'
+        spare?.traverse((o) => {
+          if (o instanceof THREE.Mesh) o.geometry.dispose()
+        })
+      })
+  }, 0)
+}
+actors.hunter.warm = (body) => {
+  body.traverse((o) => {
+    const skin = o instanceof THREE.Mesh && o.material
+    if (!(skin instanceof THREE.MeshStandardMaterial)) return
+    for (const map of [skin.map, skin.normalMap, skin.roughnessMap, skin.metalnessMap, skin.emissiveMap])
+      if (map) renderer.initTexture(map)
+  })
+  void buildShaders(renderer, body, camera, scene).catch(() => undefined)
 }
 /** Counts frames while a screen covers the world. Below zero, the next one is drawn for certain. */
 let idleFrames = 0
@@ -172,6 +217,9 @@ function applyGraphics() {
   const scale = quality === 'low' ? 0.76 : quality === 'medium' ? 1 : quality === 'high' ? 1.65 : renderScale
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, scale))
   renderer.shadowMap.enabled = quality !== 'low'
+  // Half-size skins on phones: a creature is about 130 pixels tall there, and eleven full sets take 140 MB.
+  actors.creatures.slim = compactGraphics && quality !== 'high'
+  sharpness = new Sharpness(scale)
   actors.creatures.detail =
     quality === 'low' ? 5 : quality === 'medium' ? 9 : quality === 'high' ? 22 : compactGraphics ? 7 : 15
   actors.effects.density =
@@ -385,8 +433,6 @@ let trackedSupply: FieldNode | undefined
 let trackEcho = false
 let trial = false
 let hudSignature = ''
-let frameAverage = 16.7
-let scaleCheckedAt = 0
 let seed = 0
 let runId = ''
 // The personal best this run is chasing, frozen at the start so the HUD can
@@ -911,6 +957,12 @@ if (import.meta.env.DEV)
     __progression: progression,
     __refresh: () => refreshCamp(),
     __world: world,
+    __actors: actors,
+    __renderer: renderer,
+    __launch: (endless = false, stage = 1) => {
+      selectedStage = stage
+      startRun(endless)
+    },
   })
 function resumeCamp() {
   camp.hidden = true
@@ -950,7 +1002,7 @@ function enterIntro(): void {
   showScreen('intro')
   sim = undefined
   actors.clear()
-  world.setBiome('salisbury', 31)
+  travelTo('salisbury', 31)
   world.setCapsule(TRAIL.capsule.x, TRAIL.capsule.y, false)
   Object.assign(introPosition, { x: -1.3, y: 44 })
   introStep = 0
@@ -1114,7 +1166,7 @@ function startRun(endless = false, short = false, perimeter = false): void {
 
   actors.clear()
   if (perimeter) {
-    world.setBiome('hideout', 11)
+    travelTo('hideout', 11)
     world.setCapsule(CAPSULE.x, CAPSULE.z, true)
     sim.player.x = SPAWN.x
     sim.player.y = SPAWN.y
@@ -1128,6 +1180,11 @@ function startRun(endless = false, short = false, perimeter = false): void {
   world.removeCapsule()
   renderedPhase = 0
   changePhase()
+  // The stairs of the first map are a scene of their own. Have it ready long before the first descent.
+  if (sim.route && sim.stage === 1 && !descent && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    descent = new Descent()
+    void buildShaders(renderer, descent.scene, descent.camera, descent.scene).catch(() => undefined)
+  }
   focus.set(sim.player.x, 0, sim.player.y)
   updateHud()
   if (!endless && compactGraphics && !sim.oneHand) narrator.once(narration.aim, 'Narrator', false)
@@ -1179,7 +1236,7 @@ function changePhase(): void {
     cover.hidden = false
     audio.reward()
     audio.impact('fall')
-  } else if (biome) world.setBiome(biome, seed, renderedPhase, sim.arenaRadius)
+  } else if (biome) travelTo(biome, seed, renderedPhase, sim.arenaRadius)
   element('hud-chapter').textContent = sim.endless
     ? 'ENDLESS'
     : trial
@@ -1191,11 +1248,16 @@ function changePhase(): void {
 }
 
 function advancePassage(active: CombatSim, dt: number) {
-  crossing = Math.max(0, crossing - dt)
-  if (hiddenUntilReady && crossing <= 1.23) {
+  // Keep the cover shut a little longer when a phone is still building the shaders of the new sector.
+  const hold = !onStairs && settling === 'building' && blind < 1.6 && crossing - dt < 0.42
+  element('crossing').classList.toggle('holding', hold)
+  if (!hold) crossing = Math.max(0, crossing - dt)
+  // On the stairs the old sector is out of sight from the first step: build the next one while the gate
+  // is still shut. Without stairs, wait until the cover has closed.
+  if (hiddenUntilReady && crossing <= (onStairs ? descentDuration - 0.03 : 1.23)) {
     hiddenUntilReady = false
     const biome = missions[active.stage - 1].biomes[renderedPhase - 1]
-    world.setBiome(biome, seed, renderedPhase, active.arenaRadius)
+    travelTo(biome, seed, renderedPhase, active.arenaRadius)
     field = new FieldWork(false, renderedPhase)
     fieldView.bind(field)
     workTarget = undefined
@@ -3106,14 +3168,9 @@ function frame(now: number): void {
     (panelOpen && document.querySelector('.star-map[open]'))
   )
     return
-  if (settings.graphics === 'auto' && compactGraphics && !modalKind && !claiming && frameTime < 100) {
-    frameAverage += (frameTime - frameAverage) * 0.045
-    if (now - scaleCheckedAt > 2500) {
-      scaleCheckedAt = now
-      const scale = renderer.getPixelRatio()
-      if (frameAverage > 24 && scale > 0.84) renderer.setPixelRatio(Math.max(0.82, scale - 0.12))
-      else if (frameAverage < 17 && scale < renderScale) renderer.setPixelRatio(Math.min(renderScale, scale + 0.06))
-    }
+  if (settings.graphics === 'auto' && compactGraphics && !modalKind && !claiming && !crossing) {
+    const scale = sharpness.frame(frameTime)
+    if (scale) renderer.setPixelRatio(scale)
   }
   if (noticeTime < now) notice.hidden = true
   if (screen === 'intro') {
@@ -3204,16 +3261,7 @@ function frame(now: number): void {
           if (event === beat) {
             const force = reaction(event).force
             const blade = bladeContact(event)
-            impactFreeze =
-              event.type === 'parry'
-                ? 0.062
-                : blade
-                  ? event.source === 'launch'
-                    ? 0.057
-                    : event.type === 'kill'
-                      ? 0.048
-                      : 0.035
-                  : 0.024 * force
+            impactFreeze = event.type === 'parry' ? 0.062 : blade ? bladeStop(event, active.events) : 0.024 * force
             impactDelay = 0.135
             if (settings.shake) {
               if (blade) recoilCamera.blade(event)
@@ -3278,6 +3326,8 @@ function frame(now: number): void {
         inputTime = now
       }
       if (screen === 'run') tray.draw(sim, delta)
+      actors.daylight = world.brightness
+      actors.window = world.window
       actors.sync(
         sim,
         crossing || modalKind || panelOpen || claiming || impactFreeze ? 0 : delta * sim.timeScale,
@@ -3348,14 +3398,31 @@ function frame(now: number): void {
   renderer.setViewport(0, 0, renderer.domElement.width / scale, renderer.domElement.height / scale)
   // New casters appear as weapons, foes and buildings spawn; a twice-a-second
   // sweep keeps every one on a fixed shadow program.
-  if (renderer.shadowMap.enabled && ++shadowSweep % 30 === 1) stabilizeShadowCasters(scene)
+  if (++shadowSweep % 30 === 1) {
+    if (renderer.shadowMap.enabled) stabilizeShadowCasters(scene)
+    keepPrograms(renderer)
+  }
+  // Phones redraw the shadows every other frame. The shadow of a runner is a frame old, which no eye finds.
+  renderer.shadowMap.autoUpdate = !compactGraphics
+  renderer.shadowMap.needsUpdate ||= settling !== 'no' || shadowSweep % 2 === 0
   // Behind a full-screen scene or a blurred dialog the world only idles. Drawing it, and blurring the
   // result, eight times less often leaves phones cool and keeps the scene in front smooth.
   // A new building being shown off, a stairway and an open station all still need every frame.
   const covered = !completedSite && !crossing && !panelOpen && (claiming || (modalKind && !settledView(now)))
   if (covered && ++idleFrames % 8) return
-  if (onStairs && descent && crossing > 0) descent.draw(renderer, camera.aspect, descentDuration - crossing, stoneStep)
-  else renderer.render(scene, camera)
+  if (onStairs && descent && crossing > 0) {
+    // Draw the new sector once behind the stairs, so its first real frame has nothing left to upload.
+    if (settling === 'ready' && !hiddenUntilReady) {
+      settling = 'no'
+      renderer.render(scene, camera)
+    }
+    descent.draw(renderer, camera.aspect, descentDuration - crossing, stoneStep)
+  } else {
+    // Drawing now would force every new shader to finish on the spot. The last picture, or the cover, stays instead.
+    if (settling === 'building' && (blind += delta) < (crossing ? 1.6 : 0.8)) return
+    if (settling === 'ready') settling = 'no'
+    renderer.render(scene, camera)
+  }
 }
 
 requestAnimationFrame(frame)

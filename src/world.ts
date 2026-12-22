@@ -1,3 +1,4 @@
+import { Lanterns, lamp } from './lanterns.ts'
 import { campHour, daylight, dayName, DAY_SECONDS } from './daylight.ts'
 import { LANDING, PINE_STRENGTH, timberAngle, type TimberImpact } from './timber.ts'
 import { cutAway } from './visibility.ts'
@@ -235,12 +236,70 @@ const SNOW_CRUST = new THREE.Color(0xd2e4ec)
 const SNOW_HOLLOW = new THREE.Color(0x87a9bd)
 const SCOURED_ICE = new THREE.Color(0x5f97b3)
 
+/** Corners and faces of the ground grids. Every sector uses one of two, so they are laid out once. */
+const grids = new Map<string, { uv: Float32Array; index: Uint32Array }>()
+/** A level PlaneGeometry in x and z, written straight into place: a tenth of the time of the general one. */
+function flatGround(width: number, depth: number, nx: number, nz: number) {
+  const geometry = new THREE.PlaneGeometry(1, 1)
+  Object.assign(geometry.parameters, { width, height: depth, widthSegments: nx, heightSegments: nz })
+  const row = nx + 1,
+    count = row * (nz + 1)
+  const position = new Float32Array(count * 3)
+  for (let j = 0, o = 0; j <= nz; j++)
+    for (let i = 0; i <= nx; i++, o += 3) {
+      position[o] = (i / nx - 0.5) * width
+      position[o + 2] = (j / nz - 0.5) * depth
+    }
+  let grid = grids.get(nx + 'x' + nz)
+  if (!grid) {
+    grid = { uv: new Float32Array(count * 2), index: new Uint32Array(nx * nz * 6) }
+    for (let j = 0, o = 0; j <= nz; j++)
+      for (let i = 0; i <= nx; i++, o += 2) {
+        grid.uv[o] = i / nx
+        grid.uv[o + 1] = 1 - j / nz
+      }
+    for (let j = 0, o = 0; j < nz; j++)
+      for (let i = 0; i < nx; i++, o += 6) {
+        const a = i + row * j,
+          b = a + row
+        grid.index.set([a, b, a + 1, b, b + 1, a + 1], o)
+      }
+    grids.set(nx + 'x' + nz, grid)
+  }
+  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3))
+  geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(count * 3), 3))
+  geometry.setAttribute('uv', new THREE.BufferAttribute(grid.uv, 2))
+  geometry.setIndex(new THREE.BufferAttribute(grid.index, 1))
+  return geometry
+}
+/** Normals of a height grid, from the neighbours of each corner. */
+function slopes(geometry: THREE.PlaneGeometry) {
+  const { width, height, widthSegments: nx, heightSegments: nz } = geometry.parameters
+  const p = geometry.getAttribute('position').array as Float32Array,
+    n = geometry.getAttribute('normal').array as Float32Array
+  const row = nx + 1,
+    dx = width / nx,
+    dz = height / nz
+  for (let j = 0, k = 0; j <= nz; j++)
+    for (let i = 0; i <= nx; i++, k++) {
+      const l = i ? k - 1 : k,
+        r = i < nx ? k + 1 : k,
+        u = j ? k - row : k,
+        d = j < nz ? k + row : k
+      const x = (p[l * 3 + 1]! - p[r * 3 + 1]!) / ((r - l) * dx),
+        z = (p[u * 3 + 1]! - p[d * 3 + 1]!) / (((d - u) / row) * dz)
+      const length = 1 / Math.sqrt(x * x + 1 + z * z)
+      n[k * 3] = x * length
+      n[k * 3 + 1] = length
+      n[k * 3 + 2] = z * length
+    }
+}
+
 function groundMesh(theme: Theme, random: () => number) {
   const camp = theme === themes.hideout
   const trail = theme === themes.salisbury
   const outside = trail || camp
-  const geometry = camp ? new THREE.PlaneGeometry(74, 86, 118, 138) : new THREE.PlaneGeometry(150, 150, 180, 180)
-  geometry.rotateX(-Math.PI / 2)
+  const geometry = camp ? flatGround(74, 86, 118, 138) : flatGround(150, 150, 180, 180)
   const position = geometry.getAttribute('position')
   const colors = new Float32Array(position.count * 3)
   const base = new THREE.Color(theme.ground)
@@ -300,11 +359,13 @@ function groundMesh(theme: Theme, random: () => number) {
           .multiplyScalar(0.9 + random() * 0.12)
       }
     }
-    colors.set([tint.r, tint.g, tint.b], i * 3)
+    colors[i * 3] = tint.r
+    colors[i * 3 + 1] = tint.g
+    colors[i * 3 + 2] = tint.b
     position.setY(i, terrainHeight(x, z, trail, camp))
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-  geometry.computeVertexNormals()
+  slopes(geometry)
   const grain = terrainGrain(random, theme)
   const mesh = new THREE.Mesh(
     geometry,
@@ -389,17 +450,17 @@ function sceneryKey(x: number, z: number) {
 
 export class World {
   private root = new THREE.Group()
-  // Adding a point light changes the program key of every lit material.
-  // Keep the program fixed while building and relay the nearest lanterns.
-  private readonly lanterns = Array.from({ length: 4 }, () => new THREE.PointLight(0xffffff, 0))
-  private readonly litSites: THREE.PointLight[] = []
-  private readonly lightPos = new THREE.Vector3()
-  private lightDistance(light: THREE.PointLight) {
-    light.getWorldPosition(this.lightPos)
-    return (this.hero.x - this.lightPos.x) ** 2 + (this.hero.y - this.lightPos.z) ** 2
+  private readonly lanterns = new Lanterns()
+  /** Lamps of the place itself. The houses of the camp bring their own. */
+  private readonly lamps: THREE.PointLight[] = []
+  private lampsReset = true
+  /** The fires of the camp follow the hour; the other lamps have it in their flicker already. */
+  private readonly lampLevel = (light: THREE.PointLight) => (light.userData.house ? this.lampScale : 1)
+  private gatherLamps(from: THREE.Object3D) {
+    from.traverse((o) => {
+      if (o instanceof THREE.PointLight && !this.lamps.includes(o)) this.lamps.push(o)
+    })
   }
-  private readonly nearestLight = (a: THREE.PointLight, b: THREE.PointLight) =>
-    this.lightDistance(a) - this.lightDistance(b)
   private campStructures = new THREE.Group()
   private capsule?: THREE.Group
   private lid?: THREE.Group
@@ -456,10 +517,18 @@ export class World {
     rim.intensity = 0.76 - 0.27 * light
     this.lampScale = 1.48 - 0.68 * light
   }
+  /** How bright the ground is, 0.4 at night to 1 at noon. Decals without lights of their own follow it. */
+  get brightness() {
+    return Math.min(1, Math.max(0.4, ((this.sunlight?.intensity ?? 2) + (this.skyFill?.intensity ?? 1.8)) / 4.1))
+  }
   private readonly hero = new THREE.Vector2(1000, 1000)
   private visibleGround?: GroundWindow
   fitView(camera: THREE.PerspectiveCamera) {
     this.visibleGround?.fit(camera)
+  }
+  /** The part of the ground the camera sees, for whoever wants to leave out the rest. */
+  get window() {
+    return this.visibleGround
   }
   private prints?: Footfalls
   private readonly wind = { value: 0 }
@@ -504,7 +573,7 @@ export class World {
 
   constructor(scene: THREE.Scene) {
     this.scene = scene
-    this.scene.add(this.root)
+    this.scene.add(this.root, ...this.lanterns.lights)
     this.setBiome('salisbury')
   }
 
@@ -561,6 +630,7 @@ export class World {
     if (site === 'salisbury') this.rain(random)
     this.setupDebris()
     if (site !== 'hideout') this.dress(site, seed)
+    this.gatherLamps(this.root)
   }
 
   private dress(site: Site, seed: number) {
@@ -592,6 +662,7 @@ export class World {
       this.clipStructures(beacon.group)
       this.beacons.set(kind, beacon)
       this.root.add(beacon.group)
+      this.gatherLamps(beacon.group)
     }
     beacon.group.visible = true
     beacon.group.position.set(x, 0, y)
@@ -604,6 +675,7 @@ export class World {
       if (beat === 'off') return
       this.trail = new TrailView(randomStream(this.root.userData.seed + 19))
       this.root.add(this.trail)
+      this.gatherLamps(this.trail)
     }
     this.trail.setBeat(beat)
   }
@@ -670,27 +742,17 @@ export class World {
         this.construction.splice(i, 1)
       }
     }
-    if (this.biome !== 'hideout') return
-    this.litSites.length = 0
-    for (const group of this.campStructures.children) {
-      const lamp = group.userData.lamp as THREE.PointLight | undefined
-      if (lamp?.visible) this.litSites.push(lamp)
-      const lives = group.userData.lives as ((t: number) => void)[] | undefined
-      if (lives) for (const live of lives) live(seconds)
-    }
-    if (this.litSites.length > this.lanterns.length) this.litSites.sort(this.nearestLight)
-    for (let i = 0; i < this.lanterns.length; i++) {
-      const target = this.lanterns[i],
-        light = this.litSites[i]
-      if (!light) {
-        target.intensity = 0
-        continue
+    this.lanterns.begin()
+    for (const light of this.lamps) this.lanterns.offer(light, this.hero.x, this.hero.y)
+    if (this.biome === 'hideout')
+      for (const group of this.campStructures.children) {
+        const light = group.userData.lamp as THREE.PointLight | undefined
+        if (light) this.lanterns.offer(light, this.hero.x, this.hero.y)
+        const lives = group.userData.lives as ((t: number) => void)[] | undefined
+        if (lives) for (const live of lives) live(seconds)
       }
-      light.getWorldPosition(target.position)
-      target.intensity = light.intensity * this.lampScale
-      target.distance = light.distance
-      target.color.copy(light.color)
-    }
+    this.lanterns.update(delta, this.lampLevel, this.lampsReset)
+    this.lampsReset = false
   }
 
   /** Traces a friendly projectile segment against visible scenery on the gameplay plane. */
@@ -820,7 +882,7 @@ export class World {
       group.name = name
       const lamp = group.children.find((o) => o instanceof THREE.PointLight)
       if (lamp) {
-        lamp.layers.disableAll()
+        lamp.userData.house = true
         group.userData.lamp = lamp
       }
       this.campStructures.add(group)
@@ -863,7 +925,7 @@ export class World {
 
   dispose() {
     this.clear()
-    this.scene.remove(this.root)
+    this.scene.remove(this.root, ...this.lanterns.lights)
     this.scene.fog = null
     this.scene.background = null
   }
@@ -872,7 +934,9 @@ export class World {
     this.visibleGround = undefined
     this.prints = undefined
     this.disposeGroup(this.root)
-    this.litSites.length = 0
+    this.lamps.length = 0
+    this.lanterns.clear()
+    this.lampsReset = true
     this.campStructures.clear()
     this.capsule = this.lid = undefined
     this.trail = undefined
@@ -1128,7 +1192,7 @@ export class World {
   }
 
   private lamp(color: number, strength: number, distance: number, x: number, y: number, z: number) {
-    const light = new THREE.PointLight(color, strength, distance, 2)
+    const light = lamp(color, strength, distance)
     light.position.set(x, y, z)
     this.root.add(light)
     this.emitters.push({ light, intensity: strength, phase: x + z })
@@ -1697,8 +1761,7 @@ export class World {
     this.waterSurface(3.2, 5.3, 0.2, 2.6, -FIELD_RADIUS - 2.5, true)
     this.waterSurface(7.5, 3.3, 0.2, 0.073, -FIELD_RADIUS - 1.51, false)
     this.camp = new CampView(random)
-    for (const light of this.lanterns) light.intensity = 0
-    this.root.add(this.campStructures, this.camp, ...this.lanterns)
+    this.root.add(this.campStructures, this.camp)
     this.lamp(0xffaf55, 17, 7, TRADE_POST.x - 0.6, 2.24, TRADE_POST.y + 0.42)
     this.lamp(0xffb94d, 22, 7.3, -10.86, 1.86, -4.06)
   }

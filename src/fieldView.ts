@@ -187,6 +187,8 @@ export class FieldView {
         }
       }
       if (tag.hidden !== hidden) tag.el.hidden = tag.hidden = hidden
+      // Out of sight: the camera sees at most this far around the hero.
+      if (Math.abs(x - p.x) > 25 || y - p.y > 15 || p.y - y > 25) continue
       const c = resource ? deposits[n.kind].color : completed ? 0x87f4c8 : 0xffcb76
       if (!depleted) {
         const radius = (selected ? 1.12 : 0.9) + 0.035 * Math.sin(time * 3 + n.x)

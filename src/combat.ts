@@ -341,6 +341,8 @@ const THROW: Record<WeaponId | PowerEffectId, number> = {
 }
 // Drop physics, in metres and seconds: a firm, slightly heavier than real gravity
 // reads better from the high camera, with a low bounce and grass friction.
+/** From this many drops on the ground, new runes join the ones lying there. */
+const PILE_AT = 110
 const DROP_GRAVITY = 15.5
 const DROP_BOUNCE = 0.36
 const DROP_FRICTION = 0.58
@@ -4650,6 +4652,7 @@ export class CombatSim {
     force = 0.3,
     rarity = 0,
   ) {
+    if (kind === 'xp' && this.activePickups.length >= PILE_AT && this.pile(x, y, value, rarity)) return
     const id = this.pickupFree.pop()
     if (id === undefined) return
     const pickup = this.pickups[id]
@@ -4687,6 +4690,28 @@ export class CombatSim {
     pickup.bounces = 0
     pickup.claimed = Math.hypot(this.player.x - x, this.player.y - y) <= this.attractRadius
     this.activePickups.push(pickup)
+  }
+
+  /**
+   * A field strewn with runes: the new one joins the nearest that already lies still, which
+   * then holds the worth of both. Nothing is lost, and the ground stays readable.
+   */
+  private pile(x: number, y: number, value: number, rarity: number) {
+    // Near by at first. When the ground is nearly full, any distance will do: worth is never thrown away.
+    let best: Pickup | undefined,
+      least = this.activePickups.length > 170 ? Infinity : 81
+    for (const other of this.activePickups) {
+      if (other.kind !== 'xp' || !other.landed || other.claimed) continue
+      const d = (other.x - x) ** 2 + (other.y - y) ** 2
+      if (d < least) {
+        least = d
+        best = other
+      }
+    }
+    if (!best) return false
+    best.value += value
+    best.rarity = Math.max(best.rarity, rarity)
+    return true
   }
 
   /** Integrate one step of a drop's flight: gravity, bounce, friction and spin. */

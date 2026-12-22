@@ -17,7 +17,7 @@ test('muzzle stays at the barrel while ice travels, then both lights clear on re
     travel = actors['travel'].lamp
   const origin = flash.position.clone()
   assert.ok(flash.intensity > 0 && flash.color.b > flash.color.r)
-  assert.ok(actors['jets'].count > 0)
+  assert.ok(actors['flare'].burning().some((f) => f.kind === 'pistol'))
   for (let t = 0; t < 6; t++) {
     sim.step({ ...aim, attack: false })
     actors.sync(sim, frame)

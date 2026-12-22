@@ -30,10 +30,12 @@ const soft = (x: number, y: number) => {
 }
 
 /** Moth scales, veins, bands and one false eye per wing. Alpha carries the torn edge. */
-function painting(size = 256) {
+function* painting(size: number): Generator<undefined, THREE.DataTexture[]> {
   const data = new Uint8Array(size * size * 4),
     glow = new Uint8Array(size * size * 4)
-  for (let y = 0; y < size; y++)
+  for (let y = 0; y < size; y++) {
+    // A place to rest: the caller decides how many rows it wants at a time.
+    yield
     for (let x = 0; x < size; x++) {
       const u = x / size,
         v = y / size,
@@ -69,6 +71,7 @@ function painting(size = 256) {
       data[o + 3] = v > lead * (1 - u) && v < tail - rag && u < 0.985 - 0.05 * soft(v * 22, 1) && !tears ? 255 : 0
       glow[o + 3] = 255
     }
+  }
   const make = (d: Uint8Array) => {
     const t = new THREE.DataTexture(d, size, size, THREE.RGBAFormat)
     t.colorSpace = THREE.SRGBColorSpace
@@ -85,7 +88,7 @@ function painting(size = 256) {
 /** Four hinged membranes per moth: fore and hind wing on both sides. */
 export class MothWings {
   readonly mesh: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
-  private readonly maps: THREE.Texture[] = []
+  readonly maps: THREE.Texture[] = []
   private painted = false
 
   constructor() {
@@ -132,6 +135,34 @@ export class MothWings {
     this.mesh.visible = false
   }
 
+  /** Paint the scales ahead of the first moth, a few milliseconds at a time. */
+  async paint(size: number) {
+    if (this.painted) return
+    const work = painting(size)
+    for (let end = performance.now() + 3; ; ) {
+      const row = work.next()
+      if (row.done) return this.wear(row.value)
+      if (performance.now() < end) continue
+      await new Promise((next) => setTimeout(next, 4))
+      end = performance.now() + 3
+    }
+  }
+  private wear(maps: THREE.Texture[]) {
+    if (this.painted) return
+    this.painted = true
+    this.maps.push(...maps)
+    this.mesh.material.map = maps[0]!
+    this.mesh.material.emissiveMap = maps[1]!
+    this.mesh.material.needsUpdate = true
+    // Its own depth material, so the torn edge of its shadow can be built ahead as well.
+    const { material } = this.mesh
+    this.mesh.customDepthMaterial = new THREE.MeshDepthMaterial({
+      map: maps[0]!,
+      alphaTest: material.alphaTest,
+      side: material.side,
+    })
+  }
+
   begin() {
     this.mesh.count = 0
   }
@@ -151,11 +182,10 @@ export class MothWings {
     const { mesh } = this
     if (mesh.count >= CAPACITY) return
     if (!this.painted) {
-      this.painted = true
-      this.maps.push(...painting())
-      mesh.material.map = this.maps[0]
-      mesh.material.emissiveMap = this.maps[1]
-      mesh.material.needsUpdate = true
+      const work = painting(128)
+      let row = work.next()
+      while (!row.done) row = work.next()
+      this.wear(row.value)
     }
     // Hinge between the shoulder blades, in the ribcage's own frame.
     spin(turns, 12, -0.07, rest[13] - rest[10] - (hind ? 0.12 : 0.03), side * 0.035, f3, 0)
@@ -207,7 +237,7 @@ export class MothWings {
           -(0.32 + fold) + flap * 0.62 * reach,
           (hind ? 0.42 : -0.28) * open + 0.5 * (1 - open) + flap * 0.12 * reach,
           0,
-          1 + flash * 2,
+          1 - flash * 0.3,
         )
       }
   }
@@ -250,6 +280,7 @@ export class MothWings {
   dispose() {
     this.mesh.geometry.dispose()
     this.mesh.material.dispose()
+    this.mesh.customDepthMaterial?.dispose()
     for (const t of this.maps) t.dispose()
     this.mesh.dispose()
   }

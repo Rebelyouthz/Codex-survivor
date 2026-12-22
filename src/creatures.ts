@@ -32,6 +32,8 @@ export interface CreatureEffects {
     inside: Species['inside'],
   ): void
   stain(x: number, z: number, size: number, inside: Species['inside']): void
+  /** The streak behind a body that skids: its middle, its direction and its size. */
+  drag(x: number, z: number, dx: number, dz: number, width: number, length: number, inside: Species['inside']): void
   smoke(x: number, y: number, z: number, size: number): void
   spark(x: number, y: number, z: number, vx: number, vy: number, vz: number, kind: 'arc' | 'ember' | 'ice'): void
   thud(x: number, z: number, force: number): void
@@ -373,6 +375,25 @@ class Rig {
   }
 }
 
+/** Swap a texture's picture for one of half the size, before it reaches the graphics card. */
+async function halve(texture: THREE.Texture) {
+  const image = texture.image as (CanvasImageSource & { width: number; height: number; close?: () => void }) | undefined
+  if (!image?.width || typeof createImageBitmap === 'undefined') return
+  try {
+    texture.image = await createImageBitmap(image as ImageBitmapSource, {
+      resizeWidth: image.width >> 1,
+      resizeHeight: image.height >> 1,
+      resizeQuality: 'medium',
+      premultiplyAlpha: 'none',
+      colorSpaceConversion: 'none',
+    })
+    texture.needsUpdate = true
+    image.close?.()
+  } catch {
+    // An older browser keeps the full picture.
+  }
+}
+
 /** Undo the file's quantisation and give the skin attributes names of their own. */
 function unpack(mesh: THREE.Mesh) {
   const from = mesh.geometry,
@@ -521,6 +542,10 @@ class Part {
   bleeding = 0
   bleedLimb = 0
   landed = false
+  /** Where the last streak of blood ended, and how many it has left. */
+  dragX = NaN
+  dragZ = NaN
+  streaks = 0
   thudded = 0
   wings = 0
   dirty = true
@@ -556,6 +581,8 @@ export class Creatures {
   warm?: (body: THREE.Object3D, textures: readonly THREE.Texture[]) => Promise<unknown>
   /** Distance from the hero at which the light mesh takes over. */
   detail = coarse ? 7 : 15
+  /** Halve the skins as they load, for small screens. */
+  slim = false
   private readonly data = new Float32Array(PALETTE_WIDTH * PALETTE_ROWS * 4)
   private readonly texture = new THREE.DataTexture(
     this.data,
@@ -603,6 +630,11 @@ export class Creatures {
         body.name = breed
         for (const batch of rig.batches) body.add(batch.mesh)
         this.root.add(body)
+        if (this.slim) for (const texture of rig.textures) await halve(texture)
+        if (breed === 'mothman') {
+          await this.wings.paint(coarse ? 160 : 256)
+          await this.warm?.(this.wings.mesh, this.wings.maps).catch(() => undefined)
+        }
         await this.warm?.(body, rig.textures).catch(() => undefined)
         if (this.disposed) rig.dispose()
         else this.rigs.set(breed, rig)
@@ -960,7 +992,7 @@ export class Creatures {
     const seed = m.clock * 7.3
     const at = this.locate(rig, event, m.yaw, m.size, seed)
     this.wound(m.wounds, m.nextWound++ % 4, rig, at, event)
-    m.flash = Math.min(1, m.flash + 0.35 + force * 0.4)
+    m.flash = Math.min(1, m.flash + 0.3 + force * 0.4)
     // Clips carry the big reactions, springs carry the direction of every blow.
     if (m.hitAt > 0.13 || force > m.hitWeight) {
       const heavy = force > 0.75
@@ -1134,6 +1166,8 @@ export class Creatures {
     part.heat = part.squash = 1
     part.topple = part.toppleSpeed = 0
     part.released = part.sliced = part.burst = part.landed = false
+    part.dragX = part.dragZ = NaN
+    part.streaks = 0
     part.thudded = 0
     part.dirty = true
     return part
@@ -1336,6 +1370,33 @@ export class Creatures {
           (ragdoll.has(0) ? 0.7 : 0.34) * part.size * 0.5,
           rig.species.inside,
         )
+    }
+    if (part.landed && part.streaks < 7 && this.gore > 0 && part.frostTo < 0.5 && !ragdoll.asleep) {
+      // The trunk drags along the ground: one long streak per stretch, thinner as it runs dry.
+      const o = ragdoll.has(0) ? 0 : 3
+      const x = ragdoll.p[o],
+        z = ragdoll.p[o + 2]
+      if (Number.isNaN(part.dragX)) {
+        part.dragX = x
+        part.dragZ = z
+      }
+      const dx = x - part.dragX,
+        dz = z - part.dragZ
+      const span = Math.hypot(dx, dz)
+      if (span > 0.5 && ragdoll.p[o + 1] < part.size * 0.36) {
+        this.effects?.drag(
+          part.dragX + dx / 2,
+          part.dragZ + dz / 2,
+          dx,
+          dz,
+          (0.34 - part.streaks * 0.026) * part.size,
+          span * 1.3,
+          rig.species.inside,
+        )
+        part.dragX = x
+        part.dragZ = z
+        part.streaks++
+      }
     }
     if (part.bleeding > 0) {
       part.bleeding -= dt
