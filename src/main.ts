@@ -89,6 +89,7 @@ import './levelUp.css'
 import './profile.css'
 import './desk.css'
 import './coach.css'
+import './vitals.css'
 import './pad.css'
 import { PadMenus } from './pad.ts'
 import { BuildTray, trayEntries } from './tray.ts'
@@ -120,6 +121,8 @@ const modalContent = element('modal-content')
 const notice = element('notification')
 element('pack-button').innerHTML = lootIcon('bag')
 const panel = element('hideout-panel')
+/** Asked every frame, so there is one list and not a new one each time. */
+const calmMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const compactGraphics = matchMedia('(any-pointer: coarse)').matches
 const audio = new GameSound()
 const narrator = new Narrator(audio, element('app'))
@@ -282,7 +285,7 @@ function combatCue(title: string, sub: string) {
   cue.querySelector('small')!.textContent = sub
   cue.hidden = false
   for (const a of cue.getAnimations()) a.cancel()
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const reduced = calmMotion.matches
   const animation = cue.animate(
     [
       { opacity: 0, translate: reduced ? 'none' : '0 9px' },
@@ -331,7 +334,7 @@ function feedback(event: import('./combat.ts').CombatEvent) {
         : 'Counter now',
     )
   if (type === 'sidestep') combatCue('Dodged', 'Ghost Step')
-  if (type === 'loaded' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (type === 'loaded' && !calmMotion.matches) {
     element('ammo').animate(
       [
         { color: '#87faff', textShadow: '0 0 12px #42d4ff' },
@@ -1210,7 +1213,7 @@ function startRun(endless = false, short = false, perimeter = false): void {
   renderedPhase = 0
   changePhase()
   // The stairs of the first map are a scene of their own. Have it ready long before the first descent.
-  if (sim.route && sim.stage === 1 && !descent && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (sim.route && sim.stage === 1 && !descent && !calmMotion.matches) {
     descent = new Descent()
     void buildShaders(renderer, descent.scene, descent.camera, descent.scene).catch(() => undefined)
   }
@@ -1234,7 +1237,7 @@ function changePhase(): void {
   const mission = missions[sim.stage - 1]
   const biome = mission.biomes[renderedPhase - 1]
   if (sim.route && renderedPhase > 1) {
-    onStairs = sim.stage === 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches
+    onStairs = sim.stage === 1 && !calmMotion.matches
     if (onStairs) {
       descent ??= new Descent()
       document.body.classList.add('in-shaft')
@@ -1330,7 +1333,7 @@ function updateHud(): void {
   if (!sim) return
   const player = sim.player
   const time = formatTime(sim.elapsed)
-  element('clock').textContent = time
+  changeText('clock', time)
   const score = element('score')
   if (sim.endless) {
     // Endless is a chase: show the depth and the time to beat, then celebrate passing it.
@@ -1354,8 +1357,8 @@ function updateHud(): void {
       audio.reward()
     }
   } else changeText('phase', 'SECTOR ' + sim.phase + ' / 3')
-  score.textContent = displayNumber.format(sim.score)
-  if (sim.multiplier > Number(score.dataset.factor ?? 1) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  changeText('score', displayNumber.format(sim.score))
+  if (sim.multiplier > Number(score.dataset.factor ?? 1) && !calmMotion.matches) {
     score.animate(
       [
         { scale: '1', color: '#ffe5a7' },
@@ -1366,12 +1369,13 @@ function updateHud(): void {
     )
   }
   score.dataset.factor = String(sim.multiplier)
-  element('chain-clock').style.transform = 'scaleX(' + sim.chainRemaining + ')'
+  element('chain-clock').style.transform = 'scaleX(' + sim.chainRemaining.toFixed(3) + ')'
   hud.classList.toggle('max-chain', sim.multiplier === 12)
   hud.classList.toggle('ready-counter', sim.riposteReady)
-  element('combo').textContent = '×' + sim.multiplier + ' · CHAIN ' + sim.combo
-  element('health-number').textContent = Math.ceil(player.health) + ' / ' + player.maxHealth
+  changeText('combo', '×' + sim.multiplier + ' · CHAIN ' + sim.combo)
+  changeText('health-number', Math.ceil(player.health) + ' / ' + player.maxHealth)
   setProgress('health', player.health, player.maxHealth)
+  paintLife(player.health / Math.max(1, player.maxHealth))
   hud.classList.toggle('wounded', player.health <= player.maxHealth * 0.28)
   changeText('xp-numbers', Math.floor(sim.xp) + ' / ' + sim.xpRequired + ' XP')
   setProgress('guard', player.guard, player.maxGuard)
@@ -1379,14 +1383,17 @@ function updateHud(): void {
   const trainingProgress = element('training-progress')
   trainingProgress.hidden = !trial || sim.level !== 1
   if (!trainingProgress.hidden) trainingProgress.textContent = 'First power · ' + sim.xp + '/' + sim.xpRequired + ' XP'
-  element('level').textContent = 'LEVEL ' + sim.level
-  element('dash-state').textContent = !sim.canDash
-    ? 'DASH · LV 2'
-    : sim.riposteReady
-      ? 'COUNTER'
-      : player.dashCooldown > 0
-        ? 'DASH RECHARGING'
-        : 'DASH READY'
+  changeText('level', String(sim.level))
+  changeText(
+    'dash-state',
+    !sim.canDash
+      ? 'DASH · LV 2'
+      : sim.riposteReady
+        ? 'COUNTER'
+        : player.dashCooldown > 0
+          ? 'DASH RECHARGING'
+          : 'DASH READY',
+  )
   const ammoPanel = reloadButton.parentElement!
   const state = player.reloadTimer > 0 ? 'loading' : sim.canReload ? 'ready' : 'idle'
   if (ammoPanel.dataset.reload !== state) ammoPanel.dataset.reload = state
@@ -1395,32 +1402,39 @@ function updateHud(): void {
   const lowAmmo = sim.canReload && player.magazine <= Math.ceil(player.maxMagazine / 4)
   ammoPanel.toggleAttribute('data-low', lowAmmo)
   const fill = player.reloadTimer > 0 ? sim.reloadProgress : player.magazine / (player.maxMagazine || 1)
-  ammoPanel.style.setProperty('--mag-fill', String(fill))
-  element('weapon-label').textContent = weaponNames[sim.currentWeapon].toUpperCase()
-  element('ammo').textContent = sim.currentWeapon === 'katana' ? '∞' : player.magazine + ' / ' + player.reserve
-  element('weapon-detail').textContent = sim.primed
-    ? 'PRIMED'
-    : player.reloadTimer > 0
-      ? (sim.currentWeapon === 'shotgun'
-          ? 'SHELL '
-          : sim.reloadProgress < 0.4
-            ? 'DRAW '
-            : sim.reloadProgress < 0.75
-              ? 'SEAT '
-              : 'LOCK ') +
-        Math.floor(sim.reloadProgress * 100) +
-        '%'
-      : sim.currentWeapon === 'katana'
-        ? 'MELEE'
-        : lowAmmo
-          ? 'RELOAD'
-          : affinity !== 'physical' && (loadoutAmmoLabel === 'Standard' || sim.intrinsicElement)
-            ? AMMUNITION[affinity].label.toUpperCase()
-            : loadoutAmmoLabel.toUpperCase()
+  const filled = fill.toFixed(3)
+  if (ammoPanel.dataset.filled !== filled) {
+    ammoPanel.dataset.filled = filled
+    ammoPanel.style.setProperty('--mag-fill', filled)
+  }
+  changeText('weapon-label', weaponNames[sim.currentWeapon].toUpperCase())
+  changeText('ammo', sim.currentWeapon === 'katana' ? '∞' : player.magazine + ' / ' + player.reserve)
+  changeText(
+    'weapon-detail',
+    sim.primed
+      ? 'PRIMED'
+      : player.reloadTimer > 0
+        ? (sim.currentWeapon === 'shotgun'
+            ? 'SHELL '
+            : sim.reloadProgress < 0.4
+              ? 'DRAW '
+              : sim.reloadProgress < 0.75
+                ? 'SEAT '
+                : 'LOCK ') +
+          Math.floor(sim.reloadProgress * 100) +
+          '%'
+        : sim.currentWeapon === 'katana'
+          ? 'MELEE'
+          : lowAmmo
+            ? 'RELOAD'
+            : affinity !== 'physical' && (loadoutAmmoLabel === 'Standard' || sim.intrinsicElement)
+              ? AMMUNITION[affinity].label.toUpperCase()
+              : loadoutAmmoLabel.toUpperCase(),
+  )
   const objective = sim.activeObjective
   if (sim.route && !hiddenUntilReady)
     world.setRouteTarget(objective?.x ?? 0, objective?.y ?? 0, objective?.kind ?? 'off')
-  element('objective-kind').textContent =
+  let kind =
     objective?.kind === 'ore'
       ? 'MAIN QUEST · MINE ORE'
       : objective?.kind === 'passage'
@@ -1429,36 +1443,35 @@ function updateHud(): void {
   const boss = sim.enemies.find((enemy) => enemy.active && enemy.kind === 'boss')
   element('boss-hud').hidden = !boss
   if (boss) {
-    element('boss-name').textContent = ['Ring Warden', 'The Prism', 'The Curator'][sim.stage - 1]
+    changeText('boss-name', ['Ring Warden', 'The Prism', 'The Curator'][sim.stage - 1]!)
     element('boss-health').classList.toggle('warding', boss.wardLoad > 0.045 && boss.wardUntil > sim.tick)
     setProgress('boss-health', boss.health, boss.maxHealth)
   }
-  element('objective').textContent = boss
-    ? 'Defeat ' + element('boss-name').textContent
-    : (objective?.label ?? 'Survive the next wave.')
+  // The three lines are settled first and written once: a line rewritten each frame costs a layout each frame.
+  let goal = boss ? 'Defeat ' + element('boss-name').textContent : (objective?.label ?? 'Survive the next wave.')
+  let guide = 'Stay in motion.'
   if (boss)
-    element('objective-guide').textContent = sim.route
-      ? wardenHints[sim.stage - 1][Number(boss.health <= boss.maxHealth * 0.5)]
+    guide = sim.route
+      ? wardenHints[sim.stage - 1]![Number(boss.health <= boss.maxHealth * 0.5)]!
       : 'The time window closes at ' + formatTime(sim.duration) + '.'
   else if (objective) {
     const dx = objective.x - player.x
     const dy = objective.y - player.y
     const distance = Math.hypot(dx, dy)
-    const direction = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest'][
-      Math.round((Math.atan2(dx, -dy) * 4) / Math.PI + 8) % 8
-    ]
-    element('objective-guide').textContent =
-      distance < 1.75 ? 'Stay inside the ring' : direction + ' · ' + Math.ceil(distance) + ' m'
-  } else element('objective-guide').textContent = 'Stay in motion.'
+    guide =
+      distance < 1.75
+        ? 'Stay inside the ring'
+        : compassNames[Math.round((Math.atan2(dx, -dy) * 4) / Math.PI + 8) % 8] + ' · ' + Math.ceil(distance) + ' m'
+  }
   if (sim.gatesCleared && !boss) {
-    changeText('objective-kind', "WARDEN'S SEAL")
-    changeText('objective', 'Defeat ' + Math.min(sim.kills, sim.bossGoal) + ' / ' + sim.bossGoal)
-    changeText('objective-guide', 'Boss appears at the target or 12:00')
+    kind = "WARDEN'S SEAL"
+    goal = 'Defeat ' + Math.min(sim.kills, sim.bossGoal) + ' / ' + sim.bossGoal
+    guide = 'Boss appears at the target or 12:00'
   }
   if (trial && sim.level === 1 && !boss) {
-    element('objective-kind').textContent = 'FIRST UPGRADE'
-    element('objective').textContent = 'Collect glowing runes'
-    element('objective-guide').textContent = sim.oneHand
+    kind = 'FIRST UPGRADE'
+    goal = 'Collect glowing runes'
+    guide = sim.oneHand
       ? 'Move close to attack automatically. Pick up the runes.'
       : padMenus.active || compactGraphics
         ? 'Hold the right stick to chain cuts. Pick up the runes.'
@@ -1470,12 +1483,12 @@ function updateHud(): void {
   const seal = boss ? 0 : sim.sealRemaining(objective)
   if (objective && seal > 0) {
     // The passage opens once enough wardens fall, or on its own when the sector clock runs out.
-    const goal = sim.passageGoal(objective)
-    changeText('objective-kind', 'SEALED PASSAGE')
-    changeText('objective', 'Defeat ' + Math.min(sim.kills, goal) + ' / ' + goal)
-    changeText('objective-guide', 'The seal also breaks in ' + formatTime(seal))
-    setProgress('objective-progress', sim.kills, goal)
-    element('objective-progress').hidden = false
+    const needed = sim.passageGoal(objective)
+    kind = 'SEALED PASSAGE'
+    goal = 'Defeat ' + Math.min(sim.kills, needed) + ' / ' + needed
+    guide = 'The seal also breaks in ' + formatTime(seal)
+    setProgress('objective-progress', sim.kills, needed)
+    bar.hidden = false
   }
   if (sim.perimeter) {
     hud.dataset.screen = sim.inCamp ? 'camp' : 'field'
@@ -1502,14 +1515,17 @@ function updateHud(): void {
     changeText('echo-label', trackEcho ? 'Track main quest' : 'Side quest · Trace the note')
     if (trackEcho) {
       goalPoint = echo
-      changeText('objective-kind', 'SIDE QUEST · SONG ' + sim.stage + ' / 3')
-      changeText('objective', 'Break the purple Echo Shard')
-      changeText(
-        'objective-guide',
-        Math.hypot(echo.x - player.x, echo.y - player.y) < 2 ? holdHint() + ' to mine' : direction(player, echo),
-      )
+      kind = 'SIDE QUEST · SONG ' + sim.stage + ' / 3'
+      goal = 'Break the purple Echo Shard'
+      guide = Math.hypot(echo.x - player.x, echo.y - player.y) < 2 ? holdHint() + ' to mine' : direction(player, echo)
     }
   } else trackEcho = false
+  // Outside the expedition the guide home has already written its own.
+  if (!sim.perimeter) {
+    changeText('objective-kind', kind)
+    changeText('objective', goal)
+    changeText('objective-guide', guide)
+  }
   const weaponsKey = sim.loadout.join(',') + ':' + sim.currentWeapon
   if (hudSignature !== weaponsKey) {
     hudSignature = weaponsKey
@@ -1528,6 +1544,31 @@ function updateHud(): void {
   if (screen === 'run') tray.update(sim)
 }
 
+const compassNames = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest']
+const lifeFill = element('life-fill')
+const lifeGhost = element('life-ghost')
+const lifeHeart = element('life-heart')
+let lifeShown = 1
+/** The bar and the heart in its medal empty together; what was just lost stays lit a moment longer. */
+function paintLife(share: number): void {
+  const now = Math.min(1, Math.max(0, share))
+  if (Math.abs(now - lifeShown) < 0.0005) return
+  const hurt = lifeShown - now
+  lifeShown = now
+  lifeFill.style.setProperty('--share', now.toFixed(4))
+  lifeGhost.style.setProperty('--share', now.toFixed(4))
+  lifeHeart.style.clipPath = 'inset(' + ((1 - now) * 88 + (now < 1 ? 6 : 0)).toFixed(1) + '% 0 0 0)'
+  if (hurt > 0.02 && !calmMotion.matches)
+    lifeFill.parentElement!.animate(
+      [
+        { transform: 'none' },
+        { transform: 'translate(-4px, 2px)' },
+        { transform: 'translate(3px, -1px)' },
+        { transform: 'none' },
+      ],
+      { duration: 190 },
+    )
+}
 function setProgress(id: string, value: number, max: number): void {
   const progress = element<HTMLProgressElement>(id)
   progress.max = Math.max(1, max)
@@ -1808,7 +1849,7 @@ function refineCard(card: import('./combat.ts').CardChoice, paths: PathOption[])
         () => {
           if (dlg.open) dlg.close(b.value)
         },
-        matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 210,
+        calmMotion.matches ? 0 : 210,
       )
     }
     dlg.onclose = () => {
@@ -3481,7 +3522,7 @@ function frame(now: number): void {
   const clearing = screen === 'intro' && introStep === 2 ? THREE.MathUtils.smoothstep(21 - hero.y, 0, 10) : 0
   const far = screen === 'run' || (sim?.perimeter && !sim.inCamp)
   const zoom = (far ? 12.45 + portrait * 4.45 : 9.1 + portrait * 3.3) + clearing * 3.0 - kick
-  const focusTime = sim?.timeScale === 0.46 && settings.shake && !matchMedia('(prefers-reduced-motion: reduce)').matches
+  const focusTime = sim?.timeScale === 0.46 && settings.shake && !calmMotion.matches
   recoilCamera.advance(delta)
   const easedZoom = THREE.MathUtils.damp(camera.position.y || zoom, zoom - (focusTime ? 0.84 : 0), 10, delta)
   camera.position.set(

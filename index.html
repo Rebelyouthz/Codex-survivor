@@ -85,12 +85,18 @@
         </div>
         <footer class="hud-bottom">
           <div class="vitals">
-            <div class="vital-title"><strong>LIV</strong><span id="health-number">100 / 100</span></div>
-            <progress id="health" class="bar health" max="100" value="100" aria-label="Health"></progress>
+            <div class="life-emblem" aria-hidden="true">
+              <svg viewBox="0 0 100 100"><path fill="#2a0c14" stroke="#0a0407" stroke-width="5" stroke-linejoin="round" d="M50 30 65 13 85 15 96 33 91 54 50 92 9 54 4 33 15 15 35 13Z"/><path fill="#4a1722" d="M50 30 65 13 85 15 70 44 50 62ZM15 15 35 13 50 30 30 42 9 38Z"/></svg>
+              <svg id="life-heart" viewBox="0 0 100 100"><path fill="#8f1530" d="M50 30 65 13 85 15 96 33 91 54 50 92 9 54 4 33 15 15 35 13Z"/><path fill="#d8283f" d="M50 30 65 13 85 15 96 33 72 58 50 82 26 58 4 33 15 15 35 13Z"/><path fill="#ff5a5c" d="M50 30 65 13 85 15 74 42 50 58 28 44 10 34 15 15 35 13Z"/><path fill="#ff9d90" d="M15 15 35 13 50 30 32 34 10 33ZM65 13 85 15 66 32 50 30Z"/><path fill="#ffe3d6" d="M18 19 33 17 38 23 24 26Z"/></svg>
+            </div>
+            <b id="level">1</b>
+            <div id="life-rail">
+              <i id="life-ghost"></i><i id="life-fill"></i><span id="health-number">100 / 100</span>
+              <progress id="health" max="100" value="100" aria-label="Health"></progress>
+            </div>
             <progress id="guard" class="bar guard" max="100" value="100" aria-label="Guard"></progress>
-            <div class="vital-title"><span id="level">LEVEL 1</span><span id="dash-state">DASH READY</span></div>
-            <small id="xp-numbers"></small><small id="training-progress" hidden></small>
             <progress id="xp" class="bar xp" max="100" value="0" aria-label="Experience"></progress>
+            <div class="life-notes"><small id="xp-numbers"></small><small id="training-progress" hidden></small><span id="dash-state">DASH READY</span></div>
           </div>
           <div id="charge-hud" hidden><div id="charge-bar"><i></i><i></i><i></i></div><b id="special-label"></b></div>
           <div class="control-strip"><kbd>WASD</kbd> Movement <kbd>Q</kbd> Parry <kbd>SPACE</kbd> Dash <kbd>1</kbd> Switch <kbd>R</kbd> Reload</div>

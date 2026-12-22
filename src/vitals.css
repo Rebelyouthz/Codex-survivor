@@ -1,0 +1,290 @@
+/*
+ * Life, guard and experience as one piece: a heart of glass in the medal of the
+ * Meridian, and a gilded rail that points into the fight. No blur and no box:
+ * the panels lie on a picture that changes every frame.
+ */
+#hud .hud-bottom :is(.vitals, #life) {
+  --medal: 86px;
+  --rail: 25px;
+  position: relative;
+  display: grid;
+  grid-template-columns: calc(var(--medal) * 0.72) minmax(0, 1fr);
+  grid-template-rows: var(--rail) auto auto auto;
+  align-content: center;
+  width: 330px;
+  max-width: none;
+  min-height: var(--medal);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+#hud .hud-bottom :is(.vitals, #life)::before,
+#hud .hud-bottom :is(.vitals, #life)::after {
+  content: none;
+}
+#hud .vitals > :not(.life-emblem, #level) {
+  grid-column: 2;
+}
+.life-emblem {
+  position: absolute;
+  z-index: 2;
+  left: -4px;
+  top: 50%;
+  translate: 0 -50%;
+  width: var(--medal);
+  height: var(--medal);
+  background:
+    url('/art/regalia/medal.webp') center / 100% no-repeat,
+    radial-gradient(closest-side, #16262b 58%, transparent 60%);
+  filter: drop-shadow(0 3px 5px #000a);
+}
+.life-emblem svg {
+  position: absolute;
+  inset: 28% 27%;
+  width: 46%;
+  height: 46%;
+  overflow: visible;
+}
+#hud.wounded .life-emblem svg {
+  animation: life-beat 0.62s ease-in-out infinite;
+}
+@keyframes life-beat {
+  0%,
+  45%,
+  100% {
+    transform: none;
+  }
+  14% {
+    transform: scale(1.2);
+  }
+  28% {
+    transform: scale(0.97);
+  }
+  36% {
+    transform: scale(1.09);
+  }
+}
+#hud #level {
+  position: absolute;
+  z-index: 3;
+  left: calc(var(--medal) / 2 - 4px);
+  bottom: calc(50% - var(--medal) * 0.56);
+  translate: -50% 0;
+  min-width: 26px;
+  padding: 1px 6px 2px;
+  font: 700 13px/1.15 var(--display);
+  text-align: center;
+  color: #2b1b0b;
+  background: linear-gradient(#fff0bd, #e0a447);
+  border: 1px solid #3a240e;
+  clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 50%, calc(100% - 6px) 100%, 6px 100%, 0 50%);
+}
+#life-rail {
+  position: relative;
+  height: var(--rail);
+  margin-left: calc(var(--medal) * -0.16);
+  isolation: isolate;
+}
+#life-rail::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border: solid transparent;
+  border-width: calc(var(--rail) * 0.22) calc(var(--rail) * 0.86) calc(var(--rail) * 0.22) calc(var(--rail) * 0.16);
+  border-image: url('/art/regalia/plaque.webp') 30 122 30 22 fill stretch;
+  filter: drop-shadow(0 2px 3px #000a);
+}
+/* The fills end in the same point as the frame around them. */
+#life-rail i {
+  position: absolute;
+  inset: calc(var(--rail) * 0.2) calc(var(--rail) * 0.42) calc(var(--rail) * 0.2) 0;
+  overflow: hidden;
+  clip-path: polygon(0 0, calc(100% - var(--rail) * 0.36) 0, 100% 50%, calc(100% - var(--rail) * 0.36) 100%, 0 100%);
+}
+#life-rail i::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: scaleX(var(--share, 1));
+  transform-origin: 0 50%;
+}
+#life-rail #life-fill::before {
+  background:
+    linear-gradient(#ffffff70, #ffffff14 38%, transparent 40%, #0004),
+    repeating-linear-gradient(90deg, transparent 0 calc(10% - 1.5px), #1a040a70 calc(10% - 1.5px) 10%),
+    linear-gradient(90deg, #a3142e, #ef3f4c 70%, #ff7b68);
+  transition: transform 0.12s ease-out;
+}
+#life-rail #life-ghost::before {
+  background: linear-gradient(#ffeebf, #ffb35c);
+  transition: transform 0.42s 0.28s ease-in;
+}
+#hud #health-number {
+  position: absolute;
+  z-index: 3;
+  inset: 0 calc(var(--rail) * 0.6) 0 calc(var(--medal) * 0.2);
+  display: grid;
+  place-items: center;
+  font: 700 15px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: #fff;
+  text-shadow:
+    0 1px 2px #000,
+    0 0 5px #000;
+}
+#life-rail progress {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+#hud.wounded #life-rail {
+  animation: life-warn 0.62s ease-in-out infinite;
+}
+@keyframes life-warn {
+  50% {
+    filter: brightness(1.45);
+  }
+}
+#hud .hud-bottom :is(.vitals, #life) .bar {
+  width: calc(100% - 14px);
+  height: 7px;
+  margin: 4px 0 0;
+  transform: none;
+  border-radius: 0;
+  background: #0b1518;
+  box-shadow: none;
+  outline: 1px solid #b98d4c80;
+  clip-path: polygon(0 -1px, calc(100% + 1px) -1px, calc(100% - 5px) calc(100% + 1px), 0 calc(100% + 1px));
+}
+#hud .vitals .bar::-webkit-progress-bar {
+  background: #0b1518;
+}
+#hud .vitals .bar::-webkit-progress-value {
+  background: linear-gradient(#ffffff8c, #ffffff10 45%, #0003), var(--bar);
+}
+#hud .vitals .bar::-moz-progress-bar {
+  background: linear-gradient(#ffffff8c, #ffffff10 45%, #0003), var(--bar);
+}
+#hud .vitals .guard {
+  --bar: linear-gradient(90deg, #1f8f9e, #5fe0ee);
+}
+#hud .vitals .xp {
+  --bar: linear-gradient(90deg, #c97a1d, #ffc65c);
+}
+.life-notes {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 16px 0 10px;
+  font: 600 11px/1.2 var(--mono);
+  color: #d5e4dd;
+  text-shadow:
+    0 1px 2px #000,
+    0 0 4px #000;
+}
+#hud .life-notes small {
+  margin: 0;
+  font: inherit;
+  letter-spacing: 0;
+}
+
+/* The weapon answers from the other side with the same rail, turned to face the fight. */
+#hud .hud-bottom :is(.weapon, #life) {
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  padding: 11px 22px 11px 44px;
+  min-width: 178px;
+}
+#hud .hud-bottom :is(.weapon, #life)::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: auto;
+  height: auto;
+  rotate: none;
+  box-shadow: none;
+  transform: scaleX(-1);
+  border: solid transparent;
+  border-width: 9px 34px 9px 8px;
+  border-image: url('/art/regalia/plaque.webp') 24 102 24 18 fill stretch;
+  background: none;
+}
+#hud #ammo {
+  font-variant-numeric: tabular-nums;
+}
+#hud .hud-bottom :is(.weapon, #life)[data-low] #ammo {
+  color: #ff8f78;
+}
+
+@media (max-width: 970px), (max-height: 610px), (pointer: coarse) {
+  #hud .hud-bottom :is(.vitals, #life) {
+    --medal: 62px;
+    --rail: 21px;
+    width: 100%;
+    align-self: center;
+  }
+  #hud .hud-bottom :is(.vitals, #life) .bar {
+    height: 5px;
+    margin-top: 3px;
+    width: calc(100% - 10px);
+  }
+  #hud #health-number {
+    font-size: 13px;
+  }
+  #hud #level {
+    font-size: 12px;
+    min-width: 22px;
+  }
+  .life-notes {
+    font-size: 10px;
+    margin-top: 3px;
+  }
+  /* Dash has its own icon in the row of powers. */
+  #hud .life-notes #dash-state {
+    display: none;
+  }
+  #hud .hud-bottom :is(.weapon, #life) {
+    min-width: 0;
+    padding: 7px 14px 7px 26px;
+  }
+  #hud .hud-bottom :is(.weapon, #life)::before {
+    border-width: 6px 24px 6px 5px;
+  }
+  #hud .hud-bottom #charge-hud {
+    border: 0;
+    background: none;
+    padding: 3px 12px 0 24px;
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .life-notes {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #hud.wounded :is(#life-rail, .life-emblem svg) {
+    animation: none;
+  }
+}
+
+/* What is left in the magazine runs along the foot of the plate, inside the frame. */
+#hud .hud-bottom :is(.weapon, #life)::after {
+  inset: auto 13px 5px 38px;
+  bottom: 5px;
+  height: 3px;
+}
+@media (max-width: 970px), (max-height: 610px), (pointer: coarse) {
+  #hud .hud-bottom :is(.weapon, #life)::after {
+    inset: auto 9px 4px 25px;
+    height: 2px;
+  }
+}
