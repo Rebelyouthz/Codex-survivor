@@ -1,0 +1,171 @@
+import { change, heroSheet, type Reading } from './heroKit.ts'
+import { levelGifts, totalXp, type LevelGift } from './levelPath.ts'
+import type { Progression, ProgressionState } from './progression.ts'
+import { xpGauge } from './recall.ts'
+import { escapeText } from './regalia.ts'
+import { lootIcon } from './rewards.ts'
+
+const number = new Intl.NumberFormat('en-US')
+const plural = (count: number, word: string) => count + ' ' + word + (count === 1 ? '' : 's')
+
+type Hero = ProgressionState['hero']
+
+/** The plaque in the camp's upper left corner. Written only when something on it changed. */
+export function paintBanner(banner: HTMLElement, hero: Hero) {
+  const gauge = xpGauge(hero.xp, hero.level)
+  const points = hero.attributePoints + hero.skillPoints
+  const key = [gauge.level, gauge.gained, points].join()
+  if (banner.dataset.key === key) return
+  banner.dataset.key = key
+  banner.setAttribute(
+    'aria-label',
+    `Liv, level ${gauge.level}. Show total stats${points ? '. ' + plural(points, 'point') + ' to spend' : ''}`,
+  )
+  banner.innerHTML = `<span class="banner-plate"></span>
+    <span class="banner-seal"><span class="talker liv"></span></span>
+    <span class="banner-copy"><b>Liv</b><i>Level ${gauge.level}</i><span class="banner-track"><i style="transform:scaleX(${gauge.fill})"></i></span></span>
+    ${points ? `<em class="banner-points">${points}</em>` : ''}`
+}
+
+function statRow(row: Reading, i: number) {
+  const turn = change(row)
+  const share = row.from ? Math.round(Math.abs(row.to / row.from - 1) * 100) : 0
+  const sign = row.to > row.from ? '+' : '−'
+  const tag = !turn ? '' : row.from && share ? sign + share + '%' : sign + row.text(Math.abs(row.to - row.from))
+  return `<li data-turn="${turn}" style="--i:${i}">
+    ${lootIcon(row.icon)}<span class="stat-name">${escapeText(row.label)}</span>
+    <span class="stat-from"><span class="sr-only">originally </span>${row.text(row.from)}</span>
+    <svg class="stat-arrow" viewBox="0 0 28 14" aria-hidden="true"><path d="M1 7h21M16 1.5 22.5 7 16 12.5"/></svg>
+    <span class="stat-to"><span class="sr-only">now </span>${row.text(row.to)}</span>
+    <small>${tag}</small>
+  </li>`
+}
+
+function giftList(gifts: LevelGift[]) {
+  return gifts
+    .map(
+      (gift) =>
+        `<span class="path-gift${gift.unlock ? ' fresh' : ''}">${lootIcon(gift.icon)}<span><b>${escapeText(gift.label.replace(' Point', ''))}</b>${gift.unlock ? `<small>${escapeText(gift.detail)}</small>` : ''}</span></span>`,
+    )
+    .join('')
+}
+
+const tick =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5 9.5 18 20 6.5" fill="none" stroke="currentColor" stroke-width="3.6"/></svg>'
+
+function pathRow(level: number, hero: Hero) {
+  const gauge = xpGauge(hero.xp, hero.level)
+  const state = level <= gauge.level ? 'done' : level === gauge.level + 1 ? 'next' : 'ahead'
+  const gifts = levelGifts(level)
+  return `<li data-state="${state}"${state === 'next' ? ' aria-current="step"' : ''}>
+    <span class="path-seat"><b>${level}</b></span>
+    <div class="path-card">
+      ${gifts.length ? giftList(gifts) : '<span class="path-gift"><span><b>Liv wakes in the capsule</b></span></span>'}
+      ${
+        state === 'next'
+          ? `<div class="path-meter"><span class="path-track"><i style="transform:scaleX(${gauge.fill})"></i></span><span>In progress · ${number.format(gauge.gained)} / ${number.format(gauge.need)} XP</span></div>`
+          : ''
+      }
+      <span class="path-mark">${state === 'done' ? tick + '<span class="sr-only">Reached</span>' : state === 'ahead' ? number.format(totalXp(level)) + ' XP' : ''}</span>
+    </div>
+  </li>`
+}
+
+/** Open Liv's page. `spend` leads to where points are spent, when that place is built. */
+export function openProfile(progression: Progression, gunName: string, on: { done: () => void; spend?: () => void }) {
+  const hero = progression.state.hero
+  const gauge = xpGauge(hero.xp, hero.level)
+  const points = hero.attributePoints + hero.skillPoints
+  const groups = heroSheet(progression, gunName)
+  const raised = groups.flatMap((group) => group.rows).filter((row) => change(row) > 0).length
+  // Enough levels ahead to always see the next few things that open.
+  const last = Math.max(14, gauge.level + 5)
+  const levels = Array.from({ length: last }, (_, i) => last - i)
+  let i = 0
+
+  const dialog = document.createElement('dialog')
+  dialog.className = 'profile-sheet'
+  dialog.setAttribute('aria-labelledby', 'profile-name')
+  dialog.innerHTML = `<section class="regal-frame profile-card">
+    <header>
+      <span class="medal profile-medal" aria-hidden="true"><span class="medal-heart"><span class="talker liv"></span></span><b class="crest-level">${gauge.level}</b></span>
+      <div class="profile-who">
+        <span class="kicker">${escapeText(hero.rarity)} resonance</span>
+        <h2 id="profile-name"><span class="gilt">Liv</span> <small>Level ${gauge.level}</small></h2>
+        <div class="profile-xp" role="progressbar" aria-label="Profile XP" aria-valuemin="0" aria-valuemax="${gauge.need}" aria-valuenow="${gauge.gained}"><i style="--fill:${gauge.fill}"></i><span>${number.format(gauge.gained)} / ${number.format(gauge.need)} XP</span></div>
+      </div>
+      <button type="button" class="icon-button profile-close" aria-label="Close">×</button>
+    </header>
+    <div class="profile-tabs" role="tablist" aria-label="Liv's profile">
+      <button type="button" role="tab" id="tab-stats" aria-selected="true">Total stats</button>
+      <button type="button" role="tab" id="tab-levels" aria-selected="false" tabindex="-1">Levels</button>
+    </div>
+    <div class="profile-panels">
+      <div role="tabpanel" aria-labelledby="tab-stats" tabindex="0">
+        <p class="stat-key"><span class="stat-from">Original</span><svg class="stat-arrow" viewBox="0 0 28 14" aria-hidden="true"><path d="M1 7h21M16 1.5 22.5 7 16 12.5"/></svg><span class="stat-to">Now</span><span>${raised ? plural(raised, 'stat') + ' raised' : 'Raised by levels, camp and gear'}</span></p>
+        <div class="stat-groups">${groups
+          .map(
+            (group) =>
+              `<section><h3>${group.title}</h3><ul>${group.rows.map((row) => statRow(row, i++)).join('')}</ul></section>`,
+          )
+          .join('')}</div>
+      </div>
+      <div role="tabpanel" aria-labelledby="tab-levels" tabindex="0" hidden>
+        <ol class="level-path" reversed>${levels.map((level) => pathRow(level, hero)).join('')}</ol>
+      </div>
+    </div>
+    ${
+      points
+        ? `<footer><span>${lootIcon('attribute')}${plural(hero.attributePoints, 'attribute point')}</span><span>${lootIcon('skill')}${plural(hero.skillPoints, 'skill point')}</span>${
+            on.spend
+              ? '<button type="button" class="gilded profile-spend">Spend points</button>'
+              : '<small>Build the Hideout to spend them</small>'
+          }</footer>`
+        : ''
+    }
+  </section>`
+  document.body.append(dialog)
+  dialog.showModal()
+
+  const tabs = [...dialog.querySelectorAll<HTMLButtonElement>('[role=tab]')]
+  const panels = [...dialog.querySelectorAll<HTMLElement>('[role=tabpanel]')]
+  function show(index: number) {
+    tabs.forEach((tab, at) => {
+      tab.setAttribute('aria-selected', String(at === index))
+      tab.tabIndex = at === index ? 0 : -1
+      panels[at].hidden = at !== index
+    })
+    // The path opens where Liv stands, with what comes next right above.
+    if (index === 1) panels[1].querySelector('[data-state=next]')?.scrollIntoView({ block: 'center' })
+    else panels[0].scrollTop = 0
+  }
+  tabs.forEach((tab, at) => {
+    tab.onclick = () => show(at)
+    tab.onkeydown = (event) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
+      if (!step) return
+      const to = (at + step + tabs.length) % tabs.length
+      tabs[to].focus()
+      show(to)
+    }
+  })
+
+  function leave(after?: () => void) {
+    dialog.close()
+    dialog.remove()
+    on.done()
+    after?.()
+  }
+  dialog.querySelector<HTMLElement>('.profile-close')!.onclick = () => leave()
+  const spend = dialog.querySelector<HTMLElement>('.profile-spend')
+  if (spend) spend.onclick = () => leave(on.spend)
+  // A tap beside the card closes it, like stepping away from the page.
+  dialog.onclick = (event) => {
+    if (event.target === dialog) leave()
+  }
+  dialog.oncancel = (event) => {
+    event.preventDefault()
+    leave()
+  }
+  dialog.onkeydown = (event) => event.stopPropagation()
+}

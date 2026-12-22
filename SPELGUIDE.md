@@ -48,6 +48,8 @@ The Hideout unlocks after your first defeat or return. The fire burns at the cen
 
 Liv starts fragile and her bare weapons start modest, so the camp, gear, attributes and implants are what make her strong. Each gear tier holds four forge levels before it can ascend, and every level, rarity grade and fitted part adds clearly more than before. Whenever you gain something, whether loot, a finished house, a profile level, an implant or a fitted part, the reward screen shows what you got.
 
+Liv's plaque hangs in the upper left corner of the camp with her level and XP. A green number on it counts unspent points. Tap it for her total stats: the original value from her first night in red, today's value in green. The Levels tab shows what every level gives, which ones you have reached and how far the next one is.
+
 Listen to Sera and Inez through story scenes, letters and the Memory Archive.
 
 Fallen foes drop experience runes: dark stone tablets with a white glyph, framed and edged in the colour of their grade. Grey-white common runes come from grunts, green uncommon from shooters and wings, blue rare from seers and rams, purple epic from brutes and orange legendary from Wardens; rarer runes are worth more, and now and then a foe drops one grade higher. The killing blow throws the rune 0.1 to 2.5 m along its path, farther and spinning faster the harder it lands; it tumbles, bounces and settles flat. A rune that falls within your pickup reach flies back to you after its first bounce; others wait on the ground. Epic and legendary runes raise a beam of light so you can find them.
@@ -131,7 +133,7 @@ python3 scripts/archive.py
 
 Liv volunteered for a nine-minute recovery mission. The Anchor restores her after death, but the world she left keeps moving. The capsule sequence teaches the katana first. On entering the expedition you also carry a pistol, Meteor Shower and Aura. Crafted weapons replace the sidearm. The default profile can carry two manual and two automatic weapons. Returning profiles from earlier releases retain the original freedom to equip powers.
 
-Dash unlocks at profile level 2. Weapon specials unlock at level 3. At the end of a run the recall report shows what got you, your life returning, your profile XP climbing through every level it earned, your numbers with new bests marked, and the build you carried. Tap the report to skip to the result. After your first death, turn on **One hand** in Settings to let Liv aim and attack while you move. This applies when you deploy. Enemies and bosses have 2.5× health in this mode. Gathering pauses attacks. The narrator can be muted separately from music, combat sounds and story dialogue. The simulation runs at 80% of the original speed.
+Dash unlocks at profile level 2. Weapon specials unlock at level 3. At the end of a run the recall report shows what got you, your life returning, your profile XP climbing through every level it earned, your numbers with new bests marked, and the build you carried. Tap the report to skip to the result. If the run raised your profile level, the new level gets a scene of its own with everything it gave, then its unlocks and your loot. After your first death, turn on **One hand** in Settings to let Liv aim and attack while you move. This applies when you deploy. Enemies and bosses have 2.5× health in this mode. Gathering pauses attacks. The narrator can be muted separately from music, combat sounds and story dialogue. The simulation runs at 80% of the original speed.
 
 ## The sword school
 

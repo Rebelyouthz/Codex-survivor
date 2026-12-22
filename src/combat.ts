@@ -1228,6 +1228,38 @@ export class CombatSim {
   get attractRadius() {
     return this.baseReach + this.cardLevel('field') * 0.65 + this.cardLevel('scavenger') * 0.4
   }
+  /**
+   * What Liv is worth before any card, blessing or rune of this run, in the
+   * units the fight itself uses. The profile page reads it; tests hold it to
+   * what really happens in combat.
+   */
+  get standing() {
+    // The handling fractions close that share of the gap to the wanted speed every tick.
+    const settle = (share: number) => Math.log(0.1) / Math.log(1 - share) / 60
+    return {
+      health: this.player.maxHealth,
+      guard: this.player.maxGuard,
+      guardRecovery: this.skills.includes('brace') ? 35 : 23,
+      taken: 1 - 0.012 * this.grit,
+      damage: this.damageScale,
+      rate: this.baseAttackSpeed,
+      hit: (weapon: WeaponId) => WEAPON_SPECS[weapon].damage * this.damageScale * this.weaponScale(weapon),
+      charge: 1 + this.resonance + (this.skills.includes('surge') ? 0.35 : 0),
+      speed: runSpeed(this.baseMoveSpeed),
+      takeoff: settle(this.handling.acceleration),
+      stopping: settle(this.handling.braking),
+      turning: settle(this.handling.steering),
+      strafe: this.handling.strafe,
+      retreat: this.handling.retreat,
+      dash: this.baseDashMultiplier,
+      reach: this.attractRadius,
+      cooldown: this.relayRecovery * (this.skills.includes('pulse') ? 0.9 : 1) * (1 - 0.015 * this.haste),
+      luck: LUCKY_RUNE + 0.004 * this.luck,
+      manualSlots: this.manualSlots,
+      automaticSlots: this.automaticSlots,
+      rerolls: this.rerolls,
+    }
+  }
   private shelterUsed = false
   private readonly tuning: NonNullable<CombatOptions['tuning']>
   private tuned(id: SurvivorPowerId, slot: number) {

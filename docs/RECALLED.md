@@ -23,7 +23,13 @@ The seven older kinds keep their hand-built facets. Their limbs, pelvis, gaits, 
 
 The expedition cards and the main menu reuse the owner's story paintings (public/art/awakening.webp and public/art/archive.webp). The drifting embers, the colour of the air and the menu icons are drawn in CSS and SVG (src/menus.css, index.html).
 
-The build tray (src/tray.ts) reads its countdowns straight from the simulation through `CombatSim.readClock`, so a dial can never disagree with the strike it announces. Icons are plain DOM and change only with the build. Dials, digits and flashes share one canvas, and the digits come from a sheet drawn once per size. The recall report (src/recall.ts) uses the same level curve as the profile. Its frame, crest and meters are CSS and SVG around the game's own Meridian emblem.
+The build tray (src/tray.ts) reads its countdowns straight from the simulation through `CombatSim.readClock`, so a dial can never disagree with the strike it announces. Icons are plain DOM and change only with the build. Dials, digits and flashes share one canvas, and the digits come from a sheet drawn once per size. The recall report (src/recall.ts) uses the same level curve as the profile. It shares its frame and medal with every other message in the game.
+
+The gilded frame, medal, wings, plaque and rune strips are modelled and rendered in Blender by `scripts/regalia.py` and saved in public/art/regalia (about 210 KB). `src/regalia.css` draws the frame as a nine-slice border, so one picture fits a phone card and a desktop page and no filter runs while playing. `src/aura.ts` adds the light behind the medals: two draw calls with no state on the CPU, released when the screen closes. While such a screen covers the world, the world behind it is drawn every eighth frame.
+
+## One Liv
+
+`src/heroKit.ts` turns the saved profile into the options a fight starts from. Runs, the camp and the total stats page all build Liv there. The page reads both columns from a real `CombatSim` through `CombatSim.standing`, one from a new profile and one from yours, so it cannot show a number the fight does not use. `test/profile.test.ts` runs her flat out and hits her once to hold it to that.
 
 ## Score, saving and warnings
 

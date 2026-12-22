@@ -2426,7 +2426,16 @@ export class HideoutPanel {
       'Hatchery',
       hatchery ? 'Care for your companions and choose who comes with you.' : 'Build a hatchery to care for your eggs.',
     )
-    if (!pets.length) view.append(element('p', 'hideout-empty', 'No eggs yet. Find essence on an expedition.'))
+    if (!pets.length)
+      view.append(
+        element(
+          'p',
+          'hideout-empty',
+          this.progression.state.resources.essence
+            ? 'No eggs yet. Choose one to begin.'
+            : 'No eggs yet. Find essence on an expedition.',
+        ),
+      )
     for (const pet of pets) view.append(this.renderPet(pet, hatchery))
     if (hatchery) {
       const supplies = element('div', 'hideout-actions')

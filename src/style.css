@@ -180,7 +180,7 @@ h1,h2,h3,p { margin: 0 }
 .run-clock { text-align: center; color: var(--text); position: absolute; left: 50%; transform: translateX(-50%) }
 .run-clock b { font: 600 32px/.85 var(--mono) }
 .run-clock span { display: block; font: 500 9px var(--mono); color: #acbfaf; margin-top: 7px; letter-spacing: .17em }
-.hud-objective,.hud-score,.vitals,.weapon { background: #0a1512d4; border: 1px solid var(--border); border-left: 2px solid var(--accent); padding: 12px 14px; backdrop-filter: blur(6px) }
+.hud-objective,.hud-score,.vitals,.weapon { background: #0a1512d4; border: 1px solid var(--border); border-left: 2px solid var(--accent); padding: 12px 14px }
 .hud-objective { position: absolute; left: 3%; top: 88px; width: min(260px,44vw) }
 .hud-objective b { display: block; font-weight: 700 }
 .hud-objective small { display: block; color: #afc0b1; margin-top: 5px }

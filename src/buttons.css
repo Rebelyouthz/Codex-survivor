@@ -27,13 +27,20 @@
 }
 
 .primary {
-  --edge: #46704c;
-  --glint: #ffffff8c;
-  background-image: linear-gradient(180deg, #ffffff3d, #ffffff00 52%, #00000014);
+  --edge: #5d3a12;
+  --glint: #fff6;
 }
+/* One gold for the way forward, on every screen. */
+.primary,
 #main-menu .hero-actions .primary {
-  --edge: #356a57;
-  background: linear-gradient(180deg, #ffffff45, #ffffff00 50%, #0000001a), linear-gradient(105deg, #cef2aa, #91d7ba);
+  color: #241503;
+  border-color: #ffdf9c;
+  border-radius: 3px;
+  background:
+    radial-gradient(90% 130% at 50% -20%, #fffbe6a6, transparent 62%), linear-gradient(#ffdf95, #eea944 58%, #cf7d25);
+}
+.primary:hover {
+  filter: brightness(1.08);
 }
 .secondary,
 .icon-button,

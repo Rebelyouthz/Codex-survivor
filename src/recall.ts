@@ -1,5 +1,7 @@
 import type { Cue } from './rewards.ts'
 import { lootIcon } from './rewards.ts'
+import { compassLogo, crestMarkup } from './regalia.ts'
+import { auraLooks, lightAura } from './aura.ts'
 
 /** What the last run was worth, told as Liv wakes up in the capsule. */
 export interface RecallReport {
@@ -63,14 +65,18 @@ export function recallMarkup(report: RecallReport) {
       <div class="recall-meter-head"><b>${name}</b><span data-note="${id}"></span><output data-value="${id}"></output></div>
       <div class="recall-track" role="progressbar" aria-label="${name}" aria-valuemin="0" aria-valuemax="100"><i data-ghost="${id}"></i><i data-fill="${id}"></i><u></u></div>
     </div>`
-  return `<div class="recall-frame" data-outcome="${report.outcome}">
-    <div class="recall-crest" aria-hidden="true">
-      <svg viewBox="0 0 200 200"><circle class="crest-rail" cx="100" cy="100" r="88"/><circle class="crest-ring" cx="100" cy="100" r="88" pathLength="100"/><g class="crest-ticks"><circle cx="100" cy="100" r="76" pathLength="120"/></g><path class="crest-points" d="M100 0 107 14 100 28 93 14ZM100 172 107 186 100 200 93 186ZM0 100 14 93 28 100 14 107ZM172 100 186 93 200 100 186 107Z"/></svg>
-      <img alt="" src="./meridian.png" width="96" height="96">
-      <b class="crest-level">${gauge.level}</b>
-    </div>
+  return `<section class="regal-card recall-frame" data-tone="${report.outcome === 'death' ? 'ember' : 'gold'}" data-outcome="${report.outcome}">
+    <i class="regal-art ${report.outcome === 'death' ? 'zero' : 'salisbury'}" aria-hidden="true"></i>
+    <canvas class="recall-aura" aria-hidden="true"></canvas>
+    ${crestMarkup(
+      compassLogo,
+      '',
+      'recall-crest',
+      `<svg class="crest-gauge" viewBox="0 0 200 200"><circle class="crest-rail" cx="100" cy="100" r="90"/><circle class="crest-ring" cx="100" cy="100" r="90" pathLength="100"/></svg><b class="crest-level">${gauge.level}</b>`,
+    )}
     <span class="kicker">${escape((report.outcome === 'death' ? 'Signal lost · ' : 'Expedition report · ') + report.place)}</span>
     <h2 id="modal-heading">${escape(report.title)}</h2>
+    <i class="regal-rule" aria-hidden="true"></i>
     <p class="recall-line">${escape(report.line)}</p>
     ${bar('life', 'Life', 'heart')}
     ${bar('xp', 'Profile level', 'xp')}
@@ -91,8 +97,8 @@ export function recallMarkup(report: RecallReport) {
         : ''
     }
     <div class="recall-notes">${report.notes.map((note) => `<span>${escape(note)}</span>`).join('')}</div>
-    <button class="primary" data-action="story-next">${escape(report.action)}</button>
-  </div>`
+    <div class="regal-actions"><button class="primary" data-action="story-next">${escape(report.action)}</button></div>
+  </section>`
 }
 
 const ease = (k: number) => 1 - (1 - k) ** 3
@@ -133,6 +139,7 @@ export function playRecall(root: HTMLElement, report: RecallReport, cue: (step: 
   let returned = false
   let ended = false
   let started = 0
+  const aura = lightAura(find<HTMLCanvasElement>('.recall-aura'), crest, dead ? auraLooks.ember : auraLooks.gold)
 
   const text = (node: Element, value: string) => {
     if (node.textContent !== value) node.textContent = value
@@ -147,7 +154,10 @@ export function playRecall(root: HTMLElement, report: RecallReport, cue: (step: 
     frame.dataset.life = life >= 1 ? 'whole' : life > 0 ? 'rising' : 'lost'
     if (life >= 1 && !returned) {
       returned = true
-      if (!ended) cue('slam')
+      if (!ended) {
+        aura.strike()
+        cue('slam')
+      }
     }
     const climb = glide(part(now, score.xp.from, score.xp.length))
     const earned = after.xp - before.xp
@@ -156,6 +166,7 @@ export function playRecall(root: HTMLElement, report: RecallReport, cue: (step: 
     if (gauge.level > shown) {
       shown = gauge.level
       if (!ended) {
+        aura.strike()
         cue(shown === after.level ? 'finish' : 'slam')
         crest.classList.remove('rise')
         void crest.offsetWidth
