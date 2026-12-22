@@ -33,6 +33,12 @@ export function doorstep(name: Building): [number, number] {
   return [p.x - Math.sin(p.angle) * reach, p.z + Math.cos(p.angle) * reach]
 }
 
+/** The Reliquary stands between Liv's cabin and the mission house, its wheels turned to the fire. */
+const machine = (-22.5 * Math.PI) / 180
+export const RELIQUARY = { x: Math.sin(machine) * 7.3, z: -Math.cos(machine) * 7.3, angle: machine }
+/** Where Liv stands to turn it. */
+export const RELIQUARY_SPOT = { x: Math.sin(machine) * 6.1, y: -Math.cos(machine) * 6.1 }
+
 /** The landing capsule rests on the open south side; Liv wakes between it and the fire. */
 export const CAPSULE = { x: -0.15, z: 7.3 }
 export const SPAWN = { x: 0.2, y: 3.4 }
@@ -58,6 +64,13 @@ export function keepOut(p: { x: number; y: number }, stage: (name: Building) => 
     else lz = (lz < 0 ? -1 : 1) * hd
     p.x = plot.x + lx * c - lz * s
     p.y = plot.z + lx * s + lz * c
+  }
+  const mx = p.x - RELIQUARY.x,
+    mz = p.y - RELIQUARY.z,
+    away = Math.hypot(mx, mz)
+  if (away < 0.95 && away > 1e-6) {
+    p.x = RELIQUARY.x + (mx / away) * 0.95
+    p.y = RELIQUARY.z + (mz / away) * 0.95
   }
   // The stone ring around the fire.
   if (stage('hearth') >= 2) {

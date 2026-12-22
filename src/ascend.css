@@ -1,0 +1,206 @@
+/*
+ * The arrival of something precious. Only transforms and opacity move, and all of it is asked for
+ * through the script, which stands still when the player prefers that.
+ */
+.ascent {
+  --size: clamp(104px, min(34vw, 25vh), 176px);
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  display: grid;
+  grid-template-rows: 1fr var(--size) auto auto 1fr;
+  justify-items: center;
+  align-items: center;
+  overflow: hidden;
+  color: #f4ecd9;
+  text-align: center;
+}
+.ascent > * {
+  grid-column: 1;
+}
+.ascent-dark {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 70% 56% at 50% 42%,
+    color-mix(in srgb, var(--tint) 24%, #050b10f0),
+    #03080cf5 78%
+  );
+}
+.ascent-beam {
+  position: absolute;
+  width: clamp(90px, 26vw, 210px);
+  height: 120%;
+  transform: translateX(-50%) scale(0);
+  transform-origin: 50% 100%;
+  opacity: 0;
+  background:
+    linear-gradient(90deg, #0000 12%, color-mix(in srgb, var(--tint) 62%, #0000) 42% 58%, #0000 88%),
+    linear-gradient(90deg, #0000 40%, #ffffffb0 50%, #0000 60%);
+  mask: linear-gradient(#0000, #000 60%);
+}
+.ascent-ring {
+  grid-row: 2;
+  position: relative;
+  width: calc(var(--size) * 1.95);
+  aspect-ratio: 1;
+  color: var(--tint);
+}
+.ascent-ring > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ascent-ring > svg + svg {
+  inset: 17%;
+  width: 66%;
+  height: 66%;
+  opacity: 0.65;
+}
+.ascent-ring > i {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--tint) 46%, #0000), #0000 92%);
+}
+.ascent-item {
+  grid-row: 2;
+  position: relative;
+  z-index: 1;
+  width: var(--size);
+  height: var(--size);
+}
+.ascent-item > span {
+  position: absolute;
+  inset: 0;
+}
+.ascent-item .loot-icon,
+.ascent-item > span > svg {
+  width: 100%;
+  height: 100%;
+}
+/* The shape before the light breaks: black glass with a rim in the colour of its grade. */
+.ascent-dim {
+  filter: brightness(0) drop-shadow(0 0 2px var(--tint));
+}
+.landed .ascent-dim {
+  opacity: 0;
+}
+.ascent-shadow {
+  position: absolute;
+  inset: auto 8% -9%;
+  height: 16%;
+  background: radial-gradient(closest-side, #000c, #0000);
+  opacity: 0;
+}
+.landed .ascent-shadow {
+  opacity: 1;
+}
+.ascent-grade {
+  position: absolute;
+  bottom: 23%;
+  color: var(--tint);
+  font: 800 clamp(34px, 9vw, 64px) / 1 var(--display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-shadow:
+    0 0 24px var(--tint),
+    0 3px 4px #000;
+  opacity: 0;
+}
+.ascent-text {
+  grid-row: 3;
+  z-index: 1;
+  max-width: min(520px, 88vw);
+  /* Clear of the rune ring, which reaches almost half its picture further down. */
+  padding-top: calc(var(--size) * 0.5 + 8px);
+  visibility: hidden;
+}
+.landed .ascent-text,
+.landed .ascent-actions {
+  visibility: visible;
+}
+.ascent-text small {
+  display: block;
+  color: #cbd6d2;
+  font: 500 11px var(--mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.ascent-text h3 {
+  margin: 5px 0 6px;
+  color: #fff6de;
+  font: 800 clamp(29px, 7vw, 44px) / 1 var(--display);
+  text-shadow: 0 3px 4px #000;
+}
+.ascent-text em {
+  display: inline-block;
+  padding: 3px 12px 4px;
+  border-radius: 4px;
+  background: var(--tint);
+  color: #10171a;
+  font: 700 12px/1.2 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.ascent-text p {
+  margin: 12px 0 0;
+  color: #dbe5e0;
+  font: 400 15px/1.45 var(--sans);
+  text-wrap: balance;
+}
+.ascent-actions {
+  grid-row: 4;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 20px;
+  visibility: hidden;
+}
+.ascent-actions button {
+  min-width: 128px;
+  min-height: 46px;
+}
+.ascent-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.ascent-layer > * {
+  position: fixed;
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .ascent {
+    --size: min(29vh, 130px);
+    grid-template-rows: 1fr var(--size) auto auto 0.6fr;
+  }
+  .ascent-text {
+    padding-top: calc(var(--size) * 0.36 + 4px);
+  }
+  .ascent-text h3 {
+    font-size: 27px;
+  }
+  .ascent-text p {
+    margin-top: 6px;
+    font-size: 13px;
+  }
+  .ascent-actions {
+    margin-top: 10px;
+  }
+  .ascent-ring {
+    width: calc(var(--size) * 1.6);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ascent-ring > svg {
+    animation: ascent-turn 26s linear infinite;
+  }
+  .ascent-ring > svg + svg {
+    animation: ascent-turn 17s linear infinite reverse;
+  }
+}
+@keyframes ascent-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}

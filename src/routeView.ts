@@ -1,3 +1,4 @@
+import { RELIQUARY } from './campLayout.ts'
 import { lamp } from './lanterns.ts'
 import { redKnot, KNOT_TIP } from './redKnot.ts'
 import * as THREE from 'three'
@@ -397,8 +398,100 @@ function trader() {
   return p.build('wandering-trader')
 }
 
+/** The Reliquary as it stands in the camp: a bronze-bound cabinet, three painted drums and ten lamps. */
+class Machine extends THREE.Group {
+  private readonly drums: THREE.InstancedMesh
+  private readonly halo: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>
+  private readonly turn = [0, 0, 0]
+  private readonly part = new THREE.Object3D()
+  constructor() {
+    super()
+    this.name = 'reliquary'
+    const p = new Props()
+    const wood = 0x4c301d
+    const gilt = 0xc98f45
+    p.add('box', 0x7b7668, 0, 0.09, 0, 1.75, 0.18, 1.12)
+    p.add('box', 0x6a6558, 0, 0.23, 0, 1.55, 0.12, 0.95)
+    p.add('box', wood, 0, 0.62, 0, 1.36, 0.7, 0.74)
+    p.add('box', gilt, 0, 0.97, 0.04, 1.44, 0.07, 0.82)
+    // The window has a floor, a back and a roof, so the drums sit in a real opening.
+    p.add('box', 0x140f12, 0, 1.33, -0.24, 1.3, 0.7, 0.24)
+    for (const side of [-1, 1]) {
+      p.add('box', wood, side * 0.64, 1.33, 0, 0.14, 0.7, 0.74)
+      p.add('post', gilt, side * 0.67, 0.95, 0.36, 0.12, 1.5, 0.12)
+      p.add('spark', 0xffcf74, side * 0.67, 1.87, 0.36, 0.17, 0.26, 0.17)
+      p.add('box', gilt, side * 0.215, 1.33, 0.27, 0.045, 0.66, 0.05)
+    }
+    p.add('box', gilt, 0, 1.7, 0.04, 1.46, 0.08, 0.82)
+    p.add('box', wood, 0, 1.86, 0, 1.24, 0.26, 0.66)
+    p.add('box', wood, 0, 2.06, 0, 0.86, 0.18, 0.58)
+    p.add('box', gilt, 0, 2.17, 0, 0.94, 0.05, 0.64)
+    p.add('rock', gilt, 0, 2.27, 0, 0.42, 0.3, 0.42)
+    p.add('spark', mint, 0, 2.53, 0, 0.27, 0.42, 0.27)
+    p.add('spark', mint, 0, 1.88, 0.35, 0.36, 0.22, 0.09)
+    for (let i = 0; i < 10; i++)
+      if (i !== 4 && i !== 5)
+        p.add(
+          'lamp',
+          i % 2 ? 0xffb347 : 0xffe2a0,
+          (i - 4.5) * 0.128,
+          1.83 - Math.abs(i - 4.5) * 0.008,
+          0.345,
+          0.062,
+          0.062,
+          0.04,
+        )
+    // The tray below, with light in the crack.
+    p.add('box', 0x1a1210, 0, 0.73, 0.38, 0.86, 0.16, 0.06)
+    p.add('lamp', 0xffd98a, 0, 0.82, 0.4, 0.8, 0.022, 0.05)
+    p.add('box', gilt, 0, 0.62, 0.43, 0.94, 0.05, 0.16)
+    // The lever.
+    p.add('box', iron, 0.77, 1.02, 0.02, 0.16, 0.3, 0.26)
+    p.add('post', 0xb8c4c9, 0.82, 1.34, 0.08, 0.06, 0.62, 0.06, 0, 0, 0.2)
+    p.add('rock', 0xd8402f, 0.82, 1.67, 0.15, 0.2, 0.2, 0.2)
+    const drum = new THREE.CylinderGeometry(0.33, 0.33, 0.38, 10, 1).rotateZ(Math.PI / 2).toNonIndexed()
+    const paint = new Float32Array(drum.getAttribute('position').count * 3)
+    const color = new THREE.Color()
+    const inks = [0xff815e, 0x55d9c4, 0x8eb7ff, 0xf4deaa, 0xc887ef]
+    for (let i = 0; i < paint.length / 3; i++) {
+      const facet = Math.floor(i / 6)
+      color.setHex(facet < 10 ? (inks[facet % 5] ?? gilt) : 0x2b2020)
+      if (facet % 2 && facet < 10) color.multiplyScalar(0.62)
+      color.toArray(paint, i * 3)
+    }
+    drum.setAttribute('color', new THREE.BufferAttribute(paint, 3))
+    this.drums = new THREE.InstancedMesh(
+      drum,
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, flatShading: true }),
+      3,
+    )
+    this.drums.frustumCulled = false
+    this.halo = ring(1.05, 0.036, 0xffdd85)
+    this.halo.position.set(0, 0.07, 1.2)
+    this.add(p.build('reliquary-cabinet'), this.drums, this.halo)
+    this.animate(0, false)
+  }
+  /** The drums drift while nobody is there and stop, one after the other, when Liv comes close. */
+  animate(dt: number, near: boolean) {
+    for (let i = 0; i < 3; i++) {
+      if (near) {
+        const rest = Math.ceil(this.turn[i]! / (tau / 10)) * (tau / 10)
+        this.turn[i] = Math.min(rest, this.turn[i]! + dt * (1.5 - i * 0.35))
+      } else this.turn[i] = this.turn[i]! + dt * (0.5 + i * 0.17)
+      this.part.position.set((i - 1) * 0.43, 1.33, 0.02)
+      this.part.rotation.x = this.turn[i]!
+      this.part.updateMatrix()
+      this.drums.setMatrixAt(i, this.part.matrix)
+    }
+    this.drums.instanceMatrix.needsUpdate = true
+    this.halo.material.opacity = near ? 1 : 0.55
+  }
+}
+
 export class CampView extends THREE.Group {
   private readonly keeper = trader()
+  private readonly machine = new Machine()
+  private last = 0
   private readonly ward = ring(CAMP_RADIUS, 0.065, 0xffbe66, 0.78)
   // A faint outer line marks the clear ground wardens will not cross.
   private readonly clearing = ring(CLEAR_RADIUS, 0.05, 0xffbe66, 0.3)
@@ -464,12 +557,18 @@ export class CampView extends THREE.Group {
     tent.position.set(TRADE_POST.x, 0, TRADE_POST.y)
     tent.rotation.y = 0.39
     tent.add(marketStall(), this.keeper, this.marker)
-    this.add(tent, p.build('camp-lanterns'), this.ward, this.clearing)
+    this.machine.position.set(RELIQUARY.x, 0, RELIQUARY.z)
+    this.machine.rotation.y = -RELIQUARY.angle
+    this.add(tent, this.machine, p.build('camp-lanterns'), this.ward, this.clearing)
   }
 
   animate(seconds: number, hero?: GroundPoint) {
     this.ward.material.opacity = 0.63 + 0.15 * Math.sin(seconds * 1.7)
     this.marker.scale.setScalar(1 + 0.035 * Math.sin(seconds * 2.9))
+    const mx = (hero?.x ?? 0) - RELIQUARY.x
+    const mz = (hero?.y ?? 0) - RELIQUARY.z
+    this.machine.animate(Math.min(0.1, Math.max(0, seconds - this.last)), mx * mx + mz * mz < 7)
+    this.last = seconds
     const dx = (hero?.x ?? 0) - TRADE_POST.x
     const dz = (hero?.y ?? 0) - TRADE_POST.y
     const nearby = dx * dx + dz * dz < 20

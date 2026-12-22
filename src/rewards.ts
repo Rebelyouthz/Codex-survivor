@@ -1506,6 +1506,10 @@ for (const [id, [image, color, rank]] of Object.entries(insignia)) {
 }
 art['ward-key'] =
   '<path d="M37 24l-28 29 5 6 6-7 6 6 6-7-6-5 17-17Z" fill="#d89e44" stroke="#ffeeba" stroke-width="2"/><path d="M46 2 62 19 46 36 29 19Z" fill="#ffe5aa"/><path d="M46 8 55 19 46 30 36 19Z" fill="#534163"/><path d="M46 12 51 19 46 26 41 19Z" fill="#62f3dc"/>'
+art.token =
+  '<path d="M32 3 57 17V47L32 61 7 47V17Z" fill="#6d3f1b"/><path d="M32 3 57 17 54 19 32 7 10 19 7 17Z" fill="#ffe6a6"/><path d="M32 8 52 20V44L32 56 12 44V20Z" fill="#d9973c"/><path d="M32 8 52 20 32 32 12 20Z" fill="#ffd27a"/><path d="M12 20 32 32V56L12 44Z" fill="#b8742a"/><path d="M32 17 49 32 32 47 15 32Z" fill="#2b1710"/><path d="M32 22 43 32 32 42 21 32Z" fill="#8df6e4"/><path d="M32 22 43 32 32 32Z" fill="#e2fffa"/><path d="M32 22 21 32 32 32Z" fill="#55c8bb"/><circle cx="32" cy="32" r="4.500" fill="#140d14"/><circle cx="33.500" cy="30.500" r="1.300" fill="#fff"/>'
+art.reliquary =
+  '<path d="M8 58V24Q12 8 32 5 52 8 56 24V58Z" fill="#4a2f1b"/><path d="M8 24Q12 8 32 5 52 8 56 24L52 25Q48 12 32 9 16 12 12 25Z" fill="#f0c677"/><path d="M8 24H12V58H8ZM52 24H56V58H52Z" fill="#a87436"/><path d="M32 11 38 16 32 21 26 16Z" fill="#8df6e4"/><path d="M14 26H26V44H14ZM26 26H38V44H26ZM38 26H50V44H38Z" fill="#131b21" stroke="#c98f45" stroke-width="2"/><path d="M20 30 24 35 20 40 16 35Z" fill="#ff815e"/><path d="M32 30 36 35 32 40 28 35Z" fill="#8eb7ff"/><path d="M44 30 48 35 44 40 40 35Z" fill="#df94ff"/><path d="M14 49H50V54H14Z" fill="#160e09"/><path d="M18 50.500H46V52H18Z" fill="#ffcf72"/><path d="M58 26H61V40H58Z" fill="#c3ced2"/><circle cx="59.500" cy="24" r="4" fill="#e2473a"/>'
 artifacts.forEach((a, i) => {
   const tint = ['#ff815e', '#55ffdf', '#8eb7ff', '#f9e1a9', '#df94ff'][familyOf(i)]
   art['artifact-' + i] =
@@ -1671,7 +1675,7 @@ function spark(layer: HTMLElement, x: number, y: number, size: number, color: st
   return node
 }
 
-function burst(layer: HTMLElement, anchor: Element, color: string, count: number) {
+export function burst(layer: HTMLElement, anchor: Element, color: string, count: number) {
   const { x, y, width } = center(anchor)
   const wave = spark(layer, x, y, width, color)
   wave.className = 'loot-wave'

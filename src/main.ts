@@ -16,7 +16,8 @@ import { studioIdent } from './ident'
 import { outfit, outfitStats } from './outfit.ts'
 import { GEAR, weapons, weaponBonuses } from './equipment.ts'
 import { Narrator } from './narrator.ts'
-import { CAPSULE, SPAWN, keepOut } from './campLayout.ts'
+import { CAPSULE, RELIQUARY_SPOT, SPAWN, keepOut } from './campLayout.ts'
+import { slotMarkup, tendSlot } from './slotView.ts'
 import { stationKicker, stationLogo } from './stationArt.ts'
 import { buildLabel, moveTo, newerBuild } from './update.ts'
 import { lightGuns } from './gunModels.ts'
@@ -101,6 +102,8 @@ import './threat.css'
 import './hand.css'
 import './crossroads.css'
 import './feats.css'
+import './ascend.css'
+import './slot.css'
 import { crossroads, walkCrossroads } from './crossroads.ts'
 import { FeatDock } from './featDock.ts'
 import { FEATS } from './feats.ts'
@@ -116,7 +119,7 @@ import { openProfile, paintBanner } from './profile.ts'
 import { playRecall, recallLine, recallMarkup, type RecallReport } from './recall.ts'
 import { supplyMap } from './survey'
 import type { Draw, Scene } from './ceremony.ts'
-import { revealRewards, lootIcon, type Reward } from './rewards'
+import { burst, revealRewards, lootIcon, type Reward } from './rewards'
 import { scenes, chapterKey, canReturn, endingOptions, introSteps, rewardsSince } from './story'
 import { stabilizeShadowCasters } from './shadowDepth.ts'
 
@@ -584,7 +587,7 @@ function showScreen(next: Screen): void {
 }
 
 /** Pages that share the gilded desk: frame, seal and painting. */
-const desks = ['settings', 'gauge', 'controls', 'pause', 'archive', 'deploy', 'cards', 'directory']
+const desks = ['settings', 'gauge', 'controls', 'pause', 'archive', 'deploy', 'cards', 'directory', 'reliquary']
 
 function showModal(kind: string, content: string, wide = false): void {
   audio.stopVoice()
@@ -687,6 +690,11 @@ function storageTrouble(kind: SaveTrouble) {
 function closeModal(): void {
   audio.stopVoice()
   modal.hidden = true
+  if (modalKind === 'reliquary') {
+    modal.querySelector('.ascent')?.remove()
+    refreshCamp()
+    hideout.render()
+  }
   modalKind = ''
   controller.setEnabled(screen !== 'menu' && !panelOpen && !claiming)
   if (modalFocus?.isConnected && !modalFocus.closest('[hidden]')) modalFocus.focus()
@@ -908,6 +916,19 @@ function trader() {
   )
   narrator.once(merchantGreeting, 'Inez', false)
 }
+/** The machine with three wheels. A turn that was paid for waits here until it is settled. */
+function reliquary() {
+  showModal('reliquary', slotMarkup(), true)
+  tendSlot(modalContent, {
+    game: progression,
+    host: modal,
+    tints: grades.map((grade) => rarityColors[grade]!),
+    cue: (what, grade) => audio.machine(what, grade),
+    sparks: burst,
+    still: calmMotion.matches,
+  })
+}
+hideout.reliquary = reliquary
 hideout.survey = () => {
   if (!sim?.perimeter) return
   return supplyMap(field, sim.player, (site) => {
@@ -3161,7 +3182,8 @@ function updateField(p: Location, dt: number, interact: boolean) {
     (o) => !o.complete && (!sim?.route || o === sim.activeObjective) && Math.hypot(o.x - p.x, o.y - p.y) < 1.75,
   )
   const isTrader = field.camp && Math.hypot(p.x - TRADE_POST.x, p.y - TRADE_POST.y) < 2.4
-  const n = aim || isTrader ? undefined : field.nearest(p)
+  const machine = field.camp && !isTrader && Math.hypot(p.x - RELIQUARY_SPOT.x, p.y - RELIQUARY_SPOT.y) < 1.35
+  const n = aim || isTrader || machine ? undefined : field.nearest(p)
   workTarget = n
   working = false
   if (!interact) needRelease = false
@@ -3174,7 +3196,13 @@ function updateField(p: Location, dt: number, interact: boolean) {
     else playScene('trader', trader)
     return true
   }
-  const ready = isTrader || !!built || (!!n && field.canWork(n, progression))
+  const awake = progression.state.hero.level >= artifactGate
+  if (machine && awake && interact && !needRelease) {
+    needRelease = true
+    reliquary()
+    return true
+  }
+  const ready = isTrader || (machine && awake) || !!built || (!!n && field.canWork(n, progression))
   if (interact && !needRelease && n && ready) {
     if (site && built) {
       visit(site)
@@ -3307,7 +3335,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
       progression.state.coins +
       '</span>'
   }
-  hide(element('work'), !n && !aim && !isTrader)
+  hide(element('work'), !n && !aim && !isTrader && !machine)
   element('work').classList.toggle('blocked', !ready && !aim)
   const bar = element<HTMLProgressElement>('work-progress')
   hide(bar, true)
@@ -3315,6 +3343,15 @@ function updateField(p: Location, dt: number, interact: boolean) {
   if (isTrader) {
     changeText('work-title', 'Inez · Traveling Trader')
     changeText('work-info', holdHint() + ' to trade')
+  } else if (machine) {
+    const { tokens } = progression.state.coffer
+    changeText('work-title', 'The Reliquary')
+    changeText(
+      'work-info',
+      !awake
+        ? 'It wakes at profile level ' + artifactGate
+        : holdHint() + (tokens ? ' · ' + tokens + (tokens === 1 ? ' token' : ' tokens') : ' · Artifacts'),
+    )
   } else if (n) {
     if (isResource(n)) {
       const d = deposits[n.kind]
@@ -3348,7 +3385,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
     setProgress('work-progress', aim.progress, aim.target)
   }
   changeText('work-next', next)
-  return !!n || isTrader || !!aim
+  return !!n || isTrader || machine || !!aim
 }
 /** What a finished house gives: the house itself, its lasting bonus and the menu it opens. */
 function buildingRewards(site: Building): Reward[] {

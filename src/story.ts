@@ -415,6 +415,7 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
       after.resources[key] - before.resources[key],
       key === 'goldOre' ? 'Legendary' : key === 'essence' ? 'Epic' : 'Common',
     )
+  add('token', 'Artifact Token', after.coffer.tokens - before.coffer.tokens, 'Epic')
   add('ward-key', 'Ward Key', after.coffer.keys - before.coffer.keys, 'Rare')
   after.coffer.chests.forEach((v, i) => add('chest', grades[i] + ' chest', v - before.coffer.chests[i], grades[i]))
   after.coffer.ranks.forEach((v, i) => {

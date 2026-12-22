@@ -150,7 +150,7 @@ export interface InputFrame {
 
 export interface CombatOptions {
   /** The power an artifact lends, and how strong and how quick it is. */
-  relic?: { feat: FeatId; might: number; area: number; haste: number }
+  relic?: { feat: FeatId; might: number; area: number; haste: number; ready?: boolean }
   programs?: readonly (keyof CircuitRanks)[]
   implants?: CircuitRanks
   outfit?: ReturnType<typeof import('./outfit.ts').outfitStats>
@@ -2111,7 +2111,7 @@ export class CombatSim {
     this.creatureReady = options.creatureReady
     this.attuned = options.attuned
     this.relicPower = this.expedition && !this.perimeter && !this.pursuit ? options.relic : undefined
-    this.relicCharge = this.relicPower ? 0.5 : 0
+    this.relicCharge = this.relicPower ? (this.relicPower.ready ? 1 : 0.5) : 0
     // The woodland is a manual hunting ground even with a veteran kit.
     const powers = this.perimeter ? undefined : options.autoPowers
     this.activePowerLevels = {

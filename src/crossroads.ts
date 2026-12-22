@@ -5,7 +5,8 @@ import { lootIcon } from './rewards.ts'
  * The screen that asks once a run who Liv is to become. Three roads, each with its gift and its rite.
  * A tap only looks at a road; taking it needs the button below, because it cannot be undone.
  */
-const ring = (() => {
+/** Two circles and the marks between them. Shared by everything that writes a rune ring on a page. */
+export const runeRing = (() => {
   const mark = (i: number) => {
     const lean = i % 3 ? (i % 2 ? 'l4 4' : 'l-4 4') : 'l4-3M100 11l-4 3'
     return `<path transform="rotate(${i * 15} 100 100)" d="M100 5V17M100 ${i % 2 ? 9 : 11}${lean}"/>`
@@ -19,7 +20,7 @@ export function crossroads(ids: readonly string[]) {
     const row = (kind: string, icon: string, name: string, text: string) =>
       `<span class="road-row" data-kind="${kind}">${lootIcon(icon)}<span><small>${kind}</small><b>${name}</b>${text}</span></span>`
     return `<button type="button" class="road" data-road="${id}" aria-pressed="false" style="--tint:${calling.tint};--turn:${i}">
-      <span class="road-art">${ring}${lootIcon('calling-' + id)}</span>
+      <span class="road-art">${runeRing}${lootIcon('calling-' + id)}</span>
       <strong>${calling.name}</strong><em>${calling.line}</em>
       ${row('Gift', calling.id + '-gift', calling.gift, calling.giftText)}
       ${row('Rite', calling.id + '-rite', calling.riteName, calling.riteText)}

@@ -42,6 +42,8 @@ import {
   supplyRoute,
   utcDay,
 } from './coffer.ts'
+import { FEATS } from './feats.ts'
+import { relicPower, relicPowers, temperOf } from './reliquary.ts'
 import { bonuses, gearGuide, isWearSlot, outfit, outfitStats, setNotes, stitches, type Outfit } from './outfit.ts'
 import { GEAR, weapons, weaponBonuses } from './equipment.ts'
 import { BONDS, FIELD_CARDS, VAULT, STARTER_CARDS, WEAPON_SPECS } from './combat.ts'
@@ -384,6 +386,8 @@ export function weaponStats(
 export class HideoutPanel {
   private implant: keyof typeof IMPLANTS = 'infrared-optics'
   survey?: () => HTMLElement | undefined
+  /** Opens the machine with three wheels. */
+  reliquary?: () => void
   fitBody?: (canvas: HTMLCanvasElement, worn: Outfit, ranks?: CircuitRanks) => void
   inspect?: (canvas: HTMLCanvasElement, item: InventoryItem, rune?: string) => void
   letter?: (index: number) => void
@@ -1329,6 +1333,18 @@ export class HideoutPanel {
       view.append(chest.view)
     })
     if (hero.level < artifactGate) return view
+    const wheel = row(
+      'The Reliquary · ' + box.tokens + (box.tokens === 1 ? ' token' : ' tokens'),
+      box.spin
+        ? 'A turn is waiting. Choose what to keep.'
+        : 'Three wheels, one artifact for every token. Clear maps and reach Endless milestones to earn more.',
+      'reliquary',
+      box.tokens || box.spin ? 'ready' : 'done',
+    )
+    wheel.actions.append(
+      choice('open-reliquary', box.spin ? 'Choose' : 'Turn the wheels', undefined, () => this.reliquary?.()),
+    )
+    view.append(wheel.view)
     const { counts, pair, power } = attunement(box)
     const places = placesAt(hero.level)
     const full = attuned.find((a) => a.id === power)
@@ -1346,6 +1362,7 @@ export class HideoutPanel {
       const id = box.equipped[i]
       const tile = element('div', id === undefined ? 'sealed' : 'bound')
       if (i >= places) tile.classList.add('barred')
+      if (!i && id !== undefined) tile.classList.add('leads')
       if (id !== undefined) tile.append(art('artifact-' + id))
       tile.append(
         element(
@@ -1357,6 +1374,27 @@ export class HideoutPanel {
       slots.append(tile)
     }
     details.append(slots)
+    const lead = relicPower(box)
+    if (lead) {
+      const id = box.equipped[0]!
+      const card = element('div', 'relic-lead')
+      card.style.setProperty('--tint', FEATS[lead.feat].tint)
+      const words = element('div')
+      const facts = [
+        Math.round(lead.might * 100) + '% power',
+        Math.round(lead.area * 100) + '% reach',
+        'ready in ' + Math.round(FEATS[lead.feat].recharge / lead.haste) + ' s, sooner with kills',
+      ]
+      if (lead.ready) facts.push('charged from the start')
+      words.append(
+        element('small', '', artifacts[id][0] + ' leads · ' + temperOf(id).name),
+        element('strong', '', FEATS[lead.feat].name),
+        element('p', '', relicPowers[familyOf(id)].text),
+        element('span', '', facts.join(' · ')),
+      )
+      card.append(art('feat-' + lead.feat), words)
+      details.append(card)
+    }
     // One heading for each family she owns something of, with what two and three of it give.
     const owned = box.ranks.map((_, id) => id).filter((id) => box.ranks[id])
     owned.sort((a, b) => familyOf(a) - familyOf(b) || a - b)
@@ -1385,7 +1423,7 @@ export class HideoutPanel {
       const tier = gradeOf(rank)
       const item = row(
         name + ' · ' + grades[tier] + ' · Lv ' + rank,
-        describeArtifact(id, rank),
+        describeArtifact(id, rank) + ' · ' + temperOf(id).name + ' ' + FEATS[relicPowers[family].feat].name,
         'artifact-' + id,
         bound ? 'done' : 'ready',
       )
@@ -1399,6 +1437,16 @@ export class HideoutPanel {
           'Loadout saved.',
         ),
       )
+      if (bound && box.equipped[0] !== id)
+        item.actions.append(
+          this.action(
+            'lead-' + id,
+            'Lead',
+            () => game.leadArtifact(id),
+            false,
+            FEATS[relicPowers[family].feat].name + ' is ready for the next run.',
+          ),
+        )
       const cost = Math.ceil(rank / 4)
       if (rank < 24) {
         const forge = game.buildInfo('forge').completed

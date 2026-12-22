@@ -148,7 +148,7 @@ test('Undertow takes one blow, Bedrock softens them at low health, Ninth Second 
 
 test('better chests bring what is missing, and Epic ones finish a family', () => {
   const ranks = artifacts.map((_, id) => Number([4, 5, 0].includes(id)))
-  const box = { day: 0, visits: 0, keys: 0, chests: [], ranks, equipped: [] }
+  const box = { day: 0, visits: 0, keys: 0, tokens: 0, dark: 0, chests: [], ranks, equipped: [] }
   for (const roll of [0, 0.3, 0.99]) {
     assert.equal(drawArtifact(box, 3, roll), 12, 'the last of Sky')
     assert.equal(ranks[drawArtifact(box, 2, roll)], 0)

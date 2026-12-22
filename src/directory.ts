@@ -1,6 +1,6 @@
 import { surgery } from './clinic.ts'
 import { purpose } from './coach.ts'
-import { utcDay } from './coffer.ts'
+import { artifactGate, utcDay } from './coffer.ts'
 import { GEAR } from './equipment.ts'
 import { BUILDINGS, contracts, ITEMS, RARITIES, VAULT_COST } from './progression.ts'
 import type { Building, Contract, Progression, ProgressionState } from './progression.ts'
@@ -68,7 +68,8 @@ function waiting(game: Progression, site: Building): string | undefined {
       coffer.keys,
       Object.values(coffer.chests).reduce((sum, n) => sum + (n || 0), 0),
     )
-    return chests ? many(chests, 'chest') + ' to open' : undefined
+    if (chests) return many(chests, 'chest') + ' to open'
+    return coffer.tokens && hero.level >= artifactGate ? many(coffer.tokens, 'artifact token') : undefined
   }
   if (site === 'home') {
     const points = hero.skillPoints + hero.attributePoints

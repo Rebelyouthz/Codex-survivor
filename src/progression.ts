@@ -20,6 +20,7 @@ import { handlingCaps } from './handling.ts'
 import {
   artifactGate,
   artifacts,
+  addArtifact,
   attunement,
   drawArtifact,
   placesAt,
@@ -30,6 +31,7 @@ import {
   utcDay,
   type Coffer,
 } from './coffer.ts'
+import { best as bestAlike, LAMPS, prizeGrade, pushWheel, rollSpin, TOKEN_MINUTE } from './reliquary.ts'
 import { letters, letterBonus, nextLetter } from './letters.ts'
 import { SKILLS, CIRCUITS, tuneCosts, type Skill, type Tuning } from './talents.ts'
 export { SKILLS, type Skill } from './talents.ts'
@@ -787,7 +789,11 @@ export function normalizeSave(raw: unknown): ProgressionState {
         implants.map((id) => [id, count(ranks[id], maxRank) || (saved.clinic ? 1 : legacyRank)]),
       ),
     },
-    coffer: normalizeCoffer(record(saved.coffer)),
+    // A save from before the Reliquary finds a token for every map it has opened.
+    coffer: normalizeCoffer(
+      record(saved.coffer),
+      Math.max(count(hero.level, 99), levelAt(xp)) >= artifactGate ? count(saved.unlockedStage, 3) || 1 : 0,
+    ),
     depleted: [
       ...new Set(
         list(saved.depleted).filter(
@@ -1130,9 +1136,13 @@ export class Progression {
       state.hero.xp = count(state.hero.xp + count(result.xp))
       const newLevel = Math.max(state.hero.level, levelAt(state.hero.xp))
       const gained = newLevel - state.hero.level
-      if (state.hero.level < artifactGate && newLevel >= artifactGate) grantChest(state.coffer, 2)
+      if (state.hero.level < artifactGate && newLevel >= artifactGate) {
+        grantChest(state.coffer, 2)
+        state.coffer.tokens = count(state.coffer.tokens + 1)
+      }
       if (result.outcome === 'victory') {
         grantChest(state.coffer, stage + 2)
+        state.coffer.tokens = count(state.coffer.tokens + 1)
         state.clinic.wire = count(state.clinic.wire + stage * 2)
         state.clinic.cores = count(state.clinic.cores + 1)
       }
@@ -1301,8 +1311,7 @@ export class Progression {
       addStock(state, { scrap: grade + 1, essence: Math.floor(grade / 2), ore: grade > 2 ? 2 : 0 })
       if (state.hero.level >= artifactGate) {
         const id = drawArtifact(box, grade, roll)
-        if (box.ranks[id] === 24) addStock(state, { essence: 6 })
-        else box.ranks[id] = Math.min(24, Math.max(grade * 4 + 1, box.ranks[id] + 1))
+        if (!addArtifact(box, id, grade)) addStock(state, { essence: 6 })
       }
       return true
     })
@@ -1314,6 +1323,43 @@ export class Progression {
       if (slot !== -1) coffer.equipped.splice(slot, 1)
       else if (coffer.equipped.length < placesAt(hero.level)) coffer.equipped.push(id)
       else return false
+      return true
+    })
+  }
+  /** The artifact in the first socket lends Liv its power. */
+  leadArtifact(id: number) {
+    if (this.#state.coffer.equipped.indexOf(id) < 1) return false
+    return this.#change(({ coffer }) => {
+      coffer.equipped = [id, ...coffer.equipped.filter((other) => other !== id)]
+      return true
+    })
+  }
+  /** Turn the Reliquary. The turn is saved before a wheel moves, so nothing is lost if the page closes. */
+  spinReliquary(random: () => number = Math.random) {
+    const box = this.#state.coffer
+    if (this.#state.hero.level < artifactGate || box.spin || box.tokens < 1) return false
+    return this.#change(({ coffer }) => {
+      coffer.tokens--
+      coffer.spin = rollSpin(coffer, random)
+      return true
+    })
+  }
+  pushReliquary(reel: number, random: () => number = Math.random) {
+    const { spin } = this.#state.coffer
+    if (!spin || spin.pushed || ![0, 1, 2].includes(reel) || bestAlike(spin) === 3) return false
+    return this.#change(({ coffer }) => {
+      coffer.spin = pushWheel(coffer, coffer.spin!, reel, random)
+      return true
+    })
+  }
+  keepReliquary(reel: number) {
+    const { spin } = this.#state.coffer
+    if (!spin || ![0, 1, 2].includes(reel)) return false
+    return this.#change((state) => {
+      const { coffer } = state
+      if (!addArtifact(coffer, spin.reels[reel]!, prizeGrade(spin, reel))) addStock(state, { essence: 6 })
+      coffer.dark = bestAlike(spin) === 3 ? 0 : Math.min(LAMPS - 1, coffer.dark + 1)
+      delete coffer.spin
       return true
     })
   }
@@ -1344,6 +1390,7 @@ export class Progression {
         state.coffer,
         minute >= 15 ? 5 : minute >= 10 ? 4 : minute >= 7 ? 3 : minute >= 4 ? 2 : minute >= 2 ? 1 : 0,
       )
+      if (minute >= TOKEN_MINUTE) state.coffer.tokens = count(state.coffer.tokens + 1)
       state.milestones.push(minute)
       state.milestones.sort((a, b) => a - b)
       addStock(state, { essence: Math.min(minute, 10) })

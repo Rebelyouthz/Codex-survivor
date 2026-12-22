@@ -572,6 +572,39 @@ export class GameSound {
     this.rune(grade, 6)
   }
 
+  /** The Reliquary, and everything precious that arrives: lever, wheels, a held breath, light and weight. */
+  machine(what: import('./slotView.ts').SlotCue, grade: number) {
+    if (!this.enabled || this.context?.state !== 'running') return
+    switch (what) {
+      case 'tick':
+        return this.rewardCue('tick')
+      case 'stop':
+        this.noise('wheel-stop', 420, 0.09, 0.3)
+        this.tone('wheel-thud', 118, 62, 0.16, 0.3, 'triangle')
+        return this.assets?.effect('node', 0.3, 0.12)
+      case 'lever':
+        this.noise('lever', 1500, 0.07, 0.2)
+        this.tone('lever-spring', 330, 92, 0.24, 0.16, 'triangle')
+        return this.noise('lever-ratchet', 3200, 0.16, 0.12)
+      case 'tense':
+        // Three heartbeats and a line that climbs under them.
+        for (const [i, at] of [0, 0.62, 1.24].entries())
+          this.tone('tense-' + i, 66, 48, 0.26, 0.34 + i * 0.05, 'sine', at)
+        return this.tone('tense-line', 196, 392, 1.7, 0.035, 'sine')
+      case 'rise':
+        this.noise('ascent-air', 900, 0.5, 0.16)
+        return this.tone('ascent-rise', 146.8, 293.7 * (1 + grade * 0.1), 0.85, 0.09, 'sine')
+      case 'grade':
+        return this.tone('ascent-grade', 220 * 2 ** (grade / 6), 220 * 2 ** (grade / 6), 0.5, 0.08, 'triangle')
+      case 'reveal':
+        if (grade >= 3) this.reward()
+        return this.rune(grade + 1, 7)
+      case 'land':
+        this.tone('ascent-land', 92, 38, 0.34, 0.42, 'triangle')
+        return this.noise('ascent-dust', 300, 0.22, 0.24)
+    }
+  }
+
   /** A great power: a low swell and a chord in its own key, then the sound of what it throws. */
   feat(id: FeatId | 'call', beat = 0) {
     if (!this.enabled || this.context?.state !== 'running') return

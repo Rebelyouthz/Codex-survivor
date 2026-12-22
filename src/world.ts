@@ -10,7 +10,7 @@ import { landmarks, routeBeacon, type Site } from './landmarks.ts'
 import { groundDressing } from './dressing.ts'
 import { buildStructure } from './campBuildings.ts'
 import { matte } from './shading.ts'
-import { PLOTS } from './campLayout.ts'
+import { PLOTS, RELIQUARY } from './campLayout.ts'
 import {
   CampView,
   streamZ,
@@ -1693,6 +1693,7 @@ export class World {
       }
       if (!camp && (Math.abs(z - streamZ(x)) < 1.36 || Math.hypot(x, z - TRAIL.capsule.y) < 1.9)) continue
       if (camp && Math.hypot(x - TRADE_POST.x, z - TRADE_POST.y) < 2.3) continue
+      if (camp && Math.hypot(x - RELIQUARY.x, z - RELIQUARY.z) < 1.15) continue
       if (edge < 0.14 && random() > 0.14) continue
       const height =
         (0.25 + 0.92 * edge) *

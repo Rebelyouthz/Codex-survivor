@@ -1,7 +1,9 @@
 import { CombatSim, type AmmoId, type CombatOptions, type WeaponId } from './combat.ts'
+import { artifactGate } from './coffer.ts'
 import { GEAR, weaponBonuses, weapons } from './equipment.ts'
 import { outfit, outfitStats } from './outfit.ts'
 import { ATTRIBUTE_GAINS, HERO, Progression, RARITIES } from './progression.ts'
+import { relicPower } from './reliquary.ts'
 
 /**
  * Everything the saved profile brings into a fight. Runs, the camp and the
@@ -68,6 +70,7 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard') {
       attrs.precision * ATTRIBUTE_GAINS.precision +
       RARITIES.indexOf(profile.hero.rarity) * 0.05,
     attuned: camps.power,
+    relic: profile.hero.level >= artifactGate ? relicPower(profile.coffer) : undefined,
     pet: profile.pets.some((pet) => pet.assignment === 'expedition'),
     ammo,
     dashMultiplier: 1 + Number(!!melee?.mods.sheath) * 0.16 + Number(profile.hero.skills.includes('dash')) * 0.22,
