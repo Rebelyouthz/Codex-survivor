@@ -118,7 +118,7 @@ export const SKILLS = {
     label: 'Pulse Engine',
     cost: 1,
     requires: [],
-    desc: 'Your six automatic powers recover 10% faster.',
+    desc: 'Your automatic powers recover 10% faster.',
   },
   aurora: {
     label: 'Aurora',
@@ -238,7 +238,7 @@ export const SKILLS = {
   },
   sling: {
     label: 'Back sling',
-    desc: 'Carry one extra manual weapon and gain 12% more reserve ammunition.',
+    desc: 'Open one more passive slot on expeditions and gain 12% more reserve ammunition.',
     requires: [],
     cost: 1,
   },
@@ -293,13 +293,13 @@ export const SKILLS = {
   },
   trinity: {
     label: 'Triple relay',
-    desc: 'Equip a fifth automatic power and gain another 2% recovery.',
+    desc: 'Open one more passive slot on expeditions. Powers gain another 2% recovery.',
     requires: ['duplex'],
     cost: 2,
   },
   array: {
     label: 'Full array',
-    desc: 'Equip a sixth automatic power and gain another 2% recovery.',
+    desc: 'Automatic powers deal 8% more damage and gain another 2% recovery.',
     requires: ['trinity'],
     cost: 3,
   },
@@ -392,6 +392,8 @@ export const BRANCHES: Path[] = [
 ]
 export const CIRCUITS = {
   quake: ['Fault Hammer', 'Bed shift · +0.4 m radius', 'Pile driver · +16% damage'],
+  blades: ['Spinning Blades', 'Long chain · +0.5 m radius', 'Fresh steel · +16% damage'],
+  scythe: ['Reaper’s Scythe', 'Tall shaft · +0.6 m reach', 'Fresh steel · +16% damage'],
   orbit: ['Twin Moons', 'Corona · +0.35 m radius', 'Blue moon · +16% damage'],
   pyre: ['Cinder Trail', 'Bonfire · +0.25 m radius', 'White flame · +16% damage'],
   meteor: ['Meteor Shower', 'Impact Zone · +0.9 m radius', 'Twin Strike · a second meteor after 0.35 s'],

@@ -16,6 +16,8 @@ const powers: Record<SurvivorPowerId, true> = {
   quake: true,
   orbit: true,
   pyre: true,
+  blades: true,
+  scythe: true,
 }
 const passives = [
   'opener',
@@ -31,6 +33,9 @@ const passives = [
   'vital',
   'field',
   'stock',
+  'dodge',
+  'span',
+  'linger',
 ]
 
 test('cards, equipment, skills and camp upgrades each have a distinct full-colour illustration', () => {

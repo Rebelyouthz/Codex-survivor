@@ -20,13 +20,18 @@ export type PathId =
   | 'technique'
   | 'echo'
   | 'cycle'
+  | 'bleed'
+  | 'through'
+  | 'slide'
+  | 'lunge'
 type Route = { title: string; icon: string; text: string; color: string }
 export type PathOption = Route & { id: PathId; picked: number; cap: number }
 const gold = '#ffc777',
   sea = '#72e7cf',
   blue = '#84bfff',
   flare = '#ff966f',
-  violet = '#ce9eff'
+  violet = '#ce9eff',
+  blood = '#ff6b62'
 const perk = (title: string, icon: string, text: string, color: string): Route => ({ title, icon, text, color })
 const paths = {
   focus: perk('Focused strike', 'keen', '+12% damage', gold),
@@ -35,6 +40,10 @@ const paths = {
   surge: perk('Live wire', 'focus', 'Gain 3 special charge now', violet),
   ward: perk('Field dressing', 'heart', 'Heal 18 HP now', sea),
   hunt: perk('Giant killer', 'execution', '+18% damage against Brutes and Wardens', flare),
+  bleed: perk('Open wound', 'linger', 'Hits bleed for another 30% of their damage', blood),
+  through: perk('In and out', 'pierce', '+1 target pierced. Each body passed adds 15% damage', gold),
+  slide: perk('Point blank', 'shotgun', 'Close shells hit 20% harder and send foes sliding', flare),
+  lunge: perk('Long stride', 'dash', 'Step 0.85 m further into a cut and throw foes 45% harder', sea),
 }
 // Each signature is a one-time change to the selected weapon only.
 const signatures: Record<WeaponId | SurvivorPowerId, Route> = {
@@ -44,6 +53,8 @@ const signatures: Record<WeaponId | SurvivorPowerId, Route> = {
   quake: perk('Seismic lens', 'quake', 'Widen both impacts by 0.6 m.', gold),
   pyre: perk('Long fuse', 'pyre', 'Extend the line of fire by one burst.', flare),
   orbit: perk('Mirror', 'orbit', 'Add a third satellite.', violet),
+  blades: perk('One more edge', 'blades', 'Add a spinning blade.', blue),
+  scythe: perk('Long shaft', 'scythe', 'Reach 0.55 m farther.', gold),
   katana: perk('Silk arc', 'katana', 'Extend all katana cuts by 0.3 m', sea),
   pistol: perk('Duelist', 'pistol', 'Perfect reload shots deal another 25% of base damage', gold),
   smg: perk('Stock brace', 'smg', '35% tighter burst spread', sea),
@@ -70,6 +81,8 @@ const techniques: Record<WeaponId | SurvivorPowerId, Route> = {
   quake: perk('Bedrock', 'quake', 'Increase the second impact by 35%.', gold),
   pyre: perk('Wildfire', 'pyre', 'Increase fire radius by 0.45 m.', flare),
   orbit: perk('Perigee', 'orbit', 'Pull the satellites one metre closer.', blue),
+  blades: perk('Wide orbit', 'span', 'Send the blades out another 0.6 m.', sea),
+  scythe: perk('Second harvest', 'scythe', 'The scythe swings back at 60% strength.', flare),
   lightning: perk('Forked sky', 'forked-sky', '+1 bolt at 45% power. Prefers an untouched target.', gold),
   meteor: perk('Ember bed', 'meteor', 'Keep the impact burning for another 0.6 s.', flare),
   waterfall: perk('Undertow', 'waterfall', 'Draw enemies toward the centre of the wave.', sea),
@@ -92,6 +105,8 @@ const echoes: Record<SurvivorPowerId, Route> = {
   quake: perk('Fault line', 'quake', 'Bring the second quake 1.2 m closer.', violet),
   pyre: perk('Firestarter', 'pyre', 'First burst deals 50% more damage.', gold),
   orbit: perk('Halo', 'orbit', 'Increase satellite radius by 0.55 m.', blue),
+  blades: perk('Serrated', 'linger', 'Blade cuts bleed for another 40% of their damage.', blood),
+  scythe: perk('Marked for harvest', 'executioner', 'Fell lesser foes below 22% health.', violet),
   lightning: perk('Arc bridge', 'storm', '+0.9 m reach per jump.', blue),
   meteor: perk('Aftershock', 'meteor', 'A smaller second blast deals 22% damage at the impact point.', gold),
   waterfall: perk('High tide', 'waterfall', 'Extend the wave by 1.6 m.', blue),
@@ -109,6 +124,7 @@ export function sideLimit(id: string) {
 export function sidePercent(id: string) {
   return id === 'rocket' ? 22 : id === 'sun' || id === 'storm' || id === 'prism' ? 26 : id === 'shotgun' ? 75 : 32
 }
+const distinctive = new Set<PathId>(['fork', 'signature', 'technique', 'echo', 'bleed', 'through', 'slide', 'lunge'])
 // Roll from the offer itself, never from combat RNG. Closing a preview or
 // opening it in a different order does not change enemy spawns or the choices.
 export function pathsFor(
@@ -133,7 +149,11 @@ export function pathsFor(
   const technique = techniques[card.id as keyof typeof techniques]
   if (technique && (card.id !== 'lightning' || card.nextLevel >= 3)) add('technique', technique, 1)
   if (card.kind === 'power' && echoes[card.id as SurvivorPowerId]) add('echo', echoes[card.id as SurvivorPowerId], 1)
+  if (card.kind === 'manual') add('bleed', paths.bleed, 2)
+  if (card.id === 'katana') add('lunge', paths.lunge, 2)
+  if (card.id === 'shotgun') add('slide', paths.slide, 2)
   if (card.kind === 'manual' && card.id !== 'katana') {
+    if (card.id !== 'rocket' && card.id !== 'sun' && card.id !== 'storm') add('through', paths.through, 2)
     add('reserve', paths.reserve, 2)
     const pellet = card.id === 'shotgun'
     add(
@@ -156,9 +176,7 @@ export function pathsFor(
     return Math.floor((state / 4294967296) * n)
   }
   // Guarantee one distinctive option when possible.
-  const unique = choices.filter(
-    (x) => x.id === 'fork' || x.id === 'signature' || x.id === 'technique' || x.id === 'echo',
-  )
+  const unique = choices.filter((x) => distinctive.has(x.id))
   const milestone =
     card.id === 'lightning'
       ? card.nextLevel === 2

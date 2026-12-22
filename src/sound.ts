@@ -328,7 +328,14 @@ export class GameSound {
           break
         case 'power':
           if (event.powerId === 'quake') this.tone('fault', 133, 29, 0.46, 0.39, 'triangle')
-          else if (event.powerId === 'orbit') this.tone('moon', 910, 1270, 0.34, 0.11, 'sine')
+          else if (event.powerId === 'blades') {
+            this.noise('unsheathe', 5200, 0.2, 0.2)
+            this.tone('blade-ring', 2093, 1980, 0.5, 0.07, 'sine')
+          } else if (event.powerId === 'scythe') {
+            this.noise('reap', 640, 0.34, 0.42)
+            this.tone('reap-low', 210, 62, 0.3, 0.2, 'triangle')
+            this.tone('reap-ring', 1318, 1240, 0.62, 0.07, 'sine', 0.09)
+          } else if (event.powerId === 'orbit') this.tone('moon', 910, 1270, 0.34, 0.11, 'sine')
           else if (event.powerId === 'pyre') this.noise('pyre', 303, 0.37, 0.38)
           else if (event.powerId === 'lightning' || event.powerId === 'shock') {
             this.noise('thunder', 1800, 0.27, 0.42)
@@ -357,6 +364,10 @@ export class GameSound {
           this.noise('slip', 4700, 0.16, 0.13)
           this.tone('glass', 1318, 1312, 0.41, 0.13, 'sine', 0.045)
           this.tone('glass-tail', 1976, 1970, 0.46, 0.085, 'sine', 0.114)
+          break
+        case 'sidestep':
+          this.noise('ghost', 2600, 0.15, 0.2)
+          this.tone('ghost-tone', 720, 1080, 0.14, 0.09, 'sine')
           break
         case 'dash':
           this.tone('dash', 135, 410, 0.12, 0.12, 'sine')

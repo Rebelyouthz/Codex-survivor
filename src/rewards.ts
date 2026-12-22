@@ -120,6 +120,47 @@ const weaponArt = {
     gem(15, 18, 11, '365ee0', '79cfff', 'dbfcff') +
     gem(50, 46, 9, '365ee0', '79cfff', 'dbfcff') +
     shine,
+  blades:
+    radial(
+      3,
+      paint('24364c', 'M32 1Q55 6 55 28L44 26 39 14 29 11Z') +
+        paint('8fb0cc', 'M32 1Q55 6 55 28L48 17 36 9Z') +
+        paint('f4fbff', 'M32 1Q55 6 55 28 50 11 32 1Z') +
+        paint('d99a3d', 'M29 11 39 14 36 19 28 17Z'),
+    ) +
+    gem(32, 32, 10, '9c211d', 'ff5546', 'ffc3a8') +
+    shine,
+  scythe:
+    paint('4a2b22', 'M8 61 37 8 42 10 14 63Z') +
+    paint('a2663b', 'M8 61 37 8 39 9 10 62Z') +
+    paint('d99a3d', 'M19 37 28 42 26 46 17 41ZM30 16 39 21 37 25 28 20Z') +
+    paint('2c3c52', 'M33 14Q50-7 62 27 60 37 57 40 55 20 36 20Z') +
+    paint('9dbbd4', 'M33 14Q50-7 62 27 48 5 35 18Z') +
+    paint('f4fbff', 'M36 20Q53 18 57 40 58 24 47 17 41 15 35 18Z') +
+    paint('e2392f', 'M57 40Q63 50 57 54 51 50 57 40Z') +
+    gem(36, 14, 6, '9c211d', 'ff5546', 'ffc3a8'),
+  dodge:
+    paint('1b5f68', 'M12 14Q22 4 28 14L24 30 28 44 20 60 12 58 17 43 10 30Z') +
+    paint('38b8a8', 'M24 12Q34 2 40 12L36 30 40 44 32 60 24 58 29 43 22 30Z') +
+    paint('b7fff0', 'M38 14 52 16 57 32 50 36 46 28 47 42 54 59 45 61 38 47 34 61 26 59 34 40Z') +
+    disc('fff3d2', 7, 45, 9) +
+    paint('ffffff', 'M40 16 50 17 47 27 41 25Z') +
+    paint('ff8068', 'M2 24 20 21 2 27ZM1 38 17 36 1 41Z'),
+  span:
+    disc('7a3a12', 30) +
+    disc('ffab3c', 27) +
+    disc('2b1a2e', 23) +
+    radial(8, paint('ffe08a', 'M32 3 37 13 32 10 27 13Z')) +
+    disc('c95a22', 13) +
+    disc('ffd067', 10) +
+    paint('fff8dc', 'M32 22 35 29 42 32 35 35 32 42 29 35 22 32 29 29Z'),
+  linger:
+    paint('5a0d17', 'M32 2Q54 28 54 42A22 20 0 0 1 10 42Q10 28 32 2Z') +
+    paint('d62a33', 'M32 7Q50 30 50 42A18 17 0 0 1 14 42Q14 30 32 7Z') +
+    paint('ff7a6a', 'M31 14Q19 31 19 43 20 52 27 55 22 42 31 14Z') +
+    paint('ffe1d2', 'M24 33Q20 41 23 47L26 43Z') +
+    paint('8e1420', 'M36 30 44 42 38 40 42 53 32 40 37 41Z') +
+    paint('ffc061', 'M36 30 40 37 37 36Z'),
   pyre:
     paint('c13921', 'M37 1Q61 30 53 48C45 70 3 63 8 40L23 15 27 30Z') +
     paint('ff811b', 'M40 23Q68 59 29 60 7 55 18 32L29 43Z') +
@@ -1192,6 +1233,9 @@ const insignia: Record<string, [string, string, number]> = {
   thermal: ['shatterpoint', '#cf9afa', 4],
   pierce: ['rifle', '#f3846b', 2],
   split: ['shotgun', '#64e9fb', 3],
+  evasion: ['dodge', '#8ff5d6', 2],
+  area: ['span', '#ffc56b', 2],
+  affliction: ['linger', '#ff7f77', 2],
 }
 for (const [id, [image, color, rank]] of Object.entries(insignia)) {
   const pins = Array.from(

@@ -26,6 +26,8 @@ const powers = {
   quake: manual.rocket,
   pyre: manual.sun,
   orbit: manual.frost,
+  blades: response(0.9, 0.24, 3.4, 0.7, 1.7, 5.4),
+  scythe: response(1.5, 0.42, 6.6, 1.5, 2.1, 4.2),
   meteor: response(1.65, 0.46, 8.3, 3.65, 2.8, 4),
   waterfall: response(1.09, 0.37, 7.7, 0.3, 0.57, 2.25),
   rift: response(1.06, 0.39, -5.3, 2.2, 3.9, 4.8),
@@ -150,6 +152,9 @@ export function fallStyle(e: CombatEvent, _organic: boolean, seed: number): Fall
   if (e.source === 'level' || e.source === 'counter') return pick('slam', 'flip', 'slam')
   if (e.source === 'shatter' || e.source === 'timber') return 'crush'
   if (e.powerId === 'quake') return pick('flip', 'crush', 'flip', 'slam')
+  if (e.source === 'bleed') return pick('kneel', 'fall', 'kneel', 'stumble')
+  if (e.powerId === 'scythe') return pick('split', 'sweep', 'split', 'behead')
+  if (e.powerId === 'blades') return pick('cleave', 'corkscrew', 'sever', 'spin')
   if (e.powerId === 'orbit') return pick('freeze', 'corkscrew', 'freeze', 'spin')
   if (!e.powerId && e.weapon === 'harpoon' && e.element === 'physical')
     return e.zone === 'leg' ? pick('flip', 'sweep') : pick('slam', 'topple', 'corkscrew', 'slam', 'flip')

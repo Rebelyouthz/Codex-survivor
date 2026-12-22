@@ -1,4 +1,5 @@
 import { Flare, type Glint } from './flare.ts'
+import { SteelView } from './steelView.ts'
 import { Gore } from './gore.ts'
 import { ShotLight, lightBloom } from './shotLight.ts'
 import { claw } from './hunt.ts'
@@ -793,6 +794,7 @@ export class Actors {
   }))
   /** The ground in view. Loot outside it stays where it is, but is not drawn. */
   window?: { left: number; right: number; near: number; far: number }
+  private readonly steel = new SteelView()
   private readonly flare = new Flare(coarsePointer ? 72 : 112)
   /** How much blood is still on the edge; it colours the next strokes. */
   private bloodied = 0
@@ -920,7 +922,7 @@ export class Actors {
 
   constructor(scene: THREE.Scene) {
     this.root.add(this.creatures.root, this.omens.mesh, this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.companion.pet, this.heroShadow, this.reticle, this.guard, ...this.batches)
-    this.root.add(this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh)
+    this.root.add(this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh, this.steel.root)
     this.hero.rig.right.add(this.tools)
     this.tools.name = 'Liv · tools'
     this.axe.name = 'axe'
@@ -1057,6 +1059,7 @@ export class Actors {
     this.creatures.dispose()
     this.gore.dispose()
     this.flare.dispose()
+    this.steel.dispose()
     this.omens.dispose()
     this.foes.dispose()
     this.hero.disposeRelics()
@@ -1848,6 +1851,17 @@ export class Actors {
       dx = Math.cos(a)
       dy = Math.sin(a)
     }
+    if (event.powerId === 'blades' || event.powerId === 'scythe') {
+      // Steel on its way round: the blood leaves with the edge, low and long.
+      const reap = event.powerId === 'scythe'
+      const length = (reap ? 2.1 : 1.05) * strength * (killed ? 1.3 : 0.9)
+      const width = (reap ? 1.05 : 0.6) * strength
+      this.gore.fan(event.x + dx * 0.15, event.y + dy * 0.15, event.z, dx, dy, reap ? 0.18 : 0.3, width, length, reap ? 0.36 : 0.26, tone)
+      if (reap || killed || Math.random() < 0.3)
+        this.gore.lay('fan', event.x + dx * 0.5, event.y + dy * 0.5, dx, dy, width * 1.3, length * 1.25, 10, tone, 0.12)
+      this.flare.spot('star', event.x, event.y, event.z, reap ? 0.95 : 0.6, 0.09, STEEL, 0.7)
+      return
+    }
     if (!wound) {
       // Powers and shockwaves: one splash, and only a full one for the kill.
       if (!killed && Math.random() > 0.34) return
@@ -1949,6 +1963,21 @@ export class Actors {
   }
   private readonly sapTint = new THREE.Color()
 
+  /** An open wound drips for as long as it drains. */
+  private drip(enemy: Enemy, sim: CombatSim) {
+    if (sim.tick === this.dripTick || (sim.tick + enemy.id * 5) % 13 || this.effects.blood <= 0) return
+    const tone = this.sap(enemy.kind, enemy.breed, enemy.hunter)
+    if (!tone) return
+    const a = enemy.id * 2.4 + sim.tick * 0.7
+    const x = enemy.x + Math.cos(a) * enemy.radius * 0.6,
+      y = enemy.y + Math.sin(a) * enemy.radius * 0.6
+    const size = (0.26 + Math.min(0.3, (enemy.wound ?? 0) / Math.max(1, enemy.maxHealth))) * Math.sqrt(this.effects.blood)
+    this.gore.lay('splat', x, y, Math.cos(a), Math.sin(a), size, size * 1.2, 6, tone, 0.16)
+    this.poolFx('spark', x, y, enemy.z + 0.85 * foeSize(enemy), Math.cos(a) * 0.8, Math.sin(a) * 0.8, 0.6, 0.5, 0.05, tone, true)
+  }
+  /** The tick already drawn, so a fast screen does not drip twice for it. */
+  private dripTick = -1
+
   private slides(enemy: Enemy, dt: number) {
     const smear = this.smears[enemy.id]
     if (!smear || smear.time <= 0 || smear.generation !== enemy.generation) return
@@ -1971,6 +2000,17 @@ export class Actors {
   private power(event: CombatEvent) {
     const radius = Math.max(0.8, event.power)
     switch (event.powerId) {
+      case 'blades':
+        this.poolFx('ring', event.x, event.y, 0.14, 0, 0, 0, 0.34, radius, STEEL)
+        break
+      case 'scythe':
+        // The air it moves lifts dust off the ground along the sweep.
+        for (let i = 0; i < 7; i++) {
+          const a = Math.atan2(event.dy, event.dx) + (i - 3) * 0.5
+          const r = radius * (0.72 + Math.random() * 0.2)
+          this.poolFx('smoke', event.x + Math.cos(a) * r, event.y + Math.sin(a) * r, 0.14, -Math.sin(a) * 1.4, Math.cos(a) * 1.4, 0.5, 0.55, 0.3, STONE)
+        }
+        break
       case 'pyre':
       case 'orbit':
       case 'quake': {
@@ -2118,6 +2158,17 @@ export class Actors {
             )
           }
           break
+        case 'sidestep': {
+          // Liv is already elsewhere; what the blow meets is a trace of her.
+          this.dash = Math.max(this.dash, 0.8)
+          this.dashOrigin.set(event.x, event.y)
+          this.poolFx('ring', event.x, event.y, 0.13, 0, 0, 0, 0.26, 1.15, AURA)
+          for (let i = 0; i < 7; i++) {
+            const t = i / 6
+            this.poolFx('spark', event.x + event.dx * t * 0.8, event.y + event.dy * t * 0.8, 0.35 + 0.22 * i, event.dx * 2.6, event.dy * 2.6, 0.4, 0.24, 0.05, i % 2 ? AURA : WHITE)
+          }
+          break
+        }
         case 'rupture':
           this.poolFx('ring', event.x, event.y, 0.35, 0, 0, 0, 0.4, event.power, RED)
           this.poolFx('flare', event.x, event.y, 0.47, 0, 0, 0.1, 0.24, 1.22, METEOR)
@@ -2647,6 +2698,7 @@ export class Actors {
           ? Math.atan2(enemy.chargeX ?? 0, enemy.chargeY ?? 0)
           : Math.atan2(sim.player.x - enemy.x, sim.player.y - enemy.y)
       if (this.smears[enemy.id]?.time) this.slides(enemy, dt)
+      if (enemy.wound) this.drip(enemy, sim)
       if (enemy.breed && this.beast(enemy, heading, dt, !!cull, sim)) continue
       if (cull && !charging && !enemy.telegraph && !enemy.hunter && size < 2) {
         this.bounds.center.set(enemy.x, enemy.z + 1, enemy.y)
@@ -3034,6 +3086,8 @@ export class Actors {
     this.stepFx(dt)
     // Blood turned off in the settings takes what already lies there with it.
     if (this.effects.blood <= 0 && this.gore.count) this.gore.clear()
+    this.steel.update(sim, dt)
+    this.dripTick = sim.tick
     this.gore.step(dt, this.daylight)
     this.flare.step(dt)
     this.bloodied = Math.max(0, this.bloodied - dt * 0.55)

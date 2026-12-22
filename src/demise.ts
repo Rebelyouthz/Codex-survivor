@@ -141,7 +141,83 @@ export function planDemise(e: CombatEvent, species: Species, seed: number, dista
   // Forces that ignore the weapon in hand.
   if (e.source === 'timber') return plan('timber', { crush: 1, forward: 0.8, up: 0, slide: 0.8 })
   if (e.source === 'shatter') return plan('shatter', { burst: 1, finish: 'ice', frost: 1, forward: 3.4, up: 1.6 })
+  // An open wound finishes what the blow began: no force, only legs that give way.
+  if (e.source === 'bleed')
+    return pick(
+      () => plan('bled out', { clip: 'dieKnees', hold: 0.9, forward: 0.4, up: 0 }),
+      () => plan('last steps', { clip: 'stagger', hold: 0.95, forward: 0.9, up: 0 }),
+      () => plan('folded', { clip: 'dieFall', hold: 1, forward: 0.3, up: 0 }),
+    )()
   switch (e.powerId) {
+    case 'scythe':
+      // One level stroke through whatever stands in the way.
+      return pick(
+        () =>
+          plan('reaped at the waist', {
+            cuts: [cut(LIMB.torso, span(0.12, 0.3))],
+            stand: 0.1,
+            finish: 'clean',
+            forward: 3.4,
+            up: 1.5,
+            spin: 7 * lean,
+          }),
+        () =>
+          plan('legs harvested', {
+            cuts: [cut(leg, thigh), cut(otherLeg, thigh, 0.03)],
+            finish: 'clean',
+            forward: 1.6,
+            up: 1.9,
+            tumble: 2.6 * lean,
+          }),
+        () =>
+          plan('head off the stalk', {
+            cuts: [cut(LIMB.head, neck)],
+            stand: 0.5,
+            finish: 'clean',
+            forward: 0.7,
+            up: 0,
+            tumble: 1.3,
+          }),
+        () =>
+          plan('cut to the hip', {
+            slice: { x: 0, y: 0.8, z: 0.6 * lean, height: span(0.48, 0.62), delay: 0.06, part: 2.4 },
+            stand: 0.14,
+            finish: 'clean',
+            forward: 1.8,
+            up: 0.7,
+          }),
+        () => plan('swept off its feet', { forward: 6.4, up: 2.1, spin: 8 * lean, slide: 0.16, finish: 'clean' }),
+      )()
+    case 'blades':
+      return pick(
+        () =>
+          plan('arm by arm', {
+            cuts: [cut(arm, upperArm), cut(otherArm, foreArm, 0.12)],
+            finish: 'clean',
+            forward: 1.4,
+            up: 0.8,
+            spin: 6 * lean,
+          }),
+        () =>
+          plan('shredded', {
+            cuts: [cut(arm, foreArm), cut(leg, shin, 0.06), cut(LIMB.head, neck, 0.13)],
+            rattle: 0.8,
+            finish: 'clean',
+            forward: 2,
+            up: 1.4,
+            spin: 9 * lean,
+          }),
+        () =>
+          plan('spun around', { clip: 'stagger', hold: 0.22, forward: 1.9, up: 0.6, spin: 11 * lean, finish: 'clean' }),
+        () =>
+          plan('neck opened', {
+            cuts: [cut(LIMB.head, neck, 0.1)],
+            stand: 0.32,
+            finish: 'clean',
+            forward: 0.9,
+            up: 0.1,
+          }),
+      )()
     case 'meteor':
       return pick(
         () => plan('meteor crater', { burst: 1, char: 1, forward: 4.6, up: 4.4, finish: 'seared' }),

@@ -325,6 +325,7 @@ function feedback(event: import('./combat.ts').CombatEvent) {
         ? (event.power ? '+' + Number(event.power.toFixed(2)) + ' charge' : 'Fully charged') + ' · Counter now'
         : 'Counter now',
     )
+  if (type === 'sidestep') combatCue('Dodged', 'Ghost Step')
   if (type === 'loaded' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     element('ammo').animate(
       [
@@ -1073,6 +1074,8 @@ const powerNames: Record<SurvivorPowerId, string> = {
   quake: 'Fault Hammer',
   pyre: 'Cinder Trail',
   orbit: 'Twin Moons',
+  blades: 'Spinning Blades',
+  scythe: 'Reaper’s Scythe',
   lightning: 'Lightning',
 }
 

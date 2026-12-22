@@ -36,6 +36,10 @@ const tints: Record<string, string> = {
   quake: STONE,
   pyre: FIRE,
   orbit: ICE,
+  blades: '#cfe0ee',
+  scythe: '#ff8f86',
+  dodge: WIND,
+  linger: '#ff6b62',
   nova: ICE,
   rift: VOLT,
   shock: VOLT,
@@ -162,6 +166,8 @@ const moves: Record<string, keyof typeof gestures> = {
   pyre: 'flare',
   'cinder-step': 'flare',
   orbit: 'circle',
+  blades: 'circle',
+  scythe: 'slash',
   rift: 'implode',
   lode: 'implode',
 }
@@ -312,7 +318,7 @@ export class BuildTray {
     if (!old) {
       const icon = element.querySelector<HTMLElement>('.tray-icon')!
       slot.move = icon.animate(gestures[moves[entry.id] ?? (entry.kind === 'manual' ? 'recoil' : 'nudge')], {
-        duration: entry.id === 'orbit' ? 620 : entry.id === 'rift' ? 480 : 340,
+        duration: entry.id === 'orbit' || entry.id === 'blades' ? 620 : entry.id === 'rift' ? 480 : 340,
         easing: 'cubic-bezier(.2,.7,.3,1)',
       })
       slot.move.cancel()

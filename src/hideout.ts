@@ -126,6 +126,9 @@ const ATTRIBUTE_LABELS = {
   haste: 'Haste',
   grit: 'Grit',
   luck: 'Fortune',
+  evasion: 'Evasion',
+  area: 'Area',
+  affliction: 'Affliction',
 }
 const EQUIPMENT_LABELS = {
   melee: 'Melee',
@@ -1087,6 +1090,9 @@ export class HideoutPanel {
       haste: 'Powers recover 1.5% faster',
       grit: '1.2% less damage taken',
       luck: '+0.4% rarer rune drops',
+      evasion: '+0.8% chance to dodge',
+      area: '+1% area of effect',
+      affliction: '+3% damage over time',
     }
     for (const id of keys(ATTRIBUTE_LABELS)) {
       const cap = ATTRIBUTE_CAPS[id] ?? Infinity

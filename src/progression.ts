@@ -45,6 +45,9 @@ const ATTRIBUTES = [
   'haste',
   'grit',
   'luck',
+  'evasion',
+  'area',
+  'affliction',
 ] as const
 /** Highest value each attribute can reach. */
 /** Liv's starting body before the camp, gear and training. */
@@ -62,6 +65,9 @@ export const ATTRIBUTE_CAPS: Partial<Record<(typeof ATTRIBUTES)[number], number>
   haste: 20,
   grit: 20,
   luck: 20,
+  evasion: 15,
+  area: 15,
+  affliction: 20,
 }
 export const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Relic', 'Mythical'] as const
 /** Forge levels a gear tier holds before it can ascend; five tiers in all. */
@@ -478,7 +484,7 @@ export const VAULT_CARDS = [
   'reserve-core',
   'horizon',
 ] as const
-export const STARTER_IDS = ['harpoon', 'quake', 'opener'] as const
+export const STARTER_IDS = ['harpoon', 'quake', 'opener', 'blades', 'scythe'] as const
 export const TRAINABLE = [...VAULT_CARDS, ...STARTER_IDS]
 export type VaultCard = (typeof TRAINABLE)[number]
 export const VAULT_COST = 60
