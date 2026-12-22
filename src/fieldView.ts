@@ -1,7 +1,7 @@
 import { blessings } from './urns.ts'
 import type { CombatSim } from './combat.ts'
 import { timberAngle } from './timber'
-import { cutAway } from './visibility.ts'
+import { cutAway, sight } from './visibility.ts'
 import * as THREE from 'three'
 import { deposits, FieldWork, isResource, type FieldNode } from './field'
 import { BUILDINGS, type Building, type Progression } from './progression'
@@ -73,11 +73,10 @@ export class FieldView {
   private field?: FieldWork
   private layer: HTMLElement
   private markers: number[] = []
-  private hero = new THREE.Vector2()
   private pivot = new THREE.Matrix4()
   private bend = new THREE.Matrix4()
   constructor(scene: THREE.Scene, layer: HTMLElement) {
-    for (const mesh of [this.trunk, this.leaves, this.rock]) cutAway(mesh.material, this.hero)
+    for (const mesh of [this.trunk, this.leaves, this.rock]) cutAway(mesh.material, mesh !== this.rock)
     this.root.add(...this.parts)
     scene.add(this.root)
     this.layer = layer
@@ -135,7 +134,6 @@ export class FieldView {
     const f = this.field
     if (!f) return
     for (const m of this.parts) m.count = 0
-    this.hero.set(p.x, p.y)
     if (!this.width) {
       this.width = this.layer.clientWidth
       this.height = this.layer.clientHeight
@@ -189,6 +187,7 @@ export class FieldView {
       if (tag.hidden !== hidden) tag.el.hidden = tag.hidden = hidden
       // Out of sight: the camera sees at most this far around the hero.
       if (Math.abs(x - p.x) > 25 || y - p.y > 15 || p.y - y > 25) continue
+      if (kind === 'wood' && !depleted && n.fallAge === undefined && sight.crown(x, 2.3, y, 1)) sight.tree()
       const c = resource ? deposits[n.kind].color : completed ? 0x87f4c8 : 0xffcb76
       if (!depleted) {
         const radius = (selected ? 1.12 : 0.9) + 0.035 * Math.sin(time * 3 + n.x)

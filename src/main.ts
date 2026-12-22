@@ -33,6 +33,7 @@ import * as THREE from 'three'
 import { SPECIES } from './bestiary.ts'
 import { bladeContact, bladeStop, CameraRecoil, impactBeat, reaction } from './reaction.ts'
 import { routeBeacon } from './landmarks.ts'
+import { sight } from './visibility.ts'
 import { Actors } from './actors'
 import { CombatSim, SPECIALS, WEAPON_SPECS, type SurvivorPowerId, type WeaponId } from './combat'
 import { GameInput } from './input'
@@ -3384,6 +3385,7 @@ function frame(now: number): void {
   camera.lookAt(focus.x + recoilCamera.x, 0, focus.z + recoilCamera.y)
   camera.updateMatrixWorld()
   world.fitView(camera)
+  sight.eye.copy(camera.position)
   pointToGoal(hero)
   holdMeter(hero)
   if (sim) fieldView.render(hero, camera, now / 1000, progression, sim)

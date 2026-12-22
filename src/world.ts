@@ -1,7 +1,7 @@
 import { Lanterns, lamp } from './lanterns.ts'
 import { campHour, daylight, dayName, DAY_SECONDS } from './daylight.ts'
 import { LANDING, PINE_STRENGTH, timberAngle, type TimberImpact } from './timber.ts'
-import { cutAway } from './visibility.ts'
+import { cutAway, sight } from './visibility.ts'
 import { Footfalls, weatherGround, surfaceFor, GroundWindow } from './terrain.ts'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as THREE from 'three'
@@ -521,7 +521,7 @@ export class World {
   get brightness() {
     return Math.min(1, Math.max(0.4, ((this.sunlight?.intensity ?? 2) + (this.skyFill?.intensity ?? 1.8)) / 4.1))
   }
-  private readonly hero = new THREE.Vector2(1000, 1000)
+  private readonly hero = sight.hero
   private visibleGround?: GroundWindow
   fitView(camera: THREE.PerspectiveCamera) {
     this.visibleGround?.fit(camera)
@@ -688,6 +688,8 @@ export class World {
       this.sunlight.intensity = 2.06 - 0.24 * Math.sin(seconds * 0.115) - 0.08 * Math.sin(seconds * 0.32)
     }
     this.hero.set(hero?.x ?? 1000, hero?.y ?? 1000)
+    sight.settle(delta)
+    this.lookThrough()
     if (this.wake.distanceToSquared(this.hero) > 12) this.wake.copy(this.hero)
     else this.wake.lerp(this.hero, 1 - Math.exp(-delta * 4.9))
     this.camp?.animate(seconds, hero)
@@ -1219,8 +1221,26 @@ export class World {
     return mesh
   }
 
-  private cutAway(material: THREE.Material) {
-    cutAway(material, this.hero)
+  private cutAway(material: THREE.Material, tree = false) {
+    cutAway(material, tree)
+  }
+
+  /** Count the trees that hide Liv: her own cell and the two nearer the camera hold every candidate. */
+  private lookThrough() {
+    const { x, y: z } = this.hero
+    for (let cellZ = sceneryCell(z); cellZ <= sceneryCell(z + 5.5); cellZ++)
+      for (let cellX = sceneryCell(x - 2.2); cellX <= sceneryCell(x + 2.2); cellX++) {
+        const bucket = this.scenery.get(sceneryKey(cellX, cellZ))
+        if (!bucket) continue
+        for (const { tree, health } of bucket) {
+          if (!tree || health <= 0) continue
+          for (const { elements: m } of tree.crowns)
+            if (sight.crown(m[12], m[13], m[14], Math.hypot(m[0], m[2]))) {
+              sight.tree()
+              break
+            }
+        }
+      }
   }
 
   private stoneMaterial(theme: Theme) {
@@ -1421,8 +1441,8 @@ export class World {
     const color = new THREE.Color(theme.forest)
     const jade = new THREE.Color(warm ? 0x7d7937 : 0x537444)
     const leaf = new THREE.Color()
-    this.cutAway(trunks.material)
-    this.cutAway(needles.material)
+    this.cutAway(trunks.material, true)
+    this.cutAway(needles.material, true)
     for (let i = 0; i < count; i++) {
       const angle = i * 2.39996
       let radius = warm ? FIELD_RADIUS + 1.75 + random() ** 2 * 11 : 19 + Math.sqrt(random()) * 28
