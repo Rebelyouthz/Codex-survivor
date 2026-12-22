@@ -173,6 +173,27 @@ Liv now rolls through each step at walking speed and leans into the run as you p
 
 In campaign and Endless expeditions, listen for a shriek after 35 seconds. The Skinwalker lowers its head and commits to the red lane. Step sideways, then watch for a shorter second wind-up if it missed. A parry stops the pursuit. Mercy Cut works during the last quarter of its life. The hunter leaves a Legendary XP rune and another can hunt after 75 seconds.
 
+## The hunted dead
+
+Ten creatures join campaign and Endless expeditions. Each one is named on screen the first time it appears in a run. The first Hollow comes after about 25 seconds and the rest follow over the next few minutes.
+
+| Creature | How to fight it |
+| --- | --- |
+| Hollow | Brittle, but never alone. One sweep breaks several. |
+| The Rake | Strikes fast. Keep it at range. |
+| Grave Legionary | Step out of the overhead slam. |
+| Dogman | Dodge sideways when it crouches. |
+| Mantid Choir | Its reach is long and narrow. Sidestep. |
+| Tall Grey | Break its line of sight before it casts. |
+| Mothman | It dives. Move across its path. |
+| Werewolf | Parry the claws, dodge the leap. |
+| Wendigo | Slow and heavy. Leave the red ring. |
+| The Ossuary King | It calls five Hollows at half health. |
+
+Every blow is painted on the ground before it lands. The bright edge reaches the rim when the blow does, and only the painted area hurts. The aim locks just before the strike, so leave the shape at the last moment. A parry, a shockwave or one very heavy hit interrupts it.
+
+Below 55% health, a heavy blow to an arm or a leg can take it off. The creature keeps coming, but slower. Bone shatters, flesh does not, and each weapon leaves its own mark. Turn blood off in Settings if you prefer a cleaner fight.
+
 ## Rewards · Hearth
 
 Complete all three Hearth phases, then walk to the fire and open **Rewards**. Claim one free delivery per UTC day. The seven visits need not be consecutive. The seventh gives a Legendary chest and the next starts a fresh route. Victories and first-time Endless milestones also award a sealed chest and a Ward Key. Spend one key to open any chest, or fuse three unopened chests of the same grade into one of the next grade.

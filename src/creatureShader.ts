@@ -137,7 +137,7 @@ vec3 capNormal = vec3(0., 1., 0.);
   vec3 c = diffuseColor.rgb;
   float l = dot(c, vec3(.3, .6, .1));
   c = max(vec3(0.), mix(vec3(l), c, 1.3));
-  diffuseColor.rgb = c * (1.95 / (1. + .9 * l)) + .012;
+  diffuseColor.rgb = c * (1.62 / (1. + .9 * l)) + .012;
 }
 diffuseColor.rgb *= tone.rgb;
 vec3 juice = body.y < .5 ? vec3(.2, .006, .004) : body.y < 1.5 ? vec3(.3, .42, .06) : vec3(.075, .055, .038);

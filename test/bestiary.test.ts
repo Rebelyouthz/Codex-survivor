@@ -7,6 +7,10 @@ import { LIMB, planDemise } from '../src/demise.ts'
 import { MotionLibrary, Pose, Skeleton } from '../src/motion.ts'
 import { NODES, Ragdoll, WHOLE } from '../src/ragdoll.ts'
 import { PALETTE_WIDTH, uploadRows } from '../src/creatureShader.ts'
+import { bakeCry, CRIES, cryFor } from '../src/voices.ts'
+import { Foes } from '../src/foes.ts'
+import { footfall, MANNERS, stance } from '../src/manners.ts'
+import { fallStyle } from '../src/reaction.ts'
 
 const idle = { moveX: 0, moveY: 0, aimX: 1, aimY: 0, attack: false }
 const media = (name: string) => new URL('../public/media/' + name, import.meta.url)
@@ -307,4 +311,85 @@ test('the pose texture is uploaded in whole rows only', () => {
     for (const [start, count] of rows)
       assert.equal(Math.floor(start / 4 / PALETTE_WIDTH), Math.floor((start + count - 1) / 4 / PALETTE_WIDTH))
   }
+})
+
+test('every species has its own voice, loud enough, clean at both ends and quick to bake', () => {
+  const started = performance.now()
+  const rms = new Set<string>()
+  for (const breed of BREEDS)
+    for (const cry of CRIES) {
+      const samples = bakeCry(breed, cry, 22050)
+      let sum = 0,
+        peak = 0,
+        turns = 0
+      for (let i = 1; i < samples.length; i++) {
+        sum += samples[i] * samples[i]
+        peak = Math.max(peak, Math.abs(samples[i]))
+        if (samples[i] > 0 !== samples[i - 1] > 0) turns++
+      }
+      const level = Math.sqrt(sum / samples.length)
+      assert.ok(Number.isFinite(sum) && peak > 0.5 && peak <= 1, breed + ' ' + cry + ' peak ' + peak)
+      assert.ok(level > 0.02, breed + ' ' + cry + ' is audible: ' + level)
+      assert.ok(Math.abs(samples[0]) < 0.05 && Math.abs(samples[samples.length - 1]) < 0.05, 'no click')
+      rms.add(turns + ':' + level.toFixed(3))
+    }
+  assert.equal(rms.size, BREEDS.length * CRIES.length)
+  assert.deepEqual(bakeCry('rake', 'death', 22050, 1), bakeCry('rake', 'death', 22050, 1))
+  assert.equal(cryFor({ type: 'kill' }), undefined)
+  assert.equal(cryFor({ type: 'kill', breed: 'king' }), 'death')
+  assert.ok(performance.now() - started < 4000)
+})
+
+test('a planted foot never slides and every gait closes its loop', () => {
+  for (const run of [0, 0.5, 1]) {
+    const ground = stance(run)
+    const a = footfall(0.1 * ground, run).reach,
+      b = footfall(0.3 * ground, run).reach,
+      c = footfall(0.5 * ground, run).reach
+    assert.ok(Math.abs(a - b - (b - c)) < 1e-9)
+    const end = { ...footfall(0.99999, run) },
+      start = { ...footfall(0, run) }
+    for (const k of ['reach', 'rise', 'roll'] as const) assert.ok(Math.abs(end[k] - start[k]) < 0.01, k)
+  }
+  assert.ok(MANNERS.grunt.length >= 4 && MANNERS.brute.length >= 3)
+})
+
+test('each weapon has several falls for the older kinds and every one of them settles on the ground', () => {
+  const all = new Set<string>()
+  for (const weapon of [
+    'pistol',
+    'smg',
+    'machineGun',
+    'rifle',
+    'shotgun',
+    'rocket',
+    'katana',
+    'sun',
+    'prism',
+  ] as const) {
+    const own = new Set<string>()
+    for (const zone of ['head', 'arm', 'leg', 'core'] as const)
+      for (let seed = 0; seed < 40; seed++) own.add(fallStyle(blow({ weapon, zone, source: weapon }), true, seed))
+    assert.ok(own.size >= 2, weapon + ' ' + [...own])
+    own.forEach((n) => all.add(n))
+  }
+  for (const n of ['topple', 'riddle', 'corkscrew', 'flip']) assert.ok(all.has(n), n)
+  const foes = new Foes(8, 4)
+  const kinds = [0, 1, 2, 4]
+  for (const pose of ['topple', 'riddle', 'corkscrew', 'flip', 'flail', 'slam', 'kneel', 'sweep'] as const)
+    for (const kind of kinds)
+      for (const age of [0.01, 0.2, 0.6, 2]) {
+        for (const m of foes.batches) m.count = 0
+        const body = { kind, life: 5, age, slot: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, heading: 1, facing: 0, seed: 7 }
+        const rest = { size: 1, blood: true, missing: null, scarX: 0, scarY: 0, scars: 0, pose, lift: 1.2, turn: 0.4 }
+        foes.fallen({ ...body, ...rest }, age, true)
+        for (const m of foes.batches)
+          for (let i = 0; i < m.count; i++) {
+            const y = m.instanceMatrix.array[i * 16 + 13]
+            assert.ok(Number.isFinite(y) && y > -0.35 && y < 4, pose + ' ' + m.name + ' at ' + age + ': ' + y)
+            // Nobody lies dead with a hand in the air.
+            if (age === 2 && m.name === 'foe-claw') assert.ok(y < 0.85, pose + ' hand rests: ' + y)
+          }
+      }
+  foes.dispose()
 })

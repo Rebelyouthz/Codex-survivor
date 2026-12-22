@@ -2,6 +2,8 @@ import type { Cue } from './rewards.ts'
 import type { CombatEvent } from './combat'
 import { AudioAssets } from './audioAssets.ts'
 import { voiceAsset, type Speaker } from './voiceLines.ts'
+import { bakeCry, CRIES, cryFor, CRY_LEVEL, type Cry } from './voices.ts'
+import { SPECIES, type Breed } from './bestiary.ts'
 
 export class GameSound {
   private soundEnabled = true
@@ -41,6 +43,51 @@ export class GameSound {
   private noiseBuffer?: AudioBuffer
   private last = new Map<string, number>()
   private lastTake = new Map<string, number>()
+  private cries = new Map<string, AudioBuffer>()
+  private throats = 0
+
+  private throat(context: AudioContext, breed: Breed, cry: Cry, take: number) {
+    const id = breed + cry + take
+    let buffer = this.cries.get(id)
+    if (!buffer) {
+      // Half the rate is plenty for a throat and halves the work and the memory.
+      const rate = Math.max(22050, Math.floor(context.sampleRate / 2))
+      const samples = bakeCry(breed, cry, rate, take)
+      buffer = context.createBuffer(1, samples.length, rate)
+      buffer.copyToChannel(samples, 0)
+      this.cries.set(id, buffer)
+    }
+    return buffer
+  }
+
+  /** A creature's own voice, baked the first time it is needed. At most five sound at once. */
+  private cry(breed: Breed, cry: Cry, pan = 0) {
+    const { context, output } = this
+    if (!context || !output) return
+    const [volume, rest] = CRY_LEVEL[cry]
+    const id = 'cry-' + breed + cry
+    const now = context.currentTime
+    if (now - (this.last.get(id) ?? -99) < rest || this.throats >= (cry === 'arrive' ? 7 : 5)) return
+    this.last.set(id, now)
+    const buffer = this.throat(context, breed, cry, Math.random() < 0.5 ? 0 : 1)
+    // The first call of a species bakes the rest of its voice between frames, before the fight needs it.
+    if (cry === 'arrive')
+      CRIES.forEach((other, i) => setTimeout(() => this.throat(context, breed, other, i % 2), 120 + i * 90))
+    const source = context.createBufferSource()
+    const level = context.createGain()
+    const side = context.createStereoPanner()
+    source.buffer = buffer
+    source.playbackRate.value = 0.93 + Math.random() * 0.14
+    level.gain.value = volume * (0.88 + Math.random() * 0.2)
+    side.pan.value = Math.max(-0.7, Math.min(0.7, pan))
+    source.connect(level).connect(side).connect(output)
+    this.throats++
+    source.onended = () => {
+      this.throats--
+      side.disconnect()
+    }
+    source.start(now)
+  }
 
   /** Round-robin through a clip's takes (key, key-2, key-3…) without playing the same take twice in a row. */
   private take(key: string) {
@@ -127,11 +174,20 @@ export class GameSound {
         this.tone('stoop-fall', 470, 64, 0.45, 0.11, 'triangle')
         continue
       }
+      const cry = cryFor(event)
+      if (cry) this.cry(event.breed!, cry, event.dx * -0.4)
       if (event.message === 'Skinwalker') this.assets?.effect('skinwalker_shriek_01', 0.5)
       if (event.message === 'Claw' || event.message === 'Rake') this.assets?.effect('skinwalker_claw_01', 0.6)
       if (event.hunter && event.type === 'kill') this.assets?.effect('skinwalker_death_01', 0.56)
       if (event.type === 'rune') {
         this.rune(event.dx, event.power)
+        continue
+      }
+      if (event.type === 'sever' && event.breed) {
+        // An arm or a leg: the snap of a joint, then something wet, or dry if there is no flesh.
+        const dry = SPECIES[event.breed].inside === 'bone'
+        this.noise('limb', dry ? 2700 : 760, dry ? 0.12 : 0.24, 0.42)
+        this.tone('limb-snap', dry ? 520 : 260, 58, 0.11, 0.34, 'triangle')
         continue
       }
       if (event.type === 'sever') {
