@@ -618,74 +618,112 @@ dialog.path-atlas {
 }
 
 .deck-categories {
- display:flex;
- gap:5px;
- flex-wrap:wrap;
- margin-block:12px;
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-block: 12px;
 }
 .deck-categories button {
- min-height:38px;
- padding:6px 10px;
- background:#10242e;
- color:#cedade;
- border:1px solid #37505b;
- font-size:13px;
- border-radius:4px;
+  min-height: 38px;
+  padding: 6px 10px;
+  background: #10242e;
+  color: #cedade;
+  border: 1px solid #37505b;
+  font-size: 13px;
+  border-radius: 4px;
 }
-.deck-categories button[aria-pressed=true] {
- color:#feecbc;
- border-color:#efc575;
- background:linear-gradient(180deg,#66452588,#35281566);
- box-shadow:inset 0 -2px #efc575;
+.deck-categories button[aria-pressed='true'] {
+  color: #feecbc;
+  border-color: #efc575;
+  background: linear-gradient(180deg, #66452588, #35281566);
+  box-shadow: inset 0 -2px #efc575;
 }
-.vault-shelf .vault-card[hidden]{display:none}
-.vault-opening .rune-lift{
- position:absolute;
- left:50%;
- top:50%;
- width:min(125px,25vw,23dvh);
- transform-origin:center;
- filter:drop-shadow(0 0 7px currentColor) drop-shadow(0 0 19px currentColor);
- animation:rune-flight 1.9s both;
+.vault-shelf .vault-card[hidden] {
+  display: none;
 }
-.vault-opening::after{
- content:'';
- pointer-events:none;
- position:absolute;
- top:50%;
- left:50%;
- width:min(34vw,230px);
- aspect-ratio:1;
- border-radius:50%;
- border:5px solid currentColor;
- box-shadow:0 0 38px currentColor,inset 0 0 22px currentColor;
- animation:seal-impact 1.9s both;
+.vault-opening .rune-lift {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(125px, 25vw, 23dvh);
+  transform-origin: center;
+  filter: drop-shadow(0 0 7px currentColor) drop-shadow(0 0 19px currentColor);
+  animation: rune-flight 1.9s both;
+}
+.vault-opening::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(34vw, 230px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 5px solid currentColor;
+  box-shadow:
+    0 0 38px currentColor,
+    inset 0 0 22px currentColor;
+  animation: seal-impact 1.9s both;
 }
 @keyframes rune-flight {
- 0%,38% {opacity:0;transform:translate(-50%,-50%) scale(.05) rotateY(-240deg)}
- 53% {opacity:1;transform:translate(-50%,-130%) scale(.88) rotateY(0deg)}
- 72% {transform:translate(-50%,-141%) scale(1.1) rotateY(360deg)}
- 81% {opacity:1;transform:translate(-50%,-149%) scale(1.15) rotateY(360deg);animation-timing-function:cubic-bezier(.7,0,1,.65)}
- 89% {opacity:1;transform:translate(-50%,-36%) scale(.88,1.42) rotateY(360deg)}
- 93%,100% {opacity:0;transform:translate(-50%,-36%) scale(1.38,.26)}
+  0%,
+  38% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.05) rotateY(-240deg);
+  }
+  53% {
+    opacity: 1;
+    transform: translate(-50%, -130%) scale(0.88) rotateY(0deg);
+  }
+  72% {
+    transform: translate(-50%, -141%) scale(1.1) rotateY(360deg);
+  }
+  81% {
+    opacity: 1;
+    transform: translate(-50%, -149%) scale(1.15) rotateY(360deg);
+    animation-timing-function: cubic-bezier(0.7, 0, 1, 0.65);
+  }
+  89% {
+    opacity: 1;
+    transform: translate(-50%, -36%) scale(0.88, 1.42) rotateY(360deg);
+  }
+  93%,
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -36%) scale(1.38, 0.26);
+  }
 }
 @keyframes seal-impact {
- 0%,88% {opacity:0;transform:translate(-50%,-50%) scale(.12)}
- 90% {opacity:1;transform:translate(-50%,-50%) scale(.45)}
- 100% {opacity:0;transform:translate(-50%,-50%) scale(2.4)}
+  0%,
+  88% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.12);
+  }
+  90% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.45);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.4);
+  }
 }
 .path-atlas .track-pair {
-  margin-top:10px;
-  min-height:40px;
-  font:600 14px var(--sans);
-  background:linear-gradient(180deg,#19323e,#10212c);
-  color:#bed7da;
-  border:1px solid #3c6069;
-  width:100%;
+  margin-top: 10px;
+  min-height: 40px;
+  font: 600 14px var(--sans);
+  background: linear-gradient(180deg, #19323e, #10212c);
+  color: #bed7da;
+  border: 1px solid #3c6069;
+  width: 100%;
 }
-.path-atlas .track-pair[aria-pressed=true] {
-  border-color:#fec865;
-  color:#ffdf92;
-  box-shadow:inset 0 0 16px #ecab3538;
+.path-atlas .track-pair[aria-pressed='true'] {
+  border-color: #fec865;
+  color: #ffdf92;
+  box-shadow: inset 0 0 16px #ecab3538;
 }
-.deck-title {margin:16px 0 0;color:#ffdf92;font:600 21px var(--display)}
+.deck-title {
+  margin: 16px 0 0;
+  color: #ffdf92;
+  font: 600 21px var(--display);
+}

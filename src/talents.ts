@@ -391,9 +391,9 @@ export const BRANCHES: Path[] = [
   { name: 'Evolution', color: '#ffb35c', ids: ['quickening', 'second-look', 'wide-draw', 'apex'] },
 ]
 export const CIRCUITS = {
-  quake:['Fault Hammer','Bed shift · +0.4 m radius','Pile driver · +16% damage'],
-  orbit:['Twin Moons','Corona · +0.35 m radius','Blue moon · +16% damage'],
-  pyre:['Cinder Trail','Bonfire · +0.25 m radius','White flame · +16% damage'],
+  quake: ['Fault Hammer', 'Bed shift · +0.4 m radius', 'Pile driver · +16% damage'],
+  orbit: ['Twin Moons', 'Corona · +0.35 m radius', 'Blue moon · +16% damage'],
+  pyre: ['Cinder Trail', 'Bonfire · +0.25 m radius', 'White flame · +16% damage'],
   meteor: ['Meteor Shower', 'Impact Zone · +0.9 m radius', 'Twin Strike · a second meteor after 0.35 s'],
   aura: ['Aura', 'Wide Circle · +1 m radius', 'Resonator · +6 damage per pulse'],
   waterfall: ['Waterfall', 'Tidal Wave · +45% width', 'Flash Flood · +3 m length and homing'],

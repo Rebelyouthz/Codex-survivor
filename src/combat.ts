@@ -2,7 +2,16 @@ import { BREEDS, FLIGHT, LOCK, SPECIES, STANDOFF, nextBreed, strikes, type Breed
 import { fused, unisons } from './mastery.ts'
 import { claw, inClaw } from './hunt.ts'
 import { vessels, blessings, type Vessel } from './urns.ts'
-import { MAX_RANK, powerWeight, passiveWeight, manualGrowth, pathsFor, sideLimit, sidePercent, type PathId } from './refinement.ts'
+import {
+  MAX_RANK,
+  powerWeight,
+  passiveWeight,
+  manualGrowth,
+  pathsFor,
+  sideLimit,
+  sidePercent,
+  type PathId,
+} from './refinement.ts'
 import { lockStart, lockEnd, bonusDamage, shotImpulse } from './chamber.ts'
 import { altitude, dive, diveSpeed } from './shrike.ts'
 import { cyberStats, type CircuitRanks } from './clinic.ts'
@@ -27,7 +36,16 @@ export type WeaponId =
   | 'frost'
 export type ElementId = 'physical' | 'fire' | 'ice' | 'poison' | 'electric'
 export type AmmoId = 'standard' | 'hollow' | 'dumdum' | 'armor' | ElementId
-export type SurvivorPowerId = 'aura' | 'meteor' | 'waterfall' | 'lightning' | 'rift' | 'nova'|'quake'|'pyre'|'orbit'
+export type SurvivorPowerId =
+  | 'aura'
+  | 'meteor'
+  | 'waterfall'
+  | 'lightning'
+  | 'rift'
+  | 'nova'
+  | 'quake'
+  | 'pyre'
+  | 'orbit'
 type PowerEffectId = SurvivorPowerId | 'shock'
 type CardRarity = 'Common' | 'Uncommon' | 'Rare' | 'Epic' | 'Legendary' | 'Mythical'
 export type RunStatus = 'active' | 'surge' | 'cards' | 'dead' | 'victory'
@@ -284,7 +302,13 @@ const LUCKY_RUNE = 0.03
 /** How hard each weapon and power throws what a foe drops, from 0 to 1. */
 const THROW: Record<WeaponId | PowerEffectId, number> = {
   sun: 0.5,
-  harpoon:.72,viper:.36,shard:.5,quake:.75,pyre:.5,orbit:.4,storm: 0.45,
+  harpoon: 0.72,
+  viper: 0.36,
+  shard: 0.5,
+  quake: 0.75,
+  pyre: 0.5,
+  orbit: 0.4,
+  storm: 0.45,
   katana: 0.78,
   pistol: 0.34,
   smg: 0.3,
@@ -377,9 +401,27 @@ interface WeaponSpec {
 
 export const WEAPON_SPECS: Readonly<Record<WeaponId, WeaponSpec>> = {
   sun: { damage: 32, cadence: 0.48, magazine: 6, reserve: 60, reload: 0.81, velocity: 22, pellets: 1, spread: 0 },
-  harpoon:{damage:46,cadence:.56,magazine:5,reserve:55,reload:1.28,velocity:39,pellets:1,spread:.009},
-  viper:{damage:12,cadence:.17,magazine:20,reserve:180,reload:1.05,velocity:27,pellets:1,spread:.068},
-  shard:{damage:12,cadence:.54,magazine:7,reserve:70,reload:1.12,velocity:22,pellets:4,spread:.31},
+  harpoon: {
+    damage: 46,
+    cadence: 0.56,
+    magazine: 5,
+    reserve: 55,
+    reload: 1.28,
+    velocity: 39,
+    pellets: 1,
+    spread: 0.009,
+  },
+  viper: {
+    damage: 12,
+    cadence: 0.17,
+    magazine: 20,
+    reserve: 180,
+    reload: 1.05,
+    velocity: 27,
+    pellets: 1,
+    spread: 0.068,
+  },
+  shard: { damage: 12, cadence: 0.54, magazine: 7, reserve: 70, reload: 1.12, velocity: 22, pellets: 4, spread: 0.31 },
   storm: {
     damage: 24,
     cadence: 0.37,
@@ -472,10 +514,22 @@ const BALLISTICS: CardDefinition[] = [
   },
 ]
 type CardDefinition = Pick<CardChoice, 'id' | 'title' | 'description' | 'rarity' | 'kind'>
-const SURVIVOR_POWERS: readonly SurvivorPowerId[] = ['aura', 'meteor', 'waterfall', 'lightning', 'rift', 'nova','quake','pyre','orbit']
+const SURVIVOR_POWERS: readonly SurvivorPowerId[] = [
+  'aura',
+  'meteor',
+  'waterfall',
+  'lightning',
+  'rift',
+  'nova',
+  'quake',
+  'pyre',
+  'orbit',
+]
 export const SPECIALS: Record<WeaponId, [string, string, string]> = {
   sun: ['Twin Suns', 'Equinox', 'Solar Corona'],
-  harpoon:['Stake','Lodestone','Iron Rain'],viper:['Fang','Serpent','Venom Storm'],shard:['Splinter','Hail','Whiteout'],
+  harpoon: ['Stake', 'Lodestone', 'Iron Rain'],
+  viper: ['Fang', 'Serpent', 'Venom Storm'],
+  shard: ['Splinter', 'Hail', 'Whiteout'],
   storm: ['Thunder Spark', 'Cloudbreak', 'Sky Storm'],
   katana: ['Crescent', 'Skyward Lift', 'Falling Star'],
   pistol: ['Deadeye', 'Double Take', "Death's Eye"],
@@ -489,9 +543,27 @@ export const SPECIALS: Record<WeaponId, [string, string, string]> = {
 }
 // The first unowned weapon in this list stays on offer until the player takes it.
 export const MANUALS: (CardDefinition & { id: WeaponId })[] = [
-{id:'harpoon',title:'Coil Harpoon',description:'A heavy bolt pierces two extra targets in a straight line.',rarity:'Uncommon',kind:'manual'},
-{id:'viper',title:'Viper',description:'Fast poison darts wear down a single target.',rarity:'Rare',kind:'manual'},
-{id:'shard',title:'Shardcaster',description:'Fire a fan of four short-range ice shards.',rarity:'Epic',kind:'manual'},
+  {
+    id: 'harpoon',
+    title: 'Coil Harpoon',
+    description: 'A heavy bolt pierces two extra targets in a straight line.',
+    rarity: 'Uncommon',
+    kind: 'manual',
+  },
+  {
+    id: 'viper',
+    title: 'Viper',
+    description: 'Fast poison darts wear down a single target.',
+    rarity: 'Rare',
+    kind: 'manual',
+  },
+  {
+    id: 'shard',
+    title: 'Shardcaster',
+    description: 'Fire a fan of four short-range ice shards.',
+    rarity: 'Epic',
+    kind: 'manual',
+  },
   {
     id: 'pistol',
     title: 'Warden Pistol',
@@ -564,8 +636,20 @@ export const MANUALS: (CardDefinition & { id: WeaponId })[] = [
   },
 ]
 const EXTRAS: CardDefinition[] = [
-{id:'pyre',title:'Cinder Trail',description:'Three bursts of flame burn a lane toward the nearest threat.',rarity:'Rare',kind:'power'},
-{id:'orbit',title:'Twin Moons',description:'Two ice moons strike opposite sides of a rotating ring.',rarity:'Epic',kind:'power'},
+  {
+    id: 'pyre',
+    title: 'Cinder Trail',
+    description: 'Three bursts of flame burn a lane toward the nearest threat.',
+    rarity: 'Rare',
+    kind: 'power',
+  },
+  {
+    id: 'orbit',
+    title: 'Twin Moons',
+    description: 'Two ice moons strike opposite sides of a rotating ring.',
+    rarity: 'Epic',
+    kind: 'power',
+  },
   {
     id: 'rift',
     title: 'Gravity Well',
@@ -675,9 +759,21 @@ export const VAULT: readonly CardDefinition[] = [
     rarity: 'Rare',
     kind: 'stat',
   },
-  {id:'reserve-core',title:'Flux Core',description:'Automatic powers recover 1.5% faster per rank.',rarity:'Rare',kind:'stat'},
-{id:'horizon',title:'Longshot',description:'Ranged shots travel 4% faster and farther per rank.',rarity:'Epic',kind:'stat'},
-...MANUALS.filter((c) => c.id==='viper'||c.id==='shard'||c.id === 'sun' || c.id === 'storm'),
+  {
+    id: 'reserve-core',
+    title: 'Flux Core',
+    description: 'Automatic powers recover 1.5% faster per rank.',
+    rarity: 'Rare',
+    kind: 'stat',
+  },
+  {
+    id: 'horizon',
+    title: 'Longshot',
+    description: 'Ranged shots travel 4% faster and farther per rank.',
+    rarity: 'Epic',
+    kind: 'stat',
+  },
+  ...MANUALS.filter((c) => c.id === 'viper' || c.id === 'shard' || c.id === 'sun' || c.id === 'storm'),
   ...EXTRAS.filter((c) => c.kind === 'power'),
   ...FIELD_CARDS.map((c) => ({ ...c, rarity: 'Rare' as const, kind: 'stat' as const })),
 ]
@@ -719,8 +815,20 @@ export const SYNERGIES: readonly (CardDefinition & { skill: string })[] = [
 ]
 
 export const CARDS: readonly CardDefinition[] = [
-{id:'quake',title:'Fault Hammer',description:'Smash the nearest threat and strike again behind it.',rarity:'Uncommon',kind:'power'},
-{id:'opener',title:'First Light',description:'First volley of a full magazine deals +9% damage per rank.',rarity:'Uncommon',kind:'stat'},
+  {
+    id: 'quake',
+    title: 'Fault Hammer',
+    description: 'Smash the nearest threat and strike again behind it.',
+    rarity: 'Uncommon',
+    kind: 'power',
+  },
+  {
+    id: 'opener',
+    title: 'First Light',
+    description: 'First volley of a full magazine deals +9% damage per rank.',
+    rarity: 'Uncommon',
+    kind: 'stat',
+  },
 
   {
     id: 'aura',
@@ -862,21 +970,27 @@ export function endlessThreat(seconds: number, steady: number) {
 // A depth Warden is this much tougher than a campaign foe at the same moment.
 const DEPTH_WARDEN = 2.4
 
-const RESUPPLY:CardDefinition[]=[
- {id:'supply-rounds',title:'Munitions',description:'Replenish half your reserves and gain 3 charge.',rarity:'Epic',kind:'stat'},
- {id:'supply-health',title:'Field medic',description:'Recover up to 45 HP.',rarity:'Epic',kind:'stat'},
+const RESUPPLY: CardDefinition[] = [
+  {
+    id: 'supply-rounds',
+    title: 'Munitions',
+    description: 'Replenish half your reserves and gain 3 charge.',
+    rarity: 'Epic',
+    kind: 'stat',
+  },
+  { id: 'supply-health', title: 'Field medic', description: 'Recover up to 45 HP.', rarity: 'Epic', kind: 'stat' },
 ]
-const refinedText:Readonly<Record<string,string>>={
- edge:'Increase attack damage. Retain the wider sweep and piercing rounds.',
- tempo:'Strike faster. Keep the reload bonus.',
- stride:'Move faster and shorten the dash cooldown.',
- focus:'Earn more special charge on each kill.',
- vamp:'Recover more health every sixth kill.',
- 'electric-shot':'Increase the damage of electric rounds.',
- stock:'Replenish reserve ammunition and strengthen specials.',
- executioner:'Execute weakened enemies sooner. Wardens resist execution.',
- frenzy:'Raise the kill streak attack speed cap.',
- pierce:'Improve penetration and gain 2.5% projectile damage per late rank.',
+const refinedText: Readonly<Record<string, string>> = {
+  edge: 'Increase attack damage. Retain the wider sweep and piercing rounds.',
+  tempo: 'Strike faster. Keep the reload bonus.',
+  stride: 'Move faster and shorten the dash cooldown.',
+  focus: 'Earn more special charge on each kill.',
+  vamp: 'Recover more health every sixth kill.',
+  'electric-shot': 'Increase the damage of electric rounds.',
+  stock: 'Replenish reserve ammunition and strengthen specials.',
+  executioner: 'Execute weakened enemies sooner. Wardens resist execution.',
+  frenzy: 'Raise the kill streak attack speed cap.',
+  pierce: 'Improve penetration and gain 2.5% projectile damage per late rank.',
 }
 
 /** Offered once most upgrades are spent: a boost that stacks without limit. */
@@ -1181,7 +1295,10 @@ export class CombatSim {
     aura: 46,
     meteor: 12,
     waterfall: 30,
-    quake:28,pyre:25,orbit:22,lightning: 19,
+    quake: 28,
+    pyre: 25,
+    orbit: 22,
+    lightning: 19,
     rift: 33,
     nova: 25,
   }
@@ -1781,11 +1898,13 @@ export class CombatSim {
     if (this.status !== 'cards') return false
     const choice = this.cardChoices.find((card) => card.id === id)
     if (!choice) return false
-    if(id==='supply-rounds'||id==='supply-health'){
-      if(id==='supply-rounds'){this.refillAmmo(.5);this.charge=Math.min(12,this.charge+3)}
-      else this.player.health=Math.min(this.player.maxHealth,this.player.health+45)
-      this.cardChoices=[]
-      this.status='active'
+    if (id === 'supply-rounds' || id === 'supply-health') {
+      if (id === 'supply-rounds') {
+        this.refillAmmo(0.5)
+        this.charge = Math.min(12, this.charge + 3)
+      } else this.player.health = Math.min(this.player.maxHealth, this.player.health + 45)
+      this.cardChoices = []
+      this.status = 'active'
       return true
     }
     if (id === OVERDRIVE.id) {
@@ -1807,7 +1926,7 @@ export class CombatSim {
     if (mod === 'prime') this.charge = Math.min(12, this.charge + 3)
     if (mod === 'mend') this.player.health = Math.min(this.player.maxHealth, this.player.health + 12)
     this.cardLevels[id] = choice.nextLevel
-    if(this.trackedPair && fused(this.cardLevels,this.trackedPair))this.trackedPair=undefined
+    if (this.trackedPair && fused(this.cardLevels, this.trackedPair)) this.trackedPair = undefined
     if (id === 'fault' && this.nextFault === 0) this.nextFault = this.kills
     for (const powerId of SURVIVOR_POWERS) {
       if (powerId === id) this.activePowerLevels[powerId] = choice.nextLevel
@@ -1819,8 +1938,8 @@ export class CombatSim {
       this.equip(weapon)
     }
     if (id === 'vital') {
-      this.player.maxHealth += choice.nextLevel>4?9:18
-      this.player.health = Math.min(this.player.maxHealth, this.player.health + (choice.nextLevel>4?14:24))
+      this.player.maxHealth += choice.nextLevel > 4 ? 9 : 18
+      this.player.health = Math.min(this.player.maxHealth, this.player.health + (choice.nextLevel > 4 ? 14 : 24))
     }
     if (id === 'stock') this.refillAmmo(0.32)
     this.cardChoices = []
@@ -2207,8 +2326,8 @@ export class CombatSim {
   }
 
   get intrinsicElement(): ElementId | undefined {
-    if(this.currentWeapon==='viper')return 'poison'
-    if(this.currentWeapon==='shard')return 'ice'
+    if (this.currentWeapon === 'viper') return 'poison'
+    if (this.currentWeapon === 'shard') return 'ice'
     if (this.currentWeapon === 'sun') return 'fire'
     if (this.currentWeapon === 'prism' || this.currentWeapon === 'storm') return 'electric'
     if (this.currentWeapon === 'frost') return 'ice'
@@ -2323,7 +2442,8 @@ export class CombatSim {
       if (second) second.offHand = true
     }
     const pellets =
-      spec.pellets + (weapon==='shard'?this.pathRank(weapon,'signature'):0) +
+      spec.pellets +
+      (weapon === 'shard' ? this.pathRank(weapon, 'signature') : 0) +
       Number(weapon === 'shotgun' && fused(this.cardLevels, weapon)) +
       (weapon === 'shotgun' && this.skills.includes('fragment') ? 2 : 0)
     const split = this.cardLevel('split')
@@ -2346,7 +2466,8 @@ export class CombatSim {
       const offset = pellets > 1 ? (i / (pellets - 1) - 0.5) * 2 : 0
       const spread =
         (offset + (this.random() - 0.5) * (spec.pellets > 1 ? 0.22 : 0.8)) *
-        spec.spread * (weapon==='shard'?1-.32*this.pathRank(weapon,'technique'):1) *
+        spec.spread *
+        (weapon === 'shard' ? 1 - 0.32 * this.pathRank(weapon, 'technique') : 1) *
         (weapon === 'smg'
           ? 1 - 0.35 * this.pathRank(weapon, 'signature')
           : weapon === 'shotgun'
@@ -2397,7 +2518,10 @@ export class CombatSim {
       SPECIALS[weapon][tier - 1],
     )
     const damage =
-      WEAPON_SPECS[weapon].damage * this.damageScale * this.weaponScale(weapon) * (1 + passiveWeight(this.cardLevel('stock')) * 0.08)
+      WEAPON_SPECS[weapon].damage *
+      this.damageScale *
+      this.weaponScale(weapon) *
+      (1 + passiveWeight(this.cardLevel('stock')) * 0.08)
     if (weapon === 'katana') {
       this.swing(damage * (tier === 1 ? 1.85 : 1.22), tier >= 2, true, aimX, aimY)
       if (tier === 3 || (tier === 2 && this.skills.includes('finisher'))) {
@@ -2567,7 +2691,7 @@ export class CombatSim {
       weapon,
       element,
       rocket ? 0.22 : 0.075,
-      weapon==='shard'?.48:weapon === 'shotgun' ? 0.37 : rocket ? 1.15 : 0.83,
+      weapon === 'shard' ? 0.48 : weapon === 'shotgun' ? 0.37 : rocket ? 1.15 : 0.83,
       weapon === 'prism'
         ? 4
         : !rocket && (this.ammo === 'armor' || this.cardLevel('edge') >= 3 || electricLevel >= 3)
@@ -2590,20 +2714,20 @@ export class CombatSim {
     if (projectile) {
       const art = this.pathRank(weapon, 'technique')
       const fusion = fused(this.cardLevels, weapon)
-      if(!special&&player.magazine===player.maxMagazine-1)
-        projectile.damage*=1+.09*this.cardLevel('opener')+.2*Number(fused(this.cardLevels,'opener'))
-      const reach=(1+.04*this.cardLevel('horizon'))*(weapon==='viper'?1+.25*art:1)
-      projectile.vx*=reach
-      projectile.vy*=reach
-      if(weapon==='harpoon'){
-        projectile.radius=.12*(1+.35*art)
-        projectile.hitsRemaining+=2+2*this.pathRank(weapon,'signature')+Number(fusion)
+      if (!special && player.magazine === player.maxMagazine - 1)
+        projectile.damage *= 1 + 0.09 * this.cardLevel('opener') + 0.2 * Number(fused(this.cardLevels, 'opener'))
+      const reach = (1 + 0.04 * this.cardLevel('horizon')) * (weapon === 'viper' ? 1 + 0.25 * art : 1)
+      projectile.vx *= reach
+      projectile.vy *= reach
+      if (weapon === 'harpoon') {
+        projectile.radius = 0.12 * (1 + 0.35 * art)
+        projectile.hitsRemaining += 2 + 2 * this.pathRank(weapon, 'signature') + Number(fusion)
       }
-      if(weapon==='viper'){
-        projectile.radius*=1+.55*this.pathRank(weapon,'signature')
-        projectile.hitsRemaining+=Number(fusion)
+      if (weapon === 'viper') {
+        projectile.radius *= 1 + 0.55 * this.pathRank(weapon, 'signature')
+        projectile.hitsRemaining += Number(fusion)
       }
-      if(weapon==='shard'&&fusion)projectile.radius*=1.3
+      if (weapon === 'shard' && fusion) projectile.radius *= 1.3
       if (weapon === 'smg' || weapon === 'machineGun') {
         const speed = (weapon === 'smg' ? 1 + 0.25 * art : 1) * (fusion ? 1.15 : 1)
         projectile.vx *= speed
@@ -2618,7 +2742,7 @@ export class CombatSim {
           Number(fusion) +
           (weapon === 'rifle' ? art : !special && player.magazine === player.maxMagazine - 1 ? 2 * art : 0)
     }
-    if(projectile&&!rocket) projectile.damage*=1+.025*Math.max(0,this.cardLevel('pierce')-3)
+    if (projectile && !rocket) projectile.damage *= 1 + 0.025 * Math.max(0, this.cardLevel('pierce') - 3)
     if (projectile && !rocket)
       projectile.hitsRemaining +=
         Math.ceil(passiveWeight(this.cardLevel('pierce'))) +
@@ -3941,7 +4065,7 @@ export class CombatSim {
       impact *= 1 + 0.18 * this.pathRank(contact?.powerId ?? weapon, 'hunt')
     }
     if (element === 'electric' && enemy.statusElement === 'ice' && enemy.statusTime > 0)
-      impact *= this.cardLevel('shatterpoint') > 0 ? 1.7+.05*(this.cardLevel('shatterpoint')-1) : 1.35
+      impact *= this.cardLevel('shatterpoint') > 0 ? 1.7 + 0.05 * (this.cardLevel('shatterpoint') - 1) : 1.35
     if (enemy.kind === 'boss' && !this.bossExposed) impact *= 0.84
     if (enemy.kind === 'brute' && weapon !== 'katana' && this.ammo !== 'armor') impact *= 0.78
     // A ranged shot that grazes a flyer tears through a wing instead of the body.
@@ -4152,7 +4276,11 @@ export class CombatSim {
     }
     this.charge = Math.min(
       12,
-      this.charge + 1 + this.resonance + (this.skills.includes('surge') ? 0.35 : 0) + 0.2 * passiveWeight(this.cardLevel('focus')),
+      this.charge +
+        1 +
+        this.resonance +
+        (this.skills.includes('surge') ? 0.35 : 0) +
+        0.2 * passiveWeight(this.cardLevel('focus')),
     )
     if (this.kills % 6 === 0)
       this.player.health = Math.min(
@@ -4391,10 +4519,14 @@ export class CombatSim {
   private powerBoost(powerId: PowerEffectId) {
     let boost = 1 + 0.12 * this.pathRank(powerId, 'focus')
     boost *= 1 + 0.04 * Math.max(0, this.cardLevel(powerId) - 5)
-    if(powerId==='lightning'||powerId==='waterfall')boost*=1+.026*Math.max(0,this.cardLevel('storm-tide')-1)
-    if(powerId==='aura'||powerId==='meteor')boost*=1+.03*Math.max(0,this.cardLevel('firestorm')-1)
+    if (powerId === 'lightning' || powerId === 'waterfall')
+      boost *= 1 + 0.026 * Math.max(0, this.cardLevel('storm-tide') - 1)
+    if (powerId === 'aura' || powerId === 'meteor') boost *= 1 + 0.03 * Math.max(0, this.cardLevel('firestorm') - 1)
     if (this.cardLevel('convergence') > 0)
-      boost *= 1 + (0.05+.004*(this.cardLevel('convergence')-1)) * SURVIVOR_POWERS.filter((id) => this.powerLevels[id] > 0).length
+      boost *=
+        1 +
+        (0.05 + 0.004 * (this.cardLevel('convergence') - 1)) *
+          SURVIVOR_POWERS.filter((id) => this.powerLevels[id] > 0).length
     if (this.skills.includes('apex') && powerId !== 'shock' && this.powerLevels[powerId] >= MAX_RANK) boost *= 1.25
     return boost
   }
@@ -4680,29 +4812,61 @@ export class CombatSim {
       } else {
         const target = this.nearestEnemy(player.x, player.y, id === 'waterfall' ? (this.tuned(id, 1) ? 11 : 8) : 13)
         if (!target) continue
-        if(id==='quake'||id==='pyre'||id==='orbit'){
-          const sig=this.pathRank(id,'signature'),art=this.pathRank(id,'technique'),echo=this.pathRank(id,'echo')
-          const angle=Math.atan2(target.y-player.y,target.x-player.x)
-          const strength=(level===5?1.15:1)*(this.tuned(id,1)?1.16:1)
-          if(id==='orbit'){
-            const count=2+sig, distance=3.1-art
-            for(let i=0;i<count&&this.status==='active';i++){
-              const phase=this.tick*.012+i*2*Math.PI/count
-              this.areaPower(id,player.x+Math.cos(phase)*distance,player.y+Math.sin(phase)*distance,1.35+.12*level+(this.tuned(id,0)?.35:0)+.55*echo,(10+3.1*level)*strength,'ice')
+        if (id === 'quake' || id === 'pyre' || id === 'orbit') {
+          const sig = this.pathRank(id, 'signature'),
+            art = this.pathRank(id, 'technique'),
+            echo = this.pathRank(id, 'echo')
+          const angle = Math.atan2(target.y - player.y, target.x - player.x)
+          const strength = (level === 5 ? 1.15 : 1) * (this.tuned(id, 1) ? 1.16 : 1)
+          if (id === 'orbit') {
+            const count = 2 + sig,
+              distance = 3.1 - art
+            for (let i = 0; i < count && this.status === 'active'; i++) {
+              const phase = this.tick * 0.012 + (i * 2 * Math.PI) / count
+              this.areaPower(
+                id,
+                player.x + Math.cos(phase) * distance,
+                player.y + Math.sin(phase) * distance,
+                1.35 + 0.12 * level + (this.tuned(id, 0) ? 0.35 : 0) + 0.55 * echo,
+                (10 + 3.1 * level) * strength,
+                'ice',
+              )
             }
-            this.nextPowerTick[id]=this.tick+96-7*level
-          }else if(id==='quake'){
-            const x=target.x,y=target.y,d=3.5-1.2*echo,r=1.65+.15*level+(this.tuned(id,0)?.4:0)+.6*sig
-            const force=(22+5*level)*strength*(fused(this.cardLevels,id)?1.2:1)
-            this.areaPower(id,x,y,r,force,'physical')
-            if(this.status==='active')this.areaPower(id,x+d*Math.cos(angle),y+d*Math.sin(angle),r,force*(.7+.245*art),'physical')
-            this.nextPowerTick[id]=this.tick+195-11*level
-          }else{
-            for(let i=0;i<3+sig&&this.status==='active';i++){
-              const d=1.8+i*2.35
-              this.areaPower(id,player.x+d*Math.cos(angle),player.y+d*Math.sin(angle),1.2+.08*level+(this.tuned(id,0)?.25:0)+.45*art+Number(fused(this.cardLevels,id))*.35,(12+3*level)*strength*(i===0?1+.5*echo:1),'fire')
+            this.nextPowerTick[id] = this.tick + 96 - 7 * level
+          } else if (id === 'quake') {
+            const x = target.x,
+              y = target.y,
+              d = 3.5 - 1.2 * echo,
+              r = 1.65 + 0.15 * level + (this.tuned(id, 0) ? 0.4 : 0) + 0.6 * sig
+            const force = (22 + 5 * level) * strength * (fused(this.cardLevels, id) ? 1.2 : 1)
+            this.areaPower(id, x, y, r, force, 'physical')
+            if (this.status === 'active')
+              this.areaPower(
+                id,
+                x + d * Math.cos(angle),
+                y + d * Math.sin(angle),
+                r,
+                force * (0.7 + 0.245 * art),
+                'physical',
+              )
+            this.nextPowerTick[id] = this.tick + 195 - 11 * level
+          } else {
+            for (let i = 0; i < 3 + sig && this.status === 'active'; i++) {
+              const d = 1.8 + i * 2.35
+              this.areaPower(
+                id,
+                player.x + d * Math.cos(angle),
+                player.y + d * Math.sin(angle),
+                1.2 +
+                  0.08 * level +
+                  (this.tuned(id, 0) ? 0.25 : 0) +
+                  0.45 * art +
+                  Number(fused(this.cardLevels, id)) * 0.35,
+                (12 + 3 * level) * strength * (i === 0 ? 1 + 0.5 * echo : 1),
+                'fire',
+              )
             }
-            this.nextPowerTick[id]=this.tick+184-10*level
+            this.nextPowerTick[id] = this.tick + 184 - 10 * level
           }
         } else if (id === 'meteor') {
           this.emitPower(
@@ -4743,7 +4907,11 @@ export class CombatSim {
             player.y,
             13,
             17 + 6 * level,
-            2 + Math.floor(level) + (level === 5 ? 3 : 0) + this.pathRank('lightning', 'signature') + (this.tuned(id, 0) ? 2 : 0),
+            2 +
+              Math.floor(level) +
+              (level === 5 ? 3 : 0) +
+              this.pathRank('lightning', 'signature') +
+              (this.tuned(id, 0) ? 2 : 0),
             3.8 + 0.25 * level + (this.tuned(id, 1) ? 1.8 : 0) + 0.9 * this.pathRank('lightning', 'echo'),
           )
           if (this.status === 'active' && this.pathRank('lightning', 'technique')) this.skyBolt(0.45, true)
@@ -4753,8 +4921,8 @@ export class CombatSim {
       // Pulse Engine, Haste and an evolved power under Apex all shorten the wait.
       const recovery =
         this.relayRecovery *
-        (1-.015*this.cardLevel('reserve-core')-.05*Number(fused(this.cardLevels,'reserve-core'))) *
-        (id==='orbit'&&fused(this.cardLevels,id) ? .85:1) *
+        (1 - 0.015 * this.cardLevel('reserve-core') - 0.05 * Number(fused(this.cardLevels, 'reserve-core'))) *
+        (id === 'orbit' && fused(this.cardLevels, id) ? 0.85 : 1) *
         (1 - 0.08 * this.pathRank(id, 'cycle')) *
         (this.skills.includes('pulse') ? 0.9 : 1) *
         (1 - 0.015 * this.haste) *
@@ -4950,7 +5118,7 @@ export class CombatSim {
   trackedPair?: string
   private levelCost(earned: number) {
     // Preserve the tutorial, then leave room for a focused pair before the Warden.
-    if(this.profileRun&&!this.perimeter&&earned>=2) return 190+4*(earned-2)+83*Math.max(0,earned-17)
+    if (this.profileRun && !this.perimeter && earned >= 2) return 190 + 4 * (earned - 2) + 83 * Math.max(0, earned - 17)
     return Math.round(expeditionXp(earned) * (this.perimeter ? 0.5 : 1))
   }
 
@@ -4968,7 +5136,13 @@ export class CombatSim {
     if (id === 'storm-tide') return has('lightning') && has('waterfall')
     if (id === 'firestorm') return has('aura') && has('meteor')
     if (id === 'shatterpoint') {
-      const cold = has('orbit')||this.loadout.includes('shard')||has('nova') || this.bladeElement === 'ice' || this.ammo === 'ice' || this.loadout.includes('frost')
+      const cold =
+        has('orbit') ||
+        this.loadout.includes('shard') ||
+        has('nova') ||
+        this.bladeElement === 'ice' ||
+        this.ammo === 'ice' ||
+        this.loadout.includes('frost')
       const spark = has('lightning') || this.cardLevel('shock') > 0 || this.cardLevel('electric-shot') > 0
       return cold && spark
     }
@@ -5002,8 +5176,8 @@ export class CombatSim {
       if (!this.loadout.includes(c.id) && this.loadout.length >= this.manualSlots) return false
       if (this.cardLevel(c.id) >= cap) return false
       if (this.discoveries.some((d) => d.id === c.id)) return true
-      if(c.id==='harpoon') return this.profileRun
-      if(c.id==='viper'||c.id==='shard') return false
+      if (c.id === 'harpoon') return this.profileRun
+      if (c.id === 'viper' || c.id === 'shard') return false
       if (!this.unlockedManuals) return c.id !== 'sun' && c.id !== 'storm'
       if (c.id === 'pistol') return this.loadout.includes(c.id) ? this.profileRun : this.loadout.length === 1
       return this.unlockedManuals.includes(c.id)
@@ -5018,10 +5192,14 @@ export class CombatSim {
       })
     const recovered = manuals.filter((c) => !this.loadout.includes(c.id) && this.discoveries.some((d) => d.id === c.id))
     const next =
-      (this.profileRun&&this.level>2?undefined:manuals.find((c) => c.id === 'pistol' && !this.loadout.includes(c.id))) ??
+      (this.profileRun && this.level > 2
+        ? undefined
+        : manuals.find((c) => c.id === 'pistol' && !this.loadout.includes(c.id))) ??
       (recovered.length
         ? recovered[Math.floor(this.scatter() * recovered.length)]
-        : this.profileRun ? undefined : manuals.find((c) => !this.loadout.includes(c.id)))
+        : this.profileRun
+          ? undefined
+          : manuals.find((c) => !this.loadout.includes(c.id)))
     const powers = eligible.filter((c) => c.kind === 'power' && this.cardLevel(c.id) < cap)
     const passive = available.filter((c) => (c.kind === 'weapon' || c.kind === 'stat') && this.cardLevel(c.id) < cap)
     const pick = (pool: CardDefinition[]) => pool[Math.floor(this.random() * pool.length)]
@@ -5032,7 +5210,8 @@ export class CombatSim {
       pick(passive),
     ]
     // Keep passives in rotation even in deep Endless.
-    if (powers.length + passive.length < 1 || (this.endless && this.level >= 20 && this.level%3===0)) chosen[2] = OVERDRIVE
+    if (powers.length + passive.length < 1 || (this.endless && this.level >= 20 && this.level % 3 === 0))
+      chosen[2] = OVERDRIVE
     // Skill tree draws use their own stream, so the rest of a seeded run is unchanged.
     const extra = (pool: CardDefinition[]) => pool[Math.floor(this.scatter() * pool.length)]
     // Quickening: a card one rank from its evolution always shows up.
@@ -5043,20 +5222,29 @@ export class CombatSim {
     }
     // A synergy unlocked in the skill tree can take the third slot once its halves are in play.
     const synergies = SYNERGIES.filter(
-      (c) => this.skills.includes(c.skill) && this.cardLevel(c.id)<MAX_RANK && this.synergyReady(c.id),
+      (c) => this.skills.includes(c.skill) && this.cardLevel(c.id) < MAX_RANK && this.synergyReady(c.id),
     )
     if (synergies.length && chosen[2] !== OVERDRIVE && (again || this.scatter() < 0.5)) chosen[2] = extra(synergies)
     // Track one pair per run, without granting cards automatically. Reuse filtered lists to respect locked
     // discoveries, empty slots, progression gates and the tutorial sidearm.
-    const pin=unisons.find(([key])=>key===this.trackedPair)
-    if(pin&&this.level>2){
-      const ids=[pin[0],pin[1]].sort((a,b)=>this.cardLevel(a)-this.cardLevel(b))
-      for(const id of ids){
-        const index=manuals.some(c=>c.id===id)?0:powers.some(c=>c.id===id)?1:passive.some(c=>c.id===id)?2:-1
-        if(index<0)continue
-        const options:CardDefinition[]=index===0?manuals:index===1?powers:passive
-        const candidate=options.find(c=>c.id===id)
-        if(candidate){chosen[Number(index)]=candidate;break}
+    const pin = unisons.find(([key]) => key === this.trackedPair)
+    if (pin && this.level > 2) {
+      const ids = [pin[0], pin[1]].sort((a, b) => this.cardLevel(a) - this.cardLevel(b))
+      for (const id of ids) {
+        const index = manuals.some((c) => c.id === id)
+          ? 0
+          : powers.some((c) => c.id === id)
+            ? 1
+            : passive.some((c) => c.id === id)
+              ? 2
+              : -1
+        if (index < 0) continue
+        const options: CardDefinition[] = index === 0 ? manuals : index === 1 ? powers : passive
+        const candidate = options.find((c) => c.id === id)
+        if (candidate) {
+          chosen[Number(index)] = candidate
+          break
+        }
       }
     }
     // Wide Draw: a fourth card.
@@ -5071,8 +5259,12 @@ export class CombatSim {
           (c) => !chosen.includes(c) && !this.cardChoices.some((item) => item.id === c.id),
         )
         const upgrades = remaining.filter((c) => this.cardLevel(c.id) < cap)
-        const fallback=upgrades.length?upgrades: [OVERDRIVE,...RESUPPLY].filter(c=>!chosen.includes(c)&&!this.cardChoices.some(item=>item.id===c.id))
-        def=pick(fallback)
+        const fallback = upgrades.length
+          ? upgrades
+          : [OVERDRIVE, ...RESUPPLY].filter(
+              (c) => !chosen.includes(c) && !this.cardChoices.some((item) => item.id === c.id),
+            )
+        def = pick(fallback)
       }
       if (def === OVERDRIVE) {
         const stack = this.overdrive % MAX_RANK
@@ -5084,27 +5276,35 @@ export class CombatSim {
       const rank = discovery
         ? ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Relic', 'Mythical'].indexOf(discovery.rarity)
         : 0
-      const rarity = level >= 5 && rank < 4 && def.rarity!=='Mythical' ? 'Legendary' : ((discovery?.rarity as CardRarity) ?? def.rarity)
+      const rarity =
+        level >= 5 && rank < 4 && def.rarity !== 'Mythical'
+          ? 'Legendary'
+          : ((discovery?.rarity as CardRarity) ?? def.rarity)
       // A learned talent improves the first pick without occupying a slot
       // before the player chooses it. Show the real rank on the offer.
       const trained =
         (def.id === 'aura' && this.skills.includes('aurora')) ||
         (def.id === 'meteor' && this.skills.includes('ignition'))
       const firstPick = Math.floor(rank / 2) + ((discovery?.level ?? 1) - 1) + Number(trained)
-      const nextLevel = level ? Math.min(cap,level+1) : Math.min(5,1+firstPick)
-      const evolve = nextLevel === MAX_RANK ? 'Evolution · '
-            : level === 0 && discovery
-              ? STARTER_CARDS.some(c=>c.id===def.id)?'Trained · ':VAULT.some((card) => card.id === def.id)
+      const nextLevel = level ? Math.min(cap, level + 1) : Math.min(5, 1 + firstPick)
+      const evolve =
+        nextLevel === MAX_RANK
+          ? 'Evolution · '
+          : level === 0 && discovery
+            ? STARTER_CARDS.some((c) => c.id === def.id)
+              ? 'Trained · '
+              : VAULT.some((card) => card.id === def.id)
                 ? 'Vault · '
                 : 'Research · '
-              : ''
+            : ''
       const fusion = this.bondReady(def.id)
       this.cardChoices.push({
         ...def,
         fusion: fusion?.name,
         title: (fusion ? 'Fusion · ' : evolve) + def.title,
         description:
-          (level>=3 && refinedText[def.id] ? refinedText[def.id]
+          (level >= 3 && refinedText[def.id]
+            ? refinedText[def.id]
             : level && def.kind === 'manual'
               ? def.id === 'katana'
                 ? '+7% base damage. Draw Red Knot.'
@@ -5129,13 +5329,10 @@ export class CombatSim {
       this.drawCards()
       return
     }
-    const pool = CARDS.filter(
-      (card) =>
-        this.cardLevel(card.id) < MAX_RANK,
-    )
-    if(pool.length<3)pool.push(...[OVERDRIVE,...RESUPPLY].slice(0,3-pool.length))
+    const pool = CARDS.filter((card) => this.cardLevel(card.id) < MAX_RANK)
+    if (pool.length < 3) pool.push(...[OVERDRIVE, ...RESUPPLY].slice(0, 3 - pool.length))
     const powers = pool.filter((card) => card.kind === 'power')
-    const firstSkills = this.level === 2 ? powers.filter((card) => card.id !== 'aura'&&card.id!=='quake') : []
+    const firstSkills = this.level === 2 ? powers.filter((card) => card.id !== 'aura' && card.id !== 'quake') : []
     this.cardChoices = []
     for (let i = 0; i < 3; i += 1) {
       const choices = firstSkills.length > 0 ? firstSkills : i === 0 && powers.length > 0 ? powers : pool
@@ -5145,7 +5342,8 @@ export class CombatSim {
       pool.splice(pool.indexOf(definition), 1)
       const level = this.cardLevel(definition.id)
       const evolves = definition.id !== OVERDRIVE.id
-      const rarity = evolves && level === MAX_RANK-1 ? 'Mythical' : evolves && level >= 5 ? 'Legendary' : definition.rarity
+      const rarity =
+        evolves && level === MAX_RANK - 1 ? 'Mythical' : evolves && level >= 5 ? 'Legendary' : definition.rarity
       this.cardChoices.push({
         id: definition.id,
         title: definition.title,
@@ -5160,4 +5358,4 @@ export class CombatSim {
   }
 }
 
-export const STARTER_CARDS=[...CARDS,...MANUALS].filter(c=>['harpoon','opener','quake'].includes(c.id))
+export const STARTER_CARDS = [...CARDS, ...MANUALS].filter((c) => ['harpoon', 'opener', 'quake'].includes(c.id))

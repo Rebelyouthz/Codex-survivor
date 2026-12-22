@@ -142,7 +142,8 @@ function applyGraphics() {
   const scale = quality === 'low' ? 0.76 : quality === 'medium' ? 1 : quality === 'high' ? 1.65 : renderScale
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, scale))
   renderer.shadowMap.enabled = quality !== 'low'
-  actors.creatures.detail = quality === 'low' ? 5 : quality === 'medium' ? 9 : quality === 'high' ? 22 : compactGraphics ? 7 : 15
+  actors.creatures.detail =
+    quality === 'low' ? 5 : quality === 'medium' ? 9 : quality === 'high' ? 22 : compactGraphics ? 7 : 15
   actors.effects.density =
     quality === 'low' ? 0.5 : quality === 'medium' ? 0.72 : compactGraphics && quality !== 'high' ? 0.83 : 1
 }
@@ -847,7 +848,10 @@ hideout.fitBody = (canvas, worn, ranks = progression.state.clinic.ranks) => ward
 hideout.inspect = (canvas, item, rune) => inspection.set(canvas, actors.modelFor(weapons[item.kind]), item, rune)
 const weaponNames: Record<WeaponId, string> = {
   sun: 'Solar Disc',
-  harpoon:'Coil Harpoon',viper:'Viper',shard:'Shardcaster',storm: 'Stormspire',
+  harpoon: 'Coil Harpoon',
+  viper: 'Viper',
+  shard: 'Shardcaster',
+  storm: 'Stormspire',
   prism: 'Prism Lance',
   frost: 'Rime',
   katana: 'Katana',
@@ -865,7 +869,10 @@ const powerNames: Record<SurvivorPowerId, string> = {
   aura: 'Aura',
   meteor: 'Meteor',
   waterfall: 'Waterfall',
-  quake:'Fault Hammer',pyre:'Cinder Trail',orbit:'Twin Moons',lightning: 'Lightning',
+  quake: 'Fault Hammer',
+  pyre: 'Cinder Trail',
+  orbit: 'Twin Moons',
+  lightning: 'Lightning',
 }
 
 const rarityColors: Record<string, string> = {
@@ -1296,7 +1303,7 @@ function updateHud(): void {
     element('journey-help').hidden = !sim.inCamp
     element('charge-hud').hidden = sim.inCamp
     changeText('clock', sim.inCamp ? 'LV ' + progression.state.hero.level : time)
-    changeText('phase', sim.inCamp ? 'CAMP · '+world.campPhase : 'SUPPLY RUN')
+    changeText('phase', sim.inCamp ? 'CAMP · ' + world.campPhase : 'SUPPLY RUN')
     changeText('hud-chapter', sim.inCamp ? 'THE HIDEOUT' : 'BEYOND THE RING')
     changeText('hud-place', sim.inCamp ? 'Chalk Quarry' : "Warden's Woods")
     guideHome(player)
@@ -1694,7 +1701,11 @@ function showCards(redrawn = false): void {
     }
     const growth = document.createElement('span')
     growth.className = 'card-growth'
-    growth.textContent=card.id.startsWith('supply-')?'Instant':(card.level ? 'Rank ' + card.level + ' → ' + card.nextLevel : 'Unlock · Rank ' + card.nextLevel)+' / '+MAX_RANK
+    growth.textContent = card.id.startsWith('supply-')
+      ? 'Instant'
+      : (card.level ? 'Rank ' + card.level + ' → ' + card.nextLevel : 'Unlock · Rank ' + card.nextLevel) +
+        ' / ' +
+        MAX_RANK
     growth.append(track)
     const metric = document.createElement('em')
     metric.className = 'card-stat'

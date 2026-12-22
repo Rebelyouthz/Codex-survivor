@@ -92,15 +92,54 @@ function gem(x: number, y: number, r: number, shade: string, face: string, light
 }
 
 const weaponArt = {
- harpoon:paint('aa4d2e','M5 52 41 16 48 22 12 60Z')+paint('ffae39','M5 52 40 17 45 18 9 56ZM16 35 29 48 24 52 12 39Z')+paint('accdea','M25 14 60 4 50 39 42 21Z')+paint('ffffff','M25 14 60 4 42 21Z')+shine,
- viper:paint('187758','M4 5 21 14H43L60 5 54 38 32 61 10 38Z')+paint('89de27','M4 5 32 21 60 5 52 30 32 38 12 30Z')+paint('133133','M10 15 26 23 25 29 14 25ZM54 15 38 23 39 29 50 25Z')+paint('ffeda3','M20 33 28 36 26 51ZM44 33 36 36 38 51Z')+shine,
- shard:paint('0c539f','M32 2 41 24 32 60 23 24ZM2 15 19 29 26 57 7 39ZM62 15 45 29 38 57 57 39Z')+paint('62bfff','M32 2V60L23 24ZM2 15 26 57 7 39ZM62 15 38 57 45 29Z')+paint('a0ffff','M32 2 41 24 32 31 23 24ZM2 15 19 29 14 35ZM62 15 45 29 50 35Z')+shine,
- quake:radial(4,paint('a5592a','M32 2 46 20 38 24 32 14 26 24 18 20Z')+paint('ffb84d','M32 2 46 20 32 14 18 20Z'))+gem(32,32,14,'ea4e1f','ff9011','ffec94')+shine,
- orbit:disc('5276dc',21)+disc('193470',18)+paint('abfaff','M34 14A18 18 0 1 0 50 34Q31 39 34 14Z')+gem(15,18,11,'365ee0','79cfff','dbfcff')+gem(50,46,9,'365ee0','79cfff','dbfcff')+shine,
- pyre:paint('c13921','M37 1Q61 30 53 48C45 70 3 63 8 40L23 15 27 30Z')+paint('ff811b','M40 23Q68 59 29 60 7 55 18 32L29 43Z')+paint('ffda64','M32 35Q13 61 34 60 47 57 32 35Z')+shine,
- opener:radial(8,paint('ff8a21','M32 1 37 15 27 15Z'))+disc('fff291',16)+disc('e94c23',12)+paint('fff9da','M32 20 38 34 32 45 26 34Z')+shine,
- 'reserve-core':radial(3,paint('8940cb','M32 2 55 18 41 24 32 13 22 24 9 18Z')+paint('e294ff','M32 2 55 18 32 13 9 18Z'))+gem(32,32,15,'502bdb','dc6af9','dcf8ff')+shine,
- horizon:paint('186e7a','M2 32 23 12 14 29 57 17 41 32 57 47 14 35 23 52Z')+paint('2fffc4','M2 32 23 12 14 29 57 17 41 32Z')+paint('adfce0','M8 32H60L46 37Z')+shine,
+  harpoon:
+    paint('aa4d2e', 'M5 52 41 16 48 22 12 60Z') +
+    paint('ffae39', 'M5 52 40 17 45 18 9 56ZM16 35 29 48 24 52 12 39Z') +
+    paint('accdea', 'M25 14 60 4 50 39 42 21Z') +
+    paint('ffffff', 'M25 14 60 4 42 21Z') +
+    shine,
+  viper:
+    paint('187758', 'M4 5 21 14H43L60 5 54 38 32 61 10 38Z') +
+    paint('89de27', 'M4 5 32 21 60 5 52 30 32 38 12 30Z') +
+    paint('133133', 'M10 15 26 23 25 29 14 25ZM54 15 38 23 39 29 50 25Z') +
+    paint('ffeda3', 'M20 33 28 36 26 51ZM44 33 36 36 38 51Z') +
+    shine,
+  shard:
+    paint('0c539f', 'M32 2 41 24 32 60 23 24ZM2 15 19 29 26 57 7 39ZM62 15 45 29 38 57 57 39Z') +
+    paint('62bfff', 'M32 2V60L23 24ZM2 15 26 57 7 39ZM62 15 38 57 45 29Z') +
+    paint('a0ffff', 'M32 2 41 24 32 31 23 24ZM2 15 19 29 14 35ZM62 15 45 29 50 35Z') +
+    shine,
+  quake:
+    radial(4, paint('a5592a', 'M32 2 46 20 38 24 32 14 26 24 18 20Z') + paint('ffb84d', 'M32 2 46 20 32 14 18 20Z')) +
+    gem(32, 32, 14, 'ea4e1f', 'ff9011', 'ffec94') +
+    shine,
+  orbit:
+    disc('5276dc', 21) +
+    disc('193470', 18) +
+    paint('abfaff', 'M34 14A18 18 0 1 0 50 34Q31 39 34 14Z') +
+    gem(15, 18, 11, '365ee0', '79cfff', 'dbfcff') +
+    gem(50, 46, 9, '365ee0', '79cfff', 'dbfcff') +
+    shine,
+  pyre:
+    paint('c13921', 'M37 1Q61 30 53 48C45 70 3 63 8 40L23 15 27 30Z') +
+    paint('ff811b', 'M40 23Q68 59 29 60 7 55 18 32L29 43Z') +
+    paint('ffda64', 'M32 35Q13 61 34 60 47 57 32 35Z') +
+    shine,
+  opener:
+    radial(8, paint('ff8a21', 'M32 1 37 15 27 15Z')) +
+    disc('fff291', 16) +
+    disc('e94c23', 12) +
+    paint('fff9da', 'M32 20 38 34 32 45 26 34Z') +
+    shine,
+  'reserve-core':
+    radial(3, paint('8940cb', 'M32 2 55 18 41 24 32 13 22 24 9 18Z') + paint('e294ff', 'M32 2 55 18 32 13 9 18Z')) +
+    gem(32, 32, 15, '502bdb', 'dc6af9', 'dcf8ff') +
+    shine,
+  horizon:
+    paint('186e7a', 'M2 32 23 12 14 29 57 17 41 32 57 47 14 35 23 52Z') +
+    paint('2fffc4', 'M2 32 23 12 14 29 57 17 41 32Z') +
+    paint('adfce0', 'M8 32H60L46 37Z') +
+    shine,
   sun:
     radial(
       6,
@@ -845,7 +884,8 @@ const art: Record<string, string> = {
     paint('264b9c', 'M30 3 55 15 61 39 36 61 10 54 3 28Z') +
     paint('63dafa', 'M33 5 15 25 25 30 3 50 34 31 26 24 48 10Z') +
     paint('ffb23b', 'M48 13 27 35 38 39 21 62 56 34 45 30 58 16Z') +
-    paint('fff9dd', 'M33 5 20 24 30 29 10 45 35 28 27 24 42 9ZM46 17 31 34 42 38 25 58 52 35 41 31 54 17Z') + shine,
+    paint('fff9dd', 'M33 5 20 24 30 29 10 45 35 28 27 24 42 9ZM46 17 31 34 42 38 25 58 52 35 41 31 54 17Z') +
+    shine,
   mantle:
     paint('10405a', 'M17 7 28 4 32 12 38 4 49 9 61 38 48 43 43 31 51 58 33 51 14 60 19 29 15 43 2 38Z') +
     paint('118780', 'M17 8 32 21 47 9 58 34 50 38 42 21 41 35 47 53 33 48 15 55 22 33 20 20 13 40 6 36Z') +
@@ -1117,7 +1157,7 @@ artifacts.forEach((a, i) => {
     `<path d="M32 2 59 17 59 47 32 62 5 47 5 17Z" fill="#101825" stroke="${tint}" stroke-width="3"/><g transform="translate(9 9) scale(.72)">${art[canonical(a[2])]}</g><circle cx="32" cy="${i % 2 ? 59 : 5}" r="3" fill="#fff3cd"/>`
 })
 export function lootIcon(key: string): string {
-  const id = canonical(key==='supply-rounds'?'magazine':key==='supply-health'?'heart':key)
+  const id = canonical(key === 'supply-rounds' ? 'magazine' : key === 'supply-health' ? 'heart' : key)
   const piece = Object.hasOwn(art, id) ? art[id] : art.gift
   // Only art that has a painted badge gets a hook for its image.
   const hook = id === 'block' ? ' data-art="block"' : ''
@@ -1470,7 +1510,10 @@ export function revealRewards(
       '<div><svg viewBox="0 0 160 130" aria-hidden="true"><path fill="#10232e" stroke="currentColor" stroke-width="3" d="M16 62H144V108L130 122H30L16 108Z"/><path fill="#b48042" d="M24 64H34V112H24ZM126 64H136V112H126Z"/><g class="vault-lid"><path fill="#123441" stroke="currentColor" stroke-width="3" d="M12 60V33L28 17H132L148 33V60Z"/><path fill="#bb8951" d="M24 27 33 18H42L34 29V57H24ZM126 29 118 18H127L136 27V57H126Z"/></g><path fill="currentColor" d="M12 58H148V64H12ZM80 44 99 63 80 87 61 63Z"/><path fill="#162435" d="M80 53 89 63 80 75 71 63Z"/></svg><strong>' +
       glow[0] +
       '</strong></div>'
-    lid.insertAdjacentHTML('beforeend','<svg class="rune-lift" viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="50" cy="50" r="44"/><circle cx="50" cy="50" r="39" stroke-width="4" stroke-dasharray="1 6"/><path stroke-width="2" d="M50 0 77 50 50 100 23 50Z M0 50H100"/></g><path fill="currentColor" d="M50 18 68 50 50 82 32 50Z"/><path fill="#fff" d="M50 28 55 49 50 72 45 49Z"/></svg>')
+    lid.insertAdjacentHTML(
+      'beforeend',
+      '<svg class="rune-lift" viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="50" cy="50" r="44"/><circle cx="50" cy="50" r="39" stroke-width="4" stroke-dasharray="1 6"/><path stroke-width="2" d="M50 0 77 50 50 100 23 50Z M0 50H100"/></g><path fill="currentColor" d="M50 18 68 50 50 82 32 50Z"/><path fill="#fff" d="M50 28 55 49 50 72 45 49Z"/></svg>',
+    )
     dialog.append(lid)
     dialog.classList.add('unsealing')
     const clear = () => {

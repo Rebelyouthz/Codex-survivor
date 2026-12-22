@@ -84,7 +84,15 @@ export type PetAssignment = (typeof PET_ASSIGNMENTS)[number]
 type Supply = Partial<Record<Resource, number>>
 
 export type Building =
-  'hearth' | 'forge' | 'shop' | 'questboard' | 'stash' | 'hatchery' | 'ripperdoc' | 'home' | 'observatory'
+  | 'hearth'
+  | 'forge'
+  | 'shop'
+  | 'questboard'
+  | 'stash'
+  | 'hatchery'
+  | 'ripperdoc'
+  | 'home'
+  | 'observatory'
 type BuildingPhase = { label: string; cost: Supply }
 type BuildingSpec = { label: string; requires: Building[]; phases: BuildingPhase[] }
 
@@ -462,10 +470,16 @@ export const VAULT_CARDS = [
   'cold-front',
   'lode',
   'undertow',
-  'fault', 'viper','shard','pyre','orbit','reserve-core','horizon',
+  'fault',
+  'viper',
+  'shard',
+  'pyre',
+  'orbit',
+  'reserve-core',
+  'horizon',
 ] as const
-export const STARTER_IDS=['harpoon','quake','opener'] as const
-export const TRAINABLE=[...VAULT_CARDS,...STARTER_IDS]
+export const STARTER_IDS = ['harpoon', 'quake', 'opener'] as const
+export const TRAINABLE = [...VAULT_CARDS, ...STARTER_IDS]
 export type VaultCard = (typeof TRAINABLE)[number]
 export const VAULT_COST = 60
 export type Etching = 'prime' | 'mend'
@@ -1165,8 +1179,8 @@ export class Progression {
     if (!isComplete(this.#state, 'observatory') || !['level', 'prime', 'mend'].includes(action)) return false
     return this.#change((state) => {
       let card = state.vault.find((c) => c.id === id)
-      if(!card && STARTER_IDS.some(key=>key===id)){
-        card={id,rarity:'Uncommon'}
+      if (!card && STARTER_IDS.some((key) => key === id)) {
+        card = { id, rarity: 'Uncommon' }
         state.vault.push(card)
       }
       if (!card || card.mod === action) return false

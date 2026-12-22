@@ -1,4 +1,4 @@
-import {campHour,daylight,dayName,DAY_SECONDS} from './daylight.ts'
+import { campHour, daylight, dayName, DAY_SECONDS } from './daylight.ts'
 import { LANDING, PINE_STRENGTH, timberAngle, type TimberImpact } from './timber.ts'
 import { cutAway } from './visibility.ts'
 import { Footfalls, weatherGround, surfaceFor, GroundWindow } from './terrain.ts'
@@ -406,30 +406,55 @@ export class World {
   private trail?: TrailView
   private camp?: CampView
   private sunlight?: THREE.DirectionalLight
-  private campTime=0
-  private lampScale=1
-  private readonly wake=new THREE.Vector2(1000,1000)
-  private skyFill?:THREE.HemisphereLight
-  private rim?:THREE.DirectionalLight
-  private readonly skyTones=[0x101932, themes.hideout.sky,0x793f48,0xb0c3ff,themes.hideout.sun,0xff8840,0x859ae0,themes.hideout.fill,0x78baff,themes.hideout.glow].map(c=>new THREE.Color(c))
-  get campPhase(){return dayName(campHour(this.campTime))}
-  private lightCamp(delta:number){
-    const sun=this.sunlight, fill=this.skyFill,rim=this.rim,sky=this.scene.background
-    if(!sun||!fill||!rim||!(sky instanceof THREE.Color))return
-    this.campTime=(this.campTime+delta)%DAY_SECONDS
-    const hour=campHour(this.campTime), light=daylight(hour),amber=4*light*(1-light),angle=(hour-12)*Math.PI/12
-    const c=this.skyTones
-    sky.copy(c[0]).lerp(c[1],light).lerp(c[2],amber*.48)
+  private campTime = 0
+  private lampScale = 1
+  private readonly wake = new THREE.Vector2(1000, 1000)
+  private skyFill?: THREE.HemisphereLight
+  private rim?: THREE.DirectionalLight
+  private readonly skyTones = [
+    0x101932,
+    themes.hideout.sky,
+    0x793f48,
+    0xb0c3ff,
+    themes.hideout.sun,
+    0xff8840,
+    0x859ae0,
+    themes.hideout.fill,
+    0x78baff,
+    themes.hideout.glow,
+  ].map((c) => new THREE.Color(c))
+  get campPhase() {
+    return dayName(campHour(this.campTime))
+  }
+  private lightCamp(delta: number) {
+    const sun = this.sunlight,
+      fill = this.skyFill,
+      rim = this.rim,
+      sky = this.scene.background
+    if (!sun || !fill || !rim || !(sky instanceof THREE.Color)) return
+    this.campTime = (this.campTime + delta) % DAY_SECONDS
+    const hour = campHour(this.campTime),
+      light = daylight(hour),
+      amber = 4 * light * (1 - light),
+      angle = ((hour - 12) * Math.PI) / 12
+    const c = this.skyTones
+    sky
+      .copy(c[0])
+      .lerp(c[1], light)
+      .lerp(c[2], amber * 0.48)
     this.scene.fog?.color.copy(sky)
-    if(this.scene.fog instanceof THREE.FogExp2)this.scene.fog.density=.019+.007*(1-light)+.004*amber
-    sun.position.set(-19*Math.sin(angle),13+12*Math.abs(Math.cos(angle)),-12)
-    sun.color.copy(c[3]).lerp(c[4],light).lerp(c[5],amber*.84)
-    sun.intensity=.82+1.73*light
-    fill.color.copy(c[6]).lerp(c[7],light)
-    fill.intensity=1.02+.76*light
-    rim.color.copy(c[8]).lerp(c[9],light)
-    rim.intensity=.76-.27*light
-    this.lampScale=1.48-.68*light
+    if (this.scene.fog instanceof THREE.FogExp2) this.scene.fog.density = 0.019 + 0.007 * (1 - light) + 0.004 * amber
+    sun.position.set(-19 * Math.sin(angle), 13 + 12 * Math.abs(Math.cos(angle)), -12)
+    sun.color
+      .copy(c[3])
+      .lerp(c[4], light)
+      .lerp(c[5], amber * 0.84)
+    sun.intensity = 0.82 + 1.73 * light
+    fill.color.copy(c[6]).lerp(c[7], light)
+    fill.intensity = 1.02 + 0.76 * light
+    rim.color.copy(c[8]).lerp(c[9], light)
+    rim.intensity = 0.76 - 0.27 * light
+    this.lampScale = 1.48 - 0.68 * light
   }
   private readonly hero = new THREE.Vector2(1000, 1000)
   private visibleGround?: GroundWindow
@@ -495,10 +520,10 @@ export class World {
     this.debrisRandom = randomStream(seed ^ 0x7f39a4)
     this.scene.background = new THREE.Color(theme.sky)
     this.scene.fog = new THREE.FogExp2(theme.sky, theme.fog)
-    this.skyFill=new THREE.HemisphereLight(theme.fill,0x23252c,1.78)
+    this.skyFill = new THREE.HemisphereLight(theme.fill, 0x23252c, 1.78)
     this.root.add(this.skyFill)
-    this.wake.set(1000,1000)
-    this.lampScale=1
+    this.wake.set(1000, 1000)
+    this.lampScale = 1
     const sunlight = new THREE.DirectionalLight(theme.sun, name === 'hideout' ? 2.55 : 2.1)
     this.sunlight = sunlight
     sunlight.position.set(-15, 23, -10)
@@ -509,7 +534,7 @@ export class World {
     sunlight.shadow.mapSize.set(1536, 1536)
     Object.assign(sunlight.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 0.5, far: 77 })
     const rim = new THREE.DirectionalLight(theme.glow, name === 'hideout' ? 0.49 : 0.61)
-    this.rim=rim
+    this.rim = rim
     rim.position.set(13, 14, 17)
     const ground = groundMesh(theme, random)
     this.visibleGround = new GroundWindow(ground.geometry)
@@ -591,8 +616,8 @@ export class World {
       this.sunlight.intensity = 2.06 - 0.24 * Math.sin(seconds * 0.115) - 0.08 * Math.sin(seconds * 0.32)
     }
     this.hero.set(hero?.x ?? 1000, hero?.y ?? 1000)
-    if(this.wake.distanceToSquared(this.hero)>12)this.wake.copy(this.hero)
-    else this.wake.lerp(this.hero,1-Math.exp(-delta*4.9))
+    if (this.wake.distanceToSquared(this.hero) > 12) this.wake.copy(this.hero)
+    else this.wake.lerp(this.hero, 1 - Math.exp(-delta * 4.9))
     this.camp?.animate(seconds, hero)
     this.landmark?.animate(seconds)
     this.beacon?.animate(seconds)
@@ -608,14 +633,15 @@ export class World {
       this.sunlight.target.position.set(x, 0, z)
       this.sunlight.position.set(x - 15, 23, z - 10)
     }
-    if(this.camp)this.lightCamp(delta)
+    if (this.camp) this.lightCamp(delta)
     this.updateTrees()
     this.updateDebris(delta)
     for (const material of this.water) material.uniforms.time.value = seconds
     if (this.motes) this.motes.uniforms.time.value = seconds
     for (const emitter of this.emitters) {
       emitter.light.intensity =
-        emitter.intensity * this.lampScale *
+        emitter.intensity *
+        this.lampScale *
         (0.86 + 0.1 * Math.sin(seconds * 4.37 + emitter.phase) + 0.04 * Math.sin(seconds * 13.97 + emitter.phase))
     }
     for (let i = this.construction.length - 1; i >= 0; i--) {
@@ -661,7 +687,7 @@ export class World {
         continue
       }
       light.getWorldPosition(target.position)
-      target.intensity = light.intensity*this.lampScale
+      target.intensity = light.intensity * this.lampScale
       target.distance = light.distance
       target.color.copy(light.color)
     }
@@ -1434,13 +1460,16 @@ export class World {
     // All wind motion runs on the GPU. Weight the tips of the leaves so
     // adjacent tufts bend together while the roots stay fixed.
     const grass = new THREE.BufferGeometry()
-    const stalks: number[] = [], indices:number[]=[]
+    const stalks: number[] = [],
+      indices: number[] = []
     const hues: number[] = []
     for (let i = 0; i < 4; i++) {
       const a = i * 2.39
       const x = Math.sin(a),
         z = Math.cos(a)
-      const reach = 0.15 + random() * 0.25, height=.21+random()*.29, mid=.09+(reach-.09)*.3
+      const reach = 0.15 + random() * 0.25,
+        height = 0.21 + random() * 0.29,
+        mid = 0.09 + (reach - 0.09) * 0.3
       stalks.push(
         x * 0.09 - z * 0.061,
         0,
@@ -1448,15 +1477,19 @@ export class World {
         x * 0.09 + z * 0.061,
         0,
         z * 0.09 - x * 0.061,
-        x*mid-z*.037,height*.61,z*mid+x*.037,
-        x*mid+z*.037,height*.61,z*mid-x*.037,
+        x * mid - z * 0.037,
+        height * 0.61,
+        z * mid + x * 0.037,
+        x * mid + z * 0.037,
+        height * 0.61,
+        z * mid - x * 0.037,
         x * reach,
         height,
         z * reach,
       )
-      const j=i*5
-      indices.push(j,j+1,j+2,j+2,j+1,j+3,j+2,j+3,j+4)
-      hues.push(.12,.25,.18,.18,.32,.2,.47,.68,.38,.73,.81,.56,1,1,.86)
+      const j = i * 5
+      indices.push(j, j + 1, j + 2, j + 2, j + 1, j + 3, j + 2, j + 3, j + 4)
+      hues.push(0.12, 0.25, 0.18, 0.18, 0.32, 0.2, 0.47, 0.68, 0.38, 0.73, 0.81, 0.56, 1, 1, 0.86)
     }
     grass.setIndex(indices)
     grass.setAttribute('position', new THREE.Float32BufferAttribute(stalks, 3))
@@ -1485,7 +1518,7 @@ export class World {
   private sway(leaves: THREE.Material) {
     leaves.onBeforeCompile = (shader) => {
       shader.uniforms.windTime = this.wind
-      shader.uniforms.grassWake={value:this.wake}
+      shader.uniforms.grassWake = { value: this.wake }
       shader.uniforms.traveller = { value: this.hero }
       shader.vertexShader =
         'uniform vec2 traveller,grassWake;uniform float windTime;\n' +

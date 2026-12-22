@@ -258,11 +258,31 @@ test('deaths follow the weapon, and one weapon has many of them', () => {
     'storm',
     'frost',
     'prism',
+    'harpoon',
+    'viper',
+    'shard',
   ] as const) {
     const own = new Set<string>()
-    for (const zone of ['head', 'arm', 'leg', 'core'] as const) for (const n of names({ weapon, zone })) own.add(n)
+    // The darts are venom and the shards are ice, whatever is loaded.
+    const element = weapon === 'viper' ? 'poison' : weapon === 'shard' ? 'ice' : 'physical'
+    for (const zone of ['head', 'arm', 'leg', 'core'] as const)
+      for (const n of names({ weapon, zone, element })) own.add(n)
     assert.ok(own.size >= 5, weapon + ' has only ' + [...own])
     own.forEach((n) => all.add(n))
+  }
+  // A power kills in its own way, whichever gun Liv is holding.
+  for (const [powerId, element] of [
+    ['quake', 'physical'],
+    ['pyre', 'fire'],
+    ['orbit', 'ice'],
+  ] as const) {
+    const own = names({ powerId, element, weapon: 'pistol', source: powerId })
+    assert.ok(own.size >= 5, powerId + ' has only ' + [...own])
+    assert.deepEqual(own, names({ powerId, element, weapon: 'katana', source: powerId }))
+    const falls = new Set(
+      Array.from({ length: 40 }, (_, seed) => fallStyle(blow({ powerId, element, source: powerId }), true, seed)),
+    )
+    assert.ok(falls.size >= 2, powerId + ' older kinds: ' + [...falls])
   }
   assert.ok(all.size >= 40, 'only ' + all.size)
   const heads = Array.from({ length: 60 }, (_, seed) =>
@@ -366,6 +386,7 @@ test('each weapon has several falls for the older kinds and every one of them se
     'katana',
     'sun',
     'prism',
+    'harpoon',
   ] as const) {
     const own = new Set<string>()
     for (const zone of ['head', 'arm', 'leg', 'core'] as const)

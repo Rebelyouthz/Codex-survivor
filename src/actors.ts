@@ -1307,7 +1307,7 @@ export class Actors {
     const direct = !event.powerId && event.source !== 'level' && event.source !== 'counter'
     const blast = direct && event.weapon === 'shotgun' && distance < 5 && event.zone !== 'core'
     const popped =
-      direct && event.zone === 'head' && (event.weapon === 'rifle' || event.weapon === 'machineGun')
+      direct && event.zone === 'head' && (event.weapon === 'rifle' || event.weapon === 'machineGun' || event.weapon === 'harpoon')
     body.missing = !ram && (blast || popped) && event.zone !== 'core' ? event.zone : null
     if (body.pose === 'split') body.missing = 'lower'
     if (body.pose === 'sever' && (event.zone === 'arm' || event.zone === 'leg')) body.missing = event.zone
@@ -1614,7 +1614,7 @@ export class Actors {
             enemy.kind === 'brute' ||
             enemy.kind === 'boss' ||
             enemy.kind === 'ram')
-        const hole = event.weapon === 'machineGun' ? 0.19 : event.weapon === 'rifle' ? 0.155 :
+        const hole = event.weapon === 'harpoon' ? 0.21 : event.weapon === 'viper' ? 0.082 : event.weapon === 'machineGun' ? 0.19 : event.weapon === 'rifle' ? 0.155 :
           event.weapon === 'smg' ? 0.094 : event.weapon === 'shotgun' ? 0.122 : 0.133
         mark.scale = (ballistic ? hole : mark.deep ? 0.26 : 0.175) * Math.min(1.25, foeSize(enemy))
         mark.life = ballistic ? 4.8 : mark.deep ? 9 : 2.4
@@ -1676,7 +1676,7 @@ export class Actors {
         : heavy
           ? 2.3
           : ballistic
-            ? event.weapon === 'rifle'
+            ? event.weapon === 'rifle' || event.weapon === 'harpoon'
               ? 0.42
               : event.weapon === 'machineGun'
                 ? 1.12
@@ -2676,6 +2676,25 @@ export class Actors {
           if (weapon === 'prism') this.drawLine(x, y, z, a, b, c, 0.03, side === 1 ? STORM : WATER)
           else this.draw(this.sparks, a, b, c, 0.105, 0.1, 0.36, angle + side * 0.26, WATER, phase)
         }
+      } else if (weapon === 'harpoon') {
+        // Steel shaft, two swept barbs and a coil of light still wound around it.
+        this.drawLine(x, y, z, tx, ty, tz, 0.05, WHITE)
+        for (let side = -1; side <= 1; side += 2)
+          this.drawLine(x + dx * 0.1, y + dy * 0.1, z, x - dx * 0.26 - dy * 0.15 * side, y - dy * 0.26 + dx * 0.15 * side, z, 0.032, WHITE)
+        for (let turn = 0; turn < 3; turn++) {
+          const a = sim.elapsed * 24 + projectile.id + turn * 2.1
+          const back = tail * (0.25 + turn * 0.24)
+          const swing = Math.cos(a) * 0.13
+          this.draw(this.sparks, x - dx * back - dy * swing, y - dy * back + dx * swing, z + Math.sin(a) * 0.13, 0.08, 0.08, 0.24, angle, color, a)
+        }
+      } else if (weapon === 'viper') {
+        const a = sim.elapsed * 31 + projectile.id * 1.7
+        for (let side = -1; side <= 1; side += 2) {
+          const sway = Math.sin(a) * 0.09 * side
+          this.drawLine(x, y, z, tx - dy * sway, ty + dx * sway, tz + Math.cos(a) * 0.07 * side, 0.02, color)
+        }
+      } else if (weapon === 'shard') {
+        this.draw(this.sparks, x, y, z, 0.12, 0.09, 0.34, angle, WHITE, projectile.id + sim.elapsed * 9)
       } else if (weapon === 'rocket') {
         const exhaust = 0.58 + 0.11 * Math.sin(sim.tick * 1.71 + projectile.id)
         this.draw(this.flares, tx, ty, tz, 0.42, 0.39, exhaust * 1.55, angle, color)

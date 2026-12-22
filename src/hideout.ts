@@ -53,7 +53,10 @@ import {
   RARITIES,
   SHOP_OFFERS,
   SKILLS,
-  VAULT_CARDS,TRAINABLE,STARTER_IDS,type VaultEntry,
+  VAULT_CARDS,
+  TRAINABLE,
+  STARTER_IDS,
+  type VaultEntry,
   VAULT_COST,
   cardCost,
   modCost,
@@ -546,7 +549,12 @@ export class HideoutPanel {
   private vault(lens = false) {
     const state = this.progression.state
     const vault = section(
-      lens ? 'Star lens · ' + (STARTER_IDS.length+state.vault.filter(c=>VAULT_CARDS.some(k=>k===c.id)).length) + ' / ' + TRAINABLE.length : 'Card Vault',
+      lens
+        ? 'Star lens · ' +
+            (STARTER_IDS.length + state.vault.filter((c) => VAULT_CARDS.some((k) => k === c.id)).length) +
+            ' / ' +
+            TRAINABLE.length
+        : 'Card Vault',
       lens
         ? 'Each permanent level adds one rank to your first pick, up to rank 5. Fit one etching per card. Prime adds 3 special charge on each pick. Mend heals 12 HP. Replacing an etching costs the same.'
         : 'Unlock a permanent card for ' +
@@ -580,26 +588,32 @@ export class HideoutPanel {
       vault.prepend(cover)
       if (!state.vault.length)
         vault.append(
-          element('p', 'hideout-note', 'Three starter cards are ready. Expand your deck at the Mission House or open a Hearth chest.'),
+          element(
+            'p',
+            'hideout-note',
+            'Three starter cards are ready. Expand your deck at the Mission House or open a Hearth chest.',
+          ),
         )
     } else vault.append(outcomes)
     const shelf = element('div', 'vault-shelf')
-    const filters = element('div','deck-categories')
-    for(const category of ['All','Manual','Automatic','Passive','Environment']){
-      const tab=element('button','',category)
-      tab.type='button'
-      tab.setAttribute('aria-pressed',String(category==='All'))
-      tab.onclick=()=>{
-        for(const child of filters.children)child.setAttribute('aria-pressed',String(child===tab))
-        for(const item of shelf.querySelectorAll<HTMLElement>('.vault-card'))item.hidden=category!=='All'&&item.dataset.family!==category
+    const filters = element('div', 'deck-categories')
+    for (const category of ['All', 'Manual', 'Automatic', 'Passive', 'Environment']) {
+      const tab = element('button', '', category)
+      tab.type = 'button'
+      tab.setAttribute('aria-pressed', String(category === 'All'))
+      tab.onclick = () => {
+        for (const child of filters.children) child.setAttribute('aria-pressed', String(child === tab))
+        for (const item of shelf.querySelectorAll<HTMLElement>('.vault-card'))
+          item.hidden = category !== 'All' && item.dataset.family !== category
       }
       filters.append(tab)
     }
     for (const id of lens ? TRAINABLE : VAULT_CARDS) {
-      const starter=STARTER_CARDS.find(c=>c.id===id)
-      const won: VaultEntry|undefined = state.vault.find((entry) => entry.id === id) ?? (starter?{id,rarity:'Uncommon'}:undefined)
+      const starter = STARTER_CARDS.find((c) => c.id === id)
+      const won: VaultEntry | undefined =
+        state.vault.find((entry) => entry.id === id) ?? (starter ? { id, rarity: 'Uncommon' } : undefined)
       if (lens && !won) continue
-      const spec = starter??VAULT.find((card) => card.id === id)!
+      const spec = starter ?? VAULT.find((card) => card.id === id)!
       const card = element('div', 'vault-card' + (won ? '' : ' sealed'))
       card.dataset.rarity = (won?.rarity ?? 'Common').toLowerCase()
       card.append(art(id, 'hideout-emblem'))
@@ -611,7 +625,7 @@ export class HideoutPanel {
           : spec.kind === 'power'
             ? 'Automatic'
             : 'Passive'
-      card.dataset.family=family
+      card.dataset.family = family
       text.append(
         element(
           'small',
@@ -687,10 +701,11 @@ export class HideoutPanel {
       vault.append(archive)
     }
 
-    for(const tab of [...filters.children])if(tab.textContent!=='All'&& !shelf.querySelector('[data-family="'+tab.textContent+'"]'))tab.remove()
-    const tally=state.vault.filter(c=>VAULT_CARDS.some(k=>k===c.id)).length
-    if(!lens)vault.append(element('h3','deck-title','Expedition deck · '+tally+' / '+VAULT_CARDS.length))
-    vault.append(filters,shelf)
+    for (const tab of [...filters.children])
+      if (tab.textContent !== 'All' && !shelf.querySelector('[data-family="' + tab.textContent + '"]')) tab.remove()
+    const tally = state.vault.filter((c) => VAULT_CARDS.some((k) => k === c.id)).length
+    if (!lens) vault.append(element('h3', 'deck-title', 'Expedition deck · ' + tally + ' / ' + VAULT_CARDS.length))
+    vault.append(filters, shelf)
     if (lens) {
       const list = element('div', 'lens-bonds')
       list.append(
@@ -1108,7 +1123,7 @@ export class HideoutPanel {
     )
     const state = this.progression.state
     for (const id of keys(CIRCUITS)) {
-      if((id==='orbit'||id==='pyre')&&!state.vault.some(c=>c.id===id))continue
+      if ((id === 'orbit' || id === 'pyre') && !state.vault.some((c) => c.id === id)) continue
       const [name, ...mods] = CIRCUITS[id]
       const mask = state.tuning[id] ?? 0
       const panel = element('article', 'circuit-card')

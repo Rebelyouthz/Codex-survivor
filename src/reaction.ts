@@ -6,9 +6,9 @@ function response(force: number, recovery: number, velocity: number, lift: numbe
   return { force, recovery, velocity, lift, turn, friction }
 }
 const manual = {
- harpoon:response(1.4,.31,7.8,1.3,.25,4.8),
- viper:response(.58,.14,1.95,.32,.4,6),
- shard:response(.86,.31,3.8,.4,.18,2.7),
+  harpoon: response(1.4, 0.31, 7.8, 1.3, 0.25, 4.8),
+  viper: response(0.58, 0.14, 1.95, 0.32, 0.4, 6),
+  shard: response(0.86, 0.31, 3.8, 0.4, 0.18, 2.7),
   pistol: response(0.94, 0.25, 2.9, 0.66, 0.31, 6),
   smg: response(0.61, 0.15, 2.1, 0.38, 0.21, 7),
   rifle: response(1.09, 0.21, 4.7, 1.21, 0.23, 5),
@@ -23,7 +23,9 @@ const manual = {
   enemy: response(0.9, 0.29, 2.2, 0.78, 0.45, 6),
 } satisfies Record<WeaponId | 'enemy', ReturnType<typeof response>>
 const powers = {
- quake:manual.rocket,pyre:manual.sun,orbit:manual.frost,
+  quake: manual.rocket,
+  pyre: manual.sun,
+  orbit: manual.frost,
   meteor: response(1.65, 0.46, 8.3, 3.65, 2.8, 4),
   waterfall: response(1.09, 0.37, 7.7, 0.3, 0.57, 2.25),
   rift: response(1.06, 0.39, -5.3, 2.2, 3.9, 4.8),
@@ -135,6 +137,12 @@ export function fallStyle(e: CombatEvent, _organic: boolean, seed: number): Fall
   if (e.powerId === 'meteor') return e.zone === 'core' ? pick('crush', 'flip', 'crush') : pick('spin', 'flip')
   if (e.source === 'level' || e.source === 'counter') return pick('slam', 'flip', 'slam')
   if (e.source === 'shatter' || e.source === 'timber') return 'crush'
+  if (e.powerId === 'quake') return pick('flip', 'crush', 'flip', 'slam')
+  if (e.powerId === 'orbit') return pick('freeze', 'corkscrew', 'freeze', 'spin')
+  if (!e.powerId && e.weapon === 'harpoon' && e.element === 'physical')
+    return e.zone === 'leg' ? pick('flip', 'sweep') : pick('slam', 'topple', 'corkscrew', 'slam', 'flip')
+  if (!e.powerId && e.weapon === 'viper' && e.element === 'poison') return pick('wither', 'topple', 'wither', 'kneel')
+  if (!e.powerId && e.weapon === 'shard' && e.element === 'ice') return pick('freeze', 'riddle', 'freeze', 'topple')
   if (e.powerId === 'waterfall') return pick('sweep', 'corkscrew', 'sweep')
   if (e.powerId === 'rift') return pick('spin', 'corkscrew')
   if (!e.powerId && e.weapon === 'rocket') return pick('spin', 'flip', 'spin', 'flip', 'slam')
@@ -168,7 +176,10 @@ const cameraTravel = {
   shotgun: 0.13,
   rocket: 0.166,
   sun: 0.027,
-  harpoon:.09,viper:.032,shard:.06,storm: 0.051,
+  harpoon: 0.09,
+  viper: 0.032,
+  shard: 0.06,
+  storm: 0.051,
   prism: 0.08,
   frost: 0.056,
   katana: 0,

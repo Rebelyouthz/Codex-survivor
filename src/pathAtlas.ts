@@ -3,7 +3,16 @@ import type { CombatSim, CardChoice } from './combat.ts'
 import { lootIcon } from './rewards.ts'
 
 const names: Record<string, string> = {
-'harpoon':'Coil Harpoon','viper':'Viper','shard':'Shardcaster','quake':'Fault Hammer','pyre':'Cinder Trail','orbit':'Twin Moons','opener':'First Light','reserve-core':'Flux Core','horizon':'Longshot',lightning: 'Chain Lightning',
+  harpoon: 'Coil Harpoon',
+  viper: 'Viper',
+  shard: 'Shardcaster',
+  quake: 'Fault Hammer',
+  pyre: 'Cinder Trail',
+  orbit: 'Twin Moons',
+  opener: 'First Light',
+  'reserve-core': 'Flux Core',
+  horizon: 'Longshot',
+  lightning: 'Chain Lightning',
   waterfall: 'Waterfall',
   meteor: 'Meteor Shower',
   rift: 'Gravity Well',
@@ -63,20 +72,21 @@ export function openAtlas(run: CombatSim) {
      const active = fused(run.cardLevels, a)
      const ready = run.cardChoices.some((c) => completion(run.cardLevels, c.id, c.nextLevel)?.[0] === a)
      const state = active ? 'Active' : ready ? 'Ready to fuse' : offered(a) || offered(b) ? 'In hand' : ''
-     return `<article data-state="${state}"><h3>${title}<small>${state}</small></h3><div class="pair">${recipe(a)}${recipe(b)}</div><p>${effect}</p>${active?'':'<button type="button" class="track-pair" data-pair="'+a+'" aria-pressed="'+(run.trackedPair===a)+'">'+(run.trackedPair===a?'Tracking · Stop':'Track pair')+'</button>'}</article>`
+     return `<article data-state="${state}"><h3>${title}<small>${state}</small></h3><div class="pair">${recipe(a)}${recipe(b)}</div><p>${effect}</p>${active ? '' : '<button type="button" class="track-pair" data-pair="' + a + '" aria-pressed="' + (run.trackedPair === a) + '">' + (run.trackedPair === a ? 'Tracking · Stop' : 'Track pair') + '</button>'}</article>`
    })
    .join('')}</section>`
   document.body.append(dialog)
   dialog.onkeydown = (e) => e.stopPropagation()
   dialog.querySelector('button')!.onclick = () => dialog.close()
-  for(const button of dialog.querySelectorAll<HTMLButtonElement>('.track-pair'))button.onclick=()=>{
-    run.trackedPair=run.trackedPair===button.dataset.pair?undefined:button.dataset.pair
-    for(const item of dialog.querySelectorAll<HTMLButtonElement>('.track-pair')){
-      const on=item.dataset.pair===run.trackedPair
-      item.setAttribute('aria-pressed',String(on))
-      item.textContent=on?'Tracking · Stop':'Track pair'
+  for (const button of dialog.querySelectorAll<HTMLButtonElement>('.track-pair'))
+    button.onclick = () => {
+      run.trackedPair = run.trackedPair === button.dataset.pair ? undefined : button.dataset.pair
+      for (const item of dialog.querySelectorAll<HTMLButtonElement>('.track-pair')) {
+        const on = item.dataset.pair === run.trackedPair
+        item.setAttribute('aria-pressed', String(on))
+        item.textContent = on ? 'Tracking · Stop' : 'Track pair'
+      }
     }
-  }
   dialog.onclose = () => dialog.remove()
   dialog.showModal()
 }

@@ -2,14 +2,24 @@ import type { CardChoice, SurvivorPowerId, WeaponId } from './combat.ts'
 
 export const MAX_RANK = 8
 // Preserve the entry and end points of the original power curves.
-export function powerWeight(rank:number) {
- return rank <= 3 ? Math.max(0,rank) : 3 + (Math.min(MAX_RANK,rank)-3)*2/(MAX_RANK-3)
+export function powerWeight(rank: number) {
+  return rank <= 3 ? Math.max(0, rank) : 3 + ((Math.min(MAX_RANK, rank) - 3) * 2) / (MAX_RANK - 3)
 }
-export function passiveWeight(rank:number) {
- return rank <= 3 ? rank : 3 + .4 * (rank-3)
+export function passiveWeight(rank: number) {
+  return rank <= 3 ? rank : 3 + 0.4 * (rank - 3)
 }
 export type PathId =
-  'focus' | 'rapid' | 'reserve' | 'fork' | 'signature' | 'surge' | 'ward' | 'hunt' | 'technique' | 'echo' | 'cycle'
+  | 'focus'
+  | 'rapid'
+  | 'reserve'
+  | 'fork'
+  | 'signature'
+  | 'surge'
+  | 'ward'
+  | 'hunt'
+  | 'technique'
+  | 'echo'
+  | 'cycle'
 type Route = { title: string; icon: string; text: string; color: string }
 export type PathOption = Route & { id: PathId; picked: number; cap: number }
 const gold = '#ffc777',
@@ -28,12 +38,12 @@ const paths = {
 }
 // Each signature is a one-time change to the selected weapon only.
 const signatures: Record<WeaponId | SurvivorPowerId, Route> = {
-  harpoon: perk('Barbed tip','harpoon','Pierce two additional targets.',gold),
-  viper: perk('Glass fangs','viper','Widen each dart by 55%.',sea),
-  shard: perk('Ice needle','shard','Add one shard to every fan.',blue),
-  quake: perk('Seismic lens','quake','Widen both impacts by 0.6 m.',gold),
-  pyre: perk('Long fuse','pyre','Extend the line of fire by one burst.',flare),
-  orbit: perk('Mirror','orbit','Add a third satellite.',violet),
+  harpoon: perk('Barbed tip', 'harpoon', 'Pierce two additional targets.', gold),
+  viper: perk('Glass fangs', 'viper', 'Widen each dart by 55%.', sea),
+  shard: perk('Ice needle', 'shard', 'Add one shard to every fan.', blue),
+  quake: perk('Seismic lens', 'quake', 'Widen both impacts by 0.6 m.', gold),
+  pyre: perk('Long fuse', 'pyre', 'Extend the line of fire by one burst.', flare),
+  orbit: perk('Mirror', 'orbit', 'Add a third satellite.', violet),
   katana: perk('Silk arc', 'katana', 'Extend all katana cuts by 0.3 m', sea),
   pistol: perk('Duelist', 'pistol', 'Perfect reload shots deal another 25% of base damage', gold),
   smg: perk('Stock brace', 'smg', '35% tighter burst spread', sea),
@@ -54,12 +64,12 @@ const signatures: Record<WeaponId | SurvivorPowerId, Route> = {
 }
 
 const techniques: Record<WeaponId | SurvivorPowerId, Route> = {
-  harpoon: perk('Deep drill','harpoon','Add 35% bolt width.',blue),
-  viper: perk('Needle jet','viper','Darts travel 25% faster and farther.',gold),
-  shard: perk('Tight fan','shard','Reduce fan spread by 32%.',sea),
-  quake: perk('Bedrock','quake','Increase the second impact by 35%.',gold),
-  pyre: perk('Wildfire','pyre','Increase fire radius by 0.45 m.',flare),
-  orbit: perk('Perigee','orbit','Pull the satellites one metre closer.',blue),
+  harpoon: perk('Deep drill', 'harpoon', 'Add 35% bolt width.', blue),
+  viper: perk('Needle jet', 'viper', 'Darts travel 25% faster and farther.', gold),
+  shard: perk('Tight fan', 'shard', 'Reduce fan spread by 32%.', sea),
+  quake: perk('Bedrock', 'quake', 'Increase the second impact by 35%.', gold),
+  pyre: perk('Wildfire', 'pyre', 'Increase fire radius by 0.45 m.', flare),
+  orbit: perk('Perigee', 'orbit', 'Pull the satellites one metre closer.', blue),
   lightning: perk('Forked sky', 'forked-sky', '+1 bolt at 45% power. Prefers an untouched target.', gold),
   meteor: perk('Ember bed', 'meteor', 'Keep the impact burning for another 0.6 s.', flare),
   waterfall: perk('Undertow', 'waterfall', 'Draw enemies toward the centre of the wave.', sea),
@@ -79,9 +89,9 @@ const techniques: Record<WeaponId | SurvivorPowerId, Route> = {
   storm: perk('High voltage', 'storm', 'Arcs can bridge another 1.3 m between targets.', violet),
 }
 const echoes: Record<SurvivorPowerId, Route> = {
-  quake: perk('Fault line','quake','Bring the second quake 1.2 m closer.',violet),
-  pyre: perk('Firestarter','pyre','First burst deals 50% more damage.',gold),
-  orbit: perk('Halo','orbit','Increase satellite radius by 0.55 m.',blue),
+  quake: perk('Fault line', 'quake', 'Bring the second quake 1.2 m closer.', violet),
+  pyre: perk('Firestarter', 'pyre', 'First burst deals 50% more damage.', gold),
+  orbit: perk('Halo', 'orbit', 'Increase satellite radius by 0.55 m.', blue),
   lightning: perk('Arc bridge', 'storm', '+0.9 m reach per jump.', blue),
   meteor: perk('Aftershock', 'meteor', 'A smaller second blast deals 22% damage at the impact point.', gold),
   waterfall: perk('High tide', 'waterfall', 'Extend the wave by 1.6 m.', blue),
@@ -90,7 +100,11 @@ const echoes: Record<SurvivorPowerId, Route> = {
   rift: perk('Accretion', 'rift', 'Expand the pull radius by 0.8 m.', blue),
 }
 export function sideLimit(id: string) {
-  return id === 'shotgun' ? 3 : id === 'harpoon' || id === 'shard' || id === 'rocket' || id === 'sun' || id === 'storm' || id === 'prism' ? 1 : 2
+  return id === 'shotgun'
+    ? 3
+    : id === 'harpoon' || id === 'shard' || id === 'rocket' || id === 'sun' || id === 'storm' || id === 'prism'
+      ? 1
+      : 2
 }
 export function sidePercent(id: string) {
   return id === 'rocket' ? 22 : id === 'sun' || id === 'storm' || id === 'prism' ? 26 : id === 'shotgun' ? 75 : 32

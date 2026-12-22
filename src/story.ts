@@ -531,8 +531,8 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
   for (const card of after.vault) {
     const old = before.vault.find((entry) => entry.id === card.id)
     if (old && old.rarity === card.rarity && old.mod === card.mod && old.level === card.level) continue
-    const starter=STARTER_CARDS.find(entry=>entry.id===card.id)
-    const spec = starter??VAULT.find((entry) => entry.id === card.id)
+    const starter = STARTER_CARDS.find((entry) => entry.id === card.id)
+    const spec = starter ?? VAULT.find((entry) => entry.id === card.id)
     result.push({
       key: card.id,
       label: (old || starter ? 'Upgraded · ' : 'New card · ') + (spec?.title ?? card.id),

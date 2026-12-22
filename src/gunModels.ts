@@ -11,7 +11,18 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-export type GunId = 'harpoon'|'viper'|'shard'|'pistol' | 'smg' | 'rifle' | 'shotgun' | 'machineGun' | 'rocket' | 'prism' | 'frost'
+export type GunId =
+  | 'harpoon'
+  | 'viper'
+  | 'shard'
+  | 'pistol'
+  | 'smg'
+  | 'rifle'
+  | 'shotgun'
+  | 'machineGun'
+  | 'rocket'
+  | 'prism'
+  | 'frost'
 
 const BORE = 0.088
 
@@ -356,24 +367,27 @@ export function buildGun(id: GunId, length: number, width: number) {
     }
     case 'harpoon':
     case 'viper':
-    case 'shard':{
-      const heavy=id==='harpoon', fan=id==='shard', light=heavy?'ember':fan?'ice':'glow'
-      grip(body,'polymer',0,.17,.15)
-      triggerGroup(body,.03)
-      body.box('metal',width,.13,L*.58,0,.09,L*.22,.016)
-      for(let i=fan?-1:0;i<=(fan?1:0);i++){
-        const x=i*.076
-        body.tube('dark',heavy?.067:.034,L*.72,x,BORE,L*.63,10)
-        body.tube(light,heavy?.04:.023,.04,x,BORE,L,8)
-        for(let j=0;j<(heavy?6:3);j++)body.tube(j%2?'brass':light,heavy?.079:.042,.024,x,BORE,L*(.44+j*.085),10)
+    case 'shard': {
+      const heavy = id === 'harpoon',
+        fan = id === 'shard',
+        light = heavy ? 'ember' : fan ? 'ice' : 'glow'
+      grip(body, 'polymer', 0, 0.17, 0.15)
+      triggerGroup(body, 0.03)
+      body.box('metal', width, 0.13, L * 0.58, 0, 0.09, L * 0.22, 0.016)
+      for (let i = fan ? -1 : 0; i <= (fan ? 1 : 0); i++) {
+        const x = i * 0.076
+        body.tube('dark', heavy ? 0.067 : 0.034, L * 0.72, x, BORE, L * 0.63, 10)
+        body.tube(light, heavy ? 0.04 : 0.023, 0.04, x, BORE, L, 8)
+        for (let j = 0; j < (heavy ? 6 : 3); j++)
+          body.tube(j % 2 ? 'brass' : light, heavy ? 0.079 : 0.042, 0.024, x, BORE, L * (0.44 + j * 0.085), 10)
       }
-      if(heavy){
-        for(const side of [-1,1])body.box('bright',.028,.07,.45,side*.091,BORE,L-.21,.008)
-        body.add(new THREE.OctahedronGeometry(.068,0).scale(.75,.75,2.3), 'brass',0,BORE,L)
+      if (heavy) {
+        for (const side of [-1, 1]) body.box('bright', 0.028, 0.07, 0.45, side * 0.091, BORE, L - 0.21, 0.008)
+        body.add(new THREE.OctahedronGeometry(0.068, 0).scale(0.75, 0.75, 2.3), 'brass', 0, BORE, L)
       }
-      action.box('brass',width,.04,L*.22,0,.17,.12,.008)
-      mag.box('polymer',.072,.2,.13,0,-.055,L*.26,.01)
-      mag.box(light,.078,.11,.08,0,-.07,L*.26,.01)
+      action.box('brass', width, 0.04, L * 0.22, 0, 0.17, 0.12, 0.008)
+      mag.box('polymer', 0.072, 0.2, 0.13, 0, -0.055, L * 0.26, 0.01)
+      mag.box(light, 0.078, 0.11, 0.08, 0, -0.07, L * 0.26, 0.01)
       break
     }
     case 'prism':

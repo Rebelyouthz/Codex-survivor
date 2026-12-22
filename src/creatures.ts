@@ -986,8 +986,12 @@ export class Creatures {
   }
 
   private force(event: CombatEvent) {
-    if (event.powerId) return 0.8
+    if (event.powerId) return event.powerId === 'quake' ? 1.15 : 0.8
     switch (event.weapon) {
+      case 'harpoon':
+        return 1.05
+      case 'viper':
+        return 0.24
       case 'rocket':
         return 1.2
       case 'shotgun':
@@ -1022,9 +1026,11 @@ export class Creatures {
           ? 0.044
           : w === 'rifle' || w === 'prism'
             ? 0.03
-            : w === 'smg'
-              ? 0.017
-              : 0.023
+            : w === 'harpoon'
+              ? 0.038
+              : w === 'smg' || w === 'viper' || w === 'shard'
+                ? 0.017
+                : 0.023
   }
 
   /** Throw matter from the point of a hit, in the direction the shot leaves. */

@@ -1,6 +1,12 @@
 // Bundled recordings and locally synthesized scores.
 export const audioClips: readonly string[] = [
-  'harpoon','harpoon-2','viper','shard','shard-2','camp-embers','iron-depths',
+  'harpoon',
+  'harpoon-2',
+  'viper',
+  'shard',
+  'shard-2',
+  'camp-embers',
+  'iron-depths',
   'sera-tvt5l1',
   'narrator-ru8mv1',
   'narrator-x9unxs',
