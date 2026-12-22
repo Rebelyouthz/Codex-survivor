@@ -844,6 +844,13 @@ export class World {
     body.position.set(x, 0, z)
     lid.position.x = open ? 1.11 : 0
     lid.rotation.z = open ? -0.14 : 0
+    if (open) {
+      // At home it has settled into the grass. It stands between Liv and the
+      // camera, so it keeps to the length of a person instead of filling the view.
+      body.scale.setScalar(0.62)
+      body.position.y = -0.1
+      body.rotation.y = -0.42
+    }
     this.root.add(body)
   }
 

@@ -710,7 +710,7 @@ dialog.path-atlas {
 }
 .path-atlas .track-pair {
   margin-top: 10px;
-  min-height: 40px;
+  min-height: 44px;
   font: 600 14px var(--sans);
   background: linear-gradient(180deg, #19323e, #10212c);
   color: #bed7da;

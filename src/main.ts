@@ -75,6 +75,7 @@ import './zero.css'
 import './survey.css'
 import './workshop.css'
 import './gear.css'
+import './menus.css'
 import { supplyMap } from './survey'
 import { revealRewards, lootIcon, type Reward } from './rewards'
 import { scenes, chapterKey, canReturn, endingOptions, introSteps, rewardsSince } from './story'
@@ -102,6 +103,7 @@ const narrator = new Narrator(audio, element('app'))
 narrator.enabled = settings.narrator
 narrator.follow(() => (modal.hidden ? null : modalContent.querySelector<HTMLElement>('#modal-heading')))
 audio.enabled = settings.sound
+audio.balance(settings)
 
 let renderer: THREE.WebGLRenderer
 try {
@@ -469,6 +471,8 @@ function closeModal(): void {
 
 function updateMission(): void {
   const mission = missions[selectedStage - 1]
+  menu.dataset.stage = String(selectedStage)
+  menu.querySelector<HTMLElement>('.region')!.dataset.place = String(selectedStage)
   element('echo-track').querySelector('i')!.innerHTML = lootIcon('fragments')
   element('region-title').textContent = mission.title
   element('region-location').textContent = mission.location
@@ -1868,38 +1872,128 @@ function showControls(): void {
 }
 
 function showSettings(): void {
+  const available = progression.state.stats.deaths > 0
+  const toggle = (id: string, label: string, help = '') =>
+    `<label class="settings-row">${label}<input id="${id}" type="checkbox" role="switch" switch${help ? ` aria-describedby="${id}-help"` : ''}></label>` +
+    (help ? `<p id="${id}-help" class="settings-help">${help}</p>` : '')
+  const slider = (id: string, label: string, min: number, max: number, step: number, help = '') =>
+    `<div class="settings-row"><label for="${id}">${label}</label><output id="${id}-value" for="${id}"></output>` +
+    `<input id="${id}" type="range" min="${min}" max="${max}" step="${step}"${help ? ` aria-describedby="${id}-help"` : ''}></div>` +
+    (help ? `<p id="${id}-help" class="settings-help">${help}</p>` : '')
+  const group = (title: string, ...rows: string[]) =>
+    `<fieldset class="settings-group"><legend>${title}</legend>${rows.join('')}</fieldset>`
   showModal(
     'settings',
-    '\n    <span class="kicker">PREFERENCES</span>\n    <h2 id="modal-heading">Settings</h2>\n    <label class="settings-row">Sound <input id="sound-setting" type="checkbox"></label>\n    <label class="settings-row">Camera shake <input id="shake-setting" type="checkbox"></label>\n    <label class="settings-row">Blood effects <input id="blood-setting" type="range" min="0" max="1" step=".1"></label>\n    <div class="settings-row">\n      <label for="aim-setting">Right-stick deadzone</label>\n      <output id="aim-value" for="aim-setting"></output>\n      <input id="aim-setting" type="range" min=".10" max=".45" step=".01" aria-describedby="aim-help">\n    </div>\n    <p id="aim-help" class="settings-help">The deadzone controls how far the stick moves before aim responds.</p>\n    <label class="settings-row">Enable long right-stick swipe for special <input id="swipe-setting" type="checkbox"></label>\n    <label class="settings-row" for="graphics-setting">Graphics quality\n      <select id="graphics-setting">\n        <option value="auto">Auto</option>\n        <option value="low">Low</option>\n        <option value="medium">Medium</option>\n        <option value="high">High</option>\n      </select>\n    </label>\n    <div class="settings-actions"><button class="secondary reset-progress" data-action="reset-profile">Reset progress</button>\n    <button class="primary" data-action="back">Back</button></div>\n  ',
+    `
+    <span class="kicker">PREFERENCES</span>
+    <h2 id="modal-heading">Settings</h2>
+    <div class="settings-desk">
+      ${group(
+        'Sound',
+        toggle('sound-setting', 'Sound'),
+        slider('music-setting', 'Music', 0, 1, 0.05),
+        slider('effects-setting', 'Effects', 0, 1, 0.05),
+        slider('voices-setting', 'Voices', 0, 1, 0.05),
+        toggle('narrator-setting', 'Narrator'),
+      )}
+      ${group(
+        'Picture',
+        `<label class="settings-row" for="graphics-setting">Graphics quality
+          <select id="graphics-setting">
+            <option value="auto">Auto</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+        </label>`,
+        toggle('shake-setting', 'Camera shake'),
+        slider('blood-setting', 'Blood effects', 0, 1, 0.1),
+      )}
+      ${group(
+        'Controls',
+        toggle(
+          'one-hand',
+          'One hand · auto aim &amp; attack',
+          available
+            ? 'Applies from your next expedition. All enemies, including bosses, have 2.5× health.'
+            : 'Unlocks after your first death. Enemies have 2.5× health.',
+        ),
+        toggle('swipe-setting', 'Long right-stick swipe for special'),
+        slider(
+          'aim-setting',
+          'Right-stick deadzone',
+          0.1,
+          0.45,
+          0.01,
+          'The deadzone controls how far the stick moves before aim responds.',
+        ),
+      )}
+    </div>
+    <div class="settings-actions"><button class="secondary reset-progress" data-action="reset-profile">Reset progress</button>
+    <button class="primary" data-action="back">Back</button></div>
+  `,
   )
-  const available = progression.state.stats.deaths > 0
-  element('sound-setting')
-    .closest('label')!
-    .insertAdjacentHTML(
-      'afterend',
-      '<label class="settings-row">Narrator<input id="narrator-setting" type="checkbox"></label>' +
-        '<label class="settings-row">One hand · auto aim &amp; attack<input type="checkbox" id="one-hand"></label>' +
-        '<p class="settings-help">' +
-        (available
-          ? 'Applies from your next expedition. All enemies, including bosses, have 2.5× health.'
-          : 'Unlocks after your first death. Enemies have 2.5× health.') +
-        '</p>',
-    )
-  const hand = element<HTMLInputElement>('one-hand')
-  hand.checked = available && settings.oneHand
-  hand.disabled = !available
-  hand.onchange = () => {
-    settings.oneHand = available && hand.checked
-    writePreferences(settings)
+  const bindToggle = (id: string, checked: boolean, change: (on: boolean) => void) => {
+    const input = element<HTMLInputElement>(id)
+    input.checked = checked
+    input.onchange = () => {
+      change(input.checked)
+      writePreferences(settings)
+    }
+    return input
   }
-  const speech = element<HTMLInputElement>('narrator-setting')
-  speech.checked = settings.narrator
-  speech.onchange = () => {
-    narrator.enabled = settings.narrator = speech.checked
-    if (!speech.checked) audio.stopVoice()
-    writePreferences(settings)
+  const bindSlider = (id: string, value: number, change: (value: number) => void) => {
+    const input = element<HTMLInputElement>(id)
+    const output = element<HTMLOutputElement>(id + '-value')
+    const show = () => {
+      const share = (input.valueAsNumber - Number(input.min)) / (Number(input.max) - Number(input.min))
+      input.style.setProperty('--fill', share * 100 + '%')
+      output.value = Math.round(input.valueAsNumber * 100) + ' %'
+      input.setAttribute('aria-valuetext', output.value)
+    }
+    input.value = String(value)
+    show()
+    input.oninput = () => {
+      show()
+      change(input.valueAsNumber)
+      writePreferences(settings)
+    }
+    return input
   }
-  narrator.once(narration.settings)
+  bindToggle('sound-setting', settings.sound, (on) => {
+    audio.enabled = settings.sound = on
+    if (on) audio.start()
+  })
+  for (const bus of ['music', 'effects', 'voices'] as const) {
+    const input = bindSlider(bus + '-setting', settings[bus], (value) => {
+      settings[bus] = value
+      audio.balance(settings)
+    })
+    // A tap on release lets the player hear the new effects level.
+    if (bus === 'effects') input.onchange = () => audio.ui('tap')
+  }
+  bindToggle('narrator-setting', settings.narrator, (on) => {
+    narrator.enabled = settings.narrator = on
+    if (!on) audio.stopVoice()
+  })
+  bindToggle('one-hand', available && settings.oneHand, (on) => (settings.oneHand = available && on)).disabled =
+    !available
+  bindToggle('swipe-setting', settings.swipes, (on) => {
+    settings.swipes = on
+    controller.configure({ swipes: true, buttonSpecial: !settings.swipes })
+  })
+  bindToggle('shake-setting', settings.shake, (on) => {
+    settings.shake = on
+    if (!on) {
+      shake = kick = 0
+      recoilCamera.reset()
+    }
+  })
+  bindSlider('blood-setting', settings.blood, (value) => (actors.effects.blood = settings.blood = value))
+  bindSlider('aim-setting', settings.aimDeadzone, (value) => {
+    settings.aimDeadzone = value
+    controller.configure({ aimDeadzone: value })
+  })
   const graphics = element<HTMLSelectElement>('graphics-setting')
   graphics.value = settings.graphics
   graphics.onchange = () => {
@@ -1907,46 +2001,7 @@ function showSettings(): void {
     applyGraphics()
     writePreferences(settings)
   }
-  const sound = element<HTMLInputElement>('sound-setting')
-  const blood = element<HTMLInputElement>('blood-setting')
-  const shakeToggle = element<HTMLInputElement>('shake-setting')
-  const aim = element<HTMLInputElement>('aim-setting')
-  const aimValue = element<HTMLOutputElement>('aim-value')
-  const swipe = element<HTMLInputElement>('swipe-setting')
-  aim.value = String(settings.aimDeadzone)
-  aimValue.value = Math.round(settings.aimDeadzone * 100) + ' %'
-  swipe.checked = settings.swipes
-  aim.oninput = () => {
-    settings.aimDeadzone = Number(aim.value)
-    aimValue.value = Math.round(settings.aimDeadzone * 100) + ' %'
-    controller.configure({ aimDeadzone: settings.aimDeadzone })
-    writePreferences(settings)
-  }
-  swipe.onchange = () => {
-    settings.swipes = swipe.checked
-    controller.configure({ swipes: true, buttonSpecial: !settings.swipes })
-    writePreferences(settings)
-  }
-  sound.checked = settings.sound
-  blood.value = String(settings.blood)
-  shakeToggle.checked = settings.shake
-  sound.onchange = () => {
-    audio.enabled = settings.sound = sound.checked
-    if (settings.sound) audio.start()
-    writePreferences(settings)
-  }
-  blood.oninput = () => {
-    actors.effects.blood = settings.blood = Number(blood.value)
-    writePreferences(settings)
-  }
-  shakeToggle.onchange = () => {
-    settings.shake = shakeToggle.checked
-    if (!settings.shake) {
-      shake = kick = 0
-      recoilCamera.reset()
-    }
-    writePreferences(settings)
-  }
+  narrator.once(narration.settings)
 }
 
 // Endless sits beside the campaign maps, with the dive to beat on the card.
@@ -1954,7 +2009,7 @@ function endlessCard(): string {
   const best = progression.state.records.endless
   const open = progression.state.stats.victories > 0
   return (
-    '<button class="upgrade-card endless-card" data-action="endless" ' +
+    '<button class="upgrade-card endless-card" data-place="endless" data-action="endless" ' +
     (open ? '' : 'disabled') +
     '><small>' +
     (!open
@@ -1976,7 +2031,9 @@ function titleRunSelector(): void {
         const locked = index + 1 > progression.state.unlockedStage
         const fastest = records[('map' + (index + 1)) as RecordMode].time
         return (
-          '<button class="upgrade-card" data-deploy-stage="' +
+          '<button class="upgrade-card" data-place="' +
+          (index + 1) +
+          '" data-deploy-stage="' +
           (index + 1) +
           '" ' +
           (locked ? 'disabled' : '') +

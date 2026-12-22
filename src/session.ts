@@ -66,6 +66,9 @@ export type Graphics = (typeof GRAPHICS)[number]
 type Preferences = {
   graphics: Graphics
   sound: boolean
+  music: number
+  effects: number
+  voices: number
   blood: number
   shake: boolean
   firstSignal: boolean
@@ -83,6 +86,9 @@ export function normalizePreferences(raw: unknown): Preferences {
   return {
     graphics: GRAPHICS.find((quality) => quality === saved.graphics) ?? 'auto',
     sound: saved.sound !== false,
+    music: bounded(saved.music, 1, 0, 1),
+    effects: bounded(saved.effects, 1, 0, 1),
+    voices: bounded(saved.voices, 1, 0, 1),
     blood: bounded(saved.blood, 1, 0, 1),
     shake: saved.shake !== false,
     firstSignal: saved.firstSignal === true,

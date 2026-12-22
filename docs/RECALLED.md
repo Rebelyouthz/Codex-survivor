@@ -20,3 +20,5 @@ The Observatory interior was generated for this edition. The exterior uses the s
 The ten hunted creatures were made for this edition in the owner's Tripo Studio account. Nine began as written descriptions. The Ossuary King is the segmented skeleton that the owner supplied. All ten were cut into segments, bound to one shared 24-joint skeleton and reduced to under a megabyte each by a local bake. Their motion clips come from Tripo's text-to-motion and preset library and are packed in media/bestiary.bin. The Mothman's wings, the ragdolls, the wounds and the ground warnings are built in code. Their voices are synthesized in the browser by src/voices.ts and use no recordings or services.
 
 The seven older kinds keep their hand-built facets. Their limbs, pelvis, gaits, blows and falls were rebuilt in code (src/foes.ts and src/manners.ts).
+
+The expedition cards and the main menu reuse the owner's story paintings (public/art/awakening.webp and public/art/archive.webp). The drifting embers, the colour of the air and the menu icons are drawn in CSS and SVG (src/menus.css, index.html).

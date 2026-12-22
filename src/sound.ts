@@ -1,6 +1,6 @@
 import type { Cue } from './rewards.ts'
 import type { CombatEvent } from './combat'
-import { AudioAssets } from './audioAssets.ts'
+import { AudioAssets, type Bus } from './audioAssets.ts'
 import { voiceAsset, type Speaker } from './voiceLines.ts'
 import { bakeCry, CRIES, cryFor, CRY_LEVEL, type Cry } from './voices.ts'
 import { SPECIES, type Breed } from './bestiary.ts'
@@ -31,6 +31,15 @@ export class GameSound {
   stopVoice() {
     this.assets?.stopVoice()
     this.onVoiceStop?.()
+  }
+  private levels: Record<Bus, number> = { music: 1, effects: 1, voices: 1 }
+  /** Set the player's levels, 0 to 1. The ear hears loudness roughly as the square of the slider. */
+  balance(levels: Record<Bus, number>) {
+    this.levels = { ...levels }
+    const { assets, context } = this
+    if (!assets || !context) return
+    for (const bus of ['music', 'effects', 'voices'] as const)
+      assets.buses[bus].gain.setTargetAtTime(levels[bus] ** 2, context.currentTime, 0.03)
   }
   suspend() {
     void this.context?.suspend().catch(() => undefined)
@@ -128,8 +137,11 @@ export class GameSound {
         this.output = this.context.createGain()
         this.output.gain.value = 0.26
         const limiter = this.context.createDynamicsCompressor()
-        this.output.connect(limiter).connect(this.context.destination)
+        limiter.connect(this.context.destination)
         this.assets = new AudioAssets(this.context, limiter)
+        // Synthesized cues belong with the recorded effects.
+        this.output.connect(this.assets.buses.effects)
+        this.balance(this.levels)
         this.assets.warm([
           ...Object.keys(FIREARMS).flatMap((key) =>
             Array.from({ length: TAKES[key] ?? 1 }, (_, i) => (i ? key + '-' + (i + 1) : key)),

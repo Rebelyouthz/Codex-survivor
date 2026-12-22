@@ -42,3 +42,11 @@ test('one-handed play is opt-in and narrator can be muted independently', () => 
   assert.equal(normalizePreferences({ oneHand: true, narrator: false }).narrator, false)
   assert.equal(normalizePreferences({ narrator: false }).sound, true)
 })
+
+test('sound levels default to full, survive a round trip and stay in range', () => {
+  const fresh = normalizePreferences({ sound: true })
+  assert.deepEqual([fresh.music, fresh.effects, fresh.voices], [1, 1, 1])
+  const saved = normalizePreferences({ music: 0, effects: 0.35, voices: 7 })
+  assert.deepEqual([saved.music, saved.effects, saved.voices], [0, 0.35, 1])
+  assert.equal(normalizePreferences({ music: '0.5' }).music, 1)
+})

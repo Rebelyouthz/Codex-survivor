@@ -1,0 +1,424 @@
+/*
+ * Menu atmosphere, dialog entrances and the settings desk. Everything that
+ * moves uses transform or opacity only, and only when motion is welcome.
+ */
+
+/* The chosen expedition colours the air: warm chalk, desert dust, polar night. */
+#main-menu {
+  isolation: isolate;
+  overflow: hidden;
+}
+#main-menu > :is(header, main, footer) {
+  position: relative;
+  z-index: 1;
+}
+#main-menu::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: var(--air, transparent);
+  mix-blend-mode: soft-light;
+  transition: opacity 0.6s ease-out;
+}
+#main-menu[data-stage='2'] {
+  --air: linear-gradient(200deg, #ffb350, #a8421d 70%);
+}
+#main-menu[data-stage='3'] {
+  --air: linear-gradient(200deg, #b9f1ff, #2f6bb8 70%);
+}
+#main-menu:is([data-stage='2'], [data-stage='3'])::after {
+  opacity: 0.85;
+}
+
+/* Two depths of drifting embers. One tile repeats, so the loop has no seam. */
+.menu-air {
+  position: absolute;
+  inset: -260px 0 0;
+  z-index: 0;
+  pointer-events: none;
+  color: #ffc56e;
+}
+.menu-air i {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 12% 18%, currentColor 0 1.1px, transparent 1.9px),
+    radial-gradient(circle at 71% 44%, currentColor 0 1.5px, transparent 2.4px),
+    radial-gradient(circle at 38% 83%, currentColor 0 0.9px, transparent 1.7px);
+  background-size: 260px 260px;
+  opacity: 0.32;
+}
+.menu-air i + i {
+  background-size: 390px 260px;
+  background-position: 90px 60px;
+  opacity: 0.2;
+}
+#main-menu[data-stage='3'] .menu-air {
+  color: #e6f8ff;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #main-menu:not([hidden]) .menu-air i {
+    animation: menu-air 19s linear infinite;
+  }
+  #main-menu:not([hidden]) .menu-air i + i {
+    animation-duration: 31s;
+  }
+  #main-menu[data-stage='3']:not([hidden]) .menu-air i {
+    animation-direction: reverse;
+  }
+}
+@keyframes menu-air {
+  to {
+    transform: translateY(-260px);
+  }
+}
+
+/* The status light sits with the archive name, clear of the eclipse. */
+.brand .online {
+  margin-left: 4px;
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .brand .online {
+    display: none;
+  }
+}
+
+/* Dialogs rise into place. Cards, loot and story scenes keep their own entrances. */
+@media (prefers-reduced-motion: no-preference) {
+  .modal:not([hidden]) {
+    animation: modal-dim 0.18s ease-out;
+  }
+  .modal-content:is(
+    [data-view='pause'],
+    [data-view='settings'],
+    [data-view='controls'],
+    [data-view='deploy'],
+    [data-view='archive'],
+    [data-view='recall']
+  ) {
+    animation: modal-rise 0.26s cubic-bezier(0.16, 0.84, 0.3, 1);
+  }
+  .camp-screen:not([hidden]) {
+    animation: station-in 0.28s cubic-bezier(0.16, 0.84, 0.3, 1);
+  }
+}
+@keyframes modal-dim {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes modal-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+}
+@keyframes station-in {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+}
+
+/* Settings: three short groups instead of one long list. */
+#modal-content[data-view='settings'] {
+  width: min(100%, 860px);
+}
+.settings-desk {
+  columns: 2 330px;
+  column-gap: 30px;
+}
+.settings-group {
+  break-inside: avoid;
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+.settings-group legend {
+  padding: 0 0 8px;
+  font: 600 11px var(--mono);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: #ffcf86;
+}
+#modal-content[data-view='settings'] .settings-row {
+  flex-wrap: nowrap;
+  min-height: 46px;
+  padding: 6px 0;
+  cursor: pointer;
+}
+#modal-content[data-view='settings'] .settings-row output {
+  min-width: 42px;
+  text-align: right;
+  color: #ffe2ae;
+}
+#modal-content[data-view='settings'] .settings-help {
+  margin: 0 0 8px;
+  line-height: 1.4;
+}
+#modal-content[data-view='settings'] .settings-row:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+/* On a phone the list scrolls and the way out stays in reach. */
+#modal-content[data-view='settings'] .settings-actions {
+  position: sticky;
+  bottom: -20px;
+  z-index: 1;
+  margin: 4px calc(-1 * clamp(14px, 3vw, 26px)) calc(-1 * clamp(14px, 3vw, 26px));
+  padding: 10px clamp(14px, 3vw, 26px) max(12px, env(safe-area-inset-bottom));
+  border-top: 1px solid #a5c7b930;
+  background: #0b1f20;
+}
+.icon-button svg,
+.text-button svg {
+  display: block;
+  flex: none;
+}
+
+/* A switch where the platform has none of its own. The input stays a real checkbox. */
+#modal-content[data-view='settings'] input[type='checkbox'] {
+  appearance: none;
+  flex: none;
+  width: 46px;
+  height: 26px;
+  margin: 0;
+  border: 1px solid #a5c7b970;
+  border-radius: 13px;
+  background: #06121499;
+  cursor: inherit;
+  display: grid;
+  align-items: center;
+  transition:
+    background-color 0.16s,
+    border-color 0.16s;
+}
+#modal-content[data-view='settings'] input[type='checkbox']::before {
+  content: '';
+  width: 18px;
+  height: 18px;
+  margin-left: 3px;
+  border-radius: 50%;
+  background: #b9cdc2;
+  box-shadow: 0 1px 4px #000a;
+  transition:
+    transform 0.18s cubic-bezier(0.25, 1.5, 0.5, 1),
+    background-color 0.16s;
+}
+#modal-content[data-view='settings'] input[type='checkbox']:checked {
+  background: #4f8d5c;
+  border-color: #c9f2ad;
+}
+#modal-content[data-view='settings'] input[type='checkbox']:checked::before {
+  transform: translateX(20px);
+  background: #f3ffe9;
+}
+
+/* Sliders: brass thumb, filled track, a tall enough target for a thumb. */
+#modal-content[data-view='settings'] input[type='range'] {
+  --fill: 50%;
+  appearance: none;
+  flex: 0 1 150px;
+  min-width: 90px;
+  max-width: none;
+  height: 40px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+#modal-content[data-view='settings'] input[type='range']::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, #c9f2ad var(--fill), #6a8279 var(--fill));
+}
+#modal-content[data-view='settings'] input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -7px;
+  border: 2px solid #0a1c1d;
+  border-radius: 50%;
+  background: #ffd68b;
+  box-shadow: 0 1px 5px #000b;
+}
+#modal-content[data-view='settings'] input[type='range']::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: #6a8279;
+}
+#modal-content[data-view='settings'] input[type='range']::-moz-range-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: #c9f2ad;
+}
+#modal-content[data-view='settings'] input[type='range']::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #0a1c1d;
+  border-radius: 50%;
+  background: #ffd68b;
+}
+#modal-content[data-view='settings'] :is(input, select):focus-visible {
+  outline: 2px solid #ffe2ae;
+  outline-offset: 3px;
+}
+
+/* Each expedition wears its own painting, taken from the story strips (four scenes per sheet). */
+[data-place] {
+  --scene: url('/art/awakening.webp');
+  --strip: 33.333%;
+}
+[data-place='2'] {
+  --scene: url('/art/archive.webp');
+}
+[data-place='3'] {
+  --scene: url('/art/archive.webp');
+  --strip: 66.667%;
+}
+[data-place='endless'] {
+  --scene: url('/art/archive.webp');
+  --strip: 100%;
+}
+.upgrade-card[data-place] {
+  overflow: hidden;
+  transition:
+    border-color 0.16s,
+    background-color 0.16s;
+}
+.upgrade-card[data-place]::before,
+#main-menu .region::before {
+  content: '';
+  flex: none;
+  align-self: stretch;
+  height: 92px;
+  margin: -16px -16px 6px;
+  background:
+    linear-gradient(#0000 55%, #0b1815),
+    var(--scene) 50% var(--strip) / auto 400%;
+}
+.upgrade-card[data-place]:disabled::before {
+  filter: grayscale(0.9) brightness(0.5);
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .upgrade-card[data-place]::before {
+    transition: scale 0.35s ease-out;
+  }
+  .upgrade-card[data-place]:enabled:hover::before {
+    scale: 1.05;
+  }
+}
+#main-menu .region::before {
+  display: block;
+  height: 74px;
+  margin: -15px -19px 12px;
+}
+@media (max-width: 570px) {
+  .upgrade-card[data-place]::before {
+    height: 66px;
+    margin: -10px -10px 4px;
+  }
+}
+@media (orientation: portrait) and (max-width: 680px) {
+  #main-menu .region::before {
+    float: right;
+    width: 38%;
+    height: 84px;
+    margin: -10px -14px -10px 10px;
+    background:
+      linear-gradient(90deg, #0a1612, #0000 45%),
+      var(--scene) 50% var(--strip) / auto 400%;
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  #main-menu .region::before {
+    display: none;
+  }
+  .upgrade-card[data-place]::before {
+    height: 60px;
+  }
+}
+
+/* The row of small links shares one line whether or not a link has an icon. */
+#main-menu .hero-copy > .text-button {
+  min-height: 36px;
+  vertical-align: middle;
+}
+
+@media (orientation: landscape) and (max-height: 550px) {
+  #modal-content[data-view='deploy'] {
+    padding: 14px 20px;
+  }
+  #modal-content[data-view='deploy'] h2 {
+    margin: 2px 0 10px;
+    font-size: 32px;
+  }
+  #modal-content[data-view='deploy'] .upgrade-card {
+    min-height: 0;
+    padding: 10px 12px;
+    gap: 4px;
+  }
+  #modal-content[data-view='deploy'] .upgrade-card strong {
+    font-size: 22px;
+  }
+  #modal-content[data-view='deploy'] .upgrade-card::before {
+    margin: -10px -12px 4px;
+  }
+  #modal-content[data-view='deploy'] .modal-actions {
+    margin-top: 10px;
+  }
+}
+
+/* While the chest opens on its own, the way past it stands under the chest. */
+@media (orientation: landscape) and (max-height: 550px) {
+  .loot-reveal.unsealing .loot-frame > button {
+    grid-area: auto;
+    position: absolute;
+    left: 50%;
+    bottom: -34px;
+    translate: -50% 0;
+  }
+}
+
+.recall-box .recall-seal {
+  justify-content: center;
+}
+/* Short screens: the report and the archive fit with their buttons in view. */
+@media (orientation: landscape) and (max-height: 550px) {
+  #modal-content:is([data-view='recall'], [data-view='archive']) {
+    padding: 12px 20px;
+  }
+  #modal-content:is([data-view='recall'], [data-view='archive']) h2 {
+    margin: 2px 0 6px;
+    font-size: 32px;
+  }
+  #modal-content:is([data-view='recall'], [data-view='archive']) p {
+    margin-bottom: 8px;
+  }
+  .recall-box .recall-seal {
+    font-size: 24px;
+  }
+  .recall-box .recall-seal svg {
+    width: 38px;
+    height: 38px;
+  }
+  #modal-content[data-view='archive'] {
+    width: min(100%, 760px);
+  }
+  #modal-content[data-view='archive'] .memory-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    max-height: none;
+  }
+  #modal-content[data-view='archive'] .memory-list button {
+    margin: 0;
+  }
+  #modal-content[data-view='archive'] .modal-actions {
+    margin-top: 10px;
+  }
+}

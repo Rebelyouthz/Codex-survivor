@@ -94,6 +94,7 @@ Every chest contains 2–7 Synapse Wire. Epic, Legendary and Mythical chests als
 
 - **Graphics quality** offers Auto, Low, Medium and High. Auto adjusts resolution on touch devices. Low lowers resolution and particle density and removes real-time shadows.
 - **Sound** controls the original ElevenLabs soundtrack, English voices, ambient tracks and effects. Every weapon has recorded shots in several takes, its own reload, and brass that rings on the ground after a shot. The browser enables audio once you interact with the game. The narrator explains each screen once per profile and shows a live caption while he speaks; use the Listen buttons on the upgrade cards to hear a card again. Story scenes and letters keep their text on screen. Buttons press in with a click.
+- **Music**, **Effects** and **Voices** each have their own level from 0 to 100 %. Voices covers the narrator, Liv and Sera; the creatures' cries belong to Effects. Letting go of the Effects slider plays a click at the new level.
 - **Special Swipe** can be disabled. The special button stays available while a longer right-stick swipe is enabled.
 - **Reset progress** asks for confirmation before removing your campaign progress, equipment and records. Sound, graphics and controls are kept.
 

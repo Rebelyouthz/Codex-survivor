@@ -5,6 +5,7 @@ type LoopChannel = {
   gain?: GainNode
   key?: string
 }
+export type Bus = 'music' | 'effects' | 'voices'
 type OfflineAudio = Window & { nollAudio?: Record<string, string> }
 
 export class AudioAssets {
@@ -16,6 +17,8 @@ export class AudioAssets {
   private readonly music: LoopChannel = {}
   private readonly ambient: LoopChannel = {}
   private readonly score: GainNode
+  /** One level each for music, effects and voices, set by the player. */
+  readonly buses: Record<Bus, GainNode>
   private readonly active = new Set<AudioBufferSourceNode>()
   private readonly groups = new Map<string, { source: AudioBufferSourceNode; gain: GainNode }[]>()
   private speaker?: AudioBufferSourceNode
@@ -23,14 +26,17 @@ export class AudioAssets {
 
   constructor(privateContext: AudioContext, main: AudioNode) {
     this.context = privateContext
-    this.main = main
+    const bus = () => {
+      const gain = privateContext.createGain()
+      gain.connect(main)
+      return gain
+    }
+    this.buses = { music: bus(), effects: bus(), voices: bus() }
     this.score = privateContext.createGain()
-    this.score.connect(main)
+    this.score.connect(this.buses.music)
   }
 
   private readonly context: AudioContext
-  private readonly main: AudioNode
-
   private load(key: string) {
     if (!this.installed.has(key) || this.absent.has(key)) return Promise.resolve(undefined)
     const cached = this.cache.get(key)
@@ -93,7 +99,7 @@ export class AudioAssets {
     source.buffer = buffer
     source.playbackRate.value = extra.rate ?? (vary ? 0.96 + Math.random() * 0.08 : 1)
     gain.gain.value = volume
-    source.connect(gain).connect(this.main)
+    source.connect(gain).connect(this.buses.effects)
     this.active.add(source)
     const voice = { source, gain }
     const group = extra.group ? (this.groups.get(extra.group) ?? []) : undefined
@@ -139,7 +145,7 @@ export class AudioAssets {
       this.score.gain.setTargetAtTime(0.35, now, 0.09)
       source.buffer = buffer
       gain.gain.value = 0.92
-      source.connect(gain).connect(this.main)
+      source.connect(gain).connect(this.buses.voices)
       this.speaker = source
       source.onended = () => {
         if (this.speaker === source) {
@@ -204,9 +210,19 @@ export class AudioAssets {
   }
 }
 
-function effectClip(id: string) {
-  return (
-    !/^(?:amb-|liv-|sera-|inez-|narrator-)/.test(id) &&
-    !['menu-meridian', 'prologue', 'hideout', 'salisbury', 'gobekli', 'antarctica', 'boss', 'endless'].includes(id)
-  )
+/** Whole pieces of music. They leave the cache again, unlike the short combat sounds. */
+const LONG_TRACKS = new Set([
+  'menu-meridian',
+  'prologue',
+  'hideout',
+  'salisbury',
+  'gobekli',
+  'antarctica',
+  'boss',
+  'endless',
+  'camp-embers',
+  'iron-depths',
+])
+export function effectClip(id: string) {
+  return !/^(?:amb-|liv-|sera-|inez-|narrator-)/.test(id) && !LONG_TRACKS.has(id)
 }
