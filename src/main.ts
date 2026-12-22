@@ -27,7 +27,7 @@ import {
 import { letters } from './letters.ts'
 import { cardMetric, sealCard, gatherFlight } from './presentation.ts'
 import { Inspection } from './inspect.ts'
-import { campGoal, FieldWork, deposits, costText, isResource, type FieldNode } from './field'
+import { campGoal, houseLine, FieldWork, deposits, costText, isResource, type FieldNode } from './field'
 import { FieldView } from './fieldView'
 import * as THREE from 'three'
 import { SPECIES } from './bestiary.ts'
@@ -84,6 +84,7 @@ import './regalia.css'
 import './levelUp.css'
 import './profile.css'
 import './desk.css'
+import './coach.css'
 import { BuildTray, trayEntries } from './tray.ts'
 import { compassLogo, regalMarkup, type RegalCard } from './regalia.ts'
 import { celebrateLevel } from './levelUp.ts'
@@ -846,6 +847,7 @@ hideout.survey = () => {
   })
 }
 hideout.describe = (text) => (text ? narrator.once(text, 'Narrator', false) : audio.stopVoice())
+hideout.next = () => campGoal(progression, field, sim?.player ?? { x: 0, y: 0 })
 hideout.letter = (index) => {
   const l = letters[index]
   const intro =
@@ -2700,7 +2702,11 @@ function updateField(p: Location, dt: number, interact: boolean) {
             admire(site, () => {
               n.cooldown = 0
               n.progress = 0
-              const built = () => rewardScreen(BUILDINGS[site].label + ' built', buildingRewards(site))
+              // The door opens by itself the first time, so nobody stands before a new house wondering.
+              const built = () =>
+                rewardScreen(BUILDINGS[site].label + ' built', buildingRewards(site), () => {
+                  if (sim?.inCamp && !panelOpen) visit(site)
+                })
               if (!progression.state.memories.includes(site))
                 playScene(site, () => {
                   closeModal()
@@ -2790,6 +2796,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
   element('work').classList.toggle('blocked', !ready && !aim)
   const bar = element<HTMLProgressElement>('work-progress')
   bar.hidden = true
+  let next = ''
   if (isTrader) {
     changeText('work-title', 'Inez · Traveling Trader')
     changeText('work-info', hold + ' to trade')
@@ -2803,8 +2810,17 @@ function updateField(p: Location, dt: number, interact: boolean) {
       )
     } else if (site) {
       const info = progression.buildInfo(site)
-      changeText('work-title', info.label + ' · ' + (info.next ?? 'Open'))
-      changeText('work-info', (ready ? hold + '  ' : '') + costText(n, progression))
+      if (info.completed) {
+        campErrand ??= campGoal(progression, field, p)
+        changeText('work-title', houseLine(campErrand, n))
+        changeText('work-info', hold + ' · ' + info.label)
+        // On a phone this box covers the objective, so it carries the next errand as well.
+        if (campErrand.node !== n) next = 'Next · ' + campErrand.title
+      } else {
+        const cost = costText(n, progression)
+        changeText('work-title', info.label + ' · ' + info.next)
+        changeText('work-info', ready ? hold + (cost ? ' · ' + cost : '') : cost)
+      }
     }
     if (!built && n.progress > 0) {
       bar.hidden = false
@@ -2816,6 +2832,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
     bar.hidden = false
     setProgress('work-progress', aim.progress, aim.target)
   }
+  changeText('work-next', next)
   return !!n || isTrader || !!aim
 }
 /** What a finished house gives: the house itself, its lasting bonus and the menu it opens. */
@@ -2853,7 +2870,9 @@ function fieldAward(k: Resource, amount: number) {
   if (sim?.perimeter) haul[k] = (haul[k] ?? 0) + amount
 }
 let haul: Partial<Record<Resource, number>> = {}
+let campErrand: ReturnType<typeof campGoal> | undefined
 function guideHome(p: Location) {
+  campErrand = undefined
   const free = progression.state.stats.deaths >= 5 && progression.buildInfo('observatory').completed
   const toggle = element('compass-toggle')
   if (trackedSupply?.cooldown) trackedSupply = undefined
@@ -2872,7 +2891,7 @@ function guideHome(p: Location) {
   const goal: ReturnType<typeof campGoal> =
     trackedSupply && isResource(trackedSupply)
       ? { chapter: 'SUPPLY RUN · TRACKED', title: 'Gather ' + deposits[trackedSupply.kind].name, node: trackedSupply }
-      : campGoal(progression, field, p)
+      : (campErrand = campGoal(progression, field, p))
   element('leave-camp').classList.toggle('quest-deploy', goal.chapter === 'NEXT EXPEDITION')
   goalPoint = goal.trader ? TRADE_POST : goal.node
   const near = goalPoint && Math.hypot(goalPoint.x - p.x, goalPoint.y - p.y) < 2.05

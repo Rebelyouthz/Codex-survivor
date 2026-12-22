@@ -1,4 +1,5 @@
 import { itinerary, lessons, lesson, phases } from './workshop.ts'
+import { purpose } from './coach.ts'
 import { LANDING, PINE_STRENGTH, type TimberImpact } from './timber.ts'
 import { ITEMS, BUILDINGS, type Progression, type Resource, type Building } from './progression.ts'
 import { doorstep } from './campLayout.ts'
@@ -39,6 +40,10 @@ function depositKey(n: FieldNode) {
 }
 export function isResource(n: FieldNode): n is FieldNode & { kind: Resource } {
   return Object.hasOwn(deposits, n.kind)
+}
+/** The line in a finished house's circle: today's errand when it is here, otherwise what the house is for. */
+export function houseLine(goal: Goal, n: FieldNode) {
+  return goal.node === n ? goal.title : purpose[n.kind as Building]
 }
 export function costText(n: FieldNode, stock: Progression) {
   if (isResource(n)) return ''

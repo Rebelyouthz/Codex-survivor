@@ -12,6 +12,7 @@ import {
   tuneGate,
 } from './workshop.ts'
 import { runSpeed } from './handling.ts'
+import { needsGuide, steps } from './coach.ts'
 import {
   firmware,
   cyberStats,
@@ -378,6 +379,11 @@ export class HideoutPanel {
   inspect?: (canvas: HTMLCanvasElement, item: InventoryItem, rune?: string) => void
   letter?: (index: number) => void
   describe?: (text?: string) => void
+  /** Where the camp sends Liv once a house has shown what it does. */
+  next?: () => { chapter: string; title: string }
+  private coached = false
+  private readonly seen = new Set<string>()
+  private shown = ''
   resetLoadout() {
     this.ammoByItem = {}
     this.selectedItem = ''
@@ -404,11 +410,24 @@ export class HideoutPanel {
     this.progression = progression
     this.onChange = onChange
     root.classList.add('hideout-panel')
+    root.addEventListener(
+      'click',
+      (event) => {
+        const key = (event.target as Element).closest<HTMLElement>('[data-camp-action]')?.dataset.campAction
+        if (key) this.seen.add(key)
+      },
+      true,
+    )
+    root.addEventListener('click', () => this.coach())
   }
 
   visit(station: Building) {
     if (!this.progression.buildInfo(station).completed) return
+    this.coached = needsGuide(this.progression.state, station)
     const first = this.progression.visitStation(station)
+    if (this.coached) this.progression.remember('guide-' + station)
+    this.seen.clear()
+    this.shown = ''
     this.station = station
     this.focusSlot = this.socket = this.modTarget = ''
     this.original = false
@@ -428,7 +447,7 @@ export class HideoutPanel {
     }
     this.select(
       station === 'home' ? 'character' : lesson ? 'mods' : this.tabs()[0],
-      first ? BUILDING_DESCRIPTION[station] : '',
+      first && !this.coached ? BUILDING_DESCRIPTION[station] : '',
     )
   }
 
@@ -537,11 +556,72 @@ export class HideoutPanel {
     const page = views[this.activeTab]()
     if (fitting || this.station === 'ripperdoc') this.root.replaceChildren(toolbar, page)
     else this.root.replaceChildren(toolbar, this.renderResources(), page)
+    this.coach()
     if (active) {
       const previous = Array.from(this.root.querySelectorAll<HTMLElement>('[data-camp-action]')).find(
         (node) => node.dataset.campAction === active,
       )
       if (previous && !previous.hasAttribute('disabled')) previous.focus({ preventScroll: true })
+    }
+  }
+
+  /** The guide of a first visit: a card with the one thing to do now, and a glow on the button that does it. */
+  private coach() {
+    const camp = this.root.closest<HTMLElement>('#camp')
+    for (const old of camp?.querySelectorAll('.coach-here') ?? []) old.classList.remove('coach-here')
+    this.root.querySelector('.coach')?.remove()
+    if (!this.coached || !camp) return
+    const plan = steps(this.progression.state, this.station, this.seen)
+    const index = plan.findIndex((step) => !step.done)
+    const step = plan[index]
+    const goal = step ? undefined : this.next?.()
+    if (!step) this.progression.remember('guided-' + this.station)
+    const card = element('section', 'coach' + (step ? '' : ' done'))
+    card.setAttribute('aria-labelledby', 'coach-step')
+    const text = element('div')
+    const title = element('h3', '', step?.text ?? goal?.title ?? 'All set')
+    title.id = 'coach-step'
+    text.append(
+      element(
+        'small',
+        '',
+        step ? 'FIRST VISIT · ' + (index + 1) + ' OF ' + plan.length : 'NEXT' + (goal ? ' · ' + goal.chapter : ''),
+      ),
+      title,
+    )
+    const close = choice(step ? 'coach-skip' : 'coach-leave', step ? 'Skip' : 'Go', undefined, () => {
+      this.coached = false
+      this.progression.remember('guided-' + this.station)
+      if (step) this.coach()
+      else camp.querySelector<HTMLButtonElement>('[data-action="walk"]')?.click()
+    })
+    close.setAttribute('aria-label', step ? 'Skip the guide' : 'Leave the house')
+    const count = element('span', 'coach-count')
+    count.setAttribute('aria-hidden', 'true')
+    for (const { done } of plan) count.append(element('i', done ? 'done' : ''))
+    card.append(art(this.station, 'coach-medal'), text, count, close)
+    this.root.querySelector('.hideout-toolbar')?.append(card)
+    if (!step) return
+    const buttons = [...this.root.querySelectorAll<HTMLButtonElement>('button[data-camp-action]')].filter(
+      (b) => !b.disabled && b.getClientRects().length > 0,
+    )
+    for (const key of step.buttons) {
+      const target = buttons.find((b) => b.dataset.campAction!.startsWith(key))
+      if (!target) continue
+      target.classList.add('coach-here')
+      const now = this.station + index + target.dataset.campAction
+      if (this.shown !== now) {
+        this.shown = now
+        const box = target.getBoundingClientRect(),
+          frame = this.root.getBoundingClientRect()
+        // Only the page inside the house moves. scrollIntoView would push the whole screen as well.
+        if (box.top < frame.top + 90 || box.bottom > frame.bottom - 12)
+          this.root.scrollBy({
+            top: box.top + box.height / 2 - (frame.top + frame.height * 0.6),
+            behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+          })
+      }
+      break
     }
   }
 
