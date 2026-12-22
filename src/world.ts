@@ -9,6 +9,7 @@ import { CAMPAIGN_RADIUS, CAMP_RADIUS, FIELD_RADIUS } from './combat.ts'
 import { landmarks, routeBeacon, type Site } from './landmarks.ts'
 import { groundDressing } from './dressing.ts'
 import { buildStructure } from './campBuildings.ts'
+import { matte } from './shading.ts'
 import { PLOTS } from './campLayout.ts'
 import {
   CampView,
@@ -1264,7 +1265,7 @@ export class World {
   }
 
   private stoneMaterial(theme: Theme) {
-    const material = new THREE.MeshStandardMaterial({ color: theme.stone, roughness: 0.91, vertexColors: true })
+    const material = matte(new THREE.MeshStandardMaterial({ color: theme.stone, roughness: 0.91, vertexColors: true }))
     if (theme !== themes.hideout) this.cutAway(material)
     return material
   }
@@ -1272,6 +1273,7 @@ export class World {
   private rockClusters(theme: Theme, random: () => number, ice: boolean) {
     const color = new THREE.Color(ice ? 0x99c3cb : theme.stone).multiplyScalar(1.13)
     const material = new THREE.MeshStandardMaterial({ color, roughness: ice ? 0.52 : 0.94, vertexColors: true })
+    if (!ice) matte(material)
     this.cutAway(material)
     for (let i = 0; i < 12; i++) {
       const angle = ((i + 0.25 + random() * 0.5) * Math.PI * 2) / 12
@@ -1361,7 +1363,7 @@ export class World {
   }
 
   private underground(theme: Theme, random: () => number, vault: boolean) {
-    const stone = new THREE.MeshStandardMaterial({ color: theme.stone, roughness: 0.9, vertexColors: true })
+    const stone = matte(new THREE.MeshStandardMaterial({ color: theme.stone, roughness: 0.9, vertexColors: true }))
     this.cutAway(stone)
     const count = vault ? 39 : 48
     const walls = new THREE.InstancedMesh(roughStone(vault ? 121 : 241), stone, count)
@@ -1447,12 +1449,12 @@ export class World {
     const count = 188
     const trunks = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(0.14, 0.29, 1, 6),
-      new THREE.MeshStandardMaterial({ color: 0x3e382e, roughness: 1 }),
+      matte(new THREE.MeshStandardMaterial({ color: 0x3e382e, roughness: 1 })),
       count,
     )
     const needles = new THREE.InstancedMesh(
       treeCanopy(),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.99 }),
+      matte(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.99 })),
       count * 3,
     )
     trunks.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
@@ -1538,7 +1540,7 @@ export class World {
     }
     const mesh = new THREE.InstancedMesh(
       new THREE.IcosahedronGeometry(0.32, 0),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, side: THREE.DoubleSide }),
+      matte(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, side: THREE.DoubleSide })),
       490,
     )
     const dummy = new THREE.Object3D()

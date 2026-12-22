@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
-import { SPECIES, type Breed, type Species } from './bestiary.ts'
+import { arrival, BREEDS, SPECIES, type Breed, type Species } from './bestiary.ts'
 import type { CombatEvent, Enemy } from './combat.ts'
 import {
   creatureDepth,
@@ -617,10 +617,39 @@ export class Creatures {
   }
 
   /** Fetch a breed ahead of its first appearance. Safe to call every frame. */
+  /** The bodies still to come, and the one being unpacked. Two at once would share one frame's hitch. */
+  private readonly queue: Breed[] = []
+  private unpacking = false
+  /** Fetch a body soon. The one asked for last comes first: it is the one a fight is waiting for. */
   prepare(breed: Breed) {
     // Headless tests have no media to load.
     if (this.loading.has(breed) || this.disposed || typeof window === 'undefined') return
     this.loading.add(breed)
+    this.queue.unshift(breed)
+    void this.unpackNext()
+  }
+  /** In a quiet place: fetch the next body this map will need, so no fight has to. True when none is left. */
+  rehearse(stage: number) {
+    if (this.unpacking) return false
+    let next: Breed | undefined
+    for (const breed of BREEDS)
+      if (!this.loading.has(breed) && (!next || arrival(breed, stage) < arrival(next, stage))) next = breed
+    if (next) this.prepare(next)
+    return !next
+  }
+  private async unpackNext() {
+    if (this.unpacking) return
+    const breed = this.queue.shift()
+    if (!breed) return
+    this.unpacking = true
+    await this.unpack(breed)
+    // Leave a breath between two bodies.
+    setTimeout(() => {
+      this.unpacking = false
+      void this.unpackNext()
+    }, 250)
+  }
+  private unpack(breed: Breed) {
     this.libraryRequest ??= fetch(mediaFile('bestiary.bin'))
       .then((r) => r.arrayBuffer())
       .then((data) => (this.library = new MotionLibrary(data)))

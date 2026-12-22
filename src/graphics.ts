@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { WebGLRenderer } from 'three'
 import { stabilizeShadowCasters } from './shadowDepth.ts'
+import './shading.ts'
 
 /**
  * Three asks the driver for its unpack settings before every partial texture upload, and

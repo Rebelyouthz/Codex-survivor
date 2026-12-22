@@ -3,8 +3,10 @@
   position: absolute;
   width: 31px;
   height: 34px;
+  left: 0;
+  top: 0;
   pointer-events: none;
-  transform: translate(-50%, -50%) rotate(var(--bearing));
+  will-change: transform;
   z-index: 1;
   filter: drop-shadow(0 1px 3px #241400) drop-shadow(0 0 7px #ffbd4370);
 }

@@ -9,6 +9,7 @@ import { FIELD_CARDS } from './combat.ts'
 import { wardenHints } from './wardens.ts'
 import { Descent, descentDuration } from './descent.ts'
 import { buildShaders, keepPrograms, rememberUnpacking, Sharpness } from './graphics.ts'
+import { Gauge, readReport, reportMarkup, reportText, saveReport, type Scene as GaugeScene } from './gauge.ts'
 import { grades, artifactGate } from './coffer.ts'
 import { fieldLines } from './fieldLines.ts'
 import { studioIdent } from './ident'
@@ -182,9 +183,29 @@ const camera = new THREE.PerspectiveCamera(54, 1, 0.1, 160)
 const world = new World(scene)
 const actors = new Actors(scene)
 actors.onStep = (x, z, heading, side) => audio.step(world.plant(x, z, heading), side)
+/** Keeps notes on how each run was drawn, for the settings screen. */
+const gauge = new Gauge()
+const gaugeLine = element('gauge-line')
+/** Asked once in ten seconds, so counting is cheaper than keeping count. */
+const awake = (pool: readonly { active: boolean }[] = []) => pool.reduce((n, one) => n + Number(one.active), 0)
+const gaugeScene = (): GaugeScene => ({
+  t: sim?.elapsed ?? 0,
+  phase: sim?.phase ?? 1,
+  level: sim?.level ?? 1,
+  foes: awake(sim?.enemies),
+  shots: awake(sim?.projectiles),
+  drops: awake(sim?.pickups),
+  calls: renderer.info.render.calls,
+  sharp: Math.round(renderer.getPixelRatio() * 100) / 100,
+})
 // Creatures arrive with their shaders built and textures uploaded, so nothing stalls mid-fight.
-actors.creatures.warm = (body, textures) => {
-  for (const texture of textures) renderer.initTexture(texture)
+// One picture per frame: three in the same frame is a hitch on a phone.
+actors.creatures.warm = async (body, textures) => {
+  gauge.note('creature ' + (body.name || 'wings'))
+  for (const texture of textures) {
+    await new Promise((next) => setTimeout(next, 20))
+    renderer.initTexture(texture)
+  }
   return buildShaders(renderer, body, camera, scene)
 }
 let sharpness = new Sharpness(renderScale)
@@ -219,13 +240,14 @@ function warmScene() {
   }, 0)
 }
 actors.hunter.warm = (body) => {
+  const maps = new Set<THREE.Texture>()
   body.traverse((o) => {
     const skin = o instanceof THREE.Mesh && o.material
     if (!(skin instanceof THREE.MeshStandardMaterial)) return
     for (const map of [skin.map, skin.normalMap, skin.roughnessMap, skin.metalnessMap, skin.emissiveMap])
-      if (map) renderer.initTexture(map)
+      if (map) maps.add(map)
   })
-  void buildShaders(renderer, body, camera, scene).catch(() => undefined)
+  void actors.creatures.warm!(body, [...maps]).catch(() => undefined)
 }
 /** Counts frames while a screen covers the world. Below zero, the next one is drawn for certain. */
 let idleFrames = 0
@@ -476,6 +498,7 @@ let accumulator = 0
 let shake = 0
 let noticeTime = 0
 let inputTime = 0
+let trayTime = 0
 let previous = performance.now()
 let modalFocus: HTMLElement | null = null
 
@@ -551,7 +574,7 @@ function showScreen(next: Screen): void {
 }
 
 /** Pages that share the gilded desk: frame, seal and painting. */
-const desks = ['settings', 'controls', 'pause', 'archive', 'deploy', 'cards', 'directory']
+const desks = ['settings', 'gauge', 'controls', 'pause', 'archive', 'deploy', 'cards', 'directory']
 
 function showModal(kind: string, content: string, wide = false): void {
   audio.stopVoice()
@@ -1199,6 +1222,9 @@ function startRun(endless = false, short = false, perimeter = false): void {
   hudSignature = ''
   tray.reset()
   finds.clear()
+  gauge.reset()
+  gaugeLine.hidden = !settings.gauge
+  gaugeLine.textContent = ''
   seed = Math.floor(Math.random() * 0x7fff_ffff)
   runId = crypto.randomUUID?.() ?? Date.now() + '-' + seed
   const ranged = profile.inventory.items.find((item) => item.id === profile.inventory.equipped.ranged)
@@ -1391,6 +1417,9 @@ function advancePassage(active: CombatSim, dt: number) {
   if (hiddenUntilReady && crossing <= (onStairs ? descentDuration - 0.03 : 1.23)) {
     hiddenUntilReady = false
     const biome = missions[active.stage - 1].biomes[renderedPhase - 1]
+    // Kept at every stairway too: a phone short of memory may close the page before the run is over.
+    saveReport(gauge, active.stage, active.endless)
+    gauge.note('new sector')
     travelTo(biome, seed, renderedPhase, active.arenaRadius)
     field = new FieldWork(false, renderedPhase)
     fieldView.bind(field)
@@ -1475,8 +1504,8 @@ function updateHud(): void {
       { duration: 285 },
     )
   }
-  score.dataset.factor = String(sim.multiplier)
-  element('chain-clock').style.transform = 'scaleX(' + sim.chainRemaining.toFixed(3) + ')'
+  if (score.dataset.factor !== String(sim.multiplier)) score.dataset.factor = String(sim.multiplier)
+  place(element('chain-clock'), 'scaleX(' + sim.chainRemaining.toFixed(3) + ')')
   hud.classList.toggle('max-chain', sim.multiplier === 12)
   hud.classList.toggle('ready-counter', sim.riposteReady)
   changeText('combo', '×' + sim.multiplier + ' · CHAIN ' + sim.combo)
@@ -1488,7 +1517,7 @@ function updateHud(): void {
   setProgress('guard', player.guard, player.maxGuard)
   setProgress('xp', sim.xp, sim.xpRequired)
   const trainingProgress = element('training-progress')
-  trainingProgress.hidden = !trial || sim.level !== 1
+  hide(trainingProgress, !trial || sim.level !== 1)
   if (!trainingProgress.hidden) trainingProgress.textContent = 'First power · ' + sim.xp + '/' + sim.xpRequired + ' XP'
   changeText('level', String(sim.level))
   changeText(
@@ -1548,7 +1577,7 @@ function updateHud(): void {
         ? 'PASSAGE · NEXT SECTOR'
         : 'MAIN QUEST'
   const boss = sim.enemies.find((enemy) => enemy.active && enemy.kind === 'boss')
-  element('boss-hud').hidden = !boss
+  hide(element('boss-hud'), !boss)
   if (boss) {
     changeText('boss-name', ['Ring Warden', 'The Prism', 'The Curator'][sim.stage - 1]!)
     element('boss-health').classList.toggle('warding', boss.wardLoad > 0.045 && boss.wardUntil > sim.tick)
@@ -1585,9 +1614,10 @@ function updateHud(): void {
         : 'Hold click to chain cuts. Pick up the runes.'
   }
   const bar = element<HTMLProgressElement>('objective-progress')
-  bar.hidden = !objective || objective.progress <= 0
-  if (objective) setProgress('objective-progress', objective.progress, objective.target)
   const seal = boss ? 0 : sim.sealRemaining(objective)
+  // Decided once: hiding and showing it again in the same breath restyles the whole panel.
+  hide(bar, !(objective && (seal > 0 || objective.progress > 0)))
+  if (objective && seal <= 0) setProgress('objective-progress', objective.progress, objective.target)
   if (objective && seal > 0) {
     // The passage opens once enough wardens fall, or on its own when the sector clock runs out.
     const needed = sim.passageGoal(objective)
@@ -1595,13 +1625,12 @@ function updateHud(): void {
     goal = 'Defeat ' + Math.min(sim.kills, needed) + ' / ' + needed
     guide = 'The seal also breaks in ' + formatTime(seal)
     setProgress('objective-progress', sim.kills, needed)
-    bar.hidden = false
   }
   if (sim.perimeter) {
     hud.dataset.screen = sim.inCamp ? 'camp' : 'field'
-    element('leave-camp').hidden = !sim.inCamp
-    element('journey-help').hidden = !sim.inCamp
-    element('charge-hud').hidden = sim.inCamp
+    hide(element('leave-camp'), !sim.inCamp)
+    hide(element('journey-help'), !sim.inCamp)
+    hide(element('charge-hud'), sim.inCamp)
     changeText('clock', sim.inCamp ? 'Chalk Quarry' : time)
     changeText('phase', sim.inCamp ? 'CAMP · ' + world.campPhase : 'SUPPLY RUN')
     changeText('hud-chapter', sim.inCamp ? 'THE HIDEOUT' : 'BEYOND THE RING')
@@ -1616,7 +1645,7 @@ function updateHud(): void {
     !progression.state.memories.includes(chapterKey(sim.stage, 'shard'))
       ? field.nodes.find((n) => n.kind === 'essence' && n.cooldown <= 0)
       : undefined
-  side.hidden = !echo
+  hide(side, !echo)
   if (echo) {
     side.setAttribute('aria-pressed', String(trackEcho))
     changeText('echo-label', trackEcho ? 'Track main quest' : 'Side quest · Trace the note')
@@ -1677,10 +1706,17 @@ function paintLife(share: number): void {
       { duration: 190 },
     )
 }
+/** Hide or show, but touch the page only when that is news. */
+function hide(node: HTMLElement, hidden: boolean): void {
+  if (node.hidden !== hidden) node.hidden = hidden
+}
+
 function setProgress(id: string, value: number, max: number): void {
   const progress = element<HTMLProgressElement>(id)
-  progress.max = Math.max(1, max)
-  progress.value = Math.max(0, value)
+  const top = Math.max(1, max)
+  if (progress.max !== top) progress.max = top
+  const now = Math.min(top, Math.max(0, value))
+  if (progress.value !== now) progress.value = now
 }
 
 /** How to use what was just unlocked: with keys and mouse, then with touch. */
@@ -1691,6 +1727,7 @@ const gateHints: Record<string, [string, string]> = {
 function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   if (!sim) return
   const { score, level, stage, endless, securedLoot, elapsed, endReason } = sim
+  if (!sim.perimeter) saveReport(gauge, stage, endless)
   const finalHp = Math.max(0, sim.player.health),
     maxHp = sim.player.maxHealth
   const previousState = progression.state
@@ -2290,6 +2327,8 @@ function showSettings(): void {
         </label>`,
         toggle('shake-setting', 'Camera shake'),
         slider('blood-setting', 'Blood effects', 0, 1, 0.1),
+        toggle('gauge-setting', 'Show frame rate'),
+        readReport() ? '<button class="secondary gauge-open" data-action="gauge">How the last run ran</button>' : '',
       )}
       ${group(
         'Controls',
@@ -2376,6 +2415,10 @@ function showSettings(): void {
     settings.aimDeadzone = value
     controller.configure({ aimDeadzone: value })
   })
+  bindToggle('gauge-setting', settings.gauge, (on) => {
+    settings.gauge = on
+    gaugeLine.hidden = !on
+  })
   const graphics = element<HTMLSelectElement>('graphics-setting')
   graphics.value = settings.graphics
   graphics.onchange = () => {
@@ -2384,6 +2427,20 @@ function showSettings(): void {
     writePreferences(settings)
   }
   narrator.once(narration.settings)
+}
+
+/** The notes from the last run: where it was smooth, where it was not, and what took the time. */
+function showGauge(): void {
+  const report = readReport()
+  if (!report) return showSettings()
+  showModal(
+    'gauge',
+    `<span class="kicker">MAP ${Math.round(report.stage)}${report.endless ? ' · ENDLESS' : ''}</span>
+    <h2 id="modal-heading">How the last run ran</h2>
+    ${reportMarkup(report)}
+    <div class="settings-actions"><button class="secondary" data-action="gauge-copy">Copy the numbers</button>
+    <button class="primary" data-action="settings">Back</button></div>`,
+  )
 }
 
 // Endless sits beside the campaign maps, with the dive to beat on the card.
@@ -2708,6 +2765,19 @@ document.addEventListener('click', async (event) => {
     case 'controls':
       showControls()
       break
+    case 'gauge':
+      showGauge()
+      break
+    case 'gauge-copy': {
+      const report = readReport()
+      if (!report) break
+      const button = modalContent.querySelector<HTMLElement>('[data-action="gauge-copy"]')
+      navigator.clipboard
+        ?.writeText(reportText(report))
+        .then(() => button && (button.textContent = 'Copied'))
+        .catch(() => button && (button.textContent = 'The browser said no'))
+      break
+    }
     case 'settings':
       showSettings()
       break
@@ -3078,8 +3148,14 @@ function updateField(p: Location, dt: number, interact: boolean) {
           ? actionLabel + '  ' + Math.floor(sim.charge) + '/12'
           : 'SPECIAL · PROFILE LV 3',
     )
-    element('charge-bar').style.setProperty('--charge', Math.floor((sim.charge / 12) * 100) + '%')
-    element('charge-hud').dataset.tier = String(execute ? 3 : sim.specialTier)
+    const charge = Math.floor((sim.charge / 12) * 100) + '%'
+    const chargeBar = element('charge-bar')
+    if (chargeBar.dataset.charge !== charge) {
+      chargeBar.dataset.charge = charge
+      chargeBar.style.setProperty('--charge', charge)
+    }
+    const tier = String(execute ? 3 : sim.specialTier)
+    if (element('charge-hud').dataset.tier !== tier) element('charge-hud').dataset.tier = tier
   }
   const bag = progression.state.resources
   const key = Object.values(bag).join(':') + ':' + progression.state.coins
@@ -3102,10 +3178,10 @@ function updateField(p: Location, dt: number, interact: boolean) {
       progression.state.coins +
       '</span>'
   }
-  element('work').hidden = !n && !aim && !isTrader
+  hide(element('work'), !n && !aim && !isTrader)
   element('work').classList.toggle('blocked', !ready && !aim)
   const bar = element<HTMLProgressElement>('work-progress')
-  bar.hidden = true
+  hide(bar, true)
   let next = ''
   if (isTrader) {
     changeText('work-title', 'Inez · Traveling Trader')
@@ -3186,8 +3262,8 @@ function guideHome(p: Location) {
   const free = progression.state.stats.deaths >= 5 && progression.buildInfo('observatory').completed
   const toggle = element('compass-toggle')
   if (trackedSupply?.cooldown) trackedSupply = undefined
-  toggle.hidden = !trackedSupply && (!free || !sim?.inCamp)
-  toggle.textContent = trackedSupply ? 'Stop tracking' : guided ? 'Hide arrow' : 'Show arrow'
+  hide(toggle, !trackedSupply && (!free || !sim?.inCamp))
+  changeText('compass-toggle', trackedSupply ? 'Stop tracking' : guided ? 'Hide arrow' : 'Show arrow')
   if (free && !guided) {
     goalPoint = undefined
     changeText('objective-kind', 'FREE EXPLORATION')
@@ -3222,14 +3298,23 @@ function pointToGoal(p: Location) {
   const marker = element('guide-arrow')
   const t = goalPoint
   const distance = t ? Math.hypot(t.x - p.x, t.y - p.y) : 0
-  marker.hidden = !t || distance < 1.65 || !!modalKind || claiming || panelOpen
-  if (marker.hidden || !t) return
+  const hidden = !t || distance < 1.65 || !!modalKind || claiming || panelOpen
+  if (marker.hidden !== hidden) marker.hidden = hidden
+  if (hidden || !t) return
   const angle = Math.atan2(t.x - p.x, (p.y - t.y) * 0.87)
   projected.set(p.x, 0.82, p.y).project(camera)
   const radius = Math.min(84, canvasHeight * 0.128, canvasWidth * 0.2)
-  marker.style.left = ((1 + projected.x) * canvasWidth) / 2 + Math.sin(angle) * radius + 'px'
-  marker.style.top = ((1 - projected.y) * canvasHeight) / 2 - Math.cos(angle) * radius + 'px'
-  marker.style.setProperty('--bearing', angle + 'rad')
+  const x = ((1 + projected.x) * canvasWidth) / 2 + Math.sin(angle) * radius
+  const y = ((1 - projected.y) * canvasHeight) / 2 - Math.cos(angle) * radius
+  // Moved by the compositor alone: a new `left` in every frame lays the page out in every frame.
+  place(marker, `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) rotate(${angle.toFixed(3)}rad)`)
+}
+const placed = new WeakMap<HTMLElement, string>()
+/** Write a transform only when it is a new one. */
+function place(node: HTMLElement, transform: string) {
+  if (placed.get(node) === transform) return
+  placed.set(node, transform)
+  node.style.transform = transform
 }
 // A small bar above Liv. Holding Use fills it as the work progresses; holding Block shows the guard left.
 function holdMeter(p: Location) {
@@ -3288,10 +3373,19 @@ function holdMeter(p: Location) {
     if (kind !== 'chamber') meter.querySelector('b')!.textContent = kind === 'guard' ? 'GUARD' : ''
   }
   meter.toggleAttribute('data-low', kind === 'guard' && fill < 0.3)
-  meter.style.setProperty('--fill', Math.min(1, fill).toFixed(3))
+  const share = Math.min(1, fill).toFixed(3)
+  if (meter.dataset.fill !== share) {
+    meter.dataset.fill = share
+    meter.style.setProperty('--fill', share)
+  }
   projected.set(p.x, 2.25, p.y).project(camera)
-  meter.style.left = ((1 + projected.x) * canvasWidth) / 2 + 'px'
-  meter.style.top = ((1 - projected.y) * canvasHeight) / 2 + 'px'
+  const spot =
+    (((1 + projected.x) * canvasWidth) / 2).toFixed(1) +
+    'px ' +
+    (((1 - projected.y) * canvasHeight) / 2).toFixed(1) +
+    'px'
+  // `translate` leaves `transform` free for the pop when it appears.
+  if (meter.style.translate !== spot) meter.style.translate = spot
 }
 function toolPose(p: Location) {
   if (working && workTarget) {
@@ -3519,7 +3613,9 @@ function frame(now: number): void {
     const scale = sharpness.frame(frameTime)
     if (scale) renderer.setPixelRatio(scale)
   }
-  if (noticeTime < now) notice.hidden = true
+  gauge.begin(performance.now())
+  const fighting = screen === 'run' && !modalKind && !claiming && !crossing && !panelOpen && settling === 'no'
+  if (noticeTime < now && !notice.hidden) notice.hidden = true
   finds.update(now)
   if (sim && screen === 'run' && !modalKind && sim.tick % 24 === 0) meetField(sim)
   if (screen === 'intro') {
@@ -3674,12 +3770,19 @@ function frame(now: number): void {
         } else finishRun('victory')
       }
     }
+    gauge.to('fight', performance.now())
     if (sim) {
       if (now - inputTime > 85) {
         updateHud()
         inputTime = now
       }
-      if (screen === 'run') tray.draw(sim, delta)
+      // The dials turn at half the pace on phones. A new picture of the whole tray is sent to the screen each time.
+      trayTime += delta
+      if (screen === 'run' && (!compactGraphics || shadowSweep % 2)) {
+        tray.draw(sim, trayTime)
+        trayTime = 0
+      }
+      gauge.to('panels', performance.now())
       actors.daylight = world.brightness
       actors.window = world.window
       actors.sync(
@@ -3690,6 +3793,7 @@ function frame(now: number): void {
       if (sim.status !== 'dead') toolPose(sim.player)
       view.set(sim.player.x + sim.player.aimX * 0.55, 0, sim.player.y + sim.player.aimY * 0.55)
     }
+    gauge.to('bodies', performance.now())
   }
   const hero = sim?.player ?? introPosition
   const currentBiome =
@@ -3741,9 +3845,11 @@ function frame(now: number): void {
   camera.updateMatrixWorld()
   world.fitView(camera)
   sight.eye.copy(camera.position)
+  gauge.to('world', performance.now())
   pointToGoal(hero)
   holdMeter(hero)
   if (sim) fieldView.render(hero, camera, now / 1000, progression, sim)
+  gauge.to('panels', performance.now())
   if (panelOpen) {
     wardrobe.render(renderer, now)
     inspection.render(renderer, now)
@@ -3756,12 +3862,23 @@ function frame(now: number): void {
   // New casters appear as weapons, foes and buildings spawn; a twice-a-second
   // sweep keeps every one on a fixed shadow program.
   if (++shadowSweep % 30 === 1) {
+    // The camp has time to spare. What it unpacks here never has to be unpacked in a fight.
+    if (screen === 'camp' && !modalKind && !panelOpen && !claiming && settling === 'no' && shadowSweep > 240)
+      if (actors.creatures.rehearse(selectedStage)) actors.hunter.prepare()
     if (renderer.shadowMap.enabled) stabilizeShadowCasters(scene)
     keepPrograms(renderer)
   }
   // Phones redraw the shadows every other frame. The shadow of a runner is a frame old, which no eye finds.
   renderer.shadowMap.autoUpdate = !compactGraphics
   renderer.shadowMap.needsUpdate ||= settling !== 'no' || shadowSweep % 2 === 0
+  render(now, delta)
+  gauge.to('drawing', performance.now())
+  if (gauge.end(now, fighting, gaugeScene) && settings.gauge && fighting)
+    gaugeLine.textContent =
+      Math.round(gauge.live.fps) + ' fps · ' + gauge.live.ms.toFixed(1) + ' ms · game ' + gauge.live.work.toFixed(1)
+}
+
+function render(now: number, delta: number) {
   // Behind a full-screen scene or a blurred dialog the world only idles. Drawing it, and blurring the
   // result, eight times less often leaves phones cool and keeps the scene in front smooth.
   // A new building being shown off, a stairway and an open station all still need every frame.

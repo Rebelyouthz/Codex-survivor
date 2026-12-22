@@ -21,6 +21,8 @@ type InputSettings = {
 
 type Stick = {
   element: HTMLDivElement
+  knob: HTMLElement
+  gate: HTMLElement
   pointerId: number | null
   origin: Vector
   vector: Vector
@@ -85,7 +87,7 @@ function createStick(side: StickSide): Stick {
   const guide = document.createElement('i')
   guide.className = 'swipe-gate'
   element.append(knob, guide)
-  return { element, pointerId: null, origin: neutral, vector: neutral, swipe: newSwipe() }
+  return { element, knob, gate: guide, pointerId: null, origin: neutral, vector: neutral, swipe: newSwipe() }
 }
 
 function isUiTarget(target: EventTarget | null): boolean {
@@ -446,18 +448,29 @@ export class GameInput {
       special.innerHTML = weapon === 'none' ? '' : '<span class="weapon-chip">' + glyph(weapon) + '</span>'
       special.dataset.weapon = weapon
     }
-    special.setAttribute('aria-label', label)
-    special.dataset.tier = String(tier)
-    special.dataset.ready = tier ? 'yes' : 'no'
-    buttons.get('interact')!.dataset.ready = near ? 'yes' : 'no'
-    buttons.get('swap')!.dataset.ready = swap ? 'yes' : 'no'
+    // Asked many times a second. Only a change may touch the page: each write makes it style everything again.
+    mark(special, 'aria-label', label)
+    mark(special, 'data-tier', String(tier))
+    mark(special, 'data-ready', tier ? 'yes' : 'no')
+    mark(buttons.get('interact')!, 'data-ready', near ? 'yes' : 'no')
+    mark(buttons.get('swap')!, 'data-ready', swap ? 'yes' : 'no')
     const block = buttons.get('block')!
     // Block only appears once Raise Guard is learned in the Defence branch.
     if (block.hidden === guard) block.hidden = !guard
-    block.dataset.ready = weapon === 'none' ? 'no' : 'yes'
-    this.moveStick.element.style.setProperty('--ready', Math.round(dash * 360) + 'deg')
-    this.aimStick.element.style.setProperty('--ready', Math.round(ready * 360) + 'deg')
+    mark(block, 'data-ready', weapon === 'none' ? 'no' : 'yes')
+    // The ring has a notch every fifteen degrees, and nobody sees it turn faster than fifteen times a second.
+    const dashTurn = Math.round(dash * 24) * 15,
+      readyTurn = Math.round(ready * 24) * 15
+    if ((dashTurn === this.dashTurn && readyTurn === this.readyTurn) || performance.now() - this.turned < 66) return
+    this.turned = performance.now()
+    if (dashTurn !== this.dashTurn)
+      this.moveStick.element.style.setProperty('--ready', (this.dashTurn = dashTurn) + 'deg')
+    if (readyTurn !== this.readyTurn)
+      this.aimStick.element.style.setProperty('--ready', (this.readyTurn = readyTurn) + 'deg')
   }
+  private dashTurn = -1
+  private turned = 0
+  private readyTurn = -1
 
   private mountTouchControls(): void {
     this.touchControls.className = 'touch-controls'
@@ -568,8 +581,8 @@ export class GameInput {
     const invertX = aim && this.settings.invertAimX ? -1 : 1
     const invertY = aim && this.settings.invertAimY ? -1 : 1
     stick.vector = { x: visual.x * invertX, y: visual.y * invertY }
-    stick.element.style.setProperty('--stick-x', `${visual.x * radius}px`)
-    stick.element.style.setProperty('--stick-y', `${visual.y * radius}px`)
+    // Straight on the knob: a variable on the ring would restyle everything inside it, sixty times a second.
+    stick.knob.style.transform = `translate(${(visual.x * radius).toFixed(1)}px,${(visual.y * radius).toFixed(1)}px)`
     const swipe = stick.swipe
     const travel = swipeProgress(
       swipe.center,
@@ -580,7 +593,8 @@ export class GameInput {
       window.innerHeight || Infinity,
     )
     const enabled = this.settings.swipes && (!aim || !this.settings.buttonSpecial)
-    stick.element.style.setProperty('--swipe-progress', String(enabled ? Math.min(1, travel) : 0))
+    const gate = enabled ? Math.min(0.6, Math.max(0, (Math.min(1, travel) - 0.38) * 0.94)).toFixed(2) : '0'
+    if (stick.gate.style.opacity !== gate) stick.gate.style.opacity = gate
     if (!enabled) return
     if (
       Math.max(Math.abs(event.clientX - swipe.center.x), Math.abs(event.clientY - swipe.center.y)) <
@@ -616,10 +630,14 @@ export class GameInput {
     stick.pointerId = null
     stick.vector = neutral
     stick.swipe = newSwipe()
-    stick.element.style.removeProperty?.('--swipe-progress')
     stick.element.classList.remove('is-held')
-    stick.element.style.setProperty('--stick-x', '0px')
-    stick.element.style.setProperty('--stick-y', '0px')
+    stick.knob.style.transform = 'none'
+    stick.gate.style.opacity = '0'
     if (id !== null) releasePointer(stick.element, id)
   }
+}
+
+/** Set an attribute only when it says something new. */
+function mark(node: HTMLElement, name: string, value: string) {
+  if (node.getAttribute(name) !== value) node.setAttribute(name, value)
 }

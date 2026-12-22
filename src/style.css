@@ -291,7 +291,7 @@ input[type=range], input[type=checkbox] { accent-color: var(--accent) }
 .touch-stick[data-stick="aim"] { right: max(13px, calc(env(safe-area-inset-right) + 7px)); left: auto; border-color: #b7c8f19a }
 .touch-stick::after { content: 'MOVE'; position: absolute; bottom: 8px; color: #e1f3de; font: 9px var(--mono); letter-spacing: .14em; pointer-events: none }
 .touch-stick[data-stick="aim"]::after { content: 'AIM'; color: #e1e9ff }
-.touch-knob { transform: translate(var(--stick-x, 0px), var(--stick-y, 0px)); box-shadow: 0 2px 12px #0009 }
+.touch-knob { box-shadow: 0 2px 12px #0009; will-change: transform }
 .touch-actions { bottom: max(113px, calc(env(safe-area-inset-bottom) + 90px)); width: min(174px, 42vw); gap: 4px; display: grid; grid-template-columns: repeat(3, 1fr) }
 .touch-actions button { min-height: 44px; min-width: 0; padding: 3px 1px; border-radius: 6px; font-size: 11px; user-select: none; -webkit-touch-callout: none }
 .touch-actions button:active { background: #527256 }

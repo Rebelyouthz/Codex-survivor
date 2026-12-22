@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mediaFile } from './media.ts'
 import { spin } from './motion.ts'
 
 const CAPACITY = 64
@@ -29,8 +30,12 @@ const soft = (x: number, y: number) => {
   )
 }
 
-/** Moth scales, veins, bands and one false eye per wing. Alpha carries the torn edge. */
-function* painting(size: number): Generator<undefined, THREE.DataTexture[]> {
+/**
+ * Moth scales, veins, bands and one false eye per wing. Alpha carries the torn edge.
+ * `scripts/bake-wings.sh` has painted them into `media/moth-*.webp`: painting takes a phone a quarter of a
+ * second, and it fell in the first fight below the stairs.
+ */
+export function* painting(size: number): Generator<undefined, THREE.DataTexture[]> {
   const data = new Uint8Array(size * size * 4),
     glow = new Uint8Array(size * size * 4)
   for (let y = 0; y < size; y++) {
@@ -135,9 +140,32 @@ export class MothWings {
     this.mesh.visible = false
   }
 
-  /** Paint the scales ahead of the first moth, a few milliseconds at a time. */
+  /** Fetch the painted wings. Without the files they are painted here, a few milliseconds at a time. */
   async paint(size: number) {
     if (this.painted) return
+    try {
+      const loader = new THREE.ImageBitmapLoader().setOptions({
+        premultiplyAlpha: 'none',
+        colorSpaceConversion: 'none',
+        ...(size < 256 && { resizeWidth: size, resizeHeight: size, resizeQuality: 'medium' }),
+      })
+      const pictures = await Promise.all(
+        ['moth-scales.webp', 'moth-glow.webp'].map((file) => loader.loadAsync(mediaFile(file))),
+      )
+      return this.wear(
+        pictures.map((picture) => {
+          const map = new THREE.Texture(picture)
+          // The bitmap already lies the way the painted rows did.
+          map.flipY = false
+          map.colorSpace = THREE.SRGBColorSpace
+          map.anisotropy = 4
+          map.needsUpdate = true
+          return map
+        }),
+      )
+    } catch {
+      // Paint them instead.
+    }
     const work = painting(size)
     for (let end = performance.now() + 3; ; ) {
       const row = work.next()

@@ -118,7 +118,7 @@
   height: 100%;
 }
 .tray-slot.cooling .tray-icon {
-  filter: saturate(0.7) brightness(0.92);
+  opacity: 0.82;
 }
 .tray-slot.spent {
   opacity: 0.45;

@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Site } from './landmarks.ts'
+import { matte } from './shading.ts'
 
 /**
  * Low ground detail for the sites without a meadow: snow drifts and ice for
@@ -184,7 +185,7 @@ function snowfield(site: Site, random: Random, height: Height): Dressing {
   // Darker than the crust: the lit crest meets the surrounding snow and the
   // flanks fall into blue shade, so a drift reads by its form, not its outline.
   const shade = new THREE.Color(0x8fb0c4)
-  const snow = new THREE.MeshStandardMaterial({ roughness: 0.9 })
+  const snow = matte(new THREE.MeshStandardMaterial({ roughness: 0.9 }))
   const drifts = layer('Snow drifts', mound(), snow, 380, (dummy, color) => {
     if (!drift(dummy)) return false
     color.setHex(0xbcd3df).lerp(shade, random() * 0.35)
@@ -229,7 +230,7 @@ function steppe(site: Site, random: Random, height: Height): Dressing {
       .multiplyScalar(0.88 + random() * 0.34)
     return true
   })
-  const stone = new THREE.MeshStandardMaterial({ roughness: 0.93, flatShading: true })
+  const stone = matte(new THREE.MeshStandardMaterial({ roughness: 0.93, flatShading: true }))
   const rubble = scatter(site, random, height, 3.6, 42, (p) => {
     const s = 0.06 + random() ** 2.4 * 0.42
     p.sx = s * (1 + random() * 0.8)
@@ -261,7 +262,7 @@ function glassland(site: Site, random: Random, height: Height, pyramid: boolean)
     (color, i) => color.setHex(tints[i % tints.length]).multiplyScalar(0.75 + random() * 0.4),
   )
   if (!pyramid) return { meshes: [shards] }
-  const sand = new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true })
+  const sand = matte(new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true }))
   const blocks = layer('Sandstone rubble', new THREE.BoxGeometry(), sand, 180, (dummy, color) => {
     const [x, z] = point(random, 4, 42)
     if (blocked(site, x, z)) return false
@@ -316,7 +317,7 @@ function underworld(site: Site, random: Random, height: Height): Dressing {
 }
 
 function rubbleField(site: Site, random: Random, height: Height, vault: boolean): Dressing {
-  const stone = new THREE.MeshStandardMaterial({ roughness: 0.92, flatShading: true })
+  const stone = matte(new THREE.MeshStandardMaterial({ roughness: 0.92, flatShading: true }))
   const piece = scatter(site, random, height, 3.8, 42, (p) => {
     const s = 0.07 + random() ** 2.3 * 0.46
     p.sx = s * (1 + random() * (vault ? 1.4 : 0.7))

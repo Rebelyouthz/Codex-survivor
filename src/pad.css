@@ -61,6 +61,3 @@
     100% 2px no-repeat;
   opacity: 0;
 }
-.touch-stick.is-held .swipe-gate {
-  opacity: clamp(0, calc((var(--swipe-progress, 0) - 0.38) * 0.94), 0.6);
-}

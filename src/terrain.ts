@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Biome } from './world.ts'
+import { matte } from './shading.ts'
 
 export function surfaceFor(biome: Biome) {
   switch (biome) {
@@ -21,6 +22,8 @@ export type Surface = ReturnType<typeof surfaceFor>
 // Vertex-scale weather masks keep the large cloud and canopy bands cheap.
 // Wet hollows share the ground material and the shadow from the live sun.
 export function weatherGround(material: THREE.MeshStandardMaterial, surface: Surface, time: { value: number }) {
+  // Only wet ground shines.
+  if (surface !== 'rain') matte(material)
   if (surface === 'stone') return
   material.customProgramCacheKey = () => surface
   material.onBeforeCompile = (shader) => {
