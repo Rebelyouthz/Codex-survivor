@@ -5,7 +5,7 @@ import { openAtlas, linkHint } from './pathAtlas.ts'
 import { completion } from './mastery.ts'
 import { MAX_RANK, type PathOption } from './refinement.ts'
 import { lockStart } from './chamber.ts'
-import { FIELD_CARDS } from './combat.ts'
+import { ARMS, CARDS, EXTRAS, FIELD_CARDS, MANUALS, type CardChoice } from './combat.ts'
 import { wardenHints } from './wardens.ts'
 import { Descent, descentDuration } from './descent.ts'
 import { buildShaders, keepPrograms, rememberUnpacking, Sharpness } from './graphics.ts'
@@ -29,7 +29,9 @@ import {
   inezLetterPreface,
 } from './voiceLines.ts'
 import { letters } from './letters.ts'
-import { cardMetric, sealCard, gatherFlight } from './presentation.ts'
+import { cardMetric, cardWords, gain, sealCard, gatherFlight } from './presentation.ts'
+import { GRADES } from './deal.ts'
+import { spinReels } from './reels.ts'
 import { Inspection } from './inspect.ts'
 import { campGoal, houseLine, FieldWork, deposits, costText, isResource, type FieldNode } from './field'
 import { FieldView } from './fieldView'
@@ -96,6 +98,7 @@ import './coach.css'
 import './vitals.css'
 import './finds.css'
 import './threat.css'
+import './hand.css'
 import './directory.css'
 import './pad.css'
 import { PadMenus } from './pad.ts'
@@ -1982,7 +1985,7 @@ const cardPaint = [
   'vamp',
   'thorns',
 ]
-function refineCard(card: import('./combat.ts').CardChoice, paths: PathOption[]) {
+function refineCard(card: CardChoice, paths: PathOption[]) {
   return new Promise<PathOption | undefined>((resolve) => {
     const dlg = document.createElement('dialog')
     dlg.className = 'refine'
@@ -2015,83 +2018,123 @@ function refineCard(card: import('./combat.ts').CardChoice, paths: PathOption[])
     dlg.showModal()
   })
 }
-function showCards(redrawn = false): void {
-  if (!sim) return
-  showModal(
-    'cards',
-    '<span class="kicker">RUN LEVEL ' +
-      sim.level +
-      '</span><h2 id="modal-heading">Select upgrade</h2><div class="cards"></div>',
-    true,
+/** What the toolbar under the hand is asking for, when a tap on a card should do something else than take it. */
+let handMode: '' | 'banish' | 'listen' = ''
+let settleHand = () => {}
+const cardKinds = {
+  power: 'Automatic',
+  manual: 'Manual weapon',
+  weapon: 'Weapon mod',
+  stat: 'Passive',
+  slot: 'New place',
+} as const
+
+/** Lay one card on the table. */
+function handCard(card: CardChoice, run: CombatSim) {
+  const button = document.createElement('button')
+  const unlock = completion(run.cardLevels, card.id, card.nextLevel)
+  button.className = 'upgrade-card reward-card'
+  button.dataset.card = card.id
+  button.dataset.grade = card.rarity.toLowerCase()
+  button.dataset.rank = String(card.nextLevel)
+  button.dataset.kind = card.kind
+  button.style.setProperty('--rarity', rarityColors[card.rarity] ?? rarityColors.Common)
+  const node = <K extends keyof HTMLElementTagNameMap>(tag: K, name: string, text = '') => {
+    const child = document.createElement(tag)
+    child.className = name
+    child.textContent = text
+    return child
+  }
+  const icon = node('span', 'card-icon')
+  icon.setAttribute('aria-hidden', 'true')
+  icon.dataset.power = card.id
+  const art = cardPaint.indexOf(card.id)
+  if (art >= 0) {
+    icon.classList.add('painted')
+    icon.style.setProperty('--pos', ((art % 4) * 100) / 3 + '% ' + (Math.floor(art / 4) * 100) / 3 + '%')
+    const stamp = node('i', 'card-seal')
+    stamp.innerHTML = lootIcon(card.id)
+    icon.append(stamp)
+  } else icon.innerHTML = lootIcon(card.id)
+
+  const rank = node('small', 'card-rank')
+  const environment = FIELD_CARDS.some((c) => c.id === card.id)
+  rank.append(
+    node('b', 'card-grade', card.rarity),
+    node('span', 'card-kind', environment ? 'Environment' : cardKinds[card.kind]),
   )
-  if (!redrawn) audio.reward()
-  const grid = modalContent.querySelector('.cards')!
-  if (sim.cardChoices.length > 3) grid.classList.add('wide')
-  for (const card of sim.cardChoices) {
-    const button = document.createElement('button')
-    button.className = 'upgrade-card reward-card'
-    button.dataset.card = card.id
-    button.style.setProperty('--rarity', rarityColors[card.rarity] ?? rarityColors.Common)
-    const icon = document.createElement('span')
-    icon.className = 'card-icon'
-    icon.setAttribute('aria-hidden', 'true')
-    icon.dataset.power = card.id
-    const art = cardPaint.indexOf(card.id)
-    if (art >= 0) {
-      icon.classList.add('painted')
-      icon.style.setProperty('--pos', ((art % 4) * 100) / 3 + '% ' + (Math.floor(art / 4) * 100) / 3 + '%')
-    } else icon.innerHTML = lootIcon(card.id)
-    button.dataset.rank = String(card.nextLevel)
-    button.dataset.kind = card.kind
-    const track = document.createElement('span')
-    track.className = 'pips'
+  const name = node('strong', '', unlock ? 'Fuse · ' + unlock[2] : card.title)
+  const description = node(
+    'span',
+    'card-text',
+    unlock
+      ? (card.id === 'edge' ? card.title : card.title.replace('Mastery · ', '')) + ' · ' + unlock[3]
+      : cardWords(card),
+  )
+  if (!unlock && (card.id === 'lightning' || card.id === 'waterfall')) {
+    const partner = card.id === 'lightning' ? 'waterfall' : 'lightning'
+    if (run.powerLevels[partner]) description.textContent += ' Synergy when both reach rank 3.'
+  }
+  const metric = node('em', 'card-stat')
+  const after = cardMetric(card, progression.state.tuning, run)
+  const before = card.level ? cardMetric(card, progression.state.tuning, run, true) : ''
+  for (const [i, part] of gain(before, after).entries()) {
+    if (i) metric.append(' · ')
+    metric.append(part.text)
+    if (part.now) metric.append(node('s', '', part.was), node('b', '', part.now), part.rest ?? '')
+  }
+  if (card.kind === 'slot') metric.textContent = slotLine(card.id, run)
+  const growth = node('span', 'card-growth')
+  if (card.kind === 'slot' || card.id.startsWith('supply-')) growth.textContent = 'At once'
+  else {
+    growth.textContent = card.level ? 'Rank ' + card.level + ' → ' + card.nextLevel : 'New · Rank ' + card.nextLevel
+    const track = node('span', 'pips')
     track.innerHTML = Array.from(
       { length: MAX_RANK },
       (_, i) => '<i class="' + (i < card.level ? 'past' : i < card.nextLevel ? 'gain' : '') + '"></i>',
     ).join('')
-    const rank = document.createElement('small')
-    rank.className = 'card-rank'
-    const kind =
-      card.kind === 'power'
-        ? 'Automatic'
-        : card.kind === 'manual'
-          ? 'Manual weapon'
-          : card.kind === 'weapon'
-            ? 'Weapon Mod'
-            : 'Passive'
-    rank.textContent = card.rarity + ' · ' + (FIELD_CARDS.some((c) => c.id === card.id) ? 'Environment' : kind)
-    const name = document.createElement('strong')
-    const unlock = completion(sim.cardLevels, card.id, card.nextLevel)
-    name.textContent = unlock ? 'Fuse · ' + unlock[2] : card.title
-    const description = document.createElement('span')
-    description.textContent = unlock
-      ? (card.id === 'edge' ? card.title : card.title.replace('Mastery · ', '')) + ' · ' + unlock[3]
-      : card.description
-    if (!unlock && (card.id === 'lightning' || card.id === 'waterfall')) {
-      const partner = card.id === 'lightning' ? 'waterfall' : 'lightning'
-      if (sim.powerLevels[partner]) description.textContent += ' Synergy when both reach rank 3.'
-    }
-    const growth = document.createElement('span')
-    growth.className = 'card-growth'
-    growth.textContent = card.id.startsWith('supply-')
-      ? 'Instant'
-      : (card.level ? 'Rank ' + card.level + ' → ' + card.nextLevel : 'Unlock · Rank ' + card.nextLevel) +
-        ' / ' +
-        MAX_RANK
     growth.append(track)
-    const metric = document.createElement('em')
-    metric.className = 'card-stat'
-    metric.textContent = cardMetric(card, progression.state.tuning, sim)
-    if (card.nextLevel >= MAX_RANK) button.classList.add('evolved')
-    const stamp = document.createElement('i')
-    stamp.className = 'card-seal'
-    if (art >= 0) {
-      stamp.innerHTML = lootIcon(card.id)
-      icon.append(stamp)
-    }
-    button.append(icon, rank, name, description, metric, growth)
-    grid.append(button)
   }
+  if (card.nextLevel >= MAX_RANK) button.classList.add('evolved')
+  button.append(icon, rank, name, description, metric, growth)
+  return button
+}
+function slotLine(id: string, run: CombatSim) {
+  const now = id === 'slot-manual' ? run.manualSlots : id === 'slot-automatic' ? run.automaticSlots : run.passiveSlots
+  return now + ' → ' + (now + 1) + ' places'
+}
+
+/** Let the wheels run over the given cards. The faces come from the whole deck, so any card could still be the one. */
+function spinHand(cards: readonly HTMLElement[]) {
+  const faces = [...MANUALS, ...ARMS, ...EXTRAS, ...CARDS].map((card) => lootIcon(card.id))
+  settleHand = spinReels(
+    cards.map((card) => ({
+      card,
+      window: card.querySelector<HTMLElement>('.card-icon')!,
+      grade: GRADES.find((grade) => grade.toLowerCase() === card.dataset.grade)!,
+    })),
+    faces,
+    (kind, grade) => audio.reel(kind, grade),
+    calmMotion.matches,
+  )
+}
+
+function showCards(redrawn = false): void {
+  if (!sim) return
+  const run = sim
+  handMode = ''
+  showModal(
+    'cards',
+    '<span class="kicker">RUN LEVEL ' +
+      run.level +
+      '</span><h2 id="modal-heading">Select upgrade</h2><div class="cards"></div>',
+    true,
+  )
+  if (!redrawn) audio.reward()
+  const grid = modalContent.querySelector<HTMLElement>('.cards')!
+  const heading = modalContent.querySelector('h2')!
+  grid.dataset.count = String(run.cardChoices.length)
+  grid.append(...run.cardChoices.map((card) => handCard(card, run)))
   grid.querySelector('button')?.focus({ preventScroll: true })
   if (narrator.once(narration.cards, 'Narrator', false)) {
     const intro = document.createElement('p')
@@ -2099,40 +2142,67 @@ function showCards(redrawn = false): void {
     intro.textContent = narration.cards
     grid.before(intro)
   }
-  const previews = document.createElement('div')
-  previews.className = 'card-voice-controls'
-  for (const [index, card] of sim.cardChoices.entries()) {
-    const listen = document.createElement('button')
-    listen.type = 'button'
-    listen.textContent = 'Listen ' + (index + 1)
-    listen.setAttribute('aria-label', 'Listen to ' + card.title)
-    const fusion = completion(sim.cardLevels, card.id, card.nextLevel)
-    listen.addEventListener('click', () =>
-      narrator.say(fusion ? card.title + '. ' + fusion[3] : card.description, 'Narrator', false),
-    )
-    previews.append(listen)
+  const tools = document.createElement('div')
+  tools.className = 'card-voice-controls'
+  const tool = (icon: string, text: string, use: () => void) => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.innerHTML = lootIcon(icon)
+    button.append(text)
+    button.addEventListener('click', use)
+    tools.append(button)
+    return button
   }
-  const atlas = document.createElement('button')
+  const modes: HTMLButtonElement[] = []
+  const arm = (mode: 'banish' | 'listen', button: HTMLButtonElement, question: string) => {
+    handMode = handMode === mode ? '' : mode
+    grid.dataset.mode = handMode
+    heading.textContent = handMode ? question : 'Select upgrade'
+    for (const other of modes) other.setAttribute('aria-pressed', String(other === button && !!handMode))
+  }
+  const atlas = tool('orbit', 'Fusions', () => sim && openAtlas(sim))
   atlas.className = 'open-atlas'
-  atlas.textContent = 'Fusions'
-  atlas.onclick = () => {
-    if (sim) openAtlas(sim)
-  }
-  previews.prepend(atlas)
-  grid.after(previews)
-  // Second Look (skill tree): deal a fresh hand once per run.
-  if (sim.rerolls > 0) {
-    const again = document.createElement('button')
-    again.type = 'button'
-    again.className = 'secondary card-redraw'
-    again.textContent = 'Redraw cards · ' + sim.rerolls + ' left'
-    again.addEventListener('click', () => {
+  modes.push(tool('surge', 'Listen', () => arm('listen', modes[0]!, 'Which card?')))
+  if (run.rerolls > 0)
+    tool('second-look', 'Redraw ' + run.rerolls, () => {
       if (!sim?.redraw()) return
-      audio.ui('card')
       showCards(true)
     })
-    previews.after(again)
+  if (run.banishes > 0)
+    modes.push(tool('scythe', 'Banish ' + run.banishes, () => arm('banish', modes[1]!, 'Send which away?')))
+  for (const mode of modes) mode.setAttribute('aria-pressed', 'false')
+  grid.after(tools)
+  spinHand([...grid.children] as HTMLElement[])
+}
+
+/** A tap on a card while the toolbar asks for something else. Returns true when the tap was used up. */
+function useHandMode(target: HTMLButtonElement) {
+  if (!sim || !handMode) return false
+  const run = sim
+  const card = run.cardChoices.find((choice) => choice.id === target.dataset.card)
+  if (!card) return true
+  if (handMode === 'listen') {
+    const fusion = completion(run.cardLevels, card.id, card.nextLevel)
+    narrator.say(fusion ? card.title + '. ' + fusion[3] : card.description, 'Narrator', false)
+    return true
   }
+  const index = run.cardChoices.indexOf(card)
+  if (!run.banish(card.id)) {
+    toast(card.level ? 'A card you carry stays in the deck' : 'This one cannot be sent away')
+    return true
+  }
+  const fresh = handCard(run.cardChoices[index]!, run)
+  target.replaceWith(fresh)
+  audio.ui('card')
+  const button = modalContent.querySelector<HTMLButtonElement>('.card-voice-controls [aria-pressed="true"]')
+  button?.click()
+  if (button) {
+    button.lastChild!.textContent = 'Banish ' + run.banishes
+    button.hidden = run.banishes <= 0
+  }
+  fresh.focus({ preventScroll: true })
+  spinHand([fresh])
+  return true
 }
 
 function showPause(background = false): void {
@@ -2655,6 +2725,12 @@ document.addEventListener('click', async (event) => {
     return
   }
   if (target.dataset.card && sim && modalKind === 'cards' && !choosing) {
+    // A tap while the wheels still turn only stops them, so nobody takes a card unseen.
+    if (target.parentElement?.querySelector('.spinning')) {
+      settleHand()
+      return
+    }
+    if (useHandMode(target)) return
     choosing = true
     const spokenCard = sim.cardChoices.find((card) => card.id === target.dataset.card)
     const active = sim
@@ -2668,7 +2744,12 @@ document.addEventListener('click', async (event) => {
     } finally {
       choosing = false
     }
-    if (active !== sim || modalKind !== 'cards' || !active.chooseCard(target.dataset.card, choice?.id)) return
+    if (active !== sim || modalKind !== 'cards') return
+    if (!active.chooseCard(target.dataset.card, choice?.id)) {
+      // The cards have burnt away already, so a refused pick needs a fresh table.
+      if (active.status === 'cards') showCards(true)
+      return
+    }
     audio.reward()
     const power = powerNames[target.dataset.card as SurvivorPowerId]
     const paired = spokenCard && completion(sim.cardLevels, spokenCard.id, spokenCard.nextLevel)

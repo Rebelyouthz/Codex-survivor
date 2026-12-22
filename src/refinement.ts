@@ -199,7 +199,8 @@ export function pathsFor(
   return hand
 }
 
-export function manualGrowth(id: string, rank: number) {
+/** `quality` is what the grades of the picks have added, counted in ranks. */
+export function manualGrowth(id: string, rank: number, quality = 0) {
   const step = id === 'katana' ? 0.07 : 0.115
-  return step * Math.max(0, Math.min(rank, MAX_RANK) - 1)
+  return step * Math.max(0, Math.max(0, Math.min(rank, MAX_RANK) - 1) + quality)
 }

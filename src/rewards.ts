@@ -140,6 +140,29 @@ const weaponArt = {
     paint('f4fbff', 'M36 20Q53 18 57 40 58 24 47 17 41 15 35 18Z') +
     paint('e2392f', 'M57 40Q63 50 57 54 51 50 57 40Z') +
     gem(36, 14, 6, '9c211d', 'ff5546', 'ffc3a8'),
+  // Another place to carry something: an empty setting, and the light that is about to fill it.
+  'slot-manual':
+    paint('5a3a22', 'M14 8H50L46 50 32 61 18 50Z') +
+    paint('8d5d34', 'M14 8H50L48 28 32 34 16 28Z') +
+    paint('d99a3d', 'M10 5H54V14H10ZM20 50 32 61 44 50 32 54Z') +
+    paint('ffe2a0', 'M10 5H54V8H10Z') +
+    paint('1c1512', 'M24 18H40L38 42 32 47 26 42Z') +
+    paint('ffd36e', 'M29.5 24H34.5V29.500H40V34.500H34.500V40H29.500V34.500H24V29.500H29.500Z') +
+    shine,
+  'slot-automatic':
+    radial(6, paint('2c4a86', 'M32 1 42 14 32 19 22 14Z') + paint('8fd0ff', 'M32 1 42 14 32 11 22 14Z')) +
+    disc('16264d', 19) +
+    disc('3f7fe0', 15) +
+    disc('0d1838', 12.5) +
+    paint('b9f4ff', 'M29.500 22H34.500V29.500H42V34.500H34.500V42H29.500V34.500H22V29.500H29.500Z') +
+    shine,
+  'slot-passive':
+    paint('3b1f62', 'M32 3 55 15V41Q50 55 32 62 14 55 9 41V15Z') +
+    paint('8d55d8', 'M32 3 55 15 32 22 9 15Z') +
+    paint('5f36a0', 'M9 15 32 22V62Q14 55 9 41Z') +
+    disc('1b0f33', 13, 32, 36) +
+    paint('f0c9ff', 'M29.500 27H34.500V33.500H41V38.500H34.500V45H29.500V38.500H23V33.500H29.500Z') +
+    shine,
   dodge:
     paint('1b5f68', 'M12 14Q22 4 28 14L24 30 28 44 20 60 12 58 17 43 10 30Z') +
     paint('38b8a8', 'M24 12Q34 2 40 12L36 30 40 44 32 60 24 58 29 43 22 30Z') +

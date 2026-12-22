@@ -7,6 +7,7 @@
 // Both go to the active objective and hunt the nearest foe while a seal holds.
 
 import type { CombatSim } from '../src/combat.ts'
+import { STRENGTH } from '../src/deal.ts'
 
 export function rng(seed: number) {
   let s = seed >>> 0
@@ -20,6 +21,16 @@ export function rng(seed: number) {
 
 export type Pilot = 'expert' | 'casual'
 
+/** How a good player reads a card: what the grade gives, and whether it adds to what is carried already. */
+function value(card: CombatSim['cardChoices'][number]) {
+  return (
+    STRENGTH[card.rarity] +
+    (card.kind === 'power' ? 0.8 : 0) +
+    (card.kind === 'slot' ? 0.5 : 0) +
+    (card.level ? 0.3 : 0)
+  )
+}
+
 /** Returns a function that plays one simulation tick for the given pilot. */
 export function pilotStep(s: CombatSim, seed: number, pilot: Pilot, profile: { starter?: string } = {}) {
   const random = rng(seed * 7919 + s.stage)
@@ -31,7 +42,7 @@ export function pilotStep(s: CombatSim, seed: number, pilot: Pilot, profile: { s
     if (s.status === 'cards') {
       const choice = casual
         ? s.cardChoices[Math.floor(random() * s.cardChoices.length)]
-        : (s.cardChoices.find((c) => c.kind === 'power') ?? s.cardChoices[0])
+        : s.cardChoices.reduce((best, c) => (value(c) > value(best) ? c : best))
       const refine = choice.level && (choice.kind === 'manual' || choice.kind === 'power')
       const offered = s.optionsFor(choice)
       const wanted = s.level % 2 ? 'rapid' : 'focus'

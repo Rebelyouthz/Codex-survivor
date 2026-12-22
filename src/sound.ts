@@ -533,6 +533,13 @@ export class GameSound {
     }
   }
 
+  /** The wheels of a hand of cards: a click for every picture that passes, and a stop that rings like its grade. */
+  reel(kind: 'tick' | 'stop', grade: number) {
+    if (kind === 'tick') return this.rewardCue('tick')
+    this.rewardCue('slam')
+    this.rune(grade, 6)
+  }
+
   rewardCue(step: Cue) {
     if (!this.enabled || this.context?.state !== 'running') return
     if (step === 'finish') this.reward()
