@@ -1,4 +1,4 @@
-import { artifactGate } from './coffer.ts'
+import { artifactGate, artifactPlaces } from './coffer.ts'
 import { RARITIES } from './progression.ts'
 
 /** Total profile XP a level asks for. Each level needs 160 XP more than the one before. */
@@ -19,6 +19,14 @@ const unlocks: Record<number, LevelGift[]> = {
 unlocks[artifactGate] = [
   { icon: 'artifact-0', label: 'Artifacts', detail: 'Bind two at the Hearth, and get a Rare chest', unlock: true },
 ]
+artifactPlaces.slice(2).forEach((level, i) => {
+  ;(unlocks[level] ??= []).push({
+    icon: 'artifact-' + (10 + i),
+    label: ['Third', 'Fourth'][i] + ' artifact place',
+    detail: i ? 'Room for a full family and one more' : 'Three of a family wake a power',
+    unlock: true,
+  })
+})
 // Memory Resonance asks for two more levels each time. The rank itself is bought with essence at the Hideout.
 RARITIES.forEach((rarity, rank) => {
   if (!rank) return

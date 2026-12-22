@@ -21,6 +21,7 @@ import {
   artifactGate,
   artifacts,
   attunement,
+  placesAt,
   grades,
   grantChest,
   normalizeCoffer,
@@ -969,10 +970,11 @@ export class Progression {
     const worn =
       this.#state.hero.level >= artifactGate
         ? attunement(this.#state.coffer)
-        : { health: 0, damage: 0, speed: 0, rate: 0 }
+        : { health: 0, damage: 0, speed: 0, rate: 0, power: undefined }
     const built = (id: Building) => Number(isComplete(this.#state, id))
     return {
       rate: worn.rate,
+      power: worn.power,
       health: worn.health + bonus.health + 12 * built('hearth') + 10 * built('home') + 6 * built('stash'),
       damage: worn.damage + bonus.damage + 0.1 * built('forge') + 0.05 * built('questboard'),
       speed: worn.speed + bonus.speed + 0.2 * built('shop'),
@@ -1306,10 +1308,10 @@ export class Progression {
   }
   equipArtifact(id: number) {
     if (this.#state.hero.level < artifactGate || !Number.isInteger(id) || !this.#state.coffer.ranks[id]) return false
-    return this.#change(({ coffer }) => {
+    return this.#change(({ coffer, hero }) => {
       const slot = coffer.equipped.indexOf(id)
       if (slot !== -1) coffer.equipped.splice(slot, 1)
-      else if (coffer.equipped.length < 2) coffer.equipped.push(id)
+      else if (coffer.equipped.length < placesAt(hero.level)) coffer.equipped.push(id)
       else return false
       return true
     })

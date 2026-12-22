@@ -67,6 +67,7 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard') {
       attrs.strength * ATTRIBUTE_GAINS.strength +
       attrs.precision * ATTRIBUTE_GAINS.precision +
       RARITIES.indexOf(profile.hero.rarity) * 0.05,
+    attuned: camps.power,
     pet: profile.pets.some((pet) => pet.assignment === 'expedition'),
     ammo,
     dashMultiplier: 1 + Number(!!melee?.mods.sheath) * 0.16 + Number(profile.hero.skills.includes('dash')) * 0.22,

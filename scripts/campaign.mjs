@@ -2,6 +2,7 @@
 // Shows how strong Liv is on her first night, and how many nights each map takes.
 // Node 22.6+: node --experimental-strip-types scripts/campaign.mjs [nights] [seeds] [expert|casual]
 import { CombatSim } from '../src/combat.ts'
+import { familyOf } from '../src/coffer.ts'
 import { heroKit } from '../src/heroKit.ts'
 import { ITEMS, MOD_SLOTS, Progression, SKILLS } from '../src/progression.ts'
 import { runXp } from '../src/session.ts'
@@ -78,6 +79,12 @@ function spend(game, seed) {
   game.findBlade()
   game.claimSupply(game.state.stats.runs)
   for (let grade = 6; grade >= 0; grade--) while (game.openChest(grade, chance(), chance()));
+  // The family she owns most of goes on first.
+  const box = game.state.coffer
+  const owned = box.ranks.map((_, id) => id).filter((id) => box.ranks[id])
+  const size = (id) => owned.filter((other) => familyOf(other) === familyOf(id)).length
+  for (const id of box.equipped) game.equipArtifact(id)
+  for (const id of owned.sort((a, b) => size(b) - size(a) || familyOf(a) - familyOf(b))) game.equipArtifact(id)
   for (const id of Object.keys(SKILLS)) game.learnSkill(id)
   for (let i = 0; game.state.hero.attributePoints && i < 60; i++) game.spendAttribute(ORDER[i % ORDER.length])
   game.ascendHero()
@@ -127,6 +134,7 @@ for (const pilot of pilots)
         pistol: (r.kit.bonuses[r.kit.starter ?? 'pistol']?.damage ?? 1).toFixed(2),
         life: Math.round(r.kit.maxHealth),
         hero: s.hero.level,
+        power: r.kit.attuned ?? '',
         skills: s.hero.skills.length,
         built: phases.flat().filter((id) => game.buildInfo(id).completed).length,
         parts: s.workshop.parts,

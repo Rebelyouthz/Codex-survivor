@@ -1,4 +1,5 @@
 import { CARDS, EXTRAS, MANUALS, SYNERGIES, VAULT, type CardClock, type CombatSim } from './combat.ts'
+import { attuned } from './coffer.ts'
 import { ceiling, fused } from './mastery.ts'
 import { lootIcon } from './rewards.ts'
 import { blessings, timed } from './urns.ts'
@@ -82,6 +83,14 @@ export function trayEntries(sim: CombatSim, touch: boolean): TrayEntry[] {
     add(id, 'manual', { key: touch || sim.loadout.length < 2 || id === sim.currentWeapon ? undefined : '1' })
   if (sim.canDash) add('dash', 'manual', { key: touch ? undefined : 'Space' })
   for (const id of Object.keys(levels)) if (levels[id] > 0 && catalog.get(id)?.kind === 'power') add(id, 'auto')
+  if (sim.attuned) {
+    const family = attuned.findIndex((a) => a.id === sim.attuned)
+    add('attuned', 'passive', {
+      icon: 'artifact-' + (10 + family),
+      title: attuned[family].name,
+      tint: [FIRE, ICE, VOLT, STONE, '#df94ff'][family],
+    })
+  }
   for (const boon of timed)
     if (sim.blessingEnds[boon] > sim.tick)
       add(boon === 'tempo' ? 'tempo-boon' : boon, 'passive', {

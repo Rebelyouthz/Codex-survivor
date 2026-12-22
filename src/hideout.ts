@@ -29,7 +29,11 @@ import {
 } from './clinic.ts'
 import {
   artifactGate,
+  artifactPlaces,
   artifacts,
+  attuned,
+  familyOf,
+  placesAt,
   attunement,
   describeArtifact,
   grades,
@@ -1325,26 +1329,58 @@ export class HideoutPanel {
       view.append(chest.view)
     })
     if (hero.level < artifactGate) return view
-    const pair = attunement(box).pair
+    const { counts, pair, power } = attunement(box)
+    const places = placesAt(hero.level)
+    const full = attuned.find((a) => a.id === power)
     const details = section(
-      'Artifacts · ' + box.equipped.length + '/2',
-      pair < 0
-        ? 'Match two inscriptions to activate the set. Effects apply next expedition.'
-        : artifacts[pair * 2][1] + ' set active · ' + inscriptions[pair],
+      'Artifacts · ' + box.equipped.length + '/' + places,
+      full
+        ? full.name + ' · ' + full.effect
+        : pair < 0
+          ? 'Two of the same inscription give a bonus. Three wake a power that changes how you fight.'
+          : counts.flatMap((n, i) => (n > 1 ? [artifacts[i * 2][1] + ' set · ' + inscriptions[i]] : [])).join(' · '),
       'artifact-0',
     )
     const slots = element('div', 'inscription-pair')
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < artifactPlaces.length; i++) {
       const id = box.equipped[i]
       const tile = element('div', id === undefined ? 'sealed' : 'bound')
+      if (i >= places) tile.classList.add('barred')
       if (id !== undefined) tile.append(art('artifact-' + id))
-      tile.append(element('span', '', id === undefined ? 'Empty socket' : artifacts[id][0]))
+      tile.append(
+        element(
+          'span',
+          '',
+          i >= places ? 'Level ' + artifactPlaces[i] : id === undefined ? 'Empty socket' : artifacts[id][0],
+        ),
+      )
       slots.append(tile)
     }
     details.append(slots)
-    box.ranks.forEach((rank, id) => {
-      if (!rank) return
-      const [name, tag] = artifacts[id],
+    // One heading for each family she owns something of, with what two and three of it give.
+    const owned = box.ranks.map((_, id) => id).filter((id) => box.ranks[id])
+    owned.sort((a, b) => familyOf(a) - familyOf(b) || a - b)
+    let heading = -1
+    owned.forEach((id) => {
+      const rank = box.ranks[id]
+      const family = familyOf(id)
+      if (family !== heading) {
+        heading = family
+        const head = element('div', 'inscription-family')
+        head.append(element('strong', '', artifacts[id][1] + ' · ' + counts[family] + ' bound'))
+        const steps = element('ol', 'inscription-steps')
+        for (const [need, text] of [
+          [2, inscriptions[family]],
+          [3, attuned[family].name + ' · ' + attuned[family].effect],
+        ] as const) {
+          const step = element('li', counts[family] >= need ? 'lit' : '')
+          step.append(element('b', '', String(need)), element('span', '', text))
+          steps.append(step)
+        }
+        head.append(steps)
+        details.append(head)
+      }
+      const name = artifacts[id][0],
         bound = box.equipped.includes(id)
       const tier = gradeOf(rank)
       const item = row(
@@ -1354,13 +1390,12 @@ export class HideoutPanel {
         bound ? 'done' : 'ready',
       )
       item.view.style.setProperty('--item-tint', gradeColors[tier])
-      item.text.append(element('span', 'hideout-detail', tag + ' 2/2 · ' + inscriptions[Math.floor(id / 2)]))
       item.actions.append(
         this.action(
           'bind-' + id,
           bound ? 'Remove' : 'Bind',
           () => game.equipArtifact(id),
-          !bound && box.equipped.length === 2,
+          !bound && box.equipped.length >= places,
           'Loadout saved.',
         ),
       )

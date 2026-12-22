@@ -483,9 +483,11 @@ class Mover {
     this.to.fill(1)
     const value = 0.86 + r() * 0.26,
       warm = (r() - 0.5) * 0.12
-    this.tint[0] = value * (1 + warm)
-    this.tint[1] = value
-    this.tint[2] = value * (1 - warm)
+    // The coat of the species first, then what sets this one apart from its pack.
+    const coat = SPECIES[breed].tint
+    this.tint[0] = (value * (1 + warm) * ((coat >> 16) & 255)) / 255
+    this.tint[1] = (value * ((coat >> 8) & 255)) / 255
+    this.tint[2] = (value * (1 - warm) * (coat & 255)) / 255
     this.yaw = NaN
   }
 }

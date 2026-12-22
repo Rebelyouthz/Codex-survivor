@@ -1238,6 +1238,11 @@ function startRun(endless = false, short = false, perimeter = false): void {
     endless,
     duration: trial ? trialDuration : undefined,
     trainingOpening: trial,
+    creatureReady: (breed) => {
+      if (actors.creatures.ready(breed)) return true
+      void actors.creatures.prepare(breed)
+      return false
+    },
     traceScenery: (x0, y0, x1, y1, power) => {
       const hit = field.contact(x0, y0, x1, y1)
       const reach = hit?.fraction ?? 1

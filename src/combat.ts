@@ -1,3 +1,4 @@
+import type { Attuned } from './coffer.ts'
 import { THREAT_MAX, threatCouplings, threatDamage, threatGrade, threatHealth, threatPay } from './threat.ts'
 import {
   BREEDS,
@@ -194,6 +195,10 @@ export interface CombatOptions {
   pet?: boolean
   autoPowers?: Partial<Record<SurvivorPowerId, number>>
   traceScenery?: (x0: number, y0: number, x1: number, y1: number, power: number) => number | undefined
+  /** The power of three matching artifacts. */
+  attuned?: Attuned
+  /** Says whether a breed can be drawn yet. One that cannot waits outside the ring. */
+  creatureReady?: (breed: Breed) => boolean
 }
 
 export interface Player {
@@ -1258,6 +1263,9 @@ function createPickup(id: number): Pickup {
 
 const frosted = (enemy: Enemy) => enemy.chill > 0 || (enemy.statusTime > 0 && enemy.statusElement === 'ice')
 
+/** Ticks between two waves of a full Tide family. */
+const ATTUNED_TIDE = 14 * 60
+
 export class CombatSim {
   readonly player: Player
   readonly pet: CombatPet | null
@@ -1323,6 +1331,14 @@ export class CombatSim {
   rerolls = 0
   private frenzyStacks = 0
   private frenzyTime = 0
+  /** Artifacts: one family of three gives one power, counted and timed here. */
+  readonly attuned: Attuned | undefined
+  private attunedCount = 0
+  private attunedReady = 0
+  private attunedRush = 0
+  private attunedX = 0
+  private attunedY = 0
+  private attunedDue = false
   private secondWindUsed = false
   get attractRadius() {
     return this.baseReach + this.cardLevel('field') * 0.65 + this.cardLevel('scavenger') * 0.4
@@ -1454,6 +1470,7 @@ export class CombatSim {
   private readonly ammo: AmmoId
   private readonly trainingOpening: boolean
   private readonly traceScenery: CombatOptions['traceScenery']
+  private readonly creatureReady: CombatOptions['creatureReady']
   private readonly activePowerLevels: Record<SurvivorPowerId, number>
   private readonly nextPowerTick: Record<SurvivorPowerId, number> = {
     aura: 46,
@@ -1535,6 +1552,10 @@ export class CombatSim {
     this.dodgeWindow = 0
     this.perfectDodges++
     if (this.kestrel) this.player.dashCooldown *= 0.5
+    if (this.attuned === 'time') {
+      this.player.dashCooldown = 0
+      this.attunedRush = this.tick + 180
+    }
     this.focusTicks = 14
     this.counterTimer = 0.8
     const gained = Math.min(12 - this.charge, this.cyber.relay ? 3 : 2)
@@ -2016,6 +2037,8 @@ export class CombatSim {
     this.bladeElement = options.bladeElement
     this.ammo = options.ammo ?? 'standard'
     this.traceScenery = options.traceScenery
+    this.creatureReady = options.creatureReady
+    this.attuned = options.attuned
     // The woodland is a manual hunting ground even with a veteran kit.
     const powers = this.perimeter ? undefined : options.autoPowers
     this.activePowerLevels = {
@@ -2799,7 +2822,8 @@ export class CombatSim {
       this.baseDamage *
       (this.tick < this.blessingEnds.ember ? 1.2 : 1) *
       (1 + 0.18 * passiveWeight(this.cardLevel('edge')) + this.runeDamage) *
-      (1 + 0.08 * this.overdrive)
+      (1 + 0.08 * this.overdrive) *
+      (this.tick < this.attunedRush ? 1.25 : 1)
     return this.profileRun ? temper(value, 1.45, 1.3) : value
   }
 
@@ -3796,11 +3820,15 @@ export class CombatSim {
     }
     if (living >= 10 + 26 * late) return false
     let breed = nextBreed(time, stage, this.met, this.wild())
-    if (time >= this.nextKing && !crowned && !this.bossSpawned) {
-      breed = 'king'
-      this.nextKing = time + 120
-    } else if (breed && heavy >= 3 + 6 * late && SPECIES[breed].health > 90) breed = 'bones'
+    const royal = time >= this.nextKing && !crowned && !this.bossSpawned
+    if (royal) breed = 'king'
+    else if (breed && heavy >= 3 + 6 * late && SPECIES[breed].health > 90) breed = 'bones'
     if (!breed) return false
+    if (this.creatureReady && !this.creatureReady(breed)) {
+      this.nextBeast = time + 0.75
+      return false
+    }
+    if (royal) this.nextKing = time + 120
     const species = SPECIES[breed]
     const pack = species.pack + (species.pack > 1 ? Math.floor(late * 2.4) : 0)
     const bearing = this.wild() * TWO_PI
@@ -4604,6 +4632,14 @@ export class CombatSim {
     bladeTorque = 0,
   ) {
     if (!enemy.active) return
+    if (
+      this.attuned === 'sky' &&
+      !contact?.powerId &&
+      weapon !== 'enemy' &&
+      source !== 'level' &&
+      ++this.attunedCount >= 16
+    )
+      this.attune(enemy)
     let impact = damage * (contact?.powerId && this.skills.includes('fuse') ? 1.15 : 1)
     let crit = ''
     if (
@@ -4865,6 +4901,7 @@ export class CombatSim {
   ) {
     this.kills++
     if (enemy.kind === 'wing') this.wingKills++
+    if (this.attuned === 'ember' && ++this.attunedCount >= 10) this.attune(enemy)
     const frenzy = this.cardLevel('frenzy')
     if (frenzy) {
       this.frenzyStacks = Math.min(Math.round(3 * passiveWeight(frenzy)), this.frenzyStacks + 1)
@@ -5079,10 +5116,18 @@ export class CombatSim {
     const player = this.player
     if (player.invulnerable > 0 || this.status !== 'active' || this.inCamp) return
     if (!this.pursuit && this.dodgeChance > 0 && this.scatter() < this.dodgeChance) return this.sidestep(dx, dy)
+    if (this.attuned === 'tide' && this.tick >= this.attunedReady && !this.pursuit) {
+      // The wave takes the whole blow.
+      this.attunedReady = this.tick + ATTUNED_TIDE
+      player.invulnerable = 0.5
+      this.areaPower('nova', player.x, player.y, 3, 14, 'ice')
+      return
+    }
     // In Endless the wardens hit harder with every minute, so survival has an end.
     damage *=
       BALANCE.incoming * (this.endless ? endlessThreat(this.elapsed, ENDLESS_SHARPENS) : threatDamage(this.threat))
     damage *= 1 - 0.012 * this.grit
+    if (this.attuned === 'chalk' && player.health < player.maxHealth * 0.4) damage *= 0.7
     if (defended && player.guard > 0) {
       player.guard = Math.max(0, player.guard - damage * 1.25)
       damage *= 0.22
@@ -5448,6 +5493,20 @@ export class CombatSim {
       out.phase = this.frenzyTime > 0 ? 'active' : 'ready'
       out.left = Math.max(0, this.frenzyTime)
       out.total = 3
+    } else if (id === 'attuned') {
+      if (this.attuned === 'ember' || this.attuned === 'sky') {
+        out.phase = 'count'
+        out.total = this.attuned === 'ember' ? 10 : 16
+        out.left = Math.min(out.total, this.attunedCount)
+      } else if (this.attuned === 'tide') {
+        out.left = Math.max(0, this.attunedReady - this.tick) * STEP
+        out.total = ATTUNED_TIDE * STEP
+        out.phase = out.left > 0 ? 'wait' : 'ready'
+      } else if (this.attuned === 'time') {
+        out.left = Math.max(0, this.attunedRush - this.tick) * STEP
+        out.total = 3
+        out.phase = out.left > 0 ? 'active' : 'ready'
+      } else out.phase = player.health < player.maxHealth * 0.4 ? 'active' : 'ready'
     } else if (id === 'second-wind') out.phase = this.secondWindUsed ? 'spent' : 'ready'
     else if (id === 'wind' || id === 'ember' || id === 'tempo-boon') {
       const boon = id === 'tempo-boon' ? 'tempo' : id
@@ -5458,7 +5517,20 @@ export class CombatSim {
     return out
   }
 
+  /** The strike lands on the next tick, never inside the blow that earned it. */
+  private attune(enemy: Enemy) {
+    this.attunedCount = 0
+    this.attunedDue = true
+    this.attunedX = enemy.x
+    this.attunedY = enemy.y
+  }
+
   private updatePowers() {
+    if (this.attunedDue) {
+      this.attunedDue = false
+      if (this.attuned === 'ember') this.areaPower('meteor', this.attunedX, this.attunedY, 2.3, 26, 'fire')
+      else this.chainPower('lightning', this.attunedX, this.attunedY, 5, 22, 3, 4)
+    }
     if (this.shockSource) {
       const { x, y } = this.shockSource
       const level = this.cardLevel('shock')

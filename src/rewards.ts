@@ -1,5 +1,5 @@
 import { occasions, openScene, riteArt, spinWheel, type Scene } from './ceremony.ts'
-import { artifacts } from './coffer.ts'
+import { artifacts, familyOf } from './coffer.ts'
 export type Reward = { detail?: string; key: string; label: string; amount: number; rarity?: string }
 
 export type Cue = 'drop' | 'slam' | 'fly' | 'store' | 'finish' | 'tick'
@@ -1260,9 +1260,9 @@ for (const [id, [image, color, rank]] of Object.entries(insignia)) {
 art['ward-key'] =
   '<path d="M37 24l-28 29 5 6 6-7 6 6 6-7-6-5 17-17Z" fill="#d89e44" stroke="#ffeeba" stroke-width="2"/><path d="M46 2 62 19 46 36 29 19Z" fill="#ffe5aa"/><path d="M46 8 55 19 46 30 36 19Z" fill="#534163"/><path d="M46 12 51 19 46 26 41 19Z" fill="#62f3dc"/>'
 artifacts.forEach((a, i) => {
-  const tint = ['#ff815e', '#55ffdf', '#8eb7ff', '#f9e1a9', '#df94ff'][Math.floor(i / 2)]
+  const tint = ['#ff815e', '#55ffdf', '#8eb7ff', '#f9e1a9', '#df94ff'][familyOf(i)]
   art['artifact-' + i] =
-    `<path d="M32 2 59 17 59 47 32 62 5 47 5 17Z" fill="#101825" stroke="${tint}" stroke-width="3"/><g transform="translate(9 9) scale(.72)">${art[canonical(a[2])]}</g><circle cx="32" cy="${i % 2 ? 59 : 5}" r="3" fill="#fff3cd"/>`
+    `<path d="M32 2 59 17 59 47 32 62 5 47 5 17Z" fill="#101825" stroke="${tint}" stroke-width="3"/><g transform="translate(9 9) scale(.72)">${art[canonical(a[2])]}</g><circle cx="32" cy="${i % 2 ? 59 : 5}" r="3" fill="#fff3cd"/>${i < 10 ? '' : '<circle cx="32" cy="59" r="3" fill="#fff3cd"/><circle cx="32" cy="5" r="3" fill="#fff3cd"/>'}`
 })
 export function lootIcon(key: string): string {
   const id = canonical(key === 'supply-rounds' ? 'magazine' : key === 'supply-health' ? 'heart' : key)

@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Progression } from '../src/progression.ts'
-import { attunement, artifacts, gradeOf } from '../src/coffer.ts'
+import { attunement, artifacts, attuned, familyOf, gradeOf, placesAt, type Attuned } from '../src/coffer.ts'
+import { CombatSim } from '../src/combat.ts'
+import { heroKit } from '../src/heroKit.ts'
 import { rewardsSince } from '../src/story.ts'
 import { lootIcon } from '../src/rewards.ts'
 const base = { buildings: { hearth: 3, forge: 4 }, hero: { level: 4 }, resources: { scrap: 150, essence: 120 } }
@@ -22,7 +24,7 @@ test('seven deliveries survive reloads, missed days and duplicate or backwards c
 test('artifact drops can bind, combine in pairs, temper and ascend to Mythical', () => {
   const p = new Progression({ ...base, coffer: { keys: 4, chests: [4] } })
   const start = p.bonuses()
-  for (const roll of [0, 0.12, 0.26]) assert.ok(p.openChest(0, roll))
+  for (const roll of [0, 0.08, 0.15]) assert.ok(p.openChest(0, roll))
   assert.ok(p.equipArtifact(0))
   assert.ok(p.bonuses().health < start.health && p.bonuses().damage > start.damage)
   assert.ok(p.equipArtifact(1))
@@ -34,7 +36,7 @@ test('artifact drops can bind, combine in pairs, temper and ascend to Mythical',
   assert.deepEqual(new Progression(p.state).state.coffer, p.state.coffer)
   assert.ok(p.equipArtifact(1))
   assert.equal(attunement(p.state.coffer).pair, -1)
-  assert.equal(new Set(artifacts.map((_, i) => lootIcon('artifact-' + i))).size, 10)
+  assert.equal(new Set(artifacts.map((_, i) => lootIcon('artifact-' + i))).size, 15)
 })
 test('three equal chests merge, invalid rolls never burn a key, rewards include new artifacts', () => {
   const p = new Progression({ ...base, coffer: { keys: 3, chests: [3] } })
@@ -43,7 +45,7 @@ test('three equal chests merge, invalid rolls never burn a key, rewards include 
   assert.equal(p.openChest(1, 1), false)
   assert.equal(p.openChest(1, NaN), false)
   const before = p.state
-  assert.ok(p.openChest(1, 0.25))
+  assert.ok(p.openChest(1, 0.15))
   assert.equal(p.state.coffer.keys, 2)
   assert.ok(rewardsSince(before, p.state).some((r) => r.key === 'artifact-2' && r.rarity === 'Uncommon'))
   assert.equal(p.openChest(1, 0), false)
@@ -60,4 +62,77 @@ test('no artifacts before level 4, profile and milestones grant once even after 
   assert.equal(q.awardMilestone(15), false)
   assert.equal(q.finishRun({ outcome: 'death', id: 'aa', xp: 1000 }), false)
   assert.equal(q.state.coffer.keys, 2)
+})
+
+test('artifacts come in five families of three, and places open with the profile level', () => {
+  const families = [0, 1, 2, 3, 4].map((f) => artifacts.filter((_, i) => familyOf(i) === f))
+  families.forEach((family) => {
+    assert.equal(family.length, 3)
+    assert.equal(new Set(family.map((a) => a[1])).size, 1)
+  })
+  assert.deepEqual([1, 4, 7, 8, 13, 14].map(placesAt), [0, 2, 2, 3, 3, 4])
+  const box = { ranks: artifacts.map(() => 1), equipped: [], keys: 0, chests: [] }
+  const p = new Progression({ ...base, hero: { level: 8, xp: 80 * 7 * 8 }, coffer: box })
+  assert.ok(p.state.hero.level >= 8 && p.state.hero.level < 14)
+  for (const id of [0, 1, 10]) assert.ok(p.equipArtifact(id))
+  assert.equal(p.equipArtifact(2), false, 'three places at level 8')
+  assert.equal(heroKit(p).attuned, 'ember')
+  assert.ok(p.equipArtifact(1))
+  assert.equal(heroKit(p).attuned, undefined)
+  assert.deepEqual(new Progression(p.state).state.coffer.equipped, p.state.coffer.equipped)
+})
+const duel = (power?: Attuned) => {
+  const s = new CombatSim({ seed: 3, stage: 1, attuned: power }) as any
+  s.player.maxHealth = s.player.health = 1000
+  const foe = (x: number, y: number) => {
+    s.spawnEnemy('grunt', 4)
+    const e = s.activeEnemies.at(-1)
+    Object.assign(e, { x: s.player.x + x, y: s.player.y + y, maxHealth: 5000, health: 5000 })
+    return e
+  }
+  return { s, foe }
+}
+const still = { moveX: 0, moveY: 0, aimX: 1, aimY: 0, attack: false }
+test('Wildfire burns around every tenth body, Overcast answers every sixteenth hit', () => {
+  const { s, foe } = duel('ember')
+  const near = foe(3, 0)
+  for (let i = 0; i < 10; i++) {
+    const e = foe(3, 0.6)
+    s.kill(e, 'pistol', 'physical', 1, 0, 'core')
+  }
+  assert.equal(near.health, 5000)
+  s.step(still)
+  assert.ok(near.health < 5000)
+  const sky = duel('sky')
+  const target = sky.foe(3, 0)
+  const other = sky.foe(4.5, 0.4)
+  for (let i = 0; i < 16; i++) sky.s.hit(target, 1, 'pistol', 'physical', 1, 0, 'core', 'pistol')
+  assert.equal(other.health, 5000)
+  sky.s.step(still)
+  assert.ok(other.health < 5000)
+})
+test('Undertow takes one blow, Bedrock softens them at low health, Ninth Second readies the dash', () => {
+  const tide = duel('tide').s
+  tide.hurt(50, false)
+  assert.equal(tide.player.health, 1000)
+  tide.player.invulnerable = 0
+  tide.hurt(50, false)
+  assert.ok(tide.player.health < 1000)
+  const loss = (power?: Attuned) => {
+    const { s } = duel(power)
+    s.player.health = 300
+    s.hurt(50, false)
+    return 300 - s.player.health
+  }
+  assert.ok(Math.abs(loss('chalk') / loss() - 0.7) < 1e-6)
+  const time = duel('time').s
+  const before = time.damageScale
+  time.player.dashCooldown = 0.8
+  time.dodgeWindow = 4
+  time.evade()
+  assert.equal(time.player.dashCooldown, 0)
+  assert.ok(time.damageScale > before)
+  const clock = { phase: 'steady', left: 0, total: 1 }
+  assert.equal(time.readClock('attuned', clock).phase, 'active')
+  assert.equal(attuned.length, 5)
 })
