@@ -1,3 +1,4 @@
+import { directory, errands } from './directory.ts'
 import { THREAT_MAX, threatName, threatTerms } from './threat.ts'
 import { Finds } from './finds.ts'
 import { openAtlas, linkHint } from './pathAtlas.ts'
@@ -94,6 +95,7 @@ import './coach.css'
 import './vitals.css'
 import './finds.css'
 import './threat.css'
+import './directory.css'
 import './pad.css'
 import { PadMenus } from './pad.ts'
 import { BuildTray, trayEntries } from './tray.ts'
@@ -549,7 +551,7 @@ function showScreen(next: Screen): void {
 }
 
 /** Pages that share the gilded desk: frame, seal and painting. */
-const desks = ['settings', 'controls', 'pause', 'archive', 'deploy', 'cards']
+const desks = ['settings', 'controls', 'pause', 'archive', 'deploy', 'cards', 'directory']
 
 function showModal(kind: string, content: string, wide = false): void {
   audio.stopVoice()
@@ -705,6 +707,14 @@ function updateMission(): void {
 
 function refreshCamp(): void {
   const state = progression.state
+  const waiting = errands(progression)
+  const badge = element('camp-errands')
+  badge.hidden = !waiting
+  badge.textContent = String(waiting)
+  element('journey-help').setAttribute(
+    'aria-label',
+    waiting ? 'Camp, ' + waiting + ' houses with something waiting' : 'Camp',
+  )
   paintBanner(element('hero-banner'), state.hero)
   actors.dress(outfit(state.inventory), state.clinic.ranks)
   world.setBuildings(state.buildings)
@@ -967,6 +977,54 @@ function showProfile() {
     // Points are spent at home, so the page can take her straight there once it stands.
     spend: progression.buildInfo('home').completed ? () => visit('home') : undefined,
   })
+}
+
+/** The arrow on the ground leads to the next thing to do. */
+function showTheWay() {
+  guided = true
+  trackedSupply = undefined
+  needRelease = true
+  if (sim) guideHome(sim.player)
+}
+
+/** Every house on one page, in building order: what it is for, what waits there, and a press to step inside. */
+function campDirectory() {
+  if (!sim?.inCamp) return
+  const goal = campGoal(progression, field, sim.player)
+  const abroad = goal.chapter === 'NEXT EXPEDITION'
+  showModal(
+    'directory',
+    '<span class="kicker">THE HIDEOUT</span><h2 id="modal-heading">Camp</h2><section class="next-step"><div><small>NEXT</small><strong>' +
+      goal.title +
+      '</strong></div><button class="primary" data-action="' +
+      (abroad ? 'deploy' : 'lead') +
+      '">' +
+      (abroad ? 'Deploy' : 'Show me') +
+      '</button></section><ol class="houses">' +
+      directory(progression)
+        .map(
+          (house) =>
+            '<li><button class="house" data-house="' +
+            house.site +
+            '" data-state="' +
+            house.state +
+            '"' +
+            (house.state === 'locked' ? ' disabled' : '') +
+            '><span class="house-seal">' +
+            stationLogo(house.site) +
+            '</span><span class="house-copy"><strong>' +
+            house.label +
+            '</strong><small>' +
+            (house.state === 'next' ? 'Build now · ' : '') +
+            house.line +
+            '</small></span>' +
+            (house.waiting ? '<em>' + house.waiting + '</em>' : '') +
+            '</button></li>',
+        )
+        .join('') +
+      '</ol><div class="modal-actions"><button class="secondary" data-action="memories">Memory Archive</button><button class="secondary" data-action="close">Back</button></div>',
+    true,
+  )
 }
 
 function visit(station: Building) {
@@ -2518,6 +2576,13 @@ document.addEventListener('click', async (event) => {
     updateMission()
     return
   }
+  if (target.dataset.house) {
+    const house = target.dataset.house as Building
+    closeModal()
+    if (progression.buildInfo(house).completed) visit(house)
+    else showTheWay()
+    return
+  }
   if (target.dataset.threat) {
     stepThreat(target as HTMLButtonElement)
     return
@@ -2595,6 +2660,13 @@ document.addEventListener('click', async (event) => {
       break
     case 'profile':
       showProfile()
+      break
+    case 'lead':
+      closeModal()
+      showTheWay()
+      break
+    case 'directory':
+      campDirectory()
       break
     case 'memories':
       memoryBook()
