@@ -10,7 +10,7 @@ export const phases: readonly (readonly Building[])[] = [
 ]
 export const itinerary = phases.flat()
 export const lessons: Record<Building, string> = {
-  hearth: 'Claim A fire at the water in Quests',
+  hearth: 'Claim “A fire at the water” in Quests',
   home: 'Learn a skill in the Memory Weave',
   stash: 'Check your loadout in Gear & Inventory',
   forge: 'Forge a Grip Wrap and fit it in Gear → Mods',

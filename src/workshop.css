@@ -179,29 +179,6 @@
   padding: 11px;
   font-size: 16px;
 }
-.recall-seal {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: #ffe495;
-  font: 800 30px var(--display);
-}
-.recall-seal svg {
-  width: 52px;
-  height: 52px;
-  filter: drop-shadow(0 0 12px #ffbd5a99);
-}
-.recall-box progress {
-  width: 100%;
-  height: 16px;
-  accent-color: #ffc864;
-}
-.recall-box label {
-  display: block;
-}
-.recall-box label + label progress {
-  accent-color: #7fd2b2;
-}
 .vault-opening {
   position: absolute;
   inset: 0;
@@ -248,13 +225,6 @@
 .unsealing .loot-frame::before,
 .unsealing .loot-frame::after {
   visibility: hidden;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .recall-seal,
-  .recall-box progress {
-    transform-origin: left;
-    animation: raise-notice 0.7s both;
-  }
 }
 @keyframes raise-notice {
   from {

@@ -1,0 +1,473 @@
+/*
+ * The desk: settings, controls, pause, archive and mission choice. They share
+ * the gilded frame, the seal and a painting with the cards in regalia.css.
+ * The frame is the border itself, so it stays put while the page scrolls in it.
+ */
+#modal-content.desk {
+  --k: 0.42;
+  --rail: 21px;
+  --painting: url('/art/salisbury.webp') 50% 34%;
+  position: relative;
+  max-height: calc(100dvh - 30px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  border: var(--rail) solid transparent;
+  border-image: url('/art/regalia/frame.webp') 180 / calc(var(--k) * 180px) / calc(var(--k) * 12px) stretch;
+  padding: 16px clamp(12px, 3vw, 24px) clamp(12px, 2.4vw, 20px);
+  background:
+    linear-gradient(95deg, #071519f2 8%, #07151999 52%, #0715194d) 0 0 / 100% 190px no-repeat padding-box,
+    linear-gradient(#07151900 60px, #071519 188px) padding-box,
+    var(--painting) / cover no-repeat padding-box,
+    #071519 padding-box;
+  box-shadow: 0 26px 90px #000d;
+  scrollbar-color: #b98a4a #0000;
+  scrollbar-width: thin;
+}
+#modal-content.desk[data-view='controls'] {
+  --painting: url('/art/zero.webp') 50% 24%;
+}
+#modal-content.desk[data-view='archive'] {
+  --painting: url('/art/chronicle.webp') 50% 22%;
+}
+#modal-content.desk[data-view='deploy'] {
+  --painting: url('/art/interiors/questboard.webp') 50% 40%;
+}
+#modal-content.desk :focus-visible {
+  outline: 2px solid #fff0c4;
+}
+#modal-content.desk .memory-list button:focus-visible {
+  outline-offset: -3px;
+}
+#modal-content.desk .modal-actions > button {
+  min-width: 104px;
+}
+#modal:has(.desk) {
+  background: radial-gradient(ellipse at 50% 34%, #04161ab3, #01080aeb);
+}
+.desk-seal {
+  --seal: 92px;
+  position: absolute;
+  left: clamp(8px, 2.4vw, 18px);
+  top: 8px;
+  width: var(--seal);
+}
+#modal-content.desk[data-view] > :is(.kicker, h2) {
+  margin-left: 100px;
+}
+#modal-content.desk > .kicker {
+  display: block;
+  padding-top: 12px;
+  font-size: 11.5px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #ffcf87;
+}
+#modal-content.desk[data-view] > h2 {
+  width: fit-content;
+  margin-top: 3px;
+  margin-bottom: 30px;
+  font: 800 clamp(34px, 5vw, 46px) / 1 var(--display);
+}
+#modal-content.desk > p {
+  margin: -8px 0 16px;
+}
+
+/* Story and trade keep their own layout and stand in the same frame. */
+#modal-content:is(.story-box, .trader-box) {
+  --k: 0.42;
+  border: 19px solid transparent;
+  border-image: url('/art/regalia/frame.webp') 180 / calc(var(--k) * 180px) / calc(var(--k) * 12px) stretch;
+  background-clip: padding-box;
+  box-shadow: 0 26px 90px #000d;
+}
+@media (max-width: 640px) {
+  #modal-content:is(.story-box, .trader-box) {
+    --k: 0.34;
+    border-width: 15px;
+  }
+}
+
+/* Refining a card and the fusion atlas open on top of the card choice, in the same gold. */
+dialog:is(.refine, .path-atlas) {
+  --k: 0.36;
+  border: 17px solid transparent;
+  border-image: url('/art/regalia/frame.webp') 180 / calc(var(--k) * 180px) / calc(var(--k) * 12px) stretch;
+  background-clip: padding-box;
+  background-origin: padding-box;
+  box-shadow: 0 26px 90px #000d;
+}
+dialog.path-atlas {
+  width: min(96vw, 640px);
+  scrollbar-color: #b98a4a #0000;
+}
+.refine header h2 {
+  color: #ffe6ae;
+}
+.path-atlas h2 {
+  color: #ffe6ae;
+}
+.path-atlas header {
+  padding: 14px 20px 10px;
+}
+:is(.refine, .path-atlas) :focus-visible {
+  outline: 2px solid #fff0c4;
+  outline-offset: -2px;
+}
+
+/* No WebGL2: the page has nothing but this card, on the title painting. */
+.no-picture {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  overflow: auto;
+  padding: 26px 20px;
+  background:
+    radial-gradient(ellipse at 50% 34%, #04161a99, #01080af2),
+    url('/art/zero.webp') center / cover;
+}
+
+/* Missions: each place is a small painting in a gold edge. */
+#modal-content.desk[data-view='deploy'] {
+  width: min(100%, 940px);
+}
+.desk .cards {
+  gap: 12px;
+}
+#modal-content.desk[data-view='deploy'] .upgrade-card {
+  border: 1px solid #c7965594;
+  border-top-color: #ffd98e;
+  background: linear-gradient(#0f2529, #07161a);
+  box-shadow:
+    0 9px 22px #000a,
+    inset 0 0 26px #0006;
+}
+#modal-content.desk[data-view='deploy'] .upgrade-card::before {
+  box-shadow:
+    inset 0 -30px 26px -14px #0f2529,
+    0 1px 0 #ffd98e40;
+}
+#modal-content.desk[data-view='deploy'] .upgrade-card strong {
+  color: #fff2d2;
+}
+#modal-content.desk[data-view='deploy'] .upgrade-card:disabled {
+  filter: saturate(0.25) brightness(0.72);
+}
+@media (hover: hover) {
+  #modal-content.desk[data-view='deploy'] .upgrade-card:enabled:hover {
+    border-color: #ffe0a0;
+    box-shadow:
+      0 14px 30px #000c,
+      0 0 26px #ffb84a40;
+  }
+}
+
+/* The archive: every memory shows its own picture. */
+#modal-content.desk[data-view='archive'] {
+  width: min(100%, 720px);
+}
+.desk .memory-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+#modal-content.desk .memory-list button {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 14px;
+  min-height: 62px;
+  margin: 0;
+  padding: 0 14px 0 0;
+  overflow: hidden;
+  border: 1px solid #c7965559;
+  background: linear-gradient(100deg, #14292dd9, #0a171bd9);
+  text-align: left;
+}
+.memory-shot {
+  align-self: stretch;
+  background: url('/art/awakening.webp') 50% calc(var(--row) * 100% / 3) / auto 400%;
+  mask-image: linear-gradient(90deg, #000 70%, transparent);
+}
+.memory-shot.later {
+  background-image: url('/art/archive.webp');
+}
+.memory-list b {
+  display: block;
+  font: 700 20px/1.1 var(--display);
+  color: #fff0cf;
+}
+.memory-list small {
+  font: 600 10.5px var(--mono);
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: #e6bd80;
+}
+@media (hover: hover) {
+  #modal-content.desk .memory-list button:hover {
+    border-color: #ffd98e;
+    background: linear-gradient(100deg, #1d3c40, #0d2126);
+  }
+}
+
+/* The field manual reads like a page of illustrated cards. */
+.desk .gesture-list {
+  gap: 9px;
+}
+.desk .gesture-list section {
+  grid-template-columns: 42px 1fr;
+  gap: 11px;
+  padding: 10px 12px;
+  border: 1px solid #c7965540;
+  background: linear-gradient(150deg, #14292dcc, #0a171bcc);
+}
+.desk .gesture-list .loot-icon {
+  width: 42px;
+  height: 42px;
+}
+.desk .gesture-list b {
+  font: 700 19px/1.1 var(--display);
+  color: #fff0cf;
+}
+.desk .gesture-list kbd {
+  padding: 2px 6px 3px;
+  border: 1px solid #5f8f90;
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  background: #0a2327;
+  font: 600 11px var(--mono);
+}
+
+#modal-content.desk[data-view='settings'] .settings-actions,
+#modal-content.desk[data-view='controls'] .modal-actions {
+  position: sticky;
+  z-index: 1;
+  bottom: calc(-1 * clamp(12px, 2.4vw, 20px));
+  margin: 4px calc(-1 * clamp(12px, 3vw, 24px)) calc(-1 * clamp(12px, 2.4vw, 20px));
+  padding: 11px clamp(12px, 3vw, 24px) 13px;
+  border-top: 1px solid #c7965561;
+  background: #071519;
+}
+.desk .settings-row {
+  border-top-color: #c7965533;
+}
+.desk .settings-group legend {
+  color: #ffd488;
+}
+.desk .field-report section {
+  border-top-color: #c7965540;
+}
+.desk .field-report .report-goal {
+  border-top: 0;
+  border-left: 3px solid #ffc566;
+  background: linear-gradient(90deg, #ffb84a24, transparent);
+}
+
+@media (max-width: 640px) {
+  #modal-content.desk {
+    --k: 0.34;
+    --rail: 17px;
+  }
+  .desk-seal {
+    --seal: 74px;
+    top: 10px;
+  }
+  #modal-content.desk[data-view] > :is(.kicker, h2) {
+    margin-left: 80px;
+  }
+  #modal-content.desk > .kicker {
+    font-size: 10.5px;
+    letter-spacing: 0.14em;
+  }
+  #modal-content.desk[data-view] > h2 {
+    margin-bottom: 20px;
+  }
+  #modal-content.desk .memory-list button {
+    grid-template-columns: 88px minmax(0, 1fr) 20px;
+    gap: 10px;
+  }
+  .memory-list b {
+    font-size: 18px;
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  #modal-content.desk {
+    --k: 0.3;
+    --rail: 15px;
+    padding: 8px 18px 10px;
+    background-size:
+      100% 110px,
+      auto,
+      cover,
+      auto;
+  }
+  .desk-seal {
+    --seal: 56px;
+    top: 2px;
+  }
+  #modal-content.desk[data-view] > :is(.kicker, h2) {
+    margin-left: 62px;
+  }
+  #modal-content.desk > .kicker {
+    padding-top: 2px;
+    font-size: 10px;
+  }
+  #modal-content.desk[data-view] > h2 {
+    margin-top: 1px;
+    margin-bottom: 10px;
+    font-size: 30px;
+  }
+  #modal-content.desk > p {
+    margin: 0 0 8px;
+  }
+  #modal-content.desk[data-view='pause'] > .kicker {
+    grid-area: 1 / 1;
+  }
+  #modal-content.desk[data-view='pause'] > h2 {
+    grid-area: 2 / 1;
+  }
+  #modal-content.desk[data-view='pause'] > .field-report {
+    grid-area: 3 / 1;
+  }
+  #modal-content.desk .memory-list button {
+    grid-template-columns: 70px minmax(0, 1fr) 20px;
+    min-height: 48px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .desk-seal {
+    animation: regal-seat 0.5s 0.06s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+  }
+  #modal-content.desk > h2 {
+    animation: regal-glint 1.1s 0.35s ease-in-out both;
+  }
+}
+
+/* Choosing a card. The seal carries the run level and the cards keep their own colours. */
+#modal-content.desk.reward-modal {
+  --painting: url('/art/zero.webp') 50% 22%;
+  max-height: none;
+  overflow: visible;
+}
+#modal-content.reward-modal .kicker {
+  color: #ffcf87;
+}
+#modal-content.desk.reward-modal[data-view] > h2 {
+  margin-bottom: 26px;
+}
+.desk-seal .run-level {
+  font: 800 34px/1 var(--display);
+  color: #ffe2a0;
+  text-shadow:
+    0 0 14px #ffab33b8,
+    0 2px 2px #000;
+}
+@media (max-width: 680px) and (orientation: portrait) {
+  #modal-content.desk.reward-modal {
+    padding: 6px 7px 9px;
+  }
+  #modal-content.desk.reward-modal .desk-seal {
+    --seal: 62px;
+    top: 3px;
+    left: 3px;
+  }
+  .desk-seal .run-level {
+    font-size: 25px;
+  }
+  #modal-content.desk.reward-modal[data-view] > :is(.kicker, h2) {
+    margin-left: 66px;
+  }
+  #modal-content.desk.reward-modal[data-view] > h2 {
+    font-size: 32px;
+    margin-bottom: 10px;
+  }
+  #modal-content.desk.reward-modal .cards {
+    margin-top: 0;
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .desk-seal .run-level {
+    font-size: 19px;
+  }
+  #modal-content.desk.reward-modal {
+    padding: 4px 12px 6px;
+  }
+  #modal-content.desk.reward-modal > .kicker {
+    display: none;
+  }
+  #modal-content.desk.reward-modal .desk-seal {
+    --seal: 46px;
+  }
+  #modal-content.desk.reward-modal[data-view] > h2 {
+    margin: 4px 0 10px 50px;
+    font-size: 27px;
+  }
+  #modal-content.desk.reward-modal .cards {
+    margin-top: 0;
+  }
+}
+
+/*
+ * The fight's own instruments. No blur here: these panels lie on a picture
+ * that changes every frame, and a blur would be paid for every frame.
+ */
+#hud :is(.hud-objective, .hud-score, .vitals, .weapon) {
+  backdrop-filter: none;
+}
+@media (min-width: 971px) and (min-height: 611px) and (any-pointer: fine) {
+  #hud :is(.hud-objective, .hud-score, .vitals, .weapon) {
+    border: 1px solid #c7965594;
+    background: linear-gradient(100deg, #08171bf0, #0a1c20cc);
+    box-shadow:
+      inset 0 0 0 3px #071417,
+      inset 0 0 0 4px #c796553d,
+      0 8px 20px #0006;
+  }
+  #hud :is(.hud-objective, .hud-score)::before,
+  #hud .weapon::before {
+    content: '';
+    position: absolute;
+    top: calc(50% - 5px);
+    left: -5px;
+    width: 9px;
+    height: 9px;
+    rotate: 45deg;
+    border: 1px solid #ffdf9c;
+    background: linear-gradient(135deg, #8df5e2, #177a72);
+  }
+  #hud :is(.hud-score, .weapon)::before {
+    left: auto;
+    right: -5px;
+  }
+  #hud .weapon {
+    position: relative;
+  }
+  /* Liv looks out of her medal beside the bars that are her life. */
+  #hud .vitals {
+    position: relative;
+    width: 318px;
+    margin-left: 34px;
+    padding: 12px 15px 12px 68px;
+  }
+  #hud .vitals::before,
+  #hud .vitals::after {
+    content: '';
+    position: absolute;
+    left: -46px;
+    top: 50%;
+    width: 108px;
+    height: 108px;
+    translate: 0 -50%;
+    background: url('/art/regalia/medal.webp') center / 100% no-repeat;
+  }
+  #hud .vitals::before {
+    left: -20px;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: url('/art/chronicle.webp') right top / 200% 200%;
+    filter: brightness(1.3);
+  }
+  #hud.wounded .vitals::before {
+    filter: brightness(1.1) sepia(1) hue-rotate(-50deg) saturate(3);
+  }
+}

@@ -1,0 +1,179 @@
+import { CombatSim, type AmmoId, type CombatOptions, type WeaponId } from './combat.ts'
+import { GEAR, weaponBonuses, weapons } from './equipment.ts'
+import { outfit, outfitStats } from './outfit.ts'
+import { ATTRIBUTE_GAINS, HERO, Progression, RARITIES } from './progression.ts'
+
+/**
+ * Everything the saved profile brings into a fight. Runs, the camp and the
+ * profile page all build Liv here, so the page can never show other numbers
+ * than the ones she fights with.
+ */
+export function heroKit(progression: Progression, ammo: AmmoId = 'standard') {
+  const profile = progression.state
+  const { items, equipped } = profile.inventory
+  const ranged = items.find((item) => item.id === equipped.ranged)
+  const melee = items.find((item) => item.id === equipped.melee)
+  const bladeRune = items.find((item) => item.id === melee?.runeId)
+  const firearm = weapons[ranged?.kind ?? 'pistol'] ?? 'pistol'
+  const attrs = profile.hero.attributes
+  const camps = progression.bonuses()
+  return {
+    expedition: true,
+    profileLevel: profile.hero.level,
+    veteranControls: profile.veteranControls,
+    discoveries: [
+      ...profile.vault.map((c) => {
+        const research = profile.research.find((r) => r.id === c.id)
+        return research && RARITIES.indexOf(research.rarity) > RARITIES.indexOf(c.rarity)
+          ? { ...c, rarity: research.rarity }
+          : c
+      }),
+      ...profile.research.filter((r) => !profile.vault.some((c) => c.id === r.id)),
+    ],
+    skills: profile.hero.skills,
+    reserveWeapon: profile.reserveWeapon ? weapons[profile.reserveWeapon] : undefined,
+    tuning: profile.tuning,
+    reach: attrs.reach,
+    resonance: attrs.resonance,
+    haste: attrs.haste,
+    grit: attrs.grit,
+    luck: attrs.luck,
+    starter: ranged ? firearm : undefined,
+    unlockedManuals: profile.blueprints.map((id) => weapons[id]).filter(Boolean),
+    // Every weapon, even one drawn as a card mid-run, starts as bare gear; equipped gear carries its upgrades.
+    bonuses: {
+      ...Object.fromEntries(Object.values(weapons).map((id) => [id, weaponBonuses(items)])),
+      katana: weaponBonuses(items, melee),
+      [firearm]: weaponBonuses(items, ranged),
+    },
+    bladeElement: bladeRune?.kind === 'ember-rune' ? 'fire' : bladeRune?.kind === 'frost-rune' ? 'ice' : undefined,
+    // Liv starts fragile; the camp, gear, attributes and implants are what make her strong.
+    programs: profile.workshop.activePrograms,
+    implants: profile.clinic.ranks,
+    outfit: outfitStats(outfit(profile.inventory)),
+    maxHealth:
+      HERO.health +
+      camps.health +
+      (Number(!!melee?.mods.guard) + Number(!!ranged?.mods.guard)) * GEAR.guard +
+      attrs.vitality * ATTRIBUTE_GAINS.vitality,
+    movement: attrs,
+    moveSpeed: HERO.speed + camps.speed + attrs.agility * ATTRIBUTE_GAINS.agility,
+    damageMultiplier:
+      HERO.damage +
+      camps.damage +
+      attrs.strength * ATTRIBUTE_GAINS.strength +
+      attrs.precision * ATTRIBUTE_GAINS.precision +
+      RARITIES.indexOf(profile.hero.rarity) * 0.05,
+    pet: profile.pets.some((pet) => pet.assignment === 'expedition'),
+    ammo,
+    dashMultiplier: 1 + Number(!!melee?.mods.sheath) * 0.16 + Number(profile.hero.skills.includes('dash')) * 0.22,
+    attackSpeed: 1 + camps.rate + Number(Boolean(ranged?.mods.magazine)) * 0.06,
+  } satisfies CombatOptions
+}
+
+/** The ranged weapon Liv takes along, or the pistol she would pick up first. */
+export function sidearm(progression: Progression): WeaponId {
+  const { items, equipped } = progression.state.inventory
+  return weapons[items.find((item) => item.id === equipped.ranged)?.kind ?? 'pistol'] ?? 'pistol'
+}
+
+export const standing = (progression: Progression) => new CombatSim({ ...heroKit(progression), seed: 1 }).standing
+
+export type Reading = {
+  icon: string
+  label: string
+  from: number
+  to: number
+  /** How to write the number. */
+  text: (value: number) => string
+  /** Smaller is better, as with damage taken or waiting. */
+  lower?: boolean
+}
+export type ReadingGroup = { title: string; rows: Reading[] }
+
+const whole = (v: number) => String(Math.round(v))
+const tenth = (v: number) => (Math.round(v * 10) / 10).toFixed(1)
+const percent = (v: number) => Math.round(v * 1000) / 10 + '%'
+const seconds = (v: number) => v.toFixed(2) + ' s'
+const meters = (v: number) => v.toFixed(2) + ' m'
+const pace = (v: number) => v.toFixed(2) + ' m/s'
+
+/** Liv on her first night next to Liv today, stat for stat. */
+export function heroSheet(progression: Progression, gunName: string): ReadingGroup[] {
+  const now = standing(progression)
+  const then = standing(new Progression())
+  const gun = sidearm(progression)
+  const row = (
+    icon: string,
+    label: string,
+    pick: (s: typeof now) => number,
+    text: Reading['text'],
+    lower?: boolean,
+  ): Reading => ({ icon, label, from: pick(then), to: pick(now), text, lower })
+  return [
+    {
+      title: 'Attack',
+      rows: [
+        // Counted from her first night, so the page starts at a plain 100 %.
+        row('strength', 'Damage', (s) => s.damage / then.damage, percent),
+        row('katana', 'Blade strike', (s) => s.hit('katana'), tenth),
+        row(
+          gun === 'machineGun' ? 'machinegun' : gun === 'rocket' ? 'launcher' : gun,
+          gunName + ' shot',
+          (s) => s.hit(gun),
+          tenth,
+        ),
+        row('tempo', 'Attack rate', (s) => s.rate, percent),
+        row(
+          'surge',
+          'Special charge per kill',
+          (s) => s.charge,
+          (v) => v.toFixed(2),
+        ),
+      ],
+    },
+    {
+      title: 'Survival',
+      rows: [
+        row('heart', 'Health', (s) => s.health, whole),
+        row('guard', 'Guard', (s) => s.guard, whole),
+        row(
+          'brace',
+          'Guard recovery',
+          (s) => s.guardRecovery,
+          (v) => whole(v) + ' /s',
+        ),
+        row('grit', 'Damage taken', (s) => s.taken, percent, true),
+      ],
+    },
+    {
+      title: 'Movement',
+      rows: [
+        row('agility', 'Run speed', (s) => s.speed, pace),
+        row('stride', 'Time to full speed', (s) => s.takeoff, seconds, true),
+        row('wake', 'Time to stop', (s) => s.stopping, seconds, true),
+        row('slip', 'Time to turn', (s) => s.turning, seconds, true),
+        row('reachblade', 'Speed sideways', (s) => s.strafe, percent),
+        row('gather', 'Speed backwards', (s) => s.retreat, percent),
+        row('dash', 'Dash power', (s) => s.dash, percent),
+      ],
+    },
+    {
+      title: 'Field',
+      rows: [
+        row('reach', 'Pickup reach', (s) => s.reach, meters),
+        row('haste', 'Power cooldown', (s) => s.cooldown, percent, true),
+        row('luck', 'Better runes', (s) => s.luck, percent),
+        row('wide-draw', 'Weapon and special slots', (s) => s.manualSlots, whole),
+        row('field', 'Automatic power slots', (s) => s.automaticSlots, whole),
+        row('second-look', 'Redraws per run', (s) => s.rerolls, whole),
+      ],
+    },
+  ]
+}
+
+/** +1 better, -1 worse, 0 the same once written out. */
+export function change(row: Reading) {
+  if (row.text(row.from) === row.text(row.to)) return 0
+  return row.to > row.from !== !!row.lower ? 1 : -1
+}

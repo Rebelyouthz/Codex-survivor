@@ -101,8 +101,7 @@
     [data-view='settings'],
     [data-view='controls'],
     [data-view='deploy'],
-    [data-view='archive'],
-    [data-view='recall']
+    [data-view='archive']
   ) {
     animation: modal-rise 0.26s cubic-bezier(0.16, 0.84, 0.3, 1);
   }
@@ -238,7 +237,7 @@
 #modal-content[data-view='settings'] input[type='range']::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 3px;
-  background: linear-gradient(to right, #c9f2ad var(--fill), #6a8279 var(--fill));
+  background: linear-gradient(to right, #ffc566 var(--fill), #47605c var(--fill));
 }
 #modal-content[data-view='settings'] input[type='range']::-webkit-slider-thumb {
   appearance: none;
@@ -253,12 +252,12 @@
 #modal-content[data-view='settings'] input[type='range']::-moz-range-track {
   height: 6px;
   border-radius: 3px;
-  background: #6a8279;
+  background: #47605c;
 }
 #modal-content[data-view='settings'] input[type='range']::-moz-range-progress {
   height: 6px;
   border-radius: 3px;
-  background: #c9f2ad;
+  background: #ffc566;
 }
 #modal-content[data-view='settings'] input[type='range']::-moz-range-thumb {
   width: 16px;
@@ -388,27 +387,17 @@
   }
 }
 
-.recall-box .recall-seal {
-  justify-content: center;
-}
 /* Short screens: the report and the archive fit with their buttons in view. */
 @media (orientation: landscape) and (max-height: 550px) {
-  #modal-content:is([data-view='recall'], [data-view='archive']) {
+  #modal-content[data-view='archive'] {
     padding: 12px 20px;
   }
-  #modal-content:is([data-view='recall'], [data-view='archive']) h2 {
+  #modal-content[data-view='archive'] h2 {
     margin: 2px 0 6px;
     font-size: 32px;
   }
-  #modal-content:is([data-view='recall'], [data-view='archive']) p {
+  #modal-content[data-view='archive'] p {
     margin-bottom: 8px;
-  }
-  .recall-box .recall-seal {
-    font-size: 24px;
-  }
-  .recall-box .recall-seal svg {
-    width: 38px;
-    height: 38px;
   }
   #modal-content[data-view='archive'] {
     width: min(100%, 760px);
@@ -440,26 +429,6 @@
   }
 }
 
-.system-alert {
-  --tone: #ffc978;
-  width: min(92vw, 440px);
-  padding: 20px;
-}
-.system-alert p {
-  margin: 8px 0 14px;
-  line-height: 1.5;
-}
-.system-alert button {
-  width: 100%;
-  min-height: 46px;
-}
-.system-alert button:not(:last-child) {
-  display: block;
-  margin-bottom: 10px;
-  text-align: center;
-  color: #0b1a14;
-  background: linear-gradient(100deg, #d6f3b4, #8fd6b6);
-}
 /* Short upright phones: the title needs the room more than the summary does. */
 @media (orientation: portrait) and (max-height: 620px) {
   #main-menu .hero-copy > p {

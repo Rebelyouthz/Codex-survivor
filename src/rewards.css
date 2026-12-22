@@ -21,8 +21,8 @@
   height: 100%;
   height: 100dvh;
   margin: 0;
-  padding: max(10px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
-    max(10px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  padding: max(18px, env(safe-area-inset-top)) max(17px, env(safe-area-inset-right))
+    max(18px, env(safe-area-inset-bottom)) max(17px, env(safe-area-inset-left));
   border: none;
   color: #fff9e8;
   background: none;
@@ -49,7 +49,7 @@
   display: grid;
   grid-template: 'title' auto 'hero' auto 'cards' minmax(0, 1fr) 'action' auto / minmax(0, 1fr);
   row-gap: var(--gutter);
-  padding: calc(var(--space) + 7px) var(--space);
+  padding: calc(var(--space) + 12px) calc(var(--space) + 7px);
   background:
     linear-gradient(#061416d1, #0d2222a6 23%, #0a1a1b 65%, #071214),
     url('/art/salisbury.webp') 61% top / auto max(375px, 80%) no-repeat,
@@ -58,53 +58,17 @@
     inset 0 0 42px #021111,
     inset 0 0 0 3px #041213d9,
     0 15px 65px #010403eb;
-  border: 1px solid var(--rim);
   animation: loot-open 0.26s cubic-bezier(0.16, 0.76, 0.32, 1) both;
 }
-.loot-frame::before,
 .loot-frame::after {
+  --k: 0.4;
   content: '';
   position: absolute;
+  z-index: -1;
+  inset: calc(var(--k) * -44px);
+  border: calc(var(--k) * 180px) solid transparent;
+  border-image: url('/art/regalia/frame.webp') 180 stretch;
   pointer-events: none;
-  inset: 5px;
-  border: 1px solid #e8ca8855;
-}
-.loot-frame::after {
-  --corner: linear-gradient(135deg, #f8de97 20%, #8d5c2d 48%, #ffe1a0 78%);
-  inset: -2px;
-  border: 0;
-  background: var(--corner);
-  clip-path: polygon(
-    0 0,
-    34px 0,
-    24px 4px,
-    16px 4px,
-    4px 16px,
-    4px 24px,
-    0 34px,
-    0 calc(100% - 34px),
-    4px calc(100% - 24px),
-    4px calc(100% - 16px),
-    16px calc(100% - 4px),
-    24px calc(100% - 4px),
-    34px 100%,
-    0 100%,
-    0 0,
-    100% 0,
-    100% 100%,
-    calc(100% - 34px) 100%,
-    calc(100% - 24px) calc(100% - 4px),
-    calc(100% - 16px) calc(100% - 4px),
-    calc(100% - 4px) calc(100% - 16px),
-    calc(100% - 4px) calc(100% - 24px),
-    100% calc(100% - 34px),
-    100% 34px,
-    calc(100% - 4px) 24px,
-    calc(100% - 4px) 16px,
-    calc(100% - 16px) 4px,
-    calc(100% - 24px) 4px,
-    calc(100% - 34px) 0
-  );
 }
 .loot-frame h2 {
   grid-area: title;
@@ -335,7 +299,9 @@
   overflow-wrap: anywhere;
   padding: 1px 3px;
 }
-.loot-piece:has(.loot-detail) strong { display: none; }
+.loot-piece:has(.loot-detail) strong {
+  display: none;
+}
 .loot-label::first-letter {
   text-transform: uppercase;
 }
@@ -489,6 +455,10 @@
     opacity: 1;
     transform: scale(0.86) rotate(3deg);
   }
+}
+/* Many rewards: the bag steps back so more of them show at once. */
+.loot-reveal:has(.loot-many) {
+  --diameter: clamp(80px, 15dvh, 140px);
 }
 @media (max-width: 380px) {
   .loot-label {

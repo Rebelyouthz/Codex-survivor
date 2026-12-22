@@ -28,7 +28,6 @@ import { cardMetric, sealCard, gatherFlight } from './presentation.ts'
 import { Inspection } from './inspect.ts'
 import { campGoal, FieldWork, deposits, costText, isResource, type FieldNode } from './field'
 import { FieldView } from './fieldView'
-import { glyph } from './icons'
 import * as THREE from 'three'
 import { SPECIES } from './bestiary.ts'
 import { bladeContact, CameraRecoil, impactBeat, reaction } from './reaction.ts'
@@ -78,7 +77,15 @@ import './gear.css'
 import './menus.css'
 import './tray.css'
 import './recall.css'
+import './regalia.css'
+import './levelUp.css'
+import './profile.css'
+import './desk.css'
 import { BuildTray, trayEntries } from './tray.ts'
+import { compassLogo, regalMarkup, type RegalCard } from './regalia.ts'
+import { celebrateLevel } from './levelUp.ts'
+import { heroKit, sidearm } from './heroKit.ts'
+import { openProfile, paintBanner } from './profile.ts'
 import { playRecall, recallLine, recallMarkup, type RecallReport } from './recall.ts'
 import { supplyMap } from './survey'
 import { revealRewards, lootIcon, type Reward } from './rewards'
@@ -114,10 +121,23 @@ let renderer: THREE.WebGLRenderer
 try {
   renderer = new THREE.WebGLRenderer({ antialias: !compactGraphics, powerPreference: 'high-performance' })
 } catch {
-  const error = document.createElement('p')
-  error.className = 'modal-content'
-  error.textContent =
-    'Zero Point: Recalled requires WebGL 2. Enable graphics acceleration or open the game in a browser that supports WebGL 2.'
+  const error = document.createElement('div')
+  error.className = 'no-picture'
+  error.innerHTML = regalMarkup(
+    {
+      tone: 'teal',
+      art: 'salisbury',
+      badge: 'picture-lost',
+      kicker: 'No signal',
+      title: 'This browser cannot draw the world',
+      text: 'Zero Point: Recalled needs WebGL 2, and this browser does not offer it.',
+      points: [
+        ['return', 'Turn on graphics acceleration in the browser settings, then reload'],
+        ['twin', 'Or open the game in an up-to-date Chrome, Edge, Firefox or Safari'],
+      ],
+    },
+    'no-picture-title',
+  )
   game.append(error)
   menu.hidden = true
   throw new Error('WebGL 2 unavailable')
@@ -144,7 +164,10 @@ actors.creatures.warm = (body, textures) => {
   for (const texture of textures) renderer.initTexture(texture)
   return renderer.compileAsync(body, camera, scene)
 }
+/** Counts frames while a screen covers the world. Below zero, the next one is drawn for certain. */
+let idleFrames = 0
 function applyGraphics() {
+  idleFrames = -1
   const quality = settings.graphics
   const scale = quality === 'low' ? 0.76 : quality === 'medium' ? 1 : quality === 'high' ? 1.65 : renderScale
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, scale))
@@ -448,6 +471,9 @@ function showScreen(next: Screen): void {
   accumulator = 0
 }
 
+/** Pages that share the gilded desk: frame, seal and painting. */
+const desks = ['settings', 'controls', 'pause', 'archive', 'deploy', 'cards']
+
 function showModal(kind: string, content: string, wide = false): void {
   audio.stopVoice()
   if (modal.hidden) modalFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -455,12 +481,16 @@ function showModal(kind: string, content: string, wide = false): void {
   modalContent.dataset.view = kind
   modalContent.scrollTop = 0
   controller.setEnabled(false)
-  modalContent.classList.toggle('recall-box', kind === 'recall')
   modalContent.classList.toggle('story-box', kind === 'story')
   modalContent.classList.toggle('trader-box', kind === 'trader')
   modalContent.classList.toggle('wide', wide)
   modalContent.classList.toggle('reward-modal', kind === 'cards')
-  modalContent.innerHTML = content
+  const desk = desks.includes(kind)
+  modalContent.classList.toggle('desk', desk)
+  modalContent.innerHTML =
+    (desk
+      ? `<span class="desk-seal medal" aria-hidden="true"><span class="medal-heart">${kind === 'cards' ? `<b class="run-level">${sim?.level ?? ''}</b>` : compassLogo}</span></span>`
+      : '') + content
   modal.hidden = false
   modal.scrollTop = 0
   const first = kind === 'pause' ? '[data-action="close"]' : 'button, input'
@@ -468,27 +498,24 @@ function showModal(kind: string, content: string, wide = false): void {
 }
 
 /** A message from the browser's side of things. It rests on top of every other screen and holds the game still. */
-function systemDialog(kind: string, title: string, text: string, actions: [string, () => void][]) {
+function systemDialog(kind: string, card: RegalCard, actions: [string, () => void][]) {
   if (document.querySelector(`dialog[data-alert="${kind}"]`)) return
   const dlg = document.createElement('dialog')
-  dlg.className = 'refine system-alert'
+  dlg.className = 'system-alert'
   dlg.dataset.alert = kind
-  const heading = document.createElement('h2')
-  heading.id = 'alert-' + kind
-  heading.textContent = title
-  dlg.setAttribute('aria-labelledby', heading.id)
-  const body = document.createElement('p')
-  body.textContent = text
-  dlg.append(heading, body)
+  dlg.innerHTML = regalMarkup(card, 'alert-' + kind)
+  dlg.setAttribute('aria-labelledby', 'alert-' + kind)
+  const row = dlg.querySelector('.regal-actions')!
   for (const [label, act] of actions) {
     const button = document.createElement('button')
     button.type = 'button'
+    button.className = row.childElementCount ? 'secondary' : 'primary'
     button.textContent = label
     button.onclick = () => {
       dlg.close()
       act()
     }
-    dlg.append(button)
+    row.append(button)
   }
   halted = true
   controller.setEnabled(false)
@@ -502,6 +529,10 @@ function systemDialog(kind: string, title: string, text: string, actions: [strin
   document.body.append(dlg)
   dlg.showModal()
 }
+const saveHelp: RegalCard['points'] = [
+  ['drive', 'Free up some storage on this device'],
+  ['veil', 'Leave private browsing, if you are using it'],
+]
 function storageTrouble(kind: SaveTrouble) {
   if (kind === 'stale') {
     // Nothing is in progress in the menu, so just pick up the newer profile.
@@ -509,20 +540,33 @@ function storageTrouble(kind: SaveTrouble) {
     else
       systemDialog(
         'stale',
-        'Playing in another tab',
-        'Your progress was changed in another tab or window. This one is out of date and can no longer save. Load the latest progress to continue.',
-        [['Load latest progress', () => location.reload()]],
+        {
+          badge: 'twin',
+          kicker: 'Two timelines',
+          title: 'Liv has moved on in another tab',
+          text: 'You played on in another tab or window. Its progress is newer, so this one has stopped saving to protect it.',
+          points: [['drive', 'Everything from the other tab is saved']],
+        },
+        [['Load the latest progress', () => location.reload()]],
       )
     return
   }
   if (playUnsaved) return
   systemDialog(
     'unsaved',
-    'Progress is not saved',
-    'Your browser did not let the game write to its storage. Free up space or leave private browsing, then try again.',
+    {
+      tone: 'ember',
+      art: 'archive',
+      badge: 'drive-lost',
+      kicker: 'Save interrupted',
+      title: 'Your progress is not being saved',
+      text: 'The browser refused to write to this device. What you earn from here on exists only in this window.',
+      points: saveHelp,
+      note: 'If you play on, keep this window open. Closing it loses everything since the last save.',
+    },
     [
-      ['Try again', () => storage.retry()],
-      ['Continue without saving', () => (playUnsaved = true)],
+      ['Try saving again', () => storage.retry()],
+      ['Play on without saving', () => (playUnsaved = true)],
     ],
   )
 }
@@ -584,6 +628,7 @@ function updateMission(): void {
 
 function refreshCamp(): void {
   const state = progression.state
+  paintBanner(element('hero-banner'), state.hero)
   actors.dress(outfit(state.inventory), state.clinic.ranks)
   world.setBuildings(state.buildings)
   const endless = element<HTMLButtonElement>('endless')
@@ -673,6 +718,11 @@ function playScene(key: string, done: () => void = closeModal, replay = false) {
   }
   speak()
 }
+/** "PROLOGUE · 05 / The One Who Waited" becomes a small line and a name. */
+function sceneName(key: string) {
+  const [chapter, ...name] = scenes[key].title.split(' / ')
+  return name.length ? `<small>${chapter}</small><b>${name.join(' / ')}</b>` : `<b>${chapter}</b>`
+}
 function memoryBook() {
   const keys = progression.state.memories.filter((key) => Object.hasOwn(scenes, key))
   const clues = keys.filter((k) => k.endsWith('-shard')).length
@@ -686,9 +736,13 @@ function memoryBook() {
           (key) =>
             '<button data-memory="' +
             key +
-            '">' +
-            scenes[key].title +
-            ' <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="#ffd28c" stroke-width="2" aria-hidden="true"><path d="M5 15 15 5M5 5H15V15"/></svg></button>',
+            '"><i class="memory-shot ' +
+            (scenes[key].picture >= 4 ? 'later' : 'early') +
+            '" style="--row:' +
+            (scenes[key].picture % 4) +
+            '" aria-hidden="true"></i><span>' +
+            sceneName(key) +
+            '</span><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="#ffd28c" stroke-width="2" aria-hidden="true"><path d="M5 15 15 5M5 5H15V15"/></svg></button>',
         )
         .join('') +
       '</div><div class="modal-actions"><button class="primary" data-action="close">Back</button></div>',
@@ -818,6 +872,23 @@ function showEnding(done: () => void) {
 }
 function enterCamp() {
   startRun(false, false, true)
+}
+
+/** Liv's own page: every stat from her first night to now, and what each level opened. */
+function showProfile() {
+  claiming = true
+  needRelease = true
+  controller.setEnabled(false)
+  audio.rewardCue('drop')
+  const gun = weaponNames[sidearm(progression)]
+  openProfile(progression, gun, {
+    done: () => {
+      claiming = false
+      controller.setEnabled(!modalKind && screen !== 'menu' && !panelOpen)
+    },
+    // Points are spent at home, so the page can take her straight there once it stands.
+    spend: progression.buildInfo('home').completed ? () => visit('home') : undefined,
+  })
 }
 
 function visit(station: Building) {
@@ -990,7 +1061,6 @@ function startRun(endless = false, short = false, perimeter = false): void {
 
   const worn = outfit(profile.inventory)
   actors.dress(worn, profile.clinic.ranks)
-  const attrs = profile.hero.attributes
   const firearm = weapons[ranged?.kind ?? 'pistol'] ?? 'pistol'
   for (const id of Object.values(weapons)) actors.equipModel(id)
   actors.equipModel('katana', melee, bladeRune?.kind)
@@ -1010,39 +1080,11 @@ function startRun(endless = false, short = false, perimeter = false): void {
   if (perimeter) localCamp = new FieldWork(true, 0, profile.depleted)
   field = perimeter ? localCamp : new FieldWork(false, route ? 1 : 0)
   fieldView.bind(field)
-  const camps = progression.bonuses()
   sim = new CombatSim({
+    ...heroKit(progression, ammo),
     perimeter,
-    expedition: true,
-    profileLevel: profile.hero.level,
-    veteranControls: profile.veteranControls,
     oneHand: settings.oneHand && profile.stats.deaths > 0,
-    discoveries: [
-      ...profile.vault.map((c) => {
-        const research = profile.research.find((r) => r.id === c.id)
-        return research && RARITIES.indexOf(research.rarity) > RARITIES.indexOf(c.rarity)
-          ? { ...c, rarity: research.rarity }
-          : c
-      }),
-      ...profile.research.filter((r) => !profile.vault.some((c) => c.id === r.id)),
-    ],
-    skills: profile.hero.skills,
-    reserveWeapon: profile.reserveWeapon ? weapons[profile.reserveWeapon] : undefined,
-    tuning: profile.tuning,
-    reach: attrs.reach,
-    resonance: attrs.resonance,
-    haste: attrs.haste,
-    grit: attrs.grit,
-    luck: attrs.luck,
     route,
-    starter: ranged ? firearm : undefined,
-    unlockedManuals: profile.blueprints.map((id) => weapons[id]).filter(Boolean),
-    // Every weapon, even one drawn as a card mid-run, starts as bare gear; equipped gear carries its upgrades.
-    bonuses: {
-      ...Object.fromEntries(Object.values(weapons).map((id) => [id, weaponBonuses(profile.inventory.items)])),
-      katana: weaponBonuses(profile.inventory.items, melee),
-      [firearm]: weaponBonuses(profile.inventory.items, ranged),
-    },
     stage: perimeter ? 1 : selectedStage,
     seed,
     endless,
@@ -1060,28 +1102,6 @@ function startRun(endless = false, short = false, perimeter = false): void {
       }
       return reach
     },
-    bladeElement: bladeRune?.kind === 'ember-rune' ? 'fire' : bladeRune?.kind === 'frost-rune' ? 'ice' : undefined,
-    // Liv starts fragile; the camp, gear, attributes and implants are what make her strong.
-    programs: profile.workshop.activePrograms,
-    implants: profile.clinic.ranks,
-    outfit: outfitStats(worn),
-    maxHealth:
-      HERO.health +
-      camps.health +
-      (Number(!!melee?.mods.guard) + Number(!!ranged?.mods.guard)) * GEAR.guard +
-      attrs.vitality * ATTRIBUTE_GAINS.vitality,
-    movement: attrs,
-    moveSpeed: HERO.speed + camps.speed + attrs.agility * ATTRIBUTE_GAINS.agility,
-    damageMultiplier:
-      HERO.damage +
-      camps.damage +
-      attrs.strength * ATTRIBUTE_GAINS.strength +
-      attrs.precision * ATTRIBUTE_GAINS.precision +
-      RARITIES.indexOf(profile.hero.rarity) * 0.05,
-    pet: profile.pets.some((pet) => pet.assignment === 'expedition'),
-    ammo,
-    dashMultiplier: 1 + Number(!!melee?.mods.sheath) * 0.16 + Number(profile.hero.skills.includes('dash')) * 0.22,
-    attackSpeed: 1 + camps.rate + Number(Boolean(ranged?.mods.magazine)) * 0.06,
   })
   document.body.classList.toggle('one-hand', sim.oneHand)
   document.body.classList.toggle('special-locked', !sim.canSpecial)
@@ -1371,7 +1391,7 @@ function updateHud(): void {
     element('leave-camp').hidden = !sim.inCamp
     element('journey-help').hidden = !sim.inCamp
     element('charge-hud').hidden = sim.inCamp
-    changeText('clock', sim.inCamp ? 'LV ' + progression.state.hero.level : time)
+    changeText('clock', sim.inCamp ? 'Chalk Quarry' : time)
     changeText('phase', sim.inCamp ? 'CAMP · ' + world.campPhase : 'SUPPLY RUN')
     changeText('hud-chapter', sim.inCamp ? 'THE HIDEOUT' : 'BEYOND THE RING')
     changeText('hud-place', sim.inCamp ? 'Chalk Quarry' : "Warden's Woods")
@@ -1423,6 +1443,11 @@ function setProgress(id: string, value: number, max: number): void {
   progress.value = Math.max(0, value)
 }
 
+/** How to use what was just unlocked: with keys and mouse, then with touch. */
+const gateHints: Record<string, [string, string]> = {
+  dash: ['Press Space while you move', 'Flick the left stick past its ring'],
+  katana: ['Press F when a charge tier is full', 'Tap the weapon icon when a charge tier is full'],
+}
 function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   if (!sim) return
   const { score, level, stage, endless, securedLoot, elapsed, endReason } = sim
@@ -1479,11 +1504,24 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   } catch {
     showModal(
       'save-error',
-      '<h2 id="modal-heading">Report needs saving</h2><p>Your browser could not write to game storage.</p><div class="modal-actions"><button class="primary" data-action="retry-save">Try again</button></div>',
+      regalMarkup(
+        {
+          tone: 'ember',
+          art: 'archive',
+          badge: 'drive-lost',
+          kicker: 'Save interrupted',
+          title: 'Your rewards are not saved yet',
+          text: 'The browser could not write to this device. Your run is safe in this window until it works.',
+          points: saveHelp,
+          actions: '<button class="primary" data-action="retry-save">Try saving again</button>',
+        },
+        'modal-heading',
+      ),
     )
     return
   }
-  const loot = rewardsSince(previousState, progression.state)
+  // The level itself is celebrated on its own screen; the points it gave are still handed over here.
+  const loot = rewardsSince(previousState, progression.state).filter((item) => !/^Profile level /.test(item.label))
   for (const key of Object.keys(haul) as Resource[]) loot.push({ key, amount: haul[key]!, label: deposits[key].name })
   const title = perimeter
     ? 'Supply Run'
@@ -1522,15 +1560,21 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
         takeLoot()
         return
       }
+      const how = gateHints[gate[0]]?.[compactGraphics ? 1 : 0]
       showModal(
-        'recall',
-        '<div class="recall-icon">' +
-          lootIcon(gate[0]) +
-          '</div><span class="kicker">UNLOCKED</span><h2>' +
-          gate[1] +
-          '</h2><p>' +
-          gate[2] +
-          '</p><button class="primary" data-action="story-next">Continue</button>',
+        'unlock',
+        regalMarkup(
+          {
+            tone: 'teal',
+            icon: gate[0],
+            kicker: 'Unlocked',
+            title: gate[1],
+            text: gate[2],
+            points: how ? [[gate[0], how]] : undefined,
+            actions: '<button class="primary" data-action="story-next">Continue</button>',
+          },
+          'modal-heading',
+        ),
       )
       storyNext = showGate
       audio.reward()
@@ -1569,11 +1613,33 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
         ...(loot.length ? [loot.length + ' reward' + (loot.length > 1 ? 's' : '') + ' secured'] : []),
         ...(gates.length ? [gates.length + ' new unlock' + (gates.length > 1 ? 's' : '')] : []),
       ],
-      action: gates.length ? 'View unlocks' : loot.length ? 'Collect rewards' : 'Continue',
+      action:
+        after.level > before.level
+          ? 'Continue'
+          : gates.length
+            ? 'View unlocks'
+            : loot.length
+              ? 'Collect rewards'
+              : 'Continue',
     }
     showModal('recall', recallMarkup(report))
     playRecall(modalContent, report, (step) => audio.rewardCue(step))
-    storyNext = showGate
+    storyNext = () => {
+      if (after.level <= before.level) return showGate()
+      // The new level gets a scene of its own before the things it opened.
+      closeModal()
+      claiming = true
+      controller.setEnabled(false)
+      celebrateLevel(
+        before.level,
+        after.level,
+        (step) => audio.rewardCue(step),
+        () => {
+          claiming = false
+          showGate()
+        },
+      )
+    }
   }
   const takeLoot = () => {
     rewardScreen('Rewards secured', loot, () => {
@@ -1856,31 +1922,31 @@ function showPause(background = false): void {
 function showControls(): void {
   const assisted = sim?.oneHand ?? (settings.oneHand && progression.state.stats.deaths > 0)
   const gestures = [
-    ['stride', 'Move & dash', 'Left stick. Flick well past the rim to dash.', 'WASD · Space'],
+    ['agility', 'Move & dash', 'Left stick. Flick well past the rim to dash.', 'WASD · Space'],
     assisted
       ? ['katana', 'Auto attack', 'Close the distance. Liv aims and chains her strikes automatically.', 'Move']
       : ['pistol', 'Aim & attack', 'Hold the right stick toward a target to chain attacks.', 'Mouse · Hold click'],
     [
-      'block',
+      'guard',
       'Block & parry',
       'Learn Raise Guard in the Defence branch first. Hold Block and the guard turns to the attack by itself. Raise it just before impact to parry.',
       'Q',
     ],
     assisted
-      ? ['katana', 'Special', 'Tap the weapon icon when charged.', 'F']
+      ? ['surge', 'Special', 'Tap the weapon icon when charged.', 'F']
       : [
-          'katana',
+          'surge',
           'Special',
           'Tap the weapon icon or flick farther past the right rim with Special Swipe enabled.',
           'F',
         ],
     [
-      'swap',
+      'dual-wield',
       'Switch weapons',
       'Tap the arrows to switch. Tap ammo to reload, or let an empty magazine reload itself. Hold the aim stick during reload. Lift your thumb in the gold band for a faster finish and +35% on the next shot. Early or late adds 0.15s.',
       '1 · R to reload',
     ],
-    ['interact', 'Interact', 'Hold near resources or buildings. Objective rings charge by standing inside.', 'Hold E'],
+    ['gather', 'Interact', 'Hold near resources or buildings. Objective rings charge by standing inside.', 'Hold E'],
   ]
   showModal(
     'controls',
@@ -1890,7 +1956,7 @@ function showControls(): void {
     <div class="gesture-list">${gestures
       .map(
         ([icon, action, touch, key]) =>
-          `<section>${glyph(icon)}<div><b>${action}</b><kbd>${key}</kbd><p>${touch}</p></div></section>`,
+          `<section>${lootIcon(icon)}<div><b>${action}</b><kbd>${key}</kbd><p>${touch}</p></div></section>`,
       )
       .join('')}</div>
     <div class="modal-actions"><p>Dash as a hit lands to trigger Timebreak. Your next attack counters.</p><button class="primary" data-action="back">Back</button></div>
@@ -2236,6 +2302,9 @@ document.addEventListener('click', async (event) => {
       else guided = !guided
       if (sim) guideHome(sim.player)
       break
+    case 'profile':
+      showProfile()
+      break
     case 'memories':
       memoryBook()
       break
@@ -2277,7 +2346,20 @@ document.addEventListener('click', async (event) => {
     case 'reset-profile':
       showModal(
         'reset-profile',
-        '<h2 id="modal-heading">Reset progress?</h2><p>This erases your saved campaign, equipment, upgrades and records. Sound, graphics and controls are kept.</p><div class="modal-actions"><button class="secondary" data-action="settings">Keep my progress</button><button class="primary reset-progress" data-action="confirm-reset">Erase progress</button></div>',
+        regalMarkup(
+          {
+            tone: 'ember',
+            art: 'archive',
+            badge: 'erase',
+            kicker: 'There is no way back',
+            title: 'Erase all progress?',
+            text: 'Your campaign, levels, gear, upgrades and records are deleted for good.',
+            points: [['harness', 'Sound, graphics and control settings are kept']],
+            actions:
+              '<button class="secondary" data-action="settings">Keep my progress</button><button class="primary reset-progress" data-action="confirm-reset">Erase all progress</button>',
+          },
+          'modal-heading',
+        ),
       )
       break
     case 'confirm-reset':
@@ -2325,7 +2407,13 @@ document.addEventListener('click', async (event) => {
 document.addEventListener('keydown', (event) => {
   if (claiming || modalKind === 'ending' || (crossing && !modalKind)) return
   if (event.code === 'Escape') {
-    if (modalKind === 'recall' || modalKind === 'cards' || modalKind === 'story' || modalKind === 'home') return
+    if (
+      ['recall', 'unlock'].includes(modalKind) ||
+      modalKind === 'cards' ||
+      modalKind === 'story' ||
+      modalKind === 'home'
+    )
+      return
     if (panelOpen && modalKind) return
     if (panelOpen) {
       resumeCamp()
@@ -2354,6 +2442,7 @@ function resize(): void {
   // The display area and the drawing buffer have different pixel densities.
   // Never reuse a pre-rotation canvas while the toolbar is resizing the page.
   if (!width || !height) return
+  idleFrames = -1
   const canvas = renderer.domElement
   const ratio = renderer.getPixelRatio()
   if (
@@ -2385,8 +2474,18 @@ renderer.domElement.addEventListener('webglcontextlost', (event) => {
     () =>
       systemDialog(
         'graphics',
-        'The picture has not come back',
-        'Your browser took the graphics away and has not returned them. Reload to continue. Everything saved is kept, but this run starts over.',
+        {
+          tone: 'teal',
+          art: 'salisbury',
+          badge: 'picture-lost',
+          kicker: 'Signal lost',
+          title: 'The picture went dark',
+          text: 'The browser took the graphics away and has not given them back. A reload brings the world back.',
+          points: [
+            ['drive', 'Your camp, gear and levels are saved'],
+            ...(screen === 'run' ? [['return', 'This run starts over'] as [string, string]] : []),
+          ],
+        },
         [['Reload the game', () => location.reload()]],
       ),
     6000,
@@ -2986,6 +3085,13 @@ function avoidBuildings(p: Location) {
 
 let miningVein = false
 let shadowSweep = 0
+let coveredSince = 0
+/** True for the first moment behind a dialog, so what was just built behind it is drawn. */
+function settledView(now: number) {
+  if (modal.hidden) coveredSince = 0
+  else coveredSince ||= now
+  return now - coveredSince < 600
+}
 
 function frame(now: number): void {
   requestAnimationFrame(frame)
@@ -3000,7 +3106,7 @@ function frame(now: number): void {
     (panelOpen && document.querySelector('.star-map[open]'))
   )
     return
-  if (settings.graphics === 'auto' && compactGraphics && !modalKind && frameTime < 100) {
+  if (settings.graphics === 'auto' && compactGraphics && !modalKind && !claiming && frameTime < 100) {
     frameAverage += (frameTime - frameAverage) * 0.045
     if (now - scaleCheckedAt > 2500) {
       scaleCheckedAt = now
@@ -3243,6 +3349,11 @@ function frame(now: number): void {
   // New casters appear as weapons, foes and buildings spawn; a twice-a-second
   // sweep keeps every one on a fixed shadow program.
   if (renderer.shadowMap.enabled && ++shadowSweep % 30 === 1) stabilizeShadowCasters(scene)
+  // Behind a full-screen scene or a blurred dialog the world only idles. Drawing it, and blurring the
+  // result, eight times less often leaves phones cool and keeps the scene in front smooth.
+  // A new building being shown off, a stairway and an open station all still need every frame.
+  const covered = !completedSite && !crossing && !panelOpen && (claiming || (modalKind && !settledView(now)))
+  if (covered && ++idleFrames % 8) return
   if (onStairs && descent && crossing > 0) descent.draw(renderer, camera.aspect, descentDuration - crossing, stoneStep)
   else renderer.render(scene, camera)
 }

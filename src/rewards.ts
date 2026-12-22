@@ -658,6 +658,57 @@ const sparkEgg =
   paint('fffdba', 'M14 30Q17 10 32 2L22 24ZM32 15 38 30 50 24 42 40 32 48 22 40 14 24 26 30Z') +
   gem(32, 34, 7, '353873', '16bbe3', 'c5fff9')
 
+/** Signs for messages from the browser's side of the game. */
+const drive =
+  paint('123a42', 'M6 14 14 6H50L58 14V52L52 58H12L6 52Z') +
+  paint('38989a', 'M10 16 16 10H48L54 16V50L50 54H14L10 50Z') +
+  paint('9cebdc', 'M10 16 16 10H48L30 23 10 34Z') +
+  paint('0b2730', 'M18 31H46V50H18Z') +
+  paint('ffd26f', 'M22 35H42V38H22ZM22 42H35V45H22Z') +
+  paint('fff0c4', 'M24 10H40V23H24Z') +
+  paint('123a42', 'M33 12H38V20H33Z')
+const systemArt: Record<string, string> = {
+  drive,
+  'drive-lost':
+    drive +
+    paint('6f1a19', 'M43 27 64 64H22Z') +
+    paint('ff9a62', 'M43 34 58 61H28Z') +
+    paint('ffe3a6', 'M43 34V61H28Z') +
+    paint('6f1a19', 'M40.5 42H45.5L44.5 52H41.5ZM41 54H45V58H41Z'),
+  veil:
+    paint('32245a', 'M3 21Q32 8 61 21L55 43Q46 53 36 41L32 37 28 41Q18 53 9 43Z') +
+    paint('8a70d6', 'M3 21Q32 8 61 21L32 29Z') +
+    paint('6650ad', 'M3 21 32 29 9 43Z') +
+    paint('fff3cf', 'M13 29Q21 24 28 32Q20 38 13 29ZM51 29Q43 24 36 32Q44 38 51 29Z') +
+    shine,
+  'picture-lost':
+    paint('263a48', 'M3 9H61V47H3Z') +
+    paint('8db0bd', 'M3 9H61L53 14H11V42L3 47Z') +
+    paint('07191f', 'M9 14H55V42H9Z') +
+    paint('1f6f74', 'M9 14H37L23 42H9Z') +
+    paint('ffb13d', 'M38 11 27 28H35L25 46 47 24H38L45 11Z') +
+    paint('fff0bd', 'M38 11 27 28H35L38 24Z') +
+    paint('5b7480', 'M24 47H40L45 57H19Z'),
+  twin:
+    paint('123a42', 'M3 7H43V39H3Z') +
+    paint('5fcfc2', 'M3 7H43V15H3Z') +
+    paint('0a222a', 'M7 18H39V35H7Z') +
+    paint('6a3d12', 'M21 25H61V57H21Z') +
+    paint('ffc566', 'M21 25H61V33H21Z') +
+    paint('27170a', 'M25 36H57V53H25Z') +
+    paint('fff0c4', 'M36 39 49 45 36 51Z'),
+  return:
+    '<path d="M50 21A22 22 0 1 0 54 37" fill="none" stroke="#7a4312" stroke-width="13"/>' +
+    '<path d="M50 21A22 22 0 1 0 54 37" fill="none" stroke="#ffb84d" stroke-width="8"/>' +
+    paint('fff0bd', 'M59 5V29H35Z'),
+  erase:
+    paint('4e1213', 'M32 2 54 18 50 48 32 62 14 48 10 18Z') +
+    paint('d9493b', 'M32 7 49 20 46 45 32 56 18 45 15 20Z') +
+    paint('ff9d7c', 'M32 7 15 20 28 30Z') +
+    paint('2a0a0c', 'M35 5 27 24 35 31 25 59 41 33 34 26 42 9Z') +
+    shine,
+}
+
 const campArt = {
   'egg-mossling': mossEgg + shine,
   'egg-sparkwing': sparkEgg + shine,
@@ -903,6 +954,7 @@ const art: Record<string, string> = {
   amulet: pendant(false),
   seal: pendant(true),
 
+  ...systemArt,
   ...ammoArt,
   ...deckArt,
   ...campArt,
