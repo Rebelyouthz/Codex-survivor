@@ -302,10 +302,7 @@ input[type=range], input[type=checkbox] { accent-color: var(--accent) }
 .hud-objective { left: max(3%, env(safe-area-inset-left)) }
 .hud-score { right: max(3%, env(safe-area-inset-right)) }
 #boss-hud { top: max(135px, calc(env(safe-area-inset-top) + 115px)); width: min(300px, 60vw) }
-#power-hud { position: absolute; right: max(3%, env(safe-area-inset-right)); top: max(179px, calc(env(safe-area-inset-top) + 147px)); display: flex; gap: 5px }
-.power-slot,.card-icon { background: #101e22; border: 1px solid #8eacaa78; display: grid; place-items: center; color: var(--accent); background-image: var(--power-art, none); background-size: 200% 200% }
-.power-slot { width: 33px; height: 33px; position: relative; font: 700 16px var(--display) }
-.power-rank { position: absolute; bottom: 0; right: 0; padding: 0 3px; background: #0a1616; color: #f1f8f2; font: 600 10px var(--mono) }
+.card-icon { background: #101e22; border: 1px solid #8eacaa78; display: grid; place-items: center; color: var(--accent); background-image: var(--power-art, none); background-size: 200% 200% }
 [data-power="aura"] { background-position: left top }
 [data-power="meteor"] { background-position: right top }
 [data-power="waterfall"] { background-position: left bottom }
@@ -348,12 +345,11 @@ input[type=range], input[type=checkbox] { accent-color: var(--accent) }
   .touch-actions button { min-height: 44px }
   .vitals { margin-left: 94px; max-width: 146px }
   .weapon { margin-right: 94px }
-  #power-hud { top: max(144px, calc(env(safe-area-inset-top) + 131px)) }
   .reward-card { min-height: 148px }
   .reward-modal .cards { margin-top: 11px }
 }
 @media (prefers-reduced-motion: reduce) { .reward-modal { animation: none } }
-:is(.power-slot,.card-icon):is([data-power="aura"],[data-power="meteor"],[data-power="waterfall"],[data-power="lightning"],[data-power="shock"],[data-power="electric-shot"]) {
+.card-icon:is([data-power="aura"],[data-power="meteor"],[data-power="waterfall"],[data-power="lightning"],[data-power="shock"],[data-power="electric-shot"]) {
   --power-art: url('/art/powers.webp');
   font-size: 0;
 }

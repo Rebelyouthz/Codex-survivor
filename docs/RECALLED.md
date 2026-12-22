@@ -22,3 +22,5 @@ The ten hunted creatures were made for this edition in the owner's Tripo Studio 
 The seven older kinds keep their hand-built facets. Their limbs, pelvis, gaits, blows and falls were rebuilt in code (src/foes.ts and src/manners.ts).
 
 The expedition cards and the main menu reuse the owner's story paintings (public/art/awakening.webp and public/art/archive.webp). The drifting embers, the colour of the air and the menu icons are drawn in CSS and SVG (src/menus.css, index.html).
+
+The build tray (src/tray.ts) reads its countdowns straight from the simulation through `CombatSim.readClock`, so a dial can never disagree with the strike it announces. Icons are plain DOM and change only with the build. Dials, digits and flashes share one canvas, and the digits come from a sheet drawn once per size. The recall report (src/recall.ts) uses the same level curve as the profile. Its frame, crest and meters are CSS and SVG around the game's own Meridian emblem.

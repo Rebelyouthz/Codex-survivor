@@ -456,10 +456,6 @@ dialog.refine {
     0 0 17px #e58b3277,
     inset 0 0 14px #f6aa4829;
 }
-#power-hud .timed-boon {
-  border-color: #ffcc78;
-  background: #2e2112;
-}
 
 .card-voice-controls .open-atlas {
   color: #ffdd98;

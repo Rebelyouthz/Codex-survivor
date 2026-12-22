@@ -635,7 +635,7 @@ export const MANUALS: (CardDefinition & { id: WeaponId })[] = [
     kind: 'manual',
   },
 ]
-const EXTRAS: CardDefinition[] = [
+export const EXTRAS: CardDefinition[] = [
   {
     id: 'pyre',
     title: 'Cinder Trail',
@@ -916,6 +916,13 @@ export const CARDS: readonly CardDefinition[] = [
     kind: 'weapon',
   },
 ]
+
+/** How a carried card stands right now. `wait` recovers, `active` runs out, `count` fills up. */
+export interface CardClock {
+  phase: 'ready' | 'wait' | 'active' | 'count' | 'spent' | 'steady'
+  left: number
+  total: number
+}
 
 interface HitContact {
   primed?: boolean
@@ -1264,6 +1271,9 @@ export class CombatSim {
 
   status: RunStatus = 'active'
   endReason: 'defeat' | 'timeout' | null = null
+  /** What landed the last blow, for the recall report. */
+  fallenTo = ''
+  private assailant = ''
   phase = 1
   tick = 0
   score = 0
@@ -1302,6 +1312,19 @@ export class CombatSim {
     rift: 33,
     nova: 25,
   }
+  /** Ticks each power waits after its latest cast, so the HUD can draw a true dial. */
+  private readonly powerWait: Record<SurvivorPowerId, number> = {
+    aura: 1,
+    meteor: 1,
+    waterfall: 1,
+    quake: 1,
+    pyre: 1,
+    orbit: 1,
+    lightning: 1,
+    rift: 1,
+    nova: 1,
+  }
+  private dashWait = 1
   private readonly arcTargets = new Set<number>()
   private meteorImpact: { echo?: boolean; x: number; y: number; tick: number } | null = null
   private shockSource: { x: number; y: number } | null = null
@@ -2193,6 +2216,7 @@ export class CombatSim {
       0.37,
       0.92 - (this.skills.includes('afterimage') ? 0.14 : 0) - 0.065 * passiveWeight(this.cardLevel('stride')),
     )
+    this.dashWait = player.dashCooldown
     player.blocking = false
     this.attackTimer = Math.min(this.attackTimer, 0.075)
     const cinder = this.cardLevel('cinder-step')
@@ -3040,6 +3064,7 @@ export class CombatSim {
             projectile.hitsRemaining = 1
             continue
           }
+          this.assailant = 'shot'
           this.hurt(projectile.damage, this.facing(-dx, -dy), undefined, dx, dy)
           this.releaseProjectile(i, projectile)
           continue
@@ -3305,6 +3330,7 @@ export class CombatSim {
     this.nextRift = this.tick + (this.bossSpawned ? 330 : 605 - this.phase * 61)
     this.emit('rupture', r.x, r.y, 0.16, r.radius, 0, 0, 'enemy', 'fire')
     if (Math.hypot(p.x - r.x, p.y - r.y) < r.radius) {
+      this.assailant = 'rift'
       this.hurt(14 + this.phase * 3, false, 'rift', p.x - r.x, p.y - r.y)
     }
     if (this.phase > 1) {
@@ -3486,7 +3512,10 @@ export class CombatSim {
             if (enemy.hunter) enemy.returnPounce = false
             enemy.knockX = -vx * 13
             enemy.knockY = -vy * 13
-          } else this.hurt(spec.damage, this.facing(-vx, -vy), undefined, vx, vy)
+          } else {
+            this.assailant = enemy.hunter ? 'hunter' : enemy.kind
+            this.hurt(spec.damage, this.facing(-vx, -vy), undefined, vx, vy)
+          }
           enemy.chargeTime = 0
         }
         // A missed pounce leaves a second, clearly telegraphed return lane.
@@ -3522,7 +3551,10 @@ export class CombatSim {
               enemy.knockX = -x * 11
               enemy.knockY = -y * 11
               enemy.followThrough = 0.76
-            } else this.hurt(enemy.torn ? 12 : spec.damage, defended, undefined, x, y)
+            } else {
+              this.assailant = 'hunter'
+              this.hurt(enemy.torn ? 12 : spec.damage, defended, undefined, x, y)
+            }
           }
           continue
         }
@@ -3572,6 +3604,7 @@ export class CombatSim {
             enemy.knockY = -directionY * 6
           } else {
             const openingDamage = enemy.swarm ? 0.38 : trainingGrunt ? 0.5 : 1
+            this.assailant = enemy.hunter ? 'hunter' : enemy.kind
             this.hurt(
               spec.damage *
                 (1 + 0.15 * (this.stage - 1)) *
@@ -3799,6 +3832,7 @@ export class CombatSim {
       this.hit(e, 15 * this.damageScale, this.currentWeapon, 'physical', -x, -y, 'core', 'counter')
       return
     }
+    this.assailant = species.name
     this.hurt(
       s.damage * (1 + 0.15 * (this.stage - 1)) * (e.lostArm ? 0.7 : 1) * BALANCE.beasts,
       defended,
@@ -3883,7 +3917,10 @@ export class CombatSim {
             e.knockX = -vx * 10
             e.knockY = -vy * 10
           }
-        } else this.hurt(damage, this.facing(-vx, -vy), 'Shrike', vx, vy)
+        } else {
+          this.assailant = 'wing'
+          this.hurt(damage, this.facing(-vx, -vy), 'Shrike', vx, vy)
+        }
       }
       if (!e.chargeTime) e.attackTimer = dive.cooldown
       return
@@ -4510,6 +4547,7 @@ export class CombatSim {
       this.emit('surge', player.x, player.y, 0.1, 3, 0, 0, this.currentWeapon, 'fire', 'core', undefined, 'Second Wind')
     }
     if (player.health === 0) {
+      this.fallenTo = this.assailant
       this.endReason = 'defeat'
       this.status = 'dead'
     }
@@ -4739,6 +4777,60 @@ export class CombatSim {
     this.shockSource = { x: enemy.x, y: enemy.y }
   }
 
+  /**
+   * Read the clock behind a card, a weapon, 'dash' or a timed blessing. Writes
+   * into `out`, so the HUD can ask on every frame without allocating.
+   */
+  readClock(id: string, out: CardClock): CardClock {
+    const player = this.player
+    out.phase = 'steady'
+    out.left = 0
+    out.total = 1
+    if (Object.hasOwn(this.powerWait, id)) {
+      const power = id as SurvivorPowerId
+      out.left = Math.max(0, this.nextPowerTick[power] - this.tick) * STEP
+      out.total = this.powerWait[power] * STEP
+      // A card drawn late starts on its first cast, never on a wait it did not earn.
+      out.left = Math.min(out.left, out.total)
+      out.phase = out.left > 0 ? 'wait' : 'ready'
+    } else if (id === this.currentWeapon || id === 'cold-front' || id === 'suture') {
+      const reloading = player.reloadTimer > 0
+      const own = id === this.currentWeapon
+      out.left = reloading ? player.reloadTimer : own ? this.attackTimer : 0
+      out.total = reloading ? this.reloadDuration : this.attackDuration
+      out.phase = out.left > 0 ? 'wait' : 'ready'
+    } else if (id === 'dash' || id === 'cinder-step') {
+      out.left = player.dashCooldown
+      out.total = Math.max(this.dashWait, out.left)
+      out.phase = out.left > 0 ? 'wait' : 'ready'
+    } else if (id === 'lode' || id === 'shock') {
+      const wait = id === 'lode' ? 48 : 26
+      out.left = Math.max(0, (id === 'lode' ? this.nextLode : this.nextShockTick) - this.tick) * STEP
+      out.total = wait * STEP
+      out.phase = out.left > 0 ? 'wait' : 'ready'
+      if (id === 'shock' && !out.left && this.shockCharge) {
+        out.phase = 'count'
+        out.left = this.shockCharge
+        out.total = 3
+      }
+    } else if (id === 'fault') {
+      out.phase = 'count'
+      out.total = this.cardLevel(id) === MAX_RANK ? 5 : 8
+      out.left = Math.min(out.total, this.kills - this.nextFault)
+    } else if (id === 'frenzy') {
+      out.phase = this.frenzyTime > 0 ? 'active' : 'ready'
+      out.left = Math.max(0, this.frenzyTime)
+      out.total = 3
+    } else if (id === 'second-wind') out.phase = this.secondWindUsed ? 'spent' : 'ready'
+    else if (id === 'wind' || id === 'ember' || id === 'tempo-boon') {
+      const boon = id === 'tempo-boon' ? 'tempo' : id
+      out.left = Math.max(0, this.blessingEnds[boon] - this.tick) * STEP
+      out.total = blessings[boon].seconds
+      out.phase = out.left > 0 ? 'active' : 'spent'
+    }
+    return out
+  }
+
   private updatePowers() {
     if (this.shockSource) {
       const { x, y } = this.shockSource
@@ -4929,6 +5021,7 @@ export class CombatSim {
         (level >= 5 && this.skills.includes('apex') ? 0.9 : 1)
       if (recovery !== 1)
         this.nextPowerTick[id] = this.tick + Math.round((this.nextPowerTick[id] - this.tick) * recovery)
+      this.powerWait[id] = Math.max(1, this.nextPowerTick[id] - this.tick)
       if (this.status !== 'active') return
     }
   }

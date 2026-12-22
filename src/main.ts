@@ -1,6 +1,5 @@
 import { openAtlas, linkHint } from './pathAtlas.ts'
 import { completion } from './mastery.ts'
-import { blessings, timed } from './urns.ts'
 import { MAX_RANK, type PathOption } from './refinement.ts'
 import { lockStart } from './chamber.ts'
 import { FIELD_CARDS } from './combat.ts'
@@ -76,6 +75,10 @@ import './survey.css'
 import './workshop.css'
 import './gear.css'
 import './menus.css'
+import './tray.css'
+import './recall.css'
+import { BuildTray, trayEntries } from './tray.ts'
+import { playRecall, recallLine, recallMarkup, type RecallReport } from './recall.ts'
 import { supplyMap } from './survey'
 import { revealRewards, lootIcon, type Reward } from './rewards'
 import { scenes, chapterKey, canReturn, endingOptions, introSteps, rewardsSince } from './story'
@@ -91,6 +94,7 @@ const settings = readPreferences()
 const game = element('game')
 const menu = element('main-menu')
 const hud = element('hud')
+const tray = new BuildTray(element('build-tray'), window.matchMedia('(any-pointer: coarse)').matches)
 const camp = element('camp')
 const modal = element('modal')
 const modalContent = element('modal-content')
@@ -354,7 +358,6 @@ let trackedSupply: FieldNode | undefined
 let trackEcho = false
 let trial = false
 let hudSignature = ''
-let statusSignature = ''
 let frameAverage = 16.7
 let scaleCheckedAt = 0
 let seed = 0
@@ -413,7 +416,7 @@ function showScreen(next: Screen): void {
   activation = 0
   menu.hidden = next !== 'menu'
   hud.hidden = next === 'menu'
-  hud.classList.remove('wounded', 'max-chain', 'ready-counter')
+  hud.classList.remove('wounded', 'max-chain', 'ready-counter', 'fallen')
   element('score').dataset.factor = '1'
   hud.dataset.screen = next
   panelOpen = false
@@ -430,7 +433,7 @@ function showScreen(next: Screen): void {
   impactFreeze = impactDelay = kick = 0
   recoilCamera.reset()
   element('tempo-cue').hidden = true
-  for (const id of ['work', 'level-flash', 'boss-hud', 'training-progress', 'power-hud', 'objective-progress'])
+  for (const id of ['work', 'level-flash', 'boss-hud', 'training-progress', 'build-tray', 'objective-progress'])
     element(id).hidden = true
   element('charge-hud').hidden = next !== 'run'
   element('leave-camp').hidden = next !== 'camp'
@@ -822,7 +825,7 @@ function enterIntro(): void {
   setProgress('xp', 0, 100)
   element('boss-hud').hidden = true
   element('training-progress').hidden = true
-  element('power-hud').hidden = true
+  element('build-tray').hidden = true
   element('loadout').replaceChildren()
   focus.set(introPosition.x, 0, TRAIL.capsule.y - 1)
   view.copy(focus)
@@ -913,9 +916,7 @@ function startRun(endless = false, short = false, perimeter = false): void {
   pendingScenes.length = 0
   if (!trial && !perimeter && !endless) pendingScenes.push(chapterKey(selectedStage, 'entry'))
   hudSignature = ''
-  statusSignature = ''
-  // The pause report copies these children even while the strip is hidden.
-  element('power-hud').replaceChildren()
+  tray.reset()
   seed = Math.floor(Math.random() * 0x7fff_ffff)
   runId = crypto.randomUUID?.() ?? Date.now() + '-' + seed
   const ranged = profile.inventory.items.find((item) => item.id === profile.inventory.equipped.ranged)
@@ -1349,44 +1350,7 @@ function updateHud(): void {
       }),
     )
   }
-  const powers = Object.entries(sim.powerLevels).filter((entry): entry is [SurvivorPowerId, number] => entry[1] > 0)
-  const boons = timed.filter((k) => sim!.blessingEnds[k] > sim!.tick)
-  const powerKey =
-    boons.map((k) => k + Math.ceil((sim!.blessingEnds[k] - sim!.tick) / 60)).join(',') +
-    '|' +
-    powers.map(([id, rank]) => id + rank).join(',')
-  if (statusSignature !== powerKey || (powers.length && element('power-hud').hidden)) {
-    statusSignature = powerKey
-    const powerHud = element('power-hud')
-    powerHud.hidden = powers.length + boons.length === 0
-    powerHud.replaceChildren(
-      ...boons.map((k) => {
-        const slot = document.createElement('span')
-        slot.className = 'power-slot timed-boon'
-        slot.title = blessings[k].title
-        slot.setAttribute('aria-label', slot.title)
-        slot.innerHTML =
-          lootIcon(blessings[k].icon) +
-          '<small class="power-rank">' +
-          Math.ceil((sim!.blessingEnds[k] - sim!.tick) / 60) +
-          's</small>'
-        return slot
-      }),
-      ...powers.map(([id, rank]) => {
-        const slot = document.createElement('span')
-        slot.className = 'power-slot'
-        slot.dataset.power = id
-        slot.title = powerNames[id] + ' ' + rank
-        slot.setAttribute('aria-label', slot.title)
-        slot.innerHTML = lootIcon(id)
-        const number = document.createElement('small')
-        number.className = 'power-rank'
-        number.textContent = String(rank)
-        slot.append(number)
-        return slot
-      }),
-    )
-  }
+  if (screen === 'run') tray.update(sim)
 }
 
 function setProgress(id: string, value: number, max: number): void {
@@ -1412,19 +1376,16 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
     depth: sim.depth,
   }
   const broken = summary ? improvedRecords(previousState.records[summary.mode], summary, outcome === 'victory') : []
-  const record =
-    broken.includes('time') && (endless || summary?.time)
-      ? endless
-        ? ' · New record'
-        : outcome === 'victory'
-          ? ' · Fastest victory'
-          : ''
-      : broken.includes('score')
-        ? ' · New highscore'
-        : ''
-  const report = record + (newBest ? ' · New chain record ' + sim.bestChain : '')
   const kills = sim.kills
+  const chain = sim.bestChain
   const perimeter = sim.perimeter
+  const foe = sim.fallenTo
+  const place = perimeter
+    ? 'Chalk Quarry'
+    : endless
+      ? 'Depth ' + sim.depth
+      : missions[stage - 1].places[Math.min(2, sim.phase - 1)]
+  const build = trayEntries(sim, true).filter((entry) => entry.rank > 0 || sim!.loadout.includes(entry.id as WeaponId))
   const firstReturn = !canReturn(previousState)
   const journey = !trial && !endless && !perimeter
   const finalOutcome = (endless || trial) && outcome === 'victory' ? 'extract' : outcome
@@ -1490,8 +1451,6 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
         'Artifacts unlocked',
         'Open the rare chest at the Hearth. Bind two artifacts with matching inscriptions to activate a set bonus.',
       ])
-    const floor = 80 * after.level * (after.level - 1)
-    const progress = Math.max(0, after.xp - floor)
     const showGate = () => {
       const gate = gates.shift()
       if (!gate) {
@@ -1513,60 +1472,47 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
       audio.reward()
       narrator.once(gate[2], 'Narrator', false)
     }
-    showModal(
-      'recall',
-      '<span class="kicker">' +
-        title.toUpperCase() +
-        ' · ' +
-        formatTime(elapsed) +
-        '</span><h2>Profile ' +
-        after.level +
-        (after.level > before.level ? ' · Level up' : '') +
-        '</h2>' +
-        '<p>+' +
-        (after.xp - before.xp) +
-        ' XP · ' +
-        kills +
-        ' defeated · ' +
-        displayNumber.format(score) +
-        ' points</p>' +
-        '<label>Next level · ' +
-        progress +
-        ' / ' +
-        160 * after.level +
-        ' XP<progress max="' +
-        160 * after.level +
-        '" value="' +
-        progress +
-        '"></progress></label>' +
-        '<label>Vital signs · ' +
-        Math.ceil(finalHp) +
-        ' / ' +
-        maxHp +
-        ' HP<progress max="' +
-        maxHp +
-        '" value="' +
-        finalHp +
-        '"></progress></label>' +
-        '<p>' +
-        (after.level > before.level ? '+' + (after.level - before.level) + ' skill and attribute points. ' : '') +
-        (loot.length ? loot.length + ' secured rewards.' : '') +
-        '</p>' +
-        '<button class="primary" data-action="story-next">' +
-        (gates.length ? 'View unlocks' : 'Continue') +
-        '</button>',
-    )
-    if (after.level > before.level) audio.reward()
-    const badge = document.createElement('div')
-    badge.className = 'recall-seal'
-    badge.innerHTML =
-      lootIcon(after.level > before.level ? 'skill' : 'echoes') + '<b>' + before.level + ' › ' + after.level + '</b>'
-    if (after.level === before.level) badge.lastElementChild!.textContent = 'LV ' + after.level
-    modalContent.prepend(badge)
+    const report: RecallReport = {
+      outcome: finalOutcome,
+      title,
+      place,
+      line: recallLine(finalOutcome, foe, formatTime(elapsed), before.xp + kills),
+      before: { xp: before.xp, level: before.level },
+      after: { xp: after.xp, level: after.level },
+      health: finalHp,
+      maxHealth: maxHp,
+      stats: [
+        {
+          label: finalOutcome === 'death' ? 'Survived' : 'Time',
+          value: Math.floor(elapsed),
+          text: formatTime,
+          best: broken.includes('time'),
+        },
+        { label: 'Defeated', value: kills, best: broken.includes('kills') },
+        { label: 'Score', value: score, best: broken.includes('score') },
+        { label: 'Best chain', value: chain, best: newBest },
+      ],
+      cards: build,
+      notes: [
+        ...(after.level > before.level
+          ? [
+              '+' +
+                (after.level - before.level) +
+                ' skill and attribute point' +
+                (after.level - before.level > 1 ? 's' : ''),
+            ]
+          : []),
+        ...(loot.length ? [loot.length + ' reward' + (loot.length > 1 ? 's' : '') + ' secured'] : []),
+        ...(gates.length ? [gates.length + ' new unlock' + (gates.length > 1 ? 's' : '')] : []),
+      ],
+      action: gates.length ? 'View unlocks' : loot.length ? 'Collect rewards' : 'Continue',
+    }
+    showModal('recall', recallMarkup(report))
+    playRecall(modalContent, report, (step) => audio.rewardCue(step))
     storyNext = showGate
   }
   const takeLoot = () => {
-    rewardScreen(title + ' · ' + formatTime(elapsed) + ' · ' + kills + ' defeated' + report, loot, () => {
+    rewardScreen('Rewards secured', loot, () => {
       if (firstReturn && !progression.buildInfo('hearth').completed) {
         settings.firstHome = true
         writePreferences(settings)
@@ -1800,27 +1746,46 @@ function showPause(background = false): void {
   }
   report.append(objective)
   if (sim) {
-    for (const [id, title] of [
-      ['loadout', 'Loadout'],
-      ['power-hud', 'Active powers'],
-      ['field-stock', 'Supplies'],
-    ]) {
+    const section = (title: string, tags: { icon?: string; text: string; active?: boolean }[]) => {
+      if (!tags.length) return
       const row = document.createElement('section')
       const heading = document.createElement('small')
       heading.textContent = title
       row.append(heading)
-      for (const child of element(id).children) {
-        if (child.classList.contains('stock-bag')) continue
+      for (const { icon, text, active } of tags) {
         const tag = document.createElement('span')
-        const icon = child.querySelector('svg')
-        if (icon) tag.append(icon.cloneNode(true))
-        const name = child.getAttribute('title') ?? ''
-        tag.append(id === 'field-stock' ? child.textContent!.trim() + ' ' + name : name)
-        if (child.classList.contains('active')) tag.className = 'equipped'
+        if (icon) tag.innerHTML = icon
+        tag.append(text)
+        if (active) tag.className = 'equipped'
         row.append(tag)
       }
-      if (row.children.length > 1) report.append(row)
+      report.append(row)
     }
+    const carried = screen === 'run' ? trayEntries(sim, compactGraphics) : []
+    for (const [kind, title] of [
+      ['manual', 'Manual · you strike'],
+      ['auto', 'Automatic · strike on their own clock'],
+      ['passive', 'Passive · always on'],
+    ] as const)
+      section(
+        title,
+        carried
+          .filter((entry) => entry.kind === kind)
+          .map((entry) => ({
+            icon: lootIcon(entry.icon),
+            text: entry.title + (entry.rank ? ' ' + entry.rank : ''),
+            active: entry.id === sim!.currentWeapon,
+          })),
+      )
+    section(
+      'Supplies',
+      [...element('field-stock').children]
+        .filter((child) => !child.classList.contains('stock-bag'))
+        .map((child) => ({
+          icon: child.querySelector('svg')?.outerHTML,
+          text: child.textContent!.trim() + ' ' + (child.getAttribute('title') ?? ''),
+        })),
+    )
   }
 }
 
@@ -3097,6 +3062,7 @@ function frame(now: number): void {
         if (active.status === 'dead') {
           controller.setEnabled(false)
           accumulator = 0
+          hud.classList.add('fallen')
           actors.fallTime += delta
           if (actors.fallTime >= 1.38) finishRun('death')
         } else finishRun('victory')
@@ -3107,6 +3073,7 @@ function frame(now: number): void {
         updateHud()
         inputTime = now
       }
+      if (screen === 'run') tray.draw(sim, delta)
       actors.sync(
         sim,
         crossing || modalKind || panelOpen || claiming || impactFreeze ? 0 : delta * sim.timeScale,

@@ -422,3 +422,16 @@
     margin-top: 10px;
   }
 }
+
+/* A full build makes a long report. The way back to the fight stays in reach under it. */
+@media (min-height: 551px) {
+  #modal-content[data-view='pause'] .modal-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin-inline: -8px;
+    padding: 10px 8px 8px;
+    background: linear-gradient(#0a1a1d00, #0a1a1d 12px);
+    box-shadow: 0 13px #0a1a1d;
+  }
+}

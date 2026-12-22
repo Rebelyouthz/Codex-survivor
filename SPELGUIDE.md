@@ -90,6 +90,16 @@ Every chest contains 2–7 Synapse Wire. Epic, Legendary and Mythical chests als
 - **Reflex relay** activates when Hydraulic Legs and Neural Link both reach Rare. A perfect dodge builds 3 special charge instead of 2.
 - **Counterpulse** activates when Titanium Frame and Infrared Optics both reach Rare. A parry recovers 18 guard instead of 10 and extends the counter window from 0.8 to 1.15 seconds.
 
+## Your build on screen
+
+Everything you carry in an expedition has its own icon, sorted by how it works.
+
+- **Manual** tools are square: your weapons and the dash. They strike when you do. The gold frame marks the weapon in your hand.
+- **Auto** powers are round. They strike on their own clock and move the way they attack: the Meteor drops, Lightning jolts, the Twin Moons keep circling.
+- **Passive** cards are small and always on. Those with a clock of their own, such as Frenzy, Cold Front and urn blessings, show it.
+
+While something recharges its icon goes dark and a hand sweeps around it. The number counts whole seconds down to 2, then hundredths from 1.99 to 0.01, and 0 is the strike. The small number in the corner is the rank. A gold ring means full mastery. On a computer the row sits at the bottom of the screen; on phones, tablets and handhelds it sits under the objective. Pause to read the names.
+
 ## Settings
 
 - **Graphics quality** offers Auto, Low, Medium and High. Auto adjusts resolution on touch devices. Low lowers resolution and particle density and removes real-time shadows.
@@ -120,7 +130,7 @@ python3 scripts/archive.py
 
 Liv volunteered for a nine-minute recovery mission. The Anchor restores her after death, but the world she left keeps moving. The capsule sequence teaches the katana first. On entering the expedition you also carry a pistol, Meteor Shower and Aura. Crafted weapons replace the sidearm. The default profile can carry two manual and two automatic weapons. Returning profiles from earlier releases retain the original freedom to equip powers.
 
-Dash unlocks at profile level 2. Weapon specials unlock at level 3. At the end of a run you see profile XP, vital signs, new abilities and secured items. After your first death, turn on **One hand** in Settings to let Liv aim and attack while you move. This applies when you deploy. Enemies and bosses have 2.5× health in this mode. Gathering pauses attacks. The narrator can be muted separately from music, combat sounds and story dialogue. The simulation runs at 80% of the original speed.
+Dash unlocks at profile level 2. Weapon specials unlock at level 3. At the end of a run the recall report shows what got you, your life returning, your profile XP climbing through every level it earned, your numbers with new bests marked, and the build you carried. Tap the report to skip to the result. After your first death, turn on **One hand** in Settings to let Liv aim and attack while you move. This applies when you deploy. Enemies and bosses have 2.5× health in this mode. Gathering pauses attacks. The narrator can be muted separately from music, combat sounds and story dialogue. The simulation runs at 80% of the original speed.
 
 ## The sword school
 

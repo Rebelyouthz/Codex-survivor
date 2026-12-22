@@ -446,7 +446,7 @@
 .hud-objective,
 .hud-score,
 .hud-bottom,
-#power-hud {
+#build-tray {
   z-index: 2;
 }
 #hud .hud-top {
@@ -541,8 +541,7 @@
   width: 65%;
   height: 65%;
 }
-.reward-card .card-icon[data-power='meteor'],
-.power-slot[data-power='meteor'] {
+.reward-card .card-icon[data-power='meteor'] {
   background-image: url('/art/chronicle.webp');
   background-position: right bottom;
 }
@@ -817,12 +816,6 @@
     font-size: 14px;
     padding: 4px 7px;
   }
-  #power-hud {
-    top: 123px;
-    max-width: 174px;
-    flex-wrap: wrap;
-    justify-content: end;
-  }
   #leave-camp {
     right: 50%;
     transform: translateX(50%);
@@ -887,9 +880,6 @@
 #loadout .weapon-slot svg {
   width: 16px;
   height: 16px;
-}
-#power-hud svg {
-  width: 22px;
 }
 .primary svg,
 .secondary svg {

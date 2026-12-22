@@ -1,0 +1,542 @@
+import { CARDS, EXTRAS, MANUALS, SYNERGIES, VAULT, type CardClock, type CombatSim } from './combat.ts'
+import { ceiling, fused } from './mastery.ts'
+import { lootIcon } from './rewards.ts'
+import { blessings, timed } from './urns.ts'
+
+/**
+ * The build on the HUD: every card Liv carries, sorted by how it works.
+ * Manual tools answer a button, automatic powers strike on their own clock and
+ * passives are always on. Icons are plain DOM and only change with the build.
+ * Dials, digits and flashes share one canvas, so a frame costs no layout.
+ */
+export type TrayKind = 'manual' | 'auto' | 'passive'
+export interface TrayEntry {
+  id: string
+  icon: string
+  title: string
+  kind: TrayKind
+  rank: number
+  tint: string
+  key?: string
+}
+
+const catalog = new Map([...MANUALS, ...EXTRAS, ...SYNERGIES, ...VAULT, ...CARDS].map((card) => [card.id, card]))
+const FIRE = '#ff9a4a',
+  ICE = '#7fe3ff',
+  VOLT = '#b7a2ff',
+  STONE = '#ffd27a',
+  LIFE = '#ff8093',
+  WIND = '#8df5cf'
+const tints: Record<string, string> = {
+  katana: '#ff8f86',
+  aura: WIND,
+  meteor: FIRE,
+  waterfall: ICE,
+  lightning: VOLT,
+  quake: STONE,
+  pyre: FIRE,
+  orbit: ICE,
+  nova: ICE,
+  rift: VOLT,
+  shock: VOLT,
+  'electric-shot': VOLT,
+  'cinder-step': FIRE,
+  'cold-front': ICE,
+  lode: VOLT,
+  fault: STONE,
+  vital: LIFE,
+  vamp: LIFE,
+  suture: LIFE,
+  'second-wind': LIFE,
+  dash: WIND,
+  stride: WIND,
+  wind: WIND,
+  ember: FIRE,
+  'tempo-boon': VOLT,
+}
+const label: Record<TrayKind, string> = { manual: 'Manual', auto: 'Auto', passive: 'Passive' }
+
+export function cardTitle(id: string) {
+  return id === 'katana' ? 'Katana' : id === 'dash' ? 'Dash' : (catalog.get(id)?.title ?? id)
+}
+
+/** Everything the run has given Liv, in a stable order: weapons, powers, then passives by age. */
+export function trayEntries(sim: CombatSim, touch: boolean): TrayEntry[] {
+  const entries: TrayEntry[] = []
+  const levels = sim.cardLevels
+  const add = (id: string, kind: TrayKind, extra: Partial<TrayEntry> = {}) =>
+    entries.push({
+      id,
+      icon: id,
+      kind,
+      title: cardTitle(id),
+      rank: levels[id] ?? 0,
+      tint: tints[id] ?? (kind === 'passive' ? '#bfe3cf' : STONE),
+      ...extra,
+    })
+  for (const id of sim.loadout)
+    add(id, 'manual', { key: touch || sim.loadout.length < 2 || id === sim.currentWeapon ? undefined : '1' })
+  if (sim.canDash) add('dash', 'manual', { key: touch ? undefined : 'Space' })
+  for (const id of Object.keys(levels)) if (levels[id] > 0 && catalog.get(id)?.kind === 'power') add(id, 'auto')
+  for (const boon of timed)
+    if (sim.blessingEnds[boon] > sim.tick)
+      add(boon === 'tempo' ? 'tempo-boon' : boon, 'passive', {
+        icon: blessings[boon].icon,
+        title: blessings[boon].title,
+      })
+  for (const id of Object.keys(levels)) {
+    const kind = catalog.get(id)?.kind
+    if (levels[id] > 0 && (kind === 'stat' || kind === 'weapon')) add(id, 'passive')
+  }
+  return entries
+}
+
+const hundredths = Array.from({ length: 200 }, (_, i) => (i / 100).toFixed(2))
+/** Whole seconds down to 2, then hundredths: 3 · 2 · 1.99 · 0.10 · 0.01 · 0. */
+export function countdown(seconds: number): string {
+  if (!(seconds > 0)) return '0'
+  if (seconds >= 2) return String(Math.floor(seconds + 1e-9))
+  return hundredths[Math.max(1, Math.min(199, Math.floor(seconds * 100 + 1e-6)))]
+}
+
+/** How each tool moves when it goes off. One short, transform-only gesture per kind of attack. */
+const gestures: Record<string, Keyframe[]> = {
+  slash: [
+    { transform: 'rotate(0)' },
+    { transform: 'rotate(-58deg) scale(1.1)', offset: 0.25 },
+    { transform: 'rotate(62deg) scale(1.2)', offset: 0.55 },
+    { transform: 'rotate(0)' },
+  ],
+  recoil: [
+    { transform: 'none' },
+    { transform: 'translateX(-14%) rotate(-13deg) scale(1.08)', offset: 0.22 },
+    { transform: 'none' },
+  ],
+  burst: [{ transform: 'scale(1)' }, { transform: 'scale(1.42)', offset: 0.3 }, { transform: 'scale(1)' }],
+  drop: [
+    { transform: 'translate(34%, -62%) scale(.8)' },
+    { transform: 'translateY(6%) scale(1.24, .82)', offset: 0.45 },
+    { transform: 'none' },
+  ],
+  wave: [
+    { transform: 'translateX(-46%) skewX(22deg)' },
+    { transform: 'translateX(20%) skewX(-16deg) scale(1.16)', offset: 0.5 },
+    { transform: 'none' },
+  ],
+  jolt: [
+    { transform: 'none', opacity: 1 },
+    { transform: 'translate(-9%, 7%) scale(1.25)', opacity: 0.45, offset: 0.16 },
+    { transform: 'translate(10%, -8%) scale(1.2)', opacity: 1, offset: 0.34 },
+    { transform: 'translate(-6%, -4%) scale(1.1)', opacity: 0.6, offset: 0.52 },
+    { transform: 'none', opacity: 1 },
+  ],
+  slam: [
+    { transform: 'rotate(-44deg) translateY(-24%) scale(1.15)' },
+    { transform: 'rotate(18deg) translateY(12%) scale(1.22, .92)', offset: 0.42 },
+    { transform: 'none' },
+  ],
+  flare: [
+    { transform: 'scale(1, 1)' },
+    { transform: 'translateY(-14%) scale(.9, 1.5)', offset: 0.36 },
+    { transform: 'scale(1, 1)' },
+  ],
+  circle: [{ transform: 'rotate(0) scale(1.12)' }, { transform: 'rotate(360deg) scale(1)' }],
+  implode: [
+    { transform: 'scale(1.3) rotate(0)' },
+    { transform: 'scale(.45) rotate(200deg)', offset: 0.5 },
+    { transform: 'scale(1) rotate(360deg)' },
+  ],
+  nudge: [{ transform: 'scale(1)' }, { transform: 'scale(1.26)', offset: 0.35 }, { transform: 'scale(1)' }],
+}
+const moves: Record<string, keyof typeof gestures> = {
+  katana: 'slash',
+  dash: 'wave',
+  aura: 'burst',
+  nova: 'burst',
+  meteor: 'drop',
+  waterfall: 'wave',
+  lightning: 'jolt',
+  shock: 'jolt',
+  quake: 'slam',
+  fault: 'slam',
+  pyre: 'flare',
+  'cinder-step': 'flare',
+  orbit: 'circle',
+  rift: 'implode',
+  lode: 'implode',
+}
+
+interface Slot extends TrayEntry {
+  element: HTMLElement
+  move?: Animation
+  x: number
+  y: number
+  radius: number
+  square: boolean
+  before: number
+  /** Seconds left of the ring that marks a strike, and of the "0" that marks a recovery. */
+  flash: number
+  zero: number
+  still: boolean
+  spent: boolean
+  large?: Digits
+  small?: Digits
+}
+interface Digits {
+  canvas: HTMLCanvasElement
+  advance: number
+  wide: number
+  tall: number
+  scale: number
+}
+
+const TAU = Math.PI * 2
+const TOP = -Math.PI / 2
+const clock: CardClock = { phase: 'steady', left: 0, total: 1 }
+
+export class BuildTray {
+  private readonly canvas = document.createElement('canvas')
+  private readonly pen = this.canvas.getContext('2d')!
+  private readonly calm = window.matchMedia('(prefers-reduced-motion: reduce)')
+  private readonly root: HTMLElement
+  private readonly touch: boolean
+  private slots: Slot[] = []
+  private readonly sheets = new Map<string, Digits>()
+  private signature = ''
+  private clean = true
+  private measured = false
+
+  constructor(root: HTMLElement, touch: boolean) {
+    this.root = root
+    this.touch = touch
+    this.canvas.className = 'tray-dials'
+    this.canvas.setAttribute('aria-hidden', 'true')
+    new ResizeObserver(() => (this.measured = false)).observe(root)
+    void document.fonts?.ready.then(() => {
+      this.sheets.clear()
+      this.measured = false
+    })
+  }
+
+  reset() {
+    this.signature = ''
+    this.slots = []
+    this.root.replaceChildren()
+    this.root.hidden = true
+  }
+
+  /** Follow the build. Cheap to call often: the icons are only rebuilt when a card or weapon changed. */
+  update(sim: CombatSim) {
+    let signature = sim.currentWeapon + sim.canDash
+    for (const id of sim.loadout) signature += ',' + id
+    for (const id in sim.cardLevels) signature += ',' + id + sim.cardLevels[id]
+    for (const boon of timed) if (sim.blessingEnds[boon] > sim.tick) signature += '+' + boon
+    if (signature === this.signature) {
+      if (this.root.hidden) this.show()
+      return
+    }
+    const known = new Map(this.slots.map((slot) => [slot.id, slot]))
+    const fresh = !this.signature
+    this.signature = signature
+    const entries = trayEntries(sim, this.touch)
+    const groups = (Object.keys(label) as TrayKind[]).flatMap((kind) => {
+      const own = entries.filter((entry) => entry.kind === kind)
+      if (!own.length) return []
+      const group = document.createElement('div')
+      group.className = 'tray-group'
+      group.dataset.kind = kind
+      const name = document.createElement('small')
+      name.className = 'tray-label'
+      name.textContent = label[kind]
+      const row = document.createElement('div')
+      row.className = 'tray-row'
+      row.append(...own.map((entry) => this.slotFor(entry, sim, known.get(entry.id), fresh)))
+      group.append(name, row)
+      return [group]
+    })
+    this.slots = entries.map((entry) => this.built.get(entry.id)!)
+    this.built.clear()
+    this.root.replaceChildren(...groups, this.canvas)
+    this.show()
+  }
+  private readonly built = new Map<string, Slot>()
+
+  private show() {
+    this.root.hidden = false
+    this.measured = false
+  }
+
+  private slotFor(entry: TrayEntry, sim: CombatSim, old: Slot | undefined, fresh: boolean) {
+    const element = old?.element ?? document.createElement('span')
+    const max = entry.rank >= ceiling(entry.id)
+    element.className =
+      'tray-slot' +
+      (entry.id === sim.currentWeapon ? ' active' : '') +
+      (max ? ' mastered' : '') +
+      (fused(sim.cardLevels, entry.id) ? ' fused' : '')
+    element.dataset.kind = entry.kind
+    element.dataset.id = entry.id
+    element.style.setProperty('--tint', entry.tint)
+    element.title = entry.title + (entry.rank ? ' ' + entry.rank : '')
+    element.setAttribute('role', 'img')
+    element.setAttribute('aria-label', element.title + ', ' + label[entry.kind].toLowerCase())
+    if (!old) element.innerHTML = '<i class="tray-icon">' + lootIcon(entry.icon) + '</i>'
+    element.querySelector('.tray-rank')?.remove()
+    element.querySelector('.tray-key')?.remove()
+    if (entry.rank) {
+      const rank = document.createElement('small')
+      rank.className = 'tray-rank'
+      rank.textContent = String(entry.rank)
+      element.append(rank)
+    }
+    if (entry.key) {
+      const key = document.createElement('kbd')
+      key.className = 'tray-key'
+      key.textContent = entry.key
+      element.append(key)
+    }
+    const slot: Slot = {
+      x: 0,
+      y: 0,
+      radius: 0,
+      square: entry.kind === 'manual',
+      before: 0,
+      flash: 0,
+      zero: 0,
+      still: true,
+      spent: false,
+      ...old,
+      ...entry,
+      element,
+    }
+    if (!old) {
+      const icon = element.querySelector<HTMLElement>('.tray-icon')!
+      slot.move = icon.animate(gestures[moves[entry.id] ?? (entry.kind === 'manual' ? 'recoil' : 'nudge')], {
+        duration: entry.id === 'orbit' ? 620 : entry.id === 'rift' ? 480 : 340,
+        easing: 'cubic-bezier(.2,.7,.3,1)',
+      })
+      slot.move.cancel()
+    }
+    // A card just taken lands on its place, so the eye learns where it lives.
+    if (!fresh && !this.calm.matches && (!old || old.rank !== entry.rank))
+      element.animate(
+        [
+          { transform: 'scale(1.9)', filter: 'brightness(2.6)' },
+          { transform: 'scale(.88)', filter: 'brightness(1.5)', offset: 0.55 },
+          { transform: 'none', filter: 'none' },
+        ],
+        { duration: 520, easing: 'cubic-bezier(.2,.8,.3,1)' },
+      )
+    this.built.set(entry.id, slot)
+    return element
+  }
+
+  private measure() {
+    const box = this.root.getBoundingClientRect()
+    if (!box.width) return
+    const scale = Math.min(2, window.devicePixelRatio || 1)
+    const width = Math.ceil((box.width + 2 * BLEED) * scale),
+      height = Math.ceil((box.height + 2 * BLEED) * scale)
+    if (this.canvas.width !== width || this.canvas.height !== height) {
+      this.canvas.width = width
+      this.canvas.height = height
+      this.canvas.style.width = box.width + 2 * BLEED + 'px'
+      this.canvas.style.height = box.height + 2 * BLEED + 'px'
+    }
+    this.pen.setTransform(scale, 0, 0, scale, BLEED * scale, BLEED * scale)
+    const family = getComputedStyle(this.root).getPropertyValue('--mono') || 'monospace'
+    for (const slot of this.slots) {
+      const place = slot.element.getBoundingClientRect()
+      slot.radius = slot.element.offsetWidth / 2
+      slot.large = this.sheetFor(Math.max(9, Math.round(slot.radius * 1.02)), family, scale)
+      slot.small = this.sheetFor(Math.max(8, Math.round(slot.radius * 0.82)), family, scale)
+      slot.x = place.left - box.left + place.width / 2
+      slot.y = place.top - box.top + place.height / 2
+    }
+    this.width = box.width
+    this.height = box.height
+    this.measured = true
+  }
+  private width = 0
+  private height = 0
+
+  /** Turn the dials. Runs on every drawn frame; reads the exact simulation clocks. */
+  draw(sim: CombatSim, delta: number) {
+    if (this.root.hidden || !this.slots.length) return
+    if (!this.measured) this.measure()
+    if (!this.measured) return
+    const pen = this.pen
+    if (!this.clean) pen.clearRect(-BLEED, -BLEED, this.width + 2 * BLEED, this.height + 2 * BLEED)
+    this.clean = true
+    for (let i = 0; i < this.slots.length; i++) {
+      const slot = this.slots[i]
+      sim.readClock(slot.id, clock)
+      const waiting = clock.phase === 'wait'
+      // Rapid fire would strobe: below half a second the ring turns, but the icon stays lit.
+      const brisk = clock.total < 0.5
+      if (waiting && clock.left > slot.before + 0.02) {
+        if (!this.calm.matches && (!brisk || slot.flash <= 0)) {
+          slot.move?.cancel()
+          slot.move?.play()
+        }
+        if (!brisk || slot.flash <= 0) slot.flash = FLASH
+      }
+      if (!waiting && slot.before > 0 && clock.phase !== 'active' && !brisk) slot.zero = ZERO
+      slot.before = waiting ? clock.left : 0
+      const still = !(waiting && !brisk)
+      if (still !== slot.still) {
+        slot.still = still
+        slot.element.classList.toggle('cooling', !still)
+      }
+      const spent = clock.phase === 'spent'
+      if (spent !== slot.spent) {
+        slot.spent = spent
+        slot.element.classList.toggle('spent', spent)
+      }
+      if (clock.phase === 'steady' && slot.flash <= 0 && slot.zero <= 0) continue
+      if (clock.phase === 'ready' && slot.flash <= 0 && slot.zero <= 0) continue
+      this.clean = false
+      this.dial(slot, brisk)
+      slot.flash = Math.max(0, slot.flash - delta)
+      slot.zero = Math.max(0, slot.zero - delta)
+    }
+  }
+
+  private outline(slot: Slot, radius: number) {
+    const pen = this.pen
+    pen.beginPath()
+    if (slot.square) pen.roundRect(slot.x - radius, slot.y - radius, radius * 2, radius * 2, radius * 0.3)
+    else pen.arc(slot.x, slot.y, radius, 0, TAU)
+  }
+
+  private dial(slot: Slot, brisk: boolean) {
+    const pen = this.pen
+    const { x, y, tint } = slot
+    const radius = slot.radius - 1
+    const share = Math.min(1, Math.max(0, clock.left / clock.total))
+    if (clock.phase === 'wait') {
+      const hand = TOP + (1 - share) * TAU
+      if (!brisk) {
+        pen.save()
+        this.outline(slot, radius)
+        pen.clip()
+        pen.fillStyle = 'rgba(3, 10, 14, .14)'
+        pen.fillRect(x - radius, y - radius, radius * 2, radius * 2)
+        // The dark slice closes clockwise behind a bright hand.
+        pen.beginPath()
+        pen.moveTo(x, y)
+        pen.arc(x, y, radius * 1.5, hand, TOP + TAU)
+        pen.closePath()
+        pen.fillStyle = 'rgba(2, 7, 11, .5)'
+        pen.fill()
+        const tipX = x + Math.cos(hand) * radius * 1.45,
+          tipY = y + Math.sin(hand) * radius * 1.45
+        pen.beginPath()
+        pen.moveTo(x, y)
+        pen.lineTo(tipX, tipY)
+        pen.globalAlpha = 0.4
+        pen.strokeStyle = tint
+        pen.lineWidth = 5
+        pen.stroke()
+        pen.globalAlpha = 1
+        pen.strokeStyle = '#fff'
+        pen.lineWidth = 1.2
+        pen.stroke()
+        pen.restore()
+      }
+      pen.beginPath()
+      pen.arc(x, y, slot.square ? radius * 0.84 : radius, TOP, hand)
+      pen.strokeStyle = tint
+      pen.lineWidth = slot.kind === 'passive' ? 1.6 : 2.4
+      pen.stroke()
+      if (!brisk) this.digits(slot, countdown(clock.left), clock.left < 1)
+    } else if (clock.phase === 'active' || clock.phase === 'count') {
+      pen.beginPath()
+      pen.arc(x, y, radius, TOP, TOP + share * TAU)
+      pen.strokeStyle = tint
+      pen.lineWidth = 2.6
+      pen.stroke()
+      if (clock.phase === 'active') this.digits(slot, countdown(clock.left), false)
+    }
+    if (slot.zero > 0 && clock.phase !== 'wait') {
+      const k = slot.zero / ZERO
+      this.outline(slot, radius)
+      pen.globalAlpha = k * 0.55
+      pen.fillStyle = tint
+      pen.fill()
+      pen.globalAlpha = 1
+      this.digits(slot, '0', false)
+    }
+    if (slot.flash > 0) {
+      const k = 1 - slot.flash / FLASH
+      this.outline(slot, radius + k * BLEED * 0.8)
+      pen.globalAlpha = (1 - k) * 0.9
+      pen.strokeStyle = tint
+      pen.lineWidth = 3 * (1 - k) + 0.6
+      pen.stroke()
+      pen.globalAlpha = 1
+    }
+  }
+
+  /** Every glyph the countdown needs, drawn once per size. Racing hundredths then only copy pixels. */
+  private sheetFor(size: number, family: string, scale: number): Digits {
+    const name = size + '@' + scale
+    const known = this.sheets.get(name)
+    if (known) return known
+    const canvas = document.createElement('canvas')
+    const pen = canvas.getContext('2d')!
+    const font = '700 ' + size * scale + 'px ' + family
+    pen.font = font
+    const advance = pen.measureText('0').width / scale
+    const wide = Math.ceil((advance + 6) * scale),
+      tall = Math.ceil((size * 1.2 + 6) * scale)
+    canvas.width = wide * GLYPHS.length
+    canvas.height = tall * 3
+    pen.font = font
+    pen.textAlign = 'center'
+    pen.textBaseline = 'middle'
+    pen.lineJoin = 'round'
+    pen.lineWidth = 3 * scale
+    pen.strokeStyle = '#02080cee'
+    // Three rows: the dark outline, white digits and the warm ones of the last second.
+    for (let i = 0; i < GLYPHS.length; i++) {
+      const x = (i + 0.5) * wide
+      pen.strokeText(GLYPHS[i], x, 0.5 * tall)
+      pen.fillStyle = '#fff'
+      pen.fillText(GLYPHS[i], x, 1.5 * tall)
+      pen.fillStyle = '#fff3c4'
+      pen.fillText(GLYPHS[i], x, 2.5 * tall)
+    }
+    const sheet = { canvas, advance, wide, tall, scale }
+    this.sheets.set(name, sheet)
+    return sheet
+  }
+
+  private digits(slot: Slot, text: string, urgent: boolean) {
+    const sheet = text.length > 2 ? slot.small : slot.large
+    if (!sheet) return
+    this.glyphs(sheet, text, slot, 0)
+    this.glyphs(sheet, text, slot, urgent ? 2 : 1)
+  }
+
+  private glyphs(sheet: Digits, text: string, slot: Slot, row: number) {
+    const { canvas, advance, wide, tall, scale } = sheet
+    // Digits share one width, so nothing jumps while they race. The point needs only half of it.
+    const units = text.length > 2 ? text.length - 0.5 : text.length
+    let x = slot.x - (units * advance) / 2
+    const y = slot.y + 1 - tall / scale / 2
+    for (let i = 0; i < text.length; i++) {
+      const code = text.charCodeAt(i)
+      const point = code === 46
+      const step = point ? advance / 2 : advance
+      const left = x + step / 2 - wide / scale / 2
+      const cell = (point ? 10 : code - 48) * wide
+      this.pen.drawImage(canvas, cell, row * tall, wide, tall, left, y, wide / scale, tall / scale)
+      x += step
+    }
+  }
+}
+const GLYPHS = '0123456789.'
+const BLEED = 10
+const FLASH = 0.32
+const ZERO = 0.16

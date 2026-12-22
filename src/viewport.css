@@ -166,7 +166,7 @@
   }
   #hud .hud-readout:has(#work:not([hidden])) :is(.hud-objective, #notification),
   #hud .hud-readout:has(#notification:not([hidden])) .hud-objective,
-  #hud .hud-readout :is(#field-stock, #power-hud),
+  #hud .hud-readout #field-stock,
   #hud .hud-score span:first-child,
   #hud .control-strip {
     display: none;
@@ -721,10 +721,18 @@
   position: relative;
   --mag-color: var(--affinity, #ffcd7d);
 }
-#hud .weapon[data-element='electric'] { --affinity: #bfbaff; }
-#hud .weapon[data-element='fire'] { --affinity: #ff9a61; }
-#hud .weapon[data-element='ice'] { --affinity: #81f3ff; }
-#hud .weapon[data-element='poison'] { --affinity: #b1f782; }
+#hud .weapon[data-element='electric'] {
+  --affinity: #bfbaff;
+}
+#hud .weapon[data-element='fire'] {
+  --affinity: #ff9a61;
+}
+#hud .weapon[data-element='ice'] {
+  --affinity: #81f3ff;
+}
+#hud .weapon[data-element='poison'] {
+  --affinity: #b1f782;
+}
 #hud .weapon[data-element]:not([data-element='physical']) #weapon-label {
   color: var(--affinity);
   text-shadow: 0 1px 3px #000;
