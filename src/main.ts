@@ -81,6 +81,8 @@ import './regalia.css'
 import './levelUp.css'
 import './profile.css'
 import './desk.css'
+import './pad.css'
+import { PadMenus } from './pad.ts'
 import { BuildTray, trayEntries } from './tray.ts'
 import { compassLogo, regalMarkup, type RegalCard } from './regalia.ts'
 import { celebrateLevel } from './levelUp.ts'
@@ -970,9 +972,11 @@ function enterIntro(): void {
   element('phase').textContent = 'THE CAPSULE'
   element('objective-kind').textContent = 'MAIN QUEST'
   element('objective').textContent = 'Follow the green light to the stone.'
-  element('objective-guide').textContent = compactGraphics
-    ? 'Push the left stick up. Hold Interact at the circle.'
-    : 'Move north and hold E at the circle.'
+  element('objective-guide').textContent = padMenus.active
+    ? 'Left stick to move. Hold A at the circle.'
+    : compactGraphics
+      ? 'Push the left stick up. Hold Interact at the circle.'
+      : 'Move north and hold E at the circle.'
   element<HTMLProgressElement>('objective-progress').hidden = true
   element('weapon-label').textContent = 'UNARMED'
   element('ammo').textContent = '—'
@@ -1136,7 +1140,7 @@ function startRun(endless = false, short = false, perimeter = false): void {
       ? 'Endless · survive as long as you can'
       : sim.oneHand
         ? 'One hand · Move to engage. Liv aims and attacks.'
-        : compactGraphics
+        : padMenus.active || compactGraphics
           ? 'Move with the left stick. Push the right stick outward to strike.'
           : 'Aim with the mouse and hold the left mouse button.',
   )
@@ -1369,7 +1373,7 @@ function updateHud(): void {
     element('objective').textContent = 'Collect glowing runes'
     element('objective-guide').textContent = sim.oneHand
       ? 'Move close to attack automatically. Pick up the runes.'
-      : compactGraphics
+      : padMenus.active || compactGraphics
         ? 'Hold the right stick to chain cuts. Pick up the runes.'
         : 'Hold click to chain cuts. Pick up the runes.'
   }
@@ -1415,7 +1419,7 @@ function updateHud(): void {
       changeText('objective', 'Break the purple Echo Shard')
       changeText(
         'objective-guide',
-        Math.hypot(echo.x - player.x, echo.y - player.y) < 2 ? hold + ' to mine' : direction(player, echo),
+        Math.hypot(echo.x - player.x, echo.y - player.y) < 2 ? holdHint() + ' to mine' : direction(player, echo),
       )
     }
   } else trackEcho = false
@@ -1560,7 +1564,11 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
         takeLoot()
         return
       }
-      const how = gateHints[gate[0]]?.[compactGraphics ? 1 : 0]
+      const how = padMenus.active
+        ? gate[0] === 'dash'
+          ? 'Press L1 / LB while moving'
+          : 'Press R1 / RB when charged'
+        : gateHints[gate[0]]?.[compactGraphics ? 1 : 0]
       showModal(
         'unlock',
         regalMarkup(
@@ -1921,33 +1929,65 @@ function showPause(background = false): void {
 
 function showControls(): void {
   const assisted = sim?.oneHand ?? (settings.oneHand && progression.state.stats.deaths > 0)
-  const gestures = [
-    ['agility', 'Move & dash', 'Left stick. Flick well past the rim to dash.', 'WASD · Space'],
-    assisted
-      ? ['katana', 'Auto attack', 'Close the distance. Liv aims and chains her strikes automatically.', 'Move']
-      : ['pistol', 'Aim & attack', 'Hold the right stick toward a target to chain attacks.', 'Mouse · Hold click'],
-    [
-      'guard',
-      'Block & parry',
-      'Learn Raise Guard in the Defence branch first. Hold Block and the guard turns to the attack by itself. Raise it just before impact to parry.',
-      'Q',
-    ],
-    assisted
-      ? ['surge', 'Special', 'Tap the weapon icon when charged.', 'F']
-      : [
-          'surge',
-          'Special',
-          'Tap the weapon icon or flick farther past the right rim with Special Swipe enabled.',
-          'F',
-        ],
+  const padGestures = [
+    ['agility', 'Move & dash', 'Move with the left stick. Tap L1 / LB to dash after unlocking it.', 'LS · LB'],
+    ['pistol', 'Aim & attack', 'Aim and attack with the right stick. L2 / LT also fires.', 'RS · LT'],
+    ['guard', 'Block & parry', 'Learn Raise Guard. Hold R2 / RT to guard. Time the press to parry.', 'RT'],
+    ['surge', 'Special', 'Spend a charged tier with R1 / RB.', 'RB'],
     [
       'dual-wield',
-      'Switch weapons',
-      'Tap the arrows to switch. Tap ammo to reload, or let an empty magazine reload itself. Hold the aim stick during reload. Lift your thumb in the gold band for a faster finish and +35% on the next shot. Early or late adds 0.15s.',
-      '1 · R to reload',
+      'Switch & reload',
+      'Y switches weapons. X reloads. Centre the right stick in the gold band.',
+      'Y · X',
     ],
-    ['gather', 'Interact', 'Hold near resources or buildings. Objective rings charge by standing inside.', 'Hold E'],
+    [
+      'gather',
+      'Interact',
+      'Hold A at a site. In camp press ↓ to deploy, ↑ for stats, ← for memories and → for guidance.',
+      'A',
+    ],
+    [
+      'focus',
+      'Menus',
+      'D-pad or left stick moves. A selects, B returns. LB / RB cycle. Right stick scrolls. Menu pauses.',
+      '☰',
+    ],
+    [
+      'edge',
+      'Memory Weave',
+      'Navigate nodes with the D-pad. X plays a demonstration. Y learns the selected skill.',
+      'X · Y',
+    ],
   ]
+  const gestures = padMenus.active
+    ? padGestures
+    : [
+        ['agility', 'Move & dash', 'Drag past the outer square of the left stick to dash.', 'WASD · Space'],
+        assisted
+          ? ['katana', 'Auto attack', 'Close the distance. Liv aims and chains her strikes automatically.', 'Move']
+          : ['pistol', 'Aim & attack', 'Hold the right stick toward a target to chain attacks.', 'Mouse · Hold click'],
+        [
+          'guard',
+          'Block & parry',
+          'Learn Raise Guard in the Defence branch first. Hold Block and the guard turns to the attack by itself. Raise it just before impact to parry.',
+          'Q',
+        ],
+        assisted
+          ? ['surge', 'Special', 'Tap the weapon icon when charged.', 'F']
+          : ['surge', 'Special', 'Tap the weapon icon or drag past the outer square with Special Swipe enabled.', 'F'],
+        [
+          'dual-wield',
+          'Switch weapons',
+          'Tap the arrows to switch. Tap ammo to reload, or let an empty magazine reload itself. Hold the aim stick during reload. Lift your thumb in the gold band for a faster finish and +35% on the next shot. Early or late adds 0.15s.',
+          '1 · R to reload',
+        ],
+        [
+          'gather',
+          'Interact',
+          'Hold near resources or buildings. Objective rings charge by standing inside.',
+          'Hold E',
+        ],
+      ]
   showModal(
     'controls',
     `
@@ -2579,7 +2619,9 @@ function changeText(id: string, text: string) {
   if (node.textContent !== text) node.textContent = text
 }
 
-const hold = compactGraphics ? 'Hold Interact' : 'Hold E'
+function holdHint() {
+  return padMenus.active ? 'Hold A' : compactGraphics ? 'Hold Interact' : 'Hold E'
+}
 function landTimber(x: number, y: number, dx: number, dy: number, length: number) {
   const hits = sim?.timberImpact(x, y, dx, dy, length)
   if (hits) toast('Timber! · ' + hits + (hits === 1 ? ' hit' : ' hits'))
@@ -2729,19 +2771,19 @@ function updateField(p: Location, dt: number, interact: boolean) {
   bar.hidden = true
   if (isTrader) {
     changeText('work-title', 'Inez · Traveling Trader')
-    changeText('work-info', hold + ' to trade')
+    changeText('work-info', holdHint() + ' to trade')
   } else if (n) {
     if (isResource(n)) {
       const d = deposits[n.kind]
       changeText('work-title', (n.fallAge === undefined ? d.label : 'Fallen pine') + ' · +' + d.amount + ' ' + d.name)
       changeText(
         'work-info',
-        hold + ' · ' + (n.kind === 'wood' ? 'Axe' : 'Mine') + ' · ' + Math.floor(n.progress) + '/' + n.hits,
+        holdHint() + ' · ' + (n.kind === 'wood' ? 'Axe' : 'Mine') + ' · ' + Math.floor(n.progress) + '/' + n.hits,
       )
     } else if (site) {
       const info = progression.buildInfo(site)
       changeText('work-title', info.label + ' · ' + (info.next ?? 'Open'))
-      changeText('work-info', (ready ? hold + '  ' : '') + costText(n, progression))
+      changeText('work-info', (ready ? holdHint() + '  ' : '') + costText(n, progression))
     }
     if (!built && n.progress > 0) {
       bar.hidden = false
@@ -2820,7 +2862,7 @@ function guideHome(p: Location) {
     goal.node?.cooldown && goal.node.cooldown > 1
       ? 'Back in ' + Math.ceil(goal.node.cooldown) + ' s'
       : near
-        ? hold + (goal.claim ? ' · Quests' : ' at the goal')
+        ? holdHint() + (goal.claim ? ' · Quests' : ' at the goal')
         : goalPoint
           ? direction(p, goalPoint) + (sim?.inCamp ? ' · Follow the arrow' : ' · Beyond the shield')
           : '',
@@ -2984,9 +3026,9 @@ function exploreIntro(delta: number, now: number) {
   changeText(
     'objective-guide',
     near
-      ? hold + ' until the meter fills'
+      ? holdHint() + ' until the meter fills'
       : waiting
-        ? compactGraphics
+        ? padMenus.active || compactGraphics
           ? 'Push the left stick to walk'
           : 'Walk with W A S D'
         : direction(p, target) + '  · Follow the arrow',
@@ -3006,7 +3048,7 @@ function exploreIntro(delta: number, now: number) {
   element('work').hidden = !near
   if (near) {
     changeText('work-title', step.use)
-    changeText('work-info', hold)
+    changeText('work-info', holdHint())
     element('work-progress').hidden = false
     setProgress('work-progress', introUse, 0.42)
   }
@@ -3093,8 +3135,25 @@ function settledView(now: number) {
   return now - coveredSince < 600
 }
 
+const padMenus = new PadMenus((index) => {
+  if (halted || claiming || modalKind || panelOpen || crossing || screen === 'menu') return
+  if (index === 9) {
+    showPause()
+    return
+  }
+  if (index === 8 || index === 12) {
+    if (screen !== 'intro') showProfile()
+    return
+  }
+  if (screen === 'camp') {
+    if (index === 13 && sim?.inCamp) element('leave-camp').click()
+    if (index === 14) element('journey-help').click()
+    if (index === 15) element('compass-toggle').click()
+  } else if (index === 15 && !element('echo-track').hidden) element('echo-track').click()
+})
 function frame(now: number): void {
   requestAnimationFrame(frame)
+  padMenus.update(now)
   const frameTime = now - previous
   const delta = THREE.MathUtils.clamp(frameTime / 1000, 0, 0.085)
   previous = now
@@ -3307,7 +3366,9 @@ function frame(now: number): void {
       : sim?.endless
         ? 'iron-depths'
         : screen === 'camp' && (!sim || sim.inCamp)
-          ? 'camp-embers'
+          ? world.campPhase === 'NIGHT'
+            ? 'still-water'
+            : 'camp-embers'
           : !element('boss-hud').hidden
             ? 'warden'
             : mapTrack

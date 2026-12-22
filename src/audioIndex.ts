@@ -6,6 +6,7 @@ export const audioClips: readonly string[] = [
   'shard',
   'shard-2',
   'camp-embers',
+  'still-water',
   'iron-depths',
   'chalk-ring',
   'sunken-gate',

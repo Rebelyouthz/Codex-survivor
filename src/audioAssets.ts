@@ -213,6 +213,7 @@ export class AudioAssets {
 /** The rendered score is mastered louder than the recorded pieces. This levels them, with combat a step above calm. */
 const MIX: Record<string, number> = {
   'camp-embers': 0.48,
+  'still-water': 0.43,
   'iron-depths': 0.74,
   'chalk-ring': 0.64,
   'sunken-gate': 0.72,
@@ -231,6 +232,7 @@ const LONG_TRACKS = new Set([
   'boss',
   'endless',
   'camp-embers',
+  'still-water',
   'iron-depths',
   'chalk-ring',
   'sunken-gate',

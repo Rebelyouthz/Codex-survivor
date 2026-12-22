@@ -1,3 +1,4 @@
+import { activeGamepad } from './pad.ts'
 import { glyph } from './icons.ts'
 import type { InputFrame } from './combat.ts'
 
@@ -5,7 +6,7 @@ type Vector = { x: number; y: number }
 type Action = 'releaseAim' | 'dash' | 'special' | 'reload' | 'swap'
 type StickSide = 'move' | 'aim'
 type AimMode = 'mouse' | 'stick'
-type Swipe = { from: number; started: number; armed: boolean }
+type Swipe = { center: Vector; radius: number; armed: boolean; started: number }
 type DashIntent = { direction: Vector; power: number }
 type PointerAction = { action: Action; dash?: DashIntent; special?: Vector }
 type TouchButton = { element: HTMLButtonElement; hold?: 'block' | 'interact' }
@@ -56,32 +57,21 @@ export function stickVector(x: number, y: number, deadzone: number): Vector {
   return { x: x * scale, y: y * scale }
 }
 
-const swipeWindow = 180
-const thumbTravel = { dash: 1.65, special: 1.85 }
-export function isSwipe(from: number, to: number, elapsed: number, threshold = 0.86): boolean {
-  return from <= 0.26 && to >= threshold && elapsed >= 0 && elapsed <= swipeWindow
+// CSS reference length. At the screen edge leave a small margin so the
+// outside thumb can cross the gate without leaving the touch surface.
+const margin = (96 * 1.5) / 2.54
+function limitGate(radius: number, room: number) {
+  return Math.max(radius + 4, Math.min(radius + margin, room - 6))
 }
-
 function newSwipe(): Swipe {
-  return { from: 0, started: 0, armed: true }
+  return { center: neutral, radius: 0, armed: true, started: 0 }
 }
-
-function advanceSwipe(state: Swipe, distance: number, now: number, threshold: number): boolean {
-  if (distance <= 0.26) {
-    state.from = distance
-    state.started = 0
-    state.armed = true
-    return false
-  }
-  if (!state.armed) return false
-  if (!state.started) state.started = now
-  if (now - state.started > swipeWindow) {
-    state.armed = false
-    return false
-  }
-  if (!isSwipe(state.from, distance, now - state.started, threshold)) return false
-  state.armed = false
-  return true
+export function swipeProgress(center: Vector, radius: number, x: number, y: number, width: number, height: number) {
+  const dx = x - center.x,
+    dy = y - center.y
+  const gateX = limitGate(radius, dx < 0 ? center.x : width - center.x)
+  const gateY = limitGate(radius, dy < 0 ? center.y : height - center.y)
+  return Math.max(Math.abs(dx) / gateX, Math.abs(dy) / gateY)
 }
 
 function createStick(side: StickSide): Stick {
@@ -92,7 +82,9 @@ function createStick(side: StickSide): Stick {
   element.setAttribute('aria-label', side === 'move' ? 'Movement and dash' : 'Aim and fire')
   const knob = document.createElement('span')
   knob.className = 'touch-knob'
-  element.append(knob)
+  const guide = document.createElement('i')
+  guide.className = 'swipe-gate'
+  element.append(knob, guide)
   return { element, pointerId: null, origin: neutral, vector: neutral, swipe: newSwipe() }
 }
 
@@ -138,15 +130,11 @@ export class GameInput {
   private holdAimUntil = 0
   private lastAim: Vector = { x: 0, y: -1 }
   private aimMode: AimMode = 'mouse'
-  private dashIntent: DashIntent | null = null
-  private specialIntent: Vector | null = null
   private padButtons: boolean[] | null = null
   private padIndex: number | null = null
   private readonly padBlockedButtons = new Set<number>()
   private padWasAiming = false
   private padAimBlocked = false
-  private padMoveSwipe = newSwipe()
-  private padAimSwipe = newSwipe()
   private settings: InputSettings = {
     moveDeadzone: 0.17,
     aimDeadzone: 0.2,
@@ -195,8 +183,6 @@ export class GameInput {
     this.settings = { ...this.settings, ...settings }
     this.settings.moveDeadzone = Math.max(0, Math.min(0.9, this.settings.moveDeadzone))
     this.settings.aimDeadzone = Math.max(0, Math.min(0.9, this.settings.aimDeadzone))
-    this.padMoveSwipe = newSwipe()
-    this.padAimSwipe = newSwipe()
     this.moveStick.swipe = newSwipe()
     this.aimStick.swipe = newSwipe()
   }
@@ -206,15 +192,11 @@ export class GameInput {
     this.keys.clear()
     this.actions.clear()
     this.mouseButtons = 0
-    this.dashIntent = null
-    this.specialIntent = null
     this.padButtons = null
     this.padWasAiming = false
     this.padIndex = null
     this.padBlockedButtons.clear()
     this.padAimBlocked = false
-    this.padMoveSwipe = newSwipe()
-    this.padAimSwipe = newSwipe()
     this.pointerActions.clear()
     for (const id of this.touchButtons.keys()) this.releaseTouchButton(id)
     this.releaseStick(this.moveStick)
@@ -258,8 +240,8 @@ export class GameInput {
       if (hold === 'block') touchBlock = true
       if (hold === 'interact') touchInteract = true
     }
-    let dashIntent = this.dashIntent
-    let specialIntent = this.specialIntent
+    let dashIntent: DashIntent | undefined
+    let specialIntent: Vector | undefined
     for (const { action, dash, special } of this.pointerActions.values()) {
       this.actions.add(action)
       if (dash) dashIntent = dash
@@ -305,14 +287,11 @@ export class GameInput {
     }
     this.actions.clear()
     this.pointerActions.clear()
-    this.dashIntent = null
-    this.specialIntent = null
     return frame
   }
 
   private readPad(): { move: Vector; aim: Vector; attack: boolean; block: boolean; interact: boolean } {
-    const pads = navigator.getGamepads?.()
-    const pad = pads && Array.from(pads).find((candidate) => candidate?.connected)
+    const pad = activeGamepad()
     if (!pad) {
       this.padButtons = null
       this.padWasAiming = false
@@ -325,33 +304,23 @@ export class GameInput {
       this.padIndex = pad.index
       this.padBlockedButtons.clear()
       this.padAimBlocked = false
-      this.padMoveSwipe = newSwipe()
-      this.padAimSwipe = newSwipe()
     }
     const buttons = pad.buttons.map((button) => button.pressed)
     if (this.padButtons) {
       const pressed = (index: number) => buttons[index] && !this.padButtons?.[index]
-      if (pressed(0)) this.actions.add('dash')
+      if (pressed(4)) this.actions.add('dash')
       if (pressed(2)) this.actions.add('reload')
       if (pressed(3)) this.actions.add('swap')
       if (pressed(5)) this.actions.add('special')
     } else {
-      for (const index of [1, 4, 6, 7]) if (buttons[index]) this.padBlockedButtons.add(index)
+      for (const index of [0, 6, 7]) if (buttons[index]) this.padBlockedButtons.add(index)
     }
     const moveX = pad.axes[0] ?? 0
     const moveY = pad.axes[1] ?? 0
     const aimX = (pad.axes[2] ?? 0) * (this.settings.invertAimX ? -1 : 1)
     const aimY = (pad.axes[3] ?? 0) * (this.settings.invertAimY ? -1 : 1)
-    const now = performance.now()
     const aimIsNeutral = Math.hypot(aimX, aimY) <= 0.26
-    if (this.padButtons) {
-      this.detectSwipe(this.padMoveSwipe, moveX, moveY, 'dash', now)
-      this.detectSwipe(this.padAimSwipe, aimX, aimY, 'special', now)
-    } else {
-      this.padMoveSwipe.armed = Math.hypot(moveX, moveY) <= 0.26
-      this.padAimSwipe.armed = aimIsNeutral
-      this.padAimBlocked = !aimIsNeutral
-    }
+    if (!this.padButtons) this.padAimBlocked = !aimIsNeutral
     if (aimIsNeutral) this.padAimBlocked = false
     this.padButtons = buttons
     const move = stickVector(moveX, moveY, this.settings.moveDeadzone)
@@ -363,15 +332,12 @@ export class GameInput {
     const aimed = !this.padAimBlocked && Math.hypot(aim.x, aim.y) > 0.22
     if (this.padWasAiming && !aimed) this.actions.add('releaseAim')
     this.padWasAiming = aimed
-    const trigger = held(7)
-    const bumper = held(4)
-    const leftTrigger = held(6)
     return {
       move,
       aim,
-      attack: trigger || aimed,
-      block: bumper || leftTrigger,
-      interact: held(1),
+      attack: held(6) || aimed,
+      block: held(7),
+      interact: held(0),
     }
   }
 
@@ -561,6 +527,22 @@ export class GameInput {
         event.preventDefault()
         stick.pointerId = event.pointerId
         stick.origin = { x: event.clientX, y: event.clientY }
+        const box = stick.element.getBoundingClientRect?.()
+        stick.swipe = {
+          center: box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : stick.origin,
+          radius: (box?.width ?? stick.element.clientWidth) / 2,
+          armed: true,
+          started: event.timeStamp,
+        }
+        const { center, radius } = stick.swipe
+        const rect = stick.element.style
+        for (const [side, room] of [
+          ['left', center.x],
+          ['right', window.innerWidth - center.x],
+          ['top', center.y],
+          ['bottom', window.innerHeight - center.y],
+        ] as const)
+          rect.setProperty('--gate-' + side, radius - limitGate(radius, room) - stick.element.clientLeft + 'px')
         capturePointer(stick.element, event.pointerId)
         stick.element.classList.add('is-held')
       },
@@ -588,38 +570,37 @@ export class GameInput {
     stick.vector = { x: visual.x * invertX, y: visual.y * invertY }
     stick.element.style.setProperty('--stick-x', `${visual.x * radius}px`)
     stick.element.style.setProperty('--stick-y', `${visual.y * radius}px`)
-    stick.element.style.setProperty('--swipe-progress', String(Math.min(1, Math.hypot(x, y) / thumbTravel[action])))
-    if (aim && this.settings.buttonSpecial) return
-    this.detectSwipe(stick.swipe, x * invertX, y * invertY, action, event.timeStamp, event.pointerId)
-  }
-
-  private detectSwipe(
-    swipe: Swipe,
-    x: number,
-    y: number,
-    action: 'dash' | 'special',
-    now: number,
-    pointerId?: number,
-  ): void {
-    const distance = Math.hypot(x, y)
-    const threshold = pointerId === undefined ? 0.86 : thumbTravel[action]
-    if (!this.settings.swipes || !advanceSwipe(swipe, distance, now, threshold)) return
-    const direction = { x: x / distance, y: y / distance }
+    const swipe = stick.swipe
+    const travel = swipeProgress(
+      swipe.center,
+      swipe.radius,
+      event.clientX,
+      event.clientY,
+      window.innerWidth || Infinity,
+      window.innerHeight || Infinity,
+    )
+    const enabled = this.settings.swipes && (!aim || !this.settings.buttonSpecial)
+    stick.element.style.setProperty('--swipe-progress', String(enabled ? Math.min(1, travel) : 0))
+    if (!enabled) return
+    if (
+      Math.max(Math.abs(event.clientX - swipe.center.x), Math.abs(event.clientY - swipe.center.y)) <
+      swipe.radius * 0.85
+    ) {
+      swipe.armed = true
+      swipe.started = event.timeStamp
+    }
+    if (!swipe.armed || travel < 1) return
+    swipe.armed = false
+    const length = Math.hypot(x, y)
+    if (!length) return
+    const direction = { x: (x * invertX) / length, y: (y * invertY) / length }
     const pending: PointerAction = { action }
-    if (action === 'dash') {
-      const speed = 1 - (now - swipe.started) / swipeWindow
-      const reach = Math.min(1, (distance - threshold) / 0.65)
-      pending.dash = { direction, power: 0.76 + 0.22 * speed + 0.3 * reach }
-    } else {
-      pending.special = direction
+    if (aim) pending.special = direction
+    else {
+      const speed = 1 - Math.min(1, Math.max(0, event.timeStamp - swipe.started) / 240)
+      pending.dash = { direction, power: 0.88 + 0.19 * speed + 0.2 * Math.min(1, travel - 1) }
     }
-    if (pointerId !== undefined) {
-      this.pointerActions.set(pointerId, pending)
-      return
-    }
-    if (pending.dash) this.dashIntent = pending.dash
-    if (pending.special) this.specialIntent = pending.special
-    this.actions.add(action)
+    this.pointerActions.set(event.pointerId, pending)
   }
 
   private releaseTouchButton(pointerId: number): void {
