@@ -6,9 +6,9 @@ function response(force: number, recovery: number, velocity: number, lift: numbe
   return { force, recovery, velocity, lift, turn, friction }
 }
 const manual = {
- harpoon:response(1.4,.31,7.8,1.3,.25,4.8),
- viper:response(.58,.14,1.95,.32,.4,6),
- shard:response(.86,.31,3.8,.4,.18,2.7),
+  harpoon: response(1.4, 0.31, 7.8, 1.3, 0.25, 4.8),
+  viper: response(0.58, 0.14, 1.95, 0.32, 0.4, 6),
+  shard: response(0.86, 0.31, 3.8, 0.4, 0.18, 2.7),
   pistol: response(0.94, 0.25, 2.9, 0.66, 0.31, 6),
   smg: response(0.61, 0.15, 2.1, 0.38, 0.21, 7),
   rifle: response(1.09, 0.21, 4.7, 1.21, 0.23, 5),
@@ -23,7 +23,9 @@ const manual = {
   enemy: response(0.9, 0.29, 2.2, 0.78, 0.45, 6),
 } satisfies Record<WeaponId | 'enemy', ReturnType<typeof response>>
 const powers = {
- quake:manual.rocket,pyre:manual.sun,orbit:manual.frost,
+  quake: manual.rocket,
+  pyre: manual.sun,
+  orbit: manual.frost,
   meteor: response(1.65, 0.46, 8.3, 3.65, 2.8, 4),
   waterfall: response(1.09, 0.37, 7.7, 0.3, 0.57, 2.25),
   rift: response(1.06, 0.39, -5.3, 2.2, 3.9, 4.8),
@@ -92,6 +94,11 @@ export type Fall =
   | 'spiral'
   | 'ragged'
   | 'sever'
+  | 'topple'
+  | 'riddle'
+  | 'corkscrew'
+  | 'flip'
+  | 'flail'
 
 export const CLEAVES = ['split', 'cleave', 'behead'] as const
 
@@ -125,25 +132,38 @@ function bladeFall(e: CombatEvent, seed: number): Fall {
 }
 
 export function fallStyle(e: CombatEvent, _organic: boolean, seed: number): Fall {
-  if (e.powerId === 'meteor') return e.zone === 'core' ? 'crush' : 'spin'
-  if (e.source === 'level' || e.source === 'counter') return 'slam'
+  // The first option of each list is the signature of the weapon.
+  const pick = (...options: Fall[]) => options[seed % options.length]
+  if (e.powerId === 'meteor') return e.zone === 'core' ? pick('crush', 'flip', 'crush') : pick('spin', 'flip')
+  if (e.source === 'level' || e.source === 'counter') return pick('slam', 'flip', 'slam')
   if (e.source === 'shatter' || e.source === 'timber') return 'crush'
-  if (e.powerId === 'waterfall') return 'sweep'
-  if (e.powerId === 'rift') return 'spin'
-  if (!e.powerId && e.weapon === 'rocket') return 'spin'
-  if (e.weapon === 'prism' && !e.powerId) return 'slam'
+  if (e.powerId === 'quake') return pick('flip', 'crush', 'flip', 'slam')
+  if (e.powerId === 'orbit') return pick('freeze', 'corkscrew', 'freeze', 'spin')
+  if (!e.powerId && e.weapon === 'harpoon' && e.element === 'physical')
+    return e.zone === 'leg' ? pick('flip', 'sweep') : pick('slam', 'topple', 'corkscrew', 'slam', 'flip')
+  if (!e.powerId && e.weapon === 'viper' && e.element === 'poison') return pick('wither', 'topple', 'wither', 'kneel')
+  if (!e.powerId && e.weapon === 'shard' && e.element === 'ice') return pick('freeze', 'riddle', 'freeze', 'topple')
+  if (e.powerId === 'waterfall') return pick('sweep', 'corkscrew', 'sweep')
+  if (e.powerId === 'rift') return pick('spin', 'corkscrew')
+  if (!e.powerId && e.weapon === 'rocket') return pick('spin', 'flip', 'spin', 'flip', 'slam')
+  if (e.weapon === 'prism' && !e.powerId) return pick('slam', 'topple', 'slam', 'corkscrew')
   if (e.weapon === 'katana' && !e.powerId && e.element === 'physical' && e.source !== 'pet') return bladeFall(e, seed)
   if (e.element === 'electric') return 'shock'
-  if (e.element === 'ice') return 'freeze'
-  if (e.element === 'fire') return 'burn'
+  if (e.element === 'ice') return pick('freeze', 'freeze', 'topple')
+  if (e.element === 'fire') return pick('burn', 'flail')
   if (e.element === 'poison') return 'wither'
-  if (e.powerId) return 'fall'
-  if (e.weapon === 'shotgun') return e.zone === 'leg' ? 'sweep' : 'slam'
-  if (e.zone === 'leg') return e.source === 'launch' ? 'spin' : 'sweep'
-  if (e.weapon === 'sun') return 'spin'
-  if (e.zone === 'head') return 'snap'
-  if (e.weapon === 'smg' || (e.weapon === 'pistol' && seed % 3 === 1)) return 'kneel'
-  return 'fall'
+  if (e.powerId) return pick('fall', 'flip', 'topple')
+  if (e.weapon === 'shotgun') {
+    if (e.zone === 'leg') return pick('sweep', 'flip')
+    return e.zone === 'arm' ? pick('slam', 'corkscrew') : pick('slam', 'flip', 'slam')
+  }
+  if (e.zone === 'leg') return e.source === 'launch' ? 'spin' : pick('sweep', 'stumble', 'sweep')
+  if (e.weapon === 'sun') return pick('spin', 'corkscrew')
+  if (e.zone === 'head') return pick('snap', 'topple', 'snap', 'kneel')
+  if (e.weapon === 'smg') return pick('kneel', 'riddle', 'riddle', 'corkscrew')
+  if (e.weapon === 'machineGun') return pick('fall', 'riddle', 'riddle', 'slam')
+  if (e.weapon === 'pistol' && seed % 3 === 1) return 'kneel'
+  return e.zone === 'arm' ? pick('fall', 'corkscrew') : pick('fall', 'stumble', 'topple', 'snap')
 }
 
 // Peak displacement in world units. A critically damped spring lets closely
@@ -156,7 +176,10 @@ const cameraTravel = {
   shotgun: 0.13,
   rocket: 0.166,
   sun: 0.027,
-  harpoon:.09,viper:.032,shard:.06,storm: 0.051,
+  harpoon: 0.09,
+  viper: 0.032,
+  shard: 0.06,
+  storm: 0.051,
   prism: 0.08,
   frost: 0.056,
   katana: 0,

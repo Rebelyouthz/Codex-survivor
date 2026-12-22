@@ -501,7 +501,7 @@ export class GameInput {
     const labels = [
       ['special', 'Special'],
       ['block', 'Block'],
-      ['interact', 'Use'],
+      ['interact', 'Interact'],
       ['swap', 'Swap weapon'],
     ] as const
     for (const [action, label] of labels) {

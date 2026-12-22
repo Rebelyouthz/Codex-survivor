@@ -15,7 +15,7 @@ You promised to be gone for nine minutes. Follow Sera's signal beneath Stoneheng
 | Switch weapon | The arrows badge above the left stick | 1 |
 | Reload | Tap the ammo panel | R |
 
-Blocking is a skill. Once Raise Guard is learned, holding Block turns Liv's guard toward the nearest attack by herself, so you never aim it. A meter above Liv shows how much guard is left, and the same meter fills while you hold Use on work. A dash at the moment of impact triggers Timebreak. Time slows, you gain two special charge, and the next attack counters. Hold a damage chain to raise the score multiplier to ×12.
+Blocking is a skill. Once Raise Guard is learned, holding Block turns Liv's guard toward the nearest attack by herself, so you never aim it. A meter above Liv shows how much guard is left, and the same meter fills while you hold Interact on work. A dash at the moment of impact triggers Timebreak. Time slows, you gain two special charge, and the next attack counters. Hold a damage chain to raise the score multiplier to ×12.
 
 On a phone, tap the backpack or pause button to review your objective, carried weapons, automatic powers and supplies. A nearby interaction temporarily takes the place of the objective. Special charge is shown below your weapon and ammo. The thin line on the ammo panel tracks the magazine, turns red when low and fills in blue during a reload. Empty weapons reload automatically if you have reserve ammo. Switching cancels a reload.
 
@@ -90,11 +90,23 @@ Every chest contains 2–7 Synapse Wire. Epic, Legendary and Mythical chests als
 - **Reflex relay** activates when Hydraulic Legs and Neural Link both reach Rare. A perfect dodge builds 3 special charge instead of 2.
 - **Counterpulse** activates when Titanium Frame and Infrared Optics both reach Rare. A parry recovers 18 guard instead of 10 and extends the counter window from 0.8 to 1.15 seconds.
 
+## Your build on screen
+
+Everything you carry in an expedition has its own icon, sorted by how it works.
+
+- **Manual** tools are square: your weapons and the dash. They strike when you do. The gold frame marks the weapon in your hand.
+- **Auto** powers are round. They strike on their own clock and move the way they attack: the Meteor drops, Lightning jolts, the Twin Moons keep circling.
+- **Passive** cards are small and always on. Those with a clock of their own, such as Frenzy, Cold Front and urn blessings, show it.
+
+While something recharges its icon goes dark and a hand sweeps around it. The number counts whole seconds down to 2, then hundredths from 1.99 to 0.01, and 0 is the strike. The small number in the corner is the rank. A gold ring means full mastery. On a computer the row sits at the bottom of the screen; on phones, tablets and handhelds it sits under the objective. Pause to read the names.
+
 ## Settings
 
 - **Graphics quality** offers Auto, Low, Medium and High. Auto adjusts resolution on touch devices. Low lowers resolution and particle density and removes real-time shadows.
-- **Sound** controls the original ElevenLabs soundtrack, English voices, ambient tracks and effects. Every weapon has recorded shots in several takes, its own reload, and brass that rings on the ground after a shot. The browser enables audio once you interact with the game. The narrator explains each screen once per profile and shows a live caption while he speaks; use the Listen buttons on the upgrade cards to hear a card again. Story scenes and letters keep their text on screen. Buttons press in with a click.
+- **Sound** controls the soundtrack, English voices, ambient tracks and effects. Every weapon has recorded shots in several takes, its own reload, and brass that rings on the ground after a shot. The browser enables audio once you interact with the game. The narrator explains each screen once per profile and shows a live caption while he speaks; use the Listen buttons on the upgrade cards to hear a card again. Story scenes and letters keep their text on screen. Buttons press in with a click.
+- **Music**, **Effects** and **Voices** each have their own level from 0 to 100 %. Voices covers the narrator, Liv and Sera; the creatures' cries belong to Effects. Letting go of the Effects slider plays a click at the new level.
 - **Special Swipe** can be disabled. The special button stays available while a longer right-stick swipe is enabled.
+- **Saving** happens by itself. If the browser refuses, the game says so and offers to try again or play on without saving. When the game is open in two tabs, the newest progress wins and the older tab asks to load it.
 - **Reset progress** asks for confirmation before removing your campaign progress, equipment and records. Sound, graphics and controls are kept.
 
 ## Updates
@@ -119,7 +131,7 @@ python3 scripts/archive.py
 
 Liv volunteered for a nine-minute recovery mission. The Anchor restores her after death, but the world she left keeps moving. The capsule sequence teaches the katana first. On entering the expedition you also carry a pistol, Meteor Shower and Aura. Crafted weapons replace the sidearm. The default profile can carry two manual and two automatic weapons. Returning profiles from earlier releases retain the original freedom to equip powers.
 
-Dash unlocks at profile level 2. Weapon specials unlock at level 3. At the end of a run you see profile XP, vital signs, new abilities and secured items. After your first death, turn on **One hand** in Settings to let Liv aim and attack while you move. This applies when you deploy. Enemies and bosses have 2.5× health in this mode. Gathering pauses attacks. The narrator can be muted separately from music, combat sounds and story dialogue. The simulation runs at 80% of the original speed.
+Dash unlocks at profile level 2. Weapon specials unlock at level 3. At the end of a run the recall report shows what got you, your life returning, your profile XP climbing through every level it earned, your numbers with new bests marked, and the build you carried. Tap the report to skip to the result. After your first death, turn on **One hand** in Settings to let Liv aim and attack while you move. This applies when you deploy. Enemies and bosses have 2.5× health in this mode. Gathering pauses attacks. The narrator can be muted separately from music, combat sounds and story dialogue. The simulation runs at 80% of the original speed.
 
 ## The sword school
 
@@ -155,7 +167,7 @@ Each weapon has its own techniques. Try Half Moon on a katana for wider sweeps, 
 | --- | --- | --- |
 | Tempest | Chain Lightning + Waterfall | Each wave calls a 35% bolt. |
 | Singularity | Gravity Well + Meteor Shower | The pull ignites its targets. |
-| Icebound | Rune Guard + North Star | Every third pulse chills. |
+| Icebound | Rune Guard + North Star | Every third pulse also chills. The pulse keeps its own element, so Firestorm still burns. |
 | Crossfire | Pistol + Assault Rifle | Each round pierces another target. |
 | Breach | Shotgun + Rocket Launcher | One more pellet and 0.4 m more rocket blast radius. |
 | Overclock | SMG + Machine Gun | Shorter reloads and faster bullets. |
@@ -182,6 +194,27 @@ Up close, watch the claw. When the red fan appears, step around the hunter or ra
 Liv now rolls through each step at walking speed and leans into the run as you push the stick farther.
 
 In campaign and Endless expeditions, listen for a shriek after 35 seconds. The Skinwalker lowers its head and commits to the red lane. Step sideways, then watch for a shorter second wind-up if it missed. A parry stops the pursuit. Mercy Cut works during the last quarter of its life. The hunter leaves a Legendary XP rune and another can hunt after 75 seconds.
+
+## The hunted dead
+
+Ten creatures join campaign and Endless expeditions. Each one is named on screen the first time it appears in a run. The first Hollow comes after about 25 seconds and the rest follow over the next few minutes.
+
+| Creature | How to fight it |
+| --- | --- |
+| Hollow | Brittle, but never alone. One sweep breaks several. |
+| The Rake | Strikes fast. Keep it at range. |
+| Grave Legionary | Step out of the overhead slam. |
+| Dogman | Dodge sideways when it crouches. |
+| Mantid Choir | Its reach is long and narrow. Sidestep. |
+| Tall Grey | Break its line of sight before it casts. |
+| Mothman | It dives. Move across its path. |
+| Werewolf | Parry the claws, dodge the leap. |
+| Wendigo | Slow and heavy. Leave the red ring. |
+| The Ossuary King | It calls five Hollows at half health. |
+
+Every blow is painted on the ground before it lands. The bright edge reaches the rim when the blow does, and only the painted area hurts. The aim locks just before the strike, so leave the shape at the last moment. A parry, a shockwave or one very heavy hit interrupts it.
+
+Below 55% health, a heavy blow to an arm or a leg can take it off. The creature keeps coming, but slower. Bone shatters, flesh does not, and each weapon leaves its own mark. Turn blood off in Settings if you prefer a cleaner fight.
 
 ## Rewards · Hearth
 
@@ -223,7 +256,7 @@ Blade contact now gives one directional camera impulse per swing, even in a crow
 
 A chest always supplies one card, from Common to Mythical. Epic or higher guarantees a missing card until the collection is complete. A duplicate raises the grade at least one step, passing through Relic on the way to Mythical. Another Mythical copy increases the permanent level. A maxed duplicate returns eight essence. The Mission House has a separate **Card Vault** tab with a preview of every card and the draw odds.
 
-Build the Observatory southwest of the Hearth after completing the Forge and Mission House. The four phases require eight stone, nine wood, seven scrap, nine ore and four essence in total. Hold Use at its door for Sera’s star lens. Level 2 costs 16 coins and two essence. Level 3 costs 32 coins and four essence. Each added level gives one extra rank on the first pick in a run, up to rank 5. Rarity and level stack. Etch one mod for 24 coins and three essence. **Prime** adds three special charge every time you choose that card. **Mend** heals 12 HP instead. Replacing a mod costs the same.
+Build the Observatory southwest of the Hearth after completing the Forge and Mission House. The four phases require eight stone, nine wood, seven scrap, nine ore and four essence in total. Hold Interact at its door for Sera’s star lens. Level 2 costs 16 coins and two essence. Level 3 costs 32 coins and four essence. Each added level gives one extra rank on the first pick in a run, up to rank 5. Rarity and level stack. Etch one mod for 24 coins and three essence. **Prime** adds three special charge every time you choose that card. **Mend** heals 12 HP instead. Replacing a mod costs the same.
 
 An unlocked card can appear in the hand when you gain a level. Solar Disc and Stormspire need a free manual slot. Gravity Well and North Star need a free automatic slot. The stronger grade from research or the Vault applies. Suture heals on a successful reload. Five environment cards add attacks when you dash, reload, hit scenery, level up or chain kills. Each evolves at rank 8.
 

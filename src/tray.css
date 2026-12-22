@@ -1,0 +1,270 @@
+/*
+ * The build tray. Manual tools are square, automatic powers round, passives
+ * small: the shape tells how a card works before the icon does.
+ */
+#hud #build-tray {
+  --slot: 46px;
+  --mini: 25px;
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: max(34px, calc(env(safe-area-inset-bottom) + 30px));
+  translate: -50% 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 14px;
+  width: max-content;
+  max-width: calc(100vw - 630px);
+  pointer-events: none;
+}
+#hud #build-tray[hidden] {
+  display: none;
+}
+.tray-dials {
+  position: absolute;
+  left: -10px;
+  top: -10px;
+  z-index: 1;
+  pointer-events: none;
+}
+/* Tools and powers keep one row each. Only the passives give way when the bar is full. */
+.tray-group {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+}
+.tray-group + .tray-group {
+  position: relative;
+}
+.tray-group + .tray-group::before {
+  content: '';
+  position: absolute;
+  left: -7px;
+  bottom: 4px;
+  width: 1px;
+  height: calc(var(--slot) - 8px);
+  background: linear-gradient(transparent, #ffe0a166, transparent);
+}
+.tray-label {
+  font: 600 9px var(--mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #e6d9b8;
+  text-shadow: 0 1px 3px #000;
+}
+.tray-row {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.tray-group[data-kind='passive'] {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.tray-group[data-kind='passive'] .tray-row {
+  flex-wrap: wrap;
+  align-content: flex-end;
+  justify-content: flex-start;
+  gap: 4px;
+  max-width: calc((var(--mini) + 4px) * 9);
+  min-height: var(--slot);
+}
+.tray-slot {
+  position: relative;
+  flex: none;
+  display: block;
+  width: var(--slot);
+  height: var(--slot);
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 24%, #35505a, #0b1a22 74%);
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--tint) 58%, #14242a),
+    0 0 0 2px #03090dcc,
+    0 3px 9px #000a;
+}
+.tray-slot[data-kind='manual'] {
+  border-radius: 15%;
+  background: linear-gradient(150deg, #3a4142, #10191c 72%);
+}
+.tray-slot[data-kind='manual'].active {
+  box-shadow:
+    inset 0 0 0 2px #ffe3a0,
+    0 0 0 2px #03090dcc,
+    0 0 13px #ffc6618c;
+}
+.tray-slot[data-kind='manual']:not(.active):not([data-id='dash']) .tray-icon {
+  opacity: 0.62;
+}
+.tray-slot[data-kind='passive'] {
+  width: var(--mini);
+  height: var(--mini);
+  border-radius: 30%;
+  background: #10201fdd;
+}
+.tray-icon {
+  position: absolute;
+  inset: 13%;
+  display: grid;
+  will-change: transform;
+}
+.tray-slot[data-kind='passive'] .tray-icon {
+  inset: 9%;
+}
+.tray-icon svg {
+  width: 100%;
+  height: 100%;
+}
+.tray-slot.cooling .tray-icon {
+  filter: saturate(0.7) brightness(0.92);
+}
+.tray-slot.spent {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+.tray-slot.mastered {
+  box-shadow:
+    inset 0 0 0 2px #ffd56f,
+    0 0 0 2px #03090dcc,
+    0 0 12px #ffbe4a99;
+}
+.tray-slot.fused {
+  box-shadow:
+    inset 0 0 0 2px #ffd56f,
+    0 0 0 2px #03090dcc,
+    0 0 15px var(--tint);
+}
+.tray-rank,
+.tray-key {
+  position: absolute;
+  z-index: 2;
+  font: 700 10px/1 var(--mono);
+  color: #fff8e4;
+  background: #061116;
+  border: 1px solid color-mix(in srgb, var(--tint) 65%, #26383c);
+  border-radius: 4px;
+  padding: 2px 3px;
+}
+.tray-rank {
+  right: -4px;
+  bottom: -4px;
+}
+.tray-key {
+  left: -4px;
+  top: -5px;
+  border-color: #cdbb8d;
+  color: #ffe9b8;
+}
+.tray-slot[data-kind='passive'] .tray-rank {
+  right: -3px;
+  bottom: -3px;
+  padding: 1px 2px;
+  font-size: 8px;
+}
+.tray-slot.mastered .tray-rank {
+  background: #ffd56f;
+  color: #2b1b05;
+}
+
+/* The weapon panel no longer repeats the weapons, and the charge bar sits above the tray. */
+#hud:has(#build-tray:not([hidden])) #loadout {
+  display: none;
+}
+@media (min-width: 971px) and (min-height: 611px) {
+  #hud:has(#build-tray:not([hidden])) #charge-hud {
+    bottom: 112px;
+  }
+}
+@media (min-width: 971px) and (max-width: 1240px) {
+  #hud #build-tray {
+    --slot: 38px;
+    --mini: 21px;
+    gap: 11px;
+  }
+}
+
+/* Phones and tablets: under the score, clear of both thumbs. */
+@media (any-pointer: coarse), (max-width: 970px), (max-height: 610px) {
+  #hud .hud-readout #build-tray {
+    --slot: clamp(30px, 8.6vw, 38px);
+    --mini: 20px;
+    position: relative;
+    left: auto;
+    bottom: auto;
+    translate: none;
+    grid-column: 1 / -1;
+    justify-self: stretch;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 7px 12px;
+    width: auto;
+    max-width: none;
+    padding: 4px 3px 0;
+  }
+  .tray-label {
+    display: none;
+  }
+  .tray-row {
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .tray-group[data-kind='passive'] .tray-row {
+    align-content: center;
+    min-height: 0;
+    max-width: none;
+    gap: 5px;
+  }
+  .tray-group + .tray-group::before {
+    height: calc(var(--slot) - 6px);
+  }
+  .tray-group[data-kind='passive']::before {
+    display: none;
+  }
+  .tray-rank {
+    font-size: 9px;
+    padding: 1px 2px;
+    right: -3px;
+    bottom: -3px;
+  }
+  #hud #charge-hud {
+    bottom: auto;
+  }
+}
+@media (orientation: landscape) and (max-height: 610px) {
+  #hud .hud-readout #build-tray {
+    --slot: 31px;
+    --mini: 18px;
+    grid-area: 2 / 1 / 3 / -1;
+    justify-self: center;
+    justify-content: center;
+    /* The echo counter keeps the right edge. */
+    max-width: calc(100% - 124px);
+    gap: 5px 11px;
+  }
+}
+
+/* Tablets and handhelds: room for full size, and bars that do not stretch across the whole screen. */
+@media (any-pointer: coarse) and (min-width: 900px) and (min-height: 611px) {
+  #hud .hud-readout #build-tray {
+    --slot: 46px;
+    --mini: 27px;
+    justify-content: center;
+  }
+  .tray-rank {
+    font-size: 10px;
+  }
+  #hud .hud-bottom {
+    width: min(100% - 20px, 720px);
+    margin-inline: auto;
+  }
+}
+
+/* Orbiting weapons keep turning, the way they do around Liv. */
+@media (prefers-reduced-motion: no-preference) {
+  .tray-slot[data-id='orbit'] .tray-icon svg {
+    animation: crest-turn 3.4s linear infinite;
+  }
+}

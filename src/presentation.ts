@@ -1,4 +1,4 @@
-import { manualGrowth, passiveWeight,powerWeight, type PathId } from './refinement.ts'
+import { manualGrowth, passiveWeight, powerWeight, type PathId } from './refinement.ts'
 import { WEAPON_SPECS, type WeaponId, type CardChoice } from './combat.ts'
 import { lootIcon } from './rewards.ts'
 import { CIRCUITS, type Tuning } from './talents.ts'
@@ -6,7 +6,8 @@ const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches
 const number = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 })
 export function cardMetric(c: CardChoice, tuning: Tuning, run?: Pick<import('./combat.ts').CombatSim, 'pathRank'>) {
   const branch = (id: PathId) => run?.pathRank(c.id, id) ?? 0
-  const n=c.kind==='power'?powerWeight(c.nextLevel):c.nextLevel,p=passiveWeight(c.nextLevel),
+  const n = c.kind === 'power' ? powerWeight(c.nextLevel) : c.nextLevel,
+    p = passiveWeight(c.nextLevel),
     id = c.id,
     slot = id as keyof Tuning
 
@@ -17,23 +18,33 @@ export function cardMetric(c: CardChoice, tuning: Tuning, run?: Pick<import('./c
     const spec = WEAPON_SPECS[id as WeaponId]
     return c.level
       ? 'Damage +' + Math.round(100 * manualGrowth(id, n)) + ' % from the base value'
-      : number(spec.damage*(1+manualGrowth(id,n))) + ' damage · ' + number(spec.cadence) + ' s'
+      : number(spec.damage * (1 + manualGrowth(id, n))) + ' damage · ' + number(spec.cadence) + ' s'
   }
   const stats: Record<string, string> = {
-    'storm-tide':'Water & lightning · +'+number(2.6*(n-1))+'% damage',
-    firestorm:'Meteor & aura · +'+number(3*(n-1))+'% damage',
-    shatterpoint:'+'+number(70+5*(n-1))+'% on frozen targets',
-    convergence:'+'+number(5+.4*(n-1))+'% per auto',
-    'second-wind':number(20+10*p)+'% recovery',
-    suture:'+'+number(p)+' HP per reload',
-    quake: '2 impacts · '+number(1.65+.15*n+.6*branch('signature')+(a?.4:0))+' m radius',
-    orbit: (2+branch('signature'))+' moons · '+number(1.35+.12*n+.55*branch('echo')+(a?.35:0))+' m radius',
-    pyre:(3+branch('signature'))+' fires · '+number(1.2+.08*n+.45*branch('technique')+(a?.25:0))+' m radius',
-    opener:'+'+9*n+'% opening volley',
-    horizon:'+'+4*n+'% shot speed',
-    'reserve-core':'−'+1.5*n+'% cooldown',
-    executioner:'Execute below '+number(6+2*p)+'% HP',
-    frenzy:Math.round(3*p)+' stacks · +4% rate each',
+    'storm-tide': 'Water & lightning · +' + number(2.6 * (n - 1)) + '% damage',
+    firestorm: 'Meteor & aura · +' + number(3 * (n - 1)) + '% damage',
+    shatterpoint: '+' + number(70 + 5 * (n - 1)) + '% on frozen targets',
+    convergence: '+' + number(5 + 0.4 * (n - 1)) + '% per auto',
+    'second-wind': number(20 + 10 * p) + '% recovery',
+    suture: '+' + number(p) + ' HP per reload',
+    quake: '2 impacts · ' + number(1.65 + 0.15 * n + 0.6 * branch('signature') + (a ? 0.4 : 0)) + ' m radius',
+    orbit:
+      2 +
+      branch('signature') +
+      ' moons · ' +
+      number(1.35 + 0.12 * n + 0.55 * branch('echo') + (a ? 0.35 : 0)) +
+      ' m radius',
+    pyre:
+      3 +
+      branch('signature') +
+      ' fires · ' +
+      number(1.2 + 0.08 * n + 0.45 * branch('technique') + (a ? 0.25 : 0)) +
+      ' m radius',
+    opener: '+' + 9 * n + '% opening volley',
+    horizon: '+' + 4 * n + '% shot speed',
+    'reserve-core': '−' + 1.5 * n + '% cooldown',
+    executioner: 'Execute below ' + number(6 + 2 * p) + '% HP',
+    frenzy: Math.round(3 * p) + ' stacks · +4% rate each',
     aura:
       number(2.35 + 0.3 * n + 0.4 * branch('signature') + (a ? 1 : 0)) +
       ' m · ' +
@@ -70,10 +81,15 @@ export function cardMetric(c: CardChoice, tuning: Tuning, run?: Pick<import('./c
       (b ? '+50% pull strength' : 'Pulls in targets'),
     edge: '+' + number(18 * p) + ' % damage',
     tempo: '+' + number(13 * p) + ' % tempo',
-    pierce: '+' + Math.ceil(p) + (n === 1 ? ' enemy' : ' enemies') + ' per bullet'+(n>3?' · +'+(n-3)*2.5+'% damage':''),
+    pierce:
+      '+' +
+      Math.ceil(p) +
+      (n === 1 ? ' enemy' : ' enemies') +
+      ' per bullet' +
+      (n > 3 ? ' · +' + (n - 3) * 2.5 + '% damage' : ''),
     split: 'Up to 2 side shots · 1 heavy / 3 shotgun · +' + number(4 * p) + '% side damage',
     stride: '+' + number(9 * p) + ' % speed rating',
-    vital:n>4?'+9 max HP · heal 14': '+18 max HP · heal 24',
+    vital: n > 4 ? '+9 max HP · heal 14' : '+18 max HP · heal 24',
     vamp: '+' + number(3 * p) + ' HP every sixth defeat',
     stock: '+' + number(8 * p) + ' % special damage',
     field: '+' + number(0.65 * n) + ' m pickup radius',

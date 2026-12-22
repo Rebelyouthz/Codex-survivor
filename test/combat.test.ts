@@ -517,7 +517,7 @@ test('a forged favorite skips ahead once, then the regular order resumes and dis
   const sim = new CombatSim({
     expedition: true,
     favorite: 'smg',
-    autoPowers: { aura: 8, meteor: 8, waterfall: 8, lightning: 8, quake:8 },
+    autoPowers: { aura: 8, meteor: 8, waterfall: 8, lightning: 8, quake: 8 },
     discoveries: [{ id: 'nova', rarity: 'Legendary' }],
   })
   const [favorite, discovery] = levelUp(sim)
@@ -536,7 +536,7 @@ test('a declined favorite expires and full power ranks still leave three distinc
   const sim = new CombatSim({
     expedition: true,
     favorite: 'rifle',
-    autoPowers: { aura: 8, meteor: 8, waterfall: 8, lightning: 8, quake:8 },
+    autoPowers: { aura: 8, meteor: 8, waterfall: 8, lightning: 8, quake: 8 },
   })
   for (let index = 0; index < 15; index++) {
     const [manual, bonus] = levelUp(sim)

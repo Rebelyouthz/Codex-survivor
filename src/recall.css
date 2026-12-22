@@ -1,0 +1,614 @@
+/* The recall report: a gilded frame, the Meridian crest and two living meters. */
+#modal-content[data-view='recall'] {
+  --gilt: linear-gradient(135deg, #f8de97 20%, #8d5c2d 48%, #ffe1a0 78%);
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  border: 1px solid #c79b55;
+  background:
+    radial-gradient(ellipse at 50% 0, #ffc66b1f, transparent 46%),
+    linear-gradient(180deg, #0c2123ee, #061417f7 45%, #041014),
+    url('/art/zero.webp') 75% top / auto 380px no-repeat,
+    #051114;
+  box-shadow:
+    inset 0 0 0 3px #041213d9,
+    inset 0 0 60px #02100f,
+    0 18px 70px #000c;
+}
+#modal-content[data-view='recall']::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  z-index: -1;
+  border: 1px solid #e8ca8855;
+  pointer-events: none;
+}
+#modal-content[data-view='recall']::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  pointer-events: none;
+  background: var(--gilt);
+  clip-path: polygon(
+    0 0,
+    46px 0,
+    32px 5px,
+    20px 5px,
+    5px 20px,
+    5px 32px,
+    0 46px,
+    0 calc(100% - 46px),
+    5px calc(100% - 32px),
+    5px calc(100% - 20px),
+    20px calc(100% - 5px),
+    32px calc(100% - 5px),
+    46px 100%,
+    0 100%,
+    0 0,
+    100% 0,
+    100% 100%,
+    calc(100% - 46px) 100%,
+    calc(100% - 32px) calc(100% - 5px),
+    calc(100% - 20px) calc(100% - 5px),
+    calc(100% - 5px) calc(100% - 20px),
+    calc(100% - 5px) calc(100% - 32px),
+    100% calc(100% - 46px),
+    100% 46px,
+    calc(100% - 5px) 32px,
+    calc(100% - 5px) 20px,
+    calc(100% - 20px) 5px,
+    calc(100% - 32px) 5px,
+    calc(100% - 46px) 0
+  );
+}
+#modal-content[data-view='recall']:has(.recall-frame) {
+  width: min(100%, 600px);
+  max-width: none;
+  margin-top: 62px;
+  padding: 0 clamp(16px, 4vw, 34px) 22px;
+}
+.recall-frame {
+  display: grid;
+  justify-items: center;
+}
+.recall-frame > * {
+  min-width: 0;
+}
+
+/* The crest carries the profile level and an XP ring of its own. */
+.recall-crest {
+  position: relative;
+  width: 128px;
+  aspect-ratio: 1;
+  margin: -58px 0 6px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #0c2024 66%, #ffcc7026 78%, transparent);
+  filter: drop-shadow(0 4px 14px #000b);
+}
+.recall-crest > * {
+  grid-area: 1 / 1;
+}
+.recall-crest svg {
+  width: 100%;
+  height: 100%;
+}
+.recall-crest circle {
+  fill: none;
+}
+.crest-rail {
+  stroke: #1b3335;
+  stroke-width: 9;
+}
+.crest-ring {
+  stroke: #ffc766;
+  stroke-width: 7;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  rotate: -90deg;
+  transform-origin: 50% 50%;
+}
+.crest-ticks circle {
+  stroke: #e7c88799;
+  stroke-width: 6;
+  stroke-dasharray: 0.5 3.5;
+}
+.crest-points {
+  fill: #ffdc93;
+  stroke: #573a14;
+  stroke-width: 1.5;
+}
+.recall-crest img {
+  width: 54%;
+  height: 54%;
+  border-radius: 50%;
+}
+.crest-level {
+  align-self: end;
+  min-width: 46px;
+  margin-bottom: 1px;
+  padding: 2px 9px 3px;
+  text-align: center;
+  font: 800 24px/1 var(--display);
+  color: #2a1a06;
+  background: linear-gradient(#ffeab4, #e9ab4f);
+  border: 1px solid #fff0c4;
+  border-radius: 4px;
+  box-shadow: 0 2px 8px #000a;
+  z-index: 1;
+}
+
+.recall-frame .kicker {
+  text-transform: uppercase;
+  margin: 0 0 4px;
+  color: #ffce87;
+}
+#modal-content[data-view='recall'] .recall-frame h2 {
+  margin: 0;
+  font-size: clamp(38px, 9vw, 58px);
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  background: linear-gradient(#fffaf0 30%, #ffd58a 78%);
+  background-clip: text;
+  color: transparent;
+}
+.recall-frame[data-outcome='death'] .kicker {
+  color: #ff9a8c;
+}
+#modal-content[data-view='recall'] .recall-line {
+  max-width: 44ch;
+  margin: 6px 0 16px;
+  color: #dbe6dc;
+  text-wrap: balance;
+}
+
+/* Meters. The fill scales, so the bar never relayouts while it climbs. */
+.recall-meter {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: center;
+  margin-bottom: 12px;
+  text-align: left;
+}
+.recall-meter-icon {
+  grid-row: 1 / 3;
+  width: 38px;
+  height: 38px;
+  padding: 5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 24%, #35505a, #0b1a22 74%);
+  box-shadow:
+    inset 0 0 0 1.5px #d3a65c,
+    0 2px 8px #000a;
+}
+.recall-meter-icon svg {
+  width: 100%;
+  height: 100%;
+}
+.recall-meter-head {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  margin-bottom: 4px;
+}
+.recall-meter-head b {
+  font: 700 18px/1 var(--display);
+  letter-spacing: 0.02em;
+}
+.recall-meter-head span {
+  font: 600 11px var(--mono);
+  letter-spacing: 0.06em;
+  color: #ffd88f;
+}
+.recall-meter-head output {
+  margin-left: auto;
+  font: 600 12px var(--mono);
+  color: #e7efe4;
+  white-space: nowrap;
+}
+.recall-track {
+  position: relative;
+  height: 16px;
+  overflow: hidden;
+  border: 1px solid #d1a65f;
+  background: #06100f;
+  box-shadow:
+    inset 0 2px 6px #000,
+    0 0 0 2px #04100f;
+  clip-path: polygon(7px 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 7px 100%, 0 50%);
+}
+.recall-track i {
+  position: absolute;
+  inset: 1px;
+  transform-origin: left;
+  transform: scaleX(0);
+  background: linear-gradient(#fff3bf, #ffc04d 45%, #d77a1f);
+}
+.recall-track [data-ghost] {
+  background: #ffe19e2e;
+}
+[data-meter='life'] .recall-track i {
+  background: linear-gradient(#ffc0b4, #ef5c53 45%, #96252b);
+}
+.recall-frame[data-life='whole'] [data-meter='life'] .recall-track i {
+  background: linear-gradient(#e8ffd8, #6ed08a 45%, #2a7a55);
+}
+.recall-frame[data-life='lost'] [data-note='life'] {
+  color: #ff8f84;
+}
+.recall-frame[data-life='whole'] [data-note='life'] {
+  color: #a5f0ae;
+}
+/* Quarter marks keep the scale readable at a glance. */
+.recall-track u {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), #04100f8c calc(10% - 1px) 10%);
+}
+
+.recall-stats {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 7px !important;
+  width: 100%;
+  margin: 4px 0 14px;
+}
+.recall-stats div {
+  position: relative;
+  padding: 8px 4px 7px;
+  text-align: center;
+  background: linear-gradient(#17302f99, #0a191a99);
+  border: 1px solid #d1a65f45;
+}
+.recall-stats dt {
+  font: 600 10px var(--mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #b9cbc0;
+}
+.recall-stats dd {
+  margin-top: 3px !important;
+  font: 700 25px/1 var(--display);
+  color: #fff4d8;
+  font-variant-numeric: tabular-nums;
+}
+.recall-stats .best {
+  border-color: #ffd075;
+  box-shadow: inset 0 0 18px #ffb84a30;
+}
+.recall-stats small {
+  position: absolute;
+  left: 50%;
+  top: -8px;
+  translate: -50% 0;
+  padding: 1px 6px 2px;
+  white-space: nowrap;
+  font: 700 10px var(--mono);
+  color: #2a1a06;
+  background: #ffd075;
+}
+
+.recall-build {
+  width: 100%;
+  margin-bottom: 12px;
+}
+.recall-build small {
+  display: block;
+  margin-bottom: 7px;
+  font: 600 10px var(--mono);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: #b9cbc0;
+}
+.recall-build ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.recall-build li {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  padding: 5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 24%, #35505a, #0b1a22 74%);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tint) 62%, #14242a);
+}
+.recall-build li[data-kind='manual'] {
+  border-radius: 15%;
+}
+.recall-build li[data-kind='passive'] {
+  border-radius: 30%;
+}
+.recall-build li svg {
+  width: 100%;
+  height: 100%;
+}
+.recall-build li b {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  padding: 1px 3px 2px;
+  border-radius: 4px;
+  font: 700 10px/1 var(--mono);
+  color: #fff8e4;
+  background: #061116;
+  border: 1px solid #58706c;
+}
+.recall-notes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px 8px;
+  margin-bottom: 14px;
+}
+.recall-notes:empty {
+  display: none;
+}
+.recall-notes span {
+  padding: 4px 10px;
+  font-size: 13px;
+  color: #ffe5ae;
+  background: #3a2a1266;
+  border: 1px solid #d1a65f55;
+}
+.recall-frame .primary {
+  min-width: min(100%, 270px);
+  min-height: 48px;
+  justify-content: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .crest-ticks {
+    transform-origin: 50% 50%;
+    animation: crest-turn 40s linear infinite;
+  }
+  .recall-crest.rise {
+    animation: crest-rise 0.55s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  .recall-build li,
+  .recall-stats div {
+    animation: recall-land 0.34s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+    animation-delay: calc(320ms + var(--i) * 55ms);
+  }
+  .recall-frame[data-life='lost'] [data-meter='life'] .recall-meter-icon {
+    animation: recall-pulse 0.7s ease-in-out infinite;
+  }
+}
+@keyframes crest-turn {
+  to {
+    rotate: 360deg;
+  }
+}
+@keyframes crest-rise {
+  0% {
+    scale: 1;
+    filter: brightness(1);
+  }
+  28% {
+    scale: 1.2;
+    filter: brightness(1.9) drop-shadow(0 0 26px #ffc862);
+  }
+  100% {
+    scale: 1;
+    filter: brightness(1);
+  }
+}
+@keyframes recall-land {
+  from {
+    opacity: 0;
+    transform: translateY(-9px) scale(1.25);
+  }
+}
+@keyframes recall-pulse {
+  50% {
+    scale: 0.88;
+    opacity: 0.6;
+  }
+}
+
+@media (max-width: 480px) {
+  .recall-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+/* Short phones keep all four numbers on one row and the button in view. */
+@media (orientation: portrait) and (max-height: 760px) {
+  #modal-content[data-view='recall']:has(.recall-frame) {
+    margin-top: 44px;
+    padding-bottom: 14px;
+  }
+  .recall-crest {
+    width: 100px;
+    margin-top: -46px;
+  }
+  .crest-level {
+    font-size: 20px;
+  }
+  #modal-content[data-view='recall'] .recall-line {
+    margin: 4px 0 10px;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  .recall-meter {
+    margin-bottom: 8px;
+  }
+  .recall-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 5px !important;
+    margin: 6px 0 10px;
+  }
+  .recall-stats dt {
+    font-size: 9px;
+    letter-spacing: 0;
+  }
+  .recall-stats dd {
+    font-size: 20px;
+  }
+  .recall-stats small {
+    padding-inline: 4px;
+    font-size: 9px;
+  }
+  .recall-build small {
+    display: none;
+  }
+  .recall-build ul {
+    gap: 6px;
+  }
+  .recall-build li {
+    width: 29px;
+    height: 29px;
+    padding: 4px;
+  }
+  .recall-notes {
+    margin-bottom: 9px;
+  }
+  .recall-frame .primary {
+    position: sticky;
+    bottom: 0;
+  }
+}
+/* Held sideways: the story on the left, the meters on the right. */
+@media (orientation: landscape) and (max-height: 550px) {
+  #modal-content[data-view='recall']:has(.recall-frame) {
+    width: min(100%, 800px);
+    margin-top: auto;
+    padding: 12px 20px;
+  }
+  .recall-frame {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    grid-template-rows: auto auto auto auto 1fr auto;
+    column-gap: 22px;
+    align-items: start;
+  }
+  .recall-frame > :is(.recall-crest, .kicker, h2, .recall-line, .recall-notes, .primary) {
+    grid-column: 1;
+  }
+  .recall-frame > :is(.recall-meter, .recall-stats, .recall-build) {
+    grid-column: 2;
+  }
+  .recall-crest {
+    grid-row: 1;
+    width: 92px;
+    margin: 0 0 2px;
+  }
+  .crest-level {
+    font-size: 19px;
+  }
+  .recall-frame .kicker {
+    grid-row: 2;
+  }
+  #modal-content[data-view='recall'] .recall-frame h2 {
+    grid-row: 3;
+    font-size: 34px;
+  }
+  #modal-content[data-view='recall'] .recall-line {
+    grid-row: 4;
+    margin: 4px 0 8px;
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  .recall-notes {
+    grid-row: 5;
+    margin-bottom: 8px;
+  }
+  .recall-notes span {
+    padding: 2px 8px;
+    font-size: 12px;
+  }
+  .recall-frame .primary {
+    grid-row: 6;
+    min-height: 44px;
+  }
+  .recall-frame [data-meter='life'] {
+    grid-row: 1;
+  }
+  .recall-frame [data-meter='xp'] {
+    grid-row: 1;
+    align-self: end;
+  }
+  .recall-meter {
+    margin-bottom: 4px;
+  }
+  .recall-stats {
+    grid-row: 2 / 5;
+    margin: 8px 0;
+  }
+  .recall-build {
+    grid-row: 5 / 7;
+    margin: 0;
+  }
+  .recall-build li {
+    width: 31px;
+    height: 31px;
+  }
+}
+
+/* The fall itself: the instruments go dark and the signal drops, before the capsule answers. */
+#hud.fallen > :not(#impact-edge) {
+  opacity: 0;
+  transition: opacity 0.35s ease-out;
+}
+#hud.fallen::before,
+#hud.fallen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+#hud.fallen::before {
+  background: radial-gradient(ellipse at 50% 48%, transparent 22%, #3b0508a6 62%, #0a0103f2);
+}
+#hud.fallen::after {
+  content: 'Signal lost';
+  inset: 21% 0 auto;
+  text-align: center;
+  font: 800 clamp(34px, 7vw, 72px)/1 var(--display);
+  letter-spacing: 0.16em;
+  text-indent: 0.16em;
+  text-transform: uppercase;
+  color: #ffd9cf;
+  text-shadow:
+    0 0 26px #ff4c3f,
+    0 3px 10px #000;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #hud.fallen::before {
+    animation: signal-dim 0.9s ease-out;
+  }
+  #hud.fallen::after {
+    animation: signal-lost 1.3s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  }
+}
+@keyframes signal-dim {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes signal-lost {
+  0%,
+  16% {
+    opacity: 0;
+    transform: scaleX(1.5);
+  }
+  34% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  40% {
+    opacity: 0.35;
+  }
+  46%,
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}

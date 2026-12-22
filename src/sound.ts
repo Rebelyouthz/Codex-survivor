@@ -1,7 +1,9 @@
 import type { Cue } from './rewards.ts'
 import type { CombatEvent } from './combat'
-import { AudioAssets } from './audioAssets.ts'
+import { AudioAssets, type Bus } from './audioAssets.ts'
 import { voiceAsset, type Speaker } from './voiceLines.ts'
+import { bakeCry, CRIES, cryFor, CRY_LEVEL, type Cry } from './voices.ts'
+import { SPECIES, type Breed } from './bestiary.ts'
 
 export class GameSound {
   private soundEnabled = true
@@ -30,6 +32,15 @@ export class GameSound {
     this.assets?.stopVoice()
     this.onVoiceStop?.()
   }
+  private levels: Record<Bus, number> = { music: 1, effects: 1, voices: 1 }
+  /** Set the player's levels, 0 to 1. The ear hears loudness roughly as the square of the slider. */
+  balance(levels: Record<Bus, number>) {
+    this.levels = { ...levels }
+    const { assets, context } = this
+    if (!assets || !context) return
+    for (const bus of ['music', 'effects', 'voices'] as const)
+      assets.buses[bus].gain.setTargetAtTime(levels[bus] ** 2, context.currentTime, 0.03)
+  }
   suspend() {
     void this.context?.suspend().catch(() => undefined)
   }
@@ -38,9 +49,57 @@ export class GameSound {
   }
   private context?: AudioContext
   private output?: GainNode
+  /** The synthesized score has its own way to the Music level. */
+  private score?: GainNode
+  private scoring = false
   private noiseBuffer?: AudioBuffer
   private last = new Map<string, number>()
   private lastTake = new Map<string, number>()
+  private cries = new Map<string, AudioBuffer>()
+  private throats = 0
+
+  private throat(context: AudioContext, breed: Breed, cry: Cry, take: number) {
+    const id = breed + cry + take
+    let buffer = this.cries.get(id)
+    if (!buffer) {
+      // Half the rate is plenty for a throat and halves the work and the memory.
+      const rate = Math.max(22050, Math.floor(context.sampleRate / 2))
+      const samples = bakeCry(breed, cry, rate, take)
+      buffer = context.createBuffer(1, samples.length, rate)
+      buffer.copyToChannel(samples, 0)
+      this.cries.set(id, buffer)
+    }
+    return buffer
+  }
+
+  /** A creature's own voice, baked the first time it is needed. At most five sound at once. */
+  private cry(breed: Breed, cry: Cry, pan = 0) {
+    const { context, output } = this
+    if (!context || !output) return
+    const [volume, rest] = CRY_LEVEL[cry]
+    const id = 'cry-' + breed + cry
+    const now = context.currentTime
+    if (now - (this.last.get(id) ?? -99) < rest || this.throats >= (cry === 'arrive' ? 7 : 5)) return
+    this.last.set(id, now)
+    const buffer = this.throat(context, breed, cry, Math.random() < 0.5 ? 0 : 1)
+    // The first call of a species bakes the rest of its voice between frames, before the fight needs it.
+    if (cry === 'arrive')
+      CRIES.forEach((other, i) => setTimeout(() => this.throat(context, breed, other, i % 2), 120 + i * 90))
+    const source = context.createBufferSource()
+    const level = context.createGain()
+    const side = context.createStereoPanner()
+    source.buffer = buffer
+    source.playbackRate.value = 0.93 + Math.random() * 0.14
+    level.gain.value = volume * (0.88 + Math.random() * 0.2)
+    side.pan.value = Math.max(-0.7, Math.min(0.7, pan))
+    source.connect(level).connect(side).connect(output)
+    this.throats++
+    source.onended = () => {
+      this.throats--
+      side.disconnect()
+    }
+    source.start(now)
+  }
 
   /** Round-robin through a clip's takes (key, key-2, key-3…) without playing the same take twice in a row. */
   private take(key: string) {
@@ -81,8 +140,14 @@ export class GameSound {
         this.output = this.context.createGain()
         this.output.gain.value = 0.26
         const limiter = this.context.createDynamicsCompressor()
-        this.output.connect(limiter).connect(this.context.destination)
+        limiter.connect(this.context.destination)
         this.assets = new AudioAssets(this.context, limiter)
+        // Synthesized cues belong with the recorded effects.
+        this.output.connect(this.assets.buses.effects)
+        this.score = this.context.createGain()
+        this.score.gain.value = 0.26
+        this.score.connect(this.assets.buses.music)
+        this.balance(this.levels)
         this.assets.warm([
           ...Object.keys(FIREARMS).flatMap((key) =>
             Array.from({ length: TAKES[key] ?? 1 }, (_, i) => (i ? key + '-' + (i + 1) : key)),
@@ -127,11 +192,20 @@ export class GameSound {
         this.tone('stoop-fall', 470, 64, 0.45, 0.11, 'triangle')
         continue
       }
+      const cry = cryFor(event)
+      if (cry) this.cry(event.breed!, cry, event.dx * -0.4)
       if (event.message === 'Skinwalker') this.assets?.effect('skinwalker_shriek_01', 0.5)
       if (event.message === 'Claw' || event.message === 'Rake') this.assets?.effect('skinwalker_claw_01', 0.6)
       if (event.hunter && event.type === 'kill') this.assets?.effect('skinwalker_death_01', 0.56)
       if (event.type === 'rune') {
         this.rune(event.dx, event.power)
+        continue
+      }
+      if (event.type === 'sever' && event.breed) {
+        // An arm or a leg: the snap of a joint, then something wet, or dry if there is no flesh.
+        const dry = SPECIES[event.breed].inside === 'bone'
+        this.noise('limb', dry ? 2700 : 760, dry ? 0.12 : 0.24, 0.42)
+        this.tone('limb-snap', dry ? 520 : 260, 58, 0.11, 0.34, 'triangle')
         continue
       }
       if (event.type === 'sever') {
@@ -167,17 +241,17 @@ export class GameSound {
           } else if (event.weapon === 'sun') {
             this.tone('solar', 182, 720, 0.32, 0.23, 'triangle')
             this.noise('orbit', 1380, 0.3, 0.26)
-          } else if(event.weapon==='harpoon'){
-            this.tone('rail',350,42,.27,.39,'triangle')
-            this.noise('rail-snap',1700,.12,.38)
-            this.tone('rail-sing',1820,710,.18,.11,'sine',.03)
-          }else if(event.weapon==='viper'){
-            this.tone('dart',860,120,.095,.15,'triangle')
-            this.noise('dart-air',4500,.09,.19)
-          }else if(event.weapon==='shard'){
-            this.tone('hail-low',175,38,.22,.33,'sine')
-            this.noise('hail',3100,.2,.37)
-            this.tone('hail-ice',2370,1980,.19,.09,'sine',.03)
+          } else if (event.weapon === 'harpoon') {
+            this.tone('rail', 350, 42, 0.27, 0.39, 'triangle')
+            this.noise('rail-snap', 1700, 0.12, 0.38)
+            this.tone('rail-sing', 1820, 710, 0.18, 0.11, 'sine', 0.03)
+          } else if (event.weapon === 'viper') {
+            this.tone('dart', 860, 120, 0.095, 0.15, 'triangle')
+            this.noise('dart-air', 4500, 0.09, 0.19)
+          } else if (event.weapon === 'shard') {
+            this.tone('hail-low', 175, 38, 0.22, 0.33, 'sine')
+            this.noise('hail', 3100, 0.2, 0.37)
+            this.tone('hail-ice', 2370, 1980, 0.19, 0.09, 'sine', 0.03)
           } else if (event.weapon === 'storm') {
             this.noise('static', 4250, 0.19, 0.42)
             this.tone('thunder', 238, 35, 0.23, 0.38, 'triangle')
@@ -253,9 +327,9 @@ export class GameSound {
           this.tone('clip', 900, 480, 0.13, 0.14, 'triangle')
           break
         case 'power':
-          if(event.powerId==='quake')this.tone('fault',133,29,.46,.39,'triangle')
-          else if(event.powerId==='orbit')this.tone('moon',910,1270,.34,.11,'sine')
-          else if(event.powerId==='pyre')this.noise('pyre',303,.37,.38)
+          if (event.powerId === 'quake') this.tone('fault', 133, 29, 0.46, 0.39, 'triangle')
+          else if (event.powerId === 'orbit') this.tone('moon', 910, 1270, 0.34, 0.11, 'sine')
+          else if (event.powerId === 'pyre') this.noise('pyre', 303, 0.37, 0.38)
           else if (event.powerId === 'lightning' || event.powerId === 'shock') {
             this.noise('thunder', 1800, 0.27, 0.42)
             this.tone('thunder-low', 78, 28, 0.31, 0.32, 'sine')
@@ -316,10 +390,11 @@ export class GameSound {
   music(track: string, ambient?: string) {
     if (!this.enabled || this.context?.state !== 'running') return
     if (this.assets?.loops(track, ambient)) return
-    const combat = ['salisbury', 'gobekli', 'antarctica', 'endless', 'boss'].includes(track)
+    const combat = !['camp-embers', 'menu-meridian', 'prologue', 'hideout'].includes(track)
     const c = this.context
     if (!this.enabled || !c || c.state !== 'running' || c.currentTime < this.nextBeat) return
     this.nextBeat = c.currentTime + (combat ? 0.295 : 0.61)
+    this.scoring = true
     const i = this.beat++ % 32
     const base = [73.42, 55, 65.41, 49][Math.floor(i / 8)]
     if (i % 4 === 0) {
@@ -336,6 +411,7 @@ export class GameSound {
       if (i % 2 === 0) this.tone('beat', 112, 33, 0.27, i % 4 ? 0.13 : 0.26, 'sine')
       if (i % 4 === 2 || i % 8 === 7) this.noise('rattle', 1250, 0.19, 0.092)
     } else if (i % 3 === 0) this.noise('wind', 630, 1.3, 0.07)
+    this.scoring = false
   }
 
   fitPart(key: string) {
@@ -453,7 +529,10 @@ export class GameSound {
     filter.frequency.exponentialRampToValueAtTime(Math.max(80, frequency / 4), now + length)
     envelope.gain.setValueAtTime(volume, now)
     envelope.gain.exponentialRampToValueAtTime(0.001, now + length)
-    source.connect(filter).connect(envelope).connect(this.output)
+    source
+      .connect(filter)
+      .connect(envelope)
+      .connect(this.scoring && this.score ? this.score : this.output)
     source.start(now, Math.random() * 0.4)
     source.stop(now + length)
   }
@@ -480,7 +559,7 @@ export class GameSound {
     envelope.gain.setValueAtTime(0.001, now)
     envelope.gain.linearRampToValueAtTime(volume, now + 0.008)
     envelope.gain.exponentialRampToValueAtTime(0.001, now + length)
-    oscillator.connect(envelope).connect(this.output)
+    oscillator.connect(envelope).connect(this.scoring && this.score ? this.score : this.output)
     oscillator.start(now)
     oscillator.stop(now + length)
   }
@@ -500,7 +579,10 @@ export const TAKES: Record<string, number> = {
   prism: 2,
   frost: 2,
   sun: 2,
-  harpoon:2,viper:1,shard:2,storm: 2,
+  harpoon: 2,
+  viper: 1,
+  shard: 2,
+  storm: 2,
   katana: 4,
   'katana-rise': 3,
   'katana-stab': 3,
@@ -529,7 +611,10 @@ const FIREARMS: Record<string, { voices: number; brass: number; shell: number }>
   prism: { voices: 4, brass: 0, shell: 1 },
   frost: { voices: 4, brass: 0, shell: 1 },
   sun: { voices: 3, brass: 0, shell: 1 },
-  harpoon:{voices:3,brass:1,shell:1},viper:{voices:3,brass:0,shell:1},shard:{voices:3,brass:0,shell:1},storm: { voices: 3, brass: 0, shell: 1 },
+  harpoon: { voices: 3, brass: 1, shell: 1 },
+  viper: { voices: 3, brass: 0, shell: 1 },
+  shard: { voices: 3, brass: 0, shell: 1 },
+  storm: { voices: 3, brass: 0, shell: 1 },
 }
 
 /** Mix levels: rapid fire sits lower so it never buries the rest of the fight. */
@@ -543,7 +628,10 @@ const MIX: Record<string, number> = {
   prism: 0.5,
   frost: 0.5,
   sun: 0.5,
-  harpoon:.6,viper:.28,shard:.54,storm: 0.52,
+  harpoon: 0.6,
+  viper: 0.28,
+  shard: 0.54,
+  storm: 0.52,
   pump: 0.46,
   'reload-shells': 0.42,
 }

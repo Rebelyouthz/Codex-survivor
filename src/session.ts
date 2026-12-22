@@ -66,6 +66,9 @@ export type Graphics = (typeof GRAPHICS)[number]
 type Preferences = {
   graphics: Graphics
   sound: boolean
+  music: number
+  effects: number
+  voices: number
   blood: number
   shake: boolean
   firstSignal: boolean
@@ -83,6 +86,9 @@ export function normalizePreferences(raw: unknown): Preferences {
   return {
     graphics: GRAPHICS.find((quality) => quality === saved.graphics) ?? 'auto',
     sound: saved.sound !== false,
+    music: bounded(saved.music, 1, 0, 1),
+    effects: bounded(saved.effects, 1, 0, 1),
+    voices: bounded(saved.voices, 1, 0, 1),
     blood: bounded(saved.blood, 1, 0, 1),
     shake: saved.shake !== false,
     firstSignal: saved.firstSignal === true,
@@ -112,74 +118,144 @@ export function writePreferences(settings: Preferences): void {
 
 const storageKey = 'noll.profile'
 
-export async function connectProfile(): Promise<{
-  snapshot: unknown
-  save: (state: unknown) => void
-  writeReset: () => Promise<void>
-}> {
-  let snapshot: unknown
+type Stamped = { revision?: unknown; writer?: unknown }
+const revisionOf = (raw: unknown) => {
+  const value = raw !== null && typeof raw === 'object' ? (raw as Stamped).revision : 0
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0
+}
+/** `stale`: another tab saved since this one read. `unsaved`: no storage took the change. */
+export type SaveTrouble = 'stale' | 'unsaved'
+
+/**
+ * The profile lives in localStorage with a copy in IndexedDB. Every write carries a revision and
+ * first checks that the stored profile is still the one this tab read, so an old tab can never
+ * put back progress that another tab has reset or moved past.
+ */
+export async function connectProfile(trouble: (kind: SaveTrouble) => void) {
+  const writer = Math.random().toString(36).slice(2)
+  const readLocal = () => {
+    try {
+      return localStorage.getItem(storageKey)
+    } catch {
+      return null
+    }
+  }
+  let seen = readLocal()
+  let snapshot: unknown = null
   try {
-    snapshot = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
+    snapshot = JSON.parse(seen ?? 'null')
   } catch {
-    snapshot = null
+    // A damaged copy falls back to IndexedDB.
   }
   let database: IDBDatabase | undefined
+  let known: Stamped | undefined
   try {
-    database = await new Promise<IDBDatabase>((resolve, reject) => {
+    const connected = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('nollpunkten', 1)
       request.onupgradeneeded = () => request.result.createObjectStore('profile')
       request.onblocked = () => reject(new Error('Profile database blocked'))
       request.onsuccess = () => resolve(request.result)
       request.onerror = () => reject(request.error)
     })
-    if (!snapshot) {
-      const connected = database
-      snapshot = await new Promise<unknown>((resolve, reject) => {
-        const request = connected.transaction('profile').objectStore('profile').get('primary')
-        request.onsuccess = () => resolve(request.result)
-        request.onerror = () => reject(request.error)
-      })
-    }
+    database = connected
+    const copy = await new Promise<unknown>((resolve, reject) => {
+      const request = connected.transaction('profile').objectStore('profile').get('primary')
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    known = copy as Stamped | undefined
+    // The copy is ahead when localStorage was full or blocked during the last visit.
+    if (copy && (!snapshot || revisionOf(copy) > revisionOf(snapshot))) snapshot = copy
   } catch {
     // Synchronous recovery storage keeps the profile playable without IndexedDB.
   }
+  let revision = revisionOf(snapshot)
+  let stale = false
+  let latest: unknown
+
+  /** Resolves once the transaction has committed, not when it was asked to. */
+  function writeCopy(value: Stamped, guarded: boolean) {
+    return new Promise<void>((resolve, reject) => {
+      if (!database) return reject(new Error('Profile database unavailable'))
+      const transaction = database.transaction('profile', 'readwrite')
+      const store = transaction.objectStore('profile')
+      transaction.oncomplete = () => {
+        known = value
+        resolve()
+      }
+      transaction.onabort = () => reject(transaction.error)
+      if (!guarded) return void store.put(value, 'primary')
+      const current = store.get('primary')
+      current.onsuccess = () => {
+        const stored = current.result as Stamped | undefined
+        // Our own queued writes are fine. Anyone else's means this tab is behind.
+        if (
+          stored &&
+          stored.writer !== writer &&
+          (stored.revision !== known?.revision || stored.writer !== known?.writer)
+        ) {
+          stale = true
+          transaction.abort()
+        } else store.put(value, 'primary')
+      }
+    })
+  }
+  function writeLocal(value: Stamped) {
+    try {
+      const text = JSON.stringify(value)
+      localStorage.setItem(storageKey, text)
+      seen = text
+      return true
+    } catch {
+      return false
+    }
+  }
+  /** True when another tab has written since this one last read or saved. */
+  function behind() {
+    if (!stale && readLocal() !== seen) stale = true
+    return stale
+  }
+  function save(state: unknown) {
+    latest = state
+    if (behind()) return trouble('stale')
+    const value = { ...(state as object), revision: ++revision, writer }
+    const local = writeLocal(value)
+    if (!database) {
+      if (!local) trouble('unsaved')
+      return
+    }
+    void writeCopy(value, !local).catch(() => {
+      if (stale) trouble('stale')
+      else if (!local) trouble('unsaved')
+    })
+  }
+  if (typeof window !== 'undefined')
+    window.addEventListener('storage', (event) => {
+      if ((event.key === storageKey || event.key === null) && behind()) trouble('stale')
+    })
   return {
     snapshot,
+    save,
+    behind,
+    /** Write the newest state again, after the player has made room. */
+    retry() {
+      if (latest) save(latest)
+    },
     async writeReset() {
-      // An empty object is a deliberate fresh profile. It also wins over an older IndexedDB snapshot.
-      let local = false
+      // A nearly empty object is a deliberate fresh profile. Its revision wins over any older copy.
       try {
-        localStorage.setItem(storageKey, '{}')
-        local = true
+        revision = Math.max(revision, revisionOf(JSON.parse(readLocal() ?? 'null')))
       } catch {
-        if (!database) throw new Error('Profile storage unavailable.')
+        // A damaged copy has no revision to pass.
       }
-      if (!database) return
-      const connected = database
+      const value = { revision: ++revision, writer }
+      const local = writeLocal(value)
       try {
-        await new Promise<void>((resolve, reject) => {
-          const transaction = connected.transaction('profile', 'readwrite')
-          transaction.oncomplete = () => resolve()
-          transaction.onabort = () => reject(transaction.error)
-          transaction.objectStore('profile').put({}, 'primary')
-        })
+        await writeCopy(value, false)
       } catch (error) {
         if (!local) throw error
       }
-    },
-    save(state) {
-      let recoveryWritten = false
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(state))
-        recoveryWritten = true
-      } catch {
-        if (!database) throw new Error('The profile could not be saved.')
-      }
-      try {
-        database?.transaction('profile', 'readwrite').objectStore('profile').put(state, 'primary')
-      } catch (error) {
-        if (!recoveryWritten) throw error
-      }
+      stale = false
     },
   }
 }

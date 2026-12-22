@@ -53,7 +53,7 @@ test('all nine powers and fourteen manual weapons can roll a specific technique,
   for (const card of [
     ...MANUALS.map((m) => ({ ...m, level: 2, nextLevel: 3 })),
     { ...offer('katana', 3), kind: 'manual' as const },
-    ...['lightning', 'meteor', 'aura', 'waterfall', 'rift', 'nova','quake','pyre','orbit'].map((id) => offer(id, 3)),
+    ...['lightning', 'meteor', 'aura', 'waterfall', 'rift', 'nova', 'quake', 'pyre', 'orbit'].map((id) => offer(id, 3)),
   ]) {
     const options = new Set<string>()
     for (let seed = 0; seed < 100; seed++) {

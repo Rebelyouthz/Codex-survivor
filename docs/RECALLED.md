@@ -16,3 +16,19 @@ The comparisons below are from the developer descriptions on Steam, not hands-on
 The studio ident uses the owner's graphics and sound from Rebelyouthz/unremembered, adapted from Godot to browser animation. The Skinwalker uses the same repository's Tripo model (blob a1ace36866abc2673d0692b61c18ea89a42b1896 on cursor/skinwalker-anim-first-0b16), its idle_scent animation, and the claw, shriek and death takes from assets/audio/elevenlabs. The runtime layers pounce, stride, recoil and collapse over that rig. gltfpack reduced the mesh to 8,858 triangles and the embedded texture was resized to 1024 pixels. The combat clips were rendered from the game's own actors and recorded without audio. The eclipse title image was generated for this edition. Twenty-three new English speech recordings were made through ElevenLabs MCP. Playback requires no external service.
 
 The Observatory interior was generated for this edition. The exterior uses the same copper ribs, open dome, telescope and suspended lens. The extra floor space comes from moving the horseshoe of buildings out one metre while keeping the original shield radius and harvest sites. Chest protection favours filling the collection before chasing duplicates. Fusions retain both original effects so experimenting never destroys a permanent unlock.
+
+The ten hunted creatures were made for this edition in the owner's Tripo Studio account. Nine began as written descriptions. The Ossuary King is the segmented skeleton that the owner supplied. All ten were cut into segments, bound to one shared 24-joint skeleton and reduced to under a megabyte each by a local bake. Their motion clips come from Tripo's text-to-motion and preset library and are packed in media/bestiary.bin. The Mothman's wings, the ragdolls, the wounds and the ground warnings are built in code. Their voices are synthesized in the browser by src/voices.ts and use no recordings or services.
+
+The seven older kinds keep their hand-built facets. Their limbs, pelvis, gaits, blows and falls were rebuilt in code (src/foes.ts and src/manners.ts).
+
+The expedition cards and the main menu reuse the owner's story paintings (public/art/awakening.webp and public/art/archive.webp). The drifting embers, the colour of the air and the menu icons are drawn in CSS and SVG (src/menus.css, index.html).
+
+The build tray (src/tray.ts) reads its countdowns straight from the simulation through `CombatSim.readClock`, so a dial can never disagree with the strike it announces. Icons are plain DOM and change only with the build. Dials, digits and flashes share one canvas, and the digits come from a sheet drawn once per size. The recall report (src/recall.ts) uses the same level curve as the profile. Its frame, crest and meters are CSS and SVG around the game's own Meridian emblem.
+
+## Score, saving and warnings
+
+`scripts/score.py` renders every piece of combat and camp music from code: Camp Embers, Iron Depths (endless), Chalk Ring (Salisbury), Sunken Gate (Göbekli Tepe, in seven), Black Ice (Antarctica) and Warden (bosses). Name one or more pieces to render only those. `MIX` in `src/audioAssets.ts` levels them against the older recordings. If a track cannot load, the synthesized fallback plays through the Music level.
+
+Each profile write carries a revision and the id of the tab that wrote it. `connectProfile` compares the stored copy with the one the tab last saw before writing, so an old tab can neither undo a reset nor drop newer progress. A write counts once localStorage took it or the IndexedDB transaction committed.
+
+A creature's painted warning is its reach. The Tall Grey's bolts live exactly as long as their lanes, and leaps hurt on the drawn lane and on the landing ring (`LANDING_RING`), nowhere else. `test/warnings.test.ts` checks both edges.

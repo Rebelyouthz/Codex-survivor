@@ -1,5 +1,6 @@
 import { dive } from './shrike.ts'
 import { reaction, type Fall } from './reaction.ts'
+import { BLOWS, footfall, MANNERS, stance, step, type Blow, type Manner } from './manners.ts'
 import * as THREE from 'three'
 import type { CombatEvent, Enemy, EnemyKind, HitZone } from './combat.ts'
 
@@ -53,6 +54,14 @@ function delayFor(mode: Fall) {
       return 0.3
     case 'hinge':
       return 0.16
+    case 'topple':
+      return 0.1
+    case 'riddle':
+      return 0.36
+    case 'corkscrew':
+      return 0.34
+    case 'flail':
+      return 0.78
     default:
       return 0
   }
@@ -65,9 +74,15 @@ function launchSpeed(body: FallenActor) {
     body.pose === 'kneel' ||
     body.pose === 'wither' ||
     body.pose === 'behead' ||
-    body.pose === 'hinge'
+    body.pose === 'hinge' ||
+    body.pose === 'topple' ||
+    body.pose === 'riddle' ||
+    body.pose === 'corkscrew' ||
+    body.pose === 'flail'
   )
     return 0
+  // A somersault needs time in the air, whatever the round.
+  if (body.pose === 'flip') return Math.max(4.9, body.lift ?? 0)
   if (body.pose === 'cleave') return 0.7
   return body.lift ?? (body.pose === 'spin' ? 5.38 : 1.87)
 }
@@ -93,7 +108,9 @@ export function groundContact(body: FallenActor) {
                   ? 0.5
                   : mode === 'behead' || mode === 'hinge'
                     ? 0.48
-                    : 0.44
+                    : mode === 'topple'
+                      ? 0.62
+                      : 0.44
   const jolt = launchSpeed(body)
   return Math.max(delayFor(mode) + duration, (jolt + Math.sqrt(jolt * jolt + 36 * Math.max(0, body.z))) / 18)
 }
@@ -106,6 +123,16 @@ export function enemyScale(kind: EnemyKind, radius: number) {
 }
 
 const TAU = Math.PI * 2
+// Limb lengths in model units. The thigh and the calf are equal, so one angle bends the knee.
+const LEG = 0.46
+const ARM = 0.4
+const HOOF = 0.36
+const NECK = 0.605
+const ANKLE = 0.085
+/** Height of the hip joint when a foe stands at ease. */
+const STAND = 0.93
+/** Extra girth of the two big kinds. */
+const BIG = { thigh: 1.24, shin: 1.25, foot: 1.17, arm: 1.28, fist: 1.46, reach: 1.12 }
 const SIDES = [-1, 1]
 const clamp = THREE.MathUtils.clamp
 const smooth = THREE.MathUtils.smoothstep
@@ -180,6 +207,15 @@ class Carving {
     }
   }
 
+  resize(width: number, height = width, depth = width) {
+    for (let i = 0; i < this.points.length; i += 3) {
+      this.points[i] *= width
+      this.points[i + 1] *= height
+      this.points[i + 2] *= depth
+    }
+    return this
+  }
+
   geometry() {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.points, 3))
@@ -221,7 +257,7 @@ function ramHead() {
     mesh.shard([0, 0.025, 0.49], [s * 0.34, 0.29, 0.08], 0.069, brass)
   }
   mesh.shard([0, -0.01, 0.46], [0, 0.43, -0.14], 0.093, light, 1.5, 0.6)
-  return mesh
+  return mesh.resize(0.86, 0.9, 0.98)
 }
 
 function ramShell() {
@@ -230,9 +266,9 @@ function ramShell() {
   mesh.loft(
     [
       [-0.26, 0, 0],
-      [-0.17, 0.365, 0.61],
-      [0.1, 0.46, 0.78],
-      [0.34, 0.43, 0.7, 0.04],
+      [-0.15, 0.245, 0.58, 0.04],
+      [0.08, 0.36, 0.77],
+      [0.33, 0.35, 0.7, 0.05],
       [0.46, 0, 0, 0.12],
     ],
     [ink, dark, mid, shale],
@@ -242,8 +278,8 @@ function ramShell() {
     const z = i * 0.33 - 0.34
     const y = 0.38 + i * 0.05
     for (const s of SIDES) {
-      mesh.shard([0, y, z], [s * 0.57, 0.12, z - 0.21], 0.196, i === 1 ? shale : mid, 0, 0.56)
-      mesh.shard([0, y + 0.07, z], [s * 0.54, 0.31, z - 0.19], 0.054, edge, 0.59)
+      mesh.shard([0, y, z], [s * 0.47, 0.1, z - 0.22], 0.185, i === 1 ? shale : mid, 0, 0.56)
+      mesh.shard([0, y + 0.07, z], [s * 0.45, 0.28, z - 0.2], 0.05, edge, 0.59)
     }
     mesh.shard([0, y - 0.08, z], [0, y + 0.19, z - 0.23], 0.095, brass)
   }
@@ -254,13 +290,14 @@ function hoof() {
   const mesh = new Carving()
   mesh.loft(
     [
-      [-0.39, 0.13, 0.15, 0.035],
-      [-0.29, 0.141, 0.16, 0.03],
-      [-0.23, 0.089, 0.093],
-      [-0.06, 0.123, 0.144],
-      [0.048, 0, 0],
+      [-0.41, 0.108, 0.13, 0.04],
+      [-0.32, 0.112, 0.128, 0.03],
+      [-0.26, 0.062, 0.07],
+      [-0.12, 0.08, 0.1, -0.01],
+      [0, 0.095, 0.118],
+      [0.055, 0, 0],
     ],
-    [ink, brass, shale, palette.ram.mid],
+    [ink, brass, shale, shale, palette.ram.mid],
   )
   return mesh
 }
@@ -369,7 +406,7 @@ function mask(kind: EnemyKind) {
   }
   if (high) mesh.shard([0, 0.023, 0.32], [0, 0.302, 0.328], 0.088, light, 3, 0.49)
   mesh.shard([0, 0.25, 0.24], [0, high ? 0.57 : 0.435, -0.07], 0.06, light, 1.8, 0.44)
-  return mesh
+  return heavy ? mesh.resize(0.88, 0.9, 0.9) : mesh.resize(0.8, 0.88, 0.86)
 }
 
 function carapace(kind: EnemyKind) {
@@ -378,14 +415,15 @@ function carapace(kind: EnemyKind) {
   const mesh = new Carving()
   const { dark, mid, edge, light } = palette[kind]
   const heavy = kind === 'brute' || kind === 'boss'
-  const width = heavy ? 0.57 : 0.38
+  const width = heavy ? 0.53 : 0.355
+  // Hollow belly, deep ribs: the waist is what lets the hips and the shoulders turn against each other.
   mesh.loft(
     [
-      [-0.17, 0, 0],
-      [-0.08, 0.28, 0.21],
-      [0.09, 0.235, 0.19],
-      [0.39, width, 0.295],
-      [0.56, width * 0.92, 0.25],
+      [-0.05, 0, 0],
+      [0.02, heavy ? 0.2 : 0.142, heavy ? 0.17 : 0.128],
+      [0.15, heavy ? 0.235 : 0.168, heavy ? 0.19 : 0.146, 0.008],
+      [0.37, width, 0.272, 0.012],
+      [0.56, width * 0.9, 0.236],
       [0.69, 0, 0],
     ],
     [ink, dark, shale, mid, dark],
@@ -393,17 +431,9 @@ function carapace(kind: EnemyKind) {
   )
   mesh.loft(
     [
-      [-0.02, 0.288, 0.228],
-      [0.053, 0.272, 0.224],
-    ],
-    brass,
-    8,
-  )
-  mesh.loft(
-    [
-      [0.38, width * 0.8, 0.29],
-      [0.54, width * 1.13, 0.337, -0.034],
-      [0.65, 0.242, 0.26],
+      [0.38, width * 0.8, 0.274],
+      [0.54, width * 1.1, 0.314, -0.034],
+      [0.65, 0.226, 0.24],
     ],
     [dark, mid],
     8,
@@ -430,6 +460,29 @@ function carapace(kind: EnemyKind) {
   }
   mesh.shard([0, 0.13, 0.255], [0, 0.53, 0.326], 0.088, light, 2.4, 0.61)
   mesh.shard([0, 0.105, -0.203], [0, 0.59, -0.366], 0.071, light, 1.2, 0.71)
+  return mesh
+}
+
+/** The hips. One shape serves every upright kind; the big ones wear it wider. */
+function pelvis() {
+  const mesh = new Carving()
+  mesh.loft(
+    [
+      [-0.15, 0, 0],
+      [-0.09, 0.158, 0.122],
+      [0.02, 0.202, 0.158],
+      [0.075, 0.168, 0.142],
+      [0.11, 0, 0],
+    ],
+    [ink, ink, brass, shale],
+    8,
+  )
+  // Tassets hang over the hip joints and hide the seam to the thighs.
+  for (const s of SIDES) {
+    mesh.shard([s * 0.13, 0.05, 0.1], [s * 0.21, -0.27, 0.115], 0.075, shale, 0, 0.42)
+    mesh.shard([s * 0.17, 0.04, -0.06], [s * 0.25, -0.22, -0.1], 0.07, ink, 0, 0.42)
+  }
+  mesh.shard([0, 0.06, 0.15], [0, -0.26, 0.135], 0.062, brass, 0, 0.36)
   return mesh
 }
 
@@ -556,69 +609,80 @@ function limbs() {
   const thigh = new Carving()
   thigh.loft(
     [
-      [-0.48, 0, 0],
-      [-0.37, 0.099, 0.126],
-      [-0.085, 0.148, 0.166],
-      [0.049, 0, 0],
+      [-0.51, 0, 0],
+      [-0.41, 0.071, 0.087],
+      [-0.27, 0.088, 0.112, -0.006],
+      [-0.08, 0.122, 0.142],
+      [0.045, 0, 0],
     ],
-    ink,
+    [ink, ink, shale, ink],
   )
   const shin = new Carving()
+  // The calf sits high and to the back, over a thin ankle.
   shin.loft(
     [
-      [-0.446, 0.08, 0.101],
-      [-0.185, 0.112, 0.12],
-      [0.013, 0.117, 0.139],
-      [0.09, 0, 0],
+      [-0.475, 0.055, 0.066],
+      [-0.34, 0.056, 0.067, -0.004],
+      [-0.15, 0.086, 0.106, -0.02],
+      [0, 0.083, 0.102],
+      [0.075, 0, 0],
     ],
-    [ink, shale, brass],
+    [ink, ink, shale, brass],
   )
-  shin.shard([0, -0.28, 0.089], [0, 0.052, 0.11], 0.069, 0x917573, 0, 0.69)
+  shin.shard([0, -0.34, 0.07], [0, 0.08, 0.098], 0.058, 0x917573, 0, 0.72)
+  shin.shard([0, -0.02, 0.07], [0, 0.13, 0.13], 0.05, brass, 0, 0.4)
   const foot = new Carving()
   foot.loft(
     [
-      [-0.083, 0.103, 0.205, 0.07],
-      [0, 0.115, 0.239, 0.084],
-      [0.12, 0, 0],
+      [-0.083, 0.076, 0.165, 0.055],
+      [-0.03, 0.082, 0.175, 0.055],
+      [0.09, 0, 0, -0.03],
     ],
     [ink, shale],
   )
+  for (const i of [-1, 0, 1]) foot.shard([i * 0.05, -0.045, 0.16], [i * 0.078, -0.078, 0.33], 0.034, 0x917573, 0, 0.35)
   const arm = new Carving()
   arm.loft(
     [
-      [-0.426, 0, 0],
-      [-0.338, 0.088, 0.091],
-      [-0.105, 0.139, 0.15],
-      [0, 0.188, 0.183],
-      [0.13, 0.128, 0.136],
-      [0.185, 0, 0],
+      [-0.44, 0, 0],
+      [-0.365, 0.058, 0.062],
+      [-0.2, 0.084, 0.094],
+      [-0.07, 0.096, 0.106],
+      [0.01, 0.146, 0.148],
+      [0.1, 0.112, 0.118],
+      [0.155, 0, 0],
     ],
-    [ink, ink, brass, shale, 0x927276],
+    [ink, ink, ink, brass, shale, 0x927276],
   )
   const claws = [false, true].map((heavy) => {
     const mesh = new Carving()
     mesh.loft(
       [
-        [-0.49, 0, 0],
-        [-0.4, 0.116, 0.155],
-        [-0.32, 0.098, 0.113],
-        [-0.116, 0.155, 0.159],
-        [-0.066, 0.148, 0.156],
-        [0.062, 0, 0],
+        [-0.52, 0, 0],
+        [-0.44, 0.076, 0.108],
+        [-0.37, 0.058, 0.07],
+        [-0.16, 0.098, 0.108],
+        [-0.09, 0.094, 0.104],
+        [0.05, 0, 0],
       ],
       [shale, ink, heavy ? 0x9a4933 : 0x7a5255, brass, ink],
     )
+    // Long hooked talons: a straight knuckle and a curved tip.
     for (const i of [-1, 0, 1]) {
-      const x = i * 0.081
+      const x = i * 0.056
+      const knuckle: Point = [x * 1.45, i ? -0.585 : -0.61, 0.07]
+      mesh.shard([x, -0.4, 0.015], knuckle, 0.036, shale, 0, 0.5)
       mesh.shard(
-        [x, -0.34, 0.02],
-        [x * 1.39, i ? -0.593 : -0.677, 0.129],
-        0.045,
+        knuckle,
+        [x * 1.75, i ? -0.72 : -0.775, 0.018],
+        0.03,
         heavy ? palette.brute.light : ivory,
         heavy ? 0.5 : 0,
+        0.2,
       )
     }
-    if (heavy) mesh.shard([0, -0.36, -0.09], [0, 0.08, -0.25], 0.09, palette.brute.edge, 0.6)
+    mesh.shard([0.05, -0.39, 0.05], [0.115, -0.52, 0.12], 0.028, heavy ? palette.brute.light : ivory, heavy ? 0.5 : 0)
+    if (heavy) mesh.shard([0, -0.36, -0.07], [0, 0.08, -0.22], 0.078, palette.brute.edge, 0.6)
     return mesh
   })
   return { thigh, shin, foot, arm, claw: claws[0], fist: claws[1] }
@@ -661,6 +725,7 @@ function figures(batch: (name: string, carving: Carving, count?: number) => THRE
     blades: SIDES.map((s) => batch('shrike-' + s, scytheWing(s))),
     wings: SIDES.map((s) => batch('wing-' + (s === -1 ? 'left' : 'right'), wing(s))),
     cuts: ENEMY_KINDS.map((kind) => batch(kind + '-cut', cutFace(kind), 2)),
+    pelvis: batch('pelvis', pelvis()),
     thigh: batch('thigh', thigh, 4),
     shin: batch('shin', shin, 2),
     foot: batch('foot', foot, 2),
@@ -674,7 +739,7 @@ class Pose {
   tear = 0
   woundZone?: HitZone
   shrike = false
-  hip = 0.785
+  hip = STAND
   pitch = 0
   twist = 0
   roll = 0
@@ -695,6 +760,41 @@ class Pose {
   side = 1
   /** The wing side a flyer has lost, or 0. */
   crippled = 0
+  /** 0 walks, 1 runs with both feet off the ground between steps. */
+  run = 0
+  length = 1
+  lift = 1
+  /** Hips: turn, tilt and the shift onto the standing leg. */
+  sway = 0
+  tip = 0
+  shift = 0
+  gaze = 0
+  /** Each arm: swing, spread, elbow and the roll of the forearm. */
+  swingL = 0
+  swingR = 0
+  openL = 0.2
+  openR = 0.2
+  elbowL = -0.6
+  elbowR = -0.6
+  /** Overlap: what the loose ends still have to catch up with. */
+  dragX = 0
+  dragZ = 0
+}
+
+/** An underdamped joint. Blows and changes of speed push it; it swings past and settles. */
+class Spring {
+  at = 0
+  speed = 0
+  step(dt: number, aim = 0, stiff = 190, damp = 11) {
+    for (let left = dt; left > 0; left -= 1 / 120) {
+      const h = Math.min(left, 1 / 120)
+      this.speed += ((aim - this.at) * stiff - this.speed * damp) * h
+      this.at = clamp(this.at + this.speed * h, -1.1, 1.1)
+    }
+  }
+  reset() {
+    this.at = this.speed = 0
+  }
 }
 
 class Motion {
@@ -718,6 +818,17 @@ class Motion {
   advance = 1
   lateral = 0
   zone: HitZone = 'core'
+  manner: Manner = MANNERS.grunt[0]
+  blow: Blow = BLOWS.grunt[0]
+  blows = 0
+  pace = 0
+  /** Spine, shoulders and hips each carry their own momentum. */
+  nod = new Spring()
+  bank = new Spring()
+  coil = new Spring()
+  /** The arms, the head and the cloth trail behind the spine. */
+  dragX = new Spring()
+  dragZ = new Spring()
   pose = new Pose()
   chest = new THREE.Matrix4()
   head = new THREE.Matrix4()
@@ -776,6 +887,8 @@ export class Foes {
   )
   private readonly glow = new THREE.Color()
   private voltage = 0
+  /** How far a dead body's limbs have gone slack, from 0 to 1. */
+  private limp = 0
   private readonly material = material()
   private readonly motion: Motion[]
   private readonly captured = new WeakMap<FallenActor, Pose>()
@@ -837,8 +950,8 @@ export class Foes {
     const side = point.x < 0 ? 0 : 1
     const sign = SIDES[side]
     const heavy = enemy.kind === 'boss' || enemy.kind === 'brute'
-    if (point.y > 1.4) {
-      point.y -= 1.41
+    if (point.y > 1.45) {
+      point.y -= STAND + NECK
       point.z += 0.028 * Math.sign(point.z)
       return point.applyMatrix4(m.head)
     }
@@ -847,18 +960,18 @@ export class Foes {
       return point.applyMatrix4(m.chest)
     }
     if (point.y < 0.65 && enemy.kind !== 'wing') {
-      point.set(sign * 0.04, point.y - 0.41, Math.sign(point.z) * 0.134)
+      point.set(sign * 0.04, point.y - 0.5, Math.sign(point.z) * 0.1)
       return point.applyMatrix4(m.shins[side])
     }
     if (Math.abs(point.x) > 0.33) {
-      point.set(sign * 0.086, point.y - 1.265, Math.sign(point.z) * 0.1)
+      point.set(sign * 0.086, point.y - 1.33, Math.sign(point.z) * 0.08)
       return point.applyMatrix4(m.arms[side])
     }
     if (enemy.kind === 'ram') {
       point.set(point.x * 1.24, 0.31, point.z * 1.92)
       return point.applyMatrix4(m.chest)
     }
-    point.y -= 0.785
+    point.y -= STAND
     if (heavy) point.x *= 1.37
     return point.applyMatrix4(m.chest)
   }
@@ -887,6 +1000,11 @@ export class Foes {
     const edge = (event.x - m.x) * m.dy - (event.y - m.y) * m.dx
     m.torque = event.eccentricity ?? clamp(edge * 2.4, -1, 1)
     if (m.cut && !m.torque) m.torque = (event.source === 'launch' ? -1 : 1) * (event.zone === 'arm' ? -1 : 1)
+    const heading = m.angle
+    const push = profile.force * (event.enemyKind === 'brute' || event.enemyKind === 'boss' ? 0.5 : 1)
+    m.nod.speed += (m.dx * Math.sin(heading) + m.dy * Math.cos(heading)) * push * (event.zone === 'leg' ? -2.4 : 4.2)
+    m.bank.speed -= (m.dx * Math.cos(heading) - m.dy * Math.sin(heading)) * push * 4
+    m.coil.speed += m.torque * push * 7.5
     m.force = clamp((0.79 + event.power * 0.01) * profile.force * (event.primed ? 1.19 : 1) + carry, 0.48, 1.77)
   }
 
@@ -928,14 +1046,21 @@ export class Foes {
       if (m.hitGeneration !== enemy.generation) m.impact = 1
       m.release = 1
       m.warning = 0
+      m.pace = 0
+      for (const joint of [m.nod, m.bank, m.coil, m.dragX, m.dragZ]) joint.reset()
+      m.blows = enemy.id * 7 + enemy.generation * 3
+      const manners = MANNERS[kind]
+      m.manner = manners[(enemy.id + enemy.generation * 5) % manners.length]
+      m.blow = BLOWS[kind][0]
       Object.assign(p, rest)
       p.phase = seed % 1
       p.side = (enemy.id + enemy.generation) % 2 ? 1 : -1
     }
     // Measure strides at simulation frequency. A second render of one tick on a
     // 120 Hz display must not be interpreted as the creature standing still.
-    const delta = heading - m.angle
-    m.angle += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * (heavy ? 12 : 19)))
+    const delta = Math.atan2(Math.sin(heading - m.angle), Math.cos(heading - m.angle))
+    const turned = delta * (1 - Math.exp(-dt * (heavy ? 9 : 15)))
+    m.angle += turned
     if (!ram || (!enemy.chargeTime && !enemy.telegraph)) heading = m.angle
     const sample = elapsed - m.elapsed
     if (dt > 0 && sample > 0) {
@@ -950,10 +1075,18 @@ export class Foes {
         m.lateral = mix(m.lateral, (dx * Math.cos(heading) - dy * Math.sin(heading)) / length, rate)
       }
       const moving = !hovering && !enemy.telegraph && enemy.z < 0.06
-      // A planted foot covers 0.69 model units during half a cycle.
-      if (moving) p.phase = (p.phase + Math.min(sample * (ram ? 5 : 3), distance / 1.38)) % 1
-      const weight = moving ? Math.min(1, distance / (sample * 0.79)) : 0
-      p.stride = mix(p.stride, weight, 1 - Math.exp(-sample * 19))
+      const speed = moving ? distance / sample : 0
+      m.pace = mix(m.pace, speed, 1 - Math.exp(-sample * 9))
+      p.run = ram ? (enemy.chargeTime ? 1 : 0) : heavy ? 0 : smooth(m.pace, 1.7, 3)
+      p.length = m.manner.stride * (1 + 0.12 * p.run)
+      // A planted foot covers exactly the ground the body does while it bears weight.
+      const cycle = ram ? 1.38 + 0.9 * p.run : (0.74 * p.length) / stance(p.run)
+      if (moving) p.phase = (p.phase + Math.min(sample * (ram ? 5 : 3.4), distance / cycle)) % 1
+      const weight = Math.min(1, speed / 0.79)
+      const before = p.stride
+      p.stride = mix(p.stride, weight, 1 - Math.exp(-sample * 12))
+      // Setting off throws the shoulders back, stopping throws them forward.
+      m.nod.speed -= (p.stride - before) * 2.6
       m.x = enemy.x
       m.y = enemy.y
     }
@@ -962,6 +1095,10 @@ export class Foes {
 
     // Follow the actual warning edge, including the longer tutorial windup.
     if (enemy.telegraph > 0) {
+      if (!m.warning) {
+        const blows = BLOWS[kind]
+        m.blow = blows[m.blows++ % blows.length]
+      }
       m.warning = Math.max(enemy.telegraph, m.warning)
       p.strike = 1 - smooth(enemy.telegraph, 0, 0.062)
       p.windup = (0.2 + 0.8 * smooth(1 - enemy.telegraph / m.warning, 0, 0.72)) * (1 - p.strike)
@@ -969,12 +1106,28 @@ export class Foes {
       if (m.warning > 0) {
         m.warning = 0
         m.release = 0.062
+        // Follow-through: the blow carries the shoulders past the target.
+        m.coil.speed += p.side * m.blow.strike.twist * (heavy ? 5 : 8)
+        m.nod.speed += heavy ? 3.4 : 2.6
       }
       p.windup = 0
-      p.strike = 1 - smooth(m.release, 0.109, heavy ? 0.42 : 0.31)
+      p.strike = 1 - smooth(m.release, 0.13, heavy ? 0.58 : 0.44)
     }
     const walk = Math.cos(p.phase * TAU) * p.stride
-    const step = Math.sin(p.phase * TAU) * p.stride
+    const heave = Math.sin(p.phase * TAU) * p.stride
+    // Counted from the middle of the left foot's time on the ground.
+    const beat = (p.phase - stance(p.run) / 2) * TAU
+    const load = Math.cos(beat) * p.stride
+    if (dt > 0) {
+      const rate = clamp(turned / dt, -5, 5)
+      m.nod.step(dt)
+      m.bank.step(dt, hovering ? -rate * 0.1 : -rate * 0.055)
+      m.coil.step(dt, rate * 0.03)
+      m.dragX.step(dt, m.nod.at + m.nod.speed * 0.045, 120, 8)
+      m.dragZ.step(dt, m.bank.at + m.bank.speed * 0.045, 120, 8)
+    }
+    const manner = m.manner
+    const { wind, strike } = m.blow
     const breath = Math.sin(elapsed * (heavy ? 2.7 : 4.2) + seed)
     const zapped = enemy.statusTime > 0 && enemy.statusElement === 'electric'
     const twitch = zapped ? smooth(enemy.statusTime, 1.77, 2.2) : 0
@@ -1008,30 +1161,57 @@ export class Foes {
       p.flap = falling ? Math.sin(elapsed * 31 + seed) * 1.25 : -0.55 + Math.sin(elapsed * 7 + seed) * 0.2
       if (falling) heading += elapsed * 13 * crippled
     }
-    p.trailing = 0.23 + p.stride * 0.32 + breath * 0.098 + step * 0.085 + air * 0.26
+    p.trailing =
+      0.2 +
+      p.stride * 0.3 +
+      p.run * 0.2 +
+      breath * 0.08 +
+      Math.cos(beat * 2) * p.stride * 0.07 +
+      air * 0.26 -
+      m.dragX.at * 0.6
     p.turn = elapsed * 0.57 + seed
+    // Highest over the standing leg in a walk, lowest over it in a run.
+    const bob = Math.cos(beat * 2) * p.stride * mix(0.024, -0.05, p.run)
+    p.lift = manner.lift
+    p.shift = -load * 0.05 * manner.sway * (1 - 0.5 * p.run)
+    p.sway = walk * 0.2 + m.coil.at * 0.3
+    p.tip = -load * 0.075 * manner.sway
     p.hip =
-      (hovering ? 0.38 : 0.762) +
-      breath * 0.014 +
-      Math.abs(step) * 0.059 -
-      p.windup * 0.095 -
-      p.strike * 0.072 -
-      p.buckle * 0.19 -
-      snap * 0.04
+      (hovering ? 0.38 : STAND - manner.crouch - p.run * 0.03) +
+      breath * 0.009 +
+      bob +
+      p.windup * wind.hip +
+      p.strike * strike.hip -
+      p.buckle * 0.21 -
+      snap * 0.05
+    const focus = 1 - 0.75 * Math.max(p.windup, p.strike)
     p.pitch =
-      0.08 +
-      p.stride * 0.18 +
-      breath * 0.041 -
-      p.windup * 0.29 +
-      p.strike * (ranged ? 0.32 : 0.53) +
-      forward * snap * 0.52 -
-      air * 0.43
+      (manner.lean + p.stride * manner.rush) * focus +
+      breath * 0.03 +
+      p.windup * wind.pitch +
+      p.strike * strike.pitch +
+      forward * snap * 0.42 -
+      air * 0.43 +
+      m.nod.at * 0.8 -
+      bob * 0.9
     p.twist =
-      walk * 0.23 +
-      lead * (ranged ? 0.09 : 0.53) * (p.windup - p.strike) +
-      lead * recover * (m.zone === 'arm' ? 0.56 : 0.24)
-    p.roll = step * 0.113 + lead * p.windup * 0.12 - across * snap * 0.58 + twitch * 0.093 + p.buckle * lead * 0.24
-    p.nod = -0.35 - 0.74 * p.pitch + forward * snap * (m.zone === 'head' ? 0.63 : 0.21) + twitch * 0.19
+      -walk * (0.2 + 0.08 * p.run) * manner.sway +
+      lead * (p.windup * wind.twist + p.strike * strike.twist) +
+      lead * recover * (m.zone === 'arm' ? 0.56 : 0.24) +
+      m.coil.at * 0.8
+    p.roll =
+      load * 0.05 * manner.sway +
+      lead * p.windup * 0.1 -
+      across * snap * 0.5 +
+      twitch * 0.093 +
+      p.buckle * lead * 0.24 +
+      m.bank.at * 0.8
+    // The eyes stay on the prey while the body works underneath them.
+    p.gaze = -0.86 * p.twist + (1 - p.stride) * (1 - p.windup - p.strike) * Math.sin(elapsed * 0.9 + seed * 3) * 0.22
+    p.dragX = m.dragX.at
+    p.dragZ = m.dragZ.at
+    p.nod =
+      -0.24 - 0.76 * p.pitch - m.dragX.at * 0.45 + forward * snap * (m.zone === 'head' ? 0.63 : 0.21) + twitch * 0.19
     if (m.ballistic && recovery < 1) {
       // The hit shoulder turns first. The head trails the torso, then catches
       // up as the support leg bends. Glancing shots transfer the most torque.
@@ -1045,11 +1225,30 @@ export class Foes {
       // Brace on all four hooves, then tuck the horns for the whole rush.
       if (enemy.chargeTime) p.strike = 1
       const brace = p.windup + p.strike
-      p.hip = 0.67 + 0.052 * Math.abs(step) - 0.124 * brace - p.buckle * 0.095
-      p.pitch = 0.14 * brace + 0.049 * step + forward * snap * 0.22
+      const gallop = p.run * p.stride
+      p.hip =
+        0.725 +
+        0.03 * bob +
+        0.055 * gallop * Math.sin(p.phase * TAU) -
+        0.15 * brace * (1 - 0.6 * p.run) -
+        p.buckle * 0.095
+      // At a gallop the whole spine rocks from the hind legs to the front.
+      p.pitch =
+        0.14 * brace +
+        0.04 * heave +
+        gallop * 0.17 * Math.sin(p.phase * TAU + 1.1) +
+        forward * snap * 0.22 +
+        m.nod.at * 0.3
       p.roll *= 0.48
       p.twist = 0.067 * walk + p.side * recover * 0.15
-      p.nod = 0.18 * brace - 0.15 + 0.08 * breath + forward * snap * 0.36
+      p.nod =
+        0.22 * brace -
+        0.15 +
+        0.06 * breath +
+        0.07 * Math.cos(beat * 2) * p.stride +
+        forward * snap * 0.36 -
+        m.dragX.at * 0.4
+      p.gaze = -0.61 * p.twist
     } else if (kind === 'seer') {
       p.hip = 0.56 + p.windup * 0.17 - p.strike * 0.09
       p.pitch *= 0.63
@@ -1110,8 +1309,9 @@ export class Foes {
     p.nod += whip * 0.26
     // Wounded creatures drag their weight over the supporting leg.
     p.pitch += limp * (0.25 + 0.06 * breath)
-    p.roll += lead * limp * (0.13 + 0.06 * step)
+    p.roll += lead * limp * (0.13 + 0.06 * heave)
     p.nod -= limp * 0.16
+    this.arms(p, m, hovering, heavy, air, snap, breath)
     this.tint.setRGB(0.19 * p.windup, 0.026 * p.windup, 0)
     if (enemy.swarm) this.tint.setRGB(0.33, 0.072, -0.035)
     if (enemy.shrike) this.tint.setRGB(0.12 + 0.15 * p.windup, 0.046 + p.windup * 0.06, 0.005)
@@ -1129,10 +1329,11 @@ export class Foes {
       this.tint.g += (0.12 + glow.g * 0.68) * flash
       this.tint.b += (0.12 + glow.b * 0.68) * flash
     }
+    const lunge = ram ? 0 : size * (p.strike * m.blow.lunge - p.windup * 0.07) * (ranged ? 0.5 : 1)
     this.position.set(
-      enemy.x + m.dx * snap * 0.125,
+      enemy.x + m.dx * snap * 0.125 + Math.sin(heading) * lunge,
       enemy.z + size * (p.hip + twitch * 0.055),
-      enemy.y + m.dy * snap * 0.125,
+      enemy.y + m.dy * snap * 0.125 + Math.cos(heading) * lunge,
     )
     const tumble = crippled && enemy.z > 0.05 ? crippled * 0.62 : 0
     this.rotation.setFromEuler(this.euler.set(-air * 0.41, heading, air * lead * 0.24 + tumble, 'YXZ'))
@@ -1141,6 +1342,40 @@ export class Foes {
     if (this.voltage) this.tint.setRGB(-0.77 * this.voltage, 0.07, 0.2)
     this.pose(ENEMY_KINDS.indexOf(kind), p, null, m)
     this.voltage = 0
+  }
+
+  /** Blend carriage, gait and blow into two arms, then let them lag behind the shoulders. */
+  private arms(p: Pose, m: Motion, hovering: boolean, heavy: boolean, air: number, snap: number, breath: number) {
+    const { arm, swing } = m.manner
+    const { wind, strike } = m.blow
+    const free = Math.max(0, 1 - p.windup - p.strike)
+    // Taut at the top of a windup: the muscles tremble before they let go.
+    const taut = p.windup > 0.9 ? Math.sin(m.elapsed * 58) * 0.02 : 0
+    for (const side of SIDES) {
+      const lead = side === p.side
+      const w = lead ? wind.lead : wind.off
+      const s = lead ? strike.lead : strike.off
+      // The arm answers the opposite leg.
+      const gait = -side * Math.cos(p.phase * TAU) * p.stride * swing * (1 + 0.35 * p.run)
+      const flail = p.stagger * (lead ? 1.05 : 0.6)
+      let pitch = arm[0] * free + w[0] * p.windup + s[0] * p.strike + gait * free - flail + taut
+      let open = (arm[1] + breath * 0.025) * free + w[1] * p.windup + s[1] * p.strike + p.spread
+      let elbow = (arm[2] - Math.max(0, -gait) * 0.55 - p.run * 0.45) * free + w[2] * p.windup + s[2] * p.strike
+      // Hands hang from the shoulders, not from the spine: undo most of its lean.
+      pitch -= p.pitch * (hovering ? 0.5 : 0.82) + m.dragX.at * 0.75
+      open += side * m.dragZ.at * 0.8 + air * 0.2
+      elbow -= Math.abs(m.dragX.at) * 0.5 + snap * 0.4
+      if (heavy) open += 0.08
+      if (side < 0) {
+        p.swingL = pitch
+        p.openL = open
+        p.elbowL = elbow
+      } else {
+        p.swingR = pitch
+        p.openR = open
+        p.elbowR = elbow
+      }
+    }
   }
 
   settled(body: FallenActor, blood: boolean) {
@@ -1167,11 +1402,17 @@ export class Foes {
     const crush = variant === 'crush'
     const frozen = variant === 'freeze'
     const burning = variant === 'burn'
+    const lit = burning || variant === 'flail'
     const withering = variant === 'wither'
     const behead = variant === 'behead' && blood
     const hinge = variant === 'hinge' && blood
     const cleave = variant === 'cleave' && blood
-    const kneel = variant === 'kneel' || withering || behead || hinge
+    const riddle = variant === 'riddle'
+    const topple = variant === 'topple'
+    const corkscrew = variant === 'corkscrew'
+    const flip = variant === 'flip'
+    const flail = variant === 'flail'
+    const kneel = variant === 'kneel' || withering || behead || hinge || flail
     const split = variant === 'split' && blood
     const slam = variant === 'slam'
     const sweep = variant === 'sweep'
@@ -1180,7 +1421,8 @@ export class Foes {
     const land = groundContact(body)
     const fold = smooth(age, 0, 0.19)
     const t = clamp((age - delay) / (land - delay), 0, 1)
-    const drop = t * t * (1.55 - 0.55 * t)
+    // A stiff body falls like a felled post: hardly at first, then all at once.
+    const drop = topple ? t * t * t * (1.3 - 0.3 * t) : t * t * (1.55 - 0.55 * t)
     const recoil = smooth(age, 0, 0.072) * (1 - smooth(age, 0.072, land))
     const tremor = shock ? 1 - smooth(age, 0.09, 0.43) : 0
     const settle = Math.max(0, age - land)
@@ -1188,13 +1430,15 @@ export class Foes {
     const jolt = launchSpeed(body)
     const height = Math.max(0, body.z + age * (jolt - 9 * age))
     const size = body.size * Math.min(1, body.life * 2.6)
-    const rotation = (body.turn ?? side * (spin ? 5.64 : 0.34)) * (1 - (1 - Math.min(1, age / land)) ** 2)
+    const rotation =
+      (corkscrew ? side * 8.2 : (body.turn ?? side * (spin ? 5.64 : 0.34))) * (1 - (1 - Math.min(1, age / land)) ** 2)
     const direction = sweep
       ? body.heading + Math.PI
       : kneel || crush
         ? facing
-        : body.heading + (shock ? side * 1.18 : 0)
-    const tilt = drop * 1.54 - bounce * 1.55 + recoil * (spin ? 0.45 : 0.12)
+        : body.heading + (shock ? side * 1.18 : topple && (body.seed ?? 0) % 3 === 0 ? Math.PI : 0)
+    const tilt = drop * 1.54 - bounce * 1.55 + recoil * (spin ? 0.45 : 0.12) + (flip ? TAU * smooth(age, 0, land) : 0)
+    this.limp = frozen ? 0 : smooth(age, land - 0.03, land + 0.24)
 
     p.crippled = start.crippled
     p.shrike = start.shrike
@@ -1205,7 +1449,7 @@ export class Foes {
     p.reach = start.reach * (1 - fold)
     p.side = start.side
     p.phase = start.phase
-    p.hip = mix(start.hip, kneel ? 0.4 : crush ? 0.47 : 0.71, fold)
+    p.hip = mix(start.hip, kneel ? 0.43 : crush ? 0.5 : 0.82, fold)
     p.stride = start.stride * (1 - fold)
     p.windup = start.windup * (1 - fold)
     p.strike = start.strike * (1 - fold)
@@ -1219,6 +1463,27 @@ export class Foes {
     p.flap = mix(start.flap, -0.25 + 0.36 * Math.sin(age * 26) * recoil, fold)
     p.turn = start.turn + side * 0.83 * fold
     p.trailing = mix(start.trailing, 0.17 + 0.62 * recoil, fold)
+    // Cloth settles over a body that lies on its face.
+    p.trailing = mix(p.trailing, -0.24, drop)
+    p.run = start.run
+    p.length = start.length
+    p.lift = start.lift
+    p.sway = start.sway * (1 - fold) + side * recoil * 0.3
+    p.tip = start.tip * (1 - fold)
+    p.shift = start.shift * (1 - fold)
+    p.gaze = start.gaze * (1 - fold) - side * recoil * 0.5 + side * drop * 0.42
+    p.dragX = start.dragX * (1 - fold)
+    p.dragZ = start.dragZ * (1 - fold)
+    // The arms are thrown last, fly past the head on the way down and drop where they land.
+    const thrown = smooth(age, 0.02, 0.16) * (1 - smooth(age, land - 0.05, land + 0.16))
+    const loose = Math.sin(((body.seed ?? 0) % 17) * 1.9) * 0.4
+    const limp = kneel ? 0.1 : -1.1 - loose
+    p.swingL = mix(start.swingL, mix(limp, -1.5 - loose, thrown), fold)
+    p.swingR = mix(start.swingR, mix(kneel ? 0.16 : -0.5 + loose, -1.05 + loose, thrown), fold)
+    p.openL = mix(start.openL, 0.34 + loose * 0.3 + thrown * 0.6 + p.spread * 0.3, fold)
+    p.openR = mix(start.openR, 0.42 - loose * 0.3 + thrown * 0.5 + p.spread * 0.3, fold)
+    p.elbowL = mix(start.elbowL, -0.5 - loose * 0.6 - thrown * 0.5, fold)
+    p.elbowR = mix(start.elbowR, -0.72 + loose * 0.6 - thrown * 0.35, fold)
 
     if (variant === 'spiral') {
       p.flap = -0.6 + Math.sin(age * 23) * (1 - drop)
@@ -1266,6 +1531,67 @@ export class Foes {
       p.spread += 0.82 * (1 - drop)
       p.twist += Math.sin(age * 20) * (1 - drop) * 0.43
       p.nod -= 0.52 * (1 - drop)
+    } else if (riddle) {
+      // Every round turns another shoulder. The legs only just keep up.
+      const burst = age * 15
+      const kick = (1 - (burst % 1)) * (1 - smooth(age, delay, land))
+      const from = Math.sin(Math.floor(burst) * 2.7 + (body.seed ?? 0)) > 0 ? 1 : -1
+      p.twist += from * kick * 0.62
+      p.roll -= from * kick * 0.24
+      p.pitch -= kick * 0.34
+      p.nod += kick * 0.55
+      p.hip -= 0.16 * smooth(age, 0.05, delay) * (1 - drop)
+      p.buckle += 0.5 * smooth(age, 0.1, delay)
+      p.swingL -= from > 0 ? kick * 0.9 : 0.2
+      p.swingR -= from < 0 ? kick * 0.9 : 0.2
+      p.openL += kick * 0.45
+      p.openR += kick * 0.4
+    } else if (topple) {
+      p.spread = 0.06
+      p.buckle = 0.04
+      p.hip = mix(start.hip, 0.95, fold)
+      p.pitch = start.pitch * 0.4 * (1 - drop) - recoil * 0.2
+      p.swingL = mix(start.swingL, 0.1, fold)
+      p.swingR = mix(start.swingR, 0.04, fold)
+      p.openL = p.openR = 0.12
+      p.elbowL = p.elbowR = -0.24
+      p.nod += 0.3 * fold * (1 - drop)
+    } else if (corkscrew) {
+      // The hit shoulder drags the rest of the body round until the knees cross.
+      const wind = smooth(age, 0, 0.1) * (1 - drop)
+      p.twist += side * wind * 0.95
+      p.roll += side * wind * 0.3
+      p.openL += wind * 0.95
+      p.openR += wind * 0.95
+      p.swingL += wind * 0.8
+      p.swingR += wind * 0.8
+      p.buckle += 0.9 * smooth(age, 0.16, land)
+      p.hip -= 0.2 * smooth(age, 0.12, land) * (1 - drop)
+      p.stride = 0.5 * wind
+      p.phase = start.phase + age * 1.9
+    } else if (flip) {
+      const tuck = Math.sin(Math.PI * Math.min(1, age / land))
+      p.buckle += tuck * 1.3
+      p.pitch += tuck * 0.5
+      p.spread += tuck * 0.3
+      p.swingL -= tuck * 0.9
+      p.swingR -= tuck * 0.5
+    } else if (flail) {
+      // It beats at the flames, staggers a few steps and goes down on its face.
+      const panic = smooth(age, 0.03, 0.16) * (1 - smooth(age, delay - 0.12, delay + 0.1))
+      const beat = Math.sin(age * 27)
+      p.hip = mix(p.hip, 0.86, panic)
+      p.buckle = mix(p.buckle, 0.12, panic)
+      p.stride = 0.75 * panic
+      p.phase = start.phase + age * 2.4
+      p.twist += beat * 0.5 * panic
+      p.roll += Math.sin(age * 11) * 0.26 * panic
+      p.nod += (0.35 + beat * 0.3) * panic
+      p.swingL = mix(p.swingL, -2.3 + beat * 0.7, panic)
+      p.swingR = mix(p.swingR, -2.1 - beat * 0.8, panic)
+      p.openL = mix(p.openL, 0.5 - beat * 0.3, panic)
+      p.openR = mix(p.openR, 0.45 + beat * 0.35, panic)
+      p.elbowL = p.elbowR = mix(p.elbowL, -1.25, panic)
     } else if (withering) {
       p.pitch += 0.67 * fold * (1 - drop)
       p.nod += 0.53 * fold * (1 - drop)
@@ -1275,7 +1601,7 @@ export class Foes {
     const flash = 0.74 * (1 - smooth(age, 0.016, 0.125))
     this.tint.setScalar(flash - dim)
     if (frozen) this.tint.lerp(elements.ice, 0.86 * (1 - smooth(age, 0.35, 1.34)))
-    if (burning) this.tint.lerp(elements.fire, 0.62 * (1 - smooth(age, 0.21, 0.9)))
+    if (lit) this.tint.lerp(elements.fire, 0.62 * (1 - smooth(age, delay * 0.9, delay + 0.7)))
     if (withering) this.tint.lerp(elements.poison, 0.53 * (1 - smooth(age, 0.23, 0.98)))
     if (shock) this.tint.setRGB(-0.88, tremor * 0.05, tremor * 0.19)
     if (cleave) return this.cleaved(body, p, age, size, height, facing, land)
@@ -1287,7 +1613,8 @@ export class Foes {
     this.position.set(body.x, height + size * (mix(p.hip, 0.25, drop) + bounce), body.y)
     this.axis.set(Math.cos(direction), 0, -Math.sin(direction))
     this.incline.setFromAxisAngle(this.axis, tilt)
-    this.rotation.setFromEuler(this.euler.set(0, facing + rotation + tremor * 0.16, 0)).premultiply(this.incline)
+    const reel = flail ? Math.sin(age * 5.2) * 0.9 * side * (1 - drop) : 0
+    this.rotation.setFromEuler(this.euler.set(0, facing + rotation + reel + tremor * 0.16, 0)).premultiply(this.incline)
     this.base.compose(this.position, this.rotation, this.scale.setScalar(size))
     this.voltage = shock ? 1 - smooth(age, 0.1, 0.27) : 0
     const shoulder = behead && body.zone !== 'head'
@@ -1380,18 +1707,18 @@ export class Foes {
     } else if (part === 'arm') {
       this.shift.makeTranslation(0, 0.18, 0)
       this.detail.copy(matrix).multiply(this.shift)
-      this.draw(models.arm, this.detail, heavy ? 1.39 : 1)
-      this.joint(this.lower, this.detail, 0, -0.36, 0, -0.85, 0, -side * 0.19)
-      this.draw(heavy ? models.fist : models.claw, this.lower, heavy ? 1.74 : 1, heavy ? 1.17 : 1)
+      this.draw(models.arm, this.detail, heavy ? BIG.arm : 1)
+      this.joint(this.lower, this.detail, 0, -ARM, 0, -0.85, 0, -side * 0.19)
+      this.draw(heavy ? models.fist : models.claw, this.lower, heavy ? BIG.fist : 1, heavy ? BIG.reach : 1)
       this.wound(index, this.detail, 0, 0, 0, 0, 0, 0.09, 0.09)
     } else if (part === 'leg') {
       this.shift.makeTranslation(0, 0.4, 0)
       this.detail.copy(matrix).multiply(this.shift)
-      this.draw(models.thigh, this.detail, heavy ? 1.34 : 1)
-      this.joint(this.lower, this.detail, 0, -0.42, 0, 0.5)
-      this.draw(models.shin, this.lower, heavy ? 1.4 : 1)
-      this.joint(this.upper, this.lower, 0, -0.42, 0, -0.4, side * 0.16)
-      this.draw(models.foot, this.upper, heavy ? 1.31 : 1)
+      this.draw(models.thigh, this.detail, heavy ? BIG.thigh : 1)
+      this.joint(this.lower, this.detail, 0, -LEG, 0, 0.5)
+      this.draw(models.shin, this.lower, heavy ? BIG.shin : 1)
+      this.joint(this.upper, this.lower, 0, -LEG, 0, -0.4, side * 0.16)
+      this.draw(models.foot, this.upper, heavy ? BIG.foot : 1)
       this.wound(index, this.detail, 0, 0, 0, 0, 0, 0.1, 0.1)
     } else {
       this.shift.makeTranslation(-side * 0.6, 0, 0.4)
@@ -1471,11 +1798,16 @@ export class Foes {
   private support(joint: THREE.Matrix4, length: number, clearance: number) {
     const e = joint.elements
     const size = Math.hypot(e[4], e[5], e[6])
-    if (e[13] - length * e[5] >= clearance * size) return
+    const clear = e[13] - length * e[5] >= clearance * size
+    // Dead limbs also sink the rest of the way: nothing holds them up.
+    if (clear && this.limp < 0.01) return
     const target = clamp((clearance - e[13] / size) / length, -1, 1)
     this.axis.set(e[6], 0, -e[4]).normalize()
     if (this.axis.lengthSq() < 0.5) this.axis.set(1, 0, 0)
-    this.scaled.makeRotationAxis(this.axis, Math.asin(target) - Math.asin(clamp(-e[5] / size, -1, 1)))
+    this.scaled.makeRotationAxis(
+      this.axis,
+      (Math.asin(target) - Math.asin(clamp(-e[5] / size, -1, 1))) * (clear ? this.limp : 1),
+    )
     const x = e[12],
       y = e[13],
       z = e[14]
@@ -1521,30 +1853,36 @@ export class Foes {
     motion?.chest.copy(this.trunk)
     if (this.voltage) this.ribs(true, true)
     this.part(chests[index], this.trunk, half, 0.4)
-    this.joint(this.detail, this.trunk, 0, 0.154, 0.65, p.nod, -p.twist * 0.61, -p.roll)
+    this.joint(this.detail, this.trunk, 0, 0.154, 0.65, p.nod, p.gaze, -p.roll)
     motion?.head.copy(this.detail)
     if (this.voltage) this.bone(this.detail, 0, 0, 0.06, 0.15, 0.18, 0.29)
     this.part(heads[index], this.detail, half, 0.3)
     if (half) this.wound(index, this.trunk, 0, 0.12, 0.1, (half * Math.PI) / 2, 0, 0.24, 0.62)
-    // Opposite diagonals advance together. The front and rear knees fold
-    // in opposite directions and the planted half of each stride stays flat.
+    // A trot moves opposite diagonals together. At a gallop the hind pair
+    // drives first, then the front pair reaches, each a beat apart.
+    // Front and rear knees fold in opposite directions.
     for (let i = 0; i < 2; i++) {
       const side = SIDES[i]
       if (half && side !== half) continue
       for (const end of SIDES) {
-        const phase = (p.phase + (end === side ? 0.5 : 0)) % 1
-        const swing = Math.max(0, 2 * phase - 1)
-        const lift = Math.sin(swing * Math.PI) * p.stride
-        const reach = phase < 0.5 ? 1 - 4 * phase : 2 * smooth(swing, 0, 1) - 1
-        const step = p.stride * reach * 0.325 + end * p.windup * 0.099
-        const height = p.hip - 0.058 - lift * 0.168
-        const bend = end * Math.acos(clamp(Math.hypot(step, height) / 0.68, 0, 1))
-        const hip = Math.atan2(-step, height) + bend
-        this.joint(this.upper, this.base, side * 0.303, 0, end * 0.4, hip, 0, side * (0.08 + p.spread * 0.37))
-        if (!motion) this.support(this.upper, 0.34, 0.12)
-        this.draw(thigh, this.upper, 1.39, 0.83)
-        this.joint(this.lower, this.upper, 0, -0.34, 0, -2 * bend)
-        if (!motion) this.support(this.lower, 0.34, 0.105)
+        const trot = end === side ? 0.5 : 0
+        const bound = (end === 1 ? 0.52 : 0.06) + 0.1 * i
+        const foot = footfall(p.phase + mix(trot, bound, p.run), p.run * 0.9)
+        const reach = p.stride * foot.reach * (0.325 + 0.12 * p.run) + end * (p.windup * 0.1 + p.run * p.stride * 0.05)
+        // The spine tips over the shoulders and the haunches; the legs take up the difference.
+        const height = Math.max(
+          0.2,
+          p.hip - 0.05 - p.stride * foot.rise * (0.15 + 0.07 * p.run) - end * 0.4 * Math.sin(p.pitch) * 0.7,
+        )
+        const span = Math.hypot(reach, height)
+        const bend = end * Math.acos(clamp(span / (HOOF * 2), 0, 1))
+        const hip = Math.atan2(-reach, height) + bend
+        const drop = -end * 0.4 * Math.sin(p.pitch) * 0.7
+        this.joint(this.upper, this.base, side * 0.238, drop, end * 0.41, hip, 0, side * (0.05 + p.spread * 0.37))
+        if (!motion) this.support(this.upper, HOOF, 0.12)
+        this.draw(thigh, this.upper, 1.3, 0.8)
+        this.joint(this.lower, this.upper, 0, -HOOF, 0, -2 * bend)
+        if (!motion) this.support(this.lower, HOOF, 0.105)
         this.draw(hoof, this.lower)
         if (this.voltage) {
           this.bone(this.upper, 0, -0.17, 0, 0.05, 0.19, 0.05)
@@ -1560,30 +1898,45 @@ export class Foes {
     const heavy = kind === 'brute' || kind === 'boss'
     const winged = kind === 'wing'
     const seer = kind === 'seer'
-    const ranged = kind === 'shooter' || winged || seer || kind === 'boss'
     const models = this.models
-    this.joint(this.trunk, this.base, 0, 0, 0, p.pitch, p.twist, p.roll)
+    this.joint(this.trunk, this.base, p.shift, 0, 0, p.pitch, p.twist, p.roll)
     if (kind === 'ram') return this.poseRam(index, p, motion, half)
+    const hipWidth = heavy ? 0.192 : 0.118
+    if (missing !== 'upper' && !seer) {
+      // The hips follow the legs, a third of the lean and none of the shoulders' turn.
+      this.joint(this.detail, this.base, p.shift, 0, 0, p.pitch * 0.34, p.sway, p.tip)
+      this.part(models.pelvis, this.detail, half, heavy ? 0.26 : 0.2, heavy ? 1.36 : 1, heavy ? 1.12 : 1)
+    }
     if (missing !== 'lower') {
       motion?.chest.copy(this.trunk)
       if (this.voltage) this.ribs(heavy)
       this.part(models.chests[index], this.trunk, half, heavy ? 0.5 : 0.36)
       const cape = models.cloth[index]
       if (cape) {
-        this.joint(this.detail, this.trunk, 0, 0.53, -0.259, p.trailing, p.roll * 0.41, -p.roll)
-        this.part(cape, this.detail, half, 0.34, heavy ? 1.3 : 1, kind === 'shooter' ? 1.04 : 0.83)
+        this.joint(
+          this.detail,
+          this.trunk,
+          0,
+          0.53,
+          -0.235,
+          p.trailing,
+          p.roll * 0.41 - p.twist * 0.3,
+          -p.roll + p.dragZ * 0.6,
+        )
+        this.part(cape, this.detail, half, 0.34, heavy ? 1.2 : 0.92, kind === 'shooter' ? 1.04 : 0.86)
       }
       if (missing !== 'head' && missing !== 'neck' && missing !== 'shoulder') {
         const neck = p.woundZone === 'head' ? p.tear * p.side : 0
-        this.joint(this.detail, this.trunk, 0.083 * neck, 0.625, 0.106, p.nod, -p.twist * 0.55, -p.roll * 0.42 + neck)
+        const cocked = -p.roll * 0.62 - p.dragZ * 0.4 + neck
+        this.joint(this.detail, this.trunk, 0.083 * neck, NECK, 0.106, p.nod, p.gaze, cocked)
         if (neck) this.wound(index, this.trunk, 0, 0.606, 0.107, 0, 0.13, 0.14, 0.13)
         motion?.head.copy(this.detail)
-        if (this.voltage) this.bone(this.detail, 0, 0.055, 0.04, 0.158, 0.187, 0.16)
+        if (this.voltage) this.bone(this.detail, 0, 0.055, 0.04, 0.148, 0.167, 0.15)
         this.part(models.heads[index], this.detail, half, 0.17)
         if (half) this.wound(index, this.detail, 0, 0.16, 0, (half * Math.PI) / 2, 0, 0.15, 0.13)
       }
       // The face the blade left down the middle of each half.
-      if (half) this.wound(index, this.trunk, 0, 0.32, 0.02, (half * Math.PI) / 2, 0, 0.33, heavy ? 0.3 : 0.24)
+      if (half) this.wound(index, this.trunk, 0, 0.32, 0.02, (half * Math.PI) / 2, 0, 0.33, heavy ? 0.28 : 0.2)
       if (half === -1) {
         // The halo and the seer's orbit stay with one half.
       } else if (kind === 'boss') {
@@ -1596,88 +1949,91 @@ export class Foes {
       }
     }
 
+    const flying = winged && !p.crippled
     for (let i = 0; i < 2; i++) {
       const side = SIDES[i]
       const lead = side === p.side
       const leg = lead && p.woundZone === 'leg' ? p.tear : 0
       const arm = lead && p.woundZone === 'arm' ? p.tear : 0
       if (winged && side !== p.crippled && (!half || side === half) && missing !== 'lower') {
-        this.joint(this.detail, this.trunk, side * 0.25, 0.46, -0.102, p.flap * 0.29, side * 0.11, side * p.flap)
+        this.joint(this.detail, this.trunk, side * 0.18, 0.46, -0.102, p.flap * 0.29, side * 0.11, side * p.flap)
         this.draw(p.shrike ? models.blades[i] : models.wings[i], this.detail)
       }
       if (half && side !== half) continue
-      if ((!winged || p.crippled) && !seer && missing !== 'upper' && !(missing === 'leg' && lead)) {
-        const half = (p.phase + 0.5 * i) % 1
-        const swing = Math.max(0, (half - 0.5) * 2)
-        const lift = Math.sin(swing * Math.PI)
-        const reach = half < 0.5 ? 1 - 4 * half : 2 * smooth(swing, 0, 1) - 1
-        const step = reach * p.stride * p.advance * 0.345 + (lead ? 1 : -1) * (0.061 + p.strike * 0.19)
-        const ankle = p.hip - 0.085 - p.stride * lift * 0.179
-        // Equal-length thigh and calf. Solve both angles for the planted ankle.
-        const bend = Math.acos(clamp(Math.hypot(ankle, step) / 0.84, 0.02, 1))
-        const hip = Math.atan2(-step, ankle) - bend
-        this.joint(
-          this.upper,
-          this.base,
-          side * (heavy ? 0.248 : 0.172),
-          0,
-          0,
-          hip + p.buckle * (lead ? 0.24 : -0.16),
-          0,
-          side * (0.061 + p.spread * (lead ? 0.55 : 0.22)) + p.lateral * p.stride * reach * 0.31,
-        )
-        if (!motion) this.support(this.upper, 0.42, 0.106)
-        this.draw(models.thigh, this.upper, heavy ? 1.34 : 1)
-        this.joint(this.lower, this.upper, 0, -0.42 - 0.07 * leg, 0, bend * 2, 0, side * leg * 1.35)
-        if (leg) this.wound(index, this.upper, 0, -0.42, 0, 0, 0, 0.118, 0.12)
-        if (!motion) this.support(this.lower, 0.42, 0.107)
+      if (!seer && missing !== 'upper' && !(missing === 'leg' && lead)) {
+        const splay = side * (0.05 + p.spread * (lead ? 0.55 : 0.22))
+        let hip = 0,
+          bend = 0,
+          roll = 0
+        // Where the pelvis has carried this hip joint.
+        const x = p.shift + side * hipWidth,
+          y = side * hipWidth * Math.sin(p.tip),
+          z = -side * hipWidth * Math.sin(p.sway)
+        if (flying && motion) {
+          // Trailing legs hang from the hips and kick against each wingbeat.
+          hip = 0.62 + p.pitch * 0.35 + side * p.side * 0.16 - p.flap * 0.12 - p.strike * 1.5 + p.dragX * 0.9
+          bend = 0.36 + p.windup * 0.4 + side * p.side * 0.1 - p.flap * 0.08
+          roll = 0.95 - p.strike * 0.7
+        } else {
+          const foot = footfall(p.phase + 0.5 * i, p.run)
+          const reach =
+            foot.reach * p.stride * p.advance * 0.37 * p.length + (lead ? 1 : -1) * (0.055 + p.strike * 0.2) - z
+          const ankle = p.hip + y - ANKLE - p.stride * foot.rise * (0.15 + 0.1 * p.run) * p.lift
+          // Equal-length thigh and calf. Solve both angles for the planted ankle.
+          const fold = Math.acos(clamp(Math.hypot(ankle, reach) / (LEG * 2), 0.02, 1))
+          hip = Math.atan2(-reach, ankle) - fold + p.buckle * (lead ? 0.24 : -0.16)
+          bend = fold
+          roll = -hip - 2 * bend + foot.roll * p.stride
+          // Feet land under the body, not under the hips.
+        }
+        const cross = p.lateral * p.stride * step.reach * 0.31 - side * 0.045 * p.stride - (p.shift / STAND) * 0.8
+        this.joint(this.upper, this.base, x, y, z, hip, 0, splay + cross)
+        if (!motion) this.support(this.upper, LEG, 0.106)
+        this.draw(models.thigh, this.upper, heavy ? BIG.thigh : 1)
+        this.joint(this.lower, this.upper, 0, -LEG - 0.07 * leg, 0, bend * 2, 0, side * leg * 1.35)
+        if (leg) this.wound(index, this.upper, 0, -LEG, 0, 0, 0, 0.1, 0.1)
+        if (!motion) this.support(this.lower, LEG, 0.107)
         motion?.shins[i].copy(this.lower)
         if (this.voltage) {
-          this.bone(this.upper, 0, -0.21, 0, 0.06, 0.23, 0.06)
-          this.bone(this.lower, 0, -0.21, 0, 0.048, 0.23, 0.048)
+          this.bone(this.upper, 0, -0.21, 0, 0.05, 0.23, 0.05)
+          this.bone(this.lower, 0, -0.21, 0, 0.042, 0.23, 0.042)
         }
-        this.draw(models.shin, this.lower, heavy ? 1.4 : 1)
-        this.joint(this.detail, this.lower, 0, -0.42, 0, -hip - 2 * bend + lift * p.stride * 0.39, side * 0.16)
-        this.draw(models.foot, this.detail, heavy ? 1.31 : 1)
+        this.draw(models.shin, this.lower, heavy ? BIG.shin : 1)
+        this.joint(this.detail, this.lower, 0, -LEG, 0, roll, side * 0.16)
+        this.draw(models.foot, this.detail, heavy ? BIG.foot : 1)
       }
       if (missing === 'lower' || ((missing === 'arm' || missing === 'shoulder') && lead)) continue
 
-      const gait = side * Math.cos(p.phase * TAU) * p.stride
-      const drawBack = ranged ? -0.87 : kind === 'brute' ? -2.05 : lead ? 1.29 : -0.54
-      const thrust = ranged ? -1.26 : lead || heavy ? -1.94 : 0.51
-      const swing = 0.11 + 0.66 * gait + p.windup * drawBack + p.strike * thrust - p.stagger * (lead ? 0.96 : 0.49)
-      const open = (seer ? 0.61 : heavy ? 0.33 : 0.215) + p.spread + p.windup * (ranged ? 0.79 : 0.39)
       this.joint(
         this.upper,
         this.trunk,
-        side * (heavy ? 0.555 : 0.391),
-        0.493,
+        side * (heavy ? 0.515 : seer ? 0.42 : 0.36),
+        0.49,
         0,
-        swing,
-        -side * p.strike * 0.24,
-        side * open + p.reach,
+        side < 0 ? p.swingL : p.swingR,
+        -side * p.strike * 0.2,
+        side * (side < 0 ? p.openL : p.openR) + p.reach,
       )
-      if (!motion) this.support(this.upper, 0.36, 0.123)
+      if (!motion) this.support(this.upper, ARM, 0.123)
       motion?.arms[i].copy(this.upper)
-      this.draw(models.arm, this.upper, heavy ? 1.39 : 1)
-      const bend = mix(winged ? -1.14 : -0.77 - 0.23 * gait, -0.12, p.strike)
+      this.draw(models.arm, this.upper, heavy ? BIG.arm : 1)
       this.joint(
         this.lower,
         this.upper,
         0,
-        -0.36 - 0.09 * arm,
+        -ARM - 0.09 * arm,
         0,
-        bend - p.windup * 0.42,
+        side < 0 ? p.elbowL : p.elbowR,
         0,
-        side * (arm * 1.61 - 0.19),
+        side * (arm * 1.61 - 0.14),
       )
-      if (arm) this.wound(index, this.upper, 0, -0.36, 0, 0, 0, 0.117, 0.11)
-      if (!motion) this.support(this.lower, 0.56, 0.085)
+      if (arm) this.wound(index, this.upper, 0, -ARM, 0, 0, 0, 0.09, 0.09)
+      if (!motion) this.support(this.lower, 0.66, 0.07)
       if (this.voltage) {
-        this.bone(this.upper, 0, -0.18, 0, 0.053, 0.2, 0.053)
-        this.bone(this.lower, 0, -0.22, 0, 0.04, 0.24, 0.04)
+        this.bone(this.upper, 0, -0.2, 0, 0.045, 0.2, 0.045)
+        this.bone(this.lower, 0, -0.24, 0, 0.034, 0.26, 0.034)
       }
-      this.draw(heavy ? models.fist : models.claw, this.lower, heavy ? 1.74 : 1, heavy ? 1.17 : 1)
+      this.draw(heavy ? models.fist : models.claw, this.lower, heavy ? BIG.fist : 1, heavy ? BIG.reach : 1)
     }
   }
 }

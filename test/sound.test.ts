@@ -4,6 +4,8 @@ import test from 'node:test'
 import { audioClips } from '../src/audioIndex.ts'
 import { WEAPON_SPECS, type CombatEvent } from '../src/combat.ts'
 import { TAKES, combatSound } from '../src/sound.ts'
+import { effectClip } from '../src/audioAssets.ts'
+import { statSync } from 'node:fs'
 
 const takes = (key: string) => Array.from({ length: TAKES[key] ?? 1 }, (_, i) => (i ? key + '-' + (i + 1) : key))
 const event = (type: CombatEvent['type'], weapon: string, message?: string) =>
@@ -39,4 +41,13 @@ test('every weapon fires, reloads and loads with recorded clips that ship with t
 
 test('every listed clip has a file', () => {
   for (const clip of audioClips) assert.ok(existsSync('public/audio/' + clip + '.mp3'), clip)
+})
+
+test('long music leaves the decoded cache again, while short effects stay ready', () => {
+  for (const clip of audioClips) {
+    const size = statSync('public/audio/' + clip + '.mp3').size
+    if (size > 250_000)
+      assert.equal(effectClip(clip), false, clip + ' is ' + (size >> 10) + ' kB and must not stay resident')
+  }
+  for (const clip of ['pistol', 'katana', 'harpoon', 'viper', 'shard', 'hit']) assert.ok(effectClip(clip), clip)
 })

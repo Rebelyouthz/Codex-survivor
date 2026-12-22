@@ -1,6 +1,5 @@
 import { openAtlas, linkHint } from './pathAtlas.ts'
 import { completion } from './mastery.ts'
-import { blessings, timed } from './urns.ts'
 import { MAX_RANK, type PathOption } from './refinement.ts'
 import { lockStart } from './chamber.ts'
 import { FIELD_CARDS } from './combat.ts'
@@ -31,6 +30,7 @@ import { campGoal, FieldWork, deposits, costText, isResource, type FieldNode } f
 import { FieldView } from './fieldView'
 import { glyph } from './icons'
 import * as THREE from 'three'
+import { SPECIES } from './bestiary.ts'
 import { bladeContact, CameraRecoil, impactBeat, reaction } from './reaction.ts'
 import { Actors } from './actors'
 import { CombatSim, SPECIALS, WEAPON_SPECS, type SurvivorPowerId, type WeaponId } from './combat'
@@ -55,6 +55,7 @@ import { TRAIL, TRADE_POST, World } from './world'
 import { GameSound } from './sound'
 import {
   connectProfile,
+  type SaveTrouble,
   formatTime,
   missions,
   readPreferences,
@@ -74,6 +75,11 @@ import './zero.css'
 import './survey.css'
 import './workshop.css'
 import './gear.css'
+import './menus.css'
+import './tray.css'
+import './recall.css'
+import { BuildTray, trayEntries } from './tray.ts'
+import { playRecall, recallLine, recallMarkup, type RecallReport } from './recall.ts'
 import { supplyMap } from './survey'
 import { revealRewards, lootIcon, type Reward } from './rewards'
 import { scenes, chapterKey, canReturn, endingOptions, introSteps, rewardsSince } from './story'
@@ -89,6 +95,7 @@ const settings = readPreferences()
 const game = element('game')
 const menu = element('main-menu')
 const hud = element('hud')
+const tray = new BuildTray(element('build-tray'), window.matchMedia('(any-pointer: coarse)').matches)
 const camp = element('camp')
 const modal = element('modal')
 const modalContent = element('modal-content')
@@ -101,6 +108,7 @@ const narrator = new Narrator(audio, element('app'))
 narrator.enabled = settings.narrator
 narrator.follow(() => (modal.hidden ? null : modalContent.querySelector<HTMLElement>('#modal-heading')))
 audio.enabled = settings.sound
+audio.balance(settings)
 
 let renderer: THREE.WebGLRenderer
 try {
@@ -131,11 +139,18 @@ const camera = new THREE.PerspectiveCamera(54, 1, 0.1, 160)
 const world = new World(scene)
 const actors = new Actors(scene)
 actors.onStep = (x, z, heading, side) => audio.step(world.plant(x, z, heading), side)
+// Creatures arrive with their shaders built and textures uploaded, so nothing stalls mid-fight.
+actors.creatures.warm = (body, textures) => {
+  for (const texture of textures) renderer.initTexture(texture)
+  return renderer.compileAsync(body, camera, scene)
+}
 function applyGraphics() {
   const quality = settings.graphics
   const scale = quality === 'low' ? 0.76 : quality === 'medium' ? 1 : quality === 'high' ? 1.65 : renderScale
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, scale))
   renderer.shadowMap.enabled = quality !== 'low'
+  actors.creatures.detail =
+    quality === 'low' ? 5 : quality === 'medium' ? 9 : quality === 'high' ? 22 : compactGraphics ? 7 : 15
   actors.effects.density =
     quality === 'low' ? 0.5 : quality === 'medium' ? 0.72 : compactGraphics && quality !== 'high' ? 0.83 : 1
 }
@@ -205,6 +220,7 @@ let lastBark = -20000
 function feedback(event: import('./combat.ts').CombatEvent) {
   const { type, dx, dy } = event
   if (type === 'warning' && event.message === 'Skinwalker') combatCue('Skinwalker', 'Dodge twice or parry the rush')
+  if (type === 'warning' && event.breed) combatCue(SPECIES[event.breed].name, SPECIES[event.breed].hint)
   if (type === 'warning' && event.message === 'Shrike')
     combatCue('Shrike', 'Sidestep the gold lane · Parry to ground it')
   const execution = type === 'attack' && event.message === 'execution'
@@ -253,6 +269,9 @@ function feedback(event: import('./combat.ts').CombatEvent) {
   }
   if (settings.shake) recoilCamera.push(event)
 }
+/** True while a system message is up. `playUnsaved`: the player chose to go on without saving. */
+let halted = false
+let playUnsaved = false
 let goalPoint: Location | undefined
 let rewardAfter: (() => void) | undefined
 const projected = new THREE.Vector3()
@@ -265,7 +284,7 @@ const focus = new THREE.Vector3()
 const view = new THREE.Vector3()
 const introPosition: Location = { ...TRAIL.capsule }
 const displayNumber = new Intl.NumberFormat('en-US')
-const storage = await connectProfile()
+const storage = await connectProfile(storageTrouble)
 const progression = new Progression(storage.snapshot, storage.save)
 const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState) => {
   refreshCamp()
@@ -343,7 +362,6 @@ let trackedSupply: FieldNode | undefined
 let trackEcho = false
 let trial = false
 let hudSignature = ''
-let statusSignature = ''
 let frameAverage = 16.7
 let scaleCheckedAt = 0
 let seed = 0
@@ -402,7 +420,7 @@ function showScreen(next: Screen): void {
   activation = 0
   menu.hidden = next !== 'menu'
   hud.hidden = next === 'menu'
-  hud.classList.remove('wounded', 'max-chain', 'ready-counter')
+  hud.classList.remove('wounded', 'max-chain', 'ready-counter', 'fallen')
   element('score').dataset.factor = '1'
   hud.dataset.screen = next
   panelOpen = false
@@ -419,7 +437,7 @@ function showScreen(next: Screen): void {
   impactFreeze = impactDelay = kick = 0
   recoilCamera.reset()
   element('tempo-cue').hidden = true
-  for (const id of ['work', 'level-flash', 'boss-hud', 'training-progress', 'power-hud', 'objective-progress'])
+  for (const id of ['work', 'level-flash', 'boss-hud', 'training-progress', 'build-tray', 'objective-progress'])
     element(id).hidden = true
   element('charge-hud').hidden = next !== 'run'
   element('leave-camp').hidden = next !== 'camp'
@@ -449,6 +467,66 @@ function showModal(kind: string, content: string, wide = false): void {
   modalContent.querySelector<HTMLElement>(first)?.focus({ preventScroll: true })
 }
 
+/** A message from the browser's side of things. It rests on top of every other screen and holds the game still. */
+function systemDialog(kind: string, title: string, text: string, actions: [string, () => void][]) {
+  if (document.querySelector(`dialog[data-alert="${kind}"]`)) return
+  const dlg = document.createElement('dialog')
+  dlg.className = 'refine system-alert'
+  dlg.dataset.alert = kind
+  const heading = document.createElement('h2')
+  heading.id = 'alert-' + kind
+  heading.textContent = title
+  dlg.setAttribute('aria-labelledby', heading.id)
+  const body = document.createElement('p')
+  body.textContent = text
+  dlg.append(heading, body)
+  for (const [label, act] of actions) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = label
+    button.onclick = () => {
+      dlg.close()
+      act()
+    }
+    dlg.append(button)
+  }
+  halted = true
+  controller.setEnabled(false)
+  dlg.onkeydown = (event) => event.stopPropagation()
+  dlg.oncancel = (event) => event.preventDefault()
+  dlg.onclose = () => {
+    dlg.remove()
+    halted = !!document.querySelector('dialog.system-alert')
+    if (!halted && !modalKind && screen !== 'menu' && !panelOpen && !claiming) controller.setEnabled(true)
+  }
+  document.body.append(dlg)
+  dlg.showModal()
+}
+function storageTrouble(kind: SaveTrouble) {
+  if (kind === 'stale') {
+    // Nothing is in progress in the menu, so just pick up the newer profile.
+    if (screen === 'menu') location.reload()
+    else
+      systemDialog(
+        'stale',
+        'Playing in another tab',
+        'Your progress was changed in another tab or window. This one is out of date and can no longer save. Load the latest progress to continue.',
+        [['Load latest progress', () => location.reload()]],
+      )
+    return
+  }
+  if (playUnsaved) return
+  systemDialog(
+    'unsaved',
+    'Progress is not saved',
+    'Your browser did not let the game write to its storage. Free up space or leave private browsing, then try again.',
+    [
+      ['Try again', () => storage.retry()],
+      ['Continue without saving', () => (playUnsaved = true)],
+    ],
+  )
+}
+
 function closeModal(): void {
   audio.stopVoice()
   modal.hidden = true
@@ -460,6 +538,8 @@ function closeModal(): void {
 
 function updateMission(): void {
   const mission = missions[selectedStage - 1]
+  menu.dataset.stage = String(selectedStage)
+  menu.querySelector<HTMLElement>('.region')!.dataset.place = String(selectedStage)
   element('echo-track').querySelector('i')!.innerHTML = lootIcon('fragments')
   element('region-title').textContent = mission.title
   element('region-location').textContent = mission.location
@@ -809,7 +889,7 @@ function enterIntro(): void {
   setProgress('xp', 0, 100)
   element('boss-hud').hidden = true
   element('training-progress').hidden = true
-  element('power-hud').hidden = true
+  element('build-tray').hidden = true
   element('loadout').replaceChildren()
   focus.set(introPosition.x, 0, TRAIL.capsule.y - 1)
   view.copy(focus)
@@ -839,7 +919,10 @@ hideout.fitBody = (canvas, worn, ranks = progression.state.clinic.ranks) => ward
 hideout.inspect = (canvas, item, rune) => inspection.set(canvas, actors.modelFor(weapons[item.kind]), item, rune)
 const weaponNames: Record<WeaponId, string> = {
   sun: 'Solar Disc',
-  harpoon:'Coil Harpoon',viper:'Viper',shard:'Shardcaster',storm: 'Stormspire',
+  harpoon: 'Coil Harpoon',
+  viper: 'Viper',
+  shard: 'Shardcaster',
+  storm: 'Stormspire',
   prism: 'Prism Lance',
   frost: 'Rime',
   katana: 'Katana',
@@ -857,7 +940,10 @@ const powerNames: Record<SurvivorPowerId, string> = {
   aura: 'Aura',
   meteor: 'Meteor',
   waterfall: 'Waterfall',
-  quake:'Fault Hammer',pyre:'Cinder Trail',orbit:'Twin Moons',lightning: 'Lightning',
+  quake: 'Fault Hammer',
+  pyre: 'Cinder Trail',
+  orbit: 'Twin Moons',
+  lightning: 'Lightning',
 }
 
 const rarityColors: Record<string, string> = {
@@ -894,9 +980,7 @@ function startRun(endless = false, short = false, perimeter = false): void {
   pendingScenes.length = 0
   if (!trial && !perimeter && !endless) pendingScenes.push(chapterKey(selectedStage, 'entry'))
   hudSignature = ''
-  statusSignature = ''
-  // The pause report copies these children even while the strip is hidden.
-  element('power-hud').replaceChildren()
+  tray.reset()
   seed = Math.floor(Math.random() * 0x7fff_ffff)
   runId = crypto.randomUUID?.() ?? Date.now() + '-' + seed
   const ranged = profile.inventory.items.find((item) => item.id === profile.inventory.equipped.ranged)
@@ -1288,7 +1372,7 @@ function updateHud(): void {
     element('journey-help').hidden = !sim.inCamp
     element('charge-hud').hidden = sim.inCamp
     changeText('clock', sim.inCamp ? 'LV ' + progression.state.hero.level : time)
-    changeText('phase', sim.inCamp ? 'CAMP · '+world.campPhase : 'SUPPLY RUN')
+    changeText('phase', sim.inCamp ? 'CAMP · ' + world.campPhase : 'SUPPLY RUN')
     changeText('hud-chapter', sim.inCamp ? 'THE HIDEOUT' : 'BEYOND THE RING')
     changeText('hud-place', sim.inCamp ? 'Chalk Quarry' : "Warden's Woods")
     guideHome(player)
@@ -1330,44 +1414,7 @@ function updateHud(): void {
       }),
     )
   }
-  const powers = Object.entries(sim.powerLevels).filter((entry): entry is [SurvivorPowerId, number] => entry[1] > 0)
-  const boons = timed.filter((k) => sim!.blessingEnds[k] > sim!.tick)
-  const powerKey =
-    boons.map((k) => k + Math.ceil((sim!.blessingEnds[k] - sim!.tick) / 60)).join(',') +
-    '|' +
-    powers.map(([id, rank]) => id + rank).join(',')
-  if (statusSignature !== powerKey || (powers.length && element('power-hud').hidden)) {
-    statusSignature = powerKey
-    const powerHud = element('power-hud')
-    powerHud.hidden = powers.length + boons.length === 0
-    powerHud.replaceChildren(
-      ...boons.map((k) => {
-        const slot = document.createElement('span')
-        slot.className = 'power-slot timed-boon'
-        slot.title = blessings[k].title
-        slot.setAttribute('aria-label', slot.title)
-        slot.innerHTML =
-          lootIcon(blessings[k].icon) +
-          '<small class="power-rank">' +
-          Math.ceil((sim!.blessingEnds[k] - sim!.tick) / 60) +
-          's</small>'
-        return slot
-      }),
-      ...powers.map(([id, rank]) => {
-        const slot = document.createElement('span')
-        slot.className = 'power-slot'
-        slot.dataset.power = id
-        slot.title = powerNames[id] + ' ' + rank
-        slot.setAttribute('aria-label', slot.title)
-        slot.innerHTML = lootIcon(id)
-        const number = document.createElement('small')
-        number.className = 'power-rank'
-        number.textContent = String(rank)
-        slot.append(number)
-        return slot
-      }),
-    )
-  }
+  if (screen === 'run') tray.update(sim)
 }
 
 function setProgress(id: string, value: number, max: number): void {
@@ -1393,19 +1440,16 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
     depth: sim.depth,
   }
   const broken = summary ? improvedRecords(previousState.records[summary.mode], summary, outcome === 'victory') : []
-  const record =
-    broken.includes('time') && (endless || summary?.time)
-      ? endless
-        ? ' · New record'
-        : outcome === 'victory'
-          ? ' · Fastest victory'
-          : ''
-      : broken.includes('score')
-        ? ' · New highscore'
-        : ''
-  const report = record + (newBest ? ' · New chain record ' + sim.bestChain : '')
   const kills = sim.kills
+  const chain = sim.bestChain
   const perimeter = sim.perimeter
+  const foe = sim.fallenTo
+  const place = perimeter
+    ? 'Chalk Quarry'
+    : endless
+      ? 'Depth ' + sim.depth
+      : missions[stage - 1].places[Math.min(2, sim.phase - 1)]
+  const build = trayEntries(sim, true).filter((entry) => entry.rank > 0 || sim!.loadout.includes(entry.id as WeaponId))
   const firstReturn = !canReturn(previousState)
   const journey = !trial && !endless && !perimeter
   const finalOutcome = (endless || trial) && outcome === 'victory' ? 'extract' : outcome
@@ -1471,8 +1515,6 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
         'Artifacts unlocked',
         'Open the rare chest at the Hearth. Bind two artifacts with matching inscriptions to activate a set bonus.',
       ])
-    const floor = 80 * after.level * (after.level - 1)
-    const progress = Math.max(0, after.xp - floor)
     const showGate = () => {
       const gate = gates.shift()
       if (!gate) {
@@ -1494,60 +1536,47 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
       audio.reward()
       narrator.once(gate[2], 'Narrator', false)
     }
-    showModal(
-      'recall',
-      '<span class="kicker">' +
-        title.toUpperCase() +
-        ' · ' +
-        formatTime(elapsed) +
-        '</span><h2>Profile ' +
-        after.level +
-        (after.level > before.level ? ' · Level up' : '') +
-        '</h2>' +
-        '<p>+' +
-        (after.xp - before.xp) +
-        ' XP · ' +
-        kills +
-        ' defeated · ' +
-        displayNumber.format(score) +
-        ' points</p>' +
-        '<label>Next level · ' +
-        progress +
-        ' / ' +
-        160 * after.level +
-        ' XP<progress max="' +
-        160 * after.level +
-        '" value="' +
-        progress +
-        '"></progress></label>' +
-        '<label>Vital signs · ' +
-        Math.ceil(finalHp) +
-        ' / ' +
-        maxHp +
-        ' HP<progress max="' +
-        maxHp +
-        '" value="' +
-        finalHp +
-        '"></progress></label>' +
-        '<p>' +
-        (after.level > before.level ? '+' + (after.level - before.level) + ' skill and attribute points. ' : '') +
-        (loot.length ? loot.length + ' secured rewards.' : '') +
-        '</p>' +
-        '<button class="primary" data-action="story-next">' +
-        (gates.length ? 'View unlocks' : 'Continue') +
-        '</button>',
-    )
-    if (after.level > before.level) audio.reward()
-    const badge = document.createElement('div')
-    badge.className = 'recall-seal'
-    badge.innerHTML =
-      lootIcon(after.level > before.level ? 'skill' : 'echoes') + '<b>' + before.level + ' › ' + after.level + '</b>'
-    if (after.level === before.level) badge.lastElementChild!.textContent = 'LV ' + after.level
-    modalContent.prepend(badge)
+    const report: RecallReport = {
+      outcome: finalOutcome,
+      title,
+      place,
+      line: recallLine(finalOutcome, foe, formatTime(elapsed), before.xp + kills),
+      before: { xp: before.xp, level: before.level },
+      after: { xp: after.xp, level: after.level },
+      health: finalHp,
+      maxHealth: maxHp,
+      stats: [
+        {
+          label: finalOutcome === 'death' ? 'Survived' : 'Time',
+          value: Math.floor(elapsed),
+          text: formatTime,
+          best: broken.includes('time'),
+        },
+        { label: 'Defeated', value: kills, best: broken.includes('kills') },
+        { label: 'Score', value: score, best: broken.includes('score') },
+        { label: 'Best chain', value: chain, best: newBest },
+      ],
+      cards: build,
+      notes: [
+        ...(after.level > before.level
+          ? [
+              '+' +
+                (after.level - before.level) +
+                ' skill and attribute point' +
+                (after.level - before.level > 1 ? 's' : ''),
+            ]
+          : []),
+        ...(loot.length ? [loot.length + ' reward' + (loot.length > 1 ? 's' : '') + ' secured'] : []),
+        ...(gates.length ? [gates.length + ' new unlock' + (gates.length > 1 ? 's' : '')] : []),
+      ],
+      action: gates.length ? 'View unlocks' : loot.length ? 'Collect rewards' : 'Continue',
+    }
+    showModal('recall', recallMarkup(report))
+    playRecall(modalContent, report, (step) => audio.rewardCue(step))
     storyNext = showGate
   }
   const takeLoot = () => {
-    rewardScreen(title + ' · ' + formatTime(elapsed) + ' · ' + kills + ' defeated' + report, loot, () => {
+    rewardScreen('Rewards secured', loot, () => {
       if (firstReturn && !progression.buildInfo('hearth').completed) {
         settings.firstHome = true
         writePreferences(settings)
@@ -1686,7 +1715,11 @@ function showCards(redrawn = false): void {
     }
     const growth = document.createElement('span')
     growth.className = 'card-growth'
-    growth.textContent=card.id.startsWith('supply-')?'Instant':(card.level ? 'Rank ' + card.level + ' → ' + card.nextLevel : 'Unlock · Rank ' + card.nextLevel)+' / '+MAX_RANK
+    growth.textContent = card.id.startsWith('supply-')
+      ? 'Instant'
+      : (card.level ? 'Rank ' + card.level + ' → ' + card.nextLevel : 'Unlock · Rank ' + card.nextLevel) +
+        ' / ' +
+        MAX_RANK
     growth.append(track)
     const metric = document.createElement('em')
     metric.className = 'card-stat'
@@ -1777,27 +1810,46 @@ function showPause(background = false): void {
   }
   report.append(objective)
   if (sim) {
-    for (const [id, title] of [
-      ['loadout', 'Loadout'],
-      ['power-hud', 'Active powers'],
-      ['field-stock', 'Supplies'],
-    ]) {
+    const section = (title: string, tags: { icon?: string; text: string; active?: boolean }[]) => {
+      if (!tags.length) return
       const row = document.createElement('section')
       const heading = document.createElement('small')
       heading.textContent = title
       row.append(heading)
-      for (const child of element(id).children) {
-        if (child.classList.contains('stock-bag')) continue
+      for (const { icon, text, active } of tags) {
         const tag = document.createElement('span')
-        const icon = child.querySelector('svg')
-        if (icon) tag.append(icon.cloneNode(true))
-        const name = child.getAttribute('title') ?? ''
-        tag.append(id === 'field-stock' ? child.textContent!.trim() + ' ' + name : name)
-        if (child.classList.contains('active')) tag.className = 'equipped'
+        if (icon) tag.innerHTML = icon
+        tag.append(text)
+        if (active) tag.className = 'equipped'
         row.append(tag)
       }
-      if (row.children.length > 1) report.append(row)
+      report.append(row)
     }
+    const carried = screen === 'run' ? trayEntries(sim, compactGraphics) : []
+    for (const [kind, title] of [
+      ['manual', 'Manual · you strike'],
+      ['auto', 'Automatic · strike on their own clock'],
+      ['passive', 'Passive · always on'],
+    ] as const)
+      section(
+        title,
+        carried
+          .filter((entry) => entry.kind === kind)
+          .map((entry) => ({
+            icon: lootIcon(entry.icon),
+            text: entry.title + (entry.rank ? ' ' + entry.rank : ''),
+            active: entry.id === sim!.currentWeapon,
+          })),
+      )
+    section(
+      'Supplies',
+      [...element('field-stock').children]
+        .filter((child) => !child.classList.contains('stock-bag'))
+        .map((child) => ({
+          icon: child.querySelector('svg')?.outerHTML,
+          text: child.textContent!.trim() + ' ' + (child.getAttribute('title') ?? ''),
+        })),
+    )
   }
 }
 
@@ -1849,38 +1901,128 @@ function showControls(): void {
 }
 
 function showSettings(): void {
+  const available = progression.state.stats.deaths > 0
+  const toggle = (id: string, label: string, help = '') =>
+    `<label class="settings-row">${label}<input id="${id}" type="checkbox" role="switch" switch${help ? ` aria-describedby="${id}-help"` : ''}></label>` +
+    (help ? `<p id="${id}-help" class="settings-help">${help}</p>` : '')
+  const slider = (id: string, label: string, min: number, max: number, step: number, help = '') =>
+    `<div class="settings-row"><label for="${id}">${label}</label><output id="${id}-value" for="${id}"></output>` +
+    `<input id="${id}" type="range" min="${min}" max="${max}" step="${step}"${help ? ` aria-describedby="${id}-help"` : ''}></div>` +
+    (help ? `<p id="${id}-help" class="settings-help">${help}</p>` : '')
+  const group = (title: string, ...rows: string[]) =>
+    `<fieldset class="settings-group"><legend>${title}</legend>${rows.join('')}</fieldset>`
   showModal(
     'settings',
-    '\n    <span class="kicker">PREFERENCES</span>\n    <h2 id="modal-heading">Settings</h2>\n    <label class="settings-row">Sound <input id="sound-setting" type="checkbox"></label>\n    <label class="settings-row">Camera shake <input id="shake-setting" type="checkbox"></label>\n    <label class="settings-row">Blood effects <input id="blood-setting" type="range" min="0" max="1" step=".1"></label>\n    <div class="settings-row">\n      <label for="aim-setting">Right-stick deadzone</label>\n      <output id="aim-value" for="aim-setting"></output>\n      <input id="aim-setting" type="range" min=".10" max=".45" step=".01" aria-describedby="aim-help">\n    </div>\n    <p id="aim-help" class="settings-help">The deadzone controls how far the stick moves before aim responds.</p>\n    <label class="settings-row">Enable long right-stick swipe for special <input id="swipe-setting" type="checkbox"></label>\n    <label class="settings-row" for="graphics-setting">Graphics quality\n      <select id="graphics-setting">\n        <option value="auto">Auto</option>\n        <option value="low">Low</option>\n        <option value="medium">Medium</option>\n        <option value="high">High</option>\n      </select>\n    </label>\n    <div class="settings-actions"><button class="secondary reset-progress" data-action="reset-profile">Reset progress</button>\n    <button class="primary" data-action="back">Back</button></div>\n  ',
+    `
+    <span class="kicker">PREFERENCES</span>
+    <h2 id="modal-heading">Settings</h2>
+    <div class="settings-desk">
+      ${group(
+        'Sound',
+        toggle('sound-setting', 'Sound'),
+        slider('music-setting', 'Music', 0, 1, 0.05),
+        slider('effects-setting', 'Effects', 0, 1, 0.05),
+        slider('voices-setting', 'Voices', 0, 1, 0.05),
+        toggle('narrator-setting', 'Narrator'),
+      )}
+      ${group(
+        'Picture',
+        `<label class="settings-row" for="graphics-setting">Graphics quality
+          <select id="graphics-setting">
+            <option value="auto">Auto</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+        </label>`,
+        toggle('shake-setting', 'Camera shake'),
+        slider('blood-setting', 'Blood effects', 0, 1, 0.1),
+      )}
+      ${group(
+        'Controls',
+        toggle(
+          'one-hand',
+          'One hand · auto aim &amp; attack',
+          available
+            ? 'Applies from your next expedition. All enemies, including bosses, have 2.5× health.'
+            : 'Unlocks after your first death. Enemies have 2.5× health.',
+        ),
+        toggle('swipe-setting', 'Long right-stick swipe for special'),
+        slider(
+          'aim-setting',
+          'Right-stick deadzone',
+          0.1,
+          0.45,
+          0.01,
+          'The deadzone controls how far the stick moves before aim responds.',
+        ),
+      )}
+    </div>
+    <div class="settings-actions"><button class="secondary reset-progress" data-action="reset-profile">Reset progress</button>
+    <button class="primary" data-action="back">Back</button></div>
+  `,
   )
-  const available = progression.state.stats.deaths > 0
-  element('sound-setting')
-    .closest('label')!
-    .insertAdjacentHTML(
-      'afterend',
-      '<label class="settings-row">Narrator<input id="narrator-setting" type="checkbox"></label>' +
-        '<label class="settings-row">One hand · auto aim &amp; attack<input type="checkbox" id="one-hand"></label>' +
-        '<p class="settings-help">' +
-        (available
-          ? 'Applies from your next expedition. All enemies, including bosses, have 2.5× health.'
-          : 'Unlocks after your first death. Enemies have 2.5× health.') +
-        '</p>',
-    )
-  const hand = element<HTMLInputElement>('one-hand')
-  hand.checked = available && settings.oneHand
-  hand.disabled = !available
-  hand.onchange = () => {
-    settings.oneHand = available && hand.checked
-    writePreferences(settings)
+  const bindToggle = (id: string, checked: boolean, change: (on: boolean) => void) => {
+    const input = element<HTMLInputElement>(id)
+    input.checked = checked
+    input.onchange = () => {
+      change(input.checked)
+      writePreferences(settings)
+    }
+    return input
   }
-  const speech = element<HTMLInputElement>('narrator-setting')
-  speech.checked = settings.narrator
-  speech.onchange = () => {
-    narrator.enabled = settings.narrator = speech.checked
-    if (!speech.checked) audio.stopVoice()
-    writePreferences(settings)
+  const bindSlider = (id: string, value: number, change: (value: number) => void) => {
+    const input = element<HTMLInputElement>(id)
+    const output = element<HTMLOutputElement>(id + '-value')
+    const show = () => {
+      const share = (input.valueAsNumber - Number(input.min)) / (Number(input.max) - Number(input.min))
+      input.style.setProperty('--fill', share * 100 + '%')
+      output.value = Math.round(input.valueAsNumber * 100) + ' %'
+      input.setAttribute('aria-valuetext', output.value)
+    }
+    input.value = String(value)
+    show()
+    input.oninput = () => {
+      show()
+      change(input.valueAsNumber)
+      writePreferences(settings)
+    }
+    return input
   }
-  narrator.once(narration.settings)
+  bindToggle('sound-setting', settings.sound, (on) => {
+    audio.enabled = settings.sound = on
+    if (on) audio.start()
+  })
+  for (const bus of ['music', 'effects', 'voices'] as const) {
+    const input = bindSlider(bus + '-setting', settings[bus], (value) => {
+      settings[bus] = value
+      audio.balance(settings)
+    })
+    // A tap on release lets the player hear the new effects level.
+    if (bus === 'effects') input.onchange = () => audio.ui('tap')
+  }
+  bindToggle('narrator-setting', settings.narrator, (on) => {
+    narrator.enabled = settings.narrator = on
+    if (!on) audio.stopVoice()
+  })
+  bindToggle('one-hand', available && settings.oneHand, (on) => (settings.oneHand = available && on)).disabled =
+    !available
+  bindToggle('swipe-setting', settings.swipes, (on) => {
+    settings.swipes = on
+    controller.configure({ swipes: true, buttonSpecial: !settings.swipes })
+  })
+  bindToggle('shake-setting', settings.shake, (on) => {
+    settings.shake = on
+    if (!on) {
+      shake = kick = 0
+      recoilCamera.reset()
+    }
+  })
+  bindSlider('blood-setting', settings.blood, (value) => (actors.effects.blood = settings.blood = value))
+  bindSlider('aim-setting', settings.aimDeadzone, (value) => {
+    settings.aimDeadzone = value
+    controller.configure({ aimDeadzone: value })
+  })
   const graphics = element<HTMLSelectElement>('graphics-setting')
   graphics.value = settings.graphics
   graphics.onchange = () => {
@@ -1888,46 +2030,7 @@ function showSettings(): void {
     applyGraphics()
     writePreferences(settings)
   }
-  const sound = element<HTMLInputElement>('sound-setting')
-  const blood = element<HTMLInputElement>('blood-setting')
-  const shakeToggle = element<HTMLInputElement>('shake-setting')
-  const aim = element<HTMLInputElement>('aim-setting')
-  const aimValue = element<HTMLOutputElement>('aim-value')
-  const swipe = element<HTMLInputElement>('swipe-setting')
-  aim.value = String(settings.aimDeadzone)
-  aimValue.value = Math.round(settings.aimDeadzone * 100) + ' %'
-  swipe.checked = settings.swipes
-  aim.oninput = () => {
-    settings.aimDeadzone = Number(aim.value)
-    aimValue.value = Math.round(settings.aimDeadzone * 100) + ' %'
-    controller.configure({ aimDeadzone: settings.aimDeadzone })
-    writePreferences(settings)
-  }
-  swipe.onchange = () => {
-    settings.swipes = swipe.checked
-    controller.configure({ swipes: true, buttonSpecial: !settings.swipes })
-    writePreferences(settings)
-  }
-  sound.checked = settings.sound
-  blood.value = String(settings.blood)
-  shakeToggle.checked = settings.shake
-  sound.onchange = () => {
-    audio.enabled = settings.sound = sound.checked
-    if (settings.sound) audio.start()
-    writePreferences(settings)
-  }
-  blood.oninput = () => {
-    actors.effects.blood = settings.blood = Number(blood.value)
-    writePreferences(settings)
-  }
-  shakeToggle.onchange = () => {
-    settings.shake = shakeToggle.checked
-    if (!settings.shake) {
-      shake = kick = 0
-      recoilCamera.reset()
-    }
-    writePreferences(settings)
-  }
+  narrator.once(narration.settings)
 }
 
 // Endless sits beside the campaign maps, with the dive to beat on the card.
@@ -1935,7 +2038,7 @@ function endlessCard(): string {
   const best = progression.state.records.endless
   const open = progression.state.stats.victories > 0
   return (
-    '<button class="upgrade-card endless-card" data-action="endless" ' +
+    '<button class="upgrade-card endless-card" data-place="endless" data-action="endless" ' +
     (open ? '' : 'disabled') +
     '><small>' +
     (!open
@@ -1957,7 +2060,9 @@ function titleRunSelector(): void {
         const locked = index + 1 > progression.state.unlockedStage
         const fastest = records[('map' + (index + 1)) as RecordMode].time
         return (
-          '<button class="upgrade-card" data-deploy-stage="' +
+          '<button class="upgrade-card" data-place="' +
+          (index + 1) +
+          '" data-deploy-stage="' +
           (index + 1) +
           '" ' +
           (locked ? 'disabled' : '') +
@@ -2268,15 +2373,31 @@ function scheduleResize(): void {
   if (!resizeFrame) resizeFrame = requestAnimationFrame(resize)
 }
 let contextLost = false
+let recovery = 0
 renderer.domElement.addEventListener('webglcontextlost', (event) => {
   event.preventDefault()
   contextLost = true
   accumulator = 0
+  // Let go of every held stick and button; the run waits for the player afterwards.
+  controller.setEnabled(false)
   game.dataset.graphicsPaused = 'true'
+  recovery = window.setTimeout(
+    () =>
+      systemDialog(
+        'graphics',
+        'The picture has not come back',
+        'Your browser took the graphics away and has not returned them. Reload to continue. Everything saved is kept, but this run starts over.',
+        [['Reload the game', () => location.reload()]],
+      ),
+    6000,
+  )
 })
 renderer.domElement.addEventListener('webglcontextrestored', () => {
   contextLost = false
+  clearTimeout(recovery)
+  document.querySelector<HTMLDialogElement>('dialog[data-alert="graphics"]')?.close()
   delete game.dataset.graphicsPaused
+  if (!claiming && !modalKind && !panelOpen && screen !== 'menu') showPause()
   canvasWidth = canvasHeight = 0
   resize()
 })
@@ -2287,6 +2408,7 @@ document.addEventListener('visibilitychange', () => {
   else {
     audio.resume()
     restoreView()
+    if (storage.behind()) storageTrouble('stale')
   }
   if (document.hidden && !claiming && !modalKind && !panelOpen && screen !== 'menu') showPause(true)
   if (!document.hidden) void checkForUpdate()
@@ -2758,7 +2880,18 @@ function exploreIntro(delta: number, now: number) {
   const near = Math.hypot(target.x - p.x, target.y - p.y) < 2
   changeText('objective-kind', 'PROLOGUE · 0' + (introStep + 1) + ' / 04')
   changeText('objective', step.goal)
-  changeText('objective-guide', near ? hold + ' until the meter fills' : direction(p, target) + '  · Follow the arrow')
+  // Until Liv has taken her first steps, say which control walks.
+  const waiting = introStep === 0 && Math.hypot(p.x + 1.3, p.y - TRAIL.capsule.y) < 0.8
+  changeText(
+    'objective-guide',
+    near
+      ? hold + ' until the meter fills'
+      : waiting
+        ? compactGraphics
+          ? 'Push the left stick to walk'
+          : 'Walk with W A S D'
+        : direction(p, target) + '  · Follow the arrow',
+  )
   changeText('phase', step.zone)
   changeText('weapon-label', introStep >= 2 ? 'KATANA' : 'UNARMED')
   controller.updateHud(
@@ -2859,7 +2992,13 @@ function frame(now: number): void {
   const frameTime = now - previous
   const delta = THREE.MathUtils.clamp(frameTime / 1000, 0, 0.085)
   previous = now
-  if (contextLost || document.hidden || screen === 'menu' || (panelOpen && document.querySelector('.star-map[open]')))
+  if (
+    contextLost ||
+    halted ||
+    document.hidden ||
+    screen === 'menu' ||
+    (panelOpen && document.querySelector('.star-map[open]'))
+  )
     return
   if (settings.graphics === 'auto' && compactGraphics && !modalKind && frameTime < 100) {
     frameAverage += (frameTime - frameAverage) * 0.045
@@ -3021,6 +3160,7 @@ function frame(now: number): void {
         if (active.status === 'dead') {
           controller.setEnabled(false)
           accumulator = 0
+          hud.classList.add('fallen')
           actors.fallTime += delta
           if (actors.fallTime >= 1.38) finishRun('death')
         } else finishRun('victory')
@@ -3031,6 +3171,7 @@ function frame(now: number): void {
         updateHud()
         inputTime = now
       }
+      if (screen === 'run') tray.draw(sim, delta)
       actors.sync(
         sim,
         crossing || modalKind || panelOpen || claiming || impactFreeze ? 0 : delta * sim.timeScale,
@@ -3047,7 +3188,7 @@ function frame(now: number): void {
       : screen === 'camp'
         ? 'hideout'
         : missions[selectedStage - 1].biomes[Math.min(2, (sim?.phase ?? 1) - 1)]
-  const mapTrack = ['salisbury', 'gobekli', 'antarctica'][selectedStage - 1]
+  const mapTrack = ['chalk-ring', 'sunken-gate', 'black-ice'][selectedStage - 1]
   const ambient =
     currentBiome === 'desert'
       ? 'gobekli'
@@ -3062,7 +3203,7 @@ function frame(now: number): void {
         : screen === 'camp' && (!sim || sim.inCamp)
           ? 'camp-embers'
           : !element('boss-hud').hidden
-            ? 'iron-depths'
+            ? 'warden'
             : mapTrack
   audio.music(track, 'amb-' + ambient)
   world.update(now / 1000, hero)

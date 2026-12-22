@@ -34,7 +34,7 @@ export function doorstep(name: Building): [number, number] {
 }
 
 /** The landing capsule rests on the open south side; Liv wakes between it and the fire. */
-export const CAPSULE = { x: 1.25, z: 7.05 }
+export const CAPSULE = { x: -0.15, z: 7.3 }
 export const SPAWN = { x: 0.2, y: 3.4 }
 
 /**

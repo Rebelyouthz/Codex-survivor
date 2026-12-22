@@ -3,6 +3,9 @@ import { claw } from './hunt.ts'
 import { redKnot } from './redKnot.ts'
 import { dive } from './shrike.ts'
 import { SkinwalkerView } from './skinwalker.ts'
+import { Creatures } from './creatures.ts'
+import { Omens } from './omens.ts'
+import { BREEDS, FLIGHT, SPECIES, arrival } from './bestiary.ts'
 import { fallStyle, reaction } from './reaction.ts'
 import { addSockets, fit } from './inspect.ts'
 import type { Item } from './progression.ts'
@@ -41,6 +44,8 @@ const elementTint = {
 const TERRACOTTA = new THREE.Color('#b35046')
 const BONE = new THREE.Color('#a29e82')
 const FLESH = new THREE.Color('#c82943')
+const ICHOR = new THREE.Color('#c4ec3e')
+const INSIDES = { blood: FLESH, ichor: ICHOR, bone: BONE }
 const WHITE = new THREE.Color('#ecfff3')
 const RED = new THREE.Color('#e95c50')
 const BLUE = new THREE.Color('#9cdeff')
@@ -585,6 +590,9 @@ export class Actors {
   private readonly aimTip = new THREE.Mesh(ringGeometry(0.1, 0.13), optics(0xa0f4dd))
   private readonly guard = new THREE.Mesh(ringGeometry(0.9, 1.06, 2.61, -Math.PI / 2 - 1.305), phantom.clone())
   private readonly hunter = new SkinwalkerView()
+  readonly creatures = new Creatures()
+  private readonly omens = new Omens()
+  private spill = 0
   private readonly foes = new Foes(ENEMY_CAPACITY, FALLEN_CAPACITY)
   private readonly trail = new BladeTrail()
   private readonly travel = new ShotLight()
@@ -830,7 +838,7 @@ export class Actors {
   private lastWeapon: WeaponId = 'katana'
 
   constructor(scene: THREE.Scene) {
-    this.root.add(this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.companion.pet, this.heroShadow, this.reticle, this.guard, ...this.batches)
+    this.root.add(this.creatures.root, this.omens.mesh, this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.companion.pet, this.heroShadow, this.reticle, this.guard, ...this.batches)
     this.root.add(this.light, this.travel.lamp, this.trail.mesh)
     this.hero.rig.right.add(this.tools)
     this.tools.name = 'Liv · tools'
@@ -880,6 +888,31 @@ export class Actors {
     this.bolts.renderOrder = 3
     this.heroShadow.position.y = 0.018
     scene.add(this.root)
+    // The bestiary bleeds, burns and drops through the same pools as everyone else.
+    this.creatures.effects = {
+      spray: (x, y, z, vx, vy, vz, size, inside) => {
+        if (this.spill-- <= 0) return
+        if (inside === 'bone') this.poolFx('debris', x, z, y, vx, vz, vy, 1.1 + Math.random() * 0.9, size * 1.15, BONE)
+        else this.poolFx('spark', x, z, y, vx, vz, vy, 1.6, size * 1.1 * Math.sqrt(this.effects.blood), INSIDES[inside], true)
+      },
+      stain: (x, z, size, inside) => {
+        if (inside !== 'bone')
+          this.poolFx('stain', x, z, 0.031, 0, 0, 0, 12, size * 0.62 * Math.sqrt(this.effects.blood), INSIDES[inside], true)
+      },
+      smoke: (x, y, z, size) => {
+        if (this.spill-- > 0) this.poolFx('smoke', x, z, y, 0.1, 0, 0.9, 0.8, size, SMOKE)
+      },
+      spark: (x, y, z, vx, vy, vz, kind) => {
+        if (this.spill-- > 0)
+          this.poolFx('spark', x, z, y, vx, vz, vy, 0.24 + Math.random() * 0.22, 0.05, kind === 'arc' ? LIGHTNING : kind === 'ice' ? WHITE : METEOR)
+      },
+      thud: (x, z, force) => {
+        for (let i = 0; i < 3 && this.spill-- > 0; i++) {
+          const a = Math.random() * TAU
+          this.poolFx('smoke', x, z, 0.12, Math.cos(a) * 1.1, Math.sin(a) * 1.1, 0.35, 0.5, 0.24 + 0.2 * force, STONE)
+        }
+      },
+    }
   }
 
   clear() {
@@ -902,6 +935,8 @@ export class Actors {
     this.dash = 0
     this.bloodSpots = 0
     this.hunter.clear()
+    this.creatures.clear()
+    this.omens.clear()
     this.foes.clear()
     this.trail.clear()
     this.gait = this.yaw = this.velocityX = this.velocityY = this.move = 0
@@ -927,6 +962,8 @@ export class Actors {
     for (const mesh of this.batches) mesh.dispose()
     this.runes.dispose()
     this.hunter.dispose()
+    this.creatures.dispose()
+    this.omens.dispose()
     this.foes.dispose()
     this.hero.disposeRelics()
     this.hero.rig.dispose()
@@ -1226,7 +1263,18 @@ export class Actors {
         : 1
     body.pose = fallStyle(event, blood, seed)
     const collapse = body.pose === 'kneel' || body.pose === 'wither' || body.pose === 'crush'
-    const travel = collapse ? 0.94 : body.pose === 'freeze' ? 1.15 : style.velocity * close
+    // Bodies that keep their feet for a beat only stagger; one that is thrown really flies.
+    const travel = collapse
+      ? 0.94
+      : body.pose === 'freeze'
+        ? 1.15
+        : body.pose === 'topple' || body.pose === 'flail'
+          ? Math.sign(style.velocity) * 1.05
+          : body.pose === 'riddle' || body.pose === 'corkscrew'
+            ? THREE.MathUtils.clamp(style.velocity * close * 0.5, -1.9, 1.9)
+            : body.pose === 'flip'
+              ? Math.sign(style.velocity) * Math.max(4.2, Math.abs(style.velocity) * close)
+              : style.velocity * close
     body.lift = (event.source === 'launch' ? 5.2 : style.lift) * Math.sqrt(mass) * close
     const lever = event.eccentricity ?? 0
     const torque = Math.abs(lever) > 0.04 ? lever * 1.8 : (seed % 2 ? 1 : -1) * (0.84 + 0.09 * (seed % 5))
@@ -1259,7 +1307,7 @@ export class Actors {
     const direct = !event.powerId && event.source !== 'level' && event.source !== 'counter'
     const blast = direct && event.weapon === 'shotgun' && distance < 5 && event.zone !== 'core'
     const popped =
-      direct && event.zone === 'head' && (event.weapon === 'rifle' || event.weapon === 'machineGun')
+      direct && event.zone === 'head' && (event.weapon === 'rifle' || event.weapon === 'machineGun' || event.weapon === 'harpoon')
     body.missing = !ram && (blast || popped) && event.zone !== 'core' ? event.zone : null
     if (body.pose === 'split') body.missing = 'lower'
     if (body.pose === 'sever' && (event.zone === 'arm' || event.zone === 'leg')) body.missing = event.zone
@@ -1444,7 +1492,10 @@ export class Actors {
   private impact(event: CombatEvent, sim: CombatSim) {
     const killed = event.type === 'kill'
     if (event.primed && !killed) this.burst(event, event.weapon === 'shotgun' ? 2 : 7, GOLD, 4)
-    const living = !!event.hunter || event.enemyKind === 'grunt' || event.enemyKind === 'shooter'
+    const creature = !!event.breed && this.creatures.ready(event.breed)
+    const living = creature
+      ? SPECIES[event.breed!].inside !== 'bone'
+      : !!event.hunter || event.enemyKind === 'grunt' || event.enemyKind === 'shooter'
     const direct = !event.powerId && event.source !== 'level' && event.source !== 'counter' && event.source !== 'pet'
     const solar = direct && event.weapon === 'sun'
     const storm = direct && event.weapon === 'storm'
@@ -1462,7 +1513,8 @@ export class Actors {
             : (profile?.hue ?? GOLD)
           : elementTint[event.element]
     if (killed) {
-      if (!event.hunter || !this.hunter.down(event, this.effects.blood)) this.defeat(event, sim, living)
+      if (creature) this.creatures.fell(event, Math.hypot(event.x - sim.player.x, event.y - sim.player.y))
+      else if (!event.hunter || !this.hunter.down(event, this.effects.blood)) this.defeat(event, sim, living)
       if (event.element === 'ice' || event.source === 'shatter') {
         this.poolFx('ring', event.x, event.y, 0.11, 0, 0, 0, 0.47, 1.66, WATER)
         this.burst(event, 11, WHITE, 4.4)
@@ -1517,7 +1569,7 @@ export class Actors {
           tint,
         )
       }
-      const rigged = event.hunter && this.hunter.hit(event, this.effects.blood)
+      const rigged = creature ? this.creatures.hit(event) : event.hunter && this.hunter.hit(event, this.effects.blood)
       if (!rigged) this.foes.hit(event)
       const enemy = event.targetId === undefined ? undefined : sim.enemies[event.targetId]
       if (!rigged && enemy?.active && enemy.generation === event.targetGeneration && (ballistic || cut)) {
@@ -1562,7 +1614,7 @@ export class Actors {
             enemy.kind === 'brute' ||
             enemy.kind === 'boss' ||
             enemy.kind === 'ram')
-        const hole = event.weapon === 'machineGun' ? 0.19 : event.weapon === 'rifle' ? 0.155 :
+        const hole = event.weapon === 'harpoon' ? 0.21 : event.weapon === 'viper' ? 0.082 : event.weapon === 'machineGun' ? 0.19 : event.weapon === 'rifle' ? 0.155 :
           event.weapon === 'smg' ? 0.094 : event.weapon === 'shotgun' ? 0.122 : 0.133
         mark.scale = (ballistic ? hole : mark.deep ? 0.26 : 0.175) * Math.min(1.25, foeSize(enemy))
         mark.life = ballistic ? 4.8 : mark.deep ? 9 : 2.4
@@ -1602,14 +1654,16 @@ export class Actors {
     }
 
     if (event.exitX !== undefined && event.exitY !== undefined && event.exitZ !== undefined) {
-      if (living && this.effects.blood > 0) {
+      if (living && !creature && this.effects.blood > 0) {
         this.burst(event, 9 * this.effects.blood, FLESH, 6.5, true, 0.9, event.exitX, event.exitY, event.exitZ)
       } else {
         this.burst(event, 3, STONE, 3, false, 1.15, event.exitX, event.exitY, event.exitZ)
       }
     }
 
-    if (!living || this.effects.blood <= 0) return
+    if (creature && killed && living && this.effects.blood > 0 && Math.hypot(event.x - sim.player.x, event.y - sim.player.y) < 1.9)
+      this.bloodSpots = Math.min(3, this.bloodSpots + 1)
+    if (!living || creature || this.effects.blood <= 0) return
     const droplets = (killed ? (heavy ? 26 : 17) : heavy ? 7 : 5) * this.effects.blood
     this.burst(
       event,
@@ -1622,7 +1676,7 @@ export class Actors {
         : heavy
           ? 2.3
           : ballistic
-            ? event.weapon === 'rifle'
+            ? event.weapon === 'rifle' || event.weapon === 'harpoon'
               ? 0.42
               : event.weapon === 'machineGun'
                 ? 1.12
@@ -1860,6 +1914,7 @@ export class Actors {
               for (let i = 0; i < 3; i++)
                 this.poolFx('slash', event.x, event.y, 0.72 + i * 0.16, 0, 0, -0.5, 0.18, 2.08 - i * 0.11, RED, false, angle + (i - 1) * 0.11)
             }
+            if (event.breed) this.blow(event)
             break
           }
           this.rising = event.message === 'rising'
@@ -1924,7 +1979,7 @@ export class Actors {
           }
           break
         case 'sever':
-          this.tearWing(event, sim)
+          if (!event.breed) this.tearWing(event, sim)
           break
         case 'hit':
         case 'kill':
@@ -2270,6 +2325,71 @@ export class Actors {
     }
   }
 
+  /** Load each breed shortly before it can first appear, one at a time. */
+  private scout(sim: CombatSim) {
+    const stage = sim.endless ? 1 : sim.stage
+    for (const breed of BREEDS)
+      if (sim.elapsed > arrival(breed, stage) - 24 - SPECIES[breed].height * 2) this.creatures.prepare(breed)
+  }
+
+  /** Draw one creature with its shadow and warning. False while its body is still loading. */
+  private beast(enemy: Enemy, heading: number, dt: number, cull: boolean, sim: CombatSim) {
+    const breed = enemy.breed!
+    const species = SPECIES[breed]
+    let visible = true
+    if (cull) {
+      this.bounds.center.set(enemy.x, enemy.z + species.height * 0.5, enemy.y)
+      visible = this.view.intersectsSphere(this.bounds)
+    }
+    if (enemy.telegraph > 0 && enemy.strike !== undefined) {
+      const s = species.strikes[enemy.strike] ?? species.strikes[0]
+      const magic = s.shape === 'volley'
+      this.omens.add(
+        s.shape, enemy.x, enemy.y, enemy.strikeX ?? 0, enemy.strikeY ?? 1,
+        s.shape === 'leap' ? (enemy.strikeReach ?? s.reach) * Math.min(1, enemy.telegraph / FLIGHT) : s.reach,
+        s.width, 1 - enemy.telegraph / s.windup, magic ? STORM : RED,
+      )
+    }
+    if (!this.creatures.live(enemy, heading, dt, visible)) return false
+    if (!visible) return true
+    const r = enemy.radius
+    this.draw(this.shadows, enemy.x, enemy.y, 0.016, r * (1.5 - Math.min(0.6, enemy.z * 0.5)), 1, r * 1.35, heading)
+    if (enemy.statusTime > 0 && enemy.statusElement === 'electric') this.arcs(enemy, species.height * 0.7, sim.tick)
+    return true
+  }
+
+  /** The moment a creature's blow arrives: torn air, cracked ground or a cast flash. */
+  private blow(event: CombatEvent) {
+    const angle = Math.atan2(event.dx, event.dy)
+    const reach = event.strikeReach ?? 2
+    const height = SPECIES[event.breed!].height
+    switch (event.strike) {
+      case 'arc':
+        for (let i = 0; i < 3; i++)
+          this.poolFx('slash', event.x, event.y, height * (0.4 + i * 0.07), 0, 0, i % 2 ? 0.5 : -0.5, 0.17, reach * (0.94 - i * 0.05), RED, false, angle + (i - 1) * 0.1)
+        break
+      case 'line':
+        this.poolFx('slash', event.x + event.dx * reach * 0.4, event.y + event.dy * reach * 0.4, height * 0.42, 0, 0, 0, 0.15, reach * 0.6, ICHOR, false, angle)
+        break
+      case 'volley':
+        this.poolFx('flare', event.x + event.dx * 0.6, event.y + event.dy * 0.6, height * 0.6, 0, 0, 0.2, 0.24, 1.3, STORM)
+        break
+      default: {
+        // A slam or a landing kicks up the ground where it falls.
+        const ahead = event.strike === 'disc' ? reach : 0
+        const x = event.x + event.dx * ahead, y = event.y + event.dy * ahead
+        const width = event.strike === 'disc' ? event.power : 0.9
+        this.poolFx('ring', x, y, 0.1, 0, 0, 0, 0.34, width * 1.15, event.strike === 'disc' ? RED : STONE)
+        const n = Math.round((event.strike === 'disc' ? 14 : 6) * this.effects.density)
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * TAU + Math.random() * 0.5, v = 1.6 + Math.random() * 2.6
+          this.poolFx(i % 3 ? 'debris' : 'smoke', x + Math.cos(a) * width * 0.5, y + Math.sin(a) * width * 0.5, 0.12,
+            Math.cos(a) * v, Math.sin(a) * v, i % 3 ? 2 + Math.random() * 3 : 0.5, i % 3 ? 0.7 : 0.6, i % 3 ? 0.07 + Math.random() * 0.07 : 0.5, STONE)
+        }
+      }
+    }
+  }
+
   private readonly view = new THREE.Frustum()
   private readonly viewMatrix = new THREE.Matrix4()
   private readonly bounds = new THREE.Sphere(new THREE.Vector3(), 3.2)
@@ -2301,6 +2421,11 @@ export class Actors {
     for (const mesh of this.batches) mesh.count = 0
     this.animateHero(sim, dt)
     if ((sim.route || sim.endless) && sim.tick > 15 * 60) this.hunter.prepare()
+    if (sim.route || sim.endless) this.scout(sim)
+    this.spill = Math.round(120 * this.effects.density)
+    this.creatures.gore = this.effects.blood
+    this.creatures.begin(dt, sim.player.x, sim.player.y)
+    this.omens.begin(dt)
     this.hunter.begin(dt, sim.enemyCount, this.effects.blood, this.hunterTrace)
     const sample = dt > 0 && this.trailTick !== sim.tick
     if (sample) this.trailTick = sim.tick
@@ -2313,9 +2438,12 @@ export class Actors {
       const charging = (ram || aerial) && (enemy.chargeTime ?? 0) > 0
       const size = foeSize(enemy)
       const heading =
-        (ram || aerial) && (charging || enemy.followThrough || enemy.telegraph > 0) && (enemy.chargeX || enemy.chargeY)
+        enemy.breed && enemy.strike !== undefined
+          ? Math.atan2(enemy.strikeX ?? 0, enemy.strikeY ?? 1)
+          : (ram || aerial) && (charging || enemy.followThrough || enemy.telegraph > 0) && (enemy.chargeX || enemy.chargeY)
           ? Math.atan2(enemy.chargeX ?? 0, enemy.chargeY ?? 0)
           : Math.atan2(sim.player.x - enemy.x, sim.player.y - enemy.y)
+      if (enemy.breed && this.beast(enemy, heading, dt, !!cull, sim)) continue
       if (cull && !charging && !enemy.telegraph && !enemy.hunter && size < 2) {
         this.bounds.center.set(enemy.x, enemy.z + 1, enemy.y)
         if (!this.view.intersectsSphere(this.bounds)) continue
@@ -2410,6 +2538,9 @@ export class Actors {
         )
       }
     }
+
+    this.creatures.finish(dt)
+    this.omens.finish()
 
     this.travel.begin(sim.player.x, sim.player.y, dt)
     for (const projectile of sim.projectiles) {
@@ -2545,6 +2676,25 @@ export class Actors {
           if (weapon === 'prism') this.drawLine(x, y, z, a, b, c, 0.03, side === 1 ? STORM : WATER)
           else this.draw(this.sparks, a, b, c, 0.105, 0.1, 0.36, angle + side * 0.26, WATER, phase)
         }
+      } else if (weapon === 'harpoon') {
+        // Steel shaft, two swept barbs and a coil of light still wound around it.
+        this.drawLine(x, y, z, tx, ty, tz, 0.05, WHITE)
+        for (let side = -1; side <= 1; side += 2)
+          this.drawLine(x + dx * 0.1, y + dy * 0.1, z, x - dx * 0.26 - dy * 0.15 * side, y - dy * 0.26 + dx * 0.15 * side, z, 0.032, WHITE)
+        for (let turn = 0; turn < 3; turn++) {
+          const a = sim.elapsed * 24 + projectile.id + turn * 2.1
+          const back = tail * (0.25 + turn * 0.24)
+          const swing = Math.cos(a) * 0.13
+          this.draw(this.sparks, x - dx * back - dy * swing, y - dy * back + dx * swing, z + Math.sin(a) * 0.13, 0.08, 0.08, 0.24, angle, color, a)
+        }
+      } else if (weapon === 'viper') {
+        const a = sim.elapsed * 31 + projectile.id * 1.7
+        for (let side = -1; side <= 1; side += 2) {
+          const sway = Math.sin(a) * 0.09 * side
+          this.drawLine(x, y, z, tx - dy * sway, ty + dx * sway, tz + Math.cos(a) * 0.07 * side, 0.02, color)
+        }
+      } else if (weapon === 'shard') {
+        this.draw(this.sparks, x, y, z, 0.12, 0.09, 0.34, angle, WHITE, projectile.id + sim.elapsed * 9)
       } else if (weapon === 'rocket') {
         const exhaust = 0.58 + 0.11 * Math.sin(sim.tick * 1.71 + projectile.id)
         this.draw(this.flares, tx, ty, tz, 0.42, 0.39, exhaust * 1.55, angle, color)
@@ -2736,12 +2886,42 @@ export class Actors {
         else
           this.poolFx('spark', body.x, body.y, neck, Math.cos(a) * 0.5, Math.sin(a) * 0.5, 2.4, 0.4, 0.05, innerLight(ENEMY_KINDS[body.kind]!, this.inner))
       }
+      if (body.pose === 'riddle' && age < 0.42 && this.tickBudget > 0 && Math.floor(age * 15) > Math.floor((age - dt) * 15)) {
+        // One more round goes through with every jerk.
+        this.tickBudget--
+        const spread = (Math.random() - 0.5) * 2.4
+        const tone = body.blood ? FLESH : innerLight(ENEMY_KINDS[body.kind]!, this.inner)
+        const heading = body.heading
+        const amount = this.effects.blood > 0 ? 4 : 2
+        for (let i = 0; i < amount; i++)
+          this.poolFx(
+            'spark',
+            body.x,
+            body.y,
+            size * (0.7 + Math.random() * 0.7),
+            Math.sin(heading) * (2.4 + i) + Math.cos(heading) * spread,
+            Math.cos(heading) * (2.4 + i) - Math.sin(heading) * spread,
+            1 + Math.random() * 2,
+            0.7,
+            0.05 + 0.03 * Math.random(),
+            tone,
+            body.blood && this.effects.blood > 0,
+          )
+      }
+      if (body.pose === 'flail' && age < 1.5 && this.tickBudget > 0 && Math.floor(age * 22) > Math.floor((age - dt) * 22)) {
+        this.tickBudget--
+        const a = Math.random() * TAU
+        const high = size * (1.2 - Math.min(0.9, Math.max(0, age - 0.75) * 1.6)) * (0.35 + Math.random() * 0.8)
+        this.poolFx('spark', body.x + Math.cos(a) * size * 0.24, body.y + Math.sin(a) * size * 0.24, high, Math.cos(a) * 0.4, Math.sin(a) * 0.4, 1.9, 0.42, 0.11 * size, METEOR)
+        if (Math.floor(age * 22) % 3 === 0)
+          this.poolFx('smoke', body.x, body.y, high + 0.3, 0.1, 0.05, 1.5, 0.7, 0.36 * size, SMOKE)
+      }
       if (body.pose === 'shock' && age < 1.5 && Math.floor(age * 7) > Math.floor((age - dt) * 7)) {
         this.poolFx('smoke', body.x, body.y, 0.28 + size * Math.max(0, 0.6 - age), 0.19, 0.06, 0.95, 0.53, 0.39 * size, SMOKE)
       }
       if (age >= landed && age - dt < landed) {
         const frozen = body.pose === 'freeze',
-          hot = body.pose === 'burn'
+          hot = body.pose === 'burn' || body.pose === 'flail'
         const tint = frozen ? WATER : hot ? METEOR : STONE
         this.poolFx('smoke', body.x, body.y, 0.14, 0, 0, 0.73, 0.37, 0.45 * size, tint)
         if (frozen || hot || body.pose === 'shock') {
@@ -3146,7 +3326,7 @@ export class Actors {
                     0.6 + Math.random(),
                     0.45,
                     effect.scale * 0.5,
-                    FLESH,
+                    effect.color,
                     true,
                   )
                 }

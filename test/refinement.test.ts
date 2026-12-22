@@ -59,7 +59,7 @@ test('rank eight grants evolution after seven refinements', () => {
     s.status = 'cards'
     const card = s.cardChoices.find((x) => x.id === 'pistol')!
     assert.equal(card.nextLevel, n)
-    assert.equal(card.rarity === 'Mythical',n===8)
+    assert.equal(card.rarity === 'Mythical', n === 8)
     const options = s.optionsFor(card)
     assert.equal(options.length, 3)
     assert.ok(s.chooseCard('pistol', options[0].id))
