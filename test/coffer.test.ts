@@ -1,7 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Progression } from '../src/progression.ts'
-import { attunement, artifacts, attuned, familyOf, gradeOf, placesAt, type Attuned } from '../src/coffer.ts'
+import {
+  attunement,
+  artifacts,
+  attuned,
+  drawArtifact,
+  familyOf,
+  gradeOf,
+  placesAt,
+  type Attuned,
+} from '../src/coffer.ts'
 import { CombatSim } from '../src/combat.ts'
 import { heroKit } from '../src/heroKit.ts'
 import { rewardsSince } from '../src/story.ts'
@@ -135,4 +144,15 @@ test('Undertow takes one blow, Bedrock softens them at low health, Ninth Second 
   const clock = { phase: 'steady', left: 0, total: 1 }
   assert.equal(time.readClock('attuned', clock).phase, 'active')
   assert.equal(attuned.length, 5)
+})
+
+test('better chests bring what is missing, and Epic ones finish a family', () => {
+  const ranks = artifacts.map((_, id) => Number([4, 5, 0].includes(id)))
+  const box = { day: 0, visits: 0, keys: 0, chests: [], ranks, equipped: [] }
+  for (const roll of [0, 0.3, 0.99]) {
+    assert.equal(drawArtifact(box, 3, roll), 12, 'the last of Sky')
+    assert.equal(ranks[drawArtifact(box, 2, roll)], 0)
+  }
+  assert.equal(drawArtifact(box, 0, 0), 0)
+  assert.equal(drawArtifact({ ...box, ranks: ranks.map(() => 1) }, 5, 0.99), 14)
 })

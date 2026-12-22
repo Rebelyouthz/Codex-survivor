@@ -21,6 +21,7 @@ import {
   artifactGate,
   artifacts,
   attunement,
+  drawArtifact,
   placesAt,
   grades,
   grantChest,
@@ -1299,7 +1300,7 @@ export class Progression {
       state.coins = count(state.coins + 3 + grade * 3)
       addStock(state, { scrap: grade + 1, essence: Math.floor(grade / 2), ore: grade > 2 ? 2 : 0 })
       if (state.hero.level >= artifactGate) {
-        const id = Math.floor(roll * artifacts.length)
+        const id = drawArtifact(box, grade, roll)
         if (box.ranks[id] === 24) addStock(state, { essence: 6 })
         else box.ranks[id] = Math.min(24, Math.max(grade * 4 + 1, box.ranks[id] + 1))
       }

@@ -114,6 +114,21 @@ export function attunement(box: Coffer) {
     power: full < 0 ? undefined : attuned[full].id,
   }
 }
+/**
+ * Which artifact a chest holds. Rare chests and better ones bring something new while anything is
+ * missing, and Epic ones look first in the family Liv has come furthest with.
+ */
+export function drawArtifact(box: Coffer, grade: number, roll: number) {
+  const missing = artifacts.map((_, id) => id).filter((id) => !box.ranks[id])
+  if (grade < 2 || !missing.length) return Math.floor(roll * artifacts.length)
+  let pool = missing
+  if (grade > 2) {
+    const held = (id: number) => box.ranks.filter((rank, other) => rank && familyOf(other) === familyOf(id)).length
+    const most = Math.max(...missing.map(held))
+    pool = missing.filter((id) => held(id) === most)
+  }
+  return pool[Math.floor(roll * pool.length)]!
+}
 export function grantChest(box: Coffer, grade: number) {
   box.keys = Math.min(1e9, box.keys + 1)
   box.chests[grade] = Math.min(1e9, box.chests[grade] + 1)

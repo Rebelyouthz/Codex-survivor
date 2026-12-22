@@ -135,6 +135,8 @@ for (const pilot of pilots)
         life: Math.round(r.kit.maxHealth),
         hero: s.hero.level,
         power: r.kit.attuned ?? '',
+        artifacts: s.coffer.ranks.filter(Boolean).length,
+        boxes: s.workshop.boxes,
         skills: s.hero.skills.length,
         built: phases.flat().filter((id) => game.buildInfo(id).completed).length,
         parts: s.workshop.parts,
