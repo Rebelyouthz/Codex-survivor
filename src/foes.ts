@@ -1316,18 +1316,15 @@ export class Foes {
     if (enemy.swarm) this.tint.setRGB(0.33, 0.072, -0.035)
     if (enemy.shrike) this.tint.setRGB(0.12 + 0.15 * p.windup, 0.046 + p.windup * 0.06, 0.005)
     if (enemy.statusTime > 0) this.tint.lerp(elements[enemy.statusElement], 0.23 + 0.077 * breath)
-    if (m.cut) {
-      const heat = smooth(enemy.flash, 0, 0.096)
-      this.tint.r += 0.61 * heat
-      this.tint.g += 0.32 * heat
-      this.tint.b += 0.17 * heat
-    } else if (enemy.flash > 0) {
-      // Let the texture show through a short elemental rim when a round lands.
-      const flash = smooth(enemy.flash, 0, 0.096)
+    if (enemy.flash > 0) {
+      // No white blink: the struck body darkens and reddens for a beat, as if it were
+      // wet. An elemental round leaves a faint breath of its own colour.
+      const sting = smooth(enemy.flash, 0, 0.096)
       const glow = elements[m.impactTint]
-      this.tint.r += (0.12 + glow.r * 0.68) * flash
-      this.tint.g += (0.12 + glow.g * 0.68) * flash
-      this.tint.b += (0.12 + glow.b * 0.68) * flash
+      const charge = m.cut || m.impactTint === 'physical' ? 0 : 0.2
+      this.tint.r += (0.13 + glow.r * charge) * sting
+      this.tint.g += (glow.g * charge - 0.11) * sting
+      this.tint.b += (glow.b * charge - 0.1) * sting
     }
     const lunge = ram ? 0 : size * (p.strike * m.blow.lunge - p.windup * 0.07) * (ranged ? 0.5 : 1)
     this.position.set(
@@ -1598,8 +1595,9 @@ export class Foes {
       p.spread *= 0.27
     }
     const dim = smooth(age, 0.05, 0.61) * 0.69
-    const flash = 0.74 * (1 - smooth(age, 0.016, 0.125))
-    this.tint.setScalar(flash - dim)
+    // The killing blow reads through the fall and the blood, never through a flash.
+    const sting = 1 - smooth(age, 0.016, 0.2)
+    this.tint.setRGB(0.16 * sting - dim, -0.1 * sting - dim, -0.1 * sting - dim)
     if (frozen) this.tint.lerp(elements.ice, 0.86 * (1 - smooth(age, 0.35, 1.34)))
     if (lit) this.tint.lerp(elements.fire, 0.62 * (1 - smooth(age, delay * 0.9, delay + 0.7)))
     if (withering) this.tint.lerp(elements.poison, 0.53 * (1 - smooth(age, 0.23, 0.98)))

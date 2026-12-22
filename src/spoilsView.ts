@@ -1,0 +1,663 @@
+import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { CACHE_TICKS, TRAP } from './spoils.ts'
+import type { CombatSim, Enemy, Pickup } from './combat.ts'
+import type { Omens } from './omens.ts'
+import { RUNE_COLORS } from './runes.ts'
+
+/**
+ * Caches, traps, the golden scarab and the parts that lie on the ground. All of it shares one
+ * material: each vertex carries its own colour, and those marked as lit take the light of the
+ * instance, so one program draws the lot and nothing is built or loaded during a run.
+ */
+const TAU = Math.PI * 2
+const SEEN = 21
+
+type Paint = (x: number, y: number, z: number) => THREE.ColorRepresentation
+const ink = new THREE.Color()
+
+/** Give a piece its colours. `lit` marks the vertices that glow in the colour of the instance. */
+function paint(geometry: THREE.BufferGeometry, tone: Paint | THREE.ColorRepresentation, lit = 0) {
+  const flat = geometry.index ? geometry.toNonIndexed() : geometry
+  flat.deleteAttribute('uv')
+  flat.computeVertexNormals()
+  const at = flat.getAttribute('position')
+  const colors = new Float32Array(at.count * 3)
+  // One colour per face keeps the facets clean.
+  for (let i = 0; i < at.count; i += 3) {
+    const x = (at.getX(i) + at.getX(i + 1) + at.getX(i + 2)) / 3,
+      y = (at.getY(i) + at.getY(i + 1) + at.getY(i + 2)) / 3,
+      z = (at.getZ(i) + at.getZ(i + 1) + at.getZ(i + 2)) / 3
+    ink.set(typeof tone === 'function' ? tone(x, y, z) : tone)
+    for (let k = 0; k < 3; k++) ink.toArray(colors, (i + k) * 3)
+  }
+  flat.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  flat.setAttribute('aLit', new THREE.BufferAttribute(new Float32Array(at.count).fill(lit), 1))
+  return flat
+}
+const cube = (w: number, h: number, d: number, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z)
+/** A steady stream for shapes, so every visit sees the same stones. */
+function shaper(seed: number) {
+  let s = seed
+  return () => (s = (s * 16807) % 2147483647) / 2147483647
+}
+
+/** A crystal: six sides, a waist and a point. */
+function shard(height: number, girth: number) {
+  return new THREE.LatheGeometry(
+    [new THREE.Vector2(girth * 0.62, 0), new THREE.Vector2(girth, height * 0.58), new THREE.Vector2(0, height)],
+    6,
+  )
+}
+
+export function bloomGeometry() {
+  const random = shaper(41)
+  const parts: THREE.BufferGeometry[] = []
+  // A split husk of dark stone, and the light it failed to hold.
+  for (let i = 0; i < 7; i++) {
+    const a = (i * TAU) / 7
+    const plate = new THREE.DodecahedronGeometry(0.24)
+      .scale(0.8, 0.95 + random() * 0.4, 0.5)
+      .rotateX(-0.42)
+      .translate(0, 0.17, 0.37)
+      .rotateY(a)
+    parts.push(paint(plate, (_x, y) => (y > 0.3 ? '#4a4048' : '#241f29')))
+  }
+  parts.push(paint(new THREE.IcosahedronGeometry(0.3, 1).scale(1, 0.85, 1).translate(0, 0.27, 0), '#3a1206', 1))
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4,
+      lean = i ? 0.24 + 0.34 * random() : 0,
+      tall = i ? 0.42 + 0.38 * random() : 0.98
+    const crystal = shard(tall, 0.085 + 0.045 * random())
+      .rotateX(lean)
+      .rotateY(a)
+      .translate(Math.sin(a) * lean * 0.36, 0.2, Math.cos(a) * lean * 0.36)
+    parts.push(
+      paint(crystal, (_x, y) => (y > 0.75 ? '#ffd9a8' : y > 0.45 ? '#a4481c' : '#3d1610'), i % 2 ? 0.55 : 0.85),
+    )
+  }
+  return mergeGeometries(parts)!
+}
+
+export function stoneGeometry() {
+  const parts: THREE.BufferGeometry[] = []
+  const menhir = new THREE.CylinderGeometry(0.21, 0.42, 2.1, 5, 6).translate(0, 1.05, 0)
+  const at = menhir.getAttribute('position')
+  for (let i = 0; i < at.count; i++) {
+    const y = at.getY(i)
+    const twist = y * 0.26
+    const x = at.getX(i),
+      z = at.getZ(i)
+    const swell = 1 + 0.1 * Math.sin(y * 5.1)
+    at.setXYZ(
+      i,
+      (x * Math.cos(twist) - z * Math.sin(twist)) * swell,
+      y,
+      (x * Math.sin(twist) + z * Math.cos(twist)) * swell * 0.8,
+    )
+  }
+  parts.push(paint(menhir, (_x, y) => (y > 1.7 ? '#8b93a6' : y > 0.8 ? '#646d84' : '#454d62')))
+  // Copper bands, a crown of prongs and the spark they hold between them.
+  for (const [y, r] of [
+    [0.52, 0.42],
+    [1.5, 0.31],
+  ] as const)
+    parts.push(paint(new THREE.TorusGeometry(r, 0.035, 5, 14).rotateX(Math.PI / 2).translate(0, y, 0), '#b06c35'))
+  for (let i = 0; i < 4; i++) {
+    const a = (i * TAU) / 4 + 0.4
+    parts.push(
+      paint(new THREE.ConeGeometry(0.045, 0.55, 4).rotateX(-0.3).translate(0, 2.3, 0.21).rotateY(a), (_x, y) =>
+        y > 2.4 ? '#ffc48a' : '#a4622f',
+      ),
+    )
+  }
+  parts.push(paint(new THREE.OctahedronGeometry(0.15).scale(1, 1.4, 1).translate(0, 2.46, 0), '#1a3a58', 1.5))
+  // Runes cut into the faces.
+  for (let i = 0; i < 5; i++) {
+    const a = (i * TAU) / 5 + 0.62
+    for (let k = 0; k < 3; k++) {
+      const y = 0.82 + k * 0.26
+      parts.push(
+        paint(cube(0.035, 0.17, 0.02, 0, y, 0.31 - y * 0.045).rotateY(a), '#17304a', 1),
+        paint(
+          new THREE.BoxGeometry(0.025, 0.11, 0.02)
+            .rotateZ(k % 2 ? 0.8 : -0.8)
+            .translate(0.036, y + 0.03, 0.31 - y * 0.045)
+            .rotateY(a),
+          '#17304a',
+          1,
+        ),
+      )
+    }
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.13
+    parts.push(
+      paint(
+        new THREE.DodecahedronGeometry(0.15).scale(1, 0.6, 1).translate(Math.cos(a) * 0.48, 0.05, Math.sin(a) * 0.48),
+        '#3b4152',
+      ),
+    )
+  }
+  return mergeGeometries(parts)!
+}
+
+export function teethGeometry() {
+  const random = shaper(97)
+  const parts: THREE.BufferGeometry[] = []
+  // Broken ground, not a plate: slabs of dark earth pushed up by what grows beneath.
+  for (let i = 0; i < 10; i++) {
+    const a = i * 2.39996,
+      r = 0.36 * Math.sqrt(i)
+    parts.push(
+      paint(
+        new THREE.DodecahedronGeometry(0.34)
+          .scale(1.25, 0.2, 1)
+          .rotateY(a)
+          .rotateZ((random() - 0.5) * 0.3)
+          .translate(Math.cos(a) * r, 0.02, Math.sin(a) * r),
+        (_x, y) => (y > 0.06 ? '#5a4236' : '#37291f'),
+      ),
+    )
+  }
+  for (let i = 0; i < 12; i++) {
+    const r = i ? 0.42 + 0.66 * Math.sqrt((i - 0.5) / 11) : 0,
+      a = i * 2.39996,
+      tall = (1.24 - r * 0.42) * (0.82 + 0.36 * random()),
+      girth = 0.145 + 0.045 * random()
+    const fang = new THREE.ConeGeometry(girth, tall, 7, 5).translate(0, tall / 2, 0)
+    const at = fang.getAttribute('position')
+    // Every fang curls inward: what lands here does not slide off.
+    for (let v = 0; v < at.count; v++) at.setX(v, at.getX(v) - 0.3 * (at.getY(v) / tall) ** 2 * tall)
+    parts.push(
+      paint(fang, (_x, y) =>
+        y > tall * 0.8 ? '#fff3d6' : y > tall * 0.55 ? '#dcc59c' : y > tall * 0.2 ? '#b08c5f' : '#6e4d34',
+      )
+        .rotateZ(-0.12 - 0.3 * r)
+        .rotateY(-a)
+        .translate(Math.cos(a) * r, 0, Math.sin(a) * r),
+    )
+    // A thin vein down each fang fills when the bed has fed.
+    const vein = cube(0.03, tall * 0.5, 0.03, girth * 0.72, tall * 0.26, 0)
+    parts.push(
+      paint(vein, '#5e120e', 0.9)
+        .rotateZ(-0.12 - 0.3 * r)
+        .rotateY(-a)
+        .translate(Math.cos(a) * r, 0, Math.sin(a) * r),
+    )
+  }
+  for (let i = 0; i < 11; i++) {
+    const a = (i * TAU) / 11 + random() * 0.3
+    parts.push(
+      paint(
+        new THREE.DodecahedronGeometry(0.13 + 0.08 * random())
+          .scale(1.2, 0.6, 0.85)
+          .rotateY(-a)
+          .translate(Math.cos(a) * (1.22 + random() * 0.16), 0.04, Math.sin(a) * (1.22 + random() * 0.16)),
+        i % 3 ? '#6b5a4c' : '#86705a',
+      ),
+    )
+  }
+  return mergeGeometries(parts)!
+}
+
+const GILT = '#f09a35',
+  DEEP = '#8c4a1a',
+  OAK = '#4a2a20'
+export function chestGeometry() {
+  const parts = [
+    paint(cube(1.12, 0.46, 0.7, 0, 0.31, 0), (_x, y) => (y > 0.5 ? '#6b4030' : OAK)),
+    paint(cube(1.2, 0.09, 0.78, 0, 0.09, 0), DEEP),
+    paint(cube(1.19, 0.07, 0.77, 0, 0.53, 0), GILT),
+    // The lock, set with the stone that tells its worth.
+    paint(cube(0.24, 0.26, 0.06, 0, 0.43, 0.38), GILT),
+    paint(new THREE.OctahedronGeometry(0.085).scale(1, 1.25, 0.7).translate(0, 0.43, 0.425), '#20303a', 1.6),
+    // What shows when the lid is up.
+    paint(cube(0.98, 0.02, 0.56, 0, 0.555, 0), '#3a2a12', 1.15),
+  ]
+  for (const x of [-1, 1]) {
+    for (const z of [-1, 1]) {
+      parts.push(paint(cube(0.13, 0.46, 0.13, x * 0.54, 0.31, z * 0.33), (_x, y) => (y > 0.44 ? '#ffd27a' : GILT)))
+      parts.push(paint(new THREE.DodecahedronGeometry(0.1).translate(x * 0.54, 0.06, z * 0.33), DEEP))
+    }
+    parts.push(paint(cube(0.035, 0.03, 0.56, x * 0.565, 0.32, 0), '#24343d', 0.8))
+    parts.push(paint(cube(0.07, 0.4, 0.745, x * 0.27, 0.31, 0), DEEP))
+  }
+  return mergeGeometries(parts)!
+}
+/** The lid turns about its back edge, which lies on the axis. */
+export function lidGeometry() {
+  const vault = new THREE.CylinderGeometry(0.36, 0.36, 1.12, 10, 1, false, 0, Math.PI)
+    .rotateZ(Math.PI / 2)
+    .rotateX(-Math.PI / 2)
+  const at = vault.getAttribute('position')
+  // The half barrel can come out on either side: sit it on the rim.
+  for (let i = 0; i < at.count; i++) at.setY(i, Math.abs(at.getY(i)) * 0.78)
+  const parts = [paint(vault.translate(0, 0, 0.36), (_x, y) => (y > 0.2 ? '#7a4a34' : OAK))]
+  for (const x of [-0.54, -0.27, 0.27, 0.54]) {
+    const rib = new THREE.TorusGeometry(0.365, x * x > 0.2 ? 0.05 : 0.032, 5, 10, Math.PI)
+      .rotateY(Math.PI / 2)
+      .scale(1, 0.8, 1)
+    parts.push(paint(rib.translate(x, 0, 0.36), x * x > 0.2 ? GILT : DEEP))
+  }
+  parts.push(paint(cube(0.15, 0.16, 0.07, 0, 0.04, 0.74), '#ffd27a'))
+  parts.push(paint(cube(0.3, 0.03, 0.03, 0, 0.295, 0.36), '#24343d', 0.9))
+  return mergeGeometries(parts)!
+}
+
+/** The joint that seats a part: a toothed ring with a bright bore. */
+export function couplingGeometry() {
+  const parts = [
+    paint(new THREE.TorusGeometry(0.2, 0.062, 6, 16), (_x, _y, z) => (z > 0 ? '#ffce73' : GILT)),
+    paint(new THREE.CylinderGeometry(0.13, 0.13, 0.05, 6).rotateX(Math.PI / 2), '#17343c', 1.3),
+  ]
+  for (let i = 0; i < 8; i++)
+    parts.push(paint(cube(0.075, 0.085, 0.1, 0, 0.275, 0).rotateZ((i * TAU) / 8), i % 2 ? '#ffdc93' : GILT))
+  return mergeGeometries(parts)!
+}
+/** A field case with a weapon part inside. */
+export function caseGeometry() {
+  const parts = [
+    paint(cube(0.5, 0.2, 0.34), (_x, y) => (y > 0.05 ? '#59636f' : '#2d343d')),
+    paint(cube(0.515, 0.032, 0.355), '#1a2a33', 1.4),
+    paint(cube(0.16, 0.045, 0.05, 0, 0.12, 0), GILT),
+  ]
+  for (const x of [-1, 1])
+    for (const z of [-1, 1]) parts.push(paint(cube(0.09, 0.23, 0.09, x * 0.22, 0, z * 0.14), GILT))
+  for (const x of [-0.11, 0.11]) parts.push(paint(cube(0.03, 0.012, 0.22, x, 0.104, 0), '#1a2a33', 1.1))
+  return mergeGeometries(parts)!
+}
+export function coinGeometry() {
+  return mergeGeometries([
+    paint(new THREE.CylinderGeometry(0.13, 0.13, 0.032, 12), (_x, y) => (Math.abs(y) > 0.012 ? '#ffcf5e' : '#b8782a')),
+    paint(new THREE.CylinderGeometry(0.066, 0.066, 0.044, 4), '#ffe9a6', 0.2),
+  ])!
+}
+
+/** Head towards +z. The wing cases stand open in flight. */
+export function scarabGeometry() {
+  const gold = (low: string, high: string) => (_x: number, y: number) => (y > 0.08 ? high : low)
+  const parts = [
+    paint(
+      new THREE.IcosahedronGeometry(0.3, 2).scale(0.88, 0.6, 1.25).translate(0, 0, -0.12),
+      gold('#a8480c', '#f0922a'),
+    ),
+    paint(
+      new THREE.IcosahedronGeometry(0.24, 1).scale(1.12, 0.72, 0.7).translate(0, 0.05, 0.31),
+      gold('#b8560f', '#ffae3c'),
+    ),
+    paint(
+      new THREE.IcosahedronGeometry(0.14, 1).scale(1, 0.72, 0.85).translate(0, 0, 0.52),
+      gold('#a8480c', '#ffbe5c'),
+    ),
+    // The sun it carries.
+    paint(new THREE.IcosahedronGeometry(0.115, 1).translate(0, 0.27, 0.3), '#57330a', 1.7),
+  ]
+  for (const side of [-1, 1]) {
+    // A wing case, swung out and up.
+    const shell = new THREE.IcosahedronGeometry(0.3, 2).scale(0.66, 0.34, 1.34)
+    shell
+      .translate(side * 0.12, 0, -0.33)
+      .rotateY(side * -0.62)
+      .rotateZ(side * 0.7)
+      .translate(side * 0.13, 0.17, 0.14)
+    parts.push(paint(shell, (_x, y) => (y > 0.32 ? '#ffc258' : y > 0.2 ? '#f08c22' : '#a34a10')))
+    parts.push(paint(new THREE.OctahedronGeometry(0.032).translate(side * 0.1, 0.03, 0.6), '#5c1607', 2))
+    const horn = new THREE.ConeGeometry(0.035, 0.3, 5).translate(0, 0.15, 0)
+    horn
+      .rotateX(1.05)
+      .rotateY(side * 0.42)
+      .translate(side * 0.07, 0.03, 0.58)
+    parts.push(paint(horn, (_x, _y, z) => (z > 0.74 ? '#fff0c4' : '#c5852c')))
+    for (let i = 0; i < 3; i++) {
+      const thigh = cube(0.035, 0.24, 0.035, 0, -0.12, 0)
+      thigh.rotateZ(side * 0.95).translate(side * 0.16, -0.05, 0.28 - i * 0.24)
+      const shin = cube(0.024, 0.24, 0.024, 0, -0.12, 0)
+      shin.rotateZ(side * -0.2).translate(side * 0.35, -0.19, 0.28 - i * 0.24)
+      parts.push(paint(thigh, '#a4671f'), paint(shin, '#7a4a1c'))
+    }
+  }
+  return mergeGeometries(parts)!
+}
+/** One membranous wing on the right, hinged at the origin. */
+export function wingGeometry() {
+  const shape = new THREE.Shape()
+  shape.moveTo(0, 0.05)
+  shape.quadraticCurveTo(0.44, 0.34, 0.98, 0.16)
+  shape.quadraticCurveTo(1.12, 0.0, 0.92, -0.2)
+  shape.quadraticCurveTo(0.5, -0.46, 0, -0.08)
+  const membrane = new THREE.ShapeGeometry(shape, 8).rotateX(Math.PI / 2)
+  const parts = [paint(membrane, '#7a3c08', 0.34)]
+  for (const [a, length] of [
+    [-0.18, 1],
+    [0.06, 0.96],
+    [0.3, 0.74],
+  ] as const)
+    parts.push(paint(cube(length, 0.012, 0.018, length / 2, 0, 0).rotateY(a), '#ffd884', 0.7))
+  return mergeGeometries(parts)!
+}
+
+const beamVertex = /* glsl */ `
+varying vec2 vUv;
+varying vec4 vTone;
+attribute vec4 aTone;
+void main() {
+  vUv = uv;
+  vTone = aTone;
+  // A card that turns with the camera about its own foot.
+  vec4 foot = viewMatrix * modelMatrix * instanceMatrix * vec4(0., position.y, 0., 1.);
+  float wide = length(instanceMatrix[0].xyz);
+  foot.x += position.x * wide;
+  gl_Position = projectionMatrix * foot;
+}`
+const beamFragment = /* glsl */ `
+uniform float clock;
+varying vec2 vUv;
+varying vec4 vTone;
+void main() {
+  float side = abs(vUv.x - .5) * 2.;
+  float core = exp(-side * side * 26.), veil = exp(-side * side * 3.6) * (1. - side);
+  float rise = pow(1. - vUv.y, 1.7) * smoothstep(0., .05, vUv.y);
+  float mote = smoothstep(.93, 1., sin(vUv.y * 34. - clock * 3.1 + side * 5.) * .5 + .5) * (1. - side);
+  gl_FragColor = vec4(vTone.rgb * vTone.a * rise * (core * .75 + veil * .34 + mote * .4), 1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`
+
+/** An instanced batch whose light can be set per copy. */
+class Batch {
+  readonly mesh: THREE.InstancedMesh
+  private readonly tint: THREE.InstancedBufferAttribute
+  constructor(name: string, geometry: THREE.BufferGeometry, material: THREE.Material, size: number, shadow = true) {
+    this.tint = new THREE.InstancedBufferAttribute(new Float32Array(size * 3), 3).setUsage(THREE.DynamicDrawUsage)
+    geometry.setAttribute('aTint', this.tint)
+    this.mesh = new THREE.InstancedMesh(geometry, material, size)
+    this.mesh.name = name
+    this.mesh.count = 0
+    this.mesh.frustumCulled = false
+    this.mesh.castShadow = shadow
+    this.mesh.receiveShadow = shadow
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+  }
+  add(matrix: THREE.Matrix4, light: THREE.Color, strength: number) {
+    const { mesh } = this
+    if (mesh.count === mesh.instanceMatrix.count) return
+    mesh.setMatrixAt(mesh.count, matrix)
+    this.tint.setXYZ(mesh.count, light.r * strength, light.g * strength, light.b * strength)
+    mesh.count++
+  }
+  finish() {
+    const { mesh } = this
+    if (!mesh.count) return
+    mesh.instanceMatrix.clearUpdateRanges()
+    mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16)
+    mesh.instanceMatrix.needsUpdate = true
+    this.tint.clearUpdateRanges()
+    this.tint.addUpdateRange(0, mesh.count * 3)
+    this.tint.needsUpdate = true
+  }
+}
+
+export const EMBER = new THREE.Color(1, 0.36, 0.08)
+export const RIME = new THREE.Color(0.3, 0.78, 1)
+const STORM = new THREE.Color(0.08, 0.38, 1)
+const GORE = new THREE.Color(1, 0.1, 0.06)
+export const GOLD = new THREE.Color(1, 0.72, 0.24)
+const MINT = new THREE.Color(0.35, 1, 0.82)
+
+export class SpoilsView {
+  readonly root = new THREE.Group()
+  private readonly solid: THREE.MeshStandardMaterial
+  private readonly bloom: Batch
+  private readonly stone: Batch
+  private readonly teeth: Batch
+  private readonly chest: Batch
+  private readonly lid: Batch
+  private readonly coupling: Batch
+  private readonly crate: Batch
+  private readonly coin: Batch
+  private readonly body: Batch
+  private readonly wing: Batch
+  private readonly batches: Batch[]
+  private readonly beams: THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial>
+  private readonly tones: THREE.InstancedBufferAttribute
+  private readonly matrix = new THREE.Matrix4()
+  private readonly local = new THREE.Matrix4()
+  private readonly at = new THREE.Vector3()
+  private readonly size = new THREE.Vector3()
+  private readonly turn = new THREE.Quaternion()
+  private readonly euler = new THREE.Euler()
+
+  constructor() {
+    this.root.name = 'Spoils and traps'
+    const solid = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      flatShading: true,
+      roughness: 0.52,
+      metalness: 0.18,
+      side: THREE.DoubleSide,
+    })
+    solid.onBeforeCompile = (shader) => {
+      shader.vertexShader =
+        'attribute float aLit; attribute vec3 aTint; varying vec3 vLight;\n' +
+        shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLight = aLit * aTint;')
+      shader.fragmentShader =
+        'varying vec3 vLight;\n' +
+        shader.fragmentShader.replace(
+          '#include <emissivemap_fragment>',
+          '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vLight + vColor * 0.2;',
+        )
+    }
+    solid.customProgramCacheKey = () => 'spoils'
+    this.solid = solid
+    this.bloom = new Batch('Blooms', bloomGeometry(), solid, 9)
+    this.stone = new Batch('Storm stones', stoneGeometry(), solid, 4)
+    this.teeth = new Batch('Warden teeth', teethGeometry(), solid, 6)
+    this.chest = new Batch('Caches', chestGeometry(), solid, 4)
+    this.lid = new Batch('Cache lids', lidGeometry(), solid, 4)
+    this.coupling = new Batch('Couplings', couplingGeometry(), solid, 16)
+    this.crate = new Batch('Part cases', caseGeometry(), solid, 12)
+    this.coin = new Batch('Coins', coinGeometry(), solid, 48)
+    this.body = new Batch('Golden scarab', scarabGeometry(), solid, 2)
+    this.wing = new Batch('Scarab wings', wingGeometry(), solid, 4, false)
+    this.batches = [
+      this.bloom,
+      this.stone,
+      this.teeth,
+      this.chest,
+      this.lid,
+      this.coupling,
+      this.crate,
+      this.coin,
+      this.body,
+      this.wing,
+    ]
+    const card = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0)
+    this.tones = new THREE.InstancedBufferAttribute(new Float32Array(24 * 4), 4).setUsage(THREE.DynamicDrawUsage)
+    card.setAttribute('aTone', this.tones)
+    this.beams = new THREE.InstancedMesh(
+      card,
+      new THREE.ShaderMaterial({
+        uniforms: { clock: { value: 0 } },
+        vertexShader: beamVertex,
+        fragmentShader: beamFragment,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+      24,
+    )
+    this.beams.name = 'Light over finds'
+    this.beams.count = 0
+    this.beams.frustumCulled = false
+    this.beams.renderOrder = 2
+    this.beams.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    this.root.add(...this.batches.map((b) => b.mesh), this.beams)
+  }
+
+  begin(elapsed: number) {
+    for (const batch of this.batches) batch.mesh.count = 0
+    this.beams.count = 0
+    this.beams.material.uniforms.clock!.value = elapsed % 1000
+  }
+
+  private pose(x: number, y: number, z: number, yaw: number, size: number, tall = size, pitch = 0, roll = 0) {
+    this.turn.setFromEuler(this.euler.set(pitch, yaw, roll, 'YXZ'))
+    return this.matrix.compose(this.at.set(x, y, z), this.turn, this.size.set(size, tall, size))
+  }
+
+  beam(x: number, y: number, height: number, width: number, light: THREE.Color, strength: number) {
+    const i = this.beams.count
+    if (i === this.beams.instanceMatrix.count) return
+    this.beams.setMatrixAt(
+      i,
+      this.matrix.compose(this.at.set(x, 0.02, y), this.turn.identity(), this.size.set(width, height, 1)),
+    )
+    this.tones.setXYZW(i, light.r, light.g, light.b, strength)
+    this.beams.count++
+  }
+
+  /** Everything that stands in the sector, and the warnings it paints on the ground. */
+  field(sim: CombatSim, omens: Omens) {
+    const { x: hx, y: hy } = sim.player
+    const t = sim.elapsed
+    const heat = sim.stage === 3 ? RIME : EMBER
+    for (const trap of sim.traps) {
+      const { x, y } = trap
+      if (trap.phase !== sim.phase || Math.abs(x - hx) > SEEN || Math.abs(y - hy) > SEEN) continue
+      const since = (sim.tick - trap.usedAt) / 60
+      const yaw = x * 1.7 + y
+      if (trap.kind === 'bloom') {
+        if (trap.litAt) {
+          const p = 1 - (trap.litAt - sim.tick) / TRAP.bloom.fuse
+          const shake = 0.05 * p * Math.sin(sim.tick * 2.3)
+          this.bloom.add(
+            this.pose(x + shake, 0, y - shake, yaw, 1 + 0.34 * p * p, 1 + 0.5 * p * p),
+            heat,
+            1.1 + 5 * p * p,
+          )
+          omens.add('disc', x, y, 0, 1, 0, TRAP.bloom.reach, p, heat, 0.75)
+          continue
+        }
+        // It grows back over the last seconds of its rest.
+        const left = (trap.readyAt - sim.tick) / 60
+        if (left > 5) continue
+        const grown = 1 - Math.max(0, left) / 5
+        const size = grown * grown * (3 - 2 * grown) * (1 + 0.025 * Math.sin(t * 2.4 + x))
+        this.bloom.add(
+          this.pose(x, 0, y, yaw, Math.max(0.05, size)),
+          heat,
+          (0.75 + 0.35 * Math.sin(t * 2.4 + x)) * grown,
+        )
+      } else if (trap.kind === 'stone') {
+        const rest = Math.max(0, (trap.readyAt - sim.tick) / TRAP.stone.rest)
+        const flash = since < 0.5 ? (1 - since * 2) ** 2 * 6 : 0
+        const charge = rest ? 0.05 + 0.3 * (1 - rest) ** 3 : 0.8 + 0.3 * Math.sin(t * 5 + x) * Math.sin(t * 3.3)
+        this.stone.add(this.pose(x, 0, y, yaw, 1), STORM, charge + flash)
+      } else {
+        const fed = since < 3.5 ? (1 - since / 3.5) ** 2 : 0
+        const jab = since < 0.3 ? 0.22 * Math.sin((since / 0.3) * Math.PI) : 0
+        this.teeth.add(this.pose(x, 0, y, yaw, 1, 1 + jab), GORE, 0.1 + 1.5 * fed)
+      }
+    }
+    for (const cache of sim.caches) {
+      const { x, y, grade } = cache
+      if (cache.phase !== sim.phase) continue
+      const light = RUNE_COLORS[Math.min(5, grade)]!
+      const open = cache.openedAt >= 0 ? (sim.tick - cache.openedAt) / 60 : -1
+      const far = Math.abs(x - hx) > SEEN || Math.abs(y - hy) > SEEN
+      if (open < 0 && !far) this.beam(x, y, 4.6 + grade * 0.5, 1.15, light, 0.62 + 0.12 * Math.sin(t * 2 + x))
+      if (far || open > 9) continue
+      // Opened: the lid swings past its stop and settles, light stands up out of the box, and later it sinks away.
+      const sink = open > 7.5 ? ((open - 7.5) / 1.5) * 0.9 : 0
+      const swing = open < 0 ? 0 : 1.95 * (1 - Math.exp(-open * 9) * Math.cos(open * 13))
+      const work = Math.min(1, cache.worked / CACHE_TICKS)
+      const shake = open < 0 && work ? Math.sin(sim.tick * 1.9) * 0.02 * work : 0
+      const yaw = Math.atan2(-x, -y) * 0.35
+      const glow = open < 0 ? 0.55 + 0.2 * Math.sin(t * 3) + 2.4 * work : 0.4 + 3.2 * Math.exp(-open * 1.6)
+      this.chest.add(this.pose(x + shake, -sink, y, yaw, 1), light, glow)
+      this.local.makeRotationX(-swing).setPosition(0, 0.56, -0.36)
+      this.lid.add(this.pose(x + shake, -sink, y, yaw, 1).multiply(this.local), light, glow)
+      if (open >= 0 && open < 2.4) this.beam(x, y, 3.6, 1.7, light, 1.5 * (1 - open / 2.4) ** 2)
+      if (open < 0 && work) omens.add('disc', x, y, 0, 1, 0, 1.25, work, light, 0.8)
+    }
+  }
+
+  /** Draws what the runes do not. Returns false for a kind it does not know. */
+  drop(item: Pickup, elapsed: number) {
+    const rest = item.landed ? 1 : 0
+    const bob = rest * (0.2 + 0.06 * Math.sin(elapsed * 3.4 + item.id))
+    if (item.kind === 'coin') {
+      const lie = rest ? 0.03 : 0.12
+      this.turn.setFromEuler(this.euler.set(item.rx, item.ry, item.rz))
+      this.coin.add(
+        this.matrix.compose(this.at.set(item.x, item.z + lie, item.y), this.turn, this.size.setScalar(1.15)),
+        GOLD,
+        1,
+      )
+      return true
+    }
+    if (item.kind !== 'coupling' && item.kind !== 'find') return false
+    const find = item.kind === 'find'
+    const light = find ? RUNE_COLORS[Math.min(5, item.rarity)]! : MINT
+    const yaw = rest ? elapsed * 1.4 + item.id : item.ry
+    const pulse = 1 + 0.25 * Math.sin(elapsed * 4 + item.id)
+    const matrix = this.pose(
+      item.x,
+      item.z + bob + 0.24,
+      item.y,
+      yaw,
+      find ? 1.05 : 1.12,
+      undefined,
+      rest ? (find ? 0.22 : 0.1) : item.rx,
+      rest ? 0 : item.rz,
+    )
+    ;(find ? this.crate : this.coupling).add(matrix, light, pulse)
+    if (rest) this.beam(item.x, item.y, find ? 3.2 : 2, find ? 0.8 : 0.55, light, find ? 0.8 : 0.55)
+    return true
+  }
+
+  scarab(foe: Enemy, elapsed: number) {
+    const vx = foe.chargeX ?? 0,
+      vy = foe.chargeY ?? 1
+    const yaw = Math.atan2(vx, vy)
+    const flinch = foe.flash > 0 ? foe.flash * 7 : 0
+    const matrix = this.pose(
+      foe.x,
+      foe.z + 0.35,
+      foe.y,
+      yaw,
+      1.18,
+      undefined,
+      -0.18 + flinch * 0.6,
+      Math.sin(elapsed * 2.3) * 0.2 + flinch * 0.3,
+    )
+    this.body.add(matrix, GOLD, 1.1 + 0.3 * Math.sin(elapsed * 7) + flinch * 2)
+    const beat = 0.35 + Math.sin(elapsed * 58) * 0.75
+    for (const side of [1, -1]) {
+      this.local.makeRotationZ(side * beat)
+      if (side < 0) this.local.scale(this.size.set(-1, 1, 1))
+      this.local.setPosition(side * 0.1, 0.16, 0.1)
+      this.wing.add(this.local.premultiply(matrix), GOLD, 0.9)
+    }
+    this.beam(foe.x, foe.y, foe.z + 1.5, 1, GOLD, 0.34)
+  }
+
+  finish() {
+    for (const batch of this.batches) batch.finish()
+    if (!this.beams.count) return
+    this.beams.instanceMatrix.needsUpdate = true
+    this.tones.needsUpdate = true
+  }
+
+  dispose() {
+    for (const { mesh } of this.batches) {
+      mesh.geometry.dispose()
+      mesh.dispose()
+    }
+    this.solid.dispose()
+    this.beams.geometry.dispose()
+    this.beams.material.dispose()
+    this.beams.dispose()
+  }
+}

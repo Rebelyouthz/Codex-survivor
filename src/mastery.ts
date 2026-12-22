@@ -15,6 +15,9 @@ export const unisons = [
   ['harpoon', 'quake', 'Deep Fault', 'Each bolt gains one more piercing hit. Quakes gain 20% damage.'],
   ['viper', 'pyre', 'Black Oil', 'Each dart pierces once more. Flame bursts spread 0.35 m farther.'],
   ['shard', 'orbit', 'Cold Moon', 'Shards grow 30% wider. Satellites cycle 15% faster.'],
+  ['blades', 'linger', 'Red Harvest', 'Blade cuts bleed for another 35% of their damage.'],
+  ['scythe', 'span', 'Full Moon', 'The scythe sweeps a full circle.'],
+  ['dodge', 'stride', 'Phantom', 'A dodge resets Dash and bursts outward.'],
   ['opener', 'reserve-core', 'Cold Start', 'First volleys gain 20% damage and powers recover 5% faster.'],
 ] as const
 const pairs = new Map<string, (typeof unisons)[number]>()

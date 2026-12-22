@@ -1,3 +1,6 @@
+import { directory, errands } from './directory.ts'
+import { THREAT_MAX, threatName, threatTerms } from './threat.ts'
+import { Finds } from './finds.ts'
 import { openAtlas, linkHint } from './pathAtlas.ts'
 import { completion } from './mastery.ts'
 import { MAX_RANK, type PathOption } from './refinement.ts'
@@ -5,6 +8,7 @@ import { lockStart } from './chamber.ts'
 import { FIELD_CARDS } from './combat.ts'
 import { wardenHints } from './wardens.ts'
 import { Descent, descentDuration } from './descent.ts'
+import { buildShaders, keepPrograms, rememberUnpacking, Sharpness } from './graphics.ts'
 import { grades, artifactGate } from './coffer.ts'
 import { fieldLines } from './fieldLines.ts'
 import { studioIdent } from './ident'
@@ -26,20 +30,21 @@ import {
 import { letters } from './letters.ts'
 import { cardMetric, sealCard, gatherFlight } from './presentation.ts'
 import { Inspection } from './inspect.ts'
-import { campGoal, FieldWork, deposits, costText, isResource, type FieldNode } from './field'
+import { campGoal, houseLine, FieldWork, deposits, costText, isResource, type FieldNode } from './field'
 import { FieldView } from './fieldView'
 import * as THREE from 'three'
 import { SPECIES } from './bestiary.ts'
-import { bladeContact, CameraRecoil, impactBeat, reaction } from './reaction.ts'
+import { bladeContact, bladeStop, CameraRecoil, impactBeat, reaction } from './reaction.ts'
+import { routeBeacon } from './landmarks.ts'
+import { sight } from './visibility.ts'
 import { Actors } from './actors'
-import { CombatSim, SPECIALS, WEAPON_SPECS, type SurvivorPowerId, type WeaponId } from './combat'
+import { CombatSim, SPECIALS, VAULT, WEAPON_SPECS, type SurvivorPowerId, type WeaponId } from './combat'
 import { GameInput } from './input'
 import { AMMUNITION, HideoutPanel } from './hideout'
 import {
   caravan,
   type ProgressionState,
   Progression,
-  RARITIES,
   BUILDINGS,
   type Building,
   type Resource,
@@ -49,6 +54,10 @@ import {
   type RunSummary,
   ATTRIBUTE_GAINS,
   HERO,
+  VAULT_CARDS,
+  contracts,
+  vaultRarity,
+  type VaultCard,
 } from './progression'
 import { TRAIL, TRADE_POST, World } from './world'
 import { GameSound } from './sound'
@@ -78,9 +87,15 @@ import './menus.css'
 import './tray.css'
 import './recall.css'
 import './regalia.css'
+import './ceremony.css'
 import './levelUp.css'
 import './profile.css'
 import './desk.css'
+import './coach.css'
+import './vitals.css'
+import './finds.css'
+import './threat.css'
+import './directory.css'
 import './pad.css'
 import { PadMenus } from './pad.ts'
 import { BuildTray, trayEntries } from './tray.ts'
@@ -90,6 +105,7 @@ import { heroKit, sidearm } from './heroKit.ts'
 import { openProfile, paintBanner } from './profile.ts'
 import { playRecall, recallLine, recallMarkup, type RecallReport } from './recall.ts'
 import { supplyMap } from './survey'
+import type { Draw, Scene } from './ceremony.ts'
 import { revealRewards, lootIcon, type Reward } from './rewards'
 import { scenes, chapterKey, canReturn, endingOptions, introSteps, rewardsSince } from './story'
 import { stabilizeShadowCasters } from './shadowDepth.ts'
@@ -111,6 +127,8 @@ const modalContent = element('modal-content')
 const notice = element('notification')
 element('pack-button').innerHTML = lootIcon('bag')
 const panel = element('hideout-panel')
+/** Asked every frame, so there is one list and not a new one each time. */
+const calmMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const compactGraphics = matchMedia('(any-pointer: coarse)').matches
 const audio = new GameSound()
 const narrator = new Narrator(audio, element('app'))
@@ -147,6 +165,9 @@ try {
 
 const renderScale = Math.min(window.devicePixelRatio || 1, compactGraphics ? 1.2 : 1.5)
 renderer.setPixelRatio(renderScale)
+rememberUnpacking(renderer.getContext() as WebGL2RenderingContext)
+// Asking whether a shader compiled forces it to finish on the spot. Only a developer needs the answer.
+renderer.debug.checkShaderErrors = import.meta.env.DEV
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFShadowMap
 renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -164,7 +185,47 @@ actors.onStep = (x, z, heading, side) => audio.step(world.plant(x, z, heading), 
 // Creatures arrive with their shaders built and textures uploaded, so nothing stalls mid-fight.
 actors.creatures.warm = (body, textures) => {
   for (const texture of textures) renderer.initTexture(texture)
-  return renderer.compileAsync(body, camera, scene)
+  return buildShaders(renderer, body, camera, scene)
+}
+let sharpness = new Sharpness(renderScale)
+/** Set while a new place builds its shaders, off screen. It ends with one hidden frame that uploads the rest. */
+let settling: 'no' | 'building' | 'ready' = 'no'
+/** Move to another place: keep every shader so far, and build what is new without holding up the frame. */
+function travelTo(...place: Parameters<World['setBiome']>) {
+  keepPrograms(renderer)
+  world.setBiome(...place)
+  warmScene()
+}
+let markers = false
+/** Seconds without a picture while the shaders of a new place are built. */
+let blind = 0
+function warmScene() {
+  settling = 'building'
+  blind = 0
+  // The marker of a goal is made when the goal appears. Its shaders come from a spare one.
+  const spare = markers ? undefined : routeBeacon('passage').group
+  markers = true
+  // The next task, so building the place and building its shaders never share a frame.
+  setTimeout(() => {
+    if (spare) void buildShaders(renderer, spare, camera, scene).catch(() => undefined)
+    void buildShaders(renderer, scene, camera, scene)
+      .catch(() => undefined)
+      .then(() => {
+        settling = 'ready'
+        spare?.traverse((o) => {
+          if (o instanceof THREE.Mesh) o.geometry.dispose()
+        })
+      })
+  }, 0)
+}
+actors.hunter.warm = (body) => {
+  body.traverse((o) => {
+    const skin = o instanceof THREE.Mesh && o.material
+    if (!(skin instanceof THREE.MeshStandardMaterial)) return
+    for (const map of [skin.map, skin.normalMap, skin.roughnessMap, skin.metalnessMap, skin.emissiveMap])
+      if (map) renderer.initTexture(map)
+  })
+  void buildShaders(renderer, body, camera, scene).catch(() => undefined)
 }
 /** Counts frames while a screen covers the world. Below zero, the next one is drawn for certain. */
 let idleFrames = 0
@@ -174,6 +235,9 @@ function applyGraphics() {
   const scale = quality === 'low' ? 0.76 : quality === 'medium' ? 1 : quality === 'high' ? 1.65 : renderScale
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, scale))
   renderer.shadowMap.enabled = quality !== 'low'
+  // Half-size skins on phones: a creature is about 130 pixels tall there, and eleven full sets take 140 MB.
+  actors.creatures.slim = compactGraphics && quality !== 'high'
+  sharpness = new Sharpness(scale)
   actors.creatures.detail =
     quality === 'low' ? 5 : quality === 'medium' ? 9 : quality === 'high' ? 22 : compactGraphics ? 7 : 15
   actors.effects.density =
@@ -227,7 +291,7 @@ function combatCue(title: string, sub: string) {
   cue.querySelector('small')!.textContent = sub
   cue.hidden = false
   for (const a of cue.getAnimations()) a.cancel()
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const reduced = calmMotion.matches
   const animation = cue.animate(
     [
       { opacity: 0, translate: reduced ? 'none' : '0 9px' },
@@ -275,7 +339,8 @@ function feedback(event: import('./combat.ts').CombatEvent) {
         ? (event.power ? '+' + Number(event.power.toFixed(2)) + ' charge' : 'Fully charged') + ' · Counter now'
         : 'Counter now',
     )
-  if (type === 'loaded' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (type === 'sidestep') combatCue('Dodged', 'Ghost Step')
+  if (type === 'loaded' && !calmMotion.matches) {
     element('ammo').animate(
       [
         { color: '#87faff', textShadow: '0 0 12px #42d4ff' },
@@ -311,6 +376,32 @@ const introPosition: Location = { ...TRAIL.capsule }
 const displayNumber = new Intl.NumberFormat('en-US')
 const storage = await connectProfile(storageTrouble)
 const progression = new Progression(storage.snapshot, storage.save)
+/** What the wheel shows: the card that was drawn, and the others that are in the vault. */
+function vaultDraw(before: ProgressionState, state: ProgressionState, id: VaultCard): Draw {
+  const describe = (key: string, rarity: string) => {
+    const spec = VAULT.find((c) => c.id === key)!
+    return { id: key, title: spec.title, rarity, text: spec.description }
+  }
+  const { rarity, level = 1 } = state.vault.find((c) => c.id === id)!
+  const old = before.vault.find((c) => c.id === id)
+  const mix = VAULT_CARDS.filter((key) => key !== id).sort(() => Math.random() - 0.5)
+  // Every grade is somewhere on the wheel; the rest follow the odds on the board.
+  const others = mix.map((key, i) =>
+    describe(key, i % 5 === 2 ? ['Epic', 'Legendary', 'Mythical'][((i / 5) | 0) % 3]! : vaultRarity(Math.random())),
+  )
+  const grown = level > (old?.level ?? 1)
+  return {
+    card: describe(id, rarity),
+    was: old?.rarity,
+    others,
+    instead:
+      old?.rarity !== 'Mythical'
+        ? undefined
+        : grown
+          ? 'It cannot go higher than Mythical, so it grows to level ' + level + ' of 3.'
+          : 'It is Mythical and at full level, so it turns into 8 essence.',
+  }
+}
 const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState) => {
   refreshCamp()
   if (before) {
@@ -320,48 +411,36 @@ const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState)
       state.tuning !== before.tuning &&
       Object.keys(state.tuning).some((k) => state.tuning[k as SurvivorPowerId] !== before.tuning[k as SurvivorPowerId])
     const chest = state.coffer.chests.findIndex((count, i) => count < before.coffer.chests[i])
-    const draw =
-      state.coins < before.coins &&
-      state.resources.essence >= before.resources.essence &&
-      (JSON.stringify(state.vault) !== JSON.stringify(before.vault) ||
-        state.resources.essence >= before.resources.essence + 8)
     const decoded = state.research.length > before.research.length
     const drops = rewardsSince(before, state)
-    const grade =
-      chest >= 0
-        ? grades[chest]
-        : decoded
-          ? state.research.at(-1)?.rarity
-          : draw
-            ? (drops.find((x) => state.vault.some((c) => c.id === x.key))?.rarity ?? 'Mythical')
-            : undefined
     const implanted = state.hero.implants.length > before.hero.implants.length
     const upgraded = state.hero.implants.some((id) => state.clinic.ranks[id] !== before.clinic.ranks[id])
     const geared = JSON.stringify(state.inventory.items) !== JSON.stringify(before.inventory.items)
-    rewardScreen(
-      state.coffer.keys < before.coffer.keys
-        ? 'Chest opened'
-        : state.coffer.visits > before.coffer.visits
-          ? 'Daily delivery'
-          : learned
-            ? 'Skill unlocked'
-            : modded
-              ? 'Power upgraded'
-              : decoded
-                ? 'Signal decoded'
-                : draw
-                  ? 'Card Vault'
-                  : implanted
-                    ? 'Implant installed'
-                    : upgraded
-                      ? 'Implant upgraded'
+    const contract = state.claimed.find((id) => !before.claimed.includes(id))
+    const { drawn } = progression
+    progression.drawn = undefined
+    const [title, scene]: [string, Scene] = contract
+      ? [contracts[contract].title, { kind: 'contract' }]
+      : drawn
+        ? ['Card Vault', { kind: 'draw', draw: vaultDraw(before, state, drawn) }]
+        : state.coffer.keys < before.coffer.keys
+          ? ['Chest opened', { kind: 'chest', grade: grades[chest] }]
+          : state.coffer.visits > before.coffer.visits
+            ? ['Daily delivery', { kind: 'delivery' }]
+            : learned
+              ? ['Skill unlocked', { kind: 'skill' }]
+              : modded
+                ? ['Power upgraded', { kind: 'power' }]
+                : decoded
+                  ? ['Signal decoded', { kind: 'signal', grade: state.research.at(-1)?.rarity }]
+                  : implanted || upgraded
+                    ? [implanted ? 'Implant installed' : 'Implant upgraded', { kind: 'clinic' }]
+                    : chest >= 0
+                      ? ['Chests fused', { kind: 'forge', grade: grades[chest + 1] }]
                       : geared
-                        ? 'Gear upgraded'
-                        : 'Added to your pack',
-      drops,
-      undefined,
-      grade,
-    )
+                        ? ['Gear upgraded', { kind: 'forge' }]
+                        : ['Added to your pack', { kind: 'pack' }]
+    rewardScreen(title, drops, undefined, scene)
   }
 })
 
@@ -387,8 +466,6 @@ let trackedSupply: FieldNode | undefined
 let trackEcho = false
 let trial = false
 let hudSignature = ''
-let frameAverage = 16.7
-let scaleCheckedAt = 0
 let seed = 0
 let runId = ''
 // The personal best this run is chasing, frozen at the start so the HUD can
@@ -474,7 +551,7 @@ function showScreen(next: Screen): void {
 }
 
 /** Pages that share the gilded desk: frame, seal and painting. */
-const desks = ['settings', 'controls', 'pause', 'archive', 'deploy', 'cards']
+const desks = ['settings', 'controls', 'pause', 'archive', 'deploy', 'cards', 'directory']
 
 function showModal(kind: string, content: string, wide = false): void {
   audio.stopVoice()
@@ -630,6 +707,14 @@ function updateMission(): void {
 
 function refreshCamp(): void {
   const state = progression.state
+  const waiting = errands(progression)
+  const badge = element('camp-errands')
+  badge.hidden = !waiting
+  badge.textContent = String(waiting)
+  element('journey-help').setAttribute(
+    'aria-label',
+    waiting ? 'Camp, ' + waiting + ' houses with something waiting' : 'Camp',
+  )
   paintBanner(element('hero-banner'), state.hero)
   actors.dress(outfit(state.inventory), state.clinic.ranks)
   world.setBuildings(state.buildings)
@@ -646,8 +731,8 @@ function refreshCamp(): void {
   }
 }
 
-function rewardScreen(title: string, items: Reward[], done?: () => void, grade?: string) {
-  if (!items.length) {
+function rewardScreen(title: string, items: Reward[], done?: () => void, scene?: Scene) {
+  if (!items.length && !scene?.draw) {
     done?.()
     return
   }
@@ -664,7 +749,7 @@ function rewardScreen(title: string, items: Reward[], done?: () => void, grade?:
       controller.setEnabled(!modalKind && screen !== 'menu' && !panelOpen)
       done?.()
     },
-    grade,
+    scene,
   )
 }
 
@@ -801,6 +886,7 @@ hideout.survey = () => {
   })
 }
 hideout.describe = (text) => (text ? narrator.once(text, 'Narrator', false) : audio.stopVoice())
+hideout.next = () => campGoal(progression, field, sim?.player ?? { x: 0, y: 0 })
 hideout.letter = (index) => {
   const l = letters[index]
   const intro =
@@ -893,6 +979,54 @@ function showProfile() {
   })
 }
 
+/** The arrow on the ground leads to the next thing to do. */
+function showTheWay() {
+  guided = true
+  trackedSupply = undefined
+  needRelease = true
+  if (sim) guideHome(sim.player)
+}
+
+/** Every house on one page, in building order: what it is for, what waits there, and a press to step inside. */
+function campDirectory() {
+  if (!sim?.inCamp) return
+  const goal = campGoal(progression, field, sim.player)
+  const abroad = goal.chapter === 'NEXT EXPEDITION'
+  showModal(
+    'directory',
+    '<span class="kicker">THE HIDEOUT</span><h2 id="modal-heading">Camp</h2><section class="next-step"><div><small>NEXT</small><strong>' +
+      goal.title +
+      '</strong></div><button class="primary" data-action="' +
+      (abroad ? 'deploy' : 'lead') +
+      '">' +
+      (abroad ? 'Deploy' : 'Show me') +
+      '</button></section><ol class="houses">' +
+      directory(progression)
+        .map(
+          (house) =>
+            '<li><button class="house" data-house="' +
+            house.site +
+            '" data-state="' +
+            house.state +
+            '"' +
+            (house.state === 'locked' ? ' disabled' : '') +
+            '><span class="house-seal">' +
+            stationLogo(house.site) +
+            '</span><span class="house-copy"><strong>' +
+            house.label +
+            '</strong><small>' +
+            (house.state === 'next' ? 'Build now · ' : '') +
+            house.line +
+            '</small></span>' +
+            (house.waiting ? '<em>' + house.waiting + '</em>' : '') +
+            '</button></li>',
+        )
+        .join('') +
+      '</ol><div class="modal-actions"><button class="secondary" data-action="memories">Memory Archive</button><button class="secondary" data-action="close">Back</button></div>',
+    true,
+  )
+}
+
 function visit(station: Building) {
   if (!progression.buildInfo(station).completed) return
   controller.setEnabled(false)
@@ -913,6 +1047,12 @@ if (import.meta.env.DEV)
     __progression: progression,
     __refresh: () => refreshCamp(),
     __world: world,
+    __actors: actors,
+    __renderer: renderer,
+    __launch: (endless = false, stage = 1) => {
+      selectedStage = stage
+      startRun(endless)
+    },
   })
 function resumeCamp() {
   camp.hidden = true
@@ -952,7 +1092,7 @@ function enterIntro(): void {
   showScreen('intro')
   sim = undefined
   actors.clear()
-  world.setBiome('salisbury', 31)
+  travelTo('salisbury', 31)
   world.setCapsule(TRAIL.capsule.x, TRAIL.capsule.y, false)
   Object.assign(introPosition, { x: -1.3, y: 44 })
   introStep = 0
@@ -1018,6 +1158,8 @@ const powerNames: Record<SurvivorPowerId, string> = {
   quake: 'Fault Hammer',
   pyre: 'Cinder Trail',
   orbit: 'Twin Moons',
+  blades: 'Spinning Blades',
+  scythe: 'Reaper’s Scythe',
   lightning: 'Lightning',
 }
 
@@ -1056,6 +1198,7 @@ function startRun(endless = false, short = false, perimeter = false): void {
   if (!trial && !perimeter && !endless) pendingScenes.push(chapterKey(selectedStage, 'entry'))
   hudSignature = ''
   tray.reset()
+  finds.clear()
   seed = Math.floor(Math.random() * 0x7fff_ffff)
   runId = crypto.randomUUID?.() ?? Date.now() + '-' + seed
   const ranged = profile.inventory.items.find((item) => item.id === profile.inventory.equipped.ranged)
@@ -1090,10 +1233,16 @@ function startRun(endless = false, short = false, perimeter = false): void {
     oneHand: settings.oneHand && profile.stats.deaths > 0,
     route,
     stage: perimeter ? 1 : selectedStage,
+    threat: route ? threatOf(selectedStage) : 0,
     seed,
     endless,
     duration: trial ? trialDuration : undefined,
     trainingOpening: trial,
+    creatureReady: (breed) => {
+      if (actors.creatures.ready(breed)) return true
+      void actors.creatures.prepare(breed)
+      return false
+    },
     traceScenery: (x0, y0, x1, y1, power) => {
       const hit = field.contact(x0, y0, x1, y1)
       const reach = hit?.fraction ?? 1
@@ -1118,7 +1267,7 @@ function startRun(endless = false, short = false, perimeter = false): void {
 
   actors.clear()
   if (perimeter) {
-    world.setBiome('hideout', 11)
+    travelTo('hideout', 11)
     world.setCapsule(CAPSULE.x, CAPSULE.z, true)
     sim.player.x = SPAWN.x
     sim.player.y = SPAWN.y
@@ -1132,6 +1281,11 @@ function startRun(endless = false, short = false, perimeter = false): void {
   world.removeCapsule()
   renderedPhase = 0
   changePhase()
+  // The stairs of the first map are a scene of their own. Have it ready long before the first descent.
+  if (sim.route && sim.stage === 1 && !descent && !calmMotion.matches) {
+    descent = new Descent()
+    void buildShaders(renderer, descent.scene, descent.camera, descent.scene).catch(() => undefined)
+  }
   focus.set(sim.player.x, 0, sim.player.y)
   updateHud()
   if (!endless && compactGraphics && !sim.oneHand) narrator.once(narration.aim, 'Narrator', false)
@@ -1146,13 +1300,43 @@ function startRun(endless = false, short = false, perimeter = false): void {
   )
 }
 
+/** What each thing in the field is for, said once, the first time Liv walks up to it. */
+const FIELD_NOTES: Record<string, string> = {
+  bloom: 'Ember Bloom · Strike it and step back. It bursts and takes everything near it.',
+  rime: 'Rime Bloom · Strike it and step back. It bursts and freezes everything near it.',
+  stone: 'Storm Stone · Strike it when enemies are close. The lightning leaps between them.',
+  teeth: 'Warden Teeth · Knock enemies onto the spikes.',
+  cache: 'Sealed cache · Stand by it or strike it open. It holds couplings for your forge.',
+}
+function meetField(active: CombatSim) {
+  if (!active.traps.length || !notice.hidden || active.elapsed < 6) return
+  const { x, y } = active.player
+  const near = (o: { x: number; y: number; phase: number }) =>
+    o.phase === active.phase && (o.x - x) ** 2 + (o.y - y) ** 2 < 30
+  const cache = active.caches.find((c) => c.openedAt < 0 && near(c))
+  const trap = cache ? undefined : active.traps.find(near)
+  const key = cache ? 'cache' : trap?.kind === 'bloom' && active.stage === 3 ? 'rime' : trap?.kind
+  if (!key || progression.state.memories.includes('met-' + key)) return
+  progression.remember('met-' + key)
+  toast(FIELD_NOTES[key]!, 5200)
+}
+
+/** Caches and traps keep clear of the stones, trees and ore that stand in this sector. */
+function furnishSector(active: CombatSim) {
+  active.furnish(
+    active.phase,
+    (x, y, room) =>
+      world.open(x, y, room) && field.nodes.every((n) => (n.x - x) ** 2 + (n.y - y) ** 2 > (room + 0.9) ** 2),
+  )
+}
+
 function changePhase(): void {
   if (!sim || renderedPhase === sim.phase) return
   renderedPhase = sim.phase
   const mission = missions[sim.stage - 1]
   const biome = mission.biomes[renderedPhase - 1]
   if (sim.route && renderedPhase > 1) {
-    onStairs = sim.stage === 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches
+    onStairs = sim.stage === 1 && !calmMotion.matches
     if (onStairs) {
       descent ??= new Descent()
       document.body.classList.add('in-shaft')
@@ -1183,7 +1367,10 @@ function changePhase(): void {
     cover.hidden = false
     audio.reward()
     audio.impact('fall')
-  } else if (biome) world.setBiome(biome, seed, renderedPhase, sim.arenaRadius)
+  } else if (biome) {
+    travelTo(biome, seed, renderedPhase, sim.arenaRadius)
+    furnishSector(sim)
+  }
   element('hud-chapter').textContent = sim.endless
     ? 'ENDLESS'
     : trial
@@ -1195,13 +1382,19 @@ function changePhase(): void {
 }
 
 function advancePassage(active: CombatSim, dt: number) {
-  crossing = Math.max(0, crossing - dt)
-  if (hiddenUntilReady && crossing <= 1.23) {
+  // Keep the cover shut a little longer when a phone is still building the shaders of the new sector.
+  const hold = !onStairs && settling === 'building' && blind < 1.6 && crossing - dt < 0.42
+  element('crossing').classList.toggle('holding', hold)
+  if (!hold) crossing = Math.max(0, crossing - dt)
+  // On the stairs the old sector is out of sight from the first step: build the next one while the gate
+  // is still shut. Without stairs, wait until the cover has closed.
+  if (hiddenUntilReady && crossing <= (onStairs ? descentDuration - 0.03 : 1.23)) {
     hiddenUntilReady = false
     const biome = missions[active.stage - 1].biomes[renderedPhase - 1]
-    world.setBiome(biome, seed, renderedPhase, active.arenaRadius)
+    travelTo(biome, seed, renderedPhase, active.arenaRadius)
     field = new FieldWork(false, renderedPhase)
     fieldView.bind(field)
+    furnishSector(active)
     workTarget = undefined
     working = miningVein = false
     actors.clear()
@@ -1233,17 +1426,17 @@ function campaignBeats(active: CombatSim) {
   }
 }
 
-function toast(message: string): void {
+function toast(message: string, stay = 3000): void {
   notice.textContent = message
   notice.hidden = false
-  noticeTime = performance.now() + 3000
+  noticeTime = performance.now() + stay
 }
 
 function updateHud(): void {
   if (!sim) return
   const player = sim.player
   const time = formatTime(sim.elapsed)
-  element('clock').textContent = time
+  changeText('clock', time)
   const score = element('score')
   if (sim.endless) {
     // Endless is a chase: show the depth and the time to beat, then celebrate passing it.
@@ -1266,9 +1459,13 @@ function updateHud(): void {
       combatCue('Highscore', 'Past ' + displayNumber.format(topScore))
       audio.reward()
     }
-  } else changeText('phase', 'SECTOR ' + sim.phase + ' / 3')
-  score.textContent = displayNumber.format(sim.score)
-  if (sim.multiplier > Number(score.dataset.factor ?? 1) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  } else
+    changeText(
+      'phase',
+      'SECTOR ' + sim.phase + ' / 3' + (sim.threat ? ' · ' + threatName(sim.threat).toUpperCase() : ''),
+    )
+  changeText('score', displayNumber.format(sim.score))
+  if (sim.multiplier > Number(score.dataset.factor ?? 1) && !calmMotion.matches) {
     score.animate(
       [
         { scale: '1', color: '#ffe5a7' },
@@ -1279,12 +1476,13 @@ function updateHud(): void {
     )
   }
   score.dataset.factor = String(sim.multiplier)
-  element('chain-clock').style.transform = 'scaleX(' + sim.chainRemaining + ')'
+  element('chain-clock').style.transform = 'scaleX(' + sim.chainRemaining.toFixed(3) + ')'
   hud.classList.toggle('max-chain', sim.multiplier === 12)
   hud.classList.toggle('ready-counter', sim.riposteReady)
-  element('combo').textContent = '×' + sim.multiplier + ' · CHAIN ' + sim.combo
-  element('health-number').textContent = Math.ceil(player.health) + ' / ' + player.maxHealth
+  changeText('combo', '×' + sim.multiplier + ' · CHAIN ' + sim.combo)
+  changeText('health-number', Math.ceil(player.health) + ' / ' + player.maxHealth)
   setProgress('health', player.health, player.maxHealth)
+  paintLife(player.health / Math.max(1, player.maxHealth))
   hud.classList.toggle('wounded', player.health <= player.maxHealth * 0.28)
   changeText('xp-numbers', Math.floor(sim.xp) + ' / ' + sim.xpRequired + ' XP')
   setProgress('guard', player.guard, player.maxGuard)
@@ -1292,14 +1490,17 @@ function updateHud(): void {
   const trainingProgress = element('training-progress')
   trainingProgress.hidden = !trial || sim.level !== 1
   if (!trainingProgress.hidden) trainingProgress.textContent = 'First power · ' + sim.xp + '/' + sim.xpRequired + ' XP'
-  element('level').textContent = 'LEVEL ' + sim.level
-  element('dash-state').textContent = !sim.canDash
-    ? 'DASH · LV 2'
-    : sim.riposteReady
-      ? 'COUNTER'
-      : player.dashCooldown > 0
-        ? 'DASH RECHARGING'
-        : 'DASH READY'
+  changeText('level', String(sim.level))
+  changeText(
+    'dash-state',
+    !sim.canDash
+      ? 'DASH · LV 2'
+      : sim.riposteReady
+        ? 'COUNTER'
+        : player.dashCooldown > 0
+          ? 'DASH RECHARGING'
+          : 'DASH READY',
+  )
   const ammoPanel = reloadButton.parentElement!
   const state = player.reloadTimer > 0 ? 'loading' : sim.canReload ? 'ready' : 'idle'
   if (ammoPanel.dataset.reload !== state) ammoPanel.dataset.reload = state
@@ -1308,32 +1509,39 @@ function updateHud(): void {
   const lowAmmo = sim.canReload && player.magazine <= Math.ceil(player.maxMagazine / 4)
   ammoPanel.toggleAttribute('data-low', lowAmmo)
   const fill = player.reloadTimer > 0 ? sim.reloadProgress : player.magazine / (player.maxMagazine || 1)
-  ammoPanel.style.setProperty('--mag-fill', String(fill))
-  element('weapon-label').textContent = weaponNames[sim.currentWeapon].toUpperCase()
-  element('ammo').textContent = sim.currentWeapon === 'katana' ? '∞' : player.magazine + ' / ' + player.reserve
-  element('weapon-detail').textContent = sim.primed
-    ? 'PRIMED'
-    : player.reloadTimer > 0
-      ? (sim.currentWeapon === 'shotgun'
-          ? 'SHELL '
-          : sim.reloadProgress < 0.4
-            ? 'DRAW '
-            : sim.reloadProgress < 0.75
-              ? 'SEAT '
-              : 'LOCK ') +
-        Math.floor(sim.reloadProgress * 100) +
-        '%'
-      : sim.currentWeapon === 'katana'
-        ? 'MELEE'
-        : lowAmmo
-          ? 'RELOAD'
-          : affinity !== 'physical' && (loadoutAmmoLabel === 'Standard' || sim.intrinsicElement)
-            ? AMMUNITION[affinity].label.toUpperCase()
-            : loadoutAmmoLabel.toUpperCase()
+  const filled = fill.toFixed(3)
+  if (ammoPanel.dataset.filled !== filled) {
+    ammoPanel.dataset.filled = filled
+    ammoPanel.style.setProperty('--mag-fill', filled)
+  }
+  changeText('weapon-label', weaponNames[sim.currentWeapon].toUpperCase())
+  changeText('ammo', sim.currentWeapon === 'katana' ? '∞' : player.magazine + ' / ' + player.reserve)
+  changeText(
+    'weapon-detail',
+    sim.primed
+      ? 'PRIMED'
+      : player.reloadTimer > 0
+        ? (sim.currentWeapon === 'shotgun'
+            ? 'SHELL '
+            : sim.reloadProgress < 0.4
+              ? 'DRAW '
+              : sim.reloadProgress < 0.75
+                ? 'SEAT '
+                : 'LOCK ') +
+          Math.floor(sim.reloadProgress * 100) +
+          '%'
+        : sim.currentWeapon === 'katana'
+          ? 'MELEE'
+          : lowAmmo
+            ? 'RELOAD'
+            : affinity !== 'physical' && (loadoutAmmoLabel === 'Standard' || sim.intrinsicElement)
+              ? AMMUNITION[affinity].label.toUpperCase()
+              : loadoutAmmoLabel.toUpperCase(),
+  )
   const objective = sim.activeObjective
   if (sim.route && !hiddenUntilReady)
     world.setRouteTarget(objective?.x ?? 0, objective?.y ?? 0, objective?.kind ?? 'off')
-  element('objective-kind').textContent =
+  let kind =
     objective?.kind === 'ore'
       ? 'MAIN QUEST · MINE ORE'
       : objective?.kind === 'passage'
@@ -1342,36 +1550,35 @@ function updateHud(): void {
   const boss = sim.enemies.find((enemy) => enemy.active && enemy.kind === 'boss')
   element('boss-hud').hidden = !boss
   if (boss) {
-    element('boss-name').textContent = ['Ring Warden', 'The Prism', 'The Curator'][sim.stage - 1]
+    changeText('boss-name', ['Ring Warden', 'The Prism', 'The Curator'][sim.stage - 1]!)
     element('boss-health').classList.toggle('warding', boss.wardLoad > 0.045 && boss.wardUntil > sim.tick)
     setProgress('boss-health', boss.health, boss.maxHealth)
   }
-  element('objective').textContent = boss
-    ? 'Defeat ' + element('boss-name').textContent
-    : (objective?.label ?? 'Survive the next wave.')
+  // The three lines are settled first and written once: a line rewritten each frame costs a layout each frame.
+  let goal = boss ? 'Defeat ' + element('boss-name').textContent : (objective?.label ?? 'Survive the next wave.')
+  let guide = 'Stay in motion.'
   if (boss)
-    element('objective-guide').textContent = sim.route
-      ? wardenHints[sim.stage - 1][Number(boss.health <= boss.maxHealth * 0.5)]
+    guide = sim.route
+      ? wardenHints[sim.stage - 1]![Number(boss.health <= boss.maxHealth * 0.5)]!
       : 'The time window closes at ' + formatTime(sim.duration) + '.'
   else if (objective) {
     const dx = objective.x - player.x
     const dy = objective.y - player.y
     const distance = Math.hypot(dx, dy)
-    const direction = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest'][
-      Math.round((Math.atan2(dx, -dy) * 4) / Math.PI + 8) % 8
-    ]
-    element('objective-guide').textContent =
-      distance < 1.75 ? 'Stay inside the ring' : direction + ' · ' + Math.ceil(distance) + ' m'
-  } else element('objective-guide').textContent = 'Stay in motion.'
+    guide =
+      distance < 1.75
+        ? 'Stay inside the ring'
+        : compassNames[Math.round((Math.atan2(dx, -dy) * 4) / Math.PI + 8) % 8] + ' · ' + Math.ceil(distance) + ' m'
+  }
   if (sim.gatesCleared && !boss) {
-    changeText('objective-kind', "WARDEN'S SEAL")
-    changeText('objective', 'Defeat ' + Math.min(sim.kills, sim.bossGoal) + ' / ' + sim.bossGoal)
-    changeText('objective-guide', 'Boss appears at the target or 12:00')
+    kind = "WARDEN'S SEAL"
+    goal = 'Defeat ' + Math.min(sim.kills, sim.bossGoal) + ' / ' + sim.bossGoal
+    guide = 'Boss appears at the target or 12:00'
   }
   if (trial && sim.level === 1 && !boss) {
-    element('objective-kind').textContent = 'FIRST UPGRADE'
-    element('objective').textContent = 'Collect glowing runes'
-    element('objective-guide').textContent = sim.oneHand
+    kind = 'FIRST UPGRADE'
+    goal = 'Collect glowing runes'
+    guide = sim.oneHand
       ? 'Move close to attack automatically. Pick up the runes.'
       : padMenus.active || compactGraphics
         ? 'Hold the right stick to chain cuts. Pick up the runes.'
@@ -1383,12 +1590,12 @@ function updateHud(): void {
   const seal = boss ? 0 : sim.sealRemaining(objective)
   if (objective && seal > 0) {
     // The passage opens once enough wardens fall, or on its own when the sector clock runs out.
-    const goal = sim.passageGoal(objective)
-    changeText('objective-kind', 'SEALED PASSAGE')
-    changeText('objective', 'Defeat ' + Math.min(sim.kills, goal) + ' / ' + goal)
-    changeText('objective-guide', 'The seal also breaks in ' + formatTime(seal))
-    setProgress('objective-progress', sim.kills, goal)
-    element('objective-progress').hidden = false
+    const needed = sim.passageGoal(objective)
+    kind = 'SEALED PASSAGE'
+    goal = 'Defeat ' + Math.min(sim.kills, needed) + ' / ' + needed
+    guide = 'The seal also breaks in ' + formatTime(seal)
+    setProgress('objective-progress', sim.kills, needed)
+    bar.hidden = false
   }
   if (sim.perimeter) {
     hud.dataset.screen = sim.inCamp ? 'camp' : 'field'
@@ -1415,14 +1622,17 @@ function updateHud(): void {
     changeText('echo-label', trackEcho ? 'Track main quest' : 'Side quest · Trace the note')
     if (trackEcho) {
       goalPoint = echo
-      changeText('objective-kind', 'SIDE QUEST · SONG ' + sim.stage + ' / 3')
-      changeText('objective', 'Break the purple Echo Shard')
-      changeText(
-        'objective-guide',
-        Math.hypot(echo.x - player.x, echo.y - player.y) < 2 ? holdHint() + ' to mine' : direction(player, echo),
-      )
+      kind = 'SIDE QUEST · SONG ' + sim.stage + ' / 3'
+      goal = 'Break the purple Echo Shard'
+      guide = Math.hypot(echo.x - player.x, echo.y - player.y) < 2 ? holdHint() + ' to mine' : direction(player, echo)
     }
   } else trackEcho = false
+  // Outside the expedition the guide home has already written its own.
+  if (!sim.perimeter) {
+    changeText('objective-kind', kind)
+    changeText('objective', goal)
+    changeText('objective-guide', guide)
+  }
   const weaponsKey = sim.loadout.join(',') + ':' + sim.currentWeapon
   if (hudSignature !== weaponsKey) {
     hudSignature = weaponsKey
@@ -1441,6 +1651,32 @@ function updateHud(): void {
   if (screen === 'run') tray.update(sim)
 }
 
+const finds = new Finds(element('finds'))
+const compassNames = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest']
+const lifeFill = element('life-fill')
+const lifeGhost = element('life-ghost')
+const lifeHeart = element('life-heart')
+let lifeShown = 1
+/** The bar and the heart in its medal empty together; what was just lost stays lit a moment longer. */
+function paintLife(share: number): void {
+  const now = Math.min(1, Math.max(0, share))
+  if (Math.abs(now - lifeShown) < 0.0005) return
+  const hurt = lifeShown - now
+  lifeShown = now
+  lifeFill.style.setProperty('--share', now.toFixed(4))
+  lifeGhost.style.setProperty('--share', now.toFixed(4))
+  lifeHeart.style.clipPath = 'inset(' + ((1 - now) * 88 + (now < 1 ? 6 : 0)).toFixed(1) + '% 0 0 0)'
+  if (hurt > 0.02 && !calmMotion.matches)
+    lifeFill.parentElement!.animate(
+      [
+        { transform: 'none' },
+        { transform: 'translate(-4px, 2px)' },
+        { transform: 'translate(3px, -1px)' },
+        { transform: 'none' },
+      ],
+      { duration: 190 },
+    )
+}
 function setProgress(id: string, value: number, max: number): void {
   const progress = element<HTMLProgressElement>(id)
   progress.max = Math.max(1, max)
@@ -1499,10 +1735,12 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
       perfectDodges: sim.perfectDodges,
       bestChain: sim.bestChain,
       stage,
+      threat: sim.threat,
       outcome: finalOutcome,
       xp: runXp(sim),
       run: summary,
       loot: { scrap: securedLoot.scrap - secured.scrap, ore: securedLoot.ore - secured.ore },
+      spoils: sim.spoils,
       secured,
     })
   } catch {
@@ -1556,6 +1794,14 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
         'artifact-0',
         'Artifacts unlocked',
         'Open the rare chest at the Hearth. Bind two artifacts with matching inscriptions to activate a set bonus.',
+      ])
+    const risen = progression.state.threat[stage - 1]! > previousState.threat[stage - 1]!
+    if (risen) threatPick[stage - 1] = undefined
+    if (risen && previousState.threat.every((level) => !level))
+      gates.push([
+        'threat',
+        'Threat opened',
+        'You can fight this map again at a higher threat. Foes grow tougher and hit harder, and the pay grows with them. Pick the level under the map before you deploy.',
       ])
     const showGate = () => {
       const gate = gates.shift()
@@ -1618,6 +1864,7 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
                 (after.level - before.level > 1 ? 's' : ''),
             ]
           : []),
+        ...(risen ? [threatName(progression.state.threat[stage - 1]!) + ' open'] : []),
         ...(loot.length ? [loot.length + ' reward' + (loot.length > 1 ? 's' : '') + ' secured'] : []),
         ...(gates.length ? [gates.length + ' new unlock' + (gates.length > 1 ? 's' : '')] : []),
       ],
@@ -1721,7 +1968,7 @@ function refineCard(card: import('./combat.ts').CardChoice, paths: PathOption[])
         () => {
           if (dlg.open) dlg.close(b.value)
         },
-        matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 210,
+        calmMotion.matches ? 0 : 210,
       )
     }
     dlg.onclose = () => {
@@ -2158,6 +2405,64 @@ function endlessCard(): string {
   )
 }
 
+/** The threat each map is fought at next: the highest one open, until the player picks another. */
+const threatPick: (number | undefined)[] = []
+const threatOf = (stage: number) => {
+  const open = progression.state.threat[stage - 1] ?? 0
+  return Math.min(threatPick[stage - 1] ?? open, open)
+}
+
+function threatRow(stage: number): string {
+  const open = progression.state.threat[stage - 1] ?? 0
+  if (!open) return ''
+  const level = threatOf(stage)
+  const step = (by: number, label: string, sign: string) =>
+    '<button class="threat-step" data-threat="' +
+    by +
+    '" data-threat-stage="' +
+    stage +
+    '" aria-label="' +
+    label +
+    ' threat, ' +
+    missions[stage - 1].title +
+    '"' +
+    (level + by < 0 || level + by > open ? ' disabled' : '') +
+    '>' +
+    sign +
+    '</button>'
+  return (
+    '<div class="threat-row" style="--heat:' +
+    (level / THREAT_MAX).toFixed(3) +
+    '">' +
+    step(-1, 'Lower', '−') +
+    '<p aria-live="polite"><strong>' +
+    threatName(level) +
+    '</strong><span class="threat-terms">' +
+    threatTerms(level)
+      .map(([label, percent]) => '<span data-term="' + label + '"><b>+' + percent + '%</b> ' + label + '</span>')
+      .join('') +
+    '</span></p>' +
+    step(1, 'Raise', '+') +
+    '</div>'
+  )
+}
+
+function stepThreat(button: HTMLButtonElement): void {
+  const stage = Number(button.dataset.threatStage)
+  const by = Number(button.dataset.threat)
+  threatPick[stage - 1] = Math.max(0, threatOf(stage) + by)
+  const row = button.closest('.threat-row')!
+  const fresh = document.createElement('div')
+  fresh.innerHTML = threatRow(stage)
+  const next = fresh.firstElementChild!
+  // Only the words and the bounds change, so the thumb and the focus stay on the same button.
+  row.setAttribute('style', next.getAttribute('style')!)
+  row.querySelector('p')!.innerHTML = next.querySelector('p')!.innerHTML
+  const old = row.querySelectorAll('button')
+  next.querySelectorAll('button').forEach((b, i) => (old[i].disabled = b.disabled))
+  if (button.disabled) row.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+}
+
 function titleRunSelector(): void {
   const records = progression.state.records
   const list =
@@ -2166,7 +2471,7 @@ function titleRunSelector(): void {
         const locked = index + 1 > progression.state.unlockedStage
         const fastest = records[('map' + (index + 1)) as RecordMode].time
         return (
-          '<button class="upgrade-card" data-place="' +
+          '<div class="mission"><button class="upgrade-card" data-place="' +
           (index + 1) +
           '" data-deploy-stage="' +
           (index + 1) +
@@ -2178,10 +2483,15 @@ function titleRunSelector(): void {
           mission.title +
           '</strong><span>' +
           mission.location +
-          '</span></button>'
+          '</span></button>' +
+          (locked ? '' : threatRow(index + 1)) +
+          '</div>'
         )
       })
-      .join('') + endlessCard()
+      .join('') +
+    '<div class="mission">' +
+    endlessCard() +
+    '</div>'
   showModal(
     'deploy',
     '<span class="kicker">MISSIONS</span><h2 id="modal-heading">Choose expedition</h2><div class="cards">' +
@@ -2262,13 +2572,24 @@ document.addEventListener('click', async (event) => {
     const old = progression.state
     if (progression.purchase(target.dataset.buy as keyof typeof caravan)) {
       trader()
-      rewardScreen('Buy from Inez', rewardsSince(old, progression.state))
+      rewardScreen('Buy from Inez', rewardsSince(old, progression.state), undefined, { kind: 'market' })
     }
     return
   }
   if (target.dataset.stage) {
     selectedStage = Number(target.dataset.stage)
     updateMission()
+    return
+  }
+  if (target.dataset.house) {
+    const house = target.dataset.house as Building
+    closeModal()
+    if (progression.buildInfo(house).completed) visit(house)
+    else showTheWay()
+    return
+  }
+  if (target.dataset.threat) {
+    stepThreat(target as HTMLButtonElement)
     return
   }
   if (target.dataset.deployStage) {
@@ -2344,6 +2665,13 @@ document.addEventListener('click', async (event) => {
       break
     case 'profile':
       showProfile()
+      break
+    case 'lead':
+      closeModal()
+      showTheWay()
+      break
+    case 'directory':
+      campDirectory()
       break
     case 'memories':
       memoryBook()
@@ -2679,7 +3007,16 @@ function updateField(p: Location, dt: number, interact: boolean) {
             admire(site, () => {
               n.cooldown = 0
               n.progress = 0
-              const built = () => rewardScreen(BUILDINGS[site].label + ' built', buildingRewards(site))
+              // The door opens by itself the first time, so nobody stands before a new house wondering.
+              const built = () =>
+                rewardScreen(
+                  BUILDINGS[site].label + ' built',
+                  buildingRewards(site),
+                  () => {
+                    if (sim?.inCamp && !panelOpen) visit(site)
+                  },
+                  { kind: 'built', site },
+                )
               if (!progression.state.memories.includes(site))
                 playScene(site, () => {
                   closeModal()
@@ -2769,6 +3106,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
   element('work').classList.toggle('blocked', !ready && !aim)
   const bar = element<HTMLProgressElement>('work-progress')
   bar.hidden = true
+  let next = ''
   if (isTrader) {
     changeText('work-title', 'Inez · Traveling Trader')
     changeText('work-info', holdHint() + ' to trade')
@@ -2782,8 +3120,17 @@ function updateField(p: Location, dt: number, interact: boolean) {
       )
     } else if (site) {
       const info = progression.buildInfo(site)
-      changeText('work-title', info.label + ' · ' + (info.next ?? 'Open'))
-      changeText('work-info', (ready ? holdHint() + '  ' : '') + costText(n, progression))
+      if (info.completed) {
+        campErrand ??= campGoal(progression, field, p)
+        changeText('work-title', houseLine(campErrand, n))
+        changeText('work-info', holdHint() + ' · ' + info.label)
+        // On a phone this box covers the objective, so it carries the next errand as well.
+        if (campErrand.node !== n) next = 'Next · ' + campErrand.title
+      } else {
+        const cost = costText(n, progression)
+        changeText('work-title', info.label + ' · ' + info.next)
+        changeText('work-info', ready ? holdHint() + (cost ? ' · ' + cost : '') : cost)
+      }
     }
     if (!built && n.progress > 0) {
       bar.hidden = false
@@ -2795,6 +3142,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
     bar.hidden = false
     setProgress('work-progress', aim.progress, aim.target)
   }
+  changeText('work-next', next)
   return !!n || isTrader || !!aim
 }
 /** What a finished house gives: the house itself, its lasting bonus and the menu it opens. */
@@ -2832,7 +3180,9 @@ function fieldAward(k: Resource, amount: number) {
   if (sim?.perimeter) haul[k] = (haul[k] ?? 0) + amount
 }
 let haul: Partial<Record<Resource, number>> = {}
+let campErrand: ReturnType<typeof campGoal> | undefined
 function guideHome(p: Location) {
+  campErrand = undefined
   const free = progression.state.stats.deaths >= 5 && progression.buildInfo('observatory').completed
   const toggle = element('compass-toggle')
   if (trackedSupply?.cooldown) trackedSupply = undefined
@@ -2851,7 +3201,7 @@ function guideHome(p: Location) {
   const goal: ReturnType<typeof campGoal> =
     trackedSupply && isResource(trackedSupply)
       ? { chapter: 'SUPPLY RUN · TRACKED', title: 'Gather ' + deposits[trackedSupply.kind].name, node: trackedSupply }
-      : campGoal(progression, field, p)
+      : (campErrand = campGoal(progression, field, p))
   element('leave-camp').classList.toggle('quest-deploy', goal.chapter === 'NEXT EXPEDITION')
   goalPoint = goal.trader ? TRADE_POST : goal.node
   const near = goalPoint && Math.hypot(goalPoint.x - p.x, goalPoint.y - p.y) < 2.05
@@ -3165,16 +3515,13 @@ function frame(now: number): void {
     (panelOpen && document.querySelector('.star-map[open]'))
   )
     return
-  if (settings.graphics === 'auto' && compactGraphics && !modalKind && !claiming && frameTime < 100) {
-    frameAverage += (frameTime - frameAverage) * 0.045
-    if (now - scaleCheckedAt > 2500) {
-      scaleCheckedAt = now
-      const scale = renderer.getPixelRatio()
-      if (frameAverage > 24 && scale > 0.84) renderer.setPixelRatio(Math.max(0.82, scale - 0.12))
-      else if (frameAverage < 17 && scale < renderScale) renderer.setPixelRatio(Math.min(renderScale, scale + 0.06))
-    }
+  if (settings.graphics === 'auto' && compactGraphics && !modalKind && !claiming && !crossing) {
+    const scale = sharpness.frame(frameTime)
+    if (scale) renderer.setPixelRatio(scale)
   }
   if (noticeTime < now) notice.hidden = true
+  finds.update(now)
+  if (sim && screen === 'run' && !modalKind && sim.tick % 24 === 0) meetField(sim)
   if (screen === 'intro') {
     if (!claiming) exploreIntro(delta, now)
   } else if (sim) {
@@ -3263,16 +3610,7 @@ function frame(now: number): void {
           if (event === beat) {
             const force = reaction(event).force
             const blade = bladeContact(event)
-            impactFreeze =
-              event.type === 'parry'
-                ? 0.062
-                : blade
-                  ? event.source === 'launch'
-                    ? 0.057
-                    : event.type === 'kill'
-                      ? 0.048
-                      : 0.035
-                  : 0.024 * force
+            impactFreeze = event.type === 'parry' ? 0.062 : blade ? bladeStop(event, active.events) : 0.024 * force
             impactDelay = 0.135
             if (settings.shake) {
               if (blade) recoilCamera.blade(event)
@@ -3280,13 +3618,16 @@ function frame(now: number): void {
               shake = Math.max(shake, (event.type === 'kill' ? 0.105 : 0.052) * force)
             }
           }
+          finds.take(event)
+          if (event.gilded && event.type === 'warning')
+            combatCue(event.message!, event.power ? 'Bring it down before it leaves' : 'It will be back')
           if (event.message === 'Last Breath') toast('Last Breath · protected for two seconds')
           if (event.type === 'depth') {
             combatCue('Depth ' + event.power, '×' + (1 + 0.25 * ((event.power ?? 1) - 1)) + ' score · A Warden rises')
             audio.signal(2)
             if (settings.shake) shake = Math.max(shake, 0.24)
           }
-          if (event.type === 'warning' && active.elapsed < 33) {
+          if (event.type === 'warning' && !event.gilded && !event.source && active.elapsed < 33) {
             if (notice.hidden) narrator.once(narration.redRing, 'Narrator', false)
             toast('Red circle · leave the area or dash')
           }
@@ -3311,7 +3652,9 @@ function frame(now: number): void {
           for (const minute of reachedMilestones(before, active.elapsed)) {
             const old = progression.state
             if (progression.awardMilestone(minute))
-              rewardScreen('Milestone · ' + minute + ' min', rewardsSince(old, progression.state))
+              rewardScreen('Milestone · ' + minute + ' min', rewardsSince(old, progression.state), undefined, {
+                kind: 'milestone',
+              })
           }
         }
       }
@@ -3337,6 +3680,8 @@ function frame(now: number): void {
         inputTime = now
       }
       if (screen === 'run') tray.draw(sim, delta)
+      actors.daylight = world.brightness
+      actors.window = world.window
       actors.sync(
         sim,
         crossing || modalKind || panelOpen || claiming || impactFreeze ? 0 : delta * sim.timeScale,
@@ -3382,7 +3727,7 @@ function frame(now: number): void {
   const clearing = screen === 'intro' && introStep === 2 ? THREE.MathUtils.smoothstep(21 - hero.y, 0, 10) : 0
   const far = screen === 'run' || (sim?.perimeter && !sim.inCamp)
   const zoom = (far ? 12.45 + portrait * 4.45 : 9.1 + portrait * 3.3) + clearing * 3.0 - kick
-  const focusTime = sim?.timeScale === 0.46 && settings.shake && !matchMedia('(prefers-reduced-motion: reduce)').matches
+  const focusTime = sim?.timeScale === 0.46 && settings.shake && !calmMotion.matches
   recoilCamera.advance(delta)
   const easedZoom = THREE.MathUtils.damp(camera.position.y || zoom, zoom - (focusTime ? 0.84 : 0), 10, delta)
   camera.position.set(
@@ -3395,6 +3740,7 @@ function frame(now: number): void {
   camera.lookAt(focus.x + recoilCamera.x, 0, focus.z + recoilCamera.y)
   camera.updateMatrixWorld()
   world.fitView(camera)
+  sight.eye.copy(camera.position)
   pointToGoal(hero)
   holdMeter(hero)
   if (sim) fieldView.render(hero, camera, now / 1000, progression, sim)
@@ -3409,14 +3755,31 @@ function frame(now: number): void {
   renderer.setViewport(0, 0, renderer.domElement.width / scale, renderer.domElement.height / scale)
   // New casters appear as weapons, foes and buildings spawn; a twice-a-second
   // sweep keeps every one on a fixed shadow program.
-  if (renderer.shadowMap.enabled && ++shadowSweep % 30 === 1) stabilizeShadowCasters(scene)
+  if (++shadowSweep % 30 === 1) {
+    if (renderer.shadowMap.enabled) stabilizeShadowCasters(scene)
+    keepPrograms(renderer)
+  }
+  // Phones redraw the shadows every other frame. The shadow of a runner is a frame old, which no eye finds.
+  renderer.shadowMap.autoUpdate = !compactGraphics
+  renderer.shadowMap.needsUpdate ||= settling !== 'no' || shadowSweep % 2 === 0
   // Behind a full-screen scene or a blurred dialog the world only idles. Drawing it, and blurring the
   // result, eight times less often leaves phones cool and keeps the scene in front smooth.
   // A new building being shown off, a stairway and an open station all still need every frame.
   const covered = !completedSite && !crossing && !panelOpen && (claiming || (modalKind && !settledView(now)))
   if (covered && ++idleFrames % 8) return
-  if (onStairs && descent && crossing > 0) descent.draw(renderer, camera.aspect, descentDuration - crossing, stoneStep)
-  else renderer.render(scene, camera)
+  if (onStairs && descent && crossing > 0) {
+    // Draw the new sector once behind the stairs, so its first real frame has nothing left to upload.
+    if (settling === 'ready' && !hiddenUntilReady) {
+      settling = 'no'
+      renderer.render(scene, camera)
+    }
+    descent.draw(renderer, camera.aspect, descentDuration - crossing, stoneStep)
+  } else {
+    // Drawing now would force every new shader to finish on the spot. The last picture, or the cover, stays instead.
+    if (settling === 'building' && (blind += delta) < (crossing ? 1.6 : 0.8)) return
+    if (settling === 'ready') settling = 'no'
+    renderer.render(scene, camera)
+  }
 }
 
 requestAnimationFrame(frame)

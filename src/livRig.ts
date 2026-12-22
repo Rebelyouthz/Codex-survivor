@@ -37,6 +37,8 @@ export interface LivPose {
   feed?: number
   reload?: number
   dash?: number
+  /** 0 to 1: knees to the chest, chin down and arms in, for the roll of a dash. */
+  tuck?: number
   hit?: number
   block?: boolean
   dual?: boolean
@@ -1194,6 +1196,7 @@ export class LivRig {
       reload = 0,
       hit = 0,
       dash = 0,
+      tuck = 0,
       stains = 0,
     } = params
     const { chest, hips, head, right, left } = this
@@ -1253,10 +1256,10 @@ export class LivRig {
       stroke * 0.43 -
       windup * 0.11 +
       0.16 * thrust +
-      0.14 * driveCut -
+      0.22 * driveCut -
       0.058 * ready
-    const twist = lerp(side * swing * lerp(0.52, -0.61, smoothstep(t, 0.08, 0.45)), lead * 0.46, ready)
-    const hipTurn = lerp(side * swing * lerp(0.23, -0.32, smoothstep(t, 0.04, 0.36)), lead * 0.19, ready)
+    const twist = lerp(side * swing * lerp(0.66, -0.82, smoothstep(t, 0.08, 0.42)), lead * 0.6, ready)
+    const hipTurn = lerp(side * swing * lerp(0.34, -0.46, smoothstep(t, 0.03, 0.33)), lead * 0.27, ready)
     const drop =
       stop * 0.058 +
       Math.max(0, -heave) * 0.19 +
@@ -1269,7 +1272,7 @@ export class LivRig {
     hips.position.set(
       sway * 0.012 - transfer * (0.043 - 0.015 * sprint) - 0.036 * bank + 0.031 * side * swing,
       0.965 + bob - drop,
-      -0.035 * guard - 0.037 * acceleration + 0.068 * thrust + 0.062 * driveCut - 0.025 * ready,
+      -0.035 * guard - 0.037 * acceleration + 0.068 * thrust + 0.115 * driveCut - 0.055 * ready,
     )
     hips.rotation.set(
       0.018 + lean * 0.23,
@@ -1312,11 +1315,18 @@ export class LivRig {
         0.07 * swing * side,
       'YXZ',
     )
+    if (tuck) {
+      hips.position.y -= 0.34 * tuck
+      hips.rotation.x += 0.5 * tuck
+      relative(chest.position, hips, 0, 0.105, 0)
+      chest.rotation.x += 0.92 * tuck
+    }
     chest.rotation.x+=kneel*0.31+fold*1.03
     chest.rotation.z-=kneel*0.25
     relative(head.position, chest, 0, 0.631, 0.031)
     head.rotation.set(
-      -0.027 + 0.13 * lean + 0.17 * loading + 0.32 * stroke + 0.022 * breath,
+      0.42 * tuck -
+        0.027 + 0.13 * lean + 0.17 * loading + 0.32 * stroke + 0.022 * breath,
       turn * 0.48 + twist * 0.26 + 0.079 * sway - loading * 0.13,
       hit * 0.24 + 0.036 * sway - 0.09 * run * strafe,
       'YXZ',
@@ -1363,6 +1373,11 @@ export class LivRig {
         0.16 * bank * recovery,
         'YXZ',
       )
+      if (tuck) {
+        // Heels come up under the hips, one a little ahead of the other.
+        foot.position.lerp(this.point.set(s * 0.12, 0.36, 0.1 + 0.1 * s), tuck)
+        foot.rotation.x += 0.7 * tuck
+      }
       if(kneel){
         foot.position.z-=kneel*(s<0?0.48:0.21)
         foot.rotation.x+=kneel*1.1
@@ -1512,6 +1527,12 @@ export class LivRig {
         if (linked) (s > 0 ? left : right).position.add(shift)
       }
     }
+    if (tuck)
+      for (const { s } of this.sides) {
+        const grip = s > 0 ? right : left
+        grip.position.lerp(this.point.set(s * 0.2, 0.66, 0.4), tuck * (linked && s < 0 ? 0 : 0.85))
+        if (linked && s < 0) relative(left.position, right, 0, 0, sword ? -KNOT_GRIP : 0.12)
+      }
     if(kneel)for(const grip of [right,left]){
       grip.position.y+=(0.12-grip.position.y)*kneel
       grip.position.z+=(0.47+fold*0.24-grip.position.z)*kneel

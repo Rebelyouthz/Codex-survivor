@@ -301,7 +301,7 @@ export const SPECIES: Record<Breed, Species> = {
     move: 2.45,
     grade: 3,
     inside: 'blood',
-    tint: 0xffffff,
+    tint: 0x64584f,
     glow: 0xffd24a,
     walk: 'prowl',
     run: 'sprint',

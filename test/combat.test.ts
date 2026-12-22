@@ -421,9 +421,9 @@ test('the trial opening separates enemy attacks and leaves room to recover after
   const injuredHealth = sim.player.health
   let restorativeDropCollected = false
   for (let tick = 0; tick < 110 && sim.status === 'active'; tick += 1) {
+    // The step into a cut can clear the field before the drop has landed; Liv then waits for it.
     const target = sim.enemies.find((enemy) => enemy.active)
-    if (!target) break
-    sim.step({ ...idle, attack: true, aimX: target.x - sim.player.x, aimY: target.y - sim.player.y })
+    sim.step(target ? { ...idle, attack: true, aimX: target.x - sim.player.x, aimY: target.y - sim.player.y } : idle)
     restorativeDropCollected ||= sim.events.some(
       (event) => event.type === 'pickup' && event.message === 'health' && event.power > 12,
     )

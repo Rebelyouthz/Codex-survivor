@@ -140,7 +140,7 @@ export function openTree(
 ) {
   if (!game.buildInfo('home').completed) return
   const dlg = document.createElement('dialog')
-  dlg.className = 'star-map'
+  dlg.className = 'star-map' + (game.state.hero.skills.length ? '' : ' first-skill')
   dlg.setAttribute('aria-label', 'Memory Weave skill tree')
   dlg.innerHTML = `<header><div><small>MERIDIAN / LIV</small><h2>Memory Weave</h2></div><b data-points></b><button aria-label="Close" data-close>×</button></header>
  <nav aria-label="Branches">${BRANCHES.map((b, i) => `<button style="--hue:${b.color}" data-branch="${i}">${b.name}</button>`).join('')}</nav>

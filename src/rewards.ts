@@ -1,7 +1,8 @@
-import { artifacts } from './coffer.ts'
+import { occasions, openScene, riteArt, spinWheel, type Scene } from './ceremony.ts'
+import { artifacts, familyOf } from './coffer.ts'
 export type Reward = { detail?: string; key: string; label: string; amount: number; rarity?: string }
 
-export type Cue = 'drop' | 'slam' | 'fly' | 'store' | 'finish'
+export type Cue = 'drop' | 'slam' | 'fly' | 'store' | 'finish' | 'tick'
 
 // All sound and movement share the same beat. A larger collection gets a faster cadence.
 export function playReveals(count: number, cue: (step: Cue, index: number, beat: number) => void) {
@@ -120,6 +121,47 @@ const weaponArt = {
     gem(15, 18, 11, '365ee0', '79cfff', 'dbfcff') +
     gem(50, 46, 9, '365ee0', '79cfff', 'dbfcff') +
     shine,
+  blades:
+    radial(
+      3,
+      paint('24364c', 'M32 1Q55 6 55 28L44 26 39 14 29 11Z') +
+        paint('8fb0cc', 'M32 1Q55 6 55 28L48 17 36 9Z') +
+        paint('f4fbff', 'M32 1Q55 6 55 28 50 11 32 1Z') +
+        paint('d99a3d', 'M29 11 39 14 36 19 28 17Z'),
+    ) +
+    gem(32, 32, 10, '9c211d', 'ff5546', 'ffc3a8') +
+    shine,
+  scythe:
+    paint('4a2b22', 'M8 61 37 8 42 10 14 63Z') +
+    paint('a2663b', 'M8 61 37 8 39 9 10 62Z') +
+    paint('d99a3d', 'M19 37 28 42 26 46 17 41ZM30 16 39 21 37 25 28 20Z') +
+    paint('2c3c52', 'M33 14Q50-7 62 27 60 37 57 40 55 20 36 20Z') +
+    paint('9dbbd4', 'M33 14Q50-7 62 27 48 5 35 18Z') +
+    paint('f4fbff', 'M36 20Q53 18 57 40 58 24 47 17 41 15 35 18Z') +
+    paint('e2392f', 'M57 40Q63 50 57 54 51 50 57 40Z') +
+    gem(36, 14, 6, '9c211d', 'ff5546', 'ffc3a8'),
+  dodge:
+    paint('1b5f68', 'M12 14Q22 4 28 14L24 30 28 44 20 60 12 58 17 43 10 30Z') +
+    paint('38b8a8', 'M24 12Q34 2 40 12L36 30 40 44 32 60 24 58 29 43 22 30Z') +
+    paint('b7fff0', 'M38 14 52 16 57 32 50 36 46 28 47 42 54 59 45 61 38 47 34 61 26 59 34 40Z') +
+    disc('fff3d2', 7, 45, 9) +
+    paint('ffffff', 'M40 16 50 17 47 27 41 25Z') +
+    paint('ff8068', 'M2 24 20 21 2 27ZM1 38 17 36 1 41Z'),
+  span:
+    disc('7a3a12', 30) +
+    disc('ffab3c', 27) +
+    disc('2b1a2e', 23) +
+    radial(8, paint('ffe08a', 'M32 3 37 13 32 10 27 13Z')) +
+    disc('c95a22', 13) +
+    disc('ffd067', 10) +
+    paint('fff8dc', 'M32 22 35 29 42 32 35 35 32 42 29 35 22 32 29 29Z'),
+  linger:
+    paint('5a0d17', 'M32 2Q54 28 54 42A22 20 0 0 1 10 42Q10 28 32 2Z') +
+    paint('d62a33', 'M32 7Q50 30 50 42A18 17 0 0 1 14 42Q14 30 32 7Z') +
+    paint('ff7a6a', 'M31 14Q19 31 19 43 20 52 27 55 22 42 31 14Z') +
+    paint('ffe1d2', 'M24 33Q20 41 23 47L26 43Z') +
+    paint('8e1420', 'M36 30 44 42 38 40 42 53 32 40 37 41Z') +
+    paint('ffc061', 'M36 30 40 37 37 36Z'),
   pyre:
     paint('c13921', 'M37 1Q61 30 53 48C45 70 3 63 8 40L23 15 27 30Z') +
     paint('ff811b', 'M40 23Q68 59 29 60 7 55 18 32L29 43Z') +
@@ -780,6 +822,17 @@ const ammoArt = {
     '8ce3ff',
     'M12 30 25 15 34 21 41 16 49 24 42 32 48 41 34 49 25 43 20 47 12 38 18 32ZM24 31 32 39 40 31 32 23Z',
   ),
+  // A skull with a flame for a crown: how hard a map fights back.
+  threat: crest(
+    '8f1f16',
+    'ff9a4a',
+    'M32 9C31 14 36 15 35 20 39 18 39 14 38 12 43 16 45 21 45 26 47 30 47 35 44 38L43 43H38V48H26V43H21L20 38C17 35 17 30 19 26 19 21 22 17 25 14 25 17 26 19 28 20 27 16 29 12 32 9ZM25 27A4.5 4.5 0 1 0 25 36 4.5 4.5 0 1 0 25 27ZM39 27A4.5 4.5 0 1 0 39 36 4.5 4.5 0 1 0 39 27ZM32 35 29.5 40H34.5Z',
+  ),
+  couplings: crest(
+    '8a5a1c',
+    'ffd98a',
+    'M29 12H35V17L41 19 45 15 49 19 45 24 47 29H52V35H47L45 40 49 44 45 48 41 45 35 47V52H29V47L23 45 19 48 15 44 19 40 17 35H12V29H17L19 24 15 19 19 15 23 19 29 17ZM32 24A8 8 0 1 0 32 40 8 8 0 1 0 32 24Z',
+  ),
   weave: crest(
     '824da1',
     'faaffd',
@@ -1192,6 +1245,9 @@ const insignia: Record<string, [string, string, number]> = {
   thermal: ['shatterpoint', '#cf9afa', 4],
   pierce: ['rifle', '#f3846b', 2],
   split: ['shotgun', '#64e9fb', 3],
+  evasion: ['dodge', '#8ff5d6', 2],
+  area: ['span', '#ffc56b', 2],
+  affliction: ['linger', '#ff7f77', 2],
 }
 for (const [id, [image, color, rank]] of Object.entries(insignia)) {
   const pins = Array.from(
@@ -1204,9 +1260,9 @@ for (const [id, [image, color, rank]] of Object.entries(insignia)) {
 art['ward-key'] =
   '<path d="M37 24l-28 29 5 6 6-7 6 6 6-7-6-5 17-17Z" fill="#d89e44" stroke="#ffeeba" stroke-width="2"/><path d="M46 2 62 19 46 36 29 19Z" fill="#ffe5aa"/><path d="M46 8 55 19 46 30 36 19Z" fill="#534163"/><path d="M46 12 51 19 46 26 41 19Z" fill="#62f3dc"/>'
 artifacts.forEach((a, i) => {
-  const tint = ['#ff815e', '#55ffdf', '#8eb7ff', '#f9e1a9', '#df94ff'][Math.floor(i / 2)]
+  const tint = ['#ff815e', '#55ffdf', '#8eb7ff', '#f9e1a9', '#df94ff'][familyOf(i)]
   art['artifact-' + i] =
-    `<path d="M32 2 59 17 59 47 32 62 5 47 5 17Z" fill="#101825" stroke="${tint}" stroke-width="3"/><g transform="translate(9 9) scale(.72)">${art[canonical(a[2])]}</g><circle cx="32" cy="${i % 2 ? 59 : 5}" r="3" fill="#fff3cd"/>`
+    `<path d="M32 2 59 17 59 47 32 62 5 47 5 17Z" fill="#101825" stroke="${tint}" stroke-width="3"/><g transform="translate(9 9) scale(.72)">${art[canonical(a[2])]}</g><circle cx="32" cy="${i % 2 ? 59 : 5}" r="3" fill="#fff3cd"/>${i < 10 ? '' : '<circle cx="32" cy="59" r="3" fill="#fff3cd"/><circle cx="32" cy="5" r="3" fill="#fff3cd"/>'}`
 })
 export function lootIcon(key: string): string {
   const id = canonical(key === 'supply-rounds' ? 'magazine' : key === 'supply-health' ? 'heart' : key)
@@ -1279,6 +1335,7 @@ function soundtrack(enabled: boolean) {
       if (audio.state !== 'running') return
       const note = 293.66 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16][index % 8] / 12)
       if (step === 'drop') swish(1200, 4900, 0.16, 0.22)
+      if (step === 'tick') swish(2600, 900, 0.05, 0.3)
       if (step === 'slam') {
         swish(3100, 200, 0.18, 0.6)
         tone(186, 0.24, 0.68, 0, 43)
@@ -1393,7 +1450,7 @@ function burst(layer: HTMLElement, anchor: Element, color: string, count: number
   }
 }
 
-function fly(layer: HTMLElement, icon: HTMLElement, bag: HTMLElement, color: string, duration: number) {
+function fly(layer: HTMLElement, icon: HTMLElement, bag: HTMLElement, color: string, duration: number, out = false) {
   const from = center(icon)
   const to = center(bag)
   const dx = to.x - from.x
@@ -1415,6 +1472,7 @@ function fly(layer: HTMLElement, icon: HTMLElement, bag: HTMLElement, color: str
       delay: i * 12,
       easing: 'cubic-bezier(.36,.02,.72,.53)',
       fill: 'backwards',
+      direction: out ? 'reverse' : 'normal',
     }).onfinish = () => particle.remove()
   }
 }
@@ -1424,18 +1482,26 @@ export function revealRewards(
   items: Reward[],
   sound: boolean | ((step: Cue) => void),
   done: () => void,
-  grade?: string,
+  scene: Scene = { kind: 'pack' },
 ): void {
-  if (!items.length) return done()
+  if (!items.length && !scene.draw) return done()
   const dialog = document.createElement('dialog')
   dialog.className = 'loot-reveal'
+  dialog.dataset.scene = scene.kind
+  const look = occasions[scene.kind]
+  const glow = rarityTints[(scene.draw?.card.rarity ?? scene.grade ?? '').toLowerCase()]?.[1]
+  dialog.style.setProperty('--accent', glow ?? look.tint)
+  const room = scene.site ?? look.room
+  if (room) dialog.style.setProperty('--room', 'url("/art/interiors/' + room + '.webp")')
+  // A chest or a crate throws its loot out; everything else goes into the bag.
+  const outward = scene.kind === 'chest' || scene.kind === 'delivery'
   dialog.setAttribute('aria-label', title)
   dialog.innerHTML = `<section class="loot-frame">
-    <h2></h2>
+    <header class="loot-title"><span></span><h2></h2></header>
     <div class="loot-hero">
       <div class="loot-dial" aria-hidden="true">
         ${compass}
-        <div class="loot-bag">${lootIcon('bag')}</div>
+        <div class="loot-bag">${riteArt(scene.kind, scene.grade) || lootIcon('bag')}</div>
         <span class="loot-seal">${check}</span>
       </div>
       <div role="status" class="loot-count"></div>
@@ -1471,6 +1537,7 @@ export function revealRewards(
   if (tiles.length < 3) grid.classList.add('loot-few')
   if (tiles.length > 6) grid.classList.add('loot-many')
   dialog.querySelector('h2')!.textContent = title
+  dialog.querySelector('.loot-title span')!.textContent = look.line
   counter.textContent = `Collected 0 / ${items.length}`
   document.body.append(dialog)
   dialog.showModal()
@@ -1526,20 +1593,27 @@ export function revealRewards(
     const tile = tiles[index]
     const icon = tile.querySelector<HTMLElement>('.loot-art')!
     const tint = tile.style.getPropertyValue('--tint')
-    if (step === 'drop') {
+    const land = () => {
       const row = tile.getBoundingClientRect()
       const box = grid.getBoundingClientRect()
       if (row.bottom > box.bottom) grid.scrollTop += row.bottom - box.bottom + 5
       else if (row.top < box.top) grid.scrollTop -= box.top - row.top + 5
       tile.style.setProperty('--fall', beat * 0.2 + 'ms')
-      tile.classList.add('arrived')
+    }
+    if (step === 'drop') {
+      land()
+      if (outward) fly(layer, icon, bag, tint, beat * 0.47, true)
+      else tile.classList.add('arrived')
     } else if (step === 'slam') {
-      burst(layer, icon, tint, 11)
+      if (!outward) burst(layer, icon, tint, 11)
     } else if (step === 'fly') {
-      fly(layer, icon, bag, tint, beat * 0.43)
+      if (!outward) return fly(layer, icon, bag, tint, beat * 0.43)
+      tile.classList.add('arrived')
+      burst(layer, icon, tint, 13)
     } else if (step === 'store') {
       tile.classList.add('stored')
       counter.textContent = `Collected ${index + 1} / ${items.length}`
+      if (outward) return
       bag.animate(
         [
           { transform: 'translateY(0)' },
@@ -1552,36 +1626,40 @@ export function revealRewards(
       burst(layer, bag, tint, 13)
     }
   }
-  if (reduced) cue('finish', items.length, 0)
-  else if (grade) {
-    const glow = rarityTints[grade.toLowerCase()] ?? rarityTints.common
-    const lid = document.createElement('div')
-    lid.className = 'vault-opening'
-    lid.style.setProperty('--beam', glow[1])
-    lid.innerHTML =
-      '<div><svg viewBox="0 0 160 130" aria-hidden="true"><path fill="#10232e" stroke="currentColor" stroke-width="3" d="M16 62H144V108L130 122H30L16 108Z"/><path fill="#b48042" d="M24 64H34V112H24ZM126 64H136V112H126Z"/><g class="vault-lid"><path fill="#123441" stroke="currentColor" stroke-width="3" d="M12 60V33L28 17H132L148 33V60Z"/><path fill="#bb8951" d="M24 27 33 18H42L34 29V57H24ZM126 29 118 18H127L136 27V57H126Z"/></g><path fill="currentColor" d="M12 58H148V64H12ZM80 44 99 63 80 87 61 63Z"/><path fill="#162435" d="M80 53 89 63 80 75 71 63Z"/></svg><strong>' +
-      glow[0] +
-      '</strong></div>'
-    lid.insertAdjacentHTML(
-      'beforeend',
-      '<svg class="rune-lift" viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="50" cy="50" r="44"/><circle cx="50" cy="50" r="39" stroke-width="4" stroke-dasharray="1 6"/><path stroke-width="2" d="M50 0 77 50 50 100 23 50Z M0 50H100"/></g><path fill="currentColor" d="M50 18 68 50 50 82 32 50Z"/><path fill="#fff" d="M50 28 55 49 50 72 45 49Z"/></svg>',
-    )
-    dialog.append(lid)
-    dialog.classList.add('unsealing')
-    const clear = () => {
-      lid.remove()
-      dialog.classList.remove('unsealing')
-    }
-    if (typeof sound === 'function') sound('fly')
-    const timer = setTimeout(() => {
-      clear()
-      burst(layer, bag, glow[1], 34)
-      skip = playReveals(items.length, cue)
-    }, 1900)
-    skip = () => {
-      clearTimeout(timer)
-      clear()
-      cue('finish', items.length, 0)
-    }
-  } else skip = playReveals(items.length, cue)
+  const play = (step: Cue) => {
+    if (document.hidden) return
+    if (typeof sound === 'function') sound(step)
+    else music?.play(step, 0)
+  }
+  if (scene.draw)
+    skip = spinWheel({
+      dialog,
+      draw: scene.draw,
+      tint: glow ?? look.tint,
+      icon: lootIcon,
+      tints: (rarity) => (rarityTints[rarity.toLowerCase()] ?? rarityTints.common!)[1],
+      cue: play,
+      sparks: (anchor, color, count) => burst(layer, anchor, color, count),
+      reduced,
+      done() {
+        play('finish')
+        complete = true
+        dialog.classList.add('is-complete')
+        button.innerHTML = 'Continue ' + arrow
+      },
+    })
+  else if (reduced) cue('finish', items.length, 0)
+  else if (look.length)
+    skip = openScene({
+      dialog,
+      scene,
+      tint: glow ?? look.tint,
+      cue: play,
+      sparks: (anchor, color, count) => burst(layer, anchor, color, count),
+      done() {
+        burst(layer, bag, glow ?? look.tint, 22)
+        skip = playReveals(items.length, cue)
+      },
+    })
+  else skip = playReveals(items.length, cue)
 }

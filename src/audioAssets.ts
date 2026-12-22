@@ -57,9 +57,7 @@ export class AudioAssets {
       .then((data) => this.context.decodeAudioData(data))
       .then((audio) => {
         this.cache.set(key, audio)
-        // Keep short combat sounds resident, with a separate limit for long tracks and dialogue.
-        const variable = [...this.cache.keys()].filter((id) => !effectClip(id))
-        for (const id of variable.slice(0, -18)) this.cache.delete(id)
+        this.trim()
         return audio
       })
       .catch(() => {
@@ -71,8 +69,33 @@ export class AudioAssets {
     return promise
   }
 
+  /**
+   * Decoded sound is raw samples: one minute of music is 23 MB, whatever the file weighs. Keep what
+   * is heard often and let the longest unheard go, within one budget for combat and one for the rest.
+   */
+  private trim() {
+    let effects = 0,
+      long = 0
+    // The newest last. Walk backwards, so what was heard longest ago is what falls out.
+    for (const [key, clip] of [...this.cache].reverse()) {
+      const bytes = clip.length * clip.numberOfChannels * 4
+      if (effectClip(key)) {
+        effects += bytes
+        if (effects > EFFECT_BYTES) this.cache.delete(key)
+      } else {
+        long += bytes
+        if (long > LONG_BYTES && key !== this.music.key && key !== this.ambient.key) this.cache.delete(key)
+      }
+    }
+  }
+
+  /** Decode clips ahead of use, three at a time: dozens at once is a spike phones do not forgive. */
   warm(keys: readonly string[]) {
-    for (const key of keys) void this.load(key)
+    const waiting = [...keys]
+    const next = async (): Promise<void> => {
+      for (let key = waiting.shift(); key; key = waiting.shift()) await this.load(key)
+    }
+    for (let lane = 0; lane < 3; lane++) void next()
   }
 
   /**
@@ -220,6 +243,10 @@ const MIX: Record<string, number> = {
   'black-ice': 0.65,
   warden: 0.79,
 }
+
+/** Room for decoded clips: short combat sounds, and music, ambience and voices together. */
+const EFFECT_BYTES = 26 * 1024 * 1024
+const LONG_BYTES = 34 * 1024 * 1024
 
 /** Whole pieces of music. They leave the cache again, unlike the short combat sounds. */
 const LONG_TRACKS = new Set([

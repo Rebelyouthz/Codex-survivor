@@ -1,3 +1,4 @@
+import { lamp } from './lanterns.ts'
 import { redKnot, KNOT_TIP } from './redKnot.ts'
 import * as THREE from 'three'
 import { CAMP_RADIUS, CLEAR_RADIUS, FIELD_RADIUS } from './combat.ts'
@@ -219,7 +220,7 @@ export class TrailView extends THREE.Group {
   private readonly pulse = ring(1.11, 0.046, mint)
   private readonly halo = ring(1.26, 0.025, mint, 0.54)
   private readonly shock = ring(1, 0.045, 0xff585a)
-  private readonly light = new THREE.PointLight(mint, 13, 6)
+  private readonly light = lamp(mint, 13, 6)
 
   private readonly waterTime: { value: number }
   private started?: number

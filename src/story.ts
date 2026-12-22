@@ -431,6 +431,7 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
   add('weave', 'Anchor silk', w.weave - before.workshop.weave, 'Epic')
   add('alloy', 'Star alloy', w.alloy - before.workshop.alloy, 'Epic')
   add('precision-parts', 'Precision parts', w.parts - before.workshop.parts, 'Rare')
+  add('couplings', 'Warden couplings', w.couplings - before.workshop.couplings, 'Epic')
   if (w.chapter > before.workshop.chapter)
     for (const id of phases[w.chapter] ?? [])
       result.push({ key: id, label: 'New site · ' + BUILDINGS[id].label, amount: 1, rarity: 'Epic' })

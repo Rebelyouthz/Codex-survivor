@@ -1,4 +1,5 @@
 import { CARDS, EXTRAS, MANUALS, SYNERGIES, VAULT, type CardClock, type CombatSim } from './combat.ts'
+import { attuned } from './coffer.ts'
 import { ceiling, fused } from './mastery.ts'
 import { lootIcon } from './rewards.ts'
 import { blessings, timed } from './urns.ts'
@@ -36,6 +37,10 @@ const tints: Record<string, string> = {
   quake: STONE,
   pyre: FIRE,
   orbit: ICE,
+  blades: '#cfe0ee',
+  scythe: '#ff8f86',
+  dodge: WIND,
+  linger: '#ff6b62',
   nova: ICE,
   rift: VOLT,
   shock: VOLT,
@@ -78,6 +83,14 @@ export function trayEntries(sim: CombatSim, touch: boolean): TrayEntry[] {
     add(id, 'manual', { key: touch || sim.loadout.length < 2 || id === sim.currentWeapon ? undefined : '1' })
   if (sim.canDash) add('dash', 'manual', { key: touch ? undefined : 'Space' })
   for (const id of Object.keys(levels)) if (levels[id] > 0 && catalog.get(id)?.kind === 'power') add(id, 'auto')
+  if (sim.attuned) {
+    const family = attuned.findIndex((a) => a.id === sim.attuned)
+    add('attuned', 'passive', {
+      icon: 'artifact-' + (10 + family),
+      title: attuned[family].name,
+      tint: [FIRE, ICE, VOLT, STONE, '#df94ff'][family],
+    })
+  }
   for (const boon of timed)
     if (sim.blessingEnds[boon] > sim.tick)
       add(boon === 'tempo' ? 'tempo-boon' : boon, 'passive', {
@@ -162,6 +175,8 @@ const moves: Record<string, keyof typeof gestures> = {
   pyre: 'flare',
   'cinder-step': 'flare',
   orbit: 'circle',
+  blades: 'circle',
+  scythe: 'slash',
   rift: 'implode',
   lode: 'implode',
 }
@@ -312,7 +327,7 @@ export class BuildTray {
     if (!old) {
       const icon = element.querySelector<HTMLElement>('.tray-icon')!
       slot.move = icon.animate(gestures[moves[entry.id] ?? (entry.kind === 'manual' ? 'recoil' : 'nudge')], {
-        duration: entry.id === 'orbit' ? 620 : entry.id === 'rift' ? 480 : 340,
+        duration: entry.id === 'orbit' || entry.id === 'blades' ? 620 : entry.id === 'rift' ? 480 : 340,
         easing: 'cubic-bezier(.2,.7,.3,1)',
       })
       slot.move.cancel()

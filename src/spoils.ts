@@ -1,0 +1,156 @@
+import type { ItemKind, Rarity } from './progression.ts'
+import type { ElementId } from './combat.ts'
+
+/**
+ * What a run holds besides foes: sealed caches, the parts inside them, the golden scarab,
+ * and the ground itself. Blooms burst, storm stones leap and warden teeth impale whatever
+ * is thrown onto them. Everything is drawn from its own seeded stream, so none of it moves
+ * a single roll of the fight.
+ */
+export type TrapKind = 'bloom' | 'stone' | 'teeth'
+export type Trap = {
+  kind: TrapKind
+  x: number
+  y: number
+  phase: number
+  /** Tick at which a struck bloom bursts; 0 while it is whole. */
+  litAt: number
+  /** Tick at which it can be used again. */
+  readyAt: number
+  /** Tick of its latest use, for the picture. */
+  usedAt: number
+}
+export type Cache = {
+  x: number
+  y: number
+  phase: number
+  grade: number
+  /** Ticks Liv has stood at it. */
+  worked: number
+  openedAt: number
+}
+/** A weapon part found in the field. It is in the bag the moment Liv touches it. */
+export type Find = { kind: ItemKind; rarity: Rarity }
+export type Spoils = { couplings: number; coins: number; finds: Find[] }
+
+export const FIELD_PARTS: readonly ItemKind[] = [
+  'wrap',
+  'magazine',
+  'optic',
+  'edge',
+  'barrel',
+  'guard',
+  'muzzle',
+  'sheath',
+]
+/** Rarities a find can have, lined up with the grades of the runes. */
+export const FIND_GRADES: readonly Rarity[] = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythical']
+
+export const TRAP = {
+  bloom: { radius: 0.5, reach: 3.1, fuse: 24, rest: 48 * 60, damage: 74, share: 0.42 },
+  stone: { radius: 0.5, reach: 7, jump: 4.6, links: 7, rest: 13 * 60, damage: 46, share: 0.3 },
+  teeth: { radius: 1.3, rest: 45, damage: 90, share: 1.1 },
+} as const
+/** A foe has to be thrown at least this fast, in metres a second, to be driven onto the teeth. */
+export const IMPALE_SPEED = 2.2
+/** Seconds Liv stands at a cache before the seal gives, unless she strikes it open. */
+export const CACHE_TICKS = 42
+export const CACHE_REACH = 1.5
+
+/** The scarab keeps out of reach, stays for a while and then leaves for good. */
+export const SCARAB = { first: 65, gap: 115, spread: 50, stay: 17, health: 2.6, speed: 5.2, most: 3 } as const
+
+/** What it costs to seat a part in a weapon, in couplings. */
+export const COUPLING_COST: Record<Rarity, number> = {
+  Common: 1,
+  Uncommon: 1,
+  Rare: 2,
+  Epic: 3,
+  Legendary: 4,
+  Relic: 4,
+  Mythical: 5,
+}
+
+export function stream(seed: number) {
+  let state = (seed ^ 0x3c6ef372) >>> 0 || 0x1b873593
+  return () => {
+    state ^= state << 13
+    state ^= state >>> 17
+    state ^= state << 5
+    return (state >>> 0) / 4294967296
+  }
+}
+
+/** The element a bloom holds: fire in the south, frost on the ice. */
+export const bloomElement = (stage: number): ElementId => (stage === 3 ? 'ice' : 'fire')
+
+/** Common to legendary; luck and a deeper sector tilt the scale. */
+export function cacheGrade(roll: number, depth: number) {
+  const tilt = 0.05 * depth
+  return roll > 0.985 - tilt * 0.3
+    ? 4
+    : roll > 0.92 - tilt * 0.7
+      ? 3
+      : roll > 0.72 - tilt
+        ? 2
+        : roll > 0.4 - tilt
+          ? 1
+          : 0
+}
+
+type Spot = { x: number; y: number }
+type Keep = Spot & { clear: number }
+
+/**
+ * Lay out one sector: two blooms that can set each other off, one more on its own, a storm
+ * stone, two beds of teeth and a sealed cache. `clear` says where the scenery leaves room;
+ * without it every spot is as good as another.
+ */
+export function furnish(
+  seed: number,
+  stage: number,
+  phase: number,
+  radius: number,
+  keep: readonly Keep[],
+  clear?: (x: number, y: number, radius: number) => boolean,
+): { traps: Trap[]; cache: Cache } {
+  const random = stream(seed + phase * 7919)
+  const traps: Trap[] = []
+  const far = Math.min(25, radius - 4)
+  const taken: Keep[] = [{ x: 0, y: 0, clear: 5 }, ...keep]
+  const spot = (near: number, wide: number, room: number, around?: Spot, close = 0): Spot => {
+    let best: Spot = { x: 0, y: 0 },
+      most = -Infinity
+    for (let tries = 0; tries < 60; tries++) {
+      const a = random() * Math.PI * 2
+      const r = around ? close : near + Math.sqrt(random()) * (wide - near)
+      const x = (around?.x ?? 0) + Math.cos(a) * r,
+        y = (around?.y ?? 0) + Math.sin(a) * r
+      // How far it stands clear of the nearest thing it must keep away from.
+      let gap = far - Math.hypot(x, y)
+      for (const k of taken) if (k !== around) gap = Math.min(gap, Math.hypot(k.x - x, k.y - y) - k.clear - room)
+      if (clear && !clear(x, y, room)) gap -= 60
+      if (gap > most) {
+        most = gap
+        best = { x, y }
+      }
+      if (gap >= 0) break
+    }
+    return best
+  }
+  const set = (kind: TrapKind, at: Spot, clear: number) => {
+    traps.push({ kind, x: at.x, y: at.y, phase, litAt: 0, readyAt: 0, usedAt: -10000 })
+    const kept = { ...at, clear }
+    taken.push(kept)
+    return kept
+  }
+  const pair = set('bloom', spot(6.5, 13, 0.6), 1.2)
+  set('bloom', spot(0, 0, 0.6, pair, 2.5), 3)
+  set('teeth', spot(6, 14, 1.4), 4)
+  set('stone', spot(8, 18, 0.6), 4)
+  set('bloom', spot(12, far, 0.6), 3)
+  set('teeth', spot(13, far, 1.4), 4)
+  const chest = spot(13, far, 0.9)
+  const grade = cacheGrade(random(), stage + phase - 2)
+  return { traps, cache: { ...chest, phase, grade, worked: 0, openedAt: -1 } }
+}

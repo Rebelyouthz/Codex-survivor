@@ -1,3 +1,4 @@
+import { lamp } from './lanterns.ts'
 import * as THREE from 'three'
 import type { Biome } from './world.ts'
 
@@ -342,7 +343,7 @@ export function landmarks(site: Site, glow: number, radius: number) {
   const rotor = mobile.build()
   rotor.position.set(x, y, z)
   group.add(rotor)
-  const light = new THREE.PointLight(site === 'hollow' ? ember : glow, 26, 10)
+  const light = lamp(site === 'hollow' ? ember : glow, 26, 10)
   light.position.set(x, y - 0.2, z)
   group.add(light)
   const animate = (time: number) => {
@@ -396,7 +397,7 @@ export function routeBeacon(kind: string) {
     new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, toneMapped: false }),
   )
   ripple.position.y = 0.098
-  const light = new THREE.PointLight(color, 19, 7)
+  const light = lamp(color, 19, 7)
   light.position.set(0, 1.59, 0.63)
   group.add(signal, light, ripple)
   const animate = (time: number) => {

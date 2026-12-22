@@ -197,6 +197,30 @@ export class GameSound {
       if (event.message === 'Skinwalker') this.assets?.effect('skinwalker_shriek_01', 0.5)
       if (event.message === 'Claw' || event.message === 'Rake') this.assets?.effect('skinwalker_claw_01', 0.6)
       if (event.hunter && event.type === 'kill') this.assets?.effect('skinwalker_death_01', 0.56)
+      if (event.source === 'stone' && event.type === 'rune') {
+        this.noise('stone-crack', 3200, 0.16, 0.4)
+        this.tone('stone-bolt', 1900, 130, 0.22, 0.2, 'sawtooth')
+        this.tone('stone-hum', 92, 58, 0.5, 0.22, 'sine', 0.05)
+        continue
+      }
+      if (event.gilded && event.type === 'warning') {
+        // It comes in on three rising bells, and leaves on two falling ones.
+        const notes = event.power ? [1318, 1760, 2637] : [1760, 1174]
+        notes.forEach((n, i) => this.tone('scarab-' + i, n, n * 1.004, 0.42, 0.09, 'sine', i * 0.09))
+        continue
+      }
+      if (event.gilded && event.type === 'kill') {
+        this.noise('gold-break', 5200, 0.2, 0.3)
+        ;[1568, 2093, 2637, 3136].forEach((n, i) => this.tone('gold-' + i, n, n, 0.5, 0.08, 'sine', i * 0.05))
+      }
+      if (event.source === 'teeth' && event.type === 'kill') {
+        this.noise('impale', 900, 0.17, 0.44)
+        this.tone('impale-low', 190, 52, 0.14, 0.3, 'triangle')
+      }
+      if (event.type === 'pickup' && (event.message === 'coupling' || event.message === 'find')) {
+        this.tone('find-a', 784, 790, 0.16, 0.12, 'triangle')
+        this.tone('find-b', 1174, 1180, 0.3, 0.1, 'sine', 0.07)
+      }
       if (event.type === 'rune') {
         this.rune(event.dx, event.power)
         continue
@@ -328,7 +352,14 @@ export class GameSound {
           break
         case 'power':
           if (event.powerId === 'quake') this.tone('fault', 133, 29, 0.46, 0.39, 'triangle')
-          else if (event.powerId === 'orbit') this.tone('moon', 910, 1270, 0.34, 0.11, 'sine')
+          else if (event.powerId === 'blades') {
+            this.noise('unsheathe', 5200, 0.2, 0.2)
+            this.tone('blade-ring', 2093, 1980, 0.5, 0.07, 'sine')
+          } else if (event.powerId === 'scythe') {
+            this.noise('reap', 640, 0.34, 0.42)
+            this.tone('reap-low', 210, 62, 0.3, 0.2, 'triangle')
+            this.tone('reap-ring', 1318, 1240, 0.62, 0.07, 'sine', 0.09)
+          } else if (event.powerId === 'orbit') this.tone('moon', 910, 1270, 0.34, 0.11, 'sine')
           else if (event.powerId === 'pyre') this.noise('pyre', 303, 0.37, 0.38)
           else if (event.powerId === 'lightning' || event.powerId === 'shock') {
             this.noise('thunder', 1800, 0.27, 0.42)
@@ -357,6 +388,10 @@ export class GameSound {
           this.noise('slip', 4700, 0.16, 0.13)
           this.tone('glass', 1318, 1312, 0.41, 0.13, 'sine', 0.045)
           this.tone('glass-tail', 1976, 1970, 0.46, 0.085, 'sine', 0.114)
+          break
+        case 'sidestep':
+          this.noise('ghost', 2600, 0.15, 0.2)
+          this.tone('ghost-tone', 720, 1080, 0.14, 0.09, 'sine')
           break
         case 'dash':
           this.tone('dash', 135, 410, 0.12, 0.12, 'sine')
@@ -504,6 +539,8 @@ export class GameSound {
     if (step === 'drop') this.assets?.effect('card', 0.26, 0.2)
     if (step === 'slam') this.assets?.effect('node', 0.45, 0.15)
     if (step === 'store') this.assets?.effect('pickup', 0.4, 0.1)
+    if (step === 'fly') this.assets?.effect('fit', 0.4, 0.1)
+    if (step === 'tick') this.assets?.effect('card', 0.13, 0.05, true, { group: 'wheel', voices: 3, rate: 1.35 })
   }
 
   reward(): void {

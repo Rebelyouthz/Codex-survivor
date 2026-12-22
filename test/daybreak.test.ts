@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CombatSim, CARDS, MANUALS, VAULT, SYNERGIES, type SurvivorPowerId } from '../src/combat.ts'
+import { ARMS, CombatSim, CARDS, MANUALS, VAULT, SYNERGIES, type SurvivorPowerId } from '../src/combat.ts'
 import { powerWeight, passiveWeight, MAX_RANK, manualGrowth } from '../src/refinement.ts'
 import { Progression, BUILDINGS, STARTER_IDS, VAULT_CARDS, type Resource } from '../src/progression.ts'
 import { FieldWork, isResource, deposits } from '../src/field.ts'
@@ -72,14 +72,15 @@ test('training and etching a starter persists without adding locked cards or cha
   const broke = new Progression({ buildings: { observatory: 4 } })
   assert.equal(broke.etchCard('opener', 'prime'), false)
   assert.deepEqual(broke.state.vault, [])
-  const stock = new Progression({ buildings: { observatory: 4 }, coins: 120, resources: { essence: 15 } })
+  const each = STARTER_IDS.length
+  const stock = new Progression({ buildings: { observatory: 4 }, coins: 40 * each, resources: { essence: 5 * each } })
   for (const key of STARTER_IDS) {
     assert.ok(stock.etchCard(key, 'level'))
     assert.ok(stock.etchCard(key, 'mend'))
   }
   assert.equal(stock.state.coins, 0)
   const next = new Progression(stock.state)
-  assert.equal(next.state.vault.length, 3)
+  assert.equal(next.state.vault.length, each)
   for (const entry of next.state.vault) {
     assert.equal(entry.level, 2)
     assert.equal(entry.mod, 'mend')
@@ -152,7 +153,11 @@ test('rank gains do not overshoot the original auto and passive ceilings or exha
     const metric = cardMetric({ ...c, level: 7, nextLevel: 8 }, {})
     assert.doesNotMatch(metric, /undefined|NaN/)
   }
-  for (const id of ['vamp', 'focus', 'thorns', 'pierce', 'split']) s.cardLevels[id] = 8
+  for (const c of ARMS) {
+    s.cardLevels[c.id] = 8
+    assert.match(cardMetric({ ...c, level: 7, nextLevel: 8 }, {}), /\d/)
+  }
+  for (const id of ['vamp', 'focus', 'thorns', 'pierce', 'split', 'dodge', 'span', 'linger']) s.cardLevels[id] = 8
   s['drawCards']()
   assert.equal(new Set(s.cardChoices.map((c) => c.id)).size, 3)
   assert.ok(s.cardChoices.every((c) => c.id === 'overdrive' || c.id.startsWith('supply-')))

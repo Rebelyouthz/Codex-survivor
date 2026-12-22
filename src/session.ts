@@ -1,3 +1,4 @@
+import { threatPay } from './threat.ts'
 export { FieldWork } from './field.ts'
 export const missions = [
   {
@@ -51,10 +52,12 @@ export function runXp(run: {
   stage: number
   route: boolean
   status: string
+  threat?: number
 }): number {
   const sectors = run.route ? (Math.max(1, run.phase) - 1) * 30 * run.stage : 0
   const victory = run.status === 'victory' ? (run.route ? 150 * run.stage : 40) : 0
-  return Math.max(10, Math.round(run.kills * 0.3 + run.level * 12 + (run.elapsed / 60) * 8 + sectors + victory))
+  const earned = run.kills * 0.3 + run.level * 12 + (run.elapsed / 60) * 8 + sectors + victory
+  return Math.max(10, Math.round(earned * threatPay(run.threat ?? 0)))
 }
 
 export function nextMission(current: number, completed: number): number {

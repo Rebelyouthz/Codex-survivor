@@ -50,6 +50,11 @@
   font-size: 14px;
   color: #c4e7d2;
 }
+#crossing.holding,
+#crossing.holding div,
+#crossing.holding div::after {
+  animation-play-state: paused;
+}
 @keyframes veil {
   0%,
   100% {

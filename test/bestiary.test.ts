@@ -414,3 +414,34 @@ test('each weapon has several falls for the older kinds and every one of them se
       }
   foes.dispose()
 })
+
+test('a creature waits outside until its body can be drawn, and the king keeps his turn', () => {
+  const asked = new Set<Breed>()
+  let open = false
+  const profile = { maxHealth: 1e6, damageMultiplier: 1, speedMultiplier: 1 }
+  const sim = new CombatSim({
+    seed: 11,
+    stage: 1,
+    route: true,
+    ...profile,
+    profileLevel: 5,
+    creatureReady: (breed: Breed) => {
+      asked.add(breed)
+      return open
+    },
+  } as never)
+  const breeds = () => sim.enemies.filter((e) => e.active && e.breed).length
+  const play = (seconds: number) => {
+    for (let i = 0; i < seconds * 60; i++) {
+      sim.player.health = sim.player.maxHealth
+      if (sim.status === 'cards') sim.chooseCard(sim.cardChoices[0]!.id)
+      sim.step(idle as never)
+    }
+  }
+  play(70)
+  assert.ok(asked.size > 0, 'the view is asked')
+  assert.equal(breeds(), 0, 'nobody steps in without a body')
+  open = true
+  play(6)
+  assert.ok(breeds() > 0, 'they come as soon as they can be drawn')
+})

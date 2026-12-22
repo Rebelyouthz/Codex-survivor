@@ -1,3 +1,5 @@
+import { upgradeCost } from './threat.ts'
+import { COUPLING_COST } from './spoils.ts'
 import {
   consignment,
   shipment,
@@ -12,6 +14,7 @@ import {
   tuneGate,
 } from './workshop.ts'
 import { runSpeed } from './handling.ts'
+import { needsGuide, steps } from './coach.ts'
 import {
   firmware,
   cyberStats,
@@ -26,7 +29,11 @@ import {
 } from './clinic.ts'
 import {
   artifactGate,
+  artifactPlaces,
   artifacts,
+  attuned,
+  familyOf,
+  placesAt,
   attunement,
   describeArtifact,
   grades,
@@ -125,6 +132,9 @@ const ATTRIBUTE_LABELS = {
   haste: 'Haste',
   grit: 'Grit',
   luck: 'Fortune',
+  evasion: 'Evasion',
+  area: 'Area',
+  affliction: 'Affliction',
 }
 const EQUIPMENT_LABELS = {
   melee: 'Melee',
@@ -378,6 +388,11 @@ export class HideoutPanel {
   inspect?: (canvas: HTMLCanvasElement, item: InventoryItem, rune?: string) => void
   letter?: (index: number) => void
   describe?: (text?: string) => void
+  /** Where the camp sends Liv once a house has shown what it does. */
+  next?: () => { chapter: string; title: string }
+  private coached = false
+  private readonly seen = new Set<string>()
+  private shown = ''
   resetLoadout() {
     this.ammoByItem = {}
     this.selectedItem = ''
@@ -404,11 +419,24 @@ export class HideoutPanel {
     this.progression = progression
     this.onChange = onChange
     root.classList.add('hideout-panel')
+    root.addEventListener(
+      'click',
+      (event) => {
+        const key = (event.target as Element).closest<HTMLElement>('[data-camp-action]')?.dataset.campAction
+        if (key) this.seen.add(key)
+      },
+      true,
+    )
+    root.addEventListener('click', () => this.coach())
   }
 
   visit(station: Building) {
     if (!this.progression.buildInfo(station).completed) return
+    this.coached = needsGuide(this.progression.state, station)
     const first = this.progression.visitStation(station)
+    if (this.coached) this.progression.remember('guide-' + station)
+    this.seen.clear()
+    this.shown = ''
     this.station = station
     this.focusSlot = this.socket = this.modTarget = ''
     this.original = false
@@ -428,7 +456,7 @@ export class HideoutPanel {
     }
     this.select(
       station === 'home' ? 'character' : lesson ? 'mods' : this.tabs()[0],
-      first ? BUILDING_DESCRIPTION[station] : '',
+      first && !this.coached ? BUILDING_DESCRIPTION[station] : '',
     )
   }
 
@@ -537,11 +565,72 @@ export class HideoutPanel {
     const page = views[this.activeTab]()
     if (fitting || this.station === 'ripperdoc') this.root.replaceChildren(toolbar, page)
     else this.root.replaceChildren(toolbar, this.renderResources(), page)
+    this.coach()
     if (active) {
       const previous = Array.from(this.root.querySelectorAll<HTMLElement>('[data-camp-action]')).find(
         (node) => node.dataset.campAction === active,
       )
       if (previous && !previous.hasAttribute('disabled')) previous.focus({ preventScroll: true })
+    }
+  }
+
+  /** The guide of a first visit: a card with the one thing to do now, and a glow on the button that does it. */
+  private coach() {
+    const camp = this.root.closest<HTMLElement>('#camp')
+    for (const old of camp?.querySelectorAll('.coach-here') ?? []) old.classList.remove('coach-here')
+    this.root.querySelector('.coach')?.remove()
+    if (!this.coached || !camp) return
+    const plan = steps(this.progression.state, this.station, this.seen)
+    const index = plan.findIndex((step) => !step.done)
+    const step = plan[index]
+    const goal = step ? undefined : this.next?.()
+    if (!step) this.progression.remember('guided-' + this.station)
+    const card = element('section', 'coach' + (step ? '' : ' done'))
+    card.setAttribute('aria-labelledby', 'coach-step')
+    const text = element('div')
+    const title = element('h3', '', step?.text ?? goal?.title ?? 'All set')
+    title.id = 'coach-step'
+    text.append(
+      element(
+        'small',
+        '',
+        step ? 'FIRST VISIT · ' + (index + 1) + ' OF ' + plan.length : 'NEXT' + (goal ? ' · ' + goal.chapter : ''),
+      ),
+      title,
+    )
+    const close = choice(step ? 'coach-skip' : 'coach-leave', step ? 'Skip' : 'Go', undefined, () => {
+      this.coached = false
+      this.progression.remember('guided-' + this.station)
+      if (step) this.coach()
+      else camp.querySelector<HTMLButtonElement>('[data-action="walk"]')?.click()
+    })
+    close.setAttribute('aria-label', step ? 'Skip the guide' : 'Leave the house')
+    const count = element('span', 'coach-count')
+    count.setAttribute('aria-hidden', 'true')
+    for (const { done } of plan) count.append(element('i', done ? 'done' : ''))
+    card.append(art(this.station, 'coach-medal'), text, count, close)
+    this.root.querySelector('.hideout-toolbar')?.append(card)
+    if (!step) return
+    const buttons = [...this.root.querySelectorAll<HTMLButtonElement>('button[data-camp-action]')].filter(
+      (b) => !b.disabled && b.getClientRects().length > 0,
+    )
+    for (const key of step.buttons) {
+      const target = buttons.find((b) => b.dataset.campAction!.startsWith(key))
+      if (!target) continue
+      target.classList.add('coach-here')
+      const now = this.station + index + target.dataset.campAction
+      if (this.shown !== now) {
+        this.shown = now
+        const box = target.getBoundingClientRect(),
+          frame = this.root.getBoundingClientRect()
+        // Only the page inside the house moves. scrollIntoView would push the whole screen as well.
+        if (box.top < frame.top + 90 || box.bottom > frame.bottom - 12)
+          this.root.scrollBy({
+            top: box.top + box.height / 2 - (frame.top + frame.height * 0.6),
+            behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+          })
+      }
+      break
     }
   }
 
@@ -1007,6 +1096,9 @@ export class HideoutPanel {
       haste: 'Powers recover 1.5% faster',
       grit: '1.2% less damage taken',
       luck: '+0.4% rarer rune drops',
+      evasion: '+0.8% chance to dodge',
+      area: '+1% area of effect',
+      affliction: '+3% damage over time',
     }
     for (const id of keys(ATTRIBUTE_LABELS)) {
       const cap = ATTRIBUTE_CAPS[id] ?? Infinity
@@ -1237,26 +1329,58 @@ export class HideoutPanel {
       view.append(chest.view)
     })
     if (hero.level < artifactGate) return view
-    const pair = attunement(box).pair
+    const { counts, pair, power } = attunement(box)
+    const places = placesAt(hero.level)
+    const full = attuned.find((a) => a.id === power)
     const details = section(
-      'Artifacts · ' + box.equipped.length + '/2',
-      pair < 0
-        ? 'Match two inscriptions to activate the set. Effects apply next expedition.'
-        : artifacts[pair * 2][1] + ' set active · ' + inscriptions[pair],
+      'Artifacts · ' + box.equipped.length + '/' + places,
+      full
+        ? full.name + ' · ' + full.effect
+        : pair < 0
+          ? 'Two of the same inscription give a bonus. Three wake a power that changes how you fight.'
+          : counts.flatMap((n, i) => (n > 1 ? [artifacts[i * 2][1] + ' set · ' + inscriptions[i]] : [])).join(' · '),
       'artifact-0',
     )
     const slots = element('div', 'inscription-pair')
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < artifactPlaces.length; i++) {
       const id = box.equipped[i]
       const tile = element('div', id === undefined ? 'sealed' : 'bound')
+      if (i >= places) tile.classList.add('barred')
       if (id !== undefined) tile.append(art('artifact-' + id))
-      tile.append(element('span', '', id === undefined ? 'Empty socket' : artifacts[id][0]))
+      tile.append(
+        element(
+          'span',
+          '',
+          i >= places ? 'Level ' + artifactPlaces[i] : id === undefined ? 'Empty socket' : artifacts[id][0],
+        ),
+      )
       slots.append(tile)
     }
     details.append(slots)
-    box.ranks.forEach((rank, id) => {
-      if (!rank) return
-      const [name, tag] = artifacts[id],
+    // One heading for each family she owns something of, with what two and three of it give.
+    const owned = box.ranks.map((_, id) => id).filter((id) => box.ranks[id])
+    owned.sort((a, b) => familyOf(a) - familyOf(b) || a - b)
+    let heading = -1
+    owned.forEach((id) => {
+      const rank = box.ranks[id]
+      const family = familyOf(id)
+      if (family !== heading) {
+        heading = family
+        const head = element('div', 'inscription-family')
+        head.append(element('strong', '', artifacts[id][1] + ' · ' + counts[family] + ' bound'))
+        const steps = element('ol', 'inscription-steps')
+        for (const [need, text] of [
+          [2, inscriptions[family]],
+          [3, attuned[family].name + ' · ' + attuned[family].effect],
+        ] as const) {
+          const step = element('li', counts[family] >= need ? 'lit' : '')
+          step.append(element('b', '', String(need)), element('span', '', text))
+          steps.append(step)
+        }
+        head.append(steps)
+        details.append(head)
+      }
+      const name = artifacts[id][0],
         bound = box.equipped.includes(id)
       const tier = gradeOf(rank)
       const item = row(
@@ -1266,13 +1390,12 @@ export class HideoutPanel {
         bound ? 'done' : 'ready',
       )
       item.view.style.setProperty('--item-tint', gradeColors[tier])
-      item.text.append(element('span', 'hideout-detail', tag + ' 2/2 · ' + inscriptions[Math.floor(id / 2)]))
       item.actions.append(
         this.action(
           'bind-' + id,
           bound ? 'Remove' : 'Bind',
           () => game.equipArtifact(id),
-          !bound && box.equipped.length === 2,
+          !bound && box.equipped.length >= places,
           'Loadout saved.',
         ),
       )
@@ -1601,6 +1724,9 @@ export class HideoutPanel {
       ),
     )
     const supplies = element('div', 'craft-stock')
+    const joints = element('span', '', 'Warden couplings · ' + stock.workshop.couplings)
+    joints.prepend(art('couplings', 'hideout-emblem'))
+    supplies.append(joints)
     for (const id of keys(materials)) {
       const amount = element('span', '', materials[id] + ' · ' + stock.workshop[id])
       amount.prepend(art(id, 'hideout-emblem'))
@@ -1649,7 +1775,7 @@ export class HideoutPanel {
       armor:
         'Kestrel favours speed. Bastion favours defence. Match 2, 4 or 6 pieces. Chest runes grant 12 HP, other worn runes grant 3 HP.',
       parts:
-        'In Gear & Inventory open Mods, select a weapon and tap its socket. Preview a part, then tap Fit. Fitted parts can be removed and reused.',
+        'In Gear & Inventory open Mods, select a weapon and tap its socket. Preview a part, then tap Fit. Fitting takes Warden couplings from the field. A part can be removed and used again.',
       rune: 'In Gear & Inventory open Mods and choose a weapon or wearable. Each item takes one rune.',
     }
     bench.append(element('p', 'hideout-muted', hint[this.category]))
@@ -1926,7 +2052,21 @@ export class HideoutPanel {
       const fitting = candidate ?? old
       if (fitting) {
         describe(fitting)
-        hint(!game.buildInfo('forge').completed ? 'Build the Forge to fit parts.' : ITEM_GUIDE[fitting.kind])
+        const need = COUPLING_COST[fitting.rarity],
+          held = game.state.workshop.couplings
+        hint(
+          !game.buildInfo('forge').completed
+            ? 'Build the Forge to fit parts.'
+            : fitting !== old && held < need
+              ? 'Needs ' +
+                need +
+                ' Warden coupling' +
+                (need > 1 ? 's' : '') +
+                ' · ' +
+                held +
+                ' held. Open caches and bring down Wardens.'
+              : ITEM_GUIDE[fitting.kind],
+        )
         const slot = current!
         const apply = (part?: string) => {
           const ok = slot === 'rune' ? game.socketRune(base.id, part) : game.attachMod(base.id, slot, part)
@@ -1945,7 +2085,12 @@ export class HideoutPanel {
               this.original = !this.original
               this.render()
             }),
-            this.action('bind', old ? 'Replace' : 'Fit', () => apply(fitting.id), !game.buildInfo('forge').completed),
+            this.action(
+              'bind',
+              (old ? 'Replace' : 'Fit') + ' · ' + need + (need > 1 ? ' couplings' : ' coupling'),
+              () => apply(fitting.id),
+              !game.buildInfo('forge').completed || held < need,
+            ),
           )
       } else {
         line.append(element('strong', '', ITEMS[base.kind].label))
@@ -1954,7 +2099,7 @@ export class HideoutPanel {
             ? 'Build the Forge to fit parts.'
             : pool.length
               ? 'Tap a part to try it, or drag it to its socket.'
-              : 'Find parts in chests, at the Shop or in Forge → Parts.',
+              : 'Find parts in caches, chests, at the Shop or in Forge → Parts.',
         )
       }
     } else if (guns) {
@@ -2284,13 +2429,15 @@ export class HideoutPanel {
     const options = element('div', 'hideout-item-options')
     const actions = element('div', 'hideout-actions')
     const details = ITEMS[item.kind]
+    const fitted = keys(ITEMS).some((kind) => ITEMS[kind].mods?.some((slot) => slot === details.slot))
+    const cost = upgradeCost(item.level)
     actions.append(
       this.action(
         `upgrade-${item.id}`,
-        `Upgrade · ${item.level + 1} scrap · 1 part`,
+        `Upgrade · ${item.level + 1} scrap · ${cost} ${fitted ? 'coupling' : 'part'}${cost > 1 ? 's' : ''}`,
         () => this.progression.upgradeItem(item.id),
         item.level >= item.tier * GEAR.levelsPerTier ||
-          !this.progression.state.workshop.parts ||
+          this.progression.state.workshop[fitted ? 'couplings' : 'parts'] < cost ||
           !this.canPay({ scrap: item.level + 1 }),
         'The object was given a new level.',
       ),

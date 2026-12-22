@@ -34,6 +34,8 @@ export type Workshop = {
   chapter: number
   visited: Building[]
   parts: number
+  /** Warden couplings: what seats a part in a weapon. Found only in the field. */
+  couplings: number
   alloy: number
   weave: number
   programs: Implant[]
@@ -113,7 +115,7 @@ export function fieldReturn(
   const pair = phases[w.chapter]
   if (pair?.every((b) => finished(s, b) && lesson(s, b))) w.chapter++
   w.sorties++
-  w.parts += 2 + Number(run.kills >= 45) + Number(run.time >= 150) + (r.outcome === 'victory' ? 5 : 0)
+  w.parts += 2 + Number(run.kills >= 45) + Number(run.time >= 150) + (r.outcome === 'victory' ? 2 : 0)
   for (const id of r.powerPicks ?? []) w.powers[id] = Math.min(99, 1 + (w.powers[id] ?? 0))
 }
 // The training wrap is the first guaranteed recipe. Further patterns have

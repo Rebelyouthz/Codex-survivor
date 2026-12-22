@@ -163,6 +163,10 @@ for (int i = 0; i < 4; i++) {
   wet = max(wet, soak * (body.y < 1.5 ? 1. : .2));
 }
 #endif
+if (state.x > 0.) {
+  diffuseColor.rgb *= mix(vec3(1.), vec3(.92, .46, .43), min(1., state.x));
+  wet = max(wet, state.x * .6);
+}
 if (state.w > 0.) {
   float v = smoothstep(.1, .8, state.w * 1.5 - n3(vBind * 11.) * .8);
   diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(.5)) * vec3(.42, .72, .2) + vec3(.012, .035, .004), v);
@@ -278,7 +282,8 @@ const light = /* glsl */ `
     float vein = 1. - abs(n3(vBind * 21. + vec3(0., clock * 7., clock * 3.)) * 2. - 1.);
     totalEmissiveRadiance += vec3(.55, .82, 1.9) * state.z * (pow(vein, 9.) * 3.4 + .12 + skim * 1.6) * (.45 + .55 * step(.35, fract(clock * 13.)));
   }
-  totalEmissiveRadiance += state.x * vec3(1.25, 1.08, .92) * (.22 + .9 * skim);
+  // A blow never lights the body up. The skin goes wet and dark red for a beat, strongest at the rim.
+  totalEmissiveRadiance += state.x * vec3(.34, .012, .008) * (.06 + .9 * skim) * (1. - .8 * min(1., state.y));
 }
 `
 

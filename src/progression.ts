@@ -1,3 +1,5 @@
+import { normalizeThreat, THREAT_MAX, threatPay, upgradeCost } from './threat.ts'
+import { COUPLING_COST, FIELD_PARTS, type Spoils } from './spoils.ts'
 import {
   consignment,
   shipment,
@@ -19,6 +21,8 @@ import {
   artifactGate,
   artifacts,
   attunement,
+  drawArtifact,
+  placesAt,
   grades,
   grantChest,
   normalizeCoffer,
@@ -45,6 +49,9 @@ const ATTRIBUTES = [
   'haste',
   'grit',
   'luck',
+  'evasion',
+  'area',
+  'affliction',
 ] as const
 /** Highest value each attribute can reach. */
 /** Liv's starting body before the camp, gear and training. */
@@ -62,13 +69,16 @@ export const ATTRIBUTE_CAPS: Partial<Record<(typeof ATTRIBUTES)[number], number>
   haste: 20,
   grit: 20,
   luck: 20,
+  evasion: 15,
+  area: 15,
+  affliction: 20,
 }
 export const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Relic', 'Mythical'] as const
 /** Forge levels a gear tier holds before it can ascend; five tiers in all. */
 export const LEVELS_PER_TIER = 4
 export const BODY_SLOTS = ['armor', 'trousers', 'boots', 'amulet', 'rings', 'earrings'] as const
 const EQUIPMENT_SLOTS = ['melee', 'ranged', ...BODY_SLOTS] as const
-const MOD_SLOTS = ['sight', 'magazine', 'barrel', 'wrap', 'muzzle', 'edge', 'guard', 'sheath'] as const
+export const MOD_SLOTS = ['sight', 'magazine', 'barrel', 'wrap', 'muzzle', 'edge', 'guard', 'sheath'] as const
 const PET_SPECIES = ['mossling', 'sparkwing'] as const
 const PET_STAGES = ['egg', 'juvenile', 'adult'] as const
 const PET_ASSIGNMENTS = ['home', 'expedition', 'patrol'] as const
@@ -478,7 +488,7 @@ export const VAULT_CARDS = [
   'reserve-core',
   'horizon',
 ] as const
-export const STARTER_IDS = ['harpoon', 'quake', 'opener'] as const
+export const STARTER_IDS = ['harpoon', 'quake', 'opener', 'blades', 'scythe'] as const
 export const TRAINABLE = [...VAULT_CARDS, ...STARTER_IDS]
 export type VaultCard = (typeof TRAINABLE)[number]
 export const VAULT_COST = 60
@@ -557,6 +567,8 @@ export type ProgressionState = {
   veteranControls: boolean
   version: 1
   unlockedStage: number
+  /** Highest threat open on each map. A map won at its highest threat opens the next. */
+  threat: [number, number, number]
   resources: Record<Resource, number>
   buildings: Record<Building, number>
   hero: {
@@ -593,6 +605,8 @@ export type RunResult = {
   xp: number
   loot?: Supply
   secured?: Supply
+  spoils?: Spoils
+  threat?: number
   run?: RunSummary
 }
 
@@ -720,6 +734,8 @@ export function normalizeSave(raw: unknown): ProgressionState {
       chapter: inherited ? (oldChapter < 0 ? phases.length : oldChapter) : count(w.chapter, phases.length),
       visited: inherited ? completed : BUILDING_IDS.filter((id) => list(w.visited).includes(id)),
       parts: count(w.parts),
+      // Saves from before couplings existed get a handful, so nobody's forge goes quiet overnight.
+      couplings: w.couplings === undefined ? (completed.includes('forge') ? 6 : 0) : count(w.couplings),
       weave: count(w.weave),
       alloy: count(w.alloy),
       programs: implants.filter((id) => list(w.programs).includes(id)),
@@ -807,6 +823,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
       return [card]
     }),
     unlockedStage: count(saved.unlockedStage, 3) || 1,
+    threat: normalizeThreat(saved.threat ?? [1, 2, 3].map((n) => Number(count(saved.unlockedStage, 3) > n))),
     resources: keyed(RESOURCES, (resource) => count(resources[resource])),
     buildings: keyed(BUILDING_IDS, (building) => count(buildings[building], BUILDINGS[building].phases.length)),
     hero: {
@@ -954,10 +971,11 @@ export class Progression {
     const worn =
       this.#state.hero.level >= artifactGate
         ? attunement(this.#state.coffer)
-        : { health: 0, damage: 0, speed: 0, rate: 0 }
+        : { health: 0, damage: 0, speed: 0, rate: 0, power: undefined }
     const built = (id: Building) => Number(isComplete(this.#state, id))
     return {
       rate: worn.rate,
+      power: worn.power,
       health: worn.health + bonus.health + 12 * built('hearth') + 10 * built('home') + 6 * built('stash'),
       damage: worn.damage + bonus.damage + 0.1 * built('forge') + 0.05 * built('questboard'),
       speed: worn.speed + bonus.speed + 0.2 * built('shop'),
@@ -1042,6 +1060,7 @@ export class Progression {
         if (id === 'home') state.hero.skillPoints++
         if (id === 'forge') {
           state.workshop.parts += 2
+          state.workshop.couplings += 2
           state.workshop.weave++
           state.workshop.alloy++
         }
@@ -1071,7 +1090,11 @@ export class Progression {
       fieldReturn(state, result, isComplete)
       if (result.outcome === 'death') state.echoes = count(state.echoes + 1)
       if (result.outcome !== 'extract') grantSidearm(state)
-      if (result.outcome === 'victory') state.coins = count(state.coins + 20 * stage)
+      if (result.outcome === 'victory') {
+        const threat = Math.min(state.threat[stage - 1]!, count(result.threat))
+        state.coins = count(state.coins + Math.round(20 * stage * threatPay(threat)))
+        if (threat === state.threat[stage - 1]) state.threat[stage - 1] = Math.min(THREAT_MAX, threat + 1)
+      }
       if (result.outcome === 'victory') state.unlockedStage = Math.max(state.unlockedStage, Math.min(3, stage + 1))
       state.signals += result.relay ? 1 : 0
       state.veins += result.vein ? 1 : 0
@@ -1089,6 +1112,20 @@ export class Progression {
         for (const key of improvedRecords(best, run, won)) best[key] = count(Math.floor(run[key]))
       }
       addStock(state, result.secured)
+      if (result.spoils) {
+        state.coins = count(state.coins + count(result.spoils.coins))
+        state.workshop.couplings = count(state.workshop.couplings + count(result.spoils.couplings))
+        for (const find of result.spoils.finds.slice(0, 12))
+          if (FIELD_PARTS.includes(find.kind) && isOneOf(RARITIES, find.rarity))
+            state.inventory.items.push({
+              id: nextId(state, 'item-'),
+              kind: find.kind,
+              rarity: find.rarity,
+              level: 1,
+              tier: 1,
+              mods: {},
+            })
+      }
       if (result.outcome !== 'death') addStock(state, result.loot)
       state.hero.xp = count(state.hero.xp + count(result.xp))
       const newLevel = Math.max(state.hero.level, levelAt(state.hero.xp))
@@ -1159,6 +1196,8 @@ export class Progression {
     })
   }
 
+  /** The card of the latest draw, for the screen that shows it. */
+  drawn?: VaultCard
   /**
    * Draw a card from the Card Vault at the Mission House. A new card joins the
    * expedition deck; a duplicate raises the card one grade, or to the drawn
@@ -1170,6 +1209,7 @@ export class Progression {
     return this.#change((state) => {
       state.coins -= VAULT_COST
       const id = VAULT_CARDS[Math.floor(pick * VAULT_CARDS.length)]!
+      this.drawn = id
       grantCard(state, id, vaultRarity(roll))
       return true
     })
@@ -1260,7 +1300,7 @@ export class Progression {
       state.coins = count(state.coins + 3 + grade * 3)
       addStock(state, { scrap: grade + 1, essence: Math.floor(grade / 2), ore: grade > 2 ? 2 : 0 })
       if (state.hero.level >= artifactGate) {
-        const id = Math.floor(roll * artifacts.length)
+        const id = drawArtifact(box, grade, roll)
         if (box.ranks[id] === 24) addStock(state, { essence: 6 })
         else box.ranks[id] = Math.min(24, Math.max(grade * 4 + 1, box.ranks[id] + 1))
       }
@@ -1269,10 +1309,10 @@ export class Progression {
   }
   equipArtifact(id: number) {
     if (this.#state.hero.level < artifactGate || !Number.isInteger(id) || !this.#state.coffer.ranks[id]) return false
-    return this.#change(({ coffer }) => {
+    return this.#change(({ coffer, hero }) => {
       const slot = coffer.equipped.indexOf(id)
       if (slot !== -1) coffer.equipped.splice(slot, 1)
-      else if (coffer.equipped.length < 2) coffer.equipped.push(id)
+      else if (coffer.equipped.length < placesAt(hero.level)) coffer.equipped.push(id)
       else return false
       return true
     })
@@ -1518,9 +1558,12 @@ export class Progression {
     return this.#change((state) => {
       if (!isComplete(state, 'forge')) return false
       const item = state.inventory.items.find((entry) => entry.id === id)
-      if (!item || item.level >= item.tier * LEVELS_PER_TIER || !pay(state, { scrap: item.level + 1 })) return false
-      if (!state.workshop.parts) return false
-      state.workshop.parts--
+      if (!item || item.level >= item.tier * LEVELS_PER_TIER) return false
+      // A weapon part is raised with the same couplings that seat it; everything else takes precision parts.
+      const paid = isOneOf(MOD_SLOTS, ITEMS[item.kind].slot) ? 'couplings' : 'parts'
+      const cost = upgradeCost(item.level)
+      if (state.workshop[paid] < cost || !pay(state, { scrap: item.level + 1 })) return false
+      state.workshop[paid] -= cost
       item.level++
       return true
     })
@@ -1608,6 +1651,8 @@ export class Progression {
       }
       const mod = state.inventory.items.find((item) => item.id === modId)
       if (!mod || ITEMS[mod.kind].slot !== slot || isMounted(state, modId)) return false
+      if (state.workshop.couplings < COUPLING_COST[mod.rarity]) return false
+      state.workshop.couplings -= COUPLING_COST[mod.rarity]
       base.mods[slot] = modId
       state.workshop.calibrated = true
       return true

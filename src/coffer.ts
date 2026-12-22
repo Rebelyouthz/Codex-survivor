@@ -1,5 +1,6 @@
-/** Five pairs recovered from different versions of the same expedition.
- * Negative values are flat trade-offs. Only the positive stat levels up. */
+/** Five families of three, recovered from different versions of the same expedition.
+ * Negative values are flat trade-offs. Only the positive stat levels up.
+ * The first ten stand in pairs; the third of each family comes after them, in the same order. */
 export const artifacts = [
   ['Ash compass', 'Ember', 'surge', -6, 9, 0, 0],
   ['Sera’s match', 'Ember', 'firestorm', 0, 0, -12, 9],
@@ -11,9 +12,36 @@ export const artifacts = [
   ['White flint', 'Chalk', 'keen', 0, 10, 0, -5],
   ['Needle of Nine', 'Time', 'afterimage', -5, 0, 36, 0],
   ['Echo reel', 'Time', 'rift', 0, -5, 0, 13],
+  ['Cinder thread', 'Ember', 'pyre', 0, 6, 0, 4],
+  ['Harbour lantern', 'Tide', 'vital', 14, 0, 12, 0],
+  ['Copper vane', 'Sky', 'shock', 0, 0, 24, 5],
+  ['Quarry tooth', 'Chalk', 'quake', 20, 3, 0, -4],
+  ['Tenth minute', 'Time', 'second-look', 0, 5, 16, 0],
 ] as const
+/** Which of the five families an artifact belongs to. */
+export const familyOf = (id: number) => (id < 10 ? id >> 1 : id - 10)
 export const inscriptions = ['+7% damage', '+16 HP', '+0.4 speed', '+10 HP and +4% damage', '+10% attack rate']
+/** Three of a family change how Liv fights, not only her numbers. */
+export type Attuned = 'ember' | 'tide' | 'sky' | 'chalk' | 'time'
+export const attuned: { id: Attuned; name: string; effect: string }[] = [
+  { id: 'ember', name: 'Wildfire', effect: 'Every tenth kill bursts into fire around the body.' },
+  {
+    id: 'tide',
+    name: 'Undertow',
+    effect: 'Every 14 seconds a wave takes the next blow for you and freezes what stands close.',
+  },
+  { id: 'sky', name: 'Overcast', effect: 'Every sixteenth weapon hit calls lightning that jumps between three foes.' },
+  { id: 'chalk', name: 'Bedrock', effect: 'Below 40% health you take 30% less damage.' },
+  {
+    id: 'time',
+    name: 'Ninth Second',
+    effect: 'A perfect dodge readies your dash and gives +25% damage for 3 seconds.',
+  },
+]
 export const artifactGate = 4
+/** Profile levels that open the third and the fourth place. */
+export const artifactPlaces = [artifactGate, artifactGate, 8, 14] as const
+export const placesAt = (level: number) => artifactPlaces.filter((gate) => level >= gate).length
 export const grades = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythical'] as const
 export const supplyRoute = [0, 1, 1, 2, 2, 3, 4] as const
 export const utcDay = () => Math.floor(Date.now() / 86400000)
@@ -31,7 +59,7 @@ export function normalizeCoffer(raw: Record<string, unknown>): Coffer {
   const read = (key: string, i: number, limit: number) => (Array.isArray(raw[key]) ? n(raw[key][i], limit) : 0)
   const ranks = artifacts.map((_, i) => read('ranks', i, 24))
   const equipped = Array.isArray(raw.equipped)
-    ? [...new Set(raw.equipped.filter((v) => Number.isInteger(v) && ranks[v] > 0))].slice(0, 2)
+    ? [...new Set(raw.equipped.filter((v) => Number.isInteger(v) && ranks[v] > 0))].slice(0, artifactPlaces.length)
     : []
   return {
     day: n(raw.day),
@@ -56,20 +84,50 @@ export function describeArtifact(id: number, rank: number) {
     .filter(Boolean)
     .join(' · ')
 }
+const pairBonus: readonly (readonly number[])[] = [
+  [0, 7, 0, 0],
+  [16, 0, 0, 0],
+  [0, 0, 40, 0],
+  [10, 4, 0, 0],
+  [0, 0, 0, 10],
+]
 export function attunement(box: Coffer) {
   const stats = [0, 0, 0, 0]
-  for (const id of box.equipped) artifactStats(id, box.ranks[id]).forEach((v, i) => (stats[i] += v))
-  const [a, b] = box.equipped
-  const pair = b !== undefined && artifacts[a][1] === artifacts[b][1] ? Math.floor(a / 2) : -1
-  if (pair === 0) stats[1] += 7
-  if (pair === 1) stats[0] += 16
-  if (pair === 2) stats[2] += 40
-  if (pair === 3) {
-    stats[0] += 10
-    stats[1] += 4
+  const counts = [0, 0, 0, 0, 0]
+  for (const id of box.equipped) {
+    artifactStats(id, box.ranks[id]).forEach((v, i) => (stats[i] += v))
+    counts[familyOf(id)]++
   }
-  if (pair === 4) stats[3] += 10
-  return { health: stats[0], damage: stats[1] / 100, speed: stats[2] / 100, rate: stats[3] / 100, pair }
+  counts.forEach((n, family) => {
+    if (n >= 2) pairBonus[family].forEach((v, i) => (stats[i] += v))
+  })
+  const full = counts.findIndex((n) => n >= 3)
+  return {
+    health: stats[0],
+    damage: stats[1] / 100,
+    speed: stats[2] / 100,
+    rate: stats[3] / 100,
+    counts,
+    /** The first family with two or more, or -1. */
+    pair: counts.findIndex((n) => n >= 2),
+    /** The power of a full family. */
+    power: full < 0 ? undefined : attuned[full].id,
+  }
+}
+/**
+ * Which artifact a chest holds. Rare chests and better ones bring something new while anything is
+ * missing, and Epic ones look first in the family Liv has come furthest with.
+ */
+export function drawArtifact(box: Coffer, grade: number, roll: number) {
+  const missing = artifacts.map((_, id) => id).filter((id) => !box.ranks[id])
+  if (grade < 2 || !missing.length) return Math.floor(roll * artifacts.length)
+  let pool = missing
+  if (grade > 2) {
+    const held = (id: number) => box.ranks.filter((rank, other) => rank && familyOf(other) === familyOf(id)).length
+    const most = Math.max(...missing.map(held))
+    pool = missing.filter((id) => held(id) === most)
+  }
+  return pool[Math.floor(roll * pool.length)]!
 }
 export function grantChest(box: Coffer, grade: number) {
   box.keys = Math.min(1e9, box.keys + 1)

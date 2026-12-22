@@ -63,6 +63,8 @@ export class SkinwalkerView {
   private lastTrail = 0
   private pulseJoint?: JointName
   private windLength = 0
+  /** Lets the renderer build its shaders before it steps into the light. */
+  warm?: (body: THREE.Object3D) => void
   constructor() {
     this.root.visible = false
   }
@@ -92,6 +94,8 @@ export class SkinwalkerView {
     model.traverse((o) => {
       if (o instanceof THREE.SkinnedMesh) {
         o.frustumCulled = false
+        // Never culled, but the renderer sorts by it. Left empty it would skin every corner to find out.
+        o.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 3)
         o.castShadow = true
         o.receiveShadow = true
         this.material = o.material as THREE.MeshStandardMaterial
@@ -107,6 +111,8 @@ export class SkinwalkerView {
     }
     this.mixer = new THREE.AnimationMixer(model)
     this.mixer.clipAction(clip).play()
+    this.warm?.(this.root)
+    this.warm?.(this.fragments)
   }
   // The GLB looks along +X. Its two sides use different bone rolls. Rotate
   // around character axes expressed in the parent's frame, never raw Euler X.
@@ -306,7 +312,7 @@ export class SkinwalkerView {
       this.rotate(i ? 'forearm_r' : 'forearm_l', zAxis, 0.33 + 0.32 * load + 0.36 * jump)
     }
     this.material.emissive.setHex(e.statusTime > 0 && e.statusElement === 'electric' ? 0x6daaff : 0xff4924)
-    this.material.emissiveIntensity = 0.045 + kick * 0.65 + load * 0.32 + e.flash * 4
+    this.material.emissiveIntensity = 0.045 + kick * 0.65 + load * 0.32 + e.flash * 0.8
     this.root.updateMatrixWorld(true)
     if (e.torn && !this.torn && blood > 0) {
       this.torn = e.torn

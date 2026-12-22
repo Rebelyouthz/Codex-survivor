@@ -1,3 +1,7 @@
+import { Flare, type Glint } from './flare.ts'
+import { SteelView } from './steelView.ts'
+import { EMBER, RIME, SpoilsView } from './spoilsView.ts'
+import { Gore } from './gore.ts'
 import { ShotLight, lightBloom } from './shotLight.ts'
 import { claw } from './hunt.ts'
 import { redKnot } from './redKnot.ts'
@@ -25,7 +29,7 @@ import { BladeTrail, crescentGeometry, stainGeometry, sunDiscGeometry } from './
 import { convergenceRadius } from './wardens.ts'
 import { RuneView, RUNE_COLORS } from './runes.ts'
 import { buildGun } from './gunModels.ts'
-import type { CombatSim, CombatEvent, Enemy, WeaponId } from './combat.ts'
+import type { CombatSim, CombatEvent, Enemy, EnemyKind, WeaponId } from './combat.ts'
 
 const TAU = Math.PI * 2
 const ENEMY_CAPACITY = 256
@@ -41,11 +45,79 @@ const elementTint = {
   electric: new THREE.Color('#a2a4ff'),
   enemy: new THREE.Color('#ff6d9d'),
 }
-const TERRACOTTA = new THREE.Color('#b35046')
+const GIB = new THREE.Color('#5c1512')
 const BONE = new THREE.Color('#a29e82')
-const FLESH = new THREE.Color('#c82943')
+const FLESH = new THREE.Color('#b4121d')
 const ICHOR = new THREE.Color('#c4ec3e')
+const CHARRED = new THREE.Color('#120b09')
+const RIMED = new THREE.Color('#7fb4cc')
 const INSIDES = { blood: FLESH, ichor: ICHOR, bone: BONE }
+/** Blood as it leaves a body and as it lies on the ground: far darker than the bright droplets. */
+const SHEETS = { blood: new THREE.Color('#a30d1c'), ichor: new THREE.Color('#7f9f1d'), bone: undefined }
+
+/** Cold steel, a little blue. Never white: a cut is read by its shape and its blood. */
+const STEEL = new THREE.Color('#5f8ea6')
+const VENOM = new THREE.Color('#6fae1c')
+const FROSTBITE = new THREE.Color('#5fbfe6')
+
+/**
+ * What leaves each barrel. Every weapon has its own silhouette, size, colour and
+ * burn time, so the gun in her hands reads without looking at the panel.
+ */
+const MUZZLES: Record<Gun | Relic, { width: number; length: number; life: number; heat: number; hue: THREE.Color }> = {
+  pistol: { width: 0.72, length: 0.94, life: 0.085, heat: 0.75, hue: new THREE.Color('#ff9a3c') },
+  smg: { width: 0.56, length: 0.7, life: 0.055, heat: 0.6, hue: new THREE.Color('#ffc46a') },
+  shotgun: { width: 1.9, length: 2.1, life: 0.13, heat: 0.7, hue: new THREE.Color('#ff6a1f') },
+  machineGun: { width: 1.25, length: 1.35, life: 0.07, heat: 0.7, hue: new THREE.Color('#ff8a24') },
+  rifle: { width: 0.95, length: 1.95, life: 0.08, heat: 0.8, hue: new THREE.Color('#ffb869') },
+  rocket: { width: 1.7, length: 2, life: 0.2, heat: 0.7, hue: new THREE.Color('#ff5a18') },
+  prism: { width: 1.15, length: 1.9, life: 0.16, heat: 0.8, hue: new THREE.Color('#48e0c0') },
+  frost: { width: 1.25, length: 1.3, life: 0.17, heat: 0.45, hue: new THREE.Color('#58c4f0') },
+  viper: { width: 0.72, length: 1.05, life: 0.13, heat: 0.4, hue: new THREE.Color('#8fe02c') },
+  harpoon: { width: 1.05, length: 1.75, life: 0.15, heat: 0.7, hue: new THREE.Color('#ff9550') },
+  shard: { width: 1.2, length: 1.15, life: 0.13, heat: 0.5, hue: new THREE.Color('#7fc8ff') },
+  sun: { width: 1.6, length: 1.6, life: 0.2, heat: 0.7, hue: new THREE.Color('#ff8725') },
+  storm: { width: 1.5, length: 1.7, life: 0.14, heat: 0.75, hue: new THREE.Color('#9d72ff') },
+}
+
+/** The accent a weapon leaves on top of the blood, or on bare stone and armour. */
+const STRIKES: Record<WeaponId, { glint: Glint; size: number; life: number; hue: THREE.Color; flesh: number }> = {
+  pistol: { glint: 'star', size: 0.62, life: 0.1, hue: new THREE.Color('#ffae55'), flesh: 0 },
+  smg: { glint: 'star', size: 0.4, life: 0.07, hue: new THREE.Color('#ffc980'), flesh: 0 },
+  shotgun: { glint: 'ember', size: 0.9, life: 0.16, hue: new THREE.Color('#ff7a2c'), flesh: 0.4 },
+  machineGun: { glint: 'star', size: 0.74, life: 0.08, hue: new THREE.Color('#ff9a3a'), flesh: 0.35 },
+  rifle: { glint: 'crack', size: 0.55, life: 0.12, hue: new THREE.Color('#ffd9a0'), flesh: 0.5 },
+  rocket: { glint: 'crack', size: 2.6, life: 0.24, hue: new THREE.Color('#ff6a22'), flesh: 1 },
+  prism: { glint: 'prism', size: 1.1, life: 0.15, hue: new THREE.Color('#48e0c0'), flesh: 0.8 },
+  frost: { glint: 'shard', size: 0.85, life: 0.2, hue: new THREE.Color('#6cc8ee'), flesh: 0.8 },
+  viper: { glint: 'viper', size: 0.7, life: 0.2, hue: new THREE.Color('#8fe02c'), flesh: 0.8 },
+  harpoon: { glint: 'crack', size: 1.05, life: 0.18, hue: new THREE.Color('#ffab66'), flesh: 0.7 },
+  shard: { glint: 'shard', size: 0.72, life: 0.16, hue: new THREE.Color('#8fd0ff'), flesh: 0.8 },
+  sun: { glint: 'sun', size: 1.15, life: 0.18, hue: new THREE.Color('#ff8a2a'), flesh: 0.8 },
+  storm: { glint: 'storm', size: 1.2, life: 0.14, hue: new THREE.Color('#a57dff'), flesh: 0.9 },
+  katana: { glint: 'star', size: 0.7, life: 0.09, hue: new THREE.Color('#9cc4d6'), flesh: 0 },
+}
+
+/**
+ * How each weapon opens a body. `exit` is the length of the sheet that leaves on the
+ * far side, `width` how broad it is, `entry` what spits back at the shooter.
+ */
+const WOUNDS: Record<WeaponId, { entry: number; exit: number; width: number }> = {
+  harpoon: { entry: 0.5, exit: 2.3, width: 0.62 },
+  viper: { entry: 0.24, exit: 0.7, width: 0.3 },
+  shard: { entry: 0.34, exit: 0.95, width: 0.56 },
+  pistol: { entry: 0.36, exit: 1.05, width: 0.46 },
+  smg: { entry: 0.26, exit: 0.78, width: 0.36 },
+  shotgun: { entry: 0.62, exit: 1.9, width: 1.25 },
+  machineGun: { entry: 0.42, exit: 1.4, width: 0.72 },
+  rifle: { entry: 0.38, exit: 2.1, width: 0.48 },
+  rocket: { entry: 0.8, exit: 2.2, width: 1.7 },
+  frost: { entry: 0.3, exit: 0.8, width: 0.66 },
+  prism: { entry: 0.3, exit: 1.7, width: 0.42 },
+  sun: { entry: 0.5, exit: 1.6, width: 0.95 },
+  storm: { entry: 0.3, exit: 0.7, width: 0.6 },
+  katana: { entry: 0.5, exit: 1.75, width: 0.9 },
+}
 const WHITE = new THREE.Color('#ecfff3')
 const RED = new THREE.Color('#e95c50')
 const BLUE = new THREE.Color('#9cdeff')
@@ -79,9 +151,30 @@ const flight = {
   frost: { core: 0.41, tail: 0.75, width: 0.045, hue: WATER, impulse: 0.67 },
   prism: { core: 0.35, tail: 1.55, width: 0.069, hue: AURA, impulse: 1.32 },
 } satisfies Record<Gun, { core: number; tail: number; width: number; hue: THREE.Color; impulse: number }>
+/** The slug itself. Each barrel throws its own metal, so no two guns share a white dash. */
+const CORES: Record<Gun, THREE.Color> = {
+  pistol: new THREE.Color('#ffc266'),
+  smg: new THREE.Color('#d6fff0'),
+  shotgun: new THREE.Color('#ff8a3a'),
+  machineGun: new THREE.Color('#ffd08a'),
+  rifle: new THREE.Color('#f4fbff'),
+  rocket: new THREE.Color('#c25a22'),
+  harpoon: new THREE.Color('#8298a6'),
+  viper: new THREE.Color('#e4ff9a'),
+  shard: new THREE.Color('#8fd4f5'),
+  frost: new THREE.Color('#a8e2f8'),
+  prism: new THREE.Color('#9af0de'),
+}
+const EMBERS = new THREE.Color('#7a1c08')
+/** Seconds for one roll: the dash itself and the beat in which she finds her feet. */
+const ROLL = 0.34
+const VAPOR = new THREE.Color('#8fb4c4')
 function signature(id: WeaponId | 'enemy') {
   return id === 'katana' || id === 'enemy' || id === 'sun' || id === 'storm' ? undefined : flight[id]
 }
+
+/** Elements a weapon always carries. They already sit in its own colour. */
+const INNATE: Partial<Record<Gun, string>> = { viper: 'poison', shard: 'ice', frost: 'ice', prism: 'electric' }
 
 const relicProfiles = {
   sun: { handX: 0.24, handY: 1.08, handZ: 0.36, recoil: 0.12, settle: 7.3, reach: 0.37, color: SUN },
@@ -345,7 +438,6 @@ const phantom = new THREE.MeshBasicMaterial({
 const radiance = phantom.clone()
 radiance.vertexColors = true
 radiance.opacity = 0.39
-const jetGeometry = lightBloom(true)
 const glowGeometry = lightBloom(false)
 const mist = new THREE.MeshBasicMaterial({
   color: 0xffffff,
@@ -539,7 +631,6 @@ type Fx = {
     | 'debris'
     | 'case'
     | 'flare'
-    | 'muzzle'
     | 'smoke'
     | 'slash'
     | 'aura'
@@ -562,6 +653,8 @@ type Fx = {
   blood: boolean
   /** Which spent case or cell a 'case' effect is. */
   kind: CaseKind
+  /** A wound without a flash of its own. */
+  soft: boolean
 }
 
 type ImpactMark = {
@@ -589,7 +682,7 @@ export class Actors {
   private readonly reticle = new THREE.Group()
   private readonly aimTip = new THREE.Mesh(ringGeometry(0.1, 0.13), optics(0xa0f4dd))
   private readonly guard = new THREE.Mesh(ringGeometry(0.9, 1.06, 2.61, -Math.PI / 2 - 1.305), phantom.clone())
-  private readonly hunter = new SkinwalkerView()
+  readonly hunter = new SkinwalkerView()
   readonly creatures = new Creatures()
   private readonly omens = new Omens()
   private spill = 0
@@ -642,7 +735,6 @@ export class Actors {
     }),
   ) as Record<CaseKind, THREE.InstancedMesh>
   private readonly flares = batch(glowGeometry, radiance, 160)
-  private readonly jets = batch(jetGeometry, radiance, 96)
   private readonly smoke = batch(hard, mist, 160)
   private readonly slashes = batch(
     crescentGeometry(),
@@ -693,7 +785,6 @@ export class Actors {
     this.rings,
     ...Object.values(this.caseMeshes),
     this.flares,
-    this.jets,
     this.smoke,
     this.slashes,
     this.auras,
@@ -720,7 +811,20 @@ export class Actors {
     kind: 'pistol',
     color: new THREE.Color(),
     blood: false,
+    soft: false,
   }))
+  /** The ground in view. Loot outside it stays where it is, but is not drawn. */
+  window?: { left: number; right: number; near: number; far: number }
+  private readonly steel = new SteelView()
+  private readonly spoils = new SpoilsView()
+  private readonly flare = new Flare(coarsePointer ? 72 : 112)
+  /** How much blood is still on the edge; it colours the next strokes. */
+  private bloodied = 0
+  /** How bright the scene is, set with the daylight: blood on the ground follows it. */
+  daylight = 1
+  private readonly gore = new Gore(coarsePointer ? 200 : 320)
+  /** Where each sliding foe last left blood, and how long its wound keeps smearing. */
+  private readonly smears: { generation: number; x: number; y: number; time: number }[] = []
   private readonly pieces: Piece[] = Array.from({ length: 40 }, () => ({
     life: 0,
     kind: 0,
@@ -799,6 +903,7 @@ export class Actors {
     if (id === 'pistol') fit(this.hero.secondary, item, rune)
   }
   private tickBudget = 0
+  private strikes = 0
   private readonly matrix = new THREE.Matrix4()
   private readonly modelPosition = new THREE.Vector3()
   private readonly modelScale = new THREE.Vector3()
@@ -823,6 +928,11 @@ export class Actors {
   private hitTilt = 0
   private readonly dashOrigin = new THREE.Vector2()
   private dash = 0
+  /** Seconds into the roll of a dash, and its direction. Negative when none is under way. */
+  private rollAge = -1
+  private readonly rollAxis = new THREE.Vector3()
+  private readonly rollTurn = new THREE.Quaternion()
+  private readonly rollPivot = new THREE.Vector3()
   private yaw = 0
   private gait = 0
   private move = 0
@@ -839,7 +949,7 @@ export class Actors {
 
   constructor(scene: THREE.Scene) {
     this.root.add(this.creatures.root, this.omens.mesh, this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.companion.pet, this.heroShadow, this.reticle, this.guard, ...this.batches)
-    this.root.add(this.light, this.travel.lamp, this.trail.mesh)
+    this.root.add(this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh, this.steel.root, this.spoils.root)
     this.hero.rig.right.add(this.tools)
     this.tools.name = 'Liv · tools'
     this.axe.name = 'axe'
@@ -851,7 +961,6 @@ export class Actors {
     this.impacts.name = 'Contact marks'
     this.streams.name = 'Light streaks'
     this.flares.name = 'Impact light'
-    this.jets.name = 'Muzzle jets'
     this.sunDiscs.name = 'Sun discs'
     this.reticle.name = 'Aim'
     this.objectives.name = 'Objective ring'
@@ -896,8 +1005,16 @@ export class Actors {
         else this.poolFx('spark', x, z, y, vx, vz, vy, 1.6, size * 1.1 * Math.sqrt(this.effects.blood), INSIDES[inside], true)
       },
       stain: (x, z, size, inside) => {
-        if (inside !== 'bone')
-          this.poolFx('stain', x, z, 0.031, 0, 0, 0, 12, size * 0.62 * Math.sqrt(this.effects.blood), INSIDES[inside], true)
+        const tone = SHEETS[inside]
+        if (!tone) return
+        // A body coming to rest leaves a pool; a drip only leaves a splat.
+        const a = Math.random() * TAU
+        const wide = size * (size > 0.3 ? 2.1 : 2.6) * Math.sqrt(this.effects.blood)
+        this.gore.lay(size > 0.3 ? 'pool' : 'splat', x, z, Math.cos(a), Math.sin(a), wide, wide * 1.12, size > 0.3 ? 13 : 8, tone)
+      },
+      drag: (x, z, dx, dz, width, length, inside) => {
+        const tone = SHEETS[inside]
+        if (tone) this.gore.lay('skid', x, z, dx, dz, width, length, 10, tone)
       },
       smoke: (x, y, z, size) => {
         if (this.spill-- > 0) this.poolFx('smoke', x, z, y, 0.1, 0, 0.9, 0.8, size, SMOKE)
@@ -933,6 +1050,7 @@ export class Actors {
     this.shotWeapon = undefined
     this.hitTilt = 0
     this.dash = 0
+    this.rollAge = -1
     this.bloodSpots = 0
     this.hunter.clear()
     this.creatures.clear()
@@ -947,6 +1065,10 @@ export class Actors {
     for (const mesh of this.batches) mesh.count = 0
     for (const effect of this.fx) effect.active = false
     for (const mark of this.marks) mark.life = 0
+    for (const smear of this.smears) if (smear) smear.time = 0
+    this.gore.clear()
+    this.flare.clear()
+    this.bloodied = 0
     for (const piece of this.pieces) piece.life = 0
     for (const fallen of this.fallen) fallen.life = 0
     this.hero.rig.root.visible = false
@@ -963,6 +1085,10 @@ export class Actors {
     this.runes.dispose()
     this.hunter.dispose()
     this.creatures.dispose()
+    this.gore.dispose()
+    this.flare.dispose()
+    this.steel.dispose()
+    this.spoils.dispose()
     this.omens.dispose()
     this.foes.dispose()
     this.hero.disposeRelics()
@@ -1069,6 +1195,7 @@ export class Actors {
     effect.rotation = rotation
     effect.blood = blood
     effect.kind = 'pistol'
+    effect.soft = false
     return effect
   }
 
@@ -1159,6 +1286,10 @@ export class Actors {
     // Capture a world-space origin. A spent flash must never jump to a
     // different barrel as the player turns, holsters or switches weapons.
     const tip = left ? this.leftLaunch.copy(this.leftMuzzle) : this.launch.copy(this.muzzle)
+    if (this.rollAge >= 0) {
+      const { x: hx, z: hy } = this.heroShadow.position
+      tip.set(hx + event.dx * 0.6, 0.95, hy + event.dy * 0.6)
+    }
     const { x, z: y, y: height } = tip
     const heading = Math.atan2(event.dx, event.dy) - (left ? 0.085 : 0)
     if (event.primed) {
@@ -1172,12 +1303,11 @@ export class Actors {
         this.light.color.copy(color)
         this.light.intensity = 14
       }
-      this.poolFx('muzzle', x, y, height, 0, 0, 0, 0.18, 0.62, color, false, heading)
+      const puff = MUZZLES[gun]
       if (gun === 'sun') {
-        this.poolFx('slash', event.x, event.y, height, 0, 0, 1, 0.22, 1.15, SUN, false, heading)
-      } else {
-        this.poolFx('ring', x, y, height, 0, 0, 0, 0.25, 0.86, STORM)
-      }
+        this.flare.spot('sun', x, y, height, puff.width, puff.life, puff.hue, puff.heat)
+        this.flare.arc('blade', event.x, event.y, height, heading, 1.2, 0.5, this.facingRight ? 2.4 : -2.4, 0.2, 0.2, SUN, 0.5)
+      } else this.flare.muzzle('storm', x, y, height, event.dx, event.dy, puff.width, puff.length, puff.life, puff.hue, puff.heat)
       this.burst(event, 6, color, 3.2, false, 2.2, x, y, height)
       return
     }
@@ -1191,31 +1321,39 @@ export class Actors {
       this.light.color.copy(tint)
       this.light.intensity = flash
     }
-    this.poolFx('muzzle', x, y, height, 0, 0, 1, 0.064, profile.muzzle * 0.75, WHITE, false, heading)
+    const puff = MUZZLES[gun]
+    const hue = event.element === 'physical' || event.element === INNATE[gun] ? puff.hue : tint
+    const surge = (event.primed ? 1.35 : 1) * (0.92 + Math.random() * 0.16)
+    const ax = Math.sin(heading),
+      ay = Math.cos(heading)
+    this.flare.muzzle(gun, x, y, height, ax, ay, puff.width * surge, puff.length * surge, puff.life, hue, puff.heat)
     const spread = gun === 'shotgun' ? 1.45 : gun === 'rifle' ? 0.24 : gun === 'machineGun' ? 0.8 : 0.52
-    this.burst(event, gun === 'shotgun' ? 8 : 3, tint, gun === 'rifle' ? 7 : 4, false, spread, x, y, height)
-    // A broad pressure front on a shell, a very narrow incandescent jet on a rifle.
-    const jet = gun === 'rifle' ? 0.46 : gun === 'shotgun' ? 0.19 : gun === 'rocket' ? 0.29 : 0.12
-    this.poolFx('muzzle', x + event.dx * jet, y + event.dy * jet, height, 0, 0,
-      gun === 'rifle' ? 4.2 : 0.7, 0.082, gun === 'shotgun' ? 0.68 : 0.22, tint, false, heading)
-    if (gun === 'rocket') this.poolFx('smoke', x - event.dx * 1.23, y - event.dy * 1.23, height,
-      -event.dx * 2.5, -event.dy * 2.5, 0.85, 0.55, 0.72, STONE)
-    for (let petal = 0; petal < profile.flash; petal++) {
-      const angle = heading + (petal - (profile.flash - 1) / 2) * 0.26
-      this.poolFx(
-        'muzzle',
-        x,
-        y,
-        height,
-        0,
-        0,
-        gun === 'rocket' ? 2 : 1,
-        0.105,
-        profile.muzzle,
-        event.element === 'physical' && petal === 0 ? GOLD : elementTint[event.element],
-        false,
-        angle,
-      )
+    switch (gun) {
+      case 'shotgun':
+        // Burning wadding tumbles out behind the pellets.
+        this.flare.muzzle('ember', x, y, height, ax, ay, 2.1, 2.9, 0.26, puff.hue, 0.7)
+        this.burst(event, 8, tint, 4, false, spread, x, y, height)
+        break
+      case 'rocket':
+        // The back-blast leaves behind her, in the opposite direction.
+        this.flare.muzzle('rocket', x - ax * 1.2, y - ay * 1.2, height, -ax, -ay, 1.1, 1.3, 0.16, puff.hue, 0.6)
+        this.poolFx('smoke', x - ax * 1.23, y - ay * 1.23, height, -ax * 2.5, -ay * 2.5, 0.85, 0.55, 0.72, STONE)
+        break
+      case 'prism':
+        this.flare.spot('crack', x, y, height, 0.62, 0.2, puff.hue, 0.5)
+        break
+      case 'frost':
+      case 'shard':
+        this.burst(event, 4, WATER, 3.4, false, 1.1, x, y, height)
+        break
+      case 'viper':
+        break
+      case 'harpoon':
+        this.flare.spot('crack', x, y, height, 0.9, 0.17, puff.hue, 0.5)
+        this.burst(event, 3, tint, 6, false, 0.3, x, y, height)
+        break
+      default:
+        this.burst(event, gun === 'rifle' ? 4 : 2, tint, gun === 'rifle' ? 7 : 4, false, spread, x, y, height)
     }
     if (gun !== 'shotgun') this.eject(gun, left)
     if ((gun !== 'machineGun' && gun !== 'smg') || this.seenTick % 3 === 0) {
@@ -1489,8 +1627,45 @@ export class Actors {
     }
   }
 
+  /** The scarab does not bleed. It sheds its shell, and in the end it breaks like a jar of coins. */
+  private gild(event: CombatEvent, killed: boolean) {
+    for (let i = killed ? 22 : 5; i > 0; i--) {
+      const a = Math.random() * TAU,
+        s = (killed ? 2 : 1) + Math.random() * (killed ? 4.4 : 2)
+      this.poolFx('debris', event.x, event.y, event.z, Math.cos(a) * s + event.dx * 1.6, Math.sin(a) * s + event.dy * 1.6, 1.6 + Math.random() * 3.4, 0.8 + Math.random() * 0.7, 0.05 + Math.random() * (killed ? 0.11 : 0.05), i % 3 ? GOLD : SUN)
+    }
+    this.burst(event, killed ? 34 : 6, GOLD, killed ? 7 : 4)
+    if (!killed) return
+    this.poolFx('ring', event.x, event.y, 0.12, 0, 0, 0, 0.5, 3.4, GOLD)
+    this.poolFx('flare', event.x, event.y, event.z, 0, 0, 0, 0.24, 1.5, SUN)
+    this.light.position.set(event.x, 1.8, event.y)
+    this.light.color.copy(GOLD)
+    this.light.intensity = 46
+  }
+
+  /** A bloom goes up: a wall of heat, its own shards, and scorched ground. */
+  private burstBloom(event: CombatEvent) {
+    const tone = event.element === 'ice' ? RIME : EMBER
+    for (let i = 0; i < 26; i++) {
+      const a = (i * TAU) / 26 + Math.random() * 0.2,
+        s = 3 + Math.random() * 6
+      this.poolFx('debris', event.x, event.y, 0.5, Math.cos(a) * s, Math.sin(a) * s, 2 + Math.random() * 4.5, 0.9 + Math.random() * 0.6, 0.07 + Math.random() * 0.12, i % 3 ? tone : STONE)
+      if (i % 2) this.poolFx('smoke', event.x + Math.cos(a) * 0.8, event.y + Math.sin(a) * 0.8, 0.4, Math.cos(a) * 1.9, Math.sin(a) * 1.9, 1.3, 0.75 + Math.random() * 0.4, 0.8 + Math.random() * 0.6, event.element === 'ice' ? WATER : SMOKE)
+    }
+    this.burst(event, 38, tone, 10)
+    this.poolFx('ring', event.x, event.y, 0.13, 0, 0, 0, 0.4, event.power * 1.12, tone)
+    this.poolFx('aura', event.x, event.y, 0.12, 0, 0, 0, 0.3, event.power * 0.9, tone)
+    this.poolFx('flare', event.x, event.y, 0.8, 0, 0, 0, 0.2, 2.6, tone)
+    this.light.position.set(event.x, 1.6, event.y)
+    this.light.color.copy(tone)
+    this.light.intensity = 78
+    const a = Math.random() * TAU
+    this.gore.lay('splat', event.x, event.y, Math.cos(a), Math.sin(a), 4.2, 4.2, 22, event.element === 'ice' ? RIMED : CHARRED)
+  }
+
   private impact(event: CombatEvent, sim: CombatSim) {
     const killed = event.type === 'kill'
+    if (event.gilded) return this.gild(event, killed)
     if (event.primed && !killed) this.burst(event, event.weapon === 'shotgun' ? 2 : 7, GOLD, 4)
     const creature = !!event.breed && this.creatures.ready(event.breed)
     const living = creature
@@ -1529,7 +1704,8 @@ export class Actors {
           this.light.intensity = brightness
         }
       }
-      this.poolFx('ring', event.x, event.y, 0.16, 0, 0, 0, 0.32, heavy ? 1.56 : 1.09, tint)
+      if (heavy || storm || solar || event.element !== 'physical')
+        this.poolFx('ring', event.x, event.y, 0.16, 0, 0, 0, 0.32, heavy ? 1.56 : 1.09, tint)
     } else {
       // The simulation emits a hit followed by a kill on the same tick. Draw the contact only once.
       const strength =
@@ -1537,7 +1713,17 @@ export class Actors {
         (event.zone === 'head' ? 1.1 : 0.88) *
         (profile?.impulse ?? (heavy ? 1.32 : 1))
       const angle = Math.atan2(event.dx, event.dy)
-      if (solar) this.poolFx('slash', event.x, event.y, event.z, 0, 0, -1, 0.19, 0.91, GOLD, false, angle)
+      if (direct && event.weapon !== 'enemy') {
+        const strike = STRIKES[event.weapon]
+        const size = strike.size * (living ? strike.flesh : 1) * (event.zone === 'head' ? 1.15 : 1)
+        // A volley lands as one blow: the first pellets carry the accent.
+        if (size > 0 && (event.weapon !== 'shotgun' || this.strikes < 4)) {
+          this.strikes++
+          if (strike.glint === 'ember' || strike.glint === 'viper' || strike.glint === 'prism' || strike.glint === 'shard')
+            this.flare.muzzle(strike.glint, event.x, event.y, event.z, event.dx, event.dy, size, size * 1.25, strike.life, strike.hue, 0.6)
+          else this.flare.spot(strike.glint, event.x, event.y, event.z, size, strike.life, strike.hue, 0.6)
+        }
+      }
       this.poolFx(
         'contact',
         event.x,
@@ -1551,7 +1737,7 @@ export class Actors {
         tint,
         false,
         angle,
-      )
+      ).soft = event.element === 'physical' && this.effects.blood > 0
       if (ballistic && event.zone === 'head') {
         this.poolFx('headshot', event.x, event.y, event.z + 0.17, 0, 0, 0, 0.24, 0.44, GOLD)
       }
@@ -1639,6 +1825,14 @@ export class Actors {
       }
     }
 
+    if (this.effects.blood > 0) {
+      const tone = this.sap(event.enemyKind, event.breed, event.hunter)
+      if (tone) {
+        this.bleed(event, sim, tone, killed)
+        if (!killed && direct && (event.weapon === 'shotgun' || event.weapon === 'harpoon' || event.weapon === 'katana'))
+          this.smear(event, event.weapon === 'katana' ? 0.3 : 0.7)
+      }
+    }
     if (event.element === 'electric' && !killed) {
       this.poolFx('lightning', event.x, event.y, 0.14, event.dx, event.dy, 0, 0.24, 0.92, LIGHTNING)
     }
@@ -1696,40 +1890,197 @@ export class Actors {
           event.dy * 4 - event.dx * side,
           Math.random() * 4,
           3.8,
-          0.11 + Math.random() * 0.17,
-          i % 2 ? FLESH : TERRACOTTA,
+          0.05 + Math.random() * 0.075,
+          i % 2 ? FLESH : GIB,
           true,
         )
       }
     }
     if (!killed) return
-    const heading = Math.atan2(event.dx, event.dy)
-    this.poolFx(
-      'stain',
-      event.x,
-      event.y,
-      0.031,
-      0,
-      0,
-      0,
-      12,
-      0.58 * Math.sqrt(this.effects.blood),
-      FLESH,
-      true,
-      heading,
-    )
     if (heavy || cut) {
-      const tint = event.zone === 'head' ? BONE : TERRACOTTA
-      this.poolFx('debris', event.x, event.y, event.z, event.dx * 4.5, event.dy * 4.5, 3.2, 5, 0.26, tint, true)
+      const tint = event.zone === 'head' ? BONE : GIB
+      this.poolFx('debris', event.x, event.y, event.z, event.dx * 4.5, event.dy * 4.5, 3.2, 5, 0.13, tint, true)
     }
     if (Math.hypot(event.x - sim.player.x, event.y - sim.player.y) < 1.9) {
       this.bloodSpots = Math.min(3, this.bloodSpots + 1)
     }
   }
 
+  /**
+   * What a wound does. A round that stops inside spits back at the shooter; one that
+   * goes through throws a sheet out of the far side and paints the ground behind.
+   * A blade carries the blood along its stroke.
+   */
+  private bleed(event: CombatEvent, sim: CombatSim, tone: THREE.Color, killed: boolean) {
+    const strength = Math.sqrt(this.effects.blood)
+    const direct = !event.powerId && event.source !== 'level' && event.source !== 'counter' && event.source !== 'pet'
+    const wound = direct && event.weapon !== 'enemy' ? WOUNDS[event.weapon] : undefined
+    let { dx, dy } = event
+    if (!dx && !dy) {
+      const a = Math.random() * TAU
+      dx = Math.cos(a)
+      dy = Math.sin(a)
+    }
+    if (event.powerId === 'blades' || event.powerId === 'scythe') {
+      // Steel on its way round: the blood leaves with the edge, low and long.
+      const reap = event.powerId === 'scythe'
+      const length = (reap ? 2.1 : 1.05) * strength * (killed ? 1.3 : 0.9)
+      const width = (reap ? 1.05 : 0.6) * strength
+      this.gore.fan(event.x + dx * 0.15, event.y + dy * 0.15, event.z, dx, dy, reap ? 0.18 : 0.3, width, length, reap ? 0.36 : 0.26, tone)
+      if (reap || killed || Math.random() < 0.3)
+        this.gore.lay('fan', event.x + dx * 0.5, event.y + dy * 0.5, dx, dy, width * 1.3, length * 1.25, 10, tone, 0.12)
+      this.flare.spot('star', event.x, event.y, event.z, reap ? 0.95 : 0.6, 0.09, STEEL, 0.7)
+      return
+    }
+    if (!wound) {
+      // Powers and shockwaves: one splash, and only a full one for the kill.
+      if (!killed && Math.random() > 0.34) return
+      const reach = (killed ? 1.25 : 0.6) * strength
+      this.gore.fan(event.x, event.y, event.z, dx, dy, 0.35, reach * 0.7, reach, 0.3, tone)
+      if (killed) this.gore.lay('splat', event.x + dx * 0.4, event.y + dy * 0.4, dx, dy, 1.5 * strength, 1.6 * strength, 11, tone, 0.12)
+      return
+    }
+    const scale = strength * (event.zone === 'head' ? 1.12 : event.zone === 'arm' || event.zone === 'leg' ? 0.8 : 1)
+    if (event.weapon === 'katana') {
+      this.bloodied = Math.min(1, this.bloodied + 0.4)
+      // The edge pulls blood sideways, in the direction the blade was travelling.
+      const side = event.eccentricity && Math.abs(event.eccentricity) > 0.05 ? Math.sign(event.eccentricity) : this.facingRight ? 1 : -1
+      const pull = event.source === 'launch' ? 0.35 : 1.15
+      const l = Math.hypot(1, pull)
+      const sx = (dx - side * pull * dy) / l,
+        sy = (dy + side * pull * dx) / l
+      const climb = event.source === 'launch' ? 1.5 : event.source === 'air' ? -0.25 : 0.24
+      const length = wound.exit * scale * (killed ? 1.25 : 0.9)
+      this.gore.fan(event.x + dx * 0.18, event.y + dy * 0.18, event.z, sx, sy, climb, wound.width * scale, length, killed ? 0.36 : 0.27, tone)
+      this.gore.lay('fan', event.x + sx * 0.45, event.y + sy * 0.45, sx, sy, wound.width * 1.25 * scale, length * 1.15, 10, tone, 0.13)
+      if (killed) this.gore.fan(event.x, event.y, event.z + 0.1, dx, dy, 0.5, wound.width * 0.8 * scale, length * 0.7, 0.3, tone)
+      return
+    }
+    // Entry: a short, tight spit back along the shot.
+    this.gore.fan(event.x, event.y, event.z, -dx, -dy, 0.42, wound.width * 0.62 * scale, wound.entry * scale, 0.2, tone)
+    const through = event.exitX !== undefined && event.exitY !== undefined
+    if (!through && !killed) {
+      if (Math.random() < 0.4) {
+        const side = Math.random() < 0.5 ? -0.6 : 0.6
+        this.gore.lay('splat', event.x + dx * 0.5 - dy * side, event.y + dy * 0.5 + dx * side, dx, dy, 0.5 * scale, 0.62 * scale, 7, tone, 0.2)
+      }
+      return
+    }
+    // Exit: the larger wound, on the side the round left by.
+    const x = event.exitX ?? event.x + dx * 0.5,
+      y = event.exitY ?? event.y + dy * 0.5
+    const length = wound.exit * scale * (killed ? 1.12 : 0.92)
+    const width = wound.width * scale
+    this.gore.fan(x, y, event.exitZ ?? event.z, dx, dy, 0.1, width, length, 0.26 + length * 0.05, tone)
+    this.gore.lay('fan', x + dx * 0.35, y + dy * 0.35, dx, dy, width * 1.35, length * 1.3, 11, tone, 0.1 + length * 0.03)
+  }
+
+  /**
+   * The arc of the katana. Each step of the chain has its own plane, reach and
+   * weight; blood already on the edge is thrown off by the next stroke.
+   */
+  private stroke(event: CombatEvent, heading: number) {
+    const { x, y } = event
+    const way = this.facingRight ? 1 : -1
+    const life = THREE.MathUtils.clamp(this.bladePeriod * 0.72, 0.13, 0.22)
+    const tint = this.rising ? GOLD : event.element === 'physical' ? STEEL : elementTint[event.element]
+    const arc = (z: number, radius: number, thick: number, sweep: number, lean: number, color: THREE.Color, heat: number, last = life) =>
+      this.flare.arc('blade', x, y, z, heading, radius, thick, sweep * way, lean, last, color, heat)
+    if (event.message === 'execution') arc(0.94, 2.7, 1.5, -4.6, 0.3, GOLD, 0.8, 0.28)
+    if (this.stabbing) {
+      this.flare.muzzle('harpoon', x + event.dx * 0.5, y + event.dy * 0.5, 1.12, event.dx, event.dy, 0.72, 3.1, 0.16, tint, 0.8)
+      return
+    }
+    if (this.flourish) {
+      arc(0.94, 2.72, 1.3, 6.1, 0.1, tint, 0.8, 0.28)
+      arc(0.7, 2.2, 0.8, 5.4, -0.2, this.bloodied > 0.2 ? FLESH : GOLD, 0.5, 0.32)
+    } else if (event.message === 'crosscut') {
+      arc(0.9, 2.3, 1, 2.6, 0.9, tint, 0.8)
+      arc(0.9, 2.3, 1, -2.6, -0.9, tint, 0.8, life * 1.25)
+    } else if (this.rising) {
+      arc(0.5, 2.36, 1.25, 2.7, 1.5, tint, 0.9, life * 1.2)
+      arc(0.42, 2, 0.6, 2.4, 1.3, STEEL, 0.4, life * 1.4)
+    } else {
+      const step = this.bladeStep
+      const lean = step === 4 ? 0.95 : step === 2 ? -0.5 : 0.34
+      arc(step === 4 ? 1.18 : step === 2 ? 0.98 : 0.83, step === 2 ? 2.24 : 2.14, 1.05, step === 2 ? 3 : 2.7, lean, tint, 0.75)
+    }
+    if (this.bloodied > 0.15 && this.effects.blood > 0) {
+      // What is left on the steel flies off along the stroke.
+      arc(0.78, 1.95, 0.5, 2.5, 0.2, FLESH, 0.1, life * 1.35)
+    }
+  }
+
+  /** Keep a wound smearing for a moment; `slides` draws the streak while the foe skids. */
+  private smear(event: CombatEvent, seconds: number) {
+    const id = event.targetId
+    if (id === undefined) return
+    const smear = (this.smears[id] ??= { generation: -1, x: 0, y: 0, time: 0 })
+    if (smear.generation !== event.targetGeneration || smear.time <= 0) {
+      smear.x = event.x + event.dx * 0.4
+      smear.y = event.y + event.dy * 0.4
+    }
+    smear.generation = event.targetGeneration ?? -1
+    smear.time = seconds
+  }
+
+  /** The colour a foe bleeds, or nothing for bare bone. */
+  private sap(kind: EnemyKind | undefined, breed: CombatEvent['breed'], hunter?: boolean) {
+    if (breed && this.creatures.ready(breed)) return SHEETS[SPECIES[breed].inside]
+    if (hunter || kind === 'grunt' || kind === 'shooter' || !kind) return SHEETS.blood
+    // The carved kinds are not dry: the light inside them runs out, dark and hot.
+    return innerLight(kind, this.sapTint).multiplyScalar(0.62)
+  }
+  private readonly sapTint = new THREE.Color()
+
+  /** An open wound drips for as long as it drains. */
+  private drip(enemy: Enemy, sim: CombatSim) {
+    if (sim.tick === this.dripTick || (sim.tick + enemy.id * 5) % 13 || this.effects.blood <= 0) return
+    const tone = this.sap(enemy.kind, enemy.breed, enemy.hunter)
+    if (!tone) return
+    const a = enemy.id * 2.4 + sim.tick * 0.7
+    const x = enemy.x + Math.cos(a) * enemy.radius * 0.6,
+      y = enemy.y + Math.sin(a) * enemy.radius * 0.6
+    const size = (0.26 + Math.min(0.3, (enemy.wound ?? 0) / Math.max(1, enemy.maxHealth))) * Math.sqrt(this.effects.blood)
+    this.gore.lay('splat', x, y, Math.cos(a), Math.sin(a), size, size * 1.2, 6, tone, 0.16)
+    this.poolFx('spark', x, y, enemy.z + 0.85 * foeSize(enemy), Math.cos(a) * 0.8, Math.sin(a) * 0.8, 0.6, 0.5, 0.05, tone, true)
+  }
+  /** The tick already drawn, so a fast screen does not drip twice for it. */
+  private dripTick = -1
+
+  private slides(enemy: Enemy, dt: number) {
+    const smear = this.smears[enemy.id]
+    if (!smear || smear.time <= 0 || smear.generation !== enemy.generation) return
+    smear.time -= dt
+    const dx = enemy.x - smear.x,
+      dy = enemy.y - smear.y
+    const span = Math.hypot(dx, dy)
+    const pushed = Math.hypot(enemy.knockX, enemy.knockY)
+    if (pushed < 1.4) {
+      smear.time = 0
+      return
+    }
+    if (span < 0.3 || enemy.z > 0.25) return
+    const tone = this.sap(enemy.kind, enemy.breed, enemy.hunter)
+    if (tone) this.gore.lay('skid', (enemy.x + smear.x) / 2, (enemy.y + smear.y) / 2, dx, dy, 0.52 * Math.min(1.5, foeSize(enemy)) * Math.sqrt(this.effects.blood), span * 1.34, 9, tone)
+    smear.x = enemy.x
+    smear.y = enemy.y
+  }
+
   private power(event: CombatEvent) {
     const radius = Math.max(0.8, event.power)
     switch (event.powerId) {
+      case 'blades':
+        this.poolFx('ring', event.x, event.y, 0.14, 0, 0, 0, 0.34, radius, STEEL)
+        break
+      case 'scythe':
+        // The air it moves lifts dust off the ground along the sweep.
+        for (let i = 0; i < 7; i++) {
+          const a = Math.atan2(event.dy, event.dx) + (i - 3) * 0.5
+          const r = radius * (0.72 + Math.random() * 0.2)
+          this.poolFx('smoke', event.x + Math.cos(a) * r, event.y + Math.sin(a) * r, 0.14, -Math.sin(a) * 1.4, Math.cos(a) * 1.4, 0.5, 0.55, 0.3, STONE)
+        }
+        break
       case 'pyre':
       case 'orbit':
       case 'quake': {
@@ -1853,8 +2204,18 @@ export class Actors {
     this.seen = sim
     this.seenTick = sim.tick
     this.tickBudget = Math.round(69 * this.effects.density)
+    this.strikes = 0
+    this.gore.budget = this.effects.blood > 0 ? Math.round(12 * this.effects.density) : 0
     for (const event of sim.events) {
       switch (event.type) {
+        case 'rune':
+          if (event.source !== 'stone') break
+          for (let i = 0; i < 3; i++) this.poolFx('ring', event.x, event.y, 0.14 + i * 0.5, 0, 0, 0, 0.26 + i * 0.06, 1.7 - i * 0.4, LIGHTNING)
+          this.poolFx('flare', event.x, event.y, 2.3, 0, 0, 0, 0.16, 1.1, LIGHTNING)
+          this.light.position.set(event.x, 2.4, event.y)
+          this.light.color.copy(LIGHTNING)
+          this.light.intensity = 52
+          break
         case 'evade':
           this.poolFx('ring', event.x, event.y, 0.14, 0, 0, 0, 0.38, 2.1, WATER)
           for (let i = 0; i < 12; i++) {
@@ -1875,6 +2236,17 @@ export class Actors {
             )
           }
           break
+        case 'sidestep': {
+          // Liv is already elsewhere; what the blow meets is a trace of her.
+          this.dash = Math.max(this.dash, 0.8)
+          this.dashOrigin.set(event.x, event.y)
+          this.poolFx('ring', event.x, event.y, 0.13, 0, 0, 0, 0.26, 1.15, AURA)
+          for (let i = 0; i < 7; i++) {
+            const t = i / 6
+            this.poolFx('spark', event.x + event.dx * t * 0.8, event.y + event.dy * t * 0.8, 0.35 + 0.22 * i, event.dx * 2.6, event.dy * 2.6, 0.4, 0.24, 0.05, i % 2 ? AURA : WHITE)
+          }
+          break
+        }
         case 'rupture':
           this.poolFx('ring', event.x, event.y, 0.35, 0, 0, 0, 0.4, event.power, RED)
           this.poolFx('flare', event.x, event.y, 0.47, 0, 0, 0.1, 0.24, 1.22, METEOR)
@@ -1912,7 +2284,7 @@ export class Actors {
             if (event.message === 'Rake') {
               const angle = Math.atan2(event.dx, event.dy)
               for (let i = 0; i < 3; i++)
-                this.poolFx('slash', event.x, event.y, 0.72 + i * 0.16, 0, 0, -0.5, 0.18, 2.08 - i * 0.11, RED, false, angle + (i - 1) * 0.11)
+                this.flare.arc('blade', event.x, event.y, 0.72 + i * 0.16, angle, 2.14 - i * 0.17, 0.3, -2.3, 0.2 + i * 0.12, 0.2, RED, 0.5)
             }
             if (event.breed) this.blow(event)
             break
@@ -1935,40 +2307,9 @@ export class Actors {
                 : this.bladeStep
                   ? this.bladeStep % 2 === 1
                   : !this.facingRight
-            this.trail.clear(event.element === 'physical' ? AURA : elementTint[event.element])
+            this.trail.clear(event.element === 'physical' ? STEEL : elementTint[event.element])
             const heading = Math.atan2(event.dx, event.dy)
-            if (this.flourish || event.message === 'execution') {
-              this.poolFx('slash', event.x, event.y, 0.94, 0, 0, -1, 0.3, 2.63, GOLD, false, heading + Math.PI)
-            }
-            if (this.stabbing) {
-              this.poolFx(
-                'perforation',
-                event.x,
-                event.y,
-                1.18,
-                event.dx * 2.15,
-                event.dy * 2.15,
-                0.06,
-                0.16,
-                0.047,
-                GOLD,
-              )
-              break
-            }
-            this.poolFx(
-              'slash',
-              event.x,
-              event.y,
-              this.bladeStep === 4 ? 1.18 : this.bladeStep === 2 ? 0.98 : 0.83,
-              0,
-              0,
-              (this.facingRight ? 1 : -1) * (this.rising ? 2 : 1),
-              Math.min(0.19, this.bladePeriod * 0.73),
-              this.flourish ? 2.6 : this.rising ? 2.22 : 1.98,
-              this.rising ? GOLD : event.element === 'physical' ? WHITE : elementTint[event.element],
-              false,
-              heading,
-            )
+            this.stroke(event, heading)
           }
           break
         }
@@ -1992,6 +2333,18 @@ export class Actors {
         case 'special':
         case 'explosion':
         case 'objective': {
+          if (event.source === 'bloom') {
+            this.burstBloom(event)
+            break
+          }
+          if (event.source === 'cache') {
+            const tone = RUNE_COLORS[Math.min(5, event.power)]!
+            this.burst(event, 26, tone, 6)
+            this.burst(event, 14, GOLD, 4)
+            this.poolFx('ring', event.x, event.y, 0.11, 0, 0, 0, 0.5, 2.6, tone)
+            this.poolFx('flare', event.x, event.y, 0.7, 0, 0, 0, 0.22, 1.2, tone)
+            break
+          }
           if (event.type === 'special' && event.weapon !== 'enemy') {
             if (event.weapon === 'katana') {
               this.rising = false
@@ -2000,21 +2353,12 @@ export class Actors {
               this.bladePeriod = 0.32
               this.facingRight = !this.facingRight
               this.trail.clear(GOLD)
-              for (let i = 0; i < event.power; i++)
-                this.poolFx(
-                  'slash',
-                  event.x,
-                  event.y,
-                  0.5 + 0.28 * i,
-                  0,
-                  0,
-                  i % 2 ? -1 : 1,
-                  0.3 + i * 0.06,
-                  3.6,
-                  GOLD,
-                  false,
-                  Math.atan2(event.dx, event.dy),
-                )
+              const heading = Math.atan2(event.dx, event.dy)
+              for (let i = 0; i < event.power; i++) {
+                const way = (this.facingRight ? 1 : -1) * (i % 2 ? -1 : 1)
+                this.flare.arc('blade', event.x, event.y, 0.55 + 0.26 * i, heading, 3.9 - i * 0.3, 1.7, way * 4.1, (i - 1) * 0.5, 0.3 + i * 0.05, GOLD, 0.8)
+                this.flare.arc('blade', event.x, event.y, 0.5 + 0.26 * i, heading, 3.1 - i * 0.3, 1, way * 3.6, (i - 1) * 0.5, 0.36 + i * 0.05, this.bloodied > 0.2 ? FLESH : STEEL, 0.4)
+              }
             } else this.queueShot(event, sim)
           }
           const tint = event.type === 'explosion' ? RED : event.type === 'parry' ? BLUE : GOLD
@@ -2025,7 +2369,17 @@ export class Actors {
         case 'dash': {
           this.dash = 1
           this.dashOrigin.set(event.x, event.y)
-          this.burst(event, 11, BLUE, 2.2)
+          this.rollAge = 0
+          this.rollAxis.set(event.dy, 0, -event.dx)
+          // The ground gives where she pushes off, and throws its dust behind her.
+          for (let i = 0; i < 7; i++) {
+            const a = Math.random() * 1.5 - 0.75,
+              s = 1.4 + Math.random() * 2
+            const bx = -event.dx * Math.cos(a) + event.dy * Math.sin(a),
+              by = -event.dy * Math.cos(a) - event.dx * Math.sin(a)
+            this.poolFx('smoke', event.x, event.y, 0.08, bx * s, by * s, 0.5 + Math.random() * 0.6, 0.36 + Math.random() * 0.2, 0.22 + Math.random() * 0.16, STONE)
+            if (i % 2) this.poolFx('debris', event.x, event.y, 0.06, bx * s * 1.4, by * s * 1.4, 1.6 + Math.random() * 1.6, 0.5, 0.03 + Math.random() * 0.03, STONE)
+          }
           break
         }
         case 'hurt':
@@ -2041,12 +2395,41 @@ export class Actors {
     const { rig } = this.hero
     rig.root.visible = this.heroShadow.visible = true
     rig.root.position.set(x, z, y)
-    rig.root.rotation.y = this.yaw
+    rig.root.rotation.set(0, this.yaw, 0)
     this.heroShadow.position.set(x, 0.018, y)
     this.hero.secondary.visible = false
     this.hero.weapon.visible = !!weapon
     if (weapon) this.setWeapon(weapon)
     this.tools.visible = false
+  }
+
+  /**
+   * Turn the whole body once about the axis across the dash. Seen from her own front that is a dive
+   * roll ahead, an aerial to the side and a flip away, from the same few lines. A round fired during
+   * it leaves from where her hands would have been.
+   */
+  private roll(dt: number, player: CombatSim['player']) {
+    if (this.rollAge < 0) return 0
+    this.rollAge += dt
+    const p = this.rollAge / ROLL
+    if (p >= 1) {
+      this.rollAge = -1
+      // She lands on one foot and skids.
+      const side = this.rollAxis
+      for (let i = -1; i <= 1; i += 2)
+        this.poolFx('smoke', player.x + side.x * 0.16 * i, player.y + side.z * 0.16 * i, 0.06, side.z * -1.3, side.x * 1.3, 0.5, 0.34, 0.24, STONE)
+      return 0
+    }
+    const { smoothstep } = THREE.MathUtils
+    const { root } = this.hero.rig
+    this.rollTurn.setFromAxisAngle(this.rollAxis, TAU * smoothstep(p, 0.02, 0.9))
+    const hop = Math.sin(Math.PI * Math.min(1, p * 1.1)) * 0.34
+    const lift = this.rollPivot.set(0, 0.66, 0).applyQuaternion(this.rollTurn)
+    root.position.x -= lift.x
+    root.position.y += 0.66 - lift.y + hop
+    root.position.z -= lift.z
+    root.quaternion.premultiply(this.rollTurn)
+    return smoothstep(p, 0, 0.18) * (1 - smoothstep(p, 0.62, 0.96))
   }
 
   private walk(dt: number, heading: number) {
@@ -2189,13 +2572,21 @@ export class Actors {
     this.placeHero(player.x, player.y, player.z, weapon)
     if (sword && this.flourish) this.hero.rig.root.rotation.y -= 2 * Math.PI * this.flourish ** 1.35
     if (sword && this.plunge) this.hero.rig.root.position.y += 0.55 * this.plunge ** 2
+    // The cut carries her a hand's breadth into the target and back: weight, not reach.
+    if (sword && this.strike > 0) {
+      const commit = Math.sin(Math.PI * THREE.MathUtils.smoothstep(1 - this.strike / 0.7, 0, 0.7)) * 0.17
+      this.hero.rig.root.position.x += player.aimX * commit
+      this.hero.rig.root.position.z += player.aimY * commit
+    }
+    const tuck = this.roll(dt, player)
     if (this.dash > 0) {
       const vx = player.x - this.dashOrigin.x,
         vy = player.y - this.dashOrigin.y
       const length = Math.max(0.15, Math.hypot(vx, vy))
       const trail = 1 - this.dash * this.dash
-      this.color.copy(BLUE).multiplyScalar(this.dash * 1.7)
-      for (const side of [-0.24, 0, 0.24]) {
+      // Thin threads of torn air, no brighter than the ground they cross.
+      this.color.copy(VAPOR).multiplyScalar(this.dash * 0.62)
+      for (const side of [-0.2, 0.06, 0.24]) {
         const x = player.x + (vy * side) / length,
           y = player.y - (vx * side) / length
         this.drawLine(
@@ -2205,7 +2596,7 @@ export class Actors {
           x,
           y,
           0.36 + side,
-          0.048 + this.dash * 0.036,
+          0.012 + this.dash * 0.014,
           this.color,
         )
       }
@@ -2226,7 +2617,8 @@ export class Actors {
       feed,
       aimTurn: Math.atan2(Math.sin(heading - this.yaw), Math.cos(heading - this.yaw)),
       shoulder: age < 0.42 ? age * 26 * Math.exp(-age * 11) : 0,
-      dash: this.dash,
+      dash: this.dash * (1 - tuck),
+      tuck,
       rising: this.rising,
       bladeStep: this.bladeStep,
       chamber: sword && this.bladeStep && sim.nextBladeStep && beat < 1 ? sim.nextBladeStep : 0,
@@ -2366,10 +2758,10 @@ export class Actors {
     switch (event.strike) {
       case 'arc':
         for (let i = 0; i < 3; i++)
-          this.poolFx('slash', event.x, event.y, height * (0.4 + i * 0.07), 0, 0, i % 2 ? 0.5 : -0.5, 0.17, reach * (0.94 - i * 0.05), RED, false, angle + (i - 1) * 0.1)
+          this.flare.arc('blade', event.x, event.y, height * (0.4 + i * 0.07), angle, reach * (0.98 - i * 0.08), 0.32, i % 2 ? 2.4 : -2.4, 0.2 + i * 0.1, 0.2, RED, 0.5)
         break
       case 'line':
-        this.poolFx('slash', event.x + event.dx * reach * 0.4, event.y + event.dy * reach * 0.4, height * 0.42, 0, 0, 0, 0.15, reach * 0.6, ICHOR, false, angle)
+        this.flare.muzzle('harpoon', event.x, event.y, height * 0.42, event.dx, event.dy, reach * 0.42, reach * 1.05, 0.16, ICHOR, 0.4)
         break
       case 'volley':
         this.poolFx('flare', event.x + event.dx * 0.6, event.y + event.dy * 0.6, height * 0.6, 0, 0, 0.2, 0.24, 1.3, STORM)
@@ -2426,6 +2818,8 @@ export class Actors {
     this.creatures.gore = this.effects.blood
     this.creatures.begin(dt, sim.player.x, sim.player.y)
     this.omens.begin(dt)
+    this.spoils.begin(sim.elapsed)
+    if (sim.traps.length) this.spoils.field(sim, this.omens)
     this.hunter.begin(dt, sim.enemyCount, this.effects.blood, this.hunterTrace)
     const sample = dt > 0 && this.trailTick !== sim.tick
     if (sample) this.trailTick = sim.tick
@@ -2443,6 +2837,16 @@ export class Actors {
           : (ram || aerial) && (charging || enemy.followThrough || enemy.telegraph > 0) && (enemy.chargeX || enemy.chargeY)
           ? Math.atan2(enemy.chargeX ?? 0, enemy.chargeY ?? 0)
           : Math.atan2(sim.player.x - enemy.x, sim.player.y - enemy.y)
+      if (this.smears[enemy.id]?.time) this.slides(enemy, dt)
+      if (enemy.gilded) {
+        this.spoils.scarab(enemy, sim.elapsed)
+        this.draw(this.shadows, enemy.x, enemy.y, 0.016, 0.52, 1, 0.6, heading)
+        // Gold dust falls from it wherever it goes.
+        if (sample && sim.tick % 3 === 0)
+          this.poolFx('spark', enemy.x + (Math.random() - 0.5) * 0.6, enemy.y + (Math.random() - 0.5) * 0.6, enemy.z + 0.3, 0, 0, -0.5, 0.55, 0.035 + Math.random() * 0.04, GOLD)
+        continue
+      }
+      if (enemy.wound) this.drip(enemy, sim)
       if (enemy.breed && this.beast(enemy, heading, dt, !!cull, sim)) continue
       if (cull && !charging && !enemy.telegraph && !enemy.hunter && size < 2) {
         this.bounds.center.set(enemy.x, enemy.z + 1, enemy.y)
@@ -2640,8 +3044,22 @@ export class Actors {
         }
       }
       this.travel.track(projectile, color, x, y, z)
-      this.draw(this.shots, x, y, z, r, r * 0.82, profile.core, angle, weapon === 'shotgun' ? color : WHITE)
-      this.draw(this.flares, x, y, z, r * 2.4, r * 2.4, profile.core * 2.1, angle, color)
+      const age = Math.max(0, sim.tick - projectile.bornTick) / 60
+      if (weapon === 'shotgun') {
+        // Hot lead: it leaves the barrel bright and is dull red by the end of its short life.
+        const heat = Math.exp(-age * 7)
+        this.color.copy(EMBERS).lerp(CORES.shotgun, heat)
+        const lump = r * (0.95 + 0.35 * ((projectile.id * 7) % 5) * 0.25)
+        this.draw(this.shots, x, y, z, lump, lump, lump * 1.25, angle, this.color)
+        if (heat > 0.12) {
+          const lit = 1.1 + 1.7 * heat
+          this.draw(this.flares, x, y, z, r * lit, r * lit, profile.core * lit, angle, color)
+        }
+      } else {
+        const slim = weapon === 'smg' ? 0.66 : weapon === 'rifle' ? 0.74 : weapon === 'pistol' ? 1.12 : 1
+        this.draw(this.shots, x, y, z, r * slim, r * 0.82 * slim, profile.core, angle, CORES[weapon as Gun])
+        this.draw(this.flares, x, y, z, r * 2.4 * slim, r * 2.4 * slim, profile.core * 2.1, angle, color)
+      }
       if (projectile.hitsRemaining > 1 && (weapon === 'rifle' || weapon === 'machineGun' || weapon === 'pistol')) {
         const wave = 0.055 + 0.025 * Math.sin(sim.tick * 0.67 + projectile.id)
         this.drawLine(x - dy * wave, y + dx * wave, z, tx, ty, tz, 0.014, WHITE)
@@ -2705,9 +3123,35 @@ export class Actors {
           this.poolFx('spark', tx, ty, tz, -dx * 3 - dy * drift, -dy * 3 + dx * drift, drift, 0.2, 0.073, color)
         }
       } else if (weapon === 'machineGun' && tail === profile.tail && tz === z) {
-        this.drawLine(tx - 0.15 * dx, ty - 0.15 * dy, z, tx - 0.48 * dx, ty - 0.48 * dy, z, 0.034, GOLD)
+        // Every third round is a tracer: a long broken line of fire between the plain ones.
+        if (projectile.id % 3 === 0)
+          for (let i = 0; i < 3; i++) {
+            const near = 0.12 + i * 0.36
+            this.drawLine(tx - near * dx, ty - near * dy, z, tx - (near + 0.22) * dx, ty - (near + 0.22) * dy, z, 0.046 - i * 0.011, i ? SUN : GOLD)
+          }
+        else this.drawLine(tx - 0.15 * dx, ty - 0.15 * dy, z, tx - 0.4 * dx, ty - 0.4 * dy, z, 0.028, GOLD)
       } else if (weapon === 'rifle') {
-        this.drawLine(x, y, z, x + 0.4 * dx, y + 0.4 * dy, z, 0.018, WHITE)
+        // Faster than sound: a needle of light, the cone it drags and the rings it leaves behind.
+        this.drawLine(x, y, z, x + 0.46 * dx, y + 0.46 * dy, z, 0.018, CORES.rifle)
+        if (tz === z)
+          for (let side = -1; side <= 1; side += 2) {
+            this.drawLine(x + dx * 0.2, y + dy * 0.2, z, x - dx * 0.34 - dy * 0.17 * side, y - dy * 0.34 + dx * 0.17 * side, z, 0.013, VAPOR)
+            this.drawLine(x - dx * 0.4, y - dy * 0.4, z, x - dx * 0.78 - dy * 0.11 * side, y - dy * 0.78 + dx * 0.11 * side, z, 0.009, VAPOR)
+          }
+        if (sample && age > 0.02 && age < 0.3) this.poolFx('ring', tx, ty, tz, 0, 0, 0, 0.16, 0.26, VAPOR)
+      } else if (weapon === 'smg' && tail === profile.tail) {
+        // A stitched line: two quick dashes behind every needle.
+        for (let i = 0; i < 2; i++) {
+          const near = 0.09 + i * 0.17
+          this.drawLine(tx - near * dx, ty - near * dy, tz, tx - (near + 0.08) * dx, ty - (near + 0.08) * dy, tz, 0.017, color)
+        }
+      } else if (weapon === 'pistol' && tail === profile.tail) {
+        // A heavy round with a turning groove of light around it.
+        const a = sim.elapsed * 34 + projectile.id
+        for (let side = -1; side <= 1; side += 2) {
+          const swing = Math.cos(a) * 0.055 * side
+          this.drawLine(x - dy * swing, y + dx * swing, z + Math.sin(a) * 0.05 * side, tx, ty, tz, 0.012, MUZZLES.pistol.hue)
+        }
       }
       if (sample && element !== 'physical' && (sim.tick + projectile.id) % 3 === 0) {
         this.poolFx('spark', tx, ty, tz, -dx, -dy, 0.8, 0.23, 0.09, color)
@@ -2725,8 +3169,10 @@ export class Actors {
       }
     }
 
+    const view = this.window && this.window.right > this.window.left ? this.window : undefined
     for (const item of sim.pickups) {
       if (!item.active) continue
+      if (view && (item.x < view.left || item.x > view.right || item.y < view.near || item.y > view.far)) continue
       if (item.kind === 'xp') {
         this.runes.draw(item, sim.elapsed, dt)
         // Rare and better runes shed a little light dust while they fly.
@@ -2743,6 +3189,10 @@ export class Actors {
             0.035 + 0.01 * item.rarity,
             RUNE_COLORS[item.rarity]!,
           )
+        continue
+      }
+      if (this.spoils.drop(item, sim.elapsed)) {
+        this.runes.shadow(item.x, item.y, item.z, 0.24)
         continue
       }
       const tint = item.kind === 'health' ? RED : GOLD
@@ -2826,6 +3276,14 @@ export class Actors {
     this.stepPieces(dt)
     this.stepMarks(sim, dt)
     this.stepFx(dt)
+    // Blood turned off in the settings takes what already lies there with it.
+    if (this.effects.blood <= 0 && this.gore.count) this.gore.clear()
+    this.steel.update(sim, dt)
+    this.spoils.finish()
+    this.dripTick = sim.tick
+    this.gore.step(dt, this.daylight)
+    this.flare.step(dt)
+    this.bloodied = Math.max(0, this.bloodied - dt * 0.55)
     for (const mesh of this.batches) {
       if (mesh.count === 0) continue
       mesh.instanceMatrix.clearUpdateRanges()
@@ -2941,68 +3399,44 @@ export class Actors {
             )
           }
         }
-        if (body.blood && this.effects.blood > 0) {
-          this.poolFx(
-            'stain',
-            body.x,
-            body.y,
-            0.034,
-            0,
-            0,
-            0,
-            9,
-            0.48 * size * this.effects.blood,
-            FLESH,
-            true,
-            body.heading,
-          )
+        if (this.effects.blood > 0 && !frozen) {
+          const tone = body.blood ? SHEETS.blood : this.sap(ENEMY_KINDS[body.kind], undefined)!
+          const wide = 1.15 * size * Math.sqrt(this.effects.blood)
+          this.gore.lay('splat', body.x, body.y, Math.sin(body.heading), Math.cos(body.heading), wide, wide * 1.2, 9, tone)
         }
       }
       this.draw(this.shadows, body.x, body.y, 0.015, size * 0.49, 1, size * 0.69, body.heading)
-      if (
-        age < landed ||
-        !body.blood ||
-        this.effects.blood <= 0 ||
-        body.scars >= 13 ||
-        Math.hypot(body.x - body.scarX, body.y - body.scarY) < 0.21
-      )
+      if (age < landed || this.effects.blood <= 0 || body.pose === 'freeze' || body.scars >= 7) continue
+      const alongX = body.x - body.scarX,
+        alongY = body.y - body.scarY
+      const span = Math.hypot(alongX, alongY)
+      const stopping = Math.hypot(body.vx, body.vy) < 0.25
+      if (span < (stopping ? 0.12 : 0.52)) {
+        if (stopping && body.scars < 7) {
+          // It has come to rest: the blood catches up and gathers under it.
+          body.scars = 7
+          const tone = body.blood ? SHEETS.blood : this.sap(ENEMY_KINDS[body.kind], undefined)!
+          const wide = 1.5 * size * Math.sqrt(this.effects.blood)
+          this.gore.lay('pool', body.x, body.y, Math.sin(body.heading), Math.cos(body.heading), wide, wide * 1.15, 12, tone, 0.1)
+        }
         continue
-      const span = Math.hypot(body.x - body.scarX, body.y - body.scarY)
-      const steps = Math.min(13 - body.scars, Math.ceil(span / 0.24))
-      for (let k = 1; k < steps; k++) {
-        const f = k / steps
-        this.poolFx(
-          'stain',
-          body.scarX + (body.x - body.scarX) * f,
-          body.scarY + (body.y - body.scarY) * f,
-          0.032,
-          0,
-          0,
-          0,
-          8.5,
-          (0.35 - body.scars * 0.016) * this.effects.blood,
-          FLESH,
-          true,
-          body.heading,
-        )
       }
+      // One long streak per stretch, narrower as the body runs dry.
+      const tone = body.blood ? SHEETS.blood : this.sap(ENEMY_KINDS[body.kind], undefined)!
+      this.gore.lay(
+        'skid',
+        body.scarX + alongX / 2,
+        body.scarY + alongY / 2,
+        alongX,
+        alongY,
+        (0.72 - body.scars * 0.055) * size * Math.sqrt(this.effects.blood),
+        span * 1.3,
+        10,
+        tone,
+      )
       body.scarX = body.x
       body.scarY = body.y
-      body.scars += steps
-      this.poolFx(
-        'stain',
-        body.x,
-        body.y,
-        0.032,
-        0,
-        0,
-        0,
-        8.5,
-        (0.38 - body.scars * 0.016) * this.effects.blood,
-        FLESH,
-        true,
-        body.heading,
-      )
+      body.scars++
     }
   }
 
@@ -3038,8 +3472,10 @@ export class Actors {
             piece.spinX *= 0.45
             piece.spinY *= 0.45
             piece.spinZ *= 0.45
-            if (piece.flesh)
-              this.poolFx('stain', piece.x, piece.y, 0.033, 0, 0, 0, 8, 0.32 * piece.size * this.effects.blood, FLESH, true, piece.ry)
+            if (piece.flesh) {
+              const wide = 0.78 * piece.size * Math.sqrt(this.effects.blood)
+              this.gore.lay('splat', piece.x, piece.y, piece.vx, piece.vy, wide, wide * 1.3, 8, SHEETS.blood)
+            }
             else this.poolFx('smoke', piece.x, piece.y, 0.12, 0, 0, 0.5, 0.35, 0.3 * piece.size, STONE)
           } else {
             piece.landed = true
@@ -3216,8 +3652,7 @@ export class Actors {
           const radius = scale * (0.53 + lifetime * lifetime)
           this.color
             .copy(effect.color)
-            .lerp(WHITE, lifetime)
-            .multiplyScalar(lifetime * 3)
+            .multiplyScalar(lifetime * 2.1)
           for (let i = 0; i < 4; i++) {
             const dx = i & 1 ? 1 : -1,
               dy = i & 2 ? 1 : -1
@@ -3240,22 +3675,26 @@ export class Actors {
           const cut = effect.dz > 0
           const radius = scale * (1 - lifetime * 0.53)
           const light = scale * lifetime
-          this.color.copy(effect.color).multiplyScalar(3.2 * lifetime)
-          this.draw(this.flares, x, y, z, light * 0.86, light * 0.95, light, rotation, this.color)
-          // A bright edge across the stroke followed by short rays that separate and fade.
-          this.draw(
-            this.sparks,
-            x,
-            y,
-            z,
-            light * 0.11,
-            light * 0.14,
-            light * (cut ? 1.53 : 0.78),
-            rotation + (cut ? 1.27 : 0),
-            WHITE,
-            0.26,
-          )
-          const rays = cut ? 4 : 5
+          // A plain wound is told by its blood; only two thin sparks of metal remain.
+          const { soft } = effect
+          this.color.copy(effect.color).multiplyScalar((soft ? 1.5 : 3.2) * lifetime)
+          if (!soft) {
+            this.draw(this.flares, x, y, z, light * 0.86, light * 0.95, light, rotation, this.color)
+            // An edge across the stroke, in the colour of the charge, then short rays that separate and fade.
+            this.draw(
+              this.sparks,
+              x,
+              y,
+              z,
+              light * 0.11,
+              light * 0.14,
+              light * (cut ? 1.53 : 0.78),
+              rotation + (cut ? 1.27 : 0),
+              this.color,
+              0.26,
+            )
+          }
+          const rays = soft ? 2 : cut ? 4 : 5
           for (let i = 0; i < rays; i++) {
             const a = rotation + (i * TAU) / rays + 0.31
             const dx = Math.sin(a) * radius,
@@ -3374,7 +3813,7 @@ export class Actors {
           const smear = 1 + Math.min(1.8, Math.hypot(effect.dx, effect.dy) * 0.115)
           const spread = 1 - 0.46 * Math.exp(-19 * age)
           const size = effect.scale * spread * Math.min(1, lifetime * 3)
-          this.color.copy(effect.color).multiplyScalar(0.18 + lifetime * 0.39)
+          this.color.copy(effect.color).multiplyScalar((0.16 + lifetime * 0.36) * (effect.blood ? this.daylight : 1))
           this.draw(
             this.stains,
             effect.x + effect.dx * (0.019 - glide),
@@ -3419,12 +3858,11 @@ export class Actors {
           } else this.drawCase(this.caseMeshes[effect.kind], effect, spec.length * grow, spec.width * grow, tumble, roll, effect.color)
           break
         }
-        case 'muzzle':
         case 'flare': {
           const size = effect.scale * Math.min(1, lifetime * 1.8)
           this.color.copy(effect.color).multiplyScalar(lifetime * 1.65)
           this.draw(
-            effect.type === 'muzzle' ? this.jets : this.flares,
+            this.flares,
             effect.x,
             effect.y,
             effect.z,

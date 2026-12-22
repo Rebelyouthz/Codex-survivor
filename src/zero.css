@@ -413,7 +413,44 @@ dialog.refine {
   margin: 10px 0;
 }
 .inscription-pair {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.inscription-pair .barred {
+  opacity: 0.5;
+}
+.inscription-family {
+  margin: 14px 0 6px;
+  padding: 0 2px;
+}
+.inscription-family strong {
+  font: 700 18px/1.1 var(--display);
+  color: #ffe2a6;
+}
+/* What two and three of a family give, lit as they are reached. */
+.inscription-steps {
+  display: grid;
+  gap: 3px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.inscription-steps li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  color: #9fb3ac;
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+.inscription-steps b {
+  font: 700 12px/1.3 var(--mono);
+}
+.inscription-steps .lit {
+  color: #fff0c9;
+}
+.inscription-steps .lit b {
+  color: #ffcb68;
 }
 .delivery-track > div,
 .inscription-pair > div {

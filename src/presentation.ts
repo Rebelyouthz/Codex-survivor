@@ -1,6 +1,7 @@
 import { manualGrowth, passiveWeight, powerWeight, type PathId } from './refinement.ts'
 import { WEAPON_SPECS, type WeaponId, type CardChoice } from './combat.ts'
 import { lootIcon } from './rewards.ts'
+import { bladeCount } from './steel.ts'
 import { CIRCUITS, type Tuning } from './talents.ts'
 const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches
 const number = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 })
@@ -34,6 +35,19 @@ export function cardMetric(c: CardChoice, tuning: Tuning, run?: Pick<import('./c
       ' moons · ' +
       number(1.35 + 0.12 * n + 0.55 * branch('echo') + (a ? 0.35 : 0)) +
       ' m radius',
+    blades:
+      bladeCount(c.nextLevel, branch('signature')) +
+      ' blades · ' +
+      number(1.95 + 0.13 * n + 0.6 * branch('technique') + (a ? 0.5 : 0)) +
+      ' m radius',
+    scythe:
+      number(3.05 + 0.2 * n + 0.55 * branch('signature') + (a ? 0.6 : 0)) +
+      ' m reach · ' +
+      number(27 + 7.5 * n) +
+      ' base damage',
+    dodge: number(4.5 * p) + '% chance to dodge',
+    span: '+' + number(7 * p) + '% area',
+    linger: number(10 * p) + '% bleed · +' + number(12 * p) + '% damage over time',
     pyre:
       3 +
       branch('signature') +
@@ -87,7 +101,7 @@ export function cardMetric(c: CardChoice, tuning: Tuning, run?: Pick<import('./c
       (n === 1 ? ' enemy' : ' enemies') +
       ' per bullet' +
       (n > 3 ? ' · +' + (n - 3) * 2.5 + '% damage' : ''),
-    split: 'Up to 2 side shots · 1 heavy / 3 shotgun · +' + number(4 * p) + '% side damage',
+    split: '+1 projectile per gun · +1 blade · +' + number(4 * p) + '% side damage',
     stride: '+' + number(9 * p) + ' % speed rating',
     vital: n > 4 ? '+9 max HP · heal 14' : '+18 max HP · heal 24',
     vamp: '+' + number(3 * p) + ' HP every sixth defeat',

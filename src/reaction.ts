@@ -15,7 +15,7 @@ const manual = {
   shotgun: response(1.55, 0.4, 10.1, 2.45, 0.63, 3.2),
   machineGun: response(1.23, 0.29, 6.4, 1.79, 0.91, 4.8),
   rocket: response(1.72, 0.44, 11.6, 5.38, 4.35, 4.5),
-  katana: response(1.1, 0.32, 3.55, 1.14, 1.24, 5.8),
+  katana: response(1.42, 0.36, 5.2, 1.3, 1.36, 4.9),
   storm: response(1.17, 0.34, 2.24, 0.32, 0.47, 5),
   sun: response(1.12, 0.29, 4.1, 1.7, 2.94, 5.5),
   prism: response(1.33, 0.34, 7.9, 1.34, 0.17, 4),
@@ -26,6 +26,8 @@ const powers = {
   quake: manual.rocket,
   pyre: manual.sun,
   orbit: manual.frost,
+  blades: response(0.9, 0.24, 3.4, 0.7, 1.7, 5.4),
+  scythe: response(1.5, 0.42, 6.6, 1.5, 2.1, 4.2),
   meteor: response(1.65, 0.46, 8.3, 3.65, 2.8, 4),
   waterfall: response(1.09, 0.37, 7.7, 0.3, 0.57, 2.25),
   rift: response(1.06, 0.39, -5.3, 2.2, 3.9, 4.8),
@@ -36,7 +38,7 @@ const powers = {
 }
 const pulse = response(1.38, 0.38, 9.1, 3.1, 0.83, 4)
 export function reaction(e: CombatEvent) {
-  if (e.source === 'timber') return pulse
+  if (e.source === 'timber' || e.source === 'bloom') return pulse
   if (e.powerId) return powers[e.powerId]
   if (e.source === 'level' || e.source === 'counter') return pulse
   if (e.source === 'pet') return manual.storm
@@ -73,6 +75,18 @@ export function impactBeat(events: readonly CombatEvent[]) {
     }
   }
   return best
+}
+/**
+ * Hit-stop for steel, in seconds. Attacker and target hold the contact frame
+ * together: two to three frames for a quick cut, up to six for a blow that
+ * launches or drops several foes at once. The pause grows with the weight of the
+ * stroke, never with how often she swings.
+ */
+export function bladeStop(e: CombatEvent, events: readonly CombatEvent[]) {
+  const base = e.source === 'launch' ? 0.07 : e.source === 'air' ? 0.078 : e.type === 'kill' ? 0.06 : 0.044
+  let fallen = 0
+  for (const other of events) if (other.type === 'kill' && bladeContact(other)) fallen++
+  return Math.min(0.1, base + 0.008 * Math.max(0, Math.min(4, fallen) - 1))
 }
 export type Fall =
   | 'kneel'
@@ -138,6 +152,11 @@ export function fallStyle(e: CombatEvent, _organic: boolean, seed: number): Fall
   if (e.source === 'level' || e.source === 'counter') return pick('slam', 'flip', 'slam')
   if (e.source === 'shatter' || e.source === 'timber') return 'crush'
   if (e.powerId === 'quake') return pick('flip', 'crush', 'flip', 'slam')
+  if (e.source === 'bleed') return pick('kneel', 'fall', 'kneel', 'stumble')
+  if (e.source === 'teeth') return pick('kneel', 'wither', 'crush')
+  if (e.source === 'bloom') return e.element === 'ice' ? pick('freeze', 'flip') : pick('flip', 'burn', 'flail', 'flip')
+  if (e.powerId === 'scythe') return pick('split', 'sweep', 'split', 'behead')
+  if (e.powerId === 'blades') return pick('cleave', 'corkscrew', 'sever', 'spin')
   if (e.powerId === 'orbit') return pick('freeze', 'corkscrew', 'freeze', 'spin')
   if (!e.powerId && e.weapon === 'harpoon' && e.element === 'physical')
     return e.zone === 'leg' ? pick('flip', 'sweep') : pick('slam', 'topple', 'corkscrew', 'slam', 'flip')
@@ -199,7 +218,7 @@ export class CameraRecoil {
   // One impulse on confirmed blade contact, independent of how many targets the arc overlaps.
   blade(event: CombatEvent) {
     const strength =
-      event.source === 'launch' ? 0.128 : event.source === 'air' ? 0.155 : event.type === 'kill' ? 0.105 : 0.061
+      event.source === 'launch' ? 0.15 : event.source === 'air' ? 0.17 : event.type === 'kill' ? 0.13 : 0.085
     const side = event.eccentricity || (event.zone === 'arm' ? -0.48 : 0.32)
     this.impulse(event.dx - side * event.dy, event.dy + side * event.dx, strength)
   }

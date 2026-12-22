@@ -38,6 +38,9 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard') {
     haste: attrs.haste,
     grit: attrs.grit,
     luck: attrs.luck,
+    evasion: attrs.evasion,
+    area: attrs.area,
+    affliction: attrs.affliction,
     starter: ranged ? firearm : undefined,
     unlockedManuals: profile.blueprints.map((id) => weapons[id]).filter(Boolean),
     // Every weapon, even one drawn as a card mid-run, starts as bare gear; equipped gear carries its upgrades.
@@ -64,6 +67,7 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard') {
       attrs.strength * ATTRIBUTE_GAINS.strength +
       attrs.precision * ATTRIBUTE_GAINS.precision +
       RARITIES.indexOf(profile.hero.rarity) * 0.05,
+    attuned: camps.power,
     pet: profile.pets.some((pet) => pet.assignment === 'expedition'),
     ammo,
     dashMultiplier: 1 + Number(!!melee?.mods.sheath) * 0.16 + Number(profile.hero.skills.includes('dash')) * 0.22,
@@ -124,6 +128,8 @@ export function heroSheet(progression: Progression, gunName: string): ReadingGro
           tenth,
         ),
         row('tempo', 'Attack rate', (s) => s.rate, percent),
+        row('span', 'Area of effect', (s) => s.area, percent),
+        row('linger', 'Damage over time', (s) => s.affliction, percent),
         row(
           'surge',
           'Special charge per kill',
@@ -144,6 +150,7 @@ export function heroSheet(progression: Progression, gunName: string): ReadingGro
           (v) => whole(v) + ' /s',
         ),
         row('grit', 'Damage taken', (s) => s.taken, percent, true),
+        row('dodge', 'Chance to dodge', (s) => s.dodge, percent),
       ],
     },
     {
@@ -164,8 +171,9 @@ export function heroSheet(progression: Progression, gunName: string): ReadingGro
         row('reach', 'Pickup reach', (s) => s.reach, meters),
         row('haste', 'Power cooldown', (s) => s.cooldown, percent, true),
         row('luck', 'Better runes', (s) => s.luck, percent),
-        row('wide-draw', 'Weapon and special slots', (s) => s.manualSlots, whole),
+        row('wide-draw', 'Manual weapon slots', (s) => s.manualSlots, whole),
         row('field', 'Automatic power slots', (s) => s.automaticSlots, whole),
+        row('apex', 'Passive slots', (s) => s.passiveSlots, whole),
         row('second-look', 'Redraws per run', (s) => s.rerolls, whole),
       ],
     },

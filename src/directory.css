@@ -1,0 +1,216 @@
+/* The camp on one page: houses in building order, two abreast where there is room. */
+#journey-help {
+  overflow: visible;
+}
+#camp-errands {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border: 2px solid #10201e;
+  border-radius: 11px;
+  background: #ffcb68;
+  color: #2b1804;
+  font: 800 12px/1 var(--mono);
+}
+#camp-errands[hidden] {
+  display: none;
+}
+#modal-content.desk[data-view='directory'] {
+  width: min(100%, 860px);
+}
+.next-step {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 12px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid #ffd98e8c;
+  border-left: 4px solid #ffcb68;
+  background: linear-gradient(100deg, #33290f, #10211f 70%);
+}
+.next-step > div {
+  flex: 1;
+  min-width: 0;
+}
+.next-step small {
+  display: block;
+  font: 700 11px var(--mono);
+  letter-spacing: 0.14em;
+  color: #ffcb68;
+}
+.next-step strong {
+  font: 700 21px/1.12 var(--display);
+  color: #fff3d8;
+  text-wrap: balance;
+}
+.next-step button {
+  flex: none;
+  min-height: 46px;
+}
+.houses {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#modal-content.desk .house {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  margin: 0;
+  padding: 6px 12px 6px 8px;
+  border: 1px solid #c7965566;
+  background: linear-gradient(100deg, #15302fe0, #0a181ce0);
+  color: #fff3d8;
+  text-align: left;
+}
+@media (min-width: 681px) {
+  .houses li:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+.house-seal svg {
+  display: block;
+  width: 46px;
+  height: 46px;
+}
+.house-copy strong {
+  display: block;
+  font: 700 19px/1.1 var(--display);
+}
+#modal-content.desk .house-copy small {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.25;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #bccdc6;
+}
+.house em {
+  padding: 4px 8px;
+  border-radius: 10px;
+  background: #ffcb68;
+  color: #2b1804;
+  font: 700 12px/1.15 var(--body, inherit);
+  text-align: center;
+  max-width: 104px;
+}
+#modal-content.desk .house[data-state='next'] {
+  border: 1px dashed #ffcb68;
+  background: linear-gradient(100deg, #2f2610e0, #0f1c1ce0);
+}
+.house[data-state='next'] small {
+  color: #ffd98e;
+}
+#modal-content.desk .house[data-state='locked'] {
+  border-color: #ffffff1f;
+  background: #0a1518b0;
+  opacity: 1;
+}
+.house[data-state='locked'] :is(.house-seal, strong) {
+  filter: grayscale(0.9);
+  opacity: 0.55;
+}
+@media (hover: hover) {
+  #modal-content.desk .house:enabled:hover {
+    border-color: #ffd98e;
+    background: linear-gradient(100deg, #1f4341, #0f2428);
+  }
+}
+@media (orientation: portrait) and (max-width: 640px) {
+  .houses {
+    gap: 6px;
+  }
+  #modal-content.desk .house {
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    gap: 10px;
+    min-height: 48px;
+    padding: 3px 8px 3px 6px;
+  }
+  .house-seal svg {
+    width: 36px;
+    height: 36px;
+  }
+  .house-copy strong {
+    font-size: 17px;
+  }
+  #modal-content.desk .house-copy small {
+    font-size: 12px;
+  }
+  /* What waits there says more than what the house is for. */
+  #modal-content.desk .house:has(em) small {
+    display: none;
+  }
+  .house em {
+    max-width: none;
+    font-size: 12px;
+  }
+  .next-step strong {
+    font-size: 18px;
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  /* Three by three beside a low ceiling, with the ways out beside the heading. */
+  #modal-content.desk[data-view='directory'] .modal-actions {
+    position: absolute;
+    top: 14px;
+    right: 24px;
+    margin: 0;
+  }
+  .next-step {
+    margin-bottom: 8px;
+    padding: 4px 10px 4px 14px;
+  }
+  .houses {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .houses li:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+  #modal-content.desk .house {
+    grid-template-columns: 34px minmax(0, 1fr);
+    gap: 1px 9px;
+    min-height: 50px;
+    padding: 3px 8px 3px 6px;
+  }
+  .house-seal {
+    grid-row: 1 / span 2;
+  }
+  .house-seal svg {
+    width: 34px;
+    height: 34px;
+  }
+  .house-copy {
+    grid-row: 1 / span 2;
+  }
+  .house-copy strong {
+    font-size: 16px;
+  }
+  #modal-content.desk .house-copy small {
+    font-size: 11px;
+  }
+  .house:has(em) .house-copy {
+    grid-row: 1;
+  }
+  #modal-content.desk .house:has(em) small {
+    display: none;
+  }
+  .house em {
+    grid-column: 2;
+    justify-self: start;
+    max-width: none;
+    padding: 2px 8px;
+    font-size: 11px;
+  }
+}
