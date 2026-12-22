@@ -4,13 +4,21 @@ You promised to be gone for nine minutes. Follow Sera's signal beneath Stoneheng
 
 ## Controls
 
+On touchscreens, speed alone never triggers a swipe. Cross the square about 1.5 cm beyond the rim, then return inside the stick to rearm. The margin adapts near screen edges.
+
+**ROG Ally X and controllers** — Use Gamepad mode. Move with LS, aim and attack with RS. LB/L1 dashes, RB/R1 spends a special, RT/R2 guards or parries and LT/L2 fires. Hold A to interact, X to reload, Y to swap. Dash and guard still need to be unlocked. Menu pauses. In camp press down to deploy, up for stats, left for memories or right for guidance.
+
+Navigate with the D-pad or LS, select with A, go back with B, cycle with LB/RB and scroll with RS. In Memory Weave, X previews and Y learns a skill. Touch or keyboard input switches back automatically.
+
+At night in the Hideout, the music changes to *Still Water*.
+
 | Action | Touch | Keyboard and mouse |
 | --- | --- | --- |
 | Move | Left stick | WASD or arrow keys |
 | Aim and attack | Push the right stick outward | Aim with the mouse and hold the left button |
-| Dash | Flick well past the left stick's rim in the direction you want to go | Space |
+| Dash | Drag beyond the left stick’s outer square | Space |
 | Block and parry | Hold the shield badge (right side). Learn Raise Guard in the Defence branch first | Hold Q |
-| Special | The core badge beside the right stick (it turns into a burst when charged) or a longer right-stick flick when swipe is enabled | F |
+| Special | The core badge beside the right stick (it turns into a burst when charged) or a drag beyond the right stick’s outer square when swipe is enabled | F |
 | Use | Hold the large hand badge above the right stick near a resource, the katana or a building | Hold E |
 | Switch weapon | The arrows badge above the left stick | 1 |
 | Reload | Tap the ammo panel | R |

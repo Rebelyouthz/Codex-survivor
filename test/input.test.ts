@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { GameInput, stickVector, isSwipe } from '../src/input.ts'
+import { GameInput, stickVector, swipeProgress } from '../src/input.ts'
 
 test('stick deadzone removes drift and caps diagonal magnitude', () => {
   assert.deepEqual(stickVector(0.1, 0.1, 0.2), { x: 0, y: 0 })
@@ -9,11 +9,13 @@ test('stick deadzone removes drift and caps diagonal magnitude', () => {
   assert.ok(Math.abs(stickVector(0.6, 0, 0.2).x - 0.5) < 0.000001)
 })
 
-test('a fast excursion from the neutral zone is a swipe', () => {
-  assert.equal(isSwipe(0.1, 0.92, 75), true)
-  assert.equal(isSwipe(0.1, 0.65, 75), false)
-  assert.equal(isSwipe(0.5, 0.95, 75), false)
-  assert.equal(isSwipe(0.1, 0.92, 250), false)
+test('the square gate ignores fast diagonal travel inside the corners and stays reachable at screen edges', () => {
+  const gate = (x: number, y: number) => swipeProgress({ x: 300, y: 200 }, 50, 300 + x, 200 + y, 800, 400)
+  assert.ok(gate(100, 100) < 1)
+  assert.ok(gate(107, 0) >= 1)
+  assert.ok(gate(0, -107) >= 1)
+  assert.ok(swipeProgress({ x: 67, y: 133 }, 50, 5, 133, 393, 800) >= 1)
+  assert.ok(swipeProgress({ x: 67, y: 133 }, 50, 18, 133, 393, 800) < 1)
 })
 
 class FakeElement extends EventTarget {
@@ -134,8 +136,14 @@ test('dual touch pointers stay independent and a fast swipe is consumed exactly 
   assert.equal(regular.attack, true)
   assert.equal(regular.dash, false)
   assert.equal(regular.special, false)
-  touch(move, 'pointermove', 1, 82, 0)
-  touch(aim, 'pointermove', 2, 0, -87)
+  touch(move, 'pointermove', 1, 70, 0)
+  assert.equal(input.sample().dash, false)
+  touch(move, 'pointermove', 1, 96, 96)
+  touch(aim, 'pointermove', 2, 96, 96)
+  const corner = input.sample()
+  assert.ok(!corner.dash && !corner.special)
+  touch(move, 'pointermove', 1, 122, 0)
+  touch(aim, 'pointermove', 2, 0, -121)
   const frame = input.sample()
   assert.equal(frame.moveX, 1)
   assert.equal(frame.aimY, -1)
@@ -163,8 +171,8 @@ test('a completed special swipe preserves its direction independently of regular
   input.sample()
   const [, , aim] = shell.children[1].children
   fire(aim, 'pointerdown', { pointerType: 'touch', pointerId: 7, clientX: 0, clientY: 0 })
-  fire(windowEvents, 'pointermove', { pointerType: 'touch', pointerId: 7, clientX: 0, clientY: -85 })
-  fire(windowEvents, 'pointerup', { pointerType: 'touch', pointerId: 7, clientX: 0, clientY: -85 })
+  fire(windowEvents, 'pointermove', { pointerType: 'touch', pointerId: 7, clientX: 0, clientY: -121 })
+  fire(windowEvents, 'pointerup', { pointerType: 'touch', pointerId: 7, clientX: 0, clientY: -121 })
   const frame = input.sample()
   assert.equal(frame.special, true)
   assert.equal(frame.specialX, 0)
@@ -190,7 +198,22 @@ test('a held gamepad stick after returning from a modal does not cause a dash', 
   pad.axes[0] = 0
   input.sample()
   pad.axes[0] = 1
-  assert.equal(input.sample().dash, true)
+  assert.equal(input.sample().dash, false)
+  pad.axes[2] = 1
+  assert.equal(input.sample().special, false)
+  pad.buttons[4].pressed = true
+  const dash = input.sample()
+  assert.equal(dash.dash, true)
+  assert.equal(dash.block, false)
+  pad.buttons[5].pressed = true
+  assert.equal(input.sample().special, true)
+  assert.equal(input.sample().special, false)
+  pad.axes[2] = 0
+  pad.buttons[7].pressed = true
+  assert.equal(input.sample().block, true)
+  assert.equal(input.sample().attack, false)
+  pad.buttons[0].pressed = true
+  assert.equal(input.sample().interact, true)
   assert.equal(input.sample().dash, false)
   input.dispose()
   pads = []
@@ -306,7 +329,7 @@ test('cancelled touch gestures and button taps do not leave buffered actions', (
   fire(swap, 'pointerdown', { pointerType: 'touch', pointerId: 3 })
   fire(interact, 'pointerdown', { pointerType: 'touch', pointerId: 4 })
   fire(windowEvents, 'pointermove', { pointerType: 'touch', pointerId: 1, clientX: 82, clientY: 0 })
-  fire(windowEvents, 'pointermove', { pointerType: 'touch', pointerId: 2, clientX: 0, clientY: -85 })
+  fire(windowEvents, 'pointermove', { pointerType: 'touch', pointerId: 2, clientX: 0, clientY: -121 })
   fire(windowEvents, 'pointercancel', { pointerType: 'touch', pointerId: 1 })
   fire(swap, 'lostpointercapture', { pointerType: 'touch', pointerId: 3 })
   fire(windowEvents, 'pointercancel', { pointerType: 'touch', pointerId: 4 })
@@ -364,12 +387,12 @@ test('held gamepad fire requires neutral or release after a modal', (context) =>
   input.setEnabled(true)
   input.sample()
   pad.axes[2] = 1
-  buttons[7].pressed = true
+  buttons[6].pressed = true
   assert.equal(input.sample().attack, true)
   input.setEnabled(false)
   input.setEnabled(true)
   assert.equal(input.sample().attack, false)
-  buttons[7].pressed = false
+  buttons[6].pressed = false
   assert.equal(input.sample().attack, false)
   pad.axes[2] = 0
   assert.equal(input.sample().attack, false)

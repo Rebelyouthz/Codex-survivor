@@ -31,6 +31,13 @@ def write(name,beats,bpm,arrange):
             w=x*(1+.0017*pan+.014*np.exp(-42*t))+.04*np.sin(29*t)
             tone=np.sin(w)+.42*np.sin(1.498*w)+.5*np.sin(2*w)+.18*np.sin(3.008*w+.2)
             v=filt(np.tanh((4*tone+.4*noise*np.exp(-t*48))*np.exp(-t*6)),[65,3350],"bandpass")
+        elif kind=='bell':
+            v=(np.sin(x+.65*np.sin(2.01*x)*np.exp(-5*t))+.13*np.sin(3.008*x))*np.exp(-1.9*t)
+        elif kind=='bow':
+            phase=x+.1*np.sin(30*t)
+            v=(np.sin(phase)+.37*np.sin(phase*2)+.18*np.sin(phase*3))*np.minimum(1,t*3)*np.exp(-.6*t)
+        elif kind=='anvil':
+            v=sum(np.sin(x*f) for f in [1,1.42,2.77,3.8])*.32*np.exp(-8*t)+.18*noise*np.exp(-60*t)
         elif kind=='kick':
             v=np.sin(2*pi*(45*t+4.8*(1-np.exp(-43*t))))*np.exp(-10*t)+.25*noise*np.exp(-160*t)
         elif kind=='snare':
@@ -161,6 +168,28 @@ def judgement(hit):
         if bar>=4:
             for k,p in ((root+24,-.5),(root+31,.5),(root+(39 if bar%8 in (0,1,4) else 40),0)): hit(start,k,4.2,.15,'choir',p)
         if bar>=16: hit(start+.5,[72,75,74,70,72,79,75,74][bar%8],3,.2,'reed',.1)
+def night(hit):
+    # A quiet answer to the daytime melody in D minor.
+    harmony = [(38,53,57,64,69), (34,53,57,62,65), (41,53,60,65,69),
+               (36,55,60,64,67), (31,53,58,62,69), (38,53,57,62,65),
+               (34,53,58,60,65), (33,52,55,61,64)]
+    for bar in range(16):
+        bass, *notes = harmony[bar%8]
+        at = 4*bar
+        hit(at-.7, bass, 5.3, .25, 'pad')
+        for i, note in enumerate(notes):
+            hit(at-.5+.08*i, note, 5, .12, 'pad', (-1)**i*.51)
+        hit(at, bass+12, 3.9, .18, 'bow', -.17)
+        for j, k in enumerate([0,2,1,3,2,1]):
+            if bar%4==3 and j>=4:
+                break
+            hit(at+[0,.5,1.25,2,2.75,3.5][j], notes[k]+(12 if bar>=8 and j==3 else 0),
+                3, .13 if j else .2, 'bell', .36*(-1)**k)
+        if bar in (1,2,4,5,8,9,10,12,13,14):
+            hit(at+.85, notes[3]+12, 3, .105, 'reed', .22)
+            hit(at+2.55, notes[2]+12, 1.6, .09, 'reed', -.2)
+
+
 write('camp-embers',64,80,sanctuary)
 write('chalk-ring',96,112,ring)
 write('sunken-gate',112,126,gate)
@@ -187,3 +216,5 @@ for name in ['harpoon', 'harpoon-2', 'shard', 'shard-2', 'viper']:
         y=.65*drop(140,32,1180,50)+.55*filt(noise,4200,'highpass')*np.exp(-34*t)
     y=.74*np.tanh(y)*np.minimum(1,t*3500)*np.minimum(1,(t[-1]-t)*80)
     run(['ffmpeg','-loglevel','error','-y','-f','f32le','-ar',str(sr),'-ac','1','-i','-','-b:a','96k','public/audio/'+name+'.mp3'],input=y.astype('<f4').tobytes(),check=True)
+
+write('still-water',64,72,night)

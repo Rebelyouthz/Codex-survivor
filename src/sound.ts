@@ -390,7 +390,7 @@ export class GameSound {
   music(track: string, ambient?: string) {
     if (!this.enabled || this.context?.state !== 'running') return
     if (this.assets?.loops(track, ambient)) return
-    const combat = !['camp-embers', 'menu-meridian', 'prologue', 'hideout'].includes(track)
+    const combat = !['still-water', 'camp-embers', 'menu-meridian', 'prologue', 'hideout'].includes(track)
     const c = this.context
     if (!this.enabled || !c || c.state !== 'running' || c.currentTime < this.nextBeat) return
     this.nextBeat = c.currentTime + (combat ? 0.295 : 0.61)
