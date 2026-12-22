@@ -170,7 +170,7 @@ export class AudioAssets {
   }
 
   loops(music: string, ambient?: string): boolean {
-    this.loop(this.music, music, 0.43)
+    this.loop(this.music, music, 0.43 * (MIX[music] ?? 1))
     this.loop(this.ambient, ambient, 0.23)
     return this.installed.has(music) && !this.absent.has(music)
   }
@@ -210,6 +210,16 @@ export class AudioAssets {
   }
 }
 
+/** The rendered score is mastered louder than the recorded pieces. This levels them, with combat a step above calm. */
+const MIX: Record<string, number> = {
+  'camp-embers': 0.48,
+  'iron-depths': 0.74,
+  'chalk-ring': 0.64,
+  'sunken-gate': 0.72,
+  'black-ice': 0.65,
+  warden: 0.79,
+}
+
 /** Whole pieces of music. They leave the cache again, unlike the short combat sounds. */
 const LONG_TRACKS = new Set([
   'menu-meridian',
@@ -222,6 +232,10 @@ const LONG_TRACKS = new Set([
   'endless',
   'camp-embers',
   'iron-depths',
+  'chalk-ring',
+  'sunken-gate',
+  'black-ice',
+  'warden',
 ])
 export function effectClip(id: string) {
   return !/^(?:amb-|liv-|sera-|inez-|narrator-)/.test(id) && !LONG_TRACKS.has(id)

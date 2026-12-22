@@ -15,7 +15,7 @@ You promised to be gone for nine minutes. Follow Sera's signal beneath Stoneheng
 | Switch weapon | The arrows badge above the left stick | 1 |
 | Reload | Tap the ammo panel | R |
 
-Blocking is a skill. Once Raise Guard is learned, holding Block turns Liv's guard toward the nearest attack by herself, so you never aim it. A meter above Liv shows how much guard is left, and the same meter fills while you hold Use on work. A dash at the moment of impact triggers Timebreak. Time slows, you gain two special charge, and the next attack counters. Hold a damage chain to raise the score multiplier to ×12.
+Blocking is a skill. Once Raise Guard is learned, holding Block turns Liv's guard toward the nearest attack by herself, so you never aim it. A meter above Liv shows how much guard is left, and the same meter fills while you hold Interact on work. A dash at the moment of impact triggers Timebreak. Time slows, you gain two special charge, and the next attack counters. Hold a damage chain to raise the score multiplier to ×12.
 
 On a phone, tap the backpack or pause button to review your objective, carried weapons, automatic powers and supplies. A nearby interaction temporarily takes the place of the objective. Special charge is shown below your weapon and ammo. The thin line on the ammo panel tracks the magazine, turns red when low and fills in blue during a reload. Empty weapons reload automatically if you have reserve ammo. Switching cancels a reload.
 
@@ -103,9 +103,10 @@ While something recharges its icon goes dark and a hand sweeps around it. The nu
 ## Settings
 
 - **Graphics quality** offers Auto, Low, Medium and High. Auto adjusts resolution on touch devices. Low lowers resolution and particle density and removes real-time shadows.
-- **Sound** controls the original ElevenLabs soundtrack, English voices, ambient tracks and effects. Every weapon has recorded shots in several takes, its own reload, and brass that rings on the ground after a shot. The browser enables audio once you interact with the game. The narrator explains each screen once per profile and shows a live caption while he speaks; use the Listen buttons on the upgrade cards to hear a card again. Story scenes and letters keep their text on screen. Buttons press in with a click.
+- **Sound** controls the soundtrack, English voices, ambient tracks and effects. Every weapon has recorded shots in several takes, its own reload, and brass that rings on the ground after a shot. The browser enables audio once you interact with the game. The narrator explains each screen once per profile and shows a live caption while he speaks; use the Listen buttons on the upgrade cards to hear a card again. Story scenes and letters keep their text on screen. Buttons press in with a click.
 - **Music**, **Effects** and **Voices** each have their own level from 0 to 100 %. Voices covers the narrator, Liv and Sera; the creatures' cries belong to Effects. Letting go of the Effects slider plays a click at the new level.
 - **Special Swipe** can be disabled. The special button stays available while a longer right-stick swipe is enabled.
+- **Saving** happens by itself. If the browser refuses, the game says so and offers to try again or play on without saving. When the game is open in two tabs, the newest progress wins and the older tab asks to load it.
 - **Reset progress** asks for confirmation before removing your campaign progress, equipment and records. Sound, graphics and controls are kept.
 
 ## Updates
@@ -166,7 +167,7 @@ Each weapon has its own techniques. Try Half Moon on a katana for wider sweeps, 
 | --- | --- | --- |
 | Tempest | Chain Lightning + Waterfall | Each wave calls a 35% bolt. |
 | Singularity | Gravity Well + Meteor Shower | The pull ignites its targets. |
-| Icebound | Rune Guard + North Star | Every third pulse chills. |
+| Icebound | Rune Guard + North Star | Every third pulse also chills. The pulse keeps its own element, so Firestorm still burns. |
 | Crossfire | Pistol + Assault Rifle | Each round pierces another target. |
 | Breach | Shotgun + Rocket Launcher | One more pellet and 0.4 m more rocket blast radius. |
 | Overclock | SMG + Machine Gun | Shorter reloads and faster bullets. |
@@ -255,7 +256,7 @@ Blade contact now gives one directional camera impulse per swing, even in a crow
 
 A chest always supplies one card, from Common to Mythical. Epic or higher guarantees a missing card until the collection is complete. A duplicate raises the grade at least one step, passing through Relic on the way to Mythical. Another Mythical copy increases the permanent level. A maxed duplicate returns eight essence. The Mission House has a separate **Card Vault** tab with a preview of every card and the draw odds.
 
-Build the Observatory southwest of the Hearth after completing the Forge and Mission House. The four phases require eight stone, nine wood, seven scrap, nine ore and four essence in total. Hold Use at its door for Sera’s star lens. Level 2 costs 16 coins and two essence. Level 3 costs 32 coins and four essence. Each added level gives one extra rank on the first pick in a run, up to rank 5. Rarity and level stack. Etch one mod for 24 coins and three essence. **Prime** adds three special charge every time you choose that card. **Mend** heals 12 HP instead. Replacing a mod costs the same.
+Build the Observatory southwest of the Hearth after completing the Forge and Mission House. The four phases require eight stone, nine wood, seven scrap, nine ore and four essence in total. Hold Interact at its door for Sera’s star lens. Level 2 costs 16 coins and two essence. Level 3 costs 32 coins and four essence. Each added level gives one extra rank on the first pick in a run, up to rank 5. Rarity and level stack. Etch one mod for 24 coins and three essence. **Prime** adds three special charge every time you choose that card. **Mend** heals 12 HP instead. Replacing a mod costs the same.
 
 An unlocked card can appear in the hand when you gain a level. Solar Disc and Stormspire need a free manual slot. Gravity Well and North Star need a free automatic slot. The stronger grade from research or the Vault applies. Suture heals on a successful reload. Five environment cards add attacks when you dash, reload, hit scenery, level up or chain kills. Each evolves at rank 8.
 

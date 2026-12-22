@@ -149,13 +149,42 @@ export class Narrator {
     this.spaced = undefined
   }
 
+  /** On touch screens the caption keeps off the sticks, the buttons and Liv herself. */
+  private clearThumbs() {
+    if (typeof document === 'undefined') return
+    let left = 0,
+      right = innerWidth,
+      found = false
+    for (const control of document.querySelectorAll('.touch-controls :is(.touch-stick, .touch-actions button)')) {
+      const box = control.getBoundingClientRect()
+      if (!box.width) continue
+      found = true
+      if (box.left + box.width / 2 < innerWidth / 2) left = Math.max(left, box.right)
+      else right = Math.min(right, box.left)
+    }
+    if (!found) return
+    const style = this.bubble.style
+    if (innerHeight > innerWidth) {
+      // Upright: straight under the objective and the build.
+      const readout = document.querySelector('.hud-readout')?.getBoundingClientRect()
+      style.bottom = 'auto'
+      style.top = (readout?.bottom ?? 100) + 8 + 'px'
+      return
+    }
+    // Sideways: between the thumbs, on top of the life bar.
+    const bars = document.querySelector('.hud-bottom')?.getBoundingClientRect()
+    style.left = (left + right) / 2 + 'px'
+    style.width = Math.min(540, right - left - 24) + 'px'
+    style.bottom = innerHeight - (bars?.height ? bars.top : innerHeight - 60) + 8 + 'px'
+  }
+
   private place() {
     const anchor = this.anchor?.()
     const style = this.bubble.style
     style.left = style.top = style.right = style.bottom = style.width = ''
     this.bubble.dataset.place = 'hud'
     if (this.spaced && this.spaced !== anchor) this.unspace()
-    if (!anchor || anchor.closest('[hidden]')) return
+    if (!anchor || anchor.closest('[hidden]')) return this.clearThumbs()
     const box = anchor.closest<HTMLElement>('.modal-content') ?? anchor
     const frame = box.getBoundingClientRect()
     // Measure the heading's words, not its block, which spans the whole panel.

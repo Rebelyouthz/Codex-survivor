@@ -24,3 +24,11 @@ The seven older kinds keep their hand-built facets. Their limbs, pelvis, gaits, 
 The expedition cards and the main menu reuse the owner's story paintings (public/art/awakening.webp and public/art/archive.webp). The drifting embers, the colour of the air and the menu icons are drawn in CSS and SVG (src/menus.css, index.html).
 
 The build tray (src/tray.ts) reads its countdowns straight from the simulation through `CombatSim.readClock`, so a dial can never disagree with the strike it announces. Icons are plain DOM and change only with the build. Dials, digits and flashes share one canvas, and the digits come from a sheet drawn once per size. The recall report (src/recall.ts) uses the same level curve as the profile. Its frame, crest and meters are CSS and SVG around the game's own Meridian emblem.
+
+## Score, saving and warnings
+
+`scripts/score.py` renders every piece of combat and camp music from code: Camp Embers, Iron Depths (endless), Chalk Ring (Salisbury), Sunken Gate (Göbekli Tepe, in seven), Black Ice (Antarctica) and Warden (bosses). Name one or more pieces to render only those. `MIX` in `src/audioAssets.ts` levels them against the older recordings. If a track cannot load, the synthesized fallback plays through the Music level.
+
+Each profile write carries a revision and the id of the tab that wrote it. `connectProfile` compares the stored copy with the one the tab last saw before writing, so an old tab can neither undo a reset nor drop newer progress. A write counts once localStorage took it or the IndexedDB transaction committed.
+
+A creature's painted warning is its reach. The Tall Grey's bolts live exactly as long as their lanes, and leaps hurt on the drawn lane and on the landing ring (`LANDING_RING`), nowhere else. `test/warnings.test.ts` checks both edges.

@@ -2346,7 +2346,7 @@ export class Actors {
       const magic = s.shape === 'volley'
       this.omens.add(
         s.shape, enemy.x, enemy.y, enemy.strikeX ?? 0, enemy.strikeY ?? 1,
-        s.shape === 'leap' ? (enemy.strikeReach ?? s.reach) * Math.min(1, enemy.telegraph / FLIGHT) : magic ? 6.4 : s.reach,
+        s.shape === 'leap' ? (enemy.strikeReach ?? s.reach) * Math.min(1, enemy.telegraph / FLIGHT) : s.reach,
         s.width, 1 - enemy.telegraph / s.windup, magic ? STORM : RED,
       )
     }

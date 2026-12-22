@@ -12,6 +12,10 @@
   position: relative;
   z-index: 1;
 }
+/* The masthead keeps its buttons above a tall title on short phones. */
+#main-menu > header {
+  z-index: 3;
+}
 #main-menu::after {
   content: '';
   position: absolute;
@@ -433,5 +437,32 @@
     padding: 10px 8px 8px;
     background: linear-gradient(#0a1a1d00, #0a1a1d 12px);
     box-shadow: 0 13px #0a1a1d;
+  }
+}
+
+.system-alert {
+  --tone: #ffc978;
+  width: min(92vw, 440px);
+  padding: 20px;
+}
+.system-alert p {
+  margin: 8px 0 14px;
+  line-height: 1.5;
+}
+.system-alert button {
+  width: 100%;
+  min-height: 46px;
+}
+.system-alert button:not(:last-child) {
+  display: block;
+  margin-bottom: 10px;
+  text-align: center;
+  color: #0b1a14;
+  background: linear-gradient(100deg, #d6f3b4, #8fd6b6);
+}
+/* Short upright phones: the title needs the room more than the summary does. */
+@media (orientation: portrait) and (max-height: 620px) {
+  #main-menu .hero-copy > p {
+    display: none;
   }
 }

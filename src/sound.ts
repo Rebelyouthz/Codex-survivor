@@ -49,6 +49,9 @@ export class GameSound {
   }
   private context?: AudioContext
   private output?: GainNode
+  /** The synthesized score has its own way to the Music level. */
+  private score?: GainNode
+  private scoring = false
   private noiseBuffer?: AudioBuffer
   private last = new Map<string, number>()
   private lastTake = new Map<string, number>()
@@ -141,6 +144,9 @@ export class GameSound {
         this.assets = new AudioAssets(this.context, limiter)
         // Synthesized cues belong with the recorded effects.
         this.output.connect(this.assets.buses.effects)
+        this.score = this.context.createGain()
+        this.score.gain.value = 0.26
+        this.score.connect(this.assets.buses.music)
         this.balance(this.levels)
         this.assets.warm([
           ...Object.keys(FIREARMS).flatMap((key) =>
@@ -384,10 +390,11 @@ export class GameSound {
   music(track: string, ambient?: string) {
     if (!this.enabled || this.context?.state !== 'running') return
     if (this.assets?.loops(track, ambient)) return
-    const combat = ['salisbury', 'gobekli', 'antarctica', 'endless', 'boss'].includes(track)
+    const combat = !['camp-embers', 'menu-meridian', 'prologue', 'hideout'].includes(track)
     const c = this.context
     if (!this.enabled || !c || c.state !== 'running' || c.currentTime < this.nextBeat) return
     this.nextBeat = c.currentTime + (combat ? 0.295 : 0.61)
+    this.scoring = true
     const i = this.beat++ % 32
     const base = [73.42, 55, 65.41, 49][Math.floor(i / 8)]
     if (i % 4 === 0) {
@@ -404,6 +411,7 @@ export class GameSound {
       if (i % 2 === 0) this.tone('beat', 112, 33, 0.27, i % 4 ? 0.13 : 0.26, 'sine')
       if (i % 4 === 2 || i % 8 === 7) this.noise('rattle', 1250, 0.19, 0.092)
     } else if (i % 3 === 0) this.noise('wind', 630, 1.3, 0.07)
+    this.scoring = false
   }
 
   fitPart(key: string) {
@@ -521,7 +529,10 @@ export class GameSound {
     filter.frequency.exponentialRampToValueAtTime(Math.max(80, frequency / 4), now + length)
     envelope.gain.setValueAtTime(volume, now)
     envelope.gain.exponentialRampToValueAtTime(0.001, now + length)
-    source.connect(filter).connect(envelope).connect(this.output)
+    source
+      .connect(filter)
+      .connect(envelope)
+      .connect(this.scoring && this.score ? this.score : this.output)
     source.start(now, Math.random() * 0.4)
     source.stop(now + length)
   }
@@ -548,7 +559,7 @@ export class GameSound {
     envelope.gain.setValueAtTime(0.001, now)
     envelope.gain.linearRampToValueAtTime(volume, now + 0.008)
     envelope.gain.exponentialRampToValueAtTime(0.001, now + length)
-    oscillator.connect(envelope).connect(this.output)
+    oscillator.connect(envelope).connect(this.scoring && this.score ? this.score : this.output)
     oscillator.start(now)
     oscillator.stop(now + length)
   }

@@ -1,4 +1,15 @@
-import { BREEDS, FLIGHT, LOCK, SPECIES, STANDOFF, nextBreed, strikes, type Breed, type Strike } from './bestiary.ts'
+import {
+  BREEDS,
+  FLIGHT,
+  LOCK,
+  SPECIES,
+  STANDOFF,
+  nextBreed,
+  LANDING_RING,
+  strikes,
+  type Breed,
+  type Strike,
+} from './bestiary.ts'
 import { fused, unisons } from './mastery.ts'
 import { claw, inClaw } from './hunt.ts'
 import { vessels, blessings, type Vessel } from './urns.ts'
@@ -223,6 +234,8 @@ export interface Enemy {
   statusWeapon?: WeaponId | 'enemy'
   statusPower?: PowerEffectId
   statusElement: ElementId
+  /** Cold from Icebound. It slows without replacing a burn or a shock. */
+  chill: number
   /** A flyer that lost a wing: -1 or 1 is the side it lost, in its own frame. 0 while whole. */
   wardUntil: number
   wardLoad: number
@@ -1087,6 +1100,7 @@ function createEnemy(id: number): Enemy {
     knockY: 0,
     statusTime: 0,
     statusElement: 'physical',
+    chill: 0,
     wardUntil: 0,
     wardLoad: 0,
     crippled: 0,
@@ -1142,6 +1156,8 @@ function createPickup(id: number): Pickup {
     born: 0,
   }
 }
+
+const frosted = (enemy: Enemy) => enemy.chill > 0 || (enemy.statusTime > 0 && enemy.statusElement === 'ice')
 
 export class CombatSim {
   readonly player: Player
@@ -3426,6 +3442,7 @@ export class CombatSim {
     enemy.knockY = 0
     enemy.statusTime = 0
     enemy.statusElement = 'physical'
+    enemy.chill = 0
     this.activeEnemies.push(enemy)
     return true
   }
@@ -3439,6 +3456,7 @@ export class CombatSim {
       enemy.flash = Math.max(0, enemy.flash - STEP)
       enemy.attackTimer = Math.max(0, enemy.attackTimer - STEP)
       enemy.statusTime = Math.max(0, enemy.statusTime - STEP)
+      enemy.chill = Math.max(0, enemy.chill - STEP)
       if (enemy.statusTime > 0 && (enemy.statusElement === 'fire' || enemy.statusElement === 'poison')) {
         enemy.health -= STEP * (enemy.statusElement === 'fire' ? 12 : 8) * this.damageScale
         if (enemy.health <= 0) {
@@ -3662,7 +3680,7 @@ export class CombatSim {
       }
       const stopDistance = ranged ? (enemy.kind === 'boss' ? 4.0 : 6.2) : reach * 0.77
       if (distance <= stopDistance) continue
-      const slow = enemy.statusTime > 0 && enemy.statusElement === 'ice' ? 0.52 : 1
+      const slow = frosted(enemy) ? 0.52 : 1
       const limp = enemy.crippled || enemy.limping ? 0.78 : 1
       const speed =
         spec.move * (enemy.swarm ? 1.32 : 1) * slow * limp * (1 + (this.phase - 1) * 0.1 + (this.stage - 1) * 0.07)
@@ -3697,7 +3715,7 @@ export class CombatSim {
       this.strikeStep(e, species, species.strikes[e.strike] ?? species.strikes[0], ux, uy, distance)
       return
     }
-    const chilled = e.statusTime > 0 && e.statusElement === 'ice' ? 0.52 : 1
+    const chilled = frosted(e) ? 0.52 : 1
     if (e.attackTimer === 0) {
       let pick = -1
       for (let i = 0; i < species.strikes.length; i++) {
@@ -3779,7 +3797,9 @@ export class CombatSim {
       e.x += ax * step
       e.y += ay * step
       e.z = Math.sin(u * Math.PI) * (e.breed === 'mothman' ? 1.25 : 0.62)
-      if (!e.grazed && Math.hypot(p.x - e.x, p.y - e.y) <= e.radius + p.radius + 0.16) {
+      // The painted lane is the body's path; the ring at its end is the landing.
+      const landing = u >= 1 ? LANDING_RING : 1
+      if (!e.grazed && Math.hypot(p.x - e.x, p.y - e.y) <= s.width * landing + p.radius) {
         e.grazed = true
         this.maul(e, species, s, ax, ay)
         if (e.strike === undefined) return
@@ -3844,24 +3864,27 @@ export class CombatSim {
 
   private castVolley(e: Enemy, s: Strike, x: number, y: number) {
     const shots = 5
+    const size = 0.16
     const bearing = Math.atan2(y, x)
     for (let i = 0; i < shots; i++) {
       const lane = i - (shots - 1) / 2
       const px = Math.cos(bearing + lane * s.width),
         py = Math.sin(bearing + lane * s.width)
+      const speed = 5.6 - Math.abs(lane) * 0.4
       this.spawnProjectile(
         e.x + px * e.radius,
         e.y + py * e.radius,
         1.1,
         px,
         py,
-        5.6 - Math.abs(lane) * 0.4,
+        speed,
         s.damage * BALANCE.shots,
         false,
         'enemy',
         'electric',
-        0.16,
-        3.2,
+        size,
+        // Every lane ends where its warning does.
+        (s.reach - e.radius - size) / speed,
         1,
       )
     }
@@ -3951,7 +3974,7 @@ export class CombatSim {
     // Bank into another pass. A chilled flyer takes longer to line up.
     const forward = distance > 6.4 ? 3.8 : distance < 4.8 ? -2.9 : 0
     const side = e.id % 2 ? 2 : -2
-    const step = (STEP * (e.statusTime > 0 && e.statusElement === 'ice' ? 0.52 : 1)) / distance
+    const step = (STEP * (frosted(e) ? 0.52 : 1)) / distance
     e.x += (dx * forward - dy * side) * step
     e.y += (dy * forward + dx * side) * step
   }
@@ -4882,23 +4905,25 @@ export class CombatSim {
       const player = this.player
       if (id === 'aura') {
         const third = ++this.haloPulse % 3 === 0
+        const ring =
+          2.35 +
+          level * 0.3 +
+          (third ? 1.1 * this.pathRank('aura', 'echo') : 0) +
+          0.4 * this.pathRank('aura', 'signature') +
+          (this.tuned(id, 0) ? 1 : 0)
+        // Icebound adds cold on top of the pulse's own element.
+        if (third && fused(this.cardLevels, id)) {
+          this.emitPower(id, player.x, player.y, 0.15, ring, 0, 0, 'ice')
+          for (const enemy of this.activeEnemies)
+            if (Math.hypot(enemy.x - player.x, enemy.y - player.y) <= ring + enemy.radius) enemy.chill = 1.6
+        }
         this.areaPower(
           id,
           player.x,
           player.y,
-          2.35 +
-            level * 0.3 +
-            (third ? 1.1 * this.pathRank('aura', 'echo') : 0) +
-            0.4 * this.pathRank('aura', 'signature') +
-            (this.tuned(id, 0) ? 1 : 0),
+          ring,
           8 + 5.2 * level + (this.tuned(id, 1) ? 6 : 0),
-          third && fused(this.cardLevels, id)
-            ? 'ice'
-            : this.cardLevel('firestorm') > 0
-              ? 'fire'
-              : this.powerLevels.aura >= 3
-                ? 'electric'
-                : 'physical',
+          this.cardLevel('firestorm') > 0 ? 'fire' : this.powerLevels.aura >= 3 ? 'electric' : 'physical',
         )
         this.nextPowerTick[id] = this.tick + 83 - level * 6
       } else {

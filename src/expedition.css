@@ -151,6 +151,20 @@
   filter: saturate(1) brightness(1.06) drop-shadow(0 4px 7px #000b) drop-shadow(0 0 9px #4ff0ffaa);
   animation: badge-breathe 1.8s ease-in-out infinite;
 }
+/* The prompt says "Hold Interact": the lit hand carries the same word. */
+.touch-actions button[data-action='interact'][data-ready='yes']::after {
+  content: 'Interact';
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% - 3px);
+  translate: -50% 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #061a1cf2;
+  color: #c9fbff;
+  font: 700 11px/1.2 var(--sans);
+  pointer-events: none;
+}
 /* A full charge turns the core into the burst badge, which flares while it waits. */
 .touch-actions button[data-action='special'][data-ready='yes'] {
   background-image: url('/art/hud/burst.webp');

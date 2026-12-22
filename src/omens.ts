@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { LANDING_RING } from './bestiary.ts'
 
 /** Ground shapes a foe can announce. The numbers are read by the shader. */
 export const OMEN = { arc: 0, disc: 1, line: 2, leap: 3, volley: 4 } as const
@@ -159,8 +160,8 @@ void main() {
   } else if (kind < 3.5) {
     // A lane that ends in the landing ring.
     float l = length(vSpot - vec2(0., reach));
-    d = min(box(vSpot, vec2(0., reach * .5), vec2(width * .72, reach * .5), .06), l - width * 1.5);
-    run = vSpot.y / (reach + width * 1.5);
+    d = min(box(vSpot, vec2(0., reach * .5), vec2(width, reach * .5), .06), l - width * ${LANDING_RING.toFixed(2)});
+    run = vSpot.y / (reach + width * ${LANDING_RING.toFixed(2)});
   } else {
     float a = atan(vSpot.x, vSpot.y);
     a -= clamp(floor(a / width + .5), -2., 2.) * width;

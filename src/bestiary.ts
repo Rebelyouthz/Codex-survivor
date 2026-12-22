@@ -438,6 +438,9 @@ export const LOCK = 0.3
 /** Seconds of flight that end every leap. */
 export const FLIGHT = 0.34
 
+/** A leap lands a little wider than it flies. The warning shader draws the same ring. */
+export const LANDING_RING = 1.3
+
 /** Does a strike standing at the origin, aimed along (ax, ay), reach a body of radius r at (x, y)? */
 export function strikes(s: Strike, x: number, y: number, ax: number, ay: number, r: number) {
   const along = x * ax + y * ay,

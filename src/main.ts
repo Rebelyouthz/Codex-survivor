@@ -55,6 +55,7 @@ import { TRAIL, TRADE_POST, World } from './world'
 import { GameSound } from './sound'
 import {
   connectProfile,
+  type SaveTrouble,
   formatTime,
   missions,
   readPreferences,
@@ -268,6 +269,9 @@ function feedback(event: import('./combat.ts').CombatEvent) {
   }
   if (settings.shake) recoilCamera.push(event)
 }
+/** True while a system message is up. `playUnsaved`: the player chose to go on without saving. */
+let halted = false
+let playUnsaved = false
 let goalPoint: Location | undefined
 let rewardAfter: (() => void) | undefined
 const projected = new THREE.Vector3()
@@ -280,7 +284,7 @@ const focus = new THREE.Vector3()
 const view = new THREE.Vector3()
 const introPosition: Location = { ...TRAIL.capsule }
 const displayNumber = new Intl.NumberFormat('en-US')
-const storage = await connectProfile()
+const storage = await connectProfile(storageTrouble)
 const progression = new Progression(storage.snapshot, storage.save)
 const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState) => {
   refreshCamp()
@@ -461,6 +465,66 @@ function showModal(kind: string, content: string, wide = false): void {
   modal.scrollTop = 0
   const first = kind === 'pause' ? '[data-action="close"]' : 'button, input'
   modalContent.querySelector<HTMLElement>(first)?.focus({ preventScroll: true })
+}
+
+/** A message from the browser's side of things. It rests on top of every other screen and holds the game still. */
+function systemDialog(kind: string, title: string, text: string, actions: [string, () => void][]) {
+  if (document.querySelector(`dialog[data-alert="${kind}"]`)) return
+  const dlg = document.createElement('dialog')
+  dlg.className = 'refine system-alert'
+  dlg.dataset.alert = kind
+  const heading = document.createElement('h2')
+  heading.id = 'alert-' + kind
+  heading.textContent = title
+  dlg.setAttribute('aria-labelledby', heading.id)
+  const body = document.createElement('p')
+  body.textContent = text
+  dlg.append(heading, body)
+  for (const [label, act] of actions) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = label
+    button.onclick = () => {
+      dlg.close()
+      act()
+    }
+    dlg.append(button)
+  }
+  halted = true
+  controller.setEnabled(false)
+  dlg.onkeydown = (event) => event.stopPropagation()
+  dlg.oncancel = (event) => event.preventDefault()
+  dlg.onclose = () => {
+    dlg.remove()
+    halted = !!document.querySelector('dialog.system-alert')
+    if (!halted && !modalKind && screen !== 'menu' && !panelOpen && !claiming) controller.setEnabled(true)
+  }
+  document.body.append(dlg)
+  dlg.showModal()
+}
+function storageTrouble(kind: SaveTrouble) {
+  if (kind === 'stale') {
+    // Nothing is in progress in the menu, so just pick up the newer profile.
+    if (screen === 'menu') location.reload()
+    else
+      systemDialog(
+        'stale',
+        'Playing in another tab',
+        'Your progress was changed in another tab or window. This one is out of date and can no longer save. Load the latest progress to continue.',
+        [['Load latest progress', () => location.reload()]],
+      )
+    return
+  }
+  if (playUnsaved) return
+  systemDialog(
+    'unsaved',
+    'Progress is not saved',
+    'Your browser did not let the game write to its storage. Free up space or leave private browsing, then try again.',
+    [
+      ['Try again', () => storage.retry()],
+      ['Continue without saving', () => (playUnsaved = true)],
+    ],
+  )
 }
 
 function closeModal(): void {
@@ -2309,15 +2373,31 @@ function scheduleResize(): void {
   if (!resizeFrame) resizeFrame = requestAnimationFrame(resize)
 }
 let contextLost = false
+let recovery = 0
 renderer.domElement.addEventListener('webglcontextlost', (event) => {
   event.preventDefault()
   contextLost = true
   accumulator = 0
+  // Let go of every held stick and button; the run waits for the player afterwards.
+  controller.setEnabled(false)
   game.dataset.graphicsPaused = 'true'
+  recovery = window.setTimeout(
+    () =>
+      systemDialog(
+        'graphics',
+        'The picture has not come back',
+        'Your browser took the graphics away and has not returned them. Reload to continue. Everything saved is kept, but this run starts over.',
+        [['Reload the game', () => location.reload()]],
+      ),
+    6000,
+  )
 })
 renderer.domElement.addEventListener('webglcontextrestored', () => {
   contextLost = false
+  clearTimeout(recovery)
+  document.querySelector<HTMLDialogElement>('dialog[data-alert="graphics"]')?.close()
   delete game.dataset.graphicsPaused
+  if (!claiming && !modalKind && !panelOpen && screen !== 'menu') showPause()
   canvasWidth = canvasHeight = 0
   resize()
 })
@@ -2328,6 +2408,7 @@ document.addEventListener('visibilitychange', () => {
   else {
     audio.resume()
     restoreView()
+    if (storage.behind()) storageTrouble('stale')
   }
   if (document.hidden && !claiming && !modalKind && !panelOpen && screen !== 'menu') showPause(true)
   if (!document.hidden) void checkForUpdate()
@@ -2799,7 +2880,18 @@ function exploreIntro(delta: number, now: number) {
   const near = Math.hypot(target.x - p.x, target.y - p.y) < 2
   changeText('objective-kind', 'PROLOGUE · 0' + (introStep + 1) + ' / 04')
   changeText('objective', step.goal)
-  changeText('objective-guide', near ? hold + ' until the meter fills' : direction(p, target) + '  · Follow the arrow')
+  // Until Liv has taken her first steps, say which control walks.
+  const waiting = introStep === 0 && Math.hypot(p.x + 1.3, p.y - TRAIL.capsule.y) < 0.8
+  changeText(
+    'objective-guide',
+    near
+      ? hold + ' until the meter fills'
+      : waiting
+        ? compactGraphics
+          ? 'Push the left stick to walk'
+          : 'Walk with W A S D'
+        : direction(p, target) + '  · Follow the arrow',
+  )
   changeText('phase', step.zone)
   changeText('weapon-label', introStep >= 2 ? 'KATANA' : 'UNARMED')
   controller.updateHud(
@@ -2900,7 +2992,13 @@ function frame(now: number): void {
   const frameTime = now - previous
   const delta = THREE.MathUtils.clamp(frameTime / 1000, 0, 0.085)
   previous = now
-  if (contextLost || document.hidden || screen === 'menu' || (panelOpen && document.querySelector('.star-map[open]')))
+  if (
+    contextLost ||
+    halted ||
+    document.hidden ||
+    screen === 'menu' ||
+    (panelOpen && document.querySelector('.star-map[open]'))
+  )
     return
   if (settings.graphics === 'auto' && compactGraphics && !modalKind && frameTime < 100) {
     frameAverage += (frameTime - frameAverage) * 0.045
@@ -3090,7 +3188,7 @@ function frame(now: number): void {
       : screen === 'camp'
         ? 'hideout'
         : missions[selectedStage - 1].biomes[Math.min(2, (sim?.phase ?? 1) - 1)]
-  const mapTrack = ['salisbury', 'gobekli', 'antarctica'][selectedStage - 1]
+  const mapTrack = ['chalk-ring', 'sunken-gate', 'black-ice'][selectedStage - 1]
   const ambient =
     currentBiome === 'desert'
       ? 'gobekli'
@@ -3105,7 +3203,7 @@ function frame(now: number): void {
         : screen === 'camp' && (!sim || sim.inCamp)
           ? 'camp-embers'
           : !element('boss-hud').hidden
-            ? 'iron-depths'
+            ? 'warden'
             : mapTrack
   audio.music(track, 'amb-' + ambient)
   world.update(now / 1000, hero)
