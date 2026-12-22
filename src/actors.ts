@@ -151,6 +151,24 @@ const flight = {
   frost: { core: 0.41, tail: 0.75, width: 0.045, hue: WATER, impulse: 0.67 },
   prism: { core: 0.35, tail: 1.55, width: 0.069, hue: AURA, impulse: 1.32 },
 } satisfies Record<Gun, { core: number; tail: number; width: number; hue: THREE.Color; impulse: number }>
+/** The slug itself. Each barrel throws its own metal, so no two guns share a white dash. */
+const CORES: Record<Gun, THREE.Color> = {
+  pistol: new THREE.Color('#ffc266'),
+  smg: new THREE.Color('#d6fff0'),
+  shotgun: new THREE.Color('#ff8a3a'),
+  machineGun: new THREE.Color('#ffd08a'),
+  rifle: new THREE.Color('#f4fbff'),
+  rocket: new THREE.Color('#c25a22'),
+  harpoon: new THREE.Color('#8298a6'),
+  viper: new THREE.Color('#e4ff9a'),
+  shard: new THREE.Color('#8fd4f5'),
+  frost: new THREE.Color('#a8e2f8'),
+  prism: new THREE.Color('#9af0de'),
+}
+const EMBERS = new THREE.Color('#7a1c08')
+/** Seconds for one roll: the dash itself and the beat in which she finds her feet. */
+const ROLL = 0.34
+const VAPOR = new THREE.Color('#8fb4c4')
 function signature(id: WeaponId | 'enemy') {
   return id === 'katana' || id === 'enemy' || id === 'sun' || id === 'storm' ? undefined : flight[id]
 }
@@ -910,6 +928,11 @@ export class Actors {
   private hitTilt = 0
   private readonly dashOrigin = new THREE.Vector2()
   private dash = 0
+  /** Seconds into the roll of a dash, and its direction. Negative when none is under way. */
+  private rollAge = -1
+  private readonly rollAxis = new THREE.Vector3()
+  private readonly rollTurn = new THREE.Quaternion()
+  private readonly rollPivot = new THREE.Vector3()
   private yaw = 0
   private gait = 0
   private move = 0
@@ -1027,6 +1050,7 @@ export class Actors {
     this.shotWeapon = undefined
     this.hitTilt = 0
     this.dash = 0
+    this.rollAge = -1
     this.bloodSpots = 0
     this.hunter.clear()
     this.creatures.clear()
@@ -1262,6 +1286,10 @@ export class Actors {
     // Capture a world-space origin. A spent flash must never jump to a
     // different barrel as the player turns, holsters or switches weapons.
     const tip = left ? this.leftLaunch.copy(this.leftMuzzle) : this.launch.copy(this.muzzle)
+    if (this.rollAge >= 0) {
+      const { x: hx, z: hy } = this.heroShadow.position
+      tip.set(hx + event.dx * 0.6, 0.95, hy + event.dy * 0.6)
+    }
     const { x, z: y, y: height } = tip
     const heading = Math.atan2(event.dx, event.dy) - (left ? 0.085 : 0)
     if (event.primed) {
@@ -2341,7 +2369,17 @@ export class Actors {
         case 'dash': {
           this.dash = 1
           this.dashOrigin.set(event.x, event.y)
-          this.burst(event, 11, BLUE, 2.2)
+          this.rollAge = 0
+          this.rollAxis.set(event.dy, 0, -event.dx)
+          // The ground gives where she pushes off, and throws its dust behind her.
+          for (let i = 0; i < 7; i++) {
+            const a = Math.random() * 1.5 - 0.75,
+              s = 1.4 + Math.random() * 2
+            const bx = -event.dx * Math.cos(a) + event.dy * Math.sin(a),
+              by = -event.dy * Math.cos(a) - event.dx * Math.sin(a)
+            this.poolFx('smoke', event.x, event.y, 0.08, bx * s, by * s, 0.5 + Math.random() * 0.6, 0.36 + Math.random() * 0.2, 0.22 + Math.random() * 0.16, STONE)
+            if (i % 2) this.poolFx('debris', event.x, event.y, 0.06, bx * s * 1.4, by * s * 1.4, 1.6 + Math.random() * 1.6, 0.5, 0.03 + Math.random() * 0.03, STONE)
+          }
           break
         }
         case 'hurt':
@@ -2357,12 +2395,41 @@ export class Actors {
     const { rig } = this.hero
     rig.root.visible = this.heroShadow.visible = true
     rig.root.position.set(x, z, y)
-    rig.root.rotation.y = this.yaw
+    rig.root.rotation.set(0, this.yaw, 0)
     this.heroShadow.position.set(x, 0.018, y)
     this.hero.secondary.visible = false
     this.hero.weapon.visible = !!weapon
     if (weapon) this.setWeapon(weapon)
     this.tools.visible = false
+  }
+
+  /**
+   * Turn the whole body once about the axis across the dash. Seen from her own front that is a dive
+   * roll ahead, an aerial to the side and a flip away, from the same few lines. A round fired during
+   * it leaves from where her hands would have been.
+   */
+  private roll(dt: number, player: CombatSim['player']) {
+    if (this.rollAge < 0) return 0
+    this.rollAge += dt
+    const p = this.rollAge / ROLL
+    if (p >= 1) {
+      this.rollAge = -1
+      // She lands on one foot and skids.
+      const side = this.rollAxis
+      for (let i = -1; i <= 1; i += 2)
+        this.poolFx('smoke', player.x + side.x * 0.16 * i, player.y + side.z * 0.16 * i, 0.06, side.z * -1.3, side.x * 1.3, 0.5, 0.34, 0.24, STONE)
+      return 0
+    }
+    const { smoothstep } = THREE.MathUtils
+    const { root } = this.hero.rig
+    this.rollTurn.setFromAxisAngle(this.rollAxis, TAU * smoothstep(p, 0.02, 0.9))
+    const hop = Math.sin(Math.PI * Math.min(1, p * 1.1)) * 0.34
+    const lift = this.rollPivot.set(0, 0.66, 0).applyQuaternion(this.rollTurn)
+    root.position.x -= lift.x
+    root.position.y += 0.66 - lift.y + hop
+    root.position.z -= lift.z
+    root.quaternion.premultiply(this.rollTurn)
+    return smoothstep(p, 0, 0.18) * (1 - smoothstep(p, 0.62, 0.96))
   }
 
   private walk(dt: number, heading: number) {
@@ -2505,13 +2572,21 @@ export class Actors {
     this.placeHero(player.x, player.y, player.z, weapon)
     if (sword && this.flourish) this.hero.rig.root.rotation.y -= 2 * Math.PI * this.flourish ** 1.35
     if (sword && this.plunge) this.hero.rig.root.position.y += 0.55 * this.plunge ** 2
+    // The cut carries her a hand's breadth into the target and back: weight, not reach.
+    if (sword && this.strike > 0) {
+      const commit = Math.sin(Math.PI * THREE.MathUtils.smoothstep(1 - this.strike / 0.7, 0, 0.7)) * 0.17
+      this.hero.rig.root.position.x += player.aimX * commit
+      this.hero.rig.root.position.z += player.aimY * commit
+    }
+    const tuck = this.roll(dt, player)
     if (this.dash > 0) {
       const vx = player.x - this.dashOrigin.x,
         vy = player.y - this.dashOrigin.y
       const length = Math.max(0.15, Math.hypot(vx, vy))
       const trail = 1 - this.dash * this.dash
-      this.color.copy(BLUE).multiplyScalar(this.dash * 1.7)
-      for (const side of [-0.24, 0, 0.24]) {
+      // Thin threads of torn air, no brighter than the ground they cross.
+      this.color.copy(VAPOR).multiplyScalar(this.dash * 0.62)
+      for (const side of [-0.2, 0.06, 0.24]) {
         const x = player.x + (vy * side) / length,
           y = player.y - (vx * side) / length
         this.drawLine(
@@ -2521,7 +2596,7 @@ export class Actors {
           x,
           y,
           0.36 + side,
-          0.048 + this.dash * 0.036,
+          0.012 + this.dash * 0.014,
           this.color,
         )
       }
@@ -2542,7 +2617,8 @@ export class Actors {
       feed,
       aimTurn: Math.atan2(Math.sin(heading - this.yaw), Math.cos(heading - this.yaw)),
       shoulder: age < 0.42 ? age * 26 * Math.exp(-age * 11) : 0,
-      dash: this.dash,
+      dash: this.dash * (1 - tuck),
+      tuck,
       rising: this.rising,
       bladeStep: this.bladeStep,
       chamber: sword && this.bladeStep && sim.nextBladeStep && beat < 1 ? sim.nextBladeStep : 0,
@@ -2968,8 +3044,22 @@ export class Actors {
         }
       }
       this.travel.track(projectile, color, x, y, z)
-      this.draw(this.shots, x, y, z, r, r * 0.82, profile.core, angle, weapon === 'shotgun' ? color : WHITE)
-      this.draw(this.flares, x, y, z, r * 2.4, r * 2.4, profile.core * 2.1, angle, color)
+      const age = Math.max(0, sim.tick - projectile.bornTick) / 60
+      if (weapon === 'shotgun') {
+        // Hot lead: it leaves the barrel bright and is dull red by the end of its short life.
+        const heat = Math.exp(-age * 7)
+        this.color.copy(EMBERS).lerp(CORES.shotgun, heat)
+        const lump = r * (0.95 + 0.35 * ((projectile.id * 7) % 5) * 0.25)
+        this.draw(this.shots, x, y, z, lump, lump, lump * 1.25, angle, this.color)
+        if (heat > 0.12) {
+          const lit = 1.1 + 1.7 * heat
+          this.draw(this.flares, x, y, z, r * lit, r * lit, profile.core * lit, angle, color)
+        }
+      } else {
+        const slim = weapon === 'smg' ? 0.66 : weapon === 'rifle' ? 0.74 : weapon === 'pistol' ? 1.12 : 1
+        this.draw(this.shots, x, y, z, r * slim, r * 0.82 * slim, profile.core, angle, CORES[weapon as Gun])
+        this.draw(this.flares, x, y, z, r * 2.4 * slim, r * 2.4 * slim, profile.core * 2.1, angle, color)
+      }
       if (projectile.hitsRemaining > 1 && (weapon === 'rifle' || weapon === 'machineGun' || weapon === 'pistol')) {
         const wave = 0.055 + 0.025 * Math.sin(sim.tick * 0.67 + projectile.id)
         this.drawLine(x - dy * wave, y + dx * wave, z, tx, ty, tz, 0.014, WHITE)
@@ -3033,9 +3123,35 @@ export class Actors {
           this.poolFx('spark', tx, ty, tz, -dx * 3 - dy * drift, -dy * 3 + dx * drift, drift, 0.2, 0.073, color)
         }
       } else if (weapon === 'machineGun' && tail === profile.tail && tz === z) {
-        this.drawLine(tx - 0.15 * dx, ty - 0.15 * dy, z, tx - 0.48 * dx, ty - 0.48 * dy, z, 0.034, GOLD)
+        // Every third round is a tracer: a long broken line of fire between the plain ones.
+        if (projectile.id % 3 === 0)
+          for (let i = 0; i < 3; i++) {
+            const near = 0.12 + i * 0.36
+            this.drawLine(tx - near * dx, ty - near * dy, z, tx - (near + 0.22) * dx, ty - (near + 0.22) * dy, z, 0.046 - i * 0.011, i ? SUN : GOLD)
+          }
+        else this.drawLine(tx - 0.15 * dx, ty - 0.15 * dy, z, tx - 0.4 * dx, ty - 0.4 * dy, z, 0.028, GOLD)
       } else if (weapon === 'rifle') {
-        this.drawLine(x, y, z, x + 0.4 * dx, y + 0.4 * dy, z, 0.018, WHITE)
+        // Faster than sound: a needle of light, the cone it drags and the rings it leaves behind.
+        this.drawLine(x, y, z, x + 0.46 * dx, y + 0.46 * dy, z, 0.018, CORES.rifle)
+        if (tz === z)
+          for (let side = -1; side <= 1; side += 2) {
+            this.drawLine(x + dx * 0.2, y + dy * 0.2, z, x - dx * 0.34 - dy * 0.17 * side, y - dy * 0.34 + dx * 0.17 * side, z, 0.013, VAPOR)
+            this.drawLine(x - dx * 0.4, y - dy * 0.4, z, x - dx * 0.78 - dy * 0.11 * side, y - dy * 0.78 + dx * 0.11 * side, z, 0.009, VAPOR)
+          }
+        if (sample && age > 0.02 && age < 0.3) this.poolFx('ring', tx, ty, tz, 0, 0, 0, 0.16, 0.26, VAPOR)
+      } else if (weapon === 'smg' && tail === profile.tail) {
+        // A stitched line: two quick dashes behind every needle.
+        for (let i = 0; i < 2; i++) {
+          const near = 0.09 + i * 0.17
+          this.drawLine(tx - near * dx, ty - near * dy, tz, tx - (near + 0.08) * dx, ty - (near + 0.08) * dy, tz, 0.017, color)
+        }
+      } else if (weapon === 'pistol' && tail === profile.tail) {
+        // A heavy round with a turning groove of light around it.
+        const a = sim.elapsed * 34 + projectile.id
+        for (let side = -1; side <= 1; side += 2) {
+          const swing = Math.cos(a) * 0.055 * side
+          this.drawLine(x - dy * swing, y + dx * swing, z + Math.sin(a) * 0.05 * side, tx, ty, tz, 0.012, MUZZLES.pistol.hue)
+        }
       }
       if (sample && element !== 'physical' && (sim.tick + projectile.id) % 3 === 0) {
         this.poolFx('spark', tx, ty, tz, -dx, -dy, 0.8, 0.23, 0.09, color)

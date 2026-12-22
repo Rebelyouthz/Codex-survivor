@@ -141,6 +141,40 @@ export function planDemise(e: CombatEvent, species: Species, seed: number, dista
   // Forces that ignore the weapon in hand.
   if (e.source === 'timber') return plan('timber', { crush: 1, forward: 0.8, up: 0, slide: 0.8 })
   if (e.source === 'shatter') return plan('shatter', { burst: 1, finish: 'ice', frost: 1, forward: 3.4, up: 1.6 })
+  // The land's own kills. The teeth hold what lands on them: it hangs, twitches and goes still.
+  if (e.source === 'teeth')
+    return pick(
+      () => plan('impaled', { clip: 'dieBack', hold: 1.2, rattle: 0.7, forward: 0.3, up: 0, slide: 0.9 }),
+      () => plan('run through', { clip: 'stagger', hold: 1.3, rattle: 0.5, forward: 0.1, up: 0, slide: 0.9 }),
+      () =>
+        plan('torn on the teeth', {
+          cuts: [cut(arm, foreArm, 0.1), cut(leg, shin, 0.16)],
+          clip: 'dieKnees',
+          hold: 0.8,
+          forward: 0.4,
+          up: 0.3,
+          slide: 0.8,
+        }),
+    )()
+  if (e.source === 'bloom') {
+    const iced = e.element === 'ice'
+    const over = iced ? { frost: 0.9, finish: 'ice' as const } : { char: 1, finish: 'seared' as const }
+    return pick(
+      () => plan('bloom burst', { ...over, burst: 1, forward: 6.2, up: 4.6 }),
+      () => plan('thrown by the bloom', { ...over, forward: 9, up: 5.4, tumble: span(5, 9) * lean }),
+      () =>
+        plan('bloom torn', {
+          ...over,
+          cuts: [cut(leg, thigh), cut(arm, upperArm, 0.03)],
+          forward: 6.8,
+          up: 4,
+          spin: 8 * lean,
+        }),
+      () =>
+        iced ? frozen() : plan('lit by the bloom', { ...over, clip: 'stagger', hold: 0.95, forward: 2.4, up: 0.2 }),
+    )()
+  }
+  if (e.source === 'stone') return electrocuted()
   // An open wound finishes what the blow began: no force, only legs that give way.
   if (e.source === 'bleed')
     return pick(
