@@ -351,6 +351,7 @@ export function campGoal(stock: Progression, field: FieldWork, p: Point): Goal {
           state.inventory.items.some((item) => item.kind === 'wrap') &&
           state.inventory.items.some((item) => item.kind === 'katana')
         ) {
+          if (!state.workshop.couplings) return { chapter, title: 'Open a sealed cache in the field for a coupling' }
           return {
             chapter: 'FIRST FIT · GEAR & INVENTORY',
             title: 'Mods · Katana → Wrap → Fit',

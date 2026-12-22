@@ -14,6 +14,22 @@ import { fused, unisons } from './mastery.ts'
 import { claw, inClaw } from './hunt.ts'
 import { vessels, blessings, type Vessel } from './urns.ts'
 import {
+  CACHE_REACH,
+  CACHE_TICKS,
+  FIELD_PARTS,
+  FIND_GRADES,
+  IMPALE_SPEED,
+  SCARAB,
+  TRAP,
+  bloomElement,
+  furnish,
+  stream,
+  cacheGrade as cacheGradeOf,
+  type Cache,
+  type Spoils,
+  type Trap,
+} from './spoils.ts'
+import {
   MAX_RANK,
   powerWeight,
   passiveWeight,
@@ -259,6 +275,12 @@ export interface Enemy {
   /** Blood still to lose. It drains fast at first and slows as the wound closes. */
   wound?: number
   woundWeapon?: WeaponId | 'enemy'
+  /** The golden scarab: it never attacks, it only wants to get away. Holds the tick at which it leaves. */
+  gilded?: number
+  /** Quarters of its life it has already paid for. */
+  shed?: number
+  /** Tick until which the teeth leave a heavy foe alone. */
+  gored?: number
   /** The scythe stroke that last cut it: thrown along with the edge, it must not be cut twice. */
   reaped?: number
   /** A flyer that lost a wing: -1 or 1 is the side it lost, in its own frame. 0 while whole. */
@@ -294,7 +316,7 @@ export interface Pickup {
   active: boolean
   x: number
   y: number
-  kind: 'xp' | 'scrap' | 'ore' | 'health'
+  kind: 'xp' | 'scrap' | 'ore' | 'health' | 'coin' | 'coupling' | 'find'
   value: number
   /** Where the drop left its foe. */
   ox: number
@@ -383,6 +405,7 @@ export interface CombatEvent {
   primed?: boolean
   hunter?: boolean
   breed?: Breed
+  gilded?: boolean
   /** Shape and reach of a creature's blow, for its effects. */
   strike?: Strike['shape']
   strikeReach?: number
@@ -1608,6 +1631,258 @@ export class CombatSim {
 
   private lastObjectiveTick = -1
   readonly urns: Vessel[]
+  /** Ground that kills, and the sealed caches of every sector. */
+  readonly traps: Trap[] = []
+  readonly caches: Cache[] = []
+  /** What Liv has picked up for her weapons. It is hers whether or not she makes it home. */
+  readonly spoils: Spoils = { couplings: 0, coins: 0, finds: [] }
+  trapKills = 0
+  scarabsCaught = 0
+  private readonly fortune: () => number
+  private readonly teeth: Trap[] = []
+  private teethPhase = 0
+  private nextScarab = 0
+  private scarabs = 0
+  scarab?: Enemy
+
+  /** Set out the caches and traps of a sector. The game calls it again once the scenery stands, so nothing grows inside a rock. */
+  furnish(phase: number, clear?: (x: number, y: number, radius: number) => boolean) {
+    if (!this.expedition || this.perimeter || this.pursuit || !this.profileRun || this.trainingOpening) return
+    const keep = [
+      ...this.objectives.map((o) => ({ x: o.x, y: o.y, clear: 3.6 })),
+      ...this.urns.filter((u) => u.phase === phase).map((u) => ({ x: u.x, y: u.y, clear: 1.6 })),
+    ]
+    const laid = furnish(this.pathSeed, this.stage, phase, this.arenaRadius, keep, clear)
+    const others = this.traps.filter((t) => t.phase !== phase),
+      sealed = this.caches.filter((c) => c.phase !== phase)
+    this.traps.splice(0, Infinity, ...others, ...laid.traps)
+    this.caches.splice(0, Infinity, ...sealed, laid.cache)
+    this.teethPhase = 0
+  }
+
+  /** Everything within `reach` of a blow that a trap answers to. */
+  private strikeTraps(x: number, y: number, reach: number, aimX = 0, aimY = 0, minDot = -1) {
+    for (const trap of this.traps) {
+      if (trap.phase !== this.phase || trap.kind === 'teeth') continue
+      const dx = trap.x - x,
+        dy = trap.y - y,
+        d = Math.hypot(dx, dy)
+      if (d <= reach + TRAP[trap.kind].radius && (minDot <= -1 || dx * aimX + dy * aimY >= d * minDot))
+        this.spring(trap)
+    }
+    for (const cache of this.caches) {
+      if (cache.phase !== this.phase || cache.openedAt >= 0) continue
+      const dx = cache.x - x,
+        dy = cache.y - y,
+        d = Math.hypot(dx, dy)
+      if (d <= reach + 0.6 && (minDot <= -1 || dx * aimX + dy * aimY >= d * minDot)) this.openCache(cache)
+    }
+  }
+
+  private spring(trap: Trap) {
+    if (this.tick < trap.readyAt || trap.litAt) return
+    if (trap.kind === 'bloom') {
+      // It swells before it bursts: time enough to step back, or to lead one more foe to it.
+      trap.litAt = this.tick + TRAP.bloom.fuse
+      const event = this.emit('warning', trap.x, trap.y, 0.4, TRAP.bloom.reach, 0, 0, 'enemy', bloomElement(this.stage))
+      if (event) event.source = 'bloom'
+      return
+    }
+    trap.usedAt = this.tick
+    trap.readyAt = this.tick + TRAP.stone.rest
+    this.arcTargets.clear()
+    let x = trap.x,
+      y = trap.y
+    for (let i = 0; i < TRAP.stone.links; i++) {
+      const foe = this.nearestEnemy(x, y, i ? TRAP.stone.jump : TRAP.stone.reach, this.arcTargets)
+      if (!foe) break
+      this.arcTargets.add(foe.id)
+      const dx = foe.x - x,
+        dy = foe.y - y,
+        d = Math.max(0.01, Math.hypot(dx, dy))
+      x = foe.x
+      y = foe.y
+      this.emitPower('lightning', x, y, foe.z + 0.7, Math.max(0.9, d), dx / d, dy / d, 'electric')
+      this.trapHit(foe, 'stone', dx / d, dy / d, 1 - i * 0.07, 'electric')
+    }
+    const event = this.emit('rune', trap.x, trap.y, 1.4, 1, 0, 0, 'enemy', 'electric')
+    if (event) event.source = 'stone'
+  }
+
+  /** The land strikes as hard as Liv does, and never less than a fair share of what it hits. */
+  private trapHit(foe: Enemy, kind: Trap['kind'], dx: number, dy: number, weight: number, element: ElementId) {
+    const spec = TRAP[kind]
+    const big = foe.kind === 'boss' ? 0.05 : foe.kind === 'brute' || foe.hunter || foe.breed === 'king' ? 0.4 : 1
+    const damage = Math.max(spec.damage * this.damageScale * Math.min(1, big + 0.4), foe.maxHealth * spec.share * big)
+    const kills = this.kills
+    this.hit(foe, damage * weight, 'enemy', element, dx, dy, 'core', kind)
+    this.trapKills += this.kills - kills
+  }
+
+  private updateTraps() {
+    for (const trap of this.traps) {
+      if (trap.phase !== this.phase || !trap.litAt || this.tick < trap.litAt) continue
+      trap.litAt = 0
+      trap.usedAt = this.tick
+      trap.readyAt = this.tick + TRAP.bloom.rest
+      const element = bloomElement(this.stage)
+      const event = this.emit('explosion', trap.x, trap.y, 0.3, TRAP.bloom.reach, 0, 0, 'rocket', element)
+      if (event) event.source = 'bloom'
+      for (let i = this.activeEnemies.length - 1; i >= 0; i--) {
+        const foe = this.activeEnemies[i]
+        if (!foe?.active) continue
+        const dx = foe.x - trap.x,
+          dy = foe.y - trap.y,
+          d = Math.max(0.1, Math.hypot(dx, dy))
+        if (d > TRAP.bloom.reach + foe.radius) continue
+        const push = foe.kind === 'boss' ? 1 : 8.5 * (1 - 0.18 * d)
+        foe.knockX += (dx / d) * push
+        foe.knockY += (dy / d) * push
+        this.trapHit(foe, 'bloom', dx / d, dy / d, limit(1.15 - d * 0.16, 0.5, 1), element)
+      }
+      // The next bloom over catches it.
+      this.strikeTraps(trap.x, trap.y, TRAP.bloom.reach)
+    }
+    if (this.teethPhase !== this.phase) {
+      this.teethPhase = this.phase
+      this.teeth.length = 0
+      for (const trap of this.traps) if (trap.kind === 'teeth' && trap.phase === this.phase) this.teeth.push(trap)
+    }
+    const p = this.player
+    for (const cache of this.caches) {
+      if (cache.phase !== this.phase || cache.openedAt >= 0) continue
+      const near = (cache.x - p.x) ** 2 + (cache.y - p.y) ** 2 < CACHE_REACH ** 2
+      cache.worked = near ? cache.worked + 1 : Math.max(0, cache.worked - 2)
+      if (cache.worked >= CACHE_TICKS) this.openCache(cache)
+    }
+  }
+
+  /** A foe thrown across a bed of teeth stays on it. */
+  private impale(foe: Enemy) {
+    if (!this.teeth.length || foe.gilded || foe.z > 1.1 || (foe.gored ?? 0) > this.tick) return false
+    const speed = Math.hypot(foe.knockX, foe.knockY)
+    if (speed < IMPALE_SPEED) return false
+    for (const bed of this.teeth) {
+      if ((foe.x - bed.x) ** 2 + (foe.y - bed.y) ** 2 > TRAP.teeth.radius ** 2) continue
+      bed.usedAt = this.tick
+      foe.gored = this.tick + TRAP.teeth.rest
+      const dx = foe.knockX / speed,
+        dy = foe.knockY / speed
+      foe.knockX *= 0.2
+      foe.knockY *= 0.2
+      this.trapHit(foe, 'teeth', dx, dy, 1, 'physical')
+      return !foe.active
+    }
+    return false
+  }
+
+  private openCache(cache: Cache) {
+    if (cache.openedAt >= 0) return
+    cache.openedAt = this.tick
+    const { x, y, grade } = cache
+    const event = this.emit('objective', x, y, 0.6, 1, 0, 0, this.currentWeapon, 'physical', 'core', undefined)
+    if (event) {
+      event.source = 'cache'
+      event.message = FIND_GRADES[grade] + ' cache'
+      event.power = grade
+    }
+    for (let i = 0; i < 1 + (grade >> 1); i++) this.spawnPickup(x, y, 'coupling', 1, 0, 0, 0.35)
+    if (this.fortune() < 0.34 + 0.14 * grade) this.spawnPickup(x, y, 'find', 1, 0, 0, 0.4, Math.min(5, grade))
+    for (let i = 0; i < 3; i++) this.spawnPickup(x, y, 'coin', 1 + grade, 0, 0, 0.4)
+    for (let i = 0; i < 2 + grade; i++)
+      this.spawnPickup(x, y, 'xp', RUNE_XP[Math.min(3, grade)], 0, 0, 0.5, Math.min(3, grade))
+    this.spawnPickup(x, y, 'scrap', 6 + 3 * grade, 0, 0, 0.3)
+  }
+
+  /** The scarab crosses the field a few times a run. It is worth dropping everything for. */
+  private callScarab() {
+    if (this.scarabs >= SCARAB.most || this.tick < this.nextScarab || (this.scarab?.active && this.scarab.gilded))
+      return
+    if (this.bossSpawned || !this.spawnEnemy('wing', 8.6, this.fortune() * TWO_PI)) return
+    this.scarabs++
+    this.nextScarab = this.tick + 60 * (SCARAB.stay + SCARAB.gap + this.fortune() * SCARAB.spread)
+    const foe = this.activeEnemies[this.activeEnemies.length - 1]!
+    this.scarab = foe
+    foe.gilded = this.tick + SCARAB.stay * 60
+    foe.shed = 0
+    foe.shrike = false
+    foe.radius = 0.62
+    foe.z = 2.4
+    foe.health = foe.maxHealth = Math.round(foe.maxHealth * SCARAB.health)
+    const event = this.emit('warning', foe.x, foe.y, 1.4, 1, 0, 0, 'enemy', 'physical', 'core', 'wing', 'Golden Scarab')
+    if (event) event.gilded = true
+  }
+
+  private flit(foe: Enemy) {
+    const p = this.player
+    const dx = foe.x - p.x,
+      dy = foe.y - p.y,
+      d = Math.max(0.01, Math.hypot(dx, dy)),
+      left = foe.gilded! - this.tick,
+      t = this.elapsed
+    if (left <= 0) {
+      // Out of patience: up and away.
+      foe.z += STEP * 4.6
+      foe.x += (dx / d) * STEP * 9
+      foe.y += (dy / d) * STEP * 9
+      if (foe.z > 9) {
+        const event = this.emit(
+          'warning',
+          foe.x,
+          foe.y,
+          foe.z,
+          0,
+          0,
+          0,
+          'enemy',
+          'physical',
+          'core',
+          'wing',
+          'The scarab got away',
+        )
+        if (event) event.gilded = true
+        this.releaseEnemy(foe)
+      }
+      return
+    }
+    // It circles Liv in a wavering ring, darting in close enough to be cut every few seconds.
+    const want = 4.4 + 2.1 * Math.sin(t * 0.9 + foe.id) - (Math.sin(t * 0.47 + foe.id) > 0.72 ? 2.2 : 0)
+    const turn = foe.id % 2 ? 1 : -1
+    const pull = limit((want - d) * 0.9, -1, 1)
+    const weave = 0.75 + 0.45 * Math.sin(t * 2.3)
+    const vx = (dx / d) * pull - (dy / d) * turn * weave,
+      vy = (dy / d) * pull + (dx / d) * turn * weave
+    const speed = SCARAB.speed * (frosted(foe) ? 0.5 : 1) * STEP
+    foe.x += vx * speed
+    foe.y += vy * speed
+    foe.chargeX = vx
+    foe.chargeY = vy
+    foe.z += (0.95 + 0.28 * Math.sin(t * 3.1) - foe.z) * 0.07
+    const lost = Math.floor((1 - foe.health / foe.maxHealth) * 4)
+    while (foe.shed! < Math.min(3, lost)) {
+      foe.shed!++
+      this.spawnPickup(foe.x, foe.y, 'xp', RUNE_XP[2], 0, 0, 0.4, 2)
+      this.spawnPickup(foe.x, foe.y, 'coin', 2, 0, 0, 0.4)
+    }
+  }
+
+  private crackScarab(x: number, y: number, dx: number, dy: number) {
+    this.scarabsCaught++
+    for (let i = 0; i < 5; i++) this.spawnPickup(x, y, 'xp', RUNE_XP[3], dx, dy, 0.35 + 0.08 * i, 3)
+    for (let i = 0; i < 4; i++) this.spawnPickup(x, y, 'coin', 3, dx, dy, 0.3 + 0.1 * i)
+    this.spawnPickup(x, y, 'coupling', 1, dx, dy, 0.3)
+    if (this.fortune() < 0.55)
+      this.spawnPickup(x, y, 'find', 1, dx, dy, 0.35, cacheGradeOf(this.fortune(), this.stage + this.phase))
+  }
+
+  private bagFind(grade: number) {
+    const find = {
+      kind: FIELD_PARTS[Math.floor(this.fortune() * FIELD_PARTS.length)]!,
+      rarity: FIND_GRADES[limit(grade, 0, 5)]!,
+    }
+    this.spoils.finds.push(find)
+    return find
+  }
   readonly blessingEnds = { wind: 0, ember: 0, tempo: 0 }
   private breakUrn(urn: Vessel) {
     if (urn.brokenAt >= 0) return
@@ -1660,6 +1935,8 @@ export class CombatSim {
     this.expedition = this.perimeter || this.pursuit || options.expedition === true
     this.urns =
       this.expedition && !this.perimeter && !this.pursuit ? vessels(this.pathSeed, this.stage, this.route) : []
+    this.fortune = stream(this.pathSeed ^ 0x2545f491)
+    this.nextScarab = 60 * (SCARAB.first + this.fortune() * SCARAB.spread)
     this.discoveries = options.discoveries ?? []
     this.favorite = options.favorite
     this.bonuses = options.bonuses ?? {}
@@ -1896,6 +2173,7 @@ export class CombatSim {
         },
       )
     }
+    for (let phase = this.route ? 3 : 1; phase > 0; phase--) this.furnish(phase)
   }
 
   get elapsed() {
@@ -2034,6 +2312,8 @@ export class CombatSim {
     } else if (!this.perimeter) {
       this.updatePacing()
       if (this.expedition) this.updateRift()
+      if (this.traps.length) this.updateTraps()
+      if (this.profileRun && (this.route || this.endless)) this.callScarab()
     }
     if (this.status !== 'active') return
     this.updateEnemies()
@@ -2231,7 +2511,7 @@ export class CombatSim {
     event.element = element
     event.zone = zone
     event.primed = false
-    event.hunter = false
+    event.hunter = event.gilded = false
     event.breed = event.strike = undefined
     event.strikeReach = 0
     event.enemyKind = enemyKind
@@ -2826,6 +3106,7 @@ export class CombatSim {
         d = Math.hypot(x, y)
       if (d <= radius + 0.38 && x * aimX + y * aimY >= d * minDot) this.breakUrn(urn)
     }
+    if (this.traps.length) this.strikeTraps(player.x, player.y, radius, aimX, aimY, minDot)
     for (let index = this.activeEnemies.length - 1; index >= 0; index -= 1) {
       const enemy = this.activeEnemies[index]
       if (!enemy?.active) continue
@@ -3076,6 +3357,27 @@ export class CombatSim {
             first = at
           }
         }
+        let trap: Trap | undefined
+        for (const other of this.traps) {
+          if (other.phase !== this.phase || other.kind === 'teeth' || this.tick < other.readyAt) continue
+          const room = TRAP[other.kind].radius + projectile.radius
+          const at = collisionTime(projectile.x, projectile.y, dx, dy, other.x, other.y, room)
+          if (at < first) {
+            trap = other
+            pot = undefined
+            first = at
+          }
+        }
+        let chest: Cache | undefined
+        for (const cache of this.caches) {
+          if (cache.phase !== this.phase || cache.openedAt >= 0) continue
+          const at = collisionTime(projectile.x, projectile.y, dx, dy, cache.x, cache.y, 0.6 + projectile.radius)
+          if (at < first) {
+            chest = cache
+            trap = pot = undefined
+            first = at
+          }
+        }
         const segment = Math.min(1, first)
         const sceneryPower = projectile.weapon === 'rocket' ? 3 : projectile.weapon === 'shotgun' ? 0.55 : 1
         const sceneryHit = this.traceScenery?.(
@@ -3132,9 +3434,12 @@ export class CombatSim {
           this.releaseProjectile(i, projectile)
           continue
         }
-        if (pot) {
-          this.breakUrn(pot)
-          if (projectile.weapon === 'rocket') this.explode(projectile, pot.x, pot.y)
+        const struck = pot ?? trap ?? chest
+        if (struck) {
+          if (pot) this.breakUrn(pot)
+          else if (trap) this.spring(trap)
+          else this.openCache(chest!)
+          if (projectile.weapon === 'rocket') this.explode(projectile, struck.x, struck.y)
           if (--projectile.hitsRemaining <= 0 || projectile.weapon === 'rocket') {
             this.releaseProjectile(i, projectile)
             continue
@@ -3302,6 +3607,7 @@ export class CombatSim {
     for (const urn of this.urns)
       if (urn.phase === this.phase && urn.brokenAt < 0 && Math.hypot(urn.x - x, urn.y - y) <= 2.75 + extra)
         this.breakUrn(urn)
+    if (this.traps.length) this.strikeTraps(x, y, 2.75 + extra)
     this.emit('explosion', x, y, 0.25, 2.6 + extra, 0, 0, 'rocket', element)
     for (let index = this.activeEnemies.length - 1; index >= 0; index -= 1) {
       const enemy = this.activeEnemies[index]
@@ -3639,7 +3945,8 @@ export class CombatSim {
     enemy.statusElement = 'physical'
     enemy.chill = 0
     enemy.wound = 0
-    enemy.reaped = undefined
+    enemy.reaped = enemy.gilded = undefined
+    enemy.gored = 0
     this.activeEnemies.push(enemy)
     return true
   }
@@ -3680,8 +3987,13 @@ export class CombatSim {
       }
       enemy.x += enemy.knockX * STEP
       enemy.y += enemy.knockY * STEP
+      if (this.impale(enemy)) continue
       enemy.knockX *= 0.9
       enemy.knockY *= 0.9
+      if (enemy.gilded) {
+        this.flit(enemy)
+        continue
+      }
       if (enemy.breed) {
         this.stalk(enemy, SPECIES[enemy.breed])
         continue
@@ -4445,6 +4757,7 @@ export class CombatSim {
       event.eccentricity = eccentricity
       event.hunter = enemy.hunter
       event.breed = enemy.breed
+      event.gilded = !!enemy.gilded
       event.targetId = enemy.id
       event.targetGeneration = enemy.generation
       event.powerId = contact?.powerId
@@ -4523,6 +4836,7 @@ export class CombatSim {
 
   private releaseEnemy(enemy: Enemy) {
     if (this.hunter === enemy) this.hunter = undefined
+    if (this.scarab === enemy) this.scarab = undefined
     enemy.active = false
     enemy.health = 0
     enemy.telegraph = 0
@@ -4593,11 +4907,13 @@ export class CombatSim {
       event.eccentricity = eccentricity
       event.hunter = enemy.hunter
       event.breed = enemy.breed
+      event.gilded = !!enemy.gilded
       event.targetId = enemy.id
       event.targetGeneration = enemy.generation
       event.powerId = powerId
     }
     if (this.pursuit) return
+    if (enemy.gilded) return this.crackScarab(enemy.x, enemy.y, dx, dy)
     // The killing blow throws the drops: heavier weapons and harder hits send them
     // farther and spin them faster. Burning or poison leaves them close.
     const push = dx || dy ? (weapon === 'enemy' ? 0.5 : THROW[powerId ?? weapon]) : 0.12
@@ -4643,9 +4959,14 @@ export class CombatSim {
       this.spawnPickup(enemy.x, enemy.y, 'health', 12, dx, dy, force * 0.5)
     }
     if (supply > 0.84) this.refillAmmo(0.08)
+    // The great hunters carry what holds a weapon together.
+    if ((enemy.hunter || enemy.breed === 'king') && this.traps.length && this.fortune() < 0.6)
+      this.spawnPickup(enemy.x, enemy.y, 'coupling', 1, dx, dy, force * 0.6)
     if (enemy.kind === 'boss' && this.endless) {
       // A depth Warden pays out but never ends the dive.
       this.securedLoot.essence += 2 + this.depth
+      this.spawnPickup(enemy.x, enemy.y, 'coupling', 1, dx, dy, 0.4)
+      this.spawnPickup(enemy.x, enemy.y, 'find', 1, dx, dy, 0.5, Math.min(5, 1 + this.depth))
       this.addScore(400 * this.depth, 'warden')
       this.emit(
         'checkpoint',
@@ -4664,6 +4985,11 @@ export class CombatSim {
       return
     }
     if (enemy.kind !== 'boss') return
+    // The Warden falls and the run is over: what it carried goes straight into the bag.
+    if (this.traps.length) {
+      this.spoils.couplings += 2
+      this.bagFind(this.stage + (this.fortune() < 0.3 ? 2 : 1))
+    }
     this.securedLoot.essence += 10 + this.stage * 3
     this.securedLoot.ore += 6 + this.stage
     this.status = 'victory'
@@ -4992,22 +5318,26 @@ export class CombatSim {
         }
         continue
       }
+      let found: Spoils['finds'][number] | undefined
       if (pickup.kind === 'xp')
         this.xp += pickup.value + (this.skills.includes('harvest') ? 1 : 0) + this.cardLevel('scavenger')
       else if (pickup.kind === 'scrap') this.securedLoot.scrap += pickup.value
       else if (pickup.kind === 'ore') this.securedLoot.ore += pickup.value
+      else if (pickup.kind === 'coin') this.spoils.coins += pickup.value
+      else if (pickup.kind === 'coupling') this.spoils.couplings += pickup.value
+      else if (pickup.kind === 'find') found = this.bagFind(pickup.rarity)
       else
         player.health = Math.min(
           player.maxHealth,
           player.health + pickup.value + (this.skills.includes('remedy') ? 8 : 0),
         )
-      this.emit(
+      const event = this.emit(
         'pickup',
         pickup.x,
         pickup.y,
         0.2,
         pickup.value,
-        pickup.kind === 'xp' ? pickup.rarity : 0,
+        pickup.kind === 'xp' || pickup.kind === 'find' ? pickup.rarity : 0,
         0,
         this.currentWeapon,
         'physical',
@@ -5015,6 +5345,7 @@ export class CombatSim {
         undefined,
         pickup.kind,
       )
+      if (event) event.source = found?.kind
       pickup.active = false
       this.activePickups.splice(index, 1)
       this.pickupFree.push(pickup.id)

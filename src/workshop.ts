@@ -34,6 +34,8 @@ export type Workshop = {
   chapter: number
   visited: Building[]
   parts: number
+  /** Warden couplings: what seats a part in a weapon. Found only in the field. */
+  couplings: number
   alloy: number
   weave: number
   programs: Implant[]

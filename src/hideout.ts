@@ -1,3 +1,4 @@
+import { COUPLING_COST } from './spoils.ts'
 import {
   consignment,
   shipment,
@@ -1687,6 +1688,9 @@ export class HideoutPanel {
       ),
     )
     const supplies = element('div', 'craft-stock')
+    const joints = element('span', '', 'Warden couplings · ' + stock.workshop.couplings)
+    joints.prepend(art('couplings', 'hideout-emblem'))
+    supplies.append(joints)
     for (const id of keys(materials)) {
       const amount = element('span', '', materials[id] + ' · ' + stock.workshop[id])
       amount.prepend(art(id, 'hideout-emblem'))
@@ -1735,7 +1739,7 @@ export class HideoutPanel {
       armor:
         'Kestrel favours speed. Bastion favours defence. Match 2, 4 or 6 pieces. Chest runes grant 12 HP, other worn runes grant 3 HP.',
       parts:
-        'In Gear & Inventory open Mods, select a weapon and tap its socket. Preview a part, then tap Fit. Fitted parts can be removed and reused.',
+        'In Gear & Inventory open Mods, select a weapon and tap its socket. Preview a part, then tap Fit. Fitting takes Warden couplings from the field. A part can be removed and used again.',
       rune: 'In Gear & Inventory open Mods and choose a weapon or wearable. Each item takes one rune.',
     }
     bench.append(element('p', 'hideout-muted', hint[this.category]))
@@ -2012,7 +2016,21 @@ export class HideoutPanel {
       const fitting = candidate ?? old
       if (fitting) {
         describe(fitting)
-        hint(!game.buildInfo('forge').completed ? 'Build the Forge to fit parts.' : ITEM_GUIDE[fitting.kind])
+        const need = COUPLING_COST[fitting.rarity],
+          held = game.state.workshop.couplings
+        hint(
+          !game.buildInfo('forge').completed
+            ? 'Build the Forge to fit parts.'
+            : fitting !== old && held < need
+              ? 'Needs ' +
+                need +
+                ' Warden coupling' +
+                (need > 1 ? 's' : '') +
+                ' · ' +
+                held +
+                ' held. Open caches and bring down Wardens.'
+              : ITEM_GUIDE[fitting.kind],
+        )
         const slot = current!
         const apply = (part?: string) => {
           const ok = slot === 'rune' ? game.socketRune(base.id, part) : game.attachMod(base.id, slot, part)
@@ -2031,7 +2049,12 @@ export class HideoutPanel {
               this.original = !this.original
               this.render()
             }),
-            this.action('bind', old ? 'Replace' : 'Fit', () => apply(fitting.id), !game.buildInfo('forge').completed),
+            this.action(
+              'bind',
+              (old ? 'Replace' : 'Fit') + ' · ' + need + (need > 1 ? ' couplings' : ' coupling'),
+              () => apply(fitting.id),
+              !game.buildInfo('forge').completed || held < need,
+            ),
           )
       } else {
         line.append(element('strong', '', ITEMS[base.kind].label))
@@ -2040,7 +2063,7 @@ export class HideoutPanel {
             ? 'Build the Forge to fit parts.'
             : pool.length
               ? 'Tap a part to try it, or drag it to its socket.'
-              : 'Find parts in chests, at the Shop or in Forge → Parts.',
+              : 'Find parts in caches, chests, at the Shop or in Forge → Parts.',
         )
       }
     } else if (guns) {
@@ -2370,13 +2393,14 @@ export class HideoutPanel {
     const options = element('div', 'hideout-item-options')
     const actions = element('div', 'hideout-actions')
     const details = ITEMS[item.kind]
+    const fitted = keys(ITEMS).some((kind) => ITEMS[kind].mods?.some((slot) => slot === details.slot))
     actions.append(
       this.action(
         `upgrade-${item.id}`,
-        `Upgrade · ${item.level + 1} scrap · 1 part`,
+        `Upgrade · ${item.level + 1} scrap · 1 ${fitted ? 'coupling' : 'part'}`,
         () => this.progression.upgradeItem(item.id),
         item.level >= item.tier * GEAR.levelsPerTier ||
-          !this.progression.state.workshop.parts ||
+          !this.progression.state.workshop[fitted ? 'couplings' : 'parts'] ||
           !this.canPay({ scrap: item.level + 1 }),
         'The object was given a new level.',
       ),

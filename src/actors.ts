@@ -1,5 +1,6 @@
 import { Flare, type Glint } from './flare.ts'
 import { SteelView } from './steelView.ts'
+import { EMBER, RIME, SpoilsView } from './spoilsView.ts'
 import { Gore } from './gore.ts'
 import { ShotLight, lightBloom } from './shotLight.ts'
 import { claw } from './hunt.ts'
@@ -48,6 +49,8 @@ const GIB = new THREE.Color('#5c1512')
 const BONE = new THREE.Color('#a29e82')
 const FLESH = new THREE.Color('#b4121d')
 const ICHOR = new THREE.Color('#c4ec3e')
+const CHARRED = new THREE.Color('#120b09')
+const RIMED = new THREE.Color('#7fb4cc')
 const INSIDES = { blood: FLESH, ichor: ICHOR, bone: BONE }
 /** Blood as it leaves a body and as it lies on the ground: far darker than the bright droplets. */
 const SHEETS = { blood: new THREE.Color('#a30d1c'), ichor: new THREE.Color('#7f9f1d'), bone: undefined }
@@ -795,6 +798,7 @@ export class Actors {
   /** The ground in view. Loot outside it stays where it is, but is not drawn. */
   window?: { left: number; right: number; near: number; far: number }
   private readonly steel = new SteelView()
+  private readonly spoils = new SpoilsView()
   private readonly flare = new Flare(coarsePointer ? 72 : 112)
   /** How much blood is still on the edge; it colours the next strokes. */
   private bloodied = 0
@@ -922,7 +926,7 @@ export class Actors {
 
   constructor(scene: THREE.Scene) {
     this.root.add(this.creatures.root, this.omens.mesh, this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.companion.pet, this.heroShadow, this.reticle, this.guard, ...this.batches)
-    this.root.add(this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh, this.steel.root)
+    this.root.add(this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh, this.steel.root, this.spoils.root)
     this.hero.rig.right.add(this.tools)
     this.tools.name = 'Liv · tools'
     this.axe.name = 'axe'
@@ -1060,6 +1064,7 @@ export class Actors {
     this.gore.dispose()
     this.flare.dispose()
     this.steel.dispose()
+    this.spoils.dispose()
     this.omens.dispose()
     this.foes.dispose()
     this.hero.disposeRelics()
@@ -1594,8 +1599,45 @@ export class Actors {
     }
   }
 
+  /** The scarab does not bleed. It sheds its shell, and in the end it breaks like a jar of coins. */
+  private gild(event: CombatEvent, killed: boolean) {
+    for (let i = killed ? 22 : 5; i > 0; i--) {
+      const a = Math.random() * TAU,
+        s = (killed ? 2 : 1) + Math.random() * (killed ? 4.4 : 2)
+      this.poolFx('debris', event.x, event.y, event.z, Math.cos(a) * s + event.dx * 1.6, Math.sin(a) * s + event.dy * 1.6, 1.6 + Math.random() * 3.4, 0.8 + Math.random() * 0.7, 0.05 + Math.random() * (killed ? 0.11 : 0.05), i % 3 ? GOLD : SUN)
+    }
+    this.burst(event, killed ? 34 : 6, GOLD, killed ? 7 : 4)
+    if (!killed) return
+    this.poolFx('ring', event.x, event.y, 0.12, 0, 0, 0, 0.5, 3.4, GOLD)
+    this.poolFx('flare', event.x, event.y, event.z, 0, 0, 0, 0.24, 1.5, SUN)
+    this.light.position.set(event.x, 1.8, event.y)
+    this.light.color.copy(GOLD)
+    this.light.intensity = 46
+  }
+
+  /** A bloom goes up: a wall of heat, its own shards, and scorched ground. */
+  private burstBloom(event: CombatEvent) {
+    const tone = event.element === 'ice' ? RIME : EMBER
+    for (let i = 0; i < 26; i++) {
+      const a = (i * TAU) / 26 + Math.random() * 0.2,
+        s = 3 + Math.random() * 6
+      this.poolFx('debris', event.x, event.y, 0.5, Math.cos(a) * s, Math.sin(a) * s, 2 + Math.random() * 4.5, 0.9 + Math.random() * 0.6, 0.07 + Math.random() * 0.12, i % 3 ? tone : STONE)
+      if (i % 2) this.poolFx('smoke', event.x + Math.cos(a) * 0.8, event.y + Math.sin(a) * 0.8, 0.4, Math.cos(a) * 1.9, Math.sin(a) * 1.9, 1.3, 0.75 + Math.random() * 0.4, 0.8 + Math.random() * 0.6, event.element === 'ice' ? WATER : SMOKE)
+    }
+    this.burst(event, 38, tone, 10)
+    this.poolFx('ring', event.x, event.y, 0.13, 0, 0, 0, 0.4, event.power * 1.12, tone)
+    this.poolFx('aura', event.x, event.y, 0.12, 0, 0, 0, 0.3, event.power * 0.9, tone)
+    this.poolFx('flare', event.x, event.y, 0.8, 0, 0, 0, 0.2, 2.6, tone)
+    this.light.position.set(event.x, 1.6, event.y)
+    this.light.color.copy(tone)
+    this.light.intensity = 78
+    const a = Math.random() * TAU
+    this.gore.lay('splat', event.x, event.y, Math.cos(a), Math.sin(a), 4.2, 4.2, 22, event.element === 'ice' ? RIMED : CHARRED)
+  }
+
   private impact(event: CombatEvent, sim: CombatSim) {
     const killed = event.type === 'kill'
+    if (event.gilded) return this.gild(event, killed)
     if (event.primed && !killed) this.burst(event, event.weapon === 'shotgun' ? 2 : 7, GOLD, 4)
     const creature = !!event.breed && this.creatures.ready(event.breed)
     const living = creature
@@ -2138,6 +2180,14 @@ export class Actors {
     this.gore.budget = this.effects.blood > 0 ? Math.round(12 * this.effects.density) : 0
     for (const event of sim.events) {
       switch (event.type) {
+        case 'rune':
+          if (event.source !== 'stone') break
+          for (let i = 0; i < 3; i++) this.poolFx('ring', event.x, event.y, 0.14 + i * 0.5, 0, 0, 0, 0.26 + i * 0.06, 1.7 - i * 0.4, LIGHTNING)
+          this.poolFx('flare', event.x, event.y, 2.3, 0, 0, 0, 0.16, 1.1, LIGHTNING)
+          this.light.position.set(event.x, 2.4, event.y)
+          this.light.color.copy(LIGHTNING)
+          this.light.intensity = 52
+          break
         case 'evade':
           this.poolFx('ring', event.x, event.y, 0.14, 0, 0, 0, 0.38, 2.1, WATER)
           for (let i = 0; i < 12; i++) {
@@ -2255,6 +2305,18 @@ export class Actors {
         case 'special':
         case 'explosion':
         case 'objective': {
+          if (event.source === 'bloom') {
+            this.burstBloom(event)
+            break
+          }
+          if (event.source === 'cache') {
+            const tone = RUNE_COLORS[Math.min(5, event.power)]!
+            this.burst(event, 26, tone, 6)
+            this.burst(event, 14, GOLD, 4)
+            this.poolFx('ring', event.x, event.y, 0.11, 0, 0, 0, 0.5, 2.6, tone)
+            this.poolFx('flare', event.x, event.y, 0.7, 0, 0, 0, 0.22, 1.2, tone)
+            break
+          }
           if (event.type === 'special' && event.weapon !== 'enemy') {
             if (event.weapon === 'katana') {
               this.rising = false
@@ -2680,6 +2742,8 @@ export class Actors {
     this.creatures.gore = this.effects.blood
     this.creatures.begin(dt, sim.player.x, sim.player.y)
     this.omens.begin(dt)
+    this.spoils.begin(sim.elapsed)
+    if (sim.traps.length) this.spoils.field(sim, this.omens)
     this.hunter.begin(dt, sim.enemyCount, this.effects.blood, this.hunterTrace)
     const sample = dt > 0 && this.trailTick !== sim.tick
     if (sample) this.trailTick = sim.tick
@@ -2698,6 +2762,14 @@ export class Actors {
           ? Math.atan2(enemy.chargeX ?? 0, enemy.chargeY ?? 0)
           : Math.atan2(sim.player.x - enemy.x, sim.player.y - enemy.y)
       if (this.smears[enemy.id]?.time) this.slides(enemy, dt)
+      if (enemy.gilded) {
+        this.spoils.scarab(enemy, sim.elapsed)
+        this.draw(this.shadows, enemy.x, enemy.y, 0.016, 0.52, 1, 0.6, heading)
+        // Gold dust falls from it wherever it goes.
+        if (sample && sim.tick % 3 === 0)
+          this.poolFx('spark', enemy.x + (Math.random() - 0.5) * 0.6, enemy.y + (Math.random() - 0.5) * 0.6, enemy.z + 0.3, 0, 0, -0.5, 0.55, 0.035 + Math.random() * 0.04, GOLD)
+        continue
+      }
       if (enemy.wound) this.drip(enemy, sim)
       if (enemy.breed && this.beast(enemy, heading, dt, !!cull, sim)) continue
       if (cull && !charging && !enemy.telegraph && !enemy.hunter && size < 2) {
@@ -3003,6 +3075,10 @@ export class Actors {
           )
         continue
       }
+      if (this.spoils.drop(item, sim.elapsed)) {
+        this.runes.shadow(item.x, item.y, item.z, 0.24)
+        continue
+      }
       const tint = item.kind === 'health' ? RED : GOLD
       const size = 0.25
       const rest = item.landed ? 0.25 + Math.sin(sim.elapsed * 4 + item.id) * 0.065 : 0
@@ -3087,6 +3163,7 @@ export class Actors {
     // Blood turned off in the settings takes what already lies there with it.
     if (this.effects.blood <= 0 && this.gore.count) this.gore.clear()
     this.steel.update(sim, dt)
+    this.spoils.finish()
     this.dripTick = sim.tick
     this.gore.step(dt, this.daylight)
     this.flare.step(dt)

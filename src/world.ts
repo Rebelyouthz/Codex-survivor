@@ -440,6 +440,7 @@ const DEBRIS_COLORS: Record<Scenery['kind'], number[]> = {
   rock: [0x938a75, 0xb5a98b, 0x6a685a],
 }
 
+const overhead = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0))
 function sceneryCell(value: number) {
   return Math.max(-SCENERY_EXTENT, Math.min(SCENERY_EXTENT, Math.floor(value / SCENERY_CELL)))
 }
@@ -794,6 +795,25 @@ export class World {
     const force = Number.isFinite(power) ? THREE.MathUtils.clamp(power, 0.1, 4) : 1
     this.strike(result, x0 + dx * closest, z0 + dz * closest, dx / length, dz / length, force)
     return closest
+  }
+
+  /** True where nothing solid stands within `room` metres. */
+  open(x: number, z: number, room: number) {
+    for (let cz = sceneryCell(z - room - 2); cz <= sceneryCell(z + room + 2); cz++)
+      for (let cx = sceneryCell(x - room - 2); cx <= sceneryCell(x + room + 2); cx++)
+        for (const prop of this.scenery.get(sceneryKey(cx, cz)) ?? [])
+          if ((prop.x - x) ** 2 + (prop.z - z) ** 2 < (prop.radius + room) ** 2) return false
+    // Gates, towers and other landmarks keep no list of their own: look down on the spot instead.
+    const group = this.landmark?.group
+    if (!group) return true
+    group.updateMatrixWorld()
+    for (let i = 0; i < 5; i++) {
+      const a = (i * Math.PI) / 2,
+        r = i ? room : 0
+      overhead.ray.origin.set(x + Math.cos(a) * r, 14, z + Math.sin(a) * r)
+      if (overhead.intersectObject(group, true).some((hit) => hit.point.y > 0.4)) return false
+    }
+    return true
   }
 
   plant(x: number, z: number, yaw: number) {

@@ -197,6 +197,30 @@ export class GameSound {
       if (event.message === 'Skinwalker') this.assets?.effect('skinwalker_shriek_01', 0.5)
       if (event.message === 'Claw' || event.message === 'Rake') this.assets?.effect('skinwalker_claw_01', 0.6)
       if (event.hunter && event.type === 'kill') this.assets?.effect('skinwalker_death_01', 0.56)
+      if (event.source === 'stone' && event.type === 'rune') {
+        this.noise('stone-crack', 3200, 0.16, 0.4)
+        this.tone('stone-bolt', 1900, 130, 0.22, 0.2, 'sawtooth')
+        this.tone('stone-hum', 92, 58, 0.5, 0.22, 'sine', 0.05)
+        continue
+      }
+      if (event.gilded && event.type === 'warning') {
+        // It comes in on three rising bells, and leaves on two falling ones.
+        const notes = event.power ? [1318, 1760, 2637] : [1760, 1174]
+        notes.forEach((n, i) => this.tone('scarab-' + i, n, n * 1.004, 0.42, 0.09, 'sine', i * 0.09))
+        continue
+      }
+      if (event.gilded && event.type === 'kill') {
+        this.noise('gold-break', 5200, 0.2, 0.3)
+        ;[1568, 2093, 2637, 3136].forEach((n, i) => this.tone('gold-' + i, n, n, 0.5, 0.08, 'sine', i * 0.05))
+      }
+      if (event.source === 'teeth' && event.type === 'kill') {
+        this.noise('impale', 900, 0.17, 0.44)
+        this.tone('impale-low', 190, 52, 0.14, 0.3, 'triangle')
+      }
+      if (event.type === 'pickup' && (event.message === 'coupling' || event.message === 'find')) {
+        this.tone('find-a', 784, 790, 0.16, 0.12, 'triangle')
+        this.tone('find-b', 1174, 1180, 0.3, 0.1, 'sine', 0.07)
+      }
       if (event.type === 'rune') {
         this.rune(event.dx, event.power)
         continue

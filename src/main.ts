@@ -1,3 +1,4 @@
+import { Finds } from './finds.ts'
 import { openAtlas, linkHint } from './pathAtlas.ts'
 import { completion } from './mastery.ts'
 import { MAX_RANK, type PathOption } from './refinement.ts'
@@ -90,6 +91,7 @@ import './profile.css'
 import './desk.css'
 import './coach.css'
 import './vitals.css'
+import './finds.css'
 import './pad.css'
 import { PadMenus } from './pad.ts'
 import { BuildTray, trayEntries } from './tray.ts'
@@ -1136,6 +1138,7 @@ function startRun(endless = false, short = false, perimeter = false): void {
   if (!trial && !perimeter && !endless) pendingScenes.push(chapterKey(selectedStage, 'entry'))
   hudSignature = ''
   tray.reset()
+  finds.clear()
   seed = Math.floor(Math.random() * 0x7fff_ffff)
   runId = crypto.randomUUID?.() ?? Date.now() + '-' + seed
   const ranged = profile.inventory.items.find((item) => item.id === profile.inventory.equipped.ranged)
@@ -1231,6 +1234,36 @@ function startRun(endless = false, short = false, perimeter = false): void {
   )
 }
 
+/** What each thing in the field is for, said once, the first time Liv walks up to it. */
+const FIELD_NOTES: Record<string, string> = {
+  bloom: 'Ember Bloom · Strike it and step back. It bursts and takes everything near it.',
+  rime: 'Rime Bloom · Strike it and step back. It bursts and freezes everything near it.',
+  stone: 'Storm Stone · Strike it when enemies are close. The lightning leaps between them.',
+  teeth: 'Warden Teeth · Knock enemies onto the spikes.',
+  cache: 'Sealed cache · Stand by it or strike it open. It holds couplings for your forge.',
+}
+function meetField(active: CombatSim) {
+  if (!active.traps.length || !notice.hidden || active.elapsed < 6) return
+  const { x, y } = active.player
+  const near = (o: { x: number; y: number; phase: number }) =>
+    o.phase === active.phase && (o.x - x) ** 2 + (o.y - y) ** 2 < 30
+  const cache = active.caches.find((c) => c.openedAt < 0 && near(c))
+  const trap = cache ? undefined : active.traps.find(near)
+  const key = cache ? 'cache' : trap?.kind === 'bloom' && active.stage === 3 ? 'rime' : trap?.kind
+  if (!key || progression.state.memories.includes('met-' + key)) return
+  progression.remember('met-' + key)
+  toast(FIELD_NOTES[key]!, 5200)
+}
+
+/** Caches and traps keep clear of the stones, trees and ore that stand in this sector. */
+function furnishSector(active: CombatSim) {
+  active.furnish(
+    active.phase,
+    (x, y, room) =>
+      world.open(x, y, room) && field.nodes.every((n) => (n.x - x) ** 2 + (n.y - y) ** 2 > (room + 0.9) ** 2),
+  )
+}
+
 function changePhase(): void {
   if (!sim || renderedPhase === sim.phase) return
   renderedPhase = sim.phase
@@ -1268,7 +1301,10 @@ function changePhase(): void {
     cover.hidden = false
     audio.reward()
     audio.impact('fall')
-  } else if (biome) travelTo(biome, seed, renderedPhase, sim.arenaRadius)
+  } else if (biome) {
+    travelTo(biome, seed, renderedPhase, sim.arenaRadius)
+    furnishSector(sim)
+  }
   element('hud-chapter').textContent = sim.endless
     ? 'ENDLESS'
     : trial
@@ -1292,6 +1328,7 @@ function advancePassage(active: CombatSim, dt: number) {
     travelTo(biome, seed, renderedPhase, active.arenaRadius)
     field = new FieldWork(false, renderedPhase)
     fieldView.bind(field)
+    furnishSector(active)
     workTarget = undefined
     working = miningVein = false
     actors.clear()
@@ -1323,10 +1360,10 @@ function campaignBeats(active: CombatSim) {
   }
 }
 
-function toast(message: string): void {
+function toast(message: string, stay = 3000): void {
   notice.textContent = message
   notice.hidden = false
-  noticeTime = performance.now() + 3000
+  noticeTime = performance.now() + stay
 }
 
 function updateHud(): void {
@@ -1544,6 +1581,7 @@ function updateHud(): void {
   if (screen === 'run') tray.update(sim)
 }
 
+const finds = new Finds(element('finds'))
 const compassNames = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest']
 const lifeFill = element('life-fill')
 const lifeGhost = element('life-ghost')
@@ -1631,6 +1669,7 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
       xp: runXp(sim),
       run: summary,
       loot: { scrap: securedLoot.scrap - secured.scrap, ore: securedLoot.ore - secured.ore },
+      spoils: sim.spoils,
       secured,
     })
   } catch {
@@ -3320,6 +3359,8 @@ function frame(now: number): void {
     if (scale) renderer.setPixelRatio(scale)
   }
   if (noticeTime < now) notice.hidden = true
+  finds.update(now)
+  if (sim && screen === 'run' && !modalKind && sim.tick % 24 === 0) meetField(sim)
   if (screen === 'intro') {
     if (!claiming) exploreIntro(delta, now)
   } else if (sim) {
@@ -3416,13 +3457,16 @@ function frame(now: number): void {
               shake = Math.max(shake, (event.type === 'kill' ? 0.105 : 0.052) * force)
             }
           }
+          finds.take(event)
+          if (event.gilded && event.type === 'warning')
+            combatCue(event.message!, event.power ? 'Bring it down before it leaves' : 'It will be back')
           if (event.message === 'Last Breath') toast('Last Breath · protected for two seconds')
           if (event.type === 'depth') {
             combatCue('Depth ' + event.power, '×' + (1 + 0.25 * ((event.power ?? 1) - 1)) + ' score · A Warden rises')
             audio.signal(2)
             if (settings.shake) shake = Math.max(shake, 0.24)
           }
-          if (event.type === 'warning' && active.elapsed < 33) {
+          if (event.type === 'warning' && !event.gilded && !event.source && active.elapsed < 33) {
             if (notice.hidden) narrator.once(narration.redRing, 'Narrator', false)
             toast('Red circle · leave the area or dash')
           }

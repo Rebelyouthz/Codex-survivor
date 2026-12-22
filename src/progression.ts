@@ -1,3 +1,4 @@
+import { COUPLING_COST, FIELD_PARTS, type Spoils } from './spoils.ts'
 import {
   consignment,
   shipment,
@@ -599,6 +600,7 @@ export type RunResult = {
   xp: number
   loot?: Supply
   secured?: Supply
+  spoils?: Spoils
   run?: RunSummary
 }
 
@@ -726,6 +728,8 @@ export function normalizeSave(raw: unknown): ProgressionState {
       chapter: inherited ? (oldChapter < 0 ? phases.length : oldChapter) : count(w.chapter, phases.length),
       visited: inherited ? completed : BUILDING_IDS.filter((id) => list(w.visited).includes(id)),
       parts: count(w.parts),
+      // Saves from before couplings existed get a handful, so nobody's forge goes quiet overnight.
+      couplings: w.couplings === undefined ? (completed.includes('forge') ? 6 : 0) : count(w.couplings),
       weave: count(w.weave),
       alloy: count(w.alloy),
       programs: implants.filter((id) => list(w.programs).includes(id)),
@@ -1048,6 +1052,7 @@ export class Progression {
         if (id === 'home') state.hero.skillPoints++
         if (id === 'forge') {
           state.workshop.parts += 2
+          state.workshop.couplings += 2
           state.workshop.weave++
           state.workshop.alloy++
         }
@@ -1095,6 +1100,20 @@ export class Progression {
         for (const key of improvedRecords(best, run, won)) best[key] = count(Math.floor(run[key]))
       }
       addStock(state, result.secured)
+      if (result.spoils) {
+        state.coins = count(state.coins + count(result.spoils.coins))
+        state.workshop.couplings = count(state.workshop.couplings + count(result.spoils.couplings))
+        for (const find of result.spoils.finds.slice(0, 12))
+          if (FIELD_PARTS.includes(find.kind) && isOneOf(RARITIES, find.rarity))
+            state.inventory.items.push({
+              id: nextId(state, 'item-'),
+              kind: find.kind,
+              rarity: find.rarity,
+              level: 1,
+              tier: 1,
+              mods: {},
+            })
+      }
       if (result.outcome !== 'death') addStock(state, result.loot)
       state.hero.xp = count(state.hero.xp + count(result.xp))
       const newLevel = Math.max(state.hero.level, levelAt(state.hero.xp))
@@ -1528,8 +1547,10 @@ export class Progression {
       if (!isComplete(state, 'forge')) return false
       const item = state.inventory.items.find((entry) => entry.id === id)
       if (!item || item.level >= item.tier * LEVELS_PER_TIER || !pay(state, { scrap: item.level + 1 })) return false
-      if (!state.workshop.parts) return false
-      state.workshop.parts--
+      // A weapon part is raised with the same couplings that seat it; everything else takes precision parts.
+      const paid = isOneOf(MOD_SLOTS, ITEMS[item.kind].slot) ? 'couplings' : 'parts'
+      if (!state.workshop[paid]) return false
+      state.workshop[paid]--
       item.level++
       return true
     })
@@ -1617,6 +1638,8 @@ export class Progression {
       }
       const mod = state.inventory.items.find((item) => item.id === modId)
       if (!mod || ITEMS[mod.kind].slot !== slot || isMounted(state, modId)) return false
+      if (state.workshop.couplings < COUPLING_COST[mod.rarity]) return false
+      state.workshop.couplings -= COUPLING_COST[mod.rarity]
       base.mods[slot] = modId
       state.workshop.calibrated = true
       return true
