@@ -1,3 +1,4 @@
+import { THREAT_MAX, threatName, threatTerms } from './threat.ts'
 import { Finds } from './finds.ts'
 import { openAtlas, linkHint } from './pathAtlas.ts'
 import { completion } from './mastery.ts'
@@ -92,6 +93,7 @@ import './desk.css'
 import './coach.css'
 import './vitals.css'
 import './finds.css'
+import './threat.css'
 import './pad.css'
 import { PadMenus } from './pad.ts'
 import { BuildTray, trayEntries } from './tray.ts'
@@ -1173,6 +1175,7 @@ function startRun(endless = false, short = false, perimeter = false): void {
     oneHand: settings.oneHand && profile.stats.deaths > 0,
     route,
     stage: perimeter ? 1 : selectedStage,
+    threat: route ? threatOf(selectedStage) : 0,
     seed,
     endless,
     duration: trial ? trialDuration : undefined,
@@ -1393,7 +1396,11 @@ function updateHud(): void {
       combatCue('Highscore', 'Past ' + displayNumber.format(topScore))
       audio.reward()
     }
-  } else changeText('phase', 'SECTOR ' + sim.phase + ' / 3')
+  } else
+    changeText(
+      'phase',
+      'SECTOR ' + sim.phase + ' / 3' + (sim.threat ? ' · ' + threatName(sim.threat).toUpperCase() : ''),
+    )
   changeText('score', displayNumber.format(sim.score))
   if (sim.multiplier > Number(score.dataset.factor ?? 1) && !calmMotion.matches) {
     score.animate(
@@ -1665,6 +1672,7 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
       perfectDodges: sim.perfectDodges,
       bestChain: sim.bestChain,
       stage,
+      threat: sim.threat,
       outcome: finalOutcome,
       xp: runXp(sim),
       run: summary,
@@ -1723,6 +1731,14 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
         'artifact-0',
         'Artifacts unlocked',
         'Open the rare chest at the Hearth. Bind two artifacts with matching inscriptions to activate a set bonus.',
+      ])
+    const risen = progression.state.threat[stage - 1]! > previousState.threat[stage - 1]!
+    if (risen) threatPick[stage - 1] = undefined
+    if (risen && previousState.threat.every((level) => !level))
+      gates.push([
+        'threat',
+        'Threat opened',
+        'You can fight this map again at a higher threat. Foes grow tougher and hit harder, and the pay grows with them. Pick the level under the map before you deploy.',
       ])
     const showGate = () => {
       const gate = gates.shift()
@@ -1785,6 +1801,7 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
                 (after.level - before.level > 1 ? 's' : ''),
             ]
           : []),
+        ...(risen ? [threatName(progression.state.threat[stage - 1]!) + ' open'] : []),
         ...(loot.length ? [loot.length + ' reward' + (loot.length > 1 ? 's' : '') + ' secured'] : []),
         ...(gates.length ? [gates.length + ' new unlock' + (gates.length > 1 ? 's' : '')] : []),
       ],
@@ -2325,6 +2342,64 @@ function endlessCard(): string {
   )
 }
 
+/** The threat each map is fought at next: the highest one open, until the player picks another. */
+const threatPick: (number | undefined)[] = []
+const threatOf = (stage: number) => {
+  const open = progression.state.threat[stage - 1] ?? 0
+  return Math.min(threatPick[stage - 1] ?? open, open)
+}
+
+function threatRow(stage: number): string {
+  const open = progression.state.threat[stage - 1] ?? 0
+  if (!open) return ''
+  const level = threatOf(stage)
+  const step = (by: number, label: string, sign: string) =>
+    '<button class="threat-step" data-threat="' +
+    by +
+    '" data-threat-stage="' +
+    stage +
+    '" aria-label="' +
+    label +
+    ' threat, ' +
+    missions[stage - 1].title +
+    '"' +
+    (level + by < 0 || level + by > open ? ' disabled' : '') +
+    '>' +
+    sign +
+    '</button>'
+  return (
+    '<div class="threat-row" style="--heat:' +
+    (level / THREAT_MAX).toFixed(3) +
+    '">' +
+    step(-1, 'Lower', '−') +
+    '<p aria-live="polite"><strong>' +
+    threatName(level) +
+    '</strong><span class="threat-terms">' +
+    threatTerms(level)
+      .map(([label, percent]) => '<span data-term="' + label + '"><b>+' + percent + '%</b> ' + label + '</span>')
+      .join('') +
+    '</span></p>' +
+    step(1, 'Raise', '+') +
+    '</div>'
+  )
+}
+
+function stepThreat(button: HTMLButtonElement): void {
+  const stage = Number(button.dataset.threatStage)
+  const by = Number(button.dataset.threat)
+  threatPick[stage - 1] = Math.max(0, threatOf(stage) + by)
+  const row = button.closest('.threat-row')!
+  const fresh = document.createElement('div')
+  fresh.innerHTML = threatRow(stage)
+  const next = fresh.firstElementChild!
+  // Only the words and the bounds change, so the thumb and the focus stay on the same button.
+  row.setAttribute('style', next.getAttribute('style')!)
+  row.querySelector('p')!.innerHTML = next.querySelector('p')!.innerHTML
+  const old = row.querySelectorAll('button')
+  next.querySelectorAll('button').forEach((b, i) => (old[i].disabled = b.disabled))
+  if (button.disabled) row.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+}
+
 function titleRunSelector(): void {
   const records = progression.state.records
   const list =
@@ -2333,7 +2408,7 @@ function titleRunSelector(): void {
         const locked = index + 1 > progression.state.unlockedStage
         const fastest = records[('map' + (index + 1)) as RecordMode].time
         return (
-          '<button class="upgrade-card" data-place="' +
+          '<div class="mission"><button class="upgrade-card" data-place="' +
           (index + 1) +
           '" data-deploy-stage="' +
           (index + 1) +
@@ -2345,10 +2420,15 @@ function titleRunSelector(): void {
           mission.title +
           '</strong><span>' +
           mission.location +
-          '</span></button>'
+          '</span></button>' +
+          (locked ? '' : threatRow(index + 1)) +
+          '</div>'
         )
       })
-      .join('') + endlessCard()
+      .join('') +
+    '<div class="mission">' +
+    endlessCard() +
+    '</div>'
   showModal(
     'deploy',
     '<span class="kicker">MISSIONS</span><h2 id="modal-heading">Choose expedition</h2><div class="cards">' +
@@ -2436,6 +2516,10 @@ document.addEventListener('click', async (event) => {
   if (target.dataset.stage) {
     selectedStage = Number(target.dataset.stage)
     updateMission()
+    return
+  }
+  if (target.dataset.threat) {
+    stepThreat(target as HTMLButtonElement)
     return
   }
   if (target.dataset.deployStage) {

@@ -1,3 +1,4 @@
+import { upgradeCost } from './threat.ts'
 import { COUPLING_COST } from './spoils.ts'
 import {
   consignment,
@@ -2394,13 +2395,14 @@ export class HideoutPanel {
     const actions = element('div', 'hideout-actions')
     const details = ITEMS[item.kind]
     const fitted = keys(ITEMS).some((kind) => ITEMS[kind].mods?.some((slot) => slot === details.slot))
+    const cost = upgradeCost(item.level)
     actions.append(
       this.action(
         `upgrade-${item.id}`,
-        `Upgrade · ${item.level + 1} scrap · 1 ${fitted ? 'coupling' : 'part'}`,
+        `Upgrade · ${item.level + 1} scrap · ${cost} ${fitted ? 'coupling' : 'part'}${cost > 1 ? 's' : ''}`,
         () => this.progression.upgradeItem(item.id),
         item.level >= item.tier * GEAR.levelsPerTier ||
-          !this.progression.state.workshop[fitted ? 'couplings' : 'parts'] ||
+          this.progression.state.workshop[fitted ? 'couplings' : 'parts'] < cost ||
           !this.canPay({ scrap: item.level + 1 }),
         'The object was given a new level.',
       ),

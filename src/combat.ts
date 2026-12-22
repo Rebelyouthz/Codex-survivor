@@ -1,3 +1,4 @@
+import { THREAT_MAX, threatCouplings, threatDamage, threatGrade, threatHealth, threatPay } from './threat.ts'
 import {
   BREEDS,
   FLIGHT,
@@ -147,6 +148,7 @@ export interface CombatOptions {
   oneHand?: boolean
   seed?: number
   stage?: number
+  threat?: number
   endless?: boolean
   duration?: number
   trainingOpening?: boolean
@@ -1413,6 +1415,8 @@ export class CombatSim {
   }
   readonly powerLevels: Readonly<Record<SurvivorPowerId, number>>
   readonly stage: number
+  /** How far above its first meeting this map is fought, 0 to 12. */
+  readonly threat: number
   readonly endless: boolean
   readonly duration: number
   readonly pursuit: boolean
@@ -1786,7 +1790,7 @@ export class CombatSim {
       event.message = FIND_GRADES[grade] + ' cache'
       event.power = grade
     }
-    for (let i = 0; i < 1 + (grade >> 1); i++) this.spawnPickup(x, y, 'coupling', 1, 0, 0, 0.35)
+    for (let i = 0; i < (grade > 2 ? 2 : 1); i++) this.spawnPickup(x, y, 'coupling', 1, 0, 0, 0.35)
     if (this.fortune() < 0.34 + 0.14 * grade) this.spawnPickup(x, y, 'find', 1, 0, 0, 0.4, Math.min(5, grade))
     for (let i = 0; i < 3; i++) this.spawnPickup(x, y, 'coin', 1 + grade, 0, 0, 0.4)
     for (let i = 0; i < 2 + grade; i++)
@@ -1925,6 +1929,7 @@ export class CombatSim {
     this.scatterState = (this.randomState ^ 0x9e3779b9) >>> 0 || 0x51ed27
     this.wildState = (this.randomState ^ 0x6d2b79f5) >>> 0 || 0x2f6e2b1
     this.stage = limit(Math.floor(finite(options.stage ?? 1, 1)), 1, 3)
+    this.threat = options.route ? limit(Math.floor(finite(options.threat ?? 0, 0)), 0, THREAT_MAX) : 0
     this.perimeter = options.perimeter === true
     this.pursuit = !this.perimeter && options.pursuit === true
     this.route = !!options.route && !this.perimeter && !this.pursuit && !options.endless
@@ -3899,7 +3904,8 @@ export class CombatSim {
     enemy.maxHealth = Math.round(
       spec.health *
         pressure *
-        (1 + 0.24 * (this.stage - 1)) *
+        (1 + 0.55 * (this.stage - 1)) *
+        threatHealth(this.threat) *
         ((this.profileRun || this.pursuit) && kind !== 'boss' ? BALANCE.fieldHealth : BALANCE.foeHealth) *
         (kind === 'boss' && this.route ? BALANCE.bossHealth : kind === 'boss' && this.endless ? DEPTH_WARDEN : 1),
     )
@@ -4960,7 +4966,7 @@ export class CombatSim {
     }
     if (supply > 0.84) this.refillAmmo(0.08)
     // The great hunters carry what holds a weapon together.
-    if ((enemy.hunter || enemy.breed === 'king') && this.traps.length && this.fortune() < 0.6)
+    if ((enemy.hunter || enemy.breed === 'king') && this.traps.length && this.fortune() < 0.35)
       this.spawnPickup(enemy.x, enemy.y, 'coupling', 1, dx, dy, force * 0.6)
     if (enemy.kind === 'boss' && this.endless) {
       // A depth Warden pays out but never ends the dive.
@@ -4987,10 +4993,10 @@ export class CombatSim {
     if (enemy.kind !== 'boss') return
     // The Warden falls and the run is over: what it carried goes straight into the bag.
     if (this.traps.length) {
-      this.spoils.couplings += 2
-      this.bagFind(this.stage + (this.fortune() < 0.3 ? 2 : 1))
+      this.spoils.couplings += 1 + threatCouplings(this.threat)
+      this.bagFind(this.stage + threatGrade(this.threat) + Number(this.fortune() < 0.3))
     }
-    this.securedLoot.essence += 10 + this.stage * 3
+    this.securedLoot.essence += Math.round((10 + this.stage * 3) * threatPay(this.threat))
     this.securedLoot.ore += 6 + this.stage
     this.status = 'victory'
   }
@@ -5074,7 +5080,8 @@ export class CombatSim {
     if (player.invulnerable > 0 || this.status !== 'active' || this.inCamp) return
     if (!this.pursuit && this.dodgeChance > 0 && this.scatter() < this.dodgeChance) return this.sidestep(dx, dy)
     // In Endless the wardens hit harder with every minute, so survival has an end.
-    damage *= BALANCE.incoming * (this.endless ? endlessThreat(this.elapsed, ENDLESS_SHARPENS) : 1)
+    damage *=
+      BALANCE.incoming * (this.endless ? endlessThreat(this.elapsed, ENDLESS_SHARPENS) : threatDamage(this.threat))
     damage *= 1 - 0.012 * this.grit
     if (defended && player.guard > 0) {
       player.guard = Math.max(0, player.guard - damage * 1.25)

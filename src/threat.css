@@ -1,0 +1,135 @@
+/* The threat of a map: two thumb-sized steps around the level, warmer the higher it goes. */
+.mission {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.mission > .upgrade-card {
+  flex: 1 1 auto;
+  width: 100%;
+}
+.threat-row {
+  --warm: color-mix(in oklab, #ffd98e, #ff5a3c calc(var(--heat, 0) * 130%));
+  display: grid;
+  grid-template: 'less name more' 44px 'terms terms terms' auto / 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  border: 1px solid color-mix(in oklab, var(--warm) 60%, #0000);
+  border-top: 0;
+  background: linear-gradient(#0d1f23, #07161a);
+  box-shadow: inset 0 0 22px color-mix(in oklab, var(--warm) 18%, #0000);
+}
+.threat-row p {
+  display: contents;
+}
+.threat-row strong {
+  grid-area: name;
+  font: 700 18px/1 var(--display);
+  text-align: center;
+  color: var(--warm);
+}
+.threat-terms {
+  grid-area: terms;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 6px 4px 8px;
+  border-top: 1px solid color-mix(in oklab, var(--warm) 24%, #0000);
+  text-align: center;
+  font: 500 11px/1.25 var(--mono);
+  color: #c9d8d1;
+}
+.threat-terms b {
+  display: block;
+  font: 700 15px/1.15 var(--display);
+  color: #ff9d86;
+}
+.threat-terms [data-term='pay'] b {
+  color: #9df0b0;
+}
+.threat-step {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: #ffffff0d;
+  color: var(--warm);
+  font: 700 24px/1 var(--display);
+}
+.threat-step:disabled {
+  opacity: 0.28;
+}
+@media (hover: hover) {
+  .threat-step:enabled:hover {
+    background: #ffffff1f;
+  }
+}
+
+/* On a phone every expedition is one wide row: the place to the left, its name to the right. */
+@media (orientation: portrait) and (max-width: 640px) {
+  #modal-content.desk[data-view='deploy'] .cards {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+  #modal-content.desk[data-view='deploy'] .upgrade-card[data-place] {
+    display: grid;
+    grid-template: 'art when' auto 'art name' auto 'art where' auto / 104px minmax(0, 1fr);
+    align-content: center;
+    gap: 3px 12px;
+    min-height: 88px;
+    padding: 8px 10px 8px 0;
+  }
+  #modal-content.desk[data-view='deploy'] .upgrade-card[data-place]::before {
+    grid-area: art;
+    height: auto;
+    margin: -8px 0;
+    align-self: stretch;
+    background:
+      linear-gradient(90deg, #0000 60%, #0c1e22),
+      var(--scene) 50% var(--strip) / auto 400%;
+    box-shadow: none;
+  }
+  #modal-content.desk[data-view='deploy'] .upgrade-card[data-place] small {
+    grid-area: when;
+  }
+  #modal-content.desk[data-view='deploy'] .upgrade-card[data-place] strong {
+    grid-area: name;
+    font-size: 21px;
+  }
+  #modal-content.desk[data-view='deploy'] .upgrade-card[data-place] > span {
+    grid-area: where;
+  }
+  .threat-row {
+    grid-template: 'less name terms more' 44px / 44px auto minmax(0, 1fr) 44px;
+  }
+  .threat-row strong {
+    padding: 0 4px 0 8px;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+  .threat-terms {
+    padding: 0;
+    border-top: 0;
+    font-size: 10px;
+  }
+  .threat-terms b {
+    font-size: 14px;
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  /* The way back stands beside the heading, so all four expeditions fit without scrolling. */
+  #modal-content.desk[data-view='deploy'] .modal-actions {
+    position: absolute;
+    top: 16px;
+    right: 24px;
+    margin: 0;
+  }
+  #modal-content.desk[data-view='deploy'] .upgrade-card[data-place]::before {
+    height: 44px;
+  }
+  .threat-terms {
+    padding: 3px 4px;
+    font-size: 10px;
+  }
+}

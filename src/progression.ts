@@ -1,3 +1,4 @@
+import { normalizeThreat, THREAT_MAX, threatPay, upgradeCost } from './threat.ts'
 import { COUPLING_COST, FIELD_PARTS, type Spoils } from './spoils.ts'
 import {
   consignment,
@@ -75,7 +76,7 @@ export const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Rel
 export const LEVELS_PER_TIER = 4
 export const BODY_SLOTS = ['armor', 'trousers', 'boots', 'amulet', 'rings', 'earrings'] as const
 const EQUIPMENT_SLOTS = ['melee', 'ranged', ...BODY_SLOTS] as const
-const MOD_SLOTS = ['sight', 'magazine', 'barrel', 'wrap', 'muzzle', 'edge', 'guard', 'sheath'] as const
+export const MOD_SLOTS = ['sight', 'magazine', 'barrel', 'wrap', 'muzzle', 'edge', 'guard', 'sheath'] as const
 const PET_SPECIES = ['mossling', 'sparkwing'] as const
 const PET_STAGES = ['egg', 'juvenile', 'adult'] as const
 const PET_ASSIGNMENTS = ['home', 'expedition', 'patrol'] as const
@@ -564,6 +565,8 @@ export type ProgressionState = {
   veteranControls: boolean
   version: 1
   unlockedStage: number
+  /** Highest threat open on each map. A map won at its highest threat opens the next. */
+  threat: [number, number, number]
   resources: Record<Resource, number>
   buildings: Record<Building, number>
   hero: {
@@ -601,6 +604,7 @@ export type RunResult = {
   loot?: Supply
   secured?: Supply
   spoils?: Spoils
+  threat?: number
   run?: RunSummary
 }
 
@@ -817,6 +821,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
       return [card]
     }),
     unlockedStage: count(saved.unlockedStage, 3) || 1,
+    threat: normalizeThreat(saved.threat ?? [1, 2, 3].map((n) => Number(count(saved.unlockedStage, 3) > n))),
     resources: keyed(RESOURCES, (resource) => count(resources[resource])),
     buildings: keyed(BUILDING_IDS, (building) => count(buildings[building], BUILDINGS[building].phases.length)),
     hero: {
@@ -1082,7 +1087,11 @@ export class Progression {
       fieldReturn(state, result, isComplete)
       if (result.outcome === 'death') state.echoes = count(state.echoes + 1)
       if (result.outcome !== 'extract') grantSidearm(state)
-      if (result.outcome === 'victory') state.coins = count(state.coins + 20 * stage)
+      if (result.outcome === 'victory') {
+        const threat = Math.min(state.threat[stage - 1]!, count(result.threat))
+        state.coins = count(state.coins + Math.round(20 * stage * threatPay(threat)))
+        if (threat === state.threat[stage - 1]) state.threat[stage - 1] = Math.min(THREAT_MAX, threat + 1)
+      }
       if (result.outcome === 'victory') state.unlockedStage = Math.max(state.unlockedStage, Math.min(3, stage + 1))
       state.signals += result.relay ? 1 : 0
       state.veins += result.vein ? 1 : 0
@@ -1546,11 +1555,12 @@ export class Progression {
     return this.#change((state) => {
       if (!isComplete(state, 'forge')) return false
       const item = state.inventory.items.find((entry) => entry.id === id)
-      if (!item || item.level >= item.tier * LEVELS_PER_TIER || !pay(state, { scrap: item.level + 1 })) return false
+      if (!item || item.level >= item.tier * LEVELS_PER_TIER) return false
       // A weapon part is raised with the same couplings that seat it; everything else takes precision parts.
       const paid = isOneOf(MOD_SLOTS, ITEMS[item.kind].slot) ? 'couplings' : 'parts'
-      if (!state.workshop[paid]) return false
-      state.workshop[paid]--
+      const cost = upgradeCost(item.level)
+      if (state.workshop[paid] < cost || !pay(state, { scrap: item.level + 1 })) return false
+      state.workshop[paid] -= cost
       item.level++
       return true
     })

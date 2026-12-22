@@ -58,7 +58,7 @@ export const CACHE_TICKS = 42
 export const CACHE_REACH = 1.5
 
 /** The scarab keeps out of reach, stays for a while and then leaves for good. */
-export const SCARAB = { first: 70, gap: 85, spread: 45, stay: 17, health: 2.6, speed: 5.2, most: 4 } as const
+export const SCARAB = { first: 65, gap: 115, spread: 50, stay: 17, health: 2.6, speed: 5.2, most: 3 } as const
 
 /** What it costs to seat a part in a weapon, in couplings. */
 export const COUPLING_COST: Record<Rarity, number> = {

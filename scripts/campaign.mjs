@@ -1,0 +1,140 @@
+// A whole campaign played with the real save file: fight, build, spend, fight again.
+// Shows how strong Liv is on her first night, and how many nights each map takes.
+// Node 22.6+: node --experimental-strip-types scripts/campaign.mjs [nights] [seeds] [expert|casual]
+import { CombatSim } from '../src/combat.ts'
+import { heroKit } from '../src/heroKit.ts'
+import { ITEMS, MOD_SLOTS, Progression, SKILLS } from '../src/progression.ts'
+import { runXp } from '../src/session.ts'
+import { phases } from '../src/workshop.ts'
+import { pilotStep } from './pilot.ts'
+
+const nights = Number(process.argv[2] ?? 16)
+const seeds = Number(process.argv[3] ?? 1)
+const pilots = process.argv[4] ? [process.argv[4]] : ['expert', 'casual']
+// What a player chops and digs around the camp between two runs.
+const HARVEST = { wood: 18, stone: 15, ore: 8, scrap: 6, essence: 2 }
+const ORDER = ['strength', 'vitality', 'haste', 'precision', 'grit', 'agility', 'evasion', 'area', 'luck']
+
+function run(game, seed, pilot) {
+  const kit = heroKit(game)
+  const stage = game.state.unlockedStage
+  // Every map once, then the last one at the highest threat she has opened.
+  const threat = game.state.stats.victories < 3 ? 0 : game.state.threat[stage - 1]
+  const sim = new CombatSim({ seed, stage, threat, route: true, ...kit })
+  const step = pilotStep(sim, seed, pilot, kit)
+  for (let i = 0; i < 60 * 905 && !['dead', 'victory'].includes(sim.status); i++) step(i)
+  const won = sim.status === 'victory'
+  game.finishRun({
+    id: 'night-' + seed + '-' + game.state.stats.runs,
+    outcome: won ? 'victory' : 'death',
+    stage,
+    threat,
+    xp: runXp(sim),
+    run: {
+      time: sim.elapsed,
+      kills: sim.kills,
+      score: sim.score,
+      depth: sim.phase,
+      level: sim.level,
+      mode: 'map' + stage,
+    },
+    secured: { ...sim.securedLoot },
+    loot: {},
+    spoils: sim.spoils,
+    bestChain: sim.bestChain,
+    relay: !!sim.objectives[2]?.complete,
+    vein: !!sim.objectives[1]?.complete,
+  })
+  return { stage, threat, won, time: sim.elapsed, level: sim.level, kit, spoils: sim.spoils }
+}
+
+/** An honest evening in camp: build what is open, then spend everything in a sensible order. */
+function camp(game, seed) {
+  for (const [key, amount] of Object.entries(HARVEST)) game.gather(key, amount)
+  // A new house often waits for the first use of the last one: build, use, build again.
+  for (let pass = 0; pass < 3; pass++) {
+    for (const id of phases.flat()) while (!game.buildInfo(id).completed && game.build(id));
+    for (const id of phases.flat()) game.visitStation(id)
+    spend(game, seed + pass * 31)
+  }
+}
+
+function spend(game, seed) {
+  let roll = seed * 0.137
+  const chance = () => (roll = (roll * 9301 + 0.49297) % 1)
+  for (const id of [
+    'hearth',
+    'home',
+    'forge',
+    'questboard',
+    'tuning',
+    'archive',
+    'apprentice',
+    'mastery',
+    'rescue',
+    'cache',
+  ])
+    game.claimQuest(id)
+  game.findBlade()
+  game.claimSupply(game.state.stats.runs)
+  for (let grade = 6; grade >= 0; grade--) while (game.openChest(grade, chance(), chance()));
+  for (const id of Object.keys(SKILLS)) game.learnSkill(id)
+  for (let i = 0; game.state.hero.attributePoints && i < 60; i++) game.spendAttribute(ORDER[i % ORDER.length])
+  game.ascendHero()
+  while (game.research(chance()));
+  const bag = () => game.state.inventory
+  for (const kind of ['pistol', 'smg', 'shotgun', 'rifle', 'armor', 'boots', 'trousers', 'amulet', 'rings'])
+    if (!bag().items.some((i) => i.kind === kind) && game.forge(kind)) game.equip(bag().items.at(-1).id)
+  // The best loose part goes into every empty seat.
+  for (const base of [bag().equipped.melee, bag().equipped.ranged]) {
+    const weapon = bag().items.find((i) => i.id === base)
+    for (const slot of ITEMS[weapon?.kind]?.mods ?? []) {
+      if (weapon.mods[slot]) continue
+      const kind = Object.keys(ITEMS).find((k) => ITEMS[k].slot === slot)
+      if (!bag().items.some((i) => ITEMS[i.kind].slot === slot)) game.forge(kind)
+      for (const part of bag()
+        .items.filter((i) => ITEMS[i.kind].slot === slot)
+        .reverse())
+        if (game.attachMod(base, slot, part.id)) break
+    }
+  }
+  for (let i = 0; i < 12; i++) {
+    let spent = false
+    for (const id of Object.values(bag().equipped)) spent = game.upgradeItem(id) || game.ascendItem(id) || spent
+    for (const item of bag().items)
+      if (MOD_SLOTS.includes(ITEMS[item.kind].slot) && game.state.workshop.couplings > 4)
+        spent = game.upgradeItem(item.id) || spent
+    if (!spent) break
+  }
+}
+
+const mmss = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0')
+for (const pilot of pilots)
+  for (let seed = 1; seed <= seeds; seed++) {
+    const game = new Progression()
+    const rows = []
+    for (let night = 1; night <= nights; night++) {
+      const r = run(game, 700 * seed + night, pilot)
+      camp(game, seed + night)
+      const s = game.state
+      rows.push({
+        night,
+        map: r.stage + (r.threat ? '+' + r.threat : ''),
+        end: r.won ? 'WON' : 'dead',
+        time: mmss(r.time),
+        cards: r.level,
+        damage: r.kit.damageMultiplier.toFixed(2),
+        pistol: (r.kit.bonuses[r.kit.starter ?? 'pistol']?.damage ?? 1).toFixed(2),
+        life: Math.round(r.kit.maxHealth),
+        hero: s.hero.level,
+        skills: s.hero.skills.length,
+        built: phases.flat().filter((id) => game.buildInfo(id).completed).length,
+        parts: s.workshop.parts,
+        couplings: s.workshop.couplings,
+        'found (c/p)': r.spoils.couplings + '/' + r.spoils.finds.length,
+        coins: s.coins,
+      })
+    }
+    console.log(pilot, 'seed', seed)
+    console.table(rows)
+  }
