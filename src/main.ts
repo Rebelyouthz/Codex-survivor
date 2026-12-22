@@ -99,6 +99,12 @@ import './vitals.css'
 import './finds.css'
 import './threat.css'
 import './hand.css'
+import './crossroads.css'
+import './feats.css'
+import { crossroads, walkCrossroads } from './crossroads.ts'
+import { FeatDock } from './featDock.ts'
+import { FEATS } from './feats.ts'
+import { callingOf } from './callings.ts'
 import './directory.css'
 import './pad.css'
 import { PadMenus } from './pad.ts'
@@ -522,6 +528,7 @@ const controller = new GameInput(renderer.domElement, (x, y) => {
   const position = screen === 'intro' ? introPosition : sim?.player
   return { x: aimTarget.x - (position?.x ?? 0), y: aimTarget.z - (position?.y ?? 0) }
 })
+const featDock = new FeatDock(element('feat-dock'), (slot) => controller.button(slot))
 const reloadButton = element<HTMLButtonElement>('reload-weapon')
 reloadButton.addEventListener('pointerdown', (event) => {
   // Secondary touches may never produce a click while another thumb is moving.
@@ -590,6 +597,7 @@ function showModal(kind: string, content: string, wide = false): void {
   modalContent.classList.toggle('trader-box', kind === 'trader')
   modalContent.classList.toggle('wide', wide)
   modalContent.classList.toggle('reward-modal', kind === 'cards')
+  modalContent.classList.remove('crossroads')
   const desk = desks.includes(kind)
   modalContent.classList.toggle('desk', desk)
   modalContent.innerHTML =
@@ -2027,6 +2035,7 @@ const cardKinds = {
   weapon: 'Weapon mod',
   stat: 'Passive',
   slot: 'New place',
+  calling: 'Calling',
 } as const
 
 /** Lay one card on the table. */
@@ -2119,9 +2128,35 @@ function spinHand(cards: readonly HTMLElement[]) {
   )
 }
 
+/** Once a run: who Liv is to become. */
+function showCrossroads(run: CombatSim) {
+  showModal('cards', crossroads(run.cardChoices.map((choice) => choice.id)), true)
+  modalContent.classList.add('crossroads')
+  audio.feat('call')
+  walkCrossroads(
+    modalContent,
+    (what, i) => (what === 'land' ? audio.reel('stop', 2 + i) : what === 'look' ? audio.ui('card') : audio.reward()),
+    (id) => {
+      if (sim !== run || !run.chooseCard(id)) return
+      const calling = callingOf(id)!
+      closeModal()
+      combatCue(calling.name, calling.riteName + ' is ready · ' + riteKey())
+      updateHud()
+    },
+    calmMotion.matches,
+  )
+}
+const riteKey = () =>
+  padMenus.active
+    ? 'press the right stick'
+    : document.body.classList.contains('touch-play')
+      ? 'tap its badge'
+      : 'press C'
+
 function showCards(redrawn = false): void {
   if (!sim) return
   const run = sim
+  if (run.cardChoices[0]?.kind === 'calling') return showCrossroads(run)
   handMode = ''
   showModal(
     'cards',
@@ -2289,6 +2324,12 @@ function showControls(): void {
     ['guard', 'Block & parry', 'Learn Raise Guard. Hold R2 / RT to guard. Time the press to parry.', 'RT'],
     ['surge', 'Special', 'Spend a charged tier with R1 / RB.', 'RB'],
     [
+      'reaver-rite',
+      'Rite & relic',
+      'At level 15 a calling gives you a rite. Click the right stick or press ↑ to let it loose. The left stick or ↓ frees the power of your artifact.',
+      'R3 · L3',
+    ],
+    [
       'dual-wield',
       'Switch & reload',
       'Y switches weapons. X reloads. Centre the right stick in the gold band.',
@@ -2329,6 +2370,12 @@ function showControls(): void {
         assisted
           ? ['surge', 'Special', 'Tap the weapon icon when charged.', 'F']
           : ['surge', 'Special', 'Tap the weapon icon or drag past the outer square with Special Swipe enabled.', 'F'],
+        [
+          'reaver-rite',
+          'Rite & relic',
+          'At level 15 a calling gives you a rite, and an artifact lends its own power. Kills fill their badges. Tap a glowing badge to let it loose.',
+          'C · V',
+        ],
         [
           'dual-wield',
           'Switch weapons',
@@ -3210,6 +3257,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
   const execute = sim?.canExecute
   document.body.classList.toggle('special-locked', !!sim && !sim.canSpecial && !execute)
   const actionLabel = execute ? 'Mercy cut' : sim ? SPECIALS[sim.currentWeapon][Math.max(0, sim.specialTier - 1)] : ''
+  featDock.update(screen === 'run' ? sim : undefined)
   controller.updateHud(
     ready,
     sim?.inCamp ? 'none' : (sim?.currentWeapon ?? 'none'),
@@ -3814,6 +3862,13 @@ function frame(now: number): void {
             text.hidden = false
           }
           if (event.type === 'special' && event.message) toast(event.message)
+          if (event.type === 'feat') {
+            if (settings.shake) shake = Math.max(shake, event.z ? 0.12 : 0.42)
+            if (!event.z && event.feat) {
+              impactFreeze = Math.max(impactFreeze, 0.07)
+              combatCue(FEATS[event.feat].name, '')
+            }
+          }
           if (
             event.type === 'surge' ||
             (event.type === 'power' && event.powerId === 'meteor' && event.powerPhase === 'impact')

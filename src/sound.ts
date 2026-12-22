@@ -1,3 +1,4 @@
+import type { FeatId } from './feats.ts'
 import type { Cue } from './rewards.ts'
 import type { CombatEvent } from './combat'
 import { AudioAssets, type Bus } from './audioAssets.ts'
@@ -5,6 +6,28 @@ import { voiceAsset, type Speaker } from './voiceLines.ts'
 import { bakeCry, CRIES, cryFor, CRY_LEVEL, type Cry } from './voices.ts'
 import { SPECIES, type Breed } from './bestiary.ts'
 
+/** Every great power has its own key, so the ear knows it before the eye. */
+const FEAT_ROOT: Record<FeatId, number> = {
+  arrowfall: 220,
+  judgement: 174.6,
+  bloodmoon: 110,
+  standingstones: 98,
+  longnight: 293.7,
+  fallingsky: 146.8,
+  choir: 164.8,
+  firewheel: 146.8,
+  flood: 130.8,
+  vaultbreak: 185,
+  whitewall: 261.6,
+  stoppedclock: 246.9,
+}
+const FEAT_CHORD: Partial<Record<FeatId, readonly number[]>> = {
+  bloodmoon: [0, 3, 6, 12],
+  choir: [0, 3, 7, 10, 14],
+  whitewall: [0, 4, 7, 12],
+  arrowfall: [0, 5, 7, 12],
+  longnight: [0, 2, 7, 14],
+}
 export class GameSound {
   private soundEnabled = true
   private assets?: AudioAssets
@@ -182,6 +205,15 @@ export class GameSound {
   play(events: readonly CombatEvent[]): void {
     if (!this.enabled || !this.context || !this.output || this.context.state !== 'running') return
     for (const event of events) {
+      if (event.type === 'feat') {
+        this.feat(event.feat!, event.z)
+        continue
+      }
+      if (event.type === 'spirit') {
+        if (event.power) this.tone('wisp', 1180, 420, 0.22, 0.05, 'sine')
+        else this.noise('ghost-arrow', 3400, 0.07, 0.12)
+        continue
+      }
       if (event.message === 'Shrike' && event.type === 'warning') {
         this.tone('shrike', 610, 1250, 0.27, 0.13, 'sine')
         this.tone('shrike-echo', 970, 1600, 0.23, 0.08, 'sine', 0.32)
@@ -538,6 +570,74 @@ export class GameSound {
     if (kind === 'tick') return this.rewardCue('tick')
     this.rewardCue('slam')
     this.rune(grade, 6)
+  }
+
+  /** A great power: a low swell and a chord in its own key, then the sound of what it throws. */
+  feat(id: FeatId | 'call', beat = 0) {
+    if (!this.enabled || this.context?.state !== 'running') return
+    const chord = (root: number, steps: readonly number[], wave: OscillatorType, volume: number, long: number) =>
+      steps.forEach((step, i) => {
+        const n = root * 2 ** (step / 12)
+        this.tone('feat-chord-' + i, n, n * 1.003, long - i * 0.08, volume, wave, i * 0.055)
+      })
+    if (id === 'call' || beat === 9) {
+      this.tone('call-low', 65.4, 65.4, 2.1, 0.2, 'triangle')
+      return chord(id === 'call' ? 130.8 : 196, beat === 9 ? [0, 7, 12, 16, 19] : [0, 7, 12, 14], 'sine', 0.085, 1.9)
+    }
+    if (beat === 0) {
+      this.assets?.effect('surge', 0.4, 0.2)
+      this.tone('feat-low', 98, 33, 0.95, 0.4, 'triangle')
+      this.noise('feat-air', 620, 0.7, 0.36)
+      chord(FEAT_ROOT[id], FEAT_CHORD[id] ?? [0, 7, 12, 15], 'sine', 0.07, 1.25)
+    }
+    switch (id) {
+      case 'arrowfall':
+        if (beat === 1) this.noise('arrow-falls', 2600, 0.16, 0.13)
+        break
+      case 'fallingsky':
+        if (beat === 1) this.tone('star-falls', 880, 120, 0.36, 0.05, 'sawtooth')
+        else if (beat > 1) {
+          this.noise('star-lands', 420, 0.3, beat === 2 ? 0.4 : 0.22)
+          this.tone('star-thump', 88, 24, 0.32, beat === 2 ? 0.34 : 0.18, 'triangle')
+        }
+        break
+      case 'standingstones':
+        this.noise('stones-grind', beat ? 300 : 190, 0.6, 0.5)
+        this.tone('stones-thump', 74, 22, 0.6, 0.42, 'triangle', beat ? 0.26 : 0.1)
+        break
+      case 'longnight':
+        if (beat === 1) {
+          this.noise('ice-breaks', 5200, 0.34, 0.42)
+          ;[2093, 2637, 3136, 3951].forEach((n, i) => this.tone('ice-' + i, n, n * 0.98, 0.5, 0.05, 'sine', i * 0.03))
+        } else this.tone('ice-sets', 1760, 3520, 0.4, 0.06, 'sine')
+        break
+      case 'bloodmoon':
+        // A heart that beats once a second.
+        this.tone('moon-heart', 62, 40, 0.16, 0.42, 'sine')
+        this.tone('moon-heart-2', 56, 36, 0.18, 0.34, 'sine', 0.2)
+        break
+      case 'firewheel':
+        this.noise('wheel', 900 + beat * 240, 0.32, 0.4)
+        this.tone('wheel-low', 150, 44, 0.3, 0.26, 'sawtooth')
+        break
+      case 'flood':
+        this.noise('flood', 480, 1.2, 0.52)
+        break
+      case 'vaultbreak':
+        if (beat === 1) {
+          this.noise('thunder', 1800, 0.27, 0.34)
+          this.tone('vault-crack', 1500, 90, 0.18, 0.13, 'sawtooth')
+        }
+        break
+      case 'whitewall':
+        this.tone('ward-bell', 523, 519, 0.9, 0.12, 'triangle')
+        this.noise('ward-stone', 700, 0.2, 0.34)
+        break
+      case 'stoppedclock':
+        this.tone('clock-tick', beat ? 1900 : 2400, 1500, 0.045, 0.16, 'square')
+        this.tone('clock-tock', 1200, 900, 0.05, 0.12, 'square', 0.5)
+        break
+    }
   }
 
   rewardCue(step: Cue) {

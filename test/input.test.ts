@@ -400,7 +400,7 @@ test('held gamepad fire requires neutral or release after a modal', (context) =>
   assert.equal(input.sample().attack, true)
 })
 
-test('four thumb buttons leave dash to movement and reload to the weapon', () => {
+test('thumb buttons leave dash to movement and reload to the weapon, and great powers wait to be earned', () => {
   const shell = new FakeElement(),
     surface = new FakeElement()
   shell.append(surface)
@@ -408,9 +408,12 @@ test('four thumb buttons leave dash to movement and reload to the weapon', () =>
   assert.deepEqual(shell.children[1].children[1].children.map((b) => b.dataset.action).sort(), [
     'block',
     'interact',
+    'relic',
+    'rite',
     'special',
     'swap',
   ])
+  for (const action of ['rite', 'relic']) assert.equal(input.button(action).hidden, true, action)
   input.dispose()
 })
 

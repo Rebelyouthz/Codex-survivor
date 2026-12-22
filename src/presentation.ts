@@ -1,3 +1,4 @@
+import { ALL_CALLING_CARDS, callingMetric } from './callings.ts'
 import { POWER_QUALITY, STRENGTH } from './deal.ts'
 import { manualGrowth, passiveWeight, powerWeight, type PathId } from './refinement.ts'
 import { WEAPON_SPECS, type WeaponId, type CardChoice } from './combat.ts'
@@ -21,6 +22,7 @@ export function cardMetric(
     p = passiveWeight(rank) + quality,
     id = c.id,
     slot = id as keyof Tuning
+  if (ALL_CALLING_CARDS.some((card) => card.id === id)) return callingMetric(id, n)
   const strength = 1 + POWER_QUALITY * quality
 
   const mask = tuning[slot] ?? 0,

@@ -1,5 +1,7 @@
 import { Flare, type Glint } from './flare.ts'
 import { SteelView } from './steelView.ts'
+import { RiteView } from './riteView.ts'
+import { FEATS, type FeatId } from './feats.ts'
 import { EMBER, RIME, SpoilsView } from './spoilsView.ts'
 import { Gore } from './gore.ts'
 import { ShotLight, lightBloom } from './shotLight.ts'
@@ -120,6 +122,11 @@ const WOUNDS: Record<WeaponId, { entry: number; exit: number; width: number }> =
 }
 const WHITE = new THREE.Color('#ecfff3')
 const RED = new THREE.Color('#e95c50')
+const FEAT_TONES = Object.fromEntries(
+  Object.entries(FEATS).map(([id, feat]) => [id, new THREE.Color(feat.tint)]),
+) as Record<FeatId, THREE.Color>
+const MOONLIT = FEAT_TONES.arrowfall
+const CHOIR = FEAT_TONES.choir
 const BLUE = new THREE.Color('#9cdeff')
 const GOLD = new THREE.Color('#ffd274')
 const BRASS = new THREE.Color('#b38543')
@@ -816,6 +823,10 @@ export class Actors {
   /** The ground in view. Loot outside it stays where it is, but is not drawn. */
   window?: { left: number; right: number; near: number; far: number }
   private readonly steel = new SteelView()
+  private readonly rites = new RiteView()
+  /** The moment and the bearing at which a held foe stopped. */
+  private readonly heldAt = new Float32Array(256).fill(-1)
+  private readonly heldFacing = new Float32Array(256)
   private readonly spoils = new SpoilsView()
   private readonly flare = new Flare(coarsePointer ? 72 : 112)
   /** How much blood is still on the edge; it colours the next strokes. */
@@ -949,7 +960,8 @@ export class Actors {
 
   constructor(scene: THREE.Scene) {
     this.root.add(this.creatures.root, this.omens.mesh, this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.companion.pet, this.heroShadow, this.reticle, this.guard, ...this.batches)
-    this.root.add(this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh, this.steel.root, this.spoils.root)
+    this.rites.landed = this.arrowLands
+    this.root.add(this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh, this.steel.root, this.rites.root, this.spoils.root)
     this.hero.rig.right.add(this.tools)
     this.tools.name = 'Liv · tools'
     this.axe.name = 'axe'
@@ -1033,6 +1045,8 @@ export class Actors {
   }
 
   clear() {
+    this.rites.clear()
+    this.heldAt.fill(-1)
     this.brake = 0
     this.drift.set(0, 0)
     this.rising = false
@@ -1088,6 +1102,7 @@ export class Actors {
     this.gore.dispose()
     this.flare.dispose()
     this.steel.dispose()
+    this.rites.dispose()
     this.spoils.dispose()
     this.omens.dispose()
     this.foes.dispose()
@@ -1230,6 +1245,126 @@ export class Actors {
         blood,
       )
     }
+  }
+
+  /** A rite or a relic power: its first moment, and what follows on each of its beats. */
+  private feat(event: CombatEvent, sim: CombatSim) {
+    const id = event.feat!
+    const { x, y, power: radius, z: beat } = event
+    const tone = FEAT_TONES[id]
+    if (beat === 9) {
+      // The calling is taken: its circle is written once, without the power.
+      this.rites.begin(id, x, y, 1.9)
+      this.poolFx('ring', x, y, 0.2, 0, 0, 0, 0.8, radius, tone)
+      this.poolFx('aura', x, y, 0.16, 0, 0, 0, 0.9, radius, tone)
+      this.burst(event, 18, tone, 6, false, TAU, x, y, 0.5)
+      return this.shine(x, y, tone, 40)
+    }
+    if (beat === 0) {
+      this.rites.begin(id, x, y)
+      this.poolFx('ring', x, y, 0.2, 0, 0, 0, 0.5, Math.min(7, radius), tone)
+      this.burst(event, 22, tone, 7.5, false, TAU, x, y, 0.6)
+      this.shine(x, y, tone, 70)
+    }
+    switch (id) {
+      case 'arrowfall':
+        if (beat === 1) this.rites.drop(x, y)
+        break
+      case 'fallingsky':
+        if (beat === 1) {
+          this.poolFx('meteor', x, y, 0.15, 0, 0, 0, 0.4, radius, METEOR)
+          this.poolFx('aura', x, y, 0.09, 0, 0, 0, 0.42, radius, METEOR)
+        } else if (beat >= 2) {
+          const big = beat === 2
+          this.poolFx('ring', x, y, 0.23, 0, 0, 0, big ? 0.46 : 0.34, radius, METEOR)
+          this.poolFx('flare', x, y, 0.5, 0, 0, 0, 0.22, radius * 0.5, GOLD)
+          this.poolFx('aura', x, y, 0.11, 0, 0, 0, big ? 0.9 : 0.5, radius * 0.6, RED)
+          this.chips(x, y, big ? 9 : 5, radius, big ? 5 : 3.4, METEOR)
+          this.poolFx('smoke', x, y, 0.5, 0, 0, 1.1, 0.7, radius * 0.4, SMOKE)
+          this.shine(x, y, METEOR, big ? 50 : 26)
+        }
+        break
+      case 'bloodmoon':
+        if (beat === 1) this.poolFx('ring', x, y, 0.16, 0, 0, 0, 0.6, radius, tone)
+        break
+      case 'standingstones':
+        if (beat === 0)
+          for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * TAU
+            this.chips(x + Math.cos(a) * radius, y + Math.sin(a) * radius, 4, 0.9, 5, STONE)
+            this.poolFx('smoke', x + Math.cos(a) * radius, y + Math.sin(a) * radius, 0.25, Math.cos(a), Math.sin(a), 0.7, 0.7, 0.55, STONE)
+          }
+        else {
+          this.poolFx('ring', x, y, 0.2, 0, 0, 0, 0.7, radius + 3.4, tone)
+          for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * TAU
+            this.poolFx('smoke', x + Math.cos(a) * (radius + 1.6), y + Math.sin(a) * (radius + 1.6), 0.25, Math.cos(a) * 2, Math.sin(a) * 2, 0.6, 0.9, 0.8, STONE)
+          }
+          this.shine(x, y, tone, 44)
+        }
+        break
+      case 'longnight':
+        if (beat === 1) {
+          this.poolFx('ring', x, y, 0.3, 0, 0, 0, 0.5, radius * 0.7, tone)
+          let shown = 0
+          for (const enemy of sim.enemies) {
+            if (!enemy.active || shown++ > 26) continue
+            this.chips(enemy.x, enemy.y, 4, enemy.radius * 2, 4.6, FROSTBITE, 0.8)
+          }
+          this.shine(x, y, tone, 80)
+        }
+        break
+      case 'firewheel': {
+        // The wheel turns: tongues of fire stand along its rim.
+        const spokes = 14
+        for (let i = 0; i < spokes; i++) {
+          const a = (i / spokes) * TAU + beat * 0.4
+          this.poolFx('spark', x + Math.cos(a) * radius * 0.5, y + Math.sin(a) * radius * 0.5, 0.3, Math.cos(a + 0.9) * 7, Math.sin(a + 0.9) * 7, 2.6, 0.36, 0.12, i % 2 ? METEOR : GOLD)
+        }
+        this.poolFx('ring', x, y, 0.18, 0, 0, 0, 0.36, radius, METEOR)
+        this.poolFx('aura', x, y, 0.12, 0, 0, 0, 0.44, radius * 0.9, RED)
+        this.shine(x, y, METEOR, 52)
+        break
+      }
+      case 'flood':
+        for (let i = 0; i < 18; i++) {
+          const a = (i / 18) * TAU
+          this.poolFx('spark', x + Math.cos(a), y + Math.sin(a), 0.4, Math.cos(a) * 8.6, Math.sin(a) * 8.6, 3.4, 0.6, 0.11, i % 3 ? WATER : WHITE)
+        }
+        break
+      case 'vaultbreak':
+        if (beat === 1) {
+          this.poolFx('lightning', x, y, 0.12, 0, 0, 0, 0.2, 0.8, LIGHTNING)
+          this.shine(x, y, LIGHTNING, 40)
+        }
+        break
+      case 'whitewall':
+        this.poolFx('ring', x, y, 0.18, 0, 0, 0, 0.42, radius, tone)
+        this.chips(x, y, 12, radius * 0.6, 4, STONE)
+        break
+      case 'stoppedclock':
+        if (beat === 1) this.poolFx('ring', x, y, 0.16, 0, 0, 0, 0.5, radius, GOLD)
+        break
+    }
+  }
+  private readonly arrowLands = (x: number, y: number) => {
+    this.poolFx('ring', x, y, 0.13, 0, 0, 0, 0.28, 0.95, MOONLIT)
+    this.poolFx('flare', x, y, 0.3, 0, 0, 0, 0.12, 0.5, MOONLIT)
+    this.chips(x, y, 2, 0.4, 3, STONE)
+  }
+  /** Pieces thrown up and out from a point. */
+  private chips(x: number, y: number, count: number, spread: number, force: number, tone: THREE.Color, z = 0.3) {
+    const amount = Math.max(2, Math.round(count * this.effects.density))
+    for (let i = 0; i < amount; i++) {
+      const a = Math.random() * TAU
+      const out = force * (0.35 + Math.random() * 0.65)
+      this.poolFx('debris', x + Math.cos(a) * spread * 0.2, y + Math.sin(a) * spread * 0.2, z, Math.cos(a) * out, Math.sin(a) * out, 2 + Math.random() * 3.4, 0.8, 0.07 + Math.random() * 0.13, tone)
+    }
+  }
+  private shine(x: number, y: number, tone: THREE.Color, strength: number) {
+    this.light.position.set(x, 1.7, y)
+    this.light.color.copy(tone)
+    this.light.intensity = Math.max(this.light.intensity, strength)
   }
 
   // The simulation reuses events on the next tick. Snapshot the firing impulse
@@ -2329,6 +2464,15 @@ export class Actors {
         case 'power':
           this.power(event)
           break
+        case 'feat':
+          this.feat(event, sim)
+          break
+        case 'spirit': {
+          const tone = event.z > 0.5 && event.power > 0.5 ? CHOIR : MOONLIT
+          this.poolFx('flare', event.x, event.y, event.z, 0, 0, 0, 0.14, 0.42, tone)
+          this.burst(event, 4, tone, 4.2, false, 1.6)
+          break
+        }
         case 'parry':
         case 'special':
         case 'explosion':
@@ -2831,12 +2975,23 @@ export class Actors {
       const aerial = enemy.shrike && !enemy.crippled
       const charging = (ram || aerial) && (enemy.chargeTime ?? 0) > 0
       const size = foeSize(enemy)
-      const heading =
+      const held = enemy.held > 0
+      if (!held) this.heldAt[enemy.id] = -1
+      let heading =
         enemy.breed && enemy.strike !== undefined
           ? Math.atan2(enemy.strikeX ?? 0, enemy.strikeY ?? 1)
           : (ram || aerial) && (charging || enemy.followThrough || enemy.telegraph > 0) && (enemy.chargeX || enemy.chargeY)
           ? Math.atan2(enemy.chargeX ?? 0, enemy.chargeY ?? 0)
           : Math.atan2(sim.player.x - enemy.x, sim.player.y - enemy.y)
+      if (held) {
+        // Frozen in the middle of a step: the pose stays, and so does the way it was facing.
+        if (this.heldAt[enemy.id]! < 0) {
+          this.heldAt[enemy.id] = sim.elapsed
+          this.heldFacing[enemy.id] = heading
+        }
+        heading = this.heldFacing[enemy.id]!
+      }
+      const beat = held ? 0 : dt
       if (this.smears[enemy.id]?.time) this.slides(enemy, dt)
       if (enemy.gilded) {
         this.spoils.scarab(enemy, sim.elapsed)
@@ -2847,12 +3002,13 @@ export class Actors {
         continue
       }
       if (enemy.wound) this.drip(enemy, sim)
-      if (enemy.breed && this.beast(enemy, heading, dt, !!cull, sim)) continue
+      if (enemy.breed && this.beast(enemy, heading, beat, !!cull, sim)) continue
       if (cull && !charging && !enemy.telegraph && !enemy.hunter && size < 2) {
         this.bounds.center.set(enemy.x, enemy.z + 1, enemy.y)
         if (!this.view.intersectsSphere(this.bounds)) continue
       }
-      if (!enemy.hunter || !this.hunter.draw(enemy, heading, dt, this.effects.blood)) this.foes.live(enemy, heading, sim.elapsed, dt)
+      if (!enemy.hunter || !this.hunter.draw(enemy, heading, beat, this.effects.blood))
+        this.foes.live(enemy, heading, held ? this.heldAt[enemy.id]! : sim.elapsed, beat)
       if (enemy.statusTime > 0 && enemy.statusElement === 'electric') this.arcs(enemy, size, sim.tick)
       this.draw(this.shadows, enemy.x, enemy.y, 0.016, size * 0.64, 1, size * (ram ? 0.91 : 0.57), heading)
       if (aerial && charging && sample && sim.tick % 2 === 0) {
@@ -3279,6 +3435,7 @@ export class Actors {
     // Blood turned off in the settings takes what already lies there with it.
     if (this.effects.blood <= 0 && this.gore.count) this.gore.clear()
     this.steel.update(sim, dt)
+    this.rites.update(sim, dt)
     this.spoils.finish()
     this.dripTick = sim.tick
     this.gore.step(dt, this.daylight)
@@ -3563,16 +3720,16 @@ export class Actors {
     let x = p.x,
       y = p.z,
       z = p.y + size * 0.69
-    this.color.copy(LIGHTNING).multiplyScalar(2.9 * Math.min(1, enemy.statusTime * 4))
-    const segments = this.effects.density < 0.8 ? 4 : 6
+    this.color.copy(LIGHTNING).multiplyScalar(1.5 * Math.min(1, enemy.statusTime * 4))
+    const segments = this.effects.density < 0.8 ? 5 : 8
     for (let i = 1; i <= segments; i++) {
       const t = i / segments
       const a = pulse * 1.9 + (i % 2 ? 0.7 : -0.5) + t * 2.1
-      const radius = Math.sin(Math.PI * t) * (i % 2 ? 0.72 : 0.45) * size
+      const radius = Math.sin(Math.PI * t) * (i % 2 ? 0.52 : 0.36) * size
       const nextX = p.x + Math.cos(a) * radius
       const nextY = p.z + Math.sin(a) * radius
       const nextZ = p.y + size * (0.69 - 1.46 * t)
-      this.drawLine(x, y, z, nextX, nextY, nextZ, 0.047 * size, this.color)
+      this.drawLine(x, y, z, nextX, nextY, nextZ, 0.02 * size, this.color)
       x = nextX
       y = nextY
       z = nextZ

@@ -3,7 +3,7 @@ import { glyph } from './icons.ts'
 import type { InputFrame } from './combat.ts'
 
 type Vector = { x: number; y: number }
-type Action = 'releaseAim' | 'dash' | 'special' | 'reload' | 'swap'
+type Action = 'releaseAim' | 'dash' | 'special' | 'reload' | 'swap' | 'rite' | 'relic'
 type StickSide = 'move' | 'aim'
 type AimMode = 'mouse' | 'stick'
 type Swipe = { center: Vector; radius: number; armed: boolean; started: number }
@@ -36,6 +36,10 @@ const actionKeys: Partial<Record<string, Action>> = {
   KeyR: 'reload',
   Digit1: 'swap',
   Tab: 'swap',
+  KeyC: 'rite',
+  Digit2: 'rite',
+  KeyV: 'relic',
+  Digit3: 'relic',
 }
 const heldKeys = new Set([
   'KeyW',
@@ -286,6 +290,8 @@ export class GameInput {
       reload: this.actions.has('reload'),
       releaseAim: this.actions.has('releaseAim'),
       swap: this.actions.has('swap'),
+      rite: this.actions.has('rite'),
+      relic: this.actions.has('relic'),
     }
     this.actions.clear()
     this.pointerActions.clear()
@@ -314,6 +320,9 @@ export class GameInput {
       if (pressed(2)) this.actions.add('reload')
       if (pressed(3)) this.actions.add('swap')
       if (pressed(5)) this.actions.add('special')
+      // A click on the right stick or a press up on the cross; the left stick or down for the relic.
+      if (pressed(11) || pressed(12)) this.actions.add('rite')
+      if (pressed(10) || pressed(13)) this.actions.add('relic')
     } else {
       for (const index of [0, 6, 7]) if (buttons[index]) this.padBlockedButtons.add(index)
     }
@@ -417,6 +426,7 @@ export class GameInput {
     this.touchControls.hidden = !this.active || !this.hasTouch
     this.touchControls.classList.toggle('is-active', this.active)
     this.touchControls.classList.toggle('has-touch', this.hasTouch)
+    document.body?.classList.toggle('touch-play', this.hasTouch)
   }
 
   private onContextMenu = (event: MouseEvent): void => {
@@ -431,6 +441,9 @@ export class GameInput {
   }
 
   private buttons = new Map<string, HTMLButtonElement>()
+  button(action: string) {
+    return this.buttons.get(action)!
+  }
   updateHud(
     near: boolean,
     weapon: string,
@@ -482,19 +495,26 @@ export class GameInput {
       ['block', 'Block'],
       ['interact', 'Interact'],
       ['swap', 'Swap weapon'],
+      ['rite', 'Rite'],
+      ['relic', 'Relic power'],
     ] as const
     for (const [action, label] of labels) {
       const button = document.createElement('button')
       button.type = 'button'
       button.dataset.action = action
       button.setAttribute('aria-label', label)
-      if (action === 'block') button.hidden = true
+      if (action === 'block' || action === 'rite' || action === 'relic') button.hidden = true
       this.buttons.set(action, button)
       const signal = this.listeners.signal
       button.addEventListener(
         'pointerdown',
         (event) => {
-          if (button.dataset.ready === 'no' || !this.active || (event.pointerType === 'mouse' && event.button !== 0))
+          if (
+            button.dataset.ready === 'no' ||
+            button.dataset.ready === 'live' ||
+            !this.active ||
+            (event.pointerType === 'mouse' && event.button !== 0)
+          )
             return
           event.preventDefault()
           const hold = action === 'block' || action === 'interact' ? action : undefined

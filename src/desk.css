@@ -398,7 +398,7 @@ dialog.path-atlas {
     --seal: 46px;
   }
   #modal-content.desk.reward-modal[data-view] > h2 {
-    margin: 4px 0 10px 50px;
+    margin: 4px 0 10px 60px;
     font-size: 27px;
   }
   #modal-content.desk.reward-modal .cards {

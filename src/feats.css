@@ -1,0 +1,159 @@
+/*
+ * What can be let loose by hand. One round badge each: a dial that fills, a face, and a light that
+ * breathes when it is full. The light is a picture of its own, so only its opacity and size move.
+ */
+.feat-badge {
+  --fill: 0deg;
+}
+.touch-actions button[data-action='rite'],
+.touch-actions button[data-action='relic'] {
+  --feat: calc(var(--action) * 1.12);
+  width: var(--feat);
+  height: var(--feat);
+  background: none;
+  overflow: visible;
+}
+/* The rite stands above Block, in reach of the aiming thumb. The relic stands above the left stick. */
+.touch-actions button[data-action='rite'] {
+  right: calc(var(--right) + var(--diam) / 2 + var(--diag) - var(--feat) / 2);
+  bottom: calc(var(--lift) + var(--diam) / 2 + var(--diag) + var(--action) + 13px - var(--feat) / 2);
+}
+.touch-actions button[data-action='relic'] {
+  left: calc(var(--left) + var(--diam) / 2 - var(--feat) / 2);
+  bottom: calc(var(--lift) + var(--diam) / 2 + var(--r) + 5px - var(--feat) / 2);
+}
+.feat-dial {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #0a1719 0 58%, transparent 59%),
+    repeating-conic-gradient(#081416 0deg 2deg, transparent 2deg 10deg),
+    conic-gradient(var(--tint) var(--fill), #27393a var(--fill));
+  box-shadow:
+    0 0 0 2px #0b1618,
+    0 0 0 3.5px #b8935a,
+    0 0 0 5px #0b1618;
+}
+.feat-face {
+  position: absolute;
+  inset: 15%;
+  display: grid;
+  place-items: center;
+}
+.feat-face svg {
+  width: 100%;
+  height: 100%;
+}
+.feat-badge > b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font: 800 23px/1 var(--display);
+  text-shadow:
+    0 0 4px #000,
+    0 0 4px #000,
+    0 2px 3px #000;
+  pointer-events: none;
+}
+.feat-badge[data-ready='no'] .feat-face {
+  opacity: 0.42;
+}
+.touch-actions button.feat-badge[data-ready='no'],
+.touch-actions button.feat-badge[data-ready='live'] {
+  filter: none;
+}
+.feat-badge::before {
+  content: '';
+  position: absolute;
+  inset: -36%;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    closest-side,
+    transparent 55%,
+    color-mix(in srgb, var(--tint) 82%, white) 60%,
+    color-mix(in srgb, var(--tint) 55%, transparent) 66%,
+    color-mix(in srgb, var(--tint) 18%, transparent) 82%,
+    transparent
+  );
+  opacity: 0;
+}
+.feat-badge[data-ready='yes']::before {
+  opacity: 0.9;
+  animation: badge-light 1.3s ease-in-out infinite;
+}
+.feat-badge[data-ready='live']::before {
+  opacity: 0.7;
+}
+#feat-dock {
+  position: absolute;
+  left: 50%;
+  bottom: calc(168px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  gap: 26px;
+  pointer-events: none;
+}
+.feat-plate {
+  position: relative;
+  width: 58px;
+  height: 58px;
+}
+.feat-plate[hidden] {
+  display: none;
+}
+.feat-plate kbd {
+  position: absolute;
+  z-index: 1;
+  right: -7px;
+  bottom: -5px;
+  min-width: 20px;
+  padding: 2px 5px;
+  border: 1px solid #c9a85a;
+  border-radius: 4px;
+  background: #0b1618;
+  color: #ffe9bd;
+  font: 700 11px/1.2 var(--mono);
+  text-align: center;
+}
+.feat-plate[data-ready='yes'] {
+  animation: badge-flare 1.3s ease-in-out infinite;
+}
+/* With a thumb on the glass the buttons do the telling. */
+:root:not(.using-pad) .touch-play #feat-dock {
+  display: none;
+}
+.using-pad .feat-plate kbd {
+  font-size: 0;
+}
+.using-pad .feat-plate kbd::after {
+  content: attr(data-pad);
+  font-size: 11px;
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .touch-actions button[data-action='rite'],
+  .touch-actions button[data-action='relic'] {
+    --feat: var(--action);
+  }
+}
+/* A tint at the edges of the picture while a great power lasts. */
+#feat-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse 72% 66% at 50% 50%, transparent 58%, var(--tint, #fff) 150%);
+  transition: opacity 0.45s;
+}
+#feat-veil.is-on {
+  opacity: 0.85;
+}
+@media (prefers-reduced-motion: reduce) {
+  .feat-badge::before,
+  .feat-plate {
+    animation: none !important;
+  }
+}

@@ -141,6 +141,216 @@ const weaponArt = {
     paint('e2392f', 'M57 40Q63 50 57 54 51 50 57 40Z') +
     gem(36, 14, 6, '9c211d', 'ff5546', 'ffc3a8'),
   // Another place to carry something: an empty setting, and the light that is about to fill it.
+  // The seven callings.
+  'calling-huntress':
+    disc('16304e', 29) +
+    disc('2c5a86', 26) +
+    paint('dff3ff', 'M40 5A27 27 0 1 0 58 40 23 23 0 1 1 40 5Z') +
+    paint('8fc6f2', 'M30 7A27 27 0 0 0 40 58 30 30 0 0 1 12 33 28 28 0 0 1 30 7Z') +
+    paint('5b3420', 'M20 14Q48 16 50 46L46 47Q43 20 19 18Z') +
+    paint('c98a4a', 'M20 14Q46 17 49 45L47 45Q44 20 20 16Z') +
+    paint('eaf7ff', 'M19 15 21 14 50 46 48 47Z') +
+    paint('f4fbff', 'M10 54 44 20 47 23 13 57Z') +
+    paint('ffffff', 'M40 14 56 8 50 24 46 20Z') +
+    paint('9fd4ff', 'M56 8 50 24 46 20Z') +
+    paint('b9e2ff', 'M10 54 6 48 14 47 17 50 17 58 13 57Z'),
+  'calling-herald':
+    disc('241c4e', 29) +
+    disc('3f3390', 26) +
+    pair(
+      paint('8c7fe0', 'M32 23 20 18 14 5 11 21 17 31 32 36Z') +
+        paint('c7bdff', 'M32 23 20 18 14 5 15 17 21 26 32 29Z') +
+        paint('5b4dba', 'M11 33 4 28 9 42 20 47 24 41Z'),
+    ) +
+    paint('fff6c2', 'M37 12 20 36H31L25 60 47 30H36L45 12Z') +
+    paint('ffcf4d', 'M36 30 25 60 47 30ZM37 12 20 36H25L40 12Z') +
+    paint('ffffff', 'M37 12 26 32H33L31 42 41 31H34L43 12Z') +
+    shine,
+  'calling-reaver':
+    disc('3c0a12', 29) +
+    disc('8f1720', 26) +
+    disc('d8362f', 21, 34, 29) +
+    paint('ff7a5c', 'M34 8A21 21 0 0 0 13 29 23 23 0 0 1 34 12 23 23 0 0 1 54 24 21 21 0 0 0 34 8Z') +
+    paint('3b2a26', 'M29 62 33 12 37 12 36 62Z') +
+    paint('8f6a4c', 'M29 62 33 12H35L32 62Z') +
+    pair(
+      paint('39424c', 'M31 14Q22 13 11 5 3 24 14 40 20 32 31 31Z') +
+        paint('9fb2c2', 'M31 14Q22 13 11 5L10 12Q20 20 31 21Z') +
+        paint('f2fbff', 'M11 5Q3 24 14 40L15 36Q8 24 11 5Z'),
+    ) +
+    paint('e0121f', 'M12 40Q8 48 12 51 17 49 14 41ZM51 41Q48 49 52 53 57 50 53 41Z') +
+    shine,
+  'calling-keeper':
+    disc('2b241a', 29) +
+    disc('5a4a2f', 26) +
+    paint('ffe3a0', 'M32 14A15 15 0 0 0 17 29V52H47V29A15 15 0 0 0 32 14Z') +
+    paint('fff7da', 'M32 20A10 10 0 0 0 22 30V52H42V30A10 10 0 0 0 32 20Z') +
+    paint('6c6353', 'M9 20 22 18 24 56 8 57ZM42 18 55 20 56 57 40 56Z') +
+    paint('b9ab8d', 'M9 20 15 19 14 56 8 57ZM42 18 48 19 47 56 40 56Z') +
+    paint('847960', 'M5 9 58 7 60 20 4 22Z') +
+    paint('d8cba9', 'M5 9 58 7 58 11 5 13Z') +
+    paint(
+      'ffd36b',
+      'M14 30 17 27 20 30 17 33ZM16 36H18V46H16ZM45 30 48 27 51 30 48 33ZM47 36H49V46H47ZM30 11H34V18H30Z',
+    ) +
+    paint('3c3222', 'M4 57H60V61H4Z') +
+    shine,
+  'calling-winter':
+    disc('123a52', 29) +
+    disc('226a8c', 26) +
+    radial(
+      6,
+      paint('8fe3f7', 'M32 32 28 22 32 3 36 22Z') +
+        paint('f3feff', 'M32 32V3L36 22Z') +
+        paint('c2f5ff', 'M32 15 24 8 25 12 32 20 39 12 40 8Z'),
+    ) +
+    gem(32, 32, 9, '1b7ea8', '7fe8ff', 'f2feff') +
+    shine,
+  'calling-ember':
+    disc('3d1408', 29) +
+    disc('8a2f0c', 26) +
+    paint('ff5a1f', 'M33 2Q30 14 40 21 52 27 51 42 50 60 32 61 14 60 13 43 12 30 23 22 20 34 27 33 24 14 33 2Z') +
+    paint('ffa52b', 'M34 14Q34 24 41 30 47 36 45 46 43 57 32 58 20 57 19 45 19 36 26 32 26 41 32 38 29 26 34 14Z') +
+    paint('ffef9e', 'M12 45Q32 26 52 45 32 60 12 45Z') +
+    paint('5a1606', 'M32 36 38 45 32 55 26 45Z') +
+    paint('ffffff', 'M32 39 34 43 32 45 30 43Z') +
+    shine,
+  'calling-singer':
+    disc('0d2f25', 29) +
+    disc('17604a', 26) +
+    paint('0a1f1a', 'M32 5Q50 8 53 30 54 50 60 60H4Q10 50 11 30 14 8 32 5Z') +
+    paint('1f4a3e', 'M32 5Q50 8 53 30 54 50 60 60H52Q46 44 46 30 44 14 32 5Z') +
+    paint('dcefe0', 'M32 14Q45 15 45 29 45 36 41 39L40 46H24L23 39Q19 36 19 29 19 15 32 14Z') +
+    paint('9dbfae', 'M32 14Q45 15 45 29 45 36 41 39L40 46H34Q40 36 38 26 36 17 32 14Z') +
+    paint('0b2620', 'M23 27 30 29 28 35 23 34ZM41 27 34 29 36 35 41 34ZM32 36 34 40H30Z') +
+    paint('0b2620', 'M27 43Q32 40 37 43 38 54 32 55 26 54 27 43Z') +
+    paint('8dffc0', 'M29 49Q32 46 35 49 35 56 32 63 29 56 29 49Z') +
+    paint('e9fff3', 'M32 48 34 51 32 58 30 51Z') +
+    shine,
+  'huntress-rite':
+    disc('16304e', 29) +
+    [
+      [14, 6, 0.86],
+      [32, 0, 1],
+      [50, 8, 0.86],
+    ]
+      .map(([x, y, k]) =>
+        group(
+          `translate(${x} ${y}) scale(${k})`,
+          paint('8fc6f2', 'M-1.6 2H1.600V46H-1.600Z') +
+            paint('ffffff', 'M0 60-7 42 0 46 7 42Z') +
+            paint('a9d8ff', 'M0 60V46L7 42Z') +
+            paint('dff3ff', 'M0 6-6 0V10L0 18 6 10V0Z'),
+        ),
+      )
+      .join('') +
+    shine,
+  'herald-rite':
+    disc('241c4e', 29) +
+    paint('5b4dba', 'M10 24Q8 12 20 12 26 3 38 8 52 6 54 18 62 28 50 32H16Q6 32 10 24Z') +
+    paint('a99cf5', 'M10 24Q8 12 20 12 26 3 38 8 52 6 54 18 44 12 36 15 26 11 22 18 13 17 10 24Z') +
+    paint('fff6c2', 'M18 30 10 45H17L13 60 28 40H20L25 30ZM36 30 27 47H35L31 63 48 41H39L45 30Z') +
+    paint('ffcf4d', 'M20 40 13 60 28 40ZM39 41 31 63 48 41Z') +
+    shine,
+  'reaver-rite':
+    disc('3c0a12', 29) +
+    disc('ff5a45', 22) +
+    disc('b81722', 21, 34, 34) +
+    paint('ffb59c', 'M32 10A22 22 0 0 0 10 32 24 24 0 0 1 32 14Z') +
+    paint('6d0c14', 'M22 24A4 4 0 1 0 23 24ZM42 30A6 6 0 1 0 43 30ZM28 42A3 3 0 1 0 29 42Z') +
+    paint('ff2d2d', 'M20 50Q14 58 20 62 26 58 20 50ZM44 51Q38 59 44 63 50 59 44 51Z') +
+    shine,
+  'keeper-rite':
+    disc('2b241a', 29) +
+    paint('ffe08a', 'M32 24 50 34 56 48 32 56 8 48 14 34Z') +
+    paint('3c3222', 'M32 28 46 36 50 46 32 52 14 46 18 36Z') +
+    [
+      [6, 22, 1],
+      [18, 10, 0.86],
+      [36, 10, 0.86],
+      [48, 22, 1],
+      [27, 30, 1.16],
+    ]
+      .map(([x, y, k]) =>
+        group(
+          `translate(${x} ${y}) scale(${k})`,
+          paint('6c6353', 'M0 3 5 0 10 3 11 28H-1Z') +
+            paint('d8cba9', 'M0 3 5 0 4 28H-1Z') +
+            paint('ffd36b', 'M5 8 7 11 5 14 3 11ZM4 16H6V23H4Z'),
+        ),
+      )
+      .join('') +
+    shine,
+  'winter-rite':
+    disc('0a1c30', 29) +
+    paint('cfefff', 'M44 6A20 20 0 1 0 58 32 16 16 0 0 1 44 6Z') +
+    paint('8fe3f7', 'M8 62 14 30 20 62ZM18 62 28 20 38 62ZM36 62 45 34 54 62Z') +
+    paint('f3feff', 'M8 62 14 30 15 62ZM18 62 28 20 29 62ZM36 62 45 34 46 62Z') +
+    shine,
+  'ember-rite':
+    disc('3d1408', 29) +
+    paint('ff5a1f', 'M60 2 34 38 26 30ZM40 0 20 26 14 20ZM63 26 48 52 42 46Z') +
+    paint('ffd16b', 'M60 2 32 34 28 31ZM40 0 18 24 15 21ZM63 26 47 50 44 47Z') +
+    gem(24, 42, 14, '6b2410', 'c2521c', 'ffcf7a') +
+    gem(12, 24, 7, '6b2410', 'c2521c', 'ffcf7a') +
+    gem(44, 52, 7, '6b2410', 'c2521c', 'ffcf7a') +
+    shine,
+  'singer-rite':
+    disc('0d2f25', 29) +
+    [
+      [16, 40, 0.9],
+      [48, 40, 0.9],
+      [32, 26, 1.25],
+    ]
+      .map(([x, y, k]) =>
+        group(
+          `translate(${x} ${y}) scale(${k})`,
+          paint('3fd99a', 'M0-20Q3-10 9-6 13 4 8 11 0 18-8 11-13 4-9-6-2-9 0-20Z') +
+            paint('c9ffe2', 'M0-9Q8-4 7 4 4 11 0 11-4 11-7 4-8-4 0-9Z') +
+            paint('0b2620', 'M-5 0-1 1-2 5-5 4ZM5 0 1 1 2 5 5 4Z'),
+        ),
+      )
+      .join('') +
+    shine,
+  // The powers artifacts let loose.
+  'feat-firewheel':
+    disc('3d1408', 29) +
+    radial(
+      6,
+      paint('ff5a1f', 'M32 32 30 20Q34 10 46 4 42 14 40 22Z') + paint('ffd16b', 'M32 32 32 21Q36 13 43 8 39 16 37 23Z'),
+    ) +
+    gem(32, 32, 9, 'b8380e', 'ff8a2a', 'fff0b0') +
+    shine,
+  'feat-flood':
+    disc('0b2c44', 29) +
+    paint('1f7fc0', 'M2 40Q12 12 36 8 58 8 58 26 50 18 42 24 38 34 50 40 60 42 62 38L60 56H4Z') +
+    paint('8fdcff', 'M2 40Q12 12 36 8 58 8 58 26 50 14 36 16 20 22 12 44Z') +
+    paint('ffffff', 'M36 8Q58 8 58 26 52 13 38 12ZM10 50Q30 40 58 50L57 53Q30 45 11 54Z') +
+    shine,
+  'feat-vaultbreak':
+    disc('1f1846', 29) +
+    paint('6a5bd0', 'M32 4 56 18V46L32 60 8 46V18Z') +
+    paint('b8a4ff', 'M32 4 56 18 32 32 8 18Z') +
+    paint('1f1846', 'M30 12 38 24 32 32 40 40 33 52 24 40 30 32 22 24Z') +
+    paint('fff6c2', 'M31 16 35 24 29 32 37 40 33 47 27 40 33 32 25 24Z') +
+    shine,
+  'feat-whitewall':
+    disc('3b3427', 29) +
+    paint('8d846d', 'M32 4 57 13V34Q54 52 32 61 10 52 7 34V13Z') +
+    paint('f7efd9', 'M32 4V61Q10 52 7 34V13Z') +
+    paint('cfc4a6', 'M32 11 50 17V34Q48 47 32 54Z') +
+    paint('ffffff', 'M32 11V54Q16 47 14 34V17Z') +
+    paint('b39f6e', 'M30 18H34V46H30ZM20 28H44V32H20Z') +
+    shine,
+  'feat-stoppedclock':
+    disc('6b4a16', 29) +
+    disc('d9a13d', 27) +
+    disc('fff4d4', 22) +
+    radial(12, paint('6b4a16', 'M31 11H33V16H31Z')) +
+    paint('3a2a10', 'M30 32 32 15 34 32ZM32 30 46 39 44 41 31 34Z') +
+    gem(32, 32, 4, '6b4a16', 'd9a13d', 'fff4d4') +
+    paint('b3261e', 'M12 8 56 52 52 56 8 12Z') +
+    shine,
   'slot-manual':
     paint('5a3a22', 'M14 8H50L46 50 32 61 18 50Z') +
     paint('8d5d34', 'M14 8H50L48 28 32 34 16 28Z') +
@@ -1168,6 +1378,20 @@ const art: Record<string, string> = {
 }
 
 const aliases: Record<string, string> = {
+  'huntress-gift': 'calling-huntress',
+  'herald-gift': 'calling-herald',
+  'reaver-gift': 'calling-reaver',
+  'keeper-gift': 'calling-keeper',
+  'winter-gift': 'calling-winter',
+  'ember-gift': 'calling-ember',
+  'singer-gift': 'calling-singer',
+  'huntress-oath': 'opener',
+  'herald-oath': 'tempo',
+  'reaver-oath': 'vital',
+  'keeper-oath': 'grit',
+  'winter-oath': 'dodge',
+  'ember-oath': 'linger',
+  'singer-oath': 'reserve-core',
   'wood-bundle': 'wood',
   'stone-bundle': 'stone',
   'ore-bundle': 'ore',

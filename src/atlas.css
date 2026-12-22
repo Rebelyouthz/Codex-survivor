@@ -1211,7 +1211,8 @@
 }
 @media (orientation: landscape) and (max-height: 520px) {
   #hud #tempo-cue {
-    top: 29%;
+    /* Between the clock and the row of taken cards. */
+    top: 32px;
     font-size: 11px;
     padding-block: 3px;
   }
