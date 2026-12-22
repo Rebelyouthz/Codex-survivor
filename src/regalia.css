@@ -351,9 +351,6 @@ dialog.system-alert::backdrop {
 
 /* Room on both sides: facts and choices stand next to each other, so the card stays short. */
 @media (min-width: 700px) {
-  .regal-card:not(.recall-frame):has(.regal-points li:nth-child(2)) {
-    width: min(100%, 600px);
-  }
   .regal-card:not(.recall-frame) .regal-points:has(li:nth-child(2)) {
     grid-template-columns: 1fr 1fr;
   }
@@ -363,6 +360,11 @@ dialog.system-alert::backdrop {
   }
   .regal-card .regal-lead {
     max-width: 48ch;
+  }
+}
+@media (min-width: 700px) and (min-height: 551px) {
+  .regal-card:not(.recall-frame):has(.regal-points li:nth-child(2)) {
+    width: min(100%, 600px);
   }
 }
 @media (max-width: 480px) {
@@ -426,7 +428,7 @@ dialog.system-alert::backdrop {
     margin-top: 0;
   }
   .regal-card:not(.recall-frame) > h2 {
-    font-size: 32px;
+    font-size: 30px;
   }
   .regal-card:not(.recall-frame) > .regal-rule {
     display: none;
@@ -449,6 +451,9 @@ dialog.system-alert::backdrop {
     font-size: 13px;
     line-height: 1.25;
   }
+  .regal-card:not(.recall-frame) .regal-lead {
+    max-width: none;
+  }
   .regal-card:not(.recall-frame) button {
     min-height: 44px;
     padding-block: 7px;
@@ -458,7 +463,12 @@ dialog.system-alert::backdrop {
     margin-top: 8px;
     font-size: 12.5px;
   }
-  .regal-art {
+  .regal-card:not(.recall-frame) > .regal-actions:has(button:nth-child(2)) {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    align-items: stretch;
+  }
+  .regal-card > .regal-art.regal-art {
     height: 100%;
     mask-image: linear-gradient(90deg, #000 0, #000a 40%, #0004);
   }
@@ -542,5 +552,26 @@ dialog.system-alert::backdrop {
     background-position:
       -60% 0,
       0 0;
+  }
+}
+
+/* The smallest phones held sideways: a narrower emblem and shorter lines. */
+@media (orientation: landscape) and (max-height: 550px) and (max-width: 740px) {
+  .regal-card:not(.recall-frame):not(.recall-frame) {
+    --crest: 88px;
+    padding-block: 12px;
+    column-gap: 12px;
+    grid-template-columns: 166px minmax(0, 1fr);
+  }
+  .regal-card:not(.recall-frame) > h2 {
+    font-size: 25px;
+  }
+  .regal-card:not(.recall-frame) > .regal-lead {
+    margin: 3px 0 8px;
+    font-size: 13.5px;
+  }
+  .regal-card:not(.recall-frame) button {
+    padding-inline: 8px;
+    font-size: 14px;
   }
 }
