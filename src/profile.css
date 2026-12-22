@@ -149,6 +149,10 @@
   background: #071519;
   box-shadow: 0 26px 90px #000e;
 }
+/* The header and footer paint to the edge, so here the frame lies on top of them. */
+.profile-card::after {
+  z-index: 1;
+}
 .profile-card header {
   display: flex;
   align-items: center;
