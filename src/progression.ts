@@ -1165,6 +1165,8 @@ export class Progression {
     })
   }
 
+  /** The card of the latest draw, for the screen that shows it. */
+  drawn?: VaultCard
   /**
    * Draw a card from the Card Vault at the Mission House. A new card joins the
    * expedition deck; a duplicate raises the card one grade, or to the drawn
@@ -1176,6 +1178,7 @@ export class Progression {
     return this.#change((state) => {
       state.coins -= VAULT_COST
       const id = VAULT_CARDS[Math.floor(pick * VAULT_CARDS.length)]!
+      this.drawn = id
       grantCard(state, id, vaultRarity(roll))
       return true
     })

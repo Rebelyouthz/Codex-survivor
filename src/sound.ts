@@ -515,6 +515,8 @@ export class GameSound {
     if (step === 'drop') this.assets?.effect('card', 0.26, 0.2)
     if (step === 'slam') this.assets?.effect('node', 0.45, 0.15)
     if (step === 'store') this.assets?.effect('pickup', 0.4, 0.1)
+    if (step === 'fly') this.assets?.effect('fit', 0.4, 0.1)
+    if (step === 'tick') this.assets?.effect('card', 0.13, 0.05, true, { group: 'wheel', voices: 3, rate: 1.35 })
   }
 
   reward(): void {

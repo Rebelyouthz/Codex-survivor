@@ -35,14 +35,13 @@ import { bladeContact, bladeStop, CameraRecoil, impactBeat, reaction } from './r
 import { routeBeacon } from './landmarks.ts'
 import { sight } from './visibility.ts'
 import { Actors } from './actors'
-import { CombatSim, SPECIALS, WEAPON_SPECS, type SurvivorPowerId, type WeaponId } from './combat'
+import { CombatSim, SPECIALS, VAULT, WEAPON_SPECS, type SurvivorPowerId, type WeaponId } from './combat'
 import { GameInput } from './input'
 import { AMMUNITION, HideoutPanel } from './hideout'
 import {
   caravan,
   type ProgressionState,
   Progression,
-  RARITIES,
   BUILDINGS,
   type Building,
   type Resource,
@@ -52,6 +51,10 @@ import {
   type RunSummary,
   ATTRIBUTE_GAINS,
   HERO,
+  VAULT_CARDS,
+  contracts,
+  vaultRarity,
+  type VaultCard,
 } from './progression'
 import { TRAIL, TRADE_POST, World } from './world'
 import { GameSound } from './sound'
@@ -81,6 +84,7 @@ import './menus.css'
 import './tray.css'
 import './recall.css'
 import './regalia.css'
+import './ceremony.css'
 import './levelUp.css'
 import './profile.css'
 import './desk.css'
@@ -94,6 +98,7 @@ import { heroKit, sidearm } from './heroKit.ts'
 import { openProfile, paintBanner } from './profile.ts'
 import { playRecall, recallLine, recallMarkup, type RecallReport } from './recall.ts'
 import { supplyMap } from './survey'
+import type { Draw, Scene } from './ceremony.ts'
 import { revealRewards, lootIcon, type Reward } from './rewards'
 import { scenes, chapterKey, canReturn, endingOptions, introSteps, rewardsSince } from './story'
 import { stabilizeShadowCasters } from './shadowDepth.ts'
@@ -362,6 +367,32 @@ const introPosition: Location = { ...TRAIL.capsule }
 const displayNumber = new Intl.NumberFormat('en-US')
 const storage = await connectProfile(storageTrouble)
 const progression = new Progression(storage.snapshot, storage.save)
+/** What the wheel shows: the card that was drawn, and the others that are in the vault. */
+function vaultDraw(before: ProgressionState, state: ProgressionState, id: VaultCard): Draw {
+  const describe = (key: string, rarity: string) => {
+    const spec = VAULT.find((c) => c.id === key)!
+    return { id: key, title: spec.title, rarity, text: spec.description }
+  }
+  const { rarity, level = 1 } = state.vault.find((c) => c.id === id)!
+  const old = before.vault.find((c) => c.id === id)
+  const mix = VAULT_CARDS.filter((key) => key !== id).sort(() => Math.random() - 0.5)
+  // Every grade is somewhere on the wheel; the rest follow the odds on the board.
+  const others = mix.map((key, i) =>
+    describe(key, i % 5 === 2 ? ['Epic', 'Legendary', 'Mythical'][((i / 5) | 0) % 3]! : vaultRarity(Math.random())),
+  )
+  const grown = level > (old?.level ?? 1)
+  return {
+    card: describe(id, rarity),
+    was: old?.rarity,
+    others,
+    instead:
+      old?.rarity !== 'Mythical'
+        ? undefined
+        : grown
+          ? 'It cannot go higher than Mythical, so it grows to level ' + level + ' of 3.'
+          : 'It is Mythical and at full level, so it turns into 8 essence.',
+  }
+}
 const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState) => {
   refreshCamp()
   if (before) {
@@ -371,48 +402,36 @@ const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState)
       state.tuning !== before.tuning &&
       Object.keys(state.tuning).some((k) => state.tuning[k as SurvivorPowerId] !== before.tuning[k as SurvivorPowerId])
     const chest = state.coffer.chests.findIndex((count, i) => count < before.coffer.chests[i])
-    const draw =
-      state.coins < before.coins &&
-      state.resources.essence >= before.resources.essence &&
-      (JSON.stringify(state.vault) !== JSON.stringify(before.vault) ||
-        state.resources.essence >= before.resources.essence + 8)
     const decoded = state.research.length > before.research.length
     const drops = rewardsSince(before, state)
-    const grade =
-      chest >= 0
-        ? grades[chest]
-        : decoded
-          ? state.research.at(-1)?.rarity
-          : draw
-            ? (drops.find((x) => state.vault.some((c) => c.id === x.key))?.rarity ?? 'Mythical')
-            : undefined
     const implanted = state.hero.implants.length > before.hero.implants.length
     const upgraded = state.hero.implants.some((id) => state.clinic.ranks[id] !== before.clinic.ranks[id])
     const geared = JSON.stringify(state.inventory.items) !== JSON.stringify(before.inventory.items)
-    rewardScreen(
-      state.coffer.keys < before.coffer.keys
-        ? 'Chest opened'
-        : state.coffer.visits > before.coffer.visits
-          ? 'Daily delivery'
-          : learned
-            ? 'Skill unlocked'
-            : modded
-              ? 'Power upgraded'
-              : decoded
-                ? 'Signal decoded'
-                : draw
-                  ? 'Card Vault'
-                  : implanted
-                    ? 'Implant installed'
-                    : upgraded
-                      ? 'Implant upgraded'
+    const contract = state.claimed.find((id) => !before.claimed.includes(id))
+    const { drawn } = progression
+    progression.drawn = undefined
+    const [title, scene]: [string, Scene] = contract
+      ? [contracts[contract].title, { kind: 'contract' }]
+      : drawn
+        ? ['Card Vault', { kind: 'draw', draw: vaultDraw(before, state, drawn) }]
+        : state.coffer.keys < before.coffer.keys
+          ? ['Chest opened', { kind: 'chest', grade: grades[chest] }]
+          : state.coffer.visits > before.coffer.visits
+            ? ['Daily delivery', { kind: 'delivery' }]
+            : learned
+              ? ['Skill unlocked', { kind: 'skill' }]
+              : modded
+                ? ['Power upgraded', { kind: 'power' }]
+                : decoded
+                  ? ['Signal decoded', { kind: 'signal', grade: state.research.at(-1)?.rarity }]
+                  : implanted || upgraded
+                    ? [implanted ? 'Implant installed' : 'Implant upgraded', { kind: 'clinic' }]
+                    : chest >= 0
+                      ? ['Chests fused', { kind: 'forge', grade: grades[chest + 1] }]
                       : geared
-                        ? 'Gear upgraded'
-                        : 'Added to your pack',
-      drops,
-      undefined,
-      grade,
-    )
+                        ? ['Gear upgraded', { kind: 'forge' }]
+                        : ['Added to your pack', { kind: 'pack' }]
+    rewardScreen(title, drops, undefined, scene)
   }
 })
 
@@ -695,8 +714,8 @@ function refreshCamp(): void {
   }
 }
 
-function rewardScreen(title: string, items: Reward[], done?: () => void, grade?: string) {
-  if (!items.length) {
+function rewardScreen(title: string, items: Reward[], done?: () => void, scene?: Scene) {
+  if (!items.length && !scene?.draw) {
     done?.()
     return
   }
@@ -713,7 +732,7 @@ function rewardScreen(title: string, items: Reward[], done?: () => void, grade?:
       controller.setEnabled(!modalKind && screen !== 'menu' && !panelOpen)
       done?.()
     },
-    grade,
+    scene,
   )
 }
 
@@ -2330,7 +2349,7 @@ document.addEventListener('click', async (event) => {
     const old = progression.state
     if (progression.purchase(target.dataset.buy as keyof typeof caravan)) {
       trader()
-      rewardScreen('Buy from Inez', rewardsSince(old, progression.state))
+      rewardScreen('Buy from Inez', rewardsSince(old, progression.state), undefined, { kind: 'market' })
     }
     return
   }
@@ -2749,9 +2768,14 @@ function updateField(p: Location, dt: number, interact: boolean) {
               n.progress = 0
               // The door opens by itself the first time, so nobody stands before a new house wondering.
               const built = () =>
-                rewardScreen(BUILDINGS[site].label + ' built', buildingRewards(site), () => {
-                  if (sim?.inCamp && !panelOpen) visit(site)
-                })
+                rewardScreen(
+                  BUILDINGS[site].label + ' built',
+                  buildingRewards(site),
+                  () => {
+                    if (sim?.inCamp && !panelOpen) visit(site)
+                  },
+                  { kind: 'built', site },
+                )
               if (!progression.state.memories.includes(site))
                 playScene(site, () => {
                   closeModal()
@@ -3382,7 +3406,9 @@ function frame(now: number): void {
           for (const minute of reachedMilestones(before, active.elapsed)) {
             const old = progression.state
             if (progression.awardMilestone(minute))
-              rewardScreen('Milestone · ' + minute + ' min', rewardsSince(old, progression.state))
+              rewardScreen('Milestone · ' + minute + ' min', rewardsSince(old, progression.state), undefined, {
+                kind: 'milestone',
+              })
           }
         }
       }
