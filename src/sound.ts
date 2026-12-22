@@ -223,6 +223,17 @@ export class GameSound {
           } else if (event.weapon === 'sun') {
             this.tone('solar', 182, 720, 0.32, 0.23, 'triangle')
             this.noise('orbit', 1380, 0.3, 0.26)
+          } else if(event.weapon==='harpoon'){
+            this.tone('rail',350,42,.27,.39,'triangle')
+            this.noise('rail-snap',1700,.12,.38)
+            this.tone('rail-sing',1820,710,.18,.11,'sine',.03)
+          }else if(event.weapon==='viper'){
+            this.tone('dart',860,120,.095,.15,'triangle')
+            this.noise('dart-air',4500,.09,.19)
+          }else if(event.weapon==='shard'){
+            this.tone('hail-low',175,38,.22,.33,'sine')
+            this.noise('hail',3100,.2,.37)
+            this.tone('hail-ice',2370,1980,.19,.09,'sine',.03)
           } else if (event.weapon === 'storm') {
             this.noise('static', 4250, 0.19, 0.42)
             this.tone('thunder', 238, 35, 0.23, 0.38, 'triangle')
@@ -298,7 +309,10 @@ export class GameSound {
           this.tone('clip', 900, 480, 0.13, 0.14, 'triangle')
           break
         case 'power':
-          if (event.powerId === 'lightning' || event.powerId === 'shock') {
+          if(event.powerId==='quake')this.tone('fault',133,29,.46,.39,'triangle')
+          else if(event.powerId==='orbit')this.tone('moon',910,1270,.34,.11,'sine')
+          else if(event.powerId==='pyre')this.noise('pyre',303,.37,.38)
+          else if (event.powerId === 'lightning' || event.powerId === 'shock') {
             this.noise('thunder', 1800, 0.27, 0.42)
             this.tone('thunder-low', 78, 28, 0.31, 0.32, 'sine')
           } else if (event.powerId === 'meteor') {
@@ -542,7 +556,7 @@ export const TAKES: Record<string, number> = {
   prism: 2,
   frost: 2,
   sun: 2,
-  storm: 2,
+  harpoon:2,viper:1,shard:2,storm: 2,
   katana: 4,
   'katana-rise': 3,
   'katana-stab': 3,
@@ -571,7 +585,7 @@ const FIREARMS: Record<string, { voices: number; brass: number; shell: number }>
   prism: { voices: 4, brass: 0, shell: 1 },
   frost: { voices: 4, brass: 0, shell: 1 },
   sun: { voices: 3, brass: 0, shell: 1 },
-  storm: { voices: 3, brass: 0, shell: 1 },
+  harpoon:{voices:3,brass:1,shell:1},viper:{voices:3,brass:0,shell:1},shard:{voices:3,brass:0,shell:1},storm: { voices: 3, brass: 0, shell: 1 },
 }
 
 /** Mix levels: rapid fire sits lower so it never buries the rest of the fight. */
@@ -585,7 +599,7 @@ const MIX: Record<string, number> = {
   prism: 0.5,
   frost: 0.5,
   sun: 0.5,
-  storm: 0.52,
+  harpoon:.6,viper:.28,shard:.54,storm: 0.52,
   pump: 0.46,
   'reload-shells': 0.42,
 }

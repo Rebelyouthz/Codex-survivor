@@ -16,7 +16,7 @@ const transfer: Record<WeaponId | 'enemy', number> = {
   shotgun: 1.6,
   machineGun: 1.1,
   rifle: 1.32,
-  frost: 0.24,
+  harpoon:.84,viper:.36,shard:.5,frost: 0.24,
   prism: 1.95,
   sun: 0.74,
   storm: 0.35,

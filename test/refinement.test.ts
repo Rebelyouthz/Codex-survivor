@@ -45,7 +45,7 @@ test('all guns get a signature and a limited fork, and Split Shot cannot grow ex
     assert.ok(shots.every((p) => p.sideStrength! <= 1))
   }
 })
-test('rank five evolution stays intact through two optional mastery ranks', () => {
+test('rank eight grants evolution after seven refinements', () => {
   const s = new CombatSim({
     seed: 32,
     profileLevel: 2,
@@ -54,12 +54,12 @@ test('rank five evolution stays intact through two optional mastery ranks', () =
     starter: 'pistol',
     unlockedManuals: ['pistol'],
   })
-  for (let n = 2; n <= 7; n++) {
+  for (let n = 2; n <= 8; n++) {
     s['drawCards']()
     s.status = 'cards'
     const card = s.cardChoices.find((x) => x.id === 'pistol')!
     assert.equal(card.nextLevel, n)
-    if (n >= 5) assert.equal(card.rarity, 'Mythical')
+    assert.equal(card.rarity === 'Mythical',n===8)
     const options = s.optionsFor(card)
     assert.equal(options.length, 3)
     assert.ok(s.chooseCard('pistol', options[0].id))

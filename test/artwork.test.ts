@@ -12,9 +12,9 @@ const powers: Record<SurvivorPowerId, true> = {
   waterfall: true,
   lightning: true,
   rift: true,
-  nova: true,
+  nova: true, quake:true, orbit:true, pyre:true,
 }
-const passives = ['vamp', 'focus', 'thorns', 'shock', 'electric-shot', 'tempo', 'stride', 'vital', 'field', 'stock']
+const passives = ["opener","reserve-core","horizon",'vamp', 'focus', 'thorns', 'shock', 'electric-shot', 'tempo', 'stride', 'vital', 'field', 'stock']
 
 test('cards, equipment, skills and camp upgrades each have a distinct full-colour illustration', () => {
   const save = normalizeSave({})

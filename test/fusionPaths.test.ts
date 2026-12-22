@@ -49,11 +49,11 @@ test('Conductor hits one more target and Forked Sky strikes a fresh target once 
   const quick = power('lightning', 3, { cycle: 2 })
   assert.equal(quick['nextPowerTick'].lightning - 120, Math.round((207 - 42) * 0.84))
 })
-test('all six powers and eleven manual weapons can roll a specific technique, and each hand is distinct', () => {
+test('all nine powers and fourteen manual weapons can roll a specific technique, and each hand is distinct', () => {
   for (const card of [
     ...MANUALS.map((m) => ({ ...m, level: 2, nextLevel: 3 })),
     { ...offer('katana', 3), kind: 'manual' as const },
-    ...['lightning', 'meteor', 'aura', 'waterfall', 'rift', 'nova'].map((id) => offer(id, 3)),
+    ...['lightning', 'meteor', 'aura', 'waterfall', 'rift', 'nova','quake','pyre','orbit'].map((id) => offer(id, 3)),
   ]) {
     const options = new Set<string>()
     for (let seed = 0; seed < 100; seed++) {
@@ -65,8 +65,8 @@ test('all six powers and eleven manual weapons can roll a specific technique, an
     if (card.kind === 'power' || card.id === 'katana') assert.ok(!options.has('fork'))
   }
 })
-test('nine fusions require both caps, work in either order and reset between runs', () => {
-  assert.equal(unisons.length, 9)
+test('thirteen fusions require both caps, work in either order and reset between runs', () => {
+  assert.equal(unisons.length, 13)
   for (const [a, b] of unisons) {
     for (const [x, y] of [
       [a, b],
@@ -82,15 +82,15 @@ test('nine fusions require both caps, work in either order and reset between run
 })
 test('Tempest adds a single bolt to Waterfall. Firearms retain individual fusion limits', () => {
   const s = power('waterfall')
-  s.cardLevels.waterfall = s.cardLevels.lightning = 7
-  s['activePowerLevels'].lightning = 7
+  s.cardLevels.waterfall = s.cardLevels.lightning = 8
+  s['activePowerLevels'].lightning = 8
   s.events.length = 0
   s['nextPowerTick'].lightning = 9999
   s.tick = 400
   s['updatePowers']()
   assert.equal(s.events.filter((e) => e.powerId === 'lightning' && e.type === 'hit').length, 1)
   const gun = new CombatSim({ primary: 'pistol' })
-  gun.cardLevels.rifle = gun.cardLevels.pistol = 7
+  gun.cardLevels.rifle = gun.cardLevels.pistol = 8
   gun['pathRanks'].pistol = { technique: 1 }
   const bullet = () => gun['fireFriendly'](0, 20, 'pistol', 'physical')!
   gun.player.magazine = gun.player.maxMagazine - 1

@@ -462,9 +462,11 @@ export const VAULT_CARDS = [
   'cold-front',
   'lode',
   'undertow',
-  'fault',
+  'fault', 'viper','shard','pyre','orbit','reserve-core','horizon',
 ] as const
-export type VaultCard = (typeof VAULT_CARDS)[number]
+export const STARTER_IDS=['harpoon','quake','opener'] as const
+export const TRAINABLE=[...VAULT_CARDS,...STARTER_IDS]
+export type VaultCard = (typeof TRAINABLE)[number]
 export const VAULT_COST = 60
 export type Etching = 'prime' | 'mend'
 export type VaultEntry = { id: VaultCard; rarity: Rarity; level?: number; mod?: Etching }
@@ -780,7 +782,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
         .find((r) => r.id === id)
       return entry && isOneOf(RARITIES, entry.rarity) ? [{ id, rarity: entry.rarity }] : []
     }),
-    vault: VAULT_CARDS.flatMap((id) => {
+    vault: TRAINABLE.flatMap((id) => {
       const entry = list(saved.vault)
         .map(record)
         .find((r) => r.id === id)
@@ -1162,7 +1164,11 @@ export class Progression {
   etchCard(id: VaultCard, action: Etching | 'level') {
     if (!isComplete(this.#state, 'observatory') || !['level', 'prime', 'mend'].includes(action)) return false
     return this.#change((state) => {
-      const card = state.vault.find((c) => c.id === id)
+      let card = state.vault.find((c) => c.id === id)
+      if(!card && STARTER_IDS.some(key=>key===id)){
+        card={id,rarity:'Uncommon'}
+        state.vault.push(card)
+      }
       if (!card || card.mod === action) return false
       const level = card.level ?? 1
       if (action === 'level' && level >= 3) return false
