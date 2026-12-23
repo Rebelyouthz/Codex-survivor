@@ -128,6 +128,7 @@ import './deeds.css'
 import './pets.css'
 import './bench.css'
 import './attributes.css'
+import './chests.css'
 import './purse.css'
 import { crossroads, walkCrossroads } from './crossroads.ts'
 import { FeatDock } from './featDock.ts'
@@ -546,7 +547,7 @@ const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState)
     const [title, scene]: [string, Scene] = contract
       ? [contracts[contract].title, { kind: 'contract' }]
       : drawn
-        ? ['Card Vault', { kind: 'draw', draw: vaultDraw(before, state, drawn) }]
+        ? ['New card', { kind: 'draw', draw: vaultDraw(before, state, drawn) }]
         : state.coffer.keys < before.coffer.keys
           ? ['Chest opened', { kind: 'chest', grade: grades[chest], voice: (what, grade) => audio.haul(what, grade) }]
           : state.coffer.visits > before.coffer.visits
@@ -3987,7 +3988,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
     changeText('work-info', holdHint() + ' to trade')
   } else if (machine) {
     const { tokens } = progression.state.coffer
-    changeText('work-title', 'The Reliquary')
+    changeText('work-title', 'Artifact Machine')
     changeText(
       'work-info',
       !awake
@@ -4044,7 +4045,7 @@ function buildingRewards(site: Building): Reward[] {
     home: 'Memory Weave · +1 skill point · choose your first skill',
     forge: 'Recipes · 2 precision parts, 1 Anchor silk and 1 Star alloy',
     shop: 'Barter for building materials',
-    questboard: '3 essence · decode your first signal in the Card Vault',
+    questboard: '3 essence · decode your first signal card',
     stash: 'Your equipment and backpack',
     observatory: 'Card levels, etchings and fusions',
     hatchery: 'Companions and eggs',

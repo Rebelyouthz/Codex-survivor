@@ -570,8 +570,9 @@ dialog.path-atlas {
   margin-block: 12px;
 }
 .deck-categories button {
-  min-height: 38px;
-  padding: 6px 10px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 9px;
   background: #10242e;
   color: #cedade;
   border: 1px solid #37505b;

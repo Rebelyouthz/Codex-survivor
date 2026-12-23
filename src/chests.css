@@ -1,0 +1,637 @@
+/* The chests page: pictures carry it, and one chest or one artifact at a time lies on the table. */
+.chest-page {
+  display: grid;
+  gap: 22px;
+  margin-top: 14px;
+  container-type: inline-size;
+}
+.case {
+  min-width: 0;
+}
+.case-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.case-emblem svg {
+  display: block;
+  width: 34px;
+  height: 34px;
+}
+.hideout-panel .case-head h3 {
+  margin: 0;
+  color: #ffe9bf;
+  font: 700 25px/1.1 var(--display);
+}
+.hideout-panel .case-head h3::after {
+  display: none;
+}
+.case-head .held {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 4px 11px 5px 7px;
+  color: #fff4da;
+  font: 800 19px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+  background: #0d191b;
+  border: 1px solid #b98a42;
+  border-radius: 7px;
+}
+.case-head .held.none {
+  color: #a9bab5;
+  border-color: #33463f;
+}
+.case-head .held small {
+  color: #c4d0cb;
+  font: 500 13px/1 var(--sans);
+}
+.case-count svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+.case-note {
+  margin: 9px 0 0;
+  color: #b4c5bf;
+  font: 400 13px/1.4 var(--sans);
+}
+
+/* The chest itself, large, with everything it is sure to hold beside it. */
+.chest-table {
+  --tint: #cfdddf;
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px 14px;
+  padding: 14px;
+  background:
+    radial-gradient(circle at 74px 78px, color-mix(in srgb, var(--tint) 42%, transparent), transparent 150px),
+    linear-gradient(120deg, color-mix(in srgb, var(--tint) 14%, #0c1618), #0a1416 72%);
+  border: 1px solid color-mix(in srgb, var(--tint) 62%, #1b2a2b);
+  border-radius: 10px;
+}
+.chest-picture {
+  position: relative;
+}
+.chest-big svg {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.bare .chest-big {
+  opacity: 0.5;
+}
+.chest-words strong {
+  display: block;
+  color: color-mix(in srgb, var(--tint) 78%, #fff);
+  font: 800 25px/1.05 var(--display);
+}
+.chest-words p {
+  margin: 7px 0 0;
+  color: #f0e3c4;
+  font: 500 13px/1.35 var(--sans);
+}
+.chest-holds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.chest-holds li {
+  display: grid;
+  grid-template-columns: 24px auto;
+  align-items: center;
+  gap: 0 5px;
+  padding: 3px 8px 3px 4px;
+  color: #eef4f1;
+  background: #050c0eb0;
+  border-radius: 6px;
+}
+.chest-holds span:last-child {
+  grid-column: 1 / -1;
+  color: #b4c5bf;
+  font: 500 11.5px/1.2 var(--sans);
+}
+.chest-holds b {
+  font: 800 15px/1 var(--sans);
+}
+.hold-icon svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+.chest-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 8px;
+}
+.hideout-panel .chest-buttons .hideout-action,
+.hideout-panel .machine-card .hideout-action {
+  display: inline-flex;
+  flex: 1 1 130px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 50px;
+  margin: 0;
+  font-size: 16px;
+}
+.button-icon svg {
+  display: block;
+  width: 26px;
+  height: 26px;
+}
+
+.chest-row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 7px;
+}
+.hideout-panel .chest-tile {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 1px;
+  min-width: 0;
+  min-height: 82px;
+  padding: 7px 2px 6px;
+  color: #fff4da;
+  background: linear-gradient(175deg, color-mix(in srgb, var(--tint) 20%, #0e1a1c), #0a1315 70%);
+  border: 1px solid color-mix(in srgb, var(--tint) 40%, #1b2a2b);
+  border-radius: 7px;
+}
+.hideout-panel .chest-tile[aria-pressed='true'] {
+  border-color: var(--tint);
+  box-shadow: inset 0 0 0 1px var(--tint);
+}
+.tile-chest svg {
+  display: block;
+  width: min(44px, 11cqw);
+  height: min(44px, 11cqw);
+  overflow: visible;
+}
+.chest-tile b {
+  font: 800 15px/1.2 var(--sans);
+}
+.chest-tile small {
+  max-width: 100%;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--tint) 74%, #fff);
+  font: 600 12px/1.2 var(--sans);
+  letter-spacing: 0;
+}
+/* Too narrow for a name under each: the colour, the crown and the table above say which it is. */
+@container (max-width: 400px) {
+  .chest-tile small {
+    display: none;
+  }
+  .hideout-panel .chest-tile {
+    min-height: 72px;
+  }
+}
+.hideout-panel .case > .hideout-action {
+  width: 100%;
+  min-height: 48px;
+}
+.relic-family .inscription-steps li {
+  grid-template-columns: 50px minmax(0, 1fr);
+}
+.chest-tile.none .tile-chest {
+  opacity: 0.36;
+}
+.chest-tile.none b {
+  color: #8ea19b;
+}
+
+/* Seven days, seven chests. */
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0 0 9px;
+  padding: 0;
+  list-style: none;
+}
+.week li {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 8px 0 6px;
+  background: #0d191b;
+  border: 1px solid #ffffff14;
+  border-bottom: 2px solid var(--tint);
+  border-radius: 6px;
+}
+.week .now {
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--tint) 46%, #0d191b), #0d191b 78%);
+  border-color: var(--tint);
+}
+.week .had {
+  opacity: 0.5;
+}
+.week b {
+  color: #e7eeea;
+  font: 600 min(12px, 3cqw) / 1 var(--sans);
+}
+.week-chest svg {
+  display: block;
+  width: min(42px, 9.5cqw);
+  height: min(42px, 9.5cqw);
+  overflow: visible;
+}
+
+.machine-card {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px 14px;
+  padding: 14px;
+  background:
+    radial-gradient(circle at 74px 70px, #f0b85a4d, transparent 150px), linear-gradient(120deg, #2b1f14, #0c1416 74%);
+  border: 1px solid #b98a42;
+  border-radius: 10px;
+}
+.machine-picture svg {
+  display: block;
+  width: 116px;
+  height: 116px;
+}
+.machine-how {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.machine-how li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  color: #f0e9d8;
+  font: 500 14px/1.3 var(--sans);
+}
+.machine-card .hideout-action {
+  grid-column: 1 / -1;
+}
+
+/* Four places. The first one gives her its power. */
+.relic-places {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.hideout-panel .relic-place {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 5px;
+  min-width: 0;
+  min-height: 96px;
+  padding: 9px 3px 7px;
+  color: #fff4da;
+  background: linear-gradient(175deg, color-mix(in srgb, var(--tint, #55706a) 22%, #0e1a1c), #0a1315 74%);
+  border: 1px solid color-mix(in srgb, var(--tint, #55706a) 60%, #1b2a2b);
+  border-radius: 8px;
+  opacity: 1;
+}
+.relic-place[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--tint);
+}
+.relic-place .relic-icon svg {
+  display: block;
+  width: 52px;
+  height: 52px;
+}
+.relic-place small {
+  color: inherit;
+  font: 600 12px/1.2 var(--sans);
+  text-align: center;
+}
+.relic-place:disabled small {
+  color: #a9bab5;
+}
+.relic-place i {
+  width: 46px;
+  height: 46px;
+  margin: 3px;
+  border: 2px dashed #55706a;
+  border-radius: 50%;
+}
+.relic-place .locked {
+  border-style: solid;
+  opacity: 0.4;
+}
+.relic-place.leads::before {
+  position: absolute;
+  top: -7px;
+  padding: 2px 8px 3px;
+  color: #17120a;
+  font: 700 11px/1 var(--sans);
+  background: #ffd98a;
+  border-radius: 4px;
+  content: 'Power';
+}
+.relic-card {
+  --tint: #cfdddf;
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 10px;
+  padding: 13px 14px;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--tint) 20%, #0c1618), #0a1416 72%);
+  border: 1px solid color-mix(in srgb, var(--tint) 62%, #1b2a2b);
+  border-radius: 10px;
+}
+.relic-big svg {
+  display: block;
+  width: 84px;
+  height: 84px;
+}
+.relic-card.bare .relic-big {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+.relic-words strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  color: #fff4da;
+  font: 800 23px/1.05 var(--display);
+}
+.relic-words strong small {
+  color: color-mix(in srgb, var(--tint) 78%, #fff);
+  font: 600 13px/1.2 var(--sans);
+}
+.relic-words p {
+  margin: 4px 0 0;
+  color: #c4d0cb;
+  font: 400 13px/1.35 var(--sans);
+}
+.relic-words .relic-stats {
+  color: #fff4da;
+  font: 700 15px/1.3 var(--sans);
+}
+.relic-words .relic-next {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #6ff08f;
+  font-weight: 700;
+}
+.relic-families {
+  display: grid;
+  gap: 1px;
+  margin-top: 10px;
+  overflow: hidden;
+  background: #ffffff12;
+  border: 1px solid #ffffff12;
+  border-radius: 10px;
+}
+.relic-family {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 5px 12px;
+  padding: 9px 11px;
+  background: #0b1517;
+}
+.relic-family.lit {
+  background: linear-gradient(100deg, #30270f, #0b1517 70%);
+}
+.relic-family > b {
+  grid-column: 1 / -1;
+  color: #ffe2a6;
+  font: 700 17px/1 var(--display);
+}
+.relic-tiles {
+  display: flex;
+  gap: 4px;
+}
+.hideout-panel .relic-tile {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  min-width: 0;
+  min-height: 0;
+  padding: 3px;
+  background: color-mix(in srgb, var(--tint, #2a3b3b) 26%, #0a1315);
+  border: 1px solid color-mix(in srgb, var(--tint, #2a3b3b) 70%, #1b2a2b);
+  border-radius: 7px;
+}
+.hideout-panel .relic-tile[aria-pressed='true'] {
+  border-color: #ffd98a;
+  box-shadow: 0 0 0 1px #ffd98a;
+}
+.relic-tile .relic-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.relic-tile.none .relic-icon {
+  filter: grayscale(1);
+  opacity: 0.32;
+}
+.relic-tile .worn {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 17px;
+  height: 17px;
+  color: #06210f;
+  font: 800 11px/17px var(--sans);
+  text-align: center;
+  background: #6ff08f;
+  border-radius: 50%;
+}
+
+/* Cards: one large, the rest as pictures with their names. */
+.signal-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  margin-bottom: 9px;
+}
+.signal-card {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+}
+.signal-card strong {
+  display: block;
+  color: #fff4da;
+  font: 700 18px/1.1 var(--display);
+}
+.signal-card small,
+.deck-card strong small {
+  color: color-mix(in srgb, var(--tint) 78%, #fff);
+  font: 600 13px/1.3 var(--sans);
+}
+.signal-icon svg {
+  display: block;
+  width: 54px;
+  height: 54px;
+}
+:where(.signal-card, .deck-card, .deck-tile) {
+  --tint: #cfdddf;
+}
+.signal-card,
+.deck-card,
+.hideout-panel .deck-tile {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--tint) 20%, #0c1618), #0a1416 72%);
+  border: 1px solid color-mix(in srgb, var(--tint) 55%, #1b2a2b);
+  border-radius: 8px;
+}
+.deck-card {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  min-height: 112px;
+  padding: 12px 14px;
+}
+.deck-big svg {
+  display: block;
+  width: 84px;
+  height: 84px;
+}
+.deck-card strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  color: #fff4da;
+  font: 800 23px/1.05 var(--display);
+}
+.deck-card p {
+  margin: 5px 0;
+  color: #dfe8e3;
+  font: 400 14px/1.35 var(--sans);
+}
+.deck-kind {
+  color: #a9bab5;
+  font: 500 12px/1 var(--sans);
+}
+.deck-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: 6px;
+  margin-top: 7px;
+}
+.hideout-panel .deck-tile {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 5px;
+  min-width: 0;
+  min-height: 92px;
+  padding: 8px 3px 7px;
+  color: #eef4f1;
+}
+.hideout-panel .deck-tile[aria-pressed='true'] {
+  border-color: #ffd98a;
+  box-shadow: inset 0 0 0 1px #ffd98a;
+}
+.deck-icon svg {
+  display: block;
+  width: 48px;
+  height: 48px;
+}
+.deck-tile small {
+  font: 500 12px/1.15 var(--sans);
+  letter-spacing: 0;
+  text-align: center;
+  text-wrap: balance;
+}
+.chest-page .shut :is(.signal-icon, .deck-big, .deck-icon) {
+  filter: grayscale(0.85) brightness(0.72);
+}
+.hideout-panel .deck-tile.shut {
+  color: #a9bab5;
+  background: #0a1315;
+  border-color: #24383a;
+}
+.chest-page [data-rarity='uncommon'] {
+  --tint: #89df91;
+}
+.chest-page [data-rarity='rare'] {
+  --tint: #66baff;
+}
+.chest-page [data-rarity='epic'] {
+  --tint: #cf97f5;
+}
+.chest-page [data-rarity='legendary'] {
+  --tint: #ffb04e;
+}
+.chest-page [data-rarity='relic'] {
+  --tint: #6bf6e5;
+}
+.chest-page [data-rarity='mythical'] {
+  --tint: #ff5469;
+}
+
+@container (min-width: 560px) {
+  .chest-table,
+  .machine-card {
+    grid-template-columns: 150px minmax(0, 1fr) 190px;
+  }
+  .chest-table .chest-buttons,
+  .machine-card .hideout-action {
+    grid-column: auto;
+  }
+  .chest-table .chest-buttons {
+    display: grid;
+  }
+  .machine-picture svg {
+    width: 150px;
+    height: 150px;
+  }
+  .tile-chest svg,
+  .week-chest svg {
+    width: 58px;
+    height: 58px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chest-table:not(.bare) .chest-big {
+    animation: chest-wait 3.4s ease-in-out infinite;
+  }
+  .week .now .week-chest {
+    animation: chest-wait 2.6s ease-in-out infinite;
+  }
+}
+/* Something in there wants out: still for a long while, then two short knocks. */
+@keyframes chest-wait {
+  0%,
+  78%,
+  100% {
+    transform: none;
+  }
+  82% {
+    transform: translateY(-3px) rotate(-2deg);
+  }
+  86% {
+    transform: none;
+  }
+  90% {
+    transform: translateY(-2px) rotate(1.6deg);
+  }
+  94% {
+    transform: none;
+  }
+}

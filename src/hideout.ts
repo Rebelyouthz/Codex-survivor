@@ -30,30 +30,15 @@ import {
   surgery,
   type CircuitRanks,
 } from './clinic.ts'
-import {
-  artifactGate,
-  artifactPlaces,
-  artifacts,
-  attuned,
-  familyOf,
-  placesAt,
-  attunement,
-  describeArtifact,
-  grades,
-  gradeOf,
-  inscriptions,
-  supplyRoute,
-  utcDay,
-} from './coffer.ts'
-import { FEATS } from './feats.ts'
-import { relicPower, relicPowers, temperOf } from './reliquary.ts'
+import { utcDay } from './coffer.ts'
 import { gearGuide, isWearSlot, outfit, outfitStats, stitches, type Outfit } from './outfit.ts'
 import { ATTRIBUTE_LABELS, renderAttributes, type Raised } from './attributes.ts'
+import { renderChests, type ChestDesk } from './chests.ts'
+import { renderDeck, type DeckDesk } from './deck.ts'
 import { piecesOf, SET_IDS, SETS, statIcon, statName, statShort, STATS, written, type WearKind } from './sets.ts'
 import { renderBench, setBook, type BenchView, type Made } from './bench.ts'
 import { GEAR, weapons, weaponBonuses } from './equipment.ts'
 import { BONDS, deckCard, FIELD_CARDS, STARTER_CARDS, WEAPON_SPECS } from './combat.ts'
-import { sealedShelf } from './deeds.ts'
 import { letters, nextLetter } from './letters.ts'
 import { openTree } from './constellation.ts'
 import { CIRCUITS, tuneCosts } from './talents.ts'
@@ -93,8 +78,8 @@ const TAB_LABELS = {
   forge: 'Recipes',
   character: 'Attributes',
   pets: 'Companions',
-  coffer: 'Coffer',
-  vault: 'Card Vault',
+  coffer: 'Chests',
+  vault: 'Cards',
   etch: 'Star lens',
   journal: 'Quests',
   circuits: 'Power Mods',
@@ -152,8 +137,8 @@ const TAB_ART: Record<Tab, string> = {
   forge: 'forge',
   character: 'attribute',
   pets: 'mossling',
-  coffer: 'ward-key',
-  vault: 'gift',
+  coffer: 'chest',
+  vault: 'cards',
   etch: 'observatory',
   journal: 'questboard',
   circuits: 'meteor',
@@ -518,11 +503,8 @@ export class HideoutPanel {
     const tabs = this.tabs()
     if (tabs.length > 1) {
       for (const tab of tabs) {
-        const button = choice(
-          'tab-' + tab,
-          tab === 'coffer' && this.station === 'hearth' ? 'Rewards' : TAB_LABELS[tab],
-          this.activeTab === tab,
-          () => (tab === 'skills' ? this.openSkills() : this.select(tab)),
+        const button = choice('tab-' + tab, TAB_LABELS[tab], this.activeTab === tab, () =>
+          tab === 'skills' ? this.openSkills() : this.select(tab),
         )
         button.prepend(art(TAB_ART[tab], 'hideout-emblem'))
         navigation.append(button)
@@ -545,8 +527,8 @@ export class HideoutPanel {
       character: () => this.renderCharacter(),
       pets: () => this.renderPets(),
       coffer: () => this.renderCoffer(),
-      vault: () => this.vault(),
-      etch: () => this.vault(true),
+      vault: () => this.renderDeck(),
+      etch: () => this.lens(),
       journal: () => this.renderJournal(),
       circuits: () => this.renderCircuits(),
     }
@@ -627,56 +609,36 @@ export class HideoutPanel {
     }
   }
 
-  /** The Card Vault: spend coins to win new level-up cards for every expedition. */
-  private vault(lens = false) {
+  private renderDeck() {
+    return renderDeck({
+      game: this.progression,
+      icon: art,
+      action: (...given) => this.action(...given),
+      priced: (button, price) => this.priced(button, price),
+      picked: this.deck,
+      look: () => this.render(),
+    })
+  }
+
+  /** The star lens: raise the cards she has and give each an etching. */
+  private lens() {
     const state = this.progression.state
     const vault = section(
-      lens
-        ? 'Star lens · ' +
-            (STARTER_IDS.length + state.vault.filter((c) => VAULT_CARDS.some((k) => k === c.id)).length) +
-            ' / ' +
-            TRAINABLE.length
-        : 'Card Vault',
-      lens
-        ? 'A raised card joins the draw a rank higher on every expedition. Each card also holds one etching.'
-        : 'Every card you win joins the draw for good. A duplicate raises its rarity, then its level. After that it pays 8 essence.',
-      lens ? 'observatory' : 'gift',
+      'Star lens · ' +
+        (STARTER_IDS.length + state.vault.filter((c) => VAULT_CARDS.some((k) => k === c.id)).length) +
+        ' / ' +
+        TRAINABLE.length,
+      'A raised card joins the draw a rank higher on every expedition. Each card also holds one etching.',
+      'observatory',
     )
     vault.classList.add('card-vault')
-    const outcomes = element('div', 'odds')
-    const bar = element('div', 'odds-bar'),
-      key = element('ul')
-    bar.setAttribute('aria-hidden', 'true')
-    for (const [id, chance] of [
-      ['Common', 40],
-      ['Uncommon', 28],
-      ['Rare', 18],
-      ['Epic', 9],
-      ['Legendary', 4],
-      ['Mythical', 1],
-    ] as const) {
-      const share = element('i'),
-        line = element('li', '', RARITY_LABELS[id])
-      share.style.setProperty('--share', String(chance))
-      share.dataset.rarity = line.dataset.rarity = id.toLowerCase()
-      line.append(element('b', '', chance + '%'))
-      bar.append(share)
-      key.append(line)
-    }
-    outcomes.append(bar, key)
-    if (lens) {
-      const cover = element('div', 'lens-window')
-      cover.append(element('span', '', 'SERA’S WORKBENCH'))
-      vault.prepend(cover)
-      if (!state.vault.length)
-        vault.append(
-          element(
-            'p',
-            'hideout-note',
-            'Three starter cards are ready. Expand your deck at the Mission House or open a Hearth chest.',
-          ),
-        )
-    } else vault.append(outcomes)
+    const cover = element('div', 'lens-window')
+    cover.append(element('span', '', 'SERA’S WORKBENCH'))
+    vault.prepend(cover)
+    if (!state.vault.length)
+      vault.append(
+        element('p', 'hideout-note', 'Three starter cards are ready. Win more at the Mission House and from chests.'),
+      )
     const shelf = element('div', 'vault-shelf')
     const filters = element('div', 'deck-categories')
     for (const category of ['All', 'Manual', 'Automatic', 'Passive', 'Environment']) {
@@ -690,14 +652,14 @@ export class HideoutPanel {
       }
       filters.append(tab)
     }
-    for (const id of lens ? TRAINABLE : VAULT_CARDS) {
+    for (const id of TRAINABLE) {
       const starter = STARTER_CARDS.find((c) => c.id === id)
       const won: VaultEntry | undefined =
         state.vault.find((entry) => entry.id === id) ?? (starter ? { id, rarity: 'Uncommon' } : undefined)
-      if (lens && !won) continue
+      if (!won) continue
       const spec = starter ?? deckCard(id)!
-      const card = element('div', 'vault-card' + (won ? '' : ' sealed'))
-      card.dataset.rarity = (won?.rarity ?? 'Common').toLowerCase()
+      const card = element('div', 'vault-card')
+      card.dataset.rarity = won.rarity.toLowerCase()
       card.append(art(id, 'hideout-emblem'))
       const text = element('div')
       const family = FIELD_CARDS.some((c) => c.id === id)
@@ -714,121 +676,67 @@ export class HideoutPanel {
           'vault-grade',
           family +
             ' · ' +
-            (won
-              ? RARITY_LABELS[won.rarity] + ' · LV ' + (won.level ?? 1) + (won.mod ? ' · ' + won.mod.toUpperCase() : '')
-              : 'Sealed'),
+            RARITY_LABELS[won.rarity] +
+            ' · LV ' +
+            (won.level ?? 1) +
+            (won.mod ? ' · ' + won.mod.toUpperCase() : ''),
         ),
       )
       const title = element('b', '', spec.title)
-      if (won && lens) {
-        const pips = element('span', 'lens-pips')
-        for (let i = 1; i <= 3; i++) pips.append(element('i', i <= (won.level ?? 1) ? 'on' : ''))
-        title.append(pips)
-      }
+      const pips = element('span', 'lens-pips')
+      for (let i = 1; i <= 3; i++) pips.append(element('i', i <= (won.level ?? 1) ? 'on' : ''))
+      title.append(pips)
       text.append(title, element('small', '', spec.description))
-      if (won && lens) {
-        const actions = element('div', 'lens-actions')
-        for (const mode of ['level', 'prime', 'mend'] as const) {
-          const level = won.level ?? 1
-          const cost = mode === 'level' ? cardCost(level) : modCost
-          const done = mode === 'level' ? level >= 3 : won.mod === mode
-          const name =
-            mode === 'level'
-              ? done
-                ? 'Highest level'
-                : 'Raise'
-              : (done ? '✓ ' : '') + (mode === 'prime' ? 'Prime' : 'Mend')
-          const button = this.action(
-            'etch-' + id + '-' + mode,
-            name,
-            () => this.progression.etchCard(id, mode),
-            done || state.coins < cost.coins || state.resources.essence < cost.essence,
-            'Etching saved.',
-          )
-          if (mode !== 'level') {
-            button.append(element('small', '', mode === 'prime' ? '+3 charge a pick' : '+12 HP a pick'))
-            button.classList.add(done ? 'etched' : 'hideout-secondary')
-          }
-          actions.append(done ? button : this.priced(button, cost))
+      const actions = element('div', 'lens-actions')
+      for (const mode of ['level', 'prime', 'mend'] as const) {
+        const level = won.level ?? 1
+        const cost = mode === 'level' ? cardCost(level) : modCost
+        const done = mode === 'level' ? level >= 3 : won.mod === mode
+        const name =
+          mode === 'level'
+            ? done
+              ? 'Highest level'
+              : 'Raise'
+            : (done ? '✓ ' : '') + (mode === 'prime' ? 'Prime' : 'Mend')
+        const button = this.action(
+          'etch-' + id + '-' + mode,
+          name,
+          () => this.progression.etchCard(id, mode),
+          done || state.coins < cost.coins || state.resources.essence < cost.essence,
+          'Etching saved.',
+        )
+        if (mode !== 'level') {
+          button.append(element('small', '', mode === 'prime' ? '+3 charge a pick' : '+12 HP a pick'))
+          button.classList.add(done ? 'etched' : 'hideout-secondary')
         }
-        card.append(actions)
+        actions.append(done ? button : this.priced(button, cost))
       }
-      card.querySelector('.lens-actions') ? card.insertBefore(text, card.lastChild) : card.append(text)
+      card.append(actions)
+      card.insertBefore(text, card.lastChild)
       shelf.append(card)
     }
-    if (!lens)
-      vault.append(
-        this.priced(
-          this.action(
-            'vault-draw',
-            'Draw a card',
-            () => this.progression.drawCard(Math.random(), Math.random()),
-            state.coins < VAULT_COST,
-            'A card joined the expedition deck.',
-          ),
-          { coins: VAULT_COST },
-        ),
-      )
-    if (this.station === 'questboard') {
-      const archive = section(
-        'Signal Archive',
-        'Two powers wait here: Gravity Well, then North Star. The odds are the same as above.',
-        'fragments',
-      )
-
-      for (const card of this.progression.state.research) {
-        const reward = element(
-          'div',
-          'archive-reveal',
-          (card.id === 'rift' ? 'Gravity Well' : 'North Star') + ' · ' + RARITY_LABELS[card.rarity],
-        )
-        reward.prepend(art(card.id, 'hideout-emblem'))
-        reward.dataset.rarity = card.rarity.toLowerCase()
-        archive.append(reward)
-      }
-      if (this.progression.state.research.length < 2)
-        archive.append(
-          this.priced(
-            this.action(
-              'discover',
-              'Decode',
-              () => this.progression.research(Math.random()),
-              !this.canPay({ essence: 3 }),
-              'Power card added to the expedition deck.',
-            ),
-            { essence: 3 },
-          ),
-        )
-      vault.append(archive)
-    }
-
     for (const tab of [...filters.children])
       if (tab.textContent !== 'All' && !shelf.querySelector('[data-family="' + tab.textContent + '"]')) tab.remove()
-    const tally = state.vault.filter((c) => VAULT_CARDS.some((k) => k === c.id)).length
-    if (!lens) vault.append(element('h3', 'deck-title', 'Expedition deck · ' + tally + ' / ' + VAULT_CARDS.length))
     vault.append(filters, shelf)
-    if (!lens) vault.append(sealedShelf(state))
-    if (lens) {
-      const list = element('div', 'lens-bonds')
-      list.append(
-        element('h3', '', 'Fusion charts'),
-        element(
-          'p',
-          'hideout-muted',
-          'Pick both cards on the same expedition to trigger a fusion. Keep both original effects.',
-        ),
-      )
-      for (const bond of BONDS) {
-        const pair = element('div', 'lens-pair')
-        const names = [bond.a, bond.b].map((id) => deckCard(id)!.title)
-        pair.append(art(bond.a, 'hideout-emblem'), art(bond.b, 'hideout-emblem'))
-        const desc = element('div')
-        desc.append(element('b', '', bond.name), element('small', '', names.join(' + ') + ' · ' + bond.effect))
-        pair.append(desc)
-        list.append(pair)
-      }
-      vault.append(list)
+    const list = element('div', 'lens-bonds')
+    list.append(
+      element('h3', '', 'Fusion charts'),
+      element(
+        'p',
+        'hideout-muted',
+        'Pick both cards on the same expedition to trigger a fusion. Keep both original effects.',
+      ),
+    )
+    for (const bond of BONDS) {
+      const pair = element('div', 'lens-pair')
+      const names = [bond.a, bond.b].map((id) => deckCard(id)!.title)
+      pair.append(art(bond.a, 'hideout-emblem'), art(bond.b, 'hideout-emblem'))
+      const desc = element('div')
+      desc.append(element('b', '', bond.name), element('small', '', names.join(' + ') + ' · ' + bond.effect))
+      pair.append(desc)
+      list.append(pair)
     }
+    vault.append(list)
     return vault
   }
 
@@ -879,6 +787,8 @@ export class HideoutPanel {
           'parts',
         )
       }
+      case 'coffer':
+        return []
       case 'improve':
         return ['ore', 'scrap', 'essence', 'parts', 'couplings']
       case 'market':
@@ -1232,9 +1142,7 @@ export class HideoutPanel {
         !state.research.some((x) => x.id === id) &&
         !state.vault.some((x) => x.id === id)
       )
-        panel.append(
-          element('p', 'hideout-muted', 'Decode the card in the Signal Archive to draw it on an expedition.'),
-        )
+        panel.append(element('p', 'hideout-muted', 'Decode this card under Cards first.'))
       for (const i of [0, 1] as const) {
         const row = element('div')
         const done = !!(mask & (1 << i))
@@ -1261,209 +1169,18 @@ export class HideoutPanel {
     }
     return view
   }
+  private readonly picked: ChestDesk['picked'] = {}
+  private readonly deck: DeckDesk['picked'] = {}
   private renderCoffer() {
-    const game = this.progression
-    const { coffer: box, hero, resources } = game.state
-    const canClaim = utcDay() > box.day
-    const day = box.visits % 7
-    const gradeColors = ['#cfdddf', '#89df91', '#66baff', '#cf97f5', '#ffb04e', '#ff5469']
-    const view = section(
-      'Anchor deliveries',
-      'One delivery per UTC day. Missed days never reset your route.',
-      'ward-key',
-    )
-    const track = element('div', 'delivery-track')
-    supplyRoute.forEach((g, i) => {
-      const tile = element('div', i === day ? 'current' : i < day ? 'claimed' : '')
-      tile.style.setProperty('--seal', gradeColors[g])
-      tile.title = grades[g] + ' chest'
-      tile.append(art('chest'), element('span', '', i < day ? '✓' : String(i + 1)))
-      track.append(tile)
+    return renderChests({
+      game: this.progression,
+      icon: art,
+      action: (...given) => this.action(...given),
+      priced: (button, price) => this.priced(button, price),
+      picked: this.picked,
+      look: () => this.render(),
+      machine: this.reliquary,
     })
-    view.append(
-      track,
-      this.action(
-        'daily-delivery',
-        canClaim
-          ? 'Claim day ' + (day + 1) + ' · ' + grades[supplyRoute[day]] + ' chest + key'
-          : 'Collected · next at 00:00 UTC',
-        () => game.claimSupply(),
-        !canClaim,
-        'Delivery secured.',
-      ),
-    )
-    view.append(
-      element('h3', '', 'Sealed chests · ' + box.keys + ' keys'),
-      element(
-        'p',
-        'hideout-muted',
-        hero.level >= artifactGate
-          ? 'Every chest holds a card of its grade, coins, salvage and an artifact. Fuse three equal chests to improve the grade. Epic and higher favour missing cards.'
-          : 'Open for a permanent level-up card, coins and salvage. At profile level 4 you also get an artifact. Epic and higher guarantee a missing card while any remain.',
-      ),
-    )
-    if (!box.chests.some(Boolean))
-      view.append(
-        element('p', 'hideout-muted', 'Defeat a map boss or reach a new Endless milestone for another chest.'),
-      )
-    box.chests.forEach((n, i) => {
-      if (!n) return
-      const chest = row(
-        grades[i] + ' × ' + n,
-        3 +
-          i * 3 +
-          ' coins · ' +
-          (i + 1) +
-          ' scrap' +
-          (i >= 2 ? ' · ' + Math.floor(i / 2) + ' essence' : '') +
-          (i > 2 ? ' · 2 ore' : ''),
-        'chest',
-      )
-      chest.view.style.setProperty('--item-tint', gradeColors[i])
-      chest.actions.append(
-        this.action(
-          'open-chest-' + i,
-          'Open · 1 key',
-          () => game.openChest(i, Math.random(), Math.random()),
-          box.keys < 1,
-          'Seal broken.',
-        ),
-      )
-      if (i < 5 && n >= 3)
-        chest.actions.append(this.action('merge-chest-' + i, 'Fuse → ' + grades[i + 1], () => game.mergeChests(i)))
-      view.append(chest.view)
-    })
-    if (hero.level < artifactGate) return view
-    const wheel = row(
-      'The Reliquary · ' + box.tokens + (box.tokens === 1 ? ' token' : ' tokens'),
-      box.spin
-        ? 'A turn is waiting. Choose what to keep.'
-        : 'Three wheels, one artifact for every token. Clear maps and reach Endless milestones to earn more.',
-      'reliquary',
-      box.tokens || box.spin ? 'ready' : 'done',
-    )
-    wheel.actions.append(
-      choice('open-reliquary', box.spin ? 'Choose' : 'Turn the wheels', undefined, () => this.reliquary?.()),
-    )
-    view.append(wheel.view)
-    const { counts, pair, power } = attunement(box)
-    const places = placesAt(hero.level)
-    const full = attuned.find((a) => a.id === power)
-    const details = section(
-      'Artifacts · ' + box.equipped.length + '/' + places,
-      full
-        ? full.name + ' · ' + full.effect
-        : pair < 0
-          ? 'Two of the same inscription give a bonus. Three wake a power that changes how you fight.'
-          : counts.flatMap((n, i) => (n > 1 ? [artifacts[i * 2][1] + ' set · ' + inscriptions[i]] : [])).join(' · '),
-      'artifact-0',
-    )
-    const slots = element('div', 'inscription-pair')
-    for (let i = 0; i < artifactPlaces.length; i++) {
-      const id = box.equipped[i]
-      const tile = element('div', id === undefined ? 'sealed' : 'bound')
-      if (i >= places) tile.classList.add('barred')
-      if (!i && id !== undefined) tile.classList.add('leads')
-      if (id !== undefined) tile.append(art('artifact-' + id))
-      tile.append(
-        element(
-          'span',
-          '',
-          i >= places ? 'Level ' + artifactPlaces[i] : id === undefined ? 'Empty socket' : artifacts[id][0],
-        ),
-      )
-      slots.append(tile)
-    }
-    details.append(slots)
-    const lead = relicPower(box)
-    if (lead) {
-      const id = box.equipped[0]!
-      const card = element('div', 'relic-lead')
-      card.style.setProperty('--tint', FEATS[lead.feat].tint)
-      const words = element('div')
-      const facts = [
-        Math.round(lead.might * 100) + '% power',
-        Math.round(lead.area * 100) + '% reach',
-        'ready in ' + Math.round(FEATS[lead.feat].recharge / lead.haste) + ' s, sooner with kills',
-      ]
-      if (lead.ready) facts.push('charged from the start')
-      words.append(
-        element('small', '', artifacts[id][0] + ' leads · ' + temperOf(id).name),
-        element('strong', '', FEATS[lead.feat].name),
-        element('p', '', relicPowers[familyOf(id)].text),
-        element('span', '', facts.join(' · ')),
-      )
-      card.append(art('feat-' + lead.feat), words)
-      details.append(card)
-    }
-    // One heading for each family she owns something of, with what two and three of it give.
-    const owned = box.ranks.map((_, id) => id).filter((id) => box.ranks[id])
-    owned.sort((a, b) => familyOf(a) - familyOf(b) || a - b)
-    let heading = -1
-    owned.forEach((id) => {
-      const rank = box.ranks[id]
-      const family = familyOf(id)
-      if (family !== heading) {
-        heading = family
-        const head = element('div', 'inscription-family')
-        head.append(element('strong', '', artifacts[id][1] + ' · ' + counts[family] + ' bound'))
-        const steps = element('ol', 'inscription-steps')
-        for (const [need, text] of [
-          [2, inscriptions[family]],
-          [3, attuned[family].name + ' · ' + attuned[family].effect],
-        ] as const) {
-          const step = element('li', counts[family] >= need ? 'lit' : '')
-          step.append(element('b', '', String(need)), element('span', '', text))
-          steps.append(step)
-        }
-        head.append(steps)
-        details.append(head)
-      }
-      const name = artifacts[id][0],
-        bound = box.equipped.includes(id)
-      const tier = gradeOf(rank)
-      const item = row(
-        name + ' · ' + grades[tier] + ' · Lv ' + rank,
-        describeArtifact(id, rank) + ' · ' + temperOf(id).name + ' ' + FEATS[relicPowers[family].feat].name,
-        'artifact-' + id,
-        bound ? 'done' : 'ready',
-      )
-      item.view.style.setProperty('--item-tint', gradeColors[tier])
-      item.actions.append(
-        this.action(
-          'bind-' + id,
-          bound ? 'Remove' : 'Bind',
-          () => game.equipArtifact(id),
-          !bound && box.equipped.length >= places,
-          'Loadout saved.',
-        ),
-      )
-      if (bound && box.equipped[0] !== id)
-        item.actions.append(
-          this.action(
-            'lead-' + id,
-            'Lead',
-            () => game.leadArtifact(id),
-            false,
-            FEATS[relicPowers[family].feat].name + ' is ready for the next run.',
-          ),
-        )
-      const cost = Math.ceil(rank / 4)
-      if (rank < 24) {
-        const forge = game.buildInfo('forge').completed
-        item.actions.append(
-          this.action(
-            'temper-' + id,
-            forge ? (rank % 4 === 0 ? 'Ascend' : 'Temper') + ' · ' + cost + ' essence + 2 scrap' : 'Build the Forge',
-            () => game.temperArtifact(id),
-            !forge || resources.essence < cost || resources.scrap < 2,
-          ),
-        )
-      }
-      details.append(item.view)
-    })
-    view.append(details)
-    return view
   }
 
   private renderJournal() {
@@ -1513,8 +1230,8 @@ export class HideoutPanel {
     )
     const state = this.progression.state
     if (this.station === 'hearth' && utcDay() > state.coffer.day) {
-      const gift = row('A delivery is waiting', 'Open the Coffer to collect a chest and Ward Key.', 'ward-key')
-      gift.actions.append(choice('visit-coffer', 'Coffer', undefined, () => this.select('coffer')))
+      const gift = row('Today’s chest is waiting', 'A chest and a key, free every day.', 'chest')
+      gift.actions.append(choice('visit-coffer', 'Chests', undefined, () => this.select('coffer')))
       view.append(gift.view)
     }
     const current = nextLetter(state)

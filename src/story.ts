@@ -161,7 +161,7 @@ export const scenes: Record<string, Scene> = {
     ],
     [
       'Liv',
-      'Three Echo Shards are enough to tell the voices apart. In the Signal Archive we can turn one of them into a power that appears in your deck.',
+      'Three Echo Shards are enough to tell the voices apart. At the Mission House we can turn one of them into a power that appears in your deck.',
     ],
   ),
   'return-5': page(
@@ -450,8 +450,8 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
       key === 'goldOre' ? 'Legendary' : key === 'essence' ? 'Epic' : 'Common',
     )
   add('token', 'Artifact Token', after.coffer.tokens - before.coffer.tokens, 'Epic')
-  add('ward-key', 'Ward Key', after.coffer.keys - before.coffer.keys, 'Rare')
-  after.coffer.chests.forEach((v, i) => add('chest', grades[i] + ' chest', v - before.coffer.chests[i], grades[i]))
+  add('ward-key', 'Chest Key', after.coffer.keys - before.coffer.keys, 'Rare')
+  after.coffer.chests.forEach((v, i) => add('chest-' + grades[i]!.toLowerCase(), grades[i] + ' chest', v - before.coffer.chests[i], grades[i]))
   after.coffer.ranks.forEach((v, i) => {
     if (v > before.coffer.ranks[i])
       result.push({

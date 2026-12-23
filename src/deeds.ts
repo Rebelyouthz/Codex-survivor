@@ -5,10 +5,10 @@ import { lootIcon } from './rewards.ts'
 
 /**
  * The forbidden shelf on screen: the banner that drops when a deed is done in the middle of a fight,
- * and the row of locks in the Card Vault that says what opens each one.
+ * and the row of locks on the cards page that says what opens each one.
  */
 const FAMILY = { manual: 'Manual', power: 'Automatic', stat: 'Passive', weapon: 'Passive' } as const
-const family = (id: string) => FAMILY[deckCard(id)!.kind as keyof typeof FAMILY] ?? 'Passive'
+export const family = (id: string) => FAMILY[deckCard(id)!.kind as keyof typeof FAMILY] ?? 'Passive'
 
 const waiting: string[] = []
 let plate: HTMLElement | undefined
@@ -77,10 +77,10 @@ export function sealedShelf(state: ProgressionState) {
   const order = shelfOrder(state)
   const title = document.createElement('h3')
   title.className = 'deck-title'
-  title.textContent = 'Forbidden shelf · ' + order.filter((o) => o.won).length + ' / ' + order.length
+  title.textContent = 'Cards won by deeds · ' + order.filter((o) => o.won).length + ' / ' + order.length
   const lead = document.createElement('p')
   lead.className = 'hideout-muted'
-  lead.textContent = 'These cards cannot be bought. Each opens when its deed is done, in the middle of the run.'
+  lead.textContent = 'No chest holds these. Do the deed in a run and the card is yours on the spot.'
   const row = document.createElement('ul')
   for (const { deed, won, part } of order) {
     const card = deckCard(deed.card)!
