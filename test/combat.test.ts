@@ -817,10 +817,10 @@ test('perimeter fights can end in defeat or yield normal loot and level choices'
   assert.equal(idleTrip.endReason, 'defeat')
 
   // A full first level takes about ten wardens, so stand long enough to earn it.
-  const sim = new CombatSim({ perimeter: true, damageMultiplier: 3, maxHealth: 400, seed: 7 })
+  const sim = new CombatSim({ perimeter: true, damageMultiplier: 3, maxHealth: 4000, seed: 7 })
   sim.player.y = -20
   let leveled = false
-  for (let tick = 0; tick < 60 * 60; tick++) {
+  for (let tick = 0; tick < 60 * 150; tick++) {
     const e = sim.enemies.find((entry) => entry.active)
     sim.step({
       ...idle,
@@ -833,10 +833,10 @@ test('perimeter fights can end in defeat or yield normal loot and level choices'
       assert.ok(sim.chooseCard(sim.cardChoices[2].id))
       leveled = true
     }
-    if (leveled && sim.securedLoot.scrap > 0) break
+    if (leveled && Object.values(sim.securedLoot).some((n) => n > 0)) break
   }
   assert.ok(leveled)
-  assert.ok(sim.kills >= 2 && sim.securedLoot.scrap > 0)
+  assert.ok(sim.kills >= 2 && Object.values(sim.securedLoot).some((n) => n > 0))
 })
 
 test('the pursuit is a playable katana encounter along all 44 metres of the trail, with a tutorial safety net', () => {

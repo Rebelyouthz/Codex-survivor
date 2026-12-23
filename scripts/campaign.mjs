@@ -1,7 +1,9 @@
 // A whole campaign played with the real save file: fight, build, spend, fight again.
 // Shows how strong Liv is on her first night, and how many nights each map takes.
 // Node 22.6+: node --experimental-strip-types scripts/campaign.mjs [nights] [seeds] [expert|casual]
+import { CAMP_GROUND, groundKey } from '../src/campFinds.ts'
 import { CombatSim } from '../src/combat.ts'
+import { deposits, FieldWork } from '../src/field.ts'
 import { familyOf } from '../src/coffer.ts'
 import { heroKit } from '../src/heroKit.ts'
 import { PET_SPECIES, petDamage } from '../src/pets.ts'
@@ -15,18 +17,46 @@ import { pilotStep } from './pilot.ts'
 const nights = Number(process.argv[2] ?? 16)
 const seeds = Number(process.argv[3] ?? 1)
 const pilots = process.argv[4] ? [process.argv[4]] : ['expert', 'casual']
-// What a player chops and digs around the camp between two runs.
-const HARVEST = { wood: 18, stone: 15, ore: 8, scrap: 6, essence: 2 }
 const ORDER = ['strength', 'vitality', 'haste', 'precision', 'grit', 'agility', 'evasion', 'area', 'luck']
 
 function run(game, seed, pilot) {
-  const kit = heroKit(game)
+  const packed = game.shoulder()
+  const kit = heroKit(game, 'standard', packed)
   const stage = game.state.unlockedStage
   // Every map once, then the last one at the highest threat she has opened.
   const threat = game.state.stats.victories < 3 ? 0 : game.state.threat[stage - 1]
-  const sim = new CombatSim({ seed, stage, threat, route: true, ...kit })
+  // The same ground as in the game: what her shots and cuts break lies there to be picked up.
+  let field = new FieldWork(false, 1)
+  const sim = new CombatSim({
+    seed,
+    stage,
+    threat,
+    route: true,
+    ...kit,
+    traceScenery: (x0, y0, x1, y1, power) => {
+      const hit = field.contact(x0, y0, x1, y1)
+      if (!hit) return
+      field.strike(hit.node, x1 - x0, y1 - y0, power)
+      return hit.fraction
+    },
+    sweepScenery: (...blow) => field.sweep(...blow, () => {}),
+  })
+  let mined = 0
+  const spill = (kind, amount, ...where) => {
+    mined += amount
+    sim.spill(kind, amount, ...where)
+  }
+  field.spill = spill
   const step = pilotStep(sim, seed, pilot, kit)
-  for (let i = 0; i < 60 * 905 && !['dead', 'victory'].includes(sim.status); i++) step(i)
+  let phase = 1
+  for (let i = 0; i < 60 * 905 && !['dead', 'victory'].includes(sim.status); i++) {
+    if (sim.phase !== phase) {
+      field = new FieldWork(false, (phase = sim.phase))
+      field.spill = spill
+    }
+    field.advanceTimber(1 / 60, () => {})
+    step(i)
+  }
   const won = sim.status === 'victory'
   game.finishRun({
     id: 'night-' + seed + '-' + game.state.stats.runs,
@@ -42,25 +72,30 @@ function run(game, seed, pilot) {
       level: sim.level,
       mode: 'map' + stage,
     },
-    secured: { ...sim.securedLoot },
+    secured: Object.fromEntries(Object.entries(sim.securedLoot).map(([k, n]) => [k, won ? n : Math.ceil(n / 2)])),
     loot: {},
     spoils: sim.spoils,
     bestChain: sim.bestChain,
     relay: !!sim.objectives[2]?.complete,
     vein: !!sim.objectives[1]?.complete,
   })
-  return { stage, threat, won, time: sim.elapsed, level: sim.level, kit, sim, spoils: sim.spoils }
+  return { stage, threat, won, time: sim.elapsed, level: sim.level, kit, sim, spoils: sim.spoils, mined, packed }
 }
 
 /** An honest evening in camp: build what is open, then spend everything in a sensible order. */
 function camp(game, seed) {
-  for (const [key, amount] of Object.entries(HARVEST)) game.gather(key, amount)
+  // Only the few things that turned up round the camp since last time.
+  for (const place of CAMP_GROUND) {
+    const key = groundKey(...place)
+    if (!game.state.depleted.includes(key)) game.gather(place[0], deposits[place[0]].amount, key)
+  }
   // A new house often waits for the first use of the last one: build, use, build again.
   for (let pass = 0; pass < 3; pass++) {
     for (const id of phases.flat()) while (!game.buildInfo(id).completed && game.build(id));
     for (const id of phases.flat()) game.visitStation(id)
     spend(game, seed + pass * 31)
   }
+  for (const id of ['edge', 'broth']) if (!game.state.workshop.packed.includes(id)) game.pack(id)
 }
 
 function spend(game, seed) {
@@ -149,7 +184,7 @@ function spend(game, seed) {
 
 const mmss = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0')
 for (const pilot of pilots)
-  for (let seed = 1; seed <= seeds; seed++) {
+  for (let seed = Number(process.env.FROM ?? 1); seed <= seeds; seed++) {
     const game = new Progression()
     const rows = []
     for (let night = 1; night <= nights; night++) {
@@ -177,6 +212,10 @@ for (const pilot of pilots)
         'found (c/p)': r.spoils.couplings + '/' + r.spoils.finds.length,
         coins: s.coins,
         pet: r.kit.pet ? r.kit.pet.species + ' ' + r.kit.pet.grade + '/' + r.kit.pet.level : '',
+        'load w/s/o/c/e': ['wood', 'stone', 'ore', 'scrap', 'essence'].map((k) => r.sim.securedLoot[k]).join('/'),
+        mined: r.mined,
+        packed: r.packed.join(' '),
+        'left w/s/o/c/e': ['wood', 'stone', 'ore', 'scrap', 'essence'].map((k) => s.resources[k]).join('/'),
         eggs: r.spoils.eggs?.length ?? 0,
         worn: SET_IDS.filter((id) => r.kit.outfit.sets[id])
           .map((id) => id + ' ' + r.kit.outfit.sets[id])

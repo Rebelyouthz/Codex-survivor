@@ -1,3 +1,4 @@
+import { packedGains, type ProvisionId } from './provisions.ts'
 import { CombatSim, type AmmoId, type CombatOptions, type WeaponId } from './combat.ts'
 import { artifactGate } from './coffer.ts'
 import { GEAR, weaponBonuses, weapons } from './equipment.ts'
@@ -21,7 +22,13 @@ import { relicPower } from './reliquary.ts'
  * profile page all build Liv here, so the page can never show other numbers
  * than the ones she fights with.
  */
-export function heroKit(progression: Progression, ammo: AmmoId = 'standard') {
+/** A blade taken to the stone before she left. */
+type Blade = ReturnType<typeof weaponBonuses>
+const honed = (blade: Blade, more: number): Blade =>
+  more ? { ...blade, damage: (blade.damage ?? 1) * (1 + more) } : blade
+
+export function heroKit(progression: Progression, ammo: AmmoId = 'standard', packed: readonly ProvisionId[] = []) {
+  const bag = packedGains(packed)
   const profile = progression.state
   const { items, equipped } = profile.inventory
   const ranged = items.find((item) => item.id === equipped.ranged)
@@ -54,7 +61,7 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard') {
     resonance: attrs.resonance,
     haste: attrs.haste,
     grit: attrs.grit,
-    luck: attrs.luck + from('luck'),
+    luck: attrs.luck + from('luck') + bag.luck,
     evasion: attrs.evasion + from('evasion'),
     area: attrs.area,
     affliction: attrs.affliction,
@@ -63,7 +70,7 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard') {
     // Every weapon, even one drawn as a card mid-run, starts as bare gear; equipped gear carries its upgrades.
     bonuses: {
       ...Object.fromEntries(Object.values(weapons).map((id) => [id, weaponBonuses(items)])),
-      katana: weaponBonuses(items, melee),
+      katana: honed(weaponBonuses(items, melee), bag.blade),
       [firearm]: weaponBonuses(items, ranged),
     },
     bladeElement: bladeRune?.kind === 'ember-rune' ? 'fire' : bladeRune?.kind === 'frost-rune' ? 'ice' : undefined,
@@ -76,9 +83,11 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard') {
       camps.health +
       (Number(!!melee?.mods.guard) + Number(!!ranged?.mods.guard)) * GEAR.guard +
       attrs.vitality * ATTRIBUTE_GAINS.vitality +
-      Math.round(from('health')),
+      Math.round(from('health')) +
+      bag.health,
     movement: attrs,
-    moveSpeed: HERO.speed + camps.speed + attrs.agility * ATTRIBUTE_GAINS.agility,
+    moveSpeed: HERO.speed + camps.speed + attrs.agility * ATTRIBUTE_GAINS.agility + bag.speed,
+    rerolls: bag.rerolls,
     damageMultiplier:
       HERO.damage +
       camps.damage +
@@ -91,7 +100,7 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard') {
     pet: friend && petBuild(friend),
     ammo,
     dashMultiplier: 1 + Number(!!melee?.mods.sheath) * 0.16 + Number(profile.hero.skills.includes('dash')) * 0.22,
-    attackSpeed: 1 + camps.rate + Number(Boolean(ranged?.mods.magazine)) * 0.06 + from('rate'),
+    attackSpeed: 1 + camps.rate + Number(Boolean(ranged?.mods.magazine)) * 0.06 + from('rate') + bag.rate,
   } satisfies CombatOptions
 }
 

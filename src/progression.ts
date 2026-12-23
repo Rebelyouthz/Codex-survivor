@@ -1,3 +1,4 @@
+import { affordable, isProvision, PACKED_AT_ONCE, PROVISIONS, type ProvisionId } from './provisions.ts'
 import { reached, SEALED, SEALED_IDS, TALLIES, type Tally } from './arsenal.ts'
 import { normalizeThreat, THREAT_MAX, threatPay, upgradeCost } from './threat.ts'
 import { COUPLING_COST, FIELD_PARTS, type Spoils } from './spoils.ts'
@@ -848,6 +849,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
       programs: implants.filter((id) => list(w.programs).includes(id)),
       activePrograms: implants.filter((id) => list(w.programs).includes(id) && list(w.activePrograms).includes(id)),
       sold: ['wire', 'core', 'gear'].filter((id) => list(w.sold).includes(id)),
+      packed: [...new Set(list(w.packed).filter(isProvision))].slice(0, PACKED_AT_ONCE),
       calibrated: w.calibrated === true || [...items.values()].some((i) => Object.keys(i.mods).length > 0),
       purchased: w.purchased === true,
       sorties: count(w.sorties),
@@ -1120,6 +1122,25 @@ export class Progression {
       addStock(state, offer.gain)
       return true
     })
+  }
+
+  /** Lay a provision out for the next expedition, or put it back. A third takes the place of the first. */
+  pack(id: ProvisionId) {
+    if (!isProvision(id) || !isComplete(this.#state, 'home')) return false
+    const chosen = affordable(this.#state.workshop.packed, this.#state.resources)
+    const next = chosen.includes(id) ? chosen.filter((other) => other !== id) : [...chosen, id].slice(-PACKED_AT_ONCE)
+    if (!affordable([id], this.#state.resources).length && !chosen.includes(id)) return false
+    return this.#change((state) => {
+      state.workshop.packed = affordable(next, state.resources)
+      return state.workshop.packed.includes(id) !== chosen.includes(id)
+    })
+  }
+  /** She leaves: what she laid out is paid for and goes in the bag. It stays laid out for the next time. */
+  shoulder(): ProvisionId[] {
+    const taken = affordable(this.#state.workshop.packed, this.#state.resources)
+    if (!taken.length || !isComplete(this.#state, 'home')) return []
+    const paid = this.#change((state) => taken.every((id) => pay(state, PROVISIONS[id].cost)))
+    return paid ? taken : []
   }
 
   gather(resource: Resource, amount = 1, deposit?: string) {

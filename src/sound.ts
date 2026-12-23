@@ -1,3 +1,4 @@
+import { isGood, type Good } from './goods.ts'
 import type { FeatId } from './feats.ts'
 import type { Cue } from './rewards.ts'
 import type { CombatEvent } from './combat'
@@ -33,6 +34,15 @@ const FEAT_CHORD: Partial<Record<FeatId, readonly number[]>> = {
   arrowfall: [0, 5, 7, 12],
   longnight: [0, 2, 7, 14],
 }
+const GOOD_NOTES: Record<Good, [number, number, number, OscillatorType]> = {
+  wood: [240, 168, 0.07, 'triangle'],
+  stone: [520, 380, 0.05, 'triangle'],
+  ore: [980, 940, 0.12, 'triangle'],
+  scrap: [1320, 1180, 0.08, 'triangle'],
+  essence: [880, 1320, 0.2, 'sine'],
+  goldOre: [1568, 2093, 0.34, 'sine'],
+}
+
 export class GameSound {
   private soundEnabled = true
   private assets?: AudioAssets
@@ -278,6 +288,11 @@ export class GameSound {
       if (event.type === 'pickup' && (event.message === 'coupling' || event.message === 'find')) {
         this.tone('find-a', 784, 790, 0.16, 0.12, 'triangle')
         this.tone('find-b', 1174, 1180, 0.3, 0.1, 'sine', 0.07)
+      }
+      if (event.type === 'pickup' && event.message && isGood(event.message)) {
+        // A knock of wood, a clack of stone, a ring of metal, a breath of essence.
+        const [low, high, long, shape] = GOOD_NOTES[event.message]
+        this.tone('good', low, high, long, 0.1, shape)
       }
       if (event.type === 'rune') {
         this.rune(event.dx, event.power)

@@ -1,6 +1,9 @@
 import { directory, errands } from './directory.ts'
 import { THREAT_MAX, threatName, threatTerms } from './threat.ts'
 import { Finds } from './finds.ts'
+import { Pack } from './pack.ts'
+import { GOODS } from './goods.ts'
+import { affordable, isProvision, PACKED_AT_ONCE, PROVISION_IDS, PROVISIONS, type ProvisionId } from './provisions.ts'
 import { openAtlas, linkHint } from './pathAtlas.ts'
 import { completion } from './mastery.ts'
 import { MAX_RANK, type PathOption } from './refinement.ts'
@@ -101,6 +104,8 @@ import './desk.css'
 import './coach.css'
 import './vitals.css'
 import './finds.css'
+import './pack.css'
+import './provisions.css'
 import './threat.css'
 import './hand.css'
 import './crossroads.css'
@@ -623,7 +628,7 @@ function showScreen(next: Screen): void {
     element(id).hidden = true
   element('charge-hud').hidden = next !== 'run'
   element('leave-camp').hidden = next !== 'camp'
-  element('field-stock').hidden = next !== 'camp' && next !== 'run'
+  element('field-stock').hidden = next !== 'camp'
 
   notice.hidden = true
   controller.setEnabled(next !== 'menu')
@@ -1354,12 +1359,22 @@ function startRun(endless = false, short = false, perimeter = false): void {
           : 'standard'
   loadoutAmmoLabel = AMMUNITION[ammo]?.label ?? 'Standard'
   const route = !perimeter && !short && !endless
+  let taken: ProvisionId[] = []
+  if (!perimeter && !trial)
+    try {
+      taken = progression.shoulder()
+    } catch {
+      // A full disk costs her the provisions, never the expedition.
+    }
   trackedSupply = undefined
   if (perimeter) localCamp = new FieldWork(true, 0, profile.depleted)
   field = perimeter ? localCamp : new FieldWork(false, route ? 1 : 0)
+  field.spill = perimeter ? undefined : spillGoods
   fieldView.bind(field)
+  pack.clear()
+  for (const id of taken) finds.show('packed-' + id, id, 'uncommon', PROVISIONS[id].gain, PROVISIONS[id].title)
   sim = new CombatSim({
-    ...heroKit(progression, ammo),
+    ...heroKit(progression, ammo, taken),
     perimeter,
     oneHand: settings.oneHand && profile.stats.deaths > 0,
     route,
@@ -1381,11 +1396,12 @@ function startRun(endless = false, short = false, perimeter = false): void {
       if (obstruction !== undefined) return reach * obstruction
       if (!hit) return
       const n = hit.node
-      if (field.strike(n, x1 - x0, y1 - y0, power)) {
-        world.workImpact(n.x, n.y, n.kind === 'wood')
-      }
+      const how = field.strike(n, x1 - x0, y1 - y0, power)
+      if (how) feltBlow(n, how)
       return reach
     },
+    sweepScenery: (x, y, reach, aimX, aimY, minDot, power) =>
+      field.sweep(x, y, reach, aimX, aimY, minDot, power, feltBlow),
   })
   document.body.classList.toggle('one-hand', sim.oneHand)
   document.body.classList.toggle('special-locked', !sim.canSpecial)
@@ -1539,6 +1555,7 @@ function advancePassage(active: CombatSim, dt: number) {
     gauge.note('new sector')
     travelTo(biome, seed, renderedPhase, active.arenaRadius)
     field = new FieldWork(false, renderedPhase)
+    field.spill = spillGoods
     fieldView.bind(field)
     furnishSector(active)
     workTarget = undefined
@@ -1837,6 +1854,7 @@ function updateHud(): void {
 }
 
 const finds = new Finds(element('finds'))
+const pack = new Pack(element('carry'))
 const compassNames = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest']
 const lifeFill = element('life-fill')
 const lifeGhost = element('life-ghost')
@@ -1912,10 +1930,13 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   const firstReturn = !canReturn(previousState)
   const journey = !trial && !endless && !perimeter
   const finalOutcome = (endless || trial) && outcome === 'victory' ? 'extract' : outcome
-  const secured = {
-    scrap: Math.floor(securedLoot.scrap / 2),
-    ore: Math.floor(securedLoot.ore / 2),
-    essence: securedLoot.essence,
+  // Half of the load is hers whatever happens. The other half only comes home if she does.
+  const secured: Partial<Record<Resource, number>> = {},
+    atRisk: Partial<Record<Resource, number>> = {}
+  for (const good of GOODS) {
+    const safe = good === 'essence' || good === 'goldOre' ? securedLoot[good] : Math.floor(securedLoot[good] / 2)
+    secured[good] = safe
+    atRisk[good] = securedLoot[good] - safe
   }
   try {
     progression.finishRun({
@@ -1933,7 +1954,7 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
       outcome: finalOutcome,
       xp: runXp(sim),
       run: summary,
-      loot: { scrap: securedLoot.scrap - secured.scrap, ore: securedLoot.ore - secured.ore },
+      loot: atRisk,
       spoils: sim.spoils,
       secured,
       tally: sim.tally,
@@ -2845,6 +2866,57 @@ function stepThreat(button: HTMLButtonElement): void {
   if (button.disabled) row.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
 }
 
+/** The bag by the door: two things for the road, paid with what she carried home. */
+function provisionRow(): string {
+  const { state } = progression
+  if (!progression.buildInfo('home').completed) return ''
+  const packed = affordable(state.workshop.packed, state.resources)
+  return (
+    '<section class="provisions" aria-label="Pack for the trip"><header><b>Pack for the trip</b><small><span id="pack-count">' +
+    packed.length +
+    '</span> of ' +
+    PACKED_AT_ONCE +
+    '<i> · lasts one expedition</i></small></header><div class="provision-row">' +
+    PROVISION_IDS.map((id) => {
+      const { title, gain, cost } = PROVISIONS[id]
+      return (
+        '<button type="button" data-provision="' +
+        id +
+        '" aria-pressed="false">' +
+        lootIcon(id) +
+        '<span><strong>' +
+        title +
+        '</strong><em>' +
+        gain +
+        '</em></span><span class="provision-cost">' +
+        (Object.entries(cost) as [Resource, number][])
+          .map(([good, need]) => '<i data-need="' + good + ':' + need + '">' + lootIcon(good) + need + '</i>')
+          .join('') +
+        '</span></button>'
+      )
+    }).join('') +
+    '</div></section>'
+  )
+}
+/** Only the marks change, so the thumb and the focus stay where they are. */
+function showProvisions(): void {
+  const { state } = progression
+  const packed = affordable(state.workshop.packed, state.resources)
+  const count = document.getElementById('pack-count')
+  if (!count) return
+  count.textContent = String(packed.length)
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-provision]')) {
+    const id = button.dataset.provision as ProvisionId
+    const inside = packed.includes(id)
+    button.setAttribute('aria-pressed', String(inside))
+    button.disabled = !inside && !affordable([id], state.resources).length
+    for (const need of button.querySelectorAll<HTMLElement>('[data-need]')) {
+      const [good, amount] = need.dataset.need!.split(':')
+      need.classList.toggle('short', state.resources[good as Resource] < Number(amount))
+    }
+  }
+}
+
 function titleRunSelector(): void {
   const records = progression.state.records
   const list =
@@ -2878,9 +2950,12 @@ function titleRunSelector(): void {
     'deploy',
     '<span class="kicker">MISSIONS</span><h2 id="modal-heading">Choose expedition</h2><div class="cards">' +
       list +
-      '</div><div class="modal-actions"><button class="secondary" data-action="close">Back</button></div>',
+      '</div>' +
+      provisionRow() +
+      '<div class="modal-actions"><button class="secondary" data-action="close">Back</button></div>',
     true,
   )
+  showProvisions()
   narrator.once(narration.deploy)
 }
 
@@ -2972,6 +3047,11 @@ document.addEventListener('click', async (event) => {
   }
   if (target.dataset.threat) {
     stepThreat(target as HTMLButtonElement)
+    return
+  }
+  if (target.dataset.provision && isProvision(target.dataset.provision)) {
+    if (progression.pack(target.dataset.provision)) audio.reward()
+    showProvisions()
     return
   }
   if (target.dataset.deployStage) {
@@ -3363,8 +3443,36 @@ function landTimber(x: number, y: number, dx: number, dy: number, length: number
   world.workImpact(x + dx * length, y + dy * length, true, true)
   if (settings.shake) shake = hits ? 0.29 : 0.21
 }
+/** Whatever breaks on a map lands on the ground, and Liv picks it up as she goes. */
+function spillGoods(kind: Resource, amount: number, x: number, y: number, dx: number, dy: number) {
+  sim?.spill(kind, amount, x, y, dx, dy)
+  if (kind === 'essence' && sim?.route && sim.phase === 2) shardFound = true
+}
+let shardFound = false
+function feltBlow(n: FieldNode, how: 'shaken' | 'broken') {
+  const tree = n.kind === 'wood'
+  world.workImpact(n.x, n.y, tree)
+  if (how === 'shaken') return
+  if (!tree) world.workImpact(n.x, n.y, false, true)
+  audio.impact(tree ? 'wood' : 'stone')
+}
+/** The first shard of the middle sector holds a memory. It is told when the step is over. */
+function tellShard() {
+  shardFound = false
+  if (!sim?.route || progression.state.memories.includes(chapterKey(sim.stage, 'shard'))) return
+  const { stage } = sim
+  trackEcho = false
+  audio.reward()
+  playScene(chapterKey(stage, 'shard'), () => {
+    closeModal()
+    rewardScreen('A note for the Anchor', [
+      { key: 'fragments', label: 'Memory ' + stage + ' of 3', amount: 1, rarity: 'Legendary' },
+    ])
+  })
+}
 function updateField(p: Location, dt: number, interact: boolean) {
   field.update(dt)
+  if (shardFound && sim?.status === 'active' && !panelOpen) tellShard()
   const aim = sim?.objectives.find(
     (o) => !o.complete && (!sim?.route || o === sim.activeObjective) && Math.hypot(o.x - p.x, o.y - p.y) < 1.75,
   )
@@ -3439,24 +3547,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
             })
           }
         } else if (isResource(n)) {
-          const d = deposits[n.kind]
-          fieldAward(n.kind, d.amount)
-          if (
-            n.kind === 'essence' &&
-            sim?.route &&
-            sim.phase === 2 &&
-            !progression.state.memories.includes(chapterKey(sim.stage, 'shard'))
-          ) {
-            trackEcho = false
-            audio.reward()
-            playScene(chapterKey(sim.stage, 'shard'), () => {
-              closeModal()
-              rewardScreen('A note for the Anchor', [
-                { key: 'essence', label: 'Essence', amount: d.amount, rarity: 'Epic' },
-                { key: 'fragments', label: 'Memory ' + sim!.stage + ' of 3', amount: 1, rarity: 'Legendary' },
-              ])
-            })
-          }
+          if (field.camp) fieldAward(n.kind, deposits[n.kind].amount)
         }
         needRelease = true
       }
@@ -3982,6 +4073,7 @@ function frame(now: number): void {
   const fighting = screen === 'run' && !modalKind && !claiming && !crossing && !panelOpen && settling === 'no'
   if (noticeTime < now && !notice.hidden) notice.hidden = true
   finds.update(now)
+  if (sim && !sim.perimeter) pack.show(sim.securedLoot)
   if (sim && screen === 'run' && !modalKind && sim.tick % 24 === 0) meetField(sim)
   if (screen === 'intro') {
     if (!claiming) exploreIntro(delta, now)

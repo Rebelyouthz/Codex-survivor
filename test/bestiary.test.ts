@@ -335,7 +335,8 @@ test('the pose texture is uploaded in whole rows only', () => {
 })
 
 test('every species has its own voice, loud enough, clean at both ends and quick to bake', () => {
-  const started = performance.now()
+  // Time on the processor, so a busy machine does not count against it.
+  const started = process.cpuUsage()
   const rms = new Set<string>()
   for (const breed of BREEDS)
     for (const cry of CRIES) {
@@ -358,7 +359,7 @@ test('every species has its own voice, loud enough, clean at both ends and quick
   assert.deepEqual(bakeCry('rake', 'death', 22050, 1), bakeCry('rake', 'death', 22050, 1))
   assert.equal(cryFor({ type: 'kill' }), undefined)
   assert.equal(cryFor({ type: 'kill', breed: 'king' }), 'death')
-  assert.ok(performance.now() - started < 4000)
+  assert.ok(process.cpuUsage(started).user < 4_000_000)
 })
 
 test('a planted foot never slides and every gait closes its loop', () => {

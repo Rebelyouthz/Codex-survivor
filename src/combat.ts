@@ -48,6 +48,7 @@ import {
   type TallyId,
 } from './arsenal.ts'
 import { BUGS, Flies, type Bug, type Hive } from './flies.ts'
+import { carries, GOODS, isGood, LOOT_CHANCE, pieces, POCKET, type Good } from './goods.ts'
 import { vessels, blessings, type Vessel } from './urns.ts'
 import {
   CACHE_REACH,
@@ -282,7 +283,19 @@ export interface CombatOptions {
   /** The companion that comes along. */
   pet?: PetBuild
   autoPowers?: Partial<Record<SurvivorPowerId, number>>
+  /** Extra redraws of the cards, packed for the trip. */
+  rerolls?: number
   traceScenery?: (x0: number, y0: number, x1: number, y1: number, power: number) => number | undefined
+  /** A cut or a blast goes through whatever grows and lies there too. */
+  sweepScenery?: (
+    x: number,
+    y: number,
+    reach: number,
+    aimX: number,
+    aimY: number,
+    minDot: number,
+    power: number,
+  ) => void
   /** The power of three matching artifacts. */
   attuned?: Attuned
   /** Says whether a breed can be drawn yet. One that cannot waits outside the ring. */
@@ -424,7 +437,7 @@ export interface Pickup {
   active: boolean
   x: number
   y: number
-  kind: 'xp' | 'scrap' | 'ore' | 'health' | 'coin' | 'coupling' | 'find'
+  kind: 'xp' | 'health' | 'coin' | 'coupling' | 'find' | Good
   value: number
   /** Where the drop left its foe. */
   ox: number
@@ -1480,7 +1493,8 @@ export class CombatSim {
   private wardenDepth = 1
   /** Stacks of Overdrive taken this run. */
   overdrive = 0
-  readonly securedLoot = { scrap: 0, ore: 0, essence: 0 }
+  /** What she carries of wood, stone and the rest. */
+  readonly securedLoot: Record<Good, number> = { wood: 0, stone: 0, ore: 0, scrap: 0, essence: 0, goldOre: 0 }
   readonly cardLevels: Record<string, number> = {}
   readonly loadout: WeaponId[]
   private readonly expedition: boolean
@@ -1697,6 +1711,7 @@ export class CombatSim {
   private readonly ammo: AmmoId
   private readonly trainingOpening: boolean
   private readonly traceScenery: CombatOptions['traceScenery']
+  private readonly sweepScenery: CombatOptions['sweepScenery']
   private readonly creatureReady: CombatOptions['creatureReady']
   private readonly activePowerLevels: Record<SurvivorPowerId, number>
   private readonly nextPowerTick: Record<SurvivorPowerId, number> = {
@@ -1857,6 +1872,8 @@ export class CombatSim {
   private moveVX = 0
   private moveVY = 0
   private readonly nest: () => number
+  /** What the dead carry, apart from every other roll. */
+  private readonly pockets: () => number
   private heldCall = false
   bossSpawned = false
   private bossExposed = 0
@@ -2122,7 +2139,8 @@ export class CombatSim {
     for (let i = 0; i < 3; i++) this.spawnPickup(x, y, 'coin', 1 + grade, 0, 0, 0.4)
     for (let i = 0; i < 2 + grade; i++)
       this.spawnPickup(x, y, 'xp', RUNE_XP[Math.min(3, grade)], 0, 0, 0.5, Math.min(3, grade))
-    this.spawnPickup(x, y, 'scrap', 6 + 3 * grade, 0, 0, 0.3)
+    this.spawnPickup(x, y, 'scrap', 4 + 2 * grade, 0, 0, 0.3)
+    this.spill(GOODS[Math.floor(this.pockets() * 5)]!, 3 + 2 * grade, x, y)
   }
 
   /** A foe rises above its kind: larger, tougher, with a power of its own and a small court. */
@@ -2544,6 +2562,7 @@ export class CombatSim {
     for (let i = 0; i < 5; i++) this.spawnPickup(x, y, 'xp', RUNE_XP[3], dx, dy, 0.35 + 0.08 * i, 3)
     for (let i = 0; i < 4; i++) this.spawnPickup(x, y, 'coin', 3, dx, dy, 0.3 + 0.1 * i)
     this.spawnPickup(x, y, 'coupling', 1, dx, dy, 0.3)
+    this.spawnPickup(x, y, 'goldOre', 1, dx, dy, 0.4)
     if (this.fortune() < 0.55)
       this.spawnPickup(x, y, 'find', 1, dx, dy, 0.35, cacheGradeOf(this.fortune(), this.stage + this.phase))
   }
@@ -2613,6 +2632,7 @@ export class CombatSim {
       this.expedition && !this.perimeter && !this.pursuit ? vessels(this.pathSeed, this.stage, this.route) : []
     this.fortune = stream(this.pathSeed ^ 0x2545f491)
     this.nest = stream(this.pathSeed ^ 0x7f4a7c15)
+    this.pockets = stream(this.pathSeed ^ 0x3c6ef372)
     this.flies = new Flies(this.pathSeed)
     this.deal = stream(this.pathSeed ^ 0x51ed270b)
     this.nextScarab = 60 * (SCARAB.first + this.fortune() * SCARAB.spread)
@@ -2644,7 +2664,7 @@ export class CombatSim {
     this.spread = Math.min(15, Math.max(0, finite(options.area ?? 0, 0))) * 0.01
     this.venom = Math.min(20, Math.max(0, finite(options.affliction ?? 0, 0))) * 0.03
     if (this.perimeter) this.automaticSlots = 0
-    this.rerolls = this.skills.includes('second-look') ? 1 : 0
+    this.rerolls = Number(this.skills.includes('second-look')) + (options.rerolls ?? 0)
     this.banishes = profile && this.expedition && !this.perimeter ? 2 : 0
     this.tuning = options.tuning ?? {}
     const cyber = cyberStats(options.implants ?? {}, options.programs)
@@ -2704,6 +2724,7 @@ export class CombatSim {
     this.bladeElement = options.bladeElement
     this.ammo = options.ammo ?? 'standard'
     this.traceScenery = options.traceScenery
+    this.sweepScenery = options.sweepScenery
     this.creatureReady = options.creatureReady
     this.attuned = options.attuned
     this.relicPower = this.expedition && !this.perimeter && !this.pursuit ? options.relic : undefined
@@ -4001,6 +4022,7 @@ export class CombatSim {
       if (d <= reach + 0.38 && dx * ax + dy * ay >= d * minDot) this.breakUrn(urn)
     }
     if (this.traps.length) this.strikeTraps(x, y, reach, ax, ay, minDot)
+    this.sweepScenery?.(x, y, reach, ax, ay, minDot, 1)
   }
 
   /** The censer goes round on its chain, from one side to the other. */
@@ -4178,6 +4200,7 @@ export class CombatSim {
       if (d <= radius + 0.38 && x * aimX + y * aimY >= d * minDot) this.breakUrn(urn)
     }
     if (this.traps.length) this.strikeTraps(player.x, player.y, radius, aimX, aimY, minDot)
+    this.sweepScenery?.(player.x, player.y, radius, aimX, aimY, minDot, 2 * this.woodcraft)
     for (let index = this.activeEnemies.length - 1; index >= 0; index -= 1) {
       const enemy = this.activeEnemies[index]
       if (!enemy?.active) continue
@@ -4526,7 +4549,7 @@ export class CombatSim {
                 projectile.y,
                 projectile.x + dx * segment,
                 projectile.y + dy * segment,
-                sceneryPower * (this.skills.includes('forester') ? 2 : 1),
+                sceneryPower * this.woodcraft,
               )
         if (sceneryHit !== undefined && Number.isFinite(sceneryHit) && sceneryHit >= 0 && sceneryHit <= 1) {
           const ore = this.cardLevel('lode')
@@ -4757,6 +4780,7 @@ export class CombatSim {
       if (urn.phase === this.phase && urn.brokenAt < 0 && Math.hypot(urn.x - x, urn.y - y) <= 2.75 + extra)
         this.breakUrn(urn)
     if (this.traps.length) this.strikeTraps(x, y, 2.75 + extra)
+    this.sweepScenery?.(x, y, 2.75 + extra, 0, 0, -1, 3 * this.woodcraft)
     this.emit('explosion', x, y, 0.25, 2.6 + extra, 0, 0, 'rocket', element)
     for (let index = this.activeEnemies.length - 1; index >= 0; index -= 1) {
       const enemy = this.activeEnemies[index]
@@ -5742,6 +5766,17 @@ export class CombatSim {
     }
   }
 
+  /** Foresters fell and break things in half the blows. */
+  private get woodcraft() {
+    return this.skills.includes('forester') ? 2 : 1
+  }
+  /** An armful of something lands on the ground: broken out of the field, or let go by the dead. */
+  spill(kind: Good, amount: number, x: number, y: number, dx = 0, dy = 0, force = 0.42) {
+    const count = pieces(amount)
+    for (let i = 0; i < count; i++)
+      this.spawnPickup(x, y, kind, Math.floor((amount + i) / count), dx, dy, force * (0.8 + 0.25 * i))
+  }
+
   /** Only the downed trunk and crown hit. High fliers clear the canopy. */
   timberImpact(x: number, y: number, dx: number, dy: number, length: number) {
     if (this.status !== 'active' || !(length > 0)) return 0
@@ -6198,8 +6233,19 @@ export class CombatSim {
       force,
       grade,
     )
-    if (this.random() < (enemy.swarm ? 0.19 : 0.57))
-      this.spawnPickup(enemy.x, enemy.y, 'scrap', enemy.kind === 'brute' ? 5 : 2, dx, dy, force * 0.6)
+    if (this.random() < (enemy.swarm ? LOOT_CHANCE.swarm : LOOT_CHANCE.single)) {
+      // Now and then a body holds something of its own trade: a troll stone, a cultist essence.
+      const own = this.pockets() < POCKET
+      this.spawnPickup(
+        enemy.x,
+        enemy.y,
+        own ? carries(enemy.breed ?? enemy.guise, enemy.kind) : 'scrap',
+        own ? (enemy.kind === 'brute' ? 3 : 1) : enemy.kind === 'brute' ? 5 : 2,
+        dx,
+        dy,
+        force * 0.6,
+      )
+    }
     const supply = this.random()
     if (
       this.inTrainingOpening &&
@@ -6223,7 +6269,10 @@ export class CombatSim {
             ? 'warden'
             : undefined
     if (chest && (chest !== 'hunter' || this.fortune() < HUNTER_CHEST)) {
-      if (enemy.temper) this.championsSlain++
+      if (enemy.temper) {
+        this.championsSlain++
+        this.spill(carries(enemy.breed ?? enemy.guise, enemy.kind), 5 + this.stage, enemy.x, enemy.y, dx, dy)
+      }
       this.dropChest(enemy.x, enemy.y, chest, chest === 'warden' ? 3 : chest === 'champion' ? 0 : 2)
     }
     // The great hunters carry what holds a weapon together.
@@ -6529,7 +6578,8 @@ export class CombatSim {
     force = 0.3,
     rarity = 0,
   ) {
-    if (kind === 'xp' && this.activePickups.length >= PILE_AT && this.pile(x, y, value, rarity)) return
+    if ((kind === 'xp' || isGood(kind)) && this.activePickups.length >= PILE_AT && this.pile(x, y, kind, value, rarity))
+      return
     const id = this.pickupFree.pop()
     if (id === undefined) return
     const pickup = this.pickups[id]
@@ -6573,12 +6623,12 @@ export class CombatSim {
    * A field strewn with runes: the new one joins the nearest that already lies still, which
    * then holds the worth of both. Nothing is lost, and the ground stays readable.
    */
-  private pile(x: number, y: number, value: number, rarity: number) {
+  private pile(x: number, y: number, kind: Pickup['kind'], value: number, rarity: number) {
     // Near by at first. When the ground is nearly full, any distance will do: worth is never thrown away.
     let best: Pickup | undefined,
       least = this.activePickups.length > 170 ? Infinity : 81
     for (const other of this.activePickups) {
-      if (other.kind !== 'xp' || !other.landed || other.claimed) continue
+      if (other.kind !== kind || !other.landed || other.claimed) continue
       const d = (other.x - x) ** 2 + (other.y - y) ** 2
       if (d < least) {
         least = d
@@ -6667,8 +6717,7 @@ export class CombatSim {
       let found: Spoils['finds'][number] | undefined
       if (pickup.kind === 'xp')
         this.xp += pickup.value + (this.skills.includes('harvest') ? 1 : 0) + Math.round(this.strength('scavenger'))
-      else if (pickup.kind === 'scrap') this.securedLoot.scrap += pickup.value
-      else if (pickup.kind === 'ore') this.securedLoot.ore += pickup.value
+      else if (isGood(pickup.kind)) this.securedLoot[pickup.kind] += pickup.value
       else if (pickup.kind === 'coin') this.spoils.coins += pickup.value
       else if (pickup.kind === 'coupling') this.spoils.couplings += pickup.value
       else if (pickup.kind === 'find') found = this.bagFind(pickup.rarity)

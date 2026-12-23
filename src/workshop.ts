@@ -1,3 +1,5 @@
+import { campSpent } from './campFinds.ts'
+import type { ProvisionId } from './provisions.ts'
 import type { Implant, Building, ItemKind, ProgressionState, RunResult } from './progression.ts'
 import type { Tuning } from './talents.ts'
 import { isWear, SETS, WEAR } from './sets.ts'
@@ -45,6 +47,8 @@ export type Workshop = {
   programs: Implant[]
   activePrograms: Implant[]
   sold: string[]
+  /** What she has laid out to take along. It is paid for as she leaves. */
+  packed: ProvisionId[]
   calibrated: boolean
   purchased: boolean
   sorties: number
@@ -107,7 +111,6 @@ export function fieldReturn(
   )
     return
   const w = s.workshop
-  s.depleted = []
   w.purchased = false
   w.sold = []
   s.coins += Math.min(10, 3 + Math.floor(run.kills / 20))
@@ -119,6 +122,7 @@ export function fieldReturn(
   const pair = phases[w.chapter]
   if (pair?.every((b) => finished(s, b) && lesson(s, b))) w.chapter++
   w.sorties++
+  s.depleted = campSpent(w.sorties)
   w.parts += 2 + Number(run.kills >= 45) + Number(run.time >= 150) + (r.outcome === 'victory' ? 2 : 0)
   for (const id of r.powerPicks ?? []) w.powers[id] = Math.min(99, 1 + (w.powers[id] ?? 0))
 }

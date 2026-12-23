@@ -877,7 +877,7 @@ export class HideoutPanel {
     if (map) {
       const area = section(
         'Woodland survey',
-        'Pick a material to track its nearest site. Finish a campaign or Endless run to replenish the woods.',
+        'A few things turn up round the camp after every expedition. The rest you bring home: break trees, stone and ore out there, and search the fallen.',
       )
       area.append(map)
       view.append(area)

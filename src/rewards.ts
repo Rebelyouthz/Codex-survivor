@@ -1813,6 +1813,79 @@ const art: Record<string, string> = {
     paint('ffb06a', 'M13 17 19 6 30 17 18 11ZM34 15 57 7 53 13Z') +
     '<g transform="translate(30 34) rotate(12)"><circle r="20" fill="none" stroke="#8da8b9" stroke-width="11"/><circle r="21" fill="none" stroke="#bce0e7" stroke-width="12" stroke-dasharray="9 7.5"/><circle r="15" fill="#203843" stroke="#496179" stroke-width="6"/><path fill="#f3e7ad" d="M0-13 12-6 12 6 0 13-12 6-12-6Z"/><circle r="7" fill="#964826"/></g>' +
     paint('fff1da', 'M6 25 13 15 20 14 10 24ZM25 9 34 8 34 11 25 13Z'),
+  broth:
+    paint('2b1712', 'M7 30 57 30 54 45 44 57 20 57 10 45Z') +
+    paint('8a4a2a', 'M9 32 55 32 52 44 43 54 21 54 12 44Z') +
+    paint('b8693a', 'M9 32 26 32 24 53 21 54 12 44Z') +
+    paint('2b1712', 'M4 27 13 21 51 21 60 27 51 34 13 34Z') +
+    paint('e8a94e', 'M9 27 15 23 49 23 55 27 49 31 15 31Z') +
+    paint('ffe0a0', 'M15 26 22 24 30 25 24 28ZM38 28 45 26 48 28 42 30Z') +
+    paint('fbf3df', 'M31 22 48 8 52 8 53 11 57 12 57 16 53 17 38 28 32 27Z') +
+    paint('d6c8a8', 'M32 27 38 28 53 17 51 15 35 25Z') +
+    '<path d="M18 17c-4-4 4-6 0-11M27 16c-4-4 4-6 0-11" fill="none" stroke="#dff3ee" stroke-width="3" stroke-linecap="round" opacity=".75"/>',
+  edge:
+    paint('1d2a31', 'M4 44 16 33 60 33 60 49 48 60 4 60Z') +
+    paint('8d99a0', 'M6 45 17 35 58 35 47 45Z') +
+    paint('5b6a73', 'M6 47 47 47 47 58 6 58Z') +
+    paint('3d4b55', 'M49 46 58 37 58 48 49 57Z') +
+    paint('cfdbe0', 'M12 43 18 37 34 37 27 43Z') +
+    paint('0f2027', 'M2 30 52 3 62 5 60 13 14 37Z') +
+    paint('dff6ff', 'M6 30 52 6 59 7 14 34Z') +
+    paint('86c9dc', 'M14 34 59 7 58 11 15 36Z') +
+    paint('ffe39a', 'M36 24 39 30 45 31 40 35 42 41 36 38 30 41 32 35 27 31 33 30Z'),
+  loads: [0, 1, 2]
+    .map(
+      (i) =>
+        '<g transform="translate(' +
+        (5 + i * 18) +
+        ' ' +
+        (i === 1 ? 2 : 8) +
+        ')">' +
+        paint('2a1a0c', 'M0 24 3 11 9 3 15 11 18 24 18 50 0 50Z') +
+        paint('d07a35', 'M3 22 5 12 9 6 13 12 15 22Z') +
+        paint('ffbf80', 'M5 21 6 13 9 8 9 21Z') +
+        paint('e8b84f', 'M2 24 16 24 16 43 2 43Z') +
+        paint('fff0b0', 'M4 24 8 24 8 43 4 43Z') +
+        paint('a2761f', 'M2 45 16 45 16 49 2 49Z') +
+        '</g>',
+    )
+    .join(''),
+  signs:
+    paint('2a170c', 'M28 6 36 6 37 61 27 61Z') +
+    paint('8a5a33', 'M30 8 34 8 35 59 29 59Z') +
+    paint('2a170c', 'M7 12 46 9 58 18 47 28 8 28Z') +
+    paint('c98f51', 'M10 14 45 12 54 18 46 25 10 25Z') +
+    paint('f3cd8e', 'M10 14 45 12 47 14 10 17Z') +
+    paint('2a170c', 'M57 32 20 31 7 40 19 49 56 48Z') +
+    paint('a8713d', 'M54 35 21 34 11 40 20 46 54 45Z') +
+    paint('dca968', 'M54 35 21 34 18 36 54 38Z') +
+    paint(
+      '4b2b14',
+      'M18 18 24 18 24 22 18 22ZM28 17 34 17 34 22 28 22ZM30 38 36 38 36 43 30 43ZM40 38 46 38 46 43 40 43Z',
+    ),
+  clover:
+    '<path d="M33 34c2 10-1 19-9 27" fill="none" stroke="#123d28" stroke-width="7" stroke-linecap="round"/><path d="M33 34c2 10-1 19-9 27" fill="none" stroke="#57b96c" stroke-width="3" stroke-linecap="round"/>' +
+    [0, 90, 180, 270]
+      .map(
+        (a) =>
+          '<g transform="rotate(' +
+          (a + 45) +
+          ' 33 28)">' +
+          paint('0f3a25', 'M33 28 20 17 20 6 28 1 33 5 38 1 46 6 46 17Z') +
+          paint('3aa65c', 'M33 25 23 16 23 8 28 4 33 8 38 4 43 8 43 16Z') +
+          paint('8fe59a', 'M33 25 23 16 23 8 28 4 31 7 28 14Z') +
+          '</g>',
+      )
+      .join(''),
+  grease:
+    paint('1b1511', 'M6 28 14 20 50 20 58 28 58 52 50 60 14 60 6 52Z') +
+    paint('6b7d86', 'M9 30 55 30 55 51 49 57 15 57 9 51Z') +
+    paint('a9bcc4', 'M9 30 22 30 22 57 15 57 9 51Z') +
+    paint('1b1511', 'M4 24 12 15 52 15 60 24 52 33 12 33Z') +
+    paint('d99a3c', 'M8 24 14 18 50 18 56 24 50 30 14 30Z') +
+    paint('ffdf94', 'M15 23 24 19 40 20 30 25 20 28Z') +
+    paint('f5ead0', 'M20 38 44 38 44 50 20 50Z') +
+    paint('3a2a1a', 'M27 40 34 40 34 45 41 46 41 49 27 49Z'),
   parts:
     '<g transform="translate(24 38)"><circle r="17" fill="none" stroke="#6b4a1c" stroke-width="11"/><circle r="17.5" fill="none" stroke="#f2c25e" stroke-width="10" stroke-dasharray="7.6 6.1"/><circle r="14" fill="#c98f33" stroke="#ffe6a2" stroke-width="3"/><circle r="6" fill="#142227" stroke="#8a5d1f" stroke-width="3"/></g>' +
     paint('18323a', 'M36 5 44 2 60 8 63 24 58 40 53 29 55 21 50 15 43 17 38 27 33 34 31 22Z') +

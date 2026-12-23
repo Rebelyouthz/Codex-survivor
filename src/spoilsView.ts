@@ -5,6 +5,7 @@ import type { CombatSim, Enemy, Pickup } from './combat.ts'
 import type { Omens } from './omens.ts'
 import { ALTAR, CHEST_TICKS, TEMPERS } from './champions.ts'
 import { RUNE_COLORS } from './runes.ts'
+import { GOODS, isGood, type Good } from './goods.ts'
 import { SPECIES } from './bestiary.ts'
 
 /**
@@ -327,6 +328,103 @@ export function coinGeometry() {
   ])!
 }
 
+/** What Liv builds with, each a thing one can tell from above at a glance. */
+export function goodGeometry(good: Good) {
+  const parts: THREE.BufferGeometry[] = []
+  const random = shaper(211 + GOODS.indexOf(good) * 37)
+  if (good === 'wood') {
+    // Three split logs, tied with cord.
+    for (const [y, z, r] of [
+      [0, -0.095, 0.1],
+      [0, 0.1, 0.092],
+      [0.155, 0, 0.088],
+    ] as const) {
+      const log = new THREE.CylinderGeometry(r, r * 1.08, 0.56, 8).rotateZ(Math.PI / 2).translate(0, y, z)
+      parts.push(paint(log, (x) => (Math.abs(x) > 0.275 ? '#f0c98a' : random() < 0.4 ? '#8a5a33' : '#6d4326')))
+      for (const x of [-0.283, 0.283])
+        parts.push(
+          paint(
+            new THREE.CylinderGeometry(r * 0.52, r * 0.52, 0.012, 7).rotateZ(Math.PI / 2).translate(x, y, z),
+            '#c98f51',
+          ),
+        )
+    }
+    parts.push(
+      paint(new THREE.TorusGeometry(0.2, 0.022, 4, 12).rotateY(Math.PI / 2).translate(0.06, 0.055, 0), '#e2d2a4'),
+    )
+  } else if (good === 'stone') {
+    // Dressed blocks, one leaning on the other.
+    for (const [x, y, z, w, a] of [
+      [-0.09, 0, 0, 0.3, 0.25],
+      [0.17, -0.02, 0.07, 0.23, -0.5],
+      [-0.02, 0.17, 0.02, 0.21, 0.9],
+    ] as const)
+      parts.push(
+        paint(new THREE.BoxGeometry(w, w * 0.62, w * 0.78, 2, 1, 1).rotateY(a).translate(x, y, z), (_x, top) =>
+          top > y + w * 0.28 ? '#f1ecd9' : random() < 0.5 ? '#c3beab' : '#a9a695',
+        ),
+      )
+  } else if (good === 'ore' || good === 'goldOre') {
+    const gold = good === 'goldOre'
+    // Two broken lumps, and the metal that stands out of the break in one thick seam.
+    for (const [x, y, z, w, a] of [
+      [-0.05, 0, 0, 0.21, 0.4],
+      [0.15, -0.05, 0.06, 0.13, 1.7],
+    ] as const) {
+      const lump = new THREE.DodecahedronGeometry(w).scale(1.15, 0.8, 0.95).rotateY(a).translate(x, y, z)
+      parts.push(paint(lump, (_x, top) => (top > y + w * 0.4 ? '#6a5d58' : random() < 0.5 ? '#4b4240' : '#38302f')))
+    }
+    const metal = gold ? ['#ffd95e', '#f0a92c', '#fff0ab'] : ['#c96f36', '#e89a5a', '#8d4a26']
+    for (let i = 0; i < 6; i++) {
+      const t = i / 5
+      const nugget = new THREE.DodecahedronGeometry((gold ? 0.085 : 0.07) * (1 - Math.abs(t - 0.45) * 0.7))
+        .scale(1.25, 0.8, 1)
+        .rotateY(i * 1.3)
+        .translate(-0.22 + t * 0.36, 0.09 + 0.07 * Math.sin(t * Math.PI), -0.07 + t * 0.15)
+      parts.push(paint(nugget, metal[i % 3]!, gold ? 0.3 : 0))
+    }
+  } else if (good === 'scrap') {
+    // A bent plate, a cog and a bolt.
+    parts.push(paint(cube(0.36, 0.035, 0.26, 0, -0.05, 0).rotateZ(0.12), (x) => (x > 0.02 ? '#a65a34' : '#6f7f88')))
+    parts.push(
+      paint(new THREE.TorusGeometry(0.105, 0.042, 5, 10).rotateX(Math.PI / 2).translate(-0.03, 0.04, 0.01), '#9fb4bf'),
+    )
+    for (let i = 0; i < 7; i++)
+      parts.push(
+        paint(
+          cube(0.05, 0.06, 0.05, 0.155, 0, 0)
+            .rotateY((i * TAU) / 7)
+            .translate(-0.03, 0.04, 0.01),
+          '#c8d8df',
+        ),
+      )
+    parts.push(
+      paint(
+        new THREE.CylinderGeometry(0.03, 0.03, 0.26, 6).rotateX(1.3).rotateY(0.7).translate(0.13, 0.05, 0.03),
+        '#e0a86a',
+      ),
+    )
+  } else {
+    // A drop of what was, in a flask with a gold collar.
+    const flask = new THREE.LatheGeometry(
+      [
+        [0, -0.17],
+        [0.09, -0.165],
+        [0.15, -0.09],
+        [0.155, -0.02],
+        [0.1, 0.07],
+        [0.052, 0.11],
+        [0.05, 0.15],
+      ].map(([x, y]) => new THREE.Vector2(x, y)),
+      10,
+    )
+    parts.push(paint(flask, (_x, y) => (y > 0.03 ? '#b9a5dc' : y > -0.03 ? '#8a55e0' : '#5b2bb0'), 0.55))
+    parts.push(paint(new THREE.CylinderGeometry(0.066, 0.066, 0.034, 9).translate(0, 0.125, 0), '#e9bd5c'))
+    parts.push(paint(new THREE.CylinderGeometry(0.042, 0.05, 0.06, 7).translate(0, 0.17, 0), '#7a4b2a'))
+  }
+  return mergeGeometries(parts)!
+}
+
 /** Head towards +z. The wing cases stand open in flight. */
 export function scarabGeometry() {
   const gold = (low: string, high: string) => (_x: number, y: number) => (y > 0.08 ? high : low)
@@ -457,6 +555,7 @@ const STORM = new THREE.Color(0.08, 0.38, 1)
 const GORE = new THREE.Color(1, 0.1, 0.06)
 export const GOLD = new THREE.Color(1, 0.72, 0.24)
 const MINT = new THREE.Color(0.35, 1, 0.82)
+const ECHO = new THREE.Color(0.68, 0.36, 1)
 const TEMPER_LIGHT = new Map(TEMPERS.map((t) => [t.id, new THREE.Color(t.tint)]))
 
 export class SpoilsView {
@@ -472,6 +571,7 @@ export class SpoilsView {
   private readonly coupling: Batch
   private readonly crate: Batch
   private readonly coin: Batch
+  private readonly goods: Record<Good, Batch>
   private readonly body: Batch
   private readonly wing: Batch
   private readonly batches: Batch[]
@@ -516,6 +616,12 @@ export class SpoilsView {
     this.coupling = new Batch('Couplings', couplingGeometry(), solid, 16)
     this.crate = new Batch('Part cases', caseGeometry(), solid, 12)
     this.coin = new Batch('Coins', coinGeometry(), solid, 48)
+    this.goods = Object.fromEntries(
+      GOODS.map((good) => [
+        good,
+        new Batch('Goods: ' + good, goodGeometry(good), solid, good === 'scrap' ? 64 : 32, false),
+      ]),
+    ) as Record<Good, Batch>
     this.body = new Batch('Golden scarab', scarabGeometry(), solid, 2)
     this.wing = new Batch('Scarab wings', wingGeometry(), solid, 4, false)
     this.batches = [
@@ -529,6 +635,7 @@ export class SpoilsView {
       this.coupling,
       this.crate,
       this.coin,
+      ...GOODS.map((good) => this.goods[good]),
       this.body,
       this.wing,
     ]
@@ -748,6 +855,23 @@ export class SpoilsView {
         this.matrix.compose(this.at.set(item.x, item.z + lie, item.y), this.turn, this.size.setScalar(1.15)),
         GOLD,
         1,
+      )
+      return true
+    }
+    if (isGood(item.kind)) {
+      this.goods[item.kind].add(
+        this.pose(
+          item.x,
+          item.z + 0.17 + bob * 0.45,
+          item.y,
+          rest ? elapsed * 0.9 + item.id : item.ry,
+          0.92 + 0.05 * Math.min(4, item.value),
+          undefined,
+          rest ? 0.12 : item.rx,
+          rest ? 0 : item.rz,
+        ),
+        item.kind === 'goldOre' ? GOLD : ECHO,
+        rest ? 1 + 0.2 * Math.sin(elapsed * 4 + item.id) : 1.3,
       )
       return true
     }
