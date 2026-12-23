@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
-import { SPECIES, type Breed, type Species } from './bestiary.ts'
+import { BREEDS, due, guises, SPECIES, type Breed, type Species } from './bestiary.ts'
 import type { CombatEvent, Enemy } from './combat.ts'
 import {
   creatureDepth,
@@ -37,7 +37,13 @@ export interface CreatureEffects {
   smoke(x: number, y: number, z: number, size: number): void
   spark(x: number, y: number, z: number, vx: number, vy: number, vz: number, kind: 'arc' | 'ember' | 'ice'): void
   thud(x: number, z: number, force: number): void
+  /** The air a plain foe's weapon parts: where it stands, where it looks, and the size of its body. */
+  slash(x: number, z: number, dx: number, dz: number, height: number, breed: Breed): void
 }
+
+/** How long before the blow a plain foe starts to raise its weapon, and how long it follows through. */
+const RAISE = { near: 0.62, far: 0.82 }
+const FOLLOW = 0.5
 
 interface Segment {
   c: number[]
@@ -277,7 +283,12 @@ class Rig {
   readonly species: Species
   readonly skeleton: Skeleton
   readonly count: number
+  /** The first loose joint, 0 or less for none. Every joint after it hangs from the one before. */
   readonly tail: number
+  readonly cloth: boolean
+  readonly armed: boolean
+  /** From each hand, left then right, to the far end of what it holds. */
+  readonly tips = [new THREE.Vector3(), new THREE.Vector3()]
   readonly segments: Segment[]
   /** near whole, far whole, near open, far open */
   readonly batches: Batch[]
@@ -292,6 +303,8 @@ class Rig {
     this.skeleton = new Skeleton(data.joints, data.parents, library.rest, breed === 'mantid' ? 0.45 : 0)
     this.count = data.joints.length
     this.tail = data.tail
+    this.cloth = !!this.species.cloth
+    this.armed = !!this.species.armed
     this.segments = data.fragments
     const found: Record<string, THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>> = {}
     scene.updateMatrixWorld(true)
@@ -307,32 +320,34 @@ class Rig {
         this.textures.push(t)
       }
     const { glow } = this.species
+    // Clothes and straps have many small edges. A full rim of light on each would draw them in chalk.
+    const edging = this.species.rim ?? (!this.armed ? 1 : this.species.kind === 'shooter' ? 0.72 : 0.44)
     const n = this.count
     this.batches = [
       new Batch(
         near,
-        creatureMaterial(source, shared, n, glow, false, false),
+        creatureMaterial(source, shared, n, glow, false, false, edging),
         creatureDepth(shared, n, false),
         96,
         breed + ' near',
       ),
       new Batch(
         far,
-        creatureMaterial(source, shared, n, glow, false, true),
+        creatureMaterial(source, shared, n, glow, false, true, edging),
         creatureDepth(shared, n, false),
         200,
         breed + ' far',
       ),
       new Batch(
         near,
-        creatureMaterial(source, shared, n, glow, true, false),
+        creatureMaterial(source, shared, n, glow, true, false, edging),
         creatureDepth(shared, n, true),
         96,
         breed + ' open',
       ),
       new Batch(
         far,
-        creatureMaterial(source, shared, n, glow, true, true),
+        creatureMaterial(source, shared, n, glow, true, true, edging),
         creatureDepth(shared, n, true),
         200,
         breed + ' open far',
@@ -340,6 +355,41 @@ class Rig {
     ]
     source.dispose()
     this.skin = this.sample(near)
+    if (this.armed) this.grip(near)
+  }
+
+  /** Wear the pictures of another rig with the same body, and drop its own. */
+  borrow(twin: Rig) {
+    for (const own of this.textures) {
+      ;(own.image as { close?: () => void } | undefined)?.close?.()
+      own.dispose()
+    }
+    this.textures.length = 0
+    for (const [i, batch] of this.batches.entries()) {
+      const from = twin.batches[i].mesh.material,
+        to = batch.mesh.material
+      to.map = from.map
+      to.normalMap = from.normalMap
+      to.roughnessMap = from.roughnessMap
+      to.metalnessMap = from.metalnessMap
+    }
+  }
+
+  /** Find how far a weapon reaches out of each fist. */
+  private grip(g: THREE.BufferGeometry) {
+    const p = g.getAttribute('position'),
+      joint = g.getAttribute('aJoint')
+    const { rest } = this.skeleton
+    for (let v = 0; v < p.count; v++) {
+      const j = joint.getX(v)
+      const hand = j === 9 || j === 10 ? 0 : j === 14 || j === 15 ? 1 : -1
+      if (hand < 0) continue
+      const o = (hand ? 14 : 9) * 3
+      va.set(p.getX(v) - rest[o], p.getY(v) - rest[o + 1], p.getZ(v) - rest[o + 2])
+      if (va.lengthSq() > this.tips[hand].lengthSq()) this.tips[hand].copy(va)
+    }
+    // Bare fingers are not a weapon.
+    for (const tip of this.tips) if (tip.length() < 0.17) tip.set(0, 0, 0)
   }
 
   /** Scatter reference points over the skin so a hit can find where it landed. */
@@ -452,6 +502,22 @@ class Mover {
   nextWound = 0
   readonly from = new Float32Array(6)
   readonly to = new Float32Array(6)
+  /** A plain foe's blow: seconds since it landed, and whether the warning was up a frame ago. */
+  after = 9
+  warned = false
+  /** Where its eyes go before its body follows. */
+  look = 0
+  /** Thrown back on its heels, in its own frame, 0 to 1. */
+  shoveX = 0
+  shoveZ = 0
+  /** Knees giving way: how deep, and how fast. */
+  sag = 0
+  sink = 0
+  /** Off the ground against its will: how far it has rolled, and how high it was. */
+  tumble = 0
+  height = 0
+  /** Loose joints follow each other with a delay. */
+  readonly sway = new Float32Array(8)
   crawl = 0
   lostArm = 0
   lostLeg = 0
@@ -468,8 +534,13 @@ class Mover {
     this.seed = r() * 40
     this.phase = r()
     this.clock = r() * 10
-    this.mirror = r() < 0.5
-    this.strikeMirror = r() < 0.5
+    const armed = !!SPECIES[breed].armed
+    this.mirror = r() < 0.5 && !armed
+    this.strikeMirror = r() < 0.5 && !armed
+    this.after = 9
+    this.warned = false
+    this.look = this.shoveX = this.shoveZ = this.sag = this.sink = this.tumble = this.height = 0
+    this.sway.fill(0)
     this.size = SPECIES[breed].height * (0.94 + r() * 0.13)
     this.pace = this.run = this.walk = this.crawl = 0
     this.striking = this.open = false
@@ -481,10 +552,10 @@ class Mover {
     this.wounds.fill(0)
     this.from.fill(0)
     this.to.fill(1)
-    const value = 0.86 + r() * 0.26,
+    const value = (0.86 + r() * 0.26) * (SPECIES[breed].lift ?? 1),
       warm = (r() - 0.5) * 0.12
     // The coat of the species first, then what sets this one apart from its pack.
-    const coat = SPECIES[breed].tint
+    const { tint: coat } = SPECIES[breed]
     this.tint[0] = (value * (1 + warm) * ((coat >> 16) & 255)) / 255
     this.tint[1] = (value * ((coat >> 8) & 255)) / 255
     this.tint[2] = (value * (1 - warm) * (coat & 255)) / 255
@@ -549,6 +620,10 @@ class Part {
   dragZ = NaN
   streaks = 0
   thudded = 0
+  /** How far a tail has gone slack. */
+  limp = 0
+  /** Age at which a boot may move it again. */
+  waded = 0
   wings = 0
   dirty = true
 }
@@ -617,14 +692,56 @@ export class Creatures {
   }
 
   /** Fetch a breed ahead of its first appearance. Safe to call every frame. */
+  /** The bodies still to come, and the one being unpacked. Two at once would share one frame's hitch. */
+  private readonly queue: Breed[] = []
+  private unpacking = false
+  /** Fetch a body soon. The one asked for last comes first: it is the one a fight is waiting for. */
   prepare(breed: Breed) {
     // Headless tests have no media to load.
     if (this.loading.has(breed) || this.disposed || typeof window === 'undefined') return
     this.loading.add(breed)
+    this.queue.unshift(breed)
+    void this.unpackNext()
+  }
+  /** In a quiet place: fetch the next body this map will need, so no fight has to. True when none is left. */
+  rehearse(stage: number) {
+    if (this.unpacking) return false
+    let next: Breed | undefined
+    for (const breed of BREEDS)
+      if (!this.loading.has(breed) && due(breed, stage) < (next ? due(next, stage) : Infinity)) next = breed
+    if (next) this.prepare(next)
+    return !next
+  }
+  /** Call in the plain foes of a map. Settles when the first of them can be drawn, or when `patience` is up. */
+  async muster(stage: number, patience = 2500) {
+    const cast = guises('grunt', false, stage)
+    // The queue serves the last one asked for first.
+    for (const breed of [...BREEDS].reverse()) if (due(breed, stage) === 0 && breed !== cast[0]) this.prepare(breed)
+    this.prepare(cast[0]!)
+    const until = performance.now() + patience
+    while (!cast.some((breed) => this.rigs.has(breed)) && performance.now() < until && !this.disposed)
+      await new Promise((next) => setTimeout(next, 40))
+  }
+  private async unpackNext() {
+    if (this.unpacking) return
+    const breed = this.queue.shift()
+    if (!breed) return
+    this.unpacking = true
+    await this.unpack(breed)
+    // Leave a breath between two bodies.
+    setTimeout(() => {
+      this.unpacking = false
+      void this.unpackNext()
+    }, 250)
+  }
+  private unpack(breed: Breed) {
     this.libraryRequest ??= fetch(mediaFile('bestiary.bin'))
       .then((r) => r.arrayBuffer())
       .then((data) => (this.library = new MotionLibrary(data)))
-    return Promise.all([this.libraryRequest, this.loader.loadAsync(mediaFile(breed + '.glb'))])
+    const name = SPECIES[breed].body ?? breed
+    // Two breeds that share a body share its pictures as well.
+    const twin = [...this.rigs.values()].find((rig) => (rig.species.body ?? rig.breed) === name)
+    return Promise.all([this.libraryRequest, this.loader.loadAsync(mediaFile(name + '.glb'))])
       .then(async ([library, file]) => {
         if (this.disposed) return
         const rig = new Rig(breed, file.scene, library, this.shared)
@@ -632,7 +749,8 @@ export class Creatures {
         body.name = breed
         for (const batch of rig.batches) body.add(batch.mesh)
         this.root.add(body)
-        if (this.slim) for (const texture of rig.textures) await halve(texture)
+        if (twin) rig.borrow(twin)
+        else if (this.slim) for (const texture of rig.textures) await halve(texture)
         if (breed === 'mothman') {
           await this.wings.paint(coarse ? 160 : 256)
           await this.warm?.(this.wings.mesh, this.wings.maps).catch(() => undefined)
@@ -650,6 +768,31 @@ export class Creatures {
   }
   ready(breed: Breed) {
     return this.rigs.has(breed)
+  }
+  /** The body a foe has right now: its own, or the one that stands in until that one has arrived. */
+  bodyOf(enemy: Pick<Enemy, 'id' | 'generation' | 'breed' | 'guise'>) {
+    if (enemy.breed) return this.rigs.has(enemy.breed) ? enemy.breed : undefined
+    if (!enemy.guise) return
+    const m = this.movers[enemy.id % BODIES]
+    return m.generation === enemy.generation ? m.breed : this.rigs.has(enemy.guise) ? enemy.guise : undefined
+  }
+  /** The body an event speaks of. */
+  bodyIn(event: CombatEvent) {
+    if (event.breed) return this.rigs.has(event.breed) ? event.breed : undefined
+    if (!event.guise) return
+    const m = event.targetId === undefined ? undefined : this.movers[event.targetId % BODIES]
+    return m && m.generation === event.targetGeneration ? m.breed : this.rigs.has(event.guise) ? event.guise : undefined
+  }
+  /** Which body to draw a plain foe with. One that has started with a face keeps it to the end. */
+  private wear(enemy: Enemy, stage: number) {
+    const m = this.movers[enemy.id % BODIES]
+    if (m.generation === enemy.generation && m.breed) return m.breed
+    const own = enemy.guise!
+    if (this.rigs.has(own)) return own
+    this.prepare(own)
+    for (const role of [!!enemy.swarm, !enemy.swarm])
+      for (const other of guises(enemy.kind, role, stage)) if (this.rigs.has(other)) return other
+    return own
   }
 
   /** Start a frame. Everything drawn afterwards claims its own run of the palette. */
@@ -671,8 +814,8 @@ export class Creatures {
   }
 
   /** Draw a living creature. Returns false while its body is still loading. */
-  live(enemy: Enemy, heading: number, dt: number, visible = true) {
-    const breed = enemy.breed
+  live(enemy: Enemy, heading: number, dt: number, visible = true, stage = 1) {
+    const breed = enemy.breed ?? (enemy.guise && this.wear(enemy, stage))
     if (!breed) return false
     const rig = this.rigs.get(breed)
     if (!rig || !this.library) {
@@ -680,14 +823,25 @@ export class Creatures {
       return false
     }
     const m = this.movers[enemy.id % BODIES]
-    if (m.generation !== enemy.generation || m.breed !== breed) m.reset(enemy, breed)
+    if (m.generation !== enemy.generation || m.breed !== breed) {
+      m.reset(enemy, breed)
+      m.size *= enemy.bulk ?? 1
+    }
     this.advance(m, rig, enemy, heading, dt)
     if (!visible) return true
     this.compose(m, rig, enemy)
     const base = this.claim(HEADER + rig.count * 3)
     if (base < 0) return true
     const far = Math.hypot(enemy.x - this.heroX, enemy.y - this.heroZ) > this.detail
-    this.header(base * 4, rig, m.from, m.to, m.wounds, m.tint, enemy.telegraph > 0 ? 2.1 : 1)
+    this.header(
+      base * 4,
+      rig,
+      m.from,
+      m.to,
+      m.wounds,
+      m.tint,
+      enemy.telegraph > 0 || (enemy.gesture && (enemy.beat ?? 0) < 1) ? 2.1 : 1,
+    )
     const d = this.data,
       o = base * 4
     d[o + FIELD.edge * 4 + 1] = 0.035
@@ -753,9 +907,11 @@ export class Creatures {
       const speed = Math.min(12, Math.hypot(dx, dy) / dt)
       const ahead = dx * Math.sin(heading) + dy * Math.cos(heading) >= -0.001 ? 1 : -0.7
       m.pace = damp(m.pace, speed, 11, dt)
-      const relative = m.pace / m.size
+      // Feet also move when a body only turns on the spot.
+      const step = m.pace + Math.abs(m.look) * 0.5 * (1 - m.walk)
+      const relative = step / m.size
       const clips = this.library!.clips
-      m.run = species.run ? damp(m.run, smoothstep(relative, 1.15, 1.75), 7, dt) : 0
+      m.run = species.run ? damp(m.run, smoothstep(relative, 0.95, 1.6), 7, dt) : 0
       m.walk = damp(m.walk, smoothstep(relative, 0.04, 0.32), 9, dt)
       const crawling = enemy.lostLeg ? 1 : 0
       m.crawl = damp(m.crawl, crawling, 7, dt)
@@ -764,7 +920,7 @@ export class Creatures {
         clips.crawl.stride,
         m.crawl,
       )
-      m.phase = fract(m.phase + (m.pace * dt * ahead) / (stride * m.size) + 1)
+      m.phase = fract(m.phase + (step * dt * ahead) / (stride * m.size) + 1)
     }
     m.x = enemy.x
     m.y = enemy.y
@@ -775,6 +931,10 @@ export class Creatures {
     delta = Math.atan2(Math.sin(delta), Math.cos(delta))
     const rate = clamp(delta * (enemy.strike === undefined ? 9 : 14), -7, 7)
     m.yaw += Math.abs(delta) < 0.002 ? delta : rate * Math.min(dt, 0.05)
+
+    // The eyes find the hero first, then the shoulders, then the feet.
+    m.look = damp(m.look, clamp(delta, -1.3, 1.3), 13, dt)
+    this.balance(m, enemy, dt)
 
     const s = m.spring
     // Lean into turns, then settle.
@@ -790,8 +950,8 @@ export class Creatures {
       if (!m.striking) {
         m.striking = true
         m.strikeClip = strike.clip
-        // A creature that lost an arm strikes with the other one.
-        m.strikeMirror = m.lostArm ? m.lostArm > 0 : !m.strikeMirror
+        // A creature that lost an arm strikes with the other one. A weapon stays in its hand.
+        m.strikeMirror = m.lostArm ? m.lostArm > 0 : !rig.armed && !m.strikeMirror
       }
       const contact = this.library!.clips[strike.clip].contact
       const t = enemy.strikeTime ?? 0
@@ -808,7 +968,9 @@ export class Creatures {
           : contact + (t - strike.windup)
       const left = strike.windup + strike.recovery - t
       m.strikeWeight = damp(m.strikeWeight, smoothstep(left, 0, 0.24), 16, dt)
-    } else {
+    } else if (enemy.guise === 'bockfot') this.follow(m, enemy, dt)
+    else if (!enemy.breed) this.duel(m, rig, enemy, dt)
+    else {
       m.striking = false
       m.strikeWeight = damp(m.strikeWeight, 0, 11, dt)
     }
@@ -819,6 +981,14 @@ export class Creatures {
     m.shock = damp(m.shock, ill === 'electric' ? 1 : 0, 9, dt)
     m.venom = damp(m.venom, ill === 'poison' ? 1 : 0, 3, dt)
     m.char = damp(m.char, ill === 'fire' ? 1 : 0, 2.4, dt)
+
+    // Loose joints chase the first one, each a little later than the last.
+    const { sway } = m
+    for (let k = 0; k < 4; k++) {
+      const lag = 11 - k * 2.4
+      sway[k * 2] = damp(sway[k * 2], k ? sway[k * 2 - 2] : s[8], lag, dt)
+      sway[k * 2 + 1] = damp(sway[k * 2 + 1], k ? sway[k * 2 - 1] : s[10], lag, dt)
+    }
 
     if (enemy.lostArm && !m.lostArm) {
       m.lostArm = enemy.lostArm
@@ -848,6 +1018,97 @@ export class Creatures {
     }
   }
 
+  /**
+   * A plain foe has no strike of its own in the simulation, only a timer and a short warning.
+   * Read both ahead of time, so the weapon goes up long before it comes down.
+   */
+  private duel(m: Mover, rig: Rig, enemy: Enemy, dt: number) {
+    const far = enemy.kind === 'shooter'
+    const [strike] = rig.species.strikes
+    const { contact } = this.library!.clips[strike.clip]
+    const warned = enemy.telegraph > 0
+    if (m.warned && !warned && enemy.attackTimer > 0.4) {
+      // The blow has just landed.
+      m.after = 0
+      const x = Math.cos(m.yaw),
+        z = -Math.sin(m.yaw)
+      if (far) {
+        // The recoil runs up the arm and into the shoulder.
+        m.spring[1] += 1.5
+        m.spring[5] += 1.2
+      }
+      this.effects?.slash(enemy.x, enemy.y, x, z, m.size, m.breed!)
+    }
+    m.warned = warned
+    m.after += dt
+    const lead = far ? RAISE.far : RAISE.near
+    const distance = Math.hypot(enemy.x - this.heroX, enemy.y - this.heroZ)
+    const close = distance < (far ? 10.4 : enemy.radius + 0.95)
+    const left = warned ? enemy.telegraph : close ? enemy.attackTimer + (far ? 0.46 : 0.27) : 9
+    if (m.after < FOLLOW && left > lead * 0.5) {
+      m.strikeAt = contact + m.after * 1.15
+      m.strikeWeight = damp(m.strikeWeight, 1 - smoothstep(m.after, FOLLOW * 0.5, FOLLOW), 20, dt)
+    } else if (left < lead) {
+      if (!m.striking) {
+        m.striking = true
+        m.strikeClip = strike.clip
+        m.strikeMirror = m.lostArm ? m.lostArm > 0 : !rig.armed && !m.strikeMirror
+      }
+      const u = 1 - left / lead
+      m.strikeAt = contact * (u < 0.62 ? 0.7 * smoothstep(u, 0, 0.62) : 0.7 + 0.3 * ((u - 0.62) / 0.38) ** 1.7)
+      m.strikeWeight = damp(m.strikeWeight, 1, 15, dt)
+      return
+    } else m.strikeWeight = damp(m.strikeWeight, 0, 11, dt)
+    m.striking = false
+  }
+
+  /** The host is told by his evening what to do. One gesture is let go of before the next begins. */
+  private follow(m: Mover, enemy: Enemy, dt: number) {
+    const clip = enemy.gesture
+    m.striking = !!clip
+    if (!clip || (clip !== m.strikeClip && m.strikeWeight > 0.1)) {
+      m.strikeWeight = damp(m.strikeWeight, 0, clip ? 26 : 10, dt)
+      m.strikeAt += dt
+      return
+    }
+    const { contact } = this.library!.clips[clip],
+      beat = enemy.beat ?? 0
+    m.strikeClip = clip
+    m.strikeMirror = false
+    m.strikeAt = beat < 1 ? contact * beat : contact + beat - 1
+    m.strikeWeight = damp(m.strikeWeight, 1, 15, dt)
+  }
+
+  /** What a push, a fall and a heavy landing do to a body that is still alive. */
+  private balance(m: Mover, enemy: Enemy, dt: number) {
+    if (dt <= 0) return
+    const step = Math.min(dt, 0.034)
+    const c = Math.cos(m.yaw),
+      s = Math.sin(m.yaw)
+    // Knocked back: the feet are left behind and the arms fly after them.
+    const kx = enemy.knockX * c - enemy.knockY * s,
+      kz = enemy.knockX * s + enemy.knockY * c
+    m.shoveX = damp(m.shoveX, clamp(kx / 7, -1, 1), Math.abs(kx) > 1 ? 18 : 6, dt)
+    m.shoveZ = damp(m.shoveZ, clamp(kz / 7, -1, 1), Math.abs(kz) > 1 ? 18 : 6, dt)
+    // The knees are a spring under the weight of the body.
+    m.sink += (-m.sag * 150 - m.sink * 15) * step
+    m.sag = clamp(m.sag + m.sink * step, -0.12, 1)
+    const airborne = enemy.z > 0.05 && SPECIES[m.breed!].kind !== 'wing' && enemy.strike === undefined
+    if (airborne) {
+      m.tumble = damp(m.tumble, 1, 7, dt)
+      m.height = Math.max(m.height, enemy.z)
+    } else {
+      if (m.height > 0.25) {
+        // It lands: the knees take what they can.
+        m.sink += clamp(4 + m.height * 5, 4, 13)
+        m.spring[1] -= 3 + m.height * 2
+        this.effects?.thud(enemy.x, enemy.y, clamp(m.height * 0.5, 0.2, 1))
+      }
+      m.height = 0
+      m.tumble = damp(m.tumble, 0, 9, dt)
+    }
+  }
+
   private pull(s: Float32Array, i: number, rest: number, stiff: number, drag: number, dt: number) {
     const step = Math.min(dt, 0.034)
     s[i + 1] += ((rest - s[i]) * stiff - s[i + 1] * drag) * step
@@ -864,7 +1125,9 @@ export class Creatures {
       blend(pose, library.sample(species.run, m.phase * clips[species.run].seconds, poseB, m.mirror), m.run)
     if (m.walk < 0.99) {
       // Standing still is a held breath, never a frozen frame.
-      const idle = library.sample('howl', 0.05 + 0.06 * Math.sin(m.clock * 0.9 + m.seed), poseB, m.mirror)
+      const idle = species.idle
+        ? library.sample(species.idle, m.clock, poseB, m.mirror)
+        : library.sample('howl', 0.05 + 0.06 * Math.sin(m.clock * 0.9 + m.seed), poseB, m.mirror)
       swing(idle, 1, 15, 0, 0, 1, 0.03 * Math.sin(m.clock * 1.9 + m.seed))
       blend(pose, idle, 1 - m.walk)
     }
@@ -884,12 +1147,17 @@ export class Creatures {
       if (m.strikeClip === 'pounce') take.x *= 0.12
       if (m.strikeClip === 'cast') this.summon(take, m)
       // Legs keep walking under a light swipe; heavy blows take the whole body.
-      const whole =
-        m.strikeClip === 'claw' || m.strikeClip === 'slash' || m.strikeClip === 'cast' ? 1 - 0.55 * m.walk : 1
+      const light =
+        m.strikeClip === 'claw' ||
+        m.strikeClip === 'slash' ||
+        m.strikeClip === 'shoot' ||
+        (m.strikeClip === 'cast' && enemy.guise !== 'bockfot')
+      const whole = light ? 1 - 0.55 * m.walk : enemy.breed ? 1 : 1 - 0.75 * m.walk
       const w = m.strikeWeight * (1 - m.crawl * 0.6)
       blend(pose, take, w * whole, 0, 1)
       blend(pose, take, w, 1, 16)
       blend(pose, take, w * whole, 16)
+      if (rig.armed && light !== true) this.drive(pose, m, w, enemy.breed ? 0.7 : 1)
     }
     if (m.hitAt < m.hitLength && m.hitWeight > 0) {
       const u = m.hitAt / m.hitLength
@@ -908,28 +1176,135 @@ export class Creatures {
     swing(pose, 3, 15, 1, 0, 0, s[2] * 0.4)
     swing(pose, 4, 5, 0, 0, 1, s[4])
     swing(pose, 4, 5, 1, 0, 0, s[6])
+    if (m.look) {
+      const eyes = m.look * (1 - m.strikeWeight * 0.7) * (1 - m.crawl * 0.5)
+      swing(pose, 3, 15, 0, 1, 0, eyes * 0.22)
+      swing(pose, 4, 5, 0, 1, 0, eyes * 0.42)
+    }
+    this.behold(pose, m, enemy)
+    this.give(pose, m)
     if (m.shock > 0.05) this.convulse(pose, m.clock, m.shock * 0.5)
     if (rig.tail > 0) {
-      const o = rig.tail * 4,
-        host = skeleton.parent[rig.tail] * 4
-      for (let k = 0; k < 4; k++) pose.q[o + k] = pose.q[host + k]
-      const cloth = rig.breed === 'bones'
-      swing(pose, rig.tail, rig.tail, 0, 1, 0, s[8] * (cloth ? 0.25 : 1))
-      swing(pose, rig.tail, rig.tail, 0, 0, 1, cloth ? -Math.abs(s[10]) * 1.1 - m.run * 0.5 : s[10])
+      const { q } = pose
+      for (let j = rig.tail, k = 0; j < rig.count; j++, k++) {
+        const o = j * 4,
+          host = skeleton.parent[j] * 4
+        for (let n = 0; n < 4; n++) q[o + n] = q[host + n]
+        const side = m.sway[Math.min(3, k) * 2],
+          rise = m.sway[Math.min(3, k) * 2 + 1]
+        if (rig.cloth) {
+          // Cloth only ever lifts away from the legs, and streams behind a runner.
+          swing(pose, j, j, 0, 1, 0, side * 0.25)
+          swing(pose, j, j, 0, 0, 1, -Math.abs(rise) * 1.1 - m.run * 0.5 + Math.min(0, m.shoveX) * 0.4)
+        } else {
+          const wave = k ? Math.sin(m.clock * 2.6 - k * 0.9 + m.seed) * 0.12 : 0
+          swing(pose, j, j, 0, 1, 0, side * (k ? 0.7 : 1) + wave)
+          swing(pose, j, j, 0, 0, 1, rise * (k ? 0.5 : 1))
+        }
+      }
     }
     skeleton.solve(pose, localTurns, localPoints)
+    const flies = species.kind === 'wing' || enemy.strike !== undefined
     // Flyers hang from the air and tip forward into a dive.
-    const air = clamp(enemy.z / 0.7, 0, 1)
-    ql.setFromAxisAngle(va.set(0, 0, 1), -0.34 * air * m.walk - (m.striking ? 0.34 * air : 0))
-    qr.setFromAxisAngle(up, m.yaw).multiply(ql)
-    place(
-      rig.count,
-      enemy.x,
-      Math.max(0, enemy.z) + (air ? Math.sin(m.clock * 2.6) * 0.08 * air : 0),
-      enemy.y,
-      qr,
-      m.size,
+    const air = clamp(enemy.z / 0.7, 0, 1) * (flies ? 1 : 0)
+    // Anything else that leaves the ground goes over on its back, turning about its own middle.
+    const roll = m.tumble > 0.01 ? m.tumble * (0.75 + 0.5 * fract(m.seed * 3)) : 0
+    const away = Math.atan2(m.shoveZ, -m.shoveX || 1e-4)
+    ql.setFromAxisAngle(
+      roll ? va.set(Math.sin(away), 0, Math.cos(away)) : va.set(0, 0, 1),
+      roll || -0.34 * air * m.walk - (m.striking ? 0.34 * air : 0),
     )
+    qr.setFromAxisAngle(up, m.yaw)
+    qr.multiply(ql)
+    let x = enemy.x,
+      y = Math.max(0, enemy.z) + (air ? Math.sin(m.clock * 2.6) * 0.08 * air : 0),
+      z = enemy.y
+    if (roll) {
+      const middle = m.size * 0.5
+      va.set(0, middle, 0).applyQuaternion(qr)
+      x -= va.x
+      y += middle - va.y - middle * 0.24 * m.tumble
+      z -= va.z
+    }
+    place(rig.count, x, Math.max(0, y), z, qr, m.size)
+  }
+
+  /** Lift the face to the hero. Captured walkers look at their feet, and from above that hides who they are. */
+  private behold(pose: Pose, m: Mover, enemy: Enemy) {
+    const { q } = pose
+    const o = 20
+    const rise = Math.asin(clamp(2 * (q[o] * q[o + 1] + q[o + 2] * q[o + 3]), -1, 1))
+    const distance = Math.hypot(enemy.x - this.heroX, enemy.y - this.heroZ)
+    const wish = clamp(Math.atan2(1.5 - m.size * 0.9 - enemy.z, Math.max(1.4, distance)), -0.3, 0.3) + 0.1
+    const busy = Math.min(1, m.strikeWeight * 0.45 + (m.hitAt < m.hitLength ? m.hitWeight * 0.8 : 0) + m.tumble)
+    const lift = clamp(wish - rise, -0.5, 1.1) * 0.85 * (1 - busy) * (1 - m.crawl * 0.4)
+    swing(pose, 4, 5, 0, 0, 1, lift * 0.55)
+    swing(pose, 5, 5, 0, 0, 1, lift * 0.45)
+  }
+
+  /** Bend a pose to the forces on it: buckling knees, a shove, a flight through the air. */
+  private give(pose: Pose, m: Mover) {
+    if (Math.abs(m.sag) > 0.004) {
+      const bend = m.sag * 1.1
+      swing(pose, 16, 19, 0, 0, 1, bend)
+      swing(pose, 17, 19, 0, 0, 1, -bend * 2)
+      swing(pose, 18, 19, 0, 0, 1, bend)
+      swing(pose, 20, 23, 0, 0, 1, bend * 0.8)
+      swing(pose, 21, 23, 0, 0, 1, -bend * 1.7)
+      swing(pose, 22, 23, 0, 0, 1, bend * 0.9)
+      swing(pose, 1, 15, 0, 0, 1, -bend * 0.55)
+    }
+    const shove = Math.abs(m.shoveX) + Math.abs(m.shoveZ)
+    if (shove > 0.02) {
+      const { shoveX: x, shoveZ: z } = m
+      // The hips are driven first. The trunk folds over them, the arms and the head arrive last.
+      swing(pose, 1, 15, 0, 0, 1, x * 0.42)
+      swing(pose, 1, 15, 1, 0, 0, -z * 0.3)
+      swing(pose, 4, 5, 0, 0, 1, x * 0.34)
+      swing(pose, 7, 10, 0, 0, 1, -x * 0.75)
+      swing(pose, 12, 15, 0, 0, 1, -x * 0.75)
+      swing(pose, 7, 10, 1, 0, 0, 0.3 * shove)
+      swing(pose, 12, 15, 1, 0, 0, -0.3 * shove)
+      swing(pose, 16, 19, 0, 0, 1, -x * 0.3)
+      swing(pose, 21, 23, 0, 0, 1, -Math.abs(x) * 0.35)
+    }
+    if (m.tumble > 0.02) {
+      // Limbs flail around a curled back.
+      const t = m.clock * 13 + m.seed
+      const w = m.tumble
+      swing(pose, 7, 10, 0, 0, 1, (0.9 + Math.sin(t) * 0.6) * w)
+      swing(pose, 12, 15, 0, 0, 1, (0.8 + Math.sin(t * 0.9 + 2) * 0.6) * w)
+      swing(pose, 7, 10, 1, 0, 0, 0.5 * w)
+      swing(pose, 12, 15, 1, 0, 0, -0.5 * w)
+      swing(pose, 16, 19, 0, 0, 1, (0.5 + Math.sin(t * 0.8 + 1) * 0.5) * w)
+      swing(pose, 20, 23, 0, 0, 1, (0.4 + Math.sin(t * 0.85 + 3.4) * 0.5) * w)
+      swing(pose, 17, 19, 0, 0, 1, -0.7 * w)
+      swing(pose, 21, 23, 0, 0, 1, -0.6 * w)
+      swing(pose, 4, 5, 0, 0, 1, 0.3 * w)
+    }
+  }
+
+  /** Put the body behind a swing: the shoulder draws back, then the hips step in and the trunk follows through. */
+  private drive(pose: Pose, m: Mover, weight: number, share: number) {
+    const { contact } = this.library!.clips[m.strikeClip]
+    const wound = smoothstep(m.strikeAt, 0, contact * 0.62) * (1 - smoothstep(m.strikeAt, contact * 0.72, contact))
+    const thrown =
+      smoothstep(m.strikeAt, contact * 0.74, contact + 0.05) *
+      (1 - smoothstep(m.strikeAt, contact + 0.18, contact + 0.62))
+    const w = weight * share
+    const hand = m.strikeMirror ? -1 : 1
+    swing(pose, 1, 15, 0, 1, 0, (0.55 * thrown - 0.42 * wound) * w * hand)
+    swing(pose, 1, 15, 0, 0, 1, (0.14 * wound - 0.3 * thrown) * w)
+    swing(pose, 4, 5, 0, 1, 0, (0.36 * wound - 0.42 * thrown) * w * hand)
+    // The weapon hand passes through the target instead of stopping at it.
+    const arm = m.strikeMirror ? 7 : 12
+    if (m.strikeClip === 'cut') swing(pose, arm, arm + 3, 0, 0, 1, (0.2 * wound - 0.75 * thrown) * w)
+    // One foot goes forward with the blow.
+    const thigh = m.strikeMirror ? 20 : 16
+    swing(pose, thigh, thigh + 3, 0, 0, 1, 0.42 * thrown * w)
+    swing(pose, thigh + 1, thigh + 3, 0, 0, 1, -0.3 * thrown * w)
+    swing(pose, thigh + 2, thigh + 3, 0, 0, 1, -0.12 * thrown * w)
+    pose.x += (0.13 * thrown - 0.03 * wound) * w
   }
 
   /** Both arms rise slowly, then snap towards the target. */
@@ -939,9 +1314,11 @@ export class Creatures {
       throwing = smoothstep(m.strikeAt, contact * 0.8, contact)
     const settle = 1 - smoothstep(m.strikeAt, contact + 0.15, contact + 0.6)
     const raise = (0.9 * rise + 0.75 * throwing) * settle
+    // One with a staff lifts the staff; its other hand only helps.
+    const off = SPECIES[m.breed!].armed ? 0.45 : 1
     swing(pose, 7, 10, 1, 0, 0, 0.42 * rise * settle * (1 - throwing * 0.7))
     swing(pose, 12, 15, 1, 0, 0, -0.42 * rise * settle * (1 - throwing * 0.7))
-    swing(pose, 7, 10, 0, 0, 1, raise)
+    swing(pose, 7, 10, 0, 0, 1, raise * off)
     swing(pose, 12, 15, 0, 0, 1, raise)
     swing(pose, 1, 15, 0, 0, 1, (0.16 * rise - 0.34 * throwing) * settle)
     swing(pose, 4, 5, 0, 0, 1, (0.2 * rise - 0.1 * throwing) * settle)
@@ -1015,12 +1392,16 @@ export class Creatures {
     m.spring[5] -= along * force * snap
     m.spring[7] += across * force * snap
     m.spring[9] += across * force * 4
+    // Knees give under a heavy blow, and most of all under one to the legs.
+    if (force > 0.55 || event.zone === 'leg') m.sink += force * (event.zone === 'leg' ? 7 : 3.6)
     this.splash(rig, at, m, event, force)
     return true
   }
 
   private force(event: CombatEvent) {
-    if (event.powerId) return event.powerId === 'quake' ? 1.15 : 0.8
+    if (event.powerId)
+      return event.powerId === 'quake' ? 1.15 : event.powerId === 'ravens' || event.powerId === 'totem' ? 0.4 : 0.8
+    if (event.source === 'pool') return 0.12
     switch (event.weapon) {
       case 'harpoon':
         return 1.05
@@ -1040,7 +1421,14 @@ export class Creatures {
       case 'machineGun':
         return 0.42
       case 'smg':
+      case 'nailer':
         return 0.26
+      case 'flame':
+        return 0.16
+      case 'mortar':
+        return 0.95
+      case 'censer':
+        return 1.1
       default:
         return 0.46
     }
@@ -1056,13 +1444,13 @@ export class Creatures {
     out[o + 3] =
       w === 'katana' && !event.powerId
         ? -(0.07 + 0.03 * fract(at * 0.37))
-        : w === 'shotgun' || w === 'rocket' || event.powerId
+        : w === 'shotgun' || w === 'rocket' || w === 'mortar' || w === 'censer' || event.powerId
           ? 0.044
           : w === 'rifle' || w === 'prism'
             ? 0.03
             : w === 'harpoon'
               ? 0.038
-              : w === 'smg' || w === 'viper' || w === 'shard'
+              : w === 'smg' || w === 'viper' || w === 'shard' || w === 'nailer'
                 ? 0.017
                 : 0.023
   }
@@ -1170,7 +1558,7 @@ export class Creatures {
     part.released = part.sliced = part.burst = part.landed = false
     part.dragX = part.dragZ = NaN
     part.streaks = 0
-    part.thudded = 0
+    part.thudded = part.waded = part.limp = 0
     part.dirty = true
     return part
   }
@@ -1202,13 +1590,14 @@ export class Creatures {
 
   /** Begin a death. Returns false when this creature has no body here. */
   fell(event: CombatEvent, distance: number) {
-    const breed = event.breed
+    const breed = this.bodyIn(event)
     const rig = breed && this.rigs.get(breed)
-    if (!rig || !this.library) return false
+    if (!breed || !rig || !this.library) return false
     const id = (event.targetId ?? 0) % BODIES
     const m = this.movers[id]
     if (m.generation !== event.targetGeneration || m.breed !== breed) {
       m.reset({ id, generation: event.targetGeneration ?? 0, x: event.x, y: event.y } as Enemy, breed)
+      m.breed = breed
       m.yaw = Math.atan2(-event.dx, -event.dy) - Math.PI / 2
     }
     const at = this.locate(rig, event, m.yaw, m.size, m.clock)
@@ -1216,7 +1605,8 @@ export class Creatures {
     this.compose(m, rig, {
       x: m.x,
       y: m.y,
-      z: Math.max(0, event.z - rig.species.height * 0.5 - 0.3) * (rig.species.kind === 'wing' ? 1 : 0),
+      // A body shot out of the air falls from where it was.
+      z: rig.species.kind === 'wing' ? Math.max(0, event.z - rig.species.height * 0.5 - 0.3) : m.height,
     } as Enemy)
     const seed = Math.floor(m.seed * 1e5) + event.targetGeneration! * 31
     const plan = planDemise(event, rig.species, seed, distance)
@@ -1275,9 +1665,60 @@ export class Creatures {
     return true
   }
 
+  /** A blast throws what is already lying there. */
+  blast(x: number, z: number, radius: number, power: number) {
+    const reach = radius * 1.25
+    for (const part of this.parts) {
+      if (!part.active || part.age < 0.12 || part.dissolve > 0.4) continue
+      const { ragdoll } = part
+      const node = ragdoll.has(0) ? 0 : ragdoll.has(1) ? 1 : -1
+      const at = node < 0 ? this.anyNode(ragdoll) : node
+      const dx = ragdoll.p[at * 3] - x,
+        dz = ragdoll.p[at * 3 + 2] - z
+      const d = Math.hypot(dx, dz)
+      if (d > reach) continue
+      const push = (power * (1 - (d / reach) * 0.7)) / Math.max(0.7, part.rig.species.bulk * (part.size / 1.9))
+      const l = Math.max(0.2, d)
+      ragdoll.pushAll((dx / l) * push * 0.75, push * 0.8, (dz / l) * push * 0.75)
+      this.twirl(part, push * 0.7)
+      part.dirty = true
+    }
+  }
+  /** Boots move what they walk into: light things roll away, a troll barely stirs. */
+  private wade(dt: number) {
+    const vx = (this.heroX - this.wadeX) / dt,
+      vz = (this.heroZ - this.wadeZ) / dt
+    this.wadeX = this.heroX
+    this.wadeZ = this.heroZ
+    const speed = Math.hypot(vx, vz)
+    if (speed < 1.2 || speed > 30) return
+    for (const part of this.parts) {
+      if (!part.active || !part.landed || part.age < part.waded) continue
+      const { p } = part.ragdoll
+      for (let n = 0; n < 18; n += 2) {
+        if (!part.ragdoll.has(n)) continue
+        const dx = p[n * 3] - this.heroX,
+          dz = p[n * 3 + 2] - this.heroZ
+        if (dx * dx + dz * dz > 0.16 || dx * vx + dz * vz < 0) continue
+        const give = Math.min(1, 1.4 / (part.size * part.rig.species.bulk)) * (part.plan ? 0.4 : 0.75)
+        part.ragdoll.push(n, vx * give, 0.7 * give, vz * give, 0.4)
+        part.waded = part.age + 0.16
+        part.dirty = true
+        break
+      }
+    }
+  }
+  private wadeX = 0
+  private wadeZ = 0
+  private anyNode(ragdoll: Ragdoll) {
+    for (let n = 0; n < 18; n++) if (ragdoll.has(n)) return n
+    return 0
+  }
+
   /** Advance bodies and write every row. */
   finish(dt: number) {
     const step = Math.min(dt, 0.05)
+    if (step > 0) this.wade(step)
     for (const part of this.parts) {
       if (!part.active) continue
       if (step > 0) this.decay(part, step)
@@ -1359,6 +1800,16 @@ export class Creatures {
       if (plan.brittle && !part.burst && ragdoll.landed)
         this.crack(part, plan.frost ? 1 : 0.45 + 0.5 * fract(part.seed * 5), plan)
     } else if (ragdoll.step(dt)) part.dirty = true
+
+    if (
+      (rig.armed || (rig.tail > 0 && !rig.cloth)) &&
+      part.limp < 1 &&
+      part.frostTo < 0.5 &&
+      (part.released || !plan)
+    ) {
+      part.limp = Math.min(1, part.limp + dt * 2.6)
+      part.dirty = true
+    }
 
     if (ragdoll.landed && !part.landed) {
       part.landed = true
@@ -1463,6 +1914,93 @@ export class Creatures {
     // Tumble rolls over the line of the shot; spin turns about the vertical.
     if (plan.spin || plan.tumble)
       ragdoll.twist(back[0], back[1] + 0.1, back[2], part.dz * plan.tumble, plan.spin, -part.dx * plan.tumble)
+  }
+
+  /** Let go of a weapon's weight: it sinks until its far end rests on the ground. */
+  private lower(part: Part, side: number, weight: number) {
+    const { rig, ragdoll } = part
+    const { turns, points } = ragdoll
+    const { rest } = rig.skeleton
+    const tip = rig.tips[side],
+      hand = side ? 14 : 9
+    const length = tip.length() * part.size
+    if (length < 0.01) return
+    const c = hand * 3
+    qa.fromArray(turns, hand * 4)
+    va.copy(tip).normalize().applyQuaternion(qa)
+    const dy = clamp((0.03 * part.size - points[c + 1]) / length, -0.95, 0.5)
+    const flat = Math.hypot(va.x, va.z)
+    if (flat < 0.12) va.set(va.x + part.dz * 0.3 + 0.05, va.y, va.z - part.dx * 0.3)
+    const level = Math.sqrt(1 - dy * dy) / Math.max(0.05, Math.hypot(va.x, va.z))
+    vb.set(va.x * level, dy, va.z * level)
+    qb.setFromUnitVectors(va.normalize(), vb.normalize())
+    ql.identity().slerp(qb, weight)
+    for (let j = hand; j <= hand + 1; j++) {
+      qb.fromArray(turns, j * 4)
+      qb.premultiply(ql)
+        .normalize()
+        .toArray(turns, j * 4)
+    }
+    va.set(rest[c + 3] - rest[c], rest[c + 4] - rest[c + 1], rest[c + 5] - rest[c + 2])
+      .multiplyScalar(part.size)
+      .applyQuaternion(qb.fromArray(turns, hand * 4))
+    points[c + 3] = points[c] + va.x
+    points[c + 4] = points[c + 1] + va.y
+    points[c + 5] = points[c + 2] + va.z
+  }
+
+  /** A tail has no particles of its own: lay each length of it down on the ground, from the root outwards. */
+  private droop(part: Part) {
+    const { rig, ragdoll } = part
+    const { turns, points } = ragdoll
+    const { rest, parent } = rig.skeleton
+    const weight = part.limp * part.limp * (3 - 2 * part.limp)
+    if (rig.armed) {
+      this.lower(part, 0, weight)
+      this.lower(part, 1, weight)
+    }
+    if (rig.tail <= 0 || rig.cloth) return
+    for (let j = rig.tail; j < rig.count; j++) {
+      const c = j * 3,
+        h = parent[j]
+      const last = j + 1 >= rig.count
+      const a = last ? j - 1 : j
+      va.set(
+        rest[(a + 1) * 3] - rest[a * 3],
+        rest[(a + 1) * 3 + 1] - rest[a * 3 + 1],
+        rest[(a + 1) * 3 + 2] - rest[a * 3 + 2],
+      )
+      const length = va.length() * part.size
+      if (length < 1e-4) continue
+      if (j > rig.tail) {
+        // Hang on to the end of the length before it, which has just been moved.
+        vb.set(rest[c] - rest[h * 3], rest[c + 1] - rest[h * 3 + 1], rest[c + 2] - rest[h * 3 + 2])
+          .multiplyScalar(part.size)
+          .applyQuaternion(qa.fromArray(turns, h * 4))
+        for (let n = 0; n < 4; n++) turns[j * 4 + n] = turns[h * 4 + n]
+        points[c] = points[h * 3] + vb.x
+        points[c + 1] = points[h * 3 + 1] + vb.y
+        points[c + 2] = points[h * 3 + 2] + vb.z
+      }
+      qa.fromArray(turns, j * 4)
+      va.normalize().applyQuaternion(qa)
+      const dy = clamp((0.035 * part.size - points[c + 1]) / length, -0.92, 0.4)
+      let flat = Math.hypot(va.x, va.z)
+      if (flat < 0.12) {
+        // Straight up or down gives no way to fall: take the way the body went.
+        va.x += part.dx * 0.3 + 0.05
+        va.z += part.dz * 0.3
+        flat = Math.hypot(va.x, va.z)
+      }
+      const level = Math.sqrt(1 - dy * dy) / Math.max(0.05, flat)
+      vb.set(va.x * level, dy, va.z * level)
+      qb.setFromUnitVectors(va.normalize(), vb.normalize())
+      ql.identity()
+        .slerp(qb, weight)
+        .multiply(qa)
+        .normalize()
+        .toArray(turns, j * 4)
+    }
   }
 
   /** Pull every particle towards the middle, for a collapsing rift. */
@@ -1900,6 +2438,7 @@ export class Creatures {
     const base = this.claim(texels)
     if (base < 0) return
     if (part.dirty) {
+      if (part.limp > 0) this.droop(part)
       joints(rig, ragdoll.turns, ragdoll.points, part.size, row, part.squash)
       part.dirty = false
     }

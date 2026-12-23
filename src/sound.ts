@@ -1,9 +1,47 @@
+import { isGood, type Good } from './goods.ts'
+import type { FeatId } from './feats.ts'
 import type { Cue } from './rewards.ts'
 import type { CombatEvent } from './combat'
 import { AudioAssets, type Bus } from './audioAssets.ts'
 import { voiceAsset, type Speaker } from './voiceLines.ts'
 import { bakeCry, CRIES, cryFor, CRY_LEVEL, type Cry } from './voices.ts'
 import { SPECIES, type Breed } from './bestiary.ts'
+
+/** Every great power has its own key, so the ear knows it before the eye. */
+const FEAT_ROOT: Record<FeatId, number> = {
+  arrowfall: 220,
+  judgement: 174.6,
+  bloodmoon: 110,
+  standingstones: 98,
+  longnight: 293.7,
+  fallingsky: 146.8,
+  choir: 164.8,
+  firewheel: 146.8,
+  flood: 130.8,
+  vaultbreak: 185,
+  whitewall: 261.6,
+  stoppedclock: 246.9,
+  foxfire: 196,
+  cloudburst: 233.1,
+  howl: 103.8,
+  unkindness: 138.6,
+  deepwater: 123.5,
+}
+const FEAT_CHORD: Partial<Record<FeatId, readonly number[]>> = {
+  bloodmoon: [0, 3, 6, 12],
+  choir: [0, 3, 7, 10, 14],
+  whitewall: [0, 4, 7, 12],
+  arrowfall: [0, 5, 7, 12],
+  longnight: [0, 2, 7, 14],
+}
+const GOOD_NOTES: Record<Good, [number, number, number, OscillatorType]> = {
+  wood: [240, 168, 0.07, 'triangle'],
+  stone: [520, 380, 0.05, 'triangle'],
+  ore: [980, 940, 0.12, 'triangle'],
+  scrap: [1320, 1180, 0.08, 'triangle'],
+  essence: [880, 1320, 0.2, 'sine'],
+  goldOre: [1568, 2093, 0.34, 'sine'],
+}
 
 export class GameSound {
   private soundEnabled = true
@@ -73,24 +111,26 @@ export class GameSound {
   }
 
   /** A creature's own voice, baked the first time it is needed. At most five sound at once. */
-  private cry(breed: Breed, cry: Cry, pan = 0) {
+  private cry(breed: Breed, cry: Cry, pan = 0, common = false) {
     const { context, output } = this
     if (!context || !output) return
     const [volume, rest] = CRY_LEVEL[cry]
     const id = 'cry-' + breed + cry
     const now = context.currentTime
-    if (now - (this.last.get(id) ?? -99) < rest || this.throats >= (cry === 'arrive' ? 7 : 5)) return
+    // Foot soldiers fall by the dozen: one voice at a time is enough, and never over a creature's.
+    if (now - (this.last.get(id) ?? -99) < rest * (common ? 2.5 : 1)) return
+    if (this.throats >= (common ? 2 : cry === 'arrive' ? 7 : 5)) return
     this.last.set(id, now)
     const buffer = this.throat(context, breed, cry, Math.random() < 0.5 ? 0 : 1)
     // The first call of a species bakes the rest of its voice between frames, before the fight needs it.
-    if (cry === 'arrive')
+    if (cry === 'arrive' && !common)
       CRIES.forEach((other, i) => setTimeout(() => this.throat(context, breed, other, i % 2), 120 + i * 90))
     const source = context.createBufferSource()
     const level = context.createGain()
     const side = context.createStereoPanner()
     source.buffer = buffer
     source.playbackRate.value = 0.93 + Math.random() * 0.14
-    level.gain.value = volume * (0.88 + Math.random() * 0.2)
+    level.gain.value = volume * (common ? 0.55 : 1) * (0.88 + Math.random() * 0.2)
     side.pan.value = Math.max(-0.7, Math.min(0.7, pan))
     source.connect(level).connect(side).connect(output)
     this.throats++
@@ -115,6 +155,13 @@ export class GameSound {
   private sample(key: string, event: CombatEvent) {
     const assets = this.assets
     if (!assets) return false
+    const lent = event.type === 'attack' ? LENT[event.weapon] : undefined
+    if (lent)
+      return assets.effect(this.take(key), lent.level, lent.gap, true, {
+        group: event.weapon,
+        voices: lent.voices,
+        rate: lent.rate * (0.95 + Math.random() * 0.1),
+      })
     const gun = event.type === 'attack' ? FIREARMS[event.weapon] : undefined
     const level = MIX[key] ?? (['warning', 'charge', 'parry', 'timebreak'].includes(key) ? 0.66 : 0.49)
     const played = assets.effect(this.take(key), level, gun ? 0.03 : 0.065, true, {
@@ -182,6 +229,27 @@ export class GameSound {
   play(events: readonly CombatEvent[]): void {
     if (!this.enabled || !this.context || !this.output || this.context.state !== 'running') return
     for (const event of events) {
+      if (event.type === 'feat') {
+        this.feat(event.feat!, event.z)
+        continue
+      }
+      if (event.type === 'spirit') {
+        if (event.power) this.tone('wisp', 1180, 420, 0.22, 0.05, 'sine')
+        else this.noise('ghost-arrow', 3400, 0.07, 0.12)
+        continue
+      }
+      if (event.type === 'garb') {
+        this.garb(event)
+        continue
+      }
+      if (event.type === 'pet') {
+        this.companion(event)
+        continue
+      }
+      if (event.bug && event.type !== 'hit') {
+        this.fly(event)
+        continue
+      }
       if (event.message === 'Shrike' && event.type === 'warning') {
         this.tone('shrike', 610, 1250, 0.27, 0.13, 'sine')
         this.tone('shrike-echo', 970, 1600, 0.23, 0.08, 'sine', 0.32)
@@ -193,7 +261,7 @@ export class GameSound {
         continue
       }
       const cry = cryFor(event)
-      if (cry) this.cry(event.breed!, cry, event.dx * -0.4)
+      if (cry) this.cry((event.breed ?? event.guise)!, cry, event.dx * -0.4, !event.breed)
       if (event.message === 'Skinwalker') this.assets?.effect('skinwalker_shriek_01', 0.5)
       if (event.message === 'Claw' || event.message === 'Rake') this.assets?.effect('skinwalker_claw_01', 0.6)
       if (event.hunter && event.type === 'kill') this.assets?.effect('skinwalker_death_01', 0.56)
@@ -220,6 +288,11 @@ export class GameSound {
       if (event.type === 'pickup' && (event.message === 'coupling' || event.message === 'find')) {
         this.tone('find-a', 784, 790, 0.16, 0.12, 'triangle')
         this.tone('find-b', 1174, 1180, 0.3, 0.1, 'sine', 0.07)
+      }
+      if (event.type === 'pickup' && event.message && isGood(event.message)) {
+        // A knock of wood, a clack of stone, a ring of metal, a breath of essence.
+        const [low, high, long, shape] = GOOD_NOTES[event.message]
+        this.tone('good', low, high, long, 0.1, shape)
       }
       if (event.type === 'rune') {
         this.rune(event.dx, event.power)
@@ -250,6 +323,7 @@ export class GameSound {
       } else if (event.primed && event.type === 'attack') {
         this.tone('charged-round', 154, 38, 0.15, 0.33, 'sine')
       }
+      if (this.shelf(event)) continue
       const sample = combatSound(event)
       if (sample && this.sample(sample, event)) continue
       switch (event.type) {
@@ -321,6 +395,9 @@ export class GameSound {
           this.tone('alarm', 243, 201, 0.24, 0.17, 'triangle')
           this.tone('alarm-echo', 330, 287, 0.21, 0.17, 'triangle', 0.27)
           break
+        case 'host':
+          this.hosted(event.source, event.power)
+          break
         case 'rupture':
         case 'surge':
           this.noise('wave', 410, 0.57, 0.72)
@@ -336,11 +413,11 @@ export class GameSound {
           this.tone('hit-tone', event.element === 'electric' ? 710 : 107, 48, 0.075, 0.23, 'triangle')
           break
         case 'loaded': {
-          const energy = ['sun', 'storm', 'prism', 'frost'].includes(event.weapon)
+          const energy = ['sun', 'storm', 'prism', 'frost', 'lantern'].includes(event.weapon)
           if (energy) {
             this.tone('resonator', 460, 1620, 0.18, 0.12, 'sine')
           } else {
-            const heavy = ['rocket', 'shotgun', 'machineGun'].includes(event.weapon)
+            const heavy = ['rocket', 'shotgun', 'machineGun', 'mortar', 'censer'].includes(event.weapon)
             this.noise('latch', heavy ? 1420 : 3560, 0.067, 0.27)
             this.tone('seat', heavy ? 284 : 612, heavy ? 75 : 173, 0.063, 0.19, 'triangle', 0.027)
           }
@@ -397,11 +474,166 @@ export class GameSound {
           this.tone('dash', 135, 410, 0.12, 0.12, 'sine')
           break
         case 'objective':
+          if (event.source === 'chest') {
+            // It falls for four tenths of a second and lands with its whole weight.
+            this.tone('chest-fall', 620, 180, 0.4, 0.07, 'sine')
+            this.tone('chest-land', 96, 40, 0.36, 0.44, 'triangle', 0.42)
+            this.tone('chest-ring', 392 * 2 ** (event.power / 6), 392 * 2 ** (event.power / 6), 0.8, 0.07, 'sine', 0.5)
+            break
+          }
+          if (event.source === 'trial-lost') {
+            this.tone('trial-lost', 262, 98, 0.7, 0.2, 'triangle')
+            break
+          }
+          if (event.source === 'trial' || event.source === 'trial-won') {
+            const notes = event.source === 'trial' ? [0, 7, 12] : [0, 4, 7, 12, 16]
+            for (const [i, n] of notes.entries()) {
+              const f = 196 * 2 ** (n / 12)
+              this.tone('trial-' + i, f, f, 0.8, 0.13, 'triangle', i * 0.09)
+            }
+            break
+          }
+          this.tone('signal', 355, 715, 0.55, 0.19, 'sine')
+          break
         case 'checkpoint':
           this.tone('signal', 355, 715, 0.55, 0.19, 'sine')
           break
       }
     }
+  }
+
+  /** The powers of the buried clothes. */
+  private garb(event: CombatEvent) {
+    if (event.source === 'horn') {
+      // A hunting horn: the fifth, then the octave above, with breath in it.
+      for (const [i, f] of [146.8, 220, 293.7].entries()) {
+        this.tone('horn-' + i, f * 0.985, f, 0.9 - i * 0.14, 0.17 - i * 0.03, 'sawtooth', i * 0.17)
+        this.tone('horn-body-' + i, f * 0.5, f * 0.5, 0.9 - i * 0.14, 0.14, 'triangle', i * 0.17)
+      }
+      this.noise('horn-breath', 900, 0.5, 0.1)
+    } else if (event.source === 'refusal') {
+      this.tone('refusal-low', 62, 31, 1.3, 0.5, 'sine')
+      for (const [i, f] of [392, 587, 784, 1175].entries()) this.tone('refusal-' + i, f, f, 1.2, 0.09, 'triangle', 0.06 + i * 0.05)
+      this.noise('refusal-ice', 5200, 0.6, 0.26)
+    } else {
+      this.noise('husk-crackle', 3400, 0.16, 0.16)
+      this.tone('husk-puff', 190, 74, 0.16, 0.13, 'triangle')
+    }
+  }
+  /** The bench: a hammer on the piece, and a chord when it becomes something more. */
+  strike(how: 'raised' | 'ascended' | 'melded') {
+    this.noise('bench-hit', 2600, 0.06, 0.3)
+    this.tone('bench-iron', 1480, 1210, 0.22, 0.12, 'triangle')
+    this.tone('bench-body', 210, 92, 0.12, 0.26, 'sine')
+    if (how === 'raised') this.tone('bench-up', 740, 988, 0.24, 0.08, 'triangle', 0.09)
+    else for (const [i, f] of [392, 494, 587, 784].entries()) this.tone('bench-chord-' + i, f, f, 0.7, 0.1, 'triangle', 0.08 + i * 0.07)
+  }
+  /** Your companion. Short and light, since it is heard every other second. */
+  private companion(event: CombatEvent) {
+    switch (event.source) {
+      case 'leap':
+        this.noise('pet-leap', 1300, 0.12, 0.1)
+        if (event.element === 'fire') this.tone('pet-growl', 118, 74, 0.18, 0.12, 'sawtooth')
+        else this.tone('pet-yip', 720, 1180, 0.09, 0.05, 'triangle')
+        return
+      case 'bite':
+        this.noise('pet-bite', 1900, 0.07, 0.2)
+        this.tone('pet-jaw', 210, 72, 0.09, 0.18, 'triangle')
+        return
+      case 'arc':
+        this.noise('pet-arc', 6200, 0.1, 0.15)
+        this.tone('pet-arc-tone', 1960, 520, 0.11, 0.05, 'sawtooth')
+        return
+      case 'breath':
+        this.noise('pet-breath', 2700, 0.52, 0.2)
+        this.tone('pet-breath-low', 164, 82, 0.46, 0.1, 'triangle')
+        return
+      case 'stoop':
+        // Two hoarse caws and the wind of the dive.
+        for (let i = 0; i < 2; i++) this.tone('pet-caw-' + i, 560 - i * 50, 370, 0.12, 0.06, 'sawtooth', i * 0.13)
+        this.noise('pet-dive', 900, 0.24, 0.16)
+        return
+      case 'guard':
+        this.tone('pet-guard', 392, 784, 0.34, 0.13, 'triangle')
+        this.tone('pet-guard-high', 1174, 1568, 0.5, 0.06, 'sine', 0.06)
+    }
+  }
+
+  /** The flies: a call before the sweep, spit, slime, jaws, and a shell that breaks. */
+  private fly(event: CombatEvent) {
+    if (event.type === 'kill') {
+      const big = event.bug === 'spitter'
+      this.noise('fly-burst', big ? 700 : 1500, big ? 0.26 : 0.13, big ? 0.46 : 0.26)
+      this.tone('fly-crack', big ? 300 : 620, big ? 52 : 130, big ? 0.2 : 0.09, big ? 0.32 : 0.16, 'triangle')
+      return
+    }
+    switch (event.source) {
+      case 'sweep':
+        // A dry chirr that climbs, twice.
+        for (let i = 0; i < 2; i++) {
+          this.tone('sweep-call-' + i, 196, 392, 0.42, 0.13, 'sawtooth', i * 0.4)
+          this.tone('sweep-edge-' + i, 207, 415, 0.42, 0.1, 'sawtooth', i * 0.4)
+        }
+        this.tone('alarm', 243, 201, 0.24, 0.17, 'triangle')
+        return
+      case 'broken':
+        ;[523, 659, 784, 1046].forEach((n, i) => this.tone('broken-' + i, n, n, 0.42, 0.1, 'triangle', i * 0.07))
+        return
+      case 'spit':
+        this.noise('hawk', 520, 0.2, 0.36)
+        this.tone('hawk-low', 260, 90, 0.18, 0.2, 'sawtooth')
+        return
+      case 'splat':
+        this.noise('slime', 430, 0.3, 0.46)
+        this.tone('slime-low', 150, 46, 0.22, 0.28, 'sine')
+        this.tone('slime-bubble', 210, 420, 0.13, 0.08, 'sine', 0.16)
+        return
+      case 'snap':
+        this.noise('jaws', 2300, 0.07, 0.34)
+        this.tone('jaws-low', 210, 90, 0.08, 0.24, 'triangle')
+    }
+  }
+
+  private drone?: { source: AudioBufferSourceNode; level: GainNode; side: StereoPannerNode; loud: number }
+  /** The beat of all their wings, as one loop. It is made at the first sweep and rests between them. */
+  hum(amount: number, pan: number) {
+    const { context, output } = this
+    if (!context || !output) return
+    const loud = this.enabled && context.state === 'running' ? Math.min(0.2, amount * 0.3) : 0
+    if (!this.drone) {
+      if (!loud) return
+      const rate = context.sampleRate
+      const buffer = context.createBuffer(1, rate, rate)
+      const data = buffer.getChannelData(0)
+      // Whole numbers of beats in one second, so that the loop has no seam.
+      const wings = [118, 131, 139, 152, 171, 183, 204]
+      let low = 0
+      for (let i = 0; i < data.length; i++) {
+        const t = i / rate
+        let v = 0
+        for (let k = 0; k < wings.length; k++) {
+          const p = (t * wings[k]! + k * 0.37) % 1
+          v += (p < 0.34 ? 1 - p / 0.17 : -0.4) * (0.7 + 0.3 * Math.sin(2 * Math.PI * (2 + k) * t))
+        }
+        low += (v - low) * 0.22
+        data[i] = low * 0.2
+      }
+      const source = context.createBufferSource()
+      source.buffer = buffer
+      source.loop = true
+      const level = context.createGain()
+      level.gain.value = 0
+      const side = context.createStereoPanner()
+      source.connect(level).connect(side).connect(output)
+      source.start()
+      this.drone = { source, level, side, loud: 0 }
+    }
+    const { drone } = this
+    if (Math.abs(drone.loud - loud) < 0.004 && (loud || !drone.loud)) return
+    drone.loud = loud
+    drone.level.gain.setTargetAtTime(loud, context.currentTime, 0.07)
+    drone.source.playbackRate.setTargetAtTime(0.92 + loud * 0.9, context.currentTime, 0.1)
+    drone.side.pan.setTargetAtTime(Math.max(-0.7, Math.min(0.7, pan)), context.currentTime, 0.1)
   }
 
   step(surface: import('./terrain.ts').Surface, side: number) {
@@ -533,6 +765,141 @@ export class GameSound {
     }
   }
 
+  /** The wheels of a hand of cards: a click for every picture that passes, and a stop that rings like its grade. */
+  reel(kind: 'tick' | 'stop', grade: number) {
+    if (kind === 'tick') return this.rewardCue('tick')
+    this.rewardCue('slam')
+    this.rune(grade, 6)
+  }
+
+  /** The Reliquary, and everything precious that arrives: lever, wheels, a held breath, light and weight. */
+  machine(what: import('./slotView.ts').SlotCue, grade: number) {
+    if (!this.enabled || this.context?.state !== 'running') return
+    switch (what) {
+      case 'tick':
+        return this.rewardCue('tick')
+      case 'stop':
+        this.noise('wheel-stop', 420, 0.09, 0.3)
+        this.tone('wheel-thud', 118, 62, 0.16, 0.3, 'triangle')
+        return this.assets?.effect('node', 0.3, 0.12)
+      case 'lever':
+        this.noise('lever', 1500, 0.07, 0.2)
+        this.tone('lever-spring', 330, 92, 0.24, 0.16, 'triangle')
+        return this.noise('lever-ratchet', 3200, 0.16, 0.12)
+      case 'tense':
+        // Three heartbeats and a line that climbs under them.
+        for (const [i, at] of [0, 0.62, 1.24].entries())
+          this.tone('tense-' + i, 66, 48, 0.26, 0.34 + i * 0.05, 'sine', at)
+        return this.tone('tense-line', 196, 392, 1.7, 0.035, 'sine')
+      case 'rise':
+        this.noise('ascent-air', 900, 0.5, 0.16)
+        return this.tone('ascent-rise', 146.8, 293.7 * (1 + grade * 0.1), 0.85, 0.09, 'sine')
+      case 'grade':
+        return this.tone('ascent-grade', 220 * 2 ** (grade / 6), 220 * 2 ** (grade / 6), 0.5, 0.08, 'triangle')
+      case 'reveal':
+        if (grade >= 3) this.reward()
+        return this.rune(grade + 1, 7)
+      case 'land':
+        this.tone('ascent-land', 92, 38, 0.34, 0.42, 'triangle')
+        return this.noise('ascent-dust', 300, 0.22, 0.24)
+    }
+  }
+
+  /** A chest in a run: it drops, the light climbs a scale and the lid gives way. */
+  haul(what: import('./haul.ts').HaulCue, grade: number) {
+    if (!this.enabled || this.context?.state !== 'running') return
+    const step = 196 * 2 ** ([0, 2, 4, 7, 9, 12][grade]! / 12)
+    switch (what) {
+      case 'drop':
+        this.tone('haul-drop', 88, 40, 0.32, 0.4, 'triangle', 0.2)
+        return this.noise('haul-wood', 380, 0.16, 0.26)
+      case 'climb':
+        this.noise('haul-lid', 900 + grade * 150, 0.05, 0.14)
+        this.tone('haul-step', step, step * 1.01, 0.42, 0.11, 'triangle')
+        return this.tone('haul-step-high', step * 2, step * 2.02, 0.5, 0.045, 'sine', 0.03)
+      case 'hold':
+        return this.tone('haul-hold', step / 2, step, 0.42 + grade * 0.05, 0.08, 'sine')
+      case 'burst':
+        this.noise('haul-burst', 1500, 0.34, 0.34)
+        this.tone('haul-thump', 120, 44, 0.4, 0.42, 'triangle')
+        for (const [i, n] of [0, 4, 7, 12, 16].slice(0, 2 + Math.min(3, grade)).entries())
+          this.tone('haul-chord-' + i, step * 2 ** (n / 12), step * 2 ** (n / 12), 0.9, 0.07, 'sine', i * 0.05)
+        return
+      case 'rise':
+        return this.noise('haul-rise', 1100, 0.6, 0.12)
+      default:
+        return this.machine(what, grade)
+    }
+  }
+
+  /** A great power: a low swell and a chord in its own key, then the sound of what it throws. */
+  feat(id: FeatId | 'call', beat = 0) {
+    if (!this.enabled || this.context?.state !== 'running') return
+    const chord = (root: number, steps: readonly number[], wave: OscillatorType, volume: number, long: number) =>
+      steps.forEach((step, i) => {
+        const n = root * 2 ** (step / 12)
+        this.tone('feat-chord-' + i, n, n * 1.003, long - i * 0.08, volume, wave, i * 0.055)
+      })
+    if (id === 'call' || beat === 9) {
+      this.tone('call-low', 65.4, 65.4, 2.1, 0.2, 'triangle')
+      return chord(id === 'call' ? 130.8 : 196, beat === 9 ? [0, 7, 12, 16, 19] : [0, 7, 12, 14], 'sine', 0.085, 1.9)
+    }
+    if (beat === 0) {
+      this.assets?.effect('surge', 0.4, 0.2)
+      this.tone('feat-low', 98, 33, 0.95, 0.4, 'triangle')
+      this.noise('feat-air', 620, 0.7, 0.36)
+      chord(FEAT_ROOT[id], FEAT_CHORD[id] ?? [0, 7, 12, 15], 'sine', 0.07, 1.25)
+    }
+    switch (id) {
+      case 'arrowfall':
+        if (beat === 1) this.noise('arrow-falls', 2600, 0.16, 0.13)
+        break
+      case 'fallingsky':
+        if (beat === 1) this.tone('star-falls', 880, 120, 0.36, 0.05, 'sawtooth')
+        else if (beat > 1) {
+          this.noise('star-lands', 420, 0.3, beat === 2 ? 0.4 : 0.22)
+          this.tone('star-thump', 88, 24, 0.32, beat === 2 ? 0.34 : 0.18, 'triangle')
+        }
+        break
+      case 'standingstones':
+        this.noise('stones-grind', beat ? 300 : 190, 0.6, 0.5)
+        this.tone('stones-thump', 74, 22, 0.6, 0.42, 'triangle', beat ? 0.26 : 0.1)
+        break
+      case 'longnight':
+        if (beat === 1) {
+          this.noise('ice-breaks', 5200, 0.34, 0.42)
+          ;[2093, 2637, 3136, 3951].forEach((n, i) => this.tone('ice-' + i, n, n * 0.98, 0.5, 0.05, 'sine', i * 0.03))
+        } else this.tone('ice-sets', 1760, 3520, 0.4, 0.06, 'sine')
+        break
+      case 'bloodmoon':
+        // A heart that beats once a second.
+        this.tone('moon-heart', 62, 40, 0.16, 0.42, 'sine')
+        this.tone('moon-heart-2', 56, 36, 0.18, 0.34, 'sine', 0.2)
+        break
+      case 'firewheel':
+        this.noise('wheel', 900 + beat * 240, 0.32, 0.4)
+        this.tone('wheel-low', 150, 44, 0.3, 0.26, 'sawtooth')
+        break
+      case 'flood':
+        this.noise('flood', 480, 1.2, 0.52)
+        break
+      case 'vaultbreak':
+        if (beat === 1) {
+          this.noise('thunder', 1800, 0.27, 0.34)
+          this.tone('vault-crack', 1500, 90, 0.18, 0.13, 'sawtooth')
+        }
+        break
+      case 'whitewall':
+        this.tone('ward-bell', 523, 519, 0.9, 0.12, 'triangle')
+        this.noise('ward-stone', 700, 0.2, 0.34)
+        break
+      case 'stoppedclock':
+        this.tone('clock-tick', beat ? 1900 : 2400, 1500, 0.045, 0.16, 'square')
+        this.tone('clock-tock', 1200, 900, 0.05, 0.12, 'square', 0.5)
+        break
+    }
+  }
+
   rewardCue(step: Cue) {
     if (!this.enabled || this.context?.state !== 'running') return
     if (step === 'finish') this.reward()
@@ -572,6 +939,178 @@ export class GameSound {
       .connect(this.scoring && this.score ? this.score : this.output)
     source.start(now, Math.random() * 0.4)
     source.stop(now + length)
+  }
+
+  /** The sealed weapons and powers. Says whether nothing more should be heard for this event. */
+  private shelf(event: CombatEvent): boolean {
+    // Fire and foul water hit many times a second; the roar of the breath already covers them.
+    if (event.type === 'hit' && (event.source === 'flame' || event.source === 'pool')) return true
+    if (event.type === 'attack') {
+      switch (event.weapon) {
+        case 'flame':
+          this.noise('breath', 520 + Math.random() * 160, 0.24, 0.34)
+          this.tone('breath-low', 74, 46, 0.22, 0.2, 'sawtooth')
+          break
+        case 'nailer':
+          this.noise('nail', 5200, 0.045, 0.32)
+          this.tone('nail-knock', 310, 96, 0.06, 0.32, 'triangle')
+          this.tone('nail-iron', 2430, 2180, 0.09, 0.05, 'sine', 0.012)
+          break
+        case 'mortar':
+          this.tone('thump', 128, 34, 0.24, 0.6, 'sine')
+          this.noise('thump-air', 380, 0.16, 0.4)
+          this.tone('shell-sing', 540, 990, 0.5, 0.05, 'sine', 0.08)
+          break
+        case 'lantern':
+          // Two voices a hair apart, so they beat against each other.
+          this.tone('soul-a', 392, 587, 0.42, 0.11, 'sine')
+          this.tone('soul-b', 398, 580, 0.46, 0.1, 'sine', 0.02)
+          this.noise('soul-air', 2300, 0.26, 0.12)
+          break
+        case 'censer':
+          this.noise('chain', 3600, 0.14, 0.2)
+          this.tone('chain-links', 1720, 1310, 0.12, 0.06, 'triangle', 0.03)
+          this.noise('censer-air', 460, 0.24, 0.32)
+          break
+      }
+      return false
+    }
+    if (event.type === 'explosion' && (event.weapon === 'mortar' || event.weapon === 'censer')) {
+      const bog = event.weapon === 'mortar'
+      this.tone('crater', bog ? 104 : 86, 24, 0.4, 0.62, 'triangle')
+      this.noise('crater-air', bog ? 620 : 900, 0.3, 0.5)
+      if (bog) this.tone('crater-bog', 190, 420, 0.24, 0.1, 'sine', 0.1)
+      else this.tone('crater-iron', 740, 690, 0.5, 0.08, 'triangle', 0.02)
+      return true
+    }
+    if (event.type === 'nails') {
+      this.noise('nails', 4300, 0.2, 0.44)
+      this.tone('nails-low', 240, 52, 0.18, 0.4, 'triangle')
+      for (let i = 0; i < 4; i++) this.tone('nails-' + i, 2100 + i * 310, 1900 + i * 280, 0.2, 0.045, 'sine', i * 0.022)
+      return true
+    }
+    if (event.type === 'splinter') {
+      this.noise('splinter', 3900, 0.05, 0.14)
+      return true
+    }
+    if (event.type === 'unsealed') {
+      // A lock gives way, a lid, and a chord nobody has heard for a long time.
+      this.noise('unseal-lock', 2600, 0.1, 0.34)
+      this.tone('unseal-lid', 92, 48, 0.5, 0.36, 'triangle', 0.1)
+      ;[220, 261.6, 329.6, 440, 659.3].forEach((n, i) =>
+        this.tone('unseal-' + i, n, n * 1.003, 1.3 - i * 0.12, 0.1, 'sine', 0.2 + i * 0.1),
+      )
+      return true
+    }
+    if (event.type !== 'power') return false
+    if (event.source === 'hourglass') {
+      this.noise('sand', 5400, 0.6, 0.16)
+      this.tone('sand-fall', 880, 110, 0.7, 0.14, 'sine')
+      this.tone('sand-low', 98, 41, 0.6, 0.24, 'triangle')
+      return true
+    }
+    const cast = event.powerPhase === 'cast'
+    switch (event.powerId) {
+      case 'ravens':
+        if (cast) {
+          // Two hoarse calls.
+          this.tone('raven-a', 640, 410, 0.15, 0.13, 'sawtooth')
+          this.tone('raven-b', 590, 360, 0.18, 0.1, 'sawtooth', 0.2)
+          this.noise('raven-wings', 1500, 0.24, 0.14)
+        } else {
+          this.noise('raven-beak', 2900, 0.06, 0.22)
+          this.tone('raven-hit', 260, 92, 0.07, 0.16, 'triangle')
+        }
+        return true
+      case 'hands':
+        if (cast) {
+          this.noise('grave', 210, 0.5, 0.5)
+          this.tone('grave-low', 58, 88, 0.36, 0.34, 'triangle')
+        } else {
+          this.noise('grave-grip', 760, 0.16, 0.42)
+          this.tone('grave-snap', 170, 44, 0.16, 0.36, 'triangle')
+        }
+        return true
+      case 'totem':
+        if (cast) {
+          this.tone('totem', 150, 42, 0.26, 0.46, 'triangle')
+          this.noise('totem-bones', 1900, 0.16, 0.26)
+        } else {
+          this.tone('spit', 520, 190, 0.1, 0.13, 'triangle')
+          this.noise('spit-wet', 1250, 0.09, 0.2)
+        }
+        return true
+      case 'hexes':
+        if (cast) return true
+        this.noise('hex', 720, 0.3, 0.46)
+        this.tone('hex-low', 140, 36, 0.3, 0.4, 'triangle')
+        this.tone('hex-word', 466, 233, 0.34, 0.08, 'sawtooth', 0.03)
+        return true
+      case 'bell': {
+        // Bronze under water: a strike, a hum, and partials that are never quite in tune.
+        const f = event.dx ? 98 : 130.8
+        const loud = event.dx ? 1.35 : 1
+        this.noise('bell-strike', 1700, 0.07, 0.24 * loud)
+        ;[0.5, 1, 1.19, 1.5, 2, 2.74].forEach((k, i) =>
+          this.tone('bell-' + i, f * 2 * k, f * 2 * k * 0.997, 2.1 - i * 0.24, (0.17 - i * 0.022) * loud, 'sine'),
+        )
+        return true
+      }
+    }
+    return false
+  }
+
+  /** Bockfot. Wood on stone, iron from drowned towers, and one very big door. */
+  private hosted(what: string | undefined, power: number) {
+    switch (what) {
+      case 'knock':
+      case 'tap':
+        this.tone('knock', 92 + 9 * power, 38, 0.34, 0.8, 'sine')
+        this.noise('knock-wood', 330, 0.12, 0.7)
+        if (what === 'tap') this.tone('knock-echo', 61, 34, 0.5, 0.42, 'triangle', 0.17)
+        else this.noise('knock-fire', 640, 0.42, 0.22)
+        break
+      case 'land':
+        if (power < 2.5 || power > 3) {
+          // A cracked bell: partials that do not quite agree.
+          for (const [i, f] of [196, 311, 466, 588].entries())
+            this.tone('bell-' + i, f, f * 0.985, 0.9 - 0.14 * i, 0.17 - 0.03 * i, 'sine')
+        }
+        this.tone('land', 118, 31, 0.36, 0.72, 'sine')
+        this.noise('land-stone', 280, 0.24, 0.6)
+        break
+      case 'erupt':
+        this.noise('erupt', 520, 0.5, 0.55)
+        this.tone('erupt-low', 74, 41, 0.42, 0.5, 'sine')
+        break
+      case 'leap':
+      case 'charge':
+        this.noise('hoof', 190, 0.16, 0.55)
+        this.tone('snort', 128, 66, 0.3, 0.3, 'sawtooth')
+        break
+      case 'stuck':
+        this.noise('stuck', 240, 0.3, 0.75)
+        this.tone('stuck-low', 84, 30, 0.42, 0.7, 'sine')
+        break
+      case 'wheel':
+        this.tone('wheel', 58, 132, 1.1, 0.4, 'triangle')
+        this.noise('wheel-fire', 760, 1, 0.3)
+        break
+      case 'shut':
+        this.tone('shut', 210, 58, 0.18, 0.42, 'square')
+        this.noise('shut-wood', 410, 0.1, 0.5)
+        break
+      case 'doom':
+        this.tone('doom', 66, 21, 1.15, 0.95, 'sine')
+        this.noise('doom-fire', 360, 1, 0.8)
+        this.tone('doom-door', 147, 49, 0.7, 0.36, 'sawtooth')
+        break
+      case 'rise':
+      case 'part':
+        this.tone('host', 49, 73.4, 1.3, 0.5, 'triangle')
+        this.tone('host-fifth', 73.4, 77.8, 1.3, 0.26, 'triangle', 0.2)
+        break
+    }
   }
 
   private tone(
@@ -654,6 +1193,18 @@ const FIREARMS: Record<string, { voices: number; brass: number; shell: number }>
   storm: { voices: 3, brass: 0, shell: 1 },
 }
 
+/**
+ * The sealed weapons speak with a recording from the armoury turned to another pitch, under a voice
+ * of their own that is made in `shelf`.
+ */
+const LENT: Record<string, { clip: string; rate: number; level: number; voices: number; gap: number }> = {
+  flame: { clip: 'fire', rate: 0.72, level: 0.3, voices: 3, gap: 0.16 },
+  nailer: { clip: 'harpoon', rate: 1.62, level: 0.3, voices: 4, gap: 0.03 },
+  mortar: { clip: 'rocket', rate: 0.7, level: 0.5, voices: 2, gap: 0.05 },
+  lantern: { clip: 'sun', rate: 1.45, level: 0.34, voices: 3, gap: 0.05 },
+  censer: { clip: 'katana', rate: 0.6, level: 0.5, voices: 3, gap: 0.05 },
+}
+
 /** Mix levels: rapid fire sits lower so it never buries the rest of the fight. */
 const MIX: Record<string, number> = {
   pistol: 0.56,
@@ -675,7 +1226,8 @@ const MIX: Record<string, number> = {
 
 /** Which reload foley a weapon uses. */
 function reloadKit(weapon: string) {
-  if (weapon === 'pistol' || weapon === 'smg') return 'light'
+  if (weapon === 'pistol' || weapon === 'smg' || weapon === 'nailer') return 'light'
+  if (weapon === 'mortar') return 'heavy'
   if (weapon === 'rifle') return 'rifle'
   if (weapon === 'machineGun') return 'heavy'
   if (weapon === 'rocket') return 'rocket'
@@ -695,6 +1247,7 @@ export function combatSound(event: CombatEvent): string | undefined {
       return event.weapon === 'shotgun' ? 'pump' : 'reload-in-' + reloadKit(event.weapon)
     case 'attack':
       if (event.weapon === 'enemy') return
+      if (LENT[event.weapon]) return LENT[event.weapon]!.clip
       if (event.weapon !== 'katana') return event.weapon
       return event.message === 'rising' ? 'katana-rise' : event.message === 'stab' ? 'katana-stab' : 'katana'
     case 'hit':
@@ -707,6 +1260,8 @@ export function combatSound(event: CombatEvent): string | undefined {
       return 'timebreak'
     case 'rupture':
       return 'surge'
+    case 'host':
+      return 'host-' + event.source
     default:
       return event.type
   }

@@ -83,6 +83,7 @@ const fragmentPars = /* glsl */ `
 ${cells}
 uniform float clock;
 uniform vec3 glow;
+uniform float edging;
 flat varying int vBase;
 flat varying float vLimb;
 varying float vAlong;
@@ -277,7 +278,7 @@ const light = /* glsl */ `
   totalEmissiveRadiance += ember + glow * smoothstep(.12, .5, eye) * tone.w;
   // A cool edge keeps dark bodies readable against dark ground.
   float lit = .4 + .6 * min(1., dot(diffuseColor.rgb, vec3(2.4)));
-  totalEmissiveRadiance += skim * lit * (vec3(.2, .27, .36) + glow * .07) * (1. - .8 * clamp(edge.z * 1.6, 0., 1.));
+  totalEmissiveRadiance += edging * skim * lit * (vec3(.2, .27, .36) + glow * .07) * (1. - .8 * clamp(edge.z * 1.6, 0., 1.));
   if (state.z > 0.) {
     float vein = 1. - abs(n3(vBind * 21. + vec3(0., clock * 7., clock * 3.)) * 2. - 1.);
     totalEmissiveRadiance += vec3(.55, .82, 1.9) * state.z * (pow(vein, 9.) * 3.4 + .12 + skim * 1.6) * (.45 + .55 * step(.35, fract(clock * 13.)));
@@ -307,6 +308,7 @@ export function creatureMaterial(
   glow: number,
   broken: boolean,
   far: boolean,
+  edging = 1,
 ) {
   const material = new THREE.MeshStandardMaterial({
     map: from.map,
@@ -319,7 +321,7 @@ export function creatureMaterial(
   })
   material.normalScale.set(1.25, 1.25)
   material.defines = { ...material.defines, ...(broken && { BROKEN: 1 }), ...(far && { FAR: 1 }) }
-  const own = { joints: { value: joints }, glow: { value: new THREE.Color(glow).multiplyScalar(2.3) } }
+  const own = { joints: { value: joints }, glow: { value: new THREE.Color(glow).multiplyScalar(2.3) }, edging: { value: edging } }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared, own)
     shader.vertexShader = shader.vertexShader
@@ -345,7 +347,7 @@ export function creatureMaterial(
 export function creatureDepth(shared: SharedUniforms, joints: number, broken: boolean) {
   const material = new THREE.MeshDepthMaterial()
   if (broken) material.defines = { ...material.defines, BROKEN: 1 }
-  const own = { joints: { value: joints }, glow: { value: new THREE.Color(0) } }
+  const own = { joints: { value: joints }, glow: { value: new THREE.Color(0) }, edging: { value: 0 } }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared, own)
     shader.vertexShader = shader.vertexShader

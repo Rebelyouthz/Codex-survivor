@@ -1,0 +1,147 @@
+import type { Actors } from './actors.ts'
+import type { CircuitRanks } from './clinic.ts'
+import type { Inspection } from './inspect.ts'
+import type { Outfit } from './outfit.ts'
+import type { Showpiece, Shot } from './showpiece.ts'
+
+/**
+ * The fitting room is the camp itself. The panel leaves a window open, and through it stands the real thing beside
+ * the fire: the weapon with its parts, or Liv in what she would be wearing. The hand on the window turns it.
+ */
+type Props = {
+  showpiece: Showpiece
+  piece: Inspection
+  body: Inspection
+  actors: Actors
+  panel: HTMLElement
+  /** Back into what she really wears. */
+  undress: () => void
+  still: () => boolean
+  /** The capsule stands between the lens and the fire. */
+  aside: (away: boolean) => void
+  jolt: (force: number) => void
+}
+const SPOT = { x: 0, z: 3.3 }
+/** The weapon is seen from a little to the side, so the fire lights it but does not stand behind it. */
+const ASIDE = -0.42
+/** The metal of a part that hits its place. */
+const SPARK = '#ffd48a'
+
+export class FittingRoom {
+  private readonly props: Props
+  private mode: '' | 'piece' | 'body' = ''
+  private canvas?: HTMLCanvasElement
+  private tint = SPARK
+  private readonly at = { x: SPOT.x, y: 1.3, z: SPOT.z }
+  private readonly clear: [number, number] = [1, 1]
+  private readonly shots: Record<'piece' | 'body', Shot>
+
+  constructor(props: Props) {
+    this.props = props
+    const shot = (from: number, lens: number, pitch: number, frame: Shot['frame']): Shot => ({
+      at: this.at,
+      from,
+      pitch,
+      lens,
+      frame,
+      clear: this.clear,
+    })
+    this.shots = {
+      piece: shot(ASIDE, 28, 0.1, (width, height) => {
+        const { extent, width: long, zoom } = props.piece
+        return this.window(width, height, zoom, (w, h) => Math.min((w * 0.43) / long, (h * 0.3) / extent))
+      }),
+      body: shot(0, 30, 0.09, (width, height) =>
+        this.window(width, height, props.body.zoom, (w, h) => Math.min(h * 0.43, w * 0.78)),
+      ),
+    }
+    props.piece.landed = () => this.sparks(0.75, 0.05)
+  }
+
+  /** Where the window is this moment, and how many pixels a metre gets in it. */
+  private window(width: number, height: number, zoom: number, fit: (width: number, height: number) => number) {
+    const box = this.canvas?.isConnected ? this.canvas.getBoundingClientRect() : this.last
+    this.last = box
+    const scale = Math.max(20, fit(box.width, box.height)) * zoom
+    this.clear[0] = (box.width * 0.62) / scale
+    this.clear[1] = (box.height * 0.72) / scale
+    return { scale, x: (box.left + box.width / 2) / width, y: (box.top + box.height / 2) / height }
+  }
+  private last = { left: 0, top: 0, width: 300, height: 300 }
+
+  /** The weapon that was just set stands by the fire. */
+  piece(canvas: HTMLCanvasElement, tint: string) {
+    const { actors, piece } = this.props
+    this.tint = tint
+    this.at.y = 1.34
+    piece.stage.position.set(this.at.x, this.at.y, this.at.z)
+    piece.stage.rotation.y = ASIDE
+    actors.stand.x = SPOT.x - 1.5
+    actors.stand.y = SPOT.z - 1.7
+    actors.stand.yaw = Math.atan2(1.5, 1.7)
+    actors.stand.armed = false
+    this.enter('piece', canvas)
+  }
+  body(canvas: HTMLCanvasElement, worn: Outfit, ranks: CircuitRanks) {
+    const { actors, body } = this.props
+    body.live = true
+    body.watch(canvas)
+    actors.dress(worn, ranks)
+    actors.stand.x = SPOT.x
+    actors.stand.y = SPOT.z
+    actors.stand.armed = true
+    this.enter('body', canvas)
+  }
+  private enter(mode: 'piece' | 'body', canvas: HTMLCanvasElement) {
+    const { showpiece, panel, piece, still, undress } = this.props
+    if (this.mode === 'body' && mode !== 'body') undress()
+    if (mode === 'body') piece.clear()
+    this.mode = mode
+    this.canvas = canvas
+    panel.classList.add('live')
+    document.body.classList.add('fitting')
+    this.props.aside(true)
+    showpiece.hold(this.shots[mode], still())
+  }
+
+  /** The part is driven home for good. */
+  fitted() {
+    if (this.mode !== 'piece') return
+    this.props.piece.kick()
+    this.sparks(1.7, 0.14)
+  }
+  private sparks(big: number, force: number) {
+    const { showpiece, jolt } = this.props
+    showpiece.spark(this.at, this.tint, big)
+    if (big > 1) showpiece.spark(this.at, SPARK, big * 0.7)
+    jolt(force)
+  }
+
+  /** Once a frame, before the camera is placed. */
+  step(now: number, dt: number) {
+    if (!this.mode) return
+    const { actors, piece, body, panel } = this.props
+    if (!this.canvas!.isConnected || panel.hidden) return this.leave()
+    const { stand } = actors
+    if (this.mode === 'piece') return piece.animate(now, dt)
+    const walks = this.canvas!.dataset.walk === 'yes' ? 1 : 0
+    stand.stride += (walks - stand.stride) * Math.min(1, dt * 8)
+    stand.yaw = body.angle - 0.2
+    // Closer means closer to her face.
+    this.at.y = 1.0 + 0.62 * Math.max(0, 1 - 1 / body.zoom)
+  }
+  leave() {
+    const { showpiece, actors, piece, body, panel, undress } = this.props
+    if (this.mode === 'body') undress()
+    this.mode = ''
+    this.canvas = undefined
+    piece.clear()
+    body.clear()
+    actors.stand.stride = 0
+    actors.stand.armed = false
+    panel.classList.remove('live')
+    document.body.classList.remove('fitting')
+    this.props.aside(false)
+    showpiece.release()
+  }
+}

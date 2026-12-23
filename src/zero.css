@@ -191,23 +191,6 @@
 .studio-ident i:nth-child(6) {
   top: 76.9%;
 }
-.one-hand .touch-controls [data-stick='aim'],
-.special-locked .touch-actions [data-action='special'] {
-  display: none !important;
-}
-.one-hand .touch-actions button[data-action='interact'] {
-  bottom: var(--base);
-  right: var(--right);
-}
-.one-hand .touch-actions button[data-action='block'] {
-  bottom: var(--high);
-  right: var(--right);
-}
-.one-hand .touch-actions button[data-action='special'] {
-  right: auto;
-  left: calc(var(--left) + var(--in));
-  bottom: var(--base);
-}
 .star-map footer .lesson-open {
   display: block;
   width: clamp(135px, 21vw, 240px);
@@ -417,6 +400,54 @@ dialog.refine {
 }
 .inscription-pair .barred {
   opacity: 0.5;
+}
+.inscription-pair .leads {
+  position: relative;
+  border-color: #ffd98a;
+}
+.inscription-pair .leads::before {
+  position: absolute;
+  top: -8px;
+  padding: 1px 7px 2px;
+  border-radius: 3px;
+  background: #ffd98a;
+  color: #17120a;
+  font: 700 10px/1.3 var(--mono);
+  content: 'LEADS';
+}
+.relic-lead {
+  display: grid;
+  grid-template-columns: clamp(58px, 17vw, 84px) minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--tint) 60%, #3a2f1c);
+  border-radius: 8px;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--tint) 24%, #0c1618), #0b1417 70%);
+}
+.relic-lead .hideout-art {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+.relic-lead small {
+  color: color-mix(in srgb, var(--tint) 60%, #fff);
+  font: 600 12px/1.3 var(--sans);
+}
+.relic-lead strong {
+  display: block;
+  color: #fff4da;
+  font: 800 26px/1.1 var(--display);
+}
+.relic-lead p {
+  margin: 3px 0 5px;
+  color: #d9e4de;
+  font: 400 14px/1.4 var(--sans);
+}
+.relic-lead span {
+  color: #a9bab5;
+  font: 500 12px/1.4 var(--sans);
 }
 .inscription-family {
   margin: 14px 0 6px;

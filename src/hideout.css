@@ -137,34 +137,6 @@
 .hideout-emblem { display: inline-flex; flex: none; }
 .hideout-emblem .loot-icon { width: 24px; height: 24px; filter: drop-shadow(0 2px 3px #01070999); }
 .hideout-panel .archive-reveal { display: flex; align-items: center; gap: 8px; margin: 0; }
-.hideout-panel .odds { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 2px 0; }
-.hideout-panel .odds span { text-align: center; padding: 6px 2px; }
-#hideout-panel.hideout-panel .hideout-inventory {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 0;
-  margin-top: 10px;
-  background: #0a161c8f;
-  border-block: 1px solid var(--camp-border);
-}
-#hideout-panel .hideout-inventory .hideout-resource {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  justify-items: center;
-  gap: 2px;
-  padding: 6px 0;
-  color: var(--camp-muted);
-  font: 500 12px/1.15 var(--display);
-  text-align: center;
-}
-#hideout-panel .hideout-inventory .hideout-resource .loot-icon {
-  grid-row: auto;
-  width: 30px;
-  height: 30px;
-  filter: drop-shadow(0 2px 3px #050d13aa);
-}
-.hideout-inventory .hideout-resource b { font: 600 14px/1.1 var(--mono); color: #fff2d6; }
 .hideout-item {
   --item-tint: #e3b46f;
   display: grid;
@@ -227,7 +199,6 @@
 .hideout-attributes .hideout-art { width: 34px; height: 34px; }
 .hideout-attributes .hideout-action { font-size: 18px; width: 36px; }
 .hideout-attributes .hideout-detail { font: 600 15px var(--mono); color: var(--camp-teal); }
-.hideout-eggs button { flex: 1 1 160px; }
 .hideout-eggs .hideout-art { flex: none; width: 42px; height: 42px; }
 .hideout-equipment { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .hideout-slot, .hideout-pack-cell, .hideout-pack-empty {
@@ -316,13 +287,10 @@
 }
 @media (max-width: 399px) {
   #camp .camp-footer button { padding-inline: 10px; font-size: 13px; }
-  #hideout-panel .hideout-inventory .hideout-resource { font-size: 10px; }
-  #hideout-panel .hideout-inventory .hideout-resource .loot-icon { width: 25px; height: 25px; }
   .hideout-attributes { grid-template-columns: 1fr; }
   .hideout-attributes .hideout-text { display: flex; gap: 6px; align-items: center; }
   .hideout-slot strong { font-size: 14px; }
   .hideout-nav:has(> :nth-child(4)) .hideout-tab { font-size: 11px; padding-inline: 1px; }
-  .hideout-panel .odds { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @media (max-height: 540px) {
   #camp .camp-title, #camp .camp-footer { padding-block: 4px; }
@@ -440,8 +408,6 @@
   font:700 12px/1.45 var(--display);
   letter-spacing:.08em;
 }
-.lens-actions {grid-column:1/-1; display:flex; flex-wrap:wrap; gap:5px}
-.lens-actions button {flex:1 1 98px; min-height:42px; white-space:normal; padding:6px; font-size:12px}
 .vault-card .vault-grade {text-transform:uppercase; color:var(--tone);font-size:10px;letter-spacing:.08em}
 .vault-card.sealed {--tone:#b4bdce}
 .vault-card.sealed .hideout-emblem {filter:brightness(.7)}

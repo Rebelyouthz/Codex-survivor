@@ -1,4 +1,7 @@
+import { piecesOf, SETS } from './sets.ts'
 import { CARDS, EXTRAS, MANUALS, SYNERGIES, VAULT, type CardClock, type CombatSim } from './combat.ts'
+import { SEALED } from './arsenal.ts'
+import { ALL_CALLING_CARDS, callingOf } from './callings.ts'
 import { attuned } from './coffer.ts'
 import { ceiling, fused } from './mastery.ts'
 import { lootIcon } from './rewards.ts'
@@ -21,7 +24,7 @@ export interface TrayEntry {
   key?: string
 }
 
-const catalog = new Map([...MANUALS, ...EXTRAS, ...SYNERGIES, ...VAULT, ...CARDS].map((card) => [card.id, card]))
+const catalog = new Map([...MANUALS, ...EXTRAS, ...SYNERGIES, ...VAULT, ...SEALED, ...CARDS, ...ALL_CALLING_CARDS].map((card) => [card.id, card]))
 const FIRE = '#ff9a4a',
   ICE = '#7fe3ff',
   VOLT = '#b7a2ff',
@@ -39,6 +42,16 @@ const tints: Record<string, string> = {
   orbit: ICE,
   blades: '#cfe0ee',
   scythe: '#ff8f86',
+  ravens: '#b3c3e6',
+  hands: '#b9c89a',
+  totem: '#a6e05a',
+  hexes: FIRE,
+  bell: ICE,
+  cornered: '#ff8f86',
+  splinters: '#efe2bd',
+  hourglass: '#c49bff',
+  tooth: STONE,
+  momentum: WIND,
   dodge: WIND,
   linger: '#ff6b62',
   nova: ICE,
@@ -83,6 +96,9 @@ export function trayEntries(sim: CombatSim, touch: boolean): TrayEntry[] {
     add(id, 'manual', { key: touch || sim.loadout.length < 2 || id === sim.currentWeapon ? undefined : '1' })
   if (sim.canDash) add('dash', 'manual', { key: touch ? undefined : 'Space' })
   for (const id of Object.keys(levels)) if (levels[id] > 0 && catalog.get(id)?.kind === 'power') add(id, 'auto')
+  const calling = callingOf(sim.calling)
+  if (calling)
+    add('calling', 'passive', { icon: 'calling-' + calling.id, title: calling.name + ' · ' + calling.gift, tint: calling.tint })
   if (sim.attuned) {
     const family = attuned.findIndex((a) => a.id === sim.attuned)
     add('attuned', 'passive', {
@@ -90,6 +106,10 @@ export function trayEntries(sim: CombatSim, touch: boolean): TrayEntry[] {
       title: attuned[family].name,
       tint: [FIRE, ICE, VOLT, STONE, '#df94ff'][family],
     })
+  }
+  if (sim.garb) {
+    const set = SETS[sim.garb]
+    add('garb', 'passive', { icon: piecesOf(set.id)[0], title: set.id + ' · ' + set.notes[2], tint: set.tint })
   }
   for (const boon of timed)
     if (sim.blessingEnds[boon] > sim.tick)
@@ -177,6 +197,12 @@ const moves: Record<string, keyof typeof gestures> = {
   orbit: 'circle',
   blades: 'circle',
   scythe: 'slash',
+  ravens: 'slash',
+  hands: 'slam',
+  totem: 'drop',
+  hexes: 'flare',
+  bell: 'jolt',
+  hourglass: 'circle',
   rift: 'implode',
   lode: 'implode',
 }
@@ -242,7 +268,7 @@ export class BuildTray {
 
   /** Follow the build. Cheap to call often: the icons are only rebuilt when a card or weapon changed. */
   update(sim: CombatSim) {
-    let signature = sim.currentWeapon + sim.canDash
+    let signature = sim.currentWeapon + sim.canDash + (sim.calling ?? '')
     for (const id of sim.loadout) signature += ',' + id
     for (const id in sim.cardLevels) signature += ',' + id + sim.cardLevels[id]
     for (const boon of timed) if (sim.blessingEnds[boon] > sim.tick) signature += '+' + boon

@@ -179,6 +179,10 @@ varying vec2 vAxis;
 void main() {
   float h = texture2D(map, vUv).r;
   float flying = step(.001, vAge.y);
+  // A drag mark thins out at both ends, streak by streak, instead of stopping like a plank.
+  float skid = step(2., vUv.x * ${COLUMNS}.) * (1. - step(3., vUv.x * ${COLUMNS}.)) * (1. - flying);
+  float ends = min(vUv.y, 1. - vUv.y) + (h - .5) * .22;
+  h *= mix(1., smoothstep(-.02, .2, ends), skid);
   // The shore walks inwards: a sheet in the air tears to drops, a stain dries from its thin edge.
   float cut = mix(.1 + .74 * smoothstep(.62, 1., vAge.x), .13 + .78 * vAge.x * vAge.x, flying);
   float body = smoothstep(cut, cut + .085, h);

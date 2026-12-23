@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { CombatSim } from '../src/combat.ts'
 import { BODY_SLOTS, ITEMS, Progression, type ItemKind } from '../src/progression.ts'
-import { outfit, outfitStats, stitches } from '../src/outfit.ts'
+import { outfit, outfitStats, stitches, type Outfit } from '../src/outfit.ts'
 import { LivRig } from '../src/livRig.ts'
 import { quality } from '../src/equipment.ts'
+import { piecesOf } from '../src/sets.ts'
 
 const light: ItemKind[] = ['mantle', 'trousers', 'boots', 'amulet', 'rings', 'earrings']
 const heavy: ItemKind[] = ['armor', 'greaves', 'sabatons', 'seal', 'bands', 'studs']
@@ -21,11 +22,11 @@ function forge(kinds: ItemKind[]) {
   }
   return p
 }
-test('every body slot has two recipes with distinct progression and changing clothes is reversible', () => {
+test('every body slot has one piece of each family, with distinct progression and changing clothes is reversible', () => {
   assert.ok(!new Progression().forge('earrings'))
   const p = forge(light)
   for (const slot of BODY_SLOTS)
-    assert.equal(Object.keys(stitches).filter((k) => ITEMS[k as ItemKind].slot === slot).length, 2)
+    assert.equal(Object.keys(stitches).filter((k) => ITEMS[k as ItemKind].slot === slot).length, 5)
   const before = outfit(p.state.inventory)
   assert.equal(outfitStats(before).kestrel, 6)
   p.forge('sabatons')
@@ -91,8 +92,11 @@ test('six-piece effects require a perfect dodge or parry and end on breaking the
 })
 test('one skin follows every stance, shares the original skeleton and releases replaced geometry', () => {
   const rig = new LivRig()
-  for (const kinds of [light, heavy]) {
-    const worn = outfit(forge(kinds).state.inventory)
+  for (const kinds of [light, heavy, ...(['Wicker', 'Herla', 'Barrow'] as const).map(piecesOf)]) {
+    // The buried families are found, not forged.
+    const worn = Object.fromEntries(
+      kinds.map((kind) => [ITEMS[kind].slot, { id: kind, kind, rarity: 'Rare', level: 3, tier: 1, mods: {} }]),
+    ) as Outfit
     assert.equal(Object.keys(worn).length, BODY_SLOTS.length)
     rig.dress(worn)
     const cloth = rig.root.getObjectByName('Liv · fitted gear') as THREE.SkinnedMesh

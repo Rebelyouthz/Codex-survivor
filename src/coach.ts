@@ -125,7 +125,7 @@ export function steps(state: ProgressionState, site: Building, seen: ReadonlySet
         { text: 'Open Gear to see today’s stock.', buttons: ['tab-supply'], done: pressed('tab-supply') },
       ]
     case 'hatchery':
-      return bag.essence || pressed('egg-')
+      return (bag.essence && !state.pets.length) || pressed('egg-')
         ? [{ text: 'Choose your first egg. It grows between expeditions.', buttons: ['egg-'], done: pressed('egg-') }]
         : []
     case 'ripperdoc':

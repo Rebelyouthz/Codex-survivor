@@ -7,6 +7,7 @@
 // Both go to the active objective and hunt the nearest foe while a seal holds.
 
 import type { CombatSim } from '../src/combat.ts'
+import { STRENGTH } from '../src/deal.ts'
 
 export function rng(seed: number) {
   let s = seed >>> 0
@@ -20,6 +21,64 @@ export function rng(seed: number) {
 
 export type Pilot = 'expert' | 'casual'
 
+/** How a good player reads a card: what the grade gives, and whether it adds to what is carried already. */
+function value(card: CombatSim['cardChoices'][number]) {
+  return (
+    STRENGTH[card.rarity] +
+    (card.kind === 'power' ? 0.8 : 0) +
+    (card.kind === 'slot' ? 0.5 : 0) +
+    (card.level ? 0.3 : 0)
+  )
+}
+
+/** Something better to do than the main road, if it is near enough to notice. */
+function detour(s: CombatSim, casual: boolean) {
+  const { x, y } = s.player
+  const far = (o: { x: number; y: number }) => Math.hypot(o.x - x, o.y - y)
+  const chest = s.chests.find((c) => c.openedAt < 0 && far(c) < (casual ? 7 : 14))
+  if (chest) return chest
+  if (s.trial?.id === 'circle') return s.trial.altar
+  if (s.trial?.id === 'lights') return s.trial.lights.filter((l) => !l.taken).sort((a, b) => far(a) - far(b))[0]
+  if (s.trial || s.player.health < s.player.maxHealth * 0.55) return
+  return s.altars.find(
+    (a) => a.phase === s.phase && a.state === 'waiting' && s.tick >= a.readyAt && far(a) < (casual ? 5 : 12),
+  )
+}
+
+const LOOK = 1.5,
+  EVERY = 0.1
+/**
+ * How a player reads the host's floor: try the way they were going, then every other way, and take the first road
+ * that does not burn. Nothing is known here that is not painted on the ground.
+ */
+function evade(s: CombatSim, mx: number, my: number, pace = 5) {
+  const { host, player: p } = s
+  const haven = host.haven(p.x, p.y)
+  if (haven) {
+    const dx = haven.x - p.x,
+      dy = haven.y - p.y,
+      d = Math.hypot(dx, dy)
+    return d < haven.r * 0.35 ? { x: 0, y: 0, safe: LOOK } : { x: dx / d, y: dy / d, safe: LOOK }
+  }
+  let best = { x: mx, y: my, safe: -1 }
+  const aim = Math.atan2(my, mx),
+    still = !mx && !my
+  for (let k = 0; k <= 24; k++) {
+    // 0: as planned. Then to both sides, wider and wider. Last: stand still.
+    const a = aim + ((k + 1) >> 1) * (k % 2 ? 1 : -1) * (Math.PI / 12)
+    const rest = k === 24 || (k === 0 && still)
+    const x = rest ? 0 : Math.cos(a),
+      y = rest ? 0 : Math.sin(a)
+    let safe = 0
+    while (safe < LOOK && !host.burns(p.x + x * pace * safe, p.y + y * pace * safe, safe)) safe += EVERY
+    const out = Math.hypot(p.x + x * pace, p.y + y * pace) > 36
+    if (out) safe -= 0.5
+    if (safe > best.safe + 0.001) best = { x, y, safe }
+    if (k === 0 && safe >= LOOK) break
+  }
+  return best
+}
+
 /** Returns a function that plays one simulation tick for the given pilot. */
 export function pilotStep(s: CombatSim, seed: number, pilot: Pilot, profile: { starter?: string } = {}) {
   const random = rng(seed * 7919 + s.stage)
@@ -31,13 +90,14 @@ export function pilotStep(s: CombatSim, seed: number, pilot: Pilot, profile: { s
     if (s.status === 'cards') {
       const choice = casual
         ? s.cardChoices[Math.floor(random() * s.cardChoices.length)]
-        : (s.cardChoices.find((c) => c.kind === 'power') ?? s.cardChoices[0])
+        : s.cardChoices.reduce((best, c) => (value(c) > value(best) ? c : best))
       const refine = choice.level && (choice.kind === 'manual' || choice.kind === 'power')
       const offered = s.optionsFor(choice)
       const wanted = s.level % 2 ? 'rapid' : 'focus'
       const path = casual ? offered[0] : (offered.find((item) => item.id === wanted) ?? offered[0])
       if (!s.chooseCard(choice.id, refine ? path.id : undefined)) throw Error('Pilot could not take ' + choice.id)
     }
+    if (s.status === 'chest') s.closeHaul()
     const p = s.player,
       o = s.activeObjective
     let nearest = Infinity,
@@ -73,6 +133,12 @@ export function pilotStep(s: CombatSim, seed: number, pilot: Pilot, profile: { s
       dx = (ex / reach) * toward * 3
       dy = (ey / reach) * toward * 3
     }
+    // A chest on the ground, a trial in progress or a stone close by is worth a detour.
+    const errand = detour(s, casual)
+    if (errand) {
+      dx = errand.x - p.x
+      dy = errand.y - p.y
+    }
     const d = Math.hypot(dx, dy)
     let mx = d > 0.7 ? dx / d : 0,
       my = d > 0.7 ? dy / d : 0
@@ -88,6 +154,18 @@ export function pilotStep(s: CombatSim, seed: number, pilot: Pilot, profile: { s
       mx /= m
       my /= m
     }
+    // The expert reads the floor all the time, the casual player every other second or so.
+    let leap = false
+    if (s.host.here && (!casual || Math.sin(i / 47) > -0.35)) {
+      const way = evade(s, mx, my)
+      mx = way.x
+      my = way.y
+      leap = way.safe < 0.3 && (!casual || random() < 0.4)
+      if (leap) {
+        dx = mx
+        dy = my
+      }
+    }
     s.step({
       moveX: mx,
       moveY: my,
@@ -97,7 +175,11 @@ export function pilotStep(s: CombatSim, seed: number, pilot: Pilot, profile: { s
       interact: !!o && Math.hypot(o.x - p.x, o.y - p.y) < 1.6,
       special: s.specialTier === 3 && (!casual || random() < 0.02),
       swap: i === 1 && !!profile.starter,
-      dash: s.rift?.ticks === 6 && (!casual || random() < 0.5),
+      // Great powers are let loose into a crowd; a casual hand forgets them for a while.
+      rite: s.riteCharge >= 1 && nearest < 30 && (!casual || random() < 0.006),
+      relic: s.relicCharge >= 1 && nearest < 30 && (!casual || random() < 0.006),
+      call: !!s.pet && s.callCharge >= 1 && nearest < 30 && (!casual || random() < 0.006),
+      dash: leap || (s.rift?.ticks === 6 && (!casual || random() < 0.5)),
       dashX: dx,
       dashY: dy,
     })

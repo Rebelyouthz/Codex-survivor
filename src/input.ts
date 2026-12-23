@@ -1,12 +1,12 @@
 import { activeGamepad } from './pad.ts'
 import { glyph } from './icons.ts'
 import type { InputFrame } from './combat.ts'
+import { StickView, type Dial } from './stickView.ts'
+import { RISE, roam, Thumb, type Box, type Flick, type Vector } from './thumb.ts'
 
-type Vector = { x: number; y: number }
-type Action = 'releaseAim' | 'dash' | 'special' | 'reload' | 'swap'
+type Action = 'releaseAim' | 'dash' | 'special' | 'reload' | 'swap' | 'rite' | 'relic' | 'call'
 type StickSide = 'move' | 'aim'
 type AimMode = 'mouse' | 'stick'
-type Swipe = { center: Vector; radius: number; armed: boolean; started: number }
 type DashIntent = { direction: Vector; power: number }
 type PointerAction = { action: Action; dash?: DashIntent; special?: Vector }
 type TouchButton = { element: HTMLButtonElement; hold?: 'block' | 'interact' }
@@ -19,12 +19,32 @@ type InputSettings = {
   buttonSpecial?: boolean
 }
 
+/** What the buttons under the thumbs can do just now. */
+export type TouchHud = {
+  near: boolean
+  weapon: string
+  tier: number
+  swap: boolean
+  special: string
+  guard: boolean
+  /** Learned at all, and whether it can be done now. */
+  dash: boolean
+  dashReady: boolean
+  /** There is something to load, and whether now is the moment. */
+  reload: boolean
+  reloadReady: boolean
+}
+
 type Stick = {
-  element: HTMLDivElement
+  view: StickView
+  thumb: Thumb
   pointerId: number | null
-  origin: Vector
   vector: Vector
-  swipe: Swipe
+  /** When it came down, and whether it has steered since: a tap is neither long nor moved. */
+  since: number
+  moved: boolean
+  /** How long it has been let alone, seconds. */
+  idle: number
 }
 
 const neutral = { x: 0, y: 0 }
@@ -34,6 +54,12 @@ const actionKeys: Partial<Record<string, Action>> = {
   KeyR: 'reload',
   Digit1: 'swap',
   Tab: 'swap',
+  KeyC: 'rite',
+  Digit2: 'rite',
+  KeyV: 'relic',
+  Digit3: 'relic',
+  KeyX: 'call',
+  Digit4: 'call',
 }
 const heldKeys = new Set([
   'KeyW',
@@ -57,36 +83,21 @@ export function stickVector(x: number, y: number, deadzone: number): Vector {
   return { x: x * scale, y: y * scale }
 }
 
-// CSS reference length. At the screen edge leave a small margin so the
-// outside thumb can cross the gate without leaving the touch surface.
-const margin = (96 * 1.5) / 2.54
-function limitGate(radius: number, room: number) {
-  return Math.max(radius + 4, Math.min(radius + margin, room - 6))
-}
-function newSwipe(): Swipe {
-  return { center: neutral, radius: 0, armed: true, started: 0 }
-}
-export function swipeProgress(center: Vector, radius: number, x: number, y: number, width: number, height: number) {
-  const dx = x - center.x,
-    dy = y - center.y
-  const gateX = limitGate(radius, dx < 0 ? center.x : width - center.x)
-  const gateY = limitGate(radius, dy < 0 ? center.y : height - center.y)
-  return Math.max(Math.abs(dx) / gateX, Math.abs(dy) / gateY)
-}
-
 function createStick(side: StickSide): Stick {
-  const element = document.createElement('div')
-  element.className = 'touch-stick'
-  element.dataset.stick = side
-  element.setAttribute('role', 'group')
-  element.setAttribute('aria-label', side === 'move' ? 'Movement and dash' : 'Aim and fire')
-  const knob = document.createElement('span')
-  knob.className = 'touch-knob'
-  const guide = document.createElement('i')
-  guide.className = 'swipe-gate'
-  element.append(knob, guide)
-  return { element, pointerId: null, origin: neutral, vector: neutral, swipe: newSwipe() }
+  return {
+    view: new StickView(side),
+    thumb: new Thumb(),
+    pointerId: null,
+    vector: neutral,
+    since: 0,
+    moved: false,
+    idle: 0,
+  }
 }
+/** A thumb that rests this short on the glass, milliseconds, has tapped it. */
+const TAP = 190
+/** Seconds a stick waits where it was left before it goes back to its corner. */
+const LINGER = 1.8
 
 function isUiTarget(target: EventTarget | null): boolean {
   return (
@@ -158,8 +169,10 @@ export class GameInput {
     window.addEventListener('pointerup', this.pointerEnd, { signal, capture: true })
     window.addEventListener('pointercancel', this.pointerEnd, { signal, capture: true })
     window.addEventListener('blur', this.onBlur, options)
+    window.addEventListener('resize', this.onResize, options)
     document.addEventListener('visibilitychange', this.onVisibility, options)
     surface.addEventListener('pointerdown', this.pointerDown, options)
+    surface.addEventListener('lostpointercapture', this.lostCapture, options)
     surface.addEventListener('contextmenu', this.onContextMenu, options)
     this.mountTouchControls()
     this.setEnabled(false)
@@ -183,8 +196,6 @@ export class GameInput {
     this.settings = { ...this.settings, ...settings }
     this.settings.moveDeadzone = Math.max(0, Math.min(0.9, this.settings.moveDeadzone))
     this.settings.aimDeadzone = Math.max(0, Math.min(0.9, this.settings.aimDeadzone))
-    this.moveStick.swipe = newSwipe()
-    this.aimStick.swipe = newSwipe()
   }
 
   clear(): void {
@@ -284,6 +295,9 @@ export class GameInput {
       reload: this.actions.has('reload'),
       releaseAim: this.actions.has('releaseAim'),
       swap: this.actions.has('swap'),
+      rite: this.actions.has('rite'),
+      relic: this.actions.has('relic'),
+      call: this.actions.has('call'),
     }
     this.actions.clear()
     this.pointerActions.clear()
@@ -312,6 +326,10 @@ export class GameInput {
       if (pressed(2)) this.actions.add('reload')
       if (pressed(3)) this.actions.add('swap')
       if (pressed(5)) this.actions.add('special')
+      // A click on the right stick or a press up on the cross; the left stick or down for the relic.
+      if (pressed(11) || pressed(12)) this.actions.add('rite')
+      if (pressed(10) || pressed(13)) this.actions.add('relic')
+      if (pressed(14) || pressed(15)) this.actions.add('call')
     } else {
       for (const index of [0, 6, 7]) if (buttons[index]) this.padBlockedButtons.add(index)
     }
@@ -360,7 +378,9 @@ export class GameInput {
   }
 
   private pointerDown = (event: PointerEvent): void => {
-    if (!this.active || event.pointerType === 'touch' || (event.button !== 0 && event.button !== 2)) return
+    if (!this.active) return
+    if (event.pointerType === 'touch') return this.touchDown(event)
+    if (event.button !== 0 && event.button !== 2) return
     this.mouse = { x: event.clientX, y: event.clientY }
     this.aimMode = 'mouse'
     this.mouseButtons |= event.button === 0 ? 1 : 2
@@ -370,12 +390,12 @@ export class GameInput {
     if (!this.active) return
     if (this.moveStick.pointerId === event.pointerId) {
       if (event.cancelable) event.preventDefault()
-      this.moveTouchStick(this.moveStick, 'dash', event)
+      this.moveThumb(this.moveStick, 'dash', event)
       return
     }
     if (this.aimStick.pointerId === event.pointerId) {
       if (event.cancelable) event.preventDefault()
-      this.moveTouchStick(this.aimStick, 'special', event)
+      this.moveThumb(this.aimStick, 'special', event)
       return
     }
     if (event.pointerType === 'touch') return
@@ -390,7 +410,9 @@ export class GameInput {
     this.releaseTouchButton(event.pointerId)
     if (this.moveStick.pointerId === event.pointerId) this.releaseStick(this.moveStick)
     if (this.aimStick.pointerId === event.pointerId) {
-      if (event.type === 'pointerup' && this.active) this.actions.add('releaseAim')
+      // A tap on the aiming stick asks for a reload, and while one runs it is the tap that times it.
+      const tapped = !this.aimStick.moved && event.timeStamp - this.aimStick.since < TAP
+      if (event.type === 'pointerup' && this.active) this.actions.add(tapped ? 'reload' : 'releaseAim')
       this.releaseStick(this.aimStick)
     }
     if (event.pointerType === 'touch') return
@@ -415,6 +437,7 @@ export class GameInput {
     this.touchControls.hidden = !this.active || !this.hasTouch
     this.touchControls.classList.toggle('is-active', this.active)
     this.touchControls.classList.toggle('has-touch', this.hasTouch)
+    document.body?.classList.toggle('touch-play', this.hasTouch)
   }
 
   private onContextMenu = (event: MouseEvent): void => {
@@ -423,65 +446,117 @@ export class GameInput {
   private onBlur = (): void => {
     this.clear()
   }
+  private onResize = (): void => {
+    for (const stick of [this.moveStick, this.aimStick]) {
+      stick.view.settle()
+      stick.view.measure()
+    }
+  }
+  private lostCapture = (event: PointerEvent): void => {
+    for (const stick of [this.moveStick, this.aimStick]) {
+      if (stick.pointerId !== event.pointerId) continue
+      this.pointerActions.delete(event.pointerId)
+      this.releaseStick(stick)
+    }
+  }
   private onVisibility = (): void => {
     this.clear()
     this.updateTouchControls()
   }
 
   private buttons = new Map<string, HTMLButtonElement>()
-  updateHud(
-    near: boolean,
-    weapon: string,
-    tier: number,
-    swap: boolean,
-    dash: number,
-    ready: number,
-    label: string,
-    guard = false,
-  ) {
-    const buttons = this.buttons
-    const special = buttons.get('special')!
+  button(action: string) {
+    return this.buttons.get(action)!
+  }
+  updateHud(hud: TouchHud) {
+    const { weapon, tier } = hud
+    const special = this.button('special')
     if (special.dataset.weapon !== weapon) {
       // The badge is the special itself; the chip in its corner names the weapon it comes from.
       special.innerHTML = weapon === 'none' ? '' : '<span class="weapon-chip">' + glyph(weapon) + '</span>'
       special.dataset.weapon = weapon
     }
-    special.setAttribute('aria-label', label)
-    special.dataset.tier = String(tier)
-    special.dataset.ready = tier ? 'yes' : 'no'
-    buttons.get('interact')!.dataset.ready = near ? 'yes' : 'no'
-    buttons.get('swap')!.dataset.ready = swap ? 'yes' : 'no'
-    const block = buttons.get('block')!
-    // Block only appears once Raise Guard is learned in the Defence branch.
-    if (block.hidden === guard) block.hidden = !guard
-    block.dataset.ready = weapon === 'none' ? 'no' : 'yes'
-    this.moveStick.element.style.setProperty('--ready', Math.round(dash * 360) + 'deg')
-    this.aimStick.element.style.setProperty('--ready', Math.round(ready * 360) + 'deg')
+    // Asked many times a second. Only a change may touch the page: each write makes it style everything again.
+    mark(special, 'aria-label', hud.special)
+    mark(special, 'data-tier', String(tier))
+    const show = (action: string, there: boolean, ready: boolean) => {
+      const button = this.button(action)
+      if (button.hidden === there) button.hidden = !there
+      mark(button, 'data-ready', ready ? 'yes' : 'no')
+    }
+    mark(special, 'data-ready', tier ? 'yes' : 'no')
+    show('interact', true, hud.near)
+    show('swap', true, hud.swap)
+    // Block only appears once Raise Guard is learned in the Defence branch, and Dash once it can be done.
+    show('block', hud.guard, weapon !== 'none')
+    show('dash', hud.dash, hud.dashReady)
+    show('reload', hud.reload, hud.reloadReady)
   }
+
+  /** Once for each picture: the sticks come after the thumbs, and their rings tell what there is to wait for. */
+  present(dt: number, dash: Dial, load: Dial): void {
+    if (this.touchControls.hidden) return
+    const now = performance.now()
+    this.moveStick.view.tell(dash, now)
+    this.aimStick.view.tell(load, now)
+    this.glide(this.moveStick, this.aimStick, dt)
+    this.glide(this.aimStick, this.moveStick, dt)
+  }
+
+  private glide(stick: Stick, other: Stick, dt: number) {
+    const { thumb, view } = stick
+    if (stick.pointerId === null) {
+      // The thumb has left for one of the badges, and they stay where it left them. Later all of it goes home.
+      const busy = [...this.touchButtons.values()].some(({ element }) => view.actions.contains(element))
+      stick.idle = busy ? 0 : stick.idle + dt
+      if (stick.idle > LINGER) view.glide(view.rest, dt, 0.16)
+      return
+    }
+    stick.idle = 0
+    thumb.follow(dt)
+    this.steer(stick)
+    const half = view.size / 2
+    const box = this.box
+    // It may lean a little further out than it rests, and in as far as the other hand leaves room.
+    box.left = stick === this.moveStick ? view.rest.x - half - 8 : 8
+    box.right = stick === this.aimStick ? view.rest.x + half + 8 : window.innerWidth - 8
+    box.bottom = view.rest.y + half + 8
+    view.glide(roam(this.place, thumb.base, view.rest, view.discs, other.view.discs, other.view.stand, box), dt)
+  }
+  private readonly place: Vector = { x: 0, y: 0 }
+  private readonly box: Box = { left: 0, right: 0, top: 104, bottom: 0 }
 
   private mountTouchControls(): void {
     this.touchControls.className = 'touch-controls'
-    const actions = document.createElement('div')
-    actions.className = 'touch-actions'
-    // Dash has no button: flick the move stick past its rim.
+    // Each button hangs in the cluster of the hand that reaches it.
     const labels = [
-      ['special', 'Special'],
-      ['block', 'Block'],
-      ['interact', 'Interact'],
-      ['swap', 'Swap weapon'],
+      ['special', 'Special', 'aim'],
+      ['block', 'Block', 'aim'],
+      ['interact', 'Interact', 'aim'],
+      ['dash', 'Dash', 'aim'],
+      ['reload', 'Reload', 'aim'],
+      ['rite', 'Rite', 'aim'],
+      ['swap', 'Swap weapon', 'move'],
+      ['relic', 'Relic power', 'move'],
+      ['call', 'Call on your companion', 'move'],
     ] as const
-    for (const [action, label] of labels) {
+    for (const [action, label, side] of labels) {
       const button = document.createElement('button')
       button.type = 'button'
       button.dataset.action = action
       button.setAttribute('aria-label', label)
-      if (action === 'block') button.hidden = true
+      button.hidden = !['special', 'interact', 'swap'].includes(action)
       this.buttons.set(action, button)
       const signal = this.listeners.signal
       button.addEventListener(
         'pointerdown',
         (event) => {
-          if (button.dataset.ready === 'no' || !this.active || (event.pointerType === 'mouse' && event.button !== 0))
+          if (
+            button.dataset.ready === 'no' ||
+            button.dataset.ready === 'live' ||
+            !this.active ||
+            (event.pointerType === 'mouse' && event.button !== 0)
+          )
             return
           event.preventDefault()
           const hold = action === 'block' || action === 'interact' ? action : undefined
@@ -509,98 +584,80 @@ export class GameInput {
         },
         { signal },
       )
-      actions.append(button)
+      const { view } = side === 'aim' ? this.aimStick : this.moveStick
+      view.actions.append(button)
     }
-    this.bindStick(this.moveStick)
-    this.bindStick(this.aimStick)
     this.touchControls.addEventListener('contextmenu', this.onContextMenu, { signal: this.listeners.signal })
-    this.touchControls.append(this.moveStick.element, actions, this.aimStick.element)
+    this.touchControls.append(this.moveStick.view.cluster, this.aimStick.view.cluster)
     this.surface.parentElement?.append(this.touchControls)
   }
 
-  private bindStick(stick: Stick): void {
-    const signal = this.listeners.signal
-    stick.element.addEventListener(
-      'pointerdown',
-      (event) => {
-        if (!this.active || stick.pointerId !== null || event.pointerType === 'mouse') return
-        event.preventDefault()
-        stick.pointerId = event.pointerId
-        stick.origin = { x: event.clientX, y: event.clientY }
-        const box = stick.element.getBoundingClientRect?.()
-        stick.swipe = {
-          center: box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : stick.origin,
-          radius: (box?.width ?? stick.element.clientWidth) / 2,
-          armed: true,
-          started: event.timeStamp,
-        }
-        const { center, radius } = stick.swipe
-        const rect = stick.element.style
-        for (const [side, room] of [
-          ['left', center.x],
-          ['right', window.innerWidth - center.x],
-          ['top', center.y],
-          ['bottom', window.innerHeight - center.y],
-        ] as const)
-          rect.setProperty('--gate-' + side, radius - limitGate(radius, room) - stick.element.clientLeft + 'px')
-        capturePointer(stick.element, event.pointerId)
-        stick.element.classList.add('is-held')
-      },
-      { signal },
-    )
-    stick.element.addEventListener(
-      'lostpointercapture',
-      (event) => {
-        if (stick.pointerId !== event.pointerId) return
-        this.pointerActions.delete(event.pointerId)
-        this.releaseStick(stick)
-      },
-      { signal },
-    )
+  /**
+   * A thumb on the open glass. In the lower corner of its hand it takes hold of the stick, wherever in that corner
+   * it lands. What stands on the page above the picture, buttons and all, is never asked.
+   */
+  private touchDown(event: PointerEvent): void {
+    const { innerWidth: width, innerHeight: height } = window
+    const { clientX: x, clientY: y } = event
+    this.moveStick.view.measure()
+    this.aimStick.view.measure()
+    // With one hand to play there is no aiming stick, and the other has the glass almost to itself.
+    const alone = !this.aimStick.view.size
+    const share = alone ? 0.66 : width > height ? 0.42 : 0.5
+    const stick = x < width * share ? this.moveStick : x > width * (1 - share) && !alone ? this.aimStick : undefined
+    if (!stick || stick.pointerId !== null) return
+    const { view, thumb } = stick
+    if (y < Math.max(this.box.top, view.rest.y - RISE - view.size)) return
+    if (event.cancelable) event.preventDefault()
+    stick.pointerId = event.pointerId
+    stick.since = event.timeStamp
+    stick.moved = false
+    thumb.down(x, y, event.timeStamp, view.size / 2)
+    capturePointer(this.surface, event.pointerId)
+    view.hold(true)
   }
 
-  private moveTouchStick(stick: Stick, action: 'dash' | 'special', event: PointerEvent): void {
-    const radius = Math.max(28, stick.element.clientWidth * 0.39)
-    const x = (event.clientX - stick.origin.x) / radius
-    const y = (event.clientY - stick.origin.y) / radius
-    const aim = action === 'special'
-    const visual = stickVector(x, y, aim ? this.settings.aimDeadzone : this.settings.moveDeadzone)
-    const invertX = aim && this.settings.invertAimX ? -1 : 1
-    const invertY = aim && this.settings.invertAimY ? -1 : 1
-    stick.vector = { x: visual.x * invertX, y: visual.y * invertY }
-    stick.element.style.setProperty('--stick-x', `${visual.x * radius}px`)
-    stick.element.style.setProperty('--stick-y', `${visual.y * radius}px`)
-    const swipe = stick.swipe
-    const travel = swipeProgress(
-      swipe.center,
-      swipe.radius,
+  private moveThumb(stick: Stick, action: 'dash' | 'special', event: PointerEvent): void {
+    const { thumb, view } = stick
+    const flick = thumb.move(
       event.clientX,
       event.clientY,
+      event.timeStamp,
       window.innerWidth || Infinity,
       window.innerHeight || Infinity,
     )
-    const enabled = this.settings.swipes && (!aim || !this.settings.buttonSpecial)
-    stick.element.style.setProperty('--swipe-progress', String(enabled ? Math.min(1, travel) : 0))
-    if (!enabled) return
-    if (
-      Math.max(Math.abs(event.clientX - swipe.center.x), Math.abs(event.clientY - swipe.center.y)) <
-      swipe.radius * 0.85
-    ) {
-      swipe.armed = true
-      swipe.started = event.timeStamp
-    }
-    if (!swipe.armed || travel < 1) return
-    swipe.armed = false
-    const length = Math.hypot(x, y)
-    if (!length) return
-    const direction = { x: (x * invertX) / length, y: (y * invertY) / length }
-    const pending: PointerAction = { action }
-    if (aim) pending.special = direction
-    else {
-      const speed = 1 - Math.min(1, Math.max(0, event.timeStamp - swipe.started) / 240)
-      pending.dash = { direction, power: 0.88 + 0.19 * speed + 0.2 * Math.min(1, travel - 1) }
-    }
-    this.pointerActions.set(event.pointerId, pending)
+    this.steer(stick)
+    if (!flick || !this.swipes(action)) return
+    const { direction } = flick
+    view.burst(direction.x, direction.y)
+    if (action === 'dash') navigator.vibrate?.(9)
+    this.pointerActions.set(
+      event.pointerId,
+      action === 'dash'
+        ? { action, dash: { direction, power: dashPower(flick) } }
+        : { action, special: this.turned(direction) },
+    )
+  }
+  private swipes(action: 'dash' | 'special') {
+    return this.settings.swipes && (action === 'dash' || !this.settings.buttonSpecial)
+  }
+  private turned(v: Vector): Vector {
+    return { x: v.x * (this.settings.invertAimX ? -1 : 1), y: v.y * (this.settings.invertAimY ? -1 : 1) }
+  }
+
+  /** Where the thumb stands in the stick is where she goes, and how the stick leans. */
+  private steer(stick: Stick): void {
+    const { thumb, view } = stick
+    const aim = stick === this.aimStick
+    const full = thumb.radius * 0.78
+    const seen = stickVector(
+      (thumb.at.x - thumb.base.x) / full,
+      (thumb.at.y - thumb.base.y) / full,
+      aim ? this.settings.aimDeadzone : this.settings.moveDeadzone,
+    )
+    if (seen.x || seen.y) stick.moved = true
+    stick.vector = aim ? this.turned(seen) : seen
+    view.steer(seen.x, seen.y, this.swipes(aim ? 'special' : 'dash') ? thumb.strain : 0)
   }
 
   private releaseTouchButton(pointerId: number): void {
@@ -615,11 +672,17 @@ export class GameInput {
     const id = stick.pointerId
     stick.pointerId = null
     stick.vector = neutral
-    stick.swipe = newSwipe()
-    stick.element.style.removeProperty?.('--swipe-progress')
-    stick.element.classList.remove('is-held')
-    stick.element.style.setProperty('--stick-x', '0px')
-    stick.element.style.setProperty('--stick-y', '0px')
-    if (id !== null) releasePointer(stick.element, id)
+    stick.view.hold(false)
+    if (id !== null) releasePointer(this.surface, id)
   }
+}
+
+/** A hard swipe throws her further than a lazy one. */
+function dashPower({ speed }: Flick) {
+  return 0.88 + 0.32 * Math.min(1, Math.max(0, (speed - 0.35) / 1.6))
+}
+
+/** Set an attribute only when it says something new. */
+function mark(node: HTMLElement, name: string, value: string) {
+  if (node.getAttribute(name) !== value) node.setAttribute(name, value)
 }

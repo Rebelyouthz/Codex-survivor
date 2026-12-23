@@ -1,25 +1,39 @@
+import { ALL_CALLING_CARDS, callingMetric } from './callings.ts'
+import { POWER_QUALITY, STRENGTH } from './deal.ts'
 import { manualGrowth, passiveWeight, powerWeight, type PathId } from './refinement.ts'
 import { WEAPON_SPECS, type WeaponId, type CardChoice } from './combat.ts'
 import { lootIcon } from './rewards.ts'
 import { bladeCount } from './steel.ts'
 import { CIRCUITS, type Tuning } from './talents.ts'
 const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches
-const number = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 })
-export function cardMetric(c: CardChoice, tuning: Tuning, run?: Pick<import('./combat.ts').CombatSim, 'pathRank'>) {
+const number = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: n < 10 ? 2 : 1 })
+/** What a card gives after it is taken, or with `now` what it gives already. */
+export function cardMetric(
+  c: CardChoice,
+  tuning: Tuning,
+  run?: Pick<import('./combat.ts').CombatSim, 'pathRank' | 'quality'>,
+  now = false,
+) {
   const branch = (id: PathId) => run?.pathRank(c.id, id) ?? 0
-  const n = c.kind === 'power' ? powerWeight(c.nextLevel) : c.nextLevel,
-    p = passiveWeight(c.nextLevel),
+  const rank = now ? c.level : c.nextLevel
+  // What the grades of earlier picks have added, and this one with them.
+  const quality = (run?.quality[c.id] ?? 0) + (now ? 0 : (c.worth ?? 0))
+  const n = c.kind === 'power' ? powerWeight(rank) : rank + quality,
+    p = passiveWeight(rank) + quality,
     id = c.id,
     slot = id as keyof Tuning
+  if (ALL_CALLING_CARDS.some((card) => card.id === id)) return callingMetric(id, n)
+  const strength = 1 + POWER_QUALITY * quality
 
   const mask = tuning[slot] ?? 0,
     a = !!(mask & 1),
     b = !!(mask & 2)
   if (c.kind === 'manual') {
     const spec = WEAPON_SPECS[id as WeaponId]
+    const growth = manualGrowth(id, rank, quality)
     return c.level
-      ? 'Damage +' + Math.round(100 * manualGrowth(id, n)) + ' % from the base value'
-      : number(spec.damage * (1 + manualGrowth(id, n))) + ' damage · ' + number(spec.cadence) + ' s'
+      ? '+' + number(100 * growth) + ' % damage'
+      : number(spec.damage * (1 + growth)) + ' damage · ' + number(spec.cadence) + ' s'
   }
   const stats: Record<string, string> = {
     'storm-tide': 'Water & lightning · +' + number(2.6 * (n - 1)) + '% damage',
@@ -36,14 +50,14 @@ export function cardMetric(c: CardChoice, tuning: Tuning, run?: Pick<import('./c
       number(1.35 + 0.12 * n + 0.55 * branch('echo') + (a ? 0.35 : 0)) +
       ' m radius',
     blades:
-      bladeCount(c.nextLevel, branch('signature')) +
+      bladeCount(rank, branch('signature')) +
       ' blades · ' +
       number(1.95 + 0.13 * n + 0.6 * branch('technique') + (a ? 0.5 : 0)) +
       ' m radius',
     scythe:
       number(3.05 + 0.2 * n + 0.55 * branch('signature') + (a ? 0.6 : 0)) +
       ' m reach · ' +
-      number(27 + 7.5 * n) +
+      number((27 + 7.5 * n) * strength) +
       ' base damage',
     dodge: number(4.5 * p) + '% chance to dodge',
     span: '+' + number(7 * p) + '% area',
@@ -54,15 +68,15 @@ export function cardMetric(c: CardChoice, tuning: Tuning, run?: Pick<import('./c
       ' fires · ' +
       number(1.2 + 0.08 * n + 0.45 * branch('technique') + (a ? 0.25 : 0)) +
       ' m radius',
-    opener: '+' + 9 * n + '% opening volley',
-    horizon: '+' + 4 * n + '% shot speed',
-    'reserve-core': '−' + 1.5 * n + '% cooldown',
+    opener: '+' + number(9 * n) + '% opening volley',
+    horizon: '+' + number(4 * n) + '% shot speed',
+    'reserve-core': '−' + number(1.5 * n) + '% cooldown',
     executioner: 'Execute below ' + number(6 + 2 * p) + '% HP',
     frenzy: Math.round(3 * p) + ' stacks · +4% rate each',
     aura:
       number(2.35 + 0.3 * n + 0.4 * branch('signature') + (a ? 1 : 0)) +
       ' m · ' +
-      number(8 + 5.2 * n + (b ? 6 : 0)) +
+      number((8 + 5.2 * n + (b ? 6 : 0)) * strength) +
       ' base damage',
     meteor:
       number(2.45 + 0.32 * n + 0.45 * branch('signature') + (a ? 0.9 : 0)) +
@@ -87,7 +101,7 @@ export function cardMetric(c: CardChoice, tuning: Tuning, run?: Pick<import('./c
     nova:
       number(4 + 0.4 * n + 0.65 * branch('signature') + (a ? 1.5 : 0)) +
       ' m · ' +
-      number(15 + 5 * n + (b ? 12 : 0)) +
+      number((15 + 5 * n + (b ? 12 : 0)) * strength) +
       ' base damage',
     rift:
       number(4 + 0.4 * n + 0.8 * branch('echo') + (a ? 1.5 : 0)) +
@@ -98,21 +112,77 @@ export function cardMetric(c: CardChoice, tuning: Tuning, run?: Pick<import('./c
     pierce:
       '+' +
       Math.ceil(p) +
-      (n === 1 ? ' enemy' : ' enemies') +
+      (Math.ceil(p) === 1 ? ' enemy' : ' enemies') +
       ' per bullet' +
-      (n > 3 ? ' · +' + (n - 3) * 2.5 + '% damage' : ''),
+      (rank > 3 ? ' · +' + (rank - 3) * 2.5 + '% damage' : ''),
     split: '+1 projectile per gun · +1 blade · +' + number(4 * p) + '% side damage',
     stride: '+' + number(9 * p) + ' % speed rating',
-    vital: n > 4 ? '+9 max HP · heal 14' : '+18 max HP · heal 24',
+    vital:
+      '+' +
+      Math.round((rank > 4 ? 9 : 18) * (c.worth === undefined ? 1 : STRENGTH[c.rarity])) +
+      ' max HP · heal ' +
+      Math.round((rank > 4 ? 14 : 24) * (c.worth === undefined ? 1 : STRENGTH[c.rarity])),
     vamp: '+' + number(3 * p) + ' HP every sixth defeat',
     stock: '+' + number(8 * p) + ' % special damage',
     field: '+' + number(0.65 * n) + ' m pickup radius',
     focus: '+' + number(20 * p) + ' % base charge',
     'electric-shot': '+' + number(13 * p) + ' % electric shot damage',
-    thorns: 12 * n + ' damage on parry',
-    shock: 1 + n + ' targets per discharge',
+    thorns: number(12 * n) + ' damage on parry',
+    shock: 1 + rank + ' targets · ' + number(10 + 4 * n) + ' damage',
   }
-  return (stats[id] ?? '') + (mask && Object.hasOwn(CIRCUITS, id) ? ' · MOD' : '')
+  const shown = stats[id] ?? ''
+  // Powers whose line speaks of reach and count say what their grades add to the blow.
+  const extra = c.kind === 'power' && quality > 0.005 && !/base damage/.test(shown)
+  return (
+    shown +
+    (extra ? ' · +' + Math.round(100 * (strength - 1)) + '% damage' : '') +
+    (mask && Object.hasOwn(CIRCUITS, id) ? ' · MOD' : '')
+  )
+}
+
+/** What a card does, in words. How much it does depends on its grade and stands in the line below. */
+const plain: Record<string, string> = {
+  edge: 'Every weapon hits harder. Rank 3 grants piercing fire and a wider katana sweep.',
+  tempo: 'Attack faster. Rank 3 also speeds up reloading.',
+  stride: 'Run faster and dash more often.',
+  dodge: 'A chance to slip aside from a blow, unharmed.',
+  span: 'Wider blasts, automatic powers and katana sweeps.',
+  linger: 'Weapon hits also bleed. Fire, poison and bleeding bite deeper.',
+  opener: 'The first volley of a full magazine hits harder.',
+  vamp: 'Every sixth enemy defeated restores health.',
+  focus: 'Every kill fills more of the special meter.',
+  vital: 'A larger life bar, and some of it back at once.',
+  executioner: 'Hits cut down any foe but a Warden left close to death.',
+  frenzy: 'Each kill speeds up your attacks for three seconds, and it stacks.',
+  scavenger: 'Every rune is worth more XP, and loot answers from farther away.',
+  'reserve-core': 'Automatic powers recover faster.',
+  horizon: 'Ranged shots travel faster and farther.',
+  'cinder-step': 'Dashing ignites the ground you leave. Rank 8 ignites your landing too.',
+  'cold-front': 'Finish a reload to release a freezing ring. Rank 8 doubles its damage.',
+  lode: 'Hitting cover pulls foes into the impact every 0.8 s. Evolve for a wider pull.',
+  undertow: 'Each level wave draws a gravity well. Evolve to freeze the centre.',
+  fault: 'Every eighth kill fractures the ground under Liv. Evolve for every fifth.',
+}
+export const cardWords = (c: CardChoice) =>
+  plain[c.id] && !c.fusion ? plain[c.id]! + (c.description.match(/ \+(3 charge|12 HP)\.$/)?.[0] ?? '') : c.description
+
+/** The line that sells a card: every number that moves is shown as before and after. */
+export function gain(before: string, after: string): { text: string; was?: string; now?: string; rest?: string }[] {
+  const old = before.split(' · ')
+  const shape = (part: string) => part.replace(/[\d.]+/g, '#')
+  return after.split(' · ').map((part) => {
+    const match = old.find((other) => shape(other) === shape(part))
+    if (!match || match === part) return { text: part }
+    const from = match.match(/[\d.]+/g)!,
+      to = part.match(/[\d.]+/g)!
+    const index = to.findIndex((value, i) => value !== from[i])
+    let at = 0
+    for (let i = 0; i < index; i++) at = part.indexOf(to[i]!, at) + to[i]!.length
+    at = part.indexOf(to[index]!, at)
+    // From nothing to something needs no comparison.
+    if (from[index] === '0') return { text: part }
+    return { text: part.slice(0, at), was: from[index], now: to[index], rest: part.slice(at + to[index]!.length) }
+  })
 }
 
 export async function sealCard(target: HTMLButtonElement) {

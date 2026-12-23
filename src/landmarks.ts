@@ -1,5 +1,7 @@
 import { lamp } from './lanterns.ts'
 import * as THREE from 'three'
+import { spire, unitStone, type Dress } from './nature.ts'
+import { abbey, hall, witchwood } from './blakulla.ts'
 import type { Biome } from './world.ts'
 
 export type Site = Exclude<Biome, 'hideout'> | 'shaft' | 'pyramid'
@@ -14,15 +16,33 @@ const shapes = {
   lamp: () => new THREE.BoxGeometry(),
   column: () => new THREE.CylinderGeometry(0.5, 0.5, 1, 16),
   lens: () => new THREE.IcosahedronGeometry(0.5, 1),
-  crystal: () => new THREE.OctahedronGeometry(0.5),
-  rock: () => new THREE.DodecahedronGeometry(0.5),
+  crystal: () => spire(63).scale(1.7, 1, 1.7),
+  rock: () => unitStone(61, 1, 0.8, 0.9, { round: 0.5, steps: 5 }),
   cap: () => new THREE.CylinderGeometry(0, 0.71, 1, 4).rotateY(Math.PI / 4),
   hoop: () => new THREE.TorusGeometry(0.5, 0.012, 5, 44),
+  /** A raised stone, broad at the foot and rounded at the top. */
+  stele: () => unitStone(71, 1, 1, 1, { round: 0.42, bite: 0.08, cuts: 6, steps: 6 }),
+  bell: () =>
+    new THREE.LatheGeometry(
+      [
+        [0.42, 0],
+        [0.5, 0.02],
+        [0.46, 0.12],
+        [0.36, 0.34],
+        [0.31, 0.62],
+        [0.27, 0.8],
+        [0.14, 0.9],
+        [0.08, 0.93],
+        [0.08, 1.04],
+        [0, 1.06],
+      ].map(([x, y]) => new THREE.Vector2(x, y! - 0.5)),
+      22,
+    ),
 }
 type Shape = keyof typeof shapes
 
 // One instanced draw per shape. Only the small moving assembly changes transform each frame.
-class Pieces {
+export class Pieces {
   private batches = new Map<Shape, Array<{ matrix: THREE.Matrix4; color: number }>>()
   private part = new THREE.Object3D()
 
@@ -63,14 +83,22 @@ class Pieces {
     this.add(shape, color, x + Math.sin(angle) * radius, y, z + Math.cos(angle) * radius, w, h, d, angle)
   }
 
-  build() {
+  /** `still` is false for the assembly that turns: grain laid on from the outside would slide over it. */
+  build(still = true) {
     const group = new THREE.Group()
     const tint = new THREE.Color()
     const lit = new THREE.MeshStandardMaterial({ roughness: 0.8, flatShading: true })
+    if (still) lit.userData.wears = { map: 'rock', span: 2.6, settles: false } satisfies Dress
+    const stone = new THREE.MeshStandardMaterial({ roughness: 0.92, vertexColors: true })
+    if (still) stone.userData.wears = { map: 'rock', span: 2.6 } satisfies Dress
     const bright = new THREE.MeshBasicMaterial({ toneMapped: false })
     for (const [shape, parts] of this.batches) {
       const glow = shape === 'lamp' || shape === 'lens' || shape === 'hoop'
-      const mesh = new THREE.InstancedMesh(shapes[shape](), glow ? bright : lit, parts.length)
+      const mesh = new THREE.InstancedMesh(
+        shapes[shape](),
+        glow ? bright : shape === 'rock' || shape === 'crystal' || shape === 'stele' ? stone : lit,
+        parts.length,
+      )
       for (const [i, part] of parts.entries()) {
         mesh.setMatrixAt(i, part.matrix)
         mesh.setColorAt(i, tint.setHex(part.color))
@@ -322,6 +350,9 @@ const plans: Record<Site, [(p: Pieces, moving: Pieces) => void, number, number, 
   antarctica: [station, -6, 5.3, 12],
   shaft: [shaft, 12, 5.85, 18],
   hollow: [hollow, -14, 4.4, -13],
+  witchwood: [witchwood, -3, 3.9, -9.5],
+  abbey: [abbey, 0, 3.3, -14],
+  blakulla: [hall, 0, 5.4, -27],
 }
 
 export function landmarks(site: Site, glow: number, radius: number) {
@@ -340,17 +371,18 @@ export function landmarks(site: Site, glow: number, radius: number) {
   const group = fixed.build()
   group.name = 'landmarks'
   group.userData.site = site
-  const rotor = mobile.build()
+  const rotor = mobile.build(false)
   rotor.position.set(x, y, z)
   group.add(rotor)
-  const light = lamp(site === 'hollow' ? ember : glow, 26, 10)
-  light.position.set(x, y - 0.2, z)
+  const fire = site === 'witchwood'
+  const light = lamp(site === 'hollow' ? ember : fire ? 0xff8a3a : glow, fire ? 60 : 26, fire ? 15 : 10)
+  light.position.set(x, fire ? 1.9 : y - 0.2, z)
   group.add(light)
   const animate = (time: number) => {
     if (site !== 'quarry') rotor.rotation.y = time * (site === 'shaft' ? 1.24 : 0.52)
     if (site !== 'antarctica' && site !== 'shaft')
       rotor.position.y = y + Math.sin(time * 1.1) * (site === 'quarry' ? 0.58 : 0.23)
-    light.intensity = 29 + Math.sin(time * 2.1) * 5
+    light.intensity = fire ? 62 + Math.sin(time * 9.1) * 6 + Math.sin(time * 14.3) * 5 : 29 + Math.sin(time * 2.1) * 5
   }
   return { group, animate }
 }

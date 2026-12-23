@@ -1,0 +1,455 @@
+import * as THREE from 'three'
+import type { CombatEvent, CombatSim } from './combat.ts'
+
+/**
+ * What the ground remembers. One small map of the place holds, for every third of a metre, how the grass leans, how
+ * flat it lies and whether a blade or a fire has been there. Steps, shots, blows and blasts write to it; grass,
+ * flowers and the soil itself read it on the card. A step costs a few numbers here and nothing per blade.
+ *
+ * The lean is a spring, so grass that is pushed swings back past upright and settles. What is trodden rises again,
+ * but not all the way: the way somebody walked stays in the field, and wears deeper the more feet follow it.
+ */
+export const TURF = { cells: 256, cell: 0.32 }
+const N = TURF.cells,
+  MASK = N - 1,
+  SPAN = N * TURF.cell
+/** Radians per second, and how much of the swing each second takes away. */
+const STIFF = 13.5,
+  LOSS = 5.4,
+  /** How soon trodden grass has risen as far as it will. */
+  RISE = 1.7,
+  /** One pass of feet, and the most that feet can do. */
+  PASS = 0.44,
+  WORN = 0.82,
+  /** Seconds until half of a path has grown out. */
+  HEAL = 170
+const clamp = (v: number, low: number, high: number) => (v < low ? low : v > high ? high : v)
+
+export class Turf {
+  private readonly leanX = new Float32Array(N * N)
+  private readonly leanZ = new Float32Array(N * N)
+  private readonly rushX = new Float32Array(N * N)
+  private readonly rushZ = new Float32Array(N * N)
+  /** Which way it was trodden. */
+  private readonly wayX = new Float32Array(N * N)
+  private readonly wayZ = new Float32Array(N * N)
+  private readonly flat = new Float32Array(N * N)
+  private readonly worn = new Float32Array(N * N)
+  /** 0 whole, 0.5 cut down, 1 burnt off. */
+  private readonly harm = new Float32Array(N * N)
+  private readonly moving = new Int32Array(N * N)
+  private readonly awake = new Uint8Array(N * N)
+  /** Where each foe last put its foot down, two numbers to a foe. */
+  private readonly steps = new Float32Array(256 * 2)
+  private count = 0
+  private healed = 0
+  private since = 0
+  private stale = false
+  private frame = 0
+  readonly bytes = new Uint8Array(N * N * 4)
+  readonly map: THREE.DataTexture
+  /** Something shook the ground here: the trees around it answer. Set by the world. */
+  onShock?: (x: number, z: number, radius: number, power: number) => void
+  /** Blades cut through standing grass: loose straws fly. Set by the world. */
+  onMown?: (x: number, z: number, dx: number, dz: number, straws: number) => void
+
+  constructor() {
+    this.map = new THREE.DataTexture(this.bytes, N, N)
+    this.map.name = 'turf'
+    this.map.wrapS = this.map.wrapT = THREE.RepeatWrapping
+    this.map.magFilter = this.map.minFilter = THREE.LinearFilter
+    this.map.userData.shared = true
+    this.reset()
+  }
+
+  /** How many cells still move. */
+  get restless() {
+    return this.count
+  }
+  private at(x: number, z: number) {
+    return ((Math.floor(z / TURF.cell) + N / 2) & MASK) * N + ((Math.floor(x / TURF.cell) + N / 2) & MASK)
+  }
+  read(x: number, z: number) {
+    const i = this.at(x, z)
+    return { x: this.leanX[i]!, z: this.leanZ[i]!, flat: this.flat[i]!, worn: this.worn[i]!, harm: this.harm[i]! }
+  }
+
+  /** Water and cooling rock close behind the foot: there the steps show for a breath and nothing stays. */
+  private forgets = false
+  /** A new place: nobody has walked here yet. */
+  reset(forgets = false) {
+    this.forgets = forgets
+    for (const field of [
+      this.leanX,
+      this.leanZ,
+      this.rushX,
+      this.rushZ,
+      this.wayX,
+      this.wayZ,
+      this.flat,
+      this.worn,
+      this.harm,
+      this.awake,
+    ])
+      field.fill(0)
+    this.count = 0
+    for (let i = 0; i < this.bytes.length; i += 4) {
+      this.bytes[i] = this.bytes[i + 1] = 128
+      this.bytes[i + 2] = this.bytes[i + 3] = 0
+    }
+    this.map.needsUpdate = true
+  }
+
+  private wake(i: number) {
+    if (this.awake[i]) return
+    this.awake[i] = 1
+    this.moving[this.count++] = i
+  }
+
+  /** Feet, paws and falling bodies. The grass lies down the way they went and away from where they stood. */
+  tread(x: number, z: number, dx: number, dz: number, radius: number, weight: number) {
+    const r = radius + TURF.cell * 0.5
+    const x0 = Math.floor((x - r) / TURF.cell),
+      x1 = Math.floor((x + r) / TURF.cell),
+      z0 = Math.floor((z - r) / TURF.cell),
+      z1 = Math.floor((z + r) / TURF.cell)
+    for (let cz = z0; cz <= z1; cz++)
+      for (let cx = x0; cx <= x1; cx++) {
+        const ox = (cx + 0.5) * TURF.cell - x,
+          oz = (cz + 0.5) * TURF.cell - z
+        const far = Math.sqrt(ox * ox + oz * oz)
+        const press = clamp((r - far) / (r * 0.55), 0, 1)
+        if (press <= 0) continue
+        const i = ((cz + N / 2) & MASK) * N + ((cx + N / 2) & MASK)
+        if (press > this.flat[i]!) {
+          // Newly pressed: note the way, and count this pass toward the path.
+          const out = far > 0.05 ? 0.62 / far : 0
+          const wx = dx + ox * out,
+            wz = dz + oz * out,
+            long = Math.sqrt(wx * wx + wz * wz)
+          if (long > 0.01) {
+            this.wayX[i] = wx / long
+            this.wayZ[i] = wz / long
+          }
+          if (!this.forgets && this.flat[i]! < this.worn[i]! + 0.25)
+            this.worn[i] = Math.min(WORN, this.worn[i]! + PASS * weight * press * (1 - this.worn[i]!))
+          this.flat[i] = press
+        }
+        this.wake(i)
+      }
+  }
+
+  private kick(i: number, x: number, z: number) {
+    this.rushX[i] = clamp(this.rushX[i]! + x, -16, 16)
+    this.rushZ[i] = clamp(this.rushZ[i]! + z, -16, 16)
+    this.wake(i)
+  }
+
+  /** Air that is thrown outward: a blast, a slam, a landing. `burn` leaves its mark in the middle. */
+  blast(x: number, z: number, radius: number, power: number, burn = 0) {
+    const r = Math.min(radius, 9)
+    const x0 = Math.floor((x - r) / TURF.cell),
+      x1 = Math.floor((x + r) / TURF.cell),
+      z0 = Math.floor((z - r) / TURF.cell),
+      z1 = Math.floor((z + r) / TURF.cell)
+    for (let cz = z0; cz <= z1; cz++)
+      for (let cx = x0; cx <= x1; cx++) {
+        const ox = (cx + 0.5) * TURF.cell - x,
+          oz = (cz + 0.5) * TURF.cell - z
+        const far = Math.sqrt(ox * ox + oz * oz)
+        if (far >= r) continue
+        const i = ((cz + N / 2) & MASK) * N + ((cx + N / 2) & MASK)
+        const near = 1 - far / r,
+          push = (power * near * (0.4 + 0.6 * near)) / Math.max(0.2, far)
+        this.kick(i, ox * push, oz * push)
+        if (!burn) continue
+        const ragged = 0.8 + 0.4 * Math.sin(cx * 2.7 + cz * 1.9) * Math.sin(cz * 3.1 - cx)
+        const char = clamp((burn * ragged - far) / (burn * 0.5), 0, 1)
+        if (char > 0) this.harm[i] = Math.max(this.harm[i]!, 0.5 + 0.5 * char)
+      }
+  }
+
+  /** What flies low over the field drags the air along and parts the grass to either side. */
+  pass(x: number, z: number, dx: number, dz: number, power: number) {
+    const px = -dz,
+      pz = dx
+    for (let k = -1; k <= 1; k++) {
+      const i = this.at(x + px * k * TURF.cell, z + pz * k * TURF.cell)
+      const drag = power * (k ? 0.45 : 0.8),
+        part = power * 0.6 * k
+      this.kick(i, dx * drag + px * part, dz * drag + pz * part)
+    }
+  }
+
+  /** A blade through the grass: what it reaches is cut, and falls the way the edge went. Returns the cells cut. */
+  mow(x: number, z: number, aimX: number, aimZ: number, near: number, reach: number, arc: number, way: number) {
+    const limit = Math.cos(Math.min(Math.PI, arc))
+    let cut = 0
+    const c0 = Math.floor((x - reach) / TURF.cell),
+      c1 = Math.floor((x + reach) / TURF.cell),
+      z0 = Math.floor((z - reach) / TURF.cell),
+      z1 = Math.floor((z + reach) / TURF.cell)
+    for (let cz = z0; cz <= z1; cz++)
+      for (let cx = c0; cx <= c1; cx++) {
+        const ox = (cx + 0.5) * TURF.cell - x,
+          oz = (cz + 0.5) * TURF.cell - z
+        const far = Math.sqrt(ox * ox + oz * oz)
+        if (far > reach || far < near || ox * aimX + oz * aimZ < limit * far) continue
+        const i = ((cz + N / 2) & MASK) * N + ((cx + N / 2) & MASK)
+        const edge = clamp((reach - far) / 0.5, 0, 1)
+        this.kick(
+          i,
+          ((-oz * way + ox * 0.35) / Math.max(0.3, far)) * 6 * edge,
+          ((ox * way + oz * 0.35) / Math.max(0.3, far)) * 6 * edge,
+        )
+        const deep = 0.5 * edge * (0.55 + 0.45 * Math.sin(cx * 5.1 + cz * 3.3) ** 2)
+        if (deep > this.harm[i]! + 0.06) {
+          this.harm[i] = Math.min(0.5, this.harm[i]! + deep * 0.62)
+          cut++
+        }
+      }
+    return cut
+  }
+
+  /** Everybody who stands in the field, and everything that flies through it. */
+  bodies(sim: CombatSim) {
+    this.frame++
+    const { x: hx, y: hy } = sim.player
+    for (const foe of sim.enemies) {
+      // A third of them each time is enough: nobody crosses a cell in three pictures.
+      if (!foe.active || (foe.id + this.frame) % 3 || foe.z > 0.35 || foe.kind === 'wing') continue
+      if (Math.abs(foe.x - hx) > 22 || Math.abs(foe.y - hy) > 20) continue
+      const o = (foe.id & 255) * 2
+      const dx = foe.x - this.steps[o]!,
+        dy = foe.y - this.steps[o + 1]!
+      const far = Math.sqrt(dx * dx + dy * dy)
+      this.steps[o] = foe.x
+      this.steps[o + 1] = foe.y
+      const k = far > 0.004 && far < 1.5 ? 1 / far : 0
+      const wide = foe.radius
+      this.tread(foe.x, foe.y, dx * k, dy * k, clamp(wide * 0.8, 0.26, 1.3), clamp(wide, 0.35, 1.6))
+    }
+    let seen = 0
+    for (const shot of sim.projectiles) {
+      if (!shot.active) continue
+      if (++seen > 220) break
+      if (shot.z > 1.7 || Math.abs(shot.x - hx) > 20 || Math.abs(shot.y - hy) > 18) continue
+      const speed = Math.sqrt(shot.vx * shot.vx + shot.vy * shot.vy)
+      if (speed < 1) continue
+      this.pass(shot.x, shot.y, shot.vx / speed, shot.vy / speed, clamp(speed * 0.05 + shot.radius * 2, 0.7, 3.4))
+    }
+  }
+
+  /** What an event of the fight does to the field around it. */
+  feel(event: CombatEvent) {
+    const { x, y, dx, dy } = event
+    switch (event.type) {
+      case 'attack': {
+        if (event.weapon === 'enemy') {
+          if (event.message === 'Rake') this.mow(x, y, dx, dy, 0.3, 1.7, 1.1, 1)
+          else if (event.strike) this.blast(x + dx * 0.8, y + dy * 0.8, clamp(event.strikeReach ?? 1.6, 1, 4), 5)
+          return
+        }
+        if (event.weapon === 'katana') {
+          const way = (event.bladeStep ?? 0) % 2 ? 1 : -1
+          const stab = event.message === 'stab' || event.message === 'execution'
+          const cut = stab
+            ? this.mow(x, y, dx, dy, 0.4, 2.5, 0.22, way)
+            : this.mow(x, y, dx, dy, 0.35, 2.25, event.message === 'spin' ? Math.PI : 1.25, way)
+          if (cut > 2) this.onMown?.(x + dx * 1.3, y + dy * 1.3, dx, dy, Math.min(8, 2 + (cut >> 2)))
+        } else if (event.weapon === 'censer') this.blast(x + dx * 1.2, y + dy * 1.2, 2.2, 6)
+        else {
+          // The breath of the muzzle flattens a cone before it.
+          for (let i = 1; i <= 5; i++) this.pass(x + dx * i * 0.4, y + dy * i * 0.4, dx, dy, 5.4 - i * 0.7)
+        }
+        return
+      }
+      case 'host':
+        if (event.source === 'land') this.blast(x, y, event.power * 1.4, 8)
+        else if (event.source === 'doom') this.blast(x, y, 9, 10)
+        else if (event.source === 'knock' || event.source === 'tap' || event.source === 'stuck') this.blast(x, y, 4, 7)
+        return
+      case 'special':
+        if (event.weapon === 'katana') {
+          const cut = this.mow(x, y, dx, dy, 0.3, 3, Math.PI, 1)
+          if (cut > 2) this.onMown?.(x, y, 0, 0, 12)
+        }
+        this.blast(x, y, 3.2, 7)
+        return
+      case 'explosion': {
+        const ceremony = event.source === 'chest' || event.source === 'cache' || !!event.source?.startsWith('trial')
+        const reach = clamp(event.power, 1.2, 5)
+        const hot = !ceremony && event.element !== 'ice' && event.element !== 'physical'
+        this.blast(x, y, ceremony ? 3.4 : reach * 2, ceremony ? 7 : 13, hot ? reach * 0.62 : 0)
+        this.onShock?.(x, y, reach * 1.9, ceremony ? 0.5 : 1.25)
+        return
+      }
+      case 'surge':
+        this.blast(x, y, 9, 15)
+        this.onShock?.(x, y, 11, 1.3)
+        return
+      case 'power':
+        if (event.powerPhase === 'cast') return
+        this.blast(
+          x,
+          y,
+          clamp(event.power * 1.4, 2, 9),
+          12,
+          event.element === 'fire' ? clamp(event.power * 0.5, 0.8, 3) : 0,
+        )
+        this.onShock?.(x, y, clamp(event.power * 1.4, 2, 9), 1.1)
+        return
+      case 'dash':
+        for (let i = 0; i < 4; i++) this.pass(x + dx * i * 0.45, y + dy * i * 0.45, dx, dy, 6)
+        return
+      case 'parry':
+        this.blast(x, y, 2.4, 7)
+        return
+      case 'kill':
+        // The body goes down here, and the grass under it with the body.
+        this.tread(x, y, dx, dy, clamp((event.defeatedRadius ?? 0.45) * 1.25, 0.4, 2), 0.9)
+        if ((event.defeatedRadius ?? 0) > 0.8) this.blast(x, y, 3, 6)
+        return
+    }
+  }
+
+  /** Swing, rise and heal. Only what moves is touched. */
+  update(delta: number) {
+    const dt = Math.min(delta, 1 / 24)
+    if (dt <= 0) return
+    const calm = Math.exp(-LOSS * dt),
+      pull = STIFF * STIFF * dt,
+      rise = 1 - Math.exp(-RISE * dt)
+    const { leanX, leanZ, rushX, rushZ, flat, worn, moving, awake } = this
+    let kept = 0
+    for (let n = 0; n < this.count; n++) {
+      const i = moving[n]!
+      let vx = rushX[i]!,
+        vz = rushZ[i]!,
+        x = leanX[i]!,
+        z = leanZ[i]!
+      vx = (vx - x * pull) * calm
+      vz = (vz - z * pull) * calm
+      x = clamp(x + vx * dt, -1, 1)
+      z = clamp(z + vz * dt, -1, 1)
+      const down = flat[i]! + (worn[i]! - flat[i]!) * rise
+      const still = Math.abs(x) + Math.abs(z) < 0.006 && Math.abs(vx) + Math.abs(vz) < 0.05 && down - worn[i]! < 0.004
+      if (still) {
+        x = z = vx = vz = 0
+        flat[i] = worn[i]!
+        awake[i] = 0
+      } else {
+        flat[i] = down
+        moving[kept++] = i
+      }
+      leanX[i] = x
+      leanZ[i] = z
+      rushX[i] = vx
+      rushZ[i] = vz
+      this.write(i)
+    }
+    if (this.count) this.stale = true
+    this.count = kept
+    // Old paths grow out, a few cells at a time.
+    const turns = N * N
+    const some = Math.min(4096, Math.ceil(dt * 4000))
+    const fade = Math.pow(0.5, turns / 4000 / HEAL)
+    for (let k = 0; k < some; k++) {
+      const i = (this.healed = (this.healed + 1) % turns)
+      if (awake[i] || worn[i] === 0) continue
+      worn[i] = worn[i]! < 0.03 ? 0 : worn[i]! * fade
+      flat[i] = worn[i]!
+      this.write(i)
+      this.stale = true
+    }
+    // Once for every sixtieth of a second is enough, however fast the screen is.
+    this.since += delta
+    if (this.stale && this.since > 1 / 75) {
+      this.since = 0
+      this.stale = false
+      this.map.needsUpdate = true
+    }
+  }
+
+  private write(i: number) {
+    const { bytes, flat } = this
+    const f = flat[i]!,
+      upright = 1 - f,
+      laid = this.forgets ? 0 : Math.min(1, f * 1.45)
+    const o = i * 4
+    bytes[o] = 128 + 127 * clamp(this.leanX[i]! * (0.35 + 0.65 * upright) + this.wayX[i]! * laid, -1, 1)
+    bytes[o + 1] = 128 + 127 * clamp(this.leanZ[i]! * (0.35 + 0.65 * upright) + this.wayZ[i]! * laid, -1, 1)
+    bytes[o + 2] = 255 * f
+    bytes[o + 3] = 255 * this.harm[i]!
+  }
+}
+
+export const turf = new Turf()
+
+const uniforms = { turfMap: { value: turf.map } }
+/** For the ground shader: `turfAt(place)` gives lean x, lean z, flatness and harm. */
+export const TURF_GLSL = /* glsl */ `
+uniform sampler2D turfMap;
+vec4 turfAt(vec2 place) {
+  vec4 t = texture2D(turfMap, place * ${(1 / SPAN).toFixed(8)} + 0.5);
+  t.xy = (t.xy * 255.0 - 128.0) / 127.0;
+  return t;
+}
+`
+export const readsTurf = (shader: { uniforms: Record<string, THREE.IUniform> }) =>
+  Object.assign(shader.uniforms, uniforms)
+
+/**
+ * Let instanced plants follow the field: they bow about their own root without growing longer, lie down where they
+ * were trodden, stand short where they were cut and black where they burnt. `flower` is for what floats at the
+ * height of the grass instead of growing from the ground.
+ */
+export function bowing(material: THREE.Material, wind: { value: number }, flower = false) {
+  material.customProgramCacheKey = () => (flower ? 'bowing flower' : 'bowing')
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.windTime = wind
+    readsTurf(shader)
+    shader.vertexShader =
+      'uniform float windTime;\n' +
+      TURF_GLSL +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        {
+          vec3 root = instanceMatrix[3].xyz;
+          float size = length(instanceMatrix[1].xyz);
+          vec4 field = turfAt(root.xz);
+          float cut = min(field.w * 2.0, 1.0), burnt = max(field.w * 2.0 - 1.0, 0.0);
+          float gust = sin(dot(root.xz, vec2(0.8, 1.26)) + windTime * 2.2);
+          gust += 0.43 * sin(dot(root.xz, vec2(-1.6, 0.61)) + windTime * 3.3);
+          // Slow fronts of wind cross the whole field.
+          gust *= 0.72 + 0.5 * sin(dot(root.xz, vec2(0.13, 0.09)) - windTime * 0.55);
+          vec2 lean = field.xy + vec2(0.3, 0.12) * gust * (1.0 - field.z * 0.85);
+          float far = length(lean);
+          vec2 way = far > 0.001 ? lean / far : vec2(0.0);
+          ${
+            flower
+              ? `float stem = root.y * (1.0 - 0.6 * cut);
+          float bow = min(far, 1.0) * 1.25;
+          vec2 off = way * stem * sin(bow);
+          vec3 world = vec3(off.x, stem * cos(bow) - root.y + 0.03, off.y);
+          transformed *= 1.0 - burnt;
+          for (int i = 0; i < 3; i++)
+            transformed[i] += dot(instanceMatrix[i].xyz, world) / dot(instanceMatrix[i].xyz, instanceMatrix[i].xyz);`
+              : `float tall = position.y * (1.0 - 0.62 * cut - 0.2 * burnt);
+          // The tip bows further than the foot, and no two tufts quite alike.
+          float bow = min(far, 1.15) * (0.75 + 1.05 * clamp(position.y * 1.9, 0.0, 1.0)) * (0.88 + 0.24 * fract(root.x * 7.3 + root.z * 3.1));
+          bow = min(bow, 1.46);
+          vec2 off = way * tall * sin(bow) / size;
+          transformed.x += dot(instanceMatrix[0].xz, off);
+          transformed.z += dot(instanceMatrix[2].xz, off);
+          transformed.y = tall * cos(bow);`
+          }
+          #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA) || defined(USE_INSTANCING_COLOR)
+            ${flower ? '' : 'vColor.rgb = mix(vColor.rgb, vColor.rgb * vec3(1.32, 1.1, 0.62) + vec3(0.03, 0.024, 0.0), min(1.0, field.z * 1.1));'}
+            vColor.rgb = mix(vColor.rgb, vec3(0.035, 0.03, 0.026), burnt * 0.94);
+          #endif
+        }`,
+      )
+  }
+}

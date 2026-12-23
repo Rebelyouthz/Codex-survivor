@@ -67,6 +67,21 @@ export type ClipName =
   | 'dieKnees'
   | 'dieSpin'
   | 'dieFall'
+  | 'dieSlip'
+  | 'stalk'
+  | 'lurch'
+  | 'dash'
+  | 'aim'
+  | 'glide'
+  | 'raptor'
+  | 'loom'
+  | 'lumber'
+  | 'scurry'
+  | 'stand'
+  | 'cut'
+  | 'chop'
+  | 'swing'
+  | 'shoot'
 
 export interface Clip {
   name: ClipName

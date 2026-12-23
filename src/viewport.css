@@ -319,21 +319,6 @@
   #hud:has(#tempo-cue:not([hidden])) #notification {
     visibility: visible;
   }
-  .touch-controls {
-    --lift: calc(91px + env(safe-area-inset-bottom));
-    --diam: clamp(76px, 22vw, 98px);
-    --action: clamp(45px, 12.7vw, 55px);
-    --in: calc(var(--diam) + 9px);
-  }
-  .touch-controls :is(.touch-stick, .touch-actions button) {
-    opacity: 0.84;
-  }
-  .touch-controls :is(.touch-stick.is-held, .touch-actions button:active) {
-    opacity: 1;
-  }
-  .touch-controls .touch-actions button[data-ready='no'] {
-    opacity: 0.8;
-  }
 }
 @media (orientation: landscape) and (max-height: 610px) {
   #hud .hud-readout {
@@ -376,11 +361,6 @@
     bottom: calc(48px + var(--edge-b));
     min-height: 32px;
   }
-  .touch-controls {
-    --diam: clamp(68px, 22vh, 90px);
-    --action: 46px;
-    --lift: max(14px, calc(env(safe-area-inset-bottom) + 6px));
-  }
 }
 @media (orientation: landscape) and (max-width: 660px) {
   #hud .hud-bottom {
@@ -394,11 +374,6 @@
   }
   #hud #dash-state {
     display: none;
-  }
-  .touch-controls {
-    --diam: 68px;
-    --action: 44px;
-    --in: 75px;
   }
 }
 

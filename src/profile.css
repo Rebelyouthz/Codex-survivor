@@ -46,7 +46,13 @@
   flex: none;
   display: grid;
   place-items: center;
-  background: url('/art/regalia/medal.webp') center / 124% no-repeat;
+}
+/* The points of the medal reach past the seal, so it is laid on a cloth of its own. */
+.banner-seal::after {
+  content: '';
+  position: absolute;
+  inset: -12%;
+  background: url('/art/regalia/medal.webp') center / contain no-repeat;
 }
 .banner-seal .talker,
 .profile-medal .talker {

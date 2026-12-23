@@ -1,21 +1,29 @@
 import { directory, errands } from './directory.ts'
 import { THREAT_MAX, threatName, threatTerms } from './threat.ts'
 import { Finds } from './finds.ts'
+import { Pack } from './pack.ts'
+import { GOODS } from './goods.ts'
+import { affordable, isProvision, PACKED_AT_ONCE, PROVISION_IDS, PROVISIONS, type ProvisionId } from './provisions.ts'
 import { openAtlas, linkHint } from './pathAtlas.ts'
 import { completion } from './mastery.ts'
 import { MAX_RANK, type PathOption } from './refinement.ts'
 import { lockStart } from './chamber.ts'
-import { FIELD_CARDS } from './combat.ts'
+import { ARMS, CARDS, EXTRAS, FIELD_CARDS, MANUALS, type CardChoice } from './combat.ts'
 import { wardenHints } from './wardens.ts'
 import { Descent, descentDuration } from './descent.ts'
-import { buildShaders, keepPrograms, rememberUnpacking, Sharpness } from './graphics.ts'
+import { buildShaders, Idle, keepPrograms, rememberUnpacking, Sharpness } from './graphics.ts'
+import { Between, Pace } from './between.ts'
+import { Gauge, readReport, reportMarkup, reportText, saveReport, type Scene as GaugeScene } from './gauge.ts'
 import { grades, artifactGate } from './coffer.ts'
 import { fieldLines } from './fieldLines.ts'
 import { studioIdent } from './ident'
 import { outfit, outfitStats } from './outfit.ts'
 import { GEAR, weapons, weaponBonuses } from './equipment.ts'
 import { Narrator } from './narrator.ts'
-import { CAPSULE, SPAWN, keepOut } from './campLayout.ts'
+import { CAPSULE, RELIQUARY_SPOT, SPAWN, keepOut } from './campLayout.ts'
+import { liveSlotMarkup, slotMarkup, tendSlot } from './slotView.ts'
+import { openHaul } from './haul.ts'
+import { ALTAR, temperOfFoe, TRIALS } from './champions.ts'
 import { stationKicker, stationLogo } from './stationArt.ts'
 import { buildLabel, moveTo, newerBuild } from './update.ts'
 import { lightGuns } from './gunModels.ts'
@@ -28,7 +36,9 @@ import {
   inezLetterPreface,
 } from './voiceLines.ts'
 import { letters } from './letters.ts'
-import { cardMetric, sealCard, gatherFlight } from './presentation.ts'
+import { cardMetric, cardWords, gain, sealCard, gatherFlight } from './presentation.ts'
+import { GRADES } from './deal.ts'
+import { spinReels } from './reels.ts'
 import { Inspection } from './inspect.ts'
 import { campGoal, houseLine, FieldWork, deposits, costText, isResource, type FieldNode } from './field'
 import { FieldView } from './fieldView'
@@ -37,13 +47,21 @@ import { SPECIES } from './bestiary.ts'
 import { bladeContact, bladeStop, CameraRecoil, impactBeat, reaction } from './reaction.ts'
 import { routeBeacon } from './landmarks.ts'
 import { sight } from './visibility.ts'
+import { chestShot, MOST, Showpiece } from './showpiece.ts'
+import { FittingRoom } from './fitting.ts'
+import { SpoilsView } from './spoilsView.ts'
+import { showLive } from './liveShow.ts'
+import { MACHINE } from './machineView.ts'
+import { RELIQUARY } from './campLayout.ts'
 import { Actors } from './actors'
-import { CombatSim, SPECIALS, VAULT, WEAPON_SPECS, type SurvivorPowerId, type WeaponId } from './combat'
+import { CombatSim, deckCard, SPECIALS, VAULT, WEAPON_SPECS, type SurvivorPowerId, type WeaponId } from './combat'
 import { GameInput } from './input'
+import { newDial } from './stickView'
 import { AMMUNITION, HideoutPanel } from './hideout'
 import {
   caravan,
   type ProgressionState,
+  petBuild,
   Progression,
   BUILDINGS,
   type Building,
@@ -94,7 +112,25 @@ import './desk.css'
 import './coach.css'
 import './vitals.css'
 import './finds.css'
+import './pack.css'
+import './provisions.css'
 import './threat.css'
+import './hand.css'
+import './crossroads.css'
+import './feats.css'
+import './sticks.css'
+import './ascend.css'
+import './slot.css'
+import './haul.css'
+import './deeds.css'
+import './pets.css'
+import './bench.css'
+import './attributes.css'
+import './purse.css'
+import { crossroads, walkCrossroads } from './crossroads.ts'
+import { FeatDock } from './featDock.ts'
+import { FEATS } from './feats.ts'
+import { callingOf } from './callings.ts'
 import './directory.css'
 import './pad.css'
 import { PadMenus } from './pad.ts'
@@ -103,12 +139,15 @@ import { compassLogo, regalMarkup, type RegalCard } from './regalia.ts'
 import { celebrateLevel } from './levelUp.ts'
 import { heroKit, sidearm } from './heroKit.ts'
 import { openProfile, paintBanner } from './profile.ts'
+import { closestDeed } from './arsenal.ts'
+import { clearDeeds, deedBanner } from './deeds.ts'
 import { playRecall, recallLine, recallMarkup, type RecallReport } from './recall.ts'
 import { supplyMap } from './survey'
 import type { Draw, Scene } from './ceremony.ts'
-import { revealRewards, lootIcon, type Reward } from './rewards'
+import { burst, revealRewards, rewardTint, shareOut, lootIcon, type Reward } from './rewards'
 import { scenes, chapterKey, canReturn, endingOptions, introSteps, rewardsSince } from './story'
 import { stabilizeShadowCasters } from './shadowDepth.ts'
+import { turf } from './turf.ts'
 
 function element<T extends HTMLElement = HTMLElement>(id: string): T {
   const found = document.getElementById(id)
@@ -163,8 +202,37 @@ try {
   throw new Error('WebGL 2 unavailable')
 }
 
-const renderScale = Math.min(window.devicePixelRatio || 1, compactGraphics ? 1.2 : 1.5)
-renderer.setPixelRatio(renderScale)
+/**
+ * How many points the picture has for each point of the page. A phone has three of its own, and a figure drawn with
+ * barely more than one is a smudge that crawls as it moves. Phones begin in the middle and find their own step.
+ */
+const SHARP = [1.8, 1.5, 1.2, 1]
+const DAY = 86_400_000
+function keptSharpness(): { at: number; closed?: number; day?: number } {
+  try {
+    const kept = JSON.parse(localStorage.getItem('noll.sharp') ?? '{}') as { at?: number; closed?: number; day?: number }
+    const fresh = Date.now() / DAY - (kept.day ?? 0) < 7
+    return { at: Number(kept.at) || 1.5, closed: fresh ? kept.closed : undefined }
+  } catch {
+    return { at: 1.5 }
+  }
+}
+const sharpnessFor = () => {
+  const dpr = window.devicePixelRatio || 1
+  const kept = keptSharpness()
+  return new Sharpness(SHARP.map((s) => Math.min(dpr, s)), kept.at, kept.closed)
+}
+function resharpen(scale: number) {
+  renderer.setPixelRatio(scale)
+  try {
+    localStorage.setItem('noll.sharp', JSON.stringify({ at: scale, closed: sharpness.closed, day: Date.now() / DAY }))
+  } catch {
+    // Found again next time.
+  }
+}
+let sharpness = sharpnessFor()
+const renderScale = () => (compactGraphics ? sharpness.scale : Math.min(window.devicePixelRatio || 1, 1.5))
+renderer.setPixelRatio(renderScale())
 rememberUnpacking(renderer.getContext() as WebGL2RenderingContext)
 // Asking whether a shader compiled forces it to finish on the spot. Only a developer needs the answer.
 renderer.debug.checkShaderErrors = import.meta.env.DEV
@@ -181,13 +249,36 @@ const scene = new THREE.Scene()
 const camera = new THREE.PerspectiveCamera(54, 1, 0.1, 160)
 const world = new World(scene)
 const actors = new Actors(scene)
+/** What opens or turns before her eyes, out in the world. */
+const showpiece = new Showpiece()
+scene.add(showpiece.root)
+let cameraHeight = 0
 actors.onStep = (x, z, heading, side) => audio.step(world.plant(x, z, heading), side)
+/** Keeps notes on how each run was drawn, for the settings screen. */
+const gauge = new Gauge()
+const gaugeLine = element('gauge-line')
+/** Asked once in ten seconds, so counting is cheaper than keeping count. */
+const awake = (pool: readonly { active: boolean }[] = []) => pool.reduce((n, one) => n + Number(one.active), 0)
+const gaugeScene = (): GaugeScene => ({
+  t: sim?.elapsed ?? 0,
+  phase: sim?.phase ?? 1,
+  level: sim?.level ?? 1,
+  foes: awake(sim?.enemies),
+  shots: awake(sim?.projectiles),
+  drops: awake(sim?.pickups),
+  calls: renderer.info.render.calls,
+  sharp: Math.round(renderer.getPixelRatio() * 100) / 100,
+})
 // Creatures arrive with their shaders built and textures uploaded, so nothing stalls mid-fight.
-actors.creatures.warm = (body, textures) => {
-  for (const texture of textures) renderer.initTexture(texture)
+// One picture per frame: three in the same frame is a hitch on a phone.
+actors.creatures.warm = async (body, textures) => {
+  gauge.note('creature ' + (body.name || 'wings'))
+  for (const texture of textures) {
+    await new Promise((next) => setTimeout(next, 20))
+    renderer.initTexture(texture)
+  }
   return buildShaders(renderer, body, camera, scene)
 }
-let sharpness = new Sharpness(renderScale)
 /** Set while a new place builds its shaders, off screen. It ends with one hidden frame that uploads the rest. */
 let settling: 'no' | 'building' | 'ready' = 'no'
 /** Move to another place: keep every shader so far, and build what is new without holding up the frame. */
@@ -208,36 +299,38 @@ function warmScene() {
   // The next task, so building the place and building its shaders never share a frame.
   setTimeout(() => {
     if (spare) void buildShaders(renderer, spare, camera, scene).catch(() => undefined)
-    void buildShaders(renderer, scene, camera, scene)
-      .catch(() => undefined)
-      .then(() => {
-        settling = 'ready'
-        spare?.traverse((o) => {
-          if (o instanceof THREE.Mesh) o.geometry.dispose()
-        })
+    // A fight never opens before the faces of this map are there.
+    void Promise.all([
+      buildShaders(renderer, scene, camera, scene).catch(() => undefined),
+      screen === 'run' && actors.creatures.muster(sim?.realm ?? selectedStage),
+    ]).then(() => {
+      settling = 'ready'
+      spare?.traverse((o) => {
+        if (o instanceof THREE.Mesh) o.geometry.dispose()
       })
+    })
   }, 0)
 }
 actors.hunter.warm = (body) => {
+  const maps = new Set<THREE.Texture>()
   body.traverse((o) => {
     const skin = o instanceof THREE.Mesh && o.material
     if (!(skin instanceof THREE.MeshStandardMaterial)) return
     for (const map of [skin.map, skin.normalMap, skin.roughnessMap, skin.metalnessMap, skin.emissiveMap])
-      if (map) renderer.initTexture(map)
+      if (map) maps.add(map)
   })
-  void buildShaders(renderer, body, camera, scene).catch(() => undefined)
+  void actors.creatures.warm!(body, [...maps]).catch(() => undefined)
 }
 /** Counts frames while a screen covers the world. Below zero, the next one is drawn for certain. */
 let idleFrames = 0
 function applyGraphics() {
   idleFrames = -1
   const quality = settings.graphics
-  const scale = quality === 'low' ? 0.76 : quality === 'medium' ? 1 : quality === 'high' ? 1.65 : renderScale
+  const scale = quality === 'low' ? 0.76 : quality === 'medium' ? 1 : quality === 'high' ? 1.8 : renderScale()
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, scale))
   renderer.shadowMap.enabled = quality !== 'low'
   // Half-size skins on phones: a creature is about 130 pixels tall there, and eleven full sets take 140 MB.
   actors.creatures.slim = compactGraphics && quality !== 'high'
-  sharpness = new Sharpness(scale)
   actors.creatures.detail =
     quality === 'low' ? 5 : quality === 'medium' ? 9 : quality === 'high' ? 22 : compactGraphics ? 7 : 15
   actors.effects.density =
@@ -305,10 +398,34 @@ function combatCue(title: string, sub: string) {
     cue.hidden = true
   }
 }
+const FOE_NAMES: Partial<Record<import('./combat.ts').EnemyKind, string>> = {
+  grunt: 'Raider',
+  shooter: 'Gunner',
+  brute: 'Brute',
+  seer: 'Seer',
+  ram: 'Ram',
+}
+const championName = (foe: import('./combat.ts').Enemy) =>
+  (temperOfFoe(foe.temper)?.name ?? '') +
+  ' ' +
+  (foe.breed || foe.guise ? SPECIES[(foe.breed ?? foe.guise)!].name : (FOE_NAMES[foe.kind] ?? 'Raider'))
 let lastBark = -20000
 function feedback(event: import('./combat.ts').CombatEvent) {
   const { type, dx, dy } = event
   if (type === 'warning' && event.message === 'Skinwalker') combatCue('Skinwalker', 'Dodge twice or parry the rush')
+  if (event.source === 'champion' && type === 'warning') {
+    const temper = temperOfFoe(sim?.champions.at(-1)?.temper)
+    if (temper) combatCue(championName(sim!.champions.at(-1)!), temper.hint)
+    return
+  }
+  if (event.bug && type === 'warning') {
+    if (event.source === 'sweep') combatCue('Gorefly sweep', 'Leave the red road · Kill them all for a reward')
+    else combatCue('Sweep broken', 'Not one got away')
+    return
+  }
+  if (event.source === 'trial' && sim?.trial) combatCue(TRIALS[sim.trial.id].name, TRIALS[sim.trial.id].line)
+  if (event.source === 'trial-won') combatCue('Trial won', 'A chest falls from the sky')
+  if (event.source === 'trial-lost') combatCue('Trial lost', 'The stone will ask again')
   if (type === 'warning' && event.breed) combatCue(SPECIES[event.breed].name, SPECIES[event.breed].hint)
   if (type === 'warning' && event.message === 'Shrike')
     combatCue('Shrike', 'Sidestep the gold lane · Parry to ground it')
@@ -339,6 +456,7 @@ function feedback(event: import('./combat.ts').CombatEvent) {
         ? (event.power ? '+' + Number(event.power.toFixed(2)) + ' charge' : 'Fully charged') + ' · Counter now'
         : 'Counter now',
     )
+  if (type === 'garb' && event.source === 'refusal') combatCue('Death refused', 'The mound gives her back')
   if (type === 'sidestep') combatCue('Dodged', 'Ghost Step')
   if (type === 'loaded' && !calmMotion.matches) {
     element('ammo').animate(
@@ -416,6 +534,10 @@ const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState)
     const implanted = state.hero.implants.length > before.hero.implants.length
     const upgraded = state.hero.implants.some((id) => state.clinic.ranks[id] !== before.clinic.ranks[id])
     const geared = JSON.stringify(state.inventory.items) !== JSON.stringify(before.inventory.items)
+    const ranks = (items: typeof state.inventory.items) => items.map((item) => item.id + item.rarity).join()
+    const melded = state.inventory.items.length < before.inventory.items.length
+    // The bench shows a level or a tier itself, on the piece. Only a new rarity is worth stopping for.
+    if (geared && ranks(state.inventory.items) === ranks(before.inventory.items)) return
     const contract = state.claimed.find((id) => !before.claimed.includes(id))
     const { drawn } = progression
     progression.drawn = undefined
@@ -424,7 +546,7 @@ const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState)
       : drawn
         ? ['Card Vault', { kind: 'draw', draw: vaultDraw(before, state, drawn) }]
         : state.coffer.keys < before.coffer.keys
-          ? ['Chest opened', { kind: 'chest', grade: grades[chest] }]
+          ? ['Chest opened', { kind: 'chest', grade: grades[chest], voice: (what, grade) => audio.haul(what, grade) }]
           : state.coffer.visits > before.coffer.visits
             ? ['Daily delivery', { kind: 'delivery' }]
             : learned
@@ -438,7 +560,9 @@ const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState)
                     : chest >= 0
                       ? ['Chests fused', { kind: 'forge', grade: grades[chest + 1] }]
                       : geared
-                        ? ['Gear upgraded', { kind: 'forge' }]
+                        ? melded
+                          ? ['Three become one', { kind: 'forge', grade: drops.at(-1)?.rarity }]
+                          : ['Gear upgraded', { kind: 'forge' }]
                         : ['Added to your pack', { kind: 'pack' }]
     rewardScreen(title, drops, undefined, scene)
   }
@@ -473,9 +597,19 @@ let runId = ''
 let chase: RunRecord | undefined
 let chased = { time: false, score: false }
 let accumulator = 0
+/** Places between two steps of the fight, and the clock of the screen. */
+let between: Between | undefined
+let chaseBetween: Between | undefined
+const pace = new Pace()
+/** Where the camera was asked to look at the last picture. */
+const viewed = new THREE.Vector3()
 let shake = 0
+/** How far the picture has stepped back for the host of the fourth map. */
+let hallView = 0
+const isHost = (e: CombatSim['enemies'][number]) => e.active && e.kind === 'boss'
 let noticeTime = 0
 let inputTime = 0
+let trayTime = 0
 let previous = performance.now()
 let modalFocus: HTMLElement | null = null
 
@@ -496,6 +630,7 @@ const controller = new GameInput(renderer.domElement, (x, y) => {
   const position = screen === 'intro' ? introPosition : sim?.player
   return { x: aimTarget.x - (position?.x ?? 0), y: aimTarget.z - (position?.y ?? 0) }
 })
+const featDock = new FeatDock(element('feat-dock'), (slot) => controller.button(slot))
 const reloadButton = element<HTMLButtonElement>('reload-weapon')
 reloadButton.addEventListener('pointerdown', (event) => {
   // Secondary touches may never produce a click while another thumb is moving.
@@ -539,11 +674,12 @@ function showScreen(next: Screen): void {
   impactFreeze = impactDelay = kick = 0
   recoilCamera.reset()
   element('tempo-cue').hidden = true
+  clearDeeds()
   for (const id of ['work', 'level-flash', 'boss-hud', 'training-progress', 'build-tray', 'objective-progress'])
     element(id).hidden = true
   element('charge-hud').hidden = next !== 'run'
   element('leave-camp').hidden = next !== 'camp'
-  element('field-stock').hidden = next !== 'camp' && next !== 'run'
+  element('field-stock').hidden = next !== 'camp'
 
   notice.hidden = true
   controller.setEnabled(next !== 'menu')
@@ -551,7 +687,7 @@ function showScreen(next: Screen): void {
 }
 
 /** Pages that share the gilded desk: frame, seal and painting. */
-const desks = ['settings', 'controls', 'pause', 'archive', 'deploy', 'cards', 'directory']
+const desks = ['settings', 'gauge', 'controls', 'pause', 'archive', 'deploy', 'cards', 'directory', 'reliquary']
 
 function showModal(kind: string, content: string, wide = false): void {
   audio.stopVoice()
@@ -564,6 +700,7 @@ function showModal(kind: string, content: string, wide = false): void {
   modalContent.classList.toggle('trader-box', kind === 'trader')
   modalContent.classList.toggle('wide', wide)
   modalContent.classList.toggle('reward-modal', kind === 'cards')
+  modalContent.classList.remove('crossroads')
   const desk = desks.includes(kind)
   modalContent.classList.toggle('desk', desk)
   modalContent.innerHTML =
@@ -653,6 +790,11 @@ function storageTrouble(kind: SaveTrouble) {
 function closeModal(): void {
   audio.stopVoice()
   modal.hidden = true
+  if (modalKind === 'reliquary') {
+    modal.querySelector('.ascent')?.remove()
+    refreshCamp()
+    hideout.render()
+  }
   modalKind = ''
   controller.setEnabled(screen !== 'menu' && !panelOpen && !claiming)
   if (modalFocus?.isConnected && !modalFocus.closest('[hidden]')) modalFocus.focus()
@@ -683,6 +825,7 @@ function updateMission(): void {
         "Follow Sera's signal beneath the stone circle. Two passages lead to the relay and the first Warden.",
         'Trace the stolen voice through the Glass Desert. Who has been listening all these years?',
         'Cross the ice to reach the archive. Which timeline will you leave for Sera?',
+        'Three knocks was always Sera. Last night there were four. Follow the last one to the island where the witches met.',
       ][selectedStage - 1]
     : "You promised you'd be gone for nine minutes. Your daughter has waited a lifetime. Follow the signal to Stonehenge."
   const showIntro = selectedStage === 1 && !progression.state.memories.includes('flash')
@@ -718,6 +861,19 @@ function refreshCamp(): void {
   paintBanner(element('hero-banner'), state.hero)
   actors.dress(outfit(state.inventory), state.clinic.ranks)
   world.setBuildings(state.buildings)
+  actors.pets.settle(
+    state.pets
+      .filter((pet) => pet.assignment !== 'expedition' || pet.stage === 'egg')
+      .map((pet) => ({
+        id: pet.id,
+        species: pet.species,
+        grade: petBuild(pet).grade,
+        level: pet.level,
+        young: pet.stage === 'juvenile',
+        egg: pet.stage === 'egg',
+      })),
+    progression.buildInfo('hatchery').phase,
+  )
   const endless = element<HTMLButtonElement>('endless')
   endless.disabled = state.stats.victories === 0
   endless.title = endless.disabled ? 'Clear Salisbury to unlock' : 'Play Endless'
@@ -740,6 +896,12 @@ function rewardScreen(title: string, items: Reward[], done?: () => void, scene?:
   needRelease = true
   audio.stopVoice()
   controller.setEnabled(false)
+  if (scene?.kind === 'chest' && screen === 'camp' && showpiece.ready && items.length)
+    return campChest(title, items, scene, () => {
+      claiming = false
+      controller.setEnabled(!modalKind && !panelOpen)
+      done?.()
+    })
   revealRewards(
     title,
     items,
@@ -753,10 +915,75 @@ function rewardScreen(title: string, items: Reward[], done?: () => void, scene?:
   )
 }
 
+/** A chest she has the key for comes down beside the fire and opens there. */
+function campChest(title: string, goods: Reward[], scene: Scene, done: () => void) {
+  const still = calmMotion.matches
+  const { items, rest } = shareOut(goods, MOST)
+  const tints = GRADES.map((grade) => rarityColors[grade]!)
+  const gradeOf = (rarity?: string) => (rarity === 'Relic' ? 4 : Math.max(0, GRADES.indexOf(rarity as (typeof GRADES)[number])))
+  const grade = gradeOf(scene.grade)
+  const spot = { x: 0, y: 3.1 }
+  const { size } = SpoilsView.stance({ ...spot, grade })
+  const yaw = 0.24
+  const at = { x: spot.x, y: 0.56 * size, z: spot.y }
+  document.body.classList.add('showing')
+  actors.spoils.shown = { look: showpiece.chest, guest: { ...spot, yaw, size } }
+  actors.stand.x = spot.x + 1.5
+  actors.stand.y = spot.y - 0.5
+  actors.stand.yaw = Math.atan2(-1.5, 0.5)
+  showLive({
+    kicker: title,
+    title: scene.grade + ' chest',
+    tint: tints[grade]!,
+    tints,
+    items: items.map((item) => ({
+      icon: item.key,
+      grade: gradeOf(item.rarity),
+      tint: rewardTint(item),
+      title: item.label,
+      rarity: item.rarity ?? '',
+      text: item.detail?.split(/(?<=[.!?]) /)[0] ?? (item.amount > 1 ? '+' + item.amount.toLocaleString('en-US') : ''),
+    })),
+    foot: rest.length
+      ? `<ul class="live-goods">${rest.map(({ key, label, amount }) => `<li title="${label}">${lootIcon(key)}<b>+${amount.toLocaleString('en-US')}</b><span class="sr-only">${label}</span></li>`).join('')}</ul>`
+      : '',
+    actions: [['Continue', done]],
+    live: {
+      begin: (on) =>
+        showpiece.begin({
+          ...on,
+          at,
+          yaw,
+          size,
+          shot: chestShot(at, size, 0),
+          falls: true,
+          kind: 'chest',
+          grade,
+          tints,
+          still,
+          picture: lootIcon,
+          cue: (what, weight) => audio.haul(what, weight),
+          jolt: (force) => {
+            if (settings.shake) shake = Math.max(shake, force)
+          },
+        }),
+      skip: () => showpiece.skip(),
+      leave: (then) =>
+        showpiece.leave({ x: actors.stand.x, y: actors.stand.y }, () => {
+          document.body.classList.remove('showing')
+          actors.spoils.shown = undefined
+          then()
+        }),
+    },
+  })
+}
+
+/** Three sheets of four paintings each. */
+const SHEETS = ['early', 'later', 'fourth']
 function panelArt(picture: number) {
   return (
     '<div aria-hidden="true" class="scene-art ' +
-    (picture >= 4 ? 'later' : 'early') +
+    SHEETS[picture >> 2] +
     '" style="--row:' +
     (picture % 4) +
     '"></div>'
@@ -824,7 +1051,7 @@ function memoryBook() {
             '<button data-memory="' +
             key +
             '"><i class="memory-shot ' +
-            (scenes[key].picture >= 4 ? 'later' : 'early') +
+            SHEETS[scenes[key].picture >> 2] +
             '" style="--row:' +
             (scenes[key].picture % 4) +
             '" aria-hidden="true"></i><span>' +
@@ -874,6 +1101,135 @@ function trader() {
   )
   narrator.once(merchantGreeting, 'Inez', false)
 }
+/** Down to the machine in the camp. Its wheels turn in the world, and the page holds the words and the buttons. */
+function liveReliquary(machine: NonNullable<typeof world.machine>) {
+  const { angle } = RELIQUARY
+  const still = calmMotion.matches
+  const tints = grades.map((grade) => rarityColors[grade]!)
+  // A step out of the front of the machine, a step to its right.
+  const spot = (out: number, right: number, y: number) => ({
+    x: RELIQUARY.x - Math.sin(angle) * out + Math.cos(angle) * right,
+    y,
+    z: RELIQUARY.z + Math.cos(angle) * out + Math.sin(angle) * right,
+  })
+  const page = (width: number, height: number) => ({
+    scale: Math.min(width / 1.5, height / (height > width ? 2.2 : 2.36)),
+    x: 0.5,
+    y: height > width ? 0.38 : 0.46,
+  })
+  const dialog = document.createElement('dialog')
+  dialog.className = 'live-slot'
+  dialog.setAttribute('aria-labelledby', 'slot-heading')
+  dialog.innerHTML = liveSlotMarkup()
+  const place = () => {
+    const { innerWidth: width, innerHeight: height } = window
+    const { scale, y } = page(width, height)
+    dialog.style.setProperty('--wheel', Math.round(scale * MACHINE.wheel) + 'px')
+    dialog.style.setProperty('--under', Math.round(y * height + scale * 0.4) + 'px')
+    dialog.style.setProperty('--lever', Math.round(width / 2 + scale * 0.87) + 'px')
+  }
+  place()
+  window.addEventListener('resize', place)
+  claiming = true
+  needRelease = true
+  audio.stopVoice()
+  controller.setEnabled(false)
+  document.body.classList.add('showing')
+  document.body.append(dialog)
+  dialog.showModal()
+  const beside = spot(0.5, 1.5, 0)
+  actors.stand.x = beside.x
+  actors.stand.y = beside.z
+  actors.stand.yaw = Math.atan2(RELIQUARY.x - beside.x, RELIQUARY.z - beside.z)
+  machine.busy = true
+  const window3 = spot(MACHINE.front, 0, MACHINE.window)
+  showpiece.hold({ at: window3, from: -angle, pitch: 0.13, lens: 30, frame: page, clear: [1.05, 1.15] }, still)
+  const leave = () => {
+    if (!dialog.open) return
+    window.removeEventListener('resize', place)
+    dialog.close()
+    dialog.remove()
+    machine.busy = false
+    machine.glow()
+    showpiece.release()
+    document.body.classList.remove('showing')
+    claiming = false
+    controller.setEnabled(!modalKind && screen !== 'menu' && !panelOpen)
+    refreshCamp()
+    hideout.render()
+  }
+  dialog.querySelector<HTMLElement>('.slot-back')!.onclick = leave
+  dialog.oncancel = (event) => {
+    event.preventDefault()
+    leave()
+  }
+  dialog.onkeydown = (event) => {
+    event.stopPropagation()
+    if (event.repeat) event.preventDefault()
+  }
+  tendSlot(dialog, {
+    game: progression,
+    host: dialog,
+    tints,
+    cue: (what, grade) => audio.machine(what, grade),
+    sparks: burst,
+    still,
+    machine,
+    arrive({ id, grade, rarity, tint, kicker, title, text, actions }) {
+      dialog.classList.add('away')
+      showLive({
+        kicker,
+        title: '',
+        tint,
+        tints,
+        items: [{ icon: 'artifact-' + id, grade, title, rarity, text }],
+        actions: actions.map(([label, act]) => [
+          label,
+          () => {
+            dialog.classList.remove('away')
+            act()
+          },
+        ]),
+        live: {
+          begin: (on) =>
+            showpiece.begin({
+              ...on,
+              at: spot(0.46, 0, MACHINE.tray),
+              yaw: -angle,
+              size: 0.45,
+              kind: 'tray',
+              grade: Math.min(5, grade),
+              tints,
+              still,
+              picture: lootIcon,
+              cue: (what, weight) => audio.haul(what, weight),
+              jolt: (force) => {
+                if (settings.shake) shake = Math.max(shake, force)
+              },
+            }),
+          skip: () => showpiece.skip(),
+          leave: (done) => showpiece.leave({ x: beside.x, y: beside.z }, done),
+        },
+      })
+    },
+  })
+}
+
+/** The machine with three wheels. A turn that was paid for waits here until it is settled. */
+function reliquary() {
+  const { machine } = world
+  if (screen === 'camp' && machine?.ready && showpiece.ready) return liveReliquary(machine)
+  showModal('reliquary', slotMarkup(), true)
+  tendSlot(modalContent, {
+    game: progression,
+    host: modal,
+    tints: grades.map((grade) => rarityColors[grade]!),
+    cue: (what, grade) => audio.machine(what, grade),
+    sparks: burst,
+    still: calmMotion.matches,
+  })
+}
+hideout.reliquary = reliquary
 hideout.survey = () => {
   if (!sim?.perimeter) return
   return supplyMap(field, sim.player, (site) => {
@@ -1047,8 +1403,11 @@ if (import.meta.env.DEV)
     __progression: progression,
     __refresh: () => refreshCamp(),
     __world: world,
+    __turf: turf,
     __actors: actors,
+    __camera: camera,
     __renderer: renderer,
+    __showpiece: showpiece,
     __launch: (endless = false, stage = 1) => {
       selectedStage = stage
       startRun(endless)
@@ -1129,10 +1488,47 @@ function enterIntro(): void {
 
 const inspection = new Inspection()
 const wardrobe = new Inspection()
-hideout.fittingSound = (key) => audio.fitPart(key)
-hideout.fitBody = (canvas, worn, ranks = progression.state.clinic.ranks) => wardrobe.setBody(canvas, worn, ranks)
-hideout.inspect = (canvas, item, rune) => inspection.set(canvas, actors.modelFor(weapons[item.kind]), item, rune)
+scene.add(inspection.stage)
+const fitting = new FittingRoom({
+  showpiece,
+  piece: inspection,
+  body: wardrobe,
+  actors,
+  panel: camp,
+  undress: () => actors.dress(outfit(progression.state.inventory), progression.state.clinic.ranks),
+  still: () => calmMotion.matches,
+  aside: (away) => world.capsuleAside(away),
+  jolt: (force) => {
+    if (settings.shake) shake = Math.max(shake, force)
+  },
+})
+const fitsLive = () => screen === 'camp' && showpiece.ready
+hideout.fittingSound = (key) => {
+  audio.fitPart(key)
+  fitting.fitted()
+}
+hideout.struck = (how) => audio.strike(how)
+hideout.go = (site, tab) => {
+  if (!progression.buildInfo(site).completed) return
+  visit(site)
+  hideout.select(tab)
+}
+hideout.fitBody = (canvas, worn, ranks = progression.state.clinic.ranks) => {
+  if (fitsLive()) return fitting.body(canvas, worn, ranks)
+  wardrobe.live = false
+  wardrobe.setBody(canvas, worn, ranks)
+}
+hideout.inspect = (canvas, item, rune) => {
+  inspection.live = fitsLive()
+  inspection.set(canvas, actors.modelFor(weapons[item.kind]), item, rune)
+  if (inspection.live) fitting.piece(canvas, rarityColors[item.rarity]!)
+}
 const weaponNames: Record<WeaponId, string> = {
+  flame: 'Dragon’s Breath',
+  nailer: 'Coffin Nailer',
+  mortar: 'Bog Mortar',
+  lantern: 'Soul Lantern',
+  censer: 'Censer Flail',
   sun: 'Solar Disc',
   harpoon: 'Coil Harpoon',
   viper: 'Viper',
@@ -1150,6 +1546,11 @@ const weaponNames: Record<WeaponId, string> = {
 }
 
 const powerNames: Record<SurvivorPowerId, string> = {
+  ravens: 'Raven Flock',
+  hands: 'Grave Hands',
+  totem: 'Bone Totem',
+  hexes: 'Hex Trail',
+  bell: 'Drowned Bell',
   rift: 'Gravity Well',
   nova: 'North Star',
   aura: 'Aura',
@@ -1199,6 +1600,9 @@ function startRun(endless = false, short = false, perimeter = false): void {
   hudSignature = ''
   tray.reset()
   finds.clear()
+  gauge.reset()
+  gaugeLine.hidden = !settings.gauge
+  gaugeLine.textContent = ''
   seed = Math.floor(Math.random() * 0x7fff_ffff)
   runId = crypto.randomUUID?.() ?? Date.now() + '-' + seed
   const ranged = profile.inventory.items.find((item) => item.id === profile.inventory.equipped.ranged)
@@ -1223,12 +1627,22 @@ function startRun(endless = false, short = false, perimeter = false): void {
           : 'standard'
   loadoutAmmoLabel = AMMUNITION[ammo]?.label ?? 'Standard'
   const route = !perimeter && !short && !endless
+  let taken: ProvisionId[] = []
+  if (!perimeter && !trial)
+    try {
+      taken = progression.shoulder()
+    } catch {
+      // A full disk costs her the provisions, never the expedition.
+    }
   trackedSupply = undefined
   if (perimeter) localCamp = new FieldWork(true, 0, profile.depleted)
   field = perimeter ? localCamp : new FieldWork(false, route ? 1 : 0)
+  field.spill = perimeter ? undefined : spillGoods
   fieldView.bind(field)
+  pack.clear()
+  for (const id of taken) finds.show('packed-' + id, id, 'uncommon', PROVISIONS[id].gain, PROVISIONS[id].title)
   sim = new CombatSim({
-    ...heroKit(progression, ammo),
+    ...heroKit(progression, ammo, taken),
     perimeter,
     oneHand: settings.oneHand && profile.stats.deaths > 0,
     route,
@@ -1250,11 +1664,12 @@ function startRun(endless = false, short = false, perimeter = false): void {
       if (obstruction !== undefined) return reach * obstruction
       if (!hit) return
       const n = hit.node
-      if (field.strike(n, x1 - x0, y1 - y0, power)) {
-        world.workImpact(n.x, n.y, n.kind === 'wood')
-      }
+      const how = field.strike(n, x1 - x0, y1 - y0, power)
+      if (how) feltBlow(n, how)
       return reach
     },
+    sweepScenery: (x, y, reach, aimX, aimY, minDot, power) =>
+      field.sweep(x, y, reach, aimX, aimY, minDot, power, feltBlow),
   })
   document.body.classList.toggle('one-hand', sim.oneHand)
   document.body.classList.toggle('special-locked', !sim.canSpecial)
@@ -1307,6 +1722,8 @@ const FIELD_NOTES: Record<string, string> = {
   stone: 'Storm Stone · Strike it when enemies are close. The lightning leaps between them.',
   teeth: 'Warden Teeth · Knock enemies onto the spikes.',
   cache: 'Sealed cache · Stand by it or strike it open. It holds couplings for your forge.',
+  chest: 'War chest · Stand beside it to open it. It strengthens the cards you carry.',
+  altar: 'Trial stone · Stand on it to take the trial. Win it and a chest falls.',
 }
 function meetField(active: CombatSim) {
   if (!active.traps.length || !notice.hidden || active.elapsed < 6) return
@@ -1314,8 +1731,18 @@ function meetField(active: CombatSim) {
   const near = (o: { x: number; y: number; phase: number }) =>
     o.phase === active.phase && (o.x - x) ** 2 + (o.y - y) ** 2 < 30
   const cache = active.caches.find((c) => c.openedAt < 0 && near(c))
+  const chest = active.chests.some((c) => c.openedAt < 0 && near(c))
+  const altar = active.altars.some((a) => a.state === 'waiting' && near(a))
   const trap = cache ? undefined : active.traps.find(near)
-  const key = cache ? 'cache' : trap?.kind === 'bloom' && active.stage === 3 ? 'rime' : trap?.kind
+  const key = chest
+    ? 'chest'
+    : altar
+      ? 'altar'
+      : cache
+        ? 'cache'
+        : trap?.kind === 'bloom' && active.stage === 3
+          ? 'rime'
+          : trap?.kind
   if (!key || progression.state.memories.includes('met-' + key)) return
   progression.remember('met-' + key)
   toast(FIELD_NOTES[key]!, 5200)
@@ -1391,8 +1818,12 @@ function advancePassage(active: CombatSim, dt: number) {
   if (hiddenUntilReady && crossing <= (onStairs ? descentDuration - 0.03 : 1.23)) {
     hiddenUntilReady = false
     const biome = missions[active.stage - 1].biomes[renderedPhase - 1]
+    // Kept at every stairway too: a phone short of memory may close the page before the run is over.
+    saveReport(gauge, active.stage, active.endless)
+    gauge.note('new sector')
     travelTo(biome, seed, renderedPhase, active.arenaRadius)
     field = new FieldWork(false, renderedPhase)
+    field.spill = spillGoods
     fieldView.bind(field)
     furnishSector(active)
     workTarget = undefined
@@ -1475,8 +1906,8 @@ function updateHud(): void {
       { duration: 285 },
     )
   }
-  score.dataset.factor = String(sim.multiplier)
-  element('chain-clock').style.transform = 'scaleX(' + sim.chainRemaining.toFixed(3) + ')'
+  if (score.dataset.factor !== String(sim.multiplier)) score.dataset.factor = String(sim.multiplier)
+  place(element('chain-clock'), 'scaleX(' + sim.chainRemaining.toFixed(3) + ')')
   hud.classList.toggle('max-chain', sim.multiplier === 12)
   hud.classList.toggle('ready-counter', sim.riposteReady)
   changeText('combo', '×' + sim.multiplier + ' · CHAIN ' + sim.combo)
@@ -1488,7 +1919,7 @@ function updateHud(): void {
   setProgress('guard', player.guard, player.maxGuard)
   setProgress('xp', sim.xp, sim.xpRequired)
   const trainingProgress = element('training-progress')
-  trainingProgress.hidden = !trial || sim.level !== 1
+  hide(trainingProgress, !trial || sim.level !== 1)
   if (!trainingProgress.hidden) trainingProgress.textContent = 'First power · ' + sim.xp + '/' + sim.xpRequired + ' XP'
   changeText('level', String(sim.level))
   changeText(
@@ -1548,9 +1979,26 @@ function updateHud(): void {
         ? 'PASSAGE · NEXT SECTOR'
         : 'MAIN QUEST'
   const boss = sim.enemies.find((enemy) => enemy.active && enemy.kind === 'boss')
-  element('boss-hud').hidden = !boss
+  // The bar belongs to the Warden. Until he stands there, the champion closest to Liv may use it.
+  let champion: import('./combat.ts').Enemy | undefined
+  if (!boss)
+    for (const foe of sim.champions) {
+      const far = Math.hypot(foe.x - player.x, foe.y - player.y)
+      if (far < 15 && (!champion || foe.health / foe.maxHealth < champion.health / champion.maxHealth)) champion = foe
+    }
+  hide(element('boss-hud'), !boss && !champion)
+  if (champion) {
+    changeText('boss-name', championName(champion))
+    const plate = element('boss-hud')
+    if (plate.dataset.temper !== champion.temper) {
+      plate.dataset.temper = champion.temper
+      plate.style.setProperty('--temper', temperOfFoe(champion.temper)!.tint)
+      element('boss-health').classList.remove('warding')
+    }
+    setProgress('boss-health', champion.health, champion.maxHealth)
+  } else if (boss && element('boss-hud').dataset.temper) delete element('boss-hud').dataset.temper
   if (boss) {
-    changeText('boss-name', ['Ring Warden', 'The Prism', 'The Curator'][sim.stage - 1]!)
+    changeText('boss-name', ['Ring Warden', 'The Prism', 'The Curator', 'Bockfot, Host of Blåkulla'][sim.stage - 1]!)
     element('boss-health').classList.toggle('warding', boss.wardLoad > 0.045 && boss.wardUntil > sim.tick)
     setProgress('boss-health', boss.health, boss.maxHealth)
   }
@@ -1559,7 +2007,7 @@ function updateHud(): void {
   let guide = 'Stay in motion.'
   if (boss)
     guide = sim.route
-      ? wardenHints[sim.stage - 1]![Number(boss.health <= boss.maxHealth * 0.5)]!
+      ? wardenHints[sim.stage - 1]![sim.host.here ? sim.host.part : Number(boss.health <= boss.maxHealth * 0.5)]!
       : 'The time window closes at ' + formatTime(sim.duration) + '.'
   else if (objective) {
     const dx = objective.x - player.x
@@ -1585,9 +2033,10 @@ function updateHud(): void {
         : 'Hold click to chain cuts. Pick up the runes.'
   }
   const bar = element<HTMLProgressElement>('objective-progress')
-  bar.hidden = !objective || objective.progress <= 0
-  if (objective) setProgress('objective-progress', objective.progress, objective.target)
   const seal = boss ? 0 : sim.sealRemaining(objective)
+  // Decided once: hiding and showing it again in the same breath restyles the whole panel.
+  hide(bar, !(objective && (seal > 0 || objective.progress > 0)))
+  if (objective && seal <= 0) setProgress('objective-progress', objective.progress, objective.target)
   if (objective && seal > 0) {
     // The passage opens once enough wardens fall, or on its own when the sector clock runs out.
     const needed = sim.passageGoal(objective)
@@ -1595,19 +2044,40 @@ function updateHud(): void {
     goal = 'Defeat ' + Math.min(sim.kills, needed) + ' / ' + needed
     guide = 'The seal also breaks in ' + formatTime(seal)
     setProgress('objective-progress', sim.kills, needed)
-    bar.hidden = false
+  }
+  // A trial takes over the plaque while it runs; the road can wait.
+  const { trial: test } = sim
+  const plaque = hud.querySelector<HTMLElement>('.hud-objective')!
+  if (plaque.classList.contains('trial') !== !!test) plaque.classList.toggle('trial', !!test)
+  if (test) {
+    const rule = TRIALS[test.id]
+    kind = 'TRIAL · ' + Math.ceil(test.left / 60) + ' S'
+    goal = rule.name
+    guide = test.id === 'marked' ? 'Bring it down' : Math.floor(test.progress) + ' / ' + test.goal + ' ' + rule.unit
+    hide(bar, false)
+    // Unscathed counts up on its own, so its bar and its clock tell the same thing.
+    setProgress('objective-progress', test.progress, test.goal)
   }
   if (sim.perimeter) {
     hud.dataset.screen = sim.inCamp ? 'camp' : 'field'
-    element('leave-camp').hidden = !sim.inCamp
-    element('journey-help').hidden = !sim.inCamp
-    element('charge-hud').hidden = sim.inCamp
+    hide(element('leave-camp'), !sim.inCamp)
+    hide(element('journey-help'), !sim.inCamp)
+    hide(element('charge-hud'), sim.inCamp)
     changeText('clock', sim.inCamp ? 'Chalk Quarry' : time)
     changeText('phase', sim.inCamp ? 'CAMP · ' + world.campPhase : 'SUPPLY RUN')
     changeText('hud-chapter', sim.inCamp ? 'THE HIDEOUT' : 'BEYOND THE RING')
     changeText('hud-place', sim.inCamp ? 'Chalk Quarry' : "Warden's Woods")
     guideHome(player)
-  } else goalPoint = boss ?? objective
+  } else
+    goalPoint = test
+      ? test.id === 'marked'
+        ? sim.champions.at(-1)
+        : test.id === 'lights'
+          ? nearestLight(test, player)
+          : test.id === 'circle'
+            ? test.altar
+            : undefined
+      : (boss ?? objective)
   const side = element('echo-track')
   const echo =
     sim.route &&
@@ -1616,7 +2086,7 @@ function updateHud(): void {
     !progression.state.memories.includes(chapterKey(sim.stage, 'shard'))
       ? field.nodes.find((n) => n.kind === 'essence' && n.cooldown <= 0)
       : undefined
-  side.hidden = !echo
+  hide(side, !echo)
   if (echo) {
     side.setAttribute('aria-pressed', String(trackEcho))
     changeText('echo-label', trackEcho ? 'Track main quest' : 'Side quest · Trace the note')
@@ -1652,6 +2122,7 @@ function updateHud(): void {
 }
 
 const finds = new Finds(element('finds'))
+const pack = new Pack(element('carry'))
 const compassNames = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest']
 const lifeFill = element('life-fill')
 const lifeGhost = element('life-ghost')
@@ -1677,23 +2148,32 @@ function paintLife(share: number): void {
       { duration: 190 },
     )
 }
+/** Hide or show, but touch the page only when that is news. */
+function hide(node: HTMLElement, hidden: boolean): void {
+  if (node.hidden !== hidden) node.hidden = hidden
+}
+
 function setProgress(id: string, value: number, max: number): void {
   const progress = element<HTMLProgressElement>(id)
-  progress.max = Math.max(1, max)
-  progress.value = Math.max(0, value)
+  const top = Math.max(1, max)
+  if (progress.max !== top) progress.max = top
+  const now = Math.min(top, Math.max(0, value))
+  if (progress.value !== now) progress.value = now
 }
 
 /** How to use what was just unlocked: with keys and mouse, then with touch. */
 const gateHints: Record<string, [string, string]> = {
-  dash: ['Press Space while you move', 'Flick the left stick past its ring'],
-  katana: ['Press F when a charge tier is full', 'Tap the weapon icon when a charge tier is full'],
+  dash: ['Press Space while you move', 'Swipe the left stick past its rim, the way you want to go. The dash badge does the same.'],
+  katana: ['Press F when a charge tier is full', 'Tap the glowing core when a charge tier is full'],
 }
 function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   if (!sim) return
   const { score, level, stage, endless, securedLoot, elapsed, endReason } = sim
+  if (!sim.perimeter) saveReport(gauge, stage, endless)
   const finalHp = Math.max(0, sim.player.health),
     maxHp = sim.player.maxHealth
   const previousState = progression.state
+  const won = [...sim.unsealed]
   const newBest = sim.bestChain > previousState.bestChain && sim.bestChain >= 5
   const mode = recordMode(sim)
   const summary: RunSummary | undefined = mode && {
@@ -1718,10 +2198,13 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   const firstReturn = !canReturn(previousState)
   const journey = !trial && !endless && !perimeter
   const finalOutcome = (endless || trial) && outcome === 'victory' ? 'extract' : outcome
-  const secured = {
-    scrap: Math.floor(securedLoot.scrap / 2),
-    ore: Math.floor(securedLoot.ore / 2),
-    essence: securedLoot.essence,
+  // Half of the load is hers whatever happens. The other half only comes home if she does.
+  const secured: Partial<Record<Resource, number>> = {},
+    atRisk: Partial<Record<Resource, number>> = {}
+  for (const good of GOODS) {
+    const safe = good === 'essence' || good === 'goldOre' ? securedLoot[good] : Math.floor(securedLoot[good] / 2)
+    secured[good] = safe
+    atRisk[good] = securedLoot[good] - safe
   }
   try {
     progression.finishRun({
@@ -1739,9 +2222,11 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
       outcome: finalOutcome,
       xp: runXp(sim),
       run: summary,
-      loot: { scrap: securedLoot.scrap - secured.scrap, ore: securedLoot.ore - secured.ore },
+      loot: atRisk,
       spoils: sim.spoils,
       secured,
+      tally: sim.tally,
+      unsealed: sim.unsealed,
     })
   } catch {
     showModal(
@@ -1795,6 +2280,10 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
         'Artifacts unlocked',
         'Open the rare chest at the Hearth. Bind two artifacts with matching inscriptions to activate a set bonus.',
       ])
+    for (const id of won) {
+      const card = deckCard(id)!
+      gates.push([id, card.title, card.description + ' From now on it can turn up when Liv levels up.'])
+    }
     const risen = progression.state.threat[stage - 1]! > previousState.threat[stage - 1]!
     if (risen) threatPick[stage - 1] = undefined
     if (risen && previousState.threat.every((level) => !level))
@@ -1834,6 +2323,9 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
       audio.reward()
       narrator.once(gate[2], 'Narrator', false)
     }
+    const near = closestDeed(previousState.deeds, progression.state.deeds, (id) =>
+      progression.state.vault.some((c) => c.id === id),
+    )
     const report: RecallReport = {
       outcome: finalOutcome,
       title,
@@ -1855,6 +2347,14 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
         { label: 'Best chain', value: chain, best: newBest },
       ],
       cards: build,
+      deed: near && {
+        icon: near.deed.card,
+        title: deckCard(near.deed.card)!.title,
+        text: near.deed.text,
+        from: near.from,
+        to: near.to,
+        goal: near.deed.goal,
+      },
       notes: [
         ...(after.level > before.level
           ? [
@@ -1945,7 +2445,7 @@ const cardPaint = [
   'vamp',
   'thorns',
 ]
-function refineCard(card: import('./combat.ts').CardChoice, paths: PathOption[]) {
+function refineCard(card: CardChoice, paths: PathOption[]) {
   return new Promise<PathOption | undefined>((resolve) => {
     const dlg = document.createElement('dialog')
     dlg.className = 'refine'
@@ -1978,83 +2478,229 @@ function refineCard(card: import('./combat.ts').CardChoice, paths: PathOption[])
     dlg.showModal()
   })
 }
-function showCards(redrawn = false): void {
-  if (!sim) return
-  showModal(
-    'cards',
-    '<span class="kicker">RUN LEVEL ' +
-      sim.level +
-      '</span><h2 id="modal-heading">Select upgrade</h2><div class="cards"></div>',
-    true,
+/** What the toolbar under the hand is asking for, when a tap on a card should do something else than take it. */
+let handMode: '' | 'banish' | 'listen' = ''
+let settleHand = () => {}
+const cardKinds = {
+  power: 'Automatic',
+  manual: 'Manual weapon',
+  weapon: 'Weapon mod',
+  stat: 'Passive',
+  slot: 'New place',
+  calling: 'Calling',
+} as const
+
+/** Lay one card on the table. */
+function handCard(card: CardChoice, run: CombatSim) {
+  const button = document.createElement('button')
+  const unlock = completion(run.cardLevels, card.id, card.nextLevel)
+  button.className = 'upgrade-card reward-card'
+  button.dataset.card = card.id
+  button.dataset.grade = card.rarity.toLowerCase()
+  button.dataset.rank = String(card.nextLevel)
+  button.dataset.kind = card.kind
+  button.style.setProperty('--rarity', rarityColors[card.rarity] ?? rarityColors.Common)
+  const node = <K extends keyof HTMLElementTagNameMap>(tag: K, name: string, text = '') => {
+    const child = document.createElement(tag)
+    child.className = name
+    child.textContent = text
+    return child
+  }
+  const icon = node('span', 'card-icon')
+  icon.setAttribute('aria-hidden', 'true')
+  icon.dataset.power = card.id
+  const art = cardPaint.indexOf(card.id)
+  if (art >= 0) {
+    icon.classList.add('painted')
+    icon.style.setProperty('--pos', ((art % 4) * 100) / 3 + '% ' + (Math.floor(art / 4) * 100) / 3 + '%')
+    const stamp = node('i', 'card-seal')
+    stamp.innerHTML = lootIcon(card.id)
+    icon.append(stamp)
+  } else icon.innerHTML = lootIcon(card.id)
+
+  const rank = node('small', 'card-rank')
+  const environment = FIELD_CARDS.some((c) => c.id === card.id)
+  rank.append(
+    node('b', 'card-grade', card.rarity),
+    node('span', 'card-kind', environment ? 'Environment' : cardKinds[card.kind]),
   )
-  if (!redrawn) audio.reward()
-  const grid = modalContent.querySelector('.cards')!
-  if (sim.cardChoices.length > 3) grid.classList.add('wide')
-  for (const card of sim.cardChoices) {
-    const button = document.createElement('button')
-    button.className = 'upgrade-card reward-card'
-    button.dataset.card = card.id
-    button.style.setProperty('--rarity', rarityColors[card.rarity] ?? rarityColors.Common)
-    const icon = document.createElement('span')
-    icon.className = 'card-icon'
-    icon.setAttribute('aria-hidden', 'true')
-    icon.dataset.power = card.id
-    const art = cardPaint.indexOf(card.id)
-    if (art >= 0) {
-      icon.classList.add('painted')
-      icon.style.setProperty('--pos', ((art % 4) * 100) / 3 + '% ' + (Math.floor(art / 4) * 100) / 3 + '%')
-    } else icon.innerHTML = lootIcon(card.id)
-    button.dataset.rank = String(card.nextLevel)
-    button.dataset.kind = card.kind
-    const track = document.createElement('span')
-    track.className = 'pips'
+  const name = node('strong', '', unlock ? 'Fuse · ' + unlock[2] : card.title)
+  const description = node(
+    'span',
+    'card-text',
+    unlock
+      ? (card.id === 'edge' ? card.title : card.title.replace('Mastery · ', '')) + ' · ' + unlock[3]
+      : cardWords(card),
+  )
+  if (!unlock && (card.id === 'lightning' || card.id === 'waterfall')) {
+    const partner = card.id === 'lightning' ? 'waterfall' : 'lightning'
+    if (run.powerLevels[partner]) description.textContent += ' Synergy when both reach rank 3.'
+  }
+  const metric = node('em', 'card-stat')
+  const after = cardMetric(card, progression.state.tuning, run)
+  const before = card.level ? cardMetric(card, progression.state.tuning, run, true) : ''
+  for (const [i, part] of gain(before, after).entries()) {
+    if (i) metric.append(' · ')
+    metric.append(part.text)
+    if (part.now) metric.append(node('s', '', part.was), node('b', '', part.now), part.rest ?? '')
+  }
+  if (card.kind === 'slot') metric.textContent = slotLine(card.id, run)
+  const growth = node('span', 'card-growth')
+  if (card.kind === 'slot' || card.id.startsWith('supply-')) growth.textContent = 'At once'
+  else {
+    growth.textContent = card.level ? 'Rank ' + card.level + ' → ' + card.nextLevel : 'New · Rank ' + card.nextLevel
+    const track = node('span', 'pips')
     track.innerHTML = Array.from(
       { length: MAX_RANK },
       (_, i) => '<i class="' + (i < card.level ? 'past' : i < card.nextLevel ? 'gain' : '') + '"></i>',
     ).join('')
-    const rank = document.createElement('small')
-    rank.className = 'card-rank'
-    const kind =
-      card.kind === 'power'
-        ? 'Automatic'
-        : card.kind === 'manual'
-          ? 'Manual weapon'
-          : card.kind === 'weapon'
-            ? 'Weapon Mod'
-            : 'Passive'
-    rank.textContent = card.rarity + ' · ' + (FIELD_CARDS.some((c) => c.id === card.id) ? 'Environment' : kind)
-    const name = document.createElement('strong')
-    const unlock = completion(sim.cardLevels, card.id, card.nextLevel)
-    name.textContent = unlock ? 'Fuse · ' + unlock[2] : card.title
-    const description = document.createElement('span')
-    description.textContent = unlock
-      ? (card.id === 'edge' ? card.title : card.title.replace('Mastery · ', '')) + ' · ' + unlock[3]
-      : card.description
-    if (!unlock && (card.id === 'lightning' || card.id === 'waterfall')) {
-      const partner = card.id === 'lightning' ? 'waterfall' : 'lightning'
-      if (sim.powerLevels[partner]) description.textContent += ' Synergy when both reach rank 3.'
-    }
-    const growth = document.createElement('span')
-    growth.className = 'card-growth'
-    growth.textContent = card.id.startsWith('supply-')
-      ? 'Instant'
-      : (card.level ? 'Rank ' + card.level + ' → ' + card.nextLevel : 'Unlock · Rank ' + card.nextLevel) +
-        ' / ' +
-        MAX_RANK
     growth.append(track)
-    const metric = document.createElement('em')
-    metric.className = 'card-stat'
-    metric.textContent = cardMetric(card, progression.state.tuning, sim)
-    if (card.nextLevel >= MAX_RANK) button.classList.add('evolved')
-    const stamp = document.createElement('i')
-    stamp.className = 'card-seal'
-    if (art >= 0) {
-      stamp.innerHTML = lootIcon(card.id)
-      icon.append(stamp)
-    }
-    button.append(icon, rank, name, description, metric, growth)
-    grid.append(button)
   }
+  if (card.nextLevel >= MAX_RANK) button.classList.add('evolved')
+  button.append(icon, rank, name, description, metric, growth)
+  return button
+}
+function slotLine(id: string, run: CombatSim) {
+  const now = id === 'slot-manual' ? run.manualSlots : id === 'slot-automatic' ? run.automaticSlots : run.passiveSlots
+  return now + ' → ' + (now + 1) + ' places'
+}
+
+/** Let the wheels run over the given cards. The faces come from the whole deck, so any card could still be the one. */
+function spinHand(cards: readonly HTMLElement[]) {
+  const faces = [...MANUALS, ...ARMS, ...EXTRAS, ...CARDS].map((card) => lootIcon(card.id))
+  settleHand = spinReels(
+    cards.map((card) => ({
+      card,
+      window: card.querySelector<HTMLElement>('.card-icon')!,
+      grade: GRADES.find((grade) => grade.toLowerCase() === card.dataset.grade)!,
+    })),
+    faces,
+    (kind, grade) => audio.reel(kind, grade),
+    calmMotion.matches,
+  )
+}
+
+/** Once a run: who Liv is to become. */
+function showCrossroads(run: CombatSim) {
+  showModal('cards', crossroads(run.cardChoices.map((choice) => choice.id)), true)
+  modalContent.classList.add('crossroads')
+  audio.feat('call')
+  walkCrossroads(
+    modalContent,
+    (what, i) => (what === 'land' ? audio.reel('stop', 2 + i) : what === 'look' ? audio.ui('card') : audio.reward()),
+    (id) => {
+      if (sim !== run || !run.chooseCard(id)) return
+      const calling = callingOf(id)!
+      closeModal()
+      combatCue(calling.name, calling.riteName + ' is ready · ' + riteKey())
+      updateHud()
+    },
+    calmMotion.matches,
+  )
+}
+const riteKey = () =>
+  padMenus.active
+    ? 'press the right stick'
+    : document.body.classList.contains('touch-play')
+      ? 'tap its badge'
+      : 'press C'
+
+/** The run waits while a chest opens. What was in it is already hers. */
+function showHaul(run: CombatSim) {
+  if (claiming || !run.haul) return
+  claiming = true
+  needRelease = true
+  audio.stopVoice()
+  controller.setEnabled(false)
+  const { haul } = run
+  const still = calmMotion.matches
+  const tints = grades.map((grade) => rarityColors[grade]!)
+  openHaul({
+    haul,
+    icon: lootIcon,
+    live: showpiece.ready
+      ? {
+          begin(on) {
+            const { chest } = haul
+            const { yaw, size } = SpoilsView.stance(chest)
+            const from = yaw * 0.72
+            const at = { x: chest.x, y: 0.56 * size, z: chest.y }
+            document.body.classList.add('showing')
+            actors.spoils.shown = { chest, look: showpiece.chest }
+            // Beside it, on the side she already is, and turned towards it.
+            const side = (run.player.x - chest.x) * Math.cos(from) - (run.player.y - chest.y) * Math.sin(from) < 0 ? -1 : 1
+            const reach = 1.4 + size * 0.1
+            const turn = from + side * 1.95
+            actors.stand.x = chest.x + Math.sin(turn) * reach
+            actors.stand.y = chest.y + Math.cos(turn) * reach
+            actors.stand.yaw = turn + Math.PI
+            showpiece.begin({
+              ...on,
+              at,
+              yaw,
+              size,
+              shot: chestShot(at, size, from),
+              kind: 'chest',
+              grade: Math.min(5, haul.grade),
+              tints,
+              still,
+              picture: lootIcon,
+              cue: (what, grade) => audio.haul(what, grade),
+              jolt: (force) => {
+                if (settings.shake) shake = Math.max(shake, force)
+              },
+            })
+          },
+          skip: () => showpiece.skip(),
+          leave(done) {
+            showpiece.leave(run.player, () => {
+              document.body.classList.remove('showing')
+              actors.spoils.shown = undefined
+              done()
+            })
+          },
+        }
+      : undefined,
+    tints,
+    cue: (what, grade) => audio.haul(what, grade),
+    sparks: burst,
+    still,
+    done() {
+      claiming = false
+      run.closeHaul()
+      controller.setEnabled(!modalKind && screen !== 'menu' && !panelOpen)
+    },
+  })
+}
+const nearestLight = (trial: import('./champions.ts').Trial, p: { x: number; y: number }) => {
+  let best: { x: number; y: number } | undefined
+  let far = Infinity
+  for (const light of trial.lights) {
+    const d = (light.x - p.x) ** 2 + (light.y - p.y) ** 2
+    if (!light.taken && d < far) {
+      far = d
+      best = light
+    }
+  }
+  return best
+}
+function showCards(redrawn = false): void {
+  if (!sim) return
+  const run = sim
+  if (run.cardChoices[0]?.kind === 'calling') return showCrossroads(run)
+  handMode = ''
+  showModal(
+    'cards',
+    '<span class="kicker">RUN LEVEL ' +
+      run.level +
+      '</span><h2 id="modal-heading">Select upgrade</h2><div class="cards"></div>',
+    true,
+  )
+  if (!redrawn) audio.reward()
+  const grid = modalContent.querySelector<HTMLElement>('.cards')!
+  const heading = modalContent.querySelector('h2')!
+  grid.dataset.count = String(run.cardChoices.length)
+  grid.append(...run.cardChoices.map((card) => handCard(card, run)))
   grid.querySelector('button')?.focus({ preventScroll: true })
   if (narrator.once(narration.cards, 'Narrator', false)) {
     const intro = document.createElement('p')
@@ -2062,40 +2708,67 @@ function showCards(redrawn = false): void {
     intro.textContent = narration.cards
     grid.before(intro)
   }
-  const previews = document.createElement('div')
-  previews.className = 'card-voice-controls'
-  for (const [index, card] of sim.cardChoices.entries()) {
-    const listen = document.createElement('button')
-    listen.type = 'button'
-    listen.textContent = 'Listen ' + (index + 1)
-    listen.setAttribute('aria-label', 'Listen to ' + card.title)
-    const fusion = completion(sim.cardLevels, card.id, card.nextLevel)
-    listen.addEventListener('click', () =>
-      narrator.say(fusion ? card.title + '. ' + fusion[3] : card.description, 'Narrator', false),
-    )
-    previews.append(listen)
+  const tools = document.createElement('div')
+  tools.className = 'card-voice-controls'
+  const tool = (icon: string, text: string, use: () => void) => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.innerHTML = lootIcon(icon)
+    button.append(text)
+    button.addEventListener('click', use)
+    tools.append(button)
+    return button
   }
-  const atlas = document.createElement('button')
+  const modes: HTMLButtonElement[] = []
+  const arm = (mode: 'banish' | 'listen', button: HTMLButtonElement, question: string) => {
+    handMode = handMode === mode ? '' : mode
+    grid.dataset.mode = handMode
+    heading.textContent = handMode ? question : 'Select upgrade'
+    for (const other of modes) other.setAttribute('aria-pressed', String(other === button && !!handMode))
+  }
+  const atlas = tool('orbit', 'Fusions', () => sim && openAtlas(sim))
   atlas.className = 'open-atlas'
-  atlas.textContent = 'Fusions'
-  atlas.onclick = () => {
-    if (sim) openAtlas(sim)
-  }
-  previews.prepend(atlas)
-  grid.after(previews)
-  // Second Look (skill tree): deal a fresh hand once per run.
-  if (sim.rerolls > 0) {
-    const again = document.createElement('button')
-    again.type = 'button'
-    again.className = 'secondary card-redraw'
-    again.textContent = 'Redraw cards · ' + sim.rerolls + ' left'
-    again.addEventListener('click', () => {
+  modes.push(tool('surge', 'Listen', () => arm('listen', modes[0]!, 'Which card?')))
+  if (run.rerolls > 0)
+    tool('second-look', 'Redraw ' + run.rerolls, () => {
       if (!sim?.redraw()) return
-      audio.ui('card')
       showCards(true)
     })
-    previews.after(again)
+  if (run.banishes > 0)
+    modes.push(tool('scythe', 'Banish ' + run.banishes, () => arm('banish', modes[1]!, 'Send which away?')))
+  for (const mode of modes) mode.setAttribute('aria-pressed', 'false')
+  grid.after(tools)
+  spinHand([...grid.children] as HTMLElement[])
+}
+
+/** A tap on a card while the toolbar asks for something else. Returns true when the tap was used up. */
+function useHandMode(target: HTMLButtonElement) {
+  if (!sim || !handMode) return false
+  const run = sim
+  const card = run.cardChoices.find((choice) => choice.id === target.dataset.card)
+  if (!card) return true
+  if (handMode === 'listen') {
+    const fusion = completion(run.cardLevels, card.id, card.nextLevel)
+    narrator.say(fusion ? card.title + '. ' + fusion[3] : card.description, 'Narrator', false)
+    return true
   }
+  const index = run.cardChoices.indexOf(card)
+  if (!run.banish(card.id)) {
+    toast(card.level ? 'A card you carry stays in the deck' : 'This one cannot be sent away')
+    return true
+  }
+  const fresh = handCard(run.cardChoices[index]!, run)
+  target.replaceWith(fresh)
+  audio.ui('card')
+  const button = modalContent.querySelector<HTMLButtonElement>('.card-voice-controls [aria-pressed="true"]')
+  button?.click()
+  if (button) {
+    button.lastChild!.textContent = 'Banish ' + run.banishes
+    button.hidden = run.banishes <= 0
+  }
+  fresh.focus({ preventScroll: true })
+  spinHand([fresh])
+  return true
 }
 
 function showPause(background = false): void {
@@ -2182,6 +2855,18 @@ function showControls(): void {
     ['guard', 'Block & parry', 'Learn Raise Guard. Hold R2 / RT to guard. Time the press to parry.', 'RT'],
     ['surge', 'Special', 'Spend a charged tier with R1 / RB.', 'RB'],
     [
+      'reaver-rite',
+      'Rite & relic',
+      'At level 15 a calling gives you a rite. Click the right stick or press ↑ to let it loose. The left stick or ↓ frees the power of your artifact.',
+      'R3 · L3',
+    ],
+    [
+      'pet',
+      'Companion',
+      'It follows, bites and lends you its gift. Press ← or → to call on it when its badge is full.',
+      '← · →',
+    ],
+    [
       'dual-wield',
       'Switch & reload',
       'Y switches weapons. X reloads. Centre the right stick in the gold band.',
@@ -2209,7 +2894,7 @@ function showControls(): void {
   const gestures = padMenus.active
     ? padGestures
     : [
-        ['agility', 'Move & dash', 'Drag past the outer square of the left stick to dash.', 'WASD · Space'],
+        ['agility', 'Move & dash', 'Put your thumb down anywhere in the lower left corner and the stick comes to it. Swipe past the rim to dash or roll that way, or tap the dash badge.', 'WASD · Space'],
         assisted
           ? ['katana', 'Auto attack', 'Close the distance. Liv aims and chains her strikes automatically.', 'Move']
           : ['pistol', 'Aim & attack', 'Hold the right stick toward a target to chain attacks.', 'Mouse · Hold click'],
@@ -2220,12 +2905,24 @@ function showControls(): void {
           'Q',
         ],
         assisted
-          ? ['surge', 'Special', 'Tap the weapon icon when charged.', 'F']
-          : ['surge', 'Special', 'Tap the weapon icon or drag past the outer square with Special Swipe enabled.', 'F'],
+          ? ['surge', 'Special', 'Tap the glowing core when it is charged.', 'F']
+          : ['surge', 'Special', 'Tap the glowing core, or swipe the right stick past its rim with Special Swipe enabled.', 'F'],
+        [
+          'reaver-rite',
+          'Rite & relic',
+          'At level 15 a calling gives you a rite, and an artifact lends its own power. Kills fill their badges. Tap a glowing badge to let it loose.',
+          'C · V',
+        ],
+        [
+          'pet',
+          'Companion',
+          'Choose one in the hatchery. It follows, bites and lends you its gift. When its badge glows, call on it.',
+          'X',
+        ],
         [
           'dual-wield',
           'Switch weapons',
-          'Tap the arrows to switch. Tap ammo to reload, or let an empty magazine reload itself. Hold the aim stick during reload. Lift your thumb in the gold band for a faster finish and +35% on the next shot. Early or late adds 0.15s.',
+          'Tap the arrows to switch. Tap the reload badge or the right stick to reload, or let an empty magazine reload itself. Hold the aim stick during reload. Lift your thumb in the gold band for a faster finish and +35% on the next shot. Early or late adds 0.15s.',
           '1 · R to reload',
         ],
         [
@@ -2290,6 +2987,8 @@ function showSettings(): void {
         </label>`,
         toggle('shake-setting', 'Camera shake'),
         slider('blood-setting', 'Blood effects', 0, 1, 0.1),
+        toggle('gauge-setting', 'Show frame rate'),
+        readReport() ? '<button class="secondary gauge-open" data-action="gauge">How the last run ran</button>' : '',
       )}
       ${group(
         'Controls',
@@ -2376,6 +3075,10 @@ function showSettings(): void {
     settings.aimDeadzone = value
     controller.configure({ aimDeadzone: value })
   })
+  bindToggle('gauge-setting', settings.gauge, (on) => {
+    settings.gauge = on
+    gaugeLine.hidden = !on
+  })
   const graphics = element<HTMLSelectElement>('graphics-setting')
   graphics.value = settings.graphics
   graphics.onchange = () => {
@@ -2384,6 +3087,20 @@ function showSettings(): void {
     writePreferences(settings)
   }
   narrator.once(narration.settings)
+}
+
+/** The notes from the last run: where it was smooth, where it was not, and what took the time. */
+function showGauge(): void {
+  const report = readReport()
+  if (!report) return showSettings()
+  showModal(
+    'gauge',
+    `<span class="kicker">MAP ${Math.round(report.stage)}${report.endless ? ' · ENDLESS' : ''}</span>
+    <h2 id="modal-heading">How the last run ran</h2>
+    ${reportMarkup(report)}
+    <div class="settings-actions"><button class="secondary" data-action="gauge-copy">Copy the numbers</button>
+    <button class="primary" data-action="settings">Back</button></div>`,
+  )
 }
 
 // Endless sits beside the campaign maps, with the dive to beat on the card.
@@ -2463,6 +3180,57 @@ function stepThreat(button: HTMLButtonElement): void {
   if (button.disabled) row.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
 }
 
+/** The bag by the door: two things for the road, paid with what she carried home. */
+function provisionRow(): string {
+  const { state } = progression
+  if (!progression.buildInfo('home').completed) return ''
+  const packed = affordable(state.workshop.packed, state.resources)
+  return (
+    '<section class="provisions" aria-label="Pack for the trip"><header><b>Pack for the trip</b><small><span id="pack-count">' +
+    packed.length +
+    '</span> of ' +
+    PACKED_AT_ONCE +
+    '<i> · lasts one expedition</i></small></header><div class="provision-row">' +
+    PROVISION_IDS.map((id) => {
+      const { title, gain, cost } = PROVISIONS[id]
+      return (
+        '<button type="button" data-provision="' +
+        id +
+        '" aria-pressed="false">' +
+        lootIcon(id) +
+        '<span><strong>' +
+        title +
+        '</strong><em>' +
+        gain +
+        '</em></span><span class="provision-cost">' +
+        (Object.entries(cost) as [Resource, number][])
+          .map(([good, need]) => '<i data-need="' + good + ':' + need + '">' + lootIcon(good) + need + '</i>')
+          .join('') +
+        '</span></button>'
+      )
+    }).join('') +
+    '</div></section>'
+  )
+}
+/** Only the marks change, so the thumb and the focus stay where they are. */
+function showProvisions(): void {
+  const { state } = progression
+  const packed = affordable(state.workshop.packed, state.resources)
+  const count = document.getElementById('pack-count')
+  if (!count) return
+  count.textContent = String(packed.length)
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-provision]')) {
+    const id = button.dataset.provision as ProvisionId
+    const inside = packed.includes(id)
+    button.setAttribute('aria-pressed', String(inside))
+    button.disabled = !inside && !affordable([id], state.resources).length
+    for (const need of button.querySelectorAll<HTMLElement>('[data-need]')) {
+      const [good, amount] = need.dataset.need!.split(':')
+      need.classList.toggle('short', state.resources[good as Resource] < Number(amount))
+    }
+  }
+}
+
 function titleRunSelector(): void {
   const records = progression.state.records
   const list =
@@ -2496,9 +3264,12 @@ function titleRunSelector(): void {
     'deploy',
     '<span class="kicker">MISSIONS</span><h2 id="modal-heading">Choose expedition</h2><div class="cards">' +
       list +
-      '</div><div class="modal-actions"><button class="secondary" data-action="close">Back</button></div>',
+      '</div>' +
+      provisionRow() +
+      '<div class="modal-actions"><button class="secondary" data-action="close">Back</button></div>',
     true,
   )
+  showProvisions()
   narrator.once(narration.deploy)
 }
 
@@ -2592,12 +3363,23 @@ document.addEventListener('click', async (event) => {
     stepThreat(target as HTMLButtonElement)
     return
   }
+  if (target.dataset.provision && isProvision(target.dataset.provision)) {
+    if (progression.pack(target.dataset.provision)) audio.reward()
+    showProvisions()
+    return
+  }
   if (target.dataset.deployStage) {
     selectedStage = Number(target.dataset.deployStage)
     startRun()
     return
   }
   if (target.dataset.card && sim && modalKind === 'cards' && !choosing) {
+    // A tap while the wheels still turn only stops them, so nobody takes a card unseen.
+    if (target.parentElement?.querySelector('.spinning')) {
+      settleHand()
+      return
+    }
+    if (useHandMode(target)) return
     choosing = true
     const spokenCard = sim.cardChoices.find((card) => card.id === target.dataset.card)
     const active = sim
@@ -2611,7 +3393,12 @@ document.addEventListener('click', async (event) => {
     } finally {
       choosing = false
     }
-    if (active !== sim || modalKind !== 'cards' || !active.chooseCard(target.dataset.card, choice?.id)) return
+    if (active !== sim || modalKind !== 'cards') return
+    if (!active.chooseCard(target.dataset.card, choice?.id)) {
+      // The cards have burnt away already, so a refused pick needs a fresh table.
+      if (active.status === 'cards') showCards(true)
+      return
+    }
     audio.reward()
     const power = powerNames[target.dataset.card as SurvivorPowerId]
     const paired = spokenCard && completion(sim.cardLevels, spokenCard.id, spokenCard.nextLevel)
@@ -2708,6 +3495,19 @@ document.addEventListener('click', async (event) => {
     case 'controls':
       showControls()
       break
+    case 'gauge':
+      showGauge()
+      break
+    case 'gauge-copy': {
+      const report = readReport()
+      if (!report) break
+      const button = modalContent.querySelector<HTMLElement>('[data-action="gauge-copy"]')
+      navigator.clipboard
+        ?.writeText(reportText(report))
+        .then(() => button && (button.textContent = 'Copied'))
+        .catch(() => button && (button.textContent = 'The browser said no'))
+      break
+    }
     case 'settings':
       showSettings()
       break
@@ -2957,13 +3757,42 @@ function landTimber(x: number, y: number, dx: number, dy: number, length: number
   world.workImpact(x + dx * length, y + dy * length, true, true)
   if (settings.shake) shake = hits ? 0.29 : 0.21
 }
+/** Whatever breaks on a map lands on the ground, and Liv picks it up as she goes. */
+function spillGoods(kind: Resource, amount: number, x: number, y: number, dx: number, dy: number) {
+  sim?.spill(kind, amount, x, y, dx, dy)
+  if (kind === 'essence' && sim?.route && sim.phase === 2) shardFound = true
+}
+let shardFound = false
+function feltBlow(n: FieldNode, how: 'shaken' | 'broken') {
+  const tree = n.kind === 'wood'
+  world.workImpact(n.x, n.y, tree)
+  if (how === 'shaken') return
+  if (!tree) world.workImpact(n.x, n.y, false, true)
+  audio.impact(tree ? 'wood' : 'stone')
+}
+/** The first shard of the middle sector holds a memory. It is told when the step is over. */
+function tellShard() {
+  shardFound = false
+  if (!sim?.route || progression.state.memories.includes(chapterKey(sim.stage, 'shard'))) return
+  const { stage } = sim
+  trackEcho = false
+  audio.reward()
+  playScene(chapterKey(stage, 'shard'), () => {
+    closeModal()
+    rewardScreen('A note for the Anchor', [
+      { key: 'fragments', label: 'Memory ' + stage + ' of 3', amount: 1, rarity: 'Legendary' },
+    ])
+  })
+}
 function updateField(p: Location, dt: number, interact: boolean) {
   field.update(dt)
+  if (shardFound && sim?.status === 'active' && !panelOpen) tellShard()
   const aim = sim?.objectives.find(
     (o) => !o.complete && (!sim?.route || o === sim.activeObjective) && Math.hypot(o.x - p.x, o.y - p.y) < 1.75,
   )
   const isTrader = field.camp && Math.hypot(p.x - TRADE_POST.x, p.y - TRADE_POST.y) < 2.4
-  const n = aim || isTrader ? undefined : field.nearest(p)
+  const machine = field.camp && !isTrader && Math.hypot(p.x - RELIQUARY_SPOT.x, p.y - RELIQUARY_SPOT.y) < 1.35
+  const n = aim || isTrader || machine ? undefined : field.nearest(p)
   workTarget = n
   working = false
   if (!interact) needRelease = false
@@ -2976,7 +3805,13 @@ function updateField(p: Location, dt: number, interact: boolean) {
     else playScene('trader', trader)
     return true
   }
-  const ready = isTrader || !!built || (!!n && field.canWork(n, progression))
+  const awake = progression.state.hero.level >= artifactGate
+  if (machine && awake && interact && !needRelease) {
+    needRelease = true
+    reliquary()
+    return true
+  }
+  const ready = isTrader || (machine && awake) || !!built || (!!n && field.canWork(n, progression))
   if (interact && !needRelease && n && ready) {
     if (site && built) {
       visit(site)
@@ -3026,24 +3861,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
             })
           }
         } else if (isResource(n)) {
-          const d = deposits[n.kind]
-          fieldAward(n.kind, d.amount)
-          if (
-            n.kind === 'essence' &&
-            sim?.route &&
-            sim.phase === 2 &&
-            !progression.state.memories.includes(chapterKey(sim.stage, 'shard'))
-          ) {
-            trackEcho = false
-            audio.reward()
-            playScene(chapterKey(sim.stage, 'shard'), () => {
-              closeModal()
-              rewardScreen('A note for the Anchor', [
-                { key: 'essence', label: 'Essence', amount: d.amount, rarity: 'Epic' },
-                { key: 'fragments', label: 'Memory ' + sim!.stage + ' of 3', amount: 1, rarity: 'Legendary' },
-              ])
-            })
-          }
+          if (field.camp) fieldAward(n.kind, deposits[n.kind].amount)
         }
         needRelease = true
       }
@@ -3059,16 +3877,20 @@ function updateField(p: Location, dt: number, interact: boolean) {
   const execute = sim?.canExecute
   document.body.classList.toggle('special-locked', !!sim && !sim.canSpecial && !execute)
   const actionLabel = execute ? 'Mercy cut' : sim ? SPECIALS[sim.currentWeapon][Math.max(0, sim.specialTier - 1)] : ''
-  controller.updateHud(
-    ready,
-    sim?.inCamp ? 'none' : (sim?.currentWeapon ?? 'none'),
-    execute ? 3 : (sim?.specialTier ?? 0),
-    (sim?.loadout.length ?? 0) > 1,
-    sim && !sim.canDash ? 0 : sim ? 1 - sim.player.dashCooldown / 0.92 : 1,
-    sim?.readiness ?? 1,
-    actionLabel,
-    sim?.canBlock ?? false,
-  )
+  featDock.update(screen === 'run' ? sim : undefined)
+  const fighting = !!sim && !sim.inCamp
+  controller.updateHud({
+    near: ready,
+    weapon: fighting ? sim!.currentWeapon : 'none',
+    tier: execute ? 3 : (sim?.specialTier ?? 0),
+    swap: (sim?.loadout.length ?? 0) > 1,
+    special: actionLabel,
+    guard: sim?.canBlock ?? false,
+    dash: sim?.canDash ?? false,
+    dashReady: (sim?.dashReady ?? 0) >= 1,
+    reload: fighting && sim!.currentWeapon !== 'katana',
+    reloadReady: fighting && (sim!.canReload || sim!.canTimeReload),
+  })
   if (sim) {
     changeText(
       'special-label',
@@ -3078,8 +3900,14 @@ function updateField(p: Location, dt: number, interact: boolean) {
           ? actionLabel + '  ' + Math.floor(sim.charge) + '/12'
           : 'SPECIAL · PROFILE LV 3',
     )
-    element('charge-bar').style.setProperty('--charge', Math.floor((sim.charge / 12) * 100) + '%')
-    element('charge-hud').dataset.tier = String(execute ? 3 : sim.specialTier)
+    const charge = Math.floor((sim.charge / 12) * 100) + '%'
+    const chargeBar = element('charge-bar')
+    if (chargeBar.dataset.charge !== charge) {
+      chargeBar.dataset.charge = charge
+      chargeBar.style.setProperty('--charge', charge)
+    }
+    const tier = String(execute ? 3 : sim.specialTier)
+    if (element('charge-hud').dataset.tier !== tier) element('charge-hud').dataset.tier = tier
   }
   const bag = progression.state.resources
   const key = Object.values(bag).join(':') + ':' + progression.state.coins
@@ -3102,14 +3930,35 @@ function updateField(p: Location, dt: number, interact: boolean) {
       progression.state.coins +
       '</span>'
   }
-  element('work').hidden = !n && !aim && !isTrader
-  element('work').classList.toggle('blocked', !ready && !aim)
+  // A trial stone says what it asks before she has stood there long enough to accept.
+  const run = screen === 'run' && !sim?.trial && !sim?.bossSpawned ? sim : undefined
+  const altar = run?.altars.find(
+    (a) =>
+      a.phase === run.phase && a.state === 'waiting' && run.tick >= a.readyAt && Math.hypot(a.x - p.x, a.y - p.y) < 2.6,
+  )
+  hide(element('work'), !n && !aim && !isTrader && !machine && !altar)
+  element('work').classList.toggle('blocked', !ready && !aim && !altar)
   const bar = element<HTMLProgressElement>('work-progress')
-  bar.hidden = true
+  hide(bar, true)
   let next = ''
-  if (isTrader) {
+  if (altar) {
+    const rule = TRIALS[altar.trial]
+    changeText('work-title', 'Trial · ' + rule.name)
+    changeText('work-info', rule.line)
+    hide(bar, false)
+    setProgress('work-progress', altar.worked, ALTAR.accept)
+  } else if (isTrader) {
     changeText('work-title', 'Inez · Traveling Trader')
     changeText('work-info', holdHint() + ' to trade')
+  } else if (machine) {
+    const { tokens } = progression.state.coffer
+    changeText('work-title', 'The Reliquary')
+    changeText(
+      'work-info',
+      !awake
+        ? 'It wakes at profile level ' + artifactGate
+        : holdHint() + (tokens ? ' · ' + tokens + (tokens === 1 ? ' token' : ' tokens') : ' · Artifacts'),
+    )
   } else if (n) {
     if (isResource(n)) {
       const d = deposits[n.kind]
@@ -3143,7 +3992,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
     setProgress('work-progress', aim.progress, aim.target)
   }
   changeText('work-next', next)
-  return !!n || isTrader || !!aim
+  return !!n || isTrader || machine || !!aim
 }
 /** What a finished house gives: the house itself, its lasting bonus and the menu it opens. */
 function buildingRewards(site: Building): Reward[] {
@@ -3186,8 +4035,8 @@ function guideHome(p: Location) {
   const free = progression.state.stats.deaths >= 5 && progression.buildInfo('observatory').completed
   const toggle = element('compass-toggle')
   if (trackedSupply?.cooldown) trackedSupply = undefined
-  toggle.hidden = !trackedSupply && (!free || !sim?.inCamp)
-  toggle.textContent = trackedSupply ? 'Stop tracking' : guided ? 'Hide arrow' : 'Show arrow'
+  hide(toggle, !trackedSupply && (!free || !sim?.inCamp))
+  changeText('compass-toggle', trackedSupply ? 'Stop tracking' : guided ? 'Hide arrow' : 'Show arrow')
   if (free && !guided) {
     goalPoint = undefined
     changeText('objective-kind', 'FREE EXPLORATION')
@@ -3222,14 +4071,52 @@ function pointToGoal(p: Location) {
   const marker = element('guide-arrow')
   const t = goalPoint
   const distance = t ? Math.hypot(t.x - p.x, t.y - p.y) : 0
-  marker.hidden = !t || distance < 1.65 || !!modalKind || claiming || panelOpen
-  if (marker.hidden || !t) return
+  const hidden = !t || distance < 1.65 || !!modalKind || claiming || panelOpen
+  if (marker.hidden !== hidden) marker.hidden = hidden
+  if (hidden || !t) return
   const angle = Math.atan2(t.x - p.x, (p.y - t.y) * 0.87)
   projected.set(p.x, 0.82, p.y).project(camera)
   const radius = Math.min(84, canvasHeight * 0.128, canvasWidth * 0.2)
-  marker.style.left = ((1 + projected.x) * canvasWidth) / 2 + Math.sin(angle) * radius + 'px'
-  marker.style.top = ((1 - projected.y) * canvasHeight) / 2 - Math.cos(angle) * radius + 'px'
-  marker.style.setProperty('--bearing', angle + 'rad')
+  const x = ((1 + projected.x) * canvasWidth) / 2 + Math.sin(angle) * radius
+  const y = ((1 - projected.y) * canvasHeight) / 2 - Math.cos(angle) * radius
+  // Moved by the compositor alone: a new `left` in every frame lays the page out in every frame.
+  place(marker, `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) rotate(${angle.toFixed(3)}rad)`)
+}
+const placed = new WeakMap<HTMLElement, string>()
+/** Write a transform only when it is a new one. */
+function place(node: HTMLElement, transform: string) {
+  if (placed.get(node) === transform) return
+  placed.set(node, transform)
+  node.style.transform = transform
+}
+const dashDial = newDial(),
+  loadDial = newDial()
+/** The rings around the sticks: the wait for the next dash on the left, the magazine and its reload on the right. */
+function tellSticks(dt: number) {
+  const fight = sim ?? pursuit
+  dashDial.share = fight?.canDash === false ? 0 : (fight?.dashReady ?? 1)
+  dashDial.left = fight?.player.dashCooldown ?? 0
+  dashDial.state = fight?.canDash === false ? 'off' : 'on'
+  const d = loadDial
+  d.left = d.to = 0
+  d.share = 1
+  d.state = 'on'
+  if (sim && !sim.inCamp && sim.currentWeapon !== 'katana') {
+    const { reloadTimer, magazine, maxMagazine } = sim.player
+    const phase = sim.reloadPhase
+    d.marks = maxMagazine > 1 && maxMagazine <= 40 ? maxMagazine : 24
+    if (reloadTimer > 0 && phase !== 'primed' && phase !== 'idle') {
+      d.share = sim.reloadProgress
+      d.left = reloadTimer
+      d.state = phase
+      d.from = lockStart
+      d.to = sim.lockLimit
+    } else {
+      d.share = magazine / (maxMagazine || 1)
+      if (d.share <= 0.25) d.state = 'low'
+    }
+  } else d.marks = 24
+  controller.present(dt, dashDial, loadDial)
 }
 // A small bar above Liv. Holding Use fills it as the work progresses; holding Block shows the guard left.
 function holdMeter(p: Location) {
@@ -3288,10 +4175,19 @@ function holdMeter(p: Location) {
     if (kind !== 'chamber') meter.querySelector('b')!.textContent = kind === 'guard' ? 'GUARD' : ''
   }
   meter.toggleAttribute('data-low', kind === 'guard' && fill < 0.3)
-  meter.style.setProperty('--fill', Math.min(1, fill).toFixed(3))
+  const share = Math.min(1, fill).toFixed(3)
+  if (meter.dataset.fill !== share) {
+    meter.dataset.fill = share
+    meter.style.setProperty('--fill', share)
+  }
   projected.set(p.x, 2.25, p.y).project(camera)
-  meter.style.left = ((1 + projected.x) * canvasWidth) / 2 + 'px'
-  meter.style.top = ((1 - projected.y) * canvasHeight) / 2 + 'px'
+  const spot =
+    (((1 + projected.x) * canvasWidth) / 2).toFixed(1) +
+    'px ' +
+    (((1 - projected.y) * canvasHeight) / 2).toFixed(1) +
+    'px'
+  // `translate` leaves `transform` free for the pop when it appears.
+  if (meter.style.translate !== spot) meter.style.translate = spot
 }
 function toolPose(p: Location) {
   if (working && workTarget) {
@@ -3346,20 +4242,27 @@ function exploreIntro(delta: number, now: number) {
         cmd.aimX = cmd.moveX
         cmd.aimY = cmd.moveY
       }
+      if (chaseBetween?.of !== pursuit) chaseBetween = new Between(pursuit)
+      chaseBetween.restore()
       while (accumulator >= 1 / 60) {
+        chaseBetween.remember()
         pursuit.step(cmd)
         hero.x = THREE.MathUtils.clamp(hero.x, -11, 11)
         hero.y = THREE.MathUtils.clamp(hero.y, -7, 47)
         actors.consume(pursuit)
         audio.play(pursuit.events)
+        for (const event of pursuit.events) turf.feel(event)
         if (settings.shake && pursuit.events.some((e) => e.type === 'kill' || e.type === 'hurt')) shake = 0.16
         accumulator -= 1 / 60
       }
+      chaseBetween.show(accumulator * 60)
+      actors.real = chaseBetween.hero
       p.x = hero.x
       p.y = hero.y
       world.contact(p.x, p.y, Math.hypot(cmd.moveX, cmd.moveY))
     }
     actors.sync(pursuit, modalKind ? 0 : delta)
+    chaseBetween?.restore()
   } else if (!modalKind && !claiming) {
     const moving = Math.hypot(cmd.moveX, cmd.moveY) > 0.01
     introSpeed = THREE.MathUtils.damp(introSpeed, moving ? HERO.speed : 0, 12, delta)
@@ -3385,16 +4288,18 @@ function exploreIntro(delta: number, now: number) {
   )
   changeText('phase', step.zone)
   changeText('weapon-label', introStep >= 2 ? 'KATANA' : 'UNARMED')
-  controller.updateHud(
+  controller.updateHud({
     near,
-    chase ? 'katana' : 'none',
-    pursuit?.specialTier ?? 0,
-    false,
-    pursuit ? 1 - pursuit.player.dashCooldown / 0.92 : 1,
-    pursuit?.readiness ?? 1,
-    '',
-    pursuit?.canBlock ?? false,
-  )
+    weapon: chase ? 'katana' : 'none',
+    tier: pursuit?.specialTier ?? 0,
+    swap: false,
+    special: '',
+    guard: pursuit?.canBlock ?? false,
+    dash: pursuit?.canDash ?? false,
+    dashReady: (pursuit?.dashReady ?? 0) >= 1,
+    reload: false,
+    reloadReady: false,
+  })
   element('work').hidden = !near
   if (near) {
     changeText('work-title', step.use)
@@ -3477,7 +4382,14 @@ function avoidBuildings(p: Location) {
 
 let miningVein = false
 let shadowSweep = 0
+const idle = new Idle()
 let coveredSince = 0
+/** On a phone the camp's panel is the whole page, and nothing of the world is left to see. */
+let panelFull = false
+new ResizeObserver(([entry]) => {
+  const { inlineSize = 0, blockSize = 0 } = entry?.borderBoxSize[0] ?? {}
+  panelFull = inlineSize >= innerWidth - 1 && blockSize >= innerHeight - 1
+}).observe(camp)
 /** True for the first moment behind a dialog, so what was just built behind it is drawn. */
 function settledView(now: number) {
   if (modal.hidden) coveredSince = 0
@@ -3501,11 +4413,29 @@ const padMenus = new PadMenus((index) => {
     if (index === 15) element('compass-toggle').click()
   } else if (index === 15 && !element('echo-track').hidden) element('echo-track').click()
 })
+/**
+ * The camera eases after her as if it had been moving all the time since the last picture. Stepping it once a
+ * picture lets it fall a little further behind whenever a picture is late, and that shows as a jolt.
+ */
+function follow(delta: number, rate: number) {
+  const ease = rate * delta
+  if (ease <= 0) return
+  // Somebody was put somewhere else: there is no way there to follow.
+  if (viewed.distanceToSquared(view) > 4) viewed.copy(view)
+  const left = Math.exp(-ease)
+  const lag = (1 - left) / ease
+  focus.x = view.x + (focus.x - viewed.x) * left - (view.x - viewed.x) * lag
+  focus.y = view.y + (focus.y - viewed.y) * left - (view.y - viewed.y) * lag
+  focus.z = view.z + (focus.z - viewed.z) * left - (view.z - viewed.z) * lag
+  viewed.copy(view)
+}
 function frame(now: number): void {
   requestAnimationFrame(frame)
   padMenus.update(now)
   const frameTime = now - previous
-  const delta = THREE.MathUtils.clamp(frameTime / 1000, 0, 0.085)
+  const delta = pace.step(frameTime)
+  // The fight is always itself between two pictures, whatever way the last one ended.
+  between?.restore()
   previous = now
   if (
     contextLost ||
@@ -3517,10 +4447,13 @@ function frame(now: number): void {
     return
   if (settings.graphics === 'auto' && compactGraphics && !modalKind && !claiming && !crossing) {
     const scale = sharpness.frame(frameTime)
-    if (scale) renderer.setPixelRatio(scale)
+    if (scale) resharpen(scale)
   }
-  if (noticeTime < now) notice.hidden = true
+  gauge.begin(performance.now())
+  const fighting = screen === 'run' && !modalKind && !claiming && !crossing && !panelOpen && settling === 'no'
+  if (noticeTime < now && !notice.hidden) notice.hidden = true
   finds.update(now)
+  if (sim && !sim.perimeter) pack.show(sim.securedLoot)
   if (sim && screen === 'run' && !modalKind && sim.tick % 24 === 0) meetField(sim)
   if (screen === 'intro') {
     if (!claiming) exploreIntro(delta, now)
@@ -3561,6 +4494,8 @@ function frame(now: number): void {
         }
         const before = active.elapsed
         const wasHome = active.inCamp
+        if (between?.of !== active) between = new Between(active)
+        between.remember()
         active.step(input)
         if (active.status === 'active') {
           field.advanceTimber(step, landTimber)
@@ -3599,6 +4534,7 @@ function frame(now: number): void {
         const beat = impactDelay <= 0 ? impactBeat(active.events) : undefined
         for (const event of active.events) {
           feedback(event)
+          turf.feel(event)
           if (event.type === 'attack' && event.message === 'execution') {
             impactFreeze = 0.102
             impactDelay = 0.2
@@ -3621,6 +4557,14 @@ function frame(now: number): void {
           finds.take(event)
           if (event.gilded && event.type === 'warning')
             combatCue(event.message!, event.power ? 'Bring it down before it leaves' : 'It will be back')
+          if (event.type === 'unsealed') {
+            deedBanner(event.message!)
+            try {
+              progression.unseal(event.message!)
+            } catch {
+              // The card is kept by the run and saved again when the run is settled.
+            }
+          }
           if (event.message === 'Last Breath') toast('Last Breath · protected for two seconds')
           if (event.type === 'depth') {
             combatCue('Depth ' + event.power, '×' + (1 + 0.25 * ((event.power ?? 1) - 1)) + ' score · A Warden rises')
@@ -3637,12 +4581,23 @@ function frame(now: number): void {
             text.hidden = false
           }
           if (event.type === 'special' && event.message) toast(event.message)
+          if (event.type === 'feat') {
+            if (settings.shake) shake = Math.max(shake, event.z ? 0.12 : 0.42)
+            if (!event.z && event.feat) {
+              impactFreeze = Math.max(impactFreeze, 0.07)
+              combatCue(FEATS[event.feat].name, '')
+            }
+          }
           if (
             event.type === 'surge' ||
             (event.type === 'power' && event.powerId === 'meteor' && event.powerPhase === 'impact')
           ) {
             if (settings.shake) shake = 0.48
             world.workImpact(event.x, event.y, false, true)
+          }
+          if (event.type === 'host' && settings.shake) {
+            const jolt = { doom: 0.85, land: 0.3, knock: 0.27, tap: 0.4, erupt: 0.2, charge: 0.16, stuck: 0.34, rise: 0.4 }[event.source ?? '']
+            if (jolt) shake = Math.max(shake, jolt)
           }
           if (settings.shake && ['explosion', 'hurt', 'parry'].includes(event.type))
             shake = Math.max(shake, event.type === 'explosion' ? 0.31 : 0.15)
@@ -3660,7 +4615,10 @@ function frame(now: number): void {
       }
       if (!active.perimeter) changePhase()
       campaignBeats(active)
-      if (active.status === 'cards') {
+      if (active.status === 'chest') {
+        accumulator = 0
+        showHaul(active)
+      } else if (active.status === 'cards') {
         accumulator = 0
         element('level-flash').hidden = true
         showCards()
@@ -3674,12 +4632,22 @@ function frame(now: number): void {
         } else finishRun('victory')
       }
     }
+    gauge.to('fight', performance.now())
     if (sim) {
+      // From here on everything stands where it is at this very moment, not where the last step left it.
+      if (between?.of === sim) between.show(Math.min(1, accumulator * 60))
+      actors.real = between?.of === sim ? between.hero : undefined
       if (now - inputTime > 85) {
         updateHud()
         inputTime = now
       }
-      if (screen === 'run') tray.draw(sim, delta)
+      // The dials turn at half the pace on phones. A new picture of the whole tray is sent to the screen each time.
+      trayTime += delta
+      if (screen === 'run' && (!compactGraphics || shadowSweep % 2)) {
+        tray.draw(sim, trayTime)
+        trayTime = 0
+      }
+      gauge.to('panels', performance.now())
       actors.daylight = world.brightness
       actors.window = world.window
       actors.sync(
@@ -3687,10 +4655,16 @@ function frame(now: number): void {
         crossing || modalKind || panelOpen || claiming || impactFreeze ? 0 : delta * sim.timeScale,
         camera,
       )
+      if (!crossing && !modalKind && !panelOpen && !claiming) turf.bodies(sim)
       if (sim.status !== 'dead') toolPose(sim.player)
       view.set(sim.player.x + sim.player.aimX * 0.55, 0, sim.player.y + sim.player.aimY * 0.55)
     }
+    gauge.to('bodies', performance.now())
   }
+  audio.hum(
+    screen === 'run' && !crossing && !modalKind && !panelOpen && !claiming ? actors.flies.hum : 0,
+    actors.flies.side,
+  )
   const hero = sim?.player ?? introPosition
   const currentBiome =
     screen === 'intro'
@@ -3698,13 +4672,17 @@ function frame(now: number): void {
       : screen === 'camp'
         ? 'hideout'
         : missions[selectedStage - 1].biomes[Math.min(2, (sim?.phase ?? 1) - 1)]
-  const mapTrack = ['chalk-ring', 'sunken-gate', 'black-ice'][selectedStage - 1]
+  const mapTrack = ['chalk-ring', 'sunken-gate', 'black-ice', 'iron-depths'][selectedStage - 1]!
   const ambient =
     currentBiome === 'desert'
       ? 'gobekli'
-      : currentBiome === 'vault' || currentBiome === 'quarry'
+      : currentBiome === 'vault' || currentBiome === 'quarry' || currentBiome === 'abbey'
         ? 'cave'
-        : currentBiome
+        : currentBiome === 'witchwood'
+          ? 'salisbury'
+          : currentBiome === 'blakulla'
+            ? 'hollow'
+            : currentBiome
   const track =
     screen === 'intro'
       ? 'prologue'
@@ -3720,16 +4698,27 @@ function frame(now: number): void {
   audio.music(track, 'amb-' + ambient)
   world.update(now / 1000, hero)
   if (completedSite && !world.building) completedSite()
-  focus.lerp(view, 1 - Math.exp(-delta * 10))
+  // In the hall of the host the picture steps back and leans towards him: his floor is part of the fight.
+  const hosted = screen === 'run' && !!sim?.host.here
+  hallView = THREE.MathUtils.damp(hallView, hosted ? 1 : 0, 1.8, delta)
+  if (hosted) {
+    const goat = sim!.enemies.find(isHost)
+    if (goat) {
+      view.x += THREE.MathUtils.clamp((goat.x - hero.x) * 0.24, -2.4, 2.4) * hallView
+      view.z += THREE.MathUtils.clamp((goat.y - hero.y) * 0.24, -2.2, 1.6) * hallView
+    }
+  }
+  follow(delta, 10 - 6 * hallView)
   shake *= Math.pow(0.0016, delta)
   kick *= Math.exp(-delta * 11)
   const portrait = 1 - THREE.MathUtils.smoothstep(camera.aspect, 0.49, 1.03)
   const clearing = screen === 'intro' && introStep === 2 ? THREE.MathUtils.smoothstep(21 - hero.y, 0, 10) : 0
   const far = screen === 'run' || (sim?.perimeter && !sim.inCamp)
-  const zoom = (far ? 12.45 + portrait * 4.45 : 9.1 + portrait * 3.3) + clearing * 3.0 - kick
+  const zoom = (far ? 12.45 + portrait * 4.45 : 9.1 + portrait * 3.3) + clearing * 3.0 + hallView * 1.7 - kick
   const focusTime = sim?.timeScale === 0.46 && settings.shake && !calmMotion.matches
   recoilCamera.advance(delta)
-  const easedZoom = THREE.MathUtils.damp(camera.position.y || zoom, zoom - (focusTime ? 0.84 : 0), 10, delta)
+  const easedZoom = THREE.MathUtils.damp(cameraHeight || zoom, zoom - (focusTime ? 0.84 : 0), 10, delta)
+  cameraHeight = easedZoom
   camera.position.set(
     focus.x + Math.sin(now / 16) * shake,
     easedZoom,
@@ -3741,9 +4730,21 @@ function frame(now: number): void {
   camera.updateMatrixWorld()
   world.fitView(camera)
   sight.eye.copy(camera.position)
+  fitting.step(now, delta)
+  if (showpiece.active) {
+    const { clientWidth, clientHeight } = renderer.domElement
+    actors.stand.time += delta
+    showpiece.frame(camera, clientWidth, clientHeight, delta)
+  }
+  actors.stand.weight = showpiece.weight
+  world.stagelight = showpiece.weight
+  fieldView.quiet = screen === 'camp' && showpiece.weight > 0.2
+  gauge.to('world', performance.now())
   pointToGoal(hero)
   holdMeter(hero)
-  if (sim) fieldView.render(hero, camera, now / 1000, progression, sim)
+  tellSticks(delta)
+  if (sim) fieldView.render(hero, camera, now / 1000, progression, sim, world.window)
+  gauge.to('panels', performance.now())
   if (panelOpen) {
     wardrobe.render(renderer, now)
     inspection.render(renderer, now)
@@ -3751,21 +4752,45 @@ function frame(now: number): void {
   // Three floors the buffer size but rounds viewport coordinates.
   // Derive the world viewport from the actual canvas, even at fractional
   // resolution after a rotation, forge preview or adaptive quality change.
+  if (settling === 'ready' && settings.graphics === 'auto' && compactGraphics) {
+    // The first picture of a new place takes its time anyway.
+    const better = sharpness.rest()
+    if (better) resharpen(better)
+  }
   const scale = renderer.getPixelRatio()
   renderer.setViewport(0, 0, renderer.domElement.width / scale, renderer.domElement.height / scale)
   // New casters appear as weapons, foes and buildings spawn; a twice-a-second
   // sweep keeps every one on a fixed shadow program.
   if (++shadowSweep % 30 === 1) {
+    // The camp has time to spare. What it unpacks here never has to be unpacked in a fight.
+    if (screen === 'camp' && !modalKind && !panelOpen && !claiming && settling === 'no' && shadowSweep > 240)
+      if (actors.creatures.rehearse(selectedStage)) actors.hunter.prepare()
     if (renderer.shadowMap.enabled) stabilizeShadowCasters(scene)
     keepPrograms(renderer)
+    idle.gather(scene, world.window)
   }
-  // Phones redraw the shadows every other frame. The shadow of a runner is a frame old, which no eye finds.
-  renderer.shadowMap.autoUpdate = !compactGraphics
+  // A shadow drawn every other picture trails her feet in one and catches up in the next: a shake of its own.
+  // Only a phone that is falling behind saves half of them.
+  idle.skip(scene, world.window)
+  renderer.shadowMap.autoUpdate = !compactGraphics || sharpness.easy
   renderer.shadowMap.needsUpdate ||= settling !== 'no' || shadowSweep % 2 === 0
+  render(now, delta)
+  between?.restore()
+  gauge.to('drawing', performance.now())
+  if (gauge.end(now, fighting, gaugeScene) && settings.gauge && fighting)
+    gaugeLine.textContent =
+      Math.round(gauge.live.fps) + ' fps · ' + gauge.live.ms.toFixed(1) + ' ms · game ' + gauge.live.work.toFixed(1)
+}
+
+function render(now: number, delta: number) {
   // Behind a full-screen scene or a blurred dialog the world only idles. Drawing it, and blurring the
   // result, eight times less often leaves phones cool and keeps the scene in front smooth.
-  // A new building being shown off, a stairway and an open station all still need every frame.
-  const covered = !completedSite && !crossing && !panelOpen && (claiming || (modalKind && !settledView(now)))
+  // A new building being shown off, a stairway and a station that leaves some of the world in view need every frame.
+  const covered =
+    !completedSite &&
+    !crossing &&
+    !showpiece.active &&
+    (panelOpen ? panelFull : claiming || (modalKind && !settledView(now)))
   if (covered && ++idleFrames % 8) return
   if (onStairs && descent && crossing > 0) {
     // Draw the new sector once behind the stairs, so its first real frame has nothing left to upload.

@@ -1,5 +1,8 @@
 import * as THREE from 'three'
+import { readsTurf, TURF_GLSL } from './turf.ts'
+import { crackMap, ISLE_GROUND } from './blakulla.ts'
 import type { Biome } from './world.ts'
+import { matte } from './shading.ts'
 
 export function surfaceFor(biome: Biome) {
   switch (biome) {
@@ -12,6 +15,12 @@ export function surfaceFor(biome: Biome) {
     case 'desert':
     case 'gobekli':
       return 'sand'
+    case 'witchwood':
+      return 'leaf'
+    case 'abbey':
+      return 'flood'
+    case 'blakulla':
+      return 'ember'
     default:
       return 'stone'
   }
@@ -21,48 +30,120 @@ export type Surface = ReturnType<typeof surfaceFor>
 // Vertex-scale weather masks keep the large cloud and canopy bands cheap.
 // Wet hollows share the ground material and the shadow from the live sun.
 export function weatherGround(material: THREE.MeshStandardMaterial, surface: Surface, time: { value: number }) {
+  const water = surface === 'rain' || surface === 'flood'
+  const alive = surface === 'flood' || surface === 'ember'
+  // Only wet ground shines.
+  if (!water) matte(material)
   if (surface === 'stone') return
   material.customProgramCacheKey = () => surface
   material.onBeforeCompile = (shader) => {
     shader.uniforms.seasonTime = time
+    readsTurf(shader)
+    if (surface === 'ember') shader.uniforms.crackMap = { value: crackMap() }
     shader.vertexShader =
-      'uniform float seasonTime;varying vec3 weatherMask;\n' +
+      'uniform float seasonTime;varying vec2 weatherMask;varying vec2 groundAt;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
    vec2 worldXZ=position.xz;
    float cloud=sin(dot(worldXZ,vec2(.4,.23))+seasonTime*.37)
      +sin(dot(worldXZ,vec2(-.21,.64))+seasonTime*.22);
-   float hollow=sin(worldXZ.x*1.22+sin(worldXZ.y*1.84))+
-     cos(worldXZ.y*1.56+sin(worldXZ.x*.9))+.46*sin(worldXZ.x*3.1-worldXZ.y*.87);
-   weatherMask=vec3(cloud,hollow,sin(worldXZ.x*1.23+worldXZ.y*.91+seasonTime*.47));
+   groundAt=worldXZ;
+   weatherMask=vec2(cloud,sin(worldXZ.x*1.23+worldXZ.y*.91+seasonTime*.47));
   `,
       )
     const pattern = {
-      rain: `float wet=smoothstep(1.09,1.31,weatherMask.y+grain*.79);
+      rain: `float wet=smoothstep(1.02,1.42,hollow+grain*.7);
     diffuseColor.rgb*=mix(.78,1.22,lightPatch);
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.039,.099,.107)+vec3(.04,.073,.087)*(weatherMask.z+.6+grain),wet*.73);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.039,.099,.107)+vec3(.04,.073,.087)*(weatherMask.y+.6+grain),wet*.73);
     diffuseColor.rgb+=vec3(.12,.19,.2)*wet*smoothstep(.22,.38,grain)*lightPatch;`,
       grass: `diffuseColor.rgb*=mix(.67,1.33,lightPatch);
-    diffuseColor.rgb+=vec3(.12,.067,.012)*smoothstep(.72,1.29,weatherMask.y+grain)*lightPatch;`,
+    diffuseColor.rgb+=vec3(.12,.067,.012)*smoothstep(.72,1.29,hollow+grain)*lightPatch;`,
       sand: `diffuseColor.rgb*=mix(.78,1.18,lightPatch);
-    diffuseColor.rgb+=vec3(.08,.039,.012)*smoothstep(.51,1.32,weatherMask.y)*(.55+.45*weatherMask.z);`,
+    diffuseColor.rgb+=vec3(.08,.039,.012)*smoothstep(.51,1.32,hollow)*(.55+.45*weatherMask.y);`,
       snow: `diffuseColor.rgb*=mix(vec3(.64,.8,1.),vec3(1.07,1.15,1.19),lightPatch);
-    diffuseColor.rgb+=vec3(.25,.42,.48)*smoothstep(.31,.44,grain)*smoothstep(.27,.96,weatherMask.z);`,
+    diffuseColor.rgb+=vec3(.25,.42,.48)*smoothstep(.31,.44,grain)*smoothstep(.27,.96,weatherMask.y);`,
+      ...ISLE_GROUND,
+    }
+    const wornGround = {
+      rain: 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.105,.078,.042)*(1.+grain),smoothstep(.12,.72,trodden.z)*.78);',
+      grass: 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.15,.11,.058)*(1.+grain),smoothstep(.12,.72,trodden.z)*.75);',
+      sand: 'diffuseColor.rgb*=1.-.36*trodden.z*(1.-.5*grain);',
+      snow: 'diffuseColor.rgb*=mix(vec3(1.),vec3(.52,.68,.86),trodden.z*(.8+grain*.5));',
+      leaf: 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.075,.045,.035)*(1.+grain),smoothstep(.12,.72,trodden.z)*.7);',
+      flood: '',
+      ember: '',
     }
     shader.fragmentShader =
-      'varying vec3 weatherMask;\n' +
+      'varying vec2 weatherMask;varying vec2 groundAt;' +
+      (alive || surface === 'leaf' ? 'uniform float seasonTime;' : '') +
+      (surface === 'ember' ? 'uniform sampler2D crackMap;' : '') +
+      '\n' +
+      TURF_GLSL +
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
    float lightPatch=smoothstep(-1.28,1.63,weatherMask.x);
    float grain=(texture2D(map,vMapUv*1.47).r-.77)*2.1;
-   ${pattern[surface]}`,
+   // Worked out for every pixel: on the corners of the ground alone the pools came out as triangles.
+   float hollow=sin(groundAt.x*1.22+sin(groundAt.y*1.84))+
+     cos(groundAt.y*1.56+sin(groundAt.x*.9))+.46*sin(groundAt.x*3.1-groundAt.y*.87);
+   vec4 trodden=turfAt(groundAt);
+   ${pattern[surface]}
+   // Where many have walked the soil shows, snow packs down blue, and fire leaves its black.
+   ${wornGround[surface]}
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.018,.016,.015),smoothstep(.5,1.,trodden.w)*.82);`,
       )
-    if (surface === 'rain')
+    if (alive)
       shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\n totalEmissiveRadiance+=alive;',
+      )
+    if (surface === 'flood') {
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <roughnessmap_fragment>',
+          '#include <roughnessmap_fragment>\n roughnessFactor=mix(.42,.2,deep);',
+        )
+        // The waves of the surface, and those that feet send out.
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+   normal=normalize(normal+(viewMatrix*vec4(q1*.05+trodden.x*.34,0.,q2*.05+trodden.y*.34,0.)).xyz*(.4+.6*deep));`,
+        )
+        .replace(
+          '#include <lights_fragment_end>',
+          '#include <lights_fragment_end>\n reflectedLight.directSpecular=min(reflectedLight.directSpecular*.2,vec3(.16));',
+        )
+    }
+    if (surface !== 'rain') return
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        'varying vec2 weatherMask;varying vec2 groundAt;',
+        'varying vec2 weatherMask;varying vec2 groundAt;uniform float seasonTime;',
+      )
+      .replace(
         '#include <roughnessmap_fragment>',
-        '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.24,wet);',
+        '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.3,wet);',
+      )
+      // Water lies flat over the grain, and every drop that lands sends out a ring.
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+   if(wet>.02){
+     vec2 cell=groundAt*1.35,id=floor(cell),at=fract(cell)-.5;
+     float seed=fract(sin(dot(id,vec2(12.9898,78.233)))*43758.5453);
+     float age=fract(seasonTime*.85+seed);
+     at-=(vec2(seed,fract(seed*7.13))-.5)*.46;
+     float far=length(at)+.0001,wave=far-age*.42;
+     float ring=sin(wave*62.)*exp(-wave*wave*330.)*(1.-age);
+     vec3 level=normalize(nonPerturbedNormal+(viewMatrix*vec4(at.x/far,0.,at.y/far,0.)).xyz*ring*.55);
+     normal=normalize(mix(normal,level,wet*.9));
+   }`,
+      )
+      .replace(
+        '#include <lights_fragment_end>',
+        '#include <lights_fragment_end>\n reflectedLight.directSpecular*=1.-.66*wet;',
       )
   }
 }
@@ -133,18 +214,52 @@ export class Footfalls {
 // PlaneGeometry index. Skip invisible rows without rebuilding the terrain.
 export class GroundWindow {
   private ray = new THREE.Vector3()
-  private banks: ReturnType<typeof vegetationBank>[] = []
+  private banks: ((left: number, near: number, right: number, far: number) => void)[] = []
   /** The ground in view, with six metres to spare on every side. */
   left = Infinity
   right = -Infinity
   near = Infinity
   far = -Infinity
   private floor: THREE.PlaneGeometry
+  /** Every face of the ground, row by row. Only those near the picture are handed to the card. */
+  private readonly faces: ArrayLike<number> & { subarray(from: number, to: number): ArrayLike<number> }
+  private readonly shown: THREE.BufferAttribute
   constructor(ground: THREE.PlaneGeometry) {
     this.floor = ground
+    this.faces = ground.index!.array as Uint32Array
+    const small = ground.getAttribute('position').count < 65536
+    const room = this.faces.length
+    this.shown = new THREE.BufferAttribute(small ? new Uint16Array(room) : new Uint32Array(room), 1)
+    this.shown.setUsage(THREE.DynamicDrawUsage)
+    ground.setIndex(this.shown)
+    ground.setDrawRange(0, 0)
+  }
+  /** Lay out the squares of ground inside the window, a row at a time. */
+  private pave() {
+    const { width, height, widthSegments: nx, heightSegments: nz } = this.floor.parameters
+    const spare = 2
+    const cell = (at: number, size: number, count: number) => THREE.MathUtils.clamp((at / size + 0.5) * count, 0, count)
+    const x0 = Math.floor(cell(this.left - spare, width, nx)),
+      x1 = Math.ceil(cell(this.right + spare, width, nx)),
+      z0 = Math.floor(cell(this.near - spare, height, nz)),
+      z1 = Math.ceil(cell(this.far + spare, height, nz))
+    const into = this.shown.array
+    let count = 0
+    for (let z = z0; z < z1 && x1 > x0; z++) {
+      into.set(this.faces.subarray((z * nx + x0) * 6, (z * nx + x1) * 6), count)
+      count += (x1 - x0) * 6
+    }
+    this.shown.clearUpdateRanges()
+    this.shown.addUpdateRange(0, count)
+    this.shown.needsUpdate = true
+    this.floor.setDrawRange(0, count)
   }
   register(...meshes: THREE.InstancedMesh[]) {
-    this.banks.push(...meshes.map(vegetationBank))
+    this.watch(...meshes.map(vegetationBank))
+  }
+  /** Call back whenever the ground in view has moved on. */
+  watch(...banks: typeof this.banks) {
+    this.banks.push(...banks)
     // Trim the new layers on the next fit even if the camera has not moved.
     this.left = Infinity
   }
@@ -172,16 +287,13 @@ export class GroundWindow {
       x1 = Math.max(x, x1)
       z1 = Math.max(z, z1)
     }
-    const { height, widthSegments, heightSegments } = this.floor.parameters
-    const start = Math.max(0, Math.floor(((z0 - 4) / height + 0.5) * heightSegments))
-    const end = Math.min(heightSegments, Math.ceil(((z1 + 4) / height + 0.5) * heightSegments))
-    this.floor.setDrawRange(start * widthSegments * 6, Math.max(0, end - start) * widthSegments * 6)
-    // Move the vegetation window only when its breathing room is exhausted.
+    // Move the window only when its breathing room is exhausted.
     if (x0 >= this.left + 2 && x1 <= this.right - 2 && z0 >= this.near + 2 && z1 <= this.far - 2) return
     this.left = x0 - 6
     this.right = x1 + 6
     this.near = z0 - 6
     this.far = z1 + 6
+    this.pave()
     for (const refresh of this.banks) refresh(this.left, this.near, this.right, this.far)
   }
 }
@@ -191,11 +303,11 @@ export class GroundWindow {
 function vegetationBank(mesh: THREE.InstancedMesh) {
   const count = mesh.count,
     m = mesh.instanceMatrix,
-    c = mesh.instanceColor!
+    c = mesh.instanceColor
   const original = m.array.slice(0, count * 16),
-    tints = c.array.slice(0, count * 3)
+    tints = c?.array.slice(0, count * 3)
   m.setUsage(THREE.DynamicDrawUsage)
-  c.setUsage(THREE.DynamicDrawUsage)
+  c?.setUsage(THREE.DynamicDrawUsage)
   mesh.frustumCulled = false
   return (left: number, near: number, right: number, far: number) => {
     let n = 0
@@ -204,7 +316,7 @@ function vegetationBank(mesh: THREE.InstancedMesh) {
         z = original[i * 16 + 14]
       if (x < left || x > right || z < near || z > far) continue
       for (let j = 0; j < 16; j++) m.array[n * 16 + j] = original[i * 16 + j]
-      for (let j = 0; j < 3; j++) c.array[n * 3 + j] = tints[i * 3 + j]
+      if (c && tints) for (let j = 0; j < 3; j++) c.array[n * 3 + j] = tints[i * 3 + j]!
       n++
     }
     mesh.count = n
@@ -212,6 +324,7 @@ function vegetationBank(mesh: THREE.InstancedMesh) {
     m.clearUpdateRanges()
     m.addUpdateRange(0, n * 16)
     m.needsUpdate = true
+    if (!c) return
     c.clearUpdateRanges()
     c.addUpdateRange(0, n * 3)
     c.needsUpdate = true

@@ -19,7 +19,7 @@ const library = () => {
   return new MotionLibrary(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer)
 }
 const shape = (breed: Breed) => {
-  const file = readFileSync(media(breed + '.glb'))
+  const file = readFileSync(media((SPECIES[breed].body ?? breed) + '.glb'))
   const json = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString()) as {
     scenes: { extras: { joints: number[][]; parents: number[]; fragments: { l: number; b: number }[] } }[]
   }
@@ -50,7 +50,7 @@ test('every breed ships a body, a readable warning and an attack it can reach wi
   for (const breed of BREEDS) {
     const species = SPECIES[breed]
     const body = shape(breed)
-    assert.ok(statSync(media(breed + '.glb')).size < 1_000_000, breed + ' stays under a megabyte')
+    assert.ok(statSync(media((SPECIES[breed].body ?? breed) + '.glb')).size < 1_000_000, breed + ' stays under a megabyte')
     assert.ok(body.fragments.length >= 24, breed + ' breaks into segments')
     for (let limb = 0; limb < 6; limb++)
       assert.ok(
@@ -207,6 +207,7 @@ test('a training run and a plain simulation never meet the bestiary, and a campa
       const c = s.cardChoices[0]
       s.chooseCard(c.id, s.optionsFor(c)[0]?.id)
     }
+    if (s.status === 'chest') s.closeHaul()
     s.step({ ...idle, attack: true })
     s.player.health = s.player.maxHealth
     if (i % 30) continue
@@ -334,7 +335,8 @@ test('the pose texture is uploaded in whole rows only', () => {
 })
 
 test('every species has its own voice, loud enough, clean at both ends and quick to bake', () => {
-  const started = performance.now()
+  // Time on the processor, so a busy machine does not count against it.
+  const started = process.cpuUsage()
   const rms = new Set<string>()
   for (const breed of BREEDS)
     for (const cry of CRIES) {
@@ -357,7 +359,7 @@ test('every species has its own voice, loud enough, clean at both ends and quick
   assert.deepEqual(bakeCry('rake', 'death', 22050, 1), bakeCry('rake', 'death', 22050, 1))
   assert.equal(cryFor({ type: 'kill' }), undefined)
   assert.equal(cryFor({ type: 'kill', breed: 'king' }), 'death')
-  assert.ok(performance.now() - started < 4000)
+  assert.ok(process.cpuUsage(started).user < 4_000_000)
 })
 
 test('a planted foot never slides and every gait closes its loop', () => {

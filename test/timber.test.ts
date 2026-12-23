@@ -138,7 +138,8 @@ test('the survey locates the nearest remaining site. Only a real expedition rest
   saved.finishRun({ ...result, run: { ...record, mode: 'map1', time: 0 } })
   assert.equal(saved.state.depleted.length, 1)
   saved.finishRun({ ...result, run: { ...record, mode: 'map1' } })
-  assert.equal(survey(camp(), origin)[0].ready.length, 6)
+  // The woods hold other things than before, and fewer.
+  assert.equal(survey(camp(), origin)[0].ready.length, 4)
   assert.equal(saved.state.resources.wood, 6)
 })
 

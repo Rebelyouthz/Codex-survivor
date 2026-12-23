@@ -1,0 +1,224 @@
+/* The hatchery: one companion on the stage, its kin on a shelf below, and the nests. */
+.pet-face {
+  display: block;
+  aspect-ratio: 1;
+  background: url('/art/pets/pets.webp') var(--at) / 500% 200% no-repeat;
+}
+.pet-stage {
+  --tone: var(--item-rarity, #bed6d8);
+  position: relative;
+  margin: 12px 0;
+  padding: 0 0 14px;
+  overflow: hidden;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tone) 16%, #0d191b), #0a1315 46%);
+  border: 1px solid color-mix(in srgb, var(--tone) 62%, #2a2118);
+  border-radius: 10px;
+}
+.pet-stage > header {
+  display: grid;
+  grid-template-columns: clamp(118px, 36%, 210px) minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px 10px;
+  background: radial-gradient(circle at 20% 58%, color-mix(in srgb, var(--tint) 34%, transparent), transparent 46%);
+  border-bottom: 1px solid color-mix(in srgb, var(--tone) 34%, transparent);
+}
+.pet-words small {
+  color: color-mix(in srgb, var(--tone) 72%, #fff);
+  font: 600 13px/1.3 var(--sans);
+}
+.pet-words h4 {
+  margin: 1px 0 0;
+  color: #fff4da;
+  font: 800 clamp(26px, 7vw, 36px) / 1 var(--display);
+}
+.pet-words em {
+  color: #a9bab5;
+  font: italic 400 13px/1.35 var(--sans);
+}
+.pet-level {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+}
+.pet-level span {
+  color: #e8efe9;
+  font: 700 14px/1.2 var(--sans);
+}
+.pet-level small {
+  color: #a9bab5;
+  font: 500 12px/1.2 var(--sans);
+}
+.pet-level i {
+  display: block;
+  height: 8px;
+  overflow: hidden;
+  background: #071012;
+  border: 1px solid #38494a;
+  border-radius: 5px;
+}
+.pet-level i::before {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tint) 60%, #1c3a35), var(--tint));
+  transform: scaleX(var(--share));
+  transform-origin: 0 50%;
+  content: '';
+}
+.pet-facts,
+.pet-traits {
+  margin: 0;
+  padding: 0 14px;
+  list-style: none;
+}
+.pet-facts li {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 0;
+  border-bottom: 1px solid #ffffff14;
+}
+.pet-fact-icon svg {
+  display: block;
+  width: 38px;
+  height: 38px;
+}
+.pet-facts strong,
+.pet-traits strong {
+  display: block;
+  color: #fff1d0;
+  font: 700 15px/1.2 var(--sans);
+}
+.pet-facts span,
+.pet-traits span {
+  color: #b9c9c4;
+  font: 400 13px/1.35 var(--sans);
+}
+.pet-facts b {
+  max-width: 110px;
+  color: color-mix(in srgb, var(--tint) 66%, #fff);
+  font: 700 14px/1.25 var(--sans);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.pet-traits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 7px;
+  margin: 12px 0;
+}
+.pet-traits li {
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--tint) 11%, #0c1719);
+  border: 1px solid color-mix(in srgb, var(--tint) 38%, #23302f);
+  border-radius: 7px;
+}
+.pet-traits .pet-trait-free {
+  display: grid;
+  place-items: center;
+  color: #8fa19c;
+  font: 500 12px/1.3 var(--sans);
+  text-align: center;
+  background: none;
+  border-style: dashed;
+  border-color: #3a4a49;
+}
+.pet-stage .hideout-actions,
+.pet-breed {
+  padding: 0 14px;
+}
+.pet-merge:not(:disabled) {
+  color: #1a1208;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--item-rarity) 70%, #fff), var(--item-rarity));
+  border-color: var(--item-rarity);
+}
+.pet-breed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.pet-breed > * {
+  flex: 1 1 160px;
+}
+.pet-breed p,
+.pet-nests p {
+  margin: 0;
+  color: #a9bab5;
+  font: 400 13px/1.4 var(--sans);
+}
+.pet-herd {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 8px;
+}
+.pet-herd button {
+  --tone: var(--item-rarity, #bed6d8);
+  position: relative;
+  display: grid;
+  justify-items: stretch;
+  gap: 2px;
+  min-height: 0;
+  padding: 5px 5px 6px;
+  color: #dfe9e4;
+  font: 600 12px/1.2 var(--sans);
+  text-align: center;
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--tone) 34%, #101d20), #0a1416 74%);
+  border: 1px solid color-mix(in srgb, var(--tone) 55%, #1c2a2b);
+  border-radius: 8px;
+}
+.pet-herd button[aria-pressed='true'] {
+  border-color: #ffe2a0;
+  box-shadow: 0 0 0 1px #ffe2a0;
+}
+.pet-herd b {
+  position: absolute;
+  inset: 4px auto auto 4px;
+  padding: 1px 6px 2px;
+  color: #17120a;
+  font: 700 11px/1.25 var(--sans);
+  background: #ffd98a;
+  border-radius: 4px;
+}
+/* The young are small. */
+.pet-herd [data-young] .pet-face {
+  transform: scale(0.74);
+  transform-origin: 50% 92%;
+}
+/* Three alike: the tile says so. */
+.pet-herd [data-trio]::after {
+  position: absolute;
+  inset: 5px 5px auto auto;
+  width: 11px;
+  height: 11px;
+  background: #7df29a;
+  clip-path: polygon(50% 0, 100% 55%, 68% 55%, 68% 100%, 32% 100%, 32% 55%, 0 55%);
+  content: '';
+}
+.pet-nests {
+  margin-top: 18px;
+}
+.pet-nests h4 {
+  margin: 0 0 2px;
+  color: #ffe2a6;
+  font: 800 21px/1.1 var(--display);
+}
+.pet-nests .hideout-eggs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(86px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pet-stage > header .pet-face {
+    animation: pet-breathes 3.6s ease-in-out infinite;
+    transform-origin: 50% 100%;
+  }
+  @keyframes pet-breathes {
+    50% {
+      transform: scale(1.012, 1.022);
+    }
+  }
+}

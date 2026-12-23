@@ -45,12 +45,15 @@
             <button class="sector chosen" data-stage="1"><span>01</span><strong>Salisbury</strong><i></i></button>
             <button class="sector" data-stage="2"><span>02</span><strong>Memory in the Sand</strong><i></i></button>
             <button class="sector" data-stage="3"><span>03</span><strong>White Horizon</strong><i></i></button>
+            <button class="sector" data-stage="4"><span>04</span><strong>The Fourth Knock</strong><i></i></button>
           </div>
           <span class="foot-version">ZERO POINT<span>·</span>RECALLED</span>
         </footer>
       </section>
 
       <section id="hud" hidden aria-label="Expedition">
+        <div id="feat-veil" aria-hidden="true"></div>
+        <div id="gauge-line" hidden aria-hidden="true"></div>
         <div id="hold-meter" aria-hidden="true"><b></b><i></i></div>
         <div id="guide-arrow" hidden aria-hidden="true"><svg viewBox="0 0 42 46"><path d="M21 2 39 36 21 27 3 36Z" fill="#ffcb68" stroke="#432009" stroke-width="2"/><path d="M21 5 35 31 21 23Z" fill="#fff3ba"/><path d="m11 38 10-5 10 5-10 5Z" fill="#ffe2a1" stroke="#432009"/></svg></div>
         <div id="pursuit" hidden>‼  # ^ ! #</div>
@@ -81,6 +84,7 @@
           <div id="build-tray" role="group" aria-label="Your build" hidden></div>
           <div class="hud-score"><span>SCORE</span><b id="score">0</b><span id="combo">×1 · CHAIN 0</span><i id="chain-clock" aria-hidden="true"></i></div>
           <div id="field-stock" hidden></div>
+          <div id="carry" aria-label="Goods in the pack"></div>
           <div id="finds" role="status"></div>
           <button id="echo-track" hidden data-action="echo" aria-pressed="false"><i></i><b id="echo-label"></b></button>
         </div>
@@ -99,6 +103,7 @@
             <progress id="xp" class="bar xp" max="100" value="0" aria-label="Experience"></progress>
             <div class="life-notes"><small id="xp-numbers"></small><small id="training-progress" hidden></small><span id="dash-state">DASH READY</span></div>
           </div>
+          <div id="feat-dock"></div>
           <div id="charge-hud" hidden><div id="charge-bar"><i></i><i></i><i></i></div><b id="special-label"></b></div>
           <div class="control-strip"><kbd>WASD</kbd> Movement <kbd>Q</kbd> Parry <kbd>SPACE</kbd> Dash <kbd>1</kbd> Switch <kbd>R</kbd> Reload</div>
           <div class="weapon">

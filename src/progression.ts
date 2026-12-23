@@ -1,5 +1,29 @@
-import { normalizeThreat, THREAT_MAX, threatPay, upgradeCost } from './threat.ts'
+import { affordable, isProvision, PACKED_AT_ONCE, PROVISIONS, type ProvisionId } from './provisions.ts'
+import { reached, SEALED, SEALED_IDS, TALLIES, type Tally } from './arsenal.ts'
+import { normalizeThreat, STAGES, THREAT_MAX, threatPay, upgradeCost } from './threat.ts'
 import { COUPLING_COST, FIELD_PARTS, type Spoils } from './spoils.ts'
+import { isWear, WEAR, WEAR_KINDS, type WearKind } from './sets.ts'
+import {
+  ADULT_AT,
+  bredGrade,
+  FEED_XP,
+  inherit,
+  levelCap,
+  MOST_TRAITS,
+  nestGrade,
+  patrolYield,
+  PET_ASSIGNMENTS,
+  PET_SPECIES,
+  PET_STAGES,
+  petNeed,
+  rollTraits,
+  TRAIT_IDS,
+  type PetAssignment,
+  type PetBuild,
+  type PetSpecies,
+  type PetStage,
+  type TraitId,
+} from './pets.ts'
 import {
   consignment,
   shipment,
@@ -20,6 +44,7 @@ import { handlingCaps } from './handling.ts'
 import {
   artifactGate,
   artifacts,
+  addArtifact,
   attunement,
   drawArtifact,
   placesAt,
@@ -30,11 +55,12 @@ import {
   utcDay,
   type Coffer,
 } from './coffer.ts'
+import { best as bestAlike, LAMPS, prizeGrade, pushWheel, rollSpin, TOKEN_MINUTE } from './reliquary.ts'
 import { letters, letterBonus, nextLetter } from './letters.ts'
 import { SKILLS, CIRCUITS, tuneCosts, type Skill, type Tuning } from './talents.ts'
 export { SKILLS, type Skill } from './talents.ts'
 const RESOURCES = ['wood', 'stone', 'ore', 'scrap', 'essence', 'goldOre'] as const
-const ATTRIBUTES = [
+export const ATTRIBUTES = [
   'strength',
   'agility',
   'acceleration',
@@ -77,11 +103,8 @@ export const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Rel
 /** Forge levels a gear tier holds before it can ascend; five tiers in all. */
 export const LEVELS_PER_TIER = 4
 export const BODY_SLOTS = ['armor', 'trousers', 'boots', 'amulet', 'rings', 'earrings'] as const
-const EQUIPMENT_SLOTS = ['melee', 'ranged', ...BODY_SLOTS] as const
+export const EQUIPMENT_SLOTS = ['melee', 'ranged', ...BODY_SLOTS] as const
 export const MOD_SLOTS = ['sight', 'magazine', 'barrel', 'wrap', 'muzzle', 'edge', 'guard', 'sheath'] as const
-const PET_SPECIES = ['mossling', 'sparkwing'] as const
-const PET_STAGES = ['egg', 'juvenile', 'adult'] as const
-const PET_ASSIGNMENTS = ['home', 'expedition', 'patrol'] as const
 const MAX_QUANTITY = 1_000_000_000
 
 export type Resource = (typeof RESOURCES)[number]
@@ -89,8 +112,7 @@ export type Attribute = (typeof ATTRIBUTES)[number]
 export type Rarity = (typeof RARITIES)[number]
 export type EquipmentSlot = (typeof EQUIPMENT_SLOTS)[number]
 type ModSlot = (typeof MOD_SLOTS)[number]
-export type PetSpecies = (typeof PET_SPECIES)[number]
-export type PetAssignment = (typeof PET_ASSIGNMENTS)[number]
+export type { PetAssignment, PetSpecies }
 type Supply = Partial<Record<Resource, number>>
 
 export type Building =
@@ -232,18 +254,7 @@ export type ItemKind =
   | 'launcher'
   | 'prism'
   | 'frost'
-  | 'armor'
-  | 'mantle'
-  | 'trousers'
-  | 'greaves'
-  | 'boots'
-  | 'sabatons'
-  | 'amulet'
-  | 'seal'
-  | 'rings'
-  | 'bands'
-  | 'earrings'
-  | 'studs'
+  | WearKind
   | 'ember-rune'
   | 'frost-rune'
   | 'optic'
@@ -303,18 +314,9 @@ export const ITEMS: Record<ItemKind, ItemSpec> = {
   },
   prism: { label: 'Prism Lance', slot: 'ranged', cost: { ore: 7, essence: 4 }, mods: ['sight', 'muzzle', 'magazine'] },
   frost: { label: 'Rime', slot: 'ranged', cost: { ore: 5, essence: 3 }, mods: ['magazine', 'barrel', 'muzzle'] },
-  armor: { label: 'Protective Vest', slot: 'armor', cost: { ore: 2, scrap: 3 } },
-  mantle: { label: 'Kite Jacket', slot: 'armor', cost: { wood: 3, scrap: 4, essence: 1 } },
-  trousers: { label: 'Scout Chaps', slot: 'trousers', cost: { wood: 2, scrap: 3 } },
-  greaves: { label: 'Iron Chausses', slot: 'trousers', cost: { ore: 3, scrap: 2 } },
-  boots: { label: 'Trail Boots', slot: 'boots', cost: { wood: 2, scrap: 2 } },
-  sabatons: { label: 'Slate Treads', slot: 'boots', cost: { stone: 3, ore: 2 } },
-  amulet: { label: 'Dawn Prism', slot: 'amulet', cost: { essence: 3, ore: 2 } },
-  seal: { label: 'Gate Seal', slot: 'amulet', cost: { essence: 2, stone: 4 } },
-  rings: { label: 'Twin Winds', slot: 'rings', cost: { essence: 2, ore: 3 } },
-  bands: { label: 'Iron Vows', slot: 'rings', cost: { stone: 2, ore: 4 } },
-  earrings: { label: 'Sky Chimes', slot: 'earrings', cost: { scrap: 3, essence: 3 } },
-  studs: { label: 'Watchfires', slot: 'earrings', cost: { ore: 2, essence: 3 } },
+  ...(Object.fromEntries(
+    WEAR_KINDS.map((kind) => [kind, { label: WEAR[kind].label, slot: WEAR[kind].slot, cost: WEAR[kind].cost }]),
+  ) as Record<WearKind, ItemSpec>),
   'ember-rune': { label: 'Ember Rune', slot: 'rune', cost: { essence: 3, stone: 1 } },
   'frost-rune': { label: 'Frost Rune', slot: 'rune', cost: { essence: 3, stone: 1 } },
   optic: { label: 'Reflex Sight', slot: 'sight', cost: { scrap: 3, essence: 1 } },
@@ -337,12 +339,89 @@ export type Item = {
   mods: Partial<Record<ModSlot, string>>
 }
 
+type Bag = Pick<ProgressionState, 'inventory'>
+/** Free copies of the same thing at the same rarity, the least worked first. */
+export function spares({ inventory }: Bag, base: Item) {
+  const taken = new Set(Object.values(inventory.equipped))
+  for (const item of inventory.items) {
+    if (item.runeId) taken.add(item.runeId)
+    for (const part of Object.values(item.mods)) taken.add(part)
+  }
+  return inventory.items
+    .filter(
+      (i) =>
+        i.id !== base.id &&
+        i.kind === base.kind &&
+        i.rarity === base.rarity &&
+        !i.runeId &&
+        !Object.keys(i.mods).length &&
+        !taken.has(i.id),
+    )
+    .sort((a, b) => a.level - b.level)
+}
+/** The two copies that can be beaten into this piece, when there are two. */
+export function gearTrio(state: Bag, id: string): Item[] | undefined {
+  const base = state.inventory.items.find((item) => item.id === id)
+  if (!base || base.rarity === RARITIES.at(-1)) return
+  const free = spares(state, base)
+  return free.length >= 2 ? free.slice(0, 2) : undefined
+}
+/** The level the piece would have, and the rarity, once the donors are in it. */
+export const melded = (base: Item, donors: readonly Item[]): Item => ({
+  ...base,
+  rarity: RARITIES[Math.min(RARITIES.length - 1, RARITIES.indexOf(base.rarity) + 1)]!,
+  level: Math.max(base.level, ...donors.map((d) => d.level)),
+  tier: Math.max(base.tier, ...donors.map((d) => d.tier)),
+})
+function meld(state: Bag, base: Item, donors: readonly Item[]) {
+  if (base.rarity === RARITIES.at(-1)) return false
+  Object.assign(base, melded(base, donors))
+  state.inventory.items = state.inventory.items.filter((item) => !donors.includes(item))
+  return true
+}
+
 export type Pet = {
   id: string
   species: PetSpecies
-  stage: (typeof PET_STAGES)[number]
+  stage: PetStage
   assignment: PetAssignment
+  rarity: Rarity
+  level: number
+  xp: number
+  traits: TraitId[]
+  /** It has had young since the last run. */
+  spent?: boolean
 }
+/** What the rules need to know about one that has hatched. */
+export const petBuild = (pet: Pet): PetBuild => ({
+  species: pet.species,
+  grade: RARITIES.indexOf(pet.rarity),
+  level: pet.level,
+  young: pet.stage !== 'adult',
+  traits: pet.traits,
+})
+/** Three alike that can become one of the next rarity, or nothing. The strongest leads. */
+export function petTrio(pets: readonly Pet[], id: string): Pet[] | undefined {
+  const lead = pets.find((pet) => pet.id === id)
+  if (!lead || lead.stage === 'egg' || lead.rarity === 'Mythical') return undefined
+  const kin = pets
+    .filter((pet) => pet !== lead && pet.species === lead.species && pet.rarity === lead.rarity && pet.stage !== 'egg')
+    // Those that are busy or grown stay out of it for as long as there are others.
+    .sort((a, b) => Number(a.assignment !== 'home') - Number(b.assignment !== 'home') || a.level - b.level)
+  return kin.length < 2 ? undefined : [lead, kin[0]!, kin[1]!]
+}
+function growPet(pet: Pet, xp: number) {
+  if (pet.stage === 'egg') return
+  const cap = levelCap(RARITIES.indexOf(pet.rarity))
+  pet.xp = count(pet.xp + xp)
+  while (pet.level < cap && pet.xp >= petNeed(pet.level)) {
+    pet.xp -= petNeed(pet.level)
+    pet.level++
+  }
+  if (pet.level >= cap) pet.xp = 0
+  if (pet.level >= ADULT_AT) pet.stage = 'adult'
+}
+export const MOST_PETS = 24
 
 export const caravan = {
   timber: { label: 'Sawn Timber', cost: 6, gain: { wood: 10 } },
@@ -489,13 +568,19 @@ export const VAULT_CARDS = [
   'horizon',
 ] as const
 export const STARTER_IDS = ['harpoon', 'quake', 'opener', 'blades', 'scythe'] as const
-export const TRAINABLE = [...VAULT_CARDS, ...STARTER_IDS]
+export const TRAINABLE = [...VAULT_CARDS, ...STARTER_IDS, ...SEALED_IDS]
 export type VaultCard = (typeof TRAINABLE)[number]
 export const VAULT_COST = 60
 export type Etching = 'prime' | 'mend'
 export type VaultEntry = { id: VaultCard; rarity: Rarity; level?: number; mod?: Etching }
 export const cardCost = (level: number) => ({ coins: 16 * level, essence: 2 * level })
 export const modCost = { coins: 24, essence: 3 }
+function unseal(state: ProgressionState, id: string) {
+  const card = SEALED.find((c) => c.id === id)
+  if (!card || state.vault.some((c) => c.id === id)) return false
+  state.vault.push({ id: card.id, rarity: card.rarity as Rarity })
+  return true
+}
 function grantCard(state: ProgressionState, id: VaultCard, rarity: Rarity) {
   const owned = state.vault.find((c) => c.id === id)
   if (!owned) state.vault.push({ id, rarity })
@@ -525,7 +610,12 @@ export function vaultRarity(roll: number): Rarity {
 
 /** Personal bests for one way of playing. Times are whole seconds. */
 export type RunRecord = { time: number; score: number; kills: number; level: number; depth: number }
-export const RECORD_MODES = ['endless', 'quick', 'map1', 'map2', 'map3'] as const
+/** A save from before the fourth map was found opens it if its third was ever won. */
+function wonThird(saved: Partial<Record<keyof ProgressionState, unknown>>) {
+  const time = (saved.records as Partial<Record<string, { time?: number }>> | undefined)?.map3?.time
+  return !!time || Number((saved.threat as number[] | undefined)?.[2]) > 0
+}
+export const RECORD_MODES = ['endless', 'quick', 'map1', 'map2', 'map3', 'map4'] as const
 export type RecordMode = (typeof RECORD_MODES)[number]
 /** A finished run, as the record book sees it. */
 export type RunSummary = RunRecord & { mode: RecordMode }
@@ -562,13 +652,15 @@ export type ProgressionState = {
   wings: number
   veins: number
   research: Research[]
-  /** Cards won in the Card Vault, each at its best grade so far. */
+  /** Cards won in the Card Vault or by a deed, each at its best grade so far. */
   vault: VaultEntry[]
+  /** What every run together has counted towards the deeds of the forbidden shelf. */
+  deeds: Tally
   veteranControls: boolean
   version: 1
   unlockedStage: number
   /** Highest threat open on each map. A map won at its highest threat opens the next. */
-  threat: [number, number, number]
+  threat: number[]
   resources: Record<Resource, number>
   buildings: Record<Building, number>
   hero: {
@@ -608,6 +700,9 @@ export type RunResult = {
   spoils?: Spoils
   threat?: number
   run?: RunSummary
+  /** What the run counted towards deeds, and the cards it won by them. */
+  tally?: Partial<Tally>
+  unsealed?: readonly string[]
 }
 
 function count(value: unknown, limit = MAX_QUANTITY): number {
@@ -713,12 +808,30 @@ export function normalizeSave(raw: unknown): ProgressionState {
     const pet = record(candidate)
     if (typeof pet.id !== 'string' || !pet.id || pets.has(pet.id) || !isOneOf(PET_SPECIES, pet.species)) continue
     const stage = isOneOf(PET_STAGES, pet.stage) ? pet.stage : 'egg'
-    let assignment = isOneOf(PET_ASSIGNMENTS, pet.assignment) && stage === 'adult' ? pet.assignment : 'home'
+    const rarity = isOneOf(RARITIES, pet.rarity) ? pet.rarity : 'Common'
+    const level = Math.min(
+      levelCap(RARITIES.indexOf(rarity)),
+      Math.max(stage === 'adult' ? ADULT_AT : 1, count(pet.level)),
+    )
+    const traits = [...new Set(list(pet.traits).filter((t): t is TraitId => isOneOf(TRAIT_IDS, t)))]
+    // Companions from before they had natures get one of their own, the same at every start.
+    if (!traits.length) traits.push(TRAIT_IDS[[...pet.id].reduce((n, c) => n + c.charCodeAt(0), 0) % TRAIT_IDS.length]!)
+    let assignment = isOneOf(PET_ASSIGNMENTS, pet.assignment) && stage !== 'egg' ? pet.assignment : 'home'
     if (assignment === 'expedition') {
       if (hasExpeditionPet) assignment = 'home'
       hasExpeditionPet = true
     }
-    pets.set(pet.id, { id: pet.id, species: pet.species, stage, assignment })
+    pets.set(pet.id, {
+      id: pet.id,
+      species: pet.species,
+      stage,
+      assignment,
+      rarity,
+      level,
+      xp: Math.min(petNeed(level) - 1, count(pet.xp)),
+      traits: traits.slice(0, MOST_TRAITS),
+      ...(pet.spent === true && { spent: true }),
+    })
   }
 
   const implants = [...new Set(list(hero.implants).filter((implant): implant is Implant => hasKey(IMPLANTS, implant)))]
@@ -741,6 +854,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
       programs: implants.filter((id) => list(w.programs).includes(id)),
       activePrograms: implants.filter((id) => list(w.programs).includes(id) && list(w.activePrograms).includes(id)),
       sold: ['wire', 'core', 'gear'].filter((id) => list(w.sold).includes(id)),
+      packed: [...new Set(list(w.packed).filter(isProvision))].slice(0, PACKED_AT_ONCE),
       calibrated: w.calibrated === true || [...items.values()].some((i) => Object.keys(i.mods).length > 0),
       purchased: w.purchased === true,
       sorties: count(w.sorties),
@@ -787,7 +901,11 @@ export function normalizeSave(raw: unknown): ProgressionState {
         implants.map((id) => [id, count(ranks[id], maxRank) || (saved.clinic ? 1 : legacyRank)]),
       ),
     },
-    coffer: normalizeCoffer(record(saved.coffer)),
+    // A save from before the Reliquary finds a token for every map it has opened.
+    coffer: normalizeCoffer(
+      record(saved.coffer),
+      Math.max(count(hero.level, 99), levelAt(xp)) >= artifactGate ? count(saved.unlockedStage, STAGES) || 1 : 0,
+    ),
     depleted: [
       ...new Set(
         list(saved.depleted).filter(
@@ -822,8 +940,18 @@ export function normalizeSave(raw: unknown): ProgressionState {
       if (entry.mod === 'prime' || entry.mod === 'mend') card.mod = entry.mod
       return [card]
     }),
-    unlockedStage: count(saved.unlockedStage, 3) || 1,
-    threat: normalizeThreat(saved.threat ?? [1, 2, 3].map((n) => Number(count(saved.unlockedStage, 3) > n))),
+    // A profile from before the shelf brings what it already kept count of.
+    deeds: Object.fromEntries(
+      TALLIES.map((id) => [
+        id,
+        Math.max(
+          count(record(saved.deeds)[id]),
+          id === 'chain' ? count(saved.bestChain) : id === 'wardens' ? count(stats.victories) : 0,
+        ),
+      ]),
+    ) as Tally,
+    unlockedStage: Math.max(count(saved.unlockedStage, STAGES) || 1, wonThird(saved) ? 4 : 1),
+    threat: normalizeThreat(saved.threat ?? [1, 2, 3].map((n) => Number(count(saved.unlockedStage, STAGES) > n))),
     resources: keyed(RESOURCES, (resource) => count(resources[resource])),
     buildings: keyed(BUILDING_IDS, (building) => count(buildings[building], BUILDINGS[building].phases.length)),
     hero: {
@@ -1001,6 +1129,25 @@ export class Progression {
     })
   }
 
+  /** Lay a provision out for the next expedition, or put it back. A third takes the place of the first. */
+  pack(id: ProvisionId) {
+    if (!isProvision(id) || !isComplete(this.#state, 'home')) return false
+    const chosen = affordable(this.#state.workshop.packed, this.#state.resources)
+    const next = chosen.includes(id) ? chosen.filter((other) => other !== id) : [...chosen, id].slice(-PACKED_AT_ONCE)
+    if (!affordable([id], this.#state.resources).length && !chosen.includes(id)) return false
+    return this.#change((state) => {
+      state.workshop.packed = affordable(next, state.resources)
+      return state.workshop.packed.includes(id) !== chosen.includes(id)
+    })
+  }
+  /** She leaves: what she laid out is paid for and goes in the bag. It stays laid out for the next time. */
+  shoulder(): ProvisionId[] {
+    const taken = affordable(this.#state.workshop.packed, this.#state.resources)
+    if (!taken.length || !isComplete(this.#state, 'home')) return []
+    const paid = this.#change((state) => taken.every((id) => pay(state, PROVISIONS[id].cost)))
+    return paid ? taken : []
+  }
+
   gather(resource: Resource, amount = 1, deposit?: string) {
     if (deposit && this.#state.depleted.includes(deposit)) return false
     if (!isOneOf(RESOURCES, resource) || count(amount) === 0) return false
@@ -1095,13 +1242,17 @@ export class Progression {
         state.coins = count(state.coins + Math.round(20 * stage * threatPay(threat)))
         if (threat === state.threat[stage - 1]) state.threat[stage - 1] = Math.min(THREAT_MAX, threat + 1)
       }
-      if (result.outcome === 'victory') state.unlockedStage = Math.max(state.unlockedStage, Math.min(3, stage + 1))
+      if (result.outcome === 'victory') state.unlockedStage = Math.max(state.unlockedStage, Math.min(STAGES, stage + 1))
       state.signals += result.relay ? 1 : 0
       state.veins += result.vein ? 1 : 0
       state.timberHits = count(state.timberHits + count(result.timberHits))
       state.wings += count(result.wings)
       state.perfectDodges = count(state.perfectDodges + count(result.perfectDodges))
       state.bestChain = Math.max(state.bestChain, count(result.bestChain))
+      if (result.tally)
+        for (const id of TALLIES)
+          state.deeds[id] = count(Math.floor(reached(id, state.deeds[id], count(Math.floor(result.tally[id] ?? 0)))))
+      for (const id of result.unsealed ?? []) unseal(state, id)
       const run = result.run
       if (run && hasKey(state.records, run.mode)) {
         if (run.mode !== 'quick') {
@@ -1115,8 +1266,8 @@ export class Progression {
       if (result.spoils) {
         state.coins = count(state.coins + count(result.spoils.coins))
         state.workshop.couplings = count(state.workshop.couplings + count(result.spoils.couplings))
-        for (const find of result.spoils.finds.slice(0, 12))
-          if (FIELD_PARTS.includes(find.kind) && isOneOf(RARITIES, find.rarity))
+        for (const find of result.spoils.finds.slice(0, 24))
+          if ((FIELD_PARTS.includes(find.kind) || isWear(find.kind)) && isOneOf(RARITIES, find.rarity))
             state.inventory.items.push({
               id: nextId(state, 'item-'),
               kind: find.kind,
@@ -1126,13 +1277,20 @@ export class Progression {
               mods: {},
             })
       }
+      for (const egg of result.spoils?.eggs?.slice(0, 8) ?? [])
+        if (isOneOf(PET_SPECIES, egg.species) && RARITIES[egg.grade] && state.pets.length < MOST_PETS)
+          layEgg(state, egg.species, RARITIES[egg.grade]!, rollTraits(egg.grade, Math.random))
       if (result.outcome !== 'death') addStock(state, result.loot)
       state.hero.xp = count(state.hero.xp + count(result.xp))
       const newLevel = Math.max(state.hero.level, levelAt(state.hero.xp))
       const gained = newLevel - state.hero.level
-      if (state.hero.level < artifactGate && newLevel >= artifactGate) grantChest(state.coffer, 2)
+      if (state.hero.level < artifactGate && newLevel >= artifactGate) {
+        grantChest(state.coffer, 2)
+        state.coffer.tokens = count(state.coffer.tokens + 1)
+      }
       if (result.outcome === 'victory') {
         grantChest(state.coffer, stage + 2)
+        state.coffer.tokens = count(state.coffer.tokens + 1)
         state.clinic.wire = count(state.clinic.wire + stage * 2)
         state.clinic.cores = count(state.clinic.cores + 1)
       }
@@ -1140,7 +1298,14 @@ export class Progression {
       state.hero.attributePoints = count(state.hero.attributePoints + gained)
       state.hero.skillPoints = count(state.hero.skillPoints + gained)
       for (const pet of state.pets) {
-        if (pet.assignment === 'expedition') pet.assignment = 'home'
+        delete pet.spent
+        // It stays by her side until she says otherwise. Whoever fought grows the most.
+        if (pet.assignment === 'expedition') growPet(pet, count(Math.round(count(result.xp) * 0.7)))
+        else if (pet.assignment === 'patrol' && result.xp >= 20) {
+          growPet(pet, count(Math.round(count(result.xp) * 0.25)))
+          const { kind, amount } = patrolYield(petBuild(pet))
+          addStock(state, { [kind]: amount })
+        }
       }
       return true
     })
@@ -1194,6 +1359,11 @@ export class Progression {
       state.research.push({ id: state.research.some((r) => r.id === 'rift') ? 'nova' : 'rift', rarity })
       return true
     })
+  }
+
+  /** Keep a card in the moment its deed is done, whatever happens to the run after that. */
+  unseal(id: string) {
+    return this.#change((state) => unseal(state, id))
   }
 
   /** The card of the latest draw, for the screen that shows it. */
@@ -1301,8 +1471,7 @@ export class Progression {
       addStock(state, { scrap: grade + 1, essence: Math.floor(grade / 2), ore: grade > 2 ? 2 : 0 })
       if (state.hero.level >= artifactGate) {
         const id = drawArtifact(box, grade, roll)
-        if (box.ranks[id] === 24) addStock(state, { essence: 6 })
-        else box.ranks[id] = Math.min(24, Math.max(grade * 4 + 1, box.ranks[id] + 1))
+        if (!addArtifact(box, id, grade)) addStock(state, { essence: 6 })
       }
       return true
     })
@@ -1314,6 +1483,43 @@ export class Progression {
       if (slot !== -1) coffer.equipped.splice(slot, 1)
       else if (coffer.equipped.length < placesAt(hero.level)) coffer.equipped.push(id)
       else return false
+      return true
+    })
+  }
+  /** The artifact in the first socket lends Liv its power. */
+  leadArtifact(id: number) {
+    if (this.#state.coffer.equipped.indexOf(id) < 1) return false
+    return this.#change(({ coffer }) => {
+      coffer.equipped = [id, ...coffer.equipped.filter((other) => other !== id)]
+      return true
+    })
+  }
+  /** Turn the Reliquary. The turn is saved before a wheel moves, so nothing is lost if the page closes. */
+  spinReliquary(random: () => number = Math.random) {
+    const box = this.#state.coffer
+    if (this.#state.hero.level < artifactGate || box.spin || box.tokens < 1) return false
+    return this.#change(({ coffer }) => {
+      coffer.tokens--
+      coffer.spin = rollSpin(coffer, random)
+      return true
+    })
+  }
+  pushReliquary(reel: number, random: () => number = Math.random) {
+    const { spin } = this.#state.coffer
+    if (!spin || spin.pushed || ![0, 1, 2].includes(reel) || bestAlike(spin) === 3) return false
+    return this.#change(({ coffer }) => {
+      coffer.spin = pushWheel(coffer, coffer.spin!, reel, random)
+      return true
+    })
+  }
+  keepReliquary(reel: number) {
+    const { spin } = this.#state.coffer
+    if (!spin || ![0, 1, 2].includes(reel)) return false
+    return this.#change((state) => {
+      const { coffer } = state
+      if (!addArtifact(coffer, spin.reels[reel]!, prizeGrade(spin, reel))) addStock(state, { essence: 6 })
+      coffer.dark = bestAlike(spin) === 3 ? 0 : Math.min(LAMPS - 1, coffer.dark + 1)
+      delete coffer.spin
       return true
     })
   }
@@ -1344,6 +1550,7 @@ export class Progression {
         state.coffer,
         minute >= 15 ? 5 : minute >= 10 ? 4 : minute >= 7 ? 3 : minute >= 4 ? 2 : minute >= 2 ? 1 : 0,
       )
+      if (minute >= TOKEN_MINUTE) state.coffer.tokens = count(state.coffer.tokens + 1)
       state.milestones.push(minute)
       state.milestones.sort((a, b) => a - b)
       addStock(state, { essence: Math.min(minute, 10) })
@@ -1582,34 +1789,33 @@ export class Progression {
     })
   }
 
+  /** Three alike become one, a rarity higher. The base keeps its parts and takes the best level and tier of the three. */
   mergeItems(baseId: string, first: string, second: string) {
     if (new Set([baseId, first, second]).size !== 3 || !isComplete(this.#state, 'forge')) return false
     return this.#change((state) => {
-      const bag = state.inventory
-      const base = bag.items.find((item) => item.id === baseId)
-      if (!base) return false
-      const rarity = RARITIES[RARITIES.indexOf(base.rarity) + 1]
-      if (!rarity) return false
-      const donors = bag.items.filter((i) => i.id === first || i.id === second)
-      if (
-        donors.length !== 2 ||
-        donors.some(
-          (d) =>
-            d.kind !== base.kind ||
-            d.tier !== base.tier ||
-            d.rarity !== base.rarity ||
-            isMounted(state, d.id) ||
-            Object.values(bag.equipped).includes(d.id) ||
-            d.runeId ||
-            Object.keys(d.mods).length,
-        )
-      )
-        return false
-      base.rarity = rarity
-      base.level = Math.max(base.level, ...donors.map((d) => d.level))
-      bag.items = bag.items.filter((i) => i.id !== first && i.id !== second)
-      return true
+      const base = state.inventory.items.find((item) => item.id === baseId)
+      const donors = base && spares(state, base).filter((i) => i.id === first || i.id === second)
+      return donors?.length === 2 && meld(state, base!, donors)
     })
+  }
+
+  /** Melds everything that has two free copies, over and over. What she wears is always the base. */
+  mergeAll(): { kind: ItemKind; rarity: Rarity }[] {
+    const made: { kind: ItemKind; rarity: Rarity }[] = []
+    if (!isComplete(this.#state, 'forge')) return made
+    this.#change((state) => {
+      for (;;) {
+        const worn = new Set(Object.values(state.inventory.equipped))
+        const worth = (item: Item) => (worn.has(item.id) || isMounted(state, item.id) ? 1000 : 0) + item.level
+        const base = [...state.inventory.items]
+          .sort((a, b) => worth(b) - worth(a))
+          .find((item) => gearTrio(state, item.id))
+        if (!base || !meld(state, base, gearTrio(state, base.id)!)) break
+        made.push({ kind: base.kind, rarity: base.rarity })
+      }
+      return made.length > 0
+    })
+    return made
   }
 
   salvageItem(id: string) {
@@ -1659,20 +1865,52 @@ export class Progression {
     })
   }
 
-  findEgg(species: PetSpecies) {
+  findEgg(species: PetSpecies, random: () => number = Math.random) {
     if (!isOneOf(PET_SPECIES, species)) return false
     return this.#change((state) => {
-      if (!isComplete(state, 'hatchery') || !pay(state, { essence: 1 })) return false
-      state.pets.push({ id: nextId(state, 'pet-'), species, stage: 'egg', assignment: 'home' })
+      if (!isComplete(state, 'hatchery') || state.pets.length >= MOST_PETS || !pay(state, { essence: 1 })) return false
+      const grade = nestGrade(random())
+      layEgg(state, species, RARITIES[grade]!, rollTraits(grade, random))
       return true
     })
   }
 
+  /** An egg hatches and the young grow up for essence. A grown one gains experience by it. */
   petCare(id: string) {
     return this.#change((state) => {
       const pet = state.pets.find((entry) => entry.id === id)
-      if (!pet || pet.assignment !== 'home' || pet.stage === 'adult' || !pay(state, { essence: 1 })) return false
-      pet.stage = pet.stage === 'egg' ? 'juvenile' : 'adult'
+      if (!pet) return false
+      if (pet.stage === 'adult' && pet.level >= levelCap(RARITIES.indexOf(pet.rarity))) return false
+      if (!pay(state, { essence: 1 })) return false
+      if (pet.stage === 'egg') pet.stage = 'juvenile'
+      else if (pet.stage === 'juvenile') {
+        pet.stage = 'adult'
+        pet.level = Math.max(pet.level, ADULT_AT)
+        pet.xp = 0
+      } else growPet(pet, FEED_XP)
+      return true
+    })
+  }
+
+  /** Three of a kind and of one rarity become one of the next. It keeps the best of all three. */
+  mergePets(id: string) {
+    return this.#change((state) => {
+      const trio = petTrio(state.pets, id)
+      if (!trio) return false
+      const [lead, ...others] = trio as [Pet, Pet, Pet]
+      lead.rarity = RARITIES[RARITIES.indexOf(lead.rarity) + 1]!
+      if (others.some((pet) => pet.stage === 'adult')) lead.stage = 'adult'
+      for (const pet of others) {
+        if (pet.level > lead.level) {
+          lead.level = pet.level
+          lead.xp = pet.xp
+        }
+        if (pet.assignment === 'expedition') lead.assignment = 'expedition'
+        // Its own nature comes first, then room for what the others were.
+        for (const trait of pet.traits)
+          if (lead.traits.length < MOST_TRAITS && !lead.traits.includes(trait)) lead.traits.push(trait)
+      }
+      state.pets = state.pets.filter((pet) => !others.includes(pet))
       return true
     })
   }
@@ -1681,7 +1919,7 @@ export class Progression {
     if (!isOneOf(PET_ASSIGNMENTS, assignment)) return false
     return this.#change((state) => {
       const pet = state.pets.find((entry) => entry.id === id)
-      if (!pet || pet.stage !== 'adult') return false
+      if (!pet || pet.stage === 'egg') return false
       if (
         assignment === 'expedition' &&
         state.pets.some((entry) => entry.id !== id && entry.assignment === 'expedition')
@@ -1691,16 +1929,43 @@ export class Progression {
       return true
     })
   }
-
-  breedPets(firstId: string, secondId: string) {
-    if (firstId === secondId) return false
+  /** Take this one along and let the other rest. */
+  leadPet(id: string) {
     return this.#change((state) => {
-      const parents = state.pets.filter((pet) => pet.id === firstId || pet.id === secondId)
-      if (parents.length !== 2 || parents.some((pet) => pet.stage !== 'adult' || pet.assignment !== 'home'))
-        return false
-      if (parents[0].species !== parents[1].species || !pay(state, { essence: 3 })) return false
-      state.pets.push({ id: nextId(state, 'pet-'), species: parents[0].species, stage: 'egg', assignment: 'home' })
+      const pet = state.pets.find((entry) => entry.id === id)
+      if (!pet || pet.stage === 'egg' || pet.assignment === 'expedition') return false
+      for (const other of state.pets) if (other.assignment === 'expedition') other.assignment = 'home'
+      pet.assignment = 'expedition'
       return true
     })
   }
+
+  /** Any two grown ones. The egg takes after one of them, and has something from both. */
+  breedPets(firstId: string, secondId: string, random: () => number = Math.random) {
+    if (firstId === secondId) return false
+    return this.#change((state) => {
+      const parents = state.pets.filter((pet) => pet.id === firstId || pet.id === secondId)
+      if (parents.length !== 2 || state.pets.length >= MOST_PETS) return false
+      if (parents.some((pet) => pet.stage !== 'adult' || pet.assignment !== 'home' || pet.spent)) return false
+      if (!pay(state, { essence: 3 })) return false
+      const [a, b] = parents as [Pet, Pet]
+      const grade = bredGrade(RARITIES.indexOf(a.rarity), RARITIES.indexOf(b.rarity), random())
+      layEgg(state, random() < 0.5 ? a.species : b.species, RARITIES[grade]!, inherit(a.traits, b.traits, random))
+      a.spent = b.spent = true
+      return true
+    })
+  }
+}
+
+function layEgg(state: ProgressionState, species: PetSpecies, rarity: Rarity, traits: TraitId[]) {
+  state.pets.push({
+    id: nextId(state, 'pet-'),
+    species,
+    stage: 'egg',
+    assignment: 'home',
+    rarity,
+    level: 1,
+    xp: 0,
+    traits,
+  })
 }

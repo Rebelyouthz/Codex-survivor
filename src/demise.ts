@@ -252,6 +252,53 @@ export function planDemise(e: CombatEvent, species: Species, seed: number, dista
             up: 0.1,
           }),
       )()
+    case 'ravens':
+      return pick(
+        () => plan('pecked blind', { clip: 'stagger', hold: 0.85, rattle: 0.6, forward: 0.7, up: 0 }),
+        () =>
+          plan('eyes first', { cuts: [cut(LIMB.head, neck, 0.34)], stand: 0.3, rattle: 0.5, forward: 0.6, up: 0.1 }),
+        () => plan('borne down by wings', { clip: 'dieBack', hold: 0.32, forward: 2.8, up: 0.9 }),
+        () => plan('torn at the shoulder', { cuts: [cut(arm, upperArm, 0.08)], forward: 1.8, up: 1, spin: 6 * lean }),
+      )()
+    case 'hands':
+      // They do not throw anything. They pull.
+      return pick(
+        () => plan('dragged under', { crush: 0.9, clip: 'dieKnees', hold: 0.6, forward: 0.1, up: 0, slide: 0.95 }),
+        () =>
+          plan('held and pulled apart', {
+            cuts: [cut(leg, thigh, 0.22), cut(arm, upperArm, 0.34)],
+            stand: 0.34,
+            rattle: 0.8,
+            forward: 0.2,
+            up: 0.1,
+          }),
+        () =>
+          plan('legs kept by the grave', { cuts: [cut(leg, shin), cut(otherLeg, shin, 0.03)], forward: 0.7, up: 0.2 }),
+        () => plan('choked', { stand: 0.8, rattle: 0.9, forward: 0.1, up: 0, tumble: 1.2, slide: 0.9 }),
+      )()
+    case 'hexes':
+      return pick(
+        () => plan('signed in fire', { char: 1, forward: 2.4, up: 6.4, tumble: span(4, 8) * lean, finish: 'seared' }),
+        () =>
+          plan('burst by the sign', {
+            cuts: [cut(leg, thigh), cut(otherLeg, shin, 0.02)],
+            char: 0.8,
+            forward: 2.2,
+            up: 4.6,
+            tumble: -5,
+            finish: 'seared',
+          }),
+        () => plan('branded', { clip: 'stagger', hold: 0.9, char: 1, forward: 1.2, up: 0, finish: 'seared' }),
+        () => plan('gone in a flash', { burst: 0.9, char: 1, forward: 3, up: 4.4, finish: 'seared' }),
+      )()
+    case 'bell':
+      // Nothing touches them. The sound goes through, and what is inside gives way.
+      return pick(
+        () => plan('struck by the toll', { forward: 7.6, up: 1.6, tumble: 3 * lean, slide: 0.18 }),
+        () => plan('bones rung loose', { shock: 0.3, stand: 0.36, burst: 0.8, burstDelay: 0.38, forward: 2, up: 1.4 }),
+        () => plan('deafened', { clip: 'dieKnees', hold: 0.9, rattle: 0.7, forward: 0.5, up: 0 }),
+        () => plan('swept by the sound', { forward: 6.2, up: 0.7, spin: 7 * lean, slide: 0.1 }),
+      )()
     case 'meteor':
       return pick(
         () => plan('meteor crater', { burst: 1, char: 1, forward: 4.6, up: 4.4, finish: 'seared' }),
@@ -342,7 +389,16 @@ export function planDemise(e: CombatEvent, species: Species, seed: number, dista
   }
   if (e.source === 'level' || e.source === 'counter')
     return plan('blown back', { forward: 9.2, up: 2.9, tumble: span(-4, 5), spin: span(1, 4) * lean })
-  if (e.source === 'pet') return electrocuted()
+  if (e.source === 'pet') {
+    if (e.element === 'electric') return electrocuted()
+    if (e.element === 'ice') return frozen()
+    // Jaws and talons pull it off its feet.
+    const char = e.element === 'fire' ? 0.55 : 0
+    return pick(
+      () => plan('dragged down', { forward: -1.6, up: 0.5, spin: span(2, 5) * lean, char }),
+      () => plan('bowled over', { forward: 5.4, up: 1.7, tumble: span(-3, 4), spin: span(1, 4) * lean, char }),
+    )()
+  }
 
   function electrocuted() {
     return pick(
@@ -488,6 +544,58 @@ export function planDemise(e: CombatEvent, species: Species, seed: number, dista
   }
   if (e.weapon === 'frost' || (e.element === 'ice' && e.weapon !== 'katana')) return frozen()
   if (e.weapon === 'storm') return electrocuted()
+  if (e.weapon === 'mortar' && !e.powerId && e.source !== 'pool')
+    return pick(
+      () => plan('shelled', { burst: 1, venom: 0.7, forward: 4.4, up: 5 }),
+      () =>
+        plan('blown off its legs', {
+          cuts: [cut(leg, thigh), cut(otherLeg, shin, 0.02)],
+          venom: 0.6,
+          forward: 3.6,
+          up: 4.4,
+          tumble: -6,
+        }),
+      () => plan('tossed by the shell', { venom: 0.5, forward: 6.4, up: 6, tumble: 7 * lean, spin: 3 }),
+      () =>
+        plan('half in the bog', {
+          cuts: [cut(LIMB.torso, span(0.14, 0.36))],
+          venom: 0.9,
+          forward: 3,
+          up: 3.6,
+          spin: 5 * lean,
+        }),
+    )()
+  if (e.source === 'nails' || (e.weapon === 'nailer' && !e.powerId && e.element === 'physical'))
+    return e.source === 'nails'
+      ? pick(
+          () =>
+            plan('ripped open', {
+              cuts: [cut(arm, upperArm), cut(otherArm, foreArm, 0.03)],
+              burst: 0.35,
+              forward: 2,
+              up: 2.2,
+              spin: 9 * lean,
+            }),
+          () => plan('nails out, body down', { stand: 0.2, burst: 0.6, burstDelay: 0.2, forward: 0.8, up: 1.2 }),
+          () => plan('unmade', { burst: 1, forward: 2.4, up: 3.2 }),
+        )()
+      : pick(
+          () => plan('nailed where it stands', { stand: 0.95, rattle: 0.3, forward: 0.2, up: 0, tumble: 1 }),
+          () => plan('crucified', { clip: 'dieBack', hold: 0.7, rattle: 0.5, forward: 1.6, up: 0.1 }),
+          () => plan('pinned by the knee', { clip: 'dieKnees', hold: 0.9, forward: 0.4, up: 0 }),
+          zone === 'head'
+            ? () => plan('one through the eye', { stand: 0.42, forward: 0.5, up: 0, tumble: -1.6 })
+            : () => plan('stitched shut', { clip: 'stagger', hold: 0.6, rattle: 0.8, forward: 1.4, up: 0.2 }),
+        )()
+  if (e.weapon === 'lantern' && !e.powerId && e.element !== 'poison')
+    return pick(
+      // The body is left, the rest goes with the light.
+      () => plan('soul taken', { clip: 'dieKnees', hold: 1.05, frost: 0.35, forward: 0.2, up: 0 }),
+      () => plan('hollowed', { stand: 0.55, frost: 0.45, forward: 0.4, up: 0, tumble: 1.3, slide: 0.7 }),
+      () => plan('lifted out of itself', { frost: 0.3, forward: 0.8, up: 5.4, spin: 5 * lean }),
+      () => plan('drawn after the light', { clip: 'stagger', hold: 0.9, frost: 0.3, forward: 2.6, up: 0.1 }),
+      () => plan('gone cold', { frost: 0.8, brittle: true, finish: 'ice', stand: 0.4, forward: 0.8, up: 0.2 }),
+    )()
   if (e.element === 'poison')
     return pick(
       // The venom reaches the nerves: it jerks where it stands, then folds.
@@ -515,6 +623,84 @@ export function planDemise(e: CombatEvent, species: Species, seed: number, dista
     )()
 
   switch (e.weapon) {
+    case 'flame':
+      return pick(
+        () => plan('running torch', { clip: 'stagger', hold: 1.15, char: 1, forward: 2.4, up: 0, finish: 'seared' }),
+        () =>
+          plan('burned to its knees', { clip: 'dieKnees', hold: 1.1, char: 1, forward: 0.4, up: 0, finish: 'seared' }),
+        () =>
+          plan('curled up', {
+            clip: 'dieFall',
+            hold: 1.1,
+            char: 1,
+            implode: 0.25,
+            forward: 0.5,
+            up: 0,
+            finish: 'seared',
+          }),
+        () =>
+          plan('burned through', {
+            cuts: [cut(arm, foreArm, 0.4), cut(otherArm, upperArm, 0.58)],
+            stand: 0.3,
+            clip: 'stagger',
+            hold: 0.7,
+            char: 1,
+            forward: 1,
+            up: 0,
+            finish: 'seared',
+          }),
+        () =>
+          plan('burned to ash', {
+            stand: 0.55,
+            burst: 0.9,
+            burstDelay: 0.66,
+            char: 1,
+            forward: 0.5,
+            up: 0.7,
+            finish: 'seared',
+          }),
+      )()
+    // Four kilos of hot iron at the end of a chain.
+    case 'censer':
+      return pick(
+        () => plan('stove in', { forward: 7.4, up: 1.8, spin: 8 * lean, char: 0.3 }),
+        () =>
+          plan('swung off its feet', {
+            forward: 5.6,
+            up: 3.4,
+            tumble: 7 * lean,
+            spin: 4 * lean,
+            char: 0.35,
+            slide: 0.2,
+          }),
+        zone === 'head'
+          ? () =>
+              plan('skull taken by the chain', {
+                cuts: [cut(LIMB.head, neck)],
+                stand: 0.34,
+                forward: 1.2,
+                up: 0.2,
+                char: 0.3,
+              })
+          : () =>
+              plan('arm gone with the globe', {
+                cuts: [cut(arm, upperArm)],
+                forward: 4.4,
+                up: 1.4,
+                spin: 9 * lean,
+                char: 0.3,
+              }),
+        e.source === 'launch'
+          ? () => plan('hammered into the ground', { crush: 1, char: 0.5, forward: 0.4, up: 0 })
+          : () =>
+              plan('ribs through the back', {
+                cuts: [cut(LIMB.torso, span(0.2, 0.42))],
+                forward: 5,
+                up: 1.9,
+                spin: 5 * lean,
+              }),
+        () => plan('set alight and thrown', { char: 0.9, forward: 6.6, up: 2.6, tumble: 4 * lean, finish: 'seared' }),
+      )()
     // One heavy bolt, straight through. It carries the body or nails it where it stands.
     case 'harpoon':
       return pick(

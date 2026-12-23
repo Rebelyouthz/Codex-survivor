@@ -191,6 +191,9 @@ dialog.path-atlas {
 .memory-shot.later {
   background-image: url('/art/archive.webp');
 }
+.memory-shot.fourth {
+  background-image: url('/art/fourth.webp');
+}
 .memory-list b {
   display: block;
   font: 700 20px/1.1 var(--display);
@@ -398,7 +401,7 @@ dialog.path-atlas {
     --seal: 46px;
   }
   #modal-content.desk.reward-modal[data-view] > h2 {
-    margin: 4px 0 10px 50px;
+    margin: 4px 0 10px 60px;
     font-size: 27px;
   }
   #modal-content.desk.reward-modal .cards {

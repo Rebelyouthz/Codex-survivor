@@ -1,11 +1,10 @@
+import { canRaise, inUse } from './bench.ts'
 import { surgery } from './clinic.ts'
 import { purpose } from './coach.ts'
-import { utcDay } from './coffer.ts'
-import { GEAR } from './equipment.ts'
-import { BUILDINGS, contracts, ITEMS, RARITIES, VAULT_COST } from './progression.ts'
+import { artifactGate, utcDay } from './coffer.ts'
+import { BUILDINGS, contracts, gearTrio, ITEMS, petTrio, RARITIES, VAULT_COST } from './progression.ts'
 import type { Building, Contract, Progression, ProgressionState } from './progression.ts'
 import { COUPLING_COST } from './spoils.ts'
-import { upgradeCost } from './threat.ts'
 import { itinerary } from './workshop.ts'
 
 /**
@@ -68,7 +67,8 @@ function waiting(game: Progression, site: Building): string | undefined {
       coffer.keys,
       Object.values(coffer.chests).reduce((sum, n) => sum + (n || 0), 0),
     )
-    return chests ? many(chests, 'chest') + ' to open' : undefined
+    if (chests) return many(chests, 'chest') + ' to open'
+    return coffer.tokens && hero.level >= artifactGate ? many(coffer.tokens, 'artifact token') : undefined
   }
   if (site === 'home') {
     const points = hero.skillPoints + hero.attributePoints
@@ -78,23 +78,22 @@ function waiting(game: Progression, site: Building): string | undefined {
     if (game.buildInfo('forge').completed && fits(state)) return 'A part to fit'
     return better(state) ? 'Better gear' : undefined
   }
-  if (site === 'forge')
-    return [state.inventory.equipped.melee, state.inventory.equipped.ranged].some((id) => {
-      const item = state.inventory.items.find((entry) => entry.id === id)
-      return (
-        item &&
-        item.level < item.tier * GEAR.levelsPerTier &&
-        workshop.parts >= upgradeCost(item.level) &&
-        resources.scrap > item.level
-      )
-    })
+  if (site === 'forge') {
+    if (state.inventory.items.some((item) => gearTrio(state, item.id))) return 'Three alike to meld'
+    const used = inUse(state)
+    return state.inventory.items.some((item) => used.has(item.id) && canRaise(state, item))
       ? 'Upgrade ready'
       : undefined
+  }
   if (site === 'questboard') return coins >= VAULT_COST ? 'Card draw ready' : undefined
-  if (site === 'hatchery')
-    return resources.essence && state.pets.some((pet) => pet.assignment === 'home' && pet.stage !== 'adult')
+  if (site === 'hatchery') {
+    if (state.pets.some((pet) => petTrio(state.pets, pet.id))) return 'Three alike to merge'
+    if (!resources.essence) return undefined
+    if (state.pets.some((pet) => pet.stage === 'egg')) return 'An egg to hatch'
+    return state.pets.some((pet) => pet.assignment === 'home' && pet.stage === 'juvenile')
       ? 'A companion to raise'
       : undefined
+  }
   if (site === 'ripperdoc')
     return hero.implants.some((id) => {
       const rank = clinic.ranks[id]

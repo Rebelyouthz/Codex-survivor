@@ -51,16 +51,3 @@
   z-index: 2;
   color: #85ceff;
 }
-.touch-stick .swipe-gate {
-  position: absolute;
-  pointer-events: none;
-  inset: var(--gate-top) var(--gate-right) var(--gate-bottom) var(--gate-left);
-  border-radius: 8px;
-  border: 1px dashed var(--light);
-  background: linear-gradient(90deg, var(--light), transparent 14px, transparent calc(100% - 14px), var(--light)) top /
-    100% 2px no-repeat;
-  opacity: 0;
-}
-.touch-stick.is-held .swipe-gate {
-  opacity: clamp(0, calc((var(--swipe-progress, 0) - 0.38) * 0.94), 0.6);
-}

@@ -1,8 +1,10 @@
 import { itinerary, lessons, lesson, phases } from './workshop.ts'
 import { purpose } from './coach.ts'
-import { LANDING, PINE_STRENGTH, type TimberImpact } from './timber.ts'
+import { LANDING, type TimberImpact } from './timber.ts'
 import { ITEMS, BUILDINGS, type Progression, type Resource, type Building } from './progression.ts'
 import { doorstep } from './campLayout.ts'
+import { CAMP_GROUND, groundKey } from './campFinds.ts'
+import { REGROW, TOUGH } from './goods.ts'
 
 export const deposits = {
   goldOre: { label: 'Gold Vein', name: 'gold ore', amount: 1, hits: 5, color: 0xffcc36 },
@@ -35,9 +37,7 @@ export type FieldNode = Point & {
   integrity?: number
   fallAge?: number
 }
-function depositKey(n: FieldNode) {
-  return n.kind + ':' + n.x + ':' + n.y
-}
+const depositKey = (n: FieldNode) => groundKey(n.kind, n.x, n.y)
 export function isResource(n: FieldNode): n is FieldNode & { kind: Resource } {
   return Object.hasOwn(deposits, n.kind)
 }
@@ -57,6 +57,8 @@ export function costText(n: FieldNode, stock: Progression) {
 export class FieldWork {
   readonly nodes: FieldNode[] = []
   readonly camp: boolean
+  /** Out on a map, whatever breaks throws its worth on the ground for Liv to pick up. */
+  spill?: (kind: Resource, amount: number, x: number, y: number, dx: number, dy: number) => void
   constructor(camp: boolean, phase = 0, depleted: readonly string[] = []) {
     this.camp = camp
     const add = (kind: FieldNode['kind'], x: number, y: number) => {
@@ -71,31 +73,8 @@ export class FieldWork {
         pulse: 0,
       })
     }
-    const layout: [Resource, number, number][] = camp
-      ? [
-          ['stone', -4, -13.8],
-          ['wood', -12.8, 2],
-          ['wood', -15, 6],
-          ['ore', -19, -2],
-          ['scrap', -17, -11],
-          ['wood', -12, -15],
-          ['essence', -21, 4],
-          ['stone', -4, 17],
-          ['scrap', 4, 15],
-          ['wood', 10, 13],
-          ['ore', 15, 8],
-          ['stone', 13, 3],
-          ['scrap', 18, -3],
-          ['wood', 14, -8],
-          ['stone', 13, -16],
-          ['ore', 8, -14],
-          ['essence', 3, -17],
-          ['essence', 9, 21],
-          ['essence', 22, 4],
-          ['scrap', -8, -21],
-          ['wood', -4, 22],
-          ['goldOre', 17.5, -17],
-        ]
+    const layout: readonly (readonly [Resource, number, number])[] = camp
+      ? CAMP_GROUND
       : [
           ['wood', -3.9, 1.9],
           ['stone', 3.3, -2.3],
@@ -197,24 +176,57 @@ export class FieldWork {
     }
   }
 
-  strike(n: FieldNode, dx: number, dy: number, power: number) {
-    if (n.cooldown || n.fallAge !== undefined || !isResource(n)) return false
+  /** A blow or a shot. It shakes the thing, and in the field a few of them break it. */
+  strike(n: FieldNode, dx: number, dy: number, power: number): 'shaken' | 'broken' | undefined {
+    if (n.cooldown || n.fallAge !== undefined || !isResource(n)) return
     const shake = n.pulse <= 0.1
     if (shake) {
       n.pulse = 0.23
       n.yaw = Math.atan2(dx, dy)
     }
-    if (n.kind === 'wood') {
-      n.integrity = (n.integrity ?? PINE_STRENGTH) - power
+    if (n.kind === 'wood' || this.spill) {
+      n.integrity = (n.integrity ?? TOUGH[n.kind]) - power
       if (n.integrity <= 0) {
-        n.yaw = Math.atan2(dx, dy)
-        n.fallAge = 0
-        n.progress = 0
-        n.hits = 2
-        return true
+        this.fell(n, dx, dy)
+        return 'broken'
       }
     }
-    return shake
+    return shake ? 'shaken' : undefined
+  }
+  /** Every thing within a cut or a blast takes the blow. `struck` hears of each one that felt it. */
+  sweep(
+    x: number,
+    y: number,
+    reach: number,
+    aimX: number,
+    aimY: number,
+    minDot: number,
+    power: number,
+    struck: (n: FieldNode, how: 'shaken' | 'broken') => void,
+  ) {
+    for (const n of this.nodes) {
+      if (n.cooldown > 0 || !isResource(n)) continue
+      const dx = n.x - x,
+        dy = n.y - y,
+        d = Math.hypot(dx, dy)
+      if (d > reach + 0.5 || (minDot > -1 && dx * aimX + dy * aimY < d * minDot)) continue
+      const how = this.strike(n, d > 0.01 ? dx / d : aimX, d > 0.01 ? dy / d : aimY, power)
+      if (how) struck(n, how)
+    }
+  }
+  /** It gives way. A pine takes its time to come down, everything else flies apart at once. */
+  private fell(n: FieldNode & { kind: Resource }, dx: number, dy: number) {
+    n.integrity = 0
+    if (n.kind === 'wood') {
+      n.yaw = Math.atan2(dx, dy)
+      n.fallAge = 0
+      n.progress = 0
+      n.hits = 2
+      return
+    }
+    n.progress = n.hits
+    n.cooldown = REGROW
+    this.spill?.(n.kind, deposits[n.kind].amount, n.x, n.y, dx, dy)
   }
 
   advanceTimber(dt: number, land: TimberImpact) {
@@ -222,7 +234,16 @@ export class FieldWork {
       if (n.fallAge === undefined || n.fallAge > 3.1) continue
       const previous = n.fallAge
       n.fallAge += dt
-      if (previous < LANDING && n.fallAge >= LANDING) land(n.x, n.y, Math.sin(n.yaw), Math.cos(n.yaw), 3.45)
+      if (previous >= LANDING || n.fallAge < LANDING) continue
+      const dx = Math.sin(n.yaw),
+        dy = Math.cos(n.yaw)
+      land(n.x, n.y, dx, dy, 3.45)
+      if (!this.spill || n.cooldown) continue
+      // The trunk splits where it lands: a log at the foot, one in the middle, one by the crown.
+      n.progress = n.hits
+      n.cooldown = REGROW
+      for (const along of [0.7, 1.7, 2.7])
+        this.spill('wood', deposits.wood.amount / 3, n.x + dx * along, n.y + dy * along, dx, dy)
     }
   }
 
@@ -289,6 +310,10 @@ export class FieldWork {
     n.pulse = 0.26
     if (n.progress >= n.hits) {
       if (isResource(n)) {
+        if (this.spill) {
+          this.fell(n, n.x - p.x, n.y - p.y)
+          return true
+        }
         const d = deposits[n.kind]
         // Leave the final stroke retryable if the storage write throws.
         n.progress = n.hits - 1
@@ -319,7 +344,15 @@ export function campGoal(stock: Progression, field: FieldWork, p: Point): Goal {
     const node = field.nodes
       .filter((n) => n.kind === missing && Number.isFinite(n.cooldown))
       .sort((a, b) => a.cooldown - b.cooldown || dist(a) - dist(b))[0]
-    if (!node) return { chapter, title: 'No ' + deposits[missing].name + ' left · Deploy to replenish' }
+    if (!node)
+      return {
+        chapter: 'NEXT EXPEDITION',
+        title:
+          'Deploy · bring home ' +
+          ((cost[missing] ?? 0) - stock.state.resources[missing]) +
+          ' more ' +
+          deposits[missing].name,
+      }
     const action =
       missing === 'wood'
         ? node.fallAge === undefined

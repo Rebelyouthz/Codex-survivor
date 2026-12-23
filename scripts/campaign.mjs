@@ -1,29 +1,67 @@
 // A whole campaign played with the real save file: fight, build, spend, fight again.
 // Shows how strong Liv is on her first night, and how many nights each map takes.
 // Node 22.6+: node --experimental-strip-types scripts/campaign.mjs [nights] [seeds] [expert|casual]
+import { CAMP_GROUND, groundKey } from '../src/campFinds.ts'
 import { CombatSim } from '../src/combat.ts'
+import { deposits, FieldWork } from '../src/field.ts'
 import { familyOf } from '../src/coffer.ts'
 import { heroKit } from '../src/heroKit.ts'
-import { ITEMS, MOD_SLOTS, Progression, SKILLS } from '../src/progression.ts'
+import { PET_SPECIES, petDamage } from '../src/pets.ts'
+import { BODY_SLOTS, ITEMS, MOD_SLOTS, Progression, RARITIES, SKILLS, petBuild } from '../src/progression.ts'
+import { alike, best, prizeGrade } from '../src/reliquary.ts'
 import { runXp } from '../src/session.ts'
+import { cutOf, piecesOf, SET_IDS } from '../src/sets.ts'
 import { phases } from '../src/workshop.ts'
 import { pilotStep } from './pilot.ts'
 
 const nights = Number(process.argv[2] ?? 16)
 const seeds = Number(process.argv[3] ?? 1)
 const pilots = process.argv[4] ? [process.argv[4]] : ['expert', 'casual']
-// What a player chops and digs around the camp between two runs.
-const HARVEST = { wood: 18, stone: 15, ore: 8, scrap: 6, essence: 2 }
 const ORDER = ['strength', 'vitality', 'haste', 'precision', 'grit', 'agility', 'evasion', 'area', 'luck']
 
 function run(game, seed, pilot) {
-  const kit = heroKit(game)
+  const packed = game.shoulder()
+  const kit = heroKit(game, 'standard', packed)
   const stage = game.state.unlockedStage
   // Every map once, then the last one at the highest threat she has opened.
   const threat = game.state.stats.victories < 3 ? 0 : game.state.threat[stage - 1]
-  const sim = new CombatSim({ seed, stage, threat, route: true, ...kit })
+  // The same ground as in the game: what her shots and cuts break lies there to be picked up.
+  let field = new FieldWork(false, 1)
+  const sim = new CombatSim({
+    seed,
+    stage,
+    threat,
+    route: true,
+    ...kit,
+    traceScenery: (x0, y0, x1, y1, power) => {
+      const hit = field.contact(x0, y0, x1, y1)
+      if (!hit) return
+      field.strike(hit.node, x1 - x0, y1 - y0, power)
+      return hit.fraction
+    },
+    sweepScenery: (...blow) => field.sweep(...blow, () => {}),
+  })
+  let mined = 0
+  const spill = (kind, amount, ...where) => {
+    mined += amount
+    sim.spill(kind, amount, ...where)
+  }
+  field.spill = spill
   const step = pilotStep(sim, seed, pilot, kit)
-  for (let i = 0; i < 60 * 905 && !['dead', 'victory'].includes(sim.status); i++) step(i)
+  let phase = 1,
+    met = 0,
+    burnt = 0
+  for (let i = 0; i < 60 * 905 && !['dead', 'victory'].includes(sim.status); i++) {
+    if (sim.phase !== phase) {
+      field = new FieldWork(false, (phase = sim.phase))
+      field.spill = spill
+    }
+    field.advanceTimber(1 / 60, () => {})
+    step(i)
+    if (!met && sim.bossSpawned) met = sim.elapsed
+    // How much of her life the last duel cost.
+    if (met) for (const e of sim.events) if (e.type === 'hurt') burnt += e.power / sim.player.maxHealth
+  }
   const won = sim.status === 'victory'
   game.finishRun({
     id: 'night-' + seed + '-' + game.state.stats.runs,
@@ -39,25 +77,43 @@ function run(game, seed, pilot) {
       level: sim.level,
       mode: 'map' + stage,
     },
-    secured: { ...sim.securedLoot },
+    secured: Object.fromEntries(Object.entries(sim.securedLoot).map(([k, n]) => [k, won ? n : Math.ceil(n / 2)])),
     loot: {},
     spoils: sim.spoils,
     bestChain: sim.bestChain,
     relay: !!sim.objectives[2]?.complete,
     vein: !!sim.objectives[1]?.complete,
   })
-  return { stage, threat, won, time: sim.elapsed, level: sim.level, kit, spoils: sim.spoils }
+  return {
+    stage,
+    threat,
+    won,
+    time: sim.elapsed,
+    duel: met && sim.elapsed - met,
+    burnt,
+    level: sim.level,
+    kit,
+    sim,
+    spoils: sim.spoils,
+    mined,
+    packed,
+  }
 }
 
 /** An honest evening in camp: build what is open, then spend everything in a sensible order. */
 function camp(game, seed) {
-  for (const [key, amount] of Object.entries(HARVEST)) game.gather(key, amount)
+  // Only the few things that turned up round the camp since last time.
+  for (const place of CAMP_GROUND) {
+    const key = groundKey(...place)
+    if (!game.state.depleted.includes(key)) game.gather(place[0], deposits[place[0]].amount, key)
+  }
   // A new house often waits for the first use of the last one: build, use, build again.
   for (let pass = 0; pass < 3; pass++) {
     for (const id of phases.flat()) while (!game.buildInfo(id).completed && game.build(id));
     for (const id of phases.flat()) game.visitStation(id)
     spend(game, seed + pass * 31)
   }
+  for (const id of ['edge', 'broth']) if (!game.state.workshop.packed.includes(id)) game.pack(id)
 }
 
 function spend(game, seed) {
@@ -79,12 +135,30 @@ function spend(game, seed) {
   game.findBlade()
   game.claimSupply(game.state.stats.runs)
   for (let grade = 6; grade >= 0; grade--) while (game.openChest(grade, chance(), chance()));
+  // Every token goes into the Reliquary. She pushes a lone wheel once and keeps the best of the three.
+  while (game.spinReliquary(chance)) {
+    let { spin } = game.state.coffer
+    const lone = [0, 1, 2].find((i) => alike(spin, i) === 1)
+    if (best(spin) === 2 && lone !== undefined) game.pushReliquary(lone, chance)
+    spin = game.state.coffer.spin
+    game.keepReliquary([0, 1, 2].reduce((a, b) => (prizeGrade(spin, b) > prizeGrade(spin, a) ? b : a)))
+  }
   // The family she owns most of goes on first.
   const box = game.state.coffer
   const owned = box.ranks.map((_, id) => id).filter((id) => box.ranks[id])
   const size = (id) => owned.filter((other) => familyOf(other) === familyOf(id)).length
   for (const id of box.equipped) game.equipArtifact(id)
   for (const id of owned.sort((a, b) => size(b) - size(a) || familyOf(a) - familyOf(b))) game.equipArtifact(id)
+  // One companion is raised first and comes along. PETS=0 leaves the hatchery empty.
+  if (process.env.PETS !== '0' && game.buildInfo('hatchery').completed) {
+    const species = PET_SPECIES[(process.env.PET ? PET_SPECIES.indexOf(process.env.PET) : seed) % PET_SPECIES.length]
+    if (!game.state.pets.length) game.findEgg(species, chance)
+    for (const pet of game.state.pets) if (pet.stage === 'egg') game.petCare(pet.id)
+    for (const pet of game.state.pets) game.mergePets(pet.id)
+    const worth = (pet) => (pet.stage === 'egg' ? -1 : petDamage(petBuild(pet)))
+    const best = [...game.state.pets].sort((a, b) => worth(b) - worth(a))[0]
+    if (best && best.stage !== 'egg') game.leadPet(best.id)
+  }
   for (const id of Object.keys(SKILLS)) game.learnSkill(id)
   for (let i = 0; game.state.hero.attributePoints && i < 60; i++) game.spendAttribute(ORDER[i % ORDER.length])
   game.ascendHero()
@@ -92,6 +166,17 @@ function spend(game, seed) {
   const bag = () => game.state.inventory
   for (const kind of ['pistol', 'smg', 'shotgun', 'rifle', 'armor', 'boots', 'trousers', 'amulet', 'rings'])
     if (!bag().items.some((i) => i.kind === kind) && game.forge(kind)) game.equip(bag().items.at(-1).id)
+  // Alike things are melded, then she dresses: the family she owns most of, and the best of the rest.
+  game.mergeAll()
+  const rate = (item) => RARITIES.indexOf(item.rarity) * 3 + item.level
+  const have = (set) => piecesOf(set).filter((kind) => bag().items.some((i) => i.kind === kind)).length
+  const favour = [...SET_IDS].sort((a, b) => have(b) - have(a))[0]
+  for (const slot of BODY_SLOTS) {
+    const pick = bag()
+      .items.filter((i) => ITEMS[i.kind].slot === slot)
+      .sort((a, b) => (cutOf(b.kind).set === favour) - (cutOf(a.kind).set === favour) || rate(b) - rate(a))[0]
+    if (pick && bag().equipped[slot] !== pick.id) game.equip(pick.id)
+  }
   // The best loose part goes into every empty seat.
   for (const base of [bag().equipped.melee, bag().equipped.ranged]) {
     const weapon = bag().items.find((i) => i.id === base)
@@ -117,7 +202,7 @@ function spend(game, seed) {
 
 const mmss = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0')
 for (const pilot of pilots)
-  for (let seed = 1; seed <= seeds; seed++) {
+  for (let seed = Number(process.env.FROM ?? 1); seed <= seeds; seed++) {
     const game = new Progression()
     const rows = []
     for (let night = 1; night <= nights; night++) {
@@ -129,6 +214,8 @@ for (const pilot of pilots)
         map: r.stage + (r.threat ? '+' + r.threat : ''),
         end: r.won ? 'WON' : 'dead',
         time: mmss(r.time),
+        duel: r.duel ? Math.round(r.duel) : '',
+        burnt: r.duel ? Math.round(r.burnt * 100) + '%' : '',
         cards: r.level,
         damage: r.kit.damageMultiplier.toFixed(2),
         pistol: (r.kit.bonuses[r.kit.starter ?? 'pistol']?.damage ?? 1).toFixed(2),
@@ -139,10 +226,20 @@ for (const pilot of pilots)
         boxes: s.workshop.boxes,
         skills: s.hero.skills.length,
         built: phases.flat().filter((id) => game.buildInfo(id).completed).length,
+        'champ/trial/chest': r.sim.championsSlain + '/' + r.sim.trialsWon + '/' + r.sim.chestsOpened,
         parts: s.workshop.parts,
         couplings: s.workshop.couplings,
         'found (c/p)': r.spoils.couplings + '/' + r.spoils.finds.length,
         coins: s.coins,
+        pet: r.kit.pet ? r.kit.pet.species + ' ' + r.kit.pet.grade + '/' + r.kit.pet.level : '',
+        'load w/s/o/c/e': ['wood', 'stone', 'ore', 'scrap', 'essence'].map((k) => r.sim.securedLoot[k]).join('/'),
+        mined: r.mined,
+        packed: r.packed.join(' '),
+        'left w/s/o/c/e': ['wood', 'stone', 'ore', 'scrap', 'essence'].map((k) => s.resources[k]).join('/'),
+        eggs: r.spoils.eggs?.length ?? 0,
+        worn: SET_IDS.filter((id) => r.kit.outfit.sets[id])
+          .map((id) => id + ' ' + r.kit.outfit.sets[id])
+          .join(' '),
       })
     }
     console.log(pilot, 'seed', seed)

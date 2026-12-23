@@ -1,228 +1,8 @@
-/* Each button is anchored to the corresponding stick, including both safe area insets. */
-.touch-controls {
-  --diam: clamp(84px, 24.5vw, 110px);
-  --action: clamp(48px, 13.2vw, 58px);
-  --left: max(14px, calc(env(safe-area-inset-left) + 10px));
-  --right: max(14px, calc(env(safe-area-inset-right) + 10px));
-  --lift: calc(120px + env(safe-area-inset-bottom));
-  --in: calc(var(--diam) + 9px);
-  --angle: calc(0.65 * var(--diam));
-  --base: calc(var(--lift) + (var(--diam) - var(--action)) / 2);
-  --high: calc(var(--lift) + var(--diam) + 3px);
-}
-.touch-controls .touch-stick {
-  bottom: var(--lift);
-  left: var(--left);
-  width: var(--diam);
-  height: var(--diam);
-  --light: #94ffd9;
-  border: 2px solid #0e2224;
-  box-shadow:
-    0 3px 14px #000b,
-    0 0 0 1px #bde8df88,
-    inset 0 2px 6px #000;
-  background:
-    radial-gradient(circle, #172e30d6 0 50%, #081a1de6 51% 58%, transparent 59%),
-    repeating-conic-gradient(#102225 0deg 1deg, transparent 1deg 15deg),
-    conic-gradient(var(--light) var(--ready, 360deg), #314341 var(--ready, 360deg));
-}
-.touch-controls .touch-stick[data-stick='aim'] {
-  left: auto;
-  right: var(--right);
-  --light: #ffc883;
-}
-.touch-controls .touch-stick::after {
-  content: '';
-  inset: 10%;
-  border-radius: 50%;
-  border: 1px solid #e3e5c942;
-  box-shadow: inset 0 0 14px #000a;
-}
-.touch-stick::before {
-  content: '';
-  position: absolute;
-  inset: -7px;
-  border-radius: 50%;
-  pointer-events: none;
-  background: repeating-conic-gradient(
-    from -9deg,
-    #102425 0 2deg,
-    #97a89d 2deg 16deg,
-    #102425 16deg 18deg,
-    transparent 18deg 90deg
-  );
-  mask: radial-gradient(closest-side, transparent 79%, #000 80%);
-}
-.touch-stick.is-held {
-  filter: drop-shadow(0 0 7px var(--light));
-}
-.touch-controls .touch-knob {
-  z-index: 1;
-  width: 42%;
-  height: 42%;
-  top: 29%;
-  left: 29%;
-  border: 1px solid #f4edce;
-  background: radial-gradient(circle at 38% 30%, #607973, #233e3f 58%, #071516 78%);
-  box-shadow:
-    inset 0 0 0 3px #11282b,
-    0 3px 8px #000c,
-    0 0 10px #8df4dc44;
-}
-.touch-knob::before {
-  content: '';
-  position: absolute;
-  inset: 31%;
-  transform: rotate(45deg);
-  border: 2px solid var(--light);
-}
-.touch-controls .touch-actions {
-  display: contents;
-  pointer-events: none;
-}
-/* The badges carry their own stone rim, so the button is only the badge, its glow and its press.
-   Special, Block and Use sit on an arc around the right stick; Swap sits above the left one. */
-.touch-controls {
-  --use: calc(var(--action) * 1.22);
-  --gap: 8px;
-  --r: calc(var(--diam) / 2 + var(--gap) + var(--action) / 2);
-  --ru: calc(var(--diam) / 2 + var(--gap) + var(--use) / 2);
-  --diag: calc(0.7071 * var(--r));
-}
-.touch-actions button {
-  position: absolute;
-  pointer-events: auto;
-  min-height: 0;
-  min-width: 0;
-  width: var(--action);
-  height: var(--action);
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  color: #dffcff;
-  background: center / 100% 100% no-repeat;
-  /* Every state uses the same four filter steps, so presses and glows blend instead of popping. */
-  filter: saturate(1) brightness(1) drop-shadow(0 4px 7px #000b) drop-shadow(0 0 1px #000);
-  transition:
-    filter 0.15s,
-    transform 0.12s cubic-bezier(0.3, 1.6, 0.5, 1),
-    opacity 0.2s;
-  -webkit-tap-highlight-color: transparent;
-}
-/* The old text-button styles reset the background on :active; this keeps the badge whole while pressed. */
-.touch-actions button[data-action],
-.touch-actions button[data-action]:active {
-  background-color: transparent;
-  background-position: center;
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
-}
-.touch-actions button[hidden] {
-  display: none;
-}
-.touch-actions button[data-action='special'] {
-  right: calc(var(--right) + var(--diam) / 2 + var(--r) - var(--action) / 2);
-  bottom: calc(var(--lift) + var(--diam) / 2 - var(--action) / 2);
-  background-image: url('/art/hud/special.webp');
-}
-.touch-actions button[data-action='block'] {
-  right: calc(var(--right) + var(--diam) / 2 + var(--diag) - var(--action) / 2);
-  bottom: calc(var(--lift) + var(--diam) / 2 + var(--diag) - var(--action) / 2);
-  background-image: url('/art/hud/block.webp');
-}
-.touch-actions button[data-action='interact'] {
-  width: var(--use);
-  height: var(--use);
-  right: calc(var(--right) + var(--diam) / 2 - var(--use) / 2);
-  bottom: calc(var(--lift) + var(--diam) / 2 + var(--ru) - var(--use) / 2);
-  background-image: url('/art/hud/use.webp');
-}
-.touch-actions button[data-action='swap'] {
-  left: calc(var(--left) + var(--diam) / 2 + var(--diag) - var(--action) / 2);
-  bottom: calc(var(--lift) + var(--diam) / 2 + var(--diag) - var(--action) / 2);
-  background-image: url('/art/hud/swap.webp');
-}
-.touch-actions button[data-ready='no'] {
-  filter: saturate(0.3) brightness(0.62) drop-shadow(0 3px 5px #000a) drop-shadow(0 0 1px #000);
-}
-.touch-actions button[data-action='interact'][data-ready='yes'] {
-  filter: saturate(1) brightness(1.06) drop-shadow(0 4px 7px #000b) drop-shadow(0 0 9px #4ff0ffaa);
-  animation: badge-breathe 1.8s ease-in-out infinite;
-}
-/* The prompt says "Hold Interact": the lit hand carries the same word. */
-.touch-actions button[data-action='interact'][data-ready='yes']::after {
-  content: 'Interact';
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% - 3px);
-  translate: -50% 0;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: #061a1cf2;
-  color: #c9fbff;
-  font: 700 11px/1.2 var(--sans);
-  pointer-events: none;
-}
-/* A full charge turns the core into the burst badge, which flares while it waits. */
-.touch-actions button[data-action='special'][data-ready='yes'] {
-  background-image: url('/art/hud/burst.webp');
-  animation: badge-flare 1.4s ease-in-out infinite;
-}
-.touch-actions [data-action='special'][data-tier='3'] {
-  --flare: #ff9b4a;
-}
-.touch-actions .weapon-chip {
-  position: absolute;
-  right: -3px;
-  bottom: -3px;
-  width: 42%;
-  height: 42%;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 30%, #23444a, #08161a 72%);
-  box-shadow:
-    0 0 0 1.5px #c9a85a,
-    0 2px 4px #000c;
-  color: #e9fdff;
-}
-.touch-actions .weapon-chip svg {
-  width: 70%;
-  height: 70%;
-}
-.touch-actions button:active,
-.touch-actions button.is-held {
-  background-color: transparent;
-  transform: scale(0.9);
-  filter: saturate(1.2) brightness(1.3) drop-shadow(0 2px 4px #000b) drop-shadow(0 0 12px #6ff6ff);
-  animation: none;
-}
-@keyframes badge-breathe {
-  50% {
-    transform: scale(1.04);
-    filter: saturate(1.1) brightness(1.12) drop-shadow(0 4px 7px #000b) drop-shadow(0 0 14px #4ff0ffdd);
-  }
-}
-@keyframes badge-flare {
-  0%,
-  100% {
-    filter: saturate(1) brightness(1) drop-shadow(0 4px 7px #000b) drop-shadow(0 0 6px var(--flare, #52f2ff));
-  }
-  50% {
-    transform: scale(1.05);
-    filter: saturate(1.15) brightness(1.14) drop-shadow(0 4px 7px #000b) drop-shadow(0 0 16px var(--flare, #52f2ff));
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .touch-actions button {
-    animation: none !important;
-  }
-}
 /* Hold meter above Liv: Use fills it while you work, Block shows the guard that is left. */
 #hold-meter {
   position: absolute;
+  left: 0;
+  top: 0;
   z-index: 2;
   width: 74px;
   height: 9px;
@@ -270,7 +50,9 @@
   font: 700 10px/1 var(--font-ui, system-ui);
   letter-spacing: 0.12em;
   color: #dff9ff;
-  text-shadow: 0 1px 3px #000, 0 0 6px #000;
+  text-shadow:
+    0 1px 3px #000,
+    0 0 6px #000;
 }
 #charge-hud,
 #work,
@@ -417,7 +199,7 @@
   padding: 12px 20px;
   background: #11201eeb;
 }
-#hud:is([data-screen='camp'],[data-screen='intro']) :is(.hud-score, .hud-bottom) {
+#hud:is([data-screen='camp'], [data-screen='intro']) :is(.hud-score, .hud-bottom) {
   display: none;
 }
 #hud[data-screen='camp'] .hud-objective {
@@ -623,14 +405,6 @@
     linear-gradient(90deg, #0b1716, #08161766),
     url('/art/salisbury.webp') 55% 60% / cover;
 }
-.odds {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  font: 600 11px var(--mono);
-  margin: 10px 0;
-}
-.odds span,
 .archive-reveal {
   background: #121c1e;
   padding: 7px;
@@ -641,22 +415,22 @@
   margin-bottom: 7px;
   animation: deal 0.6s ease-out;
 }
-:is(.odds span, .archive-reveal)[data-rarity='common'] {
+.archive-reveal[data-rarity='common'] {
   color: #b0b5bf;
 }
-:is(.odds span, .archive-reveal)[data-rarity='uncommon'] {
+.archive-reveal[data-rarity='uncommon'] {
   color: #57dc82;
 }
-:is(.odds span, .archive-reveal)[data-rarity='rare'] {
+.archive-reveal[data-rarity='rare'] {
   color: #66a7ff;
 }
-:is(.odds span, .archive-reveal)[data-rarity='epic'] {
+.archive-reveal[data-rarity='epic'] {
   color: #bc83ff;
 }
-:is(.odds span, .archive-reveal)[data-rarity='legendary'] {
+.archive-reveal[data-rarity='legendary'] {
   color: #ffac50;
 }
-:is(.odds span, .archive-reveal)[data-rarity='mythical'] {
+.archive-reveal[data-rarity='mythical'] {
   color: #ff687d;
 }
 @media (max-width: 850px) and (orientation: portrait) {
@@ -684,16 +458,13 @@
   #hud .hud-objective {
     font-size: 13px;
   }
-  .touch-controls {
-    --lift: calc(177px + env(safe-area-inset-bottom));
-  }
   #notification {
     top: 25%;
   }
   .story-box {
     display: block;
   }
-  .talker {
+  .story-box .talker {
     width: min(46%, 164px);
     margin: 23px auto 0;
     outline: 1px solid #c8a572;
@@ -727,18 +498,7 @@
     flex-wrap: wrap;
   }
 }
-@media (max-width: 360px) {
-  .touch-controls {
-    --diam: 76px;
-    --action: 46px;
-    --in: 79px;
-  }
-}
 @media (max-height: 740px) and (orientation: portrait) {
-  .touch-controls {
-    --lift: calc(135px + env(safe-area-inset-bottom));
-    --diam: 84px;
-  }
   #charge-hud {
     bottom: calc(100px + env(safe-area-inset-bottom));
   }
@@ -747,11 +507,6 @@
   }
 }
 @media (orientation: landscape) and (max-height: 550px) {
-  .touch-controls {
-    --diam: 88px;
-    --lift: max(18px, calc(env(safe-area-inset-bottom) + 8px));
-    --action: 50px;
-  }
   .hud-top {
     top: 9px;
   }
@@ -1028,6 +783,8 @@
 }
 
 #boss-health.warding {
-  box-shadow: inset 0 0 0 1px #b4ebff, 0 0 9px #56cfff;
-  filter: hue-rotate(193deg) saturate(.8);
+  box-shadow:
+    inset 0 0 0 1px #b4ebff,
+    0 0 9px #56cfff;
+  filter: hue-rotate(193deg) saturate(0.8);
 }

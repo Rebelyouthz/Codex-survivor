@@ -1,6 +1,9 @@
+import { RELIQUARY } from './campLayout.ts'
 import { lamp } from './lanterns.ts'
 import { redKnot, KNOT_TIP } from './redKnot.ts'
+import { ReliquaryView } from './machineView.ts'
 import * as THREE from 'three'
+import { unitStone, type Dress } from './nature.ts'
 import { CAMP_RADIUS, CLEAR_RADIUS, FIELD_RADIUS } from './combat.ts'
 
 export type GroundPoint = { x: number; y: number }
@@ -35,7 +38,7 @@ export function pathDistance(x: number, z: number, camp: boolean) {
   )
 }
 
-type Shape = 'box' | 'rock' | 'post' | 'spark' | 'lamp'
+type Shape = 'box' | 'rock' | 'pebble' | 'post' | 'spark' | 'lamp'
 
 // Batch the little pieces by geometry, including the emissive inlays. Each
 // moving assembly is a separate group so its local matrices stay constant.
@@ -69,24 +72,33 @@ class Props {
     const group = new THREE.Group()
     group.name = name
     const matte = new THREE.MeshStandardMaterial({ roughness: 0.82, flatShading: true })
+    matte.userData.wears = { map: 'rock', span: 2.1, settles: false } satisfies Dress
+    const stone = new THREE.MeshStandardMaterial({ roughness: 0.92, vertexColors: true })
+    stone.userData.wears = { map: 'rock', span: 2.1 } satisfies Dress
     const light = new THREE.MeshBasicMaterial({ toneMapped: false })
     const tint = new THREE.Color()
     for (const [kind, parts] of this.pieces) {
       const geometry =
-        kind === 'rock'
-          ? new THREE.DodecahedronGeometry(0.55)
+        kind === 'rock' || kind === 'pebble'
+          ? unitStone(67, 1, 0.8, 0.9, { round: 0.5, steps: kind === 'rock' ? 4 : 2 }).scale(1.1, 1.1, 1.1)
           : kind === 'post'
             ? new THREE.CylinderGeometry(0.4, 0.5, 1, 9)
             : kind === 'spark'
               ? new THREE.OctahedronGeometry(0.5)
               : new THREE.BoxGeometry()
       const lit = kind !== 'lamp' && kind !== 'spark'
-      const mesh = new THREE.InstancedMesh(geometry, lit ? matte : light, parts.length)
+      const mesh = new THREE.InstancedMesh(
+        geometry,
+        kind === 'rock' || kind === 'pebble' ? stone : lit ? matte : light,
+        parts.length,
+      )
       for (let i = 0; i < parts.length; i++) {
         mesh.setMatrixAt(i, parts[i].matrix)
         mesh.setColorAt(i, tint.setHex(parts[i].color))
       }
-      mesh.castShadow = mesh.receiveShadow = lit
+      mesh.receiveShadow = lit
+      // A stone that hardly leaves the ground has no shadow anyone could see.
+      mesh.castShadow = lit && kind !== 'pebble'
       group.add(mesh)
     }
     return group
@@ -399,6 +411,10 @@ function trader() {
 
 export class CampView extends THREE.Group {
   private readonly keeper = trader()
+  readonly machine = new ReliquaryView()
+  /** Beacons and stones all round the camp. Only those near the picture need drawing. */
+  readonly scattered: THREE.InstancedMesh[]
+  private last = 0
   private readonly ward = ring(CAMP_RADIUS, 0.065, 0xffbe66, 0.78)
   // A faint outer line marks the clear ground wardens will not cross.
   private readonly clearing = ring(CLEAR_RADIUS, 0.05, 0xffbe66, 0.3)
@@ -427,7 +443,7 @@ export class CampView extends THREE.Group {
           p.add('box', 0xaf443a, x - Math.sin(a) * 0.31, h - 0.57, z - Math.cos(a) * 0.31, 0.05, 0.64, 0.53, a)
         }
       } else {
-        p.add('rock', 0x968268, x, 0.017, z, 0.25 + random() * 0.22, 0.14, 0.29, a)
+        p.add('pebble', 0x968268, x, 0.017, z, 0.25 + random() * 0.22, 0.14, 0.29, a)
         p.add('lamp', 0xffc270, x, 0.094, z, 0.044, 0.014, i % 3 ? 0.19 : 0.36, a)
       }
     }
@@ -436,7 +452,7 @@ export class CampView extends THREE.Group {
       const a = gate + ((i + 0.5) * tau) / 28
       const x = Math.sin(a) * CLEAR_RADIUS
       const z = Math.cos(a) * CLEAR_RADIUS
-      p.add('rock', 0x7d735f, x, 0.06, z, 0.34, 0.22, 0.3, a)
+      p.add('pebble', 0x7d735f, x, 0.06, z, 0.34, 0.22, 0.3, a)
       p.add('lamp', 0xffc270, x, 0.24, z, 0.1, 0.07, 0.1, a)
     }
     for (let i = 0; i < 200; i++) {
@@ -464,12 +480,20 @@ export class CampView extends THREE.Group {
     tent.position.set(TRADE_POST.x, 0, TRADE_POST.y)
     tent.rotation.y = 0.39
     tent.add(marketStall(), this.keeper, this.marker)
-    this.add(tent, p.build('camp-lanterns'), this.ward, this.clearing)
+    this.machine.position.set(RELIQUARY.x, 0, RELIQUARY.z)
+    this.machine.rotation.y = -RELIQUARY.angle
+    const lanterns = p.build('camp-lanterns')
+    this.scattered = lanterns.children as THREE.InstancedMesh[]
+    this.add(tent, this.machine, lanterns, this.ward, this.clearing)
   }
 
   animate(seconds: number, hero?: GroundPoint) {
     this.ward.material.opacity = 0.63 + 0.15 * Math.sin(seconds * 1.7)
     this.marker.scale.setScalar(1 + 0.035 * Math.sin(seconds * 2.9))
+    const mx = (hero?.x ?? 0) - RELIQUARY.x
+    const mz = (hero?.y ?? 0) - RELIQUARY.z
+    this.machine.animate(Math.min(0.1, Math.max(0, seconds - this.last)), mx * mx + mz * mz < 7)
+    this.last = seconds
     const dx = (hero?.x ?? 0) - TRADE_POST.x
     const dz = (hero?.y ?? 0) - TRADE_POST.y
     const nearby = dx * dx + dz * dz < 20

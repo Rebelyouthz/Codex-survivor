@@ -22,6 +22,13 @@ export const missions = [
     biomes: ['antarctica', 'antarctica', 'hollow'],
     places: ['The Station', 'Ice Shaft', 'Hollow Earth'],
   },
+  {
+    title: 'The Fourth Knock',
+    location: 'Blå Jungfrun · Blåkulla',
+    coordinate: '57°15′ N',
+    biomes: ['witchwood', 'abbey', 'blakulla'],
+    places: ['The Witchwood', 'The Drowned Church', 'Blåkulla'],
+  },
 ] as const
 
 export function formatTime(seconds: number): string {
@@ -80,6 +87,8 @@ type Preferences = {
   swipes: boolean
   oneHand: boolean
   narrator: boolean
+  /** Show the frame rate while playing. */
+  gauge: boolean
 }
 
 export function normalizePreferences(raw: unknown): Preferences {
@@ -100,6 +109,7 @@ export function normalizePreferences(raw: unknown): Preferences {
     swipes: saved.swipes !== false,
     oneHand: saved.oneHand === true,
     narrator: saved.narrator !== false,
+    gauge: saved.gauge === true,
   }
 }
 

@@ -1,0 +1,210 @@
+import type { ElementId } from './combat.ts'
+import type { Grade } from './deal.ts'
+
+/**
+ * What stands out of the crowd in a run: champions with a power of their own, trial stones that
+ * ask for something and pay for it, and the war chests both of them leave behind.
+ * This file holds the numbers and the choices; the fight itself plays them.
+ */
+export type TemperId = 'cinder' | 'rime' | 'storm' | 'blood' | 'stone' | 'gale'
+export type Temper = {
+  id: TemperId
+  /** Goes in front of the foe's own name. */
+  name: string
+  tint: string
+  hint: string
+  element: ElementId
+}
+export const TEMPERS: readonly Temper[] = [
+  {
+    id: 'cinder',
+    name: 'Cinderborn',
+    tint: '#ff8a42',
+    hint: 'The ground bursts around it. Step out of the ring.',
+    element: 'fire',
+  },
+  { id: 'rime', name: 'Rimebound', tint: '#8fdcff', hint: 'Ice walks toward you. Move sideways.', element: 'ice' },
+  {
+    id: 'storm',
+    name: 'Stormcalled',
+    tint: '#7f9dff',
+    hint: 'It throws a ring of bolts. Slip between them.',
+    element: 'electric',
+  },
+  {
+    id: 'blood',
+    name: 'Bloodfed',
+    tint: '#ff4f68',
+    hint: 'It heals when left alone. Keep hitting it.',
+    element: 'physical',
+  },
+  {
+    id: 'stone',
+    name: 'Stonehide',
+    tint: '#d9cba4',
+    hint: 'Its hide halves every blow until it cracks.',
+    element: 'physical',
+  },
+  {
+    id: 'gale',
+    name: 'Windborne',
+    tint: '#9ff2cf',
+    hint: 'It never slows down. Parry it or strike as it passes.',
+    element: 'physical',
+  },
+]
+export const temperOfFoe = (id: TemperId | undefined) => TEMPERS.find((t) => t.id === id)
+
+export const CHAMPION = {
+  /** Seconds before the first one, between two, and how far that can drift. */
+  first: 58,
+  gap: 92,
+  spread: 20,
+  most: 2,
+  /** Times the health of its kind, and never less than this many plain foes. */
+  health: 3.6,
+  least: 7,
+  bulk: 1.36,
+  /** Share of its life a Bloodfed champion takes back each second once it has been left alone. */
+  mend: 0.035,
+  /** Ticks between two uses of its power. */
+  pulse: 205,
+  /** Ticks from the mark on the ground to the blow. */
+  warning: 48,
+} as const
+
+/** Which power the next champion brings. The same one never comes twice in a row. */
+export function pickTemper(roll: number, last?: TemperId): TemperId {
+  const pool = TEMPERS.filter((t) => t.id !== last)
+  return pool[Math.min(pool.length - 1, Math.floor(roll * pool.length))]!.id
+}
+
+/** Grades a war chest can have, 0 Common to 5 Mythical. Depth and luck push it upwards, a floor holds it there. */
+export function chestGrade(roll: number, depth: number, luck = 0, floor = 0) {
+  const lift = Math.min(1, depth / 6) + Math.min(1, luck / 20) * 0.3
+  const from = [30, 34, 22, 9.5, 3.6, 0.9]
+  const to = [6, 22, 32, 23, 12, 5]
+  const odds = from.map((w, i) => (i < floor ? 0 : Math.max(0.5, w + (to[i]! - w) * Math.min(1, lift))))
+  let left = roll * odds.reduce((a, b) => a + b, 0)
+  for (let i = 0; i < odds.length; i++) if ((left -= odds[i]!) < 0) return i
+  return 5
+}
+/** How often a Skinwalker carries a chest. The Bone King always does. */
+export const HUNTER_CHEST = 0.25
+/** How many of her cards a chest strengthens. */
+export const CHEST_GIFTS = [1, 1, 1, 2, 3, 5] as const
+export const CHEST_COINS = [8, 14, 24, 40, 70, 120] as const
+/** Ticks Liv stands at a war chest before it opens, and how close that is. */
+export const CHEST_TICKS = 20
+export const CHEST_REACH = 1.35
+export const MOST_CHESTS = 5
+
+export type ChestSource = 'champion' | 'hunter' | 'king' | 'warden' | 'trial'
+export type WarChest = {
+  x: number
+  y: number
+  phase: number
+  grade: number
+  source: ChestSource
+  /** Tick it fell. It is out of reach until it has landed. */
+  droppedAt: number
+  worked: number
+  openedAt: number
+  /** It has thrown back those who crowded round it. */
+  woken?: boolean
+}
+/** One thing out of a chest, ready to be shown. It is already hers when this is written. */
+export type Gift = {
+  id: string
+  title: string
+  grade: Grade
+  from: number
+  to: number
+  /** The path it took, when the card has one. */
+  path?: string
+  /** For the hatchery, not for the fight. */
+  egg?: boolean
+  /** A piece of clothing, by its family. For the pack, not for the fight. */
+  gear?: string
+}
+export type Haul = { grade: number; source: ChestSource; gifts: Gift[]; coins: number; chest: WarChest }
+
+export type TrialId = 'toll' | 'steel' | 'unscathed' | 'circle' | 'marked' | 'lights'
+export type TrialRule = { name: string; line: string; seconds: number; goal: number; unit: string }
+export const TRIALS: Record<TrialId, TrialRule> = {
+  toll: { name: 'Blood Toll', line: 'Defeat 24 enemies in 26 seconds.', seconds: 26, goal: 24, unit: 'defeated' },
+  steel: {
+    name: 'Steel Only',
+    line: 'Defeat 10 enemies with the blade in 30 seconds.',
+    seconds: 30,
+    goal: 10,
+    unit: 'by blade',
+  },
+  unscathed: { name: 'Unscathed', line: 'Take no damage for 16 seconds.', seconds: 16, goal: 16, unit: 'seconds' },
+  circle: {
+    name: 'Hold the Circle',
+    line: 'Stand in the circle for 13 seconds.',
+    seconds: 28,
+    goal: 13,
+    unit: 'seconds held',
+  },
+  marked: {
+    name: 'The Marked One',
+    line: 'Bring down the champion within 45 seconds.',
+    seconds: 45,
+    goal: 1,
+    unit: 'champion',
+  },
+  lights: { name: 'Eight Lights', line: 'Touch all eight lights in 21 seconds.', seconds: 21, goal: 8, unit: 'lights' },
+}
+export const TRIAL_IDS = Object.keys(TRIALS) as TrialId[]
+export const ALTAR = {
+  /** Seconds Liv stands on the stone to say yes. */
+  accept: 54,
+  reach: 1.5,
+  circle: 3.3,
+  /** Ticks a stone rests after a loss, and after a win in Endless. */
+  again: 45 * 60,
+  renew: 130 * 60,
+  /** How much faster foes arrive while a trial runs. */
+  haste: 0.62,
+} as const
+export type Altar = {
+  x: number
+  y: number
+  phase: number
+  trial: TrialId
+  state: 'waiting' | 'running' | 'won'
+  worked: number
+  readyAt: number
+}
+export type Light = { x: number; y: number; taken: boolean }
+export type Trial = {
+  altar: Altar
+  id: TrialId
+  /** Ticks left. */
+  left: number
+  progress: number
+  goal: number
+  lights: Light[]
+}
+/** The trial a stone asks for. Sectors never repeat one another. */
+export function altarTrial(seed: number, phase: number): TrialId {
+  const at = ((seed >>> 0) + (phase - 1) * 5 + Math.floor((phase - 1) / TRIAL_IDS.length)) % TRIAL_IDS.length
+  return TRIAL_IDS[at]!
+}
+/** A trial won early is worth a better chest. */
+export const trialFloor = (left: number, id: TrialId) =>
+  id !== 'unscathed' && left > TRIALS[id].seconds * 60 * 0.4 ? 3 : 2
+
+/** Eight lights on a crooked ring round the stone. */
+export function layLights(x: number, y: number, radius: number, random: () => number): Light[] {
+  const turn = random() * Math.PI * 2
+  return Array.from({ length: 8 }, (_, i) => {
+    const a = turn + (i / 8) * Math.PI * 2 + (random() - 0.5) * 0.4
+    let r = 4.2 + random() * 3.4
+    // Inside the arena even when the stone stands near its edge.
+    while (r > 1 && Math.hypot(x + Math.cos(a) * r, y + Math.sin(a) * r) > radius - 1.5) r -= 0.5
+    return { x: x + Math.cos(a) * r, y: y + Math.sin(a) * r, taken: false }
+  })
+}

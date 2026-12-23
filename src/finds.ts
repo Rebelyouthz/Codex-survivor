@@ -1,3 +1,4 @@
+import { cutOf, isWear } from './sets.ts'
 import { ITEMS } from './progression.ts'
 import type { CombatEvent } from './combat.ts'
 import { lootIcon } from './rewards.ts'
@@ -53,7 +54,7 @@ export class Finds {
       key,
       part ? kind! : 'couplings',
       part ? FIND_GRADES[event.dx]! : 'Epic',
-      part ? FIND_GRADES[event.dx] + ' part' : 'Fits and raises parts',
+      part ? FIND_GRADES[event.dx] + ' · ' + (isWear(kind) ? cutOf(kind).set : 'part') : 'Fits and raises parts',
       part ? part.label : 'Warden coupling',
       now,
     )

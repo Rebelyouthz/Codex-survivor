@@ -33,7 +33,10 @@
 #main-menu[data-stage='3'] {
   --air: linear-gradient(200deg, #b9f1ff, #2f6bb8 70%);
 }
-#main-menu:is([data-stage='2'], [data-stage='3'])::after {
+#main-menu[data-stage='4'] {
+  --air: linear-gradient(200deg, #7db4ff, #5a1024 72%);
+}
+#main-menu:is([data-stage='2'], [data-stage='3'], [data-stage='4'])::after {
   opacity: 0.85;
 }
 
@@ -62,6 +65,9 @@
 }
 #main-menu[data-stage='3'] .menu-air {
   color: #e6f8ff;
+}
+#main-menu[data-stage='4'] .menu-air {
+  color: #86c2ff;
 }
 @media (prefers-reduced-motion: no-preference) {
   #main-menu:not([hidden]) .menu-air i {
@@ -281,6 +287,10 @@
 }
 [data-place='3'] {
   --scene: url('/art/archive.webp');
+  --strip: 66.667%;
+}
+[data-place='4'] {
+  --scene: url('/art/fourth.webp');
   --strip: 66.667%;
 }
 [data-place='endless'] {

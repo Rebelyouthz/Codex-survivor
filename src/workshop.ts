@@ -1,5 +1,11 @@
+import { campSpent } from './campFinds.ts'
+import type { ProvisionId } from './provisions.ts'
 import type { Implant, Building, ItemKind, ProgressionState, RunResult } from './progression.ts'
 import type { Tuning } from './talents.ts'
+import { isWear, SETS, WEAR } from './sets.ts'
+
+/** Where the buried sets lie. */
+export const MAPS = ['Salisbury Plain', 'the Glass Desert', 'Antarctica'] as const
 
 export const phases: readonly (readonly Building[])[] = [
   ['hearth', 'home'],
@@ -41,6 +47,8 @@ export type Workshop = {
   programs: Implant[]
   activePrograms: Implant[]
   sold: string[]
+  /** What she has laid out to take along. It is paid for as she leaves. */
+  packed: ProvisionId[]
   calibrated: boolean
   purchased: boolean
   sorties: number
@@ -98,12 +106,11 @@ export function fieldReturn(
   const run = r.run
   if (
     !run ||
-    !['map1', 'map2', 'map3', 'endless'].includes(run.mode) ||
+    !['map1', 'map2', 'map3', 'map4', 'endless'].includes(run.mode) ||
     (run.time < 20 && run.kills < 8 && r.outcome !== 'victory')
   )
     return
   const w = s.workshop
-  s.depleted = []
   w.purchased = false
   w.sold = []
   s.coins += Math.min(10, 3 + Math.floor(run.kills / 20))
@@ -115,6 +122,7 @@ export function fieldReturn(
   const pair = phases[w.chapter]
   if (pair?.every((b) => finished(s, b) && lesson(s, b))) w.chapter++
   w.sorties++
+  s.depleted = campSpent(w.sorties)
   w.parts += 2 + Number(run.kills >= 45) + Number(run.time >= 150) + (r.outcome === 'victory' ? 2 : 0)
   for (const id of r.powerPicks ?? []) w.powers[id] = Math.min(99, 1 + (w.powers[id] ?? 0))
 }
@@ -132,35 +140,31 @@ const tiers: ItemKind[][] = [
 ]
 export function pattern(s: ProgressionState, id: ItemKind) {
   const w = s.workshop
-  const tier = tiers.findIndex((row) => row.includes(id))
+  // What came out of a mound is copied from the real thing: find a piece first, and the pattern is yours.
+  const buried = isWear(id) && !!SETS[WEAR[id].set].stage
+  const tier = buried ? 4 : tiers.findIndex((row) => row.includes(id))
   const cost = 1 + Number(tier >= 3) + Number(tier >= 5)
   const score = w.sorties + Math.min(3, w.boxes) + s.stats.victories * 2
-  const material: 'weave' | 'alloy' | undefined = [
-    'armor',
-    'mantle',
-    'trousers',
-    'greaves',
-    'boots',
-    'sabatons',
-    'amulet',
-    'seal',
-    'rings',
-    'bands',
-    'earrings',
-    'studs',
-  ].includes(id)
+  const material: 'weave' | 'alloy' | undefined = isWear(id)
     ? 'weave'
     : ['optic', 'magazine', 'barrel', 'muzzle', 'edge', 'guard', 'sheath'].includes(id)
       ? 'alloy'
       : undefined
-  const known = w.crafted.includes(id) || s.blueprints.includes(id) || score >= tier
+  const known =
+    w.crafted.includes(id) ||
+    s.blueprints.includes(id) ||
+    (buried ? s.inventory.items.some((item) => item.kind === id) : score >= tier)
   return {
     cost,
     material,
     ready: known && w.parts >= cost && (!material || w[material] > 0),
     requirement: 'Precision parts · ' + cost + (material ? ' + 1 ' + materials[material] : ''),
     known,
-    hint: known ? '' : 'Pattern · ' + score + '/' + tier + ' marks · expeditions, first 3 chests or Wardens (+2)',
+    hint: known
+      ? ''
+      : buried
+        ? 'Find one first · ' + MAPS[SETS[WEAR[id].set].stage! - 1]
+        : 'Pattern · ' + score + '/' + tier + ' marks · expeditions, first 3 chests or Wardens (+2)',
   }
 }
 export function tuneGate(s: ProgressionState, id: keyof Tuning, index: 0 | 1) {

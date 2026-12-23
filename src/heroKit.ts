@@ -1,14 +1,34 @@
+import { packedGains, type ProvisionId } from './provisions.ts'
 import { CombatSim, type AmmoId, type CombatOptions, type WeaponId } from './combat.ts'
+import { artifactGate } from './coffer.ts'
 import { GEAR, weaponBonuses, weapons } from './equipment.ts'
 import { outfit, outfitStats } from './outfit.ts'
-import { ATTRIBUTE_GAINS, HERO, Progression, RARITIES } from './progression.ts'
+import {
+  ATTRIBUTE_CAPS,
+  ATTRIBUTE_GAINS,
+  ATTRIBUTES,
+  HERO,
+  petBuild,
+  Progression,
+  RARITIES,
+  type Attribute,
+  type ProgressionState,
+} from './progression.ts'
+import { petGift, type PetGift } from './pets.ts'
+import { relicPower } from './reliquary.ts'
 
 /**
  * Everything the saved profile brings into a fight. Runs, the camp and the
  * profile page all build Liv here, so the page can never show other numbers
  * than the ones she fights with.
  */
-export function heroKit(progression: Progression, ammo: AmmoId = 'standard') {
+/** A blade taken to the stone before she left. */
+type Blade = ReturnType<typeof weaponBonuses>
+const honed = (blade: Blade, more: number): Blade =>
+  more ? { ...blade, damage: (blade.damage ?? 1) * (1 + more) } : blade
+
+export function heroKit(progression: Progression, ammo: AmmoId = 'standard', packed: readonly ProvisionId[] = []) {
+  const bag = packedGains(packed)
   const profile = progression.state
   const { items, equipped } = profile.inventory
   const ranged = items.find((item) => item.id === equipped.ranged)
@@ -17,6 +37,9 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard') {
   const firearm = weapons[ranged?.kind ?? 'pistol'] ?? 'pistol'
   const attrs = profile.hero.attributes
   const camps = progression.bonuses()
+  const friend = profile.pets.find((pet) => pet.assignment === 'expedition')
+  const lent = friend && petGift(petBuild(friend))
+  const from = (kind: PetGift) => (lent?.kind === kind ? lent.value : 0)
   return {
     expedition: true,
     profileLevel: profile.hero.level,
@@ -30,6 +53,7 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard') {
       }),
       ...profile.research.filter((r) => !profile.vault.some((c) => c.id === r.id)),
     ],
+    deeds: profile.deeds,
     skills: profile.hero.skills,
     reserveWeapon: profile.reserveWeapon ? weapons[profile.reserveWeapon] : undefined,
     tuning: profile.tuning,
@@ -37,8 +61,8 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard') {
     resonance: attrs.resonance,
     haste: attrs.haste,
     grit: attrs.grit,
-    luck: attrs.luck,
-    evasion: attrs.evasion,
+    luck: attrs.luck + from('luck') + bag.luck,
+    evasion: attrs.evasion + from('evasion'),
     area: attrs.area,
     affliction: attrs.affliction,
     starter: ranged ? firearm : undefined,
@@ -46,7 +70,7 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard') {
     // Every weapon, even one drawn as a card mid-run, starts as bare gear; equipped gear carries its upgrades.
     bonuses: {
       ...Object.fromEntries(Object.values(weapons).map((id) => [id, weaponBonuses(items)])),
-      katana: weaponBonuses(items, melee),
+      katana: honed(weaponBonuses(items, melee), bag.blade),
       [firearm]: weaponBonuses(items, ranged),
     },
     bladeElement: bladeRune?.kind === 'ember-rune' ? 'fire' : bladeRune?.kind === 'frost-rune' ? 'ice' : undefined,
@@ -58,20 +82,25 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard') {
       HERO.health +
       camps.health +
       (Number(!!melee?.mods.guard) + Number(!!ranged?.mods.guard)) * GEAR.guard +
-      attrs.vitality * ATTRIBUTE_GAINS.vitality,
+      attrs.vitality * ATTRIBUTE_GAINS.vitality +
+      Math.round(from('health')) +
+      bag.health,
     movement: attrs,
-    moveSpeed: HERO.speed + camps.speed + attrs.agility * ATTRIBUTE_GAINS.agility,
+    moveSpeed: HERO.speed + camps.speed + attrs.agility * ATTRIBUTE_GAINS.agility + bag.speed,
+    rerolls: bag.rerolls,
     damageMultiplier:
       HERO.damage +
       camps.damage +
       attrs.strength * ATTRIBUTE_GAINS.strength +
       attrs.precision * ATTRIBUTE_GAINS.precision +
-      RARITIES.indexOf(profile.hero.rarity) * 0.05,
+      RARITIES.indexOf(profile.hero.rarity) * 0.05 +
+      from('damage'),
     attuned: camps.power,
-    pet: profile.pets.some((pet) => pet.assignment === 'expedition'),
+    relic: profile.hero.level >= artifactGate ? relicPower(profile.coffer) : undefined,
+    pet: friend && petBuild(friend),
     ammo,
     dashMultiplier: 1 + Number(!!melee?.mods.sheath) * 0.16 + Number(profile.hero.skills.includes('dash')) * 0.22,
-    attackSpeed: 1 + camps.rate + Number(Boolean(ranged?.mods.magazine)) * 0.06,
+    attackSpeed: 1 + camps.rate + Number(Boolean(ranged?.mods.magazine)) * 0.06 + from('rate') + bag.rate,
   } satisfies CombatOptions
 }
 
@@ -184,4 +213,63 @@ export function heroSheet(progression: Progression, gunName: string): ReadingGro
 export function change(row: Reading) {
   if (row.text(row.from) === row.text(row.to)) return 0
   return row.to > row.from !== !!row.lower ? 1 : -1
+}
+
+export type AttributeReading = {
+  label: string
+  now: number
+  next: number
+  points: number
+  cap: number
+  full: boolean
+  text: (value: number) => string
+}
+/** What one more point in each attribute does to the body she fights with. */
+export function attributeSheet(progression: Progression): Record<Attribute, AttributeReading> {
+  const points = progression.state.hero.attributes
+  const raise = (ids: readonly Attribute[]) => {
+    const state = structuredClone(progression.state) as ProgressionState
+    for (const id of ids) state.hero.attributes[id]++
+    return standing(new Progression(state))
+  }
+  const now = standing(progression)
+  // Strength and Precision both move damage, so one of them is weighed on its own.
+  const next = raise(ATTRIBUTES.filter((id) => id !== 'precision'))
+  const sharp = raise(['precision'])
+  type Body = typeof now
+  const of: Record<Attribute, readonly [string, (s: Body) => number, (v: number) => string]> = {
+    strength: ['Damage', (s) => s.damage / HERO.damage, percent],
+    precision: ['Damage', (s) => s.damage / HERO.damage, percent],
+    area: ['Area of effect', (s) => s.area, percent],
+    affliction: ['Damage over time', (s) => s.affliction, percent],
+    resonance: ['Special charge per kill', (s) => s.charge, (v) => v.toFixed(2)],
+    vitality: ['Health', (s) => s.health, whole],
+    grit: ['Damage taken', (s) => s.taken, percent],
+    evasion: ['Chance to dodge', (s) => s.dodge, percent],
+    haste: ['Power cooldown', (s) => s.cooldown, percent],
+    reach: ['Pickup reach', (s) => s.reach, meters],
+    luck: ['Better runes', (s) => s.luck, percent],
+    agility: ['Run speed', (s) => s.speed, pace],
+    acceleration: ['Time to full speed', (s) => s.takeoff, seconds],
+    braking: ['Time to stop', (s) => s.stopping, (v) => v.toFixed(3) + ' s'],
+    steering: ['Time to turn', (s) => s.turning, seconds],
+    strafe: ['Speed sideways', (s) => s.strafe, percent],
+    retreat: ['Speed backwards', (s) => s.retreat, percent],
+  }
+  return Object.fromEntries(
+    ATTRIBUTES.map((id) => {
+      const [label, pick, text] = of[id]
+      const cap = ATTRIBUTE_CAPS[id] ?? Infinity
+      const reading: AttributeReading = {
+        label,
+        now: pick(now),
+        next: pick(id === 'precision' ? sharp : next),
+        points: points[id],
+        cap,
+        full: points[id] >= cap,
+        text,
+      }
+      return [id, reading]
+    }),
+  ) as Record<Attribute, AttributeReading>
 }

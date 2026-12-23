@@ -1,0 +1,272 @@
+/*
+ * The crossroads: three roads side by side, or one above the other on a phone held upright.
+ * Every road glows in its own colour. The rune rings turn, and nothing else is worked out per frame.
+ */
+#modal-content.crossroads {
+  max-height: none;
+}
+.roads {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin-top: 14px;
+}
+#modal-content.crossroads .road {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto auto 1fr 1fr;
+  justify-items: center;
+  gap: 6px;
+  min-height: 0;
+  padding: 16px 16px 14px;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid color-mix(in srgb, var(--tint) 55%, #3a2f1c);
+  border-radius: 10px;
+  background:
+    radial-gradient(ellipse 90% 46% at 50% 14%, color-mix(in srgb, var(--tint) 30%, transparent), transparent 76%),
+    linear-gradient(#12201f, #0a1416);
+  color: #e3ebe4;
+  text-align: center;
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: normal;
+  box-shadow:
+    inset 0 0 0 3px #0a1416,
+    inset 0 0 0 4px #c9a85a44,
+    0 10px 24px -8px #000;
+  transition:
+    opacity 0.2s,
+    transform 0.2s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+/* The light of the road that is being looked at only fades in. */
+.road::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 18%, color-mix(in srgb, var(--tint) 46%, transparent), transparent 78%),
+    linear-gradient(transparent 60%, color-mix(in srgb, var(--tint) 16%, transparent));
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+#modal-content.crossroads .road[aria-pressed='true'] {
+  border-color: var(--tint);
+  transform: translateY(-4px);
+  box-shadow:
+    inset 0 0 0 3px #0a1416,
+    inset 0 0 0 4px var(--tint),
+    0 0 26px color-mix(in srgb, var(--tint) 50%, transparent);
+}
+.road[aria-pressed='true']::before {
+  opacity: 1;
+}
+.roads.looking .road[aria-pressed='false'] {
+  opacity: 0.62;
+}
+.road-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 132px;
+  height: 132px;
+  color: var(--tint);
+}
+.road-art > * {
+  grid-area: 1 / 1;
+}
+.road-art .loot-icon {
+  width: 62%;
+  height: 62%;
+}
+.road-ring {
+  width: 100%;
+  height: 100%;
+  opacity: 0.8;
+}
+#modal-content.crossroads .road strong {
+  font: 800 27px/1 var(--display);
+  color: #fff3d6;
+  text-shadow: 0 2px 3px #000;
+}
+.road em {
+  color: color-mix(in srgb, var(--tint) 62%, #fff);
+  font: italic 500 13px/1.3 var(--sans);
+}
+.road-row {
+  display: grid;
+  grid-template-columns: 38px 1fr;
+  align-items: start;
+  gap: 9px;
+  width: 100%;
+  margin-top: 4px;
+  padding-top: 9px;
+  border-top: 1px solid #ffffff1c;
+  text-align: left;
+  font: 400 13px/1.38 var(--sans);
+  color: #d3ddd8;
+}
+.road-row .loot-icon {
+  width: 38px;
+  height: 38px;
+}
+.road-row b {
+  display: block;
+  color: #fff;
+  font: 700 15px/1.2 var(--sans);
+}
+.road-row small {
+  float: right;
+  margin-left: 6px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: #ffffff1a;
+  color: #dfe9e4;
+  font: 600 10px/1.2 var(--mono);
+}
+.road-row[data-kind='Rite'] small {
+  background: color-mix(in srgb, var(--tint) 88%, #fff);
+  color: #0a1416;
+}
+#modal-content.crossroads .road-walk {
+  display: block;
+  width: min(100%, 420px);
+  margin: 16px auto 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .road-ring {
+    animation: road-turn 60s linear infinite;
+  }
+  .road:nth-child(2) .road-ring {
+    animation-direction: reverse;
+  }
+}
+@keyframes road-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 680px) and (orientation: portrait) {
+  .roads {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    margin-top: 0;
+  }
+  #modal-content.crossroads .road {
+    grid-template-columns: 84px 1fr;
+    grid-template-rows: auto auto auto auto;
+    justify-items: start;
+    align-items: center;
+    gap: 1px 11px;
+    padding: 7px 11px 8px;
+    text-align: left;
+    background:
+      radial-gradient(ellipse 60% 120% at 10% 20%, color-mix(in srgb, var(--tint) 32%, transparent), transparent 76%),
+      linear-gradient(#12201f, #0a1416);
+  }
+  #modal-content.crossroads .road[aria-pressed='true'] {
+    transform: none;
+  }
+  .road-art {
+    grid-row: 1 / 3;
+    width: 84px;
+    height: 84px;
+  }
+  #modal-content.crossroads .road strong {
+    align-self: end;
+    font-size: 24px;
+  }
+  .road em {
+    align-self: start;
+    font-size: 12px;
+  }
+  .road-row {
+    grid-column: 1 / 3;
+    grid-template-columns: 30px 1fr;
+    margin-top: 3px;
+    padding-top: 5px;
+    font-size: 12px;
+    line-height: 1.32;
+  }
+  .road-row .loot-icon {
+    width: 30px;
+    height: 30px;
+  }
+  .road-row b {
+    font-size: 13.5px;
+  }
+  #modal-content.crossroads .road-walk {
+    min-height: 44px;
+    margin-top: 8px;
+    padding-block: 9px;
+  }
+}
+@media (max-width: 680px) and (max-height: 760px) and (orientation: portrait) {
+  .road em {
+    display: none;
+  }
+  .road-art,
+  #modal-content.crossroads .road {
+    --small: 1;
+  }
+  .road-art {
+    grid-row: 1 / 2;
+    width: 56px;
+    height: 56px;
+  }
+  #modal-content.crossroads .road {
+    grid-template-columns: 56px 1fr;
+    padding: 7px 10px;
+  }
+  #modal-content.crossroads .road strong {
+    align-self: center;
+    font-size: 21px;
+  }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .roads {
+    gap: 8px;
+    margin-top: 0;
+  }
+  #modal-content.crossroads .road {
+    grid-template-columns: 54px 1fr;
+    grid-template-rows: auto auto auto;
+    align-items: center;
+    justify-items: start;
+    gap: 2px 8px;
+    padding: 8px 10px;
+    text-align: left;
+  }
+  .road-art {
+    width: 54px;
+    height: 54px;
+  }
+  #modal-content.crossroads .road strong {
+    font-size: 20px;
+  }
+  .road em {
+    display: none;
+  }
+  .road-row {
+    grid-column: 1 / 3;
+    grid-template-columns: 24px 1fr;
+    gap: 7px;
+    margin-top: 2px;
+    padding-top: 5px;
+    font-size: 12px;
+    line-height: 1.28;
+  }
+  .road-row .loot-icon {
+    width: 24px;
+    height: 24px;
+  }
+  .road-row b {
+    font-size: 13px;
+  }
+  #modal-content.crossroads .road-walk {
+    margin-top: 8px;
+  }
+}

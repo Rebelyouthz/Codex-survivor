@@ -39,6 +39,17 @@ const THROATS: Record<Breed, Throat> = {
   werewolf: throat(92, [460, 1020, 2300], 0.9, 27, 0.26, 0, 0.55),
   wendigo: throat(150, [600, 1500, 2900], 0.6, 17, 0.55, 7, 0.8),
   king: throat(46, [310, 860, 2100], 0.8, 19, 0.34, 15, 0.25),
+  troll: throat(58, [380, 900, 2050], 0.75, 14, 0.28, 0, 0.5),
+  jotun: throat(41, [290, 760, 1900], 0.7, 11, 0.38, 0, 0.4),
+  hollow: throat(136, [610, 1340, 2600], 0.45, 19, 0.38, 0, -0.35),
+  acolyte: throat(124, [560, 1220, 2480], 0.15, 12, 0.24, 0, 0.3),
+  hexer: throat(98, [480, 1080, 2700], 0.35, 8, 0.44, 0, -0.45),
+  goblin: throat(390, [980, 2100, 3600], 0.4, 36, 0.2, 0, 0.85),
+  quiet: throat(110, [520, 1500, 2450], 0.05, 6, 0.3, 0, -0.2),
+  reptile: throat(84, [700, 1900, 4100], 0.6, 29, 0.68, 0, 0.35),
+  visitor: throat(520, [1500, 2900, 4700], 0.25, 13, 0.18, 0, -0.6),
+  bockfot: throat(52, [340, 820, 1850], 0.85, 26, 0.34, 0, 0.6),
+  draugr: throat(69, [400, 1000, 2250], 0.6, 16, 0.42, 0, 0.3),
 }
 const LENGTH: Record<Cry, number> = { arrive: 1.35, strike: 0.3, maim: 0.62, death: 1.05 }
 
@@ -123,8 +134,9 @@ export const CRY_LEVEL: Record<Cry, readonly [volume: number, rest: number]> = {
 }
 
 /** The cry an event calls for, if it belongs to a creature. */
-export function cryFor(event: { type: string; breed?: Breed }): Cry | undefined {
-  if (!event.breed) return
+export function cryFor(event: { type: string; breed?: Breed; guise?: Breed }): Cry | undefined {
+  // Plain foes only cry out when they fall. A crowd of them would drown everything else.
+  if (!event.breed) return event.guise && event.type === 'kill' ? 'death' : undefined
   if (event.type === 'warning') return 'arrive'
   if (event.type === 'attack') return 'strike'
   if (event.type === 'sever') return 'maim'

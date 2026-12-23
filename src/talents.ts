@@ -391,6 +391,11 @@ export const BRANCHES: Path[] = [
   { name: 'Evolution', color: '#ffb35c', ids: ['quickening', 'second-look', 'wide-draw', 'apex'] },
 ]
 export const CIRCUITS = {
+  ravens: ['Raven Flock', 'Nest mate · +1 raven', 'Iron beaks · +16% damage'],
+  hands: ['Grave Hands', 'Open graves · +0.4 m radius', 'Broken nails · +16% damage'],
+  totem: ['Bone Totem', 'Deep roots · stands 2 s longer', 'Sour marrow · +16% damage'],
+  hexes: ['Hex Trail', 'Wide hand · +0.3 m radius', 'Red ink · +16% damage'],
+  bell: ['Drowned Bell', 'Long rope · +1 m reach', 'Heavy clapper · +16% damage'],
   quake: ['Fault Hammer', 'Bed shift · +0.4 m radius', 'Pile driver · +16% damage'],
   blades: ['Spinning Blades', 'Long chain · +0.5 m radius', 'Fresh steel · +16% damage'],
   scythe: ['Reaper’s Scythe', 'Tall shaft · +0.6 m reach', 'Fresh steel · +16% damage'],

@@ -788,14 +788,6 @@
   filter: brightness(1.6);
   scale: 0.965;
 }
-#camp .hideout-inventory {
-  background: linear-gradient(102deg, #181d24, #0c2123);
-}
-#camp .hideout-resource:first-child {
-  color: #ffdc95;
-  border-color: #ffc45b66;
-  background: linear-gradient(140deg, #51371e, #181e21);
-}
 .star-map nav button {
   background: transparent;
   border: 0;
@@ -925,7 +917,7 @@
 }
 @keyframes warning-pulse {
   to {
-    filter: brightness(1.6);
+    opacity: 0.6;
   }
 }
 #xp-numbers {
@@ -1211,7 +1203,8 @@
 }
 @media (orientation: landscape) and (max-height: 520px) {
   #hud #tempo-cue {
-    top: 29%;
+    /* Between the clock and the row of taken cards. */
+    top: 32px;
     font-size: 11px;
     padding-block: 3px;
   }

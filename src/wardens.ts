@@ -34,6 +34,8 @@ const prismEcho = [prism(-0.36, 0.18), prism(0, 0.18), prism(0.36, 1.1)]
 const curatorOpening = [snow(0), snow(0.5)]
 const curatorCollapse = [snow(0), snow(0.5, true), snow(0.25), snow(0.75, true)]
 export function lockedVolley(stage: number, late: boolean, index: number): Volley | undefined {
+  // The host of the last map fights by rules of his own (host.ts).
+  if (stage === 4) return undefined
   if (stage === 1) return late ? ring : undefined
   const sequence = stage === 2 ? (late ? prismEcho : prismOpening) : late ? curatorCollapse : curatorOpening
   return sequence[index % sequence.length]
@@ -42,4 +44,5 @@ export const wardenHints = [
   ['Watch the gaps in the ring.', 'Phase II · Dodge the purple fan.'],
   ['Fire sweeps left, then right.', 'Phase II · Three sweeps, then strike.'],
   ['Step between the ice spokes.', 'Phase II · Watch the ice close inward.'],
+  ['Count his knocks.', 'Four knocks · Stand in the open door.', 'The last guests · Two doors will close.'],
 ]

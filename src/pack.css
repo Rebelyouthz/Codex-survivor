@@ -1,0 +1,58 @@
+/* The load on her back: small, quiet, under the score. */
+#carry {
+  position: absolute;
+  z-index: 3;
+  top: 170px;
+  right: 40px;
+  display: flex;
+  gap: 5px;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+#carry span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px 2px 3px;
+  color: #f7f1e2;
+  background: #08131abf;
+  border: 1px solid #c9a4574d;
+  border-radius: 4px;
+  font: 700 13px/1 var(--display, inherit);
+  font-variant-numeric: tabular-nums;
+}
+#carry span[hidden] {
+  display: none;
+}
+#carry :is(img, svg) {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+@media (max-width: 970px), (max-height: 610px), (pointer: coarse) {
+  #carry {
+    top: calc(104px + env(safe-area-inset-top));
+    right: calc(10px + env(safe-area-inset-right));
+    gap: 3px;
+  }
+  #carry span {
+    padding: 1px 5px 1px 2px;
+    font-size: 12px;
+  }
+  #carry :is(img, svg) {
+    width: 17px;
+    height: 17px;
+  }
+}
+/* On a narrow screen the marks stand in two columns, clear of the build icons in the middle. */
+@media (max-width: 560px) {
+  #carry {
+    display: grid;
+    grid-template-columns: auto auto;
+  }
+}
+@media (max-height: 460px) {
+  #carry {
+    top: 80px;
+  }
+}

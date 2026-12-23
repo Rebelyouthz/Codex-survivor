@@ -1,6 +1,8 @@
 import type { Cue } from './rewards.ts'
 
 /** What a reward is for. Every occasion opens in its own way, in its own room of the camp. */
+import { GRADES } from './deal.ts'
+import { climbChest, type HaulCue } from './haul.ts'
 export type Occasion =
   | 'pack'
   | 'draw'
@@ -26,7 +28,13 @@ export type Draw = {
   /** The rest of the wheel. */
   others: DrawnCard[]
 }
-export type Scene = { kind: Occasion; grade?: string; draw?: Draw; site?: string }
+export type Scene = {
+  kind: Occasion
+  grade?: string
+  draw?: Draw
+  site?: string
+  voice?: (what: HaulCue, grade: number) => void
+}
 
 type Look = { line: string; tint: string; room?: string; length: number }
 export const occasions: Record<Occasion, Look> = {
@@ -245,9 +253,50 @@ type Stage = {
   cue: (step: Cue) => void
   sparks: (anchor: Element, color: string, count: number) => void
   done: () => void
+  /** Colours of the grades, for the light that climbs under a chest's lid. */
+  tints?: readonly string[]
+  /** The voice of a chest. Without it the ordinary cues are used. */
+  chest?: (what: HaulCue, grade: number) => void
 }
 /** Plays the opening of an occasion over the frame. The returned function ends it at once. */
-export function openScene({ dialog, scene, tint, cue, sparks, done }: Stage) {
+export function openScene({ dialog, scene, tint, cue, sparks, done, tints, chest }: Stage) {
+  if (scene.kind === 'chest' && tints) {
+    const rite = document.createElement('div')
+    rite.className = 'rite-stage chest-stage'
+    rite.style.setProperty('--beam', tint)
+    rite.innerHTML = '<div class="rite-body"></div><strong></strong>'
+    dialog.append(rite)
+    dialog.classList.add('unsealing')
+    let rest: ReturnType<typeof setTimeout> | undefined
+    const leave = () => {
+      if (!rite.isConnected) return
+      clearTimeout(rest)
+      rite.remove()
+      dialog.classList.remove('unsealing')
+      done()
+    }
+    const grade = Math.max(
+      0,
+      GRADES.findIndex((g) => g === scene.grade),
+    )
+    const skip = climbChest({
+      box: rite.querySelector<HTMLElement>('.rite-body')!,
+      grade,
+      tints,
+      cue: chest ?? (() => {}),
+      sparks,
+      open() {
+        // Its name comes with the light, and the loot follows a breath later.
+        rite.querySelector('strong')!.textContent = scene.grade + ' chest'
+        rite.classList.add('named')
+        rest = setTimeout(leave, 640)
+      },
+    })
+    return () => {
+      skip()
+      leave()
+    }
+  }
   const look = occasions[scene.kind]
   const rite = document.createElement('div')
   rite.className = 'rite-stage'
@@ -314,7 +363,7 @@ function face(card: DrawnCard, icon: (key: string) => string, tint: string) {
     '</b><i></i></div>'
   )
 }
-type Wheel = Omit<Stage, 'scene'> & {
+type Wheel = Omit<Stage, 'scene' | 'tints' | 'chest'> & {
   draw: Draw
   icon: (key: string) => string
   tints: (rarity: string) => string

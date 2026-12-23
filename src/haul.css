@@ -1,0 +1,561 @@
+/*
+ * A chest in the middle of a run. The fight stands still behind it.
+ * Everything that moves here moves by transform and opacity.
+ */
+.haul {
+  --size: clamp(66px, min(21vw, 13vh), 118px);
+  --box: clamp(150px, min(48vw, 27vh), 260px);
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: calc(14px + env(safe-area-inset-top)) 14px calc(16px + env(safe-area-inset-bottom));
+  border: 0;
+  overflow: hidden;
+  /* Its colour stays out of the room until the lid is off: the gap tells it first. */
+  background: radial-gradient(ellipse 90% 60% at 50% 66%, #0c161d, #03070bf0 74%);
+  color: #f4ecd9;
+  text-align: center;
+}
+.haul[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  justify-items: center;
+  align-items: end;
+}
+.haul::backdrop {
+  background: #02060acc;
+}
+.haul header {
+  opacity: 0;
+}
+.haul.opened {
+  background: radial-gradient(ellipse 90% 60% at 50% 66%, color-mix(in srgb, var(--tint) 17%, #060d13), #03070bf0 74%);
+}
+.haul.opened header {
+  opacity: 1;
+}
+.haul header small {
+  color: #c8d3cf;
+  font: 500 11px var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.haul h2 {
+  margin: 3px 0 0;
+  color: var(--tint);
+  font: 800 clamp(30px, 8vw, 50px) / 1 var(--display);
+  text-shadow: 0 3px 5px #000;
+}
+.haul-gifts {
+  /* The light passes behind the finds and their words. */
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: center;
+  align-self: center;
+  gap: 30px clamp(12px, 3vw, 34px);
+  max-width: 860px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.haul-gifts li {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 9px;
+  width: clamp(98px, 27vw, 150px);
+}
+.haul-art {
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  opacity: 0;
+}
+.haul.opened .haul-art {
+  opacity: 1;
+}
+.haul-art > i {
+  position: absolute;
+  inset: -42%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--tint) 58%, #0000), #0000);
+}
+.haul-art > svg.road-ring {
+  position: absolute;
+  inset: -31%;
+  width: 162%;
+  height: 162%;
+  color: var(--tint);
+}
+.haul-art > span {
+  position: absolute;
+  inset: 0;
+}
+.haul-art .loot-icon {
+  width: 100%;
+  height: 100%;
+}
+.haul-dim {
+  filter: brightness(0) drop-shadow(0 0 2px var(--tint));
+}
+.haul-lit {
+  opacity: 0;
+}
+:is(.lit, .landed li) .haul-lit {
+  opacity: 1;
+}
+:is(.lit, .landed li) .haul-dim {
+  visibility: hidden;
+}
+.haul-text {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding-top: calc(var(--size) * 0.18);
+  opacity: 0;
+}
+:is(.down, .landed li) .haul-text {
+  opacity: 1;
+}
+.haul-text b {
+  color: #fff5df;
+  font: 700 17px/1.1 var(--display);
+  text-wrap: balance;
+}
+.haul-text em {
+  padding: 2px 8px 3px;
+  border-radius: 3px;
+  background: var(--tint);
+  color: #10171a;
+  font: 700 10.5px/1.2 var(--mono);
+  text-transform: uppercase;
+}
+.haul-text small {
+  color: #cfdad5;
+  font: 500 12.5px/1.3 var(--sans);
+}
+.haul:is([data-count='3'], [data-count='4'], [data-count='5']) {
+  --size: clamp(54px, min(17vw, 10.5vh), 96px);
+}
+@media (min-width: 760px) and (max-height: 800px) and (min-height: 561px) {
+  .haul {
+    --box: 190px;
+  }
+  .haul:is([data-count='4'], [data-count='5']) li {
+    width: 132px;
+  }
+}
+/* One gift is a moment of its own; it gets the room for it. */
+.haul[data-count='1'] {
+  --size: clamp(104px, min(33vw, 21vh), 176px);
+}
+.haul[data-count='1'] li {
+  width: min(86vw, 330px);
+}
+.haul[data-count='1'] .haul-text b {
+  font-size: 30px;
+}
+.haul[data-count='1'] .haul-text em {
+  font-size: 12px;
+}
+.haul[data-count='1'] .haul-text small {
+  font-size: 15px;
+}
+.haul-box {
+  width: var(--box);
+  height: calc(var(--box) * 0.85);
+}
+/* Shut, it holds the middle of the screen. It drops back when it has something to show. */
+.haul:not(.opened) .haul-box {
+  transform: translateY(-17vh) scale(1.3);
+}
+.haul footer {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  visibility: hidden;
+}
+.haul.landed footer {
+  visibility: visible;
+}
+.haul footer p {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: #f1dcae;
+  font: 500 15px var(--sans);
+}
+.haul footer .loot-icon {
+  width: 26px;
+  height: 26px;
+}
+.haul footer button {
+  min-width: 190px;
+  min-height: 50px;
+  font-size: 18px;
+}
+.haul-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+.haul-layer > * {
+  position: fixed;
+}
+
+/*
+ * A chest that opens in the world. The picture is the game itself, so this only holds the words:
+ * nothing here covers the scene, and only opacity and transform ever move.
+ */
+.live-show {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: none;
+  color: #f4ecd9;
+  text-align: center;
+}
+.live-show::backdrop {
+  background: none;
+}
+.live-show header {
+  position: absolute;
+  inset: calc(12px + env(safe-area-inset-top)) 0 auto;
+  opacity: 0;
+}
+.live-show.opened header {
+  opacity: 1;
+}
+.live-show header small {
+  color: #c8d3cf;
+  font: 500 11px var(--mono);
+  letter-spacing: 0.14em;
+  text-shadow: 0 1px 3px #000;
+  text-transform: uppercase;
+}
+.live-show h2 {
+  margin: 3px 0 0;
+  color: var(--tint);
+  font: 800 clamp(28px, 6.4vw, 46px) / 1 var(--display);
+  text-shadow: 0 3px 5px #000;
+}
+.live-show ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.live-show li {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  opacity: 0;
+}
+.live-show li.down,
+.live-show.landed li {
+  opacity: 1;
+}
+.live-show li b {
+  color: #fff5df;
+  font: 700 17px/1.08 var(--display);
+  text-shadow:
+    0 0 6px #000,
+    0 2px 3px #000;
+  text-wrap: balance;
+}
+.live-show li em {
+  padding: 2px 8px 3px;
+  border-radius: 3px;
+  background: var(--tint);
+  color: #10171a;
+  font: 700 10.5px/1.2 var(--mono);
+  text-transform: uppercase;
+}
+.live-show li small {
+  color: #dbe5e0;
+  font: 500 12.5px/1.25 var(--sans);
+  text-shadow:
+    0 0 5px #000,
+    0 1px 2px #000;
+}
+.live-show footer {
+  position: absolute;
+  inset: auto 0 calc(16px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 18px;
+  visibility: hidden;
+}
+.live-show.landed footer {
+  visibility: visible;
+}
+.live-show footer p {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: #f1dcae;
+  font: 500 15px var(--sans);
+  text-shadow: 0 1px 3px #000;
+}
+.live-show footer .loot-icon {
+  width: 26px;
+  height: 26px;
+}
+.live-show footer button {
+  min-width: 190px;
+  min-height: 50px;
+  font-size: 18px;
+}
+.live-show footer button ~ button {
+  min-width: 130px;
+}
+/* One thing alone gets the room of a title. */
+.live-show[data-count='1'] li {
+  gap: 7px;
+}
+.live-show[data-count='1'] li b {
+  font-size: clamp(27px, 6vw, 38px);
+}
+.live-show[data-count='1'] li em {
+  font-size: 12px;
+}
+.live-show[data-count='1'] li small {
+  font-size: 15px;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+/* What is counted rather than shown, in one row by the button. */
+.live-show .live-goods {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 16px;
+  width: 100%;
+  margin: 0;
+  padding: 0 14px;
+  list-style: none;
+}
+.live-show .live-goods li {
+  position: static;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  opacity: 1;
+  transform: none;
+}
+.live-show .live-goods li b {
+  color: #f1dcae;
+  font: 600 15px var(--sans);
+  text-shadow: 0 1px 3px #000;
+}
+.live-show.gone > :is(header, ul, footer) {
+  opacity: 0;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .live-show:not([data-count='1']) header {
+    inset: calc(10px + env(safe-area-inset-top)) auto auto calc(16px + env(safe-area-inset-left));
+    text-align: left;
+  }
+  .live-show h2 {
+    font-size: 25px;
+  }
+  .live-show li small {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+/* The instruments step back while something is shown in the world. */
+.showing :is(#hud, #camp, .touch-controls, #crosshair) {
+  opacity: 0;
+}
+
+/* The chest itself, in the camp and in a run. */
+.climb {
+  --glow: #b0b5bf;
+  position: relative;
+}
+.climb-chest {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 96%;
+}
+.climb-chest .rite {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.climb:not(.open) .climb-chest :is(.chest-lid, .chest-lock) {
+  visibility: visible;
+}
+.climb:not(.open) .climb-chest :is(.chest-open, .chest-light) {
+  visibility: hidden;
+}
+.climb-floor {
+  position: absolute;
+  inset: 62% -34% -16%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 52%, #0000), #0000);
+}
+/* The gap under the lid: a white-hot line, and the colour that leaks out of it. */
+.climb-gap {
+  position: absolute;
+  left: 9%;
+  right: 9%;
+  top: 49.5%;
+  height: 4.5%;
+  background: linear-gradient(90deg, #0000, #fff 14% 86%, #0000);
+  opacity: 0;
+}
+.climb-gap::before {
+  position: absolute;
+  inset: -760% -16% -420%;
+  background:
+    radial-gradient(50% 34% at 50% 62%, color-mix(in srgb, var(--glow) 88%, #0000), #0000),
+    linear-gradient(#0000 6%, color-mix(in srgb, var(--glow) 42%, #0000) 62%, #0000 63%);
+  mask: linear-gradient(90deg, #0000, #000 26% 74%, #0000);
+  content: '';
+}
+.climb.open .climb-gap {
+  visibility: hidden;
+}
+.climb-beam {
+  position: absolute;
+  left: 50%;
+  bottom: 46%;
+  width: 150%;
+  height: 330%;
+  transform: translateX(-50%) scaleY(0);
+  transform-origin: 50% 100%;
+  background: conic-gradient(
+    from 180deg at 50% 100%,
+    #0000 158deg,
+    color-mix(in srgb, var(--glow) 60%, #0000) 172deg 177deg,
+    color-mix(in srgb, var(--glow) 55%, #ffffffb0) 180deg,
+    color-mix(in srgb, var(--glow) 60%, #0000) 183deg 188deg,
+    #0000 202deg
+  );
+  mask: linear-gradient(#0000, #000 70%);
+  opacity: 0;
+}
+.climb.open .climb-beam {
+  transform: translateX(-50%);
+  opacity: 0.75;
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .haul {
+    --size: 60px;
+    --box: 150px;
+  }
+  .haul[data-count='1'] {
+    --size: 84px;
+  }
+  .haul[open] {
+    grid-template-columns: 1fr 190px;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .haul header,
+  .haul-gifts {
+    grid-column: 1;
+  }
+  .haul-gifts {
+    grid-row: 2 / 4;
+    flex-wrap: nowrap;
+  }
+  .haul-gifts li {
+    width: 104px;
+  }
+  .haul-box {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+  .haul:not(.opened) .haul-box {
+    transform: translate(calc(95px - 50vw), 8vh) scale(1.35);
+  }
+  .haul footer {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  .haul footer button {
+    min-width: 160px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #hud,
+  .live-show > *,
+  .live-show li {
+    transition: opacity 0.18s;
+  }
+  .live-show li {
+    transform: translateY(8px);
+    transition:
+      opacity 0.18s,
+      transform 0.24s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  .live-show li.down,
+  .live-show.landed li {
+    transform: none;
+  }
+  .haul header,
+  .haul-text {
+    transition: opacity 0.2s;
+  }
+  .haul-box {
+    transition: transform 0.34s cubic-bezier(0.3, 0, 0.2, 1);
+  }
+  .climb-beam {
+    transition:
+      transform 0.28s cubic-bezier(0.2, 0.8, 0.3, 1),
+      opacity 0.28s;
+  }
+  .haul-art > svg.road-ring {
+    animation: ascent-turn 19s linear infinite;
+  }
+}
+
+/* In the camp the chest stands inside the frame of the reward screen. */
+.chest-stage {
+  --length: 0ms;
+  background: radial-gradient(ellipse at 50% 46%, #0a161bf2, #04090df8 72%);
+}
+.chest-stage::before {
+  display: none;
+}
+.chest-stage .climb {
+  height: min(56vw, 34dvh, 255px);
+  filter: none;
+}
+.chest-stage strong {
+  min-height: 1.2em;
+  animation: none;
+}
+/* While a trial runs, the plaque belongs to it. */
+#hud .hud-objective.trial {
+  color: #d8fff2;
+}
+#hud .hud-objective.trial .kicker {
+  color: #7ff0cf;
+}
+#hud .hud-objective.trial progress {
+  accent-color: #63e6c0;
+}

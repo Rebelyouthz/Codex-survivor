@@ -129,7 +129,9 @@ test('pet progression persists and forbids simultaneous expedition and patrol', 
   assert.equal(game.assignPet(second, 'patrol'), true)
   assert.equal(game.breedPets(id, second), false)
   assert.equal(game.finishRun({ outcome: 'death', xp: 0 }), true)
-  assert.equal(game.state.pets[0].assignment, 'home')
+  // The one that came along keeps its place until it is told to stay.
+  assert.equal(game.state.pets[0].assignment, 'expedition')
+  assert.equal(game.assignPet(id, 'home'), true)
   assert.equal(game.assignPet(second, 'home'), true)
   assert.equal(game.breedPets(id, second), true)
   assert.equal(new Progression(game.state).state.pets[2].stage, 'egg')
@@ -165,6 +167,21 @@ test('installed implants persist and cannot be purchased twice', () => {
   assert.equal(reloaded.installImplant('hydraulic-legs'), false)
 })
 
+test('a save that had won the third map before the fourth was found may go there at once', () => {
+  const won = structuredClone(new Progression().state) as unknown as Record<string, unknown>
+  won.unlockedStage = 3
+  won.threat = [1, 1, 0]
+  assert.equal(new Progression(won as never).state.unlockedStage, 3, 'the third is open but not won')
+  won.threat = [1, 1, 1]
+  assert.equal(new Progression(won as never).state.unlockedStage, 4)
+  won.threat = [1, 1, 0]
+  ;(won.records as Record<string, unknown>).map3 = { time: 512, kills: 900, score: 12000, depth: 0, level: 17 }
+  delete (won.records as Record<string, unknown>).map4
+  const saved = new Progression(won as never).state
+  assert.equal(saved.unlockedStage, 4)
+  assert.equal(saved.records.map4.time, 0)
+})
+
 test('victories unlock the next expedition once and reject progression through a locked stage', () => {
   const game = new Progression()
   assert.equal(game.state.unlockedStage, 1)
@@ -175,7 +192,9 @@ test('victories unlock the next expedition once and reject progression through a
   assert.equal(game.state.unlockedStage, 2)
   assert.equal(game.finishRun({ stage: 2, outcome: 'victory', xp: 0 }), true)
   assert.equal(game.finishRun({ stage: 3, outcome: 'victory', xp: 0 }), true)
-  assert.equal(new Progression(game.state).state.unlockedStage, 3)
+  assert.equal(new Progression(game.state).state.unlockedStage, 4)
+  assert.equal(game.finishRun({ stage: 4, outcome: 'victory', xp: 0 }), true)
+  assert.equal(game.state.unlockedStage, 4)
 })
 
 test('personal cabin requires the hearth and is directly buildable', () => {

@@ -112,12 +112,18 @@ test('the mobile camera window keeps all ground under the screen and restores in
     assert.equal(mesh.count, 1)
     assert.equal(mesh.instanceMatrix.array[12], x)
     assert.ok(Math.abs(mesh.instanceColor!.array[0] - (x / 18 + 1) * 0.3) < 1e-5)
-    assert.ok(field.drawRange.count < field.index!.count / 2)
+    // Most of the field lies outside a phone's picture, to the sides as much as beyond it.
+    assert.ok(field.drawRange.count < field.index!.count / 8)
+    const drawn = new Set(field.index!.array.subarray(field.drawRange.start, field.drawRange.count))
     for (const v of [-1, 1]) {
       const ray = new THREE.Vector3(1, v, 0.5).unproject(camera).sub(camera.position)
       const z = camera.position.z - (ray.z * camera.position.y) / ray.y
-      const index = Math.floor(((z + 75) * 180) / 150) * 180 * 6
-      assert.ok(index >= field.drawRange.start && index < field.drawRange.start + field.drawRange.count)
+      for (const u of [-1, 1]) {
+        const side = new THREE.Vector3(u, v, 0.5).unproject(camera).sub(camera.position)
+        const cx = camera.position.x - (side.x * camera.position.y) / side.y
+        const corner = Math.floor(((z + 75) * 180) / 150) * 181 + Math.floor(((cx + 75) * 180) / 150)
+        assert.ok(drawn.has(corner) && drawn.has(corner + 1) && drawn.has(corner + 181) && drawn.has(corner + 182))
+      }
     }
   }
   camera.aspect = 852 / 393

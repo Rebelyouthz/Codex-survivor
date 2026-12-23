@@ -137,8 +137,13 @@ export function fit(root: THREE.Object3D, item?: Item, rune?: string) {
   })
 }
 
-// Render into the existing WebGL buffer before the game clears it for the next frame.
-// The inspection panel never opens a second WebGL context on mobile.
+// In the camp the piece itself stands in the world and the panel leaves a window to it, so it costs one object and
+// no copy of the picture. Without the showpiece it is drawn into the existing WebGL buffer before the game clears
+// it for the next frame: the inspection panel never opens a second WebGL context on mobile.
+const calm = matchMediaSafe('(prefers-reduced-motion: reduce)')
+function matchMediaSafe(query: string) {
+  return typeof matchMedia === 'undefined' ? { matches: true } : matchMedia(query)
+}
 export class Inspection {
   private readonly viewport = new THREE.Vector4()
   private scene = new THREE.Scene()
@@ -148,14 +153,22 @@ export class Inspection {
   private ctx?: CanvasRenderingContext2D | null
   private rig?: LivRig
   private stride = 0
-  private angle = 0
-  private pitch = 0.1
-  private zoom = 1
+  angle = 0
+  pitch = 0.1
+  zoom = 1
+  /** The piece in the world. The game puts it where the camera looks, facing the lens. */
+  readonly stage = new THREE.Group()
+  /** Shown in the world, through a window of the page. */
+  live = false
+  /** A part that flew in has just hit its place. */
+  landed?: () => void
+  private kicked = 9
   private lastId = ''
   private lastTime = 0
   private start = 0
-  private extent = 1
-  private width = 1
+  /** Half its height and half its length, in metres. */
+  extent = 1
+  width = 1
   private sockets: THREE.Object3D[] = []
   private mounted = new Map<string, string>()
   private lamp = new THREE.DirectionalLight(0xffe6bf, 4)
@@ -165,10 +178,23 @@ export class Inspection {
     this.scene.background = new THREE.Color(0x07121a)
     this.scene.add(this.pivot, new THREE.HemisphereLight(0xfaffff, 0x656e83, 1.6), this.lamp, rim)
     this.camera.position.z = 5
+    this.stage.name = 'On display'
+    this.stage.visible = false
+  }
+  /** It leaves the world again. */
+  clear() {
+    this.live = this.stage.visible = false
+    this.canvas = undefined
+    this.sockets.length = 0
+  }
+  /** The whole weapon takes the blow of the part that was driven home. */
+  kick() {
+    this.kicked = 0
   }
   set(canvas: HTMLCanvasElement, model: THREE.Object3D, item: Item, rune?: string) {
     this.canvas = canvas
-    this.ctx = canvas.getContext('2d', { alpha: false })
+    // As a window it stays empty, and so transparent.
+    this.ctx = this.live ? null : canvas.getContext('2d', { alpha: false })
     this.start = performance.now()
     this.pivot.clear()
     if (item.id !== this.lastId) {
@@ -213,6 +239,8 @@ export class Inspection {
     this.extent = Math.max(0.15, size.y / 2, size.z * 0.23)
     this.width = size.x / 2
     this.pivot.add(turn)
+    ;(this.live ? this.stage : this.scene).add(this.pivot)
+    this.stage.visible = this.live
     this.controls(canvas)
   }
   setBody(canvas: HTMLCanvasElement, worn: Outfit, ranks: CircuitRanks) {
@@ -228,6 +256,11 @@ export class Inspection {
     this.ctx = canvas.getContext('2d', { alpha: false })
     this.start = performance.now()
     this.rig.dress(worn, ranks)
+    this.controls(canvas)
+  }
+  /** Only the hand on the window: what is behind it is somebody else's. */
+  watch(canvas: HTMLCanvasElement) {
+    this.canvas = canvas
     this.controls(canvas)
   }
   private controls(canvas: HTMLCanvasElement) {
@@ -256,9 +289,47 @@ export class Inspection {
         this.zoom = THREE.MathUtils.clamp(this.zoom * Number(b.dataset.magnify), 0.6, 2.4)
       }
   }
+  /** In the world: turn it, and bring the parts in. */
+  animate(now: number, dt: number) {
+    if (!this.live) return
+    this.kicked += dt
+    this.pose(now)
+    const k = this.kicked
+    this.pivot.position.y = k < 0.5 ? -0.05 * Math.sin(k * 34) * Math.exp(-k * 9) : 0
+    this.pivot.rotation.z += k < 0.5 ? 0.09 * Math.sin(k * 30) * Math.exp(-k * 8) : 0
+    if (this.sockets.length && now - this.start > 520) {
+      this.sockets.length = 0
+      this.kick()
+      this.landed?.()
+    }
+  }
+  /** Turned by the hand, with a slow sway of its own. Parts that are new come in from outside. */
+  private pose(now: number) {
+    const reduced = calm.matches
+    const t = reduced ? 1 : THREE.MathUtils.clamp((performance.now() - this.start) / (this.live ? 520 : 560), 0, 1)
+    // In the world it gathers speed and hits. In the panel it only settles.
+    const glide = this.live ? 1 - t * t * t : (1 - t) ** 3
+    const far = this.live ? 1.5 : 1
+    this.pivot.rotation.set(
+      this.pitch,
+      this.angle + (this.live ? 0 : 0.3 * glide) + (reduced ? 0 : 0.16 * Math.sin(now * 0.001)),
+      this.rig ? 0 : 0.08,
+      'YXZ',
+    )
+    for (const s of this.sockets) {
+      const key = s.name.slice(8)
+      s.position.set(
+        0,
+        far * glide * (key === 'magazine' ? -0.47 : key === 'sight' ? 0.51 : 0.23),
+        far * glide * (key === 'muzzle' ? 0.55 : 0.085),
+      )
+      if (this.live) s.rotation.z = glide * 2.2
+    }
+    return glide
+  }
   render(renderer: THREE.WebGLRenderer, now: number) {
     const c = this.canvas
-    if (!c || !this.ctx || !c.isConnected || !c.clientWidth || now - this.lastTime < 33) return
+    if (this.live || !c || !this.ctx || !c.isConnected || !c.clientWidth || now - this.lastTime < 33) return
     const rect = c.getBoundingClientRect()
     if (rect.top > innerHeight || rect.bottom < 0) return
     lightGuns(renderer)
@@ -276,28 +347,13 @@ export class Inspection {
     const top = (Math.max(this.extent, this.width / aspect) * 1.32) / this.zoom
     Object.assign(this.camera, { left: -top * aspect, right: top * aspect, top, bottom: -top })
     this.camera.updateProjectionMatrix()
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-    const t = reduced ? 1 : THREE.MathUtils.clamp((performance.now() - this.start) / 560, 0, 1)
-    const glide = (1 - t) ** 3
+    const reduced = calm.matches
     if (this.rig) {
       this.stride = THREE.MathUtils.damp(this.stride, c.dataset.walk === 'yes' ? 1 : 0, 10, dt)
       const time = reduced && this.stride < 0.01 ? 0 : now / 1000
       this.rig.pose({ time, move: this.stride, gait: time * 8.6, forward: 1 })
     }
-    this.pivot.rotation.set(
-      this.pitch,
-      this.angle + 0.3 * glide + (reduced ? 0 : 0.16 * Math.sin(now * 0.001)),
-      this.rig ? 0 : 0.08,
-      'YXZ',
-    )
-    for (const s of this.sockets) {
-      const key = s.name.slice(8)
-      s.position.set(
-        0,
-        glide * (key === 'magazine' ? -0.47 : key === 'sight' ? 0.51 : 0.23),
-        glide * (key === 'muzzle' ? 0.55 : 0.085),
-      )
-    }
+    const glide = this.pose(now)
     this.lamp.position.set(-1 + glide * 6, 2, 2)
     renderer.getViewport(this.viewport)
     renderer.setViewport(0, 0, w / scale, h / scale)

@@ -1,0 +1,329 @@
+import { FEATS } from './feats.ts'
+import {
+  giftText,
+  levelCap,
+  MOST_TRAITS,
+  patrolYield,
+  petDamage,
+  petNeed,
+  PETS,
+  PET_SPECIES,
+  petWait,
+  TRAITS,
+} from './pets.ts'
+import type { PetSpecies } from './pets.ts'
+import type { Price } from './purse.ts'
+import { MOST_PETS, petBuild, petTrio, RARITIES, type Pet, type Progression } from './progression.ts'
+
+/**
+ * The hatchery's page. One companion stands on the stage with all it can do; below it are its kin, the
+ * eggs and the nests. Everything is laid out from the saved profile, so it never shows other numbers
+ * than the ones the companion fights with.
+ */
+type Choice = { id: string; label: string; icon?: string; detail?: string }
+export type Desk = {
+  game: Progression
+  focus: string
+  look(id: string): void
+  action(key: string, label: string, fn: () => unknown, disabled?: boolean, success?: string): HTMLButtonElement
+  priced(button: HTMLButtonElement, price: Price): HTMLButtonElement
+  pick(label: string, choices: Choice[]): HTMLButtonElement
+  icon(key: string, style?: string): HTMLElement
+}
+const make = <K extends keyof HTMLElementTagNameMap>(tag: K, style = '', text = '') => {
+  const node = document.createElement(tag)
+  if (style) node.className = style
+  if (text) node.textContent = text
+  return node
+}
+/** Its portrait, cut from one sheet of all ten. */
+export function petFace(species: PetSpecies, egg = false) {
+  const face = make('span', 'pet-face')
+  face.setAttribute('aria-hidden', 'true')
+  face.style.setProperty('--at', PET_SPECIES.indexOf(species) * 25 + '% ' + (egg ? 100 : 0) + '%')
+  face.style.setProperty('--tint', PETS[species].tint)
+  return face
+}
+export const petName = (pet: Pick<Pet, 'species' | 'stage'>) =>
+  PETS[pet.species].name + (pet.stage === 'egg' ? ' egg' : '')
+const seconds = (n: number) => (Math.round(n * 10) / 10).toString()
+const giftIcon = { luck: 'luck', rate: 'tempo', damage: 'edge', evasion: 'dodge', health: 'heart' }
+const forage = { wood: 'wood', stone: 'stone', ore: 'ore', scrap: 'scrap', essence: 'essence', goldOre: 'gold ore' }
+const rank = (pet: Pet) => (pet.assignment === 'expedition' ? 1000 : 0) + RARITIES.indexOf(pet.rarity) * 100 + pet.level
+
+function fact(desk: Desk, icon: string, name: string, text: string, value: string) {
+  const line = make('li')
+  const words = make('div')
+  words.append(make('strong', '', name), make('span', '', text))
+  line.append(desk.icon(icon, 'pet-fact-icon'), words, make('b', '', value))
+  return line
+}
+
+/** Everything about one companion, and what can be done with it. */
+function stage(desk: Desk, pet: Pet) {
+  const { game } = desk
+  const kind = PETS[pet.species],
+    build = petBuild(pet),
+    egg = pet.stage === 'egg'
+  const card = make('article', 'pet-stage')
+  card.dataset.rarity = pet.rarity.toLowerCase()
+  card.style.setProperty('--tint', kind.tint)
+  const head = make('header')
+  const words = make('div', 'pet-words')
+  const state =
+    pet.assignment === 'expedition'
+      ? 'At your heel'
+      : pet.assignment === 'patrol'
+        ? 'On patrol'
+        : egg
+          ? 'In the nest'
+          : pet.stage === 'juvenile'
+            ? 'Young'
+            : 'In the pen'
+  words.append(make('small', '', pet.rarity + ' · ' + state), make('h4', '', petName(pet)), make('em', '', kind.kin))
+  if (!egg) {
+    const cap = levelCap(build.grade),
+      full = pet.level >= cap
+    const level = make('div', 'pet-level')
+    const bar = make('i')
+    bar.style.setProperty('--share', String(full ? 1 : pet.xp / petNeed(pet.level)))
+    level.append(
+      make('span', '', 'Level ' + pet.level + ' of ' + cap),
+      bar,
+      make(
+        'small',
+        '',
+        full
+          ? pet.rarity === 'Mythical'
+            ? 'Fully grown'
+            : 'Raise its rarity to grow on'
+          : pet.xp + ' / ' + petNeed(pet.level) + ' XP',
+      ),
+    )
+    words.append(level)
+  }
+  head.append(petFace(pet.species, egg), words)
+  card.append(head)
+  const facts = make('ul', 'pet-facts')
+  facts.append(
+    fact(
+      desk,
+      pet.species,
+      kind.strike.name,
+      kind.strike.text,
+      Math.round(petDamage(build)) + ' dmg · ' + seconds(petWait(build)) + ' s',
+    ),
+    fact(desk, giftIcon[kind.gift.kind], kind.gift.name, 'Always on while it follows you.', giftText(build)),
+    fact(desk, 'feat-' + kind.call, FEATS[kind.call].name, kind.callText, 'every ' + FEATS[kind.call].recharge + ' s'),
+  )
+  card.append(facts)
+  const traits = make('ul', 'pet-traits')
+  for (const id of pet.traits) {
+    const chip = make('li')
+    chip.append(make('strong', '', TRAITS[id].name), make('span', '', TRAITS[id].text))
+    traits.append(chip)
+  }
+  const free = MOST_TRAITS - pet.traits.length
+  if (free)
+    traits.append(
+      make(
+        'li',
+        'pet-trait-free',
+        (free > 1 ? free + ' free traits' : 'Room for one more trait') + ' · merge or breed',
+      ),
+    )
+  card.append(traits)
+
+  const actions = make('div', 'hideout-actions')
+  const { essence } = game.state.resources
+  if (egg)
+    actions.append(
+      desk.priced(
+        desk.action('care-' + pet.id, 'Hatch', () => game.petCare(pet.id), essence < 1, kind.name + ' hatched.'),
+        { essence: 1 },
+      ),
+    )
+  else {
+    const along = pet.assignment === 'expedition'
+    const lead = along
+      ? desk.action(
+          'pet-' + pet.id + '-home',
+          'Leave in camp',
+          () => game.assignPet(pet.id, 'home'),
+          false,
+          kind.name + ' stays in the pen.',
+        )
+      : desk.action(
+          'pet-' + pet.id + '-expedition',
+          'Take along',
+          () => game.leadPet(pet.id),
+          false,
+          kind.name + ' comes with you.',
+        )
+    actions.append(lead)
+    if (pet.stage === 'adult' && !along) {
+      const away = pet.assignment === 'patrol',
+        haul = patrolYield(build)
+      actions.append(
+        away
+          ? desk.action(
+              'pet-' + pet.id + '-home',
+              'Call it home',
+              () => game.assignPet(pet.id, 'home'),
+              false,
+              kind.name + ' is back in the pen.',
+            )
+          : desk.action(
+              'pet-' + pet.id + '-patrol',
+              'Patrol · ' + haul.amount + ' ' + forage[haul.kind] + ' a run',
+              () => game.assignPet(pet.id, 'patrol'),
+              false,
+              kind.name + ' went on patrol.',
+            ),
+      )
+    }
+    if (pet.level < levelCap(build.grade))
+      actions.append(
+        desk.priced(
+          desk.action(
+            'care-' + pet.id,
+            pet.stage === 'juvenile' ? 'Raise' : 'Feed',
+            () => game.petCare(pet.id),
+            essence < 1,
+            kind.name + ' grew.',
+          ),
+          { essence: 1 },
+        ),
+      )
+    const next = RARITIES[build.grade + 1]
+    if (next) {
+      const trio = petTrio(game.state.pets, pet.id)
+      const alike = game.state.pets.filter(
+        (p) => p.species === pet.species && p.rarity === pet.rarity && p.stage !== 'egg',
+      ).length
+      const merge = desk.action(
+        'merge-' + pet.id,
+        'Merge ' + Math.min(3, alike) + ' of 3 · ' + next,
+        () => game.mergePets(pet.id),
+        !trio,
+        kind.name + ' is now ' + next + '.',
+      )
+      merge.dataset.rarity = next.toLowerCase()
+      merge.classList.add('pet-merge')
+      actions.append(merge)
+    }
+  }
+  card.append(actions)
+
+  if (pet.stage === 'adult' && pet.assignment === 'home') {
+    const mates = game.state.pets.filter(
+      (p) => p.id !== pet.id && p.stage === 'adult' && p.assignment === 'home' && !p.spent,
+    )
+    const nest = make('div', 'pet-breed')
+    if (pet.spent)
+      nest.append(make('p', '', kind.name + ' has a new egg to mind. It can breed again after your next run.'))
+    else if (!mates.length)
+      nest.append(make('p', '', 'Two grown companions in the pen can breed. The egg takes after both.'))
+    else {
+      const partner = desk.pick(
+        'Choose a partner',
+        mates.map((p) => ({
+          id: p.id,
+          label: PETS[p.species].name + ' · Lv ' + p.level,
+          icon: p.species,
+          detail: p.rarity + ' · ' + p.traits.map((t) => TRAITS[t].name).join(', '),
+        })),
+      )
+      nest.append(
+        partner,
+        desk.priced(
+          desk.action(
+            'breed-' + pet.id,
+            'Breed',
+            () => game.breedPets(pet.id, partner.value),
+            essence < 3 || game.state.pets.length >= MOST_PETS,
+            'A new egg lies in the nest.',
+          ),
+          { essence: 3 },
+        ),
+      )
+    }
+    card.append(nest)
+  }
+  return card
+}
+
+export function renderHatchery(desk: Desk) {
+  const { game } = desk
+  const pets = [...game.state.pets].sort((a, b) => rank(b) - rank(a))
+  const view = make('section', 'hideout-section pet-house')
+  view.append(make('h3', '', 'Companions'))
+  if (!game.buildInfo('hatchery').completed) {
+    view.append(
+      make(
+        'p',
+        'hideout-muted',
+        pets.length
+          ? 'Build the hatchery to hatch what you have found.'
+          : 'Build a hatchery to care for eggs. War chests hold them.',
+      ),
+    )
+    if (pets.length) view.append(herd(desk, pets, ''))
+    return view
+  }
+  const shown = pets.find((p) => p.id === desk.focus) ?? pets.find((p) => p.stage !== 'egg') ?? pets[0]
+  view.append(
+    make(
+      'p',
+      'hideout-muted',
+      'Your companion bites, lends you its gift and answers your call. Everyone grows with your runs.',
+    ),
+  )
+  if (shown) view.append(stage(desk, shown), herd(desk, pets, shown.id))
+  const nests = make('div', 'pet-nests')
+  nests.append(
+    make('h4', '', 'Search the nests'),
+    make('p', '', 'Choose the egg you want. War chests hold the rare ones.'),
+  )
+  const eggs = make('div', 'hideout-eggs')
+  for (const species of PET_SPECIES) {
+    const button = desk.action(
+      'egg-' + species,
+      PETS[species].name,
+      () => game.findEgg(species),
+      game.state.resources.essence < 1 || pets.length >= MOST_PETS,
+      'The ' + PETS[species].name + ' egg is in the hatchery.',
+    )
+    button.prepend(petFace(species, true))
+    button.style.setProperty('--tint', PETS[species].tint)
+    eggs.append(desk.priced(button, { essence: 1 }))
+  }
+  nests.append(eggs)
+  view.append(nests)
+  return view
+}
+/** All of them side by side, the strongest first. */
+function herd(desk: Desk, pets: Pet[], shown: string) {
+  const list = make('div', 'pet-herd')
+  for (const pet of pets) {
+    const egg = pet.stage === 'egg'
+    const tile = make('button')
+    tile.type = 'button'
+    tile.dataset.campAction = 'look-' + pet.id
+    tile.dataset.rarity = pet.rarity.toLowerCase()
+    if (pet.stage === 'juvenile') tile.dataset.young = ''
+    tile.setAttribute('aria-pressed', String(pet.id === shown))
+    const mark =
+      pet.assignment === 'expedition' ? 'With you' : pet.assignment === 'patrol' ? 'Patrol' : egg ? 'Egg' : ''
+    tile.setAttribute(
+      'aria-label',
+      [petName(pet), pet.rarity, egg ? '' : 'level ' + pet.level, mark].filter(Boolean).join(', '),
+    )
+    tile.append(petFace(pet.species, egg), make('span', '', egg ? 'Egg' : 'Lv ' + pet.level))
+    if (mark && !egg) tile.append(make('b', '', mark))
+    if (petTrio(pets, pet.id)) tile.dataset.trio = ''
+    tile.onclick = () => desk.look(pet.id)
+    list.append(tile)
+  }
+  return list
+}

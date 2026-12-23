@@ -1,3 +1,5 @@
+import { normalizeSpin, type Spin } from './reliquary.ts'
+
 /** Five families of three, recovered from different versions of the same expedition.
  * Negative values are flat trade-offs. Only the positive stat levels up.
  * The first ten stand in pairs; the third of each family comes after them, in the same order. */
@@ -51,9 +53,17 @@ export type Coffer = {
   keys: number
   chests: number[]
   ranks: number[]
+  /** The bound artifacts. The first one leads: it lends Liv its power. */
   equipped: number[]
+  /** For the Reliquary. */
+  tokens: number
+  /** Turns since three alike. */
+  dark: number
+  /** A turn that has been paid for and not yet settled. It outlives a closed window. */
+  spin?: Spin
 }
-export function normalizeCoffer(raw: Record<string, unknown>): Coffer {
+/** `welcome` is what a save from before the Reliquary finds in the tray. */
+export function normalizeCoffer(raw: Record<string, unknown>, welcome = 0): Coffer {
   const n = (v: unknown, cap = 1e9) =>
     typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? Math.min(cap, v) : 0
   const read = (key: string, i: number, limit: number) => (Array.isArray(raw[key]) ? n(raw[key][i], limit) : 0)
@@ -61,6 +71,7 @@ export function normalizeCoffer(raw: Record<string, unknown>): Coffer {
   const equipped = Array.isArray(raw.equipped)
     ? [...new Set(raw.equipped.filter((v) => Number.isInteger(v) && ranks[v] > 0))].slice(0, artifactPlaces.length)
     : []
+  const spin = normalizeSpin(raw.spin)
   return {
     day: n(raw.day),
     visits: n(raw.visits),
@@ -68,7 +79,16 @@ export function normalizeCoffer(raw: Record<string, unknown>): Coffer {
     chests: grades.map((_, i) => read('chests', i, 1e9)),
     ranks,
     equipped,
+    tokens: raw.tokens === undefined ? welcome : n(raw.tokens),
+    dark: n(raw.dark, 9),
+    ...(spin && { spin }),
   }
+}
+/** An artifact joins the collection, or the one she has grows. */
+export function addArtifact(box: Coffer, id: number, grade: number) {
+  if (box.ranks[id] === 24) return false
+  box.ranks[id] = Math.min(24, Math.max(grade * 4 + 1, box.ranks[id]! + 1))
+  return true
 }
 export const gradeOf = (rank: number) => Math.floor((rank - 1) / 4)
 export function artifactStats(id: number, rank: number) {

@@ -3,7 +3,12 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { CACHE_TICKS, TRAP } from './spoils.ts'
 import type { CombatSim, Enemy, Pickup } from './combat.ts'
 import type { Omens } from './omens.ts'
+import { ALTAR, CHEST_TICKS, TEMPERS, type WarChest } from './champions.ts'
+import { loadProps, PropBatch, propMaterial } from './props.ts'
 import { RUNE_COLORS } from './runes.ts'
+import { hewnStone, weathered } from './nature.ts'
+import { GOODS, isGood, type Good } from './goods.ts'
+import { SPECIES } from './bestiary.ts'
 
 /**
  * Caches, traps, the golden scarab and the parts that lie on the ground. All of it shares one
@@ -12,12 +17,14 @@ import { RUNE_COLORS } from './runes.ts'
  */
 const TAU = Math.PI * 2
 const SEEN = 21
+/** Pillars of light and flames that can stand at once. */
+const LIGHTS = 36
 
 type Paint = (x: number, y: number, z: number) => THREE.ColorRepresentation
 const ink = new THREE.Color()
 
 /** Give a piece its colours. `lit` marks the vertices that glow in the colour of the instance. */
-function paint(geometry: THREE.BufferGeometry, tone: Paint | THREE.ColorRepresentation, lit = 0) {
+export function paint(geometry: THREE.BufferGeometry, tone: Paint | THREE.ColorRepresentation, lit = 0) {
   const flat = geometry.index ? geometry.toNonIndexed() : geometry
   flat.deleteAttribute('uv')
   flat.computeVertexNormals()
@@ -35,45 +42,105 @@ function paint(geometry: THREE.BufferGeometry, tone: Paint | THREE.ColorRepresen
   flat.setAttribute('aLit', new THREE.BufferAttribute(new Float32Array(at.count).fill(lit), 1))
   return flat
 }
-const cube = (w: number, h: number, d: number, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z)
+export const cube = (w: number, h: number, d: number, x = 0, y = 0, z = 0) =>
+  new THREE.BoxGeometry(w, h, d).translate(x, y, z)
 /** A steady stream for shapes, so every visit sees the same stones. */
 function shaper(seed: number) {
   let s = seed
   return () => (s = (s * 16807) % 2147483647) / 2147483647
 }
 
-/** A crystal: six sides, a waist and a point. */
-function shard(height: number, girth: number) {
-  return new THREE.LatheGeometry(
-    [new THREE.Vector2(girth * 0.62, 0), new THREE.Vector2(girth, height * 0.58), new THREE.Vector2(0, height)],
-    6,
-  )
+/** Field stone for the foot of things, low in corners since it is painted face by face. */
+const hewn = (seed: number, w: number, h: number, d: number, steps = 3) => {
+  const g = hewnStone(seed, w, h, d, { round: 0.7, cuts: 7, steps })
+  g.deleteAttribute('color')
+  return g
 }
 
+/** An iron cauldron of burning pitch on three stones. Whoever set it here meant to come back for it. */
 export function bloomGeometry() {
-  const random = shaper(41)
   const parts: THREE.BufferGeometry[] = []
-  // A split husk of dark stone, and the light it failed to hold.
-  for (let i = 0; i < 7; i++) {
-    const a = (i * TAU) / 7
-    const plate = new THREE.DodecahedronGeometry(0.24)
-      .scale(0.8, 0.95 + random() * 0.4, 0.5)
-      .rotateX(-0.42)
-      .translate(0, 0.17, 0.37)
-      .rotateY(a)
-    parts.push(paint(plate, (_x, y) => (y > 0.3 ? '#4a4048' : '#241f29')))
-  }
-  parts.push(paint(new THREE.IcosahedronGeometry(0.3, 1).scale(1, 0.85, 1).translate(0, 0.27, 0), '#3a1206', 1))
-  for (let i = 0; i < 9; i++) {
+  const line = (points: [number, number][]) => points.map(([x, y]) => new THREE.Vector2(x, y))
+  const pot = new THREE.LatheGeometry(
+    line([
+      [0.02, 0.16],
+      [0.26, 0.18],
+      [0.41, 0.31],
+      [0.45, 0.47],
+      [0.4, 0.62],
+      [0.35, 0.68],
+      [0.41, 0.72],
+      [0.43, 0.77],
+      [0.38, 0.78],
+      [0.32, 0.7],
+    ]),
+    12,
+  )
+  parts.push(
+    paint(pot, (x, y, z) => (y > 0.7 ? '#6a625c' : Math.sin(x * 21 + z * 17 + y * 9) > 0.55 ? '#4d382c' : '#2c2b31')),
+  )
+  // The pitch, crusted over and cracked, glows from below.
+  parts.push(
+    paint(
+      new THREE.LatheGeometry(
+        line([
+          [0.36, 0.69],
+          [0.24, 0.735],
+          [0.1, 0.76],
+          [0, 0.765],
+        ]).reverse(),
+        10,
+      ),
+      '#401204',
+      1,
+    ),
+  )
+  for (let i = 0; i < 5; i++) {
     const a = i * 2.4,
-      lean = i ? 0.24 + 0.34 * random() : 0,
-      tall = i ? 0.42 + 0.38 * random() : 0.98
-    const crystal = shard(tall, 0.085 + 0.045 * random())
-      .rotateX(lean)
-      .rotateY(a)
-      .translate(Math.sin(a) * lean * 0.36, 0.2, Math.cos(a) * lean * 0.36)
+      r = 0.08 + 0.035 * i
     parts.push(
-      paint(crystal, (_x, y) => (y > 0.75 ? '#ffd9a8' : y > 0.45 ? '#a4481c' : '#3d1610'), i % 2 ? 0.55 : 0.85),
+      paint(
+        new THREE.IcosahedronGeometry(0.08, 0).scale(1.3, 0.5, 1).translate(Math.cos(a) * r, 0.752, Math.sin(a) * r),
+        '#1b1513',
+        0.12,
+      ),
+    )
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = (i * TAU) / 3 + 0.4
+    parts.push(
+      paint(
+        new THREE.CylinderGeometry(0.035, 0.05, 0.26, 4).rotateX(0.24).translate(0, 0.14, 0.34).rotateY(a),
+        '#25242a',
+      ),
+      paint(
+        hewn(211 + i, 0.34, 0.2, 0.28, 2)
+          .translate(0, 0.05, 0.43)
+          .rotateY(a),
+        '#6c675f',
+      ),
+    )
+  }
+  for (const side of [-1, 1])
+    parts.push(
+      paint(new THREE.TorusGeometry(0.09, 0.022, 3, 6).rotateY(Math.PI / 2).translate(side * 0.46, 0.57, 0), '#55504d'),
+    )
+  // Charred logs under it, still red along their edges.
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.62 + 0.2
+    parts.push(
+      paint(
+        new THREE.CylinderGeometry(0.045, 0.055, 0.62, 4, 1, true)
+          .rotateZ(Math.PI / 2 - 0.22)
+          .translate(0.2, 0.09, 0)
+          .rotateY(a),
+        '#231b18',
+      ),
+      paint(
+        new THREE.OctahedronGeometry(0.055).translate(Math.cos(a) * 0.16, 0.06, Math.sin(a) * 0.16),
+        '#3a0f04',
+        0.9,
+      ),
     )
   }
   return mergeGeometries(parts)!
@@ -81,7 +148,7 @@ export function bloomGeometry() {
 
 export function stoneGeometry() {
   const parts: THREE.BufferGeometry[] = []
-  const menhir = new THREE.CylinderGeometry(0.21, 0.42, 2.1, 5, 6).translate(0, 1.05, 0)
+  const menhir = new THREE.CylinderGeometry(0.21, 0.42, 2.1, 9, 9).translate(0, 1.05, 0)
   const at = menhir.getAttribute('position')
   for (let i = 0; i < at.count; i++) {
     const y = at.getY(i)
@@ -133,10 +200,7 @@ export function stoneGeometry() {
   for (let i = 0; i < 6; i++) {
     const a = i * 1.13
     parts.push(
-      paint(
-        new THREE.DodecahedronGeometry(0.15).scale(1, 0.6, 1).translate(Math.cos(a) * 0.48, 0.05, Math.sin(a) * 0.48),
-        '#3b4152',
-      ),
+      paint(hewn(230 + i, 0.32, 0.2, 0.26, 2).translate(Math.cos(a) * 0.48, 0.05, Math.sin(a) * 0.48), '#565c6c'),
     )
   }
   return mergeGeometries(parts)!
@@ -151,8 +215,7 @@ export function teethGeometry() {
       r = 0.36 * Math.sqrt(i)
     parts.push(
       paint(
-        new THREE.DodecahedronGeometry(0.34)
-          .scale(1.25, 0.2, 1)
+        hewn(240 + i, 0.86, 0.17, 0.66)
           .rotateY(a)
           .rotateZ((random() - 0.5) * 0.3)
           .translate(Math.cos(a) * r, 0.02, Math.sin(a) * r),
@@ -165,7 +228,7 @@ export function teethGeometry() {
       a = i * 2.39996,
       tall = (1.24 - r * 0.42) * (0.82 + 0.36 * random()),
       girth = 0.145 + 0.045 * random()
-    const fang = new THREE.ConeGeometry(girth, tall, 7, 5).translate(0, tall / 2, 0)
+    const fang = new THREE.ConeGeometry(girth, tall, 7, 4).translate(0, tall / 2, 0)
     const at = fang.getAttribute('position')
     // Every fang curls inward: what lands here does not slide off.
     for (let v = 0; v < at.count; v++) at.setX(v, at.getX(v) - 0.3 * (at.getY(v) / tall) ** 2 * tall)
@@ -190,8 +253,7 @@ export function teethGeometry() {
     const a = (i * TAU) / 11 + random() * 0.3
     parts.push(
       paint(
-        new THREE.DodecahedronGeometry(0.13 + 0.08 * random())
-          .scale(1.2, 0.6, 0.85)
+        hewn(260 + i, 0.28 + 0.16 * random(), 0.2, 0.26, 2)
           .rotateY(-a)
           .translate(Math.cos(a) * (1.22 + random() * 0.16), 0.04, Math.sin(a) * (1.22 + random() * 0.16)),
         i % 3 ? '#6b5a4c' : '#86705a',
@@ -245,6 +307,56 @@ export function lidGeometry() {
   return mergeGeometries(parts)!
 }
 
+/** A trial stone: a round floor of old slabs, a ring of cut runes and three teeth of rock that lean inward. */
+export function altarGeometry() {
+  const parts: THREE.BufferGeometry[] = [
+    paint(new THREE.CylinderGeometry(1.3, 1.44, 0.16, 9).translate(0, 0.08, 0), (_x, y) =>
+      y > 0.13 ? '#626a72' : '#3c434c',
+    ),
+    paint(new THREE.CylinderGeometry(0.98, 1.06, 0.1, 9).rotateY(0.35).translate(0, 0.2, 0), (_x, y) =>
+      y > 0.23 ? '#7c848a' : '#4a525b',
+    ),
+    paint(new THREE.CylinderGeometry(0.34, 0.42, 0.12, 6).translate(0, 0.29, 0), '#8f8a78'),
+    paint(new THREE.TorusGeometry(0.74, 0.022, 4, 27).rotateX(Math.PI / 2).translate(0, 0.262, 0), '#1c3440', 1.1),
+  ]
+  for (let i = 0; i < 9; i++) {
+    const a = (i * TAU) / 9
+    parts.push(
+      paint(cube(0.03, 0.02, 0.2, 0, 0.258, 0.86).rotateY(a), '#1c3440', 1.2),
+      paint(
+        new THREE.BoxGeometry(0.026, 0.02, 0.11)
+          .rotateY(i % 2 ? 0.8 : -0.8)
+          .translate(0.035, 0.258, 0.86)
+          .rotateY(a),
+        '#1c3440',
+        1.2,
+      ),
+    )
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = (i * TAU) / 3 + 0.5
+    parts.push(
+      paint(new THREE.CylinderGeometry(0.09, 0.21, 0.94, 5).rotateX(-0.2).translate(0, 0.5, 1.2).rotateY(a), (_x, y) =>
+        y > 0.75 ? '#959ba0' : y > 0.35 ? '#6a7279' : '#474e57',
+      ),
+      paint(cube(0.05, 0.36, 0.03, 0, 0.5, 1.02).rotateX(-0.03).rotateY(a), '#1c3440', 1),
+    )
+  }
+  return mergeGeometries(parts)!
+}
+/** A light to be touched, the heart of a trial stone and the mark over a champion's head. */
+export function markGeometry() {
+  const parts = [
+    paint(new THREE.OctahedronGeometry(0.2).scale(0.8, 1.35, 0.8), '#2a3f44', 1.7),
+    paint(new THREE.TorusGeometry(0.33, 0.026, 4, 6), GILT, 0.3),
+  ]
+  for (let i = 0; i < 3; i++)
+    parts.push(
+      paint(new THREE.ConeGeometry(0.05, 0.17, 4).translate(0, 0.43, 0).rotateZ((i * TAU) / 3), '#ffd98c', 0.4),
+    )
+  return mergeGeometries(parts)!
+}
+
 /** The joint that seats a part: a toothed ring with a bright bore. */
 export function couplingGeometry() {
   const parts = [
@@ -272,6 +384,103 @@ export function coinGeometry() {
     paint(new THREE.CylinderGeometry(0.13, 0.13, 0.032, 12), (_x, y) => (Math.abs(y) > 0.012 ? '#ffcf5e' : '#b8782a')),
     paint(new THREE.CylinderGeometry(0.066, 0.066, 0.044, 4), '#ffe9a6', 0.2),
   ])!
+}
+
+/** What Liv builds with, each a thing one can tell from above at a glance. */
+export function goodGeometry(good: Good) {
+  const parts: THREE.BufferGeometry[] = []
+  const random = shaper(211 + GOODS.indexOf(good) * 37)
+  if (good === 'wood') {
+    // Three split logs, tied with cord.
+    for (const [y, z, r] of [
+      [0, -0.095, 0.1],
+      [0, 0.1, 0.092],
+      [0.155, 0, 0.088],
+    ] as const) {
+      const log = new THREE.CylinderGeometry(r, r * 1.08, 0.56, 8).rotateZ(Math.PI / 2).translate(0, y, z)
+      parts.push(paint(log, (x) => (Math.abs(x) > 0.275 ? '#f0c98a' : random() < 0.4 ? '#8a5a33' : '#6d4326')))
+      for (const x of [-0.283, 0.283])
+        parts.push(
+          paint(
+            new THREE.CylinderGeometry(r * 0.52, r * 0.52, 0.012, 7).rotateZ(Math.PI / 2).translate(x, y, z),
+            '#c98f51',
+          ),
+        )
+    }
+    parts.push(
+      paint(new THREE.TorusGeometry(0.2, 0.022, 4, 12).rotateY(Math.PI / 2).translate(0.06, 0.055, 0), '#e2d2a4'),
+    )
+  } else if (good === 'stone') {
+    // Dressed blocks, one leaning on the other.
+    for (const [x, y, z, w, a] of [
+      [-0.09, 0, 0, 0.3, 0.25],
+      [0.17, -0.02, 0.07, 0.23, -0.5],
+      [-0.02, 0.17, 0.02, 0.21, 0.9],
+    ] as const)
+      parts.push(
+        paint(new THREE.BoxGeometry(w, w * 0.62, w * 0.78, 2, 1, 1).rotateY(a).translate(x, y, z), (_x, top) =>
+          top > y + w * 0.28 ? '#f1ecd9' : random() < 0.5 ? '#c3beab' : '#a9a695',
+        ),
+      )
+  } else if (good === 'ore' || good === 'goldOre') {
+    const gold = good === 'goldOre'
+    // Two broken lumps, and the metal that stands out of the break in one thick seam.
+    for (const [x, y, z, w, a] of [
+      [-0.05, 0, 0, 0.21, 0.4],
+      [0.15, -0.05, 0.06, 0.13, 1.7],
+    ] as const) {
+      const lump = new THREE.DodecahedronGeometry(w).scale(1.15, 0.8, 0.95).rotateY(a).translate(x, y, z)
+      parts.push(paint(lump, (_x, top) => (top > y + w * 0.4 ? '#6a5d58' : random() < 0.5 ? '#4b4240' : '#38302f')))
+    }
+    const metal = gold ? ['#ffd95e', '#f0a92c', '#fff0ab'] : ['#c96f36', '#e89a5a', '#8d4a26']
+    for (let i = 0; i < 6; i++) {
+      const t = i / 5
+      const nugget = new THREE.DodecahedronGeometry((gold ? 0.085 : 0.07) * (1 - Math.abs(t - 0.45) * 0.7))
+        .scale(1.25, 0.8, 1)
+        .rotateY(i * 1.3)
+        .translate(-0.22 + t * 0.36, 0.09 + 0.07 * Math.sin(t * Math.PI), -0.07 + t * 0.15)
+      parts.push(paint(nugget, metal[i % 3]!, gold ? 0.3 : 0))
+    }
+  } else if (good === 'scrap') {
+    // A bent plate, a cog and a bolt.
+    parts.push(paint(cube(0.36, 0.035, 0.26, 0, -0.05, 0).rotateZ(0.12), (x) => (x > 0.02 ? '#a65a34' : '#6f7f88')))
+    parts.push(
+      paint(new THREE.TorusGeometry(0.105, 0.042, 5, 10).rotateX(Math.PI / 2).translate(-0.03, 0.04, 0.01), '#9fb4bf'),
+    )
+    for (let i = 0; i < 7; i++)
+      parts.push(
+        paint(
+          cube(0.05, 0.06, 0.05, 0.155, 0, 0)
+            .rotateY((i * TAU) / 7)
+            .translate(-0.03, 0.04, 0.01),
+          '#c8d8df',
+        ),
+      )
+    parts.push(
+      paint(
+        new THREE.CylinderGeometry(0.03, 0.03, 0.26, 6).rotateX(1.3).rotateY(0.7).translate(0.13, 0.05, 0.03),
+        '#e0a86a',
+      ),
+    )
+  } else {
+    // A drop of what was, in a flask with a gold collar.
+    const flask = new THREE.LatheGeometry(
+      [
+        [0, -0.17],
+        [0.09, -0.165],
+        [0.15, -0.09],
+        [0.155, -0.02],
+        [0.1, 0.07],
+        [0.052, 0.11],
+        [0.05, 0.15],
+      ].map(([x, y]) => new THREE.Vector2(x, y)),
+      10,
+    )
+    parts.push(paint(flask, (_x, y) => (y > 0.03 ? '#b9a5dc' : y > -0.03 ? '#8a55e0' : '#5b2bb0'), 0.55))
+    parts.push(paint(new THREE.CylinderGeometry(0.066, 0.066, 0.034, 9).translate(0, 0.125, 0), '#e9bd5c'))
+    parts.push(paint(new THREE.CylinderGeometry(0.042, 0.05, 0.06, 7).translate(0, 0.17, 0), '#7a4b2a'))
+  }
+  return mergeGeometries(parts)!
 }
 
 /** Head towards +z. The wing cases stand open in flight. */
@@ -337,7 +546,7 @@ export function wingGeometry() {
   return mergeGeometries(parts)!
 }
 
-const beamVertex = /* glsl */ `
+export const beamVertex = /* glsl */ `
 varying vec2 vUv;
 varying vec4 vTone;
 attribute vec4 aTone;
@@ -350,22 +559,40 @@ void main() {
   foot.x += position.x * wide;
   gl_Position = projectionMatrix * foot;
 }`
-const beamFragment = /* glsl */ `
+export const beamFragment = /* glsl */ `
 uniform float clock;
 varying vec2 vUv;
 varying vec4 vTone;
+float speck(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float lump(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3. - 2. * f);
+  return mix(mix(speck(i), speck(i + vec2(1., 0.)), f.x), mix(speck(i + vec2(0., 1.)), speck(i + vec2(1., 1.)), f.x), f.y);
+}
 void main() {
   float side = abs(vUv.x - .5) * 2.;
   float core = exp(-side * side * 26.), veil = exp(-side * side * 3.6) * (1. - side);
   float rise = pow(1. - vUv.y, 1.7) * smoothstep(0., .05, vUv.y);
   float mote = smoothstep(.93, 1., sin(vUv.y * 34. - clock * 3.1 + side * 5.) * .5 + .5) * (1. - side);
-  gl_FragColor = vec4(vTone.rgb * vTone.a * rise * (core * .75 + veil * .34 + mote * .4), 1.);
+  vec3 lit = vTone.rgb * vTone.a * rise * (core * .75 + veil * .34 + mote * .4);
+  if (vTone.a < 0.) {
+    // Fire. Two sheets of noise climb at different speeds and gnaw at a teardrop.
+    float t = clock * 1.6 - vTone.a * 7.;
+    vec2 p = vec2((vUv.x - .5) * 2., vUv.y);
+    p.x += (sin(p.y * 6. - t * 5.) * .16 + sin(p.y * 13. - t * 8.3 + 1.7) * .07) * p.y;
+    float gnaw = lump(vec2(p.x * 2.6, p.y * 2.4 - t * 2.1)) * .62 + lump(vec2(p.x * 5.3 + 4., p.y * 5. - t * 3.7)) * .38;
+    float body = 1. - length(vec2(p.x * (1.15 + p.y * 1.5), (p.y - .3) * (p.y > .3 ? 1.32 : 2.9)));
+    float heat = clamp(body * 1.9 - gnaw * (.55 + p.y * 1.1), 0., 1.);
+    vec3 hot = mix(vTone.rgb, vec3(1., .94, .8), smoothstep(.45, 1., heat));
+    lit = hot * smoothstep(.02, .3, heat) * (.55 + 1.5 * heat) * abs(vTone.a) * smoothstep(0., .07, vUv.y);
+  }
+  gl_FragColor = vec4(lit, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`
 
 /** An instanced batch whose light can be set per copy. */
-class Batch {
+export class Batch {
   readonly mesh: THREE.InstancedMesh
   private readonly tint: THREE.InstancedBufferAttribute
   constructor(name: string, geometry: THREE.BufferGeometry, material: THREE.Material, size: number, shadow = true) {
@@ -404,18 +631,33 @@ const STORM = new THREE.Color(0.08, 0.38, 1)
 const GORE = new THREE.Color(1, 0.1, 0.06)
 export const GOLD = new THREE.Color(1, 0.72, 0.24)
 const MINT = new THREE.Color(0.35, 1, 0.82)
+const ECHO = new THREE.Color(0.68, 0.36, 1)
+const TEMPER_LIGHT = new Map(TEMPERS.map((t) => [t.id, new THREE.Color(t.tint)]))
 
 export class SpoilsView {
   readonly root = new THREE.Group()
-  private readonly solid: THREE.MeshStandardMaterial
+  readonly solid: THREE.MeshStandardMaterial
   private readonly bloom: Batch
   private readonly stone: Batch
   private readonly teeth: Batch
   private readonly chest: Batch
   private readonly lid: Batch
+  /** The chest as it was made in Blender. Until its file is here, the two above stand in for it. */
+  private readonly fine: Record<'chest' | 'lid' | 'hoard' | 'crest', PropBatch>
+  /** The chest that is being shown from close by, and what it looks like this moment. */
+  shown?: {
+    chest?: WarChest
+    /** One that belongs to no fight. */
+    guest?: { x: number; y: number; yaw: number; size: number }
+    look: { grade: number; swing: number; glow: number; sway: number; squash: number; lift: number; grow: number }
+  }
+  private readonly seen = new WeakSet<WarChest>()
+  private readonly altar: Batch
+  private readonly mark: Batch
   private readonly coupling: Batch
   private readonly crate: Batch
   private readonly coin: Batch
+  private readonly goods: Record<Good, Batch>
   private readonly body: Batch
   private readonly wing: Batch
   private readonly batches: Batch[]
@@ -448,16 +690,37 @@ export class SpoilsView {
           '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vLight + vColor * 0.2;',
         )
     }
-    solid.customProgramCacheKey = () => 'spoils'
+    weathered(solid, { map: 'rock', span: 1.15, settles: false, own: true, grain: 0.42, relief: 0.5 })
     this.solid = solid
     this.bloom = new Batch('Blooms', bloomGeometry(), solid, 9)
     this.stone = new Batch('Storm stones', stoneGeometry(), solid, 4)
     this.teeth = new Batch('Warden teeth', teethGeometry(), solid, 6)
-    this.chest = new Batch('Caches', chestGeometry(), solid, 4)
-    this.lid = new Batch('Cache lids', lidGeometry(), solid, 4)
+    this.chest = new Batch('Caches', chestGeometry(), solid, 12)
+    this.lid = new Batch('Cache lids', lidGeometry(), solid, 12)
+    const made = propMaterial()
+    this.fine = {
+      chest: new PropBatch('Chests', made, 12),
+      lid: new PropBatch('Chest lids', made, 12),
+      hoard: new PropBatch('Chest coins', made, 6, false),
+      crest: new PropBatch('Chest crests', made, 12),
+    }
+    if (typeof window !== 'undefined')
+      void loadProps()
+        .then(({ geometry }) => {
+          for (const [name, batch] of Object.entries(this.fine)) batch.wear(geometry[name as keyof typeof this.fine])
+        })
+        .catch(() => undefined)
+    this.altar = new Batch('Trial stones', altarGeometry(), solid, 3)
+    this.mark = new Batch('Trial lights', markGeometry(), solid, 20)
     this.coupling = new Batch('Couplings', couplingGeometry(), solid, 16)
     this.crate = new Batch('Part cases', caseGeometry(), solid, 12)
     this.coin = new Batch('Coins', coinGeometry(), solid, 48)
+    this.goods = Object.fromEntries(
+      GOODS.map((good) => [
+        good,
+        new Batch('Goods: ' + good, goodGeometry(good), solid, good === 'scrap' ? 64 : 32, false),
+      ]),
+    ) as Record<Good, Batch>
     this.body = new Batch('Golden scarab', scarabGeometry(), solid, 2)
     this.wing = new Batch('Scarab wings', wingGeometry(), solid, 4, false)
     this.batches = [
@@ -466,14 +729,17 @@ export class SpoilsView {
       this.teeth,
       this.chest,
       this.lid,
+      this.altar,
+      this.mark,
       this.coupling,
       this.crate,
       this.coin,
+      ...GOODS.map((good) => this.goods[good]),
       this.body,
       this.wing,
     ]
     const card = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0)
-    this.tones = new THREE.InstancedBufferAttribute(new Float32Array(24 * 4), 4).setUsage(THREE.DynamicDrawUsage)
+    this.tones = new THREE.InstancedBufferAttribute(new Float32Array(LIGHTS * 4), 4).setUsage(THREE.DynamicDrawUsage)
     card.setAttribute('aTone', this.tones)
     this.beams = new THREE.InstancedMesh(
       card,
@@ -485,18 +751,19 @@ export class SpoilsView {
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       }),
-      24,
+      LIGHTS,
     )
     this.beams.name = 'Light over finds'
     this.beams.count = 0
     this.beams.frustumCulled = false
     this.beams.renderOrder = 2
     this.beams.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-    this.root.add(...this.batches.map((b) => b.mesh), this.beams)
+    this.root.add(...this.batches.map((b) => b.mesh), ...Object.values(this.fine).map((b) => b.mesh), this.beams)
   }
 
   begin(elapsed: number) {
     for (const batch of this.batches) batch.mesh.count = 0
+    for (const name in this.fine) this.fine[name as 'chest'].mesh.count = 0
     this.beams.count = 0
     this.beams.material.uniforms.clock!.value = elapsed % 1000
   }
@@ -506,12 +773,16 @@ export class SpoilsView {
     return this.matrix.compose(this.at.set(x, y, z), this.turn, this.size.set(size, tall, size))
   }
 
-  beam(x: number, y: number, height: number, width: number, light: THREE.Color, strength: number) {
+  /** A flame that stands on something. */
+  flame(x: number, foot: number, y: number, height: number, width: number, light: THREE.Color, strength: number) {
+    this.beam(x, y, height, width, light, -strength, foot)
+  }
+  beam(x: number, y: number, height: number, width: number, light: THREE.Color, strength: number, foot = 0.02) {
     const i = this.beams.count
     if (i === this.beams.instanceMatrix.count) return
     this.beams.setMatrixAt(
       i,
-      this.matrix.compose(this.at.set(x, 0.02, y), this.turn.identity(), this.size.set(width, height, 1)),
+      this.matrix.compose(this.at.set(x, foot, y), this.turn.identity(), this.size.set(width, height, 1)),
     )
     this.tones.setXYZW(i, light.r, light.g, light.b, strength)
     this.beams.count++
@@ -536,6 +807,7 @@ export class SpoilsView {
             heat,
             1.1 + 5 * p * p,
           )
+          this.flame(x, 0.6, y, 1.5 + 2.6 * p, 1.1 + 1.1 * p, heat, 1.1 + 1.3 * p)
           omens.add('disc', x, y, 0, 1, 0, TRAP.bloom.reach, p, heat, 0.75)
           continue
         }
@@ -549,6 +821,8 @@ export class SpoilsView {
           heat,
           (0.75 + 0.35 * Math.sin(t * 2.4 + x)) * grown,
         )
+        if (grown > 0.4)
+          this.flame(x, 0.6 * size, y, 1.5 * grown, 1.05 * grown, heat, 0.72 + 0.09 * Math.sin(t * 9 + x * 3))
       } else if (trap.kind === 'stone') {
         const rest = Math.max(0, (trap.readyAt - sim.tick) / TRAP.stone.rest)
         const flash = since < 0.5 ? (1 - since * 2) ** 2 * 6 : 0
@@ -575,11 +849,139 @@ export class SpoilsView {
       const shake = open < 0 && work ? Math.sin(sim.tick * 1.9) * 0.02 * work : 0
       const yaw = Math.atan2(-x, -y) * 0.35
       const glow = open < 0 ? 0.55 + 0.2 * Math.sin(t * 3) + 2.4 * work : 0.4 + 3.2 * Math.exp(-open * 1.6)
-      this.chest.add(this.pose(x + shake, -sink, y, yaw, 1), light, glow)
-      this.local.makeRotationX(-swing).setPosition(0, 0.56, -0.36)
-      this.lid.add(this.pose(x + shake, -sink, y, yaw, 1).multiply(this.local), light, glow)
+      this.box(this.pose(x + shake, -sink, y, yaw, 1), swing, light, glow, Math.min(5, grade))
       if (open >= 0 && open < 2.4) this.beam(x, y, 3.6, 1.7, light, 1.5 * (1 - open / 2.4) ** 2)
       if (open < 0 && work) omens.add('disc', x, y, 0, 1, 0, 1.25, work, light, 0.8)
+    }
+    this.chests(sim, omens)
+    this.trials(sim, omens)
+  }
+
+  /** One chest: the box, what lies in it once it is open, the lid on its hinge and the horns of the better ones. */
+  private box(matrix: THREE.Matrix4, swing: number, light: THREE.Color, glow: number, grade: number) {
+    const { fine } = this
+    const good = fine.chest.ready
+    if (good) {
+      fine.chest.add(matrix, light, glow, grade)
+      if (swing > 0.12) fine.hoard.add(matrix, light, glow, grade)
+    } else this.chest.add(matrix, light, glow)
+    this.local.makeRotationX(-swing).setPosition(0, 0.56, -0.36)
+    matrix.multiply(this.local)
+    if (!good) return this.lid.add(matrix, light, glow)
+    fine.lid.add(matrix, light, glow, grade)
+    if (grade >= 3) fine.crest.add(matrix, light, glow, grade)
+  }
+
+  /** Which way a war chest faces, and how large it is. */
+  static stance({ x, y, grade }: { x: number; y: number; grade: number }) {
+    return { yaw: Math.atan2(-x, -y) * 0.35 + 0.2, size: 1.16 + grade * 0.05 }
+  }
+
+  /** The one the camera is close to, as the showpiece plays it. */
+  private show(
+    { x, y, yaw, size }: { x: number; y: number; yaw: number; size: number },
+    look: NonNullable<SpoilsView['shown']>['look'],
+  ) {
+    const wide = size * look.grow
+    if (wide < 0.01) return
+    this.turn.setFromEuler(this.euler.set(0, yaw, look.sway * 1.6, 'YXZ'))
+    this.at.set(x + look.sway, look.lift, y)
+    this.matrix.compose(this.at, this.turn, this.size.set(wide, wide * look.squash, wide))
+    this.box(this.matrix, look.swing, RUNE_COLORS[look.grade]!, look.glow, look.grade)
+  }
+
+  /** War chests fall, bounce and wait in a pillar of their own colour. */
+  private chests(sim: CombatSim, omens: Omens) {
+    const t = sim.elapsed
+    for (const chest of sim.chests) {
+      const { x, y, grade } = chest
+      if (chest.phase !== sim.phase) continue
+      const { yaw, size } = SpoilsView.stance(chest)
+      if (this.shown?.chest === chest) {
+        this.seen.add(chest)
+        this.show({ x, y, yaw, size }, this.shown.look)
+        continue
+      }
+      const light = RUNE_COLORS[Math.min(5, grade)]!
+      const age = (sim.tick - chest.droppedAt) / 60
+      // One that was opened before her eyes does not open again.
+      const open = chest.openedAt >= 0 ? (sim.tick - chest.openedAt) / 60 + (this.seen.has(chest) ? 1.6 : 0) : -1
+      if (Math.abs(x - sim.player.x) > SEEN || Math.abs(y - sim.player.y) > SEEN || open > 6) continue
+      // It drops for 0.42 s, bounces once and settles.
+      const fall =
+        age < 0.42 ? 7 * (1 - (age / 0.42) ** 2) : age < 0.72 ? 0.42 * Math.sin(((age - 0.42) / 0.3) * Math.PI) : 0
+      const squash = age > 0.42 && age < 0.9 ? 1 - 0.2 * Math.exp(-(age - 0.42) * 9) * Math.cos((age - 0.42) * 26) : 1
+      const sink = open > 4.8 ? ((open - 4.8) / 1.2) * 1.1 : 0
+      const work = Math.min(1, chest.worked / CHEST_TICKS)
+      const swing = open < 0 ? 0 : 1.95 * (1 - Math.exp(-open * 9) * Math.cos(open * 13))
+      const glow = open < 0 ? 0.9 + 0.35 * Math.sin(t * 4) + 2.6 * work : 0.3 + 3 * Math.exp(-open * 1.6)
+      this.box(this.pose(x, fall - sink, y, yaw, size, size * squash), swing, light, glow, Math.min(5, grade))
+      if (open >= 0) {
+        if (open < 2.4) this.beam(x, y, 4.4, 2, light, 1.6 * (1 - open / 2.4) ** 2)
+        continue
+      }
+      this.beam(x, y, 6 + grade * 0.9, 1.3 + grade * 0.09, light, 0.85 + 0.2 * Math.sin(t * 3 + x))
+      omens.add('disc', x, y, 0, 1, 0, 1.35, work, light, 0.55 + 0.35 * work)
+    }
+  }
+
+  private trials(sim: CombatSim, omens: Omens) {
+    const t = sim.elapsed
+    const { x: hx, y: hy } = sim.player
+    for (const altar of sim.altars) {
+      const { x, y } = altar
+      if (altar.phase !== sim.phase || Math.abs(x - hx) > SEEN || Math.abs(y - hy) > SEEN) continue
+      const running = altar.state === 'running'
+      const rests = altar.state === 'won' || sim.tick < altar.readyAt || sim.bossSpawned
+      const work = Math.min(1, altar.worked / ALTAR.accept)
+      const pulse = 0.5 + 0.5 * Math.sin(t * 2.6)
+      this.altar.add(
+        this.pose(x, 0, y, x + y * 2, 1),
+        MINT,
+        rests ? 0.05 : running ? 2.4 : 0.7 + 0.35 * pulse + 2 * work,
+      )
+      if (rests) continue
+      this.mark.add(
+        this.pose(x, 1.35 + 0.09 * Math.sin(t * 2.1) + work * 0.35, y, t * (running ? 5 : 1.3 + work * 5), 1.15),
+        MINT,
+        1 + pulse * 0.4 + work * 2,
+      )
+      if (!running) this.beam(x, y, 5, 1.2, MINT, 0.6 + 0.15 * pulse)
+      if (work) omens.add('disc', x, y, 0, 1, 0, ALTAR.reach, work, MINT, 0.8)
+    }
+    const { trial } = sim
+    if (trial?.id === 'circle')
+      omens.add(
+        'disc',
+        trial.altar.x,
+        trial.altar.y,
+        0,
+        1,
+        0,
+        ALTAR.circle,
+        Math.min(1, trial.progress / trial.goal),
+        MINT,
+        0.85,
+      )
+    if (trial)
+      for (const [i, light] of trial.lights.entries()) {
+        if (light.taken) continue
+        this.mark.add(this.pose(light.x, 0.95 + 0.12 * Math.sin(t * 3 + i), light.y, t * 2.2 + i, 1.2), MINT, 1.8)
+        this.beam(light.x, light.y, 3.4, 1, MINT, 0.95)
+      }
+    // Marks that will burst, and the sign over every champion.
+    for (const blast of sim.blasts) {
+      if (!blast.at) continue
+      const share = 1 - (blast.at - sim.tick) / (blast.at - blast.from)
+      omens.add('disc', blast.x, blast.y, 0, 1, 0, blast.radius, share, blast.element === 'ice' ? RIME : EMBER, 1)
+    }
+    for (const foe of sim.champions) {
+      if (!foe.active || Math.abs(foe.x - hx) > SEEN || Math.abs(foe.y - hy) > SEEN) continue
+      const tint = TEMPER_LIGHT.get(foe.temper!)!
+      const body = foe.breed ?? foe.guise
+      const tall = body ? SPECIES[body].height * (foe.bulk ?? 1) : foe.radius * 5.2
+      this.mark.add(this.pose(foe.x, foe.z + tall + 0.45 + 0.06 * Math.sin(t * 3), foe.y, t * 1.9, 0.92), tint, 1.7)
+      this.beam(foe.x, foe.y, tall + 2.2, 1.5, tint, 0.42)
     }
   }
 
@@ -594,6 +996,23 @@ export class SpoilsView {
         this.matrix.compose(this.at.set(item.x, item.z + lie, item.y), this.turn, this.size.setScalar(1.15)),
         GOLD,
         1,
+      )
+      return true
+    }
+    if (isGood(item.kind)) {
+      this.goods[item.kind].add(
+        this.pose(
+          item.x,
+          item.z + 0.17 + bob * 0.45,
+          item.y,
+          rest ? elapsed * 0.9 + item.id : item.ry,
+          0.92 + 0.05 * Math.min(4, item.value),
+          undefined,
+          rest ? 0.12 : item.rx,
+          rest ? 0 : item.rz,
+        ),
+        item.kind === 'goldOre' ? GOLD : ECHO,
+        rest ? 1 + 0.2 * Math.sin(elapsed * 4 + item.id) : 1.3,
       )
       return true
     }
@@ -644,7 +1063,9 @@ export class SpoilsView {
   }
 
   finish() {
+    if (this.shown?.guest) this.show(this.shown.guest, this.shown.look)
     for (const batch of this.batches) batch.finish()
+    for (const name in this.fine) this.fine[name as 'chest'].finish()
     if (!this.beams.count) return
     this.beams.instanceMatrix.needsUpdate = true
     this.tones.needsUpdate = true
@@ -655,6 +1076,8 @@ export class SpoilsView {
       mesh.geometry.dispose()
       mesh.dispose()
     }
+    ;(this.fine.chest.mesh.material as THREE.Material).dispose()
+    for (const name in this.fine) this.fine[name as 'chest'].dispose()
     this.solid.dispose()
     this.beams.geometry.dispose()
     this.beams.material.dispose()

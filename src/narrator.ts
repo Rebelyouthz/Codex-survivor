@@ -137,9 +137,14 @@ export class Narrator {
     const target = Math.round(this.line.length * progress)
     let cut = progress >= 1 ? this.line.length : this.line.lastIndexOf(' ', target)
     if (cut < 0) cut = 0
-    this.said.textContent = this.line.slice(0, cut)
-    this.unsaid.textContent = this.line.slice(cut)
-    this.bubble.classList.toggle('speaking', progress > 0 && progress < 1)
+    // Once per word, not once per frame.
+    const now = this.line.slice(0, cut)
+    if (this.said.textContent !== now || this.unsaid.textContent!.length !== this.line.length - cut) {
+      this.said.textContent = now
+      this.unsaid.textContent = this.line.slice(cut)
+    }
+    const speaking = progress > 0 && progress < 1
+    if (this.bubble.classList.contains('speaking') !== speaking) this.bubble.classList.toggle('speaking', speaking)
   }
 
   /** Give back the room opened under a heading for a docked caption. */
