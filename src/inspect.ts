@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import type { Item } from './progression.ts'
 import type { WeaponId } from './combat.ts'
 import { lightGuns, modPart } from './gunModels.ts'
+import { hoverPose, leavePose, mounting, mountKnocks, mountPose, mountTime, type Knock } from './mount.ts'
 
 // Both the held model and its inspection copy use these same decorative sockets.
 const box = new THREE.BoxGeometry()
@@ -14,8 +15,12 @@ const tube = new THREE.CylinderGeometry(0.5, 0.5, 1, 12).rotateX(Math.PI / 2)
 const dark = new THREE.MeshStandardMaterial({ color: 0x283641, metalness: 0.48, roughness: 0.5 })
 const gold = new THREE.MeshStandardMaterial({ color: 0xd9a355, metalness: 0.5, roughness: 0.31 })
 const jade = new THREE.MeshBasicMaterial({ color: 0x61fee1 })
-const ruby = new THREE.MeshBasicMaterial({ color: 0xff7442 })
-const frost = new THREE.MeshBasicMaterial({ color: 0x84cdff })
+// Cut stones: every face takes the light on its own, over a glow from inside.
+const gem = (color: number, emissive: number) =>
+  new THREE.MeshStandardMaterial({ color, emissive, metalness: 0.1, roughness: 0.16 })
+const ruby = gem(0xff7a3c, 0xa82a08)
+const frost = gem(0x8fd4ff, 0x1c5fae)
+const emerald = gem(0x61fee1, 0x0f7a66)
 export function addSockets(root: THREE.Object3D, id: WeaponId, length: number, magazine?: THREE.Object3D) {
   function socket(name: string, parent = root) {
     const g = new THREE.Group()
@@ -60,7 +65,7 @@ export function addSockets(root: THREE.Object3D, id: WeaponId, length: number, m
       const edge = socket('edge', model),
         guard = socket('guard', model)
       piece(guard, box, gold, 0, 0, 0.24, 0.42, 0.09, 0.08)
-      for (const sign of [-1, 1]) piece(guard, prism, jade, sign * 0.205, 0, 0.24, 0.049, 0.05, 0.077)
+      for (const sign of [-1, 1]) piece(guard, prism, emerald, sign * 0.205, 0, 0.24, 0.049, 0.05, 0.077)
       if (blade) {
         for (let i = 0; i < 6; i++) {
           const t = (i + 0.5) / 6
@@ -95,6 +100,27 @@ export function addSockets(root: THREE.Object3D, id: WeaponId, length: number, m
             0.065,
           )
       }
+    }
+  }
+  if (!blade && !disc && !rod) {
+    // Cord round the grip, which leans back a little on a pistol.
+    const small = id === 'pistol'
+    const cord = socket('wrap')
+    const lean = small ? 0.22 : 0.08
+    for (let n = 0; n < 6; n++) {
+      const along = 0.055 + n * 0.031
+      const band = piece(
+        cord,
+        box,
+        n % 2 ? gold : dark,
+        0,
+        (small ? -0.02 : 0) - along * Math.cos(lean),
+        (small ? -0.005 : -0.03) - along * Math.sin(lean),
+        0.074,
+        0.021,
+        small ? 0.088 : 0.092,
+      )
+      band.rotation.x = lean + 0.12
     }
   }
   if (!blade && !disc) {
@@ -144,6 +170,13 @@ const calm = matchMediaSafe('(prefers-reduced-motion: reduce)')
 function matchMediaSafe(query: string) {
   return typeof matchMedia === 'undefined' ? { matches: true } : matchMedia(query)
 }
+/** What a part is doing: held before its place, being fitted, or going away again. */
+type Move = { how: 'hover' | 'mount' | 'leave' | 'fly'; since: number; knocks: number }
+type Socket = { key: string; node: THREE.Object3D; middle: THREE.Vector3; bands: THREE.Object3D[] }
+/** Laid on bit by bit instead of moved as one. */
+const LAID = new Set(['wrap', 'edge'])
+const LEAVE = 0.38
+const FLY = 0.52
 export class Inspection {
   private readonly viewport = new THREE.Vector4()
   private scene = new THREE.Scene()
@@ -160,17 +193,27 @@ export class Inspection {
   readonly stage = new THREE.Group()
   /** Shown in the world, through a window of the page. */
   live = false
-  /** A part that flew in has just hit its place. */
-  landed?: () => void
+  /** A part knocks on its way to its place, there, and how hard. */
+  knock?: (key: string, knock: Knock, at: THREE.Vector3) => void
+  /** How much nearer the lens has gone, to the part that is being fitted. */
+  near = 1
   private kicked = 9
+  private force = 1
   private lastId = ''
   private lastTime = 0
   private start = 0
   /** Half its height and half its length, in metres. */
   extent = 1
   width = 1
-  private sockets: THREE.Object3D[] = []
   private mounted = new Map<string, string>()
+  /** Parts on the move. They go on through a new drawing of the page. */
+  private readonly moves = new Map<string, Move>()
+  private readonly sockets: Socket[] = []
+  private action?: THREE.Object3D
+  private focus = 0
+  private readonly spot = new THREE.Vector3()
+  private readonly there = new THREE.Vector3()
+  private readonly pose3 = mounting()
   private lamp = new THREE.DirectionalLight(0xffe6bf, 4)
   constructor() {
     const rim = new THREE.DirectionalLight(0x67eefc, 3.8)
@@ -186,12 +229,17 @@ export class Inspection {
     this.live = this.stage.visible = false
     this.canvas = undefined
     this.sockets.length = 0
+    this.moves.clear()
+    this.near = 1
+    this.focus = 0
   }
   /** The whole weapon takes the blow of the part that was driven home. */
-  kick() {
+  kick(force = 1) {
     this.kicked = 0
+    this.force = force
   }
-  set(canvas: HTMLCanvasElement, model: THREE.Object3D, item: Item, rune?: string) {
+  /** `trial` is the socket of a part she is only trying. It hangs before its place until she says yes. */
+  set(canvas: HTMLCanvasElement, model: THREE.Object3D, item: Item, rune?: string, trial?: string) {
     this.canvas = canvas
     // As a window it stays empty, and so transparent.
     this.ctx = this.live ? null : canvas.getContext('2d', { alpha: false })
@@ -202,8 +250,14 @@ export class Inspection {
       this.pitch = item.kind === 'sun' || item.kind === 'storm' ? 0.95 : 0.2
       this.zoom = 1
     }
-    if (this.lastId !== item.id) this.mounted.clear()
+    const opened = this.lastId !== item.id
+    if (opened) {
+      this.mounted.clear()
+      this.moves.clear()
+    }
     this.lastId = item.id
+    const now = performance.now()
+    const tried = trial === 'rune' ? (rune === 'frost-rune' ? 'ice' : 'fire') : trial
     const clone = model.clone()
     // Inspection can open after a death mid-reload. Display a fully seated prop.
     for (const name of ['action', 'magazine']) {
@@ -218,16 +272,32 @@ export class Inspection {
     turn.add(clone)
     turn.updateMatrixWorld(true)
     const bounds = new THREE.Box3()
-    this.sockets = []
+    this.sockets.length = 0
+    this.action = clone.getObjectByName('action')
     const mounted = new Map<string, string>()
-    turn.traverseVisible((node) => {
-      if (node.name.startsWith('fitting-')) {
-        const key = node.name.slice(8)
+    clone.traverse((node) => {
+      if (!node.name.startsWith('fitting-')) return
+      const key = node.name.slice(8)
+      const before = this.moves.get(key)
+      const start = (how: Move['how']) => {
+        if (before?.how !== how) this.moves.set(key, { how, since: now, knocks: 0 })
+      }
+      if (node.visible) {
         const id = (key === 'ice' || key === 'fire' ? item.runeId : item.mods[key as keyof Item['mods']]) ?? key
         mounted.set(key, id)
-        if (this.mounted.get(key) !== id) this.sockets.push(node)
-        node.position.set(0, 0, 0)
-      }
+        if (key === tried) start('hover')
+        else if (this.mounted.get(key) !== id || before?.how === 'hover') start(opened || !this.live ? 'fly' : 'mount')
+      } else if (this.live && this.mounted.has(key) && !opened) {
+        node.visible = true
+        start('leave')
+      } else return
+      node.position.set(0, 0, 0)
+      node.rotation.set(0, 0, 0)
+      node.scale.setScalar(1)
+      this.sockets.push({ key, node, middle: new THREE.Vector3(), bands: LAID.has(key) ? [...node.children] : [] })
+    })
+    for (const { bands } of this.sockets) for (const band of bands) band.userData.size = band.scale.toArray()
+    turn.traverseVisible((node) => {
       if (node instanceof THREE.Mesh) {
         if (!node.geometry.boundingBox) node.geometry.computeBoundingBox()
         bounds.union(node.geometry.boundingBox.clone().applyMatrix4(node.matrixWorld))
@@ -235,6 +305,8 @@ export class Inspection {
     })
     this.mounted = mounted
     turn.position.copy(bounds.getCenter(new THREE.Vector3())).negate()
+    const own = new THREE.Box3()
+    for (const { node, middle } of this.sockets) own.setFromObject(node).getCenter(middle).add(turn.position)
     const size = bounds.getSize(new THREE.Vector3())
     this.extent = Math.max(0.15, size.y / 2, size.z * 0.23)
     this.width = size.x / 2
@@ -295,38 +367,87 @@ export class Inspection {
     this.kicked += dt
     this.pose(now)
     const k = this.kicked
-    this.pivot.position.y = k < 0.5 ? -0.05 * Math.sin(k * 34) * Math.exp(-k * 9) : 0
-    this.pivot.rotation.z += k < 0.5 ? 0.09 * Math.sin(k * 30) * Math.exp(-k * 8) : 0
-    if (this.sockets.length && now - this.start > 520) {
-      this.sockets.length = 0
-      this.kick()
-      this.landed?.()
+    const { force } = this
+    this.pivot.rotation.z += k < 0.5 ? 0.09 * force * Math.sin(k * 30) * Math.exp(-k * 8) : 0
+    // The lens leans in to where the work is done, and the part comes to the middle of the window.
+    let wants = 0
+    for (const { key, middle } of this.sockets) {
+      const move = this.moves.get(key)
+      if (!move || move.how === 'fly') continue
+      wants = Math.max(wants, move.how === 'mount' ? 1 : move.how === 'hover' ? 0.62 : 0)
+      if (move.how !== 'leave') this.spot.lerp(middle, this.focus < 0.02 ? 1 : 1 - Math.exp(-dt * 7))
     }
+    if (calm.matches) wants = 0
+    this.focus += (wants - this.focus) * (1 - Math.exp(-dt * (wants > this.focus ? 6 : 3.4)))
+    this.near = 1 + 0.5 * this.focus
+    this.there.copy(this.spot).applyEuler(this.pivot.rotation)
+    this.pivot.position.copy(this.there).multiplyScalar(-0.72 * this.focus)
+    this.pivot.position.y += k < 0.5 ? -0.05 * force * Math.sin(k * 34) * Math.exp(-k * 9) : 0
   }
-  /** Turned by the hand, with a slow sway of its own. Parts that are new come in from outside. */
+  /** Turned by the hand, with a slow sway of its own. Parts that are new come in, each in its own way. */
   private pose(now: number) {
     const reduced = calm.matches
-    const t = reduced ? 1 : THREE.MathUtils.clamp((performance.now() - this.start) / (this.live ? 520 : 560), 0, 1)
-    // In the world it gathers speed and hits. In the panel it only settles.
-    const glide = this.live ? 1 - t * t * t : (1 - t) ** 3
-    const far = this.live ? 1.5 : 1
+    const at = performance.now()
+    const glide = reduced ? 0 : (1 - Math.min(1, (at - this.start) / 560)) ** 3
     this.pivot.rotation.set(
       this.pitch,
       this.angle + (this.live ? 0 : 0.3 * glide) + (reduced ? 0 : 0.16 * Math.sin(now * 0.001)),
       this.rig ? 0 : 0.08,
       'YXZ',
     )
-    for (const s of this.sockets) {
-      const key = s.name.slice(8)
-      s.position.set(
-        0,
-        far * glide * (key === 'magazine' ? -0.47 : key === 'sight' ? 0.51 : 0.23),
-        far * glide * (key === 'muzzle' ? 0.55 : 0.085),
-      )
-      if (this.live) s.rotation.z = glide * 2.2
+    if (this.action) this.action.position.z = 0
+    for (const socket of this.sockets) {
+      const { key, node, bands } = socket
+      const move = this.moves.get(key)
+      if (!move) continue
+      const t = reduced ? 9 : (at - move.since) / 1000
+      const out = this.pose3
+      if (move.how === 'hover') hoverPose(key, t, out)
+      else if (move.how === 'leave') {
+        leavePose(key, t / LEAVE, out)
+        if (t >= LEAVE) {
+          node.visible = false
+          this.moves.delete(key)
+        }
+      } else if (move.how === 'fly') {
+        mountPose(key, 9, out)
+        const far = (1 - Math.min(1, t / FLY)) ** 3 * (this.live ? 1.5 : 1)
+        out.y = far * (key === 'magazine' ? -0.47 : key === 'sight' ? 0.51 : 0.23)
+        out.z = far * (key === 'muzzle' ? 0.55 : 0.085)
+        if (t >= FLY) this.moves.delete(key)
+      } else {
+        mountPose(key, t, out)
+        const knocks = mountKnocks(key)
+        while (move.knocks < knocks.length && t >= knocks[move.knocks]![0]) {
+          const knock = knocks[move.knocks++]!
+          if (knock[1] > 0.3) this.kick(knock[1])
+          this.there.copy(socket.middle).add(this.offset(out))
+          this.knock?.(key, knock, this.pivot.localToWorld(this.there))
+        }
+        // The slide runs back and forward once the rounds are in.
+        if (key === 'magazine' && this.action)
+          this.action.position.z = -0.075 * Math.sin(Math.PI * Math.max(0, Math.min(1, (t - 0.66) / 0.13)))
+        if (t >= mountTime(key)) this.moves.delete(key)
+      }
+      node.position.set(out.x, out.y, out.z)
+      node.rotation.set(out.nod, 0, out.roll)
+      node.scale.setScalar(Math.max(0.001, out.size))
+      for (const [i, band] of bands.entries()) {
+        const [x, y, z] = band.userData.size as [number, number, number]
+        const here = Math.max(0, Math.min(1, out.laid * bands.length - i))
+        const wide = key === 'wrap' ? 1 + 1.5 * (1 - here) ** 2 : here
+        band.visible = here > 0
+        band.scale.set(x * wide, y * wide, key === 'wrap' ? z : z * here)
+        if (key === 'wrap') band.rotation.z = (1 - here) * 7
+      }
     }
     return glide
   }
+  /** The model looks along x in the window, so its own z is across. */
+  private offset({ x, y, z }: { x: number; y: number; z: number }) {
+    return this.away.set(z, y, -x)
+  }
+  private readonly away = new THREE.Vector3()
   render(renderer: THREE.WebGLRenderer, now: number) {
     const c = this.canvas
     if (this.live || !c || !this.ctx || !c.isConnected || !c.clientWidth || now - this.lastTime < 33) return

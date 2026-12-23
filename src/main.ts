@@ -1504,11 +1504,12 @@ const fitting = new FittingRoom({
   jolt: (force) => {
     if (settings.shake) shake = Math.max(shake, force)
   },
+  sound: (key, [, force, sound]) => audio.fitKnock(key, sound, force),
 })
 const fitsLive = () => screen === 'camp' && showpiece.ready
+// In the camp the part is heard as it goes on. Without the world there is one sound for all of it.
 hideout.fittingSound = (key) => {
-  audio.fitPart(key)
-  fitting.fitted()
+  if (!fitsLive()) audio.fitPart(key)
 }
 hideout.struck = (how) => audio.strike(how)
 hideout.go = (site, tab) => {
@@ -1521,9 +1522,9 @@ hideout.fitBody = (canvas, worn, ranks = progression.state.clinic.ranks) => {
   wardrobe.live = false
   wardrobe.setBody(canvas, worn, ranks)
 }
-hideout.inspect = (canvas, item, rune) => {
+hideout.inspect = (canvas, item, rune, trial) => {
   inspection.live = fitsLive()
-  inspection.set(canvas, actors.modelFor(weapons[item.kind]), item, rune)
+  inspection.set(canvas, actors.modelFor(weapons[item.kind]), item, rune, trial)
   if (inspection.live) fitting.piece(canvas, rarityColors[item.rarity]!)
 }
 const weaponNames: Record<WeaponId, string> = {

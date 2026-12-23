@@ -153,6 +153,12 @@
   clip-path: polygon(50% 0, 100% 48%, 70% 48%, 70% 100%, 30% 100%, 30% 48%, 0 48%);
 }
 
+/* Worse than before: the same arrow, down and red. */
+.bench-arrow.down {
+  background: linear-gradient(0deg, #ffc2b4, #ff6a52);
+  transform: rotate(180deg);
+}
+
 .bench-raise,
 .bench-meld {
   display: grid;

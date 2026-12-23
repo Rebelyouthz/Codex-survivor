@@ -292,7 +292,88 @@
 }
 .gear-values em {
   display: block;
-  font: 600 11px var(--mono);
+  font: 700 12px/1.2 var(--sans);
+}
+.gear-values div > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.gear-values div > span .bench-arrow {
+  width: 11px;
+  height: 12px;
+}
+.gear-values s {
+  color: #a9bab5;
+  font: 500 12px var(--sans);
+  text-decoration: none;
+}
+.gear-values div.gain :is(b, em) {
+  color: #74f6ac;
+}
+.gear-values div.loss :is(b, em) {
+  color: #ff9184;
+}
+
+/* What a part gave, beside the weapon, the moment it sits. */
+.mount-gains {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  display: grid;
+  justify-items: end;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+.mount-gains li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px 6px 8px;
+  color: #eafff0;
+  font: 500 14px/1 var(--sans);
+  background: #0c3a21e8;
+  border: 1px solid #6ff08f;
+  border-radius: 6px;
+}
+.mount-gains li b {
+  color: #8dffa9;
+  font: 800 19px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.mount-gains .loss {
+  background: #46170fe8;
+  border-color: #ff8a74;
+}
+.mount-gains .loss b {
+  color: #ffb3a3;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mount-gains li {
+    animation: gain-in 0.46s calc(var(--home, 0s) + var(--n) * 0.13s) cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
+  }
+  .gear-values .now :is(b, em, .bench-arrow:not(.down)) {
+    animation: gain-count 0.42s calc(var(--home, 0s) + 0.05s) cubic-bezier(0.2, 1.6, 0.4, 1) backwards;
+  }
+}
+@keyframes gain-in {
+  from {
+    transform: translate(-46px, 12px) scale(0.6);
+    opacity: 0;
+  }
+}
+@keyframes gain-count {
+  from {
+    transform: scale(1.7);
+    opacity: 0;
+  }
 }
 .gear-bag {
   grid-area: bag;

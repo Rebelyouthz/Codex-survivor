@@ -31,6 +31,7 @@ import {
   type CircuitRanks,
 } from './clinic.ts'
 import { utcDay } from './coffer.ts'
+import { mountHome } from './mount.ts'
 import { gearGuide, isWearSlot, outfit, outfitStats, stitches, type Outfit } from './outfit.ts'
 import { ATTRIBUTE_LABELS, renderAttributes, type Raised } from './attributes.ts'
 import { renderChests, type ChestDesk } from './chests.ts'
@@ -303,7 +304,10 @@ function choice(key: string, label: string, selected: boolean | undefined, activ
   return button
 }
 
-type StatRow = { label: string; value: string; delta: string; change: number }
+/** What sits on a weapon, in one word: the same again means nothing new was fitted. */
+const fitting = (item: InventoryItem) => item.id + ':' + Object.values(item.mods).join() + ':' + (item.runeId ?? '')
+
+type StatRow = { label: string; value: string; from: string; delta: string; change: number }
 
 export function rankItems(items: readonly InventoryItem[]) {
   return [...items].sort(
@@ -332,7 +336,7 @@ export function weaponStats(
     const change = Math.abs(value - base) < 1e-6 ? 0 : value - base
     const amount = percent ? Math.round((value / base - 1) * 100) : change
     const delta = (change > 0 ? '+' : '−') + (percent ? Math.abs(amount) + '%' : number(Math.abs(change)))
-    return { label, value: show(value), delta, change }
+    return { label, value: show(value), from: show(base), delta, change }
   }
   const pellets = spec.pellets > 1 ? spec.pellets + ' × ' : ''
   const rows = [
@@ -361,7 +365,8 @@ export class HideoutPanel {
   /** Opens the machine with three wheels. */
   reliquary?: () => void
   fitBody?: (canvas: HTMLCanvasElement, worn: Outfit, ranks?: CircuitRanks) => void
-  inspect?: (canvas: HTMLCanvasElement, item: InventoryItem, rune?: string) => void
+  /** `trial` is the socket of a part that is only being tried. */
+  inspect?: (canvas: HTMLCanvasElement, item: InventoryItem, rune?: string, trial?: string) => void
   letter?: (index: number) => void
   describe?: (text?: string) => void
   /** Where the camp sends Liv once a house has shown what it does. */
@@ -540,6 +545,9 @@ export class HideoutPanel {
     const page = views[this.activeTab]()
     const goods = fitting || this.station === 'ripperdoc' ? [] : this.goods()
     this.root.replaceChildren(toolbar, ...(goods.length ? [storeStrip(this.progression.state, goods)] : []), page)
+    // What stays in sight further down stops right under it.
+    this.tabsHigh?.disconnect()
+    this.tabsHigh?.observe(toolbar)
     this.coach()
     if (active) {
       const previous = Array.from(this.root.querySelectorAll<HTMLElement>('[data-camp-action]')).find(
@@ -1006,7 +1014,14 @@ export class HideoutPanel {
     return page
   }
 
+  private fitted?: { before: InventoryItem; after: string; key: string }
   private raised?: Raised
+  private readonly tabsHigh =
+    typeof ResizeObserver === 'undefined'
+      ? undefined
+      : new ResizeObserver(([bar]) =>
+          this.root.style.setProperty('--tabs', Math.floor(bar!.target.clientHeight) + 'px'),
+        )
   private attribute?: Attribute
   private renderCharacter() {
     if (this.station === 'ripperdoc') return this.renderClinic()
@@ -1680,10 +1695,22 @@ export class HideoutPanel {
           (active.has(item.id) ? ' · Equipped' : mounted.has(item.id) ? ' · Fitted' : ''),
       )
     }
-    const addValue = (label: string, value: string, delta = '') => {
+    /** With something to compare it to, a value stands as it was, an arrow and as it will be. */
+    const addValue = (stat: StatRow, now = false) => {
       const cell = element('div')
-      cell.append(element('small', '', label), element('b', '', value))
-      if (delta) cell.append(element('em', delta.startsWith('+') ? 'gain' : 'loss', delta))
+      cell.append(element('small', '', stat.label))
+      const sum = element('span')
+      if (stat.change) {
+        const better = stat.change > 0
+        cell.className = (better ? 'gain' : 'loss') + (now ? ' now' : '')
+        sum.append(
+          element('s', '', stat.from.replace(' /s', '')),
+          element('i', 'bench-arrow' + (better ? '' : ' down')),
+        )
+      }
+      sum.append(element('b', '', stat.value))
+      cell.append(sum)
+      if (stat.change) cell.append(element('em', '', stat.delta))
       totals.append(cell)
     }
     const picker = (title: string, collection: InventoryItem[], id: string, onPick: (id: string) => void) => {
@@ -1704,7 +1731,7 @@ export class HideoutPanel {
     const armory = sorted.filter((i) => ['melee', 'ranged'].includes(ITEMS[i.kind].slot))
     let pool = sorted
     let filter = 'Inventory'
-    const model = (weapon: InventoryItem, baseline: InventoryItem, status: string) => {
+    const model = (weapon: InventoryItem, baseline: InventoryItem, status: string, trial?: string) => {
       const canvas = element('canvas')
       canvas.setAttribute('aria-label', '3D ' + ITEMS[weapon.kind].label + ' · drag to rotate')
       const box = element('div', 'gear-model')
@@ -1721,9 +1748,28 @@ export class HideoutPanel {
         box.append(button)
       }
       stage.append(box)
-      this.inspect?.(canvas, weapon, find(weapon.runeId)?.kind)
-      for (const stat of weaponStats(items, weapon, baseline))
-        addValue(stat.label, stat.value, stat.change ? stat.delta : '')
+      this.inspect?.(canvas, weapon, find(weapon.runeId)?.kind, trial)
+      // Just fitted: what it gave comes up beside the weapon the moment the part sits.
+      const done = this.fitted?.after === fitting(weapon) ? this.fitted : undefined
+      if (!done) this.fitted = undefined
+      const stats = weaponStats(items, weapon, done?.before ?? baseline)
+      for (const stat of stats) addValue(stat, !!done)
+      if (!done) return
+      box.style.setProperty('--home', mountHome(done.key) + 's')
+      totals.style.setProperty('--home', mountHome(done.key) + 's')
+      const gains = element('ul', 'mount-gains')
+      gains.setAttribute('role', 'status')
+      for (const stat of stats.filter((s) => s.change)) {
+        const line = element('li', stat.change > 0 ? 'gain' : 'loss')
+        line.style.setProperty('--n', String(gains.childElementCount))
+        line.append(
+          element('i', 'bench-arrow' + (stat.change > 0 ? '' : ' down')),
+          element('b', '', stat.delta),
+          element('span', '', stat.label),
+        )
+        gains.append(line)
+      }
+      if (gains.childElementCount) canvas.after(gains)
     }
     const body = (preview?: InventoryItem) => {
       const figure = element('div', 'fit-stage')
@@ -1834,16 +1880,22 @@ export class HideoutPanel {
       if (wearable) {
         stage.classList.add('body-only')
         body(next)
-      } else model(next, base, preview ? 'Preview' : candidate && candidate !== old ? 'Original' : 'Fitted')
-      const fitting = candidate ?? old
-      if (fitting) {
-        describe(fitting)
-        const need = COUPLING_COST[fitting.rarity],
+      } else
+        model(
+          next,
+          base,
+          preview ? 'Preview' : candidate && candidate !== old ? 'Original' : 'Fitted',
+          preview && current,
+        )
+      const chosen = candidate ?? old
+      if (chosen) {
+        describe(chosen)
+        const need = COUPLING_COST[chosen.rarity],
           held = game.state.workshop.couplings
         hint(
           !game.buildInfo('forge').completed
             ? 'Build the Forge to fit parts.'
-            : fitting !== old && held < need
+            : chosen !== old && held < need
               ? 'Needs ' +
                 need +
                 ' Warden coupling' +
@@ -1851,20 +1903,22 @@ export class HideoutPanel {
                 ' · ' +
                 held +
                 ' held. Open caches and bring down Wardens.'
-              : ITEM_GUIDE[fitting.kind],
+              : ITEM_GUIDE[chosen.kind],
         )
         const slot = current!
         const apply = (part?: string) => {
           const ok = slot === 'rune' ? game.socketRune(base.id, part) : game.attachMod(base.id, slot, part)
           if (ok) {
+            const now = game.state.inventory.items.find((item) => item.id === base.id)
+            this.fitted = part && now ? { before: base, after: fitting(now), key: slot } : undefined
             this.fittingSound?.(slot)
             this.selectedItem = part ?? ''
             this.original = false
           }
           return ok
         }
-        if (old && fitting !== old) hint('Replaces ' + old.rarity + ' · Lv ' + old.level)
-        if (fitting === old) actions.append(this.action('detach', 'Remove', () => apply()))
+        if (old && chosen !== old) hint('Replaces ' + old.rarity + ' · Lv ' + old.level)
+        if (chosen === old) actions.append(this.action('detach', 'Remove', () => apply()))
         else
           actions.append(
             choice('original', this.original ? 'Preview' : 'Original', undefined, () => {
@@ -1874,7 +1928,7 @@ export class HideoutPanel {
             this.action(
               'bind',
               (old ? 'Replace' : 'Fit') + ' · ' + need + (need > 1 ? ' couplings' : ' coupling'),
-              () => apply(fitting.id),
+              () => apply(chosen.id),
               !game.buildInfo('forge').completed || held < need,
             ),
           )
@@ -1959,8 +2013,7 @@ export class HideoutPanel {
           else if (slot === 'ranged') actions.append(this.action('stow-ranged', 'Stow', () => game.stowRanged()))
           if (!isWearSlot(slot)) {
             totals.replaceChildren()
-            for (const stat of weaponStats(items, selected, old ?? selected))
-              addValue(stat.label, stat.value, stat.change ? stat.delta : '')
+            for (const stat of weaponStats(items, selected, old ?? selected)) addValue(stat)
           }
           actions.append(choice('modify', 'Mods', undefined, () => this.targetFor(selected)))
         } else {

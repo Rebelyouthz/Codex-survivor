@@ -697,6 +697,39 @@ export class GameSound {
       metal ? 0.195 : 0.15,
     )
   }
+  /** One knock of a part on its way onto a weapon. */
+  fitKnock(key: string, sound: 'tick' | 'slide' | 'slap' | 'wind' | 'ring' | 'set', force: number) {
+    const loud = 0.08 + 0.14 * Math.min(1, force)
+    switch (sound) {
+      case 'tick':
+        this.noise('fit-tick', 5200, 0.025, loud * 1.3)
+        this.tone('fit-tick-body', 1900, 1300, 0.03, loud * 0.4, 'triangle')
+        return
+      case 'slide':
+        this.noise('fit-slide', key === 'edge' ? 6400 : 2600, key === 'edge' ? 0.34 : 0.17, loud)
+        if (key === 'edge') this.tone('fit-hone', 2350, 3150, 0.3, 0.03, 'sine')
+        return
+      case 'wind':
+        this.noise('fit-wind', key === 'wrap' ? 1500 : 3000, 0.13, loud)
+        return
+      case 'slap':
+        this.noise('fit-slap', 1700, 0.07, loud * 2)
+        this.tone('fit-slap-body', 260, 92, 0.1, loud * 1.6, 'triangle')
+        this.tone('fit-slap-latch', 1450, 900, 0.05, loud * 0.6, 'square', 0.03)
+        return
+      case 'ring': {
+        const high = key === 'ice' || key === 'fire'
+        this.noise('fit-ring', 4200, 0.05, loud * 1.4)
+        for (const [i, f] of (high ? [784, 1175, 1568] : [1240, 1862, 2790]).entries())
+          this.tone('fit-ring-' + i, f, f * 0.995, 0.85 - i * 0.2, loud * (0.5 - i * 0.12), 'sine', i * 0.012)
+        return
+      }
+      case 'set':
+        this.noise('fit-set', 3100, 0.05, loud * 1.8)
+        this.tone('fit-set-body', 340, 128, 0.09, loud * 1.4, 'triangle')
+        this.tone('fit-set-latch', 1680, 1120, 0.06, loud * 0.7, 'triangle', 0.035)
+    }
+  }
   impact(kind: 'wood' | 'stone' | 'fall' | 'build') {
     if (this.enabled && this.context?.state === 'running' && this.assets?.effect('work-' + kind, 0.52)) return
     if (kind === 'fall') {

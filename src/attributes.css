@@ -9,8 +9,8 @@
 /* One card at the top holds whatever was touched last. It stays in sight while the list runs under it. */
 .attr-top {
   position: sticky;
-  top: -1px;
-  z-index: 3;
+  top: calc(var(--tabs, 0px) - 1px);
+  z-index: 1;
   display: grid;
   gap: 1px;
   overflow: hidden;
@@ -296,4 +296,14 @@
   0% {
     transform: translateX(-110%);
   }
+}
+
+/* Where the tabs roll away with the page there is nothing to stop under, and next to a guide there is no room. */
+@media (max-height: 540px) {
+  .attr-top {
+    top: -1px;
+  }
+}
+.hideout-toolbar:has(> .coach) ~ * .attr-top {
+  position: static;
 }
