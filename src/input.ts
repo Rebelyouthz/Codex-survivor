@@ -22,6 +22,8 @@ type InputSettings = {
 /** What the buttons under the thumbs can do just now. */
 export type TouchHud = {
   near: boolean
+  /** The colour of the chest within reach. Then the hand wears it, and says that it opens something. */
+  lid?: string
   weapon: string
   tier: number
   swap: boolean
@@ -486,6 +488,12 @@ export class GameInput {
     }
     mark(special, 'data-ready', tier ? 'yes' : 'no')
     show('interact', true, hud.near)
+    const hand = this.button('interact')
+    if ((hand.dataset.lid ?? '') !== (hud.lid ?? '')) {
+      if (hud.lid) hand.dataset.lid = hud.lid
+      else delete hand.dataset.lid
+      hand.style.setProperty('--flare', hud.lid ?? '')
+    }
     show('swap', true, hud.swap)
     // Block only appears once Raise Guard is learned in the Defence branch, and Dash once it can be done.
     show('block', hud.guard, weapon !== 'none')

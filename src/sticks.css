@@ -309,6 +309,17 @@
   font: 700 11px/1.2 var(--sans);
   pointer-events: none;
 }
+.touch-actions button[data-action='interact'][data-lid]::after {
+  content: 'Open';
+  background: var(--flare);
+  color: #0d1416;
+}
+.touch-actions button[data-action='interact'][data-lid] {
+  animation-duration: 0.9s;
+}
+.touch-actions button[data-action='interact'][data-lid]::before {
+  animation-duration: 0.9s;
+}
 /* A full charge turns the core into the burst badge, which flares while it waits. */
 .touch-actions button[data-action='special'][data-ready='yes'] {
   background-image: url('/art/hud/burst.webp');

@@ -39,9 +39,9 @@ export type Scene = {
 type Look = { line: string; tint: string; room?: string; length: number }
 export const occasions: Record<Occasion, Look> = {
   pack: { line: 'Brought home', tint: '#ffd98f', length: 0 },
-  draw: { line: 'Card Vault', tint: '#9fe8ff', room: 'questboard', length: 3300 },
+  draw: { line: 'A new card', tint: '#9fe8ff', room: 'questboard', length: 3300 },
   chest: { line: 'The seal gives way', tint: '#ffbc58', room: 'hearth', length: 1650 },
-  signal: { line: 'Signal Archive', tint: '#7fe3ff', room: 'observatory', length: 1300 },
+  signal: { line: 'Signal decoded', tint: '#7fe3ff', room: 'observatory', length: 1300 },
   contract: { line: 'Contract fulfilled', tint: '#f3c987', room: 'questboard', length: 1250 },
   forge: { line: 'Fresh from the anvil', tint: '#ff9a55', room: 'forge', length: 1250 },
   skill: { line: 'Memory Weave', tint: '#a9c4ff', room: 'observatory', length: 1200 },
@@ -380,7 +380,7 @@ export function spinWheel({ dialog, draw, tint, icon, tints, cue, sparks, done, 
   // The won card waits at the front of the last turn; the wheel runs backwards from it.
   const ring = Array.from({ length: WHEEL }, (_, i) => (i ? others[(i - 1) % Math.max(1, others.length)]! : card))
   stage.innerHTML =
-    '<div class="draw-head">Card Vault<small>One of these is yours</small></div><div class="wheel-room"><div class="wheel">' +
+    '<div class="draw-head">New card<small>One of these is yours</small></div><div class="wheel-room"><div class="wheel">' +
     ring
       .map(
         (c, i) =>

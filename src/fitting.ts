@@ -1,6 +1,7 @@
 import type { Actors } from './actors.ts'
 import type { CircuitRanks } from './clinic.ts'
 import type { Inspection } from './inspect.ts'
+import type { Knock } from './mount.ts'
 import type { Outfit } from './outfit.ts'
 import type { Showpiece, Shot } from './showpiece.ts'
 
@@ -20,6 +21,7 @@ type Props = {
   /** The capsule stands between the lens and the fire. */
   aside: (away: boolean) => void
   jolt: (force: number) => void
+  sound: (key: string, knock: Knock) => void
 }
 const SPOT = { x: 0, z: 3.3 }
 /** The weapon is seen from a little to the side, so the fire lights it but does not stand behind it. */
@@ -48,14 +50,23 @@ export class FittingRoom {
     })
     this.shots = {
       piece: shot(ASIDE, 28, 0.1, (width, height) => {
-        const { extent, width: long, zoom } = props.piece
-        return this.window(width, height, zoom, (w, h) => Math.min((w * 0.43) / long, (h * 0.3) / extent))
+        const { extent, width: long, zoom, near } = props.piece
+        return this.window(width, height, zoom * near, (w, h) => Math.min((w * 0.43) / long, (h * 0.3) / extent))
       }),
       body: shot(0, 30, 0.09, (width, height) =>
         this.window(width, height, props.body.zoom, (w, h) => Math.min(h * 0.43, w * 0.78)),
       ),
     }
-    props.piece.landed = () => this.sparks(0.75, 0.05)
+    props.piece.knock = (key, knock, at) => {
+      const [, force] = knock
+      props.sound(key, knock)
+      // Thread and cord throw nothing. What is driven home does.
+      if (force < 0.12) return
+      const home = force >= 0.6
+      props.showpiece.spark(at, home ? this.tint : SPARK, 0.2 + force * 0.5)
+      if (home) props.showpiece.spark(at, SPARK, force * 0.55)
+      if (home) props.jolt(0.1 * force)
+    }
   }
 
   /** Where the window is this moment, and how many pixels a metre gets in it. */
@@ -102,19 +113,6 @@ export class FittingRoom {
     document.body.classList.add('fitting')
     this.props.aside(true)
     showpiece.hold(this.shots[mode], still())
-  }
-
-  /** The part is driven home for good. */
-  fitted() {
-    if (this.mode !== 'piece') return
-    this.props.piece.kick()
-    this.sparks(1.7, 0.14)
-  }
-  private sparks(big: number, force: number) {
-    const { showpiece, jolt } = this.props
-    showpiece.spark(this.at, this.tint, big)
-    if (big > 1) showpiece.spark(this.at, SPARK, big * 0.7)
-    jolt(force)
   }
 
   /** Once a frame, before the camera is placed. */

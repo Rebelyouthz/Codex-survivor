@@ -27,8 +27,9 @@ export type Cache = {
   y: number
   phase: number
   grade: number
-  /** Ticks Liv has stood at it. */
+  /** Ticks her hand has been on it. */
   worked: number
+  taken?: boolean
   openedAt: number
 }
 /** A weapon part found in the field. It is in the bag the moment Liv touches it. */
@@ -36,16 +37,18 @@ export type Find = { kind: ItemKind; rarity: Rarity }
 export type Egg = { species: PetSpecies; grade: number }
 export type Spoils = { couplings: number; coins: number; finds: Find[]; eggs?: Egg[] }
 
-export const FIELD_PARTS: readonly ItemKind[] = [
-  'wrap',
-  'magazine',
-  'optic',
-  'edge',
-  'barrel',
-  'guard',
-  'muzzle',
-  'sheath',
-]
+/** Parts for weapons that can lie in the field, by the names they carry at the workbench. */
+export const PART_NAMES = {
+  wrap: 'Grip Wrap',
+  magazine: 'Extended Magazine',
+  optic: 'Reflex Sight',
+  edge: 'Rune Edge',
+  barrel: 'Precision Barrel',
+  guard: 'Guard Plate',
+  muzzle: 'Echo Muzzle',
+  sheath: 'Wind Sheath',
+} as const satisfies Partial<Record<ItemKind, string>>
+export const FIELD_PARTS = Object.keys(PART_NAMES) as (keyof typeof PART_NAMES)[]
 /** Rarities a find can have, lined up with the grades of the runes. */
 export const FIND_GRADES: readonly Rarity[] = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythical']
 
@@ -56,8 +59,8 @@ export const TRAP = {
 } as const
 /** A foe has to be thrown at least this fast, in metres a second, to be driven onto the teeth. */
 export const IMPALE_SPEED = 2.2
-/** Seconds Liv stands at a cache before the seal gives, unless she strikes it open. */
-export const CACHE_TICKS = 42
+/** Ticks from her hand on a cache to the seal giving, unless she strikes it open. */
+export const CACHE_TICKS = 16
 export const CACHE_REACH = 1.5
 
 /** The scarab keeps out of reach, stays for a while and then leaves for good. */

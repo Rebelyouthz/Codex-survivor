@@ -172,7 +172,7 @@ export function pilotStep(s: CombatSim, seed: number, pilot: Pilot, profile: { s
       aimX,
       aimY,
       attack: true,
-      interact: !!o && Math.hypot(o.x - p.x, o.y - p.y) < 1.6,
+      interact: !!s.atHand || (!!o && Math.hypot(o.x - p.x, o.y - p.y) < 1.6),
       special: s.specialTier === 3 && (!casual || random() < 0.02),
       swap: i === 1 && !!profile.starter,
       // Great powers are let loose into a crowd; a casual hand forgets them for a while.

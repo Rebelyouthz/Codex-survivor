@@ -2050,7 +2050,7 @@ const aliases: Record<string, string> = {
   coin: 'coins',
   experience: 'xp',
   backpack: 'bag',
-  chest: 'gift',
+  chest: 'chest-legendary',
   fragment: 'fragments',
   pet: 'mossling',
   machineGun: 'machinegun',
@@ -2171,6 +2171,35 @@ for (const [id, [image, color, rank]] of Object.entries(insignia)) {
 }
 art['ward-key'] =
   '<path d="M37 24l-28 29 5 6 6-7 6 6 6-7-6-5 17-17Z" fill="#d89e44" stroke="#ffeeba" stroke-width="2"/><path d="M46 2 62 19 46 36 29 19Z" fill="#ffe5aa"/><path d="M46 8 55 19 46 30 36 19Z" fill="#534163"/><path d="M46 12 51 19 46 26 41 19Z" fill="#62f3dc"/>'
+/** A closed chest for every grade. The finer it is, the more metal it wears. */
+const chests: Record<string, [wood: string, shade: string, metal: string, light: string, jewel: string]> = {
+  common: ['8a5a36', '54331f', '6f7a80', 'b9c6c9', 'dbe8ea'],
+  uncommon: ['4e6b41', '2c4229', '8c7a4a', 'dcc684', '8bf1ad'],
+  rare: ['335a80', '1b3450', '7f93a5', 'd5e8f5', '78bcff'],
+  epic: ['583a80', '321e50', '9c7b45', 'f1cf8a', 'cd9aff'],
+  legendary: ['a4621f', '5d2f10', 'd79a3a', 'fff0b0', 'ffdf7a'],
+  mythical: ['7d2033', '3c0c19', 'd3a24a', 'fff1bd', 'ff849c'],
+}
+Object.entries(chests).forEach(([id, [wood, shade, metal, light, jewel]], rank) => {
+  art['chest-' + id] =
+    (rank > 2 ? paint(light, 'M6 27 0 18 4 33ZM58 27 64 18 60 33Z') : '') +
+    (rank > 3 ? paint(light, 'M21 8 23 0 28 5 32-2 36 5 41 0 43 8Z') : '') +
+    paint(shade, 'M4 31H60L58 59H6ZM4 29V19Q6 8 17 7H47Q58 8 60 19V29Z') +
+    paint(wood, 'M7 35H57L56 44H8ZM8 46H56L55 56H9ZM7 27V20Q9 11 18 10H46Q55 11 57 20V27Z') +
+    '<path fill="#fff" opacity=".18" d="M10 18Q12 12 19 12H45Q52 12 54 18 48 15 44 15H20Q16 15 10 18ZM7 35H57V37H7ZM8 46H56V48H8Z"/>' +
+    [11, 47]
+      .map((x) => paint(metal, `M${x} 8H${x + 7}V58H${x}Z`) + paint(light, `M${x} 8H${x + 2.5}V58H${x}Z`))
+      .join('') +
+    paint(metal, 'M3 27H61V35H3Z') +
+    paint(light, 'M3 27H61V29H3Z') +
+    paint(jewel, 'M3 30.5H61V32H3Z') +
+    paint(light, 'M32 19 43 25 40 40 32 46 24 40 21 25Z') +
+    paint(metal, 'M32 23 40 27 37 38 32 42 27 38 24 27Z') +
+    paint('140d12', 'M32 27A4 4 0 0 1 34 34L35 39H29L30 34A4 4 0 0 1 32 27Z') +
+    (rank > 1 ? paint(jewel, 'M32 27 35 31 32 35 29 31Z') : '')
+})
+art.cards =
+  '<g transform="rotate(-16 32 60)"><path d="M17 12H43V50H17Z" fill="#25506b"/><path d="M19 14H41V48H19Z" fill="#3f83a6"/></g><g transform="rotate(15 32 60)"><path d="M21 10H47V48H21Z" fill="#4a2d6e"/><path d="M23 12H45V46H23Z" fill="#8a56c4"/></g><path d="M18 9H46V53H18Z" fill="#6d3f1b"/><path d="M20 11H44V51H20Z" fill="#ffd27a"/><path d="M23 14H41V48H23Z" fill="#1b2430"/><path d="M32 18 35 28 41 31 35 34 32 44 29 34 23 31 29 28Z" fill="#ffe9b0"/><path d="M32 18 35 28 41 31 32 31Z" fill="#fff"/>'
 art.token =
   '<path d="M32 3 57 17V47L32 61 7 47V17Z" fill="#6d3f1b"/><path d="M32 3 57 17 54 19 32 7 10 19 7 17Z" fill="#ffe6a6"/><path d="M32 8 52 20V44L32 56 12 44V20Z" fill="#d9973c"/><path d="M32 8 52 20 32 32 12 20Z" fill="#ffd27a"/><path d="M12 20 32 32V56L12 44Z" fill="#b8742a"/><path d="M32 17 49 32 32 47 15 32Z" fill="#2b1710"/><path d="M32 22 43 32 32 42 21 32Z" fill="#8df6e4"/><path d="M32 22 43 32 32 32Z" fill="#e2fffa"/><path d="M32 22 21 32 32 32Z" fill="#55c8bb"/><circle cx="32" cy="32" r="4.500" fill="#140d14"/><circle cx="33.500" cy="30.500" r="1.300" fill="#fff"/>'
 art.reliquary =

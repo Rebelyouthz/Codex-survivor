@@ -20,7 +20,7 @@ export const lessons: Record<Building, string> = {
   home: 'Learn a skill in the Memory Weave',
   stash: 'Check your loadout in Gear & Inventory',
   forge: 'Forge a Grip Wrap and fit it in Gear → Mods',
-  questboard: 'Decode a signal in the Card Vault',
+  questboard: 'Decode a signal card',
   shop: 'Inspect the Trading Post offers',
   hatchery: 'Inspect the nursery',
   ripperdoc: 'Inspect the Implant Clinic',

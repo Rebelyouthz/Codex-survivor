@@ -1267,7 +1267,7 @@ export class Progression {
         state.coins = count(state.coins + count(result.spoils.coins))
         state.workshop.couplings = count(state.workshop.couplings + count(result.spoils.couplings))
         for (const find of result.spoils.finds.slice(0, 24))
-          if ((FIELD_PARTS.includes(find.kind) || isWear(find.kind)) && isOneOf(RARITIES, find.rarity))
+          if (((FIELD_PARTS as readonly ItemKind[]).includes(find.kind) || isWear(find.kind)) && isOneOf(RARITIES, find.rarity))
             state.inventory.items.push({
               id: nextId(state, 'item-'),
               kind: find.kind,

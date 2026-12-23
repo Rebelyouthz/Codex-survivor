@@ -23,7 +23,9 @@ import { Narrator } from './narrator.ts'
 import { CAPSULE, RELIQUARY_SPOT, SPAWN, keepOut } from './campLayout.ts'
 import { liveSlotMarkup, slotMarkup, tendSlot } from './slotView.ts'
 import { openHaul } from './haul.ts'
-import { ALTAR, temperOfFoe, TRIALS } from './champions.ts'
+import { ALTAR, CHEST_TICKS, temperOfFoe, TRIALS } from './champions.ts'
+import { giftWorth } from './giftWorth.ts'
+import { CACHE_TICKS } from './spoils.ts'
 import { stationKicker, stationLogo } from './stationArt.ts'
 import { buildLabel, moveTo, newerBuild } from './update.ts'
 import { lightGuns } from './gunModels.ts'
@@ -126,6 +128,7 @@ import './deeds.css'
 import './pets.css'
 import './bench.css'
 import './attributes.css'
+import './chests.css'
 import './purse.css'
 import { crossroads, walkCrossroads } from './crossroads.ts'
 import { FeatDock } from './featDock.ts'
@@ -544,7 +547,7 @@ const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState)
     const [title, scene]: [string, Scene] = contract
       ? [contracts[contract].title, { kind: 'contract' }]
       : drawn
-        ? ['Card Vault', { kind: 'draw', draw: vaultDraw(before, state, drawn) }]
+        ? ['New card', { kind: 'draw', draw: vaultDraw(before, state, drawn) }]
         : state.coffer.keys < before.coffer.keys
           ? ['Chest opened', { kind: 'chest', grade: grades[chest], voice: (what, grade) => audio.haul(what, grade) }]
           : state.coffer.visits > before.coffer.visits
@@ -1501,11 +1504,12 @@ const fitting = new FittingRoom({
   jolt: (force) => {
     if (settings.shake) shake = Math.max(shake, force)
   },
+  sound: (key, [, force, sound]) => audio.fitKnock(key, sound, force),
 })
 const fitsLive = () => screen === 'camp' && showpiece.ready
+// In the camp the part is heard as it goes on. Without the world there is one sound for all of it.
 hideout.fittingSound = (key) => {
-  audio.fitPart(key)
-  fitting.fitted()
+  if (!fitsLive()) audio.fitPart(key)
 }
 hideout.struck = (how) => audio.strike(how)
 hideout.go = (site, tab) => {
@@ -1518,9 +1522,9 @@ hideout.fitBody = (canvas, worn, ranks = progression.state.clinic.ranks) => {
   wardrobe.live = false
   wardrobe.setBody(canvas, worn, ranks)
 }
-hideout.inspect = (canvas, item, rune) => {
+hideout.inspect = (canvas, item, rune, trial) => {
   inspection.live = fitsLive()
-  inspection.set(canvas, actors.modelFor(weapons[item.kind]), item, rune)
+  inspection.set(canvas, actors.modelFor(weapons[item.kind]), item, rune, trial)
   if (inspection.live) fitting.piece(canvas, rarityColors[item.rarity]!)
 }
 const weaponNames: Record<WeaponId, string> = {
@@ -1721,8 +1725,8 @@ const FIELD_NOTES: Record<string, string> = {
   rime: 'Rime Bloom · Strike it and step back. It bursts and freezes everything near it.',
   stone: 'Storm Stone · Strike it when enemies are close. The lightning leaps between them.',
   teeth: 'Warden Teeth · Knock enemies onto the spikes.',
-  cache: 'Sealed cache · Stand by it or strike it open. It holds couplings for your forge.',
-  chest: 'War chest · Stand beside it to open it. It strengthens the cards you carry.',
+  cache: 'Sealed cache · Open it by hand or strike it. It holds couplings for your forge.',
+  chest: 'War chest · Go up to it and open it by hand. It strengthens the cards you carry.',
   altar: 'Trial stone · Stand on it to take the trial. Win it and a chest falls.',
 }
 function meetField(active: CombatSim) {
@@ -2618,6 +2622,7 @@ function showHaul(run: CombatSim) {
   openHaul({
     haul,
     icon: lootIcon,
+    worth: (gift) => giftWorth(gift, run, progression.state.tuning),
     live: showpiece.ready
       ? {
           begin(on) {
@@ -3750,6 +3755,7 @@ function changeText(id: string, text: string) {
 function holdHint() {
   return padMenus.active ? 'Hold A' : compactGraphics ? 'Hold Interact' : 'Hold E'
 }
+const pressHint = () => (padMenus.active ? 'Press A' : compactGraphics ? 'Tap the hand' : 'Press E')
 function landTimber(x: number, y: number, dx: number, dy: number, length: number) {
   const hits = sim?.timberImpact(x, y, dx, dy, length)
   if (hits) toast('Timber! · ' + hits + (hits === 1 ? ' hit' : ' hits'))
@@ -3784,6 +3790,34 @@ function tellShard() {
     ])
   })
 }
+/** The name of the chest within reach stands over its lid, in its own colour. */
+const lidTag = document.createElement('div')
+lidTag.id = 'lid-tag'
+lidTag.hidden = true
+lidTag.innerHTML = '<b></b><small></small>'
+element('hud').append(lidTag)
+const lidPoint = new THREE.Vector3()
+let named: CombatSim['atHand']
+function nameLid(lid: CombatSim['atHand']) {
+  // Once her hands are on it there is nothing left to say.
+  hide(lidTag, !lid || !!lid.taken)
+  if (!lid || lid.taken) return
+  if (named !== lid) {
+    named = lid
+    lidTag.children[0]!.textContent = grades[lid.grade] + ('source' in lid ? ' chest' : ' cache')
+    lidTag.style.setProperty('--lid', rarityColors[grades[lid.grade]!]!)
+  }
+  const hint = pressHint() + ' to open'
+  if (lidTag.children[1]!.textContent !== hint) lidTag.children[1]!.textContent = hint
+}
+/** Once a picture, after the camera has moved. */
+function placeLid() {
+  if (lidTag.hidden || !named) return
+  lidPoint.set(named.x, 'source' in named ? 1.75 : 1.25, named.y).project(camera)
+  const x = Math.round(((lidPoint.x + 1) / 2) * innerWidth),
+    y = Math.round(((1 - lidPoint.y) / 2) * innerHeight)
+  lidTag.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`
+}
 function updateField(p: Location, dt: number, interact: boolean) {
   field.update(dt)
   if (shardFound && sim?.status === 'active' && !panelOpen) tellShard()
@@ -3792,7 +3826,8 @@ function updateField(p: Location, dt: number, interact: boolean) {
   )
   const isTrader = field.camp && Math.hypot(p.x - TRADE_POST.x, p.y - TRADE_POST.y) < 2.4
   const machine = field.camp && !isTrader && Math.hypot(p.x - RELIQUARY_SPOT.x, p.y - RELIQUARY_SPOT.y) < 1.35
-  const n = aim || isTrader || machine ? undefined : field.nearest(p)
+  const lid = !field.camp && !aim && sim?.status === 'active' ? sim.atHand : undefined
+  const n = aim || isTrader || machine || lid ? undefined : field.nearest(p)
   workTarget = n
   working = false
   if (!interact) needRelease = false
@@ -3811,7 +3846,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
     reliquary()
     return true
   }
-  const ready = isTrader || (machine && awake) || !!built || (!!n && field.canWork(n, progression))
+  const ready = isTrader || (machine && awake) || !!built || !!lid || (!!n && field.canWork(n, progression))
   if (interact && !needRelease && n && ready) {
     if (site && built) {
       visit(site)
@@ -3881,6 +3916,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
   const fighting = !!sim && !sim.inCamp
   controller.updateHud({
     near: ready,
+    lid: lid && !lid.taken ? rarityColors[grades[lid.grade]!] : undefined,
     weapon: fighting ? sim!.currentWeapon : 'none',
     tier: execute ? 3 : (sim?.specialTier ?? 0),
     swap: (sim?.loadout.length ?? 0) > 1,
@@ -3937,6 +3973,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
       a.phase === run.phase && a.state === 'waiting' && run.tick >= a.readyAt && Math.hypot(a.x - p.x, a.y - p.y) < 2.6,
   )
   hide(element('work'), !n && !aim && !isTrader && !machine && !altar)
+  nameLid(altar ? undefined : lid)
   element('work').classList.toggle('blocked', !ready && !aim && !altar)
   const bar = element<HTMLProgressElement>('work-progress')
   hide(bar, true)
@@ -3952,7 +3989,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
     changeText('work-info', holdHint() + ' to trade')
   } else if (machine) {
     const { tokens } = progression.state.coffer
-    changeText('work-title', 'The Reliquary')
+    changeText('work-title', 'Artifact Machine')
     changeText(
       'work-info',
       !awake
@@ -4009,7 +4046,7 @@ function buildingRewards(site: Building): Reward[] {
     home: 'Memory Weave · +1 skill point · choose your first skill',
     forge: 'Recipes · 2 precision parts, 1 Anchor silk and 1 Star alloy',
     shop: 'Barter for building materials',
-    questboard: '3 essence · decode your first signal in the Card Vault',
+    questboard: '3 essence · decode your first signal card',
     stash: 'Your equipment and backpack',
     observatory: 'Card levels, etchings and fusions',
     hatchery: 'Companions and eggs',
@@ -4068,6 +4105,7 @@ function guideHome(p: Location) {
   )
 }
 function pointToGoal(p: Location) {
+  placeLid()
   const marker = element('guide-arrow')
   const t = goalPoint
   const distance = t ? Math.hypot(t.x - p.x, t.y - p.y) : 0
@@ -4482,9 +4520,9 @@ function frame(now: number): void {
             break
           }
           if (near || needRelease) input.interact = false
-          miningVein = !!input.interact
+          miningVein = !!input.interact && !active.atHand
           input.working = working || miningVein
-          if (input.interact || working) {
+          if (miningVein || working || active.atHand?.taken) {
             input.attack = false
             input.special = false
           }

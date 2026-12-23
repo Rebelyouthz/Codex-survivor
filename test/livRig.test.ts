@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import * as THREE from 'three'
 import { LivRig } from '../src/livRig.ts'
+import { Stride } from '../src/stride.ts'
 
 function joint(rig: LivRig, name: string) {
   const part = rig.root.getObjectByName(name)
@@ -9,13 +10,13 @@ function joint(rig: LivRig, name: string) {
   return part
 }
 
-test('Liv fits a single skinned body, with prop sockets in caller-owned space', () => {
+test('Liv is one skinned body and the shirt round her waist, with prop sockets in caller-owned space', () => {
   const rig = new LivRig()
   const meshes: THREE.Mesh[] = []
   rig.root.traverse((node) => {
     if (node instanceof THREE.Mesh) meshes.push(node)
   })
-  assert.equal(meshes.length, 1)
+  assert.deepEqual(meshes.slice(1), [rig.sash.mesh])
   const [body] = meshes
   assert.ok(body instanceof THREE.SkinnedMesh)
   assert.ok(body.geometry.index!.count / 3 < 24000)
@@ -34,7 +35,7 @@ test('Liv fits a single skinned body, with prop sockets in caller-owned space', 
   rig.dispose()
 })
 
-test('arms counter the stride, feet lift in turn and the hips counter-rotate', () => {
+test('arms counter the stride, feet lift in turn and the shoulders turn with the arms', () => {
   const rig = new LivRig()
   const right = joint(rig, 'rightFoot')
   const left = joint(rig, 'leftFoot')
@@ -43,7 +44,8 @@ test('arms counter the stride, feet lift in turn and the hips counter-rotate', (
     rig.pose(run)
     assert.ok(sign * (right.position.z - left.position.z) > 0.5)
     assert.ok(sign * (rig.right.position.z - rig.left.position.z) < -0.3)
-    assert.ok(joint(rig, 'pelvis').rotation.y * joint(rig, 'chest').rotation.y < 0)
+    // The right shoulder goes back while the right foot goes ahead.
+    assert.ok(sign * joint(rig, 'chest').rotation.y > 0.05)
     rig.pose({ ...run, gait: run.gait - Math.PI / 2 })
     assert.ok(sign * (right.position.y - left.position.y) > 0.1)
   }
@@ -133,21 +135,50 @@ test('work and combat stay in reach through the full action', () => {
   rig.dispose()
 })
 
-test('the supporting foot stays on a world point through the weight transfer', () => {
+test('the supporting foot stays where it was set down, at every speed and in every direction', () => {
   const rig = new LivRig()
   const contact = new THREE.Vector3()
-  for (const forward of [-1, 1]) {
-    const anchor = new THREE.Vector3()
-    for (let frame = 0; frame <= 10; frame++) {
-      const t = frame / 10
-      rig.root.position.z = forward * t * 0.8
-      rig.pose({ time: t * 0.14, move: 1, forward, gait: Math.PI - 1 + t * 2, halfStance: 1, reach: 0.4 })
-      rig.footPosition(1, contact)
-      if (!frame) anchor.copy(contact)
-      assert.ok(contact.distanceTo(anchor) < 1e-6)
+  const stride = new Stride()
+  for (const speed of [1.4, 3, 5.2, 7])
+    for (const [forward, strafe] of [
+      [1, 0],
+      [0.7071, 0.7071],
+      [0, -1],
+      [-1, 0],
+    ]) {
+      const { cadence, half } = stride.pace(speed, forward)
+      const low = new THREE.Vector3(Infinity, 0, Infinity),
+        high = new THREE.Vector3(-Infinity, 0, -Infinity)
+      for (let k = 0; k <= 12; k++) {
+        const gait = Math.PI + half * 0.6 * (k / 6 - 1)
+        const t = gait / cadence
+        rig.root.position.set(strafe * speed * t, 0, forward * speed * t)
+        rig.pose({ time: t, move: 1, speed, forward, strafe, gait })
+        rig.footPosition(1, contact)
+        low.min(contact)
+        high.max(contact)
+      }
+      // A backwards run at full speed is quicker than legs can carry anyone. She skids a little.
+      const slack = forward < 0 && speed > 5 ? 0.2 : 0.075
+      assert.ok(
+        Math.hypot(high.x - low.x, high.z - low.z) < slack,
+        `${speed} ${forward} ${high.x - low.x} ${high.z - low.z}`,
+      )
     }
-  }
   rig.dispose()
+})
+
+test('strides are as long and as quick as a person takes them', () => {
+  const stride = new Stride()
+  // Runners at five metres a second take about three steps a second, not five.
+  const steps = (speed: number) => stride.pace(speed, 1).cadence / Math.PI
+  assert.ok(steps(5.2) > 2.8 && steps(5.2) < 3.7, String(steps(5.2)))
+  assert.ok(steps(1.4) > 1.4 && steps(1.4) < 2.4, String(steps(1.4)))
+  let last = 0
+  for (let v = 0.2; v < 9; v += 0.2) {
+    assert.ok(steps(v) >= last - 0.12, `${v}: ${steps(v)} after ${last}`)
+    last = steps(v)
+  }
 })
 
 test('a rapid aim correction leads the feet without redirecting the stride', () => {

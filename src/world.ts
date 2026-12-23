@@ -883,9 +883,10 @@ export class World {
     const group = this.landmark?.group
     if (!group) return true
     group.updateMatrixWorld()
-    for (let i = 0; i < 5; i++) {
-      const a = (i * Math.PI) / 2,
-        r = i ? room : 0
+    // The spot itself, four points round its edge and four between them, nearer in: a slab hides from fewer.
+    for (let i = 0; i < 9; i++) {
+      const a = i < 5 ? (i * Math.PI) / 2 : ((i - 4.5) * Math.PI) / 2,
+        r = i < 5 ? (i ? room : 0) : room * 0.62
       overhead.ray.origin.set(x + Math.cos(a) * r, 14, z + Math.sin(a) * r)
       if (overhead.intersectObject(group, true).some((hit) => hit.point.y > 0.4)) return false
     }

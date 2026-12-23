@@ -1,0 +1,374 @@
+import {
+  artifactGate,
+  artifactPlaces,
+  artifacts,
+  attuned,
+  attunement,
+  describeArtifact,
+  familyOf,
+  gradeOf,
+  grades,
+  inscriptions,
+  placesAt,
+  supplyRoute,
+  utcDay,
+} from './coffer.ts'
+import { FEATS } from './feats.ts'
+import { relicPower, relicPowers, temperOf } from './reliquary.ts'
+import type { Progression } from './progression.ts'
+import type { Price } from './purse.ts'
+
+/** What the chests page needs from the desk it lies on. `picked` lives there, so a new drawing keeps the place. */
+export type ChestDesk = {
+  game: Progression
+  icon(key: string, style: string): HTMLElement
+  action(key: string, label: string, run: () => unknown, disabled?: boolean, done?: string): HTMLButtonElement
+  priced(button: HTMLButtonElement, price: Price): HTMLButtonElement
+  picked: { chest?: number; artifact?: number }
+  /** Draw the page again after another choice. */
+  look(): void
+  /** Walk up to the machine and play. */
+  machine?: () => void
+}
+export const GRADE_TINTS = ['#cfdddf', '#89df91', '#66baff', '#cf97f5', '#ffb04e', '#ff5469'] as const
+export const chestIcon = (grade: number) => 'chest-' + grades[grade]!.toLowerCase()
+
+/** Everything a chest of this grade is sure to hold, picture and number. The same sums as `openChest`. */
+export function chestHolds(grade: number, artifact: boolean): [icon: string, count: number, name: string][] {
+  const all: [string, number, string][] = [
+    ['cards', 1, grades[grade] + ' card'],
+    ['artifact-0', +artifact, 'Artifact'],
+    ['coins', 3 + grade * 3, 'Coins'],
+    ['parts', 1 + Math.floor(grade / 2), 'Parts'],
+    ['scrap', grade + 1, 'Scrap'],
+    ['wire', 2 + grade, 'Wire'],
+    ['core', +(grade >= 3), 'Core'],
+    ['essence', Math.floor(grade / 2), 'Essence'],
+    ['ore', grade > 2 ? 2 : 0, 'Ore'],
+  ]
+  return all.filter(([, count]) => count)
+}
+/** The chest that lies on the table: the one she picked, else the finest she has. */
+export function onTable(chests: readonly number[], picked?: number) {
+  if (picked !== undefined) return picked
+  let best = chests.length - 1
+  while (best > 0 && !chests[best]) best--
+  return best
+}
+export function untilMidnight(now = Date.now()) {
+  const minutes = Math.ceil((86400000 - (now % 86400000)) / 60000)
+  return minutes < 60 ? minutes + ' min' : Math.floor(minutes / 60) + ' h ' + (minutes % 60) + ' min'
+}
+
+function make<K extends keyof HTMLElementTagNameMap>(tag: K, style = '', text = '') {
+  const node = document.createElement(tag)
+  if (style) node.className = style
+  if (text) node.textContent = text
+  return node
+}
+function pick(style: string, chosen: boolean, name: string, activate: () => void) {
+  const button = make('button', style)
+  button.type = 'button'
+  button.setAttribute('aria-pressed', String(chosen))
+  button.setAttribute('aria-label', name)
+  button.onclick = activate
+  return button
+}
+function heading(desk: ChestDesk, title: string, icon: string, count?: [icon: string, n: number, name: string]) {
+  const head = make('header', 'case-head')
+  head.append(desk.icon(icon, 'case-emblem'), make('h3', '', title))
+  if (count) {
+    const held = make('b', count[1] ? 'held' : 'held none')
+    held.append(desk.icon(count[0], 'case-count'), String(count[1]), make('small', '', count[2]))
+    head.append(held)
+  }
+  return head
+}
+
+function daily(desk: ChestDesk) {
+  const { coffer: box } = desk.game.state
+  const ready = utcDay() > box.day
+  const today = box.visits % 7
+  const view = make('section', 'case')
+  view.append(heading(desk, 'Daily chest', 'chest'))
+  const week = make('ol', 'week')
+  supplyRoute.forEach((grade, i) => {
+    const day = make('li', i === today && ready ? 'now' : i < today ? 'had' : '')
+    day.style.setProperty('--tint', GRADE_TINTS[grade])
+    day.append(desk.icon(chestIcon(grade), 'week-chest'), make('b', '', i < today ? '✓' : 'Day ' + (i + 1)))
+    day.title = grades[grade] + ' chest'
+    week.append(day)
+  })
+  view.append(
+    week,
+    desk.action(
+      'daily-delivery',
+      ready
+        ? 'Take today’s ' + grades[supplyRoute[today]!].toLowerCase() + ' chest and a key'
+        : 'Next chest in ' + untilMidnight(),
+      () => desk.game.claimSupply(),
+      !ready,
+      'Delivery secured.',
+    ),
+  )
+  return view
+}
+
+function shelf(desk: ChestDesk) {
+  const { game, picked } = desk
+  const { coffer: box, hero } = game.state
+  const grade = onTable(box.chests, picked.chest)
+  const held = box.chests[grade]!
+  const view = make('section', 'case')
+  view.append(heading(desk, 'Your chests', chestIcon(4), ['ward-key', box.keys, box.keys === 1 ? 'key' : 'keys']))
+
+  const table = make('div', 'chest-table' + (held ? '' : ' bare'))
+  table.style.setProperty('--tint', GRADE_TINTS[grade]!)
+  const picture = make('div', 'chest-picture')
+  picture.append(desk.icon(chestIcon(grade), 'chest-big'))
+  const words = make('div', 'chest-words')
+  words.append(make('strong', '', grades[grade] + ' chest'))
+  const holds = make('ul', 'chest-holds')
+  for (const [icon, count, name] of chestHolds(grade, hero.level >= artifactGate)) {
+    const line = make('li')
+    line.append(desk.icon(icon, 'hold-icon'), make('b', '', String(count)), make('span', '', name))
+    holds.append(line)
+  }
+  words.append(holds)
+  if (grade >= 3) words.append(make('p', '', 'The card is always one you do not have yet.'))
+  const buttons = make('div', 'chest-buttons')
+  const open = desk.action(
+    'open-chest-' + grade,
+    held ? (box.keys ? 'Open' : 'No key') : 'None yet',
+    () => game.openChest(grade, Math.random(), Math.random()),
+    !held || !box.keys,
+    'Seal broken.',
+  )
+  open.append(desk.icon('ward-key', 'button-icon'), '1')
+  buttons.append(open)
+  if (grade < 5) {
+    const fuse = desk.action(
+      'merge-chest-' + grade,
+      '',
+      () => {
+        picked.chest = grade + 1
+        return game.mergeChests(grade)
+      },
+      held < 3,
+      'Three became one ' + grades[grade + 1]!.toLowerCase() + ' chest.',
+    )
+    fuse.classList.add('hideout-secondary')
+    fuse.setAttribute('aria-label', 'Fuse three into one ' + grades[grade + 1] + ' chest')
+    fuse.append(
+      make('span', '', Math.min(held, 3) + '/3'),
+      desk.icon(chestIcon(grade), 'button-icon'),
+      make('i', 'bench-arrow'),
+      desk.icon(chestIcon(grade + 1), 'button-icon'),
+    )
+    buttons.append(fuse)
+  }
+  table.append(picture, words, buttons)
+
+  const row = make('div', 'chest-row')
+  box.chests.forEach((count, i) => {
+    const tile = pick('chest-tile' + (count ? '' : ' none'), i === grade, count + ' ' + grades[i] + ' chests', () => {
+      picked.chest = i
+      desk.look()
+    })
+    tile.style.setProperty('--tint', GRADE_TINTS[i]!)
+    tile.append(desk.icon(chestIcon(i), 'tile-chest'), make('b', '', '×' + count), make('small', '', grades[i]))
+    row.append(tile)
+  })
+  view.append(table, row, make('p', 'case-note', 'Beat a map boss or reach a new Endless milestone for more.'))
+  return view
+}
+
+function machine(desk: ChestDesk) {
+  const { coffer: box, hero } = desk.game.state
+  const view = make('section', 'case')
+  const open = hero.level >= artifactGate
+  view.append(
+    heading(
+      desk,
+      'Artifact machine',
+      'reliquary',
+      open ? ['token', box.tokens, box.tokens === 1 ? 'token' : 'tokens'] : undefined,
+    ),
+  )
+  const card = make('div', 'machine-card' + (open ? '' : ' bare'))
+  const how = make('ol', 'machine-how')
+  for (const [icon, text] of [
+    ['token', 'One token, three wheels'],
+    ['artifact-2', 'Keep one of the three'],
+    ['rarity', 'Two alike, one grade up. Three, two up'],
+  ] as const) {
+    const step = make('li')
+    step.append(desk.icon(icon === 'rarity' ? 'attribute' : icon, 'hold-icon'), make('span', '', text))
+    how.append(step)
+  }
+  const play = make('button', 'hideout-action')
+  play.type = 'button'
+  play.dataset.campAction = 'open-reliquary'
+  play.disabled = !open || !desk.machine
+  play.textContent = !open ? 'Opens at level ' + artifactGate : box.spin ? 'Choose your artifact' : 'Play'
+  if (open && !box.spin) play.append(desk.icon('token', 'button-icon'), '1')
+  play.onclick = () => desk.machine?.()
+  card.append(desk.icon('reliquary', 'machine-picture'), how, play)
+  view.append(card)
+  if (open && !box.tokens && !box.spin)
+    view.append(make('p', 'case-note', 'Clear a map or reach an Endless milestone for a token.'))
+  return view
+}
+
+function collection(desk: ChestDesk) {
+  const { game, picked } = desk
+  const { coffer: box, hero, resources } = game.state
+  const places = placesAt(hero.level)
+  const { counts, power } = attunement(box)
+  const view = make('section', 'case')
+  const owned = box.ranks.filter(Boolean).length
+  view.append(heading(desk, 'Your artifacts', 'artifact-2', ['artifact-2', owned, 'of ' + artifacts.length]))
+
+  // What she carries. The first one lends her its power.
+  const worn = make('div', 'relic-places')
+  artifactPlaces.forEach((gate, i) => {
+    const id = box.equipped[i]
+    const name = i >= places ? 'Level ' + gate : id === undefined ? 'Empty' : artifacts[id]![0]
+    const place = pick('relic-place', id !== undefined && id === picked.artifact, name, () => {
+      if (id !== undefined) picked.artifact = id
+      desk.look()
+    })
+    place.disabled = id === undefined
+    if (id !== undefined) {
+      place.style.setProperty('--tint', GRADE_TINTS[gradeOf(box.ranks[id]!)]!)
+      place.append(desk.icon('artifact-' + id, 'relic-icon'))
+      if (!i) place.classList.add('leads')
+    } else place.append(make('i', i >= places ? 'locked' : 'free'))
+    place.append(make('small', '', name))
+    worn.append(place)
+  })
+  view.append(worn)
+  const lead = relicPower(box)
+  if (lead) {
+    const id = box.equipped[0]!
+    const card = make('div', 'relic-lead')
+    card.style.setProperty('--tint', FEATS[lead.feat].tint)
+    const words = make('div')
+    const facts = [
+      Math.round(lead.might * 100) + '% power',
+      Math.round(lead.area * 100) + '% reach',
+      'ready in ' + Math.round(FEATS[lead.feat].recharge / lead.haste) + ' s',
+    ]
+    if (lead.ready) facts.push('charged from the start')
+    words.append(
+      make('small', '', 'Your power, from the first artifact'),
+      make('strong', '', FEATS[lead.feat].name),
+      make('p', '', relicPowers[familyOf(id)]!.text),
+      make('span', '', facts.join(' · ')),
+    )
+    card.append(desk.icon('feat-' + lead.feat, 'hideout-art'), words)
+    view.append(card)
+  }
+
+  const shown = picked.artifact ?? box.equipped[0] ?? Math.max(0, box.ranks.findIndex(Boolean))
+  const rank = box.ranks[shown]!
+  const family = familyOf(shown)
+  const card = make('div', 'relic-card' + (rank ? '' : ' bare'))
+  card.style.setProperty('--tint', rank ? GRADE_TINTS[gradeOf(rank)]! : '#7f9590')
+  const words = make('div', 'relic-words')
+  const title = make('strong', '', artifacts[shown]![0])
+  if (rank) title.append(make('small', '', grades[gradeOf(rank)] + ' · level ' + rank + ' / 24'))
+  words.append(
+    title,
+    make('p', 'relic-stats', rank ? describeArtifact(shown, rank) : 'Not found yet. Chests and the machine hold it.'),
+    make('p', '', 'First place gives ' + FEATS[relicPowers[family]!.feat].name + ' · ' + temperOf(shown).line),
+  )
+  const buttons = make('div', 'chest-buttons')
+  if (rank) {
+    const bound = box.equipped.includes(shown)
+    const bind = desk.action(
+      'bind-' + shown,
+      bound ? 'Take off' : box.equipped.length >= places ? 'No place free' : 'Wear',
+      () => game.equipArtifact(shown),
+      !bound && box.equipped.length >= places,
+      'Loadout saved.',
+    )
+    if (bound) bind.classList.add('hideout-secondary')
+    buttons.append(bind)
+    if (bound && box.equipped[0] !== shown)
+      buttons.append(
+        desk.action(
+          'lead-' + shown,
+          'Put first',
+          () => game.leadArtifact(shown),
+          false,
+          FEATS[relicPowers[family]!.feat].name + ' is ready for the next run.',
+        ),
+      )
+    if (rank < 24) {
+      const forge = game.buildInfo('forge').completed
+      const essence = Math.ceil(rank / 4)
+      const raise = desk.action(
+        'temper-' + shown,
+        forge ? (rank % 4 === 0 ? 'Raise to ' + grades[gradeOf(rank) + 1] : 'Level up') : 'Build the Forge',
+        () => game.temperArtifact(shown),
+        !forge || resources.essence < essence || resources.scrap < 2,
+      )
+      raise.classList.add('hideout-secondary')
+      buttons.append(forge ? desk.priced(raise, { essence, scrap: 2 }) : raise)
+      if (forge) {
+        const next = make('p', 'relic-next')
+        next.append(make('i', 'bench-arrow'), describeArtifact(shown, rank + 1))
+        words.append(next)
+      }
+    }
+  }
+  card.append(desk.icon('artifact-' + shown, 'relic-big'), words, buttons)
+  view.append(card)
+
+  // Every artifact there is, a family to a row. What two and three of a family give stands beside them.
+  const all = make('div', 'relic-families')
+  attuned.forEach((full, f) => {
+    const line = make('div', 'relic-family' + (counts[f]! >= 2 ? ' lit' : ''))
+    const members = artifacts.map((_, id) => id).filter((id) => familyOf(id) === f)
+    line.append(make('b', '', artifacts[members[0]!]![1]))
+    const tiles = make('div', 'relic-tiles')
+    for (const id of members) {
+      const have = box.ranks[id]!
+      const tile = pick('relic-tile' + (have ? '' : ' none'), id === shown, artifacts[id]![0], () => {
+        picked.artifact = id
+        desk.look()
+      })
+      if (have) tile.style.setProperty('--tint', GRADE_TINTS[gradeOf(have)]!)
+      tile.append(desk.icon('artifact-' + id, 'relic-icon'))
+      if (box.equipped.includes(id)) tile.append(make('i', 'worn', '✓'))
+      tiles.append(tile)
+    }
+    const gives = make('ol', 'inscription-steps')
+    for (const [need, text] of [
+      [2, inscriptions[f]!],
+      [3, full.name + ': ' + full.effect],
+    ] as const) {
+      const step = make('li', counts[f]! >= need && (need < 3 || full.id === power) ? 'lit' : '')
+      step.append(make('b', '', 'Wear ' + need), make('span', '', text))
+      gives.append(step)
+    }
+    line.append(tiles, gives)
+    all.append(line)
+  })
+  view.append(all)
+  return view
+}
+
+/** Chests, the machine and what came out of them: pictures first, one thing at a time on the table. */
+export function renderChests(desk: ChestDesk) {
+  const page = make('div', 'chest-page')
+  const { coffer, hero } = desk.game.state
+  const waits = utcDay() > coffer.day
+  const parts = [shelf(desk), daily(desk), machine(desk)]
+  // Whatever can be taken right now comes first.
+  if (waits && !(coffer.keys && coffer.chests.some(Boolean))) parts.unshift(...parts.splice(1, 1))
+  page.append(...parts)
+  if (hero.level >= artifactGate) page.append(collection(desk))
+  return page
+}

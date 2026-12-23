@@ -643,6 +643,34 @@
 #work.blocked small {
   color: #eecda5;
 }
+/* The name of the chest within reach, over its lid. */
+#lid-tag {
+  position: fixed;
+  z-index: 3;
+  top: 0;
+  left: 0;
+  display: grid;
+  justify-items: center;
+  padding: 5px 13px 6px;
+  border: 1px solid color-mix(in srgb, var(--lid) 55%, #0000);
+  border-bottom: 3px solid var(--lid);
+  border-radius: 5px;
+  background: #061014e6;
+  pointer-events: none;
+  white-space: nowrap;
+}
+#lid-tag[hidden] {
+  display: none;
+}
+#lid-tag b {
+  color: var(--lid);
+  font: 700 20px/1.1 var(--display);
+}
+#lid-tag small {
+  margin-top: 2px;
+  color: #e6efea;
+  font: 500 13px/1.2 var(--sans);
+}
 #hud .field-tag.near {
   display: none;
 }

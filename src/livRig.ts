@@ -4,7 +4,9 @@ import { family, gem, type Outfit } from './outfit.ts'
 import type { SetId } from './sets.ts'
 import { BODY_SLOTS } from './progression.ts'
 import * as THREE from 'three'
+import { Sash, type Limb } from './sash.ts'
 import { ScarfPanel } from './scarf.ts'
+import { LEG, Stride } from './stride.ts'
 import type { WeaponId } from './combat.ts'
 
 export interface LivPose {
@@ -13,8 +15,8 @@ export interface LivPose {
   /** One full running cycle, in radians. Movement direction is local to root. */
   gait?: number
   move?: number
-  halfStance?: number
-  reach?: number
+  /** Metres a second over the ground: which gait she is in and how long her strides are. */
+  speed?: number
   bank?: number
   drive?: number
   strafe?: number
@@ -40,10 +42,15 @@ export interface LivPose {
   dash?: number
   /** 0 to 1: knees to the chest, chin down and arms in, for the roll of a dash. */
   tuck?: number
+  /** 0 to 1: stretched out with her arms ahead, before the shoulder meets the ground. */
+  dive?: number
   hit?: number
   block?: boolean
   dual?: boolean
   tool?: number
+  /** How far her hands have the lid of a chest: 0 to 1 down to it, a strain, and up. `grip` is how much of her does it. */
+  pry?: number
+  grip?: number
   stains?: number
 }
 
@@ -64,6 +71,10 @@ export function shellFeed(progress: number, shells: number) {
 }
 
 const down = new THREE.Vector3(0, -1, 0)
+/** Both hands by the hip, the blade streaming behind her: how a long sword is carried at a run. */
+const TRAILING = new THREE.Quaternion().setFromRotationMatrix(
+  new THREE.Matrix4().lookAt(new THREE.Vector3(0.36, -0.06, -0.93), new THREE.Vector3(), new THREE.Vector3(-0.5, 1, 0)),
+)
 const thigh = 455
 const arm = 332
 
@@ -284,6 +295,29 @@ function suit(p: Pattern, hips: THREE.Bone, chest: THREE.Bone) {
     ],
     20,
   )
+  // The shirt's body, rolled round the waist above the belt, and the knot of its sleeves.
+  p.loft(
+    hips,
+    0x7a1f1a,
+    [
+      [66, 196, 138, 0, -7],
+      [78, 209, 151, 0, -7, 8],
+      [94, 207, 149, 0, -6, 14],
+      [110, 186, 129, 0, -4, 8],
+    ],
+    20,
+  )
+  p.loft(
+    hips,
+    0x3a1a1c,
+    [
+      [84, 211, 153, 0, -7, 11],
+      [89, 211, 153, 0, -7, 13],
+    ],
+    20,
+  )
+  p.pad(hips, 0x8a2a20, 3, 90, 158, 40, 44, 26, 14)
+  p.pad(hips, 0x5d1a1a, 5, 88, 171, 18, 40, 12, 6)
   p.pad(hips, copper, 0, 65, 132, 47, 29, 10, 5)
   p.pad(hips, seam, 0, 65, 141, 35, 19, 8, 4)
   p.pad(hips, turquoise, 0, 65, 150, 21, 6, 3, 3)
@@ -947,8 +981,15 @@ export class LivRig {
   private readonly spineAxis = new THREE.Vector3()
   private readonly clothContact = new THREE.Vector3()
   private readonly clothPush = new THREE.Vector3()
+  private readonly stride = new Stride()
+  /** The shirt round her waist, and the legs it hangs against. */
+  readonly sash = new Sash()
+  private readonly limbs: Limb[]
+  private readonly trailing = new THREE.Quaternion()
+  private readonly shoulders = new THREE.Vector3()
   private lastTime = -1
   private guard = 0
+  private carry = 0
 
   constructor() {
     this.root.name = 'Liv'
@@ -973,7 +1014,12 @@ export class LivRig {
       return bone
     })
     this.body = p.sew()
-    this.root.add(this.body, this.right, this.left)
+    this.root.add(this.body, this.right, this.left, this.sash.mesh)
+    this.limbs = [
+      ...this.sides.map(({ hip, shin }) => ({ from: hip.position, to: shin.position, radius: 0.118 })),
+      ...this.sides.map(({ shin, foot }) => ({ from: shin.position, to: foot.position, radius: 0.088 })),
+      { from: this.sides[0].hip.position, to: this.sides[1].hip.position, radius: 0.142 },
+    ]
     this.pose({ time: 0 })
   }
 
@@ -1334,6 +1380,7 @@ export class LivRig {
   }
 
   dispose() {
+    this.sash.dispose()
     this.fitted?.geometry.dispose()
     this.body.skeleton.dispose()
     this.body.geometry.dispose()
@@ -1372,6 +1419,7 @@ export class LivRig {
       hit = 0,
       dash = 0,
       tuck = 0,
+      dive = 0,
       stains = 0,
     } = params
     const { chest, hips, head, right, left } = this
@@ -1384,22 +1432,26 @@ export class LivRig {
       params.block ? 1 : 0,
       dt <= 0 || dt > 0.25 ? 1 : 1 - Math.exp(-dt * 29),
     ))
+    const freed = sword && !strike && !stab && !params.chamber && !params.block && !dash
+    const trailed = freed ? smoothstep(params.speed ?? move * 5.2, 2.4, 4.2) * smoothstep(forward, 0.25, 0.75) * move : 0
+    const carry = (this.carry +=
+      (trailed - this.carry) * (dt <= 0 || dt > 0.25 ? 1 : 1 - Math.exp(-dt * (freed ? (trailed > this.carry ? 7 : 12) : 38))))
     const breath = sin(time * 2.45) * 0.8 + sin(time * 5.2) * 0.2
     const sway = sin(time * 1.73) * (1 - move)
     const run = move * (1 - 0.78 * dash)
     const stop = params.brake ?? 0
-    const stride = sin(gait) * run
+    // Everything below the shoulders comes from recorded strides; `on` is how much of it she is in.
+    const speed = params.speed ?? move * 5.2
+    const steps = this.stride.pace(speed, forward).read(gait)
+    const on = smoothstep(move, 0, 0.3) * (1 - 0.78 * dash)
+    const stride = (steps.chestYaw / 0.16) * on
+    // The hips turn towards where she goes while the chest keeps to what she aims at. Past the side
+    // the legs run backwards instead, and the hips turn the other way.
+    const veer =
+      on * lerp(clamp(Math.atan2(strafe, forward), -1.12, 1.12), Math.atan2(-strafe, Math.max(0.001, -forward)), steps.back)
     const bank = params.bank ?? 0
     const acceleration = params.drive ?? 0
-    const push = 0.5 - 0.5 * cos(gait * 2 - 0.28)
-    // Short, lower steps when retreating. Keep the centre of mass over
-    // the planted foot as the upper body continues to track the target.
-    const reverse = Math.max(0, -forward)
-    const lateral = Math.abs(strafe)
-    const braceStep = Math.min(1, reverse + 0.7 * lateral)
-    const sprint = smoothstep(move, 0.38, 0.94) * (1 - braceStep)
-    const bob = run * ((0.048 + sprint * 0.022) * push * (1 - 0.42 * braceStep) - 0.079)
-    const transfer = run * cos(gait - 0.24)
+    const transfer = on * cos(gait - 0.24)
     const side = params.facingRight ? 1 : -1
     const t = 1 - strike
     // Pelvis initiates the turn, then the shoulders and finally the edge.
@@ -1424,8 +1476,8 @@ export class LivRig {
     const stroke = smoothstep(work, 0.47, 0.76) * (1 - smoothstep(work, 0.8, 1))
     const lean =
       -heave * 0.43 -
-      stop * 0.085 +
-      (0.13 + 0.094 * sprint) * run * forward +
+      stop * 0.24 +
+      0.8 * steps.lean * on * lerp(forward, 0.75, steps.back) +
       0.16 * acceleration +
       dash * (0.31 + 0.2 * forward) +
       stroke * 0.43 -
@@ -1436,7 +1488,7 @@ export class LivRig {
     const twist = lerp(side * swing * lerp(0.66, -0.82, smoothstep(t, 0.08, 0.42)), lead * 0.6, ready)
     const hipTurn = lerp(side * swing * lerp(0.34, -0.46, smoothstep(t, 0.03, 0.33)), lead * 0.27, ready)
     const drop =
-      stop * 0.058 +
+      stop * 0.11 +
       Math.max(0, -heave) * 0.19 +
       0.19 * dash +
       0.085 * guard +
@@ -1445,16 +1497,23 @@ export class LivRig {
       0.084 * stroke
 
     hips.position.set(
-      sway * 0.012 - transfer * (0.043 - 0.015 * sprint) - 0.036 * bank + 0.031 * side * swing,
-      0.965 + bob - drop,
+      sway * 0.012 + steps.hipOut * LEG * on - 0.036 * bank + 0.031 * side * swing,
+      lerp(0.965, 0.1 + steps.hipUp * LEG, on) - drop,
       -0.035 * guard - 0.037 * acceleration + 0.068 * thrust + 0.115 * driveCut - 0.055 * ready,
     )
     hips.rotation.set(
       0.018 + lean * 0.23,
-      -0.18 * stride * forward + strafe * run * 0.55 + hipTurn - 0.36 * turn,
-      0.073 * transfer - 0.027 * sway,
+      (1.3 * steps.pelvisYaw + 0.07 * carry) * on + 0.62 * veer + hipTurn - 0.36 * turn,
+      0.75 * steps.pelvisRoll * on - 0.027 * sway,
       'YXZ',
     )
+    const grasp = params.grip ?? 0
+    const lift = smoothstep(params.pry ?? 0, 0.55, 1)
+    const crouch = grasp * (1 - 0.6 * lift)
+    const strain = grasp * smoothstep(params.pry ?? 0, 0.25, 0.5) * (1 - lift)
+    hips.position.y -= 0.36 * crouch
+    hips.position.z -= 0.09 * crouch - 0.05 * grasp * lift
+    hips.rotation.x += 0.26 * crouch
     const collapse=params.collapse??0
     const kneel=smoothstep(collapse,0.07,0.58)
     const fold=smoothstep(collapse,0.48,1.04)
@@ -1468,22 +1527,22 @@ export class LivRig {
         breath * 0.018 -
         0.48 * catchForce +
         guard * 0.13 -
-        Math.abs(hit) * 0.19 +
-        0.06 * run * (push - 0.5),
+        Math.abs(hit) * 0.19,
       twist +
         0.5 * aimTurn -
         0.17 * catchForce -
         0.21 * loading +
-        (gun ? 0.29 + 0.065 * stride * forward : (sword ? 0.105 : 0.204) * stride * forward) +
+        (gun ? 0.29 + 0.5 * steps.chestYaw * on : (sword ? 0.75 : 1.25) * steps.chestYaw * on) +
+        0.34 * carry +
         0.13 * turn -
         0.18 * thrust +
-        0.11 * strafe * run +
+        0.12 * veer +
         0.13 * hit +
         0.24 * windup -
         0.19 * stroke,
-      0.03 * sway -
-        0.085 * transfer -
-        0.155 * strafe * run -
+      0.03 * sway +
+        0.9 * steps.chestRoll * on -
+        0.6 * steps.lean * strafe * on -
         bank * 0.21 -
         dash * strafe * 0.36 +
         0.29 * hit -
@@ -1496,11 +1555,13 @@ export class LivRig {
       relative(chest.position, hips, 0, 0.105, 0)
       chest.rotation.x += 0.92 * tuck
     }
+    chest.rotation.x += 0.6 * crouch - 0.34 * grasp * lift
     chest.rotation.x+=kneel*0.31+fold*1.03
     chest.rotation.z-=kneel*0.25
     relative(head.position, chest, 0, 0.631, 0.031)
     head.rotation.set(
       0.42 * tuck -
+        0.2 * crouch -
         0.027 + 0.13 * lean + 0.17 * loading + 0.32 * stroke + 0.022 * breath,
       turn * 0.48 + twist * 0.26 + 0.079 * sway - loading * 0.13,
       hit * 0.24 + 0.036 * sway - 0.09 * run * strafe,
@@ -1515,37 +1576,21 @@ export class LivRig {
     }
 
     for (const { foot, s, hip, shin } of this.sides) {
-      // The supporting foot stays flat. The other rolls off its toe and
-      // folds up behind the knee before reaching for the next contact.
-      const half = params.halfStance ?? PI / 2
-      const phase = THREE.MathUtils.euclideanModulo(gait + (s > 0 ? PI : 0) + half, 2 * PI)
-      const flight = clamp((phase - 2 * half) / (2 * PI - 2 * half), 0, 1)
-      // Cubic recovery matches the ground velocity at toe-off and at heel
-      // strike. The foot can travel past the hip before returning to plant.
-      const tangent = Math.min(2.1, (2 * PI - 2 * half) / half)
-      const step = phase <= 2 * half ? 1 - phase / half :
-        2 * smoothstep(flight, 0, 1) - 1 - tangent * flight * (1 - flight) * (1 - 2 * flight)
-      const recovery = sin(PI * (flight + 0.11 * sprint * sin(PI * flight))) ** 2 * run
-      const toe = sin(PI * smoothstep(flight, 0, 0.73)) * run
-      const heel = sin(PI * smoothstep(flight, 0.5, 1)) * run
-      const roll = toe * (1 - 0.8 * braceStep) - heel * (0.14 + 0.38 * reverse)
-      const outside = Math.max(0, strafe * s)
-      const plant = (1 - run) * (0.086 - guard * 0.22)
-      const sweep = (params.reach ?? 0.395 * run) * (1 - dash) * step
-      const reach = sweep - 0.062 * toe * (1 - reverse) + dash * s * 0.37
-      const across = s * (0.149 - 0.052 * sprint * run + 0.039 * guard + 0.04 * run * Math.abs(strafe))
+      const step = steps.feet[s < 0 ? 0 : 1]
+      const along = (step.ahead + 0.04) * LEG
+      const outside = step.out * LEG * s
+      const yaw = 0.95 * veer
       foot.position.set(
-        across + strafe * (sweep + s * 0.24 * dash) + s * 0.065 * outside * recovery,
-        0.1 +
-          (0.095 + 0.148 * sprint) * recovery * (1 - 0.5 * braceStep) +
-          0.077 * Math.abs(roll) +
-          dash * (s < 0 ? 0.125 : 0.013),
-        forward * reach + s * plant - 0.11 * s * Math.abs(strafe) * run + s * thrust * 0.135,
+        lerp(s * (0.149 + 0.039 * guard), strafe * along + outside * cos(yaw), on) + strafe * s * 0.24 * dash,
+        0.1 + step.up * LEG * on + dash * (s < 0 ? 0.125 : 0.013),
+        lerp(s * (0.086 - guard * 0.22) + s * thrust * 0.135, forward * along - outside * sin(yaw), on) +
+          dash * s * 0.37 +
+          stop * forward * (s > 0 ? 0.34 : -0.06),
       )
       foot.rotation.set(
-        (0.55 + 0.37 * sprint) * roll - 0.16 * recovery * (1 - reverse) + (s < 0 ? 0.66 : 0) * dash,
-        (0.105 - 0.065 * sprint) * s + (0.24 + 0.5 * outside) * strafe * run - 0.31 * turn,
-        0.16 * bank * recovery,
+        step.pitch * on + (s < 0 ? 0.66 : 0) * dash,
+        yaw + s * lerp(0.105, 0.05, on) - 0.31 * turn,
+        0.12 * bank * on,
         'YXZ',
       )
       if (tuck) {
@@ -1553,28 +1598,39 @@ export class LivRig {
         foot.position.lerp(this.point.set(s * 0.12, 0.36, 0.1 + 0.1 * s), tuck)
         foot.rotation.x += 0.7 * tuck
       }
+      if (dive) {
+        // One leg pushes off long behind her, the other follows bent.
+        const loose = dive * (1 - tuck)
+        foot.position.lerp(this.point.set(s * 0.1, s < 0 ? 0.12 : 0.3, s < 0 ? -0.24 : -0.3), loose)
+        foot.rotation.x += (s < 0 ? 1 : 1.3) * loose
+      }
+      if (grasp) {
+        // One foot under her, the other knee almost on the ground.
+        foot.position.lerp(this.point.set(s * 0.17, s > 0 ? 0.17 : 0.1, s > 0 ? -0.3 : 0.21), grasp)
+        foot.rotation.x = lerp(foot.rotation.x, s > 0 ? 0.85 : 0, grasp)
+      }
       if(kneel){
         foot.position.z-=kneel*(s<0?0.48:0.21)
         foot.rotation.x+=kneel*1.1
       }
       relative(hip.position, hips, s * 0.104, 0, 0)
-      this.pole.set(0.15 * s + 0.61 * run * strafe, 0, 1)
+      this.pole.set(0.15 * s + sin(yaw), 0, cos(yaw))
       this.bend(hip, shin, foot.position, thigh / 1000, 0.439)
     }
 
     const level = hips.position.y - 0.965 + breath * 0.008
     const drive = stride * forward
-    // Loose opposite-arm swing also forms the base pose for a carried blade.
+    relative(this.shoulders, chest, 0, 0.366, 0)
+    // Loose arms swing as they were recorded, hung from the shoulders so that they follow the chest.
     for (const { s } of this.sides) {
       const grip = s > 0 ? right : left
-      const pump = -s * drive
-      // Pump the arms harder at speed, elbows bent, hands crossing a little towards the centre.
-      grip.position.set(
-        s * (0.31 + run * 0.02) - stride * s * strafe * 0.084 - s * 0.05 * run * Math.max(0, pump),
-        0.858 + level + 0.26 * run + 0.19 * pump + 0.023 * s * sway,
-        0.101 + 0.42 * pump + 0.075 * run + 0.024 * sway,
+      const step = steps.feet[s < 0 ? 0 : 1]
+      grip.position.set(s * 0.31, 0.858 + level + 0.023 * s * sway, 0.101 + 0.024 * sway)
+      grip.position.lerp(
+        this.point.set(s * step.handOut, step.handUp, step.handAhead).multiplyScalar(LEG).add(this.shoulders),
+        on,
       )
-      grip.rotation.set(0.33 - pump * 0.36, 0.16 * s, -0.1 * s, 'YXZ')
+      grip.rotation.set(0.33 - 1.3 * (step.handAhead + 0.1) * on, 0.16 * s, -0.1 * s, 'YXZ')
     }
     if (params.tool !== undefined) {
       right.position.set(
@@ -1586,9 +1642,9 @@ export class LivRig {
       relative(left.position, right, -0.028, 0, -0.147)
       left.quaternion.copy(right.quaternion)
     } else if (sword) {
-      const carry = 0.047 * drive
+      const lilt = 0.047 * drive
       const high = next === 3 ? -0.26 : next === 2 || next === 5 ? 0 : next === 4 ? 0.37 : 0.22
-      right.position.set(0.095 + 0.066 * run - 0.028 * transfer, 1.097 + 0.74 * level + 0.038 * run, 0.466 - carry - 0.045 * run)
+      right.position.set(0.095 + 0.066 * run - 0.028 * transfer, 1.097 + 0.74 * level + 0.038 * run, 0.466 - lilt - 0.045 * run)
       right.position.lerp(
         this.point.set(0.043 + 0.32 * sin(arc), 1.247 + level + 0.69 * heave, 0.386 + 0.252 * cos(arc)),
         swing,
@@ -1596,11 +1652,18 @@ export class LivRig {
       right.position.lerp(this.point.set(0.025, 1.29 + level, 0.763), thrust)
       right.position.lerp(this.point.set(lead * 0.29, 1.253 + level + high, 0.38), ready)
       right.rotation.set(
-        lerp(lerp(lerp(-0.15 + carry, -heave * 1.29, swing), -0.07, thrust), -high * 1.45, ready),
+        lerp(lerp(lerp(-0.15 + lilt, -heave * 1.29, swing), -0.07, thrust), -high * 1.45, ready),
         lerp(lerp(0.17, arc, swing) * (1 - thrust), lead * (next === 5 ? 0.11 : next === 4 ? 0.61 : 1.26), ready),
         lerp(lerp(0.56, -arc * 0.34, swing), -lead * 0.31, ready),
         'YXZ',
       )
+      if (carry > 0.001) {
+        // Hung from the shoulders too: the sword rides the stride and never floats beside it.
+        relative(this.point, chest, 0.2, -0.07 + 0.35 * (steps.hipUp - 0.9), 0.17)
+        right.position.lerp(this.point, carry)
+        this.trailing.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, 0.55 * steps.chestYaw * on).multiply(TRAILING)
+        right.quaternion.slerp(this.trailing, carry)
+      }
     } else if (gun) {
       const profile = params.profile
       const kick = recoil * (profile?.recoil ?? 0.2)
@@ -1708,6 +1771,25 @@ export class LivRig {
         grip.position.lerp(this.point.set(s * 0.2, 0.66, 0.4), tuck * (linked && s < 0 ? 0 : 0.85))
         if (linked && s < 0) relative(left.position, right, 0, 0, sword ? -KNOT_GRIP : 0.12)
       }
+    if (dive) {
+      const loose = dive * (1 - tuck)
+      right.position.lerp(relative(this.point, chest, 0.17, 0.5, 0.42), loose)
+      if (linked) relative(left.position, right, sword ? 0 : -0.06, 0, sword ? -KNOT_GRIP : 0.12)
+      else left.position.lerp(relative(this.point, chest, -0.17, 0.52, 0.4), loose)
+    }
+    if (grasp)
+      for (const { s } of this.sides) {
+        const grip = s > 0 ? right : left
+        const shake = 0.007 * strain * sin(time * 51 + s)
+        grip.position.lerp(this.point.set(s * 0.2 + shake, lerp(0.56, 1.02, lift) + shake, lerp(0.55, 0.47, lift)), grasp)
+        // Palms up, under the rim.
+        grip.rotation.set(
+          lerp(grip.rotation.x, lerp(0.5, -0.35, lift), grasp),
+          lerp(grip.rotation.y, -0.25 * s, grasp),
+          lerp(grip.rotation.z, 1.3 * s, grasp),
+          'YXZ',
+        )
+      }
     if(kneel)for(const grip of [right,left]){
       grip.position.y+=(0.12-grip.position.y)*kneel
       grip.position.z+=(0.47+fold*0.24-grip.position.z)*kneel
@@ -1720,15 +1802,19 @@ export class LivRig {
       this.pole.set(s * (0.49 + 0.26 * swing), -0.86, -0.98)
       this.bend(upper, lower, grip.position, arm / 1000, 0.321)
     }
-    const wind = move * 0.76 + 0.55 * dash + stop * 0.42 + 0.12 * (1 + sin(time * 2.15))
+    const wind = (move * 0.76 + 0.55 * dash) * lerp(1, 0.4 + 0.6 * Math.max(0, forward), on) + stop * 0.42 + 0.12 * (1 + sin(time * 2.15))
     const trail = turn + strafe * run * 0.94 + twist * 0.69 + bank * 0.74
     relative(this.cloth.scarf[0].position, chest, -0.129, 0.406, -0.102)
     relative(this.cloth.short[0].position, chest, -0.109, 0.417, -0.116)
     relative(this.cloth.pony[0].position, head, 0, 0.132, -0.169)
     this.spineAxis.subVectors(this.head.position, this.hips.position)
-    this.longPanel.update(this.cloth.scarf, 0.128, hips.position, this.spineAxis, time, dt, move, dash, trail, gait)
-    this.shortPanel.update(this.cloth.short, 0.119, hips.position, this.spineAxis, time, dt, move, dash, trail, gait)
+    // The air comes from where she is going, whichever way she faces.
+    const ahead = lerp(1, forward, on)
+    this.longPanel.update(this.cloth.scarf, 0.128, hips.position, this.spineAxis, time, dt, move, dash, trail, gait, ahead, strafe * on)
+    this.shortPanel.update(this.cloth.short, 0.119, hips.position, this.spineAxis, time, dt, move, dash, trail, gait, ahead, strafe * on)
     this.flow(this.cloth.pony, 0.094, time + 0.14, dt, wind, trail, gait)
+    this.root.updateWorldMatrix(true, false)
+    this.sash.update(this.root.matrixWorld, hips, this.limbs, dt, time)
   }
 
   // Each link is a damped spring towards a wind-blown target: stiff at the pin,

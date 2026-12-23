@@ -7,6 +7,8 @@ import { Gore } from './gore.ts'
 import { ShotLight, lightBloom } from './shotLight.ts'
 import { claw } from './hunt.ts'
 import { redKnot } from './redKnot.ts'
+import { Stride } from './stride.ts'
+import { Tumble } from './tumble.ts'
 import { dive } from './shrike.ts'
 import { SkinwalkerView } from './skinwalker.ts'
 import { Creatures } from './creatures.ts'
@@ -41,6 +43,8 @@ import { convergenceRadius } from './wardens.ts'
 import { RuneView, RUNE_COLORS } from './runes.ts'
 import { buildGun } from './gunModels.ts'
 import type { CombatSim, CombatEvent, Enemy, EnemyKind, WeaponId } from './combat.ts'
+import { CHEST_TICKS } from './champions.ts'
+import { CACHE_TICKS } from './spoils.ts'
 
 const TAU = Math.PI * 2
 const ENEMY_CAPACITY = 256
@@ -229,7 +233,6 @@ const FEATHER = new THREE.Color('#1b1e2a')
 const MARROW = new THREE.Color('#d8cda8')
 const SANDS = new THREE.Color('#a874e8')
 /** Seconds for one roll: the dash itself and the beat in which she finds her feet. */
-const ROLL = 0.34
 const VAPOR = new THREE.Color('#8fb4c4')
 function signature(id: WeaponId | 'enemy') {
   return id === 'katana' || id === 'enemy' || id === 'sun' || id === 'storm' ? undefined : flight[id]
@@ -993,10 +996,12 @@ export class Actors {
   private readonly dashOrigin = new THREE.Vector2()
   private dash = 0
   /** Seconds into the roll of a dash, and its direction. Negative when none is under way. */
-  private rollAge = -1
-  private readonly rollAxis = new THREE.Vector3()
-  private readonly rollTurn = new THREE.Quaternion()
-  private readonly rollPivot = new THREE.Vector3()
+  private readonly stride = new Stride()
+  private readonly dodge = new Tumble()
+  /** Her hands on a lid: how far it has come, how much of her is in it and where it stands. */
+  private pry = 0
+  private grip = 0
+  private readonly lidAt = { x: 0, y: 0, reach: 1 }
   private yaw = 0
   private gait = 0
   private move = 0
@@ -1132,7 +1137,7 @@ export class Actors {
     this.shotWeapon = undefined
     this.hitTilt = 0
     this.dash = 0
-    this.rollAge = -1
+    this.dodge.stop()
     this.bloodSpots = 0
     this.hunter.clear()
     this.creatures.clear()
@@ -1654,7 +1659,7 @@ export class Actors {
     // Capture a world-space origin. A spent flash must never jump to a
     // different barrel as the player turns, holsters or switches weapons.
     const tip = left ? this.leftLaunch.copy(this.leftMuzzle) : this.launch.copy(this.muzzle)
-    if (this.rollAge >= 0) {
+    if (this.dodge.p >= 0) {
       const { x: hx, z: hy } = this.heroShadow.position
       tip.set(hx + event.dx * 0.6, 0.95, hy + event.dy * 0.6)
     }
@@ -3064,8 +3069,8 @@ export class Actors {
         case 'dash': {
           this.dash = 1
           this.dashOrigin.set(event.x, event.y)
-          this.rollAge = 0
-          this.rollAxis.set(event.dy, 0, -event.dx)
+          if (this.move > 0.42 && !(this.dodge.p >= 0 && this.dodge.p < 0.8)) this.dodge.start(event.dx, event.dy, this.yaw)
+          else this.dodge.stop()
           // The ground gives where she pushes off, and throws its dust behind her.
           for (let i = 0; i < 7; i++) {
             const a = Math.random() * 1.5 - 0.75,
@@ -3098,33 +3103,52 @@ export class Actors {
     this.tools.visible = false
   }
 
-  /**
-   * Turn the whole body once about the axis across the dash. Seen from her own front that is a dive
-   * roll ahead, an aerial to the side and a flip away, from the same few lines. A round fired during
-   * it leaves from where her hands would have been.
-   */
-  private roll(dt: number, player: CombatSim['player']) {
-    if (this.rollAge < 0) return 0
-    this.rollAge += dt
-    const p = this.rollAge / ROLL
-    if (p >= 1) {
-      this.rollAge = -1
-      // She lands on one foot and skids.
-      const side = this.rollAxis
-      for (let i = -1; i <= 1; i += 2)
-        this.poolFx('smoke', player.x + side.x * 0.16 * i, player.y + side.z * 0.16 * i, 0.06, side.z * -1.3, side.x * 1.3, 0.5, 0.34, 0.24, STONE)
-      return 0
+  /** She goes down on one knee, gets her fingers under the lid and heaves. */
+  private pryOpen(dt: number, sim: CombatSim) {
+    const lid = sim.atHand
+    if (lid?.taken && lid.openedAt < 0 && sim.status === 'active') {
+      const war = 'source' in lid
+      this.pry = Math.min(1, lid.worked / (war ? CHEST_TICKS : CACHE_TICKS))
+      this.grip = Math.min(1, this.grip + dt * 9)
+      this.lidAt.x = lid.x
+      this.lidAt.y = lid.y
+      this.lidAt.reach = war ? 1.02 : 0.82
+    } else {
+      this.grip = Math.max(0, this.grip - dt * 5)
+      if (this.grip) this.pry = 1
     }
-    const { smoothstep } = THREE.MathUtils
+    const { grip, lidAt } = this
+    if (!grip) return
     const { root } = this.hero.rig
-    this.rollTurn.setFromAxisAngle(this.rollAxis, TAU * smoothstep(p, 0.02, 0.9))
-    const hop = Math.sin(Math.PI * Math.min(1, p * 1.1)) * 0.34
-    const lift = this.rollPivot.set(0, 0.66, 0).applyQuaternion(this.rollTurn)
-    root.position.x -= lift.x
-    root.position.y += 0.66 - lift.y + hop
-    root.position.z -= lift.z
-    root.quaternion.premultiply(this.rollTurn)
-    return smoothstep(p, 0, 0.18) * (1 - smoothstep(p, 0.62, 0.96))
+    const dx = root.position.x - lidAt.x,
+      dz = root.position.z - lidAt.y
+    const d = Math.hypot(dx, dz)
+    if (d > 3) return void (this.grip = 0)
+    // Close enough to reach it, and square to it.
+    if (d > 0.05) {
+      root.position.x += ((dx / d) * lidAt.reach - dx) * grip
+      root.position.z += ((dz / d) * lidAt.reach - dz) * grip
+      const off = Math.atan2(-dx, -dz) - root.rotation.y
+      root.rotation.y += Math.atan2(Math.sin(off), Math.cos(off)) * grip
+    }
+    if (grip > 0.35) this.hero.weapon.visible = false
+  }
+  /** At a run a dash is a roll: ahead, over a shoulder to the side, or backwards. From standing it is a low, fast step. */
+  private roll(dt: number, player: CombatSim['player']) {
+    const tumble = this.dodge
+    if (tumble.p < 0) return
+    const before = tumble.p
+    // Steel and lead do not wait: a blow in the middle of it brings her to her feet at once.
+    const busy = before > 0.4 && (this.strike > 0.2 || this.queued)
+    const done = tumble.play(busy ? dt * 1.9 : dt, this.hero.rig.root)
+    // Dust where the shoulder meets the ground, and where her feet do.
+    const down = before < 0.5 && tumble.p >= 0.5
+    if (done || down)
+      for (let i = -1; i <= 1; i += 2) {
+        const a = (Math.random() - 0.5) * 2.4 + Math.atan2(this.velocityX, this.velocityY) + Math.PI
+        const s = down ? 1.6 : 1.2
+        this.poolFx('smoke', player.x + Math.cos(a) * 0.16 * i, player.y - Math.sin(a) * 0.16 * i, 0.06, Math.sin(a) * s, Math.cos(a) * s, 0.5, down ? 0.44 : 0.34, down ? 0.32 : 0.22, STONE)
+      }
   }
 
   private walk(dt: number, heading: number) {
@@ -3149,22 +3173,18 @@ export class Actors {
     const bearing = Math.hypot(this.drift.x, this.drift.y)
     const strafe = (cos * this.drift.x - sin * this.drift.y) / Math.max(0.055, bearing)
     const forward = (sin * this.drift.x + cos * this.drift.y) / Math.max(0.055, bearing)
-    const jog = THREE.MathUtils.smoothstep(speed, 0.34, 0.89)
-    const cadence = Math.min(17.6, 4.55 + 7.7 * Math.sqrt(speed) + 1.05 * jog + 1.45 * Math.abs(strafe))
-    // At sprint speed each foot spends less than half the cycle on the ground.
-    // The leg sweeps backwards at the same speed as the actor travels.
-    const reach = 0.335 + 0.082 * jog - 0.115 * Math.abs(strafe) - 0.085 * Math.max(0, -forward)
-    const halfStance = THREE.MathUtils.clamp((reach * cadence) / Math.max(0.01, speed * 5.6), 0.54, 1.88 - jog * 0.34)
-    const step = Math.floor((this.gait + halfStance) / Math.PI)
-    this.gait += dt * cadence * Math.min(1, speed * 8) * (1 - this.dash)
-    const phase = Math.floor((this.gait + halfStance) / Math.PI)
+    // The strides are recorded ones. Their pace keeps the standing foot still on the ground.
+    const ground = speed * 5.6
+    const { cadence, half } = this.stride.pace(ground, forward)
+    const step = Math.floor((this.gait + half) / Math.PI)
+    this.gait += dt * cadence * (1 - this.dash)
+    const phase = Math.floor((this.gait + half) / Math.PI)
     return {
       move: this.move,
       contact: phase !== step && speed > 0.16 ? (phase % 2 ? 1 : -1) : 0,
       brake: this.brake,
       gait: this.gait,
-      halfStance,
-      reach: Math.min(reach, (speed * 5.6 * halfStance) / cadence),
+      speed: ground,
       bank: THREE.MathUtils.clamp(cos * dx - sin * dy, -1, 1),
       drive: THREE.MathUtils.clamp(sin * dx + cos * dy, -1, 1),
       strafe,
@@ -3290,7 +3310,9 @@ export class Actors {
       this.hero.rig.root.position.x += player.aimX * commit
       this.hero.rig.root.position.z += player.aimY * commit
     }
-    const tuck = this.roll(dt, player)
+    this.pryOpen(dt, sim)
+    this.roll(dt, player)
+    const { tuck, dive } = this.dodge
     if (this.dash > 0) {
       const vx = player.x - this.dashOrigin.x,
         vy = player.y - this.dashOrigin.y
@@ -3331,8 +3353,11 @@ export class Actors {
       feed,
       aimTurn: Math.atan2(Math.sin(heading - this.yaw), Math.cos(heading - this.yaw)),
       shoulder: age < 0.42 ? age * 26 * Math.exp(-age * 11) : 0,
-      dash: this.dash * (1 - tuck),
+      dash: this.dodge.p >= 0 ? 0 : this.dash,
       tuck,
+      dive,
+      pry: this.pry,
+      grip: this.grip,
       rising: this.rising,
       bladeStep: flail && this.bladeStep === 3 ? 4 : this.bladeStep,
       chamber: sword && this.bladeStep && sim.nextBladeStep && beat < 1 ? sim.nextBladeStep : 0,

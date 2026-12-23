@@ -343,6 +343,59 @@
   line-height: 1.4;
   text-wrap: balance;
 }
+:is(.live-show li, .haul-text) > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 3px 5px;
+}
+/* What it does, with a green arrow on every number that rose. */
+:is(.live-show li, .haul-text) q {
+  color: #f1f7f2;
+  font: 600 14px/1.25 var(--sans);
+  quotes: none;
+  text-shadow:
+    0 0 5px #000,
+    0 1px 2px #000;
+  text-wrap: balance;
+}
+:is(.live-show li, .haul-text) q s {
+  margin-right: 3px;
+  color: #a9b6b1;
+  text-decoration: none;
+}
+:is(.live-show li, .haul-text) q b {
+  color: #6dff9c;
+  font: 800 15px/1 var(--sans);
+}
+:is(.live-show li, .haul-text) q b::before {
+  content: '';
+  display: inline-block;
+  width: 0.62em;
+  height: 0.66em;
+  margin-right: 0.16em;
+  background: currentColor;
+  clip-path: polygon(50% 0, 100% 54%, 69% 54%, 69% 100%, 31% 100%, 31% 54%, 0 54%);
+}
+/* Hers for good, or for as long as this run lasts. */
+.stay {
+  padding: 2px 8px 3px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: #061014d9;
+  color: #9fe9ff;
+  font: 700 11px/1.2 var(--sans);
+}
+.stay[data-stay='keep'] {
+  background: #ffd46b;
+  border-color: #ffe9ae;
+  color: #2a1c05;
+}
+/* With several finds the numbers say enough, and the rows keep clear of each other. */
+.live-show:is([data-count='4'], [data-count='5'], [data-count='6'], [data-count='7']) li small {
+  display: none;
+}
 /* What is counted rather than shown, in one row by the button. */
 .live-show .live-goods {
   display: flex;
@@ -378,6 +431,9 @@
   }
   .live-show h2 {
     font-size: 25px;
+  }
+  .live-show:not([data-count='1']) li small {
+    display: none;
   }
   .live-show li small {
     display: -webkit-box;
