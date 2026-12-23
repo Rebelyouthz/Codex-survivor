@@ -2909,8 +2909,10 @@ export class CombatSim {
     for (let phase = this.route ? 3 : 1; phase > 0; phase--) this.furnish(phase)
   }
 
+  /** How much of the last step the picture being made has not come to yet. Only ever set while drawing. */
+  behind = 0
   get elapsed() {
-    return this.tick / 60
+    return (this.tick - this.behind) / 60
   }
   get synergy() {
     return (

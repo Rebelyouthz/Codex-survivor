@@ -664,6 +664,7 @@ export class World {
     this.air(theme, random)
     if (site === 'salisbury') this.rain(random)
     this.setupDebris()
+    this.settleStones()
     if (site !== 'hideout') this.dress(site, seed)
     this.gatherLamps(this.root)
   }
@@ -1077,6 +1078,7 @@ export class World {
   }
 
   private destructible(mesh: THREE.Mesh, kind: 'rock' | 'crystal', height: number, radius: number) {
+    this.stones.delete(mesh)
     this.addScenery({
       x: mesh.position.x,
       z: mesh.position.z,
@@ -1355,7 +1357,40 @@ export class World {
     mesh.castShadow = true
     mesh.receiveShadow = true
     this.root.add(mesh)
+    this.stones.add(mesh)
     return mesh
+  }
+  /** Stones of the place now being built that nothing will ever move or break. */
+  private readonly stones = new Set<THREE.Mesh>()
+  /** A ring of forty stones is forty drawings, and forty more for the shadows. Neighbours become one. */
+  private settleStones() {
+    const heaps = new Map<string, THREE.Mesh[]>()
+    for (const stone of this.stones) {
+      const { x, z } = stone.position
+      const place = [(stone.material as THREE.Material).uuid, stone.receiveShadow, Math.floor(x / 14 + 0.5), Math.floor(z / 14 + 0.5)].join()
+      const heap = heaps.get(place)
+      if (heap) heap.push(stone)
+      else heaps.set(place, [stone])
+    }
+    this.stones.clear()
+    for (const heap of heaps.values()) {
+      if (heap.length < 2) continue
+      for (const stone of heap) {
+        stone.updateMatrix()
+        stone.geometry.applyMatrix4(stone.matrix)
+      }
+      const geometry = mergeGeometries(heap.map((stone) => stone.geometry))
+      if (!geometry) throw new Error('Stones of one place differ in what they are made of')
+      const [first] = heap
+      const whole = new THREE.Mesh(geometry, first!.material)
+      whole.castShadow = true
+      whole.receiveShadow = first!.receiveShadow
+      for (const stone of heap) {
+        this.root.remove(stone)
+        stone.geometry.dispose()
+      }
+      this.root.add(whole)
+    }
   }
 
   private cutAway(material: THREE.Material, tree = false) {

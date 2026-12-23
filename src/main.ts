@@ -11,7 +11,8 @@ import { lockStart } from './chamber.ts'
 import { ARMS, CARDS, EXTRAS, FIELD_CARDS, MANUALS, type CardChoice } from './combat.ts'
 import { wardenHints } from './wardens.ts'
 import { Descent, descentDuration } from './descent.ts'
-import { buildShaders, keepPrograms, rememberUnpacking, Sharpness } from './graphics.ts'
+import { buildShaders, Idle, keepPrograms, rememberUnpacking, Sharpness } from './graphics.ts'
+import { Between, Pace } from './between.ts'
 import { Gauge, readReport, reportMarkup, reportText, saveReport, type Scene as GaugeScene } from './gauge.ts'
 import { grades, artifactGate } from './coffer.ts'
 import { fieldLines } from './fieldLines.ts'
@@ -199,8 +200,37 @@ try {
   throw new Error('WebGL 2 unavailable')
 }
 
-const renderScale = Math.min(window.devicePixelRatio || 1, compactGraphics ? 1.2 : 1.5)
-renderer.setPixelRatio(renderScale)
+/**
+ * How many points the picture has for each point of the page. A phone has three of its own, and a figure drawn with
+ * barely more than one is a smudge that crawls as it moves. Phones begin in the middle and find their own step.
+ */
+const SHARP = [1.8, 1.5, 1.2, 1]
+const DAY = 86_400_000
+function keptSharpness(): { at: number; closed?: number; day?: number } {
+  try {
+    const kept = JSON.parse(localStorage.getItem('noll.sharp') ?? '{}') as { at?: number; closed?: number; day?: number }
+    const fresh = Date.now() / DAY - (kept.day ?? 0) < 7
+    return { at: Number(kept.at) || 1.5, closed: fresh ? kept.closed : undefined }
+  } catch {
+    return { at: 1.5 }
+  }
+}
+const sharpnessFor = () => {
+  const dpr = window.devicePixelRatio || 1
+  const kept = keptSharpness()
+  return new Sharpness(SHARP.map((s) => Math.min(dpr, s)), kept.at, kept.closed)
+}
+function resharpen(scale: number) {
+  renderer.setPixelRatio(scale)
+  try {
+    localStorage.setItem('noll.sharp', JSON.stringify({ at: scale, closed: sharpness.closed, day: Date.now() / DAY }))
+  } catch {
+    // Found again next time.
+  }
+}
+let sharpness = sharpnessFor()
+const renderScale = () => (compactGraphics ? sharpness.scale : Math.min(window.devicePixelRatio || 1, 1.5))
+renderer.setPixelRatio(renderScale())
 rememberUnpacking(renderer.getContext() as WebGL2RenderingContext)
 // Asking whether a shader compiled forces it to finish on the spot. Only a developer needs the answer.
 renderer.debug.checkShaderErrors = import.meta.env.DEV
@@ -247,7 +277,6 @@ actors.creatures.warm = async (body, textures) => {
   }
   return buildShaders(renderer, body, camera, scene)
 }
-let sharpness = new Sharpness(renderScale)
 /** Set while a new place builds its shaders, off screen. It ends with one hidden frame that uploads the rest. */
 let settling: 'no' | 'building' | 'ready' = 'no'
 /** Move to another place: keep every shader so far, and build what is new without holding up the frame. */
@@ -295,12 +324,11 @@ let idleFrames = 0
 function applyGraphics() {
   idleFrames = -1
   const quality = settings.graphics
-  const scale = quality === 'low' ? 0.76 : quality === 'medium' ? 1 : quality === 'high' ? 1.65 : renderScale
+  const scale = quality === 'low' ? 0.76 : quality === 'medium' ? 1 : quality === 'high' ? 1.8 : renderScale()
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, scale))
   renderer.shadowMap.enabled = quality !== 'low'
   // Half-size skins on phones: a creature is about 130 pixels tall there, and eleven full sets take 140 MB.
   actors.creatures.slim = compactGraphics && quality !== 'high'
-  sharpness = new Sharpness(scale)
   actors.creatures.detail =
     quality === 'low' ? 5 : quality === 'medium' ? 9 : quality === 'high' ? 22 : compactGraphics ? 7 : 15
   actors.effects.density =
@@ -567,6 +595,12 @@ let runId = ''
 let chase: RunRecord | undefined
 let chased = { time: false, score: false }
 let accumulator = 0
+/** Places between two steps of the fight, and the clock of the screen. */
+let between: Between | undefined
+let chaseBetween: Between | undefined
+const pace = new Pace()
+/** Where the camera was asked to look at the last picture. */
+const viewed = new THREE.Vector3()
 let shake = 0
 /** How far the picture has stepped back for the host of the fourth map. */
 let hallView = 0
@@ -1369,6 +1403,7 @@ if (import.meta.env.DEV)
     __world: world,
     __turf: turf,
     __actors: actors,
+    __camera: camera,
     __renderer: renderer,
     __showpiece: showpiece,
     __launch: (endless = false, stage = 1) => {
@@ -4173,7 +4208,10 @@ function exploreIntro(delta: number, now: number) {
         cmd.aimX = cmd.moveX
         cmd.aimY = cmd.moveY
       }
+      if (chaseBetween?.of !== pursuit) chaseBetween = new Between(pursuit)
+      chaseBetween.restore()
       while (accumulator >= 1 / 60) {
+        chaseBetween.remember()
         pursuit.step(cmd)
         hero.x = THREE.MathUtils.clamp(hero.x, -11, 11)
         hero.y = THREE.MathUtils.clamp(hero.y, -7, 47)
@@ -4183,11 +4221,14 @@ function exploreIntro(delta: number, now: number) {
         if (settings.shake && pursuit.events.some((e) => e.type === 'kill' || e.type === 'hurt')) shake = 0.16
         accumulator -= 1 / 60
       }
+      chaseBetween.show(accumulator * 60)
+      actors.real = chaseBetween.hero
       p.x = hero.x
       p.y = hero.y
       world.contact(p.x, p.y, Math.hypot(cmd.moveX, cmd.moveY))
     }
     actors.sync(pursuit, modalKind ? 0 : delta)
+    chaseBetween?.restore()
   } else if (!modalKind && !claiming) {
     const moving = Math.hypot(cmd.moveX, cmd.moveY) > 0.01
     introSpeed = THREE.MathUtils.damp(introSpeed, moving ? HERO.speed : 0, 12, delta)
@@ -4305,6 +4346,7 @@ function avoidBuildings(p: Location) {
 
 let miningVein = false
 let shadowSweep = 0
+const idle = new Idle()
 let coveredSince = 0
 /** On a phone the camp's panel is the whole page, and nothing of the world is left to see. */
 let panelFull = false
@@ -4335,11 +4377,29 @@ const padMenus = new PadMenus((index) => {
     if (index === 15) element('compass-toggle').click()
   } else if (index === 15 && !element('echo-track').hidden) element('echo-track').click()
 })
+/**
+ * The camera eases after her as if it had been moving all the time since the last picture. Stepping it once a
+ * picture lets it fall a little further behind whenever a picture is late, and that shows as a jolt.
+ */
+function follow(delta: number, rate: number) {
+  const ease = rate * delta
+  if (ease <= 0) return
+  // Somebody was put somewhere else: there is no way there to follow.
+  if (viewed.distanceToSquared(view) > 4) viewed.copy(view)
+  const left = Math.exp(-ease)
+  const lag = (1 - left) / ease
+  focus.x = view.x + (focus.x - viewed.x) * left - (view.x - viewed.x) * lag
+  focus.y = view.y + (focus.y - viewed.y) * left - (view.y - viewed.y) * lag
+  focus.z = view.z + (focus.z - viewed.z) * left - (view.z - viewed.z) * lag
+  viewed.copy(view)
+}
 function frame(now: number): void {
   requestAnimationFrame(frame)
   padMenus.update(now)
   const frameTime = now - previous
-  const delta = THREE.MathUtils.clamp(frameTime / 1000, 0, 0.085)
+  const delta = pace.step(frameTime)
+  // The fight is always itself between two pictures, whatever way the last one ended.
+  between?.restore()
   previous = now
   if (
     contextLost ||
@@ -4351,7 +4411,7 @@ function frame(now: number): void {
     return
   if (settings.graphics === 'auto' && compactGraphics && !modalKind && !claiming && !crossing) {
     const scale = sharpness.frame(frameTime)
-    if (scale) renderer.setPixelRatio(scale)
+    if (scale) resharpen(scale)
   }
   gauge.begin(performance.now())
   const fighting = screen === 'run' && !modalKind && !claiming && !crossing && !panelOpen && settling === 'no'
@@ -4398,6 +4458,8 @@ function frame(now: number): void {
         }
         const before = active.elapsed
         const wasHome = active.inCamp
+        if (between?.of !== active) between = new Between(active)
+        between.remember()
         active.step(input)
         if (active.status === 'active') {
           field.advanceTimber(step, landTimber)
@@ -4536,6 +4598,9 @@ function frame(now: number): void {
     }
     gauge.to('fight', performance.now())
     if (sim) {
+      // From here on everything stands where it is at this very moment, not where the last step left it.
+      if (between?.of === sim) between.show(Math.min(1, accumulator * 60))
+      actors.real = between?.of === sim ? between.hero : undefined
       if (now - inputTime > 85) {
         updateHud()
         inputTime = now
@@ -4607,7 +4672,7 @@ function frame(now: number): void {
       view.z += THREE.MathUtils.clamp((goat.y - hero.y) * 0.24, -2.2, 1.6) * hallView
     }
   }
-  focus.lerp(view, 1 - Math.exp(-delta * (10 - 6 * hallView)))
+  follow(delta, 10 - 6 * hallView)
   shake *= Math.pow(0.0016, delta)
   kick *= Math.exp(-delta * 11)
   const portrait = 1 - THREE.MathUtils.smoothstep(camera.aspect, 0.49, 1.03)
@@ -4650,6 +4715,11 @@ function frame(now: number): void {
   // Three floors the buffer size but rounds viewport coordinates.
   // Derive the world viewport from the actual canvas, even at fractional
   // resolution after a rotation, forge preview or adaptive quality change.
+  if (settling === 'ready' && settings.graphics === 'auto' && compactGraphics) {
+    // The first picture of a new place takes its time anyway.
+    const better = sharpness.rest()
+    if (better) resharpen(better)
+  }
   const scale = renderer.getPixelRatio()
   renderer.setViewport(0, 0, renderer.domElement.width / scale, renderer.domElement.height / scale)
   // New casters appear as weapons, foes and buildings spawn; a twice-a-second
@@ -4660,11 +4730,15 @@ function frame(now: number): void {
       if (actors.creatures.rehearse(selectedStage)) actors.hunter.prepare()
     if (renderer.shadowMap.enabled) stabilizeShadowCasters(scene)
     keepPrograms(renderer)
+    idle.gather(scene, world.window)
   }
-  // Phones redraw the shadows every other frame. The shadow of a runner is a frame old, which no eye finds.
-  renderer.shadowMap.autoUpdate = !compactGraphics
+  // A shadow drawn every other picture trails her feet in one and catches up in the next: a shake of its own.
+  // Only a phone that is falling behind saves half of them.
+  idle.skip(scene, world.window)
+  renderer.shadowMap.autoUpdate = !compactGraphics || sharpness.easy
   renderer.shadowMap.needsUpdate ||= settling !== 'no' || shadowSweep % 2 === 0
   render(now, delta)
+  between?.restore()
   gauge.to('drawing', performance.now())
   if (gauge.end(now, fighting, gaugeScene) && settings.gauge && fighting)
     gaugeLine.textContent =

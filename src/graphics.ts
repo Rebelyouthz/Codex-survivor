@@ -124,26 +124,98 @@ export async function buildShaders(
   await primePrograms(renderer)
 }
 
+/** The ground the camera sees, as the world keeps it. */
+type Seen = { left: number; right: number; near: number; far: number }
+/** How far outside the picture something can stand and still throw its shadow into it. */
+const REACH = 11
+
 /**
- * Picks the sharpness a phone can hold. It only ever steps down, twice at most: giving a
- * canvas a new size costs a visible hitch, and browsers on phones are slow to give the old
- * picture's memory back, so going up and down again is worse than either level.
+ * What need not be drawn right now. The renderer picks a shader and sets all its numbers even for a pool with
+ * nothing in it, once for the picture and once for the shadow; that was half of all it did in a quiet fight. And
+ * the sun lights far more ground than the camera sees, so it drew the shadow of every rock on fifty metres.
+ * A mesh on no layer is passed over by both, and its `visible` stays with whoever owns it.
+ */
+export class Idle {
+  private readonly pools: THREE.InstancedMesh[] = []
+  private readonly far: THREE.Mesh[] = []
+  private readonly ball = new THREE.Sphere()
+  private left = Infinity
+  private near = Infinity
+
+  /** Now and then: which pools there are, and what stands too far away to matter. */
+  gather(scene: THREE.Scene, seen?: Seen) {
+    for (const mesh of this.pools) mesh.layers.mask = 1
+    for (const mesh of this.far) mesh.layers.mask = 1
+    this.pools.length = this.far.length = 0
+    this.left = seen?.left ?? Infinity
+    this.near = seen?.near ?? Infinity
+    const known = seen && Number.isFinite(seen.left) && seen.right > seen.left
+    scene.traverse((o) => {
+      const mesh = o as THREE.InstancedMesh
+      if (!mesh.isMesh || mesh.layers.mask !== 1) return
+      if (mesh.isInstancedMesh) {
+        this.pools.push(mesh)
+        return
+      }
+      if (!known || !mesh.castShadow || !mesh.frustumCulled || (o as THREE.SkinnedMesh).isSkinnedMesh) return
+      if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere()
+      const { center, radius } = this.ball.copy(mesh.geometry.boundingSphere!).applyMatrix4(mesh.matrixWorld)
+      const reach = radius + REACH
+      if (
+        center.x > seen.left - reach &&
+        center.x < seen.right + reach &&
+        center.z > seen.near - reach &&
+        center.z < seen.far + reach
+      )
+        return
+      mesh.layers.mask = 0
+      this.far.push(mesh)
+    })
+  }
+  /** Before every picture. */
+  skip(scene: THREE.Scene, seen?: Seen) {
+    if (seen && (Math.abs(seen.left - this.left) > 5 || Math.abs(seen.near - this.near) > 5)) this.gather(scene, seen)
+    for (const pool of this.pools) pool.layers.mask = pool.count > 0 ? 1 : 0
+  }
+}
+
+/**
+ * Picks the sharpness a phone can hold. It goes down when two stretches in a row were slow. It goes up again only
+ * where nobody sees the canvas change its size, behind the cover of a new place, one step at a time, and only
+ * after a long stretch at full pace. A step that proved too much stays closed for the visit.
  */
 export class Sharpness {
   private readonly steps: number[]
-  private at = 0
+  private at: number
   private sum = 0
   private count = 0
   private slow = 0
+  private held = 0
+  private top = 0
   private fastest = Infinity
   /** The quickest pace this screen has shown. A phone saving power runs at 30, and that is not our load. */
   private floor = Infinity
 
-  constructor(full: number) {
-    this.steps = [full, Math.min(full, 1), Math.min(full, 0.84)].filter((s, i, all) => !i || s < all[i - 1]! - 0.02)
+  /** `steps` from the sharpest down. `start` is where this device ended last time, `closed` what it could not hold. */
+  constructor(steps: readonly number[], start: number, closed = Infinity) {
+    this.steps = steps.filter((s, i, all) => !i || s < all[i - 1]! - 0.02)
+    const from = (limit: number) => {
+      const near = this.steps.findIndex((s) => s <= limit)
+      return near < 0 ? this.steps.length - 1 : near
+    }
+    this.top = from(closed - 0.02)
+    this.at = Math.max(this.top, from(start + 0.02))
+  }
+  /** The sharpest step still open, for the notes this device keeps. */
+  get closed() {
+    return this.top ? this.steps[this.top - 1] : undefined
   }
   get scale() {
     return this.steps[this.at]!
+  }
+  /** The last stretches kept the pace of the screen: there is time for a little extra. */
+  get easy() {
+    return this.slow === 0
   }
   /** Feed one frame. Returns the new scale when it is time to change. */
   frame(ms: number): number | undefined {
@@ -157,9 +229,18 @@ export class Sharpness {
     this.sum = this.count = 0
     this.fastest = Infinity
     this.slow = mean > Math.max(21.5, this.floor * 1.4) ? this.slow + 1 : 0
+    // Held means hardly a picture missed, not merely good enough.
+    this.held = mean < Math.max(17.6, this.floor * 1.1) ? this.held + 1 : 0
     // Two bad stretches in a row: a single one is a menu, a loading creature or a warning from the system.
     if (this.slow < 2 || this.at === this.steps.length - 1) return
-    this.slow = 0
-    return this.steps[++this.at]
+    this.slow = this.held = 0
+    this.top = ++this.at
+    return this.steps[this.at]
+  }
+  /** The picture is covered. Returns the new scale if the device has earned one. */
+  rest(): number | undefined {
+    if (this.held < 12 || this.at <= this.top) return
+    this.held = 0
+    return this.steps[--this.at]
   }
 }

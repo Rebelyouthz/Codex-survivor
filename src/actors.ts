@@ -1002,6 +1002,8 @@ export class Actors {
   private move = 0
   private velocityX = 0
   private velocityY = 0
+  /** Where she truly stands while the picture shows her between two steps. */
+  real?: { x: number; y: number }
   private previousTick?: number
   private trailTick = -1
   private lastMotion?: number
@@ -3228,18 +3230,19 @@ export class Actors {
     if(sim.status!=='dead')this.fallTime=0
     const player = sim.player
     // Estimate velocity only on simulation ticks. A 120 Hz display sees the same fixed tick twice.
+    const real = this.real ?? player
     if (this.previousTick !== sim.tick) {
       if (this.previousTick !== undefined && sim.tick > this.previousTick) {
         const sampleSeconds = (sim.tick - this.previousTick) / 60
-        this.velocityX = (player.x - this.previousX) / (5.6 * sampleSeconds)
-        this.velocityY = (player.y - this.previousY) / (5.6 * sampleSeconds)
+        this.velocityX = (real.x - this.previousX) / (5.6 * sampleSeconds)
+        this.velocityY = (real.y - this.previousY) / (5.6 * sampleSeconds)
       } else {
         this.yaw = Math.atan2(player.aimX, player.aimY)
         this.velocityX = this.velocityY = 0
       }
       this.previousTick = sim.tick
-      this.previousX = player.x
-      this.previousY = player.y
+      this.previousX = real.x
+      this.previousY = real.y
     }
     this.lastMotion = sim.elapsed
     const weapon = player.weapon
@@ -3248,7 +3251,7 @@ export class Actors {
     const flail = weapon === 'censer'
     const relic = weapon === 'sun' || weapon === 'storm'
     const profile = sword ? undefined : relic ? relicProfiles[weapon] : gunProfiles[weapon]
-    const beat = THREE.MathUtils.clamp((sim.tick - this.bladeAt) / (60 * this.bladePeriod), 0, 1)
+    const beat = THREE.MathUtils.clamp((sim.tick - sim.behind - this.bladeAt) / (60 * this.bladePeriod), 0, 1)
     if (!sword && !flail) this.bladeAt = -100
     this.strike = (sword || flail) && !this.stabbing ? (1 - beat) * 0.7 : 0
     this.stabbing = sword && this.stabbing ? (1 - beat) * 0.58 : 0
@@ -3256,7 +3259,7 @@ export class Actors {
       this.queued = this.spentShell = false
       this.shotWeapon = undefined
     }
-    const age = this.shotWeapon ? sim.elapsed - this.shotTime : 10
+    const age = this.shotWeapon ? Math.max(0, sim.elapsed - this.shotTime) : 10
     this.recoil = Math.exp(-age * (profile?.settle ?? 9)) * (this.pendingShot?.primed ? 1.18 : 1)
     const pump = weapon === 'shotgun' ? pumpStroke(age) : 0
     this.hitTilt *= Math.exp(-dt * 9)
@@ -3390,7 +3393,7 @@ export class Actors {
         this.hero.rig.root.updateWorldMatrix(true, true)
         gun.model.localToWorld(this.muzzle.set(0, 0.038, length))
         const { sway } = this
-        this.shelf.chain(this.muzzle, player.x, player.y, sway.heading, sway.step, sim.elapsed - sway.at, sim.censer.radius, dt, player.magazine / Math.max(1, player.maxMagazine))
+        this.shelf.chain(this.muzzle, player.x, player.y, sway.heading, sway.step, Math.max(0, sim.elapsed - sway.at), sim.censer.radius, dt, player.magazine / Math.max(1, player.maxMagazine))
         // The coals never quite go out.
         if (dt > 0 && this.seenTick % 4 === 0 && this.emberTick !== this.seenTick) {
           this.emberTick = this.seenTick
@@ -3851,7 +3854,7 @@ export class Actors {
         }
       }
       this.travel.track(projectile, color, x, y, z)
-      const age = Math.max(0, sim.tick - projectile.bornTick) / 60
+      const age = Math.max(0, sim.tick - sim.behind - projectile.bornTick) / 60
       if (weapon === 'shotgun') {
         // Hot lead: it leaves the barrel bright and is dull red by the end of its short life.
         const heat = Math.exp(-age * 7)
