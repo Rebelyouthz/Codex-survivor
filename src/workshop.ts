@@ -1,5 +1,9 @@
 import type { Implant, Building, ItemKind, ProgressionState, RunResult } from './progression.ts'
 import type { Tuning } from './talents.ts'
+import { isWear, SETS, WEAR } from './sets.ts'
+
+/** Where the buried sets lie. */
+export const MAPS = ['Salisbury Plain', 'the Glass Desert', 'Antarctica'] as const
 
 export const phases: readonly (readonly Building[])[] = [
   ['hearth', 'home'],
@@ -132,35 +136,31 @@ const tiers: ItemKind[][] = [
 ]
 export function pattern(s: ProgressionState, id: ItemKind) {
   const w = s.workshop
-  const tier = tiers.findIndex((row) => row.includes(id))
+  // What came out of a mound is copied from the real thing: find a piece first, and the pattern is yours.
+  const buried = isWear(id) && !!SETS[WEAR[id].set].stage
+  const tier = buried ? 4 : tiers.findIndex((row) => row.includes(id))
   const cost = 1 + Number(tier >= 3) + Number(tier >= 5)
   const score = w.sorties + Math.min(3, w.boxes) + s.stats.victories * 2
-  const material: 'weave' | 'alloy' | undefined = [
-    'armor',
-    'mantle',
-    'trousers',
-    'greaves',
-    'boots',
-    'sabatons',
-    'amulet',
-    'seal',
-    'rings',
-    'bands',
-    'earrings',
-    'studs',
-  ].includes(id)
+  const material: 'weave' | 'alloy' | undefined = isWear(id)
     ? 'weave'
     : ['optic', 'magazine', 'barrel', 'muzzle', 'edge', 'guard', 'sheath'].includes(id)
       ? 'alloy'
       : undefined
-  const known = w.crafted.includes(id) || s.blueprints.includes(id) || score >= tier
+  const known =
+    w.crafted.includes(id) ||
+    s.blueprints.includes(id) ||
+    (buried ? s.inventory.items.some((item) => item.kind === id) : score >= tier)
   return {
     cost,
     material,
     ready: known && w.parts >= cost && (!material || w[material] > 0),
     requirement: 'Precision parts · ' + cost + (material ? ' + 1 ' + materials[material] : ''),
     known,
-    hint: known ? '' : 'Pattern · ' + score + '/' + tier + ' marks · expeditions, first 3 chests or Wardens (+2)',
+    hint: known
+      ? ''
+      : buried
+        ? 'Find one first · ' + MAPS[SETS[WEAR[id].set].stage! - 1]
+        : 'Pattern · ' + score + '/' + tier + ' marks · expeditions, first 3 chests or Wardens (+2)',
   }
 }
 export function tuneGate(s: ProgressionState, id: keyof Tuning, index: 0 | 1) {

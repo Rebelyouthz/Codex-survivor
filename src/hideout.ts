@@ -2,6 +2,7 @@ import { renderHatchery } from './hatchery.ts'
 import { upgradeCost } from './threat.ts'
 import { COUPLING_COST } from './spoils.ts'
 import {
+  MAPS,
   consignment,
   shipment,
   phases,
@@ -45,7 +46,10 @@ import {
 } from './coffer.ts'
 import { FEATS } from './feats.ts'
 import { relicPower, relicPowers, temperOf } from './reliquary.ts'
-import { bonuses, gearGuide, isWearSlot, outfit, outfitStats, setNotes, stitches, type Outfit } from './outfit.ts'
+import { gearGuide, isWearSlot, outfit, outfitStats, stitches, type Outfit } from './outfit.ts'
+import { ATTRIBUTE_LABELS, renderAttributes } from './attributes.ts'
+import { piecesOf, SET_IDS, SETS, statIcon, statName, STATS, written, type WearKind } from './sets.ts'
+import { renderBench, setBook, type BenchView, type Made } from './bench.ts'
 import { GEAR, weapons, weaponBonuses } from './equipment.ts'
 import { BONDS, deckCard, FIELD_CARDS, STARTER_CARDS, WEAPON_SPECS } from './combat.ts'
 import { sealedShelf } from './deeds.ts'
@@ -80,7 +84,7 @@ const TAB_LABELS = {
   arsenal: 'Equip',
   guns: 'Weapons',
   mods: 'Mods',
-  improve: 'Upgrade & Merge',
+  improve: 'Workbench',
   market: 'Materials',
   supply: 'Gear',
   surgery: 'Ripperdoc',
@@ -121,25 +125,6 @@ const BUILDING_DESCRIPTION: Record<Building, string> = {
   ripperdoc: 'Outfit Liv with technology for harder expeditions.',
 }
 
-const ATTRIBUTE_LABELS = {
-  strength: 'Strength',
-  agility: 'Agility',
-  acceleration: 'First step',
-  braking: 'Braking',
-  steering: 'Turn response',
-  strafe: 'Strafe',
-  retreat: 'Backpedal',
-  vitality: 'Endurance',
-  precision: 'Precision',
-  reach: 'Range',
-  resonance: 'Resonance',
-  haste: 'Haste',
-  grit: 'Grit',
-  luck: 'Fortune',
-  evasion: 'Evasion',
-  area: 'Area',
-  affliction: 'Affliction',
-}
 const EQUIPMENT_LABELS = {
   melee: 'Melee',
   ranged: 'Ranged',
@@ -481,7 +466,7 @@ export class HideoutPanel {
       hatchery: ['pets'],
       forge: ['forge', 'improve'],
       shop: ['market', 'supply', 'surgery'],
-      stash: ['arsenal', 'guns', 'mods'],
+      stash: ['arsenal', 'guns', 'mods', 'improve'],
       ripperdoc: ['character'],
     }
     return tabs[this.station]
@@ -1062,6 +1047,7 @@ export class HideoutPanel {
     return page
   }
 
+  private raised?: { id: Attribute; gain: string }
   private renderCharacter() {
     if (this.station === 'ripperdoc') return this.renderClinic()
     const view = element('div')
@@ -1073,63 +1059,19 @@ export class HideoutPanel {
     )
     stats.classList.add('hideout-hero')
     stats.prepend(element('div', 'talker liv'))
-    const { inventory, clinic } = this.progression.state
-    const rating =
-      HERO.speed +
-      this.progression.bonuses().speed +
-      hero.attributes.agility * ATTRIBUTE_GAINS.agility +
-      outfitStats(outfit(inventory)).speed +
-      cyberStats(clinic.ranks, this.progression.state.workshop.activePrograms).speed
-    const pace = runSpeed(rating).toFixed(2)
     stats.append(
-      element(
-        'p',
-        'hideout-muted run-rating',
-        'Run speed · ' + pace + ' m/s with current gear. Gains taper above 5.8 m/s.',
-      ),
+      renderAttributes({
+        game: this.progression,
+        icon: (key, style) => art(key, style),
+        action: (...given) => this.action(...given),
+        raised: this.raised,
+        did: (raised) => {
+          this.raised = raised
+          this.struck?.('raised')
+        },
+      }),
     )
-    const attributes = element('div', 'hideout-attributes')
-    const effects = {
-      strength: '+' + ATTRIBUTE_GAINS.strength * 100 + '% damage',
-      agility: pace + ' → ' + runSpeed(rating + ATTRIBUTE_GAINS.agility).toFixed(2) + ' m/s',
-      acceleration: 'Faster takeoff · +2.6 points',
-      braking: 'Stop and reverse · +2.9 points',
-      steering: 'Turn while moving · +2.7 points',
-      strafe: 'Side speed · +2.6% of run speed',
-      retreat: 'Reverse · +3.9% of run speed',
-      vitality: '+' + ATTRIBUTE_GAINS.vitality + ' HP',
-      precision: '+' + ATTRIBUTE_GAINS.precision * 100 + '% damage',
-      reach: '+0.25 m pickup radius',
-      resonance: '+0.04 charge per enemy',
-      haste: 'Powers recover 1.5% faster',
-      grit: '1.2% less damage taken',
-      luck: '+0.4% rarer rune drops',
-      evasion: '+0.8% chance to dodge',
-      area: '+1% area of effect',
-      affliction: '+3% damage over time',
-    }
-    for (const id of keys(ATTRIBUTE_LABELS)) {
-      const cap = ATTRIBUTE_CAPS[id] ?? Infinity
-      const maxed = hero.attributes[id] >= cap
-      const attribute: Attribute = id
-      const item = row(ATTRIBUTE_LABELS[attribute], String(hero.attributes[attribute]), id)
-      item.text.append(element('small', 'attr-step', maxed ? 'MAX' : effects[id]))
-      item.actions.append(
-        this.action(
-          `attribute-${attribute}`,
-          '+',
-          () => this.progression.spendAttribute(attribute),
-          maxed || hero.attributePoints < 1,
-          `${ATTRIBUTE_LABELS[attribute]} increased.`,
-        ),
-      )
-      item.actions.firstElementChild?.setAttribute(
-        'aria-label',
-        `Increase ${ATTRIBUTE_LABELS[attribute].toLocaleLowerCase('en-US')}`,
-      )
-      attributes.append(item.view)
-    }
-    stats.append(attributes)
+    this.raised = undefined
     view.append(stats)
     const rarity = RARITIES.indexOf(hero.rarity) + 1
     if (rarity < RARITIES.length) {
@@ -1825,14 +1767,42 @@ export class HideoutPanel {
     const hint = {
       weapons: 'Crafting a ranged weapon permanently unlocks its card. Equip it to start your expedition with it.',
       armor:
-        'Kestrel favours speed. Bastion favours defence. Match 2, 4 or 6 pieces. Chest runes grant 12 HP, other worn runes grant 3 HP.',
+        'Wear 2, 4 or 6 pieces of one family for its powers. Three families lie under the maps: find a piece in a chest or a cache and its pattern is yours.',
       parts:
         'In Gear & Inventory open Mods, select a weapon and tap its socket. Preview a part, then tap Fit. Fitting takes Warden couplings from the field. A part can be removed and used again.',
       rune: 'In Gear & Inventory open Mods and choose a weapon or wearable. Each item takes one rune.',
     }
     bench.append(element('p', 'hideout-muted', hint[this.category]))
-    for (const id of keys(ITEMS).sort((a, b) => Number(b === 'wrap') - Number(a === 'wrap'))) {
-      if (categoryOf(id) !== this.category) continue
+    // Clothing hangs by family, the ones she can sew first. A buried family is one line until a piece is found.
+    const rail = keys(ITEMS).filter((id) => categoryOf(id) === this.category)
+    if (this.category === 'armor') {
+      const hung = (id: ItemKind) => SET_IDS.indexOf(stitches[id as WearKind])
+      rail.sort((a, b) => hung(a) - hung(b))
+    } else rail.sort((a, b) => Number(b === 'wrap') - Number(a === 'wrap'))
+    const worn = outfitStats(outfit(inventory)).sets
+    const buried = new Set(
+      SET_IDS.filter((set) => SETS[set].stage && !piecesOf(set).some((id) => pattern(stock, id).known)),
+    )
+    let hanging = ''
+    for (const id of rail) {
+      const set = this.category === 'armor' ? stitches[id as WearKind] : undefined
+      if (set && set !== hanging) {
+        hanging = set
+        const { tint, bent, stage } = SETS[set]
+        const head = element('header', 'set-rail')
+        head.style.setProperty('--tint', tint)
+        head.append(
+          element('h4', '', set),
+          element('span', '', bent),
+          element('b', '', buried.has(set) ? '' : worn[set] + ' / 6 worn'),
+        )
+        if (buried.has(set))
+          head.append(
+            element('small', '', 'Buried under ' + MAPS[stage! - 1] + '. Find one piece to learn its pattern.'),
+          )
+        bench.append(head)
+      }
+      if (set && buried.has(set)) continue
       const recipe = ITEMS[id]
       const plan = pattern(stock, id)
       const ready = plan.ready && this.canPay(recipe.cost)
@@ -1913,6 +1883,10 @@ export class HideoutPanel {
   private socket = ''
   private original = false
   fittingSound?: (key: string) => void
+  /** The bench was used: a level, a tier or a meld. */
+  struck?: (how: Made['how']) => void
+  /** Walks to another house and opens one of its pages. */
+  go?: (site: Building, tab: Tab) => void
 
   private browse(slot = '', id = '') {
     this.selectedItem = id
@@ -2011,22 +1985,28 @@ export class HideoutPanel {
       const actual = outfitStats(outfit(inventory))
       const worn = outfit(inventory, preview)
       const after = outfitStats(worn)
-      for (const stat of keys(bonuses)) {
-        const delta = Number((after[stat] - actual[stat]).toFixed(2))
-        addValue(bonuses[stat], String(+after[stat].toFixed(2)), delta ? (delta > 0 ? '+' : '') + delta : '')
+      // Only what this outfit really gives, or would change: icon, number and a green or red arrow.
+      for (const stat of STATS) {
+        const now = written(stat, actual[stat]),
+          then = written(stat, after[stat])
+        if (!actual[stat] && !after[stat]) continue
+        const gap = now === then ? 0 : after[stat] - actual[stat]
+        const cell = element('div', 'gear-stat')
+        cell.title = then + ' ' + statName[stat]
+        cell.append(art(statIcon[stat], 'gear-stat-icon'), element('b', '', then))
+        if (gap)
+          cell.append(element('em', gap > 0 ? 'gain' : 'loss', (gap > 0 ? '▲' : '▼') + written(stat, Math.abs(gap))))
+        cell.append(element('small', '', statName[stat]))
+        totals.append(cell)
       }
       const info = choice('set-info', 'Sets', undefined, () => {
         const dlg = document.createElement('dialog')
-        dlg.className = 'set-book'
-        for (const [set, num] of [
-          ['Kestrel', after.kestrel],
-          ['Bastion', after.bastion],
-        ] as const) {
-          dlg.append(element('h3', '', set + ' · ' + num + '/6'))
-          setNotes[set].forEach((note, i) =>
-            dlg.append(element('p', num >= (i + 1) * 2 ? 'gain' : '', 2 * (i + 1) + ' · ' + note)),
-          )
-        }
+        dlg.className = 'set-book hideout-panel'
+        dlg.setAttribute('aria-label', 'Gear families')
+        dlg.append(
+          element('h3', '', 'Five families'),
+          setBook(game.state, (key, style) => art(key, style), worn),
+        )
         dlg.append(choice('done', 'Done', undefined, () => dlg.close()))
         dlg.onclose = () => dlg.remove()
         document.body.append(dlg)
@@ -2338,71 +2318,58 @@ export class HideoutPanel {
     return select
   }
 
+  /** Which shelf of the bench is open, and what was last done there. */
+  private shelf: BenchView = 'all'
+  private made?: Made
   private renderInventory() {
-    const inventory = this.progression.state.inventory
-    const count = inventory.items.length
-    const pageCount = Math.max(1, Math.ceil(count / INVENTORY_PAGE_SIZE))
-    this.inventoryPage = Math.min(this.inventoryPage, pageCount - 1)
-    const first = this.inventoryPage * INVENTORY_PAGE_SIZE
-    const items = rankItems(inventory.items).slice(first, first + INVENTORY_PAGE_SIZE)
-    const equipped = new Set(Object.values(inventory.equipped))
-    const view = section(
-      'Backpack · ' + count,
-      'Select a base to upgrade, merge three matching items or salvage a spare. Equipped and fitted items are protected.',
-      'bag',
-    )
-    const grid = element('div', 'hideout-pack')
-    grid.setAttribute('aria-label', 'Objects in the backpack')
-    const mounted = this.mountedIds()
-    for (let index = 0; index < Math.max(items.length, 6); index += 1) {
-      const item = items[index]
-      if (!item) {
-        const empty = element('span', 'hideout-pack-empty')
-        empty.setAttribute('aria-hidden', 'true')
-        grid.append(empty)
-        continue
-      }
-      const button = element('button', 'hideout-pack-cell')
-      button.type = 'button'
-      button.innerHTML = lootIcon(item.kind)
-      button.dataset.item = item.id
-      button.dataset.campAction = `item-${item.id}`
-      button.dataset.rarity = item.rarity.toLowerCase()
-      button.dataset.equipped = String(equipped.has(item.id))
-      button.dataset.mounted = String(mounted.has(item.id))
-      button.setAttribute('aria-pressed', String(this.selectedItem === item.id))
-      const label = `${ITEMS[item.kind].label}, ${RARITY_LABELS[item.rarity]}, level ${item.level}${equipped.has(item.id) ? ', equipped' : ''}`
-      button.title = label
-      button.setAttribute('aria-label', label)
-      button.addEventListener('click', () => this.inspectItem(item.id))
-      grid.append(button)
-    }
-    view.append(grid)
-    if (pageCount > 1) {
-      const pages = element('div', 'hideout-actions')
-      const navigate = (direction: number) => {
-        this.inventoryPage += direction
-        this.selectedItem = ''
-      }
-      pages.append(
-        this.action('inventory-prev', 'Previous', () => navigate(-1), this.inventoryPage === 0),
-        element('span', 'hideout-muted', `${this.inventoryPage + 1} / ${pageCount}`),
-        this.action('inventory-next', 'Next', () => navigate(1), this.inventoryPage >= pageCount - 1),
+    if (!this.progression.buildInfo('forge').completed)
+      return section(
+        'Workbench',
+        'Build the Forge. Then gear can be raised here, and three alike melded into one.',
+        'forge',
       )
-      view.append(pages)
+    const again = (change: () => void) => {
+      change()
+      this.message = ''
+      this.render()
     }
-    const selected = items.find((item) => item.id === this.selectedItem)
-    if (selected) {
-      const active = equipped.has(selected.id)
-      const state = active ? ' · Equipped' : mounted.has(selected.id) ? ' · Fitted' : ''
-      const description = `${RARITY_LABELS[selected.rarity]} · Tier ${selected.tier} · Level ${selected.level}${state}`
-      const details = row(ITEMS[selected.kind].label, description, selected.kind, active ? 'done' : 'ready')
-      details.view.classList.add('hideout-selected')
-      details.view.dataset.rarity = selected.rarity.toLowerCase()
-      details.text.append(element('span', 'hideout-detail', ITEM_GUIDE[selected.kind]))
-      view.append(details.view, this.renderItemActions(selected, active))
-    }
-    return view
+    const page = renderBench({
+      game: this.progression,
+      selected: this.selectedItem,
+      view: this.shelf,
+      page: this.inventoryPage,
+      made: this.made,
+      look: (id) => again(() => (this.selectedItem = id)),
+      show: (view) =>
+        again(() => {
+          this.shelf = view
+          this.inventoryPage = 0
+        }),
+      turn: (to) => again(() => (this.inventoryPage = to)),
+      did: (made) => {
+        this.made = made
+        this.selectedItem = made.id
+        this.struck?.(made.how)
+      },
+      action: (...given) => this.action(...given),
+      icon: (key, style) => art(key, style),
+      fit: (item) => {
+        if (this.station !== 'stash') this.go?.('stash', 'mods')
+        if (this.station === 'stash') this.targetFor(item)
+      },
+      stats: (item, before) => {
+        const { items } = this.progression.state.inventory
+        const now = weaponStats(items, before, before)
+        return weaponStats(items, item, before).map((row, i) => ({
+          label: row.label,
+          from: now[i]!.value,
+          to: row.value,
+          change: row.change,
+        }))
+      },
+    })
+    this.made = undefined
+    return page
   }
 
   private drag(button: HTMLButtonElement, item: InventoryItem) {
@@ -2475,98 +2442,6 @@ export class HideoutPanel {
       button.addEventListener('lostpointercapture', cleanup, options)
       button.addEventListener('pointercancel', cleanup, options)
     })
-  }
-
-  private renderItemActions(item: InventoryItem, equipped: boolean) {
-    const options = element('div', 'hideout-item-options')
-    const actions = element('div', 'hideout-actions')
-    const details = ITEMS[item.kind]
-    const fitted = keys(ITEMS).some((kind) => ITEMS[kind].mods?.some((slot) => slot === details.slot))
-    const cost = upgradeCost(item.level)
-    actions.append(
-      this.action(
-        `upgrade-${item.id}`,
-        `Upgrade · ${item.level + 1} scrap · ${cost} ${fitted ? 'coupling' : 'part'}${cost > 1 ? 's' : ''}`,
-        () => this.progression.upgradeItem(item.id),
-        item.level >= item.tier * GEAR.levelsPerTier ||
-          this.progression.state.workshop[fitted ? 'couplings' : 'parts'] < cost ||
-          !this.canPay({ scrap: item.level + 1 }),
-        'The object was given a new level.',
-      ),
-      this.action(
-        `ascend-${item.id}`,
-        `Ascend · ${costText({ ore: item.tier * 3, essence: item.tier * 2 })} · ${item.tier} part(s)`,
-        () => this.progression.ascendItem(item.id),
-        item.level < item.tier * GEAR.levelsPerTier ||
-          item.tier >= 5 ||
-          this.progression.state.workshop.parts < item.tier ||
-          !this.canPay({ ore: item.tier * 3, essence: item.tier * 2 }),
-        'Item advanced to the next tier.',
-      ),
-    )
-    options.append(actions)
-    if (item.tier < 5 && item.level < item.tier * GEAR.levelsPerTier)
-      options.append(element('p', 'hideout-muted', 'Reach level ' + item.tier * GEAR.levelsPerTier + ' to ascend.'))
-    const inventory = this.progression.state.inventory.items
-    const mounted = this.mountedIds()
-    const donors = inventory.filter(
-      (candidate) =>
-        candidate.id !== item.id &&
-        candidate.kind === item.kind &&
-        candidate.tier === item.tier &&
-        candidate.rarity === item.rarity &&
-        !candidate.runeId &&
-        !Object.keys(candidate.mods).length &&
-        !mounted.has(candidate.id) &&
-        !Object.values(this.progression.state.inventory.equipped).includes(candidate.id),
-    )
-    const nextRarity = RARITIES[RARITIES.indexOf(item.rarity) + 1]
-    if (nextRarity) {
-      donors.sort((a, b) => a.level - b.level)
-      const [a, b] = donors
-      const group = element('details', 'hideout-salvage')
-      group.append(element('summary', '', 'Merge · ' + Math.min(3, donors.length + 1) + '/3 · ' + nextRarity))
-      group.append(
-        element(
-          'p',
-          'hideout-muted',
-          a && b
-            ? 'Consume two free ' +
-                details.label +
-                ' copies (Lv ' +
-                a.level +
-                ' and ' +
-                b.level +
-                '). Keep the highest level and all parts on the base.'
-            : 'Need two spare copies of the same kind, rarity and tier. Remove parts and runes from spares first.',
-        ),
-      )
-      if (a && b)
-        group.append(
-          this.action('merge-' + item.id, 'Confirm merge → ' + nextRarity, () =>
-            this.progression.mergeItems(item.id, a.id, b.id),
-          ),
-        )
-      options.append(group)
-    }
-    if (!equipped && !mounted.has(item.id)) {
-      const confirmation = element('details', 'hideout-salvage')
-      confirmation.append(
-        element('summary', '', 'Salvage item'),
-        element('p', 'hideout-muted', `${details.label} will be consumed and converted into materials.`),
-      )
-      confirmation.append(
-        this.action(
-          `salvage-${item.id}`,
-          'Confirm salvage',
-          () => this.progression.salvageItem(item.id),
-          false,
-          'Materials moved to storage.',
-        ),
-      )
-      options.append(confirmation)
-    }
-    return options
   }
 
   private mountedIds() {

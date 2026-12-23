@@ -87,9 +87,11 @@ test('a chest opens when she stands at it, strengthens what she carries and wait
   assert.ok(waited >= 40 + CHEST_TICKS - 1 && waited < 80, 'after ' + waited)
   assert.equal(sim.status, 'chest')
   const haul = sim.haul!
-  assert.equal(haul.gifts.length, 5)
+  // Five for the fight. Eggs and clothing come on top and go home with her.
+  const cards = haul.gifts.filter((gift) => !gift.egg && !gift.gear)
+  assert.equal(cards.length, 5)
   assert.ok(haul.coins > 0)
-  for (const gift of haul.gifts) assert.ok(gift.to === gift.from + 1 || gift.id === 'overdrive')
+  for (const gift of cards) assert.ok(gift.to === gift.from + 1 || gift.id === 'overdrive')
   assert.ok(JSON.stringify(sim.cardLevels) !== JSON.stringify(levels) || sim.player.maxHealth > life)
   const { tick } = sim
   sim.step(still)

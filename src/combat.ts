@@ -2,6 +2,7 @@ import type { Attuned } from './coffer.ts'
 import { THREAT_MAX, threatCouplings, threatDamage, threatGrade, threatHealth, threatPay } from './threat.ts'
 import { CALLING, CALLING_LEVEL, callingCards, callingOf, offerCallings, type CallingId } from './callings.ts'
 import { Companion, type Pack } from './companion.ts'
+import { CHEST_WEAR, fieldWear, HORN, HUSK, REFUSAL, SET_IDS, WEAR, type SetId } from './sets.ts'
 import { chestEgg, petMight, PETS, type PetBuild } from './pets.ts'
 import { FEATS, playFeat, quietFeat, STONE_RING, type FeatId, type FeatRun, type FeatTools } from './feats.ts'
 import {
@@ -62,6 +63,7 @@ import {
   stream,
   cacheGrade as cacheGradeOf,
   type Cache,
+  type Find,
   type Spoils,
   type Trap,
 } from './spoils.ts'
@@ -164,6 +166,8 @@ export type HitZone = 'head' | 'core' | 'arm' | 'leg'
 export type EventType =
   | 'attack'
   | 'pet'
+  /** What a full set of clothing does: the horn, the husk, the refusal. */
+  | 'garb'
   | 'hit'
   | 'kill'
   | 'hurt'
@@ -1492,6 +1496,19 @@ export class CombatSim {
   private readonly bonuses: NonNullable<CombatOptions['bonuses']>
   private readonly cyber: ReturnType<typeof cyberStats>
   private readonly kestrel: boolean
+  /** The family she wears all six pieces of. */
+  readonly garb?: SetId
+  private readonly wicker: boolean
+  private readonly herla: boolean
+  private readonly barrow: boolean
+  /** Herla's horn: kills since it last sounded, and the tick its call dies away. */
+  hornCount = 0
+  hornUntil = 0
+  /** Barrow refuses one death a run. */
+  private refused = false
+  /** Wicker husks about to burst. A fixed ring, so a chain through a crowd allocates nothing. */
+  private readonly husks = Array.from({ length: 24 }, () => ({ x: 0, y: 0, at: -1, element: 'fire' as ElementId }))
+  private nextHusk = 0
   private readonly bastion: boolean
   private readonly baseReach: number
   private readonly resonance: number
@@ -2340,6 +2357,13 @@ export class CombatSim {
         egg: true,
       })
     }
+    if (this.profileRun && this.nest() < CHEST_WEAR[grade]!) {
+      const kind = fieldWear(this.stage, this.depth, this.nest(), this.nest())
+      // As good as the chest, or one step below.
+      const rarity = FIND_GRADES[Math.max(0, grade - Number(this.nest() < 0.45))]!
+      this.spoils.finds.push({ kind, rarity })
+      gifts.push({ id: kind, title: WEAR[kind].label, grade: rarity as Grade, from: 0, to: 0, gear: WEAR[kind].set })
+    }
     this.haul = { grade, source: chest.source, gifts, coins }
     this.cardChoices = []
     this.status = 'chest'
@@ -2525,8 +2549,10 @@ export class CombatSim {
   }
 
   private bagFind(grade: number) {
-    const find = {
-      kind: FIELD_PARTS[Math.floor(this.fortune() * FIELD_PARTS.length)]!,
+    const part = FIELD_PARTS[Math.floor(this.fortune() * FIELD_PARTS.length)]!
+    const find: Find = {
+      // Half of what lies out here is something to wear, cut for whoever is buried under the map.
+      kind: this.profileRun && this.nest() < 0.5 ? fieldWear(this.stage, this.depth, this.nest(), this.nest()) : part,
       rarity: FIND_GRADES[limit(grade, 0, 5)]!,
     }
     this.spoils.finds.push(find)
@@ -2586,7 +2612,7 @@ export class CombatSim {
     this.urns =
       this.expedition && !this.perimeter && !this.pursuit ? vessels(this.pathSeed, this.stage, this.route) : []
     this.fortune = stream(this.pathSeed ^ 0x2545f491)
-    this.nest = stream(this.pathSeed ^ 0x51ed270b)
+    this.nest = stream(this.pathSeed ^ 0x7f4a7c15)
     this.flies = new Flies(this.pathSeed)
     this.deal = stream(this.pathSeed ^ 0x51ed270b)
     this.nextScarab = 60 * (SCARAB.first + this.fortune() * SCARAB.spread)
@@ -2626,15 +2652,23 @@ export class CombatSim {
     const gear = options.outfit
     this.kestrel = gear?.kestrel === 6
     this.bastion = gear?.bastion === 6
+    this.garb = SET_IDS.find((id) => gear?.sets[id] === 6)
+    this.wicker = gear?.sets.Wicker === 6
+    this.herla = gear?.sets.Herla === 6
+    this.barrow = gear?.sets.Barrow === 6
+    this.evasion += (gear?.evasion ?? 0) / 100
+    this.spread += (gear?.area ?? 0) / 100
+    this.venom += (gear?.affliction ?? 0) / 100
     this.baseReach =
       2.75 +
       (gear?.reach ?? 0) +
       (this.skills.includes('gather') ? 1.25 : 0) +
       Math.min(16, Math.max(0, finite(options.reach ?? 0, 0))) * 0.25
     this.resonance = Math.min(25, Math.max(0, finite(options.resonance ?? 0, 0))) * 0.04
-    this.haste = Math.min(20, Math.max(0, finite(options.haste ?? 0, 0)))
+    // One point of haste is 1.5 % of a cooldown.
+    this.haste = Math.min(32, Math.min(20, Math.max(0, finite(options.haste ?? 0, 0))) + (gear?.haste ?? 0) / 1.5)
     this.grit = Math.min(20, Math.max(0, finite(options.grit ?? 0, 0)))
-    this.luck = Math.min(20, Math.max(0, finite(options.luck ?? 0, 0)))
+    this.luck = Math.min(32, Math.min(20, Math.max(0, finite(options.luck ?? 0, 0))) + (gear?.luck ?? 0))
     this.trainingOpening = options.trainingOpening === true && !this.endless && !this.perimeter
     if (this.trainingOpening) this.xpRequired = 12
     else if (this.expedition) this.xpRequired = this.levelCost(0)
@@ -2983,6 +3017,7 @@ export class CombatSim {
     if (this.status !== 'active') return
     this.updatePickups()
     if (this.pet) this.updatePet(this.pet, input)
+    if (this.wicker) this.burstHusks()
     if (this.status !== 'active') return
     if (!this.endless && this.status === 'active' && this.elapsed >= this.duration) {
       this.endReason = 'timeout'
@@ -3420,7 +3455,8 @@ export class CombatSim {
       const rating =
         (this.baseMoveSpeed * (1 + 0.09 * this.weight('stride')) + this.runeMove) *
         (this.tick < this.tailwind ? 1.18 : 1) *
-        (this.tick < this.blessingEnds.wind ? 1.16 : 1)
+        (this.tick < this.blessingEnds.wind ? 1.16 : 1) *
+        (this.tick < this.hornUntil ? HORN.speed : 1)
       // The scripted escape uses a fixed sprint and no profile upgrades.
       const speed =
         stride * (this.pursuit ? this.baseMoveSpeed : runSpeed(rating)) * (player.blocking ? 0.57 : 1) * this.flies.slow
@@ -3564,6 +3600,7 @@ export class CombatSim {
       this.callingDamage *
       this.baseDamage *
       (this.tick < this.blessingEnds.ember ? 1.2 : 1) *
+      (this.tick < this.hornUntil ? HORN.damage : 1) *
       (1 + 0.18 * this.weight('edge') + this.runeDamage) *
       (1 + 0.08 * this.overdrive) *
       (this.tick < this.attunedRush ? 1.25 : 1) *
@@ -3622,6 +3659,7 @@ export class CombatSim {
       ((this.bonuses[weapon]?.speed ?? 1) *
         this.baseAttackSpeed *
         (this.tick < this.blessingEnds.tempo ? 1.15 : 1) *
+        (this.tick < this.hornUntil ? HORN.rate : 1) *
         (1 + 0.08 * this.pathRank(weapon, 'rapid')) *
         (1 + 0.13 * this.weight('tempo')) *
         (1 + this.oath('herald')) *
@@ -5555,7 +5593,8 @@ export class CombatSim {
    */
   private maim(e: Enemy, weapon: WeaponId | 'enemy', source: string, zone: HitZone, lever: number, impact: number) {
     if (zone !== 'arm' && zone !== 'leg') return
-    if (weapon === 'enemy' || source === 'level' || source === 'pet' || source === 'counter') return
+    if (weapon === 'enemy' || source === 'level' || source === 'pet' || source === 'garb' || source === 'counter')
+      return
     if (zone === 'arm' ? e.lostArm : e.lostLeg) return
     const heavy =
       weapon === 'katana' || weapon === 'shotgun' || weapon === 'rifle' || weapon === 'rocket' || weapon === 'sun'
@@ -5747,7 +5786,14 @@ export class CombatSim {
       ++this.attunedCount >= 16
     )
       this.attune(enemy)
-    if (this.calling && !contact?.powerId && weapon !== 'enemy' && source !== 'level' && source !== 'pet')
+    if (
+      this.calling &&
+      !contact?.powerId &&
+      weapon !== 'enemy' &&
+      source !== 'level' &&
+      source !== 'pet' &&
+      source !== 'garb'
+    )
       this.giftOnHit(enemy)
     let impact = damage * (contact?.powerId && this.skills.includes('fuse') ? 1.15 : 1)
     if (this.calling === 'winter' && frosted(enemy)) impact *= 1 + 0.16 * this.giftStrength()
@@ -5757,6 +5803,7 @@ export class CombatSim {
       !contact?.powerId &&
       weapon !== 'enemy' &&
       source !== 'pet' &&
+      source !== 'garb' &&
       source !== 'level' &&
       source !== 'execution'
     ) {
@@ -5811,7 +5858,8 @@ export class CombatSim {
       weapon !== 'enemy' &&
       source !== 'level' &&
       source !== 'counter' &&
-      source !== 'pet'
+      source !== 'pet' &&
+      source !== 'garb'
     if (wingShot) impact *= 0.55
     if (enemy.shrike && !enemy.crippled && enemy.attackTimer > dive.cooldown - dive.recovery) impact *= 1.5
     if (enemy.statusTime > 0 && enemy.statusElement === 'ice' && (source === 'explosion' || source === 'launch')) {
@@ -5933,7 +5981,8 @@ export class CombatSim {
       }
     }
     this.addScore(7 + Math.round(impact * 0.14), source)
-    if (impact > 0 && !contact?.powerId && source !== 'pet' && weapon !== 'enemy') this.chargeShock(enemy, element)
+    if (impact > 0 && !contact?.powerId && source !== 'pet' && source !== 'garb' && weapon !== 'enemy')
+      this.chargeShock(enemy, element)
     if (
       enemy.hunter &&
       enemy.health > 0 &&
@@ -5942,6 +5991,7 @@ export class CombatSim {
       (weapon === 'katana' || weapon === 'shotgun' || weapon === 'machineGun' || weapon === 'rifle') &&
       source !== 'level' &&
       source !== 'pet' &&
+      source !== 'garb' &&
       source !== 'counter'
     ) {
       if (zone === 'leg') enemy.limping = true
@@ -6050,6 +6100,20 @@ export class CombatSim {
     )
     this.countTrial(enemy, weapon)
     if (this.calling) this.giftOnKill(enemy)
+    if (this.herla && this.tick >= this.hornUntil && ++this.hornCount >= HORN.kills) this.soundHorn()
+    if (this.wicker && (enemy.statusTime > 0 || enemy.chill > 0 || element === 'fire' || element === 'poison')) {
+      const husk = this.husks[this.nextHusk]!
+      this.nextHusk = (this.nextHusk + 1) % this.husks.length
+      husk.x = enemy.x
+      husk.y = enemy.y
+      husk.at = this.tick + 7
+      husk.element =
+        enemy.statusTime > 0 && enemy.statusElement !== 'physical'
+          ? enemy.statusElement
+          : element === 'physical'
+            ? 'ice'
+            : element
+    }
     const frenzy = this.cardLevel('frenzy')
     if (frenzy) {
       this.frenzyStacks = Math.min(Math.round(3 * this.weight('frenzy')), this.frenzyStacks + 1)
@@ -6343,10 +6407,60 @@ export class CombatSim {
       player.invulnerable = 2.5
       this.emit('surge', player.x, player.y, 0.1, 3, 0, 0, this.currentWeapon, 'fire', 'core', undefined, 'Second Wind')
     }
+    if (player.health === 0 && this.barrow && !this.refused) this.refuseDeath()
     if (player.health === 0) {
       this.fallenTo = this.assailant
       this.endReason = 'defeat'
       this.status = 'dead'
+    }
+  }
+
+  private garbAct(what: 'horn' | 'refusal' | 'husk', x: number, y: number, power: number, element: ElementId) {
+    const event = this.emit('garb', x, y, 0.1, power, 0, 0, this.currentWeapon, element)
+    if (event) event.source = what
+  }
+  /** Six pieces of Herla: the hunt is on. */
+  private soundHorn() {
+    const { x, y } = this.player
+    this.hornCount = 0
+    this.hornUntil = this.tick + HORN.seconds * 60
+    this.garbAct('horn', x, y, HORN.seconds, 'physical')
+  }
+  /** Six pieces of Barrow: the king does not lie down. */
+  private refuseDeath() {
+    const player = this.player
+    this.refused = true
+    player.health = Math.ceil(player.maxHealth * REFUSAL.life)
+    player.invulnerable = 2.6
+    this.garbAct('refusal', player.x, player.y, REFUSAL.reach, 'ice')
+    this.shockwave(3.2, 10 * this.damageScale)
+    for (let i = this.activeEnemies.length - 1; i >= 0; i--) {
+      const foe = this.activeEnemies[i]!
+      const dx = foe.x - player.x,
+        dy = foe.y - player.y,
+        d = Math.hypot(dx, dy) || 1
+      if (d > REFUSAL.reach) continue
+      foe.chill = Math.max(foe.chill, foe.kind === 'boss' ? 1.4 : REFUSAL.chill)
+      this.hit(foe, REFUSAL.damage * this.damageScale, this.currentWeapon, 'ice', dx / d, dy / d, 'core', 'garb')
+    }
+  }
+  /** Six pieces of Wicker: what killed the foe leaps from its husk to those beside it. */
+  private burstHusks() {
+    for (const husk of this.husks) {
+      if (husk.at !== this.tick) continue
+      husk.at = -1
+      this.garbAct('husk', husk.x, husk.y, HUSK.reach * this.area, husk.element)
+      let left = HUSK.most as number
+      for (let i = this.activeEnemies.length - 1; i >= 0 && left; i--) {
+        const foe = this.activeEnemies[i]!
+        const dx = foe.x - husk.x,
+          dy = foe.y - husk.y,
+          d = Math.hypot(dx, dy) || 1
+        if (d > HUSK.reach * this.area || foe.gilded) continue
+        left--
+        this.hit(foe, HUSK.damage * this.damageScale, this.currentWeapon, husk.element, dx / d, dy / d, 'core', 'garb')
+        if (foe.active) foe.statusTime = Math.max(foe.statusTime, HUSK.seconds)
+      }
     }
   }
 
@@ -6736,7 +6850,15 @@ export class CombatSim {
         out.phase = out.left > 0 ? 'active' : 'ready'
       } else out.phase = player.health < player.maxHealth * 0.4 ? 'active' : 'ready'
     } else if (id === 'second-wind') out.phase = this.secondWindUsed ? 'spent' : 'ready'
-    else if (id === 'wind' || id === 'ember' || id === 'tempo-boon') {
+    else if (id === 'garb') {
+      if (this.barrow) out.phase = this.refused ? 'spent' : 'ready'
+      else if (this.herla) {
+        const on = this.tick < this.hornUntil
+        out.phase = on ? 'active' : 'count'
+        out.left = on ? (this.hornUntil - this.tick) * STEP : this.hornCount
+        out.total = on ? HORN.seconds : HORN.kills
+      }
+    } else if (id === 'wind' || id === 'ember' || id === 'tempo-boon') {
       const boon = id === 'tempo-boon' ? 'tempo' : id
       out.left = Math.max(0, this.blessingEnds[boon] - this.tick) * STEP
       out.total = blessings[boon].seconds

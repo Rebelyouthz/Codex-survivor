@@ -1,3 +1,4 @@
+import { piecesOf, SETS } from './sets.ts'
 import { CARDS, EXTRAS, MANUALS, SYNERGIES, VAULT, type CardClock, type CombatSim } from './combat.ts'
 import { SEALED } from './arsenal.ts'
 import { ALL_CALLING_CARDS, callingOf } from './callings.ts'
@@ -105,6 +106,10 @@ export function trayEntries(sim: CombatSim, touch: boolean): TrayEntry[] {
       title: attuned[family].name,
       tint: [FIRE, ICE, VOLT, STONE, '#df94ff'][family],
     })
+  }
+  if (sim.garb) {
+    const set = SETS[sim.garb]
+    add('garb', 'passive', { icon: piecesOf(set.id)[0], title: set.id + ' · ' + set.notes[2], tint: set.tint })
   }
   for (const boon of timed)
     if (sim.blessingEnds[boon] > sim.tick)

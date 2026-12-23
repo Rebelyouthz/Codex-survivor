@@ -158,6 +158,9 @@ const PET_TONES: Partial<Record<string, THREE.Color>> = { fire: PET_GLOW.grim, i
 const CHOIR = FEAT_TONES.choir
 const BLUE = new THREE.Color('#9cdeff')
 const GOLD = new THREE.Color('#ffd274')
+const OXBLOOD = new THREE.Color('#e2485a')
+const MOUND = new THREE.Color('#7fb0ff')
+const STRAW = new THREE.Color('#ffd98a')
 const BRASS = new THREE.Color('#b38543')
 const SMOKE = new THREE.Color('#79858a')
 const STONE = new THREE.Color('#9d9e89')
@@ -1491,6 +1494,49 @@ export class Actors {
         this.poolFx('ring', x, y, 0.12, 0, 0, 0, 0.36, 1.1, tone)
         this.burst(event, 6, tone, 2.4)
         break
+    }
+  }
+  /** What the buried clothes do when all six pieces are worn. */
+  private garbActs(event: CombatEvent) {
+    const { x, y, power } = event
+    switch (event.source) {
+      case 'horn':
+        // One long note: rings that run out low, and the dust of many hooves going past on both sides.
+        for (let i = 0; i < 3; i++) this.poolFx('ring', x, y, 0.16 + i * 0.1, 0, 0, 0, 0.5 + i * 0.16, 3.4 + i * 2.1, i ? OXBLOOD : MARROW)
+        this.poolFx('flare', x, y, 1.3, 0, 0, 0, 0.22, 1.5, MARROW)
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * TAU,
+            s = 6 + Math.random() * 4
+          this.poolFx(i % 2 ? 'smoke' : 'spark', x + Math.cos(a), y + Math.sin(a), 0.2, Math.cos(a) * s, Math.sin(a) * s, 0.8, 0.55, i % 2 ? 0.55 : 0.09, i % 2 ? STONE : OXBLOOD)
+        }
+        this.shine(x, y, OXBLOOD, 48)
+        break
+      case 'refusal':
+        // The mound opens under her: a column of cold light, a wall of frost and stones thrown up.
+        for (let i = 0; i < 6; i++) this.poolFx('smoke', x, y, 0.3 + i * 0.6, 0, 0, 2.4, 0.8, 1 - i * 0.09, FROSTBITE)
+        this.poolFx('flare', x, y, 1.2, 0, 0, 0, 0.3, 2.4, WHITE)
+        for (let i = 0; i < 4; i++) this.poolFx('ring', x, y, 0.12 + i * 0.08, 0, 0, 0, 0.42 + i * 0.14, power * (0.45 + i * 0.2), i % 2 ? WHITE : MOUND)
+        for (let i = 0; i < 30; i++) {
+          const a = Math.random() * TAU,
+            s = 4 + Math.random() * 9
+          this.poolFx('spark', x, y, 0.5, Math.cos(a) * s, Math.sin(a) * s, 2 + Math.random() * 5, 0.75, 0.07 + Math.random() * 0.1, i % 3 ? MOUND : WHITE)
+        }
+        this.chips(x, y, 16, 1.6, 6, STONE)
+        this.shine(x, y, MOUND, 96)
+        break
+      case 'husk': {
+        const tone = event.element === 'ice' ? FROSTBITE : event.element === 'poison' ? VENOM : METEOR
+        this.poolFx('ring', x, y, 0.16, 0, 0, 0, 0.3, power, tone)
+        this.poolFx('flare', x, y, 0.7, 0, 0, 0, 0.14, 0.9, tone)
+        // Burning straws flung out in a wheel.
+        for (let i = 0; i < 9; i++) {
+          const a = (i / 9) * TAU + x,
+            s = 4 + Math.random() * 3
+          this.poolFx('spark', x, y, 0.6, Math.cos(a) * s, Math.sin(a) * s, 1.6 + Math.random() * 1.6, 0.42, 0.08, i % 3 ? tone : STRAW)
+        }
+        this.poolFx('smoke', x, y, 0.5, 0, 0, 1.1, 0.4, 0.6, tone)
+        break
+      }
     }
   }
   /** Its shadow, the breath of the dragon and the wake of the raven, frame by frame. */
@@ -2915,6 +2961,9 @@ export class Actors {
           break
         case 'pet':
           this.petActs(event)
+          break
+        case 'garb':
+          this.garbActs(event)
           break
         case 'nails':
           this.ripped(event)

@@ -1,11 +1,10 @@
+import { canRaise, inUse } from './bench.ts'
 import { surgery } from './clinic.ts'
 import { purpose } from './coach.ts'
 import { artifactGate, utcDay } from './coffer.ts'
-import { GEAR } from './equipment.ts'
-import { BUILDINGS, contracts, ITEMS, petTrio, RARITIES, VAULT_COST } from './progression.ts'
+import { BUILDINGS, contracts, gearTrio, ITEMS, petTrio, RARITIES, VAULT_COST } from './progression.ts'
 import type { Building, Contract, Progression, ProgressionState } from './progression.ts'
 import { COUPLING_COST } from './spoils.ts'
-import { upgradeCost } from './threat.ts'
 import { itinerary } from './workshop.ts'
 
 /**
@@ -79,18 +78,13 @@ function waiting(game: Progression, site: Building): string | undefined {
     if (game.buildInfo('forge').completed && fits(state)) return 'A part to fit'
     return better(state) ? 'Better gear' : undefined
   }
-  if (site === 'forge')
-    return [state.inventory.equipped.melee, state.inventory.equipped.ranged].some((id) => {
-      const item = state.inventory.items.find((entry) => entry.id === id)
-      return (
-        item &&
-        item.level < item.tier * GEAR.levelsPerTier &&
-        workshop.parts >= upgradeCost(item.level) &&
-        resources.scrap > item.level
-      )
-    })
+  if (site === 'forge') {
+    if (state.inventory.items.some((item) => gearTrio(state, item.id))) return 'Three alike to meld'
+    const used = inUse(state)
+    return state.inventory.items.some((item) => used.has(item.id) && canRaise(state, item))
       ? 'Upgrade ready'
       : undefined
+  }
   if (site === 'questboard') return coins >= VAULT_COST ? 'Card draw ready' : undefined
   if (site === 'hatchery') {
     if (state.pets.some((pet) => petTrio(state.pets, pet.id))) return 'Three alike to merge'

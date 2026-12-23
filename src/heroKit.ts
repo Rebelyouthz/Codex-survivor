@@ -2,7 +2,17 @@ import { CombatSim, type AmmoId, type CombatOptions, type WeaponId } from './com
 import { artifactGate } from './coffer.ts'
 import { GEAR, weaponBonuses, weapons } from './equipment.ts'
 import { outfit, outfitStats } from './outfit.ts'
-import { ATTRIBUTE_GAINS, HERO, petBuild, Progression, RARITIES } from './progression.ts'
+import {
+  ATTRIBUTE_CAPS,
+  ATTRIBUTE_GAINS,
+  ATTRIBUTES,
+  HERO,
+  petBuild,
+  Progression,
+  RARITIES,
+  type Attribute,
+  type ProgressionState,
+} from './progression.ts'
 import { petGift, type PetGift } from './pets.ts'
 import { relicPower } from './reliquary.ts'
 
@@ -194,4 +204,63 @@ export function heroSheet(progression: Progression, gunName: string): ReadingGro
 export function change(row: Reading) {
   if (row.text(row.from) === row.text(row.to)) return 0
   return row.to > row.from !== !!row.lower ? 1 : -1
+}
+
+export type AttributeReading = {
+  label: string
+  now: number
+  next: number
+  points: number
+  cap: number
+  full: boolean
+  text: (value: number) => string
+}
+/** What one more point in each attribute does to the body she fights with. */
+export function attributeSheet(progression: Progression): Record<Attribute, AttributeReading> {
+  const points = progression.state.hero.attributes
+  const raise = (ids: readonly Attribute[]) => {
+    const state = structuredClone(progression.state) as ProgressionState
+    for (const id of ids) state.hero.attributes[id]++
+    return standing(new Progression(state))
+  }
+  const now = standing(progression)
+  // Strength and Precision both move damage, so one of them is weighed on its own.
+  const next = raise(ATTRIBUTES.filter((id) => id !== 'precision'))
+  const sharp = raise(['precision'])
+  type Body = typeof now
+  const of: Record<Attribute, readonly [string, (s: Body) => number, (v: number) => string]> = {
+    strength: ['Damage', (s) => s.damage / HERO.damage, percent],
+    precision: ['Damage', (s) => s.damage / HERO.damage, percent],
+    area: ['Area of effect', (s) => s.area, percent],
+    affliction: ['Damage over time', (s) => s.affliction, percent],
+    resonance: ['Special charge per kill', (s) => s.charge, (v) => v.toFixed(2)],
+    vitality: ['Health', (s) => s.health, whole],
+    grit: ['Damage taken', (s) => s.taken, percent],
+    evasion: ['Chance to dodge', (s) => s.dodge, percent],
+    haste: ['Power cooldown', (s) => s.cooldown, percent],
+    reach: ['Pickup reach', (s) => s.reach, meters],
+    luck: ['Better runes', (s) => s.luck, percent],
+    agility: ['Run speed', (s) => s.speed, pace],
+    acceleration: ['Time to full speed', (s) => s.takeoff, seconds],
+    braking: ['Time to stop', (s) => s.stopping, (v) => v.toFixed(3) + ' s'],
+    steering: ['Time to turn', (s) => s.turning, seconds],
+    strafe: ['Speed sideways', (s) => s.strafe, percent],
+    retreat: ['Speed backwards', (s) => s.retreat, percent],
+  }
+  return Object.fromEntries(
+    ATTRIBUTES.map((id) => {
+      const [label, pick, text] = of[id]
+      const cap = ATTRIBUTE_CAPS[id] ?? Infinity
+      const reading: AttributeReading = {
+        label,
+        now: pick(now),
+        next: pick(id === 'precision' ? sharp : next),
+        points: points[id],
+        cap,
+        full: points[id] >= cap,
+        text,
+      }
+      return [id, reading]
+    }),
+  ) as Record<Attribute, AttributeReading>
 }

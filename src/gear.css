@@ -370,7 +370,7 @@
     font-size: 11px;
   }
 }
-@media (orientation: landscape) and (max-height: 610px), (min-width: 960px) {
+@media (orientation: landscape) and (max-height: 760px), (min-width: 960px) {
   #camp.camp-screen.gear-open {
     width: min(100%, 1080px);
     max-width: 100%;

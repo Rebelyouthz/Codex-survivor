@@ -1,6 +1,7 @@
 import { reached, SEALED, SEALED_IDS, TALLIES, type Tally } from './arsenal.ts'
 import { normalizeThreat, THREAT_MAX, threatPay, upgradeCost } from './threat.ts'
 import { COUPLING_COST, FIELD_PARTS, type Spoils } from './spoils.ts'
+import { isWear, WEAR, WEAR_KINDS, type WearKind } from './sets.ts'
 import {
   ADULT_AT,
   bredGrade,
@@ -58,7 +59,7 @@ import { letters, letterBonus, nextLetter } from './letters.ts'
 import { SKILLS, CIRCUITS, tuneCosts, type Skill, type Tuning } from './talents.ts'
 export { SKILLS, type Skill } from './talents.ts'
 const RESOURCES = ['wood', 'stone', 'ore', 'scrap', 'essence', 'goldOre'] as const
-const ATTRIBUTES = [
+export const ATTRIBUTES = [
   'strength',
   'agility',
   'acceleration',
@@ -101,7 +102,7 @@ export const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Rel
 /** Forge levels a gear tier holds before it can ascend; five tiers in all. */
 export const LEVELS_PER_TIER = 4
 export const BODY_SLOTS = ['armor', 'trousers', 'boots', 'amulet', 'rings', 'earrings'] as const
-const EQUIPMENT_SLOTS = ['melee', 'ranged', ...BODY_SLOTS] as const
+export const EQUIPMENT_SLOTS = ['melee', 'ranged', ...BODY_SLOTS] as const
 export const MOD_SLOTS = ['sight', 'magazine', 'barrel', 'wrap', 'muzzle', 'edge', 'guard', 'sheath'] as const
 const MAX_QUANTITY = 1_000_000_000
 
@@ -252,18 +253,7 @@ export type ItemKind =
   | 'launcher'
   | 'prism'
   | 'frost'
-  | 'armor'
-  | 'mantle'
-  | 'trousers'
-  | 'greaves'
-  | 'boots'
-  | 'sabatons'
-  | 'amulet'
-  | 'seal'
-  | 'rings'
-  | 'bands'
-  | 'earrings'
-  | 'studs'
+  | WearKind
   | 'ember-rune'
   | 'frost-rune'
   | 'optic'
@@ -323,18 +313,9 @@ export const ITEMS: Record<ItemKind, ItemSpec> = {
   },
   prism: { label: 'Prism Lance', slot: 'ranged', cost: { ore: 7, essence: 4 }, mods: ['sight', 'muzzle', 'magazine'] },
   frost: { label: 'Rime', slot: 'ranged', cost: { ore: 5, essence: 3 }, mods: ['magazine', 'barrel', 'muzzle'] },
-  armor: { label: 'Protective Vest', slot: 'armor', cost: { ore: 2, scrap: 3 } },
-  mantle: { label: 'Kite Jacket', slot: 'armor', cost: { wood: 3, scrap: 4, essence: 1 } },
-  trousers: { label: 'Scout Chaps', slot: 'trousers', cost: { wood: 2, scrap: 3 } },
-  greaves: { label: 'Iron Chausses', slot: 'trousers', cost: { ore: 3, scrap: 2 } },
-  boots: { label: 'Trail Boots', slot: 'boots', cost: { wood: 2, scrap: 2 } },
-  sabatons: { label: 'Slate Treads', slot: 'boots', cost: { stone: 3, ore: 2 } },
-  amulet: { label: 'Dawn Prism', slot: 'amulet', cost: { essence: 3, ore: 2 } },
-  seal: { label: 'Gate Seal', slot: 'amulet', cost: { essence: 2, stone: 4 } },
-  rings: { label: 'Twin Winds', slot: 'rings', cost: { essence: 2, ore: 3 } },
-  bands: { label: 'Iron Vows', slot: 'rings', cost: { stone: 2, ore: 4 } },
-  earrings: { label: 'Sky Chimes', slot: 'earrings', cost: { scrap: 3, essence: 3 } },
-  studs: { label: 'Watchfires', slot: 'earrings', cost: { ore: 2, essence: 3 } },
+  ...(Object.fromEntries(
+    WEAR_KINDS.map((kind) => [kind, { label: WEAR[kind].label, slot: WEAR[kind].slot, cost: WEAR[kind].cost }]),
+  ) as Record<WearKind, ItemSpec>),
   'ember-rune': { label: 'Ember Rune', slot: 'rune', cost: { essence: 3, stone: 1 } },
   'frost-rune': { label: 'Frost Rune', slot: 'rune', cost: { essence: 3, stone: 1 } },
   optic: { label: 'Reflex Sight', slot: 'sight', cost: { scrap: 3, essence: 1 } },
@@ -355,6 +336,47 @@ export type Item = {
   tier: number
   runeId?: string
   mods: Partial<Record<ModSlot, string>>
+}
+
+type Bag = Pick<ProgressionState, 'inventory'>
+/** Free copies of the same thing at the same rarity, the least worked first. */
+export function spares({ inventory }: Bag, base: Item) {
+  const taken = new Set(Object.values(inventory.equipped))
+  for (const item of inventory.items) {
+    if (item.runeId) taken.add(item.runeId)
+    for (const part of Object.values(item.mods)) taken.add(part)
+  }
+  return inventory.items
+    .filter(
+      (i) =>
+        i.id !== base.id &&
+        i.kind === base.kind &&
+        i.rarity === base.rarity &&
+        !i.runeId &&
+        !Object.keys(i.mods).length &&
+        !taken.has(i.id),
+    )
+    .sort((a, b) => a.level - b.level)
+}
+/** The two copies that can be beaten into this piece, when there are two. */
+export function gearTrio(state: Bag, id: string): Item[] | undefined {
+  const base = state.inventory.items.find((item) => item.id === id)
+  if (!base || base.rarity === RARITIES.at(-1)) return
+  const free = spares(state, base)
+  return free.length >= 2 ? free.slice(0, 2) : undefined
+}
+/** The level the piece would have, and the rarity, once the donors are in it. */
+export const melded = (base: Item, donors: readonly Item[]): Item => ({
+  ...base,
+  rarity: RARITIES[Math.min(RARITIES.length - 1, RARITIES.indexOf(base.rarity) + 1)]!,
+  level: Math.max(base.level, ...donors.map((d) => d.level)),
+  tier: Math.max(base.tier, ...donors.map((d) => d.tier)),
+})
+function meld(state: Bag, base: Item, donors: readonly Item[]) {
+  if (base.rarity === RARITIES.at(-1)) return false
+  Object.assign(base, melded(base, donors))
+  state.inventory.items = state.inventory.items.filter((item) => !donors.includes(item))
+  return true
 }
 
 export type Pet = {
@@ -1218,8 +1240,8 @@ export class Progression {
       if (result.spoils) {
         state.coins = count(state.coins + count(result.spoils.coins))
         state.workshop.couplings = count(state.workshop.couplings + count(result.spoils.couplings))
-        for (const find of result.spoils.finds.slice(0, 12))
-          if (FIELD_PARTS.includes(find.kind) && isOneOf(RARITIES, find.rarity))
+        for (const find of result.spoils.finds.slice(0, 24))
+          if ((FIELD_PARTS.includes(find.kind) || isWear(find.kind)) && isOneOf(RARITIES, find.rarity))
             state.inventory.items.push({
               id: nextId(state, 'item-'),
               kind: find.kind,
@@ -1741,34 +1763,33 @@ export class Progression {
     })
   }
 
+  /** Three alike become one, a rarity higher. The base keeps its parts and takes the best level and tier of the three. */
   mergeItems(baseId: string, first: string, second: string) {
     if (new Set([baseId, first, second]).size !== 3 || !isComplete(this.#state, 'forge')) return false
     return this.#change((state) => {
-      const bag = state.inventory
-      const base = bag.items.find((item) => item.id === baseId)
-      if (!base) return false
-      const rarity = RARITIES[RARITIES.indexOf(base.rarity) + 1]
-      if (!rarity) return false
-      const donors = bag.items.filter((i) => i.id === first || i.id === second)
-      if (
-        donors.length !== 2 ||
-        donors.some(
-          (d) =>
-            d.kind !== base.kind ||
-            d.tier !== base.tier ||
-            d.rarity !== base.rarity ||
-            isMounted(state, d.id) ||
-            Object.values(bag.equipped).includes(d.id) ||
-            d.runeId ||
-            Object.keys(d.mods).length,
-        )
-      )
-        return false
-      base.rarity = rarity
-      base.level = Math.max(base.level, ...donors.map((d) => d.level))
-      bag.items = bag.items.filter((i) => i.id !== first && i.id !== second)
-      return true
+      const base = state.inventory.items.find((item) => item.id === baseId)
+      const donors = base && spares(state, base).filter((i) => i.id === first || i.id === second)
+      return donors?.length === 2 && meld(state, base!, donors)
     })
+  }
+
+  /** Melds everything that has two free copies, over and over. What she wears is always the base. */
+  mergeAll(): { kind: ItemKind; rarity: Rarity }[] {
+    const made: { kind: ItemKind; rarity: Rarity }[] = []
+    if (!isComplete(this.#state, 'forge')) return made
+    this.#change((state) => {
+      for (;;) {
+        const worn = new Set(Object.values(state.inventory.equipped))
+        const worth = (item: Item) => (worn.has(item.id) || isMounted(state, item.id) ? 1000 : 0) + item.level
+        const base = [...state.inventory.items]
+          .sort((a, b) => worth(b) - worth(a))
+          .find((item) => gearTrio(state, item.id))
+        if (!base || !meld(state, base, gearTrio(state, base.id)!)) break
+        made.push({ kind: base.kind, rarity: base.rarity })
+      }
+      return made.length > 0
+    })
+    return made
   }
 
   salvageItem(id: string) {

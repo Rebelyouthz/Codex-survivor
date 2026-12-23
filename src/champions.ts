@@ -122,6 +122,8 @@ export type Gift = {
   path?: string
   /** For the hatchery, not for the fight. */
   egg?: boolean
+  /** A piece of clothing, by its family. For the pack, not for the fight. */
+  gear?: string
 }
 export type Haul = { grade: number; source: ChestSource; gifts: Gift[]; coins: number }
 

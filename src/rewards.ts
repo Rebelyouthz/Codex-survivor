@@ -1,6 +1,7 @@
 import { occasions, openScene, riteArt, spinWheel, type Scene } from './ceremony.ts'
 import { artifacts, familyOf } from './coffer.ts'
 import { GRADES } from './deal.ts'
+import type { WearKind } from './sets.ts'
 export type Reward = { detail?: string; key: string; label: string; amount: number; rarity?: string }
 
 export type Cue = 'drop' | 'slam' | 'fly' | 'store' | 'finish' | 'tick'
@@ -1298,6 +1299,252 @@ function pendant(heavy: boolean) {
   )
 }
 
+// The three buried families. Wicker is woven straw and rowan, Herla is oxblood, fur and bone, Barrow is
+// green bronze and the blue light of the mound.
+/** A chequer of straw: bundles that go over and under. */
+function weave(x: number, y: number, w: number, h: number, nx: number, ny: number, over: string, under: string) {
+  const a: string[] = [],
+    b: string[] = []
+  const cw = w / nx,
+    ch = h / ny
+  for (let i = 0; i < nx; i++)
+    for (let j = 0; j < ny; j++) {
+      const px = x + i * cw,
+        py = y + j * ch
+      ;((i + j) % 2 ? a : b).push(
+        (i + j) % 2
+          ? `M${px} ${py + ch * 0.16}h${cw}v${ch * 0.68}h${-cw}Z`
+          : `M${px + cw * 0.16} ${py}h${cw * 0.68}v${ch}h${-cw * 0.68}Z`,
+      )
+    }
+  return paint(over, a.join('')) + paint(under, b.join(''))
+}
+const ember = (x: number, y: number, r: number) => gem(x, y, r, '8a2c0c', 'ff8a2a', 'fff0b0')
+const blood = (x: number, y: number, r: number) => gem(x, y, r, '4a0d18', 'd8344a', 'ffc0b8')
+const mound = (x: number, y: number, r: number) => gem(x, y, r, '1a2f5c', '6fa4ff', 'eaf6ff')
+const wearArt: Record<Extract<WearKind, `${string}-${string}`>, string> = {
+  'wicker-coat':
+    paint('3a2210', 'M16 7 26 3 32 11 38 3 48 7 61 25 50 32 53 59 32 63 11 59 14 32 3 25Z') +
+    paint('8a5a24', 'M18 9 25 6 32 15 39 6 46 9 57 24 47 28 50 56 32 60 14 56 17 28 7 24Z') +
+    weave(18, 25, 28, 32, 6, 7, 'f2c66a', 'b9812f') +
+    paint('5a3514', 'M17 27 47 27 47 31 17 31ZM16 43 48 43 48 47 16 47Z') +
+    paint('ffe6a8', 'M18 9 25 6 30 13 25 24 17 27 8 24ZM46 9 39 6 34 13 39 24 47 27 56 24Z') +
+    paint('d9a24a', 'M18 9 21 8 23 24 17 27 8 24ZM46 9 43 8 41 24 47 27 56 24Z') +
+    paint('6f8f34', 'M12 12 6 3 15 5 19 10ZM52 12 58 3 49 5 45 10Z') +
+    ember(32, 37, 7),
+  'wicker-chaps':
+    paint('3a2210', 'M13 4H51L57 40 52 62 35 58 32 30 29 58 12 62 7 40Z') +
+    paint('8a5a24', 'M15 9H49L53 40 49 57 38 55 33 22 31 22 26 55 15 57 11 40Z') +
+    weave(12, 17, 14, 36, 3, 8, 'f2c66a', 'b9812f') +
+    weave(38, 17, 14, 36, 3, 8, 'f2c66a', 'b9812f') +
+    paint('5a3514', 'M14 5H50V13H14ZM11 33 27 33 26 38 11 38ZM37 33 53 33 53 38 38 38Z') +
+    paint('ffe6a8', 'M12 56 16 63 18 57 21 63 23 56ZM41 56 43 63 46 57 48 63 52 56ZM16 7H48V9H16Z') +
+    ember(32, 9, 6),
+  'wicker-boots':
+    paint('3a2210', 'M12 6 39 4 38 31 58 43 62 55 50 60H9L6 47 14 33Z') +
+    paint('8a5a24', 'M14 10 36 8 35 33 53 45 54 53 11 53 17 34Z') +
+    weave(16, 12, 19, 24, 4, 5, 'f2c66a', 'b9812f') +
+    paint('d9a24a', 'M15 38 34 36 52 46 53 52 11 52Z') +
+    paint('ffe6a8', 'M9 6 16 0 19 6 24 0 27 5 33 0 35 5 42 1 40 12 11 14Z') +
+    paint('5a3514', 'M13 32 36 30 36 34 13 37ZM9 53 57 53 54 59 9 59Z') +
+    paint('6f8f34', 'M39 38 48 28 47 38 56 36 47 44Z') +
+    ember(24, 34, 5),
+  'wicker-doll':
+    paint('8a5a24', 'M4 4 11 3Q18 16 32 18 46 16 53 3L60 4Q52 21 32 23 12 21 4 4Z') +
+    paint('3a2210', 'M32 13 41 20 39 29 58 33 57 40 40 38 47 61 32 63 17 61 24 38 7 40 6 33 25 29 23 20Z') +
+    paint('e0a94c', 'M32 16 38 21 36 28 32 31 28 28 26 21ZM27 31 37 31 44 58 32 60 20 58Z') +
+    paint(
+      'fff0bc',
+      'M32 16 32 31 28 28 26 21ZM27 31 32 31 32 60 20 58ZM8 34 26 31 26 36 8 38ZM56 34 38 31 38 36 56 38Z',
+    ) +
+    paint('8a5a24', 'M26 37 38 37 39 41 25 41ZM23 49 41 49 42 52 22 52Z') +
+    paint('6f8f34', 'M24 16 16 8 27 11 32 5 37 11 48 8 40 16 32 13Z') +
+    paint('d8344a', 'M20 11a2.4 2.4 0 1 0 .1 0ZM44 11a2.4 2.4 0 1 0 .1 0Z') +
+    ember(32, 35, 5),
+  'wicker-ivy':
+    [0, 1]
+      .map((i) =>
+        group(
+          'translate(' + (i ? 15 : -8) + ' ' + (i ? 8 : -7) + ')',
+          disc('3a2210', 15, 26, 36) +
+            disc('b9812f', 13, 26, 36) +
+            disc('f2c66a', 11.5, 25.4, 35.4) +
+            disc('1d1a14', 8, 26, 36) +
+            paint('8a5a24', 'M14 30 20 34 17 39 12 36ZM36 27 40 32 36 36 33 31ZM22 47 28 45 32 49 26 51Z') +
+            paint('4d7a2c', 'M20 26 10 18 20 18 26 10 30 19 40 19 32 26 26 30Z') +
+            paint('a4d052', 'M26 10 26 30 20 26 10 18 20 18Z'),
+        ),
+      )
+      .join('') +
+    ember(18, 14, 5) +
+    ember(41, 29, 5),
+  'wicker-bells':
+    [0, 1]
+      .map((i) =>
+        group(
+          'translate(' + (i ? 30 : 2) + ' ' + (i ? 6 : 0) + ')',
+          paint('8a5a24', 'M15 2a7 7 0 1 0 .1 0ZM15 5a4 4 0 1 1-.1 0Z') +
+            paint('6f8f34', 'M15 14 4 12 9 20 15 21 21 20 26 12Z') +
+            paint('3a2210', 'M8 21H22L28 43 24 49H6L2 43Z') +
+            paint('e0a94c', 'M10 24H20L25 42 22 46H8L5 42Z') +
+            paint('fff0bc', 'M10 24H14L11 46H8L5 42Z') +
+            paint('8a5a24', 'M6 36H24L25 40H5Z') +
+            ember(15, 51, 5),
+        ),
+      )
+      .join('') + shine,
+
+  'herla-coat':
+    paint('1c1118', 'M15 9 24 3 32 10 40 3 49 9 62 30 52 37 55 60 36 57 32 63 28 57 9 60 12 37 2 30Z') +
+    paint('6b1f2c', 'M17 13 32 22 47 13 57 30 48 33 51 56 36 53 32 57 28 53 13 56 16 33 7 30Z') +
+    paint('a83244', 'M17 13 32 22 31 54 28 53 13 56 16 33 7 30Z') +
+    paint('d8c4a4', 'M12 14 9 8 17 10 18 3 24 9 32 5 40 9 46 3 47 10 55 8 52 14 45 22 32 26 19 22Z') +
+    paint('8c7558', 'M19 22 23 14 27 21 32 13 37 21 41 14 45 22 32 26Z') +
+    paint(
+      'd6dbe4',
+      'M20 33 29 35 29 38 20 36ZM44 33 35 35 35 38 44 36ZM19 43 29 45 29 48 19 46ZM45 43 35 45 35 48 45 46Z',
+    ) +
+    blood(32, 27, 5),
+  'herla-breeches':
+    paint('1c1118', 'M13 5H51L58 38 51 60 35 57 32 30 29 57 13 60 6 38Z') +
+    paint('6b1f2c', 'M15 11H49L54 38 48 54 38 53 33 22 31 22 26 53 16 54 10 38Z') +
+    paint('a83244', 'M15 11H31V22L26 53 16 54 10 38Z') +
+    paint(
+      'd8c4a4',
+      'M8 34 28 33 27 42 24 39 21 44 17 40 13 45 10 41ZM36 33 56 34 54 41 51 45 47 40 43 44 40 39 37 42Z',
+    ) +
+    paint('d6dbe4', 'M14 5H50V11H14ZM18 16 22 17 20 30 16 30ZM46 16 42 17 44 30 48 30Z') +
+    blood(32, 9, 6),
+  'herla-spurs':
+    paint('1c1118', 'M14 5 39 3 38 32 57 43 61 54 50 59H18L16 52 8 47 14 34Z') +
+    paint('6b1f2c', 'M17 9 36 7 35 34 53 45 53 52H20L18 34Z') +
+    paint('a83244', 'M17 9 26 8 26 52H20L18 34Z') +
+    paint('d8c4a4', 'M11 5 17 1 21 5 26 1 30 4 36 0 42 5 40 14 35 11 31 16 26 12 21 17 17 12 13 15Z') +
+    paint('d6dbe4', 'M3 41 10 44 16 41 17 47 11 49 13 57 6 52 0 55 3 48-2 43Z') +
+    paint('d6dbe4', 'M17 40 37 37 38 41 17 45ZM18 52 58 52 54 59 18 59Z') +
+    blood(27, 28, 5),
+  'herla-horn':
+    paint('8c7558', 'M3 6 10 3Q18 20 32 20 48 20 55 3L61 6Q52 27 32 26 12 27 3 6Z') +
+    paint('1c1118', 'M5 34 16 27Q22 44 38 41 48 38 50 26L62 30Q60 54 38 58 14 60 5 34Z') +
+    paint('d8c4a4', 'M9 35 15 31Q22 48 39 45 50 42 53 30L58 32Q55 50 38 54 17 55 9 35Z') +
+    paint('fff4dc', 'M9 35 15 31Q22 48 39 45L38 48Q19 52 9 35Z') +
+    paint('d6dbe4', 'M3 35 17 25 19 30 6 40ZM47 26 63 29 62 34 47 31ZM30 43 38 42 39 56 31 56Z') +
+    paint('6b1f2c', 'M31 24 34 24 36 43 32 43Z') +
+    blood(35, 49, 6),
+  'herla-bridle':
+    [0, 1]
+      .map((i) =>
+        group(
+          'translate(' + (i ? 16 : -7) + ' ' + (i ? 7 : -6) + ')',
+          disc('1c1118', 15, 26, 36) +
+            disc('9aa4b4', 13, 26, 36) +
+            disc('eef2f8', 11.6, 25, 35) +
+            disc('151019', 8, 26, 36) +
+            paint('6b1f2c', 'M11 33H18V39H11ZM34 33H41V39H34Z') +
+            paint('a83244', 'M11 33H18V35H11ZM34 33H41V35H34Z') +
+            paint('d8c4a4', 'M19 24 23 13 26 21 29 13 33 24 26 28Z'),
+        ),
+      )
+      .join('') +
+    blood(19, 19, 5) +
+    blood(42, 32, 5),
+  'herla-teeth':
+    [0, 1]
+      .map((i) =>
+        group(
+          'translate(' + (i ? 30 : 2) + ' ' + (i ? 5 : 0) + ')',
+          paint('9aa4b4', 'M15 1a7 7 0 1 0 .1 0ZM15 4a4 4 0 1 1-.1 0Z') +
+            paint('1c1118', 'M4 14H26L25 24Q22 44 15 58 8 44 5 24Z') +
+            paint('d8c4a4', 'M7 23H23Q20 41 15 53 10 41 7 23Z') +
+            paint('fff4dc', 'M7 23H14L15 53Q10 41 7 23Z') +
+            paint('9aa4b4', 'M4 13H26V22H4Z') +
+            paint('eef2f8', 'M4 13H26V15H4Z') +
+            blood(15, 18, 4),
+        ),
+      )
+      .join('') + shine,
+
+  'barrow-mail':
+    paint('15242c', 'M14 8 25 4 32 9 39 4 50 8 63 24 53 35 54 58 32 63 10 58 11 35 1 24Z') +
+    paint('3f6b63', 'M16 11 25 8 32 14 39 8 48 11 58 24 49 30 50 55 32 59 14 55 15 30 6 24Z') +
+    paint('74a893', 'M16 11 25 8 32 14 32 59 14 55 15 30 6 24Z') +
+    paint('c08a4a', 'M5 23 16 10 23 11 18 29 11 33ZM59 23 48 10 41 11 46 29 53 33Z') +
+    paint('f0c07a', 'M5 23 16 10 19 10 10 27ZM59 23 48 10 45 10 54 27Z') +
+    paint('15242c', 'M17 36 47 36 47 38 17 38ZM16 45 48 45 48 47 16 47ZM16 53 48 53 48 54 16 54Z') +
+    paint('c08a4a', 'M22 18Q32 34 42 18L46 22Q32 42 18 22Z') +
+    mound(32, 30, 7),
+  'barrow-skirt':
+    paint('15242c', 'M10 4H54L60 44 53 61 43 52 36 62 32 54 28 62 21 52 11 61 4 44Z') +
+    paint('3f6b63', 'M13 14H51L55 43 51 53 43 45 36 55 32 46 28 55 21 45 13 53 9 43Z') +
+    paint('74a893', 'M13 14 22 14 21 45 13 53 9 43ZM31 14 24 14 28 55 32 46Z') +
+    paint('c08a4a', 'M10 5H54V14H10ZM11 28 53 28 54 32 10 32Z') +
+    paint('f0c07a', 'M10 5H54V7.5H10ZM11 28 53 28 53 29.5 11 29.5Z') +
+    paint('15242c', 'M22 15 24 15 23 45 21 45ZM40 15 42 15 43 45 41 45Z') +
+    mound(32, 10, 6),
+  'barrow-treads':
+    paint('15242c', 'M12 4 41 2 40 30 60 41 63 57 51 62H7L4 46 13 33Z') +
+    paint('5f6a72', 'M15 9 37 7 36 32 55 44 57 53 11 54 18 34Z') +
+    paint('9aa6ac', 'M15 9 26 8 25 32 20 53 11 54 18 34Z') +
+    paint('c08a4a', 'M11 4 42 2 41 12 12 14ZM15 30 38 28 40 34 15 37Z') +
+    paint('f0c07a', 'M11 4 42 2 42 5 11 7Z') +
+    paint('3f6b63', 'M8 52 24 46 40 48 58 50 60 58 8 59Z') +
+    paint('74a893', 'M8 52 24 46 30 47 22 58 8 59Z') +
+    mound(27, 21, 6),
+  'barrow-torc':
+    paint(
+      '5a3a18',
+      'M32 3Q60 6 60 32 58 56 40 61L36 52Q50 47 50 32 48 14 32 13 16 14 14 32 14 47 28 52L24 61Q6 56 4 32 4 6 32 3Z',
+    ) +
+    paint(
+      'c08a4a',
+      'M32 5Q57 8 58 32 56 53 41 58L39 53Q52 48 52 32 50 12 32 11 14 12 12 32 12 48 25 53L23 58Q8 53 6 32 7 8 32 5Z',
+    ) +
+    paint('f7cf8c', 'M32 5Q12 6 7 25L11 26Q15 12 32 11ZM51 14 56 22 52 24 48 17ZM55 36 53 45 49 43 51 36Z') +
+    paint(
+      '5a3a18',
+      'M18 8 23 14 21 15 16 10ZM46 8 41 14 43 15 48 10ZM7 24 13 25 12 28 6 27ZM57 24 51 25 52 28 58 27ZM8 42 14 40 15 43 10 46ZM56 42 50 40 49 43 54 46Z',
+    ) +
+    mound(27, 56, 6) +
+    mound(38, 56, 6) +
+    paint('dbe9ff', 'M32 22 35 30 42 32 35 35 32 43 29 35 22 32 29 30Z'),
+  'barrow-oaths':
+    [0, 1]
+      .map((i) =>
+        group(
+          'translate(' + (i ? 15 : -8) + ' ' + (i ? 7 : -7) + ')',
+          disc('3a2512', 16, 26, 36) +
+            disc('c08a4a', 14, 26, 36) +
+            disc('f7cf8c', 12.4, 25, 35) +
+            disc('12181f', 8, 26, 36) +
+            paint(
+              '5a3a18',
+              'M12 34 17 35 17 38 12 38ZM35 35 40 34 40 38 35 38ZM20 47 23 43 25 45 22 49ZM32 47 29 43 27 45 30 49Z',
+            ) +
+            paint('3f6b63', 'M17 15H35L38 22 32 28H20L14 22Z') +
+            paint('74a893', 'M17 15H26V28H20L14 22Z'),
+        ),
+      )
+      .join('') +
+    mound(18, 14, 5) +
+    mound(41, 28, 5),
+  'barrow-coins':
+    [0, 1]
+      .map((i) =>
+        group(
+          'translate(' + (i ? 30 : 2) + ' ' + (i ? 7 : 0) + ')',
+          paint('c08a4a', 'M15 1a7 7 0 1 0 .1 0ZM15 4a4 4 0 1 1-.1 0Z') +
+            paint('5a3a18', 'M13 13H17V24H13Z') +
+            disc('3a2512', 15, 15, 37) +
+            disc('c08a4a', 13.4, 15, 37) +
+            disc('f0c07a', 11.4, 14.4, 36.4) +
+            disc('9a6a34', 9.6, 15, 37) +
+            paint('f7cf8c', 'M4 37Q15 26 26 37 15 48 4 37Z') +
+            mound(15, 37, 5),
+        ),
+      )
+      .join('') + shine,
+}
+
 // The sealed shelf: five weapons, five powers and five passives that are won by deeds.
 const sealedArt = {
   flame:
@@ -1532,6 +1779,7 @@ const art: Record<string, string> = {
   studs: jewels(true, true),
   amulet: pendant(false),
   seal: pendant(true),
+  ...wearArt,
 
   ...systemArt,
   ...sealedArt,

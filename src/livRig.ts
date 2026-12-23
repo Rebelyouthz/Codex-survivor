@@ -1,6 +1,7 @@
 import { KNOT_GRIP } from './redKnot.ts'
 import { signal, type CircuitRanks } from './clinic.ts'
 import { family, gem, type Outfit } from './outfit.ts'
+import type { SetId } from './sets.ts'
 import { BODY_SLOTS } from './progression.ts'
 import * as THREE from 'three'
 import { ScarfPanel } from './scarf.ts'
@@ -88,6 +89,29 @@ const strand: Finish = [0x50302a, 0.05, 0.05]
 const skin: Finish = [0xe19a73, 0.03, 0.22]
 
 /** Bake all tailored surfaces into one indexed, vertex-coloured skin. */
+/** Plate and piping of each family. */
+const cloths: Record<SetId, readonly [Finish, Finish]> = {
+  Kestrel: [
+    [0x257777, 0.36, 0.15],
+    [0x7affde, 0.32, 0.5],
+  ],
+  Bastion: [
+    [0x697381, 0.56, 0.11],
+    [0xf5ab51, 0.51, 0.33],
+  ],
+  Wicker: [
+    [0x7d5422, 0.04, 0.03],
+    [0xe9bd62, 0.05, 0.12],
+  ],
+  Herla: [
+    [0x641c29, 0.14, 0.07],
+    [0xd6dbe4, 0.72, 0.14],
+  ],
+  Barrow: [
+    [0x35605a, 0.5, 0.07],
+    [0xc98f4b, 0.68, 0.16],
+  ],
+}
 class Pattern {
   bones: THREE.Bone[] = []
   private vertices: number[] = []
@@ -155,6 +179,18 @@ class Pattern {
       for (let j = 1; j < count - 1; j++)
         this.indices.push(first, first + j + 1, first + j, last, last + j, last + j + 1)
     }
+  }
+
+  /** A lock of fur, a straw, a fang: broad at the root and drawn out to a point. */
+  tuft(owner: Skin, paint: Finish, root: readonly [number, number, number], tip: readonly [number, number, number], r: number) {
+    const at = (t: number, wide: number): Section => [
+      lerp(root[1], tip[1], t),
+      wide,
+      wide,
+      lerp(root[0], tip[0], t),
+      lerp(root[2], tip[2], t),
+    ]
+    this.loft(owner, paint, [at(0, r * 0.7), at(0.4, r), at(1, 1.5)], 5)
   }
 
   // Bevelled metalwork, buckles and insets.
@@ -967,9 +1003,9 @@ export class LivRig {
     for (const slot of BODY_SLOTS) {
       const item = worn[slot]
       if (!item) continue
-      const heavy = family(item) === 'Bastion'
-      const plate: Finish = heavy ? [0x697381, 0.56, 0.11] : [0x257777, 0.36, 0.15]
-      const piping: Finish = heavy ? [0xf5ab51, 0.51, 0.33] : [0x7affde, 0.32, 0.5]
+      const set = family(item)
+      const heavy = set === 'Bastion' || set === 'Barrow'
+      const [plate, piping] = cloths[set]
       const light: Finish = [gem(item), 0.22, 0.95]
       const focus: Finish = item.runeId ? [0xffde8a, 0.16, 1.3] : light
       if (slot === 'armor') {
@@ -1015,6 +1051,66 @@ export class LivRig {
           4.65,
         )
         p.pad(chest, light, 0, 300, -177, 32, 49, 10)
+        if (set === 'Wicker') {
+          // Hoops of straw, over and under.
+          for (let i = 0; i < 7; i++) {
+            const y = 92 + i * 41,
+              wide = 171 + 52 * Math.sin((i / 6) * 1.9)
+            p.loft(
+              chest,
+              i % 2 ? [0xe9bd62, 0.04, 0.08] : [0x9a6a2a, 0.04, 0.02],
+              [
+                [y - 13, wide, wide * 0.84],
+                [y, wide + 9, wide * 0.84 + 9],
+                [y + 13, wide, wide * 0.84],
+              ],
+              16,
+            )
+          }
+        } else if (set === 'Herla') {
+          // A wolf's ruff across the shoulders, two layers deep.
+          for (let i = 0; i < 34; i++) {
+            const a = (i / 34) * 2 * PI + (i % 2) * 0.05,
+              low = i % 2
+            const u = sin(a),
+              v = cos(a)
+            p.tuft(
+              chest,
+              low ? [0x6d5a45, 0.02] : [0xcdb795, 0.02],
+              [u * 158, 412 - low * 16, v * 118],
+              [u * (248 + low * 14), 338 - low * 44 + 18 * sin(i * 2.4), v * (194 + low * 12)],
+              31,
+            )
+          }
+          for (const y of [132, 186, 240])
+            for (const s of [-1, 1]) p.pad(chest, piping, s * 52, y, 160 + (y - 132) * 0.18, 36, 8, 8, 9 * s)
+        } else if (set === 'Barrow') {
+          // Rows of bronze scales, and the collar of the king.
+          for (let i = 0; i < 4; i++)
+            for (let k = -3; k <= 3; k++) {
+              const a = (k + (i % 2) * 0.5) * 0.29
+              p.pad(
+                chest,
+                (i + k) % 2 ? piping : [0x5a9184, 0.6, 0.06],
+                sin(a) * (178 + i * 12),
+                120 + i * 47,
+                cos(a) * (150 + i * 10),
+                25,
+                25,
+                9,
+              )
+            }
+          p.loft(
+            chest,
+            piping,
+            [
+              [372, 214, 150],
+              [394, 206, 144],
+              [416, 158, 116],
+            ],
+            18,
+          )
+        }
       }
       if (slot === 'amulet') {
         p.pad(chest, copper, 0, 277, 204, 41, 49, 12)
@@ -1035,7 +1131,31 @@ export class LivRig {
               12,
             )
             p.pad(upper, light, 89 * s, 4, 0, 8, 34, 29)
-            p.pad(chest, piping, s * 93, 326, 174, 79, 10, 8, 34 * s)
+            if (set === 'Wicker')
+              for (let i = 0; i < 11; i++) {
+                const a = s * (0.5 * PI) + (i - 5) * 0.27
+                p.tuft(
+                  upper,
+                  i % 2 ? [0xe9bd62, 0.04, 0.06] : [0xb07a30, 0.04],
+                  [sin(a) * 58, 62, cos(a) * 66],
+                  [sin(a) * 148, -46 - 26 * (i % 2), cos(a) * 150],
+                  19,
+                )
+              }
+            else if (set === 'Barrow')
+              // Three plates that slide over one another down the arm.
+              for (let i = 0; i < 3; i++)
+                p.loft(
+                  upper,
+                  i % 2 ? plate : piping,
+                  [
+                    [78 - i * 44, 82 + i * 10, 92 + i * 10],
+                    [40 - i * 44, 116 + i * 3, 128 + i * 2],
+                    [26 - i * 44, 112 + i * 3, 124 + i * 2],
+                  ],
+                  12,
+                )
+            else if (set !== 'Herla') p.pad(chest, piping, s * 93, 326, 174, 79, 10, 8, 34 * s)
             break
           case 'trousers':
             p.loft(
@@ -1063,6 +1183,34 @@ export class LivRig {
               )
             p.pad(hip, light, s * 72, -256, 65, 21, 35, 13, 9 * s)
             if (heavy) p.pad(shin, plate, 0, -453, 92, 55, 61, 17)
+            if (set === 'Barrow')
+              // Leather tails with bronze ends, hanging from the belt.
+              for (let i = -2; i <= 2; i++) {
+                const a = s * 0.62 + i * 0.44
+                p.loft(
+                  hip,
+                  i % 2 ? [0x2f4f4a, 0.2] : [0x4a7c70, 0.3, 0.03],
+                  [
+                    [-60, 27, 8, sin(a) * 118, cos(a) * 134],
+                    [-190, 30, 8, sin(a) * 134, cos(a) * 150],
+                    [-292 - 16 * (i & 1), 25, 7, sin(a) * 138, cos(a) * 156],
+                  ],
+                  6,
+                )
+                p.pad(hip, piping, sin(a) * 138, -296 - 16 * (i & 1), cos(a) * 158, 24, 12, 10)
+              }
+            else if (set === 'Wicker' || set === 'Herla')
+              for (let i = 0; i < 12; i++) {
+                const a = (i / 12) * 2 * PI
+                const fur = set === 'Herla'
+                p.tuft(
+                  hip,
+                  i % 2 ? (fur ? [0xcdb795, 0.02] : [0xe9bd62, 0.04, 0.05]) : fur ? [0x6d5a45, 0.02] : [0xa06e2b, 0.04],
+                  [sin(a) * 82, -338, cos(a) * 93],
+                  [sin(a) * (fur ? 118 : 108), -408 - 14 * (i % 3), cos(a) * (fur ? 130 : 120)],
+                  fur ? 27 : 17,
+                )
+              }
             break
           case 'boots':
             p.loft(
@@ -1092,9 +1240,35 @@ export class LivRig {
               [-12, 56, 69, 0, 96],
             ])
             p.pad(foot, piping, 0, -73, 200, 48, 9, 6)
+            if (set === 'Wicker' || set === 'Herla')
+              for (let i = 0; i < 14; i++) {
+                const a = (i / 14) * 2 * PI
+                const fur = set === 'Herla'
+                p.tuft(
+                  shin,
+                  i % 2 ? (fur ? [0xcdb795, 0.02] : [0xe9bd62, 0.04, 0.05]) : fur ? [0x6d5a45, 0.02] : [0xa06e2b, 0.04],
+                  [sin(a) * 78, -604, cos(a) * 92],
+                  fur
+                    ? [sin(a) * 118, -672 - 10 * (i % 3), cos(a) * 128]
+                    : [sin(a) * 104, -548 + 9 * (i % 3), cos(a) * 118],
+                  fur ? 25 : 14,
+                )
+              }
+            if (set === 'Herla') {
+              // The spur: a shank and a star.
+              p.pad(foot, piping, 0, -22, -64, 9, 8, 46)
+              for (let i = 0; i < 4; i++)
+                p.pad(foot, piping, 0, -22 + 22 * sin(i * 0.5 * PI), -112 + 22 * cos(i * 0.5 * PI), 5, 11, 11)
+            }
+            if (set === 'Barrow') p.pad(foot, [0x8b969c, 0.1], 0, -48, 178, 62, 25, 44)
             break
           case 'amulet':
             for (let i = 1; i <= 9; i++) p.pad(chest, piping, s * i * 12, 285 + i * 14, 208 - i * i * 0.96, 9, 11, 7)
+            // A doll's arms, a horn's two ends, the two ends of a torc.
+            if (set === 'Wicker') p.pad(chest, [0xe9bd62, 0.04, 0.1], s * 48, 282, 214, 27, 8, 8)
+            else if (set === 'Herla')
+              p.tuft(chest, [0xf2e6cb, 0.1, 0.05], [s * 26, 268, 216], [s * 84, 316, 200], 17)
+            else if (set === 'Barrow') p.pad(chest, piping, s * 44, 296, 210, 17, 17, 15)
             break
           case 'rings':
             p.loft(
@@ -1110,7 +1284,8 @@ export class LivRig {
             break
           case 'earrings':
             p.pad(this.head, piping, s * 119, -58, 22, 10, 38, 10)
-            p.pad(this.head, focus, s * 120, -101, 24, 17, heavy ? 18 : 32, 16)
+            if (set === 'Herla') p.tuft(this.head, [0xf2e6cb, 0.1, 0.05], [s * 120, -78, 24], [s * 124, -152, 26], 15)
+            else p.pad(this.head, focus, s * 120, -101, 24, 17, heavy ? 18 : 32, 16)
             break
         }
       }

@@ -110,6 +110,8 @@ import './slot.css'
 import './haul.css'
 import './deeds.css'
 import './pets.css'
+import './bench.css'
+import './attributes.css'
 import { crossroads, walkCrossroads } from './crossroads.ts'
 import { FeatDock } from './featDock.ts'
 import { FEATS } from './feats.ts'
@@ -484,6 +486,10 @@ const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState)
     const implanted = state.hero.implants.length > before.hero.implants.length
     const upgraded = state.hero.implants.some((id) => state.clinic.ranks[id] !== before.clinic.ranks[id])
     const geared = JSON.stringify(state.inventory.items) !== JSON.stringify(before.inventory.items)
+    const ranks = (items: typeof state.inventory.items) => items.map((item) => item.id + item.rarity).join()
+    const melded = state.inventory.items.length < before.inventory.items.length
+    // The bench shows a level or a tier itself, on the piece. Only a new rarity is worth stopping for.
+    if (geared && ranks(state.inventory.items) === ranks(before.inventory.items)) return
     const contract = state.claimed.find((id) => !before.claimed.includes(id))
     const { drawn } = progression
     progression.drawn = undefined
@@ -506,7 +512,9 @@ const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState)
                     : chest >= 0
                       ? ['Chests fused', { kind: 'forge', grade: grades[chest + 1] }]
                       : geared
-                        ? ['Gear upgraded', { kind: 'forge' }]
+                        ? melded
+                          ? ['Three become one', { kind: 'forge', grade: drops.at(-1)?.rarity }]
+                          : ['Gear upgraded', { kind: 'forge' }]
                         : ['Added to your pack', { kind: 'pack' }]
     rewardScreen(title, drops, undefined, scene)
   }
@@ -1233,6 +1241,12 @@ function enterIntro(): void {
 const inspection = new Inspection()
 const wardrobe = new Inspection()
 hideout.fittingSound = (key) => audio.fitPart(key)
+hideout.struck = (how) => audio.strike(how)
+hideout.go = (site, tab) => {
+  if (!progression.buildInfo(site).completed) return
+  visit(site)
+  hideout.select(tab)
+}
 hideout.fitBody = (canvas, worn, ranks = progression.state.clinic.ranks) => wardrobe.setBody(canvas, worn, ranks)
 hideout.inspect = (canvas, item, rune) => inspection.set(canvas, actors.modelFor(weapons[item.kind]), item, rune)
 const weaponNames: Record<WeaponId, string> = {

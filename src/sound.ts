@@ -228,6 +228,10 @@ export class GameSound {
         else this.noise('ghost-arrow', 3400, 0.07, 0.12)
         continue
       }
+      if (event.type === 'garb') {
+        this.garb(event)
+        continue
+      }
       if (event.type === 'pet') {
         this.companion(event)
         continue
@@ -480,6 +484,32 @@ export class GameSound {
     }
   }
 
+  /** The powers of the buried clothes. */
+  private garb(event: CombatEvent) {
+    if (event.source === 'horn') {
+      // A hunting horn: the fifth, then the octave above, with breath in it.
+      for (const [i, f] of [146.8, 220, 293.7].entries()) {
+        this.tone('horn-' + i, f * 0.985, f, 0.9 - i * 0.14, 0.17 - i * 0.03, 'sawtooth', i * 0.17)
+        this.tone('horn-body-' + i, f * 0.5, f * 0.5, 0.9 - i * 0.14, 0.14, 'triangle', i * 0.17)
+      }
+      this.noise('horn-breath', 900, 0.5, 0.1)
+    } else if (event.source === 'refusal') {
+      this.tone('refusal-low', 62, 31, 1.3, 0.5, 'sine')
+      for (const [i, f] of [392, 587, 784, 1175].entries()) this.tone('refusal-' + i, f, f, 1.2, 0.09, 'triangle', 0.06 + i * 0.05)
+      this.noise('refusal-ice', 5200, 0.6, 0.26)
+    } else {
+      this.noise('husk-crackle', 3400, 0.16, 0.16)
+      this.tone('husk-puff', 190, 74, 0.16, 0.13, 'triangle')
+    }
+  }
+  /** The bench: a hammer on the piece, and a chord when it becomes something more. */
+  strike(how: 'raised' | 'ascended' | 'melded') {
+    this.noise('bench-hit', 2600, 0.06, 0.3)
+    this.tone('bench-iron', 1480, 1210, 0.22, 0.12, 'triangle')
+    this.tone('bench-body', 210, 92, 0.12, 0.26, 'sine')
+    if (how === 'raised') this.tone('bench-up', 740, 988, 0.24, 0.08, 'triangle', 0.09)
+    else for (const [i, f] of [392, 494, 587, 784].entries()) this.tone('bench-chord-' + i, f, f, 0.7, 0.1, 'triangle', 0.08 + i * 0.07)
+  }
   /** Your companion. Short and light, since it is heard every other second. */
   private companion(event: CombatEvent) {
     switch (event.source) {

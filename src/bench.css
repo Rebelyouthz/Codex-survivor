@@ -1,0 +1,638 @@
+/* The workbench: one piece on the anvil, what the next blow would give, and the pack beneath it. */
+.bench-icon svg,
+.bench-gain-icon svg,
+.bench-chip-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.bench-stage {
+  --tone: var(--item-rarity, #bed6d8);
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tone) 15%, #10191a), #0a1213 42%);
+  border: 1px solid color-mix(in srgb, var(--tone) 60%, #2a2118);
+  border-radius: 10px;
+}
+.bench-stage > header {
+  display: grid;
+  grid-template-columns: clamp(104px, 32%, 168px) minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--tone) 30%, transparent);
+}
+.bench-face {
+  position: relative;
+  display: grid;
+  aspect-ratio: 1;
+  place-items: center;
+  background: radial-gradient(circle, color-mix(in srgb, var(--tone) 46%, transparent), transparent 68%);
+}
+.bench-face .bench-icon {
+  position: relative;
+  width: 78%;
+}
+/* A light that only wakes when something was just made. */
+.bench-face::after {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, #fff, color-mix(in srgb, var(--tone) 80%, transparent) 34%, transparent 66%);
+  opacity: 0;
+  content: '';
+}
+.bench-words small {
+  color: color-mix(in srgb, var(--tone) 72%, #fff);
+  font: 600 13px/1.3 var(--sans);
+}
+.bench-words h4 {
+  margin: 2px 0 1px;
+  color: #fff4da;
+  font: 800 clamp(25px, 6.6vw, 34px) / 1 var(--display);
+  text-wrap: balance;
+}
+.bench-words em {
+  font: italic 500 13px/1.35 var(--sans);
+}
+.bench-level {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+.bench-level > span {
+  color: #e8efe9;
+  font: 700 14px/1.2 var(--sans);
+}
+.bench-level ol {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bench-level li {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+}
+.bench-level li.shut {
+  opacity: 0.42;
+}
+.bench-level i {
+  height: 9px;
+  background: #1a2728;
+  border: 1px solid #3a4b4b;
+  transform: skewX(-14deg);
+}
+.bench-level i.on {
+  background: linear-gradient(180deg, #fff2b4, #f0a83c);
+  border-color: #ffd98a;
+}
+
+.bench-gains {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 4px 14px;
+  list-style: none;
+}
+.bench-gains li {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  border-bottom: 1px solid #ffffff12;
+}
+.bench-gains li:last-child {
+  border-bottom: 0;
+}
+.bench-gain-icon {
+  width: 30px;
+  height: 30px;
+}
+.bench-gains li > span {
+  color: #c3d1cc;
+  font: 500 14px/1.25 var(--sans);
+}
+.bench-gains li > span::first-letter {
+  text-transform: uppercase;
+}
+.bench-gains b {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #f4efe2;
+  font: 700 16px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.bench-gains .up b > span {
+  color: #93a5a0;
+}
+.bench-gains strong {
+  color: #6ff08f;
+}
+.bench-gains em {
+  min-width: 52px;
+  padding: 4px 7px;
+  color: #0b2413;
+  font: 800 12px/1 var(--sans);
+  text-align: center;
+  background: #6ff08f;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+/* A green arrow, up: this gets better. */
+.bench-arrow,
+.bench-mark {
+  display: inline-block;
+  width: 13px;
+  height: 14px;
+  background: linear-gradient(180deg, #b6ffc4, #3fd46a);
+  clip-path: polygon(50% 0, 100% 48%, 70% 48%, 70% 100%, 30% 100%, 30% 48%, 0 48%);
+}
+
+.bench-raise,
+.bench-meld {
+  display: grid;
+  gap: 9px;
+  padding: 12px 14px;
+  background: #ffffff08;
+  border-top: 1px solid #ffffff14;
+}
+.bench-raise {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.bench-raise p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #a9bab5;
+  font: 400 13px/1.35 var(--sans);
+}
+.bench-price {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.bench-price > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.bench-price b {
+  color: #f4efe2;
+  font: 700 14px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.bench-price .short b {
+  color: #ff8d80;
+}
+.bench-chip-icon {
+  width: 26px;
+  height: 26px;
+}
+.hideout-panel .bench-go {
+  min-width: 148px;
+  min-height: 48px;
+  font-weight: 800;
+}
+.hideout-panel .bench-gold:not(:disabled) {
+  --glow: var(--item-rarity, #ffc65a);
+  color: #1a1208;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--glow) 62%, #fff), var(--glow));
+  border-color: var(--glow);
+}
+.bench-trio {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bench-trio .bench-arrow {
+  width: 18px;
+  height: 20px;
+  margin: 0 3px;
+  transform: rotate(90deg);
+}
+.bench-slot {
+  --tone: var(--item-rarity, #bed6d8);
+  display: grid;
+  width: clamp(46px, 15%, 62px);
+  aspect-ratio: 1;
+  place-items: center;
+  background: radial-gradient(circle, color-mix(in srgb, var(--tone) 34%, #0c1517), #0c1517 78%);
+  border: 1px solid var(--tone);
+  border-radius: 7px;
+}
+.bench-slot .bench-icon {
+  width: 82%;
+}
+.bench-slot.empty {
+  background: #0a1112;
+  border: 1px dashed #4a5b5a;
+}
+.bench-slot.result {
+  border-width: 2px;
+}
+.bench-meld:not(.full) .result {
+  opacity: 0.5;
+}
+.bench-meld p {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.bench-meld strong {
+  color: #fff1d0;
+  font: 700 15px/1.25 var(--sans);
+}
+.bench-meld p span {
+  color: #a9bab5;
+  font: 400 13px/1.35 var(--sans);
+}
+.bench-meld em {
+  color: #6ff08f;
+  font: 700 13px/1.35 var(--sans);
+}
+.bench-stage > footer {
+  padding: 12px 14px;
+  border-top: 1px solid #ffffff14;
+}
+.bench-melt {
+  margin-left: auto;
+}
+.bench-melt summary {
+  display: grid;
+  min-height: 44px;
+  padding: 0 8px;
+  align-items: center;
+  color: #a9bab5;
+  font: 500 13px/1.2 var(--sans);
+  cursor: pointer;
+}
+
+.bench-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 16px 0 10px;
+}
+.bench-bar button,
+.bench-pages button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 13px;
+  color: #cfdbd6;
+  font: 600 14px/1 var(--sans);
+  background: #13201f;
+  border: 1px solid #33463f;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.bench-bar button b {
+  color: #8fa49c;
+  font: 700 12px/1 var(--sans);
+}
+.bench-bar button[aria-pressed='true'] {
+  color: #221708;
+  background: #f0c476;
+  border-color: #ffe0a3;
+}
+.bench-bar button[aria-pressed='true'] b {
+  color: #5a4116;
+}
+.hideout-panel .bench-all {
+  width: 100%;
+  margin-bottom: 10px;
+}
+.bench-pack {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bench-pack button {
+  --tone: var(--item-rarity, #bed6d8);
+  position: relative;
+  display: grid;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  place-items: center;
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--tone) 34%, #0c1517), #0b1314 80%);
+  border: 1px solid color-mix(in srgb, var(--tone) 70%, #1c2a2a);
+  border-radius: 7px;
+  cursor: pointer;
+}
+.bench-pack button[aria-pressed='true'] {
+  outline: 2px solid #ffe7b0;
+  outline-offset: 1px;
+}
+.bench-pack .bench-icon {
+  width: 70%;
+}
+.bench-pack b {
+  position: absolute;
+  right: 5px;
+  bottom: 4px;
+  color: #fff4da;
+  font: 800 13px/1 var(--sans);
+  text-shadow:
+    0 1px 2px #000,
+    0 0 3px #000;
+}
+.bench-mark {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+}
+.bench-mark.meld {
+  width: 17px;
+  height: 18px;
+  background: linear-gradient(180deg, #fff3c0, #ffb52e);
+}
+/* In use: a small gold corner. */
+.bench-used {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 15px;
+  height: 15px;
+  background: #f0c476;
+  border-radius: 6px 0 0;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+.bench-pages {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 12px;
+  color: #cfdbd6;
+  font: 600 14px/1 var(--sans);
+}
+.bench-pages button:disabled {
+  opacity: 0.4;
+}
+
+/* The book of the five families. */
+.set-shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 268px), 1fr));
+  gap: 10px;
+}
+.set-shelf article {
+  padding: 12px 14px 13px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tint) 13%, #0e1718), #0a1213 60%);
+  border: 1px solid color-mix(in srgb, var(--tint) 48%, #1e2b2b);
+  border-radius: 9px;
+}
+.set-shelf header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.set-shelf h4 {
+  margin: 0;
+  color: color-mix(in srgb, var(--tint) 62%, #fff);
+  font: 800 25px/1 var(--display);
+}
+.set-shelf header b {
+  color: #fff1d0;
+  font: 700 15px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.set-shelf em,
+.set-shelf small {
+  display: block;
+  margin-top: 4px;
+  color: #a9bab5;
+  font: italic 400 13px/1.35 var(--sans);
+}
+.set-shelf small {
+  color: #dfe8e3;
+  font-style: normal;
+  font-weight: 600;
+}
+.set-pieces {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 5px;
+  margin: 10px 0;
+}
+.set-pieces span {
+  display: grid;
+  aspect-ratio: 1;
+  place-items: center;
+  background: #0b1314;
+  border: 1px solid #2c3a3a;
+  border-radius: 6px;
+}
+.set-pieces .bench-icon {
+  width: 84%;
+  opacity: 0.22;
+}
+.set-pieces .owned .bench-icon {
+  opacity: 0.72;
+}
+.set-pieces .on {
+  background: color-mix(in srgb, var(--tint) 26%, #0b1314);
+  border-color: var(--tint);
+}
+.set-pieces .on .bench-icon {
+  opacity: 1;
+}
+.set-shelf ol {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.set-shelf li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  color: #84958f;
+  font: 500 13px/1.35 var(--sans);
+}
+.set-shelf li b {
+  color: inherit;
+  font: 800 14px/1.2 var(--sans);
+  text-align: center;
+}
+.set-shelf li.on {
+  color: #d8ffe0;
+}
+.set-shelf li.on b {
+  color: #6ff08f;
+}
+
+@media (hover: hover) {
+  .bench-pack button:hover,
+  .bench-bar button:hover {
+    border-color: #ffe0a3;
+  }
+}
+@media (max-width: 420px) {
+  .bench-raise {
+    grid-template-columns: 1fr;
+  }
+  .hideout-panel .bench-go {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* The hammer falls: the piece leaps, the light goes through it, the numbers follow one by one. */
+  .bench-stage[data-made] .bench-face .bench-icon {
+    animation: bench-strike 0.52s cubic-bezier(0.2, 1.5, 0.4, 1);
+  }
+  .bench-stage[data-made] .bench-face::after {
+    animation: bench-flash 0.7s ease-out;
+  }
+  .bench-stage[data-made='melded'] .bench-face .bench-icon,
+  .bench-stage[data-made='ascended'] .bench-face .bench-icon {
+    animation: bench-meld 0.95s cubic-bezier(0.2, 1.25, 0.35, 1);
+  }
+  .bench-stage[data-made='melded'] .bench-face::after,
+  .bench-stage[data-made='ascended'] .bench-face::after {
+    animation-duration: 1.2s;
+  }
+  .bench-stage[data-made] .up strong,
+  .bench-stage[data-made] .up em {
+    animation: bench-count 0.42s 0.16s cubic-bezier(0.2, 1.6, 0.4, 1) backwards;
+  }
+  .bench-stage[data-made] .up:nth-child(2) :is(strong, em) {
+    animation-delay: 0.26s;
+  }
+  .bench-stage[data-made] .up:nth-child(n + 3) :is(strong, em) {
+    animation-delay: 0.36s;
+  }
+  .bench-level i.fresh {
+    animation: bench-pip 0.5s 0.1s ease-out backwards;
+  }
+  .bench-mark {
+    animation: bench-nod 1.6s ease-in-out infinite;
+  }
+}
+@keyframes bench-strike {
+  0% {
+    transform: scale(1.32) rotate(-5deg);
+  }
+  45% {
+    transform: scale(0.92) rotate(2deg);
+  }
+}
+@keyframes bench-meld {
+  0% {
+    transform: scale(0.3) rotate(-24deg);
+    opacity: 0;
+  }
+  50% {
+    transform: scale(1.3) rotate(4deg);
+    opacity: 1;
+  }
+}
+@keyframes bench-flash {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+@keyframes bench-count {
+  0% {
+    transform: translateY(12px) scale(1.4);
+    opacity: 0;
+  }
+}
+@keyframes bench-pip {
+  0% {
+    transform: skewX(-14deg) scale(2.2);
+    opacity: 0;
+  }
+}
+@keyframes bench-nod {
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+/* The rail of recipes, hung by family. */
+.set-rail {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 11px;
+  margin: 18px 0 6px;
+  padding: 9px 12px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tint) 24%, #0d1718), #0d1718 74%);
+  border-left: 4px solid var(--tint);
+  border-radius: 5px;
+}
+.set-rail h4 {
+  margin: 0;
+  color: color-mix(in srgb, var(--tint) 58%, #fff);
+  font: 800 22px/1 var(--display);
+}
+.set-rail span,
+.set-rail small {
+  color: #c3d1cc;
+  font: 500 13px/1.3 var(--sans);
+}
+.set-rail b {
+  color: #fff1d0;
+  font: 700 13px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.set-rail small {
+  grid-column: 1 / -1;
+  color: #a9bab5;
+}
+
+/* What the outfit gives in the fitting room: icon, number, and an arrow for what the piece on trial changes. */
+.gear-values:has(.gear-stat) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(86px, 1fr));
+  gap: 3px;
+}
+.gear-values .gear-stat {
+  display: grid;
+  grid-template-columns: 24px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0 5px;
+  padding: 3px 6px 3px 4px;
+  text-align: left;
+}
+.gear-stat-icon {
+  grid-row: 1 / 3;
+}
+.gear-stat-icon svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+.gear-values .gear-stat b {
+  font: 700 14px/1.1 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.gear-values .gear-stat em {
+  font: 700 11px/1.1 var(--sans);
+  white-space: nowrap;
+}
+.gear-values .gear-stat small {
+  grid-column: 2 / 4;
+  overflow: hidden;
+  font: 500 10px/1.15 var(--sans);
+  text-overflow: ellipsis;
+  text-transform: none;
+}
