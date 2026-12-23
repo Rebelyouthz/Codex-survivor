@@ -21,6 +21,13 @@ export const statName = {
   luck: 'luck',
 } as const
 export type GearStat = keyof typeof statName
+/** The same names where there is hardly any room. */
+export const statShort: Record<GearStat, string> = {
+  ...statName,
+  reach: 'pickup',
+  affliction: 'over time',
+  haste: 'haste',
+}
 export const STATS = Object.keys(statName) as GearStat[]
 /** Metres per second of a bare Liv, so that speed can be told in percent of her own. */
 const STRIDE = 5.2
@@ -28,7 +35,7 @@ const STRIDE = 5.2
 export function written(key: GearStat, value: number) {
   if (key === 'health' || key === 'guard') return String(Math.round(value))
   if (key === 'reach') return value.toFixed(2) + ' m'
-  if (key === 'luck') return String(+value.toFixed(1))
+  if (key === 'luck') return String(+value.toFixed(2))
   return +(key === 'speed' ? (value / STRIDE) * 100 : value).toFixed(1) + '%'
 }
 /** The icon that stands for a gain. */
@@ -148,14 +155,14 @@ export const WEAR = {
     'armor',
     'Wicker Cuirass',
     { wood: 6, scrap: 2, essence: 2 },
-    { affliction: 3 },
+    { affliction: 6 },
     [10, 3, 30],
   ),
-  'wicker-chaps': cut('Wicker', 'trousers', 'Straw Chaps', { wood: 5, scrap: 2 }, { affliction: 2, evasion: 0.8 }),
-  'wicker-boots': cut('Wicker', 'boots', 'Harvest Boots', { wood: 4, scrap: 3 }, { speed: 0.12, luck: 0.6 }),
-  'wicker-doll': cut('Wicker', 'amulet', 'Corn Dolly', { wood: 3, essence: 4 }, { luck: 1.3, affliction: 1.5 }),
-  'wicker-ivy': cut('Wicker', 'rings', 'Ivy Rings', { wood: 3, essence: 3 }, { affliction: 5 }),
-  'wicker-bells': cut('Wicker', 'earrings', 'Rowan Bells', { wood: 2, essence: 4 }, { evasion: 0.8, luck: 0.6 }),
+  'wicker-chaps': cut('Wicker', 'trousers', 'Straw Chaps', { wood: 5, scrap: 2 }, { affliction: 4, evasion: 1 }),
+  'wicker-boots': cut('Wicker', 'boots', 'Harvest Boots', { wood: 4, scrap: 3 }, { speed: 0.14, luck: 0.8 }),
+  'wicker-doll': cut('Wicker', 'amulet', 'Corn Dolly', { wood: 3, essence: 4 }, { luck: 1.6, affliction: 3 }),
+  'wicker-ivy': cut('Wicker', 'rings', 'Ivy Rings', { wood: 3, essence: 3 }, { affliction: 9 }),
+  'wicker-bells': cut('Wicker', 'earrings', 'Rowan Bells', { wood: 2, essence: 4 }, { evasion: 1.2, luck: 0.8 }),
 
   'herla-coat': cut('Herla', 'armor', 'Rider’s Coat', { scrap: 6, ore: 3, essence: 2 }, { damage: 3 }, [8, 2, 22]),
   'herla-breeches': cut('Herla', 'trousers', 'Rider’s Breeches', { scrap: 5, ore: 3 }, { rate: 2.2, speed: 0.06 }),

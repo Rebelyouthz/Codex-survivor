@@ -1,12 +1,17 @@
 /* Attribute points: what a point moves, now and next, with the gain on the button itself. */
+.hideout-hero > .attr-page {
+  grid-column: 1 / -1;
+}
 .attr-page {
   display: grid;
   gap: 12px;
 }
 .attr-purse {
   position: sticky;
-  top: 0;
+  bottom: 0;
   z-index: 2;
+  order: 1;
+  box-shadow: 0 6px 18px #000a;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -84,7 +89,8 @@
   gap: 6px;
   width: 92px;
   min-height: 44px;
-  padding: 0 6px;
+  padding: 0 4px;
+  white-space: nowrap;
   font: 800 14px/1 var(--sans);
   font-variant-numeric: tabular-nums;
 }
@@ -141,8 +147,11 @@
     grid-column: 2;
     grid-row: 2;
   }
-  .attr-words small {
-    display: none;
+  .attr-words {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
   }
   .hideout-panel .attr-plus {
     grid-column: 3;

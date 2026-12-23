@@ -1813,6 +1813,13 @@ const art: Record<string, string> = {
     paint('ffb06a', 'M13 17 19 6 30 17 18 11ZM34 15 57 7 53 13Z') +
     '<g transform="translate(30 34) rotate(12)"><circle r="20" fill="none" stroke="#8da8b9" stroke-width="11"/><circle r="21" fill="none" stroke="#bce0e7" stroke-width="12" stroke-dasharray="9 7.5"/><circle r="15" fill="#203843" stroke="#496179" stroke-width="6"/><path fill="#f3e7ad" d="M0-13 12-6 12 6 0 13-12 6-12-6Z"/><circle r="7" fill="#964826"/></g>' +
     paint('fff1da', 'M6 25 13 15 20 14 10 24ZM25 9 34 8 34 11 25 13Z'),
+  parts:
+    '<g transform="translate(24 38)"><circle r="17" fill="none" stroke="#6b4a1c" stroke-width="11"/><circle r="17.5" fill="none" stroke="#f2c25e" stroke-width="10" stroke-dasharray="7.6 6.1"/><circle r="14" fill="#c98f33" stroke="#ffe6a2" stroke-width="3"/><circle r="6" fill="#142227" stroke="#8a5d1f" stroke-width="3"/></g>' +
+    paint('18323a', 'M36 5 44 2 60 8 63 24 58 40 53 29 55 21 50 15 43 17 38 27 33 34 31 22Z') +
+    paint('9fd8dc', 'M38 7 44 5 57 10 60 23 57 33 55 28 57 20 51 12 42 14 36 25 34 28 34 21Z') +
+    paint('eafcff', 'M38 7 44 5 57 10 51 11 42 13 36 23 35 20Z') +
+    paint('142227', 'M45 38 61 38 61 42 45 42ZM45 46 61 46 61 50 45 50ZM45 54 61 54 61 58 45 58Z') +
+    paint('d9e6ea', 'M46 36 60 41 60 44 46 39ZM46 44 60 49 60 52 46 47ZM46 52 60 57 60 60 46 55Z'),
   essence:
     paint('5e2ecc', 'M37 1Q44 14 38 27L51 17Q67 54 34 61 2 58 8 27L16 32Q12 18 37 1') +
     paint('ac61ff', 'M37 1Q25 23 32 33L51 17Q48 31 44 35 64 44 34 61 11 57 10 34L22 42Q11 19 37 1') +
@@ -1963,7 +1970,6 @@ const aliases: Record<string, string> = {
   timber: 'wood',
   chalk: 'stone',
   metal: 'ore',
-  parts: 'scrap',
   shard: 'essence',
   attributePoints: 'attribute',
   skillPoints: 'skill',

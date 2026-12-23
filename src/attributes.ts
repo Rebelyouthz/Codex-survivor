@@ -85,7 +85,7 @@ export function renderAttributes(desk: AttributeDesk) {
       )
       plus.classList.add('attr-plus')
       if (row.full) plus.append(make('span', '', 'Max'))
-      else plus.append(make('i', 'bench-arrow'), make('span', '', gain))
+      else plus.append(make('i', 'bench-arrow'), make('span', '', gain.replace(' m/s', '')))
       plus.setAttribute(
         'aria-label',
         row.full

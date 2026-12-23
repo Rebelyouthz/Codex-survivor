@@ -5,9 +5,10 @@ import { CombatSim } from '../src/combat.ts'
 import { familyOf } from '../src/coffer.ts'
 import { heroKit } from '../src/heroKit.ts'
 import { PET_SPECIES, petDamage } from '../src/pets.ts'
-import { ITEMS, MOD_SLOTS, Progression, SKILLS, petBuild } from '../src/progression.ts'
+import { BODY_SLOTS, ITEMS, MOD_SLOTS, Progression, RARITIES, SKILLS, petBuild } from '../src/progression.ts'
 import { alike, best, prizeGrade } from '../src/reliquary.ts'
 import { runXp } from '../src/session.ts'
+import { cutOf, piecesOf, SET_IDS } from '../src/sets.ts'
 import { phases } from '../src/workshop.ts'
 import { pilotStep } from './pilot.ts'
 
@@ -112,6 +113,17 @@ function spend(game, seed) {
   const bag = () => game.state.inventory
   for (const kind of ['pistol', 'smg', 'shotgun', 'rifle', 'armor', 'boots', 'trousers', 'amulet', 'rings'])
     if (!bag().items.some((i) => i.kind === kind) && game.forge(kind)) game.equip(bag().items.at(-1).id)
+  // Alike things are melded, then she dresses: the family she owns most of, and the best of the rest.
+  game.mergeAll()
+  const rate = (item) => RARITIES.indexOf(item.rarity) * 3 + item.level
+  const have = (set) => piecesOf(set).filter((kind) => bag().items.some((i) => i.kind === kind)).length
+  const favour = [...SET_IDS].sort((a, b) => have(b) - have(a))[0]
+  for (const slot of BODY_SLOTS) {
+    const pick = bag()
+      .items.filter((i) => ITEMS[i.kind].slot === slot)
+      .sort((a, b) => (cutOf(b.kind).set === favour) - (cutOf(a.kind).set === favour) || rate(b) - rate(a))[0]
+    if (pick && bag().equipped[slot] !== pick.id) game.equip(pick.id)
+  }
   // The best loose part goes into every empty seat.
   for (const base of [bag().equipped.melee, bag().equipped.ranged]) {
     const weapon = bag().items.find((i) => i.id === base)
@@ -166,6 +178,9 @@ for (const pilot of pilots)
         coins: s.coins,
         pet: r.kit.pet ? r.kit.pet.species + ' ' + r.kit.pet.grade + '/' + r.kit.pet.level : '',
         eggs: r.spoils.eggs?.length ?? 0,
+        worn: SET_IDS.filter((id) => r.kit.outfit.sets[id])
+          .map((id) => id + ' ' + r.kit.outfit.sets[id])
+          .join(' '),
       })
     }
     console.log(pilot, 'seed', seed)

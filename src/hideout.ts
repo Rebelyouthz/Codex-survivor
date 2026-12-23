@@ -48,7 +48,7 @@ import { FEATS } from './feats.ts'
 import { relicPower, relicPowers, temperOf } from './reliquary.ts'
 import { gearGuide, isWearSlot, outfit, outfitStats, stitches, type Outfit } from './outfit.ts'
 import { ATTRIBUTE_LABELS, renderAttributes } from './attributes.ts'
-import { piecesOf, SET_IDS, SETS, statIcon, statName, STATS, written, type WearKind } from './sets.ts'
+import { piecesOf, SET_IDS, SETS, statIcon, statName, statShort, STATS, written, type WearKind } from './sets.ts'
 import { renderBench, setBook, type BenchView, type Made } from './bench.ts'
 import { GEAR, weapons, weaponBonuses } from './equipment.ts'
 import { BONDS, deckCard, FIELD_CARDS, STARTER_CARDS, WEAPON_SPECS } from './combat.ts'
@@ -1996,7 +1996,7 @@ export class HideoutPanel {
         cell.append(art(statIcon[stat], 'gear-stat-icon'), element('b', '', then))
         if (gap)
           cell.append(element('em', gap > 0 ? 'gain' : 'loss', (gap > 0 ? '▲' : '▼') + written(stat, Math.abs(gap))))
-        cell.append(element('small', '', statName[stat]))
+        cell.append(element('small', '', statShort[stat]))
         totals.append(cell)
       }
       const info = choice('set-info', 'Sets', undefined, () => {
@@ -2007,7 +2007,12 @@ export class HideoutPanel {
           element('h3', '', 'Five families'),
           setBook(game.state, (key, style) => art(key, style), worn),
         )
-        dlg.append(choice('done', 'Done', undefined, () => dlg.close()))
+        const done = choice('done', 'Done', undefined, () => dlg.close())
+        done.className = 'hideout-action'
+        dlg.append(done)
+        // Open at the top of the page, not at its last button.
+        dlg.tabIndex = -1
+        dlg.autofocus = true
         dlg.onclose = () => dlg.remove()
         document.body.append(dlg)
         dlg.showModal()

@@ -409,6 +409,7 @@ function feedback(event: import('./combat.ts').CombatEvent) {
         ? (event.power ? '+' + Number(event.power.toFixed(2)) + ' charge' : 'Fully charged') + ' · Counter now'
         : 'Counter now',
     )
+  if (type === 'garb' && event.source === 'refusal') combatCue('Death refused', 'The mound gives her back')
   if (type === 'sidestep') combatCue('Dodged', 'Ghost Step')
   if (type === 'loaded' && !calmMotion.matches) {
     element('ammo').animate(
