@@ -564,3 +564,52 @@
     transform: scale(1.04);
   }
 }
+
+/*
+ * The fitting room is the camp itself: the panel leaves a window open to the world. One wide shadow of that
+ * window is the glass round it, so nothing has to be cut out and nothing is drawn twice.
+ */
+/* What the game writes over the world would stand in the window. */
+.fitting :is(#hud, .touch-controls) {
+  visibility: hidden;
+}
+#camp.camp-screen.live {
+  background: none;
+}
+#camp.camp-screen.live::before,
+#camp.camp-screen.live::after {
+  content: none;
+}
+#camp.live #hideout-panel.has-fitting {
+  background: none;
+}
+#camp.live .hideout-toolbar,
+#camp.live .loadout-room > :not(.gear-stage),
+#camp.live .gear-stage > .gear-holder,
+#camp.live .clinic > :not(.clinic-scan),
+#camp.live .clinic-socket,
+#camp.live .coach {
+  position: relative;
+  z-index: 1;
+}
+#camp.live .gear-stage {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+}
+#camp.live #hideout-panel:has(> .clinic) {
+  background: none;
+}
+#camp.live :is(.gear-model, .fit-stage, .clinic-body) {
+  border: 1px solid #c9a56899;
+  border-radius: 6px;
+  background: none;
+  box-shadow:
+    inset 0 0 26px #04090ccc,
+    0 0 0 200vmax #0a171bf0;
+}
+#camp.live .gear-model::after,
+#camp.live .fit-stage::after,
+#camp.live .fit-stage::before {
+  content: none;
+}

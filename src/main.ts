@@ -47,6 +47,7 @@ import { bladeContact, bladeStop, CameraRecoil, impactBeat, reaction } from './r
 import { routeBeacon } from './landmarks.ts'
 import { sight } from './visibility.ts'
 import { chestShot, MOST, Showpiece } from './showpiece.ts'
+import { FittingRoom } from './fitting.ts'
 import { SpoilsView } from './spoilsView.ts'
 import { showLive } from './liveShow.ts'
 import { MACHINE } from './machineView.ts'
@@ -1449,15 +1450,41 @@ function enterIntro(): void {
 
 const inspection = new Inspection()
 const wardrobe = new Inspection()
-hideout.fittingSound = (key) => audio.fitPart(key)
+scene.add(inspection.stage)
+const fitting = new FittingRoom({
+  showpiece,
+  piece: inspection,
+  body: wardrobe,
+  actors,
+  panel: camp,
+  undress: () => actors.dress(outfit(progression.state.inventory), progression.state.clinic.ranks),
+  still: () => calmMotion.matches,
+  aside: (away) => world.capsuleAside(away),
+  jolt: (force) => {
+    if (settings.shake) shake = Math.max(shake, force)
+  },
+})
+const fitsLive = () => screen === 'camp' && showpiece.ready
+hideout.fittingSound = (key) => {
+  audio.fitPart(key)
+  fitting.fitted()
+}
 hideout.struck = (how) => audio.strike(how)
 hideout.go = (site, tab) => {
   if (!progression.buildInfo(site).completed) return
   visit(site)
   hideout.select(tab)
 }
-hideout.fitBody = (canvas, worn, ranks = progression.state.clinic.ranks) => wardrobe.setBody(canvas, worn, ranks)
-hideout.inspect = (canvas, item, rune) => inspection.set(canvas, actors.modelFor(weapons[item.kind]), item, rune)
+hideout.fitBody = (canvas, worn, ranks = progression.state.clinic.ranks) => {
+  if (fitsLive()) return fitting.body(canvas, worn, ranks)
+  wardrobe.live = false
+  wardrobe.setBody(canvas, worn, ranks)
+}
+hideout.inspect = (canvas, item, rune) => {
+  inspection.live = fitsLive()
+  inspection.set(canvas, actors.modelFor(weapons[item.kind]), item, rune)
+  if (inspection.live) fitting.piece(canvas, rarityColors[item.rarity]!)
+}
 const weaponNames: Record<WeaponId, string> = {
   flame: 'Dragon’s Breath',
   nailer: 'Coffin Nailer',
@@ -4595,11 +4622,14 @@ function frame(now: number): void {
   camera.updateMatrixWorld()
   world.fitView(camera)
   sight.eye.copy(camera.position)
+  fitting.step(now, delta)
   if (showpiece.active) {
     const { clientWidth, clientHeight } = renderer.domElement
+    actors.stand.time += delta
     showpiece.frame(camera, clientWidth, clientHeight, delta)
   }
   actors.stand.weight = showpiece.weight
+  world.stagelight = showpiece.weight
   fieldView.quiet = screen === 'camp' && showpiece.weight > 0.2
   gauge.to('world', performance.now())
   pointToGoal(hero)

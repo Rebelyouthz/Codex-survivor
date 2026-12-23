@@ -371,6 +371,21 @@
 .live-show.gone > :is(header, ul, footer) {
   opacity: 0;
 }
+@media (orientation: landscape) and (max-height: 520px) {
+  .live-show:not([data-count='1']) header {
+    inset: calc(10px + env(safe-area-inset-top)) auto auto calc(16px + env(safe-area-inset-left));
+    text-align: left;
+  }
+  .live-show h2 {
+    font-size: 25px;
+  }
+  .live-show li small {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
 /* The instruments step back while something is shown in the world. */
 .showing :is(#hud, #camp, .touch-controls, #crosshair) {
   opacity: 0;

@@ -442,6 +442,15 @@ export class Showpiece {
 
   /** Go over to something and stay there until `release`. */
   hold(shot: Shot, still: boolean) {
+    // From one thing to the next the camera glides instead of cutting.
+    if (shot !== this.shot && this.held && this.over && !still) {
+      this.was.position.copy(this.look.position)
+      this.was.turn.copy(this.turn)
+      this.was.lens = this.shot!.lens
+      this.was.x = this.shift.x
+      this.was.y = this.shift.y
+      this.swap = 0
+    }
     this.shot = shot
     this.held = true
     this.stiff = still
@@ -588,6 +597,14 @@ export class Showpiece {
     b.at.set(x, y, z, 0)
     b.tint.set(tint.r, tint.g, tint.b, big)
   }
+  /** A shower of sparks in the world, for whoever is being shown. */
+  spark(at: Spot, tint: THREE.ColorRepresentation, big: number) {
+    const b = this.bursts[this.nextBurst++ % BURSTS]!
+    const { r, g, b: blue } = this.tone.set(tint)
+    b.at.set(at.x, at.y, at.z, 0)
+    b.tint.set(r, g, blue, big)
+  }
+  private readonly tone = new THREE.Color()
   private readonly places = Array.from({ length: MOST }, () => new THREE.Vector3())
   private throwAt(i: number, grade: number, big: number, low: number) {
     const p = this.places[i]!
@@ -598,6 +615,7 @@ export class Showpiece {
   frame(camera: THREE.PerspectiveCamera, width: number, height: number, dt: number) {
     const { call } = this
     dt = Math.min(dt, 0.05)
+    this.since = dt
     this.clock.value = (this.clock.value + dt) % 300
     for (const b of this.bursts) if (b.at.w < 5) b.at.w += dt
     if (this.phase === 'leave') this.leaving += dt
@@ -639,6 +657,7 @@ export class Showpiece {
     }
   }
   private over = 0
+  private since = 0
 
   /** Over to the thing. It sits where the shot wants it on the page, whatever shape the page has. */
   private shoot(camera: THREE.PerspectiveCamera, width: number, height: number) {
@@ -663,17 +682,31 @@ export class Showpiece {
     this.look.up.set(0, 1, 0)
     this.matrix.lookAt(this.look.position, this.target, this.look.up)
     this.turn.setFromRotationMatrix(this.matrix)
+    let { lens } = shot
+    let x = (0.5 - page.x) * width,
+      y = (0.5 - page.y) * height
+    if (this.swap < 1) {
+      this.swap = Math.min(1, this.swap + this.since / 0.42)
+      const s = smooth(this.swap, 0, 1)
+      this.look.position.lerpVectors(this.was.position, this.look.position, s)
+      this.turn.slerpQuaternions(this.was.turn, this.turn, s)
+      lens = this.was.lens + (lens - this.was.lens) * s
+      x = this.was.x + (x - this.was.x) * s
+      y = this.was.y + (y - this.was.y) * s
+    }
     camera.position.lerpVectors(this.gamePosition, this.look.position, this.weight)
     camera.quaternion.slerpQuaternions(this.gameTurn, this.turn, this.weight)
-    camera.fov = LENS + (shot.lens - LENS) * this.weight
-    this.shift.x = -Math.round((page.x - 0.5) * width * this.weight * 10) / 10
-    this.shift.y = -Math.round((page.y - 0.5) * height * this.weight * 10) / 10
+    camera.fov = LENS + (lens - LENS) * this.weight
+    this.shift.x = Math.round(x * this.weight * 10) / 10
+    this.shift.y = Math.round(y * this.weight * 10) / 10
     // What stands between the lens and the plaques is not drawn at all.
-    camera.near = NEAR + (Math.min(HANG - 0.4, far - 1.5) - NEAR) * this.weight
+    camera.near = NEAR + (Math.max(0.2, Math.min(HANG - 0.4, far - 1.5)) - NEAR) * this.weight
     camera.setViewOffset(width, height, this.shift.x, this.shift.y, width, height)
     camera.updateMatrixWorld()
   }
   private readonly shift = { x: 0, y: 0 }
+  private swap = 1
+  private readonly was = { position: new THREE.Vector3(), turn: new THREE.Quaternion(), lens: LENS, x: 0, y: 0 }
 
   private pose(call: ShowCall) {
     const { chest, time, burst, steps } = this

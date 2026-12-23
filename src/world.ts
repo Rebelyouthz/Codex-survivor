@@ -483,6 +483,8 @@ export class World {
   private camp?: CampView
   private sunlight?: THREE.DirectionalLight
   private campTime = 0
+  /** 0 to 1: the camera is close to something, and the light from its side comes up. */
+  stagelight = 0
   private lampScale = 1
   private readonly trod = new THREE.Vector2(1000, 1000)
   private skyFill?: THREE.HemisphereLight
@@ -529,7 +531,7 @@ export class World {
     fill.color.copy(c[6]).lerp(c[7], light)
     fill.intensity = 1.02 + 0.76 * light
     rim.color.copy(c[8]).lerp(c[9], light)
-    rim.intensity = 0.76 - 0.27 * light
+    rim.intensity = 0.76 - 0.27 * light + 1.9 * this.stagelight
     this.lampScale = 1.48 - 0.68 * light
   }
   /** How bright the ground is, 0.4 at night to 1 at noon. Decals without lights of their own follow it. */
@@ -1009,6 +1011,11 @@ export class World {
       body.rotation.y = -0.42
     }
     this.root.add(body)
+  }
+
+  /** Out of the picture while the camera stands behind it. */
+  capsuleAside(away: boolean) {
+    if (this.capsule) this.capsule.visible = !away
   }
 
   removeCapsule() {

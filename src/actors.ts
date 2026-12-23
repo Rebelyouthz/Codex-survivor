@@ -878,7 +878,7 @@ export class Actors {
   private readonly heldFacing = new Float32Array(256)
   readonly spoils = new SpoilsView()
   /** While something is shown from close by she stands beside it and looks at it. */
-  readonly stand = { x: 0, y: 0, yaw: 0, weight: 0 }
+  readonly stand = { armed: false, stride: 0, time: 0, x: 0, y: 0, yaw: 0, weight: 0 }
   private readonly shelf = new ArsenalView(this.spoils.solid)
   readonly flies = new FliesView()
   private readonly flare = new Flare(coarsePointer ? 72 : 112)
@@ -3276,7 +3276,7 @@ export class Actors {
       root.position.z += dy * share
       const off = stand.yaw - this.yaw
       root.rotation.y += Math.atan2(Math.sin(off), Math.cos(off)) * share
-      if (stand.weight > 0.4) this.hero.weapon.visible = false
+      if (stand.weight > 0.4 && !stand.armed) this.hero.weapon.visible = false
       this.heroShadow.position.set(root.position.x, 0.018, root.position.z)
     }
     if (sword && this.flourish) this.hero.rig.root.rotation.y -= 2 * Math.PI * this.flourish ** 1.35
@@ -3315,8 +3315,10 @@ export class Actors {
     const shells = weapon === 'shotgun' ? Math.min(player.maxMagazine - player.magazine, player.reserve) : 0
     const feed = shellFeed(reload, shells)
     this.hero.rig.pose({
-      time: sim.elapsed,
+      // The fight stands still while something is shown, but she breathes.
+      time: sim.elapsed + this.stand.time,
       ...stride,
+      ...(this.stand.stride > 0.01 && { move: this.stand.stride, gait: this.stand.time * 8.6, forward: 1, strafe: 0 }),
       collapse: this.fallTime,
       weapon: flail ? 'katana' : weapon,
       profile,

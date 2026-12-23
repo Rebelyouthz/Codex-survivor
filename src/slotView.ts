@@ -283,6 +283,7 @@ export function tendSlot(root: HTMLElement, bench: Bench) {
       const pick = wheel.querySelector('.slot-pick')!
       pick.children[0]!.textContent = ''
       pick.children[1]!.textContent = ''
+      pick.children[1]!.className = ''
       pick.querySelectorAll('button').forEach((b) => b.remove())
     }
   }

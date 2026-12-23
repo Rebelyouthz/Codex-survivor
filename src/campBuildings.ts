@@ -99,6 +99,50 @@ function puffTexture() {
   return puff
 }
 
+const flameVertex = /* glsl */ `
+  varying vec2 at; varying float seed;
+  void main() {
+    vec3 foot = modelMatrix[3].xyz;
+    float size = length(modelMatrix[1].xyz);
+    vec3 eye = cameraPosition - foot;
+    vec3 right = normalize(vec3(eye.z, 0., -eye.x) + vec3(1e-4, 0., 0.));
+    // Seen from above it leans a little into the picture, or it would be a flat streak.
+    vec3 up = normalize(vec3(0., 1., 0.) + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * .45);
+    at = vec2(position.x * 2., position.y + .5);
+    seed = fract(foot.x * .37 + foot.z * .61) * 40.;
+    gl_Position = projectionMatrix * viewMatrix * vec4(foot + (right * position.x * 1.15 + up * (at.y - .04) * .92) * size, 1.);
+  }
+`
+const flameFragment = /* glsl */ `
+  uniform float now; varying vec2 at; varying float seed;
+  float hash(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
+  float cloud(vec2 p) {
+    vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+    return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y);
+  }
+  void main() {
+    vec2 p = at; float t = now + seed;
+    // The air pulls it to the side, the more the higher it gets.
+    float bend = cloud(vec2(seed, p.y * 1.7 - t * 1.5)) + .5 * cloud(vec2(p.x * 2.2, p.y * 3.2 - t * 2.6)) - .75;
+    p.x += bend * p.y * .7;
+    // Tongues: noise that rises faster than the body and tears its edge into points.
+    float lick = .62 * cloud(vec2(p.x * 4.2 + seed, p.y * 2.6 - t * 2.9)) + .38 * cloud(vec2(p.x * 9., p.y * 5.4 - t * 4.6));
+    float wide = .60 * smoothstep(-.12, .16, p.y) * pow(max(0., 1.02 - p.y), .72);
+    float body = 1. - abs(p.x) / max(.02, wide);
+    float heat = body * 1.02 - p.y * .5 + (lick - .52) * (1.15 + 1.7 * p.y);
+    float shape = smoothstep(.0, .16, heat) * smoothstep(1., .86, at.y) * smoothstep(1., .82, abs(at.x));
+    if (shape < .004) discard;
+    vec3 tone = mix(vec3(.42, .025, .002), vec3(1.05, .16, .012), smoothstep(.04, .3, heat));
+    tone = mix(tone, vec3(1.45, .5, .055), smoothstep(.26, .6, heat));
+    tone = mix(tone, vec3(1.75, 1.05, .32), smoothstep(.66, 1.15, heat));
+    // Hardly anything burns blue at the very foot, so the wood shows through there.
+    shape *= .35 + .65 * smoothstep(-.02, .2, at.y);
+    gl_FragColor = vec4(tone * shape, shape * .62);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`
+
 /** Collects a building's pieces with their phase, order and a shared surface per material. */
 export class Kit {
   readonly group = new THREE.Group()
@@ -236,35 +280,32 @@ export class Kit {
     this.lives.push(fn)
   }
 
-  /** Flames of three nested tongues, licking and swaying. */
+  /** A fire: one quad that turns to the eye, and everything in it is drawn by the shader. */
   flame(x: number, y: number, z: number, size = 1) {
-    const tongues: [number, number, number][] = [
-      [0xff5a1c, 0.26, 0.75],
-      [0xffa13a, 0.18, 0.6],
-      [0xfff0b0, 0.1, 0.42],
-    ]
-    tongues.forEach(([color, radius, height], i) => {
-      const material = new THREE.MeshBasicMaterial({
-        color,
-        transparent: true,
-        opacity: 0.9 - i * 0.1,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        toneMapped: false,
-      })
-      const mesh = new THREE.Mesh(new THREE.ConeGeometry(radius * size, height * size, 7, 1, true), material)
-      mesh.position.set(x, y + (height * size) / 2, z)
-      mesh.userData.stage = this.phase
-      mesh.userData.order = this.order++
-      this.group.add(mesh)
-      const seed = i * 1.7 + x
-      this.live(mesh, (t) => {
-        const lick = 1 + 0.2 * Math.sin(t * 11 + seed) + 0.12 * Math.sin(t * 17.3 + seed * 2)
-        mesh.scale.set(1 + 0.07 * Math.sin(t * 7 + seed), lick, 1 + 0.07 * Math.cos(t * 8 + seed))
-        mesh.position.y = y + (height * size * lick) / 2
-        mesh.rotation.y = t * (0.6 + i * 0.4)
-        mesh.rotation.z = 0.06 * Math.sin(t * 3.1 + seed)
-      })
+    const now = { value: 0 }
+    const material = new THREE.ShaderMaterial({
+      vertexShader: flameVertex,
+      fragmentShader: flameFragment,
+      uniforms: { now },
+      transparent: true,
+      depthWrite: false,
+      premultipliedAlpha: true,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+      side: THREE.DoubleSide,
+    })
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material)
+    mesh.name = 'Fire'
+    // The quad is turned in the shader. Its box has to hold it whichever way it faces.
+    mesh.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.5, 0), 1)
+    mesh.position.set(x, y, z)
+    mesh.scale.setScalar(size)
+    mesh.userData.stage = this.phase
+    mesh.userData.order = this.order++
+    this.group.add(mesh)
+    this.live(mesh, (t) => {
+      now.value = t % 600
     })
   }
 
