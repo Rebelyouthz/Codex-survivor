@@ -663,14 +663,6 @@
     linear-gradient(90deg, #0b1716, #08161766),
     url('/art/salisbury.webp') 55% 60% / cover;
 }
-.odds {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  font: 600 11px var(--mono);
-  margin: 10px 0;
-}
-.odds span,
 .archive-reveal {
   background: #121c1e;
   padding: 7px;
@@ -681,22 +673,22 @@
   margin-bottom: 7px;
   animation: deal 0.6s ease-out;
 }
-:is(.odds span, .archive-reveal)[data-rarity='common'] {
+.archive-reveal[data-rarity='common'] {
   color: #b0b5bf;
 }
-:is(.odds span, .archive-reveal)[data-rarity='uncommon'] {
+.archive-reveal[data-rarity='uncommon'] {
   color: #57dc82;
 }
-:is(.odds span, .archive-reveal)[data-rarity='rare'] {
+.archive-reveal[data-rarity='rare'] {
   color: #66a7ff;
 }
-:is(.odds span, .archive-reveal)[data-rarity='epic'] {
+.archive-reveal[data-rarity='epic'] {
   color: #bc83ff;
 }
-:is(.odds span, .archive-reveal)[data-rarity='legendary'] {
+.archive-reveal[data-rarity='legendary'] {
   color: #ffac50;
 }
-:is(.odds span, .archive-reveal)[data-rarity='mythical'] {
+.archive-reveal[data-rarity='mythical'] {
   color: #ff687d;
 }
 @media (max-width: 850px) and (orientation: portrait) {

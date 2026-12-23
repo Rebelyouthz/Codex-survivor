@@ -12,6 +12,7 @@ import {
   TRAITS,
 } from './pets.ts'
 import type { PetSpecies } from './pets.ts'
+import type { Price } from './purse.ts'
 import { MOST_PETS, petBuild, petTrio, RARITIES, type Pet, type Progression } from './progression.ts'
 
 /**
@@ -25,6 +26,7 @@ export type Desk = {
   focus: string
   look(id: string): void
   action(key: string, label: string, fn: () => unknown, disabled?: boolean, success?: string): HTMLButtonElement
+  priced(button: HTMLButtonElement, price: Price): HTMLButtonElement
   pick(label: string, choices: Choice[]): HTMLButtonElement
   icon(key: string, style?: string): HTMLElement
 }
@@ -136,12 +138,9 @@ function stage(desk: Desk, pet: Pet) {
   const { essence } = game.state.resources
   if (egg)
     actions.append(
-      desk.action(
-        'care-' + pet.id,
-        'Hatch · 1 essence',
-        () => game.petCare(pet.id),
-        essence < 1,
-        kind.name + ' hatched.',
+      desk.priced(
+        desk.action('care-' + pet.id, 'Hatch', () => game.petCare(pet.id), essence < 1, kind.name + ' hatched.'),
+        { essence: 1 },
       ),
     )
   else {
@@ -185,12 +184,15 @@ function stage(desk: Desk, pet: Pet) {
     }
     if (pet.level < levelCap(build.grade))
       actions.append(
-        desk.action(
-          'care-' + pet.id,
-          (pet.stage === 'juvenile' ? 'Raise' : 'Feed') + ' · 1 essence',
-          () => game.petCare(pet.id),
-          essence < 1,
-          kind.name + ' grew.',
+        desk.priced(
+          desk.action(
+            'care-' + pet.id,
+            pet.stage === 'juvenile' ? 'Raise' : 'Feed',
+            () => game.petCare(pet.id),
+            essence < 1,
+            kind.name + ' grew.',
+          ),
+          { essence: 1 },
         ),
       )
     const next = RARITIES[build.grade + 1]
@@ -234,12 +236,15 @@ function stage(desk: Desk, pet: Pet) {
       )
       nest.append(
         partner,
-        desk.action(
-          'breed-' + pet.id,
-          'Breed · 3 essence',
-          () => game.breedPets(pet.id, partner.value),
-          essence < 3 || game.state.pets.length >= MOST_PETS,
-          'A new egg lies in the nest.',
+        desk.priced(
+          desk.action(
+            'breed-' + pet.id,
+            'Breed',
+            () => game.breedPets(pet.id, partner.value),
+            essence < 3 || game.state.pets.length >= MOST_PETS,
+            'A new egg lies in the nest.',
+          ),
+          { essence: 3 },
         ),
       )
     }
@@ -252,7 +257,7 @@ export function renderHatchery(desk: Desk) {
   const { game } = desk
   const pets = [...game.state.pets].sort((a, b) => rank(b) - rank(a))
   const view = make('section', 'hideout-section pet-house')
-  view.append(make('h3', '', 'Hatchery'))
+  view.append(make('h3', '', 'Companions'))
   if (!game.buildInfo('hatchery').completed) {
     view.append(
       make(
@@ -278,7 +283,7 @@ export function renderHatchery(desk: Desk) {
   const nests = make('div', 'pet-nests')
   nests.append(
     make('h4', '', 'Search the nests'),
-    make('p', '', 'One essence buys an egg of your choice. War chests hold the rare ones.'),
+    make('p', '', 'Choose the egg you want. War chests hold the rare ones.'),
   )
   const eggs = make('div', 'hideout-eggs')
   for (const species of PET_SPECIES) {
@@ -290,8 +295,8 @@ export function renderHatchery(desk: Desk) {
       'The ' + PETS[species].name + ' egg is in the hatchery.',
     )
     button.prepend(petFace(species, true))
-    button.append(make('small', '', '1 essence'))
-    eggs.append(button)
+    button.style.setProperty('--tint', PETS[species].tint)
+    eggs.append(desk.priced(button, { essence: 1 }))
   }
   nests.append(eggs)
   view.append(nests)

@@ -1938,6 +1938,7 @@ export class World {
     this.waterSurface(3.2, 5.3, 0.2, 2.6, -FIELD_RADIUS - 2.5, true)
     this.waterSurface(7.5, 3.3, 0.2, 0.073, -FIELD_RADIUS - 1.51, false)
     this.camp = new CampView(random)
+    this.visibleGround?.register(...this.camp.scattered)
     this.root.add(this.campStructures, this.camp)
     this.lamp(0xffaf55, 17, 7, TRADE_POST.x - 0.6, 2.24, TRADE_POST.y + 0.42)
     this.lamp(0xffb94d, 22, 7.3, -10.86, 1.86, -4.06)

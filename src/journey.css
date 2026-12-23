@@ -283,28 +283,6 @@
 .trader-box article > .secondary {
   margin-top: 15px;
 }
-#hideout-panel .hideout-inventory {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
-}
-#hideout-panel .hideout-resource {
-  position: relative;
-  display: grid;
-  grid-template-columns: 24px 1fr;
-  gap: 2px;
-  align-items: center;
-  font-size: 10px;
-  padding: 5px;
-}
-.hideout-resource svg {
-  grid-row: span 2;
-  width: 24px;
-  height: 24px;
-}
-.hideout-resource b {
-  font-size: 12px;
-  color: #f5e1b5;
-}
 @media (max-width: 620px) and (orientation: portrait) {
   #modal {
     padding: 12px;
@@ -334,15 +312,6 @@
     font-size: 10.5px;
     gap: 6px;
     padding: 3px 6px;
-  }
-  #hideout-panel .hideout-resource {
-    grid-template-columns: 1fr;
-    text-align: center;
-    padding: 3px;
-  }
-  #hideout-panel .hideout-resource svg {
-    margin: auto;
-    grid-row: auto;
   }
   #journey-help,
   #leave-camp {

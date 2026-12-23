@@ -399,26 +399,6 @@ dialog.refine {
     grid-column: 1/-1;
   }
 }
-.craft-stock {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 14px;
-  padding: 8px;
-  background: #0d1920;
-  border-block: 1px solid #aa855459;
-}
-.craft-stock span {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  color: #ffe4b9;
-  font: 600 14px var(--display);
-}
-.craft-stock .hideout-emblem {
-  width: 26px;
-  height: 26px;
-}
 #hud #leave-camp.quest-deploy {
   border-color: #ffdc91;
   color: #ffe3a2;

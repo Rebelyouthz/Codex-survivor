@@ -8,7 +8,7 @@
 }
 .attr-purse {
   position: sticky;
-  bottom: 0;
+  bottom: -16px;
   z-index: 2;
   order: 1;
   box-shadow: 0 6px 18px #000a;
@@ -22,6 +22,22 @@
   background: linear-gradient(90deg, #4a3517, #1b2220);
   border: 1px solid #b98a42;
   border-radius: 7px;
+}
+/* The list fades out under it instead of ending in the middle of a row. */
+.attr-purse::before {
+  position: absolute;
+  z-index: -1;
+  inset: -30px -14px -14px;
+  background: linear-gradient(transparent, #0b1719 26px);
+  content: '';
+}
+.attr-purse::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: inherit;
+  border-radius: inherit;
+  content: '';
 }
 .attr-purse b {
   color: #ffd98e;

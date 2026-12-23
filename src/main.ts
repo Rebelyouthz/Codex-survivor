@@ -123,6 +123,7 @@ import './deeds.css'
 import './pets.css'
 import './bench.css'
 import './attributes.css'
+import './purse.css'
 import { crossroads, walkCrossroads } from './crossroads.ts'
 import { FeatDock } from './featDock.ts'
 import { FEATS } from './feats.ts'
@@ -4305,6 +4306,12 @@ function avoidBuildings(p: Location) {
 let miningVein = false
 let shadowSweep = 0
 let coveredSince = 0
+/** On a phone the camp's panel is the whole page, and nothing of the world is left to see. */
+let panelFull = false
+new ResizeObserver(([entry]) => {
+  const { inlineSize = 0, blockSize = 0 } = entry?.borderBoxSize[0] ?? {}
+  panelFull = inlineSize >= innerWidth - 1 && blockSize >= innerHeight - 1
+}).observe(camp)
 /** True for the first moment behind a dialog, so what was just built behind it is drawn. */
 function settledView(now: number) {
   if (modal.hidden) coveredSince = 0
@@ -4634,7 +4641,7 @@ function frame(now: number): void {
   gauge.to('world', performance.now())
   pointToGoal(hero)
   holdMeter(hero)
-  if (sim) fieldView.render(hero, camera, now / 1000, progression, sim)
+  if (sim) fieldView.render(hero, camera, now / 1000, progression, sim, world.window)
   gauge.to('panels', performance.now())
   if (panelOpen) {
     wardrobe.render(renderer, now)
@@ -4667,8 +4674,12 @@ function frame(now: number): void {
 function render(now: number, delta: number) {
   // Behind a full-screen scene or a blurred dialog the world only idles. Drawing it, and blurring the
   // result, eight times less often leaves phones cool and keeps the scene in front smooth.
-  // A new building being shown off, a stairway and an open station all still need every frame.
-  const covered = !completedSite && !crossing && !panelOpen && !showpiece.active && (claiming || (modalKind && !settledView(now)))
+  // A new building being shown off, a stairway and a station that leaves some of the world in view need every frame.
+  const covered =
+    !completedSite &&
+    !crossing &&
+    !showpiece.active &&
+    (panelOpen ? panelFull : claiming || (modalKind && !settledView(now)))
   if (covered && ++idleFrames % 8) return
   if (onStairs && descent && crossing > 0) {
     // Draw the new sector once behind the stairs, so its first real frame has nothing left to upload.
