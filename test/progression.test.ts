@@ -129,7 +129,9 @@ test('pet progression persists and forbids simultaneous expedition and patrol', 
   assert.equal(game.assignPet(second, 'patrol'), true)
   assert.equal(game.breedPets(id, second), false)
   assert.equal(game.finishRun({ outcome: 'death', xp: 0 }), true)
-  assert.equal(game.state.pets[0].assignment, 'home')
+  // The one that came along keeps its place until it is told to stay.
+  assert.equal(game.state.pets[0].assignment, 'expedition')
+  assert.equal(game.assignPet(id, 'home'), true)
   assert.equal(game.assignPet(second, 'home'), true)
   assert.equal(game.breedPets(id, second), true)
   assert.equal(new Progression(game.state).state.pets[2].stage, 'egg')

@@ -3,7 +3,7 @@ import { glyph } from './icons.ts'
 import type { InputFrame } from './combat.ts'
 
 type Vector = { x: number; y: number }
-type Action = 'releaseAim' | 'dash' | 'special' | 'reload' | 'swap' | 'rite' | 'relic'
+type Action = 'releaseAim' | 'dash' | 'special' | 'reload' | 'swap' | 'rite' | 'relic' | 'call'
 type StickSide = 'move' | 'aim'
 type AimMode = 'mouse' | 'stick'
 type Swipe = { center: Vector; radius: number; armed: boolean; started: number }
@@ -40,6 +40,8 @@ const actionKeys: Partial<Record<string, Action>> = {
   Digit2: 'rite',
   KeyV: 'relic',
   Digit3: 'relic',
+  KeyX: 'call',
+  Digit4: 'call',
 }
 const heldKeys = new Set([
   'KeyW',
@@ -292,6 +294,7 @@ export class GameInput {
       swap: this.actions.has('swap'),
       rite: this.actions.has('rite'),
       relic: this.actions.has('relic'),
+      call: this.actions.has('call'),
     }
     this.actions.clear()
     this.pointerActions.clear()
@@ -323,6 +326,7 @@ export class GameInput {
       // A click on the right stick or a press up on the cross; the left stick or down for the relic.
       if (pressed(11) || pressed(12)) this.actions.add('rite')
       if (pressed(10) || pressed(13)) this.actions.add('relic')
+      if (pressed(14) || pressed(15)) this.actions.add('call')
     } else {
       for (const index of [0, 6, 7]) if (buttons[index]) this.padBlockedButtons.add(index)
     }
@@ -497,13 +501,14 @@ export class GameInput {
       ['swap', 'Swap weapon'],
       ['rite', 'Rite'],
       ['relic', 'Relic power'],
+      ['call', 'Call on your companion'],
     ] as const
     for (const [action, label] of labels) {
       const button = document.createElement('button')
       button.type = 'button'
       button.dataset.action = action
       button.setAttribute('aria-label', label)
-      if (action === 'block' || action === 'rite' || action === 'relic') button.hidden = true
+      if (action === 'block' || action === 'rite' || action === 'relic' || action === 'call') button.hidden = true
       this.buttons.set(action, button)
       const signal = this.listeners.signal
       button.addEventListener(

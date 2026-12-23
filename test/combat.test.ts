@@ -184,7 +184,7 @@ test('directional specials use the swipe direction independently of aim', () => 
 
 test('an active expedition pet follows and applies electrical support', () => {
   assert.equal(new CombatSim().pet, null)
-  const sim = new CombatSim({ pet: true })
+  const sim = new CombatSim({ pet: { species: 'sparkwing', grade: 0, level: 1, traits: [] } })
   const pet = sim.pet
   assert.ok(pet)
   const startingX = pet.x

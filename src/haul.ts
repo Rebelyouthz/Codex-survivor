@@ -132,7 +132,13 @@ export function openHaul({ haul, icon, tints, cue, sparks, still, done }: Stage)
     <ul class="haul-gifts">${gifts
       .map((gift) => {
         const g = GRADES.indexOf(gift.grade)
-        const step = gift.id === 'overdrive' ? '+10 HP' : gift.from ? `Rank ${gift.from} → ${gift.to}` : 'New card'
+        const step = gift.egg
+          ? 'For your hatchery'
+          : gift.id === 'overdrive'
+            ? '+10 HP'
+            : gift.from
+              ? `Rank ${gift.from} → ${gift.to}`
+              : 'New card'
         return `<li style="--tint:${tints[g]}"><div class="haul-art" aria-hidden="true"><i></i>${runeRing}<span class="haul-dim">${icon(gift.id)}</span><span class="haul-lit">${icon(gift.id)}</span></div><div class="haul-text"><b>${gift.title}</b><em>${gift.grade}</em><small>${step}${gift.path ? ' · ' + gift.path : ''}</small></div></li>`
       })
       .join('')}</ul>

@@ -407,13 +407,14 @@ test('thumb buttons leave dash to movement and reload to the weapon, and great p
   const input = new GameInput(surface as unknown as HTMLElement, () => ({ x: 1, y: 0 }))
   assert.deepEqual(shell.children[1].children[1].children.map((b) => b.dataset.action).sort(), [
     'block',
+    'call',
     'interact',
     'relic',
     'rite',
     'special',
     'swap',
   ])
-  for (const action of ['rite', 'relic']) assert.equal(input.button(action).hidden, true, action)
+  for (const action of ['rite', 'relic', 'call']) assert.equal(input.button(action).hidden, true, action)
   input.dispose()
 })
 

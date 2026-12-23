@@ -1,15 +1,16 @@
 import { callingOf } from './callings.ts'
 import type { CombatSim } from './combat.ts'
+import { PETS } from './pets.ts'
 import { FEATS, type FeatId, type FeatRun } from './feats.ts'
 import { lootIcon } from './rewards.ts'
 
 /**
- * The badges of what Liv can let loose: the rite of her calling and the power of her relic.
+ * The badges of what Liv can let loose: the rite of her calling, the power of her relic and her companion's call.
  * On a touch screen they are buttons by the right thumb, elsewhere plates with their key.
  * The ring is written only when it has moved a whole notch, so a badge costs nothing at rest.
  */
-type Slot = 'rite' | 'relic'
-const keys = { rite: ['C', 'R3'], relic: ['V', 'L3'] } as const
+type Slot = 'rite' | 'relic' | 'call'
+const keys = { rite: ['C', 'R3'], relic: ['V', 'L3'], call: ['X', '◂▸'] } as const
 const NOTCHES = 36
 
 class Badge {
@@ -76,9 +77,11 @@ export class FeatDock {
   private veilOf = ''
   private readonly rite: Badge
   private readonly relic: Badge
+  private readonly call: Badge
   constructor(dock: HTMLElement, button: (slot: Slot) => HTMLElement) {
     this.rite = new Badge('rite', button('rite'), dock)
     this.relic = new Badge('relic', button('relic'), dock)
+    this.call = new Badge('call', button('call'), dock)
   }
   update(sim: CombatSim | null | undefined) {
     const veil = sim ? (veiled.find((id) => id === sim.rite.id || id === sim.relic.id) ?? '') : ''
@@ -92,6 +95,8 @@ export class FeatDock {
     this.rite.show((calling?.id ?? '') + '-rite', calling?.rite, sim?.riteCharge ?? 0, sim?.rite ?? idle, able)
     const relic = sim?.relicPower?.feat
     this.relic.show('feat-' + relic, relic, sim?.relicCharge ?? 0, sim?.relic ?? idle, able)
+    const pet = sim?.pet?.species
+    this.call.show(pet ?? '', pet && PETS[pet].call, sim?.callCharge ?? 0, sim?.call ?? idle, able)
   }
 }
 const idle = { id: '', t: 0 } as FeatRun

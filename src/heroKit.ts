@@ -2,7 +2,8 @@ import { CombatSim, type AmmoId, type CombatOptions, type WeaponId } from './com
 import { artifactGate } from './coffer.ts'
 import { GEAR, weaponBonuses, weapons } from './equipment.ts'
 import { outfit, outfitStats } from './outfit.ts'
-import { ATTRIBUTE_GAINS, HERO, Progression, RARITIES } from './progression.ts'
+import { ATTRIBUTE_GAINS, HERO, petBuild, Progression, RARITIES } from './progression.ts'
+import { petGift, type PetGift } from './pets.ts'
 import { relicPower } from './reliquary.ts'
 
 /**
@@ -19,6 +20,9 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard') {
   const firearm = weapons[ranged?.kind ?? 'pistol'] ?? 'pistol'
   const attrs = profile.hero.attributes
   const camps = progression.bonuses()
+  const friend = profile.pets.find((pet) => pet.assignment === 'expedition')
+  const lent = friend && petGift(petBuild(friend))
+  const from = (kind: PetGift) => (lent?.kind === kind ? lent.value : 0)
   return {
     expedition: true,
     profileLevel: profile.hero.level,
@@ -40,8 +44,8 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard') {
     resonance: attrs.resonance,
     haste: attrs.haste,
     grit: attrs.grit,
-    luck: attrs.luck,
-    evasion: attrs.evasion,
+    luck: attrs.luck + from('luck'),
+    evasion: attrs.evasion + from('evasion'),
     area: attrs.area,
     affliction: attrs.affliction,
     starter: ranged ? firearm : undefined,
@@ -61,7 +65,8 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard') {
       HERO.health +
       camps.health +
       (Number(!!melee?.mods.guard) + Number(!!ranged?.mods.guard)) * GEAR.guard +
-      attrs.vitality * ATTRIBUTE_GAINS.vitality,
+      attrs.vitality * ATTRIBUTE_GAINS.vitality +
+      Math.round(from('health')),
     movement: attrs,
     moveSpeed: HERO.speed + camps.speed + attrs.agility * ATTRIBUTE_GAINS.agility,
     damageMultiplier:
@@ -69,13 +74,14 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard') {
       camps.damage +
       attrs.strength * ATTRIBUTE_GAINS.strength +
       attrs.precision * ATTRIBUTE_GAINS.precision +
-      RARITIES.indexOf(profile.hero.rarity) * 0.05,
+      RARITIES.indexOf(profile.hero.rarity) * 0.05 +
+      from('damage'),
     attuned: camps.power,
     relic: profile.hero.level >= artifactGate ? relicPower(profile.coffer) : undefined,
-    pet: profile.pets.some((pet) => pet.assignment === 'expedition'),
+    pet: friend && petBuild(friend),
     ammo,
     dashMultiplier: 1 + Number(!!melee?.mods.sheath) * 0.16 + Number(profile.hero.skills.includes('dash')) * 0.22,
-    attackSpeed: 1 + camps.rate + Number(Boolean(ranged?.mods.magazine)) * 0.06,
+    attackSpeed: 1 + camps.rate + Number(Boolean(ranged?.mods.magazine)) * 0.06 + from('rate'),
   } satisfies CombatOptions
 }
 

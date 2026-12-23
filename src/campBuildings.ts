@@ -1,4 +1,5 @@
 import { lamp } from './lanterns.ts'
+import { EGG_NESTS } from './campLayout.ts'
 import * as THREE from 'three'
 
 /**
@@ -1122,6 +1123,12 @@ function hatchery(k: Kit, w: number, d: number) {
       )
       k.live(egg, (t) => egg.scale.setScalar(1 + 0.06 * Math.sin(t * 2 + i * 2)))
     }
+    // A ring of straw for each egg of your own.
+    for (const [x, z] of EGG_NESTS)
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2
+        k.ball(i % 2 ? C.straw : 0xb89446, x + Math.sin(a) * 0.23, 0.07, z + Math.cos(a) * 0.23, 0.12, 1, 0.55, 1)
+      }
     // Brass incubator with a glass dome and a softly glowing egg.
     const ix = 0.75,
       iz = 0.35

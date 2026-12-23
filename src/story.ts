@@ -1,3 +1,4 @@
+import { PETS } from './pets.ts'
 import { ammoPaths, phases, type Round } from './workshop.ts'
 import { firmware, grade, linked, links, readout, serial } from './clinic.ts'
 import { artifacts, grades, gradeOf } from './coffer.ts'
@@ -525,7 +526,12 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
       })
   for (const pet of after.pets)
     if (!before.pets.some((p) => p.id === pet.id))
-      add(pet.species, pet.species === 'sparkwing' ? 'Sparkwing' : 'Mossling', 1, 'Rare')
+      add(
+        (pet.stage === 'egg' ? 'egg-' : '') + pet.species,
+        PETS[pet.species].name + (pet.stage === 'egg' ? ' egg' : ''),
+        1,
+        pet.rarity,
+      )
   for (const r of after.research)
     if (!before.research.some((s) => s.id === r.id))
       add(r.id, r.id === 'rift' ? 'Gravity Well' : 'North Star', 1, r.rarity)

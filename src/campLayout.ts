@@ -82,3 +82,10 @@ export function keepOut(p: { x: number; y: number }, stage: (name: Building) => 
     }
   }
 }
+
+/** Straw nests in the hatchery's yard, in front of the brass lamp: x and z from the middle of the plot. */
+export const EGG_NESTS = [
+  [1.42, 0.12],
+  [1.34, 0.78],
+  [0.86, 1.14],
+] as const

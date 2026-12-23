@@ -120,6 +120,8 @@ export type Gift = {
   to: number
   /** The path it took, when the card has one. */
   path?: string
+  /** For the hatchery, not for the fight. */
+  egg?: boolean
 }
 export type Haul = { grade: number; source: ChestSource; gifts: Gift[]; coins: number }
 

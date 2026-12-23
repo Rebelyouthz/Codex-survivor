@@ -1,3 +1,4 @@
+import { renderHatchery } from './hatchery.ts'
 import { upgradeCost } from './threat.ts'
 import { COUPLING_COST } from './spoils.ts'
 import {
@@ -276,7 +277,6 @@ function readAmmo(): Record<string, SelectableAmmo> {
 type Attribute = keyof typeof ATTRIBUTE_LABELS
 
 type InventoryItem = Progression['state']['inventory']['items'][number]
-type Pet = Progression['state']['pets'][number]
 
 function keys<T extends object>(record: T): Array<keyof T> {
   return Object.keys(record) as Array<keyof T>
@@ -415,6 +415,8 @@ export class HideoutPanel {
   private activeTab: Tab = 'build'
   private message = ''
   private selectedItem = ''
+  /** The one on the stage of the hatchery. */
+  private companion = ''
   private inventoryPage = 0
   private category: Category = 'weapons'
   private ammoByItem = readAmmo()
@@ -2617,119 +2619,16 @@ export class HideoutPanel {
   }
 
   private renderPets() {
-    const pets = this.progression.state.pets
-    const hatchery = this.progression.buildInfo('hatchery').completed
-    const view = section(
-      'Hatchery',
-      hatchery ? 'Care for your companions and choose who comes with you.' : 'Build a hatchery to care for your eggs.',
-    )
-    if (!pets.length)
-      view.append(
-        element(
-          'p',
-          'hideout-empty',
-          this.progression.state.resources.essence
-            ? 'No eggs yet. Choose one to begin.'
-            : 'No eggs yet. Find essence on an expedition.',
-        ),
-      )
-    for (const pet of pets) view.append(this.renderPet(pet, hatchery))
-    if (hatchery) {
-      const supplies = element('div', 'hideout-actions')
-      const empty = this.progression.state.resources.essence < 1
-      supplies.append(
-        this.action(
-          'egg-mossling',
-          'Chalkfox Egg · 1 essence',
-          () => this.progression.findEgg('mossling'),
-          empty,
-          'The Chalkfox egg is in the hatchery.',
-        ),
-        this.action(
-          'egg-sparkwing',
-          'Spark Egg · 1 essence',
-          () => this.progression.findEgg('sparkwing'),
-          empty,
-          'The Spark egg is in the hatchery.',
-        ),
-      )
-      supplies.classList.add('hideout-eggs')
-      for (const button of supplies.querySelectorAll('button')) button.prepend(art(button.dataset.campAction!))
-      view.append(supplies)
-    }
-    return view
-  }
-
-  private renderPet(pet: Pet, hatchery: boolean) {
-    const species = pet.species === 'mossling' ? 'Chalkfox' : 'Sparkwings'
-    const stages: Record<string, string> = { egg: 'Eggs', juvenile: 'Young', adult: 'Adult' }
-    const assignments: Record<string, string> = { home: 'Rest', patrol: 'Patrol', expedition: 'Expedition' }
-    const entry = row(
-      species,
-      [stages[pet.stage], assignments[pet.assignment]].filter(Boolean).join(' · '),
-      pet.stage === 'egg' ? 'egg-' + pet.species : pet.species,
-      pet.assignment === 'expedition' ? 'done' : 'ready',
-    )
-    if (hatchery) {
-      const essence = this.progression.state.resources.essence
-      if (pet.stage !== 'adult') {
-        const careLabel = pet.stage === 'egg' ? 'Hatch · 1 essence' : 'Feed · 1 essence'
-        entry.actions.append(
-          this.action(
-            `care-${pet.id}`,
-            careLabel,
-            () => this.progression.petCare(pet.id),
-            essence < 1,
-            `${species} grew.`,
-          ),
-        )
-      }
-      if (pet.stage === 'adult') {
-        const assignmentsList = [
-          { id: 'home', label: 'Rest' },
-          { id: 'patrol', label: 'Patrol' },
-          { id: 'expedition', label: 'Expedition' },
-        ] as const
-        const activePet = this.progression.state.pets.some(
-          (other) => other.id !== pet.id && other.assignment === 'expedition',
-        )
-        for (const assignment of assignmentsList) {
-          const disabled = pet.assignment === assignment.id || (assignment.id === 'expedition' && activePet)
-          entry.actions.append(
-            this.action(
-              `pet-${pet.id}-${assignment.id}`,
-              assignment.label,
-              () => this.progression.assignPet(pet.id, assignment.id),
-              disabled,
-              `${species} assigned to ${assignment.label.toLocaleLowerCase('en-US')}.`,
-            ),
-          )
-        }
-        const candidates = this.progression.state.pets.filter(
-          (other) =>
-            other.stage === 'adult' &&
-            other.species === pet.species &&
-            other.id !== pet.id &&
-            other.assignment === 'home',
-        )
-        if (candidates.length && pet.assignment === 'home') {
-          const picker = this.pick(
-            'Choose a parent',
-            candidates.map((candidate, index) => ({ id: candidate.id, label: `${species} ${index + 1}` })),
-          )
-          entry.actions.append(
-            picker,
-            this.action(
-              `breed-${pet.id}`,
-              'Breed · 3 essence',
-              () => this.progression.breedPets(pet.id, picker.value),
-              essence < 3,
-              'A new egg was added.',
-            ),
-          )
-        }
-      }
-    }
-    return entry.view
+    return renderHatchery({
+      game: this.progression,
+      focus: this.companion,
+      look: (id) => {
+        this.companion = id
+        this.render()
+      },
+      action: (...given) => this.action(...given),
+      pick: (label, choices) => this.pick(label, choices),
+      icon: (key, style) => art(key, style),
+    })
   }
 }

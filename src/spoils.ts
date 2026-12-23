@@ -1,3 +1,4 @@
+import type { PetSpecies } from './pets.ts'
 import type { ItemKind, Rarity } from './progression.ts'
 import type { ElementId } from './combat.ts'
 import { altarTrial, type Altar } from './champions.ts'
@@ -32,7 +33,8 @@ export type Cache = {
 }
 /** A weapon part found in the field. It is in the bag the moment Liv touches it. */
 export type Find = { kind: ItemKind; rarity: Rarity }
-export type Spoils = { couplings: number; coins: number; finds: Find[] }
+export type Egg = { species: PetSpecies; grade: number }
+export type Spoils = { couplings: number; coins: number; finds: Find[]; eggs?: Egg[] }
 
 export const FIELD_PARTS: readonly ItemKind[] = [
   'wrap',

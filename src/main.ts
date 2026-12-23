@@ -50,6 +50,7 @@ import { AMMUNITION, HideoutPanel } from './hideout'
 import {
   caravan,
   type ProgressionState,
+  petBuild,
   Progression,
   BUILDINGS,
   type Building,
@@ -108,6 +109,7 @@ import './ascend.css'
 import './slot.css'
 import './haul.css'
 import './deeds.css'
+import './pets.css'
 import { crossroads, walkCrossroads } from './crossroads.ts'
 import { FeatDock } from './featDock.ts'
 import { FEATS } from './feats.ts'
@@ -793,6 +795,19 @@ function refreshCamp(): void {
   paintBanner(element('hero-banner'), state.hero)
   actors.dress(outfit(state.inventory), state.clinic.ranks)
   world.setBuildings(state.buildings)
+  actors.pets.settle(
+    state.pets
+      .filter((pet) => pet.assignment !== 'expedition' || pet.stage === 'egg')
+      .map((pet) => ({
+        id: pet.id,
+        species: pet.species,
+        grade: petBuild(pet).grade,
+        level: pet.level,
+        young: pet.stage === 'juvenile',
+        egg: pet.stage === 'egg',
+      })),
+    progression.buildInfo('hatchery').phase,
+  )
   const endless = element<HTMLButtonElement>('endless')
   endless.disabled = state.stats.victories === 0
   endless.title = endless.disabled ? 'Clear Salisbury to unlock' : 'Play Endless'
@@ -2496,6 +2511,12 @@ function showControls(): void {
       'R3 · L3',
     ],
     [
+      'pet',
+      'Companion',
+      'It follows, bites and lends you its gift. Press ← or → to call on it when its badge is full.',
+      '← · →',
+    ],
+    [
       'dual-wield',
       'Switch & reload',
       'Y switches weapons. X reloads. Centre the right stick in the gold band.',
@@ -2541,6 +2562,12 @@ function showControls(): void {
           'Rite & relic',
           'At level 15 a calling gives you a rite, and an artifact lends its own power. Kills fill their badges. Tap a glowing badge to let it loose.',
           'C · V',
+        ],
+        [
+          'pet',
+          'Companion',
+          'Choose one in the hatchery. It follows, bites and lends you its gift. When its badge glows, call on it.',
+          'X',
         ],
         [
           'dual-wield',

@@ -5,7 +5,9 @@
  */
 export type RiteId = 'arrowfall' | 'judgement' | 'bloodmoon' | 'standingstones' | 'longnight' | 'fallingsky' | 'choir'
 export type RelicId = 'firewheel' | 'flood' | 'vaultbreak' | 'whitewall' | 'stoppedclock'
-export type FeatId = RiteId | RelicId
+/** What a companion does when Liv calls on it. */
+export type CallId = 'foxfire' | 'cloudburst' | 'howl' | 'unkindness' | 'deepwater'
+export type FeatId = RiteId | RelicId | CallId
 
 type Foe = { id: number; x: number; y: number; health: number; maxHealth: number; active: boolean }
 export interface FeatTools {
@@ -71,6 +73,11 @@ export const FEATS: Record<FeatId, { ticks: number; recharge: number; name: stri
   vaultbreak: { ticks: 122, recharge: 55, name: 'Vault Break', tint: '#b8a4ff' },
   whitewall: { ticks: 300, recharge: 58, name: 'White Wall', tint: '#f4ead2' },
   stoppedclock: { ticks: 270, recharge: 62, name: 'Stopped Clock', tint: '#ffd98a' },
+  foxfire: { ticks: 126, recharge: 46, name: 'Foxfire', tint: '#7df29a' },
+  cloudburst: { ticks: 128, recharge: 46, name: 'Cloudburst', tint: '#63e6ff' },
+  howl: { ticks: 118, recharge: 48, name: 'The Howl', tint: '#ff7a3c' },
+  unkindness: { ticks: 312, recharge: 50, name: 'Unkindness', tint: '#9cc4ff' },
+  deepwater: { ticks: 150, recharge: 48, name: 'Deep Water', tint: '#4fe3e8' },
 }
 
 const STONES = 8
@@ -91,6 +98,40 @@ export function thickest(foes: readonly Foe[], x: number, y: number, reach: numb
   }
   return best
 }
+
+/** How many spirit beasts run in a call, and where each one is. The picture asks the same question. */
+export const GHOSTS: Partial<Record<FeatId, number>> = { foxfire: 7, unkindness: 9 }
+export function ghostAt(
+  run: Pick<FeatRun, 'id' | 't' | 'x' | 'y' | 'area'>,
+  i: number,
+  x: number,
+  y: number,
+  out: Ghost,
+) {
+  const { t, area } = run
+  if (run.id === 'foxfire') {
+    // Out in a curve and home again to wherever she is by then.
+    const k = Math.min(1, t / 116),
+      home = Math.max(0, k * 2 - 1),
+      a = (i / 7) * Math.PI * 2 + 0.4 + Math.sin(k * Math.PI) * 0.75
+    const far = Math.sin(k * Math.PI) ** 0.8 * (8.2 + (i % 2) * 1.6) * area
+    out.x = run.x + (x - run.x) * home * home + Math.sin(a) * far
+    out.y = run.y + (y - run.y) * home * home + Math.cos(a) * far
+    out.z = 0
+  } else {
+    // Three rings of three, each at its own height and pace.
+    const ring = i % 3,
+      open = Math.min(1, t / 40) * Math.min(1, Math.max(0, (306 - t) / 34)),
+      a = (Math.floor(i / 3) / 3) * Math.PI * 2 + ring * 0.7 + (t / 60) * (ring === 1 ? -3.1 : 3.5 - ring * 0.35)
+    const far = (0.6 + (1.35 + ring * 1.3) * open) * area
+    out.x = x + Math.sin(a) * far
+    out.y = y + Math.cos(a) * far
+    out.z = 0.75 + ring * 0.3 + (1 - open) * 1.6 + 0.12 * Math.sin(t * 0.16 + i)
+  }
+  return out
+}
+export type Ghost = { x: number; y: number; z: number }
+const ghost: Ghost = { x: 0, y: 0, z: 0 }
 
 /** Play one tick of a power. */
 export function playFeat(run: FeatRun, tools: FeatTools) {
@@ -248,6 +289,60 @@ export function playFeat(run: FeatRun, tools: FeatTools) {
         tools.hold(tools.x, tools.y, 13 * area, 4.3)
       }
       if (t % 60 === 0 && t) tools.sign('stoppedclock', tools.x, tools.y, 3, 1)
+      break
+    case 'foxfire':
+      if (!t) tools.sign('foxfire', run.x, run.y, 4.5 * area, 0)
+      if (t > 5 && t % 6 === 0 && t < 116)
+        for (let i = 0; i < 7; i++) {
+          ghostAt(run, i, tools.x, tools.y, ghost)
+          tools.strike(ghost.x, ghost.y, 0.95 * area, 15 * might, 'physical', 2.4)
+        }
+      break
+    case 'cloudburst':
+      if (!t) tools.sign('cloudburst', tools.x, tools.y, 6.5 * area, 0)
+      if (t >= 22 && (t - 22) % 8 === 0 && t < 118) {
+        const foe = thickest(tools.foes(), tools.x, tools.y, 9.5 * area, tools.random)
+        if (foe) {
+          tools.sign('cloudburst', foe.x, foe.y, 1.7 * area, 1)
+          tools.bolt(foe, 31 * might, 1)
+          tools.strike(foe.x, foe.y, 1.7 * area, 22 * might, 'electric', 3)
+        }
+      }
+      break
+    case 'howl':
+      if (t === 16) tools.hold(run.x, run.y, 9.5 * area, 2.6)
+      if (t >= 16 && t <= 72 && (t - 16) % 28 === 0) {
+        const beat = (t - 16) / 28
+        tools.sign('howl', run.x, run.y, 9.5 * area, beat)
+        tools.strike(run.x, run.y, (5.5 + beat * 2) * area, 30 * might, 'fire', beat === 2 ? 8 : 0)
+      }
+      break
+    case 'unkindness':
+      if (!t) tools.sign('unkindness', tools.x, tools.y, 4 * area, 0)
+      if (t > 20 && t % 6 === 0 && t < 300)
+        for (let i = (t / 6) % 3; i < 9; i += 3) {
+          ghostAt(run, i, tools.x, tools.y, ghost)
+          tools.strike(ghost.x, ghost.y, 0.85 * area, 12 * might, 'physical', 2)
+        }
+      break
+    case 'deepwater':
+      if (!t) tools.sign('deepwater', tools.x, tools.y, 7 * area, 0)
+      if (t >= 14 && t <= 86 && (t - 14) % 24 === 0) {
+        const foe = thickest(tools.foes(), tools.x, tools.y, 9 * area, tools.random)
+        const slot = (t - 14) / 24,
+          a = tools.random() * Math.PI * 2
+        lanes[slot * 2] = foe?.x ?? tools.x + Math.cos(a) * 4
+        lanes[slot * 2 + 1] = foe?.y ?? tools.y + Math.sin(a) * 4
+        tools.sign('deepwater', lanes[slot * 2]!, lanes[slot * 2 + 1]!, 2.5 * area, 1)
+      }
+      if (t >= 40 && t <= 112 && (t - 40) % 24 === 0) {
+        const slot = (t - 40) / 24,
+          x = lanes[slot * 2]!,
+          y = lanes[slot * 2 + 1]!
+        tools.sign('deepwater', x, y, 2.5 * area, 2)
+        tools.strike(x, y, 2.5 * area, 74 * might, 'ice', 6)
+        tools.hold(x, y, 2.5 * area, 1.6)
+      }
       break
   }
   run.t++

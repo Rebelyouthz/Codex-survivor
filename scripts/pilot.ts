@@ -132,6 +132,7 @@ export function pilotStep(s: CombatSim, seed: number, pilot: Pilot, profile: { s
       // Great powers are let loose into a crowd; a casual hand forgets them for a while.
       rite: s.riteCharge >= 1 && nearest < 30 && (!casual || random() < 0.006),
       relic: s.relicCharge >= 1 && nearest < 30 && (!casual || random() < 0.006),
+      call: !!s.pet && s.callCharge >= 1 && nearest < 30 && (!casual || random() < 0.006),
       dash: s.rift?.ticks === 6 && (!casual || random() < 0.5),
       dashX: dx,
       dashY: dy,

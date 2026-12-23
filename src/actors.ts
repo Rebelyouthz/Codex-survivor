@@ -13,6 +13,9 @@ import { Creatures } from './creatures.ts'
 import { Omens } from './omens.ts'
 import { ArsenalView } from './arsenalView.ts'
 import { FLIGHT as FLYING, SLIME } from './flies.ts'
+import { PETS } from './pets.ts'
+import { PET_ACT, type Companion } from './companion.ts'
+import { PetsView } from './petsView.ts'
 import { FliesView, ICHOR as FLY_ICHOR } from './fliesView.ts'
 import { Blaze } from './blaze.ts'
 import { BREEDS, FLIGHT, SPECIES, due, type Breed } from './bestiary.ts'
@@ -147,6 +150,11 @@ const FEAT_TONES = Object.fromEntries(
   Object.entries(FEATS).map(([id, feat]) => [id, new THREE.Color(feat.tint)]),
 ) as Record<FeatId, THREE.Color>
 const MOONLIT = FEAT_TONES.arrowfall
+const PET_GLOW = Object.fromEntries(Object.entries(PETS).map(([id, pet]) => [id, new THREE.Color(pet.tint)])) as Record<
+  keyof typeof PETS,
+  THREE.Color
+>
+const PET_TONES: Partial<Record<string, THREE.Color>> = { fire: PET_GLOW.grim, ice: PET_GLOW.knucker, electric: PET_GLOW.sparkwing }
 const CHOIR = FEAT_TONES.choir
 const BLUE = new THREE.Color('#9cdeff')
 const GOLD = new THREE.Color('#ffd274')
@@ -636,28 +644,6 @@ function buildHero() {
   return { rig, weapon, sword, guns, secondary, leftPistol, ...relics }
 }
 
-function buildPet() {
-  const pet = new THREE.Group()
-  const fur = standard(0x9c9b82, 0.02, 0.95)
-  const pale = standard(0xc3b993, 0.02, 0.92)
-  const dark = standard(0x47473e, 0.03, 0.94)
-  const light = optics(0xc8ffe3)
-  part(pet, bevel, fur, [0, 0.26, 0], [0.41, 0.33, 0.68])
-  part(pet, bevel, pale, [0, 0.4, 0.3], [0.31, 0.27, 0.34])
-  part(pet, oct, dark, [0, 0.36, 0.49], [0.18, 0.15, 0.24])
-  for (const side of [-1, 1]) {
-    part(pet, oct, dark, [side * 0.105, 0.57, 0.3], [0.115, 0.24, 0.11], side * -0.26)
-    part(pet, box, light, [side * 0.09, 0.43, 0.455], [0.049, 0.028, 0.016])
-    for (const end of [-1, 1]) {
-      part(pet, tube, dark, [side * 0.12, 0.13, end * 0.21], [0.082, 0.25, 0.082], end * 0.14)
-    }
-  }
-  const tail = part(pet, bevel, pale, [-0.04, 0.29, -0.48], [0.2, 0.21, 0.5], 0.17)
-  const aura = part(pet, ringGeometry(0.52, 0.59), phantom.clone(), [0, 0.11, 0], [1, 1, 1])
-  pet.visible = false
-  return { pet, tail, aura }
-}
-
 /** A part taken off a foe, flying on its own until it settles and fades. */
 type Piece = {
   life: number
@@ -740,7 +726,7 @@ export class Actors {
 
   private readonly root = new THREE.Group()
   private readonly hero = buildHero()
-  private readonly companion = buildPet()
+  readonly pets = new PetsView()
   private readonly heroShadow = new THREE.Mesh(new THREE.CircleGeometry(0.65, 24).rotateX(-Math.PI / 2), contactShadow())
   private readonly reticle = new THREE.Group()
   private readonly aimTip = new THREE.Mesh(ringGeometry(0.1, 0.13), optics(0xa0f4dd))
@@ -1018,7 +1004,7 @@ export class Actors {
   private lastWeapon: WeaponId = 'katana'
 
   constructor(scene: THREE.Scene) {
-    this.root.add(this.creatures.root, this.omens.mesh, this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.companion.pet, this.heroShadow, this.reticle, this.guard, ...this.batches)
+    this.root.add(this.creatures.root, this.omens.mesh, this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.pets.root, this.heroShadow, this.reticle, this.guard, ...this.batches)
     this.rites.landed = this.arrowLands
     this.root.add(this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh, this.steel.root, this.rites.root, this.spoils.root, this.shelf.root, this.flies.root, this.blaze.mesh)
     this.hero.rig.right.add(this.tools)
@@ -1159,7 +1145,7 @@ export class Actors {
     for (const piece of this.pieces) piece.life = 0
     for (const fallen of this.fallen) fallen.life = 0
     this.hero.rig.root.visible = false
-    this.companion.pet.visible = false
+    this.pets.clear()
     this.heroShadow.visible = false
     this.guard.visible = false
     this.reticle.visible = false
@@ -1179,6 +1165,7 @@ export class Actors {
     this.spoils.dispose()
     this.shelf.dispose()
     this.flies.dispose()
+    this.pets.dispose()
     this.blaze.dispose()
     this.omens.dispose()
     this.foes.dispose()
@@ -1421,8 +1408,118 @@ export class Actors {
       case 'stoppedclock':
         if (beat === 1) this.poolFx('ring', x, y, 0.16, 0, 0, 0, 0.5, radius, GOLD)
         break
+      case 'cloudburst':
+        if (beat === 1) {
+          this.poolFx('ring', x, y, 0.14, 0, 0, 0, 0.34, radius, tone)
+          this.poolFx('aura', x, y, 0.1, 0, 0, 0, 0.4, radius * 0.7, LIGHTNING)
+          this.chips(x, y, 4, 0.8, 4.4, STONE)
+          this.shine(x, y, LIGHTNING, 44)
+        }
+        break
+      case 'howl':
+        // The sound itself runs out over the ground, low fire in its wake.
+        this.howled(x, y, radius, beat)
+        break
+      case 'deepwater':
+        if (beat === 1) {
+          // The ground darkens and trembles before it gives.
+          this.poolFx('aura', x, y, 0.08, 0, 0, 0, 0.46, radius * 0.85, tone)
+          this.poolFx('ring', x, y, 0.1, 0, 0, 0, 0.44, radius, tone)
+          this.chips(x, y, 5, radius * 0.6, 1.9, STONE)
+        } else if (beat === 2) {
+          for (let i = 0; i < 26; i++) {
+            const a = Math.random() * TAU,
+              out = 0.5 + Math.random() * 2.6
+            this.poolFx('spark', x + Math.cos(a) * 0.4, y + Math.sin(a) * 0.4, 0.3, Math.cos(a) * out, Math.sin(a) * out, 6 + Math.random() * 6.5, 0.7 + Math.random() * 0.35, 0.08 + Math.random() * 0.12, i % 3 ? WATER : WHITE)
+          }
+          for (let i = 0; i < 5; i++) this.poolFx('smoke', x, y, 0.4 + i * 0.5, 0, 0, 2.2, 0.62, 0.9 - i * 0.09, FROSTBITE)
+          this.poolFx('ring', x, y, 0.16, 0, 0, 0, 0.55, radius * 1.25, tone)
+          this.poolFx('flare', x, y, 1.1, 0, 0, 0, 0.18, 1.6, WHITE)
+          this.chips(x, y, 10, 1, 5.6, FROSTBITE)
+          this.shine(x, y, tone, 46)
+        }
+        break
     }
   }
+  private howled(x: number, y: number, radius: number, beat: number) {
+    const tone = FEAT_TONES.howl
+    for (let ring = 0; ring < 3; ring++) this.poolFx('ring', x, y, 0.2 + ring * 0.12, 0, 0, 0, 0.6 + ring * 0.16, radius * (0.62 + ring * 0.2), ring ? tone : GOLD)
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * TAU + beat * 0.3
+      this.poolFx('spark', x + Math.cos(a), y + Math.sin(a), 0.25, Math.cos(a) * 11, Math.sin(a) * 11, 1.8, 0.55, 0.1 + 0.05 * (i % 3), i % 2 ? tone : GOLD)
+      if (i % 3 === 0) this.poolFx('smoke', x + Math.cos(a) * 2, y + Math.sin(a) * 2, 0.2, Math.cos(a) * 5, Math.sin(a) * 5, 0.5, 0.7, 0.7, SMOKE)
+    }
+    this.shine(x, y, tone, 74)
+  }
+
+  /** What a companion does shows where its jaws, wings and breath are. */
+  private petActs(event: CombatEvent) {
+    const { x, y, z, dx, dy } = event
+    const tone = PET_TONES[event.element] ?? WHITE
+    switch (event.source) {
+      case 'leap':
+        this.poolFx('smoke', x, y, 0.1, -dx * 1.6, -dy * 1.6, 0.5, 0.36, 0.3, STONE)
+        this.chips(x, y, 2, 0.3, 2, STONE, 0.05)
+        break
+      case 'bite':
+        this.poolFx('flare', x + dx * 0.6, y + dy * 0.6, 0.62, 0, 0, 0, 0.13, 0.52, tone)
+        this.burst(event, 8, tone, 5, false, 1.7, x + dx * 0.55, y + dy * 0.55, 0.6)
+        if (event.element === 'fire') this.poolFx('smoke', x + dx * 0.6, y + dy * 0.6, 0.6, dx, dy, 1, 0.42, 0.34, METEOR)
+        break
+      case 'arc': {
+        const far = Math.hypot(dx, dy) || 1
+        this.poolFx('arc', x + dx, y + dy, 0.8, dx / far, dy / far, 0, 0.24, far, STORM)
+        this.poolFx('flare', x, y, z, 0, 0, 0, 0.16, 0.7, LIGHTNING)
+        this.burst(event, 7, LIGHTNING, 4)
+        this.shine(x, y, LIGHTNING, 16)
+        break
+      }
+      case 'stoop':
+        this.poolFx('ring', x, y, z, 0, 0, 0, 0.2, 0.7, MOONLIT)
+        break
+      case 'guard':
+        this.poolFx('ring', x, y, 0.4, 0, 0, 0, 0.42, 2.1, GOLD)
+        this.poolFx('flare', x, y, 0.7, 0, 0, 0, 0.2, 1.5, GOLD)
+        this.burst(event, 18, GOLD, 7)
+        this.shine(x, y, GOLD, 40)
+        break
+      case 'call':
+        this.poolFx('ring', x, y, 0.2, 0, 0, 0, 0.6, 2.6, tone)
+        this.burst(event, 12, tone, 4)
+        break
+      case 'blink':
+        this.poolFx('ring', x, y, 0.12, 0, 0, 0, 0.36, 1.1, tone)
+        this.burst(event, 6, tone, 2.4)
+        break
+    }
+  }
+  /** Its shadow, the breath of the dragon and the wake of the raven, frame by frame. */
+  private tend(pet: Companion, dt: number) {
+    const { size } = this.pets.shown
+    if (!size) return
+    const flier = pet.species === 'corbie' || pet.species === 'sparkwing'
+    const wide = (flier ? 0.34 : 0.3) * size * (1 - Math.min(0.5, pet.z * 0.22))
+    this.draw(this.shadows, pet.x, pet.y, 0.016, wide, 1, wide * (flier ? 0.8 : 1.9), pet.heading)
+    const hx = Math.sin(pet.heading),
+      hy = Math.cos(pet.heading)
+    this.petDrift += dt
+    if (this.petDrift < 0.03) return
+    this.petDrift = 0
+    if (pet.act === PET_ACT.breathe && pet.t > 0.16 && pet.t < 0.68) {
+      const mx = pet.x + hx * 0.75 * size,
+        my = pet.y + hy * 0.75 * size
+      for (let i = 0; i < 3; i++) {
+        const a = pet.heading + (Math.random() - 0.5) * 0.95,
+          s = 5 + Math.random() * 3.6
+        this.poolFx(i ? 'smoke' : 'spark', mx, my, 0.5 * size, Math.sin(a) * s, Math.cos(a) * s, (Math.random() - 0.4) * 1.1, 0.4 + Math.random() * 0.14, i ? 0.3 + Math.random() * 0.24 : 0.06, i === 1 ? FROSTBITE : WHITE)
+      }
+    } else if (pet.act === PET_ACT.stoop) this.poolFx('spark', pet.x - hx * 0.2, pet.y - hy * 0.2, pet.z + 0.25, -hx * 1.2, -hy * 1.2, 0.2, 0.26, 0.05, MOONLIT)
+    else if (pet.act === PET_ACT.charge) {
+      const a = Math.random() * TAU
+      this.poolFx('spark', pet.x + Math.cos(a) * 0.4, pet.y + Math.sin(a) * 0.4, pet.z + 0.3, -Math.cos(a) * 2.4, -Math.sin(a) * 2.4, 0, 0.17, 0.05, LIGHTNING)
+    } else if (pet.build.grade >= 3 && Math.random() < 0.16) this.poolFx('spark', pet.x + (Math.random() - 0.5) * 0.5, pet.y + (Math.random() - 0.5) * 0.5, pet.z + 0.3, 0, 0, 0.7, 0.6, 0.035, PET_GLOW[pet.species])
+  }
+  private petDrift = 0
   private readonly arrowLands = (x: number, y: number) => {
     this.poolFx('ring', x, y, 0.13, 0, 0, 0, 0.28, 0.95, MOONLIT)
     this.poolFx('flare', x, y, 0.3, 0, 0, 0, 0.12, 0.5, MOONLIT)
@@ -2816,6 +2913,9 @@ export class Actors {
         case 'feat':
           this.feat(event, sim)
           break
+        case 'pet':
+          this.petActs(event)
+          break
         case 'nails':
           this.ripped(event)
           break
@@ -3028,7 +3128,8 @@ export class Actors {
   explore(x: number, y: number, seconds: number, dx: number, dy: number, armed: boolean) {
     const dt = this.lastMotion === undefined ? 1 / 60 : THREE.MathUtils.clamp(seconds - this.lastMotion, 0, 0.085)
     this.lastMotion = seconds
-    this.companion.pet.visible = this.reticle.visible = this.guard.visible = false
+    this.reticle.visible = this.guard.visible = false
+    this.pets.update(undefined, dt, true)
     this.velocityX = dx
     this.velocityY = dy
     const stride = this.walk(dt, Math.hypot(dx, dy) > 0.02 ? Math.atan2(dx, dy) : this.yaw)
@@ -3877,14 +3978,8 @@ export class Actors {
       }
     }
 
-    const pet = sim.pet
-    this.companion.pet.visible = Boolean(pet)
-    if (pet) {
-      this.companion.pet.position.set(pet.x, pet.z + Math.abs(Math.sin(sim.elapsed * 16)) * 0.035, pet.y)
-      this.companion.pet.rotation.y = Math.atan2(sim.player.x - pet.x, sim.player.y - pet.y)
-      this.companion.tail.rotation.y = Math.sin(sim.elapsed * 8) * 0.43
-      this.companion.aura.visible = pet.flash > 0
-    }
+    this.pets.update(sim, dt)
+    if (sim.pet) this.tend(sim.pet, dt)
 
     this.stepFallen(dt, sim.enemyCount)
     this.stepPieces(dt)

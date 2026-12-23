@@ -66,7 +66,7 @@ profiles.peak = {
   luck: 20,
   reach: 16,
   resonance: 25,
-  pet: true,
+  pet: { species: 'sparkwing', grade: 0, level: 5, traits: [] },
 }
 // The old peak estimate included a chest piece in the health total.
 // Replace it with actual fully upgraded suit and socket values.

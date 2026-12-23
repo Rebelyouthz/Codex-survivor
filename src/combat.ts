@@ -1,6 +1,8 @@
 import type { Attuned } from './coffer.ts'
 import { THREAT_MAX, threatCouplings, threatDamage, threatGrade, threatHealth, threatPay } from './threat.ts'
 import { CALLING, CALLING_LEVEL, callingCards, callingOf, offerCallings, type CallingId } from './callings.ts'
+import { Companion, type Pack } from './companion.ts'
+import { chestEgg, petMight, PETS, type PetBuild } from './pets.ts'
 import { FEATS, playFeat, quietFeat, STONE_RING, type FeatId, type FeatRun, type FeatTools } from './feats.ts'
 import {
   gradeOdds,
@@ -50,6 +52,7 @@ import {
   CACHE_REACH,
   CACHE_TICKS,
   FIELD_PARTS,
+  type Egg,
   FIND_GRADES,
   IMPALE_SPEED,
   SCARAB,
@@ -160,6 +163,7 @@ export type EnemyKind = 'ram' | 'seer' | 'grunt' | 'shooter' | 'brute' | 'boss' 
 export type HitZone = 'head' | 'core' | 'arm' | 'leg'
 export type EventType =
   | 'attack'
+  | 'pet'
   | 'hit'
   | 'kill'
   | 'hurt'
@@ -211,6 +215,8 @@ export interface InputFrame {
   /** Let the rite of the calling loose, and the power of the relic. */
   rite?: boolean
   relic?: boolean
+  /** Call on the companion. */
+  call?: boolean
 }
 
 export interface CombatOptions {
@@ -269,7 +275,8 @@ export interface CombatOptions {
   attackSpeed?: number
   dashMultiplier?: number
   element?: ElementId
-  pet?: boolean
+  /** The companion that comes along. */
+  pet?: PetBuild
   autoPowers?: Partial<Record<SurvivorPowerId, number>>
   traceScenery?: (x0: number, y0: number, x1: number, y1: number, power: number) => number | undefined
   /** The power of three matching artifacts. */
@@ -298,12 +305,6 @@ export interface Player {
   reloadTimer: number
   weapon: WeaponId
   blocking: boolean
-}
-export interface CombatPet {
-  x: number
-  y: number
-  z: number
-  flash: number
 }
 export interface Enemy {
   volley?: Volley
@@ -1430,7 +1431,7 @@ const ATTUNED_TIDE = 14 * 60
 
 export class CombatSim {
   readonly player: Player
-  readonly pet: CombatPet | null
+  readonly pet: Companion | null
   readonly enemies = Array.from({ length: 256 }, (_, id) => createEnemy(id))
   readonly projectiles = Array.from({ length: 2048 }, (_, id) => createProjectile(id))
   readonly pickups = Array.from({ length: 256 }, (_, id) => createPickup(id))
@@ -1514,9 +1515,11 @@ export class CombatSim {
   calling?: CallingId
   readonly rite: FeatRun = quietFeat()
   readonly relic: FeatRun = quietFeat()
+  readonly call: FeatRun = quietFeat()
   /** How full each power is, 0 to 1. */
   riteCharge = 0
   relicCharge = 0
+  callCharge = 0
   readonly relicPower: CombatOptions['relic']
   private heldRite = false
   private heldRelic = false
@@ -1836,7 +1839,8 @@ export class CombatSim {
   private dashVY = 0
   private moveVX = 0
   private moveVY = 0
-  private petTimer = 0
+  private readonly nest: () => number
+  private heldCall = false
   bossSpawned = false
   private bossExposed = 0
   private heldDash = false
@@ -1929,7 +1933,7 @@ export class CombatSim {
   readonly traps: Trap[] = []
   readonly caches: Cache[] = []
   /** What Liv has picked up for her weapons. It is hers whether or not she makes it home. */
-  readonly spoils: Spoils = { couplings: 0, coins: 0, finds: [] }
+  readonly spoils: Spoils & { eggs: Egg[] } = { couplings: 0, coins: 0, finds: [], eggs: [] }
   trapKills = 0
   scarabsCaught = 0
   private readonly fortune: () => number
@@ -2324,6 +2328,18 @@ export class CombatSim {
     }
     const coins = Math.round(CHEST_COINS[grade]! * (0.85 + 0.3 * this.fortune()))
     this.spoils.coins += coins
+    const egg = this.profileRun ? chestEgg(grade, this.nest) : undefined
+    if (egg) {
+      this.spoils.eggs.push(egg)
+      gifts.push({
+        id: 'egg-' + egg.species,
+        title: PETS[egg.species].name + ' egg',
+        grade: GRADES[egg.grade]!,
+        from: 0,
+        to: 0,
+        egg: true,
+      })
+    }
     this.haul = { grade, source: chest.source, gifts, coins }
     this.cardChoices = []
     this.status = 'chest'
@@ -2570,6 +2586,7 @@ export class CombatSim {
     this.urns =
       this.expedition && !this.perimeter && !this.pursuit ? vessels(this.pathSeed, this.stage, this.route) : []
     this.fortune = stream(this.pathSeed ^ 0x2545f491)
+    this.nest = stream(this.pathSeed ^ 0x51ed270b)
     this.flies = new Flies(this.pathSeed)
     this.deal = stream(this.pathSeed ^ 0x51ed270b)
     this.nextScarab = 60 * (SCARAB.first + this.fortune() * SCARAB.spread)
@@ -2691,7 +2708,8 @@ export class CombatSim {
     this.baseDamage = Math.max(0, finite(options.damageMultiplier ?? 1, 1) + ((gear?.damage ?? 0) + cyber.power) / 100)
     this.baseAttackSpeed = Math.max(0.1, finite(options.attackSpeed ?? 1, 1) + ((gear?.rate ?? 0) + cyber.rate) / 100)
     this.baseDashMultiplier = limit(finite(options.dashMultiplier ?? 1, 1) + cyber.dash / 100, 0.4, 2.2)
-    this.pet = options.pet ? { x: -0.75, y: 0.65, z: 0.18, flash: 0 } : null
+    this.pet = options.pet && !this.pursuit ? new Companion(options.pet) : null
+    this.callCharge = this.pet ? 0.35 : 0
     const stock = (what: 'magazine' | 'reserve') =>
       Object.fromEntries(Object.entries(WEAPON_SPECS).map(([id, spec]) => [id, spec[what]])) as Record<WeaponId, number>
     this.magazines = stock('magazine')
@@ -2964,7 +2982,8 @@ export class CombatSim {
     if (combatActive && (this.calling || this.relicPower)) this.updateCalling(input)
     if (this.status !== 'active') return
     this.updatePickups()
-    if (this.pet) this.updatePet(this.pet)
+    if (this.pet) this.updatePet(this.pet, input)
+    if (this.status !== 'active') return
     if (!this.endless && this.status === 'active' && this.elapsed >= this.duration) {
       this.endReason = 'timeout'
       this.status = 'dead'
@@ -6271,6 +6290,10 @@ export class CombatSim {
       this.shockwave(3.2, 24 * this.giftStrength() * this.damageScale)
       return
     }
+    if (this.pet?.guard(this.pack, this.elapsed, dx / (Math.hypot(dx, dy) || 1), dy / (Math.hypot(dx, dy) || 1))) {
+      player.invulnerable = 0.5
+      return
+    }
     if (this.trial?.id === 'unscathed') this.endTrial(false)
     // In Endless the wardens hit harder with every minute, so survival has an end.
     damage *=
@@ -6561,36 +6584,61 @@ export class CombatSim {
     }
   }
 
-  private updatePet(pet: CombatPet) {
-    const player = this.player
-    pet.x += (player.x - player.aimX * 0.8 - pet.x) * 0.08
-    pet.y += (player.y - player.aimY * 0.8 + 0.62 - pet.y) * 0.08
-    pet.z = 0.18 + Math.sin(this.elapsed * 6) * 0.08
-    pet.flash = Math.max(0, pet.flash - STEP)
-    this.petTimer -= STEP
-    if (this.petTimer > 0) return
-    let target: Enemy | undefined
-    let distance = 4.8
-    for (const enemy of this.activeEnemies) {
-      const current = Math.hypot(enemy.x - player.x, enemy.y - player.y)
-      if (current < distance) {
-        target = enemy
-        distance = current
-      }
+  /** What the companion may see and do. Made once, so nothing is allocated while it hunts. */
+  private readonly pack: Pack = this.lendPack()
+  private lendPack(): Pack {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const sim = this
+    return {
+      get x() {
+        return sim.player.x
+      },
+      get y() {
+        return sim.player.y
+      },
+      get aimX() {
+        return sim.player.aimX
+      },
+      get aimY() {
+        return sim.player.aimY
+      },
+      get vx() {
+        return sim.moveVX
+      },
+      get vy() {
+        return sim.moveVY
+      },
+      get calm() {
+        return sim.inCamp || sim.status !== 'active'
+      },
+      foes: () => sim.activeEnemies,
+      hit(foe, damage, element, dx, dy) {
+        sim.hit(foe as Enemy, damage * sim.damageScale, 'pistol', element, dx, dy, 'leg', 'pet')
+      },
+      arc: (x, y, damage, jumps) => sim.chainPower('shock', x, y, 0.8, damage, jumps, 3.2),
+      chill(foe) {
+        foe.chill = Math.max(foe.chill, 1.3)
+      },
+      tell(what, dx, dy) {
+        const pet = sim.pet!
+        const event = sim.emit('pet', pet.x, pet.y, pet.z + 0.4, pet.size, dx, dy, 'pistol', PETS[pet.species].element)
+        if (event) event.source = what
+      },
     }
-    if (!target) return
-    this.petTimer = 1.75
-    pet.flash = 0.18
-    this.hit(
-      target,
-      10 * this.damageScale,
-      'pistol',
-      'electric',
-      (target.x - player.x) / Math.max(distance, 0.01),
-      (target.y - player.y) / Math.max(distance, 0.01),
-      'leg',
-      'pet',
-    )
+  }
+  /** Its call gathers with time and kills, like every other power. */
+  private updatePet(pet: Companion, input: InputFrame) {
+    pet.step(this.pack, this.elapsed)
+    if (this.inCamp) return
+    const call = PETS[pet.species].call
+    if (input.call && !this.heldCall && this.callCharge >= 1 && !this.call.id) {
+      this.callCharge = 0
+      this.loose(this.call, call, petMight(pet.build), 1 + 0.03 * pet.build.grade)
+      pet.call(this.pack)
+    }
+    this.heldCall = !!input.call
+    if (!this.call.id) this.callCharge = Math.min(1, this.callCharge + (STEP / FEATS[call].recharge) * pet.haste)
+    if (this.status === 'active') playFeat(this.call, this.featTools)
   }
 
   private chargeShock(enemy: Enemy, element: ElementId) {
@@ -6730,6 +6778,7 @@ export class CombatSim {
       )
     if (this.relicPower && !this.relic.id)
       this.relicCharge = Math.min(1, this.relicCharge + (kills / 90) * this.relicPower.haste)
+    if (this.pet && !this.call.id) this.callCharge = Math.min(1, this.callCharge + (kills / 80) * this.pet.haste)
   }
   private emitFeat(feat: FeatId, x: number, y: number, radius: number, beat: number) {
     const event = this.emit('feat', x, y, beat, radius)

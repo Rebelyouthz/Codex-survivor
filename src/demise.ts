@@ -389,7 +389,16 @@ export function planDemise(e: CombatEvent, species: Species, seed: number, dista
   }
   if (e.source === 'level' || e.source === 'counter')
     return plan('blown back', { forward: 9.2, up: 2.9, tumble: span(-4, 5), spin: span(1, 4) * lean })
-  if (e.source === 'pet') return electrocuted()
+  if (e.source === 'pet') {
+    if (e.element === 'electric') return electrocuted()
+    if (e.element === 'ice') return frozen()
+    // Jaws and talons pull it off its feet.
+    const char = e.element === 'fire' ? 0.55 : 0
+    return pick(
+      () => plan('dragged down', { forward: -1.6, up: 0.5, spin: span(2, 5) * lean, char }),
+      () => plan('bowled over', { forward: 5.4, up: 1.7, tumble: span(-3, 4), spin: span(1, 4) * lean, char }),
+    )()
+  }
 
   function electrocuted() {
     return pick(

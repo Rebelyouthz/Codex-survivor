@@ -128,6 +128,11 @@ const look: Record<FeatId, { points: number; radius: number; fixed?: boolean; wa
   vaultbreak: { points: 7, radius: 3.4 },
   whitewall: { points: 4, radius: 2.8, wave: 0.4 },
   stoppedclock: { points: 0, radius: 8.5, wave: 0.7, hands: true },
+  foxfire: { points: 7, radius: 4.2, fixed: true, wave: 0.5 },
+  cloudburst: { points: 6, radius: 5.4 },
+  howl: { points: 5, radius: 5.2, fixed: true, wave: 0.6 },
+  unkindness: { points: 9, radius: 4.4 },
+  deepwater: { points: 4, radius: 5.6, wave: 0.6 },
 }
 
 /** A standing stone, broad at the foot, with the same runes on both faces. */

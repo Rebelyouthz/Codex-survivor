@@ -2,6 +2,27 @@ import { reached, SEALED, SEALED_IDS, TALLIES, type Tally } from './arsenal.ts'
 import { normalizeThreat, THREAT_MAX, threatPay, upgradeCost } from './threat.ts'
 import { COUPLING_COST, FIELD_PARTS, type Spoils } from './spoils.ts'
 import {
+  ADULT_AT,
+  bredGrade,
+  FEED_XP,
+  inherit,
+  levelCap,
+  MOST_TRAITS,
+  nestGrade,
+  patrolYield,
+  PET_ASSIGNMENTS,
+  PET_SPECIES,
+  PET_STAGES,
+  petNeed,
+  rollTraits,
+  TRAIT_IDS,
+  type PetAssignment,
+  type PetBuild,
+  type PetSpecies,
+  type PetStage,
+  type TraitId,
+} from './pets.ts'
+import {
   consignment,
   shipment,
   chestPart,
@@ -82,9 +103,6 @@ export const LEVELS_PER_TIER = 4
 export const BODY_SLOTS = ['armor', 'trousers', 'boots', 'amulet', 'rings', 'earrings'] as const
 const EQUIPMENT_SLOTS = ['melee', 'ranged', ...BODY_SLOTS] as const
 export const MOD_SLOTS = ['sight', 'magazine', 'barrel', 'wrap', 'muzzle', 'edge', 'guard', 'sheath'] as const
-const PET_SPECIES = ['mossling', 'sparkwing'] as const
-const PET_STAGES = ['egg', 'juvenile', 'adult'] as const
-const PET_ASSIGNMENTS = ['home', 'expedition', 'patrol'] as const
 const MAX_QUANTITY = 1_000_000_000
 
 export type Resource = (typeof RESOURCES)[number]
@@ -92,8 +110,7 @@ export type Attribute = (typeof ATTRIBUTES)[number]
 export type Rarity = (typeof RARITIES)[number]
 export type EquipmentSlot = (typeof EQUIPMENT_SLOTS)[number]
 type ModSlot = (typeof MOD_SLOTS)[number]
-export type PetSpecies = (typeof PET_SPECIES)[number]
-export type PetAssignment = (typeof PET_ASSIGNMENTS)[number]
+export type { PetAssignment, PetSpecies }
 type Supply = Partial<Record<Resource, number>>
 
 export type Building =
@@ -343,9 +360,45 @@ export type Item = {
 export type Pet = {
   id: string
   species: PetSpecies
-  stage: (typeof PET_STAGES)[number]
+  stage: PetStage
   assignment: PetAssignment
+  rarity: Rarity
+  level: number
+  xp: number
+  traits: TraitId[]
+  /** It has had young since the last run. */
+  spent?: boolean
 }
+/** What the rules need to know about one that has hatched. */
+export const petBuild = (pet: Pet): PetBuild => ({
+  species: pet.species,
+  grade: RARITIES.indexOf(pet.rarity),
+  level: pet.level,
+  young: pet.stage !== 'adult',
+  traits: pet.traits,
+})
+/** Three alike that can become one of the next rarity, or nothing. The strongest leads. */
+export function petTrio(pets: readonly Pet[], id: string): Pet[] | undefined {
+  const lead = pets.find((pet) => pet.id === id)
+  if (!lead || lead.stage === 'egg' || lead.rarity === 'Mythical') return undefined
+  const kin = pets
+    .filter((pet) => pet !== lead && pet.species === lead.species && pet.rarity === lead.rarity && pet.stage !== 'egg')
+    // Those that are busy or grown stay out of it for as long as there are others.
+    .sort((a, b) => Number(a.assignment !== 'home') - Number(b.assignment !== 'home') || a.level - b.level)
+  return kin.length < 2 ? undefined : [lead, kin[0]!, kin[1]!]
+}
+function growPet(pet: Pet, xp: number) {
+  if (pet.stage === 'egg') return
+  const cap = levelCap(RARITIES.indexOf(pet.rarity))
+  pet.xp = count(pet.xp + xp)
+  while (pet.level < cap && pet.xp >= petNeed(pet.level)) {
+    pet.xp -= petNeed(pet.level)
+    pet.level++
+  }
+  if (pet.level >= cap) pet.xp = 0
+  if (pet.level >= ADULT_AT) pet.stage = 'adult'
+}
+export const MOST_PETS = 24
 
 export const caravan = {
   timber: { label: 'Sawn Timber', cost: 6, gain: { wood: 10 } },
@@ -727,12 +780,30 @@ export function normalizeSave(raw: unknown): ProgressionState {
     const pet = record(candidate)
     if (typeof pet.id !== 'string' || !pet.id || pets.has(pet.id) || !isOneOf(PET_SPECIES, pet.species)) continue
     const stage = isOneOf(PET_STAGES, pet.stage) ? pet.stage : 'egg'
-    let assignment = isOneOf(PET_ASSIGNMENTS, pet.assignment) && stage === 'adult' ? pet.assignment : 'home'
+    const rarity = isOneOf(RARITIES, pet.rarity) ? pet.rarity : 'Common'
+    const level = Math.min(
+      levelCap(RARITIES.indexOf(rarity)),
+      Math.max(stage === 'adult' ? ADULT_AT : 1, count(pet.level)),
+    )
+    const traits = [...new Set(list(pet.traits).filter((t): t is TraitId => isOneOf(TRAIT_IDS, t)))]
+    // Companions from before they had natures get one of their own, the same at every start.
+    if (!traits.length) traits.push(TRAIT_IDS[[...pet.id].reduce((n, c) => n + c.charCodeAt(0), 0) % TRAIT_IDS.length]!)
+    let assignment = isOneOf(PET_ASSIGNMENTS, pet.assignment) && stage !== 'egg' ? pet.assignment : 'home'
     if (assignment === 'expedition') {
       if (hasExpeditionPet) assignment = 'home'
       hasExpeditionPet = true
     }
-    pets.set(pet.id, { id: pet.id, species: pet.species, stage, assignment })
+    pets.set(pet.id, {
+      id: pet.id,
+      species: pet.species,
+      stage,
+      assignment,
+      rarity,
+      level,
+      xp: Math.min(petNeed(level) - 1, count(pet.xp)),
+      traits: traits.slice(0, MOST_TRAITS),
+      ...(pet.spent === true && { spent: true }),
+    })
   }
 
   const implants = [...new Set(list(hero.implants).filter((implant): implant is Implant => hasKey(IMPLANTS, implant)))]
@@ -1158,6 +1229,9 @@ export class Progression {
               mods: {},
             })
       }
+      for (const egg of result.spoils?.eggs?.slice(0, 8) ?? [])
+        if (isOneOf(PET_SPECIES, egg.species) && RARITIES[egg.grade] && state.pets.length < MOST_PETS)
+          layEgg(state, egg.species, RARITIES[egg.grade]!, rollTraits(egg.grade, Math.random))
       if (result.outcome !== 'death') addStock(state, result.loot)
       state.hero.xp = count(state.hero.xp + count(result.xp))
       const newLevel = Math.max(state.hero.level, levelAt(state.hero.xp))
@@ -1176,7 +1250,14 @@ export class Progression {
       state.hero.attributePoints = count(state.hero.attributePoints + gained)
       state.hero.skillPoints = count(state.hero.skillPoints + gained)
       for (const pet of state.pets) {
-        if (pet.assignment === 'expedition') pet.assignment = 'home'
+        delete pet.spent
+        // It stays by her side until she says otherwise. Whoever fought grows the most.
+        if (pet.assignment === 'expedition') growPet(pet, count(Math.round(count(result.xp) * 0.7)))
+        else if (pet.assignment === 'patrol' && result.xp >= 20) {
+          growPet(pet, count(Math.round(count(result.xp) * 0.25)))
+          const { kind, amount } = patrolYield(petBuild(pet))
+          addStock(state, { [kind]: amount })
+        }
       }
       return true
     })
@@ -1737,20 +1818,52 @@ export class Progression {
     })
   }
 
-  findEgg(species: PetSpecies) {
+  findEgg(species: PetSpecies, random: () => number = Math.random) {
     if (!isOneOf(PET_SPECIES, species)) return false
     return this.#change((state) => {
-      if (!isComplete(state, 'hatchery') || !pay(state, { essence: 1 })) return false
-      state.pets.push({ id: nextId(state, 'pet-'), species, stage: 'egg', assignment: 'home' })
+      if (!isComplete(state, 'hatchery') || state.pets.length >= MOST_PETS || !pay(state, { essence: 1 })) return false
+      const grade = nestGrade(random())
+      layEgg(state, species, RARITIES[grade]!, rollTraits(grade, random))
       return true
     })
   }
 
+  /** An egg hatches and the young grow up for essence. A grown one gains experience by it. */
   petCare(id: string) {
     return this.#change((state) => {
       const pet = state.pets.find((entry) => entry.id === id)
-      if (!pet || pet.assignment !== 'home' || pet.stage === 'adult' || !pay(state, { essence: 1 })) return false
-      pet.stage = pet.stage === 'egg' ? 'juvenile' : 'adult'
+      if (!pet) return false
+      if (pet.stage === 'adult' && pet.level >= levelCap(RARITIES.indexOf(pet.rarity))) return false
+      if (!pay(state, { essence: 1 })) return false
+      if (pet.stage === 'egg') pet.stage = 'juvenile'
+      else if (pet.stage === 'juvenile') {
+        pet.stage = 'adult'
+        pet.level = Math.max(pet.level, ADULT_AT)
+        pet.xp = 0
+      } else growPet(pet, FEED_XP)
+      return true
+    })
+  }
+
+  /** Three of a kind and of one rarity become one of the next. It keeps the best of all three. */
+  mergePets(id: string) {
+    return this.#change((state) => {
+      const trio = petTrio(state.pets, id)
+      if (!trio) return false
+      const [lead, ...others] = trio as [Pet, Pet, Pet]
+      lead.rarity = RARITIES[RARITIES.indexOf(lead.rarity) + 1]!
+      if (others.some((pet) => pet.stage === 'adult')) lead.stage = 'adult'
+      for (const pet of others) {
+        if (pet.level > lead.level) {
+          lead.level = pet.level
+          lead.xp = pet.xp
+        }
+        if (pet.assignment === 'expedition') lead.assignment = 'expedition'
+        // Its own nature comes first, then room for what the others were.
+        for (const trait of pet.traits)
+          if (lead.traits.length < MOST_TRAITS && !lead.traits.includes(trait)) lead.traits.push(trait)
+      }
+      state.pets = state.pets.filter((pet) => !others.includes(pet))
       return true
     })
   }
@@ -1759,7 +1872,7 @@ export class Progression {
     if (!isOneOf(PET_ASSIGNMENTS, assignment)) return false
     return this.#change((state) => {
       const pet = state.pets.find((entry) => entry.id === id)
-      if (!pet || pet.stage !== 'adult') return false
+      if (!pet || pet.stage === 'egg') return false
       if (
         assignment === 'expedition' &&
         state.pets.some((entry) => entry.id !== id && entry.assignment === 'expedition')
@@ -1769,16 +1882,43 @@ export class Progression {
       return true
     })
   }
-
-  breedPets(firstId: string, secondId: string) {
-    if (firstId === secondId) return false
+  /** Take this one along and let the other rest. */
+  leadPet(id: string) {
     return this.#change((state) => {
-      const parents = state.pets.filter((pet) => pet.id === firstId || pet.id === secondId)
-      if (parents.length !== 2 || parents.some((pet) => pet.stage !== 'adult' || pet.assignment !== 'home'))
-        return false
-      if (parents[0].species !== parents[1].species || !pay(state, { essence: 3 })) return false
-      state.pets.push({ id: nextId(state, 'pet-'), species: parents[0].species, stage: 'egg', assignment: 'home' })
+      const pet = state.pets.find((entry) => entry.id === id)
+      if (!pet || pet.stage === 'egg' || pet.assignment === 'expedition') return false
+      for (const other of state.pets) if (other.assignment === 'expedition') other.assignment = 'home'
+      pet.assignment = 'expedition'
       return true
     })
   }
+
+  /** Any two grown ones. The egg takes after one of them, and has something from both. */
+  breedPets(firstId: string, secondId: string, random: () => number = Math.random) {
+    if (firstId === secondId) return false
+    return this.#change((state) => {
+      const parents = state.pets.filter((pet) => pet.id === firstId || pet.id === secondId)
+      if (parents.length !== 2 || state.pets.length >= MOST_PETS) return false
+      if (parents.some((pet) => pet.stage !== 'adult' || pet.assignment !== 'home' || pet.spent)) return false
+      if (!pay(state, { essence: 3 })) return false
+      const [a, b] = parents as [Pet, Pet]
+      const grade = bredGrade(RARITIES.indexOf(a.rarity), RARITIES.indexOf(b.rarity), random())
+      layEgg(state, random() < 0.5 ? a.species : b.species, RARITIES[grade]!, inherit(a.traits, b.traits, random))
+      a.spent = b.spent = true
+      return true
+    })
+  }
+}
+
+function layEgg(state: ProgressionState, species: PetSpecies, rarity: Rarity, traits: TraitId[]) {
+  state.pets.push({
+    id: nextId(state, 'pet-'),
+    species,
+    stage: 'egg',
+    assignment: 'home',
+    rarity,
+    level: 1,
+    xp: 0,
+    traits,
+  })
 }

@@ -1,0 +1,369 @@
+import * as THREE from 'three'
+import { EGG_NESTS, PLOTS } from './campLayout.ts'
+import type { CombatSim } from './combat.ts'
+import { PET_ACT, type Companion } from './companion.ts'
+import { ghostAt, GHOSTS, type Ghost } from './feats.ts'
+import {
+  blankSkin,
+  calmMood,
+  ghostMaterial,
+  petDepth,
+  petMaterial,
+  PetPose,
+  petSkin,
+  petUniforms,
+  type PetMood,
+  type PetUniforms,
+} from './petBody.ts'
+import { petSize, PETS, type PetSpecies } from './pets.ts'
+
+/** What the camp needs to know of a companion to draw it. */
+export type HomePet = { id: string; species: PetSpecies; grade: number; level: number; young: boolean; egg: boolean }
+const NESTS = 3
+const HOME = 5
+type Body = {
+  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
+  uniforms: PetUniforms
+  species?: PetSpecies
+  pose?: PetPose
+  egg: boolean
+  mood: PetMood
+  size: number
+  yaw: number
+}
+type Dweller = Body & {
+  pet?: HomePet
+  x: number
+  y: number
+  tx: number
+  ty: number
+  speed: number
+  /** Seconds left of what it is doing, and what that is. */
+  left: number
+  doing: 'walk' | 'sit' | 'lie' | 'stand'
+  seed: number
+}
+const plot = PLOTS.hatchery
+/** From the pen's own ground to the camp. */
+const inPen = (x: number, z: number) => {
+  const c = Math.cos(plot.angle),
+    s = Math.sin(plot.angle)
+  return [plot.x + x * c - z * s, plot.z + x * s + z * c] as const
+}
+const ease = (from: number, to: number, dt: number, rate = 11) => from + (to - from) * (1 - Math.exp(-dt * rate))
+const nearest = (angle: number) => angle - Math.round(angle / (Math.PI * 2)) * Math.PI * 2
+
+/**
+ * Every companion that can be seen: the one at Liv's heel, those that live in the pen and by the fire,
+ * the eggs in their nests and the spirit beasts of a call. All bodies stand in the scene from the
+ * start, so nothing is built and no shader is made while the game runs.
+ */
+export class PetsView {
+  readonly root = new THREE.Group()
+  readonly shown = { x: 0, y: 0, z: 0, size: 0 }
+  private readonly blank = blankSkin()
+  private readonly friend = this.body()
+  private readonly home: Dweller[] = Array.from({ length: HOME }, (_, i) => ({
+    ...this.body(),
+    x: 0,
+    y: 0,
+    tx: 0,
+    ty: 0,
+    speed: 0,
+    left: 0,
+    doing: 'sit',
+    seed: i * 0.37 + 0.2,
+  }))
+  private readonly nests = Array.from({ length: NESTS }, () => this.body())
+  private readonly spirits: THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial>
+  private readonly spiritBones = petUniforms()
+  private spiritPose?: PetPose
+  private readonly spiritMood = calmMood()
+  private readonly trail = Array.from({ length: 9 }, () => ({ x: 0, y: 0, yaw: 0, fresh: true }))
+  private readonly spot: Ghost = { x: 0, y: 0, z: 0 }
+  private readonly at = new THREE.Object3D()
+  private readonly tone = new THREE.Color()
+  private lastYaw = 0
+  private turning = 0
+  private clock = 0
+
+  constructor() {
+    this.root.name = 'Companions'
+    this.spirits = new THREE.InstancedMesh(this.blank, ghostMaterial(this.spiritBones), 9)
+    this.spirits.setColorAt(0, this.tone.set('#fff'))
+    this.spirits.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    this.spirits.instanceColor!.setUsage(THREE.DynamicDrawUsage)
+    this.spirits.frustumCulled = this.spirits.visible = false
+    this.spirits.renderOrder = 4
+    this.spirits.count = 0
+    this.root.add(this.friend.mesh, ...this.home.map((h) => h.mesh), ...this.nests.map((n) => n.mesh), this.spirits)
+  }
+  private body(): Body {
+    const uniforms = petUniforms()
+    const mesh = new THREE.Mesh(this.blank, petMaterial(uniforms))
+    mesh.customDepthMaterial = petDepth(uniforms)
+    mesh.castShadow = mesh.receiveShadow = true
+    mesh.frustumCulled = mesh.visible = false
+    return { mesh, uniforms, egg: false, mood: calmMood(), size: 1, yaw: 0 }
+  }
+  private dress(body: Body, species: PetSpecies, grade: number, egg = false) {
+    body.uniforms.heat.value = 0.35 + grade * 0.16
+    if (body.species === species && body.egg === egg) return
+    body.species = species
+    body.egg = egg
+    body.pose = undefined
+    body.mesh.geometry = this.blank
+    body.uniforms.tint.value.set(PETS[species].tint)
+    void petSkin(species)
+      .then((skin) => {
+        if (body.species !== species || body.egg !== egg) return
+        body.mesh.geometry = egg ? skin.egg : skin.body
+        if (!egg) body.pose = new PetPose(species, skin.rest)
+        const still = petUniforms().bones.value
+        body.uniforms.bones.value.set(still)
+      })
+      .catch(() => (body.species = undefined))
+  }
+
+  /** Who lives in the camp right now. The pen must stand before anyone can be let out in it. */
+  settle(pets: readonly HomePet[], stage: number) {
+    const eggs = stage >= 2 ? pets.filter((p) => p.egg) : []
+    const grown = stage >= 1 ? pets.filter((p) => !p.egg) : []
+    for (const [i, nest] of this.nests.entries()) {
+      const pet = eggs[i]
+      nest.mesh.visible = false
+      if (!pet) {
+        nest.species = undefined
+        continue
+      }
+      this.dress(nest, pet.species, pet.grade, true)
+      const [x, z] = inPen(EGG_NESTS[i][0], EGG_NESTS[i][1])
+      nest.mesh.position.set(x, 0.1, z)
+      nest.mesh.rotation.set(0.1, plot.angle + i, 0)
+      nest.mesh.scale.setScalar(1.25)
+    }
+    for (const [i, one] of this.home.entries()) {
+      const pet = grown[i]
+      const known = one.pet && pet && one.pet.id === pet.id
+      one.pet = pet
+      if (!pet) {
+        one.species = undefined
+        one.mesh.visible = false
+        continue
+      }
+      this.dress(one, pet.species, pet.grade)
+      one.size = petSize(pet)
+      if (known) continue
+      ;[one.x, one.y] = this.place(i, one)
+      ;[one.tx, one.ty] = [one.x, one.y]
+      one.yaw = one.seed * 9
+      one.left = 2 + one.seed * 4
+    }
+  }
+  /** A free patch of ground: nobody lies down on top of a friend. */
+  private place(i: number, one: Dweller): readonly [number, number] {
+    let spot = this.wander(i, one)
+    for (let tries = 0; tries < 7; tries++) {
+      let free = true
+      for (const other of this.home)
+        if (other !== one && other.pet) {
+          const room = 0.55 * (other.size + one.size)
+          if (Math.hypot(other.tx - spot[0], other.ty - spot[1]) < room) free = false
+          if (Math.hypot(other.x - spot[0], other.y - spot[1]) < room) free = false
+        }
+      if (free) break
+      spot = this.wander(i, one)
+    }
+    return spot
+  }
+  /** The first two keep to the pen. The others like the fire. */
+  private wander(i: number, one: Dweller): readonly [number, number] {
+    one.seed = (one.seed * 16.37 + 0.391) % 1
+    const a = one.seed * Math.PI * 2,
+      b = (one.seed * 7.31) % 1
+    if (i < 2) {
+      // Each has a side of the pen, clear of the lamp, the trough and the shelter.
+      return i ? inPen(-1.4 + b * 0.6, 0.25 + ((a * 3) % 1) * 0.5) : inPen(-0.15 + b * 0.35, 0.1 + ((a * 3) % 1) * 0.6)
+    }
+    const round = -2.3 + ((i - 2) * 0.55 + a * 0.13) * (i % 2 ? 1 : -1)
+    const far = 2.7 + b * 1.1
+    return [Math.sin(round) * far, Math.cos(round) * far]
+  }
+
+  private draw(body: Body, x: number, y: number, z: number, dt: number) {
+    const { mesh, pose } = body
+    mesh.visible = !!pose
+    if (!pose) return
+    mesh.position.set(x, z, y)
+    mesh.rotation.y = body.yaw
+    mesh.scale.setScalar(body.size)
+    pose.update(body.mood, body.size, dt, body.uniforms.bones.value)
+  }
+
+  /** The one that came along. */
+  private follow(pet: Companion, dt: number) {
+    const body = this.friend,
+      m = body.mood
+    this.dress(body, pet.species, pet.build.grade)
+    body.size = pet.size
+    const turn = nearest(pet.heading - this.lastYaw) / Math.max(dt, 0.004)
+    this.lastYaw = pet.heading
+    this.turning = ease(this.turning, Math.max(-9, Math.min(9, turn)), dt, 9)
+    body.yaw = pet.heading
+    const speed = Math.hypot(pet.vx, pet.vy),
+      { act, t } = pet
+    const flier = pet.species === 'corbie' || pet.species === 'sparkwing'
+    const during = (a: number) => (act === a ? 1 : 0)
+    m.speed = ease(m.speed, act === PET_ACT.leap ? 6 : speed, dt, 13)
+    m.turn = this.turning
+    m.sit = ease(m.sit, !flier && act === PET_ACT.heel && pet.rest > 2.6 && pet.rest < 10 ? 1 : 0, dt, 6)
+    m.lie = ease(m.lie, !flier && act === PET_ACT.heel && pet.rest >= 10 ? 1 : 0, dt, 5)
+    m.leap = act === PET_ACT.leap ? Math.min(1, t / 0.27) : 0
+    const bite =
+      act === PET_ACT.leap
+        ? t > 0.12
+          ? 1
+          : 0
+        : act === PET_ACT.stoop
+          ? t > 0.12 && t < 0.36
+            ? 1
+            : 0
+          : act === PET_ACT.land
+            ? Math.max(0, 1 - t * 5)
+            : 0.5 * during(PET_ACT.guard)
+    m.bite = ease(m.bite, bite, dt, 30)
+    m.breath = ease(m.breath, act === PET_ACT.breathe && t > 0.12 && t < 0.7 ? 1 : 0, dt, 16)
+    m.call = ease(m.call, act === PET_ACT.call && t < 0.72 ? 1 : 0, dt, 12)
+    m.stoop = ease(m.stoop, during(PET_ACT.stoop) * (t < 0.34 ? 1 : 0), dt, 18)
+    m.excite = ease(m.excite, Math.max(during(PET_ACT.charge), during(PET_ACT.chase), during(PET_ACT.guard)), dt, 10)
+    m.look = pet.rest > 2 ? 0.7 * Math.sin(this.clock * 0.5) * (Math.sin(this.clock * 0.23) > 0 ? 1 : 0.2) : 0
+    m.curious = ease(m.curious, pet.rest > 3 && Math.sin(this.clock * 0.61) > 0.86 ? 1 : 0, dt, 7)
+    m.nod = ease(m.nod, pet.rest > 16 ? 0.7 : 0, dt, 2)
+    this.draw(body, pet.x, pet.y, pet.z, dt)
+    this.shown.x = pet.x
+    this.shown.y = pet.y
+    this.shown.z = pet.z
+    this.shown.size = body.pose ? pet.size : 0
+  }
+
+  private live(one: Dweller, i: number, dt: number) {
+    if (!one.pet) return
+    const m = one.mood
+    const winged = one.species === 'corbie' || one.species === 'sparkwing'
+    one.left -= dt
+    if (one.left <= 0) {
+      const next = (one.seed = (one.seed * 16.37 + 0.391) % 1)
+      if (one.doing !== 'walk' && next > 0.42) {
+        one.doing = 'walk'
+        one.left = 12
+        ;[one.tx, one.ty] = this.place(i, one)
+      } else {
+        one.doing = next < 0.4 ? 'lie' : next < 0.75 ? 'sit' : 'stand'
+        one.left = 4 + next * 9 + (one.doing === 'lie' ? 8 : 0)
+      }
+    }
+    const dx = one.tx - one.x,
+      dy = one.ty - one.y,
+      d = Math.hypot(dx, dy)
+    let pace = 0
+    if (one.doing === 'walk') {
+      const turn = nearest(Math.atan2(dx, dy) - one.yaw)
+      m.turn = ease(m.turn, turn * 2, dt, 6)
+      one.yaw += Math.max(-2.6 * dt, Math.min(2.6 * dt, turn))
+      pace = (one.pet.young ? 1.15 : 0.8) * Math.min(1, d * 2) * Math.max(0.15, 1 - Math.abs(turn) * 0.6)
+      if (d < 0.1) one.left = 0
+    } else m.turn = ease(m.turn, 0, dt, 6)
+    one.speed = ease(one.speed, pace, dt, 6)
+    one.x += Math.sin(one.yaw) * one.speed * dt
+    one.y += Math.cos(one.yaw) * one.speed * dt
+    const t = this.clock + i * 3.7
+    m.speed = one.speed
+    m.sit = ease(m.sit, one.doing === 'sit' ? 1 : 0, dt, 4)
+    m.lie = ease(m.lie, one.doing === 'lie' ? 1 : 0, dt, 3)
+    // Winged ones hop from place to place and fold up when they land.
+    m.fold = winged ? ease(m.fold, one.doing === 'walk' && d > 0.2 ? 0 : 1, dt, 5) : 0
+    m.look = 0.65 * Math.sin(t * 0.43) * (one.doing === 'lie' ? 0.3 : 1)
+    m.curious = ease(m.curious, Math.sin(t * 0.53) > 0.88 ? 1 : 0, dt, 6)
+    m.nod = ease(m.nod, one.doing === 'lie' && Math.sin(t * 0.19) > -0.3 ? 0.75 : 0, dt, 2)
+    m.excite = ease(m.excite, one.pet.young && one.doing === 'stand' ? 1 : 0, dt, 4)
+    this.draw(one, one.x, one.y, winged ? (1 - m.fold) * 0.55 : 0, dt)
+  }
+
+  /** The spirit beasts run where the simulation strikes. */
+  private haunt(sim: CombatSim, dt: number) {
+    const run = sim.call,
+      count = run.id ? (GHOSTS[run.id] ?? 0) : 0
+    const species = this.friend.species
+    this.spirits.visible = false
+    this.spirits.count = 0
+    if (!count || !species || !this.friend.pose) {
+      for (const one of this.trail) one.fresh = true
+      return
+    }
+    if (this.spirits.geometry !== this.friend.mesh.geometry) {
+      this.spirits.geometry = this.friend.mesh.geometry
+      this.spiritPose = undefined
+    }
+    if (!this.spiritPose) {
+      void petSkin(species).then((skin) => (this.spiritPose = new PetPose(species, skin.rest)))
+      return
+    }
+    const fox = run.id === 'foxfire'
+    this.spiritBones.tint.value.set(PETS[species].tint)
+    this.spiritMood.speed = fox ? 8.5 : 4
+    this.spiritMood.excite = 0.4
+    this.spiritMood.bite = fox ? 0.5 : 0
+    this.spiritPose.update(this.spiritMood, 1, dt, this.spiritBones.bones.value)
+    const whole = fox ? 126 : 312
+    const light = Math.min(1, run.t / 12) * Math.min(1, Math.max(0, (whole - run.t) / 22))
+    for (let i = 0; i < count; i++) {
+      const one = this.trail[i]!
+      ghostAt(run, i, sim.player.x, sim.player.y, this.spot)
+      const dx = this.spot.x - one.x,
+        dy = this.spot.y - one.y
+      if (one.fresh) one.yaw = Math.atan2(this.spot.x - run.x, this.spot.y - run.y)
+      else if (Math.hypot(dx, dy) > 0.004) one.yaw += nearest(Math.atan2(dx, dy) - one.yaw) * Math.min(1, dt * 16)
+      one.fresh = false
+      one.x = this.spot.x
+      one.y = this.spot.y
+      this.at.position.set(one.x, this.spot.z, one.y)
+      this.at.rotation.set(0, one.yaw, fox ? 0 : i % 3 === 1 ? 0.35 : -0.35)
+      this.at.scale.setScalar((fox ? 1.25 : 0.95) * run.area)
+      this.at.updateMatrix()
+      this.spirits.setMatrixAt(i, this.at.matrix)
+      this.spirits.setColorAt(i, this.tone.setScalar(light))
+    }
+    this.spirits.count = count
+    this.spirits.instanceMatrix.needsUpdate = this.spirits.instanceColor!.needsUpdate = true
+    this.spirits.visible = true
+  }
+
+  update(sim: CombatSim | undefined, dt: number, camp = !!sim?.inCamp) {
+    this.clock += dt
+    if (sim?.pet) this.follow(sim.pet, dt)
+    else {
+      this.friend.mesh.visible = false
+      this.shown.size = 0
+    }
+    if (sim) this.haunt(sim, dt)
+    for (const [i, one] of this.home.entries())
+      if (camp) this.live(one, i, dt)
+      else one.mesh.visible = false
+    for (const nest of this.nests) nest.mesh.visible = camp && !!nest.species && nest.mesh.geometry !== this.blank
+  }
+  clear() {
+    for (const one of [this.friend, ...this.home, ...this.nests]) one.mesh.visible = false
+    this.spirits.visible = false
+    this.spirits.count = 0
+    this.shown.size = 0
+  }
+  dispose() {
+    this.root.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return
+      ;(o.material as THREE.Material).dispose()
+      o.customDepthMaterial?.dispose()
+    })
+    this.blank.dispose()
+    this.spirits.dispose()
+  }
+}

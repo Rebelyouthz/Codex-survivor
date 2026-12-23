@@ -20,6 +20,11 @@ const FEAT_ROOT: Record<FeatId, number> = {
   vaultbreak: 185,
   whitewall: 261.6,
   stoppedclock: 246.9,
+  foxfire: 196,
+  cloudburst: 233.1,
+  howl: 103.8,
+  unkindness: 138.6,
+  deepwater: 123.5,
 }
 const FEAT_CHORD: Partial<Record<FeatId, readonly number[]>> = {
   bloodmoon: [0, 3, 6, 12],
@@ -221,6 +226,10 @@ export class GameSound {
       if (event.type === 'spirit') {
         if (event.power) this.tone('wisp', 1180, 420, 0.22, 0.05, 'sine')
         else this.noise('ghost-arrow', 3400, 0.07, 0.12)
+        continue
+      }
+      if (event.type === 'pet') {
+        this.companion(event)
         continue
       }
       if (event.bug && event.type !== 'hit') {
@@ -468,6 +477,37 @@ export class GameSound {
           this.tone('signal', 355, 715, 0.55, 0.19, 'sine')
           break
       }
+    }
+  }
+
+  /** Your companion. Short and light, since it is heard every other second. */
+  private companion(event: CombatEvent) {
+    switch (event.source) {
+      case 'leap':
+        this.noise('pet-leap', 1300, 0.12, 0.1)
+        if (event.element === 'fire') this.tone('pet-growl', 118, 74, 0.18, 0.12, 'sawtooth')
+        else this.tone('pet-yip', 720, 1180, 0.09, 0.05, 'triangle')
+        return
+      case 'bite':
+        this.noise('pet-bite', 1900, 0.07, 0.2)
+        this.tone('pet-jaw', 210, 72, 0.09, 0.18, 'triangle')
+        return
+      case 'arc':
+        this.noise('pet-arc', 6200, 0.1, 0.15)
+        this.tone('pet-arc-tone', 1960, 520, 0.11, 0.05, 'sawtooth')
+        return
+      case 'breath':
+        this.noise('pet-breath', 2700, 0.52, 0.2)
+        this.tone('pet-breath-low', 164, 82, 0.46, 0.1, 'triangle')
+        return
+      case 'stoop':
+        // Two hoarse caws and the wind of the dive.
+        for (let i = 0; i < 2; i++) this.tone('pet-caw-' + i, 560 - i * 50, 370, 0.12, 0.06, 'sawtooth', i * 0.13)
+        this.noise('pet-dive', 900, 0.24, 0.16)
+        return
+      case 'guard':
+        this.tone('pet-guard', 392, 784, 0.34, 0.13, 'triangle')
+        this.tone('pet-guard-high', 1174, 1568, 0.5, 0.06, 'sine', 0.06)
     }
   }
 

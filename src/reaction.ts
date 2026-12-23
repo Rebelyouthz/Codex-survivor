@@ -46,12 +46,13 @@ const powers = {
   lightning: manual.storm,
   shock: manual.storm,
 }
+const bite = response(1.02, 0.28, 4.4, 0.9, 0.5, 5)
 const pulse = response(1.38, 0.38, 9.1, 3.1, 0.83, 4)
 export function reaction(e: CombatEvent) {
   if (e.source === 'timber' || e.source === 'bloom') return pulse
   if (e.powerId) return powers[e.powerId]
   if (e.source === 'level' || e.source === 'counter') return pulse
-  if (e.source === 'pet') return manual.storm
+  if (e.source === 'pet') return e.element === 'electric' ? manual.storm : e.element === 'ice' ? manual.shard : bite
   return manual[e.weapon]
 }
 export function bladeContact(e: CombatEvent) {

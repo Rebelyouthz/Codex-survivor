@@ -4,7 +4,8 @@
 import { CombatSim } from '../src/combat.ts'
 import { familyOf } from '../src/coffer.ts'
 import { heroKit } from '../src/heroKit.ts'
-import { ITEMS, MOD_SLOTS, Progression, SKILLS } from '../src/progression.ts'
+import { PET_SPECIES, petDamage } from '../src/pets.ts'
+import { ITEMS, MOD_SLOTS, Progression, SKILLS, petBuild } from '../src/progression.ts'
 import { alike, best, prizeGrade } from '../src/reliquary.ts'
 import { runXp } from '../src/session.ts'
 import { phases } from '../src/workshop.ts'
@@ -94,6 +95,16 @@ function spend(game, seed) {
   const size = (id) => owned.filter((other) => familyOf(other) === familyOf(id)).length
   for (const id of box.equipped) game.equipArtifact(id)
   for (const id of owned.sort((a, b) => size(b) - size(a) || familyOf(a) - familyOf(b))) game.equipArtifact(id)
+  // One companion is raised first and comes along. PETS=0 leaves the hatchery empty.
+  if (process.env.PETS !== '0' && game.buildInfo('hatchery').completed) {
+    const species = PET_SPECIES[(process.env.PET ? PET_SPECIES.indexOf(process.env.PET) : seed) % PET_SPECIES.length]
+    if (!game.state.pets.length) game.findEgg(species, chance)
+    for (const pet of game.state.pets) if (pet.stage === 'egg') game.petCare(pet.id)
+    for (const pet of game.state.pets) game.mergePets(pet.id)
+    const worth = (pet) => (pet.stage === 'egg' ? -1 : petDamage(petBuild(pet)))
+    const best = [...game.state.pets].sort((a, b) => worth(b) - worth(a))[0]
+    if (best && best.stage !== 'egg') game.leadPet(best.id)
+  }
   for (const id of Object.keys(SKILLS)) game.learnSkill(id)
   for (let i = 0; game.state.hero.attributePoints && i < 60; i++) game.spendAttribute(ORDER[i % ORDER.length])
   game.ascendHero()
@@ -153,6 +164,8 @@ for (const pilot of pilots)
         couplings: s.workshop.couplings,
         'found (c/p)': r.spoils.couplings + '/' + r.spoils.finds.length,
         coins: s.coins,
+        pet: r.kit.pet ? r.kit.pet.species + ' ' + r.kit.pet.grade + '/' + r.kit.pet.level : '',
+        eggs: r.spoils.eggs?.length ?? 0,
       })
     }
     console.log(pilot, 'seed', seed)

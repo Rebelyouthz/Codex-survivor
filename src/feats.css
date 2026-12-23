@@ -6,7 +6,8 @@
   --fill: 0deg;
 }
 .touch-actions button[data-action='rite'],
-.touch-actions button[data-action='relic'] {
+.touch-actions button[data-action='relic'],
+.touch-actions button[data-action='call'] {
   --feat: calc(var(--action) * 1.12);
   width: var(--feat);
   height: var(--feat);
@@ -21,6 +22,11 @@
 .touch-actions button[data-action='relic'] {
   left: calc(var(--left) + var(--diam) / 2 - var(--feat) / 2);
   bottom: calc(var(--lift) + var(--diam) / 2 + var(--r) + 5px - var(--feat) / 2);
+}
+/* The companion's call stands on the relic's shoulders, clear of the weapon swap. */
+.touch-actions button[data-action='call'] {
+  left: calc(var(--left) + var(--diam) / 2 - var(--feat) / 2);
+  bottom: calc(var(--lift) + var(--diam) / 2 + var(--r) + 15px + var(--feat) / 2);
 }
 .feat-dial {
   position: absolute;
@@ -97,6 +103,15 @@
   gap: 26px;
   pointer-events: none;
 }
+/* In a low window the badges stand aside, so that they never cover Liv. */
+@media (max-height: 720px) and (min-width: 860px) {
+  #feat-dock {
+    left: calc(50% + 196px);
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    gap: 20px;
+    transform: none;
+  }
+}
 .feat-plate {
   position: relative;
   width: 58px;
@@ -135,7 +150,8 @@
 }
 @media (orientation: landscape) and (max-height: 550px) {
   .touch-actions button[data-action='rite'],
-  .touch-actions button[data-action='relic'] {
+  .touch-actions button[data-action='relic'],
+  .touch-actions button[data-action='call'] {
     --feat: var(--action);
   }
 }
