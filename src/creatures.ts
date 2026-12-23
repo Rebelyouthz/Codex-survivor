@@ -1052,7 +1052,9 @@ export class Creatures {
   }
 
   private force(event: CombatEvent) {
-    if (event.powerId) return event.powerId === 'quake' ? 1.15 : 0.8
+    if (event.powerId)
+      return event.powerId === 'quake' ? 1.15 : event.powerId === 'ravens' || event.powerId === 'totem' ? 0.4 : 0.8
+    if (event.source === 'pool') return 0.12
     switch (event.weapon) {
       case 'harpoon':
         return 1.05
@@ -1072,7 +1074,14 @@ export class Creatures {
       case 'machineGun':
         return 0.42
       case 'smg':
+      case 'nailer':
         return 0.26
+      case 'flame':
+        return 0.16
+      case 'mortar':
+        return 0.95
+      case 'censer':
+        return 1.1
       default:
         return 0.46
     }
@@ -1088,13 +1097,13 @@ export class Creatures {
     out[o + 3] =
       w === 'katana' && !event.powerId
         ? -(0.07 + 0.03 * fract(at * 0.37))
-        : w === 'shotgun' || w === 'rocket' || event.powerId
+        : w === 'shotgun' || w === 'rocket' || w === 'mortar' || w === 'censer' || event.powerId
           ? 0.044
           : w === 'rifle' || w === 'prism'
             ? 0.03
             : w === 'harpoon'
               ? 0.038
-              : w === 'smg' || w === 'viper' || w === 'shard'
+              : w === 'smg' || w === 'viper' || w === 'shard' || w === 'nailer'
                 ? 0.017
                 : 0.023
   }

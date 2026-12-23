@@ -32,6 +32,7 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard') {
       }),
       ...profile.research.filter((r) => !profile.vault.some((c) => c.id === r.id)),
     ],
+    deeds: profile.deeds,
     skills: profile.hero.skills,
     reserveWeapon: profile.reserveWeapon ? weapons[profile.reserveWeapon] : undefined,
     tuning: profile.tuning,

@@ -1,3 +1,4 @@
+import { reached, SEALED, SEALED_IDS, TALLIES, type Tally } from './arsenal.ts'
 import { normalizeThreat, THREAT_MAX, threatPay, upgradeCost } from './threat.ts'
 import { COUPLING_COST, FIELD_PARTS, type Spoils } from './spoils.ts'
 import {
@@ -491,13 +492,19 @@ export const VAULT_CARDS = [
   'horizon',
 ] as const
 export const STARTER_IDS = ['harpoon', 'quake', 'opener', 'blades', 'scythe'] as const
-export const TRAINABLE = [...VAULT_CARDS, ...STARTER_IDS]
+export const TRAINABLE = [...VAULT_CARDS, ...STARTER_IDS, ...SEALED_IDS]
 export type VaultCard = (typeof TRAINABLE)[number]
 export const VAULT_COST = 60
 export type Etching = 'prime' | 'mend'
 export type VaultEntry = { id: VaultCard; rarity: Rarity; level?: number; mod?: Etching }
 export const cardCost = (level: number) => ({ coins: 16 * level, essence: 2 * level })
 export const modCost = { coins: 24, essence: 3 }
+function unseal(state: ProgressionState, id: string) {
+  const card = SEALED.find((c) => c.id === id)
+  if (!card || state.vault.some((c) => c.id === id)) return false
+  state.vault.push({ id: card.id, rarity: card.rarity as Rarity })
+  return true
+}
 function grantCard(state: ProgressionState, id: VaultCard, rarity: Rarity) {
   const owned = state.vault.find((c) => c.id === id)
   if (!owned) state.vault.push({ id, rarity })
@@ -564,8 +571,10 @@ export type ProgressionState = {
   wings: number
   veins: number
   research: Research[]
-  /** Cards won in the Card Vault, each at its best grade so far. */
+  /** Cards won in the Card Vault or by a deed, each at its best grade so far. */
   vault: VaultEntry[]
+  /** What every run together has counted towards the deeds of the forbidden shelf. */
+  deeds: Tally
   veteranControls: boolean
   version: 1
   unlockedStage: number
@@ -610,6 +619,9 @@ export type RunResult = {
   spoils?: Spoils
   threat?: number
   run?: RunSummary
+  /** What the run counted towards deeds, and the cards it won by them. */
+  tally?: Partial<Tally>
+  unsealed?: readonly string[]
 }
 
 function count(value: unknown, limit = MAX_QUANTITY): number {
@@ -828,6 +840,16 @@ export function normalizeSave(raw: unknown): ProgressionState {
       if (entry.mod === 'prime' || entry.mod === 'mend') card.mod = entry.mod
       return [card]
     }),
+    // A profile from before the shelf brings what it already kept count of.
+    deeds: Object.fromEntries(
+      TALLIES.map((id) => [
+        id,
+        Math.max(
+          count(record(saved.deeds)[id]),
+          id === 'chain' ? count(saved.bestChain) : id === 'wardens' ? count(stats.victories) : 0,
+        ),
+      ]),
+    ) as Tally,
     unlockedStage: count(saved.unlockedStage, 3) || 1,
     threat: normalizeThreat(saved.threat ?? [1, 2, 3].map((n) => Number(count(saved.unlockedStage, 3) > n))),
     resources: keyed(RESOURCES, (resource) => count(resources[resource])),
@@ -1108,6 +1130,10 @@ export class Progression {
       state.wings += count(result.wings)
       state.perfectDodges = count(state.perfectDodges + count(result.perfectDodges))
       state.bestChain = Math.max(state.bestChain, count(result.bestChain))
+      if (result.tally)
+        for (const id of TALLIES)
+          state.deeds[id] = count(Math.floor(reached(id, state.deeds[id], count(Math.floor(result.tally[id] ?? 0)))))
+      for (const id of result.unsealed ?? []) unseal(state, id)
       const run = result.run
       if (run && hasKey(state.records, run.mode)) {
         if (run.mode !== 'quick') {
@@ -1204,6 +1230,11 @@ export class Progression {
       state.research.push({ id: state.research.some((r) => r.id === 'rift') ? 'nova' : 'rift', rarity })
       return true
     })
+  }
+
+  /** Keep a card in the moment its deed is done, whatever happens to the run after that. */
+  unseal(id: string) {
+    return this.#change((state) => unseal(state, id))
   }
 
   /** The card of the latest draw, for the screen that shows it. */

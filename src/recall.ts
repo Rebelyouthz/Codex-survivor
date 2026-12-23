@@ -16,6 +16,8 @@ export interface RecallReport {
   stats: { label: string; value: number; text?: (value: number) => string; best?: boolean }[]
   cards: { icon: string; title: string; kind: string; rank: number; tint: string }[]
   notes: string[]
+  /** The sealed card this run came closest to, and how far it got. */
+  deed?: { icon: string; title: string; text: string; from: number; to: number; goal: number }
   action: string
 }
 
@@ -81,6 +83,7 @@ export function recallMarkup(report: RecallReport) {
     <p class="recall-line">${escape(report.line)}</p>
     ${bar('life', 'Life', 'heart')}
     ${bar('xp', 'Profile level', 'xp')}
+    ${report.deed ? bar('deed', 'Sealed card · ' + escape(report.deed.title), report.deed.icon) : ''}
     <dl class="recall-stats">${report.stats
       .map(
         (stat, i) =>
@@ -132,7 +135,11 @@ export function playRecall(root: HTMLElement, report: RecallReport, cue: (step: 
     level = find('.crest-level'),
     ring = find<SVGCircleElement>('.crest-ring')
   const stats = [...frame.querySelectorAll<HTMLElement>('[data-stat]')]
-  const { before, after } = report
+  const { before, after, deed } = report
+  const deedFill = frame.querySelector<HTMLElement>('[data-fill=deed]'),
+    deedGhost = frame.querySelector<HTMLElement>('[data-ghost=deed]'),
+    deedValue = frame.querySelector<HTMLElement>('[data-value=deed]')
+  if (deed) find('[data-note=deed]').textContent = deed.text
   const score = recallScore(after.level - before.level)
   const start = xpGauge(before.xp, before.level)
   const dead = report.outcome === 'death'
@@ -181,6 +188,12 @@ export function playRecall(root: HTMLElement, report: RecallReport, cue: (step: 
     text(level, String(gauge.level))
     text(xpValue, number.format(gauge.gained) + ' / ' + number.format(gauge.need) + ' XP')
     text(xpNote, '+' + number.format(Math.round(earned * climb)) + ' XP')
+    if (deed) {
+      const done = deed.from + (deed.to - deed.from) * glide(part(now, score.xp.from + 260, 1100))
+      deedFill!.style.transform = `scaleX(${done / deed.goal})`
+      deedGhost!.style.transform = `scaleX(${deed.to / deed.goal})`
+      text(deedValue!, number.format(Math.round(done)) + ' / ' + number.format(deed.goal))
+    }
     stats.forEach((node, i) => {
       const stat = report.stats[i]
       const value = Math.round(stat.value * ease(part(now, 350 + i * 110, 900)))
@@ -196,6 +209,11 @@ export function playRecall(root: HTMLElement, report: RecallReport, cue: (step: 
       'aria-valuenow',
       String(Math.round(xpGauge(after.xp, after.level).fill * 100)),
     )
+    if (deed)
+      find('[data-meter=deed] .recall-track').setAttribute(
+        'aria-valuenow',
+        String(Math.round((deed.to / deed.goal) * 100)),
+      )
     frame.classList.add('settled')
   }
   function turn(now: number) {

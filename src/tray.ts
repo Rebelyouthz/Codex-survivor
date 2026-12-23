@@ -1,4 +1,5 @@
 import { CARDS, EXTRAS, MANUALS, SYNERGIES, VAULT, type CardClock, type CombatSim } from './combat.ts'
+import { SEALED } from './arsenal.ts'
 import { ALL_CALLING_CARDS, callingOf } from './callings.ts'
 import { attuned } from './coffer.ts'
 import { ceiling, fused } from './mastery.ts'
@@ -22,7 +23,7 @@ export interface TrayEntry {
   key?: string
 }
 
-const catalog = new Map([...MANUALS, ...EXTRAS, ...SYNERGIES, ...VAULT, ...CARDS, ...ALL_CALLING_CARDS].map((card) => [card.id, card]))
+const catalog = new Map([...MANUALS, ...EXTRAS, ...SYNERGIES, ...VAULT, ...SEALED, ...CARDS, ...ALL_CALLING_CARDS].map((card) => [card.id, card]))
 const FIRE = '#ff9a4a',
   ICE = '#7fe3ff',
   VOLT = '#b7a2ff',
@@ -40,6 +41,16 @@ const tints: Record<string, string> = {
   orbit: ICE,
   blades: '#cfe0ee',
   scythe: '#ff8f86',
+  ravens: '#b3c3e6',
+  hands: '#b9c89a',
+  totem: '#a6e05a',
+  hexes: FIRE,
+  bell: ICE,
+  cornered: '#ff8f86',
+  splinters: '#efe2bd',
+  hourglass: '#c49bff',
+  tooth: STONE,
+  momentum: WIND,
   dodge: WIND,
   linger: '#ff6b62',
   nova: ICE,
@@ -181,6 +192,12 @@ const moves: Record<string, keyof typeof gestures> = {
   orbit: 'circle',
   blades: 'circle',
   scythe: 'slash',
+  ravens: 'slash',
+  hands: 'slam',
+  totem: 'drop',
+  hexes: 'flare',
+  bell: 'jolt',
+  hourglass: 'circle',
   rift: 'implode',
   lode: 'implode',
 }

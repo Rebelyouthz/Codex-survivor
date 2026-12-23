@@ -868,6 +868,8 @@ class RestFrame {
   }
 }
 
+const SOFT = new Set<string>(['katana', 'sun', 'flame', 'mortar', 'lantern', 'censer'])
+
 // Reuse one skeleton to pose every instance. Only the transforms needed by
 // surface marks and the pose at the instant of defeat persist between frames.
 export class Foes {
@@ -990,7 +992,8 @@ export class Foes {
     const recent = m.generation === event.targetGeneration && m.impact < 0.11
     const carry = recent ? m.force * 0.33 * (1 - m.impact / 0.11) : 0
     m.impact = 0
-    m.ballistic = !event.powerId && event.source === event.weapon && event.weapon !== 'katana' && event.weapon !== 'sun'
+    // Fire, spirits, shells and a swung weight shove or burn: none of them snaps a body back like a bullet.
+    m.ballistic = !event.powerId && event.source === event.weapon && !!event.weapon && !SOFT.has(event.weapon)
     m.recovery = profile.recovery * (event.primed ? 1.18 : 1)
     m.cut =
       !event.powerId &&

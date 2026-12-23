@@ -47,6 +47,16 @@ const paths = {
 }
 // Each signature is a one-time change to the selected weapon only.
 const signatures: Record<WeaponId | SurvivorPowerId, Route> = {
+  flame: perk('Wide throat', 'flame', 'Open the cone by 7° on both sides.', flare),
+  nailer: perk('Four is enough', 'nailer', 'The fourth nail drives them all out, not the fifth.', gold),
+  mortar: perk('Fat shell', 'mortar', '+0.5 m radius for the burst and the pool.', sea),
+  lantern: perk('Third spirit', 'lantern', 'Let out one more spirit each time.', blue),
+  censer: perk('Longer chain', 'censer', '+0.4 m sweep and +0.3 m slam radius.', gold),
+  ravens: perk('One more raven', 'ravens', 'Another raven joins the flock.', violet),
+  hands: perk('Mass grave', 'hands', '+0.45 m radius.', sea),
+  totem: perk('Two mouths', 'totem', 'Strike two foes at a time.', sea),
+  hexes: perk('Full circle', 'hexes', 'Two more signs can lie on the ground.', flare),
+  bell: perk('Deep water', 'bell', '+0.9 m reach for every toll.', blue),
   harpoon: perk('Barbed tip', 'harpoon', 'Pierce two additional targets.', gold),
   viper: perk('Glass fangs', 'viper', 'Widen each dart by 55%.', sea),
   shard: perk('Ice needle', 'shard', 'Add one shard to every fan.', blue),
@@ -75,6 +85,16 @@ const signatures: Record<WeaponId | SurvivorPowerId, Route> = {
 }
 
 const techniques: Record<WeaponId | SurvivorPowerId, Route> = {
+  flame: perk('Long breath', 'pyre', 'The fire reaches 1.4 m farther.', gold),
+  nailer: perk('Iron rain', 'span', 'The burst reaches 0.6 m farther.', flare),
+  mortar: perk('Slow poison', 'viper', 'The pool lasts another 1.4 s.', sea),
+  lantern: perk('Old grudge', 'focus', 'Spirits turn 60% faster towards their prey.', violet),
+  censer: perk('Vespers', 'quake', 'Every second swing is a slam, not every third.', flare),
+  ravens: perk('Long hunt', 'horizon', 'Each raven dives at two more foes before it returns.', blue),
+  hands: perk('Cold grip', 'frost', 'Hold foes for another 0.5 s.', blue),
+  totem: perk('Quick spit', 'quick', 'The totem strikes 25% sooner.', gold),
+  hexes: perk('Broad strokes', 'span', '+0.4 m burst radius.', violet),
+  bell: perk('Great bell', 'bell', 'Every second toll is a great one, not every third.', gold),
   harpoon: perk('Deep drill', 'harpoon', 'Add 35% bolt width.', blue),
   viper: perk('Needle jet', 'viper', 'Darts travel 25% faster and farther.', gold),
   shard: perk('Tight fan', 'shard', 'Reduce fan spread by 32%.', sea),
@@ -102,6 +122,11 @@ const techniques: Record<WeaponId | SurvivorPowerId, Route> = {
   storm: perk('High voltage', 'storm', 'Arcs can bridge another 1.3 m between targets.', violet),
 }
 const echoes: Record<SurvivorPowerId, Route> = {
+  ravens: perk('Talons', 'linger', 'Dives bleed for another 45% of their damage.', blood),
+  hands: perk('Drag under', 'rift', 'The hands pull foes in towards the middle.', violet),
+  totem: perk('Last breath', 'nova', 'It bursts over 2.6 m when its time is up.', flare),
+  hexes: perk('Chain of signs', 'storm', 'One burst sets off the signs near it, 30% harder.', gold),
+  bell: perk('Ringing ears', 'focus', 'Foes it struck take 12% more damage for 3 s.', violet),
   quake: perk('Fault line', 'quake', 'Bring the second quake 1.2 m closer.', violet),
   pyre: perk('Firestarter', 'pyre', 'First burst deals 50% more damage.', gold),
   orbit: perk('Halo', 'orbit', 'Increase satellite radius by 0.55 m.', blue),
@@ -115,14 +140,31 @@ const echoes: Record<SurvivorPowerId, Route> = {
   rift: perk('Accretion', 'rift', 'Expand the pull radius by 0.8 m.', blue),
 }
 export function sideLimit(id: string) {
+  // Fire and chain have no second barrel. An extra projectile makes their sweep wider.
+  if (id === 'flame' || id === 'censer') return 0
   return id === 'shotgun'
     ? 3
-    : id === 'harpoon' || id === 'shard' || id === 'rocket' || id === 'sun' || id === 'storm' || id === 'prism'
+    : id === 'mortar' ||
+        id === 'lantern' ||
+        id === 'harpoon' ||
+        id === 'shard' ||
+        id === 'rocket' ||
+        id === 'sun' ||
+        id === 'storm' ||
+        id === 'prism'
       ? 1
       : 2
 }
 export function sidePercent(id: string) {
-  return id === 'rocket' ? 22 : id === 'sun' || id === 'storm' || id === 'prism' ? 26 : id === 'shotgun' ? 75 : 32
+  return id === 'rocket'
+    ? 22
+    : id === 'mortar' || id === 'lantern'
+      ? 40
+      : id === 'sun' || id === 'storm' || id === 'prism'
+        ? 26
+        : id === 'shotgun'
+          ? 75
+          : 32
 }
 const distinctive = new Set<PathId>(['fork', 'signature', 'technique', 'echo', 'bleed', 'through', 'slide', 'lunge'])
 // Roll from the offer itself, never from combat RNG. Closing a preview or
@@ -153,19 +195,20 @@ export function pathsFor(
   if (card.id === 'katana') add('lunge', paths.lunge, 2)
   if (card.id === 'shotgun') add('slide', paths.slide, 2)
   if (card.kind === 'manual' && card.id !== 'katana') {
-    if (card.id !== 'rocket' && card.id !== 'sun' && card.id !== 'storm') add('through', paths.through, 2)
+    if (!['rocket', 'sun', 'storm', 'flame', 'mortar', 'censer'].includes(card.id)) add('through', paths.through, 2)
     add('reserve', paths.reserve, 2)
     const pellet = card.id === 'shotgun'
-    add(
-      'fork',
-      perk(
-        pellet ? 'Packed shell' : 'Forked shot',
-        'split',
-        '+1 ' + (pellet ? 'pellet' : 'side shot') + ' at ' + sidePercent(card.id) + '% damage · no ammo cost',
-        flare,
-      ),
-      1,
-    )
+    if (sideLimit(card.id))
+      add(
+        'fork',
+        perk(
+          pellet ? 'Packed shell' : 'Forked shot',
+          'split',
+          '+1 ' + (pellet ? 'pellet' : 'side shot') + ' at ' + sidePercent(card.id) + '% damage · no ammo cost',
+          flare,
+        ),
+        1,
+      )
   }
   if (canCharge) add('surge', paths.surge, 1)
   if (hurt) add('ward', paths.ward, 1)

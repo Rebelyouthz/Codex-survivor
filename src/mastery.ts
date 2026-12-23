@@ -17,6 +17,13 @@ export const unisons = [
   ['shard', 'orbit', 'Cold Moon', 'Shards grow 30% wider. Satellites cycle 15% faster.'],
   ['blades', 'linger', 'Red Harvest', 'Blade cuts bleed for another 35% of their damage.'],
   ['scythe', 'span', 'Full Moon', 'The scythe sweeps a full circle.'],
+  ['flame', 'hexes', 'Hellmouth', 'Dragon’s Breath reaches 1 m farther. Signs burst 0.4 m wider.'],
+  ['nailer', 'splinters', 'Boneyard', 'Nails burst 0.5 m wider. Splinters deal 40% more damage.'],
+  ['mortar', 'totem', 'Plague Season', 'Poison pools and Bone Totems deal 25% more damage.'],
+  ['lantern', 'ravens', 'Wild Hunt', 'One more spirit in every flight and one more raven in the flock.'],
+  ['censer', 'bell', 'High Mass', 'Slams and tolls deal 20% more damage.'],
+  ['hands', 'hourglass', 'Held Breath', 'The hands hold on for another 0.5 s. So does the black sand.'],
+  ['tooth', 'momentum', 'Highwayman', 'Golden Tooth bites twice as fast. Full stride comes twice as soon.'],
   ['dodge', 'stride', 'Phantom', 'A dodge resets Dash and bursts outward.'],
   ['opener', 'reserve-core', 'Cold Start', 'First volleys gain 20% damage and powers recover 5% faster.'],
 ] as const

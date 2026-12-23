@@ -44,7 +44,7 @@ import { bladeContact, bladeStop, CameraRecoil, impactBeat, reaction } from './r
 import { routeBeacon } from './landmarks.ts'
 import { sight } from './visibility.ts'
 import { Actors } from './actors'
-import { CombatSim, SPECIALS, VAULT, WEAPON_SPECS, type SurvivorPowerId, type WeaponId } from './combat'
+import { CombatSim, deckCard, SPECIALS, VAULT, WEAPON_SPECS, type SurvivorPowerId, type WeaponId } from './combat'
 import { GameInput } from './input'
 import { AMMUNITION, HideoutPanel } from './hideout'
 import {
@@ -107,6 +107,7 @@ import './feats.css'
 import './ascend.css'
 import './slot.css'
 import './haul.css'
+import './deeds.css'
 import { crossroads, walkCrossroads } from './crossroads.ts'
 import { FeatDock } from './featDock.ts'
 import { FEATS } from './feats.ts'
@@ -119,6 +120,8 @@ import { compassLogo, regalMarkup, type RegalCard } from './regalia.ts'
 import { celebrateLevel } from './levelUp.ts'
 import { heroKit, sidearm } from './heroKit.ts'
 import { openProfile, paintBanner } from './profile.ts'
+import { closestDeed } from './arsenal.ts'
+import { clearDeeds, deedBanner } from './deeds.ts'
 import { playRecall, recallLine, recallMarkup, type RecallReport } from './recall.ts'
 import { supplyMap } from './survey'
 import type { Draw, Scene } from './ceremony.ts'
@@ -597,6 +600,7 @@ function showScreen(next: Screen): void {
   impactFreeze = impactDelay = kick = 0
   recoilCamera.reset()
   element('tempo-cue').hidden = true
+  clearDeeds()
   for (const id of ['work', 'level-flash', 'boss-hud', 'training-progress', 'build-tray', 'objective-progress'])
     element(id).hidden = true
   element('charge-hud').hidden = next !== 'run'
@@ -1210,6 +1214,11 @@ hideout.fittingSound = (key) => audio.fitPart(key)
 hideout.fitBody = (canvas, worn, ranks = progression.state.clinic.ranks) => wardrobe.setBody(canvas, worn, ranks)
 hideout.inspect = (canvas, item, rune) => inspection.set(canvas, actors.modelFor(weapons[item.kind]), item, rune)
 const weaponNames: Record<WeaponId, string> = {
+  flame: 'Dragon’s Breath',
+  nailer: 'Coffin Nailer',
+  mortar: 'Bog Mortar',
+  lantern: 'Soul Lantern',
+  censer: 'Censer Flail',
   sun: 'Solar Disc',
   harpoon: 'Coil Harpoon',
   viper: 'Viper',
@@ -1227,6 +1236,11 @@ const weaponNames: Record<WeaponId, string> = {
 }
 
 const powerNames: Record<SurvivorPowerId, string> = {
+  ravens: 'Raven Flock',
+  hands: 'Grave Hands',
+  totem: 'Bone Totem',
+  hexes: 'Hex Trail',
+  bell: 'Drowned Bell',
   rift: 'Gravity Well',
   nova: 'North Star',
   aura: 'Aura',
@@ -1836,6 +1850,7 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   const finalHp = Math.max(0, sim.player.health),
     maxHp = sim.player.maxHealth
   const previousState = progression.state
+  const won = [...sim.unsealed]
   const newBest = sim.bestChain > previousState.bestChain && sim.bestChain >= 5
   const mode = recordMode(sim)
   const summary: RunSummary | undefined = mode && {
@@ -1884,6 +1899,8 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
       loot: { scrap: securedLoot.scrap - secured.scrap, ore: securedLoot.ore - secured.ore },
       spoils: sim.spoils,
       secured,
+      tally: sim.tally,
+      unsealed: sim.unsealed,
     })
   } catch {
     showModal(
@@ -1937,6 +1954,10 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
         'Artifacts unlocked',
         'Open the rare chest at the Hearth. Bind two artifacts with matching inscriptions to activate a set bonus.',
       ])
+    for (const id of won) {
+      const card = deckCard(id)!
+      gates.push([id, card.title, card.description + ' From now on it can turn up when Liv levels up.'])
+    }
     const risen = progression.state.threat[stage - 1]! > previousState.threat[stage - 1]!
     if (risen) threatPick[stage - 1] = undefined
     if (risen && previousState.threat.every((level) => !level))
@@ -1976,6 +1997,9 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
       audio.reward()
       narrator.once(gate[2], 'Narrator', false)
     }
+    const near = closestDeed(previousState.deeds, progression.state.deeds, (id) =>
+      progression.state.vault.some((c) => c.id === id),
+    )
     const report: RecallReport = {
       outcome: finalOutcome,
       title,
@@ -1997,6 +2021,14 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
         { label: 'Best chain', value: chain, best: newBest },
       ],
       cards: build,
+      deed: near && {
+        icon: near.deed.card,
+        title: deckCard(near.deed.card)!.title,
+        text: near.deed.text,
+        from: near.from,
+        to: near.to,
+        goal: near.deed.goal,
+      },
       notes: [
         ...(after.level > before.level
           ? [
@@ -4001,6 +4033,14 @@ function frame(now: number): void {
           finds.take(event)
           if (event.gilded && event.type === 'warning')
             combatCue(event.message!, event.power ? 'Bring it down before it leaves' : 'It will be back')
+          if (event.type === 'unsealed') {
+            deedBanner(event.message!)
+            try {
+              progression.unseal(event.message!)
+            } catch {
+              // The card is kept by the run and saved again when the run is settled.
+            }
+          }
           if (event.message === 'Last Breath') toast('Last Breath · protected for two seconds')
           if (event.type === 'depth') {
             combatCue('Depth ' + event.power, '×' + (1 + 0.25 * ((event.power ?? 1) - 1)) + ' score · A Warden rises')

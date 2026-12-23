@@ -20,9 +20,19 @@ const manual = {
   sun: response(1.12, 0.29, 4.1, 1.7, 2.94, 5.5),
   prism: response(1.33, 0.34, 7.9, 1.34, 0.17, 4),
   frost: response(0.72, 0.39, 2.26, 0, 0.09, 2.4),
+  flame: response(0.34, 0.2, 1.3, 0.2, 0.3, 5),
+  nailer: response(0.62, 0.21, 3.6, 0.1, 0.5, 6),
+  mortar: response(1.3, 0.42, 6.2, 3.1, 2.3, 4),
+  lantern: response(0.86, 0.34, 3.2, 1.1, 1.2, 3.4),
+  censer: response(1.56, 0.36, 8.4, 2.1, 2.6, 4.4),
   enemy: response(0.9, 0.29, 2.2, 0.78, 0.45, 6),
 } satisfies Record<WeaponId | 'enemy', ReturnType<typeof response>>
 const powers = {
+  ravens: response(0.72, 0.25, 3.1, 0.3, 1.2, 5.6),
+  hands: response(1.05, 0.42, 1.4, 0.2, 0.3, 3),
+  totem: response(0.6, 0.24, 2.2, 0.2, 0.5, 5),
+  hexes: response(1.28, 0.33, 6.4, 3, 1.9, 4.4),
+  bell: response(1.34, 0.44, 8.2, 0.9, 1.1, 3.4),
   quake: manual.rocket,
   pyre: manual.sun,
   orbit: manual.frost,
@@ -45,7 +55,10 @@ export function reaction(e: CombatEvent) {
   return manual[e.weapon]
 }
 export function bladeContact(e: CombatEvent) {
-  return e.weapon === 'katana' && !e.powerId && (e.source === 'katana' || e.source === 'launch' || e.source === 'air')
+  if (e.powerId) return false
+  // The censer hits with its own weight and holds the frame like a blade does.
+  if (e.weapon === 'censer') return e.source === 'censer' || e.source === 'launch'
+  return e.weapon === 'katana' && (e.source === 'katana' || e.source === 'launch' || e.source === 'air')
 }
 
 // A slash can emit many hits and kills in the same tick. Prefer its finishing beat,
@@ -156,6 +169,17 @@ export function fallStyle(e: CombatEvent, _organic: boolean, seed: number): Fall
   if (e.source === 'teeth') return pick('kneel', 'wither', 'crush')
   if (e.source === 'bloom') return e.element === 'ice' ? pick('freeze', 'flip') : pick('flip', 'burn', 'flail', 'flip')
   if (e.powerId === 'scythe') return pick('split', 'sweep', 'split', 'behead')
+  if (e.powerId === 'ravens') return pick('stumble', 'sever', 'spiral', 'kneel')
+  if (e.powerId === 'hands') return pick('crush', 'kneel', 'crush', 'wither')
+  if (e.powerId === 'hexes') return pick('flip', 'burn', 'flip', 'corkscrew')
+  if (e.powerId === 'bell') return pick('slam', 'topple', 'sweep', 'slam')
+  if (e.source === 'nails') return pick('sever', 'corkscrew', 'riddle')
+  if (!e.powerId && e.weapon === 'nailer' && e.element === 'physical')
+    return pick('riddle', 'topple', 'kneel', 'riddle')
+  if (!e.powerId && e.weapon === 'mortar' && e.source !== 'pool') return pick('flip', 'spin', 'flip', 'wither')
+  if (!e.powerId && e.weapon === 'lantern' && e.element !== 'fire') return pick('kneel', 'wither', 'spiral', 'topple')
+  if (!e.powerId && e.weapon === 'censer')
+    return e.source === 'launch' ? pick('crush', 'flip') : pick('slam', 'corkscrew', 'spin', 'burn')
   if (e.powerId === 'blades') return pick('cleave', 'corkscrew', 'sever', 'spin')
   if (e.powerId === 'orbit') return pick('freeze', 'corkscrew', 'freeze', 'spin')
   if (!e.powerId && e.weapon === 'harpoon' && e.element === 'physical')
@@ -197,6 +221,11 @@ const cameraTravel = {
   sun: 0.027,
   harpoon: 0.09,
   viper: 0.032,
+  flame: 0.012,
+  nailer: 0.036,
+  mortar: 0.1,
+  lantern: 0.03,
+  censer: 0.05,
   shard: 0.06,
   storm: 0.051,
   prism: 0.08,

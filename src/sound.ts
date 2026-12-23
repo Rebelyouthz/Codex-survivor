@@ -138,6 +138,13 @@ export class GameSound {
   private sample(key: string, event: CombatEvent) {
     const assets = this.assets
     if (!assets) return false
+    const lent = event.type === 'attack' ? LENT[event.weapon] : undefined
+    if (lent)
+      return assets.effect(this.take(key), lent.level, lent.gap, true, {
+        group: event.weapon,
+        voices: lent.voices,
+        rate: lent.rate * (0.95 + Math.random() * 0.1),
+      })
     const gun = event.type === 'attack' ? FIREARMS[event.weapon] : undefined
     const level = MIX[key] ?? (['warning', 'charge', 'parry', 'timebreak'].includes(key) ? 0.66 : 0.49)
     const played = assets.effect(this.take(key), level, gun ? 0.03 : 0.065, true, {
@@ -282,6 +289,7 @@ export class GameSound {
       } else if (event.primed && event.type === 'attack') {
         this.tone('charged-round', 154, 38, 0.15, 0.33, 'sine')
       }
+      if (this.shelf(event)) continue
       const sample = combatSound(event)
       if (sample && this.sample(sample, event)) continue
       switch (event.type) {
@@ -368,11 +376,11 @@ export class GameSound {
           this.tone('hit-tone', event.element === 'electric' ? 710 : 107, 48, 0.075, 0.23, 'triangle')
           break
         case 'loaded': {
-          const energy = ['sun', 'storm', 'prism', 'frost'].includes(event.weapon)
+          const energy = ['sun', 'storm', 'prism', 'frost', 'lantern'].includes(event.weapon)
           if (energy) {
             this.tone('resonator', 460, 1620, 0.18, 0.12, 'sine')
           } else {
-            const heavy = ['rocket', 'shotgun', 'machineGun'].includes(event.weapon)
+            const heavy = ['rocket', 'shotgun', 'machineGun', 'mortar', 'censer'].includes(event.weapon)
             this.noise('latch', heavy ? 1420 : 3560, 0.067, 0.27)
             this.tone('seat', heavy ? 284 : 612, heavy ? 75 : 173, 0.063, 0.19, 'triangle', 0.027)
           }
@@ -762,6 +770,125 @@ export class GameSound {
     source.stop(now + length)
   }
 
+  /** The sealed weapons and powers. Says whether nothing more should be heard for this event. */
+  private shelf(event: CombatEvent): boolean {
+    // Fire and foul water hit many times a second; the roar of the breath already covers them.
+    if (event.type === 'hit' && (event.source === 'flame' || event.source === 'pool')) return true
+    if (event.type === 'attack') {
+      switch (event.weapon) {
+        case 'flame':
+          this.noise('breath', 520 + Math.random() * 160, 0.24, 0.34)
+          this.tone('breath-low', 74, 46, 0.22, 0.2, 'sawtooth')
+          break
+        case 'nailer':
+          this.noise('nail', 5200, 0.045, 0.32)
+          this.tone('nail-knock', 310, 96, 0.06, 0.32, 'triangle')
+          this.tone('nail-iron', 2430, 2180, 0.09, 0.05, 'sine', 0.012)
+          break
+        case 'mortar':
+          this.tone('thump', 128, 34, 0.24, 0.6, 'sine')
+          this.noise('thump-air', 380, 0.16, 0.4)
+          this.tone('shell-sing', 540, 990, 0.5, 0.05, 'sine', 0.08)
+          break
+        case 'lantern':
+          // Two voices a hair apart, so they beat against each other.
+          this.tone('soul-a', 392, 587, 0.42, 0.11, 'sine')
+          this.tone('soul-b', 398, 580, 0.46, 0.1, 'sine', 0.02)
+          this.noise('soul-air', 2300, 0.26, 0.12)
+          break
+        case 'censer':
+          this.noise('chain', 3600, 0.14, 0.2)
+          this.tone('chain-links', 1720, 1310, 0.12, 0.06, 'triangle', 0.03)
+          this.noise('censer-air', 460, 0.24, 0.32)
+          break
+      }
+      return false
+    }
+    if (event.type === 'explosion' && (event.weapon === 'mortar' || event.weapon === 'censer')) {
+      const bog = event.weapon === 'mortar'
+      this.tone('crater', bog ? 104 : 86, 24, 0.4, 0.62, 'triangle')
+      this.noise('crater-air', bog ? 620 : 900, 0.3, 0.5)
+      if (bog) this.tone('crater-bog', 190, 420, 0.24, 0.1, 'sine', 0.1)
+      else this.tone('crater-iron', 740, 690, 0.5, 0.08, 'triangle', 0.02)
+      return true
+    }
+    if (event.type === 'nails') {
+      this.noise('nails', 4300, 0.2, 0.44)
+      this.tone('nails-low', 240, 52, 0.18, 0.4, 'triangle')
+      for (let i = 0; i < 4; i++) this.tone('nails-' + i, 2100 + i * 310, 1900 + i * 280, 0.2, 0.045, 'sine', i * 0.022)
+      return true
+    }
+    if (event.type === 'splinter') {
+      this.noise('splinter', 3900, 0.05, 0.14)
+      return true
+    }
+    if (event.type === 'unsealed') {
+      // A lock gives way, a lid, and a chord nobody has heard for a long time.
+      this.noise('unseal-lock', 2600, 0.1, 0.34)
+      this.tone('unseal-lid', 92, 48, 0.5, 0.36, 'triangle', 0.1)
+      ;[220, 261.6, 329.6, 440, 659.3].forEach((n, i) =>
+        this.tone('unseal-' + i, n, n * 1.003, 1.3 - i * 0.12, 0.1, 'sine', 0.2 + i * 0.1),
+      )
+      return true
+    }
+    if (event.type !== 'power') return false
+    if (event.source === 'hourglass') {
+      this.noise('sand', 5400, 0.6, 0.16)
+      this.tone('sand-fall', 880, 110, 0.7, 0.14, 'sine')
+      this.tone('sand-low', 98, 41, 0.6, 0.24, 'triangle')
+      return true
+    }
+    const cast = event.powerPhase === 'cast'
+    switch (event.powerId) {
+      case 'ravens':
+        if (cast) {
+          // Two hoarse calls.
+          this.tone('raven-a', 640, 410, 0.15, 0.13, 'sawtooth')
+          this.tone('raven-b', 590, 360, 0.18, 0.1, 'sawtooth', 0.2)
+          this.noise('raven-wings', 1500, 0.24, 0.14)
+        } else {
+          this.noise('raven-beak', 2900, 0.06, 0.22)
+          this.tone('raven-hit', 260, 92, 0.07, 0.16, 'triangle')
+        }
+        return true
+      case 'hands':
+        if (cast) {
+          this.noise('grave', 210, 0.5, 0.5)
+          this.tone('grave-low', 58, 88, 0.36, 0.34, 'triangle')
+        } else {
+          this.noise('grave-grip', 760, 0.16, 0.42)
+          this.tone('grave-snap', 170, 44, 0.16, 0.36, 'triangle')
+        }
+        return true
+      case 'totem':
+        if (cast) {
+          this.tone('totem', 150, 42, 0.26, 0.46, 'triangle')
+          this.noise('totem-bones', 1900, 0.16, 0.26)
+        } else {
+          this.tone('spit', 520, 190, 0.1, 0.13, 'triangle')
+          this.noise('spit-wet', 1250, 0.09, 0.2)
+        }
+        return true
+      case 'hexes':
+        if (cast) return true
+        this.noise('hex', 720, 0.3, 0.46)
+        this.tone('hex-low', 140, 36, 0.3, 0.4, 'triangle')
+        this.tone('hex-word', 466, 233, 0.34, 0.08, 'sawtooth', 0.03)
+        return true
+      case 'bell': {
+        // Bronze under water: a strike, a hum, and partials that are never quite in tune.
+        const f = event.dx ? 98 : 130.8
+        const loud = event.dx ? 1.35 : 1
+        this.noise('bell-strike', 1700, 0.07, 0.24 * loud)
+        ;[0.5, 1, 1.19, 1.5, 2, 2.74].forEach((k, i) =>
+          this.tone('bell-' + i, f * 2 * k, f * 2 * k * 0.997, 2.1 - i * 0.24, (0.17 - i * 0.022) * loud, 'sine'),
+        )
+        return true
+      }
+    }
+    return false
+  }
+
   private tone(
     id: string,
     from: number,
@@ -842,6 +969,18 @@ const FIREARMS: Record<string, { voices: number; brass: number; shell: number }>
   storm: { voices: 3, brass: 0, shell: 1 },
 }
 
+/**
+ * The sealed weapons speak with a recording from the armoury turned to another pitch, under a voice
+ * of their own that is made in `shelf`.
+ */
+const LENT: Record<string, { clip: string; rate: number; level: number; voices: number; gap: number }> = {
+  flame: { clip: 'fire', rate: 0.72, level: 0.3, voices: 3, gap: 0.16 },
+  nailer: { clip: 'harpoon', rate: 1.62, level: 0.3, voices: 4, gap: 0.03 },
+  mortar: { clip: 'rocket', rate: 0.7, level: 0.5, voices: 2, gap: 0.05 },
+  lantern: { clip: 'sun', rate: 1.45, level: 0.34, voices: 3, gap: 0.05 },
+  censer: { clip: 'katana', rate: 0.6, level: 0.5, voices: 3, gap: 0.05 },
+}
+
 /** Mix levels: rapid fire sits lower so it never buries the rest of the fight. */
 const MIX: Record<string, number> = {
   pistol: 0.56,
@@ -863,7 +1002,8 @@ const MIX: Record<string, number> = {
 
 /** Which reload foley a weapon uses. */
 function reloadKit(weapon: string) {
-  if (weapon === 'pistol' || weapon === 'smg') return 'light'
+  if (weapon === 'pistol' || weapon === 'smg' || weapon === 'nailer') return 'light'
+  if (weapon === 'mortar') return 'heavy'
   if (weapon === 'rifle') return 'rifle'
   if (weapon === 'machineGun') return 'heavy'
   if (weapon === 'rocket') return 'rocket'
@@ -883,6 +1023,7 @@ export function combatSound(event: CombatEvent): string | undefined {
       return event.weapon === 'shotgun' ? 'pump' : 'reload-in-' + reloadKit(event.weapon)
     case 'attack':
       if (event.weapon === 'enemy') return
+      if (LENT[event.weapon]) return LENT[event.weapon]!.clip
       if (event.weapon !== 'katana') return event.weapon
       return event.message === 'rising' ? 'katana-rise' : event.message === 'stab' ? 'katana-stab' : 'katana'
     case 'hit':

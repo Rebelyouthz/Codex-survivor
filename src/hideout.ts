@@ -46,7 +46,8 @@ import { FEATS } from './feats.ts'
 import { relicPower, relicPowers, temperOf } from './reliquary.ts'
 import { bonuses, gearGuide, isWearSlot, outfit, outfitStats, setNotes, stitches, type Outfit } from './outfit.ts'
 import { GEAR, weapons, weaponBonuses } from './equipment.ts'
-import { BONDS, FIELD_CARDS, VAULT, STARTER_CARDS, WEAPON_SPECS } from './combat.ts'
+import { BONDS, deckCard, FIELD_CARDS, STARTER_CARDS, WEAPON_SPECS } from './combat.ts'
+import { sealedShelf } from './deeds.ts'
 import { letters, nextLetter } from './letters.ts'
 import { openTree } from './constellation.ts'
 import { CIRCUITS, tuneCosts } from './talents.ts'
@@ -706,7 +707,7 @@ export class HideoutPanel {
       const won: VaultEntry | undefined =
         state.vault.find((entry) => entry.id === id) ?? (starter ? { id, rarity: 'Uncommon' } : undefined)
       if (lens && !won) continue
-      const spec = starter ?? VAULT.find((card) => card.id === id)!
+      const spec = starter ?? deckCard(id)!
       const card = element('div', 'vault-card' + (won ? '' : ' sealed'))
       card.dataset.rarity = (won?.rarity ?? 'Common').toLowerCase()
       card.append(art(id, 'hideout-emblem'))
@@ -799,6 +800,7 @@ export class HideoutPanel {
     const tally = state.vault.filter((c) => VAULT_CARDS.some((k) => k === c.id)).length
     if (!lens) vault.append(element('h3', 'deck-title', 'Expedition deck · ' + tally + ' / ' + VAULT_CARDS.length))
     vault.append(filters, shelf)
+    if (!lens) vault.append(sealedShelf(state))
     if (lens) {
       const list = element('div', 'lens-bonds')
       list.append(
@@ -811,7 +813,7 @@ export class HideoutPanel {
       )
       for (const bond of BONDS) {
         const pair = element('div', 'lens-pair')
-        const names = [bond.a, bond.b].map((id) => VAULT.find((c) => c.id === id)!.title)
+        const names = [bond.a, bond.b].map((id) => deckCard(id)!.title)
         pair.append(art(bond.a, 'hideout-emblem'), art(bond.b, 'hideout-emblem'))
         const desc = element('div')
         desc.append(element('b', '', bond.name), element('small', '', names.join(' + ') + ' · ' + bond.effect))

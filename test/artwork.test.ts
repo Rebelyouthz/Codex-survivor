@@ -18,6 +18,11 @@ const powers: Record<SurvivorPowerId, true> = {
   pyre: true,
   blades: true,
   scythe: true,
+  ravens: true,
+  hands: true,
+  totem: true,
+  hexes: true,
+  bell: true,
 }
 const passives = [
   'opener',
@@ -36,6 +41,11 @@ const passives = [
   'dodge',
   'span',
   'linger',
+  'cornered',
+  'splinters',
+  'hourglass',
+  'tooth',
+  'momentum',
 ]
 
 test('cards, equipment, skills and camp upgrades each have a distinct full-colour illustration', () => {

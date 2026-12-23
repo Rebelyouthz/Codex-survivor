@@ -23,6 +23,11 @@ export type GunId =
   | 'rocket'
   | 'prism'
   | 'frost'
+  | 'flame'
+  | 'nailer'
+  | 'mortar'
+  | 'lantern'
+  | 'censer'
 
 const BORE = 0.088
 
@@ -415,9 +420,154 @@ export function buildGun(id: GunId, length: number, width: number) {
       mag.add(new THREE.OctahedronGeometry(0.038, 1), glow, 0, 0.06, -0.13)
       break
     }
+    case 'flame': {
+      // An iron wolf's head on a brass tank. The fire is already in its throat.
+      grip(body, 'wood', 0.0, 0.17, 0.12)
+      triggerGroup(body, 0.03)
+      body.tube('metal', 0.062, L * 0.5, 0, BORE, L * 0.3, 14)
+      for (let i = 0; i < 4; i++) body.tube('brass', 0.07, 0.016, 0, BORE, L * (0.12 + i * 0.12), 14)
+      ventedShroud(body, 0.052, L * 0.5, L * 0.74, 4)
+      body.tube('ember', 0.038, L * 0.26, 0, BORE, L * 0.62, 10)
+      // The head: a broad skull, two ears, and jaws standing open round the flame.
+      body.box('dark', 0.15, 0.09, 0.17, 0, BORE + 0.045, L * 0.83, 0.03, 0.1)
+      body.box('dark', 0.1, 0.045, 0.17, 0, BORE + 0.06, L * 0.97, 0.02, 0.16)
+      body.box('dark', 0.092, 0.03, 0.17, 0, BORE - 0.055, L * 0.93, 0.014, -0.3)
+      for (const side of [-1, 1]) {
+        body.add(
+          new THREE.ConeGeometry(0.026, 0.085, 4),
+          'dark',
+          side * 0.056,
+          BORE + 0.125,
+          L * 0.77,
+          -0.4,
+          0,
+          side * -0.2,
+        )
+        body.add(new THREE.OctahedronGeometry(0.014), 'ember', side * 0.052, BORE + 0.09, L * 0.89)
+        for (let i = 0; i < 3; i++) {
+          body.add(
+            new THREE.ConeGeometry(0.009, 0.036, 4),
+            'bright',
+            side * 0.04,
+            BORE + 0.026,
+            L * (0.91 + i * 0.045),
+            Math.PI,
+          )
+          body.add(new THREE.ConeGeometry(0.009, 0.032, 4), 'bright', side * 0.036, BORE - 0.036, L * (0.9 + i * 0.045))
+        }
+      }
+      body.tube('ember', 0.03, 0.02, 0, BORE, L * 0.92, 10)
+      body.box('wood', 0.07, 0.1, 0.2, 0, 0.055, -0.13, 0.02)
+      action.box('brass', 0.03, 0.03, 0.07, 0.066, 0.13, 0.1, 0.006)
+      // The tank hangs below, with a sight glass.
+      mag.tube('brass', 0.052, 0.24, 0, -0.03, L * 0.36, 14)
+      mag.tube('dark', 0.055, 0.02, 0, -0.03, L * 0.36 - 0.11, 14)
+      mag.tube('dark', 0.055, 0.02, 0, -0.03, L * 0.36 + 0.11, 14)
+      mag.box('ember', 0.108, 0.016, 0.13, 0, -0.03, L * 0.36, 0.004)
+      break
+    }
+    case 'nailer': {
+      // Coffin boards, iron bands and a drum of long nails.
+      grip(body, 'wood', 0.0, 0.17, 0.2)
+      triggerGroup(body, 0.03)
+      body.box('wood', 0.1, 0.12, L * 0.6, 0, 0.09, L * 0.26, 0.012)
+      for (const z of [0.02, L * 0.28, L * 0.52]) body.box('dark', 0.108, 0.128, 0.022, 0, 0.09, z, 0.005)
+      body.box('dark', 0.05, 0.02, L * 0.5, 0, 0.16, L * 0.27, 0.005)
+      // A small cross let into each side.
+      for (const side of [-1, 1]) {
+        body.box('brass', 0.006, 0.07, 0.014, side * 0.051, 0.09, L * 0.4, 0.002)
+        body.box('brass', 0.006, 0.014, 0.046, side * 0.051, 0.103, L * 0.4, 0.002)
+      }
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2 + Math.PI / 4
+        body.tube('metal', 0.017, L * 0.46, Math.cos(a) * 0.027, BORE + Math.sin(a) * 0.027, L * 0.77, 8)
+      }
+      body.tube('dark', 0.052, 0.04, 0, BORE, L * 0.66, 12)
+      body.tube('dark', 0.05, 0.03, 0, BORE, L - 0.03, 12)
+      body.box('wood', 0.075, 0.13, 0.24, 0, 0.045, -0.17, 0.02, 0.08)
+      screws(body, [
+        [0.052, 0.12, 0.08],
+        [0.052, 0.055, 0.08],
+        [-0.052, 0.12, 0.08],
+        [-0.052, 0.055, 0.08],
+      ])
+      action.box('bright', 0.026, 0.03, 0.1, 0.066, 0.115, 0.14, 0.006)
+      mag.add(new THREE.CylinderGeometry(0.105, 0.105, 0.07, 18), 'dark', 0, -0.05, L * 0.3, 0, 0, Math.PI / 2)
+      mag.add(new THREE.CylinderGeometry(0.07, 0.07, 0.076, 18), 'metal', 0, -0.05, L * 0.3, 0, 0, Math.PI / 2)
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4
+        mag.box('bright', 0.084, 0.012, 0.012, 0, -0.05 + Math.sin(a) * 0.088, L * 0.3 + Math.cos(a) * 0.088, 0.003)
+      }
+      break
+    }
+    case 'mortar': {
+      // A church bell's bronze cast into a short wide barrel. Something green sits in the pan.
+      grip(body, 'wood', 0.0, 0.17, 0.16, 0.076)
+      triggerGroup(body, 0.03)
+      body.tube('brass', 0.1, L * 0.56, 0, BORE + 0.02, L * 0.66, 18, 0.122)
+      body.tube('dark', 0.135, 0.05, 0, BORE + 0.02, L - 0.03, 18)
+      body.tube('glow', 0.092, 0.01, 0, BORE + 0.02, L - 0.002, 16)
+      for (let i = 0; i < 3; i++) body.tube('dark', 0.112 + i * 0.006, 0.018, 0, BORE + 0.02, L * (0.44 + i * 0.16), 18)
+      body.tube('dark', 0.112, 0.12, 0, BORE + 0.02, L * 0.34, 18, 0.1)
+      for (let i = 0; i < 5; i++) {
+        const a = (i * Math.PI * 2) / 5 + 0.5
+        body.tube('glow', 0.007, L * 0.3, Math.cos(a) * 0.121, BORE + 0.02 + Math.sin(a) * 0.121, L * 0.7, 6)
+      }
+      body.box('wood', 0.09, 0.09, 0.3, 0, 0.055, 0.02, 0.02)
+      body.box('wood', 0.08, 0.14, 0.2, 0, 0.035, -0.2, 0.025, 0.1)
+      body.box('dark', 0.09, 0.16, 0.026, 0, 0.026, -0.31, 0.01, 0.1)
+      action.add(new THREE.TorusGeometry(0.05, 0.012, 6, 16), 'dark', 0, 0.19, L * 0.3, 0, Math.PI / 2)
+      mag.add(new THREE.IcosahedronGeometry(0.068, 1), 'dark', 0, -0.01, L * 0.42)
+      mag.box('glow', 0.05, 0.05, 0.012, 0, -0.01, L * 0.42 + 0.062, 0.004)
+      mag.box('dark', 0.1, 0.02, 0.15, 0, 0.055, L * 0.42, 0.006)
+      break
+    }
+    case 'lantern': {
+      // A wrecker's lantern on a whale rib. The light inside has a face.
+      grip(body, 'wood', 0.0, 0.2, 0.06)
+      body.tube('bright', 0.024, L * 0.52, 0, BORE - 0.02, L * 0.26, 9, 0.018)
+      for (let i = 0; i < 5; i++) body.tube('brass', 0.03, 0.014, 0, BORE - 0.02, L * (0.06 + i * 0.1), 10)
+      const z = L * 0.74
+      for (const y of [-0.075, 0.23]) {
+        body.add(new THREE.CylinderGeometry(0.1, 0.112, 0.03, 8), 'dark', 0, BORE + y, z)
+        body.add(new THREE.CylinderGeometry(0.115, 0.115, 0.012, 8), 'brass', 0, BORE + y + (y > 0 ? -0.02 : 0.02), z)
+      }
+      body.add(new THREE.ConeGeometry(0.1, 0.09, 8), 'dark', 0, BORE + 0.29, z)
+      body.add(new THREE.TorusGeometry(0.036, 0.009, 6, 14), 'brass', 0, BORE + 0.36, z)
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4 + Math.PI / 8
+        body.add(
+          new THREE.CylinderGeometry(0.008, 0.008, 0.29, 6),
+          i % 2 ? 'dark' : 'brass',
+          Math.cos(a) * 0.1,
+          BORE + 0.078,
+          z + Math.sin(a) * 0.1,
+        )
+      }
+      // The flame is the part that moves with the shot.
+      action.add(new THREE.OctahedronGeometry(0.06, 2).scale(1, 1.5, 1), 'ice', 0, BORE + 0.075, z)
+      action.add(new THREE.ConeGeometry(0.034, 0.11, 8), 'ice', 0, BORE + 0.175, z)
+      for (const side of [-1, 1])
+        action.add(new THREE.OctahedronGeometry(0.013), 'dark', side * 0.024, BORE + 0.095, z + 0.056)
+      mag.tube('brass', 0.04, 0.07, 0, BORE - 0.02, -0.06, 12)
+      mag.tube('ice', 0.028, 0.012, 0, BORE - 0.02, -0.1, 10)
+      break
+    }
+    case 'censer': {
+      // Only the handle: the chain and the globe hang from its ring and are drawn by the shelf.
+      grip(body, 'wood', 0.02, 0.03, 0)
+      body.tube('wood', 0.027, L * 0.94, 0, BORE - 0.05, L * 0.36, 10, 0.023)
+      for (let i = 0; i < 6; i++) body.tube('dark', 0.031, 0.012, 0, BORE - 0.05, L * (0.02 + i * 0.13), 10)
+      body.tube('brass', 0.038, 0.05, 0, BORE - 0.05, L * 0.86, 12, 0.03)
+      body.tube('brass', 0.034, 0.04, 0, BORE - 0.05, -L * 0.1, 12)
+      body.add(new THREE.TorusGeometry(0.03, 0.009, 6, 14), 'brass', 0, BORE - 0.05, L * 0.95)
+      mag.add(new THREE.OctahedronGeometry(0.02), 'ember', 0, BORE - 0.05, -L * 0.15)
+      break
+    }
   }
   // A glowing status light on top, as on every Meridian gun (the pistol carries it on its sights).
-  if (id !== 'pistol') body.box('glow', 0.03, 0.012, 0.05, 0, 0.17, L * 0.18, 0.004)
+  if (!['pistol', 'lantern', 'censer', 'mortar'].includes(id))
+    body.box('glow', 0.03, 0.012, 0.05, 0, 0.17, L * 0.18, 0.004)
   const model = new THREE.Group()
   model.name = id
   const crossSection = id === 'pistol' ? 0.73 : 0.87

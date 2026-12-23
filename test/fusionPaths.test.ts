@@ -67,8 +67,8 @@ test('all eleven powers and fourteen manual weapons can roll a specific techniqu
     if (card.kind === 'power' || card.id === 'katana') assert.ok(!options.has('fork'))
   }
 })
-test('sixteen fusions require both caps, work in either order and reset between runs', () => {
-  assert.equal(unisons.length, 16)
+test('twenty-three fusions require both caps, work in either order and reset between runs', () => {
+  assert.equal(unisons.length, 23)
   for (const [a, b] of unisons) {
     for (const [x, y] of [
       [a, b],

@@ -19,7 +19,7 @@ type Paint = (x: number, y: number, z: number) => THREE.ColorRepresentation
 const ink = new THREE.Color()
 
 /** Give a piece its colours. `lit` marks the vertices that glow in the colour of the instance. */
-function paint(geometry: THREE.BufferGeometry, tone: Paint | THREE.ColorRepresentation, lit = 0) {
+export function paint(geometry: THREE.BufferGeometry, tone: Paint | THREE.ColorRepresentation, lit = 0) {
   const flat = geometry.index ? geometry.toNonIndexed() : geometry
   flat.deleteAttribute('uv')
   flat.computeVertexNormals()
@@ -37,7 +37,8 @@ function paint(geometry: THREE.BufferGeometry, tone: Paint | THREE.ColorRepresen
   flat.setAttribute('aLit', new THREE.BufferAttribute(new Float32Array(at.count).fill(lit), 1))
   return flat
 }
-const cube = (w: number, h: number, d: number, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z)
+export const cube = (w: number, h: number, d: number, x = 0, y = 0, z = 0) =>
+  new THREE.BoxGeometry(w, h, d).translate(x, y, z)
 /** A steady stream for shapes, so every visit sees the same stones. */
 function shaper(seed: number) {
   let s = seed
@@ -417,7 +418,7 @@ void main() {
 }`
 
 /** An instanced batch whose light can be set per copy. */
-class Batch {
+export class Batch {
   readonly mesh: THREE.InstancedMesh
   private readonly tint: THREE.InstancedBufferAttribute
   constructor(name: string, geometry: THREE.BufferGeometry, material: THREE.Material, size: number, shadow = true) {
@@ -460,7 +461,7 @@ const TEMPER_LIGHT = new Map(TEMPERS.map((t) => [t.id, new THREE.Color(t.tint)])
 
 export class SpoilsView {
   readonly root = new THREE.Group()
-  private readonly solid: THREE.MeshStandardMaterial
+  readonly solid: THREE.MeshStandardMaterial
   private readonly bloom: Batch
   private readonly stone: Batch
   private readonly teeth: Batch

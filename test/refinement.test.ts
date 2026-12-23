@@ -22,7 +22,7 @@ test('a repeat offers three stable unique choices and reopening or rejecting can
   }
   assert.ok(seen.size > 6)
 })
-test('all guns get a signature and a limited fork, and Split Shot cannot grow exponentially', () => {
+test('all guns get a signature, those with a barrel a limited fork, and Split Shot cannot grow exponentially', () => {
   for (const manual of MANUALS) {
     const card = { ...manual, level: 2, nextLevel: 3 }
     const pool = Array.from({ length: 50 }, (_, seed) => pathsFor(card, seed, {}, true, false)).flat()
@@ -30,10 +30,14 @@ test('all guns get a signature and a limited fork, and Split Shot cannot grow ex
       pool.some((p) => p.id === 'signature'),
       card.id,
     )
-    assert.ok(
+    // A breath of fire and a censer on a chain have nothing to fork.
+    const barrel = card.id !== 'flame' && card.id !== 'censer'
+    assert.equal(
       pool.some((p) => p.id === 'fork'),
+      barrel,
       card.id,
     )
+    if (!barrel) continue
     const s = new CombatSim({ primary: card.id })
     s.cardLevels.split = 5
     s['pathRanks'][card.id] = { fork: 1 }
