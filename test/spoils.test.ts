@@ -152,13 +152,18 @@ test('the teeth take only what is thrown onto them', () => {
   assert.ok(brute.active && brute.health < 5000, 'a big one is hurt, not taken whole')
 })
 
-test('a cache opens to patience or to a blow, once, and always holds a coupling', () => {
+test('a cache opens to her hand or to a blow, once, and always holds a coupling', () => {
   for (const strike of [true, false]) {
     const sim = field()
     const cache = sim.caches.find((c) => c.phase === sim.phase)!
     sim.player.x = cache.x + 0.8
     sim.player.y = cache.y
     if (strike) sim['strikeTraps'](sim.player.x, sim.player.y, 2)
+    else {
+      calm(sim, 60)
+      assert.equal(cache.openedAt, -1, 'it waits for her hand')
+      sim.step({ ...idle, interact: true })
+    }
     const seen = calm(sim, CACHE_TICKS + 2)
     assert.ok(cache.openedAt >= 0)
     if (!strike) assert.equal(seen.filter((e) => e.source === 'cache').length, 1)

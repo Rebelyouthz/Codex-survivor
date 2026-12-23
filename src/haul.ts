@@ -1,4 +1,4 @@
-import type { ChestSource, Haul } from './champions.ts'
+import { keeps, type ChestSource, type Gift, type Haul } from './champions.ts'
 import { runeRing } from './crossroads.ts'
 import { chestArt } from './ceremony.ts'
 import { GRADES } from './deal.ts'
@@ -120,23 +120,28 @@ type Stage = Pick<Climb, 'tints' | 'cue'> & {
   /** With this the world shows it, and the page only adds the words. */
   live?: LiveStage
   icon: (key: string) => string
+  /** What a find does, in one short line with its numbers. */
+  worth: (gift: Gift) => string
   sparks: (layer: HTMLElement, anchor: Element, color: string, count: number) => void
   still: boolean
   done: () => void
 }
-const stepOf = (gift: Haul['gifts'][number]) =>
-  (gift.egg
-    ? 'For your hatchery'
+/** Whether it goes home with her or is spent with the run. The first thing anyone wants to know about a find. */
+export const stayOf = (gift: Gift) => (keeps(gift) ? 'keep' : 'run') as 'keep' | 'run'
+export const STAYS = { keep: 'Keep', run: 'This run' } as const
+const stepOf = (gift: Gift) =>
+  gift.egg
+    ? 'Hatches at the camp'
     : gift.gear
-      ? 'For your pack · ' + gift.gear
-      : gift.id === 'overdrive'
-        ? '+10 HP'
-        : gift.from
-          ? `Rank ${gift.from} → ${gift.to}`
-          : 'New card') + (gift.path ? ' · ' + gift.path : '')
+      ? gift.gear + ' set'
+      : gift.part
+        ? 'Weapon part'
+        : gift.id === 'overdrive'
+          ? ''
+          : (gift.from ? `Rank ${gift.from} → ${gift.to}` : 'Your first') + (gift.path ? ' · ' + gift.path : '')
 
 /** The words round a chest that opens in the world: who carried it, what each thing is, and the way on. */
-function openLive({ haul, icon, tints, live, done }: Stage & { live: LiveStage }) {
+function openLive({ haul, icon, worth, tints, live, done }: Stage & { live: LiveStage }) {
   showLive({
     kicker: sources[haul.source],
     title: GRADES[haul.grade] + ' chest',
@@ -148,6 +153,8 @@ function openLive({ haul, icon, tints, live, done }: Stage & { live: LiveStage }
       title: gift.title,
       rarity: gift.grade,
       text: stepOf(gift),
+      gain: worth(gift),
+      stay: stayOf(gift),
     })),
     foot: `<p>${icon('coins')}<b>+${haul.coins}</b> coins</p>`,
     actions: [['Fight on', done]],
@@ -157,7 +164,7 @@ function openLive({ haul, icon, tints, live, done }: Stage & { live: LiveStage }
 
 export function openHaul(stage: Stage) {
   if (stage.live) return openLive({ ...stage, live: stage.live })
-  const { haul, icon, tints, cue, sparks, still, done } = stage
+  const { haul, icon, worth, tints, cue, sparks, still, done } = stage
   const { grade, gifts, coins } = haul
   const dialog = document.createElement('dialog')
   dialog.className = 'haul'
@@ -168,7 +175,7 @@ export function openHaul(stage: Stage) {
     <ul class="haul-gifts">${gifts
       .map((gift) => {
         const g = GRADES.indexOf(gift.grade)
-        return `<li style="--tint:${tints[g]}"><div class="haul-art" aria-hidden="true"><i></i>${runeRing}<span class="haul-dim">${icon(gift.id)}</span><span class="haul-lit">${icon(gift.id)}</span></div><div class="haul-text"><b>${gift.title}</b><em>${gift.grade}</em><small>${stepOf(gift)}</small></div></li>`
+        return `<li style="--tint:${tints[g]}"><div class="haul-art" aria-hidden="true"><i></i>${runeRing}<span class="haul-dim">${icon(gift.id)}</span><span class="haul-lit">${icon(gift.id)}</span></div><div class="haul-text"><b>${gift.title}</b><div><em>${gift.grade}</em><i class="stay" data-stay="${stayOf(gift)}">${STAYS[stayOf(gift)]}</i></div><q>${worth(gift)}</q><small>${stepOf(gift)}</small></div></li>`
       })
       .join('')}</ul>
     <div class="haul-box" aria-hidden="true"></div>

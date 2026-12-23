@@ -4,7 +4,15 @@ import type { Seat, ShowItem } from './showpiece.ts'
  * The words for something that is shown in the world. The picture is the game itself, so all this holds is a
  * name at the top, a few lines under every plaque and the way on.
  */
-export type LiveItem = ShowItem & { title: string; rarity: string; text: string }
+export type LiveItem = ShowItem & {
+  title: string
+  rarity: string
+  text: string
+  /** What it does, with the numbers that rose marked up. */
+  gain?: string
+  /** Whether it is hers for good or for this run only. */
+  stay?: 'keep' | 'run'
+}
 export type LiveSteps = {
   items: readonly ShowItem[]
   opened: () => void
@@ -47,11 +55,23 @@ export function showLive({ kicker, title, tint, tints, items, foot = '', actions
   const lines = items.map((item) => {
     const line = document.createElement('li')
     line.style.setProperty('--tint', item.tint ?? tints[item.grade]!)
-    line.innerHTML = '<b></b><em></em><small></small>'
+    line.innerHTML = '<b></b><div></div>'
     line.children[0]!.textContent = item.title
-    line.children[1]!.textContent = item.rarity
-    line.children[2]!.textContent = item.text
-    if (!item.rarity) line.children[1]!.remove()
+    const add = (tag: string, text: string, into: Element = line) => {
+      const node = document.createElement(tag)
+      node.textContent = text
+      into.append(node)
+      return node
+    }
+    const marks = line.children[1]!
+    if (item.rarity) add('em', item.rarity, marks)
+    if (item.stay) {
+      const stay = add('i', item.stay === 'keep' ? 'Keep' : 'This run', marks)
+      stay.className = 'stay'
+      stay.dataset.stay = item.stay
+    }
+    if (item.gain) add('q', '').innerHTML = item.gain
+    if (item.text) add('small', item.text)
     return line
   })
   dialog.children[1]!.append(...lines)

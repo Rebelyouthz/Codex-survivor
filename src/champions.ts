@@ -94,9 +94,9 @@ export const HUNTER_CHEST = 0.25
 /** How many of her cards a chest strengthens. */
 export const CHEST_GIFTS = [1, 1, 1, 2, 3, 5] as const
 export const CHEST_COINS = [8, 14, 24, 40, 70, 120] as const
-/** Ticks Liv stands at a war chest before it opens, and how close that is. */
+/** Ticks from her hand on the lid to a war chest coming open, and how close she has to be. */
 export const CHEST_TICKS = 20
-export const CHEST_REACH = 1.35
+export const CHEST_REACH = 1.6
 export const MOST_CHESTS = 5
 
 export type ChestSource = 'champion' | 'hunter' | 'king' | 'warden' | 'trial'
@@ -109,6 +109,8 @@ export type WarChest = {
   /** Tick it fell. It is out of reach until it has landed. */
   droppedAt: number
   worked: number
+  /** Her hand is on the lid. */
+  taken?: boolean
   openedAt: number
   /** It has thrown back those who crowded round it. */
   woken?: boolean
@@ -126,7 +128,15 @@ export type Gift = {
   egg?: boolean
   /** A piece of clothing, by its family. For the pack, not for the fight. */
   gear?: string
+  /** A part for a weapon. It lies in the pack when she comes home. */
+  part?: boolean
+  /** The card as it was before the chest, so that the page can say what it gives now and what it gave. */
+  card?: import('./combat.ts').CardChoice
+  quality?: number
+  pathId?: string
 }
+/** Hers after the run too. Everything else out of a chest is for this run only. */
+export const keeps = (gift: Gift) => !!(gift.egg || gift.gear || gift.part)
 export type Haul = { grade: number; source: ChestSource; gifts: Gift[]; coins: number; chest: WarChest }
 
 export type TrialId = 'toll' | 'steel' | 'unscathed' | 'circle' | 'marked' | 'lights'

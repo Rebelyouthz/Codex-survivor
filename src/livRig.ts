@@ -48,6 +48,9 @@ export interface LivPose {
   block?: boolean
   dual?: boolean
   tool?: number
+  /** How far her hands have the lid of a chest: 0 to 1 down to it, a strain, and up. `grip` is how much of her does it. */
+  pry?: number
+  grip?: number
   stains?: number
 }
 
@@ -1504,6 +1507,13 @@ export class LivRig {
       0.75 * steps.pelvisRoll * on - 0.027 * sway,
       'YXZ',
     )
+    const grasp = params.grip ?? 0
+    const lift = smoothstep(params.pry ?? 0, 0.55, 1)
+    const crouch = grasp * (1 - 0.6 * lift)
+    const strain = grasp * smoothstep(params.pry ?? 0, 0.25, 0.5) * (1 - lift)
+    hips.position.y -= 0.36 * crouch
+    hips.position.z -= 0.09 * crouch - 0.05 * grasp * lift
+    hips.rotation.x += 0.26 * crouch
     const collapse=params.collapse??0
     const kneel=smoothstep(collapse,0.07,0.58)
     const fold=smoothstep(collapse,0.48,1.04)
@@ -1545,11 +1555,13 @@ export class LivRig {
       relative(chest.position, hips, 0, 0.105, 0)
       chest.rotation.x += 0.92 * tuck
     }
+    chest.rotation.x += 0.6 * crouch - 0.34 * grasp * lift
     chest.rotation.x+=kneel*0.31+fold*1.03
     chest.rotation.z-=kneel*0.25
     relative(head.position, chest, 0, 0.631, 0.031)
     head.rotation.set(
       0.42 * tuck -
+        0.2 * crouch -
         0.027 + 0.13 * lean + 0.17 * loading + 0.32 * stroke + 0.022 * breath,
       turn * 0.48 + twist * 0.26 + 0.079 * sway - loading * 0.13,
       hit * 0.24 + 0.036 * sway - 0.09 * run * strafe,
@@ -1591,6 +1603,11 @@ export class LivRig {
         const loose = dive * (1 - tuck)
         foot.position.lerp(this.point.set(s * 0.1, s < 0 ? 0.12 : 0.3, s < 0 ? -0.24 : -0.3), loose)
         foot.rotation.x += (s < 0 ? 1 : 1.3) * loose
+      }
+      if (grasp) {
+        // One foot under her, the other knee almost on the ground.
+        foot.position.lerp(this.point.set(s * 0.17, s > 0 ? 0.17 : 0.1, s > 0 ? -0.3 : 0.21), grasp)
+        foot.rotation.x = lerp(foot.rotation.x, s > 0 ? 0.85 : 0, grasp)
       }
       if(kneel){
         foot.position.z-=kneel*(s<0?0.48:0.21)
@@ -1760,6 +1777,19 @@ export class LivRig {
       if (linked) relative(left.position, right, sword ? 0 : -0.06, 0, sword ? -KNOT_GRIP : 0.12)
       else left.position.lerp(relative(this.point, chest, -0.17, 0.52, 0.4), loose)
     }
+    if (grasp)
+      for (const { s } of this.sides) {
+        const grip = s > 0 ? right : left
+        const shake = 0.007 * strain * sin(time * 51 + s)
+        grip.position.lerp(this.point.set(s * 0.2 + shake, lerp(0.56, 1.02, lift) + shake, lerp(0.55, 0.47, lift)), grasp)
+        // Palms up, under the rim.
+        grip.rotation.set(
+          lerp(grip.rotation.x, lerp(0.5, -0.35, lift), grasp),
+          lerp(grip.rotation.y, -0.25 * s, grasp),
+          lerp(grip.rotation.z, 1.3 * s, grasp),
+          'YXZ',
+        )
+      }
     if(kneel)for(const grip of [right,left]){
       grip.position.y+=(0.12-grip.position.y)*kneel
       grip.position.z+=(0.47+fold*0.24-grip.position.z)*kneel

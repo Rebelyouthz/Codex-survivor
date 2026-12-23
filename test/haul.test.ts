@@ -22,7 +22,7 @@ test('a chest never holds the same card twice while there is another to give', (
     s.cardLevels.vital = 1
     s.dropChest(s.player.x, s.player.y, 'king', 5)
     for (let i = 0; i < 90 && s.status === 'active'; i++)
-      s.step({ moveX: 0, moveY: 0, aimX: 0, aimY: 1, attack: false })
+      s.step({ moveX: 0, moveY: 0, aimX: 0, aimY: 1, attack: false, interact: true })
     assert.equal(s.status, 'chest')
     const ids = s.haul!.gifts.map((g) => g.id)
     assert.equal(new Set(ids).size, ids.length, ids.join(' '))

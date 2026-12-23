@@ -48,7 +48,7 @@ import {
 import { FEATS } from './feats.ts'
 import { relicPower, relicPowers, temperOf } from './reliquary.ts'
 import { gearGuide, isWearSlot, outfit, outfitStats, stitches, type Outfit } from './outfit.ts'
-import { ATTRIBUTE_LABELS, renderAttributes } from './attributes.ts'
+import { ATTRIBUTE_LABELS, renderAttributes, type Raised } from './attributes.ts'
 import { piecesOf, SET_IDS, SETS, statIcon, statName, statShort, STATS, written, type WearKind } from './sets.ts'
 import { renderBench, setBook, type BenchView, type Made } from './bench.ts'
 import { GEAR, weapons, weaponBonuses } from './equipment.ts'
@@ -1096,7 +1096,8 @@ export class HideoutPanel {
     return page
   }
 
-  private raised?: { id: Attribute; gain: string }
+  private raised?: Raised
+  private attribute?: Attribute
   private renderCharacter() {
     if (this.station === 'ripperdoc') return this.renderClinic()
     const view = element('div')
@@ -1110,8 +1111,14 @@ export class HideoutPanel {
         icon: (key, style) => art(key, style),
         action: (...given) => this.action(...given),
         raised: this.raised,
+        picked: this.attribute,
+        look: (id) => {
+          this.attribute = id
+          this.render()
+        },
         did: (raised) => {
           this.raised = raised
+          this.attribute = raised.id
           this.struck?.('raised')
         },
       }),

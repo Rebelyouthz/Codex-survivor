@@ -56,6 +56,7 @@ import {
   CACHE_REACH,
   CACHE_TICKS,
   FIELD_PARTS,
+  PART_NAMES,
   type Egg,
   FIND_GRADES,
   IMPALE_SPEED,
@@ -103,6 +104,7 @@ import {
   type TemperId,
   type Trial,
   type WarChest,
+  keeps,
 } from './champions.ts'
 import { lockStart, lockEnd, bonusDamage, shotImpulse } from './chamber.ts'
 import { altitude, dive, diveSpeed } from './shrike.ts'
@@ -2118,8 +2120,9 @@ export class CombatSim {
     const p = this.player
     for (const cache of this.caches) {
       if (cache.phase !== this.phase || cache.openedAt >= 0) continue
-      const near = (cache.x - p.x) ** 2 + (cache.y - p.y) ** 2 < CACHE_REACH ** 2
-      cache.worked = near ? cache.worked + 1 : Math.max(0, cache.worked - 2)
+      const near = (cache.x - p.x) ** 2 + (cache.y - p.y) ** 2 < (CACHE_REACH + 0.5) ** 2
+      if (!near) cache.taken = false
+      cache.worked = cache.taken ? cache.worked + 1 : Math.max(0, cache.worked - 2)
       if (cache.worked >= CACHE_TICKS) this.openCache(cache)
     }
   }
@@ -2298,6 +2301,17 @@ export class CombatSim {
   dropChest(x: number, y: number, source: ChestSource, floor = 0) {
     if (!this.traps.length) return
     const grade = chestGrade(this.fortune(), this.endless ? this.depth : this.stage + this.phase - 2, this.luck, floor)
+    // Never against a stone: she has to get round it, and the camera has to see it.
+    if (this.openGround && !this.openGround(x, y, 1.5))
+      search: for (let r = 1.4; r < 4; r += 1.4)
+        for (let i = 0; i < 8; i++) {
+          const nx = x + Math.cos((i * Math.PI) / 4) * r,
+            ny = y + Math.sin((i * Math.PI) / 4) * r
+          if (Math.hypot(nx, ny) > this.arenaRadius - 1.6 || !this.openGround(nx, ny, 1.5)) continue
+          x = nx
+          y = ny
+          break search
+        }
     const edge = Math.min(1, (this.arenaRadius - 1.6) / Math.max(0.01, Math.hypot(x, y)))
     const waiting = this.chests.filter((c) => c.openedAt < 0)
     if (waiting.length >= MOST_CHESTS) {
@@ -2318,6 +2332,31 @@ export class CombatSim {
     if (event) event.source = 'chest'
   }
 
+  /** The lid within reach of her hand: a war chest first, then the nearest cache. */
+  atHand?: WarChest | Cache
+  /** One press is enough. The hand goes to the lid and the rest happens by itself. */
+  private reachForLids(hand: boolean) {
+    const p = this.player
+    let far = CHEST_REACH ** 2
+    this.atHand = undefined
+    for (const chest of this.chests) {
+      const d = (chest.x - p.x) ** 2 + (chest.y - p.y) ** 2
+      if (chest.openedAt >= 0 || chest.phase !== this.phase || d >= far || this.tick - chest.droppedAt < 40) continue
+      far = d
+      this.atHand = chest
+    }
+    if (!this.atHand) {
+      far = CACHE_REACH ** 2
+      for (const cache of this.caches) {
+        const d = (cache.x - p.x) ** 2 + (cache.y - p.y) ** 2
+        if (cache.openedAt >= 0 || cache.phase !== this.phase || d >= far) continue
+        far = d
+        this.atHand = cache
+      }
+    }
+    if (hand && this.atHand) this.atHand.taken = true
+  }
+
   private updateChests() {
     const p = this.player
     for (let i = this.chests.length - 1; i >= 0; i--) {
@@ -2335,8 +2374,9 @@ export class CombatSim {
         continue
       }
       if (this.tick - chest.droppedAt < 40) continue
-      const near = (chest.x - p.x) ** 2 + (chest.y - p.y) ** 2 < CHEST_REACH ** 2
-      chest.worked = near ? chest.worked + 1 : Math.max(0, chest.worked - 2)
+      const near = (chest.x - p.x) ** 2 + (chest.y - p.y) ** 2 < (CHEST_REACH + 0.5) ** 2
+      if (!near) chest.taken = false
+      chest.worked = chest.taken ? chest.worked + 1 : Math.max(0, chest.worked - 2)
       // Its light throws back whoever crowds round it, so nobody stands before the lens when it opens.
       if (chest.worked === 5 && !chest.woken) {
         chest.woken = true
@@ -2371,6 +2411,7 @@ export class CombatSim {
         card.worth = worth(card)
       }
       const paths = card.level && (card.kind === 'manual' || card.kind === 'power') ? this.optionsFor(card) : []
+      const quality = this.quality[card.id] ?? 0
       // It follows the path she has already taken furthest.
       const path = paths.length
         ? paths.reduce((a, b) => (this.pathRank(card.id, b.id) > this.pathRank(card.id, a.id) ? b : a))
@@ -2383,6 +2424,9 @@ export class CombatSim {
         from: card.level,
         to: card.nextLevel,
         path: path?.title,
+        card,
+        quality,
+        pathId: path?.id,
       })
     }
     const coins = Math.round(CHEST_COINS[grade]! * (0.85 + 0.3 * this.fortune()))
@@ -2405,6 +2449,13 @@ export class CombatSim {
       const rarity = FIND_GRADES[Math.max(0, grade - Number(this.nest() < 0.45))]!
       this.spoils.finds.push({ kind, rarity })
       gifts.push({ id: kind, title: WEAR[kind].label, grade: rarity as Grade, from: 0, to: 0, gear: WEAR[kind].set })
+    }
+    // From Rare up there is always something to take home, whatever becomes of her.
+    if (this.profileRun && grade >= 2 && !gifts.some(keeps)) {
+      const kind = FIELD_PARTS[Math.floor(this.nest() * FIELD_PARTS.length)]!
+      const rarity = FIND_GRADES[grade - 1]!
+      this.spoils.finds.push({ kind, rarity })
+      gifts.push({ id: kind, title: PART_NAMES[kind], grade: rarity as Grade, from: 0, to: 0, part: true })
     }
     // Nobody stays so near that they would stand between it and the eye.
     for (const e of this.activeEnemies) {
@@ -3056,6 +3107,7 @@ export class CombatSim {
     } else if (!this.perimeter) {
       this.updatePacing()
       if (this.expedition) this.updateRift()
+      if (this.traps.length) this.reachForLids(!!input.interact)
       if (this.traps.length) this.updateTraps()
       if (this.profileRun && (this.route || this.endless)) {
         this.callScarab()

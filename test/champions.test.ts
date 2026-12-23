@@ -7,6 +7,7 @@ import {
   CHEST_GIFTS,
   CHEST_TICKS,
   chestGrade,
+  keeps,
   layLights,
   pickTemper,
   TEMPERS,
@@ -15,6 +16,8 @@ import {
   TRIALS,
 } from '../src/champions.ts'
 import { CombatSim, type InputFrame } from '../src/combat.ts'
+import { giftWorth } from '../src/giftWorth.ts'
+import type { Tuning } from '../src/talents.ts'
 
 const still: InputFrame = { moveX: 0, moveY: 0, aimX: 0, aimY: 1, attack: false }
 const run = (seed = 5, more = {}) => {
@@ -76,19 +79,24 @@ test('the first champion arrives on time, larger and tougher than its kind, and 
   assert.equal(sim.championsSlain, 1)
 })
 
-test('a chest opens when she stands at it, strengthens what she carries and waits until it is seen', () => {
+test('a chest opens to her hand, strengthens what she carries and waits until it is seen', () => {
   const sim = run()
   idle(sim, 30)
   sim.dropChest(sim.player.x, sim.player.y, 'champion', 5)
   assert.equal(sim.chests[0]!.grade, 5)
   const levels = { ...sim.cardLevels }
   const life = sim.player.maxHealth
+  idle(sim, 120)
+  assert.equal(sim.status, 'active', 'it waits for her hand')
+  assert.equal(sim.atHand, sim.chests[0])
+  // One press is enough.
+  idle(sim, 1, { ...still, interact: true })
   const waited = idle(sim, 200)
-  assert.ok(waited >= 40 + CHEST_TICKS - 1 && waited < 80, 'after ' + waited)
+  assert.ok(waited >= CHEST_TICKS - 2 && waited < CHEST_TICKS + 2, 'after ' + waited)
   assert.equal(sim.status, 'chest')
   const haul = sim.haul!
   // Five for the fight. Eggs and clothing come on top and go home with her.
-  const cards = haul.gifts.filter((gift) => !gift.egg && !gift.gear)
+  const cards = haul.gifts.filter((gift) => !keeps(gift))
   assert.equal(cards.length, 5)
   assert.ok(haul.coins > 0)
   for (const gift of cards) assert.ok(gift.to === gift.from + 1 || gift.id === 'overdrive')
@@ -101,6 +109,23 @@ test('a chest opens when she stands at it, strengthens what she carries and wait
   assert.equal(sim.closeHaul(), false)
   sim.step(still)
   assert.equal(sim.tick, tick + 1)
+})
+
+test('a chest from Rare up always holds something she keeps, and each find says what it does', () => {
+  for (let grade = 2; grade < 6; grade++)
+    for (let seed = 1; seed < 9; seed++) {
+      const sim = run(seed)
+      idle(sim, 5)
+      const before = sim.spoils.finds.length + (sim.spoils.eggs?.length ?? 0)
+      sim.dropChest(sim.player.x, sim.player.y, 'champion', grade)
+      idle(sim, 90, { ...still, interact: true })
+      const { gifts } = sim.haul!
+      assert.ok(gifts.some(keeps), grade + ' ' + seed)
+      assert.equal(sim.spoils.finds.length + (sim.spoils.eggs?.length ?? 0) - before, gifts.filter(keeps).length)
+      for (const gift of gifts) assert.ok(giftWorth(gift, sim, {} as Tuning), gift.id)
+      const better = gifts.find((gift) => gift.from && gift.card)
+      if (better) assert.match(giftWorth(better, sim, {} as Tuning), /<s>[\d.,]+<\/s><b>[\d.,]+<\/b>|\w/)
+    }
 })
 
 test('a chest she leaves behind follows her into the next sector', () => {

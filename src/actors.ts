@@ -43,6 +43,8 @@ import { convergenceRadius } from './wardens.ts'
 import { RuneView, RUNE_COLORS } from './runes.ts'
 import { buildGun } from './gunModels.ts'
 import type { CombatSim, CombatEvent, Enemy, EnemyKind, WeaponId } from './combat.ts'
+import { CHEST_TICKS } from './champions.ts'
+import { CACHE_TICKS } from './spoils.ts'
 
 const TAU = Math.PI * 2
 const ENEMY_CAPACITY = 256
@@ -996,6 +998,10 @@ export class Actors {
   /** Seconds into the roll of a dash, and its direction. Negative when none is under way. */
   private readonly stride = new Stride()
   private readonly dodge = new Tumble()
+  /** Her hands on a lid: how far it has come, how much of her is in it and where it stands. */
+  private pry = 0
+  private grip = 0
+  private readonly lidAt = { x: 0, y: 0, reach: 1 }
   private yaw = 0
   private gait = 0
   private move = 0
@@ -3097,6 +3103,36 @@ export class Actors {
     this.tools.visible = false
   }
 
+  /** She goes down on one knee, gets her fingers under the lid and heaves. */
+  private pryOpen(dt: number, sim: CombatSim) {
+    const lid = sim.atHand
+    if (lid?.taken && lid.openedAt < 0 && sim.status === 'active') {
+      const war = 'source' in lid
+      this.pry = Math.min(1, lid.worked / (war ? CHEST_TICKS : CACHE_TICKS))
+      this.grip = Math.min(1, this.grip + dt * 9)
+      this.lidAt.x = lid.x
+      this.lidAt.y = lid.y
+      this.lidAt.reach = war ? 1.02 : 0.82
+    } else {
+      this.grip = Math.max(0, this.grip - dt * 5)
+      if (this.grip) this.pry = 1
+    }
+    const { grip, lidAt } = this
+    if (!grip) return
+    const { root } = this.hero.rig
+    const dx = root.position.x - lidAt.x,
+      dz = root.position.z - lidAt.y
+    const d = Math.hypot(dx, dz)
+    if (d > 3) return void (this.grip = 0)
+    // Close enough to reach it, and square to it.
+    if (d > 0.05) {
+      root.position.x += ((dx / d) * lidAt.reach - dx) * grip
+      root.position.z += ((dz / d) * lidAt.reach - dz) * grip
+      const off = Math.atan2(-dx, -dz) - root.rotation.y
+      root.rotation.y += Math.atan2(Math.sin(off), Math.cos(off)) * grip
+    }
+    if (grip > 0.35) this.hero.weapon.visible = false
+  }
   /** At a run a dash is a roll: ahead, over a shoulder to the side, or backwards. From standing it is a low, fast step. */
   private roll(dt: number, player: CombatSim['player']) {
     const tumble = this.dodge
@@ -3274,6 +3310,7 @@ export class Actors {
       this.hero.rig.root.position.x += player.aimX * commit
       this.hero.rig.root.position.z += player.aimY * commit
     }
+    this.pryOpen(dt, sim)
     this.roll(dt, player)
     const { tuck, dive } = this.dodge
     if (this.dash > 0) {
@@ -3319,6 +3356,8 @@ export class Actors {
       dash: this.dodge.p >= 0 ? 0 : this.dash,
       tuck,
       dive,
+      pry: this.pry,
+      grip: this.grip,
       rising: this.rising,
       bladeStep: flail && this.bladeStep === 3 ? 4 : this.bladeStep,
       chamber: sword && this.bladeStep && sim.nextBladeStep && beat < 1 ? sim.nextBladeStep : 0,
