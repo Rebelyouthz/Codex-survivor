@@ -13,7 +13,7 @@ import { Creatures } from './creatures.ts'
 import { Omens } from './omens.ts'
 import { ArsenalView } from './arsenalView.ts'
 import { Blaze } from './blaze.ts'
-import { BREEDS, FLIGHT, SPECIES, arrival } from './bestiary.ts'
+import { BREEDS, FLIGHT, SPECIES, due, type Breed } from './bestiary.ts'
 import { fallStyle, reaction } from './reaction.ts'
 import { addSockets, fit } from './inspect.ts'
 import type { Item } from './progression.ts'
@@ -1097,6 +1097,19 @@ export class Actors {
           this.poolFx('smoke', x, z, 0.12, Math.cos(a) * 1.1, Math.sin(a) * 1.1, 0.35, 0.5, 0.24 + 0.2 * force, STONE)
         }
       },
+      slash: (x, z, dx, dz, height, breed) => {
+        const angle = Math.atan2(dx, dz)
+        const [strike] = SPECIES[breed].strikes
+        if (strike.clip === 'shoot') {
+          this.flare.muzzle('viper', x + dx * 0.95, z + dz * 0.95, height * 0.77, dx, dz, 0.5, 0.75, 0.07, GOLD, 0.6)
+          this.poolFx('smoke', x + dx * 1.05, z + dz * 1.05, height * 0.77, dx * 0.7, dz * 0.7, 0.5, 0.42, 0.2, SMOKE)
+        } else if (strike.clip === 'cast') this.poolFx('flare', x + dx * 0.6, z + dz * 0.6, height * 0.72, 0, 0, 0.2, 0.2, 1, METEOR)
+        else {
+          const over = strike.clip === 'chop' ? -1.5 : 2.2
+          for (let i = 0; i < 2; i++)
+            this.flare.arc('blade', x, z, height * (0.5 + i * 0.07), angle, 1.15 - i * 0.12, 0.2, over, 0.24 + i * 0.12, 0.15, i ? RED : STEEL, 0.42)
+        }
+      },
     }
   }
 
@@ -2002,7 +2015,7 @@ export class Actors {
   }
 
   private lick(event: CombatEvent) {
-    const creature = !!event.breed && this.creatures.ready(event.breed)
+    const creature = !!this.creatures.bodyIn(event)
     if ((this.licks = (this.licks + 1) % 3) === 0) {
       const rigged = creature ? this.creatures.hit(event) : event.hunter && this.hunter.hit(event, this.effects.blood)
       if (!rigged) this.foes.hit(event)
@@ -2019,9 +2032,10 @@ export class Actors {
     // Fire and foul water work many times a second: a lick of flame, a flinch, nothing more.
     if (!killed && (event.source === 'flame' || event.source === 'pool')) return this.lick(event)
     if (event.primed && !killed) this.burst(event, event.weapon === 'shotgun' ? 2 : 7, GOLD, 4)
-    const creature = !!event.breed && this.creatures.ready(event.breed)
-    const living = creature
-      ? SPECIES[event.breed!].inside !== 'bone'
+    const body = this.creatures.bodyIn(event)
+    const creature = !!body
+    const living = body
+      ? SPECIES[body].inside !== 'bone'
       : !!event.hunter || event.enemyKind === 'grunt' || event.enemyKind === 'shooter'
     const direct = !event.powerId && event.source !== 'level' && event.source !== 'counter' && event.source !== 'pet'
     const solar = direct && event.weapon === 'sun'
@@ -2181,7 +2195,7 @@ export class Actors {
     }
 
     if (this.effects.blood > 0) {
-      const tone = this.sap(event.enemyKind, event.breed, event.hunter)
+      const tone = this.sap(event.enemyKind, this.creatures.bodyIn(event), event.hunter)
       if (tone) {
         this.bleed(event, sim, tone, killed)
         if (!killed && direct && (event.weapon === 'shotgun' || event.weapon === 'harpoon' || event.weapon === 'katana' || event.weapon === 'censer'))
@@ -2380,8 +2394,8 @@ export class Actors {
   }
 
   /** The colour a foe bleeds, or nothing for bare bone. */
-  private sap(kind: EnemyKind | undefined, breed: CombatEvent['breed'], hunter?: boolean) {
-    if (breed && this.creatures.ready(breed)) return SHEETS[SPECIES[breed].inside]
+  private sap(kind: EnemyKind | undefined, breed: Breed | undefined, hunter?: boolean) {
+    if (breed) return SHEETS[SPECIES[breed].inside]
     if (hunter || kind === 'grunt' || kind === 'shooter' || !kind) return SHEETS.blood
     // The carved kinds are not dry: the light inside them runs out, dark and hot.
     return innerLight(kind, this.sapTint).multiplyScalar(0.62)
@@ -2391,7 +2405,7 @@ export class Actors {
   /** An open wound drips for as long as it drains. */
   private drip(enemy: Enemy, sim: CombatSim) {
     if (sim.tick === this.dripTick || (sim.tick + enemy.id * 5) % 13 || this.effects.blood <= 0) return
-    const tone = this.sap(enemy.kind, enemy.breed, enemy.hunter)
+    const tone = this.sap(enemy.kind, this.creatures.bodyOf(enemy), enemy.hunter)
     if (!tone) return
     const a = enemy.id * 2.4 + sim.tick * 0.7
     const x = enemy.x + Math.cos(a) * enemy.radius * 0.6,
@@ -2416,7 +2430,7 @@ export class Actors {
       return
     }
     if (span < 0.3 || enemy.z > 0.25) return
-    const tone = this.sap(enemy.kind, enemy.breed, enemy.hunter)
+    const tone = this.sap(enemy.kind, this.creatures.bodyOf(enemy), enemy.hunter)
     if (tone) this.gore.lay('skid', (enemy.x + smear.x) / 2, (enemy.y + smear.y) / 2, dx, dy, 0.52 * Math.min(1.5, foeSize(enemy)) * Math.sqrt(this.effects.blood), span * 1.34, 9, tone)
     smear.x = enemy.x
     smear.y = enemy.y
@@ -2779,6 +2793,8 @@ export class Actors {
         case 'special':
         case 'explosion':
         case 'objective': {
+          // Whatever lies dead nearby is thrown as well.
+          if (event.type === 'explosion') this.creatures.blast(event.x, event.y, Math.min(5, Math.max(1.4, event.power)), 5.2)
           if (event.source === 'bloom') {
             this.burstBloom(event)
             break
@@ -3210,12 +3226,14 @@ export class Actors {
   private scout(sim: CombatSim) {
     const stage = sim.endless ? 1 : sim.stage
     for (const breed of BREEDS)
-      if (sim.elapsed > arrival(breed, stage) - 24 - SPECIES[breed].height * 2) this.creatures.prepare(breed)
+      if (sim.elapsed > due(breed, stage) - 24 - SPECIES[breed].height * 2) this.creatures.prepare(breed)
+    // The next depth brings new faces. They are ready before the stairs are.
+    if (sim.endless && sim.elapsed > 30)
+      for (const breed of BREEDS) if (due(breed, Math.min(3, sim.depth + 1)) === 0) this.creatures.prepare(breed)
   }
 
   /** Draw one creature with its shadow and warning. False while its body is still loading. */
-  private beast(enemy: Enemy, heading: number, dt: number, cull: boolean, sim: CombatSim) {
-    const breed = enemy.breed!
+  private beast(enemy: Enemy, breed: Breed, heading: number, dt: number, cull: boolean, sim: CombatSim) {
     const species = SPECIES[breed]
     let visible = true
     if (cull) {
@@ -3231,7 +3249,7 @@ export class Actors {
         s.width, 1 - enemy.telegraph / s.windup, magic ? STORM : RED,
       )
     }
-    if (!this.creatures.live(enemy, heading, dt, visible)) return false
+    if (!this.creatures.live(enemy, heading, dt, visible, sim.realm)) return false
     if (!visible) return true
     const r = enemy.radius
     this.draw(this.shadows, enemy.x, enemy.y, 0.016, r * (1.5 - Math.min(0.6, enemy.z * 0.5)), 1, r * 1.35, heading)
@@ -3350,15 +3368,20 @@ export class Actors {
         continue
       }
       if (enemy.wound) this.drip(enemy, sim)
-      if (enemy.breed && this.beast(enemy, heading, beat, !!cull, sim)) continue
-      if (cull && !charging && !enemy.telegraph && !enemy.hunter && size < 2) {
+      const body = enemy.breed ?? enemy.guise
+      const risen = !!body && this.beast(enemy, body, heading, beat, !!cull, sim)
+      // A plain foe still shows the short warning of its kind.
+      if (risen && (enemy.breed || enemy.telegraph <= 0)) continue
+      if (!risen && cull && !charging && !enemy.telegraph && !enemy.hunter && size < 2) {
         this.bounds.center.set(enemy.x, enemy.z + 1, enemy.y)
         if (!this.view.intersectsSphere(this.bounds)) continue
       }
-      if (!enemy.hunter || !this.hunter.draw(enemy, heading, beat, this.effects.blood))
-        this.foes.live(enemy, heading, held ? this.heldAt[enemy.id]! : sim.elapsed, beat)
-      if (enemy.statusTime > 0 && enemy.statusElement === 'electric') this.arcs(enemy, size, sim.tick)
-      this.draw(this.shadows, enemy.x, enemy.y, 0.016, size * 0.64, 1, size * (ram ? 0.91 : 0.57), heading)
+      if (!risen) {
+        if (!enemy.hunter || !this.hunter.draw(enemy, heading, beat, this.effects.blood))
+          this.foes.live(enemy, heading, held ? this.heldAt[enemy.id]! : sim.elapsed, beat)
+        if (enemy.statusTime > 0 && enemy.statusElement === 'electric') this.arcs(enemy, size, sim.tick)
+        this.draw(this.shadows, enemy.x, enemy.y, 0.016, size * 0.64, 1, size * (ram ? 0.91 : 0.57), heading)
+      }
       if (aerial && charging && sample && sim.tick % 2 === 0) {
         this.poolFx('spark', enemy.x, enemy.y, enemy.z + 0.47, -Math.sin(heading) * 3, -Math.cos(heading) * 3, 0.6, 0.22, 0.06, GOLD)
       } else if (charging && sample && sim.tick % 3 === 0) {

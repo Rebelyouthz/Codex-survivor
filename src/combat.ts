@@ -19,6 +19,7 @@ import {
   LOCK,
   SPECIES,
   STANDOFF,
+  guiseOf,
   nextBreed,
   LANDING_RING,
   strikes,
@@ -318,6 +319,8 @@ export interface Enemy {
   grazed?: boolean
   /** One of the hunted creatures. It keeps the weapon response of its kind. */
   breed?: Breed
+  /** The body a plain foe wears. It changes nothing in the rules. */
+  guise?: Breed
   /** The strike it has committed to, seconds into it, and its locked direction. */
   strike?: number
   strikeTime?: number
@@ -512,6 +515,8 @@ export interface CombatEvent {
   primed?: boolean
   hunter?: boolean
   breed?: Breed
+  /** The body of a plain foe, for its picture and its voice. */
+  guise?: Breed
   gilded?: boolean
   /** Shape and reach of a creature's blow, for its effects. */
   strike?: Strike['shape']
@@ -2110,6 +2115,7 @@ export class CombatSim {
       event.source = 'champion'
       event.message = name
       event.breed = enemy.breed
+      event.guise = enemy.guise
     }
   }
 
@@ -2130,6 +2136,7 @@ export class CombatSim {
       enemy.swarm = false
       enemy.radius = ENEMIES.grunt.radius
       enemy.maxHealth = Math.ceil(enemy.maxHealth / 0.32)
+      this.dressUp(enemy)
     }
     this.lastTemper = temper
     this.crown(enemy, temper)
@@ -3176,7 +3183,7 @@ export class CombatSim {
     event.zone = zone
     event.primed = false
     event.hunter = event.gilded = false
-    event.breed = event.strike = undefined
+    event.breed = event.guise = event.strike = undefined
     event.strikeReach = 0
     event.enemyKind = enemyKind
     event.message = message
@@ -4853,7 +4860,7 @@ export class CombatSim {
 
   /** The bestiary keeps its own clock and its own random stream, so it never reorders the rest of a run. */
   private unleash() {
-    const stage = this.endless ? Math.min(3, this.depth) : this.stage
+    const stage = this.realm
     const time = this.elapsed
     const late = Math.min(1, time / 360)
     let heavy = 0,
@@ -5032,8 +5039,21 @@ export class CombatSim {
     enemy.gored = 0
     enemy.temper = undefined
     enemy.bulk = 1
+    this.dressUp(enemy)
     this.activeEnemies.push(enemy)
     return true
+  }
+
+  /** Give a plain foe one of the faces of this map. No random stream is drawn from: the run stays the same. */
+  private dressUp(enemy: Enemy) {
+    enemy.guise = enemy.breed
+      ? undefined
+      : guiseOf(enemy.kind, !!enemy.swarm, this.realm, enemy.id * 131 + enemy.generation * 7)
+  }
+
+  /** The map whose creatures walk here. Endless goes through all three as it sinks. */
+  get realm() {
+    return this.endless ? Math.min(3, this.depth) : this.stage
   }
 
   private updateEnemies() {
@@ -5138,7 +5158,7 @@ export class CombatSim {
             enemy.knockX = -vx * 13
             enemy.knockY = -vy * 13
           } else {
-            this.assailant = enemy.hunter ? 'hunter' : enemy.kind
+            this.assailant = enemy.hunter ? 'hunter' : enemy.guise ? SPECIES[enemy.guise].name : enemy.kind
             this.hurt(spec.damage, this.facing(-vx, -vy), undefined, vx, vy)
           }
           enemy.chargeTime = 0
@@ -5229,7 +5249,7 @@ export class CombatSim {
             enemy.knockY = -directionY * 6
           } else {
             const openingDamage = enemy.swarm ? 0.38 : trainingGrunt ? 0.5 : 1
-            this.assailant = enemy.hunter ? 'hunter' : enemy.kind
+            this.assailant = enemy.hunter ? 'hunter' : enemy.guise ? SPECIES[enemy.guise].name : enemy.kind
             this.hurt(
               spec.damage *
                 (1 + 0.15 * (this.stage - 1)) *
@@ -5867,6 +5887,7 @@ export class CombatSim {
       event.eccentricity = eccentricity
       event.hunter = enemy.hunter
       event.breed = enemy.breed
+      event.guise = enemy.guise
       event.gilded = !!enemy.gilded
       event.targetId = enemy.id
       event.targetGeneration = enemy.generation
@@ -6038,6 +6059,7 @@ export class CombatSim {
       event.eccentricity = eccentricity
       event.hunter = enemy.hunter
       event.breed = enemy.breed
+      event.guise = enemy.guise
       event.gilded = !!enemy.gilded
       event.targetId = enemy.id
       event.targetGeneration = enemy.generation

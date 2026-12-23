@@ -19,7 +19,7 @@ const library = () => {
   return new MotionLibrary(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer)
 }
 const shape = (breed: Breed) => {
-  const file = readFileSync(media(breed + '.glb'))
+  const file = readFileSync(media((SPECIES[breed].body ?? breed) + '.glb'))
   const json = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString()) as {
     scenes: { extras: { joints: number[][]; parents: number[]; fragments: { l: number; b: number }[] } }[]
   }
@@ -50,7 +50,7 @@ test('every breed ships a body, a readable warning and an attack it can reach wi
   for (const breed of BREEDS) {
     const species = SPECIES[breed]
     const body = shape(breed)
-    assert.ok(statSync(media(breed + '.glb')).size < 1_000_000, breed + ' stays under a megabyte')
+    assert.ok(statSync(media((SPECIES[breed].body ?? breed) + '.glb')).size < 1_000_000, breed + ' stays under a megabyte')
     assert.ok(body.fragments.length >= 24, breed + ' breaks into segments')
     for (let limb = 0; limb < 6; limb++)
       assert.ok(

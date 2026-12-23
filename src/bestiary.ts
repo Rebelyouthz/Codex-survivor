@@ -16,6 +16,16 @@ export type Breed =
   | 'skeleton'
   | 'bones'
   | 'king'
+  | 'troll'
+  | 'jotun'
+  | 'hollow'
+  | 'acolyte'
+  | 'hexer'
+  | 'goblin'
+  | 'quiet'
+  | 'reptile'
+  | 'draugr'
+  | 'visitor'
 
 export type Strike = {
   clip: ClipName
@@ -51,6 +61,14 @@ export interface Species {
   glow: number
   walk: ClipName
   run?: ClipName
+  /** Borrows the body of another breed, at its own size and in its own colour. */
+  body?: Breed
+  /** How it stands while it waits. */
+  idle?: ClipName
+  /** Holds its weapon in the right hand, so its blows are never played from the other side. */
+  armed?: boolean
+  /** Its loose joints are cloth on the back, not a tail. */
+  cloth?: boolean
   /** Forward lean added to every stride, in radians. */
   hunch: number
   strikes: Strike[]
@@ -77,6 +95,28 @@ const swipe = (over: Partial<Strike> = {}): Strike => ({
   ...over,
 })
 
+/** The foot soldiers: they share the build of a person and differ in face, gait and weapon. */
+const common = (over: Partial<Species> & Pick<Species, 'name' | 'height' | 'walk' | 'strikes' | 'hint'>): Species => ({
+  kind: 'grunt',
+  bulk: 0.95,
+  radius: 0.45,
+  health: 44,
+  move: 2.15,
+  grade: 0,
+  inside: 'blood',
+  tint: 0xffffff,
+  glow: 0xffffff,
+  idle: 'stand',
+  armed: true,
+  hunch: 0,
+  from: 0,
+  stage: 1,
+  // They never take a turn of their own. A plain foe wears one of them.
+  weight: 0,
+  pack: 1,
+  ...over,
+})
+
 export const SPECIES: Record<Breed, Species> = {
   bones: {
     name: 'Hollow',
@@ -92,6 +132,7 @@ export const SPECIES: Record<Breed, Species> = {
     glow: 0xff5a26,
     walk: 'undead',
     run: 'sprint',
+    cloth: true,
     hunch: 0.1,
     strikes: [swipe({ clip: 'slash', windup: 0.46, range: 1.35, reach: 1.65, width: 0.8, damage: 9 })],
     hint: 'Brittle, but never alone',
@@ -394,6 +435,186 @@ export const SPECIES: Record<Breed, Species> = {
     weight: 0,
     pack: 1,
   },
+  troll: {
+    name: 'Mountain Troll',
+    kind: 'brute',
+    height: 3.3,
+    bulk: 1.3,
+    radius: 0.7,
+    health: 210,
+    move: 1.75,
+    grade: 2,
+    inside: 'blood',
+    tint: 0xffffff,
+    glow: 0xffb347,
+    walk: 'loom',
+    idle: 'stand',
+    armed: true,
+    hunch: 0.2,
+    strikes: [
+      swipe({ clip: 'swing', windup: 0.78, recovery: 0.6, range: 2.4, reach: 3, width: 1.15, damage: 22, rest: 1.1 }),
+      swipe({
+        clip: 'chop',
+        windup: 0.92,
+        recovery: 0.7,
+        shape: 'disc',
+        range: 2.6,
+        reach: 2,
+        width: 1.35,
+        damage: 26,
+        rest: 1.5,
+      }),
+    ],
+    hint: 'Wide club · Step inside or stay away',
+    from: 118,
+    stage: 1,
+    weight: 0.6,
+    pack: 1,
+  },
+  jotun: {
+    name: 'Jotun',
+    kind: 'brute',
+    height: 4.5,
+    bulk: 1.15,
+    radius: 0.92,
+    health: 360,
+    move: 1.6,
+    grade: 3,
+    inside: 'blood',
+    tint: 0xffffff,
+    glow: 0x59d9ff,
+    walk: 'loom',
+    idle: 'stand',
+    armed: true,
+    cloth: true,
+    hunch: 0.08,
+    strikes: [
+      swipe({
+        clip: 'chop',
+        windup: 1.02,
+        recovery: 0.85,
+        shape: 'disc',
+        range: 3.3,
+        reach: 2.6,
+        width: 1.75,
+        damage: 30,
+        rest: 1.5,
+      }),
+      swipe({ clip: 'swing', windup: 0.86, recovery: 0.7, range: 3, reach: 3.8, width: 1.2, damage: 25, rest: 1.2 }),
+    ],
+    hint: 'A giant · Get out from under the axe',
+    from: 200,
+    stage: 2,
+    weight: 0.4,
+    pack: 1,
+  },
+  hollow: common({
+    name: 'Possessed',
+    height: 1.84,
+    glow: 0xffb04a,
+    walk: 'lurch',
+    run: 'sprint',
+    hunch: 0.12,
+    strikes: [swipe({ clip: 'chop', windup: 0.6, recovery: 0.45, range: 1.3, reach: 1.7, damage: 11 })],
+    hint: 'A neighbour once · Keep moving',
+  }),
+  acolyte: common({
+    name: 'Acolyte',
+    height: 1.88,
+    glow: 0xff3a1e,
+    walk: 'stalk',
+    run: 'dash',
+    cloth: true,
+    hunch: 0.06,
+    strikes: [swipe({ clip: 'cut', windup: 0.56, recovery: 0.45, range: 1.3, reach: 1.7, damage: 12 })],
+    hint: 'They come in numbers',
+  }),
+  hexer: common({
+    name: 'Hexer',
+    kind: 'shooter',
+    height: 1.98,
+    health: 39,
+    move: 1.45,
+    glow: 0xff6a1e,
+    walk: 'glide',
+    run: 'stalk',
+    cloth: true,
+    hunch: 0,
+    strikes: [
+      swipe({ clip: 'cast', windup: 0.8, shape: 'volley', range: 7, reach: 8, width: 0.2, damage: 9, rest: 1.9 }),
+    ],
+    hint: 'Watch the raised staff',
+  }),
+  goblin: common({
+    name: 'Goblin',
+    height: 1.3,
+    bulk: 0.8,
+    radius: 0.32,
+    health: 15,
+    move: 2.8,
+    glow: 0xffd84a,
+    walk: 'scurry',
+    run: 'sprint',
+    hunch: 0.16,
+    strikes: [swipe({ clip: 'chop', windup: 0.46, recovery: 0.35, range: 1.15, reach: 1.5, damage: 6, rest: 0.7 })],
+    hint: 'Small, quick and never alone',
+  }),
+  quiet: common({
+    name: 'Man in Black',
+    kind: 'shooter',
+    height: 1.9,
+    health: 39,
+    move: 1.45,
+    glow: 0x9fe8ff,
+    walk: 'aim',
+    hunch: 0,
+    strikes: [
+      swipe({ clip: 'shoot', windup: 0.8, shape: 'volley', range: 7, reach: 8, width: 0.2, damage: 9, rest: 1.9 }),
+    ],
+    hint: 'Move when the pistol comes up',
+  }),
+  reptile: common({
+    name: 'Reptilian',
+    height: 2.08,
+    bulk: 1.05,
+    inside: 'ichor',
+    glow: 0xffc53a,
+    walk: 'raptor',
+    run: 'sprint',
+    hunch: 0.1,
+    strikes: [swipe({ clip: 'cut', windup: 0.56, recovery: 0.45, range: 1.4, reach: 1.8, damage: 13 })],
+    hint: 'Hooked blade · Step out of its arc',
+  }),
+  draugr: common({
+    name: 'Draugr',
+    height: 2,
+    bulk: 1.05,
+    glow: 0x6fe6ff,
+    walk: 'lumber',
+    run: 'dash',
+    cloth: true,
+    hunch: 0.05,
+    strikes: [swipe({ clip: 'cut', windup: 0.6, recovery: 0.5, range: 1.4, reach: 1.8, damage: 14 })],
+    hint: 'Drowned long ago · Still angry',
+  }),
+  visitor: common({
+    name: 'Visitor',
+    body: 'grey',
+    height: 1.42,
+    bulk: 0.8,
+    radius: 0.32,
+    health: 15,
+    move: 2.8,
+    inside: 'ichor',
+    tint: 0xd8e6d2,
+    glow: 0x7dffb0,
+    walk: 'scurry',
+    run: 'dash',
+    armed: false,
+    hunch: 0.04,
+    strikes: [swipe({ windup: 0.46, recovery: 0.35, range: 1.15, reach: 1.5, damage: 6, rest: 0.7 })],
+    hint: 'Small and grey · They work in threes',
+  }),
 }
 
 export const BREEDS = Object.keys(SPECIES) as Breed[]
@@ -406,6 +627,37 @@ export const STANDOFF = Object.fromEntries(
 /** Later breeds still turn up on an easier map, only deeper into the run. */
 export const arrival = (breed: Breed, stage: number) =>
   SPECIES[breed].from + Math.max(0, SPECIES[breed].stage - stage) * 55
+
+/**
+ * Who the plain foes of a map are. The rules of a grunt, a runner and a shooter stay the same;
+ * only the body, the voice and the moves belong to the breed.
+ */
+const CASTS: readonly { melee: readonly Breed[]; pack: Breed; ranged: readonly Breed[] }[] = [
+  { melee: ['hollow', 'acolyte', 'hollow'], pack: 'goblin', ranged: ['hexer'] },
+  { melee: ['reptile', 'acolyte', 'reptile'], pack: 'visitor', ranged: ['quiet'] },
+  { melee: ['draugr', 'acolyte', 'draugr'], pack: 'goblin', ranged: ['hexer', 'quiet'] },
+]
+const castOf = (stage: number) => CASTS[Math.max(1, Math.min(CASTS.length, stage)) - 1]!
+
+/** The bodies that can stand in for each other in one role, the preferred one first. */
+export function guises(kind: EnemyKind, runner: boolean, stage: number): readonly Breed[] {
+  const cast = castOf(stage)
+  return kind === 'shooter' ? cast.ranged : kind !== 'grunt' ? [] : runner ? [cast.pack] : cast.melee
+}
+
+/** The body of one plain foe. `turn` is any whole number that belongs to it alone. */
+export function guiseOf(kind: EnemyKind, runner: boolean, stage: number, turn: number): Breed | undefined {
+  const set = guises(kind, runner, stage)
+  // A cheap scramble: neighbours in the pool must not all get the same face.
+  return set.length ? set[(Math.imul(turn, 2654435761) >>> 16) % set.length] : undefined
+}
+
+/** Seconds into a run at which a body is needed on this map. Never, for the faces of another map. */
+export function due(breed: Breed, stage: number) {
+  if (SPECIES[breed].weight || breed === 'king') return arrival(breed, stage)
+  const { melee, pack, ranged } = castOf(stage)
+  return breed === pack || melee.includes(breed) || ranged.includes(breed) ? 0 : Infinity
+}
 
 const seen = (mask: number, breed: Breed) => (mask >> BREEDS.indexOf(breed)) & 1
 

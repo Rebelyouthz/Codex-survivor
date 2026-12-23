@@ -96,24 +96,26 @@ export class GameSound {
   }
 
   /** A creature's own voice, baked the first time it is needed. At most five sound at once. */
-  private cry(breed: Breed, cry: Cry, pan = 0) {
+  private cry(breed: Breed, cry: Cry, pan = 0, common = false) {
     const { context, output } = this
     if (!context || !output) return
     const [volume, rest] = CRY_LEVEL[cry]
     const id = 'cry-' + breed + cry
     const now = context.currentTime
-    if (now - (this.last.get(id) ?? -99) < rest || this.throats >= (cry === 'arrive' ? 7 : 5)) return
+    // Foot soldiers fall by the dozen: one voice at a time is enough, and never over a creature's.
+    if (now - (this.last.get(id) ?? -99) < rest * (common ? 2.5 : 1)) return
+    if (this.throats >= (common ? 2 : cry === 'arrive' ? 7 : 5)) return
     this.last.set(id, now)
     const buffer = this.throat(context, breed, cry, Math.random() < 0.5 ? 0 : 1)
     // The first call of a species bakes the rest of its voice between frames, before the fight needs it.
-    if (cry === 'arrive')
+    if (cry === 'arrive' && !common)
       CRIES.forEach((other, i) => setTimeout(() => this.throat(context, breed, other, i % 2), 120 + i * 90))
     const source = context.createBufferSource()
     const level = context.createGain()
     const side = context.createStereoPanner()
     source.buffer = buffer
     source.playbackRate.value = 0.93 + Math.random() * 0.14
-    level.gain.value = volume * (0.88 + Math.random() * 0.2)
+    level.gain.value = volume * (common ? 0.55 : 1) * (0.88 + Math.random() * 0.2)
     side.pan.value = Math.max(-0.7, Math.min(0.7, pan))
     source.connect(level).connect(side).connect(output)
     this.throats++
@@ -232,7 +234,7 @@ export class GameSound {
         continue
       }
       const cry = cryFor(event)
-      if (cry) this.cry(event.breed!, cry, event.dx * -0.4)
+      if (cry) this.cry((event.breed ?? event.guise)!, cry, event.dx * -0.4, !event.breed)
       if (event.message === 'Skinwalker') this.assets?.effect('skinwalker_shriek_01', 0.5)
       if (event.message === 'Claw' || event.message === 'Rake') this.assets?.effect('skinwalker_claw_01', 0.6)
       if (event.hunter && event.type === 'kill') this.assets?.effect('skinwalker_death_01', 0.56)

@@ -355,7 +355,7 @@ const FOE_NAMES: Partial<Record<import('./combat.ts').EnemyKind, string>> = {
 const championName = (foe: import('./combat.ts').Enemy) =>
   (temperOfFoe(foe.temper)?.name ?? '') +
   ' ' +
-  (foe.breed ? SPECIES[foe.breed].name : (FOE_NAMES[foe.kind] ?? 'Raider'))
+  (foe.breed || foe.guise ? SPECIES[(foe.breed ?? foe.guise)!].name : (FOE_NAMES[foe.kind] ?? 'Raider'))
 let lastBark = -20000
 function feedback(event: import('./combat.ts').CombatEvent) {
   const { type, dx, dy } = event

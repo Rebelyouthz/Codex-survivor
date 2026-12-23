@@ -730,7 +730,8 @@ export class SpoilsView {
     for (const foe of sim.champions) {
       if (!foe.active || Math.abs(foe.x - hx) > SEEN || Math.abs(foe.y - hy) > SEEN) continue
       const tint = TEMPER_LIGHT.get(foe.temper!)!
-      const tall = foe.breed ? SPECIES[foe.breed].height * (foe.bulk ?? 1) : foe.radius * 5.2
+      const body = foe.breed ?? foe.guise
+      const tall = body ? SPECIES[body].height * (foe.bulk ?? 1) : foe.radius * 5.2
       this.mark.add(this.pose(foe.x, foe.z + tall + 0.45 + 0.06 * Math.sin(t * 3), foe.y, t * 1.9, 0.92), tint, 1.7)
       this.beam(foe.x, foe.y, tall + 2.2, 1.5, tint, 0.42)
     }
