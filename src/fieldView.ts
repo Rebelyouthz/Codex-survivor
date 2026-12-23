@@ -2,17 +2,31 @@ import { blessings } from './urns.ts'
 import type { CombatSim } from './combat.ts'
 import { timberAngle } from './timber'
 import { cutAway, sight } from './visibility.ts'
+import {
+  crownMaterial,
+  deadTree,
+  detail,
+  needles,
+  settled,
+  trunk,
+  unitStone,
+  weathered,
+  whorl,
+  wreck,
+} from './nature.ts'
+import { matte } from './shading.ts'
 import * as THREE from 'three'
 import { deposits, FieldWork, isResource, type FieldNode } from './field'
 import { BUILDINGS, type Building, type Progression } from './progression'
 import { lootIcon } from './rewards'
 
-function batch(geometry: THREE.BufferGeometry, lit = true) {
-  const mesh = new THREE.InstancedMesh(
+function batch(geometry: THREE.BufferGeometry, lit = true, material?: THREE.Material) {
+  const mesh = new THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>(
     geometry,
-    lit
-      ? new THREE.MeshStandardMaterial({ roughness: 0.88, flatShading: true })
-      : new THREE.MeshBasicMaterial({ toneMapped: false }),
+    material ??
+      (lit
+        ? new THREE.MeshStandardMaterial({ roughness: 0.88, flatShading: true })
+        : new THREE.MeshBasicMaterial({ toneMapped: false })),
     320,
   )
   mesh.count = 0
@@ -28,7 +42,7 @@ function batch(geometry: THREE.BufferGeometry, lit = true) {
   return mesh
 }
 
-const LEAF_TINTS = [0x234936, 0x326147, 0x477854, 0x5c9361]
+const LEAF_TINTS = [0x4d7a5a, 0x5d8c66, 0x72a071, 0x8ab581]
 
 /** Last values written to a label, so unchanged frames touch no DOM. */
 type Tag = { el: HTMLElement; hidden: boolean; x: number; y: number; near: boolean; built: boolean }
@@ -55,13 +69,40 @@ export class FieldView {
       10,
     ),
   )
-  private trunk = batch(new THREE.CylinderGeometry(0.13, 0.21, 1, 7))
-  private leaves = batch(new THREE.ConeGeometry(1, 1, 9))
-  private rock = batch(new THREE.DodecahedronGeometry(1, 0))
+  private trunk = batch(trunk(), true, matte(new THREE.MeshStandardMaterial({ roughness: 1, map: detail('bark') })))
+  private leaves = batch(whorl(8, 5), true, crownMaterial())
+  private rock = batch(
+    unitStone(83, 1.2, 1, 1.05, { round: 0.62, cuts: 13, bite: 0.24, steps: 7 }).scale(2, 2, 2),
+    true,
+    matte(new THREE.MeshStandardMaterial({ roughness: 0.92, vertexColors: true })),
+  )
+  private bare = batch(deadTree(), true, matte(new THREE.MeshStandardMaterial({ roughness: 1, map: detail('bark') })))
+  /** What shows in the broken face of an ore-bearing rock: wet metal, not a jewel. */
+  private lode = batch(
+    unitStone(89, 1, 0.7, 0.8, { round: 0.6, cuts: 7, steps: 4 }).scale(2, 2, 2),
+    true,
+    new THREE.MeshStandardMaterial({ roughness: 0.34, metalness: 0.62, emissive: 0x2a2018, vertexColors: true }),
+  )
+  private hulk = batch(
+    wreck(),
+    true,
+    new THREE.MeshStandardMaterial({ roughness: 0.58, metalness: 0.35, vertexColors: true, side: THREE.DoubleSide }),
+  )
   private box = batch(new THREE.BoxGeometry())
   private chip = batch(new THREE.OctahedronGeometry(), false)
   private rings = batch(new THREE.RingGeometry(0.93, 1, 40).rotateX(-Math.PI / 2), false)
-  private parts = [this.trunk, this.leaves, this.rock, this.box, this.chip, this.rings, this.pots]
+  private parts = [
+    this.trunk,
+    this.leaves,
+    this.rock,
+    this.box,
+    this.chip,
+    this.rings,
+    this.pots,
+    this.lode,
+    this.hulk,
+    this.bare,
+  ]
   private dummy = new THREE.Object3D()
   private color = new THREE.Color()
   private point = new THREE.Vector3()
@@ -76,7 +117,9 @@ export class FieldView {
   private pivot = new THREE.Matrix4()
   private bend = new THREE.Matrix4()
   constructor(scene: THREE.Scene, layer: HTMLElement) {
-    for (const mesh of [this.trunk, this.leaves, this.rock]) cutAway(mesh.material, mesh !== this.rock)
+    for (const mesh of [this.trunk, this.leaves, this.bare, this.rock]) cutAway(mesh.material, mesh !== this.rock)
+    needles(this.leaves.material)
+    weathered(this.rock.material, { map: 'rock', span: 1.9 })
     this.root.add(...this.parts)
     scene.add(this.root)
     this.layer = layer
@@ -187,7 +230,8 @@ export class FieldView {
       if (tag.hidden !== hidden) tag.el.hidden = tag.hidden = hidden
       // Out of sight: the camera sees at most this far around the hero.
       if (Math.abs(x - p.x) > 25 || y - p.y > 15 || p.y - y > 25) continue
-      if (kind === 'wood' && !depleted && n.fallAge === undefined && sight.crown(x, 2.3, y, 1)) sight.tree()
+      if (kind === 'wood' && settled.living && !depleted && n.fallAge === undefined && sight.crown(x, 2.3, y, 1))
+        sight.tree()
       const c = resource ? deposits[n.kind].color : completed ? 0x87f4c8 : 0xffcb76
       if (!depleted) {
         const radius = (selected ? 1.12 : 0.9) + 0.035 * Math.sin(time * 3 + n.x)
@@ -225,24 +269,27 @@ export class FieldView {
           .makeRotationY(n.yaw)
           .multiply(this.bend.makeRotationX(tilt + wobble))
           .setPosition(x, 0.27, y)
-        this.draw(this.trunk, 0, 1.68, 0, scale, 3.55, scale, 0x804d2d, 0, 0, true)
-        for (let i = 0; i < 4; i++) {
-          const w = (1.03 - i * 0.15) * scale * Math.max(0.28, 1 - Math.max(0, elapsed - 1))
-          this.draw(this.leaves, 0, 1.75 + i * 0.5, 0, w, 1.68 * scale, w, LEAF_TINTS[i], i * 0.74, 0, true)
+        if (!settled.living) {
+          // Where no spruce could stand, an old dead tree does.
+          this.draw(this.bare, 0, -0.12, 0, scale, scale, scale, 0xa08a76, n.x, 0, true)
+          continue
         }
-        for (let i = 0; i < 6; i++) {
-          const a = i * 2.39
+        this.draw(this.trunk, 0, 1.68, 0, scale, 3.75, scale, 0x8a7560, 0, 0, true)
+        // Four whorls, each smaller and lighter than the one it grows out of.
+        const lean = Math.max(0.28, 1 - Math.max(0, elapsed - 1))
+        for (let i = 0; i < 4; i++) {
+          const w = (1.42 - i * 0.31) * scale * lean
           this.draw(
             this.leaves,
-            Math.sin(a) * 0.58,
-            1.58 + i * 0.26,
-            Math.cos(a) * 0.58,
-            0.42 * scale,
-            0.96 * scale,
-            0.49 * scale,
-            0x36684b,
-            a,
-            0.42,
+            0,
+            1.5 + i * 0.66,
+            0,
+            w,
+            (0.92 - i * 0.05) * scale,
+            w,
+            LEAF_TINTS[i],
+            i * 0.74,
+            0,
             true,
           )
         }
@@ -250,8 +297,7 @@ export class FieldView {
       }
       if (depleted) continue
       if (kind === 'scrap') {
-        for (let i = 0; i < 4; i++)
-          this.draw(this.box, x, 0.17 + i * 0.17, y, 1.21, 0.27, 0.68, i % 2 ? 0x778387 : 0x9c5535, i * 1.1, wobble)
+        this.draw(this.hulk, x, 0, y, fraction, fraction, fraction, 0x9aa3a5, x * 1.7, wobble)
       } else {
         this.draw(
           this.rock,
@@ -267,21 +313,29 @@ export class FieldView {
         )
         this.draw(this.rock, x - 0.52, 0.25, y + 0.46, 0.58, 0.55 * fraction, 0.51, 0x707973, y + 0.5)
       }
-      if (kind === 'goldOre')
-        for (let j = 0; j < 9; j++) {
+      // A seam runs over the shoulder of the rock and breaks up into lumps.
+      if (kind === 'goldOre' || kind === 'ore') {
+        const gold = kind === 'goldOre'
+        for (let j = 0; j < 11; j++) {
+          const t = j / 10 - 0.5,
+            a = x + t * 2.6,
+            side = j % 3 ? 0.07 : -0.09
+          const up = 0.98 - Math.abs(t) * 1.15 + side
+          const size = (0.1 + 0.055 * ((j * 7) % 4)) * (1 - Math.abs(t) * 0.7)
           this.draw(
-            this.chip,
-            x + 0.59 * Math.sin(j * 2.39),
-            (0.42 + 0.059 * j) * fraction,
-            y + 0.48 * Math.cos(j * 2.39),
-            0.25,
-            0.44,
-            0.28,
-            j % 2 ? 0xa6691f : 0xffe270,
-            j,
-            0.62 + wobble,
+            this.lode,
+            x + (0.34 + Math.abs(t) * 1.05) * Math.cos(a) * fraction,
+            Math.max(0.12, up) * fraction,
+            y + (0.3 + Math.abs(t) * 0.85) * Math.sin(a) * fraction,
+            size * 1.35,
+            size * 0.8,
+            size,
+            gold ? (j % 2 ? 0xd99a2c : 0xffd46a) : j % 2 ? 0xb06a3c : 0xe0986a,
+            j * 1.7,
+            0.5 + wobble,
           )
         }
+      }
       for (let i = 0; i < 6; i++) {
         const a = i * 2.4 + x
         this.draw(
@@ -296,21 +350,22 @@ export class FieldView {
           a,
         )
       }
-      for (let i = 0; i < 4; i++) {
-        const a = i * 1.57 + x
-        this.draw(
-          this.chip,
-          x + 0.48 * Math.cos(a),
-          fraction * (kind === 'essence' ? 1.31 : 1.1),
-          y + 0.48 * Math.sin(a),
-          0.13,
-          (kind === 'essence' ? 0.65 : 0.27) * fraction,
-          0.105,
-          c,
-          a,
-          0.36 + wobble,
-        )
-      }
+      if (kind === 'essence')
+        for (let i = 0; i < 4; i++) {
+          const a = i * 1.57 + x
+          this.draw(
+            this.chip,
+            x + 0.48 * Math.cos(a),
+            fraction * 1.31,
+            y + 0.48 * Math.sin(a),
+            0.13,
+            0.65 * fraction,
+            0.105,
+            c,
+            a,
+            0.36 + wobble,
+          )
+        }
     }
     if (sim)
       for (const urn of sim.urns) {

@@ -5,6 +5,7 @@ import type { CombatSim, Enemy, Pickup } from './combat.ts'
 import type { Omens } from './omens.ts'
 import { ALTAR, CHEST_TICKS, TEMPERS } from './champions.ts'
 import { RUNE_COLORS } from './runes.ts'
+import { hewnStone, weathered } from './nature.ts'
 import { GOODS, isGood, type Good } from './goods.ts'
 import { SPECIES } from './bestiary.ts'
 
@@ -15,6 +16,8 @@ import { SPECIES } from './bestiary.ts'
  */
 const TAU = Math.PI * 2
 const SEEN = 21
+/** Pillars of light and flames that can stand at once. */
+const LIGHTS = 36
 
 type Paint = (x: number, y: number, z: number) => THREE.ColorRepresentation
 const ink = new THREE.Color()
@@ -46,38 +49,97 @@ function shaper(seed: number) {
   return () => (s = (s * 16807) % 2147483647) / 2147483647
 }
 
-/** A crystal: six sides, a waist and a point. */
-function shard(height: number, girth: number) {
-  return new THREE.LatheGeometry(
-    [new THREE.Vector2(girth * 0.62, 0), new THREE.Vector2(girth, height * 0.58), new THREE.Vector2(0, height)],
-    6,
-  )
+/** Field stone for the foot of things, low in corners since it is painted face by face. */
+const hewn = (seed: number, w: number, h: number, d: number, steps = 3) => {
+  const g = hewnStone(seed, w, h, d, { round: 0.7, cuts: 7, steps })
+  g.deleteAttribute('color')
+  return g
 }
 
+/** An iron cauldron of burning pitch on three stones. Whoever set it here meant to come back for it. */
 export function bloomGeometry() {
-  const random = shaper(41)
   const parts: THREE.BufferGeometry[] = []
-  // A split husk of dark stone, and the light it failed to hold.
-  for (let i = 0; i < 7; i++) {
-    const a = (i * TAU) / 7
-    const plate = new THREE.DodecahedronGeometry(0.24)
-      .scale(0.8, 0.95 + random() * 0.4, 0.5)
-      .rotateX(-0.42)
-      .translate(0, 0.17, 0.37)
-      .rotateY(a)
-    parts.push(paint(plate, (_x, y) => (y > 0.3 ? '#4a4048' : '#241f29')))
-  }
-  parts.push(paint(new THREE.IcosahedronGeometry(0.3, 1).scale(1, 0.85, 1).translate(0, 0.27, 0), '#3a1206', 1))
-  for (let i = 0; i < 9; i++) {
+  const line = (points: [number, number][]) => points.map(([x, y]) => new THREE.Vector2(x, y))
+  const pot = new THREE.LatheGeometry(
+    line([
+      [0.02, 0.16],
+      [0.26, 0.18],
+      [0.41, 0.31],
+      [0.45, 0.47],
+      [0.4, 0.62],
+      [0.35, 0.68],
+      [0.41, 0.72],
+      [0.43, 0.77],
+      [0.38, 0.78],
+      [0.32, 0.7],
+    ]),
+    12,
+  )
+  parts.push(
+    paint(pot, (x, y, z) => (y > 0.7 ? '#6a625c' : Math.sin(x * 21 + z * 17 + y * 9) > 0.55 ? '#4d382c' : '#2c2b31')),
+  )
+  // The pitch, crusted over and cracked, glows from below.
+  parts.push(
+    paint(
+      new THREE.LatheGeometry(
+        line([
+          [0.36, 0.69],
+          [0.24, 0.735],
+          [0.1, 0.76],
+          [0, 0.765],
+        ]).reverse(),
+        10,
+      ),
+      '#401204',
+      1,
+    ),
+  )
+  for (let i = 0; i < 5; i++) {
     const a = i * 2.4,
-      lean = i ? 0.24 + 0.34 * random() : 0,
-      tall = i ? 0.42 + 0.38 * random() : 0.98
-    const crystal = shard(tall, 0.085 + 0.045 * random())
-      .rotateX(lean)
-      .rotateY(a)
-      .translate(Math.sin(a) * lean * 0.36, 0.2, Math.cos(a) * lean * 0.36)
+      r = 0.08 + 0.035 * i
     parts.push(
-      paint(crystal, (_x, y) => (y > 0.75 ? '#ffd9a8' : y > 0.45 ? '#a4481c' : '#3d1610'), i % 2 ? 0.55 : 0.85),
+      paint(
+        new THREE.IcosahedronGeometry(0.08, 0).scale(1.3, 0.5, 1).translate(Math.cos(a) * r, 0.752, Math.sin(a) * r),
+        '#1b1513',
+        0.12,
+      ),
+    )
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = (i * TAU) / 3 + 0.4
+    parts.push(
+      paint(
+        new THREE.CylinderGeometry(0.035, 0.05, 0.26, 4).rotateX(0.24).translate(0, 0.14, 0.34).rotateY(a),
+        '#25242a',
+      ),
+      paint(
+        hewn(211 + i, 0.34, 0.2, 0.28, 2)
+          .translate(0, 0.05, 0.43)
+          .rotateY(a),
+        '#6c675f',
+      ),
+    )
+  }
+  for (const side of [-1, 1])
+    parts.push(
+      paint(new THREE.TorusGeometry(0.09, 0.022, 3, 6).rotateY(Math.PI / 2).translate(side * 0.46, 0.57, 0), '#55504d'),
+    )
+  // Charred logs under it, still red along their edges.
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.62 + 0.2
+    parts.push(
+      paint(
+        new THREE.CylinderGeometry(0.045, 0.055, 0.62, 4, 1, true)
+          .rotateZ(Math.PI / 2 - 0.22)
+          .translate(0.2, 0.09, 0)
+          .rotateY(a),
+        '#231b18',
+      ),
+      paint(
+        new THREE.OctahedronGeometry(0.055).translate(Math.cos(a) * 0.16, 0.06, Math.sin(a) * 0.16),
+        '#3a0f04',
+        0.9,
+      ),
     )
   }
   return mergeGeometries(parts)!
@@ -85,7 +147,7 @@ export function bloomGeometry() {
 
 export function stoneGeometry() {
   const parts: THREE.BufferGeometry[] = []
-  const menhir = new THREE.CylinderGeometry(0.21, 0.42, 2.1, 5, 6).translate(0, 1.05, 0)
+  const menhir = new THREE.CylinderGeometry(0.21, 0.42, 2.1, 9, 9).translate(0, 1.05, 0)
   const at = menhir.getAttribute('position')
   for (let i = 0; i < at.count; i++) {
     const y = at.getY(i)
@@ -137,10 +199,7 @@ export function stoneGeometry() {
   for (let i = 0; i < 6; i++) {
     const a = i * 1.13
     parts.push(
-      paint(
-        new THREE.DodecahedronGeometry(0.15).scale(1, 0.6, 1).translate(Math.cos(a) * 0.48, 0.05, Math.sin(a) * 0.48),
-        '#3b4152',
-      ),
+      paint(hewn(230 + i, 0.32, 0.2, 0.26, 2).translate(Math.cos(a) * 0.48, 0.05, Math.sin(a) * 0.48), '#565c6c'),
     )
   }
   return mergeGeometries(parts)!
@@ -155,8 +214,7 @@ export function teethGeometry() {
       r = 0.36 * Math.sqrt(i)
     parts.push(
       paint(
-        new THREE.DodecahedronGeometry(0.34)
-          .scale(1.25, 0.2, 1)
+        hewn(240 + i, 0.86, 0.17, 0.66)
           .rotateY(a)
           .rotateZ((random() - 0.5) * 0.3)
           .translate(Math.cos(a) * r, 0.02, Math.sin(a) * r),
@@ -169,7 +227,7 @@ export function teethGeometry() {
       a = i * 2.39996,
       tall = (1.24 - r * 0.42) * (0.82 + 0.36 * random()),
       girth = 0.145 + 0.045 * random()
-    const fang = new THREE.ConeGeometry(girth, tall, 7, 5).translate(0, tall / 2, 0)
+    const fang = new THREE.ConeGeometry(girth, tall, 7, 4).translate(0, tall / 2, 0)
     const at = fang.getAttribute('position')
     // Every fang curls inward: what lands here does not slide off.
     for (let v = 0; v < at.count; v++) at.setX(v, at.getX(v) - 0.3 * (at.getY(v) / tall) ** 2 * tall)
@@ -194,8 +252,7 @@ export function teethGeometry() {
     const a = (i * TAU) / 11 + random() * 0.3
     parts.push(
       paint(
-        new THREE.DodecahedronGeometry(0.13 + 0.08 * random())
-          .scale(1.2, 0.6, 0.85)
+        hewn(260 + i, 0.28 + 0.16 * random(), 0.2, 0.26, 2)
           .rotateY(-a)
           .translate(Math.cos(a) * (1.22 + random() * 0.16), 0.04, Math.sin(a) * (1.22 + random() * 0.16)),
         i % 3 ? '#6b5a4c' : '#86705a',
@@ -505,12 +562,30 @@ const beamFragment = /* glsl */ `
 uniform float clock;
 varying vec2 vUv;
 varying vec4 vTone;
+float speck(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float lump(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3. - 2. * f);
+  return mix(mix(speck(i), speck(i + vec2(1., 0.)), f.x), mix(speck(i + vec2(0., 1.)), speck(i + vec2(1., 1.)), f.x), f.y);
+}
 void main() {
   float side = abs(vUv.x - .5) * 2.;
   float core = exp(-side * side * 26.), veil = exp(-side * side * 3.6) * (1. - side);
   float rise = pow(1. - vUv.y, 1.7) * smoothstep(0., .05, vUv.y);
   float mote = smoothstep(.93, 1., sin(vUv.y * 34. - clock * 3.1 + side * 5.) * .5 + .5) * (1. - side);
-  gl_FragColor = vec4(vTone.rgb * vTone.a * rise * (core * .75 + veil * .34 + mote * .4), 1.);
+  vec3 lit = vTone.rgb * vTone.a * rise * (core * .75 + veil * .34 + mote * .4);
+  if (vTone.a < 0.) {
+    // Fire. Two sheets of noise climb at different speeds and gnaw at a teardrop.
+    float t = clock * 1.6 - vTone.a * 7.;
+    vec2 p = vec2((vUv.x - .5) * 2., vUv.y);
+    p.x += (sin(p.y * 6. - t * 5.) * .16 + sin(p.y * 13. - t * 8.3 + 1.7) * .07) * p.y;
+    float gnaw = lump(vec2(p.x * 2.6, p.y * 2.4 - t * 2.1)) * .62 + lump(vec2(p.x * 5.3 + 4., p.y * 5. - t * 3.7)) * .38;
+    float body = 1. - length(vec2(p.x * (1.15 + p.y * 1.5), (p.y - .3) * (p.y > .3 ? 1.32 : 2.9)));
+    float heat = clamp(body * 1.9 - gnaw * (.55 + p.y * 1.1), 0., 1.);
+    vec3 hot = mix(vTone.rgb, vec3(1., .94, .8), smoothstep(.45, 1., heat));
+    lit = hot * smoothstep(.02, .3, heat) * (.55 + 1.5 * heat) * abs(vTone.a) * smoothstep(0., .07, vUv.y);
+  }
+  gl_FragColor = vec4(lit, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`
@@ -604,7 +679,7 @@ export class SpoilsView {
           '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vLight + vColor * 0.2;',
         )
     }
-    solid.customProgramCacheKey = () => 'spoils'
+    weathered(solid, { map: 'rock', span: 1.15, settles: false, own: true, grain: 0.42, relief: 0.5 })
     this.solid = solid
     this.bloom = new Batch('Blooms', bloomGeometry(), solid, 9)
     this.stone = new Batch('Storm stones', stoneGeometry(), solid, 4)
@@ -640,7 +715,7 @@ export class SpoilsView {
       this.wing,
     ]
     const card = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0)
-    this.tones = new THREE.InstancedBufferAttribute(new Float32Array(24 * 4), 4).setUsage(THREE.DynamicDrawUsage)
+    this.tones = new THREE.InstancedBufferAttribute(new Float32Array(LIGHTS * 4), 4).setUsage(THREE.DynamicDrawUsage)
     card.setAttribute('aTone', this.tones)
     this.beams = new THREE.InstancedMesh(
       card,
@@ -652,7 +727,7 @@ export class SpoilsView {
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       }),
-      24,
+      LIGHTS,
     )
     this.beams.name = 'Light over finds'
     this.beams.count = 0
@@ -673,12 +748,16 @@ export class SpoilsView {
     return this.matrix.compose(this.at.set(x, y, z), this.turn, this.size.set(size, tall, size))
   }
 
-  beam(x: number, y: number, height: number, width: number, light: THREE.Color, strength: number) {
+  /** A flame that stands on something. */
+  flame(x: number, foot: number, y: number, height: number, width: number, light: THREE.Color, strength: number) {
+    this.beam(x, y, height, width, light, -strength, foot)
+  }
+  beam(x: number, y: number, height: number, width: number, light: THREE.Color, strength: number, foot = 0.02) {
     const i = this.beams.count
     if (i === this.beams.instanceMatrix.count) return
     this.beams.setMatrixAt(
       i,
-      this.matrix.compose(this.at.set(x, 0.02, y), this.turn.identity(), this.size.set(width, height, 1)),
+      this.matrix.compose(this.at.set(x, foot, y), this.turn.identity(), this.size.set(width, height, 1)),
     )
     this.tones.setXYZW(i, light.r, light.g, light.b, strength)
     this.beams.count++
@@ -703,6 +782,7 @@ export class SpoilsView {
             heat,
             1.1 + 5 * p * p,
           )
+          this.flame(x, 0.6, y, 1.5 + 2.6 * p, 1.1 + 1.1 * p, heat, 1.1 + 1.3 * p)
           omens.add('disc', x, y, 0, 1, 0, TRAP.bloom.reach, p, heat, 0.75)
           continue
         }
@@ -716,6 +796,8 @@ export class SpoilsView {
           heat,
           (0.75 + 0.35 * Math.sin(t * 2.4 + x)) * grown,
         )
+        if (grown > 0.4)
+          this.flame(x, 0.6 * size, y, 1.5 * grown, 1.05 * grown, heat, 0.72 + 0.09 * Math.sin(t * 9 + x * 3))
       } else if (trap.kind === 'stone') {
         const rest = Math.max(0, (trap.readyAt - sim.tick) / TRAP.stone.rest)
         const flash = since < 0.5 ? (1 - since * 2) ** 2 * 6 : 0

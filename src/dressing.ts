@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Site } from './landmarks.ts'
 import { matte } from './shading.ts'
+import { drift as windDrift, unitStone, weathered } from './nature.ts'
 
 /**
  * Low ground detail for the sites without a meadow: snow drifts and ice for
@@ -46,14 +47,12 @@ function point(random: Random, inner: number, outer: number) {
   return [Math.cos(a) * r, Math.sin(a) * r] as const
 }
 
-/** A flat-bottomed mound: an icosphere with everything below the waist pressed into the ground. */
-function mound() {
-  const geometry = new THREE.IcosahedronGeometry(1, 2)
-  const p = geometry.getAttribute('position')
-  for (let i = 0; i < p.count; i++) p.setY(i, Math.max(0, p.getY(i)) * (1 - 0.14 * Math.abs(p.getX(i))))
-  geometry.computeVertexNormals()
-  return geometry
+/** Loose stone of any size, photographed rock on a small hewn shape. */
+function rubbleStone(seed: number, flat = 0.75) {
+  return unitStone(seed, 1, flat, 0.85, { round: 0.7, steps: 3 }).scale(2, 2, 2)
 }
+const looseRock = () =>
+  weathered(matte(new THREE.MeshStandardMaterial({ roughness: 0.93, vertexColors: true })), { map: 'rock', span: 1.7 })
 
 function layer(
   name: string,
@@ -83,10 +82,10 @@ function layer(
 }
 
 /** Lambert surface whose per-instance colour also glows, for bioluminescence and glass glints. */
-function glowing(strength: number, standard = false) {
+function glowing(strength: number, standard = false, facets = true) {
   const material = standard
     ? new THREE.MeshStandardMaterial({ roughness: 0.14, metalness: 0.12, flatShading: true })
-    : new THREE.MeshLambertMaterial({ flatShading: true })
+    : new THREE.MeshLambertMaterial({ flatShading: facets })
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <emissivemap_fragment>',
@@ -95,7 +94,7 @@ function glowing(strength: number, standard = false) {
         ';\n#endif',
     )
   }
-  material.customProgramCacheKey = () => 'glow' + strength
+  material.customProgramCacheKey = () => 'glow' + strength + facets
   return material
 }
 
@@ -176,22 +175,29 @@ function snowfield(site: Site, random: Random, height: Height): Dressing {
   // Drifts lie along the prevailing wind, long and low like real sastrugi.
   const drift = scatter(site, random, height, 3.8, 44, (p) => {
     const s = 0.3 + random() ** 1.8 * 0.95
-    p.sx = s * (1.2 + random() * 0.7)
-    p.sy = s * (0.34 + random() * 0.16)
-    p.sz = s * (0.6 + random() * 0.3)
+    p.sx = s * (1.9 + random() * 1.1)
+    p.sy = s * (0.38 + random() * 0.18)
+    p.sz = s * (1.05 + random() * 0.5)
     p.yaw = 0.42 + (random() - 0.5) * 0.5
     p.y -= s * 0.08
   })
   // Darker than the crust: the lit crest meets the surrounding snow and the
   // flanks fall into blue shade, so a drift reads by its form, not its outline.
   const shade = new THREE.Color(0x8fb0c4)
-  const snow = matte(new THREE.MeshStandardMaterial({ roughness: 0.9 }))
-  const drifts = layer('Snow drifts', mound(), snow, 380, (dummy, color) => {
+  const snow = weathered(
+    matte(new THREE.MeshStandardMaterial({ roughness: 0.9, vertexColors: true, transparent: true, depthWrite: false })),
+    {
+      map: 'snow',
+      span: 5.3,
+      settles: false,
+    },
+  )
+  const drifts = layer('Snow drifts', windDrift(), snow, 380, (dummy, color) => {
     if (!drift(dummy)) return false
-    color.setHex(0xbcd3df).lerp(shade, random() * 0.35)
+    color.setHex(0xa9c8da).lerp(shade, random() * 0.4)
     return true
   })
-  drifts.castShadow = true
+  drifts.renderOrder = -2
   return { meshes: [drifts, iceShards(site, random, height, false)] }
 }
 
@@ -230,7 +236,6 @@ function steppe(site: Site, random: Random, height: Height): Dressing {
       .multiplyScalar(0.88 + random() * 0.34)
     return true
   })
-  const stone = matte(new THREE.MeshStandardMaterial({ roughness: 0.93, flatShading: true }))
   const rubble = scatter(site, random, height, 3.6, 42, (p) => {
     const s = 0.06 + random() ** 2.4 * 0.42
     p.sx = s * (1 + random() * 0.8)
@@ -238,7 +243,7 @@ function steppe(site: Site, random: Random, height: Height): Dressing {
     p.sz = s
     p.y -= s * 0.2
   })
-  const stones = layer('Limestone rubble', new THREE.DodecahedronGeometry(1, 0), stone, 420, (dummy, color) => {
+  const stones = layer('Limestone rubble', rubbleStone(41), looseRock(), 420, (dummy, color) => {
     if (!rubble(dummy)) return false
     color.setHex(0xcbb894).multiplyScalar(0.66 + random() * 0.42)
     return true
@@ -262,25 +267,42 @@ function glassland(site: Site, random: Random, height: Height, pyramid: boolean)
     (color, i) => color.setHex(tints[i % tints.length]).multiplyScalar(0.75 + random() * 0.4),
   )
   if (!pyramid) return { meshes: [shards] }
-  const sand = matte(new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true }))
-  const blocks = layer('Sandstone rubble', new THREE.BoxGeometry(), sand, 180, (dummy, color) => {
-    const [x, z] = point(random, 4, 42)
-    if (blocked(site, x, z)) return false
-    const s = 0.12 + random() ** 2 * 0.5
-    dummy.position.set(x, height(x, z) + s * 0.2, z)
-    dummy.rotation.set((random() - 0.5) * 0.5, random() * tau, (random() - 0.5) * 0.4)
-    dummy.scale.set(s * (1 + random()), s * 0.6, s)
-    color.setHex(0xb98a5f).multiplyScalar(0.7 + random() * 0.35)
-    return true
-  })
+  const blocks = layer(
+    'Sandstone rubble',
+    unitStone(43, 1, 0.8, 0.9, { round: 0.18, bite: 0.12, cuts: 7, steps: 3 }),
+    looseRock(),
+    180,
+    (dummy, color) => {
+      const [x, z] = point(random, 4, 42)
+      if (blocked(site, x, z)) return false
+      const s = 0.12 + random() ** 2 * 0.5
+      dummy.position.set(x, height(x, z) + s * 0.2, z)
+      dummy.rotation.set((random() - 0.5) * 0.5, random() * tau, (random() - 0.5) * 0.4)
+      dummy.scale.set(s * (1 + random()), s * 0.6, s)
+      color.setHex(0xb98a5f).multiplyScalar(0.7 + random() * 0.35)
+      return true
+    },
+  )
   return { meshes: [shards, blocks] }
 }
 
 function underworld(site: Site, random: Random, height: Height): Dressing {
-  const cap = new THREE.SphereGeometry(1, 8, 4, 0, tau, 0, Math.PI / 2)
+  const cap = new THREE.LatheGeometry(
+    [
+      [0.02, 0.34],
+      [0.55, 0.3],
+      [0.98, -0.02],
+      [1.02, 0.1],
+      [0.9, 0.44],
+      [0.62, 0.76],
+      [0.28, 0.95],
+      [0, 1],
+    ].map(([x, y]) => new THREE.Vector2(x, y)),
+    12,
+  )
   const stem = new THREE.CylinderGeometry(0.55, 0.8, 1, 6).translate(0, 0.5, 0)
-  const glowCaps = glowing(1.15)
-  const stems = new THREE.MeshLambertMaterial({ flatShading: true })
+  const glowCaps = glowing(0.8, false, false)
+  const stems = new THREE.MeshLambertMaterial()
   type Shroom = { x: number; z: number; y: number; h: number; r: number; tint: number }
   const grove: Shroom[] = []
   const tints = [0x9d7cff, 0x6fe3ff, 0xc98bff, 0x7dffd8]
@@ -317,7 +339,6 @@ function underworld(site: Site, random: Random, height: Height): Dressing {
 }
 
 function rubbleField(site: Site, random: Random, height: Height, vault: boolean): Dressing {
-  const stone = matte(new THREE.MeshStandardMaterial({ roughness: 0.92, flatShading: true }))
   const piece = scatter(site, random, height, 3.8, 42, (p) => {
     const s = 0.07 + random() ** 2.3 * 0.46
     p.sx = s * (1 + random() * (vault ? 1.4 : 0.7))
@@ -328,8 +349,8 @@ function rubbleField(site: Site, random: Random, height: Height, vault: boolean)
   })
   const chunks = layer(
     vault ? 'Broken tiles' : 'Chalk rubble',
-    vault ? new THREE.BoxGeometry() : new THREE.DodecahedronGeometry(1, 0),
-    stone,
+    vault ? unitStone(47, 1, 0.5, 0.9, { round: 0.12, bite: 0.14, cuts: 6, steps: 3 }) : rubbleStone(45),
+    looseRock(),
     480,
     (dummy, color) => {
       if (!piece(dummy)) return false

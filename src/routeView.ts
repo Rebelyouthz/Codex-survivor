@@ -2,6 +2,7 @@ import { RELIQUARY } from './campLayout.ts'
 import { lamp } from './lanterns.ts'
 import { redKnot, KNOT_TIP } from './redKnot.ts'
 import * as THREE from 'three'
+import { unitStone, type Dress } from './nature.ts'
 import { CAMP_RADIUS, CLEAR_RADIUS, FIELD_RADIUS } from './combat.ts'
 
 export type GroundPoint = { x: number; y: number }
@@ -70,19 +71,22 @@ class Props {
     const group = new THREE.Group()
     group.name = name
     const matte = new THREE.MeshStandardMaterial({ roughness: 0.82, flatShading: true })
+    matte.userData.wears = { map: 'rock', span: 2.1, settles: false } satisfies Dress
+    const stone = new THREE.MeshStandardMaterial({ roughness: 0.92, vertexColors: true })
+    stone.userData.wears = { map: 'rock', span: 2.1 } satisfies Dress
     const light = new THREE.MeshBasicMaterial({ toneMapped: false })
     const tint = new THREE.Color()
     for (const [kind, parts] of this.pieces) {
       const geometry =
         kind === 'rock'
-          ? new THREE.DodecahedronGeometry(0.55)
+          ? unitStone(67, 1, 0.8, 0.9, { round: 0.5, steps: 5 }).scale(1.1, 1.1, 1.1)
           : kind === 'post'
             ? new THREE.CylinderGeometry(0.4, 0.5, 1, 9)
             : kind === 'spark'
               ? new THREE.OctahedronGeometry(0.5)
               : new THREE.BoxGeometry()
       const lit = kind !== 'lamp' && kind !== 'spark'
-      const mesh = new THREE.InstancedMesh(geometry, lit ? matte : light, parts.length)
+      const mesh = new THREE.InstancedMesh(geometry, kind === 'rock' ? stone : lit ? matte : light, parts.length)
       for (let i = 0; i < parts.length; i++) {
         mesh.setMatrixAt(i, parts[i].matrix)
         mesh.setColorAt(i, tint.setHex(parts[i].color))
