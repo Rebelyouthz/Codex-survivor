@@ -3,7 +3,6 @@ import type { CombatEvent, CombatSim } from './combat.ts'
 import { FOURTH, FOURTH_AT, turned, type Hazard } from './host.ts'
 import type { Omens } from './omens.ts'
 import { crackMap } from './blakulla.ts'
-import { matte } from './shading.ts'
 
 /** The fire of the blue hill, and the light of an open door. Blue hurts, gold saves: nothing else is coloured so here. */
 const BLUE = new THREE.Color(0x4fb0ff)
@@ -107,10 +106,13 @@ export class HostView {
             float y = at.y, seed = look.y * 31.;
             // Tongues: thin, tall noise that runs upwards and pulls the body apart towards the tip.
             float x = at.x + sin(y * 4.6 - clock * 6. + seed) * .16 * y;
-            float a = texture2D(cells, vec2(x * .34 + seed, y * .15 - clock * .31)).b;
-            float b = texture2D(cells, vec2(x * .62 - seed, y * .3 - clock * .52)).b;
+            // The grain keeps its size, so a tall flame has more tongues instead of larger ones.
+            float grain = clamp(look.w * .62, 1., 2.3);
+            float a = texture2D(cells, vec2(x * .34, y * .15) * grain + vec2(seed, -clock * .31)).b;
+            float b = texture2D(cells, vec2(x * .62, y * .3) * grain + vec2(-seed, -clock * .52)).b;
             float gnaw = a * .75 + b * .55;
-            float body = 1. - length(vec2(x * (1.05 + y * .55), (y - .2) * (y > .2 ? 1.2 : 4.6)));
+            float slim = 1. + .5 * fract(seed * 1.7) * step(1.2, grain);
+            float body = 1. - length(vec2(x * (1.05 + y * .55) * slim, (y - .2) * (y > .2 ? 1.2 : 4.6)));
             float heat = clamp(body * 2. + .12 - gnaw * (.55 + y * 1.7), 0., 1.) * look.x;
             if (heat < .015) discard;
             vec3 tone = mix(vec3(.05, .32, 1.), vec3(1., .56, .14), look.z);
@@ -261,11 +263,15 @@ export class HostView {
             float ring = exp(-pow((far - pulse * 34.) * .42, 2.)) * (1. - pulse);
             float heat = (vein * (.42 + .75 * boil) + haze) * smoothstep(.08, .5, rise) + ring * .8;
             float flash = (1. - burst) * (1. - burst);
-            heat = mix(heat + flash * (1.05 - .95 * boil), 0., safe);
+            // The fourth: every crack splits open, and the fire eats the plates between them from their edges.
+            float torn = .34 * flash + .02;
+            float split = 1. - smoothstep(torn * .12, torn, crack + (boil - .5) * .1);
+            float front = exp(-pow((far - burst * 46.) * .2, 2.));
+            heat = mix(heat + flash * (split * 1.5 + .16 * (1. - boil)) + front * flash * .45, 0., safe);
             vec3 lit = heatOf(vec3(.04, .27, 1.), heat) + vec3(1., .66, .22) * glow * (.7 + .3 * sin(clock * 6.));
             gl_FragColor = vec4(lit, 1.);
             #include <colorspace_fragment>
-            float shade = (.5 * smoothstep(0., .25, rise) + .3 * flash) * (1. - safe);
+            float shade = (.5 * smoothstep(0., .25, rise) + .8 * smoothstep(1., .55, burst)) * (1. - safe);
             gl_FragColor = vec4(gl_FragColor.rgb, clamp(shade, 0., .8));
           }`,
       }),
@@ -301,17 +307,22 @@ export class HostView {
     for (let i = 0; i < bronze.count; i++) {
       const y = bronze.getY(i),
         band = y < 0.06 || Math.abs(y - 0.28) < 0.02 || Math.abs(y - 0.73) < 0.02 || y > 0.9
-      const [r, g, b] = band ? [0.95, 0.66, 0.3] : [0.23 + 0.12 * y, 0.21 + 0.07 * y, 0.15]
+      const [r, g, b] = band ? [0.62, 0.45, 0.2] : [0.075 + 0.04 * y, 0.095 + 0.05 * y, 0.08 + 0.03 * y]
       tones.set([r!, g!, b!], i * 3)
     }
     bell.setAttribute('color', new THREE.BufferAttribute(tones, 3))
-    this.bells = new THREE.InstancedMesh(
-      bell,
-      matte(
-        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.35, emissive: 0x1c1606 }),
-      ),
-      BELLS,
-    )
+    const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.5 })
+    // The fire it brings lights it from below, and the black sun draws its edge.
+    metal.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        float edge = 1. - clamp(dot(normalize(normal), normalize(vViewPosition)), 0., 1.);
+        totalEmissiveRadiance += vec3(.95, .62, .3) * edge * edge * edge * .55 + vec3(.05, .3, 1.) * edge * .16;`,
+      )
+    }
+    metal.customProgramCacheKey = () => 'host-bell'
+    this.bells = new THREE.InstancedMesh(bell, metal, BELLS)
     this.bells.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     this.bells.castShadow = true
     this.root.name = 'The host’s fire'
@@ -335,6 +346,7 @@ export class HostView {
     b[i] = heat
     b[i + 1] = seed - Math.floor(seed)
     b[i + 2] = gold
+    b[i + 3] = size
   }
   private ring(x: number, z: number, r: number, half: number, height: number, heat: number, gold = 0, h?: Hazard) {
     if (this.ringCount === RINGS || heat <= 0.02) return
@@ -439,19 +451,25 @@ export class HostView {
       u.pulse!.value = this.pulse
       const goat = sim.enemies.find((e) => e.active && e.kind === 'boss')
       if (goat) (u.host!.value as THREE.Vector2).set(goat.x, goat.y)
-      if (this.burst < 0.7)
-        for (let k = 0; k < 90; k++) {
-          const a = k * 2.399963,
-            r = 1.35 * Math.sqrt(k),
-            x = this.heroX + Math.cos(a) * r,
-            z = this.heroZ + Math.sin(a) * r
-          if (this.doors.every((d) => d.w < 0.4 || Math.hypot(x - d.x, z - d.y) > d.z + 0.3))
+      // Geysers: a tall one with two small ones at its foot, up in a twentieth of a second and slowly down again.
+      const up = Math.min(1, this.burst * 9 + 0.25) * (1 - this.burst * 0.55)
+      if (this.burst < 0.8)
+        for (let k = 0; k < 150; k++) {
+          const tall = k % 3 === 0,
+            j = Math.floor(k / 3),
+            a = j * 2.399963,
+            r = 2.05 * Math.sqrt(j + 0.6),
+            lean = k * 2.1,
+            off = tall ? 0 : 0.75,
+            x = this.heroX + Math.cos(a) * r + Math.cos(lean) * off,
+            z = this.heroZ + Math.sin(a) * r + Math.sin(lean) * off
+          if (this.doors.every((d) => d.w < 0.4 || Math.hypot(x - d.x, z - d.y) > d.z + 0.5))
             this.card(
               x,
               0,
               z,
-              (2.3 + 1.7 * ((k * 0.37) % 1)) * (1 - this.burst * 0.5),
-              1.1 * (1 - this.burst / 0.7),
+              (tall ? 4.2 + 2.6 * ((j * 0.37) % 1) : 1.5 + 0.9 * ((k * 0.61) % 1)) * up,
+              1.35 * Math.min(1, (0.8 - this.burst) * 2.4),
               k * 0.618,
             )
         }
