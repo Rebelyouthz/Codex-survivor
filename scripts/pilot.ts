@@ -31,6 +31,20 @@ function value(card: CombatSim['cardChoices'][number]) {
   )
 }
 
+/** Something better to do than the main road, if it is near enough to notice. */
+function detour(s: CombatSim, casual: boolean) {
+  const { x, y } = s.player
+  const far = (o: { x: number; y: number }) => Math.hypot(o.x - x, o.y - y)
+  const chest = s.chests.find((c) => c.openedAt < 0 && far(c) < (casual ? 7 : 14))
+  if (chest) return chest
+  if (s.trial?.id === 'circle') return s.trial.altar
+  if (s.trial?.id === 'lights') return s.trial.lights.filter((l) => !l.taken).sort((a, b) => far(a) - far(b))[0]
+  if (s.trial || s.player.health < s.player.maxHealth * 0.55) return
+  return s.altars.find(
+    (a) => a.phase === s.phase && a.state === 'waiting' && s.tick >= a.readyAt && far(a) < (casual ? 5 : 12),
+  )
+}
+
 /** Returns a function that plays one simulation tick for the given pilot. */
 export function pilotStep(s: CombatSim, seed: number, pilot: Pilot, profile: { starter?: string } = {}) {
   const random = rng(seed * 7919 + s.stage)
@@ -49,6 +63,7 @@ export function pilotStep(s: CombatSim, seed: number, pilot: Pilot, profile: { s
       const path = casual ? offered[0] : (offered.find((item) => item.id === wanted) ?? offered[0])
       if (!s.chooseCard(choice.id, refine ? path.id : undefined)) throw Error('Pilot could not take ' + choice.id)
     }
+    if (s.status === 'chest') s.closeHaul()
     const p = s.player,
       o = s.activeObjective
     let nearest = Infinity,
@@ -83,6 +98,12 @@ export function pilotStep(s: CombatSim, seed: number, pilot: Pilot, profile: { s
       const toward = reach > keep ? 1 : reach < keep * 0.6 ? -1 : 0
       dx = (ex / reach) * toward * 3
       dy = (ey / reach) * toward * 3
+    }
+    // A chest on the ground, a trial in progress or a stone close by is worth a detour.
+    const errand = detour(s, casual)
+    if (errand) {
+      dx = errand.x - p.x
+      dy = errand.y - p.y
     }
     const d = Math.hypot(dx, dy)
     let mx = d > 0.7 ? dx / d : 0,

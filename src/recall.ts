@@ -36,6 +36,7 @@ const foes: Record<string, string> = {
   brute: 'A Brute',
   ram: 'A charging ram',
   hunter: 'The Skinwalker',
+  champion: 'A champion',
   boss: 'The Warden',
   rift: 'A tear in the ground',
 }

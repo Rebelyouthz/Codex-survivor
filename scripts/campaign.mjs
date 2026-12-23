@@ -5,6 +5,7 @@ import { CombatSim } from '../src/combat.ts'
 import { familyOf } from '../src/coffer.ts'
 import { heroKit } from '../src/heroKit.ts'
 import { ITEMS, MOD_SLOTS, Progression, SKILLS } from '../src/progression.ts'
+import { alike, best, prizeGrade } from '../src/reliquary.ts'
 import { runXp } from '../src/session.ts'
 import { phases } from '../src/workshop.ts'
 import { pilotStep } from './pilot.ts'
@@ -46,7 +47,7 @@ function run(game, seed, pilot) {
     relay: !!sim.objectives[2]?.complete,
     vein: !!sim.objectives[1]?.complete,
   })
-  return { stage, threat, won, time: sim.elapsed, level: sim.level, kit, spoils: sim.spoils }
+  return { stage, threat, won, time: sim.elapsed, level: sim.level, kit, sim, spoils: sim.spoils }
 }
 
 /** An honest evening in camp: build what is open, then spend everything in a sensible order. */
@@ -79,6 +80,14 @@ function spend(game, seed) {
   game.findBlade()
   game.claimSupply(game.state.stats.runs)
   for (let grade = 6; grade >= 0; grade--) while (game.openChest(grade, chance(), chance()));
+  // Every token goes into the Reliquary. She pushes a lone wheel once and keeps the best of the three.
+  while (game.spinReliquary(chance)) {
+    let { spin } = game.state.coffer
+    const lone = [0, 1, 2].find((i) => alike(spin, i) === 1)
+    if (best(spin) === 2 && lone !== undefined) game.pushReliquary(lone, chance)
+    spin = game.state.coffer.spin
+    game.keepReliquary([0, 1, 2].reduce((a, b) => (prizeGrade(spin, b) > prizeGrade(spin, a) ? b : a)))
+  }
   // The family she owns most of goes on first.
   const box = game.state.coffer
   const owned = box.ranks.map((_, id) => id).filter((id) => box.ranks[id])
@@ -139,6 +148,7 @@ for (const pilot of pilots)
         boxes: s.workshop.boxes,
         skills: s.hero.skills.length,
         built: phases.flat().filter((id) => game.buildInfo(id).completed).length,
+        'champ/trial/chest': r.sim.championsSlain + '/' + r.sim.trialsWon + '/' + r.sim.chestsOpened,
         parts: s.workshop.parts,
         couplings: s.workshop.couplings,
         'found (c/p)': r.spoils.couplings + '/' + r.spoils.finds.length,

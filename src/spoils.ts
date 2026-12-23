@@ -1,5 +1,6 @@
 import type { ItemKind, Rarity } from './progression.ts'
 import type { ElementId } from './combat.ts'
+import { altarTrial, type Altar } from './champions.ts'
 
 /**
  * What a run holds besides foes: sealed caches, the parts inside them, the golden scarab,
@@ -113,7 +114,7 @@ export function furnish(
   radius: number,
   keep: readonly Keep[],
   clear?: (x: number, y: number, radius: number) => boolean,
-): { traps: Trap[]; cache: Cache } {
+): { traps: Trap[]; cache: Cache; altar: Altar } {
   const random = stream(seed + phase * 7919)
   const traps: Trap[] = []
   const far = Math.min(25, radius - 4)
@@ -152,5 +153,15 @@ export function furnish(
   set('teeth', spot(13, far, 1.4), 4)
   const chest = spot(13, far, 0.9)
   const grade = cacheGrade(random(), stage + phase - 2)
-  return { traps, cache: { ...chest, phase, grade, worked: 0, openedAt: -1 } }
+  taken.push({ ...chest, clear: 2 })
+  // The trial stone comes last, so it never moves anything that was laid out before it.
+  const altar: Altar = {
+    ...spot(8, Math.min(far, 17), 2.4),
+    phase,
+    trial: altarTrial(seed, phase),
+    state: 'waiting',
+    worked: 0,
+    readyAt: 0,
+  }
+  return { traps, cache: { ...chest, phase, grade, worked: 0, openedAt: -1 }, altar }
 }

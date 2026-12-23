@@ -2,7 +2,17 @@ import type { Attuned } from './coffer.ts'
 import { THREAT_MAX, threatCouplings, threatDamage, threatGrade, threatHealth, threatPay } from './threat.ts'
 import { CALLING, CALLING_LEVEL, callingCards, callingOf, offerCallings, type CallingId } from './callings.ts'
 import { FEATS, playFeat, quietFeat, STONE_RING, type FeatId, type FeatRun, type FeatTools } from './feats.ts'
-import { gradeOdds, POWER_QUALITY, rollGrade, SLOT_CAPS, SLOT_CARDS, STRENGTH, worth, type Grade } from './deal.ts'
+import {
+  gradeOdds,
+  POWER_QUALITY,
+  GRADES,
+  rollGrade,
+  SLOT_CAPS,
+  SLOT_CARDS,
+  STRENGTH,
+  worth,
+  type Grade,
+} from './deal.ts'
 import {
   BREEDS,
   FLIGHT,
@@ -44,6 +54,30 @@ import {
   sidePercent,
   type PathId,
 } from './refinement.ts'
+import {
+  ALTAR,
+  CHAMPION,
+  CHEST_COINS,
+  CHEST_GIFTS,
+  CHEST_REACH,
+  CHEST_TICKS,
+  chestGrade,
+  HUNTER_CHEST,
+  layLights,
+  MOST_CHESTS,
+  pickTemper,
+  temperOfFoe,
+  TRIAL_IDS,
+  trialFloor,
+  TRIALS,
+  type Altar,
+  type ChestSource,
+  type Gift,
+  type Haul,
+  type TemperId,
+  type Trial,
+  type WarChest,
+} from './champions.ts'
 import { lockStart, lockEnd, bonusDamage, shotImpulse } from './chamber.ts'
 import { altitude, dive, diveSpeed } from './shrike.ts'
 import { cyberStats, type CircuitRanks } from './clinic.ts'
@@ -93,7 +127,7 @@ export type SurvivorPowerId =
   | 'scythe'
 type PowerEffectId = SurvivorPowerId | 'shock'
 type CardRarity = Grade
-export type RunStatus = 'active' | 'surge' | 'cards' | 'dead' | 'victory'
+export type RunStatus = 'active' | 'surge' | 'cards' | 'chest' | 'dead' | 'victory'
 export type EnemyKind = 'ram' | 'seer' | 'grunt' | 'shooter' | 'brute' | 'boss' | 'wing'
 export type HitZone = 'head' | 'core' | 'arm' | 'leg'
 export type EventType =
@@ -294,6 +328,11 @@ export interface Enemy {
   /** Blood still to lose. It drains fast at first and slows as the wound closes. */
   wound?: number
   woundWeapon?: WeaponId | 'enemy'
+  /** The power of a champion, and the tick it uses it next. */
+  temper?: TemperId
+  temperAt?: number
+  /** How much larger than its kind it stands. */
+  bulk?: number
   /** The golden scarab: it never attacks, it only wants to get away. Holds the tick at which it leaves. */
   gilded?: number
   /** Quarters of its life it has already paid for. */
@@ -1637,7 +1676,7 @@ export class CombatSim {
   private moveVX = 0
   private moveVY = 0
   private petTimer = 0
-  private bossSpawned = false
+  bossSpawned = false
   private bossExposed = 0
   private heldDash = false
   private heldSpecial = false
@@ -1739,6 +1778,20 @@ export class CombatSim {
   private scarabs = 0
   scarab?: Enemy
 
+  /** Trial stones, one to a sector, and the war chests that wait to be opened. */
+  readonly altars: Altar[] = []
+  readonly chests: WarChest[] = []
+  readonly champions: Enemy[] = []
+  trial?: Trial
+  /** What the chest that is open right now gave her. The run waits until it has been seen. */
+  haul?: Haul
+  chestsOpened = 0
+  trialsWon = 0
+  championsSlain = 0
+  private nextChampion: number = CHAMPION.first
+  private lastTemper?: TemperId
+  private openGround?: (x: number, y: number, radius: number) => boolean
+
   /** Set out the caches and traps of a sector. The game calls it again once the scenery stands, so nothing grows inside a rock. */
   furnish(phase: number, clear?: (x: number, y: number, radius: number) => boolean) {
     if (!this.expedition || this.perimeter || this.pursuit || !this.profileRun || this.trainingOpening) return
@@ -1751,6 +1804,8 @@ export class CombatSim {
       sealed = this.caches.filter((c) => c.phase !== phase)
     this.traps.splice(0, Infinity, ...others, ...laid.traps)
     this.caches.splice(0, Infinity, ...sealed, laid.cache)
+    this.altars.splice(0, Infinity, ...this.altars.filter((a) => a.phase !== phase), laid.altar)
+    this.openGround = clear ?? this.openGround
     this.teethPhase = 0
   }
 
@@ -1886,6 +1941,325 @@ export class CombatSim {
     for (let i = 0; i < 2 + grade; i++)
       this.spawnPickup(x, y, 'xp', RUNE_XP[Math.min(3, grade)], 0, 0, 0.5, Math.min(3, grade))
     this.spawnPickup(x, y, 'scrap', 6 + 3 * grade, 0, 0, 0.3)
+  }
+
+  /** A foe rises above its kind: larger, tougher, with a power of its own and a small court. */
+  private crown(enemy: Enemy, temper: TemperId) {
+    const plain =
+      ENEMIES.grunt.health * (enemy.maxHealth / (enemy.breed ? SPECIES[enemy.breed] : ENEMIES[enemy.kind]).health)
+    enemy.temper = temper
+    enemy.bulk = CHAMPION.bulk
+    enemy.radius *= CHAMPION.bulk
+    enemy.maxHealth = Math.round(Math.max(enemy.maxHealth * CHAMPION.health, plain * CHAMPION.least))
+    enemy.health = enemy.maxHealth
+    enemy.temperAt = this.tick + 150
+    this.champions.push(enemy)
+    const { name } = temperOfFoe(temper)!
+    const event = this.emit('warning', enemy.x, enemy.y, 1, 1, 0, 0, 'enemy', 'physical', 'core', enemy.kind)
+    if (event) {
+      event.source = 'champion'
+      event.message = name
+      event.breed = enemy.breed
+    }
+  }
+
+  /** Bring a champion in from the edge of sight. */
+  private callChampion() {
+    const temper = pickTemper(this.fortune(), this.lastTemper)
+    const bearing = this.fortune() * TWO_PI
+    // From the second minute on it can be one of the hunted creatures.
+    const breeds = BREEDS.filter((b) => b !== 'king' && (this.met >> BREEDS.indexOf(b)) & 1)
+    const roll = this.fortune()
+    const breed = this.elapsed > 100 && roll < 0.6 ? breeds[Math.floor((roll / 0.6) * breeds.length)] : undefined
+    const kind: EnemyKind = breed ? SPECIES[breed].kind : roll > 0.8 ? 'brute' : 'grunt'
+    const ready = !breed || !this.creatureReady || this.creatureReady(breed)
+    if (!this.spawnEnemy(ready ? kind : 'grunt', 8.2, bearing, ready ? breed : undefined)) return false
+    const enemy = this.activeEnemies[this.activeEnemies.length - 1]!
+    if (enemy.swarm) {
+      // It is no runner of a pack: give it back the size and the health of its kind.
+      enemy.swarm = false
+      enemy.radius = ENEMIES.grunt.radius
+      enemy.maxHealth = Math.ceil(enemy.maxHealth / 0.32)
+    }
+    this.lastTemper = temper
+    this.crown(enemy, temper)
+    for (let i = 0; i < 4; i++) this.spawnEnemy('grunt', 8.4 + (i % 2) * 0.7, bearing + (i - 1.5) * 0.15)
+    return true
+  }
+
+  private updateChampions() {
+    if (
+      this.elapsed >= this.nextChampion &&
+      this.champions.length < CHAMPION.most &&
+      !this.bossSpawned &&
+      this.elapsed >= this.lullUntil &&
+      this.activeEnemies.length < 170
+    ) {
+      if (this.callChampion()) this.nextChampion = this.elapsed + CHAMPION.gap + this.fortune() * CHAMPION.spread
+      else this.nextChampion = this.elapsed + 3
+    }
+    const p = this.player
+    for (const foe of this.champions) {
+      if (!foe.active) continue
+      const { temper } = foe
+      if (temper === 'blood') {
+        if (this.tick >= foe.temperAt! && foe.health < foe.maxHealth) {
+          foe.health = Math.min(foe.maxHealth, foe.health + foe.maxHealth * CHAMPION.mend * STEP)
+          if (this.tick % 40 === 0) this.emit('surge', foe.x, foe.y, 0.1, 1.2, 0, 0, 'enemy', 'poison')
+        }
+        continue
+      }
+      if (temper === 'stone' || foe.held > 0 || (foe.stagger ?? 0) > 0) continue
+      const dx = p.x - foe.x,
+        dy = p.y - foe.y,
+        d = Math.max(0.01, Math.hypot(dx, dy))
+      if (temper === 'gale') {
+        // It leans into every step that is not part of a blow.
+        if (d > 1.7 && !foe.telegraph && !foe.chargeTime && foe.strike === undefined) {
+          foe.x += (dx / d) * STEP * 1.5
+          foe.y += (dy / d) * STEP * 1.5
+        }
+        continue
+      }
+      if (this.tick < foe.temperAt! || d > 11) continue
+      foe.temperAt = this.tick + CHAMPION.pulse
+      if (temper === 'storm') {
+        const turn = this.fortune() * TWO_PI
+        for (let i = 0; i < 9; i++) {
+          const a = turn + (i / 9) * TWO_PI
+          this.spawnProjectile(
+            foe.x,
+            foe.y,
+            0.7,
+            Math.cos(a),
+            Math.sin(a),
+            4.6,
+            8 + this.phase,
+            false,
+            'enemy',
+            'electric',
+            0.15,
+            2.3,
+            1,
+          )
+        }
+        this.emit('surge', foe.x, foe.y, 0.1, 1.8, 0, 0, 'enemy', 'electric')
+      } else if (temper === 'cinder') this.mark(foe.x, foe.y, 2.35, CHAMPION.warning, 'fire')
+      else
+        for (let i = 1; i <= 4; i++)
+          this.mark(foe.x + (dx / d) * i * 1.9, foe.y + (dy / d) * i * 1.9, 1.05, 24 + i * 11, 'ice')
+    }
+    for (const b of this.blasts) {
+      if (!b.at || this.tick < b.at) continue
+      b.at = 0
+      this.emit('rupture', b.x, b.y, 0.16, b.radius, 0, 0, 'enemy', b.element)
+      if (Math.hypot(p.x - b.x, p.y - b.y) < b.radius + p.radius * 0.5) {
+        this.assailant = 'champion'
+        this.hurt(13 + this.phase * 3, false, 'champion', p.x - b.x, p.y - b.y)
+      }
+    }
+  }
+  /** Marks on the ground that burst when their time is up. A fixed handful, used over and over. */
+  readonly blasts = Array.from({ length: 12 }, () => ({
+    x: 0,
+    y: 0,
+    radius: 0,
+    from: 0,
+    at: 0,
+    element: 'fire' as ElementId,
+  }))
+  private mark(x: number, y: number, radius: number, ticks: number, element: ElementId) {
+    const spare = this.blasts.find((b) => !b.at)
+    if (spare) Object.assign(spare, { x, y, radius, element, from: this.tick, at: this.tick + ticks })
+  }
+
+  /** A chest falls out of the air. When too many lie about, the poorest gives way. */
+  dropChest(x: number, y: number, source: ChestSource, floor = 0) {
+    if (!this.traps.length) return
+    const grade = chestGrade(this.fortune(), this.endless ? this.depth : this.stage + this.phase - 2, this.luck, floor)
+    const edge = Math.min(1, (this.arenaRadius - 1.6) / Math.max(0.01, Math.hypot(x, y)))
+    const waiting = this.chests.filter((c) => c.openedAt < 0)
+    if (waiting.length >= MOST_CHESTS) {
+      const poorest = waiting.reduce((a, b) => (b.grade < a.grade ? b : a))
+      this.chests.splice(this.chests.indexOf(poorest), 1)
+    }
+    this.chests.push({
+      x: x * edge,
+      y: y * edge,
+      phase: this.phase,
+      grade,
+      source,
+      droppedAt: this.tick,
+      worked: 0,
+      openedAt: -1,
+    })
+    const event = this.emit('objective', x * edge, y * edge, 0.6, grade)
+    if (event) event.source = 'chest'
+  }
+
+  private updateChests() {
+    const p = this.player
+    for (let i = this.chests.length - 1; i >= 0; i--) {
+      const chest = this.chests[i]!
+      if (chest.openedAt >= 0) {
+        if (this.tick - chest.openedAt > 9 * 60) this.chests.splice(i, 1)
+        continue
+      }
+      if (chest.phase !== this.phase) {
+        // What she left behind waits where the next sector begins.
+        chest.phase = this.phase
+        chest.x = p.x + Math.cos(i * 2.1) * 2.4
+        chest.y = p.y + Math.sin(i * 2.1) * 2.4
+        chest.droppedAt = this.tick
+        continue
+      }
+      if (this.tick - chest.droppedAt < 40) continue
+      const near = (chest.x - p.x) ** 2 + (chest.y - p.y) ** 2 < CHEST_REACH ** 2
+      chest.worked = near ? chest.worked + 1 : Math.max(0, chest.worked - 2)
+      if (chest.worked < CHEST_TICKS || this.status !== 'active') continue
+      this.openChest(chest)
+      return
+    }
+  }
+
+  /** Everything inside is hers at once. The run then waits while the lid opens. */
+  private openChest(chest: WarChest) {
+    chest.openedAt = this.tick
+    this.chestsOpened++
+    const { grade } = chest
+    const gifts: Gift[] = []
+    for (let i = 0; i < CHEST_GIFTS[grade]!; i++) {
+      const { manuals, powers, passive, own } = this.deck()
+      const all = [...own, ...powers, ...passive, ...manuals]
+      const held = all.filter((c) => this.cardLevel(c.id) || this.loadout.includes(c.id as WeaponId))
+      // What she carries comes first, then something new she has room for. Twice the same is the last resort.
+      const other = (c: CardDefinition) => !gifts.some((g) => g.id === c.id)
+      const fresh = held.filter(other)
+      const strange = fresh.length ? fresh : all.filter(other)
+      const pool = strange.length ? strange : held
+      const def = pool[Math.floor(this.deal() * pool.length)] ?? OVERDRIVE
+      const card = this.offer(def)
+      if (def !== OVERDRIVE && card.nextLevel < MAX_RANK) {
+        card.rarity = GRADES[grade]!
+        card.worth = worth(card)
+      }
+      const paths = card.level && (card.kind === 'manual' || card.kind === 'power') ? this.optionsFor(card) : []
+      // It follows the path she has already taken furthest.
+      const path = paths.length
+        ? paths.reduce((a, b) => (this.pathRank(card.id, b.id) > this.pathRank(card.id, a.id) ? b : a))
+        : undefined
+      this.take(card, path?.id, true)
+      gifts.push({
+        id: card.id,
+        title: card.title.replace('Fusion · ', '').replace('Evolution · ', ''),
+        grade: card.rarity as Grade,
+        from: card.level,
+        to: card.nextLevel,
+        path: path?.title,
+      })
+    }
+    const coins = Math.round(CHEST_COINS[grade]! * (0.85 + 0.3 * this.fortune()))
+    this.spoils.coins += coins
+    this.haul = { grade, source: chest.source, gifts, coins }
+    this.cardChoices = []
+    this.status = 'chest'
+  }
+
+  /** She has seen it. The fight goes on, with a moment to find her feet. */
+  closeHaul() {
+    if (this.status !== 'chest') return false
+    this.haul = undefined
+    this.status = 'active'
+    this.player.invulnerable = Math.max(this.player.invulnerable, 1.1)
+    this.shockwave(3.4, 0)
+    return true
+  }
+
+  private updateTrials() {
+    const p = this.player
+    const { trial } = this
+    if (!trial) {
+      if (this.bossSpawned) return
+      for (const altar of this.altars) {
+        if (altar.phase !== this.phase || altar.state !== 'waiting' || this.tick < altar.readyAt) continue
+        const near = (altar.x - p.x) ** 2 + (altar.y - p.y) ** 2 < ALTAR.reach ** 2
+        altar.worked = near ? altar.worked + 1 : Math.max(0, altar.worked - 2)
+        if (altar.worked >= ALTAR.accept) this.beginTrial(altar)
+      }
+      return
+    }
+    const { altar, id } = trial
+    trial.left--
+    if (altar.phase !== this.phase) return this.endTrial(false)
+    if (id === 'unscathed') trial.progress += STEP
+    else if (id === 'circle') {
+      if (Math.hypot(altar.x - p.x, altar.y - p.y) < ALTAR.circle) trial.progress += STEP
+    } else if (id === 'lights')
+      for (const light of trial.lights) {
+        if (light.taken || (light.x - p.x) ** 2 + (light.y - p.y) ** 2 > 0.95) continue
+        light.taken = true
+        trial.progress++
+        const event = this.emit('rune', light.x, light.y, 0.8, 1, 0, 0, 'enemy', 'electric')
+        if (event) event.source = 'light'
+      }
+    if (trial.progress >= trial.goal - 1e-6) this.endTrial(true)
+    else if (trial.left <= 0) this.endTrial(false)
+  }
+
+  private beginTrial(altar: Altar) {
+    const { trial: id } = altar
+    const rule = TRIALS[id]
+    altar.state = 'running'
+    altar.worked = 0
+    this.trial = {
+      altar,
+      id,
+      left: rule.seconds * 60,
+      progress: 0,
+      goal: rule.goal,
+      lights: id === 'lights' ? layLights(altar.x, altar.y, this.arenaRadius, this.fortune) : [],
+    }
+    if (id === 'marked' && this.callChampion()) this.nextChampion = Math.max(this.nextChampion, this.elapsed + 40)
+    if (id === 'marked') this.markedFoe = this.champions[this.champions.length - 1]
+    this.spawnTimer = Math.min(this.spawnTimer, 0.2)
+    const event = this.emit('objective', altar.x, altar.y, 0.6, 1)
+    if (event) event.source = 'trial'
+  }
+  private markedFoe?: Enemy
+  private countTrial(enemy: Enemy, weapon: WeaponId | 'enemy') {
+    const { trial } = this
+    if (!trial) return
+    if (trial.id === 'toll' || (trial.id === 'steel' && weapon === 'katana')) trial.progress++
+    else if (trial.id === 'marked' && enemy === this.markedFoe) trial.progress = 1
+  }
+  private endTrial(won: boolean) {
+    const { altar, id, left } = this.trial!
+    this.trial = undefined
+    this.markedFoe = undefined
+    altar.state = 'waiting'
+    altar.readyAt = this.tick + ALTAR.again
+    if (won) {
+      this.trialsWon++
+      this.addScore(900, 'objective')
+      this.dropChest(altar.x, altar.y, 'trial', trialFloor(left, id))
+      if (this.endless) {
+        // Another stone rises somewhere else, with another question.
+        altar.readyAt = this.tick + ALTAR.renew
+        altar.trial = TRIAL_IDS[(TRIAL_IDS.indexOf(id) + 1 + Math.floor(this.fortune() * 4)) % TRIAL_IDS.length]!
+        for (let i = 0; i < 24; i++) {
+          const a = this.fortune() * TWO_PI,
+            r = 7 + this.fortune() * Math.max(1, Math.min(15, this.arenaRadius - 12))
+          const x = Math.cos(a) * r,
+            y = Math.sin(a) * r
+          if (this.openGround && !this.openGround(x, y, 2.4)) continue
+          altar.x = x
+          altar.y = y
+          break
+        }
+      } else altar.state = 'won'
+    }
+    const event = this.emit('objective', altar.x, altar.y, 0.6, won ? 2 : 0)
+    if (event) event.source = won ? 'trial-won' : 'trial-lost'
   }
 
   /** The scarab crosses the field a few times a run. It is worth dropping everything for. */
@@ -2422,7 +2796,12 @@ export class CombatSim {
       this.updatePacing()
       if (this.expedition) this.updateRift()
       if (this.traps.length) this.updateTraps()
-      if (this.profileRun && (this.route || this.endless)) this.callScarab()
+      if (this.profileRun && (this.route || this.endless)) {
+        this.callScarab()
+        this.updateChampions()
+        this.updateTrials()
+        this.updateChests()
+      }
     }
     if (this.status !== 'active') return
     this.updateEnemies()
@@ -2455,14 +2834,22 @@ export class CombatSim {
     if (this.status !== 'cards') return false
     const choice = this.cardChoices.find((card) => card.id === id)
     if (!choice) return false
+    if (branch && !this.optionsFor(choice).some((p) => p.id === branch)) return false
+    this.take(choice, branch)
+    this.cardChoices = []
+    this.status = 'active'
+    return true
+  }
+
+  /** What a card does to her, whether she picked it or a chest held it. */
+  private take(choice: CardChoice, branch?: PathId, given = false) {
+    const { id } = choice
     if (id === 'supply-rounds' || id === 'supply-health') {
       if (id === 'supply-rounds') {
         this.refillAmmo(0.5)
         this.charge = Math.min(12, this.charge + 3)
       } else this.player.health = Math.min(this.player.maxHealth, this.player.health + 45)
-      this.cardChoices = []
-      this.status = 'active'
-      return true
+      return
     }
     if (choice.kind === 'calling') {
       this.calling = id as CallingId
@@ -2485,20 +2872,15 @@ export class CombatSim {
       else if (slot === 'automatic') this.automaticSlots++
       else this.passiveSlots++
       this.slotWait = 0
-      this.cardChoices = []
-      this.status = 'active'
-      return true
+      return
     }
     if (id === OVERDRIVE.id) {
       this.overdrive += 1
       this.player.maxHealth += 10
       this.player.health = Math.min(this.player.maxHealth, this.player.health + 10)
-      this.cardChoices = []
-      this.status = 'active'
-      return true
+      return
     }
     if (branch) {
-      if (!this.optionsFor(choice).some((p) => p.id === branch)) return false
       const ranks = (this.pathRanks[id] ??= {})
       ranks[branch] = (ranks[branch] ?? 0) + 1
       if (branch === 'surge') this.charge = Math.min(12, this.charge + 3)
@@ -2518,7 +2900,7 @@ export class CombatSim {
       const weapon = id as WeaponId
       if (!this.loadout.includes(weapon)) this.loadout.push(weapon)
       else this.refillAmmo(0.28)
-      this.equip(weapon)
+      if (!given) this.equip(weapon)
     }
     if (id === 'vital') {
       const strength = choice.worth === undefined ? 1 : STRENGTH[choice.rarity]
@@ -2529,9 +2911,6 @@ export class CombatSim {
       )
     }
     if (id === 'stock') this.refillAmmo(0.32)
-    this.cardChoices = []
-    this.status = 'active'
-    return true
   }
 
   interact(): boolean {
@@ -3898,7 +4277,7 @@ export class CombatSim {
     ) {
       if (this.spawnEnemy('boss', 6.2)) this.bossSpawned = true
     }
-    this.spawnTimer -= STEP
+    this.spawnTimer -= STEP / (this.trial ? ALTAR.haste : 1)
     if (this.endless && this.elapsed < this.lullUntil) return
     if (this.spawnTimer > 0 || this.activeEnemies.length >= 180) return
     if (this.inTrainingOpening) {
@@ -4127,6 +4506,8 @@ export class CombatSim {
     enemy.wound = 0
     enemy.reaped = enemy.gilded = undefined
     enemy.gored = 0
+    enemy.temper = undefined
+    enemy.bulk = 1
     this.activeEnemies.push(enemy)
     return true
   }
@@ -4871,6 +5252,15 @@ export class CombatSim {
       enemy.wardLoad += impact / enemy.maxHealth
       impact = (temper(enemy.wardLoad, 0.045, 100) - temper(prior, 0.045, 100)) * enemy.maxHealth
     }
+    if (enemy.temper === 'stone') {
+      // The hide takes half of every blow until half its life is gone. Then it bursts, and what is under it is soft.
+      const whole = enemy.health > enemy.maxHealth * 0.5
+      impact *= whole ? 0.5 : 1.2
+      if (whole && enemy.health - impact <= enemy.maxHealth * 0.5) {
+        enemy.stagger = 1.1
+        this.emit('rupture', enemy.x, enemy.y, 0.16, 2.2, 0, 0, 'enemy', 'physical')
+      }
+    } else if (enemy.temper === 'blood') enemy.temperAt = this.tick + 85
     if (element !== 'physical') {
       enemy.statusWeapon = weapon
       enemy.statusPower = contact?.powerId
@@ -5032,6 +5422,7 @@ export class CombatSim {
   private releaseEnemy(enemy: Enemy) {
     if (this.hunter === enemy) this.hunter = undefined
     if (this.scarab === enemy) this.scarab = undefined
+    if (enemy.temper) this.champions.splice(this.champions.indexOf(enemy), 1)
     enemy.active = false
     enemy.health = 0
     enemy.telegraph = 0
@@ -5055,7 +5446,10 @@ export class CombatSim {
     this.kills++
     if (enemy.kind === 'wing') this.wingKills++
     if (this.attuned === 'ember' && ++this.attunedCount >= 10) this.attune(enemy)
-    this.fillFeats(enemy.kind === 'boss' || enemy.breed === 'king' ? 12 : enemy.kind === 'brute' ? 3 : 1)
+    this.fillFeats(
+      enemy.kind === 'boss' || enemy.breed === 'king' ? 12 : enemy.temper ? 8 : enemy.kind === 'brute' ? 3 : 1,
+    )
+    this.countTrial(enemy, weapon)
     if (this.calling) this.giftOnKill(enemy)
     const frenzy = this.cardLevel('frenzy')
     if (frenzy) {
@@ -5153,6 +5547,19 @@ export class CombatSim {
       this.spawnPickup(enemy.x, enemy.y, 'health', 12, dx, dy, force * 0.5)
     }
     if (supply > 0.84) this.refillAmmo(0.08)
+    const chest: ChestSource | undefined = enemy.temper
+      ? 'champion'
+      : enemy.breed === 'king'
+        ? 'king'
+        : enemy.hunter
+          ? 'hunter'
+          : enemy.kind === 'boss' && this.endless
+            ? 'warden'
+            : undefined
+    if (chest && (chest !== 'hunter' || this.fortune() < HUNTER_CHEST)) {
+      if (enemy.temper) this.championsSlain++
+      this.dropChest(enemy.x, enemy.y, chest, chest === 'warden' ? 3 : chest === 'champion' ? 0 : 2)
+    }
     // The great hunters carry what holds a weapon together.
     if ((enemy.hunter || enemy.breed === 'king') && this.traps.length && this.fortune() < 0.35)
       this.spawnPickup(enemy.x, enemy.y, 'coupling', 1, dx, dy, force * 0.6)
@@ -5281,6 +5688,7 @@ export class CombatSim {
       this.shockwave(3.2, 24 * this.giftStrength() * this.damageScale)
       return
     }
+    if (this.trial?.id === 'unscathed') this.endTrial(false)
     // In Endless the wardens hit harder with every minute, so survival has an end.
     damage *=
       BALANCE.incoming * (this.endless ? endlessThreat(this.elapsed, ENDLESS_SHARPENS) : threatDamage(this.threat))

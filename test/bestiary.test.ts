@@ -207,6 +207,7 @@ test('a training run and a plain simulation never meet the bestiary, and a campa
       const c = s.cardChoices[0]
       s.chooseCard(c.id, s.optionsFor(c)[0]?.id)
     }
+    if (s.status === 'chest') s.closeHaul()
     s.step({ ...idle, attack: true })
     s.player.health = s.player.maxHealth
     if (i % 30) continue

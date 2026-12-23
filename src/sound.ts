@@ -429,6 +429,27 @@ export class GameSound {
           this.tone('dash', 135, 410, 0.12, 0.12, 'sine')
           break
         case 'objective':
+          if (event.source === 'chest') {
+            // It falls for four tenths of a second and lands with its whole weight.
+            this.tone('chest-fall', 620, 180, 0.4, 0.07, 'sine')
+            this.tone('chest-land', 96, 40, 0.36, 0.44, 'triangle', 0.42)
+            this.tone('chest-ring', 392 * 2 ** (event.power / 6), 392 * 2 ** (event.power / 6), 0.8, 0.07, 'sine', 0.5)
+            break
+          }
+          if (event.source === 'trial-lost') {
+            this.tone('trial-lost', 262, 98, 0.7, 0.2, 'triangle')
+            break
+          }
+          if (event.source === 'trial' || event.source === 'trial-won') {
+            const notes = event.source === 'trial' ? [0, 7, 12] : [0, 4, 7, 12, 16]
+            for (const [i, n] of notes.entries()) {
+              const f = 196 * 2 ** (n / 12)
+              this.tone('trial-' + i, f, f, 0.8, 0.13, 'triangle', i * 0.09)
+            }
+            break
+          }
+          this.tone('signal', 355, 715, 0.55, 0.19, 'sine')
+          break
         case 'checkpoint':
           this.tone('signal', 355, 715, 0.55, 0.19, 'sine')
           break
@@ -602,6 +623,33 @@ export class GameSound {
       case 'land':
         this.tone('ascent-land', 92, 38, 0.34, 0.42, 'triangle')
         return this.noise('ascent-dust', 300, 0.22, 0.24)
+    }
+  }
+
+  /** A chest in a run: it drops, the light climbs a scale and the lid gives way. */
+  haul(what: import('./haul.ts').HaulCue, grade: number) {
+    if (!this.enabled || this.context?.state !== 'running') return
+    const step = 196 * 2 ** ([0, 2, 4, 7, 9, 12][grade]! / 12)
+    switch (what) {
+      case 'drop':
+        this.tone('haul-drop', 88, 40, 0.32, 0.4, 'triangle', 0.2)
+        return this.noise('haul-wood', 380, 0.16, 0.26)
+      case 'climb':
+        this.noise('haul-lid', 900 + grade * 150, 0.05, 0.14)
+        this.tone('haul-step', step, step * 1.01, 0.42, 0.11, 'triangle')
+        return this.tone('haul-step-high', step * 2, step * 2.02, 0.5, 0.045, 'sine', 0.03)
+      case 'hold':
+        return this.tone('haul-hold', step / 2, step, 0.42 + grade * 0.05, 0.08, 'sine')
+      case 'burst':
+        this.noise('haul-burst', 1500, 0.34, 0.34)
+        this.tone('haul-thump', 120, 44, 0.4, 0.42, 'triangle')
+        for (const [i, n] of [0, 4, 7, 12, 16].slice(0, 2 + Math.min(3, grade)).entries())
+          this.tone('haul-chord-' + i, step * 2 ** (n / 12), step * 2 ** (n / 12), 0.9, 0.07, 'sine', i * 0.05)
+        return
+      case 'rise':
+        return this.noise('haul-rise', 1100, 0.6, 0.12)
+      default:
+        return this.machine(what, grade)
     }
   }
 

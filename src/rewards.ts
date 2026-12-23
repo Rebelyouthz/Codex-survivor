@@ -1,5 +1,6 @@
 import { occasions, openScene, riteArt, spinWheel, type Scene } from './ceremony.ts'
 import { artifacts, familyOf } from './coffer.ts'
+import { GRADES } from './deal.ts'
 export type Reward = { detail?: string; key: string; label: string; amount: number; rarity?: string }
 
 export type Cue = 'drop' | 'slam' | 'fly' | 'store' | 'finish' | 'tick'
@@ -1907,6 +1908,8 @@ export function revealRewards(
       tint: glow ?? look.tint,
       cue: play,
       sparks: (anchor, color, count) => burst(layer, anchor, color, count),
+      tints: GRADES.map((grade) => rarityTints[grade.toLowerCase()]![1]),
+      chest: scene.voice,
       done() {
         burst(layer, bag, glow ?? look.tint, 22)
         skip = playReveals(items.length, cue)

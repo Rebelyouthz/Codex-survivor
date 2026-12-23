@@ -709,7 +709,10 @@ export class Creatures {
       return false
     }
     const m = this.movers[enemy.id % BODIES]
-    if (m.generation !== enemy.generation || m.breed !== breed) m.reset(enemy, breed)
+    if (m.generation !== enemy.generation || m.breed !== breed) {
+      m.reset(enemy, breed)
+      m.size *= enemy.bulk ?? 1
+    }
     this.advance(m, rig, enemy, heading, dt)
     if (!visible) return true
     this.compose(m, rig, enemy)

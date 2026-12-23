@@ -3,7 +3,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { CACHE_TICKS, TRAP } from './spoils.ts'
 import type { CombatSim, Enemy, Pickup } from './combat.ts'
 import type { Omens } from './omens.ts'
+import { ALTAR, CHEST_TICKS, TEMPERS } from './champions.ts'
 import { RUNE_COLORS } from './runes.ts'
+import { SPECIES } from './bestiary.ts'
 
 /**
  * Caches, traps, the golden scarab and the parts that lie on the ground. All of it shares one
@@ -245,6 +247,56 @@ export function lidGeometry() {
   return mergeGeometries(parts)!
 }
 
+/** A trial stone: a round floor of old slabs, a ring of cut runes and three teeth of rock that lean inward. */
+export function altarGeometry() {
+  const parts: THREE.BufferGeometry[] = [
+    paint(new THREE.CylinderGeometry(1.3, 1.44, 0.16, 9).translate(0, 0.08, 0), (_x, y) =>
+      y > 0.13 ? '#626a72' : '#3c434c',
+    ),
+    paint(new THREE.CylinderGeometry(0.98, 1.06, 0.1, 9).rotateY(0.35).translate(0, 0.2, 0), (_x, y) =>
+      y > 0.23 ? '#7c848a' : '#4a525b',
+    ),
+    paint(new THREE.CylinderGeometry(0.34, 0.42, 0.12, 6).translate(0, 0.29, 0), '#8f8a78'),
+    paint(new THREE.TorusGeometry(0.74, 0.022, 4, 27).rotateX(Math.PI / 2).translate(0, 0.262, 0), '#1c3440', 1.1),
+  ]
+  for (let i = 0; i < 9; i++) {
+    const a = (i * TAU) / 9
+    parts.push(
+      paint(cube(0.03, 0.02, 0.2, 0, 0.258, 0.86).rotateY(a), '#1c3440', 1.2),
+      paint(
+        new THREE.BoxGeometry(0.026, 0.02, 0.11)
+          .rotateY(i % 2 ? 0.8 : -0.8)
+          .translate(0.035, 0.258, 0.86)
+          .rotateY(a),
+        '#1c3440',
+        1.2,
+      ),
+    )
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = (i * TAU) / 3 + 0.5
+    parts.push(
+      paint(new THREE.CylinderGeometry(0.09, 0.21, 0.94, 5).rotateX(-0.2).translate(0, 0.5, 1.2).rotateY(a), (_x, y) =>
+        y > 0.75 ? '#959ba0' : y > 0.35 ? '#6a7279' : '#474e57',
+      ),
+      paint(cube(0.05, 0.36, 0.03, 0, 0.5, 1.02).rotateX(-0.03).rotateY(a), '#1c3440', 1),
+    )
+  }
+  return mergeGeometries(parts)!
+}
+/** A light to be touched, the heart of a trial stone and the mark over a champion's head. */
+export function markGeometry() {
+  const parts = [
+    paint(new THREE.OctahedronGeometry(0.2).scale(0.8, 1.35, 0.8), '#2a3f44', 1.7),
+    paint(new THREE.TorusGeometry(0.33, 0.026, 4, 6), GILT, 0.3),
+  ]
+  for (let i = 0; i < 3; i++)
+    parts.push(
+      paint(new THREE.ConeGeometry(0.05, 0.17, 4).translate(0, 0.43, 0).rotateZ((i * TAU) / 3), '#ffd98c', 0.4),
+    )
+  return mergeGeometries(parts)!
+}
+
 /** The joint that seats a part: a toothed ring with a bright bore. */
 export function couplingGeometry() {
   const parts = [
@@ -404,6 +456,7 @@ const STORM = new THREE.Color(0.08, 0.38, 1)
 const GORE = new THREE.Color(1, 0.1, 0.06)
 export const GOLD = new THREE.Color(1, 0.72, 0.24)
 const MINT = new THREE.Color(0.35, 1, 0.82)
+const TEMPER_LIGHT = new Map(TEMPERS.map((t) => [t.id, new THREE.Color(t.tint)]))
 
 export class SpoilsView {
   readonly root = new THREE.Group()
@@ -413,6 +466,8 @@ export class SpoilsView {
   private readonly teeth: Batch
   private readonly chest: Batch
   private readonly lid: Batch
+  private readonly altar: Batch
+  private readonly mark: Batch
   private readonly coupling: Batch
   private readonly crate: Batch
   private readonly coin: Batch
@@ -453,8 +508,10 @@ export class SpoilsView {
     this.bloom = new Batch('Blooms', bloomGeometry(), solid, 9)
     this.stone = new Batch('Storm stones', stoneGeometry(), solid, 4)
     this.teeth = new Batch('Warden teeth', teethGeometry(), solid, 6)
-    this.chest = new Batch('Caches', chestGeometry(), solid, 4)
-    this.lid = new Batch('Cache lids', lidGeometry(), solid, 4)
+    this.chest = new Batch('Caches', chestGeometry(), solid, 12)
+    this.lid = new Batch('Cache lids', lidGeometry(), solid, 12)
+    this.altar = new Batch('Trial stones', altarGeometry(), solid, 3)
+    this.mark = new Batch('Trial lights', markGeometry(), solid, 20)
     this.coupling = new Batch('Couplings', couplingGeometry(), solid, 16)
     this.crate = new Batch('Part cases', caseGeometry(), solid, 12)
     this.coin = new Batch('Coins', coinGeometry(), solid, 48)
@@ -466,6 +523,8 @@ export class SpoilsView {
       this.teeth,
       this.chest,
       this.lid,
+      this.altar,
+      this.mark,
       this.coupling,
       this.crate,
       this.coin,
@@ -580,6 +639,99 @@ export class SpoilsView {
       this.lid.add(this.pose(x + shake, -sink, y, yaw, 1).multiply(this.local), light, glow)
       if (open >= 0 && open < 2.4) this.beam(x, y, 3.6, 1.7, light, 1.5 * (1 - open / 2.4) ** 2)
       if (open < 0 && work) omens.add('disc', x, y, 0, 1, 0, 1.25, work, light, 0.8)
+    }
+    this.chests(sim, omens)
+    this.trials(sim, omens)
+  }
+
+  /** War chests fall, bounce and wait in a pillar of their own colour. */
+  private chests(sim: CombatSim, omens: Omens) {
+    const t = sim.elapsed
+    for (const chest of sim.chests) {
+      const { x, y, grade } = chest
+      if (chest.phase !== sim.phase) continue
+      const light = RUNE_COLORS[Math.min(5, grade)]!
+      const age = (sim.tick - chest.droppedAt) / 60
+      const open = chest.openedAt >= 0 ? (sim.tick - chest.openedAt) / 60 : -1
+      if (Math.abs(x - sim.player.x) > SEEN || Math.abs(y - sim.player.y) > SEEN || open > 6) continue
+      const size = 1.16 + grade * 0.05
+      // It drops for 0.42 s, bounces once and settles.
+      const fall =
+        age < 0.42 ? 7 * (1 - (age / 0.42) ** 2) : age < 0.72 ? 0.42 * Math.sin(((age - 0.42) / 0.3) * Math.PI) : 0
+      const squash = age > 0.42 && age < 0.9 ? 1 - 0.2 * Math.exp(-(age - 0.42) * 9) * Math.cos((age - 0.42) * 26) : 1
+      const sink = open > 4.8 ? ((open - 4.8) / 1.2) * 1.1 : 0
+      const work = Math.min(1, chest.worked / CHEST_TICKS)
+      const swing = open < 0 ? 0 : 1.95 * (1 - Math.exp(-open * 9) * Math.cos(open * 13))
+      const yaw = Math.atan2(-x, -y) * 0.35 + 0.2
+      const glow = open < 0 ? 0.9 + 0.35 * Math.sin(t * 4) + 2.6 * work : 0.3 + 3 * Math.exp(-open * 1.6)
+      this.chest.add(this.pose(x, fall - sink, y, yaw, size, size * squash), light, glow)
+      this.local.makeRotationX(-swing).setPosition(0, 0.56, -0.36)
+      this.lid.add(this.pose(x, fall - sink, y, yaw, size, size * squash).multiply(this.local), light, glow)
+      if (open >= 0) {
+        if (open < 2.4) this.beam(x, y, 4.4, 2, light, 1.6 * (1 - open / 2.4) ** 2)
+        continue
+      }
+      this.beam(x, y, 6 + grade * 0.9, 1.3 + grade * 0.09, light, 0.85 + 0.2 * Math.sin(t * 3 + x))
+      omens.add('disc', x, y, 0, 1, 0, 1.35, work, light, 0.55 + 0.35 * work)
+    }
+  }
+
+  private trials(sim: CombatSim, omens: Omens) {
+    const t = sim.elapsed
+    const { x: hx, y: hy } = sim.player
+    for (const altar of sim.altars) {
+      const { x, y } = altar
+      if (altar.phase !== sim.phase || Math.abs(x - hx) > SEEN || Math.abs(y - hy) > SEEN) continue
+      const running = altar.state === 'running'
+      const rests = altar.state === 'won' || sim.tick < altar.readyAt || sim.bossSpawned
+      const work = Math.min(1, altar.worked / ALTAR.accept)
+      const pulse = 0.5 + 0.5 * Math.sin(t * 2.6)
+      this.altar.add(
+        this.pose(x, 0, y, x + y * 2, 1),
+        MINT,
+        rests ? 0.05 : running ? 2.4 : 0.7 + 0.35 * pulse + 2 * work,
+      )
+      if (rests) continue
+      this.mark.add(
+        this.pose(x, 1.35 + 0.09 * Math.sin(t * 2.1) + work * 0.35, y, t * (running ? 5 : 1.3 + work * 5), 1.15),
+        MINT,
+        1 + pulse * 0.4 + work * 2,
+      )
+      if (!running) this.beam(x, y, 5, 1.2, MINT, 0.6 + 0.15 * pulse)
+      if (work) omens.add('disc', x, y, 0, 1, 0, ALTAR.reach, work, MINT, 0.8)
+    }
+    const { trial } = sim
+    if (trial?.id === 'circle')
+      omens.add(
+        'disc',
+        trial.altar.x,
+        trial.altar.y,
+        0,
+        1,
+        0,
+        ALTAR.circle,
+        Math.min(1, trial.progress / trial.goal),
+        MINT,
+        0.85,
+      )
+    if (trial)
+      for (const [i, light] of trial.lights.entries()) {
+        if (light.taken) continue
+        this.mark.add(this.pose(light.x, 0.95 + 0.12 * Math.sin(t * 3 + i), light.y, t * 2.2 + i, 1.2), MINT, 1.8)
+        this.beam(light.x, light.y, 3.4, 1, MINT, 0.95)
+      }
+    // Marks that will burst, and the sign over every champion.
+    for (const blast of sim.blasts) {
+      if (!blast.at) continue
+      const share = 1 - (blast.at - sim.tick) / (blast.at - blast.from)
+      omens.add('disc', blast.x, blast.y, 0, 1, 0, blast.radius, share, blast.element === 'ice' ? RIME : EMBER, 1)
+    }
+    for (const foe of sim.champions) {
+      if (!foe.active || Math.abs(foe.x - hx) > SEEN || Math.abs(foe.y - hy) > SEEN) continue
+      const tint = TEMPER_LIGHT.get(foe.temper!)!
+      const tall = foe.breed ? SPECIES[foe.breed].height * (foe.bulk ?? 1) : foe.radius * 5.2
+      this.mark.add(this.pose(foe.x, foe.z + tall + 0.45 + 0.06 * Math.sin(t * 3), foe.y, t * 1.9, 0.92), tint, 1.7)
+      this.beam(foe.x, foe.y, tall + 2.2, 1.5, tint, 0.42)
     }
   }
 

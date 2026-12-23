@@ -18,6 +18,8 @@ import { GEAR, weapons, weaponBonuses } from './equipment.ts'
 import { Narrator } from './narrator.ts'
 import { CAPSULE, RELIQUARY_SPOT, SPAWN, keepOut } from './campLayout.ts'
 import { slotMarkup, tendSlot } from './slotView.ts'
+import { openHaul } from './haul.ts'
+import { ALTAR, temperOfFoe, TRIALS } from './champions.ts'
 import { stationKicker, stationLogo } from './stationArt.ts'
 import { buildLabel, moveTo, newerBuild } from './update.ts'
 import { lightGuns } from './gunModels.ts'
@@ -104,6 +106,7 @@ import './crossroads.css'
 import './feats.css'
 import './ascend.css'
 import './slot.css'
+import './haul.css'
 import { crossroads, walkCrossroads } from './crossroads.ts'
 import { FeatDock } from './featDock.ts'
 import { FEATS } from './feats.ts'
@@ -339,10 +342,29 @@ function combatCue(title: string, sub: string) {
     cue.hidden = true
   }
 }
+const FOE_NAMES: Partial<Record<import('./combat.ts').EnemyKind, string>> = {
+  grunt: 'Raider',
+  shooter: 'Gunner',
+  brute: 'Brute',
+  seer: 'Seer',
+  ram: 'Ram',
+}
+const championName = (foe: import('./combat.ts').Enemy) =>
+  (temperOfFoe(foe.temper)?.name ?? '') +
+  ' ' +
+  (foe.breed ? SPECIES[foe.breed].name : (FOE_NAMES[foe.kind] ?? 'Raider'))
 let lastBark = -20000
 function feedback(event: import('./combat.ts').CombatEvent) {
   const { type, dx, dy } = event
   if (type === 'warning' && event.message === 'Skinwalker') combatCue('Skinwalker', 'Dodge twice or parry the rush')
+  if (event.source === 'champion' && type === 'warning') {
+    const temper = temperOfFoe(sim?.champions.at(-1)?.temper)
+    if (temper) combatCue(championName(sim!.champions.at(-1)!), temper.hint)
+    return
+  }
+  if (event.source === 'trial' && sim?.trial) combatCue(TRIALS[sim.trial.id].name, TRIALS[sim.trial.id].line)
+  if (event.source === 'trial-won') combatCue('Trial won', 'A chest falls from the sky')
+  if (event.source === 'trial-lost') combatCue('Trial lost', 'The stone will ask again')
   if (type === 'warning' && event.breed) combatCue(SPECIES[event.breed].name, SPECIES[event.breed].hint)
   if (type === 'warning' && event.message === 'Shrike')
     combatCue('Shrike', 'Sidestep the gold lane · Parry to ground it')
@@ -458,7 +480,7 @@ const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState)
       : drawn
         ? ['Card Vault', { kind: 'draw', draw: vaultDraw(before, state, drawn) }]
         : state.coffer.keys < before.coffer.keys
-          ? ['Chest opened', { kind: 'chest', grade: grades[chest] }]
+          ? ['Chest opened', { kind: 'chest', grade: grades[chest], voice: (what, grade) => audio.haul(what, grade) }]
           : state.coffer.visits > before.coffer.visits
             ? ['Daily delivery', { kind: 'delivery' }]
             : learned
@@ -1365,6 +1387,8 @@ const FIELD_NOTES: Record<string, string> = {
   stone: 'Storm Stone · Strike it when enemies are close. The lightning leaps between them.',
   teeth: 'Warden Teeth · Knock enemies onto the spikes.',
   cache: 'Sealed cache · Stand by it or strike it open. It holds couplings for your forge.',
+  chest: 'War chest · Stand beside it to open it. It strengthens the cards you carry.',
+  altar: 'Trial stone · Stand on it to take the trial. Win it and a chest falls.',
 }
 function meetField(active: CombatSim) {
   if (!active.traps.length || !notice.hidden || active.elapsed < 6) return
@@ -1372,8 +1396,18 @@ function meetField(active: CombatSim) {
   const near = (o: { x: number; y: number; phase: number }) =>
     o.phase === active.phase && (o.x - x) ** 2 + (o.y - y) ** 2 < 30
   const cache = active.caches.find((c) => c.openedAt < 0 && near(c))
+  const chest = active.chests.some((c) => c.openedAt < 0 && near(c))
+  const altar = active.altars.some((a) => a.state === 'waiting' && near(a))
   const trap = cache ? undefined : active.traps.find(near)
-  const key = cache ? 'cache' : trap?.kind === 'bloom' && active.stage === 3 ? 'rime' : trap?.kind
+  const key = chest
+    ? 'chest'
+    : altar
+      ? 'altar'
+      : cache
+        ? 'cache'
+        : trap?.kind === 'bloom' && active.stage === 3
+          ? 'rime'
+          : trap?.kind
   if (!key || progression.state.memories.includes('met-' + key)) return
   progression.remember('met-' + key)
   toast(FIELD_NOTES[key]!, 5200)
@@ -1609,7 +1643,24 @@ function updateHud(): void {
         ? 'PASSAGE · NEXT SECTOR'
         : 'MAIN QUEST'
   const boss = sim.enemies.find((enemy) => enemy.active && enemy.kind === 'boss')
-  hide(element('boss-hud'), !boss)
+  // The bar belongs to the Warden. Until he stands there, the champion closest to Liv may use it.
+  let champion: import('./combat.ts').Enemy | undefined
+  if (!boss)
+    for (const foe of sim.champions) {
+      const far = Math.hypot(foe.x - player.x, foe.y - player.y)
+      if (far < 15 && (!champion || foe.health / foe.maxHealth < champion.health / champion.maxHealth)) champion = foe
+    }
+  hide(element('boss-hud'), !boss && !champion)
+  if (champion) {
+    changeText('boss-name', championName(champion))
+    const plate = element('boss-hud')
+    if (plate.dataset.temper !== champion.temper) {
+      plate.dataset.temper = champion.temper
+      plate.style.setProperty('--temper', temperOfFoe(champion.temper)!.tint)
+      element('boss-health').classList.remove('warding')
+    }
+    setProgress('boss-health', champion.health, champion.maxHealth)
+  } else if (boss && element('boss-hud').dataset.temper) delete element('boss-hud').dataset.temper
   if (boss) {
     changeText('boss-name', ['Ring Warden', 'The Prism', 'The Curator'][sim.stage - 1]!)
     element('boss-health').classList.toggle('warding', boss.wardLoad > 0.045 && boss.wardUntil > sim.tick)
@@ -1658,6 +1709,19 @@ function updateHud(): void {
     guide = 'The seal also breaks in ' + formatTime(seal)
     setProgress('objective-progress', sim.kills, needed)
   }
+  // A trial takes over the plaque while it runs; the road can wait.
+  const { trial: test } = sim
+  const plaque = hud.querySelector<HTMLElement>('.hud-objective')!
+  if (plaque.classList.contains('trial') !== !!test) plaque.classList.toggle('trial', !!test)
+  if (test) {
+    const rule = TRIALS[test.id]
+    kind = 'TRIAL · ' + Math.ceil(test.left / 60) + ' S'
+    goal = rule.name
+    guide = test.id === 'marked' ? 'Bring it down' : Math.floor(test.progress) + ' / ' + test.goal + ' ' + rule.unit
+    hide(bar, false)
+    // Unscathed counts up on its own, so its bar and its clock tell the same thing.
+    setProgress('objective-progress', test.progress, test.goal)
+  }
   if (sim.perimeter) {
     hud.dataset.screen = sim.inCamp ? 'camp' : 'field'
     hide(element('leave-camp'), !sim.inCamp)
@@ -1668,7 +1732,16 @@ function updateHud(): void {
     changeText('hud-chapter', sim.inCamp ? 'THE HIDEOUT' : 'BEYOND THE RING')
     changeText('hud-place', sim.inCamp ? 'Chalk Quarry' : "Warden's Woods")
     guideHome(player)
-  } else goalPoint = boss ?? objective
+  } else
+    goalPoint = test
+      ? test.id === 'marked'
+        ? sim.champions.at(-1)
+        : test.id === 'lights'
+          ? nearestLight(test, player)
+          : test.id === 'circle'
+            ? test.altar
+            : undefined
+      : (boss ?? objective)
   const side = element('echo-track')
   const echo =
     sim.route &&
@@ -2174,6 +2247,39 @@ const riteKey = () =>
       ? 'tap its badge'
       : 'press C'
 
+/** The run waits while a chest opens. What was in it is already hers. */
+function showHaul(run: CombatSim) {
+  if (claiming || !run.haul) return
+  claiming = true
+  needRelease = true
+  audio.stopVoice()
+  controller.setEnabled(false)
+  openHaul({
+    haul: run.haul,
+    icon: lootIcon,
+    tints: grades.map((grade) => rarityColors[grade]!),
+    cue: (what, grade) => audio.haul(what, grade),
+    sparks: burst,
+    still: calmMotion.matches,
+    done() {
+      claiming = false
+      run.closeHaul()
+      controller.setEnabled(!modalKind && screen !== 'menu' && !panelOpen)
+    },
+  })
+}
+const nearestLight = (trial: import('./champions.ts').Trial, p: { x: number; y: number }) => {
+  let best: { x: number; y: number } | undefined
+  let far = Infinity
+  for (const light of trial.lights) {
+    const d = (light.x - p.x) ** 2 + (light.y - p.y) ** 2
+    if (!light.taken && d < far) {
+      far = d
+      best = light
+    }
+  }
+  return best
+}
 function showCards(redrawn = false): void {
   if (!sim) return
   const run = sim
@@ -3335,12 +3441,24 @@ function updateField(p: Location, dt: number, interact: boolean) {
       progression.state.coins +
       '</span>'
   }
-  hide(element('work'), !n && !aim && !isTrader && !machine)
-  element('work').classList.toggle('blocked', !ready && !aim)
+  // A trial stone says what it asks before she has stood there long enough to accept.
+  const run = screen === 'run' && !sim?.trial && !sim?.bossSpawned ? sim : undefined
+  const altar = run?.altars.find(
+    (a) =>
+      a.phase === run.phase && a.state === 'waiting' && run.tick >= a.readyAt && Math.hypot(a.x - p.x, a.y - p.y) < 2.6,
+  )
+  hide(element('work'), !n && !aim && !isTrader && !machine && !altar)
+  element('work').classList.toggle('blocked', !ready && !aim && !altar)
   const bar = element<HTMLProgressElement>('work-progress')
   hide(bar, true)
   let next = ''
-  if (isTrader) {
+  if (altar) {
+    const rule = TRIALS[altar.trial]
+    changeText('work-title', 'Trial · ' + rule.name)
+    changeText('work-info', rule.line)
+    hide(bar, false)
+    setProgress('work-progress', altar.worked, ALTAR.accept)
+  } else if (isTrader) {
     changeText('work-title', 'Inez · Traveling Trader')
     changeText('work-info', holdHint() + ' to trade')
   } else if (machine) {
@@ -3929,7 +4047,10 @@ function frame(now: number): void {
       }
       if (!active.perimeter) changePhase()
       campaignBeats(active)
-      if (active.status === 'cards') {
+      if (active.status === 'chest') {
+        accumulator = 0
+        showHaul(active)
+      } else if (active.status === 'cards') {
         accumulator = 0
         element('level-flash').hidden = true
         showCards()

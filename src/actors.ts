@@ -2481,6 +2481,22 @@ export class Actors {
             this.burstBloom(event)
             break
           }
+          if (event.source === 'chest') {
+            // It lands four tenths of a second after this; the dust and the light wait for it.
+            const tone = RUNE_COLORS[Math.min(5, event.power)]!
+            this.poolFx('ring', event.x, event.y, 0.11, 0, 0, 0, 0.7, 3.4, tone)
+            this.poolFx('aura', event.x, event.y, 0.11, 0, 0, 0, 0.9, 1.5, tone)
+            this.burst(event, 14, tone, 5)
+            break
+          }
+          if (event.source?.startsWith('trial')) {
+            const won = event.source === 'trial-won'
+            const tone = event.source === 'trial-lost' ? RED : won ? GOLD : WATER
+            this.burst(event, won ? 30 : 14, tone, 7)
+            this.poolFx('ring', event.x, event.y, 0.11, 0, 0, 0, 0.6, won ? 6 : 3.6, tone)
+            this.poolFx('ring', event.x, event.y, 0.11, 0, 0, 0, 0.9, won ? 9 : 5, tone)
+            break
+          }
           if (event.source === 'cache') {
             const tone = RUNE_COLORS[Math.min(5, event.power)]!
             this.burst(event, 26, tone, 6)
