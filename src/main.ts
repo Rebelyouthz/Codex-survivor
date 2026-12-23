@@ -247,14 +247,16 @@ function warmScene() {
   // The next task, so building the place and building its shaders never share a frame.
   setTimeout(() => {
     if (spare) void buildShaders(renderer, spare, camera, scene).catch(() => undefined)
-    void buildShaders(renderer, scene, camera, scene)
-      .catch(() => undefined)
-      .then(() => {
-        settling = 'ready'
-        spare?.traverse((o) => {
-          if (o instanceof THREE.Mesh) o.geometry.dispose()
-        })
+    // A fight never opens before the faces of this map are there.
+    void Promise.all([
+      buildShaders(renderer, scene, camera, scene).catch(() => undefined),
+      screen === 'run' && actors.creatures.muster(sim?.realm ?? selectedStage),
+    ]).then(() => {
+      settling = 'ready'
+      spare?.traverse((o) => {
+        if (o instanceof THREE.Mesh) o.geometry.dispose()
       })
+    })
   }, 0)
 }
 actors.hunter.warm = (body) => {

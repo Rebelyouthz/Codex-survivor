@@ -321,7 +321,7 @@ class Rig {
       }
     const { glow } = this.species
     // Clothes and straps have many small edges. A full rim of light on each would draw them in chalk.
-    const edging = this.armed ? 0.34 : 1
+    const edging = !this.armed ? 1 : this.species.kind === 'shooter' ? 0.72 : 0.44
     const n = this.count
     this.batches = [
       new Batch(
@@ -356,6 +356,23 @@ class Rig {
     source.dispose()
     this.skin = this.sample(near)
     if (this.armed) this.grip(near)
+  }
+
+  /** Wear the pictures of another rig with the same body, and drop its own. */
+  borrow(twin: Rig) {
+    for (const own of this.textures) {
+      ;(own.image as { close?: () => void } | undefined)?.close?.()
+      own.dispose()
+    }
+    this.textures.length = 0
+    for (const [i, batch] of this.batches.entries()) {
+      const from = twin.batches[i].mesh.material,
+        to = batch.mesh.material
+      to.map = from.map
+      to.normalMap = from.normalMap
+      to.roughnessMap = from.roughnessMap
+      to.metalnessMap = from.metalnessMap
+    }
   }
 
   /** Find how far a weapon reaches out of each fist. */
@@ -695,6 +712,16 @@ export class Creatures {
     if (next) this.prepare(next)
     return !next
   }
+  /** Call in the plain foes of a map. Settles when the first of them can be drawn, or when `patience` is up. */
+  async muster(stage: number, patience = 2500) {
+    const cast = guises('grunt', false, stage)
+    // The queue serves the last one asked for first.
+    for (const breed of [...BREEDS].reverse()) if (due(breed, stage) === 0 && breed !== cast[0]) this.prepare(breed)
+    this.prepare(cast[0]!)
+    const until = performance.now() + patience
+    while (!cast.some((breed) => this.rigs.has(breed)) && performance.now() < until && !this.disposed)
+      await new Promise((next) => setTimeout(next, 40))
+  }
   private async unpackNext() {
     if (this.unpacking) return
     const breed = this.queue.shift()
@@ -711,7 +738,10 @@ export class Creatures {
     this.libraryRequest ??= fetch(mediaFile('bestiary.bin'))
       .then((r) => r.arrayBuffer())
       .then((data) => (this.library = new MotionLibrary(data)))
-    return Promise.all([this.libraryRequest, this.loader.loadAsync(mediaFile((SPECIES[breed].body ?? breed) + '.glb'))])
+    const name = SPECIES[breed].body ?? breed
+    // Two breeds that share a body share its pictures as well.
+    const twin = [...this.rigs.values()].find((rig) => (rig.species.body ?? rig.breed) === name)
+    return Promise.all([this.libraryRequest, this.loader.loadAsync(mediaFile(name + '.glb'))])
       .then(async ([library, file]) => {
         if (this.disposed) return
         const rig = new Rig(breed, file.scene, library, this.shared)
@@ -719,7 +749,8 @@ export class Creatures {
         body.name = breed
         for (const batch of rig.batches) body.add(batch.mesh)
         this.root.add(body)
-        if (this.slim) for (const texture of rig.textures) await halve(texture)
+        if (twin) rig.borrow(twin)
+        else if (this.slim) for (const texture of rig.textures) await halve(texture)
         if (breed === 'mothman') {
           await this.wings.paint(coarse ? 160 : 256)
           await this.warm?.(this.wings.mesh, this.wings.maps).catch(() => undefined)
