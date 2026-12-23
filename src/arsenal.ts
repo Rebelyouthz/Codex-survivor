@@ -167,7 +167,7 @@ export const DEEDS: readonly Deed[] = [
   { card: 'nailer', count: 'bullets', goal: 150, text: 'Fell 150 foes with guns' },
   { card: 'hexes', count: 'slips', goal: 25, text: 'Slip past 25 blows' },
   { card: 'momentum', count: 'level', goal: 15, text: 'Reach run level 15' },
-  { card: 'ravens', count: 'flyers', goal: 40, text: 'Bring down 40 flyers' },
+  { card: 'ravens', count: 'flyers', goal: 80, text: 'Bring down 80 flyers' },
   { card: 'splinters', count: 'chests', goal: 5, text: 'Open 5 war chests' },
   { card: 'flame', count: 'burned', goal: 120, text: 'Burn 120 foes to death' },
   { card: 'cornered', count: 'chain', goal: 80, text: 'Reach a chain of 80' },

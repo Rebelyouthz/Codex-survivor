@@ -26,7 +26,8 @@ export class Omens {
       'position',
       new THREE.BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1]), 3),
     )
-    geometry.setIndex([0, 2, 1, 0, 3, 2])
+    // The vertex shader lays x to the right of the aim, which turns the quad over: wind it so that it faces up.
+    geometry.setIndex([0, 1, 2, 0, 2, 3])
     geometry.setAttribute('aPlace', this.place)
     geometry.setAttribute('aShape', this.shape)
     geometry.setAttribute('aTint', this.tint)
@@ -175,7 +176,8 @@ void main() {
   float glow = exp(-abs(d + .035) * 15.) * .4;
   // The front reaches the rim exactly when the blow lands.
   float gone = run - progress;
-  float front = exp(-gone * gone * 190.);
+  // On a long road it stays a wave a pace deep.
+  float front = exp(-gone * gone * 190. * max(1., reach * reach * .04));
   float filled = 1. - smoothstep(-.01, .03, gone);
   float stripes = .5 + .5 * sin((vSpot.x + vSpot.y) * 15. - clock * 5.);
   float urgent = smoothstep(.72, 1., progress);

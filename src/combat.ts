@@ -44,6 +44,7 @@ import {
   type Tally,
   type TallyId,
 } from './arsenal.ts'
+import { BUGS, Flies, type Bug, type Hive } from './flies.ts'
 import { vessels, blessings, type Vessel } from './urns.ts'
 import {
   CACHE_REACH,
@@ -369,6 +370,8 @@ export interface Enemy {
   bulk?: number
   /** The golden scarab: it never attacks, it only wants to get away. Holds the tick at which it leaves. */
   gilded?: number
+  /** One of the two flies of the sweep. They have a flight of their own. */
+  bug?: Bug
   /** Tick until which the black sand runs for it. */
   slowed?: number
   /** Nails that stand in it. */
@@ -518,6 +521,7 @@ export interface CombatEvent {
   /** The body of a plain foe, for its picture and its voice. */
   guise?: Breed
   gilded?: boolean
+  bug?: Bug
   /** Shape and reach of a creature's blow, for its effects. */
   strike?: Strike['shape']
   strikeReach?: number
@@ -1695,6 +1699,8 @@ export class CombatSim {
   }
   /** The blades around Liv and the scythe in her wake, for the fight and the picture alike. */
   readonly arsenal = new Arsenal()
+  readonly flies: Flies
+  private readonly hive: Hive = this.openHive()
   private readonly ground: Ground = this.lendGround()
   /** How hard Liv is running, 0 to 1. */
   stride = 0
@@ -2564,6 +2570,7 @@ export class CombatSim {
     this.urns =
       this.expedition && !this.perimeter && !this.pursuit ? vessels(this.pathSeed, this.stage, this.route) : []
     this.fortune = stream(this.pathSeed ^ 0x2545f491)
+    this.flies = new Flies(this.pathSeed)
     this.deal = stream(this.pathSeed ^ 0x51ed270b)
     this.nextScarab = 60 * (SCARAB.first + this.fortune() * SCARAB.spread)
     this.discoveries = [...(options.discoveries ?? [])]
@@ -2943,6 +2950,7 @@ export class CombatSim {
         this.updateChampions()
         this.updateTrials()
         this.updateChests()
+        this.flies.step(this.hive)
       }
     }
     if (this.status !== 'active') return
@@ -3183,7 +3191,7 @@ export class CombatSim {
     event.zone = zone
     event.primed = false
     event.hunter = event.gilded = false
-    event.breed = event.guise = event.strike = undefined
+    event.breed = event.guise = event.strike = event.bug = undefined
     event.strikeReach = 0
     event.enemyKind = enemyKind
     event.message = message
@@ -3395,7 +3403,8 @@ export class CombatSim {
         (this.tick < this.tailwind ? 1.18 : 1) *
         (this.tick < this.blessingEnds.wind ? 1.16 : 1)
       // The scripted escape uses a fixed sprint and no profile upgrades.
-      const speed = stride * (this.pursuit ? this.baseMoveSpeed : runSpeed(rating)) * (player.blocking ? 0.57 : 1)
+      const speed =
+        stride * (this.pursuit ? this.baseMoveSpeed : runSpeed(rating)) * (player.blocking ? 0.57 : 1) * this.flies.slow
       // Brake faster on release or reversal than when building speed from rest.
       const braking = (x === 0 && y === 0) || x * this.moveVX + y * this.moveVY < -0.01
       // Split correction into the requested heading and remaining lateral
@@ -5035,7 +5044,7 @@ export class CombatSim {
     enemy.held = 0
     enemy.nails = enemy.rung = enemy.slowed = 0
     enemy.wound = 0
-    enemy.reaped = enemy.gilded = undefined
+    enemy.reaped = enemy.gilded = enemy.bug = undefined
     enemy.gored = 0
     enemy.temper = undefined
     enemy.bulk = 1
@@ -5101,6 +5110,10 @@ export class CombatSim {
       }
       if (enemy.gilded) {
         this.flit(enemy)
+        continue
+      }
+      if (enemy.bug) {
+        this.flies.fly(enemy, this.hive)
         continue
       }
       if (enemy.breed) {
@@ -5770,6 +5783,7 @@ export class CombatSim {
     // A ranged shot that grazes a flyer tears through a wing instead of the body.
     const wingShot =
       !enemy.breed &&
+      !enemy.bug &&
       enemy.kind === 'wing' &&
       !enemy.crippled &&
       zone === 'arm' &&
@@ -5889,6 +5903,7 @@ export class CombatSim {
       event.breed = enemy.breed
       event.guise = enemy.guise
       event.gilded = !!enemy.gilded
+      event.bug = enemy.bug
       event.targetId = enemy.id
       event.targetGeneration = enemy.generation
       event.powerId = contact?.powerId
@@ -5915,6 +5930,7 @@ export class CombatSim {
       if (enemy.torn || enemy.limping) enemy.returnPounce = false
     }
     if (wingShot && enemy.health > 0) this.cripple(enemy, contact, dx, dy)
+    if (enemy.bug && enemy.health > 0) this.flies.struck(enemy)
     if (enemy.breed && enemy.health > 0) {
       if (!contact?.powerId) this.maim(enemy, weapon, source, zone, eccentricity, impact)
       // A blow worth a third of its life breaks the attack it was winding up.
@@ -5991,7 +6007,7 @@ export class CombatSim {
   ) {
     this.kills++
     if (enemy.kind === 'wing') {
-      this.wingKills++
+      if (enemy.bug !== 'gorefly') this.wingKills++
       this.count('flyers')
     }
     if (enemy.kind === 'boss') this.count('wardens')
@@ -6061,12 +6077,14 @@ export class CombatSim {
       event.breed = enemy.breed
       event.guise = enemy.guise
       event.gilded = !!enemy.gilded
+      event.bug = enemy.bug
       event.targetId = enemy.id
       event.targetGeneration = enemy.generation
       event.powerId = powerId
     }
     if (this.pursuit) return
     if (enemy.gilded) return this.crackScarab(enemy.x, enemy.y, dx, dy)
+    if (enemy.bug && this.flies.fallen(enemy)) this.breakSweep(enemy.x, enemy.y)
     // The killing blow throws the drops: heavier weapons and harder hits send them
     // farther and spin them faster. Burning or poison leaves them close.
     const push = dx || dy ? (weapon === 'enemy' ? 0.5 : THROW[powerId ?? weapon]) : 0.12
@@ -6084,7 +6102,7 @@ export class CombatSim {
           ? 4
           : Math.min(
               3,
-              (enemy.breed ? SPECIES[enemy.breed].grade : RUNE_GRADE[enemy.kind]) +
+              (enemy.breed ? SPECIES[enemy.breed].grade : enemy.bug ? BUGS[enemy.bug].grade : RUNE_GRADE[enemy.kind]) +
                 (this.scatter() < LUCKY_RUNE + 0.004 * this.luck ? 1 : 0),
             )
     this.spawnPickup(
@@ -7141,6 +7159,104 @@ export class CombatSim {
   }
 
   private readonly sealedLevel = (id: SealedPower) => powerWeight(this.powerLevels[id])
+  /** What the flies may see and do. */
+  private openHive(): Hive {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const sim = this
+    return {
+      get player() {
+        return sim.player
+      },
+      get paceX() {
+        return sim.moveVX
+      },
+      get paceY() {
+        return sim.moveVY
+      },
+      get elapsed() {
+        return sim.elapsed
+      },
+      get stage() {
+        return sim.realm
+      },
+      get open() {
+        return (
+          !sim.bossSpawned &&
+          !sim.trial &&
+          !sim.inTrainingOpening &&
+          sim.elapsed >= sim.lullUntil &&
+          sim.activeEnemies.length < 130
+        )
+      },
+      hatch: (bug, x, y) => sim.hatch(bug, x, y),
+      leave: (foe) => sim.releaseEnemy(foe),
+      drag: (foe) => sim.drag(foe),
+      bite: (foe, damage, dx, dy) => sim.sting(foe, damage, dx, dy),
+      splash: (x, y, dx, dy) => {
+        sim.assailant = BUGS.spitter.name
+        sim.hurt(BUGS.spitter.damage * (1 + 0.15 * (sim.stage - 1)), sim.facing(-dx, -dy), 'slime', dx, dy)
+      },
+      tell: (what, x, y, power, dx, dy) => {
+        const event = sim.emit(
+          what === 'sweep' || what === 'broken' ? 'warning' : 'attack',
+          x,
+          y,
+          what === 'spit' ? 1.3 : 0.1,
+          power,
+          dx,
+          dy,
+          'enemy',
+          'poison',
+          'core',
+          'wing',
+        )
+        if (!event) return
+        event.bug = what === 'sweep' || what === 'broken' ? 'gorefly' : 'spitter'
+        event.source = what
+      },
+    }
+  }
+
+  private hatch(bug: Bug, x: number, y: number) {
+    // A fly of the sweep must not use up the shrike that is due.
+    const { nextDive } = this
+    if (this.activeEnemies.length >= 178 || !this.spawnEnemy('wing', 9, 0)) return undefined
+    this.nextDive = nextDive
+    const foe = this.activeEnemies[this.activeEnemies.length - 1]!
+    const spec = BUGS[bug]
+    foe.maxHealth = foe.health = Math.ceil((foe.maxHealth * spec.health) / ENEMIES.wing.health)
+    foe.bug = bug
+    foe.guise = undefined
+    foe.shrike = false
+    // One of a swarm: it gives a third of a rune, and steel goes straight through it.
+    foe.swarm = bug === 'gorefly'
+    foe.radius = spec.radius
+    foe.x = x
+    foe.y = y
+    return foe
+  }
+
+  private sting(foe: Enemy, damage: number, dx: number, dy: number) {
+    if (this.parryTimer > 0 && this.player.invulnerable <= 0 && this.facing(-dx, -dy)) {
+      this.parry(damage)
+      foe.knockX = -dx * 12
+      foe.knockY = -dy * 12
+      this.hit(foe, 30 * this.damageScale, this.currentWeapon, 'physical', -dx, -dy, 'core', 'counter')
+      return
+    }
+    this.assailant = BUGS[foe.bug!].name
+    this.hurt(damage * (1 + 0.15 * (this.stage - 1)), this.facing(-dx, -dy), undefined, dx, dy)
+  }
+
+  /** Not one fly got away: what they had eaten lies on the ground. */
+  private breakSweep(x: number, y: number) {
+    for (let i = 0; i < 5; i++) this.spawnPickup(x, y, 'xp', RUNE_XP[1], 0, 0, 0.45, 1)
+    this.spawnPickup(x, y, 'health', 12, 0, 0, 0.4)
+    this.spawnPickup(x, y, 'scrap', 8, 0, 0, 0.4)
+    this.addScore(400, 'sweep')
+    this.hive.tell('broken', x, y, 1, 0, 0)
+  }
+
   private lendGround(): Ground {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const sim = this

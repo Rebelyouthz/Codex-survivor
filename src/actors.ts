@@ -12,6 +12,8 @@ import { SkinwalkerView } from './skinwalker.ts'
 import { Creatures } from './creatures.ts'
 import { Omens } from './omens.ts'
 import { ArsenalView } from './arsenalView.ts'
+import { FLIGHT as FLYING, SLIME } from './flies.ts'
+import { FliesView, ICHOR as FLY_ICHOR } from './fliesView.ts'
 import { Blaze } from './blaze.ts'
 import { BREEDS, FLIGHT, SPECIES, due, type Breed } from './bestiary.ts'
 import { fallStyle, reaction } from './reaction.ts'
@@ -884,6 +886,7 @@ export class Actors {
   private readonly heldFacing = new Float32Array(256)
   private readonly spoils = new SpoilsView()
   private readonly shelf = new ArsenalView(this.spoils.solid)
+  readonly flies = new FliesView()
   private readonly flare = new Flare(coarsePointer ? 72 : 112)
   /** How much blood is still on the edge; it colours the next strokes. */
   private bloodied = 0
@@ -1017,7 +1020,7 @@ export class Actors {
   constructor(scene: THREE.Scene) {
     this.root.add(this.creatures.root, this.omens.mesh, this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.companion.pet, this.heroShadow, this.reticle, this.guard, ...this.batches)
     this.rites.landed = this.arrowLands
-    this.root.add(this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh, this.steel.root, this.rites.root, this.spoils.root, this.shelf.root, this.blaze.mesh)
+    this.root.add(this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh, this.steel.root, this.rites.root, this.spoils.root, this.shelf.root, this.flies.root, this.blaze.mesh)
     this.hero.rig.right.add(this.tools)
     this.tools.name = 'Liv · tools'
     this.axe.name = 'axe'
@@ -1137,6 +1140,7 @@ export class Actors {
     this.bloodSpots = 0
     this.hunter.clear()
     this.creatures.clear()
+    this.flies.clear()
     this.omens.clear()
     this.foes.clear()
     this.trail.clear()
@@ -1174,6 +1178,7 @@ export class Actors {
     this.rites.dispose()
     this.spoils.dispose()
     this.shelf.dispose()
+    this.flies.dispose()
     this.blaze.dispose()
     this.omens.dispose()
     this.foes.dispose()
@@ -2014,9 +2019,43 @@ export class Actors {
     this.gore.lay('splat', event.x, event.y, Math.cos(a), Math.sin(a), 4.2, 4.2, 22, event.element === 'ice' ? RIMED : CHARRED)
   }
 
+  /** The roads of a sweep, and where the slime comes down. */
+  private sweep(sim: CombatSim) {
+    if (!this.flies.asked && sim.elapsed > 4) void this.flies.prepare()
+    const { flies } = sim
+    for (const lane of flies.lanes)
+      this.omens.add('line', lane.x, lane.y, lane.dx, lane.dy, lane.length, lane.width, 1 - lane.left / lane.shown, RED, 0.85)
+    for (const glob of flies.globs)
+      if (glob.active) this.omens.add('disc', glob.toX, glob.toY, 1, 0, 0, SLIME.radius, glob.age / SLIME.flight, RED)
+  }
+
+  /** What the flies do that is not a blow: the call of a sweep, a spit, a splash, a snap of jaws. */
+  private buzz(event: CombatEvent) {
+    const { x, y, dx, dy } = event
+    if (event.source === 'spit') {
+      this.gore.fan(x, y, event.z, dx, dy, 0.5, 0.5, 0.8, 0.22, FLY_ICHOR)
+      this.poolFx('flare', x, y, event.z, 0, 0, 0, 0.14, 0.5, PLAGUE)
+    } else if (event.source === 'splat') {
+      this.poolFx('ring', x, y, 0.12, 0, 0, 0, 0.28, 1.25, PLAGUE)
+      for (let i = 0; i < 6; i++) {
+        const a = (i * TAU) / 6 + Math.random()
+        const ax = Math.cos(a), ay = Math.sin(a)
+        this.gore.fan(x + ax * 0.2, y + ay * 0.2, 0.15, ax, ay, 0.9, 0.42, 0.9 + Math.random() * 0.5, 0.34, FLY_ICHOR)
+      }
+      this.burst(event, 12, PLAGUE, 4.4)
+      this.blaze.puff(x, y, 0.3, 0, 0, 0.8, 2.2, 0.4, 0.9, 0.5, PLAGUE, 1)
+    } else if (event.source === 'snap') {
+      this.flare.arc('blade', x, y, 0.35, Math.atan2(dx, dy), 1.1, 0.3, 2.4, 0.2, 0.16, RED, 0.5)
+    } else if (event.source === 'broken') {
+      this.poolFx('ring', x, y, 0.12, 0, 0, 0, 0.5, 3, GOLD)
+      this.poolFx('ring', x, y, 0.12, 0, 0, 0, 0.7, 4.4, PLAGUE)
+      this.poolFx('flare', x, y, 0.8, 0, 0, 0, 0.26, 1.7, GOLD)
+    }
+  }
+
   private lick(event: CombatEvent) {
     const creature = !!this.creatures.bodyIn(event)
-    if ((this.licks = (this.licks + 1) % 3) === 0) {
+    if ((this.licks = (this.licks + 1) % 3) === 0 && !event.bug) {
       const rigged = creature ? this.creatures.hit(event) : event.hunter && this.hunter.hit(event, this.effects.blood)
       if (!rigged) this.foes.hit(event)
     }
@@ -2036,7 +2075,7 @@ export class Actors {
     const creature = !!body
     const living = body
       ? SPECIES[body].inside !== 'bone'
-      : !!event.hunter || event.enemyKind === 'grunt' || event.enemyKind === 'shooter'
+      : !!event.bug || !!event.hunter || event.enemyKind === 'grunt' || event.enemyKind === 'shooter'
     const direct = !event.powerId && event.source !== 'level' && event.source !== 'counter' && event.source !== 'pet'
     const solar = direct && event.weapon === 'sun'
     const storm = direct && event.weapon === 'storm'
@@ -2057,7 +2096,8 @@ export class Actors {
             : (profile?.hue ?? GOLD)
           : elementTint[event.element]
     if (killed) {
-      if (creature) this.creatures.fell(event, Math.hypot(event.x - sim.player.x, event.y - sim.player.y))
+      if (event.bug) this.flies.fell(event)
+      else if (creature) this.creatures.fell(event, Math.hypot(event.x - sim.player.x, event.y - sim.player.y))
       else if (!event.hunter || !this.hunter.down(event, this.effects.blood)) this.defeat(event, sim, living)
       if (event.element === 'ice' || event.source === 'shatter') {
         this.poolFx('ring', event.x, event.y, 0.11, 0, 0, 0, 0.47, 1.66, WATER)
@@ -2124,7 +2164,7 @@ export class Actors {
           tint,
         )
       }
-      const rigged = creature ? this.creatures.hit(event) : event.hunter && this.hunter.hit(event, this.effects.blood)
+      const rigged = !!event.bug || (creature ? this.creatures.hit(event) : event.hunter && this.hunter.hit(event, this.effects.blood))
       if (!rigged) this.foes.hit(event)
       const enemy = event.targetId === undefined ? undefined : sim.enemies[event.targetId]
       if (!rigged && enemy?.active && enemy.generation === event.targetGeneration && (ballistic || cut)) {
@@ -2195,7 +2235,7 @@ export class Actors {
     }
 
     if (this.effects.blood > 0) {
-      const tone = this.sap(event.enemyKind, this.creatures.bodyIn(event), event.hunter)
+      const tone = event.bug ? FLY_ICHOR : this.sap(event.enemyKind, this.creatures.bodyIn(event), event.hunter)
       if (tone) {
         this.bleed(event, sim, tone, killed)
         if (!killed && direct && (event.weapon === 'shotgun' || event.weapon === 'harpoon' || event.weapon === 'katana' || event.weapon === 'censer'))
@@ -2647,6 +2687,10 @@ export class Actors {
     this.strikes = 0
     this.gore.budget = this.effects.blood > 0 ? Math.round(12 * this.effects.density) : 0
     for (const event of sim.events) {
+      if (event.bug && event.type !== 'hit' && event.type !== 'kill') {
+        this.buzz(event)
+        continue
+      }
       switch (event.type) {
         case 'rune':
           if (event.source !== 'stone') break
@@ -3328,6 +3372,8 @@ export class Actors {
     this.omens.begin(dt)
     this.spoils.begin(sim.elapsed)
     this.shelf.field(sim)
+    this.flies.begin(dt)
+    if (sim.route || sim.endless) this.sweep(sim)
     if (dt > 0 && this.signTick !== sim.tick) this.kindle(sim)
     if (sim.traps.length) this.spoils.field(sim, this.omens)
     this.hunter.begin(dt, sim.enemyCount, this.effects.blood, this.hunterTrace)
@@ -3368,6 +3414,23 @@ export class Actors {
         continue
       }
       if (enemy.wound) this.drip(enemy, sim)
+      if (enemy.bug) {
+        let visible = true
+        if (cull) {
+          this.bounds.center.set(enemy.x, enemy.z + 0.5, enemy.y)
+          visible = this.view.intersectsSphere(this.bounds)
+        }
+        this.flies.live(enemy, sim, dt, visible)
+        if (!visible) continue
+        const wide = enemy.radius * (1.25 - Math.min(0.4, enemy.z * 0.25))
+        this.draw(this.shadows, enemy.x, enemy.y, 0.016, wide, 1, wide * 1.35, Math.PI / 2 - sim.flies.course[enemy.id]!)
+        if (enemy.statusTime > 0 && enemy.statusElement === 'electric') this.arcs(enemy, 0.8, sim.tick)
+        if (sim.flies.state[enemy.id] === FLYING.bite) {
+          const a = sim.flies.course[enemy.id]!
+          this.omens.add('arc', enemy.x, enemy.y, Math.cos(a), Math.sin(a), 1.85, 0.62, 1 - enemy.telegraph / 0.5, RED)
+        }
+        continue
+      }
       const body = enemy.breed ?? enemy.guise
       const risen = !!body && this.beast(enemy, body, heading, beat, !!cull, sim)
       // A plain foe still shows the short warning of its kind.
@@ -3471,6 +3534,7 @@ export class Actors {
     }
 
     this.creatures.finish(dt)
+    this.flies.finish(dt, sim)
     this.omens.finish()
 
     this.travel.begin(sim.player.x, sim.player.y, dt)

@@ -367,6 +367,11 @@ function feedback(event: import('./combat.ts').CombatEvent) {
     if (temper) combatCue(championName(sim!.champions.at(-1)!), temper.hint)
     return
   }
+  if (event.bug && type === 'warning') {
+    if (event.source === 'sweep') combatCue('Gorefly sweep', 'Leave the red road · Kill them all for a reward')
+    else combatCue('Sweep broken', 'Not one got away')
+    return
+  }
   if (event.source === 'trial' && sim?.trial) combatCue(TRIALS[sim.trial.id].name, TRIALS[sim.trial.id].line)
   if (event.source === 'trial-won') combatCue('Trial won', 'A chest falls from the sky')
   if (event.source === 'trial-lost') combatCue('Trial lost', 'The stone will ask again')
@@ -4131,6 +4136,10 @@ function frame(now: number): void {
     }
     gauge.to('bodies', performance.now())
   }
+  audio.hum(
+    screen === 'run' && !crossing && !modalKind && !panelOpen && !claiming ? actors.flies.hum : 0,
+    actors.flies.side,
+  )
   const hero = sim?.player ?? introPosition
   const currentBiome =
     screen === 'intro'

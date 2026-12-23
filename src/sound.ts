@@ -223,6 +223,10 @@ export class GameSound {
         else this.noise('ghost-arrow', 3400, 0.07, 0.12)
         continue
       }
+      if (event.bug && event.type !== 'hit') {
+        this.fly(event)
+        continue
+      }
       if (event.message === 'Shrike' && event.type === 'warning') {
         this.tone('shrike', 610, 1250, 0.27, 0.13, 'sine')
         this.tone('shrike-echo', 970, 1600, 0.23, 0.08, 'sine', 0.32)
@@ -465,6 +469,83 @@ export class GameSound {
           break
       }
     }
+  }
+
+  /** The flies: a call before the sweep, spit, slime, jaws, and a shell that breaks. */
+  private fly(event: CombatEvent) {
+    if (event.type === 'kill') {
+      const big = event.bug === 'spitter'
+      this.noise('fly-burst', big ? 700 : 1500, big ? 0.26 : 0.13, big ? 0.46 : 0.26)
+      this.tone('fly-crack', big ? 300 : 620, big ? 52 : 130, big ? 0.2 : 0.09, big ? 0.32 : 0.16, 'triangle')
+      return
+    }
+    switch (event.source) {
+      case 'sweep':
+        // A dry chirr that climbs, twice.
+        for (let i = 0; i < 2; i++) {
+          this.tone('sweep-call-' + i, 196, 392, 0.42, 0.13, 'sawtooth', i * 0.4)
+          this.tone('sweep-edge-' + i, 207, 415, 0.42, 0.1, 'sawtooth', i * 0.4)
+        }
+        this.tone('alarm', 243, 201, 0.24, 0.17, 'triangle')
+        return
+      case 'broken':
+        ;[523, 659, 784, 1046].forEach((n, i) => this.tone('broken-' + i, n, n, 0.42, 0.1, 'triangle', i * 0.07))
+        return
+      case 'spit':
+        this.noise('hawk', 520, 0.2, 0.36)
+        this.tone('hawk-low', 260, 90, 0.18, 0.2, 'sawtooth')
+        return
+      case 'splat':
+        this.noise('slime', 430, 0.3, 0.46)
+        this.tone('slime-low', 150, 46, 0.22, 0.28, 'sine')
+        this.tone('slime-bubble', 210, 420, 0.13, 0.08, 'sine', 0.16)
+        return
+      case 'snap':
+        this.noise('jaws', 2300, 0.07, 0.34)
+        this.tone('jaws-low', 210, 90, 0.08, 0.24, 'triangle')
+    }
+  }
+
+  private drone?: { source: AudioBufferSourceNode; level: GainNode; side: StereoPannerNode; loud: number }
+  /** The beat of all their wings, as one loop. It is made at the first sweep and rests between them. */
+  hum(amount: number, pan: number) {
+    const { context, output } = this
+    if (!context || !output) return
+    const loud = this.enabled && context.state === 'running' ? Math.min(0.2, amount * 0.3) : 0
+    if (!this.drone) {
+      if (!loud) return
+      const rate = context.sampleRate
+      const buffer = context.createBuffer(1, rate, rate)
+      const data = buffer.getChannelData(0)
+      // Whole numbers of beats in one second, so that the loop has no seam.
+      const wings = [118, 131, 139, 152, 171, 183, 204]
+      let low = 0
+      for (let i = 0; i < data.length; i++) {
+        const t = i / rate
+        let v = 0
+        for (let k = 0; k < wings.length; k++) {
+          const p = (t * wings[k]! + k * 0.37) % 1
+          v += (p < 0.34 ? 1 - p / 0.17 : -0.4) * (0.7 + 0.3 * Math.sin(2 * Math.PI * (2 + k) * t))
+        }
+        low += (v - low) * 0.22
+        data[i] = low * 0.2
+      }
+      const source = context.createBufferSource()
+      source.buffer = buffer
+      source.loop = true
+      const level = context.createGain()
+      level.gain.value = 0
+      const side = context.createStereoPanner()
+      source.connect(level).connect(side).connect(output)
+      source.start()
+      this.drone = { source, level, side, loud: 0 }
+    }
+    const { drone } = this
+    if (Math.abs(drone.loud - loud) < 0.004 && (loud || !drone.loud)) return
+    drone.loud = loud
+    drone.level.gain.setTargetAtTime(loud, context.currentTime, 0.07)
+    drone.source.playbackRate.setTargetAtTime(0.92 + loud * 0.9, context.currentTime, 0.1)
+    drone.side.pan.setTargetAtTime(Math.max(-0.7, Math.min(0.7, pan)), context.currentTime, 0.1)
   }
 
   step(surface: import('./terrain.ts').Surface, side: number) {
