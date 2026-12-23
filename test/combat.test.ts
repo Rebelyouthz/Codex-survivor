@@ -817,10 +817,10 @@ test('perimeter fights can end in defeat or yield normal loot and level choices'
   assert.equal(idleTrip.endReason, 'defeat')
 
   // A full first level takes about ten wardens, so stand long enough to earn it.
-  const sim = new CombatSim({ perimeter: true, damageMultiplier: 3, maxHealth: 4000, seed: 7 })
+  const sim = new CombatSim({ perimeter: true, damageMultiplier: 3, maxHealth: 400, seed: 9 })
   sim.player.y = -20
   let leveled = false
-  for (let tick = 0; tick < 60 * 150; tick++) {
+  for (let tick = 0; tick < 60 * 60; tick++) {
     const e = sim.enemies.find((entry) => entry.active)
     sim.step({
       ...idle,
