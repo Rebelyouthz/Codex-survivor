@@ -5,29 +5,6 @@
 .feat-badge {
   --fill: 0deg;
 }
-.touch-actions button[data-action='rite'],
-.touch-actions button[data-action='relic'],
-.touch-actions button[data-action='call'] {
-  --feat: calc(var(--action) * 1.12);
-  width: var(--feat);
-  height: var(--feat);
-  background: none;
-  overflow: visible;
-}
-/* The rite stands above Block, in reach of the aiming thumb. The relic stands above the left stick. */
-.touch-actions button[data-action='rite'] {
-  right: calc(var(--right) + var(--diam) / 2 + var(--diag) - var(--feat) / 2);
-  bottom: calc(var(--lift) + var(--diam) / 2 + var(--diag) + var(--action) + 13px - var(--feat) / 2);
-}
-.touch-actions button[data-action='relic'] {
-  left: calc(var(--left) + var(--diam) / 2 - var(--feat) / 2);
-  bottom: calc(var(--lift) + var(--diam) / 2 + var(--r) + 5px - var(--feat) / 2);
-}
-/* The companion's call stands on the relic's shoulders, clear of the weapon swap. */
-.touch-actions button[data-action='call'] {
-  left: calc(var(--left) + var(--diam) / 2 - var(--feat) / 2);
-  bottom: calc(var(--lift) + var(--diam) / 2 + var(--r) + 15px + var(--feat) / 2);
-}
 .feat-dial {
   position: absolute;
   inset: 0;

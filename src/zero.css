@@ -191,23 +191,6 @@
 .studio-ident i:nth-child(6) {
   top: 76.9%;
 }
-.one-hand .touch-controls [data-stick='aim'],
-.special-locked .touch-actions [data-action='special'] {
-  display: none !important;
-}
-.one-hand .touch-actions button[data-action='interact'] {
-  bottom: var(--base);
-  right: var(--right);
-}
-.one-hand .touch-actions button[data-action='block'] {
-  bottom: var(--high);
-  right: var(--right);
-}
-.one-hand .touch-actions button[data-action='special'] {
-  right: auto;
-  left: calc(var(--left) + var(--in));
-  bottom: var(--base);
-}
 .star-map footer .lesson-open {
   display: block;
   width: clamp(135px, 21vw, 240px);

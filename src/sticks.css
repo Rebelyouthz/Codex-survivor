@@ -1,0 +1,392 @@
+/*
+ * Everything a thumb plays with. Two clusters stand in the lower corners, each a stick with the badges of that hand
+ * hung around the middle of it: --x and --y say where. The cluster is moved as one piece to where the thumb lands,
+ * so each badge is always the same way from the thumb. Moving is all transforms and opacity. Only the ring in the
+ * groove is painted, and only while a dash or a reload is on its way.
+ */
+.touch-controls {
+  --diam: clamp(84px, 25vw, 106px);
+  --action: clamp(46px, 12.8vw, 55px);
+  --left: max(12px, calc(env(safe-area-inset-left) + 8px));
+  --right: max(12px, calc(env(safe-area-inset-right) + 8px));
+  --lift: calc(92px + env(safe-area-inset-bottom));
+  --use: calc(var(--action) * 1.22);
+  --feat: calc(var(--action) * 1.12);
+  --r: calc(var(--diam) / 2 + var(--action) / 2 + 7px);
+  --diag: calc(0.7071 * var(--r));
+  display: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.touch-controls.is-active.has-touch {
+  display: block;
+}
+.touch-controls[hidden] {
+  display: none !important;
+}
+.touch-cluster {
+  position: absolute;
+  width: 0;
+  height: 0;
+  bottom: calc(var(--lift) + var(--diam) / 2);
+  will-change: transform;
+  --light: #7dffe0;
+}
+.touch-cluster[data-stick='move'] {
+  left: calc(var(--left) + var(--diam) / 2);
+}
+.touch-cluster[data-stick='aim'] {
+  right: calc(var(--right) + var(--diam) / 2);
+  --light: #ffc45e;
+}
+.touch-stick {
+  position: absolute;
+  left: calc(var(--diam) / -2);
+  top: calc(var(--diam) / -2);
+  width: var(--diam);
+  height: var(--diam);
+  border-radius: 50%;
+  background: url('/art/hud/stick-move.webp') center / contain no-repeat;
+  box-shadow: 0 6px 15px -2px #000b;
+  opacity: 0.86;
+  transition: opacity 0.16s;
+}
+.touch-stick[data-stick='aim'] {
+  background-image: url('/art/hud/stick-aim.webp');
+}
+.is-held > .touch-stick {
+  opacity: 1;
+}
+.touch-stick > * {
+  position: absolute;
+  pointer-events: none;
+}
+/* The groove between the two gold bands of the picture. */
+.stick-ring {
+  inset: 0;
+  border-radius: 50%;
+  --turn: 360deg;
+  --mark: 15deg;
+  --from: 0deg;
+  --to: 0deg;
+  background:
+    repeating-conic-gradient(#050d0f 0 2.4deg, transparent 2.4deg var(--mark)),
+    conic-gradient(var(--light) var(--turn), #0c2023 var(--turn));
+  -webkit-mask: radial-gradient(closest-side, transparent 67.6%, #000 68.6% 75.4%, transparent 76.4%);
+  mask: radial-gradient(closest-side, transparent 67.6%, #000 68.6% 75.4%, transparent 76.4%);
+}
+[data-dial='off'] .stick-ring {
+  opacity: 0.4;
+}
+[data-dial='low'] .stick-ring {
+  --light: #ff6a4a;
+}
+/* A reload: the dim part has gone by, the golden part is where the thumb should lift. */
+:is([data-dial='draw'], [data-dial='gold'], [data-dial='late'], [data-dial='miss'], [data-dial='lock']) .stick-ring {
+  background:
+    conic-gradient(transparent var(--from), #ffd23f var(--from) var(--to), transparent var(--to)),
+    conic-gradient(#8a6a3a var(--turn), #0c2023 var(--turn));
+}
+[data-dial='gold'] .stick-ring {
+  background:
+    conic-gradient(transparent var(--from), #fff6cf var(--from) var(--to), transparent var(--to)),
+    conic-gradient(#d99b35 var(--turn), #0c2023 var(--turn));
+}
+[data-dial='lock'] .stick-ring {
+  background: conic-gradient(#8dffb0 var(--turn), #0c2023 var(--turn));
+}
+[data-dial='miss'] .stick-ring {
+  background: conic-gradient(#e2573f var(--turn), #0c2023 var(--turn));
+}
+.stick-needle {
+  inset: 0;
+  opacity: 0;
+}
+.stick-needle::before {
+  content: '';
+  position: absolute;
+  left: calc(50% - 1.5px);
+  top: 9.5%;
+  width: 3px;
+  height: 9.5%;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 6px 1px var(--light);
+}
+/* The light on the rim that says a swipe is near, and which way it goes. */
+.stick-flare {
+  inset: -13%;
+  border-radius: 50%;
+  opacity: 0;
+  background: conic-gradient(
+    from -46deg,
+    transparent,
+    var(--light) 40deg,
+    #fff 46deg,
+    var(--light) 52deg,
+    transparent 92deg
+  );
+  -webkit-mask: radial-gradient(closest-side, transparent 74%, #000 84% 87%, transparent);
+  mask: radial-gradient(closest-side, transparent 74%, #000 84% 87%, transparent);
+}
+.touch-knob {
+  inset: 26%;
+  border-radius: 50%;
+  background: url('/art/hud/knob-move.webp') center / contain no-repeat;
+  box-shadow: 0 7px 11px -1px #000c;
+  will-change: transform;
+}
+[data-stick='aim'] > .touch-knob {
+  background-image: url('/art/hud/knob-aim.webp');
+}
+.touch-knob::after {
+  content: '';
+  position: absolute;
+  inset: -34%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--light) 55%, transparent), transparent);
+  mix-blend-mode: screen;
+  opacity: 0;
+  transition: opacity 0.16s;
+}
+.is-held .touch-knob::after {
+  opacity: 0.8;
+}
+.stick-time {
+  left: 50%;
+  bottom: calc(100% - 8px);
+  min-width: 34px;
+  padding: 3px 5px;
+  translate: -50% 0;
+  border-radius: 5px;
+  background: #06161af2;
+  box-shadow:
+    0 0 0 1px #c59a55,
+    0 3px 7px #000a;
+  color: color-mix(in srgb, var(--light) 60%, white);
+  font: 700 13px/1 var(--mono);
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+/* The badges. They carry their own stone rim, so a button is only the badge, its glow and its press. */
+.touch-actions {
+  display: contents;
+}
+.touch-actions button {
+  --x: 0px;
+  --y: 0px;
+  --size: var(--action);
+  position: absolute;
+  pointer-events: auto;
+  min-height: 0;
+  min-width: 0;
+  left: calc(var(--x) - var(--size) / 2);
+  top: calc(var(--y) - var(--size) / 2);
+  width: var(--size);
+  height: var(--size);
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #dffcff;
+  background: center / 100% 100% no-repeat;
+  /* The badges are round, so a box shadow does what a drop shadow did. A drop shadow is drawn anew by the
+     processor whenever anything in the badge moves, and a full charge used to move it in every single frame. */
+  box-shadow:
+    0 0 1px #000,
+    0 4px 7px #000b;
+  filter: saturate(1) brightness(1);
+  transition:
+    filter 0.15s,
+    box-shadow 0.15s,
+    transform 0.12s cubic-bezier(0.3, 1.6, 0.5, 1),
+    opacity 0.2s;
+  -webkit-tap-highlight-color: transparent;
+}
+/* The old text-button styles reset the background on :active; this keeps the badge whole while pressed. */
+.touch-actions button[data-action],
+.touch-actions button[data-action]:active {
+  background-color: transparent;
+  background-position: center;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+.touch-actions button[hidden] {
+  display: none;
+}
+.touch-actions button[data-action='special'] {
+  --x: calc(-1 * var(--r));
+  background-image: url('/art/hud/special.webp');
+}
+.touch-actions button[data-action='block'] {
+  --x: calc(-1 * var(--diag));
+  --y: calc(-1 * var(--diag));
+  background-image: url('/art/hud/block.webp');
+}
+.touch-actions button[data-action='interact'] {
+  --size: var(--use);
+  --y: calc(-1 * (var(--diam) / 2 + var(--use) / 2 + 7px));
+  background-image: url('/art/hud/use.webp');
+}
+.touch-actions button[data-action='swap'] {
+  --x: var(--diag);
+  --y: calc(-1 * var(--diag));
+  background-image: url('/art/hud/swap.webp');
+}
+.touch-actions button[data-action='dash'] {
+  --x: calc(-1 * (var(--r) + var(--action) + 7px));
+  background-image: url('/art/hud/dash.webp');
+}
+.touch-actions button[data-action='reload'] {
+  --x: calc(-1 * (var(--diag) + var(--action) + 7px));
+  --y: calc(-1 * (var(--diag) + 8px));
+  background-image: url('/art/hud/reload.webp');
+}
+.touch-actions :is([data-action='rite'], [data-action='relic'], [data-action='call']) {
+  --size: var(--feat);
+  background: none;
+  overflow: visible;
+}
+/* The rite stands above Block, in reach of the aiming thumb. The relic stands above the left stick, and the call of
+   the companion on the shoulders of the relic. */
+.touch-actions button[data-action='rite'] {
+  --x: calc(-1 * var(--diag));
+  --y: calc(-1 * (var(--diag) + var(--action) + 13px));
+}
+.touch-actions button[data-action='relic'] {
+  --y: calc(-1 * (var(--r) + 5px));
+}
+.touch-actions button[data-action='call'] {
+  --y: calc(-1 * (var(--r) + 15px + var(--feat)));
+}
+.touch-actions button[data-ready='no'] {
+  filter: saturate(0.3) brightness(0.62);
+}
+.touch-actions button[data-action='interact'][data-ready='yes'] {
+  filter: none;
+  animation: badge-breathe 1.8s ease-in-out infinite;
+}
+/* The light around a waiting badge is a picture of its own. It only fades and grows, which costs nothing. */
+.touch-actions button[data-action='interact'][data-ready='yes']::before,
+.touch-actions button[data-action='special'][data-ready='yes']::before {
+  content: '';
+  position: absolute;
+  inset: -34%;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    closest-side,
+    transparent 56%,
+    color-mix(in srgb, var(--flare, #52f2ff) 78%, white) 59%,
+    color-mix(in srgb, var(--flare, #52f2ff) 62%, transparent) 64%,
+    color-mix(in srgb, var(--flare, #52f2ff) 20%, transparent) 80%,
+    transparent
+  );
+  animation: badge-light 1.4s ease-in-out infinite;
+}
+.touch-actions button[data-action='interact'][data-ready='yes']::before {
+  animation-duration: 1.8s;
+}
+/* The prompt says "Hold Interact": the lit hand carries the same word. */
+.touch-actions button[data-action='interact'][data-ready='yes']::after {
+  content: 'Interact';
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% - 3px);
+  translate: -50% 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #061a1cf2;
+  color: #c9fbff;
+  font: 700 11px/1.2 var(--sans);
+  pointer-events: none;
+}
+/* A full charge turns the core into the burst badge, which flares while it waits. */
+.touch-actions button[data-action='special'][data-ready='yes'] {
+  background-image: url('/art/hud/burst.webp');
+  filter: none;
+  animation: badge-flare 1.4s ease-in-out infinite;
+}
+.touch-actions [data-action='special'][data-tier='3'] {
+  --flare: #ff9b4a;
+}
+.touch-actions .weapon-chip {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 42%;
+  height: 42%;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 30%, #23444a, #08161a 72%);
+  box-shadow:
+    0 0 0 1.5px #c9a85a,
+    0 2px 4px #000c;
+  color: #e9fdff;
+}
+.touch-actions .weapon-chip svg {
+  width: 70%;
+  height: 70%;
+}
+.touch-actions button:active,
+.touch-actions button.is-held {
+  background-color: transparent;
+  transform: scale(0.9);
+  filter: saturate(1.2) brightness(1.3);
+  box-shadow:
+    0 2px 4px #000b,
+    0 0 14px 2px #6ff6ff;
+  animation: none;
+}
+@keyframes badge-breathe {
+  50% {
+    transform: scale(1.04);
+  }
+}
+@keyframes badge-flare {
+  50% {
+    transform: scale(1.06);
+  }
+}
+@keyframes badge-light {
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .touch-actions button,
+  .touch-actions button::before {
+    animation: none !important;
+  }
+}
+
+/* One hand mode has no aiming stick: Use takes its place, and Special waits until it is learned. */
+.one-hand .touch-stick[data-stick='aim'],
+.special-locked .touch-actions [data-action='special'] {
+  display: none;
+}
+.one-hand .touch-actions button[data-action='interact'] {
+  --y: 0px;
+}
+@media (orientation: landscape) and (max-height: 610px) {
+  .touch-controls {
+    --diam: clamp(76px, 25vh, 100px);
+    --action: clamp(44px, 12.6vh, 52px);
+    --lift: max(14px, calc(env(safe-area-inset-bottom) + 4px));
+  }
+}

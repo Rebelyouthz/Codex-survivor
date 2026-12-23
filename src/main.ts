@@ -56,6 +56,7 @@ import { RELIQUARY } from './campLayout.ts'
 import { Actors } from './actors'
 import { CombatSim, deckCard, SPECIALS, VAULT, WEAPON_SPECS, type SurvivorPowerId, type WeaponId } from './combat'
 import { GameInput } from './input'
+import { newDial } from './stickView'
 import { AMMUNITION, HideoutPanel } from './hideout'
 import {
   caravan,
@@ -117,6 +118,7 @@ import './threat.css'
 import './hand.css'
 import './crossroads.css'
 import './feats.css'
+import './sticks.css'
 import './ascend.css'
 import './slot.css'
 import './haul.css'
@@ -2161,8 +2163,8 @@ function setProgress(id: string, value: number, max: number): void {
 
 /** How to use what was just unlocked: with keys and mouse, then with touch. */
 const gateHints: Record<string, [string, string]> = {
-  dash: ['Press Space while you move', 'Flick the left stick past its ring'],
-  katana: ['Press F when a charge tier is full', 'Tap the weapon icon when a charge tier is full'],
+  dash: ['Press Space while you move', 'Swipe the left stick past its rim, the way you want to go. The dash badge does the same.'],
+  katana: ['Press F when a charge tier is full', 'Tap the glowing core when a charge tier is full'],
 }
 function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   if (!sim) return
@@ -2892,7 +2894,7 @@ function showControls(): void {
   const gestures = padMenus.active
     ? padGestures
     : [
-        ['agility', 'Move & dash', 'Drag past the outer square of the left stick to dash.', 'WASD · Space'],
+        ['agility', 'Move & dash', 'Put your thumb down anywhere in the lower left corner and the stick comes to it. Swipe past the rim to dash or roll that way, or tap the dash badge.', 'WASD · Space'],
         assisted
           ? ['katana', 'Auto attack', 'Close the distance. Liv aims and chains her strikes automatically.', 'Move']
           : ['pistol', 'Aim & attack', 'Hold the right stick toward a target to chain attacks.', 'Mouse · Hold click'],
@@ -2903,8 +2905,8 @@ function showControls(): void {
           'Q',
         ],
         assisted
-          ? ['surge', 'Special', 'Tap the weapon icon when charged.', 'F']
-          : ['surge', 'Special', 'Tap the weapon icon or drag past the outer square with Special Swipe enabled.', 'F'],
+          ? ['surge', 'Special', 'Tap the glowing core when it is charged.', 'F']
+          : ['surge', 'Special', 'Tap the glowing core, or swipe the right stick past its rim with Special Swipe enabled.', 'F'],
         [
           'reaver-rite',
           'Rite & relic',
@@ -2920,7 +2922,7 @@ function showControls(): void {
         [
           'dual-wield',
           'Switch weapons',
-          'Tap the arrows to switch. Tap ammo to reload, or let an empty magazine reload itself. Hold the aim stick during reload. Lift your thumb in the gold band for a faster finish and +35% on the next shot. Early or late adds 0.15s.',
+          'Tap the arrows to switch. Tap the reload badge or the right stick to reload, or let an empty magazine reload itself. Hold the aim stick during reload. Lift your thumb in the gold band for a faster finish and +35% on the next shot. Early or late adds 0.15s.',
           '1 · R to reload',
         ],
         [
@@ -3876,16 +3878,19 @@ function updateField(p: Location, dt: number, interact: boolean) {
   document.body.classList.toggle('special-locked', !!sim && !sim.canSpecial && !execute)
   const actionLabel = execute ? 'Mercy cut' : sim ? SPECIALS[sim.currentWeapon][Math.max(0, sim.specialTier - 1)] : ''
   featDock.update(screen === 'run' ? sim : undefined)
-  controller.updateHud(
-    ready,
-    sim?.inCamp ? 'none' : (sim?.currentWeapon ?? 'none'),
-    execute ? 3 : (sim?.specialTier ?? 0),
-    (sim?.loadout.length ?? 0) > 1,
-    sim && !sim.canDash ? 0 : sim ? 1 - sim.player.dashCooldown / 0.92 : 1,
-    sim?.readiness ?? 1,
-    actionLabel,
-    sim?.canBlock ?? false,
-  )
+  const fighting = !!sim && !sim.inCamp
+  controller.updateHud({
+    near: ready,
+    weapon: fighting ? sim!.currentWeapon : 'none',
+    tier: execute ? 3 : (sim?.specialTier ?? 0),
+    swap: (sim?.loadout.length ?? 0) > 1,
+    special: actionLabel,
+    guard: sim?.canBlock ?? false,
+    dash: sim?.canDash ?? false,
+    dashReady: (sim?.dashReady ?? 0) >= 1,
+    reload: fighting && sim!.currentWeapon !== 'katana',
+    reloadReady: fighting && (sim!.canReload || sim!.canTimeReload),
+  })
   if (sim) {
     changeText(
       'special-label',
@@ -4084,6 +4089,35 @@ function place(node: HTMLElement, transform: string) {
   placed.set(node, transform)
   node.style.transform = transform
 }
+const dashDial = newDial(),
+  loadDial = newDial()
+/** The rings around the sticks: the wait for the next dash on the left, the magazine and its reload on the right. */
+function tellSticks(dt: number) {
+  const fight = sim ?? pursuit
+  dashDial.share = fight?.canDash === false ? 0 : (fight?.dashReady ?? 1)
+  dashDial.left = fight?.player.dashCooldown ?? 0
+  dashDial.state = fight?.canDash === false ? 'off' : 'on'
+  const d = loadDial
+  d.left = d.to = 0
+  d.share = 1
+  d.state = 'on'
+  if (sim && !sim.inCamp && sim.currentWeapon !== 'katana') {
+    const { reloadTimer, magazine, maxMagazine } = sim.player
+    const phase = sim.reloadPhase
+    d.marks = maxMagazine > 1 && maxMagazine <= 40 ? maxMagazine : 24
+    if (reloadTimer > 0 && phase !== 'primed' && phase !== 'idle') {
+      d.share = sim.reloadProgress
+      d.left = reloadTimer
+      d.state = phase
+      d.from = lockStart
+      d.to = sim.lockLimit
+    } else {
+      d.share = magazine / (maxMagazine || 1)
+      if (d.share <= 0.25) d.state = 'low'
+    }
+  } else d.marks = 24
+  controller.present(dt, dashDial, loadDial)
+}
 // A small bar above Liv. Holding Use fills it as the work progresses; holding Block shows the guard left.
 function holdMeter(p: Location) {
   const meter = element('hold-meter')
@@ -4254,16 +4288,18 @@ function exploreIntro(delta: number, now: number) {
   )
   changeText('phase', step.zone)
   changeText('weapon-label', introStep >= 2 ? 'KATANA' : 'UNARMED')
-  controller.updateHud(
+  controller.updateHud({
     near,
-    chase ? 'katana' : 'none',
-    pursuit?.specialTier ?? 0,
-    false,
-    pursuit ? 1 - pursuit.player.dashCooldown / 0.92 : 1,
-    pursuit?.readiness ?? 1,
-    '',
-    pursuit?.canBlock ?? false,
-  )
+    weapon: chase ? 'katana' : 'none',
+    tier: pursuit?.specialTier ?? 0,
+    swap: false,
+    special: '',
+    guard: pursuit?.canBlock ?? false,
+    dash: pursuit?.canDash ?? false,
+    dashReady: (pursuit?.dashReady ?? 0) >= 1,
+    reload: false,
+    reloadReady: false,
+  })
   element('work').hidden = !near
   if (near) {
     changeText('work-title', step.use)
@@ -4706,6 +4742,7 @@ function frame(now: number): void {
   gauge.to('world', performance.now())
   pointToGoal(hero)
   holdMeter(hero)
+  tellSticks(delta)
   if (sim) fieldView.render(hero, camera, now / 1000, progression, sim, world.window)
   gauge.to('panels', performance.now())
   if (panelOpen) {

@@ -2980,7 +2980,7 @@ export class CombatSim {
     this.updateAim(input)
     if (input.swap && !this.heldSwap) this.swap()
     this.updateGuard(Boolean(input.block))
-    if (this.canDash && input.dash && !this.heldDash) this.startDash(input)
+    if (this.canDash) this.askDash(input)
     const auto = this.oneHand && !this.player.blocking && !input.interact && !input.working && this.autoAim()
     this.updateMovement(input, auto)
     const combatActive = !this.perimeter || this.updatePerimeter()
@@ -3415,9 +3415,31 @@ export class CombatSim {
       player.guard = Math.min(player.maxGuard, player.guard + STEP * (this.skills.includes('brace') ? 35 : 23))
   }
 
+  /** How much of the wait for the next dash is over. */
+  get dashReady() {
+    return this.canDash ? limit(1 - this.player.dashCooldown / this.dashWait, 0, 1) : 0
+  }
+  private dashWish: Pick<InputFrame, 'dashX' | 'dashY' | 'dashPower'> | undefined
+  /** Asked for a breath too early, a dash comes the moment it can. A thumb should not have to know the clock. */
+  private askDash(input: InputFrame) {
+    const wait = this.player.dashCooldown
+    if (input.dash && !this.heldDash) {
+      this.dashWish = undefined
+      if (wait <= 0) this.startDash(input)
+      else if (wait <= 0.17)
+        this.dashWish = {
+          dashX: input.dashX ?? input.moveX,
+          dashY: input.dashY ?? input.moveY,
+          dashPower: input.dashPower,
+        }
+    } else if (this.dashWish && wait <= 0) {
+      this.startDash({ ...input, ...this.dashWish })
+      this.dashWish = undefined
+    }
+  }
+
   private startDash(input: InputFrame) {
     const player = this.player
-    if (player.dashCooldown > 0) return
     let x = finite(input.dashX ?? input.moveX, 0)
     let y = finite(input.dashY ?? input.moveY, 0)
     let magnitude = Math.hypot(x, y)
