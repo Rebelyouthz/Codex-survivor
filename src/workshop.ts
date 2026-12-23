@@ -106,7 +106,7 @@ export function fieldReturn(
   const run = r.run
   if (
     !run ||
-    !['map1', 'map2', 'map3', 'endless'].includes(run.mode) ||
+    !['map1', 'map2', 'map3', 'map4', 'endless'].includes(run.mode) ||
     (run.time < 20 && run.kills < 8 && r.outcome !== 'victory')
   )
     return

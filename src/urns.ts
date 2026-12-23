@@ -46,8 +46,8 @@ export function vessels(seed: number, stage: number, route: boolean) {
     return Math.floor((roll / 4294967296) * n)
   }
   const urns: Vessel[] = []
-  const mirrorX = route && stage === 2 ? -1 : 1,
-    mirrorY = route && stage === 3 ? -1 : 1
+  const mirrorX = route && (stage === 2 || stage === 4) ? -1 : 1,
+    mirrorY = route && stage >= 3 ? -1 : 1
   for (const [i, row] of (route ? sites : [arena]).entries()) {
     const bag: Blessing[] = ['wind', 'ember', 'tempo', 'spark', 'wind', 'ember']
     for (const [x, y] of row)

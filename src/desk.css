@@ -191,6 +191,9 @@ dialog.path-atlas {
 .memory-shot.later {
   background-image: url('/art/archive.webp');
 }
+.memory-shot.fourth {
+  background-image: url('/art/fourth.webp');
+}
 .memory-list b {
   display: block;
   font: 700 20px/1.1 var(--display);

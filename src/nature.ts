@@ -52,7 +52,12 @@ async function arrive(file: string, map: THREE.Texture) {
 }
 
 /** What has settled on everything here that faces up: moss, snow or sand. Set by the place, worn by all of it. */
-export const settled = { tint: { value: new THREE.Color(0x5d7042) }, cover: { value: 0 }, living: true }
+export const settled = {
+  tint: { value: new THREE.Color(0x5d7042) },
+  cover: { value: 0 },
+  living: true,
+  leaves: undefined as number[] | undefined,
+}
 
 export type Dress = {
   map: Material

@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { readsTurf, TURF_GLSL } from './turf.ts'
+import { crackMap, ISLE_GROUND } from './blakulla.ts'
 import type { Biome } from './world.ts'
 import { matte } from './shading.ts'
 
@@ -14,6 +15,12 @@ export function surfaceFor(biome: Biome) {
     case 'desert':
     case 'gobekli':
       return 'sand'
+    case 'witchwood':
+      return 'leaf'
+    case 'abbey':
+      return 'flood'
+    case 'blakulla':
+      return 'ember'
     default:
       return 'stone'
   }
@@ -23,13 +30,16 @@ export type Surface = ReturnType<typeof surfaceFor>
 // Vertex-scale weather masks keep the large cloud and canopy bands cheap.
 // Wet hollows share the ground material and the shadow from the live sun.
 export function weatherGround(material: THREE.MeshStandardMaterial, surface: Surface, time: { value: number }) {
+  const water = surface === 'rain' || surface === 'flood'
+  const alive = surface === 'flood' || surface === 'ember'
   // Only wet ground shines.
-  if (surface !== 'rain') matte(material)
+  if (!water) matte(material)
   if (surface === 'stone') return
   material.customProgramCacheKey = () => surface
   material.onBeforeCompile = (shader) => {
     shader.uniforms.seasonTime = time
     readsTurf(shader)
+    if (surface === 'ember') shader.uniforms.crackMap = { value: crackMap() }
     shader.vertexShader =
       'uniform float seasonTime;varying vec2 weatherMask;varying vec2 groundAt;\n' +
       shader.vertexShader.replace(
@@ -53,15 +63,22 @@ export function weatherGround(material: THREE.MeshStandardMaterial, surface: Sur
     diffuseColor.rgb+=vec3(.08,.039,.012)*smoothstep(.51,1.32,hollow)*(.55+.45*weatherMask.y);`,
       snow: `diffuseColor.rgb*=mix(vec3(.64,.8,1.),vec3(1.07,1.15,1.19),lightPatch);
     diffuseColor.rgb+=vec3(.25,.42,.48)*smoothstep(.31,.44,grain)*smoothstep(.27,.96,weatherMask.y);`,
+      ...ISLE_GROUND,
     }
     const wornGround = {
       rain: 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.105,.078,.042)*(1.+grain),smoothstep(.12,.72,trodden.z)*.78);',
       grass: 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.15,.11,.058)*(1.+grain),smoothstep(.12,.72,trodden.z)*.75);',
       sand: 'diffuseColor.rgb*=1.-.36*trodden.z*(1.-.5*grain);',
       snow: 'diffuseColor.rgb*=mix(vec3(1.),vec3(.52,.68,.86),trodden.z*(.8+grain*.5));',
+      leaf: 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.075,.045,.035)*(1.+grain),smoothstep(.12,.72,trodden.z)*.7);',
+      flood: '',
+      ember: '',
     }
     shader.fragmentShader =
-      'varying vec2 weatherMask;varying vec2 groundAt;\n' +
+      'varying vec2 weatherMask;varying vec2 groundAt;' +
+      (alive || surface === 'leaf' ? 'uniform float seasonTime;' : '') +
+      (surface === 'ember' ? 'uniform sampler2D crackMap;' : '') +
+      '\n' +
       TURF_GLSL +
       shader.fragmentShader.replace(
         '#include <color_fragment>',
@@ -71,12 +88,34 @@ export function weatherGround(material: THREE.MeshStandardMaterial, surface: Sur
    // Worked out for every pixel: on the corners of the ground alone the pools came out as triangles.
    float hollow=sin(groundAt.x*1.22+sin(groundAt.y*1.84))+
      cos(groundAt.y*1.56+sin(groundAt.x*.9))+.46*sin(groundAt.x*3.1-groundAt.y*.87);
+   vec4 trodden=turfAt(groundAt);
    ${pattern[surface]}
    // Where many have walked the soil shows, snow packs down blue, and fire leaves its black.
-   vec4 trodden=turfAt(groundAt);
    ${wornGround[surface]}
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.018,.016,.015),smoothstep(.5,1.,trodden.w)*.82);`,
       )
+    if (alive)
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\n totalEmissiveRadiance+=alive;',
+      )
+    if (surface === 'flood') {
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <roughnessmap_fragment>',
+          '#include <roughnessmap_fragment>\n roughnessFactor=mix(.42,.2,deep);',
+        )
+        // The waves of the surface, and those that feet send out.
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+   normal=normalize(normal+(viewMatrix*vec4(q1*.05+trodden.x*.34,0.,q2*.05+trodden.y*.34,0.)).xyz*(.4+.6*deep));`,
+        )
+        .replace(
+          '#include <lights_fragment_end>',
+          '#include <lights_fragment_end>\n reflectedLight.directSpecular=min(reflectedLight.directSpecular*.2,vec3(.16));',
+        )
+    }
     if (surface !== 'rain') return
     shader.fragmentShader = shader.fragmentShader
       .replace(

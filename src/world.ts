@@ -41,8 +41,9 @@ import {
   type GroundPoint,
 } from './routeView.ts'
 export { TRAIL, TRADE_POST, type TrailBeat } from './routeView.ts'
+import { isle, isleScenery, type Isle } from './blakulla.ts'
 
-export type Biome = 'quarry' | 'vault' | 'salisbury' | 'gobekli' | 'antarctica' | 'hideout' | 'desert' | 'hollow'
+export type Biome = 'quarry' | 'vault' | 'salisbury' | 'gobekli' | 'antarctica' | 'hideout' | 'desert' | 'hollow' | Isle
 
 interface Theme {
   sky: number
@@ -146,6 +147,36 @@ const themes: Record<Site | 'hideout', Theme> = {
     fill: 0xa491e8,
     fog: 0.022,
   },
+  witchwood: {
+    sky: 0x1a1024,
+    ground: 0x4a3230,
+    stone: 0x877c80,
+    forest: 0xa8321a,
+    glow: 0xffa650,
+    sun: 0xb9cbff,
+    fill: 0x9a78a8,
+    fog: 0.021,
+  },
+  abbey: {
+    sky: 0x04181f,
+    ground: 0x35535a,
+    stone: 0x7f9a94,
+    forest: 0x2b6f66,
+    glow: 0x63ffe4,
+    sun: 0xaef0f2,
+    fill: 0x4f93b0,
+    fog: 0.027,
+  },
+  blakulla: {
+    sky: 0x170809,
+    ground: 0x342b2f,
+    stone: 0x594a4e,
+    forest: 0x4b2a2c,
+    glow: 0xff7a30,
+    sun: 0xffa47a,
+    fill: 0x8a5f7e,
+    fog: 0.021,
+  },
   hideout: {
     sky: 0x253734,
     ground: 0x526045,
@@ -189,7 +220,8 @@ function terrainHeight(x: number, z: number, trail = false, camp = false) {
 
 /** What each place is made of underfoot, and what has settled on its stones. */
 function groundOf(theme: Theme): Material {
-  if (theme === themes.vault || theme === themes.pyramid) return 'slab'
+  if (theme === themes.vault || theme === themes.pyramid || theme === themes.abbey) return 'slab'
+  if (theme === themes.blakulla) return 'rock'
   if (theme === themes.antarctica || theme === themes.shaft) return 'snow'
   if (theme === themes.quarry) return 'gravel'
   if (theme === themes.desert || theme === themes.gobekli) return 'sand'
@@ -204,6 +236,9 @@ function settledOn(theme: Theme): { cap: number; cover: number } {
   if (theme === themes.desert) return { cap: 0xb07c70, cover: 0.62 }
   if (theme === themes.pyramid) return { cap: 0xb58d62, cover: 0.45 }
   if (theme === themes.hollow) return { cap: 0x4f7f7c, cover: 0.55 }
+  if (theme === themes.witchwood) return { cap: 0x8f4224, cover: 0.62 }
+  if (theme === themes.abbey) return { cap: 0x3f8f7c, cover: 0.6 }
+  if (theme === themes.blakulla) return { cap: 0x2a2224, cover: 0.4 }
   return { cap: 0x8b8576, cover: 0.32 }
 }
 
@@ -412,7 +447,11 @@ const STRAW: Partial<Record<Biome, number[]>> = {
   salisbury: [0x6f9c48, 0x9dbb62, 0x4d7c3c],
   hideout: [0x7d9b48, 0xa9b560, 0x5d7a3a],
   gobekli: [0xd9c489, 0xb39a62, 0xc9ad72],
+  witchwood: [0xc96a2c, 0xe0a048, 0x8c3a24],
+  abbey: [0x3fb8a0, 0x7de0cf, 0x2a7f78],
 }
+/** What a tree of the wood lets go when it is shaken. */
+const AUTUMN = [0xd8401f, 0xf08a24, 0xffc044, 0x9c2438]
 const POWDER = [0xf4faff, 0xd4e6f6, 0xffffff, 0x9fb7a4]
 
 const overhead = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0))
@@ -566,7 +605,12 @@ export class World {
     const { cap, cover } = settledOn(theme)
     settled.tint.value.setHex(cap)
     settled.cover.value = cover
-    settled.living = theme === themes.salisbury || theme === themes.hideout || theme === themes.antarctica
+    settled.leaves = theme === themes.witchwood ? [0xb33a1c, 0xd2661f, 0xe09a34, 0x9a2a22] : undefined
+    settled.living =
+      theme === themes.witchwood ||
+      theme === themes.salisbury ||
+      theme === themes.hideout ||
+      theme === themes.antarctica
     const random = randomStream(seed)
     this.debrisRandom = randomStream(seed ^ 0x7f39a4)
     this.scene.background = new THREE.Color(theme.sky)
@@ -574,9 +618,9 @@ export class World {
     this.skyFill = new THREE.HemisphereLight(theme.fill, 0x23252c, 1.78)
     this.root.add(this.skyFill)
     this.trod.set(1000, 1000)
-    turf.reset()
+    turf.reset(name === 'abbey' || name === 'blakulla')
     this.lampScale = 1
-    const sunlight = new THREE.DirectionalLight(theme.sun, name === 'hideout' ? 2.55 : 2.1)
+    const sunlight = new THREE.DirectionalLight(theme.sun, name === 'hideout' ? 2.55 : name === 'witchwood' ? 2.75 : 2.1)
     this.sunlight = sunlight
     sunlight.position.set(-15, 23, -10)
     sunlight.castShadow = true
@@ -603,12 +647,14 @@ export class World {
       if (site === 'salisbury') this.ring(theme, random)
       else if (site === 'quarry' || site === 'vault') this.underground(theme, random, site === 'vault')
       else if (site === 'hollow') this.crystals(theme, random)
+      else if (isle(site)) this.isle(site, random, radius)
       else this.sigil(theme.glow, 0, 0, site === 'shaft' ? 5.3 : 3.4, 0.028)
-      if (site !== 'salisbury' && site !== 'hollow' && site !== 'quarry')
+      if (site !== 'salisbury' && site !== 'hollow' && site !== 'quarry' && !isle(site))
         this.rockClusters(theme, random, site === 'antarctica' || site === 'shaft')
     }
-    if (name === 'salisbury' || name === 'hideout') this.forest(theme, random, name === 'hideout')
-    this.groundCover(theme, random, name === 'salisbury' || name === 'hideout')
+    const green = name === 'salisbury' || name === 'hideout' || name === 'witchwood'
+    if (green) this.forest(theme, random, name === 'hideout')
+    if (green || !isle(name)) this.groundCover(theme, random, green)
     this.air(theme, random)
     if (site === 'salisbury') this.rain(random)
     this.setupDebris()
@@ -1188,7 +1234,7 @@ export class World {
     dz: number,
     kind: Scenery['kind'],
     count: number,
-    colors = DEBRIS_COLORS[kind],
+    colors = kind === 'tree' && this.biome === 'witchwood' ? AUTUMN : DEBRIS_COLORS[kind],
   ) {
     const random = this.debrisRandom
     const leaf = kind === 'tree'
@@ -1321,6 +1367,27 @@ export class World {
             }
         }
       }
+  }
+
+  private isle(site: Isle, random: () => number, radius: number) {
+    const { group, trimmed } = isleScenery(site, random, this.wind, { value: this.hero }, radius, (material) =>
+      this.cutAway(material),
+    )
+    this.root.add(group)
+    this.visibleGround?.register(...trimmed)
+    if (site === 'abbey') {
+      this.lamp(0x8fe8ff, 26, 11, 0, 2.6, 0)
+      this.lamp(0xffb45a, 24, 9, 0, 2.6, -19.4)
+    } else if (site === 'blakulla') {
+      this.lamp(0xff6a24, 36, 14, 0, 1.6, 0)
+      this.lamp(0xffb060, 30, 12, 0, 3.4, -29)
+    } else
+      for (const [x, z] of [
+        [8, 4.8],
+        [-9, 5.2],
+        [9.9, -7.8],
+      ] as const)
+        this.lamp(0xffa348, 20, 8.5, x, 2.3, z)
   }
 
   private stoneMaterial(theme: Theme) {
@@ -1526,7 +1593,8 @@ export class World {
     crowns.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     const dummy = new THREE.Object3D()
     const color = new THREE.Color(theme.forest)
-    const jade = new THREE.Color(warm ? 0x7d7937 : 0x537444)
+    const wood = theme === themes.witchwood
+    const jade = new THREE.Color(warm ? 0x7d7937 : wood ? 0xf0a232 : 0x537444)
     const leaf = new THREE.Color()
     this.cutAway(trunks.material, true)
     this.cutAway(crowns.material, true)
@@ -1540,13 +1608,13 @@ export class World {
       if (warm && i < copses.length) {
         x = copses[i][0]
         z = copses[i][1]
-      } else if (!warm && i < 40) {
+      } else if (!warm && !wood && i < 40) {
         z = 17 + i * 0.8
         x = trailX(z) + (i % 2 ? 1 : -1) * (5.4 + random() * 6.7)
       }
-      if (!warm && z > 14 && Math.abs(x - trailX(z)) < 5.2) x = trailX(z) + (x < trailX(z) ? -6 : 6)
+      if (!warm && !wood && z > 14 && Math.abs(x - trailX(z)) < 5.2) x = trailX(z) + (x < trailX(z) ? -6 : 6)
       radius = Math.hypot(x, z)
-      const y = terrainHeight(x, z, !warm, warm)
+      const y = terrainHeight(x, z, !warm && !wood, warm)
       const height = 3.4 + random() * (warm && radius < FIELD_RADIUS ? 1.9 : 4.1)
       color
         .setHex(theme.forest)
@@ -1608,7 +1676,7 @@ export class World {
 
   private groundCover(theme: Theme, random: () => number, grassy: boolean) {
     if (grassy) {
-      this.meadow(theme === themes.hideout, random)
+      this.meadow(theme === themes.hideout, random, theme === themes.witchwood)
       return
     }
     const mesh = new THREE.InstancedMesh(
@@ -1646,7 +1714,7 @@ export class World {
     this.root.add(mesh)
   }
 
-  private meadow(camp: boolean, random: () => number) {
+  private meadow(camp: boolean, random: () => number, wood = false) {
     // Wind, steps, shots and blades all reach the grass on the card, through the field in turf.ts.
     const grass = new THREE.BufferGeometry()
     const stalks: number[] = [],
@@ -1698,7 +1766,7 @@ export class World {
       560,
     )
     tufts.name = 'wind-grass'
-    this.plantMeadow(camp, random, tufts, blooms, gravel)
+    this.plantMeadow(camp, random, tufts, blooms, gravel, wood)
   }
 
   private plantMeadow(
@@ -1707,11 +1775,12 @@ export class World {
     tufts: THREE.InstancedMesh,
     blooms: THREE.InstancedMesh,
     gravel: THREE.InstancedMesh,
+    wood: boolean,
   ) {
-    const petals = [0xffc15e, 0xffeaae, 0xff7341, 0xc499ee, 0xc2ded7]
+    const petals = wood ? [0xd9b8ff, 0xfff0c8, 0x9fb4ff] : [0xffc15e, 0xffeaae, 0xff7341, 0xc499ee, 0xc2ded7]
     const dummy = new THREE.Object3D()
     const color = new THREE.Color()
-    const shoots = new THREE.Color(camp ? 0xb9c745 : 0xb4ca68)
+    const shoots = new THREE.Color(camp ? 0xb9c745 : wood ? 0xf2b04a : 0xb4ca68)
     let ix = 0,
       flower = 0,
       chip = 0
@@ -1720,12 +1789,17 @@ export class World {
       const r = Math.sqrt(random()) * (camp ? 29 : i % 3 ? 41 : 23)
       let x = Math.sin(a) * r,
         z = Math.cos(a) * r
-      if (!camp && i % 2 === 0) {
+      if (!camp && !wood && i % 2 === 0) {
         z = 10 + random() * 39
         x = trailX(z) + (random() - 0.5) * 18
       }
       const distance = Math.hypot(x, z)
-      const path = pathDistance(x, z, camp)
+      // The wood has no path. It has a maze, and glades that open where they please.
+      const path = wood
+        ? 1.2 +
+          1.5 * Math.sin(x * 0.21 + z * 0.13) * Math.sin(z * 0.19 - x * 0.09) +
+          Math.min(1.2, (distance - 7.2) * 0.4)
+        : pathDistance(x, z, camp)
       const patch = Math.sin(x * 1.82 + z * 0.8) * Math.sin(z * 2.31 - x * 0.28)
       const edge = THREE.MathUtils.smoothstep(path + patch * 0.48, 0.58, 2.27)
       if (chip < gravel.count && path < 1.83 && random() < 0.46) {
@@ -1737,7 +1811,8 @@ export class World {
         gravel.setMatrixAt(chip, dummy.matrix)
         gravel.setColorAt(chip++, color.setHex(0x9c927c).multiplyScalar(0.45 + random() * 0.94))
       }
-      if (!camp && (Math.abs(z - streamZ(x)) < 1.36 || Math.hypot(x, z - TRAIL.capsule.y) < 1.9)) continue
+      if (wood && Math.hypot(x + 3, z + 9.5) < 2.6) continue
+      if (!camp && !wood && (Math.abs(z - streamZ(x)) < 1.36 || Math.hypot(x, z - TRAIL.capsule.y) < 1.9)) continue
       if (camp && Math.hypot(x - TRADE_POST.x, z - TRADE_POST.y) < 2.3) continue
       if (camp && Math.hypot(x - RELIQUARY.x, z - RELIQUARY.z) < 1.15) continue
       if (edge < 0.14 && random() > 0.14) continue
@@ -1750,7 +1825,7 @@ export class World {
       dummy.scale.setScalar(Math.max(0.08, height))
       dummy.updateMatrix()
       tufts.setMatrixAt(ix, dummy.matrix)
-      color.setHex(camp ? 0x6a8b43 : 0x4c9981).lerp(shoots, random() ** 1.54)
+      color.setHex(camp ? 0x6a8b43 : wood ? 0x8c3f2c : 0x4c9981).lerp(shoots, random() ** 1.54)
       tufts.setColorAt(ix++, color.multiplyScalar(0.83 + random() * 0.47))
       if (flower + 3 <= blooms.count && height > 0.61 && patch > 0.36 && random() < 0.23) {
         const petal = petals[Math.abs(Math.round(x * 0.22 + z * 0.76)) % petals.length]
@@ -1915,6 +1990,8 @@ export class World {
   private air(theme: Theme, random: () => number) {
     const snow = theme === themes.antarctica || theme === themes.shaft
     const sand = theme === themes.desert || theme === themes.gobekli
+    // Bubbles in the church, sparks in the hall.
+    const rising = theme === themes.abbey || theme === themes.blakulla
     const count = theme === themes.hideout ? 126 : snow ? 1560 : sand ? 890 : 544
     const parameters = new Float32Array(count * 3)
     const points = new Float32Array(count * 3)
@@ -1933,7 +2010,7 @@ export class World {
       uniforms: {
         time: { value: 0 },
         tint: { value: new THREE.Color(snow ? 0xe9fcff : theme.glow) },
-        weather: { value: snow ? -1 : sand ? 1 : 0 },
+        weather: { value: snow ? -1 : sand ? 1 : rising ? 0.5 : 0 },
       },
       vertexShader: `
         uniform float time;
@@ -1946,9 +2023,11 @@ export class World {
           if (weather < 0.0) {
             point.y = mod(position.y * 1.8 - time * (0.63 + phase.y), 7.0);
             point.x += 3.2 * sin(time * 0.36 + phase.x);
-          } else if (weather > 0.0) {
+          } else if (weather > 0.7) {
             point.x = mod(point.x + time * (2.6 + phase.y) + 45.0, 90.0) - 45.0;
             point.y = 0.11 + 0.21 * abs(point.y);
+          } else if (weather > 0.2) {
+            point.y = mod(position.y * 1.8 + time * (0.5 + phase.y * 0.8), 7.0);
           }
           vec4 view = modelViewMatrix * vec4(point, 1.0);
           gl_Position = projectionMatrix * view;

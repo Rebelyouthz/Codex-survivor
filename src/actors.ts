@@ -11,6 +11,8 @@ import { dive } from './shrike.ts'
 import { SkinwalkerView } from './skinwalker.ts'
 import { Creatures } from './creatures.ts'
 import { Omens } from './omens.ts'
+import { HostView } from './hostView.ts'
+import { STAGES } from './threat.ts'
 import { ArsenalView } from './arsenalView.ts'
 import { FLIGHT as FLYING, SLIME } from './flies.ts'
 import { PETS } from './pets.ts'
@@ -737,6 +739,7 @@ export class Actors {
   readonly hunter = new SkinwalkerView()
   readonly creatures = new Creatures()
   private readonly omens = new Omens()
+  private readonly host = new HostView()
   private readonly blaze = new Blaze()
   private spill = 0
   private readonly foes = new Foes(ENEMY_CAPACITY, FALLEN_CAPACITY)
@@ -1007,7 +1010,7 @@ export class Actors {
   private lastWeapon: WeaponId = 'katana'
 
   constructor(scene: THREE.Scene) {
-    this.root.add(this.creatures.root, this.omens.mesh, this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.pets.root, this.heroShadow, this.reticle, this.guard, ...this.batches)
+    this.root.add(this.creatures.root, this.omens.mesh, this.host.root, this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.pets.root, this.heroShadow, this.reticle, this.guard, ...this.batches)
     this.rites.landed = this.arrowLands
     this.root.add(this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh, this.steel.root, this.rites.root, this.spoils.root, this.shelf.root, this.flies.root, this.blaze.mesh)
     this.hero.rig.right.add(this.tools)
@@ -1131,6 +1134,7 @@ export class Actors {
     this.creatures.clear()
     this.flies.clear()
     this.omens.clear()
+    this.host.clear()
     this.foes.clear()
     this.trail.clear()
     this.gait = this.yaw = this.velocityX = this.velocityY = this.move = 0
@@ -1171,6 +1175,7 @@ export class Actors {
     this.pets.dispose()
     this.blaze.dispose()
     this.omens.dispose()
+    this.host.dispose()
     this.foes.dispose()
     this.hero.disposeRelics()
     this.hero.rig.dispose()
@@ -2874,6 +2879,9 @@ export class Actors {
           }
           break
         }
+        case 'host':
+          this.hosted(event)
+          break
         case 'rupture':
           this.poolFx('ring', event.x, event.y, 0.35, 0, 0, 0, 0.4, event.power, RED)
           this.poolFx('flare', event.x, event.y, 0.47, 0, 0, 0.1, 0.24, 1.22, METEOR)
@@ -3416,6 +3424,27 @@ export class Actors {
     }
   }
 
+  /** What the host does to the air and the floor, on top of the fire itself. */
+  private hosted(event: CombatEvent) {
+    this.host.feel(event)
+    const { x, y, source, power } = event
+    const heavy = source === 'land' || source === 'knock' || source === 'tap' || source === 'stuck' || source === 'doom'
+    if (heavy) {
+      const many = source === 'doom' ? 26 : source === 'land' ? 12 : 9
+      for (let i = 0; i < many; i++) {
+        const a = Math.random() * TAU, v = 2.5 + Math.random() * 4.5
+        this.poolFx('spark', x + Math.cos(a) * 0.5, y + Math.sin(a) * 0.5, 0.25, Math.cos(a) * v, Math.sin(a) * v, 3 + Math.random() * 4, 0.6, 0.11, i % 3 ? WATER : WHITE)
+        if (i % 3 === 0) this.poolFx('smoke', x + Math.cos(a) * 0.7, y + Math.sin(a) * 0.7, 0.2, Math.cos(a) * 1.8, Math.sin(a) * 1.8, 0.7, 0.62, 0.5 + 0.12 * power, STONE)
+      }
+      this.poolFx('flare', x, y, 0.4, 0, 0, 0.1, 0.2, source === 'doom' ? 2.6 : 1.3, WATER)
+    } else if (source === 'leap' || source === 'charge')
+      for (let i = 0; i < 7; i++) {
+        const a = Math.random() * TAU
+        this.poolFx('smoke', x + Math.cos(a) * 0.5, y + Math.sin(a) * 0.5, 0.15, Math.cos(a) * 1.4, Math.sin(a) * 1.4, 0.8, 0.5, 0.6, STONE)
+      }
+    else if (source === 'shut') this.poolFx('ring', x, y, 0.3, 0, 0, 0, 0.4, power, GOLD)
+  }
+
   /** Load each breed shortly before it can first appear, one at a time. */
   private scout(sim: CombatSim) {
     const stage = sim.endless ? 1 : sim.stage
@@ -3423,7 +3452,7 @@ export class Actors {
       if (sim.elapsed > due(breed, stage) - 24 - SPECIES[breed].height * 2) this.creatures.prepare(breed)
     // The next depth brings new faces. They are ready before the stairs are.
     if (sim.endless && sim.elapsed > 30)
-      for (const breed of BREEDS) if (due(breed, Math.min(3, sim.depth + 1)) === 0) this.creatures.prepare(breed)
+      for (const breed of BREEDS) if (due(breed, Math.min(STAGES, sim.depth + 1)) === 0) this.creatures.prepare(breed)
   }
 
   /** Draw one creature with its shadow and warning. False while its body is still loading. */
@@ -3544,6 +3573,8 @@ export class Actors {
           ? Math.atan2(enemy.strikeX ?? 0, enemy.strikeY ?? 1)
           : (ram || aerial) && (charging || enemy.followThrough || enemy.telegraph > 0) && (enemy.chargeX || enemy.chargeY)
           ? Math.atan2(enemy.chargeX ?? 0, enemy.chargeY ?? 0)
+          : enemy.gesture || (sim.host.here && enemy.guise === 'bockfot')
+          ? Math.atan2(sim.host.dx, sim.host.dy)
           : Math.atan2(sim.player.x - enemy.x, sim.player.y - enemy.y)
       if (held) {
         // Frozen in the middle of a step: the pose stays, and so does the way it was facing.
@@ -3683,6 +3714,7 @@ export class Actors {
       }
     }
 
+    this.host.draw(sim, dt, this.omens)
     this.creatures.finish(dt)
     this.flies.finish(dt, sim)
     this.omens.finish()

@@ -74,8 +74,11 @@ export class Turf {
     return { x: this.leanX[i]!, z: this.leanZ[i]!, flat: this.flat[i]!, worn: this.worn[i]!, harm: this.harm[i]! }
   }
 
+  /** Water and cooling rock close behind the foot: there the steps show for a breath and nothing stays. */
+  private forgets = false
   /** A new place: nobody has walked here yet. */
-  reset() {
+  reset(forgets = false) {
+    this.forgets = forgets
     for (const field of [
       this.leanX,
       this.leanZ,
@@ -128,7 +131,7 @@ export class Turf {
             this.wayX[i] = wx / long
             this.wayZ[i] = wz / long
           }
-          if (this.flat[i]! < this.worn[i]! + 0.25)
+          if (!this.forgets && this.flat[i]! < this.worn[i]! + 0.25)
             this.worn[i] = Math.min(WORN, this.worn[i]! + PASS * weight * press * (1 - this.worn[i]!))
           this.flat[i] = press
         }
@@ -261,6 +264,11 @@ export class Turf {
         }
         return
       }
+      case 'host':
+        if (event.source === 'land') this.blast(x, y, event.power * 1.4, 8)
+        else if (event.source === 'doom') this.blast(x, y, 9, 10)
+        else if (event.source === 'knock' || event.source === 'tap' || event.source === 'stuck') this.blast(x, y, 4, 7)
+        return
       case 'special':
         if (event.weapon === 'katana') {
           const cut = this.mow(x, y, dx, dy, 0.3, 3, Math.PI, 1)
@@ -367,7 +375,7 @@ export class Turf {
     const { bytes, flat } = this
     const f = flat[i]!,
       upright = 1 - f,
-      laid = Math.min(1, f * 1.45)
+      laid = this.forgets ? 0 : Math.min(1, f * 1.45)
     const o = i * 4
     bytes[o] = 128 + 127 * clamp(this.leanX[i]! * (0.35 + 0.65 * upright) + this.wayX[i]! * laid, -1, 1)
     bytes[o + 1] = 128 + 127 * clamp(this.leanZ[i]! * (0.35 + 0.65 * upright) + this.wayZ[i]! * laid, -1, 1)

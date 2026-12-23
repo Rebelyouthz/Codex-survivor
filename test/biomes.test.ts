@@ -6,7 +6,7 @@ import { missions } from '../src/session.ts'
 import { CAMPAIGN_RADIUS, CombatSim } from '../src/combat.ts'
 import { FieldWork } from '../src/field.ts'
 
-test('all nine sectors have their own scenery, level traversal and shadows at the edge', () => {
+test('every sector has its own scenery, level traversal and shadows at the edge', () => {
   const scene = new THREE.Scene()
   const world = new World(scene)
   const sites = new Set<string>()
@@ -63,7 +63,7 @@ test('all nine sectors have their own scenery, level traversal and shadows at th
       assert.ok(draws <= 16, 'batch the details for mobile')
     }
   }
-  assert.equal(sites.size, 9)
+  assert.equal(sites.size, 12)
   world.dispose()
 })
 

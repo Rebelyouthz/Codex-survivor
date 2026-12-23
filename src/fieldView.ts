@@ -287,7 +287,7 @@ export class FieldView {
             w,
             (0.92 - i * 0.05) * scale,
             w,
-            LEAF_TINTS[i],
+            (settled.leaves ?? LEAF_TINTS)[i],
             i * 0.74,
             0,
             true,
@@ -395,7 +395,16 @@ export class FieldView {
           }
           continue
         }
-        this.draw(this.pots, x, 0.02, y, 1, 1, 1, sim.stage === 2 ? 0xa95025 : sim.stage === 3 ? 0x435c79 : 0x156367)
+        this.draw(
+          this.pots,
+          x,
+          0.02,
+          y,
+          1,
+          1,
+          1,
+          sim.stage === 2 ? 0xa95025 : sim.stage === 3 ? 0x435c79 : sim.stage === 4 ? 0x6b2430 : 0x156367,
+        )
         const glow = 0.47 + 0.07 * Math.sin(3 * time + x)
         this.draw(this.rings, x, 0.044, y, glow, 1, glow, tint)
         this.draw(this.rings, x, 1.022, y, 0.246, 1, 0.246, 0xffd079)

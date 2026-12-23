@@ -321,7 +321,7 @@ class Rig {
       }
     const { glow } = this.species
     // Clothes and straps have many small edges. A full rim of light on each would draw them in chalk.
-    const edging = !this.armed ? 1 : this.species.kind === 'shooter' ? 0.72 : 0.44
+    const edging = this.species.rim ?? (!this.armed ? 1 : this.species.kind === 'shooter' ? 0.72 : 0.44)
     const n = this.count
     this.batches = [
       new Batch(
@@ -552,10 +552,10 @@ class Mover {
     this.wounds.fill(0)
     this.from.fill(0)
     this.to.fill(1)
-    const value = 0.86 + r() * 0.26,
+    const value = (0.86 + r() * 0.26) * (SPECIES[breed].lift ?? 1),
       warm = (r() - 0.5) * 0.12
     // The coat of the species first, then what sets this one apart from its pack.
-    const coat = SPECIES[breed].tint
+    const { tint: coat } = SPECIES[breed]
     this.tint[0] = (value * (1 + warm) * ((coat >> 16) & 255)) / 255
     this.tint[1] = (value * ((coat >> 8) & 255)) / 255
     this.tint[2] = (value * (1 - warm) * (coat & 255)) / 255
@@ -833,7 +833,15 @@ export class Creatures {
     const base = this.claim(HEADER + rig.count * 3)
     if (base < 0) return true
     const far = Math.hypot(enemy.x - this.heroX, enemy.y - this.heroZ) > this.detail
-    this.header(base * 4, rig, m.from, m.to, m.wounds, m.tint, enemy.telegraph > 0 ? 2.1 : 1)
+    this.header(
+      base * 4,
+      rig,
+      m.from,
+      m.to,
+      m.wounds,
+      m.tint,
+      enemy.telegraph > 0 || (enemy.gesture && (enemy.beat ?? 0) < 1) ? 2.1 : 1,
+    )
     const d = this.data,
       o = base * 4
     d[o + FIELD.edge * 4 + 1] = 0.035
@@ -960,7 +968,8 @@ export class Creatures {
           : contact + (t - strike.windup)
       const left = strike.windup + strike.recovery - t
       m.strikeWeight = damp(m.strikeWeight, smoothstep(left, 0, 0.24), 16, dt)
-    } else if (!enemy.breed) this.duel(m, rig, enemy, dt)
+    } else if (enemy.guise === 'bockfot') this.follow(m, enemy, dt)
+    else if (!enemy.breed) this.duel(m, rig, enemy, dt)
     else {
       m.striking = false
       m.strikeWeight = damp(m.strikeWeight, 0, 11, dt)
@@ -1053,6 +1062,23 @@ export class Creatures {
     m.striking = false
   }
 
+  /** The host is told by his evening what to do. One gesture is let go of before the next begins. */
+  private follow(m: Mover, enemy: Enemy, dt: number) {
+    const clip = enemy.gesture
+    m.striking = !!clip
+    if (!clip || (clip !== m.strikeClip && m.strikeWeight > 0.1)) {
+      m.strikeWeight = damp(m.strikeWeight, 0, clip ? 26 : 10, dt)
+      m.strikeAt += dt
+      return
+    }
+    const { contact } = this.library!.clips[clip],
+      beat = enemy.beat ?? 0
+    m.strikeClip = clip
+    m.strikeMirror = false
+    m.strikeAt = beat < 1 ? contact * beat : contact + beat - 1
+    m.strikeWeight = damp(m.strikeWeight, 1, 15, dt)
+  }
+
   /** What a push, a fall and a heavy landing do to a body that is still alive. */
   private balance(m: Mover, enemy: Enemy, dt: number) {
     if (dt <= 0) return
@@ -1122,7 +1148,10 @@ export class Creatures {
       if (m.strikeClip === 'cast') this.summon(take, m)
       // Legs keep walking under a light swipe; heavy blows take the whole body.
       const light =
-        m.strikeClip === 'claw' || m.strikeClip === 'slash' || m.strikeClip === 'cast' || m.strikeClip === 'shoot'
+        m.strikeClip === 'claw' ||
+        m.strikeClip === 'slash' ||
+        m.strikeClip === 'shoot' ||
+        (m.strikeClip === 'cast' && enemy.guise !== 'bockfot')
       const whole = light ? 1 - 0.55 * m.walk : enemy.breed ? 1 : 1 - 0.75 * m.walk
       const w = m.strikeWeight * (1 - m.crawl * 0.6)
       blend(pose, take, w * whole, 0, 1)

@@ -48,7 +48,9 @@ function run(game, seed, pilot) {
   }
   field.spill = spill
   const step = pilotStep(sim, seed, pilot, kit)
-  let phase = 1
+  let phase = 1,
+    met = 0,
+    burnt = 0
   for (let i = 0; i < 60 * 905 && !['dead', 'victory'].includes(sim.status); i++) {
     if (sim.phase !== phase) {
       field = new FieldWork(false, (phase = sim.phase))
@@ -56,6 +58,9 @@ function run(game, seed, pilot) {
     }
     field.advanceTimber(1 / 60, () => {})
     step(i)
+    if (!met && sim.bossSpawned) met = sim.elapsed
+    // How much of her life the last duel cost.
+    if (met) for (const e of sim.events) if (e.type === 'hurt') burnt += e.power / sim.player.maxHealth
   }
   const won = sim.status === 'victory'
   game.finishRun({
@@ -79,7 +84,20 @@ function run(game, seed, pilot) {
     relay: !!sim.objectives[2]?.complete,
     vein: !!sim.objectives[1]?.complete,
   })
-  return { stage, threat, won, time: sim.elapsed, level: sim.level, kit, sim, spoils: sim.spoils, mined, packed }
+  return {
+    stage,
+    threat,
+    won,
+    time: sim.elapsed,
+    duel: met && sim.elapsed - met,
+    burnt,
+    level: sim.level,
+    kit,
+    sim,
+    spoils: sim.spoils,
+    mined,
+    packed,
+  }
 }
 
 /** An honest evening in camp: build what is open, then spend everything in a sensible order. */
@@ -196,6 +214,8 @@ for (const pilot of pilots)
         map: r.stage + (r.threat ? '+' + r.threat : ''),
         end: r.won ? 'WON' : 'dead',
         time: mmss(r.time),
+        duel: r.duel ? Math.round(r.duel) : '',
+        burnt: r.duel ? Math.round(r.burnt * 100) + '%' : '',
         cards: r.level,
         damage: r.kit.damageMultiplier.toFixed(2),
         pistol: (r.kit.bonuses[r.kit.starter ?? 'pistol']?.damage ?? 1).toFixed(2),

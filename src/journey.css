@@ -146,6 +146,9 @@
 .scene-art.later {
   background-image: url('/art/archive.webp');
 }
+.scene-art.fourth {
+  background-image: url('/art/fourth.webp');
+}
 .scene-art::after {
   content: '';
   position: absolute;

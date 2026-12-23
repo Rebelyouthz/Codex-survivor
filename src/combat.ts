@@ -1,5 +1,5 @@
 import type { Attuned } from './coffer.ts'
-import { THREAT_MAX, threatCouplings, threatDamage, threatGrade, threatHealth, threatPay } from './threat.ts'
+import { STAGES, THREAT_MAX, threatCouplings, threatDamage, threatGrade, threatHealth, threatPay } from './threat.ts'
 import { CALLING, CALLING_LEVEL, callingCards, callingOf, offerCallings, type CallingId } from './callings.ts'
 import { Companion, type Pack } from './companion.ts'
 import { CHEST_WEAR, fieldWear, HORN, HUSK, REFUSAL, SET_IDS, WEAR, type SetId } from './sets.ts'
@@ -20,6 +20,7 @@ import {
   BREEDS,
   FLIGHT,
   LOCK,
+  HOST_STAGE,
   SPECIES,
   STANDOFF,
   guiseOf,
@@ -48,6 +49,7 @@ import {
   type TallyId,
 } from './arsenal.ts'
 import { BUGS, Flies, type Bug, type Hive } from './flies.ts'
+import { ahead, Host, type Cue, type Gesture, type Hall } from './host.ts'
 import { carries, GOODS, isGood, LOOT_CHANCE, pieces, POCKET, type Good } from './goods.ts'
 import { vessels, blessings, type Vessel } from './urns.ts'
 import {
@@ -165,6 +167,8 @@ export type RunStatus = 'active' | 'surge' | 'cards' | 'chest' | 'dead' | 'victo
 export type EnemyKind = 'ram' | 'seer' | 'grunt' | 'shooter' | 'brute' | 'boss' | 'wing'
 export type HitZone = 'head' | 'core' | 'arm' | 'leg'
 export type EventType =
+  /** Something the host of Blåkulla does. `source` says what. */
+  | 'host'
   | 'attack'
   | 'pet'
   /** What a full set of clothing does: the horn, the husk, the refusal. */
@@ -324,6 +328,9 @@ export interface Player {
   blocking: boolean
 }
 export interface Enemy {
+  /** What the body of the host does right now, and how far the blow has come (host.ts). */
+  gesture?: Gesture
+  beat?: number
   volley?: Volley
   volleyIndex?: number
   secondPhase?: boolean
@@ -1305,6 +1312,9 @@ export const OVERDRIVE: CardDefinition = {
   kind: 'stat',
 }
 
+/** Seconds a Warden is meant to last against the strongest builds of its map. */
+const WARDEN_PACE = [18, 25, 32, 50]
+
 /**
  * Global difficulty, in one place. Tuned with scripts/pacing.mjs against the
  * level curve below so a run's power and its threat grow together.
@@ -1322,6 +1332,10 @@ export const BALANCE = {
   spawnInterval: 1.1,
   /** Extra health for a campaign Warden on top of foeHealth: a duel of about half a minute. */
   bossHealth: 10.5,
+  /** Each map brings a stronger Liv, so each Warden stands longer. The host of the fourth holds court for over a minute. */
+  wardens: [1.15, 1.65, 2, 1.8],
+  /** The blows of the host of the fourth map: slow, painted on the floor long before, and heavy. */
+  host: 1.55,
   /** Scales the Warden's blows and volleys, so the longer duel stays fair. */
   bossDamage: 0.55,
   /** While the Warden fights, other foes arrive this much more slowly. */
@@ -1735,6 +1749,10 @@ export class CombatSim {
   /** The blades around Liv and the scythe in her wake, for the fight and the picture alike. */
   readonly arsenal = new Arsenal()
   readonly flies: Flies
+  /** The last map's host: his acts, and everything of his that burns. */
+  readonly host: Host
+  private readonly hall: Hall
+  private hostBody?: Enemy
   private readonly hive: Hive = this.openHive()
   private readonly ground: Ground = this.lendGround()
   /** How hard Liv is running, 0 to 1. */
@@ -1876,6 +1894,7 @@ export class CombatSim {
   private readonly pockets: () => number
   private heldCall = false
   bossSpawned = false
+  private bossSince = 0
   private bossExposed = 0
   private heldDash = false
   private heldSpecial = false
@@ -2618,7 +2637,7 @@ export class CombatSim {
     this.pathSeed = this.randomState
     this.scatterState = (this.randomState ^ 0x9e3779b9) >>> 0 || 0x51ed27
     this.wildState = (this.randomState ^ 0x6d2b79f5) >>> 0 || 0x2f6e2b1
-    this.stage = limit(Math.floor(finite(options.stage ?? 1, 1)), 1, 3)
+    this.stage = limit(Math.floor(finite(options.stage ?? 1, 1)), 1, STAGES)
     this.threat = options.route ? limit(Math.floor(finite(options.threat ?? 0, 0)), 0, THREAT_MAX) : 0
     this.perimeter = options.perimeter === true
     this.pursuit = !this.perimeter && options.pursuit === true
@@ -2634,6 +2653,8 @@ export class CombatSim {
     this.nest = stream(this.pathSeed ^ 0x7f4a7c15)
     this.pockets = stream(this.pathSeed ^ 0x3c6ef372)
     this.flies = new Flies(this.pathSeed)
+    this.host = new Host(this.pathSeed)
+    this.hall = this.openHall()
     this.deal = stream(this.pathSeed ^ 0x51ed270b)
     this.nextScarab = 60 * (SCARAB.first + this.fortune() * SCARAB.spread)
     this.discoveries = [...(options.discoveries ?? [])]
@@ -2802,6 +2823,7 @@ export class CombatSim {
       ['Runestone', 'Chalk Vein', 'Time Relay'],
       ['Prism Stone', 'Glass Ore', 'Mirror Relay'],
       ['Echo Stone', 'Isotope Vein', 'Anchor Relay'],
+      ['Witch Stone', 'Bell Bronze', 'Ferry Beacon'],
     ][this.stage - 1] ?? ['Runestone', 'Chalk Vein', 'Time Relay']
     this.objectives = [
       {
@@ -2836,8 +2858,8 @@ export class CombatSim {
       },
     ]
     if (this.route) {
-      const x = this.stage === 2 ? -1 : 1,
-        y = this.stage === 3 ? -1 : 1
+      const x = this.stage === 2 || this.stage === 4 ? -1 : 1,
+        y = this.stage >= 3 ? -1 : 1
       Object.assign(this.objectives[0], { x: -13 * x, y: -9 * y })
       Object.assign(this.objectives[1], { x: 24 * x, y: 9 * y })
       Object.assign(this.objectives[2], { x: -9 * x, y: -25 * y })
@@ -2845,6 +2867,7 @@ export class CombatSim {
         ['Descend into the chalk tunnels', 'Open the vault'],
         ['Cross the glass ridge', 'Enter the pyramid'],
         ['Open the ice shaft', 'Down to the Inner Sun'],
+        ['Go down under the waves', 'Open the last door'],
       ][this.stage - 1]
       this.objectives.push(
         {
@@ -4895,7 +4918,11 @@ export class CombatSim {
         ? this.gatesCleared && (this.kills >= this.bossGoal || this.elapsed >= this.duration * 0.8)
         : this.elapsed >= this.duration * 0.8)
     ) {
-      if (this.spawnEnemy('boss', 6.2)) this.bossSpawned = true
+      if (this.spawnEnemy('boss', 6.2)) {
+        this.bossSpawned = true
+        this.bossSince = this.elapsed
+        if (this.stage === HOST_STAGE && this.route) this.receive(this.activeEnemies[this.activeEnemies.length - 1]!)
+      }
     }
     this.spawnTimer -= STEP / (this.trial ? ALTAR.haste : 1)
     if (this.endless && this.elapsed < this.lullUntil) return
@@ -4935,7 +4962,7 @@ export class CombatSim {
       const bearing = this.random() * TWO_PI
       for (let i = -1; i <= 1; i++) this.spawnEnemy('grunt', i ? 7.3 : 6.7, bearing + i * 0.135)
       this.nextPack = this.tick + 60 * 23
-    } else this.spawnEnemy(kind, this.tick === 1 ? 3.7 : 5 + this.random() * 4.5)
+    } else this.spawnEnemy(kind, this.tick === 1 ? (this.route && this.stage > 2 ? 5.8 : 3.7) : 5 + this.random() * 4.5)
     if (this.phase > 1 && pressure > 1 && roll > 0.6) this.spawnEnemy('grunt', 6.6 + this.random() * 3)
     if (this.expedition && this.tick > 150 && roll < 0.48 * (0.3 + 0.7 * opening))
       this.spawnEnemy('grunt', 7 + this.random() * 4)
@@ -4943,9 +4970,18 @@ export class CombatSim {
       (this.expedition
         ? Math.max(0.26, 0.81 - pressure * 0.124 - this.stage * 0.04)
         : Math.max(0.24, 1.12 - 0.15 * pressure - (this.stage - 1) * 0.09)) *
-      (1 + 1.1 * (1 - opening)) *
+      // The later maps are thick with foes from the start, so their first minute gathers more slowly.
+      (1 + (1.1 + (this.route ? 0.4 * Math.max(0, this.stage - 2) : 0)) * (1 - opening)) *
       BALANCE.spawnInterval *
       (this.bossSpawned && this.activeEnemies.some((e) => e.kind === 'boss') ? BALANCE.bossLull : 1)
+  }
+
+  /** What reaches a Warden. Far ahead of the pace of the duel each blow counts for less, so that nobody misses it. */
+  private brace(warden: Enemy, blow: number) {
+    if (warden === this.hostBody) return this.host.brace(warden, blow)
+    if (!this.route) return blow
+    const paced = 1 - (this.elapsed - this.bossSince) / WARDEN_PACE[this.stage - 1]!
+    return ahead(blow, warden.health - warden.maxHealth * paced, 0.3)
   }
 
   /** The bestiary keeps its own clock and its own random stream, so it never reorders the rest of a run. */
@@ -5010,7 +5046,8 @@ export class CombatSim {
 
   private updateRift() {
     const p = this.player
-    if (!this.rift && this.tick >= this.nextRift) {
+    // The host does not share his floor.
+    if (!this.rift && this.tick >= this.nextRift && !this.host.here) {
       const lookahead = 0.81
       const x = p.x + this.moveVX * lookahead,
         y = p.y + this.moveVY * lookahead
@@ -5079,7 +5116,11 @@ export class CombatSim {
         (1 + 0.55 * (this.stage - 1)) *
         threatHealth(this.threat) *
         ((this.profileRun || this.pursuit) && kind !== 'boss' ? BALANCE.fieldHealth : BALANCE.foeHealth) *
-        (kind === 'boss' && this.route ? BALANCE.bossHealth : kind === 'boss' && this.endless ? DEPTH_WARDEN : 1),
+        (kind === 'boss' && this.route
+          ? BALANCE.bossHealth * BALANCE.wardens[this.stage - 1]!
+          : kind === 'boss' && this.endless
+            ? DEPTH_WARDEN
+            : 1),
     )
     if (enemy.swarm) enemy.maxHealth = Math.ceil(enemy.maxHealth * 0.32)
     enemy.shrike =
@@ -5125,7 +5166,7 @@ export class CombatSim {
     enemy.held = 0
     enemy.nails = enemy.rung = enemy.slowed = 0
     enemy.wound = 0
-    enemy.reaped = enemy.gilded = enemy.bug = undefined
+    enemy.reaped = enemy.gilded = enemy.bug = enemy.gesture = undefined
     enemy.gored = 0
     enemy.temper = undefined
     enemy.bulk = 1
@@ -5141,9 +5182,9 @@ export class CombatSim {
       : guiseOf(enemy.kind, !!enemy.swarm, this.realm, enemy.id * 131 + enemy.generation * 7)
   }
 
-  /** The map whose creatures walk here. Endless goes through all three as it sinks. */
+  /** The map whose creatures walk here. Endless goes through them all as it sinks. */
   get realm() {
-    return this.endless ? Math.min(3, this.depth) : this.stage
+    return this.endless ? Math.min(STAGES, this.depth) : this.stage
   }
 
   private updateEnemies() {
@@ -5157,7 +5198,8 @@ export class CombatSim {
       enemy.statusTime = Math.max(0, enemy.statusTime - STEP)
       enemy.chill = Math.max(0, enemy.chill - STEP)
       if (enemy.statusTime > 0 && (enemy.statusElement === 'fire' || enemy.statusElement === 'poison')) {
-        enemy.health -= STEP * (enemy.statusElement === 'fire' ? 12 : 8) * this.damageScale * this.affliction
+        const burnt = STEP * (enemy.statusElement === 'fire' ? 12 : 8) * this.damageScale * this.affliction
+        enemy.health -= enemy.kind === 'boss' ? this.brace(enemy, burnt) : burnt
         if (enemy.health <= 0) {
           this.kill(
             enemy,
@@ -5174,7 +5216,7 @@ export class CombatSim {
       if (enemy.wound) {
         const lost = Math.min(enemy.wound, STEP * (2 + 0.9 * enemy.wound))
         enemy.wound -= lost
-        enemy.health -= lost
+        enemy.health -= enemy.kind === 'boss' ? this.brace(enemy, lost) : lost
         if (enemy.health <= 0) {
           this.kill(enemy, enemy.woundWeapon ?? this.currentWeapon, 'physical', 0, 0, 'core', undefined, 'bleed')
           continue
@@ -5191,6 +5233,10 @@ export class CombatSim {
       }
       if (enemy.gilded) {
         this.flit(enemy)
+        continue
+      }
+      if (enemy === this.hostBody && this.host.here) {
+        this.host.step(enemy, this.hall)
         continue
       }
       if (enemy.bug) {
@@ -5933,9 +5979,11 @@ export class CombatSim {
         enemy.statusTime += 0.5 * this.pathRank(origin, 'technique')
       if (element === 'fire' && origin === 'meteor') enemy.statusTime += 0.6 * this.pathRank(origin, 'technique')
     }
+    if (enemy.kind === 'boss') impact = this.brace(enemy, impact)
     if (
       this.route &&
       enemy.kind === 'boss' &&
+      !this.host.here &&
       enemy.health > enemy.maxHealth * 0.5 &&
       enemy.health - impact <= enemy.maxHealth * 0.5 &&
       enemy.health > impact
@@ -6301,6 +6349,7 @@ export class CombatSim {
       return
     }
     if (enemy.kind !== 'boss') return
+    this.host.leave(this.hostBody)
     // The Warden falls and the run is over: what it carried goes straight into the bag.
     if (this.traps.length) {
       this.spoils.couplings += 1 + threatCouplings(this.threat)
@@ -7435,6 +7484,60 @@ export class CombatSim {
         event.source = what
       },
     }
+  }
+
+  /** The host comes in. From here on he follows his own evening. */
+  private receive(goat: Enemy) {
+    this.hostBody = goat
+    this.host.arrive(goat, this.hall)
+  }
+
+  /** What the host may see and do. */
+  private openHall(): Hall {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const sim = this
+    return {
+      get player() {
+        return sim.player
+      },
+      get radius() {
+        return sim.arenaRadius - 9
+      },
+      strike: (damage, dx, dy, what) => {
+        sim.assailant = SPECIES.bockfot.name
+        sim.hurt(damage * BALANCE.host, what !== 'doom' && sim.facing(-dx, -dy), 'host', dx, dy)
+      },
+      cue: (what, x, y, power) => sim.tellHost(what, x, y, power),
+      guests: (count) => {
+        for (let i = 0; i < count; i++) sim.spawnEnemy('grunt', 7 + i * 0.6)
+      },
+      sweep: (doors) => {
+        for (let i = sim.activeEnemies.length - 1; i >= 0; i--) {
+          const foe = sim.activeEnemies[i]
+          if (!foe?.active || foe === sim.hostBody) continue
+          if (doors.some((d) => !d.shut && Math.hypot(foe.x - d.x, foe.y - d.y) < d.r)) continue
+          const d = Math.hypot(foe.x - sim.player.x, foe.y - sim.player.y) || 1
+          if (d > 24) continue
+          sim.hit(
+            foe,
+            90 + foe.maxHealth * 0.5,
+            sim.currentWeapon,
+            'fire',
+            (foe.x - sim.player.x) / d,
+            (foe.y - sim.player.y) / d,
+            'core',
+            'level',
+          )
+        }
+      },
+    }
+  }
+
+  private tellHost(what: Cue, x: number, y: number, power: number) {
+    const event = this.emit('host', x, y, 0.1, power, 0, 0, 'enemy', 'fire', 'core', 'boss')
+    if (event) event.source = what
+    if (what !== 'part') return
+    this.emit('phase', x, y, 0.15, power, 0, 0, 'enemy', 'electric', 'core', 'boss', wardenHints[3]![power - 1])
   }
 
   private hatch(bug: Bug, x: number, y: number) {

@@ -46,6 +46,7 @@ const breeds: Record<Breed, Good> = {
   reptile: 'ore',
   draugr: 'ore',
   visitor: 'essence',
+  bockfot: 'goldOre',
 }
 const kinds: Record<EnemyKind, Good> = {
   grunt: 'wood',

@@ -395,6 +395,9 @@ export class GameSound {
           this.tone('alarm', 243, 201, 0.24, 0.17, 'triangle')
           this.tone('alarm-echo', 330, 287, 0.21, 0.17, 'triangle', 0.27)
           break
+        case 'host':
+          this.hosted(event.source, event.power)
+          break
         case 'rupture':
         case 'surge':
           this.noise('wave', 410, 0.57, 0.72)
@@ -1057,6 +1060,59 @@ export class GameSound {
     return false
   }
 
+  /** Bockfot. Wood on stone, iron from drowned towers, and one very big door. */
+  private hosted(what: string | undefined, power: number) {
+    switch (what) {
+      case 'knock':
+      case 'tap':
+        this.tone('knock', 92 + 9 * power, 38, 0.34, 0.8, 'sine')
+        this.noise('knock-wood', 330, 0.12, 0.7)
+        if (what === 'tap') this.tone('knock-echo', 61, 34, 0.5, 0.42, 'triangle', 0.17)
+        else this.noise('knock-fire', 640, 0.42, 0.22)
+        break
+      case 'land':
+        if (power < 2.5 || power > 3) {
+          // A cracked bell: partials that do not quite agree.
+          for (const [i, f] of [196, 311, 466, 588].entries())
+            this.tone('bell-' + i, f, f * 0.985, 0.9 - 0.14 * i, 0.17 - 0.03 * i, 'sine')
+        }
+        this.tone('land', 118, 31, 0.36, 0.72, 'sine')
+        this.noise('land-stone', 280, 0.24, 0.6)
+        break
+      case 'erupt':
+        this.noise('erupt', 520, 0.5, 0.55)
+        this.tone('erupt-low', 74, 41, 0.42, 0.5, 'sine')
+        break
+      case 'leap':
+      case 'charge':
+        this.noise('hoof', 190, 0.16, 0.55)
+        this.tone('snort', 128, 66, 0.3, 0.3, 'sawtooth')
+        break
+      case 'stuck':
+        this.noise('stuck', 240, 0.3, 0.75)
+        this.tone('stuck-low', 84, 30, 0.42, 0.7, 'sine')
+        break
+      case 'wheel':
+        this.tone('wheel', 58, 132, 1.1, 0.4, 'triangle')
+        this.noise('wheel-fire', 760, 1, 0.3)
+        break
+      case 'shut':
+        this.tone('shut', 210, 58, 0.18, 0.42, 'square')
+        this.noise('shut-wood', 410, 0.1, 0.5)
+        break
+      case 'doom':
+        this.tone('doom', 66, 21, 1.15, 0.95, 'sine')
+        this.noise('doom-fire', 360, 1, 0.8)
+        this.tone('doom-door', 147, 49, 0.7, 0.36, 'sawtooth')
+        break
+      case 'rise':
+      case 'part':
+        this.tone('host', 49, 73.4, 1.3, 0.5, 'triangle')
+        this.tone('host-fifth', 73.4, 77.8, 1.3, 0.26, 'triangle', 0.2)
+        break
+    }
+  }
+
   private tone(
     id: string,
     from: number,
@@ -1204,6 +1260,8 @@ export function combatSound(event: CombatEvent): string | undefined {
       return 'timebreak'
     case 'rupture':
       return 'surge'
+    case 'host':
+      return 'host-' + event.source
     default:
       return event.type
   }

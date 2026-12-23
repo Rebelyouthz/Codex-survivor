@@ -557,6 +557,9 @@ let chase: RunRecord | undefined
 let chased = { time: false, score: false }
 let accumulator = 0
 let shake = 0
+/** How far the picture has stepped back for the host of the fourth map. */
+let hallView = 0
+const isHost = (e: CombatSim['enemies'][number]) => e.active && e.kind === 'boss'
 let noticeTime = 0
 let inputTime = 0
 let trayTime = 0
@@ -775,6 +778,7 @@ function updateMission(): void {
         "Follow Sera's signal beneath the stone circle. Two passages lead to the relay and the first Warden.",
         'Trace the stolen voice through the Glass Desert. Who has been listening all these years?',
         'Cross the ice to reach the archive. Which timeline will you leave for Sera?',
+        'Three knocks was always Sera. Last night there were four. Follow the last one to the island where the witches met.',
       ][selectedStage - 1]
     : "You promised you'd be gone for nine minutes. Your daughter has waited a lifetime. Follow the signal to Stonehenge."
   const showIntro = selectedStage === 1 && !progression.state.memories.includes('flash')
@@ -858,10 +862,12 @@ function rewardScreen(title: string, items: Reward[], done?: () => void, scene?:
   )
 }
 
+/** Three sheets of four paintings each. */
+const SHEETS = ['early', 'later', 'fourth']
 function panelArt(picture: number) {
   return (
     '<div aria-hidden="true" class="scene-art ' +
-    (picture >= 4 ? 'later' : 'early') +
+    SHEETS[picture >> 2] +
     '" style="--row:' +
     (picture % 4) +
     '"></div>'
@@ -929,7 +935,7 @@ function memoryBook() {
             '<button data-memory="' +
             key +
             '"><i class="memory-shot ' +
-            (scenes[key].picture >= 4 ? 'later' : 'early') +
+            SHEETS[scenes[key].picture >> 2] +
             '" style="--row:' +
             (scenes[key].picture % 4) +
             '" aria-hidden="true"></i><span>' +
@@ -1732,7 +1738,7 @@ function updateHud(): void {
     setProgress('boss-health', champion.health, champion.maxHealth)
   } else if (boss && element('boss-hud').dataset.temper) delete element('boss-hud').dataset.temper
   if (boss) {
-    changeText('boss-name', ['Ring Warden', 'The Prism', 'The Curator'][sim.stage - 1]!)
+    changeText('boss-name', ['Ring Warden', 'The Prism', 'The Curator', 'Bockfot, Host of Blåkulla'][sim.stage - 1]!)
     element('boss-health').classList.toggle('warding', boss.wardLoad > 0.045 && boss.wardUntil > sim.tick)
     setProgress('boss-health', boss.health, boss.maxHealth)
   }
@@ -1741,7 +1747,7 @@ function updateHud(): void {
   let guide = 'Stay in motion.'
   if (boss)
     guide = sim.route
-      ? wardenHints[sim.stage - 1]![Number(boss.health <= boss.maxHealth * 0.5)]!
+      ? wardenHints[sim.stage - 1]![sim.host.here ? sim.host.part : Number(boss.health <= boss.maxHealth * 0.5)]!
       : 'The time window closes at ' + formatTime(sim.duration) + '.'
   else if (objective) {
     const dx = objective.x - player.x
@@ -4216,6 +4222,10 @@ function frame(now: number): void {
             if (settings.shake) shake = 0.48
             world.workImpact(event.x, event.y, false, true)
           }
+          if (event.type === 'host' && settings.shake) {
+            const jolt = { doom: 0.85, land: 0.3, knock: 0.27, tap: 0.4, erupt: 0.2, charge: 0.16, stuck: 0.34, rise: 0.4 }[event.source ?? '']
+            if (jolt) shake = Math.max(shake, jolt)
+          }
           if (settings.shake && ['explosion', 'hurt', 'parry'].includes(event.type))
             shake = Math.max(shake, event.type === 'explosion' ? 0.31 : 0.15)
           if (event.message && ['objective', 'checkpoint', 'phase', 'surge'].includes(event.type)) toast(event.message)
@@ -4286,13 +4296,17 @@ function frame(now: number): void {
       : screen === 'camp'
         ? 'hideout'
         : missions[selectedStage - 1].biomes[Math.min(2, (sim?.phase ?? 1) - 1)]
-  const mapTrack = ['chalk-ring', 'sunken-gate', 'black-ice'][selectedStage - 1]
+  const mapTrack = ['chalk-ring', 'sunken-gate', 'black-ice', 'iron-depths'][selectedStage - 1]!
   const ambient =
     currentBiome === 'desert'
       ? 'gobekli'
-      : currentBiome === 'vault' || currentBiome === 'quarry'
+      : currentBiome === 'vault' || currentBiome === 'quarry' || currentBiome === 'abbey'
         ? 'cave'
-        : currentBiome
+        : currentBiome === 'witchwood'
+          ? 'salisbury'
+          : currentBiome === 'blakulla'
+            ? 'hollow'
+            : currentBiome
   const track =
     screen === 'intro'
       ? 'prologue'
@@ -4308,13 +4322,23 @@ function frame(now: number): void {
   audio.music(track, 'amb-' + ambient)
   world.update(now / 1000, hero)
   if (completedSite && !world.building) completedSite()
-  focus.lerp(view, 1 - Math.exp(-delta * 10))
+  // In the hall of the host the picture steps back and leans towards him: his floor is part of the fight.
+  const hosted = screen === 'run' && !!sim?.host.here
+  hallView = THREE.MathUtils.damp(hallView, hosted ? 1 : 0, 1.8, delta)
+  if (hosted) {
+    const goat = sim!.enemies.find(isHost)
+    if (goat) {
+      view.x += THREE.MathUtils.clamp((goat.x - hero.x) * 0.24, -2.4, 2.4) * hallView
+      view.z += THREE.MathUtils.clamp((goat.y - hero.y) * 0.24, -2.2, 1.6) * hallView
+    }
+  }
+  focus.lerp(view, 1 - Math.exp(-delta * (10 - 6 * hallView)))
   shake *= Math.pow(0.0016, delta)
   kick *= Math.exp(-delta * 11)
   const portrait = 1 - THREE.MathUtils.smoothstep(camera.aspect, 0.49, 1.03)
   const clearing = screen === 'intro' && introStep === 2 ? THREE.MathUtils.smoothstep(21 - hero.y, 0, 10) : 0
   const far = screen === 'run' || (sim?.perimeter && !sim.inCamp)
-  const zoom = (far ? 12.45 + portrait * 4.45 : 9.1 + portrait * 3.3) + clearing * 3.0 - kick
+  const zoom = (far ? 12.45 + portrait * 4.45 : 9.1 + portrait * 3.3) + clearing * 3.0 + hallView * 1.7 - kick
   const focusTime = sim?.timeScale === 0.46 && settings.shake && !calmMotion.matches
   recoilCamera.advance(delta)
   const easedZoom = THREE.MathUtils.damp(camera.position.y || zoom, zoom - (focusTime ? 0.84 : 0), 10, delta)

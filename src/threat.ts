@@ -4,6 +4,8 @@
  * grows with them, so new gear always has something to be measured against.
  */
 export const THREAT_MAX = 12
+/** Maps in the campaign. */
+export const STAGES = 4
 
 export const threatHealth = (level: number) => 1.2 ** level
 export const threatDamage = (level: number) => 1 + 0.1 * level
@@ -23,12 +25,12 @@ export const threatTerms = (level: number): [label: string, percent: number][] =
   ['pay', Math.round((threatPay(level) - 1) * 100)],
 ]
 
-/** Highest threat open on each of the three maps. */
-export function normalizeThreat(raw: unknown): [number, number, number] {
+/** Highest threat open on each map. A list from before the last map was found is simply longer now. */
+export function normalizeThreat(raw: unknown): number[] {
   const list = Array.isArray(raw) ? raw : []
-  return [0, 1, 2].map((i) =>
+  return Array.from({ length: STAGES }, (_, i) =>
     Math.max(0, Math.min(THREAT_MAX, Number.isInteger(list[i]) ? (list[i] as number) : 0)),
-  ) as [number, number, number]
+  )
 }
 
 /** What the next level of a piece costs, in parts or couplings: cheap at first, dear at the end. */

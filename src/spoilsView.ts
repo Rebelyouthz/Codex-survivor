@@ -545,7 +545,7 @@ export function wingGeometry() {
   return mergeGeometries(parts)!
 }
 
-const beamVertex = /* glsl */ `
+export const beamVertex = /* glsl */ `
 varying vec2 vUv;
 varying vec4 vTone;
 attribute vec4 aTone;
@@ -558,7 +558,7 @@ void main() {
   foot.x += position.x * wide;
   gl_Position = projectionMatrix * foot;
 }`
-const beamFragment = /* glsl */ `
+export const beamFragment = /* glsl */ `
 uniform float clock;
 varying vec2 vUv;
 varying vec4 vTone;

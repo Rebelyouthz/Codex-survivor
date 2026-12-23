@@ -359,6 +359,39 @@ export const scenes: Record<string, Scene> = {
     'Liv',
     'The watch in my hand can turn either way. For the first time I can see the woman beside me and the girl in the kitchen at once.',
   ]),
+  'a4-entry': page(
+    'BLÅ JUNGFRUN / The Fourth Knock',
+    8,
+    'Go ashore',
+    [
+      'Sera',
+      "Three knocks, that's me. Two back, that's you. We've never needed more than that. Last night there were four.",
+    ],
+    [
+      'Liv',
+      'The radio puts it on an island in the Kalmar Strait. For four hundred years the children along this coast have dreamt of the same meadow, and the same host at the head of the table. They call it Blåkulla.',
+    ],
+  ),
+  'a4-veil': page('THE DROWNED CHURCH / Nailed From Outside', 9, 'Find the bell bronze', [
+    'Liv',
+    'The parish walked in on Maundy Thursday, 1676, to hide from the witches. Someone nailed the doors shut and the sea took it. The bells still ring. Where I step, the water lights up, as if it wanted to see who came.',
+  ]),
+  'a4-shard': page('SONG IV / The Extra Place', 9, 'Leave the bell where it is', [
+    'Inez',
+    "We never built the first plate. We found it, knocking on the inside of a church door. I told the others not to answer. Then I heard my mother's voice, and I answered.",
+  ]),
+  'a4-vault': page('BLÅKULLA / The Long Table', 10, 'Walk up to the table', [
+    'Sera',
+    "It's laid for everyone who ever went missing. Seventeen plates have your name on them. Don't sit down. Don't eat anything. And if he knocks four times, find the door that's open.",
+  ]),
+  'a4-boss': page('THE HOST / Bockfot', 11, 'Stay on your feet', [
+    'Liv',
+    'He has the hooves the priests drew and the manners of a man who has all night. He lifts his staff and asks which of my names I would like on the door.',
+  ]),
+  'a4-won': page('THE FOURTH KNOCK / Nobody Home', 2, 'Go to the glade', [
+    'Liv',
+    'The staff breaks and every chair along the table is pushed back at once. Seventeen women who look like me stand up and walk out into the morning. At home, Sera knocks three times. I answer with two. Then we listen, and it is quiet.',
+  ]),
   anchorend: page('ENDING / The New Doorframe', 2, 'Go to the glade', [
     'Liv',
     'I put the watch in the fire. Every kitchen goes dark but ours. Sera takes a knife and cuts another notch in the doorframe, just beneath her own.',

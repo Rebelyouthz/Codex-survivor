@@ -1,6 +1,6 @@
 import { affordable, isProvision, PACKED_AT_ONCE, PROVISIONS, type ProvisionId } from './provisions.ts'
 import { reached, SEALED, SEALED_IDS, TALLIES, type Tally } from './arsenal.ts'
-import { normalizeThreat, THREAT_MAX, threatPay, upgradeCost } from './threat.ts'
+import { normalizeThreat, STAGES, THREAT_MAX, threatPay, upgradeCost } from './threat.ts'
 import { COUPLING_COST, FIELD_PARTS, type Spoils } from './spoils.ts'
 import { isWear, WEAR, WEAR_KINDS, type WearKind } from './sets.ts'
 import {
@@ -610,7 +610,12 @@ export function vaultRarity(roll: number): Rarity {
 
 /** Personal bests for one way of playing. Times are whole seconds. */
 export type RunRecord = { time: number; score: number; kills: number; level: number; depth: number }
-export const RECORD_MODES = ['endless', 'quick', 'map1', 'map2', 'map3'] as const
+/** A save from before the fourth map was found opens it if its third was ever won. */
+function wonThird(saved: Partial<Record<keyof ProgressionState, unknown>>) {
+  const time = (saved.records as Partial<Record<string, { time?: number }>> | undefined)?.map3?.time
+  return !!time || Number((saved.threat as number[] | undefined)?.[2]) > 0
+}
+export const RECORD_MODES = ['endless', 'quick', 'map1', 'map2', 'map3', 'map4'] as const
 export type RecordMode = (typeof RECORD_MODES)[number]
 /** A finished run, as the record book sees it. */
 export type RunSummary = RunRecord & { mode: RecordMode }
@@ -655,7 +660,7 @@ export type ProgressionState = {
   version: 1
   unlockedStage: number
   /** Highest threat open on each map. A map won at its highest threat opens the next. */
-  threat: [number, number, number]
+  threat: number[]
   resources: Record<Resource, number>
   buildings: Record<Building, number>
   hero: {
@@ -899,7 +904,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
     // A save from before the Reliquary finds a token for every map it has opened.
     coffer: normalizeCoffer(
       record(saved.coffer),
-      Math.max(count(hero.level, 99), levelAt(xp)) >= artifactGate ? count(saved.unlockedStage, 3) || 1 : 0,
+      Math.max(count(hero.level, 99), levelAt(xp)) >= artifactGate ? count(saved.unlockedStage, STAGES) || 1 : 0,
     ),
     depleted: [
       ...new Set(
@@ -945,8 +950,8 @@ export function normalizeSave(raw: unknown): ProgressionState {
         ),
       ]),
     ) as Tally,
-    unlockedStage: count(saved.unlockedStage, 3) || 1,
-    threat: normalizeThreat(saved.threat ?? [1, 2, 3].map((n) => Number(count(saved.unlockedStage, 3) > n))),
+    unlockedStage: Math.max(count(saved.unlockedStage, STAGES) || 1, wonThird(saved) ? 4 : 1),
+    threat: normalizeThreat(saved.threat ?? [1, 2, 3].map((n) => Number(count(saved.unlockedStage, STAGES) > n))),
     resources: keyed(RESOURCES, (resource) => count(resources[resource])),
     buildings: keyed(BUILDING_IDS, (building) => count(buildings[building], BUILDINGS[building].phases.length)),
     hero: {
@@ -1237,7 +1242,7 @@ export class Progression {
         state.coins = count(state.coins + Math.round(20 * stage * threatPay(threat)))
         if (threat === state.threat[stage - 1]) state.threat[stage - 1] = Math.min(THREAT_MAX, threat + 1)
       }
-      if (result.outcome === 'victory') state.unlockedStage = Math.max(state.unlockedStage, Math.min(3, stage + 1))
+      if (result.outcome === 'victory') state.unlockedStage = Math.max(state.unlockedStage, Math.min(STAGES, stage + 1))
       state.signals += result.relay ? 1 : 0
       state.veins += result.vein ? 1 : 0
       state.timberHits = count(state.timberHits + count(result.timberHits))

@@ -22,6 +22,13 @@ export const missions = [
     biomes: ['antarctica', 'antarctica', 'hollow'],
     places: ['The Station', 'Ice Shaft', 'Hollow Earth'],
   },
+  {
+    title: 'The Fourth Knock',
+    location: 'Blå Jungfrun · Blåkulla',
+    coordinate: '57°15′ N',
+    biomes: ['witchwood', 'abbey', 'blakulla'],
+    places: ['The Witchwood', 'The Drowned Church', 'Blåkulla'],
+  },
 ] as const
 
 export function formatTime(seconds: number): string {

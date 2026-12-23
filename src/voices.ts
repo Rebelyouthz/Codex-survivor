@@ -48,6 +48,7 @@ const THROATS: Record<Breed, Throat> = {
   quiet: throat(110, [520, 1500, 2450], 0.05, 6, 0.3, 0, -0.2),
   reptile: throat(84, [700, 1900, 4100], 0.6, 29, 0.68, 0, 0.35),
   visitor: throat(520, [1500, 2900, 4700], 0.25, 13, 0.18, 0, -0.6),
+  bockfot: throat(52, [340, 820, 1850], 0.85, 26, 0.34, 0, 0.6),
   draugr: throat(69, [400, 1000, 2250], 0.6, 16, 0.42, 0, 0.3),
 }
 const LENGTH: Record<Cry, number> = { arrive: 1.35, strike: 0.3, maim: 0.62, death: 1.05 }

@@ -26,6 +26,7 @@ export type Breed =
   | 'reptile'
   | 'draugr'
   | 'visitor'
+  | 'bockfot'
 
 export type Strike = {
   clip: ClipName
@@ -71,6 +72,9 @@ export interface Species {
   cloth?: boolean
   /** Forward lean added to every stride, in radians. */
   hunch: number
+  /** Brightens the coat, and the light along its edges. */
+  lift?: number
+  rim?: number
   strikes: Strike[]
   /** One line of advice, shown the first time it appears. */
   hint: string
@@ -615,6 +619,35 @@ export const SPECIES: Record<Breed, Species> = {
     strikes: [swipe({ windup: 0.46, recovery: 0.35, range: 1.15, reach: 1.5, damage: 6, rest: 0.7 })],
     hint: 'Small and grey · They work in threes',
   }),
+  bockfot: {
+    name: 'Bockfot',
+    kind: 'boss',
+    height: 3.5,
+    bulk: 1.05,
+    radius: 0.95,
+    health: 520,
+    move: 2,
+    grade: 5,
+    inside: 'blood',
+    tint: 0xffffff,
+    // A dark coat in a dark hall. Blue fire runs along his edges instead.
+    lift: 1.9,
+    rim: 0.9,
+    glow: 0x59b4ff,
+    walk: 'loom',
+    run: 'sprint',
+    idle: 'stand',
+    armed: true,
+    cloth: true,
+    hunch: 0.04,
+    // host.ts tells him what to do and when. This is only how he meets the ones who never listen.
+    strikes: [swipe({ clip: 'chop', windup: 0.95, recovery: 0.7, shape: 'disc', range: 3, reach: 2.4, width: 1.6 })],
+    hint: 'He knocks four times',
+    from: 0,
+    stage: 4,
+    weight: 0,
+    pack: 1,
+  },
 }
 
 export const BREEDS = Object.keys(SPECIES) as Breed[]
@@ -632,16 +665,20 @@ export const arrival = (breed: Breed, stage: number) =>
  * Who the plain foes of a map are. The rules of a grunt, a runner and a shooter stay the same;
  * only the body, the voice and the moves belong to the breed.
  */
+/** The host of the last map wears a body of his own and fights by the rules of host.ts. */
+export const HOST_STAGE = 4
 const CASTS: readonly { melee: readonly Breed[]; pack: Breed; ranged: readonly Breed[] }[] = [
   { melee: ['hollow', 'acolyte', 'hollow'], pack: 'goblin', ranged: ['hexer'] },
   { melee: ['reptile', 'acolyte', 'reptile'], pack: 'visitor', ranged: ['quiet'] },
   { melee: ['draugr', 'acolyte', 'draugr'], pack: 'goblin', ranged: ['hexer', 'quiet'] },
+  { melee: ['acolyte', 'hollow', 'acolyte', 'draugr'], pack: 'goblin', ranged: ['hexer'] },
 ]
 const castOf = (stage: number) => CASTS[Math.max(1, Math.min(CASTS.length, stage)) - 1]!
 
 /** The bodies that can stand in for each other in one role, the preferred one first. */
 export function guises(kind: EnemyKind, runner: boolean, stage: number): readonly Breed[] {
   const cast = castOf(stage)
+  if (kind === 'boss') return stage === HOST_STAGE ? ['bockfot'] : []
   return kind === 'shooter' ? cast.ranged : kind !== 'grunt' ? [] : runner ? [cast.pack] : cast.melee
 }
 
@@ -655,6 +692,7 @@ export function guiseOf(kind: EnemyKind, runner: boolean, stage: number, turn: n
 /** Seconds into a run at which a body is needed on this map. Never, for the faces of another map. */
 export function due(breed: Breed, stage: number) {
   if (SPECIES[breed].weight || breed === 'king') return arrival(breed, stage)
+  if (breed === 'bockfot') return stage === HOST_STAGE ? 0 : Infinity
   const { melee, pack, ranged } = castOf(stage)
   return breed === pack || melee.includes(breed) || ranged.includes(breed) ? 0 : Infinity
 }

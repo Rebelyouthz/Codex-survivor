@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { Site } from './landmarks.ts'
 import { matte } from './shading.ts'
 import { drift as windDrift, unitStone, weathered } from './nature.ts'
+import { isle, isleDressing } from './blakulla.ts'
 
 /**
  * Low ground detail for the sites without a meadow: snow drifts and ice for
@@ -368,6 +369,7 @@ export function groundDressing(site: Site, random: Random, height: Height): Dres
   if (site === 'gobekli') return steppe(site, random, height)
   if (site === 'desert' || site === 'pyramid') return glassland(site, random, height, site === 'pyramid')
   if (site === 'hollow') return underworld(site, random, height)
+  if (isle(site)) return isleDressing(site, random, height, layer)
   if (site === 'quarry' || site === 'vault') return rubbleField(site, random, height, site === 'vault')
   return undefined
 }
