@@ -1,4 +1,5 @@
 import { ascend, type Ascent, type AscentCue } from './ascend.ts'
+import type { SlotMachine } from './machineView.ts'
 import { artifacts, describeArtifact, familyOf, gradeOf, grades, placesAt } from './coffer.ts'
 import { FEATS } from './feats.ts'
 import type { Progression } from './progression.ts'
@@ -28,6 +29,15 @@ type Bench = {
   /** Where the arrival is shown: the whole screen, not the frame. */
   host: HTMLElement
   still: boolean
+  /** The machine in the camp. With it the page only holds the words and the buttons. */
+  machine?: SlotMachine
+  /** And what she keeps flies out of its tray. */
+  arrive?: (kept: Kept) => void
+}
+export type Kept = Pick<Ascent, 'tint' | 'kicker' | 'title' | 'text' | 'actions'> & {
+  id: number
+  grade: number
+  rarity: string
 }
 const FACES = 15
 /** How long each wheel runs. The last one fights when the first two agree. */
@@ -39,6 +49,25 @@ const crown = `<svg class="slot-crown" viewBox="0 0 360 92" preserveAspectRatio=
   <path fill="#f0c677" d="M6 58Q40 14 118 10L180 0 242 10Q320 14 354 58L350 60Q316 19 241 14L180 4 119 14Q44 19 10 60Z"/>
   <path fill="#3b2716" d="M22 92V66Q54 32 124 27L180 20 236 27Q306 32 338 66V92Z"/>
 </svg>`
+
+const odds = `<details class="slot-odds"><summary>How it pays</summary><div>
+    <p>Every turn gives you one artifact. Two alike raise its grade by one, three alike by two. You may push one wheel again in every turn.</p>
+    <ul>${SPIN_ODDS.map((odds, i) => `<li data-grade="${i}"><span>${grades[i]}</span><b>${odds}%</b></li>`).join('')}</ul>
+    <p>Two alike: ${PAIR_ODDS * 100}%. Three alike: ${TRIPLE_ODDS * 100}%, and certain when all ten lamps are lit. A pushed wheel finds a third alike in ${PUSH_THIRD * 100}% of cases and a pair in ${PUSH_PAIR * 100}%.</p>
+    <p>You earn one token for every map you clear and for every Endless milestone from the fourth minute.</p>
+  </div></details>`
+
+/** What lies over the machine in the camp: names and buttons under the wheels, and the way on at the foot. */
+export function liveSlotMarkup() {
+  return `<header><small>THE RELIQUARY</small><h2 id="slot-heading">Turn the wheels</h2></header>
+  <div class="slot" data-state="idle">
+    <ol class="slot-lamps">${'<li></li>'.repeat(LAMPS)}</ol>
+    <div class="slot-wheels">${'<div class="slot-wheel"><div class="slot-pick"><b></b><em></em></div></div>'.repeat(3)}</div>
+    <button type="button" class="slot-lever" aria-label="Pull the lever"></button>
+    <div class="slot-foot"><div class="slot-tray"><span role="status"></span></div><div class="slot-acts"></div>
+      <div class="slot-rest">${odds}<button type="button" class="secondary slot-back">Back</button></div></div>
+  </div>`
+}
 
 export function slotMarkup() {
   return `<span class="kicker">THE RELIQUARY</span><h2 id="modal-heading">Turn the wheels</h2>
@@ -57,17 +86,12 @@ export function slotMarkup() {
     <div class="slot-tray"><i class="slot-crack"></i><span role="status"></span></div>
   </div>
   <div class="slot-acts"></div>
-  <details class="slot-odds"><summary>How it pays</summary><div>
-    <p>Every turn gives you one artifact. Two alike raise its grade by one, three alike by two. You may push one wheel again in every turn.</p>
-    <ul>${SPIN_ODDS.map((odds, i) => `<li data-grade="${i}"><span>${grades[i]}</span><b>${odds}%</b></li>`).join('')}</ul>
-    <p>Two alike: ${PAIR_ODDS * 100}%. Three alike: ${TRIPLE_ODDS * 100}%, and certain when all ten lamps are lit. A pushed wheel finds a third alike in ${PUSH_THIRD * 100}% of cases and a pair in ${PUSH_PAIR * 100}%.</p>
-    <p>You earn one token for every map you clear and for every Endless milestone from the fourth minute.</p>
-  </div></details>
+  ${odds}
   <div class="modal-actions"><button type="button" class="secondary" data-action="close">Back</button></div>`
 }
 
 export function tendSlot(root: HTMLElement, bench: Bench) {
-  const { game, tints, cue, still } = bench
+  const { game, tints, cue, still, machine } = bench
   const slot = root.querySelector<HTMLElement>('.slot')!
   const wheels = [...root.querySelectorAll<HTMLElement>('.slot-wheel')]
   const strips = wheels.map((wheel) => wheel.querySelector<HTMLElement>('.slot-strip')!)
@@ -92,6 +116,7 @@ export function tendSlot(root: HTMLElement, bench: Bench) {
   const face = (id: number) => `<span>${lootIcon('artifact-' + id)}</span>`
   const near = (id: number, step: number) => (id + step * 4 + artifacts.length * 4) % artifacts.length
   const rest = (i: number) => {
+    if (machine) return machine.face(i, shown[i]!)
     strips[i]!.innerHTML = face(near(shown[i]!, 1)) + face(shown[i]!) + face(near(shown[i]!, -1))
     strips[i]!.style.transform = ''
   }
@@ -107,8 +132,13 @@ export function tendSlot(root: HTMLElement, bench: Bench) {
     slot.dataset.state = state
     lever.disabled = state !== 'idle' || !box().tokens
   }
+  const tense = (on: boolean) => {
+    slot.classList.toggle('tense', on)
+    machine?.tense(on)
+  }
   const light = () => {
     const { dark } = box()
+    machine?.lamps(dark)
     lamps.forEach((lamp, i) => lamp.classList.toggle('lit', i < dark))
     row.setAttribute(
       'aria-label',
@@ -127,6 +157,20 @@ export function tendSlot(root: HTMLElement, bench: Bench) {
     if (still) {
       rest(i)
       return done()
+    }
+    if (machine) {
+      machine.run(i, id, time)
+      wheel.classList.add('running')
+      let over = false
+      const land = () => {
+        if (over) return
+        over = true
+        wheel.classList.remove('running')
+        rest(i)
+        done()
+      }
+      later(time, land)
+      return land
     }
     let html = face(near(id, 1)) + face(id) + face(near(id, -1))
     for (let k = 3; k < FACES - 3; k++) html += face((id * 3 + k * 7 + i * 5) % artifacts.length)
@@ -166,6 +210,8 @@ export function tendSlot(root: HTMLElement, bench: Bench) {
     if (slot.dataset.state !== 'idle' || !game.spinReliquary()) return
     const { reels } = box().spin!
     cue('lever', 0)
+    machine?.pull()
+    machine?.glow()
     lever.classList.add('pulled')
     later(520, () => lever.classList.remove('pulled'))
     wheels.forEach((wheel) => wheel.classList.remove('alike', 'stopped'))
@@ -179,7 +225,8 @@ export function tendSlot(root: HTMLElement, bench: Bench) {
       if (i === 1 && reels[0] === reels[1] && left > 1) {
         wheels[0]!.classList.add('alike')
         wheels[1]!.classList.add('alike')
-        slot.classList.add('tense')
+        tense(true)
+        machine?.glow(undefined, [true, true, false])
         line.textContent = 'Two alike. One wheel left…'
         cue('tense', 0)
       }
@@ -208,7 +255,12 @@ export function tendSlot(root: HTMLElement, bench: Bench) {
     setState('turning')
     clearPicks()
     wheels[i]!.classList.remove('alike', 'stopped')
-    slot.classList.toggle('tense', hope)
+    tense(hope)
+    machine?.pull()
+    machine?.glow(
+      undefined,
+      [0, 1, 2].map((k) => hope && k !== i),
+    )
     line.textContent = 'Once more…'
     cue('lever', 0)
     if (hope) cue('tense', 0)
@@ -242,7 +294,11 @@ export function tendSlot(root: HTMLElement, bench: Bench) {
     hurry = undefined
     const same = best(spin)
     const top = Math.max(...[0, 1, 2].map((i) => prizeGrade(spin, i)))
-    slot.classList.remove('tense')
+    tense(false)
+    machine?.glow(
+      tints[top],
+      [0, 1, 2].map((i) => alike(spin, i) > 1),
+    )
     slot.style.setProperty('--glow', tints[top]!)
     setState('choose')
     clearPicks()
@@ -273,7 +329,7 @@ export function tendSlot(root: HTMLElement, bench: Bench) {
     }
     if (!still) {
       cue('grade', top)
-      if (same > 1) bench.sparks(bench.host, slot.querySelector('.slot-eye')!, tints[top]!, 8 + same * 8)
+      if (same > 1 && !machine) bench.sparks(bench.host, slot.querySelector('.slot-eye')!, tints[top]!, 8 + same * 8)
     }
     acts.replaceChildren()
     if (!spin.pushed && same < 3) acts.textContent = 'Push sets one wheel turning again. You have one push.'
@@ -308,13 +364,8 @@ export function tendSlot(root: HTMLElement, bench: Bench) {
         },
       ])
     actions.push([actions.length ? 'Back' : 'Continue', () => idle()])
-    ascend({
-      host: bench.host,
-      from: wheels[i]!.querySelector('.slot-window')!,
-      icon: lootIcon('artifact-' + id),
+    const kept = {
       tint: tints[gradeOf(now)]!,
-      grade: grades[Math.max(grade, gradeOf(now))]!,
-      weight: grade,
       kicker: was === 24 ? 'Already perfect' : was ? 'Level ' + was + ' → ' + now : 'New artifact',
       title: artifacts[id]![0],
       text:
@@ -327,6 +378,16 @@ export function tendSlot(root: HTMLElement, bench: Bench) {
             FEATS[family.feat].name +
             ' when it sits in the first socket.',
       actions,
+    }
+    const rarity = grades[Math.max(grade, gradeOf(now))]!
+    if (bench.arrive) return bench.arrive({ ...kept, id, grade: Math.max(grade, gradeOf(now)), rarity })
+    ascend({
+      ...kept,
+      host: bench.host,
+      from: wheels[i]!.querySelector('.slot-window')!,
+      icon: lootIcon('artifact-' + id),
+      grade: rarity,
+      weight: grade,
       cue,
       sparks: bench.sparks,
       still,
@@ -335,7 +396,8 @@ export function tendSlot(root: HTMLElement, bench: Bench) {
 
   function idle(message = '') {
     slot.style.removeProperty('--glow')
-    slot.classList.remove('tense')
+    tense(false)
+    machine?.glow()
     for (const wheel of wheels) wheel.classList.remove('alike', 'stopped')
     clearPicks()
     light()

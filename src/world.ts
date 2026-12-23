@@ -541,6 +541,10 @@ export class World {
   fitView(camera: THREE.PerspectiveCamera) {
     this.visibleGround?.fit(camera)
   }
+  /** The Reliquary, while the camp stands. */
+  get machine() {
+    return this.camp?.machine
+  }
   /** The part of the ground the camera sees, for whoever wants to leave out the rest. */
   get window() {
     return this.visibleGround

@@ -876,7 +876,9 @@ export class Actors {
   /** The moment and the bearing at which a held foe stopped. */
   private readonly heldAt = new Float32Array(256).fill(-1)
   private readonly heldFacing = new Float32Array(256)
-  private readonly spoils = new SpoilsView()
+  readonly spoils = new SpoilsView()
+  /** While something is shown from close by she stands beside it and looks at it. */
+  readonly stand = { x: 0, y: 0, yaw: 0, weight: 0 }
   private readonly shelf = new ArsenalView(this.spoils.solid)
   readonly flies = new FliesView()
   private readonly flare = new Flare(coarsePointer ? 72 : 112)
@@ -3265,6 +3267,18 @@ export class Actors {
     this.flourish = Math.max(0, this.flourish - dt * 3.8)
     this.plunge = Math.max(0, this.plunge - dt * 4.5)
     this.placeHero(player.x, player.y, player.z, weapon)
+    if (this.stand.weight > 0) {
+      const { root } = this.hero.rig, { stand } = this
+      const dx = stand.x - player.x, dy = stand.y - player.y
+      // A few steps are walked. From further off she is simply there once the camera has left where she was.
+      const share = dx * dx + dy * dy > 9 ? Number(stand.weight > 0.5) : stand.weight
+      root.position.x += dx * share
+      root.position.z += dy * share
+      const off = stand.yaw - this.yaw
+      root.rotation.y += Math.atan2(Math.sin(off), Math.cos(off)) * share
+      if (stand.weight > 0.4) this.hero.weapon.visible = false
+      this.heroShadow.position.set(root.position.x, 0.018, root.position.z)
+    }
     if (sword && this.flourish) this.hero.rig.root.rotation.y -= 2 * Math.PI * this.flourish ** 1.35
     if (sword && this.plunge) this.hero.rig.root.position.y += 0.55 * this.plunge ** 2
     // The cut carries her a hand's breadth into the target and back: weight, not reach.
@@ -3403,7 +3417,7 @@ export class Actors {
             : AIM,
     )
     this.aimTip.scale.setScalar(player.reloadTimer > 0 ? 0.24 + 0.76 * reload : 1)
-    this.reticle.visible = true
+    this.reticle.visible = this.stand.weight < 0.2
     const reach = sword ? 1.48 : relic ? 2.8 : 2.4
     this.reticle.position.set(player.x + player.aimX * reach, 0.085, player.y + player.aimY * reach)
     this.reticle.rotation.y = this.yaw + (relic ? sim.elapsed * (weapon === 'sun' ? 2.8 : -1.3) : 0)

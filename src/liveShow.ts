@@ -1,0 +1,119 @@
+import type { Seat, ShowItem } from './showpiece.ts'
+
+/**
+ * The words for something that is shown in the world. The picture is the game itself, so all this holds is a
+ * name at the top, a few lines under every plaque and the way on.
+ */
+export type LiveItem = ShowItem & { title: string; rarity: string; text: string }
+export type LiveSteps = {
+  items: readonly ShowItem[]
+  opened: () => void
+  lit: (item: number) => void
+  down: (item: number) => void
+  rest: () => void
+  seats: (seats: readonly Seat[]) => void
+}
+/** What the world does for it. */
+export type LiveStage = {
+  begin: (on: LiveSteps) => void
+  /** The lid off, or everything in its place. */
+  skip: () => void
+  /** All of it flies to her. */
+  leave: (done: () => void) => void
+}
+export type LiveWords = {
+  kicker: string
+  title: string
+  tint: string
+  tints: readonly string[]
+  items: readonly LiveItem[]
+  /** Ready markup beside the button. */
+  foot?: string
+  /** The first is the one to press. With only one, a tap anywhere takes it. */
+  actions: readonly [label: string, act: () => void][]
+  live: LiveStage
+}
+
+export function showLive({ kicker, title, tint, tints, items, foot = '', actions, live }: LiveWords) {
+  const dialog = document.createElement('dialog')
+  dialog.className = 'live-show'
+  dialog.dataset.count = String(items.length)
+  dialog.style.setProperty('--tint', tint)
+  dialog.setAttribute('aria-label', title || items[0]!.title)
+  dialog.innerHTML = '<header><small></small><h2></h2></header><ul></ul><footer></footer>'
+  const head = dialog.firstElementChild!
+  head.children[0]!.textContent = kicker
+  head.children[1]!.textContent = title
+  const lines = items.map((item) => {
+    const line = document.createElement('li')
+    line.style.setProperty('--tint', item.tint ?? tints[item.grade]!)
+    line.innerHTML = '<b></b><em></em><small></small>'
+    line.children[0]!.textContent = item.title
+    line.children[1]!.textContent = item.rarity
+    line.children[2]!.textContent = item.text
+    if (!item.rarity) line.children[1]!.remove()
+    return line
+  })
+  dialog.children[1]!.append(...lines)
+  const footer = dialog.querySelector('footer')!
+  footer.innerHTML = foot
+  let resting = false
+  const finish = (act: () => void) => {
+    if (!resting || dialog.classList.contains('gone')) return
+    dialog.classList.add('gone')
+    live.leave(() => {
+      dialog.close()
+      dialog.remove()
+      act()
+    })
+  }
+  const buttons = actions.map(([label, act], i) => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = i ? 'secondary' : 'primary'
+    button.textContent = label
+    button.onclick = (event) => {
+      event.stopPropagation()
+      if (resting) finish(act)
+      else live.skip()
+    }
+    return button
+  })
+  footer.append(...buttons)
+  const advance = () => {
+    if (!resting) live.skip()
+    else if (actions.length === 1) finish(actions[0]![1])
+  }
+  dialog.onclick = advance
+  dialog.oncancel = (event) => {
+    event.preventDefault()
+    if (!resting) return live.skip()
+    // Escape is always the quiet way out: the last one.
+    finish(actions.at(-1)![1])
+  }
+  dialog.onkeydown = (event) => {
+    event.stopPropagation()
+    if (event.repeat) event.preventDefault()
+  }
+  document.body.append(dialog)
+  dialog.showModal()
+  live.begin({
+    items,
+    opened: () => dialog.classList.add('opened'),
+    lit: (i) => lines[i]!.classList.add('lit'),
+    down: (i) => lines[i]!.classList.add('down'),
+    rest() {
+      resting = true
+      dialog.classList.add('opened', 'landed')
+      buttons[0]!.focus({ preventScroll: true })
+    },
+    seats(seats) {
+      for (const [i, { x, y, size, room }] of seats.entries()) {
+        const { style } = lines[i]!
+        style.width = room + 'px'
+        style.left = Math.round(x - room / 2) + 'px'
+        style.top = Math.round(y + size * 0.56) + 'px'
+      }
+    },
+  })
+}

@@ -2301,6 +2301,31 @@ const forward =
 const arrow =
   '<svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 10h15m-7-7 7 7-7 7"/></svg>'
 
+/** Rarity by worth, for whatever has to come first. */
+const worth = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'relic', 'mythical']
+/** What is counted and spent, as opposed to things with a name of their own. */
+const spent =
+  /^(scrap|ore|goldOre|essence|coins|xp|echoes|weave|alloy|precision-parts|couplings|wire|core|token|ward-key|research)$/
+/**
+ * Which of the goods deserve a place of their own, at most `most` of them, and which are counted beside them.
+ * Things with a name come first, the finest first; goods only fill up to three.
+ */
+export function shareOut(goods: readonly Reward[], most: number) {
+  const rank = (item: Reward) => worth.indexOf(item.rarity?.toLowerCase() ?? '')
+  const order = (list: Reward[]) => list.sort((a, b) => rank(b) - rank(a))
+  const named = order(goods.filter((item) => !spent.test(item.key)))
+  const stock = order(goods.filter((item) => spent.test(item.key)))
+  const places = Math.min(most, Math.max(named.length, 3))
+  const items = [...named, ...stock].slice(0, places)
+  return { items, rest: goods.filter((item) => !items.includes(item)) }
+}
+
+/** The colour a reward has everywhere: that of its rarity, or that of the thing itself. */
+export function rewardTint(item: Reward) {
+  const key = canonical(item.key)
+  return rarityTints[item.rarity?.toLowerCase() ?? '']?.[1] ?? (Object.hasOwn(colors, key) ? colors[key]! : '#ffe3a3')
+}
+
 function card(item: Reward) {
   const tile = document.createElement('li')
   const rarity = item.rarity?.toLowerCase() ?? ''

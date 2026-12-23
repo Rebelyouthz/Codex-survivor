@@ -35,9 +35,9 @@ export function doorstep(name: Building): [number, number] {
 
 /** The Reliquary stands between Liv's cabin and the mission house, its wheels turned to the fire. */
 const machine = (-22.5 * Math.PI) / 180
-export const RELIQUARY = { x: Math.sin(machine) * 7.3, z: -Math.cos(machine) * 7.3, angle: machine }
+export const RELIQUARY = { x: Math.sin(machine) * 6.7, z: -Math.cos(machine) * 6.7, angle: machine }
 /** Where Liv stands to turn it. */
-export const RELIQUARY_SPOT = { x: Math.sin(machine) * 6.1, y: -Math.cos(machine) * 6.1 }
+export const RELIQUARY_SPOT = { x: Math.sin(machine) * 5.5, y: -Math.cos(machine) * 5.5 }
 
 /** The landing capsule rests on the open south side; Liv wakes between it and the fire. */
 export const CAPSULE = { x: -0.15, z: 7.3 }

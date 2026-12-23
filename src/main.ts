@@ -20,7 +20,7 @@ import { outfit, outfitStats } from './outfit.ts'
 import { GEAR, weapons, weaponBonuses } from './equipment.ts'
 import { Narrator } from './narrator.ts'
 import { CAPSULE, RELIQUARY_SPOT, SPAWN, keepOut } from './campLayout.ts'
-import { slotMarkup, tendSlot } from './slotView.ts'
+import { liveSlotMarkup, slotMarkup, tendSlot } from './slotView.ts'
 import { openHaul } from './haul.ts'
 import { ALTAR, temperOfFoe, TRIALS } from './champions.ts'
 import { stationKicker, stationLogo } from './stationArt.ts'
@@ -46,6 +46,11 @@ import { SPECIES } from './bestiary.ts'
 import { bladeContact, bladeStop, CameraRecoil, impactBeat, reaction } from './reaction.ts'
 import { routeBeacon } from './landmarks.ts'
 import { sight } from './visibility.ts'
+import { chestShot, MOST, Showpiece } from './showpiece.ts'
+import { SpoilsView } from './spoilsView.ts'
+import { showLive } from './liveShow.ts'
+import { MACHINE } from './machineView.ts'
+import { RELIQUARY } from './campLayout.ts'
 import { Actors } from './actors'
 import { CombatSim, deckCard, SPECIALS, VAULT, WEAPON_SPECS, type SurvivorPowerId, type WeaponId } from './combat'
 import { GameInput } from './input'
@@ -134,7 +139,7 @@ import { clearDeeds, deedBanner } from './deeds.ts'
 import { playRecall, recallLine, recallMarkup, type RecallReport } from './recall.ts'
 import { supplyMap } from './survey'
 import type { Draw, Scene } from './ceremony.ts'
-import { burst, revealRewards, lootIcon, type Reward } from './rewards'
+import { burst, revealRewards, rewardTint, shareOut, lootIcon, type Reward } from './rewards'
 import { scenes, chapterKey, canReturn, endingOptions, introSteps, rewardsSince } from './story'
 import { stabilizeShadowCasters } from './shadowDepth.ts'
 import { turf } from './turf.ts'
@@ -210,6 +215,10 @@ const scene = new THREE.Scene()
 const camera = new THREE.PerspectiveCamera(54, 1, 0.1, 160)
 const world = new World(scene)
 const actors = new Actors(scene)
+/** What opens or turns before her eyes, out in the world. */
+const showpiece = new Showpiece()
+scene.add(showpiece.root)
+let cameraHeight = 0
 actors.onStep = (x, z, heading, side) => audio.step(world.plant(x, z, heading), side)
 /** Keeps notes on how each run was drawn, for the settings screen. */
 const gauge = new Gauge()
@@ -849,6 +858,12 @@ function rewardScreen(title: string, items: Reward[], done?: () => void, scene?:
   needRelease = true
   audio.stopVoice()
   controller.setEnabled(false)
+  if (scene?.kind === 'chest' && screen === 'camp' && showpiece.ready && items.length)
+    return campChest(title, items, scene, () => {
+      claiming = false
+      controller.setEnabled(!modalKind && !panelOpen)
+      done?.()
+    })
   revealRewards(
     title,
     items,
@@ -860,6 +875,69 @@ function rewardScreen(title: string, items: Reward[], done?: () => void, scene?:
     },
     scene,
   )
+}
+
+/** A chest she has the key for comes down beside the fire and opens there. */
+function campChest(title: string, goods: Reward[], scene: Scene, done: () => void) {
+  const still = calmMotion.matches
+  const { items, rest } = shareOut(goods, MOST)
+  const tints = GRADES.map((grade) => rarityColors[grade]!)
+  const gradeOf = (rarity?: string) => (rarity === 'Relic' ? 4 : Math.max(0, GRADES.indexOf(rarity as (typeof GRADES)[number])))
+  const grade = gradeOf(scene.grade)
+  const spot = { x: 0, y: 3.1 }
+  const { size } = SpoilsView.stance({ ...spot, grade })
+  const yaw = 0.24
+  const at = { x: spot.x, y: 0.56 * size, z: spot.y }
+  document.body.classList.add('showing')
+  actors.spoils.shown = { look: showpiece.chest, guest: { ...spot, yaw, size } }
+  actors.stand.x = spot.x + 1.5
+  actors.stand.y = spot.y - 0.5
+  actors.stand.yaw = Math.atan2(-1.5, 0.5)
+  showLive({
+    kicker: title,
+    title: scene.grade + ' chest',
+    tint: tints[grade]!,
+    tints,
+    items: items.map((item) => ({
+      icon: item.key,
+      grade: gradeOf(item.rarity),
+      tint: rewardTint(item),
+      title: item.label,
+      rarity: item.rarity ?? '',
+      text: item.detail?.split(/(?<=[.!?]) /)[0] ?? (item.amount > 1 ? '+' + item.amount.toLocaleString('en-US') : ''),
+    })),
+    foot: rest.length
+      ? `<ul class="live-goods">${rest.map(({ key, label, amount }) => `<li title="${label}">${lootIcon(key)}<b>+${amount.toLocaleString('en-US')}</b><span class="sr-only">${label}</span></li>`).join('')}</ul>`
+      : '',
+    actions: [['Continue', done]],
+    live: {
+      begin: (on) =>
+        showpiece.begin({
+          ...on,
+          at,
+          yaw,
+          size,
+          shot: chestShot(at, size, 0),
+          falls: true,
+          kind: 'chest',
+          grade,
+          tints,
+          still,
+          picture: lootIcon,
+          cue: (what, weight) => audio.haul(what, weight),
+          jolt: (force) => {
+            if (settings.shake) shake = Math.max(shake, force)
+          },
+        }),
+      skip: () => showpiece.skip(),
+      leave: (then) =>
+        showpiece.leave({ x: actors.stand.x, y: actors.stand.y }, () => {
+          document.body.classList.remove('showing')
+          actors.spoils.shown = undefined
+          then()
+        }),
+    },
+  })
 }
 
 /** Three sheets of four paintings each. */
@@ -985,8 +1063,124 @@ function trader() {
   )
   narrator.once(merchantGreeting, 'Inez', false)
 }
+/** Down to the machine in the camp. Its wheels turn in the world, and the page holds the words and the buttons. */
+function liveReliquary(machine: NonNullable<typeof world.machine>) {
+  const { angle } = RELIQUARY
+  const still = calmMotion.matches
+  const tints = grades.map((grade) => rarityColors[grade]!)
+  // A step out of the front of the machine, a step to its right.
+  const spot = (out: number, right: number, y: number) => ({
+    x: RELIQUARY.x - Math.sin(angle) * out + Math.cos(angle) * right,
+    y,
+    z: RELIQUARY.z + Math.cos(angle) * out + Math.sin(angle) * right,
+  })
+  const page = (width: number, height: number) => ({
+    scale: Math.min(width / 1.5, height / (height > width ? 2.2 : 2.36)),
+    x: 0.5,
+    y: height > width ? 0.38 : 0.46,
+  })
+  const dialog = document.createElement('dialog')
+  dialog.className = 'live-slot'
+  dialog.setAttribute('aria-labelledby', 'slot-heading')
+  dialog.innerHTML = liveSlotMarkup()
+  const place = () => {
+    const { innerWidth: width, innerHeight: height } = window
+    const { scale, y } = page(width, height)
+    dialog.style.setProperty('--wheel', Math.round(scale * MACHINE.wheel) + 'px')
+    dialog.style.setProperty('--under', Math.round(y * height + scale * 0.4) + 'px')
+    dialog.style.setProperty('--lever', Math.round(width / 2 + scale * 0.87) + 'px')
+  }
+  place()
+  window.addEventListener('resize', place)
+  claiming = true
+  needRelease = true
+  audio.stopVoice()
+  controller.setEnabled(false)
+  document.body.classList.add('showing')
+  document.body.append(dialog)
+  dialog.showModal()
+  const beside = spot(0.5, 1.5, 0)
+  actors.stand.x = beside.x
+  actors.stand.y = beside.z
+  actors.stand.yaw = Math.atan2(RELIQUARY.x - beside.x, RELIQUARY.z - beside.z)
+  machine.busy = true
+  const window3 = spot(MACHINE.front, 0, MACHINE.window)
+  showpiece.hold({ at: window3, from: -angle, pitch: 0.13, lens: 30, frame: page, clear: [1.05, 1.15] }, still)
+  const leave = () => {
+    if (!dialog.open) return
+    window.removeEventListener('resize', place)
+    dialog.close()
+    dialog.remove()
+    machine.busy = false
+    machine.glow()
+    showpiece.release()
+    document.body.classList.remove('showing')
+    claiming = false
+    controller.setEnabled(!modalKind && screen !== 'menu' && !panelOpen)
+    refreshCamp()
+    hideout.render()
+  }
+  dialog.querySelector<HTMLElement>('.slot-back')!.onclick = leave
+  dialog.oncancel = (event) => {
+    event.preventDefault()
+    leave()
+  }
+  dialog.onkeydown = (event) => {
+    event.stopPropagation()
+    if (event.repeat) event.preventDefault()
+  }
+  tendSlot(dialog, {
+    game: progression,
+    host: dialog,
+    tints,
+    cue: (what, grade) => audio.machine(what, grade),
+    sparks: burst,
+    still,
+    machine,
+    arrive({ id, grade, rarity, tint, kicker, title, text, actions }) {
+      dialog.classList.add('away')
+      showLive({
+        kicker,
+        title: '',
+        tint,
+        tints,
+        items: [{ icon: 'artifact-' + id, grade, title, rarity, text }],
+        actions: actions.map(([label, act]) => [
+          label,
+          () => {
+            dialog.classList.remove('away')
+            act()
+          },
+        ]),
+        live: {
+          begin: (on) =>
+            showpiece.begin({
+              ...on,
+              at: spot(0.46, 0, MACHINE.tray),
+              yaw: -angle,
+              size: 0.45,
+              kind: 'tray',
+              grade: Math.min(5, grade),
+              tints,
+              still,
+              picture: lootIcon,
+              cue: (what, weight) => audio.haul(what, weight),
+              jolt: (force) => {
+                if (settings.shake) shake = Math.max(shake, force)
+              },
+            }),
+          skip: () => showpiece.skip(),
+          leave: (done) => showpiece.leave({ x: beside.x, y: beside.z }, done),
+        },
+      })
+    },
+  })
+}
+
 /** The machine with three wheels. A turn that was paid for waits here until it is settled. */
 function reliquary() {
+  const { machine } = world
+  if (screen === 'camp' && machine?.ready && showpiece.ready) return liveReliquary(machine)
   showModal('reliquary', slotMarkup(), true)
   tendSlot(modalContent, {
     game: progression,
@@ -1174,6 +1368,7 @@ if (import.meta.env.DEV)
     __turf: turf,
     __actors: actors,
     __renderer: renderer,
+    __showpiece: showpiece,
     __launch: (endless = false, stage = 1) => {
       selectedStage = stage
       startRun(endless)
@@ -2352,13 +2547,59 @@ function showHaul(run: CombatSim) {
   needRelease = true
   audio.stopVoice()
   controller.setEnabled(false)
+  const { haul } = run
+  const still = calmMotion.matches
+  const tints = grades.map((grade) => rarityColors[grade]!)
   openHaul({
-    haul: run.haul,
+    haul,
     icon: lootIcon,
-    tints: grades.map((grade) => rarityColors[grade]!),
+    live: showpiece.ready
+      ? {
+          begin(on) {
+            const { chest } = haul
+            const { yaw, size } = SpoilsView.stance(chest)
+            const from = yaw * 0.72
+            const at = { x: chest.x, y: 0.56 * size, z: chest.y }
+            document.body.classList.add('showing')
+            actors.spoils.shown = { chest, look: showpiece.chest }
+            // Beside it, on the side she already is, and turned towards it.
+            const side = (run.player.x - chest.x) * Math.cos(from) - (run.player.y - chest.y) * Math.sin(from) < 0 ? -1 : 1
+            const reach = 1.4 + size * 0.1
+            const turn = from + side * 1.95
+            actors.stand.x = chest.x + Math.sin(turn) * reach
+            actors.stand.y = chest.y + Math.cos(turn) * reach
+            actors.stand.yaw = turn + Math.PI
+            showpiece.begin({
+              ...on,
+              at,
+              yaw,
+              size,
+              shot: chestShot(at, size, from),
+              kind: 'chest',
+              grade: Math.min(5, haul.grade),
+              tints,
+              still,
+              picture: lootIcon,
+              cue: (what, grade) => audio.haul(what, grade),
+              jolt: (force) => {
+                if (settings.shake) shake = Math.max(shake, force)
+              },
+            })
+          },
+          skip: () => showpiece.skip(),
+          leave(done) {
+            showpiece.leave(run.player, () => {
+              document.body.classList.remove('showing')
+              actors.spoils.shown = undefined
+              done()
+            })
+          },
+        }
+      : undefined,
+    tints,
     cue: (what, grade) => audio.haul(what, grade),
     sparks: burst,
-    still: calmMotion.matches,
+    still,
     done() {
       claiming = false
       run.closeHaul()
@@ -4341,7 +4582,8 @@ function frame(now: number): void {
   const zoom = (far ? 12.45 + portrait * 4.45 : 9.1 + portrait * 3.3) + clearing * 3.0 + hallView * 1.7 - kick
   const focusTime = sim?.timeScale === 0.46 && settings.shake && !calmMotion.matches
   recoilCamera.advance(delta)
-  const easedZoom = THREE.MathUtils.damp(camera.position.y || zoom, zoom - (focusTime ? 0.84 : 0), 10, delta)
+  const easedZoom = THREE.MathUtils.damp(cameraHeight || zoom, zoom - (focusTime ? 0.84 : 0), 10, delta)
+  cameraHeight = easedZoom
   camera.position.set(
     focus.x + Math.sin(now / 16) * shake,
     easedZoom,
@@ -4353,6 +4595,12 @@ function frame(now: number): void {
   camera.updateMatrixWorld()
   world.fitView(camera)
   sight.eye.copy(camera.position)
+  if (showpiece.active) {
+    const { clientWidth, clientHeight } = renderer.domElement
+    showpiece.frame(camera, clientWidth, clientHeight, delta)
+  }
+  actors.stand.weight = showpiece.weight
+  fieldView.quiet = screen === 'camp' && showpiece.weight > 0.2
   gauge.to('world', performance.now())
   pointToGoal(hero)
   holdMeter(hero)
@@ -4390,7 +4638,7 @@ function render(now: number, delta: number) {
   // Behind a full-screen scene or a blurred dialog the world only idles. Drawing it, and blurring the
   // result, eight times less often leaves phones cool and keeps the scene in front smooth.
   // A new building being shown off, a stairway and an open station all still need every frame.
-  const covered = !completedSite && !crossing && !panelOpen && (claiming || (modalKind && !settledView(now)))
+  const covered = !completedSite && !crossing && !panelOpen && !showpiece.active && (claiming || (modalKind && !settledView(now)))
   if (covered && ++idleFrames % 8) return
   if (onStairs && descent && crossing > 0) {
     // Draw the new sector once behind the stairs, so its first real frame has nothing left to upload.

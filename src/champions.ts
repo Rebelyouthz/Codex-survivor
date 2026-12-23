@@ -110,6 +110,8 @@ export type WarChest = {
   droppedAt: number
   worked: number
   openedAt: number
+  /** It has thrown back those who crowded round it. */
+  woken?: boolean
 }
 /** One thing out of a chest, ready to be shown. It is already hers when this is written. */
 export type Gift = {
@@ -125,7 +127,7 @@ export type Gift = {
   /** A piece of clothing, by its family. For the pack, not for the fight. */
   gear?: string
 }
-export type Haul = { grade: number; source: ChestSource; gifts: Gift[]; coins: number }
+export type Haul = { grade: number; source: ChestSource; gifts: Gift[]; coins: number; chest: WarChest }
 
 export type TrialId = 'toll' | 'steel' | 'unscathed' | 'circle' | 'marked' | 'lights'
 export type TrialRule = { name: string; line: string; seconds: number; goal: number; unit: string }

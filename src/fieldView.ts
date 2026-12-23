@@ -114,6 +114,8 @@ export class FieldView {
   private field?: FieldWork
   private layer: HTMLElement
   private markers: number[] = []
+  /** Something is shown from close by: the rings and stones over the doorsteps wait. */
+  quiet = false
   private pivot = new THREE.Matrix4()
   private bend = new THREE.Matrix4()
   constructor(scene: THREE.Scene, layer: HTMLElement) {
@@ -414,6 +416,7 @@ export class FieldView {
           this.draw(this.chip, x + 0.353 * Math.sin(a), 0.58, y + 0.353 * Math.cos(a), 0.068, 0.185, 0.048, tint, a)
         }
       }
+    if (this.quiet) this.rings.count = this.chip.count = 0
     // Upload only the instances drawn this frame, not the whole 320-slot buffer.
     for (const m of this.parts) {
       if (!m.count) continue

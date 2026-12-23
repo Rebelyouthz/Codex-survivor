@@ -3,7 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { CACHE_TICKS, TRAP } from './spoils.ts'
 import type { CombatSim, Enemy, Pickup } from './combat.ts'
 import type { Omens } from './omens.ts'
-import { ALTAR, CHEST_TICKS, TEMPERS } from './champions.ts'
+import { ALTAR, CHEST_TICKS, TEMPERS, type WarChest } from './champions.ts'
+import { loadProps, PropBatch, propMaterial } from './props.ts'
 import { RUNE_COLORS } from './runes.ts'
 import { hewnStone, weathered } from './nature.ts'
 import { GOODS, isGood, type Good } from './goods.ts'
@@ -641,6 +642,16 @@ export class SpoilsView {
   private readonly teeth: Batch
   private readonly chest: Batch
   private readonly lid: Batch
+  /** The chest as it was made in Blender. Until its file is here, the two above stand in for it. */
+  private readonly fine: Record<'chest' | 'lid' | 'hoard' | 'crest', PropBatch>
+  /** The chest that is being shown from close by, and what it looks like this moment. */
+  shown?: {
+    chest?: WarChest
+    /** One that belongs to no fight. */
+    guest?: { x: number; y: number; yaw: number; size: number }
+    look: { grade: number; swing: number; glow: number; sway: number; squash: number; lift: number; grow: number }
+  }
+  private readonly seen = new WeakSet<WarChest>()
   private readonly altar: Batch
   private readonly mark: Batch
   private readonly coupling: Batch
@@ -686,6 +697,19 @@ export class SpoilsView {
     this.teeth = new Batch('Warden teeth', teethGeometry(), solid, 6)
     this.chest = new Batch('Caches', chestGeometry(), solid, 12)
     this.lid = new Batch('Cache lids', lidGeometry(), solid, 12)
+    const made = propMaterial()
+    this.fine = {
+      chest: new PropBatch('Chests', made, 12),
+      lid: new PropBatch('Chest lids', made, 12),
+      hoard: new PropBatch('Chest coins', made, 6, false),
+      crest: new PropBatch('Chest crests', made, 12),
+    }
+    if (typeof window !== 'undefined')
+      void loadProps()
+        .then(({ geometry }) => {
+          for (const [name, batch] of Object.entries(this.fine)) batch.wear(geometry[name as keyof typeof this.fine])
+        })
+        .catch(() => undefined)
     this.altar = new Batch('Trial stones', altarGeometry(), solid, 3)
     this.mark = new Batch('Trial lights', markGeometry(), solid, 20)
     this.coupling = new Batch('Couplings', couplingGeometry(), solid, 16)
@@ -734,11 +758,12 @@ export class SpoilsView {
     this.beams.frustumCulled = false
     this.beams.renderOrder = 2
     this.beams.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-    this.root.add(...this.batches.map((b) => b.mesh), this.beams)
+    this.root.add(...this.batches.map((b) => b.mesh), ...Object.values(this.fine).map((b) => b.mesh), this.beams)
   }
 
   begin(elapsed: number) {
     for (const batch of this.batches) batch.mesh.count = 0
+    for (const name in this.fine) this.fine[name as 'chest'].mesh.count = 0
     this.beams.count = 0
     this.beams.material.uniforms.clock!.value = elapsed % 1000
   }
@@ -824,14 +849,45 @@ export class SpoilsView {
       const shake = open < 0 && work ? Math.sin(sim.tick * 1.9) * 0.02 * work : 0
       const yaw = Math.atan2(-x, -y) * 0.35
       const glow = open < 0 ? 0.55 + 0.2 * Math.sin(t * 3) + 2.4 * work : 0.4 + 3.2 * Math.exp(-open * 1.6)
-      this.chest.add(this.pose(x + shake, -sink, y, yaw, 1), light, glow)
-      this.local.makeRotationX(-swing).setPosition(0, 0.56, -0.36)
-      this.lid.add(this.pose(x + shake, -sink, y, yaw, 1).multiply(this.local), light, glow)
+      this.box(this.pose(x + shake, -sink, y, yaw, 1), swing, light, glow, Math.min(5, grade))
       if (open >= 0 && open < 2.4) this.beam(x, y, 3.6, 1.7, light, 1.5 * (1 - open / 2.4) ** 2)
       if (open < 0 && work) omens.add('disc', x, y, 0, 1, 0, 1.25, work, light, 0.8)
     }
     this.chests(sim, omens)
     this.trials(sim, omens)
+  }
+
+  /** One chest: the box, what lies in it once it is open, the lid on its hinge and the horns of the better ones. */
+  private box(matrix: THREE.Matrix4, swing: number, light: THREE.Color, glow: number, grade: number) {
+    const { fine } = this
+    const good = fine.chest.ready
+    if (good) {
+      fine.chest.add(matrix, light, glow, grade)
+      if (swing > 0.12) fine.hoard.add(matrix, light, glow, grade)
+    } else this.chest.add(matrix, light, glow)
+    this.local.makeRotationX(-swing).setPosition(0, 0.56, -0.36)
+    matrix.multiply(this.local)
+    if (!good) return this.lid.add(matrix, light, glow)
+    fine.lid.add(matrix, light, glow, grade)
+    if (grade >= 3) fine.crest.add(matrix, light, glow, grade)
+  }
+
+  /** Which way a war chest faces, and how large it is. */
+  static stance({ x, y, grade }: { x: number; y: number; grade: number }) {
+    return { yaw: Math.atan2(-x, -y) * 0.35 + 0.2, size: 1.16 + grade * 0.05 }
+  }
+
+  /** The one the camera is close to, as the showpiece plays it. */
+  private show(
+    { x, y, yaw, size }: { x: number; y: number; yaw: number; size: number },
+    look: NonNullable<SpoilsView['shown']>['look'],
+  ) {
+    const wide = size * look.grow
+    if (wide < 0.01) return
+    this.turn.setFromEuler(this.euler.set(0, yaw, look.sway * 1.6, 'YXZ'))
+    this.at.set(x + look.sway, look.lift, y)
+    this.matrix.compose(this.at, this.turn, this.size.set(wide, wide * look.squash, wide))
+    this.box(this.matrix, look.swing, RUNE_COLORS[look.grade]!, look.glow, look.grade)
   }
 
   /** War chests fall, bounce and wait in a pillar of their own colour. */
@@ -840,11 +896,17 @@ export class SpoilsView {
     for (const chest of sim.chests) {
       const { x, y, grade } = chest
       if (chest.phase !== sim.phase) continue
+      const { yaw, size } = SpoilsView.stance(chest)
+      if (this.shown?.chest === chest) {
+        this.seen.add(chest)
+        this.show({ x, y, yaw, size }, this.shown.look)
+        continue
+      }
       const light = RUNE_COLORS[Math.min(5, grade)]!
       const age = (sim.tick - chest.droppedAt) / 60
-      const open = chest.openedAt >= 0 ? (sim.tick - chest.openedAt) / 60 : -1
+      // One that was opened before her eyes does not open again.
+      const open = chest.openedAt >= 0 ? (sim.tick - chest.openedAt) / 60 + (this.seen.has(chest) ? 1.6 : 0) : -1
       if (Math.abs(x - sim.player.x) > SEEN || Math.abs(y - sim.player.y) > SEEN || open > 6) continue
-      const size = 1.16 + grade * 0.05
       // It drops for 0.42 s, bounces once and settles.
       const fall =
         age < 0.42 ? 7 * (1 - (age / 0.42) ** 2) : age < 0.72 ? 0.42 * Math.sin(((age - 0.42) / 0.3) * Math.PI) : 0
@@ -852,11 +914,8 @@ export class SpoilsView {
       const sink = open > 4.8 ? ((open - 4.8) / 1.2) * 1.1 : 0
       const work = Math.min(1, chest.worked / CHEST_TICKS)
       const swing = open < 0 ? 0 : 1.95 * (1 - Math.exp(-open * 9) * Math.cos(open * 13))
-      const yaw = Math.atan2(-x, -y) * 0.35 + 0.2
       const glow = open < 0 ? 0.9 + 0.35 * Math.sin(t * 4) + 2.6 * work : 0.3 + 3 * Math.exp(-open * 1.6)
-      this.chest.add(this.pose(x, fall - sink, y, yaw, size, size * squash), light, glow)
-      this.local.makeRotationX(-swing).setPosition(0, 0.56, -0.36)
-      this.lid.add(this.pose(x, fall - sink, y, yaw, size, size * squash).multiply(this.local), light, glow)
+      this.box(this.pose(x, fall - sink, y, yaw, size, size * squash), swing, light, glow, Math.min(5, grade))
       if (open >= 0) {
         if (open < 2.4) this.beam(x, y, 4.4, 2, light, 1.6 * (1 - open / 2.4) ** 2)
         continue
@@ -1004,7 +1063,9 @@ export class SpoilsView {
   }
 
   finish() {
+    if (this.shown?.guest) this.show(this.shown.guest, this.shown.look)
     for (const batch of this.batches) batch.finish()
+    for (const name in this.fine) this.fine[name as 'chest'].finish()
     if (!this.beams.count) return
     this.beams.instanceMatrix.needsUpdate = true
     this.tones.needsUpdate = true
@@ -1015,6 +1076,8 @@ export class SpoilsView {
       mesh.geometry.dispose()
       mesh.dispose()
     }
+    ;(this.fine.chest.mesh.material as THREE.Material).dispose()
+    for (const name in this.fine) this.fine[name as 'chest'].dispose()
     this.solid.dispose()
     this.beams.geometry.dispose()
     this.beams.material.dispose()

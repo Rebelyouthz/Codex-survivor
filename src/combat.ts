@@ -2337,6 +2337,11 @@ export class CombatSim {
       if (this.tick - chest.droppedAt < 40) continue
       const near = (chest.x - p.x) ** 2 + (chest.y - p.y) ** 2 < CHEST_REACH ** 2
       chest.worked = near ? chest.worked + 1 : Math.max(0, chest.worked - 2)
+      // Its light throws back whoever crowds round it, so nobody stands before the lens when it opens.
+      if (chest.worked === 5 && !chest.woken) {
+        chest.woken = true
+        this.shockwave(5, 0, chest)
+      }
       if (chest.worked < CHEST_TICKS || this.status !== 'active') continue
       this.openChest(chest)
       return
@@ -2401,7 +2406,16 @@ export class CombatSim {
       this.spoils.finds.push({ kind, rarity })
       gifts.push({ id: kind, title: WEAR[kind].label, grade: rarity as Grade, from: 0, to: 0, gear: WEAR[kind].set })
     }
-    this.haul = { grade, source: chest.source, gifts, coins }
+    // Nobody stays so near that they would stand between it and the eye.
+    for (const e of this.activeEnemies) {
+      const dx = e.x - chest.x,
+        dy = e.y - chest.y,
+        d = Math.max(0.01, Math.hypot(dx, dy))
+      if (d > 2.6 || e.kind === 'boss') continue
+      e.x += (dx / d) * (2.6 - d)
+      e.y += (dy / d) * (2.6 - d)
+    }
+    this.haul = { grade, source: chest.source, gifts, coins, chest }
     this.cardChoices = []
     this.status = 'chest'
   }
@@ -6412,8 +6426,7 @@ export class CombatSim {
     return this.player.blocking && x * this.player.aimX + y * this.player.aimY >= 0.26 * Math.hypot(x, y)
   }
 
-  private shockwave(radius: number, damage: number) {
-    const p = this.player
+  private shockwave(radius: number, damage: number, p: { x: number; y: number } = this.player) {
     this.emit('surge', p.x, p.y, 0.1, radius)
     for (let i = this.activeEnemies.length - 1; i >= 0; i--) {
       const e = this.activeEnemies[i]
