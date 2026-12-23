@@ -16,7 +16,9 @@ import {
   weathered,
   whorl,
   type Material,
+  blossom,
 } from './nature.ts'
+import { bowing, turf } from './turf.ts'
 import { Footfalls, weatherGround, surfaceFor, GroundWindow } from './terrain.ts'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as THREE from 'three'
@@ -371,9 +373,13 @@ type Scenery = {
     index: number
     trunk: THREE.Matrix4
     crowns: THREE.Matrix4[]
-    start: number
+    /** Which way the last push went. A felled tree goes down that way. */
     nudgeX: number
     nudgeZ: number
+    swayX: number
+    swayZ: number
+    rushX: number
+    rushZ: number
     age: number
   }
 }
@@ -400,6 +406,14 @@ const DEBRIS_COLORS: Record<Scenery['kind'], number[]> = {
   crystal: [0xb69bff, 0x867aff, 0xe7d9ff],
   rock: [0x938a75, 0xb5a98b, 0x6a685a],
 }
+
+/** What a blade throws up where it goes through the grass. */
+const STRAW: Partial<Record<Biome, number[]>> = {
+  salisbury: [0x6f9c48, 0x9dbb62, 0x4d7c3c],
+  hideout: [0x7d9b48, 0xa9b560, 0x5d7a3a],
+  gobekli: [0xd9c489, 0xb39a62, 0xc9ad72],
+}
+const POWDER = [0xf4faff, 0xd4e6f6, 0xffffff, 0x9fb7a4]
 
 const overhead = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0))
 function sceneryCell(value: number) {
@@ -431,7 +445,7 @@ export class World {
   private sunlight?: THREE.DirectionalLight
   private campTime = 0
   private lampScale = 1
-  private readonly wake = new THREE.Vector2(1000, 1000)
+  private readonly trod = new THREE.Vector2(1000, 1000)
   private skyFill?: THREE.HemisphereLight
   private rim?: THREE.DirectionalLight
   private readonly skyTones = [
@@ -536,6 +550,8 @@ export class World {
   constructor(scene: THREE.Scene) {
     this.scene = scene
     this.scene.add(this.root, ...this.lanterns.lights)
+    turf.onShock = (x, z, radius, power) => this.shock(x, z, radius, power)
+    turf.onMown = (x, z, dx, dz, straws) => this.mown(x, z, dx, dz, straws)
     this.setBiome('salisbury')
   }
 
@@ -557,7 +573,8 @@ export class World {
     this.scene.fog = new THREE.FogExp2(theme.sky, theme.fog)
     this.skyFill = new THREE.HemisphereLight(theme.fill, 0x23252c, 1.78)
     this.root.add(this.skyFill)
-    this.wake.set(1000, 1000)
+    this.trod.set(1000, 1000)
+    turf.reset()
     this.lampScale = 1
     const sunlight = new THREE.DirectionalLight(theme.sun, name === 'hideout' ? 2.55 : 2.1)
     this.sunlight = sunlight
@@ -603,7 +620,7 @@ export class World {
     // A separate stream leaves every existing placement in the site untouched.
     const dressing = groundDressing(site, randomStream(seed ^ 0x5eed17), (x, z) => terrainHeight(x, z))
     if (!dressing) return
-    if (dressing.sway) this.sway(dressing.sway)
+    if (dressing.sway) bowing(dressing.sway, this.wind)
     this.root.add(...dressing.meshes)
     this.visibleGround?.register(...dressing.meshes)
   }
@@ -658,8 +675,8 @@ export class World {
     this.hero.set(hero?.x ?? 1000, hero?.y ?? 1000)
     sight.settle(delta)
     this.lookThrough()
-    if (this.wake.distanceToSquared(this.hero) > 12) this.wake.copy(this.hero)
-    else this.wake.lerp(this.hero, 1 - Math.exp(-delta * 4.9))
+    this.treadGrass()
+    turf.update(delta)
     this.camp?.animate(seconds, hero)
     this.landmark?.animate(seconds)
     this.beacon?.animate(seconds)
@@ -676,6 +693,7 @@ export class World {
       this.sunlight.position.set(x - 15, 23, z - 10)
     }
     if (this.camp) this.lightCamp(delta)
+    this.treeStep = delta
     this.updateTrees()
     this.updateDebris(delta)
     for (const material of this.water) material.uniforms.time.value = seconds
@@ -723,6 +741,44 @@ export class World {
       }
     this.lanterns.update(delta, this.lampLevel, this.lampsReset)
     this.lampsReset = false
+  }
+
+  /** Liv's own steps. She is the one the camera follows, so the grass answers her in every picture. */
+  private treadGrass() {
+    const { hero, trod } = this
+    if (hero.x > 900) return
+    const dx = hero.x - trod.x,
+      dz = hero.y - trod.y
+    const far = Math.sqrt(dx * dx + dz * dz)
+    if (far > 3) trod.copy(hero)
+    const k = far > 0.004 && far < 3 ? 1 / far : 0
+    turf.tread(hero.x, hero.y, dx * k, dz * k, 0.4, 1)
+    if (far > 0.1) trod.copy(hero)
+  }
+
+  /** A blast close by: every tree around it is thrown away from it. */
+  private shock(x: number, z: number, radius: number, power: number) {
+    if (!this.trunkMesh) return
+    for (let cz = sceneryCell(z - radius); cz <= sceneryCell(z + radius); cz++)
+      for (let cx = sceneryCell(x - radius); cx <= sceneryCell(x + radius); cx++) {
+        const bucket = this.scenery.get(sceneryKey(cx, cz))
+        if (!bucket) continue
+        for (const prop of bucket) {
+          if (!prop.tree || prop.health <= 0) continue
+          const dx = prop.x - x,
+            dz = prop.z - z
+          const far = Math.sqrt(dx * dx + dz * dz)
+          if (far > radius) continue
+          const force = power * (1 - (far / radius) ** 2)
+          if (force > 0.12) this.shakeTree(prop, dx / Math.max(0.3, far), dz / Math.max(0.3, far), force)
+        }
+      }
+  }
+
+  /** Straws that a blade has loosened. Only where grass grows. */
+  private mown(x: number, z: number, dx: number, dz: number, straws: number) {
+    const straw = this.biome && STRAW[this.biome]
+    if (straw) this.emitDebris(x, 0.22, z, dx * 1.6, dz * 1.6, 'tree', straws, straw)
   }
 
   /** Traces a friendly projectile segment against visible scenery on the gameplay plane. */
@@ -997,12 +1053,27 @@ export class World {
   private shakeTree(prop: Scenery, dx: number, dz: number, intensity: number) {
     const tree = prop.tree
     if (!tree) return
-    tree.start = this.time
     tree.nudgeX = dx * intensity
     tree.nudgeZ = dz * intensity
+    // A push adds to the swing the tree is already in.
+    tree.rushX += dx * intensity * 5.2
+    tree.rushZ += dz * intensity * 5.2
+    const fresh = this.time - prop.lastEffect > 0.1
     prop.lastEffect = this.time
     this.shakenTrees.add(prop)
-    this.emitDebris(prop.x, prop.ground + prop.height * 0.56, prop.z, dx, dz, 'tree', intensity > 1 ? 9 : 6)
+    if (!fresh) return
+    // Snow slides off the boughs first; elsewhere it is needles and bark.
+    const snowed = this.biome === 'antarctica'
+    this.emitDebris(
+      prop.x,
+      prop.ground + prop.height * 0.56,
+      prop.z,
+      dx,
+      dz,
+      'tree',
+      (intensity > 1 ? 9 : 6) + (snowed ? 5 : 0),
+      snowed ? POWDER : undefined,
+    )
   }
 
   advanceTimber(dt: number, land: TimberImpact) {
@@ -1015,6 +1086,7 @@ export class World {
     }
   }
 
+  private treeStep = 0
   private readonly hinge = new THREE.Matrix4()
   private readonly fallAxis = new THREE.Vector3()
 
@@ -1055,21 +1127,34 @@ export class World {
         this.tipTree(prop)
         continue
       }
-      const elapsed = this.time - tree.start
-      const swing = elapsed < 0.74 ? Math.sin(elapsed * 19) * (1 - elapsed / 0.74) * 0.48 : 0
+      const dt = this.treeStep
+      tree.rushX = (tree.rushX - tree.swayX * 62 * dt) * Math.exp(-2.1 * dt)
+      tree.rushZ = (tree.rushZ - tree.swayZ * 62 * dt) * Math.exp(-2.1 * dt)
+      tree.swayX = THREE.MathUtils.clamp(tree.swayX + tree.rushX * dt, -1, 1)
+      tree.swayZ = THREE.MathUtils.clamp(tree.swayZ + tree.rushZ * dt, -1, 1)
+      const { swayX: x, swayZ: z } = tree
       this.matrix.copy(tree.trunk)
-      this.matrix.elements[12] += tree.nudgeX * swing * 0.16
-      this.matrix.elements[14] += tree.nudgeZ * swing * 0.16
-      this.matrix.elements[4] += tree.nudgeX * swing * 0.32
-      this.matrix.elements[6] += tree.nudgeZ * swing * 0.32
+      this.matrix.elements[12] += x * 0.16
+      this.matrix.elements[14] += z * 0.16
+      this.matrix.elements[4] += x * 0.36
+      this.matrix.elements[6] += z * 0.36
       this.trunkMesh.put(tree.index, this.matrix)
       for (let i = 0; i < tree.crowns.length; i++) {
         this.matrix.copy(tree.crowns[i])
-        this.matrix.elements[12] += tree.nudgeX * swing * (0.5 + i * 0.24)
-        this.matrix.elements[14] += tree.nudgeZ * swing * (0.5 + i * 0.24)
+        // The top goes furthest and comes last, so the swing runs up through the tree.
+        const lag = 0.022 * (i + 1),
+          out = 0.42 + i * 0.27
+        this.matrix.elements[12] += (x - tree.rushX * lag) * out
+        this.matrix.elements[14] += (z - tree.rushZ * lag) * out
+        this.matrix.elements[13] -= (x * x + z * z) * 0.16 * (i + 1)
+        this.matrix.elements[4] += x * 0.2
+        this.matrix.elements[6] += z * 0.2
         this.crownMesh.put(tree.index * 3 + i, this.matrix)
       }
-      if (elapsed >= 0.74) this.shakenTrees.delete(prop)
+      if (Math.abs(x) + Math.abs(z) < 0.006 && Math.abs(tree.rushX) + Math.abs(tree.rushZ) < 0.04) {
+        tree.swayX = tree.swayZ = tree.rushX = tree.rushZ = 0
+        this.shakenTrees.delete(prop)
+      }
     }
     this.trunkMesh.settle()
     this.crownMesh.settle()
@@ -1095,10 +1180,18 @@ export class World {
     if (land) this.emitDebris(x, 0.16, z, 0, 0, 'rock', 9)
   }
 
-  private emitDebris(x: number, y: number, z: number, dx: number, dz: number, kind: Scenery['kind'], count: number) {
+  private emitDebris(
+    x: number,
+    y: number,
+    z: number,
+    dx: number,
+    dz: number,
+    kind: Scenery['kind'],
+    count: number,
+    colors = DEBRIS_COLORS[kind],
+  ) {
     const random = this.debrisRandom
     const leaf = kind === 'tree'
-    const colors = DEBRIS_COLORS[kind]
     for (let i = 0; i < count; i++) {
       const fragment = this.debris[this.debrisCursor]
       if (fragment.life <= 0) this.debrisActive++
@@ -1471,9 +1564,12 @@ export class World {
               index: i,
               trunk: dummy.matrix.clone(),
               crowns: [] as THREE.Matrix4[],
-              start: 0,
               nudgeX: 0,
               nudgeZ: 0,
+              swayX: 0,
+              swayZ: 0,
+              rushX: 0,
+              rushZ: 0,
               age: 0,
             }
           : undefined
@@ -1551,8 +1647,7 @@ export class World {
   }
 
   private meadow(camp: boolean, random: () => number) {
-    // All wind motion runs on the GPU. Weight the tips of the leaves so
-    // adjacent tufts bend together while the roots stay fixed.
+    // Wind, steps, shots and blades all reach the grass on the card, through the field in turf.ts.
     const grass = new THREE.BufferGeometry()
     const stalks: number[] = [],
       indices: number[] = []
@@ -1592,13 +1687,11 @@ export class World {
     grass.setAttribute('color', new THREE.Float32BufferAttribute(hues, 3))
     grass.computeVertexNormals()
     const leaves = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
-    this.sway(leaves)
+    bowing(leaves, this.wind)
     const tufts = new THREE.InstancedMesh(grass, leaves, 12800)
-    const blooms = new THREE.InstancedMesh(
-      new THREE.OctahedronGeometry(1),
-      new THREE.MeshLambertMaterial({ flatShading: true }),
-      1350,
-    )
+    const petals = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, vertexColors: true })
+    bowing(petals, this.wind, true)
+    const blooms = new THREE.InstancedMesh(blossom(), petals, 1350)
     const gravel = new THREE.InstancedMesh(
       new THREE.IcosahedronGeometry(1),
       new THREE.MeshLambertMaterial({ flatShading: true }),
@@ -1606,36 +1699,6 @@ export class World {
     )
     tufts.name = 'wind-grass'
     this.plantMeadow(camp, random, tufts, blooms, gravel)
-  }
-
-  // All wind motion runs on the GPU. Weight the tips of the leaves so
-  // adjacent tufts bend together while the roots stay fixed, and part them
-  // around Liv as she walks through.
-  private sway(leaves: THREE.Material) {
-    leaves.onBeforeCompile = (shader) => {
-      shader.uniforms.windTime = this.wind
-      shader.uniforms.grassWake = { value: this.wake }
-      shader.uniforms.traveller = { value: this.hero }
-      shader.vertexShader =
-        'uniform vec2 traveller,grassWake;uniform float windTime;\n' +
-        shader.vertexShader.replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-        vec2 patchPos = instanceMatrix[3].xz;
-        vec2 displace=patchPos-traveller;
-        vec2 trail=grassWake-traveller;
-        float back=clamp(dot(displace,trail)/max(dot(trail,trail),.001),0.,1.);
-        displace-=back*trail;
-        float rangeSq=dot(displace,displace);
-        float bend=(1.-smoothstep(.04,1.08,rangeSq))*position.y*(1.-back*.56);
-        vec2 push=displace*bend*inversesqrt(max(.05,rangeSq));
-        transformed.xz+=vec2(dot(instanceMatrix[0].xz,push),dot(instanceMatrix[2].xz,push))*.91;
-        transformed.y-=bend*.48;
-        float gust = sin(dot(patchPos, vec2(0.8, 1.26)) + windTime * 2.2);
-        gust += 0.43 * sin(dot(patchPos, vec2(-1.6, 0.61)) + windTime * 3.3);
-        transformed.xz += position.y * position.y * vec2(gust * 0.53, 0.22 * gust);`,
-        )
-    }
   }
 
   private plantMeadow(

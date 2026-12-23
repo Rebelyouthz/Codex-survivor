@@ -137,6 +137,7 @@ import type { Draw, Scene } from './ceremony.ts'
 import { burst, revealRewards, lootIcon, type Reward } from './rewards'
 import { scenes, chapterKey, canReturn, endingOptions, introSteps, rewardsSince } from './story'
 import { stabilizeShadowCasters } from './shadowDepth.ts'
+import { turf } from './turf.ts'
 
 function element<T extends HTMLElement = HTMLElement>(id: string): T {
   const found = document.getElementById(id)
@@ -1164,6 +1165,7 @@ if (import.meta.env.DEV)
     __progression: progression,
     __refresh: () => refreshCamp(),
     __world: world,
+    __turf: turf,
     __actors: actors,
     __renderer: renderer,
     __launch: (endless = false, stage = 1) => {
@@ -3902,6 +3904,7 @@ function exploreIntro(delta: number, now: number) {
         hero.y = THREE.MathUtils.clamp(hero.y, -7, 47)
         actors.consume(pursuit)
         audio.play(pursuit.events)
+        for (const event of pursuit.events) turf.feel(event)
         if (settings.shake && pursuit.events.some((e) => e.type === 'kill' || e.type === 'hurt')) shake = 0.16
         accumulator -= 1 / 60
       }
@@ -4152,6 +4155,7 @@ function frame(now: number): void {
         const beat = impactDelay <= 0 ? impactBeat(active.events) : undefined
         for (const event of active.events) {
           feedback(event)
+          turf.feel(event)
           if (event.type === 'attack' && event.message === 'execution') {
             impactFreeze = 0.102
             impactDelay = 0.2
@@ -4265,6 +4269,7 @@ function frame(now: number): void {
         crossing || modalKind || panelOpen || claiming || impactFreeze ? 0 : delta * sim.timeScale,
         camera,
       )
+      if (!crossing && !modalKind && !panelOpen && !claiming) turf.bodies(sim)
       if (sim.status !== 'dead') toolPose(sim.player)
       view.set(sim.player.x + sim.player.aimX * 0.55, 0, sim.player.y + sim.player.aimY * 0.55)
     }

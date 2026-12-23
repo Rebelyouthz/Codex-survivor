@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { readsTurf, TURF_GLSL } from './turf.ts'
 import type { Biome } from './world.ts'
 import { matte } from './shading.ts'
 
@@ -28,6 +29,7 @@ export function weatherGround(material: THREE.MeshStandardMaterial, surface: Sur
   material.customProgramCacheKey = () => surface
   material.onBeforeCompile = (shader) => {
     shader.uniforms.seasonTime = time
+    readsTurf(shader)
     shader.vertexShader =
       'uniform float seasonTime;varying vec2 weatherMask;varying vec2 groundAt;\n' +
       shader.vertexShader.replace(
@@ -52,8 +54,15 @@ export function weatherGround(material: THREE.MeshStandardMaterial, surface: Sur
       snow: `diffuseColor.rgb*=mix(vec3(.64,.8,1.),vec3(1.07,1.15,1.19),lightPatch);
     diffuseColor.rgb+=vec3(.25,.42,.48)*smoothstep(.31,.44,grain)*smoothstep(.27,.96,weatherMask.y);`,
     }
+    const wornGround = {
+      rain: 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.105,.078,.042)*(1.+grain),smoothstep(.12,.72,trodden.z)*.78);',
+      grass: 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.15,.11,.058)*(1.+grain),smoothstep(.12,.72,trodden.z)*.75);',
+      sand: 'diffuseColor.rgb*=1.-.36*trodden.z*(1.-.5*grain);',
+      snow: 'diffuseColor.rgb*=mix(vec3(1.),vec3(.52,.68,.86),trodden.z*(.8+grain*.5));',
+    }
     shader.fragmentShader =
       'varying vec2 weatherMask;varying vec2 groundAt;\n' +
+      TURF_GLSL +
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -62,7 +71,11 @@ export function weatherGround(material: THREE.MeshStandardMaterial, surface: Sur
    // Worked out for every pixel: on the corners of the ground alone the pools came out as triangles.
    float hollow=sin(groundAt.x*1.22+sin(groundAt.y*1.84))+
      cos(groundAt.y*1.56+sin(groundAt.x*.9))+.46*sin(groundAt.x*3.1-groundAt.y*.87);
-   ${pattern[surface]}`,
+   ${pattern[surface]}
+   // Where many have walked the soil shows, snow packs down blue, and fire leaves its black.
+   vec4 trodden=turfAt(groundAt);
+   ${wornGround[surface]}
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.018,.016,.015),smoothstep(.5,1.,trodden.w)*.82);`,
       )
     if (surface !== 'rain') return
     shader.fragmentShader = shader.fragmentShader

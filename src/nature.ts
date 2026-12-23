@@ -574,6 +574,33 @@ export function crownMaterial() {
 }
 
 /** Seconds of wind, for everything that stirs. */
+/** A meadow flower seen from above: five petals that rise from a dark heart. */
+export function blossom() {
+  const at: number[] = [],
+    tones: number[] = []
+  const put = (r: number, y: number, a: number, tone: number, gold = false) => {
+    at.push(Math.cos(a) * r, y, Math.sin(a) * r)
+    tones.push(gold ? 0.9 : tone, gold ? 0.62 : tone, gold ? 0.2 : tone)
+  }
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2
+    for (const side of [-1, 1]) {
+      put(0.12, 0, a, 0.5, true)
+      if (side > 0) put(0.95, 0.5, a + 0.42, 1)
+      put(1.35, 0.42, a, 0.82)
+      if (side < 0) put(0.95, 0.5, a - 0.42, 1)
+    }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3))
+  g.setAttribute('color', new THREE.Float32BufferAttribute(tones, 3))
+  // They catch the light like a small dish, not like ten splinters.
+  const up = at.map((v, i) => (i % 3 === 1 ? 1 : -v * 0.35))
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(up, 3))
+  g.normalizeNormals()
+  return g
+}
+
 export const breeze = { value: 0 }
 
 /** Spruce boughs: they stir in the wind, and what has settled on the stones lies on them too. Wraps `cutAway`. */
