@@ -11,15 +11,23 @@ const HEAD = 1,
   TORSO = 32
 export const arm = (side: number) => (side < 0 ? LEFT : RIGHT)
 export function breakMask(e: CombatEvent, side: number) {
-  if (e.powerId || e.source === 'level' || e.source === 'pet' || e.source === 'counter' || e.element === 'electric')
+  if (
+    e.powerId ||
+    e.source === 'level' ||
+    e.source === 'pet' ||
+    e.source === 'counter' ||
+    e.element === 'electric' ||
+    e.source === 'pool' ||
+    e.element === 'ice'
+  )
     return 0
   const blade = e.weapon === 'katana' || e.weapon === 'sun'
-  const heavy = e.weapon === 'machineGun' || e.weapon === 'shotgun' || e.weapon === 'rocket'
+  const heavy = e.weapon === 'machineGun' || e.weapon === 'shotgun' || e.weapon === 'rocket' || e.weapon === 'mortar'
   if (!blade && !heavy) return 0
   if (e.zone === 'head' || e.source === 'execution') return HEAD
   if (e.zone === 'arm') return arm(side)
   if (e.zone === 'leg') return side < 0 ? LEG_L : LEG_R
-  if (e.weapon === 'rocket' || e.source === 'launch' || e.source === 'air') return TORSO
+  if (e.weapon === 'rocket' || e.weapon === 'mortar' || e.source === 'launch' || e.source === 'air') return TORSO
   return blade ? 0 : arm(side)
 }
 function tag(name: string) {

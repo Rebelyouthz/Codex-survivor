@@ -1,3 +1,4 @@
+import { mapThemes, pressure } from './scoreDirector.ts'
 import { directory, errands } from './directory.ts'
 import { THREAT_MAX, threatName, threatTerms } from './threat.ts'
 import { Finds } from './finds.ts'
@@ -228,6 +229,7 @@ const actors = new Actors(scene)
 const showpiece = new Showpiece()
 scene.add(showpiece.root)
 let cameraHeight = 0
+let nextMix = 0, combatMix = 0.15
 actors.onStep = (x, z, heading, side) => audio.step(world.plant(x, z, heading), side)
 /** Keeps notes on how each run was drawn, for the settings screen. */
 const gauge = new Gauge()
@@ -1465,7 +1467,7 @@ function enterMenu(): void {
   sim = undefined
   actors.clear()
   showScreen('menu')
-  audio.music('menu-meridian')
+  audio.music('red-thread')
   updateMission()
   void checkForUpdate()
 }
@@ -1548,7 +1550,7 @@ const fitting = new FittingRoom({
 const fitsLive = () => screen === 'camp' && showpiece.ready
 // In the camp the part is heard as it goes on. Without the world there is one sound for all of it.
 hideout.fittingSound = (key) => {
-  if (!fitsLive()) audio.fitPart(key)
+  audio.fitPart(key, fitsLive())
 }
 hideout.struck = (how) => audio.strike(how)
 hideout.go = (site, tab) => {
@@ -3382,7 +3384,7 @@ document.addEventListener(
     const b = e.target.closest('button:not(:disabled)')
     if (!b || b.closest('.touch-actions,.loot-reveal')) return
     audio.start()
-    if (screen === 'menu' && !menu.inert) audio.music('menu-meridian')
+    if (screen === 'menu' && !menu.inert) audio.music('red-thread')
     const pressed = pressedButton === b && performance.now() - pressedAt < 1500
     pressedButton = null
     const action = b.hasAttribute('data-node')
@@ -4787,7 +4789,11 @@ function frame(now: number): void {
       : screen === 'camp'
         ? 'hideout'
         : missions[selectedStage - 1].biomes[Math.min(2, (sim?.phase ?? 1) - 1)]
-  const mapTrack = ['chalk-ring', 'sunken-gate', 'black-ice', 'iron-depths'][selectedStage - 1]!
+  if (sim && now >= nextMix) {
+    nextMix = now + 250
+    combatMix = pressure(awake(sim.enemies), awake(sim.projectiles), sim.combo)
+  }
+  const mapTrack = mapThemes[selectedStage - 1] ?? mapThemes[0]
   const ambient =
     currentBiome === 'desert'
       ? 'gobekli'
@@ -4798,19 +4804,15 @@ function frame(now: number): void {
           : currentBiome === 'blakulla'
             ? 'hollow'
             : currentBiome
+  const atFire = screen === 'camp' && (!sim || sim.inCamp)
+  const day = atFire && world.campPhase !== 'NIGHT'
   const track =
-    screen === 'intro'
-      ? 'prologue'
-      : sim?.endless
-        ? 'iron-depths'
-        : screen === 'camp' && (!sim || sim.inCamp)
-          ? world.campPhase === 'NIGHT'
-            ? 'still-water'
-            : 'camp-embers'
-          : !element('boss-hud').hidden
-            ? 'warden'
-            : mapTrack
-  audio.music(track, 'amb-' + ambient)
+    screen === 'intro' ? 'prologue'
+    : way.left && way.stairs ? 'deep-shaft'
+    : atFire ? day ? 'home-fern' : 'still-water'
+    : (sim?.host.here || (!element('boss-hud').hidden && !element('boss-hud').dataset.temper)) ? 'kiln'
+    : sim?.endless ? 'iron-depths' : mapTrack
+  audio.music(track, day ? 'fern-birds' : 'amb-' + ambient, track === mapTrack || track === 'iron-depths' ? combatMix : 1)
   world.update(now / 1000, hero)
   if (completedSite && !world.building) completedSite()
   // In the hall of the host the picture steps back and leans towards him: his floor is part of the fight.

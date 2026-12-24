@@ -359,6 +359,47 @@ const clock = (t: number) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60
 const safe = (text: unknown) => String(text).replace(/[^\w .:+·-]/g, '')
 
 /** Plain text for the clipboard. It holds times and counts, nothing about the player. */
+/** Two adjacent minutes of actual combat. Never include a stretch from downstairs. */
+export function approach(report: Report) {
+  const stair = report.trips?.find((t) => t.stairs)
+  if (!stair) return ''
+  const window = (end: number) => report.stretches.filter((s) => s.t > end - 60 && s.t <= end && s.phase < stair.phase)
+  const late = window(stair.t)
+  if (!late.length) return ''
+  const early = window(stair.t - 60)
+  const avg = (rows: Stretch[], value: (s: Stretch) => number) => tenth(mean(rows.map(value)))
+  const pair = (value: (s: Stretch) => number) => (early.length ? avg(early, value) + ' → ' : '') + avg(late, value)
+  const costs = [
+    ...PARTS.map((part, i) => ({ part, read: (s: Stretch) => s.parts[i] ?? 0 })),
+    { part: 'browser', read: (s: Stretch) => s.rest },
+  ]
+  const change = (c: (typeof costs)[number]) => avg(late, c.read) - avg(early, c.read)
+  const peak = costs.sort((a, b) => change(b) - change(a))[0]!
+  const growth = early.length && change(peak) > 0
+  const heavy = growth ? peak : costs.sort((a, b) => avg(late, b.read) - avg(late, a.read))[0]!
+  return (
+    'Before the first stairs · ' +
+    (early.length ? 'previous → last minute' : 'last minute') +
+    ' · ' +
+    pair((s) => s.fps) +
+    ' fps · mean p95 ' +
+    pair((s) => s.slow) +
+    ' ms · ' +
+    pair((s) => s.foes) +
+    ' foes · ' +
+    pair((s) => s.drops) +
+    ' drops · ' +
+    pair((s) => s.calls) +
+    ' draws · ' +
+    (growth ? 'Largest increase' : 'Largest cost') +
+    ' · ' +
+    heavy.part +
+    ' ' +
+    pair(heavy.read) +
+    ' ms.'
+  )
+}
+
 export function reportText(report: Report) {
   const rows = report.stretches.map(
     (s) =>
@@ -368,6 +409,7 @@ export function reportText(report: Report) {
   )
   return [
     `Zero Point performance · map ${report.stage}${report.endless ? ' endless' : ''}`,
+    ...[approach(report)].filter(Boolean),
     ...rows,
     'Longest: ' + report.hitches.map((h) => `${clock(h.t)} ${h.ms}ms ${h.part} ${h.note}`.trim()).join(', '),
     ...(report.trips ?? []).map(
@@ -396,6 +438,7 @@ export function reportMarkup(report: Report) {
     width = Math.max(1, stretches.at(-1)!.t - from)
   const x = (t: number) => (6 + ((t - from) / width) * 308).toFixed(1),
     y = (fps: number) => (84 - (Math.min(62, fps) / 62) * 76).toFixed(1)
+  const before = approach(report)
   const line = (value: (s: Stretch) => number) => stretches.map((s) => x(s.t) + ',' + y(value(s))).join(' ')
   const stairs = stretches.filter((s, i) => i && s.phase !== stretches[i - 1]!.phase)
   const row = (name: string, values: readonly (string | number)[]) =>
@@ -433,6 +476,7 @@ export function reportMarkup(report: Report) {
       sectors.map((s) => s.rest),
     ) +
     `</tbody></table>` +
+    (before ? `<p class="settings-help">${before}</p>` : '') +
     (report.hitches.length
       ? `<p class="settings-help">Longest stops: ${[...report.hitches]
           .sort((a, b) => b.ms - a.ms)

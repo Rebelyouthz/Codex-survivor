@@ -379,7 +379,7 @@ export class Inspection {
     }
     if (calm.matches) wants = 0
     this.focus += (wants - this.focus) * (1 - Math.exp(-dt * (wants > this.focus ? 6 : 3.4)))
-    this.near = 1 + 0.5 * this.focus
+    this.near = 1 + 0.37 * this.focus
     this.there.copy(this.spot).applyEuler(this.pivot.rotation)
     this.pivot.position.copy(this.there).multiplyScalar(-0.72 * this.focus)
     this.pivot.position.y += k < 0.5 ? -0.05 * force * Math.sin(k * 34) * Math.exp(-k * 9) : 0

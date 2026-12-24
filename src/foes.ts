@@ -144,8 +144,8 @@ const brass = 0xd69558
 
 // From the overhead camera both the crown and the upper back carry the clan colours.
 const palette = {
-  grunt: { dark: 0x581b30, mid: 0xbc2a36, edge: 0xff5d3d, light: 0xff9d36 },
-  shooter: { dark: 0x382040, mid: 0x942563, edge: 0xfe5084, light: 0xff549e },
+  grunt: { dark: 0x291e1a, mid: 0x784633, edge: 0xb59568, light: 0xffb74e },
+  shooter: { dark: 0x18272b, mid: 0x366865, edge: 0xba975b, light: 0xffbd56 },
   brute: { dark: 0x392c39, mid: 0x794341, edge: 0xe75d27, light: 0xff761c },
   boss: { dark: 0x241e36, mid: 0x754057, edge: 0xf8a63e, light: 0xffdb64 },
   wing: { dark: 0x192644, mid: 0x375bae, edge: 0x60bfea, light: 0x7affff },
@@ -368,6 +368,22 @@ function mask(kind: EnemyKind) {
   const { dark, mid, edge, light } = palette[kind]
   const heavy = kind === 'brute' || kind === 'boss'
   const high = kind === 'shooter'
+  // The lightweight substitutes wear leather cowls and a bone face guard.
+  // Broad brow and jaw, with the marksman's round brass sight over one eye.
+  if (kind === 'grunt' || high) {
+    mesh.loft(
+      [[-.095,.16,.17],[.06,.244,.24],[.24,.269,.242,-.03],[.36,.205,.19,-.045],[.408,.083,.086,-.035],[.42,0,0]],
+      [dark,mid,mid,dark,dark], 9)
+    mesh.loft(
+      [[-.039,.082,.08,.19],[.078,.17,.12,.207],[.14,.19,.103,.213],[.25,.192,.086,.2],[.29,.132,.096,.18]],
+      [dark,high?brass:ivory,ink,mid],8)
+    for (const side of SIDES) {
+      const eye = side*.094
+      mesh.shard([eye-.045,.2,.29],[eye+.045,.18,.29], high && side>0 ? .062:.028,light,1.8)
+      mesh.shard([side*.15,.115,.26],[side*.068,-.025,.23],.029,brass)
+    }
+    return mesh.resize(.85,.94,.93)
+  }
   // Recessed face inside a swept, pointed hood.
   mesh.loft(
     [
@@ -375,7 +391,7 @@ function mask(kind: EnemyKind) {
       [0, 0.22, 0.21],
       [0.22, 0.31, 0.31, -0.035],
       [0.36, 0.23, 0.24, -0.09],
-      [high ? 0.63 : 0.45, 0, 0, heavy ? -0.15 : -0.35],
+      [0.45, 0, 0, heavy ? -0.15 : -0.35],
     ],
     [dark, dark, mid, edge],
     8,
@@ -393,19 +409,18 @@ function mask(kind: EnemyKind) {
     const brow = heavy ? edge : ivory
     mesh.shard([0, 0.227, 0.298], [s * 0.3, 0.36, 0.1], 0.056, brow, 0, 0.55)
     mesh.shard([s * 0.19, 0.21, 0.235], [s * 0.105, -0.05, 0.31], 0.053, brow)
-    if (!high) mesh.shard([s * 0.017, 0.142, 0.35], [s * 0.19, 0.212, 0.292], 0.051, light, 4.2, 0.59)
+    mesh.shard([s * 0.017, 0.142, 0.35], [s * 0.19, 0.212, 0.292], 0.051, light, 4.2, 0.59)
     if (kind === 'boss') {
       mesh.shard([s * 0.14, 0.19, 0], [s * 0.555, 0.54, -0.05], 0.095, brass)
       mesh.shard([s * 0.4, 0.39, -0.035], [s * 0.42, 0.77, -0.16], 0.069, light, 0.48)
       mesh.shard([s * 0.32, 0.36, 0], [s * 0.24, 0.61, 0.035], 0.051, edge)
     } else if (heavy) {
       mesh.shard([s * 0.15, 0.11, 0], [s * 0.42, 0.4, 0.355], 0.115, ivory)
-    } else if (high || kind === 'wing') {
-      mesh.shard([s * 0.19, 0.17, 0], [s * 0.4, 0.61, -0.41], 0.07, high ? brass : edge)
+    } else if (kind === 'wing') {
+      mesh.shard([s * 0.19, 0.17, 0], [s * 0.4, 0.61, -0.41], 0.07, edge)
     }
   }
-  if (high) mesh.shard([0, 0.023, 0.32], [0, 0.302, 0.328], 0.088, light, 3, 0.49)
-  mesh.shard([0, 0.25, 0.24], [0, high ? 0.57 : 0.435, -0.07], 0.06, light, 1.8, 0.44)
+  mesh.shard([0, 0.25, 0.24], [0, 0.435, -0.07], 0.06, light, 1.8, 0.44)
   return heavy ? mesh.resize(0.88, 0.9, 0.9) : mesh.resize(0.8, 0.88, 0.86)
 }
 
@@ -453,10 +468,15 @@ function carapace(kind: EnemyKind) {
         )
       }
     }
-    if (kind === 'shooter') {
-      mesh.shard([s * 0.17, 0.38, -0.17], [s * 0.62, 0.96, -0.36], 0.104, edge, 0.56)
-      mesh.shard([s * 0.26, 0.35, -0.13], [s * 0.64, 0.7, -0.38], 0.082, brass)
+    if (kind === 'shooter' || kind === 'grunt') {
+      // Paired crossed straps. The cylinder at the belt holds the marksman's cartridges.
+      mesh.shard([s*.218,.17,.162],[-s*.267,.57,.235],.049,0x563320,0,.62)
+      if(kind === 'shooter') mesh.shard([s*.27,.17,.07],[s*.27,.31,.095],.054,brass)
     }
+  }
+  if (kind === 'shooter' || kind === 'grunt') {
+    mesh.shard([-.078,.39,.306],[.078,.39,.306],.064,brass,0,.87)
+    return mesh
   }
   mesh.shard([0, 0.13, 0.255], [0, 0.53, 0.326], 0.088, light, 2.4, 0.61)
   mesh.shard([0, 0.105, -0.203], [0, 0.59, -0.366], 0.071, light, 1.2, 0.71)
@@ -717,7 +737,7 @@ function figures(batch: (name: string, carving: Carving, count?: number) => THRE
     heads: ENEMY_KINDS.map((kind) => batch(kind + '-head', mask(kind))),
     chests: ENEMY_KINDS.map((kind) => batch(kind + '-chest', carapace(kind))),
     cloth: ENEMY_KINDS.map((kind) =>
-      kind === 'grunt' || kind === 'shooter' || kind === 'boss' ? batch(kind + '-mantle', mantle(kind)) : null,
+      kind === 'boss' ? batch(kind + '-mantle', mantle(kind)) : null,
     ),
     halo: batch('halo', halo()),
     orbit: batch('seer-orbit', seerOrbit()),

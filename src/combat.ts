@@ -6840,6 +6840,12 @@ export class CombatSim {
       } else this.settlePickup(pickup)
       const dx = player.x - pickup.x
       const dy = player.y - pickup.y
+      // An upper bound on the throw distance cheaply rejects distant resting loot.
+      // Keep the exact circular test at the boundary, and always honour a claim.
+      if (pickup.landed && !pickup.claimed) {
+        const far = attractRadius + Math.abs(pickup.x - pickup.ox) + Math.abs(pickup.y - pickup.oy) + 1e-6
+        if (Math.abs(dx) > far || Math.abs(dy) > far) continue
+      }
       const distance = Math.hypot(dx, dy)
       // A thrown drop still answers a hero who stands within reach of the foe it fell
       // from, so a hard blow never costs loot; it only flies home from farther away.

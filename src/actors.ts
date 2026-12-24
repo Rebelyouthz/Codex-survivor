@@ -58,17 +58,20 @@ const elementTint = {
   ice: new THREE.Color('#79efff'),
   poison: new THREE.Color('#a5ef59'),
   electric: new THREE.Color('#a2a4ff'),
-  enemy: new THREE.Color('#ff6d9d'),
+  enemy: new THREE.Color('#ff8a28'),
 }
+const HOSTILE_ARC = new THREE.Color('#80d9ff')
+const COPPER = new THREE.Color('#bf5c24')
+const HOT_CORE = new THREE.Color('#ffeac0')
 const GIB = new THREE.Color('#5c1512')
 const BONE = new THREE.Color('#a29e82')
-const FLESH = new THREE.Color('#b4121d')
+const FLESH = new THREE.Color('#881020')
 const ICHOR = new THREE.Color('#c4ec3e')
 const CHARRED = new THREE.Color('#120b09')
 const RIMED = new THREE.Color('#7fb4cc')
 const INSIDES = { blood: FLESH, ichor: ICHOR, bone: BONE }
 /** Blood as it leaves a body and as it lies on the ground: far darker than the bright droplets. */
-const SHEETS = { blood: new THREE.Color('#a30d1c'), ichor: new THREE.Color('#7f9f1d'), bone: undefined }
+const SHEETS = { blood: new THREE.Color('#870c1a'), ichor: new THREE.Color('#7f9f1d'), bone: undefined }
 
 /** Cold steel, a little blue. Never white: a cut is read by its shape and its blood. */
 const STEEL = new THREE.Color('#5f8ea6')
@@ -2498,6 +2501,21 @@ export class Actors {
       this.flare.spot('star', event.x, event.y, event.z, reap ? 0.95 : 0.6, 0.09, STEEL, 0.7)
       return
     }
+    if (event.powerId === 'meteor' || (direct && (event.weapon === 'rocket' || event.weapon === 'mortar'))) {
+      const jets = killed ? 4 : 2
+      const phase = Math.atan2(dy, dx) + Math.random() * 0.46
+      for (let i=0; i<jets; i++) {
+        const a = phase + i * TAU / jets
+        this.gore.fan(event.x, event.y, Math.max(.18, event.z*.38), Math.cos(a), Math.sin(a),
+          0.16 + Math.random()*.32, (0.6+Math.random()*.4)*strength, (killed?1.9:.96)*strength, .28, tone)
+      }
+      if(killed)this.gore.lay('splat',event.x,event.y,dx,dy,2.4*strength,2.9*strength,13,tone,.09)
+      return
+    }
+    if (event.element==='electric' || event.element==='ice' || event.source==='shatter' || event.weapon==='flame' || event.source==='pool') {
+      if(killed)this.gore.lay('pool',event.x,event.y,dx,dy,.7*strength,.97*strength,10,tone,.38)
+      return
+    }
     if (!wound) {
       // Powers and shockwaves: one splash, and only a full one for the kill.
       if (!killed && Math.random() > 0.34) return
@@ -2519,13 +2537,25 @@ export class Actors {
       const length = wound.exit * scale * (killed ? 1.25 : 0.9)
       this.gore.fan(event.x + dx * 0.18, event.y + dy * 0.18, event.z, sx, sy, climb, wound.width * scale, length, killed ? 0.36 : 0.27, tone)
       this.gore.lay('fan', event.x + sx * 0.45, event.y + sy * 0.45, sx, sy, wound.width * 1.25 * scale, length * 1.15, 10, tone, 0.13)
-      if (killed) this.gore.fan(event.x, event.y, event.z + 0.1, dx, dy, 0.5, wound.width * 0.8 * scale, length * 0.7, 0.3, tone)
+      if (killed) {
+        const spout = event.zone === 'head' || event.source === 'launch'
+        this.gore.fan(event.x, event.y, event.z + 0.1, dx, dy, spout ? 1.84 : 0.5, wound.width * 0.66 * scale, length * 0.76, 0.32, tone, .037)
+      }
       return
+    }
+    // Pellets fan out on either side of the centre line. A second, higher fork
+    // rises at an exit or on a close lethal hit, never straight through a graze.
+    if (event.weapon === 'shotgun' && (killed || event.exitX !== undefined)) {
+      for (let side=-1;side<=1;side+=2) {
+        const spread = side * (.44 + .24 * Math.random())
+        this.gore.fan(event.x,event.y,event.z,dx-dy*spread,dy+dx*spread,
+          .38 + .47 * Math.random(), .64*scale, (1.34+.67*Math.random())*scale,.34,tone,.024)
+      }
     }
     // Entry: a short, tight spit back along the shot.
     this.gore.fan(event.x, event.y, event.z, -dx, -dy, 0.42, wound.width * 0.62 * scale, wound.entry * scale, 0.2, tone)
     const through = event.exitX !== undefined && event.exitY !== undefined
-    if (!through && !killed) {
+    if (!through && (!killed || event.weapon === 'pistol' || event.weapon === 'smg' || event.weapon === 'nailer')) {
       if (Math.random() < 0.4) {
         const side = Math.random() < 0.5 ? -0.6 : 0.6
         this.gore.lay('splat', event.x + dx * 0.5 - dy * side, event.y + dy * 0.5 + dx * side, dx, dy, 0.5 * scale, 0.62 * scale, 7, tone, 0.2)
@@ -3461,7 +3491,7 @@ export class Actors {
 
   private readonly hunterTrace = (x: number, y: number, z: number, kind: 'trail' | 'pulse' | 'smoke') => {
     if (kind === 'smoke') this.poolFx('smoke', x, y, z, 0.12, 0, 0.87, 0.66, 0.31, SMOKE)
-    else if (kind === 'trail') this.poolFx('stain', x, y, z, 0, 0, 0, 9, 0.38 * this.effects.blood, FLESH, true)
+    else if (kind === 'trail') this.gore.land(x, y, 0, 0, 0.23 * this.effects.blood, FLESH)
     else for (let n = 0; n < 5; n++) {
       const t = Math.random() * TAU
       this.poolFx('spark', x, y, z, Math.cos(t), Math.sin(t), 2 + Math.random() * 2.8, 1.5, 0.076 * Math.sqrt(this.effects.blood), FLESH, true)
@@ -3785,7 +3815,7 @@ export class Actors {
         const { x, y, z, friendly } = projectile
         const dx = Math.sin(angle),
           dy = Math.cos(angle)
-        const hue = friendly ? STORM : elementTint.enemy
+        const hue = friendly ? STORM : HOSTILE_ARC
         this.travel.track(projectile, hue, x, y, z)
         const size = Math.max(0.14, projectile.radius)
         this.draw(this.shots, x, y, z, size, size, size * 1.6, angle, friendly ? WHITE : hue)
@@ -3836,20 +3866,19 @@ export class Actors {
       }
       const profile = signature(weapon)
       if (!projectile.friendly || !profile) {
-        this.travel.track(projectile, elementTint[element], x, y, z)
-        const r = Math.max(0.105, projectile.radius * 1.2)
-        this.draw(this.shots, x, y, z, r, r * 0.8, r * 1.52, angle, elementTint.enemy)
-        this.draw(
-          this.flares,
-          x,
-          y,
-          z,
-          r * 2,
-          r * 2,
-          r * 2.7,
-          angle,
-          element === 'physical' ? elementTint.enemy : elementTint[element],
-        )
+        const acid = element === 'poison'
+        const hue = element === 'physical' ? elementTint.enemy : elementTint[element]
+        const speed = Math.hypot(vx, vy) || 1
+        const reach = Math.min(1.16, speed * (acid ? 0.045 : 0.082))
+        const dx = vx / speed, dy = vy / speed
+        const r = Math.max(0.094, projectile.radius * 1.12)
+        this.travel.track(projectile, hue, x, y, z)
+        // Keep the head centred over the actual contact point. The tail is light only.
+        this.draw(this.shots, x, y, z, r, r * 0.93, r * (acid ? 1.31 : 1.86), angle, acid ? VENOM : element === 'physical' ? COPPER : hue)
+        this.draw(this.flares, x, y, z, r * 2.45, r * 2.45, r * 3.2, angle, hue)
+        this.drawLine(x + dx*r, y + dy*r, z, x - dx*reach, y - dy*reach, z, r * (acid ? 0.56 : 0.4), acid ? hue : HOT_CORE)
+        if (acid && sample && (sim.tick + projectile.id) % 4 === 0)
+          this.poolFx('spark', x, y, z, vx * 0.24, vy * 0.24, 0.35, 0.23, r * 0.5, hue)
         continue
       }
       const color = element === 'physical' ? profile.hue : elementTint[element]
@@ -4583,13 +4612,12 @@ export class Actors {
           effect.dz -= g * dt
           if (effect.z <= 0.035 && effect.dz < 0) {
             if (effect.blood) {
-              effect.type = 'stain'
-              effect.duration = 7 + Math.random() * 5
-              effect.life = effect.duration
-              effect.z = 0.027 + Math.random() * 0.006
-              effect.rotation = Math.atan2(effect.dx, effect.dy)
+              // A landed drop no longer occupies a CPU particle for another 7–12 seconds.
               const horizontal = Math.hypot(effect.dx, effect.dy)
               effect.scale *= 1 + Math.min(0.83, horizontal * 0.11)
+              this.gore.land(effect.x + effect.dx * 0.019, effect.y + effect.dy * 0.019,
+                effect.dx, effect.dy, effect.scale, effect.color)
+              effect.active = false
               if (horizontal > 3.5 && this.tickBudget >= 2) {
                 this.tickBudget -= 2
                 for (let side = -1; side <= 1; side += 2) {

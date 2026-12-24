@@ -10,7 +10,15 @@ On touchscreens, speed alone never triggers a swipe. Cross the square about 1.5 
 
 Navigate with the D-pad or LS, select with A, go back with B, cycle with LB/RB and scroll with RS. In Memory Weave, X previews and Y learns a skill. Touch or keyboard input switches back automatically.
 
-At night in the Hideout, the music changes to *Still Water*.
+## Sound and combat feedback
+
+The title opens with *Red Thread*. At the Hideout, *Home Fern* and birdsong give way to *Still Water* at night. Salisbury, Göbekli Tepe, Antarctica and Blåkulla each have a battle theme. Listen for the heavier mix when enemies and shots crowd the screen or your chain grows. *Deep Shaft* takes over on the spiral stairs. The map theme picks up where it left off after the descent. Bosses bring in *Kiln*.
+
+In **Gear & Inventory → Mods**, choose the weapon, then a socket. Tap a part to preview the fit on the measuring mat. **Original** lets you check the current build. Green values show gains and red values show losses. **Fit** spends the listed couplings. Listen for the threads turning, the magazine locking in or the grip tightening.
+
+Warm copper tracers, cold arcs and green venom have different silhouettes. Watch the leading end to dodge. The Skinwalker reacts to the weapon and the part you hit. Blood darkens where fresh drops collect and loses its shine as it dries. Grass springs partway back after you pass. Repeated footsteps wear a trail.
+
+After a run that reached the first spiral stair, open **Settings → How the last run ran**. The first-stair comparison shows how performance changed during the approach. The frame time, visible work and number of drops help distinguish a busy fight from a stall during the descent.
 
 | Action | Touch | Keyboard and mouse |
 | --- | --- | --- |

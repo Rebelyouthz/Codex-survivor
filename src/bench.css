@@ -642,3 +642,48 @@
   text-overflow: ellipsis;
   text-transform: none;
 }
+
+/* The press, threaded socket, engraving and honing pass precede the stat change. */
+@media (prefers-reduced-motion: no-preference) {
+  .bench-stage[data-made] .bench-face::before {
+    content: '';
+    position: absolute;
+    inset: 3%;
+    pointer-events: none;
+    z-index: 1;
+    opacity: 0;
+    color: var(--tone);
+    background: linear-gradient(115deg, transparent 37%, currentColor 48%, white 50%, transparent 58%) 100%/300% 100%;
+    animation: hone 720ms ease-out;
+  }
+  .bench-stage[data-made]:is([data-work='rune'],[data-work='socket']) .bench-face::before {
+    border: 2px dashed currentColor;
+    border-radius: 50%;
+    background: none;
+    animation: thread-ring 820ms cubic-bezier(.15,.55,.3,1);
+  }
+  .bench-stage[data-made][data-work='rune'] .bench-face::before {
+    border-style: double;
+    border-radius: 12%;
+    border-width: 4px;
+  }
+  .bench-stage[data-made][data-work='gear'] .bench-face::before {
+    background: none;
+    border-block: 3px solid currentColor;
+    animation: close-press .65s ease;
+  }
+}
+@keyframes thread-ring {
+  0% {transform: scale(1.25) rotate(-190deg); opacity: 0}
+  40% {opacity: 1}
+  100% {transform: scale(.65) rotate(45deg); opacity: 0}
+}
+@keyframes hone {
+  15%,65% {opacity:.85}
+  100% {background-position:0%; opacity:0}
+}
+@keyframes close-press {
+  0% {transform: scaleY(1.32)}
+  40% {transform: scaleY(.62);opacity:1}
+  100% {transform: scaleY(.88);opacity:0}
+}

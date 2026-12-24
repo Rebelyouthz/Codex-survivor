@@ -17,6 +17,11 @@ export class AudioAssets {
   private readonly music: LoopChannel = {}
   private readonly ambient: LoopChannel = {}
   private readonly score: GainNode
+  private readonly intensity: GainNode
+  private readonly filter: BiquadFilterNode
+  private level = -1
+  private passage?: { key: string; offset: number }
+  private playing?: { key: string; since: number }
   /** One level each for music, effects and voices, set by the player. */
   readonly buses: Record<Bus, GainNode>
   private readonly active = new Set<AudioBufferSourceNode>()
@@ -34,6 +39,12 @@ export class AudioAssets {
     this.buses = { music: bus(), effects: bus(), voices: bus() }
     this.score = privateContext.createGain()
     this.score.connect(this.buses.music)
+    this.intensity = privateContext.createGain()
+    this.filter = privateContext.createBiquadFilter()
+    this.filter.type = 'lowpass'
+    this.filter.Q.value = -3
+    this.filter.frequency.value = 20000
+    this.filter.connect(this.intensity).connect(this.score)
   }
 
   private readonly context: AudioContext
@@ -192,7 +203,15 @@ export class AudioAssets {
     this.score.gain.setTargetAtTime(1, this.context.currentTime, 0.13)
   }
 
-  loops(music: string, ambient?: string): boolean {
+  loops(music: string, ambient?: string, pressure = 1): boolean {
+    const next = Math.round(pressure * 20) / 20
+    if (this.level !== next) {
+      const now = this.context.currentTime
+      const time = next > this.level ? 0.32 : 1.35
+      this.intensity.gain.setTargetAtTime(0.55 + 0.45 * next, now, time)
+      this.filter.frequency.setTargetAtTime(1600 + 18400 * next * next, now, time)
+      this.level = next
+    }
     this.loop(this.music, music, 0.43 * (MIX[music] ?? 1))
     this.loop(this.ambient, ambient, 0.23)
     return this.installed.has(music) && !this.absent.has(music)
@@ -219,12 +238,23 @@ export class AudioAssets {
       source.loop = true
       gain.gain.setValueAtTime(0, now)
       gain.gain.linearRampToValueAtTime(volume, now + 0.7)
-      source.connect(gain).connect(this.score)
+      source.connect(gain).connect(channel === this.music ? this.filter : this.score)
       source.onended = () => {
         source.disconnect()
         gain.disconnect()
       }
-      source.start()
+      let offset = 0
+      if (channel === this.music && key) {
+        // Resume where the expedition left off after the short stair interlude.
+        if (key === 'deep-shaft' && this.playing) {
+          this.passage = { key: this.playing.key, offset: now - this.playing.since }
+        } else {
+          if (this.passage?.key === key) offset = this.passage.offset % buffer.duration
+          this.passage = undefined
+        }
+        this.playing = { key, since: now - offset }
+      }
+      source.start(now, offset)
       channel.source = source
       channel.gain = gain
     }
@@ -235,6 +265,9 @@ export class AudioAssets {
 
 /** The rendered score is mastered louder than the recorded pieces. This levels them, with combat a step above calm. */
 const MIX: Record<string, number> = {
+  'red-thread': 0.64,
+  'home-fern': 0.62,
+  'deep-shaft': 0.68,
   'camp-embers': 0.48,
   'still-water': 0.43,
   'iron-depths': 0.74,
@@ -250,6 +283,15 @@ const LONG_BYTES = 34 * 1024 * 1024
 
 /** Whole pieces of music. They leave the cache again, unlike the short combat sounds. */
 const LONG_TRACKS = new Set([
+  'thorn-engine',
+  'buried-sun',
+  'white-static',
+  'witch-hour',
+  'kiln',
+  'home-fern',
+  'red-thread',
+  'deep-shaft',
+  'fern-birds',
   'menu-meridian',
   'prologue',
   'hideout',

@@ -149,6 +149,7 @@ function stage(bench: Bench, item: Item, used: ReadonlySet<string>) {
   const made = bench.made?.id === item.id ? bench.made : undefined
   const card = make('article', 'bench-stage')
   card.dataset.rarity = item.rarity.toLowerCase()
+  card.dataset.work = isWear(item.kind) ? 'gear' : isPart(item) ? 'socket' : ITEMS[item.kind].slot === 'rune' ? 'rune' : 'weapon'
   if (made) card.dataset.made = made.how
   const head = make('header')
   const words = make('div', 'bench-words')

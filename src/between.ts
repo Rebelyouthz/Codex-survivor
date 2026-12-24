@@ -65,6 +65,8 @@ class Row {
       const at = i * 3
       const dx = body.x - before[at]!,
         dy = body.y - before[at + 1]!
+      // Settled loot can fill most of a row. Leave it untouched until it starts moving again.
+      if (dx === 0 && dy === 0 && body.z === before[at + 2]) continue
       if (dx * dx + dy * dy > LEAP * LEAP) continue
       after[at] = body.x
       after[at + 1] = body.y

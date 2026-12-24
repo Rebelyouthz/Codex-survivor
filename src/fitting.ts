@@ -1,3 +1,4 @@
+import { benchBackdrop } from './benchBackdrop.ts'
 import type { Actors } from './actors.ts'
 import type { CircuitRanks } from './clinic.ts'
 import type { Inspection } from './inspect.ts'
@@ -30,6 +31,7 @@ const ASIDE = -0.42
 const SPARK = '#ffd48a'
 
 export class FittingRoom {
+  private readonly bench = benchBackdrop()
   private readonly props: Props
   private mode: '' | 'piece' | 'body' = ''
   private canvas?: HTMLCanvasElement
@@ -40,6 +42,7 @@ export class FittingRoom {
 
   constructor(props: Props) {
     this.props = props
+    props.piece.stage.add(this.bench.mat)
     const shot = (from: number, lens: number, pitch: number, frame: Shot['frame']): Shot => ({
       at: this.at,
       from,
@@ -51,7 +54,7 @@ export class FittingRoom {
     this.shots = {
       piece: shot(ASIDE, 28, 0.1, (width, height) => {
         const { extent, width: long, zoom, near } = props.piece
-        return this.window(width, height, zoom * near, (w, h) => Math.min((w * 0.43) / long, (h * 0.3) / extent))
+        return this.window(width, height, zoom * near, (w, h) => Math.min((w * 0.43) / long, (h * 0.255) / extent))
       }),
       body: shot(0, 30, 0.09, (width, height) =>
         this.window(width, height, props.body.zoom, (w, h) => Math.min(h * 0.43, w * 0.78)),
@@ -73,6 +76,7 @@ export class FittingRoom {
   private window(width: number, height: number, zoom: number, fit: (width: number, height: number) => number) {
     const box = this.canvas?.isConnected ? this.canvas.getBoundingClientRect() : this.last
     this.last = box
+    if (this.mode === 'piece') this.bench.frame(box.left, box.top, box.width, box.height, width, height)
     const scale = Math.max(20, fit(box.width, box.height)) * zoom
     this.clear[0] = (box.width * 0.62) / scale
     this.clear[1] = (box.height * 0.72) / scale

@@ -199,7 +199,7 @@ const HOVER: Record<string, readonly [number, number, number]> = {
   muzzle: [0, 0, 0.17],
   barrel: [0, 0.03, 0.34],
   sight: [0, 0.13, 0],
-  magazine: [0, -0.17, -0.02],
+  magazine: [0, -0.132, -0.02],
   wrap: [0, 0.16, 0],
   edge: [0.16, 0, 0.02],
   guard: [0, 0, 0.26],

@@ -11,9 +11,40 @@ export function hunterFall(e: CombatEvent) {
   if (e.powerId === 'meteor') return 'crush'
   if (e.element === 'electric') return 'shock'
   if (e.element === 'ice' || e.source === 'shatter') return 'freeze'
-  if (!e.powerId && e.weapon === 'rocket') return 'blast'
+  if (!e.powerId && (e.weapon === 'rocket' || (e.weapon === 'mortar' && e.source !== 'pool'))) return 'blast'
   if (e.element === 'fire' || e.element === 'poison') return 'wither'
   if (!e.powerId && (e.weapon === 'katana' || e.weapon === 'sun')) return 'slice'
   if (!e.powerId && (e.weapon === 'shotgun' || e.weapon === 'machineGun')) return 'blast'
   return e.zone === 'head' ? 'snap' : e.zone === 'leg' ? 'kneel' : 'fold'
+}
+
+/** Seconds to settle, impulse, shoulder rotation, travel after the fatal hit, spin.
+ * Visual only. Reactions never steal time from a telegraph or change collision. */
+type Response = readonly [number, number, number, number, number]
+const recoil = {
+  katana: [0.31, 1, 1.52, 3.8, 4.4],
+  sun: [0.22, 0.81, 1.7, 3.3, 6],
+  pistol: [0.22, 0.94, 0.85, 2.4, 1.7],
+  smg: [0.13, 0.77, 1.09, 2.1, 2.8],
+  shotgun: [0.38, 1.48, 0.9, 8.4, 4.1],
+  machineGun: [0.19, 1.21, 1.18, 6.6, 6.5],
+  rifle: [0.28, 1.35, 0.67, 5.1, 2.4],
+  rocket: [0.41, 1.56, 1.2, 9.3, 7],
+  flame: [0.32, 0.44, 0.53, 1.5, 1.8],
+  mortar: [0.45, 1.47, 1.2, 7.3, 6.3],
+  harpoon: [0.36, 1.23, 0.32, -3.2, -2.1],
+  nailer: [0.18, 0.92, 0.49, 3.5, 1.4],
+  lantern: [0.34, 0.69, 0.65, 1.8, 1.1],
+  censer: [0.42, 0.84, 0.88, 2.1, 3.2],
+  frost: [0.31, 0.64, 0.41, 1.1, 0.64],
+  storm: [0.14, 0.91, 0.72, 1.9, 1.5],
+  prism: [0.16, 0.85, 0.67, 2.7, 1.8],
+  shard: [0.2, 0.98, 1.38, 3.6, 2.7],
+  viper: [0.23, 0.75, 1.11, 1.6, 1.9],
+} as const satisfies Record<Exclude<CombatEvent['weapon'], 'enemy'>, Response>
+const indirect: Response = [0.24, 0.94, 1, 2.7, 2]
+export function hunterImpulse(e: CombatEvent): Response {
+  return e.powerId || e.weapon === 'enemy' || e.source === 'level' || e.source === 'pet' || e.source === 'pool'
+    ? indirect
+    : recoil[e.weapon]
 }

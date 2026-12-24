@@ -60,7 +60,7 @@ Run it for `expert` and `casual` after any change to pay, prices, health or dama
 
 ## Score, saving and warnings
 
-`scripts/score.py` renders every piece of combat and camp music from code: Camp Embers, Iron Depths (endless), Chalk Ring (Salisbury), Sunken Gate (Göbekli Tepe, in seven), Black Ice (Antarctica) and Warden (bosses). Name one or more pieces to render only those. `MIX` in `src/audioAssets.ts` levels them against the older recordings. If a track cannot load, the synthesized fallback plays through the Music level.
+The menu, daytime hideout, four map themes, stair interlude, boss music, birds and seven workshop and interface effects were generated for this game in ElevenLabs. These MP3 files are bundled in both editions. The older night, prologue and endless tracks are retained. The Music slider also controls birds. The Effects slider covers weapon fittings and upgrades. A transition into Deep Shaft remembers the map offset without pinning a full extra decoded track. The filter and gain in `src/audioAssets.ts` follow encounter pressure while narration ducks both music and ambience.
 
 Each profile write carries a revision and the id of the tab that wrote it. `connectProfile` compares the stored copy with the one the tab last saw before writing, so an old tab can neither undo a reset nor drop newer progress. A write counts once localStorage took it or the IndexedDB transaction committed.
 

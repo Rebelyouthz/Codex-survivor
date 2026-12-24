@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { CombatEvent, Enemy } from './combat.ts'
 import { bodyFile } from './media.ts'
 import { Slices } from './slices.ts'
-import { claw, hunterFall } from './hunt.ts'
+import { claw, hunterFall, hunterImpulse } from './hunt.ts'
 import { arm, breakMask, HunterDamage } from './hunterDamage.ts'
 
 const smooth = THREE.MathUtils.smoothstep
@@ -48,6 +48,9 @@ export class SkinwalkerView {
   private phase = 0
   private woundTime = 0
   private force = 0
+  private recovery = 0.24
+  private twist = 1
+  private spin = 2
   private zone: CombatEvent['zone'] = 'core'
   private fall: ReturnType<typeof hunterFall> = 'fold'
   private joint = {} as Record<JointName, Joint>
@@ -165,10 +168,12 @@ export class SkinwalkerView {
   }
   hit(e: CombatEvent, blood: number) {
     if (this.id !== e.targetId || this.generation !== e.targetGeneration) return false
-    this.woundTime = 0.24
+    const [duration, impulse, twist] = hunterImpulse(e)
+    this.woundTime = this.recovery = duration
+    this.twist = twist
     this.zone = e.zone
     this.side = Math.sign(e.eccentricity || e.dy) || 1
-    this.force = Math.min(1.3, 0.27 + e.power / 70 + (e.weapon === 'shotgun' ? 0.28 : 0))
+    this.force = Math.min(1.3, (0.33 + e.power / 70) * impulse)
     if (blood > 0 && !e.powerId && e.weapon !== 'enemy' && e.source !== 'level' && e.source !== 'pet') {
       this.damage?.mark(e)
       if (e.exitX !== undefined) this.damage?.mark(e, true)
@@ -183,7 +188,10 @@ export class SkinwalkerView {
     this.fall = hunterFall(e)
     this.initialY = this.root.position.y
     this.initialTurn = this.root.rotation.y
-    const force = this.fall === 'blast' ? 9 : this.fall === 'slice' ? 3.8 : this.fall === 'crush' ? 0 : 2.7
+    const [, , , travel, spin] = hunterImpulse(e)
+    const pinned = this.fall === 'crush' || this.fall === 'freeze'
+    this.spin = pinned ? 0.22 : spin * (0.65 + Math.min(0.69, Math.abs(e.eccentricity || 0)))
+    const force = pinned ? 0 : travel * (e.zone === 'leg' ? 0.61 : 1)
     this.dx = e.dx * force
     this.dy = e.dy * force
     this.root.position.x = e.x
@@ -230,16 +238,21 @@ export class SkinwalkerView {
     const delay = this.fall === 'kneel' ? 0.38 : this.fall === 'freeze' ? 0.3 : shock ? 0.17 : 0
     const f = smooth(a, delay, delay + (blast ? 0.35 : this.fall === 'wither' ? 0.79 : 0.51))
     const fold = smooth(a, 0, 0.28)
-    const flight = blast ? Math.sin(f * Math.PI) * 0.55 : 0
+    const flight = blast ? Math.sin(f * Math.PI) * Math.min(0.67, Math.hypot(this.dx, this.dy) * 0.069) : 0
+    const kneel = this.fall === 'kneel' ? smooth(a, 0, 0.24) * (1 - f) : 0
     const sliding = (1 - Math.exp(-a * 3.6)) / 3.6
     this.root.visible = true
     this.root.position.x += this.dx * dt * Math.exp(-a * 3.6)
     this.root.position.z += this.dy * dt * Math.exp(-a * 3.6)
     this.root.position.y =
-      this.initialY * (1 - f) + flight + f * (crush ? 0 : 0.23) - Math.max(0, a - this.duration + 0.4) * 3
+      this.initialY * (1 - f) -
+      0.32 * kneel +
+      flight +
+      f * (crush ? 0 : 0.23) -
+      Math.max(0, a - this.duration + 0.4) * 3
     this.root.rotation.set(
       this.side * f * (this.fall === 'slice' ? 1.48 : 0.48),
-      this.initialTurn + this.side * sliding * (blast ? 6 : 2),
+      this.initialTurn + this.side * sliding * this.spin,
       crush ? 0 : f * (this.fall === 'snap' ? 1.56 : this.fall === 'slice' ? -0.26 : -1.38),
       'YXZ',
     )
@@ -248,8 +261,8 @@ export class SkinwalkerView {
     this.rotate('spine', zAxis, (blast ? 0.46 : shock ? 0.25 : -0.67) * fold)
     this.rotate('head', zAxis, (this.fall === 'snap' ? 0.98 : -0.5) * fold)
     this.rotate('chest', yAxis, this.side * 0.42 * f)
-    this.rotate('thigh_l', zAxis, 0.78 * fold)
-    this.rotate('shin_l', zAxis, -1.05 * fold)
+    this.rotate('thigh_l', zAxis, 0.78 * fold + kneel * 0.65)
+    this.rotate('shin_l', zAxis, -1.05 * fold - kneel * 0.77)
     this.rotate('shin_r', zAxis, -0.65 * f)
     this.rotate('upper_arm_l', xAxis, -0.54 * fold)
     this.rotate('upper_arm_r', xAxis, 0.38 * f)
@@ -302,7 +315,7 @@ export class SkinwalkerView {
     const turn = yaw - this.yaw
     this.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * (e.telegraph ? 24 : 13)))
     this.woundTime = Math.max(0, this.woundTime - dt)
-    const kick = this.force * Math.sin(Math.PI * (this.woundTime / 0.24) ** 3)
+    const kick = this.force * Math.sin(Math.PI * (this.woundTime / this.recovery) ** 3)
     const buckle = this.zone === 'leg' ? kick * 0.19 : 0
     this.root.visible = true
     this.root.position.set(e.x, e.z + Math.abs(stride) * 0.056 + jump * 0.48 - buckle, e.y)
@@ -317,7 +330,7 @@ export class SkinwalkerView {
       yAxis,
       0.16 * stride +
         (raking ? side * (0.62 * load - 0.86 * sweep) : 0) +
-        this.side * kick * (this.zone === 'arm' ? 0.73 : 0.33),
+        this.side * this.twist * kick * (this.zone === 'arm' ? 0.73 : 0.33),
     )
     this.rotate('head', zAxis, 0.18 * this.speed + 0.21 * load + kick * (this.zone === 'head' ? 0.66 : 0.17))
     this.rotate('neck', yAxis, 0.1 * Math.sin(this.phase * 3) + this.side * kick * 0.2)

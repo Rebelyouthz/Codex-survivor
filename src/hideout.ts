@@ -597,7 +597,18 @@ export class HideoutPanel {
     const buttons = [...this.root.querySelectorAll<HTMLButtonElement>('button[data-camp-action]')].filter(
       (b) => !b.disabled && b.getClientRects().length > 0,
     )
-    for (const key of step.buttons) {
+    let cues = step.buttons
+    if (this.activeTab === 'mods' && step.buttons.includes('socket-wrap')) {
+      const blade = this.progression.state.inventory.items.find((i) => i.kind === 'katana')
+      if (blade && this.modTarget !== blade.id) {
+        title.textContent = 'Choose Katana to fit its Grip Wrap.'
+        cues = ['pick-' + blade.id, 'mod-target']
+      } else if (this.socket !== 'wrap') {
+        title.textContent = 'Tap Wrap to see the grips that fit.'
+        cues = ['socket-wrap']
+      }
+    }
+    for (const key of cues) {
       const target = buttons.find((b) => b.dataset.campAction!.startsWith(key))
       if (!target) continue
       target.classList.add('coach-here')

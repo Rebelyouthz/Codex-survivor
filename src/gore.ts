@@ -125,14 +125,14 @@ uniform float now;
 varying vec2 vUv;
 varying vec4 vTone;
 varying vec3 vAge;      // age share, flight, thickness of the sheet
-varying vec2 vAxis;
+varying vec3 vEye;
 #include <fog_pars_vertex>
 void main() {
   float age = now - place.w;
   float share = age / max(.001, sheet.z);
   vTone = tone;
-  vAxis = throwBy.xy;
-  if (age < 0. || share >= 1.) {
+  vEye = vec3(0.,1.,0.);
+  if (sheet.z <= 0. || age < 0. || share >= 1.) {
     gl_Position = vec4(0., 0., 2., 1.);
     vUv = vec2(0.);
     vAge = vec3(1.);
@@ -151,16 +151,20 @@ void main() {
     vec3 at = origin + dir * reach * position.y;
     at.y -= sheet.w * share * share * (.25 + position.y);
     vec3 eye = normalize(cameraPosition - at);
-    vec3 across = normalize(cross(dir, eye));
+    vec3 across = cross(dir, eye);
+    across = dot(across,across) < .001 ? vec3(along.z, 0., -along.x) : normalize(across);
     world = at + across * position.x * sheet.x * (.4 + .6 * out_) * (.55 + .45 * position.y);
     world.y = max(world.y, .05);
   } else {
     // On the ground: hits, then creeps outwards a little as it soaks in.
-    float spread = 1. - .38 * exp(-age * 21.) + .05 * min(1., age * .35);
+    float creep = throwBy.w == 3. ? 2.8 : 20.;
+    float spread = 1. - .40 * exp(-age * creep) + .09 * min(1., age * .48);
+
     vec3 across = vec3(along.z, 0., -along.x);
     float l = throwBy.w == 0. ? position.y : position.y - .5;
     world = place.xyz + along * l * sheet.y * (throwBy.w == 2. ? 1. : spread) + across * position.x * sheet.x * spread;
   }
+  vEye = normalize(cameraPosition - world);
   vAge = vec3(share, sheet.w, throwBy.z);
   vec4 mvPosition = viewMatrix * vec4(world, 1.);
   gl_Position = projectionMatrix * mvPosition;
@@ -173,7 +177,7 @@ uniform float ambient;
 varying vec2 vUv;
 varying vec4 vTone;
 varying vec3 vAge;
-varying vec2 vAxis;
+varying vec3 vEye;
 #include <common>
 #include <fog_pars_fragment>
 void main() {
@@ -186,18 +190,28 @@ void main() {
   // The shore walks inwards: a sheet in the air tears to drops, a stain dries from its thin edge.
   float cut = mix(.1 + .74 * smoothstep(.62, 1., vAge.x), .13 + .78 * vAge.x * vAge.x, flying);
   float body = smoothstep(cut, cut + .085, h);
-  if (body < .02) discard;
-  float depth = smoothstep(cut, cut + .5, h);
-  // Wet relief from the height itself, lit from a fixed high key.
+  // Derivatives must be taken before discarding pixels on the shoreline.
   vec2 slope = vec2(dFdx(h), dFdy(h));
-  float wet = mix(1. - smoothstep(.02, .5, vAge.x), 1., flying);
-  vec3 bump = normalize(vec3(-slope * 9., 1.));
-  float gleam = pow(max(0., dot(bump, normalize(vec3(-.42, .62, .7)))), 26.) * wet * smoothstep(.1, .5, depth);
-  float dry = (1. - flying) * smoothstep(.0, .7, vAge.x);
-  vec3 thin = vTone.rgb * mix(.62, .22, dry);
-  vec3 deep = vTone.rgb * vec3(.2, .13, .13) * mix(1., .6, dry);
-  vec3 tint = mix(thin, deep, depth) * ambient + vec3(.55, .42, .4) * gleam * .55 * ambient;
-  gl_FragColor = vec4(tint, body * mix(.93, .96, flying) * (1. - .5 * flying * smoothstep(.7, 1., vAge.x)));
+  if (body < .02) discard;
+  float depth = smoothstep(cut, cut + .62, h);
+  float load = clamp(vAge.z, 0., 1.) * (1. - flying);
+  float dry = smoothstep(.1 + load * .24, .93, vAge.x) * (1. - flying);
+  float wet = (1. - dry) * smoothstep(.05, .43, depth);
+  // A sky reflection broken by ripples, and a narrower glint around the meniscus.
+  vec2 uv = vec2(fract(vUv.x * 4.), vUv.y);
+  float phase = uv.x * 14. + uv.y * 19. + vTone.w * 24.;
+  float ripple = sin(phase + sin(uv.y * 14.)) * .11;
+  vec3 bump = normalize(vec3(-slope * 3.8 + vec2(ripple, -.6*ripple), 1.));
+  vec3 key = normalize(vec3(vec2(-.18, .24) + vEye.xz * .19, 1.));
+  float glint = pow(max(0., dot(bump,key)), 64.);
+  float band = abs(uv.y + .27 * uv.x - .63 + ripple * .63 + vEye.z * .16 + .14 * (1.-depth));
+  float glintLine = (1. - smoothstep(.003,.036,band)) * (.51 + .49 * sin(phase));
+  vec3 tint = vTone.rgb * mix(.71, .29, depth) * (1. - .6 * load) * (1. - .54 * dry);
+  float gloss = wet * (.17 * glint + .29 * glintLine + .018 * load);
+  // Dust, char and stone thrown by blasts stay matte.
+  float fluid = max(step(vTone.g * 2.6, vTone.r), step(vTone.r * 1.5, vTone.g));
+  tint = (tint + vec3(1.,.88,.82) * gloss * fluid) * ambient;
+  gl_FragColor = vec4(tint, body * mix(.92, .96, flying) * (1. - .48 * smoothstep(.78, 1., vAge.x)));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -215,7 +229,16 @@ export class Gore {
   private live = 0
   private clock = 0
   private until = 0
-  private changed: number[] = []
+  // Separate ring for small landings. They never evict a large pool or a fresh cut.
+  private nextDrop = 0
+  private drops = 0
+  private low = Infinity
+  private high = -1
+  private dropLow = Infinity
+  private dropHigh = -1
+  private readonly depth = new Float32Array(128 * 128)
+  private readonly stamp = new Float32Array(128 * 128)
+  private readonly cells = new Int32Array(128 * 128)
 
   constructor(size = 320) {
     this.size = size
@@ -233,7 +256,7 @@ export class Gore {
     )
     geometry.setIndex([0, 1, 2, 0, 2, 3])
     this.arrays = ['place', 'throwBy', 'sheet', 'tone'].map((name) => {
-      const a = new THREE.InstancedBufferAttribute(new Float32Array(size * 4), 4).setUsage(THREE.DynamicDrawUsage)
+      const a = new THREE.InstancedBufferAttribute(new Float32Array(size * 7 * 4), 4).setUsage(THREE.DynamicDrawUsage)
       geometry.setAttribute(name, a)
       return a
     })
@@ -246,6 +269,7 @@ export class Gore {
       vertexShader: vertex,
       fragmentShader: fragment,
       transparent: true,
+      forceSinglePass: true,
       depthWrite: false,
       side: THREE.DoubleSide,
       fog: true,
@@ -263,7 +287,7 @@ export class Gore {
 
   /** How many sheets are in the world, dry ones included. */
   get count() {
-    return this.live
+    return this.live + this.drops
   }
 
   private write(
@@ -280,10 +304,20 @@ export class Gore {
     flight: number,
     color: THREE.Color,
     delay: number,
+    drop = false,
   ) {
-    const i = this.next
-    this.next = (this.next + 1) % this.size
-    this.live = Math.min(this.size, this.live + 1)
+    const i = drop ? this.size + this.nextDrop : this.next
+    if (drop) {
+      this.nextDrop = (this.nextDrop + 1) % (this.size * 6)
+      this.drops = Math.min(this.size * 6, this.drops + 1)
+      this.dropLow = Math.min(this.dropLow, i)
+      this.dropHigh = Math.max(this.dropHigh, i)
+    } else {
+      this.next = (this.next + 1) % this.size
+      this.live = Math.min(this.size, this.live + 1)
+      this.low = Math.min(this.low, i)
+      this.high = Math.max(this.high, i)
+    }
     const [place, thrown, sheet, tone] = this.arrays as [
       THREE.InstancedBufferAttribute,
       THREE.InstancedBufferAttribute,
@@ -297,7 +331,41 @@ export class Gore {
     sheet.setXYZW(i, width, length, life, flight)
     tone.setXYZW(i, color.r, color.g, color.b, Math.random())
     this.until = Math.max(this.until, birth + life)
-    this.changed.push(i)
+  }
+
+  // Concentration at the contact point, evaluated only on impact. The full key
+  // distinguishes different patches which happen to hit the same hash bucket.
+  private deposit(x: number, z: number, volume: number) {
+    const a = Math.round(x * 1.6),
+      b = Math.round(z * 1.6)
+    const key = (a << 16) | (b & 65535)
+    const i = ((a & 127) << 7) | (b & 127)
+    const last = this.cells[i] === key ? this.depth[i]! * Math.max(0, 1 - (this.clock - this.stamp[i]!) / 11) : 0
+    this.stamp[i] = this.clock
+    this.cells[i] = key
+    this.depth[i] = Math.min(1, last + volume)
+    return this.depth[i]!
+  }
+
+  land(x: number, y: number, dx: number, dy: number, size: number, color: THREE.Color) {
+    const skid = Math.min(1.7, Math.hypot(dx, dy) * 0.12)
+    const amount = this.deposit(x, y, size * 0.63)
+    this.write(
+      'splat',
+      x,
+      0.029,
+      y,
+      dx,
+      dy,
+      amount,
+      size * 2.9,
+      size * (3.6 + skid * 3),
+      7 + Math.random() * 4,
+      0,
+      color,
+      0,
+      true,
+    )
   }
 
   /** A sheet of blood through the air. `climb` tilts it up, `sag` is how far it drops. */
@@ -312,9 +380,10 @@ export class Gore {
     length: number,
     life: number,
     color: THREE.Color,
+    delay = 0,
   ) {
     if (this.budget-- <= 0) return
-    this.write('fan', x, z, y, dx, dy, climb, width, length, life, 0.5 + z * 0.5, color, 0)
+    this.write('fan', x, z, y, dx, dy, climb, width, length, life, 0.5 + z * 0.5, color, delay)
   }
 
   /** Blood that stays: `delay` lets a splash land after the sheet that threw it. */
@@ -332,7 +401,8 @@ export class Gore {
   ) {
     if (this.budget-- <= 0) return
     // Each layer a hair above the last, so overlapping stains never flicker.
-    this.write(kind, x, 0.024 + (this.next % 32) * 0.0004, y, dx, dy, 0, width, length, life, 0, color, delay)
+    const load = color.r > color.g * 2.6 ? this.deposit(x, y, kind === 'pool' ? 0.35 : 0.13) : 0
+    this.write(kind, x, 0.024 + (this.next % 32) * 0.0004, y, dx, dy, load, width, length, life, 0, color, delay)
   }
 
   /** `light` follows the daylight of the scene; blood is not a lamp. */
@@ -341,32 +411,29 @@ export class Gore {
     const { uniforms } = this.mesh.material
     uniforms.now!.value = this.clock
     uniforms.ambient!.value = light
-    this.mesh.visible = this.live > 0 && this.clock < this.until
-    this.mesh.geometry.instanceCount = this.live
-    if (!this.changed.length) return
-    // Only the rows written this frame travel to the graphics card.
+    this.mesh.visible = this.count > 0 && this.clock < this.until
+    this.mesh.geometry.instanceCount = this.drops ? this.size + this.drops : this.live
+    if (this.high < 0 && this.dropHigh < 0) return
     for (const a of this.arrays) {
       a.clearUpdateRanges()
-      let from = this.changed[0]!,
-        to = from
-      for (let k = 1; k < this.changed.length; k++) {
-        const i = this.changed[k]!
-        if (i === to + 1) to = i
-        else {
-          a.addUpdateRange(from * 4, (to - from + 1) * 4)
-          from = to = i
-        }
-      }
-      a.addUpdateRange(from * 4, (to - from + 1) * 4)
+      if (this.high >= 0) a.addUpdateRange(this.low * 4, (this.high - this.low + 1) * 4)
+      if (this.dropHigh >= 0) a.addUpdateRange(this.dropLow * 4, (this.dropHigh - this.dropLow + 1) * 4)
       a.needsUpdate = true
     }
-    this.changed.length = 0
+    this.low = this.dropLow = Infinity
+    this.high = this.dropHigh = -1
   }
 
   clear() {
-    this.next = this.live = 0
+    this.next = this.live = this.nextDrop = this.drops = 0
     this.until = 0
-    this.changed.length = 0
+    this.depth.fill(0)
+    // Unused main slots precede the drop ring and must stay clipped after a reset.
+    this.arrays[2]!.array.fill(0, 0, this.size * 4)
+    this.low = 0
+    this.high = this.size - 1
+    this.dropLow = Infinity
+    this.dropHigh = -1
     // The clock restarts, so shader precision never wears thin over a long evening.
     this.clock = 0
     this.mesh.visible = false

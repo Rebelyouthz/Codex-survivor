@@ -17,12 +17,12 @@ const N = TURF.cells,
 const STIFF = 13.5,
   LOSS = 5.4,
   /** How soon trodden grass has risen as far as it will. */
-  RISE = 1.7,
+  RISE = 2.55,
   /** One pass of feet, and the most that feet can do. */
-  PASS = 0.44,
-  WORN = 0.82,
+  PASS = 0.29,
+  WORN = 0.65,
   /** Seconds until half of a path has grown out. */
-  HEAL = 170
+  HEAL = 85
 const clamp = (v: number, low: number, high: number) => (v < low ? low : v > high ? high : v)
 
 export class Turf {
@@ -332,7 +332,9 @@ export class Turf {
       vz = (vz - z * pull) * calm
       x = clamp(x + vx * dt, -1, 1)
       z = clamp(z + vz * dt, -1, 1)
-      const down = flat[i]! + (worn[i]! - flat[i]!) * rise
+      // Neighbouring tufts stand up at slightly different rates.
+      const riseHere = rise * (0.81 + ((i ^ (i >>> 8)) & 7) * 0.055)
+      const down = flat[i]! + (worn[i]! - flat[i]!) * riseHere
       const still = Math.abs(x) + Math.abs(z) < 0.006 && Math.abs(vx) + Math.abs(vz) < 0.05 && down - worn[i]! < 0.004
       if (still) {
         x = z = vx = vz = 0
@@ -375,7 +377,7 @@ export class Turf {
     const { bytes, flat } = this
     const f = flat[i]!,
       upright = 1 - f,
-      laid = this.forgets ? 0 : Math.min(1, f * 1.45)
+      laid = this.forgets ? 0 : Math.min(1, f * 1.12)
     const o = i * 4
     bytes[o] = 128 + 127 * clamp(this.leanX[i]! * (0.35 + 0.65 * upright) + this.wayX[i]! * laid, -1, 1)
     bytes[o + 1] = 128 + 127 * clamp(this.leanZ[i]! * (0.35 + 0.65 * upright) + this.wayZ[i]! * laid, -1, 1)

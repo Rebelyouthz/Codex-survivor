@@ -1,3 +1,4 @@
+import { fittingClip } from './scoreDirector.ts'
 import { isGood, type Good } from './goods.ts'
 import type { FeatId } from './feats.ts'
 import type { Cue } from './rewards.ts'
@@ -87,9 +88,6 @@ export class GameSound {
   }
   private context?: AudioContext
   private output?: GainNode
-  /** The synthesized score has its own way to the Music level. */
-  private score?: GainNode
-  private scoring = false
   private noiseBuffer?: AudioBuffer
   private last = new Map<string, number>()
   private lastTake = new Map<string, number>()
@@ -191,11 +189,15 @@ export class GameSound {
         this.assets = new AudioAssets(this.context, limiter)
         // Synthesized cues belong with the recorded effects.
         this.output.connect(this.assets.buses.effects)
-        this.score = this.context.createGain()
-        this.score.gain.value = 0.26
-        this.score.connect(this.assets.buses.music)
         this.balance(this.levels)
         this.assets.warm([
+          'seat-fit',
+          'thread-fit',
+          'lock-fit',
+          'weave-fit',
+          'star-learn',
+          'stamp-rank',
+          'page-draw',
           ...Object.keys(FIREARMS).flatMap((key) =>
             Array.from({ length: TAKES[key] ?? 1 }, (_, i) => (i ? key + '-' + (i + 1) : key)),
           ),
@@ -522,6 +524,7 @@ export class GameSound {
   }
   /** The bench: a hammer on the piece, and a chord when it becomes something more. */
   strike(how: 'raised' | 'ascended' | 'melded') {
+    if (this.enabled && this.assets?.effect('stamp-rank', how === 'raised' ? 0.48 : 0.64)) return
     this.noise('bench-hit', 2600, 0.06, 0.3)
     this.tone('bench-iron', 1480, 1210, 0.22, 0.12, 'triangle')
     this.tone('bench-body', 210, 92, 0.12, 0.26, 'sine')
@@ -652,36 +655,12 @@ export class GameSound {
     this.tone('heel', surface === 'stone' ? 162 : 105, 51, 0.086, 0.099, 'sine')
     if (surface === 'rain') this.tone('drop', 366, 780, 0.08, 0.028, 'triangle', 0.046)
   }
-  private beat = 0
-  private nextBeat = 0
-  music(track: string, ambient?: string) {
-    if (!this.enabled || this.context?.state !== 'running') return
-    if (this.assets?.loops(track, ambient)) return
-    const combat = !['still-water', 'camp-embers', 'menu-meridian', 'prologue', 'hideout'].includes(track)
-    const c = this.context
-    if (!this.enabled || !c || c.state !== 'running' || c.currentTime < this.nextBeat) return
-    this.nextBeat = c.currentTime + (combat ? 0.295 : 0.61)
-    this.scoring = true
-    const i = this.beat++ % 32
-    const base = [73.42, 55, 65.41, 49][Math.floor(i / 8)]
-    if (i % 4 === 0) {
-      this.tone('bed', base, base * 0.998, combat ? 1.8 : 3.5, 0.105, 'sine')
-      this.tone('fifth', base * 1.5, base * 1.501, combat ? 1.7 : 3.1, 0.048, 'sine', 0.04)
-    }
-    const melody = [4, 0, 6, 9, 0, 8, 6, 0, 4, 0, 6, 0, 9, 0, 12, 8, 4, 0, 6, 8, 12, 0, 6, 0, 6, 0, 12, 9, 8, 6, 4, 0]
-    const note = base * melody[i]
-    if (note) {
-      this.tone('harp', note, note, 1.58, 0.058, 'triangle')
-      this.tone('echo', note * 0.998, note * 0.999, 1.7, 0.025, 'sine', 0.21)
-    }
-    if (combat) {
-      if (i % 2 === 0) this.tone('beat', 112, 33, 0.27, i % 4 ? 0.13 : 0.26, 'sine')
-      if (i % 4 === 2 || i % 8 === 7) this.noise('rattle', 1250, 0.19, 0.092)
-    } else if (i % 3 === 0) this.noise('wind', 630, 1.3, 0.07)
-    this.scoring = false
+  music(track: string, ambient?: string, pressure = 1) {
+    if (this.enabled && this.context?.state === 'running') this.assets?.loops(track, ambient, pressure)
   }
 
-  fitPart(key: string) {
+  fitPart(key: string, live = false) {
+    if ((this.enabled && this.assets?.effect(fittingClip(key), 0.55, 0.06, false)) || live) return
     const soft = key === 'wrap' || key === 'sheath'
     const metal = key === 'magazine' || key === 'barrel'
     const pitch = soft ? 330 : metal ? 790 : key === 'sight' ? 1810 : key === 'rune' ? 2280 : 1120
@@ -750,7 +729,7 @@ export class GameSound {
   }
 
   ui(action: 'tap' | 'node' | 'learn' | 'fit' | 'card') {
-    if (this.enabled && this.context?.state === 'running' && this.assets?.effect(action, 0.33, 0.06, false)) return
+    if (this.enabled && this.context?.state === 'running' && this.assets?.effect(action === 'learn' ? 'star-learn' : action === 'card' ? 'page-draw' : action, 0.33, 0.06, false)) return
     if (action === 'node') this.tone('node', 493, 740, 0.2, 0.11, 'sine')
     else if (action === 'fit') {
       this.noise('socket', 1600, 0.08, 0.23)
@@ -969,7 +948,7 @@ export class GameSound {
     source
       .connect(filter)
       .connect(envelope)
-      .connect(this.scoring && this.score ? this.score : this.output)
+      .connect(this.output)
     source.start(now, Math.random() * 0.4)
     source.stop(now + length)
   }
@@ -1168,7 +1147,7 @@ export class GameSound {
     envelope.gain.setValueAtTime(0.001, now)
     envelope.gain.linearRampToValueAtTime(volume, now + 0.008)
     envelope.gain.exponentialRampToValueAtTime(0.001, now + length)
-    oscillator.connect(envelope).connect(this.scoring && this.score ? this.score : this.output)
+    oscillator.connect(envelope).connect(this.output)
     oscillator.start(now)
     oscillator.stop(now + length)
   }

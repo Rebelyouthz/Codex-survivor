@@ -1585,18 +1585,25 @@ export class Creatures {
       z = m.y + (-skin[at] * s + skin[at + 2] * c) * m.size
     const y = m.crawl > 0.5 ? 0.3 : skin[at + 1] * m.size
     const { inside } = rig.species
+    const slash = event.weapon === 'katana' || event.weapon === 'sun' || event.powerId === 'scythe'
+    const through = event.exitX !== undefined
+    const spread =
+      event.weapon === 'shotgun' ? 0.74 : event.weapon === 'rifle' ? 0.075 : event.weapon === 'smg' ? 0.19 : 0.31
     const n = Math.max(2, Math.round((2 + force * 5) * this.gore))
     for (let i = 0; i < n; i++) {
       // Most of it leaves with the round; a little spits back towards the shooter.
-      const back = i % 4 === 3 ? -0.45 : 1
+      const back = i % 4 === 3 || (!through && !slash && event.weapon !== 'shotgun') ? -0.45 : 1
+      const side = slash
+        ? Math.sign(event.eccentricity || 1) * 0.84
+        : (i & 1 ? 1 : -1) * spread * (0.24 + Math.random() * 0.76)
       const speed = (2 + Math.random() * 5) * (0.6 + force * 0.7) * back
       this.effects.spray(
         x + event.dx * 0.12 * back,
         y,
         z + event.dy * 0.12 * back,
-        event.dx * speed + (Math.random() - 0.5) * 2.2,
+        (event.dx - event.dy * side) * speed,
         0.5 + Math.random() * 2.4 * (0.5 + force),
-        event.dy * speed + (Math.random() - 0.5) * 2.2,
+        (event.dy + event.dx * side) * speed,
         0.045 + Math.random() * 0.06 * (0.6 + force * 0.6),
         inside,
       )
@@ -1973,7 +1980,12 @@ export class Creatures {
     }
     if (part.bleeding > 0) {
       part.bleeding -= dt
-      if (Math.random() < dt * 34 * this.gore) this.gush(part, part.bleedLimb, 1)
+      // Count pressure peaks crossed, not frames. The source follows the cut joint
+      // during flight. Pressure drops off into single drips as the body settles.
+      const pulse = Math.max(0, part.bleeding)
+      if (Math.floor((pulse + dt) / 0.265) !== Math.floor(pulse / 0.265))
+        this.gush(part, part.bleedLimb, 1 + Math.round(4 * pulse), 0.18 + 0.86 * pulse)
+      else if (Math.random() < dt * 9 * this.gore) this.gush(part, part.bleedLimb, 1, 0.14)
     }
     if (part.shatter) this.tumble(part, part.shatter, dt)
     const fade = part.frostTo > 0.5 ? 2.2 : 1.7
@@ -2353,18 +2365,18 @@ export class Creatures {
     return true
   }
 
-  private gush(part: Part, limb: number, amount: number) {
+  private gush(part: Part, limb: number, amount: number, pressure = 1) {
     if (!this.effects || this.gore <= 0 || !this.opening(part, limb)) return
     const { inside } = part.rig.species
     const spread = GIRTH[limb] * part.size
     for (let i = 0; i < amount * this.gore; i++) {
-      const speed = 1.4 + Math.random() * 3.6
+      const speed = (1.4 + Math.random() * 3.6) * pressure
       this.effects.spray(
         va.x + (Math.random() - 0.5) * spread,
         va.y + (Math.random() - 0.5) * spread,
         va.z + (Math.random() - 0.5) * spread,
         vb.x * speed + (Math.random() - 0.5) * 1.8,
-        vb.y * speed + Math.random() * 1.8,
+        vb.y * speed + pressure * (0.5 + Math.random() * 1.7),
         vb.z * speed + (Math.random() - 0.5) * 1.8,
         0.05 + Math.random() * 0.075,
         inside,
