@@ -47,6 +47,7 @@ export default defineConfig(({ command }) => ({
   define: {
     __BUILD__: JSON.stringify(command === 'build' ? build : 'dev'),
     __BUILD_DATE__: JSON.stringify(date),
+    __ONE_FILE__: JSON.stringify(offline),
   },
   plugins: offline ? [] : [versionFile(), earlyWord()],
   build: offline

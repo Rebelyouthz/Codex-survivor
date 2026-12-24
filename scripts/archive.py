@@ -53,5 +53,7 @@ with zipfile.ZipFile(dist/'Zero-Point-Recalled.zip','w',zipfile.ZIP_DEFLATED,com
   z.write('node_modules/three/LICENSE','Zero Point Recalled/Three-LICENSE.txt')
   for path in files:
     if path.startswith('.'):continue
+    # Made from the full ones by small_bodies.py, and not used by this edition.
+    if path.endswith('.small.glb'):continue
     z.write(path,'Zero Point Recalled/Source/'+path)
 (dist/'.nojekyll').touch()

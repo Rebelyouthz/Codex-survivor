@@ -42,11 +42,18 @@ import './directory.css'
 import './pad.css'
 import { identFailed, playIdent } from './ident.ts'
 
+declare const __ONE_FILE__: boolean
+
 // The large files are on their way already: the page asks for them in its head.
-playIdent(document.querySelector<HTMLElement>('.studio-ident')!, document.querySelector<HTMLElement>('#main-menu')!)
-  .then(() => import('./main.ts'))
-  .catch((reason: unknown) => {
-    console.error(reason)
-    // Without WebGL the game has already said what is wrong.
-    if (!document.querySelector('.no-picture')) identFailed()
-  })
+await playIdent(
+  document.querySelector<HTMLElement>('.studio-ident')!,
+  document.querySelector<HTMLElement>('#main-menu')!,
+)
+import('./main.ts').catch((reason: unknown) => {
+  // In the offline edition the game follows right here in the same script and starts by itself. It cannot be asked
+  // for before it has read the save, and there is nothing to fetch that could fail.
+  if (__ONE_FILE__) return
+  console.error(reason)
+  // Without WebGL the game has already said what is wrong.
+  if (!document.querySelector('.no-picture')) identFailed()
+})
