@@ -9,6 +9,7 @@ import './regalia.css'
 import './desk.css'
 import './hand.css'
 import './tablet.css'
+import { tabletFan } from './tabletFan.ts'
 import { CARDS, EXTRAS, MANUALS, ARMS, CombatSim, type CardChoice } from './combat.ts'
 import { handCard, inspectTablet, spinHand } from './tablet.ts'
 import { sealCard } from './presentation.ts'
@@ -54,10 +55,11 @@ const audio: Parameters<typeof spinHand>[1] = {
   },
 }
 let skip = () => {}
+const refreshFan = tabletFan(grid, true)
 function deal(animate = false) {
   skip()
   grid.replaceChildren()
-  caption.textContent = 'Öppna ett kort och prova valet. Din sparfil ändras aldrig.'
+  caption.textContent = 'Tryck på ett kort för detaljer. Inget sparas.'
   hands[hand]!.forEach((id, i) => {
     run.cardLevels[id] = [0, 3, 7][i]!
   })
@@ -87,6 +89,7 @@ function deal(animate = false) {
         audio.tablet('choose')
         audio.tablet('dust')
         await sealCard(button)
+        deal()
         caption.textContent = 'Du valde ' + card.title + '. Spela igen eller prova nästa hand.'
       } finally {
         busy = false
@@ -95,6 +98,7 @@ function deal(animate = false) {
     }
     grid.append(button)
   })
+  refreshFan(true)
   if (animate) skip = spinHand([...grid.children] as HTMLElement[], audio, calm.matches)
 }
 grid.style.setProperty('--plates', 'url("' + new URL(mediaFile('tablets.png'), document.baseURI).href + '")')

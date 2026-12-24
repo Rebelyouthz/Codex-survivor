@@ -50,7 +50,10 @@ export class Narrator {
     this.bubble.append(this.who, line)
     host.append(this.bubble)
     audio.onVoiceStop = () => this.hide()
-    addEventListener('resize', () => this.place())
+    // A hidden caption must never reserve space in a newly opened menu.
+    addEventListener('resize', () => {
+      if (this.bubble.classList.contains('shown')) this.place()
+    })
   }
 
   /**
@@ -117,7 +120,9 @@ export class Narrator {
     this.bubble.hidden = false
     this.place()
     // The panel may still be filling in this frame; settle the spot before fading in.
+    const request = this.request
     requestAnimationFrame(() => {
+      if (request !== this.request) return
       this.place()
       this.bubble.classList.add('shown')
     })

@@ -1,6 +1,7 @@
 import { RingView } from './ringView.ts'
 import './expeditionMap.css'
 import './tablet.css'
+import { tabletFan } from './tabletFan.ts'
 import { inspectTablet, handCard, spinHand, rarityColors } from './tablet.ts'
 import { mediaFile } from './media.ts'
 import { fieldPins, drawSurvey, mapView, eliasObjective } from './expeditionMap.ts'
@@ -2614,6 +2615,7 @@ function refineCard(card: CardChoice, paths: PathOption[]) {
 /** What the toolbar under the hand is asking for, when a tap on a card should do something else than take it. */
 let handMode: '' | 'banish' | 'listen' = ''
 let settleHand = () => {}
+let refreshFan: (reset?: boolean) => void = () => {}
 /** Once a run: who Liv is to become. */
 function showCrossroads(run: CombatSim) {
   showModal('cards', crossroads(run.cardChoices.map((choice) => choice.id)), true)
@@ -2739,7 +2741,6 @@ function showCards(redrawn = false): void {
   grid.classList.add('tablets')
   grid.dataset.count = String(run.cardChoices.length)
   grid.append(...run.cardChoices.map((card) => handCard(card, run, progression.state.tuning)))
-  grid.querySelector('button')?.focus({ preventScroll: true })
   if (narrator.once(narration.cards, 'Narrator', false)) {
     const intro = document.createElement('p')
     intro.className = 'rank-intro'
@@ -2776,6 +2777,10 @@ function showCards(redrawn = false): void {
     modes.push(tool('scythe', 'Banish ' + run.banishes, () => arm('banish', modes[1]!, 'Send which away?')))
   for (const mode of modes) mode.setAttribute('aria-pressed', 'false')
   grid.after(tools)
+  refreshFan = tabletFan(grid)
+  refreshFan(true)
+  const focusCard = grid.previousElementSibling?.clientWidth ? '[data-side="center"]' : 'button'
+  grid.querySelector<HTMLButtonElement>(focusCard)?.focus({ preventScroll: true })
   settleHand = spinHand([...grid.children] as HTMLElement[],audio,calmMotion.matches)
 }
 
@@ -2797,6 +2802,7 @@ function useHandMode(target: HTMLButtonElement) {
   }
   const fresh = handCard(run.cardChoices[index]!, run, progression.state.tuning)
   target.replaceWith(fresh)
+  refreshFan()
   audio.ui('card')
   const button = modalContent.querySelector<HTMLButtonElement>('.card-voice-controls [aria-pressed="true"]')
   button?.click()

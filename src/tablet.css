@@ -209,48 +209,51 @@
   }
 }
 @media (max-width: 760px), (max-height: 550px) {
-  #modal-content.desk.reward-modal .cards.tablets {
+  #modal-content.desk.reward-modal .cards.tablets.compare {
     gap: 6px;
   }
-  #modal-content.desk.reward-modal .cards.tablets .reward-card[data-card] {
+  #modal-content.desk.reward-modal .cards.tablets.compare .reward-card[data-card] {
     aspect-ratio: auto;
-    flex: 1 0 300px;
+    flex: 1 0 min(300px, 100%);
     max-width: 470px;
-    height: clamp(121px, 20dvh, 164px);
+    height: auto;
+    min-height: 132px;
+    padding: 6px 6px 6px 25%;
     background: linear-gradient(100deg, #19171d, #111217 48%, #17161b);
     border: 1px solid #73604d;
     border-left: 3px solid var(--rarity);
     border-radius: 6px;
   }
-  #modal-content .tablets .tablet-frame {
-    width: 32%;
-    height: auto;
+  #modal-content .tablets.compare .tablet-frame {
+    width: auto;
+    height: 96%;
     aspect-ratio: 1/2;
+    left: 12.5%;
     top: 50%;
-    transform: translateY(-33%);
-    clip-path: polygon(50% 0, 95% 16%, 95% 48%, 50% 54%, 6% 48%, 6% 16%);
+    transform: translate(-50%, -50%);
     pointer-events: none;
   }
-  #modal-content .tablets .tablet-seal {
-    width: 9%;
-    left: 11.5%;
-    top: auto;
-    bottom: 6%;
+  #modal-content.desk.reward-modal .cards.tablets.compare .tablet-seal {
+    display: grid;
+    top: 66%;
+    left: calc(12.5% - 13px);
+    width: 26px;
   }
-  #modal-content .tablets .reward-card .tablet-face {
-    inset: 4% 1% 4% 32%;
+  #modal-content .tablets.compare .reward-card .tablet-face {
+    position: static;
+    gap: 4px;
     font-size: 12px;
   }
-  #modal-content.desk .tablets .reward-card .tablet-face strong {
+  #modal-content.desk .tablets.compare .reward-card .tablet-face strong {
     font-size: 18px;
   }
-  #modal-content.desk .tablets .reward-card .tablet-face .card-stat {
+  #modal-content.desk .tablets.compare .reward-card .tablet-face .card-stat {
     font-size: 13px;
   }
-  #modal-content.desk .tablets .reward-card .tablet-face :is(.tablet-link, .tablet-action, .card-rank) {
+  #modal-content.desk .tablets.compare .reward-card .tablet-face :is(.tablet-link, .tablet-action, .card-rank) {
     font-size: 11px;
   }
-  #modal-content .tablets .pips i {
+  #modal-content .tablets.compare .pips i {
     height: 8px;
     width: 5px;
   }
@@ -348,14 +351,6 @@ dialog.refine.tablet-info footer button:last-child {
     41% 6%
   );
 }
-@media (max-width: 760px), (max-height: 550px) {
-  #modal-content .tablets .reward-card[data-tablet] .tablet-frame {
-    clip-path: polygon(50% 0, 95% 16%, 95% 48%, 50% 54%, 6% 48%, 6% 16%);
-  }
-  #modal-content .tablets .reward-card[data-tablet] .tablet-frame {
-    max-width: 128px;
-  }
-}
 .daily-wheel {
   display: flex;
   align-items: center;
@@ -451,4 +446,308 @@ dialog.refine.tablet-info footer button:last-child {
 #modal-content.desk.reward-modal .try-info {
   margin-top: 15px;
   line-height: 1.45;
+}
+.tablet-pager {
+  display: none;
+}
+@media (max-width: 760px), (max-height: 550px) {
+  #modal:has(.cards.tablets) {
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+  #modal-content.desk.reward-modal:has(.tablets) {
+    width: 100%;
+    max-width: 100%;
+    --rail: 12px;
+    --k: 0.23;
+    padding: 6px 7px 10px;
+    max-height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  #modal-content.desk.reward-modal[data-view]:has(.try-info) > :is(.kicker, h2) {
+    margin: 0;
+    text-align: center;
+    padding: 0;
+  }
+  #modal-content.desk.reward-modal[data-view]:has(.try-info) > h2 {
+    font-size: clamp(25px, 4.4dvh, 36px);
+    line-height: 1.04;
+  }
+  #modal-content.desk.reward-modal:has(.tablets) > .kicker {
+    letter-spacing: 0.18em;
+    font-size: 10px;
+  }
+  #modal-content.desk.reward-modal .tablet-pager:not([hidden]) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    max-width: 100%;
+    margin: 4px 0;
+  }
+  .tablet-pager button {
+    background: linear-gradient(#2c3030, #10171d);
+    border: 1px solid #816441;
+    color: #ffe1a0;
+    height: 40px;
+    min-width: 44px;
+    padding: 0 10px;
+    border-radius: 4px;
+    font:
+      26px/1 Georgia,
+      serif;
+  }
+  .tablet-pager button:last-child {
+    font: 600 13px/1 system-ui;
+    margin-left: 6px;
+  }
+  .tablet-pager output {
+    font: 600 14px/1 system-ui;
+    color: #fce5b5;
+    min-width: 46px;
+    text-align: center;
+  }
+  /* The whole tablet rotates independently of the fan layout. */
+  #modal-content.desk.reward-modal .cards.tablets:not(.compare) {
+    display: grid;
+    grid-template-columns: 100%;
+    grid-template-rows: auto;
+    justify-items: center;
+    touch-action: pan-y;
+    isolation: isolate;
+    --wide: min(74%, clamp(170px, calc(49dvh - 106px), 306px));
+    --spread: min(22vw, 110px);
+    overflow: clip;
+    padding: 4px 0;
+    gap: 0;
+  }
+  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .reward-card[data-card] {
+    grid-area: 1/1;
+    width: var(--wide);
+    max-width: none;
+    height: auto;
+    z-index: 1;
+    transition:
+      translate 0.3s ease,
+      rotate 0.3s ease,
+      scale 0.3s ease,
+      filter 0.3s ease;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: pan-y;
+    transform: none;
+  }
+  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .reward-card[data-side='center'] {
+    z-index: 3;
+    filter: drop-shadow(0 6px 6px black);
+  }
+  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .reward-card[data-side='left'],
+  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .reward-card[data-side='right'] {
+    scale: 0.78;
+    filter: brightness(0.64) saturate(0.86);
+    translate: var(--spread) 1%;
+    rotate: 9deg;
+  }
+  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .reward-card[data-side='left'] {
+    translate: calc(-1 * var(--spread)) 1%;
+    rotate: -9deg;
+  }
+  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .reward-card[data-side='far'] {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .reward-card[data-card]:focus-visible {
+    filter: drop-shadow(0 1px 5px var(--rarity));
+  }
+  #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls {
+    margin: 4px auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    height: auto;
+    position: static;
+  }
+  #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls button {
+    font-size: 11px;
+    min-width: 0;
+    padding: 4px 7px;
+    min-height: 40px;
+  }
+  #modal-content.desk.reward-modal:has(.tablets) .try-info {
+    margin: 6px auto 0;
+    line-height: 1.25;
+    font-size: 12px;
+  }
+  #modal-content.desk.reward-modal:has(.tablets) .rank-intro {
+    margin: 4px auto;
+    font-size: 12px;
+  }
+  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .tablet-action {
+    font-size: 4.7cqw;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .reward-card[data-card] {
+    transition: none;
+  }
+}
+#modal-content.desk.reward-modal:has(.try-info) > h2#modal-heading {
+  margin-inline: auto;
+  text-align: center;
+}
+@media (max-width: 760px), (max-height: 550px) {
+  #modal-content.desk.reward-modal .cards.tablets:not(.compare) [data-side]:not([data-side='center']) .tablet-face {
+    opacity: 0.15;
+  }
+  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .tablet-face .card-rank {
+    font-size: 4.55cqw;
+  }
+  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .tablet-face strong {
+    font-size: 7.8cqw;
+  }
+  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .tablet-face .card-stat {
+    font-size: 5.5cqw;
+    text-wrap: balance;
+  }
+  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .tablet-face .tablet-link {
+    font-size: 4.8cqw;
+  }
+  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .tablet-face .card-growth {
+    font-size: 5cqw;
+  }
+  #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls button {
+    flex: 1 1 auto;
+    padding-inline: 4px;
+  }
+  #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls {
+    max-width: 410px;
+  }
+}
+@media (max-width: 760px) and (max-height: 670px) {
+  #modal-content.desk.reward-modal:has(.try-info) > .kicker {
+    display: none;
+  }
+  #modal-content.desk.reward-modal:has(.tablets) > .rank-intro {
+    font-size: 11px;
+    line-height: 1.2;
+  }
+  #modal-content.desk.reward-modal:has(.tablets) .try-info {
+    margin-top: 5px;
+    font-size: 11px;
+  }
+  #modal-content.desk.reward-modal .tablet-pager:not([hidden]) {
+    margin: 1px auto;
+  }
+}
+@media (max-width: 760px) and (max-height: 570px) and (orientation: portrait) {
+  #modal-content.desk.reward-modal:has(.try-info) h2#modal-heading {
+    display: none;
+  }
+  #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls button {
+    font-size: 10px;
+  }
+  #modal-content.desk.reward-modal:has(.tablets) .try-info {
+    font-size: 10px;
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  #modal-content.desk.reward-modal[data-view]:has(.tablets:not(.compare)) {
+    display: grid;
+    grid-template-columns: 52% 1fr;
+    grid-template-rows: 1fr auto auto auto 1fr;
+    align-items: center;
+    align-content: center;
+    justify-items: center;
+    gap: 4px;
+  }
+  #modal-content.desk.reward-modal:has(.tablets:not(.compare)) > :not(.cards) {
+    grid-column: 2;
+  }
+  #modal-content.desk.reward-modal .cards.tablets:not(.compare) {
+    --wide: min(72%, calc(50dvh - 36px));
+    --spread: min(13vw, 100px);
+    grid-area: 1/1/6/2;
+    width: 100%;
+  }
+  #modal-content.desk.reward-modal[data-view]:has(.tablets:not(.compare)) > h2#modal-heading {
+    font-size: 26px;
+    margin: 0;
+    text-align: center;
+    align-self: end;
+  }
+  #modal-content.desk.reward-modal:has(.tablets:not(.compare)) > .desk-seal {
+    display: none;
+  }
+  #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls {
+    gap: 5px;
+    margin: 0;
+    justify-content: center;
+  }
+  #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls button {
+    font-size: 11px;
+    flex: auto;
+    padding-inline: 6px;
+  }
+}
+@media (min-width: 761px) and (min-height: 551px) and (max-height: 940px) {
+  #modal-content.desk.reward-modal:has(.tablets) {
+    padding-block: 8px;
+    max-height: calc(100dvh - 28px);
+  }
+  #modal-content.desk.reward-modal[data-view]:has(.tablets) > h2#modal-heading {
+    font-size: 32px;
+    margin-block: 0 6px;
+  }
+  #modal-content.desk.reward-modal[data-view]:has(.tablets) > .kicker {
+    padding-block: 2px;
+  }
+  #modal-content.desk.reward-modal .cards.tablets .reward-card[data-card] {
+    flex-basis: min(31%, calc(50dvh - 124px), 315px);
+  }
+  #modal-content.desk.reward-modal:has(.tablets) > .rank-intro {
+    margin: 4px 10px 6px 100px;
+  }
+  #modal-content.desk.reward-modal:has(.tablets) .try-info {
+    margin-top: 8px;
+  }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  #modal-content.desk.reward-modal:has(.tablets) > .desk-seal {
+    --seal: 46px;
+  }
+  #modal-content.desk.reward-modal:has(.tablets):not(:has(.try-info)) > .kicker {
+    margin: 0 0 0 53px;
+    padding: 1px 0 0;
+  }
+  #modal-content.desk.reward-modal:has(.tablets):not(:has(.try-info)) > h2#modal-heading {
+    margin: 0 0 4px 53px;
+    font-size: 28px;
+  }
+  #modal-content.desk.reward-modal:has(.rank-intro) .cards.tablets:not(.compare) {
+    --wide: min(74%, clamp(152px, calc(49dvh - 119px), 306px));
+  }
+  #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls button svg {
+    width: 13px;
+    margin-right: 2px;
+  }
+  #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls button {
+    padding-inline: 3px;
+    letter-spacing: 0;
+  }
+}
+@media (max-width: 360px) and (orientation: portrait) {
+  #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls button svg {
+    display: none;
+  }
+  #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls button {
+    font-size: 10px;
+  }
+  #modal-content.desk.reward-modal:has(.tablets) > .rank-intro {
+    line-height: 1.12;
+    padding-block: 0;
+  }
 }

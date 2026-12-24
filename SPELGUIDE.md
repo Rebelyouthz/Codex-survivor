@@ -92,7 +92,7 @@ Shotguns and heavy rounds tear off limbs, and a rifle can take a head. Shooting 
 
 Every run begins with the katana in hand. Only a ranged weapon equipped in camp and a selected Reserve Holster weapon come along. To travel with just the blade, choose **Stow** under Gear & Inventory → Weapons and clear the reserve selection. Your weapons, mods and blueprints stay in your backpack. Weapons drawn during a run do not carry over.
 
-Open a tablet to inspect it. Back returns you to the hand without spending the choice. Future ranks assume the same rarity and current paths. Taking a card only changes the current run. At the Observatory, Mend permanently etches a card to heal up to 12 missing HP per pick. Prime adds 3 special charge per pick. They replace each other.
+On a phone, swipe across the cards or tap a side card to bring it to the front. Tap the centre card to inspect it. Compare all shows the whole hand in a list. On larger screens, select any tablet to inspect it. Back returns you to the hand without spending the choice. Future ranks assume the same rarity and current paths. Taking a card only changes the current run. At the Observatory, Mend permanently etches a card to heal up to 12 missing HP per pick. Prime adds 3 special charge per pick. They replace each other.
 
 At rank 8 on both cards, Meteor Shower and Gravity Well form Singularity, Chain Lightning and Waterfall form Tempest, and Rune Guard and North Star form Icebound. Each pair frees one automatic slot. The originals keep casting. A twin orb targets a foe within 13 m every 3.6 seconds and bursts at the target location. Each half uses its own damage bonuses.
 
