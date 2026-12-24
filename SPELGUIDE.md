@@ -10,9 +10,19 @@ On touchscreens, speed alone never triggers a swipe. Cross the square about 1.5 
 
 Navigate with the D-pad or LS, select with A, go back with B, cycle with LB/RB and scroll with RS. In Memory Weave, X previews and Y learns a skill. Touch or keyboard input switches back automatically.
 
+## The first descent
+
+Open the map from the minimap, **M** or Pause. The journal includes story replays, quests, challenges, achievements and a codex. Select the pack for equipment and options.
+
+At Stonehenge, charge the rune, break the seal and approach the stairs. The Ringbreaker rises under the gate. Dodge the circles before each stone lands. When all six have fallen, watch for his fists.
+
+At 5% health, press the right stick **R3**, press **F** or tap the shrinking ring once for each move. Vault onto his back, break the stone, strike the open collar and fire through the visor. If you miss, a longer window opens for that move. Collect the glowing chest before following the arrow onto the stair treads.
+
+In the first sector of the second expedition, track the cyan capsule on the map. Stay beside it until the hatch opens. Meet Elias at the hearth and bring him the Echo Shard from the second sector to gain five extra hit points on future runs.
+
 ## Sound and combat feedback
 
-The title opens with *Red Thread*. At the Hideout, *Home Fern* and birdsong give way to *Still Water* at night. Salisbury, Göbekli Tepe, Antarctica and Blåkulla each have a battle theme. Listen for the heavier mix when enemies and shots crowd the screen or your chain grows. *Deep Shaft* takes over on the spiral stairs. The map theme picks up where it left off after the descent. Bosses bring in *Kiln*.
+The title opens with *Red Thread*. At the Hideout, *Camp Cinders* and birdsong give way to *Still Water* at night. Salisbury, Göbekli Tepe, Antarctica and Blåkulla each have a battle theme. Listen for the heavier mix when enemies and shots crowd the screen or your chain grows. *Deep Shaft* takes over on the spiral stairs. The map theme picks up where it left off after the descent. *Ringbreaker* accompanies the guardian at the stairs. The final Wardens bring in *Kiln*.
 
 In **Gear & Inventory → Mods**, choose the weapon, then a socket. Tap a part to preview the fit on the measuring mat. **Original** lets you check the current build. Green values show gains and red values show losses. **Fit** spends the listed couplings. Listen for the threads turning, the magazine locking in or the grip tightening.
 
@@ -51,7 +61,7 @@ A pine falls in the direction of the last shot. Lure a pack past the trunk and s
 
 ## Campaign and the Hideout
 
-The campaign has three maps with three sectors each, about eight minutes per map. The objective panel shows how to charge the stone, break the marked vein, open passages and activate the time relay. Each passage stays sealed until enough Wardens have fallen, or until the sector clock on the panel runs out. Defeat the map's Warden to win. Track the purple Echo Shard in each map's second sector to unlock the secret ending.
+The campaign has four maps with three sectors each, about eight minutes per map. The objective panel shows how to charge the stone, break the marked vein, open passages and activate the time relay. Each passage stays sealed until enough Wardens have fallen, or until the sector clock on the panel runs out. Defeat the map's Warden to win. Track the purple Echo Shard in each map's second sector to unlock the secret ending.
 
 The Hideout unlocks after your first defeat or return. The fire burns at the centre of the camp and the houses stand around it with their doors to the flames. Gather supplies outside the shield ring and hold Interact at a building marker to raise it one phase at a time: each house is built the way it would be in the field, foundation first, then frame or walls, roof, and finally what is used inside. A house's menu opens only once it is finished, and inside you see that house's own seal and interior.
 

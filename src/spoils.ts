@@ -35,7 +35,7 @@ export type Cache = {
 /** A weapon part found in the field. It is in the bag the moment Liv touches it. */
 export type Find = { kind: ItemKind; rarity: Rarity }
 export type Egg = { species: PetSpecies; grade: number }
-export type Spoils = { couplings: number; coins: number; finds: Find[]; eggs?: Egg[] }
+export type Spoils = { tokens?: number; couplings: number; coins: number; finds: Find[]; eggs?: Egg[] }
 
 /** Parts for weapons that can lie in the field, by the names they carry at the workbench. */
 export const PART_NAMES = {

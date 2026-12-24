@@ -12,6 +12,8 @@ Spelet körs i webbläsaren med Three.js och WebGL 2. Profilen sparas i samma we
 
 ## Utveckling
 
+Om du bygger från den nedladdade zip-filen, kör först `python3 restore_assets.py` i mappen `Source`. Det packar upp ljud och 3D-modeller från `Play.html`. I Git finns filerna redan i `public`.
+
 Källkoden ligger på `main`. GitHub Pages läser den statiska webbversionen från roten på `gh-pages`.
 
 ```sh

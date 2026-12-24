@@ -51,9 +51,24 @@ with zipfile.ZipFile(dist/'Zero-Point-Recalled.zip','w',zipfile.ZIP_DEFLATED,com
   z.writestr('Zero Point Recalled/Play.html',html)
   z.write('SPELGUIDE.md','Zero Point Recalled/Game Guide.md')
   z.write('node_modules/three/LICENSE','Zero Point Recalled/Three-LICENSE.txt')
+  # Store the recordings and full meshes once. They are already inside the offline player.
+  z.writestr('Zero Point Recalled/Source/restore_assets.py', r"""# Run with Python 3 before building the source from the downloadable edition.
+import base64, json
+from pathlib import Path
+root = Path(__file__).resolve().parent
+html = (root.parent / 'Play.html').read_text(encoding='utf-8')
+for key, directory, suffix in [('nollAudio', 'audio', '.mp3'), ('zeroMedia', 'media', '')]:
+    target = root / 'public' / directory
+    target.mkdir(parents=True, exist_ok=True)
+    table = html.split('<script>window.'+key+'=', 1)[1].split(';</script>', 1)[0]
+    for name, value in json.loads(table).items():
+        if not name or Path(name).name != name or name in ('.','..'):
+            raise ValueError(name)
+        (target / (name+suffix)).write_bytes(base64.b64decode(value.split(',', 1)[1], validate=True))
+""")
   for path in files:
     if path.startswith('.'):continue
-    # Made from the full ones by small_bodies.py, and not used by this edition.
-    if path.endswith('.small.glb'):continue
+    if path.startswith('public/audio/') and Path(path).stem in audio: continue
+    if path.startswith('public/media/') and Path(path).name in media: continue
     z.write(path,'Zero Point Recalled/Source/'+path)
 (dist/'.nojekyll').touch()

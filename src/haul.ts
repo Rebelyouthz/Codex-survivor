@@ -112,6 +112,7 @@ const sources: Record<ChestSource, string> = {
   champion: "A champion's chest",
   hunter: "The Skinwalker's chest",
   king: "The Bone King's chest",
+  ringbreaker: "Ringbreaker's hoard",
   warden: "The Warden's chest",
   trial: 'Won in a trial',
 }
@@ -130,6 +131,7 @@ type Stage = Pick<Climb, 'tints' | 'cue'> & {
 export const stayOf = (gift: Gift) => (keeps(gift) ? 'keep' : 'run') as 'keep' | 'run'
 export const STAYS = { keep: 'Keep', run: 'This run' } as const
 const stepOf = (gift: Gift) =>
+  gift.token ? 'At the Reliquary' : gift.gun ? 'Weapon' :
   gift.egg
     ? 'Hatches at the camp'
     : gift.gear

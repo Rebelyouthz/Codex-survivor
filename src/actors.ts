@@ -3126,6 +3126,7 @@ export class Actors {
     rig.root.visible = this.heroShadow.visible = true
     rig.root.position.set(x, z, y)
     rig.root.rotation.set(0, this.yaw, 0)
+    this.hero.weapon.quaternion.identity()
     this.heroShadow.position.set(x, 0.018, y)
     this.hero.secondary.visible = false
     this.hero.weapon.visible = !!weapon
@@ -3274,6 +3275,25 @@ export class Actors {
     for (const [id, gun] of this.hero.guns) gun.model.visible = id === weapon
   }
 
+  ringReady=false
+  finishPose(pos:THREE.Vector3,target:THREE.Vector3,yaw:number,duel:import('./ringbreaker.ts').RingDuel,twist:number,slash:number,recoil:number) {
+    const shooting=duel.phase===3
+    const weapon=shooting?'pistol':'katana'
+    this.placeHero(pos.x,pos.z,pos.y,weapon)
+    const {rig}=this.hero
+    const swing=duel.phase===1 ? Math.max(0,1-duel.progress*2) : 0
+    rig.root.rotation.set(0,yaw,twist*.21,'YXZ')
+    rig.pose({
+      time:(this.lastMotion??0)+duel.age/260,weapon,
+      profile:shooting?gunProfiles.pistol:undefined,
+      strike:swing,bladeStep:2,stab:shooting?0:slash, recoil,
+      tuck:duel.phase===0?Math.sin(duel.progress*Math.PI)*.65:0,
+    })
+    if(shooting || slash>.16) this.hero.weapon.lookAt(target)
+    this.heroShadow.visible=pos.y<.45
+    this.heroShadow.position.set(pos.x,.02,pos.z)
+    this.reticle.visible=this.guard.visible=false
+  }
   private emberTick = -1
   fallTime = 0
   private animateHero(sim: CombatSim, dt: number) {
@@ -3636,7 +3656,7 @@ export class Actors {
     if (sample) this.trailTick = sim.tick
 
     for (const enemy of sim.enemies) {
-      if (!enemy.active) continue
+      if (!enemy.active || (this.ringReady && enemy===sim.guardian?.foe)) continue
       const ram = enemy.kind === 'ram'
       const seer = enemy.kind === 'seer'
       const aerial = enemy.shrike && !enemy.crippled

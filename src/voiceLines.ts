@@ -1,4 +1,4 @@
-export type Speaker = 'Liv' | 'Sera' | 'Inez' | 'Narrator'
+export type Speaker = 'Elias' | 'Liv' | 'Sera' | 'Inez' | 'Narrator'
 
 // These lines are also used as subtitles. A changed line gets a new asset key.
 export const narration = {

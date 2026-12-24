@@ -1,3 +1,7 @@
+import { RingView } from './ringView.ts'
+import './expeditionMap.css'
+import { fieldPins, drawSurvey, mapView, eliasObjective } from './expeditionMap.ts'
+import { journalText, pages, type JournalPage } from './fieldJournal.ts'
 import { mapThemes, pressure } from './scoreDirector.ts'
 import { directory, errands } from './directory.ts'
 import { THREAT_MAX, threatName, threatTerms } from './threat.ts'
@@ -186,7 +190,11 @@ const SHARP = [1.8, 1.5, 1.2, 1]
 const DAY = 86_400_000
 function keptSharpness(): { at: number; closed?: number; day?: number } {
   try {
-    const kept = JSON.parse(localStorage.getItem('noll.sharp') ?? '{}') as { at?: number; closed?: number; day?: number }
+    const kept = JSON.parse(localStorage.getItem('noll.sharp') ?? '{}') as {
+      at?: number
+      closed?: number
+      day?: number
+    }
     const fresh = Date.now() / DAY - (kept.day ?? 0) < 7
     return { at: Number(kept.at) || 1.5, closed: fresh ? kept.closed : undefined }
   } catch {
@@ -196,7 +204,11 @@ function keptSharpness(): { at: number; closed?: number; day?: number } {
 const sharpnessFor = () => {
   const dpr = window.devicePixelRatio || 1
   const kept = keptSharpness()
-  return new Sharpness(SHARP.map((s) => Math.min(dpr, s)), kept.at, kept.closed)
+  return new Sharpness(
+    SHARP.map((s) => Math.min(dpr, s)),
+    kept.at,
+    kept.closed,
+  )
 }
 function resharpen(scale: number) {
   renderer.setPixelRatio(scale)
@@ -225,11 +237,13 @@ const scene = new THREE.Scene()
 const camera = new THREE.PerspectiveCamera(54, 1, 0.1, 160)
 const world = new World(scene)
 const actors = new Actors(scene)
+const ringView = new RingView(scene)
 /** What opens or turns before her eyes, out in the world. */
 const showpiece = new Showpiece()
 scene.add(showpiece.root)
 let cameraHeight = 0
-let nextMix = 0, combatMix = 0.15
+let nextMix = 0,
+  combatMix = 0.15
 actors.onStep = (x, z, heading, side) => audio.step(world.plant(x, z, heading), side)
 /** Keeps notes on how each run was drawn, for the settings screen. */
 const gauge = new Gauge()
@@ -627,6 +641,18 @@ let hiddenUntilReady = false
 let guided = true
 let trackedSupply: FieldNode | undefined
 let trackEcho = false
+let rescuePod: Location | undefined
+let hatchTime = 0
+let trackRescue = false
+let chartTick = -10
+const miniSurvey = document.createElement('button')
+miniSurvey.id = 'mini-survey'
+miniSurvey.dataset.action = 'survey'
+miniSurvey.setAttribute('aria-label', 'Open sector map')
+miniSurvey.innerHTML = '<canvas width="188" height="188"></canvas>'
+const miniCanvas = miniSurvey.querySelector('canvas')!
+hud.querySelector('.hud-score')!.append(miniSurvey)
+
 let trial = false
 let hudSignature = ''
 let seed = 0
@@ -684,6 +710,10 @@ controller.configure({ aimDeadzone: settings.aimDeadzone, swipes: true, buttonSp
 
 function showScreen(next: Screen): void {
   haul = {}
+  rescuePod = undefined
+  trackRescue = false
+  chartTick = -10
+  hatchTime = 0
   trackEcho = false
   element('echo-track').hidden = true
   way.end()
@@ -960,7 +990,8 @@ function campChest(title: string, goods: Reward[], scene: Scene, done: () => voi
   const still = calmMotion.matches
   const { items, rest } = shareOut(goods, MOST)
   const tints = GRADES.map((grade) => rarityColors[grade]!)
-  const gradeOf = (rarity?: string) => (rarity === 'Relic' ? 4 : Math.max(0, GRADES.indexOf(rarity as (typeof GRADES)[number])))
+  const gradeOf = (rarity?: string) =>
+    rarity === 'Relic' ? 4 : Math.max(0, GRADES.indexOf(rarity as (typeof GRADES)[number]))
   const grade = gradeOf(scene.grade)
   const spot = { x: 0, y: 3.1 }
   const { size } = SpoilsView.stance({ ...spot, grade })
@@ -1022,11 +1053,7 @@ function campChest(title: string, goods: Reward[], scene: Scene, done: () => voi
 const SHEETS = ['early', 'later', 'fourth']
 function panelArt(picture: number) {
   return (
-    '<div aria-hidden="true" class="scene-art ' +
-    SHEETS[picture >> 2] +
-    '" style="--row:' +
-    (picture % 4) +
-    '"></div>'
+    '<div aria-hidden="true" class="scene-art ' + SHEETS[picture >> 2] + '" style="--row:' + (picture % 4) + '"></div>'
   )
 }
 function playScene(key: string, done: () => void = closeModal, replay = false) {
@@ -1084,7 +1111,7 @@ function memoryBook() {
     'archive',
     '<span class="kicker">MERIDIAN / ANCHOR ARCHIVE</span><h2 id="modal-heading">Memory Archive</h2><p>' +
       clues +
-      ' of 3 notes · Break the purple Echo Shard in sector two of each map.</p><div class="memory-list">' +
+      ' of 4 notes · Break the purple Echo Shard in sector two of each map.</p><div class="memory-list">' +
       keys
         .map(
           (key) =>
@@ -1691,6 +1718,7 @@ function startRun(endless = false, short = false, perimeter = false): void {
     perimeter,
     oneHand: settings.oneHand && profile.stats.deaths > 0,
     route,
+    ringbreaker: route && !trial && selectedStage === 1,
     stage: perimeter ? 1 : selectedStage,
     threat: route ? threatOf(selectedStage) : 0,
     seed,
@@ -1794,10 +1822,30 @@ function meetField(active: CombatSim) {
 
 /** Caches and traps keep clear of the stones, trees and ore that stand in this sector. */
 function furnishSector(active: CombatSim) {
+  rescuePod = undefined
+  trackRescue = false
+  if (active.stage === 2 && active.phase === 1 && active.route && !progression.state.memories.includes('elias-free')) {
+    for (let i = 0; i < 36; i++) {
+      const angle = i * 2.4
+      const x = Math.cos(angle) * (9 + (i % 7)),
+        y = Math.sin(angle) * (9 + (i % 7))
+      if (
+        !world.open(x, y, 2.4) ||
+        field.nodes.some((n) => Math.hypot(n.x - x, n.y - y) < 3.3) ||
+        active.objectives.some((n) => Math.hypot(n.x - x, n.y - y) < 4)
+      )
+        continue
+      rescuePod = { x, y }
+      world.setCapsule(x, y, false)
+      break
+    }
+  }
   active.furnish(
     active.phase,
     (x, y, room) =>
-      world.open(x, y, room) && field.nodes.every((n) => (n.x - x) ** 2 + (n.y - y) ** 2 > (room + 0.9) ** 2),
+      (!rescuePod || Math.hypot(x - rescuePod.x, y - rescuePod.y) > room + 2.5) &&
+      world.open(x, y, room) &&
+      field.nodes.every((n) => (n.x - x) ** 2 + (n.y - y) ** 2 > (room + 0.9) ** 2),
   )
 }
 
@@ -2050,14 +2098,18 @@ function updateHud(): void {
   )
   const objective = sim.activeObjective
   if (sim.route && !hiddenUntilReady)
-    world.setRouteTarget(objective?.x ?? 0, objective?.y ?? 0, objective?.kind ?? 'off')
+    world.setRouteTarget(
+      objective?.x ?? 0,
+      objective?.y ?? 0,
+      sim.guardian?.finishing ? 'off' : (objective?.kind ?? 'off'),
+    )
   let kind =
     objective?.kind === 'ore'
       ? 'MAIN QUEST · MINE ORE'
       : objective?.kind === 'passage'
         ? 'PASSAGE · NEXT SECTOR'
         : 'MAIN QUEST'
-  const boss = sim.enemies.find((enemy) => enemy.active && enemy.kind === 'boss')
+  const boss = sim.guardian?.foe ?? sim.enemies.find((enemy) => enemy.active && enemy.kind === 'boss')
   // The bar belongs to the Warden. Until he stands there, the champion closest to Liv may use it.
   let champion: import('./combat.ts').Enemy | undefined
   if (!boss)
@@ -2077,7 +2129,12 @@ function updateHud(): void {
     setProgress('boss-health', champion.health, champion.maxHealth)
   } else if (boss && element('boss-hud').dataset.temper) delete element('boss-hud').dataset.temper
   if (boss) {
-    changeText('boss-name', ['Ring Warden', 'The Prism', 'The Curator', 'Bockfot, Host of Blåkulla'][sim.stage - 1]!)
+    changeText(
+      'boss-name',
+      boss === sim.guardian?.foe
+        ? 'Ringbreaker'
+        : ['Ring Warden', 'The Prism', 'The Curator', 'Bockfot, Host of Blåkulla'][sim.stage - 1]!,
+    )
     element('boss-health').classList.toggle('warding', boss.wardLoad > 0.045 && boss.wardUntil > sim.tick)
     setProgress('boss-health', boss.health, boss.maxHealth)
   }
@@ -2096,6 +2153,13 @@ function updateHud(): void {
       distance < 1.75
         ? 'Stay inside the ring'
         : compassNames[Math.round((Math.atan2(dx, -dy) * 4) / Math.PI + 8) % 8] + ' · ' + Math.ceil(distance) + ' m'
+  }
+  if (sim.guardian?.foe) {
+    kind = 'GUARDIAN · SALISBURY'
+    guide = sim.guardian.intact ? 'Dodge the marked ground' : 'Watch his fists'
+  } else if (objective?.id === 'door1' && sim.guardian && !sim.sealRemaining(objective)) {
+    if (sim.guardian.mode !== 'dead') goal = 'Approach the sealed stairs'
+    else guide = 'Follow the arrow · stand on the stairs'
   }
   if (sim.gatesCleared && !boss) {
     kind = "WARDEN'S SEAL"
@@ -2171,11 +2235,23 @@ function updateHud(): void {
     changeText('echo-label', trackEcho ? 'Track main quest' : 'Side quest · Trace the note')
     if (trackEcho) {
       goalPoint = echo
-      kind = 'SIDE QUEST · SONG ' + sim.stage + ' / 3'
+      kind = 'SIDE QUEST · SONG ' + sim.stage + ' / 4'
       goal = 'Break the purple Echo Shard'
       guide = Math.hypot(echo.x - player.x, echo.y - player.y) < 2 ? holdHint() + ' to mine' : direction(player, echo)
     }
   } else trackEcho = false
+  const rescue = eliasObjective(progression, sim, rescuePod)
+  if (trackRescue && !rescue) trackRescue = false
+  if (rescue && trackRescue && !sim.perimeter) {
+    goalPoint = rescue
+    kind = 'RESCUE · ELIAS'
+    goal = 'Reach the sealed capsule'
+    guide = direction(player, rescue)
+  }
+  if (screen === 'run' && (sim.tick < chartTick || sim.tick - chartTick >= 8)) {
+    chartTick = sim.tick
+    drawSurvey(miniCanvas, sim, fieldPins(sim, field, echo, rescue), goalPoint)
+  }
   // Outside the expedition the guide home has already written its own.
   if (!sim.perimeter) {
     changeText('objective-kind', kind)
@@ -2242,7 +2318,10 @@ function setProgress(id: string, value: number, max: number): void {
 
 /** How to use what was just unlocked: with keys and mouse, then with touch. */
 const gateHints: Record<string, [string, string]> = {
-  dash: ['Press Space while you move', 'Swipe the left stick past its rim, the way you want to go. The dash badge does the same.'],
+  dash: [
+    'Press Space while you move',
+    'Swipe the left stick past its rim, the way you want to go. The dash badge does the same.',
+  ],
   katana: ['Press F when a charge tier is full', 'Tap the glowing core when a charge tier is full'],
 }
 function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
@@ -2708,7 +2787,8 @@ function showHaul(run: CombatSim) {
             document.body.classList.add('showing')
             actors.spoils.shown = { chest, look: showpiece.chest }
             // Beside it, on the side she already is, and turned towards it.
-            const side = (run.player.x - chest.x) * Math.cos(from) - (run.player.y - chest.y) * Math.sin(from) < 0 ? -1 : 1
+            const side =
+              (run.player.x - chest.x) * Math.cos(from) - (run.player.y - chest.y) * Math.sin(from) < 0 ? -1 : 1
             const reach = 1.4 + size * 0.1
             const turn = from + side * 1.95
             actors.stand.x = chest.x + Math.sin(turn) * reach
@@ -2851,7 +2931,39 @@ function useHandMode(target: HTMLButtonElement) {
   return true
 }
 
-function showPause(background = false): void {
+function showJournal(page: JournalPage = 'Map') {
+  if (!sim || screen === 'intro') return
+  const active = sim
+  const rescue = eliasObjective(progression, active, rescuePod)
+  const echo =
+    active.route && active.phase === 2 && !progression.state.memories.includes(chapterKey(active.stage, 'shard'))
+      ? field.nodes.find((n) => n.kind === 'essence' && !n.cooldown)
+      : undefined
+  const tabs = pages.map((tab) => `<button data-log="${tab}" aria-pressed="${page === tab}">${tab}</button>`).join('')
+  const track =
+    rescue && !active.perimeter
+      ? '<button data-action="rescue-track">' + (trackRescue ? 'Track main quest' : 'Track rescue') + '</button>'
+      : echo
+        ? '<button data-action="echo-map">' + (trackEcho ? 'Track main quest' : 'Track shard') + '</button>'
+        : ''
+  showModal(
+    'logbook',
+    `<div class="log-head"><h2 id="modal-heading">${page}</h2><button class="primary" data-action="close">Resume</button></div>
+    <div class="log-tabs">${tabs}</div><div class="log-body">${journalText(page, progression, active)}</div>
+    <div class="log-actions">${page === 'Map' || page === 'Quests' ? track : ''}<button data-action="report">Loadout &amp; options</button></div>`,
+    true,
+  )
+  const body = modalContent.querySelector('.log-body')!
+  if (page === 'Map') {
+    body.append(mapView(active, fieldPins(active, field, echo, rescue), goalPoint))
+    const objective = document.createElement('p')
+    objective.textContent = element('objective').textContent
+    body.prepend(objective)
+  }
+  modalContent.querySelector<HTMLElement>('[aria-pressed=true]')?.focus({ preventScroll: true })
+}
+function showPause(background = false, reportOnly = false): void {
+  if (!background && !reportOnly && sim && screen !== 'intro') return showJournal()
   const exitAction =
     screen === 'run'
       ? canReturn(progression.state)
@@ -2863,6 +2975,7 @@ function showPause(background = false): void {
     `
     <span class="kicker">EXPEDITION PAUSED</span>
     <h2 id="modal-heading">Paused</h2>
+    ${sim && screen !== 'intro' ? '<button class="secondary" data-action="survey">Map &amp; journal</button>' : ''}
     <div class="field-report"></div>
     ${background ? '<p>The expedition paused when the game went into the background.</p>' : ''}
     <div class="modal-actions">
@@ -2974,7 +3087,12 @@ function showControls(): void {
   const gestures = padMenus.active
     ? padGestures
     : [
-        ['agility', 'Move & dash', 'Put your thumb down anywhere in the lower left corner and the stick comes to it. Swipe past the rim to dash or roll that way, or tap the dash badge.', 'WASD · Space'],
+        [
+          'agility',
+          'Move & dash',
+          'Put your thumb down anywhere in the lower left corner and the stick comes to it. Swipe past the rim to dash or roll that way, or tap the dash badge.',
+          'WASD · Space',
+        ],
         assisted
           ? ['katana', 'Auto attack', 'Close the distance. Liv aims and chains her strikes automatically.', 'Move']
           : ['pistol', 'Aim & attack', 'Hold the right stick toward a target to chain attacks.', 'Mouse · Hold click'],
@@ -2986,7 +3104,12 @@ function showControls(): void {
         ],
         assisted
           ? ['surge', 'Special', 'Tap the glowing core when it is charged.', 'F']
-          : ['surge', 'Special', 'Tap the glowing core, or swipe the right stick past its rim with Special Swipe enabled.', 'F'],
+          : [
+              'surge',
+              'Special',
+              'Tap the glowing core, or swipe the right stick past its rim with Special Swipe enabled.',
+              'F',
+            ],
         [
           'reaver-rite',
           'Rite & relic',
@@ -3405,8 +3528,12 @@ document.addEventListener(
 document.addEventListener('click', async (event) => {
   const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button') : null
   if (!target || target.disabled || claiming || (way.left && !modalKind)) return
+  if (target.dataset.log && modalKind === 'logbook') {
+    showJournal(target.dataset.log as JournalPage)
+    return
+  }
   if (target.dataset.memory && progression.state.memories.includes(target.dataset.memory)) {
-    playScene(target.dataset.memory, memoryBook, true)
+    playScene(target.dataset.memory, modalKind === 'logbook' ? () => showJournal('Storyline') : memoryBook, true)
     return
   }
   if (
@@ -3565,11 +3692,26 @@ document.addEventListener('click', async (event) => {
     case 'menu':
       enterMenu()
       break
+    case 'survey':
+      if (!panelOpen && (!modalKind || modalKind === 'pause')) showJournal()
+      break
+    case 'report':
+      showPause(false, true)
+      break
+    case 'echo-map':
+    case 'rescue-track':
+      if (target.dataset.action === 'echo-map') trackEcho = !trackEcho
+      else trackRescue = !trackRescue
+      closeModal()
+      audio.fieldCue('field-pin')
+      chartTick = -10
+      updateHud()
+      break
     case 'pause':
       showPause()
       break
     case 'close':
-      if (modalKind === 'pause') audio.start()
+      if (modalKind === 'pause' || modalKind === 'logbook') audio.start()
       closeModal()
       break
     case 'controls':
@@ -3654,6 +3796,10 @@ document.addEventListener('click', async (event) => {
 
 document.addEventListener('keydown', (event) => {
   if (claiming || modalKind === 'ending' || (way.left && !modalKind)) return
+  if (event.code === 'KeyM' && !event.repeat && !panelOpen && !halted) {
+    if (modalKind === 'logbook') closeModal()
+    else if (!modalKind && (screen === 'camp' || screen === 'run')) showJournal()
+  }
   if (event.code === 'Escape') {
     if (
       ['recall', 'unlock'].includes(modalKind) ||
@@ -3861,7 +4007,7 @@ function tellShard() {
   playScene(chapterKey(stage, 'shard'), () => {
     closeModal()
     rewardScreen('A note for the Anchor', [
-      { key: 'fragments', label: 'Memory ' + stage + ' of 3', amount: 1, rarity: 'Legendary' },
+      { key: 'fragments', label: 'Memory ' + stage + ' of 4', amount: 1, rarity: 'Legendary' },
     ])
   })
 }
@@ -3893,9 +4039,58 @@ function placeLid() {
     y = Math.round(((1 - lidPoint.y) / 2) * innerHeight)
   lidTag.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`
 }
+function updateRescue(active: CombatSim, p: Location, dt: number) {
+  const spot = eliasObjective(progression, active, rescuePod)
+  if (!spot || !dt) return false
+  const dist = Math.hypot(spot.x - p.x, spot.y - p.y)
+  const known = progression.state.memories
+  if (active.perimeter) {
+    if (dist < 1.6) {
+      const scene = known.includes('elias-home') ? 'elias-repair' : 'elias-home'
+      playScene(scene, () => {
+        closeModal()
+        if (scene === 'elias-repair') toast('Elias · +5 max HP on future expeditions')
+        else toast(known.includes('a2-shard') ? 'Elias · Signal recovered' : 'Find the Echo Shard in the Glass Desert')
+      })
+      return true
+    }
+    return false
+  }
+  if (dist < 5 && !known.includes('elias-call')) {
+    trackRescue = true
+    playScene('elias-call')
+    return true
+  }
+  if (dist >= 2.4) {
+    if (hatchTime > 0) world.hatch(0)
+    hatchTime = 0
+    return false
+  }
+  if (!hatchTime) audio.fieldCue('pod-seal')
+  hatchTime += dt
+  world.hatch(Math.min(1, hatchTime / 1.5))
+  if (hatchTime < 1.5) {
+    element('work').hidden = false
+    changeText('work-title', 'Elias · Opening hatch')
+    changeText('work-info', 'Stay close')
+    changeText('work-next', '')
+    setProgress('work-progress', hatchTime, 1.5)
+    return true
+  }
+  hatchTime = 0
+  trackRescue = false
+  element('work').hidden = true
+  playScene('elias-free', () => {
+    closeModal()
+    audio.reward()
+    toast('Elias rescued · Meet him at the hearth')
+  })
+  return true
+}
 function updateField(p: Location, dt: number, interact: boolean) {
   field.update(dt)
   if (shardFound && sim?.status === 'active' && !panelOpen) tellShard()
+  if (!modalKind && sim && updateRescue(sim, p, dt)) return true
   const aim = sim?.objectives.find(
     (o) => !o.complete && (!sim?.route || o === sim.activeObjective) && Math.hypot(o.x - p.x, o.y - p.y) < 1.75,
   )
@@ -4184,7 +4379,8 @@ function pointToGoal(p: Location) {
   const marker = element('guide-arrow')
   const t = goalPoint
   const distance = t ? Math.hypot(t.x - p.x, t.y - p.y) : 0
-  const hidden = !t || distance < 1.65 || !!modalKind || claiming || panelOpen
+  const hidden =
+    !t || (t === sim?.guardian?.foe && distance < 7) || distance < 1.65 || !!modalKind || claiming || panelOpen
   if (marker.hidden !== hidden) marker.hidden = hidden
   if (hidden || !t) return
   const angle = Math.atan2(t.x - p.x, (p.y - t.y) * 0.87)
@@ -4581,7 +4777,7 @@ function frame(now: number): void {
     else if (!modalKind && !panelOpen && !claiming && settling !== 'no') campaignBeats(active)
     else if (!modalKind && !panelOpen && !claiming && !impactFreeze) {
       // Real-time 60 Hz simulation. Only a deliberate Timebreak slows the clock.
-      accumulator += delta * active.timeScale
+      accumulator += delta * (active.guardian?.finishing ? 1 : active.timeScale)
       const step = 1 / 60
       while (
         !impactFreeze &&
@@ -4592,6 +4788,17 @@ function frame(now: number): void {
         (active.status === 'active' || active.status === 'surge')
       ) {
         const input: import('./combat').InputFrame = controller.sample()
+        if (active.guardian?.finishing && active.status === 'active') {
+          const tap = ringView.takePress()
+          input.finish = tap || input.rite || input.special
+          active.step(input)
+          accumulator -= step
+          if (!active.guardian.finishing) {
+            inputTime = -Infinity
+            toast('Ringbreaker defeated · Collect your hoard, then follow the arrow')
+          }
+          continue
+        }
         if (active.status === 'active') {
           const near = updateField(active.player, step, !!input.interact)
           if (panelOpen || modalKind || claiming) {
@@ -4713,7 +4920,16 @@ function frame(now: number): void {
             world.workImpact(event.x, event.y, false, true)
           }
           if (event.type === 'host' && settings.shake) {
-            const jolt = { doom: 0.85, land: 0.3, knock: 0.27, tap: 0.4, erupt: 0.2, charge: 0.16, stuck: 0.34, rise: 0.4 }[event.source ?? '']
+            const jolt = {
+              doom: 0.85,
+              land: 0.3,
+              knock: 0.27,
+              tap: 0.4,
+              erupt: 0.2,
+              charge: 0.16,
+              stuck: 0.34,
+              rise: 0.4,
+            }[event.source ?? '']
             if (jolt) shake = Math.max(shake, jolt)
           }
           if (settings.shake && ['explosion', 'hurt', 'parry'].includes(event.type))
@@ -4730,6 +4946,11 @@ function frame(now: number): void {
           }
         }
       }
+      if (active.guardian?.cues.length)
+        for (const cue of active.guardian.cues.splice(0)) {
+          audio.fieldCue(cue)
+          if ((cue === 'megalith-crash' || cue === 'pistol') && settings.shake && !calmMotion.matches) shake = 0.17
+        }
       if (!active.perimeter) changePhase()
       campaignBeats(active)
       if (active.status === 'chest') {
@@ -4769,7 +4990,9 @@ function frame(now: number): void {
       actors.window = world.window
       actors.sync(
         sim,
-        way.left || modalKind || panelOpen || claiming || impactFreeze ? 0 : delta * sim.timeScale,
+        way.left || modalKind || panelOpen || claiming || impactFreeze
+          ? 0
+          : delta * (sim.guardian?.finishing ? 0.1 : sim.timeScale),
         camera,
       )
       if (!way.left && !modalKind && !panelOpen && !claiming) turf.bodies(sim)
@@ -4793,7 +5016,12 @@ function frame(now: number): void {
     nextMix = now + 250
     combatMix = pressure(awake(sim.enemies), awake(sim.projectiles), sim.combo)
   }
-  const mapTrack = mapThemes[selectedStage - 1] ?? mapThemes[0]
+  const mapTrack =
+    sim?.route && sim.phase === 1 && sim.stage === 1
+      ? 'chalk-hunt'
+      : sim?.route && sim.stage === 2 && sim.phase === 2
+        ? 'glass-engine'
+        : (mapThemes[selectedStage - 1] ?? mapThemes[0])
   const ambient =
     currentBiome === 'desert'
       ? 'gobekli'
@@ -4807,12 +5035,26 @@ function frame(now: number): void {
   const atFire = screen === 'camp' && (!sim || sim.inCamp)
   const day = atFire && world.campPhase !== 'NIGHT'
   const track =
-    screen === 'intro' ? 'prologue'
-    : way.left && way.stairs ? 'deep-shaft'
-    : atFire ? day ? 'home-fern' : 'still-water'
-    : (sim?.host.here || (!element('boss-hud').hidden && !element('boss-hud').dataset.temper)) ? 'kiln'
-    : sim?.endless ? 'iron-depths' : mapTrack
-  audio.music(track, day ? 'fern-birds' : 'amb-' + ambient, track === mapTrack || track === 'iron-depths' ? combatMix : 1)
+    screen === 'intro'
+      ? 'prologue'
+      : way.left && way.stairs
+        ? 'deep-shaft'
+        : atFire
+          ? day
+            ? 'camp-cinders'
+            : 'still-water'
+          : sim?.guardian?.foe
+            ? 'ringbreaker'
+            : sim?.host.here || (!element('boss-hud').hidden && !element('boss-hud').dataset.temper)
+              ? 'kiln'
+              : sim?.endless
+                ? 'iron-depths'
+                : mapTrack
+  audio.music(
+    track,
+    day ? 'fern-birds' : 'amb-' + ambient,
+    track === mapTrack || track === 'iron-depths' ? combatMix : 1,
+  )
   world.update(now / 1000, hero)
   if (completedSite && !world.building) completedSite()
   // In the hall of the host the picture steps back and leans towards him: his floor is part of the fight.
@@ -4844,6 +5086,16 @@ function frame(now: number): void {
   camera.position.x += recoilCamera.x
   camera.position.z += recoilCamera.y
   camera.lookAt(focus.x + recoilCamera.x, 0, focus.z + recoilCamera.y)
+  ringView.sync(
+    screen === 'run' && !way.left ? sim : undefined,
+    actors,
+    camera,
+    delta,
+    calmMotion.matches,
+    settings.blood,
+    fighting,
+    padMenus.active,
+  )
   camera.updateMatrixWorld()
   world.fitView(camera)
   sight.eye.copy(camera.position)

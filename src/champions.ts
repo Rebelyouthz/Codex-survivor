@@ -99,7 +99,7 @@ export const CHEST_TICKS = 20
 export const CHEST_REACH = 1.6
 export const MOST_CHESTS = 5
 
-export type ChestSource = 'champion' | 'hunter' | 'king' | 'warden' | 'trial'
+export type ChestSource = 'ringbreaker' | 'champion' | 'hunter' | 'king' | 'warden' | 'trial'
 export type WarChest = {
   x: number
   y: number
@@ -130,13 +130,15 @@ export type Gift = {
   gear?: string
   /** A part for a weapon. It lies in the pack when she comes home. */
   part?: boolean
+  token?: boolean
+  gun?: boolean
   /** The card as it was before the chest, so that the page can say what it gives now and what it gave. */
   card?: import('./combat.ts').CardChoice
   quality?: number
   pathId?: string
 }
 /** Hers after the run too. Everything else out of a chest is for this run only. */
-export const keeps = (gift: Gift) => !!(gift.egg || gift.gear || gift.part)
+export const keeps = (gift: Gift) => !!(gift.token || gift.gun || gift.egg || gift.gear || gift.part)
 export type Haul = { grade: number; source: ChestSource; gifts: Gift[]; coins: number; chest: WarChest }
 
 export type TrialId = 'toll' | 'steel' | 'unscathed' | 'circle' | 'marked' | 'lights'

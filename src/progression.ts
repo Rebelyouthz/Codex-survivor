@@ -1104,7 +1104,7 @@ export class Progression {
     return {
       rate: worn.rate,
       power: worn.power,
-      health: worn.health + bonus.health + 12 * built('hearth') + 10 * built('home') + 6 * built('stash'),
+      health: worn.health + bonus.health + (this.#state.memories.includes('elias-repair') ? 5 : 0) + 12 * built('hearth') + 10 * built('home') + 6 * built('stash'),
       damage: worn.damage + bonus.damage + 0.1 * built('forge') + 0.05 * built('questboard'),
       speed: worn.speed + bonus.speed + 0.2 * built('shop'),
     }
@@ -1264,10 +1264,16 @@ export class Progression {
       }
       addStock(state, result.secured)
       if (result.spoils) {
+        if (result.spoils.tokens===1) state.coffer.tokens=count(state.coffer.tokens+1)
         state.coins = count(state.coins + count(result.spoils.coins))
         state.workshop.couplings = count(state.workshop.couplings + count(result.spoils.couplings))
         for (const find of result.spoils.finds.slice(0, 24))
-          if (((FIELD_PARTS as readonly ItemKind[]).includes(find.kind) || isWear(find.kind)) && isOneOf(RARITIES, find.rarity))
+          if (
+            ((FIELD_PARTS as readonly ItemKind[]).includes(find.kind) ||
+              isWear(find.kind) ||
+              (state.blueprints.includes(find.kind) && ITEMS[find.kind]?.slot === 'ranged')) &&
+            isOneOf(RARITIES, find.rarity)
+          )
             state.inventory.items.push({
               id: nextId(state, 'item-'),
               kind: find.kind,

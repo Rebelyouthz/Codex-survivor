@@ -23,12 +23,28 @@ export function canReturn(state: ProgressionState) {
     Object.values(state.buildings).some(Boolean)
   )
 }
-type Line = readonly [speaker: 'Sera' | 'Liv' | 'Inez', text: string]
+type Line = readonly [speaker: 'Sera' | 'Liv' | 'Inez' | 'Elias', text: string]
 type Scene = { title: string; picture: number; action: string; lines: Line[] }
 function page(title: string, picture: number, action: string, ...lines: Line[]): Scene {
   return { title, picture, action, lines }
 }
 export const scenes: Record<string, Scene> = {
+  'elias-call': page('FIELD SIGNAL / A second heartbeat', 5, 'Reach the hatch', [
+    'Elias',
+    'Wait. I can hear you through the glass. Stay by the hatch. The seal needs a second heartbeat.',
+  ]),
+  'elias-free': page('GÖBEKLI TEPE / Open air', 5, 'Send Elias home', [
+    'Elias',
+    "Air. Real air. I'm Elias, Meridian field engineer. I'll meet you by the fire. Bring me a piece of that echo shard.",
+  ]),
+  'elias-home': page('THE HEARTH / Nine years', 2, 'Listen to the signal', [
+    'Elias',
+    'We sent a signal every Tuesday. One day my own voice answered. It was nine years older.',
+  ]),
+  'elias-repair': page('THE HEARTH / Signal isolated', 2, 'Reinforce suit · +5 max HP', [
+    'Elias',
+    "That's my frequency. I've isolated the signal. I'll reinforce your suit before every drop.",
+  ]),
   wake: page(
     'PROLOGUE · 01 / Seventeen Marks',
     0,

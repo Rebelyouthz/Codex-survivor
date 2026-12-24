@@ -667,7 +667,10 @@ export class World {
     turf.reset(name === 'abbey' || name === 'blakulla')
     yield
     this.lampScale = 1
-    const sunlight = new THREE.DirectionalLight(theme.sun, name === 'hideout' ? 2.55 : name === 'witchwood' ? 2.75 : 2.1)
+    const sunlight = new THREE.DirectionalLight(
+      theme.sun,
+      name === 'hideout' ? 2.55 : name === 'witchwood' ? 2.75 : 2.1,
+    )
     this.sunlight = sunlight
     sunlight.position.set(-15, 23, -10)
     sunlight.castShadow = true
@@ -1103,6 +1106,12 @@ export class World {
     if (this.capsule) this.capsule.visible = !away
   }
 
+  hatch(fraction: number) {
+    if (!this.lid) return
+    this.lid.position.x = 1.11 * fraction
+    this.lid.rotation.z = -0.14 * fraction
+  }
+
   removeCapsule() {
     if (!this.capsule) return
     this.disposeGroup(this.capsule)
@@ -1451,7 +1460,12 @@ export class World {
     const heaps = new Map<string, THREE.Mesh[]>()
     for (const stone of this.stones) {
       const { x, z } = stone.position
-      const place = [(stone.material as THREE.Material).uuid, stone.receiveShadow, Math.floor(x / 14 + 0.5), Math.floor(z / 14 + 0.5)].join()
+      const place = [
+        (stone.material as THREE.Material).uuid,
+        stone.receiveShadow,
+        Math.floor(x / 14 + 0.5),
+        Math.floor(z / 14 + 0.5),
+      ].join()
       const heap = heaps.get(place)
       if (heap) heap.push(stone)
       else heaps.set(place, [stone])

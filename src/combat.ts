@@ -1,3 +1,4 @@
+import { RingDuel } from './ringbreaker.ts'
 import type { Attuned } from './coffer.ts'
 import { STAGES, THREAT_MAX, threatCouplings, threatDamage, threatGrade, threatHealth, threatPay } from './threat.ts'
 import { CALLING, CALLING_LEVEL, callingCards, callingOf, offerCallings, type CallingId } from './callings.ts'
@@ -205,6 +206,7 @@ export type EventType =
   | 'splinter'
 
 export interface InputFrame {
+  finish?: boolean
   working?: boolean
   moveX: number
   moveY: number
@@ -231,6 +233,9 @@ export interface InputFrame {
 }
 
 export interface CombatOptions {
+  ringbreaker?: boolean
+  ownedKinds?: readonly string[]
+  fieldGuns?: { kind: import('./progression.ts').ItemKind; label: string }[]
   /** The power an artifact lends, and how strong and how quick it is. */
   relic?: { feat: FeatId; might: number; area: number; haste: number; ready?: boolean }
   programs?: readonly (keyof CircuitRanks)[]
@@ -1469,6 +1474,9 @@ export class CombatSim {
   readonly projectiles = Array.from({ length: 2048 }, (_, id) => createProjectile(id))
   readonly pickups = Array.from({ length: 256 }, (_, id) => createPickup(id))
   readonly events: CombatEvent[] = []
+  readonly guardian?: RingDuel
+  private readonly ownedKinds: readonly string[]
+  private readonly fieldGuns: NonNullable<CombatOptions['fieldGuns']>
   readonly route: boolean
   private readonly unlockedManuals?: readonly WeaponId[]
   readonly objectives: CombatObjective[]
@@ -2395,7 +2403,9 @@ export class CombatSim {
     this.count('chests')
     const { grade } = chest
     const gifts: Gift[] = []
-    for (let i = 0; i < CHEST_GIFTS[grade]!; i++) {
+    // Leave room on the seven-seat mobile reveal for the egg, token, weapon, part and outfit.
+    const rolls = chest.source === 'ringbreaker' ? 2 : CHEST_GIFTS[grade]!
+    for (let i = 0; i < rolls; i++) {
       const { manuals, powers, passive, own } = this.deck()
       const all = [...own, ...powers, ...passive, ...manuals]
       const held = all.filter((c) => this.cardLevel(c.id) || this.loadout.includes(c.id as WeaponId))
@@ -2443,11 +2453,33 @@ export class CombatSim {
         egg: true,
       })
     }
-    if (this.profileRun && this.nest() < CHEST_WEAR[grade]!) {
-      const kind = fieldWear(this.stage, this.depth, this.nest(), this.nest())
+    const ring = chest.source === 'ringbreaker'
+    const stock = [...this.ownedKinds, ...this.spoils.finds.map((f) => f.kind)]
+    const countKind = (kind: string) => stock.filter((k) => k === kind).length
+    if (ring && this.profileRun) {
+      this.spoils.tokens = 1
+      gifts.push({ id: 'reliquary', title: 'Reliquary token', grade: 'Epic', from: 0, to: 0, token: true })
+      const kind = [...FIELD_PARTS].sort((a, b) => countKind(a) - countKind(b))[0]
+      const rarity = FIND_GRADES[grade]!
+      this.spoils.finds.unshift({ kind, rarity })
+      gifts.push({ id: kind, title: PART_NAMES[kind], grade: rarity as Grade, from: 0, to: 0, part: true })
+      const gun = [...this.fieldGuns].sort((a, b) => countKind(a.kind) - countKind(b.kind))[0]
+      if (gun && (!countKind(gun.kind) || this.nest() < 0.35)) {
+        this.spoils.finds.unshift({ kind: gun.kind, rarity })
+        gifts.push({ id: gun.kind, title: gun.label, grade: rarity as Grade, from: 0, to: 0, gun: true })
+      }
+    }
+    if (this.profileRun && (ring || this.nest() < CHEST_WEAR[grade]!)) {
+      let kind = fieldWear(this.stage, this.depth, this.nest(), this.nest())
+      if (ring)
+        for (let i = 0; i < 10 && countKind(kind); i++) {
+          const alt = fieldWear(this.stage, this.depth, this.nest(), this.nest())
+          if (countKind(alt) < countKind(kind)) kind = alt
+        }
       // As good as the chest, or one step below.
       const rarity = FIND_GRADES[Math.max(0, grade - Number(this.nest() < 0.45))]!
-      this.spoils.finds.push({ kind, rarity })
+      if (ring) this.spoils.finds.unshift({ kind, rarity })
+      else this.spoils.finds.push({ kind, rarity })
       gifts.push({ id: kind, title: WEAR[kind].label, grade: rarity as Grade, from: 0, to: 0, gear: WEAR[kind].set })
     }
     // From Rare up there is always something to take home, whatever becomes of her.
@@ -2707,6 +2739,9 @@ export class CombatSim {
     this.perimeter = options.perimeter === true
     this.pursuit = !this.perimeter && options.pursuit === true
     this.route = !!options.route && !this.perimeter && !this.pursuit && !options.endless
+    if (this.route && this.stage === 1 && options.ringbreaker) this.guardian = new RingDuel()
+    this.ownedKinds = options.ownedKinds ?? []
+    this.fieldGuns = options.fieldGuns ?? []
     this.arenaRadius = this.perimeter ? FIELD_RADIUS : this.pursuit ? 55 : this.route ? CAMPAIGN_RADIUS : 28
     this.unlockedManuals = options.unlockedManuals ?? (this.route ? [] : undefined)
     this.endless = !this.perimeter && options.endless === true
@@ -2984,6 +3019,24 @@ export class CombatSim {
     return this.trainingOpening && this.elapsed < 12
   }
 
+  private guardPassage() {
+    const duel = this.guardian
+    if (!duel || duel.mode === 'dead') return
+    if (!duel.foe) {
+      const o = this.activeObjective
+      if (o?.id !== 'door1' || this.sealRemaining(o) > 0 || Math.hypot(o.x - this.player.x, o.y - this.player.y) > 8)
+        return
+      if (!this.spawnEnemy('brute', 6, 0)) return
+      const e = this.activeEnemies.at(-1)!
+      e.maxHealth = e.health = (this.oneHand ? 650 : 820) * (1 + 0.18 * this.threat)
+      e.radius = 1.12
+      e.guise = undefined
+      duel.wake(e, o, this.player)
+    }
+    duel.check(this.player)
+    duel.advance(this.player, (amount, x, y) => this.hurt(amount, this.player.blocking, 'Ringbreaker', x, y))
+  }
+
   step(input: InputFrame): void {
     this.events.length = 0
     if (this.status === 'surge') {
@@ -3015,6 +3068,19 @@ export class CombatSim {
       return
     }
     if (this.status !== 'active') return
+    const duel = this.guardian
+    if (duel?.finishing && duel.foe) {
+      if (duel.execute(!!input.finish)) {
+        const foe = duel.foe
+        this.dropChest(foe.x, foe.y, 'ringbreaker', 3)
+        this.releaseEnemy(foe)
+        duel.foe = undefined
+        this.kills++
+        this.addScore(650, 'ringbreaker')
+        this.player.invulnerable = 2.5
+      }
+      return
+    }
     this.tick += 1
     // Evaluate the position that was on screen when the button was pressed,
     // before advancing the reload. Holding R cannot auto-hit the timing band.
@@ -3090,6 +3156,8 @@ export class CombatSim {
     this.heldBlock = Boolean(input.block)
     this.heldReload = Boolean(input.reload)
     this.heldSwap = Boolean(input.swap)
+    if (this.guardian) this.guardPassage()
+    if (this.status !== 'active' || this.guardian?.finishing) return
     if (this.objectives.length) this.interact()
     if (this.profileRun) this.sense()
     if (this.pursuit) {
@@ -3105,7 +3173,7 @@ export class CombatSim {
         this.spawnEnemy('grunt', 6)
       }
     } else if (!this.perimeter) {
-      this.updatePacing()
+      if (!this.guardian?.foe) this.updatePacing()
       if (this.expedition) this.updateRift()
       if (this.traps.length) this.reachForLids(!!input.interact)
       if (this.traps.length) this.updateTraps()
@@ -3235,6 +3303,7 @@ export class CombatSim {
       (item) => !item.complete && (item.x - this.player.x) ** 2 + (item.y - this.player.y) ** 2 <= 1.75 ** 2,
     )
     if (!objective || (this.route && this.activeObjective !== objective)) return false
+    if (objective.id === 'door1' && this.guardian && this.guardian.mode !== 'dead') return false
     if (this.sealRemaining(objective) > 0) return false
     this.lastObjectiveTick = this.tick
     objective.progress += 1
@@ -5286,7 +5355,7 @@ export class CombatSim {
     const player = this.player
     for (let index = this.activeEnemies.length - 1; index >= 0; index -= 1) {
       const enemy = this.activeEnemies[index]
-      if (!enemy?.active) continue
+      if (!enemy?.active || this.guardian?.foe === enemy) continue
       const spec = ENEMIES[enemy.kind]
       enemy.flash = Math.max(0, enemy.flash - STEP)
       enemy.attackTimer = Math.max(0, enemy.attackTimer - STEP)
@@ -5954,6 +6023,7 @@ export class CombatSim {
     bladeTorque = 0,
   ) {
     if (!enemy.active) return
+    if (this.guardian?.foe === enemy && (this.guardian.finishing || this.guardian.mode === 'rise')) return
     if (
       this.attuned === 'sky' &&
       !contact?.powerId &&
@@ -6100,10 +6170,12 @@ export class CombatSim {
       )
     }
     enemy.health -= impact
+    if (this.guardian?.foe === enemy) this.guardian.check(this.player)
     // Executioner: a foe left barely standing is cut down.
     const execute = this.cardLevel('executioner')
     if (
       execute &&
+      enemy !== this.guardian?.foe &&
       enemy.health > 0 &&
       enemy.kind !== 'boss' &&
       weapon !== 'enemy' &&
@@ -6252,6 +6324,10 @@ export class CombatSim {
     eccentricity = 0,
     impact = 0,
   ) {
+    if (this.guardian?.foe === enemy) {
+      this.guardian.check(this.player)
+      return
+    }
     this.kills++
     if (enemy.kind === 'wing') {
       if (enemy.bug !== 'gorefly') this.wingKills++
@@ -6530,7 +6606,7 @@ export class CombatSim {
   private hurt(damage: number, defended: boolean, source?: string, dx = 0, dy = 0) {
     if (this.dodgeWindow) this.evade()
     const player = this.player
-    if (player.invulnerable > 0 || this.status !== 'active' || this.inCamp) return
+    if (this.guardian?.finishing || player.invulnerable > 0 || this.status !== 'active' || this.inCamp) return
     if (!this.pursuit && this.dodgeChance > 0 && this.scatter() < this.dodgeChance) return this.sidestep(dx, dy)
     if (this.attuned === 'tide' && this.tick >= this.attunedReady && !this.pursuit) {
       // The wave takes the whole blow.

@@ -212,9 +212,16 @@ export class GameSound {
           'tap',
           'reward',
           'warning',
-          'skinwalker_claw_01',
-          'skinwalker_death_01',
-          'skinwalker_shriek_01',
+          ...['sk-arrive', 'sk-claw', 'sk-rake', 'sk-hit', 'sk-death'].flatMap((key) =>
+            Array.from({ length: TAKES[key] }, (_, i) => (i ? key + '-' + (i + 1) : key)),
+          ),
+          'iron-rattle',
+          'tomb-coffer',
+          'pod-seal',
+          'field-pin',
+          'stone-heave',
+          'megalith-crash',
+          'megalith-crash-2',
           'step-rain',
           'step-stone',
         ])
@@ -228,6 +235,11 @@ export class GameSound {
     }
   }
 
+  private nextHunterCry = 0
+  fieldCue(key: 'field-pin' | 'pod-seal' | import('./ringbreaker.ts').StoneCue) {
+    if (this.enabled && this.context?.state === 'running')
+      this.assets?.effect(this.take(key), key === 'field-pin' ? 0.55 : 0.72)
+  }
   play(events: readonly CombatEvent[]): void {
     if (!this.enabled || !this.context || !this.output || this.context.state !== 'running') return
     for (const event of events) {
@@ -263,10 +275,16 @@ export class GameSound {
         continue
       }
       const cry = cryFor(event)
-      if (cry) this.cry((event.breed ?? event.guise)!, cry, event.dx * -0.4, !event.breed)
-      if (event.message === 'Skinwalker') this.assets?.effect('skinwalker_shriek_01', 0.5)
-      if (event.message === 'Claw' || event.message === 'Rake') this.assets?.effect('skinwalker_claw_01', 0.6)
-      if (event.hunter && event.type === 'kill') this.assets?.effect('skinwalker_death_01', 0.56)
+      if (cry && !event.hunter && event.message !== 'Skinwalker')
+        this.cry((event.breed ?? event.guise)!, cry, event.dx * -0.4, !event.breed)
+      if (event.message === 'Skinwalker') this.assets?.effect(this.take('sk-arrive'), 0.53)
+      else if (event.message === 'Claw') this.assets?.effect(this.take('sk-claw'), 0.58)
+      else if (event.message === 'Rake') this.assets?.effect(this.take('sk-rake'), 0.7)
+      else if (event.hunter && event.type === 'kill') this.assets?.effect(this.take('sk-death'), 0.73)
+      else if (event.hunter && event.type === 'hit' && this.context.currentTime >= this.nextHunterCry) {
+        this.nextHunterCry = this.context.currentTime + 0.42
+        this.assets?.effect(this.take('sk-hit'), 0.42)
+      }
       if (event.source === 'stone' && event.type === 'rune') {
         this.noise('stone-crack', 3200, 0.16, 0.4)
         this.tone('stone-bolt', 1900, 130, 0.22, 0.2, 'sawtooth')
@@ -515,7 +533,8 @@ export class GameSound {
       this.noise('horn-breath', 900, 0.5, 0.1)
     } else if (event.source === 'refusal') {
       this.tone('refusal-low', 62, 31, 1.3, 0.5, 'sine')
-      for (const [i, f] of [392, 587, 784, 1175].entries()) this.tone('refusal-' + i, f, f, 1.2, 0.09, 'triangle', 0.06 + i * 0.05)
+      for (const [i, f] of [392, 587, 784, 1175].entries())
+        this.tone('refusal-' + i, f, f, 1.2, 0.09, 'triangle', 0.06 + i * 0.05)
       this.noise('refusal-ice', 5200, 0.6, 0.26)
     } else {
       this.noise('husk-crackle', 3400, 0.16, 0.16)
@@ -529,7 +548,9 @@ export class GameSound {
     this.tone('bench-iron', 1480, 1210, 0.22, 0.12, 'triangle')
     this.tone('bench-body', 210, 92, 0.12, 0.26, 'sine')
     if (how === 'raised') this.tone('bench-up', 740, 988, 0.24, 0.08, 'triangle', 0.09)
-    else for (const [i, f] of [392, 494, 587, 784].entries()) this.tone('bench-chord-' + i, f, f, 0.7, 0.1, 'triangle', 0.08 + i * 0.07)
+    else
+      for (const [i, f] of [392, 494, 587, 784].entries())
+        this.tone('bench-chord-' + i, f, f, 0.7, 0.1, 'triangle', 0.08 + i * 0.07)
   }
   /** Your companion. Short and light, since it is heard every other second. */
   private companion(event: CombatEvent) {
@@ -729,7 +750,17 @@ export class GameSound {
   }
 
   ui(action: 'tap' | 'node' | 'learn' | 'fit' | 'card') {
-    if (this.enabled && this.context?.state === 'running' && this.assets?.effect(action === 'learn' ? 'star-learn' : action === 'card' ? 'page-draw' : action, 0.33, 0.06, false)) return
+    if (
+      this.enabled &&
+      this.context?.state === 'running' &&
+      this.assets?.effect(
+        action === 'learn' ? 'star-learn' : action === 'card' ? 'page-draw' : action,
+        0.33,
+        0.06,
+        false,
+      )
+    )
+      return
     if (action === 'node') this.tone('node', 493, 740, 0.2, 0.11, 'sine')
     else if (action === 'fit') {
       this.noise('socket', 1600, 0.08, 0.23)
@@ -832,6 +863,7 @@ export class GameSound {
       case 'hold':
         return this.tone('haul-hold', step / 2, step, 0.42 + grade * 0.05, 0.08, 'sine')
       case 'burst':
+        this.assets?.effect('tomb-coffer', 0.68)
         this.noise('haul-burst', 1500, 0.34, 0.34)
         this.tone('haul-thump', 120, 44, 0.4, 0.42, 'triangle')
         for (const [i, n] of [0, 4, 7, 12, 16].slice(0, 2 + Math.min(3, grade)).entries())
@@ -945,10 +977,7 @@ export class GameSound {
     filter.frequency.exponentialRampToValueAtTime(Math.max(80, frequency / 4), now + length)
     envelope.gain.setValueAtTime(volume, now)
     envelope.gain.exponentialRampToValueAtTime(0.001, now + length)
-    source
-      .connect(filter)
-      .connect(envelope)
-      .connect(this.output)
+    source.connect(filter).connect(envelope).connect(this.output)
     source.start(now, Math.random() * 0.4)
     source.stop(now + length)
   }
@@ -1158,6 +1187,7 @@ const RUNE_RING = [1318.5, 1480, 1760, 1975.5, 2349.3, 2637] as const
 
 /** Recorded takes per clip: key, key-2, key-3… (ElevenLabs, trimmed so the transient lands at once). */
 export const TAKES: Record<string, number> = {
+  'sk-arrive': 3, 'sk-claw': 3, 'sk-rake': 2, 'sk-hit': 3, 'sk-death': 2, 'megalith-crash': 2,
   pistol: 2,
   smg: 2,
   rifle: 3,

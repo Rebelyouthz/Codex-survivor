@@ -11,8 +11,9 @@ import type { Tuning } from './talents.ts'
 export function giftWorth(gift: Gift, run: Pick<CombatSim, 'pathRank'>, tuning: Tuning) {
   const { card, quality = 0, pathId } = gift
   if (gift.id === 'overdrive') return '<b>+10</b> max HP'
+  if (gift.token) return '<b>+1</b> spin'
   if (gift.egg) return PETS[gift.id.slice(4) as PetSpecies].strike.text
-  if (gift.gear || gift.part) {
+  if (gift.gear || gift.part || gift.gun) {
     const item: Item = {
       id: 'found',
       kind: gift.id as ItemKind,

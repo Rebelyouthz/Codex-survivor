@@ -265,6 +265,10 @@ export class AudioAssets {
 
 /** The rendered score is mastered louder than the recorded pieces. This levels them, with combat a step above calm. */
 const MIX: Record<string, number> = {
+  'camp-cinders': 0.53,
+  'chalk-hunt': 0.56,
+  'glass-engine': 0.48,
+  ringbreaker: 0.57,
   'red-thread': 0.64,
   'home-fern': 0.62,
   'deep-shaft': 0.68,
@@ -283,6 +287,7 @@ const LONG_BYTES = 34 * 1024 * 1024
 
 /** Whole pieces of music. They leave the cache again, unlike the short combat sounds. */
 const LONG_TRACKS = new Set([
+  'camp-cinders', 'chalk-hunt', 'glass-engine', 'ringbreaker',
   'thorn-engine',
   'buried-sun',
   'white-static',
@@ -309,5 +314,5 @@ const LONG_TRACKS = new Set([
   'warden',
 ])
 export function effectClip(id: string) {
-  return !/^(?:amb-|liv-|sera-|inez-|narrator-)/.test(id) && !LONG_TRACKS.has(id)
+  return !/^(?:amb-|elias-|liv-|sera-|inez-|narrator-)/.test(id) && !LONG_TRACKS.has(id)
 }

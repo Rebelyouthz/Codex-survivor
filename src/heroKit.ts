@@ -8,6 +8,7 @@ import {
   ATTRIBUTE_GAINS,
   ATTRIBUTES,
   HERO,
+  ITEMS,
   petBuild,
   Progression,
   RARITIES,
@@ -42,6 +43,10 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard', pac
   const from = (kind: PetGift) => (lent?.kind === kind ? lent.value : 0)
   return {
     expedition: true,
+    ownedKinds: items.map((i) => i.kind),
+    fieldGuns: profile.blueprints
+      .filter((k) => ITEMS[k].slot === 'ranged')
+      .map((kind) => ({ kind, label: ITEMS[kind].label })),
     profileLevel: profile.hero.level,
     veteranControls: profile.veteranControls,
     discoveries: [
