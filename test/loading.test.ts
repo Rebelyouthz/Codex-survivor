@@ -127,24 +127,32 @@ test('the first picture is sent in parts, and nothing stays hidden after it', ()
   assert.equal([...unpackScene(renderer, scene, camera)].length, 0, 'what has been sent is not sent again')
 })
 
-test('long work is laid down every few milliseconds, and waiting does not count as work', async () => {
+test('long work is laid down every few milliseconds, and waiting does not count as work', async (t) => {
+  // A clock of its own: a busy machine must not decide what this says.
+  let now = 100
+  t.mock.method(performance, 'now', () => now)
   const told: number[] = []
   const work = new Slices(
-    () => 12,
+    () => {
+      now += 50 // Whatever happens while the work is laid down.
+      return 0
+    },
     (ms) => told.push(ms),
   )
-  const busy = (ms: number) => {
-    const until = performance.now() + ms
-    while (performance.now() < until);
-  }
   assert.equal(work.breath(), undefined, 'nothing has been done yet')
-  for (let i = 0; i < 4; i++) {
-    busy(4)
-    await work.breath()
-  }
-  work.stop()
-  assert.equal(told.length, 5)
-  assert.ok(work.total > 15 && work.total < 40, String(work.total))
+  now += 2
+  assert.equal(work.breath(), undefined, 'not enough to stop for')
+  now += 2
+  await work.breath()
+  now += 1
+  await work.breath(true)
+  now += 7
+  await work.breath()
+  now += 1.5
+  assert.equal(work.stop(), 1.5)
+  assert.deepEqual(told, [4, 1, 7, 1.5])
+  assert.equal(work.total, 13.5)
+  assert.equal(work.worst, 7)
 })
 
 test('a body is unpacked to where its corners stand, whichever way the file keeps them', () => {
