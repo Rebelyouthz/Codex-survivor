@@ -7,7 +7,7 @@ test('every node is reachable in one of sixteen distinct paths, including migrat
   const p = new Progression({ buildings: { home: 4 }, hero: { skillPoints: 250 } })
   const nodes = BRANCHES.flatMap((b) => b.ids)
   assert.equal(BRANCHES.length, 16)
-  assert.equal(new Set(nodes).size, 65)
+  assert.equal(new Set(nodes).size, 68)
   assert.deepEqual(new Set(Object.keys(SKILLS)), new Set(nodes))
   for (const id of nodes) {
     assert.ok(p.learnSkill(id), id)

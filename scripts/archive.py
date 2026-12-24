@@ -40,7 +40,7 @@ for asset in sorted((dist / 'media').glob('*')):
     # The copies for phones would only make the one file larger. It shrinks the full pictures itself.
     if asset.name.endswith('.small.glb'):
         continue
-    mime = {'.mp4': 'video/mp4', '.glb': 'model/gltf-binary', '.bin': 'application/octet-stream', '.webp': 'image/webp'}[asset.suffix]
+    mime = {'.png':'image/png', '.mp4': 'video/mp4', '.glb': 'model/gltf-binary', '.bin': 'application/octet-stream', '.webp': 'image/webp'}[asset.suffix]
     media[asset.name] = 'data:' + mime + ';base64,' + base64.b64encode(asset.read_bytes()).decode()
 if media:
     html = html.replace('</head>', '<script>window.zeroMedia=' + json.dumps(media, separators=(',', ':')) + ';</script></head>', 1)

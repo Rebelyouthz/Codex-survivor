@@ -3,9 +3,9 @@ import { MAX_RANK } from './refinement.ts'
 // Distinct from the early Vault bonds. Both ingredients stay usable and
 // their ranks alone determine activation, including when acquired in reverse.
 export const unisons = [
-  ['lightning', 'waterfall', 'Tempest', 'Each wave calls a bolt on the nearest foe for 35% lightning damage.'],
-  ['meteor', 'rift', 'Singularity', 'Gravity Wells ignite the enemies they gather.'],
-  ['aura', 'nova', 'Icebound', 'Every third Rune Guard pulse also chills the ring.'],
+  ['lightning', 'waterfall', 'Tempest', 'Each wave calls a bolt on the nearest foe for 35% lightning damage. Tempest adds a storm orb with 47 + 37 base damage.'],
+  ['meteor', 'rift', 'Singularity', 'Gravity Wells ignite the enemies they gather. Singularity adds a burning core with 103 + 40 base damage.'],
+  ['aura', 'nova', 'Icebound', 'Every third Rune Guard pulse also chills the ring. Icebound adds a frost orb with 34 + 40 base damage.'],
   ['pistol', 'rifle', 'Crossfire', 'Pistol and rifle rounds gain one extra piercing hit.'],
   ['shotgun', 'rocket', 'Breach', 'Shells gain a pellet. Rocket blast radius grows by 0.4 m.'],
   ['smg', 'machineGun', 'Overclock', 'Both weapons gain 12% faster reloads and 15% projectile speed.'],
@@ -42,4 +42,11 @@ export function completion(levels: Readonly<Record<string, number>>, id: string,
   if (!pair || next < ceiling(id)) return
   const other = id === pair[0] ? pair[1] : pair[0]
   if ((levels[other] ?? 0) >= ceiling(other)) return pair
+}
+
+// A mastered auto pair occupies one place, while each cast keeps its own clock and modifiers.
+export const twinPowers = unisons.filter(([a]) =>
+  ['lightning','meteor','aura'].includes(a))
+export function combinedAuto(levels:Readonly<Record<string,number>>, id:string){
+  return twinPowers.find(([a,b])=>(a===id || b===id) && fused(levels,a))
 }

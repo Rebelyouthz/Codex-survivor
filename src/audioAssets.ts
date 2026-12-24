@@ -106,7 +106,7 @@ export class AudioAssets {
     const next = async (): Promise<void> => {
       for (let key = waiting.shift(); key; key = waiting.shift()) await this.load(key)
     }
-    for (let lane = 0; lane < 3; lane++) void next()
+    return Promise.all([next(),next(),next()])
   }
 
   /**
@@ -192,6 +192,14 @@ export class AudioAssets {
       source.start()
       started?.(buffer.duration)
     })
+  }
+
+  stopGroup(key: string) {
+    const now = this.context.currentTime
+    for (const { gain, source } of this.groups.get(key)?.splice(0) ?? []) {
+      gain.gain.setTargetAtTime(0, now, 0.008)
+      source.stop(now + 0.04)
+    }
   }
 
   stopVoice() {

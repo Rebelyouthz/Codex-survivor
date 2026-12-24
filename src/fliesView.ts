@@ -263,7 +263,7 @@ export class FliesView {
       curl = 0,
       swell = 0,
       fold = 0
-    if (bug === 'gorefly') {
+    if (bug === 'gorefly' && flying) {
       const p = sim.player
       const near = 1 - THREE.MathUtils.clamp((Math.hypot(p.x - enemy.x, p.y - enemy.y) - 1.2) / 2.6, 0, 1)
       // The closer it comes the more it curls: needle first.
@@ -313,7 +313,7 @@ export class FliesView {
       this.stride[id]!,
       fold,
       ALL,
-      ALL,
+      bug === 'gorefly' && !flying ? (id%2 ? 0b1100 : 0b0011) : ALL,
       swell,
       enemy.flash > 0 ? 1 : 0,
       wet,
@@ -357,6 +357,7 @@ export class FliesView {
       event.powerId === 'quake'
     const blade =
       event.weapon === 'katana' || event.weapon === 'censer' || event.powerId === 'blades' || event.powerId === 'scythe'
+    const cut = (id + Math.round(4 * Math.atan2(event.dy,event.dx)) + 16) % 4
     const roll = Math.random()
     const base = this.v.set(event.x, event.z - 0.7 + (bug === 'spitter' ? 0.5 : 0.12), event.y).clone()
     const frozen = event.element === 'ice' ? 1 : 0
@@ -399,10 +400,17 @@ export class FliesView {
     const m = MIDDLE[bug]
     const body = bug === 'gorefly' ? 0.1 : 0.17
     const whole = ALL
-    if (blade || heavy || frozen || roll < 0.3) {
+    if (blade && !frozen && !heavy && cut === 1) {
+      shed(whole & ~HEAD, 15, m.front, false, throwBy, 1.2, 9, body, -.65)
+      shed(HEAD,0,m.front,false,throwBy*1.6,3.8,25,body*.55)
+    } else if (blade && !frozen && !heavy && cut === 2) {
+      const left = event.dx * event.dy < 0
+      shed(whole & ~REAR, left ? 12 : 3, m.front,false,throwBy*.7,3.5,15,body, left ? .9 : -.9)
+      shed(REAR,left ? 3 : 12,m.rear,false,throwBy*1.6,.6,23,body*.8)
+    } else if (blade || heavy || frozen || roll < 0.3) {
       // Cut or blown in two. The front keeps beating what wings it has left.
       const lost = heavy || frozen ? legs[0] | (Math.random() < 0.5 ? legs[1] : 0) : 0
-      const gone = heavy || frozen ? 0b0011 : Math.random() < 0.5 ? 0b0010 : 0
+      const gone = heavy || frozen ? 0b0011 : blade ? (cut===3 ? 0b1100 : 0) : Math.random() < 0.5 ? 0b0010 : 0
       shed(
         whole & ~REAR & ~lost & ~(bug === 'spitter' && heavy ? HEAD : 0),
         0b1111 & ~gone,

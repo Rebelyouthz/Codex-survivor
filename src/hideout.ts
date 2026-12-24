@@ -706,6 +706,7 @@ export class HideoutPanel {
       for (let i = 1; i <= 3; i++) pips.append(element('i', i <= (won.level ?? 1) ? 'on' : ''))
       title.append(pips)
       text.append(title, element('small', '', spec.description))
+      text.append(element('small', '', 'Choose one permanent etching. Prime adds 3 special charge whenever you take this card. Mend restores up to 12 missing HP instead. Changing the etching replaces the previous one.'))
       const actions = element('div', 'lens-actions')
       for (const mode of ['level', 'prime', 'mend'] as const) {
         const level = won.level ?? 1
@@ -725,7 +726,7 @@ export class HideoutPanel {
           'Etching saved.',
         )
         if (mode !== 'level') {
-          button.append(element('small', '', mode === 'prime' ? '+3 charge a pick' : '+12 HP a pick'))
+          button.append(element('small', '', mode === 'prime' ? '+3 special charge per pick' : 'Heal up to 12 HP per pick'))
           button.classList.add(done ? 'etched' : 'hideout-secondary')
         }
         actions.append(done ? button : this.priced(button, cost))

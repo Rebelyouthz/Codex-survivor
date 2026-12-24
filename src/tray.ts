@@ -3,7 +3,7 @@ import { CARDS, EXTRAS, MANUALS, SYNERGIES, VAULT, type CardClock, type CombatSi
 import { SEALED } from './arsenal.ts'
 import { ALL_CALLING_CARDS, callingOf } from './callings.ts'
 import { attuned } from './coffer.ts'
-import { ceiling, fused } from './mastery.ts'
+import { ceiling, fused, combinedAuto } from './mastery.ts'
 import { lootIcon } from './rewards.ts'
 import { blessings, timed } from './urns.ts'
 
@@ -95,7 +95,10 @@ export function trayEntries(sim: CombatSim, touch: boolean): TrayEntry[] {
   for (const id of sim.loadout)
     add(id, 'manual', { key: touch || sim.loadout.length < 2 || id === sim.currentWeapon ? undefined : '1' })
   if (sim.canDash) add('dash', 'manual', { key: touch ? undefined : 'Space' })
-  for (const id of Object.keys(levels)) if (levels[id] > 0 && catalog.get(id)?.kind === 'power') add(id, 'auto')
+  for (const id of Object.keys(levels)) if (levels[id] > 0 && catalog.get(id)?.kind === 'power') {
+    const pair = combinedAuto(levels,id)
+    if(pair?.[1]!==id) add(id,'auto',pair?{title:pair[2]+' · '+cardTitle(pair[0])+' + '+cardTitle(pair[1])}:{})
+  }
   const calling = callingOf(sim.calling)
   if (calling)
     add('calling', 'passive', { icon: 'calling-' + calling.id, title: calling.name + ' · ' + calling.gift, tint: calling.tint })

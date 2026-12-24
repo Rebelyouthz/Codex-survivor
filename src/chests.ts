@@ -10,7 +10,7 @@ import {
   grades,
   inscriptions,
   placesAt,
-  supplyRoute,
+  supplyRoute, wheelPrizes,
   utcDay,
 } from './coffer.ts'
 import { FEATS } from './feats.ts'
@@ -88,7 +88,7 @@ function heading(desk: ChestDesk, title: string, icon: string, count?: [icon: st
 function daily(desk: ChestDesk) {
   const { coffer: box } = desk.game.state
   const ready = utcDay() > box.day
-  const today = box.visits % 7
+  const today = !ready && box.visits && box.visits%7===0 ? 7 : box.visits % 7
   const view = make('section', 'case')
   view.append(heading(desk, 'Daily chest', 'chest'))
   const week = make('ol', 'week')
@@ -101,6 +101,7 @@ function daily(desk: ChestDesk) {
   })
   view.append(
     week,
+    make('p','','Day 3 grants 8 extra coins. Day 7 grants a Reliquary token. Missed days keep your progress.'),
     desk.action(
       'daily-delivery',
       ready
@@ -111,6 +112,50 @@ function daily(desk: ChestDesk) {
       'Delivery secured.',
     ),
   )
+  return view
+}
+
+function luckyWheel(desk: ChestDesk) {
+  const box=desk.game.state.coffer
+  const ready=utcDay()>(box.wheel?.day??0)
+  const view=make('section','case')
+  view.append(heading(desk,'Lucky wheel','orbit'))
+  const panel=make('div','daily-wheel')
+  const dial=make('div','daily-dial')
+  const key=make('ol')
+  const turn=(index:number)=>'rotate('+(2160-index*45-22.5)+'deg)'
+  wheelPrizes.forEach((name,index)=>{
+    const digit=make('b','',String(index+1))
+    digit.style.transform='rotate('+(index*45+22.5)+'deg) translateY(-45px)'
+    dial.append(digit)
+    key.append(make('li','',name))
+  })
+  if(box.wheel) dial.style.transform=turn(box.wheel.result)
+  const axis=make('div','daily-axis')
+  axis.append(dial)
+  panel.append(axis,key)
+  const button=make('button','',ready?'Free spin · 1 per UTC day':'Next spin in '+untilMidnight())
+  const message=make('p','',ready?'Eight equal chances · no cost':'Received '+wheelPrizes[box.wheel!.result])
+  message.setAttribute('role','status')
+  button.disabled=!ready
+  button.onclick=()=>{
+    if(!desk.game.spinDaily()) return
+    const result=desk.game.state.coffer.wheel!.result
+    button.disabled=true
+    message.textContent='Spinning…'
+    const initial=box.wheel ? turn(box.wheel.result) : 'rotate(0deg)'
+    const end=turn(result)
+    dial.style.transform=end
+    const spin=dial.animate([{transform:initial},{transform:'rotate('+(4320-result*45-22.5)+'deg)'}],
+      {duration:matchMedia('(prefers-reduced-motion: reduce)').matches?1:2100,easing:'cubic-bezier(.14,.6,.18,1)'})
+    spin.onfinish=()=>{
+      if(!view.isConnected)return
+      message.textContent='Received '+wheelPrizes[result]
+      button.textContent='Next spin in '+untilMidnight()
+      key.children[result]!.classList.add('won')
+    }
+  }
+  view.append(panel,message,button)
   return view
 }
 
@@ -365,7 +410,7 @@ export function renderChests(desk: ChestDesk) {
   const page = make('div', 'chest-page')
   const { coffer, hero } = desk.game.state
   const waits = utcDay() > coffer.day
-  const parts = [shelf(desk), daily(desk), machine(desk)]
+  const parts = [shelf(desk), daily(desk), luckyWheel(desk), machine(desk)]
   // Whatever can be taken right now comes first.
   if (waits && !(coffer.keys && coffer.chests.some(Boolean))) parts.unshift(...parts.splice(1, 1))
   page.append(...parts)

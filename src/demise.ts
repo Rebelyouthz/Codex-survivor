@@ -122,6 +122,16 @@ export function planDemise(e: CombatEvent, species: Species, seed: number, dista
     const d = base(name, { mirror, ...over })
     d.forward *= heavy
     d.up *= Math.sqrt(heavy)
+    // Keep authored timing for delayed cuts, but separate neighbouring bodies in a sweep.
+    const recoil = ((Math.imul((e.targetId ?? seed) + 1, 2654435761) >>> 0) / 4294967296 - .5)
+    d.spin *= 1 + .48 * recoil
+    d.tumble *= 1 - .38 * recoil
+    d.forward *= 1 + .22 * recoil
+    if (d.slice) {
+      d.slice.height += .063 * recoil
+      d.slice.part *= 1 + .34 * recoil
+      d.slice.z += .14 * (e.eccentricity ?? 0)
+    }
     // Dry bones never fall as one piece for long.
     if (bony && !d.burst && !d.frost) {
       d.brittle = true

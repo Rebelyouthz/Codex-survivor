@@ -191,6 +191,7 @@ export class GameSound {
         this.output.connect(this.assets.buses.effects)
         this.balance(this.levels)
         this.assets.warm([
+          'tablet-turn','tablet-land','tablet-choose','tablet-dust',
           'seat-fit',
           'thread-fit',
           'lock-fit',
@@ -809,6 +810,15 @@ export class GameSound {
   }
 
   /** The wheels of a hand of cards: a click for every picture that passes, and a stop that rings like its grade. */
+  tablet(kind: 'land' | 'turn' | 'choose' | 'dust' | 'skip', grade = 0) {
+    if (kind === 'skip' || kind === 'choose') this.assets?.stopGroup('tablet-turn')
+    if (!this.enabled || this.context?.state !== 'running' || kind === 'skip') return
+    const key = 'tablet-' + kind
+    const volume = {land: .48, turn: .72, choose: .86, dust: .63}[kind]
+    this.assets?.effect(key, volume, .04, false, {group:key, voices:2,
+      delay:kind === 'dust' ? .085 : 0, rate:kind === 'land' ? 1.08 - grade * .044 : 1})
+  }
+
   reel(kind: 'tick' | 'stop', grade: number) {
     if (kind === 'tick') return this.rewardCue('tick')
     this.rewardCue('slam')

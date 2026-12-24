@@ -101,10 +101,14 @@ test('a pinned recipe follows the lower rank, fuses at eight and resets without 
     assert.equal(fused(s.cardLevels, 'lightning'), i === 15)
   }
   assert.equal(s.trackedPair, undefined)
+  // Two mastered automatic powers share a place. A new power can fill it,
+  // but pinning a manual weapon cannot bypass a locked loadout.
+  assert.equal(s['deck']().powerCount, 1)
+  assert.ok(s['deck']().eligible.some(c=>c.kind==='power'))
   s.trackedPair = 'viper'
   for (let i = 0; i < 20; i++) {
     s['drawCards']()
-    assert.ok(s.cardChoices.every((c) => c.kind !== 'power' && c.id !== 'viper'))
+    assert.ok(s.cardChoices.every((c) => c.id !== 'lightning' && c.id !== 'waterfall' && c.id !== 'viper'))
     assert.equal(new Set(s.cardChoices.map((c) => c.id)).size, 4)
   }
 })

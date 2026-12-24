@@ -78,7 +78,7 @@ Liv's plaque hangs in the upper left corner of the camp with her level and XP. A
 
 Listen to Sera and Inez through story scenes, letters and the Memory Archive.
 
-Fallen foes drop experience runes: dark stone tablets with a white glyph, framed and edged in the colour of their grade. Grey-white common runes come from grunts, green uncommon from shooters and wings, blue rare from seers and rams, purple epic from brutes and orange legendary from Wardens; rarer runes are worth more, and now and then a foe drops one grade higher. The killing blow throws the rune 0.1 to 2.5 m along its path, farther and spinning faster the harder it lands; it tumbles, bounces and settles flat. A rune that falls within your pickup reach flies back to you after its first bounce; others wait on the ground. Epic and legendary runes raise a beam of light so you can find them.
+Fallen foes drop experience runes: dark stone tablets with a white glyph, framed and edged in the colour of their grade. Grey-white common runes come from grunts, green uncommon from shooters and wings, blue rare from seers and rams, purple epic from brutes and orange legendary from Wardens; rarer runes are worth more, and now and then a foe drops one grade higher. The killing blow throws the rune 0.1 to 2.8 m along its path, farther and spinning faster the harder it lands; it tumbles, bounces and settles flat. A rune that falls within your pickup reach flies back to you after its first bounce; others wait on the ground. Epic and legendary runes raise a beam of light so you can find them.
 
 ## Red Knot · sword forms
 
@@ -91,6 +91,12 @@ The angle and height of a strike affect the wound and the way a foe falls. Expec
 Shotguns and heavy rounds tear off limbs, and a rifle can take a head. Shooting the wing of a flyer sends it spinning to the ground, where it keeps coming on foot if it survives.
 
 Every run begins with the katana in hand. Only a ranged weapon equipped in camp and a selected Reserve Holster weapon come along. To travel with just the blade, choose **Stow** under Gear & Inventory → Weapons and clear the reserve selection. Your weapons, mods and blueprints stay in your backpack. Weapons drawn during a run do not carry over.
+
+Open a tablet to inspect it. Back returns you to the hand without spending the choice. Future ranks assume the same rarity and current paths. Taking a card only changes the current run. At the Observatory, Mend permanently etches a card to heal up to 12 missing HP per pick. Prime adds 3 special charge per pick. They replace each other.
+
+At rank 8 on both cards, Meteor Shower and Gravity Well form Singularity, Chain Lightning and Waterfall form Tempest, and Rune Guard and North Star form Icebound. Each pair frees one automatic slot. The originals keep casting. A twin orb targets a foe within 13 m every 3.6 seconds and bursts at the target location. Each half uses its own damage bonuses.
+
+New heroes start with a 0.58 m pickup radius before equipment. Learn Magnetism and Lodestone to add 1.25 m and 0.9 m. Rolling Arsenal switches to a loaded gun when the current one empties. Once all are empty the whole rack reloads from each gun's own reserve. Downburst helps ground sweep flies.
 
 Automatic slots start empty every run. Pick a power at level-up to activate it. Research, Power Mods and talents improve your picks without filling a slot. Aurora grants an extra rank on the first Rune Guard (Aura) pick, and Starfall does the same for Meteor Shower.
 
@@ -272,7 +278,7 @@ Below 55% health, a heavy blow to an arm or a leg can take it off. The creature 
 
 ## Rewards · Hearth
 
-Complete all three Hearth phases, then walk to the fire and open **Rewards**. Claim one free delivery per UTC day. The seven visits need not be consecutive. The seventh gives a Legendary chest and the next starts a fresh route. Victories and first-time Endless milestones also award a sealed chest and a Ward Key. Spend one key to open any chest, or fuse three unopened chests of the same grade into one of the next grade.
+Complete all three Hearth phases, then walk to the fire and open **Rewards**. Claim one free delivery and spin the Lucky wheel once per UTC day. Delivery 3 includes eight extra coins and delivery 7 adds a Reliquary token. In the Reliquary, Push rerolls a single wheel once. Select highlights an artifact. Claim collects that one prize. A matching pair raises its grade by one and three alike by two. The seven visits need not be consecutive. The seventh gives a Legendary chest and the next starts a fresh route. Victories and first-time Endless milestones also award a sealed chest and a Ward Key. Spend one key to open any chest, or fuse three unopened chests of the same grade into one of the next grade.
 
 Every reward opens in its own way. A contract is stamped, a chest breaks its seal in the colour of its grade, and a card draw spins past before it lands on the card you keep. Press Skip to go straight to the result. With reduced motion enabled the result appears at once.
 

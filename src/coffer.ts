@@ -47,7 +47,9 @@ export const placesAt = (level: number) => artifactPlaces.filter((gate) => level
 export const grades = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythical'] as const
 export const supplyRoute = [0, 1, 1, 2, 2, 3, 4] as const
 export const utcDay = () => Math.floor(Date.now() / 86400000)
+export const wheelPrizes = ['6 coins','2 scrap','1 key','4 coins','1 token','3 scrap','1 essence','8 coins'] as const
 export type Coffer = {
+  wheel?: {day:number; result:number}
   day: number
   visits: number
   keys: number
@@ -73,6 +75,8 @@ export function normalizeCoffer(raw: Record<string, unknown>, welcome = 0): Coff
     : []
   const spin = normalizeSpin(raw.spin)
   return {
+    ...(raw.wheel && typeof raw.wheel==='object' && 'day' in raw.wheel && 'result' in raw.wheel
+      ? {wheel:{day:n(raw.wheel.day),result:n(raw.wheel.result,wheelPrizes.length-1)}} : {}),
     day: n(raw.day),
     visits: n(raw.visits),
     keys: n(raw.keys),

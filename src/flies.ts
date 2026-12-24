@@ -285,7 +285,7 @@ export class Flies {
   /** One tick of one fly. */
   fly(foe: Enemy, hive: Hive) {
     this.age[foe.id] += STEP
-    if (foe.bug === 'spitter') this.spitter(foe, hive)
+    if (foe.bug === 'spitter' || !this.airborne(foe)) this.spitter(foe, hive)
     else this.gorefly(foe, hive)
   }
 
@@ -383,6 +383,7 @@ export class Flies {
     }
     foe.telegraph = 0
     if (state === FLIGHT.fall) {
+      if(foe.bug==='gorefly' && id%2) this.course[id]! += 12*STEP
       this.upset[id] = Math.min(1, this.upset[id]! + 3 * STEP)
       foe.z = Math.max(0, foe.z + foe.liftSpeed * STEP)
       foe.liftSpeed -= 15 * STEP
@@ -429,7 +430,7 @@ export class Flies {
       foe.y += s * 5.2 * STEP
       if (!foe.grazed && distance < foe.radius + p.radius + 0.22 && ux * c + uy * s > 0.2) {
         foe.grazed = true
-        hive.bite(foe, BUGS.spitter.damage * 1.2, c, s)
+        hive.bite(foe, BUGS[foe.bug!].damage * 1.2, c, s)
       }
       if (!time) {
         this.state[id] = FLIGHT.recover
@@ -488,9 +489,12 @@ export class Flies {
   }
 
   /** A blow it lived through. A spitter that has lost half of itself drops out of the air. */
-  struck(foe: Enemy) {
+  airborne(foe: Enemy) { return this.state[foe.id]! < FLIGHT.fall }
+
+  struck(foe: Enemy, wing=false) {
     const { id } = foe
-    if (foe.bug !== 'spitter' || this.state[id]! > FLIGHT.spit || foe.health > foe.maxHealth * 0.55) return
+    if (!this.airborne(foe)) return
+    if (foe.bug === 'gorefly' ? !wing : foe.health > foe.maxHealth * 0.55) return
     this.state[id] = FLIGHT.fall
     foe.liftSpeed = 1.8
     foe.telegraph = 0

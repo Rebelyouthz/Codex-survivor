@@ -1145,6 +1145,7 @@ export class World {
     this.emitters = []
     this.water = []
     this.motes = undefined
+    this.shotMarks.length = 0
     this.scenery.clear()
     this.shakenTrees.clear()
     this.trunkMesh = undefined
@@ -1185,6 +1186,24 @@ export class World {
     })
   }
 
+  // Mark the surface actually hit. Parenting makes the marks disappear with a shattered prop.
+  private readonly shotMarks: THREE.Mesh[] = []
+  private markStone(prop: Scenery, x: number, z: number, dx: number, dz: number, power: number) {
+    const mesh = prop.mesh
+    if (!mesh || !mesh.visible) return
+    mesh.updateWorldMatrix(true, false)
+    const start = new THREE.Vector3(x - dx * prop.radius, prop.ground + Math.min(prop.height * .56, .94), z - dz * prop.radius)
+    const hit = new THREE.Raycaster(start, new THREE.Vector3(dx, 0, dz)).intersectObject(mesh, false)[0]
+    if (!hit?.face) return
+    const mark = (this.shotMarks.length >= 40 && this.shotMarks.shift()) ||
+      new THREE.Mesh(new THREE.CircleGeometry(1, 9),new THREE.MeshBasicMaterial({color:0x160e0b,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}))
+    mark.position.copy(mesh.worldToLocal(hit.point)).addScaledVector(hit.face.normal,.002)
+    mark.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),hit.face.normal)
+    mark.scale.setScalar((.048+.025*power)/Math.max(.1,mesh.scale.length()/Math.sqrt(3)))
+    this.shotMarks.push(mark)
+    mesh.add(mark)
+  }
+
   private strike(prop: Scenery, x: number, z: number, dx: number, dz: number, power: number) {
     if (prop.tree) {
       prop.health -= power
@@ -1197,6 +1216,7 @@ export class World {
       prop.mesh.visible = false
       this.emitDebris(prop.x, prop.ground + prop.height * 0.45, prop.z, dx, dz, prop.kind, 14)
     } else if (this.time - prop.lastEffect >= 0.09) {
+      this.markStone(prop,x,z,dx,dz,power)
       this.emitDebris(x, prop.ground + Math.min(prop.height * 0.65, 1.15), z, -dx, -dz, prop.kind, 4)
     }
     prop.lastEffect = this.time

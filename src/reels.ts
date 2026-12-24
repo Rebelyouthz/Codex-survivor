@@ -62,6 +62,12 @@ export function spinReels(
     reel.window.append(strip)
     const last = Math.max(...times) === times[index]
     runs.push(
+      reel.card.animate([
+        { transform: 'perspective(950px) translateY(-24%) rotateY(-375deg) scale(.69)', opacity: 0 },
+        { opacity: 1, offset: .19 },
+        { transform: 'perspective(950px) translateY(2%) rotateY(8deg) scale(1.02)', offset:.89 },
+        { transform: 'perspective(950px) translateY(0) rotateY(0) scale(1)' }
+      ], {duration: times[index]!, easing: 'cubic-bezier(.27,.5,.5,1)'}),
       strip.animate(
         [
           { transform: 'translateY(' + (-100 * (FACES - 1)) / FACES + '%)' },

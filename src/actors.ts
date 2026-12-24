@@ -2537,6 +2537,18 @@ export class Actors {
       const length = wound.exit * scale * (killed ? 1.25 : 0.9)
       this.gore.fan(event.x + dx * 0.18, event.y + dy * 0.18, event.z, sx, sy, climb, wound.width * scale, length, killed ? 0.36 : 0.27, tone)
       this.gore.lay('fan', event.x + sx * 0.45, event.y + sy * 0.45, sx, sy, wound.width * 1.25 * scale, length * 1.15, 10, tone, 0.13)
+      if (event.zone === 'head' && event.source !== 'air') {
+        // Two branches follow the blade plane. The second pulse lands closer as pressure falls.
+        for (const sign of [-1, 1]) {
+          const ax = sx * .81 - sy * sign * .586
+          const ay = sy * .81 + sx * sign * .586
+          const reach = length * (sign === side ? .94 : .71)
+          this.gore.fan(event.x, event.y, event.z, ax, ay, 1.24, wound.width * .42 * scale, reach, .34, tone, .032)
+          this.gore.fan(event.x, event.y, event.z, ax, ay, .84, wound.width * .3 * scale, reach * .68, .28, tone, .246)
+          this.gore.lay('splat', event.x + ax * reach * .72, event.y + ay * reach * .72,
+            ax, ay, .36 * scale, .6 * scale, 9, tone, .39)
+        }
+      }
       if (killed) {
         const spout = event.zone === 'head' || event.source === 'launch'
         this.gore.fan(event.x, event.y, event.z + 0.1, dx, dy, spout ? 1.84 : 0.5, wound.width * 0.66 * scale, length * 0.76, 0.32, tone, .037)
@@ -3816,6 +3828,19 @@ export class Actors {
     this.omens.finish()
 
     this.travel.begin(sim.player.x, sim.player.y, dt)
+    for(const orb of sim.fusionOrbs){
+      if(orb.remaining<=0)continue
+      const hue=orb.element==='fire'?SUN:orb.element==='ice'?RIMED:HOSTILE_ARC
+      const phase=sim.elapsed*18
+      for(const sign of [-1,1]){
+        const side=sign*Math.cos(phase)*.18
+        const z=.76+sign*Math.sin(phase)*.18
+        const x=orb.x-orb.dy*side, y=orb.y+orb.dx*side
+        const tint=sign<0?WHITE:hue
+        this.draw(this.flares,x,y,z,.52,.36,.52,phase,tint)
+        if(sample) this.poolFx('afterglow',x,y,z,0,0,0,.24,.28,tint,false,phase)
+      }
+    }
     for (const projectile of sim.projectiles) {
       if (!projectile.active) continue
       const angle = Math.atan2(projectile.vx, projectile.vy)

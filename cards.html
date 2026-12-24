@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="sv">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Zero Point Recalled · Prova nivåkort</title>
+    <link rel="icon" href="./meridian.svg" />
+  </head>
+  <body>
+    <main id="modal" class="modal">
+      <div id="modal-content" data-view="cards" class="modal-content desk wide reward-modal">
+        <span class="kicker">Zero Point Recalled &nbsp; / &nbsp; TTGames</span>
+        <h2 id="modal-heading">Prova nivåkort</h2>
+        <div class="cards tablets" data-count="3"></div>
+        <div class="card-voice-controls">
+          <button id="replay">Spela med ljud</button>
+          <button id="another">Nästa hand</button>
+          <button id="mute" aria-pressed="false">Ljud på</button>
+        </div>
+        <p class="try-info" aria-live="polite">Öppna ett kort och prova valet. Din sparfil ändras aldrig.</p>
+      </div>
+    </main>
+    <script type="module" src="/src/tabletDemo.ts"></script>
+  </body>
+</html>

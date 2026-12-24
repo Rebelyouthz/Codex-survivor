@@ -51,7 +51,7 @@ import {
   grades,
   grantChest,
   normalizeCoffer,
-  supplyRoute,
+  supplyRoute, wheelPrizes,
   utcDay,
   type Coffer,
 } from './coffer.ts'
@@ -1420,6 +1420,20 @@ export class Progression {
     })
   }
 
+  spinDaily(day = utcDay(), roll = Math.random()) {
+    if (!isComplete(this.#state,'hearth') || !Number.isSafeInteger(day) || day <= (this.#state.coffer.wheel?.day ?? 0)
+      || !(roll >= 0 && roll < 1)) return false
+    return this.#change(state=>{
+      const result=Math.floor(roll*wheelPrizes.length)
+      state.coffer.wheel={day,result}
+      if(result===2) state.coffer.keys=count(state.coffer.keys+1)
+      else if(result===4) state.coffer.tokens=count(state.coffer.tokens+1)
+      else if(result===6) state.resources.essence=count(state.resources.essence+1)
+      else if(result===1 || result===5) state.resources.scrap=count(state.resources.scrap+(result===1?2:3))
+      else state.coins=count(state.coins+(result===0?6:result===3?4:8))
+      return true
+    })
+  }
   claimSupply(day = utcDay()) {
     const box = this.#state.coffer
     if (!isComplete(this.#state, 'hearth') || !Number.isSafeInteger(day) || day <= box.day) return false
@@ -1427,6 +1441,8 @@ export class Progression {
       grantChest(state.coffer, supplyRoute[box.visits % 7])
       state.coffer.day = day
       state.coffer.visits++
+      if(state.coffer.visits%7===3) state.coins=count(state.coins+8)
+      if(state.coffer.visits%7===0) state.coffer.tokens=count(state.coffer.tokens+1)
       return true
     })
   }

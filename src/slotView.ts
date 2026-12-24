@@ -308,7 +308,7 @@ export function tendSlot(root: HTMLElement, bench: Bench) {
         ? 'Three alike! Two grades higher.'
         : same === 2
           ? 'Two alike. One grade higher.'
-          : 'Keep one of the three.'
+          : 'One prize. A single earns the shown grade.'
     for (const [i, wheel] of wheels.entries()) {
       const id = spin.reels[i]!
       const grade = prizeGrade(spin, i)
@@ -319,8 +319,12 @@ export function tendSlot(root: HTMLElement, bench: Bench) {
       pick.children[0]!.textContent = artifacts[id]![0]
       pick.children[1]!.textContent = grades[grade]!
       pick.children[1]!.className = box().ranks[id] ? '' : 'new'
-      const keep = button('Keep', () => take(i))
-      keep.setAttribute('aria-label', 'Keep ' + artifacts[id]![0] + ', ' + grades[grade])
+      const keep = button('Select', () => {
+        for(const other of wheels) other.querySelector('.slot-pick button')?.setAttribute('aria-pressed','false')
+        keep.setAttribute('aria-pressed','true')
+        acts.replaceChildren(button('Claim '+artifacts[id]![0]+' · '+grades[grade],()=>take(i)))
+      })
+      keep.setAttribute('aria-label', 'Select ' + artifacts[id]![0] + ', ' + grades[grade])
       pick.append(keep)
       if (!spin.pushed && same < 3) {
         const again = button('Push', () => push(i), 'secondary')
@@ -333,7 +337,7 @@ export function tendSlot(root: HTMLElement, bench: Bench) {
       if (same > 1 && !machine) bench.sparks(bench.host, slot.querySelector('.slot-eye')!, tints[top]!, 8 + same * 8)
     }
     acts.replaceChildren()
-    if (!spin.pushed && same < 3) acts.textContent = 'Push sets one wheel turning again. You have one push.'
+    if (!spin.pushed && same < 3) acts.textContent = 'Select then claim one prize. Push rerolls just that wheel once.'
   }
 
   function take(i: number) {
