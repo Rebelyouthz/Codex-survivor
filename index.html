@@ -10,6 +10,7 @@
     <link rel="icon" type="image/png" href="./meridian.png">
     <link rel="apple-touch-icon" sizes="180x180" href="./meridian.png">
     <title>Zero Point: Recalled</title>
+    <link rel="preload" as="image" type="image/webp" href="/art/tt.webp" fetchpriority="high">
   </head>
   <body>
     <div id="game"></div>
@@ -127,6 +128,11 @@
       </section>
       <noscript>Enable JavaScript to play Zero Point: Recalled.</noscript>
     </div>
-    <script type="module" src="/src/main.ts"></script>
+    <div class="studio-ident">
+      <div role="img" aria-label="TimmieTooth Games"><b></b><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <p role="status">Loading…</p>
+      <button type="button">Skip intro ›</button>
+    </div>
+    <script type="module" src="/src/boot.ts"></script>
   </body>
 </html>

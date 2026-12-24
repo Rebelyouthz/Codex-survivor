@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { CombatEvent, Enemy } from './combat.ts'
-import { mediaFile } from './media.ts'
+import { bodyFile } from './media.ts'
+import { Slices } from './slices.ts'
 import { claw, hunterFall } from './hunt.ts'
 import { arm, breakMask, HunterDamage } from './hunterDamage.ts'
 
@@ -63,6 +64,9 @@ export class SkinwalkerView {
   private lastTrail = 0
   private pulseJoint?: JointName
   private windLength = 0
+  /** Take the copy with pictures of half the size, for small screens. */
+  slim = false
+  onWork?: (ms: number) => void
   /** Lets the renderer build its shaders before it steps into the light. */
   warm?: (body: THREE.Object3D) => void
   constructor() {
@@ -72,8 +76,12 @@ export class SkinwalkerView {
     if (this.loading || this.disposed || typeof window === 'undefined') return
     this.loading = true
     new GLTFLoader().load(
-      mediaFile('skinwalker.glb'),
-      (gltf) => this.bind(gltf.scene, gltf.animations[0]),
+      bodyFile('skinwalker', this.slim).url,
+      async (gltf) => {
+        const work = new Slices(() => 14, this.onWork)
+        for (const _ of this.build(gltf.scene, gltf.animations[0]!)) await work.breath(true)
+        work.stop()
+      },
       undefined,
       () => {
         this.disposed = true
@@ -81,18 +89,39 @@ export class SkinwalkerView {
     )
   }
   bind(model: THREE.Group, clip: THREE.AnimationClip) {
+    for (const _ of this.build(model, clip));
+  }
+  /** Every step is a piece of work short enough to share a picture with a fight. */
+  private *build(model: THREE.Group, clip: THREE.AnimationClip) {
     this.body = model
     this.root.add(model)
     if (this.disposed) {
       this.dispose()
       return
     }
-    const box = new THREE.Box3().setFromObject(model, true)
-    const scale = 2.2 / (box.max.y - box.min.y)
+    // How tall it stands. Every corner has to be moved by its bones to know, so not all of them at once.
+    let top = -Infinity,
+      foot = Infinity
+    const meshes: THREE.Mesh[] = []
+    model.updateWorldMatrix(false, true)
+    model.traverse((o) => {
+      if (o instanceof THREE.Mesh) meshes.push(o)
+    })
+    for (const mesh of meshes)
+      for (let i = 0; i < mesh.geometry.attributes.position!.count; i++) {
+        if (i % 1200 === 1199) yield
+        const { y } = mesh.getVertexPosition(i, this.axis).applyMatrix4(mesh.matrixWorld)
+        top = Math.max(top, y)
+        foot = Math.min(foot, y)
+      }
+    const scale = 2.2 / (top - foot)
     model.scale.setScalar(scale)
-    model.position.y = -box.min.y * scale
+    model.position.y = -foot * scale
+    yield
+    const skins: THREE.SkinnedMesh[] = []
     model.traverse((o) => {
       if (o instanceof THREE.SkinnedMesh) {
+        skins.push(o)
         o.frustumCulled = false
         // Never culled, but the renderer sorts by it. Left empty it would skin every corner to find out.
         o.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 3)
@@ -101,17 +130,22 @@ export class SkinwalkerView {
         this.material = o.material as THREE.MeshStandardMaterial
         this.material.emissive.set(0xff4924)
         this.material.emissiveIntensity = 0
-        this.damage = new HunterDamage(o)
-        this.fragments.add(this.damage.root)
       }
     })
+    for (const skin of skins) {
+      this.damage = new HunterDamage(skin)
+      this.fragments.add(this.damage.root)
+      yield
+    }
     for (const name of names) {
       const bone = model.getObjectByName(name)!
       this.joint[name] = { bone, rest: bone.quaternion.clone(), fall: bone.quaternion.clone() }
     }
     this.mixer = new THREE.AnimationMixer(model)
     this.mixer.clipAction(clip).play()
+    yield
     this.warm?.(this.root)
+    yield
     this.warm?.(this.fragments)
   }
   // The GLB looks along +X. Its two sides use different bone rolls. Rotate

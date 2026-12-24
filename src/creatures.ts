@@ -14,10 +14,22 @@ import {
   uploadRows,
 } from './creatureShader.ts'
 import { LIMB, planDemise, stream, type Demise } from './demise.ts'
-import { mediaFile } from './media.ts'
+import { bodyFile, mediaFile } from './media.ts'
 import { blend, layer, MAX_JOINTS, MotionLibrary, Pose, Skeleton, spin, swing, type ClipName } from './motion.ts'
 import { Ragdoll, WHOLE } from './ragdoll.ts'
 import { MothWings } from './mothWings.ts'
+import { Slices } from './slices.ts'
+
+/** Who gets a new body ready for the graphics chip. Each call is one short piece of work. */
+export interface Stagehand {
+  picture(texture: THREE.Texture): void
+  /** Ask for the shaders of one part, and later wait until all of them are there. */
+  shaders(part: THREE.Object3D): void
+  shadows(body: THREE.Object3D): void
+  settled(): Promise<unknown>
+}
+/** How one body came in, in milliseconds. `worst` is the longest the game had to wait for any of it. */
+export type Landing = { name: string; fetch: number; rig: number; maps: number; shaders: number; worst: number }
 
 /** What a wound throws around it. The scene decides how that looks. */
 export interface CreatureEffects {
@@ -291,12 +303,12 @@ class Rig {
   readonly tips = [new THREE.Vector3(), new THREE.Vector3()]
   readonly segments: Segment[]
   /** near whole, far whole, near open, far open */
-  readonly batches: Batch[]
+  readonly batches: Batch[] = []
   /** Surface samples: position, normal, limb, joint, place along the limb. */
-  readonly skin: Float32Array
+  skin = new Float32Array(0)
   readonly textures: THREE.Texture[] = []
 
-  constructor(breed: Breed, scene: THREE.Group, library: MotionLibrary, shared: SharedUniforms) {
+  constructor(breed: Breed, scene: THREE.Group, library: MotionLibrary) {
     const data = scene.userData as { joints: number[][]; parents: number[]; fragments: Segment[]; tail: number }
     this.breed = breed
     this.species = SPECIES[breed]
@@ -306,13 +318,19 @@ class Rig {
     this.cloth = !!this.species.cloth
     this.armed = !!this.species.armed
     this.segments = data.fragments
+  }
+  /** Put the body together, a little at a time. */
+  async assemble(scene: THREE.Group, shared: SharedUniforms, work: Slices) {
     const found: Record<string, THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>> = {}
     scene.updateMatrixWorld(true)
     scene.traverse((o) => {
       if (o instanceof THREE.Mesh) found[o.name] = o
     })
-    const near = unpack(found.near),
-      far = unpack(found.far)
+    await work.breath()
+    const near = unpack(found.near)
+    await work.breath()
+    const far = unpack(found.far)
+    await work.breath()
     const source = found.near.material
     for (const t of [source.map, source.normalMap, source.roughnessMap])
       if (t) {
@@ -323,39 +341,22 @@ class Rig {
     // Clothes and straps have many small edges. A full rim of light on each would draw them in chalk.
     const edging = this.species.rim ?? (!this.armed ? 1 : this.species.kind === 'shooter' ? 0.72 : 0.44)
     const n = this.count
-    this.batches = [
-      new Batch(
-        near,
-        creatureMaterial(source, shared, n, glow, false, false, edging),
-        creatureDepth(shared, n, false),
-        96,
-        breed + ' near',
-      ),
-      new Batch(
-        far,
-        creatureMaterial(source, shared, n, glow, false, true, edging),
-        creatureDepth(shared, n, false),
-        200,
-        breed + ' far',
-      ),
-      new Batch(
-        near,
-        creatureMaterial(source, shared, n, glow, true, false, edging),
-        creatureDepth(shared, n, true),
-        96,
-        breed + ' open',
-      ),
-      new Batch(
-        far,
-        creatureMaterial(source, shared, n, glow, true, true, edging),
-        creatureDepth(shared, n, true),
-        200,
-        breed + ' open far',
-      ),
-    ]
+    for (const open of [false, true])
+      for (const away of [false, true])
+        this.batches.push(
+          new Batch(
+            away ? far : near,
+            creatureMaterial(source, shared, n, glow, open, away, edging),
+            creatureDepth(shared, n, open),
+            away ? 200 : 96,
+            this.breed + (open ? ' open' : '') + (away ? ' far' : open ? '' : ' near'),
+          ),
+        )
     source.dispose()
+    await work.breath()
     this.skin = this.sample(near)
     if (this.armed) this.grip(near)
+    await work.breath()
   }
 
   /** Wear the pictures of another rig with the same body, and drop its own. */
@@ -419,6 +420,23 @@ class Rig {
     }
     return out
   }
+  /** Megabytes on the graphics chip. */
+  weight(pictures: boolean) {
+    let bytes = 0
+    for (const { mesh } of this.batches.slice(0, 2)) {
+      bytes += mesh.geometry.index?.array.byteLength ?? 0
+      for (const key in mesh.geometry.attributes) {
+        const a = mesh.geometry.attributes[key]!
+        bytes += a.count * a.itemSize * a.array.BYTES_PER_ELEMENT
+      }
+    }
+    if (pictures)
+      for (const t of this.textures) {
+        const { width = 0, height = 0 } = t.image as { width?: number; height?: number }
+        bytes += width * height * 4 * 1.33
+      }
+    return bytes / 1048576
+  }
   dispose() {
     for (const b of this.batches) b.dispose()
     for (const t of this.textures) t.dispose()
@@ -445,15 +463,27 @@ async function halve(texture: THREE.Texture) {
 }
 
 /** Undo the file's quantisation and give the skin attributes names of their own. */
-function unpack(mesh: THREE.Mesh) {
+export function unpack(mesh: THREE.Mesh) {
   const from = mesh.geometry,
     out = new THREE.BufferGeometry()
   const p = from.getAttribute('position'),
     position = new Float32Array(p.count * 3)
-  for (let i = 0; i < p.count; i++)
-    va.fromBufferAttribute(p, i)
-      .applyMatrix4(mesh.matrixWorld)
-      .toArray(position, i * 3)
+  // Straight from the file's own numbers. Ten thousand corners by way of vectors took ten times as long.
+  const packed = p instanceof THREE.InterleavedBufferAttribute
+  const raw = packed ? p.data.array : p.array,
+    stride = packed ? p.data.stride : p.itemSize,
+    start = packed ? p.offset : 0
+  const unit = !p.normalized ? 1 : raw instanceof Int16Array ? 1 / 32767 : raw instanceof Int8Array ? 1 / 127 : 0
+  if (!unit) throw new Error('Unknown packing of a body')
+  const [a, b, c, , d, e, f, , g, h, i, , x, y, z] = mesh.matrixWorld.elements
+  for (let v = 0, o = 0, at = start; v < p.count; v++, o += 3, at += stride) {
+    const u = raw[at]! * unit,
+      w = raw[at + 1]! * unit,
+      q = raw[at + 2]! * unit
+    position[o] = a! * u + d! * w + g! * q + x!
+    position[o + 1] = b! * u + e! * w + h! * q + y!
+    position[o + 2] = c! * u + f! * w + i! * q + z!
+  }
   out.setIndex(from.index)
   out.setAttribute('position', new THREE.BufferAttribute(position, 3))
   out.setAttribute('normal', from.getAttribute('normal'))
@@ -655,7 +685,15 @@ export class Creatures {
   /** 0 hides gore: bodies still fall, nothing is severed and no blood flies. */
   gore = 1
   /** Lets the renderer build shaders and upload textures before a breed is first seen. */
-  warm?: (body: THREE.Object3D, textures: readonly THREE.Texture[]) => Promise<unknown>
+  crew?: Stagehand
+  /** Milliseconds to stay away between two pieces of loading. None behind a shut cover. */
+  pause = 14
+  /** Hears of every piece of loading, and of every body that is ready. */
+  onWork?: (ms: number) => void
+  onLanding?: (landing: Landing) => void
+  /** How much of the graphics memory bodies may take ahead of their time, in megabytes. */
+  room = coarse ? 72 : 420
+  private weight = 0
   /** Distance from the hero at which the light mesh takes over. */
   detail = coarse ? 7 : 15
   /** Halve the skins as they load, for small screens. */
@@ -703,15 +741,21 @@ export class Creatures {
     this.queue.unshift(breed)
     void this.unpackNext()
   }
-  /** In a quiet place: fetch the next body this map will need, so no fight has to. True when none is left. */
+  /**
+   * Fetch the next body this map will need, in the order they will be met. Called from the first moment of a run and
+   * in the camp, so that no fight has to wait for one. True when there is nothing left to do for now.
+   */
   rehearse(stage: number) {
-    if (this.unpacking) return false
+    if (this.unpacking || this.weight > this.room) return !this.unpacking
+    if (this.rehearsed === stage) return true
     let next: Breed | undefined
     for (const breed of BREEDS)
       if (!this.loading.has(breed) && due(breed, stage) < (next ? due(next, stage) : Infinity)) next = breed
     if (next) this.prepare(next)
+    else this.rehearsed = stage
     return !next
   }
+  private rehearsed = 0
   /** Call in the plain foes of a map. Settles when the first of them can be drawn, or when `patience` is up. */
   async muster(stage: number, patience = 2500) {
     const cast = guises('grunt', false, stage)
@@ -732,67 +776,139 @@ export class Creatures {
     setTimeout(() => {
       this.unpacking = false
       void this.unpackNext()
-    }, 250)
+    }, this.pause * 3)
   }
-  private unpack(breed: Breed) {
-    this.libraryRequest ??= fetch(mediaFile('bestiary.bin'))
-      .then((r) => r.arrayBuffer())
-      .then((data) => (this.library = new MotionLibrary(data)))
-    const name = SPECIES[breed].body ?? breed
-    // Two breeds that share a body share its pictures as well.
-    const twin = [...this.rigs.values()].find((rig) => (rig.species.body ?? rig.breed) === name)
-    return Promise.all([this.libraryRequest, this.loader.loadAsync(mediaFile(name + '.glb'))])
-      .then(async ([library, file]) => {
-        if (this.disposed) return
-        const rig = new Rig(breed, file.scene, library, this.shared)
-        const body = new THREE.Group()
-        body.name = breed
-        for (const batch of rig.batches) body.add(batch.mesh)
-        this.root.add(body)
-        if (twin) rig.borrow(twin)
-        else if (this.slim) for (const texture of rig.textures) await halve(texture)
-        if (breed === 'mothman') {
-          await this.wings.paint(coarse ? 160 : 256)
-          await this.warm?.(this.wings.mesh, this.wings.maps).catch(() => undefined)
+  private async unpack(breed: Breed) {
+    try {
+      this.libraryRequest ??= fetch(mediaFile('bestiary.bin'))
+        .then((r) => r.arrayBuffer())
+        .then((data) => (this.library = new MotionLibrary(data)))
+      const name = SPECIES[breed].body ?? breed
+      // Two breeds that share a body share its pictures as well.
+      const twin = [...this.rigs.values()].find((rig) => (rig.species.body ?? rig.breed) === name)
+      const { url, small } = bodyFile(name, this.slim)
+      let mark = performance.now()
+      const lap = () => {
+        const from = mark
+        return (mark = performance.now()) - from
+      }
+      const [library, file] = await Promise.all([this.libraryRequest, this.loader.loadAsync(url)])
+      if (this.disposed) return
+      const landing: Landing = { name: breed, fetch: lap(), rig: 0, maps: 0, shaders: 0, worst: 0 }
+      const work = new Slices(() => this.pause, this.onWork)
+      const rig = new Rig(breed, file.scene, library)
+      await rig.assemble(file.scene, this.shared, work)
+      const body = new THREE.Group()
+      body.name = breed
+      for (const batch of rig.batches) body.add(batch.mesh)
+      this.root.add(body)
+      if (twin) rig.borrow(twin)
+      else if (this.slim && !small) for (const texture of rig.textures) await halve(texture)
+      work.start()
+      landing.rig = lap()
+      const parts: THREE.Object3D[] = [...body.children],
+        pictures = [...rig.textures]
+      if (breed === 'mothman') {
+        work.stop()
+        await this.wings.paint(coarse ? 160 : 256)
+        work.start()
+        parts.push(this.wings.mesh)
+        pictures.push(...this.wings.maps)
+      }
+      const { crew } = this
+      if (crew) {
+        for (const picture of pictures) {
+          // One to a frame: each goes to the graphics chip in one piece.
+          await work.breath(true)
+          crew.picture(picture)
         }
-        await this.warm?.(body, rig.textures).catch(() => undefined)
-        if (this.disposed) rig.dispose()
-        else this.rigs.set(breed, rig)
-      })
-      .catch((error: unknown) => {
-        // The older body of the same kind stands in, and a later wave tries again.
-        console.warn('Creature unavailable:', breed, error)
-        this.libraryRequest = this.library ? this.libraryRequest : undefined
-        setTimeout(() => this.loading.delete(breed), 8000)
-      })
+        landing.maps = lap()
+        for (const part of parts) {
+          await work.breath(true)
+          crew.shaders(part)
+        }
+        await work.breath(true)
+        crew.shadows(body)
+        work.stop()
+        await crew.settled()
+        landing.shaders = lap()
+      }
+      landing.worst = work.worst
+      if (this.disposed) {
+        rig.dispose()
+        return
+      }
+      this.rigs.set(breed, rig)
+      this.weight += rig.weight(!twin)
+      this.onLanding?.(landing)
+    } catch (error) {
+      // Another body stands in, and a later wave tries again.
+      console.warn('Creature unavailable:', breed, error)
+      this.libraryRequest = this.library ? this.libraryRequest : undefined
+      setTimeout(() => {
+        this.loading.delete(breed)
+        this.rehearsed = 0
+      }, 8000)
+    }
   }
   ready(breed: Breed) {
     return this.rigs.has(breed)
   }
+  /** Bodies a fight has asked for in vain, and since when. */
+  private readonly missed = new Map<Breed, number>()
+  /**
+   * May this breed step into the fight? A body that is on its way is waited for, but not for ever: after five
+   * seconds one that is already here goes in its place.
+   */
+  welcome(breed: Breed, now = performance.now()) {
+    if (this.rigs.has(breed)) return true
+    this.prepare(breed)
+    const since = this.missed.get(breed) ?? now
+    this.missed.set(breed, since)
+    return now - since > 5000 && !!this.standIn(breed)
+  }
+  /** The loaded body most like the one that is missing: the same kind of fighter first, then the same size. */
+  private standIn(breed: Breed) {
+    const { kind, height, armed } = SPECIES[breed]
+    let best: Breed | undefined,
+      least = Infinity
+    for (const other of this.rigs.keys()) {
+      const that = SPECIES[other]
+      // These have parts or manners that belong to them alone.
+      if (other === 'mothman' || other === 'bockfot' || other === 'king') continue
+      const off = Math.abs(that.height - height) + (that.kind === kind ? 0 : 0.6) + (!that.armed === !armed ? 0 : 0.8)
+      if (off < least) {
+        least = off
+        best = other
+      }
+    }
+    return best
+  }
+  /** The body someone was drawn with last, if it still is the same someone. */
+  private worn(id: number | undefined, generation: number | undefined) {
+    const m = id === undefined ? undefined : this.movers[id % BODIES]
+    return m && m.breed && m.generation === generation && this.rigs.has(m.breed) ? m.breed : undefined
+  }
   /** The body a foe has right now: its own, or the one that stands in until that one has arrived. */
   bodyOf(enemy: Pick<Enemy, 'id' | 'generation' | 'breed' | 'guise'>) {
-    if (enemy.breed) return this.rigs.has(enemy.breed) ? enemy.breed : undefined
-    if (!enemy.guise) return
-    const m = this.movers[enemy.id % BODIES]
-    return m.generation === enemy.generation ? m.breed : this.rigs.has(enemy.guise) ? enemy.guise : undefined
+    const own = enemy.breed ?? enemy.guise
+    return own && (this.worn(enemy.id, enemy.generation) ?? (this.rigs.has(own) ? own : undefined))
   }
   /** The body an event speaks of. */
   bodyIn(event: CombatEvent) {
-    if (event.breed) return this.rigs.has(event.breed) ? event.breed : undefined
-    if (!event.guise) return
-    const m = event.targetId === undefined ? undefined : this.movers[event.targetId % BODIES]
-    return m && m.generation === event.targetGeneration ? m.breed : this.rigs.has(event.guise) ? event.guise : undefined
+    const own = event.breed ?? event.guise
+    return own && (this.worn(event.targetId, event.targetGeneration) ?? (this.rigs.has(own) ? own : undefined))
   }
-  /** Which body to draw a plain foe with. One that has started with a face keeps it to the end. */
-  private wear(enemy: Enemy, stage: number) {
-    const m = this.movers[enemy.id % BODIES]
-    if (m.generation === enemy.generation && m.breed) return m.breed
-    const own = enemy.guise!
+  /** Which body to draw a foe with. One that has started with a face keeps it to the end. */
+  private wear(enemy: Enemy, own: Breed, stage: number) {
+    const worn = this.worn(enemy.id, enemy.generation)
+    if (worn) return worn
     if (this.rigs.has(own)) return own
     this.prepare(own)
-    for (const role of [!!enemy.swarm, !enemy.swarm])
-      for (const other of guises(enemy.kind, role, stage)) if (this.rigs.has(other)) return other
-    return own
+    if (!enemy.breed)
+      for (const role of [!!enemy.swarm, !enemy.swarm])
+        for (const other of guises(enemy.kind, role, stage)) if (this.rigs.has(other)) return other
+    return this.standIn(own) ?? own
   }
 
   /** Start a frame. Everything drawn afterwards claims its own run of the palette. */
@@ -815,8 +931,9 @@ export class Creatures {
 
   /** Draw a living creature. Returns false while its body is still loading. */
   live(enemy: Enemy, heading: number, dt: number, visible = true, stage = 1) {
-    const breed = enemy.breed ?? (enemy.guise && this.wear(enemy, stage))
-    if (!breed) return false
+    const own = enemy.breed ?? enemy.guise
+    if (!own) return false
+    const breed = this.wear(enemy, own, stage)
     const rig = this.rigs.get(breed)
     if (!rig || !this.library) {
       this.prepare(breed)
@@ -825,7 +942,8 @@ export class Creatures {
     const m = this.movers[enemy.id % BODIES]
     if (m.generation !== enemy.generation || m.breed !== breed) {
       m.reset(enemy, breed)
-      m.size *= enemy.bulk ?? 1
+      // Whoever stands in for another stands as tall.
+      m.size *= ((enemy.bulk ?? 1) * SPECIES[own].height) / SPECIES[breed].height
     }
     this.advance(m, rig, enemy, heading, dt)
     if (!visible) return true
@@ -946,7 +1064,9 @@ export class Creatures {
     this.pull(s, 10, m.walk * 0.24 + Math.sin(m.clock * 1.3) * 0.07, 40, 6, dt)
 
     if (enemy.strike !== undefined) {
-      const strike = species.strikes[enemy.strike] ?? species.strikes[0]
+      // The blow is its own, whoever's body it wears.
+      const { strikes } = enemy.breed ? SPECIES[enemy.breed] : species
+      const strike = strikes[enemy.strike] ?? strikes[0]
       if (!m.striking) {
         m.striking = true
         m.strikeClip = strike.clip

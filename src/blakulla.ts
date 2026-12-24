@@ -921,12 +921,16 @@ export function crackMap() {
   if (cracks) return cracks
   const size = 256,
     cells = 7
-  const seedOf = (x: number, y: number, k: number) => {
-    const s =
-      Math.sin((((x % cells) + cells) % cells) * 127.1 + (((y % cells) + cells) % cells) * 311.7 + k * 74.7) *
-      43758.5453
-    return s - Math.floor(s)
-  }
+  // The pattern repeats after seven cells: forty-nine seeds, each asked for thousands of times.
+  const seeds = new Float64Array(cells * cells * 4)
+  for (let y = 0; y < cells; y++)
+    for (let x = 0; x < cells; x++)
+      for (let k = 1; k < 4; k++) {
+        const s = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453
+        seeds[(y * cells + x) * 4 + k] = s - Math.floor(s)
+      }
+  const seedOf = (x: number, y: number, k: number) =>
+    seeds[(((y + cells) % cells) * cells + ((x + cells) % cells)) * 4 + k]!
   const bytes = new Uint8Array(size * size * 4)
   for (let j = 0; j < size; j++)
     for (let i = 0; i < size; i++) {

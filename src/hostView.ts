@@ -67,8 +67,11 @@ export class HostView {
   private readonly dummy = new THREE.Object3D()
   private seen = 0
 
+  /** The cracks in the ground he walks on. Drawn up with his hall, not while the menu loads. */
+  private readonly cells: { value: THREE.Texture | null } = { value: null }
+
   constructor() {
-    const shared = { clock: this.clock, cells: { value: crackMap() } }
+    const shared = { clock: this.clock, cells: this.cells }
     const lit = {
       uniforms: shared,
       transparent: true,
@@ -411,6 +414,7 @@ export class HostView {
     this.heroX = sim.player.x
     this.heroZ = sim.player.y
     let bells = 0
+    if (host.here) this.cells.value ??= crackMap()
     if (host.here) for (const h of host.hazards) if (h.active) bells = this.hazard(h, omens, bells)
     for (const s of this.shocks) {
       if (s.age >= s.life) continue

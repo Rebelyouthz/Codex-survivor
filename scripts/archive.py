@@ -1,11 +1,19 @@
 from pathlib import Path
-import base64, json, re, zipfile, subprocess
+import base64, json, os, re, shutil, zipfile, subprocess
 dist=Path('dist')
-html=(dist/'index.html').read_text()
+# The site comes in several files. This edition is one page, so it gets a build of its own with everything in one script.
+subprocess.run(['npx','vite','build','--base=./','--logLevel=error'],check=True,env={**os.environ,'EDITION':'offline'})
+one=dist/'offline'
+html=(one/'index.html').read_text()
+assert 'modulepreload' not in html
+# Nothing to fetch early: every picture is in the page.
+html=re.sub(r'\s*<link rel="preload"[^>]*>','',html)
 script=re.search(r'<script type="module"[^>]+src="([^"]+)"[^>]*></script>',html)
 style=re.search(r'<link rel="stylesheet"[^>]+href="([^"]+)"[^>]*>',html)
-js=(dist/script[1]).read_text()
-css=(dist/style[1]).read_text()
+js=(one/script[1]).read_text()
+assert len(list((one/'assets').glob('*.js')))==1
+css=(one/style[1]).read_text()
+shutil.rmtree(one)
 css=re.sub(r'^@import.*?";','',css,count=1)
 assert not css.startswith('@import')
 refs=[]
@@ -29,6 +37,9 @@ if audio:
     html = html.replace('</head>', '<script>window.nollAudio=' + json.dumps(audio, separators=(',', ':')) + ';</script></head>', 1)
 media = {}
 for asset in sorted((dist / 'media').glob('*')):
+    # The copies for phones would only make the one file larger. It shrinks the full pictures itself.
+    if asset.name.endswith('.small.glb'):
+        continue
     mime = {'.mp4': 'video/mp4', '.glb': 'model/gltf-binary', '.bin': 'application/octet-stream', '.webp': 'image/webp'}[asset.suffix]
     media[asset.name] = 'data:' + mime + ';base64,' + base64.b64encode(asset.read_bytes()).decode()
 if media:

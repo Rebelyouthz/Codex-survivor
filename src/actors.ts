@@ -3489,14 +3489,17 @@ export class Actors {
     else if (source === 'shut') this.poolFx('ring', x, y, 0.3, 0, 0, 0, 0.4, power, GOLD)
   }
 
-  /** Load each breed shortly before it can first appear, one at a time. */
+  /** Load everyone this map will send, one at a time and in the order they come, while the fight is still small. */
   private scout(sim: CombatSim) {
     const stage = sim.endless ? 1 : sim.stage
-    for (const breed of BREEDS)
-      if (sim.elapsed > due(breed, stage) - 24 - SPECIES[breed].height * 2) this.creatures.prepare(breed)
+    const all = this.creatures.rehearse(stage)
+    if (all || sim.tick > 15 * 60) this.hunter.prepare()
+    // Where memory is short the last of them wait until they are nearly due.
+    if (sim.tick % 60 === 0)
+      for (const breed of BREEDS)
+        if (sim.elapsed > due(breed, stage) - 24 - SPECIES[breed].height * 2) this.creatures.prepare(breed)
     // The next depth brings new faces. They are ready before the stairs are.
-    if (sim.endless && sim.elapsed > 30)
-      for (const breed of BREEDS) if (due(breed, Math.min(STAGES, sim.depth + 1)) === 0) this.creatures.prepare(breed)
+    if (all && sim.endless && sim.elapsed > 30) this.creatures.rehearse(Math.min(STAGES, sim.depth + 1))
   }
 
   /** Draw one creature with its shadow and warning. False while its body is still loading. */
@@ -3587,7 +3590,6 @@ export class Actors {
     for (const mesh of this.batches) mesh.count = 0
     this.shelf.begin()
     this.animateHero(sim, dt)
-    if ((sim.route || sim.endless) && sim.tick > 15 * 60) this.hunter.prepare()
     if (sim.route || sim.endless) this.scout(sim)
     this.spill = Math.round(120 * this.effects.density)
     this.creatures.gore = this.effects.blood

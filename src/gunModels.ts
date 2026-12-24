@@ -73,6 +73,30 @@ export function lightGuns(renderer: THREE.WebGLRenderer) {
   generator.dispose()
 }
 
+/**
+ * The corners of a part and nothing else, one after the other: merged parts must share one layout. `clone` would have
+ * built every rounded box anew before copying it, two thousand times over while the page was loading.
+ */
+function bare({ index, attributes }: THREE.BufferGeometry) {
+  const copy = new THREE.BufferGeometry()
+  for (const name of ['position', 'normal'] as const) {
+    const { array } = attributes[name] as THREE.BufferAttribute
+    let own: Float32Array
+    if (index) {
+      const order = index.array
+      own = new Float32Array(order.length * 3)
+      for (let i = 0; i < order.length; i++) {
+        const from = order[i]! * 3
+        own[i * 3] = array[from]!
+        own[i * 3 + 1] = array[from + 1]!
+        own[i * 3 + 2] = array[from + 2]!
+      }
+    } else own = new Float32Array(array)
+    copy.setAttribute(name, new THREE.BufferAttribute(own, 3))
+  }
+  return copy
+}
+
 /** Collects parts, then bakes them into one mesh per material. */
 class Kit {
   private readonly parts = new Map<Material, THREE.BufferGeometry[]>()
@@ -83,11 +107,7 @@ class Kit {
   add(geometry: THREE.BufferGeometry, material: Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) {
     this.rotation.setFromEuler(this.euler.set(rx, ry, rz))
     this.matrix.compose(new THREE.Vector3(x, y, z), this.rotation, new THREE.Vector3(1, 1, 1))
-    const copy = geometry.index ? geometry.toNonIndexed() : geometry.clone()
-    // Merged parts must share one attribute layout.
-    for (const name of Object.keys(copy.attributes))
-      if (name !== 'position' && name !== 'normal') copy.deleteAttribute(name)
-    copy.applyMatrix4(this.matrix)
+    const copy = bare(geometry).applyMatrix4(this.matrix)
     const list = this.parts.get(material) ?? []
     list.push(copy)
     this.parts.set(material, list)

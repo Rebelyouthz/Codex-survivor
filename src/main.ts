@@ -11,12 +11,24 @@ import { lockStart } from './chamber.ts'
 import { ARMS, CARDS, EXTRAS, FIELD_CARDS, MANUALS, type CardChoice } from './combat.ts'
 import { wardenHints } from './wardens.ts'
 import { Descent, descentDuration } from './descent.ts'
-import { buildShaders, Idle, keepPrograms, rememberUnpacking, Sharpness } from './graphics.ts'
+import { Crossing, RESERVE } from './crossing.ts'
+import {
+  buildShaders,
+  compileShadows,
+  drawPixel,
+  Idle,
+  keepPrograms,
+  primePrograms,
+  rememberUnpacking,
+  Sharpness,
+  unpackScene,
+  watchShadows,
+} from './graphics.ts'
 import { Between, Pace } from './between.ts'
 import { Gauge, readReport, reportMarkup, reportText, saveReport, type Scene as GaugeScene } from './gauge.ts'
 import { grades, artifactGate } from './coffer.ts'
 import { fieldLines } from './fieldLines.ts'
-import { studioIdent } from './ident'
+import { endIdent, menuReady } from './ident.ts'
 import { outfit, outfitStats } from './outfit.ts'
 import { GEAR, weapons, weaponBonuses } from './equipment.ts'
 import { Narrator } from './narrator.ts'
@@ -91,51 +103,10 @@ import {
   runXp,
   writePreferences,
 } from './session'
-import './style.css'
-import './hideout.css'
-import './expedition.css'
-import './rewards.css'
-import './journey.css'
-import './atlas.css'
-import './viewport.css'
-import './buttons.css'
-import './zero.css'
-import './survey.css'
-import './workshop.css'
-import './gear.css'
-import './menus.css'
-import './tray.css'
-import './recall.css'
-import './regalia.css'
-import './ceremony.css'
-import './levelUp.css'
-import './profile.css'
-import './desk.css'
-import './coach.css'
-import './vitals.css'
-import './finds.css'
-import './pack.css'
-import './provisions.css'
-import './threat.css'
-import './hand.css'
-import './crossroads.css'
-import './feats.css'
-import './sticks.css'
-import './ascend.css'
-import './slot.css'
-import './haul.css'
-import './deeds.css'
-import './pets.css'
-import './bench.css'
-import './attributes.css'
-import './chests.css'
-import './purse.css'
 import { crossroads, walkCrossroads } from './crossroads.ts'
 import { FeatDock } from './featDock.ts'
 import { FEATS } from './feats.ts'
 import { callingOf } from './callings.ts'
-import './directory.css'
-import './pad.css'
 import { PadMenus } from './pad.ts'
 import { BuildTray, trayEntries } from './tray.ts'
 import { compassLogo, regalMarkup, type RegalCard } from './regalia.ts'
@@ -202,6 +173,7 @@ try {
   )
   game.append(error)
   menu.hidden = true
+  endIdent()
   throw new Error('WebGL 2 unavailable')
 }
 
@@ -262,6 +234,12 @@ const gauge = new Gauge()
 const gaugeLine = element('gauge-line')
 /** Asked once in ten seconds, so counting is cheaper than keeping count. */
 const awake = (pool: readonly { active: boolean }[] = []) => pool.reduce((n, one) => n + Number(one.active), 0)
+/** Drawings the last shadows took. */
+let casts = 0
+watchShadows(renderer, (ms, calls) => {
+  casts = calls
+  gauge.shadows(ms)
+})
 const gaugeScene = (): GaugeScene => ({
   t: sim?.elapsed ?? 0,
   phase: sim?.phase ?? 1,
@@ -270,23 +248,43 @@ const gaugeScene = (): GaugeScene => ({
   shots: awake(sim?.projectiles),
   drops: awake(sim?.pickups),
   calls: renderer.info.render.calls,
+  casts,
   sharp: Math.round(renderer.getPixelRatio() * 100) / 100,
 })
 // Creatures arrive with their shaders built and textures uploaded, so nothing stalls mid-fight.
-// One picture per frame: three in the same frame is a hitch on a phone.
-actors.creatures.warm = async (body, textures) => {
-  gauge.note('creature ' + (body.name || 'wings'))
-  for (const texture of textures) {
-    await new Promise((next) => setTimeout(next, 20))
-    renderer.initTexture(texture)
-  }
-  return buildShaders(renderer, body, camera, scene)
+// Each of these is one short piece of work. The creatures see to it that no two share a picture.
+actors.creatures.crew = {
+  picture: (texture) => renderer.initTexture(texture),
+  shaders: (part) => void renderer.compile(part, camera, scene),
+  shadows: (body) => {
+    if (renderer.shadowMap.enabled) compileShadows(renderer, body, camera, scene)
+  },
+  settled: () => primePrograms(renderer),
 }
-/** Set while a new place builds its shaders, off screen. It ends with one hidden frame that uploads the rest. */
-let settling: 'no' | 'building' | 'ready' = 'no'
+actors.creatures.onWork = actors.hunter.onWork = (ms) => gauge.beside(ms)
+actors.creatures.onLanding = (landing) => {
+  gauge.note('creature ' + landing.name)
+  const { name, ...times } = landing
+  for (const key of Object.keys(times) as (keyof typeof times)[]) times[key] = Math.round(times[key] * 10) / 10
+  gauge.arrive({ t: Math.round(sim?.elapsed ?? 0), name, ...times })
+}
+/**
+ * How far a new place has come, unseen: its parts are going up, its shaders are being built, they are ready, and
+ * everything has been sent to the graphics chip. Then comes its first picture.
+ */
+let settling: 'no' | 'raising' | 'building' | 'ready' | 'sent' = 'no'
+/** Which move this is. What an earlier one had asked for no longer counts. */
+let moves = 0
+let sending: ReturnType<typeof unpackScene> | undefined
+function leavePlace() {
+  keepPrograms(renderer)
+  sending?.return()
+  sending = undefined
+  idle.wake()
+}
 /** Move to another place: keep every shader so far, and build what is new without holding up the frame. */
 function travelTo(...place: Parameters<World['setBiome']>) {
-  keepPrograms(renderer)
+  leavePlace()
   world.setBiome(...place)
   warmScene()
 }
@@ -295,7 +293,11 @@ let markers = false
 let blind = 0
 function warmScene() {
   settling = 'building'
+  // Nothing moves behind the cover, so bodies may come in as fast as they can.
+  actors.creatures.pause = 0
   blind = 0
+  const move = ++moves,
+    from = performance.now()
   // The marker of a goal is made when the goal appears. Its shaders come from a spare one.
   const spare = markers ? undefined : routeBeacon('passage').group
   markers = true
@@ -307,12 +309,40 @@ function warmScene() {
       buildShaders(renderer, scene, camera, scene).catch(() => undefined),
       screen === 'run' && actors.creatures.muster(sim?.realm ?? selectedStage),
     ]).then(() => {
-      settling = 'ready'
       spare?.traverse((o) => {
         if (o instanceof THREE.Mesh) o.geometry.dispose()
       })
+      if (move !== moves || settling !== 'building') return
+      settling = 'ready'
+      gauge.trips.shaders(performance.now() - from)
     })
   }, 0)
+}
+/** Send the new place to the graphics chip for about `budget` milliseconds. True when all of it is there. */
+function sendPlace(budget: number) {
+  const from = performance.now()
+  sending ??= unpackScene(renderer, scene, camera)
+  let done = false
+  do done = !!sending.next().done
+  while (!done && performance.now() - from < budget)
+  if (done) sending = undefined
+  gauge.trips.send(performance.now() - from)
+  return done
+}
+/** The name of a place on a shut cover, for as long as the first picture of it is in the making. */
+function coverPlace(kicker: string, place: string) {
+  const cover = element('crossing')
+  cover.innerHTML = `<div><small>${kicker}</small><h2>${place}</h2><p class="crossing-wait" hidden></p></div>`
+  cover.className = 'opening'
+  cover.hidden = false
+}
+function uncoverPlace() {
+  const cover = element('crossing')
+  if (!cover.classList.contains('opening')) return
+  cover.classList.add('open')
+  setTimeout(() => {
+    if (cover.classList.contains('open')) cover.hidden = true
+  }, 420)
 }
 actors.hunter.warm = (body) => {
   const maps = new Set<THREE.Texture>()
@@ -322,7 +352,13 @@ actors.hunter.warm = (body) => {
     for (const map of [skin.map, skin.normalMap, skin.roughnessMap, skin.metalnessMap, skin.emissiveMap])
       if (map) maps.add(map)
   })
-  void actors.creatures.warm!(body, [...maps]).catch(() => undefined)
+  void (async () => {
+    for (const map of maps) {
+      await new Promise((next) => setTimeout(next, 20))
+      renderer.initTexture(map)
+    }
+    await buildShaders(renderer, body, camera, scene)
+  })().catch(() => undefined)
 }
 /** Counts frames while a screen covers the world. Below zero, the next one is drawn for certain. */
 let idleFrames = 0
@@ -333,7 +369,7 @@ function applyGraphics() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, scale))
   renderer.shadowMap.enabled = quality !== 'low'
   // Half-size skins on phones: a creature is about 130 pixels tall there, and eleven full sets take 140 MB.
-  actors.creatures.slim = compactGraphics && quality !== 'high'
+  actors.creatures.slim = actors.hunter.slim = compactGraphics && quality !== 'high'
   actors.creatures.detail =
     quality === 'low' ? 5 : quality === 'medium' ? 9 : quality === 'high' ? 22 : compactGraphics ? 7 : 15
   actors.effects.density =
@@ -578,11 +614,9 @@ let modalKind = ''
 let selectedStage = 1
 let renderedPhase = 0
 let descent: Descent | undefined
-let onStairs = false
-let crossing = 0
+const way = new Crossing()
 const stoneStep = (side: number) => audio.step('stone', side)
 function leaveShaft() {
-  onStairs = false
   document.body.classList.remove('in-shaft')
   element('crossing').classList.remove('shaft')
 }
@@ -650,9 +684,10 @@ function showScreen(next: Screen): void {
   haul = {}
   trackEcho = false
   element('echo-track').hidden = true
-  crossing = 0
+  way.end()
   leaveShaft()
   hiddenUntilReady = false
+  element('crossing').className = ''
   element('crossing').hidden = true
   element('compass-toggle').hidden = true
   screen = next
@@ -1411,6 +1446,9 @@ if (import.meta.env.DEV)
     __camera: camera,
     __renderer: renderer,
     __showpiece: showpiece,
+    __gauge: gauge,
+    __way: way,
+    __settling: () => settling,
     __launch: (endless = false, stage = 1) => {
       selectedStage = stage
       startRun(endless)
@@ -1455,6 +1493,7 @@ function enterIntro(): void {
   sim = undefined
   actors.clear()
   travelTo('salisbury', 31)
+  coverPlace('PROLOGUE', 'Salisbury Plain')
   world.setCapsule(TRAIL.capsule.x, TRAIL.capsule.y, false)
   Object.assign(introPosition, { x: -1.3, y: 44 })
   introStep = 0
@@ -1657,9 +1696,7 @@ function startRun(endless = false, short = false, perimeter = false): void {
     duration: trial ? trialDuration : undefined,
     trainingOpening: trial,
     creatureReady: (breed) => {
-      if (actors.creatures.ready(breed)) return true
-      void actors.creatures.prepare(breed)
-      return false
+      return actors.creatures.welcome(breed)
     },
     traceScenery: (x0, y0, x1, y1, power) => {
       const hit = field.contact(x0, y0, x1, y1)
@@ -1687,6 +1724,7 @@ function startRun(endless = false, short = false, perimeter = false): void {
   actors.clear()
   if (perimeter) {
     travelTo('hideout', 11)
+    coverPlace('HOME', 'The hideout')
     world.setCapsule(CAPSULE.x, CAPSULE.z, true)
     sim.player.x = SPAWN.x
     sim.player.y = SPAWN.y
@@ -1767,13 +1805,13 @@ function changePhase(): void {
   const mission = missions[sim.stage - 1]
   const biome = mission.biomes[renderedPhase - 1]
   if (sim.route && renderedPhase > 1) {
-    onStairs = sim.stage === 1 && !calmMotion.matches
-    if (onStairs) {
+    way.begin(sim.stage === 1 && !calmMotion.matches ? descentDuration : 0)
+    element('crossing').className = way.stairs ? 'shaft' : ''
+    if (way.stairs) {
       descent ??= new Descent()
       document.body.classList.add('in-shaft')
-      element('crossing').classList.add('shaft')
     }
-    crossing = onStairs ? descentDuration : 1.65
+    gauge.trips.start(sim.elapsed, renderedPhase, way.stairs)
     hiddenUntilReady = true
     accumulator = 0
     needRelease = true
@@ -1785,13 +1823,17 @@ function changePhase(): void {
       (renderedPhase - 1) +
       '  /  02</small><h2>' +
       mission.places[renderedPhase - 1] +
-      '</h2><p>+16 HP up to max · +1 essence · ammo</p></div>'
-    if (onStairs) {
+      '</h2><p>+16 HP up to max · +1 essence · ammo</p><p class="crossing-wait" hidden></p></div>'
+    if (way.stairs) {
       const skip = document.createElement('button')
       skip.type = 'button'
       skip.textContent = 'Skip  ›'
+      // Over the picture, not over the wait: the plain cover takes its place and opens when the sector is there.
       skip.onclick = () => {
-        if (onStairs) crossing = 0.001
+        if (!way.skip()) return
+        skip.remove()
+        leaveShaft()
+        cover.classList.add('skipped')
       }
       cover.append(skip)
     }
@@ -1800,6 +1842,7 @@ function changePhase(): void {
     audio.impact('fall')
   } else if (biome) {
     travelTo(biome, seed, renderedPhase, sim.arenaRadius)
+    coverPlace(sim.endless ? 'ENDLESS' : 'SECTOR 01', mission.places[renderedPhase - 1]!)
     furnishSector(sim)
   }
   element('hud-chapter').textContent = sim.endless
@@ -1813,40 +1856,70 @@ function changePhase(): void {
 }
 
 function advancePassage(active: CombatSim, dt: number) {
-  // Keep the cover shut a little longer when a phone is still building the shaders of the new sector.
-  const hold = !onStairs && settling === 'building' && blind < 1.6 && crossing - dt < 0.42
-  element('crossing').classList.toggle('holding', hold)
-  if (!hold) crossing = Math.max(0, crossing - dt)
+  way.step(dt, !hiddenUntilReady && settling === 'no')
+  const cover = element('crossing')
+  cover.classList.toggle('holding', way.holding)
+  tellWait(way.late)
   // On the stairs the old sector is out of sight from the first step: build the next one while the gate
   // is still shut. Without stairs, wait until the cover has closed.
-  if (hiddenUntilReady && crossing <= (onStairs ? descentDuration - 0.03 : 1.23)) {
-    hiddenUntilReady = false
-    const biome = missions[active.stage - 1].biomes[renderedPhase - 1]
-    // Kept at every stairway too: a phone short of memory may close the page before the run is over.
-    saveReport(gauge, active.stage, active.endless)
-    gauge.note('new sector')
-    travelTo(biome, seed, renderedPhase, active.arenaRadius)
-    field = new FieldWork(false, renderedPhase)
-    field.spill = spillGoods
-    fieldView.bind(field)
-    furnishSector(active)
-    workTarget = undefined
-    working = miningVein = false
-    actors.clear()
-    element('work').hidden = true
-    notice.hidden = true
-    updateHud()
+  if (hiddenUntilReady && way.hidden) {
+    if (settling !== 'raising') {
+      // Kept at every stairway too: a phone short of memory may close the page before the run is over.
+      saveReport(gauge, active.stage, active.endless)
+      leavePlace()
+      fieldView.bind(undefined)
+      actors.clear()
+      moves++
+      settling = 'raising'
+      world.approach(missions[active.stage - 1].biomes[renderedPhase - 1], seed, renderedPhase, active.arenaRadius)
+    }
+    // A few milliseconds in every picture. Behind the shut cover there is nothing else to draw.
+    const from = performance.now()
+    let up = false
+    try {
+      up = world.rise(way.overdue ? Infinity : way.stairs ? 5 : 11)
+    } catch (error) {
+      // The ground is laid first. A sector that lacks its last stones can still be fought in.
+      console.error('The new sector is not complete', error)
+      up = true
+    }
+    gauge.trips.build(performance.now() - from)
+    if (up) enterSector(active)
   }
-  if (!crossing) {
-    element('crossing').hidden = true
+  // A shader or a body that never comes must not keep her on the stairs for ever.
+  else if (way.overdue && settling === 'building') settling = 'ready'
+  if (!way.left) {
+    gauge.trips.end(way.held)
+    cover.hidden = true
     leaveShaft()
     controller.setEnabled(!modalKind && !claiming)
     campaignBeats(active)
   }
 }
+/** The new sector stands. Fill it, and have its shaders built while the cover is still shut. */
+function enterSector(active: CombatSim) {
+  hiddenUntilReady = false
+  field = new FieldWork(false, renderedPhase)
+  field.spill = spillGoods
+  fieldView.bind(field)
+  furnishSector(active)
+  workTarget = undefined
+  working = miningVein = false
+  element('work').hidden = true
+  notice.hidden = true
+  updateHud()
+  warmScene()
+}
+/** Said only when a wait has become long enough to wonder about. */
+function tellWait(on: boolean) {
+  const line = element('crossing').querySelector<HTMLElement>('.crossing-wait')
+  if (!line || line.hidden === !on) return
+  line.textContent = on ? 'Still loading…' : ''
+  line.hidden = !on
+}
 const pendingScenes: string[] = []
 function campaignBeats(active: CombatSim) {
-  if (crossing || trial || active.endless || active.perimeter || modalKind || claiming || active.status !== 'active')
+  if (way.left || trial || active.endless || active.perimeter || modalKind || claiming || active.status !== 'active')
     return
   if (active.enemies.some((e) => e.active && e.kind === 'boss')) {
     const key = chapterKey(active.stage, 'boss')
@@ -3329,7 +3402,7 @@ document.addEventListener(
 )
 document.addEventListener('click', async (event) => {
   const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button') : null
-  if (!target || target.disabled || claiming || (crossing && !modalKind)) return
+  if (!target || target.disabled || claiming || (way.left && !modalKind)) return
   if (target.dataset.memory && progression.state.memories.includes(target.dataset.memory)) {
     playScene(target.dataset.memory, memoryBook, true)
     return
@@ -3578,7 +3651,7 @@ document.addEventListener('click', async (event) => {
 })
 
 document.addEventListener('keydown', (event) => {
-  if (claiming || modalKind === 'ending' || (crossing && !modalKind)) return
+  if (claiming || modalKind === 'ending' || (way.left && !modalKind)) return
   if (event.code === 'Escape') {
     if (
       ['recall', 'unlock'].includes(modalKind) ||
@@ -3729,7 +3802,7 @@ const buildTag = document.createElement('small')
 buildTag.id = 'build-label'
 buildTag.textContent = buildLabel()
 menu.append(buildTag)
-studioIdent(menu, settings.sound)
+menuReady()
 void checkForUpdate()
 
 type Location = { x: number; y: number }
@@ -4436,7 +4509,7 @@ function settledView(now: number) {
 }
 
 const padMenus = new PadMenus((index) => {
-  if (halted || claiming || modalKind || panelOpen || crossing || screen === 'menu') return
+  if (halted || claiming || modalKind || panelOpen || way.left || screen === 'menu') return
   if (index === 9) {
     showPause()
     return
@@ -4481,14 +4554,16 @@ function frame(now: number): void {
     document.hidden ||
     screen === 'menu' ||
     (panelOpen && document.querySelector('.star-map[open]'))
-  )
+  ) {
+    gauge.rest()
     return
-  if (settings.graphics === 'auto' && compactGraphics && !modalKind && !claiming && !crossing) {
+  }
+  if (settings.graphics === 'auto' && compactGraphics && !modalKind && !claiming && !way.left) {
     const scale = sharpness.frame(frameTime)
     if (scale) resharpen(scale)
   }
-  gauge.begin(performance.now())
-  const fighting = screen === 'run' && !modalKind && !claiming && !crossing && !panelOpen && settling === 'no'
+  gauge.begin(now, performance.now(), gaugeScene)
+  const fighting = screen === 'run' && !modalKind && !claiming && !way.left && !panelOpen && settling === 'no'
   if (noticeTime < now && !notice.hidden) notice.hidden = true
   finds.update(now)
   if (sim && !sim.perimeter) pack.show(sim.securedLoot)
@@ -4499,7 +4574,9 @@ function frame(now: number): void {
     const active = sim
     impactDelay -= delta
     impactFreeze = Math.max(0, impactFreeze - delta)
-    if (crossing && !modalKind) advancePassage(active, delta)
+    if (way.left && !modalKind) advancePassage(active, delta)
+    // Nothing moves before its place can be seen.
+    else if (!modalKind && !panelOpen && !claiming && settling !== 'no') campaignBeats(active)
     else if (!modalKind && !panelOpen && !claiming && !impactFreeze) {
       // Real-time 60 Hz simulation. Only a deliberate Timebreak slows the clock.
       accumulator += delta * active.timeScale
@@ -4690,17 +4767,17 @@ function frame(now: number): void {
       actors.window = world.window
       actors.sync(
         sim,
-        crossing || modalKind || panelOpen || claiming || impactFreeze ? 0 : delta * sim.timeScale,
+        way.left || modalKind || panelOpen || claiming || impactFreeze ? 0 : delta * sim.timeScale,
         camera,
       )
-      if (!crossing && !modalKind && !panelOpen && !claiming) turf.bodies(sim)
+      if (!way.left && !modalKind && !panelOpen && !claiming) turf.bodies(sim)
       if (sim.status !== 'dead') toolPose(sim.player)
       view.set(sim.player.x + sim.player.aimX * 0.55, 0, sim.player.y + sim.player.aimY * 0.55)
     }
     gauge.to('bodies', performance.now())
   }
   audio.hum(
-    screen === 'run' && !crossing && !modalKind && !panelOpen && !claiming ? actors.flies.hum : 0,
+    screen === 'run' && !way.left && !modalKind && !panelOpen && !claiming ? actors.flies.hum : 0,
     actors.flies.side,
   )
   const hero = sim?.player ?? introPosition
@@ -4805,17 +4882,17 @@ function frame(now: number): void {
       if (actors.creatures.rehearse(selectedStage)) actors.hunter.prepare()
     if (renderer.shadowMap.enabled) stabilizeShadowCasters(scene)
     keepPrograms(renderer)
-    idle.gather(scene, world.window)
+    if (settling === 'no') idle.gather(scene, world.window)
   }
   // A shadow drawn every other picture trails her feet in one and catches up in the next: a shake of its own.
   // Only a phone that is falling behind saves half of them.
-  idle.skip(scene, world.window)
+  if (settling === 'no') idle.skip(scene, world.window)
   renderer.shadowMap.autoUpdate = !compactGraphics || sharpness.easy
   renderer.shadowMap.needsUpdate ||= settling !== 'no' || shadowSweep % 2 === 0
   render(now, delta)
   between?.restore()
   gauge.to('drawing', performance.now())
-  if (gauge.end(now, fighting, gaugeScene) && settings.gauge && fighting)
+  if (gauge.end(fighting) && settings.gauge && fighting)
     gaugeLine.textContent =
       Math.round(gauge.live.fps) + ' fps · ' + gauge.live.ms.toFixed(1) + ' ms · game ' + gauge.live.work.toFixed(1)
 }
@@ -4826,23 +4903,41 @@ function render(now: number, delta: number) {
   // A new building being shown off, a stairway and a station that leaves some of the world in view need every frame.
   const covered =
     !completedSite &&
-    !crossing &&
+    settling === 'no' &&
+    !way.left &&
     !showpiece.active &&
     (panelOpen ? panelFull : claiming || (modalKind && !settledView(now)))
   if (covered && ++idleFrames % 8) return
-  if (onStairs && descent && crossing > 0) {
-    // Draw the new sector once behind the stairs, so its first real frame has nothing left to upload.
-    if (settling === 'ready' && !hiddenUntilReady) {
-      settling = 'no'
-      renderer.render(scene, camera)
-    }
-    descent.draw(renderer, camera.aspect, descentDuration - crossing, stoneStep)
-  } else {
-    // Drawing now would force every new shader to finish on the spot. The last picture, or the cover, stays instead.
-    if (settling === 'building' && (blind += delta) < (crossing ? 1.6 : 0.8)) return
-    if (settling === 'ready') settling = 'no'
-    renderer.render(scene, camera)
+  const cover = !element('crossing').hidden
+  if (way.stairs && descent && way.left) {
+    // The new sector is sent and drawn once, in one pixel, behind the stairs. Its first real frame has nothing left to do.
+    if (settling === 'ready') {
+      if (sendPlace(4)) settling = 'sent'
+    } else if (settling === 'sent') firstPicture(true)
+    descent.draw(renderer, camera.aspect, way.at, stoneStep, now / 1000)
+    return
   }
+  if (settling === 'raising') return
+  // Drawing now would force every new shader to finish on the spot. The last picture, or the cover, stays instead.
+  if (settling === 'building' && (blind += delta) < (cover ? RESERVE : 0.8)) return
+  // Behind a cover there is time to send the place piece by piece.
+  if (settling === 'ready' && cover) {
+    if (sendPlace(11)) settling = 'sent'
+    return
+  }
+  if (settling === 'no') renderer.render(scene, camera)
+  else firstPicture(false)
+}
+/** The picture that a wait was for. Whoever waits may come in after it. */
+function firstPicture(unseen: boolean) {
+  const from = performance.now()
+  settling = 'no'
+  actors.creatures.pause = 14
+  renderer.shadowMap.needsUpdate = true
+  if (unseen) drawPixel(renderer, scene, camera)
+  else renderer.render(scene, camera)
+  gauge.trips.first(performance.now() - from)
+  uncoverPlace()
 }
 
 requestAnimationFrame(frame)

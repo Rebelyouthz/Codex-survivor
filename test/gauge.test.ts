@@ -16,10 +16,10 @@ const scene = (t: number, phase: number): Scene => ({
 /** Play `seconds` at a steady pace, with `work` milliseconds of drawing in each frame. */
 function play(gauge: Gauge, from: number, seconds: number, ms: number, work: number, phase: number) {
   for (let t = from; t < from + seconds * 1000; t += ms) {
-    gauge.begin(t)
+    gauge.begin(t, t, () => scene(t / 1000, phase))
     gauge.to('fight', t + 1)
     gauge.to('drawing', t + 1 + work)
-    gauge.end(t, true, () => scene(t / 1000, phase))
+    gauge.end(true)
   }
 }
 
@@ -39,21 +39,112 @@ test('a hitch is remembered with what came just before it, a pause is not', () =
   const gauge = new Gauge()
   play(gauge, 1000, 2, 16, 3, 1)
   gauge.note('creature werewolf', 3100)
-  gauge.begin(3120)
-  gauge.to('drawing', 3190)
-  gauge.end(3120, true, () => scene(3, 1))
+  gauge.begin(3120, 3120, () => scene(3, 1))
+  gauge.end(true)
   assert.equal(gauge.hitches.length, 1)
   assert.equal(gauge.hitches[0]!.note, 'creature werewolf')
-  gauge.begin(9000)
-  gauge.end(9000, true, () => scene(9, 1))
+  gauge.begin(9000, 9000, () => scene(9, 1))
+  gauge.end(true)
   assert.equal(gauge.hitches.length, 1, 'a hidden page is a pause')
+})
+
+test('a long gap belongs to the picture that made it, not to the one that came after', () => {
+  const gauge = new Gauge()
+  play(gauge, 1000, 1, 16, 3, 1)
+  // The world takes ninety milliseconds in this picture, so the next one is late.
+  gauge.begin(2000, 2000, () => scene(2, 1))
+  gauge.to('world', 2090)
+  gauge.end(true)
+  // The late one itself is quick, and busy with something else.
+  gauge.begin(2100, 2100, () => scene(2, 1))
+  gauge.to('bodies', 2102)
+  gauge.end(true)
+  gauge.begin(2116, 2116, () => scene(2, 1))
+  assert.equal(gauge.hitches.length, 1)
+  assert.equal(gauge.hitches[0]!.part, 'world')
+  assert.equal(gauge.hitches[0]!.ms, 100)
+})
+
+test('work between two pictures and the shadows have shares of their own', () => {
+  const gauge = new Gauge()
+  play(gauge, 1000, 1, 16, 3, 1)
+  gauge.begin(2000, 2000, () => scene(2, 1))
+  gauge.shadows(2)
+  gauge.to('drawing', 2005)
+  gauge.end(true)
+  gauge.beside(70)
+  gauge.begin(2090, 2090, () => scene(2, 1))
+  assert.equal(gauge.hitches.at(-1)!.part, 'loading')
+  play(gauge, 2106, 10, 16, 3, 1)
+  const [row] = gauge.stretches
+  assert.ok(row!.parts[PARTS.indexOf('shadows')]! >= 0)
+  assert.ok(
+    row!.parts.every((ms) => ms >= 0),
+    'nothing is taken out twice',
+  )
+})
+
+test('the way between two sectors is measured apart from the fight', () => {
+  const gauge = new Gauge()
+  play(gauge, 1000, 12, 16, 3, 1)
+  const fights = gauge.stretches.length,
+    stops = gauge.hitches.length
+  gauge.trips.start(12, 2, true)
+  let t = 13_000
+  const picture = (ms: number, work?: () => void) => {
+    gauge.begin(t, t, () => scene(12, 2))
+    work?.()
+    gauge.end(false)
+    t += ms
+  }
+  picture(16)
+  picture(16, () => gauge.trips.build(5))
+  picture(64, () => gauge.trips.build(41))
+  gauge.trips.shaders(320)
+  picture(20, () => gauge.trips.send(9))
+  picture(16, () => gauge.trips.first(7))
+  picture(16)
+  gauge.trips.end(0.4)
+  const [trip] = gauge.trips.list
+  assert.deepEqual(
+    { ...trip, fps: 0 },
+    {
+      t: 12,
+      phase: 2,
+      stairs: true,
+      build: 46,
+      buildWorst: 41,
+      shaders: 320,
+      send: 9,
+      first: 7,
+      held: 0.4,
+      fps: 0,
+      worst: 64,
+      during: 'building',
+    },
+  )
+  assert.equal(gauge.stretches.length, fights)
+  assert.equal(gauge.hitches.length, stops, 'the stairs are no hitch of the fight')
+  gauge.arrive({ t: 30, name: 'mantid', fetch: 210, rig: 14, maps: 55, shaders: 80, worst: 4.4 })
+  const report = {
+    at: '',
+    stage: 1,
+    endless: false,
+    stretches: gauge.stretches,
+    hitches: gauge.hitches,
+    trips: gauge.trips.list,
+    arrivals: gauge.arrivals,
+  }
+  assert.match(reportText(report), /to s2 by stairs: .* max 64 \(building\) .* build 46 \(41 at once\)/)
+  assert.match(reportText(report), /Bodies: 0:30 mantid fetch 210 rig 14/)
+  assert.match(reportMarkup(report), /Between sectors/)
 })
 
 test('behind menus nothing is written down', () => {
   const gauge = new Gauge()
   for (let t = 1000; t < 40_000; t += 16) {
-    gauge.begin(t)
-    gauge.end(t, false, () => scene(1, 1))
+    gauge.begin(t, t, () => scene(1, 1))
+    gauge.end(false)
   }
   assert.equal(gauge.stretches.length, 0)
   assert.ok(gauge.live.fps > 50)
