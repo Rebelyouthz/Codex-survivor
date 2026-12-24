@@ -97,7 +97,7 @@ function deal(animate = false) {
   })
   if (animate) skip = spinHand([...grid.children] as HTMLElement[], audio, calm.matches)
 }
-grid.style.setProperty('--plates', 'url("' + mediaFile('tablets.png') + '")')
+grid.style.setProperty('--plates', 'url("' + new URL(mediaFile('tablets.png'), document.baseURI).href + '")')
 async function play(next: boolean) {
   if (busy) return
   busy = true

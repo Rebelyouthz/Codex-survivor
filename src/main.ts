@@ -2735,7 +2735,7 @@ function showCards(redrawn = false): void {
   if (!redrawn) audio.reward()
   const grid = modalContent.querySelector<HTMLElement>('.cards')!
   const heading = modalContent.querySelector('h2')!
-  grid.style.setProperty('--plates','url("'+mediaFile('tablets.png')+'")')
+  grid.style.setProperty('--plates','url("'+new URL(mediaFile('tablets.png'), document.baseURI).href+'")')
   grid.classList.add('tablets')
   grid.dataset.count = String(run.cardChoices.length)
   grid.append(...run.cardChoices.map((card) => handCard(card, run, progression.state.tuning)))
