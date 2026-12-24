@@ -3,8 +3,11 @@
  * own notes: how long each picture took, which part of the game it went to, and what happened just before a hitch.
  * It costs a handful of clock readings per frame and allocates nothing while a run is on.
  */
-export const PARTS = ['fight', 'bodies', 'world', 'panels', 'drawing'] as const
+export const PARTS = ['fight', 'bodies', 'world', 'panels', 'drawing', 'shadows', 'loading'] as const
 export type Part = (typeof PARTS)[number]
+const DRAWING = PARTS.indexOf('drawing'),
+  SHADOWS = PARTS.indexOf('shadows'),
+  LOADING = PARTS.indexOf('loading')
 
 /** One stretch of ten seconds. */
 export type Stretch = {
@@ -21,12 +24,52 @@ export type Stretch = {
   foes: number
   shots: number
   drops: number
+  /** Drawings in the picture itself, and those in the shadows beside it. */
   calls: number
+  casts?: number
   sharp: number
 }
 export type Hitch = { t: number; ms: number; part: Part | 'browser'; note: string }
-export type Report = { at: string; stage: number; endless: boolean; stretches: Stretch[]; hitches: Hitch[] }
-export type Scene = Pick<Stretch, 't' | 'phase' | 'level' | 'foes' | 'shots' | 'drops' | 'calls' | 'sharp'>
+/** One way from a sector to the next. Milliseconds, but for `t` and `held`. */
+export type Trip = {
+  t: number
+  phase: number
+  stairs: boolean
+  /** Putting the sector up: all of it, and the most that fell on one picture. */
+  build: number
+  buildWorst: number
+  /** From the last stone to the last shader. Pictures go on meanwhile. */
+  shaders: number
+  /** Sending it to the graphics chip, and its first picture. */
+  send: number
+  first: number
+  /** Seconds she had to wait after the scene was over. */
+  held: number
+  fps: number
+  /** The longest gap between two pictures, and what was going on in it. */
+  worst: number
+  during: string
+}
+/** What a body cost that was loaded while a run was on. */
+export type Arrival = {
+  t: number
+  name: string
+  fetch: number
+  rig: number
+  maps: number
+  shaders: number
+  worst: number
+}
+export type Report = {
+  at: string
+  stage: number
+  endless: boolean
+  stretches: Stretch[]
+  hitches: Hitch[]
+  trips?: Trip[]
+  arrivals?: Arrival[]
+}
+export type Scene = Pick<Stretch, 't' | 'phase' | 'level' | 'foes' | 'shots' | 'drops' | 'calls' | 'casts' | 'sharp'>
 
 const SPAN = 10_000,
   ROOM = 90,
@@ -35,7 +78,85 @@ const SPAN = 10_000,
   PAUSE = 700,
   HITCH = 45
 
+/** Keeps the ways between sectors apart from the fight, each with its own times. */
+export class Trips {
+  list: Trip[] = []
+  private now?: Trip
+  private step = 'scene'
+  private frames = 0
+  private span = 0
+  start(t: number, phase: number, stairs: boolean) {
+    this.now = {
+      t: Math.round(t),
+      phase,
+      stairs,
+      build: 0,
+      buildWorst: 0,
+      shaders: 0,
+      send: 0,
+      first: 0,
+      held: 0,
+      fps: 0,
+      worst: 0,
+      during: '',
+    }
+    this.step = 'scene'
+    this.frames = this.span = 0
+  }
+  get active() {
+    return !!this.now
+  }
+  /** The time between two pictures. What was done in the earlier one, or right after it, made it long. */
+  gap(ms: number) {
+    const { now } = this
+    if (now && ms > 0) {
+      this.frames++
+      this.span += ms
+      if (ms > now.worst) {
+        now.worst = Math.round(ms)
+        now.during = this.step
+      }
+    }
+    this.step = 'scene'
+  }
+  build(ms: number) {
+    if (!this.now) return
+    this.step = 'building'
+    this.now.build += ms
+    this.now.buildWorst = Math.max(this.now.buildWorst, ms)
+  }
+  shaders(ms: number) {
+    if (this.now) this.now.shaders = ms
+  }
+  send(ms: number) {
+    if (!this.now) return
+    this.step = 'sending'
+    this.now.send += ms
+  }
+  first(ms: number) {
+    if (!this.now) return
+    this.step = 'first picture'
+    this.now.first = ms
+  }
+  end(held: number) {
+    const { now } = this
+    if (!now) return
+    this.now = undefined
+    for (const key of ['build', 'buildWorst', 'shaders', 'send', 'first'] as const) now[key] = tenth(now[key])
+    now.held = tenth(held)
+    now.fps = this.span ? tenth((this.frames * 1000) / this.span) : 0
+    this.list.push(now)
+    if (this.list.length > 24) this.list.shift()
+  }
+  reset() {
+    this.list = []
+    this.now = undefined
+  }
+}
+
 export class Gauge {
+  readonly trips = new Trips()
+  arrivals: Arrival[] = []
   stretches: Stretch[] = []
   hitches: Hitch[] = []
   private readonly times = new Float32Array(2400)
@@ -48,6 +169,9 @@ export class Gauge {
   private last = 0
   private noted = ''
   private notedAt = -Infinity
+  /** The picture whose time is still running: it ends when the next one begins. */
+  private playing = false
+  private renewed = false
   /** Numbers for the line on screen, renewed twice a second. */
   readonly live = { fps: 0, ms: 0, work: 0 }
   private readonly recent = { frames: 0, ms: 0, work: 0 }
@@ -55,16 +179,30 @@ export class Gauge {
   reset() {
     this.stretches = []
     this.hitches = []
+    this.arrivals = []
+    this.trips.reset()
     this.count = this.span = this.worst = 0
     this.sums.fill(0)
-    this.last = 0
+    this.rest()
   }
   /** Something heavy is about to happen. A hitch right after it carries its name. */
   note(what: string, at = performance.now()) {
     this.noted = what
     this.notedAt = at
   }
-  begin(at: number) {
+  /** Nothing is being drawn: the time until the next picture belongs to nobody. */
+  rest() {
+    this.last = 0
+    this.now.fill(0)
+  }
+  /**
+   * A new picture begins. Only now is it known how long the one before took, and what it was busy with is still on
+   * the table: the two belong together. `stamp` is the browser's time of the picture, `at` the time by the clock.
+   */
+  begin(stamp: number, at: number, scene: () => Scene) {
+    const ms = stamp - this.last
+    if (this.last > 0 && ms > 0 && ms <= PAUSE) this.settle(ms, stamp, scene)
+    this.last = stamp
     this.mark = at
     this.now.fill(0)
   }
@@ -73,12 +211,31 @@ export class Gauge {
     this.now[PARTS.indexOf(part)] += at - this.mark
     this.mark = at
   }
-  /** Close a frame. `playing` is false behind menus and stairs, whose pace says nothing about the fight. */
-  end(stamp: number, playing: boolean, scene: () => Scene): boolean {
-    const ms = stamp - this.last
-    const fresh = this.last > 0
-    this.last = stamp
-    if (!fresh || ms <= 0 || ms > PAUSE) return false
+  /** Shadows are drawn in the middle of the drawing. Their share is moved out of it. */
+  shadows(ms: number) {
+    this.now[SHADOWS] += ms
+    this.now[DRAWING] -= ms
+  }
+  /** Work that was done between two pictures: a body put together, a shader looked up. */
+  beside(ms: number) {
+    this.now[LOADING] += ms
+  }
+  arrive(arrival: Arrival) {
+    this.arrivals.push(arrival)
+    if (this.arrivals.length > 40) this.arrivals.shift()
+  }
+  /**
+   * The work of this picture is done. `playing` is false behind menus and on the stairs, whose pace says nothing
+   * about the fight. True when the numbers for the screen are new.
+   */
+  end(playing: boolean): boolean {
+    this.playing = playing
+    const { renewed } = this
+    this.renewed = false
+    return renewed
+  }
+  private settle(ms: number, stamp: number, scene: () => Scene) {
+    this.trips.gap(ms)
     let work = 0,
       most = 0
     for (let i = 0; i < this.now.length; i++) {
@@ -89,22 +246,20 @@ export class Gauge {
     recent.frames++
     recent.ms += ms
     recent.work += work
-    let renewed = false
     if (recent.ms > 500) {
       live.ms = recent.ms / recent.frames
       live.fps = 1000 / live.ms
       live.work = recent.work / recent.frames
       recent.frames = recent.ms = recent.work = 0
-      renewed = true
+      this.renewed = true
     }
-    if (!playing) return renewed
+    if (!this.playing) return
     if (this.count < this.times.length) this.times[this.count++] = ms
     this.span += ms
     this.worst = Math.max(this.worst, ms)
     for (let i = 0; i < this.sums.length; i++) this.sums[i] += this.now[i]!
     if (ms > HITCH) this.remember(ms, work, PARTS[most]!, stamp, scene)
     if (this.span >= SPAN) this.close(scene())
-    return renewed
   }
   private remember(ms: number, work: number, part: Part, stamp: number, scene: () => Scene) {
     const least = this.hitches.length < HITCHES ? undefined : this.hitches.reduce((a, b) => (a.ms < b.ms ? a : b))
@@ -168,6 +323,8 @@ export function saveReport(gauge: Gauge, stage: number, endless: boolean) {
         endless,
         stretches: gauge.stretches,
         hitches: gauge.hitches,
+        trips: gauge.trips.list,
+        arrivals: gauge.arrivals,
       } satisfies Report),
     )
   } catch {
@@ -182,7 +339,17 @@ export function readReport(): Report | undefined {
     const stretches = saved.stretches.filter(
       (s) => s && [s.t, s.phase, s.fps, s.slow, s.worst, s.rest].every(Number.isFinite) && Array.isArray(s.parts),
     )
-    return stretches.length ? { ...saved, stretches } : undefined
+    const trips = (Array.isArray(saved.trips) ? saved.trips : []).filter(
+      (t) =>
+        t &&
+        [t.t, t.phase, t.build, t.buildWorst, t.shaders, t.send, t.first, t.held, t.fps, t.worst].every(
+          Number.isFinite,
+        ),
+    )
+    const arrivals = (Array.isArray(saved.arrivals) ? saved.arrivals : []).filter(
+      (a) => a && [a.t, a.fetch, a.rig, a.maps, a.shaders, a.worst].every(Number.isFinite),
+    )
+    return stretches.length ? { ...saved, stretches, trips, arrivals } : undefined
   } catch {
     return
   }
@@ -197,12 +364,28 @@ export function reportText(report: Report) {
     (s) =>
       `${clock(s.t)} s${s.phase} lv${s.level} ${s.fps}fps p95 ${s.slow} max ${s.worst} | ` +
       PARTS.map((part, i) => part + ' ' + (s.parts[i] ?? 0)).join(' ') +
-      ` browser ${s.rest} | foes ${s.foes} shots ${s.shots} drops ${s.drops} calls ${s.calls} x${s.sharp}`,
+      ` browser ${s.rest} | foes ${s.foes} shots ${s.shots} drops ${s.drops} calls ${s.calls}+${s.casts ?? 0} x${s.sharp}`,
   )
   return [
     `Zero Point performance · map ${report.stage}${report.endless ? ' endless' : ''}`,
     ...rows,
     'Longest: ' + report.hitches.map((h) => `${clock(h.t)} ${h.ms}ms ${h.part} ${h.note}`.trim()).join(', '),
+    ...(report.trips ?? []).map(
+      (t) =>
+        `${clock(t.t)} to s${t.phase} by ${t.stairs ? 'stairs' : 'gate'}: ${t.fps}fps max ${t.worst} (${safe(t.during)}) | ` +
+        `build ${t.build} (${t.buildWorst} at once) shaders ${t.shaders} send ${t.send} first ${t.first} waited ${t.held}s`,
+    ),
+    ...(report.arrivals?.length
+      ? [
+          'Bodies: ' +
+            report.arrivals
+              .map(
+                (a) =>
+                  `${clock(a.t)} ${safe(a.name)} fetch ${a.fetch} rig ${a.rig} maps ${a.maps} shaders ${a.shaders} (${a.worst} at once)`,
+              )
+              .join(', '),
+        ]
+      : []),
   ].join('\n')
 }
 
@@ -237,11 +420,11 @@ export function reportMarkup(report: Report) {
       'Slowest one in twenty',
       sectors.map((s) => s.slow),
     ) +
-    ['Fight', 'Bodies and effects', 'World', 'Panels', 'Drawing']
+    ['Fight', 'Bodies and effects', 'World', 'Panels', 'Drawing', 'Shadows', 'Loading']
       .map((name, i) =>
         row(
           name,
-          sectors.map((s) => s.parts[i]!),
+          sectors.map((s) => s.parts[i] ?? 0),
         ),
       )
       .join('') +
@@ -256,6 +439,15 @@ export function reportMarkup(report: Report) {
           .slice(0, 5)
           .map((h) => `${clock(h.t)} · ${Math.round(h.ms)} ms${h.note ? ' (' + safe(h.note) + ')' : ''}`)
           .join(', ')}.</p>`
+      : '') +
+    (report.trips?.length
+      ? `<p class="settings-help">Between sectors: ${report.trips
+          .map(
+            (t) =>
+              `${clock(t.t)} · built in ${Math.round(t.build)} ms, longest stop ${Math.round(t.worst)} ms` +
+              (t.held ? `, waited ${t.held} s` : ''),
+          )
+          .join('; ')}.</p>`
       : '')
   )
 }

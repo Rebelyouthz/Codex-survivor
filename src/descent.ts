@@ -193,7 +193,8 @@ export class Descent {
       new THREE.HemisphereLight(0xbde5f5, 0xffbb90, 1.28),
     )
   }
-  draw(renderer: THREE.WebGLRenderer, aspect: number, t: number, step: (side: number) => void) {
+  /** `t` is how far the scene has come. `clock` goes on while she waits on the last step, so she keeps breathing. */
+  draw(renderer: THREE.WebGLRenderer, aspect: number, t: number, step: (side: number) => void, clock = t) {
     const { x, y, z, w: foot } = descentPose(t, this.pose)
     const a = foot * pitch
     const lift = smooth(t, 0.12, 1.04)
@@ -201,13 +202,13 @@ export class Descent {
     this.slab.rotation.z = Math.sin(t * 35) * 0.015 * (1 - lift)
     this.slab.visible = t < 1.53
     this.light.position.set(x - 0.7, y + 1.93, z + 0.48)
-    this.light.intensity = 10 + Math.sin(t * 12) + 9 * (1 - lift)
+    this.light.intensity = 10 + Math.sin(clock * 12) + 9 * (1 - lift)
     this.under.position.set(0, y - 1.6, 0)
-    this.dust.rotation.y = t * 0.27
+    this.dust.rotation.y = clock * 0.27
     this.dust.position.y = 0.6 * t
     this.liv.root.position.set(x, y, z)
     this.liv.root.rotation.y = a + Math.PI * 0.5
-    this.motion.time = t
+    this.motion.time = clock
     this.motion.move = smooth(t, 0.88, 1.22) * (1 - smooth(t, 4.27, 4.56))
     this.motion.gait = foot * Math.PI
     this.motion.bank = -0.13 * this.motion.move

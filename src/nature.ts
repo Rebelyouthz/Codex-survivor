@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { mediaFile } from './media.ts'
 import { matte } from './shading.ts'
 
@@ -197,6 +197,34 @@ type Hewn = {
   steps?: number
 }
 
+/** The six sides of a box share their edges. On its own grid a corner is a number; the general tool writes a text for each. */
+function weld(box: THREE.BufferGeometry, nx: number, ny: number, nz: number) {
+  const from = box.getAttribute('position').array,
+    faces = box.index!.array
+  const seats = new Int32Array((nx + 1) * (ny + 1) * (nz + 1)).fill(-1)
+  const position: number[] = [],
+    index = new Uint16Array(faces.length)
+  let count = 0
+  // Numbered in the order the faces name them, as the general tool does.
+  for (let i = 0; i < faces.length; i++) {
+    const o = faces[i]! * 3
+    const x = from[o]!,
+      y = from[o + 1]!,
+      z = from[o + 2]!
+    const seat =
+      (Math.round((x + 0.5) * nx) * (ny + 1) + Math.round((y + 0.5) * ny)) * (nz + 1) + Math.round((z + 0.5) * nz)
+    if (seats[seat]! < 0) {
+      seats[seat] = count++
+      position.push(x, y, z)
+    }
+    index[i] = seats[seat]!
+  }
+  const out = new THREE.BufferGeometry()
+  out.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+  out.setIndex(new THREE.BufferAttribute(index, 1))
+  return out
+}
+
 /**
  * A stone of w × h × d metres about its own middle. It starts as a block, has its faces struck flat by a few
  * planes and is then worn by weather. Corners, hollows and the foot are darker, as light would leave them.
@@ -215,7 +243,7 @@ export function hewnStone(seed: number, w: number, h: number, d: number, shape: 
   let block: THREE.BufferGeometry = new THREE.BoxGeometry(1, 1, 1, segments(w), segments(h), segments(d))
   block.deleteAttribute('uv')
   block.deleteAttribute('normal')
-  block = mergeVertices(block, 1e-4)
+  block = weld(block, segments(w), segments(h), segments(d))
   const p = block.getAttribute('position') as THREE.BufferAttribute
   const planes = Array.from({ length: cuts }, () => {
     const y = random() * 1.5 - 0.55,

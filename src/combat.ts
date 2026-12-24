@@ -4605,7 +4605,12 @@ export class CombatSim {
       if (projectile.friendly) {
         let target: Enemy | undefined
         let first = Infinity
+        // How far the shot reaches in this step. Whoever stands outside that box cannot be met: nearly everyone.
+        const spanX = Math.abs(dx) + projectile.radius + 1e-6,
+          spanY = Math.abs(dy) + projectile.radius + 1e-6
         for (const enemy of this.activeEnemies) {
+          if (Math.abs(enemy.x - projectile.x) > spanX + enemy.radius) continue
+          if (Math.abs(enemy.y - projectile.y) > spanY + enemy.radius) continue
           if (!enemy.active || projectile.previousTarget === enemy.id) continue
           const time = collisionTime(
             projectile.x,

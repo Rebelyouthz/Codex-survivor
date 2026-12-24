@@ -5,7 +5,6 @@
   display: grid;
   place-items: center;
   background: radial-gradient(ellipse at 50% 70%, #1d0e08, #030305 61%);
-  animation: studio-end 5.8s both;
   touch-action: manipulation;
 }
 .studio-ident > div {
@@ -13,15 +12,74 @@
   width: min(79vw, 124vh, 1400px);
   aspect-ratio: 3/2;
   background: url('/art/tt.webp') center/contain no-repeat;
-  animation: studio-fall 1.65s both;
+  opacity: 0;
 }
-.studio-ident > div::after {
+/* The game is built while the logo plays. Only what the compositor moves on its own keeps moving meanwhile. */
+.studio-ident b {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  mask: url('/art/tt.webp') center/contain no-repeat;
+}
+.studio-ident b::before {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(112deg, transparent 44%, #fff3ccad 50%, transparent 56%) 100% 0 / 300% 100%;
-  mask: url('/art/tt.webp') center/contain no-repeat;
-  animation: studio-shine 1.4s 1.6s both;
+  background: linear-gradient(112deg, transparent 38%, #fff3ccad 50%, transparent 62%);
+  transform: translateX(-110%);
+}
+.studio-ident.on > div {
+  opacity: 1;
+}
+.studio-ident p {
+  position: absolute;
+  bottom: calc(30px + env(safe-area-inset-bottom));
+  margin: 0;
+  font: 600 13px var(--mono);
+  letter-spacing: 0.12em;
+  color: #ffd68b;
+  opacity: 0;
+}
+.studio-ident:is(.waiting, .failed) p {
+  opacity: 1;
+}
+.studio-ident.skipped:not(.failed) button {
+  visibility: hidden;
+}
+.studio-ident.failed > div {
+  opacity: 0;
+}
+.studio-ident.failed p {
+  bottom: 52%;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+}
+.studio-ident.failed button {
+  right: auto;
+  bottom: 42%;
+}
+.studio-ident.over {
+  opacity: 0;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .studio-ident.over {
+    transition: opacity 0.7s ease-in;
+  }
+  .studio-ident.on > div {
+    animation: studio-fall 1.65s both;
+  }
+  .studio-ident.on b::before {
+    animation: studio-shine 1.4s 1.6s both;
+  }
+  .studio-ident.waiting p {
+    animation: studio-wait 1.1s ease-in-out infinite alternate;
+  }
+}
+@keyframes studio-wait {
+  from {
+    opacity: 0.4;
+  }
 }
 .studio-ident button {
   position: absolute;
@@ -39,8 +97,12 @@
   height: 4%;
   width: 2px;
   background: #dba538;
-  animation: studio-drip 2.8s 1.2s both infinite;
+  transform: scaleY(0);
+  animation: studio-drip 2.8s 1.2s both infinite paused;
   transform-origin: top;
+}
+.studio-ident.on i {
+  animation-play-state: running;
 }
 .studio-ident i::after {
   content: '';
@@ -75,14 +137,6 @@
   animation-delay: 2.4s;
   background: #c5231c;
 }
-@keyframes studio-end {
-  88% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
 @keyframes studio-fall {
   0% {
     transform: translateY(-100vh);
@@ -101,10 +155,10 @@
 }
 @keyframes studio-shine {
   from {
-    background-position: 100% 0;
+    transform: translateX(-110%);
   }
   to {
-    background-position: 0 0;
+    transform: translateX(110%);
   }
 }
 @keyframes studio-drip {
@@ -164,11 +218,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .studio-ident,
-  .studio-ident > div,
-  .studio-ident > div::after {
-    animation: none;
-  }
   .studio-ident i {
     display: none;
   }

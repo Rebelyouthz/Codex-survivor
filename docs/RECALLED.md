@@ -51,7 +51,11 @@ Run it for `expert` and `casual` after any change to pay, prices, health or dama
 
 - Foes, shots, pickups, effects, blood and creature bodies come from fixed pools. Nothing is allocated for them in a fight.
 - The number of lights never changes during play, because three.js rebuilds every lit program when it does. New meshes are in the scene from the start and hidden until needed, so their programs are ready.
-- The next sector is prepared behind the shut gate. A creature waits outside the ring until its body is loaded (`creatureReady` in `src/combat.ts`).
+- The next sector is built, compiled and sent to the graphics chip a few milliseconds at a time, on the stairs or behind a shut cover (`World.approach` and `rise`, `unpackScene`). Liv is let in after its first picture (`src/crossing.ts`). Skip goes over the scene on the stairs, never over that wait. After ten seconds without an answer the sector opens with what there is.
+- Bodies of a whole map are fetched from the first second of a run, or in the camp, within a memory budget. Each is put together in pieces of a few milliseconds. A foe whose body is late waits five seconds outside the ring, then enters with the most similar body that is loaded.
+- `src/boot.ts` is the only script the page waits for. It plays the studio ident while the library and the game are fetched and built. `scripts/archive.py` makes a build of its own with everything in one script for the offline edition.
+- `src/gauge.ts` pairs a late picture with the work of the picture before it, counts the stairs apart from the fight and shadows apart from the main pass. Settings, "How the last run ran" shows it all, with the way between sectors and the loading of each body.
+- `scripts/small_bodies.py` makes the `.small.glb` copies phones use. Run it after a change to any body in `public/media`.
 - Trees are instanced in cells, and a cell outside the view is not drawn.
 
 ## Score, saving and warnings

@@ -80,7 +80,12 @@ let elsewhere: THREE.WebGLRenderTarget | undefined
  * `compile` builds what the camera sees and forgets the shadow. Without this the first shadow of every new
  * creature is built in the middle of the fight.
  */
-function compileShadows(renderer: WebGLRenderer, root: THREE.Object3D, camera: THREE.Camera, scene: THREE.Scene) {
+export function compileShadows(
+  renderer: WebGLRenderer,
+  root: THREE.Object3D,
+  camera: THREE.Camera,
+  scene: THREE.Scene,
+) {
   stabilizeShadowCasters(root)
   const casters = new Map<THREE.Material, THREE.Mesh>()
   root.traverse((o) => {
@@ -99,29 +104,133 @@ function compileShadows(renderer: WebGLRenderer, root: THREE.Object3D, camera: T
     casters.set(depth, Object.create(mesh, { material: { value: depth } }) as THREE.Mesh)
   })
   if (!casters.size) return
-  const crowd = {
-    traverse: (visit: (o: THREE.Object3D) => void) => casters.forEach(visit),
-    traverseVisible: () => undefined,
-  }
   const before = renderer.getRenderTarget(),
     { fog } = scene
   // A shadow pass knows no fog and no screen; both are part of what makes a shader another shader.
   scene.fog = null
   renderer.setRenderTarget((elsewhere ??= new THREE.WebGLRenderTarget(1, 1)))
-  renderer.compile(crowd as unknown as THREE.Object3D, camera, scene)
+  renderer.compile(crowd([...casters.values()]), camera, scene)
   renderer.setRenderTarget(before)
   scene.fog = fog
 }
-/** Build every shader `root` needs in `scene`, its shadow too, without holding up a frame. */
+/** What sets one shader apart from another, as far as the thing it is drawn on goes. */
+function looks(o: THREE.Mesh) {
+  const { geometry, material } = o,
+    { isInstancedMesh, instanceColor } = o as unknown as THREE.InstancedMesh
+  return [
+    (Array.isArray(material) ? material : [material]).map((m) => m.uuid).join('+'),
+    isInstancedMesh ? (instanceColor ? 2 : 1) : 0,
+    (o as unknown as THREE.SkinnedMesh).isSkinnedMesh,
+    geometry?.attributes.color?.itemSize,
+    !!geometry?.attributes.tangent,
+    !!geometry?.attributes.uv1,
+  ].join()
+}
+/** Build every shader `root` needs in `scene`, its shadow too, a few at a time so that no frame has to wait. */
 export async function buildShaders(
   renderer: WebGLRenderer,
   root: THREE.Object3D,
   camera: THREE.Camera,
   scene: THREE.Scene,
 ) {
-  renderer.compile(root, camera, scene)
+  const kinds = new Map<string, THREE.Mesh>()
+  root.traverse((o) => {
+    if ((o as THREE.Mesh).material) kinds.set(looks(o as THREE.Mesh), o as THREE.Mesh)
+  })
+  const things = [...kinds.values()]
+  let end = performance.now() + 4
+  for (let i = 0; i < things.length; ) {
+    const few = things.slice(i, (i += 4))
+    renderer.compile(crowd(few), camera, scene)
+    if (performance.now() < end) continue
+    await new Promise((next) => setTimeout(next, 0))
+    end = performance.now() + 4
+  }
   if (renderer.shadowMap.enabled) compileShadows(renderer, root, camera, scene)
   await primePrograms(renderer)
+}
+/** A few things that hang together nowhere, as `compile` wants to see them. */
+const crowd = (list: readonly THREE.Object3D[]) =>
+  ({
+    traverse: (visit: (o: THREE.Object3D) => void) => list.forEach(visit),
+    traverseVisible: () => undefined,
+  }) as unknown as THREE.Object3D
+
+type Drawable = THREE.Object3D & { geometry?: THREE.BufferGeometry }
+/** Shapes the graphics chip has been sent this way. A shape thrown away is never drawn again under the same name. */
+const sent = new WeakSet<THREE.BufferGeometry>()
+/**
+ * The first picture of a place sends every shape and every picture on it to the graphics chip. Do it a few at a
+ * time into a single hidden pixel, the ones behind the camera as well, so nothing is left to send when she turns.
+ * Give each step to a frame of its own. Leaving early puts everything back.
+ */
+export function* unpackScene(renderer: WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+  const things: { o: Drawable; mask: number; culled: boolean; fresh: boolean }[] = []
+  // Through layers, not by hiding: a light that is hidden changes the shader of everything it shines on.
+  scene.traverseVisible((o) => {
+    const { geometry } = o as Drawable
+    if (!geometry || !o.layers.mask) return
+    things.push({ o, mask: o.layers.mask, culled: o.frustumCulled, fresh: !sent.has(geometry) })
+  })
+  const fresh = things.filter((thing) => thing.fresh)
+  for (const { o } of things) {
+    o.layers.mask = 0
+    o.frustumCulled = false
+  }
+  const { shadowMap } = renderer,
+    { autoUpdate, needsUpdate } = shadowMap
+  try {
+    for (let i = 0; i < fresh.length; ) {
+      const from = i
+      // By weight: one meadow of thirteen thousand tufts is a step of its own, thirty stones are another.
+      for (let bytes = 0; i < fresh.length && i - from < 14 && bytes < 600_000; i++) {
+        const { o, mask } = fresh[i]!
+        o.layers.mask = mask
+        sent.add(o.geometry!)
+        bytes += weight(o)
+      }
+      shadowMap.autoUpdate = false
+      // Once, so that a new sun has a map to look up. The shadows themselves come with the first picture.
+      shadowMap.needsUpdate = !from
+      drawPixel(renderer, scene, camera)
+      shadowMap.autoUpdate = autoUpdate
+      shadowMap.needsUpdate = needsUpdate
+      for (let k = from; k < i; k++) fresh[k]!.o.layers.mask = 0
+      yield
+    }
+  } finally {
+    for (const { o, mask, culled } of things) {
+      o.layers.mask = mask
+      o.frustumCulled = culled
+    }
+  }
+}
+function weight(o: Drawable) {
+  let bytes = (o as THREE.InstancedMesh).instanceMatrix?.array.byteLength ?? 0
+  for (const attribute of Object.values(o.geometry!.attributes)) bytes += attribute.array?.byteLength ?? 0
+  return bytes
+}
+/**
+ * Tell how long the shadows of each picture took and how many drawings they were. They are made in the middle of
+ * `render`, before the renderer starts counting.
+ */
+export function watchShadows(renderer: WebGLRenderer, tell: (ms: number, calls: number) => void) {
+  const { shadowMap, info } = renderer
+  const draw = shadowMap.render.bind(shadowMap)
+  shadowMap.render = (...lights: Parameters<typeof draw>) => {
+    if (!shadowMap.enabled || (!shadowMap.autoUpdate && !shadowMap.needsUpdate)) return
+    const from = performance.now(),
+      before = info.render.calls
+    draw(...lights)
+    tell(performance.now() - from, info.render.calls - before)
+  }
+}
+/** A picture with everything in it but the painting: one pixel in the corner. */
+export function drawPixel(renderer: WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+  renderer.setScissorTest(true)
+  renderer.setScissor(0, 0, 1, 1)
+  renderer.render(scene, camera)
+  renderer.setScissorTest(false)
 }
 
 /** The ground the camera sees, as the world keeps it. */
@@ -142,11 +251,16 @@ export class Idle {
   private left = Infinity
   private near = Infinity
 
-  /** Now and then: which pools there are, and what stands too far away to matter. */
-  gather(scene: THREE.Scene, seen?: Seen) {
+  /** Everything back on its layer, for a picture that must have it all. */
+  wake() {
     for (const mesh of this.pools) mesh.layers.mask = 1
     for (const mesh of this.far) mesh.layers.mask = 1
     this.pools.length = this.far.length = 0
+    this.left = this.near = Infinity
+  }
+  /** Now and then: which pools there are, and what stands too far away to matter. */
+  gather(scene: THREE.Scene, seen?: Seen) {
+    this.wake()
     this.left = seen?.left ?? Infinity
     this.near = seen?.near ?? Infinity
     const known = seen && Number.isFinite(seen.left) && seen.right > seen.left
