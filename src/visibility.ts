@@ -11,6 +11,8 @@ export class Sight {
   readonly hero = new THREE.Vector2(1000, 1000)
   readonly eye = new THREE.Vector3(0, 12.45, 7)
   readonly grove = { value: 0 }
+  // The tracking shot moves independently of Liv's navigation position.
+  readonly duel = { value: new THREE.Vector4(0, 0, 0, 0) }
   private trees = 0
 
   /** Report a tree crown. It only counts when the line from the camera to Liv passes through it. */
@@ -40,6 +42,7 @@ export const sight = new Sight()
  */
 export function cutAway(material: THREE.Material, tree = false) {
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.duelFocus = sight.duel
     shader.uniforms.heroGround = { value: sight.hero }
     shader.uniforms.heroVeil = tree ? sight.grove : { value: 1 }
     shader.vertexShader =
@@ -54,11 +57,20 @@ export function cutAway(material: THREE.Material, tree = false) {
        propWorld = (modelMatrix * prop).xyz;`,
       )
     shader.fragmentShader =
-      'varying vec3 propWorld; uniform vec2 heroGround; uniform float heroVeil;\n' +
+      'varying vec3 propWorld; uniform vec2 heroGround; uniform float heroVeil; uniform vec4 duelFocus;\n' +
       shader.fragmentShader.replace(
         '#include <clipping_planes_fragment>',
         `#include <clipping_planes_fragment>
        {
+         // Clear both performers from any angle, including inside the crown of a tree.
+         if (duelFocus.w > 0.0) {
+           vec3 ray = cameraPosition - duelFocus.xyz;
+           float depth = max(0.01, length(ray));
+           vec3 offset = propWorld - duelFocus.xyz;
+           float along = clamp(dot(offset,ray) / (depth * depth), 0.0, 1.0);
+           float radius = mix(2.55, 1.15, along) * duelFocus.w;
+           if (along > 0.025 && length(offset - ray * along) < radius) discard;
+         }
          vec3 chest = vec3(heroGround.x, ${CHEST}, heroGround.y);
          vec3 look = cameraPosition - chest;
          float reach = length(look);

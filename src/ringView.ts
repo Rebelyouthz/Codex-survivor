@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { sight } from './visibility.ts'
 import { mediaFile } from './media.ts'
 import type { CombatSim } from './combat.ts'
 import type { Actors } from './actors.ts'
@@ -218,6 +219,7 @@ export class RingView {
   ) {
     const duel = sim?.guardian
     const show = !!sim && !!duel && sim.phase === 1
+    sight.duel.value.w = 0
     this.root.visible = show
     const qte = show && duel.finishing && live
     document.body.classList.toggle('last-strike', qte)
@@ -250,6 +252,7 @@ export class RingView {
     if (live) this.zoom = T.MathUtils.damp(this.zoom, duel.finishing ? 1 : 0, 5, dt)
     if (this.zoom > 0.001) {
       const q = camera.quaternion.clone()
+      sight.duel.value.set(this.aim.x, this.aim.y, this.aim.z, this.zoom)
       camera.position.lerp(this.eye, this.zoom)
       camera.lookAt(this.aim)
       camera.quaternion.slerp(q, 1 - this.zoom)
