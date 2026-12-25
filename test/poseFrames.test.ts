@@ -148,3 +148,34 @@ test('grounded strides preserve joint angles, toe roll and opposite hock bends u
     foes.dispose()
   }
 })
+
+test('hit marks stay on each posed body across a crowd, electric flashes and detached parts', () => {
+  const sim = new CombatSim({ seed: 82 })
+  const crowd = new Foes(7, 1)
+  const points = [
+    [0, 1.7, 0.1], [0, 1, -0.1], [-0.5, 1.2, 0.1], [0.5, 1.2, 0.1], [-0.1, 0.4, 0.1], [0.1, 0.4, 0.1],
+  ]
+  const kinds = ['grunt', 'shooter', 'brute', 'boss', 'wing', 'ram', 'seer'] as const
+  const enemies = sim.enemies.slice(0, kinds.length)
+  const sample = (e: typeof enemies[number]) => points.map(([x, y, z]) => crowd.contact(e, new THREE.Vector3(x, y, z)))
+  try {
+    for (let frame = 0; frame < 20; frame++) {
+      for (const mesh of crowd.batches) mesh.count = 0
+      const contacts = enemies.map((e, i) => {
+        Object.assign(e, {
+          kind: kinds[i], active: true, x: i * 5 + frame / 20, y: 1, health: 75, maxHealth: 100,
+          statusTime: frame % 2 ? 2.2 : 0, statusElement: 'electric',
+        })
+        crowd.live(e, frame * 0.04, frame / 60, 1 / 60)
+        return sample(e)
+      })
+      crowd.severed(0, 'leg', 1, new THREE.Matrix4().makeTranslation(120, 0, 0), 0)
+      for (const [i, e] of enemies.entries()) {
+        assert.deepEqual(sample(e), contacts[i])
+        for (const p of contacts[i]) assert.ok(Math.abs(p.x - e.x) < 3)
+      }
+    }
+  } finally {
+    crowd.dispose()
+  }
+})

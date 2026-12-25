@@ -2019,13 +2019,13 @@ export class Foes {
     this.bones.setMatrixAt(this.bones.count, this.scaled)
     this.bones.setColorAt(this.bones.count++, this.glow.setRGB(0.59, 0.92, 1).multiplyScalar(this.voltage))
   }
-  private ribs(heavy: boolean, animal = false) {
-    this.bone(this.trunk, 0, animal ? 0 : 0.3, 0, 0.065, animal ? 0.065 : 0.38, animal ? 0.64 : 0.068)
+  private ribs(trunk: THREE.Matrix4, heavy: boolean, animal = false) {
+    this.bone(trunk, 0, animal ? 0 : 0.3, 0, 0.065, animal ? 0.065 : 0.38, animal ? 0.64 : 0.068)
     for (const side of SIDES)
       for (let n = 0; n < 4; n++) {
         const radius = (heavy ? 0.25 : 0.19) - n * 0.017
         this.bone(
-          this.trunk,
+          trunk,
           side * radius * 0.75,
           animal ? 0.12 : 0.5 - n * 0.106,
           animal ? 0.36 - n * 0.21 : 0.04,
@@ -2041,16 +2041,15 @@ export class Foes {
   private readonly diagonal = { reach: 0, rise: 0, roll: 0 }
   private readonly opposite = { reach: 0, rise: 0, roll: 0 }
 
-  private poseRam(index: number, p: Pose, motion?: Motion, half = 0) {
+  private poseRam(index: number, p: Pose, trunk: THREE.Matrix4, motion?: Motion, half = 0) {
     const { chests, heads, thigh, hoof } = this.models
-    motion?.chest.copy(this.trunk)
-    if (this.voltage) this.ribs(true, true)
-    this.part(chests[index], this.trunk, half, 0.4)
-    this.joint(this.detail, this.trunk, 0, 0.154, 0.65, p.nod, p.gaze, -p.roll)
-    motion?.head.copy(this.detail)
-    if (this.voltage) this.bone(this.detail, 0, 0, 0.06, 0.15, 0.18, 0.29)
-    this.part(heads[index], this.detail, half, 0.3)
-    if (half) this.wound(index, this.trunk, 0, 0.12, 0.1, (half * Math.PI) / 2, 0, 0.24, 0.62)
+    if (this.voltage) this.ribs(trunk, true, true)
+    this.part(chests[index], trunk, half, 0.4)
+    const head = motion?.head ?? this.detail
+    this.joint(head, trunk, 0, 0.154, 0.65, p.nod, p.gaze, -p.roll)
+    if (this.voltage) this.bone(head, 0, 0, 0.06, 0.15, 0.18, 0.29)
+    this.part(heads[index], head, half, 0.3)
+    if (half) this.wound(index, trunk, 0, 0.12, 0.1, (half * Math.PI) / 2, 0, 0.24, 0.62)
     const tilt = Math.sin(p.pitch)
     // Opposite hooves share a phase in a trot. A gallop has four
     // different offsets. Keep each leg's slope and joint solve independent.
@@ -2079,14 +2078,14 @@ export class Foes {
         this.axes(this.upper, this.base, side * 0.238, drop, end * 0.41, axes.hipC, axes.hipS, 0, side * (0.05 + p.spread * 0.37))
         if (!motion) this.support(this.upper, HOOF, 0.12)
         this.draw(thigh, this.upper, 1.3, 0.8)
-        this.axes(this.lower, this.upper, 0, -HOOF, 0, axes.kneeC, axes.kneeS, 0, 0)
-        if (!motion) this.support(this.lower, HOOF, 0.105)
-        this.draw(hoof, this.lower)
+        const lower = motion ? (end === 1 ? motion.arms : motion.shins)[i] : this.lower
+        this.axes(lower, this.upper, 0, -HOOF, 0, axes.kneeC, axes.kneeS, 0, 0)
+        if (!motion) this.support(lower, HOOF, 0.105)
+        this.draw(hoof, lower)
         if (this.voltage) {
           this.bone(this.upper, 0, -0.17, 0, 0.05, 0.19, 0.05)
-          this.bone(this.lower, 0, -0.17, 0, 0.05, 0.19, 0.05)
+          this.bone(lower, 0, -0.17, 0, 0.05, 0.19, 0.05)
         }
-        if (motion) (end === 1 ? motion.arms : motion.shins)[i].copy(this.lower)
       }
     }
   }
@@ -2097,8 +2096,11 @@ export class Foes {
     const winged = kind === 'wing'
     const seer = kind === 'seer'
     const models = this.models
-    this.joint(this.trunk, this.base, p.shift, 0, 0, p.pitch, p.twist, p.roll)
-    if (kind === 'ram') return this.poseRam(index, p, motion, half)
+    // Build live joints directly in their per-actor contact matrices. The next
+    // actor reuses the scratch bones, but decals must still follow this actor.
+    const trunk = motion?.chest ?? this.trunk
+    this.joint(trunk, this.base, p.shift, 0, 0, p.pitch, p.twist, p.roll)
+    if (kind === 'ram') return this.poseRam(index, p, trunk, motion, half)
     const hipWidth = heavy ? 0.192 : 0.118
     if (missing !== 'upper' && !seer) {
       // The hips follow the legs, a third of the lean and none of the shoulders' turn.
@@ -2106,14 +2108,13 @@ export class Foes {
       this.part(models.pelvis, this.detail, half, heavy ? 0.26 : 0.2, heavy ? 1.36 : 1, heavy ? 1.12 : 1)
     }
     if (missing !== 'lower') {
-      motion?.chest.copy(this.trunk)
-      if (this.voltage) this.ribs(heavy)
-      this.part(models.chests[index], this.trunk, half, heavy ? 0.5 : 0.36)
+      if (this.voltage) this.ribs(trunk, heavy)
+      this.part(models.chests[index], trunk, half, heavy ? 0.5 : 0.36)
       const cape = models.cloth[index]
       if (cape) {
         this.joint(
           this.detail,
-          this.trunk,
+          trunk,
           0,
           0.53,
           -0.235,
@@ -2126,23 +2127,23 @@ export class Foes {
       if (missing !== 'head' && missing !== 'neck' && missing !== 'shoulder') {
         const neck = p.woundZone === 'head' ? p.tear * p.side : 0
         const cocked = -p.roll * 0.62 - p.dragZ * 0.4 + neck
-        this.joint(this.detail, this.trunk, 0.083 * neck, NECK, 0.106, p.nod, p.gaze, cocked)
-        if (neck) this.wound(index, this.trunk, 0, 0.606, 0.107, 0, 0.13, 0.14, 0.13)
-        motion?.head.copy(this.detail)
-        if (this.voltage) this.bone(this.detail, 0, 0.055, 0.04, 0.148, 0.167, 0.15)
-        this.part(models.heads[index], this.detail, half, 0.17)
+        const head = motion?.head ?? this.detail
+        this.joint(head, trunk, 0.083 * neck, NECK, 0.106, p.nod, p.gaze, cocked)
+        if (neck) this.wound(index, trunk, 0, 0.606, 0.107, 0, 0.13, 0.14, 0.13)
+        if (this.voltage) this.bone(head, 0, 0.055, 0.04, 0.148, 0.167, 0.15)
+        this.part(models.heads[index], head, half, 0.17)
         if (half) this.wound(index, this.detail, 0, 0.16, 0, (half * Math.PI) / 2, 0, 0.15, 0.13)
       }
       // The face the blade left down the middle of each half.
-      if (half) this.wound(index, this.trunk, 0, 0.32, 0.02, (half * Math.PI) / 2, 0, 0.33, heavy ? 0.28 : 0.2)
+      if (half) this.wound(index, trunk, 0, 0.32, 0.02, (half * Math.PI) / 2, 0, 0.33, heavy ? 0.28 : 0.2)
       if (half === -1) {
         // The halo and the seer's orbit stay with one half.
       } else if (kind === 'boss') {
-        this.joint(this.detail, this.trunk, 0, 0.62, -0.5, -0.69, 0, p.turn)
+        this.joint(this.detail, trunk, 0, 0.62, -0.5, -0.69, 0, p.turn)
         this.draw(models.halo, this.detail, 1 + p.windup * 0.15, 1 + p.windup * 0.15)
       } else if (seer) {
         const radius = 1 + p.windup * 0.39 - p.strike * 0.43
-        this.joint(this.detail, this.trunk, 0, 0.8 + 0.12 * p.windup, p.strike * 0.59, 0.28, p.turn, -0.19)
+        this.joint(this.detail, trunk, 0, 0.8 + 0.12 * p.windup, p.strike * 0.59, 0.28, p.turn, -0.19)
         this.draw(models.orbit, this.detail, radius, 1 + p.windup)
       }
     }
@@ -2157,7 +2158,7 @@ export class Foes {
       const leg = lead && p.woundZone === 'leg' ? p.tear : 0
       const arm = lead && p.woundZone === 'arm' ? p.tear : 0
       if (winged && side !== p.crippled && (!half || side === half) && missing !== 'lower') {
-        this.joint(this.detail, this.trunk, side * 0.18, 0.46, -0.102, p.flap * 0.29, side * 0.11, side * p.flap)
+        this.joint(this.detail, trunk, side * 0.18, 0.46, -0.102, p.flap * 0.29, side * 0.11, side * p.flap)
         this.draw(p.shrike ? models.blades[i] : models.wings[i], this.detail)
       }
       if (half && side !== half) continue
@@ -2186,23 +2187,24 @@ export class Foes {
         this.axes(this.upper, this.base, x, y, z, axes.hipC, axes.hipS, 0, splay + cross)
         if (!motion) this.support(this.upper, LEG, 0.106)
         this.draw(models.thigh, this.upper, heavy ? BIG.thigh : 1)
-        this.axes(this.lower, this.upper, 0, -LEG - 0.07 * leg, 0, axes.kneeC, axes.kneeS, 0, side * leg * 1.35)
+        const shin = motion?.shins[i] ?? this.lower
+        this.axes(shin, this.upper, 0, -LEG - 0.07 * leg, 0, axes.kneeC, axes.kneeS, 0, side * leg * 1.35)
         if (leg) this.wound(index, this.upper, 0, -LEG, 0, 0, 0, 0.1, 0.1)
-        if (!motion) this.support(this.lower, LEG, 0.107)
-        motion?.shins[i].copy(this.lower)
+        if (!motion) this.support(shin, LEG, 0.107)
         if (this.voltage) {
           this.bone(this.upper, 0, -0.21, 0, 0.05, 0.23, 0.05)
-          this.bone(this.lower, 0, -0.21, 0, 0.042, 0.23, 0.042)
+          this.bone(shin, 0, -0.21, 0, 0.042, 0.23, 0.042)
         }
-        this.draw(models.shin, this.lower, heavy ? BIG.shin : 1)
-        this.axes(this.detail, this.lower, 0, -LEG, 0, axes.footC, axes.footS, side * 0.16, 0)
+        this.draw(models.shin, shin, heavy ? BIG.shin : 1)
+        this.axes(this.detail, shin, 0, -LEG, 0, axes.footC, axes.footS, side * 0.16, 0)
         this.draw(models.foot, this.detail, heavy ? BIG.foot : 1)
       }
       if (missing === 'lower' || ((missing === 'arm' || missing === 'shoulder') && lead)) continue
 
+      const shoulder = motion?.arms[i] ?? this.upper
       this.joint(
-        this.upper,
-        this.trunk,
+        shoulder,
+        trunk,
         side * (heavy ? 0.515 : seer ? 0.42 : 0.36),
         0.49,
         0,
@@ -2210,12 +2212,11 @@ export class Foes {
         -side * p.strike * 0.2,
         side * (side < 0 ? p.openL : p.openR) + p.reach,
       )
-      if (!motion) this.support(this.upper, ARM, 0.123)
-      motion?.arms[i].copy(this.upper)
-      this.draw(models.arm, this.upper, heavy ? BIG.arm : 1)
+      if (!motion) this.support(shoulder, ARM, 0.123)
+      this.draw(models.arm, shoulder, heavy ? BIG.arm : 1)
       this.joint(
         this.lower,
-        this.upper,
+        shoulder,
         0,
         -ARM - 0.09 * arm,
         0,
@@ -2223,10 +2224,10 @@ export class Foes {
         0,
         side * (arm * 1.61 - 0.14),
       )
-      if (arm) this.wound(index, this.upper, 0, -ARM, 0, 0, 0, 0.09, 0.09)
+      if (arm) this.wound(index, shoulder, 0, -ARM, 0, 0, 0, 0.09, 0.09)
       if (!motion) this.support(this.lower, 0.66, 0.07)
       if (this.voltage) {
-        this.bone(this.upper, 0, -0.2, 0, 0.045, 0.2, 0.045)
+        this.bone(shoulder, 0, -0.2, 0, 0.045, 0.2, 0.045)
         this.bone(this.lower, 0, -0.24, 0, 0.034, 0.26, 0.034)
       }
       this.draw(heavy ? models.fist : models.claw, this.lower, heavy ? BIG.fist : 1, heavy ? BIG.reach : 1)
