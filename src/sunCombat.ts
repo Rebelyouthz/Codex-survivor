@@ -93,6 +93,9 @@ export class SunRack {
   slots: ReturnType<typeof this.pack>[]
   slot = 0
   reload = 0
+  get reloadProgress() {
+    return this.reload ? 1 - this.reload / WEAPON_SPECS[this.active.gun].reload : 0
+  }
   volley = 0
   prestige: Prestige
   constructor(gear: CombatOptions) {

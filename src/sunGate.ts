@@ -8,7 +8,7 @@ import { gunProfiles, buildRelics } from './actors.ts'
 import type { Part } from './sunBody.ts'
 import { SunImpact, SunSpray } from './sunImpact.ts'
 import * as T from 'three'
-import { LivRig } from './livRig.ts'
+import { LivRig, leftCycle, pairedSlide } from './livRig.ts'
 import { redKnot } from './redKnot.ts'
 import { buildGun } from './gunModels.ts'
 import { BladeTrail } from './impact.ts'
@@ -260,6 +260,7 @@ export async function openSunGate(
       t = 0,
       gait = 0,
       attack = 0,
+      leftYaw: number | undefined,
       shot = 0,
       dash = 0,
       wait = 0,
@@ -620,7 +621,8 @@ export async function openSunGate(
       } else if (!lethal) e.spin *= 0.3
       if (bullet) {
         const p = new V()
-        ;(left && off ? off : gun).getWorldPosition(p)
+        const muzzle = left && off ? off : gun
+        muzzle.localToWorld(p.set(0, 0.088, profile?.length ?? 0.24))
         const end = pos.clone()
         end.y = a.role === 'king' ? (execute ? 3.16 : 1.93) : 1.15
         const count = kit.spread ? (firearm === 'shotgun' ? 7 : 3) : 1
@@ -907,7 +909,26 @@ export async function openSunGate(
       hero.root.rotation.y += turn * (1 - Math.exp(-dt * (shot ? 48 : attack ? 28 : 17)))
       const sin = Math.sin(hero.root.rotation.y),
         cos = Math.cos(hero.root.rotation.y)
-      gun.visible = shot > 0
+      const other =
+        volley?.left && target && rack.prestige.split
+          ? live.slice(1).find((e) => {
+              const p = e.actor.root.position
+              return (
+                p.distanceTo(player) < 11.5 &&
+                temp
+                  .subVectors(p, player)
+                  .normalize()
+                  .dot(thrustFront.set(Math.sin(goal), 0, Math.cos(goal))) > 0.72
+              )
+            })
+          : undefined
+      if (volley) {
+        const p = other?.actor.root.position
+        const delta = p ? Math.atan2(p.x - player.x, p.z - player.z) - goal : -0.055
+        leftYaw = volley.left ? Math.atan2(Math.sin(delta), Math.cos(delta)) : undefined
+      }
+      const loading = !!rack.reload && !attack
+      gun.visible = shot > 0 || loading
       if (off) off.visible = gun.visible
       const label = gunName + ' ' + (rack.reload ? '↻' : kit.ammo + '/' + kit.reserve)
       if (gunKey.firstChild!.textContent !== label) gunKey.firstChild!.textContent = label
@@ -920,15 +941,36 @@ export async function openSunGate(
         forward: velocity.x * sin + velocity.z * cos,
         strafe: velocity.x * cos - velocity.z * sin,
         gait,
-        dual: !!shot && !!off,
-        weapon: shot ? firearm : 'katana',
-        profile: shot ? profile : undefined,
+        dual: gun.visible && !!off,
+        aimTurn: turn * Math.exp(-dt * 48),
+        leftYaw: shot ? leftYaw : undefined,
+        leftRecoil: leftYaw === undefined ? 0 : shot / kit.period,
+        reload: loading ? rack.reloadProgress : 0,
+        weapon: gun.visible ? firearm : 'katana',
+        profile: gun.visible ? profile : undefined,
         dash: dash / 0.22,
         recoil: shot / kit.period,
         strike: attack / 0.45,
         bladeStep: combo,
         hit: Math.max(0, iframes - 0.49) * 4,
       })
+      if (off && gun.visible) {
+        const progress = loading ? rack.reloadProgress : 0
+        pairedSlide(
+          gun.getObjectByName('action')!,
+          gun.getObjectByName('magazine')!,
+          firearm,
+          progress,
+          shot / kit.period,
+        )
+        pairedSlide(
+          off.getObjectByName('action')!,
+          off.getObjectByName('magazine')!,
+          firearm,
+          leftCycle(progress),
+          leftYaw === undefined ? 0 : shot / kit.period,
+        )
+      }
       trail.update(hero.right, dt, attack > 0.11 && attack < 0.38)
       foot.position.copy(player)
       foot.position.y = 0.045
@@ -937,14 +979,7 @@ export async function openSunGate(
         const ray = target.clone().sub(player).normalize()
         impact(live[0], true, volley.right)
         if (volley.left && !duel) {
-          const other = live
-            .slice(1)
-            .find(
-              (e) =>
-                e.actor.root.position.distanceTo(player) < 11.5 &&
-                ray.dot(temp.subVectors(e.actor.root.position, player).normalize()) > 0.72,
-            )
-          const second = rack.prestige.split && other ? other : live[0]
+          const second = other ?? live[0]
           if (!second.dead) {
             rack.prestige.contact(false, foes.indexOf(live[0]), t)
             rack.prestige.contact(true, foes.indexOf(second), t)

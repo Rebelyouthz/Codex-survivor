@@ -582,6 +582,8 @@ const DROP_BOUNCE = 0.36
 const DROP_FRICTION = 0.58
 const DROP_START = 0.8
 export interface CombatEvent {
+  /** Signed yaw in rig space. Undefined means the second barrel stayed quiet. */
+  leftYaw?: number
   bladeStep?: number
   bladePeriod?: number
   defeatedRadius?: number
@@ -3818,6 +3820,7 @@ export class CombatSim {
     event.weapon = weapon
     event.element = element
     event.zone = zone
+    event.leftYaw = undefined
     event.primed = false
     event.hunter = event.gilded = false
     event.breed = event.guise = event.strike = event.bug = undefined
@@ -4476,6 +4479,7 @@ export class CombatSim {
       const second = this.fireFriendly(left, damage * (double ? 1 : 0.75), weapon, this.attackElement)
       if (second) {
         second.offHand = second.paired = paired = true
+        if (strikeEvent) strikeEvent.leftYaw = Math.atan2(Math.sin(angle - left), Math.cos(angle - left))
         if (this.prestige.rank && ++this.volleys % 6 === 0) arc = damage * (double ? 2 : 1.75) * 0.35
       }
     }
@@ -4618,7 +4622,7 @@ export class CombatSim {
     const swipeLength = Math.hypot(swipeX, swipeY)
     const aimX = swipeLength > 0.05 ? swipeX / swipeLength : player.aimX
     const aimY = swipeLength > 0.05 ? swipeY / swipeLength : player.aimY
-    this.emit(
+    const specialEvent = this.emit(
       'special',
       player.x,
       player.y,
@@ -4700,7 +4704,10 @@ export class CombatSim {
     for (let i = 0; i < count; i++) {
       const offset = (i / (spiral ? count : count - 1) - 0.5) * spread
       const shot = this.fireFriendly(angle + offset, damage * (0.96 + tier * 0.18), weapon, element, true)
-      if (shot && this.dualPistols) shot.offHand = offset > 0
+      if (shot && (this.dualPistols || this.dualSMG) && offset > 0) {
+        shot.offHand = true
+        if (specialEvent) specialEvent.leftYaw = -spread * 0.25
+      }
     }
   }
 

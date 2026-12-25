@@ -31,7 +31,7 @@ import { fallStyle, reaction } from './reaction.ts'
 import { addSockets, fit } from './inspect.ts'
 import type { Item } from './progression.ts'
 import * as THREE from 'three'
-import { LivRig, pumpStroke, shellFeed, chamberStroke } from './livRig.ts'
+import { LivRig, pumpStroke, shellFeed, chamberStroke, leftCycle, pairedSlide } from './livRig.ts'
 import {
   Foes,
   ENEMY_KINDS,
@@ -1681,7 +1681,7 @@ export class Actors {
       tip.set(hx + event.dx * 0.6, 0.95, hy + event.dy * 0.6)
     }
     const { x, z: y, y: height } = tip
-    const heading = Math.atan2(event.dx, event.dy) - (left ? 0.085 : 0)
+    const heading = Math.atan2(event.dx, event.dy) + (left ? (event.leftYaw ?? 0) : 0)
     if (event.primed) {
       this.poolFx('ring', x, y, height, 0, 0, 0, 0.16, 0.64, GOLD)
       this.burst(event, 7, GOLD, 5.4, false, 1.05, x, y, height)
@@ -3424,6 +3424,8 @@ export class Actors {
     }
     const age = this.shotWeapon ? Math.max(0, sim.elapsed - this.shotTime) : 10
     this.recoil = Math.exp(-age * (profile?.settle ?? 9)) * (this.pendingShot?.primed ? 1.18 : 1)
+    const leftYaw = this.pendingShot?.leftYaw
+    const leftKick = leftYaw === undefined ? 0 : Math.exp(-age * (profile?.settle ?? 9) * 0.86)
     const pump = weapon === 'shotgun' ? pumpStroke(age) : 0
     this.hitTilt *= Math.exp(-dt * 9)
     this.dash = Math.max(0, this.dash - dt * 5)
@@ -3511,6 +3513,8 @@ export class Actors {
       hit: this.hitTilt,
       block: player.blocking,
       dual: sim.dualPistols || sim.dualSMG,
+      leftRecoil: leftKick,
+      leftYaw: THREE.MathUtils.lerp(leftYaw ?? -0.055, -0.055, THREE.MathUtils.smoothstep(age, 0.085, 0.27)),
       stains: this.effects.blood > 0 ? this.bloodSpots : 0,
     })
     if (stride.contact && this.dash < 0.2 && player.z < 0.12) {
@@ -3551,11 +3555,7 @@ export class Actors {
       gun.model.localToWorld(this.muzzle.set(0, 0.088, length))
       if (this.hero.secondary.visible || this.hero.leftSMG.model.visible) {
         const second = sim.dualSMG ? this.hero.leftSMG : this.hero.leftPistol
-        second.action.position.z = gun.action.position.z * 0.92
-        second.magazine.position.copy(gun.magazine.position)
-        second.magazine.position.x *= -1
-        second.magazine.rotation.x = gun.magazine.rotation.x
-        second.magazine.rotation.z = -gun.magazine.rotation.z
+        pairedSlide(second.action, second.magazine, weapon, leftCycle(reload), leftKick)
         second.model.localToWorld(this.leftMuzzle.set(0, 0.088, length))
       }
       if (flail) {
@@ -3577,7 +3577,7 @@ export class Actors {
     }
     if (firing && !sword) {
       this.fire(firing, weapon)
-      if (this.hero.secondary.visible || (this.hero.leftSMG.model.visible && player.magazine % 2 === 0))
+      if (firing.leftYaw !== undefined && (this.hero.secondary.visible || this.hero.leftSMG.model.visible))
         this.fire(firing, weapon, true)
       this.queued = false
     }

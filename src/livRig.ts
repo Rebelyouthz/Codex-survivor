@@ -64,6 +64,8 @@ export interface LivPose {
   hit?: number
   block?: boolean
   dual?: boolean
+  leftYaw?: number
+  leftRecoil?: number
   tool?: number
   /** How far her hands have the lid of a chest: 0 to 1 down to it, a strain, and up. `grip` is how much of her does it. */
   pry?: number
@@ -81,6 +83,25 @@ export function pumpStroke(age: number) {
 // The slide comes back only after seating, with a much faster forward stroke.
 export function chamberStroke(t: number) {
   return smoothstep(t, 0.74, 0.85) * (1 - smoothstep(t, 0.85, 0.904))
+}
+// The support side seats a fraction later. Remap both ends so even a
+// shortened perfect reload reaches both latches before the next shot.
+export function leftCycle(t: number) {
+  return smoothstep(t, 0.085, 0.975)
+}
+
+export function pairedSlide(
+  action: THREE.Object3D,
+  magazine: THREE.Object3D,
+  weapon: string,
+  progress: number,
+  kick: number,
+) {
+  const slide = chamberStroke(progress)
+  const drop = smoothstep(progress, 0.09, 0.38) * (1 - smoothstep(progress, 0.46, 0.74))
+  action.position.z = -kick * (weapon === 'pistol' ? 0.055 : 0.035) - slide * (weapon === 'pistol' ? 0.075 : 0.11)
+  magazine.position.set(drop * 0.067, -drop * (weapon === 'smg' ? 0.24 : 0.19), -drop * 0.075)
+  magazine.rotation.set(-drop * 0.22, 0, -drop * 0.24)
 }
 export function shellFeed(progress: number, shells: number) {
   const phase = clamp((progress - 0.15) / 0.68, 0, 1) * shells
@@ -1726,16 +1747,25 @@ export class LivRig {
       left.rotation.set(-0.11 - rack * 0.4, 0.2 * loading, 0.64 - 0.85 * grab - rack * 0.7)
     }
     if (gun && params.dual) {
-      // The left grip tracks a second prop independently throughout the stride.
+      const phase = leftCycle(reload)
+      const holster = smoothstep(phase, 0, 0.32) * (1 - smoothstep(phase, 0.72, 1))
+      const pull = chamberStroke(phase)
+      const seat = smoothstep(phase, 0.62, 0.74) * (1 - smoothstep(phase, 0.74, 0.87))
+      const impulse = (params.leftRecoil ?? recoil) * (params.profile?.recoil ?? 0.2)
+      const sweep = clamp(params.leftYaw ?? -0.085, -0.79, 0.79) * (1 - holster)
+      // Let the elbow open on an outward shot. Keep the two receivers
+      // separated when the off-hand tracks a target across her body.
+      const rise = (params.profile?.handY ?? 1.18) + level
+      const extension = params.profile?.handZ ?? 0.4
       left.position.set(
-        -0.238 - 0.075 * loading,
-        right.position.y - 0.035 - 0.04 * stride + 0.16 * catchForce,
-        right.position.z - 0.047 - 0.04 * run,
+        -0.238 + 0.19 * sin(sweep) - 0.08 * holster,
+        rise - 0.032 - 0.035 * stride + 0.064 * holster + 0.21 * impulse + 0.048 * seat - 0.041 * pull,
+        extension - 0.035 - 0.037 * run - 0.52 * impulse - 0.125 * holster - 0.044 * pull - 0.09 * (1 - cos(sweep)),
       )
       left.rotation.set(
-        right.rotation.x * 0.84 + 0.035 * stride,
-        -0.085 + 0.36 * loading,
-        -0.11 - 0.62 * loading - 0.11 * recoil,
+        -(params.aimPitch ?? 0) - impulse - 0.42 * holster + 0.017 * breath + 0.023 * stride,
+        sweep + 0.37 * holster - 0.17 * pull,
+        -0.1 - 0.64 * holster - 0.25 * impulse,
         'YXZ',
       )
     }
