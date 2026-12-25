@@ -1,4 +1,5 @@
-import { signatures, vaultKeys, vaultEffects } from './vaults.ts'
+import { COUPLING_COST } from './spoils.ts'
+import { signatures, vaultKeys, vaultEffects, vaultNames } from './vaults.ts'
 import { hewnStone, weathered } from './nature.ts'
 import * as THREE from 'three'
 import { gate, handSite, seals, bearings, paths, gems, gemLabel, socketable } from './paths.ts'
@@ -62,10 +63,23 @@ export function pathLinks(game: Progression) {
         : '',
     )
     .join('')
-  if (!list && !pending) return ''
+  const saved = game.state.paths.caches.length
+  if (!list && !pending && !saved) return ''
   return `<section class="path-choices"><div><b>Side trails</b> · ${fragments} fragments</div><p>Three rooms · Fragments and one stone.${game.state.paths.dies < 2 && !pending ? ' Next clear unlocks ' + (game.state.paths.dies ? 'Needle' : 'Spread Crown') + ' for the shotgun.' : ''}</p>
  ${sealText ? `<div class="seal-strip"><i aria-hidden="true"></i>Sun Seal · ${sealText}</div>` : ''}
+ ${saved ? `<button data-path="vault-cache">Open vault cache · ${saved}</button>` : ''}
  ${pending ? '<button data-path="claim">Collect your stone</button>' : list}</section>`
+}
+export function cacheChoice(game: Progression, run?: string) {
+  const c = run ? game.state.paths.caches.find((prize) => prize.run === run) : game.state.paths.caches[0]
+  if (!c) return ''
+  const grade = RARITIES[c.stage - 1]
+  const count = COUPLING_COST[grade]
+  return `<span class="kicker">${vaultNames[c.stage - 1]} · Vault cache</span><h2 id="modal-heading">Keep one find</h2>
+  <div class="cut-choices cache-prizes"><button data-path="cache-stone">${stone(c.stone)}<span>Weapon · ${gemLabel(c.stone, true)}</span><span>Gear · ${gemLabel(c.stone, false)}</span></button>
+  <button data-path="cache-part"><svg class="cache-part" viewBox="0 0 64 64" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="4" d="M5 33L20 9H44L59 33L44 55H20ZM16 33L24 19H40L48 33L40 46H24Z"/><circle fill="currentColor" cx="32" cy="33" r="7"/></svg>
+  <strong>${ITEMS[c.part].label}</strong><small>${grade}</small><span>Fits ${ITEMS[c.weapon].label}</span><span>Includes ${count} coupling${count === 1 ? '' : 's'}</span></button></div>
+  <p>Unclaimed finds stay under Missions → Side trails.</p><button data-path="cache-later">Decide later</button>`
 }
 function stone(n: number) {
   return `<i class="stone-gem cut-${n % 3}"></i><strong>${gems[n % 3]}</strong><small>${RARITIES[Math.floor(n / 3)]}</small>`

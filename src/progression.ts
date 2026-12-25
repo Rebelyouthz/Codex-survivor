@@ -645,6 +645,35 @@ export function improvedRecords(before: RunRecord, run: RunSummary, won: boolean
   return better
 }
 
+export type CachePrize = { run: string; stage: number; stone: number; part: ItemKind; weapon: ItemKind }
+function cachePrizes(raw: unknown) {
+  const prizes: CachePrize[] = []
+  const seen = new Set<string>()
+  for (const entry of list(raw)) {
+    const { run, stage, stone, part, weapon } = record(entry)
+    if (
+      typeof run !== 'string' ||
+      !run ||
+      run.length > 100 ||
+      seen.has(run) ||
+      typeof stage !== 'number' ||
+      !Number.isInteger(stage) ||
+      stage < 1 ||
+      stage > 4 ||
+      typeof stone !== 'number' ||
+      !validGem(stone) ||
+      Math.floor(stone / 3) !== stage - 1 ||
+      !hasKey(ITEMS, part) ||
+      !hasKey(ITEMS, weapon) ||
+      !ITEMS[weapon].mods?.some((slot) => slot === ITEMS[part].slot)
+    )
+      continue
+    seen.add(run)
+    prizes.push({ run, stage, stone, part, weapon })
+  }
+  return prizes
+}
+
 export type ProgressionState = {
   workshop: Workshop
   clinic: { wire: number; cores: number; ranks: CircuitRanks }
@@ -679,6 +708,7 @@ export type ProgressionState = {
     rooms: number
     pending: boolean
     dies: number
+    caches: CachePrize[]
     sunSeal: 'ready' | 'bound' | null
     archive: number
     mirror: number
@@ -1037,6 +1067,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
       stage: count(paths.stage, 4),
       rooms: count(paths.rooms, 3),
       pending,
+      caches: cachePrizes(paths.caches),
       dies: learned,
       sunSeal:
         zero !== 3 ? null : paths.sunSeal === 'bound' && pending ? 'bound' : paths.sunSeal === 'ready' ? 'ready' : null,
@@ -2080,6 +2111,69 @@ export class Progression {
       paths.stones[3 * this.stoneGrade + kind]++
       if (paths.sunSeal === 'bound') paths.sunSeal = null
       paths.pending = false
+      return true
+    })
+  }
+  // The chosen part and gem are recorded at the exit, never rerolled by opening the case.
+  sealCache(stage: number, run: string) {
+    if (
+      !run ||
+      run.length > 100 ||
+      !Number.isInteger(stage) ||
+      stage < 1 ||
+      stage > 4 ||
+      stage > this.state.unlockedStage ||
+      this.vaultProgress(stage) !== 3
+    )
+      return false
+    return this.#change((state) => {
+      const receipt = 'vault-replay-' + run
+      if (
+        state.completedRuns.includes(receipt) ||
+        state.completedRuns.includes(run) ||
+        state.paths.caches.some((c) => c.run === run)
+      )
+        return false
+      const { items } = state.inventory
+      const worn = carried(state.inventory)
+      const candidates = items.filter((i) => worn.has(i.id) && ITEMS[i.kind].mods?.length)
+      const parts = candidates.flatMap((gun) =>
+        FIELD_PARTS.flatMap((part) => {
+          const slot = ITEMS[gun.kind].mods?.find((k) => k === ITEMS[part].slot)
+          if (!slot) return []
+          const score = (gun.mods[slot] ? 100 : 0) + items.filter((i) => i.kind === part).length
+          return [{ part, weapon: gun.kind, score }]
+        }),
+      )
+      const { part, weapon } = parts.sort((a, b) => a.score - b.score)[0] ?? { part: 'wrap', weapon: 'katana' }
+      const offset = 3 * (stage - 1)
+      const total = (id: number) =>
+        state.paths.stones[id] +
+        items.filter((i) => i.socket === id).length +
+        state.paths.caches.filter((c) => c.stone === id).length
+      const stone = [offset, offset + 1, offset + 2].sort((a, b) => total(a) - total(b))[0]
+      state.completedRuns.push(receipt)
+      state.paths.caches.push({ run, stage, stone, part, weapon })
+      return true
+    })
+  }
+  takeCache(run: string, choice: 'stone' | 'part') {
+    return this.#change((state) => {
+      const i = state.paths.caches.findIndex((c) => c.run === run)
+      if (i < 0 || (choice !== 'stone' && choice !== 'part')) return false
+      const [c] = state.paths.caches.splice(i, 1)
+      if (choice === 'stone') state.paths.stones[c.stone]++
+      else {
+        state.inventory.items.push({
+          id: nextId(state, 'item-'),
+          kind: c.part,
+          level: 1,
+          rarity: RARITIES[c.stage - 1],
+          tier: 1,
+          mods: {},
+        })
+        state.workshop.couplings += COUPLING_COST[RARITIES[c.stage - 1]]
+      }
       return true
     })
   }

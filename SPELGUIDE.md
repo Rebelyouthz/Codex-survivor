@@ -453,3 +453,7 @@ Finish one three-room side trail to learn **Spread Crown**. Finish a second to l
 - **Needle** fires five pellets in a 32% tighter fan. It gives up 6% pellet damage per shell to keep more of the shot on a distant target.
 
 These counts are before card upgrades. Only Echo has the fire rate bonus. The Wedge slug and Split Shot projectiles are independent of the pellet fan.
+
+## Vault caches
+
+Revisit a cleared chapter vault on a new expedition. Cross the exit to bank one choice between a stone and a part for a weapon you brought. The part comes with enough couplings to fit it. A cache favours unfilled sockets and stones in short supply. Open unclaimed caches under Missions → Side trails. Leaving a choice for later preserves both offers.

@@ -315,3 +315,23 @@
     margin-top: 0;
   }
 }
+.cache-prizes button {
+  background: radial-gradient(ellipse at top, #365450, #0d191e 85%);
+  box-shadow:
+    inset 0 0 0 3px #101c20,
+    inset 0 0 0 4px #d5c69842;
+}
+.cache-part {
+  width: 48px;
+  height: 48px;
+  grid-column: 1;
+  color: #efc579;
+  filter: drop-shadow(0 3px 6px #000b);
+}
+@media (max-width: 540px) {
+  .cache-prizes button .cache-part {
+    grid-column: 1;
+    grid-row: 1 / 5;
+    align-self: center;
+  }
+}

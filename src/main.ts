@@ -1,7 +1,7 @@
 import { HouseLock, matched, signatures, vaultEffects, vaultNames } from './vaults.ts'
 import { lockPanel } from './vaultView.ts'
 import { paths, gems, gate, seals, aligned, reflected } from './paths.ts'
-import { PathView, pathLinks, inscription, stoneChoice, lapidary, glassPuzzle } from './pathView.ts'
+import { PathView, cacheChoice, pathLinks, inscription, stoneChoice, lapidary, glassPuzzle } from './pathView.ts'
 import { refineCard } from './formPanel.ts'
 import type { Allocation } from './forms.ts'
 import { WardenView } from './wardenView.ts'
@@ -1763,9 +1763,13 @@ function pathTick(run: CombatSim) {
       if (!path.crossed && !path.failed) return
       const first = progression.vaultProgress(run.stage) === 2
       if (!path.failed && first && !progression.archiveStep(3, run.stage)) throw Error()
+      if (!path.failed && !first && !progression.sealCache(run.stage, runId)) throw Error()
       restoreSurface(run)
       if (path.failed) toast('Two seals broken · The Archive shuts until your next expedition.')
-      else {
+      else if (!first) {
+        audio.reward()
+        showModal('vault-cache', cacheChoice(progression, runId))
+      } else {
         audio.reward()
         showModal(
           'fracture',
@@ -1799,7 +1803,22 @@ function pathTick(run: CombatSim) {
 }
 function pathControls(target: HTMLButtonElement) {
   const d = target.dataset
-  if (d.trail !== undefined && modalKind === 'deploy') {
+  if (d.path === 'vault-cache' && modalKind === 'deploy' && progression.state.paths.caches.length) {
+    showModal('saved-cache', cacheChoice(progression))
+  } else if ((modalKind === 'vault-cache' || modalKind === 'saved-cache') && d.path?.startsWith('cache-')) {
+    const next =
+      modalKind === 'vault-cache'
+        ? progression.state.paths.caches.find((c) => c.run === runId)
+        : progression.state.paths.caches[0]
+    const saved = modalKind === 'saved-cache'
+    if (d.path !== 'cache-later') {
+      if (!next || !progression.takeCache(next.run, d.path === 'cache-part' ? 'part' : 'stone')) return
+      audio.reward()
+      toast('Vault find secured · Visit the Forge')
+    }
+    if (saved) titleRunSelector()
+    else closeModal()
+  } else if (d.trail !== undefined && modalKind === 'deploy') {
     const stage = Number(d.trail)
     if (!progression.pathOpen(stage) || progression.state.paths.pending) return
     selectedStage = stage
@@ -3993,7 +4012,7 @@ document.addEventListener('keydown', (event) => {
   }
   if (event.code === 'Escape') {
     if (
-      ['recall', 'unlock', 'stone-choice', 'trail-return'].includes(modalKind) ||
+      ['recall', 'unlock', 'stone-choice', 'saved-cache', 'trail-return'].includes(modalKind) ||
       modalKind === 'cards' ||
       modalKind === 'story' ||
       modalKind === 'home'
