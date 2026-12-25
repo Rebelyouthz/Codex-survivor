@@ -175,17 +175,17 @@ export async function openSunGate(sound: GameSound, blood = 1) {
     const keys = new Set<string>(),
       foes: Foe[] = []
     const pad = get('.sunstick')
-    const hold = (ev: PointerEvent) => {
+    const dragPad = (ev: PointerEvent) => {
       const r = pad.getBoundingClientRect()
       stick.set((ev.clientX - r.left - r.width / 2) / 32, 0, (ev.clientY - r.top - r.height / 2) / 32).clampLength(0, 1)
       get('.sunstick span').style.transform = 'translate(' + stick.x * 24 + 'px,' + stick.z * 24 + 'px)'
     }
     pad.onpointerdown = (e) => {
       pad.setPointerCapture(e.pointerId)
-      hold(e)
+      dragPad(e)
     }
     pad.onpointermove = (e) => {
-      if (pad.hasPointerCapture(e.pointerId)) hold(e)
+      if (pad.hasPointerCapture(e.pointerId)) dragPad(e)
     }
     pad.onlostpointercapture = () => {
       stick.set(0, 0, 0)
