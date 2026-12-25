@@ -88,7 +88,7 @@ import { Inspection } from './inspect.ts'
 import { campGoal, houseLine, FieldWork, deposits, costText, isResource, type FieldNode } from './field'
 import { FieldView } from './fieldView'
 import * as THREE from 'three'
-import { SPECIES } from './bestiary.ts'
+import { SPECIES, WEAVER_NAME } from './bestiary.ts'
 import { bladeContact, bladeStop, CameraRecoil, impactBeat, reaction } from './reaction.ts'
 import { routeBeacon } from './landmarks.ts'
 import { sight } from './visibility.ts'
@@ -488,12 +488,14 @@ const FOE_NAMES: Partial<Record<import('./combat.ts').EnemyKind, string>> = {
   shooter: 'Gunner',
   brute: 'Brute',
   seer: 'Seer',
-  ram: 'Ram',
+  ram: WEAVER_NAME,
 }
-const championName = (foe: import('./combat.ts').Enemy) =>
-  (temperOfFoe(foe.temper)?.name ?? '') +
-  ' ' +
-  (foe.breed || foe.guise ? SPECIES[(foe.breed ?? foe.guise)!].name : (FOE_NAMES[foe.kind] ?? 'Raider'))
+function championName(foe: import('./combat.ts').Enemy) {
+  const breed = foe.breed ?? foe.guise
+  const name = foe.hunter ? 'Skinwalker' : breed ? SPECIES[breed].name : (FOE_NAMES[foe.kind] ?? 'Raider')
+  const temper = temperOfFoe(foe.temper)
+  return temper ? temper.name + ' ' + name : name
+}
 let lastBark = -20000
 function feedback(event: import('./combat.ts').CombatEvent) {
   const { type, dx, dy } = event

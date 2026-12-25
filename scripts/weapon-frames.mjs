@@ -1,4 +1,4 @@
-// Node 24.2+  •  node scripts/weapon-frames.mjs [--paced] [--sky] [--scene]
+// Node 24.2+  •  node scripts/weapon-frames.mjs [--paced] [--sky] [--katana] [--scene]
 // CPU only. No renderer, terrain, collision callback for scenery, DOM or audio.
 // Run on an idle machine. Never compare a paced trial to an unpaced baseline.
 import assert from 'node:assert/strict'
@@ -19,7 +19,8 @@ const kinds = ['grunt', 'brute', 'ram', 'grunt']
 // Hold the primary weapon constant while comparing three powers with their fused form.
 async function measure(primary, rank = 0) {
   const autoPowers = rank ? { sunbee: rank, lodestar: rank, sandclock: 8 } : undefined
-  const sim = new CombatSim({ seed: 82, primary, autoPowers })
+  const skills = primary === 'katana' ? ['fourth', 'fifth'] : []
+  const sim = new CombatSim({ seed: 82, primary, autoPowers, skills })
   let fall = false, grains = false, bee = false
   const scene = new Scene()
   const actors = new Actors(scene)
@@ -93,7 +94,9 @@ async function measure(primary, rank = 0) {
 }
 
 console.log(JSON.stringify({ node: process.version, paced, includeScene, warmup, samples, budget }))
-if (process.argv.includes('--sky')) {
+if (process.argv.includes('--katana')) {
+  for (const rank of process.argv.includes('--sky') ? [0, 7, 8] : [0]) console.log(JSON.stringify(await measure('katana', rank)))
+} else if (process.argv.includes('--sky')) {
   for (const rank of [0, 7, 8]) console.log(JSON.stringify(await measure('pistol', rank)))
 } else {
   for (const primary of ['sunspike', 'foldbow', 'glassgun']) console.log(JSON.stringify(await measure(primary)))

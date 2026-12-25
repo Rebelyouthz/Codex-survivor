@@ -1,4 +1,4 @@
-import { SPECIES, type Breed } from './bestiary.ts'
+import { SPECIES, WEAVER_NAME, type Breed } from './bestiary.ts'
 import type { ElementId, Enemy, Projectile } from './combat.ts'
 import { claw } from './hunt.ts'
 import { dive } from './shrike.ts'
@@ -66,8 +66,10 @@ export function describeAttack(move: LessonAttack) {
       return { name: 'Shrike · Dive', tell: 'Watch the wings fold. Catch the low pass.', warning: dive.warning }
     case 'charge':
       return {
-        name: (move.hunter ? 'Skinwalker' : move.guise ? SPECIES[move.guise].name : 'Ram') + ' · Rush',
-        tell: 'Let it cross the painted lane. Guard at contact.',
+        name: (move.hunter ? 'Skinwalker' : move.guise ? SPECIES[move.guise].name : WEAVER_NAME) + ' · Rush',
+        tell: move.hunter || move.guise
+          ? 'Let it cross the painted lane. Guard at contact.'
+          : 'Watch the front legs. Guard as the Weaver reaches you.',
         warning: rushWarning(move.hunter),
       }
     case 'swipe':

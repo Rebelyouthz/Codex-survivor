@@ -1,3 +1,4 @@
+import { Weavers, isWeaver, weaverEvent } from './weaver.ts'
 import { gunProfiles, recoilRate, type Gun } from './gunProfiles.ts'
 export { gunProfiles } from './gunProfiles.ts'
 import { upload, uploadBatch } from './instanceUpload.ts'
@@ -677,6 +678,7 @@ export class Actors {
   private readonly host = new HostView()
   private readonly blaze = new Blaze()
   private spill = 0
+  private readonly weavers = new Weavers(ENEMY_CAPACITY + FALLEN_CAPACITY)
   private readonly foes = new Foes(ENEMY_CAPACITY, FALLEN_CAPACITY)
   private readonly trail = new BladeTrail()
   private readonly travel = new ShotLight()
@@ -957,7 +959,7 @@ export class Actors {
   constructor(scene: THREE.Scene) {
     this.root.add(this.creatures.root, this.omens.mesh, this.host.root, this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.pets.root, this.heroShadow, this.reticle, this.guard, ...this.batches, ...this.runes.meshes)
     this.rites.landed = this.arrowLands
-    this.root.add(this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh, this.steel.root, this.rites.root, this.spoils.root, this.shelf.root, this.flies.root, this.blaze.mesh)
+    this.root.add(this.weavers.batch.mesh, this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh, this.steel.root, this.rites.root, this.spoils.root, this.shelf.root, this.flies.root, this.blaze.mesh)
     this.hero.rig.right.add(this.tools)
     this.tools.name = 'Liv · tools'
     this.axe.name = 'axe'
@@ -1092,6 +1094,7 @@ export class Actors {
     this.flies.clear()
     this.omens.clear()
     this.host.clear()
+    this.weavers.clear()
     this.foes.clear()
     this.trail.clear()
     this.gait = this.yaw = this.velocityX = this.velocityY = this.move = 0
@@ -1136,6 +1139,7 @@ export class Actors {
     this.blaze.dispose()
     this.omens.dispose()
     this.host.dispose()
+    this.weavers.batch.dispose()
     this.foes.dispose()
     this.image?.skeleton.dispose()
     this.image?.material.dispose()
@@ -1944,6 +1948,12 @@ export class Actors {
       body.lift = 0.44
     }
     body.scars = 0
+    body.weaver = weaverEvent(event)
+    if (body.weaver) {
+      this.weavers.capture(body, event)
+      if (this.effects.blood > 0) this.spray(event, body, blood)
+      return
+    }
     this.foes.capture(body, event)
     if (this.effects.blood <= 0) return
     // Parts the blow took off fly on their own.
@@ -2187,7 +2197,10 @@ export class Actors {
     const creature = !!this.creatures.bodyIn(event)
     if ((this.licks = (this.licks + 1) % 3) === 0 && !event.bug) {
       const rigged = creature ? this.creatures.hit(event) : event.hunter && this.hunter.hit(event, this.effects.blood)
-      if (!rigged) this.foes.hit(event)
+      if (!rigged) {
+        if (weaverEvent(event)) this.weavers.hit(event)
+        else this.foes.hit(event)
+      }
     }
     const fire = event.source === 'flame'
     if (this.licks === 1)
@@ -2206,7 +2219,7 @@ export class Actors {
     const creature = !!body
     const living = body
       ? SPECIES[body].inside !== 'bone'
-      : !!event.bug || !!event.hunter || event.enemyKind === 'grunt' || event.enemyKind === 'shooter'
+      : !!event.bug || !!event.hunter || weaverEvent(event) || event.enemyKind === 'grunt' || event.enemyKind === 'shooter'
     const direct = !event.powerId && event.source !== 'level' && event.source !== 'counter' && event.source !== 'pet'
     const solar = direct && event.weapon === 'sun'
     const storm = direct && event.weapon === 'storm'
@@ -2296,7 +2309,10 @@ export class Actors {
         )
       }
       const rigged = !!event.bug || (creature ? this.creatures.hit(event) : event.hunter && this.hunter.hit(event, this.effects.blood))
-      if (!rigged) this.foes.hit(event)
+      if (!rigged) {
+        if (weaverEvent(event)) this.weavers.hit(event)
+        else this.foes.hit(event)
+      }
       const enemy = event.targetId === undefined ? undefined : sim.enemies[event.targetId]
       if (!rigged && enemy?.active && enemy.generation === event.targetGeneration && (ballistic || cut)) {
         const mark = this.marks[this.nextMark]
@@ -2606,7 +2622,7 @@ export class Actors {
   /** The colour a foe bleeds, or nothing for bare bone. */
   private sap(kind: EnemyKind | undefined, breed: Breed | undefined, hunter?: boolean) {
     if (breed) return SHEETS[SPECIES[breed].inside]
-    if (hunter || kind === 'grunt' || kind === 'shooter' || !kind) return SHEETS.blood
+    if (hunter || kind === 'ram' || kind === 'grunt' || kind === 'shooter' || !kind) return SHEETS.blood
     // The carved kinds are not dry: the light inside them runs out, dark and hot.
     return innerLight(kind, this.sapTint).multiplyScalar(0.62)
   }
@@ -3975,6 +3991,7 @@ export class Actors {
     this.spill = Math.round(120 * this.effects.density)
     this.creatures.gore = this.effects.blood
     this.creatures.begin(dt, sim.player.x, sim.player.y)
+    this.weavers.batch.begin()
     this.omens.begin(dt)
     this.spoils.begin(sim.elapsed)
     this.shelf.field(sim)
@@ -4050,7 +4067,8 @@ export class Actors {
         if (!this.view.intersectsSphere(this.bounds)) continue
       }
       if (!risen) {
-        if (!enemy.hunter || !this.hunter.draw(enemy, heading, beat, this.effects.blood))
+        if (isWeaver(enemy)) this.weavers.live(enemy, heading, beat)
+        else if (!enemy.hunter || !this.hunter.draw(enemy, heading, beat, this.effects.blood))
           this.foes.live(enemy, heading, held ? this.heldAt[enemy.id]! : sim.elapsed, beat)
         if (enemy.statusTime > 0 && enemy.statusElement === 'electric') this.arcs(enemy, size, sim.tick)
         this.draw(this.shadows, enemy.x, enemy.y, 0.016, size * 0.64, 1, size * (ram ? 0.91 : 0.57), heading)
@@ -4599,6 +4617,7 @@ export class Actors {
     }
 
     this.stepFallen(dt, sim.enemyCount)
+    this.weavers.batch.finish()
     this.stepPieces(dt)
     this.stepMarks(sim, dt)
     this.stepFx(dt)
@@ -4635,7 +4654,8 @@ export class Actors {
       const age = (body.age += dt)
       if (age > 2.1 && age - dt > 2.1) {
         // Settled. No more drag, contact, spray or trail work.
-        this.foes.settled(body, this.effects.blood > 0)
+        if (body.weaver) this.weavers.fallen(body)
+        else this.foes.settled(body, this.effects.blood > 0)
         const size = body.size * Math.min(1, body.life * 2.6)
         this.draw(this.shadows, body.x, body.y, 0.015, size * 0.49, 1, size * 0.69, body.heading)
         continue
@@ -4657,7 +4677,8 @@ export class Actors {
         body.scarX = body.x
         body.scarY = body.y
       }
-      this.foes.fallen(body, age, this.effects.blood > 0)
+      if (body.weaver) this.weavers.fallen(body)
+      else this.foes.fallen(body, age, this.effects.blood > 0)
       const size = body.size * Math.max(0, Math.min(1, body.life * 2.6))
       if (body.pose === 'behead' && age < 0.9 && dt > 0 && this.effects.blood > 0 && this.tickBudget > 0) {
         // The neck pumps a few times as the body goes down.
@@ -4837,7 +4858,7 @@ export class Actors {
         continue
       }
       if (mark.life <= 0) continue
-      const p = this.foes.contact(target, this.contactPoint.copy(mark.local))
+      const p = (isWeaver(target) ? this.weavers : this.foes).contact(target, this.contactPoint.copy(mark.local))
       const angle = Math.atan2(sim.player.x - target.x, sim.player.y - target.y) + mark.angle
       // Deep cuts on big foes gape wider as the foe weakens.
       const gape = mark.deep ? 1 + 0.9 * (1 - target.health / Math.max(1, target.maxHealth)) : 1
@@ -4884,7 +4905,7 @@ export class Actors {
     // A flickering arc follows each electrified foe, even after the initial flash has faded.
     const pulse = Math.floor(tick / 3) + enemy.id * 11
     if (pulse % 5 > 2) return
-    const p = this.foes.contact(enemy, this.contactPoint.set(0, 1.14, 0))
+    const p = (isWeaver(enemy) ? this.weavers : this.foes).contact(enemy, this.contactPoint.set(0, 1.14, 0))
     let x = p.x,
       y = p.z,
       z = p.y + size * 0.69

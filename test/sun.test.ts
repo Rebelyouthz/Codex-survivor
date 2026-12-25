@@ -4,12 +4,14 @@ import { readFileSync } from 'node:fs'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { Mesh, Scene, Vector3 } from 'three'
 import { roles, moves, SunBody } from '../src/sunBody.ts'
-import { guises } from '../src/bestiary.ts'
+import { guiseOf, guises } from '../src/bestiary.ts'
 
-test('the plain waves use bestiary bodies on all four routes', () => {
-  for (let stage = 1; stage <= 4; stage++)
-    for (const type of ['wing', 'ram', 'brute', 'seer', 'shooter', 'grunt'] as const)
+test('the Weaver keeps its own body while the rest of the plain waves use the route cast', () => {
+  for (let stage = 1; stage <= 4; stage++) {
+    for (const type of ['wing', 'brute', 'seer', 'shooter', 'grunt'] as const)
       assert.ok(guises(type, false, stage).length > 0)
+    assert.equal(guiseOf('ram', false, stage, 7), undefined)
+  }
 })
 
 for (const role of roles)

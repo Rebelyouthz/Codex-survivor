@@ -52,13 +52,17 @@ const kinds: Record<EnemyKind, Good> = {
   grunt: 'wood',
   shooter: 'ore',
   brute: 'stone',
-  ram: 'stone',
+  ram: 'wood',
   seer: 'essence',
   wing: 'essence',
   boss: 'ore',
 }
 /** What a body carries: its own trade if it has one, otherwise something of its size. */
-export const carries = (breed: Breed | undefined, kind: EnemyKind): Good => (breed ? breeds[breed] : kinds[kind])
+export function carries(breed: Breed | undefined, kind: EnemyKind, hunter = false): Good {
+  // The Weaver keeps the wood its former Dogman guise carried. Skinwalkers still carry stone.
+  if (hunter) return 'stone'
+  return breed ? breeds[breed] : kinds[kind]
+}
 
 /** One armful, in as few pieces as still look like an armful. */
 export const pieces = (amount: number) => Math.min(3, Math.max(1, Math.ceil(amount / 2)))

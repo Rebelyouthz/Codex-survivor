@@ -11,6 +11,7 @@ export type MissingPart = 'head' | 'arm' | 'leg' | 'upper' | 'lower' | 'neck' | 
 export type Severed = 'head' | 'arm' | 'leg' | 'wing'
 
 export interface FallenActor {
+  weaver?: boolean
   kind: number
   life: number
   age: number
@@ -68,7 +69,7 @@ function delayFor(mode: Fall) {
   }
 }
 
-function launchSpeed(body: FallenActor) {
+export function launchSpeed(body: FallenActor) {
   if (
     body.pose === 'stumble' ||
     body.pose === 'crush' ||

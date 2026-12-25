@@ -8478,7 +8478,7 @@ export class CombatSim {
       this.spawnPickup(
         enemy.x,
         enemy.y,
-        own ? carries(enemy.breed ?? enemy.guise, enemy.kind) : 'scrap',
+        own ? carries(enemy.breed ?? enemy.guise, enemy.kind, enemy.hunter) : 'scrap',
         own ? (enemy.kind === 'brute' ? 3 : 1) : enemy.kind === 'brute' ? 5 : 2,
         dx,
         dy,
@@ -8511,7 +8511,7 @@ export class CombatSim {
       if(chest==='hunter') this.hunterPaid=true
       if (enemy.temper) {
         this.championsSlain++
-        this.spill(carries(enemy.breed ?? enemy.guise, enemy.kind), 5 + this.stage, enemy.x, enemy.y, dx, dy)
+        this.spill(carries(enemy.breed ?? enemy.guise, enemy.kind, enemy.hunter), 5 + this.stage, enemy.x, enemy.y, dx, dy)
       }
       this.dropChest(enemy.x, enemy.y, chest, chest === 'warden' ? 3 : chest === 'champion' ? Math.min(2,Math.floor(this.stage/2)) : 2)
     }

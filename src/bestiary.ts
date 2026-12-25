@@ -675,11 +675,15 @@ const CASTS: readonly { melee: readonly Breed[]; pack: Breed; ranged: readonly B
 ]
 const castOf = (stage: number) => CASTS[Math.max(1, Math.min(CASTS.length, stage)) - 1]!
 
+/** The charging role keeps its original save key, including Sera's sketches. */
+export const WEAVER_NAME = 'Barrow Weaver'
+
 /** The bodies that can stand in for each other in one role, the preferred one first. */
 export function guises(kind: EnemyKind, runner: boolean, stage: number): readonly Breed[] {
   const cast = castOf(stage)
   if (kind === 'brute') return stage === 2 ? ['skeleton'] : ['werewolf', 'skeleton']
-  if (kind === 'ram') return ['dogman']
+  // The Weaver has its own eight-legged rig. Dogman still hunts as a separate breed.
+  if (kind === 'ram') return []
   if (kind === 'seer') return stage === 2 ? ['grey'] : ['hexer']
   if (kind === 'wing') return ['mothman']
   if (kind === 'boss') return stage === HOST_STAGE ? ['bockfot'] : []

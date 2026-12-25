@@ -91,7 +91,7 @@ test('lightning draws a horizontal link across the jump, then fades on simulatio
   actors.dispose()
 })
 
-test('a ram crouches along its locked lane and the seer levitates without planted feet', () => {
+test('a Barrow Weaver crouches along its locked lane and the seer levitates without planted feet', () => {
   const scene = new THREE.Scene()
   const actors = new Actors(scene)
   const sim = new CombatSim()
@@ -99,27 +99,32 @@ test('a ram crouches along its locked lane and the seer levitates without plante
   Object.assign(ram, { active: true, x: 0, y: 5, radius: 0.62, kind: 'ram' })
   Object.assign(seer, { active: true, x: 2, y: 4, radius: 0.48, z: 0.6, kind: 'seer' })
   actors.sync(sim, frame)
-  const head = batch(scene, 'foe-ram-head')
+  const brood = batch(scene, 'Weavers')
+  const head = () => actors['weavers'].contact(ram, new THREE.Vector3(0, 1.54, 0.1))
   const crown = batch(scene, 'foe-seer-orbit')
-  const rest = transform(head)
+  const rest = head()
   const low = transform(crown)
-  assert.equal(batch(scene, 'foe-ram-hoof').count, 4)
+  assert.equal(brood.count, 1)
+  assert.equal(batch(scene, 'foe-ram-hoof').count, 0)
+  assert.equal(batch(scene, 'foe-ram-head').count, 0)
   assert.equal(batch(scene, 'foe-foot').count, 0)
   Object.assign(ram, { telegraph: 0.65, chargeX: 1, chargeY: 0 })
   actors.sync(sim, frame)
-  ram.telegraph = 0.19
   seer.telegraph = 0.72
   seer.z += 0.2
-  sim.tick += 27
-  actors.sync(sim, frame)
-  const crouch = transform(head)
-  assert.ok(crouch.elements[13] < rest.elements[13] - 0.1)
-  assert.ok(crouch.elements[12] > ram.x + 0.4)
+  for (let i = 0; i < 30; i++) {
+    ram.telegraph -= frame
+    sim.tick++
+    actors.sync(sim, frame)
+  }
+  const crouch = head()
+  assert.ok(crouch.y < rest.y - 0.1)
+  assert.ok(crouch.x > ram.x + 0.1)
   assert.ok(transform(crown).elements[13] > low.elements[13])
   actors.sync(sim, 0)
-  assert.deepEqual(transform(head), crouch)
+  assert.deepEqual(head(), crouch)
   actors.clear()
-  assert.equal(head.count + crown.count, 0)
+  assert.equal(brood.count + crown.count, 0)
   actors.dispose()
 })
 
@@ -141,8 +146,26 @@ test('a full crowd preserves each articulated part and all transforms stay finit
     })
   }
   actors.sync(sim, frame)
-  assert.equal(batch(scene, 'foe-ram-hoof').count, 4 * sim.enemies.length)
-  assert.equal(batch(scene, 'foe-thigh').count, 4 * sim.enemies.length)
+  const brood = batch(scene, 'Weavers')
+  assert.equal(brood.count, sim.enemies.length)
+  const data = actors['weavers'].batch['pixels']
+  assert.ok(data.every(Number.isFinite))
+  const weights = brood.geometry.getAttribute('skinWeight')
+  const bones = brood.geometry.getAttribute('skinIndex')
+  const used = new Set<number>()
+  for (let i = 0; i < weights.count; i++) {
+    let sum = 0
+    for (let j = 0; j < 4; j++) {
+      const w = weights.getComponent(i, j)
+      sum += w
+      if (w) used.add(bones.getComponent(i, j))
+    }
+    assert.ok(Math.abs(sum - 1) < 1e-6)
+  }
+  assert.deepEqual(
+    [...used].sort((a, b) => a - b),
+    Array.from({ length: 26 }, (_, i) => i),
+  )
   for (const enemy of sim.enemies) {
     if (enemy.id % 2) {
       enemy.kind = 'seer'
@@ -153,7 +176,8 @@ test('a full crowd preserves each articulated part and all transforms stay finit
   }
   sim.tick++
   actors.sync(sim, frame)
-  assert.equal(batch(scene, 'foe-ram-hoof').count, 2 * sim.enemies.length)
+  assert.equal(brood.count, sim.enemies.length / 2)
+  assert.ok(data.every(Number.isFinite))
   assert.equal(batch(scene, 'foe-seer-orbit').count, sim.enemies.length / 2)
   scene.traverse((node) => {
     if (!(node instanceof THREE.InstancedMesh)) return
@@ -179,4 +203,51 @@ test('campaign only shows progress at the current beacon, including a passage', 
   assert.equal(ring.count, 1)
   assert.equal(batch(scene, 'Objective progress').count, 12)
   actors.dispose()
+})
+
+test('the Weaver keeps her own body when a kill and a respawn share a slot', (t) => {
+  const scene = new THREE.Scene()
+  const actors = new Actors(scene)
+  t.after(() => actors.dispose())
+  const sim = new CombatSim()
+  const e = sim.enemies[0]
+  Object.assign(e, { kind: 'ram', radius: 0.63, active: true, x: 1, y: 2, generation: 42 })
+  actors.sync(sim, frame)
+  const before = actors['weavers']['liveSlots'][0]!
+  sim.events.push({
+    type: 'kill',
+    enemyKind: 'ram',
+    weapon: 'pistol',
+    element: 'electric',
+    zone: 'core',
+    power: 55,
+    targetId: 0,
+    targetGeneration: 42,
+    defeatedRadius: 0.63,
+    x: 1,
+    y: 2,
+    z: 0.79,
+    dx: 1,
+    dy: 0,
+  })
+  Object.assign(e, { x: -7, generation: 43 })
+  sim.tick++
+  actors.sync(sim, frame)
+  assert.equal(actors['fallen'][0].pose, 'shock')
+  assert.equal(batch(scene, 'Weavers').count, 2)
+  assert.equal(batch(scene, 'foe-ram-head').count, 0)
+  assert.equal(actors['weavers']['bodies'][0], before)
+  assert.notEqual(actors['weavers']['liveSlots'][0], before)
+  const head = before.joints[2].clone()
+  for (let i = 0; i < 48; i++) {
+    sim.events.length = 0
+    sim.tick++
+    actors.sync(sim, frame)
+    assert.ok(before.joints.every((joint) => joint.elements.every(Number.isFinite)))
+  }
+  assert.ok(!head.equals(before.joints[2]))
+  assert.ok(before.joints[0].elements[12] > -1)
+  assert.ok(actors['weavers']['liveSlots'][0]!.joints[0].elements[12] < -5)
+  actors.clear()
+  assert.equal(batch(scene, 'Weavers').count, 0)
 })

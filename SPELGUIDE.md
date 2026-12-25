@@ -116,7 +116,9 @@ Liv's plaque hangs in the upper left corner of the camp with her level and XP. A
 
 Listen to Sera and Inez through story scenes, letters and the Memory Archive.
 
-Fallen foes drop experience runes: dark stone tablets with a white glyph, framed and edged in the colour of their grade. Grey-white common runes come from grunts, green uncommon from shooters and wings, blue rare from seers and rams, purple epic from brutes and orange legendary from Wardens; rarer runes are worth more, and now and then a foe drops one grade higher. The killing blow throws the rune 0.1 to 2.8 m along its path, farther and spinning faster the harder it lands; it tumbles, bounces and settles flat. A rune that falls within your pickup reach flies back to you after its first bounce; others wait on the ground. Epic and legendary runes raise a beam of light so you can find them.
+Fallen foes drop experience runes: dark stone tablets with a white glyph, framed and edged in the colour of their grade. Grey-white common runes come from grunts, green uncommon from shooters and wings, blue rare from seers and Barrow Weavers, purple epic from brutes and orange legendary from Wardens; rarer runes are worth more, and now and then a foe drops one grade higher. The killing blow throws the rune 0.1 to 2.8 m along its path, farther and spinning faster the harder it lands; it tumbles, bounces and settles flat. A rune that falls within your pickup reach flies back to you after its first bounce; others wait on the ground. Epic and legendary runes raise a beam of light so you can find them.
+
+The **Barrow Weaver** has a human torso and eight spider legs. Once the red lane appears, the Weaver has committed to a straight rush. Step sideways out of the lane or guard at contact. Sera keeps its rush separate from the Skinwalker and any Dogman sketches already in your Training yard.
 
 ## Red Knot · sword forms
 
@@ -247,7 +249,7 @@ Hold aim for two cuts and a launcher. Watch the blade draw back for the next hit
 | Red Orbit | Rotate aim through at least three quarters of a circle in under 0.8 seconds. Keep the thumb inside the ring to avoid firing your special. |
 | Skylark / Gravestone | Sweep from the side to the top to launch, or down to slam an airborne foe. |
 | Passing Blade / Backdraft | Finish a dash to cut along the dash path or burst outward. |
-| Mercy Cut | Within 3.1 m of a weakened ram, seer or brute (25% life) or boss (8%), look for FINISH and tap Special or press F. Spend no charge. |
+| Mercy Cut | Within 3.1 m of a weakened Barrow Weaver, seer or brute (25% life) or boss (8%), look for FINISH and tap Special or press F. Spend no charge. |
 
 Directional cuts use manual aim. In one-hand mode hold your course for the basic chain or use Special for an execution. A fresh profile has two manual slots and two automatic slots. Harness and Back Sling raise the manual limit to four. The Relay path raises the automatic limit to six. Older characters keep their unlocked capacity.
 
