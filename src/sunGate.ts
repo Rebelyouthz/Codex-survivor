@@ -18,6 +18,8 @@ import { redKnot } from './redKnot.ts'
 import { buildGun } from './gunModels.ts'
 import { BladeTrail } from './impact.ts'
 import { loadSun, SunBody, type Role } from './sunBody.ts'
+import { Keeper } from './keeper.ts'
+import { KeeperArt } from './keeperArt.ts'
 import { sunStage } from './sunStage.ts'
 import type { GameSound } from './sound.ts'
 
@@ -352,7 +354,18 @@ export async function openSunGate(
     const falls: { mark: ReturnType<typeof circle>; rock: T.Mesh; life: number }[] = []
     const boulder = new T.DodecahedronGeometry(0.61),
       rockMat = new T.MeshStandardMaterial({ color: 0x735b42, flatShading: true })
+    const script = new KeeperArt()
+    scene.add(script.root)
+    let rite: Keeper | undefined,
+      arenaZoom = 1
+    function endRite() {
+      if (!rite) return
+      rite = undefined
+      script.root.visible = ghost.root.visible = false
+      veil.add(ghost.root)
+    }
     function sweep() {
+      endRite()
       for (const e of foes) {
         e.actor.dispose()
         e.marker.remove()
@@ -376,6 +389,7 @@ export async function openSunGate(
       debris.dispose()
       spray.mesh.dispose()
       sparks.dispose()
+      script.dispose()
       dispose(scene)
       Object.values(library).forEach((g) => dispose(g.scene))
       boulder.dispose()
@@ -432,6 +446,13 @@ export async function openSunGate(
       player.set(0, 0, 5.6)
       hero.root.rotation.y = Math.PI
       focus.set(0, 0, 1)
+      if (!walk && n === 2) {
+        rite = new Keeper()
+        scene.add(ghost.root)
+        ghost.root.visible = false
+        focus.z = -1.44
+        arenaZoom = 1.77
+      }
       get('.sunhead small').textContent =
         n === 3
           ? 'GIZA   /   HIDDEN VAULT'
@@ -611,6 +632,10 @@ export async function openSunGate(
       const mat = elements[element]
       const damage = kit.damage(bullet, heavy, distance, kit.precision) * scale
       e.hp = execute ? 0 : Math.max(0, e.hp - damage)
+      if (boss && (e.hp === 0 || (!recovered && e.hp <= e.max * 0.05))) {
+        endRite()
+        head.textContent = orders[chapter]
+      }
       if (boss && !execute && !recovered && e.hp <= e.max * 0.05) {
         // Break the rain spell so suspended rocks cannot hit on camera return.
         for (const f of falls) {
@@ -802,6 +827,8 @@ export async function openSunGate(
         const action = finishInput(f.age, f.armed, blade, shotKey)
         if (action === 'miss') {
           recovered = true
+          rite = new Keeper()
+          scene.add(ghost.root)
           e.hp = e.max * 0.09
           e.cool = 0.72
           e.marker.hidden = false
@@ -1091,10 +1118,38 @@ export async function openSunGate(
           lastZ = pos.z
         const dist = player.distanceTo(pos),
           reach = boss ? 3.48 : mage ? 5.9 : 1.74
-        if (boss && !enraged && e.hp < e.max * 0.5) {
-          enraged = true
-          rain()
-          get('.sunhead div').textContent = 'Vault collapse · dodge the falling stone'
+        if (boss && rite) {
+          if (e.hp < e.max * 0.5) enraged = true
+          const wasActive = rite.active,
+            phase = rite.phase
+          const result = rite.step(dt, e.hp / e.max, player, pos, contactFrame)
+          if (rite.active && (!wasActive || phase !== rite.phase)) sound.sunCue('electric')
+          if (result > 0) hurt(result)
+          if (result < 0) {
+            e.stun = 1.85
+            e.spin = e.wind = 0
+            e.zone.visible = false
+            a.play('Hit', 1.85, 0.1)
+            sound.impact('stone')
+            rumble = 0.19
+            for (let i = 0; i < 24; i++) {
+              const spark = sparks.emit(i % 2 ? 0x9fe5ff : 0xffcc79, 0.51)
+              spark.position.copy(pos)
+              spark.position.y = 2.24
+              spark.velocity.set(4 * Math.sin(i), i % 6, 4 * Math.cos(i))
+            }
+          }
+          if (!rite.active && wasActive && result === 0 && e.hp < e.max * 0.5) {
+            rain()
+          }
+          const hint = falls.length ? 'Vault collapse · Dodge falling stone' : rite.hint
+          if (head.textContent !== hint) head.textContent = hint
+          ghost.root.visible = rite.active && rite.phase === 1
+          if (ghost.root.visible) {
+            ghost.root.position.set(rite.mirror.x, 0, rite.mirror.z)
+            ghost.root.rotation.y = rite.facing
+            ghost.pose({ time: t, weapon: 'katana', speed: Math.min(5, rite.speed), gait: t * 13, forward: 1 })
+          }
         }
         e.cool -= dt
         if (e.stun > 0) {
@@ -1112,7 +1167,6 @@ export async function openSunGate(
             if (boss) {
               debris.land(e.zone.position, e.zone.scale.x, true)
               sound.impact('stone')
-              if (enraged) rain()
             } else if (mage) {
               sound.sunCue('electric')
               for (let i = 0; i < 32; i++) {
@@ -1170,6 +1224,7 @@ export async function openSunGate(
           }
         }
         a.update(dt, Math.hypot(pos.x - lastX, pos.z - lastZ) / dt)
+        if (boss && rite) script.update(rite, pos, a.root.rotation.y, t)
         if (mage) {
           e.beam.visible = e.zone.visible
           if (e.beam.visible) {
@@ -1360,16 +1415,33 @@ export async function openSunGate(
         shownDodge = !!wait
         dodgeButton.style.opacity = wait ? '.55' : '1'
       }
-      focus.lerp(
-        echo
-          ? temp.set(player.x * 0.32, 0, player.z * 0.45 - 1.6)
-          : temp.set(player.x * 0.78, 0, player.z * 0.79 - (target ? 1.25 : 1.65)),
-        1 - Math.exp(-7 * dt),
-      )
+      if (rite) {
+        const boss = foes[0].actor.root.position
+        const dx = Math.abs(boss.x - player.x),
+          dz = player.z - boss.z
+        // Reserve headroom for the crown and room below Liv for touch controls.
+        const framing = Math.max(
+          1.13,
+          0.78 + Math.max(0, dz) * 0.087,
+          0.76 + Math.max(0, -dz) * 0.084,
+          (dx + 3.3) / (7.4 * camera.aspect),
+        )
+        arenaZoom += (framing - arenaZoom) * (1 - Math.exp(-dt * 5))
+        temp.set((player.x + boss.x) * 0.5, 0, (player.z + boss.z) * 0.5 - 2.55 + clamp((dz - 3) * 0.14, 0, 1.16))
+        focus.lerp(temp, 1 - Math.exp(-dt * 9))
+      } else
+        focus.lerp(
+          echo
+            ? temp.set(player.x * 0.32, 0, player.z * 0.45 - 1.6)
+            : temp.set(player.x * 0.78, 0, player.z * 0.79 - (target ? 1.25 : 1.65)),
+          1 - Math.exp(-7 * dt),
+        )
       rumble = Math.max(0, rumble - dt)
-      const zoom = echo
-        ? Math.min(1.85, Math.max(1.18, 1 / camera.aspect))
-        : Math.max(0.92, Math.min(walk ? 1.64 : 1.22, 0.72 / camera.aspect))
+      const zoom = rite
+        ? arenaZoom
+        : echo
+          ? Math.min(1.85, Math.max(1.18, 1 / camera.aspect))
+          : Math.max(0.92, Math.min(walk ? 1.64 : 1.22, 0.72 / camera.aspect))
       camera.position.set(
         focus.x + (reduced.matches ? 0 : Math.sin(83 * t) * rumble * 0.28),
         10 * zoom + (reduced.matches ? 0 : rumble * Math.sin(66 * t) * 0.38),

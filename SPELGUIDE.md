@@ -6,7 +6,15 @@ You promised to be gone for nine minutes. Follow Sera's signal beneath Stoneheng
 
 Defeat the fourth campaign boss to unlock **05 · Giza**. Your saved victory counts. Six areas form one expedition. Align two mirrors on the plateau. Go west for a canal chart or east for an extra magazine and dodge the fire lanes. After the Hall, you can descend immediately or trace three birds on the rain terrace, bind two posts and cut the net. Choose who leads and stay together through the north arch. In the shaft, align both outer seals before using the optional centre receiver. Recovered records persist even on defeat. Deliver them once from Missions → Survey records. The first clear of the Hall of Wings awards a Rare chest and key. Defeat the Anunnaki for an Epic chest, a key and one token on your first victory. Open these chests back at camp.
 
-Move with WASD, arrows, the touch stick or the left controller stick. Hold J or A for a three-cut combo, K or X for your equipped firearm, and Space or LB to dodge. Attacks aim at the closest enemy. On touchscreens hold the labelled buttons. Step out of the lit areas before the blow lands. Cross the turquoise ring at the stairs between waves to recover up to 28 health. Watch for falling stone when the king loses half his health. Use × to leave the expedition. When the king staggers, release the attack button, then choose Sever or Shatter. Missing the window returns you to combat.
+Move with WASD, arrows, the touch stick or the left controller stick. Hold J or A for a three-cut combo, K or X for your equipped firearm, and Space or LB to dodge. Attacks aim at the closest enemy. On touchscreens hold the labelled buttons. Step out of the lit areas before the blow lands. Cross the turquoise ring at the stairs between waves to recover up to 28 health. Use × to leave the expedition. When the king staggers, release the attack button, then choose Sever or Shatter. Missing the window returns you to combat.
+
+### The Namekeeper
+
+- **Weigh · above 70%** — The twin channels lock onto your position. Step into the blue shelter behind the bronze ridge or cross once the bright crest passes.
+- **Write · 70% to 35%** — Your last three movements appear as footprints. After one second the echo retraces them. Draw it through a gold circle to stagger the king.
+- **Erase · 35% and below** — Either side of the cracked strip is safe. A blade strike within 2.1 m of either blue pin breaks the seal, even during the warning.
+
+Breaking a seal gives you 1.85 seconds to attack. Below half health, an uninterrupted spell ends with a rain of stone. Watch the landing circles.
 
 ## Controls
 
