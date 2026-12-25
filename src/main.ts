@@ -3321,7 +3321,7 @@ function showJournal(page: JournalPage = 'Map') {
     'logbook',
     `<div class="log-head"><h2 id="modal-heading">${page}</h2><button class="primary" data-action="close">Resume</button></div>
     <div class="log-tabs">${tabs}</div><div class="log-body">${journalText(page, progression, active)}</div>
-    <div class="log-actions">${active.perimeter ? '<button data-action="practice">Training yard</button>' : ''}${page === 'Map' || page === 'Quests' ? track : ''}<button data-action="report">Loadout &amp; options</button></div>`,
+    <div class="log-actions">${screen === 'run' && !active.pursuit ? '<button data-action="fusions">Fusions</button>' : ''}${active.perimeter ? '<button data-action="practice">Training yard</button>' : ''}${page === 'Map' || page === 'Quests' ? track : ''}<button data-action="report">Loadout &amp; options</button></div>`,
     true,
   )
   const body = modalContent.querySelector('.log-body')!
@@ -4138,6 +4138,9 @@ document.addEventListener('click', async (event) => {
       break
     case 'survey':
       if (!panelOpen && (!modalKind || modalKind === 'pause')) showJournal()
+      break
+    case 'fusions':
+      if (sim && modalKind === 'logbook') openAtlas(sim)
       break
     case 'report':
       showPause(false, true)

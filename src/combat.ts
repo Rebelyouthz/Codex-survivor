@@ -10915,6 +10915,53 @@ export class CombatSim {
       ? BONDS.find((b) => (b.a === id ? this.cardLevel(b.b) : b.b === id && this.cardLevel(b.a)))
       : undefined
   }
+  private manualUnlocked(id: WeaponId) {
+    if (this.discoveries.some((d) => d.id === id)) return true
+    if (isSealed(id)) return false
+    if (isSolar(id)) return this.loadout.includes(id)
+    if (id === 'harpoon') return this.profileRun
+    if (id === 'viper' || id === 'shard') return false
+    if (!this.unlockedManuals) return id !== 'sun' && id !== 'storm'
+    if (id === 'pistol') return this.loadout.includes(id) ? this.profileRun : this.loadout.length === 1
+    return this.unlockedManuals.includes(id)
+  }
+
+  /** Read the actual draw pool once per atlas opening, without consuming a roll. */
+  fusionPool() {
+    const { available, manuals, powers, passive } = this.deck()
+    const pool = new Set([...manuals, ...powers, ...passive].map(c => c.id))
+    const rows = {
+      Manual: this.manualSlots - this.loadout.length,
+      Automatic: this.automaticSlots - this.automaticCount,
+      Passive: this.passiveSlots - this.passives,
+    }
+    const ingredient = (id: string) => {
+      const manual = MANUALS.find(c => c.id === id)
+      const row = manual || id === 'katana' ? 'Manual' :
+        SURVIVOR_POWERS.some(key => key === id) ? 'Automatic' : 'Passive'
+      const rank = this.cardLevel(id)
+      const needsSlot = row === 'Manual' ? !!manual && !this.loadout.includes(manual.id) : rank === 0
+      const why = () => {
+        if (rank >= MAX_RANK || pool.has(id)) return ''
+        if (this.banished.has(id)) return 'Banished this run'
+        if (id === 'katana') return !this.skills.includes('keen') ? 'Learn Moon Edge' : 'Take a second weapon'
+        const deed = this.sealed.find(d => d.card === id)
+        if (deed) {
+          const n = Math.floor(reached(deed.count, this.counted[deed.count] ?? 0, this.tally[deed.count]))
+          return deed.text + ' · ' + n + '/' + deed.goal + (deed.count === 'seconds' ? ' s' : '')
+        }
+        if (id === 'hourglass' && !this.canDash) return 'Unlock Dash'
+        if (manual ? !this.manualUnlocked(manual.id) : !available.some(c => c.id === id)) {
+          if (manual && !VAULT.some(c => c.id === id) && !isSealed(id)) return 'Unlock weapon in camp'
+          return 'Discovery required'
+        }
+        return needsSlot && rows[row] <= 0 ? row + ' row full' : 'Outside this draw pool'
+      }
+      return { row, rank, needsSlot, reason: why() } as const
+    }
+    return { rows, ingredient }
+  }
+
   /** Every card this run may still be offered, by what it is. */
   private deck() {
     const cap = MAX_RANK
@@ -10954,14 +11001,7 @@ export class CombatSim {
       if (this.banished.has(c.id)) return false
       if (!this.loadout.includes(c.id) && this.loadout.length >= this.manualSlots) return false
       if (this.cardLevel(c.id) >= cap) return false
-      if (this.discoveries.some((d) => d.id === c.id)) return true
-      if (isSealed(c.id)) return false
-      if (isSolar(c.id)) return this.loadout.includes(c.id)
-      if (c.id === 'harpoon') return this.profileRun
-      if (c.id === 'viper' || c.id === 'shard') return false
-      if (!this.unlockedManuals) return c.id !== 'sun' && c.id !== 'storm'
-      if (c.id === 'pistol') return this.loadout.includes(c.id) ? this.profileRun : this.loadout.length === 1
-      return this.unlockedManuals.includes(c.id)
+      return this.manualUnlocked(c.id)
     })
     if (this.profileRun && this.skills.includes('keen') && this.loadout.length > 1 && this.cardLevel('katana') < cap)
       manuals.push({
@@ -10972,6 +11012,7 @@ export class CombatSim {
         kind: 'manual',
       })
     return {
+      available,
       eligible,
       manuals,
       powers: eligible.filter((c) => c.kind === 'power' && this.cardLevel(c.id) < cap),

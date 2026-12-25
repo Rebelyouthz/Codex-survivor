@@ -398,6 +398,8 @@ Blade contact now gives one directional camera impulse per swing, even in a crow
 
 Use **Expedition focus** to preview a full-rank recipe. Select **Track** to save one pair. From level 3, regular hands favour the lower-ranked ingredient if it is eligible. You still need the discoveries, skills and slots for the pair. Tracking never awards a card. You can change your target for one run in the field. The next expedition starts with your camp choice again. Select **Stop tracking** in the Observatory to clear the saved choice.
 
+Open **Fusions** from the expedition map or your level-up hand. Your tracked pair appears first. Each portrait shows the row it uses and the ranks you have earned. Gold segments preview the current offer. Check both ingredients before spending the last free slot. The atlas warns you when two new cards need the same place, shows progress towards sealed cards and distinguishes banished cards from full rows. Opening it does not reroll your hand.
+
 Four automatic fusions free one slot each. The other twenty pair bonuses leave slot counts unchanged. Check the line below the two ingredients before committing to a pair.
 
 The solid segments show the first pick from rank zero. The striped segment shows what the next study level would add. The stronger of research and vault grade counts. If the first pick already reaches rank 5, another study level cannot improve that pick. The **Instant bonds** at the bottom of the shelf trigger when both cards have been taken, without needing rank 8.
