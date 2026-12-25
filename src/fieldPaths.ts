@@ -1,3 +1,6 @@
+import { sealPaths } from './sealPaths.ts'
+import { traitPaths } from './traitPaths.ts'
+import { oathPaths } from './oathPaths.ts'
 import { groundPaths } from './groundPaths.ts'
 import { packPaths } from './packPaths.ts'
 import { strikePaths } from './strikePaths.ts'
@@ -11,6 +14,9 @@ type Perk = [title: string, icon: string, text: string]
 export type Five = [Perk, Perk, Perk, Perk, Perk]
 
 const passives = new Map<string, Five>([
+  ...sealPaths,
+  ...traitPaths,
+  ...oathPaths,
   ...groundPaths,
   ...packPaths,
   ...strikePaths,
@@ -123,12 +129,12 @@ const supplies = new Map<string, [Single, Single, Single, Single, Single]>([
 
 export function fieldOptions(card: CardChoice, ranks: Partial<Record<PathOption['id'], number>>) {
   const once = supplies.get(card.id)
-  const table = once ?? (card.level ? passives.get(card.id) : undefined)
+  const table = once ?? (card.level || card.kind === 'calling' ? passives.get(card.id) : undefined)
   if (!table) return
   const options: PathOption[] = []
   for (const [i, id] of keys.entries()) {
     const picked = once ? 0 : (ranks[id] ?? 0)
-    const cap = once ? 1 : 2
+    const cap = once || card.kind === 'calling' ? 1 : 2
     if (picked >= cap) continue
     const [title, icon, text] = table[i]
     options.push({ id, title, icon, text, color: colors[i], picked, cap })

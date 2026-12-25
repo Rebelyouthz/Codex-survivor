@@ -37,6 +37,7 @@ export function walkCrossroads(
   cue: (what: 'land' | 'look' | 'walk', index: number) => void,
   take: (id: CallingId) => void,
   still: boolean,
+  beforeWalk?: (id: CallingId) => Promise<boolean>,
 ) {
   const roads = [...root.querySelectorAll<HTMLButtonElement>('.road')]
   const walk = root.querySelector<HTMLButtonElement>('.road-walk')!
@@ -71,6 +72,12 @@ export function walkCrossroads(
     if (taken || !chosen) return
     taken = true
     walk.disabled = true
+    if (beforeWalk && !(await beforeWalk(chosen.dataset.road as CallingId))) {
+      taken = false
+      walk.disabled = false
+      walk.focus({ preventScroll: true })
+      return
+    }
     cue('walk', roads.indexOf(chosen))
     if (!still) {
       const leave = roads

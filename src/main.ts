@@ -3113,17 +3113,24 @@ function showCrossroads(run: CombatSim) {
   showModal('cards', crossroads(run.cardChoices.map((choice) => choice.id)), true)
   modalContent.classList.add('crossroads')
   audio.feat('call')
+  let blessing: PathOption | undefined
   walkCrossroads(
     modalContent,
     (what, i) => (what === 'land' ? audio.reel('stop', 2 + i) : what === 'look' ? audio.ui('card') : audio.reward()),
     (id) => {
-      if (sim !== run || !run.chooseCard(id)) return
+      if (sim !== run || !run.chooseCard(id, blessing?.id)) return
       const calling = callingOf(id)!
       closeModal()
       combatCue(calling.name, calling.riteName + ' is ready · ' + riteKey())
       updateHud()
     },
     calmMotion.matches,
+    async (id) => {
+      const card = run.cardChoices.find((c) => c.id === id)
+      if (!card || sim !== run || modalKind !== 'cards') return false
+      blessing = await refineCard(run, card, undefined, () => audio.rewardCue('slam'))
+      return !!blessing && sim === run && modalKind === 'cards'
+    },
   )
 }
 const riteKey = () =>

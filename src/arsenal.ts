@@ -805,7 +805,8 @@ export class Arsenal {
 
   /** A foe falls and a piece of it flies at the nearest one left. */
   splinter(x: number, y: number, from: number, damage: number, ground: Ground) {
-    const foe = this.nearest(ground, x, y, 5.2, (e) => e.id === from)
+    const extra = ground.path('splinters', 'p2')
+    const foe = this.nearest(ground, x, y, 5.2 + extra, (e) => e.id === from)
     if (!foe) return
     const one = this.splinters[(this.nextSplinter = (this.nextSplinter + 1) % this.splinters.length)]!
     const d = Math.hypot(foe.x - x, foe.y - y) || 1
@@ -815,18 +816,20 @@ export class Arsenal {
     one.dy = (foe.y - y) / d
     one.damage = damage
     one.last = from
-    one.until = ground.tick + 21
+    one.until = ground.tick + 21 + 4 * extra
   }
   private scatter(ground: Ground) {
-    const stride = 17 / 60
+    const stride = 17 / 60 * (1 + 0.25 * ground.path('splinters', 'p3'))
+    const radius = 0.62 + 0.12 * ground.path('splinters', 'p4')
     for (const one of this.splinters) {
       if (ground.tick >= one.until) continue
       one.x += one.dx * stride
       one.y += one.dy * stride
-      const foe = this.nearest(ground, one.x, one.y, 0.62, (e) => e.id === one.last)
+      const foe = this.nearest(ground, one.x, one.y, radius, (e) => e.id === one.last)
       if (!foe) continue
       one.until = 0
-      this.prick(foe, one.damage, one.dx, one.dy)
+      const bonus = foe.kind === 'brute' || foe.kind === 'boss' ? 0.3 * ground.path('splinters', 'p5') : 0
+      this.prick(foe, one.damage * (1 + bonus), one.dx, one.dy)
     }
   }
 }

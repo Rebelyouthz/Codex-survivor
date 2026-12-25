@@ -41,6 +41,9 @@ export interface FeatRun {
   x: number
   y: number
   /** Multiplies every blow. */
+  reachRank?: number
+  shapeRank?: number
+  forceRank?: number
   might: number
   area: number
   /** Points announced ahead of their blow, and the foe struck last. */
@@ -136,13 +139,13 @@ const ghost: Ghost = { x: 0, y: 0, z: 0 }
 /** Play one tick of a power. */
 export function playFeat(run: FeatRun, tools: FeatTools) {
   if (!run.id) return
-  const { t, might, area, lanes } = run
+  const { t, might, area, lanes, reachRank = 0, shapeRank = 0, forceRank = 0 } = run
   switch (run.id) {
     case 'arrowfall': {
       if (!t) tools.sign('arrowfall', tools.x, tools.y, 7.5 * area, 0)
       // Every arrow is announced a third of a second before it lands, so the picture can bring it down.
       if (t < 162 && t % 4 === 0) {
-        const foe = tools.random() < 0.72 ? thickest(tools.foes(), tools.x, tools.y, 9 * area, tools.random) : undefined
+        const foe = tools.random() < 0.72 + 0.08 * shapeRank ? thickest(tools.foes(), tools.x, tools.y, 9 * area, tools.random) : undefined
         const a = tools.random() * Math.PI * 2,
           r = Math.sqrt(tools.random()) * 7 * area
         const x = foe ? foe.x + (tools.random() - 0.5) : tools.x + Math.cos(a) * r,
@@ -154,7 +157,7 @@ export function playFeat(run: FeatRun, tools: FeatTools) {
       }
       if (t >= 20 && t < 182 && (t - 20) % 4 === 0) {
         const slot = ((t - 20) / 4) % LANES
-        tools.strike(lanes[slot * 2]!, lanes[slot * 2 + 1]!, 1.15 * area, 27 * might, 'physical', 1.6)
+        tools.strike(lanes[slot * 2]!, lanes[slot * 2 + 1]!, 1.15 * area, 27 * might, 'physical', 1.6 + 0.6 * forceRank)
       }
       break
     }
@@ -166,14 +169,14 @@ export function playFeat(run: FeatRun, tools: FeatTools) {
         for (const foe of tools.foes())
           if (
             foe.id !== run.mark &&
-            (foe.x - tools.x) ** 2 + (foe.y - tools.y) ** 2 < 144 &&
+            (foe.x - tools.x) ** 2 + (foe.y - tools.y) ** 2 < (12 + 1.5 * reachRank) ** 2 &&
             (!mark || foe.health > mark.health)
           )
             mark = foe
         if (mark) {
           run.mark = mark.id
           tools.sign('judgement', mark.x, mark.y, 1.8, 1)
-          tools.bolt(mark, 58 * might, 1)
+          tools.bolt(mark, 58 * might, 1 + shapeRank)
         }
       }
       break
@@ -207,23 +210,23 @@ export function playFeat(run: FeatRun, tools: FeatTools) {
         }
       }
       if (t === 300) tools.sign('standingstones', run.x, run.y, STONE_RING, 1)
-      if (t === 318) tools.strike(run.x, run.y, (STONE_RING + 3.2) * area, 88 * might, 'physical', 13)
+      if (t === 318) tools.strike(run.x, run.y, (STONE_RING + 3.2) * area, (88 + 12 * forceRank) * might, 'physical', 13)
       break
     }
     case 'longnight':
       if (!t) {
         tools.sign('longnight', tools.x, tools.y, 11 * area, 0)
-        tools.hold(tools.x, tools.y, 11 * area, 3.1)
+        tools.hold(tools.x, tools.y, 11 * area, 3.1 + 0.3 * shapeRank)
       }
       if (t === 182) {
         tools.sign('longnight', tools.x, tools.y, 11 * area, 1)
-        tools.strike(tools.x, tools.y, 12.5 * area, 105 * might, 'ice', 5)
+        tools.strike(tools.x, tools.y, 12.5 * area, 105 * might, 'ice', 5 + 2 * forceRank)
       }
       break
     case 'fallingsky':
       if (!t) tools.sign('fallingsky', tools.x, tools.y, 8, 0)
       if (t < 154 && t % 11 === 0) {
-        const foe = thickest(tools.foes(), tools.x, tools.y, 10, tools.random)
+        const foe = thickest(tools.foes(), tools.x, tools.y, 10 + shapeRank, tools.random)
         const a = tools.random() * Math.PI * 2
         const slot = (t / 11) % LANES
         lanes[slot * 2] = foe?.x ?? tools.x + Math.cos(a) * 5
@@ -233,14 +236,15 @@ export function playFeat(run: FeatRun, tools: FeatTools) {
       if (t >= 24 && t < 178 && (t - 24) % 11 === 0) {
         const slot = ((t - 24) / 11) % LANES
         tools.sign('fallingsky', lanes[slot * 2]!, lanes[slot * 2 + 1]!, 2.6 * area, 2)
-        tools.strike(lanes[slot * 2]!, lanes[slot * 2 + 1]!, 2.6 * area, 74 * might, 'fire', 5)
+        tools.strike(lanes[slot * 2]!, lanes[slot * 2 + 1]!, 2.6 * area, 74 * might, 'fire', 5 + 2 * forceRank)
       }
       break
     case 'choir':
       if (!t) tools.sign('choir', tools.x, tools.y, 4, 0)
-      if (t % 4 === 0 && t < 104) {
-        const a = t * 0.61
-        tools.spirit('wisp', tools.x + Math.cos(a) * 1.7, tools.y + Math.sin(a) * 1.7, a + 1.2, 46 * might)
+      // Interleave extra voices without extending the cast or dropping a beat.
+      if ((t % 4 === 0 && t < 104) || (t % 4 === 2 && t < 8 * reachRank)) {
+        const a = t * 0.61, r = 1.7 + 0.4 * shapeRank
+        tools.spirit('wisp', tools.x + Math.cos(a) * r, tools.y + Math.sin(a) * r, a + 1.2, 46 * might)
       }
       break
     case 'firewheel':
