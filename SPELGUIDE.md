@@ -467,6 +467,16 @@ Use the dark comparison button before spending parts. The left lane shows your c
 
 Recovery trials run both gauges together. The katana runs at quarter speed and Foxfire at ten times normal speed. The numbers always give real game seconds. Estimates isolate the discipline, with 70 guard and no kills for Foxfire. Trials spend no ammunition or resources and grant no rewards.
 
+### Firing lane
+
+In **Forge → Training**, scroll to the firing lane. Guide Rail opens after three completed trails and Index Feed after four. Use the arrows to compare an eligible weapon with its part fitted or a sample gun. The two sides use identical trigger rolls and the same three fixed dummies. **Original** disables only the selected pattern. **Fire again** draws fresh rolls. Changing the starting condition restores the first set of rolls.
+
+- Guide Rail gives each bullet a further target. Check the damage under the second dummy and the time from the first trigger pull to the third.
+- For Index Feed, switch between an automatic change from an empty weapon and a loaded start. Only the first two volleys after the automatic change get the tighter spread. The magazine loses capacity either way.
+- The table shows ammunition before and after all three volleys, time between the first and last, and the time for visible recoil to decay by 90%. The angle is the furthest pellet or bullet from centre. All six plots use the same scale.
+
+Tests isolate the weapon, its fitted parts and weapon stones with standard ammunition. Live character bonuses, cards and camp training are excluded. Testing never changes equipment or awards loot.
+
 ## Training yard
 
 Choose **Practice this attack** on the return screen after a defeat. In the Hideout, **Map & Journal → Training yard** repeats the last supported attack from this session. **Guard practice** gives you a Mountain Troll heavy blow when there is no recorded move. The yard isolates one attack at a fixed distance. It uses the real combat rules and lends you Guard for this drill.

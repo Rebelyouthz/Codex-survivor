@@ -6927,6 +6927,50 @@ export class CombatSim {
     }
   }
 
+  /** Isolated firing lane. Enter through the same empty-magazine handoff as a live run. */
+  static firingLane(
+    weapon: WeaponId,
+    seed: number,
+    dry: boolean,
+    gear: Pick<CombatOptions, 'patterns' | 'bonuses' | 'shotChoke' | 'stations' | 'stones'>,
+  ) {
+    const source = weapon === 'pistol' ? 'smg' : 'pistol'
+    const sim = new CombatSim({
+      ...gear,
+      seed,
+      profileLevel: 1,
+      primary: dry ? source : weapon,
+      loadout: [source, weapon],
+      skills: ['carousel'],
+    })
+    sim.spawnTimer = sim.nextRift = Infinity
+    sim.chests.length = sim.caches.length = 0
+    for (const goal of sim.objectives) goal.x = 100
+    Object.assign(sim.player, { x: 0, y: 0, aimX: 1, aimY: 0 })
+    if (dry) {
+      sim.magazines[source] = 0
+      sim.syncWeapon()
+      sim.cycleGuns()
+    }
+    const targets = [3, 5.5, 8].map((x) => {
+      sim.spawnEnemy('grunt', x, 0)
+      const target = sim.activeEnemies.at(-1)!
+      Object.assign(target, { x, y: 0, z: 0, health: 10000, maxHealth: 10000, held: 20, attackTimer: 20 })
+      return target
+    })
+    const input = { aimX: 1, aimY: 0, moveX: 0, moveY: 0, attack: false }
+    const step = (shot: number) => {
+      // Additional impacts consume random numbers. Pair each trigger pull independently
+      // so an exit wound cannot change the scatter of the next volley.
+      input.attack = shot < 3
+      if (input.attack && sim.attackTimer <= STEP + 1e-9)
+        sim.randomState = (seed + Math.imul(shot, 0x9e3779b9)) >>> 0 || 1
+      for (const dummy of targets) dummy.knockX = dummy.knockY = 0
+      sim.step(input)
+    }
+    return { sim, targets, step }
+  }
+
   /** One isolated attack on a fixed line, with no route, camp or progression attached. */
   static guardLesson(move: LessonAttack) {
     const sim = new CombatSim({ seed: 104, primary: 'katana', maxHealth: 500, skills: ['block'] })

@@ -1,3 +1,5 @@
+import { gunProfiles, recoilRate, type Gun } from './gunProfiles.ts'
+export { gunProfiles } from './gunProfiles.ts'
 import { LiveSlots } from './liveSlots.ts'
 import { rites, type WardenFinale } from './wardenFinale.ts'
 import { Flare, type Glint } from './flare.ts'
@@ -207,7 +209,6 @@ const STORM = new THREE.Color('#b588ff')
 const AIM = new THREE.Color('#a0f4dd')
 
 type Relic = 'sun' | 'storm'
-type Gun = Exclude<WeaponId, 'katana' | Relic>
 
 // Silhouette, trail, radiance and movement are distinct even without elemental ammunition.
 const flight = {
@@ -288,231 +289,6 @@ const relicProfiles = {
   sun: { handX: 0.24, handY: 1.08, handZ: 0.36, recoil: 0.12, settle: 7.3, reach: 0.37, color: SUN },
   storm: { handX: 0.19, handY: 1.16, handZ: 0.31, recoil: 0.25, settle: 8.6, reach: 0.97, color: STORM },
 }
-
-export const gunProfiles = {
-  flame: {
-    length: 0.74,
-    width: 0.15,
-    muzzle: 0.6,
-    flash: 1,
-    recoil: 0.07,
-    settle: 10,
-    handX: 0.25,
-    handY: 1.12,
-    handZ: 0.4,
-  },
-  nailer: {
-    length: 0.68,
-    width: 0.12,
-    muzzle: 0.2,
-    flash: 1,
-    recoil: 0.13,
-    settle: 16,
-    handX: 0.26,
-    handY: 1.18,
-    handZ: 0.4,
-  },
-  mortar: {
-    length: 0.66,
-    width: 0.24,
-    muzzle: 0.7,
-    flash: 2,
-    recoil: 0.5,
-    settle: 5,
-    handX: 0.26,
-    handY: 1.08,
-    handZ: 0.36,
-  },
-  lantern: {
-    length: 0.62,
-    width: 0.2,
-    muzzle: 0.6,
-    flash: 2,
-    recoil: 0.22,
-    settle: 6,
-    handX: 0.24,
-    handY: 1.2,
-    handZ: 0.42,
-  },
-  censer: {
-    length: 0.5,
-    width: 0.06,
-    muzzle: 0.4,
-    flash: 1,
-    recoil: 0.1,
-    settle: 9,
-    handX: 0.26,
-    handY: 1.12,
-    handZ: 0.34,
-  },
-  sunspike: {
-    length: 1.39,
-    width: 0.12,
-    muzzle: 1.48,
-    flash: 0.29,
-    recoil: 0.33,
-    settle: 5,
-    handX: 0.22,
-    handY: 1.34,
-    handZ: 0.39,
-  },
-  foldbow: {
-    length: 0.68,
-    width: 0.1,
-    muzzle: 0.75,
-    flash: 0.16,
-    recoil: 0.17,
-    settle: 10,
-    handX: 0.21,
-    handY: 1.2,
-    handZ: 0.44,
-  },
-  glassgun: {
-    length: 0.96,
-    width: 0.14,
-    muzzle: 1.12,
-    flash: 0.28,
-    recoil: 0.23,
-    settle: 8,
-    handX: 0.25,
-    handY: 1.18,
-    handZ: 0.38,
-  },
-  harpoon: {
-    length: 1.06,
-    width: 0.15,
-    muzzle: 1.18,
-    flash: 0.38,
-    recoil: 0.32,
-    settle: 7,
-    handX: 0.27,
-    handY: 1.19,
-    handZ: 0.4,
-  },
-  viper: {
-    length: 0.43,
-    width: 0.1,
-    muzzle: 0.45,
-    flash: 0.16,
-    recoil: 0.14,
-    settle: 12,
-    handX: 0.24,
-    handY: 1.2,
-    handZ: 0.54,
-  },
-  shard: {
-    length: 0.63,
-    width: 0.21,
-    muzzle: 0.65,
-    flash: 0.26,
-    recoil: 0.27,
-    settle: 8,
-    handX: 0.27,
-    handY: 1.19,
-    handZ: 0.4,
-  },
-  prism: {
-    length: 1.28,
-    width: 0.1,
-    muzzle: 0.45,
-    flash: 2,
-    recoil: 0.14,
-    settle: 5,
-    handX: 0.3,
-    handY: 1.14,
-    handZ: 0.3,
-  },
-  frost: {
-    length: 0.82,
-    width: 0.19,
-    muzzle: 0.39,
-    flash: 3,
-    recoil: 0.24,
-    settle: 7,
-    handX: 0.27,
-    handY: 1.19,
-    handZ: 0.4,
-  },
-  pistol: {
-    length: 0.305,
-    width: 0.078,
-    muzzle: 0.32,
-    flash: 1,
-    recoil: 0.17,
-    settle: 8.8,
-    handX: 0.17,
-    handY: 1.24,
-    handZ: 0.42,
-  },
-  shotgun: {
-    length: 0.89,
-    width: 0.115,
-    muzzle: 0.65,
-    flash: 3,
-    recoil: 0.44,
-    settle: 5.6,
-    handX: 0.22,
-    handY: 1.22,
-    handZ: 0.38,
-  },
-  smg: {
-    length: 0.56,
-    width: 0.115,
-    muzzle: 0.24,
-    flash: 1,
-    recoil: 0.1,
-    settle: 15,
-    handX: 0.27,
-    handY: 1.17,
-    handZ: 0.42,
-  },
-  rifle: {
-    length: 1.09,
-    width: 0.102,
-    muzzle: 0.54,
-    flash: 2,
-    recoil: 0.29,
-    settle: 6,
-    handX: 0.21,
-    handY: 1.23,
-    handZ: 0.38,
-  },
-  machineGun: {
-    length: 0.81,
-    width: 0.105,
-    muzzle: 0.28,
-    flash: 1,
-    recoil: 0.13,
-    settle: 11,
-    handX: 0.22,
-    handY: 1.18,
-    handZ: 0.4,
-  },
-  rocket: {
-    length: 1.19,
-    width: 0.21,
-    muzzle: 0.68,
-    flash: 2,
-    recoil: 0.3,
-    settle: 4.1,
-    handX: 0.29,
-    handY: 1.38,
-    handZ: 0.19,
-  },
-} satisfies Record<
-  Gun,
-  {
-    length: number
-    width: number
-    muzzle: number
-    flash: number
-    recoil: number
-    settle: number
-    handX: number
-    handY: number
-    handZ: number
-  }
->
 
 const coarsePointer = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
 
@@ -3708,7 +3484,7 @@ export class Actors {
       this.shotWeapon = undefined
     }
     const age = this.shotWeapon ? Math.max(0, sim.elapsed - this.shotTime) : 10
-    const settle = (profile?.settle ?? 9) / (1 - sim.training.steady)
+    const settle = recoilRate(profile?.settle ?? 9, sim.training.steady)
     this.recoil = Math.exp(-age * settle) * (this.pendingShot?.primed ? 1.18 : 1)
     const leftYaw = this.pendingShot?.leftYaw
     const leftKick = leftYaw === undefined ? 0 : Math.exp(-age * settle * 0.86)

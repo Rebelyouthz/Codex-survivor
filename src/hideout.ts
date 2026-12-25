@@ -1,3 +1,4 @@
+import { partTrialView } from './partTrialView.ts'
 import { trial } from './stationTrials.ts'
 import { stations, isStation, stationQuote, gain } from './stationRanks.ts'
 import { disciplines, example } from './stationDisplay.ts'
@@ -1660,6 +1661,7 @@ export class HideoutPanel {
         'Examples use base equipment without cards or gear bonuses. A map or Endless run counts after 20 seconds, 8 kills or victory.',
       ),
     )
+    if (site === 'forge') view.append(partTrialView(state))
     return view
   }
 

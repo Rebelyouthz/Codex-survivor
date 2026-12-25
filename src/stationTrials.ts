@@ -62,7 +62,7 @@ const clocks = {
   bond: 'Foxfire from empty · 10× speed',
 }
 
-function dummy(left: number) {
+export function dummy(left: number) {
   const wear = 1 - left / shell
   return `<svg viewBox="0 0 128 105" aria-hidden="true">
     <path d="M56 104V28H72V104M18 45V33H110V45Z" fill="#694329" stroke="#bd8653" stroke-width="2"/>
