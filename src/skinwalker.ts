@@ -77,6 +77,9 @@ export class SkinwalkerView {
   constructor() {
     this.root.visible = false
   }
+  get ready() {
+    return !!this.mixer && !!this.material
+  }
   prepare() {
     if (this.loading || this.disposed || typeof window === 'undefined') return
     this.loading = true

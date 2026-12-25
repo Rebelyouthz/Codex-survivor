@@ -1,4 +1,12 @@
 import {
+  describeAttack,
+  lastAttack,
+  meleeWarning,
+  rushWarning,
+  swipeWarning,
+  type LessonAttack,
+} from './lessonAttack.ts'
+import {
   actionCards,
   fieldActions,
   isAction,
@@ -1500,6 +1508,7 @@ const ENEMIES: Record<EnemyKind, { radius: number; health: number; move: number;
   boss: { radius: 1.28, health: 860, move: 1.75, damage: 28, xp: 140 },
 }
 export { BOSS_FAN } from './wardens.ts'
+export const GUARD_TIME = 0.115
 const STEP = 1 / 60
 const TWO_PI = 2 * Math.PI
 const CHECKPOINTS = new Set([1, 2, 4, 5, 7, 10])
@@ -1984,6 +1993,7 @@ export class CombatSim {
   endReason: 'defeat' | 'timeout' | null = null
   /** What landed the last blow, for the recall report. */
   fallenTo = ''
+  defeatMove?: LessonAttack
   private assailant = ''
   phase = 1
   tick = 0
@@ -3254,6 +3264,7 @@ export class CombatSim {
     if (inside.status === 'dead') {
       this.status = 'dead'
       this.fallenTo = inside.fallenTo
+      this.defeatMove = inside.defeatMove
     } else if (a.crossed && !a.failed) {
       if (a.ice) this.afterice = true
       else if (a.house) this.countercall = true
@@ -4331,7 +4342,7 @@ export class CombatSim {
     const player = this.player
     player.blocking = block && this.canBlock && player.guard > 0 && this.dashTimer <= 0
     if (player.blocking) this.guardAim(!this.heldBlock)
-    if (player.blocking && !this.heldBlock) this.parryTimer = this.skills.includes('mirror') ? 0.18 : 0.115
+    if (player.blocking && !this.heldBlock) this.parryTimer = this.skills.includes('mirror') ? 0.18 : GUARD_TIME
     if (!player.blocking)
       player.guard = Math.min(player.maxGuard, player.guard + STEP * (this.skills.includes('brace') ? 35 : 23))
   }
@@ -6541,7 +6552,7 @@ export class CombatSim {
             continue
           }
           this.assailant = 'shot'
-          this.hurt(projectile.damage, this.facing(-dx, -dy), undefined, dx, dy)
+          this.hurt(projectile.damage, this.facing(-dx, -dy), undefined, dx, dy, projectile)
           this.releaseProjectile(i, projectile)
           continue
         }
@@ -6885,6 +6896,75 @@ export class CombatSim {
     }
   }
 
+  /** One isolated attack on a fixed line, with no route, camp or progression attached. */
+  static guardLesson(move: LessonAttack) {
+    const sim = new CombatSim({ seed: 104, primary: 'katana', maxHealth: 500, skills: ['block'] })
+    sim.spawnTimer = Infinity
+    sim.nextRift = Infinity
+    sim.chests.length = sim.caches.length = 0
+    for (const goal of sim.objectives) goal.x = 100
+    const p = sim.player
+    p.aimX = 1
+    p.aimY = p.y = p.invulnerable = 0
+    if (move.type === 'projectile') {
+      const distance = Math.min(5.5, move.speed * 0.72 + p.radius + move.radius)
+      p.x = -distance * 0.5
+      sim.spawnProjectile(
+        -p.x,
+        0,
+        move.z,
+        -1,
+        0,
+        move.speed,
+        move.damage,
+        false,
+        'enemy',
+        move.element,
+        move.radius,
+        4,
+        1,
+      )
+      return sim
+    }
+    const breed = move.type === 'strike' ? move.breed : undefined
+    const strike = move.type === 'strike' && SPECIES[move.breed].strikes[move.strike]
+    const kind = breed ? SPECIES[breed].kind : move.type === 'melee' ? move.kind : move.type === 'dive' ? 'wing' : 'ram'
+    const distance = strike
+      ? strike.shape === 'disc'
+        ? strike.reach
+        : strike.shape === 'leap'
+          ? Math.min(5, strike.range, strike.reach)
+          : Math.min(strike.reach * 0.85, 2.1)
+      : move.type === 'dive'
+        ? 5.2
+        : move.type === 'charge'
+          ? 4.8
+          : move.type === 'swipe'
+            ? 1.65
+            : kind === 'brute'
+              ? 1.38
+              : 0.93
+    p.x = -distance * 0.5
+    sim.spawnEnemy(kind, distance, 0, breed)
+    const e = sim.activeEnemies[0]!
+    e.hunter = move.type === 'swipe' || (move.type === 'charge' && move.hunter)
+    if (e.hunter) sim.hunter = e
+    e.swarm = move.type === 'melee' && !!move.swarm
+    e.radius = breed ? SPECIES[breed].radius : e.swarm ? 0.32 : ENEMIES[kind].radius
+    e.guise = 'guise' in move ? move.guise : undefined
+    e.shrike = move.type === 'dive'
+    e.swiping = move.type === 'swipe'
+    if (move.type === 'swipe') e.rakeStyle = move.style
+    e.chargeX = e.strikeX = -1
+    e.telegraph = describeAttack(move).warning
+    e.attackTimer = 4
+    if (move.type === 'strike' && strike) {
+      e.strike = move.strike
+      e.strikeReach = strike.reach
+    }
+    return sim
+  }
+
   private spawnEnemy(kind: EnemyKind, distance: number, packAngle?: number, breed?: Breed) {
     const id = this.enemyFree.pop()
     if (id === undefined) return false
@@ -7161,7 +7241,7 @@ export class CombatSim {
             enemy.knockY = -vy * 13
           } else {
             this.assailant = enemy.hunter ? 'hunter' : enemy.guise ? SPECIES[enemy.guise].name : enemy.kind
-            this.hurt(spec.damage, this.facing(-vx, -vy), undefined, vx, vy)
+            this.hurt(spec.damage, this.facing(-vx, -vy), undefined, vx, vy, enemy)
           }
           enemy.chargeTime = 0
         }
@@ -7202,7 +7282,14 @@ export class CombatSim {
               enemy.followThrough = 0.76
             } else {
               this.assailant = 'hunter'
-              this.hurt(enemy.torn ? 12 : heavy ? Math.round(spec.damage * 1.35) : spec.damage, defended, undefined, x, y)
+              this.hurt(
+                enemy.torn ? 12 : heavy ? Math.round(spec.damage * 1.35) : spec.damage,
+                defended,
+                undefined,
+                x,
+                y,
+                enemy,
+              )
             }
           }
           continue
@@ -7263,6 +7350,7 @@ export class CombatSim {
               undefined,
               directionX,
               directionY,
+              enemy,
             )
           }
         }
@@ -7303,13 +7391,11 @@ export class CombatSim {
           if (distance < 0.001) enemy.chargeY = 1
           enemy.returnPounce = !!enemy.hunter && !enemy.swiping && !enemy.torn && !enemy.limping
           if (enemy.swiping) enemy.rakeStyle = ((enemy.rakeStyle ?? -1) + 1) % (enemy.torn ? 2 : 3)
-          enemy.telegraph = enemy.swiping
-            ? enemy.rakeStyle === 2 ? 0.83 : enemy.rakeStyle === 1 ? 0.46 : claw.windup
-            : enemy.hunter ? 0.78 : 0.65
+          enemy.telegraph = enemy.swiping ? swipeWarning(enemy.rakeStyle ?? 0) : rushWarning(!!enemy.hunter)
           continue
         }
         enemy.telegraph =
-          enemy.kind === 'seer' ? 0.72 : ranged ? 0.46 : enemy.kind === 'brute' || trainingGrunt ? 0.48 : 0.27
+          enemy.kind === 'seer' ? 0.72 : ranged ? 0.46 : meleeWarning(enemy.kind === 'brute' || trainingGrunt)
         continue
       }
       const stopDistance = ranged ? (enemy.kind === 'boss' ? 4.0 : 6.2) : reach * 0.77
@@ -7499,6 +7585,7 @@ export class CombatSim {
       species.name,
       x,
       y,
+      e,
     )
   }
 
@@ -7583,7 +7670,7 @@ export class CombatSim {
           }
         } else {
           this.assailant = 'wing'
-          this.hurt(damage, this.facing(-vx, -vy), 'Shrike', vx, vy)
+          this.hurt(damage, this.facing(-vx, -vy), 'Shrike', vx, vy, e)
         }
       }
       if (!e.chargeTime) e.attackTimer = dive.cooldown
@@ -8452,7 +8539,7 @@ export class CombatSim {
     }
   }
 
-  private hurt(damage: number, defended: boolean, source?: string, dx = 0, dy = 0) {
+  private hurt(damage: number, defended: boolean, source?: string, dx = 0, dy = 0, origin?: Enemy | Projectile) {
     if (this.dodgeWindow) this.evade(damage)
     const player = this.player
     if (this.finale || this.guardian?.finishing || player.invulnerable > 0 || this.status !== 'active' || this.inCamp)
@@ -8545,6 +8632,7 @@ export class CombatSim {
     if (player.health === 0 && this.barrow && !this.refused) this.refuseDeath()
     if (player.health === 0) {
       this.fallenTo = this.assailant
+      this.defeatMove = origin && lastAttack(origin, this.inTrainingOpening)
       this.endReason = 'defeat'
       this.status = 'dead'
     }

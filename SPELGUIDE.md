@@ -452,6 +452,12 @@ At the **Trading Post**, Materials offers silk or alloy. Gear offers one of two 
 
 At **Implant Clinic**, each implant opens a second program at Uncommon I. Pay two Wire and one Core once per program. Switch back to standard at any time for free. Spring Heels trades movement speed for dash speed. Long Exposure trades attack rate for power. Ballast trades movement speed for HP. Redline trades 10 HP for 8% attack rate.
 
+## Training yard
+
+Choose **Practice this attack** on the return screen after a defeat. In the Hideout, **Map & Journal → Training yard** repeats the last supported attack from this session. **Guard practice** gives you a Mountain Troll heavy blow when there is no recorded move. The yard isolates one attack at a fixed distance. It uses the real combat rules and lends you Guard for this drill.
+
+Press **Begin**, watch the wind-up and tap **Parry** once in the gold band (Space or gamepad A). The result shows your timing in combat milliseconds. Try half speed to learn the tell, then switch back to full speed. **Back**, Esc or gamepad B returns to the same screen. Practice costs nothing and changes no rewards, skills, quests or records.
+
 ## Practice in Memory Weave
 
 A gold play triangle marks each of the 45 recorded techniques. Select the node and open the preview to watch Liv. Use **Key moment** to pause just after the marked event, **½ speed** for a closer look and **Replay** to start over. Reduced motion keeps the thumbnail still until you open it. The other 23 nodes give a worked example with the bonus isolated from equipment.

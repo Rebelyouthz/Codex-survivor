@@ -1,3 +1,5 @@
+import { PracticeYard } from './practiceYard.ts'
+import { basicGuard, describeAttack, type LessonAttack } from './lessonAttack.ts'
 import { records as surveyRecords, recordNames, letters as fieldLetters } from './meridian.ts'
 import { HouseLock, matched, signatures, vaultEffects, vaultNames } from './vaults.ts'
 import { lockPanel } from './vaultView.ts'
@@ -651,6 +653,18 @@ type Screen = 'menu' | 'camp' | 'intro' | 'run'
 let screen: Screen = 'menu'
 let sim: CombatSim | undefined
 let modalKind = ''
+let yard: PracticeYard | undefined
+let practiceMove: LessonAttack | undefined
+
+let pendingYard: LessonAttack | undefined
+function leaveYard() {
+  pendingYard = undefined
+  if (!yard) return
+  yard.dispose()
+  yard = undefined
+  renderer.shadowMap.needsUpdate = true
+  idleFrames = 7
+}
 let selectedStage = 1
 let renderedPhase = 0
 let descent: Descent | undefined
@@ -794,6 +808,7 @@ function showScreen(next: Screen): void {
 const desks = ['settings', 'gauge', 'controls', 'pause', 'archive', 'deploy', 'cards', 'directory', 'reliquary']
 
 function showModal(kind: string, content: string, wide = false): void {
+  leaveYard()
   audio.stopVoice()
   if (modal.hidden) modalFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
   modalKind = kind
@@ -892,6 +907,7 @@ function storageTrouble(kind: SaveTrouble) {
 }
 
 function closeModal(): void {
+  leaveYard()
   audio.stopVoice()
   modal.hidden = true
   if (modalKind === 'reliquary' || modalKind === 'cutting') {
@@ -2820,6 +2836,8 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   const chain = sim.bestChain
   const perimeter = sim.perimeter
   const foe = sim.fallenTo
+  const move = outcome === 'death' ? sim.defeatMove : undefined
+  if (move) practiceMove = move
   const place = perimeter
     ? 'Chalk Quarry'
     : endless
@@ -2962,7 +2980,10 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
       outcome: finalOutcome,
       title,
       place,
-      line: recallLine(finalOutcome, foe, formatTime(elapsed), before.xp + kills),
+      line:
+        recallLine(finalOutcome, foe, formatTime(elapsed), before.xp + kills) +
+        (move ? ' ' + describeAttack(move).tell : ''),
+      drill: move ? 'attack' : 'guard',
       before: { xp: before.xp, level: before.level },
       after: { xp: after.xp, level: after.level },
       health: finalHp,
@@ -3294,7 +3315,7 @@ function showJournal(page: JournalPage = 'Map') {
     'logbook',
     `<div class="log-head"><h2 id="modal-heading">${page}</h2><button class="primary" data-action="close">Resume</button></div>
     <div class="log-tabs">${tabs}</div><div class="log-body">${journalText(page, progression, active)}</div>
-    <div class="log-actions">${page === 'Map' || page === 'Quests' ? track : ''}<button data-action="report">Loadout &amp; options</button></div>`,
+    <div class="log-actions">${active.perimeter ? '<button data-action="practice">Training yard</button>' : ''}${page === 'Map' || page === 'Quests' ? track : ''}<button data-action="report">Loadout &amp; options</button></div>`,
     true,
   )
   const body = modalContent.querySelector('.log-body')!
@@ -4048,6 +4069,12 @@ document.addEventListener('click', async (event) => {
           )
       })
       break
+    case 'practice':
+      if (!yard && (modalKind === 'logbook' || modalKind === 'recall') && sim?.perimeter) {
+        pendingYard = target.dataset.basic === 'true' ? basicGuard : (practiceMove ?? basicGuard)
+        if (settling !== 'no') target.textContent = 'Preparing…'
+      }
+      break
     case 'story-next': {
       const next = storyNext
       storyNext = undefined
@@ -4172,6 +4199,7 @@ document.addEventListener('click', async (event) => {
         surveyBook.clear()
         progression.reset()
         hideout.resetLoadout()
+        practiceMove = undefined
         localCamp = new FieldWork(true)
         field = localCamp
         fieldView.bind(localCamp)
@@ -4208,6 +4236,7 @@ document.addEventListener('click', async (event) => {
 })
 
 document.addEventListener('keydown', (event) => {
+  if (yard) return yard.key(event)
   if (claiming || modalKind === 'ending' || (way.left && !modalKind)) return
   if (event.code === 'KeyM' && !event.repeat && !panelOpen && !halted) {
     if (modalKind === 'logbook') closeModal()
@@ -5172,6 +5201,24 @@ function frame(now: number): void {
     screen === 'menu' ||
     (panelOpen && document.querySelector('.star-map[open]'))
   ) {
+    gauge.rest()
+    return
+  }
+  if (pendingYard && settling === 'no' && modalKind && sim?.perimeter) {
+    yard = new PracticeYard(modalContent, actors, pendingYard, (attempt) => audio.play(attempt.events), leaveYard)
+    pendingYard = undefined
+    const source = modalContent.querySelector<HTMLElement>('[data-action=practice]')
+    if (source && source.textContent === 'Preparing…') {
+      source.textContent =
+        modalKind === 'logbook'
+          ? 'Training yard'
+          : source.dataset.basic === 'true'
+            ? 'Guard practice'
+            : 'Practice this attack'
+    }
+  }
+  if (yard) {
+    yard.draw(renderer, camera.aspect, delta)
     gauge.rest()
     return
   }

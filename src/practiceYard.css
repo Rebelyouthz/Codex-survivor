@@ -1,0 +1,174 @@
+#app:has(#modal.in-yard) > :not(#modal) {
+  visibility: hidden;
+}
+#app #modal.in-yard,
+#app #modal.in-yard #modal-content {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  transform: none;
+  animation: none;
+}
+#app #modal.in-yard #modal-content > :not(.practice-yard),
+#app #modal.in-yard #modal-content::before,
+#app #modal.in-yard #modal-content::after {
+  display: none;
+}
+#modal .practice-yard {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  text-align: center;
+  background: linear-gradient(#021017f5, transparent 35%, transparent 62%, #020b11 98%);
+  color: #e7eee8;
+  font: 500 15px/1.35 system-ui;
+  padding: max(20px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(18px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+.practice-yard header,
+.practice-yard footer {
+  width: min(100%, 520px);
+  display: grid;
+  gap: 8px;
+  justify-items: stretch;
+}
+.practice-yard header strong {
+  font:
+    600 clamp(24px, 4.6vh, 42px)/1.07 Georgia,
+    serif;
+  color: #ffdea4;
+  text-transform: capitalize;
+  text-shadow: 0 3px 8px #000;
+}
+.practice-yard small {
+  font: 600 11px/1.35 system-ui;
+  color: #b1d6cb;
+  letter-spacing: 0.04em;
+}
+.practice-yard header small {
+  letter-spacing: 0.17em;
+  color: #e4c78c;
+}
+.practice-yard header span {
+  font-size: clamp(13px, 1.8vh, 17px);
+  text-wrap: balance;
+  text-shadow: 0 1px 5px #000;
+}
+.practice-yard .yard-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 0;
+  font-weight: 650;
+  text-shadow: 0 1px 4px #000;
+}
+.practice-yard .yard-line b {
+  color: #f7d99b;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.practice-yard[data-result='parry'] output {
+  color: #89ffdf;
+}
+.practice-yard[data-result='hurt'] output {
+  color: #ffb484;
+}
+.practice-yard .yard-time {
+  position: relative;
+  height: 12px;
+  background: #071821;
+  border: 1px solid #948269;
+  border-radius: 4px;
+  box-shadow: 0 1px 8px #000;
+  overflow: hidden;
+}
+.yard-time i,
+.yard-time em {
+  position: absolute;
+  inset: 0;
+}
+.yard-time i {
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, #246861, #89f1d9);
+  border-right: 3px solid #fff;
+}
+.yard-time em {
+  left: auto;
+  border-left: 2px solid #ffdc8c;
+  background: repeating-linear-gradient(120deg, #ffbd5266 0 4px, #ffdf88bf 4px 8px);
+}
+.practice-yard nav {
+  display: grid;
+  grid-template-columns: 1fr 1.65fr 1fr;
+  gap: 6px;
+  margin: 4px 0;
+}
+#modal .practice-yard button {
+  min-width: 0;
+  padding: 6px 4px;
+  min-height: 48px;
+  letter-spacing: 0.01em;
+  font-size: clamp(13px, 2.1vh, 18px);
+  touch-action: manipulation;
+}
+#modal .practice-yard button[aria-pressed='true'] {
+  color: #ffdb97;
+  border-color: #ffc362;
+  box-shadow: inset 0 0 14px #b58b4455;
+}
+#modal .recall-frame .regal-actions:has([data-action='practice']) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+}
+#modal .recall-frame .regal-actions:has([data-action='practice']) button {
+  flex: 1 1 124px;
+  padding: 8px 4px;
+  min-width: 0;
+  min-height: 43px;
+  letter-spacing: 0;
+  font-size: 14px;
+}
+@media (max-height: 540px) {
+  #modal .practice-yard {
+    padding-block: 6px;
+  }
+  .practice-yard header,
+  .practice-yard footer {
+    gap: 2px;
+  }
+  .practice-yard header small,
+  .practice-yard footer small {
+    display: none;
+  }
+  .practice-yard nav {
+    margin: 2px 0;
+  }
+  #modal .practice-yard button {
+    min-height: 38px;
+  }
+  .practice-yard .yard-line {
+    font-size: 13px;
+    padding: 0;
+  }
+}
+
+#modal .practice-yard.loading {
+  background: #07141d;
+}

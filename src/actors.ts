@@ -1271,6 +1271,17 @@ export class Actors {
     }
   }
 
+  /** A paused camp lends its rigs and GPU buffers to the practice floor. */
+  borrowStage(stage: THREE.Scene) {
+    const home = this.root.parent!
+    this.clear()
+    stage.add(this.root)
+    return () => {
+      this.clear()
+      home.add(this.root)
+    }
+  }
+
   clear() {
     this.rites.clear()
     this.heldAt.fill(-1)

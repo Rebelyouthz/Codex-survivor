@@ -18,6 +18,7 @@ export interface RecallReport {
   notes: string[]
   /** The sealed card this run came closest to, and how far it got. */
   deed?: { icon: string; title: string; text: string; from: number; to: number; goal: number }
+  drill?: 'attack' | 'guard'
   action: string
 }
 
@@ -101,7 +102,8 @@ export function recallMarkup(report: RecallReport) {
         : ''
     }
     <div class="recall-notes">${report.notes.map((note) => `<span>${escape(note)}</span>`).join('')}</div>
-    <div class="regal-actions"><button class="primary" data-action="story-next">${escape(report.action)}</button></div>
+    <div class="regal-actions"><button class="primary" data-action="story-next">${escape(report.action)}</button>
+    ${report.drill ? `<button class="secondary" data-action="practice" data-basic="${report.drill === 'guard'}">${report.drill === 'attack' ? 'Practice this attack' : 'Guard practice'}</button>` : ''}</div>
   </section>`
 }
 
@@ -225,7 +227,7 @@ export function playRecall(root: HTMLElement, report: RecallReport, cue: (step: 
     requestAnimationFrame(turn)
   }
   frame.addEventListener('pointerdown', (event) => {
-    if (!(event.target as Element).closest('button')) finish()
+    if (!(event.target as Element).closest('button:not([data-action=practice])')) finish()
   })
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) finish()
   else {

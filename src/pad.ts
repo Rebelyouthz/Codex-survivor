@@ -134,6 +134,8 @@ export class PadMenus {
     else this.mark(Array.from(root.querySelectorAll<HTMLElement>(focusables)).find(usable))
   }
   private back(root: HTMLElement) {
+    const yard = root.querySelector<HTMLButtonElement>('.practice-yard nav button:last-child')
+    if (yard) return yard.click()
     if (root instanceof HTMLDialogElement) {
       if (root.matches('.system-alert')) return
       if (root.matches('.level-up,.loot-reveal')) {
@@ -247,6 +249,7 @@ export class PadMenus {
       !this.cursor.isConnected ||
       !root.contains(this.cursor) ||
       this.cursor.matches(':disabled') ||
+      this.cursor.closest('[inert]') ||
       this.cursor.closest('[hidden]')
     )
       this.focusFirst(root)
