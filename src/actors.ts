@@ -46,7 +46,7 @@ import {
 import { BladeTrail, crescentGeometry, stainGeometry, sunDiscGeometry } from './impact.ts'
 import { convergenceRadius } from './wardens.ts'
 import { RuneView, RUNE_COLORS } from './runes.ts'
-import { buildGun } from './gunModels.ts'
+import { buildGun, WeaponGroup } from './gunModels.ts'
 import type { CombatSim, CombatEvent, Enemy, EnemyKind, WeaponId } from './combat.ts'
 import { CHEST_TICKS } from './champions.ts'
 import { CACHE_TICKS } from './spoils.ts'
@@ -571,8 +571,8 @@ function batch(geometry: THREE.BufferGeometry, material: THREE.Material, size: n
 }
 
 export function buildRelics(weapon: THREE.Group) {
-  const sun = new THREE.Group()
-  const storm = new THREE.Group()
+  const sun = new WeaponGroup()
+  const storm = new WeaponGroup()
   sun.name = 'sun'
   storm.name = 'storm'
   sun.visible = storm.visible = false
@@ -626,10 +626,10 @@ function buildHero() {
   const rig = new LivRig()
   const look = standard(0x38483e, 0.21, 0.72)
   const glow = optics(0x89ffe6)
-  const weapon = new THREE.Group()
+  const weapon = new WeaponGroup()
   weapon.name = 'Liv · equipment'
   rig.right.add(weapon)
-  const sword = new THREE.Group()
+  const sword = new WeaponGroup()
   sword.name = 'katana'
   sword.rotation.x = Math.PI / 2
   sword.add(redKnot())

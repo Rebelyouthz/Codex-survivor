@@ -11,6 +11,20 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
+// A gun stays attached when holstered. The renderer walks even invisible objects
+// to refresh their transforms, including every sight, magazine and spare fitting.
+// Only rigid equipment belongs here. Explicit socket queries still use Three's
+// updateWorldMatrix, including when a hidden weapon is being previewed.
+export class WeaponGroup extends THREE.Group {
+  override updateMatrixWorld(force?: boolean) {
+    if (!this.visible) {
+      this.matrixWorldNeedsUpdate = true
+      return
+    }
+    super.updateMatrixWorld(force)
+  }
+}
+
 export type GunId =
   | 'harpoon'
   | 'viper'
@@ -606,7 +620,7 @@ export function buildGun(id: GunId, length: number, width: number) {
   // A glowing status light on top, as on every Meridian gun (the pistol carries it on its sights).
   if (!['pistol', 'lantern', 'censer', 'mortar'].includes(id))
     body.box('glow', 0.03, 0.012, 0.05, 0, 0.17, L * 0.18, 0.004)
-  const model = new THREE.Group()
+  const model = new WeaponGroup()
   model.name = id
   const crossSection = id === 'pistol' ? 0.73 : 0.87
   model.scale.set(crossSection, crossSection, 1)
