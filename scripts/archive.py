@@ -67,7 +67,7 @@ for key, directory, suffix in [('nollAudio', 'audio', '.mp3'), ('zeroMedia', 'me
         (target / (name+suffix)).write_bytes(base64.b64decode(value.split(',', 1)[1], validate=True))
 """)
   for path in files:
-    if path.startswith('.'):continue
+    if path.startswith('.') or ('/' not in path and path.endswith('.png') and '=>' in path):continue
     if path.startswith('public/audio/') and Path(path).stem in audio: continue
     if path.startswith('public/media/') and Path(path).name in media: continue
     z.write(path,'Zero Point Recalled/Source/'+path)

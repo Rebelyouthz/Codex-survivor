@@ -112,6 +112,7 @@ export class SunBody {
   private impactTime = 0
   private fallDrift = new T.Vector3()
   private step = 0
+  private loose?: { start: T.Quaternion; end: T.Quaternion; age: number; speed: number; floor: number }
   private base = new T.Vector3()
   move: Move = 'Walk'
   readonly role: Role
@@ -189,6 +190,28 @@ export class SunBody {
     this.root.children[0].rotation.z = impulse * 0.17
     this.root.children[0].rotation.x = -Math.abs(impulse) * 0.12
     if (this.move === 'Fall') this.root.position.addScaledVector(this.fallDrift, Math.exp(-5 * this.step) * dt)
+    if (this.move === 'Fall' && this.progress > 0.17 && this.root.parent && !this.loose) {
+      // Release a gripped weapon in world space, even if its arm has already separated.
+      this.root.parent.attach(this.blade)
+      const start = this.blade.quaternion.clone()
+      const axis = new T.Vector3(0, 1, 0).applyQuaternion(start)
+      const end = new T.Quaternion().setFromEuler(new T.Euler(0, Math.atan2(-axis.z, axis.x), -Math.PI / 2, 'YXZ'))
+      const floor = this.role === 'king' ? 0.33 : this.role === 'cult' ? 0.068 : 0.12
+      this.loose = { start, end, floor, age: 0, speed: 0.42 }
+    }
+    if (this.loose) {
+      const p = this.loose
+      p.age += dt
+      p.speed -= 12 * dt
+      this.blade.position.y += p.speed * dt
+      if (this.blade.position.y <= p.floor) {
+        this.blade.position.y = p.floor
+        p.speed = p.speed < -0.6 ? -p.speed * 0.22 : 0
+      }
+      this.blade.position.x -= Math.cos(this.root.rotation.y) * 1.85 * dt * Math.exp(-3.2 * p.age)
+      this.blade.position.z += Math.sin(this.root.rotation.y) * 1.85 * dt * Math.exp(-3.2 * p.age)
+      this.blade.quaternion.slerpQuaternions(p.start, p.end, T.MathUtils.smoothstep(p.age, 0, 0.39))
+    }
     for (const m of this.materials) m.emissiveIntensity = Math.max(0, m.emissiveIntensity - dt * 6)
     for (const p of this.pieces) {
       p.age += dt
@@ -256,6 +279,7 @@ export class SunBody {
     this.mesh.skeleton.dispose()
     this.mixer.stopAllAction()
     this.root.removeFromParent()
+    this.blade.removeFromParent()
     for (const p of this.pieces) {
       p.mesh.removeFromParent()
       p.mesh.geometry.dispose()
