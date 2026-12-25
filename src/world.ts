@@ -1,3 +1,4 @@
+import { uploadBatch } from './instanceUpload.ts'
 import { makeSurveyDesk } from './chartDesk.ts'
 import { PondLife } from './pondLife.ts'
 import { Lanterns, lamp } from './lanterns.ts'
@@ -1479,8 +1480,7 @@ export class World {
       count++
     }
     mesh.count = count
-    mesh.instanceMatrix.needsUpdate = true
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+    uploadBatch(mesh)
   }
 
   private disposeGroup(group: THREE.Object3D) {

@@ -1,3 +1,5 @@
+import { FieldBatches, ROCKS, SITES, TREES } from './fieldBatches.ts'
+import { uploadBatch } from './instanceUpload.ts'
 import { blessings } from './urns.ts'
 import type { CombatSim } from './combat.ts'
 import { timberAngle } from './timber'
@@ -91,18 +93,10 @@ export class FieldView {
   private box = batch(new THREE.BoxGeometry())
   private chip = batch(new THREE.OctahedronGeometry(), false)
   private rings = batch(new THREE.RingGeometry(0.93, 1, 40).rotateX(-Math.PI / 2), false)
-  private parts = [
-    this.trunk,
-    this.leaves,
-    this.rock,
-    this.box,
-    this.chip,
-    this.rings,
-    this.pots,
-    this.lode,
-    this.hulk,
-    this.bare,
-  ]
+  private trees = [this.trunk, this.leaves, this.bare]
+  private rocks = [this.rock, this.lode, this.hulk]
+  private moving = [this.chip, this.rings, this.pots]
+  private batches = new FieldBatches([])
   private dummy = new THREE.Object3D()
   private color = new THREE.Color()
   private point = new THREE.Vector3()
@@ -122,7 +116,7 @@ export class FieldView {
     for (const mesh of [this.trunk, this.leaves, this.bare, this.rock]) cutAway(mesh.material, mesh !== this.rock)
     needles(this.leaves.material)
     weathered(this.rock.material, { map: 'rock', span: 1.9 })
-    this.root.add(...this.parts)
+    this.root.add(...this.trees, ...this.rocks, this.box, ...this.moving)
     scene.add(this.root)
     this.layer = layer
     // Reading clientWidth every frame forces a synchronous layout whenever the
@@ -140,6 +134,7 @@ export class FieldView {
     this.layer.replaceChildren()
     this.nodes = []
     this.tags = []
+    this.batches = new FieldBatches(field?.nodes ?? [])
     if (!field) return
     for (const n of field.nodes) {
       const label = document.createElement('span')
@@ -186,7 +181,12 @@ export class FieldView {
     const f = this.field
     if (!f) return
     this.root.visible = !sim?.guardian?.cinematic
-    for (const m of this.parts) m.count = 0
+    const buildings = stock.state.buildings
+    const changed = this.batches.changes(this.nodes, buildings, settled.living, settled.leaves, p.x, seen)
+    for (const m of this.moving) m.count = 0
+    if (changed & TREES) for (const m of this.trees) m.count = 0
+    if (changed & ROCKS) for (const m of this.rocks) m.count = 0
+    if (changed & SITES) this.box.count = 0
     if (!this.width) {
       this.width = this.layer.clientWidth
       this.height = this.layer.clientHeight
@@ -206,7 +206,7 @@ export class FieldView {
       const resource = isResource(n)
       const selected = n === nearest
       const depleted = resource && n.cooldown > 0
-      const completed = !resource && stock.buildInfo(kind as Building).completed
+      const completed = !resource && !BUILDINGS[kind as Building].phases[buildings[kind as Building]]
       let hidden = selected || depleted || d > (resource ? (f.camp ? 6.6 : 4) : 10)
       if (!hidden) {
         this.point
@@ -239,7 +239,7 @@ export class FieldView {
       }
       if (tag.hidden !== hidden) tag.el.hidden = tag.hidden = hidden
       // Out of sight: the ground in view, with six metres to spare on every side.
-      if (seen ? x < seen.left || x > seen.right || y < seen.near || y > seen.far : Math.abs(x - p.x) > 25) continue
+      if (!this.batches.visible(index)) continue
       if (kind === 'wood' && settled.living && !depleted && n.fallAge === undefined && sight.crown(x, 2.3, y, 1))
         sight.tree()
       const c = resource ? deposits[n.kind].color : completed ? 0x87f4c8 : 0xffcb76
@@ -248,7 +248,7 @@ export class FieldView {
         this.draw(this.rings, x, 0.062, y, radius, 1, radius, selected ? 0xffffff : c)
       }
       if (!resource) {
-        if (!stock.state.buildings[kind as Building]) {
+        if (changed & SITES && !buildings[kind as Building]) {
           for (let i = 0; i < 4; i++)
             this.draw(
               this.box,
@@ -267,6 +267,7 @@ export class FieldView {
         this.draw(this.chip, x, 0.75 + Math.sin(time * 3) * 0.1, y, 0.14, 0.29, 0.14, c, time)
         continue
       }
+      if (kind === 'wood' ? !(changed & TREES) : !(changed & ROCKS) && kind !== 'essence') continue
       const wobble = Math.sin(n.pulse * 38) * n.pulse * 0.34
       const fraction = 1 - (0.32 * n.progress) / n.hits
       if (kind === 'wood') {
@@ -306,6 +307,23 @@ export class FieldView {
         continue
       }
       if (depleted) continue
+      if (kind === 'essence')
+        for (let i = 0; i < 4; i++) {
+          const a = i * 1.57 + x
+          this.draw(
+            this.chip,
+            x + 0.48 * Math.cos(a),
+            fraction * 1.31,
+            y + 0.48 * Math.sin(a),
+            0.13,
+            0.65 * fraction,
+            0.105,
+            c,
+            a,
+            0.36 + wobble,
+          )
+        }
+      if (!(changed & ROCKS)) continue
       if (kind === 'scrap') {
         this.draw(this.hulk, x, 0, y, fraction, fraction, fraction, 0x9aa3a5, x * 1.7, wobble)
       } else {
@@ -360,22 +378,6 @@ export class FieldView {
           a,
         )
       }
-      if (kind === 'essence')
-        for (let i = 0; i < 4; i++) {
-          const a = i * 1.57 + x
-          this.draw(
-            this.chip,
-            x + 0.48 * Math.cos(a),
-            fraction * 1.31,
-            y + 0.48 * Math.sin(a),
-            0.13,
-            0.65 * fraction,
-            0.105,
-            c,
-            a,
-            0.36 + wobble,
-          )
-        }
     }
     if (sim)
       for (const urn of sim.urns) {
@@ -425,17 +427,9 @@ export class FieldView {
         }
       }
     if (this.quiet) this.rings.count = this.chip.count = 0
-    // Upload only the instances drawn this frame, not the whole 320-slot buffer.
-    for (const m of this.parts) {
-      if (!m.count) continue
-      m.instanceMatrix.clearUpdateRanges()
-      m.instanceMatrix.addUpdateRange(0, m.count * 16)
-      m.instanceMatrix.needsUpdate = true
-      if (m.instanceColor) {
-        m.instanceColor.clearUpdateRanges()
-        m.instanceColor.addUpdateRange(0, m.count * 3)
-        m.instanceColor.needsUpdate = true
-      }
-    }
+    for (const m of this.moving) uploadBatch(m)
+    if (changed & TREES) for (const m of this.trees) uploadBatch(m)
+    if (changed & ROCKS) for (const m of this.rocks) uploadBatch(m)
+    if (changed & SITES) uploadBatch(this.box)
   }
 }
