@@ -694,3 +694,18 @@ dialog.refine {
   color: #a4e7d6;
   font: 600 13px/1.35 var(--sans);
 }
+.lesson-scrub {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0;
+}
+.lesson-scrub input {
+  flex: 1;
+  min-width: 24px;
+  height: 36px;
+  accent-color: #e7bf74;
+  touch-action: pan-y;
+}
+.lesson-scrub button { width: 76px; }
+.lesson-film video { cursor: pointer; }

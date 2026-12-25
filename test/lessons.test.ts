@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { examples, lessons } from '../src/lessons.ts'
+import { examples, lessons, prestigeLessons } from '../src/lessons.ts'
 import { SKILLS } from '../src/talents.ts'
 import { CombatSim } from '../src/combat.ts'
 // @ts-expect-error The same unbundled JS module runs in the recorder and under Node.
@@ -10,17 +10,18 @@ import { setup } from '../scripts/lesson-scenes.mjs'
 
 test('each movement has a unique, seekable 60 fps clip with its own cover and a valid key frame', () => {
   const media = 'public/media/'
+  const all = { ...lessons, ...prestigeLessons }
   const unique = new Set<string>()
   assert.deepEqual(
     readdirSync(media)
       .filter((f) => f.endsWith('.mp4'))
       .sort(),
-    Object.keys(lessons)
+    Object.keys(all)
       .map((k) => k + '.mp4')
       .sort(),
   )
-  for (const [name, [tick, input, outcome]] of Object.entries(lessons)) {
-    assert.ok(Object.hasOwn(SKILLS, name) && input && outcome, name)
+  for (const [name, [tick, input, outcome]] of Object.entries(all)) {
+    assert.ok((Object.hasOwn(SKILLS, name) || Object.hasOwn(prestigeLessons, name)) && input && outcome, name)
     const file = readFileSync(media + name + '.mp4')
     const stamp = createHash('sha256').update(file).digest('hex')
     assert.ok(!unique.has(stamp), name)
@@ -81,4 +82,36 @@ test('demolition, rescue and wing loss are actual combat events in their demonst
 
 test('all nodes have exactly one explanation format', () => {
   assert.deepEqual([...Object.keys(lessons), ...Object.keys(examples)].sort(), Object.keys(SKILLS).sort())
+})
+
+test('each Prestige clip shows its named skill at the cue in the recorded simulation', () => {
+  for (const [name, [frame]] of Object.entries(prestigeLessons)) {
+    const shot = setup(CombatSim, name)
+    const sim: CombatSim = shot.s
+    for (let t = 0; t < shot.len; t++) {
+      shot.step(t)
+      if (t !== frame) continue
+      if (name === 'twin-grip') {
+        assert.equal(sim.player.magazine, 12)
+        assert.equal(sim['volleys'], 6)
+        assert.deepEqual(shot.hits, [frame, frame])
+        assert.ok(sim.events.some((e) => e.type === 'power'))
+      } else if (name === 'rolling-belt') {
+        assert.equal(sim['magazines'].pistol, 0)
+        assert.equal(sim.currentWeapon, 'smg')
+      } else if (name === 'crossfire') {
+        assert.deepEqual(shot.hits, [frame, frame])
+        assert.equal(new Set(sim.events.filter((e) => e.type === 'hit').map((e) => e.targetId)).size, 2)
+      } else {
+        assert.equal(sim.perfectReloads, 1)
+        assert.ok(sim['steadyUntil'] > sim.tick)
+        assert.equal(sim.currentWeapon, 'pistol')
+      }
+    }
+    if (name === 'rolling-belt') {
+      assert.equal(shot.cycles, 1)
+      assert.equal(sim['magazines'].smg, 24)
+      assert.equal(sim['magazines'].pistol, 11)
+    }
+  }
 })

@@ -77,3 +77,12 @@ export const examples: Partial<Record<Skill, string>> = {
   array: 'All relays · 2 s → 1.84 s',
   permafrost: 'Freeze · 1.75 s → 2.25 s',
 }
+
+// Separate from skills purchased with SP. Each tick is the first visible result
+// of the exercise in scripts/prestige-scenes.mjs.
+export const prestigeLessons = {
+  'twin-grip': [90, 'Fire six pairs near two targets', '24 → 12 rounds · the sixth volley arcs'],
+  'rolling-belt': [42, 'Hold Fire through two magazines', 'Pistol → Dual SMG → both reload'],
+  crossfire: [28, 'Split aim · fire at the first target', 'Both hands connect on different targets'],
+  'last-click': [90, 'Tap Reload in gold, then swap', 'First swap · 0.4 s steady aim'],
+} as const satisfies Record<string, Lesson>

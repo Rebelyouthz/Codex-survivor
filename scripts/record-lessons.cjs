@@ -25,6 +25,7 @@ const fs = require('node:fs'),
     await p.goto('http://127.0.0.1:3163/studio')
     await p.evaluate(async () => {
       const { timberAngle } = await import('/src/timber.ts')
+      const { pairedHUD } = await import('/scripts/prestige-scenes.mjs')
       const { setup } = await import('/scripts/lesson-scenes.mjs')
       const { Actors } = await import('/src/actors.ts'),
         { CombatSim } = await import('/src/combat.ts')
@@ -64,7 +65,7 @@ const fs = require('node:fs'),
       scene.background = new T.Color(0x26373e)
       const actor = new Actors(scene)
       await actor.flies.prepare()
-      const targets = (await import('/scripts/practice.mjs')).practice(T,scene,actor)
+      const targets = (await import('/scripts/practice.mjs')).practice(T, scene, actor)
       const pine = new T.Group(),
         wall = new T.Group(),
         reach = new T.Group()
@@ -100,6 +101,26 @@ const fs = require('node:fs'),
       ring.rotation.x = -Math.PI / 2
       ring.position.y = 0.019
       reach.add(ring)
+      // A brass sight scale on the floor keeps the training range legible at phone size.
+      const dial = new T.Group()
+      scene.add(dial)
+      for (let i = 0; i < 64; i++) {
+        const a = (i * Math.PI) / 32,
+          r = 2.57
+        const tick = new T.Mesh(
+          new T.BoxGeometry(0.016, 0.006, i % 4 ? 0.075 : 0.21),
+          new T.MeshStandardMaterial({ color: 0xbe995a, metalness: 0.48, roughness: 0.52 }),
+        )
+        tick.position.set(Math.sin(a) * r, 0.01, Math.cos(a) * r)
+        tick.rotation.y = a
+        dial.add(tick)
+      }
+      for (const x of [-1.86, 1.82]) {
+        const footing = new T.Mesh(new T.RingGeometry(0.54, 0.56, 48), new T.MeshBasicMaterial({ color: 0x608384 }))
+        footing.position.set(x, 0.012, 0)
+        footing.rotation.x = -Math.PI / 2
+        dial.add(footing)
+      }
       const hud = document.createElement('canvas')
       hud.width = 640
       hud.height = 360
@@ -110,6 +131,9 @@ const fs = require('node:fs'),
         name = id
         t = 0
         sceneData = setup(CombatSim, name)
+        dial.visible = !!sceneData.rank
+        scene.fog = sceneData.rank ? new T.FogExp2(0x0c1e26, 0.042) : null
+        scene.background.setHex(sceneData.rank ? 0x0c1e26 : 0x26373e)
         pine.visible = id === 'forester'
         wall.visible = sceneData.cover && !pine.visible
         reach.visible = sceneData.pull
@@ -137,8 +161,18 @@ const fs = require('node:fs'),
           (wide ? 7.04 : 5.82) - (0.24 * t) / sceneData.len,
         )
         cam.lookAt(focus, high ? 1.34 : 1.13, 0)
+        if (sceneData.rank) {
+          const u = t / sceneData.len,
+            side = sceneData.rank === 3
+          cam.position.set(
+            side ? -2.8 + 1.7 * u : sceneData.rank === 1 ? -1.65 + 1.4 * u : 1.55 - u,
+            side ? 5.5 : sceneData.rank === 4 ? 2.45 : 3.58,
+            side ? 5.45 : 6.14 - 0.42 * u,
+          )
+          cam.lookAt(-0.08, 1.02, side ? -0.69 : 0.08)
+        }
         actor.sync(s, 1 / 60, cam)
-        targets(s,t)
+        targets(s, t)
         renderer.render(scene, cam)
         let output = renderer.domElement
         const { player } = s
@@ -204,6 +238,11 @@ const fs = require('node:fs'),
           ctx.fillStyle = '#a1f3e5'
           ctx.fillText(value, 27, 37)
         }
+        if (sceneData.rank) {
+          output = hud
+          ctx.drawImage(renderer.domElement, 0, 0)
+          pairedHUD(ctx, sceneData, cam, t, T)
+        }
         t++
         return output.toDataURL('image/jpeg', 0.965).split(',')[1]
       }
@@ -256,7 +295,19 @@ const fs = require('node:fs'),
       ff.stdin.end()
       if ((await done)[0] !== 0) throw Error(id)
       fs.renameSync(file + '.part.mp4', file + '.mp4')
-      execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', file + '.mp4', '-frames:v', '1', file + '.webp'])
+      const still = { 'twin-grip': 22, 'rolling-belt': 42, crossfire: 28, 'last-click': 48 }[id] ?? 0
+      execFileSync('ffmpeg', [
+        '-v',
+        'error',
+        '-y',
+        '-ss',
+        String(still / 60),
+        '-i',
+        file + '.mp4',
+        '-frames:v',
+        '1',
+        file + '.webp',
+      ])
       console.log(id, len, Date.now() - start, JSON.stringify(await p.evaluate(() => window.log)).slice(0, 480))
     }
   } finally {

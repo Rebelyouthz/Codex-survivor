@@ -1,4 +1,4 @@
-import { examples, lessons, type Lesson } from './lessons.ts'
+import { examples, lessons, prestigeLessons, type Lesson } from './lessons.ts'
 import { mediaFile } from './media.ts'
 import { BRANCHES, SKILLS, type Skill } from './talents.ts'
 import type { Progression, ProgressionState } from './progression.ts'
@@ -36,7 +36,14 @@ const graph = BRANCHES.flatMap((b, i) => {
 const at = (id: Skill) => graph.find((n) => n.id === id)!
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 // Borrow the playing element. Even in the offline edition a second decoder is unnecessary.
-function watchLesson(tape: HTMLVideoElement, trigger: HTMLElement, name: string, help: string, lesson: Lesson) {
+function watchLesson(
+  tape: HTMLVideoElement,
+  trigger: HTMLElement,
+  name: string,
+  help: string,
+  lesson: Lesson,
+  standalone = false,
+) {
   const panel = document.createElement('dialog')
   panel.className = 'lesson-player'
   panel.setAttribute('aria-label', name + ' demonstration')
@@ -49,15 +56,43 @@ function watchLesson(tape: HTMLVideoElement, trigger: HTMLElement, name: string,
   const track = film.querySelector<HTMLElement>('.lesson-track')!
   const progress = track.querySelector('i')!
   const cue = (lesson[0] + 4) / 60
+  const scrub = document.createElement('input')
+  scrub.type = 'range'
+  scrub.min = '0'
+  scrub.step = '1'
+  scrub.value = '0'
+  scrub.setAttribute('aria-label', 'Frame')
+  const toggle = document.createElement('button')
+  toggle.type = 'button'
+  toggle.textContent = 'Play'
+  const controls = document.createElement('div')
+  controls.className = 'lesson-scrub'
+  controls.append(toggle, scrub)
+  panel.querySelector('.lesson-notes')!.prepend(controls)
   let seekOnLoad = false
   const mark = () => {
     if (seekOnLoad) tape.currentTime = cue
+    if (tape.duration > 0) scrub.max = String(Math.round(tape.duration * 60) - 1)
     if (tape.duration > 0) track.style.setProperty('--cue', (100 * cue) / tape.duration + '%')
   }
   const paint = () => {
     if (!(tape.duration > 0)) return
+    scrub.value = String(Math.floor(tape.currentTime * 60 + 0.0001))
     progress.style.transform = 'scaleX(' + tape.currentTime / tape.duration + ')'
     panel.classList.toggle('lesson-hit', tape.currentTime >= lesson[0] / 60)
+  }
+  let frame = 0
+  const follow = () => {
+    paint()
+    if (panel.open && !tape.paused) frame = requestAnimationFrame(follow)
+  }
+  tape.onpause = () => {
+    toggle.textContent = 'Play'
+  }
+  tape.onplaying = () => {
+    toggle.textContent = 'Pause'
+    cancelAnimationFrame(frame)
+    follow()
   }
   tape.onloadedmetadata = mark
   tape.ontimeupdate = paint
@@ -65,15 +100,26 @@ function watchLesson(tape: HTMLVideoElement, trigger: HTMLElement, name: string,
   mark()
   panel.querySelector('.lesson-notes b')!.textContent = lesson[1]
   panel.querySelector('.lesson-notes small')!.textContent = lesson[2]
-  const [close, replay, speed, moment] = panel.querySelectorAll('button')
+  const close = panel.querySelector('header button') as HTMLButtonElement
+  const [replay, speed, moment] = panel.querySelectorAll<HTMLButtonElement>('nav button')
   close.onclick = () => panel.close()
   const play = () => {
     seekOnLoad = false
     tape.dataset.intent = 'play'
     if (tape.hasAttribute('src'))
       void tape.play().catch(() => {
-        /* Keep native controls available. */
+        if (panel.open && tape.dataset.intent === 'play') tape.controls = true
       })
+  }
+  const pause = () => {
+    tape.dataset.intent = 'pause'
+    tape.pause()
+  }
+  toggle.onclick = tape.onclick = () => (tape.paused ? play() : pause())
+  scrub.oninput = () => {
+    pause()
+    seekOnLoad = false
+    tape.currentTime = (Number(scrub.value) + 0.1) / 60
   }
   replay.onclick = () => {
     tape.currentTime = 0
@@ -92,11 +138,20 @@ function watchLesson(tape: HTMLVideoElement, trigger: HTMLElement, name: string,
   }
   panel.onkeydown = (e) => e.stopPropagation()
   panel.onclose = () => {
-    tape.onloadedmetadata = tape.ontimeupdate = tape.onseeked = null
+    cancelAnimationFrame(frame)
+    tape.onpause = tape.onclick = null
+    tape.onplaying = tape.onloadedmetadata = tape.ontimeupdate = tape.onseeked = null
     tape.controls = false
     tape.playbackRate = 1
-    trigger.prepend(tape)
     panel.remove()
+    if (standalone) {
+      tape.pause()
+      tape.removeAttribute('src')
+      tape.load()
+      trigger.focus({ preventScroll: true })
+      return
+    }
+    trigger.prepend(tape)
     if (reduced() || !trigger.isConnected) {
       tape.dataset.intent = 'pause'
       tape.pause()
@@ -105,7 +160,7 @@ function watchLesson(tape: HTMLVideoElement, trigger: HTMLElement, name: string,
   }
   document.body.append(panel)
   panel.showModal()
-  tape.controls = true
+  tape.controls = false
   tape.currentTime = 0
   play()
 }
@@ -170,7 +225,10 @@ export function openTree(
     const prestige = document.createElement('button')
     prestige.textContent = '◆ Prestige · ' + game.state.paths.prestige + '/4'
     prestige.style.color = '#ffda91'
-    prestige.onclick = () => openPrestige(game)
+    prestige.onclick = () => {
+      release()
+      openPrestige(game, render)
+    }
     $('nav').prepend(prestige)
   }
   const space = $('.star-space'),
@@ -454,39 +512,39 @@ export function openTree(
   center(true)
 }
 
-function openPrestige(game: Progression) {
+function openPrestige(game: Progression, resume: () => void) {
   const view = document.createElement('dialog')
   view.className = 'prestige-path'
   const nodes = [
     [
       'Twin Grip',
       'Dual SMG fires two rounds every 0.15 s at 90% damage each. The final odd round fires alone. Every sixth paired volley arcs for 35% within 4 m.',
-      '24   →   22',
+      'twin-grip',
     ],
     [
       'Rolling Belt',
       'Empty two different guns in one run. Cycle loaded firearms, then reload them from their own reserves. Select your preferred order.',
-      'I    →    II    →    ↻',
+      'rolling-belt',
     ],
     [
       'Crossfire',
       'Hit different targets with opposite hands within one second. Split aim lets the left gun seek a second target.',
-      '↖      ↗',
+      'crossfire',
     ],
     [
       'Last Click',
       'Land three perfect shared reloads. The next firearm swap after each perfect rack reload steadies aim for 0.4 seconds.',
-      '◎   0.4 s',
+      'last-click',
     ],
-  ]
+  ] as const
   function draw() {
     const p = game.state.paths
     view.innerHTML = `<header><small>MEMORY WEAVE   /   PRESTIGE</small><button aria-label="Close" data-return>×</button></header>
    <h2>Two hands, one path</h2><p>Earn these skills in combat. Your levels and equipment stay with you.</p>
    ${nodes
      .map(
-       ([title, text, glyph], i) => `<section class="${i < p.prestige ? 'earned' : ''}">
-     <strong>${glyph}</strong>
+       ([title, text, key], i) => `<section class="${i < p.prestige ? 'earned' : ''}">
+     <button class="prestige-film" data-reel="${i}" aria-label="Watch ${title}"><img alt="" width="640" height="360" src="${mediaFile(key + '.webp')}"><span>▷ Watch</span></button>
      <div><small>${i < p.prestige ? '◆ LEARNED' : i === p.prestige ? '◇ NEXT' : 'LOCKED'}${i === 3 ? ' · ' + p.locks + ' / 3' : ''}</small>
      <h3>${title}</h3><p>${text}</p>
      ${i === 1 && p.prestige >= 2 ? `<button data-mode="reverse">Order · ${p.reverse ? 'Reverse' : 'Holster'}</button>` : i === 2 && p.prestige >= 3 ? `<button data-mode="split">Aim · ${p.split ? 'Split' : 'Focused'}</button>` : ''}</div></section>`,
@@ -496,6 +554,18 @@ function openPrestige(game: Progression) {
   view.onclick = (e) => {
     const button = (e.target as HTMLElement).closest('button')
     if (!button) return
+    if (button.dataset.reel !== undefined) {
+      const [title, help, key] = nodes[Number(button.dataset.reel)]
+      const tape = document.createElement('video')
+      tape.className = 'move-reel'
+      tape.playsInline = tape.loop = tape.defaultMuted = tape.muted = true
+      tape.setAttribute('aria-label', title + ' demonstration')
+      tape.poster = mediaFile(key + '.webp')
+      tape.src = mediaFile(key + '.mp4')
+      tape.preload = 'auto'
+      watchLesson(tape, button, title, help, prestigeLessons[key], true)
+      return
+    }
     const key = button.dataset.mode
     if (key === 'reverse' || key === 'split') {
       game.setPrestige(key)
@@ -503,7 +573,10 @@ function openPrestige(game: Progression) {
       view.querySelector<HTMLButtonElement>('[data-mode="' + key + '"]')?.focus()
     } else view.close()
   }
-  view.onclose = () => view.remove()
+  view.onclose = () => {
+    view.remove()
+    resume()
+  }
   document.body.append(view)
   draw()
   view.showModal()

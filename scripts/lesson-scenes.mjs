@@ -1,6 +1,8 @@
+import { pairedLesson } from './prestige-scenes.mjs'
 import { PINE_STRENGTH, LANDING } from '../src/timber.ts'
 // Fixed 60 Hz simulation. Never sample the render machine's wall clock.
 export function setup(CombatSim, id) {
+  if (['twin-grip', 'rolling-belt', 'crossfire', 'last-click'].includes(id)) return pairedLesson(CombatSim, id)
   const guard = ['block', 'counter', 'mirror'].includes(id)
   const dash = ['dash', 'wake', 'slide', 'backdraft', 'drawcut', 'rush', 'afterimage', 'slip'].includes(id)
   const cover = ['forester', 'splinter', 'salvage', 'quarry'].includes(id)

@@ -1350,13 +1350,6 @@
   padding: 14px 0;
   border-top: 1px solid #8e987855;
 }
-.prestige-path strong {
-  flex: 0 0 24%;
-  text-align: center;
-  color: #bed3cd;
-  white-space: pre;
-  font: 600 clamp(12px, 2.4vw, 17px) monospace;
-}
 .prestige-path h2,
 .prestige-path h3 {
   margin: 0.3em 0;
@@ -1374,7 +1367,7 @@
   font: 600 11px monospace;
   letter-spacing: 0.13em;
 }
-.prestige-path .earned :is(small, strong) {
+.prestige-path .earned small {
   color: #89efd8;
 }
 .prestige-path button {
@@ -1382,4 +1375,45 @@
   border: 1px solid #c0a56380;
   background: #152f30;
   color: #ffde9e;
+}
+.prestige-path .prestige-film {
+  padding: 3px;
+  position: relative;
+  flex: 0 0 34%;
+  border-color: #9c8251;
+  background: #041518;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.prestige-film img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.prestige-film span {
+  display: block;
+  padding: 5px;
+  color: #e7d8b8;
+  font: 600 12px system-ui;
+  letter-spacing: 0.03em;
+}
+.prestige-path .prestige-film:is(:focus-visible, :hover) {
+  border-color: #eeca7f;
+  box-shadow: 0 0 16px #f4c27e38;
+}
+@media (max-width: 480px) {
+  .prestige-path section {
+    gap: 11px;
+    align-items: flex-start;
+  }
+  .prestige-path h3 {
+    font-size: 1.12rem;
+  }
+  .prestige-path p {
+    font-size: 13px;
+  }
+  .prestige-path .prestige-film {
+    margin-top: 5px;
+    flex-basis: 32%;
+  }
 }
