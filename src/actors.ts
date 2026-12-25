@@ -2853,6 +2853,62 @@ export class Actors {
   private power(event: CombatEvent) {
     const radius = Math.max(0.8, event.power)
     const cast = event.powerPhase === 'cast'
+    if (event.source === 'flareguard') {
+      this.poolFx('ring', event.x, event.y, 0.65, 0, 0, 0, 0.24, radius, HOT_CORE)
+      for (let i = 0; i < 20; i++) {
+        const a = (i * TAU) / 20,
+          v = radius * (i % 2 ? 3 : 4)
+        this.poolFx(
+          'afterglow',
+          event.x,
+          event.y,
+          0.68,
+          Math.cos(a) * v,
+          Math.sin(a) * v,
+          0.08,
+          0.23,
+          0.26,
+          i % 2 ? GOLD : WHITE,
+        )
+      }
+      return
+    }
+    if (event.source === 'backtrace') {
+      for (let i = 0; i <= 12; i++) {
+        const t = i / 12
+        this.poolFx(
+          'afterglow',
+          event.x + event.dx * t,
+          event.y + event.dy * t,
+          0.42 + 0.48 * Math.sin(Math.PI * t),
+          0,
+          0,
+          0.6,
+          0.18 + t * 0.16,
+          0.41,
+          i % 3 ? WATER : WHITE,
+        )
+      }
+      this.poolFx('ring', event.x + event.dx, event.y + event.dy, 0.11, 0, 0, 0, 0.38, 0.96, WATER)
+      return
+    }
+    if (event.source === 'tuningfork') {
+      this.chips(event.x, event.y, 9, 0.72, 3.8, STONE)
+      for (let i = 0; i < 3; i++)
+        this.poolFx(
+          'ring',
+          event.x,
+          event.y,
+          0.09 + 0.13 * i,
+          0,
+          0,
+          0.1,
+          0.3 + i * 0.12,
+          radius * (1 - 0.12 * i),
+          i === 1 ? WHITE : LIGHTNING,
+        )
+      return
+    }
     if (event.source === 'hourglass') {
       // Black sand runs out from under her feet and hangs in the air.
       for (let i = 0; i < 3; i++) this.poolFx('ring', event.x, event.y, 0.12 + 0.1 * i, 0, 0, 0, 0.55 + 0.16 * i, radius * (1 - 0.2 * i), SANDS)
@@ -4266,6 +4322,11 @@ export class Actors {
     this.flies.finish(dt, sim)
     this.omens.finish()
 
+    const trace = sim.returnPoint
+    if (trace && !sim.finale) {
+      this.draw(this.auras, trace.x, trace.y, 0.1, 0.46, 1, 0.46, 0, WATER)
+      this.draw(this.sparks, trace.x, trace.y, 0.28, 0.09, 0.21, 0.09, sim.elapsed * 4, WHITE)
+    }
     this.travel.begin(sim.player.x, sim.player.y, dt)
     if (!sim.finale && (sim.powerLevels.sunbee || sim.powerLevels.sandclock || sim.powerLevels.lodestar))
       this.drawSky(sim)

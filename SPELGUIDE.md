@@ -526,6 +526,16 @@ Each is an alternative member of an existing inscription family. The first artif
 
 **Side trail swordplay** · Face incoming fire and time a cut. The blade destroys shots inside its forward arc. On Glass Pass it sends them back as ice at triple power for one hit. Connect the third cut of a combo to take 45% less damage for 0.4 seconds while holding the katana.
 
+### One active slot
+
+Discover Backlight, Retrace and Tuning Fork in the Vault. During an expedition choose one on a level hand. **V**, **L3** or the touch badge activates it. A new pick shows which ability it replaces. The relic stays equipped, with its active power set aside until the run ends. Replacing a power carries over the filled fraction of the recharge ring. Chests can improve the selected action but cannot switch it. The slot is separate from passive, environment and automatic cards.
+
+* **Backlight** sends incoming enemy shots directly away at the same speed. Friendly shots, shots moving away and boss volleys are untouched.
+* **Retrace** returns Liv to her footprints from 0.8 seconds ago and briefly guards her. Move at least half a metre. Walls, an active dash or missing history cancel the return.
+* **Tuning Fork** breaks one nearby stone or iron deposit and pushes foes away from it. Its 7 m search falls back to the nearest foe on bare ground. Normal drops and regrowth apply.
+
+If no valid target is available, the action keeps its charge. Each rank improves the action and shortens recovery. Inspect the card to compare its effect and recharge time.
+
 ### Solar Eclipse and three automatic powers
 
 Discover the cards in the Vault or card chests. Take them from level hands in an expedition. The Mission House offers two circuit upgrades per power under Power Mods. At rank 4 you can spend two tuning points to change the pattern.

@@ -176,6 +176,21 @@ export class FieldWork {
     }
   }
 
+  /** Break one real mineral seam. This uses the same depletion, drops and respawn as a weapon hit. */
+  resonate(x: number, y: number, range: number) {
+    if (this.camp || !this.spill) return
+    let best: FieldNode | undefined,
+      d2 = range * range
+    for (const n of this.nodes) {
+      if (n.cooldown || n.fallAge !== undefined || (n.kind !== 'stone' && n.kind !== 'ore')) continue
+      const d = (x - n.x) ** 2 + (y - n.y) ** 2
+      if (d < d2 || (!best && d === d2)) {
+        best = n
+        d2 = d
+      }
+    }
+    if (best && this.strike(best, best.x - x, best.y - y, Math.max(TOUGH.stone, TOUGH.ore)) === 'broken') return best
+  }
   /** A blow or a shot. It shakes the thing, and in the field a few of them break it. */
   strike(n: FieldNode, dx: number, dy: number, power: number): 'shaken' | 'broken' | undefined {
     if (n.cooldown || n.fallAge !== undefined || !isResource(n)) return

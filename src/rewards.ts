@@ -95,6 +95,32 @@ function gem(x: number, y: number, r: number, shade: string, face: string, light
 }
 
 const weaponArt = {
+  flareguard:
+    radial(12, paint('ffb33f', 'M29 12 32 1 35 12Z')) +
+    disc('f9902d', 23) +
+    disc('552337', 20) +
+    disc('ffd45e', 11) +
+    paint('fff9da', 'M4 35 24 31 32 18 40 31 60 35 35 38 32 50 29 38Z') +
+    pair(paint('ffe48e', 'M15 20 9 23 14 29 13 24 23 28 24 25 14 22Z')) +
+    shine,
+  backtrace:
+    disc('1c334d', 25) +
+    disc('315e66', 22) +
+    paint('44e4c1', 'M16 20Q51-1 60 35Q54 22 38 27L22 33 29 45 1 33 12 6Z') +
+    paint('e2fff4', 'M16 20Q38 5 54 21Q34 13 17 26L12 6ZM1 33 26 39 29 45Z') +
+    paint('64eac5', 'M55 44Q44 59 22 50Q47 64 59 48L62 55 63 36 45 45Z') +
+    disc('f9ffff', 4, 37, 35) +
+    disc('91e5ed', 2, 45, 33) +
+    shine,
+  tuningfork:
+    radial(8, paint('86aaff', 'M32 1 35 9H29Z')) +
+    disc('2a3063', 22) +
+    paint('7889cb', 'M10 5 18 3 22 30Q32 42 42 30L46 3 54 5 49 34Q47 41 36 44V58H28V44Q17 41 15 34Z') +
+    paint('f1f8ff', 'M10 5 14 4 19 31 24 38 15 34ZM46 3H51L45 33 37 37 42 30Z') +
+    paint('b4fbff', 'M32 7 39 20 32 34 25 20Z') +
+    disc('e6923c', 6, 32, 57) +
+    disc('fff4cc', 3, 32, 57) +
+    shine,
   lodestar:
     disc('421d25', 27) +
     disc('b27132', 25) +

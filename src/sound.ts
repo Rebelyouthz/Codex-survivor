@@ -463,7 +463,18 @@ export class GameSound {
           this.tone('clip', 900, 480, 0.13, 0.14, 'triangle')
           break
         case 'power':
-          if (event.powerId === 'lodestar') {
+          if (event.source === 'flareguard') {
+            this.noise('backlight', 3720, 0.24, 0.24)
+            this.tone('solar-deflect', 230, 1510, 0.21, 0.14, 'triangle')
+          } else if (event.source === 'backtrace') {
+            this.tone('trace-back', 930, 92, 0.21, 0.15, 'sine')
+            this.noise('trace-slip', 1570, 0.14, 0.21)
+            this.tone('trace-land', 325, 595, 0.18, 0.11, 'sine', 0.11)
+          } else if (event.source === 'tuningfork') {
+            this.noise('fork-knock', 420, 0.18, 0.33)
+            this.tone('fork-a', 784, 783, 0.72, 0.11, 'sine')
+            this.tone('fork-b', 790, 789, 0.69, 0.09, 'sine')
+          } else if (event.powerId === 'lodestar') {
             if (event.powerPhase === 'cast') {
               this.tone('weight-fall', event.source === 'eclipse' ? 1260 : 510, 85, 0.4, 0.14, 'triangle')
               this.noise('chain-slide', 4200, 0.25, 0.09)

@@ -1,3 +1,4 @@
+import { isAction } from './fieldActions.ts'
 import { formFor } from './forms.ts'
 import { mediaFile } from './media.ts'
 import { spinReels } from './reels.ts'
@@ -221,7 +222,11 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
   const environment = FIELD_CARDS.some((c) => c.id === card.id)
   rank.append(
     node('b', 'card-grade', card.rarity),
-    node('span', 'card-kind', environment ? 'Environment' : cardKinds[card.kind]),
+    node(
+      'span',
+      'card-kind',
+      isAction(card.id) ? 'Active · V / L3' : environment ? 'Environment' : cardKinds[card.kind],
+    ),
   )
   const name = node('strong', '', unlock ? 'Fuse · ' + unlock[2] : card.title)
   const description = node(
@@ -236,6 +241,7 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
     if (run.powerLevels[partner]) description.textContent += ' Synergy when both reach rank 3.'
   }
   const metric = node('em', 'card-stat')
+  if (isAction(card.id)) metric.style.textWrap = 'balance'
   const after = cardMetric(card, tuning, run)
   const before = card.level ? cardMetric(card, tuning, run, true) : ''
   for (const [i, part] of gain(before, after).entries()) {
@@ -284,6 +290,7 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
         ? '◇ ' + pair[2] + ' · ' + (run.cardLevels[card.id === pair[0] ? pair[1] : pair[0]] ?? 0) + '/' + MAX_RANK
         : 'This run',
   )
+  if (isAction(card.id)) bond.textContent = run.actionSwap(card.id)
   face.append(rank, name, metric, growth, bond, node('span', 'tablet-action', 'Inspect  ›'))
   button.title = description.textContent ?? ''
   button.append(frame, seal, face)

@@ -244,3 +244,36 @@ test('a single marked brute takes the bee and weight hunter bonuses on their res
   tick(s, 48)
   assert.ok(Math.abs(9000 - foe1.health - damage) < 0.001)
 })
+
+test('Packed targeting matches the full density search, including inactive bodies, boundaries and ties', () => {
+  const { sky, s } = setup()
+  const crowd = s.enemies
+  for (const e of crowd) {
+    e.active = e.id % 7 !== 0
+    e.x = ((e.id * 79) % 39) - 19
+    e.y = ((e.id * 17) % 29) - 14
+    e.kind = e.id % 5 === 0 ? 'brute' : 'grunt'
+  }
+  for (const n of [256, 3, 64, 128, 1, 0]) {
+    const list = crowd.slice(0, n).reverse()
+    const active = list.filter((e) => e.active)
+    for (const radius of [0, 1, 2.4, 4]) {
+      for (const armor of [true, false]) {
+        const scored = active
+          .filter((e) => e.x ** 2 + e.y ** 2 <= 144)
+          .map((e) => {
+            const density = radius ? active.filter((o) => (o.x - e.x) ** 2 + (o.y - e.y) ** 2 <= radius ** 2).length : 0
+            return { e, score: density + (armor && e.kind === 'brute' ? 2 : 0), d: e.x ** 2 + e.y ** 2 }
+          })
+          .sort((a, b) => b.score - a.score || a.d - b.d || a.e.id - b.e.id)
+        assert.equal(sky.target(point, list, 12, radius, armor), scored[0]?.e)
+      }
+    }
+  }
+  const [a, b, outsider] = crowd
+  Object.assign(a, { x: -12, y: 0, active: true })
+  Object.assign(b, { x: 12, y: 0, active: true })
+  Object.assign(outsider, { x: 13, y: 0, active: true })
+  assert.equal(sky.target(point, [b, a], 12, 1, false), a)
+  assert.equal(sky.target(point, [b, a, outsider], 12, 1, false), b)
+})

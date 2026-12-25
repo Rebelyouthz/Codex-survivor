@@ -1,4 +1,17 @@
 import {
+  actionCards,
+  fieldActions,
+  isAction,
+  cooldown,
+  Footprints,
+  flash,
+  flashRadius,
+  traceGuard,
+  forkRadius,
+  forkHit,
+  type FieldAction,
+} from './fieldActions.ts'
+import {
   Weaver,
   reflect,
   pinTogether,
@@ -229,6 +242,7 @@ export type EventType =
   | 'phase'
   | 'special'
   | 'power'
+  | 'action-miss'
   | 'charge'
   | 'surge'
   | 'rupture'
@@ -354,6 +368,7 @@ export interface CombatOptions {
   /** Extra redraws of the cards, packed for the trip. */
   rerolls?: number
   blastBlocked?: (x: number, y: number, u: number, v: number) => boolean
+  breakDeposit?: (x: number, y: number, range: number) => Point | undefined
   traceScenery?: (x0: number, y0: number, x1: number, y1: number, power: number, normal?: Point) => number | undefined
   /** A cut or a blast goes through whatever grows and lies there too. */
   sweepScenery?: (
@@ -1186,6 +1201,7 @@ const reactions = ['watch-eye', 'trail-nose', 'wing-guard']
 export const petSlot = (id: string) =>
   commands.includes(id) ? 'Pet command' : reactions.includes(id) ? 'Pet reaction' : undefined
 export const VAULT: readonly CardDefinition[] = [
+  ...actionCards,
   {
     id: 'fetch-find',
     title: 'Fetch',
@@ -2760,7 +2776,7 @@ export class CombatSim {
     const rolls = chest.source === 'ringbreaker' ? 2 : CHEST_GIFTS[grade]!
     for (let i = 0; i < rolls; i++) {
       const { manuals, powers, passive, own } = this.deck()
-      const all = [...own, ...powers, ...passive, ...manuals]
+      const all = [...own, ...powers, ...passive.filter((c) => !isAction(c.id) || c.id === this.action), ...manuals]
       const held = all.filter((c) => this.cardLevel(c.id) || this.loadout.includes(c.id as WeaponId))
       // What she carries comes first, then something new she has room for. Twice the same is the last resort.
       const other = (c: CardDefinition) => !gifts.some((g) => g.id === c.id)
@@ -3191,6 +3207,11 @@ export class CombatSim {
     other.reloadAttempt = this.reloadAttempt
     other.reloadDuration = this.reloadDuration
     other.volleys = this.volleys
+    if (this.action) {
+      other.action = this.action
+      other.relicCharge = this.relicCharge
+      other.footprints.reset()
+    }
     other.steady = this.steady
     other.steadyUntil = other.tick + Math.max(0, this.steadyUntil - this.tick)
     other.frostCount = this.frostCount
@@ -3205,6 +3226,7 @@ export class CombatSim {
       seed: this.pathSeed ^ 0xd69ee8,
       passage: 'archive',
       route: false,
+      breakDeposit: undefined,
       traceScenery: undefined,
       blastBlocked: undefined,
       sweepScenery: undefined,
@@ -3788,6 +3810,10 @@ export class CombatSim {
     const auto = this.oneHand && !this.player.blocking && !input.interact && !input.working && this.autoAim()
     this.updateMovement(input, auto)
     const combatActive = !this.perimeter || this.updatePerimeter()
+    if (combatActive && this.action) {
+      this.stepAction(input)
+      if (this.finale || this.status !== 'active') return
+    }
     if (combatActive && this.origin.patterns?.[this.currentWeapon]?.sight) this.guideSight()
     if (this.embers.length) this.heatEdge()
     if (this.stabTick > 0 && this.stabTick <= this.tick) {
@@ -3968,6 +3994,11 @@ export class CombatSim {
         this.charge = Math.min(12, this.charge + 3)
       } else this.player.health = Math.min(this.player.maxHealth, this.player.health + 45)
       return
+    }
+    if (isAction(id) && this.action !== id) {
+      if (!this.action && !this.relicPower) this.relicCharge = 1
+      this.action = id
+      this.footprints.reset()
     }
     if (choice.kind === 'calling') {
       this.calling = id as CallingId
@@ -4676,6 +4707,7 @@ export class CombatSim {
   private passive(card: Pick<CardDefinition, 'id' | 'kind'>) {
     return (
       !petSlot(card.id) &&
+      !isAction(card.id) &&
       !isField(card.id) &&
       (card.kind === 'stat' || card.kind === 'weapon') &&
       !SYNERGIES.some((c) => c.id === card.id) &&
@@ -4685,7 +4717,8 @@ export class CombatSim {
   /** How many passive cards this run carries. */
   get passives() {
     let count = 0
-    for (const card of PASSIVES) if (this.cardLevel(card.id) && !isField(card.id) && !petSlot(card.id)) count++
+    for (const card of PASSIVES)
+      if (this.cardLevel(card.id) && !isField(card.id) && !petSlot(card.id) && !isAction(card.id)) count++
     return count
   }
   /** Ground cards work by themselves, on their own two places. */
@@ -9138,7 +9171,7 @@ export class CombatSim {
         1,
         this.riteCharge + (kills / 75) * (1 + CALLING.haste * this.strength(this.calling + '-rite')),
       )
-    if (this.relicPower && !this.relic.id)
+    if (!this.action && this.relicPower && !this.relic.id)
       this.relicCharge = Math.min(1, this.relicCharge + (kills / 90) * this.relicPower.haste)
     if (this.pet && !this.call.id)
       this.callCharge = Math.min(1, this.callCharge + (kills / 80) * this.pet.haste * (1 + this.gem(2) / 100))
@@ -9272,14 +9305,81 @@ export class CombatSim {
     this.player.invulnerable = Math.max(this.player.invulnerable, 0.5)
     this.addScore(180, 'feat')
   }
-  /** Gifts, spirits and whatever has been let loose. */
+  /** One expedition action can take over the relic badge. */
+  action?: FieldAction
+  private readonly footprints = new Footprints()
+  actionSwap(id: FieldAction) {
+    if (id === this.action) return 'Upgrade · active slot'
+    const old = this.action ? fieldActions[this.action] : this.relicPower ? FEATS[this.relicPower.feat] : undefined
+    return old ? 'Replaces ' + old.name : 'Active slot · ready'
+  }
+  get returnPoint() {
+    if (this.action !== 'backtrace' || this.relicCharge < 1) return
+    const to = this.footprints.destination
+    if (to && Math.hypot(to.x - this.player.x, to.y - this.player.y) >= 0.5) return to
+  }
+  private actionMiss(reason: string) {
+    const event = this.emit('action-miss', this.player.x, this.player.y, 0)
+    if (event) event.message = reason
+  }
+  private stepAction(input: InputFrame) {
+    const id = this.action!,
+      p = this.player,
+      weight = this.weight(id)
+    this.relicCharge = Math.min(1, this.relicCharge + STEP / cooldown(id, weight))
+    const press = input.relic && !this.heldRelic && this.relicCharge >= 1 && !this.relic.id
+    this.heldRelic = !!input.relic
+    if (!press) {
+      if (id === 'backtrace') this.footprints.record(p)
+      return
+    }
+    let x = p.x,
+      y = p.y,
+      dx = 0,
+      dy = 0,
+      r = 1
+    if (id === 'flareguard') {
+      r = flashRadius(weight)
+      if (!flash(this.activeProjectiles, p, r)) return this.actionMiss('No incoming shots in range')
+    } else if (id === 'backtrace') {
+      const to = this.footprints.destination
+      if (
+        !to ||
+        this.dashTimer > 0 ||
+        this.stabTick > 0 ||
+        Math.hypot(to.x - x, to.y - y) < 0.5 ||
+        this.origin.blastBlocked?.(x, y, to.x, to.y)
+      ) {
+        this.footprints.record(p)
+        return this.actionMiss('Move into open ground to retrace')
+      }
+      dx = to.x - x
+      dy = to.y - y
+      p.x = to.x
+      p.y = to.y
+      this.moveVX = this.moveVY = 0
+      p.invulnerable = Math.max(p.invulnerable, traceGuard(weight))
+      this.footprints.reset()
+    } else {
+      const anchor = this.origin.breakDeposit?.(x, y, 7) ?? this.nearestEnemy(x, y, 7)
+      if (!anchor) return this.actionMiss('No ore, stone or enemy within 7 m')
+      x = anchor.x
+      y = anchor.y
+      r = forkRadius(weight)
+      this.featTools.strike(x, y, r, forkHit(weight), 'physical', 4)
+    }
+    this.relicCharge = 0
+    const event = this.emit('power', x, y, 0.15, r, dx, dy)
+    if (event) event.source = id
+  }
+
   private updateCalling(input: InputFrame) {
     const calling = callingOf(this.calling)
     if (calling && input.rite && !this.heldRite && this.riteCharge >= 1 && !this.rite.id) {
       this.riteCharge = 0
       this.loose(this.rite, calling.rite, 1 + CALLING.rite * this.strength(calling.id + '-rite'), 1)
     }
-    const relic = this.relicPower
+    const relic = this.action ? undefined : this.relicPower
     if (relic && input.relic && !this.heldRelic && this.relicCharge >= 1 && !this.relic.id) {
       this.relicCharge = 0
       this.loose(this.relic, relic.feat, relic.might, relic.area)
@@ -9451,6 +9551,7 @@ export class CombatSim {
     this.delayed.push({ at: this.tick + frames, run })
   }
   private clearForms() {
+    this.footprints.reset()
     this.sky.clear()
     this.weaver.clear()
     this.drawingSince = -1
@@ -9907,6 +10008,21 @@ export class CombatSim {
       if (s.magazine)
         rows.push(['Base reload', (s.reload * (1 - 0.12 * this.pathRank(w, 'reserve'))).toFixed(2) + ' s with paths'])
       return rows
+    }
+    if (isAction(card.id)) {
+      const weight = passiveWeight(card.nextLevel) + (this.quality[card.id] ?? 0) + (card.worth ?? 0)
+      return [
+        ['Active slot', this.actionSwap(card.id) + ' · V / L3 or tap the badge. Only for this expedition.'],
+        ['Recharge', cooldown(card.id, weight).toFixed(2) + ' s · no valid target keeps the charge'],
+        [
+          'Effect',
+          card.id === 'flareguard'
+            ? 'Only approaching shots turn. Boss shots and friendly fire are unchanged.'
+            : card.id === 'backtrace'
+              ? 'Requires 0.8 s of movement history, at least 0.5 m of travel and a clear line.'
+              : 'Search 7 m. Stone or iron takes priority. A pulse pushes enemies away from the contact.',
+        ],
+      ]
     }
     if (card.kind !== 'power') return []
     const id = card.id as SurvivorPowerId
@@ -10678,6 +10794,7 @@ export class CombatSim {
         (c) =>
           c.kind !== 'manual' &&
           c.kind !== 'power' &&
+          (!isAction(c.id) || (this.expedition && !this.perimeter && !this.pursuit && !this.relic.id)) &&
           (!petSlot(c.id) ||
             (!!this.pet &&
               !(commands.includes(c.id) ? commands : reactions).some((id) => id !== c.id && this.cardLevel(id) > 0))) &&

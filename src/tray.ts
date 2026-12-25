@@ -1,3 +1,4 @@
+import { isAction } from './fieldActions.ts'
 import { piecesOf, SETS } from './sets.ts'
 import { ARMS, CARDS, EXTRAS, MANUALS, SYNERGIES, VAULT, type CardClock, type CombatSim } from './combat.ts'
 import { SEALED } from './arsenal.ts'
@@ -141,7 +142,7 @@ export function trayEntries(sim: CombatSim, touch: boolean): TrayEntry[] {
       })
   for (const id of Object.keys(levels)) {
     const kind = catalog.get(id)?.kind
-    if (levels[id] > 0 && (kind === 'stat' || kind === 'weapon')) add(id, 'passive')
+    if (!isAction(id) && levels[id] > 0 && (kind === 'stat' || kind === 'weapon')) add(id, 'passive')
   }
   return entries
 }

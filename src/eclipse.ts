@@ -86,17 +86,36 @@ export class Sky {
   armorBonus(e: Enemy) {
     return this.mark.left && heavy(e) && this.marked() === e ? this.mark.strength : 0
   }
+  // Read each body's coordinates once per cast. The scratch buffer grows only beyond the regular pool.
+  private positions = new Float64Array(256 * 2)
   /** Only scored on cast. Break density ties by distance and stable body slot. */
   target(origin: Point, enemies: readonly Enemy[], reach: number, radius: number, preferArmor: boolean) {
     let best: Enemy | undefined,
       score = -1,
       near = Infinity
+    let end = 0
+    if (radius > 0) {
+      if (this.positions.length < enemies.length * 2) this.positions = new Float64Array(enemies.length * 2)
+      for (const e of enemies) {
+        if (!e.active) continue
+        this.positions[end++] = e.x
+        this.positions[end++] = e.y
+      }
+    }
+    const coords = this.positions,
+      r2 = radius * radius
     for (const e of enemies) {
       if (!e.active) continue
       const d = dist2(origin, e)
       if (d > reach * reach) continue
       let value = preferArmor && heavy(e) ? 2 : 0
-      if (radius > 0) for (const other of enemies) if (other.active && dist2(e, other) <= radius * radius) value++
+      const x = e.x,
+        y = e.y
+      for (let i = 0; i < end; i += 2) {
+        const dx = x - coords[i],
+          dy = y - coords[i + 1]
+        value += Number(dx * dx + dy * dy <= r2)
+      }
       if (value > score || (value === score && (d < near || (d === near && e.id < best!.id)))) {
         best = e
         near = d

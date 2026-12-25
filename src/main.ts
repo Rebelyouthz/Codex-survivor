@@ -2051,6 +2051,11 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
     creatureReady: (breed) => {
       return actors.creatures.welcome(breed)
     },
+    breakDeposit: (x, y, r) => {
+      const node = field.resonate(x, y, r)
+      if (node) feltBlow(node, 'broken')
+      return node
+    },
     blastBlocked: (x, y, u, v) => world.impact(x, y, u, v, 0) !== undefined || !!field.contact(x, y, u, v),
     traceScenery: (x0, y0, x1, y1, power, normal) => {
       const hit = field.contact(x0, y0, x1, y1)
@@ -5293,6 +5298,7 @@ function frame(now: number): void {
               // The card is kept by the run and saved again when the run is settled.
             }
           }
+          if (event.type === 'action-miss' && event.message) combatCue(event.message, 'Charge kept')
           if (event.message === 'Last Breath') toast('Last Breath · protected for two seconds')
           if (event.type === 'depth') {
             combatCue('Depth ' + event.power, '×' + (1 + 0.25 * ((event.power ?? 1) - 1)) + ' score · A Warden rises')

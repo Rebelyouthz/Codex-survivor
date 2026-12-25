@@ -1,3 +1,4 @@
+import { isAction } from '../src/fieldActions.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { SPECIES } from '../src/bestiary.ts'
@@ -51,6 +52,12 @@ test('the tray carries every card taken, sorted by how it works', () => {
   for (const card of all) {
     if (card.kind === 'manual') continue
     const entry = entries.find((one) => one.id === card.id)
+    if (isAction(card.id)) {
+      // Only the equipped action has a HUD badge. FeatDock owns that badge and the shared recharge ring.
+      assert.equal(entry, undefined, card.id + ' should never appear twice as a passive')
+      assert.notEqual(lootIcon(card.id), lootIcon('no-such-card'), card.id + ' has its own action icon')
+      continue
+    }
     assert.ok(entry, card.id)
     assert.equal(entry.kind, card.kind === 'power' ? 'auto' : 'passive', card.id)
     assert.notEqual(lootIcon(entry.icon), lootIcon('no-such-card'), card.id + ' has its own icon')

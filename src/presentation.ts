@@ -1,3 +1,4 @@
+import { isAction, actionMetric } from './fieldActions.ts'
 import { skyDamage, skyWait, orbitRadius, grains, beeTime, beeRange, grainReach } from './eclipse.ts'
 import { ALL_CALLING_CARDS, callingMetric } from './callings.ts'
 import { POWER_QUALITY, STRENGTH } from './deal.ts'
@@ -37,6 +38,7 @@ export function cardMetric(
       ? '+' + number(100 * growth) + ' % damage'
       : number(spec.damage * (1 + growth)) + ' damage · ' + number(spec.cadence) + ' s'
   }
+  if (isAction(id)) return actionMetric(id, p)
   if (id === 'fetch-find') return number(6 + 1.4 * p) + ' m · 1 drop'
   if (id === 'fell-joint') return number(35 + 15 * p) + ' damage · 9 m'
   if (id === 'lead-home') return number(3 + 0.6 * p) + ' m · 3 m wide'

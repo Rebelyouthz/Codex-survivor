@@ -1,4 +1,4 @@
-// Node 24.2+  •  node scripts/weapon-frames.mjs [--paced]
+// Node 24.2+  •  node scripts/weapon-frames.mjs [--paced] [--sky]
 // CPU only. No renderer, terrain, collision callback for scenery, DOM or audio.
 // Run on an idle machine. Never compare a paced trial to an unpaced baseline.
 import assert from 'node:assert/strict'
@@ -13,8 +13,11 @@ const warmup = 300
 const samples = 1200
 const kinds = ['grunt', 'brute', 'ram', 'grunt']
 
-async function measure(primary) {
-  const sim = new CombatSim({ seed: 82, primary })
+// Hold the primary weapon constant while comparing three powers with their fused form.
+async function measure(primary, rank = 0) {
+  const autoPowers = rank ? { sunbee: rank, lodestar: rank, sandclock: 8 } : undefined
+  const sim = new CombatSim({ seed: 82, primary, autoPowers })
+  let fall = false, grains = false, bee = false
   const scene = new Scene()
   const actors = new Actors(scene)
   try {
@@ -23,6 +26,7 @@ async function measure(primary) {
     // Keep every trial running long enough for the same sample size.
     for (const foe of sim.enemies) if (foe.active) foe.health = foe.maxHealth = 100000
     sim.player.invulnerable = 60
+    sim.xpRequired = Number.MAX_SAFE_INTEGER // Still simulate pickups, without pausing for a level hand.
     const times = []
     const stalls = []
     let low = Infinity, high = 0
@@ -45,14 +49,24 @@ async function measure(primary) {
       const cpu = process.threadCpuUsage(before)
       assert.equal(sim.status, 'active')
       if (frame < warmup) continue
+      if (rank) {
+        fall ||= sim.sky.fall.age >= 0
+        grains ||= sim.sky.cloud.age >= 0
+        bee ||= sim.sky.bee.age >= 0
+      }
       times.push(ms)
       if (ms > budget) stalls.push({ frame, ms, threadMs: (cpu.user + cpu.system) / 1000 })
       low = Math.min(low, sim.enemyCount)
       high = Math.max(high, sim.enemyCount)
     }
+    if (rank) {
+      assert.ok(fall && grains, 'Missing sky attacks in the sample')
+      assert.equal(sim.sky.merged, rank === 8)
+      assert.equal(bee, rank < 8)
+    }
     times.sort((a, b) => a - b)
     const at = p => Number(times[Math.ceil(times.length * p) - 1].toFixed(3))
-    return { primary, low, high, medianMs: at(0.5), p95Ms: at(0.95), p99Ms: at(0.99), maxMs: at(1),
+    return { primary, autoPowers, low, high, medianMs: at(0.5), p95Ms: at(0.95), p99Ms: at(0.99), maxMs: at(1),
       overBudget: stalls.length, stalls }
   } finally {
     actors.dispose()
@@ -60,4 +74,8 @@ async function measure(primary) {
 }
 
 console.log(JSON.stringify({ node: process.version, paced, warmup, samples, budget }))
-for (const primary of ['sunspike', 'foldbow', 'glassgun']) console.log(JSON.stringify(await measure(primary)))
+if (process.argv.includes('--sky')) {
+  for (const rank of [0, 7, 8]) console.log(JSON.stringify(await measure('pistol', rank)))
+} else {
+  for (const primary of ['sunspike', 'foldbow', 'glassgun']) console.log(JSON.stringify(await measure(primary)))
+}
