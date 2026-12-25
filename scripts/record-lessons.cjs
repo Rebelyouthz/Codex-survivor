@@ -64,6 +64,7 @@ const fs = require('node:fs'),
       scene.background = new T.Color(0x26373e)
       const actor = new Actors(scene)
       await actor.flies.prepare()
+      const targets = (await import('/scripts/practice.mjs')).practice(T,scene,actor)
       const pine = new T.Group(),
         wall = new T.Group(),
         reach = new T.Group()
@@ -137,6 +138,7 @@ const fs = require('node:fs'),
         )
         cam.lookAt(focus, high ? 1.34 : 1.13, 0)
         actor.sync(s, 1 / 60, cam)
+        targets(s,t)
         renderer.render(scene, cam)
         let output = renderer.domElement
         const { player } = s

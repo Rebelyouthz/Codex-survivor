@@ -2,6 +2,12 @@
 
 You promised to be gone for nine minutes. Follow Sera's signal beneath Stonehenge and find out why a lifetime passed while you were away.
 
+## Giza · The Sun Gate
+
+Select **△ Giza** in the main menu. This separate combat expedition leaves your campaign save untouched. **Inspect enemies** lets you turn the Anunnaki, the sun priest and the cultist, pause their movements and replay attacks, hit reactions and falls. **Cut** shows how the weapon comes off with the arm when dismemberment is enabled.
+
+Move with WASD, arrows, the touch stick or the left controller stick. Hold J or A for a three-cut combo, K or X for pistol fire, and Space or LB to dodge. Attacks aim at the closest enemy. On touchscreens hold the labelled buttons. Step out of the lit areas before the blow lands. Cross the turquoise ring at the stairs between waves to recover up to 28 health. Watch for falling stone when the king loses half his health. Use × to leave the expedition.
+
 ## Controls
 
 On touchscreens, speed alone never triggers a swipe. Cross the square about 1.5 cm beyond the rim, then return inside the stick to rearm. The margin adapts near screen edges.

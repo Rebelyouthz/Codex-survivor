@@ -3527,6 +3527,10 @@ document.addEventListener('click', async (event) => {
     return
   }
   switch (target.dataset.action) {
+    case 'pyramid':
+      audio.start()
+      void import('./sunGate.ts').then(({ openSunGate }) => openSunGate(audio,settings.blood))
+      break
     case 'story-next': {
       const next = storyNext
       storyNext = undefined

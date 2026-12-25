@@ -122,3 +122,17 @@ test('the shipped hunter rig sheds two distinct pieces, resets and respects bloo
     assert.equal(damage['next'], 0)
   }
 })
+
+test('the first map cycles through three distinct close attacks and keeps the unique hunter rig', () => {
+  const { s, e } = hunt()
+  assert.equal(e.guise, undefined)
+  const moves = []
+  for (let i = 0; i < 4; i++) {
+    Object.assign(e, { x: 1.75, y: 0, attackTimer: 0, followThrough: 0 })
+    s.step(aim)
+    assert.ok(e.swiping)
+    for (let n = 0; n < 60 && e.swiping; n++) s.step(aim)
+    moves.push(e.rakeStyle)
+  }
+  assert.deepEqual(moves, [0, 1, 2, 0])
+})

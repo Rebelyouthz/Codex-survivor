@@ -345,6 +345,7 @@ export interface Enemy {
   hunter?: boolean
   returnPounce?: boolean
   swiping?: boolean
+  rakeStyle?: number
   followThrough?: number
   torn?: number
   limping?: boolean
@@ -5365,6 +5366,7 @@ export class CombatSim {
       this.tick >= this.nextHunt &&
       !this.hunter?.active
     enemy.swiping = false
+    enemy.rakeStyle = -1
     enemy.followThrough = enemy.torn = 0
     enemy.limping = false
     enemy.returnPounce = false
@@ -5404,7 +5406,7 @@ export class CombatSim {
 
   /** Give a plain foe one of the faces of this map. No random stream is drawn from: the run stays the same. */
   private dressUp(enemy: Enemy) {
-    enemy.guise = enemy.breed
+    enemy.guise = enemy.breed || enemy.hunter
       ? undefined
       : guiseOf(enemy.kind, !!enemy.swarm, this.realm, enemy.id * 131 + enemy.generation * 7)
   }
@@ -5554,8 +5556,10 @@ export class CombatSim {
             y = enemy.chargeY ?? 1
           enemy.swiping = false
           enemy.followThrough = claw.recovery
-          enemy.attackTimer = 1.38
-          this.emit('attack', enemy.x, enemy.y, 1, 1, x, y, 'enemy', 'physical', 'core', 'ram', 'Rake')
+          const heavy = enemy.rakeStyle === 2
+          enemy.attackTimer = heavy ? 1.85 : enemy.rakeStyle === 1 ? 1.15 : 1.38
+          this.emit('attack', enemy.x, enemy.y, 1, 1, x, y, 'enemy', 'physical', 'core', 'ram',
+            heavy ? 'Maul' : enemy.rakeStyle === 1 ? 'Backhand' : 'Rake')
           if (inClaw(dx, dy, x, y)) {
             const defended = this.facing(-x, -y)
             if (defended && this.parryTimer > 0) {
@@ -5565,7 +5569,7 @@ export class CombatSim {
               enemy.followThrough = 0.76
             } else {
               this.assailant = 'hunter'
-              this.hurt(enemy.torn ? 12 : spec.damage, defended, undefined, x, y)
+              this.hurt(enemy.torn ? 12 : heavy ? Math.round(spec.damage * 1.35) : spec.damage, defended, undefined, x, y)
             }
           }
           continue
@@ -5665,7 +5669,10 @@ export class CombatSim {
           enemy.swiping = !!enemy.hunter && distance <= claw.reach
           if (distance < 0.001) enemy.chargeY = 1
           enemy.returnPounce = !!enemy.hunter && !enemy.swiping && !enemy.torn && !enemy.limping
-          enemy.telegraph = enemy.swiping ? claw.windup : enemy.hunter ? 0.78 : 0.65
+          if (enemy.swiping) enemy.rakeStyle = ((enemy.rakeStyle ?? -1) + 1) % (enemy.torn ? 2 : 3)
+          enemy.telegraph = enemy.swiping
+            ? enemy.rakeStyle === 2 ? 0.83 : enemy.rakeStyle === 1 ? 0.46 : claw.windup
+            : enemy.hunter ? 0.78 : 0.65
           continue
         }
         enemy.telegraph =
@@ -5678,8 +5685,14 @@ export class CombatSim {
       const limp = enemy.crippled || enemy.limping ? 0.78 : 1
       const speed =
         spec.move * (enemy.swarm ? 1.32 : 1) * slow * limp * (1 + (this.phase - 1) * 0.1 + (this.stage - 1) * 0.07)
-      enemy.x += directionX * speed * STEP
-      enemy.y += directionY * speed * STEP
+      // Cut across the approach only between attacks. A committed pounce never steers.
+      const flank = enemy.hunter && !enemy.limping && distance > claw.reach && distance < 8 &&
+        enemy.health < enemy.maxHealth * 0.74 && enemy.health > enemy.maxHealth * 0.29
+      const angle = flank ? (enemy.id % 2 ? -0.75 : 0.75) : 0
+      const forward = angle ? Math.cos(angle) : 1
+      const lateral = angle ? Math.sin(angle) : 0
+      enemy.x += (directionX * forward - directionY * lateral) * speed * STEP
+      enemy.y += (directionY * forward + directionX * lateral) * speed * STEP
     }
   }
 

@@ -53,7 +53,7 @@ export function setup(CombatSim, id) {
   const enemy = (x, y = 0, kind = 'brute', hp = 240, cd = 8) => {
     s.spawnEnemy(kind, 2)
     const e = s.activeEnemies.at(-1)
-    Object.assign(e, { x, y, attackTimer: cd, health: hp, maxHealth: Math.max(hp, 200) })
+    Object.assign(e, { x, y, guise: undefined, attackTimer: cd, health: hp, maxHealth: Math.max(hp, 200) })
     return e
   }
   if (id === 'block') s.tick = 2400

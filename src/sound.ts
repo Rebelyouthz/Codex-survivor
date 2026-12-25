@@ -237,6 +237,10 @@ export class GameSound {
     }
   }
 
+  sunCue(key: 'katana' | 'pistol' | 'dash' | 'electric' | 'hit') {
+    if (this.enabled && this.context?.state === 'running') this.assets?.effect(this.take(key), 0.6, 0.075)
+  }
+
   private nextHunterCry = 0
   fieldCue(key: 'field-pin' | 'pod-seal' | import('./ringbreaker.ts').StoneCue) {
     if (!this.enabled || this.context?.state !== 'running') return

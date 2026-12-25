@@ -678,6 +678,10 @@ const castOf = (stage: number) => CASTS[Math.max(1, Math.min(CASTS.length, stage
 /** The bodies that can stand in for each other in one role, the preferred one first. */
 export function guises(kind: EnemyKind, runner: boolean, stage: number): readonly Breed[] {
   const cast = castOf(stage)
+  if (kind === 'brute') return stage === 2 ? ['skeleton'] : ['werewolf', 'skeleton']
+  if (kind === 'ram') return ['dogman']
+  if (kind === 'seer') return stage === 2 ? ['grey'] : ['hexer']
+  if (kind === 'wing') return ['mothman']
   if (kind === 'boss') return stage === HOST_STAGE ? ['bockfot'] : []
   return kind === 'shooter' ? cast.ranged : kind !== 'grunt' ? [] : runner ? [cast.pack] : cast.melee
 }
