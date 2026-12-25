@@ -1,4 +1,3 @@
-import { legLoss } from './weaverDamage.ts'
 import { WeaverPieces } from './weaverPieces.ts'
 import * as T from 'three'
 import { meleeWarning } from './lessonAttack.ts'
@@ -106,7 +105,6 @@ for (const l of rest.legs) {
 
 // Scratch is shared by the sequential solves. Each actor keeps only its last
 // pose for wound anchors and for the hand-off to a falling body.
-const unit = new T.Vector3(1, 1, 1)
 const q = new T.Quaternion(),
   euler = new T.Euler(0, 0, 0, 'YXZ')
 const a = new T.Vector3(),
@@ -121,16 +119,44 @@ function bone(out: T.Matrix4, parent: T.Matrix4, pivot: T.Vector3, x: number, y:
   out.multiplyMatrices(parent, local)
 }
 function segment(out: T.Matrix4, n: number, from: T.Vector3, to: T.Vector3) {
-  q.setFromUnitVectors(axes[n], v.subVectors(to, from).normalize())
-  local.makeRotationFromQuaternion(q)
-  local.setPosition(
-    v
-      .copy(bind[10 + n])
-      .applyQuaternion(q)
-      .negate()
-      .add(from),
-  )
-  out.multiplyMatrices(base, local)
+  // Shortest rotation between bind and posed axes, in Rodrigues form.
+  // Keep Three's stable half-turn fallback when the directions oppose.
+  const axis = axes[n]
+  v.subVectors(to, from).normalize()
+  const cosine = axis.dot(v)
+  const m = out.elements
+  if (cosine < -0.99999) {
+    out.makeRotationFromQuaternion(q.setFromUnitVectors(axis, v))
+  } else {
+    const x = axis.y * v.z - axis.z * v.y,
+      y = axis.z * v.x - axis.x * v.z,
+      z = axis.x * v.y - axis.y * v.x
+    const k = 1 / (1 + cosine)
+    m[0] = cosine + k * x * x
+    m[1] = k * x * y + z
+    m[2] = k * x * z - y
+    m[4] = k * x * y - z
+    m[5] = cosine + k * y * y
+    m[6] = k * y * z + x
+    m[8] = k * x * z + y
+    m[9] = k * y * z - x
+    m[10] = cosine + k * z * z
+  }
+
+  // Every root is a yaw, uniform scale and translation. Apply it directly
+  // and pin the bind point to the joint instead of multiplying 4×4 matrices.
+  const root = base.elements,
+    pivot = bind[10 + n]
+  const c = root[0], s = root[8], scale = root[5]
+  for (let col = 0; col <= 8; col += 4) {
+    const x = m[col]
+    m[col] = c * x + s * m[col + 2]
+    m[col + 1] *= scale
+    m[col + 2] = c * m[col + 2] - s * x
+  }
+  m[12] = root[12] + c * from.x + s * from.z - m[0] * pivot.x - m[4] * pivot.y - m[8] * pivot.z
+  m[13] = root[13] + scale * from.y - m[1] * pivot.x - m[5] * pivot.y - m[9] * pivot.z
+  m[14] = root[14] + c * from.z - s * from.x - m[2] * pivot.x - m[6] * pivot.y - m[10] * pivot.z
 }
 
 export class WeaverPose {
@@ -198,7 +224,7 @@ export class WeaverPose {
     }
     const turn = yaw - this.yaw
     this.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * (enemy.telegraph ? 21 : 11)))
-    this.gait.update(enemy.generation, enemy.x, enemy.y, this.yaw, size, dt, enemy.telegraph, enemy.chargeTime)
+    this.gait.update(enemy.generation, enemy.x, enemy.y, this.yaw, size, dt, enemy.telegraph, enemy.chargeTime, this.missing)
     this.settled = false
     this.age += dt
     this.blow += dt
@@ -224,13 +250,11 @@ export class WeaverPose {
     const { gait, joints } = this
     const awake = 1 - fold
     const breath = Math.sin(this.age * 3.8 + this.offset) * awake
-    const left = legLoss(this.missing & 15),
-      right = legLoss(this.missing >> 4)
-    const roll = (gait.roll + (left - right) * 0.047) * awake + lean
+    const roll = gait.loadedRoll * awake + lean
     const pitch = gait.pitch * awake - 0.08 * fold
     local.makeRotationFromEuler(euler.set(pitch, 0, roll))
     local.setPosition(v.copy(bind[0]).applyMatrix4(local).negate())
-    local.elements[13] += lerp(gait.height - 0.029 * (left + right), 0.245, fold)
+    local.elements[13] += lerp(gait.loadedHeight, 0.245, fold)
     chest.copy(local)
     joints[0].multiplyMatrices(base, chest)
     if (this.heavy) this.hammerfall(awake, pain, lean, twitch)
@@ -385,6 +409,7 @@ export class WeaverPose {
 
   fall(body: FallenActor) {
     if (this.settled && body.life >= 0.4) return
+    this.gait.wound(this.missing)
     this.settled = body.age > 2.1
     const { age, pose } = body
     const frozen = pose === 'freeze',

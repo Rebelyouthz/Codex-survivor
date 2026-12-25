@@ -1,4 +1,5 @@
 import { Vector3 } from 'three'
+import { legLoss } from './weaverDamage.ts'
 
 // One local unit before foeSize and yaw. The narrow end pairs clear the
 // wider walking legs when the feet pass each other during a lunge.
@@ -89,6 +90,10 @@ export class WeaverGait {
   private braking = 1
   private charging = false
   private supports = 8
+  private missing = 0
+  private minSupports = 2
+  private sag = 0
+  private tilt = 0
   private fast = false
 
   private readonly heavy: boolean
@@ -110,6 +115,8 @@ export class WeaverGait {
     this.braking = 1
     this.charging = false
     this.supports = 8
+    this.missing = this.sag = this.tilt = 0
+    this.minSupports = 2
     this.fast = false
     this.phase = (this.offset + generation * 0.38196601125 + 1) % 1
     const c = Math.cos(yaw),
@@ -129,9 +136,41 @@ export class WeaverGait {
     this.generation = -1
   }
 
+  // The chest and the leg solver need identical sockets, including the
+  // extra drop and bank from a wound during hit-stop or on the final hit.
+  get loadedHeight() {
+    return this.height - this.sag
+  }
+  get loadedRoll() {
+    return this.roll + this.tilt
+  }
+
+  wound(mask: number) {
+    if (mask === this.missing) return this
+    this.load(mask)
+    const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch)
+    const cr = Math.cos(this.loadedRoll), sr = Math.sin(this.loadedRoll)
+    for (let i = 0; i < 8; i++) {
+      if (!(mask & (1 << i))) this.legs[i].solve(this.loadedHeight, cp, sp, cr, sr)
+    }
+    return this
+  }
+
+  private load(mask: number) {
+    const left = legLoss(mask & 15), right = legLoss(mask >> 4)
+    this.missing = mask
+    this.tilt = (left - right) * 0.047
+    this.sag = (left + right) * 0.029
+    this.minSupports = Math.min(2, (8 - left - right) >> 1)
+    this.supports = 0
+    for (let i = 0; i < 8; i++) {
+      if (this.legs[i].planted && !(mask & (1 << i))) this.supports++
+    }
+  }
+
   /** warning and rush are the remaining seconds on the combat timers. */
-  update(generation: number, x: number, z: number, yaw: number, scale: number, dt: number, warning = 0, rush = 0) {
-    if (dt <= 0 && generation === this.generation) return this
+  update(generation: number, x: number, z: number, yaw: number, scale: number, dt: number, warning = 0, rush = 0, missing = 0) {
+    if (dt <= 0 && generation === this.generation) return this.wound(missing)
     const dx = (x - this.x) / scale,
       dz = (z - this.z) / scale
     let turn = yaw - this.yaw
@@ -139,8 +178,9 @@ export class WeaverGait {
     // A newly visible slot may have travelled several metres off camera.
     if (generation !== this.generation || scale !== this.scale || dx * dx + dz * dz > 2.25 || Math.abs(turn) > 1.4) {
       this.reset(generation, x, z, yaw, scale)
-      return this
+      return this.wound(missing)
     }
+    if (missing !== this.missing) this.load(missing)
     this.x = x
     this.z = z
     this.yaw = yaw
@@ -178,11 +218,12 @@ export class WeaverGait {
       s = Math.sin(yaw)
     const cp = Math.cos(this.pitch),
       sp = Math.sin(this.pitch),
-      cr = Math.cos(this.roll),
-      sr = Math.sin(this.roll)
+      cr = Math.cos(this.loadedRoll),
+      sr = Math.sin(this.loadedRoll)
     const vx = (c * dx - s * dz) / dt,
       vz = (s * dx + c * dz) / dt
     for (let i = 0; i < 8; i++) {
+      if (missing & (1 << i)) continue
       const leg = this.legs[i]
       if (leg.planted) {
         const ax = (leg.anchorX - x) / scale,
@@ -194,7 +235,7 @@ export class WeaverGait {
         // An abrupt acceleration can overtake several swing slots. Leave
         // two toes braced unless a leg would reach the end of its arc.
         const reach = (localX - leg.hip.x) ** 2 + (localZ - leg.hip.z) ** 2
-        if ((this.supports > 2 && ((due && (moving || error > 0.008)) || error > 0.32)) || reach > 2.74) {
+        if ((this.supports > this.minSupports && ((due && (moving || error > 0.008)) || error > 0.32)) || reach > 2.74) {
           // Aim half a support interval ahead. A turn carries the outside
           // feet farther than the inside ones. Do not retarget mid-flight.
           const ahead = ((1 - swing) * 0.5) / cadence
@@ -230,7 +271,7 @@ export class WeaverGait {
           leg.anchorZ = z + scale * (c * leg.foot.z - s * leg.foot.x)
         }
       }
-      leg.solve(this.height, cp, sp, cr, sr)
+      leg.solve(this.loadedHeight, cp, sp, cr, sr)
     }
     return this
   }

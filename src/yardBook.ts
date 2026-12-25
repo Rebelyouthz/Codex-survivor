@@ -3,12 +3,32 @@ import { describeAttack, type LessonAttack } from './lessonAttack.ts'
 import { yardPages, type AttackStudy } from './attackStudies.ts'
 import { GUARD_TIME, MIRROR_GUARD_TIME } from './guardTrace.ts'
 
+function sketchShape(move: LessonAttack) {
+  if (move.type === 'strike') return SPECIES[move.breed].strikes[move.strike].shape
+  if (move.type === 'charge' && !move.hunter && !move.guise) return 'rush'
+  if (move.type === 'melee' && move.kind === 'brute' && !move.guise) return 'hammerfall'
+  return move.type
+}
+
 // Draw the tell, not the parry window. A dive or leap can connect before landing.
-function drawing(move: LessonAttack) {
-  const shape = move.type === 'strike' ? SPECIES[move.breed].strikes[move.strike].shape : move.type
+function drawing(move: LessonAttack, shape: ReturnType<typeof sketchShape>) {
   const path = (d: string, fill = false) => `<path d="${d}"${fill ? ' fill="currentColor"' : ''}/>`
   let ink = ''
   switch (shape) {
+    case 'rush':
+      // Cross the locked lane between the Weaver's raised hooks.
+      ink =
+        path('M39 33L27 43L20 26L30 19L27 29L39 33ZM57 33L69 43L76 26L66 19L69 29L57 33Z', true) +
+        path('M34 46V73M62 46V73M48 22V72L42 65M48 72L54 65M41 32L48 39L55 32') +
+        path('M18 55H78L70 48M78 55L70 62')
+      break
+    case 'hammerfall':
+      // The dipping mask between two falling fists.
+      ink =
+        path('M37 24Q48 15 59 24L57 40L48 49L39 40ZM41 30L45 33M55 30L51 33M48 38V43') +
+        path('M22 30H30V46H36L26 58L16 46H22ZM66 30H74V46H80L70 58L60 46H66Z', true) +
+        path('M22 63H37L42 69L48 54L54 69L59 63H74M36 75H60')
+      break
     case 'dive':
       ink =
         path(
@@ -73,13 +93,20 @@ function drawing(move: LessonAttack) {
 
 function studyRow(move: LessonAttack, index?: number) {
   const { name, tell, warning } = describeAttack(move)
+  const shape = sketchShape(move)
+  const fieldTip =
+    shape === 'rush'
+      ? 'Shoot a raised hook to shorten the rush.'
+      : shape === 'hammerfall'
+        ? 'Cut a side leg to slow his approach. His hands can still strike.'
+        : ''
   const timing =
     move.type === 'projectile' ? Number(move.speed.toFixed(2)) + ' m/s' : Math.round(warning * 1000) + ' ms wind-up'
   const detail = move.type === 'strike' ? ' · ' + SPECIES[move.breed].strikes[move.strike].reach + ' m reach' : ''
   return `<button type="button" class="study" data-ink="${move.type === 'projectile' ? move.element : move.type}" data-action="practice" data-sketch="${index ?? 'latest'}">
-    ${drawing(move)}
+    ${drawing(move, shape)}
     <span><small>${index === undefined ? 'Last attack' : 'Saved'} · ${timing}${detail}</small>
-    <strong>${name}</strong><span>${tell}</span></span><i aria-hidden="true">›</i></button>`
+    <strong>${name}</strong><span>${tell}</span>${fieldTip && index !== undefined ? '<small>In the field · ' + fieldTip + '</small>' : ''}</span><i aria-hidden="true">›</i></button>`
 }
 
 export function yardBook(studies: readonly AttackStudy[], latest: LessonAttack | undefined, mirror: boolean) {

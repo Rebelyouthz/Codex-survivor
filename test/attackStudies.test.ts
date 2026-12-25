@@ -8,6 +8,7 @@ import { describeAttack, lastAttack, type LessonAttack } from '../src/lessonAtta
 import { carries } from '../src/goods.ts'
 import { recallLine } from '../src/recall.ts'
 import { yardBook } from '../src/yardBook.ts'
+import { journalText } from '../src/fieldJournal.ts'
 
 const dive = { type: 'dive' } as const
 const shot = { type: 'projectile', speed: 7, radius: 0.1, z: 0.4, damage: 15, element: 'fire' } as const
@@ -107,6 +108,26 @@ test('every valid sketch opens a real rehearsal and the board only offers earned
     assert.ok(g.contact > 0 && g.contact < 180)
     assert.equal(g.guardTicks, 11)
   }
+})
+
+test('spider tactics appear in the Codex and on earned sketches without granting any drills', () => {
+  const profile = new Progression()
+  const guide = journalText('Codex', profile).replaceAll('<br>', ' ')
+  assert.match(guide, /Barrow Weaver · Rush.*raised hooks.*650 ms wind-up/s)
+  assert.match(guide, /Gravebinder · Hammerfall.*9\.5%.*ivory mask.*480 ms wind-up/s)
+  assert.doesNotMatch(yardBook(profile.state.studies, undefined, false), /data-sketch=/)
+
+  const weaver = { type: 'charge', hunter: false } as const
+  const binder = { type: 'melee', kind: 'brute' } as const
+  const page = (move: LessonAttack, falls = 3) => yardBook([{ move, falls }], move, false)
+  assert.doesNotMatch(page(weaver, 2), /In the field/)
+  assert.match(page(weaver), /In the field · Shoot a raised hook/)
+  assert.match(page(binder), /In the field · Cut a side leg/)
+  const ink = (move: LessonAttack) => page(move).match(/<svg.*?<\/svg>/s)?.[0]
+  const dogman = { ...weaver, guise: 'dogman' } as const
+  const skeleton = { ...binder, guise: 'skeleton' } as const
+  assert.equal(new Set([weaver, binder, dogman, skeleton].map(ink)).size, 4)
+  for (const move of [dogman, skeleton, { ...weaver, hunter: true }]) assert.doesNotMatch(page(move), /In the field/)
 })
 
 test('Weaver, old Dogman sketches and Skinwalker remain distinct in drills, loot and recall', () => {

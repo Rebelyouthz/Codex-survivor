@@ -1,6 +1,8 @@
 import { contracts, type Contract, type Progression } from './progression.ts'
 import { deckCard, type CombatSim } from './combat.ts'
 import { BREEDS, SPECIES } from './bestiary.ts'
+import { describeAttack } from './lessonAttack.ts'
+import { legSpeed } from './weaverDamage.ts'
 import { scenes } from './story.ts'
 import { TRIALS } from './champions.ts'
 import { shelfOrder } from './deeds.ts'
@@ -88,11 +90,24 @@ export function journalText(page: JournalPage, profile: Progression, sim?: Comba
           .join('')
       )
     }
-    case 'Codex':
+    case 'Codex': {
+      // Both spiders appear in the first chapter and use plain enemy slots, outside BREEDS.
+      const weaver = describeAttack({ type: 'charge', hunter: false })
+      const binder = describeAttack({ type: 'melee', kind: 'brute' })
+      const penalty = ((1 - legSpeed(1)) * 100).toFixed(1)
+      const windup = (seconds: number) => Math.round(seconds * 1000) + ' ms<br>wind-up'
       return (
-        '<h3>Field guide · ' +
-        s.unlockedStage +
-        ' maps open</h3>' +
+        `<h3>Field guide · ${s.unlockedStage} ${s.unlockedStage === 1 ? 'map' : 'maps'} open</h3>` +
+        row(
+          weaver.name,
+          'Step across the red lane once it locks. Shoot between the raised hooks to take a foreleg and shorten her rush.',
+          windup(weaver.warning),
+        ) +
+        row(
+          binder.name,
+          `Slash across his knees. Both spiders lose ${penalty}% of their base speed per leg lost. His hands still strike. Guard as the ivory mask dips.`,
+          windup(binder.warning),
+        ) +
         BREEDS.filter((b) => SPECIES[b].stage <= s.unlockedStage)
           .map((b) => {
             const e = SPECIES[b]
@@ -108,6 +123,7 @@ export function journalText(page: JournalPage, profile: Progression, sim?: Comba
         row('Passage', 'Complete the active task, then stand inside the gold marker until it fills.') +
         row('Sealed capsule', 'A cyan marker signals a rescue. Stay by the hatch until it opens.')
       )
+    }
     default:
       return ''
   }
