@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { WeaponGroup, buildGun } from '../src/gunModels.ts'
-import { Actors } from '../src/actors.ts'
+import { Actors, gunProfiles } from '../src/actors.ts'
 import { CombatSim } from '../src/combat.ts'
 
 test('holstered guns skip child transforms and follow the changed grip on the first frame back', () => {
@@ -57,5 +57,51 @@ test('the full equipment rack keeps geometry but only updates active branches', 
     assert.ok(touched > 0 && touched < total / 4)
   } finally {
     actors.dispose()
+  }
+})
+
+test('indexed weapon parts preserve triangle counts, winding data and independent moving pieces', () => {
+  // The complete rack before indexing. A missing part must not count as a speedup.
+  const expected = {
+    flame: 10520,
+    nailer: 11812,
+    mortar: 7704,
+    lantern: 5732,
+    censer: 5352,
+    sunspike: 7560,
+    foldbow: 9704,
+    glassgun: 10544,
+    harpoon: 7736,
+    viper: 7008,
+    shard: 7392,
+    prism: 7948,
+    frost: 7948,
+    pistol: 9284,
+    shotgun: 19328,
+    smg: 16420,
+    rifle: 24268,
+    machineGun: 14236,
+    rocket: 7272,
+  }
+  for (const id of Object.keys(expected) as (keyof typeof expected)[]) {
+    const { length, width } = gunProfiles[id]
+    const { model } = buildGun(id, length, width)
+    let triangles = 0,
+      bytes = 0
+    model.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return
+      const geometry: THREE.BufferGeometry = o.geometry
+      const indices = geometry.index!
+      const { position, normal } = geometry.attributes
+      assert.equal(position.count, normal.count)
+      assert.ok(indices.array.every((n) => n < position.count))
+      assert.ok(normal.array.every(Number.isFinite))
+      assert.ok(position.array.every(Number.isFinite))
+      triangles += indices.count / 3
+      bytes += indices.array.byteLength + position.array.byteLength + normal.array.byteLength
+      geometry.dispose()
+    })
+    assert.equal(triangles, expected[id], id)
+    assert.ok(bytes < triangles * 72 * 0.45, id)
   }
 })

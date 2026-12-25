@@ -9,7 +9,6 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 // A gun stays attached when holstered. The renderer walks even invisible objects
 // to refresh their transforms, including every sight, magazine and spare fitting.
@@ -90,28 +89,66 @@ export function lightGuns(renderer: THREE.WebGLRenderer) {
   generator.dispose()
 }
 
-/**
- * The corners of a part and nothing else, one after the other: merged parts must share one layout. `clone` would have
- * built every rounded box anew before copying it, two thousand times over while the page was loading.
- */
-function bare({ index, attributes }: THREE.BufferGeometry) {
+// RoundedBoxGeometry expands a BoxGeometry grid into triangle soup before
+// bending the edges. Recover that grid, keeping all six faces independent.
+// Never weld by proximity: coincident vertices can have different normals.
+const bevelSegments = 2
+const steps = 2 * bevelSegments + 1
+const boxOrder = new THREE.BoxGeometry(1, 1, 1, steps, steps, steps).index!
+const boxCorners = new Uint16Array(6 * (steps + 1) ** 2)
+for (let i = 0; i < boxOrder.count; ++i) boxCorners[boxOrder.getX(i)] = i
+
+function bare(source: THREE.BufferGeometry) {
   const copy = new THREE.BufferGeometry()
+  const bevel =
+    source instanceof RoundedBoxGeometry && !source.index && source.attributes.position.count === boxOrder.count
+  if (bevel) copy.setIndex(boxOrder)
+  else if (source.index) copy.setIndex(source.index)
   for (const name of ['position', 'normal'] as const) {
-    const { array } = attributes[name] as THREE.BufferAttribute
-    let own: Float32Array
-    if (index) {
-      const order = index.array
-      own = new Float32Array(order.length * 3)
-      for (let i = 0; i < order.length; i++) {
-        const from = order[i]! * 3
-        own[i * 3] = array[from]!
-        own[i * 3 + 1] = array[from + 1]!
-        own[i * 3 + 2] = array[from + 2]!
+    const from = source.attributes[name] as THREE.BufferAttribute
+    if (!bevel) copy.setAttribute(name, from.clone())
+    else {
+      const values = new Float32Array(boxCorners.length * 3)
+      for (let j = 0; j < boxCorners.length; j++) {
+        const i = boxCorners[j] * 3
+        values[j * 3] = from.array[i]
+        values[j * 3 + 1] = from.array[i + 1]
+        values[j * 3 + 2] = from.array[i + 2]
       }
-    } else own = new Float32Array(array)
-    copy.setAttribute(name, new THREE.BufferAttribute(own, 3))
+      copy.setAttribute(name, new THREE.BufferAttribute(values, 3))
+    }
   }
   return copy
+}
+
+// Assemble directly into the final typed arrays. A prism or a diamond can
+// still supply unindexed triangles alongside the curved, indexed parts.
+function joinParts(parts: THREE.BufferGeometry[]) {
+  let vertices = 0,
+    corners = 0
+  for (const part of parts) {
+    vertices += part.attributes.position.count
+    corners += part.index?.count ?? part.attributes.position.count
+  }
+  const positions = new Float32Array(vertices * 3),
+    normals = new Float32Array(vertices * 3)
+  const indices = vertices > 65535 ? new Uint32Array(corners) : new Uint16Array(corners)
+  let base = 0,
+    out = 0
+  for (const part of parts) {
+    const n = part.attributes.position.count
+    positions.set(part.attributes.position.array, base * 3)
+    normals.set(part.attributes.normal.array, base * 3)
+    const order = part.index?.array
+    if (order) for (let i = 0; i < order.length; i++) indices[out++] = base + order[i]
+    else for (let i = 0; i < n; i++) indices[out++] = base + i
+    base += n
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
+  geometry.setIndex(new THREE.BufferAttribute(indices, 1))
+  return geometry
 }
 
 /** Collects parts, then bakes them into one mesh per material. */
@@ -156,9 +193,7 @@ class Kit {
     const group = new THREE.Group()
     group.name = name
     for (const [material, list] of this.parts) {
-      const geometry = mergeGeometries(list, false)
-      for (const part of list) part.dispose()
-      if (!geometry) continue
+      const geometry = joinParts(list)
       const mesh = new THREE.Mesh(geometry, GUN_MATERIALS[material])
       mesh.castShadow = true
       group.add(mesh)
@@ -174,7 +209,7 @@ function rounded(w: number, h: number, d: number, r: number) {
   let geometry = roundedCache.get(key)
   if (!geometry) {
     const radius = Math.min(r, w / 2.05, h / 2.05, d / 2.05)
-    geometry = radius > 0.0015 ? new RoundedBoxGeometry(w, h, d, 2, radius) : new THREE.BoxGeometry(w, h, d)
+    geometry = radius > 0.0015 ? new RoundedBoxGeometry(w, h, d, bevelSegments, radius) : new THREE.BoxGeometry(w, h, d)
     roundedCache.set(key, geometry)
   }
   return geometry
