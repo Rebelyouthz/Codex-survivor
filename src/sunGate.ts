@@ -18,7 +18,8 @@ import { redKnot } from './redKnot.ts'
 import { buildGun } from './gunModels.ts'
 import { BladeTrail } from './impact.ts'
 import { loadSun, roles, SunBody, type Role } from './sunBody.ts'
-import { keepPrograms, rememberUnpacking } from './graphics.ts'
+import { Gauge, saveReport, type Scene as GaugeScene } from './gauge.ts'
+import { keepPrograms, rememberUnpacking, watchShadows } from './graphics.ts'
 import { Keeper } from './keeper.ts'
 import { KeeperArt } from './keeperArt.ts'
 import { sunStage } from './sunStage.ts'
@@ -81,6 +82,7 @@ export async function openSunGate(
   claim?: (room: 1 | 2) => boolean,
   gear: CombatOptions = {},
   game?: Progression,
+  showRate = false,
 ) {
   if (document.getElementById('sun-gate')) return
   const dlg = document.createElement('dialog')
@@ -116,7 +118,7 @@ export async function openSunGate(
  #sun-gate button[data-star][aria-pressed=true]{background:#684825}
  </style>
  <button class="sunexit" aria-label="Return to menu">×</button>
- <div class="sunhead"><small></small><br><b></b><div></div></div>
+ <div class="sunhead"><small></small><small class="sunrate"></small><br><b></b><div></div></div>
  <div class="sunclock" hidden></div>
  <div class="sunfoot"><div><div class="sunline"><i></i></div><div class="sunstick"><span></span></div></div><div>
  <button data-key="Space">Dodge<em>SPACE</em></button>
@@ -385,7 +387,32 @@ export async function openSunGate(
       foes.length = falls.length = 0
     }
     const waiting = new Map<Role, SunBody>()
+    const rate = showRate ? new Gauge() : undefined
+    const readout = get('.sunrate')
+    let casts = 0,
+      sector = 0,
+      played = 0
+    const snapshot = (): GaugeScene => ({
+      t: played,
+      phase: sector,
+      level: game?.state.hero.level ?? 1,
+      foes: foes.reduce((n, f) => n + Number(!f.dead), 0),
+      shots: falls.length,
+      drops: 0,
+      calls: renderer.info.render.calls,
+      casts,
+      sharp: Math.round(renderer.getPixelRatio() * 100) / 100,
+    })
+    if (rate)
+      watchShadows(renderer, (ms, n) => {
+        casts = n
+        rate.shadows(ms)
+      })
     clean = () => {
+      if (rate) {
+        rate.checkpoint(snapshot())
+        saveReport(rate, 5, false)
+      }
       sweep()
       for (const actor of waiting.values()) actor.dispose()
       waiting.clear()
@@ -1474,18 +1501,41 @@ export async function openSunGate(
       up = new V(0, 1, 0),
       staffTip = new V(),
       beamDir = new V()
+    function currentSector() {
+      if (walk) return walk.place === 0 ? 1 : walk.place + 3
+      if (chapter === 3) return 10
+      if (chapter !== 2) return chapter + 2
+      return duel || !rite ? 9 : 6 + Math.max(0, rite.phase)
+    }
     let then = performance.now()
     function loop(now: number) {
       if (closed) return
       const dt = Math.min(0.09, Math.max(0, (now - then) * 0.001))
       then = now
-      if (panel.hidden) {
+      if (panel.hidden && !document.hidden) {
+        if (rate) {
+          // The previous frame ends on this timestamp, before any work on the next one.
+          rate.begin(now, performance.now(), snapshot)
+          const next = currentSector()
+          if (next !== sector) {
+            rate.checkpoint(snapshot())
+            sector = next
+            rate.begin(now, performance.now(), snapshot)
+          }
+          played += dt
+        }
         const steps = sunSteps(dt)
         for (let i = 0; i < steps && !finished && panel.hidden; i++) update(dt / steps)
+        rate?.to('fight', performance.now())
         sparks.present()
         markers()
+        rate?.to('panels', performance.now())
         renderer.render(scene, camera)
-      }
+        if (rate) {
+          rate.to('drawing', performance.now())
+          if (rate.end(true)) readout.textContent = ' · ' + Math.round(rate.live.fps) + ' FPS'
+        }
+      } else rate?.rest()
       frame = requestAnimationFrame(loop)
     }
     stage(0)

@@ -17,6 +17,8 @@ export type Stretch = {
   fps: number
   /** Nineteen pictures in twenty were quicker than this, in milliseconds. */
   slow: number
+  frames?: number
+  overBudget?: number
   worst: number
   parts: number[]
   /** What the browser itself needed beside the game: compositing, sound, memory, waiting for the screen. */
@@ -272,13 +274,27 @@ export class Gauge {
       note: stamp - this.notedAt < 900 ? this.noted : '',
     })
   }
+  /** Preserve short encounters separately, even when they take less than ten seconds. */
+  checkpoint(scene: Scene) {
+    if (this.count) this.close(scene)
+    this.rest()
+    this.playing = false
+    this.recent.frames = this.recent.ms = this.recent.work = 0
+    this.renewed = false
+  }
   private close(scene: Scene) {
     const n = this.count
     const sorted = this.times.subarray(0, n).sort()
+    // 60 Hz timestamps round to 16.6 or 16.7 ms. Allow the same rounding
+    // tolerance on displays reporting rAF stamps as whole milliseconds.
+    let overBudget = 0
+    for (let i = n - 1; i >= 0 && sorted[i] > 17; i--) overBudget++
     const parts = Array.from(this.sums, (sum) => tenth(sum / n))
     const mean = this.span / n
     this.stretches.push({
       ...scene,
+      frames: n,
+      overBudget,
       t: Math.round(scene.t),
       fps: tenth(1000 / mean),
       slow: tenth(sorted[Math.min(n - 1, Math.floor(n * 0.95))]!),
@@ -400,10 +416,41 @@ export function approach(report: Report) {
   )
 }
 
+const gateSectors = ['Plateau', 'Causeway', 'Hall', 'Terrace', 'Shaft', 'Weigh', 'Write', 'Erase', 'Finish', 'Vault']
+function sectorName(stage: number, phase: number) {
+  return stage === 5 ? (gateSectors[phase - 1] ?? 'Giza') : 'Sector ' + phase
+}
+
+function gateTable(report: Report) {
+  // One row per room keeps the complete route readable in portrait.
+  const phases = [...new Set(report.stretches.map((s) => s.phase))].sort((a, b) => a - b)
+  return (
+    '<table class="gauge-table"><thead><tr><th scope="col">Giza</th><th scope="col">FPS</th><th scope="col">Over 17 ms</th><th scope="col">Max ms</th></tr></thead><tbody>' +
+    phases
+      .map((phase) => {
+        const list = report.stretches.filter((s) => s.phase === phase)
+        let total = 0,
+          time = 0,
+          misses = 0,
+          worst = 0
+        for (const row of list) {
+          const frames = Number(row.frames) || 1
+          total += frames
+          time += frames / row.fps
+          misses += Number(row.overBudget) || 0
+          worst = Math.max(worst, row.worst)
+        }
+        return `<tr><th scope="row">${sectorName(5, phase)}</th><td>${tenth(total / time)}</td><td>${tenth((misses * 100) / total)}%</td><td>${worst}</td></tr>`
+      })
+      .join('') +
+    '</tbody></table><p class="settings-help">Over 17 ms shows how often a frame missed the 60 FPS target, allowing for clock rounding. Copy the numbers for p95 and drawing times.</p>'
+  )
+}
+
 export function reportText(report: Report) {
   const rows = report.stretches.map(
     (s) =>
-      `${clock(s.t)} s${s.phase} lv${s.level} ${s.fps}fps p95 ${s.slow} max ${s.worst} | ` +
+      `${clock(s.t)} ${report.stage === 5 ? sectorName(5, s.phase) : 's' + s.phase} lv${s.level} ${s.fps}fps p95 ${s.slow} max ${s.worst} | ` +
       PARTS.map((part, i) => part + ' ' + (s.parts[i] ?? 0)).join(' ') +
       ` browser ${s.rest} | foes ${s.foes} shots ${s.shots} drops ${s.drops} calls ${s.calls}+${s.casts ?? 0} x${s.sharp}`,
   )
@@ -452,30 +499,32 @@ export function reportMarkup(report: Report) {
     stairs.map((s) => `<path class="gauge-stair" d="M${x(s.t)} 6V86"/>`).join('') +
     `<polyline class="gauge-low" points="${line((s) => 1000 / Math.max(1, s.slow))}"/>` +
     `<polyline class="gauge-mean" points="${line((s) => s.fps)}"/></svg>` +
-    `<table class="gauge-table"><thead><tr><th scope="col">Milliseconds per picture</th>` +
-    sectors.map((s) => `<th scope="col">Sector ${s.phase}</th>`).join('') +
-    `</tr></thead><tbody>` +
-    row(
-      'Pictures per second',
-      sectors.map((s) => s.fps),
-    ) +
-    row(
-      'Slowest one in twenty',
-      sectors.map((s) => s.slow),
-    ) +
-    ['Fight', 'Bodies and effects', 'World', 'Panels', 'Drawing', 'Shadows', 'Loading']
-      .map((name, i) =>
+    (report.stage === 5
+      ? gateTable(report)
+      : `<table class="gauge-table"><thead><tr><th scope="col">Milliseconds per picture</th>` +
+        sectors.map((s) => `<th scope="col">${sectorName(report.stage, s.phase)}</th>`).join('') +
+        `</tr></thead><tbody>` +
         row(
-          name,
-          sectors.map((s) => s.parts[i] ?? 0),
-        ),
-      )
-      .join('') +
-    row(
-      'The browser itself',
-      sectors.map((s) => s.rest),
-    ) +
-    `</tbody></table>` +
+          'Pictures per second',
+          sectors.map((s) => s.fps),
+        ) +
+        row(
+          'Slowest one in twenty',
+          sectors.map((s) => s.slow),
+        ) +
+        ['Fight', 'Bodies and effects', 'World', 'Panels', 'Drawing', 'Shadows', 'Loading']
+          .map((name, i) =>
+            row(
+              name,
+              sectors.map((s) => s.parts[i] ?? 0),
+            ),
+          )
+          .join('') +
+        row(
+          'The browser itself',
+          sectors.map((s) => s.rest),
+        ) +
+        `</tbody></table>`) +
     (before ? `<p class="settings-help">${before}</p>` : '') +
     (report.hitches.length
       ? `<p class="settings-help">Longest stops: ${[...report.hitches]

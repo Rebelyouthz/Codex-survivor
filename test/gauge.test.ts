@@ -194,3 +194,19 @@ test('the shadow kernel retains all five filtered taps, rotation and the separat
     }
   }
 })
+
+test('short Giza phases keep separate frame budgets, including the last partial second', () => {
+  const gauge = new Gauge()
+  play(gauge, 100, 2, 1000 / 60, 4, 6)
+  gauge.checkpoint(scene(2, 6))
+  gauge.checkpoint(scene(2, 6))
+  play(gauge, 10100, 0.44, 25, 5, 7)
+  gauge.checkpoint(scene(2.44, 7))
+  assert.equal(gauge.stretches.length, 2)
+  assert.equal(gauge.stretches[0].overBudget, 0)
+  assert.equal(gauge.stretches[1].overBudget, gauge.stretches[1].frames)
+  const report = { at: '', stage: 5, endless: false, hitches: [], stretches: gauge.stretches }
+  assert.match(reportMarkup(report), /Weigh<\/th><td>60<\/td><td>0%/)
+  assert.match(reportMarkup(report), /Write<\/th><td>40<\/td><td>100%/)
+  assert.match(reportText(report), /Write lv4 40fps p95 25/)
+})

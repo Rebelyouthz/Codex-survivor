@@ -3959,6 +3959,7 @@ document.addEventListener('click', async (event) => {
             (room) => progression.claimGiza(room),
             { ...heroKit(progression), weaponAmmo: hideout.loadedAmmo() },
             progression,
+            settings.gauge,
           )
       })
       break

@@ -8,6 +8,8 @@ Defeat the fourth campaign boss to unlock **05 · Giza**. Your saved victory cou
 
 Move with WASD, arrows, the touch stick or the left controller stick. Hold J or A for a three-cut combo, K or X for your equipped firearm, and Space or LB to dodge. Attacks aim at the closest enemy. On touchscreens hold the labelled buttons. Step out of the lit areas before the blow lands. Cross the turquoise ring at the stairs between waves to recover up to 28 health. Use × to leave the expedition. When the king staggers, release the attack button, then choose Sever or Shatter. Missing the window returns you to combat.
 
+For on-device timing, enable **Show frame rate** in Settings before entering Giza. After leaving, open **How the last run ran**. Each room and boss phase has its own row. The percentage counts frames longer than 17 ms. Lower is better. Reports stay on this device.
+
 ### The Namekeeper
 
 - **Weigh · above 70%** — The twin channels lock onto your position. Step into the blue shelter behind the bronze ridge or cross once the bright crest passes.
