@@ -1,4 +1,4 @@
-// Node 24.2+  •  node scripts/weapon-frames.mjs [--paced] [--sky]
+// Node 24.2+  •  node scripts/weapon-frames.mjs [--paced] [--sky] [--scene]
 // CPU only. No renderer, terrain, collision callback for scenery, DOM or audio.
 // Run on an idle machine. Never compare a paced trial to an unpaced baseline.
 import assert from 'node:assert/strict'
@@ -6,7 +6,10 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { Scene } from 'three'
 import { CombatSim } from '../src/combat.ts'
 import { Actors } from '../src/actors.ts'
+import { Idle } from '../src/graphics.ts'
 
+// Optional scene pass for diagnosing stalls. Keep the original workload for historical comparisons.
+const includeScene = process.argv.includes('--scene')
 const paced = process.argv.includes('--paced')
 const budget = 1000 / 60
 const warmup = 300
@@ -20,6 +23,8 @@ async function measure(primary, rank = 0) {
   let fall = false, grains = false, bee = false
   const scene = new Scene()
   const actors = new Actors(scene)
+  const idle = includeScene ? new Idle() : undefined
+  const view = { left: -12, right: 12, near: -8, far: 8 }
   try {
     for (let i = 0; i < 64; i++) sim.spawnEnemy(kinds[i % kinds.length], 4 + (i % 8), 2.4 * i)
     assert.equal(sim.enemyCount, 64)
@@ -43,9 +48,17 @@ async function measure(primary, rank = 0) {
       const before = process.threadCpuUsage()
       const start = performance.now()
       sim.step(input)
+      const stepped = idle ? performance.now() : 0
       actors.sync(sim, 1 / 60)
+      const synced = idle ? performance.now() : 0
       scene.updateMatrixWorld()
-      const ms = performance.now() - start
+      const transformed = idle ? performance.now() : 0
+      if (idle) {
+        if (frame % 30 === 1) idle.gather(scene, view, true)
+        idle.skip(scene, view)
+      }
+      const end = performance.now()
+      const ms = end - start
       const cpu = process.threadCpuUsage(before)
       assert.equal(sim.status, 'active')
       if (frame < warmup) continue
@@ -55,7 +68,13 @@ async function measure(primary, rank = 0) {
         bee ||= sim.sky.bee.age >= 0
       }
       times.push(ms)
-      if (ms > budget) stalls.push({ frame, ms, threadMs: (cpu.user + cpu.system) / 1000 })
+      if (ms > budget) {
+        const phases = idle ? {
+          simulation: stepped - start, actors: synced - stepped,
+          matrices: transformed - synced, visibility: end - transformed,
+        } : undefined
+        stalls.push({ frame, ms, threadMs: (cpu.user + cpu.system) / 1000, phases })
+      }
       low = Math.min(low, sim.enemyCount)
       high = Math.max(high, sim.enemyCount)
     }
@@ -73,7 +92,7 @@ async function measure(primary, rank = 0) {
   }
 }
 
-console.log(JSON.stringify({ node: process.version, paced, warmup, samples, budget }))
+console.log(JSON.stringify({ node: process.version, paced, includeScene, warmup, samples, budget }))
 if (process.argv.includes('--sky')) {
   for (const rank of [0, 7, 8]) console.log(JSON.stringify(await measure('pistol', rank)))
 } else {

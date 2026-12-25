@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as THREE from 'three'
 import { LivRig } from '../src/livRig.ts'
+import { Sash } from '../src/sash.ts'
 import { ROLL, Tumble } from '../src/tumble.ts'
 
 const hang = new THREE.Vector3()
@@ -92,4 +93,33 @@ test('a roll begins and ends on her feet and never leaves the ground behind', ()
     assert.ok(was.y > 0.99 && turned > 5.6, `goes all the way round: ${turned}`)
   }
   assert.ok(ROLL > 0.45 && ROLL < 0.8)
+})
+
+test('cloth clears both ends of a moving limb, including a collapsed capsule, without moving the seam', () => {
+  const root = new THREE.Matrix4().makeTranslation(15, 0, -18)
+  const hips = new THREE.Object3D()
+  hips.position.y = 1
+  const point = new THREE.Vector3()
+  for (const width of [0, -0.07, 0.07]) {
+    const cloth = new Sash()
+    const from = new THREE.Vector3(-width, 0.6, -0.18)
+    const to = new THREE.Vector3(width, 0.6, -0.18)
+    const limb = { from, to, radius: 0.1 }
+    const position = cloth.mesh.geometry.getAttribute('position')
+    cloth.update(root, hips, [], 0, 0)
+    const seam = new THREE.Vector3().fromBufferAttribute(position, 8)
+    for (let frame = 1; frame <= 60; frame++) {
+      from.y = to.y = 0.6 + 0.05 * Math.sin(frame / 10)
+      cloth.update(root, hips, [limb], 1 / 60, frame / 60)
+      assert.ok(point.fromBufferAttribute(position, 8).equals(seam))
+      // Even rows and columns are solved threads. Odd vertices smooth the surface.
+      for (let y = 2; y <= 12; y += 2)
+        for (let x = 0; x <= 16; x += 2) {
+          point.fromBufferAttribute(position, 17 * y + x)
+          const dx = Math.max(0, Math.abs(point.x - 15) - Math.abs(width))
+          assert.ok(Math.hypot(dx, point.y - from.y, point.z + 18.18) >= limb.radius - 0.00001)
+        }
+    }
+    cloth.dispose()
+  }
 })

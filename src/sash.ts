@@ -289,7 +289,9 @@ export class Sash {
     const breath = Math.sin(this.clock * 0.9) * Math.sin(this.clock * 0.37 + 1)
     const gustX = 0.3 * breath * STEP,
       gustZ = 0.2 * breath * Math.cos(this.clock * 0.5) * STEP
-    for (let i = 0; i < COUNT; i++) {
+    // Pinned threads are positioned explicitly below, including their velocity history.
+    for (let i = W; i < COUNT; i++) {
+      if (i === PANEL || i === PANEL + SLEEVE) continue
       const at = i * 3
       const loose = looseness[i],
         drag = resistance[i]
@@ -340,35 +342,50 @@ export class Sash {
   /** Push the threads out of her legs and off the ground, and let them drag a little where they rub. */
   private touch() {
     const { now, was, ends, radii, segments } = this
-    for (let i = W; i < COUNT; i++) {
-      if (i >= PANEL && (i - PANEL) % SLEEVE === 0) continue
-      const at = i * 3
-      for (let l = 0; l < this.limbs; l++) {
-        const e = l * 6
-        const ax = ends[e],
-          ay = ends[e + 1],
-          az = ends[e + 2]
-        const index = l * 4,
-          bx = segments[index],
-          by = segments[index + 1],
-          bz = segments[index + 2]
-        const px = now[at] - ax,
-          py = now[at + 1] - ay,
-          pz = now[at + 2] - az
+    // Threads are independent during contact. Sweep each capsule once, retaining
+    // contact order for each thread and testing its corrected position each time.
+    for (let l = 0; l < this.limbs; l++) {
+      const e = l * 6,
+        index = l * 4
+      const ax = ends[e],
+        ay = ends[e + 1],
+        az = ends[e + 2]
+      const bx = segments[index],
+        by = segments[index + 1],
+        bz = segments[index + 2]
+      const r = radii[l],
+        rr = r * r,
+        lengthSq = segments[index + 3]
+      const left = Math.min(0, bx) - r,
+        right = Math.max(0, bx) + r
+      const low = Math.min(0, by) - r,
+        high = Math.max(0, by) + r
+      const back = Math.min(0, bz) - r,
+        front = Math.max(0, bz) + r
+      for (let at = W * 3; at < COUNT * 3; at += 3) {
+        if (at === PANEL * 3 || at === (PANEL + SLEEVE) * 3) continue
+        const py = now[at + 1] - ay
+        if (py < low || py > high) continue
+        const px = now[at] - ax
+        if (px < left || px > right) continue
+        const pz = now[at + 2] - az
+        if (pz < back || pz > front) continue
         const dot = px * bx + py * by + pz * bz
-        const t = dot <= 0 ? 0 : dot >= segments[index + 3] ? 1 : dot / segments[index + 3]
+        const t = dot <= 0 ? 0 : dot >= lengthSq ? 1 : dot / lengthSq
         const x = px - bx * t,
           y = py - by * t,
           z = pz - bz * t
-        const squared = x * x + y * y + z * z,
-          r = radii[l]
-        if (squared >= r * r || squared < 1e-10) continue
+        const squared = x * x + y * y + z * z
+        if (squared >= rr || squared < 1e-10) continue
         const f = r / Math.sqrt(squared) - 1
         now[at] += x * f
         now[at + 1] += y * f
         now[at + 2] += z * f
         for (let k = at; k < at + 3; k++) was[k] += (now[k] - was[k]) * 0.06
       }
+    }
+    for (let at = W * 3; at < COUNT * 3; at += 3) {
+      if (at === PANEL * 3 || at === (PANEL + SLEEVE) * 3) continue
       if (now[at + 1] < 0.03) {
         now[at + 1] = 0.03
         was[at] += (now[at] - was[at]) * 0.5
