@@ -65,3 +65,7 @@ The menu, daytime hideout, four map themes, stair interlude, boss music, birds a
 Each profile write carries a revision and the id of the tab that wrote it. `connectProfile` compares the stored copy with the one the tab last saw before writing, so an old tab can neither undo a reset nor drop newer progress. A write counts once localStorage took it or the IndexedDB transaction committed.
 
 A creature's painted warning is its reach. The Tall Grey's bolts live exactly as long as their lanes, and leaps hurt on the drawn lane and on the landing ring (`LANDING_RING`), nowhere else. `test/warnings.test.ts` checks both edges.
+
+## Expansion planning
+
+[De dolda vägarna · designplan och balans, utgåva 2](plan/README.md) connects optional routes and hidden vaults with equipment, card adjustments, companions and Prestige. The accompanying model separates measured combat timings from proposed balance values.
