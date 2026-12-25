@@ -491,6 +491,9 @@ export class World {
     })
   }
   private campStructures = new THREE.Group()
+  // One CPU-side assembly per plot. Leaving the hideout still releases the
+  // renderer's buffers, programs and shadow maps through disposeGroup(root).
+  private readonly storedHouses = new Map<string, { stage: number; fitting: string; group: THREE.Group }>()
   private capsule?: THREE.Group
   private lid?: THREE.Group
   private trail?: TrailView
@@ -1129,6 +1132,12 @@ export class World {
       }
       this.buildingProgress[name] = stage
       if (!stage) continue
+      const stored = this.storedHouses.get(name)
+      if (stored && stored.stage === stage && stored.fitting === fitting) {
+        this.updateSigns(stored.group, signs[name] ?? 0)
+        this.campStructures.add(stored.group)
+        continue
+      }
       const plot = name === 'hearth' ? undefined : PLOTS[name]
       const { group } = buildStructure(name, stage, plot?.width, plot?.depth, training)
       if (plot) {
@@ -1158,6 +1167,8 @@ export class World {
         this.construction.push(group)
       } else this.finishBuilding(group)
     }
+    // A reset or a different profile may omit buildings that used to stand.
+    this.storedHouses.clear()
   }
 
   setCapsule(x: number, z: number, open = true) {
@@ -1198,6 +1209,7 @@ export class World {
 
   dispose() {
     this.clear()
+    this.storedHouses.clear()
     this.scene.remove(this.root, ...this.lanterns.lights)
     this.scene.fog = null
     this.scene.background = null
@@ -1210,6 +1222,16 @@ export class World {
     this.lamps.length = 0
     this.lanterns.clear()
     this.lampsReset = true
+    // disposeGroup detaches the camp from the scene but leaves its child
+    // assemblies intact. Never retain boards halfway through their drop.
+    for (const group of this.campStructures.children) {
+      if (!(group instanceof THREE.Group) || group.userData.fresh) continue
+      this.storedHouses.set(group.name, {
+        stage: this.buildingProgress[group.name],
+        fitting: this.fittings[group.name],
+        group,
+      })
+    }
     this.campStructures.clear()
     this.capsule = this.lid = undefined
     this.trail = undefined

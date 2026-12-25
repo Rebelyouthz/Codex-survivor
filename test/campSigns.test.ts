@@ -103,3 +103,42 @@ test('all display combinations reuse the same meshes, lights and buffers after c
     world.dispose()
   }
 })
+
+test('a return reuses settled houses only, frees GPU allocations and applies the new profile first', () => {
+  const scene = new THREE.Scene()
+  const world = new World(scene)
+  const sites = { shop: 3, forge: 4, stash: 3, home: 3 }
+  try {
+    world.setBiome('hideout', 11)
+    world.setBuildings(sites, false, { forge: { rank: 1, mode: 'steady' } }, { shop: 1 })
+    const shop = scene.getObjectByName('shop')!
+    const forge = scene.getObjectByName('forge')!
+    const geometry = (shop.children.find((o) => o instanceof THREE.Mesh && o.geometry.index) as THREE.Mesh).geometry
+    let released = 0
+    geometry.addEventListener('dispose', () => released++)
+    world.setBuildings({ ...sites, home: 4 }, false, { forge: { rank: 1, mode: 'steady' } }, { shop: 1 })
+    const partial = scene.getObjectByName('home')!
+    assert.ok(world.building)
+    world.setBiome('salisbury', 47)
+    assert.equal(released, 1)
+    assert.equal(scene.getObjectByName('shop'), undefined)
+    world.setBiome('desert', 6)
+    world.setBiome('hideout', 11)
+    assert.equal(scene.getObjectByName('shop'), undefined)
+    world.setBuildings({ ...sites, stash: 0, home: 4 }, false, { forge: { rank: 2, mode: 'steady' } }, { shop: 2 })
+    assert.ok(scene.getObjectByName('shop') === shop)
+    assert.equal(shop.userData.signs, 2)
+    assert.ok(scene.getObjectByName('forge') !== forge)
+    assert.ok(scene.getObjectByName('home') !== partial)
+    assert.equal(scene.getObjectByName('stash'), undefined)
+    assert.ok(!world.building)
+    world.setBiome('salisbury', 50)
+    assert.equal(released, 2)
+    world.setBiome('hideout', 11)
+    world.setBuildings({})
+    assert.equal(scene.getObjectByName('shop'), undefined)
+    assert.equal(world['storedHouses'].size, 0)
+  } finally {
+    world.dispose()
+  }
+})
