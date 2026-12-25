@@ -490,3 +490,31 @@
     gap: 5px 8px;
   }
 }
+
+#modal-content[data-view='epilogue'] {
+  background: radial-gradient(ellipse at 85% 0, #233d39, #101c1d 68%);
+  border-color: #b59359;
+}
+#modal-content[data-view='epilogue'] .atlas-mark {
+  display: block;
+  width: 100px;
+  margin: 8px auto;
+  color: #edbe75;
+}
+#modal-content[data-view='epilogue'] h2 {
+  font: 700 clamp(1.6rem, 5vw, 2.2rem)/1.14 Georgia, serif;
+  color: #ffe4ad;
+  text-align: center;
+}
+#modal-content[data-view='epilogue'] > p {
+  font: 400 clamp(1rem, 2.4vw, 1.12rem)/1.46 Georgia, serif;
+  color: #e7e4d7;
+}
+#modal-content[data-view='epilogue'] button {
+  white-space: normal;
+  height: auto;
+  min-height: 44px;
+}
+#modal-content[data-view='epilogue'] .modal-actions {
+  flex-wrap: wrap;
+}

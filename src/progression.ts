@@ -908,6 +908,9 @@ export type ProgressionState = {
   records: Record<RecordMode, RunRecord>
   stats: { deaths: number; extractions: number; victories: number }
   completedRuns: string[]
+  epilogue: '' | 'names' | 'map'
+  nadirAtTable: boolean
+  unsentLetters: number[]
   nextId: number
 }
 
@@ -1161,7 +1164,9 @@ export function normalizeSave(raw: unknown): ProgressionState {
       Number(!!paths.run && paths.rooms === 3 && paths.stage === i + 1 && learned > 0),
     ),
   )
-  const zero = list(saved.completedRuns).includes('giza-seal-2') ? count(paths.zero, 3) : 0
+  const sealed = list(saved.completedRuns).includes('giza-seal-2')
+  const zero = sealed ? count(paths.zero, 3) : 0
+  const epilogue = sealed && (saved.epilogue === 'names' || saved.epilogue === 'map') ? saved.epilogue : ''
   return {
     workshop: {
       fusion: completed.includes('observatory') && isFusionId(w.fusion) ? w.fusion : undefined,
@@ -1329,6 +1334,12 @@ export function normalizeSave(raw: unknown): ProgressionState {
       }
     }),
     studies: restoreStudies(saved.studies),
+    epilogue,
+    nadirAtTable: !!epilogue && saved.nadirAtTable === true && list(saved.completedRuns).includes(recordId('nadir')),
+    unsentLetters:
+      epilogue === 'map'
+        ? [1, 2, 3, 4].filter((stage) => clears[stage - 1] && list(saved.unsentLetters).includes(stage))
+        : [],
     stats: { deaths: count(stats.deaths), extractions: count(stats.extractions), victories: count(stats.victories) },
     completedRuns: [
       ...new Set(list(saved.completedRuns).filter((id): id is string => typeof id === 'string' && id.length > 0)),
@@ -1612,6 +1623,18 @@ export class Progression {
     })
   }
 
+  get atlasOpen() {
+    return this.gizaUnlocked && this.state.completedRuns.includes('giza-seal-2')
+  }
+  bindAtlas(page: string) {
+    if (!this.atlasOpen || this.state.epilogue || (page !== 'names' && page !== 'map')) return false
+    return this.#change((state) => {
+      state.epilogue = page
+      // A late rescue adds a scene without rewriting the night of the choice.
+      state.nadirAtTable = this.hasFinding('nadir')
+      return true
+    })
+  }
   hasFinding(id: Finding) {
     return this.state.completedRuns.includes(recordId(id))
   }
@@ -2442,6 +2465,10 @@ export class Progression {
         paths.dies = Math.min(maxDies, paths.dies + 1)
         paths.clears[paths.stage - 1] = Math.max(paths.clears[paths.stage - 1], paths.tier + 1)
         paths.fragments += paths.tier
+        if (state.epilogue === 'map' && !state.unsentLetters.includes(paths.stage)) {
+          state.unsentLetters.push(paths.stage)
+          state.unsentLetters.sort((a, b) => a - b)
+        }
       }
       if (paths.pending && paths.sunSeal === 'ready') paths.sunSeal = 'bound'
       return true

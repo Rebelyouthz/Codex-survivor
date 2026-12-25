@@ -1,6 +1,7 @@
 import { bindDrive } from './forgeDrive.ts'
 import { uploadBatch } from './instanceUpload.ts'
 import { makeSurveyDesk } from './chartDesk.ts'
+import { campKeepsake, letterPine } from './campKeepsakes.ts'
 import { PondLife } from './pondLife.ts'
 import { Lanterns, lamp } from './lanterns.ts'
 import { campHour, daylight, dayName, DAY_SECONDS } from './daylight.ts'
@@ -499,6 +500,7 @@ export class World {
   private lid?: THREE.Group
   private trail?: TrailView
   private desk?: THREE.Group
+  private keepsake?: ReturnType<typeof campKeepsake>
   private camp?: CampView
   pond?: PondLife
   private sunlight?: THREE.DirectionalLight
@@ -1117,8 +1119,21 @@ export class World {
     surveyor = false,
     stations: StationRanks = {},
     signs: CampSigns = {},
+    page: '' | 'names' | 'map' = '',
+    letters = 0,
   ) {
     if (this.biome !== 'hideout') return
+    const stamp = page && page + (page === 'names' ? Number(surveyor) : letters)
+    if (this.keepsake && this.keepsake.userData.stamp !== stamp) {
+      this.keepsake.removeFromParent()
+      this.disposeGroup(this.keepsake)
+      this.keepsake = undefined
+    }
+    if (page && !this.keepsake) {
+      this.keepsake = campKeepsake(page, surveyor, letters)
+      this.keepsake.userData.stamp = stamp
+      this.root.add(this.keepsake)
+    }
     if (surveyor && !this.desk) {
       this.desk = makeSurveyDesk()
       this.root.add(this.desk)
@@ -1250,6 +1265,7 @@ export class World {
     this.capsule = this.lid = undefined
     this.trail = undefined
     this.desk = undefined
+    this.keepsake = undefined
     this.camp = undefined
     this.pond = undefined
     this.landmark = this.beacon = undefined
@@ -1870,7 +1886,7 @@ export class World {
       [16.2, 2.8],
       [22.7, -4],
       [19.9, -11.5],
-      [9.3, -11.1],
+      letterPine,
       [7.9, -21.6],
       [-14.8, -17.6],
       [-19.9, -11.5],

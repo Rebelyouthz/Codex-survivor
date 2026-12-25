@@ -1,3 +1,4 @@
+import { epilogueEntry, openEpilogue } from './epilogue.ts'
 import { newSketch, yardPages } from './attackStudies.ts'
 import { yardBook } from './yardBook.ts'
 import { campSigns } from './campSigns.ts'
@@ -834,7 +835,7 @@ function showModal(kind: string, content: string, wide = false): void {
       : '') + content
   modal.hidden = false
   modal.scrollTop = 0
-  const first = kind === 'pause' ? '[data-action="close"]' : 'button, input'
+  const first = kind === 'pause' ? '[data-action="close"]' : 'button:enabled, input:enabled'
   modalContent.querySelector<HTMLElement>(first)?.focus({ preventScroll: true })
 }
 
@@ -988,7 +989,7 @@ function refreshCamp(): void {
   )
   paintBanner(element('hero-banner'), state.hero)
   actors.dress(outfit(state.inventory), state.clinic.ranks)
-  world.setBuildings(state.buildings, progression.hasFinding('nadir'), state.workshop.stations, campSigns(progression))
+  world.setBuildings(state.buildings, progression.hasFinding('nadir'), state.workshop.stations, campSigns(progression), state.epilogue, state.unsentLetters.length)
   actors.pets.settle(
     state.pets.map((pet) => ({
       id: pet.id,
@@ -1912,6 +1913,10 @@ function surveyDesk() {
 }
 function pathControls(target: HTMLButtonElement) {
   const d = target.dataset
+  if (d.path === 'epilogue') return openEpilogue(progression, modalKind, d, showModal, () => {
+    refreshCamp()
+    audio.reward()
+  })
   if (d.path === 'survey' && modalKind === 'deploy') surveyDesk()
   else if (d.path === 'deliver' && modalKind === 'survey') {
     const id = surveyRecords.find((id) => id === d.note)
@@ -1934,7 +1939,7 @@ function pathControls(target: HTMLButtonElement) {
     }
     if (saved) titleRunSelector()
     else closeModal()
-  } else if (d.path === 'trail-back' && (modalKind === 'trail-level' || modalKind === 'survey')) titleRunSelector()
+  } else if (d.path === 'trail-back' && (modalKind === 'trail-level' || modalKind === 'survey' || modalKind === 'epilogue')) titleRunSelector()
   else if (d.trail !== undefined && (modalKind === 'deploy' || modalKind === 'trail-level')) {
     const stage = Number(d.trail)
     if (!progression.pathOpen(stage) || progression.state.paths.pending) return
@@ -3892,6 +3897,7 @@ function titleRunSelector(): void {
       list +
       '</div>' +
       pathLinks(progression) +
+      epilogueEntry(progression) +
       (progression.gizaUnlocked
         ? '<section class="path-choices"><button data-path="survey">Giza · Survey records · ' +
           surveyRecords.filter((id) => progression.hasFinding(id)).length +

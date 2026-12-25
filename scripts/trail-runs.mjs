@@ -1,10 +1,16 @@
 // Fixed-input comparison. This drives normal movement, attacks, card choices and gate crossings.
 // It does not write a profile, open a route in the game or count as human play.
+// node scripts/trail-runs.mjs [seeds per kit and stage] [tier | --threat=live | --threat=all | --threat=7]
+// Default 30 seeds × 3 kits × 4 trails. 'live' covers the five playable tiers.
+// 'all' includes eight hypothetical budgets. Those rows have no tier or payout.
 import { CombatSim } from '../src/combat.ts'
-import { gate } from '../src/paths.ts'
-const samples = Number(process.argv[2] || 30)
-const trailTier = Number(process.argv[3] || 0)
-if (!Number.isInteger(trailTier) || trailTier < 0 || trailTier > 4) throw Error('Use a tier from 0 to 4')
+import { prepareRoom, trailGrid } from './trail-grid.ts'
+import { gate, paths } from '../src/paths.ts'
+const args = process.argv.slice(2)
+const samples = args[0]?.startsWith('--') ? 30 : Number(args.shift() ?? 30)
+if (!Number.isSafeInteger(samples) || samples < 1 || args.length > 1)
+  throw Error('Expected a positive seed count followed by at most one tier or threat selector')
+const grid = trailGrid(args[0])
 const sets = [
   { name: 'blade', starter: 'katana', loadout: ['katana'], autoPowers: { aura: 1 } },
   { name: 'ranger', starter: 'pistol', loadout: ['pistol', 'katana'], autoPowers: { lightning: 1 } },
@@ -16,13 +22,13 @@ const sets = [
     skills: ['carousel', 'harness'],
   },
 ]
-function play(seed, stage, kit) {
+function play(seed, stage, kit, sample) {
   const s = new CombatSim({
     ...kit,
     unlockedManuals: kit.loadout,
     reserveWeapon: kit.loadout[1],
     stage,
-    trailTier,
+    trailTier: sample.trailTier ?? 0,
     seed,
     passage: 'trail',
     profileLevel: 4 * stage,
@@ -37,6 +43,7 @@ function play(seed, stage, kit) {
     cards = [],
     ammo = {},
     times = []
+  prepareRoom(path, sample)
   const starting = { ...s['magazines'] }
   const input = { moveX: 0, moveY: 0, aimX: 1, aimY: 0, attack: true }
   let turns = 0,
@@ -46,6 +53,7 @@ function play(seed, stage, kit) {
     if (path.crossed) {
       rooms++
       if (path.exit || !s.advanceRoom()) break
+      prepareRoom(path, sample)
     }
     if (s.status === 'chest') {
       s.closeHaul()
@@ -93,11 +101,11 @@ function play(seed, stage, kit) {
   return {
     seed,
     stage,
-    trailTier,
+    ...sample,
     kit: kit.name,
     seconds: +s.elapsed.toFixed(2),
     rooms,
-    fragments: times.length + (times.length === 3 ? trailTier : 0),
+    fragments: sample.interpolated ? null : times.length + (times.length === 3 ? sample.trailTier : 0),
     times,
     kills: s.kills,
     cards,
@@ -106,6 +114,7 @@ function play(seed, stage, kit) {
     cause: p.health <= 0 ? s['assailant'] : undefined,
   }
 }
-for (const kit of sets)
-  for (let stage = 1; stage <= 4; stage++)
-    for (let n = 0; n < samples; n++) console.log(JSON.stringify(play(7100 + n, stage, kit)))
+for (const sample of grid)
+  for (const kit of sets)
+    for (let stage = 1; stage <= paths.length; stage++)
+      for (let n = 0; n < samples; n++) console.log(JSON.stringify(play(7100 + n, stage, kit, sample)))

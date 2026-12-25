@@ -90,7 +90,7 @@ export function pathLinks(game: Progression) {
   const list = paths
     .map((path, i) =>
       game.pathOpen(i + 1)
-        ? `<button data-trail="${i + 1}"><small>0${i + 1}　/　${sunSeal === 'ready' ? 'Legendary' : RARITIES[i]}</small><b>${path.title}</b><span>${path.rooms.join(' → ')}</span>${game.state.paths.clears[i] ? `<small>Threat ${trailLevels[Math.min(4, game.state.paths.clears[i])]}　›</small>` : ''}</button>`
+        ? `<button data-trail="${i + 1}"><small>0${i + 1}　/　${sunSeal === 'ready' ? 'Legendary' : RARITIES[i]}</small><b>${path.title}</b><span>${path.rooms.join(' → ')}</span>${game.state.epilogue === 'map' && !game.state.unsentLetters.includes(i + 1) ? '<small>Unsent letter</small>' : ''}${game.state.paths.clears[i] ? `<small>Threat ${trailLevels[Math.min(4, game.state.paths.clears[i])]}　›</small>` : ''}</button>`
         : '',
     )
     .join('')
@@ -129,6 +129,7 @@ export function stoneChoice(game: Progression, extra = false) {
   return `<span class="kicker">${paths[stage - 1].title} · ${3 + game.state.paths.tier} fragments · Brood pins ${game.state.broodPins} of 3</span>
   <h2 id="modal-heading">${sealed ? 'Sun Seal' : 'Keep one stone'}</h2>
   <p>${sealed ? 'Choose one Legendary stone. Win in Giza to recharge the seal.' : 'Drill a socket at the Forge for three fragments. Taking a stone out is free.'}</p>
+  ${game.state.unsentLetters.includes(stage) ? `<p>Letter filed · Missions → Camp atlas · ${game.state.unsentLetters.length}/4</p>` : ''}
   ${game.state.paths.dies ? `<small>Forge · ${discovery(game.state.paths.dies - 1)} available in Mods</small>` : ''}
   <div class="cut-choices trail-prize ${sealed ? 'sun-bound' : ''}">${gems
     .slice(offset, offset ? 7 : 3)

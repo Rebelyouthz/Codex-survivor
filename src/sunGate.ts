@@ -1480,7 +1480,8 @@ export async function openSunGate(
               (game?.hasFinding('nadir')
                 ? 'Nadir unfolds his map at home. In the margin he draws an eighteenth chair. '
                 : 'A paper bird waits in the rain above. ') +
-              'The last voice in the vault is Liv’s own. It gives the coordinates of the capsule that sent her here.',
+              'The last voice in the vault is Liv’s own. It gives the coordinates of the capsule that sent her here.' +
+              (game?.atlasOpen && !game.state.epilogue ? ' Sera is waiting at Missions → Camp atlas.' : ''),
             'Return to Meridian',
             close,
           )
