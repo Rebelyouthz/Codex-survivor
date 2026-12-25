@@ -2155,6 +2155,12 @@ function canonical(key: string) {
 // The socket colour identifies the branch. Diamonds show the technique's order.
 const insignia: Record<string, [string, string, number]> = {
   observatory: ['nova', '#a1fff8', 4],
+  'still-hand': ['optic', '#8ae8ff', 1],
+  'two-breaths': ['guard', '#ffd697', 2],
+  'last-rivet': ['armor', '#ffb96a', 3],
+  conductor: ['lightning', '#96feee', 4],
+  windfall: ['wood', '#b6ec99', 1],
+  'glass-path': ['shard', '#96bfff', 2],
   suture: ['vamp', '#f59099', 3],
   'cinder-step': ['dash', '#ff873d', 2],
   'cold-front': ['nova', '#b3eaff', 2],

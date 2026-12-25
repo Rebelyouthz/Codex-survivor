@@ -37,6 +37,12 @@ export function cardMetric(
       : number(spec.damage * (1 + growth)) + ' damage · ' + number(spec.cadence) + ' s'
   }
   const stats: Record<string, string> = {
+    'still-hand': '−' + number(5 * p) + '% spread · 0.4 s',
+    'two-breaths': number(0.35 + 0.14 * p) + ' s · 35% guard',
+    'last-rivet': '+' + number(12 * p) + '% impact · 65–50% HP',
+    conductor: number(6 + 4 * p) + ' arc damage · 3 targets',
+    windfall: '+' + number(10 * p) + '% felling & impact',
+    'glass-path': number(9 + 5 * p) + ' damage · 0.9 m',
     'storm-tide': 'Water & lightning · +' + number(2.6 * (n - 1)) + '% damage',
     firestorm: 'Meteor & aura · +' + number(3 * (n - 1)) + '% damage',
     shatterpoint: '+' + number(70 + 5 * (n - 1)) + '% on frozen targets',
@@ -159,6 +165,12 @@ const plain: Record<string, string> = {
   executioner: 'Hits cut down any foe but a Warden left close to death.',
   frenzy: 'Each kill speeds up your attacks for three seconds, and it stacks.',
   scavenger: 'Every rune is worth more XP, and loot answers from farther away.',
+  'still-hand': 'Hold still for 0.4 s to tighten gun spread. Moving or dashing resets aim.',
+  'two-breaths': 'Perfect reloads grant a short window of 35% damage resistance.',
+  'last-rivet': 'Push brutes and bosses harder as they approach a plate break between 65% and 50% health.',
+  conductor: 'Waterfall conducts a single arc through up to three wet targets. Each can be struck once.',
+  windfall: 'Fell trees faster. Your last hit aims the trunk. Increase its impact damage.',
+  'glass-path': 'A dash leaves three shards. They shatter together after 0.3 s. Each foe can be cut once.',
   'reserve-core': 'Automatic powers recover faster.',
   horizon: 'Ranged shots travel faster and farther.',
   'cinder-step': 'Dashing ignites the ground you leave. Rank 8 ignites your landing too.',

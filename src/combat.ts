@@ -1049,6 +1049,21 @@ export const EXTRAS: CardDefinition[] = [
  */
 export const FIELD_CARDS = [
   {
+    id: 'conductor',
+    title: 'Storm Rod',
+    description: 'Waterfall conducts a single arc through up to three wet targets. Each can be struck once.',
+  },
+  {
+    id: 'windfall',
+    title: 'Directed Fall',
+    description: 'Fell trees faster. Your last hit aims the trunk. Increase its impact damage.',
+  },
+  {
+    id: 'glass-path',
+    title: 'Glass Path',
+    description: 'A dash leaves three shards. They shatter together after 0.3 s. Each foe can be cut once.',
+  },
+  {
     id: 'cinder-step',
     title: 'Cinder Step',
     description: 'Dashing ignites the ground you leave. +6 damage per rank. At rank 8, ignite your landing too.',
@@ -1108,6 +1123,27 @@ export const VAULT: readonly CardDefinition[] = [
     description: 'Survive one fatal blow. Recovery scales with rank.',
     rarity: 'Legendary',
     kind: 'stat',
+  },
+  {
+    id: 'still-hand',
+    title: 'Steady Hand',
+    description: 'Hold still for 0.4 s to tighten gun spread. Moving or dashing resets aim.',
+    kind: 'stat',
+    rarity: 'Rare',
+  },
+  {
+    id: 'two-breaths',
+    title: 'Two Breaths',
+    description: 'Perfect reloads grant a short window of 35% damage resistance.',
+    kind: 'stat',
+    rarity: 'Rare',
+  },
+  {
+    id: 'last-rivet',
+    title: 'Last Rivet',
+    description: 'Push brutes and bosses harder as they approach a plate break between 65% and 50% health.',
+    kind: 'stat',
+    rarity: 'Rare',
   },
   {
     id: 'suture',
@@ -2892,6 +2928,8 @@ export class CombatSim {
   }
   witness?: Enemy
   mirrorStitch = false
+  private breathUntil = 0
+  private stillTicks = 0
   private stepWeight = 0
   private wasMoving = false
   storedHealth = 0
@@ -3994,7 +4032,13 @@ export class CombatSim {
         this.prestige.perfect()
         this.steady = this.prestige.rank >= 4
       }
-      if (this.primed) this.perfectReloads++
+      if (this.primed) {
+        this.perfectReloads++
+        if (this.cardLevel('two-breaths')) {
+          this.breathUntil = this.tick + Math.round(60 * (0.35 + 0.14 * this.weight('two-breaths')))
+          this.emit('surge', player.x, player.y, 0.15, 1.08)
+        }
+      }
       const loaded = this.emit('loaded', player.x, player.y, player.z, amount)
       if (loaded) loaded.primed = this.primed
       const heal = this.cardLevel('suture'),
@@ -4138,11 +4182,51 @@ export class CombatSim {
         8 + 6 * cinder,
         'fire',
       )
+    if (this.cardLevels['glass-path']) {
+      const x0 = player.x,
+        y0 = player.y
+      const u = this.dashVX / 60,
+        v = this.dashVY / 60
+      for (const i of [0, 4, 8]) this.emit('splinter', x0 + u * i, y0 + v * i, 0.14, 1, u, v, 'shard', 'ice')
+      this.defer(18, () => this.breakGlass(x0, y0, u, v))
+    }
     if (this.skills.includes('wake')) this.shockwave(2.8, 12 * this.damageScale)
     this.emit('dash', player.x, player.y, 0, 1, x / magnitude, y / magnitude)
   }
 
+  private breakGlass(x: number, y: number, u: number, v: number) {
+    const hits = new Set<number>()
+    for (const i of [0, 4, 8]) {
+      const px = x + u * i,
+        py = y + v * i
+      this.emit('surge', px, py, 0.08, 0.9)
+      for (let j = this.activeEnemies.length - 1; j >= 0; j--) {
+        const e = this.activeEnemies[j]
+        if (!e?.active || hits.has(e.id)) continue
+        const dx = e.x - px,
+          dy = e.y - py,
+          d = Math.hypot(dx, dy)
+        if (d > e.radius + 0.9 || this.origin.blastBlocked?.(px, py, e.x, e.y)) continue
+        hits.add(e.id)
+        this.hit(
+          e,
+          (9 + 5 * this.weight('glass-path')) * this.damageScale,
+          'shard',
+          'ice',
+          dx / (d || 1),
+          dy / (d || 1),
+          'leg',
+          'glass-path',
+        )
+      }
+    }
+  }
   private updateMovement(input: InputFrame, auto: boolean) {
+    if (this.cardLevels['still-hand'])
+      this.stillTicks =
+        this.dashTimer > 0 || Math.abs(input.moveX) + Math.abs(input.moveY) > 0.01
+          ? 0
+          : Math.min(24, this.stillTicks + 1)
     const player = this.player
     if (this.dashTimer > 0) {
       player.x += this.dashVX * STEP
@@ -4736,6 +4820,7 @@ export class CombatSim {
             ? 1 - 0.28 * this.pathRank(weapon, 'signature')
             : 1) *
         (this.origin.plummet && this.moveVX ** 2 + this.moveVY ** 2 <= 0.01 && this.dashTimer <= 0 ? 0.7 : 1) *
+        (this.stillTicks === 24 ? 1 - 0.05 * this.weight('still-hand') : 1) *
         (this.primed ? 0.65 : 1) *
         (this.moveVX * this.moveVX + this.moveVY * this.moveVY > 0.01 ? 1 - this.gem(6, weapon) / 100 : 1) *
         (this.bonuses[weapon]?.precision ?? 1)
@@ -7184,7 +7269,7 @@ export class CombatSim {
 
   /** Foresters fell and break things in half the blows. */
   private get woodcraft() {
-    return this.skills.includes('forester') ? 2 : 1
+    return (this.skills.includes('forester') ? 2 : 1) * (1 + 0.1 * this.weight('windfall'))
   }
   /** An armful of something lands on the ground: broken out of the field, or let go by the dead. */
   spill(kind: Good, amount: number, x: number, y: number, dx = 0, dy = 0, force = 0.42) {
@@ -7209,7 +7294,16 @@ export class CombatSim {
       const impulse = (4 + 6 * weight) * (e.kind === 'boss' ? 0.18 : 1)
       e.knockX += dx * impulse
       e.knockY += dy * impulse
-      this.hit(e, (36 + 38 * weight) * this.damageScale, 'enemy', 'physical', dx, dy, 'core', 'timber')
+      this.hit(
+        e,
+        (36 + 38 * weight) * (1 + 0.1 * this.weight('windfall')) * this.damageScale,
+        'enemy',
+        'physical',
+        dx,
+        dy,
+        'core',
+        'timber',
+      )
       contacts++
     }
     this.timberHits += contacts
@@ -7382,6 +7476,17 @@ export class CombatSim {
         'boss',
         wardenHints[this.stage - 1][1],
       )
+    }
+    if (
+      this.cardLevels['last-rivet'] &&
+      (enemy.kind === 'brute' || enemy.kind === 'boss') &&
+      enemy.health > enemy.maxHealth * 0.5 &&
+      enemy.health <= enemy.maxHealth * 0.65 &&
+      weapon !== 'enemy'
+    ) {
+      const impulse = Math.min(9, impact * 0.16) * 0.12 * this.weight('last-rivet') * (enemy.kind === 'boss' ? 0.18 : 1)
+      enemy.knockX += impulse * dx
+      enemy.knockY += impulse * dy
     }
     enemy.health -= impact
     if (
@@ -7942,6 +8047,7 @@ export class CombatSim {
       BALANCE.incoming * (this.endless ? endlessThreat(this.elapsed, ENDLESS_SHARPENS) : threatDamage(this.threat))
     if (this.passage) damage *= this.passage.archive ? 0.7 : 0.55
     if (this.tick < this.risingGuard && this.currentWeapon === 'katana') damage *= 0.55
+    if (this.tick < this.breathUntil) damage *= 0.65
     if (this.tick < this.sunWard) damage *= 0.7
     damage *= 1 - 0.012 * this.grit
     damage *= 1 - Math.min(0.5, this.oath('keeper'))
@@ -8459,6 +8565,14 @@ export class CombatSim {
         out.total = 3
         out.phase = out.left > 0 ? 'active' : 'ready'
       } else out.phase = player.health < player.maxHealth * 0.4 ? 'active' : 'ready'
+    } else if (id === 'still-hand') {
+      out.phase = this.stillTicks === 24 ? 'ready' : 'wait'
+      out.left = (24 - this.stillTicks) * STEP
+      out.total = 0.4
+    } else if (id === 'two-breaths') {
+      out.phase = this.tick < this.breathUntil ? 'active' : 'ready'
+      out.left = Math.max(0, this.breathUntil - this.tick) * STEP
+      out.total = 0.35 + 0.14 * this.weight(id)
     } else if (id === 'second-wind') out.phase = this.secondWindUsed ? 'spent' : 'ready'
     else if (id === 'garb') {
       if (this.watch === 6 || this.shore === 6) {
@@ -9645,6 +9759,9 @@ export class CombatSim {
       (1 + 0.22 * this.pathRank('waterfall', 'signature')) *
       (this.tuned('waterfall', 0) ? 1.45 : 1) *
       this.area
+    let arcs = this.cardLevels.conductor ? 3 : 0
+    let fromX = player.x,
+      fromY = player.y
     const wave = this.emitPower('waterfall', player.x, player.y, 0.22, length, directionX, directionY, 'ice')
     this.tideImage(false)
     if (wave) wave.halfWidth = width
@@ -9694,6 +9811,26 @@ export class CombatSim {
         const side = (offsetX * directionY - offsetY * directionX) * 2
         enemy.knockX -= directionY * side
         enemy.knockY += directionX * side
+      }
+      if (arcs > 0) {
+        const vx = enemy.x - fromX,
+          vy = enemy.y - fromY,
+          d = Math.hypot(vx, vy) || 1
+        this.emitPower('shock', enemy.x, enemy.y, 0.75, d, vx / d, vy / d, 'electric')
+        fromX = enemy.x
+        fromY = enemy.y
+        arcs--
+        this.hit(
+          enemy,
+          (6 + 4 * this.weight('conductor')) * this.damageScale,
+          this.currentWeapon,
+          'electric',
+          vx / d,
+          vy / d,
+          'core',
+          'conductor',
+        )
+        if (!enemy.active) continue
       }
       enemy.knockX += directionX * (2.9 + level * 0.5)
       enemy.knockY += directionY * (2.9 + level * 0.5)
@@ -9861,7 +9998,11 @@ export class CombatSim {
         (c) =>
           c.kind !== 'manual' &&
           c.kind !== 'power' &&
-          (c.id !== 'cinder-step' || this.canDash) &&
+          (!['glass-path', 'cinder-step'].includes(c.id) || this.canDash) &&
+          (c.id !== 'conductor' || this.powerLevels.waterfall > 0) &&
+          (c.id !== 'windfall' || !!this.sweepScenery) &&
+          (c.id !== 'two-breaths' || this.loadout.some((w) => w !== 'katana' && WEAPON_SPECS[w].magazine > 0)) &&
+          (c.id !== 'still-hand' || this.loadout.some((w) => w !== 'katana' && WEAPON_SPECS[w].spread > 0)) &&
           this.discoveries.some((d) => d.id === c.id),
       ),
       ...[...SEALED_POWERS, ...SEALED_PASSIVES].filter(

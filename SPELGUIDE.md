@@ -509,3 +509,9 @@ Each is an alternative member of an existing inscription family. The first artif
 * **Nadir’s Needle** · Time. Both maps show the hidden inscription when its sector is active. Two guards appear on approach. Solve the lock as usual.
 
 **Side trail swordplay** · Face incoming fire and time a cut. The blade destroys shots inside its forward arc. On Glass Pass it sends them back as ice at triple power for one hit. Connect the third cut of a combo to take 45% less damage for 0.4 seconds while holding the katana.
+
+### Six new vault cards
+
+**Passives** · Steady Hand tightens spread after standing still for 0.4 seconds. Two Breaths protects you after a perfect reload. Last Rivet increases knockback against heavy targets between 65% and 50% health.
+
+**Environment** · Storm Rod electrifies up to three targets in Waterfall. Glass Path lays three shards along a dash, hitting each enemy once when they shatter. Directed Fall speeds up felling and increases trunk damage along the direction of your final hit.
