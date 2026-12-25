@@ -12,7 +12,7 @@ For on-device timing, enable **Show frame rate** in Settings before entering Giz
 
 ### Companions in Giza
 
-Choose **Expedition** at the Hatchery before leaving. Your companion follows you through all six areas and the hidden vault. It attacks on its own. Tap the command above the weapon buttons, press **X** or **4**, or use the D-pad left or right when ready. Release before the next call.
+Choose **Take along** at the Hatchery before leaving. The first two seal rewards grant your travelling companion up to **60 XP** and **120 XP** respectively, once per save. Growth stops at its rarity cap. Your companion follows you through all six areas and the hidden vault. It attacks on its own. Tap the command above the weapon buttons, press **X** or **4**, or use the D-pad left or right when ready. Release before the next call.
 
 The meter starts at 35%. It fills during fights and gains 4.5 percentage points per kill outside a call, before charge bonuses. Guard and call timers carry across rooms. Safe areas give no free charge. A single call can take up to 16% of the Namekeeper’s full health. His arms resist immobilisation. Regular companion attacks are separate.
 
@@ -536,7 +536,9 @@ Each is an alternative member of an existing inscription family. The first artif
 
 Choose a harness at adulthood and a charm at level 6 in the Hatchery. Refit for free. Boarhide gives 22% more damage with 10% longer rest. Reed braid raises strike rate by 20% for 8% less damage per strike. Brass bell adds 18% to call charge from time and kills. Amber strengthens the passive gift by 20%. The displayed call time assumes no kills or gem bonuses.
 
-Clear all three rooms of a trail to bank a brood pin (hold up to three). Select a grown companion resting at home and a second parent. With a pin, choose a guaranteed trait from the first parent. Breeding keeps both adults. Merging instead consumes the two indicated companions. A star protects favourites, and companions on patrol or expedition cannot be consumed. The selected companion is always retained.
+Clear all three rooms of a trail to bank a brood pin (hold up to three). Select a grown companion resting at home and a second parent. With a pin, choose a guaranteed trait from the first parent. Breeding keeps both adults. Merging instead consumes the two indicated companions. A star protects favourites, and companions on patrol or expedition cannot be consumed. The selected companion is always retained. The preview names both donors. Your companion keeps the highest level and the most XP at that level. Its own traits and gear come first, then the donors fill any empty slots.
+
+Change either parent or pin to see the odds before breeding. Each parent supplies one trait when possible. A duplicate leaves room for a different trait. There is a 22% chance of one extra trait, up to three in all. Each percentage is the chance that trait appears, so the percentages can add up to more than 100%. The egg takes the average rarity rounded down with a 25% chance of one grade higher, up to Mythical.
 
 Name a companion with the field under its portrait. Adults can switch between Track, Guard and Hunt. Training ranks rise automatically at levels 4, 7 and 10. Track adds 0.6 m detection per rank and one patrol find at rank 3. Guard intercepts one hit every 52, 44 or 36 seconds. A born Guardian instead improves its own interval to 27, 24 or 21 seconds. Hunt prioritises champions, hunters and bosses with 12, 24 or 36% bonus strike damage against them.
 

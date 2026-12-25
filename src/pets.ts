@@ -215,13 +215,15 @@ export function rollTraits(grade: number, random: () => number): TraitId[] {
     )
   return traits
 }
+export const mutationChance = 0.22
+export const higherGradeChance = 0.25
 /** The young takes one trait from each parent, and once in a while finds one of its own. */
 export function inherit(a: readonly TraitId[], b: readonly TraitId[], random: () => number): TraitId[] {
   const traits = new Set<TraitId>()
   if (a.length) traits.add(pick(a, random()))
   const rest = b.filter((t) => !traits.has(t))
   if (rest.length) traits.add(pick(rest, random()))
-  if (random() < 0.22 || !traits.size)
+  if (random() < mutationChance || !traits.size)
     traits.add(
       pick(
         TRAIT_IDS.filter((t) => !traits.has(t)),
@@ -232,7 +234,7 @@ export function inherit(a: readonly TraitId[], b: readonly TraitId[], random: ()
 }
 /** A bred egg inherits the rounded-down mean of its parents, and one in four climbs a step above it. */
 export const bredGrade = (a: number, b: number, roll: number) =>
-  Math.min(might.length - 1, Math.floor((a + b) / 2) + (roll < 0.25 ? 1 : 0))
+  Math.min(might.length - 1, Math.floor((a + b) / 2) + (roll < higherGradeChance ? 1 : 0))
 /** The hatchery's own eggs are humble. The good ones lie in war chests. */
 export const nestGrade = (roll: number) => (roll < 0.7 ? 0 : roll < 0.94 ? 1 : 2)
 
@@ -246,4 +248,31 @@ export function chestEgg(grade: number, random: () => number) {
     species: PET_SPECIES[Math.floor(kind * PET_SPECIES.length)]!,
     grade: Math.max(0, Math.min(5, grade - (quality < 0.45 ? 1 : 0) + (quality > 0.93 ? 1 : 0))),
   }
+}
+
+/** Enumerate the very same choices as inherit(). A pin replaces the first
+ * parent's roll. Repeated traits do not consume a second slot. */
+export function broodOdds(a: readonly TraitId[], b: readonly TraitId[], pin?: TraitId) {
+  const first: readonly (TraitId | undefined)[] = pin ? [pin] : a.length ? a : [undefined]
+  const chance = new Map<TraitId, number>()
+  const slots = [0, 0, 0, 0]
+  function add(id: TraitId, weight: number) {
+    chance.set(id, (chance.get(id) ?? 0) + weight)
+  }
+  for (const left of first) {
+    const choices = b.filter((t) => t !== left)
+    const second: readonly (TraitId | undefined)[] = choices.length ? choices : [undefined]
+    const weight = 1 / (first.length * second.length)
+    for (const right of second) {
+      const inherited = Number(!!left) + Number(!!right)
+      const extra = inherited ? mutationChance : 1
+      slots[inherited] += weight * (1 - extra)
+      slots[inherited + 1] += weight * extra
+      if (left) add(left, weight)
+      if (right) add(right, weight)
+      for (const trait of TRAIT_IDS)
+        if (trait !== left && trait !== right) add(trait, (weight * extra) / (TRAIT_IDS.length - inherited))
+    }
+  }
+  return { slots, chance: [...chance].sort((a, b) => b[1] - a[1]) }
 }

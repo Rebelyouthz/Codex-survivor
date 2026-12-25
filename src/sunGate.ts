@@ -1,7 +1,7 @@
 import { outfit } from './outfit.ts'
 import { SurveyView } from './surveyView.ts'
 import { SunWalk, crossings, type Crossing, type Finding } from './meridian.ts'
-import { carried, type Progression } from './progression.ts'
+import { carried, sealPetXp, type Progression } from './progression.ts'
 import { weapons } from './equipment.ts'
 import { addSockets, fit } from './inspect.ts'
 import { StarLock, EchoGuard, vaultEffects } from './vaults.ts'
@@ -1444,14 +1444,22 @@ export async function openSunGate(
         }
         if (chapter === 1 || chapter === 2) {
           try {
+            const friend = game?.state.pets.find((p) => p.assignment === 'expedition')
+            const xp = friend ? sealPetXp(chapter, friend) : 0
             const paid = claim?.(chapter)
             if (chapter === 2 && game?.vaultProgress(5) === 3) {
               prize = game.kindleSun()
                 ? 'Sun Seal earned · Your next full side trail gives a Legendary stone'
                 : 'Sun Seal full · Collect your Legendary stone on a side trail'
             }
-            if (paid)
-              prize = chapter === 1 ? 'Rare chest + key' : 'Epic chest + key + 1 token' + (prize ? ' · ' + prize : '')
+            if (paid) {
+              const bonus =
+                friend && xp ? ' · ' + (friend.nickname || PETS[friend.species].name) + ' +' + xp + ' XP' : ''
+              prize =
+                (chapter === 1 ? 'Rare chest + key' : 'Epic chest + key + 1 token') +
+                bonus +
+                (prize ? ' · ' + prize : '')
+            }
           } catch {
             finished = true
             show('Save interrupted', 'The seal is intact. Retry to save your reward.', 'Retry', () => {

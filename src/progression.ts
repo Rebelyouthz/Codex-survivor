@@ -441,8 +441,8 @@ export const petBuild = (pet: Pet): PetBuild => ({
   charm: pet.charm,
   school: pet.school,
 })
-/** Three alike that can become one of the next rarity, or nothing. The strongest leads. */
-export function petTrio(pets: readonly Pet[], id: string): Pet[] | undefined {
+/** Three alike that can become one of the next rarity, or nothing. Keep the selected pet and use the lowest-level donors first. */
+export function petTrio(pets: readonly Pet[], id: string): [Pet, Pet, Pet] | undefined {
   const lead = pets.find((pet) => pet.id === id)
   if (!lead || lead.stage === 'egg' || lead.rarity === 'Mythical') return undefined
   const kin = pets
@@ -457,6 +457,30 @@ export function petTrio(pets: readonly Pet[], id: string): Pet[] | undefined {
     )
     .sort((a, b) => a.level - b.level)
   return kin.length < 2 ? undefined : [lead, kin[0]!, kin[1]!]
+}
+/** The preview and the save transaction use the same donor order and slot rules. */
+export function petMergeResult(trio: readonly [Pet, Pet, Pet]): Pet {
+  const [lead, ...others] = trio
+  const result = { ...lead, traits: [...lead.traits], rarity: RARITIES[RARITIES.indexOf(lead.rarity) + 1]! }
+  for (const other of others) {
+    if (other.stage === 'adult') result.stage = 'adult'
+    if (other.level > result.level || (other.level === result.level && other.xp > result.xp)) {
+      result.level = other.level
+      result.xp = other.xp
+    }
+    result.harness ??= other.harness
+    result.charm ??= other.charm
+    for (const trait of other.traits)
+      if (result.traits.length < MOST_TRAITS && !result.traits.includes(trait)) result.traits.push(trait)
+  }
+  return result
+}
+export function sealPetXp(room: 1 | 2, pet: Pet) {
+  const reward = room * FEED_XP
+  const cap = levelCap(RARITIES.indexOf(pet.rarity))
+  let remaining = -pet.xp
+  for (let level = pet.level; level < cap && remaining < reward; ++level) remaining += petNeed(level)
+  return Math.max(0, Math.min(remaining, reward))
 }
 function growPet(pet: Pet, xp: number) {
   if (pet.stage === 'egg') return
@@ -1493,8 +1517,10 @@ export class Progression {
     if(this.#state.completedRuns.includes(id))return false
     return this.#change(state=>{
       state.completedRuns.push(id)
-      grantChest(state.coffer,room+1)
-      if(room===2)state.coffer.tokens=count(state.coffer.tokens+1)
+      grantChest(state.coffer, room + 1)
+      const friend = state.pets.find((p) => p.assignment === 'expedition')
+      if (friend) growPet(friend, sealPetXp(room, friend))
+      if (room === 2) state.coffer.tokens = count(state.coffer.tokens + 1)
       return true
     })
   }
@@ -2492,20 +2518,8 @@ export class Progression {
     return this.#change((state) => {
       const trio = petTrio(state.pets, id)
       if (!trio) return false
-      const [lead, ...others] = trio as [Pet, Pet, Pet]
-      lead.rarity = RARITIES[RARITIES.indexOf(lead.rarity) + 1]!
-      if (others.some((pet) => pet.stage === 'adult')) lead.stage = 'adult'
-      for (const pet of others) {
-        if (pet.level > lead.level) {
-          lead.level = pet.level
-          lead.xp = pet.xp
-        }
-        lead.harness ??= pet.harness
-        lead.charm ??= pet.charm
-        // Its own nature comes first, then room for what the others were.
-        for (const trait of pet.traits)
-          if (lead.traits.length < MOST_TRAITS && !lead.traits.includes(trait)) lead.traits.push(trait)
-      }
+      const [lead, ...others] = trio
+      Object.assign(lead, petMergeResult(trio))
       state.pets = state.pets.filter((pet) => !others.includes(pet))
       return true
     })

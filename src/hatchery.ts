@@ -1,6 +1,10 @@
 import { FEATS } from './feats.ts'
 import {
   SCHOOLS,
+  broodOdds,
+  bredGrade,
+  higherGradeChance,
+  FEED_XP,
   petReach,
   trainingRank,
   wardTime,
@@ -21,7 +25,7 @@ import {
 } from './pets.ts'
 import type { PetSpecies } from './pets.ts'
 import type { Price } from './purse.ts'
-import { MOST_PETS, petBuild, petTrio, RARITIES, type Pet, type Progression } from './progression.ts'
+import { MOST_PETS, petBuild, petTrio, petMergeResult, RARITIES, type Pet, type Progression } from './progression.ts'
 
 /**
  * The hatchery's page. One companion stands on the stage with all it can do; below it are its kin, the
@@ -65,6 +69,109 @@ function fact(desk: Desk, icon: string, name: string, text: string, value: strin
   words.append(make('strong', '', name), make('span', '', text))
   line.append(desk.icon(icon, 'pet-fact-icon'), words, make('b', '', value))
   return line
+}
+
+const percent = (n: number) => seconds(n * 100) + '%'
+function identity(game: Progression, p: Pet) {
+  return '#' + (game.state.pets.indexOf(p) + 1) + ' ' + petName(p)
+}
+function previewMerge(game: Progression, trio: [Pet, Pet, Pet]) {
+  const pet = trio[0],
+    result = petMergeResult(trio)
+  const before = petBuild(pet),
+    after = petBuild(result)
+  const panel = make('section', 'pet-forecast pet-combine')
+  const lead = make('div', 'pet-prediction')
+  const line = make('div')
+  line.append(
+    make('strong', '', identity(game, pet) + ' stays'),
+    make(
+      'span',
+      '',
+      result.rarity +
+        ' · Lv ' +
+        result.level +
+        ' · ' +
+        Math.round(petDamage(before)) +
+        ' → ' +
+        Math.round(petDamage(after)) +
+        ' damage',
+    ),
+  )
+  lead.append(petFace(pet.species), line)
+  panel.append(lead, make('div', 'pet-inheritance', result.traits.map((t) => TRAITS[t].name).join(' · ')))
+  panel.append(make('b', 'pet-warning', 'Permanently consumed'))
+  for (const donor of trio.slice(1)) {
+    panel.append(
+      make(
+        'span',
+        '',
+        identity(game, donor) + ' · Lv ' + donor.level + ' · ' + donor.traits.map((t) => TRAITS[t].name).join(', '),
+      ),
+    )
+  }
+  return panel
+}
+function forecast(panel: HTMLElement, first: Pet, second: Pet, pin?: TraitId) {
+  panel.replaceChildren()
+  const a = petBuild(first),
+    b = petBuild(second)
+  const base = bredGrade(a.grade, b.grade, 1),
+    high = bredGrade(a.grade, b.grade, 0)
+  const odds = broodOdds(first.traits, second.traits, pin)
+  const one = first.species === second.species
+  const head = make('div', 'pet-prediction')
+  const faces = make('div', 'pet-outcomes')
+  faces.append(petFace(first.species, true))
+  if (!one) faces.append(petFace(second.species, true))
+  const line = make('div')
+  line.append(
+    make(
+      'strong',
+      '',
+      PETS[first.species].name + (one ? ' · 100%' : ' or ' + PETS[second.species].name + ' · 50% each'),
+    ),
+    make(
+      'span',
+      '',
+      base === high
+        ? RARITIES[base] + ' · 100%'
+        : RARITIES[base] +
+            ' ' +
+            percent(1 - higherGradeChance) +
+            ' · ' +
+            RARITIES[high] +
+            ' ' +
+            percent(higherGradeChance),
+    ),
+  )
+  head.append(faces, line)
+  panel.append(head)
+  const slots = make('div', 'pet-inheritance')
+  for (let i = 1; i <= MOST_TRAITS; i++)
+    if (odds.slots[i] > 0)
+      slots.append(make('span', '', i + (i === 1 ? ' trait' : ' traits') + ' · ' + percent(odds.slots[i])))
+  panel.append(slots, make('b', '', 'Chance of each trait'))
+  const list = make('div', 'pet-odds')
+  for (const [trait, weight] of odds.chance) {
+    const row = make('span')
+    const pinned = trait === pin
+    row.style.setProperty('--chance', percent(weight))
+    row.title = TRAITS[trait].text
+    if (pinned) row.dataset.pinned = ''
+    row.append(make('span', '', TRAITS[trait].name + (pinned ? ' · pinned' : '')), make('b', '', percent(weight)))
+    list.append(row)
+  }
+  panel.append(
+    list,
+    make(
+      'span',
+      '',
+      pin
+        ? 'One pin guarantees ' + TRAITS[pin].name + '. ' + TRAITS[pin].text
+        : 'An egg can have several traits. Both parents stay in the pen.',
+    ),
+  )
 }
 
 /** Everything about one companion, and what can be done with it. */
@@ -305,7 +412,7 @@ function stage(desk: Desk, pet: Pet) {
         desk.priced(
           desk.action(
             'care-' + pet.id,
-            pet.stage === 'juvenile' ? 'Raise' : 'Feed',
+            pet.stage === 'juvenile' ? 'Raise to Lv 4' : 'Feed · +' + FEED_XP + ' XP',
             () => game.petCare(pet.id),
             essence < 1,
             kind.name + ' grew.',
@@ -332,21 +439,8 @@ function stage(desk: Desk, pet: Pet) {
       )
       merge.dataset.rarity = next.toLowerCase()
       merge.classList.add('pet-merge')
+      if (trio) actions.append(previewMerge(game, trio))
       actions.append(merge)
-      if (trio) {
-        const lost = trio
-          .slice(1)
-          .map(
-            (p) =>
-              '#' +
-              (game.state.pets.indexOf(p) + 1) +
-              ' · Lv ' +
-              p.level +
-              ' · ' +
-              p.traits.map((t) => TRAITS[t].name).join(', '),
-          )
-        actions.append(make('p', 'pet-loss', 'Keep this ' + kind.name + '. Merge consumes ' + lost.join(' and ') + '.'))
-      }
     }
   }
   card.append(actions)
@@ -361,11 +455,12 @@ function stage(desk: Desk, pet: Pet) {
     else if (!mates.length)
       nest.append(make('p', '', 'Two grown companions in the pen can breed. The egg takes after both.'))
     else {
+      nest.append(make('h4', '', 'Breeding'))
       const partner = desk.pick(
         'Choose a partner',
         mates.map((p) => ({
           id: p.id,
-          label: petName(p) + ' · Lv ' + p.level,
+          label: identity(game, p) + ' · Lv ' + p.level,
           icon: p.species,
           detail: p.rarity + ' · ' + p.traits.map((t) => TRAITS[t].name).join(', '),
         })),
@@ -376,16 +471,38 @@ function stage(desk: Desk, pet: Pet) {
         ...pet.traits.map((t) => ({ id: t, label: TRAITS[t].name + ' · 1 pin', detail: TRAITS[t].text })),
       ])
       bind.disabled = !pins
+      const panel = make('section', 'pet-forecast')
+      panel.setAttribute('aria-live', 'polite')
+      const draw = () =>
+        forecast(
+          panel,
+          pet,
+          mates.find((m) => m.id === partner.value)!,
+          (bind.value as TraitId) || undefined,
+        )
+      partner.onchange = bind.onchange = draw
+      draw()
+      const full = game.state.pets.length >= MOST_PETS
       nest.append(
         make(
           'p',
           '',
-          'Breed keeps both parents. One trait from each when different, with a 22% chance of a third roll. Pin a trait from this parent. Finish a trail for a pin · ' +
-            pins +
-            ' / 3 held.',
+          'Choose another adult. Both rest until the next run. Pin a trait from ' +
+            petName(pet) +
+            ' or leave it to chance.',
         ),
         partner,
         bind,
+        make(
+          'p',
+          '',
+          full
+            ? 'Pen full · Merge companions to make room.'
+            : essence < 3
+              ? 'You need 3 essence to breed.'
+              : 'Brood pins · ' + pins + ' / 3 · Earn one on a side trail.',
+        ),
+        panel,
         desk.priced(
           desk.action(
             'breed-' + pet.id,
@@ -433,7 +550,7 @@ export function renderHatchery(desk: Desk) {
   const nests = make('div', 'pet-nests')
   nests.append(
     make('h4', '', 'Search the nests'),
-    make('p', '', 'Choose the egg you want. War chests hold the rare ones.'),
+    make('p', '', 'Common 70% · Uncommon 24% · Rare 6%. Each search costs 1 essence. Hatching costs 1 more.'),
   )
   const eggs = make('div', 'hideout-eggs')
   for (const species of PET_SPECIES) {
@@ -445,6 +562,10 @@ export function renderHatchery(desk: Desk) {
       'The ' + PETS[species].name + ' egg is in the hatchery.',
     )
     button.prepend(petFace(species, true))
+    button.append(
+      make('small', '', PETS[species].strike.name + ' · ' + PETS[species].element),
+      make('small', '', FEATS[PETS[species].call].name),
+    )
     button.style.setProperty('--tint', PETS[species].tint)
     eggs.append(desk.priced(button, { essence: 1 }))
   }
