@@ -1,3 +1,4 @@
+import { rearRange, scentRange, fetchRange, fellDamage, fellRange, leadRange, wingDelay } from './packTactics.ts'
 import { isAction, actionMetric } from './fieldActions.ts'
 import { skyDamage, skyWait, orbitRadius, grains, beeTime, beeRange, grainReach } from './eclipse.ts'
 import { ALL_CALLING_CARDS, callingMetric } from './callings.ts'
@@ -46,12 +47,12 @@ export function cardMetric(
           ' s'
   }
   if (isAction(id)) return actionMetric(id, p)
-  if (id === 'fetch-find') return number(6 + 1.4 * p) + ' m · 1 drop'
-  if (id === 'fell-joint') return number(35 + 15 * p) + ' damage · 9 m'
-  if (id === 'lead-home') return number(3 + 0.6 * p) + ' m · 3 m wide'
-  if (id === 'watch-eye') return number(4 + 1.5 * p) + ' m · rear half'
-  if (id === 'trail-nose') return number(5 + 2 * p) + ' m · 1 trail'
-  if (id === 'wing-guard') return number(Math.max(4, 13 - 1.25 * p)) + ' s recovery'
+  if (id === 'fetch-find') return number(fetchRange(p)) + ' m · 1 drop'
+  if (id === 'fell-joint') return number(fellDamage(p)) + ' damage · ' + fellRange + ' m'
+  if (id === 'lead-home') return number(leadRange(p)) + ' m · 3 m wide'
+  if (id === 'watch-eye') return number(rearRange(p)) + ' m · rear half'
+  if (id === 'trail-nose') return number(scentRange(p)) + ' m · 1 trail'
+  if (id === 'wing-guard') return number(wingDelay(p)) + ' s recovery'
   const skyBonus = (b ? 1.16 : 1) * strength * (1 + 0.04 * Math.max(0, rank - 5)) * (1 + 0.12 * branch('focus'))
   if (id === 'lodestar')
     return (

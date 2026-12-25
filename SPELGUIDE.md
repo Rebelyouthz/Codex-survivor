@@ -657,6 +657,8 @@ Name a companion with the field under its portrait. Adults can switch between Tr
 
 ### One command and one reaction
 
+After hatching a companion, open **Gear → Hatchery → Practise commands & reactions**. Tap the dial to aim a command or turn with the arrows, then call. For a reaction, read the cue and tap the correct target. Try another formation or compare base ranks 1–8. The six checks last until you close practice. There are no costs, rewards or changes to your loadout.
+
 Draw companion cards in the Card Vault. Bring a companion to see them in an expedition. The first command and the first reaction you take each reserve their own slot for the run, separate from Liv’s passive capacity. Higher ranks of your choices can still appear.
 
 * Commands accompany the normal call. Aim Fetch at a landed pickup. It draws one drop back, favouring equipment over supplies and XP. Fell strikes the nearest leg along your aim and chills that target. Lead Home parts smaller enemies along a three-metre-wide lane. Brutes, hunters, champions and bosses hold their ground.

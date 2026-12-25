@@ -1,3 +1,4 @@
+import { openPen } from './penView.ts'
 import { stationStats, callRate } from './stationRanks.ts'
 import { FEATS } from './feats.ts'
 import {
@@ -299,6 +300,14 @@ function stage(desk: Desk, pet: Pet) {
     ),
   )
   card.append(facts)
+  if (!egg) {
+    const practise = make('button', 'pen-enter', 'Practise commands & reactions')
+    practise.type = 'button'
+    practise.dataset.campAction = 'flight-pen'
+    practise.onclick = () => openPen(petName(pet), petFace(pet.species))
+    practise.prepend(desk.icon('watch-eye'))
+    card.append(practise)
+  }
   const traits = make('ul', 'pet-traits')
   for (const id of pet.traits) {
     const chip = make('li')
