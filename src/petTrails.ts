@@ -55,3 +55,56 @@ export function bridgeHeight(x: number, y: number) {
     ? Math.max(0, Math.min(0.086, (1.28 - Math.abs(y - MILL.z)) * 0.42))
     : 0
 }
+
+// Costs depend only on the finished village. Never search the terrain every frame.
+const distance = pasture.map(([x, y], i) =>
+  pasture.map(([u, v], j) => (i === j ? 0 : trails[i].includes(j) ? Math.hypot(x - u, y - v) : Infinity)),
+)
+// Re-evaluate only on arrival. A stationary resident can block an entire bridge,
+// so routing to the closest reachable clearing matters more than straight-line distance.
+const costs = new Float64Array(pasture.length),
+  first = new Int16Array(pasture.length),
+  visited = new Uint8Array(pasture.length)
+export function approach(from: number, x: number, y: number, blocked: (index: number, start: number) => boolean) {
+  costs.fill(Infinity)
+  visited.fill(0)
+  costs[from] = 0
+  let best = Infinity,
+    goal = from
+  for (;;) {
+    let i = -1
+    for (let j = 0; j < pasture.length; j++) if (!visited[j] && costs[j] < (i < 0 ? Infinity : costs[i])) i = j
+    if (i === -1) break
+    visited[i] = 1
+    const [u, v] = pasture[i]
+    const score = Math.hypot(u - x, v - y) + 0.025 * costs[i]
+    if (score < best) {
+      goal = i
+      best = score
+    }
+    for (const j of trails[i]) {
+      const cost = costs[i] + distance[i][j]
+      if (visited[j] || cost >= costs[j] || blocked(j, i)) continue
+      first[j] = i === from ? j : first[i]
+      costs[j] = cost
+    }
+  }
+  return goal === from ? [] : [first[goal]]
+}
+
+export class CampCall {
+  held = 0
+  sample(down: boolean, dt: number) {
+    if (!down) {
+      const short = this.held > 0
+      this.held = 0
+      return short ? 'one' : undefined
+    }
+    if (this.held < 0) return
+    this.held += dt
+    if (this.held >= 0.58) {
+      this.held = -1
+      return 'all'
+    }
+  }
+}

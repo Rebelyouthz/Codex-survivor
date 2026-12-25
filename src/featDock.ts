@@ -34,8 +34,36 @@ class Badge {
       this.count.push(host.querySelector('b')!)
     }
   }
+  whistle(icon: string, progress: number) {
+    const id = 'whistle-' + icon
+    if (this.feat !== id) {
+      this.feat = id
+      this.state = ''
+      this.turn = -1
+      this.left = ''
+      for (const host of this.hosts) {
+        host.hidden = false
+        host.style.setProperty('--tint', '#a2edc9')
+        host.querySelector('.feat-face')!.innerHTML = lootIcon(icon)
+        host.querySelector('b')!.textContent = ''
+        host.setAttribute('aria-label', 'Whistle · hold to gather all')
+        host.dataset.ready = 'yes'
+        const key = host.querySelector('kbd')
+        if (key) key.dataset.pad = 'L3'
+      }
+    }
+    const turn = Math.round((progress > 0 ? progress : 1) * NOTCHES)
+    if (turn !== this.turn) {
+      this.turn = turn
+      for (const host of this.hosts) host.style.setProperty('--fill', (360 * turn) / NOTCHES + 'deg')
+    }
+  }
   show(icon: string, feat: keyof typeof FEATS | undefined, charge: number, run: FeatRun, able: boolean) {
     if (this.feat !== (feat ?? '')) {
+      if (this.feat.startsWith('whistle-')) {
+        const key = this.hosts[1].querySelector('kbd')
+        if (key) key.dataset.pad = '◂▸'
+      }
       this.feat = feat ?? ''
       for (const host of this.hosts) {
         host.hidden = !feat
@@ -83,7 +111,7 @@ export class FeatDock {
     this.relic = new Badge('relic', button('relic'), dock)
     this.call = new Badge('call', button('call'), dock)
   }
-  update(sim: CombatSim | null | undefined) {
+  update(sim: CombatSim | null | undefined, caller?: string, progress = 0) {
     const veil = sim ? (veiled.find((id) => id === sim.rite.id || id === sim.relic.id) ?? '') : ''
     if (veil !== this.veilOf) {
       this.veilOf = veil
@@ -96,7 +124,8 @@ export class FeatDock {
     const relic = sim?.relicPower?.feat
     this.relic.show('feat-' + relic, relic, sim?.relicCharge ?? 0, sim?.relic ?? idle, able)
     const pet = sim?.pet?.species
-    this.call.show(pet ?? '', pet && PETS[pet].call, sim?.callCharge ?? 0, sim?.call ?? idle, able)
+    if (caller) this.call.whistle(caller, progress)
+    else this.call.show(pet ?? '', pet && PETS[pet].call, sim?.callCharge ?? 0, sim?.call ?? idle, able)
   }
 }
 const idle = { id: '', t: 0 } as FeatRun

@@ -64,6 +64,8 @@ const actionKeys: Partial<Record<string, Action>> = {
   Digit4: 'call',
 }
 const heldKeys = new Set([
+  'KeyX',
+  'Digit4',
   'KeyW',
   'KeyA',
   'KeyS',
@@ -222,6 +224,14 @@ export class GameInput {
     this.touchControls.remove()
   }
 
+  get campCallHeld() {
+    return (
+      this.keys.has('KeyX') ||
+      this.keys.has('Digit4') ||
+      !!this.padButtons?.[10] ||
+      !!this.buttons.get('call')?.classList.contains('is-held')
+    )
+  }
   sample(): InputFrame & { interact: boolean } {
     if (!this.active)
       return { moveX: 0, moveY: 0, aimX: this.lastAim.x, aimY: this.lastAim.y, attack: false, interact: false }

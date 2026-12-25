@@ -399,6 +399,7 @@ export type Pet = {
   species: PetSpecies
   stage: PetStage
   assignment: PetAssignment
+  campMode?: 'follow' | 'stay'
   rarity: Rarity
   level: number
   xp: number
@@ -943,6 +944,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
       species: pet.species,
       stage,
       assignment,
+      ...(stage !== 'egg' && (pet.campMode === 'follow' || pet.campMode === 'stay') ? { campMode: pet.campMode } : {}),
       rarity,
       level,
       xp: Math.min(petNeed(level) - 1, count(pet.xp)),
@@ -2393,6 +2395,21 @@ export class Progression {
     })
   }
 
+  directPet(id: string, mode: 'follow' | 'stay' | 'roam') {
+    return this.#change((state) => {
+      const pet = state.pets.find((p) => p.id === id)
+      if (
+        !pet ||
+        pet.stage === 'egg' ||
+        !['follow', 'stay', 'roam'].includes(mode) ||
+        (pet.campMode ?? 'roam') === mode
+      )
+        return false
+      if (mode === 'roam') delete pet.campMode
+      else pet.campMode = mode
+      return true
+    })
+  }
   assignPet(id: string, assignment: PetAssignment) {
     if (!isOneOf(PET_ASSIGNMENTS, assignment)) return false
     return this.#change((state) => {

@@ -806,6 +806,11 @@ export class GameSound {
     this.tone('release', 1180, 860, 0.035, 0.028, 'triangle')
   }
 
+  whistle(all: boolean) {
+    this.tone('whistle', 1030, 1620, 0.144, 0.048, 'sine')
+    this.tone('whistle-tail', 1620, 1320, 0.105, 0.034, 'sine', 0.118)
+    if (all) this.tone('whistle-all', 1440, 1850, 0.19, 0.04, 'sine', 0.28)
+  }
   signal(count: number) {
     if (this.enabled && this.context?.state === 'running' && this.assets?.effect('signal', 0.34, 0.4, false)) return
     for (let i = 0; i < count; i++) {

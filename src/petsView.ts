@@ -1,4 +1,4 @@
-import { bridgeHeight, pasture, trails } from './petTrails.ts'
+import { approach, bridgeHeight, pasture, trails } from './petTrails.ts'
 import { lineDistance } from './forms.ts'
 import * as THREE from 'three'
 import { EGG_NESTS, PLOTS } from './campLayout.ts'
@@ -20,7 +20,16 @@ import {
 import { petSize, PETS, type PetSpecies } from './pets.ts'
 
 /** What the camp needs to know of a companion to draw it. */
-export type HomePet = { id: string; species: PetSpecies; grade: number; level: number; young: boolean; egg: boolean }
+export type HomePet = {
+  assigned?: boolean
+  campMode?: 'follow' | 'stay'
+  id: string
+  species: PetSpecies
+  grade: number
+  level: number
+  young: boolean
+  egg: boolean
+}
 const NESTS = 3
 const HOME = 5
 type Body = {
@@ -35,6 +44,7 @@ type Body = {
 }
 type Dweller = Body & {
   pet?: HomePet
+  recall: number
   x: number
   y: number
   tx: number
@@ -65,6 +75,19 @@ const nearest = (angle: number) => angle - Math.round(angle / (Math.PI * 2)) * M
 export class PetsView {
   readonly root = new THREE.Group()
   readonly shown = { x: 0, y: 0, z: 0, size: 0 }
+  private targetX = 0
+  private targetY = 0
+  get caller() {
+    return (this.home.find((one) => one.pet?.assigned) ?? this.home.find((o) => o.pet) ?? this.home[0]).pet?.species
+  }
+  whistle(all: boolean) {
+    const first = this.home.find((one) => one.pet?.assigned) ?? this.home.find((o) => o.pet) ?? this.home[0]
+    for (const one of this.home) {
+      if (!one.pet || (!all && one !== first)) continue
+      one.recall = 18
+      if (one.doing !== 'walk') one.left = 0
+    }
+  }
   private readonly blank = blankSkin()
   private readonly friend = this.body()
   private readonly home: Dweller[] = Array.from({ length: HOME }, (_, i) => ({
@@ -77,6 +100,7 @@ export class PetsView {
     left: 0,
     doing: 'sit',
     stop: -1,
+    recall: 0,
     previous: -1,
     seed: i * 0.37 + 0.2,
   }))
@@ -134,7 +158,15 @@ export class PetsView {
   /** Who lives in the camp right now. The pen must stand before anyone can be let out in it. */
   settle(pets: readonly HomePet[], stage: number) {
     const eggs = stage >= 2 ? pets.filter((p) => p.egg) : []
-    const grown = stage >= 1 ? pets.filter((p) => !p.egg) : []
+    const grown =
+      stage >= 1
+        ? pets
+            .filter((p) => !p.egg)
+            .sort((a, b) => Number(!!b.assigned) - Number(!!a.assigned) || Number(!!b.campMode) - Number(!!a.campMode))
+            .slice(0, HOME)
+        : []
+    // Keep an already visible animal in the same body, even if a littermate hatches or leaves.
+    const available = grown.filter((p) => !this.home.some((o) => o.pet?.id === p.id))
     for (const [i, nest] of this.nests.entries()) {
       const pet = eggs[i]
       nest.mesh.visible = false
@@ -149,7 +181,8 @@ export class PetsView {
       nest.mesh.scale.setScalar(1.25)
     }
     for (const [i, one] of this.home.entries()) {
-      const pet = grown[i]
+      const pet = grown.find((p) => p.id === one.pet?.id) ?? available.shift()
+      const changed = one.pet?.campMode !== pet?.campMode
       const known = one.pet && pet && one.pet.id === pet.id
       one.pet = pet
       if (!pet) {
@@ -159,7 +192,14 @@ export class PetsView {
       }
       this.dress(one, pet.species, pet.grade)
       one.size = petSize(pet)
-      if (known) continue
+      if (known) {
+        if (changed) {
+          one.recall = 0
+          if (one.doing !== 'walk') one.left = 0
+        }
+        continue
+      }
+      one.recall = 0
       one.stop = (i * 5) % pasture.length
       while (this.home.some((o) => o !== one && o.pet && o.stop === one.stop))
         one.stop = (one.stop + 1) % pasture.length
@@ -169,30 +209,40 @@ export class PetsView {
       ;[one.x, one.y] = pasture[one.stop]!
       ;[one.tx, one.ty] = [one.x, one.y]
       one.yaw = one.seed * 9
-      one.left = 2 + one.seed * 4
+      one.left = pet.campMode ? 0 : 2 + one.seed * 4
     }
   }
   /** Reserve a safe destination. Let a crossing companion pass before following. */
-  private stroll(one: Dweller) {
-    const choices = trails[one.stop]!
-    const start = Math.floor(one.seed * choices.length)
+  private busy(one: Dweller, index: number, ax: number, ay: number) {
+    const [x, y] = pasture[index]
+    return this.home.some((o) => {
+      if (o === one || !o.pet) return false
+      const space = 0.48 * (o.size + one.size)
+      return (
+        o.stop === index ||
+        lineDistance(o.x, o.y, ax, ay, x, y) < space ||
+        lineDistance(o.tx, o.ty, ax, ay, x, y) < space ||
+        lineDistance(x, y, o.x, o.y, o.tx, o.ty) < space
+      )
+    })
+  }
+  private stroll(one: Dweller, seek = false) {
+    const route = seek
+    const choices = route
+      ? approach(one.stop, this.targetX, this.targetY, (index, start) => this.busy(one, index, ...pasture[start]))
+      : trails[one.stop]!
+    if (!choices.length) {
+      if (one.recall > 4) one.recall = 4
+      one.doing = 'sit'
+      one.left = 0.55
+      return
+    }
+    const start = route ? 0 : Math.floor(one.seed * choices.length)
     for (let i = 0; i < choices.length; i++) {
       const index = choices[(i + start) % choices.length]!
-      if (index === one.previous && i + 1 < choices.length) continue
+      if (!route && index === one.previous && i + 1 < choices.length) continue
       const [x, y] = pasture[index]!
-      if (
-        this.home.some((o) => {
-          if (o === one || !o.pet) return false
-          const space = 0.48 * (o.size + one.size)
-          return (
-            o.stop === index ||
-            lineDistance(o.x, o.y, one.x, one.y, x, y) < space ||
-            lineDistance(o.tx, o.ty, one.x, one.y, x, y) < space ||
-            lineDistance(x, y, o.x, o.y, o.tx, o.ty) < space
-          )
-        })
-      )
-        continue
+      if (!route && this.busy(one, index, one.x, one.y)) continue
       one.previous = one.stop
       one.stop = index
       one.tx = x
@@ -202,7 +252,7 @@ export class PetsView {
       return
     }
     one.doing = 'stand'
-    one.left = 1.5
+    one.left = seek ? 0.4 : 1.5
   }
 
   private draw(body: Body, x: number, y: number, z: number, dt: number) {
@@ -265,10 +315,16 @@ export class PetsView {
     if (!one.pet) return
     const m = one.mood
     const winged = one.species === 'corbie' || one.species === 'sparkwing'
+    one.recall = Math.max(0, one.recall - dt)
+    const seek = one.recall > 0 || one.pet.campMode === 'follow'
     one.left -= dt
     if (one.left <= 0) {
       const next = (one.seed = (one.seed * 16.37 + 0.391) % 1)
-      if (one.doing !== 'walk' || next > (one.pet.young ? 0.25 : 0.52)) {
+      if (seek) this.stroll(one, true)
+      else if (one.pet.campMode === 'stay') {
+        one.doing = next > 0.4 ? 'sit' : 'lie'
+        one.left = 4 + next * 4
+      } else if (one.doing !== 'walk' || next > (one.pet.young ? 0.25 : 0.52)) {
         this.stroll(one)
       } else {
         one.doing = next < 0.4 ? 'lie' : next < 0.75 ? 'sit' : 'stand'
@@ -283,8 +339,11 @@ export class PetsView {
       const turn = nearest(Math.atan2(dx, dy) - one.yaw)
       m.turn = ease(m.turn, turn * 2, dt, 6)
       one.yaw += Math.max(-2.6 * dt, Math.min(2.6 * dt, turn))
-      pace = (one.pet.young ? 1.15 : 0.8) * Math.min(1, d * 2) * Math.max(0, 1 - Math.abs(turn) * 1.6)
-      if (d < 0.025) one.left = 0
+      pace =
+        (seek ? (winged ? 2.45 : 2.08) : one.pet.young ? 1.15 : 0.8) *
+        Math.min(1, d * 2) *
+        Math.max(0, 1 - Math.abs(turn) * 1.6)
+      if (d < 0.012) one.left = 0
     } else m.turn = ease(m.turn, 0, dt, 6)
     one.speed = ease(one.speed, pace, dt, 6)
     const step = Math.min(d, one.speed * dt)
@@ -356,7 +415,11 @@ export class PetsView {
 
   update(sim: CombatSim | undefined, dt: number, camp = !!sim?.inCamp) {
     this.clock += dt
-    if (sim?.pet) this.follow(sim.pet, dt)
+    if (camp && sim) {
+      this.targetX = sim.player.x
+      this.targetY = sim.player.y
+    }
+    if (sim?.pet && (!camp || !this.home.some((o) => o.pet?.assigned))) this.follow(sim.pet, dt)
     else {
       this.friend.mesh.visible = false
       this.shown.size = 0

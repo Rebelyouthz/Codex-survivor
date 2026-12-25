@@ -119,6 +119,7 @@ import {
   writePreferences,
 } from './session'
 import { crossroads, walkCrossroads } from './crossroads.ts'
+import { CampCall } from './petTrails.ts'
 import { FeatDock } from './featDock.ts'
 import { FEATS } from './feats.ts'
 import { callingOf } from './callings.ts'
@@ -708,6 +709,7 @@ const controller = new GameInput(renderer.domElement, (x, y) => {
   const position = screen === 'intro' ? introPosition : sim?.player
   return { x: aimTarget.x - (position?.x ?? 0), y: aimTarget.z - (position?.y ?? 0) }
 })
+const campCall = new CampCall()
 const featDock = new FeatDock(element('feat-dock'), (slot) => controller.button(slot))
 const reloadButton = element<HTMLButtonElement>('reload-weapon')
 reloadButton.addEventListener('pointerdown', (event) => {
@@ -953,16 +955,16 @@ function refreshCamp(): void {
   actors.dress(outfit(state.inventory), state.clinic.ranks)
   world.setBuildings(state.buildings)
   actors.pets.settle(
-    state.pets
-      .filter((pet) => pet.assignment !== 'expedition' || pet.stage === 'egg')
-      .map((pet) => ({
-        id: pet.id,
-        species: pet.species,
-        grade: petBuild(pet).grade,
-        level: pet.level,
-        young: pet.stage === 'juvenile',
-        egg: pet.stage === 'egg',
-      })),
+    state.pets.map((pet) => ({
+      id: pet.id,
+      species: pet.species,
+      assigned: pet.assignment === 'expedition',
+      campMode: pet.campMode,
+      grade: petBuild(pet).grade,
+      level: pet.level,
+      young: pet.stage === 'juvenile',
+      egg: pet.stage === 'egg',
+    })),
     progression.buildInfo('hatchery').phase,
   )
   const endless = element<HTMLButtonElement>('endless')
@@ -4403,7 +4405,11 @@ function updateField(p: Location, dt: number, interact: boolean) {
   const execute = sim?.canExecute
   document.body.classList.toggle('special-locked', !!sim && !sim.canSpecial && !execute)
   const actionLabel = execute ? 'Mercy cut' : sim ? SPECIALS[sim.currentWeapon][Math.max(0, sim.specialTier - 1)] : ''
-  featDock.update(screen === 'run' ? sim : undefined)
+  featDock.update(
+    screen === 'run' ? sim : undefined,
+    screen === 'camp' && sim?.inCamp ? actors.pets.caller : undefined,
+    campCall.held / 0.58,
+  )
   const fighting = !!sim && !sim.inCamp
   controller.updateHud({
     near: ready,
@@ -5074,6 +5080,18 @@ function frame(now: number): void {
         }
         const before = active.elapsed
         const wasHome = active.inCamp
+        if (wasHome && actors.pets.caller) {
+          const command = campCall.sample(
+            controller.campCallHeld || !!(input.call && !document.documentElement.classList.contains('using-pad')),
+            step,
+          )
+          if (command) {
+            actors.pets.whistle(command === 'all')
+            audio.whistle(command === 'all')
+            toast(command === 'all' ? 'Gather at the nearest clearing' : 'Companion called · Hold to gather all')
+          }
+          input.call = false
+        } else campCall.held = 0
         if (between?.of !== active) between = new Between(active)
         between.remember()
         active.step(input)

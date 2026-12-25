@@ -144,6 +144,29 @@ function stage(desk: Desk, pet: Pet) {
       ),
     )
   else {
+    const orders = make('div', 'hideout-actions')
+    for (const mode of ['roam', 'follow', 'stay'] as const) {
+      const selected = (pet.campMode ?? 'roam') === mode
+      const label = { roam: 'Roam', follow: 'Follow', stay: 'Stay' }[mode]
+      const order = desk.action(
+        'order-' + pet.id + '-' + mode,
+        (selected ? '✓ ' : '') + label,
+        () => game.directPet(pet.id, mode),
+        selected,
+        kind.name + ' · ' + label,
+      )
+      order.setAttribute('aria-pressed', String(selected))
+      orders.append(order)
+    }
+    card.append(
+      make('strong', '', 'Camp behaviour'),
+      orders,
+      make(
+        'p',
+        '',
+        'Tap the paw, X or L3 to call your companion. Hold to gather the five on view. They return to their routines after a short rest.',
+      ),
+    )
     const along = pet.assignment === 'expedition'
     const lead = along
       ? desk.action(
