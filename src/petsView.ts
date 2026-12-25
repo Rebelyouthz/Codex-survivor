@@ -365,7 +365,12 @@ export class PetsView {
   }
 
   /** The spirit beasts run where the simulation strikes. */
-  private haunt(sim: CombatSim, dt: number) {
+  expedition(sim: Pick<CombatSim, 'call'> & { pet: Companion; player: { x: number; y: number } }, dt: number) {
+    this.clock += dt
+    this.follow(sim.pet, dt)
+    this.haunt(sim, dt)
+  }
+  private haunt(sim: Pick<CombatSim, 'call'> & { player: { x: number; y: number } }, dt: number) {
     const run = sim.call,
       count = run.id ? (GHOSTS[run.id] ?? 0) : 0
     const species = this.friend.species

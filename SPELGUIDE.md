@@ -10,6 +10,12 @@ Move with WASD, arrows, the touch stick or the left controller stick. Hold J or 
 
 For on-device timing, enable **Show frame rate** in Settings before entering Giza. After leaving, open **How the last run ran**. Each room and boss phase has its own row. The percentage counts frames longer than 17 ms. Lower is better. Reports stay on this device.
 
+### Companions in Giza
+
+Choose **Expedition** at the Hatchery before leaving. Your companion follows you through all six areas and the hidden vault. It attacks on its own. Tap the command above the weapon buttons, press **X** or **4**, or use the D-pad left or right when ready. Release before the next call.
+
+The meter starts at 35%. It fills during fights and gains 4.5 percentage points per kill outside a call, before charge bonuses. Guard and call timers carry across rooms. Safe areas give no free charge. A single call can take up to 16% of the Namekeeper’s full health. His arms resist immobilisation. Regular companion attacks are separate.
+
 ### The Namekeeper
 
 - **Weigh · above 70%** — The twin channels lock onto your position. Step into the blue shelter behind the bronze ridge or cross once the bright crest passes.

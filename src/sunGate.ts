@@ -8,7 +8,12 @@ import { StarLock, EchoGuard, vaultEffects } from './vaults.ts'
 import { stars } from './vaultView.ts'
 import { contact } from './sunMotion.ts'
 import { SunRack, sunDeath, finishInput, sunSteps } from './sunCombat.ts'
-import type { CombatOptions } from './combat.ts'
+import { PetsView } from './petsView.ts'
+import { petSkin } from './petBody.ts'
+import { SunPack } from './sunPack.ts'
+import { PETS } from './pets.ts'
+import { FEATS } from './feats.ts'
+import type { CombatOptions, ElementId } from './combat.ts'
 import { gunProfiles, buildRelics } from './actors.ts'
 import type { Part } from './sunBody.ts'
 import { SunImpact, SunSpray, SunSparks } from './sunImpact.ts'
@@ -116,10 +121,18 @@ export async function openSunGate(
  #sun-gate .sunpanel{overflow-y:auto;align-content:safe center;padding:1rem}
  #sun-gate button[data-star]{min-width:0;padding:10px}
  #sun-gate button[data-star][aria-pressed=true]{background:#684825}
+ #sun-gate .sunfriend{position:absolute;right:4vw;bottom:calc(72px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:7px;min-height:44px;padding:6px 10px;color:var(--pet);border-color:var(--pet);background:#071318ef;overflow:hidden}
+ #sun-gate .sunfriend i{position:absolute;bottom:0;left:0;right:0;height:3px;transform-origin:left;background:var(--pet)}
+ #sun-gate .sunfriend strong{font:600 14px Georgia,serif}
+ #sun-gate .sunfriend em{color:#fff;font:11px monospace}
+ #sun-gate .sunfriend[aria-disabled=false]{box-shadow:0 0 12px color-mix(in srgb,var(--pet) 35%,transparent)}
+ #sun-gate .sunfriend[aria-disabled=false]:active{background:#374446}
+ @media(max-width:385px){#sun-gate .sunfoot{padding-inline:6px}#sun-gate .sunfoot button{padding-inline:4px;letter-spacing:0}#sun-gate .sunline{width:76px}}
  </style>
  <button class="sunexit" aria-label="Return to menu">×</button>
  <div class="sunhead"><small></small><small class="sunrate"></small><br><b></b><div></div></div>
  <div class="sunclock" hidden></div>
+ <button hidden class="sunfriend" data-key="KeyX"><strong></strong><em></em><i></i></button>
  <div class="sunfoot"><div><div class="sunline"><i></i></div><div class="sunstick"><span></span></div></div><div>
  <button data-key="Space">Dodge<em>SPACE</em></button>
  <button data-key="KeyK">Pistol<em>K</em></button>
@@ -154,11 +167,12 @@ export async function openSunGate(
     close()
   }
   try {
-    const [stage, cult, priest, king] = await Promise.all([
+    const [stage, cult, priest, king, companionSkin] = await Promise.all([
       sunStage(scene),
       loadSun('cult'),
       loadSun('priest'),
       loadSun('king'),
+      gear.pet && petSkin(gear.pet.species).catch(() => undefined),
     ])
     const library = { cult, priest, king }
     if (closed) {
@@ -358,6 +372,87 @@ export async function openSunGate(
     const falls: { mark: ReturnType<typeof circle>; rock: T.Mesh; life: number }[] = []
     const boulder = new T.DodecahedronGeometry(0.61),
       rockMat = new T.MeshStandardMaterial({ color: 0x735b42, flatShading: true })
+    const callButton = get('.sunfriend'),
+      callLabel = get('.sunfriend strong'),
+      callStatus = get('.sunfriend em'),
+      callFill = get('.sunfriend i')
+    const petView = companionSkin ? new PetsView() : undefined
+    const startPoint = new V(),
+      bend = new V(),
+      finishPoint = new V()
+    let lastPercent = -1
+    const pack =
+      gear.pet && companionSkin
+        ? new SunPack(gear.pet, foes, {
+            hit(index, damage, element, angle) {
+              impact(foes[index], false, 1, false, false, { damage, element, angle })
+            },
+            stop(index, seconds) {
+              const e = foes[index]
+              if (e.dead || duel || e.stun >= seconds) return
+              e.zone.visible = e.beam.visible = false
+              e.wind = e.spin = 0
+              e.stun = seconds
+              e.actor.play('Hit', seconds, 0.08)
+            },
+            flash(x, z, height, toX, toZ) {
+              startPoint.set(x, height, z)
+              finishPoint.set(toX, 1.04, toZ)
+              bend.lerpVectors(startPoint, finishPoint, 0.56)
+              bend.x += 0.22 * Math.cos(t * 38)
+              bend.z += 0.33
+              sparks.trace(startPoint, bend, 0.65, 0x68ebff)
+              sparks.trace(bend, finishPoint, 0.52, 0xc2ffff)
+            },
+            tell(cue, dx, dy) {
+              const pet = pack!.pet,
+                kind = PETS[pet.species]
+              sound.companion({ source: cue, element: kind.element })
+              if (cue === 'call') sound.sunCue('electric')
+              if (cue !== 'guard' && cue !== 'breath' && cue !== 'blink') return
+              for (let i = 0; i < 24; i++) {
+                const a = (i * Math.PI) / 12
+                const spark = sparks.emit(cue === 'guard' ? 0xffd686 : 0x9fe5ff, 0.37 + (i % 3) * 0.06)
+                spark.position.set(pet.x, pet.z + 0.58, pet.y)
+                if (cue === 'breath') {
+                  const q = (i - 11.5) * 0.064
+                  spark.velocity.set((dx + dy * q) * 6, 2 + (i % 3) * 0.45, (dy - dx * q) * 6)
+                } else spark.velocity.set(Math.cos(a) * 2, 2 + (i % 5), Math.sin(a) * 2)
+              }
+            },
+            sign(id, x, z, r, beat) {
+              const color = parseInt(FEATS[id].tint.slice(1), 16)
+              const radius = id === 'howl' ? (r * (5.5 + beat * 2)) / 9.5 : r
+              const rise = id === 'deepwater' && beat === 2
+              for (let i = 0; i < 40; i++) {
+                const a = (i * Math.PI) / 20
+                const spark = sparks.emit(color, rise ? 0.54 : 0.32)
+                spark.position.set(x + Math.sin(a) * radius, 0.11, z + Math.cos(a) * radius)
+                spark.velocity.set(Math.sin(a) * 0.35, rise ? 4 + (i % 4) : 1.75, Math.cos(a) * 0.35)
+              }
+            },
+          })
+        : undefined
+    if (petView && pack) {
+      scene.add(petView.root)
+      const kind = PETS[pack.pet.species]
+      callLabel.textContent = FEATS[pack.skill].name
+      callButton.style.setProperty('--pet', kind.tint)
+      callButton.setAttribute('aria-label', 'Call ' + kind.name + ' · X or D-pad left/right')
+    }
+    function petStatus() {
+      if (!pack || !petView) return
+      petView.root.visible = !duel
+      const hide = !!duel || !!walk || !!echo || clear || pack.calm
+      if (callButton.hidden !== hide) callButton.hidden = hide
+      if (callButton.hidden) return
+      const pct = pack.call.id ? -2 : Math.floor(pack.charge * 100)
+      if (lastPercent === pct) return
+      lastPercent = pct
+      callStatus.textContent = pct < 0 ? 'ACTIVE' : pct === 100 ? 'X · READY' : pct + '%'
+      callFill.style.transform = 'scaleX(' + Math.max(0, pct) / 100 + ')'
+      callButton.setAttribute('aria-disabled', String(pct !== 100))
+    }
     const script = new KeeperArt()
     scene.add(script.root)
     let rite: Keeper | undefined,
@@ -418,6 +513,8 @@ export async function openSunGate(
       waiting.clear()
       ghost.dispose()
       hero.dispose()
+      petView?.root.removeFromParent()
+      petView?.dispose()
       debris.dispose()
       spray.mesh.dispose()
       sparks.dispose()
@@ -477,6 +574,8 @@ export async function openSunGate(
       iframes = 0.5
       player.set(0, 0, 5.6)
       hero.root.rotation.y = Math.PI
+      pack?.enter(player, place === 0)
+      petStatus()
       focus.set(0, 0, 1)
       if (!walk && n === 2) {
         rite = new Keeper()
@@ -591,6 +690,8 @@ export async function openSunGate(
       finished = false
       keys.clear()
       echo = new EchoGuard()
+      pack?.enter(player)
+      petStatus()
       veil.visible = true
       ghost.root.visible = false
       gate.visible = false
@@ -638,6 +739,10 @@ export async function openSunGate(
     }
     function hurt(amount: number) {
       if (iframes > 0 || dash > 0 || finished) return
+      if (pack?.guard()) {
+        iframes = 0.64
+        return
+      }
       hp = Math.max(0, hp - amount)
       iframes = 0.64
       rumble = 0.24
@@ -653,17 +758,24 @@ export async function openSunGate(
       }
     }
     const parts: Part[] = ['body', 'head', 'left', 'right', 'legL', 'legR']
-    function impact(e: Foe, bullet: boolean, scale = 1, execute = false, left = false) {
+    function impact(
+      e: Foe,
+      bullet: boolean,
+      scale = 1,
+      execute = false,
+      left = false,
+      companion?: { damage: number; element: ElementId; angle: number },
+    ) {
       if ((duel && !execute) || e.dead) return
       const a = e.actor,
         pos = a.root.position,
-        dir = Math.atan2(pos.x - player.x, pos.z - player.z)
-      const heavy = (execute || combo === 3) && !bullet
+        dir = companion?.angle ?? Math.atan2(pos.x - player.x, pos.z - player.z)
+      const heavy = !companion && (execute || combo === 3) && !bullet
       const distance = player.distanceTo(pos),
         boss = a.role === 'king',
-        element = bullet ? kit.element : kit.blade
+        element = companion?.element ?? (bullet ? kit.element : kit.blade)
       const mat = elements[element]
-      const damage = kit.damage(bullet, heavy, distance, kit.precision) * scale
+      const damage = companion?.damage ?? kit.damage(bullet, heavy, distance, kit.precision) * scale
       e.hp = execute ? 0 : Math.max(0, e.hp - damage)
       if (boss && (e.hp === 0 || (!recovered && e.hp <= e.max * 0.05))) {
         endRite()
@@ -702,9 +814,9 @@ export async function openSunGate(
       const lethal = !e.hp
       const plan = lethal
         ? sunDeath(
-            bullet ? firearm : 'katana',
+            companion ? 'pistol' : bullet ? firearm : 'katana',
             element,
-            bullet ? 0 : combo,
+            bullet || companion ? 0 : combo,
             dir,
             a.root.rotation.y,
             boss,
@@ -717,7 +829,7 @@ export async function openSunGate(
         ? 'head'
         : plan?.cuts.length
           ? parts[plan.cuts[0].limb]
-          : bullet
+          : bullet || companion
             ? 'body'
             : lethal
               ? heavy
@@ -735,6 +847,7 @@ export async function openSunGate(
       e.spin = plan ? clamp(plan.spin, -3, 3) * 0.51 : (bullet ? 0.12 : heavy ? 1.32 : -0.58) * (e.turn % 2 ? 1 : -1)
       a.react(plan ? clamp(plan.forward * 0.24, 0.24, 1.9) : bullet ? 0.31 : e.spin, dir, lethal)
       if (lethal) {
+        pack?.kill()
         e.dead = 0.001
         e.zone.visible = e.beam.visible = false
         e.marker.hidden = true
@@ -742,7 +855,13 @@ export async function openSunGate(
         a.play('Fall', fall, 0.12)
         if (a.role === 'priest') sound.sunCue('electric')
         sound.impact('fall')
-      } else if (!duel && !e.wind && e.stun <= 0 && (a.role !== 'king' || heavy)) {
+      } else if (
+        !duel &&
+        !e.wind &&
+        e.stun <= 0 &&
+        (a.role !== 'king' || heavy) &&
+        (!companion || companion.damage >= 11)
+      ) {
         e.stun = a.role === 'king' ? 0.67 : a.role === 'priest' ? 0.49 : bullet ? 0.29 : 0.4
         a.play('Hit', e.stun + 0.14, 0.045)
       } else if (!lethal) e.spin *= 0.3
@@ -769,6 +888,7 @@ export async function openSunGate(
         spark.position.y = a.role === 'king' ? (execute ? 3.16 : 1.98) : 1.15
         spark.velocity.set(Math.sin(i * 7) * 3, (element === 'fire' ? 5 : 1) + (i % 4), Math.cos(i * 7) * 3)
       }
+      if (companion) return
       still = Math.max(still, heavy ? 0.058 : bullet ? 0.012 : 0.028)
       rumble = Math.max(rumble, heavy ? 0.16 : 0.06)
     }
@@ -1137,7 +1257,15 @@ export async function openSunGate(
             impact(e, false)
         }
       }
-      if (duel) return
+      if (pack && !duel) {
+        const pressed =
+          keys.has('KeyX') || keys.has('Digit4') || !!pad?.buttons[14]?.pressed || !!pad?.buttons[15]?.pressed
+        pack.step(dt, player, hero.root.rotation.y, pressed)
+      }
+      if (duel) {
+        petStatus()
+        return
+      }
       for (const e of foes) {
         const a = e.actor,
           pos = a.root.position,
@@ -1527,6 +1655,10 @@ export async function openSunGate(
         const steps = sunSteps(dt)
         for (let i = 0; i < steps && !finished && panel.hidden; i++) update(dt / steps)
         rate?.to('fight', performance.now())
+        if (pack && petView) {
+          petStatus()
+          if (!duel) petView.expedition(pack, dt)
+        }
         sparks.present()
         markers()
         rate?.to('panels', performance.now())
@@ -1558,12 +1690,28 @@ export async function openSunGate(
       for (const map of [mat.map, mat.normalMap, mat.roughnessMap, mat.metalnessMap]) if (map) renderer.initTexture(map)
     }
     renderer.compile(script.root, camera, scene)
+    if (petView && pack) {
+      pack.enter(player)
+      petView.expedition(pack, 1 / 60)
+      await Promise.resolve()
+      if (closed) return
+      renderer.compile(petView.root, camera, scene)
+    }
     keepPrograms(renderer)
     show(
       'The Sun Gate',
       'Two mirrors still catch the sun. Beyond them, a surveyor has folded a map into a bird. Move with WASD or the stick. Hold J for blade combos or K to fire your ' +
         gunName +
-        ' at the closest enemy. Space dodges.',
+        ' at the closest enemy. Space dodges.' +
+        (pack
+          ? ' ' +
+            PETS[pack.pet.species].name +
+            ' is with you. Tap ' +
+            FEATS[pack.skill].name +
+            ', press X or use D-pad left/right when charged.'
+          : gear.pet
+            ? ' Companion unavailable. Reopen Giza to retry loading it.'
+            : ''),
       'Enter',
       () => start(0, 0),
     )

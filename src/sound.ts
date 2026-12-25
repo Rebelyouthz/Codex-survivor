@@ -574,7 +574,8 @@ export class GameSound {
         this.tone('bench-chord-' + i, f, f, 0.7, 0.1, 'triangle', 0.08 + i * 0.07)
   }
   /** Your companion. Short and light, since it is heard every other second. */
-  private companion(event: CombatEvent) {
+  companion(event: Pick<CombatEvent, 'source' | 'element'>) {
+    if (!this.enabled || this.context?.state !== 'running') return
     switch (event.source) {
       case 'leap':
         this.noise('pet-leap', 1300, 0.12, 0.1)

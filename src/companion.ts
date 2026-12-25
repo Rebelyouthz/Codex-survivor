@@ -98,6 +98,16 @@ export class Companion {
     this.flier = build.species === 'corbie' || build.species === 'sparkwing'
     this.z = this.roost
   }
+  arrive(x: number, y: number, heading: number) {
+    this.x = x
+    this.y = y
+    this.z = this.roost
+    this.heading = heading
+    this.vx = this.vy = this.rest = 0
+    this.prey = -1
+    this.wait = 0.65
+    this.go(PET_ACT.heel)
+  }
   /** Height it keeps while it follows. */
   private get roost() {
     return this.species === 'corbie' ? 1.75 : this.species === 'sparkwing' ? 1.35 : 0
@@ -298,6 +308,9 @@ export class Companion {
     }
     this.fromX = this.x
     this.fromY = this.y
+    // If another attack lands first, never leap to a stale target in a previous room.
+    this.toX = foe.x
+    this.toY = foe.y
     this.go(PET_ACT.leap)
     pack.tell('leap', Math.sin(this.heading), Math.cos(this.heading))
   }
