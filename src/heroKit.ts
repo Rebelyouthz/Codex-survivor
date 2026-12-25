@@ -55,9 +55,11 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard', pac
     const stone = bodyStones.find((id) => gemKind(id) === kind)
     return stone == null ? 0 : gemBonus(stone, false)
   }
+  const patterns: CombatOptions['patterns'] = {}
   const stones: CombatOptions['stones'] = {}
   for (const item of [...selected, melee]) {
     if (!item) continue
+    if (item.patterns) patterns[weapons[item.kind]] = { ...item.patterns }
     for (const n of fittedGems(item)) {
       const kind = gemKind(n)
       if (kind === 0 || kind >= 3) (stones[weapons[item.kind]] ??= {})[kind] = gemBonus(n, true)
@@ -99,6 +101,7 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard', pac
     stones,
     bodyGems: [0, 0, boost(2) * 2, boost(3), boost(4), boost(5), boost(6)],
     weaponElements,
+    patterns,
     shotChoke: selected.find((i) => i?.kind === 'shotgun')?.choke,
     mirrorWeapon: mirror ? weapons[mirror.kind] : undefined,
     reserveWeapon: profile.reserveWeapon ? weapons[profile.reserveWeapon] : undefined,

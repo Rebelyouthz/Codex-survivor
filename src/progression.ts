@@ -1,3 +1,4 @@
+import { patterns, maxDies, recipe, type Patterns, type PatternSlot } from './patterns.ts'
 import { dies, type Die } from './choke.ts'
 import { vaultKeys, type PrestigeEvent } from './vaults.ts'
 import { gems, gemId, gemKind, gemGrade, fittedGems, validGem, socketable } from './paths.ts'
@@ -334,6 +335,7 @@ export const ITEMS: Record<ItemKind, ItemSpec> = {
 
 export type Item = {
   choke?: Die
+  patterns?: Patterns
   id: string
   kind: ItemKind
   level: number
@@ -870,6 +872,12 @@ function normalizeItems(raw: unknown, learned: number, double: boolean) {
       dies.indexOf(rawItem.choke) <= learned
     )
       item.choke = rawItem.choke
+    const saved = record(rawItem.patterns)
+    for (const { slot } of patterns) {
+      if (!item.mods[slot] || saved[slot] !== true) continue
+      const info = recipe(item.kind, slot)
+      if (info && learned >= info.required) (item.patterns ??= {})[slot] = true
+    }
   }
   return items
 }
@@ -884,7 +892,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
   const inventory = record(saved.inventory)
   const equipment = record(inventory.equipped)
   const stats = record(saved.stats)
-  const learned = count(paths.dies, 2)
+  const learned = count(paths.dies, maxDies)
   const items = normalizeItems(inventory.items, learned, count(paths.station, 3) === 3)
   const equipped: ProgressionState['inventory']['equipped'] = {}
   for (const slot of EQUIPMENT_SLOTS) {
@@ -2113,7 +2121,7 @@ export class Progression {
       paths.fragments++
       paths.rooms++
       paths.pending = paths.rooms === 3
-      if (paths.pending) paths.dies = Math.min(2, paths.dies + 1)
+      if (paths.pending) paths.dies = Math.min(maxDies, paths.dies + 1)
       if (paths.pending && paths.sunSeal === 'ready') paths.sunSeal = 'bound'
       return true
     })
@@ -2307,6 +2315,17 @@ export class Progression {
     })
   }
 
+  tunePart(id: string, slot: PatternSlot) {
+    return this.#change((state) => {
+      const item = state.inventory.items.find((i) => i.id === id)
+      if (!item || !isComplete(state, 'forge') || !item.mods[slot]) return false
+      const info = recipe(item.kind, slot)
+      if (!info || state.paths.dies < info.required) return false
+      if (item.patterns?.[slot]) delete item.patterns[slot]
+      else (item.patterns ??= {})[slot] = true
+      return true
+    })
+  }
   setChoke(id: string, die: Die) {
     return this.#change((state) => {
       const gun = state.inventory.items.find((i) => i.id === id)
@@ -2331,6 +2350,7 @@ export class Progression {
       if (!base || !ITEMS[base.kind].mods?.includes(slot)) return false
       if (modId === undefined) {
         if (slot === 'muzzle') delete base.choke
+        if (base.patterns && recipe(base.kind, slot)) delete base.patterns[slot as PatternSlot]
         delete base.mods[slot]
         return true
       }
@@ -2339,6 +2359,7 @@ export class Progression {
       if (state.workshop.couplings < COUPLING_COST[mod.rarity]) return false
       state.workshop.couplings -= COUPLING_COST[mod.rarity]
       if (slot === 'muzzle') delete base.choke
+      if (base.patterns && recipe(base.kind, slot)) delete base.patterns[slot as PatternSlot]
       base.mods[slot] = modId
       state.workshop.calibrated = true
       return true

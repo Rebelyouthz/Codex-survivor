@@ -471,3 +471,18 @@ At the Hatchery set each animal to Roam, Follow or Stay. This changes camp routi
 ## Reading explosions
 
 Meteor impacts, rocket bursts, mortar shells and censer slams resolve their blast once. Solid scenery can screen an enemy from that initial hit. The expanding ring and ripple through grass show the radius and direction of the blast. Crossing the ripple costs no extra health. A mortar's lingering pool remains dangerous.
+
+## Patterns · Mods
+
+Full trail clears unlock permanent options in order, even when repeating a trail. Fit the relevant part and select it under Mods. Changing a pattern is free. Removing the part restores its original behaviour.
+
+| Clears | Part | What changes |
+| --- | --- | --- |
+| 1–2 | Shotgun muzzle | Spread Crown, then Needle |
+| 3 | Pistol or SMG barrel | Guide Rail hits a further body at 55% damage without a second rebound. Fire rate falls 8%. |
+| 4 | Pistol, SMG, shotgun, machine gun or Rime magazine | Index Feed tightens the first two volleys after switching automatically from an empty weapon by 35%. Capacity falls 10%, rounded. |
+| 5 | Katana guard | Breaker adds 25% push and interruption force to the first cut within 1.2 s of a parry. Regular blocks cost 8% more guard. |
+| 6 | Katana edge | Ash Edge trades 0.4 s of an enemy’s burn for a 1.4 m trail for one second. Four pulses of 7.5% swing damage hit other enemies crossing the trail. |
+| 7 | Pistol, rifle, SMG or machine gun sight | Field Lens needs 0.4 s of steady aim. It tracks one visible enemy for up to a second. Dash, obstructions or a change of target break the lock. |
+
+Giza uses its own auto-targeting and dodge controls. Rail and Index work there. Manual tracking, parry and burning-target patterns need the regular field controls.

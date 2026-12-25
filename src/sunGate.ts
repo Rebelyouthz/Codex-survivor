@@ -565,7 +565,7 @@ export async function openSunGate(
         boss = a.role === 'king',
         element = bullet ? kit.element : kit.blade
       const mat = elements[element]
-      const damage = kit.damage(bullet, heavy, distance) * scale
+      const damage = kit.damage(bullet, heavy, distance, kit.precision) * scale
       e.hp = execute ? 0 : Math.max(0, e.hp - damage)
       if (boss && !execute && !recovered && e.hp <= e.max * 0.05) {
         // Break the rain spell so suspended rocks cannot hit on camera return.
@@ -653,7 +653,7 @@ export async function openSunGate(
         const count = kit.spread ? (firearm === 'shotgun' ? kit.pellets : 3) : 1
         for (let i = 0; i < count; i++) {
           const ray = end.clone()
-          const radius = Math.min(0.57, distance * 0.06) * kit.width * Math.sqrt(i / count)
+          const radius = Math.min(0.57, distance * 0.06) * kit.width * kit.precision * Math.sqrt(i / count)
           ray.x += Math.cos(dir) * Math.sin(i * 2.4) * radius
           ray.z -= Math.sin(dir) * Math.sin(i * 2.4) * radius
           ray.y += Math.cos(i * 2.4) * radius
@@ -1016,10 +1016,17 @@ export async function openSunGate(
           }
         }
         if (firearm === 'rocket') debris.land(target, 2.2)
+        let pierce = kit.rail
         for (const other of live.slice(1)) {
           const p = other.actor.root.position,
             d = player.distanceTo(p)
-          const strength = kit.secondary(d, ray.dot(temp.subVectors(p, player).normalize()), target.distanceTo(p))
+          const dot = ray.dot(temp.subVectors(p, player).normalize())
+          if (pierce && !other.dead && d < 13 && dot > 0.996) {
+            impact(other, true, 0.55 * volley.right)
+            pierce = false
+            continue
+          }
+          const strength = kit.secondary(d, dot, target.distanceTo(p))
           if (strength && d < 13) impact(other, true, strength)
         }
       }

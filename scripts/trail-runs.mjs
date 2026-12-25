@@ -1,0 +1,107 @@
+// Fixed-input comparison. This drives normal movement, attacks, card choices and gate crossings.
+// It does not write a profile, open a route in the game or count as human play.
+import { CombatSim } from '../src/combat.ts'
+import { gate } from '../src/paths.ts'
+const samples = Number(process.argv[2] || 30)
+const sets = [
+  { name: 'blade', starter: 'katana', loadout: ['katana'], autoPowers: { aura: 1 } },
+  { name: 'ranger', starter: 'pistol', loadout: ['pistol', 'katana'], autoPowers: { lightning: 1 } },
+  {
+    name: 'switch',
+    starter: 'shotgun',
+    loadout: ['shotgun', 'smg', 'katana'],
+    autoPowers: { meteor: 1 },
+    skills: ['carousel', 'harness'],
+  },
+]
+function play(seed, stage, kit) {
+  const s = new CombatSim({
+    ...kit,
+    unlockedManuals: kit.loadout,
+    reserveWeapon: kit.loadout[1],
+    stage,
+    seed,
+    passage: 'trail',
+    profileLevel: 4 * stage,
+    expedition: true,
+    maxHealth: 110 + stage * 24,
+    damageMultiplier: 0.88 + stage * 0.38,
+    oneHand: true,
+    attackSpeed: 1.04 + stage * 0.055,
+  })
+  const p = s.player,
+    path = s.passage,
+    cards = [],
+    ammo = {},
+    times = []
+  const starting = { ...s['magazines'] }
+  const input = { moveX: 0, moveY: 0, aimX: 1, aimY: 0, attack: true }
+  let turns = 0,
+    rooms = 0
+  for (; turns < 60 * 360; turns++) {
+    if (s.status === 'chest') {
+      s.closeHaul()
+      continue
+    }
+    if (s.status === 'surge') {
+      s.step(input)
+      continue
+    }
+    if (s.status === 'cards') {
+      const pick = s.cardChoices.find((c) => c.kind === 'power') ?? s.cardChoices[0]
+      if (!pick || (!s.chooseCard(pick.id) && s.status === 'cards')) break
+      cards.push(pick.id)
+    }
+    if (s.status !== 'active') break
+    if (path.clear && times.length === rooms) times.push(+s.elapsed.toFixed(2))
+    if (path.crossed) {
+      rooms++
+      if (path.exit || !s.advanceRoom()) break
+    }
+    let near = null,
+      dist = Infinity
+    for (const e of s.enemies) {
+      if (!e.active) continue
+      const d = (p.x - e.x) ** 2 + (p.y - e.y) ** 2
+      if (d < dist) {
+        dist = d
+        near = e
+      }
+    }
+    const goal = path.clear ? (path.armed ? gate : { x: 0, y: 0 }) : (near ?? { x: 0, y: 0 })
+    const dx = goal.x - p.x,
+      dy = goal.y - p.y,
+      r = Math.hypot(dx, dy) || 1
+    const ranged = near && !path.clear && s.currentWeapon !== 'katana'
+    const go = ranged && r < 4 ? -0.5 : 1,
+      side = ranged && r < 7 ? 0.78 : 0
+    input.moveX = (go * dx + side * dy) / r
+    input.moveY = (go * dy - side * dx) / r
+    input.aimX = dx / r
+    input.aimY = dy / r
+    input.swap = turns === 0 && kit.starter !== 'katana'
+    s.step(input)
+    for (const id in starting) {
+      const current = s['magazines'][id]
+      if (current < starting[id]) ammo[id] = (ammo[id] || 0) + starting[id] - current
+      starting[id] = current
+    }
+  }
+  return {
+    seed,
+    stage,
+    kit: kit.name,
+    seconds: +s.elapsed.toFixed(2),
+    rooms,
+    fragments: times.length,
+    times,
+    kills: s.kills,
+    cards,
+    ammo,
+    result: rooms === 3 ? 'clear' : s.status === 'active' ? 'timeout' : s.status,
+    cause: p.health <= 0 ? s['assailant'] : undefined,
+  }
+}
+for (const kit of sets)
+  for (let stage = 1; stage <= 4; stage++)
+    for (let n = 0; n < samples; n++) console.log(JSON.stringify(play(7100 + n, stage, kit)))

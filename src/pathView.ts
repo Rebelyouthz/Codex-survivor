@@ -1,3 +1,4 @@
+import { discovery, maxDies } from './patterns.ts'
 import { COUPLING_COST } from './spoils.ts'
 import { signatures, vaultKeys, vaultEffects, vaultNames } from './vaults.ts'
 import { hewnStone, weathered } from './nature.ts'
@@ -77,7 +78,7 @@ export function pathLinks(game: Progression) {
     .join('')
   const saved = game.state.paths.caches.length
   if (!list && !pending && !saved) return ''
-  return `<section class="path-choices"><div><b>Side trails</b> · ${fragments} fragments</div><p>Three rooms · Fragments and one stone.${game.state.paths.dies < 2 && !pending ? ' Next clear unlocks ' + (game.state.paths.dies ? 'Needle' : 'Spread Crown') + ' for the shotgun.' : ''}</p>
+  return `<section class="path-choices"><div><b>Side trails</b> · ${fragments} fragments</div><p>Three rooms · Fragments and one stone.${game.state.paths.dies < maxDies && !pending ? ' Next clear unlocks ' + discovery(game.state.paths.dies) + '.' : ''}</p>
  ${sealText ? `<div class="seal-strip"><i aria-hidden="true"></i>Sun Seal · ${sealText}</div>` : ''}
  ${saved ? `<button data-path="vault-cache">Open vault cache · ${saved}</button>` : ''}
  ${pending ? '<button data-path="claim">Collect your stone</button>' : list}</section>`
@@ -105,7 +106,7 @@ export function stoneChoice(game: Progression, extra = false) {
   return `<span class="kicker">${paths[stage - 1].title} · 3 fragments secured</span>
   <h2 id="modal-heading">${sealed ? 'Sun Seal' : 'Keep one stone'}</h2>
   <p>${sealed ? 'Choose one Legendary stone. Win in Giza to recharge the seal.' : 'Drill a socket at the Forge for three fragments. Taking a stone out is free.'}</p>
-  ${game.state.paths.dies ? `<small>Shotgun · ${game.state.paths.dies === 1 ? 'Spread Crown' : 'Spread Crown & Needle'} available under Mods → Muzzle</small>` : ''}
+  ${game.state.paths.dies ? `<small>Forge · ${discovery(game.state.paths.dies - 1)} available in Mods</small>` : ''}
   <div class="cut-choices trail-prize ${sealed ? 'sun-bound' : ''}">${gems
     .slice(offset, offset ? 7 : 3)
     .map((_, pos) => {

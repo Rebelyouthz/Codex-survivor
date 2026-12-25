@@ -1,3 +1,4 @@
+import type { Patterns } from './patterns.ts'
 import { fan, type Die } from './choke.ts'
 import { Prestige, vaultSites, type PrestigeEvent } from './vaults.ts'
 import { Passage, seals } from './paths.ts'
@@ -186,6 +187,7 @@ export type EnemyKind = 'ram' | 'seer' | 'grunt' | 'shooter' | 'brute' | 'boss' 
 export type HitZone = 'head' | 'core' | 'arm' | 'leg'
 export type EventType =
   /** Something the host of Blåkulla does. `source` says what. */
+  | 'embers'
   | 'host'
   | 'attack'
   | 'pet'
@@ -284,6 +286,7 @@ export interface CombatOptions {
   reserveWeapon?: WeaponId
   stones?: Partial<Record<WeaponId, Record<number, number>>>
   bodyGems?: number[]
+  patterns?: Partial<Record<WeaponId, Patterns>>
   shotChoke?: Die
   mirrorWeapon?: WeaponId
   weaponElements?: Partial<Record<WeaponId, 'fire' | 'ice'>>
@@ -487,6 +490,7 @@ export interface Projectile {
   element: ElementId
   damage: number
   life: number
+  guide?: number
   hitsRemaining: number
   previousTarget: number
   returning?: boolean
@@ -1286,6 +1290,8 @@ const THE_DEAD: readonly Breed[] = ['skeleton', 'bones', 'king', 'wendigo']
 const BLADES: HitContact = { powerId: 'blades' }
 const SCYTHE: HitContact = { powerId: 'scythe' }
 interface HitContact {
+  railExit?: boolean
+  breaker?: boolean
   primed?: boolean
   x?: number
   y?: number
@@ -3487,6 +3493,8 @@ export class CombatSim {
     const auto = this.oneHand && !this.player.blocking && !input.interact && !input.working && this.autoAim()
     this.updateMovement(input, auto)
     const combatActive = !this.perimeter || this.updatePerimeter()
+    if (combatActive && this.origin.patterns?.[this.currentWeapon]?.sight) this.guideSight()
+    if (this.embers.length) this.heatEdge()
     if (this.stabTick > 0 && this.stabTick <= this.tick) {
       this.stabTick = this.tick
       this.emit(
@@ -4140,6 +4148,9 @@ export class CombatSim {
       this.steady = false
       this.steadyUntil = this.tick + 24
     }
+    this.indexShots = 0
+    this.sight.ticks = 0
+    this.sight.key = -1
     this.player.weapon = weapon
     this.player.reloadTimer = 0
     this.reloadRack = false
@@ -4149,6 +4160,73 @@ export class CombatSim {
     this.syncWeapon()
   }
 
+  private indexShots = 0
+  private breakerUntil = -1
+  private sight = { x: 0, y: 0, ticks: 0, key: -1, until: -1 }
+  private embers: { x: number; y: number; u: number; v: number; end: number; damage: number; skip: number }[] = []
+  private guideSight() {
+    const sight = this.sight,
+      p = this.player
+    if (
+      this.dashTimer > 0 ||
+      p.blocking ||
+      sight.x * p.aimX + sight.y * p.aimY < 0.991 ||
+      (this.tick > sight.until && sight.key >= 0)
+    ) {
+      sight.x = p.aimX
+      sight.y = p.aimY
+      sight.ticks = 0
+      sight.key = -1
+      return
+    }
+    if (++sight.ticks < 24) return
+    let best = sight.key === -1 ? 0.994 : 0.942
+    let target: Enemy | undefined
+    for (const enemy of this.activeEnemies) {
+      const x = enemy.x - p.x,
+        y = enemy.y - p.y,
+        d = Math.hypot(x, y)
+      if (!enemy.active || d < 0.1 || d > 15) continue
+      const dot = (x * p.aimX + y * p.aimY) / d
+      if (dot <= best || this.origin.blastBlocked?.(p.x, p.y, enemy.x, enemy.y)) continue
+      best = dot
+      target = enemy
+    }
+    if (!target || (sight.key >= 0 && bodyKey(target) !== sight.key)) {
+      sight.key = -1
+      sight.ticks = 0
+      return
+    }
+    if (sight.key < 0) {
+      sight.key = bodyKey(target)
+      sight.until = this.tick + 59
+    }
+    const x = target.x - p.x,
+      y = target.y - p.y,
+      d = Math.hypot(x, y)
+    p.aimX = x / d
+    p.aimY = y / d
+  }
+  private heatEdge() {
+    for (let i = this.embers.length - 1; i >= 0; i--) {
+      const line = this.embers[i]
+      if (this.tick >= line.end) {
+        this.embers.splice(i, 1)
+        continue
+      }
+      if ((line.end - this.tick) % 12) continue
+      for (let j = this.activeEnemies.length - 1; j >= 0; j--) {
+        const e = this.activeEnemies[j]
+        if (
+          !e?.active ||
+          bodyKey(e) === line.skip ||
+          lineDistance(e.x, e.y, line.x, line.y, line.u, line.v) > e.radius + 0.18
+        )
+          continue
+        this.hit(e, line.damage, 'katana', 'fire', (line.u - line.x) / 1.4, (line.v - line.y) / 1.4, 'leg', 'embers')
+      }
+    }
+  }
   private reloadRack = false
   private cycleGuns() {
     if ((!this.skills.includes('carousel') && this.prestige.rank < 2) || this.currentWeapon === 'katana') return false
@@ -4164,7 +4242,9 @@ export class CombatSim {
     const start = guns.indexOf(this.currentWeapon) + 1
     const loaded = [...guns.slice(start), ...guns.slice(0, start)].find((id) => this.magazines[id] > 0)
     if (loaded) {
+      const dry = this.player.magazine === 0
       this.equip(loaded)
+      if (dry && this.origin.patterns?.[loaded]?.magazine) this.indexShots = 2
       return true
     }
     const first = guns.find((id) => this.reserves[id] > 0)
@@ -4460,6 +4540,8 @@ export class CombatSim {
     }
     if (strikeEvent) strikeEvent.primed = this.primed
     const double = this.dualSMG && this.magazines[weapon] >= 2
+    const indexed = this.indexShots > 0
+    if (indexed) this.indexShots--
     this.magazines[weapon] -= double ? 2 : 1
     if (!this.magazines[weapon]) this.prestige.empty(weapon)
     this.syncWeapon()
@@ -4558,6 +4640,7 @@ export class CombatSim {
       const spread =
         (offset + (this.random() - 0.5) * (spec.pellets > 1 ? 0.22 : 0.8)) *
         spec.spread *
+        (indexed ? 0.65 : 1) *
         (this.tick < this.steadyUntil ? 0.15 : 1) *
         (weapon === 'shard' ? 1 - 0.32 * this.pathRank(weapon, 'technique') : 1) *
         (weapon === 'smg'
@@ -5025,6 +5108,9 @@ export class CombatSim {
     marked?: Set<number>,
   ) {
     const player = this.player
+    const breaker = this.tick <= this.breakerUntil
+    this.breakerUntil = -1
+    let ash = !!this.origin.patterns?.katana?.edge
     // The blade lands at the end of the step in.
     const px = player.x + this.lungeX * this.lungeTicks,
       py = player.y + this.lungeY * this.lungeTicks
@@ -5104,8 +5190,25 @@ export class CombatSim {
         (special ? 8.2 : launch ? 4.4 : step === 2 || step === 4 ? 4.1 : 3.1) *
         (1 + 0.45 * this.pathRank('katana', 'lunge')) *
         (enemy.kind === 'boss' ? 0.3 : enemy.kind === 'brute' ? 0.62 : 1)
-      enemy.knockX = directionX * push
-      enemy.knockY = directionY * push
+      enemy.knockX = directionX * push * (breaker ? 1.25 : 1)
+      enemy.knockY = directionY * push * (breaker ? 1.25 : 1)
+      if (ash && enemy.statusElement === 'fire' && enemy.statusTime >= 0.4) {
+        enemy.statusTime -= 0.4
+        ash = false
+        const u = enemy.x + directionX * 1.4,
+          v = enemy.y + directionY * 1.4
+        if (this.embers.length >= 6) this.embers.shift()
+        this.embers.push({
+          x: enemy.x,
+          y: enemy.y,
+          u,
+          v,
+          damage: damage * 0.075,
+          skip: bodyKey(enemy),
+          end: this.tick + 60,
+        })
+        this.emit('embers', enemy.x, enemy.y, 0.09, 1.4, directionX, directionY, 'katana', 'fire')
+      }
       this.hit(
         enemy,
         finisher || (fragile && damage > 0)
@@ -5117,7 +5220,7 @@ export class CombatSim {
         directionY,
         zone,
         descending ? 'air' : launch ? 'launch' : 'katana',
-        undefined,
+        breaker ? { breaker } : undefined,
         (step % 2 ? -1 : 1) * (0.44 + 0.39 * Math.abs(offset)),
       )
     }
@@ -5227,6 +5330,10 @@ export class CombatSim {
         this.pathRank(weapon, 'through') +
         this.pathRank(weapon, 'signature') *
           (weapon === 'prism' ? 2 : weapon === 'machineGun' || weapon === 'frost' ? 1 : 0)
+    if (projectile && !special && this.origin.patterns?.[weapon]?.barrel) {
+      projectile.guide = projectile.damage * 0.55
+      projectile.hitsRemaining++
+    }
     return projectile
   }
 
@@ -5272,6 +5379,7 @@ export class CombatSim {
     projectile.element = element
     projectile.damage = damage
     projectile.life = life
+    projectile.guide = undefined
     projectile.hitsRemaining = hitsRemaining
     projectile.returning = false
     projectile.sideStrength = 1
@@ -5704,7 +5812,9 @@ export class CombatSim {
             const crossed =
               projectile.crossX !== undefined &&
               Math.hypot(target.x - projectile.crossX, target.y - projectile.crossY!) <= 0.25 + target.radius
-            const base = projectile.branchCap?.(target, projectile.damage) ?? projectile.damage
+            const railExit = projectile.guide !== undefined && projectile.hitsRemaining === 1
+            const direct = railExit ? projectile.guide! : projectile.damage
+            const base = projectile.branchCap?.(target, direct) ?? direct
             const chord = 2 * ((target.x - surfaceX) * directionX + (target.y - surfaceY) * directionY)
             this.hit(
               target,
@@ -5723,12 +5833,13 @@ export class CombatSim {
               projectile.weapon,
               {
                 primed: projectile.primed,
+                railExit,
                 x: surfaceX,
                 y: surfaceY,
                 exitDistance: projectile.hitsRemaining > 1 && chord > 0.02 ? chord : undefined,
               },
             )
-            if (projectile.mainForm && projectile.weapon !== 'sun')
+            if (!railExit && projectile.mainForm && projectile.weapon !== 'sun')
               this.formContact(projectile, target, zone, poisoned, chilled)
           }
           if (projectile.weapon === 'nailer' && target.active) {
@@ -7218,7 +7329,11 @@ export class CombatSim {
     if (enemy.breed && enemy.health > 0) {
       if (!contact?.powerId) this.maim(enemy, weapon, source, zone, eccentricity, impact)
       // A blow worth a third of its life breaks the attack it was winding up.
-      if (enemy.strike !== undefined && enemy.telegraph > 0 && impact > enemy.maxHealth * 0.34) {
+      if (
+        enemy.strike !== undefined &&
+        enemy.telegraph > 0 &&
+        impact * (contact?.breaker ? 1.25 : 1) > enemy.maxHealth * 0.34
+      ) {
         enemy.strike = undefined
         enemy.telegraph = 0
         enemy.stagger = 0.42
@@ -7244,6 +7359,7 @@ export class CombatSim {
       this.kill(enemy, weapon, element, dx, dy, zone, contact?.powerId, source, eccentricity, impact)
     if (
       this.mirrorStitch &&
+      !contact?.railExit &&
       this.tick >= this.mirrorReady &&
       weapon !== 'katana' &&
       weapon !== 'enemy' &&
@@ -7566,6 +7682,7 @@ export class CombatSim {
 
   private parry(power: number) {
     this.answer(power)
+    if (this.origin.patterns?.katana?.guard && this.currentWeapon === 'katana') this.breakerUntil = this.tick + 72
     this.attackTimer = Math.max(0, this.attackTimer - this.gem(5))
     const player = this.player
     this.parryTimer = 0
@@ -7677,7 +7794,11 @@ export class CombatSim {
       damage *= 0.4
     if (this.attuned === 'chalk' && player.health < player.maxHealth * 0.4) damage *= 0.7
     if (defended && player.guard > 0) {
-      player.guard = Math.max(0, player.guard - damage * 1.25)
+      player.guard = Math.max(
+        0,
+        player.guard -
+          damage * 1.25 * (this.currentWeapon === 'katana' && this.origin.patterns?.katana?.guard ? 1.08 : 1),
+      )
       damage *= 0.22
     }
     player.health = Math.max(this.pursuit || this.rite.id === 'bloodmoon' ? 1 : 0, player.health - damage)
@@ -8446,6 +8567,11 @@ export class CombatSim {
     this.delayed.push({ at: this.tick + frames, run })
   }
   private clearForms() {
+    this.embers.length = 0
+    this.breakerUntil = -1
+    this.sight.key = -1
+    this.sight.ticks = 0
+    this.indexShots = 0
     this.delayed.length = 0
     this.meteorImpact = null
     this.aftershockAt = 0

@@ -39,9 +39,9 @@ export function sunKit(kit: CombatOptions) {
     width,
     pellets: pattern.count,
     health: Math.round(Math.min(165, Math.max(100, kit.maxHealth ?? 100))),
-    damage(bullet: boolean, heavy: boolean, distance: number) {
+    damage(bullet: boolean, heavy: boolean, distance: number, precision = 1) {
       if (!bullet) return (heavy ? 49 : 29) * bonus('katana')
-      const fraction = spread ? Math.max(0.39, Math.min(1, 1.3 - distance * 0.086 * width)) : 1
+      const fraction = spread ? Math.max(0.39, Math.min(1, 1.3 - distance * 0.086 * width * precision)) : 1
       return power * (spread ? (cuts[die].power * Math.ceil(pattern.count * fraction)) / pattern.count : 1)
     },
     secondary(distance: number, dot: number, fromFirst: number) {
@@ -129,6 +129,10 @@ export class SunRack {
     const twin = kit.gun === 'pistol' && gear.skills?.includes('dual-wield')
     return {
       ...kit,
+      rail: !!gear.patterns?.[kit.gun]?.barrel,
+      indexed: !!gear.patterns?.[kit.gun]?.magazine,
+      opening: 0,
+      precision: 1,
       sunBonus: (gear.stones?.[kit.gun]?.[0] ?? 0) / 100,
       period: dual ? (kit.period * 0.15) / spec.cadence : kit.period,
       max,
@@ -157,6 +161,7 @@ export class SunRack {
         const next = (this.slot + n + (this.prestige.reverse ? -offset : offset)) % n
         if (this.slots[next].ammo > 0) {
           this.slot = next
+          this.active.opening = this.active.indexed ? 2 : 0
           return
         }
       }
@@ -172,6 +177,8 @@ export class SunRack {
   fire() {
     const gun = this.active
     if (!gun.ammo || this.reload) return
+    gun.precision = gun.opening > 0 ? 0.65 : 1
+    if (gun.opening > 0) gun.opening--
     const two = gun.dual && gun.ammo >= 2
     const boost = gun.max - gun.ammo < Math.ceil(gun.max / 3) ? 1 + gun.sunBonus : 1
     gun.ammo -= two ? 2 : 1

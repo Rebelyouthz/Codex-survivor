@@ -2952,6 +2952,28 @@ export class Actors {
         case 'host':
           this.hosted(event)
           break
+        case 'embers':
+          for (let i = 0; i < 7; i++) {
+            const t = (i + 0.5) * 0.2
+            const x = event.x + event.dx * t,
+              y = event.y + event.dy * t
+            this.poolFx('aura', x, y, 0.075, 0, 0, 0, 1, 0.26, i % 2 ? METEOR : RED)
+            this.blaze.puff(
+              x,
+              y,
+              0.12,
+              event.dx * 0.12,
+              event.dy * 0.12,
+              0.42 + Math.random() * 0.54,
+              1,
+              0.77,
+              0.24,
+              0.14,
+              FLAME,
+              0.7,
+            )
+          }
+          break
         case 'rupture':
           this.poolFx('ring', event.x, event.y, 0.35, 0, 0, 0, 0.4, event.power, RED)
           this.poolFx('flare', event.x, event.y, 0.47, 0, 0, 0.1, 0.24, 1.22, METEOR)

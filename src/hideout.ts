@@ -1,3 +1,4 @@
+import { recipe, patterns } from './patterns.ts'
 import { cuts, dies, fan, type Die } from './choke.ts'
 import { ETCH } from './etching.ts'
 import { renderHatchery } from './hatchery.ts'
@@ -310,7 +311,15 @@ function choice(key: string, label: string, selected: boolean | undefined, activ
 
 /** What sits on a weapon, in one word: the same again means nothing new was fitted. */
 const fitting = (item: InventoryItem) =>
-  item.id + ':' + (item.choke ?? '') + ':' + Object.values(item.mods).join() + ':' + (item.runeId ?? '')
+  item.id +
+  ':' +
+  Object.keys(item.patterns ?? {}).join() +
+  ':' +
+  (item.choke ?? '') +
+  ':' +
+  Object.values(item.mods).join() +
+  ':' +
+  (item.runeId ?? '')
 
 type StatRow = { label: string; value: string; from: string; delta: string; change: number }
 
@@ -1906,6 +1915,11 @@ export class HideoutPanel {
         if (current === 'rune') next.runeId = preview.id
         else {
           next.mods[current] = preview.id
+          const info = recipe(next.kind, current)
+          if (info && next.patterns) {
+            next.patterns = { ...next.patterns }
+            delete next.patterns[info.slot]
+          }
           if (current === 'muzzle') delete next.choke
         }
       }
@@ -2028,6 +2042,43 @@ export class HideoutPanel {
             }
             actions.append(die)
           }
+          const info = current && recipe(base.kind, current)
+          if (info) {
+            const enabled = base.patterns?.[info.slot]
+            const locked = game.state.paths.dies < info.required
+            const alternative = { ...base, patterns: { ...base.patterns, [info.slot]: enabled ? undefined : true } }
+            const stat = weaponBonuses(items, alternative)
+            const spec = WEAPON_SPECS[weapons[base.kind]]
+            const detail =
+              info.slot === 'magazine'
+                ? ' · ' + (spec.magazine + stat.magazine) + ' rounds'
+                : info.slot === 'barrel'
+                  ? ' · ' + (stat.speed / spec.cadence).toFixed(2) + '/s'
+                  : ''
+            hint(
+              info.name +
+                (enabled ? ' · Active' : '') +
+                ' · ' +
+                info.note +
+                (locked
+                  ? ' Complete ' + info.required + ' trails (' + game.state.paths.dies + '/' + info.required + ').'
+                  : ''),
+            )
+            actions.append(
+              this.action(
+                'tune-' + info.slot,
+                (enabled ? 'Restore original' : info.name) + detail,
+                () => {
+                  if (!game.tunePart(base.id, info.slot)) return false
+                  const now = game.state.inventory.items.find((i) => i.id === base.id)!
+                  this.fitted = { before: base, after: fitting(now), key: info.slot }
+                  this.fittingSound?.(info.slot)
+                  return true
+                },
+                locked,
+              ),
+            )
+          }
           actions.append(this.action('detach', 'Remove', () => apply()))
         } else
           actions.append(
@@ -2095,6 +2146,7 @@ export class HideoutPanel {
                   i.rarity + ' · Lv ' + i.level + ' · #' + (items.indexOf(i) + 1),
                   ...parts,
                   i.choke ? cuts[i.choke].name : '',
+                  ...patterns.filter((p) => i.patterns?.[p.slot]).map((p) => p.name),
                   i.socket != null ? gemLabel(i.socket, true, i.kind === 'katana') : '',
                   i.second != null ? gemLabel(i.second, true, i.kind === 'katana') : '',
                   intrinsic ? 'Intrinsic' : AMMUNITION[ammo].label,
