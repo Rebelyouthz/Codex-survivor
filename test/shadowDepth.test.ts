@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import * as THREE from 'three'
 import { Actors } from '../src/actors.ts'
+import { Idle } from '../src/graphics.ts'
 import { stabilizeShadowCasters } from '../src/shadowDepth.ts'
 
 const box = new THREE.BoxGeometry()
@@ -76,4 +77,58 @@ test('effect batches keep one shader layout for every shared material', () => {
     if (material.transparent && material.side === THREE.DoubleSide && material.blending === THREE.AdditiveBlending)
       assert.ok(material.forceSinglePass, 'additive glow should render in one pass')
   }
+})
+
+test('the regular layer sweep refreshes shadows once and keeps layout zero and hidden casters', () => {
+  const scene = new THREE.Scene()
+  const idle = new Idle()
+  const skin = new THREE.MeshStandardMaterial()
+  const plain = caster(new THREE.Mesh(box, skin))
+  const pool = caster(new THREE.InstancedMesh(box, skin, 2))
+  pool.count = 0
+  pool.visible = false
+  scene.add(plain, pool)
+  idle.gather(scene, undefined, true)
+  idle.skip(scene)
+  assert.ok(plain.customDepthMaterial)
+  assert.ok(pool.customDepthMaterial)
+  assert.equal(pool.layers.mask, 0)
+  const base = plain.customDepthMaterial
+  const bare = pool.customDepthMaterial
+  pool.setColorAt(0, new THREE.Color(0xffffff))
+  pool.count = 1
+  pool.visible = true
+  idle.gather(scene, undefined, true)
+  idle.skip(scene)
+  assert.equal(pool.layers.mask, 1)
+  assert.notEqual(pool.customDepthMaterial, bare)
+  assert.equal(plain.customDepthMaterial, base)
+  skin.alphaTest = 0.1
+  idle.gather(scene, undefined, true)
+  assert.equal(plain.customDepthMaterial, undefined)
+  assert.equal(pool.customDepthMaterial, undefined)
+  idle.wake()
+  pool.dispose()
+  skin.dispose()
+})
+
+test('shadow layout distinguishes all sides, texture combinations and morph counts', () => {
+  const mesh = caster(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial()))
+  const texture = new THREE.Texture()
+  const variants = new Set()
+  for (const n of [0, 1, 2, 8, 24]) {
+    mesh.geometry.morphAttributes.position = Array.from({ length: n }, () => new THREE.BufferAttribute(new Float32Array(3), 3))
+    for (const side of [THREE.FrontSide, THREE.BackSide, THREE.DoubleSide] as const)
+      for (const map of [null, texture])
+        for (const alphaMap of [null, texture]) {
+          Object.assign(mesh.material, { shadowSide: side, map, alphaMap })
+          stabilizeShadowCasters(mesh)
+          assert.ok(mesh.customDepthMaterial)
+          variants.add(mesh.customDepthMaterial)
+        }
+  }
+  assert.equal(variants.size, 60)
+  texture.dispose()
+  mesh.material.dispose()
+  mesh.geometry.dispose()
 })

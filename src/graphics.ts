@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { WebGLRenderer } from 'three'
-import { stabilizeShadowCasters } from './shadowDepth.ts'
+import { stabilizeShadowCaster } from './shadowDepth.ts'
 import './shading.ts'
 
 /**
@@ -86,9 +86,9 @@ export function compileShadows(
   camera: THREE.Camera,
   scene: THREE.Scene,
 ) {
-  stabilizeShadowCasters(root)
   const casters = new Map<THREE.Material, THREE.Mesh>()
   root.traverse((o) => {
+    stabilizeShadowCaster(o)
     const mesh = o as THREE.Mesh
     const depth = mesh.customDepthMaterial as THREE.MeshDepthMaterial | undefined
     if (!mesh.isMesh || !mesh.castShadow || !depth || casters.has(depth)) return
@@ -286,12 +286,14 @@ export class Idle {
     this.left = this.near = Infinity
   }
   /** Now and then: which pools there are, and what stands too far away to matter. */
-  gather(scene: THREE.Scene, seen?: Seen) {
+  gather(scene: THREE.Scene, seen?: Seen, refreshShadows = false) {
     this.wake()
     this.left = seen?.left ?? Infinity
     this.near = seen?.near ?? Infinity
     const known = seen && Number.isFinite(seen.left) && seen.right > seen.left
     scene.traverse((o) => {
+      // New casters also include held weapons and pools currently off layer 0.
+      if (refreshShadows) stabilizeShadowCaster(o)
       const mesh = o as THREE.InstancedMesh
       if (!mesh.isMesh || mesh.layers.mask !== 1) return
       if (mesh.isInstancedMesh) {

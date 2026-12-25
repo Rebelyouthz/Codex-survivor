@@ -5684,9 +5684,9 @@ function frame(now: number): void {
     // The camp has time to spare. What it unpacks here never has to be unpacked in a fight.
     if (screen === 'camp' && !modalKind && !panelOpen && !claiming && settling === 'no' && shadowSweep > 240)
       if (actors.creatures.rehearse(selectedStage)) actors.hunter.prepare()
-    if (renderer.shadowMap.enabled) stabilizeShadowCasters(scene)
+    if (settling === 'no') idle.gather(scene, world.window, renderer.shadowMap.enabled)
+    else if (renderer.shadowMap.enabled) stabilizeShadowCasters(scene)
     keepPrograms(renderer)
-    if (settling === 'no') idle.gather(scene, world.window)
   }
   // A shadow drawn every other picture trails her feet in one and catches up in the next: a shake of its own.
   // Only a phone that is falling behind saves half of them.

@@ -8,9 +8,9 @@ import * as THREE from 'three'
  * casters in every shadow pass. Give each caster layout its own depth material
  * so every variant keeps one fixed program.
  */
-const variants = new Map<string, THREE.MeshDepthMaterial>()
+const variants = new Map<number, THREE.MeshDepthMaterial>()
 
-function layout(mesh: THREE.Mesh, material: THREE.Material): string | undefined {
+function layout(mesh: THREE.Mesh, material: THREE.Material): number | undefined {
   // Three builds its own per-material variant for these; leave them alone.
   const textured = material as THREE.Material & { map?: unknown; alphaMap?: unknown; displacementMap?: unknown }
   if (
@@ -25,10 +25,15 @@ function layout(mesh: THREE.Mesh, material: THREE.Material): string | undefined 
   const skinned = (mesh as THREE.SkinnedMesh).isSkinnedMesh === true
   const morphs = mesh.geometry.morphAttributes.position?.length ?? 0
   const side = material.shadowSide ?? material.side
-  return [instanced, colored, skinned, morphs, side, !!textured.map, !!textured.alphaMap].join()
+  // Three side values and five independent flags. Keep the morph count
+  // outside the bit field so the high bits are never truncated to int32.
+  const flags =
+    (instanced ? 1 : 0) | (colored ? 2 : 0) | (skinned ? 4 : 0) |
+    (textured.map ? 8 : 0) | (textured.alphaMap ? 16 : 0)
+  return morphs * 128 + side * 32 + flags
 }
 
-function assign(object: THREE.Object3D): void {
+export function stabilizeShadowCaster(object: THREE.Object3D): void {
   const mesh = object as THREE.Mesh
   if (!mesh.isMesh || !mesh.castShadow) return
   const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material
@@ -38,7 +43,7 @@ function assign(object: THREE.Object3D): void {
   if (current && current.userData.layout === key) return
   // Only replace depth materials this module created.
   if (current && current.userData.layout === undefined) return
-  if (!key) {
+  if (key === undefined) {
     if (current) mesh.customDepthMaterial = undefined
     return
   }
@@ -53,5 +58,5 @@ function assign(object: THREE.Object3D): void {
 
 /** Walk the scene and pin each shadow caster to a depth material for its layout. */
 export function stabilizeShadowCasters(root: THREE.Object3D): void {
-  root.traverse(assign)
+  root.traverse(stabilizeShadowCaster)
 }
