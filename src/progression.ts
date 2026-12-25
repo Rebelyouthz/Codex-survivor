@@ -1,3 +1,5 @@
+import { noteDefeat, restoreStudies, type AttackStudy } from './attackStudies.ts'
+import type { LessonAttack } from './lessonAttack.ts'
 import { isFusionId } from './mastery.ts'
 import { isStation, restoreRanks, stationQuote, type Discipline, type Station } from './stationRanks.ts'
 import { millChoice, type MillChoice } from './campFinds.ts'
@@ -831,6 +833,7 @@ function cachePrizes(raw: unknown) {
 }
 
 export type ProgressionState = {
+  studies: AttackStudy[]
   workshop: Workshop
   clinic: { wire: number; cores: number; ranks: CircuitRanks }
   coffer: Coffer
@@ -922,6 +925,7 @@ export function discoveriesFor(profile: ProgressionState): VaultEntry[] {
 }
 
 export type RunResult = {
+  defeatMove?: LessonAttack
   fieldGoal?: boolean
   powerPicks?: (keyof Tuning)[]
   relay?: boolean
@@ -1324,6 +1328,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
         depth: count(best.depth),
       }
     }),
+    studies: restoreStudies(saved.studies),
     stats: { deaths: count(stats.deaths), extractions: count(stats.extractions), victories: count(stats.victories) },
     completedRuns: [
       ...new Set(list(saved.completedRuns).filter((id): id is string => typeof id === 'string' && id.length > 0)),
@@ -1659,6 +1664,8 @@ export class Progression {
       if (result.id) state.completedRuns.push(result.id)
       const stat = result.outcome === 'death' ? 'deaths' : result.outcome === 'extract' ? 'extractions' : 'victories'
       state.stats[stat]++
+      if (result.outcome === 'death' && result.defeatMove && result.run?.mode !== 'quick' && result.run?.mode !== 'endless')
+        noteDefeat(state.studies, result.defeatMove)
       fieldReturn(state, result, isComplete)
       if (result.outcome === 'death') state.echoes = count(state.echoes + 1)
       if (result.outcome !== 'extract') grantSidearm(state)

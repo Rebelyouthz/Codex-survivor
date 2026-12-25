@@ -1,3 +1,5 @@
+import { newSketch, yardPages } from './attackStudies.ts'
+import { yardBook } from './yardBook.ts'
 import { campSigns } from './campSigns.ts'
 import { PracticeYard } from './practiceYard.ts'
 import { basicGuard, describeAttack, type LessonAttack } from './lessonAttack.ts'
@@ -2866,6 +2868,7 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   try {
     progression.finishRun({
       id: runId,
+      defeatMove: journey ? move : undefined,
       powerPicks: (Object.keys(sim.powerLevels) as SurvivorPowerId[]).filter((k) => sim!.powerLevels[k] > 0),
       fieldGoal: sim.objectives.some((goal) => goal.complete),
       relay: !!sim.objectives[2]?.complete,
@@ -2984,6 +2987,7 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
     const near = closestDeed(previousState.deeds, progression.state.deeds, (id) =>
       progression.state.vault.some((c) => c.id === id),
     )
+    const sketch = newSketch(previousState.studies, progression.state.studies)
     const report: RecallReport = {
       outcome: finalOutcome,
       title,
@@ -3018,6 +3022,7 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
         goal: near.deed.goal,
       },
       notes: [
+        ...(sketch ? ['Training yard · ' + describeAttack(sketch).name + ' sketch saved'] : []),
         ...(progression.state.workshop.sorties > previousState.workshop.sorties && progression.state.workshop.reservedPart
           ? ['Trading Post · ' + ITEMS[progression.state.workshop.reservedPart].label + ' ready']
           : []),
@@ -3308,6 +3313,18 @@ function useHandMode(target: HTMLButtonElement) {
   return true
 }
 
+function showStudies(page: JournalPage) {
+  const state = progression.state
+  showModal(
+    'logbook',
+    `<div class="log-head"><h2 id="modal-heading">Training yard</h2><button class="primary" data-log="${page}">Back</button></div>
+    <div class="log-body">${yardBook(state.studies, practiceMove, state.hero.skills.includes('mirror'))}</div>
+    <div class="log-actions"><button class="secondary" data-action="practice" data-basic="true">Guard practice</button></div>`,
+    true,
+  )
+  modalContent.querySelector<HTMLElement>('.study')?.focus({ preventScroll: true })
+}
+
 function showJournal(page: JournalPage = 'Map') {
   if (!sim || screen === 'intro') return
   const active = sim
@@ -3327,7 +3344,7 @@ function showJournal(page: JournalPage = 'Map') {
     'logbook',
     `<div class="log-head"><h2 id="modal-heading">${page}</h2><button class="primary" data-action="close">Resume</button></div>
     <div class="log-tabs">${tabs}</div><div class="log-body">${journalText(page, progression, active)}</div>
-    <div class="log-actions">${screen === 'run' && !active.pursuit ? '<button data-action="fusions">Fusions</button>' : ''}${active.perimeter ? '<button data-action="practice">Training yard</button>' : ''}${page === 'Map' || page === 'Quests' ? track : ''}<button data-action="report">Loadout &amp; options</button></div>`,
+    <div class="log-actions">${screen === 'run' && !active.pursuit ? '<button data-action="fusions">Fusions</button>' : ''}${active.perimeter ? '<button data-action="practice" data-book="' + page + '">Training yard</button>' : ''}${page === 'Map' || page === 'Quests' ? track : ''}<button data-action="report">Loadout &amp; options</button></div>`,
     true,
   )
   const body = modalContent.querySelector('.log-body')!
@@ -4084,8 +4101,12 @@ document.addEventListener('click', async (event) => {
       break
     case 'practice':
       if (!yard && (modalKind === 'logbook' || modalKind === 'recall') && sim?.perimeter) {
-        pendingYard = target.dataset.basic === 'true' ? basicGuard : (practiceMove ?? basicGuard)
-        if (settling !== 'no') target.textContent = 'Preparing…'
+        const { saved, extra } = yardPages(progression.state.studies, practiceMove)
+        const { book, sketch } = target.dataset
+        if (book && saved.length) return showStudies(book as JournalPage)
+        if (sketch !== undefined) pendingYard = sketch === 'latest' ? extra : saved[Number(sketch)]
+        else pendingYard = target.dataset.basic === 'true' ? basicGuard : (practiceMove ?? basicGuard)
+        if (settling !== 'no' && (book || modalKind === 'recall')) target.textContent = 'Preparing…'
       }
       break
     case 'story-next': {
