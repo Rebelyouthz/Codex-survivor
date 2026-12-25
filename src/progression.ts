@@ -36,6 +36,7 @@ import {
 } from './pets.ts'
 import {
   consignment,
+  caravanPart,
   shipment,
   chestPart,
   materials,
@@ -1102,6 +1103,8 @@ export function normalizeSave(raw: unknown): ProgressionState {
       packed: [...new Set(list(w.packed).filter(isProvision))].slice(0, PACKED_AT_ONCE),
       calibrated: w.calibrated === true || [...items.values()].some((i) => Object.keys(i.mods).length > 0),
       purchased: w.purchased === true,
+      partOrder: completed.includes('shop') ? caravanPart(w.partOrder) : undefined,
+      reservedPart: completed.includes('shop') && count(w.sorties) ? caravanPart(w.reservedPart) : undefined,
       millOrder: millChoice(w.millOrder),
       millReady: millChoice(w.millReady),
       sorties: count(w.sorties),
@@ -2039,6 +2042,14 @@ export class Progression {
     })
   }
 
+  reservePart(id: ItemKind) {
+    const part = caravanPart(id)
+    if (!part || !isComplete(this.#state, 'shop')) return false
+    return this.#change(({ workshop }) => {
+      workshop.partOrder = workshop.partOrder === part ? undefined : part
+      return true
+    })
+  }
   orderStock(id: ItemKind | 'wire' | 'core') {
     if (!isComplete(this.#state, 'shop')) return false
     return this.#change((state) => {

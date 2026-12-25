@@ -51,6 +51,8 @@ export type Workshop = {
   packed: ProvisionId[]
   calibrated: boolean
   purchased: boolean
+  partOrder?: CaravanPart
+  reservedPart?: CaravanPart
   millOrder?: MillChoice
   millReady?: MillChoice
   sorties: number
@@ -115,6 +117,8 @@ export function fieldReturn(
   const w = s.workshop
   w.purchased = false
   w.sold = []
+  w.reservedPart = w.partOrder
+  w.partOrder = undefined
   s.coins += Math.min(10, 3 + Math.floor(run.kills / 20))
   if (r.outcome === 'victory') {
     w.alloy += 2
@@ -204,17 +208,45 @@ const wear: ItemKind[] = [
   'bands',
   'studs',
 ]
-const parts: ItemKind[] = ['wrap', 'magazine', 'optic', 'edge', 'barrel', 'guard', 'muzzle', 'sheath']
-export function consignment(w: Workshop) {
-  const n = w.sorties
+const parts = [
+  'wrap',
+  'magazine',
+  'optic',
+  'edge',
+  'barrel',
+  'guard',
+  'muzzle',
+  'sheath',
+] as const satisfies readonly ItemKind[]
+type CaravanPart = (typeof parts)[number]
+export const caravanParts = [
+  'optic',
+  'magazine',
+  'barrel',
+  'muzzle',
+  'edge',
+  'guard',
+  'sheath',
+  'wrap',
+] as const satisfies readonly CaravanPart[]
+export function caravanPart(id: unknown): CaravanPart | undefined {
+  return parts.find((part) => part === id)
+}
+// Both the quote and the eventual sale read the ordinary rotation's price.
+// A reservation redirects one part slot for one return. No bonus stock or rerolls.
+function shipmentAt(n: number, request?: CaravanPart) {
   const rarity = n >= 9 && n % 3 === 0 ? ('Rare' as const) : ('Uncommon' as const)
-  const gear = wear[n % wear.length],
-    part = parts[n % parts.length]
   const price = rarity === 'Rare' ? 58 : 32
   return [
-    { id: gear, price, rarity },
-    { id: part, price: price - 6, rarity },
-  ]
+    { id: wear[n % wear.length]!, price, rarity },
+    { id: request ?? parts[n % parts.length]!, price: price - 6, rarity },
+  ] as const
+}
+export function consignment(w: Workshop) {
+  return shipmentAt(w.sorties, w.reservedPart)
+}
+export function nextPart(w: Workshop) {
+  return shipmentAt(w.sorties + 1, w.partOrder)[1]
 }
 
 export function chestPart(boxes: number, grade: number): ItemKind | undefined {

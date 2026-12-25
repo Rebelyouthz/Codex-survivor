@@ -103,6 +103,7 @@ import {
   caravan,
   type ProgressionState,
   petBuild,
+  ITEMS,
   Progression,
   BUILDINGS,
   type Building,
@@ -3009,6 +3010,9 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
         goal: near.deed.goal,
       },
       notes: [
+        ...(progression.state.workshop.sorties > previousState.workshop.sorties && progression.state.workshop.reservedPart
+          ? ['Trading Post · ' + ITEMS[progression.state.workshop.reservedPart].label + ' ready']
+          : []),
         ...(after.level > before.level
           ? [
               '+' +

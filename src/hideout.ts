@@ -9,6 +9,8 @@ import { COUPLING_COST } from './spoils.ts'
 import {
   MAPS,
   consignment,
+  caravanParts,
+  nextPart,
   shipment,
   phases,
   lesson,
@@ -1453,11 +1455,54 @@ export class HideoutPanel {
     )
     for (const { id, rarity, price } of consignment(w)) {
       const sold = w.sold.includes('gear')
-      const entry = row(ITEMS[id].label, rarity + ' · ' + ITEM_GUIDE[id], id)
+      const reserved = w.reservedPart === id && !sold
+      const entry = row(ITEMS[id].label, (reserved ? 'Reserved · ' : '') + rarity + ' · ' + ITEM_GUIDE[id], id)
+      if (reserved) entry.view.classList.add('caravan-held')
       entry.view.dataset.rarity = rarity.toLowerCase()
       entry.actions.append(this.offer('order-' + id, sold, () => game.orderStock(id), price))
       store.append(entry.view)
     }
+    const quote = nextPart(w)
+    const reservation = section(
+      'Next caravan',
+      'Reserve a weapon part for one visit. Pay on pickup. Buying either item uses the visit.',
+      'shop',
+    )
+    reservation.classList.add('caravan')
+    const manifest = row(ITEMS[quote.id].label, ITEM_GUIDE[quote.id], quote.id)
+    manifest.view.dataset.rarity = quote.rarity.toLowerCase()
+    const price = element('strong', 'caravan-quote', quote.price + ' coins')
+    manifest.actions.append(price)
+    manifest.text.prepend(
+      element('small', 'caravan-tag', (w.partOrder ? 'Reserved' : 'Rotation') + ' · ' + quote.rarity),
+    )
+    manifest.view.setAttribute('aria-live', 'polite')
+    const rack = element('div', 'caravan-rack')
+    rack.setAttribute('role', 'group')
+    rack.setAttribute('aria-label', 'Reserve one part for the next caravan')
+    for (const id of caravanParts) {
+      const selected = w.partOrder === id
+      const button = this.action(
+        'reserve-' + id,
+        ITEMS[id].label,
+        () => game.reservePart(id),
+        false,
+        selected ? 'Reservation cancelled.' : ITEMS[id].label + ' reserved. Pay on pickup.',
+      )
+      button.setAttribute('aria-pressed', String(selected))
+      button.prepend(art(id))
+      rack.append(button)
+    }
+    reservation.append(
+      manifest.view,
+      rack,
+      element(
+        'p',
+        'hideout-muted',
+        'Return from a map or Endless after 20 s, 8 kills or victory. Tap the selected part again to cancel.',
+      ),
+    )
+    store.append(reservation)
     return store
   }
   /** Something for coins, or the empty place it left. */
