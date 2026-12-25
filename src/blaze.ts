@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { EffectRing, effectBuffer } from './effectRing.ts'
 
 /**
  * Fire with a body. Each puff is written once, when it is born, and everything after that runs in
@@ -118,14 +119,11 @@ void main() {
 
 export class Blaze {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>
-  private readonly rows: THREE.InstancedBufferAttribute[]
+  private readonly buffer: ReturnType<typeof effectBuffer>
   private readonly map: THREE.DataTexture
-  private next = 0
-  private live = 0
+  private readonly puffs = new EffectRing(PUFFS)
   private clock = 0
   private until = 0
-  private from = PUFFS
-  private to = 0
 
   constructor() {
     const { data, width, height } = clouds()
@@ -138,11 +136,7 @@ export class Blaze {
       new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3),
     )
     geometry.setIndex([0, 1, 2, 0, 2, 3])
-    this.rows = ['place', 'aim', 'form', 'tone'].map((name) => {
-      const row = new THREE.InstancedBufferAttribute(new Float32Array(PUFFS * 4), 4).setUsage(THREE.DynamicDrawUsage)
-      geometry.setAttribute(name, row)
-      return row
-    })
+    this.buffer = effectBuffer(geometry, PUFFS, ['place', 'aim', 'form', 'tone'], this.puffs)
     geometry.instanceCount = 0
     this.mesh = new THREE.Mesh(
       geometry,
@@ -180,42 +174,30 @@ export class Blaze {
     smoke = 0.6,
     delay = 0,
   ) {
-    const i = this.next
-    this.next = (i + 1) % PUFFS
-    this.live = Math.min(PUFFS, Math.max(this.live, i + 1))
-    const [place, aim, form, tone] = this.rows
+    const i = this.puffs.take()
+    const [place, aim, form, tone] = this.buffer.rows
     place!.setXYZW(i, x, height, y, this.clock + delay)
     aim!.setXYZW(i, vx, climb, vy, Math.max(0.1, drag))
     form!.setXYZW(i, size, grown, life, i % SHEETS)
     tone!.setXYZW(i, color.r, color.g, color.b, smoke)
-    this.from = Math.min(this.from, i)
-    this.to = Math.max(this.to, i + 1)
     this.until = Math.max(this.until, this.clock + delay + life)
   }
 
   step(dt: number) {
     this.clock += dt
     this.mesh.material.uniforms.now!.value = this.clock
-    if (this.to) {
-      for (const row of this.rows) {
-        row.clearUpdateRanges()
-        row.addUpdateRange(this.from * 4, (this.to - this.from) * 4)
-        row.needsUpdate = true
-      }
-      this.from = PUFFS
-      this.to = 0
-    }
+    this.buffer.queue()
     const burning = this.clock < this.until
     this.mesh.visible = burning
-    this.mesh.geometry.instanceCount = burning ? this.live : 0
-    if (burning || !this.live) return
+    this.mesh.geometry.instanceCount = burning ? this.puffs.live : 0
+    if (burning || !this.puffs.live) return
     // Out: start over at the first place, and let the clock begin again so it never loses its decimals.
-    this.live = this.next = 0
+    this.puffs.clear()
     this.clock = this.until = 0
   }
 
   clear() {
-    this.live = this.next = 0
+    this.puffs.clear()
     this.until = 0
     this.mesh.visible = false
     this.mesh.geometry.instanceCount = 0

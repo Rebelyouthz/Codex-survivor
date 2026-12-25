@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { EffectRing, effectBuffer } from './effectRing.ts'
 
 /**
  * Blood as sheets instead of dots: a torn fan that leaves an entry or exit wound,
@@ -223,25 +224,21 @@ export class Gore {
   /** How many sheets one tick may still throw. */
   budget = 0
   private readonly size: number
-  private readonly arrays: THREE.InstancedBufferAttribute[]
+  private readonly buffer: ReturnType<typeof effectBuffer>
   private readonly map: THREE.DataTexture
-  private next = 0
-  private live = 0
+  private readonly sheets: EffectRing
   private clock = 0
   private until = 0
   // Separate ring for small landings. They never evict a large pool or a fresh cut.
-  private nextDrop = 0
-  private drops = 0
-  private low = Infinity
-  private high = -1
-  private dropLow = Infinity
-  private dropHigh = -1
+  private readonly drops: EffectRing
   private readonly depth = new Float32Array(128 * 128)
   private readonly stamp = new Float32Array(128 * 128)
   private readonly cells = new Int32Array(128 * 128)
 
   constructor(size = 320) {
     this.size = size
+    this.sheets = new EffectRing(size)
+    this.drops = new EffectRing(size * 6, size)
     const { data, width, height } = atlas()
     this.map = new THREE.DataTexture(data, width, height, THREE.RedFormat)
     this.map.minFilter = THREE.LinearMipmapLinearFilter
@@ -255,11 +252,7 @@ export class Gore {
       new THREE.BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0]), 3),
     )
     geometry.setIndex([0, 1, 2, 0, 2, 3])
-    this.arrays = ['place', 'throwBy', 'sheet', 'tone'].map((name) => {
-      const a = new THREE.InstancedBufferAttribute(new Float32Array(size * 7 * 4), 4).setUsage(THREE.DynamicDrawUsage)
-      geometry.setAttribute(name, a)
-      return a
-    })
+    this.buffer = effectBuffer(geometry, size * 7, ['place', 'throwBy', 'sheet', 'tone'], this.sheets, this.drops)
     geometry.instanceCount = 0
     const material = new THREE.ShaderMaterial({
       uniforms: THREE.UniformsUtils.merge([
@@ -287,7 +280,7 @@ export class Gore {
 
   /** How many sheets are in the world, dry ones included. */
   get count() {
-    return this.live + this.drops
+    return this.sheets.live + this.drops.live
   }
 
   private write(
@@ -306,30 +299,14 @@ export class Gore {
     delay: number,
     drop = false,
   ) {
-    const i = drop ? this.size + this.nextDrop : this.next
-    if (drop) {
-      this.nextDrop = (this.nextDrop + 1) % (this.size * 6)
-      this.drops = Math.min(this.size * 6, this.drops + 1)
-      this.dropLow = Math.min(this.dropLow, i)
-      this.dropHigh = Math.max(this.dropHigh, i)
-    } else {
-      this.next = (this.next + 1) % this.size
-      this.live = Math.min(this.size, this.live + 1)
-      this.low = Math.min(this.low, i)
-      this.high = Math.max(this.high, i)
-    }
-    const [place, thrown, sheet, tone] = this.arrays as [
-      THREE.InstancedBufferAttribute,
-      THREE.InstancedBufferAttribute,
-      THREE.InstancedBufferAttribute,
-      THREE.InstancedBufferAttribute,
-    ]
+    const i = (drop ? this.drops : this.sheets).take()
+    const [place, thrown, sheet, tone] = this.buffer.rows
     const birth = this.clock + delay
-    place.setXYZW(i, x, height, y, birth)
+    place!.setXYZW(i, x, height, y, birth)
     const l = Math.hypot(dx, dy) || 1
-    thrown.setXYZW(i, l === 1 && !dx && !dy ? 1 : dx / l, dy / l, climb, SHEET[kind])
-    sheet.setXYZW(i, width, length, life, flight)
-    tone.setXYZW(i, color.r, color.g, color.b, Math.random())
+    thrown!.setXYZW(i, l === 1 && !dx && !dy ? 1 : dx / l, dy / l, climb, SHEET[kind])
+    sheet!.setXYZW(i, width, length, life, flight)
+    tone!.setXYZW(i, color.r, color.g, color.b, Math.random())
     this.until = Math.max(this.until, birth + life)
   }
 
@@ -402,7 +379,7 @@ export class Gore {
     if (this.budget-- <= 0) return
     // Each layer a hair above the last, so overlapping stains never flicker.
     const load = color.r > color.g * 2.6 ? this.deposit(x, y, kind === 'pool' ? 0.35 : 0.13) : 0
-    this.write(kind, x, 0.024 + (this.next % 32) * 0.0004, y, dx, dy, load, width, length, life, 0, color, delay)
+    this.write(kind, x, 0.024 + (this.sheets.next % 32) * 0.0004, y, dx, dy, load, width, length, life, 0, color, delay)
   }
 
   /** `light` follows the daylight of the scene; blood is not a lamp. */
@@ -412,28 +389,17 @@ export class Gore {
     uniforms.now!.value = this.clock
     uniforms.ambient!.value = light
     this.mesh.visible = this.count > 0 && this.clock < this.until
-    this.mesh.geometry.instanceCount = this.drops ? this.size + this.drops : this.live
-    if (this.high < 0 && this.dropHigh < 0) return
-    for (const a of this.arrays) {
-      a.clearUpdateRanges()
-      if (this.high >= 0) a.addUpdateRange(this.low * 4, (this.high - this.low + 1) * 4)
-      if (this.dropHigh >= 0) a.addUpdateRange(this.dropLow * 4, (this.dropHigh - this.dropLow + 1) * 4)
-      a.needsUpdate = true
-    }
-    this.low = this.dropLow = Infinity
-    this.high = this.dropHigh = -1
+    this.mesh.geometry.instanceCount = this.drops.live ? this.size + this.drops.live : this.sheets.live
+    this.buffer.queue()
   }
 
   clear() {
-    this.next = this.live = this.nextDrop = this.drops = 0
+    this.sheets.clear(true)
+    this.drops.clear()
     this.until = 0
     this.depth.fill(0)
     // Unused main slots precede the drop ring and must stay clipped after a reset.
-    this.arrays[2]!.array.fill(0, 0, this.size * 4)
-    this.low = 0
-    this.high = this.size - 1
-    this.dropLow = Infinity
-    this.dropHigh = -1
+    this.buffer.data.array.fill(0, 0, this.size * this.buffer.data.stride)
     // The clock restarts, so shader precision never wears thin over a long evening.
     this.clock = 0
     this.mesh.visible = false
