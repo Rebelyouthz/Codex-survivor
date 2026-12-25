@@ -69,6 +69,8 @@ A pine falls in the direction of the last shot. Lure a pack past the trunk and s
 
 The campaign has four maps with three sectors each, about eight minutes per map. The objective panel shows how to charge the stone, break the marked vein, open passages and activate the time relay. Each passage stays sealed until enough Wardens have fallen, or until the sector clock on the panel runs out. Defeat the map's Warden to win. Track the purple Echo Shard in sector two of each of the first three maps to unlock the third ending. Memories persist across runs.
 
+At 5% health or less, a campaign Warden gives you one opening. Press F, click the right stick (R3) or tap the shrinking ring. Release and press again when the second ring appears. Land both beats for an extra Warden Coupling. One-hand mode gives you longer on both. If you miss, a lethal hit still counts. Otherwise, finish the fight with your usual attacks.
+
 The Hideout unlocks after your first defeat or return. The fire burns at the centre of the camp and the houses stand around it with their doors to the flames. Gather supplies outside the shield ring and hold Interact at a building marker to raise it one phase at a time: each house is built the way it would be in the field, foundation first, then frame or walls, roof, and finally what is used inside. A house's menu opens only once it is finished, and inside you see that house's own seal and interior.
 
 - **Hearth:** the camp plan, the journal and quest rewards. Trade death echoes here for skill or attribute points. Build the Cabin to learn skills or raise attributes. The fire then gains a shortcut to the Memory Weave.

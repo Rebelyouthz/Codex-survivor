@@ -41,7 +41,7 @@ export function lockedVolley(stage: number, late: boolean, index: number): Volle
   return sequence[index % sequence.length]
 }
 export const wardenHints = [
-  ['Watch the gaps in the ring.', 'Phase II · Dodge the purple fan.'],
+  ['Watch the gaps in the ring.', 'Phase II · Step between the bolts.'],
   ['Fire sweeps left, then right.', 'Phase II · Three sweeps, then strike.'],
   ['Step between the ice spokes.', 'Phase II · Watch the ice close inward.'],
   ['Count his knocks.', 'Four knocks · Stand in the open door.', 'The last guests · Two doors will close.'],

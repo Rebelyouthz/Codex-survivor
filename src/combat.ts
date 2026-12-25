@@ -1,3 +1,4 @@
+import { WardenFinale, rites } from './wardenFinale.ts'
 import { ETCH, etchEffect } from './etching.ts'
 import { RingDuel } from './ringbreaker.ts'
 import type { Attuned } from './coffer.ts'
@@ -235,6 +236,7 @@ export interface InputFrame {
 
 export interface CombatOptions {
   ringbreaker?: boolean
+  wardenFinales?: boolean
   ownedKinds?: readonly string[]
   fieldGuns?: { kind: import('./progression.ts').ItemKind; label: string }[]
   /** The power an artifact lends, and how strong and how quick it is. */
@@ -1478,6 +1480,8 @@ export class CombatSim {
   readonly pickups = Array.from({ length: 256 }, (_, id) => createPickup(id))
   readonly events: CombatEvent[] = []
   readonly guardian?: RingDuel
+  finale?: WardenFinale
+  private finaleAvailable: boolean
   private readonly ownedKinds: readonly string[]
   private readonly fieldGuns: NonNullable<CombatOptions['fieldGuns']>
   readonly route: boolean
@@ -2747,6 +2751,7 @@ export class CombatSim {
     this.perimeter = options.perimeter === true
     this.pursuit = !this.perimeter && options.pursuit === true
     this.route = !!options.route && !this.perimeter && !this.pursuit && !options.endless
+    this.finaleAvailable = this.route && !options.trainingOpening && !!options.wardenFinales
     if (this.route && this.stage === 1 && options.ringbreaker) this.guardian = new RingDuel()
     this.ownedKinds = options.ownedKinds ?? []
     this.fieldGuns = options.fieldGuns ?? []
@@ -3057,8 +3062,71 @@ export class CombatSim {
     duel.advance(this.player, (amount, x, y) => this.hurt(amount, this.player.blocking, 'Ringbreaker', x, y))
   }
 
+  private openFinale(
+    e: Enemy,
+    weapon: WeaponId | 'enemy',
+    element: ElementId,
+    zone: HitZone,
+    dx: number,
+    dy: number,
+    power?: PowerEffectId,
+    source?: string,
+  ) {
+    if (!this.finaleAvailable || e.kind !== 'boss' || e.health > e.maxHealth * 0.05 || this.status !== 'active') return
+    this.finaleAvailable = false
+    this.finale = new WardenFinale(
+      this.stage,
+      e,
+      this.player,
+      { weapon, element, zone, dx, dy, power, source, lethal: e.health <= 0 },
+      this.oneHand,
+    )
+    e.health = Math.max(1, e.health)
+    e.flash = e.telegraph = e.knockX = e.knockY = 0
+    e.volley = undefined
+    e.attackTimer = 1
+    this.vulnerable = undefined
+  }
+  private closeFight(f: WardenFinale, input: InputFrame) {
+    const action = f.tick(!!input.finish)
+    if (action === 'miss') {
+      this.finale = undefined
+      // An overkill still earns the kill. A missed opening alone never grants victory.
+      const b = f.blow
+      if (b.lethal) this.kill(f.foe, b.weapon, b.element, b.dx, b.dy, b.zone, b.power, b.source)
+      else this.player.invulnerable = Math.max(this.player.invulnerable, 0.85)
+    } else if (action === 'hit') {
+      const { yaw } = f.pose(),
+        x = Math.sin(yaw),
+        y = Math.cos(yaw)
+      const weapon = f.stage === 2 ? 'pistol' : 'katana'
+      const element = f.stage === 3 ? 'ice' : f.stage === 2 ? 'fire' : 'physical'
+      const zone = f.stage === 1 || f.stage === 2 ? 'head' : 'core'
+      this.emit(
+        'attack',
+        f.x - x * f.rite.reach,
+        f.y - y * f.rite.reach,
+        1.3,
+        2,
+        x,
+        y,
+        weapon,
+        element,
+        zone,
+        'boss',
+        'execution',
+      )
+      this.kill(f.foe, weapon, element, x, y, zone, undefined, f.rite.source, f.rite.side, f.foe.maxHealth)
+      this.spoils.couplings++
+    } else if (action === 'done') {
+      this.finale = undefined
+      this.status = 'victory'
+    }
+  }
+
   step(input: InputFrame): void {
     this.events.length = 0
+    if (this.finale && this.status === 'active') return this.closeFight(this.finale, input)
     if (this.status === 'surge') {
       this.tick++
       this.surgeTicks++
@@ -3189,6 +3257,7 @@ export class CombatSim {
     this.heldBlock = Boolean(input.block)
     this.heldReload = Boolean(input.reload)
     this.heldSwap = Boolean(input.swap)
+    if (this.finale) return
     if (this.guardian) this.guardPassage()
     if (this.status !== 'active' || this.guardian?.cinematic) return
     if (this.objectives.length) this.interact()
@@ -3218,20 +3287,20 @@ export class CombatSim {
         this.flies.step(this.hive)
       }
     }
-    if (this.status !== 'active') return
+    if (this.finale || this.status !== 'active') return
     this.updateEnemies()
     if (this.perimeter) this.boundFieldEnemies()
-    if (this.status !== 'active') return
+    if (this.finale || this.status !== 'active') return
     this.updateProjectiles()
-    if (this.status !== 'active') return
+    if (this.finale || this.status !== 'active') return
     if (combatActive) this.updatePowers()
-    if (this.status !== 'active') return
+    if (this.finale || this.status !== 'active') return
     if (combatActive && (this.calling || this.relicPower)) this.updateCalling(input)
-    if (this.status !== 'active') return
+    if (this.finale || this.status !== 'active') return
     this.updatePickups()
     if (this.pet) this.updatePet(this.pet, input)
     if (this.wicker) this.burstHusks()
-    if (this.status !== 'active') return
+    if (this.finale || this.status !== 'active') return
     if (!this.endless && this.status === 'active' && this.elapsed >= this.duration) {
       this.endReason = 'timeout'
       this.status = 'dead'
@@ -5401,6 +5470,11 @@ export class CombatSim {
     enemy.temper = undefined
     enemy.bulk = 1
     this.dressUp(enemy)
+    if (kind === 'boss' && this.route) {
+      const rite = rites[this.stage - 1]
+      enemy.guise = rite.body
+      enemy.bulk = rite.height / SPECIES[rite.body].height
+    }
     this.activeEnemies.push(enemy)
     return true
   }
@@ -5430,6 +5504,17 @@ export class CombatSim {
       if (enemy.statusTime > 0 && (enemy.statusElement === 'fire' || enemy.statusElement === 'poison')) {
         const burnt = STEP * (enemy.statusElement === 'fire' ? 12 : 8) * this.damageScale * this.affliction
         enemy.health -= enemy.kind === 'boss' ? this.brace(enemy, burnt) : burnt
+        if (enemy.kind === 'boss')
+          this.openFinale(
+            enemy,
+            enemy.statusWeapon ?? this.currentWeapon,
+            enemy.statusElement,
+            'core',
+            0,
+            0,
+            enemy.statusPower,
+          )
+        if (this.finale) return
         if (enemy.health <= 0) {
           this.kill(
             enemy,
@@ -5447,6 +5532,9 @@ export class CombatSim {
         const lost = Math.min(enemy.wound, STEP * (2 + 0.9 * enemy.wound))
         enemy.wound -= lost
         enemy.health -= enemy.kind === 'boss' ? this.brace(enemy, lost) : lost
+        if (enemy.kind === 'boss')
+          this.openFinale(enemy, enemy.woundWeapon ?? this.currentWeapon, 'physical', 'core', 0, 0, undefined, 'bleed')
+        if (this.finale) return
         if (enemy.health <= 0) {
           this.kill(enemy, enemy.woundWeapon ?? this.currentWeapon, 'physical', 0, 0, 'core', undefined, 'bleed')
           continue
@@ -6099,7 +6187,7 @@ export class CombatSim {
     contact?: HitContact,
     bladeTorque = 0,
   ) {
-    if (!enemy.active) return
+    if (!enemy.active || this.finale) return
     if (this.guardian?.foe === enemy && (this.guardian.finishing || this.guardian.mode === 'rise')) return
     if (
       this.attuned === 'sky' &&
@@ -6252,6 +6340,7 @@ export class CombatSim {
       )
     }
     enemy.health -= impact
+    if (enemy.kind === 'boss') this.openFinale(enemy, weapon, element, zone, dx, dy, contact?.powerId, source)
     if (this.guardian?.foe === enemy) this.guardian.check(this.player)
     // Executioner: a foe left barely standing is cut down.
     const execute = this.cardLevel('executioner')
@@ -6274,7 +6363,7 @@ export class CombatSim {
       enemy.wound = (enemy.wound ?? 0) + impact * cut * this.affliction
       enemy.woundWeapon = weapon
     }
-    enemy.flash = 0.105
+    enemy.flash = this.finale ? 0 : 0.105
     const height = enemy.z + (zone === 'head' ? 1.5 : zone === 'leg' ? 0.35 : 0.9)
     const eccentricity =
       contact?.x !== undefined && contact.y !== undefined
@@ -6616,7 +6705,7 @@ export class CombatSim {
     }
     this.securedLoot.essence += Math.round((10 + this.stage * 3) * threatPay(this.threat))
     this.securedLoot.ore += 6 + this.stage
-    this.status = 'victory'
+    if (!this.finale) this.status = 'victory'
   }
 
   private parry(power: number) {
@@ -6694,7 +6783,8 @@ export class CombatSim {
   private hurt(damage: number, defended: boolean, source?: string, dx = 0, dy = 0) {
     if (this.dodgeWindow) this.evade()
     const player = this.player
-    if (this.guardian?.finishing || player.invulnerable > 0 || this.status !== 'active' || this.inCamp) return
+    if (this.finale || this.guardian?.finishing || player.invulnerable > 0 || this.status !== 'active' || this.inCamp)
+      return
     if (!this.pursuit && this.dodgeChance > 0 && this.scatter() < this.dodgeChance) return this.sidestep(dx, dy)
     if (this.attuned === 'tide' && this.tick >= this.attunedReady && !this.pursuit) {
       // The wave takes the whole blow.

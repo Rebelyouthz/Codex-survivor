@@ -1,3 +1,4 @@
+import { WardenView } from './wardenView.ts'
 import { RingView } from './ringView.ts'
 import './expeditionMap.css'
 import './tablet.css'
@@ -241,6 +242,7 @@ const camera = new THREE.PerspectiveCamera(54, 1, 0.1, 160)
 const world = new World(scene)
 const actors = new Actors(scene)
 const ringView = new RingView(scene)
+const wardenView = new WardenView(scene)
 /** What opens or turns before her eyes, out in the world. */
 const showpiece = new Showpiece()
 scene.add(showpiece.root)
@@ -1713,6 +1715,7 @@ function startRun(endless = false, short = false, perimeter = false): void {
     perimeter,
     oneHand: settings.oneHand && profile.stats.deaths > 0,
     route,
+    wardenFinales: route && !trial,
     ringbreaker: route && !trial && selectedStage === 1,
     stage: perimeter ? 1 : selectedStage,
     threat: route ? threatOf(selectedStage) : 0,
@@ -4676,7 +4679,7 @@ function frame(now: number): void {
     else if (!modalKind && !panelOpen && !claiming && settling !== 'no') campaignBeats(active)
     else if (!modalKind && !panelOpen && !claiming && !impactFreeze) {
       // Real-time 60 Hz simulation. Only a deliberate Timebreak slows the clock.
-      accumulator += delta * (active.guardian?.cinematic ? 1 : active.timeScale)
+      accumulator += delta * (active.guardian?.cinematic || active.finale ? 1 : active.timeScale)
       const step = 1 / 60
       while (
         !impactFreeze &&
@@ -4687,6 +4690,27 @@ function frame(now: number): void {
         (active.status === 'active' || active.status === 'surge')
       ) {
         const input: import('./combat').InputFrame = controller.sample()
+        if (active.finale && active.status === 'active') {
+          const f = active.finale
+          const phase = f.phase
+          input.finish = ringView.takePress() || input.rite || input.special
+          between = undefined
+          active.step(input)
+          accumulator -= step
+          if (f.phase !== phase && !f.waiting) audio.sunCue(f.phase === 1 ? 'dash' : f.stage === 2 ? 'electric' : 'katana')
+          actors.consume(active)
+          audio.play(active.events)
+          for (const event of active.events) {
+            feedback(event)
+            turf.feel(event)
+            if (event.type === 'kill') {
+              impactFreeze = 0.095
+              audio.impact('stone')
+            }
+          }
+          if (!active.finale && active.status === 'active') toast('Opening lost · finish the fight')
+          continue
+        }
         if (active.guardian?.cinematic && active.status === 'active') {
           const closing = active.guardian.finishing
           const tap = ringView.takePress()
@@ -4892,7 +4916,7 @@ function frame(now: number): void {
         sim,
         way.left || modalKind || panelOpen || claiming || impactFreeze
           ? 0
-          : delta * (sim.guardian?.finishing ? 0.1 : sim.timeScale),
+          : delta * (sim.finale ? 1 : sim.guardian?.finishing ? 0.1 : sim.timeScale),
         camera,
       )
       if (!way.left && !modalKind && !panelOpen && !claiming) turf.bodies(sim)
@@ -5005,6 +5029,7 @@ function frame(now: number): void {
     padMenus.active,
     settings.shake,
   )
+  wardenView.sync(screen === 'run' && !way.left ? sim : undefined, camera, calmMotion.matches, settings.shake, actors.shotOrigin)
   camera.updateMatrixWorld()
   world.fitView(camera)
   sight.eye.copy(camera.position)
@@ -5016,7 +5041,7 @@ function frame(now: number): void {
   }
   actors.stand.weight = showpiece.weight
   world.stagelight = showpiece.weight
-  fieldView.quiet = ringView.inShot || screen === 'camp' && showpiece.weight > 0.2
+  fieldView.quiet = !!sim?.finale || ringView.inShot || screen === 'camp' && showpiece.weight > 0.2
   gauge.to('world', performance.now())
   pointToGoal(hero)
   holdMeter(hero)

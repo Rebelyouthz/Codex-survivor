@@ -1,3 +1,4 @@
+import { rites, type WardenFinale } from './wardenFinale.ts'
 import { Flare, type Glint } from './flare.ts'
 import { SteelView } from './steelView.ts'
 import { RiteView } from './riteView.ts'
@@ -988,6 +989,7 @@ export class Actors {
   private readonly color = new THREE.Color()
   private nextFx = 0
   private seen: CombatSim | undefined
+  private seenFinale = -1
   private seenTick = -1
   private rising = false
   private brake = 0
@@ -2883,7 +2885,10 @@ export class Actors {
   }
 
   consume(sim: CombatSim) {
-    if (this.seen === sim && this.seenTick === sim.tick) return
+    // Combat ticks pause during a finishing move. Its impact is a separate event frame.
+    const clock = sim.finale?.clock ?? -1
+    if (this.seen === sim && this.seenTick === sim.tick && this.seenFinale === clock) return
+    this.seenFinale = clock
     this.seen = sim
     this.seenTick = sim.tick
     this.tickBudget = Math.round(69 * this.effects.density)
@@ -3329,6 +3334,49 @@ export class Actors {
       blade: rig.right.localToWorld(new THREE.Vector3(curve(1) + 0.022, 0, KNOT_TIP)),
     }
   }
+  get shotOrigin(): Readonly<THREE.Vector3> {
+    return this.muzzle
+  }
+
+  private wardenPose(f: WardenFinale, dt: number) {
+    const p = f.pose()
+    this.yaw = p.yaw
+    const weapon = p.finish ? 'pistol' : 'katana'
+    this.placeHero(p.x, p.y, p.height, weapon)
+    const plunge = f.stage === 3
+    const stab = f.stage === 4
+    this.hero.rig.pose({
+      time: (this.lastMotion ?? 0) + f.clock / 60,
+      move: p.run,
+      speed: p.run * 7,
+      gait: f.prep * 14,
+      forward: p.run,
+      strafe: p.finish ? -p.run : 0,
+      weapon,
+      profile: p.finish ? gunProfiles.pistol : undefined,
+      strike: stab ? 0 : p.blade,
+      stab: stab ? p.blade : 0,
+      bladeStep: plunge ? 3 : 2,
+      recoil: p.recoil,
+      aimPitch: p.finish ? Math.atan2(1.58, f.rite.reach) * f.prep : 0,
+      dive: plunge ? 0.38 * p.flight : 0,
+      tuck: f.stage === 1 ? 0.28 * p.flight : 0,
+      chamber: p.blade || stab ? 0 : plunge ? 3 : 2,
+      preparation: p.blade ? 0 : f.prep,
+      block: f.phase === 0 || (f.phase === 1 && stab),
+      stains: this.effects.blood > 0 ? this.bloodSpots : 0,
+    })
+    if (p.finish) {
+      const gun = this.hero.guns.get('pistol')!
+      gun.action.position.z = -p.recoil * 0.055
+      gun.magazine.position.set(0, 0, 0)
+      gun.magazine.rotation.set(0, 0, 0)
+      gun.model.localToWorld(this.muzzle.set(0, 0.088, gunProfiles.pistol.length + (this.extensions.pistol || 0)))
+    }
+    this.heroShadow.visible = p.height < 0.56
+    this.reticle.visible = this.guard.visible = false
+    this.trail.update(this.hero.rig.right, dt, p.blade > 0.16 && p.blade < 0.87)
+  }
   private emberTick = -1
   fallTime = 0
   private animateHero(sim: CombatSim, dt: number) {
@@ -3577,6 +3625,7 @@ export class Actors {
   /** Load everyone this map will send, one at a time and in the order they come, while the fight is still small. */
   private scout(sim: CombatSim) {
     const stage = sim.endless ? 1 : sim.stage
+    if (sim.route && sim.phase >= 2 && sim.tick % 60 === 0) this.creatures.prepare(rites[stage - 1].body)
     const all = this.creatures.rehearse(stage)
     if (all || sim.tick > 15 * 60) this.hunter.prepare()
     // Where memory is short the last of them wait until they are nearly due.
@@ -3676,7 +3725,8 @@ export class Actors {
     this.shelf.begin()
     // RingView solves the actor against the animated boss. A second locomotion pose here
     // would reset the cloth clock and overwrite the sword trail between each contact.
-    if (!sim.guardian?.finishing) {
+    if (sim.finale) this.wardenPose(sim.finale, dt)
+    else if (!sim.guardian?.finishing) {
       if (this.ringClock >= 0) {
         this.ringClock = -1
         this.previousTick = undefined
@@ -3691,15 +3741,16 @@ export class Actors {
     this.spoils.begin(sim.elapsed)
     this.shelf.field(sim)
     this.flies.begin(dt)
-    if (sim.route || sim.endless) this.sweep(sim)
+    if (!sim.finale && (sim.route || sim.endless)) this.sweep(sim)
     if (dt > 0 && this.signTick !== sim.tick) this.kindle(sim)
-    if (sim.traps.length) this.spoils.field(sim, this.omens)
+    if (!sim.finale && sim.traps.length) this.spoils.field(sim, this.omens)
     this.hunter.begin(dt, sim.enemyCount, this.effects.blood, this.hunterTrace)
     const sample = dt > 0 && this.trailTick !== sim.tick
     if (sample) this.trailTick = sim.tick
 
     for (const enemy of sim.enemies) {
-      if (!enemy.active || (this.ringReady && enemy===sim.guardian?.foe)) continue
+      if (sim.finale && enemy !== sim.finale.foe) continue
+      if (!enemy.active || (this.ringReady && enemy === sim.guardian?.foe)) continue
       const ram = enemy.kind === 'ram'
       const seer = enemy.kind === 'seer'
       const aerial = enemy.shrike && !enemy.crippled
@@ -3723,7 +3774,8 @@ export class Actors {
         }
         heading = this.heldFacing[enemy.id]!
       }
-      const beat = held ? 0 : dt
+      if (sim.finale) heading = sim.finale.pose().orbit
+      const beat = held ? 0 : sim.finale ? dt * 0.24 : dt
       if (this.smears[enemy.id]?.time) this.slides(enemy, dt)
       if (enemy.gilded) {
         this.spoils.scarab(enemy, sim.elapsed)
@@ -3853,7 +3905,8 @@ export class Actors {
       }
     }
 
-    this.host.draw(sim, dt, this.omens)
+    if (!sim.finale) this.host.draw(sim, dt, this.omens)
+    this.host.root.visible = !sim.finale
     this.creatures.finish(dt)
     this.flies.finish(dt, sim)
     this.omens.finish()
@@ -3873,6 +3926,7 @@ export class Actors {
       }
     }
     for (const projectile of sim.projectiles) {
+      if (sim.finale) break
       if (!projectile.active) continue
       const angle = Math.atan2(projectile.vx, projectile.vy)
       if (projectile.weapon === 'sun') {

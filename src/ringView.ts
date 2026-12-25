@@ -208,19 +208,21 @@ export class RingView {
     const show = !!sim && !!d && sim.phase === 1
     this.root.visible = show
     const cinematic = show && d.cinematic && live
-    document.body.classList.toggle('last-strike', cinematic)
+    const finale = sim?.finale
+    document.body.classList.toggle('last-strike', cinematic || (!!finale && live))
     document.body.classList.toggle('ring-fight', show && !!d.foe && !d.cinematic && live)
     this.titleCard.hidden = !(cinematic && d.mode === 'rise' && d.age >= 127)
     if (!this.titleCard.hidden) this.titleCard.style.opacity = String(s(d!.age, 127, 153) * (1 - s(d!.age, 224, 246)))
-    this.key.hidden = !(cinematic && d.waiting)
-    if (!this.key.hidden && d) {
+    const prompt = finale ?? d
+    this.key.hidden = !((cinematic || (finale && live)) && prompt?.waiting)
+    if (!this.key.hidden && prompt) {
       const label = pad ? 'R3' : matchMedia('(pointer:coarse)').matches ? 'TAP' : 'F'
-      const name = beats[d.phase].title
+      const name = finale ? finale.title : beats[prompt.phase].title
       if (this.title.textContent !== name) this.title.textContent = name
-      this.title.dataset.phase = '0' + (d.phase + 1) + '   /   04'
+      this.title.dataset.phase = finale ? (finale.phase ? '02 / 02' : '01 / 02') + '  ·  +1 COUPLING' : '0' + (prompt.phase + 1) + '   /   04'
       if (this.control.textContent !== label) this.control.textContent = label
-      this.control.style.setProperty('--time', d.remaining * 360 + 'deg')
-      this.key.classList.toggle('urgent', d.remaining < 0.28)
+      this.control.style.setProperty('--time', prompt.remaining * 360 + 'deg')
+      this.key.classList.toggle('urgent', prompt.remaining < 0.28)
     } else this.pressed = false
     if (!show) {
       this.lens.clear()

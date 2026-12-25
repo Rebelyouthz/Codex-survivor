@@ -147,6 +147,50 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
     }
     return d
   }
+  if (e.enemyKind === 'boss') {
+    switch (e.source) {
+      case 'crown':
+        return plan('the crown falls', {
+          clip: 'dieKnees',
+          hold: 0.68,
+          cuts: [cut(LIMB.head, 0.08), cut(arm, 0.15, 0.28)],
+          spin: 1.9,
+          finish: 'clean',
+          up: 0.34,
+        })
+      case 'mirror':
+        return plan('reflected fire', {
+          clip: 'dieBack',
+          hold: 0.36,
+          forward: 6,
+          up: 1.8,
+          char: 0.94,
+          finish: 'seared',
+          burst: 0.59,
+          burstDelay: 0.41,
+        })
+      case 'archive':
+        return plan('icefall', {
+          clip: 'dieFall',
+          hold: 0.3,
+          frost: 1,
+          finish: 'ice',
+          burst: 1,
+          burstDelay: 0.38,
+          forward: 1.35,
+          up: 1.3,
+        })
+      case 'knock':
+        return plan('last guest', {
+          clip: 'dieSpin',
+          hold: 0.57,
+          spin: -3.8,
+          forward: 2.1,
+          finish: 'clean',
+          slice: { x: 0.16, y: 0.87, z: -0.46, height: 0.54, delay: 0.19, part: 2.4 },
+        })
+    }
+  }
   const neck = span(0.06, 0.2)
   const upperArm = span(0.05, 0.2),
     foreArm = span(0.27, 0.44)
