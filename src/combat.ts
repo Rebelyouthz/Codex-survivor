@@ -1,3 +1,4 @@
+import { isWeaver, legSpeed, legStrike } from './weaverDamage.ts'
 import { rearThreat, sniff, fetchDrop, jointTarget, fellDamage, leadRange, laneForce, wingDelay, wingRecovery } from './packTactics.ts'
 import { LiveSlots } from './liveSlots.ts'
 import {
@@ -467,6 +468,8 @@ export interface Enemy {
   /** Side of a limb lost while still fighting: 1 right, -1 left. */
   lostArm?: number
   lostLeg?: number
+  missingLegs?: number
+  practiceDummy?: boolean
   id: number
   bridgeUntil?: number
   generation: number
@@ -689,6 +692,9 @@ export interface CombatEvent {
   strikeReach?: number
   source?: string
   eccentricity?: number
+  spiderLeg?: number
+  missingLegs?: number
+  practiceDummy?: boolean
   type: EventType
   x: number
   y: number
@@ -1506,6 +1512,7 @@ const THE_DEAD: readonly Breed[] = ['skeleton', 'bones', 'king', 'wendigo']
 const BLADES: HitContact = { powerId: 'blades' }
 const SCYTHE: HitContact = { powerId: 'scythe' }
 interface HitContact {
+  spiderLeg?: number
   railExit?: boolean
   breaker?: boolean
   primed?: boolean
@@ -1657,6 +1664,11 @@ function collisionTime(x: number, y: number, dx: number, dy: number, tx: number,
   const time = (-toward - Math.sqrt(discriminant)) / velocity
   return time <= 1 ? time : Infinity
 }
+
+// Ground-plane centres of the eight knees in the spider's facing frame.
+// The simulation must remain deterministic without a renderer or a camera.
+const kneeWidth = [0.59, 0.85, 0.84, 0.59]
+const kneeDepth = [0.83, 0.326, -0.322, -0.83]
 
 function createEnemy(id: number): Enemy {
   return {
@@ -4262,6 +4274,8 @@ export class CombatSim {
     event.bladeStep = event.bladePeriod = undefined
     event.defeatedRadius = event.diveX = event.diveY = undefined
     event.eccentricity = undefined
+    event.spiderLeg = event.missingLegs = undefined
+    event.practiceDummy = false
     event.powerId = undefined
     event.halfWidth = undefined
     event.powerPhase = undefined
@@ -6242,27 +6256,46 @@ export class CombatSim {
       projectile.life -= STEP
       if (projectile.friendly) {
         let target: Enemy | undefined
+        let struckLeg: number | undefined
         let first = Infinity
         // How far the shot reaches in this step. Whoever stands outside that box cannot be met: nearly everyone.
         const spanX = Math.abs(dx) + projectile.radius + 1e-6,
           spanY = Math.abs(dy) + projectile.radius + 1e-6
         for (const enemy of this.activeEnemies) {
-          if (Math.abs(enemy.x - projectile.x) > spanX + enemy.radius) continue
-          if (Math.abs(enemy.y - projectile.y) > spanY + enemy.radius) continue
+          const offX = projectile.x - enemy.x, offY = projectile.y - enemy.y
+          // Only refine near misses. Keep centre shots, headshots, piercing
+          // chords and cover on their usual path through the combat system.
+          if (Math.abs(offX) > spanX + enemy.radius * 2.4 || Math.abs(offY) > spanY + enemy.radius * 2.4) continue
           if (!enemy.active || projectile.previousTarget === enemy.id || projectile.visited?.has(bodyKey(enemy)))
             continue
-          const time = collisionTime(
-            projectile.x,
-            projectile.y,
-            dx,
-            dy,
-            enemy.x,
-            enemy.y,
-            enemy.radius + projectile.radius,
-          )
+          const radius = enemy.radius + projectile.radius
+          const time = collisionTime(projectile.x, projectile.y, dx, dy, enemy.x, enemy.y, radius)
           if (time < first) {
             first = time
             target = enemy
+            struckLeg = undefined
+          }
+          if (time !== Infinity || !isWeaver(enemy) || projectile.weapon === 'rocket') continue
+          const chord = offX * dy - offY * dx
+          if (chord * chord <= radius * radius * (dx * dx + dy * dy)) continue
+          const locked = enemy.kind === 'ram' && (enemy.telegraph > 0 || enemy.chargeTime)
+          const yaw = locked ? Math.atan2(enemy.chargeX ?? 0, enemy.chargeY ?? 0)
+            : Math.atan2(player.x - enemy.x, player.y - enemy.y)
+          const scale = 1.91 * enemy.radius
+          const sin = scale * Math.sin(yaw), cos = scale * Math.cos(yaw)
+          for (let leg = 0; leg < 8; leg++) {
+            if ((enemy.missingLegs ?? 0) & (1 << leg)) continue
+            const row = leg & 3
+            const wide = kneeWidth[row] * (leg < 4 ? -1 : 1)
+            const depth = kneeDepth[row]
+            const at = collisionTime(projectile.x, projectile.y, dx, dy,
+              enemy.x + cos * wide + sin * depth, enemy.y + cos * depth - sin * wide,
+              0.15 * scale + projectile.radius)
+            if (at < first) {
+              first = at
+              target = enemy
+              struckLeg = leg
+            }
           }
         }
         let pot: Vessel | undefined
@@ -6442,7 +6475,7 @@ export class CombatSim {
             // central chord or a guaranteed critical can reach the head.
             const graze =
               Math.abs((surfaceX - target.x) * directionY - (surfaceY - target.y) * directionX) / target.radius
-            const zone = projectile.critical
+            const zone = struckLeg !== undefined ? 'leg' : projectile.critical
               ? 'head'
               : graze > 0.66
                 ? 'arm'
@@ -6498,10 +6531,11 @@ export class CombatSim {
               projectile.weapon,
               {
                 primed: projectile.primed,
+                spiderLeg: struckLeg,
                 railExit,
                 x: surfaceX,
                 y: surfaceY,
-                exitDistance: projectile.hitsRemaining > 1 && chord > 0.02 ? chord : undefined,
+                exitDistance: struckLeg === undefined && projectile.hitsRemaining > 1 && chord > 0.02 ? chord : undefined,
               },
             )
             if (!railExit && projectile.mainForm && projectile.weapon !== 'sun')
@@ -7091,6 +7125,8 @@ export class CombatSim {
     enemy.breed = breed
     enemy.strike = undefined
     enemy.strikeTime = enemy.strikeX = enemy.strikeY = enemy.strikeReach = 0
+    enemy.practiceDummy = false
+    enemy.missingLegs = 0
     enemy.stagger = enemy.lostArm = enemy.lostLeg = 0
     enemy.wardUntil = enemy.wardLoad = 0
     enemy.crippled = 0
@@ -7313,8 +7349,9 @@ export class CombatSim {
         enemy.chargeTime -= dt
         const vx = enemy.chargeX ?? 0,
           vy = enemy.chargeY ?? 0
-        enemy.x += vx * dt * 16
-        enemy.y += vy * dt * 16
+        const travel = dt * 16 * legSpeed(enemy.missingLegs)
+        enemy.x += vx * travel
+        enemy.y += vy * travel
         if (this.passage?.archive && this.stage === 1) {
           const index = seals.findIndex(
             (s, i) => this.passage!.wax[i] && Math.hypot(enemy.x - s.x, enemy.y - s.y) < 1.1,
@@ -7456,7 +7493,7 @@ export class CombatSim {
               : 0.78
         continue
       }
-      const attackDistance = enemy.kind === 'ram' ? 7.3 : ranged ? (enemy.kind === 'boss' ? 13 : 10.5) : reach
+      const attackDistance = enemy.kind === 'ram' ? 7.3 * legSpeed(enemy.missingLegs) : ranged ? (enemy.kind === 'boss' ? 13 : 10.5) : reach
       if (enemy.attackTimer === 0 && distance < attackDistance) {
         if (trainingGrunt) {
           if (this.tick < this.nextTrainingWindup) continue
@@ -7495,7 +7532,7 @@ export class CombatSim {
       const slow = this.drag(enemy)
       const limp = enemy.crippled || enemy.limping ? 0.78 : 1
       const speed =
-        spec.move * (enemy.swarm ? 1.32 : 1) * slow * limp * (1 + (this.phase - 1) * 0.1 + (this.stage - 1) * 0.07)
+        spec.move * (enemy.swarm ? 1.32 : 1) * slow * limp * legSpeed(enemy.missingLegs) * (1 + (this.phase - 1) * 0.1 + (this.stage - 1) * 0.07)
       // Cut across the approach only between attacks. A committed pounce never steers.
       const flank = enemy.hunter && !enemy.limping && distance > claw.reach && distance < 8 &&
         enemy.health < enemy.maxHealth * 0.74 && enemy.health > enemy.maxHealth * 0.29
@@ -8160,6 +8197,7 @@ export class CombatSim {
       event.primed = contact?.primed ?? false
       if (crit) event.message = crit
       event.eccentricity = eccentricity
+      event.practiceDummy = enemy.practiceDummy
       event.hunter = enemy.hunter
       event.breed = enemy.breed
       event.guise = enemy.guise
@@ -8172,6 +8210,23 @@ export class CombatSim {
         event.exitX = event.x + dx * contact.exitDistance
         event.exitY = event.y + dy * contact.exitDistance
         event.exitZ = height
+      }
+    }
+    if (impact > 0 && isWeaver(enemy) && !contact?.powerId && weapon !== 'enemy' &&
+        (source === weapon || source === 'air' || source === 'launch')) {
+      const blade = weapon === 'katana' || weapon === 'sun'
+      const leg = contact?.spiderLeg ?? legStrike(enemy, this.player.x - enemy.x, this.player.y - enemy.y,
+        dx, dy, zone, eccentricity, blade, impact)
+      if (leg >= 0) {
+        enemy.missingLegs = (enemy.missingLegs ?? 0) | (1 << leg)
+        if (event) event.spiderLeg = leg
+        const part = this.emit('sever', enemy.x, enemy.y, enemy.z + 0.65, impact, dx, dy, weapon, element, 'leg', enemy.kind)
+        if (part) {
+          part.spiderLeg = leg
+          part.targetId = enemy.id
+          part.targetGeneration = enemy.generation
+          part.source = source
+        }
       }
     }
     this.addScore(7 + Math.round(impact * 0.14), source)
@@ -8423,12 +8478,14 @@ export class CombatSim {
     if (event) {
       // A replacement may take the same pool slot before the renderer sees this kill.
       event.defeatedRadius = enemy.radius
+      event.missingLegs = enemy.missingLegs
       if (enemy.shrike && enemy.chargeTime) {
         event.diveX = enemy.chargeX
         event.diveY = enemy.chargeY
       }
       event.source = source
       event.eccentricity = eccentricity
+      event.practiceDummy = enemy.practiceDummy
       event.hunter = enemy.hunter
       event.breed = enemy.breed
       event.guise = enemy.guise

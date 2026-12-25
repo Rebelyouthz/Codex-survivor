@@ -122,6 +122,8 @@ The **Barrow Weaver** has a human torso and eight spider legs. Once the red lane
 
 Look for the ivory mask to tell a **Gravebinder** from a Weaver. He plants four feet at a time and raises both hands for Hammerfall. Step clear or guard when his mask tips forward. Sera records Hammerfall and Rush separately. Gravebinders take the place of some heavy foes across the four chapters. They drop stone when carrying building supplies.
 
+Both spiders rear up before striking. A direct shot between the raised hooks or a blade through their base can take a foreleg off. Graze the flanks to break walking legs. Each lost leg slows the spider, even during a rush. The remaining hooks and the Gravebinder's hands can still strike.
+
 ## Red Knot · sword forms
 
 Hold attack for a diagonal opening cut, a level return and a rising third strike. In **Memory Weave → Sword forms**, **Second draw** adds a descending fourth cut for airborne targets. **Last word** finishes the sequence with a narrow, long thrust. Keep the target in front for the thrust. Leave more than 0.7 seconds between swings to restart the chain. Crescendo triggers on every third regular swing even when you know the longer forms.

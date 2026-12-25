@@ -333,6 +333,13 @@ export class GameSound {
         this.rune(event.dx, event.power)
         continue
       }
+      if (event.type === 'sever' && event.spiderLeg !== undefined) {
+        const slice = event.weapon === 'katana' || event.weapon === 'sun'
+        this.noise('shell', slice ? 3100 : 1750, 0.1, 0.36)
+        this.tone('joint', slice ? 480 : 290, 64, 0.13, 0.32, 'triangle')
+        this.noise('shell-tail', 650, 0.19, 0.22)
+        continue
+      }
       if (event.type === 'sever' && event.breed) {
         // An arm or a leg: the snap of a joint, then something wet, or dry if there is no flesh.
         const dry = SPECIES[event.breed].inside === 'bone'

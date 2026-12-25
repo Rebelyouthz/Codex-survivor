@@ -1,3 +1,4 @@
+import { legSpeed } from './weaverDamage.ts'
 import { Weavers, isWeaver, weaverEvent } from './weaver.ts'
 import { gunProfiles, recoilRate, type Gun } from './gunProfiles.ts'
 export { gunProfiles } from './gunProfiles.ts'
@@ -959,7 +960,7 @@ export class Actors {
   constructor(scene: THREE.Scene) {
     this.root.add(this.creatures.root, this.omens.mesh, this.host.root, this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.pets.root, this.heroShadow, this.reticle, this.guard, ...this.batches, ...this.runes.meshes)
     this.rites.landed = this.arrowLands
-    this.root.add(this.weavers.batch.mesh, this.weavers.heavies.mesh, this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh, this.steel.root, this.rites.root, this.spoils.root, this.shelf.root, this.flies.root, this.blaze.mesh)
+    this.root.add(this.weavers.pieces.root, this.weavers.batch.mesh, this.weavers.heavies.mesh, this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh, this.steel.root, this.rites.root, this.spoils.root, this.shelf.root, this.flies.root, this.blaze.mesh)
     this.hero.rig.right.add(this.tools)
     this.tools.name = 'Liv · tools'
     this.axe.name = 'axe'
@@ -1139,6 +1140,7 @@ export class Actors {
     this.blaze.dispose()
     this.omens.dispose()
     this.host.dispose()
+    this.weavers.pieces.dispose()
     this.weavers.batch.dispose()
     this.weavers.heavies.dispose()
     this.foes.dispose()
@@ -2211,6 +2213,11 @@ export class Actors {
 
   private impact(event: CombatEvent, sim: CombatSim) {
     const killed = event.type === 'kill'
+    if (!killed && event.spiderLeg !== undefined) {
+      // Keep simulation coordinates unchanged for audio and replays.
+      const p = this.weavers.legContact(event)
+      if (p) event = { ...event, x: p.x, y: p.z, z: p.y, zone: 'leg' }
+    }
     if (!killed && event.bug && event.lostWing) this.flies.fell(event)
     if (event.gilded) return this.gild(event, killed)
     // Fire and foul water work many times a second: a lick of flame, a flinch, nothing more.
@@ -2315,7 +2322,7 @@ export class Actors {
         else this.foes.hit(event)
       }
       const enemy = event.targetId === undefined ? undefined : sim.enemies[event.targetId]
-      if (!rigged && enemy?.active && enemy.generation === event.targetGeneration && (ballistic || cut)) {
+      if (!rigged && event.spiderLeg === undefined && enemy?.active && enemy.generation === event.targetGeneration && (ballistic || cut)) {
         const mark = this.marks[this.nextMark]
         this.nextMark = (this.nextMark + 1) % this.marks.length
         mark.enemy = enemy.id
@@ -3105,7 +3112,10 @@ export class Actors {
           }
           break
         case 'sever':
-          if (!event.breed) this.tearWing(event, sim)
+          if (event.spiderLeg !== undefined) {
+            const p = this.weavers.sever(event)
+            if (p && this.effects.blood > 0) this.burst(event, 9 * this.effects.blood, FLESH, 4.7, true, 1.6, p.x, p.z, p.y)
+          } else if (!event.breed) this.tearWing(event, sim)
           break
         case 'hit':
         case 'kill':
@@ -4082,6 +4092,7 @@ export class Actors {
       }
       if (enemy.telegraph > 0) {
         const radius = Math.max(0.8, enemy.radius * 1.6) * (1 + 0.08 * Math.sin(sim.elapsed * 25))
+        const rushReach = ram ? RAM_REACH * legSpeed(enemy.missingLegs) : 0
         const tint = aerial ? GOLD : seer ? STORM : RED
         this.draw(this.telegraphs, enemy.x, enemy.y, 0.055, radius, 1, radius, 0, tint)
         if (aerial) {
@@ -4111,7 +4122,7 @@ export class Actors {
           for (let s = -1; s <= 1; s += 2) {
             const edgeX = enemy.x + y * s * enemy.radius
             const edgeY = enemy.y - x * s * enemy.radius
-            this.drawLine(edgeX, edgeY, 0.08, edgeX + x * RAM_REACH, edgeY + y * RAM_REACH, 0.08, 0.095, RED)
+            this.drawLine(edgeX, edgeY, 0.08, edgeX + x * rushReach, edgeY + y * rushReach, 0.08, 0.095, RED)
           }
         }
         if (enemy.kind === 'boss' && sim.route && enemy.volley) {
@@ -4139,7 +4150,7 @@ export class Actors {
           continue
         }
         const range = ram
-          ? RAM_REACH - radius
+          ? Math.max(0.01, rushReach - radius)
           : seer
             ? 6.4
             : enemy.kind === 'shooter'
@@ -4619,6 +4630,7 @@ export class Actors {
     }
 
     this.stepFallen(dt, sim.enemyCount)
+    this.weavers.pieces.step(dt)
     this.weavers.batch.finish()
     this.weavers.heavies.finish()
     this.stepPieces(dt)

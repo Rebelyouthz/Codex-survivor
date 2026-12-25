@@ -1,3 +1,5 @@
+import { legLoss } from './weaverDamage.ts'
+import { WeaverPieces } from './weaverPieces.ts'
 import * as T from 'three'
 import { meleeWarning } from './lessonAttack.ts'
 import { WeaverGait } from './weaverGait.ts'
@@ -62,13 +64,10 @@ function makeBatch(capacity: number, heavy = false) {
   return batch
 }
 
-export function isWeaver(e: Enemy) {
-  return (e.kind === 'ram' || e.kind === 'brute') && !e.bug && !e.breed && !e.guise && !e.hunter
-}
-export function weaverEvent(e: CombatEvent) {
-  return (e.enemyKind === 'ram' || e.enemyKind === 'brute') && !e.bug && !e.breed && !e.guise && !e.hunter
-}
+export { isWeaver, weaverEvent } from './weaverDamage.ts'
 
+const raisedKnee = new T.Vector3(),
+  raisedFoot = new T.Vector3()
 const hammerWarning = meleeWarning(true)
 const { smoothstep, lerp } = T.MathUtils
 const rest = WeaverGait.rest
@@ -88,13 +87,17 @@ for (const s of [-1, 1]) {
 // Both meshes use the same leg bind. Shoulder, wrist and skull pivots
 // follow the broader second sculpt, in its own rest space.
 const armor = [
-  bind[0], new T.Vector3(0, 0.8027, 0.22), new T.Vector3(0, 1.4421, 0.1988), new T.Vector3(0, 0.6452, -0.273),
+  bind[0],
+  new T.Vector3(0, 0.8027, 0.22),
+  new T.Vector3(0, 1.4421, 0.1988),
+  new T.Vector3(0, 0.6452, -0.273),
 ]
-for (const s of [-1, 1]) armor.push(
-  new T.Vector3(s * 0.2349, 1.3098, 0.151),
-  new T.Vector3(s * 0.5336, 1.2122, 0.1669),
-  new T.Vector3(s * 0.7714, 1.0862, 0.1749),
-)
+for (const s of [-1, 1])
+  armor.push(
+    new T.Vector3(s * 0.2349, 1.3098, 0.151),
+    new T.Vector3(s * 0.5336, 1.2122, 0.1669),
+    new T.Vector3(s * 0.7714, 1.0862, 0.1749),
+  )
 const axes: T.Vector3[] = []
 for (const l of rest.legs) {
   bind.push(l.hip, l.knee)
@@ -146,6 +149,9 @@ export class WeaverPose {
   private offset: number
   private settled = false
   private hammer = 0
+  private threat = 0
+  private snap = 0
+  missing = 0
 
   readonly heavy: boolean
   constructor(slot: number, heavy = false) {
@@ -164,10 +170,11 @@ export class WeaverPose {
 
   live(enemy: Enemy, yaw: number, dt: number) {
     const size = foeSize(enemy)
+    this.missing = enemy.missingLegs ?? 0
     if (enemy.generation !== this.generation) {
       this.yaw = yaw
       this.generation = enemy.generation
-      this.age = this.thrust = this.hammer = 0
+      this.age = this.thrust = this.hammer = this.threat = this.snap = 0
       this.brace = enemy.telegraph ? 1 - smoothstep(enemy.telegraph, 0.04, 0.65) : 0
       if (this.hitId !== enemy.generation) this.blow = 1
     }
@@ -176,6 +183,18 @@ export class WeaverPose {
       // contact, follow through below the waist, then pry the arms back up.
       if (enemy.telegraph > 0) this.hammer = (1 - enemy.telegraph / hammerWarning) * 0.48
       else if (this.hammer > 0) this.hammer = Math.min(0.94, this.hammer + dt)
+    }
+    // The front hooks uncurl before the strike and sweep down through
+    // contact. Preserve the last posture when a hit stops the game clock.
+    if (dt > 0) {
+      if (this.heavy) {
+        this.threat = smoothstep(this.hammer, 0, 0.255) * (1 - smoothstep(this.hammer, 0.36, 0.5))
+        this.snap = smoothstep(this.hammer, 0.36, 0.5) * (1 - smoothstep(this.hammer, 0.56, 0.84))
+      } else {
+        const wind = enemy.telegraph ? 1 - smoothstep(enemy.telegraph, 0.24, 0.65) : 0
+        this.threat += (wind - this.threat) * (1 - Math.exp(-dt * (wind ? 21 : 29)))
+        this.snap += ((enemy.chargeTime ? 1 : 0) - this.snap) * (1 - Math.exp(-dt * (enemy.chargeTime ? 31 : 14)))
+      }
     }
     const turn = yaw - this.yaw
     this.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * (enemy.telegraph ? 21 : 11)))
@@ -190,7 +209,7 @@ export class WeaverPose {
       this.hitId === enemy.generation && this.blow < 0.34
         ? this.recoil * Math.sin(this.blow * 17) * (1 - smoothstep(this.blow, 0.05, 0.34))
         : 0
-    this.tint.setRGB(0.13 * this.brace + 0.34 * Math.abs(pain), 0.032 * this.brace, 0)
+    this.tint.setRGB(0.052 * this.brace + 0.34 * Math.abs(pain), 0.012 * this.brace, 0)
     if (enemy.held) this.tint.setRGB(-0.45, 0.18, 0.29)
     else if (enemy.statusTime > 0) {
       if (enemy.statusElement === 'electric') this.tint.setRGB(-0.31, 0.09, 0.26)
@@ -205,11 +224,13 @@ export class WeaverPose {
     const { gait, joints } = this
     const awake = 1 - fold
     const breath = Math.sin(this.age * 3.8 + this.offset) * awake
-    const roll = gait.roll * awake + lean
+    const left = legLoss(this.missing & 15),
+      right = legLoss(this.missing >> 4)
+    const roll = (gait.roll + (left - right) * 0.047) * awake + lean
     const pitch = gait.pitch * awake - 0.08 * fold
     local.makeRotationFromEuler(euler.set(pitch, 0, roll))
     local.setPosition(v.copy(bind[0]).applyMatrix4(local).negate())
-    local.elements[13] += lerp(gait.height, 0.245, fold)
+    local.elements[13] += lerp(gait.height - 0.029 * (left + right), 0.245, fold)
     chest.copy(local)
     joints[0].multiplyMatrices(base, chest)
     if (this.heavy) this.hammerfall(awake, pain, lean, twitch)
@@ -229,13 +250,26 @@ export class WeaverPose {
     bone(joints[1], joints[0], armor[1], dip, twist, -0.46 * lean + twitch)
     bone(joints[2], joints[1], armor[2], -0.54 * dip + 0.14 * crush + fold, -0.72 * twist, -0.13 * rock)
     for (let i = 0; i < 2; i++) {
-      const n = 4 + 3 * i, side = 2 * i - 1
+      const n = 4 + 3 * i,
+        side = 2 * i - 1
       const cock = lift * (1 + side * 0.048)
       const reach = 0.54 + 0.4 * cock + 0.7 * crush - 0.23 * fold
-      bone(joints[n], joints[1], armor[n], -0.55 * cock - 0.32 * crush, -side * reach,
-        side * (-0.38 + cock * 1.33 + crush * 0.45 + 0.14 * side * rock - pain + 0.56 * fold))
-      bone(joints[n + 1], joints[n], armor[n + 1], -0.22 * cock, -side * (0.89 - 0.56 * crush),
-        side * (0.37 + 0.48 * cock - 0.44 * crush - 0.68 * fold))
+      bone(
+        joints[n],
+        joints[1],
+        armor[n],
+        -0.55 * cock - 0.32 * crush,
+        -side * reach,
+        side * (-0.38 + cock * 1.33 + crush * 0.45 + 0.14 * side * rock - pain + 0.56 * fold),
+      )
+      bone(
+        joints[n + 1],
+        joints[n],
+        armor[n + 1],
+        -0.22 * cock,
+        -side * (0.89 - 0.56 * crush),
+        side * (0.37 + 0.48 * cock - 0.44 * crush - 0.68 * fold),
+      )
       bone(joints[n + 2], joints[n + 1], armor[n + 2], 0.37 + 0.39 * crush, 0.18 * side, side * (0.2 * rock + twitch))
     }
   }
@@ -286,22 +320,52 @@ export class WeaverPose {
     for (let i = 0; i < 8; i++) {
       const leg = gait.legs[i],
         n = 2 * i
+      const side = i < 4 ? -1 : 1
+      if (this.missing & (1 << i)) {
+        // Keep the blended socket attached. Both joints retract to the
+        // same point, including in the shadow pass and on the fallen rig.
+        a.copy(rest.legs[i].hip).applyMatrix4(chest)
+        local.makeScale(0.047, 0.047, 0.047).setPosition(a.addScaledVector(rest.legs[i].hip, -0.047))
+        joints[10 + n].multiplyMatrices(base, local)
+        joints[11 + n].copy(joints[10 + n])
+        continue
+      }
+      let knee = leg.knee,
+        foot = leg.foot
+      if ((i & 3) === 0 && this.threat + this.snap > 0.0001) {
+        const lure = this.threat * (1 - fold)
+        const rake = this.snap * (1 - fold)
+        const tremor = Math.sin(this.age * (this.heavy ? 19 : 29) + side + this.offset) * 0.053
+        raisedKnee
+          .subVectors(knee, leg.hip)
+          .lerp(v.set(side * (this.heavy ? 0.69 : 0.53), 0.94, 0.29 + tremor), lure)
+          .lerp(v.set(side * 0.47, 0.27, 0.91), rake)
+          .setLength(leg.upper)
+          .add(leg.hip)
+        raisedFoot
+          .subVectors(foot, leg.knee)
+          .lerp(v.set(side * (this.heavy ? 0.21 : -0.22), 0.86 + tremor, 0.68), lure)
+          .lerp(v.set(-side * 0.26, this.heavy ? -0.93 : -0.29, 0.84), rake)
+          .setLength(leg.lower)
+          .add(raisedKnee)
+        knee = raisedKnee
+        foot = raisedFoot
+      }
       if (!fold) {
-        segment(joints[10 + n], n, leg.hip, leg.knee)
-        segment(joints[11 + n], n + 1, leg.knee, leg.foot)
+        segment(joints[10 + n], n, leg.hip, knee)
+        segment(joints[11 + n], n + 1, knee, foot)
       } else {
-        const side = i < 4 ? -1 : 1
         // A struck spider loses leg pressure. Fold the long shins
         // inwards from the knees while keeping both bones at bind length.
         a.copy(rest.legs[i].hip).applyMatrix4(chest)
-        b.subVectors(leg.knee, leg.hip)
+        b.subVectors(knee, leg.hip)
         if (this.heavy) {
           const stagger = (i % 4) * 0.095
           b.lerp(v.set(side * 0.78, 0.045 + twitch, leg.hip.z * 1.56), smoothstep(fold, stagger, 1))
         } else b.lerp(v.set(side * 0.65, 0.13 + twitch, leg.hip.z * 0.93), fold)
         b.setLength(leg.upper).add(a)
         segment(joints[10 + n], n, a, b)
-        a.subVectors(leg.foot, leg.knee)
+        a.subVectors(foot, knee)
         if (this.heavy) a.lerp(v.set(side * 0.63, -0.29, leg.hip.z * 1.65), fold)
         else a.lerp(v.set(-side * 0.83, -0.25, leg.hip.z * 1.25), fold)
         a.setLength(leg.lower).add(b)
@@ -351,6 +415,7 @@ export class WeaverPose {
 /** A fallen spider owns the gait it died in. Swap the slot instead of
  * copying eight anchors, or letting a respawn drag the corpse around. */
 export class Weavers {
+  readonly pieces = new WeaverPieces()
   readonly batch: WeaverBatch
   readonly heavies: WeaverBatch
   private readonly liveSlots: (WeaverPose | undefined)[] = []
@@ -378,6 +443,22 @@ export class Weavers {
     if (event.targetId !== undefined) this.at(event.targetId, event.enemyKind === 'brute').hit(event)
   }
 
+  legContact(event: CombatEvent) {
+    if (event.targetId === undefined || event.spiderLeg === undefined) return
+    const pose = this.liveSlots[event.targetId]
+    if (!pose || pose.generation !== event.targetGeneration || pose.heavy !== (event.enemyKind === 'brute')) return
+    const leg = rest.legs[event.spiderLeg]
+    return v.lerpVectors(leg.hip, leg.knee, 0.64).applyMatrix4(pose.joints[10 + 2 * event.spiderLeg])
+  }
+
+  sever(event: CombatEvent) {
+    if (event.targetId === undefined || event.spiderLeg === undefined) return
+    const pose = this.liveSlots[event.targetId]
+    if (!pose || pose.generation !== event.targetGeneration || pose.heavy !== (event.enemyKind === 'brute')) return
+    const batch = pose.heavy ? this.heavies : this.batch
+    return this.pieces.release(batch.mesh, pose.joints, event)
+  }
+
   capture(body: FallenActor, event: CombatEvent) {
     const id = event.targetId ?? 0
     const pose = this.at(id, event.enemyKind === 'brute')
@@ -387,6 +468,7 @@ export class Weavers {
       this.bodies[body.slot] = new WeaverPose(id, pose.heavy)
       this.bodies[body.slot]!.yaw = body.facing ?? 0
     }
+    this.bodies[body.slot]!.missing = event.missingLegs ?? pose.missing
     const spare = this.liveSlots[id]
     if (spare) {
       spare.generation = -1
@@ -421,6 +503,7 @@ export class Weavers {
   clear() {
     this.batch.begin()
     this.heavies.begin()
+    this.pieces.clear()
     this.liveSlots.length = this.bodies.length = 0
   }
 }

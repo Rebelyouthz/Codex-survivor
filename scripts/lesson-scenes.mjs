@@ -55,7 +55,9 @@ export function setup(CombatSim, id) {
   const enemy = (x, y = 0, kind = 'brute', hp = 240, cd = 8) => {
     s.spawnEnemy(kind, 2)
     const e = s.activeEnemies.at(-1)
-    Object.assign(e, { x, y, guise: undefined, attackTimer: cd, health: hp, maxHealth: Math.max(hp, 200) })
+    // These are the practice.mjs straw targets. Keep their cylindrical
+    // hit area even when borrowing the health and timing of a heavy foe.
+    Object.assign(e, { x, y, guise: undefined, practiceDummy: true, attackTimer: cd, health: hp, maxHealth: Math.max(hp, 200) })
     return e
   }
   if (id === 'block') s.tick = 2400
