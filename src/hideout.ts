@@ -12,7 +12,7 @@ import { fusionNames, pairOutcome } from './pathAtlas.ts'
 import { renderHatchery } from './hatchery.ts'
 import { GOODS, priceTag, storeStrip, type Good, type Price } from './purse.ts'
 import { upgradeCost } from './threat.ts'
-import { COUPLING_COST } from './spoils.ts'
+import { fitCost, openBoard } from './partsBoard.ts'
 import {
   MAPS,
   consignment,
@@ -2070,17 +2070,9 @@ export class HideoutPanel {
         if (rune) line.append(element('span', '', ITEMS[rune.kind].label))
         for (const gem of fittedGems(item)) line.append(element('span', '', gemLabel(gem, false)))
       } else if (kind) {
-        const copy = inventory.items.some((i) => i.kind === kind)
-        const stage = SETS[stitches[kind as WearKind]].stage
-        const plan = pattern(game.state, kind)
-        const hint = copy
-          ? 'Another copy in Equip'
-          : plan.known
-            ? 'Forge · Gear'
-            : stage
-              ? 'Map ' + stage + ' · Chests'
-              : 'Forge · Gear'
-        line.append(element('span', 'loss', 'Missing · ' + hint))
+        const find = choice('repair-' + slot, 'Find part', undefined, () => this.partsBoard({lost: kind, stand:n}))
+        find.setAttribute('aria-label', 'Find ' + ITEMS[kind].label)
+        line.append(element('span', 'loss', 'Missing'), find)
       }
       cell.append(line)
       slots.append(cell)
@@ -2157,7 +2149,7 @@ export class HideoutPanel {
         doIt('save', 'Save outfit', 'Outfit saved.', !hasGear),
       )
     } else {
-      if (record.missing) help = 'Equip a replacement, then update this stand. Nothing has been swapped.'
+      if (record.missing) help = 'Choose Find part to repair a missing slot. Your equipped gear stays on.'
       else if (unfilled.length) help = 'Returns to bag · ' + unfilled.join(' · ') + '. Weapons stay equipped.'
       commands.append(choice('stand-remove', 'Clear', undefined, () => ask('clear')))
       if (hasGear && !record.equipped)
@@ -2177,6 +2169,46 @@ export class HideoutPanel {
     page.append(rail, stage, info, foot)
     this.fitBody?.(canvas, worn)
     return page
+  }
+
+  private partsBoard(target: Parameters<typeof openBoard>[1]) {
+    const before = this.progression.state
+    openBoard({
+      game: this.progression,
+      guide: ITEM_GUIDE,
+      track: this.recipeTracker,
+      open: (station, kind, button) => {
+        if (!this.go) return
+        this.go(station, station === 'shop' ? 'supply' : 'forge')
+        if (station === 'forge') this.showCategory(categoryOf(kind))
+        const action = this.root.querySelector<HTMLElement>('[data-camp-action="' + button + '"]')
+        const row = action?.closest<HTMLElement>('.hideout-item') ?? action
+        if (!row) return
+        row.classList.add('board-target')
+        row.tabIndex = -1
+        row.focus({ preventScroll: true })
+        row.scrollIntoView({ block: 'center' })
+      },
+      choose: (item, host) => {
+        if ('lost' in target) {
+          const saved = inspectStand(before.inventory, this.stand)
+          const entry = saved && Object.values(saved.plan).find(piece => piece.kind === target.lost)
+          if (!entry || this.progression.state !== before) return
+          try {
+            const ok = this.progression.repairStand(this.stand, entry.id, item.id)
+            if (ok) this.onChange?.(before)
+            this.message = ok ? 'Stand repaired. Equipped gear unchanged.' : 'Reopen this stand to check the missing piece.'
+          } catch {
+            this.message = 'Could not save this repair. The stand has not changed.'
+          }
+          this.render()
+          return
+        }
+        this.modTarget = host?.id ?? target.base.id
+        this.socket = ITEMS[item.kind].slot
+        this.browse('', item.id)
+      },
+    },target)
   }
 
   private gearRoom() {
@@ -2397,6 +2429,11 @@ export class HideoutPanel {
         if (part) b.dataset.rarity = part.rarity.toLowerCase()
         bar.append(b)
       }
+      const board = choice('parts-board','',undefined,()=>this.partsBoard({base, socket:current}))
+      board.className='open-board'
+      board.setAttribute('aria-label','Parts board · '+ITEMS[base.kind].label)
+      board.append(art('forge','hideout-emblem'),element('small','','Board'))
+      bar.append(board)
       controls.append(bar)
       const compatible = sorted.filter(
         (item) =>
@@ -2418,7 +2455,7 @@ export class HideoutPanel {
       const chosen = candidate ?? old
       if (chosen) {
         describe(chosen)
-        const need = COUPLING_COST[chosen.rarity],
+        const need = fitCost(chosen),
           held = game.state.workshop.couplings
         hint(
           !game.buildInfo('forge').completed
@@ -2539,7 +2576,7 @@ export class HideoutPanel {
             }),
             this.action(
               'bind',
-              (old ? 'Replace' : 'Fit') + ' · ' + need + (need > 1 ? ' couplings' : ' coupling'),
+              (old ? 'Replace' : 'Fit') + (need ? ' · ' + need + (need > 1 ? ' couplings' : ' coupling') : ' · Free'),
               () => apply(chosen.id),
               !game.buildInfo('forge').completed || held < need,
             ),
@@ -2551,7 +2588,7 @@ export class HideoutPanel {
             ? 'Build the Forge to fit parts.'
             : pool.length
               ? 'Tap a part to try it, or drag it to its socket.'
-              : 'Find parts in caches, chests, at the Shop or in Forge → Parts.',
+              : 'Open Board to find compatible parts and track missing supplies.',
         )
       }
     } else if (guns) {

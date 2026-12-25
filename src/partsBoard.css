@@ -1,0 +1,311 @@
+#camp .socket-bar .open-board {
+  display: flex;
+  flex: 1.04;
+  flex-direction: column;
+  gap: 0;
+  justify-content: center;
+  align-items: center;
+  padding: 1px;
+  min-width: 0;
+  max-width: 76px;
+  background: linear-gradient(145deg, #493821, #251c14);
+  border: 1px solid #c5985d;
+  color: #ffdc94;
+}
+#camp .socket-bar .open-board .hideout-emblem {
+  width: 78%;
+  height: 58%;
+}
+#camp .rack-piece button {
+  padding: 4px 6px;
+  font-size: 12px;
+  min-height: 32px;
+  min-width: 0;
+  margin: 3px 0 0;
+}
+#camp .board-target {
+  outline: 2px solid #e8bc65;
+  outline-offset: -2px;
+}
+dialog.parts-board {
+  width: min(780px, 96vw);
+  max-width: none;
+  height: min(590px, 94dvh);
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  background:
+    radial-gradient(ellipse at 75% -30%, #23434b 0, transparent 58%), linear-gradient(135deg, #102128, #080f15);
+  border: 1px solid #c7a46e;
+  border-radius: 8px;
+  box-shadow:
+    0 12px 55px #000b,
+    inset 0 0 0 4px #0f191f;
+  color: #f4ead8;
+  font-size: 15px;
+  line-height: 1.35;
+  text-align: left;
+  overflow: hidden;
+}
+.parts-board[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.parts-board::backdrop {
+  background: #02090dd9;
+}
+.parts-board header,
+.parts-copy,
+.parts-list button,
+.parts-banner,
+.parts-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.parts-board header {
+  justify-content: space-between;
+  padding: 11px 18px;
+  border-bottom: 1px solid #b98c555e;
+  background: #040b0f66;
+}
+.parts-board h2,
+.parts-board h3,
+.parts-board h4 {
+  margin: 0;
+  line-height: 1.14;
+  letter-spacing: normal;
+  color: #ffedc8;
+}
+.parts-board h2 {
+  font-size: clamp(21px, 4vw, 27px);
+}
+.parts-board small {
+  color: #b2d3d4;
+  font: 12px var(--mono);
+  letter-spacing: 0.03em;
+}
+.parts-board header small,
+.parts-list > small {
+  color: #ebc084;
+  letter-spacing: 0.12em;
+  font-size: 11px;
+}
+.parts-body {
+  display: grid;
+  grid-template-columns: minmax(182px, 34%) minmax(0, 1fr);
+  min-height: 0;
+}
+.parts-body.piece-only {
+  grid-template-columns: minmax(0, 1fr);
+}
+.parts-list,
+.parts-detail {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #b08a54 #142329;
+  min-height: 0;
+  min-width: 0;
+}
+.parts-list {
+  background: #070e1580;
+  padding: 16px 10px;
+  border-right: 1px solid #d5aa6754;
+}
+.parts-list > small {
+  padding-left: 6px;
+  display: block;
+  margin-bottom: 12px;
+}
+.parts-board button {
+  border-radius: 4px;
+  box-shadow: none;
+  padding: 7px 12px;
+  font-size: 14px;
+  min-height: 40px;
+  line-height: 1.15;
+  min-width: 0;
+  margin: 0;
+  background: #203943;
+  color: #e3efec;
+  border: 1px solid #618787;
+}
+.parts-board .parts-close {
+  width: 40px;
+  padding: 0;
+  font-size: 23px;
+}
+.parts-board button:is(:hover, :focus-visible) {
+  outline: 1px solid #f9d692;
+  outline-offset: -2px;
+}
+.parts-board .parts-list button {
+  width: 100%;
+  margin-bottom: 5px;
+  text-align: left;
+  justify-content: flex-start;
+  background: #13222b;
+  border-color: #48596090;
+  padding: 8px;
+  min-height: 56px;
+  gap: 9px;
+}
+.parts-list button small {
+  display: block;
+  margin-top: 3px;
+}
+.parts-board .parts-list button[aria-pressed='true'] {
+  border-color: #edb963;
+  background: linear-gradient(115deg, #493621, #241c18);
+  color: #ffdc9b;
+}
+.parts-list button[aria-pressed='true'] small {
+  color: #f3d9ae;
+}
+.part-emblem {
+  flex: 0 0 36px;
+}
+.part-emblem svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.parts-detail {
+  padding: 18px 22px 24px;
+}
+.parts-banner .part-emblem {
+  flex-basis: 60px;
+  padding: 6px;
+  background: radial-gradient(#253e47, #111b22);
+  border: 1px solid #a68a5780;
+  border-radius: 6px;
+}
+.parts-board h3 {
+  font-size: 22px;
+}
+.parts-board h4 {
+  font-size: 16px;
+  border-top: 1px solid #91bfc534;
+  margin: 15px 0 9px;
+  padding-top: 13px;
+}
+.parts-board p {
+  font-size: 14px;
+  color: #b8d0d5;
+  margin: 6px 0;
+  line-height: 1.34;
+}
+.parts-copy {
+  margin-top: 7px;
+  background: #1a3039;
+  border-left: 2px solid #65dbc2;
+  padding: 8px 10px;
+  justify-content: space-between;
+}
+.parts-copy p {
+  margin: 2px 0 0;
+}
+.parts-ledger {
+  background: #040b104f;
+  padding: 2px 10px;
+}
+.parts-ledger > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 25% 24%;
+  align-items: center;
+  padding: 5px 0;
+  border-bottom: 1px solid #79a3ae23;
+  font-size: 14px;
+  text-transform: capitalize;
+}
+.parts-ledger b {
+  font: 13px var(--mono);
+  text-align: center;
+}
+.parts-ledger span:last-child {
+  text-align: right;
+  color: #7ce6bc;
+}
+.parts-ledger .short span:last-child {
+  color: #ffac7f;
+}
+.parts-actions {
+  gap: 6px;
+  margin-top: 12px;
+}
+.parts-actions button {
+  flex: 1;
+}
+.parts-detail .track-part {
+  background: linear-gradient(#ffdc99, #c6944f);
+  color: #211708;
+  border-color: #f6cb84;
+}
+.parts-detail .track-part[aria-pressed='true'] {
+  background: #172a2c;
+  color: #dbf8e9;
+  border-color: #85dbb9;
+}
+.parts-board .parts-pin {
+  color: #8ce9c0;
+}
+.parts-detail > button {
+  margin: 3px 0;
+}
+@media (max-width: 620px) {
+  .parts-board header {
+    padding: 7px 12px;
+  }
+  .parts-body:not(.piece-only) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .parts-list {
+    display: flex;
+    gap: 6px;
+    padding: 7px 8px;
+    scroll-snap-type: x proximity;
+    border: 0;
+  }
+  .parts-list > small {
+    display: none;
+  }
+  .parts-board .parts-list button {
+    flex: 0 0 155px;
+    scroll-snap-align: start;
+    min-height: 58px;
+    margin: 0;
+    font-size: 13px;
+  }
+  .part-emblem {
+    flex-basis: 28px;
+  }
+  .parts-banner .part-emblem {
+    flex-basis: 46px;
+  }
+  .parts-board h3 {
+    font-size: 19px;
+  }
+  .parts-detail {
+    padding: 10px 12px 20px;
+  }
+  .parts-detail button {
+    font-size: 13px;
+    padding: 5px 8px;
+  }
+}
+@media (max-width: 380px) {
+  #camp .socket-bar {
+    gap: 2px;
+  }
+  #camp .socket-bar small {
+    font-size: 9px;
+    letter-spacing: 0;
+  }
+  .parts-ledger b {
+    font-size: 11px;
+  }
+  .parts-ledger > div {
+    font-size: 13px;
+  }
+}

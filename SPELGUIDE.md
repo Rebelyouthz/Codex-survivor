@@ -46,7 +46,7 @@ In the first sector of the second expedition, track the cyan capsule on the map.
 
 The title opens with *Red Thread*. At the Hideout, *Camp Cinders* and birdsong give way to *Still Water* at night. Salisbury, Göbekli Tepe, Antarctica and Blåkulla each have a battle theme. Listen for the heavier mix when enemies and shots crowd the screen or your chain grows. *Deep Shaft* takes over on the spiral stairs. The map theme picks up where it left off after the descent. *Ringbreaker* accompanies the guardian at the stairs. The final Wardens bring in *Kiln*.
 
-In **Gear & Inventory → Mods**, choose the weapon, then a socket. Tap a part to preview the fit on the measuring mat. **Original** lets you check the current build. Green values show gains and red values show losses. **Fit** spends the listed couplings. Listen for the threads turning, the magazine locking in or the grip tightening.
+In **Gear & Inventory → Mods**, choose the weapon, then a socket. Tap a part to preview the fit on the measuring mat. **Original** lets you check the current build. Green values show gains and red values show losses. **Fit** spends the listed couplings for a weapon part. Runes are free to fit. Listen for the threads turning, the magazine locking in or the grip tightening.
 
 Warm copper tracers, cold arcs and green venom have different silhouettes. Watch the leading end to dodge. The Skinwalker reacts to the weapon and the part you hit. Blood darkens where fresh drops collect and loses its shine as it dries. Grass springs partway back after you pass. Repeated footsteps wear a trail.
 
@@ -156,11 +156,17 @@ The first nights are meant to be hard. Expect to fall within the first minutes u
 
 Craft clothing and jewellery under **Forge → Recipes → Gear**. Each of the six slots offers a light Kestrel piece and a heavy Bastion piece. The Protective Vest you already own counts toward Bastion. Upgrades, merging, ascension and rune sockets work on each piece. A socketed rune adds 12 HP on the torso or 3 HP in another body slot.
 
+### Parts board
+
+Open **Gear & Inventory → Mods**, select a weapon or piece of gear and press **Board** beside the sockets. Scroll through the compatible parts. A rune socket accepts either rune, one at a time. Select a spare for a fitting preview or inspect the host of a mounted part. Opening the board leaves all parts in place.
+
+Track one known recipe to see what the Forge still needs. The board counts stored goods. The expedition map also counts the supplies in your pack and flags what you could lose. Open the Forge to craft or visit the Trading Post to check a sale or reserve a part for the next shipment. Viewing a price leaves an existing order intact.
+
 ### Outfit stands
 
 Finish **Gear & Inventory**, put on at least one piece under **Equip**, then open **Outfits** and choose a free stand. **Save outfit** remembers the six body slots, including empty slots. Preview Liv on another stand and scroll through its stat changes and family bonuses. **Wear outfit** returns unneeded clothing to the bag and changes the complete outfit together. Both hands, reserve weapons and ammunition stay as they were.
 
-A stand remembers the actual items. Improvements to a piece, its rune or its gems follow it. Saving a piece leaves its lock setting alone. Lock valuables under Equip before recycling or merging. A missing piece blocks the whole swap. Find its replacement, put on the combination you want and choose **Update**. Check the preview and confirm **Replace outfit**. **Clear** only forgets the combination.
+A stand remembers the actual items. Improvements to a piece, its rune or its gems follow it. Saving a piece leaves its lock setting alone. Lock valuables under Equip before recycling or merging. A missing piece blocks the whole swap. Choose **Find part** on the missing slot. Pick a replacement of the same kind and choose **Use on stand**. This repairs that stand alone. To change the outfit to a different design, put on the combination you want and choose **Update**. Check the preview and confirm **Replace outfit**. **Clear** only forgets the combination.
 
 In **Gear & Inventory**, press the sort button above the backpack to cycle through Rarity, Newest, In use, Set and Locked. In use lists carried gear first, followed by fitted parts and runes. Set groups matching pieces by name. A gold padlock marks items protected at the Forge. Sorting keeps the current slot filter and starts on page one. It leaves your loadout and the Forge’s choice of spare items unchanged.
 

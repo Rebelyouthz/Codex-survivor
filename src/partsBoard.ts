@@ -1,0 +1,255 @@
+import { ITEMS, type Item, type ItemKind, type Progression, type ProgressionState } from './progression.ts'
+import { caravanPart, consignment, nextPart, pattern } from './workshop.ts'
+import { COUPLING_COST } from './spoils.ts'
+import { recipeBill } from './recipeRoute.ts'
+import { isWear } from './sets.ts'
+import { lootIcon } from './rewards.ts'
+
+const kinds = Object.keys(ITEMS) as ItemKind[]
+export const fitCost = (part: Item) => (ITEMS[part.kind].slot === 'rune' ? 0 : COUPLING_COST[part.rarity])
+
+// Two runes share one seat. Count empty sockets rather than recipes.
+export function sockets(base: Item) {
+  return [...(ITEMS[base.kind].mods ?? []), 'rune' as const].map((slot) => ({
+    slot,
+    fitted: slot === 'rune' ? base.runeId : base.mods[slot],
+    options: kinds.filter((kind) => ITEMS[kind].slot === slot),
+  }))
+}
+
+export function sources(state: ProgressionState, kind: ItemKind) {
+  const { inventory, workshop } = state
+  const hosts = new Map<string, Item>()
+  if (!isWear(kind)) {
+    for (const host of inventory.items) {
+      if (host.runeId) hosts.set(host.runeId, host)
+      for (const id of Object.values(host.mods)) if (id) hosts.set(id, host)
+    }
+  }
+  const copies = inventory.items
+    .filter((item) => item.kind === kind)
+    .map((item) => ({ item, host: hosts.get(item.id) }))
+  const stock = !workshop.sold.includes('gear') && consignment(workshop).find((o) => o.id === kind)
+  const partOrder = caravanPart(kind)
+  const delivery = partOrder ? nextPart({ ...workshop, partOrder }) : undefined
+  return { copies, stock, delivery, bill: recipeBill(kind, state) }
+}
+
+type Board = {
+  game: Progression
+  guide: Record<ItemKind, string>
+  track?: { current: () => ItemKind | undefined; toggle: (id: ItemKind) => void }
+  open: (station: 'shop' | 'forge', kind: ItemKind, button: string) => void
+  choose: (item: Item, host?: Item) => void
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') {
+  const n = document.createElement(tag)
+  n.className = cls
+  if (text) n.textContent = text
+  return n
+}
+function button(label: string, action: () => void, cls = '') {
+  const b = el('button', cls, label)
+  b.type = 'button'
+  b.onclick = action
+  return b
+}
+function icon(kind: string) {
+  const i = el('span', 'part-emblem')
+  i.setAttribute('aria-hidden', 'true')
+  i.innerHTML = lootIcon(kind)
+  return i
+}
+
+export function openBoard(config: Board, target: { base: Item; socket?: string } | { lost: ItemKind; stand: number }) {
+  const { game, guide, track } = config
+  const state = game.state,
+    w = state.workshop
+  const gear = 'base' in target ? target.base : undefined
+  const slots = gear ? sockets(gear) : []
+  const dlg = el('dialog', 'parts-board')
+  dlg.setAttribute('aria-label', 'Parts board')
+  const head = el('header')
+  const title = el('div')
+  title.append(
+    el('small', '', 'PARTS BOARD'),
+    el('h2', '', 'lost' in target ? 'Outfit · Stand ' + target.stand : ITEMS[target.base.kind].label),
+  )
+  const close = button('×', () => dlg.close(), 'parts-close')
+  close.setAttribute('aria-label', 'Close parts board')
+  head.append(title, close)
+  const body = el('div', 'parts-body')
+  const list = el('div', 'parts-list')
+  const details = el('section', 'parts-detail')
+  details.setAttribute('aria-live', 'polite')
+  const tabs = new Map<ItemKind, HTMLButtonElement>()
+  const go = (station: 'shop' | 'forge', id: ItemKind, key: string) => {
+    dlg.close()
+    config.open(station, id, key)
+  }
+  const show = (id: ItemKind) => {
+    for (const [kind, b] of tabs) b.setAttribute('aria-pressed', String(kind === id))
+    if (dlg.open) tabs.get(id)?.scrollIntoView({ block: 'nearest', inline: 'center' })
+    const { copies, stock, delivery, bill } = sources(state, id)
+    const wearable = isWear(id)
+    const name = ITEMS[id].label
+    const banner = el('div', 'parts-banner')
+    const desc = el('div')
+    desc.append(el('h3', '', name), el('p', '', guide[id]))
+    banner.append(icon(id), desc)
+    details.replaceChildren(banner)
+    for (const { item, host } of copies) {
+      const onBase = !!host && host.id === gear?.id
+      const line = el('div', 'parts-copy')
+      const detail = el('div')
+      detail.append(el('strong', '', item.rarity + ' · Lv ' + item.level + (item.protected ? ' · Locked' : '')))
+      if (!wearable) {
+        const need = fitCost(item)
+        detail.append(
+          el(
+            'p',
+            '',
+            host
+              ? 'Fitted · ' + ITEMS[host.kind].label
+              : need
+                ? 'Couplings · ' + w.couplings + ' / ' + need
+                : 'No coupling needed',
+          ),
+        )
+      }
+      const action = button(wearable ? 'Use on stand' : onBase ? 'Inspect' : host ? 'View host' : 'Preview', () => {
+        dlg.close()
+        config.choose(item, host)
+      })
+      line.append(detail, action)
+      details.append(line)
+    }
+    const forge = game.buildInfo('forge').completed
+    details.append(
+      el(
+        'h4',
+        '',
+        'Forge · ' + (!forge ? 'Not built' : !bill ? 'Pattern locked' : bill.ready ? 'Ready' : 'Supplies needed'),
+      ),
+    )
+    if (!bill) details.append(el('p', '', pattern(state, id).hint))
+    else {
+      const ledger = el('div', 'parts-ledger')
+      for (const row of bill.rows) {
+        const lack = Math.max(0, row.need - row.held)
+        const line = el('div', lack ? 'short' : 'met')
+        line.append(
+          el('span', '', row.label),
+          el('b', '', row.held + ' / ' + row.need),
+          el('span', '', lack ? 'Need ' + lack : '✓'),
+        )
+        ledger.append(line)
+      }
+      details.append(ledger)
+      const special = bill.rows.filter((row) => row.held < row.need).map((row) => row.label)
+      if (special.includes('Precision parts'))
+        details.append(el('p', '', 'Precision parts · Expeditions, chests and contracts.'))
+      if (special.includes('Anchor silk') || special.includes('Star alloy'))
+        details.append(
+          el(
+            'p',
+            '',
+            'Next qualifying return · ' +
+              (w.sorties % 2 === 0 ? 'Anchor silk' : 'Star alloy') +
+              '. Victory brings both.',
+          ),
+        )
+      if (delivery)
+        details.append(
+          el(
+            'p',
+            '',
+            'Fit a forged part · ' + COUPLING_COST.Common + ' coupling. Find couplings in caches and on Wardens.',
+          ),
+        )
+      const actions = el('div', 'parts-actions')
+      if (track) {
+        const pinned = track.current() === id
+        const follow = button(
+          pinned ? 'Stop tracking' : 'Track on map',
+          () => {
+            track.toggle(id)
+            show(id)
+            details.querySelector<HTMLButtonElement>('.track-part')?.focus({ preventScroll: true })
+          },
+          'track-part',
+        )
+        follow.setAttribute('aria-pressed', String(pinned))
+        actions.append(follow)
+      }
+      if (forge) actions.append(button('Open Forge', () => go('forge', id, 'forge-' + id)))
+      details.append(actions)
+      const tracked = track?.current()
+      if (tracked) details.append(el('p', 'parts-pin', '★ Tracking · ' + ITEMS[tracked].label))
+    }
+    if (game.buildInfo('shop').completed && (stock || delivery)) {
+      details.append(el('h4', '', 'Trading Post'))
+      if (stock)
+        details.append(
+          button('In stock · ' + stock.rarity + ' · ' + stock.price + ' coins', () => go('shop', id, 'order-' + id)),
+        )
+      if (delivery) {
+        const reserved = w.partOrder === id
+        details.append(
+          el(
+            'p',
+            '',
+            (reserved ? 'Reserved' : 'Next delivery if reserved') +
+              ' · ' +
+              delivery.rarity +
+              ' · ' +
+              delivery.price +
+              ' coins',
+          ),
+        )
+        details.append(button('View reservations', () => go('shop', id, 'reserve-' + id)))
+      }
+    }
+    details.scrollTop = 0
+  }
+  if ('base' in target) {
+    const missing = slots.filter((s) => !s.fitted).length
+    list.append(el('small', '', missing + ' OF ' + slots.length + ' SOCKETS OPEN'))
+    for (const slot of slots) {
+      for (const id of slot.options) {
+        const { copies } = sources(state, id)
+        const fitted = copies.some((c) => c.item.id === slot.fitted)
+        const free = copies.filter((c) => !c.host).length
+        const status = fitted
+          ? 'Fitted'
+          : free
+            ? free + ' in bag'
+            : copies.length
+              ? 'On other gear'
+              : slot.fitted
+                ? 'Alternative'
+                : 'Missing'
+        const pick = button('', () => show(id))
+        const label = el('span')
+        label.append(el('b', '', ITEMS[id].label), el('small', '', status))
+        pick.append(icon(id), label)
+        tabs.set(id, pick)
+        list.append(pick)
+      }
+    }
+    body.append(list)
+    const first = slots.find((s) => s.slot === target.socket) ?? slots.find((s) => !s.fitted) ?? slots[0]
+    show(state.inventory.items.find((i) => i.id === first.fitted)?.kind ?? first.options[0])
+  } else {
+    body.classList.add('piece-only')
+    show(target.lost)
+  }
+  body.append(details)
+  dlg.append(head, body)
+  dlg.onclose = () => dlg.remove()
+  dlg.addEventListener('keydown', (e) => e.stopPropagation())
+  document.body.append(dlg)
+  dlg.showModal()
+  list.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}

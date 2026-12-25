@@ -2221,6 +2221,21 @@ export class Progression {
     })
   }
 
+  /** Repair exactly one missing reference. This never equips, consumes or creates an item. */
+  repairStand(n: Stand, missingId: string, replacementId: string) {
+    if (!STANDS.includes(n) || !this.buildInfo('stash').completed) return false
+    return this.#change(({ inventory }) => {
+      const replacement = inventory.items.find((item) => item.id === replacementId)
+      if (!replacement || !isWear(replacement.kind)) return false
+      const slot = WEAR[replacement.kind].slot
+      const stand = inspectStand(inventory, n)
+      const wanted = stand?.plan[slot]
+      if (!stand || !wanted || wanted.id !== missingId || wanted.kind !== replacement.kind || stand.worn[slot]) return false
+      wanted.id = replacement.id
+      return true
+    })
+  }
+
   // Only the six clothing slots change. Weapons, holsters, locks, runes and
   // gems remain on the same unique items. All writes are one save transaction.
   updateStand(n: Stand, action: 'save' | 'replace' | 'wear' | 'clear') {

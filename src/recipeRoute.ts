@@ -6,8 +6,8 @@ import { pattern, materials } from './workshop.ts'
 
 export type Ingredient = { label: string; need: number; held: number; pack: number; risk: number }
 
-/** Only positions live on this floor may be followed. Carried goods count once, after pickup. */
-export function recipeRoute(id: ItemKind, state: ProgressionState, sim: CombatSim, field: FieldWork) {
+/** The board counts only banked goods. The field ledger also accounts for the pack. */
+export function recipeBill(id: ItemKind, state: ProgressionState, sim?: CombatSim) {
   const plan = pattern(state, id)
   if (!plan.known) return
   const { cost, label } = ITEMS[id]
@@ -17,7 +17,7 @@ export function recipeRoute(id: ItemKind, state: ProgressionState, sim: CombatSi
     const need = cost[kind]
     if (!need) continue
     const held = state.resources[kind]
-    const pack = sim.perimeter ? 0 : sim.securedLoot[kind]
+    const pack = !sim || sim.perimeter ? 0 : sim.securedLoot[kind]
     rows.push({ label: deposits[kind].name, need, held, pack, risk: pack - bankedOnLoss(kind, pack) })
     if (held + pack < need) missing.add(kind)
   }
@@ -25,6 +25,14 @@ export function recipeRoute(id: ItemKind, state: ProgressionState, sim: CombatSi
   if (plan.material)
     rows.push({ label: materials[plan.material], need: 1, held: state.workshop[plan.material], pack: 0, risk: 0 })
   const ready = plan.ready && !missing.size
+  return { label, rows, ready, missing }
+}
+
+/** Only positions live on this floor may be followed. Carried goods count once, after pickup. */
+export function recipeRoute(id: ItemKind, state: ProgressionState, sim: CombatSim, field: FieldWork) {
+  const bill = recipeBill(id, state, sim)
+  if (!bill) return
+  const { label, rows, ready, missing } = bill
   let node: FieldNode | undefined
   let nearest = Infinity
   if (!sim.passage && sim.perimeter === field.camp) {
