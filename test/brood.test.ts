@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { broodOdds, petNeed, TRAIT_IDS } from '../src/pets.ts'
-import { Progression, petMergeResult, petTrio, sealPetXp } from '../src/progression.ts'
+import { Progression, petCareResult, petMergeResult, petTrio, sealPetXp } from '../src/progression.ts'
 const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-10, a + ' vs ' + b)
 const make = (id: string, traits: string[], xp = 0) => ({
   id,
@@ -87,4 +87,33 @@ test('the seal displays exactly the XP that fits before the cap', () => {
   assert.ok(g.claimGiza(1))
   assert.equal(g.state.pets[0].level, 10)
   assert.equal(sealPetXp(2, g.state.pets[0]), 0)
+})
+
+test('hatching, adulthood and a rank-up match the paid preview without charging for the preview', () => {
+  for (const [stage, level, xp] of [
+    ['egg', 1, 0],
+    ['juvenile', 2, 5],
+    ['adult', 6, petNeed(6) - 10],
+  ] as const) {
+    const g = game({ ...make('a', ['guardian'], xp), level, stage })
+    const essence = g.state.resources.essence
+    const outcome = petCareResult(g.state.pets[0])!
+    assert.equal(g.state.pets[0].stage, stage)
+    assert.equal(g.state.resources.essence, essence)
+    assert.equal(outcome.xp, stage === 'adult' ? 60 : 0)
+    assert.ok(g.petCare('a'))
+    assert.deepEqual(g.state.pets[0], outcome.next)
+    assert.equal(g.state.resources.essence, essence - 1)
+    if (stage === 'adult') assert.equal(outcome.next.xp, 50)
+  }
+})
+test('a final feed lists only usable XP and the full animal cannot consume more', () => {
+  const g = game({ ...make('a', ['fierce'], petNeed(9) - 5), level: 9, rarity: 'Common' })
+  const outcome = petCareResult(g.state.pets[0])!
+  assert.equal(outcome.xp, 5)
+  assert.equal(outcome.next.level, 10)
+  assert.ok(g.petCare('a'))
+  assert.equal(petCareResult(g.state.pets[0]), undefined)
+  assert.equal(g.petCare('a'), false)
+  assert.equal(g.state.resources.essence, 11)
 })

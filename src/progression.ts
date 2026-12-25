@@ -476,7 +476,9 @@ export function petMergeResult(trio: readonly [Pet, Pet, Pet]): Pet {
   return result
 }
 export function sealPetXp(room: 1 | 2, pet: Pet) {
-  const reward = room * FEED_XP
+  return petGrowth(pet, room * FEED_XP)
+}
+function petGrowth(pet: Pet, reward: number) {
   const cap = levelCap(RARITIES.indexOf(pet.rarity))
   let remaining = -pet.xp
   for (let level = pet.level; level < cap && remaining < reward; ++level) remaining += petNeed(level)
@@ -492,6 +494,22 @@ function growPet(pet: Pet, xp: number) {
   }
   if (pet.level >= cap) pet.xp = 0
   if (pet.level >= ADULT_AT) pet.stage = 'adult'
+}
+/** Preview and apply the same one-essence treatment. Never consume a feed at the cap. */
+export function petCareResult(pet: Pet) {
+  const next = { ...pet }
+  let xp = 0
+  if (next.stage === 'egg') next.stage = 'juvenile'
+  else if (next.stage === 'juvenile') {
+    next.stage = 'adult'
+    next.level = Math.max(next.level, ADULT_AT)
+    next.xp = 0
+  } else {
+    xp = petGrowth(pet, FEED_XP)
+    if (!xp) return undefined
+    growPet(next, xp)
+  }
+  return { next, xp }
 }
 export const MOST_PETS = 24
 
@@ -2501,14 +2519,9 @@ export class Progression {
     return this.#change((state) => {
       const pet = state.pets.find((entry) => entry.id === id)
       if (!pet) return false
-      if (pet.stage === 'adult' && pet.level >= levelCap(RARITIES.indexOf(pet.rarity))) return false
-      if (!pay(state, { essence: 1 })) return false
-      if (pet.stage === 'egg') pet.stage = 'juvenile'
-      else if (pet.stage === 'juvenile') {
-        pet.stage = 'adult'
-        pet.level = Math.max(pet.level, ADULT_AT)
-        pet.xp = 0
-      } else growPet(pet, FEED_XP)
+      const treatment = petCareResult(pet)
+      if (!treatment || !pay(state, { essence: 1 })) return false
+      Object.assign(pet, treatment.next)
       return true
     })
   }

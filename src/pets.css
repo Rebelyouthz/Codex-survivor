@@ -403,3 +403,41 @@
   font: 12px/1.35 var(--sans);
   color: #bed6d8;
 }
+.pet-rig .pet-now {
+  grid-column: 1/-1;
+  color: #cedcd8;
+  font: 500 13px/1.35 var(--sans);
+}
+.pet-outfit,
+.pet-next,
+.pet-feed small {
+  display: block;
+  color: #a0e6cd;
+  font: 600 12px/1.4 var(--sans);
+}
+.pet-outfit {
+  margin-top: auto;
+  padding-top: 5px;
+  border-top: 1px solid #b1dbd833;
+  width: 100%;
+}
+.pet-feed {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  border-block: 1px solid #b1dbd833;
+}
+.pet-feed > div {
+  flex: 1 1 145px;
+  font: 500 13px/1.4 var(--sans);
+}
+.pet-feed .pet-warning {
+  color: #ffd090;
+}
+
+.pet-stage > .hideout-actions + p {
+  margin: 8px 0 12px;
+}

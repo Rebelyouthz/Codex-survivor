@@ -4,7 +4,7 @@ import {
   broodOdds,
   bredGrade,
   higherGradeChance,
-  FEED_XP,
+  type PetBuild,
   petReach,
   trainingRank,
   wardTime,
@@ -25,7 +25,16 @@ import {
 } from './pets.ts'
 import type { PetSpecies } from './pets.ts'
 import type { Price } from './purse.ts'
-import { MOST_PETS, petBuild, petTrio, petMergeResult, RARITIES, type Pet, type Progression } from './progression.ts'
+import {
+  MOST_PETS,
+  petBuild,
+  petCareResult,
+  petTrio,
+  petMergeResult,
+  RARITIES,
+  type Pet,
+  type Progression,
+} from './progression.ts'
 
 /**
  * The hatchery's page. One companion stands on the stage with all it can do; below it are its kin, the
@@ -58,7 +67,7 @@ export function petFace(species: PetSpecies, egg = false) {
 }
 export const petName = (pet: Pick<Pet, 'species' | 'stage' | 'nickname'>) =>
   (pet.nickname || PETS[pet.species].name) + (pet.stage === 'egg' ? ' egg' : '')
-const seconds = (n: number) => (Math.round(n * 10) / 10).toString()
+const rounded = (n: number) => (Math.round(n * 10) / 10).toString()
 const giftIcon = { luck: 'luck', rate: 'tempo', damage: 'edge', evasion: 'dodge', health: 'heart' }
 const forage = { wood: 'wood', stone: 'stone', ore: 'ore', scrap: 'scrap', essence: 'essence', goldOre: 'gold ore' }
 const rank = (pet: Pet) => (pet.assignment === 'expedition' ? 1000 : 0) + RARITIES.indexOf(pet.rarity) * 100 + pet.level
@@ -71,9 +80,36 @@ function fact(desk: Desk, icon: string, name: string, text: string, value: strin
   return line
 }
 
-const percent = (n: number) => seconds(n * 100) + '%'
+const percent = (n: number) => rounded(n * 100) + '%'
 function identity(game: Progression, p: Pet) {
   return '#' + (game.state.pets.indexOf(p) + 1) + ' ' + petName(p)
+}
+function treatmentLabel(pet: Pet, next: Pet, xp: number) {
+  const atCap = next.level === levelCap(petBuild(next).grade)
+  const progress = atCap ? 'Max level' : next.xp + ' / ' + petNeed(next.level) + ' XP'
+  const detail =
+    pet.level === next.level
+      ? 'Lv ' + next.level + ' · ' + progress
+      : 'Lv ' +
+        pet.level +
+        ' → ' +
+        next.level +
+        ' · ' +
+        rounded(petDamage(petBuild(pet))) +
+        ' → ' +
+        rounded(petDamage(petBuild(next))) +
+        ' damage'
+  const opens =
+    next.level === pet.level
+      ? ''
+      : { 4: 'Training and harness unlocked', 6: 'Charm unlocked', 7: 'Training rank 2', 10: 'Training rank 3' }[
+          next.level
+        ]
+  return { action: xp ? 'Feed · +' + xp + ' XP' : 'Raise to adult', detail, opens }
+}
+function rigValue(slot: 'harness' | 'charm', build: PetBuild) {
+  if (slot === 'harness') return rounded(petDamage(build)) + ' dmg · ' + petWait(build).toFixed(2) + ' s'
+  return rounded(FEATS[PETS[build.species].call].recharge / callHaste(build)) + ' s · ' + giftText(build)
 }
 function previewMerge(game: Progression, trio: [Pet, Pet, Pet]) {
   const pet = trio[0],
@@ -92,9 +128,9 @@ function previewMerge(game: Progression, trio: [Pet, Pet, Pet]) {
         ' · Lv ' +
         result.level +
         ' · ' +
-        Math.round(petDamage(before)) +
+        rounded(petDamage(before)) +
         ' → ' +
-        Math.round(petDamage(after)) +
+        rounded(petDamage(after)) +
         ' damage',
     ),
   )
@@ -246,8 +282,8 @@ function stage(desk: Desk, pet: Pet) {
       desk,
       pet.species,
       kind.strike.name,
-      kind.strike.text + ' · ' + kind.element + ' · ' + seconds(petReach(build)) + ' m',
-      Math.round(petDamage(build)) + ' dmg · ' + seconds(petWait(build)) + ' s',
+      kind.strike.text + ' · ' + kind.element + ' · ' + rounded(petReach(build)) + ' m',
+      rounded(petDamage(build)) + ' dmg · ' + petWait(build).toFixed(2) + ' s',
     ),
     fact(desk, giftIcon[kind.gift.kind], kind.gift.name, 'Always on while it follows you.', giftText(build)),
     fact(
@@ -255,7 +291,7 @@ function stage(desk: Desk, pet: Pet) {
       'feat-' + kind.call,
       FEATS[kind.call].name,
       kind.callText,
-      'up to ' + seconds(FEATS[kind.call].recharge / callHaste(build)) + ' s',
+      'up to ' + rounded(FEATS[kind.call].recharge / callHaste(build)) + ' s',
     ),
   )
   card.append(facts)
@@ -304,7 +340,14 @@ function stage(desk: Desk, pet: Pet) {
       const title = slot === 'harness' ? 'Harness' : 'Charm'
       const row = make('div')
       const locked = pet.stage !== 'adult' || pet.level < lock
-      row.append(make('strong', '', title + (locked ? ' · Lv ' + lock : '')))
+      row.append(
+        make(
+          'strong',
+          '',
+          title + (locked ? ' · Lv ' + lock : slot === 'charm' ? ' · Base recharge and gift' : ' · Damage and rest'),
+        ),
+      )
+      if (!locked) row.append(make('span', 'pet-now', 'Now · ' + rigValue(slot, build)))
       for (const [id, [name, detail]] of Object.entries(PET_RIG[slot])) {
         const selected = pet[slot] === id
         const part = desk.action(
@@ -316,6 +359,10 @@ function stage(desk: Desk, pet: Pet) {
         )
         part.setAttribute('aria-pressed', String(selected))
         part.append(make('small', '', detail))
+        if (!locked) {
+          const equipped = { ...build, [slot]: selected ? undefined : id }
+          part.append(make('span', 'pet-outfit', (selected ? 'Remove → ' : '') + rigValue(slot, equipped)))
+        }
         row.append(part)
       }
       rig.append(row)
@@ -328,7 +375,7 @@ function stage(desk: Desk, pet: Pet) {
         const plan = { ...build, school: path }
         const label = { tracking: 'Track', warding: 'Guard', hunting: 'Hunt' }[path]
         const effect = {
-          tracking: seconds(petReach(plan)) + ' m detection · +1 patrol find at Lv 10',
+          tracking: rounded(petReach(plan)) + ' m detection · +1 patrol find at Lv 10',
           warding: 'Stops one blow every ' + wardTime(plan) + ' s',
           hunting: 'Seeks champions, hunters and bosses · +' + huntBonus(plan) + '% against them',
         }[path]
@@ -340,7 +387,19 @@ function stage(desk: Desk, pet: Pet) {
           selected ? 'Training paused.' : label + ' · ' + effect,
         )
         opt.setAttribute('aria-pressed', String(selected))
-        opt.append(make('small', '', effect))
+        const summary = make('small', '', effect)
+        if (trainingRank(plan) < 3) {
+          const level = trainingRank(plan) === 1 ? 7 : 10
+          const later = { ...plan, level }
+          const improvement =
+            path === 'tracking'
+              ? rounded(petReach(later)) + ' m'
+              : path === 'warding'
+                ? wardTime(later) + ' s'
+                : '+' + huntBonus(later) + '%'
+          summary.append(make('span', 'pet-next', 'Lv ' + level + ' → ' + improvement))
+        }
+        opt.append(summary)
         school.append(opt)
       }
       rig.prepend(school)
@@ -407,19 +466,29 @@ function stage(desk: Desk, pet: Pet) {
             ),
       )
     }
-    if (pet.level < levelCap(build.grade))
-      actions.append(
+    const care = petCareResult(pet)
+    if (care) {
+      const label = treatmentLabel(pet, care.next, care.xp)
+      const row = make('div', 'pet-feed')
+      const detail = make('div')
+      detail.append(make('strong', '', label.detail))
+      if (label.opens) detail.append(make('small', '', label.opens))
+      if (essence < 1) detail.append(make('small', 'pet-warning', 'Needs 1 essence'))
+      row.append(
+        detail,
         desk.priced(
           desk.action(
             'care-' + pet.id,
-            pet.stage === 'juvenile' ? 'Raise to Lv 4' : 'Feed · +' + FEED_XP + ' XP',
+            label.action,
             () => game.petCare(pet.id),
             essence < 1,
-            kind.name + ' grew.',
+            kind.name + ' · ' + label.detail,
           ),
           { essence: 1 },
         ),
       )
+      actions.append(row)
+    }
     const next = RARITIES[build.grade + 1]
     if (next) {
       const trio = petTrio(game.state.pets, pet.id)
