@@ -3026,7 +3026,11 @@ export class CombatSim {
 
   private guardPassage() {
     const duel = this.guardian
-    if (!duel || duel.mode === 'dead') return
+    if (!duel) return
+    if (duel.mode === 'dead') {
+      if (this.phase === 1) duel.advance(this.player, () => {})
+      return
+    }
     if (!duel.foe) {
       const o = this.activeObjective
       if (o?.id !== 'door1' || this.sealRemaining(o) > 0 || Math.hypot(o.x - this.player.x, o.y - this.player.y) > 8)
@@ -3037,6 +3041,13 @@ export class CombatSim {
       e.radius = 1.12
       e.guise = undefined
       duel.wake(e, o, this.player)
+      this.player.aimX = -Math.sin(duel.face)
+      this.player.aimY = -Math.cos(duel.face)
+      // Do not leave her inside a foot if she crossed the trigger during a dash.
+      if (Math.hypot(this.player.x-e.x,this.player.y-e.y)<3) {
+        this.player.x = e.x + Math.sin(duel.face)*3
+        this.player.y = e.y + Math.cos(duel.face)*3
+      }
     }
     duel.check(this.player)
     duel.advance(this.player, (amount, x, y) => this.hurt(amount, this.player.blocking, 'Ringbreaker', x, y))
@@ -3074,9 +3085,21 @@ export class CombatSim {
     }
     if (this.status !== 'active') return
     const duel = this.guardian
+    if (duel?.mode === 'rise') {
+      duel.advance(this.player, () => {})
+      if (!duel.cinematic) this.player.invulnerable = Math.max(1,this.player.invulnerable)
+      return
+    }
     if (duel?.finishing && duel.foe) {
       if (duel.execute(!!input.finish)) {
         const foe = duel.foe
+        const end = duel.landing()
+        const clamp = Math.min(1, (this.arenaRadius - this.player.radius) / Math.max(1,Math.hypot(end.x,end.y)))
+        this.player.x = end.x * clamp
+        this.player.y = end.y * clamp
+        this.player.z = this.lungeTicks = 0
+        this.player.aimX = Math.sin(duel.face)
+        this.player.aimY = Math.cos(duel.face)
         this.dropChest(foe.x, foe.y, 'ringbreaker', 3)
         this.releaseEnemy(foe)
         duel.foe = undefined
@@ -3163,7 +3186,7 @@ export class CombatSim {
     this.heldReload = Boolean(input.reload)
     this.heldSwap = Boolean(input.swap)
     if (this.guardian) this.guardPassage()
-    if (this.status !== 'active' || this.guardian?.finishing) return
+    if (this.status !== 'active' || this.guardian?.cinematic) return
     if (this.objectives.length) this.interact()
     if (this.profileRun) this.sense()
     if (this.pursuit) {

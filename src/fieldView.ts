@@ -185,6 +185,7 @@ export class FieldView {
   ) {
     const f = this.field
     if (!f) return
+    this.root.visible = !sim?.guardian?.cinematic
     for (const m of this.parts) m.count = 0
     if (!this.width) {
       this.width = this.layer.clientWidth

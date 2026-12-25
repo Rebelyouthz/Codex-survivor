@@ -32,7 +32,7 @@ function earlyWord(): Plugin {
     transformIndexHtml: {
       order: 'post',
       handler: (html, { bundle,filename }) => {
-        if(filename.endsWith('cards.html')) return html
+        if(!filename.endsWith('index.html')) return html
         const large = Object.values(bundle ?? {}).filter((file) => file.type === 'chunk' && !file.isEntry)
         const links = large.map((file) => `<link rel="modulepreload" crossorigin href="./${file.fileName}">`)
         return html.replace('</head>', links.map((link) => '  ' + link + '\n  ').join('') + '</head>')
@@ -61,7 +61,7 @@ export default defineConfig(({ command }) => ({
     : {
         chunkSizeWarningLimit: 2000,
         rollupOptions: {
-          input: ['index.html','cards.html'],
+          input: ['index.html','cards.html','ring.html'],
           output: {
             // The library stays the same from one release to the next, and so does the copy the browser kept.
             manualChunks: (id) => (id.includes('/node_modules/three/') ? 'three' : undefined),

@@ -2095,7 +2095,7 @@ function updateHud(): void {
     world.setRouteTarget(
       objective?.x ?? 0,
       objective?.y ?? 0,
-      sim.guardian?.finishing ? 'off' : (objective?.kind ?? 'off'),
+      sim.guardian?.foe ? 'off' : (objective?.kind ?? 'off'),
     )
   let kind =
     objective?.kind === 'ore'
@@ -2149,8 +2149,9 @@ function updateHud(): void {
         : compassNames[Math.round((Math.atan2(dx, -dy) * 4) / Math.PI + 8) % 8] + ' · ' + Math.ceil(distance) + ' m'
   }
   if (sim.guardian?.foe) {
-    kind = 'GUARDIAN · SALISBURY'
-    guide = sim.guardian.intact ? 'Dodge the marked ground' : 'Watch his fists'
+    const d = sim.guardian
+    kind = (d.enraged ? 'ENRAGED' : 'GUARDIAN') + ' · ' + (6 - d.fallen.length) + ' / 6 STONES'
+    guide = d.wave ? 'Dash through the shockwave' : d.mode === 'smash' ? 'Dodge the slam' : d.mode === 'hurl' ? 'Clear the impact' : d.mode === 'rest' ? 'Strike while he recovers' : d.intact ? 'Watch the stones' : 'Watch his fists'
   } else if (objective?.id === 'door1' && sim.guardian && !sim.sealRemaining(objective)) {
     if (sim.guardian.mode !== 'dead') goal = 'Approach the sealed stairs'
     else guide = 'Follow the arrow · stand on the stairs'
@@ -4267,7 +4268,7 @@ function pointToGoal(p: Location) {
   const t = goalPoint
   const distance = t ? Math.hypot(t.x - p.x, t.y - p.y) : 0
   const hidden =
-    !t || (t === sim?.guardian?.foe && distance < 7) || distance < 1.65 || !!modalKind || claiming || panelOpen
+    !t || !!sim?.guardian?.cinematic || (t === sim?.guardian?.foe && distance < 10) || distance < 1.65 || !!modalKind || claiming || panelOpen
   if (marker.hidden !== hidden) marker.hidden = hidden
   if (hidden || !t) return
   const angle = Math.atan2(t.x - p.x, (p.y - t.y) * 0.87)
@@ -4664,7 +4665,7 @@ function frame(now: number): void {
     else if (!modalKind && !panelOpen && !claiming && settling !== 'no') campaignBeats(active)
     else if (!modalKind && !panelOpen && !claiming && !impactFreeze) {
       // Real-time 60 Hz simulation. Only a deliberate Timebreak slows the clock.
-      accumulator += delta * (active.guardian?.finishing ? 1 : active.timeScale)
+      accumulator += delta * (active.guardian?.cinematic ? 1 : active.timeScale)
       const step = 1 / 60
       while (
         !impactFreeze &&
@@ -4675,12 +4676,13 @@ function frame(now: number): void {
         (active.status === 'active' || active.status === 'surge')
       ) {
         const input: import('./combat').InputFrame = controller.sample()
-        if (active.guardian?.finishing && active.status === 'active') {
+        if (active.guardian?.cinematic && active.status === 'active') {
+          const closing = active.guardian.finishing
           const tap = ringView.takePress()
           input.finish = tap || input.rite || input.special
           active.step(input)
           accumulator -= step
-          if (!active.guardian.finishing) {
+          if (closing && !active.guardian.finishing) {
             inputTime = -Infinity
             toast('Ringbreaker defeated · Collect your hoard, then follow the arrow')
           }
@@ -4947,6 +4949,12 @@ function frame(now: number): void {
   // In the hall of the host the picture steps back and leans towards him: his floor is part of the fight.
   const hosted = screen === 'run' && !!sim?.host.here
   hallView = THREE.MathUtils.damp(hallView, hosted ? 1 : 0, 1.8, delta)
+  if (sim?.guardian?.foe && !sim.guardian.cinematic) {
+    // Let the giant occupy the upper third, clear of the tray, with Liv at the centre of play.
+    const foe = sim.guardian.foe
+    view.x += THREE.MathUtils.clamp((foe.x - hero.x) * .28, -2.05, 2.05)
+    view.z += THREE.MathUtils.clamp((foe.y - hero.y) * .32, -2.75, 1.1)
+  }
   if (hosted) {
     const goat = sim!.enemies.find(isHost)
     if (goat) {
@@ -4982,6 +4990,7 @@ function frame(now: number): void {
     settings.blood,
     fighting,
     padMenus.active,
+    settings.shake,
   )
   camera.updateMatrixWorld()
   world.fitView(camera)
@@ -4994,7 +5003,7 @@ function frame(now: number): void {
   }
   actors.stand.weight = showpiece.weight
   world.stagelight = showpiece.weight
-  fieldView.quiet = screen === 'camp' && showpiece.weight > 0.2
+  fieldView.quiet = ringView.inShot || screen === 'camp' && showpiece.weight > 0.2
   gauge.to('world', performance.now())
   pointToGoal(hero)
   holdMeter(hero)
@@ -5030,7 +5039,16 @@ function frame(now: number): void {
   if (settling === 'no') idle.skip(scene, world.window)
   renderer.shadowMap.autoUpdate = !compactGraphics || sharpness.easy
   renderer.shadowMap.needsUpdate ||= settling !== 'no' || shadowSweep % 2 === 0
-  render(now, delta)
+  if (ringView.staged) {
+    world.ringShot(true)
+    actors.ringShot(true)
+    try {
+      render(now, delta)
+    } finally {
+      actors.ringShot(false)
+      world.ringShot(false)
+    }
+  } else render(now, delta)
   between?.restore()
   gauge.to('drawing', performance.now())
   if (gauge.end(fighting) && settings.gauge && fighting)

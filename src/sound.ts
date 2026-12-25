@@ -220,7 +220,8 @@ export class GameSound {
           'tomb-coffer',
           'pod-seal',
           'field-pin',
-          'stone-heave',
+          'stone-heave','charge','shard','shard-2',
+          'katana-rise-2','katana-rise-3','katana-stab','katana-stab-2','katana-stab-3','katana-3','katana-4',
           'megalith-crash',
           'megalith-crash-2',
           'step-rain',
@@ -238,8 +239,17 @@ export class GameSound {
 
   private nextHunterCry = 0
   fieldCue(key: 'field-pin' | 'pod-seal' | import('./ringbreaker.ts').StoneCue) {
-    if (this.enabled && this.context?.state === 'running')
-      this.assets?.effect(this.take(key), key === 'field-pin' ? 0.55 : 0.72)
+    if (!this.enabled || this.context?.state !== 'running') return
+    const a = this.assets
+    // Close foley first, then the lower sound that travels through the stones.
+    if (key === 'step-stone') a?.effect(key, .63, .14, false, {rate:.66})
+    else if (key === 'megalith-crash') {
+      a?.effect(this.take(key),.83)
+      a?.effect('step-stone',.54,.12,false,{rate:.54,delay:.072})
+    } else if (key === 'pistol') {
+      a?.effect(this.take(key),.91)
+      a?.effect('shard',.34,.1,false,{rate:.65,delay:.046})
+    } else a?.effect(this.take(key), key === 'field-pin' ? 0.55 : key === 'dash' ? .4 : 0.72)
   }
   play(events: readonly CombatEvent[]): void {
     if (!this.enabled || !this.context || !this.output || this.context.state !== 'running') return

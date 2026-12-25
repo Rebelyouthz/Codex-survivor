@@ -6,7 +6,10 @@ import { EMBER, RIME, SpoilsView } from './spoilsView.ts'
 import { Gore } from './gore.ts'
 import { ShotLight, lightBloom } from './shotLight.ts'
 import { claw } from './hunt.ts'
-import { redKnot } from './redKnot.ts'
+import { redKnot, KNOT_TIP, curve } from './redKnot.ts'
+import { finishMotion } from './ringHero.ts'
+import type { RingDuel } from './ringbreaker.ts'
+import type { RingBody } from './ringBody.ts'
 import { Stride } from './stride.ts'
 import { Tumble } from './tumble.ts'
 import { dive } from './shrike.ts'
@@ -3287,24 +3290,43 @@ export class Actors {
     for (const [id, gun] of this.hero.guns) gun.model.visible = id === weapon
   }
 
-  ringReady=false
-  finishPose(pos:THREE.Vector3,target:THREE.Vector3,yaw:number,duel:import('./ringbreaker.ts').RingDuel,twist:number,slash:number,recoil:number) {
-    const shooting=duel.phase===3
-    const weapon=shooting?'pistol':'katana'
-    this.placeHero(pos.x,pos.z,pos.y,weapon)
-    const {rig}=this.hero
-    const swing=duel.phase===1 ? Math.max(0,1-duel.progress*2) : 0
-    rig.root.rotation.set(0,yaw,twist*.21,'YXZ')
-    rig.pose({
-      time:(this.lastMotion??0)+duel.age/260,weapon,
-      profile:shooting?gunProfiles.pistol:undefined,
-      strike:swing,bladeStep:2,stab:shooting?0:slash, recoil,
-      tuck:duel.phase===0?Math.sin(duel.progress*Math.PI)*.65:0,
-    })
-    if(shooting || slash>.16) this.hero.weapon.lookAt(target)
-    this.heroShadow.visible=pos.y<.45
-    this.heroShadow.position.set(pos.x,.02,pos.z)
-    this.reticle.visible=this.guard.visible=false
+  /** Keep suspended missiles and bystanders out of the tracking shot, without despawning them. */
+  private hiddenForRing: THREE.Object3D[] = []
+  ringShot(on: boolean) {
+    if (on) {
+      for (const part of this.root.children) {
+        if (!part.visible || part === this.hero.rig.root || part === this.heroShadow || part === this.trail.mesh || part instanceof THREE.Light) continue
+        this.hiddenForRing.push(part)
+        part.visible = false
+      }
+    } else {
+      for (const part of this.hiddenForRing) part.visible = true
+      this.hiddenForRing.length = 0
+    }
+  }
+
+  ringReady = false
+  private ringClock = -1
+  finishPose(d: RingDuel, body: RingBody) {
+    const { rig, leftPistol, secondary } = this.hero
+    const dt = this.ringClock < 0 ? 1 : (d.clock - this.ringClock) / 60
+    this.ringClock = d.clock
+    this.placeHero(d.start.x, d.start.y, 0, 'katana')
+    const { hero, pistol, kickAt, trail } = finishMotion(d, body, rig, d.clock / 60)
+    // The pistol comes from her left hip. Keep the katana visible through the entire draw.
+    secondary.visible = pistol
+    leftPistol.action.position.z = -0.056 * kickAt
+    leftPistol.magazine.position.set(0, 0, 0)
+    leftPistol.magazine.rotation.set(0, 0, 0)
+    this.heroShadow.visible = hero.y < 0.45
+    this.heroShadow.position.set(hero.x, 0.02, hero.z)
+    this.reticle.visible = this.guard.visible = false
+    this.trail.update(rig.right, dt, trail)
+    return {
+      hero: hero.clone(),
+      muzzle: secondary.localToWorld(new THREE.Vector3(0, 0.088, gunProfiles.pistol.length + (this.extensions.pistol || 0))),
+      blade: rig.right.localToWorld(new THREE.Vector3(curve(1) + 0.022, 0, KNOT_TIP)),
+    }
   }
   private emberTick = -1
   fallTime = 0
@@ -3651,7 +3673,15 @@ export class Actors {
     this.light.intensity *= Math.exp(-dt * 12)
     for (const mesh of this.batches) mesh.count = 0
     this.shelf.begin()
-    this.animateHero(sim, dt)
+    // RingView solves the actor against the animated boss. A second locomotion pose here
+    // would reset the cloth clock and overwrite the sword trail between each contact.
+    if (!sim.guardian?.finishing) {
+      if (this.ringClock >= 0) {
+        this.ringClock = -1
+        this.previousTick = undefined
+      }
+      this.animateHero(sim, dt)
+    }
     if (sim.route || sim.endless) this.scout(sim)
     this.spill = Math.round(120 * this.effects.density)
     this.creatures.gore = this.effects.blood

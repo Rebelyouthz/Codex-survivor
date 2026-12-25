@@ -608,6 +608,22 @@ export class World {
     this.setBiome('salisbury')
   }
 
+  /** Keep the existing daylight and shadows, while the near set fills the camera. */
+  private masked:THREE.Object3D[]=[]
+  ringShot(on:boolean) {
+    if(on) {
+      for(const child of this.root.children) {
+        if(child.visible && !(child instanceof THREE.Light)) {
+          child.visible=false
+          this.masked.push(child)
+        }
+      }
+    } else {
+      for(const child of this.masked)child.visible=true
+      this.masked.length=0
+    }
+  }
+
   /** Put up a place in one go. */
   setBiome(...place: Parameters<World['raise']>) {
     this.approach(...place)

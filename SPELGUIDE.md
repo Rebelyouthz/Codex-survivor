@@ -14,9 +14,11 @@ Navigate with the D-pad or LS, select with A, go back with B, cycle with LB/RB a
 
 Open the map from the minimap, **M** or Pause. The journal includes story replays, quests, challenges, achievements and a codex. Select the pack for equipment and options.
 
-At Stonehenge, charge the rune, break the seal and approach the stairs. The Ringbreaker rises under the gate. Dodge the circles before each stone lands. When all six have fallen, watch for his fists.
+At Stonehenge, charge the rune, break the seal and approach the stairs. The Ringbreaker punches through the ground and rises under the gate. The field pauses until his boot lands. Keep moving until he commits, then leave the marked circle. From half health he attacks faster and each new impact sends out a second, expanding ring. Dash through it, or move beyond its reach. The centre is safe once the stone has hit. When all six stones have fallen, watch for his fists.
 
 At 5% health, press the right stick **R3**, press **F** or tap the shrinking ring once for each move. Vault onto his back, break the stone, strike the open collar and fire through the visor. If you miss, a longer window opens for that move. Collect the glowing chest before following the arrow onto the stair treads.
+
+The standalone rehearsal on the website, **ring.html**, plays the entrance and a staged throw, or goes straight to the four interactive finishing moves. It uses no campaign save.
 
 In the first sector of the second expedition, track the cyan capsule on the map. Stay beside it until the hatch opens. Meet Elias at the hearth and bring him the Echo Shard from the second sector to gain five extra hit points on future runs.
 

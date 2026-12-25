@@ -30,7 +30,7 @@ test('Only the first expedition has a Ringbreaker. The gate holds until the four
     d = s.guardian!,
     e = d.foe!
   assert.equal(d.mode, 'rise')
-  for (let i = 0; i < 139; i++) s.step(idle)
+  for (let i = 0; i < 259; i++) s.step(idle)
   assert.equal(s.phase, 1)
   assert.equal(s.objectives[3].progress, 0)
   e.health = e.maxHealth * 0.051
@@ -57,6 +57,11 @@ test('Only the first expedition has a Ringbreaker. The gate holds until the four
   assert.equal(s.chests.length, 1)
   assert.equal(s.chests[0].source, 'ringbreaker')
   assert.ok(s.chests[0].grade >= 3)
+  assert.equal(s.player.x, d.landing().x)
+  assert.equal(s.player.y, d.landing().y)
+  assert.equal(s.phase, 1)
+  s.player.x = s.objectives[3].x
+  s.player.y = s.objectives[3].y
   for (let i = 0; i < 66; i++) s.step(idle)
   assert.equal(s.phase, 2)
   assert.equal(s.chests.length, 1)
@@ -90,4 +95,59 @@ test('Hoard prefers an absent weapon and an understocked mod, with one permanent
   assert.ok(s.haul?.gifts.some((g) => g.gear))
   assert.ok(s.haul?.gifts.some((g) => g.part && g.id !== 'wrap'))
   assert.ok(s.haul?.gifts.some((g) => g.card))
+})
+
+test('Emergence suspends field threats and releases the controls after the stomp', () => {
+  const s = duel(),
+    d = s.guardian!
+  const start = [s.tick, s.player.x, s.player.y, s.player.health, s.elapsed]
+  while (d.mode === 'rise' && d.clock < 300) s.step({ ...idle, moveX: 1, attack: true })
+  assert.equal(d.clock, 246)
+  assert.equal(d.mode, 'hunt')
+  assert.deepEqual([s.tick, s.player.x, s.player.y, s.player.health, s.elapsed], start)
+  assert.equal(d.cues.filter((c) => c === 'megalith-crash').length, 3)
+  s.step({ ...idle, moveX: 1 })
+  assert.equal(s.tick, Number(start[0]) + 1)
+})
+test('Enrage never retimes a locked throw. The next impact launches a single expanding wave, with a safe centre', () => {
+  const d = duel().guardian!,
+    e = d.foe!
+  const p = { x: e.x, y: e.y + 10, z: 0 }
+  const hits: number[] = []
+  const advance = () => d.advance(p, (n) => hits.push(n))
+  for (let i = 0; i < 460 && d.mode !== 'hurl'; i++) advance()
+  assert.equal(d.mode, 'hurl')
+  const duration = d.windup
+  e.health = e.maxHealth * 0.49
+  d.check(p)
+  assert.ok(d.enraged)
+  assert.equal(d.windup, duration)
+  for (let i = 0; i < duration; i++) advance()
+  assert.deepEqual(hits, [19])
+  for (let i = 0; i < 290 && d.mode !== 'hurl'; i++) advance()
+  assert.equal(d.mode, 'hurl')
+  assert.ok(d.windup < duration)
+  p.x += 4
+  const quick = d.windup
+  for (let i = 0; i < quick + 64; i++) advance()
+  assert.deepEqual(hits, [19, 12])
+  assert.equal(d.wave, 0)
+})
+test('Cinematic execution survives retries, kills once and only consumes the interrupted monolith once', () => {
+  const s = duel(),
+    d = s.guardian!
+  for (let i = 0; i < 400 && d.mode !== 'lift'; i++) s.step(idle)
+  d.foe!.health = 1
+  s.step(idle)
+  for (let i = 0; i < 2500 && d.finishing; i++) {
+    s.step({ ...idle, finish: d.waiting && d.misses >= 1 })
+  }
+  assert.equal(d.fallen.length, 1)
+  assert.equal(d.mode, 'dead')
+  assert.equal(d.cues.filter((c) => c === 'pistol').length, 1)
+  assert.equal(d.cues.filter((c) => c === 'katana-stab').length, 1)
+  assert.equal(d.execute(true), false)
+  for (let i = 0; i < 240; i++) s.step(idle)
+  assert.equal(s.chests.filter((c) => c.source === 'ringbreaker').length, 1)
+  assert.ok(d.age >= 190)
 })

@@ -68,8 +68,8 @@ export function cutAway(material: THREE.Material, tree = false) {
            float depth = max(0.01, length(ray));
            vec3 offset = propWorld - duelFocus.xyz;
            float along = clamp(dot(offset,ray) / (depth * depth), 0.0, 1.0);
-           float radius = mix(2.55, 1.15, along) * duelFocus.w;
-           if (along > 0.025 && length(offset - ray * along) < radius) discard;
+           float radius = mix(3.45, 2.45, along) * duelFocus.w;
+           if (dot(offset,ray) > -depth*1.35 && length(offset - ray * along) < radius) discard;
          }
          vec3 chest = vec3(heroGround.x, ${CHEST}, heroGround.y);
          vec3 look = cameraPosition - chest;

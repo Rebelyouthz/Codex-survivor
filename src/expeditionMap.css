@@ -225,67 +225,6 @@
     padding: 8px 5px;
   }
 }
-.last-strike #hud > :not(.hud-top),
-.last-strike .touch-controls,
-.last-strike #hud .hud-top > :not([data-action='pause']) {
-  visibility: hidden !important;
-  pointer-events: none !important;
-}
-#finishing-blow:not([hidden]) {
-  display: flex;
-  position: fixed;
-  inset: auto auto max(8%, env(safe-area-inset-bottom)) 50%;
-  transform: translateX(-50%);
-  align-items: center;
-  gap: 14px;
-  z-index: 90;
-  touch-action: manipulation;
-  white-space: nowrap;
-  letter-spacing: 0.08em;
-  font:
-    600 clamp(12px, 1.8vmin, 17px) Georgia,
-    serif;
-  color: #ffebbe;
-  background: linear-gradient(90deg, transparent, #100b08ef 18%, #100b08df 84%, transparent);
-  padding: 10px 24px;
-  text-shadow: 0 2px 6px black;
-  text-transform: uppercase;
-  border: 0;
-  cursor: pointer;
-}
-#finishing-blow b {
-  display: grid;
-  place-items: center;
-  isolation: isolate;
-  width: 74px;
-  height: 74px;
-  border-radius: 50%;
-  font: 900 19px system-ui;
-  background: conic-gradient(#ffe69b var(--time), #432923 var(--time));
-  box-shadow:
-    0 0 0 2px #160e08,
-    0 0 0 3px #be915cd9,
-    0 3px 25px #130a03;
-}
-#finishing-blow b::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  background: radial-gradient(#5b2b1f, #160f0c);
-  border-radius: 50%;
-  width: 62px;
-  height: 62px;
-}
-@media (max-width: 480px) {
-  #finishing-blow:not([hidden]) {
-    flex-direction: column;
-    gap: 9px;
-    font-size: 12px;
-    padding: 8px 20px;
-    bottom: 10%;
-  }
-}
-
 .scene-name .talker.elias {
   display: grid;
   place-items: center;

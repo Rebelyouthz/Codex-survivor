@@ -9,6 +9,22 @@ import { ScarfPanel } from './scarf.ts'
 import { LEG, Stride } from './stride.ts'
 import type { WeaponId } from './combat.ts'
 
+/** Authored root-space constraints. A shared solution drives both gloves and the prop sockets. */
+export interface ContactPose {
+  time: number
+  pelvis: THREE.Vector3
+  spine: THREE.Euler
+  gaze: THREE.Euler
+  feet: { point: THREE.Vector3; pitch: number }[]
+  right: THREE.Vector3
+  blade: THREE.Quaternion
+  left: THREE.Vector3
+  palm: THREE.Quaternion
+  linked: number
+  air: number
+  turn: number
+}
+
 export interface LivPose {
   collapse?: number
   time: number
@@ -1804,14 +1820,69 @@ export class LivRig {
     }
     const wind = (move * 0.76 + 0.55 * dash) * lerp(1, 0.4 + 0.6 * Math.max(0, forward), on) + stop * 0.42 + 0.12 * (1 + sin(time * 2.15))
     const trail = turn + strafe * run * 0.94 + twist * 0.69 + bank * 0.74
+    this.drape(time, dt, wind, trail, gait, move, dash, lerp(1, forward, on), strafe * on)
+  }
+
+  /** Motion with two planted soles and shot-specific hand targets, independent of the locomotion cycle. */
+  perform(p: ContactPose) {
+    const { hips, chest, head, right, left } = this
+    const dt = p.time - this.lastTime
+    this.lastTime = p.time
+    hips.position.copy(p.pelvis)
+    hips.rotation.set(p.spine.x * 0.36, p.spine.y * 0.4, p.spine.z * 0.46, 'YXZ')
+    relative(chest.position, hips, 0, 0.105, 0)
+    chest.rotation.copy(p.spine)
+    relative(head.position, chest, 0, 0.631, 0.031)
+    head.rotation.copy(p.gaze)
+    for (const mark of this.marks) {
+      mark.position.copy(chest.position)
+      mark.quaternion.copy(chest.quaternion)
+    }
+    for (const { foot, s, hip, shin, upper } of this.sides) {
+      const boot = p.feet[s < 0 ? 0 : 1]
+      foot.position.copy(boot.point)
+      foot.rotation.set(boot.pitch, s * 0.11, 0, 'YXZ')
+      relative(hip.position, hips, s * 0.104, 0, 0)
+      this.pole.set(s * 0.26 + hips.rotation.y, 0, 1)
+      this.bend(hip, shin, foot.position, thigh / 1000, 0.439)
+      relative(upper.position, chest, s * 0.222, 0.366, 0.006)
+    }
+    right.quaternion.copy(p.blade)
+    left.quaternion.copy(p.palm).slerp(right.quaternion, p.linked)
+    right.position.copy(p.right)
+    left.position.copy(p.left).lerp(relative(this.point, right, 0, 0, -KNOT_GRIP), p.linked)
+    // Tether the fingers to a reachable volume. For two-handed cuts move the whole grip
+    // together, so the off hand doesn't float off the pommel on the follow-through.
+    for (let pass = 0; pass < 3; pass++) {
+      for (const { s, upper } of this.sides) {
+        const grip = s > 0 ? right : left
+        const reach = this.point.subVectors(upper.position, grip.position)
+        const d = reach.length()
+        if (d <= 0.656) continue
+        reach.multiplyScalar((d - 0.656) / d)
+        grip.position.add(reach)
+        ;(s > 0 ? left : right).position.addScaledVector(reach, p.linked)
+      }
+    }
+    for (const { s, upper, lower, hand } of this.sides) {
+      const grip = s > 0 ? right : left
+      hand.position.copy(grip.position)
+      hand.quaternion.copy(grip.quaternion)
+      this.pole.set(s * 0.78, -0.73, -0.76)
+      this.bend(upper, lower, grip.position, arm / 1000, 0.321)
+    }
+    this.drape(p.time, dt, 0.18 + p.air, p.turn, p.time * 6, p.air, 0, 1, 0)
+  }
+
+  private drape(time: number, dt: number, wind: number, trail: number, gait: number, move: number, dash: number, ahead: number, strafe: number) {
+    const { chest, head, hips } = this
     relative(this.cloth.scarf[0].position, chest, -0.129, 0.406, -0.102)
     relative(this.cloth.short[0].position, chest, -0.109, 0.417, -0.116)
     relative(this.cloth.pony[0].position, head, 0, 0.132, -0.169)
     this.spineAxis.subVectors(this.head.position, this.hips.position)
     // The air comes from where she is going, whichever way she faces.
-    const ahead = lerp(1, forward, on)
-    this.longPanel.update(this.cloth.scarf, 0.128, hips.position, this.spineAxis, time, dt, move, dash, trail, gait, ahead, strafe * on)
-    this.shortPanel.update(this.cloth.short, 0.119, hips.position, this.spineAxis, time, dt, move, dash, trail, gait, ahead, strafe * on)
+    this.longPanel.update(this.cloth.scarf, 0.128, hips.position, this.spineAxis, time, dt, move, dash, trail, gait, ahead, strafe)
+    this.shortPanel.update(this.cloth.short, 0.119, hips.position, this.spineAxis, time, dt, move, dash, trail, gait, ahead, strafe)
     this.flow(this.cloth.pony, 0.094, time + 0.14, dt, wind, trail, gait)
     this.root.updateWorldMatrix(true, false)
     this.sash.update(this.root.matrixWorld, hips, this.limbs, dt, time)
