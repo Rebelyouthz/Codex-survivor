@@ -463,7 +463,24 @@ export class GameSound {
           this.tone('clip', 900, 480, 0.13, 0.14, 'triangle')
           break
         case 'power':
-          if (event.powerId === 'quake') this.tone('fault', 133, 29, 0.46, 0.39, 'triangle')
+          if (event.powerId === 'lodestar') {
+            if (event.powerPhase === 'cast') {
+              this.tone('weight-fall', event.source === 'eclipse' ? 1260 : 510, 85, 0.4, 0.14, 'triangle')
+              this.noise('chain-slide', 4200, 0.25, 0.09)
+            } else {
+              this.noise('bronze-impact', 410, 0.21, 0.42)
+              this.tone('bronze-thump', 137, 31, 0.44, 0.48, 'sine')
+              this.tone('bronze-rim', 742, 704, 0.61, 0.088, 'triangle', 0.027)
+              if (event.source === 'eclipse') this.noise('corona', 2060, 0.58, 0.19)
+            }
+          } else if (event.powerId === 'sunbee') {
+            if (event.powerPhase === 'cast') this.tone('bee-wings', 170, 389, 0.3, 0.04, 'triangle')
+            else this.tone('bee-tip', 1420, 265, 0.12, 0.1, 'sine')
+          } else if (event.powerId === 'sandclock') {
+            const out = event.powerPhase === 'cast'
+            this.noise('grain-shift', out ? 5400 : 2900, 0.42, 0.125)
+            this.tone('grain-hiss', out ? 880 : 310, out ? 310 : 880, 0.34, 0.036, 'sine')
+          } else if (event.powerId === 'quake') this.tone('fault', 133, 29, 0.46, 0.39, 'triangle')
           else if (event.powerId === 'blades') {
             this.noise('unsheathe', 5200, 0.2, 0.2)
             this.tone('blade-ring', 2093, 1980, 0.5, 0.07, 'sine')

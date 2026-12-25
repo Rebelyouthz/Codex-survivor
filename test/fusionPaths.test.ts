@@ -49,11 +49,11 @@ test('Conductor hits one more target and Forked Sky strikes a fresh target once 
   const quick = power('lightning', 3, { cycle: 2 })
   assert.equal(quick['nextPowerTick'].lightning - 120, Math.round((207 - 42) * 0.84))
 })
-test('all eleven powers and fourteen manual weapons can roll a specific technique, and each hand is distinct', () => {
+test('manual weapons and automatic powers can roll a specific technique, and each hand is distinct', () => {
   for (const card of [
     ...MANUALS.map((m) => ({ ...m, level: 2, nextLevel: 3 })),
     { ...offer('katana', 3), kind: 'manual' as const },
-    ...['lightning', 'meteor', 'aura', 'waterfall', 'rift', 'nova', 'quake', 'pyre', 'orbit', 'blades', 'scythe'].map(
+    ...['lightning', 'meteor', 'aura', 'waterfall', 'rift', 'nova', 'quake', 'pyre', 'orbit', 'blades', 'scythe', 'sunbee', 'sandclock', 'lodestar'].map(
       (id) => offer(id, 3),
     ),
   ]) {
@@ -67,8 +67,8 @@ test('all eleven powers and fourteen manual weapons can roll a specific techniqu
     if (card.kind === 'power' || card.id === 'katana') assert.ok(!options.has('fork'))
   }
 })
-test('twenty-three fusions require both caps, work in either order and reset between runs', () => {
-  assert.equal(unisons.length, 23)
+test('twenty-four fusions require both caps, work in either order and reset between runs', () => {
+  assert.equal(unisons.length, 24)
   for (const [a, b] of unisons) {
     for (const [x, y] of [
       [a, b],

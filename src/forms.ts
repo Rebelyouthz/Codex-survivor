@@ -78,6 +78,18 @@ export const forms: Record<WeaponId | SurvivorPowerId, Pattern> = {
     'Trinity',
     'Three impacts in a triangle, 0.1 s apart. Each deals 62% at 69% radius. Shared limit of 105% per foe.',
   ),
+  lodestar: pattern(
+    'Pendulum',
+    'The weight swings through the mark twice, at 75% then 40% damage. Only the first impact pushes.',
+  ),
+  sunbee: pattern(
+    'Waggle Dance',
+    'Two bees flank one joint. One sting and one shared mark exposing 15% more damage instead of 10%.',
+  ),
+  sandclock: pattern(
+    'Hourglass',
+    'All grains hang at full reach for 0.30 s, then reverse together. Each grain hits once per direction.',
+  ),
   scythe: pattern(
     'Twin Reaping',
     'Sweep 150° ahead and behind at once. 90% damage per edge. Full Moon covers both halves.',

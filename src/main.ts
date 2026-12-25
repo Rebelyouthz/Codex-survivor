@@ -1676,6 +1676,9 @@ const powerNames: Record<SurvivorPowerId, string> = {
   pyre: 'Cinder Trail',
   orbit: 'Twin Moons',
   blades: 'Spinning Blades',
+  lodestar: 'Lodestar',
+  sandclock: 'Sand Clock',
+  sunbee: 'Sun Bee',
   scythe: 'Reaper’s Scythe',
   lightning: 'Lightning',
 }
@@ -3134,6 +3137,15 @@ function showCards(redrawn = false): void {
     'cards',
     '<span class="kicker">RUN LEVEL ' +
       run.level +
+      (run.solarEclipse
+        ? ' · AUTO ' +
+          run.automaticCount +
+          '/' +
+          run.automaticSlots +
+          ' · ' +
+          (run.automaticSlots - run.automaticCount) +
+          ' FREE'
+        : '') +
       '</span><h2 id="modal-heading">Select upgrade</h2><div class="cards"></div>',
     true,
   )

@@ -1,3 +1,4 @@
+import { skyDamage, skyWait, orbitRadius, grains, beeTime, beeRange, grainReach } from './eclipse.ts'
 import { ALL_CALLING_CARDS, callingMetric } from './callings.ts'
 import { POWER_QUALITY, STRENGTH } from './deal.ts'
 import { manualGrowth, passiveWeight, powerWeight, type PathId } from './refinement.ts'
@@ -42,6 +43,35 @@ export function cardMetric(
   if (id === 'watch-eye') return number(4 + 1.5 * p) + ' m · rear half'
   if (id === 'trail-nose') return number(5 + 2 * p) + ' m · 1 trail'
   if (id === 'wing-guard') return number(Math.max(4, 13 - 1.25 * p)) + ' s recovery'
+  const skyBonus = (b ? 1.16 : 1) * strength * (1 + 0.04 * Math.max(0, rank - 5)) * (1 + 0.12 * branch('focus'))
+  if (id === 'lodestar')
+    return (
+      number(orbitRadius(n, branch('signature'), a)) +
+      ' m · ' +
+      (form ? '75% + 40% of ' : '') +
+      number(skyDamage(id, n) * skyBonus) +
+      ' damage'
+    )
+  if (id === 'sandclock')
+    return (
+      grains(n, branch('signature')) +
+      ' grains · ' +
+      number(grainReach(branch('technique'), a)) +
+      ' m · ' +
+      number(skyDamage(id, n) * skyBonus) +
+      ' each'
+    )
+  if (id === 'sunbee')
+    return (
+      number(beeRange(branch('signature'), a)) +
+      ' m · +' +
+      ((form ? 15 : 10) + 5 * branch('echo')) +
+      '% vs armour · ' +
+      number(beeTime(branch('technique')) / 60) +
+      ' s · ' +
+      number(skyDamage(id, n) * skyBonus) +
+      ' damage'
+    )
   const stats: Record<string, string> = {
     'still-hand': '−' + number(5 * p) + '% spread · 0.4 s',
     'two-breaths': number(0.35 + 0.14 * p) + ' s · 35% guard',

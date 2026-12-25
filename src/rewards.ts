@@ -95,6 +95,50 @@ function gem(x: number, y: number, r: number, shade: string, face: string, light
 }
 
 const weaponArt = {
+  lodestar:
+    disc('421d25', 27) +
+    disc('b27132', 25) +
+    disc('211d27', 23) +
+    radial(12, paint('ffe6a0', 'M31 6h2v4h-2Z')) +
+    disc('ffc451', 8, 32, 14) +
+    disc('442435', 4, 32, 14) +
+    paint('89421e', 'M19 21 45 21 55 47 49 52 15 52 9 47Z') +
+    paint('ffca6b', 'M19 21H45L54 46H10Z') +
+    paint('fff4cd', 'M19 21H31L23 45H11Z') +
+    paint('c06a30', 'M42 22 51 46H41L37 22Z') +
+    paint('692122', 'M32 21 41 34 32 47 23 34Z') +
+    paint('fff9da', 'M32 26 36 34 32 42 28 34Z') +
+    shine,
+  sandclock:
+    pair(paint('8d572b', 'M12 8h5v48h-5z') + paint('ffdfa0', 'M12 9h2v45h-2z')) +
+    paint('91f5f4', 'M17 8H47Q47 23 35 32Q47 41 47 56H17Q17 41 29 32Q17 23 17 8Z') +
+    paint('184259', 'M20 10H44Q44 22 33 32Q44 43 44 54H20Q20 43 31 32Q20 22 20 10Z') +
+    paint('ffca61', 'M22 18Q29 19 42 16L32 32ZM19 54L32 43 45 54Z') +
+    disc('fff6c1', 1.8, 32, 35) +
+    disc('ffe2a6', 1.3, 32, 40) +
+    paint('c77a32', 'M8 3H56V11H8ZM8 54H56V62H8Z') +
+    paint('ffdd88', 'M8 3H56V7H8ZM8 54H56V58H8Z') +
+    shine,
+  sunbee:
+    radial(12, paint('bc7630', 'M30 14 32 2 34 14Z')) +
+    disc('ffba31', 19) +
+    disc('5b2e1d', 16) +
+    pair(
+      paint('defaff', 'M26 27Q4 6 2 26Q3 39 25 34Q4 37 10 46Q21 55 30 33Z') +
+        paint('60bed8', 'M4 23 24 31 7 28ZM11 45 24 36 20 44Z'),
+    ) +
+    paint('281827', 'M21 25 32 10 43 25 41 42 32 59 23 42Z') +
+    paint('ffd05a', 'M22 25H42L41 31H23ZM24 36H40L38 42H26ZM27 46H37L32 54Z') +
+    disc('fff8ce', 3, 28, 21) +
+    disc('fff8ce', 3, 36, 21) +
+    shine,
+  eclipse:
+    radial(16, paint('ff9b35', 'M29 12 33 0 35 12Z')) +
+    disc('ef7524', 25) +
+    disc('fff6b8', 22) +
+    disc('221c35', 19, 33, 30) +
+    disc('0b0b17', 17, 34, 29) +
+    paint('fff8be', 'M2 42 15 39 17 30 19 39 34 42 19 44 17 54 15 44Z'),
   sunspike:
     paint('5a241c', 'M3 55 42 13 50 21 10 62Z') +
     paint('f59b27', 'M4 55 43 14 46 17 7 58ZM11 39 25 53 30 48 16 34Z') +

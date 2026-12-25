@@ -7,6 +7,9 @@ import { BUILDINGS, IMPLANTS, ITEMS, SKILLS, normalizeSave } from '../src/progre
 import { lootIcon } from '../src/rewards.ts'
 
 const powers: Record<SurvivorPowerId, true> = {
+  lodestar: true,
+  sunbee: true,
+  sandclock: true,
   aura: true,
   meteor: true,
   waterfall: true,

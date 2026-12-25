@@ -1,5 +1,5 @@
 import { piecesOf, SETS } from './sets.ts'
-import { CARDS, EXTRAS, MANUALS, SYNERGIES, VAULT, type CardClock, type CombatSim } from './combat.ts'
+import { ARMS, CARDS, EXTRAS, MANUALS, SYNERGIES, VAULT, type CardClock, type CombatSim } from './combat.ts'
 import { SEALED } from './arsenal.ts'
 import { ALL_CALLING_CARDS, callingOf } from './callings.ts'
 import { attuned } from './coffer.ts'
@@ -24,7 +24,12 @@ export interface TrayEntry {
   key?: string
 }
 
-const catalog = new Map([...MANUALS, ...EXTRAS, ...SYNERGIES, ...VAULT, ...SEALED, ...CARDS, ...ALL_CALLING_CARDS].map((card) => [card.id, card]))
+const catalog = new Map(
+  [...ARMS, ...MANUALS, ...EXTRAS, ...SYNERGIES, ...VAULT, ...SEALED, ...CARDS, ...ALL_CALLING_CARDS].map((card) => [
+    card.id,
+    card,
+  ]),
+)
 const FIRE = '#ff9a4a',
   ICE = '#7fe3ff',
   VOLT = '#b7a2ff',
@@ -41,6 +46,9 @@ const tints: Record<string, string> = {
   pyre: FIRE,
   orbit: ICE,
   blades: '#cfe0ee',
+  lodestar: '#ffc574',
+  sunbee: '#ffe259',
+  sandclock: '#75ede7',
   scythe: '#ff8f86',
   ravens: '#b3c3e6',
   hands: '#b9c89a',
@@ -95,10 +103,21 @@ export function trayEntries(sim: CombatSim, touch: boolean): TrayEntry[] {
   for (const id of sim.loadout)
     add(id, 'manual', { key: touch || sim.loadout.length < 2 || id === sim.currentWeapon ? undefined : '1' })
   if (sim.canDash) add('dash', 'manual', { key: touch ? undefined : 'Space' })
-  for (const id of Object.keys(levels)) if (levels[id] > 0 && catalog.get(id)?.kind === 'power') {
-    const pair = combinedAuto(levels,id)
-    if(pair?.[1]!==id) add(id,'auto',pair?{title:pair[2]+' · '+cardTitle(pair[0])+' + '+cardTitle(pair[1])}:{})
-  }
+  for (const id of Object.keys(levels))
+    if (levels[id] > 0 && catalog.get(id)?.kind === 'power') {
+      const pair = combinedAuto(levels, id)
+      if (pair?.[1] === id) continue
+      add(
+        id,
+        'auto',
+        pair
+          ? {
+              icon: id === 'lodestar' ? 'eclipse' : id,
+              title: pair[2] + ' · ' + cardTitle(pair[0]) + ' + ' + cardTitle(pair[1]),
+            }
+          : {},
+      )
+    }
   const calling = callingOf(sim.calling)
   if (calling)
     add('calling', 'passive', { icon: 'calling-' + calling.id, title: calling.name + ' · ' + calling.gift, tint: calling.tint })
@@ -199,6 +218,9 @@ const moves: Record<string, keyof typeof gestures> = {
   'cinder-step': 'flare',
   orbit: 'circle',
   blades: 'circle',
+  lodestar: 'circle',
+  sunbee: 'jolt',
+  sandclock: 'circle',
   scythe: 'slash',
   ravens: 'slash',
   hands: 'slam',

@@ -1198,7 +1198,8 @@ export class HideoutPanel {
     )
     const state = this.progression.state
     for (const id of keys(CIRCUITS)) {
-      if ((id === 'orbit' || id === 'pyre') && !state.vault.some((c) => c.id === id)) continue
+      if (['orbit', 'pyre', 'lodestar', 'sunbee', 'sandclock'].includes(id) && !state.vault.some((c) => c.id === id))
+        continue
       const [name, ...mods] = CIRCUITS[id]
       const mask = state.tuning[id] ?? 0
       const panel = element('article', 'circuit-card')

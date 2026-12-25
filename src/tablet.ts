@@ -106,7 +106,7 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
             MAX_RANK +
             ' · ' +
             pair[3] +
-            (twinPowers.includes(pair) ? ' Frees one automatic slot.' : '') +
+            (pair[0] !== 'lodestar' && twinPowers.includes(pair) ? ' Frees one automatic slot.' : '') +
             (['lightning', 'meteor', 'aura'].includes(pair[0])
               ? ' Orb every 3.6 s · 13 m range · 2.4 m base radius.'
               : ''),
@@ -202,6 +202,7 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
     child.textContent = text
     return child
   }
+  const eclipse = unlock?.[0] === 'lodestar'
   const icon = node('span', 'card-icon')
   icon.setAttribute('aria-hidden', 'true')
   icon.dataset.power = card.id
@@ -214,7 +215,7 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
   } else if (art >= 0) {
     icon.classList.add('painted')
     icon.style.setProperty('--pos', ((art % 4) * 100) / 3 + '% ' + (Math.floor(art / 4) * 100) / 3 + '%')
-  } else icon.innerHTML = lootIcon(card.id)
+  } else icon.innerHTML = lootIcon(eclipse ? 'eclipse' : card.id)
 
   const rank = node('small', 'card-rank')
   const environment = FIELD_CARDS.some((c) => c.id === card.id)
@@ -242,6 +243,7 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
     metric.append(part.text)
     if (part.now) metric.append(node('s', '', part.was), node('b', '', part.now), part.rest ?? '')
   }
+  if (eclipse) metric.textContent = '100 base · 35 outer ring · +1 free slot'
   if (card.kind === 'slot') metric.textContent = slotLine(card.id, run)
   const growth = node('span', 'card-growth')
   if (card.kind === 'slot' || card.id.startsWith('supply-')) growth.textContent = 'At once'
@@ -259,9 +261,10 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
   const theme =
     gun >= 0
       ? gun
-      : ['meteor', 'pyre', 'quake', 'flame', 'edge'].includes(card.id) || card.kind === 'manual'
+      : ['lodestar', 'sunbee', 'meteor', 'pyre', 'quake', 'flame', 'edge'].includes(card.id) || card.kind === 'manual'
         ? 1
-        : ['lightning', 'waterfall', 'nova', 'aura', 'frost', 'orbit'].includes(card.id) || card.kind === 'stat'
+        : ['sandclock', 'lightning', 'waterfall', 'nova', 'aura', 'frost', 'orbit'].includes(card.id) ||
+            card.kind === 'stat'
           ? 2
           : 0
   frame.style.backgroundPosition = theme * 50 + '% center'
@@ -275,9 +278,11 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
   const bond = node(
     'span',
     'tablet-link',
-    pair
-      ? '◇ ' + pair[2] + ' · ' + (run.cardLevels[card.id === pair[0] ? pair[1] : pair[0]] ?? 0) + '/' + MAX_RANK
-      : 'This run',
+    eclipse
+      ? '◇ ' + card.title.replace('Evolution · ', '') + ' · 8/8'
+      : pair
+        ? '◇ ' + pair[2] + ' · ' + (run.cardLevels[card.id === pair[0] ? pair[1] : pair[0]] ?? 0) + '/' + MAX_RANK
+        : 'This run',
   )
   face.append(rank, name, metric, growth, bond, node('span', 'tablet-action', 'Inspect  ›'))
   button.title = description.textContent ?? ''

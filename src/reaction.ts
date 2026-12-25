@@ -31,6 +31,9 @@ const manual = {
   enemy: response(0.9, 0.29, 2.2, 0.78, 0.45, 6),
 } satisfies Record<WeaponId | 'enemy', ReturnType<typeof response>>
 const powers = {
+  lodestar: response(1.86, 0.53, 8.6, 1.26, 2.64, 4.7),
+  sandclock: response(0.52, 0.18, 3.2, 0.42, 0.54, 4.4),
+  sunbee: response(0.83, 0.29, 2.47, 0.4, 0.23, 6.1),
   ravens: response(0.72, 0.25, 3.1, 0.3, 1.2, 5.6),
   hands: response(1.05, 0.42, 1.4, 0.2, 0.3, 3),
   totem: response(0.6, 0.24, 2.2, 0.2, 0.5, 5),

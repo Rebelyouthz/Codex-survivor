@@ -59,6 +59,7 @@ import {
   type Breed,
   type Strike,
 } from './bestiary.ts'
+import { skyDamage, skyWait, orbitRadius, grains, beeTime, beeRange, grainReach, Sky, type SkyId } from './eclipse.ts'
 import { fused, unisons, combinedAuto } from './mastery.ts'
 import { claw, inClaw } from './hunt.ts'
 import {
@@ -196,6 +197,9 @@ export type SurvivorPowerId =
   | 'pyre'
   | 'orbit'
   | 'blades'
+  | 'lodestar'
+  | 'sunbee'
+  | 'sandclock'
   | 'scythe'
 export type PowerEffectId = SurvivorPowerId | 'shock'
 type CardRarity = Grade
@@ -585,6 +589,9 @@ const THROW: Record<WeaponId | PowerEffectId, number> = {
   pyre: 0.5,
   orbit: 0.4,
   blades: 0.6,
+  lodestar: 0.96,
+  sunbee: 0.23,
+  sandclock: 0.41,
   scythe: 0.85,
   flame: 0.3,
   nailer: 0.62,
@@ -897,6 +904,9 @@ const SURVIVOR_POWERS: readonly SurvivorPowerId[] = [
   'pyre',
   'orbit',
   'blades',
+  'lodestar',
+  'sunbee',
+  'sandclock',
   'scythe',
   'ravens',
   'hands',
@@ -1046,6 +1056,29 @@ export const MANUALS: (CardDefinition & { id: WeaponId })[] = [
   ...SEALED_MANUALS,
 ]
 export const EXTRAS: CardDefinition[] = [
+  {
+    id: 'lodestar',
+    title: 'Lodestar',
+    kind: 'power',
+    rarity: 'Epic',
+    description:
+      'Drops a bronze weight on the densest group within 12 m. The outer ring shows where it will hit in 0.4 s.',
+  },
+  {
+    id: 'sandclock',
+    title: 'Sand Clock',
+    kind: 'power',
+    rarity: 'Rare',
+    description:
+      'Grains fan out, then return to the point of release. Move away to lead a pack across the return path.',
+  },
+  {
+    id: 'sunbee',
+    title: 'Sun Bee',
+    kind: 'power',
+    rarity: 'Rare',
+    description: 'Seeks armour first. A sting marks a joint for 2 s. The marked plate takes 10% more damage.',
+  },
   {
     id: 'pyre',
     title: 'Cinder Trail',
@@ -1985,6 +2018,9 @@ export class CombatSim {
     rift: 33,
     nova: 25,
     blades: 20,
+    lodestar: 24,
+    sunbee: 12,
+    sandclock: 16,
     scythe: 26,
     ravens: 24,
     hands: 40,
@@ -2021,6 +2057,9 @@ export class CombatSim {
     rift: 1,
     nova: 1,
     blades: 1,
+    lodestar: 1,
+    sunbee: 1,
+    sandclock: 1,
     scythe: 1,
     ravens: 1,
     hands: 1,
@@ -3421,6 +3460,9 @@ export class CombatSim {
       pyre: this.normalizePowerLevel(powers?.pyre ?? 0),
       orbit: this.normalizePowerLevel(powers?.orbit ?? 0),
       blades: this.normalizePowerLevel(powers?.blades ?? 0),
+      lodestar: this.normalizePowerLevel(powers?.lodestar ?? 0),
+      sunbee: this.normalizePowerLevel(powers?.sunbee ?? 0),
+      sandclock: this.normalizePowerLevel(powers?.sandclock ?? 0),
       scythe: this.normalizePowerLevel(powers?.scythe ?? 0),
       ravens: this.normalizePowerLevel(powers?.ravens ?? 0),
       hands: this.normalizePowerLevel(powers?.hands ?? 0),
@@ -3977,6 +4019,10 @@ export class CombatSim {
     if (id === 'fault' && this.nextFault === 0) this.nextFault = this.kills
     for (const powerId of SURVIVOR_POWERS) {
       if (powerId === id) this.activePowerLevels[powerId] = choice.nextLevel
+    }
+    if ((id === 'lodestar' || id === 'sunbee') && this.solarEclipse) {
+      this.sky.merge()
+      this.nextPowerTick.lodestar = this.nextPowerTick.sunbee = this.tick
     }
     if (choice.kind === 'manual') {
       const weapon = id as WeaponId
@@ -7730,12 +7776,19 @@ export class CombatSim {
       }
     }
     if (contact?.powerId) impact *= this.powerBoost(contact.powerId)
+    if (this.sky.mark.left) impact *= 1 + this.sky.armorBonus(enemy)
     if (enemy.rung && this.tick < enemy.rung) impact *= 1.12
     if (
       (enemy.kind === 'boss' || enemy.kind === 'brute') &&
       (contact?.powerId || source === weapon || source === 'explosion' || source === 'launch')
     ) {
-      impact *= 1 + 0.18 * this.pathRank(contact?.powerId ?? weapon, 'hunt')
+      if (contact?.powerId === 'lodestar' && this.sky.merged) {
+        const weight = this.powerBoost('lodestar') * 68 * (this.tuned('lodestar', 1) ? 1.16 : 1)
+        const bee = this.powerBoost('sunbee') * 32 * (this.tuned('sunbee', 1) ? 1.16 : 1)
+        impact *=
+          1 +
+          (0.18 * (weight * this.pathRank('lodestar', 'hunt') + bee * this.pathRank('sunbee', 'hunt'))) / (weight + bee)
+      } else impact *= 1 + 0.18 * this.pathRank(contact?.powerId ?? weapon, 'hunt')
     }
     if (element === 'electric' && enemy.statusElement === 'ice' && enemy.statusTime > 0)
       impact *= this.cardLevel('shatterpoint') > 0 ? 1.7 + 0.05 * (this.strength('shatterpoint') - 1) : 1.35
@@ -8548,11 +8601,11 @@ export class CombatSim {
     if (powerId === 'lightning' || powerId === 'waterfall')
       boost *= 1 + 0.026 * Math.max(0, this.strength('storm-tide') - 1)
     if (powerId === 'aura' || powerId === 'meteor') boost *= 1 + 0.03 * Math.max(0, this.strength('firestorm') - 1)
-    if (this.cardLevel('convergence') > 0)
-      boost *=
-        1 +
-        (0.05 + 0.004 * (this.strength('convergence') - 1)) *
-          SURVIVOR_POWERS.filter((id) => this.powerLevels[id] > 0).length
+    if (this.cardLevel('convergence') > 0) {
+      let count = 0
+      for (const id of SURVIVOR_POWERS) if (this.powerLevels[id] > 0) count++
+      boost *= 1 + (0.05 + 0.004 * (this.strength('convergence') - 1)) * (count - Number(this.solarEclipse))
+    }
     if (this.skills.includes('array')) boost *= 1.08
     if (this.skills.includes('apex') && powerId !== 'shock' && rank >= MAX_RANK) boost *= 1.25
     return boost
@@ -9279,6 +9332,90 @@ export class CombatSim {
     {a:'aura',b:'nova',element:'ice',left:34,right:40},
   ].map(spec=>({...spec,x:0,y:0,dx:0,dy:0,remaining:0,next:0}))
 
+  get automaticCount() {
+    let count = 0
+    for (const id of SURVIVOR_POWERS)
+      if (this.powerLevels[id] > 0 && combinedAuto(this.cardLevels, id)?.[1] !== id) count++
+    return count
+  }
+  get solarEclipse() {
+    return this.powerLevels.lodestar === MAX_RANK && this.powerLevels.sunbee === MAX_RANK
+  }
+  readonly sky = new Sky(
+    (id, e, amount, dx, dy, push) => {
+      if (this.status !== 'active' || this.finale) return
+      const length = Math.hypot(dx, dy) || 1
+      if (push) {
+        e.knockX += (push * dx) / length
+        e.knockY += (push * dy) / length
+      }
+      this.hit(
+        e,
+        amount * this.damageScale,
+        this.currentWeapon,
+        id === 'sunbee' ? 'electric' : 'physical',
+        dx / length,
+        dy / length,
+        id === 'sunbee' ? 'arm' : 'core',
+        id,
+        { powerId: id },
+      )
+    },
+    (id, x, y, r, cast) => {
+      const event = this.emitPower(
+        id,
+        x,
+        y,
+        0.2,
+        r,
+        0,
+        0,
+        id === 'sunbee' ? 'electric' : 'physical',
+        cast ? 'cast' : 'impact',
+      )
+      if (event && id === 'lodestar' && this.sky.merged) event.source = 'eclipse'
+    },
+  )
+  private eclipseCore() {
+    return (0.95 + 0.2 * this.pathRank('sunbee', 'technique') + 0.15 * this.pathRank('sunbee', 'echo')) * this.area
+  }
+  private castSky(id: SkyId, n: number) {
+    const sky = this.sky,
+      p = this.player,
+      form = this.hasForm(id),
+      sig = this.pathRank(id, 'signature')
+    const tech = this.pathRank(id, 'technique'),
+      echo = this.pathRank(id, 'echo')
+    const wide = this.tuned(id, 0)
+    let damage = skyDamage(id, n) * (this.tuned(id, 1) ? 1.16 : 1)
+    if (id === 'sandclock') {
+      if (sky.cloud.age >= 0) return false
+      const reach = grainReach(tech, wide),
+        target = this.nearestEnemy(p.x, p.y, reach)
+      if (!target) return false
+      sky.castSand(p, target, damage, grains(n, sig), reach, form, (0.12 + 0.09 * echo) * this.area)
+    } else if (id === 'sunbee') {
+      if (sky.merged || sky.bee.age >= 0) return false
+      const target = sky.target(p, this.activeEnemies, beeRange(sig, wide), 0, true)
+      if (!target) return false
+      sky.castBee(p, target, damage, form, beeTime(tech), !!echo)
+    } else {
+      if (sky.fall.age >= 0) return false
+      const radius = orbitRadius(n, sig, wide) * this.area
+      const reach = sky.merged ? 2 + beeRange(this.pathRank('sunbee', 'signature'), this.tuned('sunbee', 0)) : 12
+      const target = sky.target(p, this.activeEnemies, reach, radius, sky.merged)
+      if (!target) return false
+      // hit() applies the first component's multipliers. Keep the two contributions independent.
+      if (sky.merged)
+        damage +=
+          (skyDamage('sunbee', 5) * (this.tuned('sunbee', 1) ? 1.16 : 1) * this.powerBoost('sunbee')) /
+          this.powerBoost(id)
+      const core = this.eclipseCore()
+      sky.castFall(p, target, damage, radius, form, 4 + tech * 2, core, !!echo)
+    }
+    return true
+  }
+
   private updateFusions() {
     for(const orb of this.fusionOrbs) {
       if (!fused(this.cardLevels,orb.a)) continue
@@ -9314,6 +9451,7 @@ export class CombatSim {
     this.delayed.push({ at: this.tick + frames, run })
   }
   private clearForms() {
+    this.sky.clear()
     this.weaver.clear()
     this.drawingSince = -1
     this.bankSight.active = false
@@ -9385,6 +9523,11 @@ export class CombatSim {
   private updatePowers() {
     this.stepForms()
     if (this.status !== 'active' || this.finale) return
+    if (this.powerLevels.lodestar || this.powerLevels.sunbee || this.powerLevels.sandclock) {
+      if (!this.sky.merged && this.solarEclipse) this.sky.merge()
+      this.sky.step(this.activeEnemies)
+      if (this.status !== 'active' || this.finale) return
+    }
     this.updateFusions()
     if(this.status!=='active')return
     if (this.attunedDue) {
@@ -9453,9 +9596,13 @@ export class CombatSim {
 
     for (const id of SURVIVOR_POWERS) {
       const level = powerWeight(this.powerLevels[id])
+      if (id === 'sunbee' && this.sky.merged) continue
       if (level <= 0 || this.tick < this.nextPowerTick[id]) continue
       const player = this.player
-      if (id === 'ravens' || id === 'hands' || id === 'totem' || id === 'hexes' || id === 'bell') {
+      if (id === 'lodestar' || id === 'sandclock' || id === 'sunbee') {
+        if (!this.castSky(id, level)) continue
+        this.nextPowerTick[id] = this.tick + skyWait(id, level)
+      } else if (id === 'ravens' || id === 'hands' || id === 'totem' || id === 'hexes' || id === 'bell') {
         // Out of danger the flock stays with her and the bell keeps its breath.
         if (id === 'bell' && !this.nearestEnemy(player.x, player.y, 6.5)) continue
         const wait = this.arsenal.cast(id, level, this.powerLevels[id], this.ground)
@@ -9691,6 +9838,11 @@ export class CombatSim {
       const recovery = this.powerRecovery(id,level)
       if (recovery !== 1)
         this.nextPowerTick[id] = this.tick + Math.round((this.nextPowerTick[id] - this.tick) * recovery)
+      if (id === 'lodestar' && this.sky.merged) {
+        const half = (recovery + this.powerRecovery('sunbee', 5)) * 0.5
+        this.nextPowerTick.sunbee = this.nextPowerTick.lodestar = this.tick + Math.round(skyWait(id, level) * half)
+        this.powerWait.sunbee = this.nextPowerTick.sunbee - this.tick
+      }
       this.powerWait[id] = Math.max(1, this.nextPowerTick[id] - this.tick)
       if (this.status !== 'active') return
     }
@@ -9763,6 +9915,21 @@ export class CombatSim {
     const evolved = tuned * (n === 5 ? 1.15 : 1)
     const stats: Record<SurvivorPowerId, [number, number, string]> = {
       blades: [(7.5 + 2.7 * n) * tuned, 230 + 18 * Math.floor(n) + 190 - 16 * n, 'Physical · per blade contact'],
+      lodestar: [
+        skyDamage('lodestar', n) * tuned,
+        skyWait('lodestar', n),
+        this.hasForm(id) ? 'Pendulum · 75% then 40% · push once' : 'Physical · 0.4 s drop · 12 m search',
+      ],
+      sandclock: [
+        skyDamage('sandclock', n) * tuned,
+        skyWait('sandclock', n),
+        'Per grain · once each way · up to two grains per direction',
+      ],
+      sunbee: [
+        skyDamage('sunbee', n) * tuned,
+        skyWait('sunbee', n),
+        'Electric · 0.3 s flight · marks one armoured target',
+      ],
       scythe: [(27 + 7.5 * n) * tuned * (this.hasForm(id) ? 0.9 : 1), 178 - 11 * n, 'Physical · first sweep'],
       orbit: [(10 + 3.1 * n) * evolved, 96 - 7 * n, 'Ice · per satellite'],
       ravens: [(12 + 3.5 * n) * tuned, Math.round(150 - 8 * n), 'Physical · per raven'],
@@ -9802,6 +9969,33 @@ export class CombatSim {
       aura: [8 + 5.2 * n + (this.tuned('aura', 1) ? 6 : 0), 83 - 6 * n, 'Pulse around you'],
       quake: [(22 + 5 * n) * evolved * (fused(this.cardLevels, id) ? 1.2 : 1), 195 - 11 * n, 'Physical · first impact'],
       pyre: [(12 + 3 * n) * evolved, 184 - 10 * n, 'Fire · per burst'],
+    }
+    if (
+      (id === 'lodestar' || id === 'sunbee') &&
+      card.nextLevel === MAX_RANK &&
+      this.powerLevels[id === 'lodestar' ? 'sunbee' : 'lodestar'] === MAX_RANK
+    ) {
+      const part = (key: SkyId) =>
+        skyDamage(key, 5) *
+        (this.tuned(key, 1) ? 1.16 : 1) *
+        this.powerBoost(key, MAX_RANK, (this.quality[key] ?? 0) + (key === id ? (card.worth ?? 0) : 0))
+      const total = (part('lodestar') + part('sunbee')) * this.damageScale
+      const wait = skyWait('lodestar', 5) * (this.powerRecovery('sunbee', 5) + this.powerRecovery('lodestar', 5)) * 0.5
+      return [
+        ['Solar Eclipse', 'Replaces both attacks · frees one automatic slot'],
+        [
+          'Centre',
+          this.eclipseCore().toFixed(2) + ' m · 68 + 32 base · ' + Number(total.toFixed(2)) + ' with current bonuses',
+        ],
+        [
+          'Ring',
+          (orbitRadius(5, this.pathRank('lodestar', 'signature'), this.tuned('lodestar', 0)) * this.area).toFixed(2) +
+            ' m · 35% only · ' +
+            Number((total * 0.35).toFixed(2)) +
+            ' with current bonuses',
+        ],
+        ['Recovery', (Math.round(wait) * STEP).toFixed(2) + ' s · tracks for 0.4 s'],
+      ]
     }
     const stat=stats[id]
     if(!stat) return []
@@ -10498,7 +10692,7 @@ export class CombatSim {
         (c) => (c.id !== 'hourglass' || this.canDash) && this.discoveries.some((d) => d.id === c.id),
       ),
     ]
-    const powerCount = SURVIVOR_POWERS.filter(id => this.powerLevels[id] > 0 && combinedAuto(this.cardLevels,id)?.[1] !== id).length
+    const powerCount = this.automaticCount
     const room = this.passives < this.passiveSlots
     const ground = this.grounds < this.groundSlots
     const eligible = available.filter(

@@ -2864,6 +2864,37 @@ export class Actors {
       return
     }
     switch (event.powerId) {
+      case 'lodestar':
+        if (!cast) {
+          const eclipse = event.source === 'eclipse'
+          this.poolFx('ring', event.x, event.y, 0.16, 0, 0, 0, 0.32, radius, eclipse ? HOT_CORE : GOLD)
+          this.chips(event.x, event.y, 10, radius * 0.64, 3.7, STONE)
+          if (eclipse) {
+            this.poolFx('ring', event.x, event.y, 0.24, 0, 0, 0, 0.48, radius, SUN)
+            for (let i = 0; i < 16; i++) {
+              const angle = (TAU * i) / 16
+              this.poolFx(
+                'afterglow',
+                event.x,
+                event.y,
+                0.3,
+                7 * Math.cos(angle),
+                7 * Math.sin(angle),
+                0.44,
+                0.34,
+                0.3,
+                GOLD,
+              )
+            }
+          }
+        }
+        break
+      case 'sunbee':
+        if (!cast) this.poolFx('ring', event.x, event.y, 1, 0, 0, 0, 0.19, 0.5, GOLD)
+        break
+      case 'sandclock':
+        if (cast) this.poolFx('ring', event.x, event.y, 0.08, 0, 0, 0, 0.28, 1.2, WATER)
+        break
       case 'ravens':
         // Feathers, and under the beak a short spit of blood from the hit itself.
         for (let i = 0; i < (cast ? 7 : 4); i++) {
@@ -3923,6 +3954,120 @@ export class Actors {
     return true
   }
 
+  /** Read the simulation's anchors directly. All pieces share existing batches. */
+  private drawSky(sim: CombatSim) {
+    const { fall: f, cloud: c, bee: b } = sim.sky
+    const clock = sim.elapsed
+    if (f.age >= 0) {
+      const t = f.age / 24
+      const angle = t * Math.PI
+      const offset = f.pendulum ? Math.sin((t - 1) * Math.PI) * (t < 1 ? 1.9 : 1.3) : 0
+      const x = f.x + f.dx * offset,
+        y = f.y + f.dy * offset
+      const z = 0.55 + (t < 1 ? 5.3 * (1 - t * t) : offset * 1.6)
+      const tint = f.eclipse ? SUN : GOLD
+      this.draw(this.auras, f.x, f.y, 0.09, f.r, 1, f.r, 0, tint)
+      if (f.eclipse) this.draw(this.rings, f.x, f.y, 0.11, f.core, 1, f.core, 0, HOT_CORE)
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4 + angle
+        const dx = Math.cos(a),
+          dy = Math.sin(a)
+        this.drawLine(
+          f.x + dx * f.r,
+          f.y + dy * f.r,
+          0.12,
+          f.x + dx * f.r * 0.87,
+          f.y + dy * f.r * 0.87,
+          0.12,
+          0.04,
+          tint,
+        )
+      }
+      this.draw(this.shadows, x, y, 0.024, 1.2, 1, 1.2, 0)
+      if (f.eclipse) {
+        // Counter-rotating corona and an occluding black sun.
+        this.draw(this.sunDiscs, x, y, z, 1.18, 1, 1.18, angle * 2, WHITE, 0.19)
+        this.draw(this.sunDiscs, x, y, z, 1.05, 1, 1.05, -angle, GOLD, -0.19)
+        this.draw(this.shots, x, y, z + 0.05, 0.61, 0.56, 0.61, angle, HOT_CORE)
+        this.draw(this.shots, x + 0.02, y, z + 0.16, 0.56, 0.52, 0.56, -angle, CHARRED)
+        this.draw(this.flares, x, y, z, 2.9, 1.2, 2.9, 0, SUN)
+        this.draw(this.auras, x, y, z, 0.92, 1, 0.92, angle, GOLD, 0.65)
+      } else {
+        // Dark, faceted bronze with a brass foot and a bright ring around the eye.
+        this.draw(this.debris, x, y, z, 0.94, 1.09, 0.94, angle, COPPER)
+        this.draw(this.shots, x, y, z - 0.34, 0.7, 0.16, 0.7, angle, GOLD)
+        this.draw(this.shots, x, y, z - 0.29, 0.68, 0.15, 0.68, angle, COPPER)
+        this.draw(this.shots, x, y, z + 0.53, 0.46, 0.17, 0.46, angle, GOLD)
+        this.draw(this.shots, x, y, z + 0.59, 0.36, 0.18, 0.36, angle, CHARRED)
+        this.draw(this.sparks, x, y, z + 0.76, 0.18, 0.34, 0.18, angle, HOT_CORE)
+      }
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3 + angle
+        const u = Math.sin(a), v = Math.cos(a)
+        if (!f.eclipse) this.draw(this.sparks, x + .52*u, y + .52*v, z + .08, .1, .78, .12, a, GOLD, -.27)
+        const r = f.eclipse ? .96 : .71
+        this.drawLine(x+r*u, y+r*v, z, x+r*u, y+r*v, z+.6+t*(i%3)*.65, .025, tint)
+      }
+      if (f.pendulum) this.drawLine(x, y, z + 0.35, f.x, f.y, 6.3, 0.045, GOLD)
+    }
+    if (c.age >= 0) {
+      const returning = c.age > 36 + c.pause,
+        poised = c.age >= 36 && !returning
+      this.draw(this.auras, c.x, c.y, 0.07, 0.39, 1, 0.39, clock, WATER)
+      for (let i = 0; i < c.count; i++) {
+        const g = c.grains[i],
+          tint = returning ? GOLD : poised ? WHITE : WATER
+        const z = 0.56 + 0.12 * Math.sin(clock * 10 + i)
+        const tail = poised ? 0 : returning ? -0.46 : 0.43
+        if (tail) this.drawLine(g.x, g.y, z, g.x - g.dx * tail, g.y - g.dy * tail, z, 0.026, tint)
+        this.draw(this.sparks, g.x, g.y, z, c.width, 0.18, 0.32, Math.atan2(g.dx, g.dy), tint, 0, clock * 10)
+        this.draw(this.flares, g.x, g.y, z, 0.48, 0.42, 0.48, 0, tint)
+        if (tail) {
+          this.draw(this.sparks, g.x-g.dx*tail, g.y-g.dy*tail, z, .06, .06, .09, clock, HOT_CORE)
+          this.draw(this.sparks, g.x-g.dx*tail*1.5, g.y-g.dy*tail*1.5, z, .04, .04, .05, clock, GOLD)
+        }
+      }
+    }
+    if (b.age >= 0) {
+      const z = 1.04 + Math.sin((b.age * Math.PI) / 18) * 0.85
+      const heading = Math.atan2(b.x - b.from.x, b.y - b.from.y)
+      for (let i = 0; i < (b.twin ? 2 : 1); i++) {
+        const drift = b.twin ? (i ? 1 : -1) * 0.42 * Math.sin((Math.PI * b.age) / 18) : 0
+        const x = b.x + drift * Math.cos(heading),
+          y = b.y - drift * Math.sin(heading)
+        this.draw(this.debris, x, y, z, 0.245, 0.26, 0.56, heading, GOLD)
+        this.draw(this.sparks, x, y, z, 0.27, 0.29, 0.14, heading, CHARRED)
+        const u = Math.sin(heading), v = Math.cos(heading)
+        this.draw(this.shots, x+.23*u, y+.23*v, z, .13, .12, .15, heading, CHARRED)
+        this.draw(this.shots, x-.18*u, y-.18*v, z, .16, .15, .16, heading, GOLD)
+        this.draw(this.flares, x, y, z, 0.73, 0.48, 0.71, heading, GOLD)
+        for (let k=1; k<=4; k++)
+          this.draw(this.sparks, x-k*.19*u, y-k*.19*v, z-.04*k, .075/k, .065/k, .16/k, heading, HOT_CORE)
+        for (let side = -1; side <= 1; side += 2)
+          this.draw(
+            this.sparks,
+            x + side * 0.28 * Math.cos(heading),
+            y - side * 0.28 * Math.sin(heading),
+            z + 0.12,
+            0.45,
+            0.07,
+            0.22,
+            heading,
+            WHITE,
+            0,
+            side * (0.4 + 0.68 * Math.sin(clock * 63)),
+          )
+      }
+    }
+    const e = sim.sky.marked()
+    if (e && !sim.sky.merged) {
+      const z = e.z + 1.1,
+        r = 0.28 + 0.035 * Math.sin(clock * 8)
+      this.draw(this.auras, e.x, e.y, z, r, 1, r, clock, GOLD, 0.88)
+      this.draw(this.sparks, e.x, e.y, z, 0.13, 0.24, 0.13, clock * 3, HOT_CORE)
+    }
+  }
+
   sync(sim: CombatSim, dt: number, camera?: THREE.Camera) {
     // Use the last rendered camera with a generous margin for camera motion.
     // Always simulate every foe and keep distant attack warnings visible.
@@ -4122,17 +4267,20 @@ export class Actors {
     this.omens.finish()
 
     this.travel.begin(sim.player.x, sim.player.y, dt)
-    for(const orb of sim.fusionOrbs){
-      if(orb.remaining<=0)continue
-      const hue=orb.element==='fire'?SUN:orb.element==='ice'?RIMED:HOSTILE_ARC
-      const phase=sim.elapsed*18
-      for(const sign of [-1,1]){
-        const side=sign*Math.cos(phase)*.18
-        const z=.76+sign*Math.sin(phase)*.18
-        const x=orb.x-orb.dy*side, y=orb.y+orb.dx*side
-        const tint=sign<0?WHITE:hue
-        this.draw(this.flares,x,y,z,.52,.36,.52,phase,tint)
-        if(sample) this.poolFx('afterglow',x,y,z,0,0,0,.24,.28,tint,false,phase)
+    if (!sim.finale && (sim.powerLevels.sunbee || sim.powerLevels.sandclock || sim.powerLevels.lodestar))
+      this.drawSky(sim)
+    for (const orb of sim.fusionOrbs) {
+      if (orb.remaining <= 0) continue
+      const hue = orb.element === 'fire' ? SUN : orb.element === 'ice' ? RIMED : HOSTILE_ARC
+      const phase = sim.elapsed * 18
+      for (const sign of [-1, 1]) {
+        const side = sign * Math.cos(phase) * 0.18
+        const z = 0.76 + sign * Math.sin(phase) * 0.18
+        const x = orb.x - orb.dy * side,
+          y = orb.y + orb.dx * side
+        const tint = sign < 0 ? WHITE : hue
+        this.draw(this.flares, x, y, z, 0.52, 0.36, 0.52, phase, tint)
+        if (sample) this.poolFx('afterglow', x, y, z, 0, 0, 0, 0.24, 0.28, tint, false, phase)
       }
     }
     if (!sim.finale) {

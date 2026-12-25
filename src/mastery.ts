@@ -3,9 +3,30 @@ import { MAX_RANK } from './refinement.ts'
 // Distinct from the early Vault bonds. Both ingredients stay usable and
 // their ranks alone determine activation, including when acquired in reverse.
 export const unisons = [
-  ['lightning', 'waterfall', 'Tempest', 'Each wave calls a bolt on the nearest foe for 35% lightning damage. Tempest adds a storm orb with 47 + 37 base damage.'],
-  ['meteor', 'rift', 'Singularity', 'Gravity Wells ignite the enemies they gather. Singularity adds a burning core with 103 + 40 base damage.'],
-  ['aura', 'nova', 'Icebound', 'Every third Rune Guard pulse also chills the ring. Icebound adds a frost orb with 34 + 40 base damage.'],
+  [
+    'lodestar',
+    'sunbee',
+    'Solar Eclipse',
+    'Replaces both attacks. A guided weight hits for 68 + 32 at the centre or 35% in the outer ring. One automatic slot opens.',
+  ],
+  [
+    'lightning',
+    'waterfall',
+    'Tempest',
+    'Each wave calls a bolt on the nearest foe for 35% lightning damage. Tempest adds a storm orb with 47 + 37 base damage.',
+  ],
+  [
+    'meteor',
+    'rift',
+    'Singularity',
+    'Gravity Wells ignite the enemies they gather. Singularity adds a burning core with 103 + 40 base damage.',
+  ],
+  [
+    'aura',
+    'nova',
+    'Icebound',
+    'Every third Rune Guard pulse also chills the ring. Icebound adds a frost orb with 34 + 40 base damage.',
+  ],
   ['pistol', 'rifle', 'Crossfire', 'Pistol and rifle rounds gain one extra piercing hit.'],
   ['shotgun', 'rocket', 'Breach', 'Shells gain a pellet. Rocket blast radius grows by 0.4 m.'],
   ['smg', 'machineGun', 'Overclock', 'Both weapons gain 12% faster reloads and 15% projectile speed.'],
@@ -44,9 +65,8 @@ export function completion(levels: Readonly<Record<string, number>>, id: string,
   if ((levels[other] ?? 0) >= ceiling(other)) return pair
 }
 
-// A mastered auto pair occupies one place, while each cast keeps its own clock and modifiers.
-export const twinPowers = unisons.filter(([a]) =>
-  ['lightning','meteor','aura'].includes(a))
-export function combinedAuto(levels:Readonly<Record<string,number>>, id:string){
-  return twinPowers.find(([a,b])=>(a===id || b===id) && fused(levels,a))
+// A mastered auto pair occupies one place, even if it replaces the separate attacks.
+export const twinPowers = unisons.filter(([a]) => ['lodestar', 'lightning', 'meteor', 'aura'].includes(a))
+export function combinedAuto(levels: Readonly<Record<string, number>>, id: string) {
+  return twinPowers.find(([a, b]) => (a === id || b === id) && fused(levels, a))
 }

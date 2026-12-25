@@ -1,8 +1,10 @@
+import { SEALED } from './arsenal.ts'
 import { ceiling, completion, fused, unisons } from './mastery.ts'
 import type { CombatSim, CardChoice } from './combat.ts'
 import { lootIcon } from './rewards.ts'
 
 const names: Record<string, string> = {
+  ...Object.fromEntries(SEALED.map((card) => [card.id, card.title])),
   sunspike: 'Sun Spear',
   foldbow: 'Foldbow',
   glassgun: 'Glass Rifle',
@@ -13,6 +15,9 @@ const names: Record<string, string> = {
   pyre: 'Cinder Trail',
   orbit: 'Twin Moons',
   blades: 'Spinning Blades',
+  lodestar: 'Lodestar',
+  sandclock: 'Sand Clock',
+  sunbee: 'Sun Bee',
   scythe: 'Reaper’s Scythe',
   linger: 'Deep Wounds',
   span: 'Wide Reach',
@@ -44,7 +49,7 @@ const names: Record<string, string> = {
 export function linkHint(run: CombatSim, card: CardChoice) {
   const pair = unisons.find(([a, b]) => card.id === a || card.id === b)
   if (!pair) return 'Gain the rank and one bonus for this run.'
-  if (completion(run.cardLevels, card.id, card.nextLevel)) return pair[2] + ' · ' + pair[3]
+  if (completion(run.cardLevels, card.id, card.nextLevel)) return pair[2] + ' · Ready to fuse'
   const other = card.id === pair[0] ? pair[1] : pair[0]
   return (
     pair[2] +
@@ -75,7 +80,7 @@ export function openAtlas(run: CombatSim) {
   const weight = (id: string) => rank(id) + (offered(id) ? 20 : 0)
   const ordered = [...unisons].sort(([a, b], [c, d]) => weight(c) + weight(d) - weight(a) - weight(b))
   dialog.innerHTML = `<header><div><small>LEVEL ${run.level} · MASTERY</small><h2>Fusions</h2></div><button type="button">Back</button></header>
- <section><p>Evolve at 8. Max both cards to fuse them automatically. Both keep their upgrades for this run. Gold shows your current choices. Track a pair to favour its lower rank next time. Locked cards still need a discovery or a free slot.</p>
+ <section><p>Evolve at 8. Max both cards to fuse them automatically. Solar Eclipse takes over both attacks. Other pairs keep their separate attacks. Gold shows your current choices. Track a pair to favour its lower rank next time. Locked cards still need a discovery or a free slot.</p>
  ${ordered
    .map(([a, b, title, effect]) => {
      const active = fused(run.cardLevels, a)

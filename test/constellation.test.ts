@@ -33,10 +33,11 @@ test('one echo per lost life, no repeated training or run payouts', () => {
   assert.equal(new Progression(p.state).state.echoes, 0)
 })
 test('power workshop charges only once per upgrade and preserves the tuning', () => {
+  const count = Object.keys(CIRCUITS).length
   const p = new Progression({
     buildings: { questboard: 3 },
-    workshop: { parts: 100, powers: Object.fromEntries(Object.keys(CIRCUITS).map((id) => [id, 3])) },
-    resources: { essence: 100, ore: 100, scrap: 100 },
+    workshop: { parts: 3 * count, powers: Object.fromEntries(Object.keys(CIRCUITS).map((id) => [id, 3])) },
+    resources: { essence: 6 * count, ore: 3 * count, scrap: 3 * count },
   })
   for (const id of Object.keys(CIRCUITS) as (keyof typeof CIRCUITS)[]) {
     assert.ok(p.tune(id, 0))
@@ -44,6 +45,7 @@ test('power workshop charges only once per upgrade and preserves the tuning', ()
     assert.ok(p.tune(id, 1))
     assert.equal(p.state.tuning[id], 3)
   }
+  assert.equal(p.state.resources.essence + p.state.resources.ore + p.state.resources.scrap + p.state.workshop.parts, 0)
   const q = new Progression(p.state)
   assert.deepEqual(q.state.tuning, p.state.tuning)
   assert.equal(new Progression().tune('aura', 0), false)

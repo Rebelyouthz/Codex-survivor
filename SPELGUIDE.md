@@ -255,7 +255,7 @@ Coil Harpoon, Fault Hammer and First Light join the initial draw pool. The pisto
 
 Camp Embers plays in the hideout. Iron Depths plays in boss fights and Endless.
 
-Open **Fusions** on a level-up screen before choosing. Gold steps show what the current hand offers. Cards now evolve at rank 8. Use **Track pair** to favour the lower eligible ingredient in future hands. Tracking respects unlocks and free slots. Bring both ingredients to the end of their tracks and they fuse immediately. Keep both cards and all their paths until the run ends. These are separate from early Vault bonds and the rank 3 Waterfall synergy.
+Open **Fusions** on a level-up screen before choosing. Gold steps show what the current hand offers. Cards now evolve at rank 8. Use **Track pair** to favour the lower eligible ingredient in future hands. Tracking respects unlocks and free slots. Bring both ingredients to the end of their tracks and they fuse immediately. Solar Eclipse replaces its two attacks. Other pairs keep their attacks and paths until the run ends. These are separate from early Vault bonds and the rank 3 Waterfall synergy.
 
 **Chain Lightning** always offers Conductor on the way to rank 2 for one extra bounce. Take it up to four times. From rank 3 look for Forked Sky, one extra bolt at 45% damage that seeks an untouched enemy. At rank 4 look for Short Circuit, which cuts the cooldown by 8% per pick, twice at most. These are choices. Taking one leaves the other two behind. A rising rank still improves your base power.
 
@@ -525,6 +525,18 @@ Each is an alternative member of an existing inscription family. The first artif
 * **Nadir’s Needle** · Time. Both maps show the hidden inscription when its sector is active. Two guards appear on approach. Solve the lock as usual.
 
 **Side trail swordplay** · Face incoming fire and time a cut. The blade destroys shots inside its forward arc. On Glass Pass it sends them back as ice at triple power for one hit. Connect the third cut of a combo to take 45% less damage for 0.4 seconds while holding the katana.
+
+### Solar Eclipse and three automatic powers
+
+Discover the cards in the Vault or card chests. Take them from level hands in an expedition. The Mission House offers two circuit upgrades per power under Power Mods. At rank 4 you can spend two tuning points to change the pattern.
+
+| Power | Aim and timing | Form |
+|---|---|---|
+| Lodestar | Marks the densest group within 12 m. After 0.4 s the weight lands in the indicated circle. Its base damage rises from 40 to 68. | Pendulum swings through the spot for 75% and then 40% after another 0.4 s. Only the first impact pushes. |
+| Sand Clock | Six to ten grains travel 6 m in 0.6 s and return to the original point. Step sideways to lead enemies into the return. Each grain hits once per direction. At most two grains can hit one foe on each leg. | Hourglass holds the whole wave at its rim for 0.3 s. |
+| Sun Bee | The nearest armoured target within 10 m takes priority. One sting after 0.3 s marks it for 2 s. The mark adds 10% damage against armour. | Waggle Dance sends two bees to opposite sides of one joint. They share one sting and one 15% mark. |
+
+**Solar Eclipse** replaces Lodestar and Sun Bee once both reach rank 8. Track the pair under Fusions. One automatic slot opens immediately. The next level hand shows the remaining space. A dark weight follows a target for 0.4 s. The inner 0.95 m takes 68 + 32 base damage, the rest of the 2.2 m circle takes 35% instead. Each ingredient keeps its own damage bonuses. Recovery uses the average of both cooldown modifiers. The forms give way to the new attack. Amber Seal and Stinger widen the core.
 
 ### Three manual weapons from the Vault
 
