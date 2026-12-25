@@ -694,3 +694,37 @@
 #camp.live .fit-stage::before {
   content: none;
 }
+
+#camp .gear-controls .holster-picker {
+  background: linear-gradient(165deg, #193438, #0d1d24);
+  border: 1px solid #476469;
+}
+.holster-picker :is(small, strong) {
+  display: block;
+  line-height: 1.15;
+}
+.holster-picker small {
+  color: #e7bd7a;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+.holster-picker strong {
+  color: #ffefd7;
+  font-size: 13px;
+}
+@container (max-width: 410px) {
+  #camp .gear-controls:has(> :nth-child(3)) .gear-picker::after {
+    display: none;
+  }
+  #camp .gear-controls:has(> :nth-child(3)) .gear-picker {
+    justify-content: center;
+  }
+  #camp .gear-controls:has(> :nth-child(3)) > span {
+    max-width: 28%;
+  }
+}
+@container (max-width: 325px) {
+  #camp .gear-controls:has(> :nth-child(3)) .gear-picker > .hideout-emblem {
+    display: none;
+  }
+}

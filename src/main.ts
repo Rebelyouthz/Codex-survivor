@@ -1664,7 +1664,6 @@ const powerNames: Record<SurvivorPowerId, string> = {
 }
 
 const trialDuration = 120
-let loadoutAmmoLabel = ''
 
 function recordMode(active: CombatSim): RecordMode | undefined {
   if (active.perimeter || active.pursuit) return
@@ -1880,16 +1879,11 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
   for (const id of Object.values(weapons)) actors.equipModel(id)
   actors.equipModel('katana', melee, bladeRune?.kind)
   actors.equipModel(firearm, ranged, rune?.kind)
-  const chosenAmmo = hideout.activeAmmo()
-  const ammo =
-    chosenAmmo !== 'standard'
-      ? chosenAmmo
-      : rune?.kind === 'ember-rune'
-        ? 'fire'
-        : rune?.kind === 'frost-rune'
-          ? 'ice'
-          : 'standard'
-  loadoutAmmoLabel = AMMUNITION[ammo]?.label ?? 'Standard'
+  for (const id of Object.values(profile.inventory.holsters ?? {})) {
+    const item = profile.inventory.items.find((i) => i.id === id)
+    if (item)
+      actors.equipModel(weapons[item.kind], item, profile.inventory.items.find((i) => i.id === item.runeId)?.kind)
+  }
   const route = !trail && !perimeter && !short && !endless
   let taken: ProvisionId[] = []
   if (!trail && !perimeter && !trial)
@@ -1907,7 +1901,8 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
   pack.clear()
   for (const id of taken) finds.show('packed-' + id, id, 'uncommon', PROVISIONS[id].gain, PROVISIONS[id].title)
   sim = new CombatSim({
-    ...heroKit(progression, ammo, taken),
+    ...heroKit(progression, 'standard', taken),
+    weaponAmmo: hideout.loadedAmmo(),
     passage: trail ? 'trail' : undefined,
     perimeter,
     oneHand: settings.oneHand && profile.stats.deaths > 0,
@@ -2302,6 +2297,7 @@ function updateHud(): void {
   }
   changeText('weapon-label', sim.dualSMG ? 'DUAL SMG' : weaponNames[sim.currentWeapon].toUpperCase())
   changeText('ammo', sim.currentWeapon === 'katana' ? '∞' : player.magazine + ' / ' + player.reserve)
+  const loadoutAmmoLabel = AMMUNITION[sim.ammo === 'physical' ? 'standard' : sim.ammo]?.label ?? 'Standard'
   changeText(
     'weapon-detail',
     sim.primed
@@ -3825,7 +3821,7 @@ document.addEventListener('click', async (event) => {
             audio,
             settings.blood,
             (room) => progression.claimGiza(room),
-            heroKit(progression, hideout.activeAmmo()),
+            { ...heroKit(progression), weaponAmmo: hideout.loadedAmmo() },
             progression,
           )
       })

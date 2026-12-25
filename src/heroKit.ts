@@ -38,6 +38,18 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard', pac
   const melee = items.find((item) => item.id === equipped.melee)
   const bladeRune = items.find((item) => item.id === melee?.runeId)
   const firearm = weapons[ranged?.kind ?? 'pistol'] ?? 'pistol'
+  const mirror = items.find((i) => i.id === profile.inventory.holsters?.mirror)
+  const selected = [ranged, items.find((i) => i.id === profile.inventory.holsters?.harness), mirror]
+  const weaponElements: CombatOptions['weaponElements'] = {}
+  const fitted: CombatOptions['bonuses'] = {}
+  for (const item of selected) {
+    if (!item) continue
+    const id = weapons[item.kind]
+    fitted[id] = weaponBonuses(items, item)
+    const rune = items.find((i) => i.id === item.runeId)
+    if (rune?.kind === 'ember-rune') weaponElements[id] = 'fire'
+    if (rune?.kind === 'frost-rune') weaponElements[id] = 'ice'
+  }
   const bodyStones = Object.values(outfit(profile.inventory)).map((i) => i.socket)
   function boost(kind: number) {
     const stone = bodyStones.find((id) => id != null && id % 3 === kind)
@@ -76,6 +88,8 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard', pac
     ],
     deeds: profile.deeds,
     skills: profile.hero.skills,
+    weaponElements,
+    mirrorWeapon: mirror ? weapons[mirror.kind] : undefined,
     reserveWeapon: profile.reserveWeapon ? weapons[profile.reserveWeapon] : undefined,
     tuning: profile.tuning,
     reach: attrs.reach,
@@ -92,7 +106,7 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard', pac
     bonuses: {
       ...Object.fromEntries(Object.values(weapons).map((id) => [id, weaponBonuses(items)])),
       katana: honed(weaponBonuses(items, melee), bag.blade),
-      [firearm]: weaponBonuses(items, ranged),
+      ...fitted,
     },
     bladeElement: bladeRune?.kind === 'ember-rune' ? 'fire' : bladeRune?.kind === 'frost-rune' ? 'ice' : undefined,
     // Liv starts fragile; the camp, gear, attributes and implants are what make her strong.
@@ -104,7 +118,7 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard', pac
       (boost(0) +
         HERO.health +
         camps.health +
-        (Number(!!melee?.mods.guard) + Number(!!ranged?.mods.guard)) * GEAR.guard +
+        (Number(!!melee?.mods.guard) + Number(selected.some((i) => i?.mods.guard))) * GEAR.guard +
         attrs.vitality * ATTRIBUTE_GAINS.vitality +
         Math.round(from('health')) +
         bag.health),
@@ -123,7 +137,7 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard', pac
     pet: friend && petBuild(friend),
     ammo,
     dashMultiplier: 1 + Number(!!melee?.mods.sheath) * 0.16 + Number(profile.hero.skills.includes('dash')) * 0.22,
-    attackSpeed: 1 + camps.rate + Number(Boolean(ranged?.mods.magazine)) * 0.06 + from('rate') + bag.rate,
+    attackSpeed: 1 + camps.rate + from('rate') + bag.rate,
   } satisfies CombatOptions
 }
 

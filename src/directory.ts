@@ -28,7 +28,7 @@ const worth = (item: InventoryItem) => RARITIES.indexOf(item.rarity) * 100 + ite
 /** A loose part, a free socket for it and the couplings to seat it. */
 function fits({ inventory, workshop }: ProgressionState) {
   const seated = new Set(inventory.items.flatMap((item) => Object.values(item.mods)))
-  return [inventory.equipped.melee, inventory.equipped.ranged].some((id) => {
+  return [inventory.equipped.melee, inventory.equipped.ranged, ...Object.values(inventory.holsters ?? {})].some((id) => {
     const weapon = inventory.items.find((item) => item.id === id)
     return (ITEMS[weapon?.kind ?? 'wrap'].mods ?? []).some(
       (slot) =>

@@ -11,11 +11,12 @@ export function sunKit(kit: CombatOptions) {
     0.08,
     spec.cadence / Math.min(1.25, (kit.bonuses?.[gun]?.speed ?? 1) * (kit.attackSpeed ?? 1)),
   )
-  const ammo = kit.ammo
+  const loaded = kit.weaponAmmo?.[gun] ?? kit.ammo
+  const ammo = !loaded || loaded === 'standard' ? kit.weaponElements?.[gun] : loaded
   const element: ElementId =
     gun === 'frost'
       ? 'ice'
-      : gun === 'storm'
+      : gun === 'storm' || gun === 'prism'
         ? 'electric'
         : gun === 'flame' || gun === 'sun'
           ? 'fire'
@@ -41,7 +42,7 @@ export function sunKit(kit: CombatOptions) {
       if (gun === 'rocket' || gun === 'mortar') return fromFirst < 3.6 ? 0.8 - fromFirst * 0.15 : 0
       if (element === 'electric' && fromFirst < 4.2) return 0.43
       if (spread && distance < 8 && dot > Math.cos(spec.spread)) return 0.44
-      if ((gun === 'rifle' || gun === 'prism' || kit.ammo === 'armor') && dot > 0.996) return 0.68
+      if ((gun === 'rifle' || gun === 'prism' || ammo === 'armor') && dot > 0.996) return 0.68
       return 0
     },
   }
@@ -101,13 +102,18 @@ export class SunRack {
   constructor(gear: CombatOptions) {
     this.prestige = new Prestige(gear.prestige, gear.locks, gear.splitAim, gear.reverse, gear.earn)
     this.slots = [this.pack(gear)]
-    if (
-      gear.skills?.includes('harness') &&
-      gear.reserveWeapon &&
-      gear.reserveWeapon !== 'katana' &&
-      gear.reserveWeapon !== this.active.gun
-    )
-      this.slots.push(this.pack({ ...gear, starter: gear.reserveWeapon }))
+    for (const gun of [
+      gear.skills?.includes('harness') && gear.reserveWeapon,
+      gear.mirrorStitch && gear.mirrorWeapon,
+    ]) {
+      if (
+        gun &&
+        gun !== 'katana' &&
+        !this.slots.some((s) => s.gun === gun) &&
+        (!gear.unlockedManuals || gear.unlockedManuals.includes(gun))
+      )
+        this.slots.push(this.pack({ ...gear, starter: gun }))
+    }
   }
   private pack(gear: CombatOptions) {
     const kit = sunKit(gear)
@@ -139,16 +145,20 @@ export class SunRack {
         }
     }
     if (!this.active.ammo && !this.reload) {
-      const loaded = this.slots.findIndex((g) => g.ammo > 0)
-      if (loaded >= 0) this.slot = loaded
-      else {
-        const first = this.prestige.reverse
-          ? this.slots.indexOf([...this.slots].reverse().find((g) => g.reserve > 0)!)
-          : this.slots.findIndex((g) => g.reserve > 0)
-        if (first >= 0) {
-          this.slot = first
-          this.reload = WEAPON_SPECS[this.active.gun].reload
+      const n = this.slots.length
+      for (let offset = 1; offset < n; offset++) {
+        const next = (this.slot + n + (this.prestige.reverse ? -offset : offset)) % n
+        if (this.slots[next].ammo > 0) {
+          this.slot = next
+          return
         }
+      }
+      const first = this.prestige.reverse
+        ? this.slots.indexOf([...this.slots].reverse().find((g) => g.reserve > 0)!)
+        : this.slots.findIndex((g) => g.reserve > 0)
+      if (first >= 0) {
+        this.slot = first
+        this.reload = WEAPON_SPECS[this.active.gun].reload
       }
     }
   }

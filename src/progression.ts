@@ -343,10 +343,15 @@ export type Item = {
   mods: Partial<Record<ModSlot, string>>
 }
 
+export type Holster = 'harness' | 'mirror'
+export function carried(inventory: ProgressionState['inventory']) {
+  return new Set([...Object.values(inventory.equipped), ...Object.values(inventory.holsters ?? {})])
+}
+
 type Bag = Pick<ProgressionState, 'inventory'>
 /** Free copies of the same thing at the same rarity, the least worked first. */
 export function spares({ inventory }: Bag, base: Item) {
-  const taken = new Set(Object.values(inventory.equipped))
+  const taken = carried(inventory)
   for (const item of inventory.items) {
     if (item.runeId) taken.add(item.runeId)
     for (const part of Object.values(item.mods)) taken.add(part)
@@ -696,7 +701,11 @@ export type ProgressionState = {
     skills: Skill[]
     implants: Implant[]
   }
-  inventory: { items: Item[]; equipped: Partial<Record<EquipmentSlot, string>> }
+  inventory: {
+    items: Item[]
+    holsters?: Partial<Record<Holster, string>>
+    equipped: Partial<Record<EquipmentSlot, string>>
+  }
   pets: Pet[]
   milestones: number[]
   records: Record<RecordMode, RunRecord>
@@ -830,6 +839,33 @@ export function normalizeSave(raw: unknown): ProgressionState {
     if (item && ITEMS[item.kind].slot === slot) equipped[slot] = item.id
   }
 
+  // The run stores magazines per weapon family. A second copy must never share one.
+  const holsters: Partial<Record<Holster, string>> = {}
+  const chosen = record(inventory.holsters)
+  const primary = equipped.ranged && items.get(equipped.ranged)?.kind
+  let reserveWeapon: ItemKind | undefined
+  if (list(hero.skills).includes('harness')) {
+    const gun = typeof chosen.harness === 'string' ? items.get(chosen.harness) : undefined
+    if (gun && ITEMS[gun.kind].slot === 'ranged' && gun.kind !== primary) {
+      holsters.harness = gun.id
+      reserveWeapon = gun.kind
+    } else if (
+      chosen.harness == null &&
+      hasKey(ITEMS, saved.reserveWeapon) &&
+      ITEMS[saved.reserveWeapon].slot === 'ranged' &&
+      saved.reserveWeapon !== primary &&
+      (list(saved.blueprints).includes(saved.reserveWeapon) ||
+        [...items.values()].some((i) => i.kind === saved.reserveWeapon))
+    ) {
+      reserveWeapon = saved.reserveWeapon
+    }
+  }
+  if (count(paths.mirror, 3) === 3 && typeof chosen.mirror === 'string') {
+    const gun = items.get(chosen.mirror)
+    if (gun && ITEMS[gun.kind].slot === 'ranged' && gun.kind !== primary && gun.kind !== reserveWeapon)
+      holsters.mirror = gun.id
+  }
+
   const pets = new Map<string, Pet>()
   let hasExpeditionPet = false
   for (const candidate of list(saved.pets)) {
@@ -917,10 +953,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
     ],
     echoes: count(saved.echoes),
     tuning: keyed(Object.keys(CIRCUITS) as (keyof Tuning)[], (k) => count(record(saved.tuning)[k], 3)),
-    reserveWeapon:
-      hasKey(ITEMS, saved.reserveWeapon) && ITEMS[saved.reserveWeapon].slot === 'ranged'
-        ? saved.reserveWeapon
-        : undefined,
+    reserveWeapon,
     coins: count(saved.coins),
     clinic: {
       wire: count(clinic.wire),
@@ -1013,7 +1046,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
       skills: guarded([...new Set(list(hero.skills).filter((skill): skill is Skill => hasKey(SKILLS, skill)))]),
       implants,
     },
-    inventory: { items: [...items.values()], equipped },
+    inventory: { items: [...items.values()], equipped, ...(Object.keys(holsters).length && { holsters }) },
     pets: [...pets.values()],
     milestones: [...new Set(list(saved.milestones).filter(isMilestone))].sort((a, b) => a - b),
     records: keyed(RECORD_MODES, (mode) => {
@@ -1058,7 +1091,7 @@ function isComplete(state: ProgressionState, id: Building) {
 type MeldStep = { id: string; kind: ItemKind; rarity: Rarity; level: number; donors: number[] }
 function mergeBatch(state: Bag) {
   const made: MeldStep[] = []
-  const worn = new Set(Object.values(state.inventory.equipped))
+  const worn = carried(state.inventory)
   for (;;) {
     const worth = (item: Item) => (worn.has(item.id) || isMounted(state, item.id) ? 1000 : 0) + item.level
     const base = [...state.inventory.items]
@@ -1699,7 +1732,35 @@ export class Progression {
   reserve(kind?: ItemKind) {
     if (!this.#state.hero.skills.includes('harness') || (kind && !this.#state.blueprints.includes(kind))) return false
     return this.#change((state) => {
+      const inv = state.inventory
+      if (
+        kind &&
+        inv.items.some((i) => i.kind === kind && (i.id === inv.equipped.ranged || i.id === inv.holsters?.mirror))
+      )
+        return false
+      if (inv.holsters) delete inv.holsters.harness
       state.reserveWeapon = kind
+      return true
+    })
+  }
+  holster(slot: Holster, id?: string) {
+    return this.#change((state) => {
+      if (slot === 'harness' ? !state.hero.skills.includes('harness') : slot !== 'mirror' || state.paths.mirror !== 3)
+        return false
+      const inv = state.inventory
+      const item = inv.items.find((i) => i.id === id)
+      if (id !== undefined) {
+        if (!item || ITEMS[item.kind].slot !== 'ranged') return false
+        if (inv.items.some((i) => i.id === inv.equipped.ranged && i.kind === item.kind)) return false
+        if (
+          slot === 'mirror'
+            ? state.reserveWeapon === item.kind
+            : inv.items.some((i) => i.id === inv.holsters?.mirror && i.kind === item.kind)
+        )
+          return false
+        ;(inv.holsters ??= {})[slot] = id
+      } else if (inv.holsters) delete inv.holsters[slot]
+      if (slot === 'harness') state.reserveWeapon = item?.kind
       return true
     })
   }
@@ -1842,6 +1903,16 @@ export class Progression {
       if (!item) return false
       const slot = ITEMS[item.kind].slot
       if (!isOneOf(EQUIPMENT_SLOTS, slot)) return false
+      if (slot === 'ranged') {
+        const inv = state.inventory
+        const old = inv.items.find((i) => i.id === inv.equipped.ranged)
+        const holsters = inv.holsters
+        if (state.reserveWeapon === item.kind) {
+          state.reserveWeapon = holsters?.harness ? old?.kind : undefined
+          if (holsters?.harness) holsters.harness = old?.id
+        } else if (holsters?.mirror && inv.items.some((i) => i.id === holsters.mirror && i.kind === item.kind))
+          holsters.mirror = old?.id
+      }
       state.inventory.equipped[slot] = id
       return true
     })
@@ -1932,7 +2003,7 @@ export class Progression {
   salvageItem(id: string) {
     return this.#change((state) => {
       if (!isComplete(state, 'forge') || isMounted(state, id)) return false
-      if (Object.values(state.inventory.equipped).includes(id)) return false
+      if (carried(state.inventory).has(id)) return false
       const item = state.inventory.items.find((entry) => entry.id === id)
       if (!item || item.protected || item.socket !== undefined) return false
       state.inventory.items = state.inventory.items.filter((entry) => entry.id !== id)

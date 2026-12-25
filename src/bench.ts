@@ -2,6 +2,7 @@ import { quality, GEAR } from './equipment.ts'
 import { isWear, SETS, statIcon, statName, STATS, written } from './sets.ts'
 import { family, outfit, outfitStats, pieceStats } from './outfit.ts'
 import {
+  carried,
   EQUIPMENT_SLOTS,
   gearTrio,
   ITEMS,
@@ -126,7 +127,7 @@ export function ready(state: ProgressionState, item: Item, used: ReadonlySet<str
   return used.has(item.id) && canRaise(state, item) ? 'raise' : ''
 }
 export function inUse(state: ProgressionState) {
-  const used = new Set<string>(Object.values(state.inventory.equipped))
+  const used = carried(state.inventory)
   for (const item of state.inventory.items) {
     if (!used.has(item.id)) continue
     if (item.runeId) used.add(item.runeId)
@@ -153,7 +154,7 @@ function stage(bench: Bench, item: Item, used: ReadonlySet<string>) {
   if (made) card.dataset.made = made.how
   const head = make('header')
   const words = make('div', 'bench-words')
-  const worn = Object.values(state.inventory.equipped).includes(item.id)
+  const worn = carried(state.inventory).has(item.id)
   const lead = make(
     'small',
     '',

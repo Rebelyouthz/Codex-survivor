@@ -31,6 +31,7 @@ import {
   surgery,
   type CircuitRanks,
 } from './clinic.ts'
+import { gemLabel } from './paths.ts'
 import { utcDay } from './coffer.ts'
 import { mountHome } from './mount.ts'
 import { gearGuide, isWearSlot, outfit, outfitStats, stitches, type Outfit } from './outfit.ts'
@@ -46,6 +47,7 @@ import { openTree } from './constellation.ts'
 import { CIRCUITS, tuneCosts } from './talents.ts'
 import { lootIcon } from './rewards.ts'
 import {
+  carried,
   contracts,
   HERO,
   ATTRIBUTE_CAPS,
@@ -194,7 +196,7 @@ const ITEM_GUIDE: Record<ItemKind, string> = {
   'ember-rune': 'Fire on weapons · +12 HP on chest gear or +3 HP on accessories and clothing',
   'frost-rune': 'Ice on weapons · +12 HP on chest gear or +3 HP on accessories and clothing',
   optic: 'Tighter spread',
-  magazine: '+' + GEAR.magazine + ' rounds per magazine',
+  magazine: '+' + GEAR.magazine + ' rounds per magazine · +6% fire rate',
   barrel: '+' + Math.round(GEAR.edge * 100) + '% damage',
   muzzle: '+' + Math.round((GEAR.speed - 1) * 100) + '% speed',
   edge: '+' + Math.round(GEAR.edge * 100) + '% damage',
@@ -478,8 +480,17 @@ export class HideoutPanel {
     this.render()
   }
 
-  activeAmmo(): SelectableAmmo {
-    const id = this.progression.state.inventory.equipped.ranged
+  loadedAmmo() {
+    const inv = this.progression.state.inventory
+    const used = carried(inv)
+    return Object.fromEntries(
+      inv.items
+        .filter((i) => used.has(i.id) && ITEMS[i.kind].slot === 'ranged')
+        .map((i) => [weapons[i.kind], this.activeAmmo(i.id)]),
+    )
+  }
+
+  activeAmmo(id = this.progression.state.inventory.equipped.ranged): SelectableAmmo {
     const selected = id ? this.ammoByItem[id] : undefined
     return isAmmo(selected) && (selected === 'standard' || this.progression.state.workshop.ammo.includes(selected))
       ? selected
@@ -1591,9 +1602,7 @@ export class HideoutPanel {
       const recipe = ITEMS[id]
       const plan = pattern(stock, id)
       const ready = plan.ready && this.canPay(recipe.cost)
-      const equipped = inventory.items.find(
-        (item) => item.kind === id && Object.values(inventory.equipped).includes(item.id),
-      )
+      const equipped = inventory.items.find((item) => item.kind === id && carried(inventory).has(item.id))
       const owned = inventory.items.filter((item) => item.kind === id)
       const entry = row(recipe.label, ITEM_GUIDE[id], id, equipped ? 'done' : ready ? 'ready' : 'locked')
       if (recipe.slot === 'ranged') {
@@ -1696,7 +1705,7 @@ export class HideoutPanel {
     const { inventory, workshop } = game.state
     const { items, equipped } = inventory
     const sorted = rankItems(items)
-    const active = new Set(Object.values(equipped)),
+    const active = carried(inventory),
       mounted = this.mountedIds()
     const find = (id?: string) => items.find((i) => i.id === id)
     const selected = find(this.selectedItem)
@@ -1716,7 +1725,15 @@ export class HideoutPanel {
         item.rarity +
           ' · Lv ' +
           item.level +
-          (active.has(item.id) ? ' · Equipped' : mounted.has(item.id) ? ' · Fitted' : ''),
+          (item.id === inventory.holsters?.harness
+            ? ' · Reserve'
+            : item.id === inventory.holsters?.mirror
+              ? ' · Mirror'
+              : active.has(item.id)
+                ? ' · Equipped'
+                : mounted.has(item.id)
+                  ? ' · Fitted'
+                  : ''),
       )
     }
     /** With something to compare it to, a value stands as it was, an arrow and as it will be. */
@@ -1981,16 +1998,69 @@ export class HideoutPanel {
       else if (slot === 'ranged') actions.append(this.action('stow-ranged', 'Stow', () => game.stowRanged()))
       actions.append(choice('modify', 'Mods', undefined, () => this.targetFor(gun)))
       controls.append(this.ammunition(gun))
-      if (game.state.hero.skills.includes('harness')) {
-        const options = game.state.blueprints.filter((k) => k !== find(equipped.ranged)?.kind)
-        const reserve = this.pick('Reserve weapon', [
-          { id: '', label: 'Reserve · None' },
-          ...options.map((k) => ({ id: k, icon: k, label: 'Reserve · ' + ITEMS[k].label })),
+      for (const key of ['harness', 'mirror'] as const) {
+        const harness = key === 'harness'
+        if (harness ? !game.state.hero.skills.includes('harness') : game.state.paths.mirror !== 3) continue
+        const title = harness ? 'Reserve' : 'Mirror'
+        const other = harness ? find(inventory.holsters?.mirror)?.kind : game.state.reserveWeapon
+        const available = (kind: ItemKind) =>
+          ITEMS[kind].slot === 'ranged' && kind !== find(equipped.ranged)?.kind && kind !== other
+        const options = harness ? game.state.blueprints.filter(available) : []
+        const selectedId = inventory.holsters?.[key]
+        const reserve = this.pick(title + ' holster', [
+          { id: '', label: title + ' · Empty', detail: 'Keep a free slot for a weapon card.' },
+          ...armory
+            .filter((i) => available(i.kind))
+            .map((i) => {
+              const parts = Object.values(i.mods)
+                .map(find)
+                .concat(find(i.runeId))
+                .flatMap((p) => (p ? [ITEMS[p.kind].label] : []))
+              const ammo = this.activeAmmo(i.id)
+              const intrinsic = ['sun', 'prism', 'storm', 'frost'].includes(i.kind)
+              return {
+                id: 'gun:' + i.id,
+                icon: i.kind,
+                label: title + ' · ' + ITEMS[i.kind].label,
+                detail: [
+                  i.rarity + ' · Lv ' + i.level + ' · #' + (items.indexOf(i) + 1),
+                  ...parts,
+                  i.socket != null ? gemLabel(i.socket, true) : '',
+                  intrinsic ? 'Intrinsic' : AMMUNITION[ammo].label,
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
+              }
+            }),
+          ...options.map((k) => ({
+            id: k,
+            icon: k,
+            label: title + ' · ' + ITEMS[k].label,
+            detail: 'Blueprint · No upgrades or parts',
+          })),
         ])
-        reserve.value = game.state.reserveWeapon ?? ''
+        reserve.value = selectedId ? 'gun:' + selectedId : harness ? (game.state.reserveWeapon ?? '') : ''
         reserve.refresh()
+        const kind = find(selectedId)?.kind ?? (harness ? game.state.reserveWeapon : undefined)
+        const short: Partial<Record<ItemKind, string>> = {
+          smg: 'SMG',
+          rifle: 'Rifle',
+          machinegun: 'MG',
+          launcher: 'Rocket',
+          sun: 'Solar',
+          storm: 'Storm',
+          prism: 'Prism',
+        }
+        const caption = reserve.lastElementChild!
+        caption.replaceChildren(
+          element('small', '', title),
+          element('strong', '', kind ? (short[kind] ?? ITEMS[kind].label) : 'Empty'),
+        )
+        reserve.classList.add('holster-picker')
         reserve.onchange = () => {
-          game.reserve(options.find((k) => k === reserve.value))
+          if (reserve.value.startsWith('gun:')) game.holster(key, reserve.value.slice(4))
+          else if (harness) game.reserve(options.find((k) => k === reserve.value))
+          else game.holster(key)
           this.render()
         }
         controls.append(reserve)
@@ -2129,11 +2199,10 @@ export class HideoutPanel {
   }
   private ammunition(gun: InventoryItem) {
     if (ITEMS[gun.kind].slot !== 'ranged') return element('span', '', 'Melee · two-handed')
-    if (gun.id !== this.progression.state.inventory.equipped.ranged)
-      return element('span', '', 'Equip to select ammunition')
+    if (!carried(this.progression.state.inventory).has(gun.id)) return element('span', '', 'Equip to select ammunition')
     const fixed: Partial<Record<ItemKind, string>> = { sun: 'Fire', prism: 'Electric', storm: 'Electric', frost: 'Ice' }
     if (fixed[gun.kind]) return element('span', '', 'Intrinsic · ' + fixed[gun.kind])
-    const selected = this.activeAmmo()
+    const selected = this.activeAmmo(gun.id)
     const select = this.pick(
       'Ammunition',
       keys(AMMUNITION)

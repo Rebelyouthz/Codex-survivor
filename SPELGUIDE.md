@@ -98,7 +98,9 @@ The angle and height of a strike affect the wound and the way a foe falls. Expec
 
 Shotguns and heavy rounds tear off limbs, and a rifle can take a head. Shooting the wing of a flyer sends it spinning to the ground, where it keeps coming on foot if it survives.
 
-Every run begins with the katana in hand. Only a ranged weapon equipped in camp and a selected Reserve Holster weapon come along. To travel with just the blade, choose **Stow** under Gear & Inventory → Weapons and clear the reserve selection. Your weapons, mods and blueprints stay in your backpack. Weapons drawn during a run do not carry over.
+Every run begins with the katana in hand. Under **Gear & Inventory → Weapons**, choose a primary gun. Reserve Holster lets you bring a forged spare or a bare blueprint. The Mirror Aisle reward adds another slot for a forged gun. Leave slots empty to save room for weapon cards. To travel with just the blade, **Stow** the primary and clear both holsters.
+
+Each slot takes a different weapon family. Select a gun in the bag to change its ammunition. Standard rounds use its fitted rune. An elemental weapon always keeps its own element. Equipping a holstered gun swaps it with the primary. Holstered copies keep their forge levels, gems and parts and cannot be melted or used as donors. Weapons drawn during a run do not carry over.
 
 On a phone, swipe across the cards or tap a side card to bring it to the front. Tap the centre card to inspect it. Compare all shows the whole hand in a list. On larger screens, select any tablet to inspect it. Back returns you to the hand without spending the choice. Future ranks assume the same rarity and current paths. Taking a card only changes the current run. At the Observatory, Mend permanently etches a card to heal up to 12 missing HP per pick. Prime adds 3 special charge per pick. They replace each other.
 

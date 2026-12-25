@@ -2,7 +2,7 @@ import { signatures, vaultKeys, vaultEffects } from './vaults.ts'
 import { hewnStone, weathered } from './nature.ts'
 import * as THREE from 'three'
 import { gate, handSite, seals, bearings, paths, gems, gemLabel, socketable } from './paths.ts'
-import { ITEMS, RARITIES, type Progression } from './progression.ts'
+import { carried, ITEMS, RARITIES, type Progression } from './progression.ts'
 import type { CombatSim } from './combat.ts'
 import './paths.css'
 
@@ -75,11 +75,11 @@ export function lapidary(game: Progression, index: number) {
   const loose = paths.stones.map((v, n) => (v ? n : -1)).filter((n) => n >= 0)
   const base = list[index]
   const arm = base && ['melee', 'ranged'].includes(ITEMS[base.kind].slot)
-  const worn = Object.values(inventory.equipped)
+  const worn = carried(inventory)
   const rows = list
     .map((item, i) =>
       socketable(ITEMS[item.kind].slot)
-        ? `<button data-workpiece="${i}" aria-pressed="${index === i}"><strong>${ITEMS[item.kind].label} · ${item.level}</strong><small>${item.rarity} ${worn.includes(item.id) ? ' · Equipped' : ''}</small><span>${item.socket === undefined ? 'Uncut' : item.socket === null ? 'Empty' : gems[item.socket % 3]}</span></button>`
+        ? `<button data-workpiece="${i}" aria-pressed="${index === i}"><strong>${ITEMS[item.kind].label} · ${item.level}</strong><small>${item.rarity} ${worn.has(item.id) ? ' · Equipped' : ''}</small><span>${item.socket === undefined ? 'Uncut' : item.socket === null ? 'Empty' : gems[item.socket % 3]}</span></button>`
         : '',
     )
     .join('')

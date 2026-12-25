@@ -33,6 +33,7 @@ export const GEAR = {
   edge: 0.2,
   speed: 1.18,
   magazine: 6,
+  feed: 1.06,
   sight: 0.6,
   /** Hit points from a guard. */
   guard: 16,
@@ -52,7 +53,10 @@ export function weaponBonuses(items: readonly Item[], item?: Item) {
     damage:
       (stone != null && stone % 3 !== 1 ? factor : 1) *
       (GEAR.base + quality(item) + fitted + Number(!!(item?.mods.edge || item?.mods.barrel)) * GEAR.edge),
-    speed: (stone != null && stone % 3 !== 0 ? factor : 1) * (item?.mods.wrap || item?.mods.muzzle ? GEAR.speed : 1),
+    speed:
+      (stone != null && stone % 3 !== 0 ? factor : 1) *
+      (item?.mods.wrap || item?.mods.muzzle ? GEAR.speed : 1) *
+      (item?.mods.magazine ? GEAR.feed : 1),
     magazine: item?.mods.magazine ? GEAR.magazine : 0,
     precision: item?.mods.sight ? GEAR.sight : 1,
   }

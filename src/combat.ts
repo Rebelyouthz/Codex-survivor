@@ -281,6 +281,8 @@ export interface CombatOptions {
   route?: boolean
   starter?: WeaponId
   reserveWeapon?: WeaponId
+  mirrorWeapon?: WeaponId
+  weaponElements?: Partial<Record<WeaponId, 'fire' | 'ice'>>
   tuning?: Partial<Record<SurvivorPowerId, number>>
   unlockedManuals?: readonly WeaponId[]
   favorite?: WeaponId
@@ -313,6 +315,7 @@ export interface CombatOptions {
   loadout?: readonly WeaponId[]
   bladeElement?: ElementId
   ammo?: AmmoId
+  weaponAmmo?: Partial<Record<WeaponId, AmmoId>>
   attackSpeed?: number
   dashMultiplier?: number
   element?: ElementId
@@ -1783,7 +1786,13 @@ export class CombatSim {
   private nextKing = SPECIES.king.from
   private met = 0
   private readonly bladeElement?: ElementId
-  private readonly ammo: AmmoId
+  private ammoFor(id: WeaponId | 'enemy') {
+    if (id === 'enemy') return 'standard'
+    return this.origin.weaponAmmo?.[id] ?? this.origin.ammo ?? 'standard'
+  }
+  get ammo() {
+    return this.ammoFor(this.currentWeapon)
+  }
   private readonly trainingOpening: boolean
   private readonly traceScenery: CombatOptions['traceScenery']
   private readonly sweepScenery: CombatOptions['sweepScenery']
@@ -3108,20 +3117,23 @@ export class CombatSim {
       this.loadout.push(options.starter)
       this.cardLevels[options.starter] = 1
     }
-    const reserve = options.reserveWeapon
-    if (
-      this.expedition &&
-      !this.pursuit &&
-      this.skills.includes('harness') &&
-      reserve &&
-      this.unlockedManuals?.includes(reserve) &&
-      !this.loadout.includes(reserve)
-    ) {
-      this.loadout.push(reserve)
-      this.cardLevels[reserve] = 1
+    if (this.expedition && !this.pursuit) {
+      for (const reserve of [
+        this.skills.includes('harness') && options.reserveWeapon,
+        this.mirrorStitch && options.mirrorWeapon,
+      ]) {
+        if (
+          reserve &&
+          this.unlockedManuals?.includes(reserve) &&
+          !this.loadout.includes(reserve) &&
+          this.loadout.length < this.manualSlots
+        ) {
+          this.loadout.push(reserve)
+          this.cardLevels[reserve] = 1
+        }
+      }
     }
     this.bladeElement = options.bladeElement
-    this.ammo = options.ammo ?? 'standard'
     this.traceScenery = options.traceScenery
     this.sweepScenery = options.sweepScenery
     this.creatureReady = options.creatureReady
@@ -4272,6 +4284,8 @@ export class CombatSim {
     if (this.currentWeapon === 'katana' && this.bladeElement) return this.bladeElement
     const fixed = this.intrinsicElement
     if (fixed) return fixed
+    const rune = this.origin.weaponElements?.[this.currentWeapon]
+    if (this.ammo === 'standard' && rune && this.currentWeapon !== 'katana') return rune
     if (
       this.currentWeapon !== 'katana' &&
       (this.ammo === 'fire' || this.ammo === 'ice' || this.ammo === 'poison' || this.ammo === 'electric')
@@ -5107,7 +5121,7 @@ export class CombatSim {
       weapon === 'shard' ? 0.48 : weapon === 'shotgun' ? 0.37 : rocket ? 1.15 : 0.83,
       weapon === 'prism'
         ? 4
-        : !rocket && (this.ammo === 'armor' || this.cardLevel('edge') >= 3 || electricLevel >= 3)
+        : !rocket && (this.ammoFor(weapon) === 'armor' || this.cardLevel('edge') >= 3 || electricLevel >= 3)
           ? 2
           : 1,
     )
@@ -5611,13 +5625,14 @@ export class CombatSim {
           } else {
             const roll = this.random()
             const unarmored = target.kind !== 'brute' && target.kind !== 'boss'
+            const rounds = this.ammoFor(projectile.weapon)
             const ammunitionBonus =
-              this.ammo === 'hollow' && unarmored ? 1.22 : this.ammo === 'dumdum' ? (unarmored ? 1.13 : 0.85) : 1
+              rounds === 'hollow' && unarmored ? 1.22 : rounds === 'dumdum' ? (unarmored ? 1.13 : 0.85) : 1
             if (projectile.weapon === 'shotgun' && this.pathRank('shotgun', 'technique')) {
               target.knockX += directionX * 0.65
               target.knockY += directionY * 0.65
             }
-            if (this.ammo === 'dumdum' && unarmored) {
+            if (rounds === 'dumdum' && unarmored) {
               target.knockX += directionX * 1.7
               target.knockY += directionY * 1.7
             }
@@ -7005,7 +7020,7 @@ export class CombatSim {
     if (element === 'electric' && enemy.statusElement === 'ice' && enemy.statusTime > 0)
       impact *= this.cardLevel('shatterpoint') > 0 ? 1.7 + 0.05 * (this.strength('shatterpoint') - 1) : 1.35
     if (enemy.kind === 'boss' && !this.bossExposed) impact *= 0.84
-    if (enemy.kind === 'brute' && weapon !== 'katana' && this.ammo !== 'armor') impact *= 0.78
+    if (enemy.kind === 'brute' && weapon !== 'katana' && this.ammoFor(weapon) !== 'armor') impact *= 0.78
     // A ranged shot that grazes a flyer tears through a wing instead of the body.
     const wingShot =
       !enemy.breed &&
@@ -9479,7 +9494,12 @@ export class CombatSim {
         this.loadout.includes('shard') ||
         has('nova') ||
         this.bladeElement === 'ice' ||
-        this.ammo === 'ice' ||
+        this.loadout.some(
+          (id) =>
+            id !== 'katana' &&
+            (this.ammoFor(id) === 'ice' ||
+              (this.ammoFor(id) === 'standard' && this.origin.weaponElements?.[id] === 'ice')),
+        ) ||
         this.loadout.includes('frost')
       const spark = has('lightning') || this.cardLevel('shock') > 0 || this.cardLevel('electric-shot') > 0
       return cold && spark
