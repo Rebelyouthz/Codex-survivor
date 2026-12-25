@@ -114,3 +114,37 @@ test('the two diagonal hoof phases stay independent when another creature steps'
     assert.deepEqual(b, footfall(t + 0.5, 0))
   }
 })
+
+test('grounded strides preserve joint angles, toe roll and opposite hock bends under load', () => {
+  const foes = new Foes(1, 1)
+  try {
+    const axes = foes['legs']
+    const check = (c: number, s: number, angle: number) => {
+      assert.ok(Math.abs(c - Math.cos(angle)) < 1e-10)
+      assert.ok(Math.abs(s - Math.sin(angle)) < 1e-10)
+    }
+    for (const hoof of [-1, 0, 1]) {
+      for (let i = 0; i < 2048; i++) {
+        const reach = 0.63 * Math.sin(i * 0.009)
+        const height = 0.15 + 0.93 * Math.cos(i * 0.017)
+        const toe = 0.8 * Math.sin(i * 0.05)
+        const buckle = hoof ? 0 : 0.25 * Math.sin(i)
+        const span = Math.hypot(reach, height)
+        const fold = (hoof || -1) * Math.acos(THREE.MathUtils.clamp(span / (hoof ? 0.72 : 0.92), hoof ? 0 : 0.02, 1))
+        const hip = Math.atan2(-reach, height) + fold + buckle
+        axes.plant(reach, height, buckle, toe, hoof)
+        check(axes.hipC, axes.hipS, hip)
+        check(axes.kneeC, axes.kneeS, -2 * fold)
+        if (!hoof) check(axes.footC, axes.footS, toe - hip + 2 * fold)
+      }
+    }
+    axes.plant(0, 0, 0, 0)
+    assert.ok(Number.isFinite(axes.hipC + axes.kneeS + axes.footC))
+    axes.flying(0.52, -0.91, 0.84)
+    check(axes.hipC, axes.hipS, 0.52)
+    check(axes.kneeC, axes.kneeS, -0.91)
+    check(axes.footC, axes.footS, 0.84)
+  } finally {
+    foes.dispose()
+  }
+})

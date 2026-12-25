@@ -756,6 +756,54 @@ function figures(batch: (name: string, carving: Carving, count?: number) => THRE
   }
 }
 
+/** Equal length upper and lower legs form two right triangles about the
+ * hip-to-ankle line. Compose their axes directly, also for reversed hocks. */
+class LegAxes {
+  hipC = 1
+  hipS = 0
+  kneeC = 1
+  kneeS = 0
+  footC = 1
+  footS = 0
+
+  flying(hip: number, knee: number, foot: number) {
+    this.hipC = Math.cos(hip)
+    this.hipS = Math.sin(hip)
+    this.kneeC = Math.cos(knee)
+    this.kneeS = Math.sin(knee)
+    this.footC = Math.cos(foot)
+    this.footS = Math.sin(foot)
+  }
+
+  plant(reach: number, height: number, buckle: number, toe: number, hoof = 0) {
+    // All coordinates are local to the hip, in metres.
+    const span = Math.sqrt(reach * reach + height * height)
+    let up = span ? height / span : 1
+    let along = span ? -reach / span : 0
+    if (buckle) {
+      const c = Math.cos(buckle),
+        s = Math.sin(buckle)
+      const rotated = up * c - along * s
+      along = along * c + up * s
+      up = rotated
+    }
+    const c = clamp(span / (2 * (hoof ? HOOF : LEG)), hoof ? 0 : 0.02, 1)
+    const s = (hoof || -1) * Math.sqrt(1 - c * c)
+    this.hipC = up * c - along * s
+    this.hipS = along * c + up * s
+    this.kneeC = c * c - s * s
+    this.kneeS = -2 * s * c
+    if (hoof) return
+    // Undo the shin angle so the sole stays planted until toe-off.
+    const flatC = up * c + along * s,
+      flatS = up * s - along * c
+    const peelC = Math.cos(toe),
+      peelS = Math.sin(toe)
+    this.footC = flatC * peelC - flatS * peelS
+    this.footS = flatS * peelC + flatC * peelS
+  }
+}
+
 class Pose {
   tear = 0
   woundZone?: HitZone
@@ -1853,15 +1901,27 @@ export class Foes {
     yaw = 0,
     roll = 0,
   ) {
+    this.axes(out, parent, x, y, z, Math.cos(pitch), Math.sin(pitch), yaw, roll)
+  }
+
+  private axes(
+    out: THREE.Matrix4,
+    parent: THREE.Matrix4,
+    x: number,
+    y: number,
+    z: number,
+    cp: number,
+    sp: number,
+    yaw: number,
+    roll: number,
+  ) {
     // Compose the local YXZ axes directly into the parent's affine rows. No temporary
     // Euler or perspective terms. Read the whole row first so in-place poses also work.
     const m = parent.elements,
       t = out.elements
-    const cp = Math.cos(pitch),
-      sp = Math.sin(pitch)
     // A knee or hock is a single-axis hinge until a hit twists it.
     // The local X axis is unchanged. Read each parent row before writing in place.
-    if (pitch !== 0 && yaw === 0 && roll === 0 && x === 0 && z === 0) {
+    if (sp !== 0 && yaw === 0 && roll === 0 && x === 0 && z === 0) {
       for (let i = 0; i < 3; i++) {
         const b = m[i + 4],
           c = m[i + 8]
@@ -1977,6 +2037,7 @@ export class Foes {
       }
   }
 
+  private readonly legs = new LegAxes()
   private readonly diagonal = { reach: 0, rise: 0, roll: 0 }
   private readonly opposite = { reach: 0, rise: 0, roll: 0 }
 
@@ -2012,14 +2073,13 @@ export class Foes {
           0.2,
           p.hip - 0.05 - p.stride * foot.rise * (0.15 + 0.07 * p.run) - end * 0.4 * tilt * 0.7,
         )
-        const span = Math.hypot(reach, height)
-        const bend = end * Math.acos(clamp(span / (HOOF * 2), 0, 1))
-        const hip = Math.atan2(-reach, height) + bend
+        const axes = this.legs
+        axes.plant(reach, height, 0, 0, end)
         const drop = -end * 0.4 * tilt * 0.7
-        this.joint(this.upper, this.base, side * 0.238, drop, end * 0.41, hip, 0, side * (0.05 + p.spread * 0.37))
+        this.axes(this.upper, this.base, side * 0.238, drop, end * 0.41, axes.hipC, axes.hipS, 0, side * (0.05 + p.spread * 0.37))
         if (!motion) this.support(this.upper, HOOF, 0.12)
         this.draw(thigh, this.upper, 1.3, 0.8)
-        this.joint(this.lower, this.upper, 0, -HOOF, 0, -2 * bend)
+        this.axes(this.lower, this.upper, 0, -HOOF, 0, axes.kneeC, axes.kneeS, 0, 0)
         if (!motion) this.support(this.lower, HOOF, 0.105)
         this.draw(hoof, this.lower)
         if (this.voltage) {
@@ -2103,9 +2163,7 @@ export class Foes {
       if (half && side !== half) continue
       if (hasLegs && !(missing === 'leg' && lead)) {
         const splay = side * (0.05 + p.spread * (lead ? 0.55 : 0.22))
-        let hip = 0,
-          bend = 0,
-          roll = 0
+        const axes = this.legs
         // Where the pelvis has carried this hip joint.
         const x = p.shift + side * hipWidth,
           y = side * hipWidth * tip,
@@ -2113,27 +2171,22 @@ export class Foes {
         let footReach = 0
         if (flying && motion) {
           // Trailing legs hang from the hips and kick against each wingbeat.
-          hip = 0.62 + p.pitch * 0.35 + side * p.side * 0.16 - p.flap * 0.12 - p.strike * 1.5 + p.dragX * 0.9
-          bend = 0.36 + p.windup * 0.4 + side * p.side * 0.1 - p.flap * 0.08
-          roll = 0.95 - p.strike * 0.7
+          const hip = 0.62 + p.pitch * 0.35 + side * p.side * 0.16 - p.flap * 0.12 - p.strike * 1.5 + p.dragX * 0.9
+          const bend = 0.36 + p.windup * 0.4 + side * p.side * 0.1 - p.flap * 0.08
+          axes.flying(hip, bend * 2, 0.95 - p.strike * 0.7)
         } else {
           const foot = footfall(p.phase + 0.5 * i, p.run)
           footReach = foot.reach
           const reach =
             foot.reach * p.stride * p.advance * 0.37 * p.length + (lead ? 1 : -1) * (0.055 + p.strike * 0.2) - z
           const ankle = p.hip + y - ANKLE - p.stride * foot.rise * (0.15 + 0.1 * p.run) * p.lift
-          // Equal-length thigh and calf. Solve both angles for the planted ankle.
-          const fold = Math.acos(clamp(Math.hypot(ankle, reach) / (LEG * 2), 0.02, 1))
-          hip = Math.atan2(-reach, ankle) - fold + p.buckle * (lead ? 0.24 : -0.16)
-          bend = fold
-          roll = -hip - 2 * bend + foot.roll * p.stride
-          // Feet land under the body, not under the hips.
+          axes.plant(reach, ankle, p.buckle * (lead ? 0.24 : -0.16), foot.roll * p.stride)
         }
         const cross = p.lateral * p.stride * footReach * 0.31 - side * 0.045 * p.stride - (p.shift / STAND) * 0.8
-        this.joint(this.upper, this.base, x, y, z, hip, 0, splay + cross)
+        this.axes(this.upper, this.base, x, y, z, axes.hipC, axes.hipS, 0, splay + cross)
         if (!motion) this.support(this.upper, LEG, 0.106)
         this.draw(models.thigh, this.upper, heavy ? BIG.thigh : 1)
-        this.joint(this.lower, this.upper, 0, -LEG - 0.07 * leg, 0, bend * 2, 0, side * leg * 1.35)
+        this.axes(this.lower, this.upper, 0, -LEG - 0.07 * leg, 0, axes.kneeC, axes.kneeS, 0, side * leg * 1.35)
         if (leg) this.wound(index, this.upper, 0, -LEG, 0, 0, 0, 0.1, 0.1)
         if (!motion) this.support(this.lower, LEG, 0.107)
         motion?.shins[i].copy(this.lower)
@@ -2142,7 +2195,7 @@ export class Foes {
           this.bone(this.lower, 0, -0.21, 0, 0.042, 0.23, 0.042)
         }
         this.draw(models.shin, this.lower, heavy ? BIG.shin : 1)
-        this.joint(this.detail, this.lower, 0, -LEG, 0, roll, side * 0.16)
+        this.axes(this.detail, this.lower, 0, -LEG, 0, axes.footC, axes.footS, side * 0.16, 0)
         this.draw(models.foot, this.detail, heavy ? BIG.foot : 1)
       }
       if (missing === 'lower' || ((missing === 'arm' || missing === 'shoulder') && lead)) continue
