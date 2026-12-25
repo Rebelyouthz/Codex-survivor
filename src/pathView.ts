@@ -106,10 +106,15 @@ export function cacheChoice(game: Progression, run?: string) {
   const grade = RARITIES[c.stage - 1]
   const count = COUPLING_COST[grade]
   return `<span class="kicker">${vaultNames[c.stage - 1]} · Vault cache</span><h2 id="modal-heading">Keep one find</h2>
-  <div class="cut-choices cache-prizes"><button data-path="cache-stone">${stone(c.stone)}<span>Weapon · ${gemLabel(c.stone, true)}</span><span>Gear · ${gemLabel(c.stone, false)}</span></button>
+  <div class="cut-choices cache-prizes"><button data-path="cache-stone">${stone(c.stone)}${uses(c.stone)}</button>
   <button data-path="cache-part"><svg class="cache-part" viewBox="0 0 64 64" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="4" d="M5 33L20 9H44L59 33L44 55H20ZM16 33L24 19H40L48 33L40 46H24Z"/><circle fill="currentColor" cx="32" cy="33" r="7"/></svg>
   <strong>${ITEMS[c.part].label}</strong><small>${grade}</small><span>Fits ${ITEMS[c.weapon].label}</span><span>Includes ${count} coupling${count === 1 ? '' : 's'}</span></button></div>
   <p>Unclaimed finds stay under Missions → Side trails.</p><button data-path="cache-later">Decide later</button>`
+}
+function uses(n: number) {
+  const k = gemKind(n)
+  if (k >= 3) return `<span>${k === 6 ? 'Ranged & gear' : 'Weapons & gear'}</span><span>${gemLabel(n, true)}</span>`
+  return `<span>${k === 0 ? 'Gun' : 'Weapon'} · ${gemLabel(n, true)}</span>${k === 0 ? '<span>Blade · ' + gemLabel(n, true, true) + '</span>' : ''}<span>Gear · ${gemLabel(n, false)}</span>`
 }
 function stone(n: number) {
   return `<i class="stone-gem cut-${gemKind(n)}"></i><strong>${gems[gemKind(n)]}</strong><small>${RARITIES[gemGrade(n)]}</small>`
@@ -134,13 +139,13 @@ export function stoneChoice(game: Progression, extra = false) {
       const next = count >= 3 ? 'Can cut ' + RARITIES[grade + 1] : count + ' / 3 toward ' + RARITIES[grade + 1]
       return `<button data-stone="${k}"><div class="gem-crown" aria-hidden="true"><i class="stone-gem cut-${k}"></i></div>
       <strong>${gems[k]}</strong><small>${RARITIES[grade]}</small>
-      <span>Weapon · ${gemLabel(n, true)}</span><span>Gear · ${gemLabel(n, false)}</span>
+      ${uses(n)}
       <em>${next}</em>${set ? `<span>In use · ${ITEMS[set.kind].label}</span>` : ''}</button>`
     })
     .join('')}</div>
 ${unlocked ? `<button data-path="${offset ? 'originals' : 'facets'}">${offset ? 'Original stones · 1 / 2' : 'Archive stones · 2 / 2'} →</button>` : ''}`
 }
-export function lapidary(game: Progression, index: number, slot: 'socket' | 'second' = 'socket') {
+export function lapidary(game: Progression, index: number, slot: 'socket' | 'second' = 'socket', family = -1) {
   const { paths, inventory } = game.state
   const list = inventory.items
   const loose = paths.stones.map((v, n) => (v ? n : -1)).filter((n) => n >= 0)
@@ -155,6 +160,17 @@ export function lapidary(game: Progression, index: number, slot: 'socket' | 'sec
     )
     .join('')
   const current = base?.[slot]
+  const available = [...new Set(loose.map(gemKind))].sort((a, b) => a - b)
+  const filter = loose.length > 6 && available.length > 1
+  const active = available.includes(family)
+    ? family
+    : current != null && available.includes(gemKind(current))
+      ? gemKind(current)
+      : available[0]
+  const choices = filter ? loose.filter((n) => gemKind(n) === active) : loose
+  const families = filter
+    ? `<nav class="cut-filter" aria-label="Stone family">${available.map((k) => `<button data-path="family" data-family="${k}" aria-pressed="${active === k}"><i class="stone-gem cut-${k}"></i>${gems[k]}</button>`).join('')}</nav>`
+    : ''
   const price = slot === 'second' ? 6 : 3
   const blade = base?.kind === 'katana'
   const filled = list.flatMap(fittedGems).length
@@ -168,9 +184,10 @@ export function lapidary(game: Progression, index: number, slot: 'socket' | 'sec
   return `<span class="kicker">FORGE · ${paths.fragments} FRAGMENTS</span><h2 id="modal-heading">Stone cutting</h2>
  <p>${filled} / 3 fitted · One per family. Equip to activate. Replaced stones return to the Forge.</p>
  <div class="cut-shelf">${rows}</div>
- <div class="cut-focus">${base ? '<b>' + ITEMS[base.kind].label + '</b>' : ''}<button data-path="socket" aria-pressed="${slot === 'socket'}">I</button><button data-path="second" aria-pressed="${slot === 'second'}" ${paths.station !== 3 || base?.socket === undefined ? 'disabled' : ''}>II${paths.station !== 3 ? ' · Silent Station' : base?.socket === undefined ? ' · Drill I first' : ''}</button>${sockets}</div>
+ <div class="cut-focus">${base ? '<b>' + ITEMS[base.kind].label + '</b>' : ''}<button data-path="socket" aria-label="First socket" aria-pressed="${slot === 'socket'}">I</button><button data-path="second" aria-label="Second socket" aria-pressed="${slot === 'second'}" ${paths.station !== 3 || base?.socket === undefined ? 'disabled' : ''}>II${paths.station !== 3 ? ' · Silent Station' : base?.socket === undefined ? ' · Drill I first' : ''}</button>${sockets}</div>
+ ${families}
  <div class="cut-choices">${
-   loose
+   choices
      .map((n) => {
        const used = list.find((i) => fittedGems(i).some((id) => id !== current && gemKind(id) === gemKind(n)))
        const block =

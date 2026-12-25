@@ -1331,6 +1331,7 @@ function reliquary() {
 }
 hideout.reliquary = reliquary
 hideout.cutting = () => {
+  gemFamily = -1
   gemSlot = 'socket'
   workpiece = progression.state.inventory.items.findIndex(
     (item) => item.id === progression.state.inventory.equipped.melee,
@@ -1692,6 +1693,7 @@ let slabOffset = 0,
   misses = 0,
   showHint = false,
   workpiece = 0
+let gemFamily = -1
 let gemSlot: 'socket' | 'second' = 'socket'
 let archivePrompt = false
 function puzzle() {
@@ -1910,9 +1912,15 @@ function pathControls(target: HTMLButtonElement) {
     else titleRunSelector()
   } else if (modalKind === 'cutting') {
     const item = progression.state.inventory.items[workpiece]
-    if (d.path === 'second' || d.path === 'socket') gemSlot = d.path
-    else if (d.workpiece !== undefined) {
+    const previous = modalContent.scrollTop,
+      shelf = modalContent.querySelector('.cut-shelf')?.scrollTop ?? 0
+    if (d.path === 'family') gemFamily = Number(d.family)
+    else if (d.path === 'second' || d.path === 'socket') {
+      gemSlot = d.path
+      gemFamily = -1
+    } else if (d.workpiece !== undefined) {
       workpiece = Number(d.workpiece)
+      gemFamily = -1
       gemSlot = 'socket'
     } else if (
       d.fit !== undefined &&
@@ -1921,7 +1929,21 @@ function pathControls(target: HTMLButtonElement) {
     )
       audio.reward()
     else if (d.cut !== undefined && progression.cutStone(Number(d.cut))) audio.reward()
-    showModal('cutting', lapidary(progression, workpiece, gemSlot), true)
+    showModal('cutting', lapidary(progression, workpiece, gemSlot, gemFamily), true)
+    const list = modalContent.querySelector('.cut-shelf')
+    if (list) list.scrollTop = shelf
+    const focus =
+      d.workpiece !== undefined
+        ? '.cut-shelf'
+        : d.path === 'family' || d.cut !== undefined
+          ? '.cut-filter'
+          : '.cut-focus'
+    const anchor =
+      modalContent.querySelector<HTMLElement>(focus + ' [aria-pressed=true]') ??
+      modalContent.querySelector<HTMLElement>('.cut-focus [aria-pressed=true]')
+    anchor?.focus({ preventScroll: true })
+    modalContent.scrollTop = previous
+    if (anchor) anchor.scrollIntoView({ block: 'nearest' })
   } else if (modalKind === 'rubbing' && sim?.atArchive) {
     if (d.dial !== undefined && sim.stage >= 2) {
       const n = Number(d.dial)

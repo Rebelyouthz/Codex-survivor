@@ -176,9 +176,9 @@
 }
 .cut-focus > div > small {
   color: #8ad5c9;
-  font: 600 .77rem monospace;
+  font: 600 0.77rem monospace;
   text-transform: uppercase;
-  letter-spacing: .08em;
+  letter-spacing: 0.08em;
 }
 #modal .cut-focus p {
   margin: 0;
@@ -218,7 +218,8 @@
     inset 0 0 0 4px #d5c69842,
     0 8px 18px #0006;
   background:
-    radial-gradient(ellipse at 50% 20%, var(--light, #e0791938), transparent 58%), linear-gradient(145deg, #1d2b2e, #091114);
+    radial-gradient(ellipse at 50% 20%, var(--light, #e0791938), transparent 58%),
+    linear-gradient(145deg, #1d2b2e, #091114);
   color: var(--gem, #ffd399);
   padding: 16px 10px;
 }
@@ -394,4 +395,98 @@
 #modal .trail-levels button:is(:hover, :focus-visible) {
   border-color: #f8cc85;
   box-shadow: inset 0 0 18px #ffa34c33;
+}
+.trail-prize [data-stone='3'] {
+  --light: #ed6b2145;
+  --gem: #ffb472;
+}
+.trail-prize [data-stone='4'] {
+  --light: #ba425840;
+  --gem: #ffabb2;
+}
+.trail-prize [data-stone='5'] {
+  --light: #16c6c639;
+  --gem: #89f9f5;
+}
+.trail-prize [data-stone='6'] {
+  --light: #ad8fc749;
+  --gem: #e6c6ff;
+}
+.cut-filter {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 5px;
+}
+.cut-filter .stone-gem {
+  width: 15px;
+  height: 20px;
+  flex-shrink: 0;
+}
+#modal :is(.cut-focus, .cut-filter, .cut-choices > div) button,
+#modal button:is([data-path='facets'], [data-path='originals'], [data-path='cache-later'], [data-path='trail-back']),
+#modal [data-view='cutting'] .modal-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  font: 600 0.85rem/1.2 system-ui;
+  padding: 8px 12px;
+  background: linear-gradient(165deg, #314949, #15262c 74%);
+  color: #ffe2ae;
+  border: 1px solid #968665;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 2px #122428,
+    inset 0 0 0 3px #ffd28823,
+    0 2px 2px #0005;
+}
+#modal .cut-filter button {
+  padding: 5px;
+  font-size: 0.81rem;
+}
+#modal .cut-focus [data-path] {
+  min-width: 44px;
+}
+#modal :is(.cut-focus, .cut-filter, .cut-choices > div) button:disabled {
+  background: #111c1f;
+  color: #a8b7b5;
+  border-color: #485455;
+  box-shadow: none;
+}
+#modal
+  :is(.cut-focus, .cut-filter, .cut-choices > div)
+  button:is([aria-pressed='true'], :hover, :focus-visible):enabled {
+  border-color: #84e1cb;
+  color: #ecfff8;
+  background: linear-gradient(#2c655e, #1c3e3c);
+  box-shadow: inset 0 -3px #6dd6bc;
+}
+#modal .cut-choices > div button {
+  width: 100%;
+}
+#modal .cut-choices > div {
+  row-gap: 5px;
+}
+#modal .cut-choices > div [data-cut]:enabled {
+  background: linear-gradient(#654a24, #352817);
+  border-color: #dfb06b;
+}
+#modal :is([data-path='facets'], [data-path='originals']) {
+  width: 100%;
+}
+@media (max-width: 540px) {
+  .cut-choices > div .stone-gem {
+    grid-row: 1/6;
+  }
+  .cut-choices > div {
+    padding: 10px;
+  }
+  .cut-choices > div > * {
+    min-width: 0;
+  }
+  .cut-focus > div {
+    padding-inline: 0;
+    gap: 5px 8px;
+  }
 }
