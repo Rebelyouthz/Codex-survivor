@@ -282,6 +282,8 @@ export interface CombatOptions {
   route?: boolean
   starter?: WeaponId
   reserveWeapon?: WeaponId
+  stones?: Partial<Record<WeaponId, Record<number, number>>>
+  bodyGems?: number[]
   shotChoke?: Die
   mirrorWeapon?: WeaponId
   weaponElements?: Partial<Record<WeaponId, 'fire' | 'ice'>>
@@ -1788,6 +1790,9 @@ export class CombatSim {
   private nextKing = SPECIES.king.from
   private met = 0
   private readonly bladeElement?: ElementId
+  private gem(kind: number, weapon: WeaponId | 'enemy' = this.currentWeapon) {
+    return (this.origin.bodyGems?.[kind] ?? 0) + (weapon === 'enemy' ? 0 : (this.origin.stones?.[weapon]?.[kind] ?? 0))
+  }
   private ammoFor(id: WeaponId | 'enemy') {
     if (id === 'enemy') return 'standard'
     return this.origin.weaponAmmo?.[id] ?? this.origin.ammo ?? 'standard'
@@ -4386,6 +4391,9 @@ export class CombatSim {
     )
     const damage =
       spec.damage *
+      (weapon !== 'katana' && player.maxMagazine - player.magazine < Math.ceil(player.maxMagazine / 3)
+        ? 1 + this.gem(0, weapon) / 100
+        : 1) *
       (this.dualSMG ? 0.9 : 1) *
       this.damageScale *
       this.weaponScale(weapon) *
@@ -4556,6 +4564,7 @@ export class CombatSim {
             ? 1 - 0.28 * this.pathRank(weapon, 'signature')
             : 1) *
         (this.primed ? 0.65 : 1) *
+        (this.moveVX * this.moveVX + this.moveVY * this.moveVY > 0.01 ? 1 - this.gem(6, weapon) / 100 : 1) *
         (this.bonuses[weapon]?.precision ?? 1)
       const shot = this.fireFriendly(
         angle +
@@ -7069,6 +7078,8 @@ export class CombatSim {
       enemy.wardLoad += impact / enemy.maxHealth
       impact = (temper(enemy.wardLoad, 0.045, 100) - temper(prior, 0.045, 100)) * enemy.maxHealth
     }
+    if (enemy.kind === 'brute' || (enemy.temper === 'stone' && enemy.health > enemy.maxHealth * 0.5))
+      impact *= 1 + this.gem(4, weapon) / 100
     if (enemy.temper === 'stone') {
       // The hide takes half of every blow until half its life is gone. Then it bursts, and what is under it is soft.
       const whole = enemy.health > enemy.maxHealth * 0.5
@@ -7389,7 +7400,9 @@ export class CombatSim {
     }
     this.charge = Math.min(
       12,
-      this.charge + 1 + this.resonance + (this.skills.includes('surge') ? 0.35 : 0) + 0.2 * this.weight('focus'),
+      this.charge +
+        (1 + this.resonance + (this.skills.includes('surge') ? 0.35 : 0) + 0.2 * this.weight('focus')) *
+          (1 + this.gem(3, weapon) / 100),
     )
     if (this.kills % 6 === 0)
       this.player.health = Math.min(
@@ -7549,6 +7562,7 @@ export class CombatSim {
 
   private parry(power: number) {
     this.answer(power)
+    this.attackTimer = Math.max(0, this.attackTimer - this.gem(5))
     const player = this.player
     this.parryTimer = 0
     this.counterTimer = this.cyber.rebound ? 1.15 : 0.8
@@ -8048,7 +8062,11 @@ export class CombatSim {
       pet.call(this.pack)
     }
     this.heldCall = !!input.call
-    if (!this.call.id) this.callCharge = Math.min(1, this.callCharge + (STEP / FEATS[call].recharge) * pet.haste)
+    if (!this.call.id)
+      this.callCharge = Math.min(
+        1,
+        this.callCharge + (STEP / FEATS[call].recharge) * pet.haste * (1 + this.gem(2) / 100),
+      )
     if (this.status === 'active') playFeat(this.call, this.featTools)
   }
 
@@ -8197,7 +8215,8 @@ export class CombatSim {
       )
     if (this.relicPower && !this.relic.id)
       this.relicCharge = Math.min(1, this.relicCharge + (kills / 90) * this.relicPower.haste)
-    if (this.pet && !this.call.id) this.callCharge = Math.min(1, this.callCharge + (kills / 80) * this.pet.haste)
+    if (this.pet && !this.call.id)
+      this.callCharge = Math.min(1, this.callCharge + (kills / 80) * this.pet.haste * (1 + this.gem(2) / 100))
   }
   private emitFeat(feat: FeatId, x: number, y: number, radius: number, beat: number) {
     const event = this.emit('feat', x, y, beat, radius)

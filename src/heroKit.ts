@@ -1,5 +1,5 @@
 import type { PrestigeEvent } from './vaults.ts'
-import { gemBonus } from './paths.ts'
+import { fittedGems, gemKind, gemBonus } from './paths.ts'
 import { packedGains, type ProvisionId } from './provisions.ts'
 import { CombatSim, type AmmoId, type CombatOptions, type WeaponId } from './combat.ts'
 import { artifactGate } from './coffer.ts'
@@ -50,10 +50,18 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard', pac
     if (rune?.kind === 'ember-rune') weaponElements[id] = 'fire'
     if (rune?.kind === 'frost-rune') weaponElements[id] = 'ice'
   }
-  const bodyStones = Object.values(outfit(profile.inventory)).map((i) => i.socket)
+  const bodyStones = Object.values(outfit(profile.inventory)).flatMap(fittedGems)
   function boost(kind: number) {
-    const stone = bodyStones.find((id) => id != null && id % 3 === kind)
+    const stone = bodyStones.find((id) => gemKind(id) === kind)
     return stone == null ? 0 : gemBonus(stone, false)
+  }
+  const stones: CombatOptions['stones'] = {}
+  for (const item of [...selected, melee]) {
+    if (!item) continue
+    for (const n of fittedGems(item)) {
+      const kind = gemKind(n)
+      if (kind === 0 || kind >= 3) (stones[weapons[item.kind]] ??= {})[kind] = gemBonus(n, true)
+    }
   }
   const attrs = profile.hero.attributes
   const camps = progression.bonuses()
@@ -88,6 +96,8 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard', pac
     ],
     deeds: profile.deeds,
     skills: profile.hero.skills,
+    stones,
+    bodyGems: [0, 0, boost(2) * 2, boost(3), boost(4), boost(5), boost(6)],
     weaponElements,
     shotChoke: selected.find((i) => i?.kind === 'shotgun')?.choke,
     mirrorWeapon: mirror ? weapons[mirror.kind] : undefined,

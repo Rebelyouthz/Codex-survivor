@@ -457,3 +457,9 @@ These counts are before card upgrades. Only Echo has the fire rate bonus. The We
 ## Vault caches
 
 Revisit a cleared chapter vault on a new expedition. Cross the exit to bank one choice between a stone and a part for a weapon you brought. The part comes with enough couplings to fit it. A cache favours unfilled sockets and stones in short supply. Open unclaimed caches under Missions → Side trails. Leaving a choice for later preserves both offers.
+
+## Stone cutting · Forge
+
+Finish a side trail to choose a stone. Clear the Chalk Archive for a second page with Amber (charge on kills), Hematite (damage against heavy armor), Aquamarine (shorter recovery after parrying) and Smoky Quartz (tighter moving fire). Sunstone boosts the first third of a firearm's magazine, every blade swing or maximum health on gear. Jade improves attack or movement speed. Moonstone improves damage and speed on a weapon, maximum health and pet call recharge on gear.
+
+Select a piece at the Forge. Drill socket I for three fragments. Silent Station unlocks socket II for six more. Fit up to three different stone families across your inventory. Only worn gear and the weapon in use grant their effects. Swap or remove for free. Combine three identical loose stones for one of the next grade. A drilled piece is protected from salvage.

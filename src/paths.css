@@ -335,3 +335,20 @@
     align-self: center;
   }
 }
+.cut-3 {
+  filter: hue-rotate(-24deg) saturate(1.7);
+}
+.cut-4 {
+  filter: hue-rotate(-52deg) brightness(0.83);
+}
+.cut-5 {
+  filter: hue-rotate(141deg) brightness(1.24);
+}
+.cut-6 {
+  filter: hue-rotate(232deg) saturate(0.34);
+}
+#modal .cut-focus [aria-pressed='true'] {
+  border-color: #f6cb79;
+  color: #ffe7aa;
+  box-shadow: inset 0 0 14px #c7843136;
+}

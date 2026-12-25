@@ -1,6 +1,6 @@
 import { dies, type Die } from './choke.ts'
 import { vaultKeys, type PrestigeEvent } from './vaults.ts'
-import { validGem, socketable } from './paths.ts'
+import { gems, gemId, gemKind, gemGrade, fittedGems, validGem, socketable } from './paths.ts'
 import { affordable, isProvision, PACKED_AT_ONCE, PROVISIONS, type ProvisionId } from './provisions.ts'
 import { reached, SEALED, SEALED_IDS, TALLIES, type Tally } from './arsenal.ts'
 import { normalizeThreat, STAGES, THREAT_MAX, threatPay, upgradeCost } from './threat.ts'
@@ -340,6 +340,7 @@ export type Item = {
   rarity: Rarity
   tier: number
   socket?: number | null
+  second?: number | null
   runeId?: string
   protected?: boolean
   mods: Partial<Record<ModSlot, string>>
@@ -810,8 +811,9 @@ export function levelAt(xp: number) {
   return 1 + Math.floor((Math.sqrt(1 + xp / 20) - 1) / 2)
 }
 
-function normalizeItems(raw: unknown, learned: number) {
+function normalizeItems(raw: unknown, learned: number, double: boolean) {
   const items = new Map<string, Item>()
+  const occupied = new Set<number>()
   const possibleLinks = new Map<string, Record<string, unknown>>()
   for (const candidate of list(raw)) {
     const item = record(candidate)
@@ -820,15 +822,24 @@ function normalizeItems(raw: unknown, learned: number) {
     items.set(item.id, {
       id: item.id,
       ...(item.protected === true ? { protected: true } : {}),
-      ...(socketable(ITEMS[item.kind].slot) && (item.socket === null || validGem(item.socket))
-        ? { socket: item.socket }
-        : {}),
       kind: item.kind,
       level: count(item.level, tier * LEVELS_PER_TIER) || 1,
       rarity: isOneOf(RARITIES, item.rarity) ? item.rarity : 'Common',
       tier,
       mods: {},
     })
+    const piece = items.get(item.id)!
+    if (socketable(ITEMS[item.kind].slot)) {
+      for (const slot of ['socket', 'second'] as const) {
+        if (slot === 'second' && (!double || piece.socket === undefined)) break
+        const n = item[slot]
+        if (n === null) piece[slot] = null
+        if (validGem(n) && occupied.size < 3 && !occupied.has(gemKind(n))) {
+          occupied.add(gemKind(n))
+          piece[slot] = n
+        }
+      }
+    }
     possibleLinks.set(item.id, item)
   }
 
@@ -873,7 +884,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
   const equipment = record(inventory.equipped)
   const stats = record(saved.stats)
   const learned = count(paths.dies, 2)
-  const items = normalizeItems(inventory.items, learned)
+  const items = normalizeItems(inventory.items, learned, count(paths.station, 3) === 3)
   const equipped: ProgressionState['inventory']['equipped'] = {}
   for (const slot of EQUIPMENT_SLOTS) {
     const id = equipment[slot]
@@ -1062,7 +1073,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
     ) as Tally,
     paths: {
       fragments: count(paths.fragments),
-      stones: Array.from({ length: 21 }, (_, i) => count(list(paths.stones)[i])),
+      stones: Array.from({ length: gems.length * 7 }, (_, i) => count(list(paths.stones)[i])),
       run: typeof paths.run === 'string' ? paths.run.slice(0, 100) : '',
       stage: count(paths.stage, 4),
       rooms: count(paths.rooms, 3),
@@ -2107,8 +2118,15 @@ export class Progression {
   }
   takeStone(id: string, kind: number) {
     return this.#change(({ paths }) => {
-      if (!paths.pending || id !== paths.run || ![0, 1, 2].includes(kind)) return false
-      paths.stones[3 * this.stoneGrade + kind]++
+      if (
+        !paths.pending ||
+        id !== paths.run ||
+        !Number.isInteger(kind) ||
+        kind < 0 ||
+        kind >= (paths.archive === 3 ? gems.length : 3)
+      )
+        return false
+      paths.stones[gemId(kind, this.stoneGrade)]++
       if (paths.sunSeal === 'bound') paths.sunSeal = null
       paths.pending = false
       return true
@@ -2149,7 +2167,7 @@ export class Progression {
       const offset = 3 * (stage - 1)
       const total = (id: number) =>
         state.paths.stones[id] +
-        items.filter((i) => i.socket === id).length +
+        items.filter((i) => fittedGems(i).includes(id)).length +
         state.paths.caches.filter((c) => c.stone === id).length
       const stone = [offset, offset + 1, offset + 2].sort((a, b) => total(a) - total(b))[0]
       state.completedRuns.push(receipt)
@@ -2232,35 +2250,45 @@ export class Progression {
   }
   cutStone(n: number) {
     return this.#change(({ paths }) => {
-      if (!validGem(n) || n >= 18 || paths.stones[n] < 3) return false
+      if (!validGem(n) || gemGrade(n) >= 6 || paths.stones[n] < 3) return false
       paths.stones[n] -= 3
-      paths.stones[n + 3]++
+      paths.stones[gemId(gemKind(n), gemGrade(n) + 1)]++
       return true
     })
   }
-  fitStone(id: string, stone?: number) {
+  fitStone(id: string, stone?: number, slot: 'socket' | 'second' = 'socket') {
     return this.#change((state) => {
       const item = state.inventory.items.find((i) => i.id === id)
       if (!item || !isComplete(state, 'forge') || !socketable(ITEMS[item.kind].slot)) return false
       const { paths } = state
-      if (item.socket === undefined) {
-        if (stone !== undefined || paths.fragments < 3) return false
-        paths.fragments -= 3
-        item.socket = null
+      if (slot !== 'socket' && (slot !== 'second' || item.socket === undefined || paths.station !== 3)) return false
+      const before = item[slot]
+      if (before === undefined) {
+        const price = slot === 'second' ? 6 : 3
+        if (stone !== undefined || paths.fragments < price) return false
+        paths.fragments -= price
+        item[slot] = null
       } else if (stone === undefined) {
-        if (item.socket === null) return false
-        paths.stones[item.socket]++
-        item.socket = null
+        if (before === null) return false
+        paths.stones[before]++
+        item[slot] = null
       } else {
-        if (!validGem(stone) || item.socket !== null || !paths.stones[stone]) return false
-        if (state.inventory.items.some((i) => i.socket != null && i.socket % 3 === stone % 3)) return false
+        if (
+          !validGem(stone) ||
+          before === stone ||
+          !paths.stones[stone] ||
+          (item.kind === 'katana' && gemKind(stone) === 6)
+        )
+          return false
+        const other = state.inventory.items.flatMap(fittedGems).filter((n) => n !== before)
+        if (other.length >= 3 || other.some((n) => gemKind(n) === gemKind(stone))) return false
+        if (before !== null) paths.stones[before]++
         paths.stones[stone]--
-        item.socket = stone
+        item[slot] = stone
       }
       return true
     })
   }
-
   socketRune(baseId: string, runeId?: string) {
     return this.#change((state) => {
       if (!isComplete(state, 'forge')) return false

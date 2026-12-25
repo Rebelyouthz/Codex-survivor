@@ -27,19 +27,35 @@ export const paths = [
     danger: ['Night swarm', 'Crossfire', 'Mixed assault'],
   },
 ] as const
-export const gems = ['Sunstone', 'Jade', 'Moonstone'] as const
-export const validGem = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < 21
+// Keep all 21 original IDs stable. Later stones each have seven consecutive grades.
+export const gems = ['Sunstone', 'Jade', 'Moonstone', 'Amber', 'Hematite', 'Aquamarine', 'Smoky Quartz'] as const
+export const gemId = (kind: number, grade: number) => (kind < 3 ? grade * 3 + kind : kind * 7 + grade)
+export const gemKind = (id: number) => (id < 21 ? id % 3 : Math.floor(id / 7))
+export const gemGrade = (id: number) => (id < 21 ? Math.floor(id / 3) : id % 7)
+export const validGem = (n: unknown): n is number =>
+  typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < gems.length * 7
 export const socketable = (slot: string) =>
   ['melee', 'ranged', 'armor', 'boots', 'amulet', 'rings', 'earrings'].includes(slot)
+export const fittedGems = (item?: { socket?: number | null; second?: number | null }) =>
+  [item?.socket, item?.second].filter(validGem)
 export function gemBonus(id: number, weapon: boolean) {
-  const base = (weapon ? [3, 4, 2] : [6, 1.5, 2])[id % 3]
-  return Math.round(base * (10 + Math.floor(id / 3))) / 10
+  const base = (weapon ? [3, 4, 2, 4, 6, 0.04, 5] : [6, 1.5, 2, 4, 6, 0.04, 5])[gemKind(id)]
+  return Math.round(base * (10 + gemGrade(id)) * 100) / 1000
 }
-export function gemLabel(id: number, weapon: boolean) {
+export function gemLabel(id: number, weapon: boolean, blade = false) {
+  const k = gemKind(id)
+  const value = gemBonus(id, weapon)
+  if (k === 3) return '+' + value + '% charge per kill'
+  if (k === 4) return '+' + value + '% vs heavy armor'
+  if (k === 5) return '−' + value + ' s recovery on parry'
+  if (k === 6) return blade ? 'Ranged or gear only' : '−' + value + '% spread while moving'
+  if (k === 0 && weapon && !blade) return '+' + value + '% dmg · first ⅓ of mag'
   return (
     '+' +
-    gemBonus(id, weapon) +
-    (weapon ? ['% damage', '% attack speed', '% damage & speed'] : [' HP', '% movement', '% maximum HP'])[id % 3]
+    value +
+    (weapon
+      ? ['% damage', '% attack speed', '% damage & speed']
+      : [' HP', '% movement', '% maximum HP & faster pet calls'])[k]
   )
 }
 export const glassSite = { x: 7, y: 8 }

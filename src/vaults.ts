@@ -8,9 +8,9 @@ export const vaultSites = [
   { x: 8, y: -6 },
 ]
 export const vaultEffects = [
-  'Break a heavy shell at half health or land six direct hits on lighter foes. Two neighbours within 2.8 m take 30% of the hit. Cooldown 3 s.',
+  'Break a heavy shell at half health or land six direct hits on lighter foes. Two neighbours within 2.8 m take 30% of the hit. Cooldown 3 s. Four extra stones now appear on side trails.',
   'One manual round rebounds to a different foe within 4 m for 40% of its hit. Cooldown 0.9 s. Adds one manual slot, up to 11. Fit a gun in Gear → Weapons → Mirror or leave it open for a card.',
-  'Every sixth direct hit chills its target. Frost kills leave a 2.4 m circle for 2 s. Enemies inside move 22% slower. Two circles at most.',
+  'Every sixth direct hit chills its target. Frost kills leave a 2.4 m circle for 2 s. Enemies inside move 22% slower. Two circles at most. Unlocks the second socket at the Forge.',
   'A parry or perfect dodge returns 40% of the incoming damage within 3 m. Cooldown 1.5 s. Flip the fourth card every five levels, except level 15.',
   'Every sixth paired volley arcs to a nearby foe for 35% of the volley. Dual SMGs and the Prestige branch are now available.',
 ]

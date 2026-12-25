@@ -2,7 +2,20 @@ import { COUPLING_COST } from './spoils.ts'
 import { signatures, vaultKeys, vaultEffects, vaultNames } from './vaults.ts'
 import { hewnStone, weathered } from './nature.ts'
 import * as THREE from 'three'
-import { gate, handSite, seals, bearings, paths, gems, gemLabel, socketable } from './paths.ts'
+import {
+  gate,
+  handSite,
+  seals,
+  bearings,
+  paths,
+  gems,
+  gemId,
+  gemKind,
+  gemGrade,
+  fittedGems,
+  gemLabel,
+  socketable,
+} from './paths.ts'
 import { carried, ITEMS, RARITIES, type Progression } from './progression.ts'
 import type { CombatSim } from './combat.ts'
 import './paths.css'
@@ -44,8 +57,7 @@ export function inscription(offset: number, misses: number, hint: boolean) {
   <div class="cut-row"><button data-slab="-1" aria-label="Slide left" ${offset <= 0 ? 'disabled' : ''}>‹</button><button class="primary" data-path="seal">ᛟ　Press rune</button><button data-slab="1" aria-label="Slide right" ${offset >= 5 ? 'disabled' : ''}>›</button></div>
   <div class="modal-actions">${misses >= 2 && !hint ? '<button data-path="hint">Hint</button>' : ''}<button data-action="close">Leave</button></div>`
 }
-export const fractureText =
-  'Break a heavy shell at half health or land six direct hits on lighter foes. Two neighbours within 2.8 m take 30% of the hit. Cooldown 3 s.'
+export const fractureText = vaultEffects[0]
 export function pathLinks(game: Progression) {
   const { pending, fragments, sunSeal } = game.state.paths
   const sealText =
@@ -82,10 +94,12 @@ export function cacheChoice(game: Progression, run?: string) {
   <p>Unclaimed finds stay under Missions → Side trails.</p><button data-path="cache-later">Decide later</button>`
 }
 function stone(n: number) {
-  return `<i class="stone-gem cut-${n % 3}"></i><strong>${gems[n % 3]}</strong><small>${RARITIES[Math.floor(n / 3)]}</small>`
+  return `<i class="stone-gem cut-${gemKind(n)}"></i><strong>${gems[gemKind(n)]}</strong><small>${RARITIES[gemGrade(n)]}</small>`
 }
-export function stoneChoice(game: Progression) {
+export function stoneChoice(game: Progression, extra = false) {
   const { stage, stones, sunSeal } = game.state.paths
+  const unlocked = game.state.paths.archive === 3
+  const offset = unlocked && extra ? 3 : 0
   const sealed = sunSeal === 'bound'
   const grade = game.stoneGrade
   return `<span class="kicker">${paths[stage - 1].title} · 3 fragments secured</span>
@@ -93,19 +107,22 @@ export function stoneChoice(game: Progression) {
   <p>${sealed ? 'Choose one Legendary stone. Win in Giza to recharge the seal.' : 'Drill a socket at the Forge for three fragments. Taking a stone out is free.'}</p>
   ${game.state.paths.dies ? `<small>Shotgun · ${game.state.paths.dies === 1 ? 'Spread Crown' : 'Spread Crown & Needle'} available under Mods → Muzzle</small>` : ''}
   <div class="cut-choices trail-prize ${sealed ? 'sun-bound' : ''}">${gems
-    .map((_, k) => {
-      const n = grade * 3 + k
+    .slice(offset, offset ? 7 : 3)
+    .map((_, pos) => {
+      const k = pos + offset
+      const n = gemId(k, grade)
       const count = stones[n] + 1
-      const set = game.state.inventory.items.find((i) => i.socket != null && i.socket % 3 === k)
+      const set = game.state.inventory.items.find((i) => fittedGems(i).some((id) => gemKind(id) === k))
       const next = count >= 3 ? 'Can cut ' + RARITIES[grade + 1] : count + ' / 3 toward ' + RARITIES[grade + 1]
       return `<button data-stone="${k}"><div class="gem-crown" aria-hidden="true"><i class="stone-gem cut-${k}"></i></div>
       <strong>${gems[k]}</strong><small>${RARITIES[grade]}</small>
       <span>Weapon · ${gemLabel(n, true)}</span><span>Gear · ${gemLabel(n, false)}</span>
       <em>${next}</em>${set ? `<span>In use · ${ITEMS[set.kind].label}</span>` : ''}</button>`
     })
-    .join('')}</div>`
+    .join('')}</div>
+${unlocked ? `<button data-path="${offset ? 'originals' : 'facets'}">${offset ? 'Original stones · 1 / 2' : 'Archive stones · 2 / 2'} →</button>` : ''}`
 }
-export function lapidary(game: Progression, index: number) {
+export function lapidary(game: Progression, index: number, slot: 'socket' | 'second' = 'socket') {
   const { paths, inventory } = game.state
   const list = inventory.items
   const loose = paths.stones.map((v, n) => (v ? n : -1)).filter((n) => n >= 0)
@@ -115,28 +132,40 @@ export function lapidary(game: Progression, index: number) {
   const rows = list
     .map((item, i) =>
       socketable(ITEMS[item.kind].slot)
-        ? `<button data-workpiece="${i}" aria-pressed="${index === i}"><strong>${ITEMS[item.kind].label} · ${item.level}</strong><small>${item.rarity} ${worn.has(item.id) ? ' · Equipped' : ''}</small><span>${item.socket === undefined ? 'Uncut' : item.socket === null ? 'Empty' : gems[item.socket % 3]}</span></button>`
+        ? `<button data-workpiece="${i}" aria-pressed="${index === i}"><strong>${ITEMS[item.kind].label} · ${item.level}</strong><small>${item.rarity} ${worn.has(item.id) ? ' · Equipped' : ''}</small><span>${item.socket === undefined ? 'Uncut' : item.socket === null ? 'Empty' : gems[gemKind(item.socket)]}${item.second === undefined ? '' : ' · ' + (item.second === null ? 'Empty' : gems[gemKind(item.second)])}</span></button>`
         : '',
     )
     .join('')
-  const sockets = base
-    ? base.socket === undefined
-      ? `<button data-fit="" ${paths.fragments < 3 ? 'disabled' : ''}>Drill · 3 fragments</button>`
-      : base.socket === null
+  const current = base?.[slot]
+  const price = slot === 'second' ? 6 : 3
+  const blade = base?.kind === 'katana'
+  const filled = list.flatMap(fittedGems).length
+  const sockets = !base
+    ? 'Select a piece above.'
+    : current === undefined
+      ? `<button data-fit="" ${paths.fragments < price ? 'disabled' : ''}>Drill · ${price} fragments</button>`
+      : current === null
         ? 'Empty socket'
-        : `<div>${stone(base.socket)}<p>${gemLabel(base.socket, arm)}</p><button data-fit="">Remove for free</button></div>`
-    : 'Select a piece above.'
+        : `<div>${stone(current)}<p>${gemLabel(current, arm, blade)}</p><button data-fit="">Remove for free</button></div>`
   return `<span class="kicker">FORGE · ${paths.fragments} FRAGMENTS</span><h2 id="modal-heading">Stone cutting</h2>
- <p>One socket per piece. One of each stone type can be fitted at a time. Equip the piece for its bonus. Runes and parts stay in place.</p>
+ <p>${filled} / 3 fitted · One per family. Equip to activate. Replaced stones return to the Forge.</p>
  <div class="cut-shelf">${rows}</div>
- <div class="cut-focus">${base ? '<b>' + ITEMS[base.kind].label + '</b>' : ''}${sockets}</div>
+ <div class="cut-focus">${base ? '<b>' + ITEMS[base.kind].label + '</b>' : ''}<button data-path="socket" aria-pressed="${slot === 'socket'}">I</button><button data-path="second" aria-pressed="${slot === 'second'}" ${paths.station !== 3 || base?.socket === undefined ? 'disabled' : ''}>II${paths.station !== 3 ? ' · Silent Station' : base?.socket === undefined ? ' · Drill I first' : ''}</button>${sockets}</div>
  <div class="cut-choices">${
    loose
      .map((n) => {
-       const used = list.find((i) => i.socket != null && i.socket % 3 === n % 3)
-       return `<div>${stone(n)}<span>× ${paths.stones[n]} · ${gemLabel(n, arm)}</span>
-  ${used ? '<span>Already on ' + ITEMS[used.kind].label + '</span>' : base?.socket === null ? `<button data-fit="${n}">Fit stone</button>` : ''}
-  ${n < 18 ? `<button ${paths.stones[n] < 3 ? 'disabled' : ''} data-cut="${n}">3 → 1 ${RARITIES[1 + Math.floor(n / 3)]}</button>` : ''}</div>`
+       const used = list.find((i) => fittedGems(i).some((id) => id !== current && gemKind(id) === gemKind(n)))
+       const block =
+         current === n
+           ? 'Fitted'
+           : used
+             ? 'Already on ' + ITEMS[used.kind].label
+             : current === null && filled >= 3
+               ? 'Remove a stone first'
+               : ''
+       return `<div>${stone(n)}<span>× ${paths.stones[n]} · ${gemLabel(n, arm, blade)}</span>
+       ${block ? `<span>${block}</span>` : current === undefined || (blade && gemKind(n) === 6) ? '' : `<button data-fit="${n}">${current === null ? 'Fit stone' : 'Replace ' + gems[gemKind(current)]}</button>`}
+       ${gemGrade(n) < 6 ? `<button ${paths.stones[n] < 3 ? 'disabled' : ''} data-cut="${n}">3 → 1 ${RARITIES[1 + gemGrade(n)]}</button>` : ''}</div>`
      })
      .join('') || (base?.socket != null ? '' : '<p>Clear a side trail to earn a stone.</p>')
  }</div>

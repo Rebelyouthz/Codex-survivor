@@ -129,6 +129,7 @@ export class SunRack {
     const twin = kit.gun === 'pistol' && gear.skills?.includes('dual-wield')
     return {
       ...kit,
+      sunBonus: (gear.stones?.[kit.gun]?.[0] ?? 0) / 100,
       period: dual ? (kit.period * 0.15) / spec.cadence : kit.period,
       max,
       ammo: max,
@@ -172,10 +173,11 @@ export class SunRack {
     const gun = this.active
     if (!gun.ammo || this.reload) return
     const two = gun.dual && gun.ammo >= 2
+    const boost = gun.max - gun.ammo < Math.ceil(gun.max / 3) ? 1 + gun.sunBonus : 1
     gun.ammo -= two ? 2 : 1
     if (!gun.ammo) this.prestige.empty(gun.gun)
-    const right = gun.dual ? 0.9 : 1,
-      left = two ? 0.9 : gun.twin ? 0.75 : 0
+    const right = (gun.dual ? 0.9 : 1) * boost,
+      left = (two ? 0.9 : gun.twin ? 0.75 : 0) * boost
     return { right, left, arc: left && this.prestige.rank && ++this.volley % 6 === 0 ? 0.35 * (right + left) : 0 }
   }
 }

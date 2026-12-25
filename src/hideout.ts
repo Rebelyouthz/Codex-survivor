@@ -2095,7 +2095,8 @@ export class HideoutPanel {
                   i.rarity + ' · Lv ' + i.level + ' · #' + (items.indexOf(i) + 1),
                   ...parts,
                   i.choke ? cuts[i.choke].name : '',
-                  i.socket != null ? gemLabel(i.socket, true) : '',
+                  i.socket != null ? gemLabel(i.socket, true, i.kind === 'katana') : '',
+                  i.second != null ? gemLabel(i.second, true, i.kind === 'katana') : '',
                   intrinsic ? 'Intrinsic' : AMMUNITION[ammo].label,
                 ]
                   .filter(Boolean)

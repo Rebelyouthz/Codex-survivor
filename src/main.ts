@@ -1319,10 +1319,11 @@ function reliquary() {
 }
 hideout.reliquary = reliquary
 hideout.cutting = () => {
+  gemSlot = 'socket'
   workpiece = progression.state.inventory.items.findIndex(
     (item) => item.id === progression.state.inventory.equipped.melee,
   )
-  showModal('cutting', lapidary(progression, workpiece), true)
+  showModal('cutting', lapidary(progression, workpiece, gemSlot), true)
 }
 hideout.survey = () => {
   if (!sim?.perimeter) return
@@ -1679,6 +1680,7 @@ let slabOffset = 0,
   misses = 0,
   showHint = false,
   workpiece = 0
+let gemSlot: 'socket' | 'second' = 'socket'
 let archivePrompt = false
 function puzzle() {
   if (!sim?.atArchive) return
@@ -1824,6 +1826,8 @@ function pathControls(target: HTMLButtonElement) {
     selectedStage = stage
     startRun(false, false, false, true)
   } else if (d.path === 'claim' && modalKind === 'deploy') showStoneChoice()
+  else if (modalKind === 'stone-choice' && (d.path === 'facets' || d.path === 'originals'))
+    showModal('stone-choice', stoneChoice(progression, d.path === 'facets'), true)
   else if (d.stone !== undefined && modalKind === 'stone-choice') {
     const sealed = progression.state.paths.sunSeal === 'bound'
     if (!progression.takeStone(progression.state.paths.run, Number(d.stone))) return
@@ -1836,11 +1840,18 @@ function pathControls(target: HTMLButtonElement) {
     else titleRunSelector()
   } else if (modalKind === 'cutting') {
     const item = progression.state.inventory.items[workpiece]
-    if (d.workpiece !== undefined) workpiece = Number(d.workpiece)
-    else if (d.fit !== undefined && item && progression.fitStone(item.id, d.fit === '' ? undefined : Number(d.fit)))
+    if (d.path === 'second' || d.path === 'socket') gemSlot = d.path
+    else if (d.workpiece !== undefined) {
+      workpiece = Number(d.workpiece)
+      gemSlot = 'socket'
+    } else if (
+      d.fit !== undefined &&
+      item &&
+      progression.fitStone(item.id, d.fit === '' ? undefined : Number(d.fit), gemSlot)
+    )
       audio.reward()
     else if (d.cut !== undefined && progression.cutStone(Number(d.cut))) audio.reward()
-    showModal('cutting', lapidary(progression, workpiece), true)
+    showModal('cutting', lapidary(progression, workpiece, gemSlot), true)
   } else if (modalKind === 'rubbing' && sim?.atArchive) {
     if (d.dial !== undefined && sim.stage >= 2) {
       const n = Number(d.dial)
