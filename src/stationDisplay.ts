@@ -4,6 +4,7 @@ import {
   gain,
   settleTicks,
   plateDamage,
+  stoneHit,
   callRate,
   lensTime,
   recoveryRate,
@@ -37,7 +38,7 @@ export function example(mode: Discipline, rank: number) {
   const bonus = gain(rank)
   switch (mode) {
     case 'breaker':
-      return ['100 damage against intact stone', Math.round(plateDamage(100, 0, bonus) * 0.5) + ' dmg']
+      return ['100 damage against intact stone', Math.round(stoneHit(plateDamage(100, 0, bonus), true)) + ' dmg']
     case 'steady':
       return ['Still Hand · time to focus', Math.round((settleTicks(bonus) * 1000) / 60) + ' ms']
     case 'return':

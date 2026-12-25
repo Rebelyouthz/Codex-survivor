@@ -66,3 +66,10 @@ export const lensTime = (time: number, bonus: number) => time * (1 - bonus)
 export const swordCadence = (cadence: number, bonus: number) => cadence * (1 - bonus)
 export const callRate = (haste: number, gem: number, bonus: number) => haste * (1 + gem / 100) * (1 + bonus)
 export const plateDamage = (base: number, gem: number, bonus: number) => base * (1 + gem / 100 + bonus)
+export const stoneHit = (damage: number, intact: boolean) => damage * (intact ? 0.5 : 1.2)
+
+/** Unmodified fan angle, with one shared distribution for trials and field shots. */
+export function scatterAngle(index: number, count: number, pellets: number, spread: number, roll: number) {
+  const offset = count > 1 ? (index / (count - 1) - 0.5) * 2 : 0
+  return (offset + (roll - 0.5) * (pellets > 1 ? 0.22 : 0.8)) * spread
+}

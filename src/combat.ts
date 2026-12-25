@@ -7,6 +7,8 @@ import {
   swordCadence,
   callRate,
   plateDamage,
+  stoneHit,
+  scatterAngle,
   type StationRanks,
 } from './stationRanks.ts'
 import {
@@ -5097,10 +5099,8 @@ export class CombatSim {
     const cut = weapon === 'shotgun' && this.origin.shotChoke ? fan(remaining, this.origin.shotChoke) : undefined
     const count = cut?.count ?? remaining
     for (let i = 0; i < count; i += 1) {
-      const offset = count > 1 ? (i / (count - 1) - 0.5) * 2 : 0
       const spread =
-        (offset + (this.random() - 0.5) * (spec.pellets > 1 ? 0.22 : 0.8)) *
-        spec.spread *
+        scatterAngle(i, count, spec.pellets, spec.spread, this.random()) *
         (indexed ? 0.65 : 1) *
         (this.tick < this.steadyUntil ? 0.15 : 1) *
         (weapon === 'shard' ? 1 - 0.32 * this.pathRank(weapon, 'technique') : 1) *
@@ -7988,7 +7988,7 @@ export class CombatSim {
     if (enemy.temper === 'stone') {
       // The hide takes half of every blow until half its life is gone. Then it bursts, and what is under it is soft.
       const whole = enemy.health > enemy.maxHealth * 0.5
-      impact *= whole ? 0.5 : 1.2
+      impact = stoneHit(impact, whole)
       if (whole && enemy.health - impact <= enemy.maxHealth * 0.5) {
         enemy.stagger = 1.1
         this.emit('rupture', enemy.x, enemy.y, 0.16, 2.2, 0, 0, 'enemy', 'physical')

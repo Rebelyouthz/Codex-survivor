@@ -463,6 +463,10 @@ Open **Training** at a completed building. Ranks I, II and III open after 1, 4 a
 | Implant Clinic | Lens coolant shortens glass gun reloads. Sure footing speeds guard recovery and shortens the visible flinch without changing invulnerability. |
 | Hatchery | Bond increases command charge gained from time and kills. It leaves the companion’s automatic reaction unchanged. |
 
+Use the dark comparison button before spending parts. The left lane shows your current rank, or the base when switching disciplines or already at rank III. The right lane shows the proposed or fully trained rank. Repeated strikes remove a 310 HP shell on each practice dummy. A broken shell stays broken until both crack. Shotgun trials pair the same seven pellet rolls at eight metres and measure the distance between the two outer impacts. Each new pair uses a fresh pattern.
+
+Recovery trials run both gauges together. The katana runs at quarter speed and Foxfire at ten times normal speed. The numbers always give real game seconds. Estimates isolate the discipline, with 70 guard and no kills for Foxfire. Trials spend no ammunition or resources and grant no rewards.
+
 ## Training yard
 
 Choose **Practice this attack** on the return screen after a defeat. In the Hideout, **Map & Journal → Training yard** repeats the last supported attack from this session. **Guard practice** gives you a Mountain Troll heavy blow when there is no recorded move. The yard isolates one attack at a fixed distance. It uses the real combat rules and lends you Guard for this drill.

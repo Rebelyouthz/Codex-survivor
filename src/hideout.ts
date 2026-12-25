@@ -1,3 +1,4 @@
+import { trial } from './stationTrials.ts'
 import { stations, isStation, stationQuote, gain } from './stationRanks.ts'
 import { disciplines, example } from './stationDisplay.ts'
 import { BAG_ORDERS, itemSet, orderBag, type BagOrder } from './bagOrder.ts'
@@ -1598,7 +1599,8 @@ export class HideoutPanel {
       const active = saved?.mode === mode
       const max = quote.next > 3
       const target = max ? rank : quote.next
-      const [title, before] = example(mode, max || !active ? 0 : rank)
+      const from = max || !active ? 0 : rank
+      const [title, before] = example(mode, from)
       const [, after] = example(mode, target)
       const card = element('article', 'discipline-card')
       if (active) card.classList.add('active')
@@ -1628,7 +1630,7 @@ export class HideoutPanel {
         ),
         element('strong', '', before + ' → ' + after),
       )
-      card.append(read)
+      card.append(read, trial(mode, from, target))
       if (!max) {
         const label = quote.switchOnly ? 'Switch for free' : 'Train to rank ' + target
         const button = this.action(
