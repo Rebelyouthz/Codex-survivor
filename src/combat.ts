@@ -3849,9 +3849,8 @@ export class CombatSim {
       }
     }
     this.advanceTimers()
-    this.updateAim(input)
     if (input.swap && !this.heldSwap) this.swap()
-    this.updateGuard(Boolean(input.block))
+    if (!this.updateGuard(Boolean(input.block))) this.updateAim(input)
     if (this.canDash) this.askDash(input)
     const auto = this.oneHand && !this.player.blocking && !input.interact && !input.working && this.autoAim()
     this.updateMovement(input, auto)
@@ -4376,7 +4375,8 @@ export class CombatSim {
   private updateGuard(block: boolean) {
     const player = this.player
     player.blocking = block && this.canBlock && player.guard > 0 && this.dashTimer <= 0
-    if (player.blocking) this.guardAim(!this.heldBlock)
+    // A held stick must not reset a partial shield turn every tick.
+    const tracking = player.blocking && this.guardAim(!this.heldBlock)
     if (!player.blocking) this.guardRaised = undefined
     if (player.blocking && !this.heldBlock) {
       this.guardRaised = this.tick
@@ -4388,6 +4388,7 @@ export class CombatSim {
         player.maxGuard,
         player.guard + STEP * recoveryRate(this.skills.includes('brace'), this.training.footing),
       )
+    return tracking
   }
 
   /** How much of the wait for the next dash is over. */
@@ -8581,23 +8582,36 @@ export class CombatSim {
     for (const shot of this.activeProjectiles) {
       if (shot.friendly) continue
       const dx = shot.x - p.x,
-        dy = shot.y - p.y,
-        d = Math.hypot(dx, dy)
-      const closing = -(dx * shot.vx + dy * shot.vy) / Math.max(0.001, d)
-      if (d > 9 || closing <= 0.2) continue
-      const eta = d / closing
-      if (eta < best) [best, tx, ty] = [eta, dx, dy]
+        dy = shot.y - p.y
+      if (dx * dx + dy * dy > 81 || shot.life <= 0) continue
+      // Predict with current footwork, refreshed each tick. The last partial life tick
+      // still travels a whole step. Face the actual impact velocity, as facing() does.
+      const horizon = Math.ceil(shot.life / STEP) * STEP
+      const time = collisionTime(
+        dx, dy, (shot.vx - this.moveVX) * horizon, (shot.vy - this.moveVY) * horizon,
+        0, 0, p.radius + shot.radius,
+      )
+      const eta = time * horizon
+      if (eta < best && shot.vx * shot.vx + shot.vy * shot.vy > 0) {
+        best = eta
+        tx = -shot.vx
+        ty = -shot.vy
+      }
     }
     for (const e of this.activeEnemies) {
       const dx = e.x - p.x,
         dy = e.y - p.y,
-        d = Math.hypot(dx, dy)
-      if (d > 4.5) continue
+        distance2 = dx * dx + dy * dy
+      if (distance2 > 4.5 * 4.5 || distance2 < 1e-6) continue
+      const d = Math.sqrt(distance2)
       const eta = e.shrike && e.chargeTime ? d / diveSpeed : (d * (e.telegraph > 0 ? 0.35 : 1)) / 3
-      if (eta < best) [best, tx, ty] = [eta, dx, dy]
+      if (eta < best) {
+        best = eta
+        tx = dx
+        ty = dy
+      }
     }
-    const d = Math.hypot(tx, ty)
-    if (!Number.isFinite(best) || d < 0.001) return
+    if (!Number.isFinite(best)) return false
     const want = Math.atan2(ty, tx),
       now = Math.atan2(p.aimY, p.aimX)
     const turn = Math.atan2(Math.sin(want - now), Math.cos(want - now))
@@ -8605,6 +8619,7 @@ export class CombatSim {
     const next = now + Math.sign(turn) * Math.min(Math.abs(turn), step)
     p.aimX = Math.cos(next)
     p.aimY = Math.sin(next)
+    return true
   }
 
   private facing(x: number, y: number) {

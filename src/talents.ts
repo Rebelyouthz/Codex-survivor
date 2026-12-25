@@ -45,7 +45,7 @@ export const SKILLS = {
     label: 'Raise Guard',
     cost: 1,
     requires: [],
-    desc: 'Hold Block to face threats and take 78% less damage. Raise it just before impact to parry. A parry tears a diving Shrike out of the air.',
+    desc: 'Hold Block to track threats and take 78% less damage from the front. Raise it just before impact to parry. A parry tears a diving Shrike out of the air.',
   },
   counter: {
     label: 'Riposte',
