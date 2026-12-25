@@ -5,22 +5,32 @@
 *{box-sizing:border-box}body{margin:0 auto;padding:36px 5vw 74px;background:#0d1414;color:#d9d9cc;font:16px/1.5 system-ui;max-width:1220px}
 header{border-bottom:1px solid #525546;padding-bottom:24px}h1{font:normal clamp(39px,8vw,82px)/1.07 Georgia;letter-spacing:-.04em;margin:12px 0;color:#ffefcf}small{font:700 12px monospace;letter-spacing:.15em;color:#cfac6b}p{max-width:68ch}
 nav{display:flex;flex-wrap:wrap;gap:12px}a{color:#f7d897}nav a{border:1px solid #827356;padding:10px 15px;border-radius:4px;text-decoration:none}
-nav a:first-child{color:#0d1414;background:#e8c47e}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:22px;margin-top:24px}
+nav a:first-child{color:#0d1414;background:#e8c47e}main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;margin-top:24px}
 figure{margin:0}img{border:1px solid #404339;display:block;width:100%;border-radius:8px}figcaption{margin:12px 0 4px}b{color:#f8cc7f}
 section{margin-top:24px;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr))}
 audio{display:block;width:100%;margin-top:8px}
+@media(max-width:840px){main{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:590px){main{grid-template-columns:1fr}}
+nav a:hover,nav a:focus-visible{border-color:#ffe8b6}figure b{display:block;letter-spacing:.08em;font:700 12px/1.9 monospace}figcaption{color:#ebeadf}
 </style>
 <header><small>ZERO POINT RECALLED · STONEHENGE</small><h1>Ringbrytaren</h1>
-<p>Vid 5 % liv växlar kameran till närbild. Klicka på höger spak (R3), tryck F eller tryck på ringen när den visas. Missar du får du mer tid på nästa försök.</p>
-<nav><a href="../">Spela</a><a href="./">Vrid på 3D-modellen</a><a href="../Codex-Survivor.zip">Hämta spelet</a></nav>
+<p>Jätten reser sig ur marken och sliter loss de sex stenarna en i taget. När han förlorat halva livet skickar han ut chockvågor efter nedslagen. När han har 5 % liv kvar börjar avslutet i fyra steg. Tryck in höger spak (R3), tryck på F eller tryck på ringen när den visas. Missar du får du mer tid på nästa försök.</p>
+<nav><a href="../ring.html?v=1e3b11b">Prova entrén och avslutet</a><a href="../?v=1e3b11b">Spela hela spelet</a><a href="./">Vrid på 3D-modellen</a><a href="../Codex-Survivor.zip">Hämta spelet</a></nav>
 </header>
-<p>Skärmbilder från speltester i mobilformat. Tryck på en bild för att öppna den i full storlek.</p>
+<p>Bilder från spelet och provläget i mobilformat. I provläget ser du första kastet och får sedan spela avslutet. Sparfilen påverkas inte. Tryck på en bild för att öppna den i full storlek.</p>
 <main>
-<figure><a href="spranga.png"><img alt="Liv framför stenjätten när tidsringen visas" src="spranga.png"></a><figcaption><b>01</b> Hoppa upp på ryggen.</figcaption></figure>
-<figure><a href="axel.png"><img alt="Liv på jättens rygg med svärdet höjt" src="axel.png"></a><figcaption><b>02</b> Slå loss axelstenen innan han får tag i dig.</figcaption></figure>
-<figure><a href="hugg.png"><img alt="Liv med svärdet vid den fallne jättens hals" src="hugg.png"></a><figcaption><b>03</b> Stöt svärdet genom öppningen i rustningen.</figcaption></figure>
-<figure><a href="visir.png"><img alt="Liv siktar på visiret" src="visir.png"></a><figcaption><b>04</b> Avsluta med ett skott genom visiret.</figcaption></figure>
-<figure><a href="byte.png"><img alt="Lila ljus ur en episk kista och sex belöningar" src="byte.png"></a><figcaption><b>05</b> Öppna kistan och följ pilen till trappan.</figcaption></figure>
+<figure><a href="uppbrott.png?v=1e3b11b"><img alt="Näven slår igenom marken vid trappan." loading="lazy" src="uppbrott.png?v=1e3b11b"></a><figcaption><b>UR MARKEN</b>Näven slår igenom marken vid trappan.</figcaption></figure>
+<figure><a href="vaknar.png?v=1e3b11b"><img alt="Ljuset tänds i visiret och labyrinten på bröstet." loading="lazy" src="vaknar.png?v=1e3b11b"></a><figcaption><b>UPPVAKNANDET</b>Ljuset tänds i visiret och labyrinten på bröstet.</figcaption></figure>
+<figure><a href="entre.png?v=1e3b11b"><img alt="Liv möter Ringbrytaren i stencirkeln." loading="lazy" src="entre.png?v=1e3b11b"></a><figcaption><b>SPELET</b>Liv möter Ringbrytaren i stencirkeln.</figcaption></figure>
+<figure><a href="lyft.png?v=1e3b11b"><img alt="En sten lyfter ur cirkeln och dras till hans hand." loading="lazy" src="lyft.png?v=1e3b11b"></a><figcaption><b>LYFTET</b>En sten lyfter ur cirkeln och dras till hans hand.</figcaption></figure>
+<figure><a href="kast.png?v=1e3b11b"><img alt="Lämna den röda ytan innan den inre ringen sluts." loading="lazy" src="kast.png?v=1e3b11b"></a><figcaption><b>KASTET</b>Lämna den röda ytan innan den inre ringen sluts.</figcaption></figure>
+<figure><a href="nedslag.png?v=1e3b11b"><img alt="Efter nedslaget hinner du gå till motattack." loading="lazy" src="nedslag.png?v=1e3b11b"></a><figcaption><b>NEDSLAGET</b>Efter nedslaget hinner du gå till motattack.</figcaption></figure>
+<figure><a href="spranga.png?v=1e3b11b"><img alt="Hoppa upp på ryggen." loading="lazy" src="spranga.png?v=1e3b11b"></a><figcaption><b>01  /  RYGGEN</b>Hoppa upp på ryggen.</figcaption></figure>
+<figure><a href="axel.png?v=1e3b11b"><img alt="Slå loss axelstenen innan han får tag i dig." loading="lazy" src="axel.png?v=1e3b11b"></a><figcaption><b>02  /  AXELN</b>Slå loss axelstenen innan han får tag i dig.</figcaption></figure>
+<figure><a href="splitter.png?v=1e3b11b"><img alt="När stenen spricker tappar han balansen." loading="lazy" src="splitter.png?v=1e3b11b"></a><figcaption><b>FALLET</b>När stenen spricker tappar han balansen.</figcaption></figure>
+<figure><a href="hugg.png?v=1e3b11b"><img alt="Stöt svärdet genom öppningen i rustningen." loading="lazy" src="hugg.png?v=1e3b11b"></a><figcaption><b>03  /  KLINGAN</b>Stöt svärdet genom öppningen i rustningen.</figcaption></figure>
+<figure><a href="visir.png?v=1e3b11b"><img alt="Avsluta med ett skott genom visiret." loading="lazy" src="visir.png?v=1e3b11b"></a><figcaption><b>04  /  VISIRET</b>Avsluta med ett skott genom visiret.</figcaption></figure>
+<figure><a href="byte.png?v=1e3b11b"><img alt="Öppna kistan och följ pilen till trappan i spelet." loading="lazy" src="byte.png?v=1e3b11b"></a><figcaption><b>BELÖNINGEN</b>Öppna kistan och följ pilen till trappan i spelet.</figcaption></figure>
 </main>
 <section>
 <label>På väg till stencirkeln<audio controls preload="none" src="../audio/chalk-hunt.mp3"></audio></label>
