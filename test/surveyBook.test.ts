@@ -161,3 +161,37 @@ test('survey cover counts each collider once and drops destroyed scenery on the 
     world.dispose()
   }
 })
+
+test('the waterwheel diamond follows the actual replacement and expires on harvest', () => {
+  const sim = woods(),
+    book = new SurveyBook()
+  const game = new Progression({ buildings: { hearth: 3 }, workshop: { sorties: 12 } })
+  assert.ok(game.orderMill('ore'))
+  assert.ok(
+    game.finishRun({
+      outcome: 'death',
+      xp: 0,
+      run: { mode: 'map1', time: 55, kills: 24, level: 2, depth: 1, score: 400 },
+      fieldGoal: true,
+    }),
+  )
+  const saved = new Progression(game.state)
+  const { workshop, depleted } = saved.state
+  const f = new FieldWork(true, 0, depleted)
+  const field = new FieldWork(false)
+  const read = () => book.read(sim, f, saved)
+  const pin = read().pins.find((a) => a.type === 'harvest')!
+  assert.equal(pin.label, 'Waterwheel · 4 ore')
+  assert.equal(field.millDelivery(workshop), undefined)
+  const site = f.millDelivery(workshop)!
+  assert.equal(pin.anchor, site)
+  book.follow(pin)
+  assert.equal(read().pin?.anchor, site)
+  site.cooldown = Infinity
+  assert.equal(read().pin, undefined)
+  assert.equal(book.tracking, false)
+  assert.equal(
+    read().pins.some((a) => a.type === 'harvest'),
+    false,
+  )
+})

@@ -1,3 +1,4 @@
+import { BAG_ORDERS, itemSet, orderBag, type BagOrder } from './bagOrder.ts'
 import { recipe, patterns } from './patterns.ts'
 import { cuts, dies, fan, type Die } from './choke.ts'
 import { ETCH } from './etching.ts'
@@ -408,6 +409,7 @@ export class HideoutPanel {
   private readonly seen = new Set<string>()
   private shown = ''
   resetLoadout() {
+    this.bagOrder = 'Rarity'
     this.ammoByItem = {}
     this.selectedItem = ''
     this.inventoryPage = 0
@@ -426,6 +428,7 @@ export class HideoutPanel {
   private selectedItem = ''
   /** The one on the stage of the hatchery. */
   private companion = ''
+  private bagOrder: BagOrder = 'Rarity'
   private inventoryPage = 0
   private category: Category = 'weapons'
   private ammoByItem = readAmmo()
@@ -2279,7 +2282,8 @@ export class HideoutPanel {
         )
       }
     }
-    const pages = Math.max(1, Math.ceil(pool.length / 10))
+    const display = orderBag(pool, this.bagOrder, items, active, mounted)
+    const pages = Math.max(1, Math.ceil(display.length / 10))
     this.inventoryPage = Math.min(this.inventoryPage, pages - 1)
     const bag = element('div', 'gear-bag')
     const rail = element('div', 'gear-rail')
@@ -2292,7 +2296,17 @@ export class HideoutPanel {
         this.browse()
       },
     )
-    rail.append(reset)
+    const nextOrder = BAG_ORDERS[(BAG_ORDERS.indexOf(this.bagOrder) + 1) % BAG_ORDERS.length]!
+    const sort = choice('bag-sort', this.bagOrder, undefined, () => {
+      this.bagOrder = nextOrder
+      this.inventoryPage = 0
+      this.render()
+    })
+    sort.classList.add('bag-sort')
+    sort.title = 'Sort by ' + this.bagOrder + ' · Next: ' + nextOrder
+    sort.setAttribute('aria-label', sort.title)
+    reset.title = reset.textContent ?? ''
+    rail.append(reset, sort)
     if (pages > 1) {
       for (const [label, d] of [
         ['‹', -1],
@@ -2306,10 +2320,10 @@ export class HideoutPanel {
         if (d > 0) rail.append(element('span', '', this.inventoryPage + 1 + ' / ' + pages))
         rail.append(b)
       }
-    } else rail.append(element('small', '', 'RARITY ↓'))
+    }
     const grid = element('div', 'gear-cells')
     for (let i = 0; i < 10; i++) {
-      const item = pool[10 * this.inventoryPage + i]
+      const item = display[10 * this.inventoryPage + i]
       if (!item) {
         grid.append(element('div', 'empty-bay'))
         continue
@@ -2327,8 +2341,19 @@ export class HideoutPanel {
       b.dataset.item = item.id
       b.dataset.rarity = item.rarity.toLowerCase()
       b.title = ITEMS[item.kind].label + ' · ' + item.rarity + ' · Lv ' + item.level
+      const set = itemSet(item)
+      if (set) b.title += ' · ' + set
+      if (item.protected) b.title += ' · Locked'
+      if (active.has(item.id)) b.title += ' · Equipped'
+      else if (mounted.has(item.id)) b.title += ' · Fitted'
       b.setAttribute('aria-label', b.title)
       b.append(art(item.kind, 'hideout-emblem'), element('b', '', 'L' + item.level))
+      if (item.protected) b.append(element('span', 'bag-lock'))
+      if (this.bagOrder === 'Set' && set) {
+        const tag = element('span', 'bag-set', set)
+        tag.style.color = SETS[set].tint
+        b.append(tag)
+      }
       if (active.has(item.id) || mounted.has(item.id)) b.append(element('i', '', '✓'))
       this.drag(b, item)
       grid.append(b)

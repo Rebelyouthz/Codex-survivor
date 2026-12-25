@@ -776,3 +776,81 @@
   background: #ffe9ab;
   box-shadow: 0 0 5px #ffa53b;
 }
+
+#camp .gear-rail {
+  gap: clamp(3px, 0.7vw, 7px);
+}
+#camp .gear-rail button:first-child {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+  padding: 0 5px;
+}
+#camp .gear-rail button:not(:first-child) {
+  width: 32px;
+  min-width: 32px;
+  flex-shrink: 0;
+  padding: 0;
+}
+#camp .gear-rail .bag-sort:not(:first-child) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 82px;
+  background: linear-gradient(#18373c, #0a1e27);
+  border: 1px solid #609e98;
+  color: #beefe4;
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+#camp .gear-rail .bag-sort::before {
+  content: '';
+  width: 12px;
+  height: 10px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 0, 100% 20%, 0 20%, 0 40%, 72% 40%, 72% 60%, 0 60%, 0 80%, 40% 80%, 40% 100%, 0 100%);
+}
+.gear-rail > span {
+  white-space: nowrap;
+}
+.gear-cells .bag-lock {
+  position: absolute;
+  top: 7px;
+  right: 4px;
+  width: 10px;
+  height: 8px;
+  border-radius: 1px;
+  background: #ffdb85;
+  filter: drop-shadow(0 1px 2px #030816);
+}
+.gear-cells .bag-lock::before {
+  content: '';
+  position: absolute;
+  left: 1px;
+  bottom: 7px;
+  width: 8px;
+  height: 6px;
+  box-sizing: border-box;
+  border: 2px solid #ffdb85;
+  border-bottom: 0;
+  border-radius: 5px 5px 0 0;
+}
+.gear-cells button:has(.bag-set) b {
+  inset: 1px auto auto 50%;
+  transform: translateX(-50%);
+}
+.gear-cells .bag-set {
+  position: absolute;
+  inset: auto 1px 1px;
+  white-space: nowrap;
+  background: #071218ec;
+  padding: 2px 0;
+  font: 600 10px/1.1 system-ui, sans-serif;
+  text-align: center;
+  letter-spacing: 0;
+  text-transform: none;
+}

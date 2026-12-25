@@ -5,7 +5,7 @@ import type { ItemKind } from './progression.ts'
 import { gate, seals } from './paths.ts'
 import type { CombatSim } from './combat.ts'
 import { BUILDINGS, type Building, type Progression } from './progression.ts'
-import { isResource, type FieldWork } from './field.ts'
+import { deposits, isResource, type FieldWork } from './field.ts'
 import { missions } from './session.ts'
 
 type Point = { x: number; y: number }
@@ -19,6 +19,7 @@ const ink = {
   home: '#a1d9bf',
   boss: '#ff805b',
   ingredient: '#b3ec74',
+  harvest: '#ffd584',
 }
 export type Pin = Point & { anchor: Point; type: keyof typeof ink; label: string }
 export const eliasFire = { x: 0, y: 1.6 }
@@ -126,6 +127,13 @@ export class SurveyBook {
     const node = recipe?.node
     if (node && isResource(node))
       pins.push({ x: node.x, y: node.y, type: 'ingredient', label: recipe!.target!, anchor: node })
+    if (sim.perimeter) {
+      const site = field.millDelivery(profile.state.workshop)
+      if (site && site !== node) {
+        const { name, amount } = deposits[site.kind]
+        pins.push({ x: site.x, y: site.y, type: 'harvest', label: 'Waterwheel · ' + amount + ' ' + name, anchor: site })
+      }
+    }
     const tracked = this.waypoint ?? node
     const pin = tracked && pins.find((a) => a.anchor === tracked)
     if (!pin) this.waypoint = undefined
@@ -273,6 +281,7 @@ export function drawSurvey(
   }
   const labels = {
     ingredient: '✦',
+    harvest: '◆',
     objective: '!',
     passage: '↓',
     echo: '◆',
@@ -421,7 +430,7 @@ export function mapView(
     const choices = new Map<Pin, HTMLButtonElement>()
     const rows = pins.slice().sort((a, b) => d(a) - d(b))
     rows.forEach((a, i) => {
-      const clickable = !sim.passage && ['home', 'altar', 'chest', 'echo', 'rescue'].includes(a.type)
+      const clickable = !sim.passage && ['home', 'altar', 'chest', 'echo', 'rescue', 'harvest'].includes(a.type)
       const row = clickable
         ? control('pin' + i, '', a === pin, () => {
             book.follow(a)

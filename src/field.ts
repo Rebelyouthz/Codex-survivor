@@ -3,7 +3,7 @@ import { purpose } from './coach.ts'
 import { LANDING, type TimberImpact } from './timber.ts'
 import { ITEMS, BUILDINGS, type Progression, type Resource, type Building } from './progression.ts'
 import { doorstep } from './campLayout.ts'
-import { CAMP_GROUND, groundKey } from './campFinds.ts'
+import { CAMP_GROUND, groundKey, millSite, type MillChoice } from './campFinds.ts'
 import { REGROW, TOUGH } from './goods.ts'
 
 export const deposits = {
@@ -57,6 +57,21 @@ export function costText(n: FieldNode, stock: Progression) {
 export class FieldWork {
   readonly nodes: FieldNode[] = []
   readonly camp: boolean
+  private harvest?: { sortie: number; kind: MillChoice; node?: FieldNode }
+  millDelivery({ sorties, millReady }: Progression['state']['workshop']) {
+    if (!this.camp || !millReady) return
+    if (this.harvest?.sortie !== sorties || this.harvest.kind !== millReady) {
+      const key = millSite(sorties, millReady)
+      this.harvest = {
+        sortie: sorties,
+        kind: millReady,
+        node: this.nodes.find((n) => n.kind === millReady && depositKey(n) === key),
+      }
+    }
+    const node = this.harvest.node
+    return node && !node.cooldown && isResource(node) ? node : undefined
+  }
+
   /** Out on a map, whatever breaks throws its worth on the ground for Liv to pick up. */
   spill?: (kind: Resource, amount: number, x: number, y: number, dx: number, dy: number) => void
   constructor(camp: boolean, phase = 0, depleted: readonly string[] = []) {

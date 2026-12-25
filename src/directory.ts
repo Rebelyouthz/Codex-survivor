@@ -62,7 +62,10 @@ function waiting(game: Progression, site: Building): string | undefined {
       (id) => !state.claimed.includes(id) && game.questReady(id),
     ).length
     if (quests) return many(quests, 'reward') + ' to claim'
-    if (utcDay() > coffer.day) return 'Daily chest'
+    const day = utcDay()
+    const wheel = day > (coffer.wheel?.day ?? 0)
+    if (day > coffer.day) return 'Daily chest · Day ' + (1 + (coffer.visits % 7)) + (wheel ? ' + spin' : '')
+    if (wheel) return 'Lucky wheel · Free spin'
     const chests = Math.min(
       coffer.keys,
       Object.values(coffer.chests).reduce((sum, n) => sum + (n || 0), 0),

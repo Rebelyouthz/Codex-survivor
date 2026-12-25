@@ -50,3 +50,17 @@ test('reading the camp page never changes the save', () => {
   directory(game)
   assert.equal(JSON.stringify(game.state), before)
 })
+
+test('the Hearth distinguishes an unclaimed delivery from an unused wheel spin after reloading', () => {
+  const game = camp((s) => {
+    complete(s)
+    s.claimed = ['hearth', 'home', 'forge', 'questboard']
+    s.coffer.visits = 6
+  })
+  assert.match(at(game, 'hearth').waiting!, /Day 7 \+ spin/)
+  assert.ok(game.claimSupply())
+  const saved = new Progression(game.state)
+  assert.match(at(saved, 'hearth').waiting!, /Free spin/)
+  assert.ok(saved.spinDaily(undefined, 0))
+  assert.doesNotMatch(at(saved, 'hearth').waiting ?? '', /spin|Daily chest/)
+})

@@ -156,6 +156,8 @@ The first nights are meant to be hard. Expect to fall within the first minutes u
 
 Craft clothing and jewellery under **Forge → Recipes → Gear**. Each of the six slots offers a light Kestrel piece and a heavy Bastion piece. The Protective Vest you already own counts toward Bastion. Upgrades, merging, ascension and rune sockets work on each piece. A socketed rune adds 12 HP on the torso or 3 HP in another body slot.
 
+In **Gear & Inventory**, press the sort button above the backpack to cycle through Rarity, Newest, In use, Set and Locked. In use lists carried gear first, followed by fitted parts and runes. Set groups matching pieces by name. A gold padlock marks items protected at the Forge. Sorting keeps the current slot filter and starts on page one. It leaves your loadout and the Forge’s choice of spare items unchanged.
+
 Open **Gear & Inventory → Equip** and tap a slot or an item in the backpack. Drag Liv to turn her, use + and − to zoom, and choose Walk to check the fit in motion. The comparison includes any set bonus you would gain or lose. Trying on a piece leaves your loadout unchanged until you equip it. You can also drag a piece directly onto its slot. Your bonuses apply on deployment.
 
 | Set | 2 pieces | 4 pieces | 6 pieces |
@@ -408,7 +410,7 @@ Finish the last construction animation, then select **Done** to hear the story. 
 
 After using each pair, deploy on a campaign or Endless run. Survive 20 seconds, defeat eight foes or win the map. A defeat still counts. Trials and woodland trips do not. Existing houses stay open.
 
-**Hearth → Unlocks → Waterwheel.** After the first qualifying expedition, mark one material for the next return. Select it again to cancel or choose another to change it. Complete any field objective on a qualifying campaign or Endless run, or win. Even a defeat after the objective counts. Without a goal the order stays queued. The wheel trades one pine for limestone, iron or scrap, or one limestone for pine. Gold and the rotating find stay put. Follow the gold marker in Woodland survey and harvest the new site before your next qualifying return. The wheel places one order at a time and never adds material directly to your pack.
+**Hearth → Unlocks → Waterwheel.** After the first qualifying expedition, mark one material for the next return. Select it again to cancel or choose another to change it. Complete any field objective on a qualifying campaign or Endless run, or win. Even a defeat after the objective counts. Without a goal the order stays queued. The wheel trades one pine for limestone, iron or scrap, or one limestone for pine. Gold and the rotating find stay put. Select the gold diamond on the camp map or follow the gold marker in Woodland survey and harvest the new site before your next qualifying return. The wheel places one order at a time and never adds material directly to your pack.
 
 A qualifying return pays two precision parts, plus one each for 45 kills and 150 seconds, and two for victory. Chests and most contracts also grant parts. A recipe costs one to three parts as well as materials. Each qualifying expedition and each of your first three chests adds one pattern mark. Victories add two extra marks. An item's next level costs one part, plus one for every three levels it already has. Ascension costs the current tier in parts.
 

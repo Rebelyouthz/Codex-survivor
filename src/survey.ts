@@ -1,4 +1,4 @@
-import { millSite, millReplaces, MILL_CHOICES, groundKey } from './campFinds.ts'
+import { millReplaces, MILL_CHOICES } from './campFinds.ts'
 import type { Progression } from './progression.ts'
 import { CAMP_RADIUS } from './combat.ts'
 import { deposits, isResource, type FieldNode, type FieldWork } from './field.ts'
@@ -22,10 +22,7 @@ export function survey(field: FieldWork, origin: Location) {
 export function supplyMap(field: FieldWork, origin: Location, track: (node: Spot) => void, profile?: Progression) {
   const rows = survey(field, origin)
   const w = profile?.state.workshop
-  const site = w && millSite(w.sorties, w.millReady)
-  const delivery = site
-    ? rows.find((r) => r.kind === w?.millReady)?.ready.find((n) => groundKey(n.kind, n.x, n.y) === site)
-    : undefined
+  const delivery = w && field.millDelivery(w)
   const map = document.createElement('div')
   map.className = 'woodland'
   map.innerHTML = `<div class="woodland-compass" aria-hidden="true">
