@@ -301,6 +301,20 @@ function additive(map: THREE.Texture, side: THREE.Side = THREE.FrontSide) {
   })
 }
 
+// Merge with any changes still waiting for the renderer (e.g. while hidden).
+function upload(attr: THREE.InstancedBufferAttribute, first: number, end: number) {
+  if (end <= first) return
+  const start = first * attr.itemSize
+  const limit = end * attr.itemSize
+  const pending = attr.updateRanges[0]
+  if (pending) {
+    const right = Math.max(limit, pending.start + pending.count)
+    pending.start = Math.min(start, pending.start)
+    pending.count = right - pending.start
+  } else attr.addUpdateRange(start, limit - start)
+  attr.needsUpdate = true
+}
+
 export class RuneView {
   readonly meshes: THREE.InstancedMesh[]
   private readonly stones: THREE.InstancedMesh
@@ -316,13 +330,24 @@ export class RuneView {
   private readonly scale = new THREE.Vector3()
   private readonly rotation = new THREE.Quaternion()
   private readonly euler = new THREE.Euler()
-  private readonly flat = new THREE.Quaternion()
   private readonly color = new THREE.Color()
+  // Key by draw slot, not pickup id. Culling or taking one stone can move
+  // every following stone to a different slot. Shadows include non-XP drops.
+  private readonly poses: Float64Array
+  private readonly contacts: Float64Array
+  private poseStart = Infinity
+  private poseEnd = 0
+  private gradeStart = Infinity
+  private gradeEnd = 0
+  private contactStart = Infinity
+  private contactEnd = 0
   /** Seconds since each pool slot landed, to fade beams in. */
   private readonly rested = new Float32Array(256)
   private readonly births = new Int32Array(256).fill(-1)
 
   constructor(shadowMaterial: THREE.Material, capacity = 256) {
+    this.poses = new Float64Array(capacity * 7).fill(NaN)
+    this.contacts = new Float64Array(capacity * 4).fill(NaN)
     const decal = decalTexture()
     const pool = poolTexture()
     const beam = beamTexture()
@@ -366,6 +391,8 @@ export class RuneView {
     }
     face.customProgramCacheKey = () => 'rune-face'
     this.decals = glowBatch(decalGeo, face, capacity)
+    // The glyph and its tablet always use the exact same transform.
+    this.decals.instanceMatrix = this.stones.instanceMatrix
 
     this.pools = glowBatch(
       new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
@@ -392,64 +419,108 @@ export class RuneView {
     if (item.landed) this.rested[item.id] = this.rested[item.id]! + dt
     const size = SIZE[grade]
     const pulse = 0.82 + 0.18 * Math.sin(elapsed * 3.1 + item.id * 1.7)
-    // How close the stone lies to flat on one of its faces.
-    const flat = Math.abs(Math.cos(item.rx)) * Math.abs(Math.cos(item.rz))
-    const center = item.z + size * (HALF_THICKNESS + (1 - flat) * (0.42 - HALF_THICKNESS))
+    const slot = this.stones.count++
+    this.decals.count++
+    const a = this.poses,
+      k = slot * 7
+    const changed = a[k] !== grade
+    if (changed) {
+      this.stones.setColorAt(slot, STONE[grade]!)
+      this.cell.setX(slot, grade)
+      this.gradeStart = Math.min(this.gradeStart, slot)
+      this.gradeEnd = slot + 1
+    }
+    if (
+      changed ||
+      a[k + 1] !== item.x ||
+      a[k + 2] !== item.y ||
+      a[k + 3] !== item.z ||
+      a[k + 4] !== item.rx ||
+      a[k + 5] !== item.ry ||
+      a[k + 6] !== item.rz
+    ) {
+      a[k] = grade
+      a[k + 1] = item.x
+      a[k + 2] = item.y
+      a[k + 3] = item.z
+      a[k + 4] = item.rx
+      a[k + 5] = item.ry
+      a[k + 6] = item.rz
+      const flat = Math.abs(Math.cos(item.rx)) * Math.abs(Math.cos(item.rz))
+      const center = item.z + size * (HALF_THICKNESS + (1 - flat) * (0.42 - HALF_THICKNESS))
+      this.position.set(item.x, center, item.y)
+      this.euler.set(item.rx, item.ry, item.rz)
+      this.rotation.setFromEuler(this.euler)
+      this.scale.setScalar(size)
+      this.matrix.compose(this.position, this.rotation, this.scale)
+      this.stones.setMatrixAt(slot, this.matrix)
+      this.poseStart = Math.min(this.poseStart, slot)
+      this.poseEnd = slot + 1
+    }
     const ground = Math.max(0, 1 - item.z / 1.8)
-
-    this.position.set(item.x, center, item.y)
-    this.euler.set(item.rx, item.ry, item.rz)
-    this.rotation.setFromEuler(this.euler)
-    this.scale.setScalar(size)
-    this.matrix.compose(this.position, this.rotation, this.scale)
-    this.put(this.stones, STONE[grade]!)
     this.color.copy(RUNE_COLORS[grade]!).multiplyScalar(EDGE[grade] * (item.landed ? pulse : 1.15))
-    this.glow.setXYZ(this.stones.count - 1, this.color.r, this.color.g, this.color.b)
+    this.glow.setXYZ(slot, this.color.r, this.color.g, this.color.b)
     this.color.setScalar(item.landed ? 0.78 + 0.32 * pulse : 1.2)
-    this.put(this.decals, this.color)
-    this.cell.setX(this.decals.count - 1, grade)
+    this.decals.setColorAt(slot, this.color)
 
     this.shadow(item.x, item.y, item.z, size * 0.5)
 
     // Light thrown on the ground below, strongest once it rests.
-    this.position.set(item.x, 0.03, item.y)
-    this.scale.setScalar(POOL[grade] * (0.9 + 0.1 * pulse))
-    this.matrix.compose(this.position, this.flat, this.scale)
+    const pool = POOL[grade] * (0.9 + 0.1 * pulse)
     this.color.copy(RUNE_COLORS[grade]!).multiplyScalar((0.16 + 0.08 * grade) * ground * (item.landed ? pulse : 0.7))
-    this.put(this.pools, this.color)
+    this.upright(this.pools, item.x, 0.03, item.y, pool, pool, this.color)
 
     // A loot beam rises from resting epic and higher runes.
     if (BEAM[grade] > 0 && item.landed) {
       const rise = Math.min(1, this.rested[item.id]! / 0.35)
-      this.position.set(item.x, 0.02, item.y)
-      this.scale.set(1 + 0.4 * (grade - 3), BEAM[grade] * rise * (0.94 + 0.06 * pulse), 1 + 0.4 * (grade - 3))
-      this.matrix.compose(this.position, this.flat, this.scale)
       this.color.copy(RUNE_COLORS[grade]!).multiplyScalar(0.7 * rise)
-      this.put(this.beams, this.color)
+      this.upright(
+        this.beams,
+        item.x,
+        0.02,
+        item.y,
+        1 + 0.4 * (grade - 3),
+        BEAM[grade] * rise * (0.94 + 0.06 * pulse),
+        this.color,
+      )
     }
   }
 
   /** A soft contact shadow under any thrown drop, shrinking as it rises. */
   shadow(x: number, y: number, z: number, radius: number) {
+    const slot = this.shadows.count
+    if (slot === this.shadows.instanceMatrix.count) return
+    const a = this.contacts,
+      k = slot * 4
+    if (a[k] === x && a[k + 1] === y && a[k + 2] === z && a[k + 3] === radius) {
+      this.shadows.count++
+      return
+    }
+    a[k] = x
+    a[k + 1] = y
+    a[k + 2] = z
+    a[k + 3] = radius
+    this.contactStart = Math.min(this.contactStart, slot)
+    this.contactEnd = slot + 1
     const lift = Math.min(1, z / 1.6)
-    this.position.set(x, 0.018, y)
-    this.scale.setScalar(radius * (1 - 0.5 * lift))
-    this.matrix.compose(this.position, this.flat, this.scale)
-    this.put(this.shadows)
+    const width = radius * (1 - 0.5 * lift)
+    this.upright(this.shadows, x, 0.018, y, width, width)
   }
 
-  /** Push the runes' own per-instance attributes after drawing. */
+  /** Pulses, glows and rising beams continue even when the pose is stationary. */
   finish() {
-    for (const [mesh, attribute, width] of [
-      [this.stones, this.glow, 3],
-      [this.decals, this.cell, 1],
-    ] as const) {
-      attribute.clearUpdateRanges()
-      if (mesh.count) {
-        attribute.addUpdateRange(0, mesh.count * width)
-        attribute.needsUpdate = true
-      }
-    }
+    upload(this.stones.instanceMatrix, this.poseStart, this.poseEnd)
+    upload(this.stones.instanceColor!, this.gradeStart, this.gradeEnd)
+    upload(this.cell, this.gradeStart, this.gradeEnd)
+    upload(this.shadows.instanceMatrix, this.contactStart, this.contactEnd)
+    this.contactStart = this.poseStart = this.gradeStart = Infinity
+    this.contactEnd = this.poseEnd = this.gradeEnd = 0
+    upload(this.glow, 0, this.stones.count)
+    upload(this.decals.instanceColor!, 0, this.decals.count)
+    upload(this.pools.instanceMatrix, 0, this.pools.count)
+    upload(this.pools.instanceColor!, 0, this.pools.count)
+    upload(this.beams.instanceMatrix, 0, this.beams.count)
+    upload(this.beams.instanceColor!, 0, this.beams.count)
     for (const mesh of this.meshes) mesh.visible = mesh.count > 0
   }
 
@@ -462,10 +533,25 @@ export class RuneView {
     for (const texture of this.textures) texture.dispose()
   }
 
-  private put(mesh: THREE.InstancedMesh, color?: THREE.Color) {
-    if (mesh.count === mesh.instanceMatrix.count) return
-    mesh.setMatrixAt(mesh.count, this.matrix)
-    if (color) mesh.setColorAt(mesh.count, color)
-    mesh.count++
+  // These three batches are never rotated. InstancedMesh starts with identity
+  // matrices, so only the diagonal and translation ever change.
+  private upright(
+    mesh: THREE.InstancedMesh,
+    x: number,
+    y: number,
+    z: number,
+    width: number,
+    height: number,
+    color?: THREE.Color,
+  ) {
+    const slot = mesh.count++,
+      i = slot * 16,
+      values = mesh.instanceMatrix.array
+    values[i] = values[i + 10] = width
+    values[i + 5] = height
+    values[i + 12] = x
+    values[i + 13] = y
+    values[i + 14] = z
+    if (color) mesh.setColorAt(slot, color)
   }
 }

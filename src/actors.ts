@@ -866,7 +866,6 @@ export class Actors {
     this.objectives,
     this.objectiveTicks,
     this.objectiveCores,
-    ...this.runes.meshes,
   ]
   private readonly fx: Fx[] = Array.from({ length: FX_CAPACITY }, () => ({
     active: false,
@@ -1035,7 +1034,7 @@ export class Actors {
   private lastWeapon: WeaponId = 'katana'
 
   constructor(scene: THREE.Scene) {
-    this.root.add(this.creatures.root, this.omens.mesh, this.host.root, this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.pets.root, this.heroShadow, this.reticle, this.guard, ...this.batches)
+    this.root.add(this.creatures.root, this.omens.mesh, this.host.root, this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.pets.root, this.heroShadow, this.reticle, this.guard, ...this.batches, ...this.runes.meshes)
     this.rites.landed = this.arrowLands
     this.root.add(this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh, this.steel.root, this.rites.root, this.spoils.root, this.shelf.root, this.flies.root, this.blaze.mesh)
     this.hero.rig.right.add(this.tools)
@@ -1168,6 +1167,7 @@ export class Actors {
     this.trailTick = -1
     this.facingRight = false
     for (const mesh of this.batches) mesh.count = 0
+    for (const mesh of this.runes.meshes) mesh.count = 0
     for (const effect of this.fx) effect.active = false
     for (const mark of this.marks) mark.life = 0
     for (const smear of this.smears) if (smear) smear.time = 0
@@ -3778,6 +3778,7 @@ export class Actors {
     this.consume(sim)
     this.light.intensity *= Math.exp(-dt * 12)
     for (const mesh of this.batches) mesh.count = 0
+    for (const mesh of this.runes.meshes) mesh.count = 0
     this.shelf.begin()
     // RingView solves the actor against the animated boss. A second locomotion pose here
     // would reset the cloth clock and overwrite the sword trail between each contact.
