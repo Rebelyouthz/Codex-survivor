@@ -1,6 +1,7 @@
 import { Ritual, WeaponArc, locomotionRate } from './sunMotion.ts'
 import * as T from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { mediaFile } from './media.ts'
 
@@ -54,6 +55,27 @@ function weapon(role: Role) {
       let a = (i * Math.PI) / 6
       add(new T.ConeGeometry(0.032, 0.122, 5), gold, h + 0.21 + 0.29 * Math.cos(a), 0.29 * Math.sin(a)).rotation.z = -a
     }
+  }
+  // The grip and the detached weapon both animate this same root. Bake only
+  // rigid ornament transforms, including the non-uniform scale of the blade.
+  const batches = new Map<T.Material, T.BufferGeometry[]>()
+  for (const child of group.children as T.Mesh<T.BufferGeometry, T.Material>[]) {
+    child.updateMatrix()
+    const batch = batches.get(child.material) ?? []
+    child.geometry.applyMatrix4(child.matrix)
+    // Octahedra have no index, while the other parts use indexed drawing.
+    if (!child.geometry.index)
+      child.geometry.setIndex(Array.from({ length: child.geometry.attributes.position.count }, (_, i) => i))
+    batch.push(child.geometry)
+    batches.set(child.material, batch)
+  }
+  group.clear()
+  for (const [material, batch] of batches) {
+    const geometry = batch.length === 1 ? batch[0] : mergeGeometries(batch)
+    if (batch.length > 1) for (const g of batch) g.dispose()
+    const mesh = new T.Mesh(geometry, material)
+    mesh.castShadow = true
+    group.add(mesh)
   }
   return group
 }

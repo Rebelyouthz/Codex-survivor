@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { Scene, Vector3 } from 'three'
+import { Mesh, Scene, Vector3 } from 'three'
 import { roles, moves, SunBody } from '../src/sunBody.ts'
 import { guises } from '../src/bestiary.ts'
 
@@ -34,6 +34,13 @@ for (const role of roles)
     })
     assert.equal(a.parts.length, 6)
     assert.equal(a.blade.parent, a.grip)
+    assert.equal(a.blade.children.length,3)
+    let triangles=0
+    for(const mesh of a.blade.children){
+      assert.ok(mesh instanceof Mesh && mesh.castShadow)
+      triangles+=mesh.geometry.index!.count/3
+    }
+    assert.equal(triangles,{cult:372,priest:2208,king:952}[role])
     assert.equal(
       a.mesh.geometry.groups.reduce((n, g) => n + g.count, 0),
       a.mesh.geometry.index!.count,

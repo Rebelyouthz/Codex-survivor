@@ -17,7 +17,8 @@ import { LivRig, leftCycle, pairedSlide } from './livRig.ts'
 import { redKnot } from './redKnot.ts'
 import { buildGun } from './gunModels.ts'
 import { BladeTrail } from './impact.ts'
-import { loadSun, SunBody, type Role } from './sunBody.ts'
+import { loadSun, roles, SunBody, type Role } from './sunBody.ts'
+import { keepPrograms, rememberUnpacking } from './graphics.ts'
 import { Keeper } from './keeper.ts'
 import { KeeperArt } from './keeperArt.ts'
 import { sunStage } from './sunStage.ts'
@@ -164,6 +165,7 @@ export async function openSunGate(
       return
     }
     const renderer = new T.WebGLRenderer({ antialias: true, alpha: false })
+    rememberUnpacking(renderer.getContext() as WebGL2RenderingContext)
     dlg.appendChild(renderer.domElement)
     const camera = new T.PerspectiveCamera(45, 1, 0.1, 95)
     renderer.shadowMap.enabled = true
@@ -382,8 +384,11 @@ export async function openSunGate(
       spray.clear()
       foes.length = falls.length = 0
     }
+    const waiting = new Map<Role, SunBody>()
     clean = () => {
       sweep()
+      for (const actor of waiting.values()) actor.dispose()
+      waiting.clear()
       ghost.dispose()
       hero.dispose()
       debris.dispose()
@@ -465,7 +470,8 @@ export async function openSunGate(
       get('.sunhead b').textContent = chapters[n]
       get('.sunhead div').textContent = orders[n]
       waves[n].forEach((role, i) => {
-        const actor = new SunBody(library[role], role)
+        const actor = waiting.get(role) ?? new SunBody(library[role], role)
+        waiting.delete(role)
         actor.root.position.set((i % 2 ? 1 : -1) * Math.ceil(i / 2) * 2.65, 0, -5.7 + i * 1.25)
         actor.update(i * 0.19 + 0.016)
         const max = { cult: 68, priest: 112, king: 530 }[role]
@@ -1490,6 +1496,19 @@ export async function openSunGate(
     hero.pose({ time: 0, weapon: 'katana' })
     gun.visible = false
     renderer.render(scene, camera)
+    // Partition skin weights, allocate the first rig of each kind and queue
+    // programs and texture uploads behind the loading panel, never on a door crossing.
+    for (const role of roles) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0))
+      if (closed) return
+      const actor = new SunBody(library[role], role)
+      waiting.set(role, actor)
+      renderer.compile(actor.root, camera, scene)
+      const mat = actor.materials[0]
+      for (const map of [mat.map, mat.normalMap, mat.roughnessMap, mat.metalnessMap]) if (map) renderer.initTexture(map)
+    }
+    renderer.compile(script.root, camera, scene)
+    keepPrograms(renderer)
     show(
       'The Sun Gate',
       'Two mirrors still catch the sun. Beyond them, a surveyor has folded a map into a bird. Move with WASD or the stick. Hold J for blade combos or K to fire your ' +

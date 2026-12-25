@@ -70,6 +70,7 @@ export class Sash {
   private readonly spans: Float32Array
   private readonly give: Float32Array
   private readonly ends = new Float32Array(8 * 6)
+  private readonly segments = new Float64Array(8 * 4)
   private readonly radii = new Float32Array(8)
   private limbs = 0
   private readonly spot = new THREE.Vector3()
@@ -84,7 +85,9 @@ export class Sash {
     const across = (row: number) => ((2 * REACH * 0.19) / (W - 1)) * (1 + 0.16 * (row / (H - 1)))
     const down = LENGTH / (H - 1)
     const tie = (a: number, b: number, span: number, stiff: number) => {
-      links.push(a, b)
+      // Ties are sewn from the waist down. Only the first endpoint can be pinned.
+      const fixed = a < W || (a >= PANEL && (a - PANEL) % SLEEVE === 0)
+      links.push(a * 3, b * 3, +fixed)
       spans.push(span)
       give.push(stiff)
     }
@@ -191,6 +194,17 @@ export class Sash {
         .copy(limbs[i].to)
         .applyMatrix4(root)
         .toArray(this.ends, i * 6 + 3)
+      // All four constraint passes see the same rounded, world-space limb endpoints.
+      const e = i * 6,
+        d = i * 4,
+        { ends, segments } = this
+      const x = ends[e + 3] - ends[e],
+        y = ends[e + 4] - ends[e + 1],
+        z = ends[e + 5] - ends[e + 2]
+      segments[d] = x
+      segments[d + 1] = y
+      segments[d + 2] = z
+      segments[d + 3] = x * x + y * y + z * z
       this.radii[i] = limbs[i].radius
     }
     const mid = (W >> 1) * 3
@@ -298,21 +312,19 @@ export class Sash {
     this.pin(share)
     for (let pass = 0; pass < PASSES; pass++) {
       for (let k = 0; k < spans.length; k++) {
-        const i = links[k * 2],
-          j = links[k * 2 + 1]
-        const a = i * 3,
-          b = j * 3
+        const a = links[k * 3],
+          b = links[k * 3 + 1]
         const x = now[b] - now[a],
           y = now[b + 1] - now[a + 1],
           z = now[b + 2] - now[a + 2]
         const d = Math.sqrt(x * x + y * y + z * z) || 1e-6
-        const held = (i < W ? 1 : 0) + (i >= PANEL && (i - PANEL) % SLEEVE === 0 ? 1 : 0)
-        const f = ((d - spans[k]) / d) * give[k]
-        const fa = held ? 0 : j < W ? f : f * 0.5,
-          fb = j < W ? 0 : held ? f : f * 0.5
-        now[a] += x * fa
-        now[a + 1] += y * fa
-        now[a + 2] += z * fa
+        let fb = ((d - spans[k]) / d) * give[k]
+        if (!links[k * 3 + 2]) {
+          fb *= 0.5
+          now[a] += x * fb
+          now[a + 1] += y * fb
+          now[a + 2] += z * fb
+        }
         now[b] -= x * fb
         now[b + 1] -= y * fb
         now[b + 2] -= z * fb
@@ -323,7 +335,7 @@ export class Sash {
 
   /** Push the threads out of her legs and off the ground, and let them drag a little where they rub. */
   private touch() {
-    const { now, was, ends, radii } = this
+    const { now, was, ends, radii, segments } = this
     for (let i = W; i < COUNT; i++) {
       if (i >= PANEL && (i - PANEL) % SLEEVE === 0) continue
       const at = i * 3
@@ -332,20 +344,22 @@ export class Sash {
         const ax = ends[e],
           ay = ends[e + 1],
           az = ends[e + 2]
-        const bx = ends[e + 3] - ax,
-          by = ends[e + 4] - ay,
-          bz = ends[e + 5] - az
+        const index = l * 4,
+          bx = segments[index],
+          by = segments[index + 1],
+          bz = segments[index + 2]
         const px = now[at] - ax,
           py = now[at + 1] - ay,
           pz = now[at + 2] - az
-        const t = Math.min(1, Math.max(0, (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz)))
+        const dot = px * bx + py * by + pz * bz
+        const t = dot <= 0 ? 0 : dot >= segments[index + 3] ? 1 : dot / segments[index + 3]
         const x = px - bx * t,
           y = py - by * t,
           z = pz - bz * t
-        const d = Math.sqrt(x * x + y * y + z * z),
+        const squared = x * x + y * y + z * z,
           r = radii[l]
-        if (d >= r || d < 1e-5) continue
-        const f = r / d - 1
+        if (squared >= r * r || squared < 1e-10) continue
+        const f = r / Math.sqrt(squared) - 1
         now[at] += x * f
         now[at + 1] += y * f
         now[at + 2] += z * f
