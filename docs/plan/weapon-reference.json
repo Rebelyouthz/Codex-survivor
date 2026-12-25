@@ -1,0 +1,227 @@
+{
+  "samples": 10000,
+  "seed": 190483,
+  "meteor": {
+    "damage": {
+      "normal": 779.3981,
+      "changed": 828.3578,
+      "relative": 0.0628
+    },
+    "targets": {
+      "normal": 11.0383,
+      "changed": 12.8757,
+      "relative": 0.1665
+    },
+    "centre": [
+      103,
+      108.15
+    ]
+  },
+  "scythe": {
+    "damage": {
+      "normal": 527.2423,
+      "changed": 590.7981,
+      "relative": 0.1205
+    },
+    "front": [
+      64.5,
+      58.05
+    ],
+    "rear": [
+      0,
+      58.05
+    ]
+  },
+  "manual": [
+    {
+      "id": "sun",
+      "base": 29,
+      "mag": 6,
+      "reload": 49,
+      "raw": 32,
+      "rate": 1.6143,
+      "fast": 1.7134,
+      "quick": 1.659
+    },
+    {
+      "id": "harpoon",
+      "base": 34,
+      "mag": 5,
+      "reload": 77,
+      "raw": 46,
+      "rate": 1.2146,
+      "fast": 1.2798,
+      "quick": 1.2605
+    },
+    {
+      "id": "viper",
+      "base": 11,
+      "mag": 20,
+      "reload": 63,
+      "raw": 12,
+      "rate": 4.2403,
+      "fast": 4.4994,
+      "quick": 4.3478
+    },
+    {
+      "id": "flame",
+      "base": 5,
+      "mag": 60,
+      "reload": 81,
+      "raw": 5.4,
+      "rate": 9.4488,
+      "fast": 10.0341,
+      "quick": 9.6774
+    },
+    {
+      "id": "nailer",
+      "base": 8,
+      "mag": 20,
+      "reload": 57,
+      "raw": 13,
+      "rate": 5.53,
+      "fast": 5.8494,
+      "quick": 5.6872
+    },
+    {
+      "id": "mortar",
+      "base": 47,
+      "mag": 4,
+      "reload": 84,
+      "raw": 42,
+      "rate": 0.8824,
+      "fast": 0.93,
+      "quick": 0.916
+    },
+    {
+      "id": "lantern",
+      "base": 30,
+      "mag": 8,
+      "reload": 66,
+      "raw": 19,
+      "rate": 1.5686,
+      "fast": 1.6654,
+      "quick": 1.6054
+    },
+    {
+      "id": "censer",
+      "base": 30,
+      "mag": 12,
+      "reload": 54,
+      "raw": 31,
+      "rate": 1.7391,
+      "fast": 1.8589,
+      "quick": 1.7647
+    },
+    {
+      "id": "shard",
+      "base": 33,
+      "mag": 7,
+      "reload": 68,
+      "raw": 12,
+      "rate": 1.4047,
+      "fast": 1.4899,
+      "quick": 1.4433
+    },
+    {
+      "id": "storm",
+      "base": 23,
+      "mag": 10,
+      "reload": 59,
+      "raw": 24,
+      "rate": 2.0761,
+      "fast": 2.2062,
+      "quick": 2.1277
+    },
+    {
+      "id": "prism",
+      "base": 27,
+      "mag": 8,
+      "reload": 52,
+      "raw": 42,
+      "rate": 1.791,
+      "fast": 1.9048,
+      "quick": 1.8321
+    },
+    {
+      "id": "frost",
+      "base": 23,
+      "mag": 9,
+      "reload": 57,
+      "raw": 17,
+      "rate": 2.0455,
+      "fast": 2.1716,
+      "quick": 2.1012
+    },
+    {
+      "id": "katana",
+      "base": 18,
+      "mag": 0,
+      "reload": 0,
+      "raw": 31,
+      "rate": 3.3333,
+      "fast": 3.6,
+      "quick": 3.3333
+    },
+    {
+      "id": "pistol",
+      "base": 12,
+      "mag": 12,
+      "reload": 44,
+      "raw": 27,
+      "rate": 3.8298,
+      "fast": 4.0602,
+      "quick": 3.9344
+    },
+    {
+      "id": "smg",
+      "base": 6,
+      "mag": 24,
+      "reload": 41,
+      "raw": 15,
+      "rate": 7.7838,
+      "fast": 8.26,
+      "quick": 8
+    },
+    {
+      "id": "shotgun",
+      "base": 32,
+      "mag": 5,
+      "reload": 69,
+      "raw": 11,
+      "rate": 1.31,
+      "fast": 1.3815,
+      "quick": 1.3575
+    },
+    {
+      "id": "machineGun",
+      "base": 5,
+      "mag": 36,
+      "reload": 75,
+      "raw": 16,
+      "rate": 8.4706,
+      "fast": 8.9379,
+      "quick": 8.7805
+    },
+    {
+      "id": "rifle",
+      "base": 9,
+      "mag": 20,
+      "reload": 53,
+      "raw": 29,
+      "rate": 5.1502,
+      "fast": 5.4628,
+      "quick": 5.2863
+    },
+    {
+      "id": "rocket",
+      "base": 46,
+      "mag": 2,
+      "reload": 78,
+      "raw": 105,
+      "rate": 0.7059,
+      "fast": 0.7354,
+      "quick": 0.7453
+    }
+  ]
+}

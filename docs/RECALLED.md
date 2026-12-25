@@ -68,4 +68,4 @@ A creature's painted warning is its reach. The Tall Grey's bolts live exactly as
 
 ## Expansion planning
 
-[De dolda vägarna · designplan och balans, utgåva 2](plan/README.md) connects optional routes and hidden vaults with equipment, card adjustments, companions and Prestige. The accompanying model separates measured combat timings from proposed balance values.
+[De dolda vägarna · designplan och balans, utgåva 2.1](plan/README.md) connects optional routes and hidden vaults with equipment, card adjustments, companions and Prestige. The accompanying model separates measured combat timings from proposed balance values.
