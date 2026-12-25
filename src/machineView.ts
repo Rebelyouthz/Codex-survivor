@@ -4,7 +4,7 @@ import { loadProps, PropBatch, propMaterial, ROUND } from './props.ts'
 import { lootIcon } from './rewards.ts'
 
 /**
- * The Reliquary as it stands in the camp: three real drums with fifteen artifacts each behind the window, ten
+ * The Reliquary as it stands in the camp: three real drums with eighteen artifacts each behind the window, ten
  * lamps in the crown and a lever. What the rules decide is told to it, and it plays it.
  */
 export type SlotMachine = {

@@ -418,6 +418,8 @@
 }
 .relic-tiles {
   display: flex;
+  flex-wrap: wrap;
+  max-width: 204px;
   gap: 4px;
 }
 .hideout-panel .relic-tile {
@@ -633,5 +635,14 @@
   }
   94% {
     transform: none;
+  }
+}
+
+@media (max-width: 620px) {
+  .relic-family {
+    grid-template-columns: 1fr;
+  }
+  .relic-tiles {
+    max-width: none;
   }
 }

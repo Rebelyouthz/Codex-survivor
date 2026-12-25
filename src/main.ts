@@ -3229,7 +3229,7 @@ function showJournal(page: JournalPage = 'Map') {
   )
   const body = modalContent.querySelector('.log-body')!
   if (page === 'Map') {
-    if (active.canFindArchive && progression.vaultProgress(active.stage)) {
+    if (active.needleActive || (active.canFindArchive && progression.vaultProgress(active.stage))) {
       const chalk = document.createElement('p')
       chalk.textContent =
         (active.stage >= 3

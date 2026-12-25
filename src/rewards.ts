@@ -2247,6 +2247,22 @@ art.token =
   '<path d="M32 3 57 17V47L32 61 7 47V17Z" fill="#6d3f1b"/><path d="M32 3 57 17 54 19 32 7 10 19 7 17Z" fill="#ffe6a6"/><path d="M32 8 52 20V44L32 56 12 44V20Z" fill="#d9973c"/><path d="M32 8 52 20 32 32 12 20Z" fill="#ffd27a"/><path d="M12 20 32 32V56L12 44Z" fill="#b8742a"/><path d="M32 17 49 32 32 47 15 32Z" fill="#2b1710"/><path d="M32 22 43 32 32 42 21 32Z" fill="#8df6e4"/><path d="M32 22 43 32 32 32Z" fill="#e2fffa"/><path d="M32 22 21 32 32 32Z" fill="#55c8bb"/><circle cx="32" cy="32" r="4.500" fill="#140d14"/><circle cx="33.500" cy="30.500" r="1.300" fill="#fff"/>'
 art.reliquary =
   '<path d="M8 58V24Q12 8 32 5 52 8 56 24V58Z" fill="#4a2f1b"/><path d="M8 24Q12 8 32 5 52 8 56 24L52 25Q48 12 32 9 16 12 12 25Z" fill="#f0c677"/><path d="M8 24H12V58H8ZM52 24H56V58H52Z" fill="#a87436"/><path d="M32 11 38 16 32 21 26 16Z" fill="#8df6e4"/><path d="M14 26H26V44H14ZM26 26H38V44H26ZM38 26H50V44H38Z" fill="#131b21" stroke="#c98f45" stroke-width="2"/><path d="M20 30 24 35 20 40 16 35Z" fill="#ff815e"/><path d="M32 30 36 35 32 40 28 35Z" fill="#8eb7ff"/><path d="M44 30 48 35 44 40 40 35Z" fill="#df94ff"/><path d="M14 49H50V54H14Z" fill="#160e09"/><path d="M18 50.500H46V52H18Z" fill="#ffcf72"/><path d="M58 26H61V40H58Z" fill="#c3ced2"/><circle cx="59.500" cy="24" r="4" fill="#e2473a"/>'
+art.plummet =
+  paint('bd8552', 'M31 3H34V25L49 37 32 61 15 37 31 25Z') +
+  paint('ffe29c', 'M31 25L32 60 15 37Z') +
+  paint('795236', 'M31 25L49 37 32 42Z') +
+  shine
+art['blank-band'] =
+  paint('157f89', 'M7 17Q35 1 57 17V46Q31 62 7 46Z') +
+  paint('8ef5f7', 'M7 19Q28 34 57 18V44Q31 60 7 44Z') +
+  paint('122939', 'M11 17Q32 5 53 17Q32 28 11 17Z') +
+  paint('ffefca', 'M13 29Q27 35 42 32V44Q27 46 13 40Z') +
+  shine
+art['survey-needle'] =
+  paint('9567bd', 'M4 54L26 25 58 8 36 38Z') +
+  paint('fff1a7', 'M4 54L26 25 58 8 31 32Z') +
+  paint('e2b9ff', 'M4 54L31 32 36 38Z') +
+  shine
 artifacts.forEach((a, i) => {
   const tint = ['#ff815e', '#55ffdf', '#8eb7ff', '#f9e1a9', '#df94ff'][familyOf(i)]
   art['artifact-' + i] =

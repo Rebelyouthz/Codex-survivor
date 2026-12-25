@@ -1,6 +1,6 @@
 import { normalizeSpin, type Spin } from './reliquary.ts'
 
-/** Five families of three, recovered from different versions of the same expedition.
+/** Five families, recovered from different versions of the same expedition.
  * Negative values are flat trade-offs. Only the positive stat levels up.
  * The first ten stand in pairs; the third of each family comes after them, in the same order. */
 export const artifacts = [
@@ -19,9 +19,23 @@ export const artifacts = [
   ['Copper vane', 'Sky', 'shock', 0, 0, 24, 5],
   ['Quarry tooth', 'Chalk', 'quake', 20, 3, 0, -4],
   ['Tenth minute', 'Time', 'second-look', 0, 5, 16, 0],
+  ['Brass Plummet', 'Chalk', 'plummet', 0, 4, 0, 0],
+  ['Blank Wristband', 'Tide', 'blank-band', -8, 0, 0, 4],
+  ['Nadir’s Needle', 'Time', 'survey-needle', 0, 0, 12, 0],
 ] as const
+export const surveyRelics = {
+  plummet: 15,
+  band: 16,
+  needle: 17,
+} as const
+export const fieldEffects: Record<number, string> = {
+  [surveyRelics.plummet]: 'Guns · Stand still for −30% spread. First step is 25% slower for 0.15 s.',
+  [surveyRelics.band]: 'Bank up to 18 excess HP from one health pickup. Absorbs the next hit, then empties.',
+  [surveyRelics.needle]:
+    'Marks the inscription on both maps. Two guards wake as you approach. The puzzle still seals the door.',
+}
 /** Which of the five families an artifact belongs to. */
-export const familyOf = (id: number) => (id < 10 ? id >> 1 : id - 10)
+export const familyOf = (id: number) => (id < 10 ? id >> 1 : id < 15 ? id - 10 : id === 15 ? 3 : id === 16 ? 1 : 4)
 export const inscriptions = ['+7% damage', '+16 HP', '+0.4 speed', '+10 HP and +4% damage', '+10% attack rate']
 /** Three of a family change how Liv fights, not only her numbers. */
 export type Attuned = 'ember' | 'tide' | 'sky' | 'chalk' | 'time'

@@ -1,5 +1,6 @@
 import {
   artifactGate,
+  fieldEffects,
   artifactPlaces,
   artifacts,
   attuned,
@@ -328,6 +329,7 @@ function collection(desk: ChestDesk) {
     make('p', 'relic-stats', rank ? describeArtifact(shown, rank) : 'Not found yet. Chests and the machine hold it.'),
     make('p', '', 'First place gives ' + FEATS[relicPowers[family]!.feat].name + ' · ' + temperOf(shown).line),
   )
+  if (fieldEffects[shown]) words.append(make('p', '', fieldEffects[shown]))
   const buttons = make('div', 'chest-buttons')
   if (rank) {
     const bound = box.equipped.includes(shown)

@@ -345,6 +345,9 @@ export interface CombatOptions {
     power: number,
   ) => void
   /** The power of three matching artifacts. */
+  plummet?: boolean
+  band?: boolean
+  needle?: boolean
   attuned?: Attuned
   /** Says whether a breed can be drawn yet. One that cannot waits outside the ring. */
   creatureReady?: (breed: Breed) => boolean
@@ -2889,6 +2892,59 @@ export class CombatSim {
   }
   witness?: Enemy
   mirrorStitch = false
+  private stepWeight = 0
+  private wasMoving = false
+  storedHealth = 0
+  private guardsAwake = false
+  get needleActive() {
+    return !!this.origin.needle && this.canFindArchive
+  }
+  private wakeSurveyors() {
+    if (this.guardsAwake || !this.needleActive) return
+    const site = this.vaultSite
+    const d = Math.hypot(this.player.x - site.x, this.player.y - site.y)
+    if (d > 7) return
+    this.guardsAwake = true
+    const bearing = Math.atan2(site.y - this.player.y, site.x - this.player.x)
+    this.spawnEnemy('ram', Math.max(4, d), bearing - 0.33)
+    this.spawnEnemy('shooter', Math.max(4, d), bearing + 0.33)
+    this.emit(
+      'phase',
+      site.x,
+      site.y,
+      0.2,
+      1,
+      0,
+      0,
+      'enemy',
+      'physical',
+      'core',
+      undefined,
+      'The needle wakes two guards',
+    )
+  }
+  private takeHealth(amount: number) {
+    const p = this.player
+    const extra = p.health + amount - p.maxHealth
+    p.health = Math.min(p.maxHealth, p.health + amount)
+    if (this.origin.band && extra > 0 && !this.storedHealth) {
+      this.storedHealth = Math.min(18, extra)
+      this.emit(
+        'phase',
+        p.x,
+        p.y,
+        0.2,
+        1,
+        0,
+        0,
+        this.currentWeapon,
+        'ice',
+        'core',
+        undefined,
+        'Wristband · ' + Math.floor(this.storedHealth) + ' HP stored',
+      )
+    }
+  }
   private mirrorReady = 0
   private inscription?: { x: number; y: number }
   get vaultSite() {
@@ -2915,6 +2971,7 @@ export class CombatSim {
     Object.assign(other.reserves, this.reserves)
     other.player.weapon = this.currentWeapon
     other.player.health = this.player.health
+    other.storedHealth = this.storedHealth
     other.player.specialCooldown = this.player.specialCooldown
     other.player.reloadTimer = this.player.reloadTimer
     other.reloadRack = this.reloadRack
@@ -3493,6 +3550,7 @@ export class CombatSim {
       return
     }
     this.tick += 1
+    if (this.origin.needle && !this.guardsAwake) this.wakeSurveyors()
     // Evaluate the position that was on screen when the button was pressed,
     // before advancing the reload. Holding R cannot auto-hit the timing band.
     if ((input.releaseAim || (input.reload && !this.heldReload)) && this.canTimeReload && !input.swap) {
@@ -4109,6 +4167,10 @@ export class CombatSim {
       const length = Math.max(1, Math.hypot(x, y))
       // Unarmed travel stays free. Only combat footwork depends on aim.
       const moving = Math.hypot(x, y)
+      if (this.origin.plummet && !this.pursuit) {
+        if (!this.wasMoving && moving > 0.001) this.stepWeight = this.tick + 9
+        this.wasMoving = moving > 0.001
+      }
       const facing =
         moving > 0.001 && ((this.oneHand ? auto : input.attack) || player.blocking)
           ? limit((x * player.aimX + y * player.aimY) / moving, -1, 1)
@@ -4125,6 +4187,7 @@ export class CombatSim {
       // The scripted escape uses a fixed sprint and no profile upgrades.
       const speed =
         stride *
+        (this.tick < this.stepWeight ? 0.75 : 1) *
         (this.shore >= 2 && !this.pursuit ? 1 + 0.12 * (1 - Math.abs(facing)) : 1) *
         (this.pursuit ? this.baseMoveSpeed : runSpeed(rating)) *
         (player.blocking ? 0.57 : 1) *
@@ -4672,6 +4735,7 @@ export class CombatSim {
           : weapon === 'shotgun'
             ? 1 - 0.28 * this.pathRank(weapon, 'signature')
             : 1) *
+        (this.origin.plummet && this.moveVX ** 2 + this.moveVY ** 2 <= 0.01 && this.dashTimer <= 0 ? 0.7 : 1) *
         (this.primed ? 0.65 : 1) *
         (this.moveVX * this.moveVX + this.moveVY * this.moveVY > 0.01 ? 1 - this.gem(6, weapon) / 100 : 1) *
         (this.bonuses[weapon]?.precision ?? 1)
@@ -7859,6 +7923,15 @@ export class CombatSim {
       )
       damage *= 0.22
     }
+    if (this.storedHealth > 0 && damage > 0) {
+      damage = Math.max(0, damage - this.storedHealth)
+      this.storedHealth = 0
+      this.emit('surge', player.x, player.y, 0.18, 1.2)
+      if (!damage) {
+        player.invulnerable = 0.44
+        return
+      }
+    }
     player.health = Math.max(this.pursuit || this.rite.id === 'bloodmoon' ? 1 : 0, player.health - damage)
     player.invulnerable = 0.44
     this.combo = Math.floor(this.combo / 2)
@@ -8172,11 +8245,7 @@ export class CombatSim {
       else if (pickup.kind === 'coin') this.spoils.coins += pickup.value
       else if (pickup.kind === 'coupling') this.spoils.couplings += pickup.value
       else if (pickup.kind === 'find') found = this.bagFind(pickup.rarity)
-      else
-        player.health = Math.min(
-          player.maxHealth,
-          player.health + pickup.value + (this.skills.includes('remedy') ? 8 : 0),
-        )
+      else this.takeHealth(pickup.value + (this.skills.includes('remedy') ? 8 : 0))
       const event = this.emit(
         'pickup',
         pickup.x,

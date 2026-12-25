@@ -22,6 +22,7 @@ export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue
   function add(p: Point, type: Pin['type'], label: string) {
     pins.push({ x: p.x, y: p.y, type, label })
   }
+  if (sim.needleActive) add(sim.vaultSite, 'echo', 'Nadir’s Needle · Hidden inscription')
   if (sim.passage) {
     add(gate, 'passage', sim.passage.clear ? 'Open passage' : 'Sealed arch')
     if (sim.witness) add(sim.witness, 'objective', 'True guest')

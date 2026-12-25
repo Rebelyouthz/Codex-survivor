@@ -85,7 +85,7 @@ const tempers = [
   { name: 'Swift', line: 'Gathers 30% faster', might: 0.92, area: 1, haste: 1.3 },
   { name: 'Wide', line: 'Reaches 30% farther', might: 1, area: 1.3, haste: 1 },
 ] as const
-export const temperOf = (id: number) => tempers[id < 10 ? id & 1 : 2]!
+export const temperOf = (id: number) => tempers[id < 10 ? id & 1 : id >= 15 ? id - 15 : 2]!
 const round = (n: number) => Math.round(n * 1000) / 1000
 
 /** What the artifact in the first socket lets Liv do. */

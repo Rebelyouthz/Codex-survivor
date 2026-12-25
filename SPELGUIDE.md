@@ -499,3 +499,11 @@ Bring a piece home to copy its pattern. Each family fills six body slots. Four S
 
 * **Sunwatch** raises damage against brutes and bosses by 12% at two pieces. Hit one across half health at four pieces to reduce incoming damage by 30% for two seconds. A perfect parry at six releases a three-metre flash.
 * **Shoreline** gives up to 12% more strafe speed while fighting. Four pieces distract nearby ordinary foot soldiers for 0.6 seconds with Waterfall or a dash in the Drowned Church. At six a perfect dodge leaves a mirror image for 1.25 seconds. Elites and attacks already winding up ignore it.
+
+### Survey artifacts
+
+Each is an alternative member of an existing inscription family. The first artifact still chooses the active power. Duplicates strengthen the artifact up to rank 24.
+
+* **Brass Plummet** · Chalk. Stand still for 30% less gun spread. Your first 0.15 seconds of walking are 25% slower.
+* **Blank Wristband** · Tide. Lose 8 maximum HP. A health pickup can bank up to 18 excess HP for the next hit. The charge cannot stack.
+* **Nadir’s Needle** · Time. Both maps show the hidden inscription when its sector is active. Two guards appear on approach. Solve the lock as usual.

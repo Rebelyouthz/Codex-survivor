@@ -2,7 +2,7 @@ import type { PrestigeEvent } from './vaults.ts'
 import { fittedGems, gemKind, gemBonus } from './paths.ts'
 import { packedGains, type ProvisionId } from './provisions.ts'
 import { CombatSim, type AmmoId, type CombatOptions, type WeaponId } from './combat.ts'
-import { artifactGate } from './coffer.ts'
+import { artifactGate, surveyRelics } from './coffer.ts'
 import { GEAR, weaponBonuses, weapons } from './equipment.ts'
 import { outfit, outfitStats } from './outfit.ts'
 import {
@@ -146,6 +146,9 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard', pac
       attrs.precision * ATTRIBUTE_GAINS.precision +
       RARITIES.indexOf(profile.hero.rarity) * 0.05 +
       from('damage'),
+    plummet: profile.hero.level >= artifactGate && profile.coffer.equipped.includes(surveyRelics.plummet),
+    band: profile.hero.level >= artifactGate && profile.coffer.equipped.includes(surveyRelics.band),
+    needle: profile.hero.level >= artifactGate && profile.coffer.equipped.includes(surveyRelics.needle),
     attuned: camps.power,
     relic: profile.hero.level >= artifactGate ? relicPower(profile.coffer) : undefined,
     pet: friend && petBuild(friend),

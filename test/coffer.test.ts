@@ -45,7 +45,7 @@ test('artifact drops can bind, combine in pairs, temper and ascend to Mythical',
   assert.deepEqual(new Progression(p.state).state.coffer, p.state.coffer)
   assert.ok(p.equipArtifact(1))
   assert.equal(attunement(p.state.coffer).pair, -1)
-  assert.equal(new Set(artifacts.map((_, i) => lootIcon('artifact-' + i))).size, 15)
+  assert.equal(new Set(artifacts.map((_, i) => lootIcon('artifact-' + i))).size, 18)
 })
 test('three equal chests merge, invalid rolls never burn a key, rewards include new artifacts', () => {
   const p = new Progression({ ...base, coffer: { keys: 3, chests: [3] } })
@@ -73,10 +73,10 @@ test('no artifacts before level 4, profile and milestones grant once even after 
   assert.equal(q.state.coffer.keys, 2)
 })
 
-test('artifacts come in five families of three, and places open with the profile level', () => {
+test('artifacts come in five families with three field alternatives, and places open with the profile level', () => {
   const families = [0, 1, 2, 3, 4].map((f) => artifacts.filter((_, i) => familyOf(i) === f))
-  families.forEach((family) => {
-    assert.equal(family.length, 3)
+  families.forEach((family, f) => {
+    assert.equal(family.length, [3, 4, 3, 4, 4][f])
     assert.equal(new Set(family.map((a) => a[1])).size, 1)
   })
   assert.deepEqual([1, 4, 7, 8, 13, 14].map(placesAt), [0, 2, 2, 3, 3, 4])
@@ -154,7 +154,7 @@ test('better chests bring what is missing, and Epic ones finish a family', () =>
     assert.equal(ranks[drawArtifact(box, 2, roll)], 0)
   }
   assert.equal(drawArtifact(box, 0, 0), 0)
-  assert.equal(drawArtifact({ ...box, ranks: ranks.map(() => 1) }, 5, 0.99), 14)
+  assert.equal(drawArtifact({ ...box, ranks: ranks.map(() => 1) }, 5, 0.99), 17)
 })
 
 test('all four campaign wardens pay a usable chest at all thirteen threat levels', () => {
@@ -216,4 +216,35 @@ test('arriving at map four or losing there cannot open Giza, even after reloadin
     }),
   )
   assert.ok(new Progression({ ...p.state, threat: [0, 0, 0, 0] }).gizaUnlocked)
+})
+
+test('survey relics survive equip and load, then consume one overheal without stacking', () => {
+  const p = new Progression({
+    ...base,
+    hero: { level: 14 },
+    coffer: { ranks: artifacts.map(() => 1), equipped: [15, 16, 17] },
+  })
+  const kit = heroKit(new Progression(p.state))
+  assert.deepEqual([kit.band, kit.plummet, kit.needle], [true, true, true])
+  const s = new CombatSim({ ...kit, seed: 42 })
+  s['takeHealth'](12)
+  s['takeHealth'](22)
+  assert.equal(s.storedHealth, 12)
+  const old = s.player.health
+  s['hurt'](5, false)
+  assert.equal(s.storedHealth, 0)
+  assert.equal(s.player.health, old)
+  s['takeHealth'](34)
+  assert.equal(s.storedHealth, 18)
+})
+test('needle marks the right chapter and wakes two sentries only once, without solving a lock', () => {
+  const sim = new CombatSim({ seed: 17, route: true, stage: 1, expedition: true, needle: true })
+  assert.ok(sim.needleActive)
+  Object.assign(sim.player, sim.vaultSite)
+  const n = sim.enemyCount
+  sim['wakeSurveyors']()
+  sim['wakeSurveyors']()
+  assert.equal(sim.enemyCount, n + 2)
+  assert.equal(sim.enterArchive(false), undefined)
+  assert.ok(sim.needleActive)
 })
