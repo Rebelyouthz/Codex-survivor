@@ -41,6 +41,7 @@ import { wardenHints } from './wardens.ts'
 import { Descent, descentDuration } from './descent.ts'
 import { Crossing, RESERVE } from './crossing.ts'
 import {
+  Backdrop,
   buildShaders,
   compileShadows,
   drawPixel,
@@ -403,10 +404,9 @@ actors.hunter.warm = (body) => {
     await buildShaders(renderer, body, camera, scene)
   })().catch(() => undefined)
 }
-/** Counts frames while a screen covers the world. Below zero, the next one is drawn for certain. */
-let idleFrames = 0
+const backdrop = new Backdrop()
 function applyGraphics() {
-  idleFrames = -1
+  backdrop.refresh()
   const quality = settings.graphics
   const scale = quality === 'low' ? 0.76 : quality === 'medium' ? 1 : quality === 'high' ? 1.8 : renderScale()
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, scale))
@@ -664,7 +664,7 @@ function leaveYard() {
   yard.dispose()
   yard = undefined
   renderer.shadowMap.needsUpdate = true
-  idleFrames = 7
+  backdrop.refresh()
 }
 let selectedStage = 1
 let renderedPhase = 0
@@ -910,6 +910,7 @@ function storageTrouble(kind: SaveTrouble) {
 function closeModal(): void {
   leaveYard()
   audio.stopVoice()
+  backdrop.close()
   modal.hidden = true
   if (modalKind === 'reliquary' || modalKind === 'cutting') {
     modal.querySelector('.ascent')?.remove()
@@ -4282,7 +4283,7 @@ function resize(): void {
   // The display area and the drawing buffer have different pixel densities.
   // Never reuse a pre-rotation canvas while the toolbar is resizing the page.
   if (!width || !height) return
-  idleFrames = -1
+  backdrop.refresh()
   const canvas = renderer.domElement
   const ratio = renderer.getPixelRatio()
   if (
@@ -5144,18 +5145,20 @@ function avoidBuildings(p: Location) {
 let miningVein = false
 let shadowSweep = 0
 const idle = new Idle()
-let coveredSince = 0
 /** On a phone the camp's panel is the whole page, and nothing of the world is left to see. */
 let panelFull = false
 new ResizeObserver(([entry]) => {
   const { inlineSize = 0, blockSize = 0 } = entry?.borderBoxSize[0] ?? {}
   panelFull = inlineSize >= innerWidth - 1 && blockSize >= innerHeight - 1
 }).observe(camp)
-/** True for the first moment behind a dialog, so what was just built behind it is drawn. */
-function settledView(now: number) {
-  if (modal.hidden) coveredSince = 0
-  else coveredSince ||= now
-  return now - coveredSince < 600
+function canRestWorld() {
+  return !completedSite && settling === 'no' && !way.left && !showpiece.active
+}
+
+function keepBackground(now: number) {
+  if (!canRestWorld()) return false
+  if (panelOpen) return backdrop.reuse(now, panelFull ? 'full' : 'none')
+  return backdrop.reuse(now, claiming ? 'full' : modalKind && !modal.hidden ? 'dialog' : 'none')
 }
 
 const padMenus = new PadMenus((index) => {
@@ -5231,6 +5234,7 @@ function frame(now: number): void {
     if (scale) resharpen(scale)
   }
   gauge.begin(now, performance.now(), gaugeScene)
+  let reuse: boolean | undefined
   const fighting = screen === 'run' && !modalKind && !claiming && !way.left && !panelOpen && settling === 'no'
   if (noticeTime < now && !notice.hidden) notice.hidden = true
   finds.update(now)
@@ -5507,13 +5511,28 @@ function frame(now: number): void {
       gauge.to('panels', performance.now())
       actors.daylight = world.brightness
       actors.window = world.window
-      actors.sync(
-        sim,
-        way.left || modalKind || panelOpen || claiming || impactFreeze
-          ? 0
-          : delta * (sim.finale ? 1 : sim.guardian?.finishing ? 0.1 : sim.timeScale),
-        camera,
+      // In a paused fight the actors get dt=0. Only pose them on the frames we
+      // actually draw. Scenic transitions and camp previews still decide later.
+      if (
+        screen === 'run' &&
+        modalKind &&
+        !panelOpen &&
+        !claiming &&
+        !sim.finale &&
+        !sim.guardian?.cinematic &&
+        !ringView.staged &&
+        canRestWorld()
       )
+        reuse = keepBackground(now)
+      if (!reuse) {
+        actors.sync(
+          sim,
+          way.left || modalKind || panelOpen || claiming || impactFreeze
+            ? 0
+            : delta * (sim.finale ? 1 : sim.guardian?.finishing ? 0.1 : sim.timeScale),
+          camera,
+        )
+      }
       if (!way.left && !modalKind && !panelOpen && !claiming) turf.bodies(sim)
       if (sim.status !== 'dead') toolPose(sim.player)
       view.set(sim.player.x + sim.player.aimX * 0.55, 0, sim.player.y + sim.player.aimY * 0.55)
@@ -5677,12 +5696,12 @@ function frame(now: number): void {
     world.ringShot(true)
     actors.ringShot(true)
     try {
-      render(now, delta)
+      render(now, delta, reuse)
     } finally {
       actors.ringShot(false)
       world.ringShot(false)
     }
-  } else render(now, delta)
+  } else render(now, delta, reuse)
   between?.restore()
   gauge.to('drawing', performance.now())
   if (gauge.end(fighting) && settings.gauge && fighting)
@@ -5690,17 +5709,8 @@ function frame(now: number): void {
       Math.round(gauge.live.fps) + ' fps · ' + gauge.live.ms.toFixed(1) + ' ms · game ' + gauge.live.work.toFixed(1)
 }
 
-function render(now: number, delta: number) {
-  // Behind a full-screen scene or a blurred dialog the world only idles. Drawing it, and blurring the
-  // result, eight times less often leaves phones cool and keeps the scene in front smooth.
-  // A new building being shown off, a stairway and a station that leaves some of the world in view need every frame.
-  const covered =
-    !completedSite &&
-    settling === 'no' &&
-    !way.left &&
-    !showpiece.active &&
-    (panelOpen ? panelFull : claiming || (modalKind && !settledView(now)))
-  if (covered && ++idleFrames % 8) return
+function render(now: number, delta: number, reuse?: boolean) {
+  if (reuse ?? keepBackground(now)) return
   const cover = !element('crossing').hidden
   if (way.stairs && descent && way.left) {
     // The new sector is sent and drawn once, in one pixel, behind the stairs. Its first real frame has nothing left to do.

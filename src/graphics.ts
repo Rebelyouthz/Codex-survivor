@@ -233,6 +233,33 @@ export function drawPixel(renderer: WebGLRenderer, scene: THREE.Scene, camera: T
   renderer.setScissorTest(false)
 }
 
+/**
+ * Decide once per frame whether to keep the last picture behind an overlay.
+ * A dialog needs live frames through its opening animation. Full covers can
+ * reuse immediately. Changes to the drawing buffer always need a fresh frame.
+ */
+export class Backdrop {
+  private since?: number
+  private count = 0
+
+  refresh() {
+    this.count = -1
+  }
+
+  close() {
+    this.since = undefined
+  }
+
+  reuse(now: number, cover: 'dialog' | 'full' | 'none') {
+    if (cover === 'none') return false
+    if (cover === 'dialog') {
+      this.since ??= now
+      if (now - this.since < 600) return false
+    }
+    return ++this.count % 8 !== 0
+  }
+}
+
 /** The ground the camera sees, as the world keeps it. */
 type Seen = { left: number; right: number; near: number; far: number }
 /** How far outside the picture something can stand and still throw its shadow into it. */
