@@ -1,4 +1,4 @@
-import { lens, parcel } from './campSigns.ts'
+import { lens, parcel, rack } from './campSigns.ts'
 import { PROVISION_IDS } from './provisions.ts'
 import { isStation, type Station, type StationRanks } from './stationRanks.ts'
 import { lamp } from './lanterns.ts'
@@ -1484,7 +1484,7 @@ function display(k: Kit, name: string, w: number, d: number) {
       for (const s of [-1, 1]) k.box(C.brass, x + s * 0.327, 1.52, front + 0.146, 0.038, 0.1, 0.017, metal)
     })
     for (let i = 0; i < 3; i++)
-      k.sign(8 << i, () => {
+      k.sign(rack.saved << i, () => {
         const at = x + (i - 1) * 0.222
         const hue = [0x4abfc2, 0xe7a143, 0xb682ca][i]
         k.ring(C.brass, at, 1.447, front + 0.154, 0.046, 0.011, metal)
@@ -1494,6 +1494,25 @@ function display(k: Kit, name: string, w: number, d: number) {
           k.box(C.brass, at + s * 0.057, 1.361, front + 0.184, 0.096, 0.053, 0.052, { ...metal, rz: -s * 0.24 })
         k.box(hue, at, 1.304, front + 0.2, 0.118, 0.083, 0.023, metal)
       })
+    // A hanging repair tag under the corresponding cuirass. Both symbols use
+    // the existing lantern surface, with no new lights or per-frame animation.
+    for (let i = 0; i < 3; i++) {
+      const at = x + (i - 1) * 0.222
+      const y = 0.966, z = front + 0.204
+      k.sign((rack.missing | rack.ready) << i, () => {
+        k.box(C.brass, at, y + 0.136, z - 0.034, 0.027, 0.113, 0.016, metal)
+        k.box(C.brass, at, y, z - 0.022, 0.181, 0.202, 0.03, metal)
+        k.box(0x18202a, at, y, z, 0.16, 0.18, 0.021, metal)
+      })
+      k.sign(rack.missing << i, () => {
+        k.box(0xff9a4f, at, y + 0.026, z + 0.014, 0.036, 0.089, 0.01, glow)
+        k.box(0xff9a4f, at, y - 0.051, z + 0.014, 0.033, 0.033, 0.01, glow)
+      })
+      k.sign(rack.ready << i, () => {
+        k.box(0x63ffe1, at, y, z + 0.014, 0.035, 0.128, 0.01, glow)
+        k.box(0x63ffe1, at, y, z + 0.015, 0.128, 0.035, 0.01, glow)
+      })
+    }
   } else if (name === 'questboard' && k.stage(3)) {
     // Five enamel seals along the lower edge of the noticeboard.
     const z = front + 0.938,

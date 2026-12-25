@@ -82,7 +82,9 @@ test('all display combinations reuse the same meshes, lights and buffers after c
       const buffers = meshes.map((o) => o.geometry.index)
       assert.ok(meshes.length, site)
       const baseline = meshes.map((o) => o.geometry.drawRange.count)
-      for (let bits = limit; bits >= 0; bits--) {
+      const masks = Array.from({ length: limit + 1 }, (_, i) => limit - i)
+      if (site === 'stash') masks.unshift(64, 128, 256, 512, 1024, 2048, 8 | 16 | 32 | 64 | 1024 | 2048)
+      for (const bits of masks) {
         world.setBuildings(buildings, false, {}, { [site]: bits })
         assert.ok(group === scene.getObjectByName(site))
         assert.ok(group.children.every((o, i) => o === nodes[i]))
@@ -141,4 +143,35 @@ test('a return reuses settled houses only, frees GPU allocations and applies the
   } finally {
     world.dispose()
   }
+})
+
+test('repair tags follow the exact missing kinds on each stand through partial repairs and reload', () => {
+  const g = new Progression({
+    buildings: { ...buildings, forge: 4 },
+    inventory: {
+      items: [
+        { id: 'a', kind: 'armor' },
+        { id: 'b', kind: 'boots' },
+        { id: 'c', kind: 'armor' },
+        { id: 'd', kind: 'mantle' },
+      ],
+      equipped: { armor: 'a', boots: 'b' },
+    },
+  })
+  assert.ok(g.updateStand(1, 'save'))
+  assert.ok(g.unequipBody('b'))
+  assert.ok(g.updateStand(3, 'save'))
+  assert.equal(campSigns(g).stash, 8 | 32)
+  assert.ok(g.unequipBody('a'))
+  assert.ok(g.salvageItem('a'))
+  assert.equal(campSigns(g).stash, 8 | 32 | 512 | 2048)
+  assert.ok(g.salvageItem('b'))
+  const saved = new Progression(g.state)
+  assert.equal(campSigns(saved).stash, 8 | 32 | 64 | 2048)
+  assert.ok(saved.repairStand(1, 'a', 'c'))
+  assert.equal(campSigns(saved).stash, 8 | 32 | 64 | 2048)
+  assert.ok(saved.repairStand(3, 'a', 'c'))
+  assert.equal(campSigns(saved).stash, 8 | 32 | 64)
+  assert.ok(saved.updateStand(1, 'clear'))
+  assert.equal(campSigns(saved).stash, 32)
 })

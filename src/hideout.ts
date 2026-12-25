@@ -2030,10 +2030,13 @@ export class HideoutPanel {
     for (const i of STANDS) {
       const row = inspectStand(inventory, i)
       const score = row ? Object.keys(row.plan).length : 0
+      const ready = row && row.missing > 0 && row.replacements === row.missing
       const status = !row
         ? 'Empty'
         : row.missing
-          ? row.missing + ' missing'
+          ? ready
+            ? '+ Repair'
+            : '! ' + row.missing + ' missing'
           : row.equipped
             ? 'Wearing'
             : score + ' of 6'
@@ -2041,7 +2044,7 @@ export class HideoutPanel {
         this.stand = i
         this.select('outfits')
       })
-      button.append(element('small', row?.missing ? 'loss' : '', status))
+      button.append(element('small', ready ? 'gain' : row?.missing ? 'loss' : '', status))
       rail.append(button)
     }
     const figure = element('div', 'fit-stage')
@@ -2072,7 +2075,8 @@ export class HideoutPanel {
       } else if (kind) {
         const find = choice('repair-' + slot, 'Find part', undefined, () => this.partsBoard({lost: kind, stand:n}))
         find.setAttribute('aria-label', 'Find ' + ITEMS[kind].label)
-        line.append(element('span', 'loss', 'Missing'), find)
+        const available = inventory.items.some((i) => i.kind === kind)
+        line.append(element('span', available ? 'gain' : 'loss', available ? 'Spare ready' : 'Missing'), find)
       }
       cell.append(line)
       slots.append(cell)
@@ -2149,7 +2153,10 @@ export class HideoutPanel {
         doIt('save', 'Save outfit', 'Outfit saved.', !hasGear),
       )
     } else {
-      if (record.missing) help = 'Choose Find part to repair a missing slot. Your equipped gear stays on.'
+      if (record.missing)
+        help = record.replacements === record.missing
+          ? 'All replacements ready. Choose Find part, then Use on stand for each slot.'
+          : 'Find part shows where to get missing pieces. Your equipped gear stays on.'
       else if (unfilled.length) help = 'Returns to bag · ' + unfilled.join(' · ') + '. Weapons stay equipped.'
       commands.append(choice('stand-remove', 'Clear', undefined, () => ask('clear')))
       if (hasGear && !record.equipped)

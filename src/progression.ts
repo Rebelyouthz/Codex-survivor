@@ -394,6 +394,7 @@ export function inspectStand(inventory: ProgressionState['inventory'], n: Stand)
   if (!plan) return
   const worn: Partial<Record<(typeof BODY_SLOTS)[number], Item>> = {}
   let missing = 0,
+    replacements = 0,
     same = true
   for (const slot of BODY_SLOTS) {
     const wanted = plan[slot]
@@ -401,9 +402,13 @@ export function inspectStand(inventory: ProgressionState['inventory'], n: Stand)
     if (!wanted) continue
     const piece = inventory.items.find((i) => i.id === wanted.id && i.kind === wanted.kind)
     if (piece) worn[slot] = piece
-    else missing++
+    else {
+      missing++
+      // A kind belongs to exactly one body slot. The same item can be shared across stands.
+      if (inventory.items.some((i) => i.kind === wanted.kind)) replacements++
+    }
   }
-  return { plan, worn, missing, equipped: same && !missing }
+  return { plan, worn, missing, replacements, equipped: same && !missing }
 }
 
 export type Holster = 'harness' | 'mirror'

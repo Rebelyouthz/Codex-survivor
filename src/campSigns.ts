@@ -1,9 +1,11 @@
-import type { Building, Progression } from './progression.ts'
+import { inspectStand, STANDS, type Building, type Progression } from './progression.ts'
 import { affordable, PROVISION_IDS } from './provisions.ts'
 import * as THREE from 'three'
 
 export type CampSigns = Partial<Record<Building, number>>
 export const parcel = { ordered: 1, ready: 2 }
+// First bit of each three-bit row. Left to right matches the outfit tabs.
+export const rack = { saved: 8, missing: 64, ready: 512 }
 export const lens = { second: 1, third: 2, prime: 4, mend: 8 }
 
 // Bits are local to a single house. There is deliberately no second source of
@@ -25,7 +27,12 @@ export function campSigns(game: Progression): CampSigns {
     if (card.mod) observatory |= lens[card.mod]
   }
   let stands = 0
-  for (const n of [1, 2, 3] as const) if (inventory.stands?.[n]) stands |= 1 << (n + 2)
+  for (const n of STANDS) {
+    const stand = inspectStand(inventory, n)
+    if (!stand) continue
+    stands |= rack.saved << (n - 1)
+    if (stand.missing) stands |= (stand.missing === stand.replacements ? rack.ready : rack.missing) << (n - 1)
+  }
   const shop =
     (workshop.partOrder ? parcel.ordered : 0) |
     (workshop.reservedPart && !workshop.sold.includes('gear') ? parcel.ready : 0)
