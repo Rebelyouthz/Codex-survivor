@@ -1,3 +1,5 @@
+import { bridgeHeight, pasture, trails } from './petTrails.ts'
+import { lineDistance } from './forms.ts'
 import * as THREE from 'three'
 import { EGG_NESTS, PLOTS } from './campLayout.ts'
 import type { CombatSim } from './combat.ts'
@@ -41,6 +43,8 @@ type Dweller = Body & {
   /** Seconds left of what it is doing, and what that is. */
   left: number
   doing: 'walk' | 'sit' | 'lie' | 'stand'
+  stop: number
+  previous: number
   seed: number
 }
 const plot = PLOTS.hatchery
@@ -72,6 +76,8 @@ export class PetsView {
     speed: 0,
     left: 0,
     doing: 'sit',
+    stop: -1,
+    previous: -1,
     seed: i * 0.37 + 0.2,
   }))
   private readonly nests = Array.from({ length: NESTS }, () => this.body())
@@ -154,40 +160,49 @@ export class PetsView {
       this.dress(one, pet.species, pet.grade)
       one.size = petSize(pet)
       if (known) continue
-      ;[one.x, one.y] = this.place(i, one)
+      one.stop = (i * 5) % pasture.length
+      while (this.home.some((o) => o !== one && o.pet && o.stop === one.stop))
+        one.stop = (one.stop + 1) % pasture.length
+      one.previous = -1
+      one.doing = 'stand'
+      one.speed = 0
+      ;[one.x, one.y] = pasture[one.stop]!
       ;[one.tx, one.ty] = [one.x, one.y]
       one.yaw = one.seed * 9
       one.left = 2 + one.seed * 4
     }
   }
-  /** A free patch of ground: nobody lies down on top of a friend. */
-  private place(i: number, one: Dweller): readonly [number, number] {
-    let spot = this.wander(i, one)
-    for (let tries = 0; tries < 7; tries++) {
-      let free = true
-      for (const other of this.home)
-        if (other !== one && other.pet) {
-          const room = 0.55 * (other.size + one.size)
-          if (Math.hypot(other.tx - spot[0], other.ty - spot[1]) < room) free = false
-          if (Math.hypot(other.x - spot[0], other.y - spot[1]) < room) free = false
-        }
-      if (free) break
-      spot = this.wander(i, one)
+  /** Reserve a safe destination. Let a crossing companion pass before following. */
+  private stroll(one: Dweller) {
+    const choices = trails[one.stop]!
+    const start = Math.floor(one.seed * choices.length)
+    for (let i = 0; i < choices.length; i++) {
+      const index = choices[(i + start) % choices.length]!
+      if (index === one.previous && i + 1 < choices.length) continue
+      const [x, y] = pasture[index]!
+      if (
+        this.home.some((o) => {
+          if (o === one || !o.pet) return false
+          const space = 0.48 * (o.size + one.size)
+          return (
+            o.stop === index ||
+            lineDistance(o.x, o.y, one.x, one.y, x, y) < space ||
+            lineDistance(o.tx, o.ty, one.x, one.y, x, y) < space ||
+            lineDistance(x, y, o.x, o.y, o.tx, o.ty) < space
+          )
+        })
+      )
+        continue
+      one.previous = one.stop
+      one.stop = index
+      one.tx = x
+      one.ty = y
+      one.doing = 'walk'
+      one.left = 12
+      return
     }
-    return spot
-  }
-  /** The first two keep to the pen. The others like the fire. */
-  private wander(i: number, one: Dweller): readonly [number, number] {
-    one.seed = (one.seed * 16.37 + 0.391) % 1
-    const a = one.seed * Math.PI * 2,
-      b = (one.seed * 7.31) % 1
-    if (i < 2) {
-      // Each has a side of the pen, clear of the lamp, the trough and the shelter.
-      return i ? inPen(-1.4 + b * 0.6, 0.25 + ((a * 3) % 1) * 0.5) : inPen(-0.15 + b * 0.35, 0.1 + ((a * 3) % 1) * 0.6)
-    }
-    const round = -2.3 + ((i - 2) * 0.55 + a * 0.13) * (i % 2 ? 1 : -1)
-    const far = 2.7 + b * 1.1
-    return [Math.sin(round) * far, Math.cos(round) * far]
+    one.doing = 'stand'
+    one.left = 1.5
   }
 
   private draw(body: Body, x: number, y: number, z: number, dt: number) {
@@ -253,13 +268,11 @@ export class PetsView {
     one.left -= dt
     if (one.left <= 0) {
       const next = (one.seed = (one.seed * 16.37 + 0.391) % 1)
-      if (one.doing !== 'walk' && next > 0.42) {
-        one.doing = 'walk'
-        one.left = 12
-        ;[one.tx, one.ty] = this.place(i, one)
+      if (one.doing !== 'walk' || next > (one.pet.young ? 0.25 : 0.52)) {
+        this.stroll(one)
       } else {
         one.doing = next < 0.4 ? 'lie' : next < 0.75 ? 'sit' : 'stand'
-        one.left = 4 + next * 9 + (one.doing === 'lie' ? 8 : 0)
+        one.left = 1.8 + next * 5 + (one.doing === 'lie' ? 4 : 0)
       }
     }
     const dx = one.tx - one.x,
@@ -270,12 +283,15 @@ export class PetsView {
       const turn = nearest(Math.atan2(dx, dy) - one.yaw)
       m.turn = ease(m.turn, turn * 2, dt, 6)
       one.yaw += Math.max(-2.6 * dt, Math.min(2.6 * dt, turn))
-      pace = (one.pet.young ? 1.15 : 0.8) * Math.min(1, d * 2) * Math.max(0.15, 1 - Math.abs(turn) * 0.6)
-      if (d < 0.1) one.left = 0
+      pace = (one.pet.young ? 1.15 : 0.8) * Math.min(1, d * 2) * Math.max(0, 1 - Math.abs(turn) * 1.6)
+      if (d < 0.025) one.left = 0
     } else m.turn = ease(m.turn, 0, dt, 6)
     one.speed = ease(one.speed, pace, dt, 6)
-    one.x += Math.sin(one.yaw) * one.speed * dt
-    one.y += Math.cos(one.yaw) * one.speed * dt
+    const step = Math.min(d, one.speed * dt)
+    if (d > 0) {
+      one.x += (dx * step) / d
+      one.y += (dy * step) / d
+    }
     const t = this.clock + i * 3.7
     m.speed = one.speed
     m.sit = ease(m.sit, one.doing === 'sit' ? 1 : 0, dt, 4)
@@ -286,7 +302,7 @@ export class PetsView {
     m.curious = ease(m.curious, Math.sin(t * 0.53) > 0.88 ? 1 : 0, dt, 6)
     m.nod = ease(m.nod, one.doing === 'lie' && Math.sin(t * 0.19) > -0.3 ? 0.75 : 0, dt, 2)
     m.excite = ease(m.excite, one.pet.young && one.doing === 'stand' ? 1 : 0, dt, 4)
-    this.draw(one, one.x, one.y, winged ? (1 - m.fold) * 0.55 : 0, dt)
+    this.draw(one, one.x, one.y, bridgeHeight(one.x, one.y) + (winged ? (1 - m.fold) * 0.55 : 0), dt)
   }
 
   /** The spirit beasts run where the simulation strikes. */

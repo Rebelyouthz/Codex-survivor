@@ -279,6 +279,7 @@ export class ArsenalView {
   private readonly pinion: Batch
   private readonly arm: Batch
   private readonly totem: Batch
+  private readonly threads: Batch
   private readonly sign: Batch
   private readonly rim: Batch
   private readonly bell: Batch
@@ -307,6 +308,7 @@ export class ArsenalView {
     this.pinion = new Batch('Raven wings', pinionGeometry(), solid, 16)
     this.arm = new Batch('Grave hands', armGeometry(), solid, 36)
     this.totem = new Batch('Bone totems', totemGeometry(), solid, 2)
+    this.threads = new Batch('Rune threads', paint(cube(0.028, 0.026, 1), '#fff6d2'), solid, 4, false)
     this.sign = new Batch('Hex signs', signGeometry(), solid, 24, false)
     this.rim = new Batch('Rings of the shelf', rimGeometry(), solid, 24, false)
     this.bell = new Batch('Drowned bell', bellGeometry(), solid, 1)
@@ -321,6 +323,7 @@ export class ArsenalView {
       this.pinion,
       this.arm,
       this.totem,
+      this.threads,
       this.sign,
       this.rim,
       this.bell,
@@ -341,6 +344,18 @@ export class ArsenalView {
 
   begin() {
     for (const batch of this.batches) batch.mesh.count = 0
+  }
+
+  private thread(a: { x: number; y: number }, b: { x: number; y: number }, tone: THREE.Color, clock: number) {
+    const dx = b.x - a.x,
+      dy = b.y - a.y
+    this.turn.setFromAxisAngle(this.at.set(0, 1, 0), Math.atan2(dx, dy))
+    this.matrix.compose(
+      this.at.set(a.x + dx * 0.5, 0.135, a.y + dy * 0.5),
+      this.turn,
+      this.size.set(1, 1, Math.hypot(dx, dy)),
+    )
+    this.threads.add(this.matrix, tone, 1.4 + 0.55 * Math.sin(clock * 6))
   }
 
   /** Everything the powers of the shelf have out. */
@@ -410,6 +425,16 @@ export class ArsenalView {
         0.5 * Math.min(1, age * 3) * Math.min(1, left * 3),
       )
     }
+    const [post, other] = arsenal.totems
+    if (post?.pair && other?.pair && tick < post.until && tick < other.until) this.thread(post, other, PLAGUE, t)
+    if (sim.hasForm('hexes')) {
+      const [a, b, c] = arsenal.triangle(tick)
+      if (a && b && c) {
+        this.thread(a, b, EMBER, t)
+        this.thread(b, c, EMBER, t)
+        this.thread(c, a, EMBER, t)
+      }
+    }
     for (const hex of arsenal.hexes) {
       if (tick >= hex.until) continue
       const age = tick - hex.began,
@@ -424,8 +449,8 @@ export class ArsenalView {
     }
     const { toll } = arsenal
     const rung = (tick - toll.began) / 60
-    if (rung < 1.1) {
-      const reach = rung * TOLL_SPEED
+    if (rung < (toll.echo ? Math.max(1.1, (2 * toll.radius) / TOLL_SPEED) : 1.1)) {
+      const reach = toll.echo ? toll.radius - Math.abs(toll.radius - rung * TOLL_SPEED) : rung * TOLL_SPEED
       const tint = toll.great ? this.light.copy(DEEP).lerp(SAND, 0.35) : DEEP
       for (let i = 0; i < 3; i++) {
         const r = reach - i * 0.5
@@ -433,7 +458,7 @@ export class ArsenalView {
           this.ring(toll.x, toll.y, r, tint, (1.9 - i * 0.55) * (1 - (r / toll.radius) ** 2 * 0.8))
       }
       // It hangs over her while it sounds, and swings.
-      const show = Math.min(1, rung / 0.1) * Math.min(1, (1.1 - rung) / 0.22)
+      const show = Math.min(1, rung / 0.1) * Math.max(0, Math.min(1, (1.1 - rung) / 0.22))
       const size = (toll.great ? 1.25 : 0.95) * show
       this.bell.add(
         this.pose(

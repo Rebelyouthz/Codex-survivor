@@ -1,3 +1,4 @@
+import { formFor } from './forms.ts'
 import { mediaFile } from './media.ts'
 import { spinReels } from './reels.ts'
 import type { GameSound } from './sound.ts'
@@ -30,7 +31,13 @@ export function rankTable(card: CardChoice, run: CombatSim, tuning: Tuning) {
   for (let rank = card.nextLevel; rank <= MAX_RANK; rank++) {
     const c = { ...card, level: rank - 1, nextLevel: rank }
     if (rank !== card.nextLevel) c.worth = worth(c)
-    rows.push(cardMetric(c, tuning, { quality: { [c.id]: quality }, pathRank: run.pathRank.bind(run) }))
+    rows.push(
+      cardMetric(c, tuning, {
+        quality: { [c.id]: quality },
+        pathRank: run.pathRank.bind(run),
+        hasForm: run.hasForm.bind(run),
+      }),
+    )
     quality += c.worth ?? 0
   }
   return rows
@@ -47,8 +54,22 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
     '<div class="facts"><b>' + label + '</b><span>' + value + '</span></div>'
   const row = oneShot(card) ? [] : rankTable(card, run, tuning)
   const weapon = card.kind === 'manual' ? WEAPON_SPECS[card.id as WeaponId] : undefined
+  const shape = formFor(card.id)
+  const tuningNow = run.allocation(card.id)
   const body = [
     line('Effect', card.description),
+    shape ? line(run.hasForm(card.id) ? 'Active form' : 'Rank 4 form', shape.title + ' · ' + shape.effect) : '',
+    shape && card.level
+      ? line(
+          'Current tuning',
+          '+' +
+            tuningNow.force * 3 +
+            '% damage · ' +
+            (weapon ? '+' : '−') +
+            tuningNow.tempo * 3 +
+            (weapon ? '% rate' : '% cooldown'),
+        )
+      : '',
     card.level && !oneShot(card) ? line('Now · ' + card.level, cardMetric(card, tuning, run, true)) : '',
     line(
       oneShot(card) ? 'On pick' : 'After · ' + card.nextLevel,
@@ -59,7 +80,7 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
           'Base weapon',
           weapon.damage +
             ' damage × ' +
-            weapon.pellets +
+            (weapon.pellets || 1) +
             ' · ' +
             weapon.cadence +
             ' s per attack' +

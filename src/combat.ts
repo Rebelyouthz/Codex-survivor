@@ -1,3 +1,13 @@
+import {
+  points,
+  spent,
+  bodyKey,
+  sharedLimit,
+  lineDistance,
+  formFor,
+  validAllocation,
+  type Allocation,
+} from './forms.ts'
 import { WardenFinale, rites } from './wardenFinale.ts'
 import { ETCH, etchEffect } from './etching.ts'
 import { RingDuel } from './ringbreaker.ts'
@@ -370,6 +380,7 @@ export interface Enemy {
   lostArm?: number
   lostLeg?: number
   id: number
+  bridgeUntil?: number
   generation: number
   active: boolean
   x: number
@@ -426,6 +437,17 @@ export interface Enemy {
   crippled: number
 }
 export interface Projectile {
+  bossVolley?: boolean
+  mainForm?: boolean
+  charged?: boolean
+  branchCap?: ReturnType<typeof sharedLimit>
+  crossX?: number
+  crossY?: number
+  visited?: Set<number>
+  loop?: number
+  loopAngle?: number
+  vigil?: boolean
+  bounce?: boolean
   sideStrength?: number
   primed?: boolean
   bornTick: number
@@ -1801,7 +1823,13 @@ export class CombatSim {
   }
   private dashWait = 1
   private readonly arcTargets = new Set<number>()
-  private meteorImpact: { echo?: boolean; x: number; y: number; tick: number } | null = null
+  private meteorImpact: {
+    cluster?: { x: number; y: number; radius: number }[]
+    echo?: boolean
+    x: number
+    y: number
+    tick: number
+  } | null = null
   private shockSource: { x: number; y: number } | null = null
   private nextLode = 0
   private nextFault = 0
@@ -1826,6 +1854,7 @@ export class CombatSim {
   private fieldTicks = 0
   private nextTrainingWindup = 0
   private trainingRecoveryDropped = false
+  private readonly cadenceDebt: Partial<Record<WeaponId, number>> = {}
   private attackTimer = 0
   private chainTimer = 0
   private lastSource = ''
@@ -1860,7 +1889,11 @@ export class CombatSim {
 
   /** What is left of a foe's pace in the cold, or while the black sand runs. */
   private drag(foe: Enemy) {
-    return (frosted(foe) ? 0.52 : 1) * (this.tick < (foe.slowed ?? 0) ? (foe.kind === 'boss' ? 0.7 : 0.34) : 1)
+    return (
+      (foe.bridgeUntil && this.tick < foe.bridgeUntil ? 0.85 : 1) *
+      (frosted(foe) ? 0.52 : 1) *
+      (this.tick < (foe.slowed ?? 0) ? (foe.kind === 'boss' ? 0.7 : 0.34) : 1)
+    )
   }
 
   /** What the passives of the shelf keep an eye on. */
@@ -1951,13 +1984,21 @@ export class CombatSim {
   private aftershockY = 0
   private readonly pathRanks: Record<string, Partial<Record<PathId, number>>> = {}
   private readonly pathSeed: number
-  optionsFor(card: CardChoice) {
+  private readonly allocations: Record<string, Allocation> = {}
+  allocation(id: string): Allocation {
+    return { ...(this.allocations[id] ?? { form: false, force: 0, tempo: 0 }) }
+  }
+  hasForm(id: string) {
+    return this.allocations[id]?.form === true
+  }
+  optionsFor(card: CardChoice, all = false) {
     return pathsFor(
       card,
       this.pathSeed ^ Math.imul(this.level, 1729),
       this.pathRanks[card.id] ?? {},
       this.canSpecial && this.charge <= 9,
       this.player.health < this.player.maxHealth,
+      all,
     )
   }
   pathRank(id: string, path: PathId) {
@@ -3316,11 +3357,15 @@ export class CombatSim {
     }
   }
 
-  chooseCard(id: string, branch?: PathId): boolean {
+  chooseCard(id: string, branch?: PathId, build?: Allocation): boolean {
     if (this.status !== 'cards') return false
     const choice = this.cardChoices.find((card) => card.id === id)
     if (!choice) return false
-    if (branch && !this.optionsFor(choice).some((p) => p.id === branch)) return false
+    if (branch && !this.optionsFor(choice, true).some((p) => p.id === branch)) return false
+    if (build) {
+      if (!branch || !formFor(id) || !validAllocation(build, choice.nextLevel)) return false
+      this.allocations[id] = { ...build }
+    }
     this.take(choice, branch)
     this.cardChoices = []
     this.status = 'active'
@@ -3365,6 +3410,11 @@ export class CombatSim {
       this.player.maxHealth += 10
       this.player.health = Math.min(this.player.maxHealth, this.player.health + 10)
       return
+    }
+    if (given && (choice.kind === 'manual' || choice.kind === 'power') && formFor(id)) {
+      const current = this.allocation(id)
+      current.force += points(choice.nextLevel) - spent(current)
+      this.allocations[id] = current
     }
     if (branch) {
       const ranks = (this.pathRanks[id] ??= {})
@@ -3414,6 +3464,7 @@ export class CombatSim {
     if (objective.kind === 'passage') {
       this.phase++
       this.arsenal.clear()
+      this.clearForms()
       this.sectorStarted = this.elapsed
       this.player.invulnerable = 2.4
       this.player.health = Math.min(this.player.maxHealth, this.player.health + 16)
@@ -3968,6 +4019,36 @@ export class CombatSim {
     return this.baseElement
   }
 
+  private sixth = 0
+  private saw = 0
+  private sawTick = -100
+  private ricochet = false
+  private rifleMark = -1
+  private marks = 0
+  private previousCut = 0
+  private iceNeedles = new Map<number, number>()
+  private anchor?: { x: number; y: number; until: number }
+  private pole?: { x: number; y: number; until: number }
+  private pullAnchor() {
+    const a = this.anchor
+    this.anchor = undefined
+    if (!a || a.until < this.tick) return
+    this.emit('nails', a.x, a.y, 0.3, 3, 0, 0, 'harpoon', 'physical')
+    for (const e of this.activeEnemies) {
+      const dx = a.x - e.x,
+        dy = a.y - e.y,
+        d = Math.hypot(dx, dy)
+      if (!d || d > 3 || e.kind === 'boss') continue
+      if (e.kind === 'brute') {
+        e.stagger = Math.max(e.stagger ?? 0, 0.35)
+        continue
+      }
+      const step = Math.min(1, 1.4 / d)
+      if (this.openGround && !this.openGround(e.x + dx * step, e.y + dy * step, e.radius)) continue
+      e.x += dx * step
+      e.y += dy * step
+    }
+  }
   private attack() {
     const player = this.player
     if (this.attackTimer > 0 || player.reloadTimer > 0) return
@@ -3991,17 +4072,25 @@ export class CombatSim {
       }
     }
     const spec = WEAPON_SPECS[weapon]
-    this.attackTimer =
+    const speed = 1 + 0.08 * this.pathRank(weapon, 'rapid') + 0.03 * (this.allocations[weapon]?.tempo ?? 0)
+    const interval =
       spec.cadence /
       ((this.bonuses[weapon]?.speed ?? 1) *
         this.baseAttackSpeed *
         (this.tick < this.blessingEnds.tempo ? 1.15 : 1) *
         (this.tick < this.hornUntil ? HORN.rate : 1) *
-        (1 + 0.08 * this.pathRank(weapon, 'rapid')) *
         (1 + 0.13 * this.weight('tempo')) *
         (1 + this.oath('herald')) *
         (this.rite.id === 'bloodmoon' ? 1.45 : 1) *
         (1 + 0.04 * this.frenzyStacks))
+    this.attackTimer = interval
+    // Keep the unmodified tick cadence, then carry fractional ticks per weapon.
+    if (speed > 1) {
+      const exact = Math.ceil(interval * 60 - 1e-8) / speed - (this.cadenceDebt[weapon] ?? 0)
+      const ticks = Math.max(1, Math.ceil(exact - 1e-8))
+      this.cadenceDebt[weapon] = exact < 1 ? 0 : ticks - exact
+      this.attackTimer = Math.max(1, exact) * STEP
+    }
     this.attackDuration = this.attackTimer
     const counter = this.counterTimer > 0
     this.counterTimer = 0
@@ -4050,7 +4139,28 @@ export class CombatSim {
         strikeEvent.power = Math.max(strikeEvent.power, weight)
       }
       this.stepIn(cut)
-      this.swing(damage * weight, counter || cut === 'rising', false, player.aimX, player.aimY, cut, step)
+      const bearing = Math.atan2(player.aimY, player.aimX)
+      const mirror =
+        this.hasForm('katana') && rest < 42 && Math.cos(bearing - this.previousCut) < 0.45
+          ? new Set<number>()
+          : undefined
+      this.previousCut = bearing
+      this.swing(damage * weight, counter || cut === 'rising', false, player.aimX, player.aimY, cut, step, mirror)
+      if (mirror) {
+        const ax = -player.aimX,
+          ay = -player.aimY
+        this.defer(7, () => {
+          if (this.dashTimer > 0 || this.currentWeapon !== 'katana') return
+          this.emit('attack', player.x, player.y, 0.7, 0.6, ax, ay, 'katana', 'physical')
+          for (const e of [...this.activeEnemies]) {
+            const u = e.x - player.x,
+              v = e.y - player.y,
+              d = Math.hypot(u, v)
+            if (!mirror.has(bodyKey(e)) && d <= 2.1 + e.radius && u * ax + v * ay >= 0.707 * d)
+              this.hit(e, damage * weight * 0.4, 'katana', 'physical', ax, ay, 'core', 'katana')
+          }
+        })
+      }
       // A longer chain should never reduce the frequency of Crescendo.
       if (this.skills.includes('crescendo') && ++this.frostCuts === 3) {
         this.frostCuts = 0
@@ -4109,7 +4219,26 @@ export class CombatSim {
       )
       if (shot) shot.sideStrength = strength
     }
-    for (let i = 0; i < pellets; i += 1) {
+    const form = this.hasForm(weapon)
+    if (form && weapon === 'harpoon') this.pullAnchor()
+    if (form && weapon === 'smg' && ++this.sixth % 6 === 0) {
+      const offset = this.sixth % 12 ? 0.13 : 0.34
+      for (const side of [-1, 1]) this.fireFriendly(angle + side * offset, damage * 0.35, weapon, this.attackElement)
+    }
+    if (form && weapon === 'machineGun') {
+      this.saw = this.tick - this.sawTick >= 24 ? 1 : this.saw + 1
+      this.sawTick = this.tick
+    }
+    const wedge = form && weapon === 'shotgun'
+    if (wedge) {
+      const slug = this.fireFriendly(angle, damage * 3, weapon, this.attackElement)
+      if (slug) {
+        slug.charged = true
+        slug.hitsRemaining++
+        slug.radius *= 1.6
+      }
+    }
+    for (let i = 0; i < pellets - (wedge ? 3 : 0); i += 1) {
       const offset = pellets > 1 ? (i / (pellets - 1) - 0.5) * 2 : 0
       const spread =
         (offset + (this.random() - 0.5) * (spec.pellets > 1 ? 0.22 : 0.8)) *
@@ -4122,7 +4251,37 @@ export class CombatSim {
             : 1) *
         (this.primed ? 0.65 : 1) *
         (this.bonuses[weapon]?.precision ?? 1)
-      this.fireFriendly(angle + spread, damage, weapon, this.attackElement)
+      const shot = this.fireFriendly(
+        angle +
+          (wedge
+            ? (i % 2 ? 1 : -1) * (0.08 + 0.05 * Math.floor(i / 2)) * (1 - 0.28 * this.pathRank(weapon, 'signature'))
+            : spread),
+        damage,
+        weapon,
+        this.attackElement,
+      )
+      if (!shot || !form) continue
+      shot.mainForm = true
+      if (weapon === 'pistol') {
+        shot.charged = this.ricochet
+        this.ricochet = false
+      }
+      if (weapon === 'machineGun' && this.saw >= 8 && this.saw % 4 === 0) {
+        shot.charged = true
+        shot.hitsRemaining++
+      }
+      if (weapon === 'lantern' && !i) shot.vigil = true
+      if (weapon === 'sun') shot.visited = new Set()
+      if (weapon === 'shard') {
+        shot.crossX = player.x + player.aimX * 3
+        shot.crossY = player.y + player.aimY * 3
+        shot.x = player.x + 0.42 * player.aimX + 0.86 * spread * player.aimY
+        shot.y = player.y + 0.42 * player.aimY - 0.86 * spread * player.aimX
+        const a = Math.atan2(shot.crossY - shot.y, shot.crossX - shot.x),
+          v = Math.hypot(shot.vx, shot.vy)
+        shot.vx = v * Math.cos(a)
+        shot.vy = v * Math.sin(a)
+      }
     }
     this.primed = false
   }
@@ -4150,7 +4309,7 @@ export class CombatSim {
 
   private weaponScale(weapon: WeaponId) {
     const value =
-      (1 + 0.12 * this.pathRank(weapon, 'focus')) *
+      (1 + 0.12 * this.pathRank(weapon, 'focus') + 0.03 * (this.allocations[weapon]?.force ?? 0)) *
       (weapon === 'katana' && this.skills.includes('keen') ? 1.14 : 1) *
       (weapon === 'katana' ? 1 : 1 + this.oath('huntress')) *
       (this.bonuses[weapon]?.damage ?? 1) *
@@ -4297,7 +4456,20 @@ export class CombatSim {
       (1 + 0.5 * (this.area - 1)) *
       (wide > 1 ? 1.15 : 1)
     this.breath.angle = angle
-    this.breath.open = open
+    let split = Infinity
+    if (wide === 1 && this.hasForm('flame'))
+      for (const e of this.activeEnemies) {
+        const u = e.x - x,
+          v = e.y - y,
+          d = Math.hypot(u, v)
+        if (
+          d < reach &&
+          Math.abs(Math.atan2(v * Math.cos(angle) - u * Math.sin(angle), u * Math.cos(angle) + v * Math.sin(angle))) <=
+            open
+        )
+          split = Math.min(split, d)
+      }
+    this.breath.open = open * (Number.isFinite(split) ? 1.5 : 1)
     this.breath.reach = reach
     this.breath.tick = this.tick
     const ax = Math.cos(angle),
@@ -4312,14 +4484,24 @@ export class CombatSim {
       if (d > reach + foe.radius) continue
       // Its width counts too: the edge of the flame licks a broad foe before its middle.
       const off = Math.abs(Math.atan2(dy * ax - dx * ay, dx * ax + dy * ay)) - Math.atan2(foe.radius, d)
-      if (off > open) continue
+      const fork = d > split + 0.05
+      if (off > open * (fork ? 1.5 : 1)) continue
       const nx = d > 0.01 ? dx / d : ax,
         ny = d > 0.01 ? dy / d : ay
       if (foe.kind !== 'boss') {
         foe.knockX += nx * 0.35 * Math.min(4, wide)
         foe.knockY += ny * 0.35 * Math.min(4, wide)
       }
-      this.hit(foe, damage * (1 - 0.35 * (d / reach)), 'flame', 'fire', nx, ny, 'core', 'flame')
+      this.hit(
+        foe,
+        damage * (fork && off > 0.12 * open ? 0.65 : 1) * (1 - 0.35 * (d / reach)),
+        'flame',
+        'fire',
+        nx,
+        ny,
+        'core',
+        'flame',
+      )
       if (this.status !== 'active') return
     }
   }
@@ -4399,7 +4581,16 @@ export class CombatSim {
       const dx = foe.x - x,
         dy = foe.y - y,
         d = Math.hypot(dx, dy)
-      if (d > radius + foe.radius) continue
+      if (d > radius + foe.radius) {
+        if (size === 2.3 && this.hasForm('censer') && d < radius + 1.35 + foe.radius && dx * aimX + dy * aimY >= 0) {
+          if (foe.kind !== 'boss' && foe.kind !== 'brute') {
+            foe.knockX = -dx * 2
+            foe.knockY = -dy * 2
+          }
+          this.hit(foe, damage * 0.45, 'censer', 'fire', dx / d, dy / d, 'leg', 'launch')
+        }
+        continue
+      }
       const nx = d > 0.01 ? dx / d : aimX,
         ny = d > 0.01 ? dy / d : aimY
       if (foe.kind !== 'boss') {
@@ -4457,6 +4648,19 @@ export class CombatSim {
   private ripNails(foe: Enemy, damage: number) {
     const { x, y, z } = foe
     foe.nails = 0
+    if (this.hasForm('nailer')) {
+      const other = this.activeEnemies.find((o) => o !== foe && o.nails && Math.hypot(o.x - x, o.y - y) <= 3)
+      if (other) {
+        const dx = other.x - x,
+          dy = other.y - y,
+          d = Math.hypot(dx, dy) || 1
+        this.emitPower('shock', other.x, other.y, 0.7, d, dx / d, dy / d, 'physical')
+        const cut = this.activeEnemies.find(
+          (o) => o !== foe && o !== other && lineDistance(o.x, o.y, x, y, other.x, other.y) < o.radius + 0.08,
+        )
+        if (cut) this.hit(cut, 1.15 * damage, 'nailer', 'physical', dx / d, dy / d, 'core', 'nails')
+      }
+    }
     const radius =
       (1.45 + 0.6 * this.pathRank('nailer', 'technique') + 0.5 * Number(fused(this.cardLevels, 'nailer'))) * this.area
     this.emit('nails', x, y, z + 0.8, radius, 0, 0, 'nailer', 'physical')
@@ -4486,6 +4690,7 @@ export class CombatSim {
     aimY = this.player.aimY,
     cut: Cut = '',
     step = 0,
+    marked?: Set<number>,
   ) {
     const player = this.player
     // The blade lands at the end of the step in.
@@ -4526,6 +4731,7 @@ export class CombatSim {
       if (distance > radius + enemy.radius) continue
       const facing = distance < 0.01 ? 1 : (dx * aimX + dy * aimY) / distance
       if (facing < minDot) continue
+      marked?.add(bodyKey(enemy))
       const directionX = distance > 0.01 ? dx / distance : aimX
       const directionY = distance > 0.01 ? dy / distance : aimY
       const descending = enemy.z > 0.12 && (enemy.liftSpeed < 0 || cut === 'plunge' || this.skills.includes('fourth'))
@@ -4706,12 +4912,17 @@ export class CombatSim {
     radius: number,
     life: number,
     hitsRemaining: number,
+    bossVolley = false,
   ) {
     if (this.perimeter && Math.hypot(x, y) <= CAMP_RADIUS + radius) return
     const id = this.projectileFree.pop()
     if (id === undefined) return
     const projectile = this.projectiles[id]
     if (!projectile) return
+    projectile.mainForm = projectile.charged = projectile.vigil = projectile.bounce = false
+    projectile.crossX = projectile.crossY = projectile.loop = projectile.loopAngle = undefined
+    projectile.branchCap = projectile.visited = undefined
+    projectile.bossVolley = bossVolley
     projectile.active = true
     projectile.bornTick = this.tick
     projectile.offHand = false
@@ -4762,6 +4973,102 @@ export class CombatSim {
     spirit.vy = Math.sin(next) * speed
   }
 
+  // Secondary rounds use the same collision and armour logic but cannot start another form.
+  private fragment(parent: Projectile, foe: Enemy, a: number, scale: number, hits = 1, element = parent.element) {
+    const child = this.spawnProjectile(
+      foe.x,
+      foe.y,
+      0.93,
+      Math.cos(a),
+      Math.sin(a),
+      Math.hypot(parent.vx, parent.vy),
+      scale * parent.damage,
+      true,
+      parent.weapon,
+      element,
+      parent.radius,
+      Math.max(0.15, parent.life),
+      hits,
+    )
+    if (child) child.previousTarget = foe.id
+    return child
+  }
+  private formContact(p: Projectile, e: Enemy, zone: HitZone, wasPoisoned: boolean, wasChilled: boolean) {
+    const a = Math.atan2(p.vy, p.vx)
+    switch (p.weapon) {
+      case 'pistol': {
+        if (zone === 'head') this.ricochet = true
+        if (p.charged) {
+          const next = this.nearestEnemy(e.x, e.y, 4, new Set([e.id]))
+          if (next) this.fragment(p, e, Math.atan2(next.y - e.y, next.x - e.x), 0.45)
+        }
+        break
+      }
+      case 'machineGun':
+        if (p.charged) for (const side of [-1, 1]) this.fragment(p, e, a + side * 0.8, 0.25)
+        break
+      case 'viper':
+        if (wasPoisoned && !e.active) {
+          const used = new Set([e.id])
+          for (const other of this.activeEnemies)
+            if (other.statusTime > 0 && other.statusElement === 'poison') used.add(other.id)
+          for (let j = 0; j < 2; j++) {
+            const t = this.nearestEnemy(e.x, e.y, 3, used)
+            if (!t) break
+            used.add(t.id)
+            this.fragment(p, e, Math.atan2(t.y - e.y, t.x - e.x), 0.3, 1, 'poison')
+          }
+        }
+        break
+      case 'frost': {
+        const n = (wasChilled ? (this.iceNeedles.get(e.id) ?? 0) : 0) + 1
+        this.iceNeedles.set(e.id, n)
+        if (n === 3) this.fragment(p, e, a, 0.6, 1, 'physical')
+        break
+      }
+      case 'prism': {
+        const remain = p.hitsRemaining - 1
+        if (remain < 2) break
+        const share = sharedLimit(p.damage)
+        for (const side of [-1, 1]) {
+          const child = this.fragment(
+            p,
+            e,
+            a + (side * Math.PI) / 30,
+            0.55,
+            side < 0 ? Math.ceil(remain / 2) : Math.floor(remain / 2),
+          )
+          if (child) child.branchCap = share
+        }
+        p.hitsRemaining = 1
+        break
+      }
+      case 'storm': {
+        const from = this.pole
+        this.pole = { x: e.x, y: e.y, until: this.tick + 120 }
+        if (!from || from.until < this.tick) break
+        const dx = e.x - from.x,
+          dy = e.y - from.y,
+          d = Math.hypot(dx, dy)
+        if (d < 0.6) break
+        this.emitPower('shock', e.x, e.y, 0.7, d, dx / d, dy / d, 'electric')
+        let count = 0
+        for (const target of [...this.activeEnemies]) {
+          if (
+            target === e ||
+            Math.hypot(target.x - from.x, target.y - from.y) < 0.5 ||
+            lineDistance(target.x, target.y, from.x, from.y, e.x, e.y) > target.radius + 0.08
+          )
+            continue
+          this.hit(target, p.damage * 0.3, 'storm', 'electric', dx / d, dy / d, 'core', 'storm')
+          if (++count === 2) break
+        }
+        break
+      }
+    }
+    p.mainForm = false
+  }
+
   private updateProjectiles() {
     const player = this.player
     for (let i = this.activeProjectiles.length - 1; i >= 0; i -= 1) {
@@ -4776,10 +5083,38 @@ export class CombatSim {
         projectile.y += projectile.vy * STEP
         projectile.z = 0.93 * (1 - share) + 0.08 + (1.5 + flight * 2.2) * 4 * share * (1 - share)
         if (projectile.life > 0) continue
-        this.releaseProjectile(i, projectile)
-        this.crack(projectile)
+        if (projectile.mainForm && !projectile.bounce) {
+          const speed = Math.hypot(projectile.vx, projectile.vy) || 1
+          const force = projectile.damage
+          projectile.damage = force * 0.7
+          this.crack(projectile)
+          projectile.bounce = true
+          projectile.flight = projectile.life = 0.3
+          projectile.damage = force * 0.45
+          projectile.vx *= 8 / speed
+          projectile.vy *= 8 / speed
+        } else {
+          this.crack(projectile)
+          this.releaseProjectile(i, projectile)
+        }
         if (this.status !== 'active') return
         continue
+      }
+      if (projectile.vigil) {
+        const foe = this.nearestEnemy(player.x, player.y, 3)
+        if (!foe && this.tick - projectile.bornTick < 120) {
+          projectile.x = player.x - player.aimX * 0.8
+          projectile.y = player.y - player.aimY * 0.8
+          projectile.z = 1.2 + 0.15 * Math.sin(this.tick * 0.1)
+          continue
+        }
+        projectile.vigil = false
+        if (foe) {
+          const a = Math.atan2(foe.y - projectile.y, foe.x - projectile.x)
+          projectile.vx = 11 * Math.cos(a)
+          projectile.vy = 11 * Math.sin(a)
+          if (foe.kind !== 'boss') foe.stagger = Math.max(foe.stagger ?? 0, 0.32)
+        }
       }
       if (projectile.weapon === 'lantern') this.haunt(projectile)
       if (projectile.weapon === 'sun' && (projectile.life <= 1.12 || projectile.returning)) {
@@ -4788,12 +5123,30 @@ export class CombatSim {
         const rx = player.x - projectile.x,
           ry = player.y - projectile.y,
           distance = Math.hypot(rx, ry)
-        if (distance < 0.52) {
+        if (projectile.mainForm && distance <= 2.5 && projectile.loop === undefined) {
+          projectile.loop = this.tick
+          projectile.loopAngle = Math.atan2(-ry, -rx)
+          projectile.damage *= 0.4
+          projectile.hitsRemaining = 256
+          projectile.life = 1
+        }
+        if (projectile.loop !== undefined) {
+          const ticks = this.tick - projectile.loop
+          if (ticks >= 24) {
+            this.releaseProjectile(i, projectile)
+            continue
+          }
+          const a = projectile.loopAngle! + (Math.PI * (ticks + 1)) / 24
+          projectile.vx = (rx + 2.35 * Math.cos(a)) * 60
+          projectile.vy = (ry + 2.35 * Math.sin(a)) * 60
+        } else if (distance < 0.52) {
           this.releaseProjectile(i, projectile)
           continue
         }
-        projectile.vx = (rx / distance) * 26
-        projectile.vy = (ry / distance) * 26
+        if (projectile.loop === undefined) {
+          projectile.vx = (rx / distance) * 26
+          projectile.vy = (ry / distance) * 26
+        }
       }
       const dx = projectile.vx * STEP
       const dy = projectile.vy * STEP
@@ -4814,7 +5167,8 @@ export class CombatSim {
         for (const enemy of this.activeEnemies) {
           if (Math.abs(enemy.x - projectile.x) > spanX + enemy.radius) continue
           if (Math.abs(enemy.y - projectile.y) > spanY + enemy.radius) continue
-          if (!enemy.active || projectile.previousTarget === enemy.id) continue
+          if (!enemy.active || projectile.previousTarget === enemy.id || projectile.visited?.has(bodyKey(enemy)))
+            continue
           const time = collisionTime(
             projectile.x,
             projectile.y,
@@ -4873,6 +5227,12 @@ export class CombatSim {
                 sceneryPower * this.woodcraft,
               )
         if (sceneryHit !== undefined && Number.isFinite(sceneryHit) && sceneryHit >= 0 && sceneryHit <= 1) {
+          if (projectile.mainForm && projectile.weapon === 'harpoon')
+            this.anchor = {
+              x: projectile.x + dx * segment * sceneryHit,
+              y: projectile.y + dy * segment * sceneryHit,
+              until: this.tick + 120,
+            }
           const ore = this.cardLevel('lode')
           if (ore && this.tick >= this.nextLode) {
             this.nextLode = this.tick + 48
@@ -4932,6 +5292,7 @@ export class CombatSim {
           target = undefined
         }
         if (target) {
+          projectile.visited?.add(bodyKey(target))
           const velocity = Math.hypot(projectile.vx, projectile.vy) || 1
           const directionX = projectile.vx / velocity
           const directionY = projectile.vy / velocity
@@ -4978,10 +5339,28 @@ export class CombatSim {
               (near ? 1.35 + 0.55 * slide : 1)
             target.knockX += directionX * impulse
             target.knockY += directionY * impulse
+            const poisoned = target.statusTime > 0 && target.statusElement === 'poison',
+              chilled = frosted(target)
+            if (projectile.mainForm && projectile.weapon === 'rifle') {
+              if (this.rifleMark !== bodyKey(target)) {
+                this.rifleMark = bodyKey(target)
+                this.marks = 0
+              }
+              if (++this.marks === 4) {
+                this.marks = 0
+                projectile.hitsRemaining++
+                projectile.charged = true
+              }
+            }
+            const crossed =
+              projectile.crossX !== undefined &&
+              Math.hypot(target.x - projectile.crossX, target.y - projectile.crossY!) <= 0.25 + target.radius
+            const base = projectile.branchCap?.(target, projectile.damage) ?? projectile.damage
             const chord = 2 * ((target.x - surfaceX) * directionX + (target.y - surfaceY) * directionY)
             this.hit(
               target,
-              projectile.damage *
+              base *
+                (crossed ? 1.15 : 1) *
                 ammunitionBonus *
                 (1 + 0.2 * slide) *
                 (zone === 'head'
@@ -5000,6 +5379,8 @@ export class CombatSim {
                 exitDistance: projectile.hitsRemaining > 1 && chord > 0.02 ? chord : undefined,
               },
             )
+            if (projectile.mainForm && projectile.weapon !== 'sun')
+              this.formContact(projectile, target, zone, poisoned, chilled)
           }
           if (projectile.weapon === 'nailer' && target.active) {
             target.nails = (target.nails ?? 0) + 1
@@ -5036,8 +5417,20 @@ export class CombatSim {
             } else projectile.life = Math.min(projectile.life, 1.1)
           }
           projectile.previousTarget = target.id
-          projectile.damage *= 1 + 0.15 * this.pathRank(projectile.weapon, 'through')
+          if (projectile.charged && projectile.weapon === 'shotgun') projectile.damage *= 0.5
+          else if (!(projectile.charged && projectile.weapon === 'rifle'))
+            projectile.damage *= 1 + 0.15 * this.pathRank(projectile.weapon, 'through')
+          projectile.charged = false
           projectile.hitsRemaining -= 1
+          if (
+            projectile.weapon === 'sun' &&
+            projectile.mainForm &&
+            !projectile.returning &&
+            projectile.hitsRemaining === 0
+          ) {
+            projectile.hitsRemaining = 1
+            projectile.life = Math.min(1.1, projectile.life)
+          }
           if (projectile.hitsRemaining <= 0) {
             this.releaseProjectile(i, projectile)
             continue
@@ -5097,26 +5490,58 @@ export class CombatSim {
       2.75 * (this.area - 1)
     const element =
       projectile.element === 'physical' && this.pathRank('rocket', 'technique') ? 'fire' : projectile.element
+    const r = 2.75 + extra
+    if (!projectile.mainForm) {
+      this.rocketBurst(projectile, x, y, element, r, projectile.damage)
+      return
+    }
+    const a = Math.atan2(projectile.vy, projectile.vx)
+    const accept = sharedLimit(projectile.damage * 1.05)
+    for (const offset of [-0.35, 0.35, -1.05, 1.05]) {
+      this.rocketBurst(
+        projectile,
+        x - Math.sin(a) * r * offset,
+        y + Math.cos(a) * r * offset,
+        element,
+        r * 0.6,
+        projectile.damage * 0.38,
+        accept,
+      )
+      if (this.status !== 'active' || this.finale) return
+    }
+  }
+
+  private rocketBurst(
+    projectile: Projectile,
+    x: number,
+    y: number,
+    element: ElementId,
+    radius: number,
+    force: number,
+    accept?: ReturnType<typeof sharedLimit>,
+  ) {
     for (const urn of this.urns)
-      if (urn.phase === this.phase && urn.brokenAt < 0 && Math.hypot(urn.x - x, urn.y - y) <= 2.75 + extra)
-        this.breakUrn(urn)
-    if (this.traps.length) this.strikeTraps(x, y, 2.75 + extra)
-    this.sweepScenery?.(x, y, 2.75 + extra, 0, 0, -1, 3 * this.woodcraft)
-    this.emit('explosion', x, y, 0.25, 2.6 + extra, 0, 0, 'rocket', element)
+      if (urn.phase === this.phase && urn.brokenAt < 0 && Math.hypot(urn.x - x, urn.y - y) <= radius) this.breakUrn(urn)
+    if (this.traps.length) this.strikeTraps(x, y, radius)
+    this.sweepScenery?.(x, y, radius, 0, 0, -1, 3 * this.woodcraft)
+    this.emit('explosion', x, y, 0.25, radius - 0.15, 0, 0, 'rocket', element)
     for (let index = this.activeEnemies.length - 1; index >= 0; index -= 1) {
       const enemy = this.activeEnemies[index]
       if (!enemy?.active) continue
       const dx = enemy.x - x
       const dy = enemy.y - y
       const distance = Math.hypot(dx, dy)
-      if (distance > 2.75 + extra + enemy.radius) continue
+      if (distance > radius + enemy.radius) continue
       const directionX = dx / Math.max(0.1, distance)
       const directionY = dy / Math.max(0.1, distance)
+      const raw = force * limit(1 - distance * 0.2, 0.32, 1)
+      const dealt = accept ? accept(enemy, raw) : raw
+      if (dealt <= 0) continue
       enemy.knockX = directionX * 5.1
       enemy.knockY = directionY * 5.1
       this.hit(
         enemy,
-        projectile.damage * limit(1 - distance * 0.2, 0.32, 1),
+        dealt,
         'rocket',
         element,
         directionX,
@@ -5136,7 +5561,7 @@ export class CombatSim {
       this.fieldTicks = 0
       this.spawnTimer = 0
       this.stabTick = 0
-      this.meteorImpact = null
+      this.clearForms()
       this.shockSource = null
       for (let i = this.activeEnemies.length - 1; i >= 0; i--) this.releaseEnemy(this.activeEnemies[i])
       for (let i = this.activeProjectiles.length - 1; i >= 0; i--) this.releaseProjectile(i, this.activeProjectiles[i])
@@ -5397,6 +5822,8 @@ export class CombatSim {
     const pressure = this.endless ? endlessThreat(this.elapsed, ENDLESS_TOUGHENS) : 1 + (this.phase - 1) * 0.22
     enemy.active = true
     enemy.generation += 1
+    this.iceNeedles.delete(enemy.id)
+    enemy.bridgeUntil = 0
     enemy.x = x * scale
     enemy.y = y * scale
     enemy.z = kind === 'wing' && !breed ? 1 : 0
@@ -6103,6 +6530,7 @@ export class CombatSim {
           0.18,
           plan.inward ? (start - enemy.radius) / plan.speed : 2.4,
           1,
+          true,
         )
       }
       enemy.chargeX = enemy.chargeY = 0
@@ -6137,6 +6565,7 @@ export class CombatSim {
         0.15,
         3.8,
         1,
+        radial,
       )
     }
   }
@@ -6933,8 +7362,8 @@ export class CombatSim {
   }
 
   /** Extra damage for automatic powers from Convergence and, once evolved, Apex. */
-  private powerBoost(powerId: PowerEffectId, rank=this.cardLevel(powerId), quality=this.quality[powerId] ?? 0) {
-    let boost = 1 + 0.12 * this.pathRank(powerId, 'focus')
+  private powerBoost(powerId: PowerEffectId, rank = this.cardLevel(powerId), quality = this.quality[powerId] ?? 0) {
+    let boost = 1 + 0.12 * this.pathRank(powerId, 'focus') + 0.03 * (this.allocations[powerId]?.force ?? 0)
     boost *= (1 + 0.04 * Math.max(0, rank - 5)) * (1 + POWER_QUALITY * quality)
     if (powerId === 'lightning' || powerId === 'waterfall')
       boost *= 1 + 0.026 * Math.max(0, this.strength('storm-tide') - 1)
@@ -7577,7 +8006,74 @@ export class CombatSim {
     }
   }
 
+  private readonly delayed: { at: number; run: () => void }[] = []
+  private defer(frames: number, run: () => void) {
+    this.delayed.push({ at: this.tick + frames, run })
+  }
+  private clearForms() {
+    this.delayed.length = 0
+    this.meteorImpact = null
+    this.aftershockAt = 0
+    this.anchor = this.pole = undefined
+    this.iceNeedles.clear()
+    this.gate = undefined
+    this.trail.length = 0
+  }
+  private readonly trail: { x: number; y: number; at: number }[] = []
+  private lastHeading = 0
+  private tideAt = -1000
+  private gate?: {
+    ax: number
+    ay: number
+    bx: number
+    by: number
+    until: number
+    ignore: Set<number>
+    remaining: number
+    damage: number
+    count: number
+  }
+  private stepForms() {
+    for (let i = this.delayed.length - 1; i >= 0; i--) {
+      if (this.delayed[i]!.at > this.tick) continue
+      this.delayed.splice(i, 1)[0]!.run()
+      if (this.status !== 'active' || this.finale) return
+    }
+    const p = this.player
+    if (this.hasForm('pyre') && this.tick % 9 === 0) {
+      this.trail.unshift({ x: p.x, y: p.y, at: this.tick })
+      if (this.trail.length > 8) this.trail.pop()
+    }
+    if (this.hasForm('orbit') && Math.hypot(this.moveVX, this.moveVY) > 0.1) {
+      const a = Math.atan2(this.moveVY, this.moveVX)
+      if (Math.cos(a - this.lastHeading) < 0.5) this.tideAt = this.tick
+      this.lastHeading = a
+    }
+    const g = this.gate
+    if (!g) return
+    if (g.until <= this.tick || g.count <= 0 || g.remaining <= 0) {
+      this.gate = undefined
+      return
+    }
+    const dx = g.bx - g.ax,
+      dy = g.by - g.ay,
+      d = Math.hypot(dx, dy) || 1
+    if ((g.until - this.tick) % 10 === 0) this.emitPower('lightning', g.bx, g.by, 0.6, d, dx / d, dy / d, 'electric')
+    for (let i = this.activeEnemies.length - 1; i >= 0 && g.count && g.remaining > 0; i--) {
+      const e = this.activeEnemies[i]
+      if (!e?.active || g.ignore.has(bodyKey(e)) || lineDistance(e.x, e.y, g.ax, g.ay, g.bx, g.by) > e.radius + 0.12)
+        continue
+      g.ignore.add(bodyKey(e))
+      g.count--
+      const hit = Math.min(g.damage, g.remaining)
+      g.remaining -= hit
+      this.hit(e, hit, this.currentWeapon, 'electric', dx / d, dy / d, 'core', 'lightning', { powerId: 'lightning' })
+      if (this.status !== 'active' || this.finale) return
+    }
+  }
   private updatePowers() {
+    this.stepForms()
+    if (this.status !== 'active' || this.finale) return
     this.updateFusions()
     if(this.status!=='active')return
     if (this.attunedDue) {
@@ -7612,7 +8108,16 @@ export class CombatSim {
       const level = powerWeight(this.powerLevels.meteor)
       const radius =
         2.45 + 0.32 * level + 0.45 * this.pathRank('meteor', 'signature') + (this.tuned('meteor', 0) ? 0.9 : 0)
-      this.areaPower('meteor', meteor.x, meteor.y, radius, (53 + 10 * level) * (meteor.echo ? 0.72 : 1), 'fire')
+      const force = 53 + 10 * level
+      if (!meteor.echo && meteor.cluster) {
+        const accept = sharedLimit(1.05 * force)
+        for (const [i, mark] of meteor.cluster.entries()) {
+          const strike = () =>
+            this.areaPower('meteor', mark.x, mark.y, mark.radius / this.area, force * 0.62, 'fire', accept)
+          if (i) this.defer(i * 6, strike)
+          else strike()
+        }
+      } else this.areaPower('meteor', meteor.x, meteor.y, radius, force * (meteor.echo ? 0.72 : 1), 'fire')
       if (!meteor.echo && this.pathRank('meteor', 'echo')) {
         this.aftershockX = meteor.x
         this.aftershockY = meteor.y
@@ -7659,6 +8164,24 @@ export class CombatSim {
           for (const enemy of this.activeEnemies)
             if (Math.hypot(enemy.x - player.x, enemy.y - player.y) <= ring * this.area + enemy.radius) enemy.chill = 1.6
         }
+        const shield = third && this.hasForm(id)
+        if (shield)
+          for (let i = this.activeProjectiles.length - 1; i >= 0; i--) {
+            const shot = this.activeProjectiles[i]
+            const dx = shot.x - player.x,
+              dy = shot.y - player.y
+            if (
+              shot.friendly ||
+              shot.bossVolley ||
+              shot.radius > 0.24 ||
+              dx * player.aimX + dy * player.aimY < 0 ||
+              Math.hypot(dx, dy) > ring * this.area
+            )
+              continue
+            this.emitPower(id, shot.x, shot.y, 0.7, 0.75, 0, 0, 'electric')
+            this.releaseProjectile(i, shot)
+            break
+          }
         this.areaPower(
           id,
           player.x,
@@ -7666,6 +8189,13 @@ export class CombatSim {
           ring,
           8 + 5.2 * level + (this.tuned(id, 1) ? 6 : 0),
           this.cardLevel('firestorm') > 0 ? 'fire' : this.powerLevels.aura >= 3 ? 'electric' : 'physical',
+          shield
+            ? (e, v) => {
+                const x = e.x - player.x,
+                  y = e.y - player.y
+                return x * player.aimX + y * player.aimY < -0.707 * Math.hypot(x, y) ? 0 : v
+              }
+            : undefined,
         )
         this.nextPowerTick[id] = this.tick + 83 - level * 6
       } else {
@@ -7682,7 +8212,8 @@ export class CombatSim {
           const full = fused(this.cardLevels, id)
           const side = this.scythe.back ? -1 : 1
           this.scythe.back = !this.scythe.back
-          this.scythe.span = side * (full ? TWO_PI : 4.1)
+          this.scythe.twin = this.hasForm(id)
+          this.scythe.span = side * (this.scythe.twin ? (full ? Math.PI : (Math.PI * 5) / 6) : full ? TWO_PI : 4.1)
           this.scythe.from = angle - this.scythe.span * 0.5
           this.scythe.radius =
             (3.05 + 0.2 * level + 0.55 * this.pathRank(id, 'signature') + (this.tuned(id, 0) ? 0.6 : 0)) * this.area
@@ -7707,7 +8238,9 @@ export class CombatSim {
           const strength = (level === 5 ? 1.15 : 1) * (this.tuned(id, 1) ? 1.16 : 1)
           if (id === 'orbit') {
             const count = 2 + sig,
-              distance = 3.1 - art
+              distance =
+                (3.1 - art) *
+                (this.hasForm(id) ? 1 - 0.3 * Math.cos(Math.min(1, (this.tick - this.tideAt) / 90) * Math.PI) : 1)
             for (let i = 0; i < count && this.status === 'active'; i++) {
               const phase = this.tick * 0.012 + (i * 2 * Math.PI) / count
               this.areaPower(
@@ -7727,7 +8260,12 @@ export class CombatSim {
               r = 1.65 + 0.15 * level + (this.tuned(id, 0) ? 0.4 : 0) + 0.6 * sig
             const force = (22 + 5 * level) * strength * (fused(this.cardLevels, id) ? 1.2 : 1)
             this.areaPower(id, x, y, r, force, 'physical')
-            if (this.status === 'active')
+            if (this.status === 'active' && this.hasForm(id)) {
+              const second = force * (0.7 + 0.245 * art),
+                accept = sharedLimit(second)
+              for (const a of [angle - 0.56, angle + 0.56])
+                this.areaPower(id, x + d * Math.cos(a), y + d * Math.sin(a), r, second * 0.6, 'physical', accept)
+            } else if (this.status === 'active')
               this.areaPower(
                 id,
                 x + d * Math.cos(angle),
@@ -7740,10 +8278,12 @@ export class CombatSim {
           } else {
             for (let i = 0; i < 3 + sig && this.status === 'active'; i++) {
               const d = 1.8 + i * 2.35
+              const foot = i % 2 && this.hasForm(id) ? this.trail[i * 2] : undefined
+              const back = foot && this.tick - foot.at < 72 && Math.hypot(foot.x - player.x, foot.y - player.y) > 0.75
               this.areaPower(
                 id,
-                player.x + d * Math.cos(angle),
-                player.y + d * Math.sin(angle),
+                back ? foot.x : player.x + d * Math.cos(angle),
+                back ? foot.y : player.y + d * Math.sin(angle),
                 1.2 +
                   0.08 * level +
                   (this.tuned(id, 0) ? 0.25 : 0) +
@@ -7756,33 +8296,63 @@ export class CombatSim {
             this.nextPowerTick[id] = this.tick + 184 - 10 * level
           }
         } else if (id === 'meteor') {
-          this.emitPower(
-            id,
-            target.x,
-            target.y,
-            0,
+          const x = target.x,
+            y = target.y
+          const radius =
             (2.45 + 0.32 * level + 0.45 * this.pathRank('meteor', 'signature') + (this.tuned(id, 0) ? 0.9 : 0)) *
-              this.area,
-            0,
-            0,
-            'fire',
-            'cast',
-          )
-          this.meteorImpact = { x: target.x, y: target.y, tick: this.tick + 19 }
+            this.area
+          const bearing = this.hasForm(id) ? Math.atan2(y - player.y, x - player.x) : undefined
+          const cluster = []
+          if (bearing === undefined) this.emitPower(id, x, y, 0, radius, 0, 0, 'fire', 'cast')
+          else
+            for (let j = 0; j < 3; j++) {
+              const angle = bearing + (j * TWO_PI) / 3
+              const mark = {
+                x: x + 0.56 * radius * Math.cos(angle),
+                y: y + 0.56 * radius * Math.sin(angle),
+                radius: 0.69 * radius,
+              }
+              cluster.push(mark)
+              const cast = () => this.emitPower('meteor', mark.x, mark.y, 0, mark.radius, 0, 0, 'fire', 'cast')
+              if (j) this.defer(6 * j, cast)
+              else cast()
+            }
+          this.meteorImpact = { x, y, tick: this.tick + 19, cluster: cluster.length ? cluster : undefined }
           this.nextPowerTick[id] = this.tick + 298 - level * 19
         } else if (id === 'rift' || id === 'nova') {
           const pull = id === 'rift'
-          this.areaPower(
-            id,
-            pull ? target.x : player.x,
-            pull ? target.y : player.y,
+          const x = pull ? target.x : player.x,
+            y = pull ? target.y : player.y
+          const radius =
             4 +
-              0.4 * level +
-              (!pull ? 0.65 * this.pathRank('nova', 'signature') : 0.8 * this.pathRank('rift', 'echo')) +
-              (this.tuned(id, 0) ? 1.5 : 0),
-            15 + level * 5 + (!pull && this.tuned(id, 1) ? 12 : 0),
-            pull ? (fused(this.cardLevels, 'rift') ? 'fire' : 'electric') : 'ice',
-          )
+            0.4 * level +
+            (!pull ? 0.65 * this.pathRank('nova', 'signature') : 0.8 * this.pathRank('rift', 'echo')) +
+            (this.tuned(id, 0) ? 1.5 : 0)
+          const force = 15 + level * 5 + (!pull && this.tuned(id, 1) ? 12 : 0)
+          const element = pull ? (fused(this.cardLevels, 'rift') ? 'fire' : 'electric') : 'ice'
+          if (!this.hasForm(id)) this.areaPower(id, x, y, radius, force, element)
+          else if (pull) {
+            const angle = Math.atan2(y - player.y, x - player.x)
+            const ax = -Math.sin(angle) * radius * 0.44 * this.area,
+              ay = Math.cos(angle) * radius * 0.44 * this.area
+            const hit = sharedLimit(force)
+            for (const side of [-1, 1])
+              this.areaPower(id, x + side * ax, y + side * ay, radius * 0.7, force, element, (e, v) =>
+                ((e.x - x) * ax + (e.y - y) * ay) * side < 0 ? 0 : hit(e, v),
+              )
+            this.defer(39, () => this.areaPower('rift', x, y, radius * 0.7, force, element, hit))
+          } else {
+            const marked = new Set<number>()
+            this.areaPower('nova', x, y, radius, force * 0.7, 'ice', (e, v) => {
+              marked.add(bodyKey(e))
+              return v
+            })
+            this.defer(19, () =>
+              this.areaPower('nova', x, y, radius, force * 0.45, 'physical', (e, v) =>
+                marked.has(bodyKey(e)) ? v : 0,
+              ),
+            )
+          }
           this.nextPowerTick[id] = this.tick + 245 - 15 * level
         } else if (id === 'waterfall') {
           this.waterfallPower(target, level)
@@ -7815,41 +8385,77 @@ export class CombatSim {
     }
   }
 
-  private powerRecovery(id:string, level:number) {
-      return (
-        this.relayRecovery *
-        (1 - Math.min(0.4, this.oath('singer'))) *
-        (1 - 0.015 * this.strength('reserve-core') - 0.05 * Number(fused(this.cardLevels, 'reserve-core'))) *
-        (id === 'orbit' && fused(this.cardLevels, id) ? 0.85 : 1) *
-        (1 - 0.08 * this.pathRank(id, 'cycle')) *
-        (this.skills.includes('pulse') ? 0.9 : 1) *
-        (1 - 0.015 * this.haste) *
-        (level >= 5 && this.skills.includes('apex') ? 0.9 : 1))
+  private powerRecovery(id: string, level: number) {
+    return (
+      this.relayRecovery *
+      (1 - Math.min(0.4, this.oath('singer'))) *
+      (1 - 0.015 * this.strength('reserve-core') - 0.05 * Number(fused(this.cardLevels, 'reserve-core'))) *
+      (id === 'orbit' && fused(this.cardLevels, id) ? 0.85 : 1) *
+      (1 - 0.08 * this.pathRank(id, 'cycle') - 0.03 * (this.allocations[id]?.tempo ?? 0)) *
+      (this.skills.includes('pulse') ? 0.9 : 1) *
+      (1 - 0.015 * this.haste) *
+      (level >= 5 && this.skills.includes('apex') ? 0.9 : 1)
+    )
   }
 
-  tabletFacts(card:CardChoice):string[][] {
+  tabletFacts(card: CardChoice): string[][] {
+    if (card.kind === 'manual') {
+      const w = card.id as WeaponId,
+        s = WEAPON_SPECS[w]
+      const rate = 1 + 0.08 * this.pathRank(w, 'rapid') + 0.03 * (this.allocations[w]?.tempo ?? 0)
+      const rows = [
+        ['Base rate', ((60 * rate) / Math.ceil(60 * s.cadence - 1e-8)).toFixed(2) + ' attacks/s with paths and tuning'],
+      ]
+      if (s.magazine)
+        rows.push(['Base reload', (s.reload * (1 - 0.12 * this.pathRank(w, 'reserve'))).toFixed(2) + ' s with paths'])
+      return rows
+    }
     if (card.kind !== 'power') return []
     const id = card.id as SurvivorPowerId
-    const n=powerWeight(card.nextLevel)
-    const tuned=this.tuned(id,1)?1.16:1
-    const evolved=tuned*(n===5?1.15:1)
-    const stats:Record<SurvivorPowerId,[number,number,string]>={
-      blades:[(7.5+2.7*n)*tuned,230+18*Math.floor(n)+190-16*n,'Physical · per blade contact'],
-      scythe:[(27+7.5*n)*tuned,178-11*n,'Physical · first sweep'],
-      orbit:[(10+3.1*n)*evolved,96-7*n,'Ice · per satellite'],
-      ravens:[(12+3.5*n)*tuned,Math.round(150-8*n),'Physical · per raven'],
-      hands:[(15+4.6*n)*tuned,Math.round(250-15*n),'Root duration '+(.75+.1*n+.5*this.pathRank(id,'technique')+.5*Number(fused(this.cardLevels,id))).toFixed(2)+' s'],
-      totem:[(11+3.3*n)*tuned*(fused(this.cardLevels,id)?1.25:1),Math.round(500-22*n),'Poison · per pulse'],
-      hexes:[(18+5.4*n)*tuned,Math.round(62-4*n),'Fire · full detonation'],
-      bell:[(14+4.3*n)*tuned*(fused(this.cardLevels,id)?1.2:1),Math.round(262-15*n),'Ordinary toll · great toll ×1.8'],
-      meteor:[53+10*n,298-19*n,'Fire · impact after 0.32 s · echoes deal 72%'],
-      lightning:[17+6*n,(this.synergy || (n>=3 && this.powerLevels.waterfall>=3) ?142:207)-14*n,'Electric · 13 m search · pair with Waterfall at rank 3 each to speed up'],
-      waterfall:[12+5*n,222-16*n,'Ice · wave pushes targets back'],
-      rift:[15+5*n,245-15*n,'Electric · pulls targets in'],
-      nova:[15+5*n+(this.tuned('nova',1)?12:0),245-15*n,'Ice · centred on you'],
-      aura:[8+5.2*n+(this.tuned('aura',1)?6:0),83-6*n,'Pulse around you'],
-      quake:[(22+5*n)*evolved*(fused(this.cardLevels,id)?1.2:1),195-11*n,'Physical · first impact'],
-      pyre:[(12+3*n)*evolved,184-10*n,'Fire · per burst'],
+    const n = powerWeight(card.nextLevel)
+    const tuned = this.tuned(id, 1) ? 1.16 : 1
+    const evolved = tuned * (n === 5 ? 1.15 : 1)
+    const stats: Record<SurvivorPowerId, [number, number, string]> = {
+      blades: [(7.5 + 2.7 * n) * tuned, 230 + 18 * Math.floor(n) + 190 - 16 * n, 'Physical · per blade contact'],
+      scythe: [(27 + 7.5 * n) * tuned * (this.hasForm(id) ? 0.9 : 1), 178 - 11 * n, 'Physical · first sweep'],
+      orbit: [(10 + 3.1 * n) * evolved, 96 - 7 * n, 'Ice · per satellite'],
+      ravens: [(12 + 3.5 * n) * tuned, Math.round(150 - 8 * n), 'Physical · per raven'],
+      hands: [
+        (15 + 4.6 * n) * tuned,
+        Math.round(250 - 15 * n),
+        'Root duration ' +
+          (0.75 + 0.1 * n + 0.5 * this.pathRank(id, 'technique') + 0.5 * Number(fused(this.cardLevels, id))).toFixed(
+            2,
+          ) +
+          ' s',
+      ],
+      totem: [
+        (11 + 3.3 * n) * tuned * (fused(this.cardLevels, id) ? 1.25 : 1),
+        Math.round(500 - 22 * n),
+        'Poison · per pulse',
+      ],
+      hexes: [(18 + 5.4 * n) * tuned, Math.round(62 - 4 * n), 'Fire · full detonation'],
+      bell: [
+        (14 + 4.3 * n) * tuned * (fused(this.cardLevels, id) ? 1.2 : 1),
+        Math.round(262 - 15 * n),
+        'Ordinary toll · great toll ×1.8',
+      ],
+      meteor: [
+        (53 + 10 * n) * (this.hasForm(id) ? 0.62 : 1),
+        298 - 19 * n,
+        this.hasForm(id) ? 'Per stone · 105% combined base limit' : 'Fire · impact after 0.32 s · echoes deal 72%',
+      ],
+      lightning: [
+        17 + 6 * n,
+        (this.synergy || (n >= 3 && this.powerLevels.waterfall >= 3) ? 142 : 207) - 14 * n,
+        'Electric · 13 m search · pair with Waterfall at rank 3 each to speed up',
+      ],
+      waterfall: [12 + 5 * n, 222 - 16 * n, 'Ice · wave pushes targets back'],
+      rift: [15 + 5 * n, 245 - 15 * n, 'Electric · pulls targets in'],
+      nova: [15 + 5 * n + (this.tuned('nova', 1) ? 12 : 0), 245 - 15 * n, 'Ice · centred on you'],
+      aura: [8 + 5.2 * n + (this.tuned('aura', 1) ? 6 : 0), 83 - 6 * n, 'Pulse around you'],
+      quake: [(22 + 5 * n) * evolved * (fused(this.cardLevels, id) ? 1.2 : 1), 195 - 11 * n, 'Physical · first impact'],
+      pyre: [(12 + 3 * n) * evolved, 184 - 10 * n, 'Fire · per burst'],
     }
     const stat=stats[id]
     if(!stat) return []
@@ -8044,6 +8650,7 @@ export class CombatSim {
       get foes() {
         return sim.activeEnemies
       },
+      form: (id) => sim.hasForm(id),
       path: (id, path) => sim.pathRank(id, path),
       free: (x, y, radius) => sim.openGround?.(x, y, radius) ?? true,
       tuned: (id, slot) => sim.tuned(id, slot),
@@ -8094,15 +8701,41 @@ export class CombatSim {
       const dx = enemy.x - x,
         dy = enemy.y - y,
         distance = Math.hypot(dx, dy)
-      if (Math.abs(distance - ring.radius) > 0.62 + enemy.radius) continue
-      if (!bladePassed(Math.atan2(dy, dx), before, BLADE_STEP, ring.count)) continue
+      const bearing = Math.atan2(dy, dx)
+      let direction = 1
+      if (this.hasForm('blades')) {
+        direction = 0
+        for (let j = 0; j < ring.count; j++) {
+          const spin = j % 2 ? -1 : 1
+          if (Math.abs(distance - ring.radius - (j % 2) * 0.45) > 0.62 + enemy.radius) continue
+          if (bladePassed(spin * (bearing - (j * TWO_PI) / ring.count), before, BLADE_STEP, 1)) {
+            direction = spin
+            break
+          }
+        }
+        if (!direction) continue
+      } else if (
+        Math.abs(distance - ring.radius) > 0.62 + enemy.radius ||
+        !bladePassed(bearing, before, BLADE_STEP, ring.count)
+      )
+        continue
       const nx = dx / Math.max(distance, 0.01),
         ny = dy / Math.max(distance, 0.01)
       if (enemy.kind !== 'boss') {
-        enemy.knockX += nx * 0.9 - ny * 1.3
-        enemy.knockY += ny * 0.9 + nx * 1.3
+        enemy.knockX += nx * 0.9 - ny * 1.3 * direction
+        enemy.knockY += ny * 0.9 + nx * 1.3 * direction
       }
-      this.hit(enemy, damage, this.currentWeapon, 'physical', -ny, nx, enemy.id % 3 ? 'core' : 'arm', 'blades', BLADES)
+      this.hit(
+        enemy,
+        damage,
+        this.currentWeapon,
+        'physical',
+        -ny * direction,
+        nx * direction,
+        enemy.id % 3 ? 'core' : 'arm',
+        'blades',
+        BLADES,
+      )
       if (this.status !== 'active') return
     }
   }
@@ -8122,7 +8755,8 @@ export class CombatSim {
     if (ticks <= 0 || ticks > REAP_TICKS) return
     const { x, y } = this.player
     const level = powerWeight(this.powerLevels.scythe)
-    const damage = (27 + 7.5 * level) * strength * (this.tuned('scythe', 1) ? 1.16 : 1) * this.damageScale
+    const damage =
+      (27 + 7.5 * level) * strength * (sweep.twin ? 0.9 : 1) * (this.tuned('scythe', 1) ? 1.16 : 1) * this.damageScale
     const from = strength === 1 ? sweep.from : sweep.from + sweep.span
     const before = reapProgress(ticks - 1),
       now = reapProgress(ticks) + (ticks === REAP_TICKS ? 1e-6 : 0)
@@ -8134,7 +8768,12 @@ export class CombatSim {
         dy = enemy.y - y,
         distance = Math.hypot(dx, dy)
       if (distance > sweep.radius + enemy.radius || enemy.reaped === stroke) continue
-      if (!reapPassed(Math.atan2(dy, dx), from, span, before, now)) continue
+      const bearing = Math.atan2(dy, dx)
+      if (
+        !reapPassed(bearing, from, span, before, now) &&
+        !(sweep.twin && reapPassed(bearing, from + Math.PI, span, before, now))
+      )
+        continue
       const nx = dx / Math.max(distance, 0.01),
         ny = dy / Math.max(distance, 0.01),
         turn = Math.sign(span)
@@ -8189,7 +8828,15 @@ export class CombatSim {
     return event
   }
 
-  private areaPower(id: SurvivorPowerId, x: number, y: number, radius: number, damage: number, element: ElementId) {
+  private areaPower(
+    id: SurvivorPowerId,
+    x: number,
+    y: number,
+    radius: number,
+    damage: number,
+    element: ElementId,
+    accept?: (e: Enemy, raw: number) => number,
+  ) {
     radius *= this.area
     this.emitPower(id, x, y, 0.15, radius, 0, 0, element)
     for (let index = this.activeEnemies.length - 1; index >= 0; index -= 1) {
@@ -8200,6 +8847,9 @@ export class CombatSim {
       if (distance > radius + enemy.radius) continue
       const directionX = dx / Math.max(distance, 0.01)
       const directionY = dy / Math.max(distance, 0.01)
+      const raw = damage * (id === 'meteor' ? Math.max(0.55, 1 - distance * 0.12) : 1)
+      const dealt = accept ? accept(enemy, raw) : raw
+      if (dealt <= 0) continue
       if (id === 'rift') {
         const pull = (this.tuned(id, 1) ? 7.2 : 4.8) * (1 + 0.3 * this.pathRank('rift', 'signature'))
         enemy.knockX = -directionX * distance * pull
@@ -8209,7 +8859,7 @@ export class CombatSim {
         enemy.liftSpeed = 0
         enemy.z = 0
       }
-      let falloff = id === 'meteor' ? Math.max(0.55, 1 - distance * 0.12) : 1
+      let falloff = 1
       if (id === 'rift' && distance < 2) falloff += 0.25 * this.pathRank('rift', 'technique')
       if (id === 'nova' && distance >= (radius * 2) / 3) falloff += 0.22 * this.pathRank('nova', 'echo')
       if (id === 'aura' && distance < radius / 2 && this.pathRank('aura', 'technique')) {
@@ -8222,7 +8872,7 @@ export class CombatSim {
       }
       this.hit(
         enemy,
-        damage * falloff * this.damageScale,
+        dealt * falloff * this.damageScale,
         this.currentWeapon,
         element,
         directionX,
@@ -8249,13 +8899,48 @@ export class CombatSim {
       this.area
     const wave = this.emitPower('waterfall', player.x, player.y, 0.22, length, directionX, directionY, 'ice')
     if (wave) wave.halfWidth = width
+    let fork = Infinity
+    if (this.hasForm('waterfall')) {
+      for (const e of this.activeEnemies) {
+        if (e.kind !== 'boss' && e.kind !== 'brute') continue
+        const u = e.x - player.x,
+          v = e.y - player.y,
+          a = u * directionX + v * directionY
+        if (a > 0 && a < length && Math.abs(u * directionY - v * directionX) <= width + e.radius)
+          fork = Math.min(a, fork)
+      }
+      if (Number.isFinite(fork))
+        for (const side of [-1, 1]) {
+          const spray = this.emitPower(
+            'waterfall',
+            player.x + fork * directionX,
+            player.y + fork * directionY,
+            0.22,
+            3,
+            directionX * 0.86 + side * directionY * 0.51,
+            directionY * 0.86 - side * directionX * 0.51,
+            'ice',
+          )
+          if (spray) spray.halfWidth = width * 0.65
+        }
+    }
     for (let index = this.activeEnemies.length - 1; index >= 0; index -= 1) {
       const enemy = this.activeEnemies[index]
       const offsetX = enemy.x - player.x
       const offsetY = enemy.y - player.y
       const along = offsetX * directionX + offsetY * directionY
       const across = Math.abs(offsetX * directionY - offsetY * directionX)
-      if (along < -enemy.radius || along > length + enemy.radius || across > width + enemy.radius) continue
+      const split = along > fork && along <= fork + 3
+      const offset = split ? width * Math.sin(((along - fork) * Math.PI) / 3) : 0
+      const coverage = split
+        ? Math.min(
+            1.1,
+            0.6 *
+              (Number(Math.abs(across - offset) <= width * 0.72 + enemy.radius) +
+                Number(across + offset <= width * 0.72 + enemy.radius)),
+          )
+        : Number(across <= width + enemy.radius)
+      if (along < -enemy.radius || along > length + enemy.radius || !coverage) continue
       if (this.pathRank('waterfall', 'technique')) {
         const side = (offsetX * directionY - offsetY * directionX) * 2
         enemy.knockX -= directionY * side
@@ -8265,7 +8950,7 @@ export class CombatSim {
       enemy.knockY += directionY * (2.9 + level * 0.5)
       this.hit(
         enemy,
-        (12 + level * 5) * this.damageScale,
+        (12 + level * 5) * this.damageScale * coverage,
         this.currentWeapon,
         'ice',
         directionX,
@@ -8304,12 +8989,27 @@ export class CombatSim {
   ) {
     this.arcTargets.clear()
     if (excluded !== undefined) this.arcTargets.add(excluded)
+    const gate =
+      id === 'lightning' && startX === this.player.x && startY === this.player.y && this.hasForm(id)
+        ? new Set<number>()
+        : undefined
+    let ax = 0,
+      ay = 0,
+      total = 0
     let x = startX
     let y = startY
     for (let jump = 0; jump < count; jump += 1) {
       const target = this.nearestEnemy(x, y, jump === 0 ? firstRange : jumpRange, this.arcTargets)
       if (!target) break
       this.arcTargets.add(target.id)
+      if (gate) {
+        if (!jump) {
+          ax = target.x
+          ay = target.y
+        }
+        gate.add(bodyKey(target))
+        total += damage * this.damageScale * Math.max(0.55, 1 - jump * 0.11)
+      }
       const dx = target.x - x
       const dy = target.y - y
       const distance = Math.hypot(dx, dy)
@@ -8340,6 +9040,18 @@ export class CombatSim {
       x = target.x
       y = target.y
     }
+    if (gate && gate.size > 1)
+      this.gate = {
+        ax,
+        ay,
+        bx: x,
+        by: y,
+        ignore: gate,
+        until: this.tick + 36,
+        count: 2,
+        damage: damage * this.damageScale * 0.35,
+        remaining: total * 0.25,
+      }
   }
 
   // Supply runs around the hideout meet a handful of wardens at a time, so their

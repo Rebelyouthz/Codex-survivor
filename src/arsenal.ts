@@ -1,3 +1,4 @@
+import { bodyKey, lineDistance } from './forms.ts'
 import type { CardDefinition, ElementId, Enemy, SurvivorPowerId, WeaponId } from './combat.ts'
 import type { PathId } from './refinement.ts'
 
@@ -200,6 +201,7 @@ export function closestDeed(
 /* ---------------------------------------------------------- automatic powers */
 
 export type Raven = {
+  relay?: boolean
   x: number
   y: number
   z: number
@@ -215,8 +217,17 @@ export type Raven = {
   generation: number
   state: 'circle' | 'dive' | 'home'
 }
-export type Grasp = { x: number; y: number; radius: number; began: number; until: number; struck: boolean }
-export type Totem = { x: number; y: number; began: number; until: number; next: number; shotAt: number }
+export type Grasp = {
+  release?: number
+  victims?: Set<number>
+  x: number
+  y: number
+  radius: number
+  began: number
+  until: number
+  struck: boolean
+}
+export type Totem = { pair?: boolean; x: number; y: number; began: number; until: number; next: number; shotAt: number }
 export type Hex = { x: number; y: number; began: number; until: number }
 export type Pool = { x: number; y: number; radius: number; began: number; until: number; damage: number; next: number }
 export type Splinter = {
@@ -239,6 +250,7 @@ const TAU = Math.PI * 2
 
 /** What the fight lends the shelf. */
 export interface Ground {
+  form?(id: SealedPower | 'mortar'): boolean
   readonly tick: number
   readonly area: number
   readonly player: { x: number; y: number }
@@ -307,7 +319,8 @@ export class Arsenal {
     last: -1,
   }))
   /** The last toll: where it began, how far it goes and how hard it is. */
-  readonly toll = { x: 0, y: 0, began: -999, radius: 0, damage: 0, great: false }
+  readonly toll = { x: 0, y: 0, began: -999, radius: 0, damage: 0, great: false, echo: false }
+  private readonly lastSoak = new Map<number, number>()
   private tolls = 0
   private lastHexX = Infinity
   private lastHexY = 0
@@ -350,14 +363,18 @@ export class Arsenal {
           Number(ground.tuned(id, 0)) +
           Number(ground.fused(id)),
       )
+      const mark = ground.form?.(id)
+        ? this.nearest(ground, player.x, player.y, 10, (e) => e.kind !== 'shooter' && e.kind !== 'seer')
+        : undefined
       let sent = 0
       for (let i = 0; i < this.flock; i++) {
         const raven = this.ravens[i]!
         if (raven.state === 'dive') continue
-        const foe = this.nearest(ground, player.x, player.y, 10, (e) => this.hunted(e, i))
+        const foe = (i < 2 && mark) || this.nearest(ground, player.x, player.y, 10, (e) => this.hunted(e, i))
         if (!foe) break
         raven.hops = 1 + Math.floor(level / 2) + 2 * ground.path(id, 'technique')
         this.dive(raven, foe, tick)
+        raven.relay = !!mark && i === 1
         sent++
       }
       if (!sent) return
@@ -388,6 +405,8 @@ export class Arsenal {
       spot.began = tick
       spot.until = tick + 96
       spot.struck = false
+      spot.release = undefined
+      spot.victims = ground.form?.('hands') ? new Set() : undefined
       ground.sign(id, spot.x, spot.y, spot.radius, 0, 0, 'physical', true)
       return 250 - 15 * level
     }
@@ -404,6 +423,27 @@ export class Arsenal {
       spot.x = room ? x : player.x
       spot.y = room ? y : player.y
       spot.began = tick
+      spot.pair = false
+      const other = this.totems.find((t) => t !== spot && tick >= t.until)
+      if (other && ground.form?.('totem')) {
+        const u = ((foe.y - player.y) * 1.6) / far,
+          v = ((player.x - foe.x) * 1.6) / far
+        if (ground.free(x + u, y + v, 0.4) && ground.free(x - u, y - v, 0.4)) {
+          spot.x = x + u
+          spot.y = y + v
+          spot.pair = true
+          Object.assign(other, {
+            pair: true,
+            x: x - u,
+            y: y - v,
+            began: tick,
+            next: Infinity,
+            shotAt: -99,
+            until: tick + 390 + (ground.tuned(id, 0) ? 120 : 0),
+          })
+          ground.sign(id, other.x, other.y, 1.3, 0, 0, 'poison', true)
+        }
+      }
       spot.next = tick + 26
       spot.shotAt = -99
       spot.until = tick + 390 + (ground.tuned(id, 0) ? 120 : 0)
@@ -425,6 +465,7 @@ export class Arsenal {
     const { toll } = this
     this.tolls++
     toll.great = this.tolls % (ground.path(id, 'technique') ? 2 : 3) === 0
+    toll.echo = toll.great && !!ground.form?.('bell')
     toll.x = player.x
     toll.y = player.y
     toll.began = tick
@@ -447,12 +488,22 @@ export class Arsenal {
   }
   private dive(raven: Raven, foe: Enemy, tick: number) {
     raven.state = 'dive'
+    raven.relay = false
     raven.target = foe.id
     raven.generation = foe.generation
     raven.fromX = raven.x
     raven.fromY = raven.y
     raven.fromZ = raven.z
     raven.began = tick
+  }
+
+  private readonly armed: Hex[] = []
+  triangle(tick: number) {
+    this.armed.length = 0
+    for (const h of this.hexes) if (tick < h.until && tick - h.began >= HEX_ARM) this.armed.push(h)
+    this.armed.sort((a, b) => a.began - b.began)
+    if (this.armed.length > 3) this.armed.length = 3
+    return this.armed
   }
 
   /** One tick for everything that is out. `levels` gives the weight of each power. */
@@ -462,11 +513,28 @@ export class Arsenal {
     for (const grasp of this.grasps) {
       if (tick >= grasp.until) continue
       const age = tick - grasp.began
+      if (grasp.release === tick && grasp.victims?.size) {
+        const next = this.nearest(
+          ground,
+          grasp.x,
+          grasp.y,
+          grasp.radius + 3,
+          (e) => e.z > 0.6 || e.kind === 'boss' || e.breed === 'king' || grasp.victims!.has(bodyKey(e)),
+        )
+        if (next) {
+          next.held = Math.max(next.held, (tick - grasp.began - GRASP) / 120)
+          ground.sign('hands', next.x, next.y, 1, 0, 0, 'physical', false)
+        }
+      }
       if (age >= GRASP && !grasp.struck) {
         grasp.struck = true
         const level = levels('hands')
         const damage = (15 + 4.6 * level) * (ground.tuned('hands', 1) ? 1.16 : 1)
         const hold = 0.75 + 0.1 * level + 0.5 * ground.path('hands', 'technique') + 0.5 * Number(ground.fused('hands'))
+        if (grasp.victims) {
+          grasp.release = tick + Math.ceil(60 * hold)
+          grasp.until = Math.max(grasp.until, grasp.release + 1)
+        }
         ground.sign('hands', grasp.x, grasp.y, grasp.radius, 0, 0, 'physical', false)
         for (let i = ground.foes.length - 1; i >= 0; i--) {
           const foe = ground.foes[i]
@@ -475,7 +543,10 @@ export class Arsenal {
             dy = foe.y - grasp.y,
             d = Math.hypot(dx, dy)
           if (d > grasp.radius + foe.radius) continue
-          if (foe.kind !== 'boss' && foe.breed !== 'king') foe.held = Math.max(foe.held, hold)
+          if (foe.kind !== 'boss' && foe.breed !== 'king') {
+            foe.held = Math.max(foe.held, hold)
+            grasp.victims?.add(bodyKey(foe))
+          }
           if (ground.path('hands', 'echo') && foe.kind !== 'boss') {
             foe.knockX -= dx * 3.4
             foe.knockY -= dy * 3.4
@@ -487,11 +558,25 @@ export class Arsenal {
     for (const totem of this.totems) {
       if (tick > totem.until || !totem.until) continue
       const level = levels('totem')
+      const paired = totem.pair ? this.totems.find((t) => t !== totem && t.pair && t.until === totem.until) : undefined
+      if (paired && totem === this.totems[0]) {
+        for (const e of ground.foes)
+          if (lineDistance(e.x, e.y, paired.x, paired.y, totem.x, totem.y) < e.radius + 0.12) e.bridgeUntil = tick + 6
+      }
       if (tick === totem.until) {
         if (!ground.path('totem', 'echo')) continue
         // Its last breath takes whoever stands near.
         ground.sign('totem', totem.x, totem.y, 2.6 * ground.area, 0, 0, 'poison', true)
-        this.around(ground, totem.x, totem.y, 2.6 * ground.area, 28 + 9 * level, 'totem', 'poison', 4)
+        this.around(
+          ground,
+          totem.x,
+          totem.y,
+          2.6 * ground.area,
+          (28 + 9 * level) * (paired ? 0.5 : 1),
+          'totem',
+          'poison',
+          4,
+        )
         continue
       }
       if (tick < totem.next) continue
@@ -510,17 +595,46 @@ export class Arsenal {
         totem.shotAt = tick
       }
       totem.next = tick + (first ? Math.round((40 - 2.6 * level) * (ground.path('totem', 'technique') ? 0.75 : 1)) : 8)
+      if (paired && first) {
+        paired.next = totem.next
+        totem.next = Infinity
+      }
+    }
+    const triad = ground.form?.('hexes') ? this.triangle(tick) : undefined
+    if (triad?.length === 3) {
+      const cross = (a: Hex, b: Hex, p: { x: number; y: number }) =>
+        (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)
+      const [a, b, c] = triad as [Hex, Hex, Hex]
+      const area = cross(a, b, c)
+      const trigger = ground.foes.find(
+        (e) =>
+          e.z < 0.9 &&
+          (triad.some((h) => Math.hypot(h.x - e.x, h.y - e.y) < 0.95) ||
+            (Math.abs(area) > 0.2 &&
+              cross(a, b, e) * area >= 0 &&
+              cross(b, c, e) * area >= 0 &&
+              cross(c, a, e) * area >= 0)),
+      )
+      if (trigger) {
+        for (const h of triad) {
+          h.until = 0
+          ground.sign('hexes', h.x, h.y, 0.6, 0, 0, 'fire', false)
+        }
+        this.burst({ x: trigger.x, y: trigger.y, until: 0, began: tick }, levels('hexes'), 2, ground)
+      }
     }
     for (const hex of this.hexes) {
+      if (triad?.length === 3 && triad.includes(hex)) continue
       if (tick >= hex.until || tick - hex.began < HEX_ARM || (tick + hex.began) % 2) continue
       if (this.nearest(ground, hex.x, hex.y, 0.95, (e) => e.z > 0.9)) this.burst(hex, levels('hexes'), 1, ground)
     }
     const { toll } = this
     const run = (tick - toll.began) / 60
-    const reach = run * TOLL_SPEED
-    if (toll.radius && reach - TOLL_SPEED / 60 < toll.radius) {
-      const before = reach - TOLL_SPEED / 60
-      const now = Math.min(toll.radius, reach)
+    const back = toll.echo && run * TOLL_SPEED > toll.radius
+    const reach = back ? 2 * toll.radius - run * TOLL_SPEED : run * TOLL_SPEED
+    if (toll.radius && reach >= -TOLL_SPEED / 60 && reach - TOLL_SPEED / 60 < toll.radius) {
+      const before = back ? Math.max(0, reach) : reach - TOLL_SPEED / 60
+      const now = Math.min(toll.radius, back ? reach + TOLL_SPEED / 60 : reach)
       for (let i = ground.foes.length - 1; i >= 0; i--) {
         const foe = ground.foes[i]
         if (!foe) continue
@@ -532,7 +646,14 @@ export class Arsenal {
         foe.knockX += (dx / (d || 1)) * push
         foe.knockY += (dy / (d || 1)) * push
         if (ground.path('bell', 'echo')) foe.rung = tick + 180
-        ground.strike(foe, toll.damage, 'bell', 'physical', dx / (d || 1), dy / (d || 1))
+        ground.strike(
+          foe,
+          toll.damage * (back ? 0.45 : toll.echo ? 0.7 : 1),
+          'bell',
+          'physical',
+          dx / (d || 1),
+          dy / (d || 1),
+        )
       }
     }
     for (const pool of this.pools) {
@@ -542,6 +663,10 @@ export class Arsenal {
         const foe = ground.foes[i]
         if (!foe || foe.z > 0.5 || (foe.x - pool.x) ** 2 + (foe.y - pool.y) ** 2 > (pool.radius + foe.radius) ** 2)
           continue
+        if (ground.form?.('mortar')) {
+          if ((this.lastSoak.get(foe.id) ?? -99) + 21 > tick) continue
+          this.lastSoak.set(foe.id, tick)
+        }
         this.soak(foe, pool.damage)
       }
     }
@@ -612,6 +737,14 @@ export class Arsenal {
           const ease = p * p * (3 - 2 * p)
           x = raven.fromX + (foe.x - raven.fromX) * ease
           y = raven.fromY + (foe.y - raven.fromY) * ease
+          if (raven.relay) {
+            const u = foe.x - player.x,
+              v = foe.y - player.y,
+              d = Math.hypot(u, v) || 1
+            const swing = Math.sin(p * Math.PI) * 2
+            x += ((u * p * 2 - v) * swing) / d
+            y += ((v * p * 2 + u) * swing) / d
+          }
           raven.z =
             raven.fromZ + (foe.z + 0.95 - raven.fromZ) * p * p + 0.5 * Math.sin(p * Math.PI) * Number(raven.fromZ < 1.5)
           if (p === 1) {
@@ -619,7 +752,7 @@ export class Arsenal {
             const damage = (12 + 3.5 * level) * (ground.tuned('ravens', 1) ? 1.16 : 1)
             if (ground.path('ravens', 'echo')) foe.wound = (foe.wound ?? 0) + damage * 0.45
             ground.sign('ravens', foe.x, foe.y, 0.8, raven.dx / d, raven.dy / d, 'physical', false)
-            ground.strike(foe, damage, 'ravens', 'physical', raven.dx / d, raven.dy / d)
+            ground.strike(foe, damage * (raven.relay ? 1.2 : 1), 'ravens', 'physical', raven.dx / d, raven.dy / d)
             this.leave(raven, ground, i, foe)
           }
         }

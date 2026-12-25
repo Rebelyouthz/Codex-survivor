@@ -1,0 +1,138 @@
+import type { SurvivorPowerId, WeaponId } from './combat.ts'
+
+export type Pattern = { title: string; effect: string }
+export type Allocation = { form: boolean; force: number; tempo: number }
+export const points = (rank: number) => Math.min(4, Math.floor(rank / 2))
+export const spent = (a: Allocation) => Number(a.form) * 2 + a.force + a.tempo
+export const validAllocation = (a: Allocation, rank: number) =>
+  typeof a.form === 'boolean' &&
+  [a.force, a.tempo].every((n) => Number.isInteger(n) && n >= 0) &&
+  spent(a) <= points(rank)
+const pattern = (title: string, effect: string): Pattern => ({ title, effect })
+export const forms: Record<WeaponId | SurvivorPowerId, Pattern> = {
+  pistol: pattern(
+    'Dead Reckoning',
+    'A headshot primes your next main round to ricochet for 45% to a new foe within 4 m.',
+  ),
+  smg: pattern('Zigzag', 'Every sixth trigger sends two free 35% rounds. Alternates tight and wide pairs.'),
+  shotgun: pattern('Wedge', 'Three pellets form a slug. It punches through at 50% damage between two fans.'),
+  machineGun: pattern(
+    'Saw Chain',
+    'Every fourth shot from the eighth splits on contact into two 25% fragments. A 0.4 s gap resets the chain.',
+  ),
+  rifle: pattern(
+    'Crossmark',
+    'Land four main rounds on one target. The fourth pierces an extra body at full strength.',
+  ),
+  nailer: pattern(
+    'Suture',
+    'Nail two foes within 3 m. Pulling the nails cuts a third foe between them for half the extraction damage.',
+  ),
+  harpoon: pattern(
+    'Windlass',
+    'Hit scenery to anchor for 2 s. Fire again to reel nearby light foes up to 1.4 m towards it.',
+  ),
+  viper: pattern('Brood', 'Kill a poisoned foe to send two 30% poison darts to fresh targets within 3 m.'),
+  shard: pattern('Glass Scissors', 'Shards cross 3 m ahead. The middle 0.5 m deals 15% extra damage.'),
+  frost: pattern(
+    'Ice Pike',
+    'Three needles in a chilled foe fire a physical splinter behind it for 60%. Once per chill.',
+  ),
+  prism: pattern(
+    'Light Fork',
+    'After one hit the beam divides its remaining pierce between two rays 12° apart. 55% each, capped at 100% per foe.',
+  ),
+  rocket: pattern(
+    'Airburst',
+    'Four charges burst across a line at 38% power and 60% radius. Shared limit of 105% per foe.',
+  ),
+  mortar: pattern(
+    'Barrage',
+    'Bounce 2.4 m past impact. Deal 70% then 45% after 0.3 s. Overlapping pools share one poison tick.',
+  ),
+  flame: pattern(
+    'Forked Tongue',
+    'Fire splits around the first body into two wider flanks at 65% each. Overlaps cap at 100%.',
+  ),
+  sun: pattern('Solar Loop', 'On return, the disc sweeps a half orbit around you. New victims take 40% once.'),
+  storm: pattern('Conduit', 'Connect consecutive strikes within 2 s. Up to two foes in the line take 30% each.'),
+  lantern: pattern(
+    'Vigil',
+    'One spirit guards your back for 2 s. It interrupts a nearby attacker or rejoins the hunt.',
+  ),
+  katana: pattern(
+    'Mirror Cut',
+    'Turn sharply between quick cuts to strike new targets behind you in a 90° arc for 40% after 0.12 s. Dash to cancel.',
+  ),
+  censer: pattern('Smoke Ring', 'Slams send a half circle beyond the crater. Pull in light foes at the edge for 45%.'),
+  meteor: pattern(
+    'Trinity',
+    'Three impacts in a triangle, 0.1 s apart. Each deals 62% at 69% radius. Shared limit of 105% per foe.',
+  ),
+  scythe: pattern(
+    'Twin Reaping',
+    'Sweep 150° ahead and behind at once. 90% damage per edge. Full Moon covers both halves.',
+  ),
+  lightning: pattern(
+    'Storm Gate',
+    'Link the first and last targets for 0.6 s. Up to two new foes take 35% each, capped at 25% of chain damage.',
+  ),
+  quake: pattern('Fault Fork', 'Second impact splits into two flanking faults at 60% each. Overlaps cap at 100%.'),
+  aura: pattern(
+    'Shield Gap',
+    'Every third pulse trades a 90° rear gap for a forward arc that stops one ordinary shot.',
+  ),
+  waterfall: pattern(
+    'Breakwater',
+    'Split around the first heavy foe. Two 60% waves reunite 3 m later. Shared limit of 110%.',
+  ),
+  blades: pattern('Shears', 'Alternate blades run backwards in an orbit 0.45 m farther out.'),
+  pyre: pattern(
+    'Cinder Trail',
+    'Every other burst follows your recent footsteps. Stand still to keep the straight line.',
+  ),
+  orbit: pattern('Tide', 'Changing direction contracts the orbit to 70%, then sweeps it out to 130%.'),
+  rift: pattern('Twin Wells', 'Two wells at 70% radius pull once, then merge after 0.65 s. Each foe takes one hit.'),
+  nova: pattern(
+    'Ice Front',
+    'Freeze on the way out for 70%. The returning wave cuts the same targets for 45% physical damage.',
+  ),
+  ravens: pattern(
+    'Relay',
+    'The first pair hunts a shooter together. The second bird curves behind for 20% extra damage.',
+  ),
+  hands: pattern(
+    'Grave Chain',
+    'After a grasp wears off, one new walking foe within 3 m of its edge is rooted for half the duration.',
+  ),
+  totem: pattern(
+    'Bone Bridge',
+    'Two posts alternate shots at the original rate. Enemies crossing between them slow by 15%.',
+  ),
+  hexes: pattern(
+    'Triad',
+    'Three armed signs enclose a trap. The first intruder collapses all three for up to two blasts per foe.',
+  ),
+  bell: pattern('Undertow', 'Great tolls strike for 70% on the way out, then 45% on the way back.'),
+}
+export const formFor = (id: string) => (Object.hasOwn(forms, id) ? forms[id as keyof typeof forms] : undefined)
+
+// A recycled enemy slot represents a new target even within a delayed volley.
+export type Body = { id: number; generation: number }
+export const bodyKey = (foe: Body) => foe.generation * 65536 + foe.id
+export function sharedLimit(limit: number) {
+  const damage = new Map<number, number>()
+  return (foe: Body, raw: number) => {
+    const key = bodyKey(foe),
+      before = damage.get(key) ?? 0
+    const accepted = Math.min(raw, Math.max(0, limit - before))
+    damage.set(key, before + accepted)
+    return accepted
+  }
+}
+export function lineDistance(x: number, y: number, ax: number, ay: number, bx: number, by: number) {
+  const u = bx - ax,
+    v = by - ay
+  const t = Math.max(0, Math.min(1, ((x - ax) * u + (y - ay) * v) / (u * u + v * v || 1)))
+  return Math.hypot(x - ax - t * u, y - ay - t * v)
+}

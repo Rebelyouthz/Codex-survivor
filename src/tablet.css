@@ -751,3 +751,79 @@ dialog.refine.tablet-info footer button:last-child {
     padding-block: 0;
   }
 }
+
+dialog.refine.armoury[open] {
+  width: min(510px, 96vw);
+  max-height: 94dvh;
+  overflow: auto;
+  padding: clamp(10px, 2vh, 20px);
+  scrollbar-color: #a7804d #0b1518;
+  display: block;
+}
+.armoury .pattern-head,
+.armoury .pattern-stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.armoury .pattern-head {
+  font: 600 12px var(--mono);
+  color: #e1c693;
+  border-top: 1px solid #82725388;
+  padding-top: 8px;
+}
+.armoury .pattern-mode,
+.armoury .pattern-stats button,
+.armoury .more-paths {
+  --path: #dec184;
+  --delay: 0ms;
+}
+.armoury.refine button.pattern-mode:not(:last-child) {
+  grid-template-columns: 1fr auto;
+  gap: 5px;
+  opacity: 1;
+}
+.armoury.refine button.pattern-mode b {
+  grid-area: 1/2;
+}
+.armoury.refine button.pattern-mode span {
+  grid-column: 1/-1;
+}
+.armoury .pattern-mode[aria-pressed='true'] {
+  --path: #80ffcf;
+  box-shadow: inset 0 0 18px #65ffd41c;
+}
+.armoury.refine .pattern-stats button,
+.armoury.refine button.more-paths:not(:last-child) {
+  display: block;
+  text-align: center;
+  padding: 5px;
+  min-height: 40px;
+  font: 600 14px var(--sans);
+  color: #abf2d5;
+  background: #0d2529;
+  border: 1px solid #63bca98c;
+}
+.armoury.refine .pattern-stats button:disabled {
+  opacity: 1;
+  color: #e5e0d1;
+  background: #151d21;
+  border-color: #485452;
+}
+.armoury.refine section p {
+  margin: 7px auto 10px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.armoury.refine button[hidden] {
+  display: none !important;
+}
+.armoury.refine button:not(:last-child) {
+  animation: none;
+  min-height: 42px;
+}
+.armoury.refine button:not(:last-child) span {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

@@ -207,6 +207,18 @@ Repeat manual and automatic cards grant a second choice for that weapon or power
 
 The last map's guardian and deep Endless Wardens can drop red Mythical XP runes worth 210 XP.
 
+## Weapon tuning
+
+When a manual weapon or automatic power comes up again, inspect it and choose **Choose a path**. The first three paths are suggestions. **All paths** shows every available improvement for that weapon. Each pick grants one path.
+
+Ranks 2, 4, 6 and 8 each add one tuning point for this run. New points start in damage. Tap the other stat to move a point. Each point gives 3% damage, 3% attack rate or 3% shorter cooldown. Starting at rank 4, tap the named attack form to trade two points for a different attack. You can change this on the next repeat pick. A path confirms the whole selection. Back discards the edits.
+
+- **Trinity** divides the main meteor into three timed impacts. Each deals 62% before falloff and covers 69% of the original radius. A single enemy can take at most 105% of the main hit. Aftershock and the extra meteor each trigger once.
+- **Twin Reaping** sweeps in front and behind at 90% damage. Two 150° arcs leave gaps at your sides. Full Moon closes those gaps.
+- **Wedge** puts three pellets into a slug. Its first piercing hit leaves it with half damage. **Zigzag** adds a pair of side shots on every sixth trigger, even when dual wielding.
+
+Hatched companions staying at home can walk between the houses and cross the mill stream on the bridges. Eggs stay in their nests. Roaming does not change assignments or grant supplies.
+
 ## Building a run
 
 **Spinning Blades** and **Reaper's Scythe** are automatic. Two blades circle Liv for a few seconds at a time, more join at ranks 3, 6 and 8, and at rank 8 they never leave. The scythe sweeps around her and fells any lesser foe it leaves below 12% health.
@@ -227,7 +239,7 @@ Camp Embers plays in the hideout. Iron Depths plays in boss fights and Endless.
 
 Open **Fusions** on a level-up screen before choosing. Gold steps show what the current hand offers. Cards now evolve at rank 8. Use **Track pair** to favour the lower eligible ingredient in future hands. Tracking respects unlocks and free slots. Bring both ingredients to the end of their tracks and they fuse immediately. Keep both cards and all their paths until the run ends. These are separate from early Vault bonds and the rank 3 Waterfall synergy.
 
-**Chain Lightning** always offers Conductor on the way to rank 2 for one extra bounce. Take it twice at most. From rank 3 look for Forked Sky, one extra bolt at 45% damage that seeks an untouched enemy. At rank 4 look for Short Circuit, which cuts the cooldown by 8% per pick, twice at most. These are choices. Taking one leaves the other two behind. A rising rank still improves your base power.
+**Chain Lightning** always offers Conductor on the way to rank 2 for one extra bounce. Take it up to four times. From rank 3 look for Forked Sky, one extra bolt at 45% damage that seeks an untouched enemy. At rank 4 look for Short Circuit, which cuts the cooldown by 8% per pick, twice at most. These are choices. Taking one leaves the other two behind. A rising rank still improves your base power.
 
 Each weapon has its own techniques. Try Half Moon on a katana for wider sweeps, First Blood for two additional piercing hits at the top of a pistol magazine or Undertow to gather targets down the middle of Waterfall. Ember Bed extends burning while Aftershock produces one smaller follow-up. Neither repeats indefinitely.
 

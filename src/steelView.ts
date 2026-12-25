@@ -155,6 +155,7 @@ void main() {
 const fragment = /* glsl */ `
 uniform float angle;   // of the leading edge
 uniform float count;
+uniform float counterRing;
 uniform float way;     // +1 or -1
 uniform float tail;    // length of the wake in radians
 uniform float inner;
@@ -168,6 +169,18 @@ void main() {
   float bearing = atan(vAt.y, vAt.x);
   float gap = 6.2831853 / count;
   float behind = mod((angle - bearing) * way, gap);
+  if (counterRing > 0.) {
+    // When the count is odd the seam has a short gap on the inner ring.
+    // Use the physical blade indices instead of repeating an even pattern.
+    behind = 6.2831853;
+    for (int i = 0; i < 8; i++) {
+      if (float(i) >= count) break;
+      float spin = mod(float(i), 2.) < .5 ? 1. : -1.;
+      if (spin != way) continue;
+      float lead = angle * spin + gap * float(i);
+      behind = min(behind, mod((lead - bearing) * spin, 6.2831853));
+    }
+  }
   float along = behind / tail;
   if (along > 1.) discard;
   // The outside of the wake burns longest; inside it frays into separate threads.
@@ -195,8 +208,9 @@ export class SteelView {
     side: THREE.DoubleSide,
   })
   readonly blades = new THREE.InstancedMesh(bladeGeometry(), this.metal, MOST)
-  readonly scythe = new THREE.InstancedMesh(scytheGeometry(), this.metal, 1)
+  readonly scythe = new THREE.InstancedMesh(scytheGeometry(), this.metal, 2)
   private readonly bladeWake: Wake
+  private readonly outerWake: Wake
   private readonly reapWake: Wake
   private readonly matrix = new THREE.Matrix4()
   private readonly turn = new THREE.Quaternion()
@@ -227,6 +241,7 @@ export class SteelView {
           uniforms: {
             angle: { value: 0 },
             count: { value: 1 },
+            counterRing: { value: 0 },
             way: { value: 1 },
             tail: { value: 1 },
             inner: { value: inner },
@@ -248,8 +263,9 @@ export class SteelView {
       return mesh
     }
     this.bladeWake = wake('#6fa3cf', 0.56)
+    this.outerWake = wake('#9ee7db', 0.56)
     this.reapWake = wake('#e65646', 0.34)
-    this.root.add(this.blades, this.scythe, this.bladeWake, this.reapWake)
+    this.root.add(this.blades, this.scythe, this.bladeWake, this.outerWake, this.reapWake)
   }
 
   private place(
@@ -276,25 +292,32 @@ export class SteelView {
     this.radius += (ring.radius - this.radius) * (1 - Math.exp(-dt * 12))
     this.blades.count = this.open > 0 ? Math.min(MOST, ring.count) : 0
     this.bladeWake.visible = this.open > 0
+    this.outerWake.visible = this.bladeWake.visible && sim.hasForm('blades')
     if (this.open > 0) {
       const eased = 1 - (1 - this.open) ** 3
       const radius = Math.max(0.4, this.radius * (0.35 + 0.65 * eased))
       for (let i = 0; i < this.blades.count; i++) {
-        const a = ring.angle + (i * TAU) / ring.count
+        const outer = sim.hasForm('blades') && i % 2 === 1
+        const a = (outer ? -ring.angle : ring.angle) + (i * TAU) / ring.count
+        const r = radius + (outer ? 0.45 : 0)
         const bob = 0.86 + Math.sin(sim.tick * 0.09 + i * 2.1) * 0.06
-        this.place(this.blades, i, x + Math.cos(a) * radius, bob, y + Math.sin(a) * radius, a, 0.34, 1.22 * eased)
+        this.place(this.blades, i, x + Math.cos(a) * r, bob, y + Math.sin(a) * r, a, 0.34, 1.22 * eased, outer ? -1 : 1)
       }
       this.blades.instanceMatrix.needsUpdate = true
-      const wake = this.bladeWake
-      const reach = radius + 0.52
-      wake.position.set(x, 0.84, y)
-      wake.scale.setScalar(reach)
-      const u = wake.material.uniforms
-      u.angle!.value = ring.angle
-      u.count!.value = ring.count
-      u.tail!.value = Math.min(TAU / ring.count, 1.25)
-      u.inner!.value = Math.max(0.02, (radius - 0.5) / reach)
-      u.light!.value = 0.62 * eased
+      for (let index = 0; index <= (this.outerWake.visible ? 1 : 0); index++) {
+        const wake = index ? this.outerWake : this.bladeWake
+        const reach = radius + 0.52 + index * 0.45
+        wake.position.set(x, 0.84, y)
+        wake.scale.setScalar(reach)
+        const u = wake.material.uniforms
+        u.angle!.value = ring.angle
+        u.way!.value = index ? -1 : 1
+        u.counterRing!.value = this.outerWake.visible ? 1 : 0
+        u.count!.value = ring.count
+        u.tail!.value = Math.min(TAU / ring.count, 1.25)
+        u.inner!.value = Math.max(0.02, (reach - 1.02) / reach)
+        u.light!.value = 0.62 * eased
+      }
     }
     this.reap(sim)
   }
@@ -311,7 +334,7 @@ export class SteelView {
       span = -span
     }
     const shown = sweep.radius > 0 && ticks >= 0 && ticks < REAP_TICKS + FADE
-    this.scythe.count = shown ? 1 : 0
+    this.scythe.count = shown ? (sweep.twin ? 2 : 1) : 0
     this.reapWake.visible = shown
     if (!shown) return
     const p = reapProgress(ticks)
@@ -330,8 +353,21 @@ export class SteelView {
       sweep.radius * (0.62 + 0.38 * form),
       way,
     )
+    if (sweep.twin)
+      this.place(
+        this.scythe,
+        1,
+        x,
+        0.95 - 0.2 * Math.sin(p * Math.PI),
+        y,
+        angle + Math.PI - way * 0.42,
+        way * 0.16,
+        sweep.radius * (0.62 + 0.38 * form),
+        way,
+      )
     this.scythe.instanceMatrix.needsUpdate = true
     const wake = this.reapWake
+    wake.material.uniforms.count!.value = sweep.twin ? 2 : 1
     wake.position.set(x, 0.88, y)
     wake.scale.setScalar(sweep.radius * 1.02)
     const u = wake.material.uniforms
@@ -346,6 +382,7 @@ export class SteelView {
     this.scythe.geometry.dispose()
     this.bladeWake.geometry.dispose()
     this.bladeWake.material.dispose()
+    this.outerWake.material.dispose()
     this.reapWake.material.dispose()
     this.metal.dispose()
   }

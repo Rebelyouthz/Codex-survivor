@@ -12,7 +12,7 @@ export const REAP_TICKS = 20
 export const REAP_REST = 7
 
 export type Blades = { count: number; radius: number; angle: number; until: number }
-export type Scythe = { began: number; from: number; span: number; radius: number; back: boolean }
+export type Scythe = { twin?: boolean; began: number; from: number; span: number; radius: number; back: boolean }
 
 export const bladeCount = (rank: number, extra = 0) =>
   Math.min(8, 2 + Number(rank >= 3) + Number(rank >= 6) + Number(rank >= 8) + extra)

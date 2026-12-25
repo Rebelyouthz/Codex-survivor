@@ -11,7 +11,7 @@ const number = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits:
 export function cardMetric(
   c: CardChoice,
   tuning: Tuning,
-  run?: Pick<import('./combat.ts').CombatSim, 'pathRank' | 'quality'>,
+  run?: Pick<import('./combat.ts').CombatSim, 'pathRank' | 'quality'> & { hasForm?: (id: string) => boolean },
   now = false,
 ) {
   const branch = (id: PathId) => run?.pathRank(c.id, id) ?? 0
@@ -25,6 +25,7 @@ export function cardMetric(
   if (ALL_CALLING_CARDS.some((card) => card.id === id)) return callingMetric(id, n)
   const strength = 1 + POWER_QUALITY * quality
 
+  const form = run?.hasForm?.(id)
   const mask = tuning[slot] ?? 0,
     a = !!(mask & 1),
     b = !!(mask & 2)
@@ -42,7 +43,10 @@ export function cardMetric(
     convergence: '+' + number(5 + 0.4 * (n - 1)) + '% per auto',
     'second-wind': number(20 + 10 * p) + '% recovery',
     suture: '+' + number(p) + ' HP per reload',
-    quake: '2 impacts · ' + number(1.65 + 0.15 * n + 0.6 * branch('signature') + (a ? 0.4 : 0)) + ' m radius',
+    quake:
+      (form ? '3 impacts · ' : '2 impacts · ') +
+      number(1.65 + 0.15 * n + 0.6 * branch('signature') + (a ? 0.4 : 0)) +
+      ' m radius',
     orbit:
       2 +
       branch('signature') +
@@ -57,7 +61,7 @@ export function cardMetric(
     scythe:
       number(3.05 + 0.2 * n + 0.55 * branch('signature') + (a ? 0.6 : 0)) +
       ' m reach · ' +
-      number((27 + 7.5 * n) * strength) +
+      number((27 + 7.5 * n) * strength * (form ? 0.9 : 1)) +
       ' base damage',
     dodge: number(4.5 * p) + '% chance to dodge',
     span: '+' + number(7 * p) + '% area',
@@ -79,10 +83,10 @@ export function cardMetric(
       number((8 + 5.2 * n + (b ? 6 : 0)) * strength) +
       ' base damage',
     meteor:
-      number(2.45 + 0.32 * n + 0.45 * branch('signature') + (a ? 0.9 : 0)) +
+      number((2.45 + 0.32 * n + 0.45 * branch('signature') + (a ? 0.9 : 0)) * (form ? 0.69 : 1)) +
       ' m · ' +
-      (1 + Number(b) + Number(n === 5)) +
-      (1 + Number(b) + Number(n === 5) === 1 ? ' impact' : ' impacts'),
+      (1 + 2 * Number(!!form) + Number(b) + Number(n === 5)) +
+      (1 + 2 * Number(!!form) + Number(b) + Number(n === 5) === 1 ? ' impact' : ' impacts'),
     waterfall:
       number(7.5 + 0.6 * n + 1.6 * branch('echo') + (b ? 3 : 0)) +
       ' m · ' +

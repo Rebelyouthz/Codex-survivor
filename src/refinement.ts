@@ -175,6 +175,7 @@ export function pathsFor(
   ranks: Partial<Record<PathId, number>>,
   canCharge: boolean,
   hurt: boolean,
+  all = false,
 ) {
   const choices: PathOption[] = []
   if (!card.level || !(card.kind === 'manual' || card.kind === 'power')) return choices
@@ -187,7 +188,7 @@ export function pathsFor(
   else add('rapid', paths.rapid, 3)
   add('hunt', paths.hunt, 2)
   const signature = signatures[card.id as keyof typeof signatures]
-  if (signature) add('signature', signature, card.id === 'lightning' ? 2 : 1)
+  if (signature) add('signature', signature, card.id === 'lightning' ? 4 : 1)
   const technique = techniques[card.id as keyof typeof techniques]
   if (technique && (card.id !== 'lightning' || card.nextLevel >= 3)) add('technique', technique, 1)
   if (card.kind === 'power' && echoes[card.id as SurvivorPowerId]) add('echo', echoes[card.id as SurvivorPowerId], 1)
@@ -212,6 +213,7 @@ export function pathsFor(
   }
   if (canCharge) add('surge', paths.surge, 1)
   if (hurt) add('ward', paths.ward, 1)
+  if (all) return choices
   let state = seed ^ Math.imul(card.nextLevel, 0x9e3779b1)
   for (const c of card.id) state = Math.imul(state ^ c.charCodeAt(0), 16777619)
   const roll = (n: number) => {

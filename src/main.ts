@@ -1,3 +1,5 @@
+import { refineCard } from './formPanel.ts'
+import type { Allocation } from './forms.ts'
 import { WardenView } from './wardenView.ts'
 import { RingView } from './ringView.ts'
 import './expeditionMap.css'
@@ -14,7 +16,7 @@ import { Finds } from './finds.ts'
 import { Pack } from './pack.ts'
 import { GOODS } from './goods.ts'
 import { affordable, isProvision, PACKED_AT_ONCE, PROVISION_IDS, PROVISIONS, type ProvisionId } from './provisions.ts'
-import { openAtlas, linkHint } from './pathAtlas.ts'
+import { openAtlas } from './pathAtlas.ts'
 import { completion } from './mastery.ts'
 import { type PathOption } from './refinement.ts'
 import { lockStart } from './chamber.ts'
@@ -2584,39 +2586,6 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
 }
 
 let choosing = false
-function refineCard(card: CardChoice, paths: PathOption[]) {
-  return new Promise<PathOption | undefined>((resolve) => {
-    const dlg = document.createElement('dialog')
-    dlg.className = 'refine'
-    dlg.style.setProperty('--tone', rarityColors[card.rarity] ?? rarityColors.Common)
-    dlg.setAttribute('aria-label', 'Refine ' + card.title)
-    dlg.innerHTML = `<header>${lootIcon(card.id)}<div><small>${card.rarity.toUpperCase()} / RANK ${card.level} → ${card.nextLevel}</small><h2>${card.title}</h2></div></header>
-    <p>${linkHint(sim!, card)}</p>
-    ${paths.map((path, i) => `<button style="--path:${path.color};--delay:${i * 60}ms" value="${path.id}">${lootIcon(path.icon)}<strong>${path.title}</strong><span>${path.text}</span><b>${path.cap === 1 ? '◆' : path.picked + 1 + '/' + path.cap}</b></button>`).join('')}
-    <button value="back">Back to cards</button>`
-    document.body.append(dlg)
-    dlg.onkeydown = (e) => e.stopPropagation()
-    dlg.onclick = (e) => {
-      const b = (e.target as Element).closest('button')
-      if (!b || b.disabled) return
-      if (b.value === 'back') return dlg.close()
-      for (const button of dlg.querySelectorAll('button')) button.disabled = true
-      audio.rewardCue('slam')
-      b.classList.add('bound')
-      setTimeout(
-        () => {
-          if (dlg.open) dlg.close(b.value)
-        },
-        calmMotion.matches ? 0 : 210,
-      )
-    }
-    dlg.onclose = () => {
-      dlg.remove()
-      resolve(paths.find((path) => path.id === dlg.returnValue))
-    }
-    dlg.showModal()
-  })
-}
 /** What the toolbar under the hand is asking for, when a tap on a card should do something else than take it. */
 let handMode: '' | 'banish' | 'listen' = ''
 let settleHand = () => {}
@@ -3481,10 +3450,12 @@ document.addEventListener('click', async (event) => {
     const spokenCard = sim.cardChoices.find((card) => card.id === target.dataset.card)
     const active = sim
     let choice: PathOption | undefined
+    let draft: Allocation | undefined
     try {
       if (!spokenCard || !await inspectTablet(spokenCard,active,progression.state.tuning,target) || active!==sim || modalKind!=='cards') return
       if (spokenCard?.level && (spokenCard.kind === 'manual' || spokenCard.kind === 'power')) {
-        choice = await refineCard(spokenCard, active.optionsFor(spokenCard))
+        draft = active.allocation(spokenCard.id)
+        choice = await refineCard(active, spokenCard, draft, () => audio.rewardCue('slam'))
         if (!choice || sim !== active || modalKind !== 'cards') return
       }
       audio.tablet('choose')
@@ -3494,7 +3465,7 @@ document.addEventListener('click', async (event) => {
       choosing = false
     }
     if (active !== sim || modalKind !== 'cards') return
-    if (!active.chooseCard(target.dataset.card, choice?.id)) {
+    if (!active.chooseCard(target.dataset.card, choice?.id, draft)) {
       // The cards have burnt away already, so a refused pick needs a fresh table.
       if (active.status === 'cards') showCards(true)
       return
