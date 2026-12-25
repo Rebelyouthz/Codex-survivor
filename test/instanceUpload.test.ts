@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Color, InstancedMesh, InstancedBufferAttribute, Matrix4 } from 'three'
+import { ReactionMesh } from '../src/foes.ts'
+import { BufferGeometry, MeshBasicMaterial, Color, InstancedMesh, InstancedBufferAttribute, Matrix4 } from 'three'
 import { Flare } from '../src/flare.ts'
 import { uploadBatch } from '../src/instanceUpload.ts'
 
@@ -75,4 +76,34 @@ test('muzzle ring preserves each live flash across wraps, missed frames, resets 
   emit(2)
   draw()
   f.dispose()
+})
+
+test('moving bodies skip steady tints, restore neutral slots and keep edits across missed draws', () => {
+  const mesh = new ReactionMesh(new BufferGeometry(), new MeshBasicMaterial(), 12)
+  const attr = mesh.instanceColor!
+  const neutral = new Color(0, 0, 0)
+  const flash = new Color(0.13, -0.11, 0.0004)
+  mesh.setColorAt(1, neutral)
+  mesh.flushColors()
+  assert.equal(attr.version, 0)
+  mesh.setColorAt(9, flash)
+  mesh.flushColors()
+  assert.deepEqual(attr.updateRanges, [{ start: 27, count: 3 }])
+  mesh.setColorAt(9, flash)
+  mesh.flushColors()
+  assert.equal(attr.version, 1)
+  mesh.count = 2
+  mesh.setColorAt(1, new Color(0.23, 0.77, 1))
+  mesh.flushColors()
+  assert.deepEqual(attr.updateRanges, [{ start: 3, count: 27 }])
+  assert.equal(attr.array[28], Math.fround(-0.11))
+  attr.clearUpdateRanges()
+  mesh.count = 12
+  mesh.setColorAt(9, neutral)
+  mesh.flushColors()
+  assert.deepEqual(attr.updateRanges, [{ start: 27, count: 3 }])
+  assert.equal(attr.array[28], 0)
+  mesh.geometry.dispose()
+  if (!Array.isArray(mesh.material)) mesh.material.dispose()
+  mesh.dispose()
 })

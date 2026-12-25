@@ -1,5 +1,6 @@
 import { gunProfiles, recoilRate, type Gun } from './gunProfiles.ts'
 export { gunProfiles } from './gunProfiles.ts'
+import { upload, uploadBatch } from './instanceUpload.ts'
 import { LiveSlots } from './liveSlots.ts'
 import { rites, type WardenFinale } from './wardenFinale.ts'
 import { Flare, type Glint } from './flare.ts'
@@ -38,6 +39,7 @@ import * as THREE from 'three'
 import { LivRig, pumpStroke, shellFeed, chamberStroke, leftCycle, pairedSlide } from './livRig.ts'
 import {
   Foes,
+  ReactionMesh,
   ENEMY_KINDS,
   enemyScale,
   foeSize,
@@ -4579,14 +4581,10 @@ export class Actors {
     this.bloodied = Math.max(0, this.bloodied - dt * 0.55)
     for (const mesh of this.batches) {
       if (mesh.count === 0) continue
-      mesh.instanceMatrix.clearUpdateRanges()
-      mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16)
-      mesh.instanceMatrix.needsUpdate = true
-      if (mesh.instanceColor) {
-        mesh.instanceColor.clearUpdateRanges()
-        mesh.instanceColor.addUpdateRange(0, mesh.count * 3)
-        mesh.instanceColor.needsUpdate = true
-      }
+      if (mesh instanceof ReactionMesh) {
+        upload(mesh.instanceMatrix, 0, mesh.count)
+        mesh.flushColors()
+      } else uploadBatch(mesh)
     }
   }
 

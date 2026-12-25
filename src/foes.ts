@@ -1,3 +1,4 @@
+import { upload } from './instanceUpload.ts'
 import { dive } from './shrike.ts'
 import { reaction, type Fall } from './reaction.ts'
 import { BLOWS, footfall, MANNERS, stance, step, type Blow, type Manner } from './manners.ts'
@@ -806,6 +807,7 @@ class Spring {
   at = 0
   speed = 0
   step(dt: number, aim = 0, stiff = 190, damp = 11) {
+    if (this.speed === 0 && this.at === aim) return
     for (let left = dt; left > 0; left -= 1 / 120) {
       const h = Math.min(left, 1 / 120)
       this.speed += ((aim - this.at) * stiff - this.speed * damp) * h
@@ -890,6 +892,40 @@ class RestFrame {
 
 const SOFT = new Set<string>(['katana', 'sun', 'flame', 'mortar', 'lantern', 'censer'])
 
+// A body can move every frame while its reaction colour stays constant. Compare
+// the stored Float32 values, including the neutral colour when a flash ends.
+export class ReactionMesh extends THREE.InstancedMesh {
+  private first = Infinity
+  private end = 0
+
+  constructor(geometry: THREE.BufferGeometry, material: THREE.Material, capacity: number) {
+    super(geometry, material, capacity)
+    this.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3)
+    this.instanceColor.setUsage(THREE.DynamicDrawUsage)
+  }
+
+  override setColorAt(index: number, color: THREE.Color) {
+    const row = this.instanceColor!.array
+    const at = index * 3
+    const r = Math.fround(color.r), g = Math.fround(color.g), b = Math.fround(color.b)
+    if (row[at] === r && row[at + 1] === g && row[at + 2] === b) return
+    row[at] = r
+    row[at + 1] = g
+    row[at + 2] = b
+    this.first = Math.min(this.first, index)
+    this.end = Math.max(this.end, index + 1)
+  }
+
+  flushColors() {
+    if (!this.end) return
+    // Include pending slots even if this frame draws fewer bodies. They may
+    // become visible again with exactly the same colour after a missed draw.
+    upload(this.instanceColor!, this.first, this.end)
+    this.first = Infinity
+    this.end = 0
+  }
+}
+
 // Reuse one skeleton to pose every instance. Only the transforms needed by
 // surface marks and the pose at the instant of defeat persist between frames.
 export class Foes {
@@ -944,11 +980,9 @@ export class Foes {
     this.batches.push(this.bones)
     this.models = figures((name, carving, count = 1) => {
       const capacityPerJoint = count * (capacity + fallenCapacity)
-      const mesh = new THREE.InstancedMesh(carving.geometry(), this.material, capacityPerJoint)
+      const mesh = new ReactionMesh(carving.geometry(), this.material, capacityPerJoint)
       mesh.name = 'foe-' + name
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacityPerJoint * 3), 3)
-      mesh.instanceColor.setUsage(THREE.DynamicDrawUsage)
       mesh.count = 0
       mesh.frustumCulled = false
       this.batches.push(mesh)
@@ -1046,6 +1080,12 @@ export class Foes {
     this.captured.set(body, pose)
   }
 
+  // Most of a crowd samples the same simulation interval, even at variable refresh.
+  private interval = -1
+  private settle = 0
+  private strideRate = 0
+  private advanceRate = 0
+
   live(enemy: Enemy, heading: number, elapsed: number, dt: number) {
     const m = this.motion[enemy.id]
     const p = m.pose
@@ -1090,18 +1130,24 @@ export class Foes {
     const sample = elapsed - m.elapsed
     if (dt > 0 && sample > 0) {
       m.elapsed = elapsed
+      if (sample !== this.interval) {
+        this.interval = sample
+        this.settle = 1 - Math.exp(-sample * 9)
+        this.strideRate = 1 - Math.exp(-sample * 12)
+        this.advanceRate = 1 - Math.exp(-sample * 15)
+      }
       const dx = enemy.x - m.x,
         dy = enemy.y - m.y
       const length = Math.hypot(dx, dy)
       const distance = length / size
       if (length > 0.001 && m.impact > 0.14) {
-        const rate = 1 - Math.exp(-sample * 15)
+        const rate = this.advanceRate
         m.advance = mix(m.advance, (dx * hx + dy * hz) / length, rate)
         m.lateral = mix(m.lateral, (dx * hz - dy * hx) / length, rate)
       }
       const moving = !hovering && !enemy.telegraph && enemy.z < 0.06
       const speed = moving ? distance / sample : 0
-      m.pace = mix(m.pace, speed, 1 - Math.exp(-sample * 9))
+      m.pace = mix(m.pace, speed, this.settle)
       p.run = ram ? (enemy.chargeTime ? 1 : 0) : heavy ? 0 : smooth(m.pace, 1.7, 3)
       p.length = m.manner.stride * (1 + 0.12 * p.run)
       // A planted foot covers exactly the ground the body does while it bears weight.
@@ -1109,7 +1155,7 @@ export class Foes {
       if (moving) p.phase = (p.phase + Math.min(sample * (ram ? 5 : 3.4), distance / cycle)) % 1
       const weight = Math.min(1, speed / 0.79)
       const before = p.stride
-      p.stride = mix(p.stride, weight, 1 - Math.exp(-sample * 12))
+      p.stride = mix(p.stride, weight, this.strideRate)
       // Setting off throws the shoulders back, stopping throws them forward.
       m.nod.speed -= (p.stride - before) * 2.6
       m.x = enemy.x
@@ -1341,7 +1387,7 @@ export class Foes {
     p.pitch += limp * (0.25 + 0.06 * breath)
     p.roll += lead * limp * (0.13 + 0.06 * heave)
     p.nod -= limp * 0.16
-    this.arms(p, m, hovering, heavy, air, snap, breath)
+    this.arms(p, m, hovering, heavy, air, snap, breath, walk)
     this.tint.setRGB(0.19 * p.windup, 0.026 * p.windup, 0)
     if (enemy.swarm) this.tint.setRGB(0.33, 0.072, -0.035)
     if (enemy.shrike) this.tint.setRGB(0.12 + 0.15 * p.windup, 0.046 + p.windup * 0.06, 0.005)
@@ -1372,7 +1418,7 @@ export class Foes {
   }
 
   /** Blend carriage, gait and blow into two arms, then let them lag behind the shoulders. */
-  private arms(p: Pose, m: Motion, hovering: boolean, heavy: boolean, air: number, snap: number, breath: number) {
+  private arms(p: Pose, m: Motion, hovering: boolean, heavy: boolean, air: number, snap: number, breath: number, walk: number) {
     const { arm, swing } = m.manner
     const { wind, strike } = m.blow
     const free = Math.max(0, 1 - p.windup - p.strike)
@@ -1383,7 +1429,7 @@ export class Foes {
       const w = lead ? wind.lead : wind.off
       const s = lead ? strike.lead : strike.off
       // The arm answers the opposite leg.
-      const gait = -side * Math.cos(p.phase * TAU) * p.stride * swing * (1 + 0.35 * p.run)
+      const gait = -side * walk * swing * (1 + 0.35 * p.run)
       const flail = p.stagger * (lead ? 1.05 : 0.6)
       let pitch = arm[0] * free + w[0] * p.windup + s[0] * p.strike + gait * free - flail + taut
       let open = (arm[1] + breath * 0.025) * free + w[1] * p.windup + s[1] * p.strike + p.spread
