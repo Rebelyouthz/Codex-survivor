@@ -1,3 +1,4 @@
+import { uploadBatch } from './instanceUpload.ts'
 import * as T from 'three'
 import { hewnStone, weathered } from './nature.ts'
 import type { CombatSim } from './combat.ts'
@@ -413,7 +414,7 @@ export class RingView {
         dot.updateMatrix()
         group.setMatrixAt(group.count++, dot.matrix)
       }
-      if (group.count) group.instanceMatrix.needsUpdate = true
+      uploadBatch(group)
     }
   }
 }

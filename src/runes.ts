@@ -1,3 +1,4 @@
+import { upload } from './instanceUpload.ts'
 // Experience runes: dark stone tablets thrown out of a fallen foe. Each one
 // tumbles on every axis, lands with a low bounce and lies flat, a white rune
 // glowing in its face inside a frame and edges lit in the colour of its grade.
@@ -299,20 +300,6 @@ function additive(map: THREE.Texture, side: THREE.Side = THREE.FrontSide) {
     toneMapped: false,
     forceSinglePass: true,
   })
-}
-
-// Merge with any changes still waiting for the renderer (e.g. while hidden).
-function upload(attr: THREE.InstancedBufferAttribute, first: number, end: number) {
-  if (end <= first) return
-  const start = first * attr.itemSize
-  const limit = end * attr.itemSize
-  const pending = attr.updateRanges[0]
-  if (pending) {
-    const right = Math.max(limit, pending.start + pending.count)
-    pending.start = Math.min(start, pending.start)
-    pending.count = right - pending.start
-  } else attr.addUpdateRange(start, limit - start)
-  attr.needsUpdate = true
 }
 
 export class RuneView {

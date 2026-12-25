@@ -1,0 +1,78 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Color, InstancedMesh, InstancedBufferAttribute, Matrix4 } from 'three'
+import { Flare } from '../src/flare.ts'
+import { uploadBatch } from '../src/instanceUpload.ts'
+
+test('sparse effects upload exactly the active transform and colour components, including a delayed draw', () => {
+  const mesh = new InstancedMesh(undefined, undefined, 256)
+  mesh.setColorAt(0, new Color(0xffdfbd))
+  const color = mesh.instanceColor!
+  mesh.count = 0
+  uploadBatch(mesh)
+  assert.equal(mesh.instanceMatrix.version, 0)
+  assert.equal(color.version, 0)
+  for (const n of [1, 37, 256, 2]) {
+    mesh.instanceMatrix.clearUpdateRanges()
+    color.clearUpdateRanges()
+    mesh.setMatrixAt(n - 1, new Matrix4().makeTranslation(n, 0, 0))
+    mesh.count = n
+    uploadBatch(mesh)
+    assert.deepEqual(mesh.instanceMatrix.updateRanges, [{ start: 0, count: n * 16 }])
+    assert.deepEqual(color.updateRanges, [{ start: 0, count: n * 3 }])
+  }
+  mesh.count = 12
+  uploadBatch(mesh)
+  assert.deepEqual(color.updateRanges, [{ start: 0, count: 36 }])
+  mesh.dispose()
+})
+
+test('muzzle ring preserves each live flash across wraps, missed frames, resets and idle periods', () => {
+  const f = new Flare(7),
+    c = new Color(0xf0ff00)
+  const rows = ['place', 'aim', 'form', 'tone'].map(
+    (name) => f.mesh.geometry.getAttribute(name) as InstancedBufferAttribute,
+  )
+  const gpu = rows.map((a) => new Float32Array(a.array.length))
+  let serial = 0
+  function emit(n: number) {
+    for (let i = 0; i < n; ++i) f.muzzle('pistol', ++serial, 0, 1, 1, 0, 0.6, 1.3, 1, c)
+    f.step(1 / 60)
+  }
+  function draw() {
+    rows.forEach((a, i) => {
+      for (const { start, count } of a.updateRanges) {
+        assert.ok(start >= 0 && start + count <= a.array.length)
+        gpu[i]!.set(a.array.subarray(start, start + count), start)
+      }
+      const end = f.mesh.geometry.instanceCount * a.itemSize
+      assert.deepEqual(gpu[i]!.slice(0, end), a.array.slice(0, end))
+      a.clearUpdateRanges()
+    })
+  }
+  for (let i = 0; i < 8; i++) {
+    emit(1)
+    for (const a of rows) assert.deepEqual(a.updateRanges, [{ start: (i % 7) * 4, count: 4 }])
+    draw()
+  }
+  emit(5)
+  emit(3)
+  draw()
+  emit(24)
+  draw()
+  const versions = rows.map((a) => a.version)
+  emit(0)
+  f.step(2)
+  assert.equal(f.mesh.visible, false)
+  assert.deepEqual(
+    rows.map((a) => a.version),
+    versions,
+  )
+  emit(1)
+  draw()
+  emit(3)
+  f.clear()
+  emit(2)
+  draw()
+  f.dispose()
+})

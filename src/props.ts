@@ -1,3 +1,4 @@
+import { upload, uploadBatch } from './instanceUpload.ts'
 import * as THREE from 'three'
 import { GRADES } from './deal.ts'
 import { mediaFile } from './media.ts'
@@ -212,9 +213,9 @@ export class PropBatch {
   finish() {
     const { mesh } = this
     if (!mesh.count) return
-    mesh.instanceMatrix.needsUpdate = true
-    this.tint.needsUpdate = true
-    if (this.face) this.face.needsUpdate = true
+    uploadBatch(mesh)
+    upload(this.tint, 0, mesh.count)
+    if (this.face) upload(this.face, 0, mesh.count)
   }
   dispose() {
     this.mesh.geometry.dispose()

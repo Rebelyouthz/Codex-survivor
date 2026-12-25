@@ -1,3 +1,4 @@
+import { uploadBatch } from './instanceUpload.ts'
 import * as T from 'three'
 import type { CombatEvent } from './combat.ts'
 
@@ -246,10 +247,7 @@ export class HunterDamage {
         obj.scale.z *= 1.13
       }
     }
-    if (marks.count) {
-      marks.instanceMatrix.needsUpdate = true
-      marks.instanceColor!.needsUpdate = true
-    }
+    uploadBatch(marks)
     for (const p of this.pieces) {
       if (!p.mesh.visible) continue
       p.age += dt

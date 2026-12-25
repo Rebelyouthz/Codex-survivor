@@ -1,3 +1,4 @@
+import { upload, uploadBatch } from './instanceUpload.ts'
 import * as T from 'three'
 import { unitStone, weathered } from './nature.ts'
 import type { RingDuel } from './ringbreaker.ts'
@@ -178,7 +179,8 @@ class Sheets {
   }
   flush() {
     this.geometry.instanceCount = this.count
-    this.centers.needsUpdate = this.shapes.needsUpdate = true
+    upload(this.centers, 0, this.count)
+    upload(this.shapes, 0, this.count)
     this.count = 0
   }
 }
@@ -318,7 +320,7 @@ export class RingEffects {
     }
     if (d.mode === 'dead' && d.age >= 69 && d.age < 236) this.ash(d)
     this.sheets.flush()
-    this.stones.instanceMatrix.needsUpdate = this.stones.instanceColor!.needsUpdate = true
+    uploadBatch(this.stones)
   }
 
   private fragments(e: Impact, age: number) {

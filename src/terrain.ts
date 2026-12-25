@@ -1,3 +1,4 @@
+import { upload } from './instanceUpload.ts'
 import * as THREE from 'three'
 import { readsTurf, TURF_GLSL } from './turf.ts'
 import { crackMap, ISLE_GROUND } from './blakulla.ts'
@@ -203,8 +204,8 @@ export class Footfalls {
   }
   put(x: number, z: number, angle: number, now: number) {
     this.steps.setXYZW(this.cursor, x, z, angle, now)
+    upload(this.steps, this.cursor, this.cursor + 1)
     this.cursor = (this.cursor + 1) % this.steps.count
-    this.steps.needsUpdate = true
     const g = this.mesh.geometry as THREE.InstancedBufferGeometry
     g.instanceCount = Math.min(this.steps.count, g.instanceCount + 1)
   }

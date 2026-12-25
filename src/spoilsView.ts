@@ -1,3 +1,4 @@
+import { upload, uploadBatch } from './instanceUpload.ts'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { CACHE_TICKS, TRAP } from './spoils.ts'
@@ -1067,8 +1068,8 @@ export class SpoilsView {
     for (const batch of this.batches) batch.finish()
     for (const name in this.fine) this.fine[name as 'chest'].finish()
     if (!this.beams.count) return
-    this.beams.instanceMatrix.needsUpdate = true
-    this.tones.needsUpdate = true
+    uploadBatch(this.beams)
+    upload(this.tones, 0, this.beams.count)
   }
 
   dispose() {

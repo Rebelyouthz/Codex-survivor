@@ -1,3 +1,4 @@
+import { upload, uploadBatch } from './instanceUpload.ts'
 import * as THREE from 'three'
 import { climbBeats, type HaulCue } from './haul.ts'
 import { loadProps, PropBatch, propMaterial, type PropSet } from './props.ts'
@@ -853,7 +854,8 @@ export class Showpiece {
     plaques.finish()
     plaques.mesh.visible = plaques.mesh.count > 0
     runes.visible = runes.count > 0
-    runes.instanceMatrix.needsUpdate = this.runeLook.needsUpdate = true
+    uploadBatch(runes)
+    upload(this.runeLook, 0, runes.count)
   }
 
   dispose() {

@@ -1,3 +1,4 @@
+import { upload } from './instanceUpload.ts'
 import * as THREE from 'three'
 
 /**
@@ -397,7 +398,7 @@ export class Flare {
   private live = 0
   private clock = 0
   private until = 0
-  private dirty = false
+  private written = 0
 
   constructor(size = 96) {
     this.size = size
@@ -471,7 +472,7 @@ export class Flare {
     form.setXYZW(i, width, length, life, sweep)
     tone.setXYZW(i, color.r, color.g, color.b, heat)
     this.until = Math.max(this.until, this.clock + life)
-    this.dirty = true
+    this.written++
   }
 
   /** Out of a barrel at (x, y), height z. */
@@ -553,13 +554,19 @@ export class Flare {
       this.live = this.next = 0
       if (this.clock > 600) this.clock = this.until = 0
     }
-    if (!this.dirty) return
-    this.dirty = false
-    for (const row of this.rows) row.needsUpdate = true
+    if (!this.written) return
+    // Each flash is immutable after emission. On a wrap one contiguous upload
+    // covers both ends. Skipped draws accumulate until Three consumes the range.
+    const cursor = this.next || this.live
+    const wrap = this.written > cursor
+    const first = wrap ? 0 : cursor - this.written
+    const end = wrap ? this.live : cursor
+    this.written = 0
+    for (const row of this.rows) upload(row, first, end)
   }
 
   clear() {
-    this.next = this.live = this.clock = this.until = 0
+    this.written = this.next = this.live = this.clock = this.until = 0
     this.mesh.visible = false
     this.mesh.geometry.instanceCount = 0
   }

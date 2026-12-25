@@ -1,3 +1,4 @@
+import { uploadBatch } from './instanceUpload.ts'
 import * as THREE from 'three'
 import { mediaFile } from './media.ts'
 import { spin } from './motion.ts'
@@ -301,9 +302,7 @@ export class MothWings {
   flush() {
     const { mesh } = this
     mesh.visible = mesh.count > 0
-    if (!mesh.count) return
-    mesh.instanceMatrix.needsUpdate = true
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+    uploadBatch(mesh)
   }
   dispose() {
     this.mesh.geometry.dispose()

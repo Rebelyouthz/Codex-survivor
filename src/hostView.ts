@@ -1,3 +1,4 @@
+import { uploadBatch } from './instanceUpload.ts'
 import * as THREE from 'three'
 import type { CombatEvent, CombatSim } from './combat.ts'
 import { FOURTH, FOURTH_AT, turned, type Hazard } from './host.ts'
@@ -587,7 +588,7 @@ export class HostView {
     send(this.floors, this.floorCount, [this.floorAt, this.floorLook])
     this.bells.visible = bells > 0
     this.bells.count = bells
-    if (bells) this.bells.instanceMatrix.needsUpdate = true
+    uploadBatch(this.bells)
     this.seen = this.cardCount + this.ringCount + this.floorCount + bells
   }
   /** For the measuring tools. */

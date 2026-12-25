@@ -1,3 +1,4 @@
+import { upload, uploadBatch } from './instanceUpload.ts'
 import * as THREE from 'three'
 import type { CombatEvent, CombatSim, Enemy } from './combat.ts'
 import { FLIGHT, SLIME, type Bug } from './flies.ts'
@@ -532,7 +533,8 @@ export class FliesView {
     this.pools.visible = n > 0
     if (n) {
       this.pools.material.uniforms.time!.value = this.time
-      this.pools.instanceMatrix.needsUpdate = this.poolShape.needsUpdate = true
+      uploadBatch(this.pools)
+      upload(this.poolShape, 0, n)
     }
     let g = 0
     for (const glob of sim.flies.globs) {
@@ -549,7 +551,7 @@ export class FliesView {
     }
     this.globs.count = g
     this.globs.visible = g > 0
-    if (g) this.globs.instanceMatrix.needsUpdate = true
+    uploadBatch(this.globs)
   }
 
   clear() {

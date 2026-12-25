@@ -1,3 +1,4 @@
+import { uploadBatch } from './instanceUpload.ts'
 import { approach, bridgeHeight, pasture, trails } from './petTrails.ts'
 import { lineDistance } from './forms.ts'
 import * as THREE from 'three'
@@ -414,7 +415,7 @@ export class PetsView {
       this.spirits.setColorAt(i, this.tone.setScalar(light))
     }
     this.spirits.count = count
-    this.spirits.instanceMatrix.needsUpdate = this.spirits.instanceColor!.needsUpdate = true
+    uploadBatch(this.spirits)
     this.spirits.visible = true
   }
 
