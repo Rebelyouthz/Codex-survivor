@@ -12,6 +12,7 @@ import {
   inherit,
   levelCap,
   petDamage,
+  petWait,
   petGift,
   PETS,
   PET_SPECIES,
@@ -347,4 +348,52 @@ test('three Relic Grims produce one Mythical that lands finite hits in combat', 
     if (hit) return assert.ok(Number.isFinite(hit.power) && hit.power > 0)
   }
   assert.fail('Grim never hit a target')
+})
+
+test('adult kits keep separate slots, scale live values and survive reloads without sharing', () => {
+  const g = hatchery({ pets: [grown('a', 'grim', 'Rare', 5), grown('b', 'grim', 'Rare', 6)] })
+  assert.ok(!g.fitPet('a', 'charm', 'brass'))
+  assert.ok(!g.fitPet('b', 'harness', 'amber' as never))
+  assert.ok(g.fitPet('b', 'harness', 'fang'))
+  assert.ok(g.fitPet('b', 'charm', 'brass'))
+  const saved = new Progression(g.state)
+  const b = petBuild(saved.state.pets[1]!)
+  const plain = { ...b, harness: undefined, charm: undefined }
+  assert.equal(petDamage(b), petDamage(plain) * 1.22)
+  assert.equal(petWait(b), petWait(plain) * 1.1)
+  assert.equal(field(b).pet!.haste, field(plain).pet!.haste * 1.18)
+  assert.ok(saved.fitPet('b', 'harness', 'reed'))
+  assert.ok(saved.fitPet('b', 'charm', 'amber'))
+  const changed = petBuild(saved.state.pets[1]!)
+  assert.equal(petGift(changed).value, petGift(plain).value * 1.2)
+  assert.ok(petWait(changed) < petWait(plain))
+  assert.ok(saved.fitPet('b', 'charm', undefined))
+  assert.ok(!saved.state.pets[0]!.harness)
+})
+test('merges never eat a protected, deployed or patrolling companion', () => {
+  const game = hatchery({ pets: ['a', 'b', 'c', 'd', 'e'].map((id) => grown(id, 'corbie')) })
+  assert.ok(game.leadPet('b') && game.assignPet('c', 'patrol') && game.favouritePet('d'))
+  const g = new Progression(game.state)
+  assert.ok(!g.mergePets('a'))
+  assert.ok(g.favouritePet('d') && g.mergePets('a'))
+  assert.deepEqual(
+    g.state.pets.map((p) => p.id),
+    ['a', 'b', 'c'],
+  )
+})
+test('trail pins are banked once, never pay for an invalid parent, and force the selected trait', () => {
+  const g = hatchery({
+    unlockedStage: 4,
+    pets: [grown('a', 'grim'), grown('b', 'corbie', 'Rare', 5, ['keen', 'swift'])],
+  })
+  assert.ok(g.beginPath(1, 'birds', 0))
+  for (let i = 0; i < 3; i++) assert.ok(g.bankRoom('birds', i))
+  assert.ok(!g.bankRoom('birds', 2))
+  const saved = new Progression(g.state)
+  assert.equal(saved.state.broodPins, 1)
+  assert.ok(!saved.breedPets('b', 'a', () => 0, 'fierce'))
+  assert.equal(saved.state.resources.essence, 90)
+  assert.ok(saved.breedPets('b', 'a', () => 0, 'swift'))
+  assert.equal(saved.state.broodPins, 0)
+  assert.deepEqual(saved.state.pets.at(-1)!.traits.slice(0, 2), ['swift', 'fierce'])
 })

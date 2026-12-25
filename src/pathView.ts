@@ -126,7 +126,7 @@ export function stoneChoice(game: Progression, extra = false) {
   const offset = unlocked && extra ? 3 : 0
   const sealed = sunSeal === 'bound'
   const grade = game.stoneGrade
-  return `<span class="kicker">${paths[stage - 1].title} · ${3 + game.state.paths.tier} fragments secured</span>
+  return `<span class="kicker">${paths[stage - 1].title} · ${3 + game.state.paths.tier} fragments · Brood pins ${game.state.broodPins} of 3</span>
   <h2 id="modal-heading">${sealed ? 'Sun Seal' : 'Keep one stone'}</h2>
   <p>${sealed ? 'Choose one Legendary stone. Win in Giza to recharge the seal.' : 'Drill a socket at the Forge for three fragments. Taking a stone out is free.'}</p>
   ${game.state.paths.dies ? `<small>Forge · ${discovery(game.state.paths.dies - 1)} available in Mods</small>` : ''}

@@ -126,7 +126,18 @@ export const petNeed = (level: number) => Math.round(30 + 14 * level + 1.6 * lev
 export const ADULT_AT = 4
 export const FEED_XP = 60
 
-export type PetBuild = {
+export const PET_RIG = {
+  harness: {
+    fang: ['Boarhide', '+22% strike damage · 10% longer rest'],
+    reed: ['Reed braid', '20% faster strikes · −8% strike damage'],
+  },
+  charm: {
+    brass: ['Brass bell', '+18% call charge from time and kills'],
+    amber: ['Amber', '+20% to the gift you receive'],
+  },
+} as const
+export type PetRig = { -readonly [K in keyof typeof PET_RIG]?: keyof (typeof PET_RIG)[K] }
+export type PetBuild = PetRig & {
   species: PetSpecies
   /** 0 to 5, Common to Mythical. */
   grade: number
@@ -137,13 +148,21 @@ export type PetBuild = {
 const has = (pet: { traits: readonly TraitId[] }, trait: TraitId) => pet.traits.includes(trait)
 export const petMight = (pet: PetBuild) =>
   might[pet.grade]! * (1 + 0.055 * (pet.level - 1)) * (pet.young ? 0.7 : 1) * (has(pet, 'fierce') ? 1.25 : 1)
-export const petDamage = (pet: PetBuild) => PETS[pet.species].strike.damage * petMight(pet)
-export const petWait = (pet: PetBuild) => PETS[pet.species].strike.wait / (has(pet, 'swift') ? 1.25 : 1)
+export const petDamage = (pet: PetBuild) =>
+  PETS[pet.species].strike.damage * petMight(pet) * (pet.harness === 'fang' ? 1.22 : pet.harness === 'reed' ? 0.92 : 1)
+export const petWait = (pet: PetBuild) =>
+  (PETS[pet.species].strike.wait / (has(pet, 'swift') ? 1.25 : 1)) *
+  (pet.harness === 'fang' ? 1.1 : pet.harness === 'reed' ? 1 / 1.2 : 1)
 /** Seconds before it can be called on again when nothing falls. Kills shorten it. */
-export const callHaste = (pet: PetBuild) => (1 + 0.06 * pet.grade) * (has(pet, 'loyal') ? 1.35 : 1)
+export const callHaste = (pet: PetBuild) =>
+  (1 + 0.06 * pet.grade) * (has(pet, 'loyal') ? 1.35 : 1) * (pet.charm === 'brass' ? 1.18 : 1)
 export function petGift(pet: PetBuild) {
   const { kind, amount } = PETS[pet.species].gift
-  const value = amount * (1 + 0.22 * pet.grade + 0.025 * (pet.level - 1)) * (has(pet, 'oldsoul') ? 1.4 : 1)
+  const value =
+    amount *
+    (1 + 0.22 * pet.grade + 0.025 * (pet.level - 1)) *
+    (has(pet, 'oldsoul') ? 1.4 : 1) *
+    (pet.charm === 'amber' ? 1.2 : 1)
   return { kind, value: pet.young ? value * 0.6 : value }
 }
 export function giftText(pet: PetBuild) {

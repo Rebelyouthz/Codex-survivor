@@ -515,3 +515,9 @@ Each is an alternative member of an existing inscription family. The first artif
 **Passives** · Steady Hand tightens spread after standing still for 0.4 seconds. Two Breaths protects you after a perfect reload. Last Rivet increases knockback against heavy targets between 65% and 50% health.
 
 **Environment** · Storm Rod electrifies up to three targets in Waterfall. Glass Path lays three shards along a dash, hitting each enemy once when they shatter. Directed Fall speeds up felling and increases trunk damage along the direction of your final hit.
+
+### Companion gear and inheritance
+
+Choose a harness at adulthood and a charm at level 6 in the Hatchery. Refit for free. Boarhide gives 22% more damage with 10% longer rest. Reed braid raises strike rate by 20% for 8% less damage per strike. Brass bell adds 18% to call charge from time and kills. Amber strengthens the passive gift by 20%. The displayed call time assumes no kills or gem bonuses.
+
+Clear all three rooms of a trail to bank a brood pin (hold up to three). Select a grown companion resting at home and a second parent. With a pin, choose a guaranteed trait from the first parent. Breeding keeps both adults. Merging instead consumes the two indicated companions. A star protects favourites, and companions on patrol or expedition cannot be consumed. The selected companion is always retained.

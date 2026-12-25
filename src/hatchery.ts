@@ -1,5 +1,8 @@
 import { FEATS } from './feats.ts'
 import {
+  PET_RIG,
+  callHaste,
+  type TraitId,
   giftText,
   levelCap,
   MOST_TRAITS,
@@ -110,11 +113,17 @@ function stage(desk: Desk, pet: Pet) {
       desk,
       pet.species,
       kind.strike.name,
-      kind.strike.text,
+      kind.strike.text + ' · ' + kind.element + ' · ' + kind.strike.reach + ' m',
       Math.round(petDamage(build)) + ' dmg · ' + seconds(petWait(build)) + ' s',
     ),
     fact(desk, giftIcon[kind.gift.kind], kind.gift.name, 'Always on while it follows you.', giftText(build)),
-    fact(desk, 'feat-' + kind.call, FEATS[kind.call].name, kind.callText, 'every ' + FEATS[kind.call].recharge + ' s'),
+    fact(
+      desk,
+      'feat-' + kind.call,
+      FEATS[kind.call].name,
+      kind.callText,
+      'up to ' + seconds(FEATS[kind.call].recharge / callHaste(build)) + ' s',
+    ),
   )
   card.append(facts)
   const traits = make('ul', 'pet-traits')
@@ -136,6 +145,15 @@ function stage(desk: Desk, pet: Pet) {
 
   const actions = make('div', 'hideout-actions')
   const { essence } = game.state.resources
+  const fav = desk.action(
+    'favourite-' + pet.id,
+    pet.favourite ? '★ Protected' : '☆ Protect',
+    () => game.favouritePet(pet.id),
+    false,
+    pet.favourite ? 'Protection lifted.' : 'Safe from merges.',
+  )
+  fav.setAttribute('aria-pressed', String(!!pet.favourite))
+  actions.append(fav)
   if (egg)
     actions.append(
       desk.priced(
@@ -144,6 +162,29 @@ function stage(desk: Desk, pet: Pet) {
       ),
     )
   else {
+    const rig = make('div', 'pet-rig')
+    for (const slot of ['harness', 'charm'] as const) {
+      const lock = slot === 'harness' ? 4 : 6
+      const title = slot === 'harness' ? 'Harness' : 'Charm'
+      const row = make('div')
+      const locked = pet.stage !== 'adult' || pet.level < lock
+      row.append(make('strong', '', title + (locked ? ' · Lv ' + lock : '')))
+      for (const [id, [name, detail]] of Object.entries(PET_RIG[slot])) {
+        const selected = pet[slot] === id
+        const part = desk.action(
+          'fit-' + pet.id + '-' + id,
+          (selected ? '✓ ' : '') + name,
+          () => game.fitPet(pet.id, slot, selected ? undefined : (id as NonNullable<Pet[typeof slot]>)),
+          locked,
+          selected ? title + ' removed.' : name + ' fitted.',
+        )
+        part.setAttribute('aria-pressed', String(selected))
+        part.append(make('small', '', detail))
+        row.append(part)
+      }
+      rig.append(row)
+    }
+    card.append(rig)
     const orders = make('div', 'hideout-actions')
     for (const mode of ['roam', 'follow', 'stay'] as const) {
       const selected = (pet.campMode ?? 'roam') === mode
@@ -222,7 +263,11 @@ function stage(desk: Desk, pet: Pet) {
     if (next) {
       const trio = petTrio(game.state.pets, pet.id)
       const alike = game.state.pets.filter(
-        (p) => p.species === pet.species && p.rarity === pet.rarity && p.stage !== 'egg',
+        (p) =>
+          p.species === pet.species &&
+          p.rarity === pet.rarity &&
+          p.stage !== 'egg' &&
+          (p === pet || (!p.favourite && p.assignment === 'home')),
       ).length
       const merge = desk.action(
         'merge-' + pet.id,
@@ -234,6 +279,20 @@ function stage(desk: Desk, pet: Pet) {
       merge.dataset.rarity = next.toLowerCase()
       merge.classList.add('pet-merge')
       actions.append(merge)
+      if (trio) {
+        const lost = trio
+          .slice(1)
+          .map(
+            (p) =>
+              '#' +
+              (game.state.pets.indexOf(p) + 1) +
+              ' · Lv ' +
+              p.level +
+              ' · ' +
+              p.traits.map((t) => TRAITS[t].name).join(', '),
+          )
+        actions.append(make('p', 'pet-loss', 'Keep this ' + kind.name + '. Merge consumes ' + lost.join(' and ') + '.'))
+      }
     }
   }
   card.append(actions)
@@ -257,13 +316,27 @@ function stage(desk: Desk, pet: Pet) {
           detail: p.rarity + ' · ' + p.traits.map((t) => TRAITS[t].name).join(', '),
         })),
       )
+      const pins = game.state.broodPins
+      const bind = desk.pick('Pass on a trait', [
+        { id: '', label: 'Natural inheritance' },
+        ...pet.traits.map((t) => ({ id: t, label: TRAITS[t].name + ' · 1 pin', detail: TRAITS[t].text })),
+      ])
+      bind.disabled = !pins
       nest.append(
+        make(
+          'p',
+          '',
+          'Breed keeps both parents. One trait from each when different, with a 22% chance of a third roll. Pin a trait from this parent. Finish a trail for a pin · ' +
+            pins +
+            ' / 3 held.',
+        ),
         partner,
+        bind,
         desk.priced(
           desk.action(
             'breed-' + pet.id,
             'Breed',
-            () => game.breedPets(pet.id, partner.value),
+            () => game.breedPets(pet.id, partner.value, Math.random, (bind.value || undefined) as TraitId | undefined),
             essence < 3 || game.state.pets.length >= MOST_PETS,
             'A new egg lies in the nest.',
           ),
@@ -342,7 +415,17 @@ function herd(desk: Desk, pets: Pet[], shown: string) {
       'aria-label',
       [petName(pet), pet.rarity, egg ? '' : 'level ' + pet.level, mark].filter(Boolean).join(', '),
     )
-    tile.append(petFace(pet.species, egg), make('span', '', egg ? 'Egg' : 'Lv ' + pet.level))
+    tile.append(
+      petFace(pet.species, egg),
+      make(
+        'span',
+        '',
+        (pet.favourite ? '★ ' : '') +
+          '#' +
+          (desk.game.state.pets.indexOf(pet) + 1) +
+          (egg ? ' Egg' : ' Lv ' + pet.level),
+      ),
+    )
     if (mark && !egg) tile.append(make('b', '', mark))
     if (petTrio(pets, pet.id)) tile.dataset.trio = ''
     tile.onclick = () => desk.look(pet.id)

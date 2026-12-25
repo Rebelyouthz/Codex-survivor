@@ -24,6 +24,8 @@ import {
   rollTraits,
   TRAIT_IDS,
   type PetAssignment,
+  PET_RIG,
+  type PetRig,
   type PetBuild,
   type PetSpecies,
   type PetStage,
@@ -397,7 +399,8 @@ function meld(state: Bag, base: Item, donors: readonly Item[]) {
   return true
 }
 
-export type Pet = {
+export type Pet = PetRig & {
+  favourite?: boolean
   id: string
   species: PetSpecies
   stage: PetStage
@@ -417,15 +420,24 @@ export const petBuild = (pet: Pet): PetBuild => ({
   level: pet.level,
   young: pet.stage !== 'adult',
   traits: pet.traits,
+  harness: pet.harness,
+  charm: pet.charm,
 })
 /** Three alike that can become one of the next rarity, or nothing. The strongest leads. */
 export function petTrio(pets: readonly Pet[], id: string): Pet[] | undefined {
   const lead = pets.find((pet) => pet.id === id)
   if (!lead || lead.stage === 'egg' || lead.rarity === 'Mythical') return undefined
   const kin = pets
-    .filter((pet) => pet !== lead && pet.species === lead.species && pet.rarity === lead.rarity && pet.stage !== 'egg')
-    // Those that are busy or grown stay out of it for as long as there are others.
-    .sort((a, b) => Number(a.assignment !== 'home') - Number(b.assignment !== 'home') || a.level - b.level)
+    .filter(
+      (pet) =>
+        pet !== lead &&
+        !pet.favourite &&
+        pet.assignment === 'home' &&
+        pet.species === lead.species &&
+        pet.rarity === lead.rarity &&
+        pet.stage !== 'egg',
+    )
+    .sort((a, b) => a.level - b.level)
   return kin.length < 2 ? undefined : [lead, kin[0]!, kin[1]!]
 }
 function growPet(pet: Pet, xp: number) {
@@ -754,6 +766,7 @@ export type ProgressionState = {
     equipped: Partial<Record<EquipmentSlot, string>>
   }
   pets: Pet[]
+  broodPins: number
   milestones: number[]
   records: Record<RecordMode, RunRecord>
   stats: { deaths: number; extractions: number; victories: number }
@@ -966,6 +979,9 @@ export function normalizeSave(raw: unknown): ProgressionState {
       level,
       xp: Math.min(petNeed(level) - 1, count(pet.xp)),
       traits: traits.slice(0, MOST_TRAITS),
+      ...(pet.favourite === true && { favourite: true }),
+      ...(stage === 'adult' && hasKey(PET_RIG.harness, pet.harness) && { harness: pet.harness }),
+      ...(stage === 'adult' && level >= 6 && hasKey(PET_RIG.charm, pet.charm) && { charm: pet.charm }),
       ...(pet.spent === true && { spent: true }),
     })
   }
@@ -1140,6 +1156,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
     },
     inventory: { items: [...items.values()], equipped, ...(Object.keys(holsters).length && { holsters }) },
     pets: [...pets.values()],
+    broodPins: Math.min(3, count(saved.broodPins)),
     milestones: [...new Set(list(saved.milestones).filter(isMilestone))].sort((a, b) => a - b),
     records: keyed(RECORD_MODES, (mode) => {
       const best = record(record(saved.records)[mode])
@@ -2161,12 +2178,14 @@ export class Progression {
     return sunSeal === 'bound' ? RARITIES.indexOf('Legendary') : stage - 1
   }
   bankRoom(id: string, room: number) {
-    return this.#change(({ paths }) => {
+    return this.#change((state) => {
+      const { paths } = state
       if (!id || !this.pathOpen(paths.stage) || paths.run !== id || room !== paths.rooms || room >= 3) return false
       paths.fragments++
       paths.rooms++
       paths.pending = paths.rooms === 3
       if (paths.pending) {
+        state.broodPins = Math.min(3, state.broodPins + 1)
         paths.dies = Math.min(maxDies, paths.dies + 1)
         paths.clears[paths.stage - 1] = Math.max(paths.clears[paths.stage - 1], paths.tier + 1)
         paths.fragments += paths.tier
@@ -2455,7 +2474,8 @@ export class Progression {
           lead.level = pet.level
           lead.xp = pet.xp
         }
-        if (pet.assignment === 'expedition') lead.assignment = 'expedition'
+        lead.harness ??= pet.harness
+        lead.charm ??= pet.charm
         // Its own nature comes first, then room for what the others were.
         for (const trait of pet.traits)
           if (lead.traits.length < MOST_TRAITS && !lead.traits.includes(trait)) lead.traits.push(trait)
@@ -2465,6 +2485,34 @@ export class Progression {
     })
   }
 
+  favouritePet(id: string) {
+    return this.#change(({ pets }) => {
+      const pet = pets.find((p) => p.id === id)
+      if (!pet) return false
+      if (pet.favourite) delete pet.favourite
+      else pet.favourite = true
+      return true
+    })
+  }
+  fitPet<K extends keyof PetRig>(id: string, slot: K, gear: PetRig[K]) {
+    return this.#change(({ pets }) => {
+      const pet = pets.find((p) => p.id === id)
+      if (
+        !pet ||
+        pet.stage !== 'adult' ||
+        !Object.hasOwn(PET_RIG, slot) ||
+        (slot === 'charm' && pet.level < 6) ||
+        pet[slot] === gear
+      )
+        return false
+      if (gear === undefined) delete pet[slot]
+      else {
+        if (typeof gear !== 'string' || !Object.hasOwn(PET_RIG[slot], gear)) return false
+        Object.assign(pet, { [slot]: gear })
+      }
+      return true
+    })
+  }
   directPet(id: string, mode: 'follow' | 'stay' | 'roam') {
     return this.#change((state) => {
       const pet = state.pets.find((p) => p.id === id)
@@ -2506,16 +2554,24 @@ export class Progression {
   }
 
   /** Any two grown ones. The egg takes after one of them, and has something from both. */
-  breedPets(firstId: string, secondId: string, random: () => number = Math.random) {
+  breedPets(firstId: string, secondId: string, random: () => number = Math.random, lock?: TraitId) {
     if (firstId === secondId) return false
     return this.#change((state) => {
       const parents = state.pets.filter((pet) => pet.id === firstId || pet.id === secondId)
       if (parents.length !== 2 || state.pets.length >= MOST_PETS) return false
       if (parents.some((pet) => pet.stage !== 'adult' || pet.assignment !== 'home' || pet.spent)) return false
-      if (!pay(state, { essence: 3 })) return false
+      if (parents[0]!.id !== firstId) parents.reverse()
       const [a, b] = parents as [Pet, Pet]
+      if (lock !== undefined && (!a.traits.includes(lock) || !state.broodPins)) return false
+      if (!pay(state, { essence: 3 })) return false
+      if (lock !== undefined) state.broodPins--
       const grade = bredGrade(RARITIES.indexOf(a.rarity), RARITIES.indexOf(b.rarity), random())
-      layEgg(state, random() < 0.5 ? a.species : b.species, RARITIES[grade]!, inherit(a.traits, b.traits, random))
+      layEgg(
+        state,
+        random() < 0.5 ? a.species : b.species,
+        RARITIES[grade]!,
+        inherit(lock ? [lock] : a.traits, b.traits, random),
+      )
       a.spent = b.spent = true
       return true
     })

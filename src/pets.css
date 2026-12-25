@@ -222,3 +222,46 @@
     }
   }
 }
+.pet-rig {
+  display: grid;
+  gap: 10px;
+  padding: 8px 14px 14px;
+}
+.pet-rig > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.pet-rig strong {
+  grid-column: 1/-1;
+  color: #e4ca94;
+  font: 600 13px var(--sans);
+}
+.pet-rig button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  height: auto;
+  white-space: normal;
+  gap: 4px;
+  padding: 10px;
+  font-size: 14px;
+}
+.pet-rig button small {
+  color: #bcd3d0;
+  font: 400 12px/1.35 var(--sans);
+}
+.pet-rig button[aria-pressed='true'] {
+  border-color: #87eaba;
+  color: #a0f0c5;
+  background: linear-gradient(130deg, #20473b, #12282b);
+}
+.pet-loss,
+.pet-breed > p {
+  flex: 1 1 100%;
+  font: 400 13px/1.4 var(--sans);
+}
+.pet-loss {
+  color: #ffd090;
+}
