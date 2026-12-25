@@ -32,6 +32,9 @@ export function cardMetric(
   if (ALL_CALLING_CARDS.some((card) => card.id === id)) return callingMetric(id, n)
   const strength = 1 + POWER_QUALITY * quality
 
+  if (id === 'supply-rounds') return '+50% reserves · +3 charge'
+  if (id === 'supply-health') return 'Heal up to 45 HP'
+  if (id === 'overdrive') return '+8% base damage · +10 max HP'
   const form = run?.hasForm?.(id)
   const mask = tuning[slot] ?? 0,
     a = !!(mask & 1),
@@ -163,7 +166,7 @@ export function cardMetric(
       number(4 + 0.4 * n + 0.8 * branch('echo') + (a ? 1.5 : 0)) +
       ' m · ' +
       (b ? '+50% pull strength' : 'Pulls in targets'),
-    edge: '+' + number(18 * p) + ' % damage',
+    edge: '+' + number(18 * p + 4 * branch('p1')) + ' % damage',
     tempo: '+' + number(13 * p) + ' % tempo',
     pierce:
       '+' +
@@ -172,15 +175,15 @@ export function cardMetric(
       ' per bullet' +
       (rank > 3 ? ' · +' + (rank - 3) * 2.5 + '% damage' : ''),
     split: '+1 projectile per gun · +1 blade · +' + number(4 * p) + '% side damage',
-    stride: '+' + number(9 * p) + ' % speed rating',
+    stride: '+' + number(9 * p + 3 * branch('p1')) + ' % speed rating',
     vital:
       '+' +
       Math.round((rank > 4 ? 9 : 18) * (c.worth === undefined ? 1 : STRENGTH[c.rarity])) +
       ' max HP · heal ' +
       Math.round((rank > 4 ? 14 : 24) * (c.worth === undefined ? 1 : STRENGTH[c.rarity])),
     vamp: '+' + number(3 * p) + ' HP every sixth defeat',
-    stock: '+' + number(8 * p) + ' % special damage',
-    field: '+' + number(0.65 * n) + ' m pickup radius',
+    stock: '+' + number(8 * p + 5 * branch('p3')) + ' % special damage',
+    field: '+' + number(0.65 * n + 0.18 * branch('p1')) + ' m pickup radius',
     focus: '+' + number(20 * p) + ' % base charge',
     'electric-shot': '+' + number(13 * p) + ' % electric shot damage',
     thorns: number(12 * n) + ' damage on parry',

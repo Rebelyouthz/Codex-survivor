@@ -6,7 +6,10 @@
 import { CombatSim } from '../src/combat.ts'
 import { prepareRoom, trailGrid } from './trail-grid.ts'
 import { gate, paths } from '../src/paths.ts'
-const args = process.argv.slice(2)
+// Compare a blade user who holds the edge of a swing with the original straight approach.
+// node scripts/trail-runs.mjs 30 --threat=12 --footwork
+const footwork = process.argv.includes('--footwork')
+const args = process.argv.slice(2).filter(arg => arg !== '--footwork')
 const samples = args[0]?.startsWith('--') ? 30 : Number(args.shift() ?? 30)
 if (!Number.isSafeInteger(samples) || samples < 1 || args.length > 1)
   throw Error('Expected a positive seed count followed by at most one tier or threat selector')
@@ -84,8 +87,9 @@ function play(seed, stage, kit, sample) {
       dy = goal.y - p.y,
       r = Math.hypot(dx, dy) || 1
     const ranged = near && !path.clear && s.currentWeapon !== 'katana'
-    const go = ranged && r < 4 ? -0.5 : 1,
-      side = ranged && r < 7 ? 0.78 : 0
+    const circle = footwork && near && !path.clear && !ranged
+    const go = ranged && r < 4 ? -0.5 : circle && r < 1.7 ? -0.42 : 1,
+      side = ranged && r < 7 ? 0.78 : circle && r < 2.45 ? 0.72 : 0
     input.moveX = (go * dx + side * dy) / r
     input.moveY = (go * dy - side * dx) / r
     input.aimX = dx / r
@@ -102,7 +106,7 @@ function play(seed, stage, kit, sample) {
     seed,
     stage,
     ...sample,
-    kit: kit.name,
+    kit: footwork ? 'blade-footwork' : kit.name,
     seconds: +s.elapsed.toFixed(2),
     rooms,
     fragments: sample.interpolated ? null : times.length + (times.length === 3 ? sample.trailTier : 0),
@@ -115,6 +119,6 @@ function play(seed, stage, kit, sample) {
   }
 }
 for (const sample of grid)
-  for (const kit of sets)
+  for (const kit of footwork ? sets.slice(0, 1) : sets)
     for (let stage = 1; stage <= paths.length; stage++)
       for (let n = 0; n < samples; n++) console.log(JSON.stringify(play(7100 + n, stage, kit, sample)))

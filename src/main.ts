@@ -4041,8 +4041,8 @@ document.addEventListener('click', async (event) => {
     let draft: Allocation | undefined
     try {
       if (!spokenCard || !await inspectTablet(spokenCard,active,progression.state.tuning,target) || active!==sim || modalKind!=='cards') return
-      if (spokenCard?.level && (spokenCard.kind === 'manual' || spokenCard.kind === 'power')) {
-        draft = active.allocation(spokenCard.id)
+      if (active.optionsFor(spokenCard).length) {
+        if (spokenCard.kind === 'manual' || spokenCard.kind === 'power') draft = active.allocation(spokenCard.id)
         choice = await refineCard(active, spokenCard, draft, () => audio.rewardCue('slam'))
         if (!choice || sim !== active || modalKind !== 'cards') return
       }

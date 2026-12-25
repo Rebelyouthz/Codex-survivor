@@ -1,3 +1,4 @@
+import { fieldOptions } from './fieldPaths.ts'
 import type { CardChoice, SurvivorPowerId, WeaponId } from './combat.ts'
 
 export const MAX_RANK = 8
@@ -9,6 +10,7 @@ export function passiveWeight(rank: number) {
   return rank <= 3 ? rank : 3 + 0.4 * (rank - 3)
 }
 export type PathId =
+  | 'p1' | 'p2' | 'p3' | 'p4' | 'p5'
   | 'focus'
   | 'rapid'
   | 'reserve'
@@ -195,6 +197,8 @@ export function pathsFor(
   hurt: boolean,
   all = false,
 ) {
+  const field = fieldOptions(card, ranks)
+  if (field) return field
   const choices: PathOption[] = []
   if (!card.level || !(card.kind === 'manual' || card.kind === 'power')) return choices
   function add(id: PathId, route: Route, cap: number) {

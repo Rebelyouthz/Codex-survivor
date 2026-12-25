@@ -23,7 +23,7 @@ import { linkHint } from './pathAtlas.ts'
 import { lootIcon } from './rewards.ts'
 
 export const pairFor = (id: string) => unisons.find(([a, b]) => a === id || b === id)
-export const oneShot = (card: CardChoice) => card.kind === 'slot' || card.id.startsWith('supply-')
+export const oneShot = (card: CardChoice) => card.kind === 'slot' || card.id.startsWith('supply-') || card.id === 'overdrive'
 
 /** A projection keeps the offer grade and existing paths constant. Nothing in the run is rolled or spent. */
 export function rankTable(card: CardChoice, run: CombatSim, tuning: Tuning) {
@@ -52,7 +52,7 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
   dialog.setAttribute('aria-label', card.title)
   dialog.style.setProperty('--tone', button.style.getPropertyValue('--rarity'))
   const pair = pairFor(card.id)
-  const paths = card.level && ['manual', 'power'].includes(card.kind) ? run.optionsFor(card) : []
+  const paths = run.optionsFor(card)
   const line = (label: string, value: string) =>
     '<div class="facts"><b>' + label + '</b><span>' + value + '</span></div>'
   const row = oneShot(card) ? [] : rankTable(card, run, tuning)
@@ -115,7 +115,8 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
               : ''),
         )
       : '',
-    ...paths.map((p) => line(p.title, p.text + ' · ' + (p.picked + 1) + '/' + p.cap)),
+    paths.length ? '<h3>Choose one bonus</h3>' : '',
+    ...paths.map((p) => line(p.title, p.text + (p.cap > 1 ? ' · ' + (p.picked + 1) + '/' + p.cap : ''))),
     row.length > 1
       ? '<h3>Future ranks</h3><p>Same rarity and current paths. Future bonuses and enemy defences are excluded.</p>' +
         row
@@ -227,7 +228,7 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
   if (eclipse) metric.textContent = '100 base · 35 outer ring · +1 free slot'
   if (card.kind === 'slot') metric.textContent = slotLine(card.id, run)
   const growth = node('span', 'card-growth')
-  if (card.kind === 'slot' || card.id.startsWith('supply-')) growth.textContent = 'At once'
+  if (oneShot(card)) growth.textContent = 'On pick · Choose 1 bonus'
   else {
     growth.textContent = card.level ? 'Rank ' + card.level + ' → ' + card.nextLevel : 'New · Rank ' + card.nextLevel
     const track = node('span', 'pips')

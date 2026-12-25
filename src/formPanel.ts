@@ -2,7 +2,7 @@ import type { CombatSim } from './combat.ts'
 import type { PathOption } from './refinement.ts'
 import { linkHint } from './pathAtlas.ts'
 import { lootIcon } from './rewards.ts'
-import { rarityColors } from './tablet.ts'
+import { rarityColors, oneShot } from './tablet.ts'
 import { formFor, points, spent, type Allocation } from './forms.ts'
 import type { CardChoice } from './combat.ts'
 
@@ -58,7 +58,7 @@ export function formPanel(root: HTMLElement, card: CardChoice, draft: Allocation
   }
   draw()
 }
-export function refineCard(run: CombatSim, card: CardChoice, draft: Allocation, confirmSound: () => void) {
+export function refineCard(run: CombatSim, card: CardChoice, draft: Allocation | undefined, confirmSound: () => void) {
   return new Promise<PathOption | undefined>((resolve) => {
     const dlg = document.createElement('dialog')
     dlg.className = 'refine armoury'
@@ -67,13 +67,16 @@ export function refineCard(run: CombatSim, card: CardChoice, draft: Allocation, 
     paths = paths.concat(run.optionsFor(card, true).filter((p) => !paths.some((o) => o.id === p.id)))
     dlg.style.setProperty('--tone', rarityColors[card.rarity] ?? rarityColors.Common)
     dlg.setAttribute('aria-label', 'Refine ' + card.title)
-    dlg.innerHTML = `<header>${lootIcon(card.id)}<div><small>${card.rarity.toUpperCase()} / RANK ${card.level} → ${card.nextLevel}</small><h2>${card.title}</h2></div></header>
-    <p>${linkHint(run, card)}</p>
-    <section></section>
+    const instant = oneShot(card)
+    const label = instant ? 'ON PICK' : 'RANK ' + card.level + ' → ' + card.nextLevel
+    const hint = instant ? 'Take the card and choose one extra effect.' : linkHint(run, card)
+    dlg.innerHTML = `<header>${lootIcon(card.id)}<div><small>${card.rarity.toUpperCase()} / ${label}</small><h2>${card.title}</h2></div></header>
+    <p>${hint}</p>
+    ${draft ? '<section></section>' : ''}
     ${paths.map((path, i) => `<button ${i >= suggested ? 'hidden data-extra' : ''} style="--path:${path.color};--delay:${i * 60}ms" value="${path.id}">${lootIcon(path.icon)}<strong>${path.title}</strong><span>${path.text}</span><b>${path.cap === 1 ? '◆' : path.picked + 1 + '/' + path.cap}</b></button>`).join('')}
     ${paths.length > suggested ? '<button class="more-paths" aria-expanded="false">All paths · ' + paths.length + '</button>' : ''}
     <button value="back">Back to cards</button>`
-    formPanel(dlg.querySelector('section')!, card, draft)
+    if (draft) formPanel(dlg.querySelector('section')!, card, draft)
     document.body.append(dlg)
     dlg.onkeydown = (e) => e.stopPropagation()
     dlg.onclick = (e) => {

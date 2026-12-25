@@ -683,3 +683,13 @@ Draw companion cards in the Card Vault. Bring a companion to see them in an expe
 
 * Commands accompany the normal call. Aim Fetch at a landed pickup. It draws one drop back, favouring equipment over supplies and XP. Fell strikes the nearest leg along your aim and chills that target. Lead Home parts smaller enemies along a three-metre-wide lane. Brutes, hunters, champions and bosses hold their ground.
 * Reactions need no button. Watch Eye shows a red bearing to an attack winding up behind your aim. Trail Nose points out dropped materials in gold. Wing Guard interrupts one Shrike before its dive, then needs to recover.
+
+## Extra choices on field cards
+
+On the second and later picks of Keen Edge, Battle Rhythm, Phase Step, Vital Core, Resonance Field and Field Supplies, choose one of five bonuses. Each can be taken twice per run. Inspect the card to check earlier picks. The three slot cards, Munitions, Field medic and Overdrive also offer a bonus when you choose one during level-up. These one-time selections never spend a weapon tuning point.
+
+For a katana build, Long grip helps you stay just inside reach. Move across an enemy's approach, then step away between cuts. Open arc widens regular sweeps. For pistol fire, Bodkin lets a round continue through another target. With Field Supplies, Hot load improves specials without changing normal shots.
+
+## After Giza
+
+After the Namekeeper, look in Missions for Sera's page in the camp atlas. Read either preview before confirming. The choice is permanent for this profile. You can return to Giza, finish rescues and explore the vault after either ending.
