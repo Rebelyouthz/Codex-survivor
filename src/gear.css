@@ -728,3 +728,51 @@
     display: none;
   }
 }
+
+.gear-dialog.die-selection[open] {
+  grid-template-columns: 1fr;
+}
+.gear-dialog.die-selection button:has(.die-pattern) {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  text-align: left;
+  justify-items: start;
+  gap: 5px;
+  padding: 10px;
+}
+.gear-dialog.die-selection button small {
+  grid-column: 2;
+  line-height: 1.35;
+}
+.gear-dialog.die-selection button:disabled {
+  color: #a7baba;
+  opacity: 0.77;
+}
+.die-pattern {
+  position: relative;
+  width: 90px;
+  height: 56px;
+  grid-row: 1/3;
+  align-self: center;
+  background: repeating-radial-gradient(circle at 5px center, transparent 0 18px, #81c9bf2e 19px, transparent 20px);
+}
+.die-pattern i {
+  position: absolute;
+  left: 5px;
+  top: 50%;
+  width: 77px;
+  height: 1px;
+  background: linear-gradient(90deg, #f8ba5b33, #f4b24dc9);
+  transform-origin: left center;
+}
+.die-pattern i::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: -1px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #ffe9ab;
+  box-shadow: 0 0 5px #ffa53b;
+}

@@ -443,3 +443,13 @@ In Giza, an optional path appears after the final battle. Follow the coordinates
 Clearing the Zero Chamber charges one Sun Seal. Later victories over the Giza king recharge an empty seal. The chest, key, token and Dual SMG are one-time rewards.
 
 A charge survives a failed trail. It binds to the next third room you clear, even if you leave before choosing your stone. The Missions screen lets you collect an unclaimed stone. A previously earned stone keeps its original grade. The seal upgrades a new choice to **Legendary** on any trail. Three matching loose stones make a Relic and three matching Relics make a Mythical. From an empty pack, that takes nine Legendary stones of one kind.
+
+## Shotgun patterns
+
+Finish one three-room side trail to learn **Spread Crown**. Finish a second to learn **Needle**. Fit an Echo Muzzle to a shotgun, then open **Gear & Inventory → Mods → Muzzle → Tune**. You can switch patterns for free. Each shotgun remembers its own pattern until the muzzle is removed.
+
+- **Echo** fires seven pellets with an 18% fire rate bonus.
+- **Spread Crown** fires nine pellets in a 12% wider fan. The pellet fan keeps the same total base damage.
+- **Needle** fires five pellets in a 32% tighter fan. It gives up 6% pellet damage per shell to keep more of the shot on a distant target.
+
+These counts are before card upgrades. Only Echo has the fire rate bonus. The Wedge slug and Split Shot projectiles are independent of the pellet fan.

@@ -132,7 +132,9 @@ export function addSockets(root: THREE.Object3D, id: WeaponId, length: number, m
     const muzzle = modPart('muzzle', length, small)
     // The Stormspire's rod has its tip on the axis, not on a raised bore.
     if (rod) muzzle.position.y = -0.088
-    socket('muzzle').add(muzzle)
+    const tip = socket('muzzle')
+    tip.add(muzzle)
+    if (id === 'shotgun') tip.add(modPart('crown', length, small), modPart('needle', length, small))
   }
   for (const color of ['ice', 'fire']) {
     const rune = socket(color, model)
@@ -154,6 +156,12 @@ export function fit(root: THREE.Object3D, item?: Item, rune?: string) {
   root.traverse((m) => {
     if (!m.name.startsWith('fitting-')) return
     const key = m.name.substring(8)
+    if (key === 'muzzle' && m.children.length === 3) {
+      const shape = item?.choke === 'crown' ? 1 : item?.choke === 'needle' ? 2 : 0
+      m.children.forEach((part, i) => {
+        part.visible = i === shape
+      })
+    }
     m.visible =
       key === 'fire'
         ? rune === 'ember-rune'
@@ -284,9 +292,11 @@ export class Inspection {
       }
       if (node.visible) {
         const id = (key === 'ice' || key === 'fire' ? item.runeId : item.mods[key as keyof Item['mods']]) ?? key
-        mounted.set(key, id)
+        const identity = key === 'muzzle' ? id + '-' + (item.choke ?? 'echo') : id
+        mounted.set(key, identity)
         if (key === tried) start('hover')
-        else if (this.mounted.get(key) !== id || before?.how === 'hover') start(opened || !this.live ? 'fly' : 'mount')
+        else if (this.mounted.get(key) !== identity || before?.how === 'hover')
+          start(opened || !this.live ? 'fly' : 'mount')
       } else if (this.live && this.mounted.has(key) && !opened) {
         node.visible = true
         start('leave')

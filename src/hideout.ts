@@ -1,3 +1,4 @@
+import { cuts, dies, fan, type Die } from './choke.ts'
 import { ETCH } from './etching.ts'
 import { renderHatchery } from './hatchery.ts'
 import { GOODS, priceTag, storeStrip, type Good, type Price } from './purse.ts'
@@ -308,7 +309,8 @@ function choice(key: string, label: string, selected: boolean | undefined, activ
 }
 
 /** What sits on a weapon, in one word: the same again means nothing new was fitted. */
-const fitting = (item: InventoryItem) => item.id + ':' + Object.values(item.mods).join() + ':' + (item.runeId ?? '')
+const fitting = (item: InventoryItem) =>
+  item.id + ':' + (item.choke ?? '') + ':' + Object.values(item.mods).join() + ':' + (item.runeId ?? '')
 
 type StatRow = { label: string; value: string; from: string; delta: string; change: number }
 
@@ -341,9 +343,18 @@ export function weaponStats(
     const delta = (change > 0 ? '+' : '−') + (percent ? Math.abs(amount) + '%' : number(Math.abs(change)))
     return { label, value: show(value), from: show(base), delta, change }
   }
-  const pellets = spec.pellets > 1 ? spec.pellets + ' × ' : ''
+  const current = fan(spec.pellets, item.choke)
+  const prior = fan(previous.pellets, baseline.choke)
+  const pellets = current.count > 1 ? current.count + ' × ' : ''
   const rows = [
-    row('Damage', spec.damage * now.damage, previous.damage * bare.damage, (v) => pellets + number(v)),
+    item.kind === 'shotgun'
+      ? row(
+          'Full shell',
+          spec.damage * now.damage * current.hit * current.count,
+          previous.damage * bare.damage * prior.hit * prior.count,
+          (v) => number(v),
+        )
+      : row('Damage', spec.damage * now.damage, previous.damage * bare.damage, (v) => pellets + number(v)),
     row(
       item.kind === 'katana' ? 'Swings' : 'Fire rate',
       now.speed / spec.cadence,
@@ -354,7 +365,15 @@ export function weaponStats(
   ]
   if (spec.magazine) {
     rows.push(row('Capacity', spec.magazine + now.magazine, previous.magazine + bare.magazine, (v) => number(v, 0)))
-    rows.push(row('Accuracy', 100 / now.precision, 100 / bare.precision, (v) => number(v, 0) + '%', true))
+    rows.push(
+      row(
+        'Accuracy',
+        100 / (now.precision * current.width),
+        100 / (bare.precision * prior.width),
+        (v) => number(v, 0) + '%',
+        true,
+      ),
+    )
   } else {
     const guard = item.mods.guard ? GEAR.guard : 0
     rows.push(row('Armor', guard, baseline.mods.guard ? GEAR.guard : 0, (v) => (v ? '+' + v + ' HP' : '–')))
@@ -1885,7 +1904,10 @@ export class HideoutPanel {
       const next = { ...base, mods: { ...base.mods } }
       if (preview && current) {
         if (current === 'rune') next.runeId = preview.id
-        else next.mods[current] = preview.id
+        else {
+          next.mods[current] = preview.id
+          if (current === 'muzzle') delete next.choke
+        }
       }
       const bar = element('div', 'socket-bar')
       const choose = picker('Choose equipment', targets, base.id, (id) => this.targetFor(find(id)!))
@@ -1944,7 +1966,9 @@ export class HideoutPanel {
                 ' · ' +
                 held +
                 ' held. Open caches and bring down Wardens.'
-              : ITEM_GUIDE[chosen.kind],
+              : chosen === old && current === 'muzzle' && base.kind === 'shotgun'
+                ? cuts[base.choke ?? 'echo'].note
+                : ITEM_GUIDE[chosen.kind],
         )
         const slot = current!
         const apply = (part?: string) => {
@@ -1959,8 +1983,53 @@ export class HideoutPanel {
           return ok
         }
         if (old && chosen !== old) hint('Replaces ' + old.rarity + ' · Lv ' + old.level)
-        if (chosen === old) actions.append(this.action('detach', 'Remove', () => apply()))
-        else
+        if (chosen === old) {
+          if (current === 'muzzle' && base.kind === 'shotgun') {
+            const die = this.pick(
+              'Shotgun · Muzzle pattern',
+              dies.map((id, index) => {
+                const pattern = fan(WEAPON_SPECS.shotgun.pellets, id)
+                const stats = weaponBonuses(items, { ...base, choke: id })
+                const locked = game.state.paths.dies < index
+                const spread = WEAPON_SPECS.shotgun.spread * pattern.width * stats.precision
+                return {
+                  id,
+                  icon: 'shotgun',
+                  label: cuts[id].name,
+                  locked,
+                  pattern: { count: pattern.count, spread },
+                  detail:
+                    cuts[id].note +
+                    ' · ' +
+                    pattern.count +
+                    ' × ' +
+                    (WEAPON_SPECS.shotgun.damage * stats.damage * pattern.hit).toFixed(1) +
+                    ' dmg · ' +
+                    (stats.speed / WEAPON_SPECS.shotgun.cadence).toFixed(2) +
+                    '/s · ' +
+                    ((spread * 360) / Math.PI).toFixed(1) +
+                    '°' +
+                    (locked ? ' · Finish ' + index + (index === 1 ? ' side trail' : ' side trails') : ''),
+                }
+              }),
+            )
+            die.value = base.choke ?? 'echo'
+            die.refresh()
+            die.replaceChildren(
+              element('span', '', base.choke === 'crown' ? 'Crown' : base.choke === 'needle' ? 'Needle' : 'Tune'),
+            )
+            die.onchange = () => {
+              if (game.setChoke(base.id, die.value as Die)) {
+                const now = game.state.inventory.items.find((i) => i.id === base.id)!
+                this.fitted = { before: base, after: fitting(now), key: 'muzzle' }
+                this.fittingSound?.('muzzle')
+              }
+              this.render()
+            }
+            actions.append(die)
+          }
+          actions.append(this.action('detach', 'Remove', () => apply()))
+        } else
           actions.append(
             choice('original', this.original ? 'Preview' : 'Original', undefined, () => {
               this.original = !this.original
@@ -2025,6 +2094,7 @@ export class HideoutPanel {
                 detail: [
                   i.rarity + ' · Lv ' + i.level + ' · #' + (items.indexOf(i) + 1),
                   ...parts,
+                  i.choke ? cuts[i.choke].name : '',
                   i.socket != null ? gemLabel(i.socket, true) : '',
                   intrinsic ? 'Intrinsic' : AMMUNITION[ammo].label,
                 ]
@@ -2353,7 +2423,17 @@ export class HideoutPanel {
     return ids
   }
 
-  private pick(label: string, choices: { id: string; label: string; icon?: string; detail?: string }[]) {
+  private pick(
+    label: string,
+    choices: {
+      id: string
+      label: string
+      icon?: string
+      detail?: string
+      locked?: boolean
+      pattern?: { count: number; spread: number }
+    }[],
+  ) {
     const trigger = element('button', 'hideout-select gear-picker')
     trigger.type = 'button'
     trigger.value = choices[0]?.id ?? ''
@@ -2381,7 +2461,19 @@ export class HideoutPanel {
           dialog.close()
           trigger.dispatchEvent(new Event('change'))
         })
-        button.prepend(art(option.icon ?? icon(option.id), 'hideout-emblem'))
+        if (option.pattern) {
+          dialog.classList.add('die-selection')
+          const { count, spread } = option.pattern
+          const diagram = element('span', 'die-pattern')
+          diagram.setAttribute('aria-hidden', 'true')
+          for (let n = 0; n < count; n++) {
+            const spoke = element('i')
+            spoke.style.transform = 'rotate(' + (n / (count - 1) - 0.5) * 2 * spread + 'rad)'
+            diagram.append(spoke)
+          }
+          button.prepend(diagram)
+          button.disabled = !!option.locked
+        } else button.prepend(art(option.icon ?? icon(option.id), 'hideout-emblem'))
         if (option.detail) button.append(element('small', '', option.detail))
         dialog.append(button)
       }

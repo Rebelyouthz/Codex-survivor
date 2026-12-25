@@ -1,4 +1,6 @@
-import type { Progression } from './progression.ts'
+import { carried, type Progression } from './progression.ts'
+import { weapons } from './equipment.ts'
+import { addSockets, fit } from './inspect.ts'
 import { StarLock, EchoGuard, vaultEffects } from './vaults.ts'
 import { stars } from './vaultView.ts'
 import { contact } from './sunMotion.ts'
@@ -177,12 +179,35 @@ export async function openSunGate(
       sword = new T.Group(),
       trail = new BladeTrail()
     let rack = new SunRack(gear)
+    const inventory = game?.state.inventory
+    const equipped = inventory && carried(inventory)
+    // Giza renders in a separate WebGL context. Never dispose the armory's reflection map here.
+    const localMetals = new Map<T.Material, T.Material>()
+    function localMaterial(original: T.Material) {
+      let material = localMetals.get(original)
+      if (!material) {
+        material = original.clone()
+        if (material instanceof T.MeshStandardMaterial) material.envMap = null
+        localMetals.set(original, material)
+      }
+      return material
+    }
     const models = rack.slots.map(({ gun: id, dual, twin }) => {
       const profile = id === 'sun' || id === 'storm' ? undefined : gunProfiles[id]
       const gun =
         id === 'sun' || id === 'storm'
           ? buildRelics(hero.right)[id]
           : buildGun(id, profile!.length, profile!.width).model
+      const item = inventory?.items.find((i) => equipped?.has(i.id) && weapons[i.kind] === id)
+      if (item) {
+        addSockets(gun, id, profile?.length ?? (id === 'sun' ? 0.42 : 0.97), gun.getObjectByName('magazine'))
+        fit(gun, item, inventory?.items.find((i) => i.id === item.runeId)?.kind)
+      }
+      gun.traverse((node) => {
+        if (node instanceof T.Mesh)
+          node.material = Array.isArray(node.material) ? node.material.map(localMaterial) : localMaterial(node.material)
+      })
+      const reach = (profile?.length ?? 0.24) + (item?.mods.muzzle ? 0.216 : 0)
       gun.visible = false
       hero.right.add(gun)
       const off = dual || twin ? gun.clone() : undefined
@@ -190,11 +215,11 @@ export async function openSunGate(
       const name =
         (dual || twin ? '2× ' : '') +
         (id === 'machineGun' ? 'MG' : id === 'smg' ? 'SMG' : id[0].toUpperCase() + id.slice(1))
-      return { gun, profile, off, name }
+      return { gun, profile, reach, off, name }
     })
     let kit = rack.active,
       firearm = kit.gun
-    let { gun, profile, off, name: gunName } = models[0]
+    let { gun, profile, reach, off, name: gunName } = models[0]
     get('[data-key="KeyK"]').firstChild!.textContent = gunName
     sword.rotation.x = Math.PI / 2
     sword.add(redKnot())
@@ -622,13 +647,13 @@ export async function openSunGate(
       if (bullet) {
         const p = new V()
         const muzzle = left && off ? off : gun
-        muzzle.localToWorld(p.set(0, 0.088, profile?.length ?? 0.24))
+        muzzle.localToWorld(p.set(0, 0.088, reach))
         const end = pos.clone()
         end.y = a.role === 'king' ? (execute ? 3.16 : 1.93) : 1.15
-        const count = kit.spread ? (firearm === 'shotgun' ? 7 : 3) : 1
+        const count = kit.spread ? (firearm === 'shotgun' ? kit.pellets : 3) : 1
         for (let i = 0; i < count; i++) {
           const ray = end.clone()
-          const radius = Math.min(0.57, distance * 0.06) * Math.sqrt(i / count)
+          const radius = Math.min(0.57, distance * 0.06) * kit.width * Math.sqrt(i / count)
           ray.x += Math.cos(dir) * Math.sin(i * 2.4) * radius
           ray.z -= Math.sin(dir) * Math.sin(i * 2.4) * radius
           ray.y += Math.cos(i * 2.4) * radius
@@ -884,7 +909,7 @@ export async function openSunGate(
           if (off) off.visible = false
           kit = rack.active
           firearm = kit.gun
-          ;({ gun, profile, off, name: gunName } = models[rack.slot])
+          ;({ gun, profile, reach, off, name: gunName } = models[rack.slot])
         }
       }
       if (!dash && !attack && !shot) {

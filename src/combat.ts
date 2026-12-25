@@ -1,3 +1,4 @@
+import { fan, type Die } from './choke.ts'
 import { Prestige, vaultSites, type PrestigeEvent } from './vaults.ts'
 import { Passage, seals } from './paths.ts'
 import {
@@ -281,6 +282,7 @@ export interface CombatOptions {
   route?: boolean
   starter?: WeaponId
   reserveWeapon?: WeaponId
+  shotChoke?: Die
   mirrorWeapon?: WeaponId
   weaponElements?: Partial<Record<WeaponId, 'fire' | 'ice'>>
   tuning?: Partial<Record<SurvivorPowerId, number>>
@@ -4538,8 +4540,11 @@ export class CombatSim {
         slug.radius *= 1.6
       }
     }
-    for (let i = 0; i < pellets - (wedge ? 3 : 0); i += 1) {
-      const offset = pellets > 1 ? (i / (pellets - 1) - 0.5) * 2 : 0
+    const remaining = pellets - (wedge ? 3 : 0)
+    const cut = weapon === 'shotgun' && this.origin.shotChoke ? fan(remaining, this.origin.shotChoke) : undefined
+    const count = cut?.count ?? remaining
+    for (let i = 0; i < count; i += 1) {
+      const offset = count > 1 ? (i / (count - 1) - 0.5) * 2 : 0
       const spread =
         (offset + (this.random() - 0.5) * (spec.pellets > 1 ? 0.22 : 0.8)) *
         spec.spread *
@@ -4555,9 +4560,15 @@ export class CombatSim {
       const shot = this.fireFriendly(
         angle +
           (wedge
-            ? (i % 2 ? 1 : -1) * (0.08 + 0.05 * Math.floor(i / 2)) * (1 - 0.28 * this.pathRank(weapon, 'signature'))
-            : spread),
-        damage,
+            ? (i % 2 ? 1 : -1) *
+              (0.08 +
+                0.05 *
+                  Math.floor(i / 2) *
+                  (cut ? Math.floor((remaining - 1) / 2) / Math.max(1, Math.floor((count - 1) / 2)) : 1)) *
+              (1 - 0.28 * this.pathRank(weapon, 'signature'))
+            : spread) *
+            (cut?.width ?? 1),
+        damage * (cut?.hit ?? 1),
         weapon,
         this.attackElement,
       )

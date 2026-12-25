@@ -316,15 +316,33 @@ export function buildGun(id: GunId, length: number, width: number) {
       grip(body, 'wood', 0.0, 0.16, 0.3, 0.068)
       body.box('metal', 0.09, 0.11, 0.32, 0, 0.08, 0.12, 0.016)
       triggerGroup(body, 0.02)
-      body.tube('dark', 0.04, L * 0.66, 0, BORE + 0.012, L * 0.62, 16)
-      body.tube('metal', 0.033, L * 0.56, 0, BORE - 0.06, L * 0.6, 14)
+      // Join both tubes to the receiver and seat the bore on the muzzle axis.
+      body.tube('dark', 0.04, L * 0.71, 0, BORE, L * 0.635, 16)
+      body.tube('metal', 0.033, L * 0.6, 0, BORE - 0.066, L * 0.58, 14)
+      body.tube('brass', 0.035, 0.019, 0, BORE - 0.066, L * 0.88, 14)
       muzzleCrown(body, 0.042, L)
-      body.box('brass', 0.016, 0.012, 0.016, 0, BORE + 0.058, L - 0.03, 0.004)
-      body.box('dark', 0.03, 0.01, L * 0.55, 0, BORE + 0.052, L * 0.62, 0.003)
+      body.box('brass', 0.016, 0.012, 0.016, 0, BORE + 0.057, L - 0.03, 0.004)
+      body.box('dark', 0.03, 0.015, L * 0.68, 0, BORE + 0.045, L * 0.63, 0.003)
+      rail(body, 0.139, 0.02, 0.27, 0.053)
+      body.box('brass', 0.046, 0.021, 0.074, 0, 0.155, L * 0.18, 0.004)
+      for (const z of [0.29, L * 0.83]) {
+        body.box('metal', 0.088, 0.154, 0.026, 0, BORE - 0.03, z, 0.012)
+        body.tube('brass', 0.044, 0.012, 0, BORE, z + 0.016, 18)
+      }
+      for (const x of [-1, 1]) {
+        body.box('dark', 0.009, 0.056, 0.21, x * 0.044, 0.08, 0.135, 0.004)
+        body.box('bright', 0.009, 0.032, 0.1, x * 0.048, 0.08, 0.174, 0.003)
+        seam(body, 'brass', 0.045, 0.012, 0.25, x * 0.045)
+        seam(body, 'glow', 0.08, 0.042, 0.095, x * 0.049, 0.003, 0.006)
+        for (let i = 0; i < 4; i++)
+          body.box('brass', 0.006, 0.023, 0.006, x * 0.038, 0.06, -0.23 + i * 0.019, 0.002, 0.4)
+      }
       // Wooden stock with a recoil pad.
       body.box('wood', 0.075, 0.12, 0.34, 0, 0.05, -0.23, 0.025, 0.12)
       body.box('dark', 0.08, 0.15, 0.03, 0, 0.02, -0.405, 0.012, 0.12)
-      seam(body, 'glow', 0.1, 0.0, 0.26, 0.046, 0.003, 0.008)
+      body.box('dark', 0.081, 0.115, 0.058, 0, 0.065, -0.059, 0.012)
+      for (const z of [-0.36, -0.111])
+        body.box('brass', 0.078, 0.123, 0.016, 0, 0.05 - (z + 0.23) * 0.12, z, 0.008, 0.12)
       screws(body, [
         [0.046, 0.07, 0.04],
         [0.046, 0.07, 0.22],
@@ -603,7 +621,11 @@ export function buildGun(id: GunId, length: number, width: number) {
  * Fitted parts, shown on the gun only when the matching mod is mounted. They
  * sit in the same places as the old sockets, so muzzle flashes and hands line up.
  */
-export function modPart(kind: 'sight' | 'barrel' | 'muzzle' | 'magazine', length: number, small: boolean) {
+export function modPart(
+  kind: 'crown' | 'needle' | 'sight' | 'barrel' | 'muzzle' | 'magazine',
+  length: number,
+  small: boolean,
+) {
   const kit = new Kit()
   const L = length
   switch (kind) {
@@ -627,6 +649,51 @@ export function modPart(kind: 'sight' | 'barrel' | 'muzzle' | 'magazine', length
         const a = (i / 4) * Math.PI * 2 + Math.PI / 4
         kit.box('dark', 0.008, 0.008, L * 0.34, Math.cos(a) * 0.05, BORE + Math.sin(a) * 0.05, L * 0.78, 0.003)
       }
+      break
+    }
+    case 'crown': {
+      kit.tube('dark', 0.041, 0.154, 0, BORE, L + 0.077, 20, 0.062)
+      for (const z of [0.018, 0.11]) kit.tube('brass', 0.059, 0.016, 0, BORE, L + z, 20)
+      for (let n = 0; n < 8; n++) {
+        const a = (n * Math.PI) / 4
+        const reach = n % 2 ? 0.078 : 0.106
+        kit.box(
+          'brass',
+          0.022,
+          0.024,
+          reach,
+          0.062 * Math.cos(a),
+          BORE + 0.062 * Math.sin(a),
+          L + 0.158,
+          0.005,
+          0,
+          0,
+          a,
+        )
+        kit.box(
+          'ember',
+          0.008,
+          0.012,
+          reach * 0.58,
+          0.074 * Math.cos(a),
+          BORE + 0.074 * Math.sin(a),
+          L + 0.158,
+          0.002,
+          0,
+          0,
+          a,
+        )
+      }
+      kit.tube('glow', 0.044, 0.007, 0, BORE, L + 0.154, 18)
+      kit.tube('dark', 0.033, 0.01, 0, BORE, L + 0.157, 18)
+      break
+    }
+    case 'needle': {
+      kit.tube('metal', 0.054, 0.2, 0, BORE, L + 0.1, 16, 0.029)
+      for (let n = 0; n < 5; n++)
+        kit.tube(n === 3 ? 'glow' : 'dark', 0.057 - n * 0.004, 0.016, 0, BORE, L + 0.022 + n * 0.036, 16)
+      kit.tube('brass', 0.035, 0.018, 0, BORE, L + 0.198, 18)
+      kit.tube('dark', 0.026, 0.012, 0, BORE, L + 0.206, 18)
       break
     }
     case 'muzzle': {

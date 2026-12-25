@@ -1,3 +1,4 @@
+import { cuts } from './choke.ts'
 import { gemBonus } from './paths.ts'
 import { LEVELS_PER_TIER, RARITIES, type Item } from './progression.ts'
 import type { WeaponId } from './combat.ts'
@@ -55,7 +56,7 @@ export function weaponBonuses(items: readonly Item[], item?: Item) {
       (GEAR.base + quality(item) + fitted + Number(!!(item?.mods.edge || item?.mods.barrel)) * GEAR.edge),
     speed:
       (stone != null && stone % 3 !== 0 ? factor : 1) *
-      (item?.mods.wrap || item?.mods.muzzle ? GEAR.speed : 1) *
+      (item?.mods.muzzle ? cuts[item.choke ?? 'echo'].rate : item?.mods.wrap ? GEAR.speed : 1) *
       (item?.mods.magazine ? GEAR.feed : 1),
     magazine: item?.mods.magazine ? GEAR.magazine : 0,
     precision: item?.mods.sight ? GEAR.sight : 1,

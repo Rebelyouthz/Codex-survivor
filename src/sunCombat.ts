@@ -1,3 +1,4 @@
+import { fan, cuts } from './choke.ts'
 import { Prestige } from './vaults.ts'
 import { WEAPON_SPECS, type CombatOptions, type WeaponId, type ElementId } from './combat.ts'
 import { planDemise } from './demise.ts'
@@ -24,6 +25,9 @@ export function sunKit(kit: CombatOptions) {
             ? ammo
             : 'physical'
   const spread = spec.pellets > 1
+  const die = gun === 'shotgun' ? (kit.shotChoke ?? 'echo') : 'echo'
+  const pattern = fan(spec.pellets, die)
+  const width = pattern.width * (kit.bonuses?.[gun]?.precision ?? 1)
   const power =
     Math.min(61, Math.max(41, (0.55 * spec.damage * spec.pellets) / spec.cadence)) * spec.cadence * bonus(gun)
   return {
@@ -32,16 +36,18 @@ export function sunKit(kit: CombatOptions) {
     element,
     blade: kit.bladeElement ?? 'physical',
     spread,
+    width,
+    pellets: pattern.count,
     health: Math.round(Math.min(165, Math.max(100, kit.maxHealth ?? 100))),
     damage(bullet: boolean, heavy: boolean, distance: number) {
       if (!bullet) return (heavy ? 49 : 29) * bonus('katana')
-      const fraction = spread ? Math.max(0.39, Math.min(1, 1.3 - distance * 0.086)) : 1
-      return power * (spread ? Math.ceil(spec.pellets * fraction) / spec.pellets : 1)
+      const fraction = spread ? Math.max(0.39, Math.min(1, 1.3 - distance * 0.086 * width)) : 1
+      return power * (spread ? (cuts[die].power * Math.ceil(pattern.count * fraction)) / pattern.count : 1)
     },
     secondary(distance: number, dot: number, fromFirst: number) {
       if (gun === 'rocket' || gun === 'mortar') return fromFirst < 3.6 ? 0.8 - fromFirst * 0.15 : 0
       if (element === 'electric' && fromFirst < 4.2) return 0.43
-      if (spread && distance < 8 && dot > Math.cos(spec.spread)) return 0.44
+      if (spread && distance < 8 && dot > Math.cos(spec.spread * width)) return 0.44
       if ((gun === 'rifle' || gun === 'prism' || ammo === 'armor') && dot > 0.996) return 0.68
       return 0
     },

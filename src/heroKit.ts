@@ -89,6 +89,7 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard', pac
     deeds: profile.deeds,
     skills: profile.hero.skills,
     weaponElements,
+    shotChoke: selected.find((i) => i?.kind === 'shotgun')?.choke,
     mirrorWeapon: mirror ? weapons[mirror.kind] : undefined,
     reserveWeapon: profile.reserveWeapon ? weapons[profile.reserveWeapon] : undefined,
     tuning: profile.tuning,

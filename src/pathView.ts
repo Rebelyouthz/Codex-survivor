@@ -63,7 +63,7 @@ export function pathLinks(game: Progression) {
     )
     .join('')
   if (!list && !pending) return ''
-  return `<section class="path-choices"><div><b>Side trails</b> · ${fragments} fragments</div><p>Three rooms · Pack light. Only fragments and your chosen stone come home.</p>
+  return `<section class="path-choices"><div><b>Side trails</b> · ${fragments} fragments</div><p>Three rooms · Fragments and one stone.${game.state.paths.dies < 2 && !pending ? ' Next clear unlocks ' + (game.state.paths.dies ? 'Needle' : 'Spread Crown') + ' for the shotgun.' : ''}</p>
  ${sealText ? `<div class="seal-strip"><i aria-hidden="true"></i>Sun Seal · ${sealText}</div>` : ''}
  ${pending ? '<button data-path="claim">Collect your stone</button>' : list}</section>`
 }
@@ -77,6 +77,7 @@ export function stoneChoice(game: Progression) {
   return `<span class="kicker">${paths[stage - 1].title} · 3 fragments secured</span>
   <h2 id="modal-heading">${sealed ? 'Sun Seal' : 'Keep one stone'}</h2>
   <p>${sealed ? 'Choose one Legendary stone. Win in Giza to recharge the seal.' : 'Drill a socket at the Forge for three fragments. Taking a stone out is free.'}</p>
+  ${game.state.paths.dies ? `<small>Shotgun · ${game.state.paths.dies === 1 ? 'Spread Crown' : 'Spread Crown & Needle'} available under Mods → Muzzle</small>` : ''}
   <div class="cut-choices trail-prize ${sealed ? 'sun-bound' : ''}">${gems
     .map((_, k) => {
       const n = grade * 3 + k

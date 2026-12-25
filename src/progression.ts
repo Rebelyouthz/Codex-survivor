@@ -1,3 +1,4 @@
+import { dies, type Die } from './choke.ts'
 import { vaultKeys, type PrestigeEvent } from './vaults.ts'
 import { validGem, socketable } from './paths.ts'
 import { affordable, isProvision, PACKED_AT_ONCE, PROVISIONS, type ProvisionId } from './provisions.ts'
@@ -332,6 +333,7 @@ export const ITEMS: Record<ItemKind, ItemSpec> = {
 }
 
 export type Item = {
+  choke?: Die
   id: string
   kind: ItemKind
   level: number
@@ -676,6 +678,7 @@ export type ProgressionState = {
     stage: number
     rooms: number
     pending: boolean
+    dies: number
     sunSeal: 'ready' | 'bound' | null
     archive: number
     mirror: number
@@ -777,7 +780,7 @@ export function levelAt(xp: number) {
   return 1 + Math.floor((Math.sqrt(1 + xp / 20) - 1) / 2)
 }
 
-function normalizeItems(raw: unknown) {
+function normalizeItems(raw: unknown, learned: number) {
   const items = new Map<string, Item>()
   const possibleLinks = new Map<string, Record<string, unknown>>()
   for (const candidate of list(raw)) {
@@ -818,6 +821,13 @@ function normalizeItems(raw: unknown) {
         mounted.add(mod.id)
       }
     }
+    if (
+      item.kind === 'shotgun' &&
+      item.mods.muzzle &&
+      isOneOf(dies, rawItem.choke) &&
+      dies.indexOf(rawItem.choke) <= learned
+    )
+      item.choke = rawItem.choke
   }
   return items
 }
@@ -832,7 +842,8 @@ export function normalizeSave(raw: unknown): ProgressionState {
   const inventory = record(saved.inventory)
   const equipment = record(inventory.equipped)
   const stats = record(saved.stats)
-  const items = normalizeItems(inventory.items)
+  const learned = count(paths.dies, 2)
+  const items = normalizeItems(inventory.items, learned)
   const equipped: ProgressionState['inventory']['equipped'] = {}
   for (const slot of EQUIPMENT_SLOTS) {
     const id = equipment[slot]
@@ -1026,6 +1037,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
       stage: count(paths.stage, 4),
       rooms: count(paths.rooms, 3),
       pending,
+      dies: learned,
       sunSeal:
         zero !== 3 ? null : paths.sunSeal === 'bound' && pending ? 'bound' : paths.sunSeal === 'ready' ? 'ready' : null,
       archive: count(paths.archive, 3),
@@ -2057,6 +2069,7 @@ export class Progression {
       paths.fragments++
       paths.rooms++
       paths.pending = paths.rooms === 3
+      if (paths.pending) paths.dies = Math.min(2, paths.dies + 1)
       if (paths.pending && paths.sunSeal === 'ready') paths.sunSeal = 'bound'
       return true
     })
@@ -2170,12 +2183,30 @@ export class Progression {
     })
   }
 
+  setChoke(id: string, die: Die) {
+    return this.#change((state) => {
+      const gun = state.inventory.items.find((i) => i.id === id)
+      if (
+        !gun ||
+        gun.kind !== 'shotgun' ||
+        !gun.mods.muzzle ||
+        !isOneOf(dies, die) ||
+        dies.indexOf(die) > state.paths.dies ||
+        (gun.choke ?? 'echo') === die
+      )
+        return false
+      if (die === 'echo') delete gun.choke
+      else gun.choke = die
+      return true
+    })
+  }
   attachMod(baseId: string, slot: ModSlot, modId?: string) {
     return this.#change((state) => {
       if (!isComplete(state, 'forge')) return false
       const base = state.inventory.items.find((item) => item.id === baseId)
       if (!base || !ITEMS[base.kind].mods?.includes(slot)) return false
       if (modId === undefined) {
+        if (slot === 'muzzle') delete base.choke
         delete base.mods[slot]
         return true
       }
@@ -2183,6 +2214,7 @@ export class Progression {
       if (!mod || ITEMS[mod.kind].slot !== slot || isMounted(state, modId)) return false
       if (state.workshop.couplings < COUPLING_COST[mod.rarity]) return false
       state.workshop.couplings -= COUPLING_COST[mod.rarity]
+      if (slot === 'muzzle') delete base.choke
       base.mods[slot] = modId
       state.workshop.calibrated = true
       return true
