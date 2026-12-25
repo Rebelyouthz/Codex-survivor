@@ -3836,15 +3836,14 @@ export class Actors {
         gun.action.rotation.z = sim.glassHeat * 0.01256 + reload * Math.PI * 2
         gun.action.scale.x = gun.action.scale.y = 1 + 0.002 * sim.glassHeat + 0.32 * Math.sin(reload * Math.PI)
       }
-      gun.model.localToWorld(this.muzzle.set(0, 0.088, length))
+      // Refresh only the grip and its ancestors. The censer chain sits below the barrel axis.
+      gun.model.localToWorld(this.muzzle.set(0, flail ? 0.038 : 0.088, length))
       if (this.hero.secondary.visible || this.hero.leftSMG.model.visible) {
         const second = sim.dualSMG ? this.hero.leftSMG : this.hero.leftPistol
         pairedSlide(second.action, second.magazine, weapon, leftCycle(reload), leftKick)
         second.model.localToWorld(this.leftMuzzle.set(0, 0.088, length))
       }
       if (flail) {
-        this.hero.rig.root.updateWorldMatrix(true, true)
-        gun.model.localToWorld(this.muzzle.set(0, 0.038, length))
         const { sway } = this
         this.shelf.chain(this.muzzle, player.x, player.y, sway.heading, sway.step, Math.max(0, sim.elapsed - sway.at), sim.censer.radius, dt, player.magazine / Math.max(1, player.maxMagazine))
         // The coals never quite go out.

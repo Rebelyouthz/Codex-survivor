@@ -1,0 +1,58 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import * as THREE from 'three'
+import { Foes } from '../src/foes.ts'
+import { CombatSim } from '../src/combat.ts'
+import { Actors, gunProfiles } from '../src/actors.ts'
+
+test('all joint axes match the original YXZ transformation even under a scaled, moving parent', () => {
+  const foes = new Foes(1, 1)
+  try {
+    const out = new THREE.Matrix4()
+    for (let i = 0; i < 1024; i++) {
+      const t = i * 0.017
+      const parent = new THREE.Matrix4()
+        .makeRotationFromEuler(new THREE.Euler(t, -3 * t, t / 2))
+        .scale(new THREE.Vector3(1 + i / 1024, 0.8, 1.41))
+        .setPosition(10 - t, 3 * t, -5)
+      const pitch = i % 2 ? Math.sin(t) : 0,
+        yaw = i % 3 ? 2 * t : 0,
+        roll = i % 5 ? Math.cos(t) : 0
+      const local = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ'))
+      local.setPosition(t, -0.3, t / 2)
+      const expected = new THREE.Matrix4().multiplyMatrices(parent, local)
+      const result = i % 7 === 0 ? parent : out
+      foes['joint'](result, parent, t, -0.3, t / 2, pitch, yaw, roll)
+      assert.deepEqual(result.elements, expected.elements)
+    }
+  } finally {
+    foes.dispose()
+  }
+})
+
+test('the censer follows the moving chain grip without waking stowed weapons', () => {
+  const scene = new THREE.Scene()
+  const actors = new Actors(scene)
+  try {
+    const sim = new CombatSim({ primary: 'censer', seed: 82 })
+    assert.equal(sim.player.weapon, 'censer')
+    const guns = actors['hero'].guns
+    const stowed = guns.get('smg')!.action
+    let touches = 0
+    const refresh = stowed.updateMatrix.bind(stowed)
+    stowed.updateMatrix = () => {
+      touches++
+      refresh()
+    }
+    for (let i = 0; i < 12; i++) {
+      sim.step({ moveX: 1, moveY: 0, aimX: Math.sin(i), aimY: Math.cos(i), attack: true })
+      actors.sync(sim, 1 / 60)
+      scene.updateMatrixWorld()
+      const anchor = new THREE.Vector3(0, 0.038, gunProfiles.censer.length)
+      assert.ok(anchor.applyMatrix4(guns.get('censer')!.model.matrixWorld).distanceTo(actors.shotOrigin) < 1e-8)
+    }
+    assert.equal(touches, 0)
+  } finally {
+    actors.dispose()
+  }
+})

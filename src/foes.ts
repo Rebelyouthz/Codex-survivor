@@ -1800,9 +1800,36 @@ export class Foes {
     yaw = 0,
     roll = 0,
   ) {
-    out.makeRotationFromEuler(this.euler.set(pitch, yaw, roll, 'YXZ'))
-    out.setPosition(x, y, z)
-    out.premultiply(parent)
+    // Compose the local YXZ axes directly into the parent's affine rows. No temporary
+    // Euler or perspective terms. Read the whole row first so in-place poses also work.
+    const m = parent.elements,
+      t = out.elements
+    const cp = Math.cos(pitch),
+      sp = Math.sin(pitch)
+    const cy = yaw === 0 ? 1 : Math.cos(yaw),
+      sy = yaw === 0 ? 0 : Math.sin(yaw)
+    const cr = roll === 0 ? 1 : Math.cos(roll),
+      sr = roll === 0 ? 0 : Math.sin(roll)
+    const xx = cy * cr + sy * sr * sp,
+      xy = cp * sr,
+      xz = cy * sr * sp - sy * cr
+    const yx = sy * cr * sp - cy * sr,
+      yy = cp * cr,
+      yz = sy * sr + cy * cr * sp
+    const zx = cp * sy,
+      zy = -sp,
+      zz = cp * cy
+    for (let i = 0; i < 3; i++) {
+      const a = m[i],
+        b = m[i + 4],
+        c = m[i + 8]
+      t[i] = a * xx + b * xy + c * xz
+      t[i + 4] = a * yx + b * yy + c * yz
+      t[i + 8] = a * zx + b * zy + c * zz
+      t[i + 12] = a * x + b * y + c * z + m[i + 12]
+    }
+    t[3] = t[7] = t[11] = 0
+    t[15] = 1
   }
 
   private draw(mesh: THREE.InstancedMesh, joint: THREE.Matrix4, width = 1, height = 1) {

@@ -14,6 +14,11 @@ const SLEEVE_LENGTH = 0.33
 const REACH = 1.95
 const STEP = 1 / 120
 const PASSES = 4
+// Pin distance and drag are properties of the weave, independent of the current pose.
+const looseness = Float64Array.from({ length: COUNT }, (_, i) =>
+  i >= PANEL ? ((i - PANEL) % SLEEVE) / (SLEEVE - 1) : Math.floor(i / W) / (H - 1),
+)
+const resistance = looseness.map((loose) => 0.018 + 0.05 * loose)
 const GRAVITY = 9.8 * STEP * STEP
 
 /** A limb the cloth lies against: two ends in the rig's own space and a radius. */
@@ -286,22 +291,21 @@ export class Sash {
       gustZ = 0.2 * breath * Math.cos(this.clock * 0.5) * STEP
     for (let i = 0; i < COUNT; i++) {
       const at = i * 3
-      const sleeve = i >= PANEL
-      // The air takes hold of loose cloth and lets go of what lies against her.
-      const loose = sleeve ? ((i - PANEL) % SLEEVE) / (SLEEVE - 1) : ((i / W) | 0) / (H - 1)
-      const drag = 0.018 + 0.05 * loose
+      const loose = looseness[i],
+        drag = resistance[i]
       let vx = now[at] - was[at],
         vy = now[at + 1] - was[at + 1],
         vz = now[at + 2] - was[at + 2]
       const wx = gustX - vx,
         wz = gustZ - vz
-      const wind = Math.hypot(wx, vy, wz) / STEP
+      const horizontal = wx * wx + wz * wz
+      const wind = Math.sqrt(horizontal + vy * vy) / STEP
       // Ripples that run down the cloth, faster the harder it blows.
       const ripple = Math.sin(this.clock * (9 + 2.2 * wind) - loose * 6 + (i % W) * 0.9) * wind * loose * 0.0000105
       vx += wx * drag
       vz += wz * drag
       vy += -vy * drag * 0.7 - GRAVITY + wind * wind * loose * 0.0000062 + ripple
-      const reach = Math.hypot(wx, wz) || 1
+      const reach = Math.sqrt(horizontal) || 1
       was[at] = now[at]
       was[at + 1] = now[at + 1]
       was[at + 2] = now[at + 2]
