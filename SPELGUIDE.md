@@ -10,6 +10,8 @@ Move with WASD, arrows, the touch stick or the left controller stick. Hold J or 
 
 For on-device timing, enable **Show frame rate** in Settings before entering Giza. After leaving, open **How the last run ran**. Each room and boss phase has its own row. The percentage counts frames longer than 17 ms. Lower is better. Reports stay on this device.
 
+With **Show frame rate** on, supported WebGL2 browsers also sample GPU rendering time during combat. The last-run report shows mean time, highest sample and sample count per sector. A 60 Hz frame has about 16.7 ms. GPU work overlaps the game thread, so read the two timings separately. Browsers without a valid GPU timer still show frame timing. Short encounters are saved even when they end before ten seconds.
+
 ### Companions in Giza
 
 Choose **Take along** at the Hatchery before leaving. The first two seal rewards grant your travelling companion up to **60 XP** and **120 XP** respectively, once per save. Growth stops at its rarity cap. Your companion follows you through all six areas and the hidden vault. It attacks on its own. Tap the command above the weapon buttons, press **X** or **4**, or use the D-pad left or right when ready. Release before the next call.

@@ -2226,6 +2226,7 @@ function changePhase(): void {
   if (!sim || renderedPhase === sim.phase) return
   chartTick = -10
   surveyBook.focus = undefined
+  if (renderedPhase > 0) gauge.checkpoint({ ...gaugeScene(), phase: renderedPhase })
   renderedPhase = sim.phase
   const mission = missions[sim.stage - 1]
   const biome = mission.biomes[renderedPhase - 1]
@@ -2819,7 +2820,10 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
     return
   }
   const { score, level, stage, endless, securedLoot, elapsed, endReason } = sim
-  if (!sim.perimeter) saveReport(gauge, stage, endless)
+  if (!sim.perimeter) {
+    gauge.checkpoint(gaugeScene())
+    saveReport(gauge, stage, endless)
+  }
   const finalHp = Math.max(0, sim.player.health),
     maxHp = sim.player.maxHealth
   const previousState = progression.state
@@ -3676,6 +3680,7 @@ function showSettings(): void {
   })
   bindToggle('gauge-setting', settings.gauge, (on) => {
     settings.gauge = on
+    if (!on) gauge.gpu.reset(renderer.getContext() as WebGL2RenderingContext)
     gaugeLine.hidden = !on
   })
   const graphics = element<HTMLSelectElement>('graphics-setting')
@@ -4311,6 +4316,7 @@ let recovery = 0
 renderer.domElement.addEventListener('webglcontextlost', (event) => {
   event.preventDefault()
   contextLost = true
+  gauge.gpu.reset()
   accumulator = 0
   // Let go of every held stick and button; the run waits for the player afterwards.
   controller.setEnabled(false)
@@ -5700,12 +5706,12 @@ function frame(now: number): void {
     world.ringShot(true)
     actors.ringShot(true)
     try {
-      render(now, delta, reuse)
+      render(now, delta, fighting, reuse)
     } finally {
       actors.ringShot(false)
       world.ringShot(false)
     }
-  } else render(now, delta, reuse)
+  } else render(now, delta, fighting, reuse)
   between?.restore()
   gauge.to('drawing', performance.now())
   if (gauge.end(fighting) && settings.gauge && fighting)
@@ -5713,7 +5719,7 @@ function frame(now: number): void {
       Math.round(gauge.live.fps) + ' fps · ' + gauge.live.ms.toFixed(1) + ' ms · game ' + gauge.live.work.toFixed(1)
 }
 
-function render(now: number, delta: number, reuse?: boolean) {
+function render(now: number, delta: number, fighting: boolean, reuse?: boolean) {
   if (reuse ?? keepBackground(now)) return
   const cover = !element('crossing').hidden
   if (way.stairs && descent && way.left) {
@@ -5732,8 +5738,9 @@ function render(now: number, delta: number, reuse?: boolean) {
     if (sendPlace(11)) settling = 'sent'
     return
   }
-  if (settling === 'no') renderer.render(scene, camera)
-  else firstPicture(false)
+  if (settling !== 'no') firstPicture(false)
+  else if (fighting && settings.gauge) gauge.gpu.draw(renderer, scene, camera, now)
+  else renderer.render(scene, camera)
 }
 /** The picture that a wait was for. Whoever waits may come in after it. */
 function firstPicture(unseen: boolean) {

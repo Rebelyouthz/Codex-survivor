@@ -1,3 +1,4 @@
+import { GpuClock, type GpuSample } from './gpuClock.ts'
 /**
  * Measures a run on the player's own device. No machine here behaves like a warm phone, so the game keeps its
  * own notes: how long each picture took, which part of the game it went to, and what happened just before a hitch.
@@ -19,6 +20,7 @@ export type Stretch = {
   slow: number
   frames?: number
   overBudget?: number
+  gpu?: GpuSample
   worst: number
   parts: number[]
   /** What the browser itself needed beside the game: compositing, sound, memory, waiting for the screen. */
@@ -158,6 +160,7 @@ export class Trips {
 
 export class Gauge {
   readonly trips = new Trips()
+  readonly gpu = new GpuClock()
   arrivals: Arrival[] = []
   stretches: Stretch[] = []
   hitches: Hitch[] = []
@@ -183,6 +186,7 @@ export class Gauge {
     this.hitches = []
     this.arrivals = []
     this.trips.reset()
+    this.gpu.finish()
     this.count = this.span = this.worst = 0
     this.sums.fill(0)
     this.rest()
@@ -277,6 +281,7 @@ export class Gauge {
   /** Preserve short encounters separately, even when they take less than ten seconds. */
   checkpoint(scene: Scene) {
     if (this.count) this.close(scene)
+    else this.gpu.finish()
     this.rest()
     this.playing = false
     this.recent.frames = this.recent.ms = this.recent.work = 0
@@ -294,6 +299,7 @@ export class Gauge {
     this.stretches.push({
       ...scene,
       frames: n,
+      gpu: this.gpu.finish(),
       overBudget,
       t: Math.round(scene.t),
       fps: tenth(1000 / mean),
@@ -317,12 +323,22 @@ export function compare(stretches: readonly Stretch[]) {
   const phases = [...new Set(stretches.map((s) => s.phase))].sort((a, b) => a - b)
   return phases.map((phase) => {
     const own = stretches.filter((s) => s.phase === phase)
+    // A one-second tail must not outweigh ten seconds of combat. Old saves
+    // lack frame counts, so fall back to their equally spaced samples.
+    const measured = own.every((s) => Number.isSafeInteger(s.frames) && s.frames! > 0 && s.fps > 0)
+    const frames = measured ? own.reduce((n, s) => n + s.frames!, 0) : own.length
+    const average = (read: (s: Stretch) => number) =>
+      own.reduce((n, s) => n + read(s) * (measured ? s.frames! : 1), 0) / frames
+    const misses =
+      measured &&
+      own.every((s) => Number.isSafeInteger(s.overBudget) && s.overBudget! >= 0 && s.overBudget! <= s.frames!)
     return {
       phase,
-      fps: tenth(mean(own.map((s) => s.fps))),
-      slow: tenth(mean(own.map((s) => s.slow))),
-      parts: PARTS.map((_, i) => tenth(mean(own.map((s) => s.parts[i] ?? 0)))),
-      rest: tenth(mean(own.map((s) => s.rest))),
+      fps: tenth(measured ? 1 / average((s) => 1 / s.fps) : average((s) => s.fps)),
+      slow: tenth(average((s) => s.slow)),
+      over: misses ? tenth((100 * own.reduce((sum, s) => sum + s.overBudget!, 0)) / frames) : undefined,
+      parts: PARTS.map((_, i) => tenth(average((s) => s.parts[i] ?? 0))),
+      rest: tenth(average((s) => s.rest)),
     }
   })
 }
@@ -447,11 +463,46 @@ function gateTable(report: Report) {
   )
 }
 
+function validGpu(sample?: GpuSample): sample is GpuSample {
+  return (
+    !!sample &&
+    Number.isSafeInteger(sample.samples) &&
+    sample.samples > 0 &&
+    Number.isFinite(sample.mean) &&
+    sample.mean >= 0 &&
+    Number.isFinite(sample.peak) &&
+    sample.peak >= sample.mean
+  )
+}
+
+function gpuTable(report: Report) {
+  const sums = new Map<number, { total: number; peak: number; n: number }>()
+  for (const { phase, gpu } of report.stretches) {
+    if (!validGpu(gpu)) continue
+    const sum = sums.get(phase) ?? { total: 0, peak: 0, n: 0 }
+    sum.total += gpu.mean * gpu.samples
+    sum.peak = Math.max(sum.peak, gpu.peak)
+    sum.n += gpu.samples
+    sums.set(phase, sum)
+  }
+  if (!sums.size) return ''
+  return (
+    '<table class="gauge-table"><thead><tr><th scope="col">GPU</th><th scope="col">Mean ms</th><th scope="col">Peak ms</th><th scope="col">Samples</th></tr></thead><tbody>' +
+    Array.from(
+      sums,
+      ([phase, s]) =>
+        `<tr><th scope="row">${sectorName(report.stage, phase)}</th><td>${tenth(s.total / s.n)}</td><td>${tenth(s.peak)}</td><td>${s.n}</td></tr>`,
+    ).join('') +
+    '</tbody></table><p class="settings-help">Sampled GPU time overlaps game work. The peak covers sampled frames only.</p>'
+  )
+}
+
 export function reportText(report: Report) {
   const rows = report.stretches.map(
     (s) =>
       `${clock(s.t)} ${report.stage === 5 ? sectorName(5, s.phase) : 's' + s.phase} lv${s.level} ${s.fps}fps p95 ${s.slow} max ${s.worst} | ` +
       PARTS.map((part, i) => part + ' ' + (s.parts[i] ?? 0)).join(' ') +
+      (validGpu(s.gpu) ? ` GPU ${s.gpu.mean}ms peak ${s.gpu.peak}ms n=${s.gpu.samples}` : '') +
       ` browser ${s.rest} | foes ${s.foes} shots ${s.shots} drops ${s.drops} calls ${s.calls}+${s.casts ?? 0} x${s.sharp}`,
   )
   return [
@@ -509,9 +560,15 @@ export function reportMarkup(report: Report) {
           sectors.map((s) => s.fps),
         ) +
         row(
-          'Slowest one in twenty',
+          'Mean p95',
           sectors.map((s) => s.slow),
         ) +
+        (sectors.some((s) => s.over !== undefined)
+          ? row(
+              'Over 17 ms',
+              sectors.map((s) => (s.over === undefined ? '–' : s.over + '%')),
+            )
+          : '') +
         ['Fight', 'Bodies and effects', 'World', 'Panels', 'Drawing', 'Shadows', 'Loading']
           .map((name, i) =>
             row(
@@ -525,6 +582,7 @@ export function reportMarkup(report: Report) {
           sectors.map((s) => s.rest),
         ) +
         `</tbody></table>`) +
+    gpuTable(report) +
     (before ? `<p class="settings-help">${before}</p>` : '') +
     (report.hitches.length
       ? `<p class="settings-help">Longest stops: ${[...report.hitches]

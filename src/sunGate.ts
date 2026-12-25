@@ -507,6 +507,7 @@ export async function openSunGate(
       if (rate) {
         rate.checkpoint(snapshot())
         saveReport(rate, 5, false)
+        rate.gpu.reset(renderer.getContext() as WebGL2RenderingContext)
       }
       sweep()
       for (const actor of waiting.values()) actor.dispose()
@@ -1670,7 +1671,8 @@ export async function openSunGate(
         sparks.present()
         markers()
         rate?.to('panels', performance.now())
-        renderer.render(scene, camera)
+        if (rate) rate.gpu.draw(renderer, scene, camera, now)
+        else renderer.render(scene, camera)
         if (rate) {
           rate.to('drawing', performance.now())
           if (rate.end(true)) readout.textContent = ' · ' + Math.round(rate.live.fps) + ' FPS'
