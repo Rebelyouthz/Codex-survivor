@@ -13,14 +13,14 @@ export const actionCards: CardDefinition[] = [
     title: 'Backlight',
     rarity: 'Rare',
     kind: 'stat',
-    description: 'Turn incoming shots away from Liv, keeping their speed. Boss volleys resist the flash.',
+    description: 'Turn incoming shots away from Liv. Boss volleys resist the flash.',
   },
   {
     id: 'backtrace',
     title: 'Retrace',
     rarity: 'Epic',
     kind: 'stat',
-    description: 'Return to where you stood 0.8 s ago. A blocked path cancels the return and keeps the charge.',
+    description: 'Return to an earlier position. A blocked path cancels the return and keeps the charge.',
   },
   {
     id: 'tuningfork',
@@ -31,24 +31,24 @@ export const actionCards: CardDefinition[] = [
       'Shatter the nearest stone or ore node, striking nearby foes. Without a node the nearest foe becomes the centre.',
   },
 ]
-export const cooldown = (id: FieldAction, weight: number) =>
-  Math.max(4, fieldActions[id].recharge - 0.75 * (weight - 1))
+export const cooldown = (id: FieldAction, weight: number, reduction = 0) =>
+  Math.max(4, fieldActions[id].recharge - 0.75 * (weight - 1)) * (1 - 0.05 * reduction)
 export const flashRadius = (weight: number) => 4 + 0.48 * weight
 export const traceGuard = (weight: number) => 0.16 + 0.04 * weight
 export const forkRadius = (weight: number) => 2.1 + 0.2 * weight
 export const forkHit = (weight: number) => 31 + 9 * weight
-export function actionMetric(id: FieldAction, weight: number) {
+export function actionMetric(id: FieldAction, weight: number, reach = 0, force = 0, width = 0, reduction = 0) {
   const item =
     id === 'backtrace'
-      ? 'Rewind 0.8 s · ' + traceGuard(weight).toFixed(2) + ' s guard'
+      ? 'Rewind ' + (0.8 + 0.1 * reach).toFixed(1) + ' s · ' + (traceGuard(weight) + 0.05 * force).toFixed(2) + ' s guard'
       : id === 'flareguard'
-        ? 'Deflect shots · ' + flashRadius(weight).toFixed(1) + ' m radius'
-        : Math.round(forkHit(weight)) + ' dmg · ' + forkRadius(weight).toFixed(1) + ' m pulse'
-  return item + ' · ' + Number(cooldown(id, weight).toFixed(2)) + '\u00a0s\u00a0cooldown'
+        ? 'Deflect shots · ' + (flashRadius(weight) + 0.5 * reach).toFixed(1) + ' m radius'
+        : Math.round(forkHit(weight) + 8 * force) + ' dmg · ' + (forkRadius(weight) + 0.3 * width).toFixed(1) + ' m pulse'
+  return item + ' · ' + Number(cooldown(id, weight, reduction).toFixed(2)) + '\u00a0s\u00a0cooldown'
 }
 type Point = { x: number; y: number }
 export class Footprints {
-  private readonly path = Array.from({ length: 48 }, () => ({ x: 0, y: 0 }))
+  private readonly path = Array.from({ length: 60 }, () => ({ x: 0, y: 0 }))
   private next = 0
   private count = 0
   reset() {
@@ -62,10 +62,14 @@ export class Footprints {
     if (this.count < this.path.length) this.count++
   }
   get destination() {
-    return this.count === this.path.length ? this.path[this.next] : undefined
+    return this.at(0)
+  }
+  at(depth: number) {
+    const ticks = 48 + depth * 6
+    return this.count >= ticks ? this.path[(this.next + this.path.length - ticks) % this.path.length] : undefined
   }
 }
-export function flash(shots: readonly Projectile[], p: Point, radius: number) {
+export function flash(shots: readonly Projectile[], p: Point, radius: number, speedScale = 1) {
   let count = 0
   for (const shot of shots) {
     if (!shot.active || shot.friendly || shot.bossVolley) continue
@@ -73,7 +77,7 @@ export function flash(shots: readonly Projectile[], p: Point, radius: number) {
       dy = shot.y - p.y,
       d2 = dx * dx + dy * dy
     if (d2 > radius * radius || dx * shot.vx + dy * shot.vy >= 0) continue
-    const speed = Math.hypot(shot.vx, shot.vy) / Math.sqrt(d2)
+    const speed = speedScale * Math.hypot(shot.vx, shot.vy) / Math.sqrt(d2)
     shot.vx = dx * speed
     shot.vy = dy * speed
     shot.guide = undefined

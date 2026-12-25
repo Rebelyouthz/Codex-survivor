@@ -1,3 +1,6 @@
+import { groundPaths } from './groundPaths.ts'
+import { packPaths } from './packPaths.ts'
+import { strikePaths } from './strikePaths.ts'
 import type { CardChoice } from './combat.ts'
 import type { PathOption } from './refinement.ts'
 
@@ -5,9 +8,12 @@ import type { PathOption } from './refinement.ts'
 const keys = ['p1', 'p2', 'p3', 'p4', 'p5'] as const
 const colors = ['#ffc777', '#72e7cf', '#ce9eff', '#ff966f', '#84bfff']
 type Perk = [title: string, icon: string, text: string]
-type Five = [Perk, Perk, Perk, Perk, Perk]
+export type Five = [Perk, Perk, Perk, Perk, Perk]
 
 const passives = new Map<string, Five>([
+  ...groundPaths,
+  ...packPaths,
+  ...strikePaths,
   [
     'edge',
     [

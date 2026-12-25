@@ -545,6 +545,7 @@ export interface Projectile {
   loopAngle?: number
   vigil?: boolean
   bounce?: boolean
+  piercedCount?: number
   sideStrength?: number
   primed?: boolean
   bornTick: number
@@ -885,7 +886,7 @@ export const WEAPON_SPECS: Readonly<Record<WeaponId, WeaponSpec>> = {
   },
 }
 
-const BALLISTICS: CardDefinition[] = [
+export const BALLISTICS: CardDefinition[] = [
   {
     id: 'pierce',
     kind: 'weapon',
@@ -1569,7 +1570,7 @@ export function endlessThreat(seconds: number, steady: number) {
 // A depth Warden is this much tougher than a campaign foe at the same moment.
 const DEPTH_WARDEN = 2.4
 
-const RESUPPLY: CardDefinition[] = [
+export const RESUPPLY: CardDefinition[] = [
   {
     id: 'supply-rounds',
     title: 'Munitions',
@@ -1911,7 +1912,9 @@ export class CombatSim {
   private attunedDue = false
   private secondWindUsed = false
   get attractRadius() {
-    return this.baseReach + this.strength('field') * 0.65 + this.strength('scavenger') * 0.4 +
+    const scent = this.petSignal.kind === 'scent' && this.petSignal.until > this.tick
+    return (scent ? 0.25 * this.pathRank('trail-nose', 'p4') : 0) +
+      this.baseReach + this.strength('field') * 0.65 + this.strength('scavenger') * 0.4 +
       0.18 * this.pathRank('field', 'p1') +
       (this.player.health < this.player.maxHealth / 2 ? 0.4 * this.pathRank('field', 'p5') : 0)
   }
@@ -2139,6 +2142,12 @@ export class CombatSim {
   private shockSource: { x: number; y: number } | null = null
   private nextLode = 0
   private nextFault = 0
+  private get faultThreshold() {
+    return (this.cardLevel('fault') === MAX_RANK ? 5 : 8) - this.pathRank('fault', 'p1')
+  }
+  private get seamDelay() {
+    return 48 - 3 * this.pathRank('lode', 'p3')
+  }
   private nextShockTick = 0
   private shockCharge = 0
   private readonly baseElement: ElementId
@@ -3810,15 +3819,18 @@ export class CombatSim {
       if (this.surgeTicks === 13) {
         this.shockwave(5.4, 22 + this.level * 2)
         const n = this.cardLevel('undertow')
-        if (n)
+        if (n) {
+          this.player.invulnerable += 0.25 * this.pathRank('undertow', 'p5')
           this.areaPower(
             'rift',
             this.player.x,
             this.player.y,
-            5.6,
-            7 * this.strength('undertow'),
+            5.6 + 0.35 * this.pathRank('undertow', 'p1'),
+            7 * this.strength('undertow') + 5 * this.pathRank('undertow', 'p3'),
             n === MAX_RANK ? 'ice' : 'physical',
+            undefined, 'undertow',
           )
+        }
       }
       if (this.surgeTicks > 13) {
         for (const e of this.activeEnemies) {
@@ -3924,15 +3936,16 @@ export class CombatSim {
     // Resolve fractures outside the kill loop. A secondary kill cannot
     // recursively trigger a fracture or invalidate the current target list.
     const fault = this.cardLevel('fault')
-    if (combatActive && fault && this.kills - this.nextFault >= (fault === MAX_RANK ? 5 : 8)) {
+    if (combatActive && fault && this.kills - this.nextFault >= this.faultThreshold) {
       this.nextFault = this.kills
       this.areaPower(
         this.perimeter ? 'nova' : 'meteor',
         this.player.x,
         this.player.y,
-        2.7 + fault * 0.12,
-        12 + 6 * this.strength('fault'),
+        2.7 + fault * 0.12 + 0.25 * this.pathRank('fault', 'p2'),
+        12 + 6 * this.strength('fault') + 5 * this.pathRank('fault', 'p3'),
         'physical',
+        undefined, 'fault',
       )
     }
     this.nextBladeStep = 0
@@ -4391,6 +4404,7 @@ export class CombatSim {
       }
       if (this.primed) {
         this.perfectReloads++
+        this.storedHealth += 2 * this.pathRank('opener', 'p5')
         if (this.cardLevel('two-breaths')) {
           this.breathUntil = this.tick + Math.round(60 * (0.35 + 0.14 * this.weight('two-breaths')))
           this.emit('surge', player.x, player.y, 0.15, 1.08)
@@ -4406,9 +4420,11 @@ export class CombatSim {
           'nova',
           player.x,
           player.y,
-          2 + 0.3 * cold,
-          (cold === MAX_RANK ? 2 : 1) * (9 + 4 * this.strength('cold-front')),
+          2 + 0.3 * cold + 0.2 * this.pathRank('cold-front', 'p1'),
+          (cold === MAX_RANK ? 2 : 1) * (9 + 4 * this.strength('cold-front') + 4 * this.pathRank('cold-front', 'p3')) *
+            (this.primed ? 1 + 0.3 * this.pathRank('cold-front', 'p5') : 1),
           'ice',
+          undefined, 'cold-front',
         )
         if (heal) player.guard = Math.min(player.maxGuard, player.guard + 8)
       }
@@ -4461,7 +4477,8 @@ export class CombatSim {
     if (!player.blocking)
       player.guard = Math.min(
         player.maxGuard,
-        player.guard + STEP * recoveryRate(this.skills.includes('brace'), this.training.footing),
+        player.guard + STEP * (recoveryRate(this.skills.includes('brace'), this.training.footing) +
+          (this.petSignal.kind === 'danger' && this.petSignal.until > this.tick ? 6 * this.pathRank('watch-eye', 'p5') : 0)),
       )
     return tracking
   }
@@ -4547,39 +4564,43 @@ export class CombatSim {
         this.perimeter ? 'nova' : 'meteor',
         player.x,
         player.y,
-        1.8 + cinder * 0.16,
-        8 + 6 * cinder,
+        1.8 + cinder * 0.16 + 0.2 * this.pathRank('cinder-step', 'p1'),
+        8 + 6 * cinder + 4 * this.pathRank('cinder-step', 'p2'),
         'fire',
+        undefined, 'cinder-step',
       )
     if (this.cardLevels['glass-path']) {
       const x0 = player.x,
         y0 = player.y
       const u = this.dashVX / 60,
         v = this.dashVY / 60
-      for (const i of [0, 4, 8]) this.emit('splinter', x0 + u * i, y0 + v * i, 0.14, 1, u, v, 'shard', 'ice')
-      this.defer(18, () => this.breakGlass(x0, y0, u, v))
+      const count = 3 + this.pathRank('glass-path', 'p1')
+      for (let i = 0; i < count * 4; i += 4)
+        this.emit('splinter', x0 + u * i, y0 + v * i, 0.14, 1, u, v, 'shard', 'ice')
+      this.defer(18 - 3 * this.pathRank('glass-path', 'p3'), () => this.breakGlass(x0, y0, u, v, count))
     }
     if (this.skills.includes('wake')) this.shockwave(2.8, 12 * this.damageScale)
     this.emit('dash', player.x, player.y, 0, 1, x / magnitude, y / magnitude)
   }
 
-  private breakGlass(x: number, y: number, u: number, v: number) {
+  private breakGlass(x: number, y: number, u: number, v: number, count = 3) {
     const hits = new Set<number>()
-    for (const i of [0, 4, 8]) {
+    const radius = 0.9 + 0.15 * this.pathRank('glass-path', 'p2')
+    for (let i = 0; i < count * 4; i += 4) {
       const px = x + u * i,
         py = y + v * i
-      this.emit('surge', px, py, 0.08, 0.9)
+      this.emit('surge', px, py, 0.08, radius)
       for (let j = this.activeEnemies.length - 1; j >= 0; j--) {
         const e = this.activeEnemies[j]
         if (!e?.active || hits.has(e.id)) continue
         const dx = e.x - px,
           dy = e.y - py,
           d = Math.hypot(dx, dy)
-        if (d > e.radius + 0.9 || this.origin.blastBlocked?.(px, py, e.x, e.y)) continue
+        if (d > e.radius + radius || this.origin.blastBlocked?.(px, py, e.x, e.y)) continue
         hits.add(e.id)
         this.hit(
           e,
-          (9 + 5 * this.weight('glass-path')) * this.damageScale,
+          (9 + 5 * this.weight('glass-path') + 4 * this.pathRank('glass-path', 'p4')) * this.damageScale,
           'shard',
           'ice',
           dx / (d || 1),
@@ -4604,7 +4625,10 @@ export class CombatSim {
       if (!this.dashTimer) {
         this.afterwind = this.tick + 60
         const cinder = this.cardLevel('cinder-step')
-        if (cinder === MAX_RANK) this.areaPower(this.perimeter ? 'nova' : 'meteor', player.x, player.y, 2.4, 38, 'fire')
+        if (cinder === MAX_RANK)
+          this.areaPower(this.perimeter ? 'nova' : 'meteor', player.x, player.y,
+            2.4 + 0.2 * this.pathRank('cinder-step', 'p1'), 38 + 4 * this.pathRank('cinder-step', 'p2'),
+            'fire', undefined, 'cinder-step')
         if (cinder && this.cardLevel('nova')) this.areaPower('nova', player.x, player.y, 2.7, 18, 'ice')
         if (this.skills.includes('drawcut') && this.currentWeapon === 'katana') {
           const speed = Math.hypot(this.dashVX, this.dashVY) || 1
@@ -4636,6 +4660,7 @@ export class CombatSim {
       const rating =
         (this.baseMoveSpeed * (1 + 0.09 * this.weight('stride') + 0.03 * this.pathRank('stride', 'p1')) + this.runeMove) *
         (this.tick < this.afterwind ? 1 + 0.06 * this.pathRank('stride', 'p5') : 1) *
+        (this.petSignal.kind === 'scent' && this.petSignal.until > this.tick ? 1 + 0.04 * this.pathRank('trail-nose', 'p5') : 1) *
         (this.tick < this.tailwind ? 1.18 : 1) *
         (this.tick < this.blessingEnds.wind ? 1.16 : 1) *
         (this.tick < this.hornUntil ? HORN.speed : 1)
@@ -4830,11 +4855,11 @@ export class CombatSim {
 
   /** Chance that a blow misses Liv altogether. */
   get dodgeChance() {
-    return Math.min(0.45, this.evasion + 0.045 * this.weight('dodge') + this.oath('winter'))
+    return Math.min(0.45, this.evasion + 0.045 * this.weight('dodge') + 0.01 * this.pathRank('dodge', 'p1') + this.oath('winter'))
   }
   /** Scale for the reach of blasts, sweeps and powers. */
   get area() {
-    return 1 + this.spread + 0.07 * this.weight('span') + 0.5 * this.oath('ember')
+    return 1 + this.spread + 0.07 * this.weight('span') + 0.03 * this.pathRank('span', 'p1') + 0.5 * this.oath('ember')
   }
   /** Scale for damage that keeps working after the blow: burns, poison and open wounds. */
   get affliction() {
@@ -5102,6 +5127,8 @@ export class CombatSim {
     if (weapon === 'glassgun') this.glassHeat = Math.min(100, this.glassHeat + 20)
     const indexed = this.indexShots > 0
     if (indexed) this.indexShots--
+    if (player.magazine === player.maxMagazine && this.pathRanks.opener)
+      this.charge = Math.min(12, this.charge + 0.5 * this.pathRank('opener', 'p4'))
     this.magazines[weapon] -= double ? 2 : 1
     if (!this.magazines[weapon]) this.prestige.empty(weapon)
     this.syncWeapon()
@@ -5110,7 +5137,7 @@ export class CombatSim {
       const primed = this.primed ? bonusDamage : 1
       const first =
         player.magazine === player.maxMagazine - 1
-          ? 1 + 0.09 * this.strength('opener') + 0.2 * Number(fused(this.cardLevels, 'opener'))
+          ? 1 + 0.09 * this.strength('opener') + 0.05 * this.pathRank('opener', 'p1') + 0.2 * Number(fused(this.cardLevels, 'opener'))
           : 1
       if (weapon === 'flame') this.breathe(angle, damage * primed * first, 1)
       else {
@@ -5164,14 +5191,26 @@ export class CombatSim {
     const extras = Math.min(split, sideLimit(weapon)) + fork
     for (let i = 0; i < extras; i++) {
       const side = i % 2 === 0 ? 1 : -1
-      const strength = (sidePercent(weapon) + (i < fork ? 0 : 4 * this.weight('split'))) / 100
+      const strength = (sidePercent(weapon) + (i < fork ? 0 : 4 * this.weight('split') + 5 * this.pathRank('split', 'p1'))) / 100
       const shot = this.fireFriendly(
-        angle + side * (0.095 + Math.floor(i / 2) * 0.08),
+        angle + side * (0.095 + Math.floor(i / 2) * 0.08 + this.pathRank('split', 'p2') * Math.PI / 60),
         damage * strength,
         weapon,
         this.attackElement,
       )
-      if (shot) shot.sideStrength = strength
+      if (shot) {
+        shot.sideStrength = strength
+        const splitPaths = this.pathRanks.split
+        if (splitPaths) {
+          if (weapon !== 'mortar' && !isSolar(weapon)) {
+            const speed = 1 + 0.08 * (splitPaths.p3 ?? 0)
+            shot.vx *= speed
+            shot.vy *= speed
+          }
+          if (weapon !== 'rocket' && weapon !== 'mortar') shot.hitsRemaining += splitPaths.p4 ?? 0
+          shot.radius += 0.025 * (splitPaths.p5 ?? 0)
+        }
+      }
     }
     const form = this.hasForm(weapon)
     if (form && weapon === 'harpoon') this.pullAnchor()
@@ -5292,8 +5331,9 @@ export class CombatSim {
     const player = this.player
     const tier = this.expedition ? this.specialTier : 1
     if (!tier || player.specialCooldown > 0) return
-    this.charge = 0
-    player.specialCooldown = this.expedition ? 0.68 : Math.max(2.8, 6.35 - this.cardLevel('stock') * 0.24)
+    this.charge = 0.5 * this.pathRank('focus', 'p3')
+    player.specialCooldown = (this.expedition ? 0.68 : Math.max(2.8, 6.35 - this.cardLevel('stock') * 0.24)) *
+      (1 - 0.05 * this.pathRank('focus', 'p4'))
     this.attackTimer = Math.max(this.attackTimer, 0.2)
     this.attackDuration = this.attackTimer
     const weapon = this.currentWeapon
@@ -5318,7 +5358,7 @@ export class CombatSim {
       SPECIALS[weapon][tier - 1],
     )
     const damage =
-      WEAPON_SPECS[weapon].damage * this.damageScale * this.weaponScale(weapon) * (1 + this.weight('stock') * 0.08 + 0.05 * this.pathRank('stock', 'p3'))
+      WEAPON_SPECS[weapon].damage * this.damageScale * this.weaponScale(weapon) * (1 + this.weight('stock') * 0.08 + 0.05 * this.pathRank('stock', 'p3') + 0.04 * this.pathRank('focus', 'p5'))
     if (weapon === 'katana') {
       this.swing(damage * (tier === 1 ? 1.85 : 1.22), tier >= 2, true, aimX, aimY)
       if (tier === 3 || (tier === 2 && this.skills.includes('finisher'))) {
@@ -5516,7 +5556,7 @@ export class CombatSim {
   /** The censer goes round on its chain, from one side to the other. */
   private flail(damage: number, aimX: number, aimY: number) {
     const { x, y } = this.player
-    const radius = (3.05 + 0.4 * this.pathRank('censer', 'signature')) * (1 + 0.6 * (this.area - 1))
+    const radius = (3.05 + 0.2 * this.pathRank('span', 'p3') + 0.4 * this.pathRank('censer', 'signature')) * (1 + 0.6 * (this.area - 1))
     this.censer.radius = radius
     this.scorch(x, y, aimX, aimY, radius, -0.18)
     const side = this.flailStep === 1 ? 1 : -1
@@ -5596,7 +5636,7 @@ export class CombatSim {
 
   /** The shell comes down: a burst, and a pool that goes on working. */
   private crack(shell: Projectile) {
-    const radius = (2.05 + 0.5 * this.pathRank('mortar', 'signature')) * this.area
+    const radius = (2.05 + 0.2 * this.pathRank('span', 'p4') + 0.5 * this.pathRank('mortar', 'signature')) * this.area
     const { x, y } = shell
     this.emit('explosion', x, y, 0.1, radius, 0, 0, 'mortar', shell.element)
     this.arsenal.pour(
@@ -5698,7 +5738,7 @@ export class CombatSim {
       this.pathRank('katana', 'signature') * 0.3 +
       (!special && !cut && fused(this.cardLevels, 'katana') ? 0.25 : 0) +
       (special ? 4.1 : cut === 'stab' ? 3.45 : cut === 'draw' ? 2.68 : cut === 'spin' ? 2.6 : 2.08) * reach +
-      (this.cardLevel('edge') >= 3 ? 0.46 : 0) + 0.1 * this.pathRank('edge', 'p5')
+      (this.cardLevel('edge') >= 3 ? 0.46 : 0) + 0.1 * this.pathRank('edge', 'p5') + 0.12 * this.pathRank('span', 'p2')
     const baseDot =
       cut === 'spin'
         ? -1
@@ -5889,7 +5929,7 @@ export class CombatSim {
         projectile.damage *= bonusDamage
       }
       if (!special && player.magazine === player.maxMagazine - 1)
-        projectile.damage *= 1 + 0.09 * this.strength('opener')
+        projectile.damage *= 1 + 0.09 * this.strength('opener') + 0.05 * this.pathRank('opener', 'p1')
       return projectile
     }
     if (projectile && weapon === 'lantern') {
@@ -5909,7 +5949,7 @@ export class CombatSim {
       const art = this.pathRank(weapon, 'technique')
       const fusion = fused(this.cardLevels, weapon)
       if (!special && player.magazine === player.maxMagazine - (this.dualSMG ? 2 : 1))
-        projectile.damage *= 1 + 0.09 * this.strength('opener') + 0.2 * Number(fused(this.cardLevels, 'opener'))
+        projectile.damage *= 1 + 0.09 * this.strength('opener') + 0.05 * this.pathRank('opener', 'p1') + 0.2 * Number(fused(this.cardLevels, 'opener'))
       const reach = (1 + 0.04 * this.strength('horizon')) * (weapon === 'viper' ? 1 + 0.25 * art : 1)
       projectile.vx *= reach
       projectile.vy *= reach
@@ -5961,6 +6001,31 @@ export class CombatSim {
         projectile.radius = 0.15
         projectile.visited = new Set()
         if (this.hasForm(weapon)) projectile.hitsRemaining = Math.max(2, projectile.hitsRemaining)
+      }
+    }
+    // Mortars already returned with a timed landing. Leave solar turnaround points unchanged.
+    if (projectile) {
+      const piercing = this.pathRanks.pierce
+      const electric = element === 'electric' ? this.pathRanks['electric-shot'] : undefined
+      const opening = !special && player.magazine === player.maxMagazine - (this.dualSMG ? 2 : 1)
+        ? this.pathRanks.opener : undefined
+      if (electric) {
+        projectile.damage *= 1 + 0.06 * (electric.p1 ?? 0)
+        projectile.radius += 0.02 * (electric.p4 ?? 0)
+      }
+      if (!rocket) {
+        projectile.hitsRemaining += (piercing?.p1 ?? 0) + (electric?.p3 ?? 0) + (opening?.p3 ?? 0)
+        if (piercing) projectile.damage *= 1 + 0.03 * (piercing.p4 ?? 0)
+      }
+      if (!isSolar(weapon)) {
+        if (opening?.p2) projectile.life *= 1 + 0.10 * opening.p2
+        if (electric?.p5) projectile.life += 0.07 * electric.p5
+        if (!rocket && piercing) {
+          const speed = 1 + 0.05 * (piercing.p3 ?? 0)
+          projectile.vx *= speed
+          projectile.vy *= speed
+          projectile.life += 0.06 * (piercing.p5 ?? 0)
+        }
       }
     }
     if (projectile && !special && this.origin.patterns?.[weapon]?.barrel) {
@@ -6018,6 +6083,7 @@ export class CombatSim {
     projectile.guide = undefined
     projectile.hitsRemaining = hitsRemaining
     projectile.returning = false
+    projectile.piercedCount = 0
     projectile.sideStrength = 1
     projectile.previousTarget = -1
     projectile.critical = false
@@ -6422,10 +6488,13 @@ export class CombatSim {
             }
           const ore = this.cardLevel('lode')
           if (ore && this.tick >= this.nextLode) {
-            this.nextLode = this.tick + 48
+            this.nextLode = this.tick + this.seamDelay
             const px = projectile.x + dx * segment * sceneryHit,
               py = projectile.y + dy * segment * sceneryHit
-            this.areaPower('rift', px, py, ore === MAX_RANK ? 4.6 : 3, 8 + 5 * this.strength('lode'), 'physical')
+            this.areaPower('rift', px, py,
+              (ore === MAX_RANK ? 4.6 : 3) + 0.25 * this.pathRank('lode', 'p1'),
+              8 + 5 * this.strength('lode') + 4 * this.pathRank('lode', 'p4'),
+              'physical', undefined, 'lode')
             if (this.cardLevel('rift')) this.areaPower('meteor', px, py, 2.2, 22, 'fire')
           }
           if (this.skills.includes('salvage') && this.tick >= this.salvageTick) {
@@ -6588,6 +6657,8 @@ export class CombatSim {
               target,
               base *
                 (crossed ? 1.15 : 1) *
+                (projectile.element === 'electric' && (target.kind === 'brute' || target.kind === 'boss')
+                  ? 1 + 0.08 * this.pathRank('electric-shot', 'p2') : 1) *
                 ammunitionBonus *
                 (1 + 0.2 * slide) *
                 (zone === 'head'
@@ -6649,6 +6720,10 @@ export class CombatSim {
           if (projectile.charged && projectile.weapon === 'shotgun') projectile.damage *= 0.5
           else if (!(projectile.charged && projectile.weapon === 'rifle'))
             projectile.damage *= 1 + 0.15 * this.pathRank(projectile.weapon, 'through')
+          if (projectile.hitsRemaining > 1 && this.pathRanks.pierce?.p2 && (projectile.piercedCount ?? 0) < 3) {
+            projectile.damage *= 1 + 0.05 * this.pathRanks.pierce.p2
+            projectile.piercedCount = (projectile.piercedCount ?? 0) + 1
+          }
           projectile.charged = false
           projectile.hitsRemaining -= 1
           if (
@@ -7296,7 +7371,10 @@ export class CombatSim {
       enemy.statusTime = Math.max(0, enemy.statusTime - STEP)
       enemy.chill = Math.max(0, enemy.chill - STEP)
       if (enemy.statusTime > 0 && (enemy.statusElement === 'fire' || enemy.statusElement === 'poison')) {
-        const burnt = STEP * (enemy.statusElement === 'fire' ? 12 : 8) * this.damageScale * this.affliction
+        const rate = enemy.statusElement === 'fire'
+          ? 12 * (1 + 0.06 * this.pathRank('linger', 'p4'))
+          : 8 * (1 + 0.07 * this.pathRank('linger', 'p5'))
+        const burnt = STEP * rate * this.damageScale * this.affliction
         enemy.health -= enemy.kind === 'boss' ? this.brace(enemy, burnt) : burnt
         if (enemy.kind === 'boss')
           this.openFinale(
@@ -7886,7 +7964,7 @@ export class CombatSim {
     }
     const recovery = e.attackTimer - (dive.cooldown - dive.recovery)
     if (recovery > 0) {
-      e.z = 1.08 - 0.84 * Math.sin((recovery * Math.PI) / dive.recovery)
+      e.z = 1.08 - 0.84 * Math.sin((Math.min(dive.recovery, recovery) * Math.PI) / dive.recovery)
       return
     }
     e.z = 1.08 + Math.sin(this.elapsed * 5 + e.id) * 0.19
@@ -7894,9 +7972,14 @@ export class CombatSim {
       e.chargeX = distance <= 0.001 ? 1 : dx / distance
       e.chargeY = distance <= 0.001 ? 0 : dy / distance
       if (this.pet && this.cardLevels['wing-guard'] && this.tick >= this.nextWingGuard) {
-        this.nextWingGuard = wingRecovery(this.tick, this.weight('wing-guard'))
-        e.attackTimer = dive.cooldown
-        e.held = Math.max(e.held, 0.55)
+        const id = 'wing-guard'
+        this.nextWingGuard = wingRecovery(this.tick, this.weight(id), this.pathRank(id, 'p5'))
+        e.attackTimer = dive.cooldown + 0.3 * this.pathRank(id, 'p2')
+        e.held = Math.max(e.held, 0.55 + 0.15 * this.pathRank(id, 'p1'))
+        const kick = 3 * this.pathRank(id, 'p3')
+        e.knockX -= e.chargeX * kick
+        e.knockY -= e.chargeY * kick
+        p.guard = Math.min(p.maxGuard, p.guard + 6 * this.pathRank(id, 'p4'))
         this.petPoint(e.x, e.y, 'intercept', 32)
         this.pack.tell('guard', -e.chargeX, -e.chargeY)
         return
@@ -7983,7 +8066,7 @@ export class CombatSim {
 
   /** Foresters fell and break things in half the blows. */
   private get woodcraft() {
-    return (this.skills.includes('forester') ? 2 : 1) * (1 + 0.1 * this.weight('windfall'))
+    return (this.skills.includes('forester') ? 2 : 1) * (1 + 0.1 * this.weight('windfall') + 0.15 * this.pathRank('windfall', 'p1'))
   }
   /** An armful of something lands on the ground: broken out of the field, or let go by the dead. */
   spill(kind: Good, amount: number, x: number, y: number, dx = 0, dy = 0, force = 0.42) {
@@ -8003,14 +8086,16 @@ export class CombatSim {
         ry = e.y - y
       const along = Math.max(0, Math.min(length, rx * dx + ry * dy))
       const weight = along / length
-      const width = e.radius + 0.24 + 0.58 * weight
+      const width = e.radius + 0.24 + (0.58 + 0.22 * this.pathRank('windfall', 'p3')) * weight
       if ((rx - dx * along) ** 2 + (ry - dy * along) ** 2 > width * width) continue
-      const impulse = (4 + 6 * weight) * (e.kind === 'boss' ? 0.18 : 1)
+      const impulse = (4 + 6 * weight) * (e.kind === 'boss' ? 0.18 : 1) * (1 + 0.2 * this.pathRank('windfall', 'p4'))
+      const snag = this.pathRank('windfall', 'p5')
+      if (snag) e.slowed = Math.max(e.slowed ?? 0, this.tick + 36 * snag)
       e.knockX += dx * impulse
       e.knockY += dy * impulse
       this.hit(
         e,
-        (36 + 38 * weight) * (1 + 0.1 * this.weight('windfall')) * this.damageScale,
+        (36 + 38 * weight) * (1 + 0.1 * this.weight('windfall') + 0.12 * this.pathRank('windfall', 'p2')) * this.damageScale,
         'enemy',
         'physical',
         dx,
@@ -8094,7 +8179,16 @@ export class CombatSim {
         this.player.health = Math.min(this.player.health + 1, this.player.maxHealth)
       }
     }
-    if (contact?.powerId) impact *= this.powerBoost(contact.powerId)
+    if (contact?.powerId) {
+      impact *= this.powerBoost(contact.powerId)
+      const chord = this.pathRanks.convergence
+      if (chord) {
+        const x = enemy.x - this.player.x, y = enemy.y - this.player.y
+        if (chord.p3 && x * x + y * y <= 9) impact *= 1 + 0.05 * chord.p3
+        if (chord.p4 && enemy.health < enemy.maxHealth * 0.5) impact *= 1 + 0.06 * chord.p4
+        if (chord.p5 && (enemy.kind === 'brute' || enemy.kind === 'boss')) impact *= 1 + 0.05 * chord.p5
+      }
+    }
     if (this.sky.mark.left) impact *= 1 + this.sky.armorBonus(enemy)
     if (enemy.rung && this.tick < enemy.rung) impact *= 1.12
     if (
@@ -8109,8 +8203,16 @@ export class CombatSim {
           (0.18 * (weight * this.pathRank('lodestar', 'hunt') + bee * this.pathRank('sunbee', 'hunt'))) / (weight + bee)
       } else impact *= 1 + 0.18 * this.pathRank(contact?.powerId ?? weapon, 'hunt')
     }
-    if (element === 'electric' && enemy.statusElement === 'ice' && enemy.statusTime > 0)
-      impact *= this.cardLevel('shatterpoint') > 0 ? 1.7 + 0.05 * (this.strength('shatterpoint') - 1) : 1.35
+    if (element === 'electric' && enemy.statusElement === 'ice' && enemy.statusTime > 0) {
+      const frost = this.pathRanks.shatterpoint
+      impact *= this.cardLevel('shatterpoint') > 0 ? 1.7 + 0.05 * (this.strength('shatterpoint') - 1) + 0.06 * (frost?.p1 ?? 0) : 1.35
+      if (frost?.p3) {
+        enemy.knockX += 2 * frost.p3 * dx
+        enemy.knockY += 2 * frost.p3 * dy
+      }
+      if (frost?.p4) enemy.chill = Math.max(enemy.chill, 0.6 * frost.p4)
+    }
+    if (element === 'ice') impact *= 1 + 0.06 * this.pathRank('shatterpoint', 'p5')
     if (this.watch >= 2 && (enemy.kind === 'brute' || enemy.kind === 'boss') && weapon !== 'enemy') impact *= 1.12
     if (enemy.kind === 'boss' && !this.bossExposed) impact *= 0.84
     if (enemy.kind === 'brute' && weapon === 'katana' && !contact?.powerId && (source === weapon || source === 'air' || source === 'launch'))
@@ -8170,7 +8272,14 @@ export class CombatSim {
       enemy.statusElement = element
       enemy.statusTime =
         element === 'ice' ? (this.skills.includes('permafrost') ? 2.25 : 1.75) : element === 'fire' ? 1.2 : 2.2
+      if (element === 'fire') enemy.statusTime += 0.2 * this.pathRank('linger', 'p2')
+      if (element === 'poison') enemy.statusTime += 0.25 * this.pathRank('linger', 'p3')
       const origin = contact?.powerId ?? weapon
+      if (element === 'ice') {
+        enemy.statusTime += 0.15 * this.pathRank('shatterpoint', 'p2')
+        if (source === 'glass-path') enemy.statusTime += 0.3 * this.pathRank(source, 'p5')
+      }
+      if (element === 'fire' && origin === 'aura') enemy.statusTime += 0.25 * this.pathRank('firestorm', 'p2')
       if (element === 'ice' && (origin === 'frost' || origin === 'nova'))
         enemy.statusTime += 0.5 * this.pathRank(origin, 'technique')
       if (element === 'fire' && origin === 'meteor') enemy.statusTime += 0.6 * this.pathRank(origin, 'technique')
@@ -8239,7 +8348,7 @@ export class CombatSim {
       contact?.powerId === 'blades'
         ? 0.4 * this.pathRank('blades', 'echo') + (fused(this.cardLevels, 'blades') ? 0.35 : 0)
         : !contact?.powerId && weapon !== 'enemy' && (source === weapon || source === 'air' || source === 'launch')
-          ? 0.3 * this.pathRank(weapon, 'bleed') + 0.1 * this.weight('linger')
+          ? 0.3 * this.pathRank(weapon, 'bleed') + 0.1 * this.weight('linger') + 0.05 * this.pathRank('linger', 'p1')
           : 0
     if (cut && enemy.health > 0) {
       enemy.wound = (enemy.wound ?? 0) + impact * cut * this.affliction
@@ -8520,14 +8629,21 @@ export class CombatSim {
     this.charge = Math.min(
       12,
       this.charge +
-        (1 + this.resonance + (this.skills.includes('surge') ? 0.35 : 0) + 0.2 * this.weight('focus')) *
+        (1 + this.resonance + (this.skills.includes('surge') ? 0.35 : 0) + 0.2 * this.weight('focus') + 0.06 * this.pathRank('focus', 'p1')) *
           (1 + this.gem(3, weapon) / 100),
     )
-    if (this.kills % 6 === 0)
-      this.player.health = Math.min(
-        this.player.maxHealth,
-        this.player.health + (this.skills.includes('siphon') ? 3 : 0) + 3 * this.weight('vamp'),
-      )
+    if (enemy.kind === 'brute' || enemy.kind === 'boss')
+      this.charge = Math.min(12, this.charge + 0.75 * this.pathRank('focus', 'p2'))
+    // Siphon has its own six-kill cadence even when Quick pulse is equipped.
+    if (this.kills % 6 === 0 && this.skills.includes('siphon'))
+      this.player.health = Math.min(this.player.maxHealth, this.player.health + 3)
+    if (this.cardLevels.vamp && this.kills % (6 - this.pathRank('vamp', 'p2')) === 0) {
+      const p = this.player
+      const rescue = p.health < p.maxHealth * 0.3 ? 4 * this.pathRank('vamp', 'p4') : 0
+      p.health = Math.min(p.maxHealth, p.health + 3 * this.weight('vamp') + 2 * this.pathRank('vamp', 'p1') + rescue)
+      p.guard = Math.min(p.maxGuard, p.guard + 4 * this.pathRank('vamp', 'p3'))
+      this.charge = Math.min(12, this.charge + 0.5 * this.pathRank('vamp', 'p5'))
+    }
     this.releaseEnemy(enemy)
     const spec = ENEMIES[enemy.kind]
     this.addScore(
@@ -8695,7 +8811,13 @@ export class CombatSim {
       this.shockwave(3, 16 * this.damageScale)
     }
     if (this.bastion) this.shockwave(3.6, 22 * this.damageScale)
-    if (this.cardLevel('thorns')) this.shockwave(3.2, 12 * this.strength('thorns'))
+    if (this.cardLevel('thorns')) {
+      player.guard = Math.min(player.maxGuard, player.guard + 3 * this.pathRank('thorns', 'p4'))
+      this.charge = Math.min(12, this.charge + 0.5 * this.pathRank('thorns', 'p5'))
+      this.shockwave(3.2 + 0.25 * this.pathRank('thorns', 'p1'),
+        12 * this.strength('thorns') + 5 * this.pathRank('thorns', 'p2'),
+        player, 15 * (1 + 0.12 * this.pathRank('thorns', 'p3')))
+    }
     if (this.skills.includes('mirror')) this.charge = Math.min(12, this.charge + 2)
     this.addScore(85, 'parry')
     this.emit('parry', player.x, player.y, 0.9, power, player.aimX, player.aimY, this.currentWeapon, 'electric')
@@ -8755,7 +8877,7 @@ export class CombatSim {
     return this.player.blocking && x * this.player.aimX + y * this.player.aimY >= 0.26 * Math.hypot(x, y)
   }
 
-  private shockwave(radius: number, damage: number, p: { x: number; y: number } = this.player) {
+  private shockwave(radius: number, damage: number, p: { x: number; y: number } = this.player, impulse = 15) {
     this.emit('surge', p.x, p.y, 0.1, radius)
     for (let i = this.activeEnemies.length - 1; i >= 0; i--) {
       const e = this.activeEnemies[i]
@@ -8765,8 +8887,8 @@ export class CombatSim {
       if (d > radius) continue
       e.telegraph = 0
       if (e.breed) e.strike = undefined
-      e.knockX = (dx / d) * 15
-      e.knockY = (dy / d) * 15
+      e.knockX = (dx / d) * impulse
+      e.knockY = (dy / d) * impulse
       this.hit(e, damage, this.currentWeapon, 'physical', dx / d, dy / d, 'core', 'level')
     }
     for (let i = this.activeProjectiles.length - 1; i >= 0; i--) {
@@ -8817,6 +8939,8 @@ export class CombatSim {
       damage *= 0.4
     if (this.attuned === 'chalk' && player.health < player.maxHealth * 0.4) damage *= 0.7
     if (player.health < player.maxHealth * 0.25) damage *= 1 - 0.03 * this.pathRank('vital', 'p5')
+    if (this.petSignal.kind === 'danger' && this.petSignal.until > this.tick)
+      damage *= 1 - 0.05 * this.pathRank('watch-eye', 'p4')
     const blocked = defended && player.guard > 0
     if (blocked) {
       player.guard = Math.max(
@@ -8952,9 +9076,12 @@ export class CombatSim {
     // Slip to the side she already leans towards.
     const side = this.moveVY * x - this.moveVX * y >= 0 ? 1 : -1
     this.lungeTicks = 9
-    this.lungeX = -y * side * 0.1
-    this.lungeY = x * side * 0.1
-    player.invulnerable = 0.36
+    const stride = 0.1 + this.pathRank('dodge', 'p3') / 60
+    this.lungeX = -y * side * stride
+    this.lungeY = x * side * stride
+    player.invulnerable = 0.36 + 0.06 * this.pathRank('dodge', 'p2')
+    player.guard = Math.min(player.maxGuard, player.guard + 4 * this.pathRank('dodge', 'p4'))
+    player.dashCooldown = Math.max(0, player.dashCooldown - 0.18 * this.pathRank('dodge', 'p5'))
     this.dodges++
     this.count('slips')
     this.addScore(20, 'dodge')
@@ -8972,10 +9099,11 @@ export class CombatSim {
     if (powerId === 'lightning' || powerId === 'waterfall')
       boost *= 1 + 0.026 * Math.max(0, this.strength('storm-tide') - 1)
     if (powerId === 'aura' || powerId === 'meteor') boost *= 1 + 0.03 * Math.max(0, this.strength('firestorm') - 1)
+    if (powerId === 'aura') boost *= 1 + 0.07 * this.pathRank('firestorm', 'p3')
     if (this.cardLevel('convergence') > 0) {
       let count = 0
       for (const id of SURVIVOR_POWERS) if (this.powerLevels[id] > 0) count++
-      boost *= 1 + (0.05 + 0.004 * (this.strength('convergence') - 1)) * (count - Number(this.solarEclipse))
+      boost *= 1 + (0.05 + 0.004 * (this.strength('convergence') - 1) + 0.003 * this.pathRank('convergence', 'p1')) * (count - Number(this.solarEclipse))
     }
     if (this.skills.includes('array')) boost *= 1.08
     if (this.skills.includes('apex') && powerId !== 'shock' && rank >= MAX_RANK) boost *= 1.25
@@ -9235,30 +9363,43 @@ export class CombatSim {
     signal.kind = kind
     signal.until = this.tick + ticks
   }
-  // One conditional scan at 10 Hz. The renderer reuses the existing ring batch.
+  // One scan at 10–15 Hz. The renderer reuses the existing ring batch.
   private petSense() {
     if (this.cardLevels['watch-eye']) {
-      const target = rearThreat(this.player, this.activeEnemies, this.weight('watch-eye'))
-      if (target) this.petPoint(target.x, target.y, 'danger', 7)
+      const id = 'watch-eye'
+      const target = rearThreat(this.player, this.activeEnemies, this.weight(id), this.pathRank(id, 'p1'), this.pathRank(id, 'p2'))
+      if (target) this.petPoint(target.x, target.y, 'danger', 7 + 12 * this.pathRank(id, 'p3'))
     } else if (this.cardLevels['trail-nose']) {
-      const target = sniff(this.player, this.activePickups, this.weight('trail-nose'))
-      if (target) this.petPoint(target.x, target.y, 'scent', 7)
+      const id = 'trail-nose'
+      const target = sniff(this.player, this.activePickups, this.weight(id), 1.5 * this.pathRank(id, 'p1'))
+      if (target) this.petPoint(target.x, target.y, 'scent', 7 + 18 * this.pathRank(id, 'p2'))
     }
   }
   private commandPet(pet: Companion) {
     const { aimX, aimY } = this.player
     if (this.cardLevels['fetch-find']) {
-      const target = fetchDrop(this.player, this.activePickups, this.weight('fetch-find'))
-      if (target) {
+      const id = 'fetch-find'
+      const count = 1 + this.pathRank(id, 'p3')
+      let carried = 0
+      while (carried < count) {
+        const target = fetchDrop(this.player, this.activePickups, this.weight(id), this.pathRank(id, 'p1'), this.pathRank(id, 'p2'))
+        if (!target) break
         target.claimed = true
+        carried++
+      }
+      if (carried) {
+        const p = this.player
+        p.health = Math.min(p.maxHealth, p.health + 3 * this.pathRank(id, 'p4'))
+        this.callCharge = Math.min(1, this.callCharge + 0.05 * this.pathRank(id, 'p5'))
         this.pack.tell('blink', 0, 0)
       }
     } else if (this.cardLevels['fell-joint']) {
-      const target = jointTarget(this.player, this.activeEnemies)
+      const id = 'fell-joint'
+      const target = jointTarget(this.player, this.activeEnemies, 0.6 * this.pathRank(id, 'p1'), 0.15 * this.pathRank(id, 'p4'))
       if (target) {
         this.hit(
           target,
-          fellDamage(this.weight('fell-joint')) * this.damageScale,
+          (fellDamage(this.weight(id)) + 9 * this.pathRank(id, 'p2')) * this.damageScale,
           'pistol',
           PETS[pet.species].element,
           aimX,
@@ -9266,23 +9407,36 @@ export class CombatSim {
           'leg',
           'pet',
         )
-        if (target.active) target.chill = Math.max(2, target.chill)
+        if (target.active) {
+          target.chill = Math.max(2 + 0.4 * this.pathRank(id, 'p3'), target.chill)
+          const kick = target.kind === 'boss' ? 0 : 3 * this.pathRank(id, 'p5')
+          target.knockX += kick * aimX
+          target.knockY += kick * aimY
+        }
       }
     } else if (this.cardLevels['lead-home']) {
-      const reach = leadRange(this.weight('lead-home'))
+      const id = 'lead-home'
+      const reach = leadRange(this.weight(id)) + 0.5 * this.pathRank(id, 'p2')
+      const extension = 0.2 * this.pathRank(id, 'p1')
+      const thrust = 1 + 0.15 * this.pathRank(id, 'p3')
+      const slow = 0.6 * this.pathRank(id, 'p4')
+      let moved = false
       for (const e of this.activeEnemies) {
-        const force = laneForce(this.player, e, reach)
+        const force = laneForce(this.player, e, reach, extension) * thrust
         if (!force) continue
+        moved = true
         e.knockX = -aimY * force
         e.knockY = aimX * force
+        e.chill = Math.max(e.chill, slow)
       }
+      if (moved) this.player.invulnerable = Math.max(this.player.invulnerable, 0.12 * this.pathRank(id, 'p5'))
     }
   }
   /** Its call gathers with time and kills, like every other power. */
   private updatePet(pet: Companion, input: InputFrame) {
     pet.step(this.pack, this.elapsed)
     if (this.inCamp) return
-    if (this.tick % 6 === 0) this.petSense()
+    if (this.tick % (6 - this.pathRank('trail-nose', 'p3')) === 0) this.petSense()
     const call = PETS[pet.species].call
     if (input.call && !this.heldCall && this.callCharge >= 1 && !this.call.id) {
       this.callCharge = 0
@@ -9304,7 +9458,7 @@ export class CombatSim {
     this.shockCharge += 1
     if (element !== 'electric' && this.shockCharge < 3) return
     this.shockCharge = 0
-    this.nextShockTick = this.tick + 26
+    this.nextShockTick = this.tick + 26 - 3 * this.pathRank('shock', 'p4')
     this.shockSource = { x: enemy.x, y: enemy.y }
   }
 
@@ -9339,7 +9493,7 @@ export class CombatSim {
       out.total = Math.max(this.dashWait, out.left)
       out.phase = out.left > 0 ? 'wait' : 'ready'
     } else if (id === 'lode' || id === 'shock') {
-      const wait = id === 'lode' ? 48 : 26
+      const wait = id === 'lode' ? this.seamDelay : 26 - 3 * this.pathRank('shock', 'p4')
       out.left = Math.max(0, (id === 'lode' ? this.nextLode : this.nextShockTick) - this.tick) * STEP
       out.total = wait * STEP
       out.phase = out.left > 0 ? 'wait' : 'ready'
@@ -9350,7 +9504,7 @@ export class CombatSim {
       }
     } else if (id === 'fault') {
       out.phase = 'count'
-      out.total = this.cardLevel(id) === MAX_RANK ? 5 : 8
+      out.total = this.faultThreshold
       out.left = Math.min(out.total, this.kills - this.nextFault)
     } else if (id === 'momentum') {
       out.phase = this.stride >= 1 ? 'active' : this.stride > 0 ? 'count' : 'ready'
@@ -9396,7 +9550,7 @@ export class CombatSim {
     } else if (id === 'wing-guard') {
       out.phase = this.tick < this.nextWingGuard ? 'wait' : 'ready'
       out.left = Math.max(0, this.nextWingGuard - this.tick) * STEP
-      out.total = wingDelay(this.weight(id))
+      out.total = wingDelay(this.weight(id), this.pathRank(id, 'p5'))
     } else if (id === 'still-hand') {
       out.phase = this.stillTicks === this.steadyTicks ? 'ready' : 'wait'
       out.left = (this.steadyTicks - this.stillTicks) * STEP
@@ -9606,7 +9760,7 @@ export class CombatSim {
   }
   get returnPoint() {
     if (this.action !== 'backtrace' || this.relicCharge < 1) return
-    const to = this.footprints.destination
+    const to = this.footprints.at(this.pathRank('backtrace', 'p1'))
     if (to && Math.hypot(to.x - this.player.x, to.y - this.player.y) >= 0.5) return to
   }
   private actionMiss(reason: string) {
@@ -9617,7 +9771,7 @@ export class CombatSim {
     const id = this.action!,
       p = this.player,
       weight = this.weight(id)
-    this.relicCharge = Math.min(1, this.relicCharge + STEP / cooldown(id, weight))
+    this.relicCharge = Math.min(1, this.relicCharge + STEP / cooldown(id, weight, this.pathRank(id, 'p5')))
     const press = input.relic && !this.heldRelic && this.relicCharge >= 1 && !this.relic.id
     this.heldRelic = !!input.relic
     if (!press) {
@@ -9630,10 +9784,13 @@ export class CombatSim {
       dy = 0,
       r = 1
     if (id === 'flareguard') {
-      r = flashRadius(weight)
-      if (!flash(this.activeProjectiles, p, r)) return this.actionMiss('No incoming shots in range')
+      r = flashRadius(weight) + 0.5 * this.pathRank(id, 'p1')
+      if (!flash(this.activeProjectiles, p, r, 1 + 0.12 * this.pathRank(id, 'p2')))
+        return this.actionMiss('No incoming shots in range')
+      p.guard = Math.min(p.maxGuard, p.guard + 5 * this.pathRank(id, 'p3'))
+      p.invulnerable = Math.max(p.invulnerable, 0.1 * this.pathRank(id, 'p4'))
     } else if (id === 'backtrace') {
-      const to = this.footprints.destination
+      const to = this.footprints.at(this.pathRank('backtrace', 'p1'))
       if (
         !to ||
         this.dashTimer > 0 ||
@@ -9649,15 +9806,18 @@ export class CombatSim {
       p.x = to.x
       p.y = to.y
       this.moveVX = this.moveVY = 0
-      p.invulnerable = Math.max(p.invulnerable, traceGuard(weight))
+      p.invulnerable = Math.max(p.invulnerable, traceGuard(weight) + 0.05 * this.pathRank(id, 'p2'))
+      p.dashCooldown = Math.max(0, p.dashCooldown - 0.2 * this.pathRank(id, 'p3'))
+      p.guard = Math.min(p.maxGuard, p.guard + 6 * this.pathRank(id, 'p4'))
       this.footprints.reset()
     } else {
-      const anchor = this.origin.breakDeposit?.(x, y, 7) ?? this.nearestEnemy(x, y, 7)
-      if (!anchor) return this.actionMiss('No ore, stone or enemy within 7 m')
+      const reach = 7 + 0.8 * this.pathRank(id, 'p1')
+      const anchor = this.origin.breakDeposit?.(x, y, reach) ?? this.nearestEnemy(x, y, reach)
+      if (!anchor) return this.actionMiss('No ore, stone or enemy within ' + reach + ' m')
       x = anchor.x
       y = anchor.y
-      r = forkRadius(weight)
-      this.featTools.strike(x, y, r, forkHit(weight), 'physical', 4)
+      r = forkRadius(weight) + 0.3 * this.pathRank(id, 'p3')
+      this.featTools.strike(x, y, r, forkHit(weight) + 8 * this.pathRank(id, 'p2'), 'physical', 4 + 1.5 * this.pathRank(id, 'p4'))
     }
     this.relicCharge = 0
     const event = this.emit('power', x, y, 0.15, r, dx, dy)
@@ -9932,7 +10092,10 @@ export class CombatSim {
       const level = this.cardLevel('shock')
       this.shockSource = null
       this.emitPower('shock', x, y, 0.7, 0.8, 0, 0, 'electric')
-      this.chainPower('shock', x, y, 2.8 + level * 0.3, 10 + this.strength('shock') * 4, 1 + level)
+      const reach = 2.8 + level * 0.3
+      this.chainPower('shock', x, y, reach + 0.65 * this.pathRank('shock', 'p5'),
+        10 + this.strength('shock') * 4 + 4 * this.pathRank('shock', 'p3'),
+        1 + level + this.pathRank('shock', 'p1'), reach + 0.45 * this.pathRank('shock', 'p2'))
     }
     if (this.status !== 'active') return
 
@@ -9953,7 +10116,7 @@ export class CombatSim {
       this.meteorImpact = null
       const level = powerWeight(this.powerLevels.meteor)
       const radius =
-        2.45 + 0.32 * level + 0.45 * this.pathRank('meteor', 'signature') + (this.tuned('meteor', 0) ? 0.9 : 0)
+        2.45 + 0.32 * level + 0.2 * this.pathRank('firestorm', 'p4') + 0.45 * this.pathRank('meteor', 'signature') + (this.tuned('meteor', 0) ? 0.9 : 0)
       const force = 53 + 10 * level
       if (!meteor.echo && meteor.cluster) {
         const accept = sharedLimit(1.05 * force)
@@ -10003,7 +10166,7 @@ export class CombatSim {
       } else if (id === 'aura') {
         const third = ++this.haloPulse % 3 === 0
         const ring =
-          2.35 +
+          2.35 + 0.15 * this.pathRank('firestorm', 'p1') +
           level * 0.3 +
           (third ? 1.1 * this.pathRank('aura', 'echo') : 0) +
           0.4 * this.pathRank('aura', 'signature') +
@@ -10149,7 +10312,7 @@ export class CombatSim {
           const x = target.x,
             y = target.y
           const radius =
-            (2.45 + 0.32 * level + 0.45 * this.pathRank('meteor', 'signature') + (this.tuned(id, 0) ? 0.9 : 0)) *
+            (2.45 + 0.32 * level + 0.2 * this.pathRank('firestorm', 'p4') + 0.45 * this.pathRank('meteor', 'signature') + (this.tuned(id, 0) ? 0.9 : 0)) *
             this.area
           const bearing = this.hasForm(id) ? Math.atan2(y - player.y, x - player.x) : undefined
           const cluster = []
@@ -10218,9 +10381,9 @@ export class CombatSim {
             2 +
               Math.floor(level) +
               (level === 5 ? 3 : 0) +
-              this.pathRank('lightning', 'signature') +
+              this.pathRank('lightning', 'signature') + this.pathRank('storm-tide', 'p5') +
               (this.tuned(id, 0) ? 2 : 0),
-            3.8 + 0.25 * level + (this.tuned(id, 1) ? 1.8 : 0) + 0.9 * this.pathRank('lightning', 'echo'),
+            3.8 + 0.25 * level + (this.tuned(id, 1) ? 1.8 : 0) + 0.9 * this.pathRank('lightning', 'echo') + 0.35 * this.pathRank('storm-tide', 'p3'),
           )
           if (this.status === 'active' && this.pathRank('lightning', 'technique')) this.skyBolt(0.45, true)
           this.nextPowerTick[id] = this.tick + (this.synergy ? 142 : 207) - level * 14
@@ -10243,6 +10406,9 @@ export class CombatSim {
   private powerRecovery(id: string, level: number) {
     return (
       this.relayRecovery *
+      (1 - 0.02 * this.pathRank('convergence', 'p2')) *
+      (id === 'lightning' ? 1 - 0.04 * this.pathRank('storm-tide', 'p1') : 1) *
+      (id === 'meteor' ? 1 - 0.04 * this.pathRank('firestorm', 'p5') : 1) *
       (1 - Math.min(0.4, this.oath('singer'))) *
       (1 - 0.015 * this.strength('reserve-core') - 0.05 * Number(fused(this.cardLevels, 'reserve-core'))) *
       (id === 'orbit' && fused(this.cardLevels, id) ? 0.85 : 1) *
@@ -10254,11 +10420,19 @@ export class CombatSim {
   }
 
   tabletFacts(card: CardChoice): string[][] {
+    const base = this.baseTabletFacts(card)
     const held = this.pathRanks[card.id]
     if (held) {
       const field = fieldOptions(card, {})
-      if (field) return field.filter((p) => held[p.id]).map((p) => [p.title + ' ×' + held[p.id], p.text + ' per pick'])
+      if (field) for (const p of field) {
+        const picked = held[p.id]
+        if (picked) base.push([p.title + ' ×' + picked, p.text + ' per pick'])
+      }
     }
+    return base
+  }
+
+  private baseTabletFacts(card: CardChoice): string[][] {
     if (card.id === 'still-hand')
       return [
         ['Time to focus', (this.steadyTicks / 60).toFixed(2) + ' s'],
@@ -10323,14 +10497,14 @@ export class CombatSim {
       const weight = passiveWeight(card.nextLevel) + (this.quality[card.id] ?? 0) + (card.worth ?? 0)
       return [
         ['Active slot', this.actionSwap(card.id) + ' · V / L3 or tap the badge. Only for this expedition.'],
-        ['Recharge', cooldown(card.id, weight).toFixed(2) + ' s · no valid target keeps the charge'],
+        ['Recharge', cooldown(card.id, weight, this.pathRank(card.id, 'p5')).toFixed(2) + ' s · no valid target keeps the charge'],
         [
           'Effect',
           card.id === 'flareguard'
             ? 'Only approaching shots turn. Boss shots and friendly fire are unchanged.'
             : card.id === 'backtrace'
-              ? 'Requires 0.8 s of movement history, at least 0.5 m of travel and a clear line.'
-              : 'Search 7 m. Stone or iron takes priority. A pulse pushes enemies away from the contact.',
+              ? 'Requires ' + (0.8 + this.pathRank(card.id, 'p1') * 0.1).toFixed(1) + ' s of movement history, at least 0.5 m of travel and a clear line.'
+              : 'Search ' + (7 + this.pathRank(card.id, 'p1') * 0.8) + ' m. Stone or iron takes priority. A pulse pushes enemies away from the contact.',
         ],
       ]
     }
@@ -10646,7 +10820,7 @@ export class CombatSim {
     )
     this.blades.radius =
       (1.95 +
-        0.13 * powerWeight(this.powerLevels.blades) +
+        0.13 * powerWeight(this.powerLevels.blades) + 0.2 * this.pathRank('span', 'p5') +
         0.6 * this.pathRank('blades', 'technique') +
         (this.tuned('blades', 0) ? 0.5 : 0)) *
       this.area
@@ -10802,7 +10976,18 @@ export class CombatSim {
     damage: number,
     element: ElementId,
     accept?: (e: Enemy, raw: number) => number,
+    ground?: 'lode' | 'undertow' | 'cinder-step' | 'cold-front' | 'fault',
   ) {
+    // Bind only the originating terrain effect. A normal rift, meteor or nova
+    // must not inherit the extra paths of every card using its animation.
+    const ranks = ground && this.pathRanks[ground]
+    const pullScale = 1 + (ground === 'undertow' ? 0.14 : 0.12) * (ranks?.p2 ?? 0)
+    const push = (ground === 'fault' ? 1.6 : ground === 'cold-front' || ground === 'cinder-step' ? 1.4 : 0) * (ranks?.p4 ?? 0)
+    const inner = ground === 'cinder-step' ? 0.15 * (ranks?.p5 ?? 0)
+      : ground === 'fault' ? 0.2 * (ranks?.p5 ?? 0) : ground === 'undertow' ? 0.2 * (ranks?.p4 ?? 0) : 0
+    const slow = ground === 'lode' ? 36 * (ranks?.p5 ?? 0) : 0
+    const duration = ground === 'cold-front' ? 0.25 * (ranks?.p2 ?? 0)
+      : ground === 'cinder-step' ? 0.3 * (ranks?.p3 ?? 0) : 0
     radius *= this.area
     this.emitPower(id, x, y, 0.15, radius, 0, 0, element)
     for (let index = this.activeEnemies.length - 1; index >= 0; index -= 1) {
@@ -10819,14 +11004,18 @@ export class CombatSim {
       if (dealt <= 0) continue
       if (id === 'rift') {
         const pull = (this.tuned(id, 1) ? 7.2 : 4.8) * (1 + 0.3 * this.pathRank('rift', 'signature'))
-        enemy.knockX = -directionX * distance * pull
-        enemy.knockY = -directionY * distance * pull
+        enemy.knockX = -directionX * distance * pull * pullScale
+        enemy.knockY = -directionY * distance * pull * pullScale
+        if (slow) enemy.slowed = Math.max(enemy.slowed ?? 0, this.tick + slow)
+      } else if (push) {
+        enemy.knockX += directionX * push
+        enemy.knockY += directionY * push
       }
       if (id === 'meteor' && distance < radius * 0.45) {
         enemy.liftSpeed = 0
         enemy.z = 0
       }
-      let falloff = 1
+      let falloff = distance < radius / 2 ? 1 + inner : 1
       if (id === 'rift' && distance < 2) falloff += 0.25 * this.pathRank('rift', 'technique')
       if (id === 'nova' && distance >= (radius * 2) / 3) falloff += 0.22 * this.pathRank('nova', 'echo')
       if (id === 'aura' && distance < radius / 2 && this.pathRank('aura', 'technique')) {
@@ -10848,6 +11037,7 @@ export class CombatSim {
         id,
         { powerId: id },
       )
+      if (duration && enemy.active && enemy.statusElement === element) enemy.statusTime += duration
     }
     if (id === 'meteor') this.scorch(x, y, 1, 0, radius, -1)
   }
@@ -10859,13 +11049,14 @@ export class CombatSim {
     const distance = Math.hypot(dx, dy)
     const directionX = distance > 0.01 ? dx / distance : player.aimX
     const directionY = distance > 0.01 ? dy / distance : player.aimY
-    const length = 7.5 + level * 0.6 + 1.6 * this.pathRank('waterfall', 'echo') + (this.tuned('waterfall', 1) ? 3 : 0)
+    const length = 7.5 + level * 0.6 + 0.6 * this.pathRank('storm-tide', 'p4') + 1.6 * this.pathRank('waterfall', 'echo') + (this.tuned('waterfall', 1) ? 3 : 0)
     const width =
-      (0.95 + level * 0.26) *
+      (0.95 + level * 0.26 + 0.15 * this.pathRank('storm-tide', 'p2')) *
       (1 + 0.22 * this.pathRank('waterfall', 'signature')) *
       (this.tuned('waterfall', 0) ? 1.45 : 1) *
       this.area
-    let arcs = this.cardLevels.conductor ? 3 : 0
+    const chain = this.cardLevels.conductor ? 3 + this.pathRank('conductor', 'p1') : 0
+    let arcs = chain
     let fromX = player.x,
       fromY = player.y
     const wave = this.emitPower('waterfall', player.x, player.y, 0.22, length, directionX, directionY, 'ice')
@@ -10925,10 +11116,15 @@ export class CombatSim {
         this.emitPower('shock', enemy.x, enemy.y, 0.75, d, vx / d, vy / d, 'electric')
         fromX = enemy.x
         fromY = enemy.y
+        const push = 1.4 * this.pathRank('conductor', 'p4')
+        enemy.knockX += directionX * push
+        enemy.knockY += directionY * push
+        enemy.chill = Math.max(enemy.chill, 0.6 * this.pathRank('conductor', 'p5'))
+        const surge = arcs === chain ? 1 + 0.35 * this.pathRank('conductor', 'p3') : 1
         arcs--
         this.hit(
           enemy,
-          (6 + 4 * this.weight('conductor')) * this.damageScale,
+          (6 + 4 * this.weight('conductor') + 3 * this.pathRank('conductor', 'p2')) * this.damageScale * surge,
           this.currentWeapon,
           'electric',
           vx / d,

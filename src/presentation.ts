@@ -22,6 +22,8 @@ export function cardMetric(
   now = false,
 ) {
   const branch = (id: PathId) => run?.pathRank(c.id, id) ?? 0
+  const tide = (key: PathId) => run?.pathRank('storm-tide', key) ?? 0
+  const fire = (key: PathId) => run?.pathRank('firestorm', key) ?? 0
   const rank = now ? c.level : c.nextLevel
   // What the grades of earlier picks have added, and this one with them.
   const quality = (run?.quality[c.id] ?? 0) + (now ? 0 : (c.worth ?? 0))
@@ -49,13 +51,13 @@ export function cardMetric(
           number(spec.cadence * (id === 'katana' ? 1 - (run?.training?.return ?? 0) : 1)) +
           ' s'
   }
-  if (isAction(id)) return actionMetric(id, p)
-  if (id === 'fetch-find') return number(fetchRange(p)) + ' m · 1 drop'
-  if (id === 'fell-joint') return number(fellDamage(p)) + ' damage · ' + fellRange + ' m'
-  if (id === 'lead-home') return number(leadRange(p)) + ' m · 3 m wide'
-  if (id === 'watch-eye') return number(rearRange(p)) + ' m · rear half'
-  if (id === 'trail-nose') return number(scentRange(p)) + ' m · 1 trail'
-  if (id === 'wing-guard') return number(wingDelay(p)) + ' s recovery'
+  if (isAction(id)) return actionMetric(id, p, branch('p1'), branch('p2'), branch('p3'), branch('p5'))
+  if (id === 'fetch-find') return number(fetchRange(p) + branch('p1')) + ' m · ' + (branch('p3') ? 1 + branch('p3') + ' drops' : '1 drop')
+  if (id === 'fell-joint') return number(fellDamage(p) + 9 * branch('p2')) + ' damage · ' + number(fellRange + 0.6 * branch('p1')) + ' m'
+  if (id === 'lead-home') return number(leadRange(p) + 0.5 * branch('p2')) + ' m · ' + number(3 + 0.4 * branch('p1')) + ' m wide'
+  if (id === 'watch-eye') return number(rearRange(p) + branch('p1')) + ' m · ' + (branch('p2') ? 180 + 20 * branch('p2') + '° rear' : 'rear half')
+  if (id === 'trail-nose') return number(scentRange(p) + 1.5 * branch('p1')) + ' m · 1 trail'
+  if (id === 'wing-guard') return number(wingDelay(p, branch('p5'))) + ' s recovery'
   const skyBonus = (b ? 1.16 : 1) * strength * (1 + 0.04 * Math.max(0, rank - 5)) * (1 + 0.12 * branch('focus'))
   if (id === 'lodestar')
     return (
@@ -89,13 +91,18 @@ export function cardMetric(
     'still-hand': '−' + number(5 * p) + '% spread · ' + number((run?.steadyTicks ?? 24) / 60) + ' s',
     'two-breaths': number(0.35 + 0.14 * p) + ' s · 35% guard',
     'last-rivet': '+' + number(12 * p) + '% impact · 65–50% HP',
-    conductor: number(6 + 4 * p) + ' arc damage · 3 targets',
-    windfall: '+' + number(10 * p) + '% felling & impact',
-    'glass-path': number(9 + 5 * p) + ' damage · 0.9 m',
+    conductor: number(6 + 4 * p + 3 * branch('p2')) + ' arc damage · ' + (3 + branch('p1')) + ' targets',
+    windfall: '+' + number(10 * p + 15 * branch('p1')) + '% felling · +' + number(10 * p + 12 * branch('p2')) + '% impact',
+    'glass-path': number(9 + 5 * p + 4 * branch('p4')) + ' damage · ' + number(0.9 + 0.15 * branch('p2')) + ' m',
+    'cinder-step': number(8 + 6 * rank + 4 * branch('p2')) + ' damage · ' + number(1.8 + rank * 0.16 + 0.2 * branch('p1')) + ' m',
+    'cold-front': number((rank === 8 ? 2 : 1) * (9 + 4 * n + 4 * branch('p3'))) + ' damage · ' + number(2 + rank * 0.3 + 0.2 * branch('p1')) + ' m',
+    fault: number(12 + 6 * n + 5 * branch('p3')) + ' damage · every ' + ((rank === 8 ? 5 : 8) - branch('p1')) + ' kills',
+    lode: number(8 + 5 * n + 4 * branch('p4')) + ' damage · ' + number((rank === 8 ? 4.6 : 3) + 0.25 * branch('p1')) + ' m',
+    undertow: number(7 * n + 5 * branch('p3')) + ' damage · ' + number(5.6 + 0.35 * branch('p1')) + ' m',
     'storm-tide': 'Water & lightning · +' + number(2.6 * (n - 1)) + '% damage',
     firestorm: 'Meteor & aura · +' + number(3 * (n - 1)) + '% damage',
-    shatterpoint: '+' + number(70 + 5 * (n - 1)) + '% on frozen targets',
-    convergence: '+' + number(5 + 0.4 * (n - 1)) + '% per auto',
+    shatterpoint: '+' + number(70 + 5 * (n - 1) + 6 * branch('p1')) + '% on frozen targets',
+    convergence: '+' + number(5 + 0.4 * (n - 1) + 0.3 * branch('p1')) + '% per auto',
     'second-wind': number(20 + 10 * p) + '% recovery',
     suture: '+' + number(p) + ' HP per reload',
     quake:
@@ -118,43 +125,43 @@ export function cardMetric(
       ' m reach · ' +
       number((27 + 7.5 * n) * strength * (form ? 0.9 : 1)) +
       ' base damage',
-    dodge: number(4.5 * p) + '% chance to dodge',
-    span: '+' + number(7 * p) + '% area',
-    linger: number(10 * p) + '% bleed · +' + number(12 * p) + '% damage over time',
+    dodge: number(4.5 * p + branch('p1')) + '% chance to dodge',
+    span: '+' + number(7 * p + 3 * branch('p1')) + '% area',
+    linger: number(10 * p + 5 * branch('p1')) + '% bleed · +' + number(12 * p) + '% damage over time',
     pyre:
       3 +
       branch('signature') +
       ' fires · ' +
       number(1.2 + 0.08 * n + 0.45 * branch('technique') + (a ? 0.25 : 0)) +
       ' m radius',
-    opener: '+' + number(9 * n) + '% opening volley',
+    opener: '+' + number(9 * n + 5 * branch('p1')) + '% opening volley',
     horizon: '+' + number(4 * n) + '% shot speed',
     'reserve-core': '−' + number(1.5 * n) + '% cooldown',
     executioner: 'Execute below ' + number(6 + 2 * p) + '% HP',
     frenzy: Math.round(3 * p) + ' stacks · +4% rate each',
     aura:
-      number(2.35 + 0.3 * n + 0.4 * branch('signature') + (a ? 1 : 0)) +
+      number(2.35 + 0.15 * fire('p1') + 0.3 * n + 0.4 * branch('signature') + (a ? 1 : 0)) +
       ' m · ' +
       number((8 + 5.2 * n + (b ? 6 : 0)) * strength) +
       ' base damage',
     meteor:
-      number((2.45 + 0.32 * n + 0.45 * branch('signature') + (a ? 0.9 : 0)) * (form ? 0.69 : 1)) +
+      number((2.45 + 0.2 * fire('p4') + 0.32 * n + 0.45 * branch('signature') + (a ? 0.9 : 0)) * (form ? 0.69 : 1)) +
       ' m · ' +
       (1 + 2 * Number(!!form) + Number(b) + Number(n === 5)) +
       (1 + 2 * Number(!!form) + Number(b) + Number(n === 5) === 1 ? ' impact' : ' impacts'),
     waterfall:
-      number(7.5 + 0.6 * n + 1.6 * branch('echo') + (b ? 3 : 0)) +
+      number(7.5 + 0.6 * tide('p4') + 0.6 * n + 1.6 * branch('echo') + (b ? 3 : 0)) +
       ' m · ' +
-      number(2 * (0.95 + 0.26 * n) * (1 + 0.22 * branch('signature')) * (a ? 1.45 : 1)) +
+      number(2 * (0.95 + 0.26 * n + 0.15 * tide('p2')) * (1 + 0.22 * branch('signature')) * (a ? 1.45 : 1)) +
       ' m wide',
     lightning:
       2 +
       Math.floor(n) +
       (n === 5 ? 3 : 0) +
       (a ? 2 : 0) +
-      branch('signature') +
+      branch('signature') + tide('p5') +
       ' targets · ' +
-      number(3.8 + 0.25 * n + (b ? 1.8 : 0) + 0.9 * branch('echo')) +
+      number(3.8 + 0.35 * tide('p3') + 0.25 * n + (b ? 1.8 : 0) + 0.9 * branch('echo')) +
       ' m per jump' +
       (branch('technique') ? ' · +1 bolt' : ''),
     nova:
@@ -170,24 +177,24 @@ export function cardMetric(
     tempo: '+' + number(13 * p) + ' % tempo',
     pierce:
       '+' +
-      Math.ceil(p) +
-      (Math.ceil(p) === 1 ? ' enemy' : ' enemies') +
+      (Math.ceil(p) + branch('p1')) +
+      (Math.ceil(p) + branch('p1') === 1 ? ' enemy' : ' enemies') +
       ' per bullet' +
       (rank > 3 ? ' · +' + (rank - 3) * 2.5 + '% damage' : ''),
-    split: '+1 projectile per gun · +1 blade · +' + number(4 * p) + '% side damage',
+    split: '+1 projectile per gun · +1 blade · +' + number(4 * p + 5 * branch('p1')) + '% side damage',
     stride: '+' + number(9 * p + 3 * branch('p1')) + ' % speed rating',
     vital:
       '+' +
       Math.round((rank > 4 ? 9 : 18) * (c.worth === undefined ? 1 : STRENGTH[c.rarity])) +
       ' max HP · heal ' +
       Math.round((rank > 4 ? 14 : 24) * (c.worth === undefined ? 1 : STRENGTH[c.rarity])),
-    vamp: '+' + number(3 * p) + ' HP every sixth defeat',
+    vamp: '+' + number(3 * p + 2 * branch('p1')) + ' HP every ' + ['sixth', 'fifth', 'fourth'][branch('p2')] + ' defeat',
     stock: '+' + number(8 * p + 5 * branch('p3')) + ' % special damage',
     field: '+' + number(0.65 * n + 0.18 * branch('p1')) + ' m pickup radius',
-    focus: '+' + number(20 * p) + ' % base charge',
-    'electric-shot': '+' + number(13 * p) + ' % electric shot damage',
-    thorns: number(12 * n) + ' damage on parry',
-    shock: 1 + rank + ' targets · ' + number(10 + 4 * n) + ' damage',
+    focus: '+' + number(20 * p + 6 * branch('p1')) + ' % base charge',
+    'electric-shot': '+' + number(100 * ((1 + 0.13 * p) * (1 + 0.06 * branch('p1')) - 1)) + ' % electric shot damage',
+    thorns: number(12 * n + 5 * branch('p2')) + ' damage on parry',
+    shock: 1 + rank + branch('p1') + ' targets · ' + number(10 + 4 * n + 4 * branch('p3')) + ' damage',
   }
   const shown = stats[id] ?? ''
   // Powers whose line speaks of reach and count say what their grades add to the blow.
