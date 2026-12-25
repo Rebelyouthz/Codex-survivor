@@ -574,3 +574,41 @@
     transform: scaleX(1);
   }
 }
+
+.recall-impact {
+  display: block;
+  margin: 0.4em 0 0.9em;
+  text-wrap: balance;
+  font: 500 14px/1.35 system-ui, sans-serif;
+  color: #d3dedc;
+  font-variant-numeric: tabular-nums;
+}
+.recall-impact b {
+  display: block;
+  color: #ffda95;
+}
+
+#modal-content .recall-frame .recall-line:has(+ .recall-impact) {
+  margin-bottom: 0;
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .recall-frame [data-meter='deed'] {
+    grid-area: 2 / 2;
+  }
+  .recall-frame:has(.recall-impact) .recall-stats {
+    grid-area: 3 / 2;
+    margin: 4px 0;
+  }
+  .recall-frame:has([data-meter='deed']):not(:has(.recall-impact)) .recall-stats {
+    grid-row: 3 / 5;
+  }
+  .recall-impact {
+    grid-area: 4 / 2;
+    align-self: center;
+    font-size: 13px;
+    margin: 4px 0;
+  }
+  #modal-content .recall-frame .recall-line:has(+ .recall-impact) {
+    margin-bottom: 6px;
+  }
+}

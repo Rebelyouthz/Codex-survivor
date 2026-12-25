@@ -20,6 +20,7 @@ import {
   swipeWarning,
   type LessonAttack,
 } from './lessonAttack.ts'
+import { attackSide, guardDamageScale, GUARD_TIME, MIRROR_GUARD_TIME, type GuardTrace } from './guardTrace.ts'
 import {
   actionCards,
   fieldActions,
@@ -1524,7 +1525,7 @@ const ENEMIES: Record<EnemyKind, { radius: number; health: number; move: number;
   boss: { radius: 1.28, health: 860, move: 1.75, damage: 28, xp: 140 },
 }
 export { BOSS_FAN } from './wardens.ts'
-export const GUARD_TIME = 0.115
+export { GUARD_TIME } from './guardTrace.ts'
 const STEP = 1 / 60
 const TWO_PI = 2 * Math.PI
 const CHECKPOINTS = new Set([1, 2, 4, 5, 7, 10])
@@ -2011,6 +2012,7 @@ export class CombatSim {
   /** What landed the last blow, for the recall report. */
   fallenTo = ''
   defeatMove?: LessonAttack
+  defeatGuard?: GuardTrace
   private assailant = ''
   phase = 1
   tick = 0
@@ -2177,6 +2179,8 @@ export class CombatSim {
   private chainTimer = 0
   private lastSource = ''
   private parryTimer = 0
+  private guardRaised?: number
+  private parrySpent = false
   private counterTimer = 0
   private dashTimer = 0
   private dodgeWindow = 0
@@ -3284,6 +3288,7 @@ export class CombatSim {
       this.status = 'dead'
       this.fallenTo = inside.fallenTo
       this.defeatMove = inside.defeatMove
+      this.defeatGuard = inside.defeatGuard
     } else if (a.crossed && !a.failed) {
       if (a.ice) this.afterice = true
       else if (a.house) this.countercall = true
@@ -4372,7 +4377,12 @@ export class CombatSim {
     const player = this.player
     player.blocking = block && this.canBlock && player.guard > 0 && this.dashTimer <= 0
     if (player.blocking) this.guardAim(!this.heldBlock)
-    if (player.blocking && !this.heldBlock) this.parryTimer = this.skills.includes('mirror') ? 0.18 : GUARD_TIME
+    if (!player.blocking) this.guardRaised = undefined
+    if (player.blocking && !this.heldBlock) {
+      this.guardRaised = this.tick
+      this.parrySpent = false
+      this.parryTimer = this.skills.includes('mirror') ? MIRROR_GUARD_TIME : GUARD_TIME
+    }
     if (!player.blocking)
       player.guard = Math.min(
         player.maxGuard,
@@ -6976,8 +6986,10 @@ export class CombatSim {
   }
 
   /** One isolated attack on a fixed line, with no route, camp or progression attached. */
-  static guardLesson(move: LessonAttack) {
-    const sim = new CombatSim({ seed: 104, primary: 'katana', maxHealth: 500, skills: ['block'] })
+  static guardLesson(move: LessonAttack, mirror = false) {
+    const sim = new CombatSim({
+      seed: 104, primary: 'katana', maxHealth: 500, skills: mirror ? ['block', 'mirror'] : ['block'],
+    })
     sim.spawnTimer = Infinity
     sim.nextRift = Infinity
     sim.chests.length = sim.caches.length = 0
@@ -8545,6 +8557,7 @@ export class CombatSim {
     this.attackTimer = Math.max(0, this.attackTimer - this.gem(5))
     const player = this.player
     this.parryTimer = 0
+    this.parrySpent = true
     this.counterTimer = this.cyber.rebound ? 1.15 : 0.8
     player.guard = Math.min(player.maxGuard, player.guard + (this.cyber.rebound ? 18 : 10))
     if (this.watch === 6) {
@@ -8659,13 +8672,14 @@ export class CombatSim {
     )
       damage *= 0.4
     if (this.attuned === 'chalk' && player.health < player.maxHealth * 0.4) damage *= 0.7
-    if (defended && player.guard > 0) {
+    const blocked = defended && player.guard > 0
+    if (blocked) {
       player.guard = Math.max(
         0,
         player.guard -
           damage * 1.25 * (this.currentWeapon === 'katana' && this.origin.patterns?.katana?.guard ? 1.08 : 1),
       )
-      damage *= 0.22
+      damage *= guardDamageScale
     }
     if (this.storedHealth > 0 && damage > 0) {
       damage = Math.max(0, damage - this.storedHealth)
@@ -8676,6 +8690,7 @@ export class CombatSim {
         return
       }
     }
+    const health = player.health
     player.health = Math.max(this.pursuit || this.rite.id === 'bloodmoon' ? 1 : 0, player.health - damage)
     player.invulnerable = 0.44
     this.combo = Math.floor(this.combo / 2)
@@ -8712,6 +8727,17 @@ export class CombatSim {
     if (player.health === 0) {
       this.fallenTo = this.assailant
       this.defeatMove = origin && lastAttack(origin, this.inTrainingOpening)
+      if (this.defeatMove) {
+        this.defeatGuard = {
+          side: attackSide(dx, dy, player.aimX, player.aimY),
+          damage,
+          health,
+          state: !this.canBlock ? 'locked' : blocked ? 'blocked' : player.blocking ? 'outside' : 'down',
+          heldTicks: this.guardRaised === undefined ? undefined : this.tick - this.guardRaised,
+          spent: this.guardRaised !== undefined && this.parrySpent,
+          window: this.skills.includes('mirror') ? MIRROR_GUARD_TIME : GUARD_TIME,
+        }
+      }
       this.endReason = 'defeat'
       this.status = 'dead'
     }

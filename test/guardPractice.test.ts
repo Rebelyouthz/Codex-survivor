@@ -62,3 +62,15 @@ test('speed changes the wall clock only, one guard per try and no cross-run stat
   assert.equal(g.attempts, 4)
   assert.equal(g.successes, 1)
 })
+
+test('Mirror Counter uses all eleven parry ticks, including repeats at half speed', () => {
+  for (const move of all) {
+    const g = new GuardPractice(move, true)
+    assert.equal(g.guardTicks, 11)
+    assert.equal(g.opening, new GuardPractice(move).opening - 4)
+    if (g.opening > 1) assert.equal(play(g, g.opening - 1), 'hurt', JSON.stringify(move))
+    g.half = true
+    if (g.opening > 0) assert.equal(play(g, g.opening), 'parry', JSON.stringify(move))
+    assert.equal(play(g, g.contact), 'parry')
+  }
+})

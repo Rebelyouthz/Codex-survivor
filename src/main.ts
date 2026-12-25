@@ -2844,6 +2844,7 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   const perimeter = sim.perimeter
   const foe = sim.fallenTo
   const move = outcome === 'death' ? sim.defeatMove : undefined
+  const impact = move ? sim.defeatGuard : undefined
   if (move) practiceMove = move
   const place = perimeter
     ? 'Chalk Quarry'
@@ -2990,6 +2991,7 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
       line:
         recallLine(finalOutcome, foe, formatTime(elapsed), before.xp + kills) +
         (move ? ' ' + describeAttack(move).tell : ''),
+      impact,
       drill: move ? 'attack' : 'guard',
       before: { xp: before.xp, level: before.level },
       after: { xp: after.xp, level: after.level },
@@ -5222,7 +5224,10 @@ function frame(now: number): void {
     return
   }
   if (pendingYard && settling === 'no' && modalKind && sim?.perimeter) {
-    yard = new PracticeYard(modalContent, actors, pendingYard, (attempt) => audio.play(attempt.events), leaveYard)
+    yard = new PracticeYard(
+      modalContent, actors, pendingYard, (attempt) => audio.play(attempt.events), leaveYard,
+      progression.state.hero.skills.includes('mirror'),
+    )
     pendingYard = undefined
     const source = modalContent.querySelector<HTMLElement>('[data-action=practice]')
     if (source && source.textContent === 'Preparing…') {

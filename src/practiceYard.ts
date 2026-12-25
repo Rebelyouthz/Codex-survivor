@@ -1,7 +1,7 @@
 import * as T from 'three'
 import type { Actors } from './actors.ts'
 import type { CombatSim } from './combat.ts'
-import { GuardPractice, guardTicks } from './guardPractice.ts'
+import { GuardPractice } from './guardPractice.ts'
 import { describeAttack, type LessonAttack } from './lessonAttack.ts'
 
 /** Painted once on entering. The registration marks and light falloff stay on the stone. */
@@ -113,11 +113,11 @@ export class PracticeYard {
   private warm = false
   private loading = 0
   private readonly span: number
-  constructor(host: HTMLElement, actors: Actors, move: LessonAttack, play: (s: CombatSim) => void, exit: () => void) {
+  constructor(host: HTMLElement, actors: Actors, move: LessonAttack, play: (s: CombatSim) => void, exit: () => void, mirror = false) {
     this.play = play
     this.exit = exit
     this.actors = actors
-    this.drill = new GuardPractice(move)
+    this.drill = new GuardPractice(move, mirror)
     this.span = Math.max(2.5, -this.drill.sim.player.x + 1.25)
     this.scene.background = new T.Color(0x07141d)
     this.scene.fog = new T.FogExp2(0x09212c, 0.055)
@@ -173,13 +173,13 @@ export class PracticeYard {
    <div class="yard-time"><i></i><em></em></div>
    <nav><button type="button" class="secondary" aria-pressed="false">½ speed</button>
    <button type="button" class="primary">Begin</button><button type="button" class="secondary">Back</button></nav>
-   <small>Tap once in the gold band · Space / A · Guard loaned for practice</small></footer>`
+   <small>Tap once in the gold band · Space / A · ${mirror ? 'Mirror Counter' : 'Guard loaned for practice'}</small></footer>`
     this.panel.querySelector('strong')!.textContent = name
     this.panel.querySelector('header span')!.textContent = tell
     this.score = this.panel.querySelector('b')!
     this.status = this.panel.querySelector('output')!
     this.meter = this.panel.querySelector('i')!
-    this.panel.querySelector('em')!.style.width = Math.min(100, (100 * guardTicks) / this.drill.contact) + '%'
+    this.panel.querySelector('em')!.style.width = Math.min(100, (100 * this.drill.guardTicks) / this.drill.contact) + '%'
     const [speed, act, back] = this.panel.querySelectorAll('button')
     this.button = act!
     speed!.onclick = () => {

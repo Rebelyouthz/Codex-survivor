@@ -1,8 +1,8 @@
-import { CombatSim, GUARD_TIME } from './combat.ts'
+import { CombatSim } from './combat.ts'
+import { GUARD_TIME, MIRROR_GUARD_TIME } from './guardTrace.ts'
 import type { LessonAttack } from './lessonAttack.ts'
 
 const frame = { moveX: 0, moveY: 0, aimX: 1, aimY: 0, attack: false }
-export const guardTicks = Math.ceil(GUARD_TIME * 60)
 const ready = 36
 /** A rehearsal has no profile, inventory, run ID, RNG or callbacks shared with the expedition. */
 export class GuardPractice {
@@ -18,19 +18,23 @@ export class GuardPractice {
   private wait = ready
   private debt = 0
   private impact = 0
-  constructor(move: LessonAttack) {
+  readonly mirror: boolean
+  readonly guardTicks: number
+  constructor(move: LessonAttack, mirror = false) {
+    this.mirror = mirror
+    this.guardTicks = Math.ceil((mirror ? MIRROR_GUARD_TIME : GUARD_TIME) * 60)
     this.move = move
     // Calibrate against the real hit test. In particular a leap can hit before the landing circle.
-    const rehearsal = CombatSim.guardLesson(move)
+    const rehearsal = CombatSim.guardLesson(move, mirror)
     for (let i = 0; i < 180; i++) {
       rehearsal.step(frame)
       if (rehearsal.events.some((e) => e.type === 'hurt')) break
     }
     this.contact = rehearsal.tick
-    this.sim = CombatSim.guardLesson(move)
+    this.sim = CombatSim.guardLesson(move, mirror)
   }
   get opening() {
-    return this.contact - guardTicks + 1
+    return this.contact - this.guardTicks + 1
   }
   get fraction() {
     return Math.min(1, this.sim.tick / this.contact)
@@ -53,7 +57,7 @@ export class GuardPractice {
   }
   start() {
     if (this.state === 'playing') return
-    if (this.state === 'done') this.sim = CombatSim.guardLesson(this.move)
+    if (this.state === 'done') this.sim = CombatSim.guardLesson(this.move, this.mirror)
     this.wait = ready
     this.impact = this.press = this.debt = 0
     this.result = undefined
@@ -74,7 +78,8 @@ export class GuardPractice {
         continue
       }
       const sim = this.sim
-      const block = !!this.press && sim.tick + 1 >= this.press && sim.tick < this.press + guardTicks - 1 && !this.impact
+      const block =
+        !!this.press && sim.tick + 1 >= this.press && sim.tick < this.press + this.guardTicks - 1 && !this.impact
       sim.step(block ? { ...frame, block } : frame)
       steps++
       if (!this.impact) {

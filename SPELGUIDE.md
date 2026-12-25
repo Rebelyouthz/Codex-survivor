@@ -519,6 +519,8 @@ Tests isolate the weapon, its fitted parts and weapon stones with standard ammun
 
 Choose **Practice this attack** on the return screen after a defeat. In the Hideout, **Map & Journal → Training yard** repeats the last supported attack from this session. **Guard practice** gives you a Mountain Troll heavy blow when there is no recorded move. The yard isolates one attack at a fixed distance. It uses the real combat rules and lends you Guard for this drill.
 
+For supported attacks, the return screen shows where the blow came from relative to your aim, its damage after protection and your health just before impact. A block stops 78% of the damage. Holding guard longer than the parry window can still let a lethal hit through. A successful parry spends that window, so release and raise guard for the next blow. The gold band follows your training, including **Mirror Counter** (180 ms instead of 115 ms), even on retries.
+
 Press **Begin**, watch the wind-up and tap **Parry** once in the gold band (Space or gamepad A). The result shows your timing in combat milliseconds. Try half speed to learn the tell, then switch back to full speed. **Back**, Esc or gamepad B returns to the same screen. Practice costs nothing and changes no rewards, skills, quests or records.
 
 ## Practice in Memory Weave

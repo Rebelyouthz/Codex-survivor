@@ -1,3 +1,4 @@
+import { guardSummary, type GuardTrace } from './guardTrace.ts'
 import type { Cue } from './rewards.ts'
 import { lootIcon } from './rewards.ts'
 import { compassLogo, crestMarkup } from './regalia.ts'
@@ -9,6 +10,7 @@ export interface RecallReport {
   title: string
   place: string
   line: string
+  impact?: GuardTrace
   before: { xp: number; level: number }
   after: { xp: number; level: number }
   health: number
@@ -62,6 +64,7 @@ const escape = (text: string) => text.replace(/[&<>"]/g, (c) => '&#' + c.charCod
 const number = new Intl.NumberFormat('en-US')
 
 export function recallMarkup(report: RecallReport) {
+  const impact = report.outcome === 'death' && report.impact && guardSummary(report.impact)
   const gauge = xpGauge(report.before.xp, report.before.level)
   const bar = (id: string, name: string, icon: string) =>
     `<div class="recall-meter" data-meter="${id}">
@@ -82,6 +85,9 @@ export function recallMarkup(report: RecallReport) {
     <h2 id="modal-heading">${escape(report.title)}</h2>
     <i class="regal-rule" aria-hidden="true"></i>
     <p class="recall-line">${escape(report.line)}</p>
+    ${impact
+      ? `<span class="recall-impact"><b>${escape(impact.contact)}</b>${escape(impact.guard)}</span>`
+      : ''}
     ${bar('life', 'Life', 'heart')}
     ${bar('xp', 'Profile level', 'xp')}
     ${report.deed ? bar('deed', 'Sealed card · ' + escape(report.deed.title), report.deed.icon) : ''}
