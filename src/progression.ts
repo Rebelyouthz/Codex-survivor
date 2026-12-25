@@ -1,3 +1,4 @@
+import { vaultKeys, type PrestigeEvent } from './vaults.ts'
 import { validGem, socketable } from './paths.ts'
 import { affordable, isProvision, PACKED_AT_ONCE, PROVISIONS, type ProvisionId } from './provisions.ts'
 import { reached, SEALED, SEALED_IDS, TALLIES, type Tally } from './arsenal.ts'
@@ -672,6 +673,13 @@ export type ProgressionState = {
     pending: boolean
     archive: number
     mirror: number
+    station: number
+    kitchen: number
+    zero: number
+    prestige: number
+    locks: number
+    split: boolean
+    reverse: boolean
   }
   unlockedStage: number
   /** Highest threat open on each map. A map won at its highest threat opens the next. */
@@ -979,6 +987,16 @@ export function normalizeSave(raw: unknown): ProgressionState {
       pending: paths.pending === true && paths.rooms === 3 && count(paths.stage, 4) > 0,
       archive: count(paths.archive, 3),
       mirror: count(paths.mirror, 3),
+      station: count(paths.station, 3),
+      kitchen: count(paths.kitchen, 3),
+      zero: list(saved.completedRuns).includes('giza-seal-2') ? count(paths.zero, 3) : 0,
+      prestige:
+        paths.zero === 3 && list(saved.completedRuns).includes('giza-seal-2')
+          ? Math.max(1, count(paths.prestige, 4))
+          : 0,
+      locks: count(paths.locks, 3),
+      split: paths.split === true,
+      reverse: paths.reverse === true,
     },
     unlockedStage: Math.max(count(saved.unlockedStage, STAGES) || 1, wonThird(saved) ? 4 : 1),
     threat: normalizeThreat(saved.threat ?? [1, 2, 3].map((n) => Number(count(saved.unlockedStage, STAGES) > n))),
@@ -1958,14 +1976,54 @@ export class Progression {
     })
   }
   vaultProgress(stage: number) {
-    return stage === 2 ? this.state.paths.mirror : this.state.paths.archive
+    return this.state.paths[vaultKeys[stage - 1]] ?? 0
   }
   archiveStep(step: number, stage = 1) {
-    if (![1, 2].includes(stage) || this.state.unlockedStage < stage) return false
-    const key = stage === 2 ? 'mirror' : 'archive'
-    return this.#change(({ paths }) => {
+    const key = vaultKeys[stage - 1]
+    if (!key || !Number.isInteger(stage)) return false
+    if (
+      stage === 5
+        ? !this.gizaUnlocked || !this.state.completedRuns.includes('giza-seal-2')
+        : stage > this.state.unlockedStage
+    )
+      return false
+    return this.#change((state) => {
+      const paths = state.paths
       if (step !== paths[key] + 1 || step > 3) return false
       paths[key] = step
+      if (stage === 5 && step === 3) {
+        if (state.completedRuns.includes('zero-chamber')) return false
+        state.completedRuns.push('zero-chamber')
+        paths.prestige = 1
+        if (!state.blueprints.includes('smg')) state.blueprints.push('smg')
+        if (!state.inventory.items.some((i) => i.kind === 'smg'))
+          state.inventory.items.push({
+            id: nextId(state, 'item-'),
+            kind: 'smg',
+            level: 1,
+            rarity: 'Epic',
+            tier: 1,
+            mods: {},
+          })
+      }
+      return true
+    })
+  }
+  earnPrestige(event: PrestigeEvent) {
+    return this.#change(({ paths: p }) => {
+      if (p.zero !== 3) return false
+      if (event === 'belt' && p.prestige === 1) p.prestige = 2
+      else if (event === 'cross' && p.prestige === 2) p.prestige = 3
+      else if (event === 'lock' && p.prestige === 3) {
+        if (++p.locks >= 3) p.prestige = 4
+      } else return false
+      return true
+    })
+  }
+  setPrestige(key: 'split' | 'reverse') {
+    return this.#change(({ paths: p }) => {
+      if (p.prestige < (key === 'split' ? 3 : 2)) return false
+      p[key] = !p[key]
       return true
     })
   }

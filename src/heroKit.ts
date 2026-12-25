@@ -1,3 +1,4 @@
+import type { PrestigeEvent } from './vaults.ts'
 import { gemBonus } from './paths.ts'
 import { packedGains, type ProvisionId } from './provisions.ts'
 import { CombatSim, type AmmoId, type CombatOptions, type WeaponId } from './combat.ts'
@@ -48,6 +49,13 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard', pac
   const lent = friend && petGift(petBuild(friend))
   const from = (kind: PetGift) => (lent?.kind === kind ? lent.value : 0)
   return {
+    afterice: profile.paths.station === 3,
+    countercall: profile.paths.kitchen === 3,
+    prestige: profile.paths.prestige,
+    locks: profile.paths.locks,
+    splitAim: profile.paths.split,
+    reverse: profile.paths.reverse,
+    earn: (event: PrestigeEvent) => progression.earnPrestige(event),
     mirrorStitch: profile.paths.mirror >= 3,
     chalkFracture: profile.paths.archive >= 3,
     expedition: true,

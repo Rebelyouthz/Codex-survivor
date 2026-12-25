@@ -1,3 +1,4 @@
+import { vaultNames } from './vaults.ts'
 import type { EnemyKind } from './combat.ts'
 
 export const paths = [
@@ -102,6 +103,20 @@ export class Passage {
   wax = [true, true, true]
   reflected = 0
   beam = 0
+  get ice() {
+    return this.archive && this.stage === 3
+  }
+  get house() {
+    return this.archive && this.stage === 4
+  }
+  shelters = 0
+  storm = 0
+  get target() {
+    return [1, 2, 0][this.shelters] ?? -1
+  }
+  get gust() {
+    return this.ice && this.wave > this.shelters && this.sent === this.boundary
+  }
   get glass() {
     return this.archive && this.stage === 2
   }
@@ -128,7 +143,7 @@ export class Passage {
     return this.archive && this.intact < 2
   }
   get name() {
-    return this.glass ? 'Mirror Aisle' : this.archive ? 'Chalk Archive' : paths[this.stage - 1].rooms[this.room]
+    return this.archive ? vaultNames[this.stage - 1] : paths[this.stage - 1].rooms[this.room]
   }
   get exit() {
     return this.archive || this.room === 2
@@ -145,6 +160,14 @@ export class Passage {
   ) {
     if (this.failed || this.crossed) return
     // The return beam must cross both outer mirrors before the two inter-wave doors lift.
+    if (this.gust) {
+      const cover = seals[this.target]
+      if (++this.storm >= 270) {
+        this.storm = 0
+        if (Math.hypot(player.x - cover.x, player.y - cover.y) < 2) this.shelters++
+      }
+      if (!alive && this.gust) return
+    }
     if (this.lighting) {
       const target = seals[this.mirror]
       const lit = Math.hypot(player.x - target.x, player.y - target.y) < 1.55
@@ -159,7 +182,7 @@ export class Passage {
       if (this.armed && d < 1.6) this.crossed = true
       return
     }
-    if (this.archive && !this.glass && alive === 0) {
+    if (this.archive && this.stage === 1 && alive === 0) {
       const repair = seals.findIndex((s, i) => !this.wax[i] && Math.hypot(player.x - s.x, player.y - s.y) < 1.6)
       if (repair < 0) this.repair = 0
       else if (++this.repair >= 45) {

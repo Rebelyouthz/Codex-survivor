@@ -1,14 +1,7 @@
-import { paths, gems, gate, aligned, reflected } from './paths.ts'
-import {
-  PathView,
-  pathLinks,
-  inscription,
-  stoneChoice,
-  lapidary,
-  fractureText,
-  mirrorText,
-  glassPuzzle,
-} from './pathView.ts'
+import { HouseLock, matched, signatures, vaultEffects, vaultNames } from './vaults.ts'
+import { lockPanel } from './vaultView.ts'
+import { paths, gems, gate, seals, aligned, reflected } from './paths.ts'
+import { PathView, pathLinks, inscription, stoneChoice, lapidary, glassPuzzle } from './pathView.ts'
 import { refineCard } from './formPanel.ts'
 import type { Allocation } from './forms.ts'
 import { WardenView } from './wardenView.ts'
@@ -731,6 +724,7 @@ controller.configure({ aimDeadzone: settings.aimDeadzone, swipes: true, buttonSp
 function showScreen(next: Screen): void {
   surface = undefined
   archivePrompt = false
+  houseLock = new HouseLock()
   turns = [0, 0, 0]
   slabOffset = misses = 0
   showHint = false
@@ -1680,6 +1674,7 @@ function recordMode(active: CombatSim): RecordMode | undefined {
 }
 
 let surface: { run: CombatSim; field: FieldWork } | undefined
+let houseLock = new HouseLock()
 let turns = [0, 0, 0]
 let slabOffset = 0,
   misses = 0,
@@ -1688,6 +1683,10 @@ let slabOffset = 0,
 let archivePrompt = false
 function puzzle() {
   if (!sim?.atArchive) return
+  if (sim.stage >= 3) {
+    showModal('rubbing', lockPanel(sim.stage, progression.vaultProgress(sim.stage) >= 2, turns, houseLock, misses))
+    return
+  }
   if (sim.stage === 2) {
     if (progression.vaultProgress(2) < 2) showModal('rubbing', glassPuzzle(turns, misses, showHint))
     else
@@ -1771,7 +1770,7 @@ function pathTick(run: CombatSim) {
         audio.reward()
         showModal(
           'fracture',
-          `<span class="kicker">${first ? 'VAULT CARD · PERMANENT PASSIVE' : 'VAULT CLEARED'}</span><h2 id="modal-heading">${path.glass ? 'Mirror Stitch' : 'Chalk Fracture'}</h2><p>${path.glass ? mirrorText : fractureText}</p><p>Active now. No slot required.</p><button class="primary" data-action="close">Return to the surface</button>`,
+          `<span class="kicker">${first ? 'VAULT CARD · PERMANENT PASSIVE' : 'VAULT CLEARED'}</span><h2 id="modal-heading">${signatures[run.stage - 1]}</h2><p>${vaultEffects[run.stage - 1]}</p><p>Active now. No slot required.</p><button class="primary" data-action="close">Return to the surface</button>`,
         )
       }
       return
@@ -1821,14 +1820,16 @@ function pathControls(target: HTMLButtonElement) {
     else if (d.cut !== undefined && progression.cutStone(Number(d.cut))) audio.reward()
     showModal('cutting', lapidary(progression, workpiece), true)
   } else if (modalKind === 'rubbing' && sim?.atArchive) {
-    if (d.dial !== undefined && sim.stage === 2) {
+    if (d.dial !== undefined && sim.stage >= 2) {
       const n = Number(d.dial)
-      turns[n] = (turns[n] + 1) % 4
+      if (sim.stage === 4) {
+        if (houseLock.tap(n) && progression.archiveStep(2, 4)) audio.reward()
+      } else turns[n] = (turns[n] + 1) % (sim.stage === 3 ? 6 : 4)
     }
     if (d.slab !== undefined) slabOffset = Math.min(5, Math.max(0, slabOffset + Number(d.slab)))
     if (d.path === 'hint') showHint = true
     if (d.path === 'seal') {
-      if (sim.stage === 2 ? !reflected(turns) : !aligned(slabOffset)) misses++
+      if (sim.stage === 3 ? !matched(turns) : sim.stage === 2 ? !reflected(turns) : !aligned(slabOffset)) misses++
       else if (progression.archiveStep(2, sim.stage)) audio.reward()
     }
     if (d.path === 'enter') {
@@ -2053,7 +2054,15 @@ function changePhase(): void {
   if (sim.passage) {
     const place = sim.passage.archive ? 'Hidden vault' : paths[sim.stage - 1].title
     travelTo(
-      sim.passage.glass ? 'desert' : sim.passage.archive ? 'vault' : biome,
+      sim.passage.ice
+        ? 'antarctica'
+        : sim.passage.house
+          ? 'abbey'
+          : sim.passage.glass
+            ? 'desert'
+            : sim.passage.archive
+              ? 'vault'
+              : biome,
       seed ^ 0xad02,
       renderedPhase,
       sim.arenaRadius,
@@ -2291,7 +2300,7 @@ function updateHud(): void {
     ammoPanel.dataset.filled = filled
     ammoPanel.style.setProperty('--mag-fill', filled)
   }
-  changeText('weapon-label', weaponNames[sim.currentWeapon].toUpperCase())
+  changeText('weapon-label', sim.dualSMG ? 'DUAL SMG' : weaponNames[sim.currentWeapon].toUpperCase())
   changeText('ammo', sim.currentWeapon === 'katana' ? '∞' : player.magazine + ' / ' + player.reserve)
   changeText(
     'weapon-detail',
@@ -2495,13 +2504,23 @@ function updateHud(): void {
         ? 'Hold ' + (a.mirror === 0 ? 'west' : 'east') + ' · ' + ((180 - a.beam) / 60).toFixed(1) + ' s'
         : 'Defeat the sentries'
     }
-    goalPoint = a.clear ? gate : sim.enemies.find((e) => e.active)
+    if (a.ice && !a.clear) {
+      goal = 'Refuges · ' + a.shelters + ' / 3'
+      guide = a.gust
+        ? 'Reach ' + ['west', 'north', 'east'][a.target] + ' · ' + ((270 - a.storm) / 60).toFixed(1) + ' s'
+        : 'Fight the sentries'
+    }
+    if (a.house && !a.clear) {
+      goal = 'The Empty Kitchen · ' + left + ' left'
+      guide = sim.witness ? 'Strike the long shadow' : 'Watch the doorway'
+    }
+    goalPoint = a.clear ? gate : a.gust ? seals[a.target] : (sim.witness ?? sim.enemies.find((e) => e.active))
     hide(bar, false)
     setProgress('objective-progress', a.units.length - left, a.units.length)
   }
   if (sim.atArchive && !archivePrompt) {
-    kind = sim.stage === 2 ? 'ANIMALS IN THE GLASS' : 'A HAND IN THE CHALK'
-    goal = sim.stage === 2 ? 'Examine the discs' : 'Examine the split slab'
+    kind = sim.stage >= 3 ? vaultNames[sim.stage - 1] : sim.stage === 2 ? 'ANIMALS IN THE GLASS' : 'A HAND IN THE CHALK'
+    goal = sim.stage >= 3 ? 'Examine the inscription' : sim.stage === 2 ? 'Examine the discs' : 'Examine the split slab'
     guide = 'Stop beside the stone'
   }
   if (screen === 'run' && (sim.tick < chartTick || sim.tick - chartTick >= 8)) {
@@ -3008,6 +3027,10 @@ function showCards(redrawn = false): void {
   const atlas = tool('orbit', 'Fusions', () => sim && openAtlas(sim))
   atlas.className = 'open-atlas'
   modes.push(tool('surge', 'Listen', () => arm('listen', modes[0]!, 'Which card?')))
+  if (run.mirrorBack)
+    tool('second-look', 'Flip IV', () => {
+      if (run.flipFourth()) showCards(true)
+    })
   if (run.rerolls > 0)
     tool('second-look', 'Redraw ' + run.rerolls, () => {
       if (!sim?.redraw()) return
@@ -3082,7 +3105,11 @@ function showJournal(page: JournalPage = 'Map') {
     if (active.canFindArchive && progression.vaultProgress(active.stage)) {
       const chalk = document.createElement('p')
       chalk.textContent =
-        (active.stage === 2 ? 'Glass discs · ' : 'Chalk print · ') + direction(active.player, active.vaultSite)
+        (active.stage >= 3
+          ? vaultNames[active.stage - 1] + ' · '
+          : active.stage === 2
+            ? 'Glass discs · '
+            : 'Chalk print · ') + direction(active.player, active.vaultSite)
       body.append(chalk)
     }
     body.append(mapView(active, fieldPins(active, field, echo, rescue), goalPoint))
@@ -3794,7 +3821,13 @@ document.addEventListener('click', async (event) => {
       audio.start()
       void import('./sunGate.ts').then(({ openSunGate }) => {
         if (screen === 'menu' && progression.gizaUnlocked)
-          return openSunGate(audio, settings.blood, (room) => progression.claimGiza(room), heroKit(progression, hideout.activeAmmo()))
+          return openSunGate(
+            audio,
+            settings.blood,
+            (room) => progression.claimGiza(room),
+            heroKit(progression, hideout.activeAmmo()),
+            progression,
+          )
       })
       break
     case 'story-next': {

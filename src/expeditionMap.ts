@@ -24,16 +24,21 @@ export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue
   }
   if (sim.passage) {
     add(gate, 'passage', sim.passage.clear ? 'Open passage' : 'Sealed arch')
-    if (sim.passage.archive)
+    if (sim.witness) add(sim.witness, 'objective', 'True guest')
+    if (sim.passage.archive && !sim.passage.house)
       seals.forEach((s, i) =>
         add(
           s,
           'altar',
-          sim.passage!.glass
-            ? ['West mirror', 'Source', 'East mirror'][i]
-            : sim.passage!.wax[i]
-              ? 'Wax seal'
-              : 'Broken seal',
+          sim.passage!.ice
+            ? sim.passage!.target === i
+              ? 'Refuge'
+              : 'Cold signal'
+            : sim.passage!.glass
+              ? ['West mirror', 'Source', 'East mirror'][i]
+              : sim.passage!.wax[i]
+                ? 'Wax seal'
+                : 'Broken seal',
         ),
       )
   }

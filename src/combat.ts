@@ -1,4 +1,5 @@
-import { Passage, seals, handSite, glassSite } from './paths.ts'
+import { Prestige, vaultSites, type PrestigeEvent } from './vaults.ts'
+import { Passage, seals } from './paths.ts'
 import {
   points,
   spent,
@@ -248,6 +249,13 @@ export interface InputFrame {
 export interface CombatOptions {
   passage?: 'trail' | 'archive'
   chalkFracture?: boolean
+  afterice?: boolean
+  countercall?: boolean
+  prestige?: number
+  locks?: number
+  splitAim?: boolean
+  reverse?: boolean
+  earn?: (event: PrestigeEvent) => boolean
   mirrorStitch?: boolean
   ringbreaker?: boolean
   wardenFinales?: boolean
@@ -455,6 +463,8 @@ export interface Projectile {
   sideStrength?: number
   primed?: boolean
   bornTick: number
+  paired?: boolean
+  arc?: number
   offHand: boolean
   id: number
   active: boolean
@@ -1696,6 +1706,12 @@ export class CombatSim {
   perfectReloads = 0
   timberHits = 0
   charge = 0
+  get dualSMG() {
+    return this.currentWeapon === 'smg' && this.prestige.rank >= 1
+  }
+  private volleys = 0
+  private steady = false
+  private steadyUntil = 0
   get dualPistols() {
     return this.currentWeapon === 'pistol' && this.skills.includes('dual-wield')
   }
@@ -1894,6 +1910,7 @@ export class CombatSim {
   /** What is left of a foe's pace in the cold, or while the black sand runs. */
   private drag(foe: Enemy) {
     return (
+      (this.frostFields.some((f) => Math.hypot(f.x - foe.x, f.y - foe.y) < 2.4) ? 0.78 : 1) *
       (foe.bridgeUntil && this.tick < foe.bridgeUntil ? 0.85 : 1) *
       (frosted(foe) ? 0.52 : 1) *
       (this.tick < (foe.slowed ?? 0) ? (foe.kind === 'boss' ? 0.7 : 0.34) : 1)
@@ -1922,9 +1939,10 @@ export class CombatSim {
     }
   }
 
-  private evade() {
+  private evade(power = 0) {
     if (!this.dodgeWindow || this.inCamp || this.status !== 'active' || this.pursuit) return
     this.dodgeWindow = 0
+    this.answer(power)
     this.perfectDodges++
     this.count('slips')
     if (this.kestrel) this.player.dashCooldown *= 0.5
@@ -2081,6 +2099,27 @@ export class CombatSim {
       ...this.objectives.map((o) => ({ x: o.x, y: o.y, clear: 3.6 })),
       ...this.urns.filter((u) => u.phase === phase).map((u) => ({ x: u.x, y: u.y, clear: 1.6 })),
     ]
+    if (clear && this.route && phase === (this.stage % 2 ? 1 : 2)) {
+      const preferred = vaultSites[this.stage - 1]
+      // Try the same site first when returning to the surface. If a tree,
+      // landmark or resource occupies it, search nearby ground in a spiral.
+      for (let i = 0; i < 96; i++) {
+        const d = Math.sqrt(i) * 1.25
+        const x = preferred.x + d * Math.cos(i * 2.4),
+          y = preferred.y + d * Math.sin(i * 2.4)
+        const r = Math.hypot(x, y)
+        if (
+          r < 6 ||
+          r > this.arenaRadius - 3 ||
+          keep.some((o) => Math.hypot(o.x - x, o.y - y) < o.clear + 1.4) ||
+          !clear(x, y, 1.6)
+        )
+          continue
+        this.inscription = { x, y }
+        break
+      }
+      keep.push({ ...this.vaultSite, clear: 2.5 })
+    }
     const laid = furnish(this.pathSeed, this.stage, phase, this.arenaRadius, keep, clear)
     const others = this.traps.filter((t) => t.phase !== phase),
       sealed = this.caches.filter((c) => c.phase !== phase)
@@ -2557,6 +2596,7 @@ export class CombatSim {
       e.y += (dy / d) * (2.6 - d)
     }
     this.haul = { grade, source: chest.source, gifts, coins, chest }
+    this.mirrorBack = undefined
     this.cardChoices = []
     this.status = 'chest'
   }
@@ -2792,17 +2832,33 @@ export class CombatSim {
   private visitedArchive = false
   private child?: CombatSim
   chalkFracture = false
+  afterice = false
+  countercall = false
+  prestige: Prestige
+  private frostCount = 0
+  frostFields: { x: number; y: number; until: number }[] = []
+  private answerAt = 0
+  private answerPower = 0
+  private answer(power: number) {
+    if (this.countercall && this.tick >= this.answerAt) {
+      this.answerPower = power * 0.4
+      this.answerAt = this.tick + 90
+    }
+  }
+  witness?: Enemy
   mirrorStitch = false
   private mirrorReady = 0
+  private inscription?: { x: number; y: number }
   get vaultSite() {
-    return this.stage === 2 ? glassSite : handSite
+    return this.inscription ?? vaultSites[this.stage - 1] ?? vaultSites[0]
   }
   private chalkHits = 0
   private chalkReady = 0
   get canFindArchive() {
     return (
       this.route &&
-      ((this.stage === 1 && this.phase === 1) || (this.stage === 2 && this.phase === 2)) &&
+      this.stage <= 4 &&
+      this.phase === (this.stage % 2 ? 1 : 2) &&
       !this.visitedArchive &&
       !this.guardian?.foe &&
       this.status === 'active' &&
@@ -2820,6 +2876,13 @@ export class CombatSim {
     other.player.specialCooldown = this.player.specialCooldown
     other.player.reloadTimer = this.player.reloadTimer
     other.reloadRack = this.reloadRack
+    other.reloadAttempt = this.reloadAttempt
+    other.reloadDuration = this.reloadDuration
+    other.volleys = this.volleys
+    other.steady = this.steady
+    other.steadyUntil = other.tick + Math.max(0, this.steadyUntil - this.tick)
+    other.frostCount = this.frostCount
+    other.answerAt = other.tick + Math.max(0, this.answerAt - this.tick)
     other.syncWeapon()
   }
   enterArchive(solved: boolean) {
@@ -2836,11 +2899,13 @@ export class CombatSim {
     inside.loadout.splice(0, Infinity, ...this.loadout)
     inside.level = this.level
     inside.player.maxHealth = this.player.maxHealth
+    Object.assign(inside.pathRanks, this.pathRanks)
     Object.assign(inside.cardLevels, this.cardLevels)
     Object.assign(inside.activePowerLevels, this.activePowerLevels)
     Object.assign(inside.allocations, this.allocations)
     Object.assign(inside.quality, this.quality)
     this.transferStock(inside)
+    inside.prestige = this.prestige
     this.child = inside
     return inside
   }
@@ -2855,7 +2920,9 @@ export class CombatSim {
       this.status = 'dead'
       this.fallenTo = inside.fallenTo
     } else if (a.crossed && !a.failed) {
-      if (!a.glass) this.chalkFracture = true
+      if (a.ice) this.afterice = true
+      else if (a.house) this.countercall = true
+      else if (!a.glass) this.chalkFracture = true
       else if (!this.mirrorStitch) {
         this.mirrorStitch = true
         this.manualSlots = Math.min(11, this.manualSlots + 1)
@@ -2864,6 +2931,14 @@ export class CombatSim {
     return true
   }
   private runPassage(path: Passage) {
+    if (this.witness && !this.witness.active) {
+      this.witness = undefined
+      for (const copy of [...this.activeEnemies]) {
+        this.emit('evade', copy.x, copy.y, 0.4, 1)
+        this.releaseEnemy(copy)
+      }
+    }
+    const due = path.gust && path.storm === 269
     const wasClear = path.clear
     let heavy = 0
     for (const e of this.activeEnemies) if (e.kind === 'ram' || e.kind === 'brute' || e.kind === 'seer') heavy++
@@ -2875,12 +2950,17 @@ export class CombatSim {
           : this.random() * TWO_PI
       if (!this.spawnEnemy(kind, 7 + this.random() * 1.5, angle)) return false
       const e = this.activeEnemies.at(-1)!
+      if (path.house && path.sent + 1 === path.boundary) {
+        this.witness = e
+        hp *= 1.5
+      }
       e.maxHealth = e.health = hp
       e.swarm = false
       this.dressUp(e)
       e.radius = ENEMIES[kind].radius
       return true
     })
+    if (due && path.gust) this.hurt(14, false, 'whiteout')
     if (!wasClear && path.clear) {
       for (let i = this.activeProjectiles.length - 1; i >= 0; i--) this.releaseProjectile(i, this.activeProjectiles[i])
     }
@@ -2906,6 +2986,9 @@ export class CombatSim {
   constructor(options: CombatOptions = {}) {
     this.origin = options
     this.chalkFracture = !!options.chalkFracture
+    this.afterice = !!options.afterice
+    this.countercall = !!options.countercall
+    this.prestige = new Prestige(options.prestige, options.locks, options.splitAim, options.reverse, options.earn)
     this.mirrorStitch = !!options.mirrorStitch
 
     this.randomState = (options.seed ?? 732123) >>> 0 || 732123
@@ -3441,6 +3524,11 @@ export class CombatSim {
     if (this.guardian) this.guardPassage()
     if (this.status !== 'active' || this.guardian?.cinematic) return
     if (this.objectives.length) this.interact()
+    if (this.answerPower) {
+      this.shockwave(3, this.answerPower)
+      this.answerPower = 0
+    }
+    while (this.frostFields.length && this.frostFields[0].until <= this.tick) this.frostFields.shift()
     if (this.profileRun) this.sense()
     if (this.pursuit) {
       // Three sentries emerge at the seal. Interception pairs meet Liv farther down the trail.
@@ -3518,6 +3606,7 @@ export class CombatSim {
       this.allocations[id] = { ...build }
     }
     this.take(choice, branch)
+    this.mirrorBack = undefined
     this.cardChoices = []
     this.status = 'active'
     return true
@@ -3537,6 +3626,7 @@ export class CombatSim {
       this.calling = id as CallingId
       this.riteCharge = 1
       this.giftCount = 0
+      this.mirrorBack = undefined
       this.cardChoices = []
       this.status = 'active'
       this.player.invulnerable = Math.max(this.player.invulnerable, 1.2)
@@ -3777,6 +3867,7 @@ export class CombatSim {
     const amount = Math.min(player.maxMagazine - player.magazine, this.reserves[weapon])
     this.magazines[weapon] += amount
     this.reserves[weapon] -= amount
+    const rack = this.reloadRack
     if (this.reloadRack) {
       this.reloadRack = false
       for (const id of this.loadout) {
@@ -3790,6 +3881,10 @@ export class CombatSim {
     this.syncWeapon()
     if (amount > 0) {
       this.primed = this.reloadAttempt === 'lock'
+      if (this.primed && rack) {
+        this.prestige.perfect()
+        this.steady = this.prestige.rank >= 4
+      }
       if (this.primed) this.perfectReloads++
       const loaded = this.emit('loaded', player.x, player.y, player.z, amount)
       if (loaded) loaded.primed = this.primed
@@ -4017,6 +4112,10 @@ export class CombatSim {
 
   private equip(weapon: WeaponId) {
     if (weapon === this.currentWeapon) return
+    if (weapon !== 'katana' && this.steady) {
+      this.steady = false
+      this.steadyUntil = this.tick + 24
+    }
     this.player.weapon = weapon
     this.player.reloadTimer = 0
     this.reloadRack = false
@@ -4028,17 +4127,27 @@ export class CombatSim {
 
   private reloadRack = false
   private cycleGuns() {
-    if (!this.skills.includes('carousel') || this.currentWeapon === 'katana') return false
-    const guns = this.loadout.filter(id => id !== 'katana')
-    if (guns.length < 2) return false
-    const start = guns.indexOf(this.currentWeapon)+1
-    const loaded = [...guns.slice(start),...guns.slice(0,start)].find(id => this.magazines[id]>0)
+    if ((!this.skills.includes('carousel') && this.prestige.rank < 2) || this.currentWeapon === 'katana') return false
+    const guns = this.loadout.filter((id) => id !== 'katana')
+    if (this.prestige.reverse) guns.reverse()
+    if (guns.length < 2) {
+      if (this.prestige.rank >= 2 && !this.player.reserve) {
+        this.equip('katana')
+        return true
+      }
+      return false
+    }
+    const start = guns.indexOf(this.currentWeapon) + 1
+    const loaded = [...guns.slice(start), ...guns.slice(0, start)].find((id) => this.magazines[id] > 0)
     if (loaded) {
       this.equip(loaded)
       return true
     }
-    const first = guns.find(id=>this.reserves[id]>0)
-    if (!first) return false
+    const first = guns.find((id) => this.reserves[id] > 0)
+    if (!first) {
+      this.equip('katana')
+      return true
+    }
     this.equip(first)
     this.startReload()
     this.reloadRack = this.player.reloadTimer>0
@@ -4225,7 +4334,7 @@ export class CombatSim {
     const spec = WEAPON_SPECS[weapon]
     const speed = 1 + 0.08 * this.pathRank(weapon, 'rapid') + 0.03 * (this.allocations[weapon]?.tempo ?? 0)
     const interval =
-      spec.cadence /
+      (this.dualSMG ? 0.15 : spec.cadence) /
       ((this.bonuses[weapon]?.speed ?? 1) *
         this.baseAttackSpeed *
         (this.tick < this.blessingEnds.tempo ? 1.15 : 1) *
@@ -4258,6 +4367,7 @@ export class CombatSim {
     )
     const damage =
       spec.damage *
+      (this.dualSMG ? 0.9 : 1) *
       this.damageScale *
       this.weaponScale(weapon) *
       (counter ? (this.skills.includes('counter') ? 2.45 : 1.65) : 1)
@@ -4320,7 +4430,9 @@ export class CombatSim {
       return
     }
     if (strikeEvent) strikeEvent.primed = this.primed
-    this.magazines[weapon] -= 1
+    const double = this.dualSMG && this.magazines[weapon] >= 2
+    this.magazines[weapon] -= double ? 2 : 1
+    if (!this.magazines[weapon]) this.prestige.empty(weapon)
     this.syncWeapon()
     const angle = Math.atan2(player.aimY, player.aimX)
     if (weapon === 'flame' || weapon === 'censer') {
@@ -4344,9 +4456,28 @@ export class CombatSim {
     }
     // A lobbed shell comes down where the crowd is, not where the barrel points.
     if (weapon === 'mortar') this.layShell(player.aimX, player.aimY)
-    if (this.dualPistols) {
-      const second = this.fireFriendly(angle + 0.085, damage * 0.75, weapon, this.attackElement)
-      if (second) second.offHand = true
+    let paired = false
+    let arc = 0
+    if (this.dualPistols || double) {
+      let left = angle + (this.tick < this.steadyUntil ? 0 : double ? 0.045 : 0.085)
+      if (this.prestige.split) {
+        let best = Infinity
+        for (const e of this.activeEnemies) {
+          const dx = e.x - player.x,
+            dy = e.y - player.y
+          const d = Math.hypot(dx, dy)
+          const cosine = (dx * player.aimX + dy * player.aimY) / (d || 1)
+          if (d < best && cosine > 0.72 && cosine < 0.992) {
+            best = d
+            left = Math.atan2(dy, dx)
+          }
+        }
+      }
+      const second = this.fireFriendly(left, damage * (double ? 1 : 0.75), weapon, this.attackElement)
+      if (second) {
+        second.offHand = second.paired = paired = true
+        if (this.prestige.rank && ++this.volleys % 6 === 0) arc = damage * (double ? 2 : 1.75) * 0.35
+      }
     }
     const pellets =
       spec.pellets +
@@ -4394,6 +4525,7 @@ export class CombatSim {
       const spread =
         (offset + (this.random() - 0.5) * (spec.pellets > 1 ? 0.22 : 0.8)) *
         spec.spread *
+        (this.tick < this.steadyUntil ? 0.15 : 1) *
         (weapon === 'shard' ? 1 - 0.32 * this.pathRank(weapon, 'technique') : 1) *
         (weapon === 'smg'
           ? 1 - 0.35 * this.pathRank(weapon, 'signature')
@@ -4411,6 +4543,10 @@ export class CombatSim {
         weapon,
         this.attackElement,
       )
+      if (shot && paired && i === 0) {
+        shot.paired = true
+        shot.arc = arc
+      }
       if (!shot || !form) continue
       shot.mainForm = true
       if (weapon === 'pistol') {
@@ -5009,7 +5145,7 @@ export class CombatSim {
     if (projectile) {
       const art = this.pathRank(weapon, 'technique')
       const fusion = fused(this.cardLevels, weapon)
-      if (!special && player.magazine === player.maxMagazine - 1)
+      if (!special && player.magazine === player.maxMagazine - (this.dualSMG ? 2 : 1))
         projectile.damage *= 1 + 0.09 * this.strength('opener') + 0.2 * Number(fused(this.cardLevels, 'opener'))
       const reach = (1 + 0.04 * this.strength('horizon')) * (weapon === 'viper' ? 1 + 0.25 * art : 1)
       projectile.vx *= reach
@@ -5076,6 +5212,8 @@ export class CombatSim {
     projectile.bossVolley = bossVolley
     projectile.active = true
     projectile.bornTick = this.tick
+    projectile.paired = false
+    projectile.arc = 0
     projectile.offHand = false
     projectile.primed = false
     projectile.x = x
@@ -5443,6 +5581,20 @@ export class CombatSim {
           target = undefined
         }
         if (target) {
+          if (projectile.paired) {
+            projectile.paired = false
+            this.prestige.contact(projectile.offHand, bodyKey(target), this.elapsed)
+            if (projectile.arc) {
+              const near = this.nearestEnemy(target.x, target.y, 4, new Set([target.id]))
+              if (near) {
+                const x = near.x - target.x,
+                  y = near.y - target.y,
+                  d = Math.hypot(x, y) || 1
+                this.emitPower('shock', near.x, near.y, near.z + 0.7, d, x / d, y / d, 'electric')
+                this.hit(near, projectile.arc, projectile.weapon, 'electric', x / d, y / d, 'core', 'twin')
+              }
+            }
+          }
           projectile.visited?.add(bodyKey(target))
           const velocity = Math.hypot(projectile.vx, projectile.vy) || 1
           const directionX = projectile.vx / velocity
@@ -5598,7 +5750,7 @@ export class CombatSim {
           player.radius + projectile.radius,
         )
         if (time !== Infinity && player.invulnerable > 0 && this.dodgeWindow) {
-          this.evade()
+          this.evade(projectile.damage)
           this.releaseProjectile(i, projectile)
           continue
         }
@@ -6187,7 +6339,7 @@ export class CombatSim {
           vy = enemy.chargeY ?? 0
         enemy.x += vx * dt * 16
         enemy.y += vy * dt * 16
-        if (this.passage?.archive) {
+        if (this.passage?.archive && this.stage === 1) {
           const index = seals.findIndex(
             (s, i) => this.passage!.wax[i] && Math.hypot(enemy.x - s.x, enemy.y - s.y) < 1.1,
           )
@@ -7026,6 +7178,20 @@ export class CombatSim {
       }
       if (enemy.breed === 'king' && !enemy.secondPhase && enemy.health < enemy.maxHealth * 0.5) this.callTheDead(enemy)
     }
+    if (this.afterice) {
+      if (
+        !contact?.powerId &&
+        weapon !== 'enemy' &&
+        (source === weapon || source === 'air' || source === 'launch') &&
+        ++this.frostCount % 6 === 0
+      )
+        enemy.chill = Math.max(1.2, enemy.chill)
+      if (enemy.health <= 0 && (frosted(enemy) || element === 'ice')) {
+        if (this.frostFields.length === 2) this.frostFields.shift()
+        this.frostFields.push({ x: enemy.x, y: enemy.y, until: this.tick + 120 })
+        this.emitPower('nova', enemy.x, enemy.y, 0.1, 2.4, 0, 1, 'ice')
+      }
+    }
     if (enemy.health <= 0)
       this.kill(enemy, weapon, element, dx, dy, zone, contact?.powerId, source, eccentricity, impact)
     if (
@@ -7349,6 +7515,7 @@ export class CombatSim {
   }
 
   private parry(power: number) {
+    this.answer(power)
     const player = this.player
     this.parryTimer = 0
     this.counterTimer = this.cyber.rebound ? 1.15 : 0.8
@@ -7421,7 +7588,7 @@ export class CombatSim {
   }
 
   private hurt(damage: number, defended: boolean, source?: string, dx = 0, dy = 0) {
-    if (this.dodgeWindow) this.evade()
+    if (this.dodgeWindow) this.evade(damage)
     const player = this.player
     if (this.finale || this.guardian?.finishing || player.invulnerable > 0 || this.status !== 'active' || this.inCamp)
       return
@@ -8615,9 +8782,19 @@ export class CombatSim {
       const w = card.id as WeaponId,
         s = WEAPON_SPECS[w]
       const rate = 1 + 0.08 * this.pathRank(w, 'rapid') + 0.03 * (this.allocations[w]?.tempo ?? 0)
+      const twin = w === 'smg' && this.prestige.rank >= 1
       const rows = [
-        ['Base rate', ((60 * rate) / Math.ceil(60 * s.cadence - 1e-8)).toFixed(2) + ' attacks/s with paths and tuning'],
+        [
+          'Base rate',
+          ((60 * rate) / Math.ceil(60 * (twin ? 0.15 : s.cadence) - 1e-8)).toFixed(2) +
+            ' attacks/s with paths and tuning',
+        ],
       ]
+      if (twin)
+        rows.push(
+          ['Twin Grip', '2 rounds · 90% damage each'],
+          ['Twin Fire', 'Every sixth pair arcs for 35% within 4 m'],
+        )
       if (s.magazine)
         rows.push(['Base reload', (s.reload * (1 - 0.12 * this.pathRank(w, 'reserve'))).toFixed(2) + ' s with paths'])
       return rows
@@ -9397,7 +9574,7 @@ export class CombatSim {
     const card = this.cardChoices[index]!
     if (card.level || card.kind === 'slot' || id === OVERDRIVE.id || id.startsWith('supply-')) return false
     this.banished.add(id)
-    const next = this.wildCard(this.cardChoices)
+    const next = this.wildCard([...this.cardChoices, this.mirrorBack])
     if (!next) {
       this.banished.delete(id)
       return false
@@ -9407,6 +9584,14 @@ export class CombatSim {
     return true
   }
 
+  mirrorBack?: CardChoice
+  flipFourth() {
+    if (!this.mirrorBack || this.status !== 'cards' || !this.cardChoices[3]) return false
+    const front = this.cardChoices[3]
+    this.cardChoices[3] = this.mirrorBack
+    this.mirrorBack = front
+    return true
+  }
   private drawCards(again = false) {
     const cap = MAX_RANK
     const { eligible, manuals, powers, passive, powerCount } = this.deck()
@@ -9483,6 +9668,7 @@ export class CombatSim {
       if (card && !chosen.some((c) => c?.id === id)) chosen[chosen.length - 1] = card
       if (card) this.freshCard = undefined
     }
+    this.mirrorBack = undefined
     this.cardChoices = []
     for (let def of chosen) {
       if (!def) {
@@ -9498,6 +9684,15 @@ export class CombatSim {
         def = pick(fallback)
       }
       if (def) this.cardChoices.push(this.offer(def))
+    }
+    if (this.countercall && this.level % 5 === 0 && this.level !== 15 && this.cardChoices[3]) {
+      const available = (o: CardDefinition) => !this.cardChoices.some((c) => c.id === o.id)
+      const next =
+        (pin &&
+          [...manuals, ...powers, ...passive].find((o) => (o.id === pin[0] || o.id === pin[1]) && available(o))) ??
+        this.deck().own.find(available) ??
+        this.wildCard(this.cardChoices)
+      if (next) this.mirrorBack = this.offer(next)
     }
   }
 
@@ -9593,6 +9788,7 @@ export class CombatSim {
     if (pool.length < 3) pool.push(...[OVERDRIVE, ...RESUPPLY].slice(0, 3 - pool.length))
     const powers = pool.filter((card) => card.kind === 'power')
     const firstSkills = this.level === 2 ? powers.filter((card) => card.id !== 'aura' && card.id !== 'quake') : []
+    this.mirrorBack = undefined
     this.cardChoices = []
     for (let i = 0; i < 3; i += 1) {
       const choices = firstSkills.length > 0 ? firstSkills : i === 0 && powers.length > 0 ? powers : pool

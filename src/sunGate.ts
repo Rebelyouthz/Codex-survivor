@@ -1,5 +1,8 @@
+import type { Progression } from './progression.ts'
+import { StarLock, EchoGuard, vaultEffects } from './vaults.ts'
+import { stars } from './vaultView.ts'
 import { contact } from './sunMotion.ts'
-import { sunKit, sunDeath, finishInput } from './sunCombat.ts'
+import { SunRack, sunDeath, finishInput } from './sunCombat.ts'
 import type { CombatOptions } from './combat.ts'
 import { gunProfiles, buildRelics } from './actors.ts'
 import type { Part } from './sunBody.ts'
@@ -13,12 +16,13 @@ import { loadSun, SunBody, type Role } from './sunBody.ts'
 import { sunStage } from './sunStage.ts'
 import type { GameSound } from './sound.ts'
 
-const chapters = ['The causeway', 'Hall of wings', 'The buried sun']
-const orders = ['Break the outer guard', 'Silence the sun priests', 'Defeat the Anunnaki']
+const chapters = ['The causeway', 'Hall of wings', 'The buried sun', 'Zero Chamber']
+const orders = ['Break the outer guard', 'Silence the sun priests', 'Defeat the Anunnaki', 'Break both cores']
 const waves: Role[][] = [
   ['cult', 'cult', 'cult'],
   ['priest', 'cult', 'priest', 'cult'],
   ['king', 'cult', 'cult'],
+  ['cult', 'priest'],
 ]
 const clamp = T.MathUtils.clamp
 const V = T.Vector3
@@ -45,6 +49,7 @@ function circle(radius: number, color: number) {
     new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, depthWrite: false }),
   )
   m.rotation.x = -Math.PI / 2
+  m.renderOrder = 3
   return m
 }
 function dispose(root: T.Object3D) {
@@ -66,6 +71,7 @@ export async function openSunGate(
   blood = 1,
   claim?: (room: 1 | 2) => boolean,
   gear: CombatOptions = {},
+  game?: Progression,
 ) {
   if (document.getElementById('sun-gate')) return
   const dlg = document.createElement('dialog')
@@ -96,6 +102,9 @@ export async function openSunGate(
  #sun-gate .sunpanel p{max-width:460px;margin:0 auto 12px;text-wrap:balance}
  #sun-gate .sunpanel button{justify-self:center;min-width:170px}
  @media(max-width:540px){#sun-gate .sunfoot button{padding:10px 7px}#sun-gate .sunstick{width:74px;height:74px}}
+ #sun-gate .sunpanel{overflow-y:auto;align-content:safe center;padding:1rem}
+ #sun-gate button[data-star]{min-width:0;padding:10px}
+ #sun-gate button[data-star][aria-pressed=true]{background:#684825}
  </style>
  <button class="sunexit" aria-label="Return to menu">×</button>
  <div class="sunhead"><small></small><br><b></b><div></div></div>
@@ -164,22 +173,32 @@ export async function openSunGate(
     const debris = new SunImpact()
     const spray = new SunSpray()
     scene.add(debris.root, spray.mesh)
-    const kit = sunKit(gear),
-      firearm = kit.gun
-    const profile = firearm === 'sun' || firearm === 'storm' ? undefined : gunProfiles[firearm]
-    const gunName =
-      firearm === 'machineGun' ? 'MG' : firearm === 'smg' ? 'SMG' : firearm[0].toUpperCase() + firearm.slice(1)
-    get('[data-key="KeyK"]').firstChild!.textContent = gunName
     const hero = new LivRig(),
       sword = new T.Group(),
-      gun =
-        firearm === 'sun' || firearm === 'storm'
-          ? buildRelics(hero.right)[firearm]
-          : buildGun(firearm, profile!.length, profile!.width).model,
       trail = new BladeTrail()
+    let rack = new SunRack(gear)
+    const models = rack.slots.map(({ gun: id, dual, twin }) => {
+      const profile = id === 'sun' || id === 'storm' ? undefined : gunProfiles[id]
+      const gun =
+        id === 'sun' || id === 'storm'
+          ? buildRelics(hero.right)[id]
+          : buildGun(id, profile!.length, profile!.width).model
+      gun.visible = false
+      hero.right.add(gun)
+      const off = dual || twin ? gun.clone() : undefined
+      if (off) hero.left.add(off)
+      const name =
+        (dual || twin ? '2× ' : '') +
+        (id === 'machineGun' ? 'MG' : id === 'smg' ? 'SMG' : id[0].toUpperCase() + id.slice(1))
+      return { gun, profile, off, name }
+    })
+    let kit = rack.active,
+      firearm = kit.gun
+    let { gun, profile, off, name: gunName } = models[0]
+    get('[data-key="KeyK"]').firstChild!.textContent = gunName
     sword.rotation.x = Math.PI / 2
     sword.add(redKnot())
-    hero.right.add(sword, gun)
+    hero.right.add(sword)
     scene.add(hero.root, trail.mesh)
     const player = hero.root.position,
       foot = circle(0.61, 0x88ffec),
@@ -319,6 +338,7 @@ export async function openSunGate(
     }
     clean = () => {
       sweep()
+      ghost.dispose()
       hero.dispose()
       debris.dispose()
       spray.mesh.dispose()
@@ -334,6 +354,11 @@ export async function openSunGate(
     function start(n: number) {
       sweep()
       chapter = n
+      if (!n) rack = new SunRack({ ...gear, prestige: game?.state.paths.prestige ?? gear.prestige })
+      for (const m of models) {
+        m.gun.visible = false
+        if (m.off) m.off.visible = false
+      }
       sound.music?.(n === 2 ? 'sunken-gate' : 'buried-sun', n ? 'amb-cave' : 'amb-gobekli')
       clear = enraged = finished = false
       keys.clear()
@@ -341,14 +366,14 @@ export async function openSunGate(
       still = 0
       velocity.set(0, 0, 0)
       recovered = false
-      hp = n ? Math.min(kit.health, hp + 28) : kit.health
+      hp = n === 3 ? hp : n ? Math.min(kit.health, hp + 28) : kit.health
       dash = shot = wait = attack = combo = 0
       swing = false
       iframes = 0.5
       player.set(0, 0, 5.6)
       hero.root.rotation.y = Math.PI
       focus.set(0, 0, 1)
-      get('.sunhead small').textContent = 'GIZA   /   0' + (n + 1) + '   OF   03'
+      get('.sunhead small').textContent = n === 3 ? 'GIZA   /   HIDDEN VAULT' : 'GIZA   /   0' + (n + 1) + '   OF   03'
       get('.sunhead b').textContent = chapters[n]
       get('.sunhead div').textContent = orders[n]
       waves[n].forEach((role, i) => {
@@ -405,6 +430,91 @@ export async function openSunGate(
       }
       confirm.focus()
     }
+    let echo: EchoGuard | undefined
+    const veil = new T.Group()
+    veil.visible = false
+    scene.add(veil)
+    const ghost = new LivRig()
+    const shade = new T.MeshBasicMaterial({
+      color: 0x9fe5ff,
+      transparent: true,
+      opacity: 0.32,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    })
+    ghost.root.traverse((o) => {
+      if (o instanceof T.Mesh) o.material = shade
+    })
+    veil.add(ghost.root)
+    const receivers = [-4, 4].map((x) => {
+      const ring = circle(1.25, 0xffcf78)
+      ring.position.set(x, 0.09, -2)
+      const shaft = new T.Mesh(
+        new T.CylinderGeometry(0.52, 1.17, 5, 24, 1, true),
+        new T.MeshBasicMaterial({
+          color: 0xffe6a8,
+          transparent: true,
+          opacity: 0.16,
+          depthWrite: false,
+          blending: T.AdditiveBlending,
+        }),
+      )
+      shaft.position.set(x, 2.5, -2)
+      shaft.renderOrder = 2
+      veil.add(ring, shaft)
+      return { ring, shaft }
+    })
+    function summon() {
+      sweep()
+      panel.hidden = true
+      finished = false
+      keys.clear()
+      echo = new EchoGuard()
+      veil.visible = true
+      ghost.root.visible = false
+      gate.visible = false
+      get('.sunhead small').textContent = 'GIZA   /   HIDDEN VAULT'
+      get('.sunhead b').textContent = 'Zero Chamber'
+      head.textContent = 'Guide your echo into both beams · 1.2 s behind'
+    }
+    function starmap() {
+      finished = true
+      if (!game) return
+      if (!game.vaultProgress(5)) game.archiveStep(1, 5)
+      if (game.vaultProgress(5) >= 2) {
+        summon()
+        return
+      }
+      const lock = new StarLock()
+      const board = document.createElement('div')
+      confirm.before(board)
+      function draw() {
+        show(
+          'The inner sky',
+          lock.misses >= 2
+            ? 'Pin A and B. Turn until C sits beneath the triangle.'
+            : 'Turn the sky. Pin both fixed stars, then bring the wanderer to the north mark.' +
+                (lock.misses ? ' The seal still holds.' : ''),
+          'Lower the rune',
+          () => {
+            if (lock.check() && game!.archiveStep(2, 5)) {
+              board.remove()
+              sound.reward()
+              summon()
+            } else draw()
+          },
+        )
+        board.innerHTML = stars(lock)
+      }
+      board.onclick = (e) => {
+        const id = (e.target as HTMLElement).closest('button')?.dataset.star
+        if (!id) return
+        if (id === 'turn') lock.turn()
+        else lock.press(Number(id))
+        board.innerHTML = stars(lock)
+      }
+      draw()
+    }
     function hurt(amount: number) {
       if (iframes > 0 || dash > 0 || finished) return
       hp = Math.max(0, hp - amount)
@@ -419,7 +529,7 @@ export async function openSunGate(
       }
     }
     const parts: Part[] = ['body', 'head', 'left', 'right', 'legL', 'legR']
-    function impact(e: Foe, bullet: boolean, scale = 1, execute = false) {
+    function impact(e: Foe, bullet: boolean, scale = 1, execute = false, left = false) {
       if ((duel && !execute) || e.dead) return
       const a = e.actor,
         pos = a.root.position,
@@ -510,7 +620,7 @@ export async function openSunGate(
       } else if (!lethal) e.spin *= 0.3
       if (bullet) {
         const p = new V()
-        gun.getWorldPosition(p)
+        ;(left && off ? off : gun).getWorldPosition(p)
         const end = pos.clone()
         end.y = a.role === 'king' ? (execute ? 3.16 : 1.93) : 1.15
         const count = kit.spread ? (firearm === 'shotgun' ? 7 : 3) : 1
@@ -672,6 +782,7 @@ export async function openSunGate(
       const lift = melee ? Math.sin(Math.PI * clamp((u - 0.35) / 0.97, 0, 1)) : 0
       player.y = lift * (melee ? 1.92 : 0)
       hero.root.rotation.y = Math.atan2(-f.axis.x, -f.axis.z)
+      if (off) off.visible = false
       gun.visible = f.choice === 'shot'
       sword.visible = !gun.visible
       const contact = melee ? 0.87 : 0.78
@@ -721,7 +832,7 @@ export async function openSunGate(
       }
       t += dt
       debris.update(dt)
-      stage(t, chapter)
+      stage(t, Math.min(2, chapter))
       particles(dt)
       const pad = navigator.getGamepads?.().find((p) => p?.connected)
       const down = (...codes: string[]) =>
@@ -763,13 +874,24 @@ export async function openSunGate(
       player.x = clamp(player.x, -7.62, 7.62)
       player.z = clamp(player.z, -8.55, 8.52)
       gait += dt * pace * 3.2
+      let volley: ReturnType<SunRack['fire']>
+      if (!shot) {
+        rack.step(dt)
+        if (kit !== rack.active) {
+          gun.visible = false
+          if (off) off.visible = false
+          kit = rack.active
+          firearm = kit.gun
+          ;({ gun, profile, off, name: gunName } = models[rack.slot])
+        }
+      }
       if (!dash && !attack && !shot) {
         if (down('KeyJ', 'KeyF')) {
           combo = (combo % 3) + 1
           attack = 0.45
           swing = true
           sound.sunCue('katana')
-        } else if (down('KeyK')) {
+        } else if (down('KeyK') && (volley = rack.fire())) {
           shot = kit.period
           sound.sunCue(firearm)
         }
@@ -786,6 +908,9 @@ export async function openSunGate(
       const sin = Math.sin(hero.root.rotation.y),
         cos = Math.cos(hero.root.rotation.y)
       gun.visible = shot > 0
+      if (off) off.visible = gun.visible
+      const label = gunName + ' ' + (rack.reload ? '↻' : kit.ammo + '/' + kit.reserve)
+      if (gunKey.firstChild!.textContent !== label) gunKey.firstChild!.textContent = label
       sword.visible = !gun.visible
       hero.pose({
         time: t,
@@ -795,6 +920,7 @@ export async function openSunGate(
         forward: velocity.x * sin + velocity.z * cos,
         strafe: velocity.x * cos - velocity.z * sin,
         gait,
+        dual: !!shot && !!off,
         weapon: shot ? firearm : 'katana',
         profile: shot ? profile : undefined,
         dash: dash / 0.22,
@@ -807,9 +933,28 @@ export async function openSunGate(
       foot.position.copy(player)
       foot.position.y = 0.045
       foot.material.color.setHex(iframes > 0.35 ? 0xff5523 : wait ? 0x77a4b3 : 0x83ffdd)
-      if (shot === kit.period && target && target.distanceTo(player) < 11.5) {
+      if (volley && target && target.distanceTo(player) < 11.5) {
         const ray = target.clone().sub(player).normalize()
-        impact(live[0], true)
+        impact(live[0], true, volley.right)
+        if (volley.left && !duel) {
+          const other = live
+            .slice(1)
+            .find(
+              (e) =>
+                e.actor.root.position.distanceTo(player) < 11.5 &&
+                ray.dot(temp.subVectors(e.actor.root.position, player).normalize()) > 0.72,
+            )
+          const second = rack.prestige.split && other ? other : live[0]
+          if (!second.dead) {
+            rack.prestige.contact(false, foes.indexOf(live[0]), t)
+            rack.prestige.contact(true, foes.indexOf(second), t)
+            impact(second, true, volley.left, false, true)
+          }
+          if (volley.arc) {
+            const near = live.slice(1).find((e) => !e.dead && e.actor.root.position.distanceTo(target) <= 4)
+            if (near) impact(near, true, volley.arc)
+          }
+        }
         if (firearm === 'rocket') debris.land(target, 2.2)
         for (const other of live.slice(1)) {
           const p = other.actor.root.position,
@@ -956,6 +1101,28 @@ export async function openSunGate(
         foes.every((e) => e.dead > (e.actor.role === 'king' ? 3.38 : e.actor.role === 'priest' ? 2.91 : 1.8))
       ) {
         let prize = ''
+        if (chapter === 3) {
+          finished = true
+          try {
+            if (!game?.archiveStep(3, 5)) throw Error()
+          } catch {
+            show('Save interrupted', 'The case is still sealed.', 'Retry', () => {
+              finished = false
+              panel.hidden = true
+            })
+            return
+          }
+          clear = true
+          sound.reward()
+          show(
+            'Twin Fire',
+            'Liv recognises her own handwriting on the case. “One for each hand. Leave the other way home open.” ' +
+              vaultEffects[4],
+            'Return to Meridian',
+            close,
+          )
+          return
+        }
         if (chapter === 1 || chapter === 2) {
           try {
             const paid = claim?.(chapter)
@@ -980,19 +1147,67 @@ export async function openSunGate(
             'Return to Meridian',
             close,
           )
+          if (game && game.vaultProgress(5) < 3 && game.state.completedRuns.includes('giza-seal-2')) {
+            const follow = document.createElement('button')
+            follow.textContent = 'Trace the coordinates'
+            panel.append(follow)
+            follow.onclick = () => {
+              follow.remove()
+              panel.hidden = true
+              finished = false
+              head.textContent = 'Reach the coordinates at the north seal'
+            }
+          }
         } else get('.sunhead div').textContent = (prize ? prize + ' · ' : '') + '▲ Reach the stairs · recover 28 health'
       }
-      gate.visible = clear && !finished
+      if (echo) {
+        const x = echo.x,
+          z = echo.z
+        echo.step(dt, player.x, player.z)
+        const speed = Math.hypot(x - echo.x, z - echo.z) / dt
+        ghost.root.visible = echo.age > 1.2
+        ghost.root.position.set(echo.x, 0, echo.z)
+        if (speed > 0.05) ghost.root.rotation.y = Math.atan2(echo.x - x, echo.z - z)
+        ghost.pose({ time: t, weapon: 'katana', speed: Math.min(5, speed), gait: t * 13, forward: 1 })
+        receivers.forEach(({ ring, shaft }, i) => {
+          ring.material.color.setHex(echo!.caught[i] ? 0x74ffce : 0xffcf78)
+          if (shaft.visible && echo!.caught[i]) {
+            sound.reward()
+            head.textContent = 'One beam sealed · Follow the light ' + (i ? 'west ←' : 'east →')
+          }
+          shaft.visible = !echo!.caught[i]
+          shaft.material.opacity = 0.22 + Math.sin(4 * t + i) * 0.06
+        })
+        if (echo.open) {
+          veil.visible = false
+          echo = undefined
+          sound.reward()
+          start(3)
+          return
+        }
+      }
+      gate.visible = clear && !finished && !echo
       gate.scale.setScalar(1 + Math.sin(t * 5) * 0.1)
       if (gate.visible && player.distanceTo(gate.position) < 1.47) {
+        if (chapter === 2) {
+          starmap()
+          return
+        }
         start(chapter + 1)
         renderer.domElement.animate([{ opacity: 0.06 }, { opacity: 1 }], { duration: 480 })
       }
       get('.sunline i').style.transform = 'scaleX(' + hp / kit.health + ')'
       get('[data-key="Space"]').style.opacity = wait ? '.55' : '1'
-      focus.lerp(temp.set(player.x * 0.78, 0, player.z * 0.79 - (target ? 1.25 : 1.65)), 1 - Math.exp(-7 * dt))
+      focus.lerp(
+        echo
+          ? temp.set(player.x * 0.32, 0, player.z * 0.45 - 1.6)
+          : temp.set(player.x * 0.78, 0, player.z * 0.79 - (target ? 1.25 : 1.65)),
+        1 - Math.exp(-7 * dt),
+      )
       rumble = Math.max(0, rumble - dt)
-      const zoom = Math.max(0.92, Math.min(1.22, 0.72 / camera.aspect))
+      const zoom = echo
+        ? Math.min(1.85, Math.max(1.18, 1 / camera.aspect))
+        : Math.max(0.92, Math.min(1.22, 0.72 / camera.aspect))
       camera.position.set(
         focus.x + Math.sin(83 * t) * rumble * 0.28,
         10 * zoom + rumble * Math.sin(66 * t) * 0.38,

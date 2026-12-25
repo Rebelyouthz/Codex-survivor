@@ -1324,3 +1324,62 @@
   border-color: #ffd27a55;
   background: linear-gradient(160deg, #2a2410cc, #10180fcc 60%);
 }
+.prestige-path {
+  color: #ebebe2;
+  background: radial-gradient(ellipse at 0% 12%, #214244, #081719 65%);
+  width: min(94vw, 610px);
+  max-height: 90dvh;
+  overflow: auto;
+  padding: clamp(14px, 4vw, 36px);
+  border: 1px solid #b59863;
+  box-shadow:
+    inset 0 0 0 5px #0e1719,
+    inset 0 0 0 6px #b5986366;
+}
+.prestige-path::backdrop {
+  background: #030908ce;
+}
+.prestige-path header,
+.prestige-path section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.prestige-path section {
+  padding: 14px 0;
+  border-top: 1px solid #8e987855;
+}
+.prestige-path strong {
+  flex: 0 0 24%;
+  text-align: center;
+  color: #bed3cd;
+  white-space: pre;
+  font: 600 clamp(12px, 2.4vw, 17px) monospace;
+}
+.prestige-path h2,
+.prestige-path h3 {
+  margin: 0.3em 0;
+  color: #ffdd9e;
+  font:
+    600 1.4rem Georgia,
+    serif;
+}
+.prestige-path p {
+  font: 14px/1.45 system-ui;
+  color: #d4dfd9;
+  margin: 0.3em 0 0.7em;
+}
+.prestige-path small {
+  font: 600 11px monospace;
+  letter-spacing: 0.13em;
+}
+.prestige-path .earned :is(small, strong) {
+  color: #89efd8;
+}
+.prestige-path button {
+  padding: 10px 14px;
+  border: 1px solid #c0a56380;
+  background: #152f30;
+  color: #ffde9e;
+}

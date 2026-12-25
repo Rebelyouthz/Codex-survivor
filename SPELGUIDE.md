@@ -427,3 +427,11 @@ Try **Demolition → Timber** to see how three pistol rounds drop a pine onto an
 ## Protecting gear
 
 In the Forge workbench, choose **Lock item** to keep a weapon, piece of gear or loose part out of all melds and melting. You can still equip and improve it. Choose **Unlock item** to make it eligible again. **Review all melds** shows the donor levels and resulting rarity for each step, including further upgrades made possible by the first ones. Each step consumes two copies and keeps one.
+
+## The hidden vaults
+
+Each of the first four chapters has a hidden inscription. Stop next to it to investigate. The pause map gives directions once you have discovered it. Your health and ammunition travel with you. Cross the arch after completing the trial to earn its permanent effect. The Forge lists your earned effects under Stone cutting.
+
+In the Silent Station, watch for the moving refuge. Every whiteout checks where you stand as the countdown ends. In the Empty Kitchen, follow the shadow. Finishing the Kitchen lets you turn over the fourth upgrade with **Flip IV** on levels 5, 10, 20 and every fifth level after that. You keep one side. The level 15 calling still has its own hand.
+
+In Giza, an optional path appears after the final battle. Follow the coordinates if you want to continue. The two beams respond to your echo, which follows 1.2 seconds behind. Clear both cores to unlock Dual SMG and the Prestige tab in Memory Weave. No levels or skill points are spent. Earn the next ranks by emptying two different firearms in one run, hitting separate targets with opposite hands within a second and performing three perfect shared reloads in regular combat. Select the firing order and split aim in the Prestige tab as they unlock.

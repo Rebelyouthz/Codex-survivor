@@ -1,3 +1,4 @@
+import { signatures, vaultKeys, vaultEffects } from './vaults.ts'
 import { hewnStone, weathered } from './nature.ts'
 import * as THREE from 'three'
 import { gate, handSite, seals, bearings, paths, gems, gemLabel, socketable } from './paths.ts'
@@ -5,8 +6,7 @@ import { ITEMS, RARITIES, type Progression } from './progression.ts'
 import type { CombatSim } from './combat.ts'
 import './paths.css'
 
-export const mirrorText =
-  'One manual round rebounds to a different foe within 4 m for 40% of its hit. Cooldown 0.9 s. Adds one manual weapon slot, up to 11.'
+export const mirrorText = vaultEffects[1]
 export function glassPuzzle(turns: number[], misses: number, hint: boolean) {
   const animals = ['Fox', 'Snake', 'Vulture']
   const marks = [
@@ -106,6 +106,7 @@ export function lapidary(game: Progression, index: number) {
  }</div>
  ${paths.archive === 3 ? '<p>Chalk Fracture · Active<br>' + fractureText + '</p>' : ''}
  ${paths.mirror === 3 ? '<p>Mirror Stitch · Active<br>' + mirrorText + '</p>' : ''}
+ ${vaultKeys.map((key, i) => (i >= 2 && paths[key] === 3 ? '<p>' + signatures[i] + ' · Active<br>' + vaultEffects[i] + '</p>' : '')).join('')}
  <div class="modal-actions"><button data-action="close">Back to Forge</button></div>`
 }
 
@@ -122,6 +123,10 @@ export class PathView extends THREE.Group {
   private opening = 0
   private beam = new THREE.Group()
   private pulse = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), this.light)
+  private waveform = new THREE.Group()
+  private doorMark = new THREE.Group()
+  private shadow = new THREE.Group()
+  private frost = [new THREE.Group(), new THREE.Group()]
   private glassMark = new THREE.Group()
   private hand = new THREE.Group()
   private planks = new THREE.Group()
@@ -177,7 +182,35 @@ export class PathView extends THREE.Group {
       return mesh
     }
     this.add(this.arch, this.tablet, this.plates, this.beam)
-    this.tablet.add(this.glassMark, this.hand)
+    this.tablet.add(this.glassMark, this.hand, this.waveform, this.doorMark)
+    for (let i = -4; i <= 4; i++)
+      make(
+        this.waveform,
+        new THREE.BoxGeometry(0.061, 0.18 + 0.66 * Math.cos(i * 1.1) ** 2, 0.09),
+        this.light,
+        i * 0.118,
+        1,
+        0.39,
+      )
+    for (let i = -1; i <= 1; i++)
+      make(this.doorMark, new THREE.BoxGeometry(0.088, 0.69, 0.1), this.light, i * 0.24, 1, 0.39).rotation.z = -0.31
+    this.add(this.shadow, ...this.frost)
+    const shade = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.83, color: 0x12091d, depthWrite: false })
+    make(this.shadow, new THREE.CircleGeometry(0.48, 24), shade, 0, 0.065, -1.05).scale.set(1, 1, 1)
+    this.shadow.children[0].rotation.x = -Math.PI / 2
+    this.shadow.children[0].scale.y = 2.9
+    make(this.shadow, new THREE.TorusGeometry(0.45, 0.034, 6, 24), this.light, 0, 0.08, -2.14).rotation.x = Math.PI / 2
+    for (const group of this.frost) {
+      make(group, new THREE.RingGeometry(2.31, 2.4, 48), this.cold, 0, 0.08, 0).rotation.x = -Math.PI / 2
+      make(
+        group,
+        new THREE.CircleGeometry(2.33, 48),
+        new THREE.MeshBasicMaterial({ color: 0x71dfff, transparent: true, opacity: 0.19, depthWrite: false }),
+        0,
+        0.05,
+        0,
+      ).rotation.x = -Math.PI / 2
+    }
     this.arch.add(this.planks, this.falls)
     this.beam.add(this.pulse)
     const water = new THREE.MeshBasicMaterial({ color: 0x9beee9, transparent: true, opacity: 0.38, depthWrite: false })
@@ -297,13 +330,28 @@ export class PathView extends THREE.Group {
   }
   sync(run: CombatSim | undefined, dt: number) {
     const room = run?.passage
-    this.visible = !!(room || run?.canFindArchive)
+    this.visible = !!(room || run?.canFindArchive || run?.frostFields.length)
     this.arch.visible = !!room
-    this.plates.visible = !!room?.archive
+    this.plates.visible = !!room?.archive && !room.house
     this.tablet.visible = !!run?.canFindArchive
     if (!this.visible) return
     this.glassMark.visible = run?.stage === 2
-    this.hand.visible = !this.glassMark.visible
+    this.hand.visible = run?.stage === 1
+    this.waveform.visible = run?.stage === 3
+    this.doorMark.visible = run?.stage === 4
+    this.shadow.visible = !!run?.witness
+    if (run?.witness) {
+      this.shadow.position.set(run.witness.x, 0, run.witness.y)
+      this.shadow.rotation.y = Math.atan2(run.witness.x, run.witness.y - gate.y)
+    }
+    this.frost.forEach((g, i) => {
+      const f = run?.frostFields[i]
+      g.visible = !!f
+      if (f && run) {
+        g.position.set(f.x, 0, f.y)
+        g.scale.setScalar(Math.min(1, (f.until - run.tick) / 9))
+      }
+    })
     if (run) this.tablet.position.set(run.vaultSite.x, 0, run.vaultSite.y)
     this.planks.visible = room?.stage === 1 && !room.archive && room.room === 1
     this.falls.visible = room?.stage === 1 && !room.archive && room.room === 2
@@ -328,6 +376,13 @@ export class PathView extends THREE.Group {
     this.doors.forEach((d, i) => (d.position.x = (i ? 1 : -1) * (0.7 + 1.6 * this.opening)))
     if (room?.archive)
       this.rings.forEach((r, i) => {
+        r.scale.setScalar(room.ice && room.gust && room.target === i ? 2.3 : 1)
+        if (room.ice) {
+          r.children[0].visible = room.gust && room.target === i
+          r.material = r.children[0].visible ? this.light : this.cold
+          r.children[0].rotation.y += dt * (2 + room.storm / 25)
+          return
+        }
         r.material =
           room.glass && this.beam.visible && i === room.mirror ? this.light : room.wax[i] ? this.cold : this.broken
         r.children[0].visible = room.wax[i]

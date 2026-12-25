@@ -166,6 +166,13 @@ export function openTree(
  <footer aria-live="polite"></footer>`
   document.body.append(dlg)
   const $ = <T extends HTMLElement = HTMLElement>(css: string) => dlg.querySelector<T>(css)!
+  if (game.state.paths.prestige) {
+    const prestige = document.createElement('button')
+    prestige.textContent = '◆ Prestige · ' + game.state.paths.prestige + '/4'
+    prestige.style.color = '#ffda91'
+    prestige.onclick = () => openPrestige(game)
+    $('nav').prepend(prestige)
+  }
   const space = $('.star-space'),
     sheet = $('.star-sheet'),
     footer = $('footer')
@@ -445,4 +452,59 @@ export function openTree(
   dlg.showModal()
   render()
   center(true)
+}
+
+function openPrestige(game: Progression) {
+  const view = document.createElement('dialog')
+  view.className = 'prestige-path'
+  const nodes = [
+    [
+      'Twin Grip',
+      'Dual SMG fires two rounds every 0.15 s at 90% damage each. The final odd round fires alone. Every sixth paired volley arcs for 35% within 4 m.',
+      '24   →   22',
+    ],
+    [
+      'Rolling Belt',
+      'Empty two different guns in one run. Cycle loaded firearms, then reload them from their own reserves. Select your preferred order.',
+      'I    →    II    →    ↻',
+    ],
+    [
+      'Crossfire',
+      'Hit different targets with opposite hands within one second. Split aim lets the left gun seek a second target.',
+      '↖      ↗',
+    ],
+    [
+      'Last Click',
+      'Land three perfect shared reloads. The next firearm swap after each perfect rack reload steadies aim for 0.4 seconds.',
+      '◎   0.4 s',
+    ],
+  ]
+  function draw() {
+    const p = game.state.paths
+    view.innerHTML = `<header><small>MEMORY WEAVE   /   PRESTIGE</small><button aria-label="Close" data-return>×</button></header>
+   <h2>Two hands, one path</h2><p>Earn these skills in combat. Your levels and equipment stay with you.</p>
+   ${nodes
+     .map(
+       ([title, text, glyph], i) => `<section class="${i < p.prestige ? 'earned' : ''}">
+     <strong>${glyph}</strong>
+     <div><small>${i < p.prestige ? '◆ LEARNED' : i === p.prestige ? '◇ NEXT' : 'LOCKED'}${i === 3 ? ' · ' + p.locks + ' / 3' : ''}</small>
+     <h3>${title}</h3><p>${text}</p>
+     ${i === 1 && p.prestige >= 2 ? `<button data-mode="reverse">Order · ${p.reverse ? 'Reverse' : 'Holster'}</button>` : i === 2 && p.prestige >= 3 ? `<button data-mode="split">Aim · ${p.split ? 'Split' : 'Focused'}</button>` : ''}</div></section>`,
+     )
+     .join('')}`
+  }
+  view.onclick = (e) => {
+    const button = (e.target as HTMLElement).closest('button')
+    if (!button) return
+    const key = button.dataset.mode
+    if (key === 'reverse' || key === 'split') {
+      game.setPrestige(key)
+      draw()
+      view.querySelector<HTMLButtonElement>('[data-mode="' + key + '"]')?.focus()
+    } else view.close()
+  }
+  view.onclose = () => view.remove()
+  document.body.append(view)
+  draw()
+  view.showModal()
 }

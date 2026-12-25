@@ -656,7 +656,11 @@ function buildHero() {
     action: secondary.getObjectByName('action')!,
     magazine: secondary.getObjectByName('magazine')!,
   }
-  return { rig, weapon, sword, guns, secondary, leftPistol, ...relics }
+  const model = guns.get('smg')!.model.clone()
+  model.visible = false
+  rig.left.add(model)
+  const leftSMG = { model, action: model.getObjectByName('action')!, magazine: model.getObjectByName('magazine')! }
+  return { rig, weapon, sword, guns, secondary, leftPistol, leftSMG, ...relics }
 }
 
 /** A part taken off a foe, flying on its own until it settles and fades. */
@@ -974,6 +978,7 @@ export class Actors {
   equipModel(id: WeaponId, item?: Item, rune?: string) {
     fit(this.modelFor(id), item, rune)
     this.extensions[id] = item?.mods.muzzle ? 0.216 : 0
+    if (id === 'smg') fit(this.hero.leftSMG.model, item, rune)
     if (id === 'pistol') fit(this.hero.secondary, item, rune)
   }
   private tickBudget = 0
@@ -1628,7 +1633,11 @@ export class Actors {
     const kind = CASE_OF[gun]
     if (!kind) return
     const casing = CASE_COLORS[kind]
-    const model = left ? this.hero.secondary : this.hero.guns.get(gun)!.model
+    const model = left
+      ? gun === 'smg'
+        ? this.hero.leftSMG.model
+        : this.hero.secondary
+      : this.hero.guns.get(gun)!.model
     const side = left ? -1 : 1
     model.localToWorld(this.port.set(0.083 * side, 0.13, 0.13))
     const dx = Math.sin(this.yaw),
@@ -3149,6 +3158,7 @@ export class Actors {
     rig.root.rotation.set(0, this.yaw, 0)
     this.hero.weapon.quaternion.identity()
     this.heroShadow.position.set(x, 0.018, y)
+    this.hero.leftSMG.model.visible = false
     this.hero.secondary.visible = false
     this.hero.weapon.visible = !!weapon
     if (weapon) this.setWeapon(weapon)
@@ -3500,7 +3510,7 @@ export class Actors {
       stab: sword ? this.stabbing : 0,
       hit: this.hitTilt,
       block: player.blocking,
-      dual: sim.dualPistols,
+      dual: sim.dualPistols || sim.dualSMG,
       stains: this.effects.blood > 0 ? this.bloodSpots : 0,
     })
     if (stride.contact && this.dash < 0.2 && player.z < 0.12) {
@@ -3508,6 +3518,7 @@ export class Actors {
       this.poolFx('smoke', x, y, 0.046, -this.velocityX * 0.38, -this.velocityY * 0.38, 0.44, 0.28, 0.14, STONE)
       if (sim.timeScale < 1) this.poolFx('ring', x, y, 0.06, 0, 0, 0, 0.28, 0.39, WATER)
     }
+    this.hero.leftSMG.model.visible = sim.dualSMG && !player.blocking
     this.hero.secondary.visible = sim.dualPistols && !player.blocking
     this.trail.update(this.hero.rig.right, dt, sword && this.strike > 0.29 && this.strike < 0.9)
     if (weapon === 'sun') {
@@ -3538,8 +3549,8 @@ export class Actors {
       gun.magazine.position.z = -detach * (weapon === 'rocket' ? 0.35 : weapon === 'shotgun' ? 0 : 0.09)
       gun.magazine.rotation.z = weapon === 'shotgun' ? 0 : detach * 0.25
       gun.model.localToWorld(this.muzzle.set(0, 0.088, length))
-      if (this.hero.secondary.visible) {
-        const second = this.hero.leftPistol
+      if (this.hero.secondary.visible || this.hero.leftSMG.model.visible) {
+        const second = sim.dualSMG ? this.hero.leftSMG : this.hero.leftPistol
         second.action.position.z = gun.action.position.z * 0.92
         second.magazine.position.copy(gun.magazine.position)
         second.magazine.position.x *= -1
@@ -3566,7 +3577,8 @@ export class Actors {
     }
     if (firing && !sword) {
       this.fire(firing, weapon)
-      if (this.hero.secondary.visible) this.fire(firing, weapon, true)
+      if (this.hero.secondary.visible || (this.hero.leftSMG.model.visible && player.magazine % 2 === 0))
+        this.fire(firing, weapon, true)
       this.queued = false
     }
     this.aimTip.visible = !sword

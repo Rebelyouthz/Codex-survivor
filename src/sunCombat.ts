@@ -1,3 +1,4 @@
+import { Prestige } from './vaults.ts'
 import { WEAPON_SPECS, type CombatOptions, type WeaponId, type ElementId } from './combat.ts'
 import { planDemise } from './demise.ts'
 
@@ -86,4 +87,76 @@ export function finishInput(age: number, armed: boolean, blade: boolean, shot: b
   if (age < 0.36 || !armed) return
   if (blade) return 'blade'
   if (shot) return 'shot'
+}
+
+export class SunRack {
+  slots: ReturnType<typeof this.pack>[]
+  slot = 0
+  reload = 0
+  volley = 0
+  prestige: Prestige
+  constructor(gear: CombatOptions) {
+    this.prestige = new Prestige(gear.prestige, gear.locks, gear.splitAim, gear.reverse, gear.earn)
+    this.slots = [this.pack(gear)]
+    if (
+      gear.skills?.includes('harness') &&
+      gear.reserveWeapon &&
+      gear.reserveWeapon !== 'katana' &&
+      gear.reserveWeapon !== this.active.gun
+    )
+      this.slots.push(this.pack({ ...gear, starter: gear.reserveWeapon }))
+  }
+  private pack(gear: CombatOptions) {
+    const kit = sunKit(gear)
+    const spec = WEAPON_SPECS[kit.gun]
+    const max = spec.magazine + (gear.bonuses?.[kit.gun]?.magazine ?? 0)
+    const dual = kit.gun === 'smg' && !!gear.prestige
+    const twin = kit.gun === 'pistol' && gear.skills?.includes('dual-wield')
+    return {
+      ...kit,
+      period: dual ? (kit.period * 0.15) / spec.cadence : kit.period,
+      max,
+      ammo: max,
+      reserve: spec.reserve,
+      dual,
+      twin,
+    }
+  }
+  get active() {
+    return this.slots[this.slot]
+  }
+  step(dt: number) {
+    if (this.reload) {
+      this.reload = Math.max(0, this.reload - dt)
+      if (!this.reload)
+        for (const g of this.slots) {
+          const n = Math.min(g.max - g.ammo, g.reserve)
+          g.ammo += n
+          g.reserve -= n
+        }
+    }
+    if (!this.active.ammo && !this.reload) {
+      const loaded = this.slots.findIndex((g) => g.ammo > 0)
+      if (loaded >= 0) this.slot = loaded
+      else {
+        const first = this.prestige.reverse
+          ? this.slots.indexOf([...this.slots].reverse().find((g) => g.reserve > 0)!)
+          : this.slots.findIndex((g) => g.reserve > 0)
+        if (first >= 0) {
+          this.slot = first
+          this.reload = WEAPON_SPECS[this.active.gun].reload
+        }
+      }
+    }
+  }
+  fire() {
+    const gun = this.active
+    if (!gun.ammo || this.reload) return
+    const two = gun.dual && gun.ammo >= 2
+    gun.ammo -= two ? 2 : 1
+    if (!gun.ammo) this.prestige.empty(gun.gun)
+    const right = gun.dual ? 0.9 : 1,
+      left = two ? 0.9 : gun.twin ? 0.75 : 0
+    return { right, left, arc: left && this.prestige.rank && ++this.volley % 6 === 0 ? 0.35 * (right + left) : 0 }
+  }
 }
