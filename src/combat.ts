@@ -1,3 +1,15 @@
+import {
+  Weaver,
+  reflect,
+  pinTogether,
+  bankDamage,
+  recallDamage,
+  wireDamage,
+  wireTime,
+  beamRange,
+  spearTime,
+  type Point,
+} from './solar.ts'
 import type { Patterns } from './patterns.ts'
 import { fan, type Die } from './choke.ts'
 import { Prestige, vaultSites, type PrestigeEvent } from './vaults.ts'
@@ -141,12 +153,17 @@ import {
   type Scythe,
 } from './steel.ts'
 export const CAMPAIGN_RADIUS = 39
+export const isSolar = (id: string): id is 'sunspike' | 'foldbow' | 'glassgun' =>
+  id === 'sunspike' || id === 'foldbow' || id === 'glassgun'
 export type WeaponId =
   | 'flame'
   | 'nailer'
   | 'mortar'
   | 'lantern'
   | 'censer'
+  | 'sunspike'
+  | 'foldbow'
+  | 'glassgun'
   | 'harpoon'
   | 'viper'
   | 'shard'
@@ -333,7 +350,7 @@ export interface CombatOptions {
   /** Extra redraws of the cards, packed for the trip. */
   rerolls?: number
   blastBlocked?: (x: number, y: number, u: number, v: number) => boolean
-  traceScenery?: (x0: number, y0: number, x1: number, y1: number, power: number) => number | undefined
+  traceScenery?: (x0: number, y0: number, x1: number, y1: number, power: number, normal?: Point) => number | undefined
   /** A cut or a blast goes through whatever grows and lies there too. */
   sweepScenery?: (
     x: number,
@@ -464,6 +481,11 @@ export interface Enemy {
   crippled: number
 }
 export interface Projectile {
+  lockedUntil?: number
+  pin?: number
+  secondPin?: number
+  bounces?: number
+  splitGlass?: boolean
   bossVolley?: boolean
   mainForm?: boolean
   charged?: boolean
@@ -553,6 +575,9 @@ const LUCKY_RUNE = 0.03
 /** How hard each weapon and power throws what a foe drops, from 0 to 1. */
 const THROW: Record<WeaponId | PowerEffectId, number> = {
   sun: 0.5,
+  sunspike: 0.87,
+  foldbow: 0.42,
+  glassgun: 0.63,
   harpoon: 0.72,
   viper: 0.36,
   shard: 0.5,
@@ -692,6 +717,9 @@ interface WeaponSpec {
 
 export const WEAPON_SPECS: Readonly<Record<WeaponId, WeaponSpec>> = {
   sun: { damage: 32, cadence: 0.48, magazine: 6, reserve: 60, reload: 0.81, velocity: 22, pellets: 1, spread: 0 },
+  sunspike: { damage: 46, cadence: 0.78, magazine: 4, reserve: 52, reload: 1.04, velocity: 28, pellets: 1, spread: 0 },
+  foldbow: { damage: 24, cadence: 0.35, magazine: 9, reserve: 99, reload: 0.94, velocity: 32, pellets: 1, spread: 0 },
+  glassgun: { damage: 38, cadence: 0.44, magazine: 5, reserve: 75, reload: 1.5, velocity: 54, pellets: 1, spread: 0 },
   harpoon: {
     damage: 46,
     cadence: 0.56,
@@ -883,6 +911,9 @@ export const SPECIALS: Record<WeaponId, [string, string, string]> = {
   lantern: ['Four Spirits', 'Wake', 'Wild Hunt'],
   censer: ['Heavy Slam', 'Double Slam', 'Judgement'],
   sun: ['Twin Suns', 'Equinox', 'Solar Corona'],
+  sunspike: ['Dawn', 'Meridian', 'Crown of Spears'],
+  foldbow: ['Drawstring', 'Spindle', 'Woven Wind'],
+  glassgun: ['Mirror', 'Sun Dog', 'Crystal Halo'],
   harpoon: ['Stake', 'Lodestone', 'Iron Rain'],
   viper: ['Fang', 'Serpent', 'Venom Storm'],
   shard: ['Splinter', 'Hail', 'Whiteout'],
@@ -899,6 +930,28 @@ export const SPECIALS: Record<WeaponId, [string, string, string]> = {
 }
 // The first unowned weapon in this list stays on offer until the player takes it.
 export const MANUALS: (CardDefinition & { id: WeaponId })[] = [
+  {
+    id: 'sunspike',
+    title: 'Sun Spear',
+    kind: 'manual',
+    rarity: 'Epic',
+    description: 'Charge for 0.2 s. The spear lodges for 0.3 s, then strikes again for 60% on its way back to Liv.',
+  },
+  {
+    id: 'foldbow',
+    title: 'Foldbow',
+    kind: 'manual',
+    rarity: 'Rare',
+    description:
+      'Two arrows stretch a cutting wire for 2.4 s. Each crossing foe takes 80% once. The first heavy body breaks it.',
+  },
+  {
+    id: 'glassgun',
+    title: 'Glass Rifle',
+    kind: 'manual',
+    rarity: 'Rare',
+    description: 'Bank a beam off cover for 50% damage. Five shots heat the lens. Reload to cool it.',
+  },
   {
     id: 'harpoon',
     title: 'Coil Harpoon',
@@ -1214,6 +1267,7 @@ export const VAULT: readonly CardDefinition[] = [
     rarity: 'Epic',
     kind: 'stat',
   },
+  ...MANUALS.filter((c) => isSolar(c.id)),
   ...MANUALS.filter((c) => c.id === 'viper' || c.id === 'shard' || c.id === 'sun' || c.id === 'storm'),
   ...EXTRAS.filter((c) => c.kind === 'power'),
   ...FIELD_CARDS.map((c) => ({ ...c, rarity: 'Rare' as const, kind: 'stat' as const })),
@@ -1854,7 +1908,12 @@ export class CombatSim {
   private attackDuration = 1
   get canReload() {
     const p = this.player
-    return this.currentWeapon !== 'katana' && !p.reloadTimer && p.reserve > 0 && p.magazine < p.maxMagazine
+    return (
+      this.currentWeapon !== 'katana' &&
+      !p.reloadTimer &&
+      ((this.currentWeapon === 'glassgun' && this.glassHeat === 100 && p.magazine > 0) ||
+        (p.reserve > 0 && p.magazine < p.maxMagazine))
+    )
   }
   get reloadProgress() {
     return this.player.reloadTimer > 0 ? limit(1 - this.player.reloadTimer / this.reloadDuration, 0, 1) : 0
@@ -2004,6 +2063,35 @@ export class CombatSim {
   private trainingRecoveryDropped = false
   private readonly cadenceDebt: Partial<Record<WeaponId, number>> = {}
   private attackTimer = 0
+  private drawingSince = -1
+  get spearCharge() {
+    return this.drawingSince < 0 ? 0 : Math.min(1, (this.tick - this.drawingSince) / 12)
+  }
+  glassHeat = 0
+  private readonly impactNormal = { x: 0, y: 0 }
+  private readonly reflection = { x: 0, y: 0 }
+  readonly weaver = new Weaver()
+  private readonly wireCut = (e: Enemy, amount: number, element: ElementId, dx: number, dy: number) => {
+    if (this.status === 'active' && !this.finale) this.hit(e, amount, 'foldbow', element, dx, dy, 'leg', 'wire')
+  }
+  readonly bankSight = { active: false, x: 0, y: 0, dx: 0, dy: 0 }
+  private updateBankSight() {
+    const sight = this.bankSight
+    sight.active = false
+    if (this.currentWeapon !== 'glassgun' || !this.traceScenery || this.player.reloadTimer > 0) return
+    const { x, y, aimX, aimY } = this.player
+    const distance = beamRange(!!this.pathRank('glassgun', 'technique'))
+    const normal = this.impactNormal
+    normal.x = normal.y = 0
+    const t = this.traceScenery(x + 0.42 * aimX, y + 0.42 * aimY, x + distance * aimX, y + distance * aimY, 0, normal)
+    if (t === undefined || !(t >= 0 && t <= 1)) return
+    sight.active = true
+    sight.x = x + (0.42 + t * (distance - 0.42)) * aimX
+    sight.y = y + (0.42 + t * (distance - 0.42)) * aimY
+    const r = reflect({ x: aimX, y: aimY }, normal, this.reflection)
+    sight.dx = r.x
+    sight.dy = r.y
+  }
   private chainTimer = 0
   private lastSource = ''
   private parryTimer = 0
@@ -3148,7 +3236,8 @@ export class CombatSim {
     })
     if (due && path.gust) this.hurt(14, false, 'whiteout')
     if (!wasClear && path.clear) {
-      for (let i = this.activeProjectiles.length - 1; i >= 0; i--) this.releaseProjectile(i, this.activeProjectiles[i])
+      for (let i = this.activeProjectiles.length - 1; i >= 0; i--)
+        this.releaseProjectile(i, this.activeProjectiles[i], true)
     }
   }
   advanceRoom() {
@@ -3156,7 +3245,8 @@ export class CombatSim {
     this.phase++
     this.arsenal.clear()
     this.clearForms()
-    for (let i = this.activeProjectiles.length - 1; i >= 0; i--) this.releaseProjectile(i, this.activeProjectiles[i])
+    for (let i = this.activeProjectiles.length - 1; i >= 0; i--)
+      this.releaseProjectile(i, this.activeProjectiles[i], true)
     for (const p of this.activePickups) {
       p.active = false
       this.pickupFree.push(p.id)
@@ -3678,8 +3768,22 @@ export class CombatSim {
       this.stabTick = 0
     }
     // Finish cycling the final shot even if the player lifts the aim thumb.
-    if (this.canReload && input.reload && !this.heldReload) this.startReload()
-    else if (!this.player.magazine && !this.attackTimer && !this.player.reloadTimer && !this.cycleGuns() && this.canReload)
+    if (
+      this.currentWeapon === 'glassgun' &&
+      this.glassHeat === 100 &&
+      this.player.magazine &&
+      !this.attackTimer &&
+      this.canReload
+    )
+      this.startReload()
+    else if (this.canReload && input.reload && !this.heldReload) this.startReload()
+    else if (
+      !this.player.magazine &&
+      !this.attackTimer &&
+      !this.player.reloadTimer &&
+      !this.cycleGuns() &&
+      this.canReload
+    )
       this.startReload()
     // Resolve fractures outside the kill loop. A secondary kill cannot
     // recursively trigger a fracture or invalidate the current target list.
@@ -3704,11 +3808,14 @@ export class CombatSim {
       }
       if (input.attack && !this.oneHand && this.currentWeapon === 'katana')
         this.sword.sample(this.tick, this.player.aimX, this.player.aimY, this.skills)
-      if (this.oneHand ? auto : input.attack) {
+      const firing = this.oneHand ? auto : input.attack
+      if (this.currentWeapon !== 'sunspike' || this.player.reloadTimer > 0) this.drawingSince = -1
+      if (firing || this.drawingSince >= 0) {
         this.attack()
         if (this.currentWeapon === 'katana') this.nextBladeStep = this.katanaChain + 1
       }
     }
+    if (!combatActive || this.player.blocking) this.drawingSince = -1
     this.heldDash = Boolean(input.dash)
     this.heldSpecial = Boolean(input.special)
     this.heldBlock = Boolean(input.block)
@@ -3765,6 +3872,10 @@ export class CombatSim {
         }
       }
     if (this.finale || this.status !== 'active') return
+    if (this.bankSight.active || this.currentWeapon === 'glassgun') this.updateBankSight()
+    if (this.weaver.count || this.tick <= this.weaver.activeUntil)
+      this.weaver.step(this.tick, this.activeEnemies, this.wireCut)
+    if (this.status !== 'active' || this.finale) return
     this.updateProjectiles()
     if (this.finale || this.status !== 'active') return
     if (combatActive) this.updatePowers()
@@ -4060,6 +4171,7 @@ export class CombatSim {
     if (player.reloadTimer > 0) return
     const weapon = this.currentWeapon
     const amount = Math.min(player.maxMagazine - player.magazine, this.reserves[weapon])
+    if (weapon === 'glassgun' || this.reloadRack) this.glassHeat = 0
     this.magazines[weapon] += amount
     this.reserves[weapon] -= amount
     const rack = this.reloadRack
@@ -4583,7 +4695,8 @@ export class CombatSim {
     if (this.currentWeapon === 'viper' || this.currentWeapon === 'mortar') return 'poison'
     if (this.currentWeapon === 'flame' || this.currentWeapon === 'censer') return 'fire'
     if (this.currentWeapon === 'shard') return 'ice'
-    if (this.currentWeapon === 'sun') return 'fire'
+    if (this.currentWeapon === 'sun' || this.currentWeapon === 'sunspike') return 'fire'
+    if (this.currentWeapon === 'glassgun') return 'electric'
     if (this.currentWeapon === 'prism' || this.currentWeapon === 'storm') return 'electric'
     if (this.currentWeapon === 'frost') return 'ice'
     return undefined
@@ -4657,6 +4770,14 @@ export class CombatSim {
         return
       }
     }
+    // Buffer a tap through the wind-up. While held, wind up the next shot
+    // inside the existing recovery period so rate bonuses still count.
+    if (weapon === 'glassgun' && this.glassHeat === 100) return
+    if (weapon === 'sunspike') {
+      if (this.drawingSince < 0) this.drawingSince = this.tick
+      if (this.spearCharge < 1) return
+      this.drawingSince = -1
+    }
     const spec = WEAPON_SPECS[weapon]
     const speed = 1 + 0.08 * this.pathRank(weapon, 'rapid') + 0.03 * (this.allocations[weapon]?.tempo ?? 0)
     const interval =
@@ -4677,6 +4798,7 @@ export class CombatSim {
       this.cadenceDebt[weapon] = exact < 1 ? 0 : ticks - exact
       this.attackTimer = Math.max(1, exact) * STEP
     }
+    if (weapon === 'sunspike') this.attackTimer = Math.max(STEP, this.attackTimer - 12 * STEP)
     this.attackDuration = this.attackTimer
     const counter = this.counterTimer > 0
     this.counterTimer = 0
@@ -4760,6 +4882,7 @@ export class CombatSim {
     }
     if (strikeEvent) strikeEvent.primed = this.primed
     const double = this.dualSMG && this.magazines[weapon] >= 2
+    if (weapon === 'glassgun') this.glassHeat = Math.min(100, this.glassHeat + 20)
     const indexed = this.indexShots > 0
     if (indexed) this.indexShots--
     this.magazines[weapon] -= double ? 2 : 1
@@ -4888,6 +5011,7 @@ export class CombatSim {
         weapon,
         this.attackElement,
       )
+      if (shot && weapon === 'glassgun' && form && this.glassHeat >= 60) shot.splitGlass = true
       if (shot && paired && i === 0) {
         shot.paired = true
         shot.arc = arc
@@ -5005,6 +5129,21 @@ export class CombatSim {
         const offset = i - (n - 1) / 2
         if (weapon === 'mortar') this.layShell(aimX, aimY, tier === 3 ? offset * 2.2 : 0, tier < 3 ? offset * 2.2 : 0)
         this.fireFriendly(angle + offset * (weapon === 'mortar' ? 0 : 0.42), damage * 1.15, weapon, element, true)
+      }
+      return
+    }
+    if (isSolar(weapon)) {
+      const n = weapon === 'foldbow' ? tier * 2 : 2 * tier + 1
+      for (let i = 0; i < n; i++) {
+        const spread = weapon === 'glassgun' ? 0.14 : weapon === 'foldbow' ? 0.37 : 0.25
+        const shot = this.fireFriendly(
+          angle + (i - (n - 1) / 2) * spread,
+          damage * (weapon === 'foldbow' ? 1.25 : 1.04),
+          weapon,
+          element,
+          true,
+        )
+        if (shot && weapon === 'glassgun') shot.bounces = 2
       }
       return
     }
@@ -5588,6 +5727,24 @@ export class CombatSim {
         this.pathRank(weapon, 'through') +
         this.pathRank(weapon, 'signature') *
           (weapon === 'prism' ? 2 : weapon === 'machineGun' || weapon === 'frost' ? 1 : 0)
+    if (projectile && isSolar(weapon)) {
+      const reach =
+        weapon === 'glassgun' ? beamRange(!!this.pathRank(weapon, 'technique')) : weapon === 'foldbow' ? 9 : 10
+      const ticks = Math.max(1, Math.ceil(((reach - 0.42) / spec.velocity) * 60))
+      const scale = ((reach - 0.42) * 60) / (ticks * spec.velocity)
+      projectile.life = ticks * STEP - 1e-8
+      projectile.vx *= scale
+      projectile.vy *= scale
+      if (weapon === 'glassgun') {
+        projectile.bounces = 1 + this.pathRank(weapon, 'technique')
+        projectile.radius = 0.098
+      }
+      if (weapon === 'sunspike') {
+        projectile.radius = 0.15
+        projectile.visited = new Set()
+        if (this.hasForm(weapon)) projectile.hitsRemaining = Math.max(2, projectile.hitsRemaining)
+      }
+    }
     if (projectile && !special && this.origin.patterns?.[weapon]?.barrel) {
       projectile.guide = projectile.damage * 0.55
       projectile.hitsRemaining++
@@ -5619,6 +5776,8 @@ export class CombatSim {
     projectile.mainForm = projectile.charged = projectile.vigil = projectile.bounce = false
     projectile.crossX = projectile.crossY = projectile.loop = projectile.loopAngle = undefined
     projectile.branchCap = projectile.visited = undefined
+    projectile.pin = projectile.secondPin = projectile.lockedUntil = projectile.bounces = undefined
+    projectile.splitGlass = false
     projectile.bossVolley = bossVolley
     projectile.active = true
     projectile.bornTick = this.tick
@@ -5769,11 +5928,99 @@ export class CombatSim {
     p.mainForm = false
   }
 
+  private lodge(p: Projectile, x: number, y: number) {
+    p.x = x
+    p.y = y
+    p.lockedUntil = this.tick + spearTime(!!this.pathRank('sunspike', 'signature'))
+    p.life = 2
+    p.visited?.clear()
+  }
+  private pinned(key: number | undefined) {
+    if (key === undefined) return
+    const e = this.enemies[key % 65536]
+    return e?.active && bodyKey(e) === key ? e : undefined
+  }
+  private recall(p: Projectile) {
+    if (p.lockedUntil !== undefined) {
+      const a = this.pinned(p.pin)
+      const b = this.pinned(p.secondPin)
+      const held = b ?? a
+      if (held) {
+        p.x = held.x
+        p.y = held.y
+      }
+      if (this.tick < p.lockedUntil) return true
+      if (a && b && p.mainForm) pinTogether(a, b)
+      p.returning = true
+      p.lockedUntil = undefined
+      p.damage *= recallDamage(!!this.pathRank('sunspike', 'technique'))
+      p.hitsRemaining = 255
+      p.previousTarget = -1
+    }
+    const x = this.player.x - p.x,
+      y = this.player.y - p.y,
+      d = Math.hypot(x, y)
+    if (d <= 0.52) {
+      p.life = 0
+      return true
+    }
+    p.vx = (x * 31) / d
+    p.vy = (y * 31) / d
+    return false
+  }
+  private bank(p: Projectile, x: number, y: number) {
+    if (!p.bounces) return false
+    const ray = reflect({ x: p.vx, y: p.vy }, this.impactNormal, this.reflection)
+    const speed = Math.hypot(ray.x, ray.y)
+    p.x = x + (0.025 * ray.x) / speed
+    p.y = y + (0.025 * ray.y) / speed
+    p.vx = ray.x
+    p.vy = ray.y
+    p.bounces--
+    p.life = (beamRange(!!this.pathRank('glassgun', 'technique')) - 0.42) / speed - 1e-8
+    p.damage *= bankDamage(!!this.pathRank('glassgun', 'signature'))
+    p.previousTarget = -1
+    if (p.splitGlass) {
+      p.splitGlass = false
+      p.bounces = 0
+      p.damage *= 0.4
+      this.glassHeat = Math.min(100, this.glassHeat + 10)
+      const angle = Math.atan2(ray.y, ray.x)
+      for (const side of [-0.24, 0.24]) {
+        const a = angle + side
+        const child = this.spawnProjectile(
+          p.x,
+          p.y,
+          p.z,
+          Math.cos(a),
+          Math.sin(a),
+          speed,
+          p.damage,
+          true,
+          'glassgun',
+          p.element,
+          p.radius,
+          p.life,
+          p.hitsRemaining,
+        )
+        if (child) child.bounces = 0
+      }
+    }
+    return true
+  }
   private updateProjectiles() {
     const player = this.player
     for (let i = this.activeProjectiles.length - 1; i >= 0; i -= 1) {
       const projectile = this.activeProjectiles[i]
       if (!projectile) continue
+      if (
+        projectile.weapon === 'sunspike' &&
+        (projectile.lockedUntil !== undefined || projectile.returning) &&
+        this.recall(projectile)
+      ) {
+        if (projectile.life <= 0) this.releaseProjectile(i, projectile)
+        continue
+      }
       if (projectile.weapon === 'mortar') {
         // Nothing stops a shell on its way over.
         projectile.life -= STEP
@@ -5916,8 +6163,9 @@ export class CombatSim {
         const segment = Math.min(1, first)
         const sceneryPower = projectile.weapon === 'rocket' ? 3 : projectile.weapon === 'shotgun' ? 0.55 : 1
         // Spirits pass through what is dead already.
+        if (projectile.weapon === 'glassgun') this.impactNormal.x = this.impactNormal.y = 0
         const sceneryHit =
-          projectile.weapon === 'lantern'
+          projectile.weapon === 'lantern' || (projectile.weapon === 'sunspike' && projectile.returning)
             ? undefined
             : this.traceScenery?.(
                 projectile.x,
@@ -5925,6 +6173,7 @@ export class CombatSim {
                 projectile.x + dx * segment,
                 projectile.y + dy * segment,
                 sceneryPower * this.woodcraft,
+                projectile.weapon === 'glassgun' ? this.impactNormal : undefined,
               )
         if (sceneryHit !== undefined && Number.isFinite(sceneryHit) && sceneryHit >= 0 && sceneryHit <= 1) {
           if (projectile.mainForm && projectile.weapon === 'harpoon')
@@ -5973,6 +6222,17 @@ export class CombatSim {
               )
             }
           }
+          const hitX = projectile.x + dx * segment * sceneryHit,
+            hitY = projectile.y + dy * segment * sceneryHit
+          if (projectile.weapon === 'glassgun' && this.bank(projectile, hitX, hitY)) continue
+          if (projectile.weapon === 'sunspike') {
+            this.lodge(projectile, hitX, hitY)
+            continue
+          }
+          if (projectile.weapon === 'foldbow') {
+            projectile.x = hitX
+            projectile.y = hitY
+          }
           if (projectile.weapon === 'rocket') {
             this.explode(projectile, projectile.x + dx * segment * sceneryHit, projectile.y + dy * segment * sceneryHit)
           }
@@ -5986,6 +6246,14 @@ export class CombatSim {
           else this.openCache(chest!)
           if (projectile.weapon === 'rocket') this.explode(projectile, struck.x, struck.y)
           if (--projectile.hitsRemaining <= 0 || projectile.weapon === 'rocket') {
+            if (projectile.weapon === 'sunspike' && !projectile.returning) {
+              this.lodge(projectile, struck.x, struck.y)
+              continue
+            }
+            if (projectile.weapon === 'foldbow') {
+              projectile.x = struck.x
+              projectile.y = struck.y
+            }
             this.releaseProjectile(i, projectile)
             continue
           }
@@ -6005,6 +6273,10 @@ export class CombatSim {
                 this.hit(near, projectile.arc, projectile.weapon, 'electric', x / d, y / d, 'core', 'twin')
               }
             }
+          }
+          if (projectile.weapon === 'sunspike' && !projectile.returning) {
+            if (projectile.pin === undefined) projectile.pin = bodyKey(target)
+            else if (projectile.mainForm && projectile.secondPin === undefined) projectile.secondPin = bodyKey(target)
           }
           projectile.visited?.add(bodyKey(target))
           const velocity = Math.hypot(projectile.vx, projectile.vy) || 1
@@ -6150,6 +6422,14 @@ export class CombatSim {
             projectile.life = Math.min(1.1, projectile.life)
           }
           if (projectile.hitsRemaining <= 0) {
+            if (projectile.weapon === 'sunspike' && !projectile.returning) {
+              this.lodge(projectile, target.x, target.y)
+              continue
+            }
+            if (projectile.weapon === 'foldbow') {
+              projectile.x = target.x
+              projectile.y = target.y
+            }
             this.releaseProjectile(i, projectile)
             continue
           }
@@ -6190,12 +6470,23 @@ export class CombatSim {
       projectile.x += dx
       projectile.y += dy
       if (projectile.life > 0 && Math.hypot(projectile.x, projectile.y) <= this.arenaRadius + 1) continue
+      if (projectile.weapon === 'sunspike' && !projectile.returning) {
+        this.lodge(projectile, projectile.x, projectile.y)
+        continue
+      }
       if (projectile.weapon === 'rocket' && projectile.friendly) this.explode(projectile, projectile.x, projectile.y)
       this.releaseProjectile(i, projectile)
     }
   }
 
-  private releaseProjectile(index: number, projectile: Projectile) {
+  private releaseProjectile(index: number, projectile: Projectile, discard = false) {
+    if (!discard && projectile.weapon === 'foldbow')
+      this.weaver.anchor(
+        projectile,
+        this.tick,
+        !!this.pathRank('foldbow', 'signature'),
+        !!this.pathRank('foldbow', 'technique'),
+      )
     projectile.active = false
     this.activeProjectiles.splice(index, 1)
     this.projectileFree.push(projectile.id)
@@ -6282,7 +6573,8 @@ export class CombatSim {
       this.clearForms()
       this.shockSource = null
       for (let i = this.activeEnemies.length - 1; i >= 0; i--) this.releaseEnemy(this.activeEnemies[i])
-      for (let i = this.activeProjectiles.length - 1; i >= 0; i--) this.releaseProjectile(i, this.activeProjectiles[i])
+      for (let i = this.activeProjectiles.length - 1; i >= 0; i--)
+        this.releaseProjectile(i, this.activeProjectiles[i], true)
       return false
     }
 
@@ -9022,6 +9314,9 @@ export class CombatSim {
     this.delayed.push({ at: this.tick + frames, run })
   }
   private clearForms() {
+    this.weaver.clear()
+    this.drawingSince = -1
+    this.bankSight.active = false
     this.embers.length = 0
     this.breakerUntil = -1
     this.sight.key = -1
@@ -9427,6 +9722,31 @@ export class CombatSim {
             ' attacks/s with paths and tuning',
         ],
       ]
+      const art = !!this.pathRank(w, 'technique'),
+        sig = !!this.pathRank(w, 'signature')
+      if (w === 'sunspike')
+        rows.push(
+          ['Cast', '0.2 s wind-up · 10 m'],
+          ['Recall', spearTime(sig) / 60 + ' s lodged · ' + recallDamage(art) * 100 + '% returning'],
+        )
+      if (w === 'foldbow')
+        rows.push(
+          ['Anchors', '9 m · 5 s to place the next arrow'],
+          ['Wire', wireTime(sig) / 60 + ' s · ' + Math.round(wireDamage(art) * 100) + '% once per body'],
+        )
+      if (w === 'glassgun')
+        rows.push(
+          ['Lens', '+20 heat per shot · 100 capacity'],
+          [
+            'Bank',
+            beamRange(art) +
+              ' m · ' +
+              (art ? 2 : 1) +
+              ' reflections at ' +
+              Math.round(bankDamage(sig) * 100) +
+              '% per bounce',
+          ],
+        )
       if (twin)
         rows.push(
           ['Twin Grip', '2 rounds · 90% damage each'],
@@ -10193,6 +10513,7 @@ export class CombatSim {
       if (this.cardLevel(c.id) >= cap) return false
       if (this.discoveries.some((d) => d.id === c.id)) return true
       if (isSealed(c.id)) return false
+      if (isSolar(c.id)) return this.loadout.includes(c.id)
       if (c.id === 'harpoon') return this.profileRun
       if (c.id === 'viper' || c.id === 'shard') return false
       if (!this.unlockedManuals) return c.id !== 'sun' && c.id !== 'storm'

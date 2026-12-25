@@ -1526,6 +1526,12 @@ export class Creatures {
       return event.powerId === 'quake' ? 1.15 : event.powerId === 'ravens' || event.powerId === 'totem' ? 0.4 : 0.8
     if (event.source === 'pool') return 0.12
     switch (event.weapon) {
+      case 'sunspike':
+        return 1.26
+      case 'foldbow':
+        return 0.48
+      case 'glassgun':
+        return 0.84
       case 'harpoon':
         return 1.05
       case 'viper':

@@ -26,6 +26,9 @@ export class WeaponGroup extends THREE.Group {
 }
 
 export type GunId =
+  | 'sunspike'
+  | 'foldbow'
+  | 'glassgun'
   | 'harpoon'
   | 'viper'
   | 'shard'
@@ -422,6 +425,117 @@ export function buildGun(id: GunId, length: number, width: number) {
       mag.add(new THREE.OctahedronGeometry(0.06, 1), 'ember', 0, BORE + 0.02, -0.1, Math.PI / 2)
       break
     }
+    case 'sunspike': {
+      // A three-pronged bronze cradle around the retracting solar lance.
+      grip(body, 'wood', 0, 0.12, 0.11)
+      body.tube('wood', 0.043, 1.08, 0, BORE, 0.14, 10)
+      body.box('wood', 0.064, 0.078, 0.115, 0, 0.041, -0.006, 0.009)
+      body.tube('brass', 0.061, 0.12, 0, BORE, -0.4, 8, 0.047)
+      body.tube('ember', 0.049, 0.03, 0, BORE, -0.466, 8, 0.021)
+      for (let j = 0; j < 7; j++) body.tube('brass', 0.049, 0.017, 0, BORE, -0.36 + j * 0.12, 10)
+      for (let j = 0; j < 14; j++) body.tube('wood', 0.052, 0.012, 0, BORE, -0.28 + j * 0.024, 10)
+      for (let j = 0; j < 3; j++) {
+        body.tube('brass', 0.087 - j * 0.011, 0.028, 0, BORE, 0.37 + j * 0.066, 10)
+        body.tube('ember', 0.069 - j * 0.01, 0.011, 0, BORE, 0.404 + j * 0.066, 10)
+      }
+      for (const side of [-1, 1]) {
+        body.box('brass', 0.028, 0.052, 0.56, 0.082 * side, BORE, 0.58, 0.008, 0, side * 0.052)
+        body.box('ember', 0.014, 0.028, 0.48, 0.094 * side, BORE, 0.58, 0.001)
+        for (let i = 0; i < 5; i++)
+          body.box('wood', 0.018, 0.066, 0.019, 0.081 * side, BORE, 0.46 + i * 0.061, 0.001, 0.36)
+        action.add(
+          new THREE.OctahedronGeometry(0.15).scale(0.35, 0.15, 1.58),
+          'bright',
+          side * 0.064,
+          BORE,
+          L - 0.21,
+          0,
+          -side * 0.27,
+        )
+        action.add(
+          new THREE.OctahedronGeometry(0.15).scale(0.46, 0.19, 1.26),
+          'brass',
+          side * 0.09,
+          BORE,
+          L - 0.21,
+          0,
+          -side * 0.41,
+        )
+      }
+      action.tube('bright', 0.035, L - 0.24, 0, BORE, L * 0.5, 10)
+      for (let i = 0; i < 5; i++) action.tube('brass', 0.044, 0.013, 0, BORE, 0.926 + i * 0.02, 10)
+      action.add(new THREE.OctahedronGeometry(0.18).scale(0.49, 0.29, 1.64), 'ember', 0, BORE, L - 0.19)
+      mag.add(new THREE.TorusGeometry(0.098, 0.021, 7, 18), 'brass', 0, BORE, 0.25)
+      break
+    }
+    case 'foldbow': {
+      grip(body, 'wood', 0, 0.13, 0.12)
+      triggerGroup(body, 0.04)
+      body.box('wood', 0.092, 0.1, 0.88, 0, 0.085, 0.21, 0.017)
+      for (let i = 0; i < 4; i++) body.box('brass', 0.1, 0.112, 0.017, 0, 0.085, 0.064 + i * 0.108, 0.004)
+      body.add(new THREE.OctahedronGeometry(0.07).scale(0.72, 0.5, 1.72), 'glow', 0, BORE + 0.072, 0.72)
+      body.tube('bright', 0.014, L + 0.16, 0, BORE + 0.075, 0.29, 8)
+      for (const side of [-1, 1]) {
+        body.box('brass', 0.083, 0.062, 0.28, side * 0.094, BORE, 0.54, 0.008, 0, -side * 0.64)
+        body.box('wood', 0.52, 0.045, 0.086, side * 0.371, BORE, 0.4, 0.011, 0, side * 0.37)
+        body.box('glow', 0.38, 0.011, 0.035, side * 0.363, BORE + 0.026, 0.397, 0.004, 0, side * 0.37)
+        body.add(new THREE.CylinderGeometry(0.052, 0.052, 0.08, 12), 'brass', side * 0.613, BORE, 0.31)
+        body.add(new THREE.CylinderGeometry(0.035, 0.035, 0.092, 12), 'wood', side * 0.613, BORE, 0.31)
+        body.add(new THREE.CylinderGeometry(0.014, 0.014, 0.1, 8), 'glow', side * 0.613, BORE, 0.31)
+        for (let j = 0; j < 6; j++) {
+          body.box(
+            'brass',
+            0.014,
+            0.064,
+            0.095,
+            side * (0.21 + j * 0.056),
+            BORE,
+            0.46 - j * 0.022,
+            0.001,
+            0,
+            side * 0.37,
+          )
+        }
+        body.box('brass', 0.017, 0.017, 0.54, side * 0.044, 0.145, 0.286, 0.001)
+        action.box('ice', 0.693, 0.009, 0.009, side * 0.306, BORE, 0.16, 0.001, 0, -side * 0.456)
+      }
+      mag.box('brass', 0.107, 0.11, 0.14, 0, 0.04, 0.32)
+      mag.box('glow', 0.11, 0.041, 0.092, 0, 0.04, 0.32)
+      break
+    }
+    case 'glassgun': {
+      grip(body, 'polymer', 0, 0.15, 0.13)
+      triggerGroup(body, 0.035)
+      body.box('metal', 0.147, 0.13, 0.48, 0, 0.092, 0.02, 0.018)
+      body.box('wood', 0.112, 0.149, 0.27, 0, 0.06, -0.31, 0.027)
+      body.box('dark', 0.12, 0.154, 0.038, 0, 0.06, -0.447, 0.006)
+      for (const side of [-1, 1]) {
+        body.box('brass', 0.011, 0.052, 0.23, side * 0.057, 0.062, -0.298, 0.004)
+        body.box('dark', 0.024, 0.096, 0.34, side * 0.071, 0.099, 0.032, 0.006)
+        body.box('brass', 0.01, 0.028, 0.29, side * 0.085, 0.119, 0.052, 0.001)
+        for (let j = 0; j < 6; j++)
+          body.box('ice', 0.009, 0.033, 0.011, side * 0.088, 0.078, 0.014 + j * 0.03, 0.001, 0.25)
+      }
+      body.box('dark', 0.056, 0.087, 0.092, 0, 0.164, 0.058, 0.006)
+      body.tube('metal', 0.044, 0.265, 0, 0.212, 0.04, 10)
+      for (const z of [-0.089, 0.154]) body.tube('brass', 0.056, 0.032, 0, 0.212, z, 10)
+      body.tube('ice', 0.04, 0.012, 0, 0.212, -0.108, 10)
+      body.tube('ice', 0.038, L * 0.84, 0, BORE, L * 0.58, 6)
+      body.add(new THREE.OctahedronGeometry(0.09).scale(0.84, 0.84, 1.52), 'violet', 0, BORE, L)
+      for (const z of [0.23, 0.33, 0.79, 0.92]) body.tube('brass', 0.102, 0.036, 0, BORE, z, 8)
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3
+        const x = Math.cos(a),
+          y = Math.sin(a)
+        action.box(i % 2 ? 'bright' : 'dark', 0.052, 0.036, 0.48, x * 0.081, y * 0.081, 0.55, 0.009, 0, 0, a)
+        for (const z of [0.376, 0.696])
+          action.box('brass', 0.064, 0.042, 0.037, x * 0.081, y * 0.081, z, 0.001, 0, 0, a)
+        action.box('ice', 0.007, 0.014, 0.231, x * 0.107, y * 0.107, 0.531, 0.001, 0, 0, a)
+      }
+      mag.tube('ice', 0.043, 0.18, 0, -0.025, 0.2, 6)
+      mag.box('metal', 0.112, 0.063, 0.17, 0, -0.063, 0.17, 0.009)
+      break
+    }
     case 'harpoon':
     case 'viper':
     case 'shard': {
@@ -618,7 +732,7 @@ export function buildGun(id: GunId, length: number, width: number) {
     }
   }
   // A glowing status light on top, as on every Meridian gun (the pistol carries it on its sights).
-  if (!['pistol', 'lantern', 'censer', 'mortar'].includes(id))
+  if (!['pistol', 'lantern', 'censer', 'mortar', 'foldbow', 'glassgun', 'sunspike'].includes(id))
     body.box('glow', 0.03, 0.012, 0.05, 0, 0.17, L * 0.18, 0.004)
   const model = new WeaponGroup()
   model.name = id

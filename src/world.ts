@@ -915,7 +915,14 @@ export class World {
   }
 
   /** Traces a friendly projectile segment against visible scenery on the gameplay plane. */
-  impact(x0: number, z0: number, x1: number, z1: number, power = 1): number | undefined {
+  impact(
+    x0: number,
+    z0: number,
+    x1: number,
+    z1: number,
+    power = 1,
+    normal?: { x: number; y: number },
+  ): number | undefined {
     const dx = x1 - x0
     const dz = z1 - z0
     const lengthSq = dx * dx + dz * dz
@@ -949,6 +956,10 @@ export class World {
       }
     }
     if (!result) return
+    if (normal) {
+      normal.x = x0 + dx * closest - result.x
+      normal.y = z0 + dz * closest - result.z
+    }
     if (power === 0) return closest
     const length = Math.sqrt(lengthSq)
     const force = Number.isFinite(power) ? THREE.MathUtils.clamp(power, 0.1, 4) : 1

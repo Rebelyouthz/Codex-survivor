@@ -33,8 +33,8 @@ function weapon(primary: WeaponId) {
   sim['allocations'][primary] = { ...chosen }
   return sim
 }
-test('all 35 attack forms are reachable through valid repeat choices, isolated and reversible', () => {
-  assert.equal(new Set(Object.values(forms).map((f) => f.title)).size, 35)
+test('all 38 attack forms are reachable through valid repeat choices, isolated and reversible', () => {
+  assert.equal(new Set(Object.values(forms).map((f) => f.title)).size, 38)
   for (const id of Object.keys(forms)) {
     const sim = new CombatSim({ seed: 5 })
     sim.status = 'cards'

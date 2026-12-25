@@ -325,8 +325,8 @@ test('projectiles stop at the nearest scenery segment impact', () => {
   const sim = new CombatSim({
     primary: 'pistol',
     autoPowers: { aura: 0 },
-    traceScenery: (...segment: number[]) => {
-      segments.push(segment)
+    traceScenery: (x0, y0, x1, y1, power) => {
+      segments.push([x0, y0, x1, y1, power])
       return 0.5
     },
   })

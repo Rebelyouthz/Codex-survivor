@@ -3,6 +3,9 @@ import type { CombatSim, CardChoice } from './combat.ts'
 import { lootIcon } from './rewards.ts'
 
 const names: Record<string, string> = {
+  sunspike: 'Sun Spear',
+  foldbow: 'Foldbow',
+  glassgun: 'Glass Rifle',
   harpoon: 'Coil Harpoon',
   viper: 'Viper',
   shard: 'Shardcaster',

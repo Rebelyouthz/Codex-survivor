@@ -6,6 +6,9 @@ function response(force: number, recovery: number, velocity: number, lift: numbe
   return { force, recovery, velocity, lift, turn, friction }
 }
 const manual = {
+  sunspike: response(1.65, 0.34, 8.2, 1.65, 0.29, 5.1),
+  foldbow: response(0.72, 0.15, 4.6, 0.47, 0.12, 3.8),
+  glassgun: response(1.16, 0.25, 5.1, 0.68, 0.39, 5.2),
   harpoon: response(1.4, 0.31, 7.8, 1.3, 0.25, 4.8),
   viper: response(0.58, 0.14, 1.95, 0.32, 0.4, 6),
   shard: response(0.86, 0.31, 3.8, 0.4, 0.18, 2.7),
@@ -220,6 +223,9 @@ const cameraTravel = {
   shotgun: 0.13,
   rocket: 0.166,
   sun: 0.027,
+  sunspike: 0.11,
+  foldbow: 0.038,
+  glassgun: 0.062,
   harpoon: 0.09,
   viper: 0.032,
   flame: 0.012,

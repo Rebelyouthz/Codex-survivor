@@ -10,6 +10,15 @@ export const validAllocation = (a: Allocation, rank: number) =>
   spent(a) <= points(rank)
 const pattern = (title: string, effect: string): Pattern => ({ title, effect })
 export const forms: Record<WeaponId | SurvivorPowerId, Pattern> = {
+  sunspike: pattern('Sun Skewer', 'Link two pierced targets. Recall draws them together. Heavy foes stagger in place.'),
+  foldbow: pattern(
+    'The Loom',
+    'Three primary arrows close a triangle. Its edges contract, cutting each foe once for 120% of normal wire damage.',
+  ),
+  glassgun: pattern(
+    'Kaleidoscope',
+    'At 60 heat a bank shot splits into three 40% return rays. Adds 10 heat on a split. No further bounce.',
+  ),
   pistol: pattern(
     'Dead Reckoning',
     'A headshot primes your next main round to ricochet for 45% to a new foe within 4 m.',

@@ -761,6 +761,26 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
         () => plan('set alight and thrown', { char: 0.9, forward: 6.6, up: 2.6, tumble: 4 * lean, finish: 'seared' }),
       )()
     // One heavy bolt, straight through. It carries the body or nails it where it stands.
+    case 'sunspike':
+      return pick(
+        () => plan('braced on the spear', { stand: 0.36, rattle: 0.29, forward: 2.1, up: 0.48, char: 0.38 }),
+        () => plan('sunward', { forward: 6.4, up: 2.8, tumble: -4.7, spin: 2.6 * lean, char: 0.6 }),
+      )()
+    case 'foldbow':
+      return e.source === 'wire'
+        ? pick(
+            () => plan('wire sweep', { cuts: [cut(leg, shin)], forward: 1.9, up: 0.3, tumble: -5.5 }),
+            () => plan('snared ankles', { forward: 0.52, up: 0.8, tumble: 6.4, spin: 3 * lean }),
+          )()
+        : pick(
+            () => plan('feathered', { forward: 3.4, up: 0.68, spin: 4.4 * lean }),
+            () => plan('bolt through ribs', { hold: 0.18, clip: 'dieBack', forward: 2.1, up: 0.26 }),
+          )()
+    case 'glassgun':
+      return pick(
+        () => plan('lens flare', { char: 0.56, forward: 3.1, spin: -5.4 * lean, up: 1.8 }),
+        () => plan('glassed', { stand: 0.24, rattle: 0.57, forward: 0.54, up: 0.17, char: 0.42 }),
+      )()
     case 'harpoon':
       return pick(
         () => plan('skewered', { forward: 8.8, up: 1.5, tumble: 1.8 }),

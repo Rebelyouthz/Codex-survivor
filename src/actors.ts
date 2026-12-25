@@ -79,6 +79,8 @@ const INSIDES = { blood: FLESH, ichor: ICHOR, bone: BONE }
 const SHEETS = { blood: new THREE.Color('#870c1a'), ichor: new THREE.Color('#7f9f1d'), bone: undefined }
 
 /** Cold steel, a little blue. Never white: a cut is read by its shape and its blood. */
+const SUN = new THREE.Color('#ff8725')
+const WATER = new THREE.Color('#7bccff')
 const STEEL = new THREE.Color('#5f8ea6')
 const VENOM = new THREE.Color('#6fae1c')
 const FROSTBITE = new THREE.Color('#5fbfe6')
@@ -97,6 +99,9 @@ const MUZZLES: Record<Gun | Relic, { width: number; length: number; life: number
   prism: { width: 1.15, length: 1.9, life: 0.16, heat: 0.8, hue: new THREE.Color('#48e0c0') },
   frost: { width: 1.25, length: 1.3, life: 0.17, heat: 0.45, hue: new THREE.Color('#58c4f0') },
   viper: { width: 0.72, length: 1.05, life: 0.13, heat: 0.4, hue: new THREE.Color('#8fe02c') },
+  sunspike: { width: 1.36, length: 1.6, life: 0.17, heat: 0.68, hue: SUN },
+  foldbow: { width: 0.6, length: 0.77, life: 0.085, heat: 0.22, hue: WATER },
+  glassgun: { width: 1.04, length: 2.3, life: 0.11, heat: 0.66, hue: FROSTBITE },
   harpoon: { width: 1.05, length: 1.75, life: 0.15, heat: 0.7, hue: new THREE.Color('#ff9550') },
   shard: { width: 1.2, length: 1.15, life: 0.13, heat: 0.5, hue: new THREE.Color('#7fc8ff') },
   sun: { width: 1.6, length: 1.6, life: 0.2, heat: 0.7, hue: new THREE.Color('#ff8725') },
@@ -108,7 +113,16 @@ const MUZZLES: Record<Gun | Relic, { width: number; length: number; life: number
   censer: { width: 1.2, length: 1.2, life: 0.18, heat: 0.7, hue: new THREE.Color('#ff7a26') },
 }
 /** Weapons of the shelf borrow the shape that fits them; the others have one of their own. */
-const PUFF_SHAPES: Partial<Record<Gun, Glint>> = { flame: 'rocket', nailer: 'pistol', mortar: 'viper', lantern: 'storm', censer: 'ember' }
+const PUFF_SHAPES: Partial<Record<Gun, Glint>> = {
+  sunspike: 'sun',
+  foldbow: 'viper',
+  glassgun: 'prism',
+  flame: 'rocket',
+  nailer: 'pistol',
+  mortar: 'viper',
+  lantern: 'storm',
+  censer: 'ember',
+}
 
 /** The accent a weapon leaves on top of the blood, or on bare stone and armour. */
 const STRIKES: Record<WeaponId, { glint: Glint; size: number; life: number; hue: THREE.Color; flesh: number }> = {
@@ -121,6 +135,9 @@ const STRIKES: Record<WeaponId, { glint: Glint; size: number; life: number; hue:
   prism: { glint: 'prism', size: 1.1, life: 0.15, hue: new THREE.Color('#48e0c0'), flesh: 0.8 },
   frost: { glint: 'shard', size: 0.85, life: 0.2, hue: new THREE.Color('#6cc8ee'), flesh: 0.8 },
   viper: { glint: 'viper', size: 0.7, life: 0.2, hue: new THREE.Color('#8fe02c'), flesh: 0.8 },
+  sunspike: { glint: 'sun', size: 1.27, life: 0.2, hue: SUN, flesh: 0.72 },
+  foldbow: { glint: 'crack', size: 0.59, life: 0.12, hue: WATER, flesh: 0.4 },
+  glassgun: { glint: 'prism', size: 1.07, life: 0.16, hue: FROSTBITE, flesh: 0.61 },
   harpoon: { glint: 'crack', size: 1.05, life: 0.18, hue: new THREE.Color('#ffab66'), flesh: 0.7 },
   shard: { glint: 'shard', size: 0.72, life: 0.16, hue: new THREE.Color('#8fd0ff'), flesh: 0.8 },
   sun: { glint: 'sun', size: 1.15, life: 0.18, hue: new THREE.Color('#ff8a2a'), flesh: 0.8 },
@@ -138,6 +155,9 @@ const STRIKES: Record<WeaponId, { glint: Glint; size: number; life: number; hue:
  * far side, `width` how broad it is, `entry` what spits back at the shooter.
  */
 const WOUNDS: Record<WeaponId, { entry: number; exit: number; width: number }> = {
+  sunspike: { entry: 0.65, exit: 2.7, width: 0.8 },
+  foldbow: { entry: 0.39, exit: 1.2, width: 0.35 },
+  glassgun: { entry: 0.48, exit: 1.8, width: 0.57 },
   harpoon: { entry: 0.5, exit: 2.3, width: 0.62 },
   viper: { entry: 0.24, exit: 0.7, width: 0.3 },
   shard: { entry: 0.34, exit: 0.95, width: 0.56 },
@@ -180,10 +200,8 @@ const SMOKE = new THREE.Color('#79858a')
 const STONE = new THREE.Color('#9d9e89')
 const SCORCH = new THREE.Color('#332628')
 const AURA = new THREE.Color('#81f7c7')
-const WATER = new THREE.Color('#7bccff')
 const LIGHTNING = new THREE.Color('#9fa9ff')
 const METEOR = new THREE.Color('#ff9c5e')
-const SUN = new THREE.Color('#ff8725')
 const STORM = new THREE.Color('#b588ff')
 const AIM = new THREE.Color('#a0f4dd')
 
@@ -192,6 +210,9 @@ type Gun = Exclude<WeaponId, 'katana' | Relic>
 
 // Silhouette, trail, radiance and movement are distinct even without elemental ammunition.
 const flight = {
+  sunspike: { core: 1.06, tail: 1.5, width: 0.07, hue: SUN, impulse: 1.64 },
+  foldbow: { core: 0.51, tail: 0.76, width: 0.025, hue: WATER, impulse: 0.51 },
+  glassgun: { core: 0.62, tail: 1.96, width: 0.043, hue: FROSTBITE, impulse: 1.18 },
   harpoon: { core: 0.81, tail: 1.15, width: 0.061, hue: METEOR, impulse: 1.49 },
   viper: { core: 0.32, tail: 0.58, width: 0.033, hue: new THREE.Color('#aaff32'), impulse: 0.58 },
   shard: { core: 0.26, tail: 0.7, width: 0.059, hue: WATER, impulse: 0.82 },
@@ -217,6 +238,9 @@ const CORES: Record<Gun, THREE.Color> = {
   machineGun: new THREE.Color('#ffd08a'),
   rifle: new THREE.Color('#f4fbff'),
   rocket: new THREE.Color('#c25a22'),
+  sunspike: SUN,
+  foldbow: WATER,
+  glassgun: FROSTBITE,
   harpoon: new THREE.Color('#8298a6'),
   viper: new THREE.Color('#e4ff9a'),
   shard: new THREE.Color('#8fd4f5'),
@@ -248,6 +272,8 @@ function signature(id: WeaponId | 'enemy') {
 
 /** Elements a weapon always carries. They already sit in its own colour. */
 const INNATE: Partial<Record<Gun, string>> = {
+  sunspike: 'fire',
+  glassgun: 'electric',
   viper: 'poison',
   shard: 'ice',
   frost: 'ice',
@@ -263,14 +289,127 @@ const relicProfiles = {
 }
 
 export const gunProfiles = {
-  flame: { length: 0.74, width: 0.15, muzzle: 0.6, flash: 1, recoil: 0.07, settle: 10, handX: 0.25, handY: 1.12, handZ: 0.4 },
-  nailer: { length: 0.68, width: 0.12, muzzle: 0.2, flash: 1, recoil: 0.13, settle: 16, handX: 0.26, handY: 1.18, handZ: 0.4 },
-  mortar: { length: 0.66, width: 0.24, muzzle: 0.7, flash: 2, recoil: 0.5, settle: 5, handX: 0.26, handY: 1.08, handZ: 0.36 },
-  lantern: { length: 0.62, width: 0.2, muzzle: 0.6, flash: 2, recoil: 0.22, settle: 6, handX: 0.24, handY: 1.2, handZ: 0.42 },
-  censer: { length: 0.5, width: 0.06, muzzle: 0.4, flash: 1, recoil: 0.1, settle: 9, handX: 0.26, handY: 1.12, handZ: 0.34 },
-  harpoon: { length: 1.06, width: 0.15, muzzle: 1.18, flash: 0.38, recoil: 0.32, settle: 7, handX: 0.27, handY: 1.19, handZ: 0.4 },
-  viper: { length: 0.43, width: 0.1, muzzle: 0.45, flash: 0.16, recoil: 0.14, settle: 12, handX: 0.24, handY: 1.2, handZ: 0.54 },
-  shard: { length: 0.63, width: 0.21, muzzle: 0.65, flash: 0.26, recoil: 0.27, settle: 8, handX: 0.27, handY: 1.19, handZ: 0.4 },
+  flame: {
+    length: 0.74,
+    width: 0.15,
+    muzzle: 0.6,
+    flash: 1,
+    recoil: 0.07,
+    settle: 10,
+    handX: 0.25,
+    handY: 1.12,
+    handZ: 0.4,
+  },
+  nailer: {
+    length: 0.68,
+    width: 0.12,
+    muzzle: 0.2,
+    flash: 1,
+    recoil: 0.13,
+    settle: 16,
+    handX: 0.26,
+    handY: 1.18,
+    handZ: 0.4,
+  },
+  mortar: {
+    length: 0.66,
+    width: 0.24,
+    muzzle: 0.7,
+    flash: 2,
+    recoil: 0.5,
+    settle: 5,
+    handX: 0.26,
+    handY: 1.08,
+    handZ: 0.36,
+  },
+  lantern: {
+    length: 0.62,
+    width: 0.2,
+    muzzle: 0.6,
+    flash: 2,
+    recoil: 0.22,
+    settle: 6,
+    handX: 0.24,
+    handY: 1.2,
+    handZ: 0.42,
+  },
+  censer: {
+    length: 0.5,
+    width: 0.06,
+    muzzle: 0.4,
+    flash: 1,
+    recoil: 0.1,
+    settle: 9,
+    handX: 0.26,
+    handY: 1.12,
+    handZ: 0.34,
+  },
+  sunspike: {
+    length: 1.39,
+    width: 0.12,
+    muzzle: 1.48,
+    flash: 0.29,
+    recoil: 0.33,
+    settle: 5,
+    handX: 0.22,
+    handY: 1.34,
+    handZ: 0.39,
+  },
+  foldbow: {
+    length: 0.68,
+    width: 0.1,
+    muzzle: 0.75,
+    flash: 0.16,
+    recoil: 0.17,
+    settle: 10,
+    handX: 0.21,
+    handY: 1.2,
+    handZ: 0.44,
+  },
+  glassgun: {
+    length: 0.96,
+    width: 0.14,
+    muzzle: 1.12,
+    flash: 0.28,
+    recoil: 0.23,
+    settle: 8,
+    handX: 0.25,
+    handY: 1.18,
+    handZ: 0.38,
+  },
+  harpoon: {
+    length: 1.06,
+    width: 0.15,
+    muzzle: 1.18,
+    flash: 0.38,
+    recoil: 0.32,
+    settle: 7,
+    handX: 0.27,
+    handY: 1.19,
+    handZ: 0.4,
+  },
+  viper: {
+    length: 0.43,
+    width: 0.1,
+    muzzle: 0.45,
+    flash: 0.16,
+    recoil: 0.14,
+    settle: 12,
+    handX: 0.24,
+    handY: 1.2,
+    handZ: 0.54,
+  },
+  shard: {
+    length: 0.63,
+    width: 0.21,
+    muzzle: 0.65,
+    flash: 0.26,
+    recoil: 0.27,
+    settle: 8,
+    handX: 0.27,
+    handY: 1.19,
+    handZ: 0.4,
+  },
   prism: {
     length: 1.28,
     width: 0.1,
@@ -3596,6 +3735,20 @@ export class Actors {
       gun.magazine.position.y = weapon === 'shotgun' ? -feed * 0.056 : -detach * (weapon === 'machineGun' ? 0.28 : 0.19)
       gun.magazine.position.z = -detach * (weapon === 'rocket' ? 0.35 : weapon === 'shotgun' ? 0 : 0.09)
       gun.magazine.rotation.z = weapon === 'shotgun' ? 0 : detach * 0.25
+      if (weapon === 'sunspike') {
+        gun.action.position.z -= 0.36 * sim.spearCharge
+        gun.action.rotation.z = sim.spearCharge * 1.57
+        gun.action.position.x = 0.088 * Math.sin(gun.action.rotation.z)
+        gun.action.position.y = 0.088 * (1 - Math.cos(gun.action.rotation.z))
+      } else if (weapon === 'foldbow') {
+        // Scale about the two cam axles at z=.31 so only the nock travels.
+        gun.action.scale.z = 0.25 + 0.75 * Math.min(1, age * 3.2)
+        gun.action.position.z = 0.31 * (1 - gun.action.scale.z)
+      } else if (weapon === 'glassgun') {
+        gun.action.position.y = 0.088
+        gun.action.rotation.z = sim.glassHeat * 0.01256 + reload * Math.PI * 2
+        gun.action.scale.x = gun.action.scale.y = 1 + 0.002 * sim.glassHeat + 0.32 * Math.sin(reload * Math.PI)
+      }
       gun.model.localToWorld(this.muzzle.set(0, 0.088, length))
       if (this.hero.secondary.visible || this.hero.leftSMG.model.visible) {
         const second = sim.dualSMG ? this.hero.leftSMG : this.hero.leftPistol
@@ -3982,6 +4135,34 @@ export class Actors {
         if(sample) this.poolFx('afterglow',x,y,z,0,0,0,.24,.28,tint,false,phase)
       }
     }
+    if (!sim.finale) {
+      const sight = sim.bankSight
+      if (sight.active) {
+        this.drawLine(sim.player.x, sim.player.y, 0.1, sight.x, sight.y, 0.1, 0.016, WATER)
+        this.drawLine(sight.x, sight.y, 0.1, sight.x + 2.6 * sight.dx, sight.y + 2.6 * sight.dy, 0.1, 0.023, FROSTBITE)
+        this.draw(this.sparks, sight.x, sight.y, 0.12, 0.17, 0.16, 0.17, sim.elapsed * 4, WHITE)
+      }
+      const weave = sim.weaver
+      for (let i = 0; i < weave.count; i++) {
+        const a = weave.pins[i]
+        this.drawLine(a.x, a.y, 0.04, a.x, a.y, 0.76, 0.038, GOLD)
+        this.draw(this.sparks, a.x, a.y, 0.76, 0.12, 0.12, 0.12, sim.elapsed * 5, WATER)
+        if (i) this.drawLine(weave.pins[0].x, weave.pins[0].y, 0.4, a.x, a.y, 0.4, 0.013, GOLD)
+      }
+      for (const w of weave.wires) {
+        if (!w.size) continue
+        const hue = w.ends - sim.tick < 24 ? SUN : w.size === 3 ? GOLD : WATER
+        for (let i = 0; i < w.size; i++) {
+          const a = w.edge[i],
+            b = w.edge[(i + 1) % w.size]
+          this.drawLine(a.x, a.y, 0.04, a.x, a.y, 0.56, 0.052, hue)
+          if (w.size === 2 && i === 1) break
+          const t = (sim.elapsed * 1.8 + i * 0.333) % 1
+          this.drawLine(a.x, a.y, 0.4, b.x, b.y, 0.4, 0.026, hue)
+          this.draw(this.sparks, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, 0.4, 0.085, 0.085, 0.085, t, WHITE)
+        }
+      }
+    }
     for (const projectile of sim.projectiles) {
       if (sim.finale) break
       if (!projectile.active) continue
@@ -4140,7 +4321,43 @@ export class Actors {
         angle,
         this.color,
       )
-      if (weapon === 'prism' || weapon === 'frost') {
+      if (weapon === 'sunspike') {
+        const hue = projectile.returning ? WHITE : GOLD
+        this.drawLine(tx, ty, tz, x, y, z, 0.056, hue)
+        for (const side of [-1, 1]) {
+          const wing = 0.145 * side
+          this.drawLine(x, y, z, x - dx * 0.35 - dy * wing, y - dy * 0.35 + dx * wing, z, 0.05, hue)
+          this.drawLine(
+            x - dx * 0.35 - dy * wing,
+            y - dy * 0.35 + dx * wing,
+            z,
+            x - dx * 0.27,
+            y - dy * 0.27,
+            z,
+            0.042,
+            SUN,
+          )
+        }
+        if (projectile.lockedUntil !== undefined)
+          this.draw(this.flares, x, y, z, 0.45, 0.45, 0.45, sim.elapsed * 8, GOLD)
+      } else if (weapon === 'foldbow') {
+        this.drawLine(tx, ty, tz, x, y, z, 0.024, WATER)
+        for (const side of [-1, 1])
+          this.drawLine(
+            tx,
+            ty,
+            tz,
+            tx + dx * 0.22 - dy * side * 0.088,
+            ty + dy * 0.22 + dx * side * 0.088,
+            tz,
+            0.029,
+            GOLD,
+          )
+      } else if (weapon === 'glassgun') {
+        this.drawLine(tx, ty, tz, x, y, z, 0.038, WHITE)
+        this.drawLine(tx, ty, tz + 0.05, x, y, z + 0.05, 0.028, FROSTBITE)
+        this.drawLine(tx, ty, tz - 0.05, x, y, z - 0.05, 0.028, STORM)
+      } else if (weapon === 'prism' || weapon === 'frost') {
         const offset = weapon === 'prism' ? 0.105 : 0.185
         const phase = sim.elapsed * 19 + projectile.id
         const drift = Math.cos(phase) * offset,

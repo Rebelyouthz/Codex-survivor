@@ -1280,6 +1280,9 @@ const FIREARMS: Record<string, { voices: number; brass: number; shell: number }>
  * of their own that is made in `shelf`.
  */
 const LENT: Record<string, { clip: string; rate: number; level: number; voices: number; gap: number }> = {
+  sunspike: { clip: 'harpoon', rate: 0.79, level: 0.58, voices: 3, gap: 0.05 },
+  foldbow: { clip: 'viper', rate: 0.74, level: 0.46, voices: 3, gap: 0.04 },
+  glassgun: { clip: 'prism', rate: 1.28, level: 0.48, voices: 3, gap: 0.04 },
   flame: { clip: 'fire', rate: 0.72, level: 0.3, voices: 3, gap: 0.16 },
   nailer: { clip: 'harpoon', rate: 1.62, level: 0.3, voices: 4, gap: 0.03 },
   mortar: { clip: 'rocket', rate: 0.7, level: 0.5, voices: 2, gap: 0.05 },
@@ -1335,7 +1338,16 @@ export function combatSound(event: CombatEvent): string | undefined {
     case 'hit':
       return event.element !== 'physical' ? event.element : event.zone === 'head' ? 'headshot' : 'hit'
     case 'special':
-      return event.weapon === 'enemy' ? undefined : 'special-' + event.weapon
+      return event.weapon === 'enemy'
+        ? undefined
+        : 'special-' +
+            (event.weapon === 'sunspike'
+              ? 'sun'
+              : event.weapon === 'foldbow'
+                ? 'shard'
+                : event.weapon === 'glassgun'
+                  ? 'prism'
+                  : event.weapon)
     case 'power':
       return event.powerId === 'meteor' ? 'meteor-' + (event.powerPhase ?? 'impact') : event.powerId
     case 'evade':

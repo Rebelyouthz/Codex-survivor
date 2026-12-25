@@ -57,6 +57,9 @@ const signatures: Record<WeaponId | SurvivorPowerId, Route> = {
   totem: perk('Two mouths', 'totem', 'Strike two foes at a time.', sea),
   hexes: perk('Full circle', 'hexes', 'Two more signs can lie on the ground.', flare),
   bell: perk('Deep water', 'bell', '+0.9 m reach for every toll.', blue),
+  sunspike: perk('Retrieval', 'sunspike', 'Recall after 0.15 s instead of 0.3 s.', gold),
+  foldbow: perk('Long spool', 'foldbow', 'The wire stays taut for 1.2 s longer.', blue),
+  glassgun: perk('Silver backing', 'glassgun', 'Raise reflected damage from 50% to 70%.', gold),
   harpoon: perk('Barbed tip', 'harpoon', 'Pierce two additional targets.', gold),
   viper: perk('Glass fangs', 'viper', 'Widen each dart by 55%.', sea),
   shard: perk('Ice needle', 'shard', 'Add one shard to every fan.', blue),
@@ -95,6 +98,9 @@ const techniques: Record<WeaponId | SurvivorPowerId, Route> = {
   totem: perk('Quick spit', 'quick', 'The totem strikes 25% sooner.', gold),
   hexes: perk('Broad strokes', 'span', '+0.4 m burst radius.', violet),
   bell: perk('Great bell', 'bell', 'Every second toll is a great one, not every third.', gold),
+  sunspike: perk('Broadhead', 'sunspike', 'Raise returning damage from 60% to 80%.', gold),
+  foldbow: perk('Saw wire', 'foldbow', 'Increase cutting damage from 80% to 105%.', gold),
+  glassgun: perk('Split lens', 'glassgun', 'Trade 2 m of range for a second reflection.', blue),
   harpoon: perk('Deep drill', 'harpoon', 'Add 35% bolt width.', blue),
   viper: perk('Needle jet', 'viper', 'Darts travel 25% faster and farther.', gold),
   shard: perk('Tight fan', 'shard', 'Reduce fan spread by 32%.', sea),
@@ -146,6 +152,9 @@ export function sideLimit(id: string) {
     ? 3
     : id === 'mortar' ||
         id === 'lantern' ||
+        id === 'sunspike' ||
+        id === 'glassgun' ||
+        id === 'foldbow' ||
         id === 'harpoon' ||
         id === 'shard' ||
         id === 'rocket' ||

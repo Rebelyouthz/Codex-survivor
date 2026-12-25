@@ -1643,6 +1643,9 @@ const weaponNames: Record<WeaponId, string> = {
   lantern: 'Soul Lantern',
   censer: 'Censer Flail',
   sun: 'Solar Disc',
+  sunspike: 'Sun Spear',
+  foldbow: 'Foldbow',
+  glassgun: 'Glass Rifle',
   harpoon: 'Coil Harpoon',
   viper: 'Viper',
   shard: 'Shardcaster',
@@ -2046,13 +2049,18 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
       return actors.creatures.welcome(breed)
     },
     blastBlocked: (x, y, u, v) => world.impact(x, y, u, v, 0) !== undefined || !!field.contact(x, y, u, v),
-    traceScenery: (x0, y0, x1, y1, power) => {
+    traceScenery: (x0, y0, x1, y1, power, normal) => {
       const hit = field.contact(x0, y0, x1, y1)
       const reach = hit?.fraction ?? 1
-      const obstruction = world.impact(x0, y0, x0 + (x1 - x0) * reach, y0 + (y1 - y0) * reach, power)
+      const obstruction = world.impact(x0, y0, x0 + (x1 - x0) * reach, y0 + (y1 - y0) * reach, power, normal)
       if (obstruction !== undefined) return reach * obstruction
       if (!hit) return
       const n = hit.node
+      if (normal) {
+        normal.x = x0 + (x1 - x0) * reach - n.x
+        normal.y = y0 + (y1 - y0) * reach - n.y
+      }
+      if (!power) return reach
       const how = field.strike(n, x1 - x0, y1 - y0, power)
       if (how) feltBlow(n, how)
       return reach
@@ -2424,7 +2432,16 @@ function updateHud(): void {
     ammoPanel.style.setProperty('--mag-fill', filled)
   }
   changeText('weapon-label', sim.dualSMG ? 'DUAL SMG' : weaponNames[sim.currentWeapon].toUpperCase())
-  changeText('ammo', sim.currentWeapon === 'katana' ? '∞' : player.magazine + ' / ' + player.reserve)
+  changeText(
+    'ammo',
+    sim.currentWeapon === 'katana'
+      ? '∞'
+      : sim.currentWeapon === 'glassgun'
+        ? sim.glassHeat + '° · ' + player.magazine + '/' + player.reserve
+        : sim.spearCharge
+          ? 'Draw ' + Math.round(sim.spearCharge * 100) + '%'
+          : player.magazine + ' / ' + player.reserve,
+  )
   const loadoutAmmoLabel = AMMUNITION[sim.ammo === 'physical' ? 'standard' : sim.ammo]?.label ?? 'Standard'
   changeText(
     'weapon-detail',

@@ -667,6 +667,9 @@ export const VAULT_CARDS = [
   'lead-home',
   'watch-eye',
   'trail-nose',
+  'sunspike',
+  'foldbow',
+  'glassgun',
   'wing-guard',
 ] as const
 export const STARTER_IDS = ['harpoon', 'quake', 'opener', 'blades', 'scythe'] as const

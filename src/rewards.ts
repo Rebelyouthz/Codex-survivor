@@ -95,6 +95,27 @@ function gem(x: number, y: number, r: number, shade: string, face: string, light
 }
 
 const weaponArt = {
+  sunspike:
+    paint('5a241c', 'M3 55 42 13 50 21 10 62Z') +
+    paint('f59b27', 'M4 55 43 14 46 17 7 58ZM11 39 25 53 30 48 16 34Z') +
+    paint('fbce59', 'M16 19 61 2 47 47 38 28Z') +
+    paint('fff9dd', 'M16 19 61 2 38 28Z') +
+    paint('d25620', 'M31 25 43 20 38 32 30 34Z') +
+    shine,
+  foldbow:
+    paint('62ffe4', 'M4 8 57 60 54 54 9 10ZM4 55 48 11 51 14 7 58Z') +
+    paint('b87438', 'M2 5Q54 3 60 61L51 50Q47 15 13 14Z') +
+    paint('ffdf87', 'M3 5Q54 3 60 61L55 52Q49 12 9 9Z') +
+    paint('318db4', 'M34 10 58 3 52 28 46 17Z') +
+    paint('e1fffe', 'M34 10 58 3 46 17Z') +
+    shine,
+  glassgun:
+    paint('21427b', 'M3 45 38 10 54 26 27 53 14 48 9 56Z') +
+    paint('63dcff', 'M4 43 37 10 42 15 9 48ZM20 44 43 21 49 27 26 50Z') +
+    paint('fce8a4', 'M22 22 41 41 36 46 17 27ZM33 11 53 31 49 35 29 15Z') +
+    paint('a586ff', 'M38 9 61 2 55 26Z') +
+    paint('f4ffff', 'M38 9 61 2 46 17ZM11 38 28 21 30 23 13 40Z') +
+    shine,
   harpoon:
     paint('aa4d2e', 'M5 52 41 16 48 22 12 60Z') +
     paint('ffae39', 'M5 52 40 17 45 18 9 56ZM16 35 29 48 24 52 12 39Z') +

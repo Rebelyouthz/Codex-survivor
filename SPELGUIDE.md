@@ -526,6 +526,16 @@ Each is an alternative member of an existing inscription family. The first artif
 
 **Side trail swordplay** · Face incoming fire and time a cut. The blade destroys shots inside its forward arc. On Glass Pass it sends them back as ice at triple power for one hit. Connect the third cut of a combo to take 45% less damage for 0.4 seconds while holding the katana.
 
+### Three manual weapons from the Vault
+
+Find their cards through the normal draw or a card chest. Once discovered, they can come up in a level hand with an open manual slot. Pick the card to equip it on that run. Repeats let you tune power, rate, penetration, side shots, reload and two weapon-specific upgrades. From rank 4 you can spend two tuning points to change the attack itself.
+
+| Weapon | Normal attack | Alternate form |
+|---|---|---|
+| Sun Spear | Tap or hold. After 0.2 s, a spear travels up to 10 m. It lodges for 0.3 s and returns to your current position for 60% damage. Step sideways to sweep the return through a second group. | **Sun Skewer** links two pierced foes. Recall pulls them together. Heavy enemies stagger in place. |
+| Foldbow | Fire to either side of a group within 5 s. A wire between impacts lasts 2.4 s and cuts each enemy once for 80% of the closing arrow. Heavy bodies snap it. Side shots never spend anchors. | **The Loom** uses three primary arrows. Its triangle closes towards the centre and each foe can take 120% of wire damage once across all three sides. |
+| Glass Rifle | Aim into cover to see the first bank. Each shot adds 20 heat. The beam reflects once for 50% damage. Reload to cool the lens. | **Kaleidoscope** turns a reflection at 60 heat or more into three rays, each with 40% of the reflected damage. Splitting adds 10 heat and ends the bounce chain. |
+
 ### Six new vault cards
 
 **Passives** · Steady Hand tightens spread after standing still for 0.4 seconds. Two Breaths protects you after a perfect reload. Last Rivet increases knockback against heavy targets between 65% and 50% health.
