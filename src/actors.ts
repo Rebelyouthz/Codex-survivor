@@ -4326,7 +4326,24 @@ export class Actors {
       this.image.material.opacity = Math.max(0, Math.min(0.48, left / 45))
     }
     this.pets.update(sim, dt)
-    if (sim.pet) this.tend(sim.pet, dt)
+    if (sim.pet) {
+      this.tend(sim.pet, dt)
+      const cue = sim.petSignal
+      if (cue.until > sim.tick && !sim.inCamp) {
+        const tone = cue.kind === 'danger' ? RED : cue.kind === 'scent' ? STRAW : FROSTBITE
+        const radius = 0.52 + 0.09 * Math.sin(sim.tick * 0.16)
+        this.draw(this.rings, cue.x, cue.y, 0.11, radius, 1, radius, 0, tone)
+        const dx = cue.x - sim.player.x,
+          dy = cue.y - sim.player.y,
+          d = Math.hypot(dx, dy)
+        if (d > 1.8)
+          for (let i = 0; i < 3; i++) {
+            const t = (0.9 + i * 0.32) / d,
+              size = 0.07 + i * 0.04
+            this.draw(this.rings, sim.player.x + dx * t, sim.player.y + dy * t, 0.12, size, 1, size, 0, tone)
+          }
+      }
+    }
 
     this.stepFallen(dt, sim.enemyCount)
     this.stepPieces(dt)

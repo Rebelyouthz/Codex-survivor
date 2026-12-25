@@ -523,3 +523,10 @@ Choose a harness at adulthood and a charm at level 6 in the Hatchery. Refit for 
 Clear all three rooms of a trail to bank a brood pin (hold up to three). Select a grown companion resting at home and a second parent. With a pin, choose a guaranteed trait from the first parent. Breeding keeps both adults. Merging instead consumes the two indicated companions. A star protects favourites, and companions on patrol or expedition cannot be consumed. The selected companion is always retained.
 
 Name a companion with the field under its portrait. Adults can switch between Track, Guard and Hunt. Training ranks rise automatically at levels 4, 7 and 10. Track adds 0.6 m detection per rank and one patrol find at rank 3. Guard intercepts one hit every 52, 44 or 36 seconds. A born Guardian instead improves its own interval to 27, 24 or 21 seconds. Hunt prioritises champions, hunters and bosses with 12, 24 or 36% bonus strike damage against them.
+
+### One command and one reaction
+
+Draw companion cards in the Card Vault. Bring a companion to see them in an expedition. The first command and the first reaction you take each reserve their own slot for the run, separate from Liv’s passive capacity. Higher ranks of your choices can still appear.
+
+* Commands accompany the normal call. Aim Fetch at a landed pickup. It draws one drop back, favouring equipment over supplies and XP. Fell strikes the nearest leg along your aim and chills that target. Lead Home parts smaller enemies along a three-metre-wide lane. Brutes, hunters, champions and bosses hold their ground.
+* Reactions need no button. Watch Eye shows a red bearing to an attack winding up behind your aim. Trail Nose points out dropped materials in gold. Wing Guard interrupts one Shrike before its dive, then needs to recover.

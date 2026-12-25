@@ -1,4 +1,4 @@
-import { deckCard, isField } from './combat.ts'
+import { deckCard, isField, petSlot } from './combat.ts'
 import { family as kindOf, sealedShelf } from './deeds.ts'
 import { RARITIES, VAULT_CARDS, VAULT_COST, type Progression } from './progression.ts'
 import type { Price } from './purse.ts'
@@ -21,7 +21,7 @@ const ODDS = [
   ['Legendary', 4],
   ['Mythical', 1],
 ] as const
-const family = (id: string) => (isField(id) ? 'Environment' : kindOf(id))
+const family = (id: string) => petSlot(id) ?? (isField(id) ? 'Environment' : kindOf(id))
 const SIGNALS = ['rift', 'nova'] as const
 
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, style = '', text = '') {

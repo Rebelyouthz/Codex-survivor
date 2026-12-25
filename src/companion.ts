@@ -29,7 +29,7 @@ type Prey = {
   active: boolean
   chill: number
   hunter?: boolean
-  champion?: unknown
+  temper?: unknown
   kind: string
 }
 export interface Pack {
@@ -128,7 +128,7 @@ export class Companion {
 
   private force(foe: Prey) {
     let power = this.damage
-    if (foe.champion || foe.hunter || foe.kind === 'boss')
+    if (foe.temper || foe.hunter || foe.kind === 'boss')
       power *= 1 + (this.build.traits.includes('hunter') ? 0.6 : 0) + this.hunt
     if (this.build.traits.includes('keen') && this.strikes % 5 === 4) power *= 3
     return power
@@ -145,7 +145,7 @@ export class Companion {
         this.species === 'corbie'
           ? Math.abs(fromHer - 4.6)
           : fromHer + 0.45 * Math.hypot(foe.x - this.x, foe.y - this.y)
-      if (this.hunt && (foe.champion || foe.hunter || foe.kind === 'boss')) score -= 20
+      if (this.hunt && (foe.temper || foe.hunter || foe.kind === 'boss')) score -= 20
       if (score < least) {
         least = score
         best = foe

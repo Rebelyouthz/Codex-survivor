@@ -36,6 +36,12 @@ export function cardMetric(
       ? '+' + number(100 * growth) + ' % damage'
       : number(spec.damage * (1 + growth)) + ' damage · ' + number(spec.cadence) + ' s'
   }
+  if (id === 'fetch-find') return number(6 + 1.4 * p) + ' m · 1 drop'
+  if (id === 'fell-joint') return number(35 + 15 * p) + ' damage · 9 m'
+  if (id === 'lead-home') return number(3 + 0.6 * p) + ' m · 3 m wide'
+  if (id === 'watch-eye') return number(4 + 1.5 * p) + ' m · rear half'
+  if (id === 'trail-nose') return number(5 + 2 * p) + ' m · 1 trail'
+  if (id === 'wing-guard') return number(Math.max(4, 13 - 1.25 * p)) + ' s recovery'
   const stats: Record<string, string> = {
     'still-hand': '−' + number(5 * p) + '% spread · 0.4 s',
     'two-breaths': number(0.35 + 0.14 * p) + ' s · 35% guard',
@@ -171,6 +177,13 @@ const plain: Record<string, string> = {
   conductor: 'Waterfall conducts a single arc through up to three wet targets. Each can be struck once.',
   windfall: 'Fell trees faster. Your last hit aims the trunk. Increase its impact damage.',
   'glass-path': 'A dash leaves three shards. They shatter together after 0.3 s. Each foe can be cut once.',
+  'fetch-find': 'Command · Call to bring home one landed drop in your aim cone. Equipment comes first.',
+  'fell-joint': 'Command · Call to strike the leg of the nearest foe on your line of aim and slow it for 2 s.',
+  'lead-home': 'Command · Call to push lesser foes aside along your aim. Clears a 3 m wide escape lane.',
+  'watch-eye': 'Reaction · Red rings warn of the nearest attack winding up behind your aim.',
+  'trail-nose':
+    'Reaction · A gold trail points to the nearest loose crafting material. It stays on the ground until collected.',
+  'wing-guard': 'Reaction · Interrupt the first Shrike lining up a dive. The next one can slip past during recovery.',
   'reserve-core': 'Automatic powers recover faster.',
   horizon: 'Ranged shots travel faster and farther.',
   'cinder-step': 'Dashing ignites the ground you leave. Rank 8 ignites your landing too.',

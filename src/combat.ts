@@ -1095,7 +1095,55 @@ export const BONDS = [
   { a: 'rift', b: 'lode', name: 'Event Horizon', effect: 'Cover pulls erupt in fire.' },
   { a: 'suture', b: 'cold-front', name: 'Blue Stitch', effect: 'Reloading also restores 8 guard.' },
 ] as const
+const commands = ['fetch-find', 'fell-joint', 'lead-home']
+const reactions = ['watch-eye', 'trail-nose', 'wing-guard']
+export const petSlot = (id: string) =>
+  commands.includes(id) ? 'Pet command' : reactions.includes(id) ? 'Pet reaction' : undefined
 export const VAULT: readonly CardDefinition[] = [
+  {
+    id: 'fetch-find',
+    title: 'Fetch',
+    description: 'Command · Call to bring home one landed drop in your aim cone. Equipment comes first.',
+    kind: 'stat',
+    rarity: 'Rare',
+  },
+  {
+    id: 'fell-joint',
+    title: 'Fell',
+    description: 'Command · Call to strike the leg of the nearest foe on your line of aim and slow it for 2 s.',
+    kind: 'stat',
+    rarity: 'Rare',
+  },
+  {
+    id: 'lead-home',
+    title: 'Lead Home',
+    description: 'Command · Call to push lesser foes aside along your aim. Clears a 3 m wide escape lane.',
+    kind: 'stat',
+    rarity: 'Rare',
+  },
+  {
+    id: 'watch-eye',
+    title: 'Watch Eye',
+    description: 'Reaction · Red rings warn of the nearest attack winding up behind your aim.',
+    kind: 'stat',
+    rarity: 'Rare',
+  },
+  {
+    id: 'trail-nose',
+    title: 'Trail Nose',
+    description:
+      'Reaction · A gold trail points to the nearest loose crafting material. It stays on the ground until collected.',
+    kind: 'stat',
+    rarity: 'Rare',
+  },
+  {
+    id: 'wing-guard',
+    title: 'Wing Guard',
+    description: 'Reaction · Interrupt the first Shrike lining up a dive. The next one can slip past during recovery.',
+    kind: 'stat',
+    rarity: 'Rare',
+  },
+
   {
     id: 'executioner',
     title: 'Executioner',
@@ -4469,6 +4517,7 @@ export class CombatSim {
   }
   private passive(card: Pick<CardDefinition, 'id' | 'kind'>) {
     return (
+      !petSlot(card.id) &&
       !isField(card.id) &&
       (card.kind === 'stat' || card.kind === 'weapon') &&
       !SYNERGIES.some((c) => c.id === card.id) &&
@@ -4478,7 +4527,7 @@ export class CombatSim {
   /** How many passive cards this run carries. */
   get passives() {
     let count = 0
-    for (const card of PASSIVES) if (this.cardLevel(card.id) && !isField(card.id)) count++
+    for (const card of PASSIVES) if (this.cardLevel(card.id) && !isField(card.id) && !petSlot(card.id)) count++
     return count
   }
   /** Ground cards work by themselves, on their own two places. */
@@ -7187,6 +7236,14 @@ export class CombatSim {
     if (distance <= dive.approach && !e.attackTimer) {
       e.chargeX = distance <= 0.001 ? 1 : dx / distance
       e.chargeY = distance <= 0.001 ? 0 : dy / distance
+      if (this.pet && this.cardLevels['wing-guard'] && this.tick >= this.nextWingGuard) {
+        this.nextWingGuard = this.tick + Math.ceil(60 * Math.max(4, 13 - 1.25 * this.weight('wing-guard')))
+        e.attackTimer = dive.cooldown
+        e.held = Math.max(e.held, 0.55)
+        this.petPoint(e.x, e.y, 'intercept', 32)
+        this.pack.tell('guard', -e.chargeX, -e.chargeY)
+        return
+      }
       e.telegraph = dive.warning
       e.grazed = false
       this.emit('warning', e.x, e.y, e.z, 1, e.chargeX, e.chargeY, 'enemy', 'physical', 'core', 'wing', 'Shrike')
@@ -8452,15 +8509,120 @@ export class CombatSim {
       },
     }
   }
+  private nextWingGuard = 0
+  readonly petSignal = { x: 0, y: 0, kind: '', until: 0 }
+  private petPoint(x: number, y: number, kind: string, ticks: number) {
+    const signal = this.petSignal
+    signal.x = x
+    signal.y = y
+    signal.kind = kind
+    signal.until = this.tick + ticks
+  }
+  // One conditional scan at 10 Hz. The renderer reuses the existing ring batch.
+  private petSense() {
+    if (this.cardLevels['watch-eye']) {
+      const p = this.player
+      let nearest = 4 + 1.5 * this.weight('watch-eye')
+      let target: Enemy | undefined
+      for (const e of this.activeEnemies) {
+        if (!e.active || (!e.telegraph && !e.chargeTime)) continue
+        const dx = e.x - p.x,
+          dy = e.y - p.y
+        if (dx * p.aimX + dy * p.aimY >= 0) continue
+        const d = Math.hypot(dx, dy)
+        if (d < nearest) {
+          nearest = d
+          target = e
+        }
+      }
+      if (target) this.petPoint(target.x, target.y, 'danger', 7)
+    } else if (this.cardLevels['trail-nose']) {
+      let nearest = 5 + 2 * this.weight('trail-nose')
+      let target: Pickup | undefined
+      for (const item of this.activePickups) {
+        if (!item.landed || item.claimed || !isGood(item.kind)) continue
+        const d = Math.hypot(item.x - this.player.x, item.y - this.player.y)
+        if (d < nearest) {
+          nearest = d
+          target = item
+        }
+      }
+      if (target) this.petPoint(target.x, target.y, 'scent', 7)
+    }
+  }
+  private commandPet(pet: Companion) {
+    const { x, y, aimX, aimY } = this.player
+    if (this.cardLevels['fetch-find']) {
+      const reach = 6 + 1.4 * this.weight('fetch-find')
+      let best = Infinity,
+        target: Pickup | undefined
+      for (const item of this.activePickups) {
+        if (!item.landed || item.claimed) continue
+        const dx = item.x - x,
+          dy = item.y - y,
+          d = Math.hypot(dx, dy)
+        if (d > reach || dx * aimX + dy * aimY < 0.7 * d) continue
+        const score = d + (item.kind === 'find' ? 0 : item.kind === 'xp' ? 2 * reach : reach)
+        if (score < best) {
+          best = score
+          target = item
+        }
+      }
+      if (target) {
+        target.claimed = true
+        this.pack.tell('blink', 0, 0)
+      }
+    } else if (this.cardLevels['fell-joint']) {
+      let best = 9,
+        target: Enemy | undefined
+      for (const e of this.activeEnemies) {
+        const dx = e.x - x,
+          dy = e.y - y,
+          d = Math.hypot(dx, dy)
+        if (!e.active || d > best || dx * aimX + dy * aimY < 0 || Math.abs(dx * aimY - dy * aimX) > e.radius + 0.65)
+          continue
+        best = d
+        target = e
+      }
+      if (target) {
+        this.hit(
+          target,
+          (35 + 15 * this.weight('fell-joint')) * this.damageScale,
+          'pistol',
+          PETS[pet.species].element,
+          aimX,
+          aimY,
+          'leg',
+          'pet',
+        )
+        if (target.active) target.chill = Math.max(2, target.chill)
+      }
+    } else if (this.cardLevels['lead-home']) {
+      const reach = 3 + 0.6 * this.weight('lead-home')
+      for (const e of this.activeEnemies) {
+        if (!e.active || e.temper || e.kind === 'boss' || e.kind === 'brute' || e.hunter) continue
+        const dx = e.x - x,
+          dy = e.y - y,
+          along = dx * aimX + dy * aimY,
+          side = dy * aimX - dx * aimY
+        if (along < 0 || along > reach || Math.abs(side) > 1.5) continue
+        const force = side < 0 ? -14 : 14
+        e.knockX = -aimY * force
+        e.knockY = aimX * force
+      }
+    }
+  }
   /** Its call gathers with time and kills, like every other power. */
   private updatePet(pet: Companion, input: InputFrame) {
     pet.step(this.pack, this.elapsed)
     if (this.inCamp) return
+    if (this.tick % 6 === 0) this.petSense()
     const call = PETS[pet.species].call
     if (input.call && !this.heldCall && this.callCharge >= 1 && !this.call.id) {
       this.callCharge = 0
       this.loose(this.call, call, petMight(pet.build), 1 + 0.03 * pet.build.grade)
       pet.call(this.pack)
+      this.commandPet(pet)
     }
     this.heldCall = !!input.call
     if (!this.call.id)
@@ -8565,6 +8727,10 @@ export class CombatSim {
         out.total = 3
         out.phase = out.left > 0 ? 'active' : 'ready'
       } else out.phase = player.health < player.maxHealth * 0.4 ? 'active' : 'ready'
+    } else if (id === 'wing-guard') {
+      out.phase = this.tick < this.nextWingGuard ? 'wait' : 'ready'
+      out.left = Math.max(0, this.nextWingGuard - this.tick) * STEP
+      out.total = Math.max(4, 13 - 1.25 * this.weight(id))
     } else if (id === 'still-hand') {
       out.phase = this.stillTicks === 24 ? 'ready' : 'wait'
       out.left = (24 - this.stillTicks) * STEP
@@ -9998,6 +10164,9 @@ export class CombatSim {
         (c) =>
           c.kind !== 'manual' &&
           c.kind !== 'power' &&
+          (!petSlot(c.id) ||
+            (!!this.pet &&
+              !(commands.includes(c.id) ? commands : reactions).some((id) => id !== c.id && this.cardLevel(id) > 0))) &&
           (!['glass-path', 'cinder-step'].includes(c.id) || this.canDash) &&
           (c.id !== 'conductor' || this.powerLevels.waterfall > 0) &&
           (c.id !== 'windfall' || !!this.sweepScenery) &&

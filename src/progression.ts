@@ -620,6 +620,12 @@ export const VAULT_CARDS = [
   'conductor',
   'windfall',
   'glass-path',
+  'fetch-find',
+  'fell-joint',
+  'lead-home',
+  'watch-eye',
+  'trail-nose',
+  'wing-guard',
 ] as const
 export const STARTER_IDS = ['harpoon', 'quake', 'opener', 'blades', 'scythe'] as const
 export const TRAINABLE = [...VAULT_CARDS, ...STARTER_IDS, ...SEALED_IDS]
