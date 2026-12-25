@@ -1,3 +1,4 @@
+import { paintPortrait } from './cardPortrait.ts'
 import { partTrialView } from './partTrialView.ts'
 import { trial } from './stationTrials.ts'
 import { stations, isStation, stationQuote, gain } from './stationRanks.ts'
@@ -5,7 +6,9 @@ import { disciplines, example } from './stationDisplay.ts'
 import { BAG_ORDERS, itemSet, orderBag, type BagOrder } from './bagOrder.ts'
 import { recipe, patterns } from './patterns.ts'
 import { cuts, dies, fan, type Die } from './choke.ts'
-import { ETCH } from './etching.ts'
+import { ETCH, openingRank, discoveryRank } from './etching.ts'
+import { unisons, ceiling } from './mastery.ts'
+import { fusionNames, pairOutcome } from './pathAtlas.ts'
 import { renderHatchery } from './hatchery.ts'
 import { GOODS, priceTag, storeStrip, type Good, type Price } from './purse.ts'
 import { upgradeCost } from './threat.ts'
@@ -67,7 +70,7 @@ import {
   RARITIES,
   SHOP_OFFERS,
   SKILLS,
-  VAULT_CARDS,
+  discoveriesFor,
   TRAINABLE,
   STARTER_IDS,
   type VaultEntry,
@@ -282,6 +285,13 @@ function costText(cost: Partial<Record<Resource, number>>): string {
     .join(' · ')
 }
 
+function lensArt(id: string) {
+  const icon = element('span', 'lens-art')
+  icon.setAttribute('aria-hidden', 'true')
+  paintPortrait(icon, id)
+  return icon
+}
+
 function art(key: string, style = 'hideout-art') {
   const icon = element('span', style)
   icon.innerHTML = lootIcon(key)
@@ -417,6 +427,8 @@ export class HideoutPanel {
   private readonly seen = new Set<string>()
   private shown = ''
   resetLoadout() {
+    this.lensSelection = undefined
+    this.lensCategory = 'All'
     this.bagOrder = 'Rarity'
     this.ammoByItem = {}
     this.selectedItem = ''
@@ -693,39 +705,109 @@ export class HideoutPanel {
     })
   }
 
+  private lensCategory = 'All'
+  private lensSelection?: string
+
+  private fusionPlan() {
+    const current = this.progression.state.workshop.fusion
+    const box = element('div', 'lens-plan')
+    const label = element('label', '', 'Expedition focus')
+    const select = element('select')
+    select.setAttribute('aria-label', 'Preview a fusion')
+    for (const [key, , name] of unisons) {
+      const option = element('option', '', name + (key === current ? ' · Tracked' : ''))
+      option.value = key
+      select.append(option)
+    }
+    select.value = this.lensSelection ?? current ?? 'lightning'
+    label.append(select)
+    const preview = element('div', 'lens-recipe')
+    preview.setAttribute('aria-live', 'polite')
+    const draw = () => {
+      const [a, b, name, effect] = unisons.find(([key]) => key === select.value)!
+      const tracked = current === a
+      const goal = element('div', 'lens-goal')
+      for (const id of [a, b]) {
+        const part = element('span')
+        part.append(
+          lensArt(id),
+          element('strong', '', fusionNames[id]),
+          element('small', '', 'Rank ' + ceiling(id)),
+        )
+        goal.append(part)
+      }
+      const action = this.action(
+        'lens-plan',
+        tracked ? 'Stop tracking' : 'Track ' + name,
+        () => {
+          this.lensSelection = a
+          return this.progression.setFusion(tracked ? undefined : a)
+        },
+        false,
+        tracked ? 'No fusion set for departure.' : name + ' set for departure.',
+      )
+      action.setAttribute('aria-pressed', String(tracked))
+      if (tracked) action.classList.add('hideout-secondary')
+      preview.replaceChildren(goal, element('small', 'lens-outcome', pairOutcome(a)), element('p', '', effect), action)
+    }
+    select.onchange = () => {
+      this.lensSelection = select.value
+      draw()
+    }
+    draw()
+    box.append(
+      label,
+      preview,
+      element(
+        'small',
+        '',
+        (current ? 'Tracked · ' + unisons.find(([id]) => id === current)![2] + '. ' : '') +
+          'From level 3, hands favour the lower rank when available. Unlocks and open slots still apply. Changes in the field last one run.',
+      ),
+    )
+    return box
+  }
+
   /** The star lens: raise the cards she has and give each an etching. */
   private lens() {
     const state = this.progression.state
+    const discoveries = discoveriesFor(state)
+    const owned = TRAINABLE.filter(
+      (id) => STARTER_IDS.some((starter) => starter === id) || state.vault.some((c) => c.id === id),
+    )
     const vault = section(
-      'Star lens · ' +
-        (STARTER_IDS.length + state.vault.filter((c) => VAULT_CARDS.some((k) => k === c.id)).length) +
-        ' / ' +
-        TRAINABLE.length,
-      'A raised card joins the draw a rank higher on every expedition. Each card also holds one etching.',
+      'Star lens · ' + owned.length + ' / ' + TRAINABLE.length,
+      'First pick shows the rank when taking a card from zero. Study caps at level 3 and the first pick at rank 5. One etching per card. A new one replaces the old.',
       'observatory',
     )
     vault.classList.add('card-vault')
     const cover = element('div', 'lens-window')
     cover.append(element('span', '', 'SERA’S WORKBENCH'))
     vault.prepend(cover)
+    vault.append(this.fusionPlan())
     if (!state.vault.length)
       vault.append(
-        element('p', 'hideout-note', 'Three starter cards are ready. Win more at the Mission House and from chests.'),
+        element(
+          'p',
+          'hideout-note',
+          STARTER_IDS.length + ' starter cards are ready. Win more at the Mission House and from chests.',
+        ),
       )
     const shelf = element('div', 'vault-shelf')
     const filters = element('div', 'deck-categories')
+    const filter = (category: string) => {
+      this.lensCategory = category
+      for (const child of filters.children) child.setAttribute('aria-pressed', String(child.textContent === category))
+      for (const item of shelf.querySelectorAll<HTMLElement>('.vault-card'))
+        item.hidden = category !== 'All' && item.dataset.family !== category
+    }
     for (const category of ['All', 'Manual', 'Automatic', 'Passive', 'Environment']) {
       const tab = element('button', '', category)
       tab.type = 'button'
-      tab.setAttribute('aria-pressed', String(category === 'All'))
-      tab.onclick = () => {
-        for (const child of filters.children) child.setAttribute('aria-pressed', String(child === tab))
-        for (const item of shelf.querySelectorAll<HTMLElement>('.vault-card'))
-          item.hidden = category !== 'All' && item.dataset.family !== category
-      }
+      tab.onclick = () => filter(category)
       filters.append(tab)
     }
-    for (const id of TRAINABLE) {
+    for (const id of owned) {
       const starter = STARTER_CARDS.find((c) => c.id === id)
       const won: VaultEntry | undefined =
         state.vault.find((entry) => entry.id === id) ?? (starter ? { id, rarity: 'Uncommon' } : undefined)
@@ -733,7 +815,7 @@ export class HideoutPanel {
       const spec = starter ?? deckCard(id)!
       const card = element('div', 'vault-card')
       card.dataset.rarity = won.rarity.toLowerCase()
-      card.append(art(id, 'hideout-emblem'))
+      card.append(lensArt(id))
       const text = element('div')
       const family = FIELD_CARDS.some((c) => c.id === id)
         ? 'Environment'
@@ -760,10 +842,36 @@ export class HideoutPanel {
       for (let i = 1; i <= 3; i++) pips.append(element('i', i <= (won.level ?? 1) ? 'on' : ''))
       title.append(pips)
       text.append(title, element('small', '', spec.description))
-      text.append(element('small', '', 'Choose one permanent etching. Prime adds ' + ETCH.prime + ' special charge whenever you take this card. Mend restores up to ' + ETCH.mend + ' missing HP instead. Changing the etching replaces the previous one.'))
+      const level = won.level ?? 1
+      const grade = discoveries.find((d) => d.id === id)?.rarity ?? won.rarity
+      const current = openingRank(id, discoveryRank(grade), level, state.hero.skills)
+      const raised = openingRank(id, discoveryRank(grade), Math.min(level + 1, 3), state.hero.skills)
+      const projection = element('div', 'lens-projection')
+      const row = element('div', 'lens-values')
+      row.append(
+        element('strong', '', 'First pick · ' + current),
+        element(
+          'span',
+          '',
+          level === 3 ? 'Fully studied' : raised === current ? 'Rank cap reached' : 'Raise → ' + raised,
+        ),
+      )
+      const steps = element('div', 'lens-steps')
+      steps.setAttribute('aria-hidden', 'true')
+      for (let n = 1; n <= ceiling(id); n++)
+        steps.append(element('i', n <= current ? 'owned' : n <= raised ? 'gain' : ''))
+      projection.append(row, steps)
+      const note = grade !== won.rarity ? RARITY_LABELS[grade] + ' research applies. ' : ''
+      const effect =
+        won.mod === 'prime'
+          ? 'Prime · +' + ETCH.prime + ' charge per pick.'
+          : won.mod === 'mend'
+            ? 'Mend · up to ' + ETCH.mend + ' HP per pick.'
+            : ''
+      if (note || effect) projection.append(element('small', '', note + effect))
+      card.append(projection)
       const actions = element('div', 'lens-actions')
       for (const mode of ['level', 'prime', 'mend'] as const) {
-        const level = won.level ?? 1
         const cost = mode === 'level' ? cardCost(level) : modCost
         const done = mode === 'level' ? level >= 3 : won.mod === mode
         const name =
@@ -780,21 +888,24 @@ export class HideoutPanel {
           'Etching saved.',
         )
         if (mode !== 'level') {
-          button.append(element('small', '', mode === 'prime' ? '+3 special charge per pick' : 'Heal up to 12 HP per pick'))
+          button.append(
+            element('small', '', mode === 'prime' ? '+3 special charge per pick' : 'Heal up to 12 HP per pick'),
+          )
           button.classList.add(done ? 'etched' : 'hideout-secondary')
         }
         actions.append(done ? button : this.priced(button, cost))
       }
+      card.insertBefore(text, projection)
       card.append(actions)
-      card.insertBefore(text, card.lastChild)
       shelf.append(card)
     }
     for (const tab of [...filters.children])
       if (tab.textContent !== 'All' && !shelf.querySelector('[data-family="' + tab.textContent + '"]')) tab.remove()
+    filter([...filters.children].some((child) => child.textContent === this.lensCategory) ? this.lensCategory : 'All')
     vault.append(filters, shelf)
     const list = element('div', 'lens-bonds')
     list.append(
-      element('h3', '', 'Fusion charts'),
+      element('h3', '', 'Instant bonds'),
       element(
         'p',
         'hideout-muted',

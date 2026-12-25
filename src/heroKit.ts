@@ -14,6 +14,7 @@ import {
   petBuild,
   Progression,
   RARITIES,
+  discoveriesFor,
   type Attribute,
   type ProgressionState,
 } from './progression.ts'
@@ -87,15 +88,8 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard', pac
       .map((kind) => ({ kind, label: ITEMS[kind].label })),
     profileLevel: profile.hero.level,
     veteranControls: profile.veteranControls,
-    discoveries: [
-      ...profile.vault.map((c) => {
-        const research = profile.research.find((r) => r.id === c.id)
-        return research && RARITIES.indexOf(research.rarity) > RARITIES.indexOf(c.rarity)
-          ? { ...c, rarity: research.rarity }
-          : c
-      }),
-      ...profile.research.filter((r) => !profile.vault.some((c) => c.id === r.id)),
-    ],
+    discoveries: discoveriesFor(profile),
+    trackedPair: profile.workshop.fusion,
     deeds: profile.deeds,
     stations: profile.workshop.stations,
     skills: profile.hero.skills,

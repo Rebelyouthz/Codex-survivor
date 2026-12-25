@@ -1,3 +1,4 @@
+import { isFusionId } from './mastery.ts'
 import { isStation, restoreRanks, stationQuote, type Discipline, type Station } from './stationRanks.ts'
 import { millChoice, type MillChoice } from './campFinds.ts'
 import { recordId, records, type Finding } from './meridian.ts'
@@ -852,6 +853,19 @@ export type ProgressionState = {
   nextId: number
 }
 
+// The star lens and the expedition must agree on stronger research grades.
+export function discoveriesFor(profile: ProgressionState): VaultEntry[] {
+  return [
+    ...profile.vault.map((c) => {
+      const research = profile.research.find((r) => r.id === c.id)
+      return research && RARITIES.indexOf(research.rarity) > RARITIES.indexOf(c.rarity)
+        ? { ...c, rarity: research.rarity }
+        : c
+    }),
+    ...profile.research.filter((r) => !profile.vault.some((c) => c.id === r.id)),
+  ]
+}
+
 export type RunResult = {
   fieldGoal?: boolean
   powerPicks?: (keyof Tuning)[]
@@ -1091,6 +1105,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
   const zero = list(saved.completedRuns).includes('giza-seal-2') ? count(paths.zero, 3) : 0
   return {
     workshop: {
+      fusion: completed.includes('observatory') && isFusionId(w.fusion) ? w.fusion : undefined,
       stations: restoreRanks(w.stations, completed, count(w.sorties)),
       chapter: inherited ? (oldChapter < 0 ? phases.length : oldChapter) : count(w.chapter, phases.length),
       visited: inherited ? completed : BUILDING_IDS.filter((id) => list(w.visited).includes(id)),
@@ -1749,6 +1764,14 @@ export class Progression {
     })
   }
 
+  setFusion(key?: string) {
+    if (!isComplete(this.#state, 'observatory') || (key !== undefined && !isFusionId(key))) return false
+    if (this.#state.workshop.fusion === key) return false
+    return this.#change((state) => {
+      state.workshop.fusion = key
+      return true
+    })
+  }
   etchCard(id: VaultCard, action: Etching | 'level') {
     if (!isComplete(this.#state, 'observatory') || !['level', 'prime', 'mend'].includes(action)) return false
     return this.#change((state) => {

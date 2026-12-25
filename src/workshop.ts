@@ -37,6 +37,7 @@ export const ammoPaths = {
 } as const
 export type Round = keyof typeof ammoPaths
 export type Workshop = {
+  fusion?: import('./mastery.ts').FusionId
   stations: import('./stationRanks.ts').StationRanks
   chapter: number
   visited: Building[]

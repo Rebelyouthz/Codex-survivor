@@ -380,7 +380,13 @@ Shooting a wing or parrying the dive brings the Shrike down. It can still chase 
 
 Blade contact now gives one directional camera impulse per swing, even in a crowd. Disable screen shake in Settings to turn it off. A brief blue-white skeleton marks an electrical hit on ordinary rigged enemies. A lethal shock leaves a smoking husk.
 
-## The Observatory and the twenty-card collection
+## The Observatory and the card collection
+
+Use **Expedition focus** to preview a full-rank recipe. Select **Track** to save one pair. From level 3, regular hands favour the lower-ranked ingredient if it is eligible. You still need the discoveries, skills and slots for the pair. Tracking never awards a card. You can change your target for one run in the field. The next expedition starts with your camp choice again. Select **Stop tracking** in the Observatory to clear the saved choice.
+
+Four automatic fusions free one slot each. The other twenty pair bonuses leave slot counts unchanged. Check the line below the two ingredients before committing to a pair.
+
+The solid segments show the first pick from rank zero. The striped segment shows what the next study level would add. The stronger of research and vault grade counts. If the first pick already reaches rank 5, another study level cannot improve that pick. The **Instant bonds** at the bottom of the shelf trigger when both cards have been taken, without needing rank 8.
 
 A chest always supplies one card, from Common to Mythical. Epic or higher guarantees a missing card until the collection is complete. A duplicate raises the grade at least one step, passing through Relic on the way to Mythical. Another Mythical copy increases the permanent level. A maxed duplicate returns eight essence. The Mission House has a separate **Card Vault** tab with a preview of every card and the draw odds.
 

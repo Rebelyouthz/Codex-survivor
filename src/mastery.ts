@@ -48,6 +48,10 @@ export const unisons = [
   ['dodge', 'stride', 'Phantom', 'A dodge resets Dash and bursts outward.'],
   ['opener', 'reserve-core', 'Cold Start', 'First volleys gain 20% damage and powers recover 5% faster.'],
 ] as const
+export type FusionId = (typeof unisons)[number][0]
+export function isFusionId(key: unknown): key is FusionId {
+  return unisons.some(([id]) => id === key)
+}
 const pairs = new Map<string, (typeof unisons)[number]>()
 for (const pair of unisons) {
   pairs.set(pair[0], pair)

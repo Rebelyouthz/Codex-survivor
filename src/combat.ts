@@ -59,7 +59,7 @@ import {
   type Allocation,
 } from './forms.ts'
 import { WardenFinale, rites } from './wardenFinale.ts'
-import { ETCH, etchEffect } from './etching.ts'
+import { ETCH, etchEffect, openingRank, discoveryRank } from './etching.ts'
 import { RingDuel } from './ringbreaker.ts'
 import type { Attuned } from './coffer.ts'
 import { STAGES, THREAT_MAX, threatCouplings, threatDamage, threatGrade, threatHealth, threatPay } from './threat.ts'
@@ -352,6 +352,7 @@ export interface CombatOptions {
   unlockedManuals?: readonly WeaponId[]
   favorite?: WeaponId
   /** Cards decoded in the Signal Archive or won in the Card Vault, with the grade they were found at. */
+  trackedPair?: string
   discoveries?: readonly { id: string; rarity: string; level?: number; mod?: 'prime' | 'mend' }[]
   /** What earlier runs have counted towards the deeds of the forbidden shelf. */
   deeds?: Readonly<Partial<Tally>>
@@ -3400,6 +3401,8 @@ export class CombatSim {
     this.deal = stream(this.pathSeed ^ 0x51ed270b)
     this.nextScarab = 60 * (SCARAB.first + this.fortune() * SCARAB.spread)
     this.discoveries = [...(options.discoveries ?? [])]
+    if (this.expedition && !this.perimeter && !this.pursuit && !options.trainingOpening)
+      this.trackedPair = options.trackedPair
     this.counted = options.deeds ?? {}
     this.sealed =
       options.profileLevel !== undefined && !this.pursuit
@@ -11191,15 +11194,10 @@ export class CombatSim {
     if (def.kind === 'slot') return { ...def, level: 0, nextLevel: 1 }
     const level = this.cardLevel(def.id)
     const discovery = this.discoveries.find((d) => d.id === def.id)
-    const rank = discovery
-      ? ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Relic', 'Mythical'].indexOf(discovery.rarity)
-      : 0
-    // A learned talent improves the first pick without occupying a slot
-    // before the player chooses it. Show the real rank on the offer.
-    const trained =
-      (def.id === 'aura' && this.skills.includes('aurora')) || (def.id === 'meteor' && this.skills.includes('ignition'))
-    const firstPick = Math.floor(rank / 2) + ((discovery?.level ?? 1) - 1) + Number(trained)
-    const nextLevel = level ? Math.min(MAX_RANK, level + 1) : Math.min(5, 1 + firstPick)
+    const rank = discoveryRank(discovery?.rarity)
+    const nextLevel = level
+      ? Math.min(MAX_RANK, level + 1)
+      : openingRank(def.id, rank, discovery?.level ?? 1, this.skills)
     const evolve =
       nextLevel === MAX_RANK
         ? 'Evolution · '

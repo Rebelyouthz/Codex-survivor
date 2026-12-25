@@ -226,3 +226,98 @@
     height: 25px;
   }
 }
+
+/* Star lens. Camp study, the opening pick and a full evolution have separate scales. */
+.lens-plan {
+  padding: 12px;
+  margin: 8px 0 12px;
+  min-width: 0;
+  background: radial-gradient(ellipse at 50% 20%, #24505866, transparent 80%), #0b171b;
+  border: 1px solid #ae9257;
+  box-shadow: inset 0 0 0 3px #101c20, inset 0 0 0 4px #d8be7a21;
+}
+.lens-plan label,
+.lens-values {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  font: 600 13px/1.35 var(--sans);
+  color: #ffdd99;
+}
+.lens-plan select {
+  max-width: 100%;
+  min-width: 0;
+  flex: 1 1 175px;
+  min-height: 44px;
+  color: #ffedc5;
+  background: #10232b;
+  border: 1px solid #baa47088;
+  padding: 6px;
+  font-size: 16px;
+  border-radius: 3px;
+}
+.lens-goal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  margin: 10px 0 6px;
+  text-align: center;
+}
+.lens-goal > span {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  font: 600 15px/1.2 var(--display);
+  color: #fff3d4;
+}
+.lens-goal > span + span { border-left: 1px solid #d6b87655; }
+.lens-art {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse, #1d3840, #090e14);
+  border-radius: 50%;
+  border: 1px solid var(--tone, #c9ab72);
+  outline: 1px solid #bd945856;
+  outline-offset: 2px;
+  box-shadow: inset 0 0 7px #000b, 0 3px 6px #0007;
+}
+.lens-art .loot-icon { width: 78%; height: 78%; }
+.lens-art.painted { background: url('/art/cards.webp') var(--pos) / 400% 400%; }
+.lens-goal .lens-art { width: 58px; height: 58px; margin: 4px 0; }
+.lens-goal { position: relative; }
+.lens-goal::after {
+  content: '+';
+  position: absolute;
+  left: 50%;
+  top: 33px;
+  transform: translate(-50%,-50%);
+  color: #ffdd99;
+  font: 20px/1 var(--display);
+  background: #15292e;
+  padding: 2px 6px;
+}
+.lens-plan small { display: block; font: 500 12px/1.4 var(--sans); color: #c1d5d4; }
+.lens-recipe p { margin: 6px 0 0; color: #ddedeb; font: 500 14px/1.4 var(--sans); }
+.lens-recipe button.hideout-action { width: 100%; margin: 9px 0; min-height: 44px; }
+.lens-projection {
+  grid-column: 1/-1;
+  border-top: 1px solid #d7ecde28;
+  padding: 7px 0 1px;
+}
+.lens-values strong { color: #f5e5bb; }
+.lens-values span { color: #8af2c4; }
+.lens-steps { display: grid; grid-template-columns: repeat(8,1fr); gap: 4px; padding: 7px 1px 5px; }
+.lens-steps i { height: 7px; transform: skewX(-17deg); border: 1px solid #506062; background:#0b1417; }
+.lens-steps .owned { background: var(--tone); border-color: var(--tone); }
+.lens-steps .gain { border-color:#a1ffda; background: repeating-linear-gradient(120deg,#5de5ac 0 4px,#1c674c 4px 7px); }
+.lens-plan .lens-outcome {
+  border-block: 1px solid #d6b87640;
+  padding: 5px 0;
+  color: #a4f3d9;
+  text-align: center;
+  font-weight: 650;
+}

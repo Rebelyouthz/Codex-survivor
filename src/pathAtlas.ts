@@ -1,9 +1,9 @@
 import { SEALED } from './arsenal.ts'
-import { ceiling, completion, fused, unisons } from './mastery.ts'
+import { ceiling, completion, fused, twinPowers, unisons } from './mastery.ts'
 import type { CombatSim, CardChoice } from './combat.ts'
 import { lootIcon } from './rewards.ts'
 
-const names: Record<string, string> = {
+export const fusionNames: Record<string, string> = {
   ...Object.fromEntries(SEALED.map((card) => [card.id, card.title])),
   sunspike: 'Sun Spear',
   foldbow: 'Foldbow',
@@ -46,6 +46,12 @@ const names: Record<string, string> = {
   edge: 'Keen Edge',
 }
 
+export function pairOutcome(id: string) {
+  return twinPowers.some(([key]) => key === id)
+    ? 'Automatic fusion · Frees one slot'
+    : 'Pair bonus · Slots unchanged'
+}
+
 export function linkHint(run: CombatSim, card: CardChoice) {
   const pair = unisons.find(([a, b]) => card.id === a || card.id === b)
   if (!pair) return 'Gain the rank and one bonus for this run.'
@@ -58,7 +64,7 @@ export function linkHint(run: CombatSim, card: CardChoice) {
     '/' +
     ceiling(card.id) +
     ' + ' +
-    names[other] +
+    fusionNames[other] +
     ' ' +
     (run.cardLevels[other] ?? 0) +
     '/' +
@@ -75,18 +81,18 @@ export function openAtlas(run: CombatSim) {
   function recipe(id: string) {
     const current = rank(id),
       next = offered(id)?.nextLevel ?? current
-    return `<div class="ingredient">${lootIcon(id)}<div><b>${names[id]}</b><span>${current}${next > current ? ' → ' + next : ''} / ${ceiling(id)}</span><div class="steps">${Array.from({ length: ceiling(id) }, (_, i) => '<i class="' + (i < current ? 'filled' : i < next ? 'next' : '') + '"></i>').join('')}</div></div></div>`
+    return `<div class="ingredient">${lootIcon(id)}<div><b>${fusionNames[id]}</b><span>${current}${next > current ? ' → ' + next : ''} / ${ceiling(id)}</span><div class="steps">${Array.from({ length: ceiling(id) }, (_, i) => '<i class="' + (i < current ? 'filled' : i < next ? 'next' : '') + '"></i>').join('')}</div></div></div>`
   }
   const weight = (id: string) => rank(id) + (offered(id) ? 20 : 0)
   const ordered = [...unisons].sort(([a, b], [c, d]) => weight(c) + weight(d) - weight(a) - weight(b))
   dialog.innerHTML = `<header><div><small>LEVEL ${run.level} · MASTERY</small><h2>Fusions</h2></div><button type="button">Back</button></header>
- <section><p>Evolve at 8. Max both cards to fuse them automatically. Solar Eclipse takes over both attacks. Other pairs keep their separate attacks. Gold shows your current choices. Track a pair to favour its lower rank next time. Locked cards still need a discovery or a free slot.</p>
+ <section><p>Evolve at 8. Max both cards to activate their effect. Solar Eclipse takes over both attacks. Other pairs keep their separate attacks. Gold shows your current choices. Track a pair to favour its lower rank next time. Locked cards still need a discovery or a free slot.</p>
  ${ordered
    .map(([a, b, title, effect]) => {
      const active = fused(run.cardLevels, a)
      const ready = run.cardChoices.some((c) => completion(run.cardLevels, c.id, c.nextLevel)?.[0] === a)
      const state = active ? 'Active' : ready ? 'Ready to fuse' : offered(a) || offered(b) ? 'In hand' : ''
-     return `<article data-state="${state}"><h3>${title}<small>${state}</small></h3><div class="pair">${recipe(a)}${recipe(b)}</div><p>${effect}</p>${active ? '' : '<button type="button" class="track-pair" data-pair="' + a + '" aria-pressed="' + (run.trackedPair === a) + '">' + (run.trackedPair === a ? 'Tracking · Stop' : 'Track pair') + '</button>'}</article>`
+     return `<article data-state="${state}"><h3>${title}<small>${state}</small></h3><div class="pair">${recipe(a)}${recipe(b)}</div><p><b>${pairOutcome(a)}</b><br>${effect}</p>${active ? '' : '<button type="button" class="track-pair" data-pair="' + a + '" aria-pressed="' + (run.trackedPair === a) + '">' + (run.trackedPair === a ? 'Tracking · Stop' : 'Track pair') + '</button>'}</article>`
    })
    .join('')}</section>`
   document.body.append(dialog)
