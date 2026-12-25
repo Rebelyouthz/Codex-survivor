@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { Foes } from '../src/foes.ts'
+import { footfall } from '../src/manners.ts'
 import { CombatSim } from '../src/combat.ts'
 import { Actors, gunProfiles } from '../src/actors.ts'
 
@@ -75,5 +76,41 @@ test('loaded knee hinges preserve scaled parent transforms, including in-place u
     }
   } finally {
     foes.dispose()
+  }
+})
+
+test('scaled leg writes preserve the next joint, translations, buffer order and full precision', () => {
+  const foes = new Foes(2, 1)
+  try {
+    const mesh = foes.batches.find(m => m.name === 'foe-thigh')!
+    for (let i = 0; i < 128; i++) {
+      const t = i * 0.057
+      const parent = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-t, 3 * t, t / 2))
+        .scale(new THREE.Vector3(1.03, 0.8, 1.41)).setPosition(10 - t, 3 * t, -5)
+      const source = parent.clone()
+      mesh.count = 0
+      for (const [width, height] of [[1, 1], [1.3, 0.8], [1.24, 1], [1.46, 1.12]]) {
+        const offset = mesh.count * 16
+        const expected = source.clone().scale(new THREE.Vector3(width, height, width))
+        foes['draw'](mesh, parent, width, height)
+        assert.deepEqual(parent.elements, source.elements)
+        assert.deepEqual(mesh.instanceMatrix.array.slice(offset, offset + 16), new Float32Array(expected.elements))
+      }
+    }
+  } finally {
+    foes.dispose()
+  }
+})
+
+test('the two diagonal hoof phases stay independent when another creature steps', () => {
+  const a = { reach: 0, rise: 0, roll: 0 }
+  const b = { ...a }
+  for (let i = 0; i < 180; i++) {
+    const t = i / 90
+    footfall(t, 0, a)
+    footfall(t + 0.5, 0, b)
+    footfall(t + 0.1, 1)
+    assert.deepEqual(a, footfall(t, 0))
+    assert.deepEqual(b, footfall(t + 0.5, 0))
   }
 })

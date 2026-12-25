@@ -164,22 +164,22 @@ function ease(a: number, b: number, x: number) {
  * Heel, flat, toe, swing. `reach` runs from 1 ahead of the hip to -1 behind it
  * and is linear while the foot is planted, so that it never slides.
  */
-export function footfall(phase: number, run: number) {
+export function footfall(phase: number, run: number, out = step) {
   const ground = stance(run)
   const u = phase - Math.floor(phase)
   if (u < ground) {
     const t = u / ground
     const peel = ease(0.58, 1, t)
-    step.reach = 1 - 2 * t
-    step.rise = 0.35 * peel
-    step.roll = 0.72 * peel - 0.3 * (1 - ease(0, 0.24, t))
+    out.reach = 1 - 2 * t
+    out.rise = 0.35 * peel
+    out.roll = 0.72 * peel - 0.3 * (1 - ease(0, 0.24, t))
   } else {
     const t = (u - ground) / (1 - ground)
-    step.reach = -Math.cos(t * Math.PI)
+    out.reach = -Math.cos(t * Math.PI)
     // The knee folds early and the foot reaches out late.
     const s = Math.sin(Math.PI * Math.pow(t, 0.82))
-    step.rise = 0.35 * (1 - ease(0, 0.4, t)) + s
-    step.roll = 0.72 - 1.02 * ease(0.08, 0.8, t)
+    out.rise = 0.35 * (1 - ease(0, 0.4, t)) + s
+    out.roll = 0.72 - 1.02 * ease(0.08, 0.8, t)
   }
-  return step
+  return out
 }

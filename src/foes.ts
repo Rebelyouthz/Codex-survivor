@@ -1,7 +1,7 @@
 import { upload } from './instanceUpload.ts'
 import { dive } from './shrike.ts'
 import { reaction, type Fall } from './reaction.ts'
-import { BLOWS, footfall, MANNERS, stance, step, type Blow, type Manner } from './manners.ts'
+import { BLOWS, footfall, MANNERS, stance, type Blow, type Manner } from './manners.ts'
 import * as THREE from 'three'
 import type { CombatEvent, Enemy, EnemyKind, HitZone } from './combat.ts'
 
@@ -1902,10 +1902,23 @@ export class Foes {
 
   private draw(mesh: THREE.InstancedMesh, joint: THREE.Matrix4, width = 1, height = 1) {
     if (mesh.count >= mesh.instanceMatrix.count) return
-    const matrix =
-      width === 1 && height === 1 ? joint : this.scaled.copy(joint).scale(this.scale.set(width, height, width))
-    this.recording?.save(mesh, matrix)
-    mesh.setMatrixAt(mesh.count, matrix)
+    if (this.recording || (width === 1 && height === 1)) {
+      const matrix =
+        width === 1 && height === 1 ? joint : this.scaled.copy(joint).scale(this.scale.set(width, height, width))
+      this.recording?.save(mesh, matrix)
+      mesh.setMatrixAt(mesh.count, matrix)
+    } else {
+      // Write scaled limbs straight into the instance buffer. The skeleton
+      // keeps the unscaled joint for the next bone and for surface wounds.
+      const m = joint.elements, dst = mesh.instanceMatrix.array
+      const k = mesh.count * 16
+      for (let i = 0; i < 4; i++) {
+        dst[k + i] = m[i] * width
+        dst[k + i + 4] = m[i + 4] * height
+        dst[k + i + 8] = m[i + 8] * width
+        dst[k + i + 12] = m[i + 12]
+      }
+    }
     mesh.setColorAt(mesh.count++, this.tint)
   }
 
@@ -1964,6 +1977,9 @@ export class Foes {
       }
   }
 
+  private readonly diagonal = { reach: 0, rise: 0, roll: 0 }
+  private readonly opposite = { reach: 0, rise: 0, roll: 0 }
+
   private poseRam(index: number, p: Pose, motion?: Motion, half = 0) {
     const { chests, heads, thigh, hoof } = this.models
     motion?.chest.copy(this.trunk)
@@ -1974,17 +1990,22 @@ export class Foes {
     if (this.voltage) this.bone(this.detail, 0, 0, 0.06, 0.15, 0.18, 0.29)
     this.part(heads[index], this.detail, half, 0.3)
     if (half) this.wound(index, this.trunk, 0, 0.12, 0.1, (half * Math.PI) / 2, 0, 0.24, 0.62)
-    // A trot moves opposite diagonals together. At a gallop the hind pair
-    // drives first, then the front pair reaches, each a beat apart.
     const tilt = Math.sin(p.pitch)
+    // Opposite hooves share a phase in a trot. A gallop has four
+    // different offsets. Keep each leg's slope and joint solve independent.
+    const trot = p.run === 0 && !half
+    if (trot) {
+      footfall(p.phase, 0, this.diagonal)
+      footfall(p.phase + 0.5, 0, this.opposite)
+    }
     // Front and rear knees fold in opposite directions.
     for (let i = 0; i < 2; i++) {
       const side = SIDES[i]
       if (half && side !== half) continue
       for (const end of SIDES) {
-        const trot = end === side ? 0.5 : 0
-        const bound = (end === 1 ? 0.52 : 0.06) + 0.1 * i
-        const foot = footfall(p.phase + mix(trot, bound, p.run), p.run * 0.9)
+        const foot = trot
+          ? end === side ? this.opposite : this.diagonal
+          : footfall(p.phase + mix(end === side ? 0.5 : 0, (end === 1 ? 0.52 : 0.06) + 0.1 * i, p.run), p.run * 0.9)
         const reach = p.stride * foot.reach * (0.325 + 0.12 * p.run) + end * (p.windup * 0.1 + p.run * p.stride * 0.05)
         // The spine tips over the shoulders and the haunches; the legs take up the difference.
         const height = Math.max(
@@ -2089,6 +2110,7 @@ export class Foes {
         const x = p.shift + side * hipWidth,
           y = side * hipWidth * tip,
           z = -side * hipWidth * sway
+        let footReach = 0
         if (flying && motion) {
           // Trailing legs hang from the hips and kick against each wingbeat.
           hip = 0.62 + p.pitch * 0.35 + side * p.side * 0.16 - p.flap * 0.12 - p.strike * 1.5 + p.dragX * 0.9
@@ -2096,6 +2118,7 @@ export class Foes {
           roll = 0.95 - p.strike * 0.7
         } else {
           const foot = footfall(p.phase + 0.5 * i, p.run)
+          footReach = foot.reach
           const reach =
             foot.reach * p.stride * p.advance * 0.37 * p.length + (lead ? 1 : -1) * (0.055 + p.strike * 0.2) - z
           const ankle = p.hip + y - ANKLE - p.stride * foot.rise * (0.15 + 0.1 * p.run) * p.lift
@@ -2106,7 +2129,7 @@ export class Foes {
           roll = -hip - 2 * bend + foot.roll * p.stride
           // Feet land under the body, not under the hips.
         }
-        const cross = p.lateral * p.stride * step.reach * 0.31 - side * 0.045 * p.stride - (p.shift / STAND) * 0.8
+        const cross = p.lateral * p.stride * footReach * 0.31 - side * 0.045 * p.stride - (p.shift / STAND) * 0.8
         this.joint(this.upper, this.base, x, y, z, hip, 0, splay + cross)
         if (!motion) this.support(this.upper, LEG, 0.106)
         this.draw(models.thigh, this.upper, heavy ? BIG.thigh : 1)
