@@ -40,6 +40,13 @@ function fracture() {
   map.colorSpace = T.SRGBColorSpace
   return map
 }
+function uploadActive(mesh: T.InstancedMesh, n: number) {
+  mesh.count = n
+  if (!n) return
+  mesh.instanceMatrix.clearUpdateRanges()
+  mesh.instanceMatrix.addUpdateRange(0, n * 16)
+  mesh.instanceMatrix.needsUpdate = true
+}
 export class SunImpact {
   readonly root = new T.Group()
   private rock = new T.InstancedMesh(
@@ -65,6 +72,7 @@ export class SunImpact {
   private head = 0
   constructor() {
     this.rock.count = 0
+    this.rock.instanceMatrix.setUsage(T.DynamicDrawUsage)
     this.rock.frustumCulled = false
     this.rock.castShadow = true
     this.root.add(this.rock)
@@ -122,8 +130,7 @@ export class SunImpact {
       b.updateMatrix()
       this.rock.setMatrixAt(n++, b.matrix)
     }
-    this.rock.count = n
-    if (n) this.rock.instanceMatrix.needsUpdate = true
+    uploadActive(this.rock, n)
   }
   clear() {
     for (const f of this.bits) f.t = 0
@@ -146,6 +153,7 @@ export class SunSpray {
   private cursor = 0
   private obj = new T.Object3D()
   constructor() {
+    this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     this.mesh.frustumCulled = false
     this.mesh.count = 0
   }
@@ -183,8 +191,7 @@ export class SunSpray {
       o.updateMatrix()
       this.mesh.setMatrixAt(n++, o.matrix)
     }
-    this.mesh.count = n
-    if (n) this.mesh.instanceMatrix.needsUpdate = true
+    uploadActive(this.mesh, n)
   }
   clear() {
     this.mesh.count = 0

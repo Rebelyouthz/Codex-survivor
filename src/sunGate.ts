@@ -7,7 +7,7 @@ import { addSockets, fit } from './inspect.ts'
 import { StarLock, EchoGuard, vaultEffects } from './vaults.ts'
 import { stars } from './vaultView.ts'
 import { contact } from './sunMotion.ts'
-import { SunRack, sunDeath, finishInput } from './sunCombat.ts'
+import { SunRack, sunDeath, finishInput, sunSteps } from './sunCombat.ts'
 import type { CombatOptions } from './combat.ts'
 import { gunProfiles, buildRelics } from './actors.ts'
 import type { Part } from './sunBody.ts'
@@ -46,6 +46,7 @@ type Foe = {
   dead: number
   beam: T.Mesh
   zone: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>
+  shownHp?: number
   marker: HTMLElement
 }
 function circle(radius: number, color: number) {
@@ -97,7 +98,7 @@ export async function openSunGate(
  #sun-gate .sunstick span{border-radius:50%;width:37px;height:37px;background:#ffeac691;position:absolute}
  #sun-gate .sunline{margin:0 auto 6px;width:clamp(90px,18vw,220px);height:6px;background:#140e0b}
  #sun-gate .sunline i,#sun-gate .sunmark i{display:block;height:100%;background:#79edcc;transform-origin:left}
- #sun-gate .sunmark{position:absolute;pointer-events:none;width:52px;margin-left:-26px;height:4px;background:#250e0c}
+ #sun-gate .sunmark{position:absolute;left:0;top:0;will-change:transform;pointer-events:none;width:52px;margin-left:-26px;height:4px;background:#250e0c}
  #sun-gate .sunmark i{background:#ff985b}
  #sun-gate .sunpanel{position:absolute;inset:0;display:grid;place-content:center;background:#031318a8;gap:12px;z-index:3;padding:10vw}
  #sun-gate .sunclock{position:absolute;top:calc(86px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:46px;height:46px;border-radius:50%;background:conic-gradient(#ffdfa3 var(--left),#28150de6 0);box-shadow:0 0 25px #ffae4859;pointer-events:none}
@@ -166,9 +167,13 @@ export async function openSunGate(
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = T.PCFShadowMap
     const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+    let halfW = 0,
+      halfH = 0
     function resize() {
       const w = dlg.clientWidth,
         h = dlg.clientHeight
+      halfW = w / 2
+      halfH = h / 2
       renderer.setPixelRatio(Math.min(1.6, window.devicePixelRatio, Math.sqrt(1500000 / (w * h))))
       renderer.setSize(w, h, false)
       camera.aspect = w / h
@@ -832,7 +837,10 @@ export async function openSunGate(
           head.textContent = 'The seal held · strike again'
           return
         }
-        if (f.armed) head.textContent = 'Sever · J / A    or    Shatter · K / X   · ' + (3.65 - f.age).toFixed(1) + ' s'
+        if (f.armed) {
+          const line = 'Sever · J / A    or    Shatter · K / X   · ' + (3.65 - f.age).toFixed(1) + ' s'
+          if (head.textContent !== line) head.textContent = line
+        }
         if (action) {
           f.choice = action
           get('.sunfoot').style.opacity = '0'
@@ -897,6 +905,11 @@ export async function openSunGate(
         endDuel()
       }
     }
+    let shownHealth = -1,
+      shownDodge: boolean | undefined
+    const live: Foe[] = []
+    const compare = (a: Foe, b: Foe) =>
+      a.actor.root.position.distanceToSquared(player) - b.actor.root.position.distanceToSquared(player)
     function update(dt: number) {
       if (still > 0) {
         still = Math.max(0, still - dt)
@@ -923,11 +936,9 @@ export async function openSunGate(
       motion.x += down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft')
       motion.z += down('KeyS', 'ArrowDown') - down('KeyW', 'ArrowUp')
       motion.clampLength(0, 1)
-      const live = foes
-        .filter((e) => e.hp > 0)
-        .sort(
-          (a, b) => a.actor.root.position.distanceToSquared(player) - b.actor.root.position.distanceToSquared(player),
-        )
+      live.length = 0
+      for (const foe of foes) if (foe.hp > 0) live.push(foe)
+      live.sort(compare)
       const target = live[0]?.actor.root.position
       iframes = Math.max(0, iframes - dt)
       dash = Math.max(0, dash - dt)
@@ -1367,8 +1378,14 @@ export async function openSunGate(
         else start(chapter + 1)
         if (!reduced.matches) renderer.domElement.animate([{ opacity: 0.06 }, { opacity: 1 }], { duration: 480 })
       }
-      healthLine.style.transform = 'scaleX(' + hp / kit.health + ')'
-      dodgeButton.style.opacity = wait ? '.55' : '1'
+      if (shownHealth !== hp) {
+        shownHealth = hp
+        healthLine.style.transform = 'scaleX(' + hp / kit.health + ')'
+      }
+      if (shownDodge !== !!wait) {
+        shownDodge = !!wait
+        dodgeButton.style.opacity = wait ? '.55' : '1'
+      }
       focus.lerp(
         echo
           ? temp.set(player.x * 0.32, 0, player.z * 0.45 - 1.6)
@@ -1385,15 +1402,20 @@ export async function openSunGate(
         focus.z + 8.9 * zoom,
       )
       camera.lookAt(focus)
+    }
+    function markers() {
+      if (duel || walk || !foes.length) return
       camera.updateMatrixWorld()
-      for (const e of live) {
+      for (const e of foes) {
+        if (e.hp <= 0 || e.marker.hidden) continue
         temp.copy(e.actor.root.position)
         temp.y = e.actor.role === 'king' ? 3.92 : 2.42
         temp.project(camera)
-        if (!e.hp) continue
-        e.marker.style.left = 50 + temp.x * 50 + '%'
-        e.marker.style.top = 50 - temp.y * 50 + '%'
-        e.marker.firstElementChild!.setAttribute('style', 'transform:scaleX(' + e.hp / e.max + ')')
+        e.marker.style.transform = 'translate3d(' + (1 + temp.x) * halfW + 'px,' + (1 - temp.y) * halfH + 'px,0)'
+        if (e.shownHp !== e.hp) {
+          e.shownHp = e.hp
+          ;(e.marker.firstElementChild as HTMLElement).style.transform = 'scaleX(' + e.hp / e.max + ')'
+        }
       }
     }
     const thrustFront = new V(),
@@ -1406,12 +1428,9 @@ export async function openSunGate(
       const dt = Math.min(0.09, Math.max(0, (now - then) * 0.001))
       then = now
       if (panel.hidden) {
-        let left = dt
-        while (left > 0 && !finished) {
-          const step = Math.min(1 / 60, left)
-          update(step)
-          left -= step
-        }
+        const steps = sunSteps(dt)
+        for (let i = 0; i < steps && !finished && panel.hidden; i++) update(dt / steps)
+        markers()
         renderer.render(scene, camera)
       }
       frame = requestAnimationFrame(loop)

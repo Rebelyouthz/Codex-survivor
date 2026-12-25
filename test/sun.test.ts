@@ -50,7 +50,35 @@ for (const role of roles)
     assert.equal(a.blade.parent, scene)
     assert.ok(a.blade.position.y > 0 && a.blade.position.y < 0.4)
     assert.ok(Math.abs(new Vector3(0, 1, 0).applyQuaternion(a.blade.quaternion).y) < 0.01)
+    b.root.position.set(1.7, -0.31, 2.1)
+    b.root.rotation.y = 0.73
+    b.play('Strike', 1, 0.04)
+    b.update(0.31)
     b.detach('right', scene, 0.2)
+    const cut = b.pieces[0]!.mesh,
+      piece = cut.geometry,
+      dataIn = b.mesh.geometry
+    const group = dataIn.groups[b.parts.indexOf('right')]!
+    assert.equal(piece.attributes.position.count, group.count)
+    const actual = new Vector3(),
+      expected = new Vector3()
+    for (let i = 0; i < group.count; i++) {
+      const index = dataIn.index!.getX(group.start + i)
+      b.mesh.getVertexPosition(index, expected).applyMatrix4(b.mesh.matrixWorld)
+      actual.fromBufferAttribute(piece.attributes.position, i)
+      assert.ok(piece.boundingSphere!.containsPoint(actual))
+      assert.ok(actual.add(cut.position).distanceTo(expected) < 0.00001)
+      assert.equal(piece.attributes.uv.getX(i), Math.fround(dataIn.attributes.uv.getX(index)))
+      assert.equal(piece.attributes.uv.getY(i), Math.fround(dataIn.attributes.uv.getY(index)))
+    }
+    const reference = piece.clone()
+    reference.computeVertexNormals()
+    for (let i = 0; i < group.count; i++) {
+      actual.fromBufferAttribute(piece.attributes.normal, i)
+      expected.fromBufferAttribute(reference.attributes.normal, i)
+      assert.ok(actual.distanceTo(expected) < 0.002)
+    }
+    reference.dispose()
     b.detach('right', scene, 0.3)
     assert.equal(b.pieces.length, 1)
     assert.equal(b.blade.parent, b.pieces[0].mesh)
@@ -60,7 +88,7 @@ for (const role of roles)
     assert.ok(b.pieces[0].mesh.position.toArray().every(Number.isFinite))
   })
 
-import { sunKit, sunDeath, finishInput } from '../src/sunCombat.ts'
+import { sunKit, sunDeath, finishInput, sunSteps } from '../src/sunCombat.ts'
 test('the finisher needs a fresh action and cannot trap the player', () => {
   assert.equal(finishInput(0.2, true, true, false), undefined)
   assert.equal(finishInput(1, false, false, true), undefined)
@@ -82,5 +110,16 @@ test('the expedition keeps weapon mechanics and elemental death responses distin
     assert.equal(!!plan.frost, element === 'ice')
     assert.equal(!!plan.char, element === 'fire')
     assert.equal(!!plan.shock, element === 'electric')
+  }
+})
+
+test('Giza poses once on ordinary 60 Hz frames and keeps all elapsed time after a missed frame', () => {
+  for (const ms of [0, 8.33, 16.6, 16.67, 16.7, 17, 18, 33.4, 50, 90]) {
+    const steps = sunSteps(ms / 1000)
+    if (ms === 0) assert.equal(steps, 0)
+    else {
+      assert.equal(steps, Math.ceil(ms / 17))
+      assert.ok(ms / steps <= 17)
+    }
   }
 })

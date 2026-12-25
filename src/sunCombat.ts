@@ -188,3 +188,9 @@ export class SunRack {
     return { right, left, arc: left && this.prestige.rank && ++this.volley % 6 === 0 ? 0.35 * (right + left) : 0 }
   }
 }
+
+// Browser clocks often alternate 16.6 and 16.7 ms at 60 Hz. Keep the
+// original elapsed time but avoid running an entire extra pose for 0.03 ms.
+export function sunSteps(seconds: number) {
+  return Math.ceil((seconds * 1000) / 17)
+}

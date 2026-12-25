@@ -96,6 +96,95 @@ function partition(mesh: T.SkinnedMesh) {
   g.setIndex(merged)
   return ids
 }
+// Reuse the lookup table across synchronous cuts. Only one entry per source vertex,
+// never shared position buffers between different poses or bodies.
+let written = new Int32Array(0)
+const vertex = new T.Vector3(),
+  bind = new T.Vector3(),
+  joint = new T.Vector3()
+const boneTransforms: T.Matrix4[] = []
+const edgeA = new T.Vector3(),
+  edgeB = new T.Vector3(),
+  cornerB = new T.Vector3()
+
+function snapshotPart(mesh: T.SkinnedMesh, index: number) {
+  const source = mesh.geometry
+  const { start, count } = source.groups[index]!
+  const indices = source.index!.array
+  const uv = source.attributes.uv!
+  if (written.length < uv.count) written = new Int32Array(uv.count)
+  written.fill(-1, 0, uv.count)
+  const points = new Float32Array(count * 3),
+    texture = new Float32Array(count * 2)
+  const bounds = new T.Box3()
+  const { position, skinWeight, skinIndex } = source.attributes
+  const { bones, boneInverses } = mesh.skeleton
+  // Each bone contributes to many vertices. Keep the same bind-space calculation
+  // as SkinnedMesh, but multiply the inverse bind only once per bone per pose.
+  for (let i = 0; i < bones.length; i++) {
+    const matrix = (boneTransforms[i] ??= new T.Matrix4())
+    matrix.multiplyMatrices(bones[i].matrixWorld, boneInverses[i])
+  }
+  for (let corner = 0; corner < count; corner++) {
+    const id = indices[start + corner]!
+    const prev = written[id]!,
+      at = corner * 3
+    if (prev < 0) {
+      written[id] = at
+      if (mesh.morphTargetInfluences?.length) mesh.getVertexPosition(id, vertex)
+      else {
+        bind.fromBufferAttribute(position, id).applyMatrix4(mesh.bindMatrix)
+        vertex.set(0, 0, 0)
+        for (let j = 0; j < 4; j++) {
+          const weight = skinWeight.getComponent(id, j)
+          if (weight !== 0)
+            vertex.addScaledVector(joint.copy(bind).applyMatrix4(boneTransforms[skinIndex.getComponent(id, j)]), weight)
+        }
+        vertex.applyMatrix4(mesh.bindMatrixInverse)
+      }
+      vertex.applyMatrix4(mesh.matrixWorld)
+      vertex.toArray(points, at)
+      bounds.expandByPoint(vertex.fromArray(points, at))
+    } else {
+      points[at] = points[prev]!
+      points[at + 1] = points[prev + 1]!
+      points[at + 2] = points[prev + 2]!
+    }
+    texture[corner * 2] = uv.getX(id)
+    texture[corner * 2 + 1] = uv.getY(id)
+  }
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.BufferAttribute(points, 3))
+  geo.setAttribute('uv', new T.BufferAttribute(texture, 2))
+  // Retain every original triangle and its flat normal. Centring via
+  // BufferGeometry.center would also transform all the normals again.
+  const normals = new Float32Array(points.length)
+  for (let j = 0; j < points.length; j += 9) {
+    cornerB.fromArray(points, j + 3)
+    edgeA.fromArray(points, j + 6).sub(cornerB)
+    edgeB.fromArray(points, j).sub(cornerB)
+    edgeA.cross(edgeB).normalize()
+    edgeA.toArray(normals, j)
+    edgeA.toArray(normals, j + 3)
+    edgeA.toArray(normals, j + 6)
+  }
+  geo.setAttribute('normal', new T.BufferAttribute(normals, 3))
+  const pivot = bounds.getCenter(new T.Vector3())
+  geo.boundingBox = bounds.translate(vertex.copy(pivot).negate())
+  let radius2 = 0
+  for (let j = 0; j < points.length; j += 3) {
+    const x = points[j] - pivot.x,
+      y = points[j + 1] - pivot.y,
+      z = points[j + 2] - pivot.z
+    points[j] = x
+    points[j + 1] = y
+    points[j + 2] = z
+    radius2 = Math.max(radius2, x * x + y * y + z * z)
+  }
+  geo.boundingSphere = new T.Sphere(new T.Vector3(), Math.sqrt(radius2) + 1e-5)
+  return { geo, pivot }
+}
+
 const prepared = new WeakMap<T.BufferGeometry, Part[]>()
 export class SunBody {
   readonly root = new T.Group()
@@ -262,26 +351,9 @@ export class SunBody {
     const i = this.parts.indexOf(part)
     if (i < 0 || !this.materials[i].visible) return
     this.root.updateMatrixWorld(true)
-    const m = this.mesh,
-      g = m.geometry,
-      group = g.groups[i],
-      verts: number[] = [],
-      uv: number[] = [],
-      v = new T.Vector3()
-    for (let j = group.start; j < group.start + group.count; j++) {
-      const ix = g.index!.getX(j)
-      m.getVertexPosition(ix, v).applyMatrix4(m.matrixWorld)
-      verts.push(v.x, v.y, v.z)
-      uv.push(g.attributes.uv.getX(ix), g.attributes.uv.getY(ix))
-    }
-    const geo = new T.BufferGeometry()
-    geo.setAttribute('position', new T.Float32BufferAttribute(verts, 3))
-    geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-    geo.computeVertexNormals()
-    geo.computeBoundingBox()
+    const { geo, pivot } = snapshotPart(this.mesh, i)
     const piece = new T.Mesh(geo, this.materials[i].clone())
-    geo.boundingBox!.getCenter(piece.position)
-    geo.center()
+    piece.position.copy(pivot)
     piece.castShadow = true
     scene.add(piece)
     this.materials[i].visible = false
