@@ -82,3 +82,6 @@ export const EGG_NESTS = [
   [1.34, 0.78],
   [0.86, 1.14],
 ] as const
+
+/** Top of the leather rest on the left gatepost, in Hatchery coordinates. */
+export const PERCH = { x: -1.2856, z: 1.379, top: 2.04 } as const

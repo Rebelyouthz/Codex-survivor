@@ -441,6 +441,9 @@ function stage(desk: Desk, pet: Pet) {
         'Tap the paw, X or L3 to call your companion. Hold to gather the five on view. They return to their routines after a short rest.',
       ),
     )
+    if (pet.species === 'corbie' || pet.species === 'sparkwing') {
+      card.append(make('p', 'hideout-note', 'Roam · With the incubator built, winged companions can rest on the post by the gate.'))
+    }
     const along = pet.assignment === 'expedition'
     const lead = along
       ? desk.action(

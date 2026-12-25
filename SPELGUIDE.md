@@ -561,6 +561,8 @@ Select a piece at the Forge. Drill socket I for three fragments. Silent Station 
 
 ## Whistling in Chalk Quarry
 
+Once you install the incubator, a Corbie or Sparkwing on Roam can fly up to the leather perch at the gate. One rests at a time. Whistle during the approach and it will touch down before returning to the path.
+
 At the Hatchery set each animal to Roam, Follow or Stay. This changes camp routines only. Tap X, L3 or the companion badge to call the expedition companion (or a resident if no one is assigned). Hold for just over half a second to gather the visible group. They walk to clear ground near you and rest before returning to their routines. The camp displays up to five at once, with your expedition partner first. Eggs stay in their nests.
 
 ## Reading explosions

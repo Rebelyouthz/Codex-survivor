@@ -2,7 +2,7 @@ import { uploadBatch } from './instanceUpload.ts'
 import { approach, bridgeHeight, pasture, trails } from './petTrails.ts'
 import { lineDistance } from './forms.ts'
 import * as THREE from 'three'
-import { EGG_NESTS, PLOTS } from './campLayout.ts'
+import { EGG_NESTS, PERCH, PLOTS } from './campLayout.ts'
 import type { CombatSim } from './combat.ts'
 import { PET_ACT, type Companion } from './companion.ts'
 import { ghostAt, GHOSTS, type Ghost } from './feats.ts'
@@ -65,6 +65,10 @@ const inPen = (x: number, z: number) => {
     s = Math.sin(plot.angle)
   return [plot.x + x * c - z * s, plot.z + x * s + z * c] as const
 }
+const [perchX, perchY] = inPen(PERCH.x, PERCH.z)
+const gate = pasture.findIndex(([x, y]) => Math.hypot(x - perchX, y - perchY) < 1.9)
+const smooth = (lo: number, hi: number, x: number) => THREE.MathUtils.smoothstep(x, lo, hi)
+const canFly = (species?: PetSpecies) => species === 'corbie' || species === 'sparkwing'
 const ease = (from: number, to: number, dt: number, rate = 11) => from + (to - from) * (1 - Math.exp(-dt * rate))
 const nearest = (angle: number) => angle - Math.round(angle / (Math.PI * 2)) * Math.PI * 2
 
@@ -158,6 +162,7 @@ export class PetsView {
 
   /** Who lives in the camp right now. The pen must stand before anyone can be let out in it. */
   settle(pets: readonly HomePet[], stage: number) {
+    this.hasPerch = stage >= 3 && gate >= 0
     const eggs = stage >= 2 ? pets.filter((p) => p.egg) : []
     const grown =
       stage >= 1
@@ -166,6 +171,13 @@ export class PetsView {
             .sort((a, b) => Number(!!b.assigned) - Number(!!a.assigned) || Number(!!b.campMode) - Number(!!a.campMode))
             .slice(0, HOME)
         : []
+    if (this.visitor && (!this.hasPerch || !grown.some(p => p.id === this.visitor?.pet?.id))) {
+      const one = this.visitor
+      one.x = one.tx = this.originX
+      one.y = one.ty = this.originY
+      this.visitor = undefined
+    }
+    const firstFlier = this.hasPerch && grown.find(p => canFly(p.species) && !p.campMode)
     // Keep an already visible animal in the same body, even if a littermate hatches or leaves.
     const available = grown.filter((p) => !this.home.some((o) => o.pet?.id === p.id))
     for (const [i, nest] of this.nests.entries()) {
@@ -201,15 +213,16 @@ export class PetsView {
         continue
       }
       one.recall = 0
-      one.stop = (i * 5) % pasture.length
-      while (this.home.some((o) => o !== one && o.pet && o.stop === one.stop))
+      one.stop = pet === firstFlier ? gate : (i * 5) % pasture.length
+      while ((firstFlier && pet !== firstFlier && one.stop === gate) ||
+        this.home.some((o) => o !== one && o.pet && o.stop === one.stop))
         one.stop = (one.stop + 1) % pasture.length
       one.previous = -1
       one.doing = 'stand'
       one.speed = 0
       ;[one.x, one.y] = pasture[one.stop]!
       ;[one.tx, one.ty] = [one.x, one.y]
-      one.yaw = one.seed * 9
+      one.yaw = firstFlier === pet && one.stop === gate ? Math.atan2(perchX - one.x, perchY - one.y) : one.seed * 9
       one.left = pet.campMode ? 0 : 2 + one.seed * 4
     }
   }
@@ -312,13 +325,84 @@ export class PetsView {
     this.shown.size = body.pose ? pet.size : 0
   }
 
+  /** The bird keeps its place on the trail reserved until it is back on
+   * the ground. No route through the pen or across another building. */
+  private hasPerch = false
+  private visitor?: Dweller
+  private flown = 0
+  private leave = 0
+  private startYaw = 0
+  private originX = 0
+  private originY = 0
+
+  private visitPerch(one: Dweller, dt: number) {
+    const bird = one.species === 'corbie'
+    const up = bird ? 1.48 : 1.19
+    const down = bird ? 1.24 : 1.1
+    if (!this.visitor) {
+      this.visitor = one
+      this.flown = 0
+      this.leave = up + 4.5 + one.seed * 2
+      this.startYaw = one.yaw
+      this.originX = one.x
+      this.originY = one.y
+    }
+    this.flown += dt
+    const t = this.flown
+    // A recall mid-flight still finishes the landing before pushing off.
+    if (one.recall > 0 || one.pet?.campMode)
+      this.leave = Math.min(this.leave, Math.max(up + 0.1, t))
+    const returning = t >= this.leave
+    const u = Math.min(1, returning ? (t - this.leave) / down : t / up)
+    const m = one.mood
+    const arc = Math.sin(Math.PI * u)
+    const travel = smooth(0.13, 0.93, u)
+    const across = returning ? 1 - travel : travel
+    const dx = perchX - this.originX, dy = perchY - this.originY
+    const bearing = Math.atan2(dx, dy)
+    const inbound = this.startYaw + nearest(bearing - this.startYaw)
+    // Face back into camp before folding. Bank away from the heat lamp.
+    const outward = inbound + Math.PI
+    one.yaw = returning
+      ? outward - 0.21 * arc
+      : this.startYaw + (inbound - this.startYaw) * smooth(0, 0.45, u) + Math.PI * smooth(0.48, 0.96, u)
+    const bend = (returning ? -0.18 : 0.15) * arc * arc
+    one.x = this.originX + across * dx - bend * dy
+    one.y = this.originY + across * dy + bend * dx
+    // The folded Sparkwing's pads sit 92 mm above its model origin at unit scale.
+    const grip = PERCH.top - (bird ? 0 : 0.092 * one.size)
+    const z = across * grip + (returning ? 0.58 : 0.7) * arc * arc
+    m.fold = 1 - smooth(0, 0.21, u) + smooth(0.77, 1, u)
+    m.turn = (returning ? -1.4 : 2.2) * arc
+    m.speed = arc * (returning ? 3.2 : 2.4)
+    m.excite = arc * arc
+    m.sit = m.lie = 0
+    m.nod = 0.32 * smooth(0.75, 0.92, u) * (1 - smooth(0.92, 1, u))
+    m.look = 0.57 * Math.sin(t * 2.1) * m.fold
+    m.curious = m.fold * smooth(0.25, 0.98, Math.sin(t * 3.2))
+    this.draw(one, one.x, one.y, z, dt)
+    if (returning && u === 1) {
+      this.visitor = undefined
+      one.doing = 'stand'
+      one.left = one.speed = 0
+      one.previous = one.stop
+      one.tx = one.x = this.originX
+      one.ty = one.y = this.originY
+    }
+  }
+
   private live(one: Dweller, i: number, dt: number) {
     if (!one.pet) return
     const m = one.mood
-    const winged = one.species === 'corbie' || one.species === 'sparkwing'
+    const winged = canFly(one.species)
     one.recall = Math.max(0, one.recall - dt)
     const seek = one.recall > 0 || one.pet.campMode === 'follow'
     one.left -= dt
+    if (this.visitor === one || (
+      this.hasPerch && winged && !this.visitor && !seek && !one.pet.campMode &&
+      one.stop === gate && one.previous !== gate && one.left <= 0 &&
+      Math.hypot(one.x - one.tx, one.y - one.ty) < 0.02
+    )) return this.visitPerch(one, dt)
     if (one.left <= 0) {
       const next = (one.seed = (one.seed * 16.37 + 0.391) % 1)
       if (seek) this.stroll(one, true)

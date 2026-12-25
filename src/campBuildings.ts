@@ -2,7 +2,7 @@ import { lens, parcel, rack } from './campSigns.ts'
 import { PROVISION_IDS } from './provisions.ts'
 import { isStation, type Station, type StationRanks } from './stationRanks.ts'
 import { lamp } from './lanterns.ts'
-import { EGG_NESTS } from './campLayout.ts'
+import { EGG_NESTS, PERCH } from './campLayout.ts'
 import * as THREE from 'three'
 
 /**
@@ -1213,6 +1213,38 @@ function hatchery(k: Kit, w: number, d: number) {
     k.box(0x7f9a5a, -0.25, 0.25, d / 2 - 0.55, 0.8, 0.02, 0.22)
     k.cyl(C.steel, 0.45, 0.16, d / 2 - 0.4, 0.14, 0.3, 'y', { surface: 'metal', r2: 0.16, seg: 10 })
     k.light(0xffc47a, 10, 5, ix, 1.1, iz, 0.12)
+    // Extend the front fence post. Keep the centre of the grip clear for
+    // folded wings, including a fully grown Sparkwing. All parts batch with
+    // the shelter when construction finishes.
+    const { x, z, top } = PERCH
+    const metal = { surface: 'metal' } as const
+    const beam = top - 0.095
+    k.cyl(C.logDark, x, beam / 2, z, 0.104, beam, 'y', { r2: 0.072 })
+    for (const y of [0.12, 0.76, 1.56, 1.82]) k.cyl(C.brass, x, y, z, 0.11 - y * 0.009, 0.052, 'y', metal)
+    for (const side of [-1, 1]) {
+      k.box(C.plankLight, x + 0.17 * side, beam - 0.19, z, 0.078, 0.48, 0.09, { rz: -side * 0.79 })
+      k.cyl(C.brass, x + side * 0.53, beam, z, 0.085, 0.09, 'x', metal)
+      k.cyl(C.teal, x + side * 0.42, beam, z, 0.081, 0.13, 'x')
+      k.cyl(C.logDark, x + side * 0.58, beam, z, 0.065, 0.024, 'x')
+      k.cyl(C.amber, x + side * 0.594, beam, z, 0.027, 0.013, 'x', { surface: 'glow', seg: 6 })
+      k.cyl(C.brass, x + side * 0.33, beam, z, 0.08, 0.032, 'x', metal)
+    }
+    k.cyl(C.plankLight, x, beam, z, 0.071, 1.08, 'x')
+    k.box(0x743c2e, x, top - 0.045, z, 0.6, 0.09, 0.34)
+    for (const side of [-1, 1]) {
+      k.box(C.brass, x + side * 0.27, top - 0.044, z, 0.034, 0.088, 0.35, metal)
+      k.cyl(C.brass, x + side * 0.19, top - 0.047, z + 0.17, 0.018, 0.017, 'z', metal)
+    }
+    // Tight stitching along the saddle edge and a bronze feather below it.
+    for (let i = -3; i <= 3; i++)
+      k.box(C.straw, x + i * 0.045, top - 0.039, z + 0.17, 0.012, 0.038, 0.008, { rz: -0.51 })
+    k.polygon(C.teal, [[-0.123, 0], [0.123, 0], [0.1, -0.44], [0, -0.36], [-0.1, -0.44]], 0.022, x, beam - 0.09, z + 0.12)
+    k.cyl(C.brass, x, beam - 0.16, z + 0.14, 0.076, 0.032, 'z', metal)
+    k.box(C.amber, x, beam - 0.16, z + 0.16, 0.066, 0.066, 0.018, { rz: Math.PI / 4, surface: 'glow' })
+    k.box(C.brass, x, beam - 0.315, z + 0.14, 0.018, 0.18, 0.02, metal)
+    for (let i = 0; i < 3; i++)
+      for (const side of [-1, 1])
+        k.box(C.straw, x + side * 0.032, beam - 0.27 - i * 0.046, z + 0.14, 0.07, 0.019, 0.015, { rz: side * 0.58 })
   }
 }
 
