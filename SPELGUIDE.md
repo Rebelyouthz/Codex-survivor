@@ -452,6 +452,16 @@ At the **Trading Post**, Materials offers silk or alloy. Gear offers one of two 
 
 At **Implant Clinic**, each implant opens a second program at Uncommon I. Pay two Wire and one Core once per program. Switch back to standard at any time for free. Spring Heels trades movement speed for dash speed. Long Exposure trades attack rate for power. Ballast trades movement speed for HP. Redline trades 10 HP for 8% attack rate.
 
+## Reading the camp
+
+Completed buildings show what you have done and what is waiting. The displays follow your current save. They give no extra rewards.
+
+- **Hearth** — the tray on the far bench shows provisions you can still afford. Check it after spending supplies. Only a paid selection travels with you.
+- **Trading Post** — a wax seal means a part is on order. A box marked with a turquoise diamond means a reserved part is on sale now. Both can appear together. Buying either piece of gear uses the current offer.
+- **Gear & Inventory** — a strongbox appears when you lock equipment or parts. The three brass locks mark one, two or at least three protected items.
+- **Mission House** — seals under the noticeboard mark the four campaign clears from left to right. The fifth is for returning the second Sun Seal in Giza.
+- **Observatory** — the outer stand gains one ring when a card reaches level two, and another at level three. A blue crystal means a card carries Prime. Green means Mend. Both crystals can shine when different cards carry those etchings.
+
 ## Building training
 
 Open **Training** at a completed building. Ranks I, II and III open after 1, 4 and 8 qualifying expeditions. Each rank costs its number in precision parts and twice that many scrap. A map or Endless run counts after 20 seconds, eight kills or victory. Each rank adds four percentage points, up to 12%. The ranks belong to the building. At the Forge and the Implant Clinic you can switch between two disciplines for free. Only the selected discipline applies on departure.

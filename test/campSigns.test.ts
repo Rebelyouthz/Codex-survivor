@@ -1,0 +1,105 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as THREE from 'three'
+import { campSigns, lens, parcel } from '../src/campSigns.ts'
+import { Progression, type RunSummary } from '../src/progression.ts'
+import { caravanParts } from '../src/workshop.ts'
+import { World } from '../src/world.ts'
+
+const buildings = { home: 4, hearth: 3, shop: 3, stash: 3, questboard: 3, observatory: 4 }
+const run: RunSummary = { time: 23, kills: 0, score: 0, depth: 1, level: 1, mode: 'map1' }
+
+test('a queued order and a parcel can coexist and a defeat only brings the caravan', () => {
+  const g = new Progression({ buildings, coins: 120 })
+  const [a, b] = caravanParts
+  assert.ok(g.reservePart(a))
+  assert.equal(campSigns(g).shop, parcel.ordered)
+  assert.ok(g.finishRun({ outcome: 'death', xp: 0, run, id: 'arrival' }))
+  assert.equal(campSigns(g).questboard, 0)
+  assert.equal(campSigns(g).shop, parcel.ready)
+  assert.ok(g.reservePart(b))
+  const next = new Progression(g.state)
+  assert.equal(campSigns(next).shop, parcel.ready | parcel.ordered)
+  assert.ok(next.orderStock(a))
+  assert.equal(campSigns(next).shop, parcel.ordered)
+  assert.ok(next.finishRun({ outcome: 'victory', xp: 0, run, id: 'return' }))
+  assert.equal(campSigns(next).questboard, 1)
+  assert.equal(campSigns(next).shop, parcel.ready)
+})
+
+test('old campaign progress and changes to locks, provisions and etchings have no extra saved state', () => {
+  const g = new Progression({ buildings, unlockedStage: 4, resources: { wood: 24, scrap: 25, essence: 6 } })
+  assert.equal(campSigns(g).questboard, 7)
+  assert.ok(g.pack('broth'))
+  assert.ok(g.pack('signs'))
+  const saved = structuredClone(g.state)
+  saved.resources.wood -= 10
+  assert.equal(campSigns(new Progression(saved)).hearth, 1)
+  saved.resources.wood += 10
+  assert.equal(campSigns(new Progression(saved)).hearth, 9)
+  saved.vault = [{ id: 'rift', rarity: 'Rare', level: 3, mod: 'prime' }]
+  assert.equal(campSigns(new Progression(saved)).observatory, lens.prime | lens.second | lens.third)
+  saved.vault[0].mod = 'mend'
+  saved.completedRuns.push('giza-seal-2')
+  saved.records.map4.time = 260
+  for (let i = 0; i < 5; i++) {
+    saved.inventory.items.push({
+      id: 'gear-' + i,
+      kind: 'katana',
+      rarity: 'Common',
+      level: 1,
+      tier: 1,
+      mods: {},
+      protected: true,
+    })
+  }
+  const loaded = new Progression(saved)
+  const original = JSON.stringify(loaded.state)
+  const signs = campSigns(loaded)
+  assert.equal(signs.observatory, lens.mend | lens.second | lens.third)
+  assert.equal(signs.stash, 7)
+  assert.equal(signs.questboard, 31)
+  assert.equal(JSON.stringify(loaded.state), original)
+})
+
+test('all display combinations reuse the same meshes, lights and buffers after construction', () => {
+  const scene = new THREE.Scene()
+  const world = new World(scene)
+  try {
+    world.setBiome('hideout', 17)
+    world.setBuildings({})
+    world.setBuildings(buildings, false, {}, { shop: 3 })
+    world.update(0.1)
+    assert.ok(scene.getObjectByName('shop')!.children.every((n) => !n.userData.sign || !n.visible))
+    world.setBuildings(buildings)
+    world.update(8)
+    for (const [site, limit] of Object.entries({ hearth: 63, stash: 7, shop: 3, questboard: 31, observatory: 15 })) {
+      const group = scene.getObjectByName(site)!
+      const nodes = group.children.slice()
+      const meshes = nodes.filter(
+        (o): o is THREE.Mesh => o instanceof THREE.Mesh && !!o.geometry.index && !o.userData.live,
+      )
+      const buffers = meshes.map((o) => o.geometry.index)
+      assert.ok(meshes.length, site)
+      const baseline = meshes.map((o) => o.geometry.drawRange.count)
+      for (let bits = limit; bits >= 0; bits--) {
+        world.setBuildings(buildings, false, {}, { [site]: bits })
+        assert.ok(group === scene.getObjectByName(site))
+        assert.ok(group.children.every((o, i) => o === nodes[i]))
+        let extra = 0
+        for (const [i, mesh] of meshes.entries()) {
+          const g = mesh.geometry
+          assert.ok(g.index === buffers[i])
+          const count = g.drawRange.count
+          assert.ok(Number.isFinite(count) && count >= baseline[i] && count <= g.attributes.position.count)
+          assert.equal(count % 3, 0)
+          extra += count - baseline[i]
+          for (let j = baseline[i]; j < count; j++) assert.ok(g.index!.array[j] < g.attributes.position.count)
+        }
+        assert.equal(extra > 0, bits > 0, site)
+      }
+    }
+  } finally {
+    world.dispose()
+  }
+})

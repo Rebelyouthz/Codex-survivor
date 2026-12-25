@@ -1,3 +1,5 @@
+import { lens, parcel } from './campSigns.ts'
+import { PROVISION_IDS } from './provisions.ts'
 import { isStation, type Station, type StationRanks } from './stationRanks.ts'
 import { lamp } from './lanterns.ts'
 import { EGG_NESTS } from './campLayout.ts'
@@ -169,6 +171,16 @@ export class Kit {
   stage(n: number) {
     this.phase = n
     return n <= this.built
+  }
+
+  sign(flag: number, draw: () => void) {
+    const start = this.group.children.length
+    draw()
+    for (let i = start; i < this.group.children.length; i++) {
+      const part = this.group.children[i]
+      part.userData.sign = flag
+      part.visible = false
+    }
   }
 
   piece(geometry: THREE.BufferGeometry, color: number, x: number, y: number, z: number, o: Options = {}) {
@@ -1382,6 +1394,140 @@ function observatory(k: Kit) {
   k.light(heart, 4, 3, -0.48, 1.39, 1.27, 0.09)
 }
 
+// Display pieces are appended after the house to leave every earlier timber,
+// stone and window's seeded colour unchanged. They appear once construction settles.
+function display(k: Kit, name: string, w: number, d: number) {
+  const metal = { surface: 'metal' } as const
+  const glow = { surface: 'glow' } as const
+  const front = d / 2
+  if (name === 'hearth' && k.stage(3)) {
+    // Lay out only what can actually be paid for on departure.
+    const z = -2.06,
+      y = 0.68
+    k.sign(63, () => {
+      k.box(C.beam, 0, 0.588, z, 1.91, 0.115, 0.47)
+      k.box(C.teal, 0, 0.653, z, 1.79, 0.02, 0.425)
+      for (const x of [-0.9, 0.9]) k.box(C.brass, x, 0.66, z, 0.055, 0.04, 0.47, metal)
+    })
+    for (const [i, id] of PROVISION_IDS.entries())
+      k.sign(1 << i, () => {
+        const x = (i - 2.5) * 0.291
+        if (id === 'broth') {
+          k.cyl(C.iron, x, y + 0.08, z, 0.078, 0.164, 'y', { ...metal, r2: 0.136, seg: 12 })
+          k.cyl(0xe88739, x, y + 0.164, z, 0.11, 0.015, 'y', glow)
+          k.ring(C.brass, x, y + 0.163, z, 0.13, 0.013, { ...metal, rx: Math.PI / 2 })
+        } else if (id === 'edge') {
+          k.box(C.stoneDark, x, y + 0.04, z, 0.2, 0.1, 0.325)
+          k.box(C.steel, x, y + 0.112, z, 0.2, 0.042, 0.32, metal)
+          k.box(C.red, x, y + 0.14, z - 0.087, 0.206, 0.023, 0.06)
+        } else if (id === 'loads') {
+          k.box(C.logDark, x, y + 0.04, z, 0.23, 0.1, 0.26)
+          for (const dx of [-0.052, 0.052])
+            for (const dz of [-0.066, 0.066]) {
+              k.cyl(C.brass, x + dx, y + 0.146, z + dz, 0.041, 0.14, 'y', metal)
+              k.cyl(C.rust, x + dx, y + 0.24, z + dz, 0.041, 0.054, 'y', { ...metal, r2: 0.013 })
+            }
+        } else if (id === 'signs') {
+          for (const dx of [-0.053, 0.052]) {
+            k.cyl(C.canvas, x + dx, y + 0.052, z, 0.056, 0.34, 'z')
+            k.cyl(C.red, x + dx, y + 0.052, z, 0.06, 0.053, 'z')
+          }
+        } else if (id === 'clover') {
+          k.box(C.logDark, x, y + 0.053, z, 0.21, 0.128, 0.21)
+          for (const dx of [-0.048, 0.048])
+            for (const dz of [-0.05, 0.05]) k.ball(0x99cc56, x + dx, y + 0.156, z + dz, 0.064, 1, 0.62, 1)
+        } else {
+          k.cyl(C.teal, x, y + 0.078, z, 0.102, 0.165)
+          k.cyl(C.brass, x, y + 0.166, z, 0.11, 0.042, 'y', metal)
+          k.cyl(C.amber, x, y + 0.082, z, 0.105, 0.032, 'y', glow)
+        }
+      })
+  } else if (name === 'shop' && k.stage(3)) {
+    // A red wax order and a sealed box can coexist over two successive trips.
+    k.sign(parcel.ordered, () => {
+      const x = -0.62,
+        z = front - 0.152
+      k.box(C.canvas, x, 1.01, z, 0.44, 0.47, 0.035, { rz: -0.08 })
+      for (const h of [1.12, 1.06, 1]) k.box(C.beam, x, h, z + 0.022, 0.27, 0.016, 0.009, { rz: -0.08 })
+      k.cyl(C.red, x, 0.876, z + 0.043, 0.088, 0.06, 'z', { seg: 12 })
+      k.cyl(C.amber, x, 0.876, z + 0.075, 0.036, 0.01, 'z', glow)
+    })
+    k.sign(parcel.ready, () => {
+      const x = 1.24,
+        z = front - 0.441
+      k.box(C.teal, x, 1.535, z, 0.65, 0.32, 0.446)
+      k.box(C.plankLight, x, 1.716, z, 0.675, 0.065, 0.467)
+      for (const dx of [-0.22, 0.22]) k.box(C.brass, x + dx, 1.56, z, 0.055, 0.395, 0.473, metal)
+      k.box(C.iron, x, 1.616, z + 0.24, 0.17, 0.19, 0.037, metal)
+      k.box(C.cyan, x, 1.614, z + 0.263, 0.089, 0.089, 0.022, { ...glow, rz: Math.PI / 4 })
+    })
+  } else if (name === 'stash' && k.stage(3)) {
+    // Lockbox below the western eave. One clasp per protected item, up to three.
+    const x = -1.255,
+      z = front + 0.31
+    k.sign(7, () => {
+      k.box(C.beam, x, 0.3, z, 0.761, 0.5, 0.477)
+      for (let i = 0; i < 3; i++) k.box(C.plank, x, 0.16 + i * 0.147, z + 0.244, 0.745, 0.13, 0.026)
+      k.box(C.logDark, x, 0.588, z, 0.786, 0.118, 0.518)
+      for (const sign of [-1, 1]) k.box(C.iron, x + sign * 0.351, 0.347, z, 0.061, 0.64, 0.54, metal)
+    })
+    for (let i = 0; i < 3; i++)
+      k.sign(1 << i, () => {
+        const at = x + (i - 1) * 0.201
+        k.ring(C.brass, at, 0.554, z + 0.295, 0.067, 0.017, metal)
+        k.box(C.brass, at, 0.429, z + 0.296, 0.15, 0.187, 0.071, metal)
+        k.box(C.amber, at, 0.429, z + 0.336, 0.049, 0.091, 0.012, glow)
+      })
+  } else if (name === 'questboard' && k.stage(3)) {
+    // Five enamel seals along the lower edge of the noticeboard.
+    const z = front + 0.938,
+      x = w / 2 - 0.45
+    k.sign(31, () => {
+      k.box(C.beam, x, 0.693, z - 0.067, 1.43, 0.197, 0.09)
+      k.box(C.brass, x, 0.605, z - 0.018, 1.42, 0.022, 0.031, metal)
+    })
+    for (let i = 0; i < 5; i++)
+      k.sign(1 << i, () => {
+        const at = x + (i - 2) * 0.251
+        k.cyl(C.brass, at, 0.701, z, 0.108, 0.053, 'z', { ...metal, seg: 12 })
+        k.cyl([0x99c575, 0xffac5c, 0xaceaff, 0xd78ef4, 0xffe083][i], at, 0.701, z + 0.033, 0.08, 0.019, 'z', glow)
+        k.box(C.iron, at, 0.701, z + 0.048, 0.083, 0.083, 0.018, { ...metal, rz: Math.PI / 4 })
+        k.cyl(C.amber, at, 0.701, z + 0.06, 0.02, 0.011, 'z', glow)
+      })
+  } else if (name === 'observatory' && k.stage(4)) {
+    // External lens rack. Inner and outer arcs record study, separate crystals show etchings.
+    const x = 1.105,
+      z = 1.39
+    k.sign(15, () => {
+      k.cyl(C.slate, x, 0.46, z, 0.231, 0.669, 'y', { r2: 0.15 })
+      k.cyl(C.brass, x, 0.834, z, 0.277, 0.112, 'y', metal)
+      k.box(C.iron, x, 1.19, z, 0.084, 0.74, 0.1, metal)
+      k.cyl(C.brass, x, 1.374, z + 0.084, 0.107, 0.116, 'z', metal)
+      k.cyl(C.amber, x, 1.374, z + 0.153, 0.074, 0.035, 'z', glow)
+    })
+    for (const [i, flag] of [lens.second, lens.third].entries())
+      k.sign(flag, () => {
+        const r = 0.257 + i * 0.117
+        k.ring(C.brass, x, 1.374, z + 0.06, r, 0.025, metal)
+        for (const s of [-1, 1])
+          k.box(C.amber, x, 1.374 + s * r, z + 0.065, 0.064, 0.064, 0.064, { ...glow, rz: Math.PI / 4 })
+      })
+    for (const [i, flag] of [lens.prime, lens.mend].entries())
+      k.sign(flag, () => {
+        const dx = (i - 0.5) * 0.432
+        k.cyl(C.brass, x + dx, 0.935, z + 0.114, 0.077, 0.124, 'y', metal)
+        k.piece(
+          new THREE.OctahedronGeometry(0.09).scale(1, 1.43, 1),
+          i ? 0x84ffb3 : 0x9bdcff,
+          x + dx,
+          1.086,
+          z + 0.146,
+          glow,
+        )
+      })
+  }
+}
+
 type Training = NonNullable<StationRanks[Station]>
 // Fixed fittings share the building's surfaces, shadows and cutaway. No extra light
 // or animation loop. The three working parts are also the visible rank counter.
@@ -1500,6 +1646,7 @@ export function buildStructure(name: string, stage: number, width = 3.6, depth =
   builders[name]?.(kit, width, depth)
   if (training && isStation(name) && kit.stage(name === 'forge' || name === 'home' ? 4 : 3))
     fitTraining(kit, name, depth / 2, training)
+  display(kit, name, width, depth)
   kit.group.userData.lives = kit.lives
   return kit
 }

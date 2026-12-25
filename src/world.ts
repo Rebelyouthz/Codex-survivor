@@ -29,6 +29,7 @@ import { CAMPAIGN_RADIUS, CAMP_RADIUS, FIELD_RADIUS } from './combat.ts'
 import { landmarks, routeBeacon, type Site } from './landmarks.ts'
 import { groundDressing } from './dressing.ts'
 import { isStation, type StationRanks } from './stationRanks.ts'
+import { bindSigns, type CampSigns } from './campSigns.ts'
 import { buildStructure } from './campBuildings.ts'
 import { matte } from './shading.ts'
 import { PLOTS, RELIQUARY, MILL } from './campLayout.ts'
@@ -1055,6 +1056,12 @@ export class World {
     }
   }
 
+  private updateSigns(group: THREE.Object3D, value: number) {
+    if (group.userData.signs === value) return
+    group.userData.signs = value
+    for (const apply of group.userData.indicators ?? []) apply(value)
+  }
+
   private finishBuilding(group: THREE.Group) {
     // All wooden and metal pieces are stationary after the last board settles.
     const materials = new Map<THREE.Material, THREE.Mesh[]>()
@@ -1073,6 +1080,12 @@ export class World {
       const geometry = mergeGeometries(copies)
       for (const copy of copies) copy.dispose()
       if (!geometry) continue
+      const apply = bindSigns(geometry, parts)
+      if (apply) {
+        const indicators = (group.userData.indicators ??= [])
+        indicators.push(apply)
+        apply(group.userData.signs)
+      }
       const merged = new THREE.Mesh(geometry, material)
       merged.receiveShadow = parts.some((part) => part.receiveShadow)
       merged.castShadow = parts.some((part) => part.castShadow)
@@ -1084,7 +1097,12 @@ export class World {
     }
   }
 
-  setBuildings(buildings: Record<string, number>, surveyor = false, stations: StationRanks = {}) {
+  setBuildings(
+    buildings: Record<string, number>,
+    surveyor = false,
+    stations: StationRanks = {},
+    signs: CampSigns = {},
+  ) {
     if (this.biome !== 'hideout') return
     if (surveyor && !this.desk) {
       this.desk = makeSurveyDesk()
@@ -1098,9 +1116,12 @@ export class World {
       const oldStage = this.buildingProgress[name]
       const training = isStation(name) ? stations[name] : undefined
       const fitting = training ? training.mode + training.rank : ''
-      if (oldStage === stage && this.fittings[name] === fitting) continue
-      this.fittings[name] = fitting
       const previous = this.campStructures.getObjectByName(name)
+      if (oldStage === stage && this.fittings[name] === fitting) {
+        if (previous) this.updateSigns(previous, signs[name] ?? 0)
+        continue
+      }
+      this.fittings[name] = fitting
       if (previous) {
         this.construction = this.construction.filter((g) => g !== previous)
         this.disposeGroup(previous)
@@ -1125,10 +1146,11 @@ export class World {
         lamp.userData.house = true
         group.userData.lamp = lamp
       }
+      group.userData.signs = signs[name] ?? 0
       this.campStructures.add(group)
       if (oldStage !== undefined && stage > oldStage) {
         // Only what this phase adds is raised; the rest of the house stands still.
-        const fresh = group.children.filter((child) => (child.userData.stage ?? stage) > oldStage)
+        const fresh = group.children.filter((child) => !child.userData.sign && (child.userData.stage ?? stage) > oldStage)
         group.userData.fresh = fresh
         group.userData.started = this.time
         group.userData.duration = Math.min(2.4, 0.9 + fresh.length * 0.012)

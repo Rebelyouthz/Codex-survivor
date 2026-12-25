@@ -1,3 +1,4 @@
+import { campSigns } from './campSigns.ts'
 import { PracticeYard } from './practiceYard.ts'
 import { basicGuard, describeAttack, type LessonAttack } from './lessonAttack.ts'
 import { records as surveyRecords, recordNames, letters as fieldLetters } from './meridian.ts'
@@ -983,7 +984,7 @@ function refreshCamp(): void {
   )
   paintBanner(element('hero-banner'), state.hero)
   actors.dress(outfit(state.inventory), state.clinic.ranks)
-  world.setBuildings(state.buildings, progression.hasFinding('nadir'), state.workshop.stations)
+  world.setBuildings(state.buildings, progression.hasFinding('nadir'), state.workshop.stations, campSigns(progression))
   actors.pets.settle(
     state.pets.map((pet) => ({
       id: pet.id,
