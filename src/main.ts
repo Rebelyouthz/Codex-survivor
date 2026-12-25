@@ -21,14 +21,14 @@ import './tablet.css'
 import { tabletFan } from './tabletFan.ts'
 import { inspectTablet, handCard, spinHand, rarityColors } from './tablet.ts'
 import { mediaFile } from './media.ts'
-import { fieldPins, drawSurvey, mapView, eliasObjective } from './expeditionMap.ts'
+import { SurveyBook, drawSurvey, mapView, eliasObjective } from './expeditionMap.ts'
 import { journalText, pages, type JournalPage } from './fieldJournal.ts'
 import { mapThemes, pressure } from './scoreDirector.ts'
 import { directory, errands } from './directory.ts'
 import { THREAT_MAX, threatName, threatTerms } from './threat.ts'
 import { Finds } from './finds.ts'
 import { Pack } from './pack.ts'
-import { GOODS } from './goods.ts'
+import { GOODS, bankedOnLoss } from './goods.ts'
 import { affordable, isProvision, PACKED_AT_ONCE, PROVISION_IDS, PROVISIONS, type ProvisionId } from './provisions.ts'
 import { openAtlas } from './pathAtlas.ts'
 import { completion } from './mastery.ts'
@@ -668,6 +668,7 @@ let trackEcho = false
 let rescuePod: Location | undefined
 let hatchTime = 0
 let trackRescue = false
+const surveyBook = new SurveyBook()
 let chartTick = -10
 const miniSurvey = document.createElement('button')
 miniSurvey.id = 'mini-survey'
@@ -769,6 +770,7 @@ function showScreen(next: Screen): void {
   workTarget = undefined
   fieldView.bind(undefined)
   goalPoint = undefined
+  surveyBook.focus = undefined
   world.setTrail('off')
   element('guide-arrow').hidden = true
   element('pursuit').hidden = true
@@ -1338,10 +1340,20 @@ hideout.cutting = () => {
   )
   showModal('cutting', lapidary(progression, workpiece, gemSlot), true)
 }
+hideout.recipeTracker = {
+  current: () => surveyBook.recipe,
+  toggle: (id) => {
+    surveyBook.track(id)
+    trackedSupply = undefined
+    chartTick = -10
+    guided = true
+  },
+}
 hideout.survey = () => {
   if (!sim?.perimeter) return
   return supplyMap(field, sim.player, (site) => {
     if (!sim?.perimeter || site.cooldown) return
+    surveyBook.clear()
     trackedSupply = site
     guided = true
     audio.signal(2)
@@ -1445,6 +1457,7 @@ function showProfile() {
 
 /** The arrow on the ground leads to the next thing to do. */
 function showTheWay() {
+  surveyBook.clear()
   guided = true
   trackedSupply = undefined
   needRelease = true
@@ -2187,6 +2200,8 @@ function furnishSector(active: CombatSim) {
 
 function changePhase(): void {
   if (!sim || renderedPhase === sim.phase) return
+  chartTick = -10
+  surveyBook.focus = undefined
   renderedPhase = sim.phase
   const mission = missions[sim.stage - 1]
   const biome = mission.biomes[renderedPhase - 1]
@@ -2675,9 +2690,24 @@ function updateHud(): void {
     goal = sim.stage >= 3 ? 'Examine the inscription' : sim.stage === 2 ? 'Examine the discs' : 'Examine the split slab'
     guide = 'Stop beside the stone'
   }
-  if (screen === 'run' && (sim.tick < chartTick || sim.tick - chartTick >= 8)) {
+  // Refresh map data at the same cadence as the minimap, never per rendered frame.
+  if ((screen === 'run' || surveyBook.tracking) && (sim.tick < chartTick || sim.tick - chartTick >= 8)) {
     chartTick = sim.tick
-    drawSurvey(miniCanvas, sim, fieldPins(sim, field, echo, rescue), goalPoint)
+    const chart = surveyBook.read(sim, field, progression, echo, rescue)
+    if (screen === 'run') drawSurvey(miniCanvas, sim, chart.pins, surveyBook.focus ?? goalPoint)
+  }
+  if (surveyBook.focus) {
+    const pin = surveyBook.focus
+    const hint = direction(player, pin)
+    if (sim.perimeter) {
+      changeText('objective-kind', surveyBook.recipe ? 'FORGE · TRACKED' : 'MAP · TRACKED')
+      changeText('objective', pin.label)
+      changeText('objective-guide', hint)
+    } else {
+      kind = surveyBook.recipe ? 'FORGE · TRACKED' : 'MAP · TRACKED'
+      goal = pin.label
+      guide = hint
+    }
   }
   // Outside the expedition the guide home has already written its own.
   if (!sim.perimeter) {
@@ -2798,7 +2828,7 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   const secured: Partial<Record<Resource, number>> = {},
     atRisk: Partial<Record<Resource, number>> = {}
   for (const good of GOODS) {
-    const safe = good === 'essence' || good === 'goldOre' ? securedLoot[good] : Math.floor(securedLoot[good] / 2)
+    const safe = bankedOnLoss(good, securedLoot[good])
     secured[good] = safe
     atRisk[good] = securedLoot[good] - safe
   }
@@ -3273,7 +3303,22 @@ function showJournal(page: JournalPage = 'Map') {
             : 'Chalk print · ') + direction(active.player, active.vaultSite)
       body.append(chalk)
     }
-    body.append(mapView(active, fieldPins(active, field, echo, rescue), goalPoint))
+    body.append(
+      mapView(
+        active,
+        surveyBook,
+        () => surveyBook.read(active, field, progression, echo, rescue),
+        goalPoint,
+        () => {
+          trackEcho = trackRescue = false
+          trackedSupply = undefined
+          guided = true
+          chartTick = -10
+          audio.fieldCue('field-pin')
+        },
+        world.surveyCover(active.arenaRadius),
+      ),
+    )
     const objective = document.createElement('p')
     objective.textContent = element('objective').textContent
     body.prepend(objective)
@@ -4005,13 +4050,15 @@ document.addEventListener('click', async (event) => {
     }
     case 'echo':
       if (sim?.route && sim.phase === 2) {
+        surveyBook.clear()
         trackEcho = !trackEcho
         updateHud()
         audio.signal(2)
       }
       break
     case 'guide':
-      if (trackedSupply) trackedSupply = undefined
+      if (surveyBook.tracking) surveyBook.clear()
+      else if (trackedSupply) trackedSupply = undefined
       else guided = !guided
       if (sim) guideHome(sim.player)
       break
@@ -4058,6 +4105,7 @@ document.addEventListener('click', async (event) => {
       break
     case 'echo-map':
     case 'rescue-track':
+      surveyBook.clear()
       if (target.dataset.action === 'echo-map') trackEcho = !trackEcho
       else trackRescue = !trackRescue
       closeModal()
@@ -4115,6 +4163,7 @@ document.addEventListener('click', async (event) => {
       target.disabled = true
       try {
         await storage.writeReset()
+        surveyBook.clear()
         progression.reset()
         hideout.resetLoadout()
         localCamp = new FieldWork(true)
@@ -4704,8 +4753,10 @@ function guideHome(p: Location) {
   const free = progression.state.stats.deaths >= 5 && progression.buildInfo('observatory').completed
   const toggle = element('compass-toggle')
   if (trackedSupply?.cooldown) trackedSupply = undefined
-  hide(toggle, !trackedSupply && (!free || !sim?.inCamp))
-  changeText('compass-toggle', trackedSupply ? 'Stop tracking' : guided ? 'Hide arrow' : 'Show arrow')
+  const tracking = trackedSupply || surveyBook.tracking
+  hide(toggle, !tracking && (!free || !sim?.inCamp))
+  changeText('compass-toggle', tracking ? 'Stop tracking' : guided ? 'Hide arrow' : 'Show arrow')
+  if (surveyBook.focus) return
   if (free && !guided) {
     goalPoint = undefined
     changeText('objective-kind', 'FREE EXPLORATION')
@@ -4739,7 +4790,7 @@ function guideHome(p: Location) {
 function pointToGoal(p: Location) {
   placeLid()
   const marker = element('guide-arrow')
-  const t = goalPoint
+  const t = (screen === 'run' || screen === 'camp' ? surveyBook.focus : undefined) ?? goalPoint
   const distance = t ? Math.hypot(t.x - p.x, t.y - p.y) : 0
   const hidden =
     !t || !!sim?.guardian?.cinematic || (t === sim?.guardian?.foe && distance < 10) || distance < 1.65 || !!modalKind || claiming || panelOpen

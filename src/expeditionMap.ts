@@ -1,3 +1,7 @@
+import type { SurveyCover } from './world.ts'
+import { PLOTS } from './campLayout.ts'
+import { recipeRoute } from './recipeRoute.ts'
+import type { ItemKind } from './progression.ts'
 import { gate, seals } from './paths.ts'
 import type { CombatSim } from './combat.ts'
 import { BUILDINGS, type Building, type Progression } from './progression.ts'
@@ -14,13 +18,14 @@ const ink = {
   altar: '#94ddc8',
   home: '#a1d9bf',
   boss: '#ff805b',
+  ingredient: '#b3ec74',
 }
-type Pin = Point & { type: keyof typeof ink; label: string }
+export type Pin = Point & { anchor: Point; type: keyof typeof ink; label: string }
 export const eliasFire = { x: 0, y: 1.6 }
 export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue?: Point): Pin[] {
   const pins: Pin[] = []
   function add(p: Point, type: Pin['type'], label: string) {
-    pins.push({ x: p.x, y: p.y, type, label })
+    pins.push({ x: p.x, y: p.y, type, label, anchor: p })
   }
   if (sim.needleActive) add(sim.vaultSite, 'echo', 'Nadir’s Needle · Hidden inscription')
   if (sim.passage) {
@@ -49,12 +54,20 @@ export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue
   if (sim.perimeter) {
     for (const n of field.nodes) if (!isResource(n)) add(n, 'home', BUILDINGS[n.kind as Building].label)
   }
-  if (sim.guardian?.foe) add(sim.guardian.foe, 'boss', 'Ringbreaker')
+  if (sim.guardian?.foe?.active && sim.guardian.mode !== 'dead') add(sim.guardian.foe, 'boss', 'Ringbreaker')
   const boss = sim.enemies.find((e) => e.active && e.kind === 'boss')
-  if (boss) add(boss, 'boss', 'Warden')
+  if (boss && boss !== sim.guardian?.foe) add(boss, 'boss', 'Warden')
   else if (sim.activeObjective) {
     const o = sim.activeObjective
-    add(o, o.kind === 'passage' ? 'passage' : 'objective', o.label)
+    const locked = sim.sealRemaining(o)
+    const guard = o.id === 'door1' && sim.guardian && sim.guardian.mode !== 'dead'
+    const status =
+      locked > 0
+        ? ' · ' + (sim.passageGoal(o) - sim.kills) + ' kills or ' + Math.ceil(locked) + ' s'
+        : guard
+          ? ' · Ringbreaker'
+          : ''
+    add(o, o.kind === 'passage' ? 'passage' : 'objective', o.label + status)
   }
   if (echo) add(echo, 'echo', 'Echo Shard')
   if (rescue) add(rescue, 'rescue', sim.perimeter ? 'Elias · Hearth' : 'Sealed capsule')
@@ -70,17 +83,97 @@ export function sectorName(sim: CombatSim) {
   if (sim.passage) return sim.passage.name
   return sim.perimeter ? 'Hideout & woods' : sim.endless ? 'Endless' : missions[sim.stage - 1].places[sim.phase - 1]
 }
+const layers = { chest: 'Loot', altar: 'Trials', home: 'Buildings', echo: 'Echoes' }
+type Layer = keyof typeof layers
+export class SurveyBook {
+  zoom = false
+  hidden = new Set<Layer>()
+  recipe?: ItemKind
+  private waypoint?: Point
+  get tracking() {
+    return !!(this.recipe || this.waypoint)
+  }
+  private sector?: WeakRef<CombatSim>
+  private phase = -1
+  private room = -1
+  focus?: Pin
+  clear() {
+    this.waypoint = undefined
+    this.recipe = undefined
+    this.focus = undefined
+  }
+  follow(pin: Pin) {
+    const same = this.waypoint === pin.anchor
+    this.clear()
+    if (!same) this.waypoint = pin.anchor
+  }
+  track(id: ItemKind) {
+    const same = this.recipe === id
+    this.clear()
+    if (!same) this.recipe = id
+  }
+  read(sim: CombatSim, field: FieldWork, profile: Progression, echo?: Point, rescue?: Point) {
+    const room = sim.passage?.room ?? -1
+    if (this.sector?.deref() !== sim || this.phase !== sim.phase || this.room !== room) {
+      this.sector = new WeakRef(sim)
+      this.phase = sim.phase
+      this.room = room
+      this.waypoint = undefined
+    }
+    const pins = fieldPins(sim, field, echo, rescue)
+    const recipe = this.recipe ? recipeRoute(this.recipe, profile.state, sim, field) : undefined
+    if (!recipe) this.recipe = undefined
+    const node = recipe?.node
+    if (node && isResource(node))
+      pins.push({ x: node.x, y: node.y, type: 'ingredient', label: recipe!.target!, anchor: node })
+    const tracked = this.waypoint ?? node
+    const pin = tracked && pins.find((a) => a.anchor === tracked)
+    if (!pin) this.waypoint = undefined
+    // Combat objectives always take precedence. Tracked supplies resume when safe.
+    const urgent = !!(
+      sim.finale ||
+      sim.trial ||
+      sim.passage ||
+      (sim.guardian?.mode === 'dead' && sim.activeObjective?.id === 'door1') ||
+      sim.guardian?.foe?.active ||
+      pins.some((a) => a.type === 'boss')
+    )
+    this.focus = urgent ? undefined : pin
+    const visible = pins.filter((p) => p === pin || !this.hidden.has(p.type as Layer))
+    return {
+      pins: visible,
+      recipe,
+      pin,
+      urgent,
+      layers: (Object.keys(layers) as Layer[]).filter((layer) => pins.some((p) => p.type === layer)),
+    }
+  }
+}
+
 /** North is -y, matching the compass. Use the same metre scale for both axes. */
-export function drawSurvey(canvas: HTMLCanvasElement, sim: CombatSim, pins: Pin[], target?: Point) {
+export function drawSurvey(
+  canvas: HTMLCanvasElement,
+  sim: CombatSim,
+  pins: Pin[],
+  target?: Point,
+  zoom = false,
+  cover: readonly SurveyCover[] = [],
+  onPin?: (pin: Pin, x: number, y: number) => void,
+) {
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   const w = canvas.width,
     small = w < 300,
     radius = sim.arenaRadius
-  const scale = (w * 0.44) / radius,
+  const span = w * 0.44,
+    scale = (span / radius) * (zoom ? 2 : 1),
     u = small ? 1 : 2.1
-  const x = (p: Point) => w / 2 + p.x * scale,
-    y = (p: Point) => w / 2 + p.y * scale
+  const cx = w / 2 - (zoom ? sim.player.x * scale : 0),
+    cy = w / 2 - (zoom ? sim.player.y * scale : 0)
+  const x = (p: Point) => cx + p.x * scale,
+    y = (p: Point) => cy + p.y * scale
+  const factor = (p: Point) =>
+    zoom ? Math.min(1, (span - u * 9) / (Math.hypot(p.x - sim.player.x, p.y - sim.player.y) * scale || 1)) : 1
   const disc = (a: number, b: number, r: number, color: string, outline = '') => {
     ctx.beginPath()
     ctx.arc(a, b, r, 0, Math.PI * 2)
@@ -97,20 +190,46 @@ export function drawSurvey(canvas: HTMLCanvasElement, sim: CombatSim, pins: Pin[
   disc(w / 2, w / 2, w * 0.44, '#12292b', '#547575')
   ctx.save()
   ctx.clip()
+  if (zoom) disc(cx, cy, radius * scale, '#153536', '#b29160')
   ctx.beginPath()
   for (let n = 0; n < radius; n += 10) {
     for (const dir of [-1, 1]) {
-      const d = w / 2 + dir * n * scale
-      ctx.moveTo(d, 0)
-      ctx.lineTo(d, w)
-      ctx.moveTo(0, d)
-      ctx.lineTo(w, d)
+      const d = dir * n * scale
+      ctx.moveTo(cx + d, 0)
+      ctx.lineTo(cx + d, w)
+      ctx.moveTo(0, cy + d)
+      ctx.lineTo(w, cy + d)
     }
   }
   ctx.lineWidth = u * 0.75
   ctx.strokeStyle = '#6e9a973c'
   ctx.stroke()
   if (!small) {
+    for (const item of cover) {
+      const a = cx + item.x * scale,
+        b = cy + item.z * scale
+      const r = Math.max(u * 1.35, item.radius * scale)
+      if (item.kind === 'tree') {
+        disc(a, b, r * 1.55, '#60967752')
+        disc(a, b, r * 0.64, '#94bf9766')
+      } else {
+        disc(a, b, r, item.kind === 'rock' ? '#9eacac5c' : '#88dce088', '#c9dded2e')
+      }
+    }
+    if (sim.perimeter) {
+      for (const plot of Object.values(PLOTS)) {
+        ctx.save()
+        ctx.translate(cx + plot.x * scale, cy + plot.z * scale)
+        ctx.rotate(-plot.angle)
+        ctx.fillStyle = '#d5bc7944'
+        ctx.strokeStyle = '#d5bc7999'
+        ctx.beginPath()
+        ctx.rect((-plot.width * scale) / 2, (-plot.depth * scale) / 2, plot.width * scale, plot.depth * scale)
+        ctx.fill()
+        ctx.stroke()
+        ctx.restore()
+      }
+    }
     for (const trap of sim.traps)
       if (trap.phase === sim.phase) disc(x(trap), y(trap), scale * 1.1, '#d973431f', '#dc744780')
   }
@@ -130,11 +249,46 @@ export function drawSurvey(canvas: HTMLCanvasElement, sim: CombatSim, pins: Pin[
       disc(x(e), y(e), small ? 1.9 : 4, '#fa796b')
     }
   ctx.restore()
-  const labels = { objective: '!', passage: '↓', echo: '◆', rescue: '+', boss: '!', home: '⌂', chest: '▪', altar: '△' }
+  if (!small) {
+    ctx.save()
+    ctx.translate(w / 2, w / 2)
+    for (let i = 0; i < 64; i++) {
+      ctx.rotate(Math.PI / 32)
+      if ((i + 1) % 16 === 0) continue
+      ctx.beginPath()
+      ctx.moveTo(0, -w * 0.486)
+      ctx.lineTo(0, -w * ((i + 1) % 4 === 0 ? 0.466 : 0.478))
+      ctx.strokeStyle = (i + 1) % 4 === 0 ? '#d6b77d' : '#779086'
+      ctx.lineWidth = u * 0.7
+      ctx.stroke()
+    }
+    ctx.restore()
+    ctx.font = 'bold 20px monospace'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = '#bcab8b'
+    ctx.fillText('W', w * 0.036, w / 2)
+    ctx.fillText('E', w * 0.964, w / 2)
+    ctx.fillText('S', w / 2, w * 0.964)
+  }
+  const labels = {
+    ingredient: '✦',
+    objective: '!',
+    passage: '↓',
+    echo: '◆',
+    rescue: '+',
+    boss: '!',
+    home: '⌂',
+    chest: '▪',
+    altar: '△',
+  }
   for (const pin of pins) {
-    const a = x(pin),
-      b = y(pin),
+    const f = factor(pin)
+    if (f < 1 && pin !== target) continue
+    const a = w / 2 + (x(pin) - w / 2) * f,
+      b = w / 2 + (y(pin) - w / 2) * f,
       r = (pin.type === 'chest' || pin.type === 'home' || pin.type === 'altar' ? 5 : 9) * u
+    onPin?.(pin, a, b)
     disc(a, b, r, ink[pin.type], '#09191c')
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
@@ -142,7 +296,10 @@ export function drawSurvey(canvas: HTMLCanvasElement, sim: CombatSim, pins: Pin[
     ctx.fillStyle = '#061d23'
     ctx.fillText(labels[pin.type], a, b + 0.5 * u)
   }
-  if (target) disc(x(target), y(target), 12 * u, 'transparent', '#fff4ba')
+  if (target) {
+    const f = factor(target)
+    disc(w / 2 + (x(target) - w / 2) * f, w / 2 + (y(target) - w / 2) * f, 12 * u, 'transparent', '#fff4ba')
+  }
   disc(x(p), y(p), 6 * u, '#72ffdc', '#0b1c22')
   disc(x(p), y(p), 2.6 * u, '#fff')
   ctx.font = 'bold ' + (small ? 14 : 27) + 'px monospace'
@@ -152,38 +309,161 @@ export function drawSurvey(canvas: HTMLCanvasElement, sim: CombatSim, pins: Pin[
   ctx.fillText('N', w / 2, w * 0.043)
 }
 
-export function mapView(sim: CombatSim, pins: Pin[], goal?: Point) {
+export function mapView(
+  sim: CombatSim,
+  book: SurveyBook,
+  read: () => ReturnType<SurveyBook['read']>,
+  goal: Point | undefined,
+  onTrack: () => void,
+  cover: readonly SurveyCover[] = [],
+) {
   const node = document.createElement('section')
   node.className = 'sector-map'
-  const route = sim.route
-    ? missions[sim.stage - 1].places
-        .map((s, i) => '<span class="' + (sim.phase === i + 1 ? 'here' : '') + '">' + (i + 1) + ' · ' + s + '</span>')
-        .join('')
-    : ''
   const d = (p: Point) => Math.ceil(Math.hypot(p.x - sim.player.x, p.y - sim.player.y))
-  const rows = pins.filter((a) => a.type !== 'home' || sim.inCamp).sort((a, b) => d(a) - d(b))
-  const key = (a: Pin) => a.label
-  const listed = new Set<string>()
-  node.innerHTML =
-    '<div><canvas width="660" height="660" aria-label="Sector map, north up"></canvas><div class="map-key">● Liv　<b>● Hostile</b>　Grid 10 m</div></div><div class="bearings"><small>' +
-    sectorName(sim) +
-    '</small>' +
-    (route ? '<div class="sector-route">' + route + '</div>' : '') +
-    (goal ? '<p>Tracking · ' + d(goal) + ' m</p>' : '') +
-    rows
-      .filter((a) => !listed.has(key(a)) && listed.add(key(a)))
-      .map(
-        (a) =>
-          '<div class="pin-row"><i style="background:' +
-          ink[a.type] +
-          '"></i>' +
-          a.label +
-          '<b>' +
-          d(a) +
-          ' m</b></div>',
+  const bearing = (p: Point) =>
+    ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][
+      Math.round((Math.atan2(p.x - sim.player.x, sim.player.y - p.y) * 4) / Math.PI + 8) % 8
+    ]
+  const create = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = '') => {
+    const e = document.createElement(tag)
+    e.className = cls
+    e.textContent = text
+    return e
+  }
+  function paint(focus = '') {
+    const { pins, recipe, pin, urgent, layers: available } = read()
+    const target = book.focus ?? goal
+    const chart = create('div', 'survey-plot'),
+      bearings = create('div', 'bearings')
+    const canvas = create('canvas', '')
+    canvas.width = canvas.height = 660
+    canvas.setAttribute('aria-label', 'Sector map, north up')
+    const controls = create('div', 'survey-controls')
+    const buttons = new Map<string, HTMLButtonElement>()
+    const control = (name: string, text: string, pressed: boolean, change: () => void) => {
+      const b = create('button', 'map-tool', text)
+      b.type = 'button'
+      b.setAttribute('aria-pressed', String(pressed))
+      b.onclick = () => {
+        change()
+        paint(name)
+      }
+      buttons.set(name, b)
+      return b
+    }
+    controls.append(
+      control('zoom', book.zoom ? '2× · Liv' : '1× · Area', book.zoom, () => {
+        book.zoom = !book.zoom
+      }),
+    )
+    for (const name of available) {
+      controls.append(
+        control(name, layers[name], !book.hidden.has(name), () => {
+          if (book.hidden.has(name)) book.hidden.delete(name)
+          else book.hidden.add(name)
+        }),
       )
-      .join('') +
-    '</div>'
-  drawSurvey(node.querySelector('canvas')!, sim, pins, goal)
+    }
+    const key = create('div', 'map-key')
+    key.append('● Liv　', create('b', '', '● Hostile'), '　Grid 10 m')
+    chart.append(canvas, key, controls)
+    const floor = sim.passage
+      ? sim.passage.archive
+        ? 'Vault'
+        : 'Room ' + (sim.passage.room + 1) + '/3'
+      : sim.route
+        ? 'Sector ' + sim.phase + '/3'
+        : sim.endless
+          ? 'Depth ' + sim.depth
+          : 'Camp'
+    bearings.append(create('div', 'survey-title', floor + '  /  ' + sectorName(sim)))
+    if (sim.route) {
+      const road = create('div', 'sector-route')
+      missions[sim.stage - 1].places.forEach((s, i) =>
+        road.append(create('span', sim.phase === i + 1 ? 'here' : '', i + 1 + ' · ' + s)),
+      )
+      bearings.append(road)
+    }
+    if (recipe) {
+      const list = create('section', 'recipe-stock')
+      list.append(create('strong', '', recipe.label), create('p', '', recipe.hint))
+      for (const row of recipe.rows) {
+        const enough = row.held + row.pack >= row.need
+        const line = create('div', enough ? 'met' : 'short')
+        line.append(
+          create('span', '', row.label),
+          create('b', '', row.held + (row.pack ? ' + ' + row.pack : '') + ' / ' + row.need),
+        )
+        list.append(line)
+      }
+      if (recipe.rows.some((row) => row.pack)) list.append(create('p', '', 'Camp + carried / required'))
+      const risk = recipe.rows.filter((r) => r.risk).map((r) => r.risk + ' ' + r.label)
+      if (risk.length) list.append(create('p', 'risk', 'At risk on death · ' + risk.join(', ')))
+      bearings.append(list)
+    }
+    if (target)
+      bearings.append(
+        create(
+          'p',
+          'map-tracking',
+          (book.focus?.label ?? 'Current objective') + ' · ' + d(target) + ' m ' + bearing(target),
+        ),
+      )
+    if (pin || recipe) {
+      if (urgent && pin) bearings.append(create('p', '', 'Follow the main objective first.'))
+      bearings.append(
+        control('clear', recipe ? 'Stop tracking recipe' : 'Clear waypoint', false, () => {
+          book.clear()
+          onTrack()
+        }),
+      )
+    }
+    const choices = new Map<Pin, HTMLButtonElement>()
+    const rows = pins.slice().sort((a, b) => d(a) - d(b))
+    rows.forEach((a, i) => {
+      const clickable = !sim.passage && ['home', 'altar', 'chest', 'echo', 'rescue'].includes(a.type)
+      const row = clickable
+        ? control('pin' + i, '', a === pin, () => {
+            book.follow(a)
+            onTrack()
+          })
+        : create('div', '')
+      row.className = 'pin-row'
+      const dot = create('i', '')
+      dot.style.background = ink[a.type]
+      row.append(dot, create('span', '', (a === pin ? '✓ ' : '') + a.label), create('b', '', d(a) + ' m ' + bearing(a)))
+      if (row instanceof HTMLButtonElement) {
+        row.title = a === pin ? 'Stop tracking' : (recipe ? 'Replace recipe with ' : 'Track ') + a.label
+        choices.set(a, row)
+      }
+      bearings.append(row)
+    })
+    node.replaceChildren(chart, bearings)
+    const marks: { pin: Pin; x: number; y: number }[] = []
+    drawSurvey(canvas, sim, pins, target, book.zoom, cover, (pin, x, y) => marks.push({ pin, x, y }))
+    if (choices.size)
+      canvas.onclick = (event) => {
+        // object-fit:contain leaves gutters in landscape. Use the actual square, at either zoom.
+        const rect = canvas.getBoundingClientRect(),
+          size = Math.min(rect.width, rect.height)
+        if (!size) return
+        const px = event.clientX - rect.left - rect.width / 2,
+          py = event.clientY - rect.top - rect.height / 2
+        let best = 16,
+          hit: Pin | undefined
+        for (const mark of marks) {
+          const dx = px - (mark.x / canvas.width - 0.5) * size,
+            dy = py - (mark.y / canvas.height - 0.5) * size
+          const gap = Math.hypot(dx, dy)
+          if (gap <= best) {
+            best = gap
+            hit = mark.pin
+          }
+        }
+        if (hit) choices.get(hit)?.click()
+      }
+    if (focus) (buttons.get(focus) ?? buttons.get('zoom'))?.focus({ preventScroll: true })
+  }
+  paint()
   return node
 }

@@ -404,6 +404,7 @@ function* groundMesh(theme: Theme, random: () => number): Work<THREE.Mesh<THREE.
   return mesh
 }
 
+export type SurveyCover = Readonly<Pick<Scenery, 'x' | 'z' | 'kind' | 'radius'>>
 type Scenery = {
   x: number
   z: number
@@ -1204,6 +1205,19 @@ export class World {
     this.debrisCursor = 0
     this.debrisActive = 0
     for (const fragment of this.debris) fragment.life = 0
+  }
+
+  /** Snapshot only for the paused map. A tree can occupy several collision cells. */
+  surveyCover(radius: number): SurveyCover[] {
+    const entries: SurveyCover[] = []
+    for (const [cell, bucket] of this.scenery) {
+      for (const prop of bucket) {
+        if (prop.health <= 0 || prop.x ** 2 + prop.z ** 2 > radius ** 2) continue
+        if (cell === sceneryKey(sceneryCell(prop.x), sceneryCell(prop.z)))
+          entries.push({ x: prop.x, z: prop.z, radius: prop.radius, kind: prop.kind })
+      }
+    }
+    return entries
   }
 
   private addScenery(prop: Scenery) {

@@ -393,6 +393,7 @@ export function weaponStats(
 export class HideoutPanel {
   private implant: keyof typeof IMPLANTS = 'infrared-optics'
   survey?: () => HTMLElement | undefined
+  recipeTracker?: { current: () => ItemKind | undefined; toggle: (id: ItemKind) => void }
   /** Opens the machine with three wheels. */
   cutting?: () => void
   reliquary?: () => void
@@ -1661,7 +1662,9 @@ export class HideoutPanel {
         'forge-' + id,
         owned.length ? 'Forge again' : 'Forge',
         () => {
-          return this.progression.forge(id)
+          const made = this.progression.forge(id)
+          if (made && this.recipeTracker?.current() === id) this.recipeTracker.toggle(id)
+          return made
         },
         !ready,
         recipe.label + ' is in your backpack.',
@@ -1669,6 +1672,20 @@ export class HideoutPanel {
       if (owned.length) craft.classList.add('hideout-secondary')
       craft.setAttribute('aria-label', 'Forge ' + recipe.label + (owned.length ? ' again' : ''))
       entry.actions.append(craft)
+      const tracker = this.recipeTracker
+      if (tracker && plan.known) {
+        const selected = tracker.current() === id
+        const follow = choice('recipe-' + id, selected ? 'Unpin' : 'Track on map', undefined, () => {
+          tracker.toggle(id)
+          this.message = selected
+            ? 'Recipe unpinned.'
+            : recipe.label + ' · Map shows the nearest missing supply and your stock.'
+          this.render()
+        })
+        follow.setAttribute('aria-pressed', String(selected))
+        follow.setAttribute('aria-label', (selected ? 'Unpin ' : 'Track on map · ') + recipe.label)
+        entry.actions.append(follow)
+      }
       bench.append(entry.view)
     }
     return view

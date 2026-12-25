@@ -62,3 +62,8 @@ export const carries = (breed: Breed | undefined, kind: EnemyKind): Good => (bre
 
 /** One armful, in as few pieces as still look like an armful. */
 export const pieces = (amount: number) => Math.min(3, Math.max(1, Math.ceil(amount / 2)))
+
+/** What the recipe ledger can count on even if the expedition ends in defeat. */
+export function bankedOnLoss(kind: Good, count: number) {
+  return kind === 'essence' || kind === 'goldOre' ? count : Math.floor(count / 2)
+}

@@ -81,6 +81,18 @@ A pine falls in the direction of the last shot. Lure a pack past the trunk and s
 
 **The Last Lumberjack** pays 14 coins, 8 wood and 3 essence for three hits with falling trees. Return through the shield or finish the run to bank your progress, then claim the contract in Hearth → Quests.
 
+## Reading the field map
+
+Open **Map** from pause or tap the minimap. Switch between the whole sector and **2×** around Liv. North stays up and the grid is always 10 metres. The paused survey shows intact trees, stone cover and camp plots. Toggle the marker layers under the compass. The selected marker stays visible even when its layer is off.
+
+Tap a chest, cache, shrine, side quest or building on the map or in the distance list to follow it. Choosing a new destination replaces the previous one. The arrow switches back to combat during a trial or boss fight. A collected chest or a change of sector clears the old waypoint. Filters and zoom stay set while you play.
+
+### Track a recipe
+
+At the Forge, choose **Track on map** beside a known recipe. The green star marks the nearest available deposit of a missing material. It moves to the next deposit as supplies are collected. When all requirements are met the camp marker leads to the Forge. If a sector lacks the missing resource the main objective remains available.
+
+The ledger reads **camp + carried / required**. The orange line lists losses on death. Liv keeps all essence and gold ore and half the other carried resources, rounded down. Extract or win to keep the full load. Precision parts, Anchor silk and Star alloy are checked separately. The recipe stays pinned across runs in this session until crafted, replaced or unpinned.
+
 ## Campaign and the Hideout
 
 The campaign has four maps with three sectors each, about eight minutes per map. The objective panel shows how to charge the stone, break the marked vein, open passages and activate the time relay. Each passage stays sealed until enough Wardens have fallen, or until the sector clock on the panel runs out. Defeat the map's Warden to win. Track the purple Echo Shard in sector two of each of the first three maps to unlock the third ending. Memories persist across runs.

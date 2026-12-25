@@ -237,3 +237,146 @@
   font: bold 26px Georgia;
   text-shadow: 0 0 12px #61e1ed;
 }
+
+.sector-map .survey-plot {
+  align-self: start;
+  min-width: 0;
+}
+.survey-title {
+  color: #f0cd90;
+  font: 600 15px/1.35 var(--mono);
+  overflow-wrap: anywhere;
+}
+.sector-map .bearings {
+  min-width: 0;
+}
+.sector-map .survey-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  justify-content: center;
+  margin: 10px auto;
+}
+.log-body .sector-map button {
+  min-height: 40px;
+  font: 600 14px/1.3 system-ui;
+  color: #c3d5d4;
+  text-transform: none;
+  padding: 8px;
+  margin-block: 3px;
+  background: #102427;
+  border: 1px solid #495d5d;
+  letter-spacing: normal;
+}
+.log-body .sector-map .survey-controls button {
+  width: auto;
+  margin: 0;
+  justify-content: center;
+}
+.log-body .sector-map button[aria-pressed='true'] {
+  border-color: #75c4ac;
+  background: #143b39;
+  color: #a0fadd;
+}
+.log-body .sector-map button:focus-visible {
+  outline: 2px solid #efcc86;
+  outline-offset: -3px;
+}
+.sector-map .pin-row i {
+  flex: 0 0 10px;
+}
+.sector-map .pin-row span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.sector-map .pin-row b {
+  font-size: 11px;
+}
+.sector-map .recipe-stock {
+  border: 1px solid #85704e;
+  padding: 10px 12px;
+  background: linear-gradient(120deg, #332c20, #142828);
+  margin: 10px 0;
+}
+.recipe-stock strong {
+  color: #f8d69b;
+  font: 600 20px/1.2 var(--display);
+}
+.recipe-stock > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 14px;
+  padding: 3px 0;
+}
+.recipe-stock b {
+  font: 600 13px/1.5 var(--mono);
+  white-space: nowrap;
+}
+.recipe-stock .met b,
+#modal-content .log-body p.map-tracking {
+  color: #91f5dd;
+}
+.recipe-stock .short b,
+#modal-content .log-body .recipe-stock p.risk {
+  color: #ffba83;
+}
+
+/* Keep the compass visible while scrolling a long list of bearings. */
+@media (min-width: 701px) {
+  .sector-map .survey-plot {
+    position: sticky;
+    top: 0;
+  }
+}
+@media (min-width: 640px) and (max-height: 520px) {
+  #modal-content[data-view='logbook']:has(.sector-map) {
+    max-height: 97dvh;
+    padding: 6px 12px;
+  }
+  #modal-content:has(.sector-map) .log-tabs {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    margin: 4px 0;
+  }
+  #modal-content:has(.sector-map) :is(.log-tabs, .log-actions, .log-head) button {
+    min-height: 32px;
+    padding: 4px;
+    font-size: 13px;
+  }
+  #modal-content:has(.sector-map) .log-actions {
+    margin-top: 4px;
+  }
+  #modal-content:has(.sector-map) .log-body {
+    padding-bottom: 0;
+  }
+  .sector-map {
+    grid-template-columns: 44% 1fr;
+    align-items: start;
+  }
+  .sector-map .survey-plot {
+    position: sticky;
+    top: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 82px;
+    gap: 3px;
+  }
+  .sector-map .survey-plot canvas {
+    max-height: max(102px, calc(97dvh - 181px));
+  }
+  .sector-map .map-key {
+    grid-column: 1 / -1;
+    font-size: 11px;
+  }
+  .sector-map .survey-controls {
+    grid-area: 1/2;
+    align-content: center;
+    gap: 4px;
+    margin: 0;
+  }
+  .log-body .sector-map .survey-controls button {
+    width: 100%;
+    padding: 4px;
+    min-height: 33px;
+    font-size: 12px;
+  }
+}
