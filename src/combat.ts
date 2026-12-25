@@ -1593,6 +1593,21 @@ export class CombatSim {
   private freshCard?: string
   private readonly bonuses: NonNullable<CombatOptions['bonuses']>
   private readonly cyber: ReturnType<typeof cyberStats>
+  private readonly watch: number
+  private readonly shore: number
+  sunWard = 0
+  lureUntil = 0
+  private lureX = 0
+  private lureY = 0
+  private tideImage(mirror: boolean) {
+    if (this.inCamp || this.pursuit || this.shore < (mirror ? 6 : 4)) return
+    const frames = mirror ? 75 : 36
+    if (this.lureUntil >= this.tick + frames) return
+    this.lureX = this.player.x
+    this.lureY = this.player.y
+    this.lureUntil = this.tick + frames
+    this.garbAct(mirror ? 'reflection' : 'tide', this.lureX, this.lureY, frames * STEP, 'ice')
+  }
   private readonly kestrel: boolean
   /** The family she wears all six pieces of. */
   readonly garb?: SetId
@@ -1970,6 +1985,7 @@ export class CombatSim {
     this.dodgeWindow = 0
     this.answer(power)
     this.perfectDodges++
+    if (this.shore === 6) this.tideImage(true)
     this.count('slips')
     if (this.kestrel) this.player.dashCooldown *= 0.5
     if (this.attuned === 'time') {
@@ -3093,6 +3109,8 @@ export class CombatSim {
     const cyber = cyberStats(options.implants ?? {}, options.programs)
     this.cyber = cyber
     const gear = options.outfit
+    this.watch = gear?.sets.Sunwatch ?? 0
+    this.shore = gear?.sets.Shoreline ?? 0
     this.kestrel = gear?.kestrel === 6
     this.bastion = gear?.bastion === 6
     this.garb = SET_IDS.find((id) => gear?.sets[id] === 6)
@@ -4017,6 +4035,7 @@ export class CombatSim {
     this.dashVY = (y / magnitude) * velocity
     this.moveVX = 0
     this.moveVY = 0
+    if (this.stage === 4 && this.phase === 2 && this.route) this.tideImage(false)
     this.dodgeWindow = player.invulnerable <= 0 && !this.pursuit ? 7 : 0
     this.dashTimer = this.skills.includes('slide') ? 0.22 : 0.17
     if (this.skills.includes('rush')) this.tailwind = this.tick + 60
@@ -4105,7 +4124,11 @@ export class CombatSim {
         (this.tick < this.hornUntil ? HORN.speed : 1)
       // The scripted escape uses a fixed sprint and no profile upgrades.
       const speed =
-        stride * (this.pursuit ? this.baseMoveSpeed : runSpeed(rating)) * (player.blocking ? 0.57 : 1) * this.flies.slow
+        stride *
+        (this.shore >= 2 && !this.pursuit ? 1 + 0.12 * (1 - Math.abs(facing)) : 1) *
+        (this.pursuit ? this.baseMoveSpeed : runSpeed(rating)) *
+        (player.blocking ? 0.57 : 1) *
+        this.flies.slow
       // Brake faster on release or reversal than when building speed from rest.
       const braking = (x === 0 && y === 0) || x * this.moveVX + y * this.moveVY < -0.01
       // Split correction into the requested heading and remaining lateral
@@ -6449,6 +6472,24 @@ export class CombatSim {
         this.flies.fly(enemy, this.hive)
         continue
       }
+      if (
+        this.tick < this.lureUntil &&
+        (enemy.kind === 'grunt' || enemy.kind === 'shooter' || enemy.kind === 'ram') &&
+        !enemy.temper &&
+        !enemy.telegraph &&
+        !enemy.strike
+      ) {
+        const dx = this.lureX - enemy.x,
+          dy = this.lureY - enemy.y
+        const d2 = dx * dx + dy * dy
+        if (d2 < 36) {
+          const d = Math.sqrt(d2)
+          const u = Math.min(Math.max(0, d - 0.6), STEP * 2.35) / (d || 1)
+          enemy.x += dx * u
+          enemy.y += dy * u
+          continue
+        }
+      }
       if (enemy.breed) {
         this.stalk(enemy, SPECIES[enemy.breed])
         continue
@@ -7155,6 +7196,7 @@ export class CombatSim {
     }
     if (element === 'electric' && enemy.statusElement === 'ice' && enemy.statusTime > 0)
       impact *= this.cardLevel('shatterpoint') > 0 ? 1.7 + 0.05 * (this.strength('shatterpoint') - 1) : 1.35
+    if (this.watch >= 2 && (enemy.kind === 'brute' || enemy.kind === 'boss') && weapon !== 'enemy') impact *= 1.12
     if (enemy.kind === 'boss' && !this.bossExposed) impact *= 0.84
     if (enemy.kind === 'brute' && weapon !== 'katana' && this.ammoFor(weapon) !== 'armor') impact *= 0.78
     // A ranged shot that grazes a flyer tears through a wing instead of the body.
@@ -7242,6 +7284,16 @@ export class CombatSim {
       )
     }
     enemy.health -= impact
+    if (
+      this.watch >= 4 &&
+      (enemy.kind === 'brute' || enemy.kind === 'boss') &&
+      weapon !== 'enemy' &&
+      enemy.health <= enemy.maxHealth * 0.5 &&
+      enemy.health + impact > enemy.maxHealth * 0.5
+    ) {
+      this.sunWard = this.tick + 120
+      this.garbAct('ward', this.player.x, this.player.y, 1.3, 'fire')
+    }
     if (enemy.kind === 'boss') this.openFinale(enemy, weapon, element, zone, dx, dy, contact?.powerId, source)
     if (this.guardian?.foe === enemy) this.guardian.check(this.player)
     // Executioner: a foe left barely standing is cut down.
@@ -7689,6 +7741,10 @@ export class CombatSim {
     this.parryTimer = 0
     this.counterTimer = this.cyber.rebound ? 1.15 : 0.8
     player.guard = Math.min(player.maxGuard, player.guard + (this.cyber.rebound ? 18 : 10))
+    if (this.watch === 6) {
+      this.garbAct('daybreak', player.x, player.y, 3, 'fire')
+      this.shockwave(3, 16 * this.damageScale)
+    }
     if (this.bastion) this.shockwave(3.6, 22 * this.damageScale)
     if (this.cardLevel('thorns')) this.shockwave(3.2, 12 * this.strength('thorns'))
     if (this.skills.includes('mirror')) this.charge = Math.min(12, this.charge + 2)
@@ -7785,6 +7841,7 @@ export class CombatSim {
     damage *=
       BALANCE.incoming * (this.endless ? endlessThreat(this.elapsed, ENDLESS_SHARPENS) : threatDamage(this.threat))
     if (this.passage) damage *= this.passage.archive ? 0.7 : 0.55
+    if (this.tick < this.sunWard) damage *= 0.7
     damage *= 1 - 0.012 * this.grit
     damage *= 1 - Math.min(0.5, this.oath('keeper'))
     if (this.relic.id === 'whitewall') damage *= 0.45
@@ -7842,7 +7899,13 @@ export class CombatSim {
     }
   }
 
-  private garbAct(what: 'horn' | 'refusal' | 'husk', x: number, y: number, power: number, element: ElementId) {
+  private garbAct(
+    what: 'horn' | 'refusal' | 'husk' | 'reflection' | 'tide' | 'ward' | 'daybreak',
+    x: number,
+    y: number,
+    power: number,
+    element: ElementId,
+  ) {
     const event = this.emit('garb', x, y, 0.1, power, 0, 0, this.currentWeapon, element)
     if (event) event.source = what
   }
@@ -8292,7 +8355,12 @@ export class CombatSim {
       } else out.phase = player.health < player.maxHealth * 0.4 ? 'active' : 'ready'
     } else if (id === 'second-wind') out.phase = this.secondWindUsed ? 'spent' : 'ready'
     else if (id === 'garb') {
-      if (this.barrow) out.phase = this.refused ? 'spent' : 'ready'
+      if (this.watch === 6 || this.shore === 6) {
+        const left = (this.watch === 6 ? this.sunWard : this.lureUntil) - this.tick
+        out.phase = left > 0 ? 'active' : 'ready'
+        out.total = this.watch === 6 ? 2 : 1.25
+        out.left = Math.max(0, left) * STEP
+      } else if (this.barrow) out.phase = this.refused ? 'spent' : 'ready'
       else if (this.herla) {
         const on = this.tick < this.hornUntil
         out.phase = on ? 'active' : 'count'
@@ -9472,6 +9540,7 @@ export class CombatSim {
       (this.tuned('waterfall', 0) ? 1.45 : 1) *
       this.area
     const wave = this.emitPower('waterfall', player.x, player.y, 0.22, length, directionX, directionY, 'ice')
+    this.tideImage(false)
     if (wave) wave.halfWidth = width
     let fork = Infinity
     if (this.hasForm('waterfall')) {

@@ -156,6 +156,14 @@ const cloths: Record<SetId, readonly [Finish, Finish]> = {
     [0x641c29, 0.14, 0.07],
     [0xd6dbe4, 0.72, 0.14],
   ],
+  Sunwatch: [
+    [0x752d19, 0.68, 0.08],
+    [0xffbf4f, 0.7, 0.25],
+  ],
+  Shoreline: [
+    [0x134570, 0.16, 0.09],
+    [0x76e6fb, 0.45, 0.32],
+  ],
   Barrow: [
     [0x35605a, 0.5, 0.07],
     [0xc98f4b, 0.68, 0.16],
@@ -1061,6 +1069,36 @@ export class LivRig {
     this.pose({ time: 0 })
   }
 
+  // Snapshot the bone matrices once. Geometry and bind data stay shared with Liv.
+  captureMirror(prior?: THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>) {
+    const live = this.body
+    const copy =
+      prior ??
+      new THREE.SkinnedMesh(
+        live.geometry,
+        new THREE.MeshBasicMaterial({
+          color: 0x91faff,
+          transparent: true,
+          opacity: 0.46,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        }),
+      )
+    if (!prior) {
+      copy.bind(
+        new THREE.Skeleton(
+          live.skeleton.bones.map(() => new THREE.Bone()),
+          live.skeleton.boneInverses,
+        ),
+        live.bindMatrix,
+      )
+      copy.frustumCulled = false
+    }
+    live.updateWorldMatrix(true, true)
+    copy.skeleton.bones.forEach((b, i) => b.matrixWorld.copy(live.skeleton.bones[i].matrixWorld))
+    copy.visible = true
+    return copy
+  }
   // Tailor one indexed overlay to the existing skeleton. The bind matrices
   // are the original rest pose even if equipment changes midway through a step.
   private fitted?: THREE.SkinnedMesh
@@ -1088,7 +1126,7 @@ export class LivRig {
       const item = worn[slot]
       if (!item) continue
       const set = family(item)
-      const heavy = set === 'Bastion' || set === 'Barrow'
+      const heavy = set === 'Bastion' || set === 'Barrow' || set === 'Sunwatch'
       const [plate, piping] = cloths[set]
       const light: Finish = [gem(item), 0.22, 0.95]
       const focus: Finish = item.runeId ? [0xffde8a, 0.16, 1.3] : light
@@ -1168,6 +1206,16 @@ export class LivRig {
           }
           for (const y of [132, 186, 240])
             for (const s of [-1, 1]) p.pad(chest, piping, s * 52, y, 160 + (y - 132) * 0.18, 36, 8, 8, 9 * s)
+        } else if (set === 'Sunwatch') {
+          for (let i = 0; i < 12; i++) {
+            const a = (i * Math.PI) / 6
+            p.pad(chest, piping, Math.sin(a) * 78, 242 + Math.cos(a) * 78, 201 + Math.cos(a) * 18, 9, 29, 9, -i * 30)
+          }
+          p.pad(chest, focus, 0, 242, 208, 42, 42, 17)
+        } else if (set === 'Shoreline') {
+          for (let j = 0; j < 3; j++)
+            for (const side of [-1, 1])
+              p.pad(chest, piping, side * 76, 152 + j * 58, 164 + j * 11, 79, 10, 9, side * 24)
         } else if (set === 'Barrow') {
           // Rows of bronze scales, and the collar of the king.
           for (let i = 0; i < 4; i++)

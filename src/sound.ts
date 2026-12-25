@@ -539,7 +539,13 @@ export class GameSound {
 
   /** The powers of the buried clothes. */
   private garb(event: CombatEvent) {
-    if (event.source === 'horn') {
+    if (event.source === 'tide' || event.source === 'reflection') {
+      this.noise('tide-spray', 3800, 0.28, 0.09)
+      this.tone('tide-pull', 760, 245, 0.25, 0.08, 'sine')
+    } else if (event.source === 'daybreak' || event.source === 'ward') {
+      this.noise('ward-snap', 2400, 0.085, 0.14)
+      this.tone('ward-ring', 1570, 1290, 0.37, 0.09, 'triangle')
+    } else if (event.source === 'horn') {
       // A hunting horn: the fifth, then the octave above, with breath in it.
       for (const [i, f] of [146.8, 220, 293.7].entries()) {
         this.tone('horn-' + i, f * 0.985, f, 0.9 - i * 0.14, 0.17 - i * 0.03, 'sawtooth', i * 0.17)

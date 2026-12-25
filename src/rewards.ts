@@ -1325,6 +1325,34 @@ function weave(x: number, y: number, w: number, h: number, nx: number, ny: numbe
 const ember = (x: number, y: number, r: number) => gem(x, y, r, '8a2c0c', 'ff8a2a', 'fff0b0')
 const blood = (x: number, y: number, r: number) => gem(x, y, r, '4a0d18', 'd8344a', 'ffc0b8')
 const mound = (x: number, y: number, r: number) => gem(x, y, r, '1a2f5c', '6fa4ff', 'eaf6ff')
+function coastIcon(sun: boolean, slot: number) {
+  const dark = sun ? '552b1a' : '112746',
+    cloth = sun ? 'a35c23' : '236391',
+    edge = sun ? 'ffce65' : '73dfed',
+    gloss = sun ? 'fff4bc' : 'cdfeff'
+  const d = [
+    'M12 9L24 4 32 13 40 4 52 9 62 25 51 35 50 54 32 62 14 54 13 35 2 25Z',
+    'M14 4H50L56 52 40 60 32 32 24 60 8 52Z',
+    'M17 5H53L49 39 56 50 50 58H6Q4 44 23 38Z',
+    'M4 5L12 3Q32 42 52 3L60 5 41 30 55 42 32 63 9 42 23 30Z',
+    'M4 31A17 17 0 1 1 38 31A17 17 0 1 1 4 31 M12 31A9 9 0 1 0 30 31A9 9 0 1 0 12 31 M26 39A16 16 0 1 1 58 39A16 16 0 1 1 26 39 M34 39A8 8 0 1 0 50 39A8 8 0 1 0 34 39',
+    'M16 3L24 11 19 24 29 44 16 61 3 44 13 24 8 11ZM48 3L56 11 51 24 61 44 48 61 35 44 45 24 40 11Z',
+  ][slot]
+  const crest = sun
+    ? paint(edge, 'M0 -14L4 -5 13 -7 8 0 13 8 4 5 0 14 -4 5 -13 8 -8 0 -13 -7 -4 -5Z') +
+      paint(gloss, 'M0 -7L6 0 0 7 -6 0Z')
+    : paint(edge, 'M0 -14Q17 5 0 13Q-17 5 0 -14Z') + paint(gloss, 'M-1 -7Q-8 3 -2 6Z')
+  return (
+    `<path fill="#${cloth}" stroke="#${dark}" stroke-width="4" d="${d}"/><path fill="none" stroke="#${edge}" stroke-width="2" d="${d}"/>` +
+    (slot === 5 ? [16, 48] : [32])
+      .map(
+        (x) =>
+          `<g transform="translate(${x} ${[30, 17, 24, 41, 20, 43][slot]}) scale(${slot === 5 ? 0.72 : 1})">${crest}</g>`,
+      )
+      .join('') +
+    shine
+  )
+}
 const wearArt: Record<Extract<WearKind, `${string}-${string}`>, string> = {
   'wicker-coat':
     paint('3a2210', 'M16 7 26 3 32 11 38 3 48 7 61 25 50 32 53 59 32 63 11 59 14 32 3 25Z') +
@@ -1467,6 +1495,18 @@ const wearArt: Record<Extract<WearKind, `${string}-${string}`>, string> = {
       )
       .join('') + shine,
 
+  'watch-cuirass': coastIcon(true, 0),
+  'watch-plates': coastIcon(true, 1),
+  'watch-greaves': coastIcon(true, 2),
+  'watch-dial': coastIcon(true, 3),
+  'watch-rings': coastIcon(true, 4),
+  'watch-rays': coastIcon(true, 5),
+  'shore-coat': coastIcon(false, 0),
+  'shore-silk': coastIcon(false, 1),
+  'shore-boots': coastIcon(false, 2),
+  'shore-pearl': coastIcon(false, 3),
+  'shore-loops': coastIcon(false, 4),
+  'shore-drops': coastIcon(false, 5),
   'barrow-mail':
     paint('15242c', 'M14 8 25 4 32 9 39 4 50 8 63 24 53 35 54 58 32 63 10 58 11 35 1 24Z') +
     paint('3f6b63', 'M16 11 25 8 32 14 39 8 48 11 58 24 49 30 50 55 32 59 14 55 15 30 6 24Z') +

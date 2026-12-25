@@ -5,7 +5,7 @@ import type { Tuning } from './talents.ts'
 import { isWear, SETS, WEAR } from './sets.ts'
 
 /** Where the buried sets lie. */
-export const MAPS = ['Salisbury Plain', 'the Glass Desert', 'Antarctica'] as const
+export const MAPS = ['Salisbury Plain', 'the Glass Desert', 'Antarctica', 'Blåkulla'] as const
 
 export const phases: readonly (readonly Building[])[] = [
   ['hearth', 'home'],

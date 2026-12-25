@@ -492,3 +492,10 @@ Giza uses its own auto-targeting and dodge controls. Rail and Index work there. 
 Each trail starts at Base. Finish its three rooms to open Threat III on that trail. Win at the highest available threat to open VI, IX and XII in order. You can always replay a lower tier. Enemy health rises by a factor of 1.04 per threat point, up to 1.60×. Enemy counts, gates and campaign threat stay the same.
 
 Each room banks one fragment. The final room also pays one bonus fragment per tier, up to seven total for the whole trail. Each full trail still offers one stone. Older saves can confirm only the last recorded full trail, so previously cleared trails without that record need another Base win.
+
+### Blåkulla · Two buried sets
+
+Bring a piece home to copy its pattern. Each family fills six body slots. Four Sunwatch pieces and two Shoreline pieces can share one outfit.
+
+* **Sunwatch** raises damage against brutes and bosses by 12% at two pieces. Hit one across half health at four pieces to reduce incoming damage by 30% for two seconds. A perfect parry at six releases a three-metre flash.
+* **Shoreline** gives up to 12% more strafe speed while fighting. Four pieces distract nearby ordinary foot soldiers for 0.6 seconds with Waterfall or a dash in the Drowned Church. At six a perfect dodge leaves a mirror image for 1.25 seconds. Elites and attacks already winding up ignore it.

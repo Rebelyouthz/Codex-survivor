@@ -231,3 +231,17 @@ test('the rear glove stays on the Red Knot pommel through running cuts, preparat
     }
   rig.dispose()
 })
+test('Shoreline reuses one frozen pose without tracking the moving hero', () => {
+  const rig = new LivRig()
+  rig.root.position.x = 2
+  const before = rig.captureMirror()
+  const pos = before.skeleton.bones[0].matrixWorld.clone()
+  rig.root.position.x = 5
+  rig.root.updateMatrixWorld(true)
+  assert.ok(pos.equals(before.skeleton.bones[0].matrixWorld))
+  assert.equal(rig.captureMirror(before), before)
+  assert.ok(Math.abs(before.skeleton.bones[0].matrixWorld.elements[12] - pos.elements[12] - 3) < 1e-5)
+  before.skeleton.dispose()
+  before.material.dispose()
+  rig.dispose()
+})

@@ -47,7 +47,7 @@ const strikeDown = (sim: CombatSim, foe: ReturnType<typeof foeOf>, element: 'phy
 }
 const still = { moveX: 0, moveY: 0, aimX: 0, aimY: 1, attack: false }
 
-test('five families of six, one piece for every place on the body, each with its own picture', () => {
+test('seven families of six, one piece for every place on the body, each with its own picture', () => {
   for (const set of SET_IDS)
     assert.deepEqual(
       piecesOf(set)
@@ -55,8 +55,8 @@ test('five families of six, one piece for every place on the body, each with its
         .sort(),
       [...BODY_SLOTS].sort(),
     )
-  assert.equal(new Set(WEAR_KINDS.map((kind) => lootIcon(kind))).size, 30)
-  assert.equal(new Set(WEAR_KINDS.map((kind) => ITEMS[kind].label)).size, 30)
+  assert.equal(new Set(WEAR_KINDS.map((kind) => lootIcon(kind))).size, 42)
+  assert.equal(new Set(WEAR_KINDS.map((kind) => ITEMS[kind].label)).size, 42)
 })
 
 test('every level and every rarity makes every number of a piece bigger, enough to read', () => {
@@ -192,4 +192,41 @@ test('what the attribute page promises is what the point gives', () => {
     assert.notEqual(sheet[id].text(sheet[id].now), sheet[id].text(sheet[id].next), id)
   }
   assert.ok(standing(start).damage > 0 && RARITIES.length === 7)
+})
+
+test('Blåkulla drops both complete sets, and a 4+2 outfit keeps both effects', () => {
+  const found = new Set(Array.from({ length: 12 }, (_, i) => fieldWear(4, 1, i / 12, (i % 6) / 6)))
+  assert.deepEqual(found, new Set([...piecesOf('Sunwatch'), ...piecesOf('Shoreline')]))
+  const worn = dress('Sunwatch', 4),
+    shore = dress('Shoreline')
+  const mixed = outfitStats({ ...worn, rings: shore.rings, earrings: shore.earrings })
+  const sim = new CombatSim({ seed: 5, outfit: mixed })
+  assert.equal(sim['watch'], 4)
+  assert.equal(sim['shore'], 2)
+  assert.equal(sim.garb, undefined)
+  const heavy = foeOf(sim, 3, 0)
+  heavy.kind = 'brute'
+  heavy.health = 51
+  heavy.maxHealth = 100
+  sim['hit'](heavy, 8, 'katana', 'physical', 1, 0, 'core', 'attack')
+  assert.equal(sim.sunWard, sim.tick + 120)
+  const until = sim.sunWard
+  sim.tick++
+  sim['hit'](heavy, 8, 'katana', 'physical', 1, 0, 'core', 'attack')
+  assert.equal(sim.sunWard, until)
+})
+test('Daybreak stays local and Shoreline only lures on a perfect dodge at six', () => {
+  for (const count of [5, 6]) {
+    const sim = fighter('Sunwatch', count)
+    const near = foeOf(sim, 2, 0),
+      far = foeOf(sim, 4, 0)
+    near.health = far.health = 500
+    sim['parry'](5)
+    assert.equal(near.health < 500, count === 6)
+    assert.equal(far.health, 500)
+    const other = fighter('Shoreline', count)
+    other['dodgeWindow'] = 5
+    other['evade']()
+    assert.equal(other.lureUntil, count === 6 ? other.tick + 75 : 0)
+  }
 })

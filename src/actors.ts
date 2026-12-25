@@ -746,6 +746,7 @@ export class Actors {
   readonly effects = { blood: 1, density: coarsePointer ? 0.63 : 1 }
 
   private readonly root = new THREE.Group()
+  private image?: THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
   private readonly hero = buildHero()
   readonly pets = new PetsView()
   private readonly heroShadow = new THREE.Mesh(new THREE.CircleGeometry(0.65, 24).rotateX(-Math.PI / 2), contactShadow())
@@ -1175,6 +1176,7 @@ export class Actors {
     this.bloodied = 0
     for (const piece of this.pieces) piece.life = 0
     for (const fallen of this.fallen) fallen.life = 0
+    if (this.image) this.image.visible = false
     this.hero.rig.root.visible = false
     this.pets.clear()
     this.heroShadow.visible = false
@@ -1201,6 +1203,8 @@ export class Actors {
     this.omens.dispose()
     this.host.dispose()
     this.foes.dispose()
+    this.image?.skeleton.dispose()
+    this.image?.material.dispose()
     this.hero.disposeRelics()
     this.hero.rig.dispose()
     this.trail.dispose()
@@ -1529,6 +1533,21 @@ export class Actors {
   private garbActs(event: CombatEvent) {
     const { x, y, power } = event
     switch (event.source) {
+      case 'reflection':
+      case 'tide':
+        if (event.source === 'reflection') {
+          this.image = this.hero.rig.captureMirror(this.image)
+          if (!this.image.parent) this.root.add(this.image)
+        }
+        this.poolFx('ring', x, y, 0.11, 0, 0, 0, power, 2.4, WATER)
+        this.poolFx('ring', x, y, 0.13, 0, 0, 0, power * 0.78, 1.8, MOONLIT)
+        break
+      case 'daybreak':
+      case 'ward':
+        this.poolFx('ring', x, y, 0.22, 0, 0, 0, 0.4, power, GOLD)
+        this.poolFx('flare', x, y, 1.2, 0, 0, 0, 0.18, 0.77, GOLD)
+        this.burst(event, 12, GOLD, 3)
+        break
       case 'horn':
         // One long note: rings that run out low, and the dust of many hooves going past on both sides.
         for (let i = 0; i < 3; i++) this.poolFx('ring', x, y, 0.16 + i * 0.1, 0, 0, 0, 0.5 + i * 0.16, 3.4 + i * 2.1, i ? OXBLOOD : MARROW)
@@ -4301,6 +4320,11 @@ export class Actors {
       }
     }
 
+    if (this.image?.visible) {
+      const left = sim.lureUntil - sim.tick
+      this.image.visible = left > 0
+      this.image.material.opacity = Math.max(0, Math.min(0.48, left / 45))
+    }
     this.pets.update(sim, dt)
     if (sim.pet) this.tend(sim.pet, dt)
 

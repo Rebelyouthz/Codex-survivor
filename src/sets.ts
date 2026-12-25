@@ -1,9 +1,9 @@
 /**
- * The five families of clothing, piece by piece. Two come from Liv's own forge. The other three were
+ * The seven families of clothing, piece by piece. Two come from Liv's own forge. The other five were
  * worn by those who lie under the maps, and are mostly found where they fell.
  * Everything about a piece stands here: what it is called, what it costs and what it gives.
  */
-export const SET_IDS = ['Kestrel', 'Bastion', 'Wicker', 'Herla', 'Barrow'] as const
+export const SET_IDS = ['Kestrel', 'Bastion', 'Wicker', 'Herla', 'Barrow', 'Sunwatch', 'Shoreline'] as const
 export type SetId = (typeof SET_IDS)[number]
 export type GearSlot = 'armor' | 'trousers' | 'boots' | 'amulet' | 'rings' | 'earrings'
 /** What each gain is called after its number. */
@@ -65,7 +65,7 @@ export type GearSet = {
   two: Partial<Record<GearStat, number>>
   four: Partial<Record<GearStat, number>>
   /** The map whose caches and chests hold it. */
-  stage?: 1 | 2 | 3
+  stage?: 1 | 2 | 3 | 4
 }
 export const SETS: Record<SetId, GearSet> = {
   Kestrel: {
@@ -105,6 +105,34 @@ export const SETS: Record<SetId, GearSet> = {
     two: { damage: 6 },
     four: { rate: 6 },
     stage: 2,
+  },
+  Sunwatch: {
+    id: 'Sunwatch',
+    lore: 'The watch kept the last light in the dents in their shields.',
+    bent: 'Break plates and hold the line',
+    tint: '#ffc15a',
+    notes: [
+      '+12% damage to brutes and bosses',
+      'Crack half health on a heavy target for 30% protection for 2 s',
+      'Perfect parry flashes in a 3 m radius · 16 power',
+    ],
+    two: {},
+    four: {},
+    stage: 4,
+  },
+  Shoreline: {
+    id: 'Shoreline',
+    lore: 'In the drowned church the tide still remembers her footsteps.',
+    bent: 'Slip past a crowd',
+    tint: '#76e6fb',
+    notes: [
+      '+12% strafe speed at right angles',
+      'Waterfall or a dash in the Drowned Church distracts nearby foot soldiers for 0.6 s',
+      'Perfect dodge leaves a mirror lure for 1.25 s',
+    ],
+    two: {},
+    four: {},
+    stage: 4,
   },
   Barrow: {
     id: 'Barrow',
@@ -176,6 +204,25 @@ export const WEAR = {
   'barrow-treads': cut('Barrow', 'boots', 'Cairn Treads', { stone: 7, ore: 2 }, { guard: 7, area: 1.8 }),
   'barrow-torc': cut('Barrow', 'amulet', 'King’s Torc', { ore: 4, essence: 4 }, { haste: 3 }),
   'barrow-oaths': cut('Barrow', 'rings', 'Oath Rings', { ore: 4, essence: 3 }, { area: 3.2 }),
+  'watch-cuirass': cut(
+    'Sunwatch',
+    'armor',
+    'Meridian Cuirass',
+    { ore: 6, essence: 2, scrap: 3 },
+    { damage: 1.6 },
+    [11, 3, 37],
+  ),
+  'watch-plates': cut('Sunwatch', 'trousers', 'Dusk Faulds', { ore: 4, scrap: 3 }, { guard: 6, health: 6 }),
+  'watch-greaves': cut('Sunwatch', 'boots', 'Sunstriders', { ore: 5, stone: 3 }, { guard: 5, speed: 0.09 }),
+  'watch-dial': cut('Sunwatch', 'amulet', 'Noon Dial', { ore: 3, essence: 4 }, { damage: 2.8, area: 1.2 }),
+  'watch-rings': cut('Sunwatch', 'rings', 'Oath of Ash', { ore: 4, essence: 3 }, { damage: 2, rate: 1.7 }),
+  'watch-rays': cut('Sunwatch', 'earrings', 'Last Rays', { scrap: 4, essence: 3 }, { guard: 5, haste: 1.6 }),
+  'shore-coat': cut('Shoreline', 'armor', 'Tide Coat', { wood: 4, scrap: 5, essence: 2 }, { speed: 0.1 }, [8, 2, 24]),
+  'shore-silk': cut('Shoreline', 'trousers', 'Seasilk Breeches', { wood: 4, scrap: 3 }, { speed: 0.07, evasion: 1.5 }),
+  'shore-boots': cut('Shoreline', 'boots', 'Reefwalkers', { scrap: 5, wood: 3 }, { speed: 0.17, rate: 1.4 }),
+  'shore-pearl': cut('Shoreline', 'amulet', 'Salt Pearl', { ore: 3, essence: 4 }, { reach: 0.29, haste: 1.4 }),
+  'shore-loops': cut('Shoreline', 'rings', 'Undertow Loops', { ore: 4, essence: 3 }, { rate: 2.2, area: 1.5 }),
+  'shore-drops': cut('Shoreline', 'earrings', 'Rain Pendants', { scrap: 4, essence: 3 }, { evasion: 1.6, luck: 2 }),
   'barrow-coins': cut('Barrow', 'earrings', 'Eye Coins', { stone: 3, essence: 4 }, { health: 6, haste: 1.5 }),
 } as const satisfies Record<string, Cut>
 export type WearKind = keyof typeof WEAR
@@ -186,10 +233,11 @@ export const piecesOf = (set: SetId) => WEAR_KINDS.filter((kind) => WEAR[kind].s
 
 /** The six pieces that fall on a map, and past the last map whatever the deep holds. */
 export function fieldWear(stage: number, depth: number, roll: number, pick: number): WearKind {
-  const wild = SET_IDS[2 + Math.min(2, Math.floor(roll * 3))]!
-  const home = SET_IDS.find((id) => SETS[id].stage === stage) ?? wild
+  const wild = SET_IDS[2 + Math.min(4, Math.floor(roll * 5))]!
+  const home =
+    stage === 4 ? (roll < 0.5 ? 'Sunwatch' : 'Shoreline') : (SET_IDS.find((id) => SETS[id].stage === stage) ?? wild)
   // Mostly the map's own, now and then a stranger's; deep in Endless anything at all.
-  const pool = piecesOf(depth > 3 || roll > 0.86 ? wild : home)
+  const pool = piecesOf(depth > 3 || (stage !== 4 && roll > 0.86) ? wild : home)
   return pool[Math.min(pool.length - 1, Math.floor(pick * pool.length))]!
 }
 /** How often a chest, by its grade, holds something to wear, and how good that is. */
