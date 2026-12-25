@@ -239,7 +239,7 @@ Dash unlocks at profile level 2. Weapon specials unlock at level 3. At the end o
 
 ## The sword school
 
-Hold aim for two cuts and a launcher. Release for a moment to restart the chain. Learn Second Draw and Last Word for an air catch and a fifth-hit thrust. In **Memory Weave**, scroll across the sixteen branch tabs and select a technique to see its cost, prerequisites and, for the sword forms, a looping demonstration.
+Hold aim for two cuts and a launcher. Watch the blade draw back for the next hit. Let go before contact to ease back into guard, then wait a moment to restart the chain. Learn Second Draw and Last Word for an air catch and a fifth-hit thrust. In **Memory Weave**, scroll across the sixteen branch tabs and select a technique to see its cost, prerequisites and, for the sword forms, a looping demonstration.
 
 | Technique | Gesture with the katana |
 | --- | --- |

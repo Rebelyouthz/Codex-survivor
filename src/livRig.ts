@@ -45,6 +45,10 @@ export interface LivPose {
   bladeStep?: number
   chamber?: number
   preparation?: number
+  /** Forward shift of the root to counter at the boots, in metres. */
+  cutReach?: number
+  /** Fade an interrupted cut back to the ordinary grip. */
+  cutBlend?: number
   brake?: number
   strike?: number
   facingRight?: boolean
@@ -1546,12 +1550,14 @@ export class LivRig {
     const next = params.chamber ?? 0
     const ready = next ? (params.preparation ?? 0) : 0
     const lead = next % 2 ? 1 : -1
-    const swing = smoothstep(t, 0, 0.15) * (1 - smoothstep(t, 0.6, 1))
+    const blend = params.cutBlend ?? 1
+    const swing = blend * smoothstep(t, 0, 0.15) * (1 - smoothstep(t, 0.6, 1))
     const path = smoothstep(t, 0.115, 0.535)
     const arc = side * lerp(1.38, -1.42, path) * (step === 4 ? 0.61 : 1)
     const heave = swing * (path - 0.5) * (params.rising ? 1 : step === 2 ? -0.12 : step === 4 ? -1.09 : -0.65)
-    const driveCut = swing * (1 - smoothstep(t, 0.34, 0.61))
-    const thrust = sin(PI * stab) ** 2
+    const weight = 1 - ready
+    const driveCut = weight * swing * (1 - smoothstep(t, 0.34, 0.61))
+    const thrust = blend * sin(PI * stab) ** 2
     const loading = smoothstep(reload, 0, 0.3) * (1 - smoothstep(reload, 0.73, 1))
     const aimTurn = gun ? clamp(params.aimTurn ?? 0, -1.02, 1.02) * (1 - guard) * (1 - loading) : 0
     // The bolt responds immediately. The shoulder catches the stock later
@@ -1561,31 +1567,31 @@ export class LivRig {
     const windup = smoothstep(work, 0, 0.36) * (1 - smoothstep(work, 0.46, 0.74))
     const stroke = smoothstep(work, 0.47, 0.76) * (1 - smoothstep(work, 0.8, 1))
     const lean =
-      -heave * 0.43 -
+      -heave * weight * 0.43 -
       stop * 0.24 +
       0.8 * steps.lean * on * lerp(forward, 0.75, steps.back) +
       0.16 * acceleration +
       dash * (0.31 + 0.2 * forward) +
       stroke * 0.43 -
       windup * 0.11 +
-      0.16 * thrust +
+      0.16 * thrust * weight +
       0.22 * driveCut -
       0.058 * ready
     const twist = lerp(side * swing * lerp(0.66, -0.82, smoothstep(t, 0.08, 0.42)), lead * 0.6, ready)
     const hipTurn = lerp(side * swing * lerp(0.34, -0.46, smoothstep(t, 0.03, 0.33)), lead * 0.27, ready)
     const drop =
       stop * 0.11 +
-      Math.max(0, -heave) * 0.19 +
+      Math.max(0, -heave) * weight * 0.19 +
       0.19 * dash +
       0.085 * guard +
-      0.066 * swing +
-      0.09 * thrust +
+      0.066 * swing * weight +
+      0.09 * thrust * weight +
       0.084 * stroke
 
     hips.position.set(
-      sway * 0.012 + steps.hipOut * LEG * on - 0.036 * bank + 0.031 * side * swing,
+      sway * 0.012 + steps.hipOut * LEG * on - 0.036 * bank + 0.031 * side * swing * weight,
       lerp(0.965, 0.1 + steps.hipUp * LEG, on) - drop,
-      -0.035 * guard - 0.037 * acceleration + 0.068 * thrust + 0.115 * driveCut - 0.055 * ready,
+      -0.035 * guard - 0.037 * acceleration + 0.068 * thrust * weight + 0.115 * driveCut - 0.055 * ready,
     )
     hips.rotation.set(
       0.018 + lean * 0.23,
@@ -1621,7 +1627,7 @@ export class LivRig {
         (gun ? 0.29 + 0.5 * steps.chestYaw * on : (sword ? 0.75 : 1.25) * steps.chestYaw * on) +
         0.34 * carry +
         0.13 * turn -
-        0.18 * thrust +
+        0.18 * thrust * weight +
         0.12 * veer +
         0.13 * hit +
         0.24 * windup -
@@ -1632,7 +1638,7 @@ export class LivRig {
         bank * 0.21 -
         dash * strafe * 0.36 +
         0.29 * hit -
-        0.07 * swing * side,
+        0.07 * swing * side * weight,
       'YXZ',
     )
     if (tuck) {
@@ -1661,6 +1667,11 @@ export class LivRig {
       mark.scale.setScalar(i < stains ? 1 : 0)
     }
 
+    const cutReach = params.cutReach ?? 0
+    const anchor = params.cutReach !== undefined
+    // The ball of the trailing boot is the pivot. As the recorded walking
+    // cycle takes over it supplies its own heel lift and weight transfer.
+    const heel = anchor ? (1 - on) * (1 - dash) * (1.65 * cutReach + 0.32 * thrust * weight) : 0
     for (const { foot, s, hip, shin } of this.sides) {
       const step = steps.feet[s < 0 ? 0 : 1]
       const along = (step.ahead + 0.04) * LEG
@@ -1669,7 +1680,7 @@ export class LivRig {
       foot.position.set(
         lerp(s * (0.149 + 0.039 * guard), strafe * along + outside * cos(yaw), on) + strafe * s * 0.24 * dash,
         0.1 + step.up * LEG * on + dash * (s < 0 ? 0.125 : 0.013),
-        lerp(s * (0.086 - guard * 0.22) + s * thrust * 0.135, forward * along - outside * sin(yaw), on) +
+        lerp(s * (0.086 - guard * 0.22) + (anchor ? 0 : s * thrust * 0.135), forward * along - outside * sin(yaw), on) +
           dash * s * 0.37 +
           stop * forward * (s > 0 ? 0.34 : -0.06),
       )
@@ -1679,6 +1690,16 @@ export class LivRig {
         0.12 * bank * on,
         'YXZ',
       )
+      foot.position.z -= cutReach
+      if (s < 0 && heel > 0) {
+        // Rotate around the sole at the toe box, not around the ankle.
+        const toe = 0.184, sole = 0.099
+        const rise = toe * sin(heel) - sole * (1 - cos(heel))
+        const forwardShift = toe * (1 - cos(heel)) + sole * sin(heel)
+        this.point.set(0, rise, forwardShift).applyQuaternion(foot.quaternion)
+        foot.position.add(this.point)
+        foot.rotateX(heel)
+      }
       if (tuck) {
         // Heels come up under the hips, one a little ahead of the other.
         foot.position.lerp(this.point.set(s * 0.12, 0.36, 0.1 + 0.1 * s), tuck)
@@ -1894,7 +1915,7 @@ export class LivRig {
       const grip = s > 0 ? right : left
       hand.position.copy(grip.position)
       hand.quaternion.copy(grip.quaternion)
-      this.pole.set(s * (0.49 + 0.26 * swing), -0.86, -0.98)
+      this.pole.set(s * (0.49 + 0.26 * swing * weight), -0.86, -0.98)
       this.bend(upper, lower, grip.position, arm / 1000, 0.321)
     }
     const wind = (move * 0.76 + 0.55 * dash) * lerp(1, 0.4 + 0.6 * Math.max(0, forward), on) + stop * 0.42 + 0.12 * (1 + sin(time * 2.15))

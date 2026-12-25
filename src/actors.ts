@@ -923,6 +923,8 @@ export class Actors {
   private readonly footfall = new THREE.Vector3()
   private bladeStep = 0
   private bladeAt = -100
+  private loadedStep = 0
+  private loadedAt = -100
   private bladePeriod = 0.3
   private strike = 0
   private recoil = 0
@@ -1070,6 +1072,7 @@ export class Actors {
     this.rising = false
     this.seen = undefined
     this.seenTick = -1
+    this.loadedStep = 0
     this.bladeAt = -100
     this.bladeStep = this.strike = 0
     this.flourish = this.plunge = this.stabbing = 0
@@ -3513,11 +3516,40 @@ export class Actors {
     }
     if (sword && this.flourish) this.hero.rig.root.rotation.y -= 2 * Math.PI * this.flourish ** 1.35
     if (sword && this.plunge) this.hero.rig.root.position.y += 0.55 * this.plunge ** 2
-    // The cut carries her a hand's breadth into the target and back: weight, not reach.
+    // Feed the loaded blade into the next contact over the end of the current
+    // beat. Only the pose anticipates it. Damage, trails and hit-stop still
+    // follow the actual attack event, even when the combo is interrupted.
+    const clock = sim.tick - sim.behind
+    const chamber = sword && this.bladeStep && beat < 1 ? sim.nextBladeStep : 0
+    // Release the loaded pose over six simulation ticks if the player lets
+    // go. An actual new cut, weapon swap or dodge takes priority immediately.
+    if (!sword || this.loadedAt <= this.bladeAt || this.dash || this.dodge.p >= 0) this.loadedStep = 0
+    if (chamber && beat > 0.35 && !this.dash && this.dodge.p < 0) {
+      this.loadedStep = chamber
+      this.loadedAt = clock
+    }
+    const blend = this.loadedStep ? 1 - THREE.MathUtils.smoothstep(clock - this.loadedAt, 0, 6) : 0
+    const loaded = blend > 0 ? this.loadedStep : 0
+    const loadingBeat = loaded ? (this.loadedAt - this.bladeAt) / (60 * this.bladePeriod) : 0
+    const release = Math.max(0, (loadingBeat - 0.66) / 0.34)
+    const incoming = release > 0
+    const poseStep = incoming ? loaded : flail && this.bladeStep === 3 ? 4 : this.bladeStep
+    // Use the very same strike and thrust phases as the simulation's contact frame.
+    const poseStrike = incoming ? (loaded === 5 ? 0 : 0.7) : this.strike
+    const poseThrust = incoming ? (loaded === 5 ? 0.58 : 0) : this.stabbing
+
+    // Lean over the planted boots. Real displacement from stepIn stays in
+    // the simulation. The visual weight shift follows the rig's local axis.
+    let cutReach = 0
     if ((sword || flail) && this.strike > 0) {
-      const commit = Math.sin(Math.PI * THREE.MathUtils.smoothstep(1 - this.strike / 0.7, 0, 0.7)) * 0.17
-      this.hero.rig.root.position.x += player.aimX * commit
-      this.hero.rig.root.position.z += player.aimY * commit
+      const commit = Math.sin(Math.PI * THREE.MathUtils.smoothstep(beat, 0, 0.7)) * 0.17
+      if (sword && !this.flourish && !this.plunge && !this.dash && this.dodge.p < 0) {
+        cutReach = commit
+        this.hero.rig.root.translateZ(cutReach)
+      } else {
+        this.hero.rig.root.position.x += player.aimX * commit
+        this.hero.rig.root.position.z += player.aimY * commit
+      }
     }
     this.pryOpen(dt, sim)
     this.roll(dt, player)
@@ -3567,13 +3599,15 @@ export class Actors {
       dive,
       pry: this.pry,
       grip: this.grip,
-      rising: this.rising,
-      bladeStep: flail && this.bladeStep === 3 ? 4 : this.bladeStep,
-      chamber: sword && this.bladeStep && sim.nextBladeStep && beat < 1 ? sim.nextBladeStep : 0,
-      preparation: THREE.MathUtils.smoothstep(beat, 0.48, 0.87),
-      strike: sword || flail ? this.strike : 0,
-      facingRight: this.facingRight,
-      stab: sword ? this.stabbing : 0,
+      rising: incoming ? loaded === 3 : this.rising,
+      bladeStep: poseStep,
+      chamber: loaded,
+      preparation: blend * (incoming ? 1 - release ** 1.65 : THREE.MathUtils.smoothstep(loadingBeat, 0.35, 0.66)),
+      cutBlend: incoming ? blend : 1,
+      strike: poseStrike,
+      facingRight: incoming ? loaded % 2 === 1 : this.facingRight,
+      stab: poseThrust,
+      cutReach: sword ? cutReach : undefined,
       hit: this.hitTilt,
       block: player.blocking,
       dual: sim.dualPistols || sim.dualSMG,
