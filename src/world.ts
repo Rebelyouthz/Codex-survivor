@@ -1,3 +1,4 @@
+import { makeSurveyDesk } from './chartDesk.ts'
 import { PondLife } from './pondLife.ts'
 import { Lanterns, lamp } from './lanterns.ts'
 import { campHour, daylight, dayName, DAY_SECONDS } from './daylight.ts'
@@ -489,6 +490,7 @@ export class World {
   private capsule?: THREE.Group
   private lid?: THREE.Group
   private trail?: TrailView
+  private desk?: THREE.Group
   private camp?: CampView
   pond?: PondLife
   private sunlight?: THREE.DirectionalLight
@@ -1067,8 +1069,13 @@ export class World {
     }
   }
 
-  setBuildings(buildings: Record<string, number>) {
+  setBuildings(buildings: Record<string, number>, surveyor = false) {
     if (this.biome !== 'hideout') return
+    if (surveyor && !this.desk) {
+      this.desk = makeSurveyDesk()
+      this.root.add(this.desk)
+    }
+    if (this.desk) this.desk.visible = surveyor
     this.camp?.setBuildings(buildings)
     const names = ['hearth', ...Object.keys(PLOTS)] as (keyof typeof PLOTS | 'hearth')[]
     for (const name of names) {
@@ -1166,6 +1173,7 @@ export class World {
     this.campStructures.clear()
     this.capsule = this.lid = undefined
     this.trail = undefined
+    this.desk = undefined
     this.camp = undefined
     this.pond = undefined
     this.landmark = this.beacon = undefined

@@ -1,3 +1,5 @@
+import { SurveyView } from './surveyView.ts'
+import { SunWalk, crossings, type Crossing, type Finding } from './meridian.ts'
 import { carried, type Progression } from './progression.ts'
 import { weapons } from './equipment.ts'
 import { addSockets, fit } from './inspect.ts'
@@ -18,7 +20,7 @@ import { loadSun, SunBody, type Role } from './sunBody.ts'
 import { sunStage } from './sunStage.ts'
 import type { GameSound } from './sound.ts'
 
-const chapters = ['The causeway', 'Hall of wings', 'The buried sun', 'Zero Chamber']
+const chapters = ['The causeway', 'Hall of wings', 'The Namekeeper', 'Zero Chamber']
 const orders = ['Break the outer guard', 'Silence the sun priests', 'Defeat the Anunnaki', 'Break both cores']
 const waves: Role[][] = [
   ['cult', 'cult', 'cult'],
@@ -228,7 +230,9 @@ export async function openSunGate(
     const player = hero.root.position,
       foot = circle(0.61, 0x88ffec),
       gate = circle(1.38, 0x77ffeb)
-    scene.add(foot, gate)
+    let walk: SunWalk | undefined
+    const surveyView = new SurveyView()
+    scene.add(foot, gate, surveyView)
     gate.position.set(0, 0.045, -8.1)
     const focus = new V(),
       temp = new V(),
@@ -377,10 +381,30 @@ export async function openSunGate(
       renderer.dispose()
       renderer.forceContextLoss()
     }
-    function start(n: number) {
+    let noticeUntil = 0
+    function remember(id: Finding) {
+      try {
+        if (game && !game.hasFinding(id) && !game.saveFinding(id)) throw Error()
+        return true
+      } catch {
+        finished = true
+        show('Save interrupted', 'Your survey is still here. Retry before leaving.', 'Retry', () => {
+          if (remember(id)) {
+            panel.hidden = true
+            finished = false
+          }
+        })
+        return false
+      }
+    }
+    function start(n: number, place?: Crossing) {
       sweep()
       chapter = n
-      if (!n) rack = new SunRack({ ...gear, prestige: game?.state.paths.prestige ?? gear.prestige })
+      walk = place !== undefined ? new SunWalk(place, game?.hasFinding('nadir')) : undefined
+      surveyView.visible = gate.visible = false
+      if (walk) surveyView.update(walk)
+      noticeUntil = 0
+      if (place === 0) rack = new SunRack({ ...gear, prestige: game?.state.paths.prestige ?? gear.prestige })
       for (const m of models) {
         m.gun.visible = false
         if (m.off) m.off.visible = false
@@ -392,14 +416,25 @@ export async function openSunGate(
       still = 0
       velocity.set(0, 0, 0)
       recovered = false
-      hp = n === 3 ? hp : n ? Math.min(kit.health, hp + 28) : kit.health
+      if (place === 0) {
+        kit = rack.active
+        hp = kit.health
+      } else if (n === 1 || place === 1) hp = Math.min(kit.health, hp + 28)
       dash = shot = wait = attack = combo = 0
       swing = false
       iframes = 0.5
       player.set(0, 0, 5.6)
       hero.root.rotation.y = Math.PI
       focus.set(0, 0, 1)
-      get('.sunhead small').textContent = n === 3 ? 'GIZA   /   HIDDEN VAULT' : 'GIZA   /   0' + (n + 1) + '   OF   03'
+      get('.sunhead small').textContent =
+        n === 3
+          ? 'GIZA   /   HIDDEN VAULT'
+          : 'GIZA   /   0' + (place === undefined ? [2, 3, 6][n] : [1, 4, 5][place]) + '   OF   06'
+      if (walk) {
+        get('.sunhead b').textContent = crossings[walk.place]
+        head.textContent = walk.guide
+        return
+      }
       get('.sunhead b').textContent = chapters[n]
       get('.sunhead div').textContent = orders[n]
       waves[n].forEach((role, i) => {
@@ -549,8 +584,11 @@ export async function openSunGate(
       sound.sunCue('hit')
       if (!hp) {
         finished = true
-        show('Signal lost', 'You fell in ' + chapters[chapter] + '. Dodge through the red circles.', 'Try again', () =>
-          start(0),
+        show(
+          'Signal lost',
+          'You fell in ' + (walk ? crossings[walk.place] : chapters[chapter]) + '. Dodge through the red circles.',
+          'Try again',
+          () => start(0, 0),
         )
       }
     }
@@ -859,7 +897,10 @@ export async function openSunGate(
       }
       t += dt
       debris.update(dt)
-      stage(t, Math.min(2, chapter))
+      stage(t, walk?.place ?? Math.min(2, chapter))
+      if (walk && scene.fog) {
+        scene.fog.color.setHex([0x987053, 0x114846, 0x0b1329][walk.place])
+      }
       particles(dt)
       const pad = navigator.getGamepads?.().find((p) => p?.connected)
       const down = (...codes: string[]) =>
@@ -918,7 +959,7 @@ export async function openSunGate(
           attack = 0.45
           swing = true
           sound.sunCue('katana')
-        } else if (down('KeyK') && (volley = rack.fire())) {
+        } else if (!walk && down('KeyK') && (volley = rack.fire())) {
           shot = kit.period
           sound.sunCue(firearm)
         }
@@ -1030,7 +1071,8 @@ export async function openSunGate(
           if (strength && d < 13) impact(other, true, strength)
         }
       }
-      if (swing && attack <= 0.32) {
+      const contactFrame = swing && attack <= 0.32
+      if (contactFrame) {
         swing = false
         for (const e of live) {
           const delta = temp.subVectors(e.actor.root.position, player)
@@ -1162,6 +1204,7 @@ export async function openSunGate(
         }
       }
       if (
+        !walk &&
         !live.length &&
         !clear &&
         !finished &&
@@ -1216,6 +1259,9 @@ export async function openSunGate(
           show(
             'The sun falls',
             (prize ? prize + ' · Saved at the hearth. ' : '') +
+              (game?.hasFinding('nadir')
+                ? 'Nadir unfolds his map at home. In the margin he draws an eighteenth chair. '
+                : 'A paper bird waits in the rain above. ') +
               'The last voice in the vault is Liv’s own. It gives the coordinates of the capsule that sent her here.',
             'Return to Meridian',
             close,
@@ -1259,15 +1305,60 @@ export async function openSunGate(
           return
         }
       }
-      gate.visible = clear && !finished && !echo
+      if (walk) {
+        const result = walk.step(dt, player.x, player.z, contactFrame)
+        if (result === 'hurt') {
+          hurt(12)
+          if (finished) return
+        } else if (result) {
+          if (result === 'nadir' || result === 'canal' || result === 'ledger' || result === 'relay') {
+            if (!remember(result)) return
+            if (result === 'nadir') {
+              finished = true
+              sound.reward()
+              show(
+                'The eighteenth chair',
+                'The paper bird unfolds. Nadir steps through the arch and finds the trail back to the quarry. His maps will be waiting at the mission board.',
+                'Descend',
+                () => start(2, 2),
+              )
+              return
+            }
+            const message = {
+              canal: 'Yr’s wheel diagram · Saved in Missions',
+              ledger: '“The missing name is mine.” · Bind both posts',
+              relay: 'Elias · Tuesday signal recorded',
+            }
+            head.textContent = message[result]
+            noticeUntil = t + 2.35
+            sound.reward()
+          } else if (result === 'open') {
+            kit.reserve += kit.max
+            sound.reward()
+            head.textContent = 'Fire lane cache · +' + kit.max + ' rounds · Dodge the lines'
+            noticeUntil = t + 2.35
+          } else if (result === 'free') {
+            sound.sunCue('katana')
+            head.textContent = '“I hid my way home in a paper bird.” · Nadir'
+            noticeUntil = t + 1.6
+          } else sound.sunCue('electric')
+        }
+        if (t >= noticeUntil && head.textContent !== walk.guide) head.textContent = walk.guide
+        surveyView.update(walk)
+      }
+      gate.visible = (walk ? walk.open : clear) && !finished && !echo
       gate.scale.setScalar(1 + Math.sin(t * 5) * 0.1)
       if (gate.visible && player.distanceTo(gate.position) < 1.47) {
-        if (chapter === 2) {
+        if (walk) {
+          if (walk.place === 1) start(2, 2)
+          else start(walk.place === 0 ? 0 : 2)
+        } else if (chapter === 2) {
           starmap()
           return
-        }
-        start(chapter + 1)
-        renderer.domElement.animate([{ opacity: 0.06 }, { opacity: 1 }], { duration: 480 })
+        } else if (chapter === 1) start(2, 1)
+        else start(chapter + 1)
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+          renderer.domElement.animate([{ opacity: 0.06 }, { opacity: 1 }], { duration: 480 })
       }
       get('.sunline i').style.transform = 'scaleX(' + hp / kit.health + ')'
       get('[data-key="Space"]').style.opacity = wait ? '.55' : '1'
@@ -1328,11 +1419,11 @@ export async function openSunGate(
     renderer.render(scene, camera)
     show(
       'The Sun Gate',
-      'Cross the causeway, enter the pyramid and break the seal. Move with WASD or the stick. Hold J for blade combos or K to fire your ' +
+      'Two mirrors still catch the sun. Beyond them, a surveyor has folded a map into a bird. Move with WASD or the stick. Hold J for blade combos or K to fire your ' +
         gunName +
         ' at the closest enemy. Space dodges.',
       'Enter',
-      () => start(0),
+      () => start(0, 0),
     )
     frame = requestAnimationFrame(loop)
   } catch (err) {

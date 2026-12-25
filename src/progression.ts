@@ -1,3 +1,4 @@
+import { recordId, records, type Finding } from './meridian.ts'
 import { patterns, maxDies, recipe, type Patterns, type PatternSlot } from './patterns.ts'
 import { dies, type Die } from './choke.ts'
 import { vaultKeys, type PrestigeEvent } from './vaults.ts'
@@ -1407,8 +1408,34 @@ export class Progression {
     })
   }
 
-  get gizaUnlocked(){
-    return this.#state.unlockedStage===4 && (this.#state.threat[3]>0 || this.#state.records.map4.time>0)
+  hasFinding(id: Finding) {
+    return this.state.completedRuns.includes(recordId(id))
+  }
+  saveFinding(id: Finding) {
+    if (!this.gizaUnlocked || this.hasFinding(id) || !(id === 'nadir' || records.includes(id))) return false
+    if (id !== 'canal' && !this.state.completedRuns.includes('giza-seal-1')) return false
+    if (id === 'nadir' && !this.hasFinding('ledger')) return false
+    return this.#change((state) => {
+      state.completedRuns.push(recordId(id))
+      return true
+    })
+  }
+  delivered(id: (typeof records)[number]) {
+    return this.state.completedRuns.includes('meridian-home-' + id)
+  }
+  deliverFinding(id: (typeof records)[number]) {
+    if (!this.gizaUnlocked || !records.includes(id) || !this.hasFinding(id) || this.delivered(id)) return false
+    if (id === 'relay' && !this.state.memories.includes('elias-free')) return false
+    return this.#change((state) => {
+      state.completedRuns.push('meridian-home-' + id)
+      if (id === 'canal') state.workshop.couplings++
+      if (id === 'ledger') state.paths.fragments++
+      if (id === 'relay') state.resources.essence++
+      return true
+    })
+  }
+  get gizaUnlocked() {
+    return this.#state.unlockedStage === 4 && (this.#state.threat[3] > 0 || this.#state.records.map4.time > 0)
   }
   // The vault seals and their rewards are part of the same saved transaction.
   claimGiza(room: 1 | 2) {

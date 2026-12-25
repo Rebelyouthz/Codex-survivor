@@ -4,7 +4,7 @@ You promised to be gone for nine minutes. Follow Sera's signal beneath Stoneheng
 
 ## Giza · The Sun Gate
 
-Defeat the fourth campaign boss to unlock **05 · Giza**. Your saved victory counts. The three rooms form a single expedition. The first clear of the Hall of Wings awards a Rare chest and key. Defeat the Anunnaki for an Epic chest, a key and one token on your first victory. Open these chests back at camp.
+Defeat the fourth campaign boss to unlock **05 · Giza**. Your saved victory counts. Six areas form one expedition. Align two mirrors on the plateau. Go west for a canal chart or east for an extra magazine and dodge the fire lanes. After the Hall, you can descend immediately or trace three birds on the rain terrace, bind two posts and cut the net. Choose who leads and stay together through the north arch. In the shaft, align both outer seals before using the optional centre receiver. Recovered records persist even on defeat. Deliver them once from Missions → Survey records. The first clear of the Hall of Wings awards a Rare chest and key. Defeat the Anunnaki for an Epic chest, a key and one token on your first victory. Open these chests back at camp.
 
 Move with WASD, arrows, the touch stick or the left controller stick. Hold J or A for a three-cut combo, K or X for your equipped firearm, and Space or LB to dodge. Attacks aim at the closest enemy. On touchscreens hold the labelled buttons. Step out of the lit areas before the blow lands. Cross the turquoise ring at the stairs between waves to recover up to 28 health. Watch for falling stone when the king loses half his health. Use × to leave the expedition. When the king staggers, release the attack button, then choose Sever or Shatter. Missing the window returns you to combat.
 

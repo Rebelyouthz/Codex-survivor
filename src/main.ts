@@ -1,3 +1,4 @@
+import { records as surveyRecords, recordNames, letters as fieldLetters } from './meridian.ts'
 import { HouseLock, matched, signatures, vaultEffects, vaultNames } from './vaults.ts'
 import { lockPanel } from './vaultView.ts'
 import { paths, gems, gate, seals, aligned, reflected, trailLevels } from './paths.ts'
@@ -962,7 +963,7 @@ function refreshCamp(): void {
   )
   paintBanner(element('hero-banner'), state.hero)
   actors.dress(outfit(state.inventory), state.clinic.ranks)
-  world.setBuildings(state.buildings)
+  world.setBuildings(state.buildings, progression.hasFinding('nadir'))
   actors.pets.settle(
     state.pets.map((pet) => ({
       id: pet.id,
@@ -1814,9 +1815,62 @@ function pathTick(run: CombatSim) {
     )
   }
 }
+function surveyDesk() {
+  const notes = surveyRecords
+    .map((id, i) => {
+      const ready = progression.hasFinding(id),
+        done = progression.delivered(id)
+      const blocked = id === 'relay' && !progression.state.memories.includes('elias-free')
+      return (
+        '<section class="path-choices"><div>' +
+        recordNames[i] +
+        '</div><p>' +
+        (ready && (!blocked || done)
+          ? fieldLetters[i]
+          : [
+              'Take the west canal after aligning the mirrors.',
+              'Follow all three paper birds on the terrace.',
+              ready
+                ? 'Rescue Elias on the second expedition to hear the recording.'
+                : 'Find the central receiver in the shaft.',
+            ][i]) +
+        '</p>' +
+        (done
+          ? '<small>Delivered</small>'
+          : ready && !blocked
+            ? '<button data-path="deliver" data-note="' +
+              id +
+              '">Deliver · +1 ' +
+              ['coupling', 'fragment', 'essence'][i] +
+              '</button>'
+            : '') +
+        '</section>'
+      )
+    })
+    .join('')
+  showModal(
+    'survey',
+    '<span class="kicker">GIZA · FIELD NOTES</span><h2 id="modal-heading">' +
+      (progression.hasFinding('nadir') ? 'Nadir’s desk' : 'The missing surveyor') +
+      '</h2><p>' +
+      (progression.hasFinding('nadir')
+        ? '“I made the map small enough to slip through the net. You brought the rest of me home.”'
+        : 'Look for a net beneath the rain. You can return for Nadir on another expedition.') +
+      '</p>' +
+      notes +
+      '<div class="modal-actions"><button class="secondary" data-path="trail-back">Missions</button></div>',
+  )
+}
 function pathControls(target: HTMLButtonElement) {
   const d = target.dataset
-  if (d.path === 'vault-cache' && modalKind === 'deploy' && progression.state.paths.caches.length) {
+  if (d.path === 'survey' && modalKind === 'deploy') surveyDesk()
+  else if (d.path === 'deliver' && modalKind === 'survey') {
+    const id = surveyRecords.find((id) => id === d.note)
+    if (id && progression.deliverFinding(id)) {
+      audio.reward()
+      surveyDesk()
+    }
+  } else if (d.path === 'vault-cache' && modalKind === 'deploy' && progression.state.paths.caches.length) {
     showModal('saved-cache', cacheChoice(progression))
   } else if ((modalKind === 'vault-cache' || modalKind === 'saved-cache') && d.path?.startsWith('cache-')) {
     const next =
@@ -1831,7 +1885,7 @@ function pathControls(target: HTMLButtonElement) {
     }
     if (saved) titleRunSelector()
     else closeModal()
-  } else if (d.path === 'trail-back' && modalKind === 'trail-level') titleRunSelector()
+  } else if (d.path === 'trail-back' && (modalKind === 'trail-level' || modalKind === 'survey')) titleRunSelector()
   else if (d.trail !== undefined && (modalKind === 'deploy' || modalKind === 'trail-level')) {
     const stage = Number(d.trail)
     if (!progression.pathOpen(stage) || progression.state.paths.pending) return
@@ -3678,6 +3732,11 @@ function titleRunSelector(): void {
       list +
       '</div>' +
       pathLinks(progression) +
+      (progression.gizaUnlocked
+        ? '<section class="path-choices"><button data-path="survey">Giza · Survey records · ' +
+          surveyRecords.filter((id) => progression.hasFinding(id)).length +
+          '/3</button></section>'
+        : '') +
       provisionRow() +
       '<div class="modal-actions"><button class="secondary" data-action="close">Back</button></div>',
     true,
