@@ -74,3 +74,51 @@ test('a save from before revisions loads and gains one', async () => {
   assert.deepEqual((await tab()).profile.state.memories, ['wake', 'stone'])
   assert.deepEqual(a.trouble, [])
 })
+
+test('version one camp migrates once, locked gear and pet survive stale writes and two reloads', async () => {
+  const { items } = browser()
+  items.set(
+    'noll.profile',
+    JSON.stringify({
+      version: 1,
+      buildings: {
+        hearth: 4,
+        forge: 4,
+        shop: 4,
+        home: 4,
+        hatchery: 4,
+        questboard: 4,
+        ripperdoc: 4,
+        observatory: 4,
+        stash: 4,
+      },
+      inventory: { items: ['a', 'b', 'c', 'd'].map((id) => ({ id, kind: 'wrap', rarity: 'Epic' })) },
+      pets: [{ id: 'grim', stage: 'adult', species: 'grim', rarity: 'Mythical' }],
+      hero: { skills: ['keen'] },
+    }),
+  )
+  const a = await tab(),
+    b = await tab()
+  assert.ok(a.profile.protectItem('a', true))
+  const migrated = a.profile.state
+  assert.ok(migrated.veteranControls)
+  assert.equal(migrated.version, 2)
+  b.profile.remember('stone')
+  assert.deepEqual(b.trouble, ['stale'])
+  const second = (await tab()).profile
+  assert.equal(second.salvageItem('a'), false)
+  assert.equal(second.mergeItems('b', 'a', 'c'), false)
+  assert.equal(second.mergeItems('a', 'b', 'c'), false)
+  const plan = second.previewMerges()
+  assert.equal(plan.length, 1)
+  assert.equal(second.state.inventory.items.length, 4)
+  assert.deepEqual(second.mergeAll(), plan)
+  const third = (await tab()).profile
+  assert.deepEqual(third.state.buildings, migrated.buildings)
+  assert.equal(third.state.inventory.items.length, 2)
+  assert.equal(third.state.inventory.items.find((i) => i.id === 'a')?.protected, true)
+  assert.equal(third.state.pets[0]?.rarity, 'Mythical')
+  assert.deepEqual(third.mergeAll(), [])
+  assert.ok(third.protectItem('a', false))
+  assert.ok(third.salvageItem('a'))
+})

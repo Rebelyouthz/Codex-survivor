@@ -1,3 +1,4 @@
+import { etchEffect } from './etching.ts'
 import { PETS } from './pets.ts'
 import { ammoPaths, phases, type Round } from './workshop.ts'
 import { firmware, grade, linked, links, readout, serial } from './clinic.ts'
@@ -598,7 +599,7 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
       detail:
         'Card Lv ' +
         (card.level ?? 1) +
-        (card.mod === 'prime' ? ' · Prime +3 charge' : card.mod === 'mend' ? ' · Mend +12 HP' : '') +
+        (card.mod ? (card.mod === 'prime' ? ' · Prime ' : ' · Mend ') + etchEffect(card.mod) : '') +
         ' · ' +
         (spec?.description ?? ''),
     })

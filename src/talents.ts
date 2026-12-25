@@ -183,7 +183,7 @@ export const SKILLS = {
     label: 'Wide Draw',
     cost: 2,
     requires: ['quickening'],
-    desc: 'Level-ups offer four cards instead of three.',
+    desc: 'One extra choice per level-up. Four become five on a profile run, three become four in a standard run.',
   },
   apex: {
     label: 'Apex',

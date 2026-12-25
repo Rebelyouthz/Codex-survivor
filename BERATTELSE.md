@@ -92,7 +92,7 @@ Den inre himlen visar Liv alla versioner av köket där hon kom hem i tid. Sera 
 |---|---|---|
 | Stanna med Sera | Besegra Kuratorn | Klockan i elden. Sera skär ett streck för Liv strax under sitt eget. |
 | Vrid tillbaka klockan | Besegra Kuratorn | Flickan är sexton och arg för att Liv kom sent. På ärmen sitter ett silvergrått hår. |
-| Spela de tre tonerna | Bryt den lila ekoskärvan i respektive kartas andra sektor och spara minnet, även över flera försök, och besegra Kuratorn | Tre knackningar. Två svar. Sera ställer fram en tredje kopp åt sitt yngre jag. |
+| Spela de tre tonerna | Bryt den lila ekoskärvan i andra sektorn på de tre första kartorna och spara minnet, även över flera försök, och besegra Kuratorn | Tre knackningar. Två svar. Sera ställer fram en tredje kopp åt sitt yngre jag. |
 
 Valet sparar en slutscen. Spelaren behåller profilen, kan fortsätta spela och se andra slut vid en senare seger. Återläsning i arkivet delar aldrig ut belöningar på nytt.
 

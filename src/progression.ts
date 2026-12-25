@@ -1,7 +1,7 @@
 import { affordable, isProvision, PACKED_AT_ONCE, PROVISIONS, type ProvisionId } from './provisions.ts'
 import { reached, SEALED, SEALED_IDS, TALLIES, type Tally } from './arsenal.ts'
 import { normalizeThreat, STAGES, THREAT_MAX, threatPay, upgradeCost } from './threat.ts'
-import { COUPLING_COST, FIELD_PARTS, type Spoils } from './spoils.ts'
+import { COUPLING_COST, FIELD_PARTS, FIND_GRADES, type Spoils } from './spoils.ts'
 import { isWear, WEAR, WEAR_KINDS, type WearKind } from './sets.ts'
 import {
   ADULT_AT,
@@ -336,6 +336,7 @@ export type Item = {
   rarity: Rarity
   tier: number
   runeId?: string
+  protected?: boolean
   mods: Partial<Record<ModSlot, string>>
 }
 
@@ -350,6 +351,7 @@ export function spares({ inventory }: Bag, base: Item) {
   return inventory.items
     .filter(
       (i) =>
+        !i.protected &&
         i.id !== base.id &&
         i.kind === base.kind &&
         i.rarity === base.rarity &&
@@ -362,7 +364,7 @@ export function spares({ inventory }: Bag, base: Item) {
 /** The two copies that can be beaten into this piece, when there are two. */
 export function gearTrio(state: Bag, id: string): Item[] | undefined {
   const base = state.inventory.items.find((item) => item.id === id)
-  if (!base || base.rarity === RARITIES.at(-1)) return
+  if (!base || base.protected || base.rarity === RARITIES.at(-1)) return
   const free = spares(state, base)
   return free.length >= 2 ? free.slice(0, 2) : undefined
 }
@@ -374,7 +376,7 @@ export const melded = (base: Item, donors: readonly Item[]): Item => ({
   tier: Math.max(base.tier, ...donors.map((d) => d.tier)),
 })
 function meld(state: Bag, base: Item, donors: readonly Item[]) {
-  if (base.rarity === RARITIES.at(-1)) return false
+  if (base.protected || donors.some(i => i.protected) || base.rarity === RARITIES.at(-1)) return false
   Object.assign(base, melded(base, donors))
   state.inventory.items = state.inventory.items.filter((item) => !donors.includes(item))
   return true
@@ -657,7 +659,7 @@ export type ProgressionState = {
   /** What every run together has counted towards the deeds of the forbidden shelf. */
   deeds: Tally
   veteranControls: boolean
-  version: 1
+  version: 2
   unlockedStage: number
   /** Highest threat open on each map. A map won at its highest threat opens the next. */
   threat: number[]
@@ -753,6 +755,7 @@ function normalizeItems(raw: unknown) {
     const tier = count(item.tier, 5) || 1
     items.set(item.id, {
       id: item.id,
+      ...(item.protected === true ? { protected: true } : {}),
       kind: item.kind,
       level: count(item.level, tier * LEVELS_PER_TIER) || 1,
       rarity: isOneOf(RARITIES, item.rarity) ? item.rarity : 'Common',
@@ -879,7 +882,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
           count(hero.xp) ||
           list(hero.skills).length,
         )),
-    version: 1,
+    version: 2,
     blueprints: [
       ...new Set(
         [...list(saved.blueprints), ...[...items.values()].map((item) => item.kind)].filter(
@@ -1007,7 +1010,23 @@ function isComplete(state: ProgressionState, id: Building) {
   return state.buildings[id] === BUILDINGS[id].phases.length
 }
 
-function isMounted(state: ProgressionState, id: string) {
+type MeldStep = { id: string; kind: ItemKind; rarity: Rarity; level: number; donors: number[] }
+function mergeBatch(state: Bag) {
+  const made: MeldStep[] = []
+  const worn = new Set(Object.values(state.inventory.equipped))
+  for (;;) {
+    const worth = (item: Item) => (worn.has(item.id) || isMounted(state, item.id) ? 1000 : 0) + item.level
+    const base = [...state.inventory.items]
+      .sort((a, b) => worth(b) - worth(a))
+      .find((item) => gearTrio(state, item.id))
+    if (!base) return made
+    const donors = gearTrio(state, base.id)!
+    if (!meld(state, base, donors)) return made
+    made.push({ id: base.id, kind: base.kind, rarity: base.rarity, level: base.level, donors: donors.map(i => i.level) })
+  }
+}
+
+function isMounted(state: Bag, id: string) {
   return state.inventory.items.some((item) => item.runeId === id || Object.values(item.mods).includes(id))
 }
 
@@ -1283,9 +1302,12 @@ export class Progression {
               mods: {},
             })
       }
-      for (const egg of result.spoils?.eggs?.slice(0, 8) ?? [])
-        if (isOneOf(PET_SPECIES, egg.species) && RARITIES[egg.grade] && state.pets.length < MOST_PETS)
-          layEgg(state, egg.species, RARITIES[egg.grade]!, rollTraits(egg.grade, Math.random))
+      for (const egg of result.spoils?.eggs?.slice(0, 8) ?? []) {
+        // Field drops have six grades. The hatchery also has Relic below Mythical.
+        const rarity = FIND_GRADES[egg.grade]
+        if (Number.isInteger(egg.grade) && isOneOf(PET_SPECIES, egg.species) && rarity && state.pets.length < MOST_PETS)
+          layEgg(state, egg.species, rarity, rollTraits(RARITIES.indexOf(rarity), Math.random))
+      }
       if (result.outcome !== 'death') addStock(state, result.loot)
       state.hero.xp = count(state.hero.xp + count(result.xp))
       const newLevel = Math.max(state.hero.level, levelAt(state.hero.xp))
@@ -1821,20 +1843,27 @@ export class Progression {
     })
   }
 
-  /** Melds everything that has two free copies, over and over. What she wears is always the base. */
-  mergeAll(): { kind: ItemKind; rarity: Rarity }[] {
-    const made: { kind: ItemKind; rarity: Rarity }[] = []
+  protectItem(id: string, locked: boolean) {
+    return this.#change((state) => {
+      const item = state.inventory.items.find(entry => entry.id === id)
+      if (!item || !!item.protected === locked) return false
+      if (locked) item.protected = true
+      else delete item.protected
+      return true
+    })
+  }
+
+  /** Preview and commit use the same order, including multi-tier cascades. */
+  previewMerges() {
+    if (!isComplete(this.#state, 'forge')) return []
+    return mergeBatch({ inventory: structuredClone(this.#state.inventory) })
+  }
+
+  mergeAll() {
+    let made: MeldStep[] = []
     if (!isComplete(this.#state, 'forge')) return made
     this.#change((state) => {
-      for (;;) {
-        const worn = new Set(Object.values(state.inventory.equipped))
-        const worth = (item: Item) => (worn.has(item.id) || isMounted(state, item.id) ? 1000 : 0) + item.level
-        const base = [...state.inventory.items]
-          .sort((a, b) => worth(b) - worth(a))
-          .find((item) => gearTrio(state, item.id))
-        if (!base || !meld(state, base, gearTrio(state, base.id)!)) break
-        made.push({ kind: base.kind, rarity: base.rarity })
-      }
+      made = mergeBatch(state)
       return made.length > 0
     })
     return made
@@ -1845,7 +1874,7 @@ export class Progression {
       if (!isComplete(state, 'forge') || isMounted(state, id)) return false
       if (Object.values(state.inventory.equipped).includes(id)) return false
       const item = state.inventory.items.find((entry) => entry.id === id)
-      if (!item) return false
+      if (!item || item.protected) return false
       state.inventory.items = state.inventory.items.filter((entry) => entry.id !== id)
       addStock(state, { scrap: item.tier + item.level - 1 })
       return true

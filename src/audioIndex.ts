@@ -38,7 +38,7 @@ export const audioClips: readonly string[] = [
   'home-fern',
   'red-thread',
   'deep-shaft',
-  'fern-birds',
+  'fern-birds', 'trout', 'frog', 'quarry-falls',
   'seat-fit',
   'thread-fit',
   'lock-fit',

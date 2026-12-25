@@ -290,7 +290,7 @@ export class FliesView {
     this.euler.set(
       pitch,
       this.heading[id]!,
-      this.bank[id]! + upset * Math.PI + (upset ? Math.sin(time * 26) * 0.16 * upset : 0),
+      this.bank[id]! + (flies.lostWing[id] || 1) * upset * Math.PI + (upset ? Math.sin(time * 26) * 0.16 * upset : 0),
     )
     const turn = this.lean[id]!.setFromEuler(this.euler)
     if (!visible || !this.ready) return
@@ -313,7 +313,7 @@ export class FliesView {
       this.stride[id]!,
       fold,
       ALL,
-      bug === 'gorefly' && !flying ? (id%2 ? 0b1100 : 0b0011) : ALL,
+      flies.lostWing[id] ? (flies.lostWing[id]! > 0 ? 0b1100 : 0b0011) : ALL,
       swell,
       enemy.flash > 0 ? 1 : 0,
       wet,
@@ -359,6 +359,7 @@ export class FliesView {
       event.weapon === 'katana' || event.weapon === 'censer' || event.powerId === 'blades' || event.powerId === 'scythe'
     const cut = (id + Math.round(4 * Math.atan2(event.dy,event.dx)) + 16) % 4
     const roll = Math.random()
+    const missing = event.lostWing ? (event.lostWing > 0 ? 3 : 12) : 0
     const base = this.v.set(event.x, event.z - 0.7 + (bug === 'spitter' ? 0.5 : 0.12), event.y).clone()
     const frozen = event.element === 'ice' ? 1 : 0
     const throwBy = heavy ? 5.5 : blade ? 3.8 : 2.4
@@ -381,6 +382,8 @@ export class FliesView {
       p.age = 0
       p.life = life + Math.random() * 2
       p.parts = parts
+      if (event.type === 'kill') wings &= ~missing
+      if (!parts && !wings) { p.life = 0; return }
       p.wings = wings
       p.middle.copy(middle)
       if (mirror) p.middle.x *= -1
@@ -398,6 +401,10 @@ export class FliesView {
       p.down = false
     }
     const m = MIDDLE[bug]
+    if (event.type === 'hit') {
+      shed(0, missing, m.wing, missing === 12, 1.4, 1.7, 14, 0.02)
+      return
+    }
     const body = bug === 'gorefly' ? 0.1 : 0.17
     const whole = ALL
     if (blade && !frozen && !heavy && cut === 1) {
@@ -407,7 +414,7 @@ export class FliesView {
       const left = event.dx * event.dy < 0
       shed(whole & ~REAR, left ? 12 : 3, m.front,false,throwBy*.7,3.5,15,body, left ? .9 : -.9)
       shed(REAR,left ? 3 : 12,m.rear,false,throwBy*1.6,.6,23,body*.8)
-    } else if (blade || heavy || frozen || roll < 0.3) {
+    } else if (blade || heavy || frozen || (roll < 0.3 && !missing)) {
       // Cut or blown in two. The front keeps beating what wings it has left.
       const lost = heavy || frozen ? legs[0] | (Math.random() < 0.5 ? legs[1] : 0) : 0
       const gone = heavy || frozen ? 0b0011 : blade ? (cut===3 ? 0b1100 : 0) : Math.random() < 0.5 ? 0b0010 : 0
@@ -427,7 +434,7 @@ export class FliesView {
       if (lost) shed(legs[0], 0, m.limb, false, throwBy * 1.2, 3, 22, 0.04)
       if (lost & legs[1]) shed(legs[1], 0, m.limb, true, throwBy * 1.1, 2.6, 22, 0.04)
       if (gone) shed(0, gone, m.wing, false, 1, 2.2, 9, 0.02)
-    } else if (roll < 0.68) {
+    } else if (!missing && roll < 0.68) {
       // A wing goes, and it spirals down on the others.
       const right = Math.random() < 0.5
       shed(whole, right ? 0b1100 : 0b0011, m.front, false, throwBy * 0.7, 2.4, 3, body, right ? 1 : -1)

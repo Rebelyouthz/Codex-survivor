@@ -215,3 +215,21 @@ test('ground warnings face the sky, whichever way the blow goes', () => {
       assert.ok(up > 0, 'a face looks down and is never drawn')
     }
 })
+
+test('wing loss follows the impact, persists through crawling and clears on reuse', () => {
+  const sim = field()
+  const bug = sim['hatch']('gorefly', 4, 0)!
+  const f = sim.flies
+  for (const sign of [-1, 1]) {
+    f['enter'](bug, FLIGHT.pass, 0)
+    assert.equal(f.lostWing[bug.id], 0)
+    f.struck(bug, true, 0, sign)
+    assert.equal(f.lostWing[bug.id], sign)
+    assert.equal(f.spiral[bug.id], 12 * sign)
+    f.struck(bug, true, 0, -sign)
+    run(sim, 1.94)
+    assert.equal(f.lostWing[bug.id], sign)
+    assert.equal(bug.z, 0)
+    assert.equal(f.state[bug.id], FLIGHT.walk)
+  }
+})

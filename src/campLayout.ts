@@ -1,29 +1,22 @@
 import type { Building } from './progression.ts'
 
-/**
- * The camp is laid out around the fire: the hearth sits at the centre and the
- * houses stand in a horseshoe around it, each with its door turned to the
- * flames. The south side stays open towards the landing capsule.
- */
+/** Village coordinates, with independently turned doors. Keep plot IDs stable in saves. */
 export type Plot = { x: number; z: number; width: number; depth: number; angle: number }
-
-const RING = 8.6
-function plot(degrees: number, width: number, depth: number, radius = RING): Plot {
-  const angle = (degrees * Math.PI) / 180
-  return { x: Math.sin(angle) * radius, z: -Math.cos(angle) * radius, width, depth, angle }
+function plot(x: number, z: number, degrees: number, width: number, depth: number): Plot {
+  return { x, z, width, depth, angle: (degrees * Math.PI) / 180 }
 }
-
-/** Footprints, clockwise from the south-west; the angle is measured from north. */
 export const PLOTS: Record<Exclude<Building, 'hearth'>, Plot> = {
-  observatory: plot(-158, 3.8, 3.8),
-  hatchery: plot(-122, 3.7, 3.3),
-  shop: plot(-86, 4.0, 3.2),
-  home: plot(-45, 3.9, 3.3),
-  questboard: plot(0, 3.4, 3.0),
-  ripperdoc: plot(45, 4.0, 3.0),
-  forge: plot(88, 4.6, 3.8),
-  stash: plot(129, 3.3, 3.5),
+  observatory: plot(-4.6, 8.15, -165, 3.8, 3.8),
+  hatchery: plot(-8.1, 3.45, -121, 3.7, 3.3),
+  shop: plot(-6.25, -0.75, -82, 4, 3.2),
+  home: plot(-6.45, -6.3, -51, 3.9, 3.3),
+  questboard: plot(0.42, -8.97, 7, 3.4, 3),
+  ripperdoc: plot(5.5, -6.94, 43, 4, 3),
+  forge: plot(8.86, -0.68, 87, 4.6, 3.8),
+  stash: plot(4.6, 4.37, 139, 3.3, 3.5),
 }
+export const MILL = { x: 6.54, z: -3.38 }
+export const BRIDGES = [-2.84, 0.26, 3.52] as const
 
 /** Where Liv stands to build or enter: in front of the door, on the side facing the fire. */
 export function doorstep(name: Building): [number, number] {

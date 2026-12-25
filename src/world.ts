@@ -1,3 +1,4 @@
+import { PondLife } from './pondLife.ts'
 import { Lanterns, lamp } from './lanterns.ts'
 import { campHour, daylight, dayName, DAY_SECONDS } from './daylight.ts'
 import { LANDING, PINE_STRENGTH, timberAngle, type TimberImpact } from './timber.ts'
@@ -27,7 +28,7 @@ import { landmarks, routeBeacon, type Site } from './landmarks.ts'
 import { groundDressing } from './dressing.ts'
 import { buildStructure } from './campBuildings.ts'
 import { matte } from './shading.ts'
-import { PLOTS, RELIQUARY } from './campLayout.ts'
+import { PLOTS, RELIQUARY, MILL } from './campLayout.ts'
 import {
   CampView,
   streamZ,
@@ -489,6 +490,7 @@ export class World {
   private lid?: THREE.Group
   private trail?: TrailView
   private camp?: CampView
+  pond?: PondLife
   private sunlight?: THREE.DirectionalLight
   private campTime = 0
   /** 0 to 1: the camera is close to something, and the light from its side comes up. */
@@ -541,6 +543,11 @@ export class World {
     rim.color.copy(c[8]).lerp(c[9], light)
     rim.intensity = 0.76 - 0.27 * light + 1.9 * this.stagelight
     this.lampScale = 1.48 - 0.68 * light
+    this.pond?.update(delta,light,this.hero.x,this.hero.y)
+    for (const material of this.water) {
+      material.uniforms.day.value = light
+      material.uniforms.sun.value = sun.position.x / 19
+    }
   }
   /** How bright the ground is, 0.4 at night to 1 at noon. Decals without lights of their own follow it. */
   get brightness() {
@@ -1056,6 +1063,7 @@ export class World {
 
   setBuildings(buildings: Record<string, number>) {
     if (this.biome !== 'hideout') return
+    this.camp?.setBuildings(buildings)
     const names = ['hearth', ...Object.keys(PLOTS)] as (keyof typeof PLOTS | 'hearth')[]
     for (const name of names) {
       const stage = Math.max(0, Math.floor(buildings[name] || 0))
@@ -1153,6 +1161,7 @@ export class World {
     this.capsule = this.lid = undefined
     this.trail = undefined
     this.camp = undefined
+    this.pond = undefined
     this.landmark = this.beacon = undefined
     this.beacons.clear()
     this.sunlight = undefined
@@ -1801,6 +1810,7 @@ export class World {
         x = trailX(z) + (i % 2 ? 1 : -1) * (5.4 + random() * 6.7)
       }
       if (!warm && !wood && z > 14 && Math.abs(x - trailX(z)) < 5.2) x = trailX(z) + (x < trailX(z) ? -6 : 6)
+      if (warm && Math.abs(x) < 5.6 && z < -FIELD_RADIUS && z > -FIELD_RADIUS - 5) x += x < 0 ? -5.6 : 5.6
       radius = Math.hypot(x, z)
       const y = terrainHeight(x, z, !warm && !wood, warm)
       const height = 3.4 + random() * (warm && radius < FIELD_RADIUS ? 1.9 : 4.1)
@@ -2004,6 +2014,7 @@ export class World {
       }
       if (wood && Math.hypot(x + 3, z + 9.5) < 2.6) continue
       if (!camp && !wood && (Math.abs(z - streamZ(x)) < 1.36 || Math.hypot(x, z - TRAIL.capsule.y) < 1.9)) continue
+      if (camp && Math.abs(z - MILL.z)<1.02 && x>-4.32 && x<7.2) continue
       if (camp && Math.hypot(x - TRADE_POST.x, z - TRADE_POST.y) < 2.3) continue
       if (camp && Math.hypot(x - RELIQUARY.x, z - RELIQUARY.z) < 1.15) continue
       if (edge < 0.14 && random() > 0.14) continue
@@ -2069,7 +2080,7 @@ export class World {
 
   private waterSurface(w: number, h: number, x: number, y: number, z: number, waterfall: boolean) {
     const material = new THREE.ShaderMaterial({
-      uniforms: { time: { value: 0 }, fall: { value: waterfall ? 1.0 : 0.0 } },
+      uniforms: { day: { value: 1 }, sun: { value: 0 }, time: { value: 0 }, fall: { value: waterfall ? 1.0 : 0.0 } },
       vertexShader: `
         varying vec2 uvSurface;
         void main() {
@@ -2079,20 +2090,56 @@ export class World {
       fragmentShader: `
         uniform float time;
         uniform float fall;
+        uniform float day, sun;
         varying vec2 uvSurface;
+        float grain(vec2 p) {
+          vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));
+          q += dot(q,q.yzx+33.33);
+          return fract((q.x+q.y)*q.z);
+        }
+        float wave(vec2 p) {
+          vec2 b = floor(p), f = fract(p);
+          f = f*f*(3.-2.*f);
+          return mix(mix(grain(b),grain(b+vec2(1.,0.)),f.x),
+                     mix(grain(b+vec2(0.,1.)),grain(b+1.),f.x),f.y);
+        }
         void main() {
           vec2 uv = uvSurface;
-          float ripples = sin(uv.y * (26.0 + 74.0 * fall) + time * (2.1 + fall * 8.0) + sin(uv.x * 23.0) * 1.6);
-          float strands = sin(uv.x * 36.0 + sin(uv.y * 16.0 + time * 2.0) * 0.4);
-          float glint = pow(max(0.0, ripples * 0.5 + 0.5), 4.0) * (0.14 + 0.36 * fall);
-          float edge = smoothstep(0.0, 0.16, uv.x) * (1.0 - smoothstep(0.86, 1.0, uv.x));
-          vec3 water = mix(vec3(0.065, 0.30, 0.29), vec3(0.55, 0.85, 0.78), fall * 0.56 + glint + strands * 0.057);
-          // A painted sky reflection sheared by the two surface waves.
-          float offset = ripples*.016 + strands*.008;
-          float cloud = smoothstep(.34,.78,uv.y + offset + .11*sin(uv.x*21.+time*.13));
-          float reflection = 1. - smoothstep(.015,.17,abs(uv.x-.52+offset*2.7));
-          water += (1.0-fall)*(cloud*vec3(.06,.13,.17) + vec3(.34,.29,.15)*reflection*(.08+glint*4.4));
-          gl_FragColor = vec4(water, (0.68 + glint * 0.18) * edge);
+          vec3 water;
+          float alpha;
+          if (fall > .5) {
+            // Strands accelerate and fan out as they fall. Keep clear gaps between them.
+            float y = uv.y, h = 1.-y;
+            float drift = wave(vec2(uv.x*9.,y*3.+time*1.7));
+            float x = .5+(uv.x-.5)*(.87+.22*y)+.018*h*(drift-.5);
+            float down = -sqrt(h+.04)+time*.82;
+            float sheets = wave(vec2(x*13.,down*3.));
+            float threads = wave(vec2(x*67.,down*9.));
+            float mist = wave(vec2(x*28.,down*24.));
+            float body = .56*sheets+.32*threads+.12*drift;
+            float foam = 1.-smoothstep(.0,.24,y-.065*mist);
+            float edge = 1.-smoothstep(.29,.48,abs(x-.5)+.07*(drift-.5));
+            water = mix(vec3(.09,.32,.34),vec3(.86,.95,.97),smoothstep(.14,.81,body));
+            water += .28*threads*threads + foam*(.22+.34*mist);
+            alpha = edge*clamp(body*1.28+foam*.6,.1,.97);
+          } else {
+            vec2 p = (uv-.5)*vec2(10.5,3.6);
+            float turbulence = wave(p*vec2(2.6,7.)+vec2(time*.31,time*.53));
+            float ripple = wave(p*vec2(6.,19.)-vec2(time*.4,time*1.23));
+            float d = length(vec2(max(0.,abs(p.x)-.87),p.y-.99));
+            float surge = .5+.5*cos(d*19.-time*6.+turbulence*4.);
+            float foam = 1.-smoothstep(.21,.89,d-.42*(turbulence-.5));
+            float reflection = 1.-smoothstep(.0,.21,abs(uv.x-.51-sun*.32+.19*(turbulence-.5)));
+            float sky = smoothstep(.1,.94,uv.y+.21*(ripple-.5));
+            water = mix(vec3(.04,.21,.23),vec3(.20,.44,.49),sky);
+            water += vec3(.06,.13,.14)*(surge*.56+turbulence);
+            water += vec3(.98,.77,.50)*pow(ripple,4.)*reflection*day;
+            water = mix(water,vec3(.79,.92,.89),foam*(.42+.5*ripple)+.14*surge*exp(-d));
+            float bank = length((uv-.5)*2.)+.07*(turbulence-.5);
+            alpha = (.79+.17*foam)*(1.-smoothstep(.84,1.,bank));
+          }
+          water *= mix(vec3(.24,.37,.52),vec3(1.),day);
+          gl_FragColor = vec4(water,alpha);
         }`,
       transparent: true,
       depthWrite: false,
@@ -2117,7 +2164,10 @@ export class World {
       this.rock(stone, 812 + i, x, z, 2.64, height, 3.7, random() * 6.28, -0.5)
     }
     this.waterSurface(3.2, 5.3, 0.2, 2.6, -FIELD_RADIUS - 2.5, true)
-    this.waterSurface(7.5, 3.3, 0.2, 0.073, -FIELD_RADIUS - 1.51, false)
+    this.waterSurface(10.5, 3.6, 0.2, 0.073, -FIELD_RADIUS - 1.51, false)
+    this.waterSurface(11.4, 1.7, 1.42, .024, MILL.z, false)
+    this.pond = new PondLife(FIELD_RADIUS)
+    this.root.add(this.pond)
     this.camp = new CampView(random)
     this.visibleGround?.register(...this.camp.scattered)
     this.root.add(this.campStructures, this.camp)

@@ -1,3 +1,4 @@
+import { examples, lessons, type Lesson } from './lessons.ts'
 import { mediaFile } from './media.ts'
 import { BRANCHES, SKILLS, type Skill } from './talents.ts'
 import type { Progression, ProgressionState } from './progression.ts'
@@ -7,25 +8,6 @@ import { lootIcon } from './rewards.ts'
 function depthOf(id: Skill, ids: readonly Skill[]): number {
   const inside = SKILLS[id].requires.filter((parent) => ids.includes(parent as Skill)) as Skill[]
   return inside.length ? 1 + Math.max(...inside.map((parent) => depthOf(parent, ids))) : 0
-}
-const lessons: Partial<Record<Skill, string>> = {
-  block: 'guard',
-  counter: 'guard',
-  fourth: 'combo',
-  fifth: 'combo',
-  spin: 'spin',
-  crosscut: 'crosscut',
-  execution: 'execution',
-  risingcut: 'rising',
-  plunge: 'plunge',
-  'dual-wield': 'twins',
-  drawcut: 'drawcut',
-  backdraft: 'backdraft',
-  slide: 'slide',
-  wake: 'wake',
-  finisher: 'finisher',
-  crescendo: 'crescendo',
-  mirror: 'guard',
 }
 const ROW = 150,
   TOP = 118
@@ -54,21 +36,45 @@ const graph = BRANCHES.flatMap((b, i) => {
 const at = (id: Skill) => graph.find((n) => n.id === id)!
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 // Borrow the playing element. Even in the offline edition a second decoder is unnecessary.
-function watchLesson(tape: HTMLVideoElement, trigger: HTMLElement, name: string, help: string) {
+function watchLesson(tape: HTMLVideoElement, trigger: HTMLElement, name: string, help: string, lesson: Lesson) {
   const panel = document.createElement('dialog')
   panel.className = 'lesson-player'
   panel.setAttribute('aria-label', name + ' demonstration')
   panel.innerHTML =
-    '<header><strong></strong><button type="button" aria-label="Close demonstration" autofocus>×</button></header><div class="lesson-film"></div><p></p><nav aria-label="Playback"><button type="button">Replay</button><button type="button" aria-pressed="false">½ speed</button></nav>'
+    '<header><strong></strong><button type="button" aria-label="Close demonstration" autofocus>×</button></header><div class="lesson-film"><div aria-hidden="true" class="lesson-track"><i></i></div></div><div class="lesson-notes"><b></b><small></small><p></p></div><nav aria-label="Playback"><button type="button">Replay</button><button type="button" aria-pressed="false">½ speed</button><button type="button">Key moment</button></nav>'
   panel.querySelector('strong')!.textContent = name
   panel.querySelector('p')!.textContent = help
-  panel.querySelector('.lesson-film')!.append(tape)
-  const [close, replay, speed] = panel.querySelectorAll('button')
+  const film = panel.querySelector<HTMLElement>('.lesson-film')!
+  film.prepend(tape)
+  const track = film.querySelector<HTMLElement>('.lesson-track')!
+  const progress = track.querySelector('i')!
+  const cue = (lesson[0] + 4) / 60
+  let seekOnLoad = false
+  const mark = () => {
+    if (seekOnLoad) tape.currentTime = cue
+    if (tape.duration > 0) track.style.setProperty('--cue', (100 * cue) / tape.duration + '%')
+  }
+  const paint = () => {
+    if (!(tape.duration > 0)) return
+    progress.style.transform = 'scaleX(' + tape.currentTime / tape.duration + ')'
+    panel.classList.toggle('lesson-hit', tape.currentTime >= lesson[0] / 60)
+  }
+  tape.onloadedmetadata = mark
+  tape.ontimeupdate = paint
+  tape.onseeked = paint
+  mark()
+  panel.querySelector('.lesson-notes b')!.textContent = lesson[1]
+  panel.querySelector('.lesson-notes small')!.textContent = lesson[2]
+  const [close, replay, speed, moment] = panel.querySelectorAll('button')
   close.onclick = () => panel.close()
-  const play = () =>
-    void tape.play().catch(() => {
-      /* Native controls remain available. */
-    })
+  const play = () => {
+    seekOnLoad = false
+    tape.dataset.intent = 'play'
+    if (tape.hasAttribute('src'))
+      void tape.play().catch(() => {
+        /* Keep native controls available. */
+      })
+  }
   replay.onclick = () => {
     tape.currentTime = 0
     play()
@@ -78,14 +84,23 @@ function watchLesson(tape: HTMLVideoElement, trigger: HTMLElement, name: string,
     speed.setAttribute('aria-pressed', String(tape.playbackRate === 0.5))
     play()
   }
+  moment.onclick = () => {
+    tape.dataset.intent = 'pause'
+    tape.pause()
+    seekOnLoad = tape.readyState === 0
+    if (!seekOnLoad) tape.currentTime = cue
+  }
   panel.onkeydown = (e) => e.stopPropagation()
   panel.onclose = () => {
+    tape.onloadedmetadata = tape.ontimeupdate = tape.onseeked = null
     tape.controls = false
     tape.playbackRate = 1
     trigger.prepend(tape)
     panel.remove()
-    if (reduced() || !trigger.isConnected) tape.pause()
-    else play()
+    if (reduced() || !trigger.isConnected) {
+      tape.dataset.intent = 'pause'
+      tape.pause()
+    } else play()
     trigger.focus({ preventScroll: true })
   }
   document.body.append(panel)
@@ -146,7 +161,7 @@ export function openTree(
  <nav aria-label="Branches">${BRANCHES.map((b, i) => `<button style="--hue:${b.color}" data-branch="${i}">${b.name}</button>`).join('')}</nav>
  <section class="star-space"><div class="star-sheet" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${sky()}<g class="links"></g></svg>
  ${BRANCHES.map((b, i) => `<h3 style="left:${128 + i * 256}px;--hue:${b.color}">${String(i + 1).padStart(2, '0')} · ${b.name}</h3>`).join('')}
- ${graph.map((n) => `<button class="star-node" data-node="${n.id}" style="left:${n.x}px;top:${n.y}px;--hue:${n.color}"><i>${lootIcon(n.id)}</i><small></small><b>${SKILLS[n.id].label}</b></button>`).join('')}</div>
+ ${graph.map((n) => `<button class="star-node" ${lessons[n.id] ? 'data-film="true"' : ''} data-node="${n.id}" style="left:${n.x}px;top:${n.y}px;--hue:${n.color}"><i>${lootIcon(n.id)}</i><small></small><b>${SKILLS[n.id].label}</b></button>`).join('')}</div>
  <div class="star-zoom"><button data-zoom="1.25" aria-label="Zoom in">+</button><button data-zoom=".8" aria-label="Zoom out">−</button><button data-fit aria-label="Center">◎</button></div></section>
  <footer aria-live="polite"></footer>`
   document.body.append(dlg)
@@ -185,7 +200,9 @@ export function openTree(
     z = next
     draw()
   }
+  let release = () => {}
   function render() {
+    release()
     const hero = game.state.hero,
       known = (k: Skill) => hero.skills.includes(k)
     const n = at(id),
@@ -237,19 +254,63 @@ export function openTree(
           : 'Permanent · costs ' + s.cost + ' SP'
     footer.innerHTML = `<i>${lootIcon(id)}</i><div><small>${BRANCHES[n.branch].name} / ${known(id) ? 'LEARNED' : s.cost + ' SP'}</small><h3>${s.label}</h3><p>${s.desc}</p><em>${requirements}</em></div><button data-learn ${known(id) || missing.length || hero.skillPoints < s.cost ? 'disabled' : ''}>${known(id) ? '✓ learned' : missing.length ? 'Locked' : 'Learn · ' + s.cost + ' SP'}</button>`
     const lesson = lessons[id]
+    if (examples[id]) {
+      const sample = document.createElement('span')
+      sample.className = 'lesson-example'
+      sample.textContent = examples[id]!
+      footer.querySelector('p')!.after(sample)
+    }
     if (lesson) {
       const tape = document.createElement('video')
       tape.className = 'move-reel'
       tape.playsInline = true
       tape.loop = true
       tape.muted = true
-      tape.autoplay = !reduced()
+      const key = id
+      tape.defaultMuted = true
+      tape.preload = 'none'
+      tape.poster = mediaFile(key + '.webp')
+      tape.dataset.skill = key
       const trigger = document.createElement('span')
       trigger.className = 'lesson-open'
       trigger.setAttribute('role', 'button')
       trigger.tabIndex = 0
       trigger.setAttribute('aria-label', 'Enlarge ' + s.label + ' demonstration')
-      trigger.onclick = () => watchLesson(tape, trigger, s.label, s.desc)
+      let waiting = 0
+      const load = new AbortController()
+      let url = ''
+      let started = false
+      // A tiny local Blob is seekable even when the host only serves HTTP 200.
+      // Keep exactly one and cancel the old fetch when changing skills.
+      const start = async () => {
+        window.clearTimeout(waiting)
+        if (started) return
+        started = true
+        const src = mediaFile(key + '.mp4')
+        try {
+          if (src.startsWith('data:')) tape.src = src
+          else {
+            const response = await fetch(src, { signal: load.signal })
+            if (!response.ok) throw Error('Lesson missing')
+            const clip = await response.blob()
+            if (load.signal.aborted) return
+            url = URL.createObjectURL(clip)
+            tape.src = url
+          }
+        } catch {
+          if (load.signal.aborted) return
+          tape.src = src
+        }
+        tape.preload = 'auto'
+        if (tape.dataset.intent !== 'pause')
+          void tape.play().catch(() => {
+            /* Poster remains available. */
+          })
+      }
+      trigger.onclick = () => {
+        void start()
+        watchLesson(tape, trigger, s.label, s.desc, lesson)
+      }
       trigger.onkeydown = (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault()
@@ -258,7 +319,22 @@ export function openTree(
       }
       trigger.append(tape)
       tape.setAttribute('aria-label', s.label + ' demonstration')
-      tape.src = mediaFile(lesson + '.mp4')
+      // Do not open a decoder for every node passed while scrolling the tree.
+      if (!reduced())
+        waiting = window.setTimeout(() => {
+          if (!trigger.isConnected) return
+          void start()
+        }, 45)
+      release = () => {
+        window.clearTimeout(waiting)
+        tape.pause()
+        load.abort()
+        if (url) URL.revokeObjectURL(url)
+        tape.removeAttribute('src')
+        tape.removeAttribute('poster')
+        tape.load()
+        release = () => {}
+      }
       const badge = footer.querySelector('i')!
       tape.addEventListener('error', () => trigger.replaceWith(badge), { once: true })
       badge.replaceWith(trigger)
@@ -285,6 +361,7 @@ export function openTree(
     }
   }
   function select(k: Skill, reset = false) {
+    if (k === id && !reset) return
     id = k
     render()
     center(reset)
@@ -360,6 +437,7 @@ export function openTree(
   const resize = () => center(true)
   window.addEventListener('resize', resize)
   dlg.onclose = () => {
+    release()
     window.removeEventListener('resize', resize)
     describe?.()
     dlg.remove()

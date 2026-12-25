@@ -99,6 +99,8 @@ const FIRST = 46,
 const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from))
 
 export class Flies {
+  readonly lostWing = new Int8Array(FOES)
+  readonly spiral = new Float32Array(FOES)
   readonly state = new Uint8Array(FOES)
   /** Seconds left of what it is doing. */
   readonly time = new Float32Array(FOES)
@@ -276,6 +278,7 @@ export class Flies {
     this.state[id] = state
     this.course[id] = course
     this.time[id] = this.upset[id] = this.rest[id] = this.age[id] = 0
+    this.lostWing[id] = this.spiral[id] = 0
     this.passes[id] = 0
     foe.z = 1
     foe.telegraph = 0
@@ -383,14 +386,14 @@ export class Flies {
     }
     foe.telegraph = 0
     if (state === FLIGHT.fall) {
-      if(foe.bug==='gorefly' && id%2) this.course[id]! += 12*STEP
+      this.course[id]! += this.spiral[id]! * STEP
       this.upset[id] = Math.min(1, this.upset[id]! + 3 * STEP)
       foe.z = Math.max(0, foe.z + foe.liftSpeed * STEP)
       foe.liftSpeed -= 15 * STEP
       if (foe.z) return
       foe.liftSpeed = 0
       this.state[id] = FLIGHT.flail
-      this.time[id] = 1.3
+      this.time[id] = foe.bug === 'gorefly' ? (Math.abs(this.spiral[id]!) > 6 ? 1.21 : 0.83) : 1.3
       return
     }
     foe.z = Math.max(0, foe.z + foe.liftSpeed * STEP)
@@ -491,12 +494,22 @@ export class Flies {
   /** A blow it lived through. A spitter that has lost half of itself drops out of the air. */
   airborne(foe: Enemy) { return this.state[foe.id]! < FLIGHT.fall }
 
-  struck(foe: Enemy, wing=false) {
+  struck(foe: Enemy, wing = false, dx = 0, dy = 0, offset = 0) {
     const { id } = foe
     if (!this.airborne(foe)) return
     if (foe.bug === 'gorefly' ? !wing : foe.health > foe.maxHealth * 0.55) return
     this.state[id] = FLIGHT.fall
-    foe.liftSpeed = 1.8
+    if (foe.bug === 'gorefly') {
+      // Resolve the impact in body space. Only a centred, head-on hit needs a tie-break.
+      const course = this.course[id]!
+      const side = Math.cos(course) * dy - Math.sin(course) * dx
+      const variant = id + foe.generation
+      const hand = Math.abs(offset) > 0.08 ? Math.sign(offset) : Math.abs(side) > 0.03 ? Math.sign(side) : variant % 2 ? -1 : 1
+      const spiral = Math.abs(side) > 0.58 || (variant & 2) !== 0
+      this.lostWing[id] = hand
+      this.spiral[id] = hand * (spiral ? 12 : 2.4)
+      foe.liftSpeed = spiral ? 2 : -0.65
+    } else foe.liftSpeed = 1.8
     foe.telegraph = 0
   }
 

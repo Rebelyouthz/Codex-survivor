@@ -1,3 +1,4 @@
+import { ETCH, etchEffect } from './etching.ts'
 import { RingDuel } from './ringbreaker.ts'
 import type { Attuned } from './coffer.ts'
 import { STAGES, THREAT_MAX, threatCouplings, threatDamage, threatGrade, threatHealth, threatPay } from './threat.ts'
@@ -573,6 +574,7 @@ export interface CombatEvent {
   message?: string
   targetId?: number
   targetGeneration?: number
+  lostWing?: number
   exitX?: number
   exitY?: number
   exitZ?: number
@@ -3300,8 +3302,8 @@ export class CombatSim {
       if (branch === 'ward') this.player.health = Math.min(this.player.maxHealth, this.player.health + 18)
     }
     const mod = this.discoveries.find((d) => d.id === id)?.mod
-    if (mod === 'prime') this.charge = Math.min(12, this.charge + 3)
-    if (mod === 'mend') this.player.health = Math.min(this.player.maxHealth, this.player.health + 12)
+    if (mod === 'prime') this.charge = Math.min(12, this.charge + ETCH.prime)
+    if (mod === 'mend') this.player.health = Math.min(this.player.maxHealth, this.player.health + ETCH.mend)
     this.cardLevels[id] = choice.nextLevel
     if (choice.worth) this.quality[id] = (this.quality[id] ?? 0) + choice.worth
     if (this.trackedPair && fused(this.cardLevels, this.trackedPair)) this.trackedPair = undefined
@@ -3461,6 +3463,7 @@ export class CombatSim {
     event.message = message
     event.targetId = undefined
     event.targetGeneration = undefined
+    event.lostWing = undefined
     event.exitX = undefined
     event.exitY = undefined
     event.exitZ = undefined
@@ -6314,7 +6317,11 @@ export class CombatSim {
       if (enemy.torn || enemy.limping) enemy.returnPounce = false
     }
     if (wingShot && enemy.health > 0) this.cripple(enemy, contact, dx, dy)
-    if (enemy.bug && enemy.health > 0) this.flies.struck(enemy,clipWing || (weapon === 'pistol' && this.skills.includes('backlash')))
+    if (enemy.bug && enemy.health > 0 && this.flies.airborne(enemy)) {
+      const breakWing = clipWing || (weapon === 'pistol' && source === 'pistol' && this.skills.includes('backlash'))
+      this.flies.struck(enemy, breakWing, dx, dy, eccentricity)
+      if (event) event.lostWing = this.flies.lostWing[enemy.id]
+    }
     if (enemy.breed && enemy.health > 0) {
       if (!contact?.powerId) this.maim(enemy, weapon, source, zone, eccentricity, impact)
       // A blow worth a third of its life breaks the attack it was winding up.
@@ -6482,6 +6489,7 @@ export class CombatSim {
       event.bug = enemy.bug
       event.targetId = enemy.id
       event.targetGeneration = enemy.generation
+      if (enemy.bug) event.lostWing = this.flies.lostWing[enemy.id]
       event.powerId = powerId
     }
     if (this.pursuit) return
@@ -8519,7 +8527,7 @@ export class CombatSim {
               ? 'A keener edge. Draw Red Knot.'
               : 'More damage, refills ammo and equips the weapon.'
             : def.description) +
-        (discovery?.mod === 'prime' ? ' +3 charge.' : discovery?.mod === 'mend' ? ' +12 HP.' : '') +
+        (discovery?.mod ? ' ' + etchEffect(discovery.mod) + '.' : '') +
         (fusion ? ' ' + fusion.effect : ''),
       level,
       nextLevel,

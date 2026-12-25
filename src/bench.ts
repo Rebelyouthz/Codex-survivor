@@ -233,7 +233,7 @@ function stage(bench: Bench, item: Item, used: ReadonlySet<string>) {
   }
   card.append(raise)
 
-  if (item.rarity !== RARITIES.at(-1)) {
+  if (!item.protected && item.rarity !== RARITIES.at(-1)) {
     const box = make('div', 'bench-meld')
     const free = spares(state, item)
     const upper = RARITIES[RARITIES.indexOf(item.rarity) + 1]!
@@ -291,7 +291,16 @@ function stage(bench: Bench, item: Item, used: ReadonlySet<string>) {
     mods.onclick = () => bench.fit(item)
     foot.append(mods)
   }
-  if (!used.has(item.id) && !isMountedAnywhere(state, item.id)) {
+  const lock = bench.action(
+    'protect-' + item.id,
+    item.protected ? 'Unlock item' : 'Lock item',
+    () => game.protectItem(item.id, !item.protected),
+    false,
+    item.protected ? 'Item unlocked.' : 'Protected from melding and melting.',
+  )
+  lock.setAttribute('aria-pressed', String(!!item.protected))
+  foot.append(lock)
+  if (!item.protected && !used.has(item.id) && !isMountedAnywhere(state, item.id)) {
     const melt = make('details', 'bench-melt')
     melt.append(
       make('summary', '', 'Melt down'),
@@ -363,17 +372,24 @@ export function renderBench(bench: Bench) {
   const trios = items.filter((i) => gearTrio(state, i.id))
   const kinds = new Set(trios.map((i) => i.kind + i.rarity)).size
   if (kinds > 1) {
-    let count = 0
-    const all = bench.action('meld-all', 'Meld everything alike · ' + kinds, () => {
+    const plan = game.previewMerges()
+    const preview = make('details', 'bench-preview')
+    preview.append(make('summary', '', 'Review all melds · ' + plan.length))
+    for (const step of plan) {
+      preview.append(make('p', '', ITEMS[step.kind].label + ' · consume Lv ' + step.donors.join(' + ') +
+        ' → ' + step.rarity + ' Lv ' + step.level))
+    }
+    const all = bench.action('meld-all', 'Confirm · consume ' + (plan.length * 2) + ' copies', () => {
       const made = game.mergeAll()
-      count = made.length
+      const count = made.length
       const last = made.at(-1)
-      const kept = last && game.state.inventory.items.find((i) => i.kind === last.kind && i.rarity === last.rarity)
+      const kept = last && game.state.inventory.items.find((i) => i.id === last.id)
       if (kept) bench.did({ id: kept.id, how: 'melded', count })
       return count > 0
     })
     all.classList.add('bench-go', 'bench-gold', 'bench-all')
-    view.append(all)
+    preview.append(all)
+    view.append(preview)
   }
   const pages = Math.max(1, Math.ceil(pool.length / PAGE))
   const page = Math.min(bench.page, pages - 1)
@@ -393,12 +409,14 @@ export function renderBench(bench: Bench) {
       entry.rarity +
       ', level ' +
       entry.level +
+      (entry.protected ? ', locked' : '') +
       (used.has(entry.id) ? ', in use' : '') +
       (mark === 'meld' ? ', three alike' : mark ? ', can be raised' : '')
     tile.title = name
     tile.setAttribute('aria-label', name)
     tile.append(bench.icon(entry.kind, 'bench-icon'), make('b', '', String(entry.level)))
     if (used.has(entry.id)) tile.append(make('i', 'bench-used'))
+    if (entry.protected) tile.append(make('i', 'bench-locked'))
     if (mark) tile.append(make('i', 'bench-mark ' + mark))
     tile.onclick = () => bench.look(entry.id)
     cell.append(tile)

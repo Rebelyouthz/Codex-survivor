@@ -687,3 +687,33 @@
   40% {transform: scaleY(.62);opacity:1}
   100% {transform: scaleY(.88);opacity:0}
 }
+.bench-preview {
+  background: #101f25;
+  border: 1px solid #816839;
+  padding: 10px 14px;
+  color: #ffe4a3;
+  font: 600 15px/1.45 var(--sans);
+}
+.bench-preview summary { cursor: pointer; padding: 5px 0; }
+.bench-preview p { margin: 5px 0; color: #fff1d3; font-size: 13px; }
+.bench-locked {
+  position: absolute;
+  bottom: 5px;
+  left: 5px;
+  width: 13px;
+  height: 10px;
+  background: #94f5dc;
+  border: 1px solid #073733;
+  border-radius: 2px;
+}
+.bench-locked::before {
+  content: '';
+  position: absolute;
+  width: 9px;
+  height: 7px;
+  left: 1px;
+  top: -7px;
+  border: 2px solid #94f5dc;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+}

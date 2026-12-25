@@ -1,3 +1,4 @@
+import { ETCH } from './etching.ts'
 import { renderHatchery } from './hatchery.ts'
 import { GOODS, priceTag, storeStrip, type Good, type Price } from './purse.ts'
 import { upgradeCost } from './threat.ts'
@@ -706,7 +707,7 @@ export class HideoutPanel {
       for (let i = 1; i <= 3; i++) pips.append(element('i', i <= (won.level ?? 1) ? 'on' : ''))
       title.append(pips)
       text.append(title, element('small', '', spec.description))
-      text.append(element('small', '', 'Choose one permanent etching. Prime adds 3 special charge whenever you take this card. Mend restores up to 12 missing HP instead. Changing the etching replaces the previous one.'))
+      text.append(element('small', '', 'Choose one permanent etching. Prime adds ' + ETCH.prime + ' special charge whenever you take this card. Mend restores up to ' + ETCH.mend + ' missing HP instead. Changing the etching replaces the previous one.'))
       const actions = element('div', 'lens-actions')
       for (const mode of ['level', 'prime', 'mend'] as const) {
         const level = won.level ?? 1

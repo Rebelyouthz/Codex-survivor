@@ -2230,6 +2230,7 @@ export class Actors {
 
   private impact(event: CombatEvent, sim: CombatSim) {
     const killed = event.type === 'kill'
+    if (!killed && event.bug && event.lostWing) this.flies.fell(event)
     if (event.gilded) return this.gild(event, killed)
     // Fire and foul water work many times a second: a lick of flame, a flinch, nothing more.
     if (!killed && (event.source === 'flame' || event.source === 'pool')) return this.lick(event)

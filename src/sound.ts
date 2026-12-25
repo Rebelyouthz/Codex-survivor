@@ -687,6 +687,10 @@ export class GameSound {
     this.tone('heel', surface === 'stone' ? 162 : 105, 51, 0.086, 0.099, 'sine')
     if (surface === 'rain') this.tone('drop', 366, 780, 0.08, 0.028, 'triangle', 0.046)
   }
+  waterside(level: number, splash: boolean, croak: boolean) {
+    if (this.enabled && this.context?.state === 'running') this.assets?.waterside(level, splash, croak)
+  }
+
   music(track: string, ambient?: string, pressure = 1) {
     if (this.enabled && this.context?.state === 'running') this.assets?.loops(track, ambient, pressure)
   }

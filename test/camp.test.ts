@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { PLOTS, doorstep, keepOut } from '../src/campLayout.ts'
+import { PLOTS, doorstep, keepOut, SPAWN, RELIQUARY_SPOT } from '../src/campLayout.ts'
 import { sites } from '../src/field.ts'
 import { GEAR, weaponBonuses } from '../src/equipment.ts'
 import { Progression, LEVELS_PER_TIER } from '../src/progression.ts'
@@ -85,4 +85,27 @@ test('the reward screen reports level-ups, implants, fitted parts and unlocked c
   assert.ok(labels.some((l) => l.endsWith(' fitted')))
   assert.ok(labels.some((l) => l.endsWith('card unlocked')))
   assert.deepEqual(rewardsSince(start, structuredClone(start)), [])
+})
+
+test('every house and the Reliquary can be reached from the capsule before and after construction', () => {
+  for (const stage of [0, 1, 4]) {
+    const seen = new Set<number>()
+    const fringe = [[Math.round(SPAWN.x * 4), Math.round(SPAWN.y * 4)]]
+    const key = (x: number, y: number) => x + 120 * y
+    while (fringe.length) {
+      const [x, y] = fringe.pop()!
+      if (Math.hypot(x, y) > 46 || seen.has(key(x, y))) continue
+      const probe = { x: x / 4, y: y / 4 }
+      keepOut(probe, () => stage)
+      if (probe.x !== x / 4 || probe.y !== y / 4) continue
+      seen.add(key(x, y))
+      fringe.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1])
+    }
+    const doors = [
+      ...Object.keys(PLOTS).map((name) => doorstep(name as keyof typeof PLOTS)),
+      doorstep('hearth'),
+      [RELIQUARY_SPOT.x, RELIQUARY_SPOT.y],
+    ]
+    for (const [x, y] of doors) assert.ok(seen.has(key(Math.round(x * 4), Math.round(y * 4))), [stage, x, y].join(','))
+  }
 })

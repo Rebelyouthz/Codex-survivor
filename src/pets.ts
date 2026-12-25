@@ -119,7 +119,7 @@ export const TRAIT_IDS = Object.keys(TRAITS) as TraitId[]
 export const MOST_TRAITS = 3
 
 /** Rarities by grade: how much stronger it is, and how far it can grow. */
-const might = [1, 1.2, 1.45, 1.75, 2.15, 2.7]
+const might = [1, 1.2, 1.45, 1.75, 2.15, 2.7, 3.35]
 export const levelCap = (grade: number) => 10 + 5 * grade
 /** Experience from one level to the next. */
 export const petNeed = (level: number) => Math.round(30 + 14 * level + 1.6 * level * level)
@@ -195,9 +195,9 @@ export function inherit(a: readonly TraitId[], b: readonly TraitId[], random: ()
     )
   return [...traits].slice(0, MOST_TRAITS)
 }
-/** A bred egg follows the lesser parent, and one in four climbs a step above it. */
+/** A bred egg inherits the rounded-down mean of its parents, and one in four climbs a step above it. */
 export const bredGrade = (a: number, b: number, roll: number) =>
-  Math.min(5, Math.max(Math.min(a, b), Math.floor((a + b) / 2)) + (roll < 0.25 ? 1 : 0))
+  Math.min(might.length - 1, Math.floor((a + b) / 2) + (roll < 0.25 ? 1 : 0))
 /** The hatchery's own eggs are humble. The good ones lie in war chests. */
 export const nestGrade = (roll: number) => (roll < 0.7 ? 0 : roll < 0.94 ? 1 : 2)
 

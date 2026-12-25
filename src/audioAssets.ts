@@ -15,6 +15,7 @@ export class AudioAssets {
   private readonly last = new Map<string, number>()
   private readonly installed: ReadonlySet<string> = new Set(audioClips)
   private readonly music: LoopChannel = {}
+  private readonly falls: LoopChannel = {}
   private readonly ambient: LoopChannel = {}
   private readonly score: GainNode
   private readonly intensity: GainNode
@@ -118,7 +119,7 @@ export class AudioAssets {
     volume = 0.6,
     minimumGap = 0.065,
     vary = true,
-    extra: { delay?: number; group?: string; voices?: number; rate?: number } = {},
+    extra: { offset?: number; delay?: number; group?: string; voices?: number; rate?: number } = {},
   ): boolean {
     const buffer = this.cache.get(key)
     if (!buffer) {
@@ -159,7 +160,7 @@ export class AudioAssets {
       source.disconnect()
       gain.disconnect()
     }
-    source.start(now + Math.max(0, extra.delay ?? 0))
+    source.start(now + Math.max(0, extra.delay ?? 0), extra.offset ?? 0)
     return true
   }
 
@@ -225,6 +226,24 @@ export class AudioAssets {
     return this.installed.has(music) && !this.absent.has(music)
   }
 
+  /** Distance changes without restarting or rescheduling the water loop. */
+  private lastWater = -1
+  waterside(level: number, splash: boolean, croak: boolean) {
+    const near = level > 0
+    if (near && !this.falls.key) void this.warm(['frog', 'trout'])
+    this.loop(this.falls, near ? 'quarry-falls' : undefined, 0)
+    const gain = this.falls.gain?.gain
+    if (!gain) this.lastWater = -1
+    else if (Math.abs(level - this.lastWater) > 0.015) {
+      this.lastWater = level
+      const now = this.context.currentTime
+      gain.cancelScheduledValues(now)
+      gain.setTargetAtTime(level * 2.2, now, 0.22)
+    }
+    if (splash && near) this.effect('trout', level * 0.55, 2, false, { offset: 0.19 })
+    if (croak && near) this.effect('frog', level * 1.6, 4, false)
+  }
+
   private loop(channel: LoopChannel, key: string | undefined, volume: number) {
     if (channel.key === key) return
     channel.key = key
@@ -246,7 +265,7 @@ export class AudioAssets {
       source.loop = true
       gain.gain.setValueAtTime(0, now)
       gain.gain.linearRampToValueAtTime(volume, now + 0.7)
-      source.connect(gain).connect(channel === this.music ? this.filter : this.score)
+      source.connect(gain).connect(channel === this.music ? this.filter : channel === this.falls ? this.buses.effects : this.score)
       source.onended = () => {
         source.disconnect()
         gain.disconnect()
@@ -304,7 +323,7 @@ const LONG_TRACKS = new Set([
   'home-fern',
   'red-thread',
   'deep-shaft',
-  'fern-birds',
+  'fern-birds', 'quarry-falls',
   'menu-meridian',
   'prologue',
   'hideout',

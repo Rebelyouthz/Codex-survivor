@@ -21,7 +21,7 @@ import {
   type PetBuild,
   type PetSpecies,
 } from '../src/pets.ts'
-import { MOST_PETS, petTrio, Progression, RARITIES } from '../src/progression.ts'
+import { MOST_PETS, petBuild, petTrio, Progression, RARITIES } from '../src/progression.ts'
 
 const idle = { moveX: 0, moveY: 0, aimX: 0, aimY: 1, attack: false }
 const born = (species: PetSpecies, more: Partial<PetBuild> = {}): PetBuild => ({
@@ -141,7 +141,7 @@ test('rarity, level and traits make it stronger and larger, and the young lend l
   for (const species of PET_SPECIES) {
     let damage = 0,
       size = 0
-    for (let grade = 0; grade < 6; grade++) {
+    for (let grade = 0; grade < RARITIES.length; grade++) {
       const pet = born(species, { grade, level: levelCap(grade) })
       assert.ok(petDamage(pet) > damage && petSize(pet) > size)
       damage = petDamage(pet)
@@ -319,4 +319,32 @@ test('the bodies are whole, light enough for a phone and bend without tearing', 
         )
     }
   }
+})
+
+test('Mythical survives a chest, hatching, breeding and two reloads without turning into Relic', () => {
+  const game = hatchery({ pets: [grown('parent', 'grim', 'Mythical')] })
+  const eggs = [{ species: 'grim' as const, grade: 5 }]
+  game.finishRun({ outcome: 'death', xp: 0, spoils: { couplings: 0, coins: 0, finds: [], eggs } } as never)
+  const restored = new Progression(JSON.parse(JSON.stringify(game.state)))
+  const egg = restored.state.pets.at(-1)!
+  assert.equal(egg.rarity, 'Mythical')
+  assert.ok(restored.petCare(egg.id) && restored.petCare(egg.id))
+  assert.ok(restored.breedPets('parent', egg.id, () => 0.77))
+  const again = new Progression(JSON.parse(JSON.stringify(restored.state)))
+  assert.equal(again.state.pets.at(-1)!.rarity, 'Mythical')
+})
+
+test('three Relic Grims produce one Mythical that lands finite hits in combat', () => {
+  const game = hatchery({ pets: ['a', 'b', 'c'].map((key) => grown(key, 'grim', 'Relic')) })
+  assert.ok(game.mergePets('a'))
+  const pet = new Progression(game.state).state.pets[0]!
+  assert.equal(pet.rarity, 'Mythical')
+  const s = field(petBuild(pet))
+  s['spawnEnemy']('brute', 2)
+  for (let i = 0; i < 600; i++) {
+    s.step(idle)
+    const hit = s.events.find((e) => e.type === 'hit' && e.source === 'pet')
+    if (hit) return assert.ok(Number.isFinite(hit.power) && hit.power > 0)
+  }
+  assert.fail('Grim never hit a target')
 })

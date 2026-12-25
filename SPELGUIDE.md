@@ -63,7 +63,7 @@ A pine falls in the direction of the last shot. Lure a pack past the trunk and s
 
 ## Campaign and the Hideout
 
-The campaign has four maps with three sectors each, about eight minutes per map. The objective panel shows how to charge the stone, break the marked vein, open passages and activate the time relay. Each passage stays sealed until enough Wardens have fallen, or until the sector clock on the panel runs out. Defeat the map's Warden to win. Track the purple Echo Shard in each map's second sector to unlock the secret ending.
+The campaign has four maps with three sectors each, about eight minutes per map. The objective panel shows how to charge the stone, break the marked vein, open passages and activate the time relay. Each passage stays sealed until enough Wardens have fallen, or until the sector clock on the panel runs out. Defeat the map's Warden to win. Track the purple Echo Shard in sector two of each of the first three maps to unlock the third ending. Memories persist across runs.
 
 The Hideout unlocks after your first defeat or return. The fire burns at the centre of the camp and the houses stand around it with their doors to the flames. Gather supplies outside the shield ring and hold Interact at a building marker to raise it one phase at a time: each house is built the way it would be in the field, foundation first, then frame or walls, roof, and finally what is used inside. A house's menu opens only once it is finished, and inside you see that house's own seal and interior.
 
@@ -394,8 +394,18 @@ Collect precision parts on expeditions and from chests. Returning also alternate
 
 In **Equip**, tap a slot to filter the bag. Tap the same slot again to see everything. Items are ordered by rarity, tier and level. The check mark means an item is equipped or fitted. Each page holds ten items. In **Mods**, use the named weapon button to change the preview target. Tap a socket to see matching parts. A dashed gold slot and diamond show the destination of a trial piece. The gun view shows Preview while testing a part. Tap Original to check your current setup and Preview to try the part again. Fit or drag onto the matching socket to commit. Removed parts go back into the bag.
 
-At **Forge → Upgrade & Merge**, select the item to keep. A merge consumes two free copies of the same kind, rarity and tier. The two lowest-level eligible copies are shown before confirmation. Remove their fittings first. The base keeps its fittings and the highest level of the three. Mythical is the limit.
+At **Forge → Upgrade & Merge**, select the item to keep. A merge consumes two free copies of the same kind and rarity. Their tiers may differ. The two lowest-level eligible copies are shown before confirmation. Remove their fittings first. The base keeps its fittings and the highest level and tier of the three. Mythical is the limit.
 
 At the **Trading Post**, Materials offers silk or alloy. Gear offers one of two rotating items for coins. Ripperdoc sells three Wire for 18 coins and one Core for 54. Each purchase restocks on your next qualifying return. Earn 3–10 coins on a qualifying expedition in addition to quest, boss and chest rewards. Every Rare or better chest, and every third opening of any grade, includes a weapon part matching the chest grade.
 
 At **Implant Clinic**, each implant opens a second program at Uncommon I. Pay two Wire and one Core once per program. Switch back to standard at any time for free. Spring Heels trades movement speed for dash speed. Long Exposure trades attack rate for power. Ballast trades movement speed for HP. Redline trades 10 HP for 8% attack rate.
+
+## Practice in Memory Weave
+
+A gold play triangle marks each of the 45 recorded techniques. Select the node and open the preview to watch Liv. Use **Key moment** to pause just after the marked event, **½ speed** for a closer look and **Replay** to start over. Reduced motion keeps the thumbnail still until you open it. The other 23 nodes give a worked example with the bonus isolated from equipment.
+
+Try **Demolition → Timber** to see how three pistol rounds drop a pine onto an enemy. Compare **Splinter** with **Quarry** to see the outer target caught by the wider blast. Under **Automation → Downburst**, watch the wing break before the second shot.
+
+## Protecting gear
+
+In the Forge workbench, choose **Lock item** to keep a weapon, piece of gear or loose part out of all melds and melting. You can still equip and improve it. Choose **Unlock item** to make it eligible again. **Review all melds** shows the donor levels and resulting rarity for each step, including further upgrades made possible by the first ones. Each step consumes two copies and keeps one.

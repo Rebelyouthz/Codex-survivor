@@ -4945,6 +4945,8 @@ function frame(now: number): void {
     track === mapTrack || track === 'iron-depths' ? combatMix : 1,
   )
   world.update(now / 1000, hero)
+  const pond = screen === 'camp' ? world.pond : undefined
+  audio.waterside(pond?.volume ?? 0, !!pond?.splash, !!pond?.croak)
   if (completedSite && !world.building) completedSite()
   // In the hall of the host the picture steps back and leans towards him: his floor is part of the fight.
   const hosted = screen === 'run' && !!sim?.host.here

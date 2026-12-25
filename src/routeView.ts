@@ -1,4 +1,4 @@
-import { RELIQUARY } from './campLayout.ts'
+import { RELIQUARY, PLOTS, doorstep, MILL, BRIDGES } from './campLayout.ts'
 import { lamp } from './lanterns.ts'
 import { redKnot, KNOT_TIP } from './redKnot.ts'
 import { ReliquaryView } from './machineView.ts'
@@ -26,15 +26,27 @@ export function trailX(z: number) {
   return lerp(0, blade.x, smoothstep(z, 10, blade.y))
 }
 
+// The same paths wear the soil and clear the grass underfoot.
+const lanes = Object.keys(PLOTS).map(name => {
+  const [x,z] = doorstep(name as keyof typeof PLOTS)
+  const length = Math.hypot(x,z)
+  return { x:x/length, z:z/length, length }
+})
 export function pathDistance(x: number, z: number, camp: boolean) {
   const r = Math.hypot(x, z)
   if (!camp) return Math.min(Math.abs(x - trailX(z)) + Math.max(0, -z, z - 46), Math.abs(r - 8.6) + 0.6)
-  // Two crossing paths, the traders' path and a circuit through the woods.
+  let lane = 20
+  if (r < CAMP_RADIUS) for (const dir of lanes) {
+    const along = x*dir.x + z*dir.z
+    if (along < 0 || along > dir.length+1) continue
+    const bend = .34 * Math.sin(Math.PI*along/dir.length)
+    lane = Math.min(lane, Math.abs(x*dir.z - z*dir.x + bend))
+  }
   return Math.min(
     Math.abs(x + Math.sin(z * 0.31) * 1.4) + 0.25,
     Math.abs(z - x * (TRADE_POST.y / TRADE_POST.x) - Math.sin(x * 0.46) * 0.46),
     Math.abs(r - 18.9 + Math.sin((x + z) * 0.5) * 0.9) + 0.5,
-    Math.abs(r - 10.1) + 0.88,
+    lane + .47,
   )
 }
 
@@ -409,8 +421,69 @@ function trader() {
   return p.build('wandering-trader')
 }
 
+function millWheel() {
+  const parts = new Props()
+  for (let i=0;i<24;i++) {
+    const a = i*tau/24, x = Math.cos(a), y = Math.sin(a)
+    for (const z of [-.23,.23]) {
+      parts.add('box',0x663618,.81*x,.81*y,z,.115,.23,.09,0,a)
+      if (i%3===0) parts.add('box',0x975835,.42*x,.42*y,z,.8,.082,.08,0,a)
+      if (i%2===0) parts.add('lamp',0xe8a451,.81*x,.81*y,z*1.23,.055,.055,.04,0,a)
+    }
+    if (i%2===0) parts.add('box',0x996543,.9*x,.9*y,0,.24,.055,.6,0,a)
+  }
+  parts.add('post',bronze,0,0,0,.26,1.3,.26,0,0,Math.PI/2)
+  const wheel = parts.build('mill-wheel')
+  wheel.position.set(MILL.x,.83,MILL.z)
+  return wheel
+}
+
+function millBanks() {
+  const p = new Props()
+  for (const x of BRIDGES) {
+    for(let i=-5;i<=5;i++)
+      p.add('box',i%3===0 ? 0x996740 : 0x83532d,x,.045,(MILL.z+i*.204),1.46+.055*Math.cos(i*13),.082,.193)
+    for(const side of [-1,1]) {
+      const px=x+.7*side
+      p.add('box',0x674228,px,.11,MILL.z,.075,.09,2.4)
+      for (const end of [-1,1]) {
+        const z=MILL.z+end
+        p.add('post',0x563320,px,.21,z,.138,.52,.138)
+        p.add('post',bronze,px,.42,z,.156,.065,.156)
+        p.add('lamp',0xffca70,px,.51,z,.096,.116,.096)
+      }
+    }
+  }
+  for(let i=0;i<50;i++) {
+    const x=-4.15+i*.226
+    if (BRIDGES.some(b=>Math.abs(x-b)<.81)) continue
+    for(const side of [-1,1]) {
+      const width=.85*Math.sqrt(Math.max(0,1-((x-1.42)/5.7)**2))
+      const z=MILL.z+side*(width+.061*Math.cos(i*4.2))
+      p.add('pebble', i%3===1?0x615d49:0x9b9479,x,.035,z,.31,.15,.25,i)
+    }
+  }
+  // Low flagstones follow the same bends used for the soil and grass.
+  // Stop before each bridge and leave the fire pit free.
+  for (const dir of lanes) {
+    for (let i=0, step=dir.length;step>2.05;i++,step-=.53) {
+      const bend = .34 * Math.sin(Math.PI*step/dir.length) + .09 * (i%2 ? 1 : -1)
+      const x=step*dir.x-bend*dir.z, z=step*dir.z+bend*dir.x
+      if (x>-4.55 && x<7.4 && Math.abs(z-MILL.z)<1.25) continue
+      const yaw = Math.atan2(dir.x, dir.z)+.22*Math.sin(i*7)
+      p.add('pebble', [0x9d8b72,0x908168,0xa6977a][i%3],x,.013,z,.69,.077,.48,yaw)
+      if (i%2===0) p.add('pebble',0x796b5c,x+.39*dir.z,.014,z-.39*dir.x,.21,.066,.24,yaw)
+    }
+  }
+  return p.build('mill-banks')
+}
+
 export class CampView extends THREE.Group {
   private readonly keeper = trader()
+  private readonly wheel = millWheel()
+  setBuildings(stages: Record<string,number>) {
+    this.wheel.visible = stages.forge >= 4
+  }
   readonly machine = new ReliquaryView()
   /** Beacons and stones all round the camp. Only those near the picture need drawing. */
   readonly scattered: THREE.InstancedMesh[]
@@ -423,6 +496,8 @@ export class CampView extends THREE.Group {
   constructor(random: () => number) {
     super()
     this.name = 'forest-camp'
+    this.wheel.visible = false
+    this.add(millBanks(), this.wheel)
     const p = new Props()
     const gate = Math.atan2(TRADE_POST.x, TRADE_POST.y)
     // A chain of low beacons marks the exact sanctuary edge, with tall
@@ -488,7 +563,10 @@ export class CampView extends THREE.Group {
   }
 
   animate(seconds: number, hero?: GroundPoint) {
-    this.ward.material.opacity = 0.63 + 0.15 * Math.sin(seconds * 1.7)
+    const distance = Math.hypot(hero?.x??0,hero?.y??0)
+    this.ward.material.opacity = smoothstep(distance,CAMP_RADIUS-3,CAMP_RADIUS-.4) * (.63+.15*Math.sin(seconds*1.7))
+    this.clearing.material.opacity = .3*smoothstep(distance,CAMP_RADIUS-1,CLEAR_RADIUS-2)
+    if (this.wheel.visible) this.wheel.rotation.z = -seconds*.42
     this.marker.scale.setScalar(1 + 0.035 * Math.sin(seconds * 2.9))
     const mx = (hero?.x ?? 0) - RELIQUARY.x
     const mz = (hero?.y ?? 0) - RELIQUARY.z
