@@ -85,3 +85,30 @@ export const EGG_NESTS = [
 
 /** Top of the leather rest on the left gatepost, in Hatchery coordinates. */
 export const PERCH = { x: -1.2856, z: 1.379, top: 2.04 } as const
+
+// Classify growth once, in each building's local axes. The small verge
+// keeps wind-blown tufts from poking through a foundation or a low fence.
+const foundations = Object.values(PLOTS).map((plot, i) => ({
+  ...plot,
+  c: Math.cos(plot.angle),
+  s: Math.sin(plot.angle),
+  bit: 1 << i,
+}))
+const sites = Object.keys(PLOTS)
+export function campFootprint(x: number, z: number) {
+  if (Math.abs(x) > 13 || Math.abs(z) > 13) return 0
+  let mask = x * x + z * z <= 1.6 * 1.6 ? 1 << sites.length : 0
+  for (const p of foundations) {
+    const dx = x - p.x, dz = z - p.z
+    if (Math.abs(dx) > 4 || Math.abs(dz) > 4) continue
+    if (Math.abs(dx * p.c + dz * p.s) < p.width / 2 + 0.26 &&
+        Math.abs(-dx * p.s + dz * p.c) < p.depth / 2 + 0.26) mask |= p.bit
+  }
+  return mask
+}
+
+export function clearedPlots(buildings: Record<string, number>) {
+  let mask = buildings.hearth >= 2 ? 1 << sites.length : 0
+  for (let i = 0; i < sites.length; i++) if (buildings[sites[i]] >= 1) mask |= 1 << i
+  return mask
+}

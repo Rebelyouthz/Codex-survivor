@@ -1118,6 +1118,20 @@ function hatchery(k: Kit, w: number, d: number) {
       0,
       { jitter: 0.04, shadow: false },
     )
+    // Scatter cut straw in one construction piece. No animated grass or
+    // extra shadow pass inside the pen. Leave the path to the gate worn.
+    const litter = new THREE.BufferGeometry()
+    const straw: number[] = []
+    for (let i = 0; i < 250; i++) {
+      const a = i * 2.4, r = Math.sqrt(hash(i + 60))
+      const x = Math.cos(a) * r * w * 0.48, z = Math.sin(a) * r * d * 0.47
+      if (Math.abs(x) < 0.32 && z > 0 && hash(i) > 0.33) continue
+      const angle = 6.28 * hash(i + 120)
+      const dx = Math.cos(angle), dz = Math.sin(angle), length = 0.055 + hash(i + 21) * 0.135
+      straw.push(x, 0, z, x - dz * 0.021, 0.003, z + dx * 0.021, x + dx * length, 0.01, z + dz * length)
+    }
+    litter.setAttribute('position', new THREE.Float32BufferAttribute(straw, 3))
+    k.piece(litter, 0xffde90, 0, 0.031, 0, { shadow: false })
     for (let i = 0; i < 18; i++) {
       const a = (i / 18) * Math.PI * 2
       const gate = Math.abs(a) < 0.25 || Math.abs(a - Math.PI * 2) < 0.25
@@ -1147,17 +1161,38 @@ function hatchery(k: Kit, w: number, d: number) {
       k.box(C.beam, s * (half / 2), rise / 2, sz, len, 0.07, 1.7, { rz: -s * pitch })
       for (let i = 0; i < 5; i++) {
         const t = (i + 0.5) / 5
-        k.box(i % 2 ? C.thatch : 0x96793f, s * (half * t), rise * (1 - t) + 0.08, sz, len / 5 + 0.08, 0.12, 1.85, {
-          rz: -s * pitch,
-        })
+        // A shallow overlap keeps neighbouring courses off the same plane.
+        const lap = (4 - i) * 0.008
+        k.box(
+          i % 2 ? C.thatch : 0x96793f,
+          s * (half * t + lap),
+          rise * (1 - t) + 0.08,
+          sz,
+          len / 5 + 0.08,
+          0.12,
+          1.85 + lap,
+          { rz: -s * pitch },
+        )
       }
     }
+    // Exposed gable, pegged cross-tie and raised straw bindings.
+    for (const side of [-1, 1]) {
+      k.box(C.plankLight, side * half / 2, rise / 2 + 0.08, sz + 0.95, half / Math.cos(pitch) + 0.14, 0.105, 0.085, { rz: -side * pitch })
+      for (let i = 1; i < 5; i++)
+        k.box(C.log, side * (half * i / 5 + 0.056), rise * (1 - i / 5) + 0.11, sz, 0.055, 0.038, 1.84, { rz: -side * pitch })
+      k.cyl(C.brass, side * 0.39, rise * 0.63 + 0.08, sz + 1.032, 0.033, 0.027, 'z')
+    }
+    k.box(C.beam, 0, rise * 0.63 + 0.08, sz + 0.969, 1.04, 0.105, 0.106)
+    k.box(C.teal, 0, rise * 0.63 + 0.08, sz + 1.03, 0.18, 0.18, 0.03, { rz: Math.PI / 4 })
+    k.box(C.straw, 0, rise * 0.63 + 0.08, sz + 1.05, 0.085, 0.085, 0.02, { rz: Math.PI / 4 })
     k.prism(0x6a5a3a, 0, 0, sz - 0.82, half * 2, rise, 0.08)
     k.box(C.beam, 0, rise + 0.05, sz, 0.14, 0.14, 1.95)
     // Nesting boxes with straw.
     for (let i = 0; i < 3; i++) {
       const x = -0.55 + i * 0.55
       k.box(C.plank, x, 0.18, sz - 0.3, 0.46, 0.3, 0.42)
+      for (const y of [0.105, 0.24]) k.box(C.plankLight, x, y, sz - 0.08, 0.46, 0.11, 0.03)
+      for (const side of [-1, 1]) k.box(C.logDark, x + side * 0.196, 0.18, sz - 0.055, 0.046, 0.31, 0.04)
       k.ball(C.straw, x, 0.36, sz - 0.3, 0.2, 1, 0.35, 0.9)
     }
   }

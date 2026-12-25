@@ -256,7 +256,22 @@ export class GroundWindow {
     this.floor.setDrawRange(0, count)
   }
   register(...meshes: THREE.InstancedMesh[]) {
-    this.watch(...meshes.map(vegetationBank))
+    this.watch(...meshes.map(mesh => vegetationBank(mesh)))
+  }
+
+  /** A change of building footprint only affects the planted layers. Keep
+   * the current camera window and any outstanding GPU writes intact. */
+  registerPlots(classify: (x: number, z: number) => number, ...meshes: THREE.InstancedMesh[]) {
+    const plots = { mask: 0, classify }
+    const banks = meshes.map(mesh => vegetationBank(mesh, plots))
+    this.watch(...banks)
+    return (mask: number) => {
+      if (mask === plots.mask) return
+      plots.mask = mask
+      if (Number.isFinite(this.left)) {
+        for (const refresh of banks) refresh(this.left, this.near, this.right, this.far)
+      }
+    }
   }
   /** Call back whenever the ground in view has moved on. */
   watch(...banks: typeof this.banks) {
@@ -301,33 +316,58 @@ export class GroundWindow {
 
 // Retain immutable source transforms. A move copies the visible subset into
 // the same GPU buffers, using a single update range per instance attribute.
-function vegetationBank(mesh: THREE.InstancedMesh) {
+function vegetationBank(mesh: THREE.InstancedMesh, plots?: { mask: number; classify(x: number, z: number): number }) {
   const count = mesh.count,
     m = mesh.instanceMatrix,
     c = mesh.instanceColor
   const original = m.array.slice(0, count * 16),
     tints = c?.array.slice(0, count * 3)
+  const footprint = plots ? new Uint16Array(count) : undefined
+  if (footprint && plots) {
+    for (let i = 0; i < count; i++) footprint[i] = plots.classify(original[i * 16 + 12], original[i * 16 + 14])
+  }
   m.setUsage(THREE.DynamicDrawUsage)
   c?.setUsage(THREE.DynamicDrawUsage)
   mesh.frustumCulled = false
   return (left: number, near: number, right: number, far: number) => {
     let n = 0
+    const cleared = plots?.mask ?? 0
+    const dst = m.array, tint = c?.array
     for (let i = 0; i < count; i++) {
-      const x = original[i * 16 + 12],
-        z = original[i * 16 + 14]
-      if (x < left || x > right || z < near || z > far) continue
-      for (let j = 0; j < 16; j++) m.array[n * 16 + j] = original[i * 16 + j]
-      if (c && tints) for (let j = 0; j < 3; j++) c.array[n * 3 + j] = tints[i * 3 + j]!
+      const x = original[i * 16 + 12], z = original[i * 16 + 14]
+      if (x < left || x > right || z < near || z > far || (cleared && (footprint![i] & cleared))) continue
+      // Fixed-width copy avoids a temporary subarray per tuft during a pan.
+      const a = i * 16, b = n * 16
+      dst[b] = original[a]
+      dst[b + 1] = original[a + 1]
+      dst[b + 2] = original[a + 2]
+      dst[b + 3] = original[a + 3]
+      dst[b + 4] = original[a + 4]
+      dst[b + 5] = original[a + 5]
+      dst[b + 6] = original[a + 6]
+      dst[b + 7] = original[a + 7]
+      dst[b + 8] = original[a + 8]
+      dst[b + 9] = original[a + 9]
+      dst[b + 10] = original[a + 10]
+      dst[b + 11] = original[a + 11]
+      dst[b + 12] = x
+      dst[b + 13] = original[a + 13]
+      dst[b + 14] = z
+      dst[b + 15] = original[a + 15]
+      if (tint && tints) {
+        tint[n * 3] = tints[i * 3]
+        tint[n * 3 + 1] = tints[i * 3 + 1]
+        tint[n * 3 + 2] = tints[i * 3 + 2]
+      }
       n++
     }
     mesh.count = n
     if (!n) return
     m.clearUpdateRanges()
-    m.addUpdateRange(0, n * 16)
-    m.needsUpdate = true
-    if (!c) return
-    c.clearUpdateRanges()
-    c.addUpdateRange(0, n * 3)
-    c.needsUpdate = true
+    upload(m, 0, n)
+    if (c) {
+      c.clearUpdateRanges()
+      upload(c, 0, n)
+    }
   }
 }

@@ -32,7 +32,7 @@ import { isStation, type StationRanks } from './stationRanks.ts'
 import { bindSigns, type CampSigns } from './campSigns.ts'
 import { buildStructure } from './campBuildings.ts'
 import { matte } from './shading.ts'
-import { PLOTS, RELIQUARY, MILL } from './campLayout.ts'
+import { PLOTS, RELIQUARY, MILL, campFootprint, clearedPlots } from './campLayout.ts'
 import {
   CampView,
   streamZ,
@@ -563,6 +563,7 @@ export class World {
     return Math.min(1, Math.max(0.4, ((this.sunlight?.intensity ?? 2) + (this.skyFill?.intensity ?? 1.8)) / 4.1))
   }
   private readonly hero = sight.hero
+  private trimPlots?: (mask: number) => void
   private visibleGround?: GroundWindow
   fitView(camera: THREE.PerspectiveCamera) {
     this.visibleGround?.fit(camera)
@@ -1113,6 +1114,7 @@ export class World {
     }
     if (this.desk) this.desk.visible = surveyor
     this.camp?.setBuildings(buildings)
+    this.trimPlots?.(clearedPlots(buildings))
     const names = ['hearth', ...Object.keys(PLOTS)] as (keyof typeof PLOTS | 'hearth')[]
     for (const name of names) {
       const stage = Math.max(0, Math.floor(buildings[name] || 0))
@@ -1216,6 +1218,7 @@ export class World {
   }
 
   private clear() {
+    this.trimPlots = undefined
     this.visibleGround = undefined
     this.prints = undefined
     this.disposeGroup(this.root)
@@ -2135,7 +2138,8 @@ export class World {
     blooms.count = flower
     gravel.count = chip
     tufts.receiveShadow = blooms.receiveShadow = gravel.receiveShadow = true
-    this.visibleGround?.register(tufts, blooms, gravel)
+    if (camp) this.trimPlots = this.visibleGround?.registerPlots(campFootprint, tufts, blooms, gravel)
+    else this.visibleGround?.register(tufts, blooms, gravel)
     this.root.add(tufts, blooms, gravel)
   }
 
