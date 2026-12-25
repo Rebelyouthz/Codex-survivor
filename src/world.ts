@@ -1,3 +1,4 @@
+import { bindDrive } from './forgeDrive.ts'
 import { uploadBatch } from './instanceUpload.ts'
 import { makeSurveyDesk } from './chartDesk.ts'
 import { PondLife } from './pondLife.ts'
@@ -1067,7 +1068,7 @@ export class World {
   }
 
   private finishBuilding(group: THREE.Group) {
-    // All wooden and metal pieces are stationary after the last board settles.
+    // The forge keeps its moving vertices together at the end of each surface.
     const materials = new Map<THREE.Material, THREE.Mesh[]>()
     for (const object of group.children) {
       if (!(object instanceof THREE.Mesh) || object.material instanceof Array || object.userData.live) continue
@@ -1077,6 +1078,7 @@ export class World {
     }
     for (const [material, parts] of materials) {
       if (parts.length < 2) continue
+      if (group.name === 'forge') parts.sort((a,b) => Number(!!a.userData.drive) - Number(!!b.userData.drive))
       const copies = parts.map((part) => {
         part.updateMatrix()
         return part.geometry.clone().applyMatrix4(part.matrix)
@@ -1084,6 +1086,15 @@ export class World {
       const geometry = mergeGeometries(copies)
       for (const copy of copies) copy.dispose()
       if (!geometry) continue
+      if (group.name === 'forge') {
+        const drive = bindDrive(geometry, parts)
+        if (drive) group.userData.lives.push((t: number) => {
+          const w = this.visibleGround
+          const {x,z} = group.position
+          if (w && w.left < w.right && (x < w.left || z < w.near || x > w.right || z > w.far)) return
+          drive(t)
+        })
+      }
       const apply = bindSigns(geometry, parts)
       if (apply) {
         const indicators = (group.userData.indicators ??= [])

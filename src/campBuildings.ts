@@ -1,3 +1,4 @@
+import { sparks, turning } from './forgeDrive.ts'
 import { lens, parcel, rack } from './campSigns.ts'
 import { PROVISION_IDS } from './provisions.ts'
 import { isStation, type Station, type StationRanks } from './stationRanks.ts'
@@ -1666,21 +1667,83 @@ function fitTraining(k: Kit, site: Station, front: number, { rank, mode }: Train
     k.box(C.iron, x - 0.31, 1.04, z, 0.15, 0.94, 0.24, brass)
     k.cyl(C.brass, x - 0.31, 1.03, z + 0.16, 0.07, 0.55, 'z', brass)
     k.ring(C.iron, x - 0.31, 1.03, z + 0.33, 0.385, 0.063, brass)
-    for (let i = 0; i < 4; i++)
-      k.box(C.plankLight, x - 0.31, 1.03, z + 0.33, 0.74, 0.06, 0.064, { rz: (i * Math.PI) / 4 })
+    // Steel straps and hot rivets on the oak sill. The round countershaft
+    // stays centred while the spokes, rim dogs and brass peg turn together.
+    for (const dx of [-0.62, 0.62]) {
+      k.box(C.iron, x + dx, 0.517, z + 0.354, 0.098, 0.19, 0.032, brass)
+      k.cyl(C.brass, x + dx, 0.52, z + 0.381, 0.032, 0.023, 'z', brass)
+    }
+    const wheel = turning('wheel', x - 0.31, 1.03, z + 0.33)
+    const hammer = turning('hammer', x - 0.31, 1.405, z)
+    const stone = turning('stone', x + 0.34, 1, z)
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 4
+      wheel(k.box(C.plankLight, x - 0.31, 1.03, z + 0.33, 0.74, 0.06, 0.064, { rz: a }))
+      for (const sign of [-1, 1]) {
+        const px = x - 0.31 + Math.cos(a) * sign * 0.306,
+          py = 1.03 + Math.sin(a) * sign * 0.306
+        wheel(
+          k.cyl(i === 2 ? C.brass : C.steel, px, py, z + 0.373, i === 2 ? 0.045 : 0.024, 0.041, 'z', {
+            ...brass,
+            seg: 6,
+          }),
+        )
+      }
+    }
     k.ring(C.brass, x - 0.31, 1.03, z + 0.38, 0.35, 0.018, brass)
+    k.cyl(C.iron, x - 0.31, 1.03, z + 0.37, 0.122, 0.072, 'z', { ...brass, seg: 12 })
+    wheel(k.cyl(C.brass, x - 0.31, 1.03, z + 0.425, 0.082, 0.05, 'z', { ...brass, seg: 6 }))
+    wheel(k.box(C.iron, x - 0.31, 1.03, z + 0.452, 0.095, 0.022, 0.01, brass))
     if (breaker) {
       k.box(C.iron, x + 0.4, 0.72, z, 0.39, 0.24, 0.32, brass)
-      k.box(C.plankLight, x + 0.03, 1.37, z, 1.12, 0.13, 0.13, { rz: -0.13 })
-      k.box(C.steel, x + 0.4, 1.24, z, 0.28, 0.47, 0.28, brass)
-      k.cyl(C.brass, x - 0.31, 1.405, z + 0.06, 0.045, 0.21, 'z', brass)
-      k.box(C.iron, x + 0.4, 1.08, z, 0.3, 0.07, 0.3, brass)
+      k.box(C.steel, x + 0.4, 0.805, z, 0.45, 0.07, 0.36, brass)
       k.box(C.ember, x + 0.4, 0.87, z, 0.21, 0.06, 0.4, glow)
+      k.box(0xffcb70, x + 0.4, 0.87, z + 0.201, 0.165, 0.036, 0.005, glow)
+      // Strike face at y=0.90 exactly meets the billet at full drop.
+      hammer(k.box(C.plankLight, x + 0.03, 1.405, z, 1.12, 0.13, 0.13))
+      hammer(k.box(C.steel, x + 0.4, 1.2, z, 0.26, 0.54, 0.26, brass))
+      hammer(k.box(C.iron, x + 0.4, 0.94, z, 0.3, 0.08, 0.3, brass))
+      for (const y of [1.01, 1.394]) {
+        hammer(k.box(C.brass, x + 0.4, y, z, 0.28, 0.039, 0.28, brass))
+        hammer(k.cyl(C.iron, x + 0.4, y, z + 0.142, 0.019, 0.025, 'z', brass))
+      }
+      for (const dx of [-0.14, 0.162, 0.234]) hammer(k.box(C.iron, x + dx, 1.405, z, 0.032, 0.146, 0.15, brass))
+      hammer(k.box(C.iron, x - 0.31, 1.405, z, 0.18, 0.181, 0.176, brass))
+      k.cyl(C.brass, x - 0.31, 1.405, z + 0.06, 0.061, 0.21, 'z', brass)
     } else {
-      for (const dx of [0.1, 0.58]) k.box(C.iron, x + dx, 0.8, z, 0.09, 0.46, 0.24, brass)
+      for (const dx of [0.1, 0.58]) {
+        k.box(C.iron, x + dx, 0.8, z, 0.09, 0.46, 0.24, brass)
+        k.cyl(C.brass, x + dx, 1, z, 0.098, 0.1, 'x', brass)
+      }
       k.cyl(C.brass, x + 0.34, 1, z, 0.066, 0.76, 'x', brass)
-      k.cyl(C.stone, x + 0.34, 1, z, 0.25, 0.34, 'x', { seg: 16 })
-      k.cyl(C.cyan, x + 0.34, 1, z, 0.257, 0.038, 'x', { ...glow, seg: 16 })
+      stone(k.cyl(C.stone, x + 0.34, 1, z, 0.25, 0.34, 'x', { seg: 16 }))
+      stone(k.cyl(C.cyan, x + 0.34, 1, z, 0.257, 0.038, 'x', { ...glow, seg: 16 }))
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4
+        stone(k.box(C.slate, x + 0.34, 1 + 0.25 * Math.cos(a), z + 0.25 * Math.sin(a), 0.326, 0.011, 0.025, { rx: a }))
+      }
+      // A clamped edge kisses the top of the stone.
+      k.box(C.steel, x + 0.34, 1.293, z - 0.222, 0.175, 0.045, 0.52, { ...brass, rx: 0.052 })
+      k.box(C.beam, x + 0.34, 1.015, z - 0.424, 0.213, 0.608, 0.13)
+      k.box(C.brass, x + 0.34, 1.313, z - 0.354, 0.216, 0.071, 0.085, brass)
+      k.cyl(C.logDark, x + 0.34, 1.331, z - 0.602, 0.057, 0.3, 'z')
+    }
+    for (let i = 0; i < 12; i++) {
+      const side = i % 2 ? -1 : 1
+      sparks(
+        k.box(
+          i % 3 === 0 ? 0xfff6bb : breaker ? C.amber : C.cyan,
+          x + (breaker ? 0.4 + side * 0.099 : 0.34 + side * 0.026),
+          breaker ? 0.9 : 1.26,
+          z + (breaker ? 0.14 : 0.08),
+          0.008,
+          0.009,
+          0.047 + (i % 3) * 0.018,
+          glow,
+        ),
+        i,
+        !breaker,
+      )
     }
     for (let i = 0; i < rank; i++) {
       const p = x - 0.21 + i * 0.21
