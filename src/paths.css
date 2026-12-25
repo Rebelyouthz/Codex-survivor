@@ -160,3 +160,32 @@
 .dials button:hover {
   border-color: #a4f5ee;
 }
+.cut-focus > div {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 5px 14px;
+  padding: 4px 12px;
+}
+.cut-focus .stone-gem {
+  grid-area: 1 / 1 / 4 / 2;
+  justify-self: center;
+}
+.cut-focus > div > :not(.stone-gem) {
+  grid-column: 2;
+}
+.cut-focus > div > small {
+  color: #8ad5c9;
+  font: 600 .77rem monospace;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+#modal .cut-focus p {
+  margin: 0;
+  color: #b6efaf;
+}
+.cut-focus > div > button {
+  margin-top: 6px;
+  grid-column: 1 / -1 !important;
+  min-height: 42px;
+}

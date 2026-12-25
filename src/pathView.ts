@@ -102,7 +102,7 @@ export function lapidary(game: Progression, index: number) {
   ${used ? '<span>Already on ' + ITEMS[used.kind].label + '</span>' : base?.socket === null ? `<button data-fit="${n}">Fit stone</button>` : ''}
   ${n < 18 ? `<button ${paths.stones[n] < 3 ? 'disabled' : ''} data-cut="${n}">3 → 1 ${RARITIES[1 + Math.floor(n / 3)]}</button>` : ''}</div>`
      })
-     .join('') || '<p>Clear a side trail to earn a stone.</p>'
+     .join('') || (base?.socket != null ? '' : '<p>Clear a side trail to earn a stone.</p>')
  }</div>
  ${paths.archive === 3 ? '<p>Chalk Fracture · Active<br>' + fractureText + '</p>' : ''}
  ${paths.mirror === 3 ? '<p>Mirror Stitch · Active<br>' + mirrorText + '</p>' : ''}
