@@ -16,7 +16,7 @@ def pack(key):
     names=[node.get('name') for node in d['nodes']]
     d['animations']=[]
     for suffix,label in [('rigwalking','Walk'),('rigrunning','Run'),('Strike','Strike'),('Sweep','Sweep'),('Hit','Hit'),('Fall','Fall')]:
-        original,bits=read(key+suffix)
+        original,bits=read(key+suffix if key=='cult' else 'v2'+key+label)
         clip=original['animations'][0]
         saved={}
         def add(i):

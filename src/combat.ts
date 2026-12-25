@@ -1924,6 +1924,7 @@ export class CombatSim {
   private readonly evasion: number
   private readonly spread: number
   private readonly venom: number
+  private hunterPaid=false
   private nextHunt = 35 * 60
   private nextPack = 18 * 60
   private nextDive = 36 * 60
@@ -6573,12 +6574,13 @@ export class CombatSim {
           : enemy.kind === 'boss' && this.endless
             ? 'warden'
             : undefined
-    if (chest && (chest !== 'hunter' || this.fortune() < HUNTER_CHEST)) {
+    if (chest && (chest !== 'hunter' || !this.hunterPaid || this.fortune() < HUNTER_CHEST)) {
+      if(chest==='hunter') this.hunterPaid=true
       if (enemy.temper) {
         this.championsSlain++
         this.spill(carries(enemy.breed ?? enemy.guise, enemy.kind), 5 + this.stage, enemy.x, enemy.y, dx, dy)
       }
-      this.dropChest(enemy.x, enemy.y, chest, chest === 'warden' ? 3 : chest === 'champion' ? 0 : 2)
+      this.dropChest(enemy.x, enemy.y, chest, chest === 'warden' ? 3 : chest === 'champion' ? Math.min(2,Math.floor(this.stage/2)) : 2)
     }
     // The great hunters carry what holds a weapon together.
     if ((enemy.hunter || enemy.breed === 'king') && this.traps.length && this.fortune() < 0.35)

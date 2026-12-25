@@ -27,7 +27,7 @@ const { chromium } = require('playwright'),
       const s = new T.Scene(),
         r = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
       r.setSize(960, 540)
-      r.shadowMap.enabled = true
+      r.shadowMap.enabled = false
       r.shadowMap.type = T.PCFSoftShadowMap
       const cam = new T.PerspectiveCamera(32, 16 / 9, 0.05, 90)
       const canvas = document.createElement('canvas')
@@ -36,32 +36,34 @@ const { chromium } = require('playwright'),
       const ctx = canvas.getContext('2d')
       const stage = await sunStage(s, true),
         bodies = []
+      cam.position.set(.35,3.55,11.86);cam.lookAt(0,1.56,0)
+      stage(0)
+      r.render(s,cam)
+      const backdrop=document.createElement('canvas')
+      backdrop.width=960;backdrop.height=540;backdrop.getContext('2d').drawImage(r.domElement,0,0)
+      for(const o of s.children)if(!o.isLight)o.visible=false
+      s.background=new T.CanvasTexture(backdrop);s.background.colorSpace=T.SRGBColorSpace
       for (const [i, k] of roles.entries()) {
         const a = new SunBody(await loadSun(k), k)
         bodies.push(a)
         s.add(a.root)
-        a.root.position.x = (i - 1) * 2.65
+        a.root.position.x = (i - 1) * 3.18
+        const shade=new T.Mesh(new T.CircleGeometry(i===2?1.12:.7,48),new T.MeshBasicMaterial({color:0x070806,transparent:true,opacity:.48}))
+        shade.position.set(a.root.position.x,.03,0);shade.rotation.x=-Math.PI*.5;s.add(shade)
       }
-      const cues = [0, 125, 235, 404, 560, 656, 756],
-        labels = ['GÅNG', 'LÖPNING', 'ANGREPP I', 'ANGREPP II', 'TRÄFF', 'TRÄFF  ·  ARM', 'FALL']
+      const cues = [0,119,215,359,517,600],
+        labels = ['GÅNG', 'FÖRFLYTTNING', 'ANGREPP I', 'ANGREPP II', 'TRÄFF', 'DÖD']
       window.sample = (frame) => {
         const t = frame / 60,
-          j = cues.findLastIndex((i) => i <= frame),
-          m = moves[Math.min(5, j === 5 ? 4 : j)]
-        stage(t)
-        for (const [i, a] of bodies.entries()) {
-          if (frame === cues[j]) {
-            a.play(m, j < 2 ? 0 : j === 2 ? 2.75 : j === 3 ? 2.54 : j === 6 ? 3.53 : 1.55)
-            if (j === 4 || j === 5) a.flash(j === 4 ? 'body' : 'left')
-            if (j === 5) a.detach('left', s, 2.1)
-          }
-          a.root.rotation.y =
-            -0.36 + Math.sin(0.86 * t) * 0.46 + (j === 5 ? 0.63 * Math.sin((Math.PI * (frame - 656)) / 100) : 0)
-          a.update(1 / 60)
+          j = cues.findLastIndex((i) => i <= frame), m = moves[j]
+        for (const [i,a] of bodies.entries()){
+         if(frame===cues[j]){
+           a.play(m,[[.99,2.4,2.86],[.63,2.1,2.48],[1.35,2.28,2.37],[1.43,2.53,2.55],[.75,1.35,1.27],[1.68,3.05,3.58]][j][i],frame===0?0:.19)
+           if(j===4)a.flash('body')
+         }
+         a.root.rotation.y=[.21,-.19,-.71][i]+Math.sin(.77*t+i)*.12
+         a.update(1/60)
         }
-        const drop = Math.min(1, Math.max(0, (frame - 800) / 147))
-        cam.position.set(Math.sin(t * 0.51) * 1.25, 2.45 + drop * 3.1, 9.83 - drop * 0.63)
-        cam.lookAt(0, 1.64 - drop * 0.89, 0)
         r.render(s, cam)
         ctx.drawImage(r.domElement, 0, 0)
         const g = ctx.createLinearGradient(0, 0, 0, 540)
@@ -82,14 +84,14 @@ const { chromium } = require('playwright'),
         ctx.font = 'bold 19px serif'
         ;['KULTIST', 'KULTLEDARE', 'ANUNNAKI'].forEach((l, i) => ctx.fillText(l, 480 + (i - 1) * 268, 514))
         ctx.fillStyle = '#e7ae56'
-        ctx.fillRect(0, 537, (960 * frame) / 993, 3)
+        ctx.fillRect(0, 537, (960 * frame) / 824, 3)
         return canvas.toDataURL('image/jpeg', 0.95).split(',')[1]
       }
       return true
     })
     console.log(ok)
     if (process.argv[2] === 'test') {
-      for (let n of [0, 50, 235, 300, 656, 700, 756, 950])
+      for (let n of [0, 50, 235, 300, 656, 700, 756, 810])
         fs.writeFileSync('../gate/sample' + n + '.jpg', Buffer.from(await p.evaluate((n) => sample(n), n), 'base64'))
     } else {
       const ff = require('child_process').spawn(
@@ -125,7 +127,7 @@ const { chromium } = require('playwright'),
         ],
         { stdio: ['pipe', 'inherit', 'inherit'] },
       )
-      for (let n = 0; n < 994; n++) {
+      for (let n = 0; n < 825; n++) {
         if (!ff.stdin.write(Buffer.from(await p.evaluate((n) => sample(n), n), 'base64')))
           await require('events').once(ff.stdin, 'drain')
         if (n % 100 === 0) console.log(n)

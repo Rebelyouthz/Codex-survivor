@@ -1,9 +1,15 @@
+import { contact } from './sunMotion.ts'
+import { sunKit, sunDeath, finishInput } from './sunCombat.ts'
+import type { CombatOptions } from './combat.ts'
+import { gunProfiles, buildRelics } from './actors.ts'
+import type { Part } from './sunBody.ts'
+import { SunImpact, SunSpray } from './sunImpact.ts'
 import * as T from 'three'
 import { LivRig } from './livRig.ts'
 import { redKnot } from './redKnot.ts'
 import { buildGun } from './gunModels.ts'
 import { BladeTrail } from './impact.ts'
-import { loadSun, SunBody, type Role, type Move } from './sunBody.ts'
+import { loadSun, SunBody, type Role } from './sunBody.ts'
 import { sunStage } from './sunStage.ts'
 import type { GameSound } from './sound.ts'
 
@@ -26,6 +32,8 @@ type Foe = {
   fired: boolean
   wind: number
   spin: number
+  sidestep: number
+  demise?: ReturnType<typeof sunDeath>
   dead: number
   beam: T.Mesh
   zone: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>
@@ -53,7 +61,12 @@ function dispose(root: T.Object3D) {
     }
   })
 }
-export async function openSunGate(sound: GameSound, blood = 1) {
+export async function openSunGate(
+  sound: GameSound,
+  blood = 1,
+  claim?: (room: 1 | 2) => boolean,
+  gear: CombatOptions = {},
+) {
   if (document.getElementById('sun-gate')) return
   const dlg = document.createElement('dialog')
   dlg.id = 'sun-gate'
@@ -76,30 +89,23 @@ export async function openSunGate(sound: GameSound, blood = 1) {
  #sun-gate .sunmark{position:absolute;pointer-events:none;width:52px;margin-left:-26px;height:4px;background:#250e0c}
  #sun-gate .sunmark i{background:#ff985b}
  #sun-gate .sunpanel{position:absolute;inset:0;display:grid;place-content:center;background:#031318a8;gap:12px;z-index:3;padding:10vw}
+ #sun-gate .sunclock{position:absolute;top:calc(86px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:46px;height:46px;border-radius:50%;background:conic-gradient(#ffdfa3 var(--left),#28150de6 0);box-shadow:0 0 25px #ffae4859;pointer-events:none}
+ #sun-gate .sunclock::after{content:"◆";display:grid;place-items:center;position:absolute;inset:4px;border-radius:50%;background:#10201e;color:#ffe1a4}
  #sun-gate [hidden]{display:none}
  #sun-gate .sunpanel b{font-size:clamp(26px,5vw,54px)}
  #sun-gate .sunpanel p{max-width:460px;margin:0 auto 12px;text-wrap:balance}
  #sun-gate .sunpanel button{justify-self:center;min-width:170px}
  @media(max-width:540px){#sun-gate .sunfoot button{padding:10px 7px}#sun-gate .sunstick{width:74px;height:74px}}
- #sun-gate .sunviewer{position:absolute;inset:auto 0 0;padding:16px 6px;background:linear-gradient(transparent,#05131cee 28%);z-index:2}
- #sun-gate .sunviewer select{background:#091e23;color:#ffdea6;border:1px solid #caad72aa;padding:8px;font:14px system-ui}
- #sun-gate .sunviewer input{width:min(230px,55vw);accent-color:#e3c180;vertical-align:middle}
- #sun-gate .sunviewer button{padding:9px}
  </style>
  <button class="sunexit" aria-label="Return to menu">×</button>
  <div class="sunhead"><small></small><br><b></b><div></div></div>
+ <div class="sunclock" hidden></div>
  <div class="sunfoot"><div><div class="sunline"><i></i></div><div class="sunstick"><span></span></div></div><div>
  <button data-key="Space">Dodge<em>SPACE</em></button>
  <button data-key="KeyK">Pistol<em>K</em></button>
  <button data-key="KeyJ">Blade<em>J</em></button>
  </div></div>
- <div class="sunpanel"><small>MERIDIAN · GIZA</small><b>The Sun Gate</b><p>Opening the passage…</p><button hidden>Enter</button><button class="inspect" hidden>Inspect enemies</button></div>
- <div class="sunviewer" hidden>
- <small>ROTATE</small> <input type="range" min="-3.14" max="3.14" value="-.41" step=".01" aria-label="Angle"><br>
- <select aria-label="Enemy" class="role"><option value="king">Anunnaki</option><option value="priest">Sun priest</option><option value="cult">Cultist</option></select>
- <select aria-label="Move" class="pose"><option>Walk</option><option>Run</option><option>Strike</option><option>Sweep</option><option>Hit</option><option>Fall</option><option>Cut</option></select>
- <button class="again">Replay</button> <button class="freeze">Pause</button> <button class="fight">Enter</button>
- </div>`
+ <div class="sunpanel"><small>MERIDIAN · GIZA</small><b>The Sun Gate</b><p>Opening the passage…</p><button hidden>Enter</button></div>`
   document.body.appendChild(dlg)
   dlg.showModal()
   const get = (q: string) => dlg.querySelector<HTMLElement>(q)!
@@ -120,6 +126,7 @@ export async function openSunGate(sound: GameSound, blood = 1) {
     clean()
     dlg.close()
     dlg.remove()
+    sound.music?.('red-thread')
   }
   get('.sunexit').onclick = close
   dlg.oncancel = (ev) => {
@@ -154,9 +161,21 @@ export async function openSunGate(sound: GameSound, blood = 1) {
     }
     resize()
     window.addEventListener('resize', resize, opts)
+    const debris = new SunImpact()
+    const spray = new SunSpray()
+    scene.add(debris.root, spray.mesh)
+    const kit = sunKit(gear),
+      firearm = kit.gun
+    const profile = firearm === 'sun' || firearm === 'storm' ? undefined : gunProfiles[firearm]
+    const gunName =
+      firearm === 'machineGun' ? 'MG' : firearm === 'smg' ? 'SMG' : firearm[0].toUpperCase() + firearm.slice(1)
+    get('[data-key="KeyK"]').firstChild!.textContent = gunName
     const hero = new LivRig(),
       sword = new T.Group(),
-      gun = buildGun('pistol', 0.44, 0.1).model,
+      gun =
+        firearm === 'sun' || firearm === 'storm'
+          ? buildRelics(hero.right)[firearm]
+          : buildGun(firearm, profile!.length, profile!.width).model,
       trail = new BladeTrail()
     sword.rotation.x = Math.PI / 2
     sword.add(redKnot())
@@ -208,7 +227,7 @@ export async function openSunGate(sound: GameSound, blood = 1) {
             close()
             return
           }
-          if (!panel.hidden || specimen) return
+          if (!panel.hidden) return
           e.preventDefault()
           e.stopImmediatePropagation()
           if (kind === 'keydown') keys.add(e.code)
@@ -230,11 +249,54 @@ export async function openSunGate(sound: GameSound, blood = 1) {
       swing = false,
       clear = false,
       rumble = 0
+    type Duel = {
+      foe: Foe
+      age: number
+      armed: boolean
+      choice?: 'shot' | 'blade'
+      elapsed: number
+      origin: T.Vector3
+      axis: T.Vector3
+      eye: T.Vector3
+      hit: boolean
+    }
+    let duel: Duel | undefined,
+      recovered = false,
+      seed = 0
+    const clock = get('.sunclock'),
+      head = get('.sunhead div'),
+      bladeKey = get('[data-key="KeyJ"]'),
+      gunKey = get('[data-key="KeyK"]')
+    function endDuel() {
+      duel = undefined
+      clock.hidden = true
+      head.textContent = orders[chapter]
+      bladeKey.firstChild!.textContent = 'Blade'
+      gunKey.firstChild!.textContent = gunName
+      get('.sunfoot').style.opacity = ''
+      get('.sunhead').style.opacity = ''
+      foot.visible = true
+      iframes = 1.1
+      player.y = 0
+      shot = attack = dash = 0
+      swing = false
+      velocity.setScalar(0)
+    }
+    let still = 0
+    const velocity = new V()
     let finished = false,
       enraged = false
     const sparks: { mesh: T.Mesh; vel: T.Vector3; life: number }[] = []
     const ember = new T.OctahedronGeometry(0.053),
+      spellMat = new T.MeshBasicMaterial({ color: 0x91ffee }),
       emberMat = new T.MeshBasicMaterial({ color: 0xffcc79 })
+    const elements = {
+      physical: emberMat,
+      fire: new T.MeshBasicMaterial({ color: 0xff6419 }),
+      ice: new T.MeshBasicMaterial({ color: 0x9fe5ff }),
+      electric: spellMat,
+      poison: new T.MeshBasicMaterial({ color: 0xafeb41 }),
+    }
     const falls: { mark: ReturnType<typeof circle>; rock: T.Mesh; life: number }[] = []
     const boulder = new T.DodecahedronGeometry(0.61),
       rockMat = new T.MeshStandardMaterial({ color: 0x735b42, flatShading: true })
@@ -251,97 +313,35 @@ export async function openSunGate(sound: GameSound, blood = 1) {
         scene.remove(p.rock, p.mark)
         dispose(p.mark)
       }
+      debris.clear()
+      spray.clear()
       foes.length = sparks.length = falls.length = 0
     }
-    let specimen: SunBody | undefined
-    const inspect = get('.inspect'),
-      viewer = get('.sunviewer')
-    const select = (q: string) => viewer.querySelector<HTMLSelectElement>(q)!
-    const roleBox = select('.role'),
-      poseBox = select('.pose')
-    let angle = -0.41,
-      hold = false,
-      clock = 0
-    function replay() {
-      specimen?.dispose()
-      const role = roleBox.value as Role
-      specimen = new SunBody(library[role], role)
-      scene.add(specimen.root)
-      if (poseBox.value === 'Cut') {
-        specimen.play('Hit', 0.42, 0)
-      } else specimen.play(poseBox.value as Move, 0, 0)
-      clock = 0
-    }
-    const turn = viewer.querySelector<HTMLInputElement>('input')!
-    turn.oninput = () => (angle = Number(turn.value))
-    const pause = get('.freeze')
-    pause.onclick = () => {
-      hold = !hold
-      pause.textContent = hold ? 'Play' : 'Pause'
-    }
-    roleBox.onchange =
-      poseBox.onchange =
-      get('.again').onclick =
-        () => {
-          hold = false
-          pause.textContent = 'Pause'
-          replay()
-        }
-    inspect.onclick = () => {
-      panel.hidden = true
-      viewer.hidden = false
-      hero.root.visible = gate.visible = foot.visible = false
-      get('.sunfoot').hidden = true
-      replay()
-    }
-    get('.fight').onclick = () => {
-      specimen?.dispose()
-      specimen = undefined
-      hero.root.visible = foot.visible = true
-      get('.sunfoot').hidden = false
-      viewer.hidden = true
-      start(0)
-    }
-    function view(dt: number) {
-      const a = specimen!
-      const king = a.role === 'king'
-      if (!hold) {
-        clock += dt
-        if (poseBox.value === 'Cut' && clock >= 0.24 && a.move === 'Hit') {
-          if (blood > 0) a.detach('right', scene, angle + 0.85)
-          a.react(1.05, angle, true)
-          a.play('Fall', 2.45)
-        }
-        a.update(dt)
-      }
-      a.root.rotation.y = angle
-      stage(clock, 1)
-      const d = (king ? 7.04 : 4.5) * Math.max(1, 0.89 / camera.aspect)
-      camera.position.set(0, d * 0.37, d)
-      camera.lookAt(0, king ? 1.32 : 0.78, 0)
-      renderer.render(scene, camera)
-    }
     clean = () => {
-      specimen?.dispose()
       sweep()
       hero.dispose()
+      debris.dispose()
+      spray.mesh.dispose()
       dispose(scene)
       Object.values(library).forEach((g) => dispose(g.scene))
       ember.dispose()
-      emberMat.dispose()
+      Object.values(elements).forEach((m) => m.dispose())
       boulder.dispose()
       rockMat.dispose()
       renderer.dispose()
       renderer.forceContextLoss()
     }
     function start(n: number) {
-      inspect.hidden = true
       sweep()
       chapter = n
+      sound.music?.(n === 2 ? 'sunken-gate' : 'buried-sun', n ? 'amb-cave' : 'amb-gobekli')
       clear = enraged = finished = false
       keys.clear()
       panel.hidden = true
-      hp = n ? Math.min(100, hp + 28) : 100
+      still = 0
+      velocity.set(0, 0, 0)
+      recovered = false
+      hp = n ? Math.min(kit.health, hp + 28) : kit.health
       dash = shot = wait = attack = combo = 0
       swing = false
       iframes = 0.5
@@ -383,6 +383,7 @@ export async function openSunGate(sound: GameSound, blood = 1) {
           turn: i,
           wind: 0,
           spin: 0,
+          sidestep: i % 2 ? 1 : -1,
           fired: false,
           stun: 0,
           zone,
@@ -398,7 +399,10 @@ export async function openSunGate(sound: GameSound, blood = 1) {
       tip.textContent = line
       confirm.hidden = false
       confirm.textContent = label
-      confirm.onclick = action
+      confirm.onclick = () => {
+        sound.start?.()
+        action()
+      }
       confirm.focus()
     }
     function hurt(amount: number) {
@@ -414,62 +418,129 @@ export async function openSunGate(sound: GameSound, blood = 1) {
         )
       }
     }
-    function impact(e: Foe, bullet: boolean) {
+    const parts: Part[] = ['body', 'head', 'left', 'right', 'legL', 'legR']
+    function impact(e: Foe, bullet: boolean, scale = 1, execute = false) {
+      if ((duel && !execute) || e.dead) return
       const a = e.actor,
         pos = a.root.position,
         dir = Math.atan2(pos.x - player.x, pos.z - player.z)
-      const heavy = combo === 3 && !bullet
-      const damage = bullet ? 14 : heavy ? 49 : 29
-      e.hp = Math.max(0, e.hp - damage)
+      const heavy = (execute || combo === 3) && !bullet
+      const distance = player.distanceTo(pos),
+        boss = a.role === 'king',
+        element = bullet ? kit.element : kit.blade
+      const mat = elements[element]
+      const damage = kit.damage(bullet, heavy, distance) * scale
+      e.hp = execute ? 0 : Math.max(0, e.hp - damage)
+      if (boss && !execute && !recovered && e.hp <= e.max * 0.05) {
+        // Break the rain spell so suspended rocks cannot hit on camera return.
+        for (const f of falls) {
+          scene.remove(f.rock, f.mark)
+          dispose(f.mark)
+        }
+        falls.length = 0
+        e.hp = Math.max(1, e.hp)
+        const axis = player.clone().sub(pos).normalize()
+        if (!axis.lengthSq()) axis.z = 1
+        duel = {
+          foe: e,
+          age: 0,
+          armed: false,
+          elapsed: 0,
+          origin: player.clone(),
+          axis,
+          eye: camera.position.clone(),
+          hit: false,
+        }
+        a.play('Hit', 1.8, 0.12)
+        e.wind = e.stun = 0
+        e.zone.visible = false
+        e.marker.hidden = true
+        foot.visible = false
+        bladeKey.firstChild!.textContent = 'Sever'
+        gunKey.firstChild!.textContent = 'Shatter'
+        head.textContent = 'Release attack · choose your finish'
+        sound.impact('stone')
+      }
       const lethal = !e.hp
-      const part = bullet
-        ? 'body'
-        : lethal
-          ? heavy
-            ? 'head'
-            : combo === 1
-              ? 'right'
-              : 'legL'
-          : e.hp < 0.52 * e.max
-            ? 'left'
-            : 'body'
+      const plan = lethal
+        ? sunDeath(
+            bullet ? firearm : 'katana',
+            element,
+            bullet ? 0 : combo,
+            dir,
+            a.root.rotation.y,
+            boss,
+            distance,
+            ++seed,
+          )
+        : undefined
+      e.demise = plan
+      const part: Part = execute
+        ? 'head'
+        : plan?.cuts.length
+          ? parts[plan.cuts[0].limb]
+          : bullet
+            ? 'body'
+            : lethal
+              ? heavy
+                ? 'head'
+                : combo === 1
+                  ? 'right'
+                  : 'legL'
+              : 'body'
       a.flash(part)
-      if (part !== 'body' && blood > 0) a.detach(part, scene, dir + (part === 'left' ? 0.98 : -0.65))
-      e.spin = (bullet ? 0.12 : heavy ? 1.32 : -0.58) * (e.turn % 2 ? 1 : -1)
-      a.react(bullet ? 0.31 : e.spin, dir, lethal)
+      if (blood > 0 && !plan?.frost) {
+        if (execute || (lethal && !plan?.cuts.length && part !== 'body'))
+          a.detach(part, scene, dir + (bullet ? 0.34 : -1.3))
+        if (!plan?.char) spray.emit(pos, boss ? (execute ? 3.16 : 2) : 1.31, dir, execute ? 82 : lethal ? 34 : 7)
+      }
+      e.spin = plan ? clamp(plan.spin, -3, 3) * 0.51 : (bullet ? 0.12 : heavy ? 1.32 : -0.58) * (e.turn % 2 ? 1 : -1)
+      a.react(plan ? clamp(plan.forward * 0.24, 0.24, 1.9) : bullet ? 0.31 : e.spin, dir, lethal)
       if (lethal) {
         e.dead = 0.001
         e.zone.visible = e.beam.visible = false
         e.marker.hidden = true
-        a.play('Fall', bullet ? 1.65 : heavy ? 2.45 : 2.1, 0.07)
+        const fall = a.role === 'priest' ? 2.78 : a.role === 'king' ? 3.22 : bullet ? 1.54 : heavy ? 2.12 : 1.75
+        a.play('Fall', fall, 0.12)
+        if (a.role === 'priest') sound.sunCue('electric')
         sound.impact('fall')
-      } else if (!e.wind && e.stun <= 0 && (a.role !== 'king' || heavy)) {
-        e.stun = bullet ? 0.29 : 0.48
+      } else if (!duel && !e.wind && e.stun <= 0 && (a.role !== 'king' || heavy)) {
+        e.stun = a.role === 'king' ? 0.67 : a.role === 'priest' ? 0.49 : bullet ? 0.29 : 0.4
         a.play('Hit', e.stun + 0.14, 0.045)
       } else if (!lethal) e.spin *= 0.3
       if (bullet) {
         const p = new V()
         gun.getWorldPosition(p)
         const end = pos.clone()
-        end.y = a.role === 'king' ? 1.93 : 1.15
-        const line = new T.Mesh(ember, emberMat)
-        line.position.lerpVectors(p, end, 0.5)
-        line.lookAt(end)
-        line.scale.set(0.32, 0.32, p.distanceTo(end) * 9.4)
-        scene.add(line)
-        sparks.push({ mesh: line, vel: new V(), life: 0.068 })
+        end.y = a.role === 'king' ? (execute ? 3.16 : 1.93) : 1.15
+        const count = kit.spread ? (firearm === 'shotgun' ? 7 : 3) : 1
+        for (let i = 0; i < count; i++) {
+          const ray = end.clone()
+          const radius = Math.min(0.57, distance * 0.06) * Math.sqrt(i / count)
+          ray.x += Math.cos(dir) * Math.sin(i * 2.4) * radius
+          ray.z -= Math.sin(dir) * Math.sin(i * 2.4) * radius
+          ray.y += Math.cos(i * 2.4) * radius
+          const line = new T.Mesh(ember, mat)
+          line.position.lerpVectors(p, ray, 0.5)
+          line.lookAt(ray)
+          const width = count > 1 ? 0.15 : firearm === 'rocket' ? 0.84 : 0.32
+          line.scale.set(width, width, p.distanceTo(ray) * 9.4)
+          scene.add(line)
+          sparks.push({ mesh: line, vel: new V(), life: 0.068 })
+        }
       }
       for (let i = 0; i < (lethal ? 22 : 7); i++) {
-        const mesh = new T.Mesh(ember, emberMat)
+        const mesh = new T.Mesh(ember, mat)
         mesh.position.copy(pos)
-        mesh.position.y = a.role === 'king' ? 1.98 : 1.15
+        mesh.position.y = a.role === 'king' ? (execute ? 3.16 : 1.98) : 1.15
         scene.add(mesh)
         sparks.push({
           mesh,
-          vel: new V(Math.sin(i * 7) * 3, 1 + (i % 4), Math.cos(i * 7) * 3),
+          vel: new V(Math.sin(i * 7) * 3, (element === 'fire' ? 5 : 1) + (i % 4), Math.cos(i * 7) * 3),
           life: 0.2 + 0.04 * (i % 6),
         })
       }
+      still = Math.max(still, heavy ? 0.058 : bullet ? 0.012 : 0.028)
       rumble = Math.max(rumble, heavy ? 0.16 : 0.06)
     }
     function rain() {
@@ -487,14 +558,180 @@ export async function openSunGate(sound: GameSound, blood = 1) {
         falls.push({ mark, rock, life: 1.46 })
       }
     }
+    function particles(dt: number) {
+      spray.update(dt)
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const s = sparks[i]
+        s.life -= dt
+        s.vel.y -= 11 * dt
+        s.mesh.position.addScaledVector(s.vel, dt)
+        if (s.life <= 0) {
+          scene.remove(s.mesh)
+          sparks.splice(i, 1)
+        }
+      }
+    }
+    function fall(e: Foe, dt: number) {
+      const a = e.actor,
+        pos = a.root.position,
+        prev = a.progress,
+        d = e.demise!,
+        boss = a.role === 'king'
+      const age = e.dead
+      e.dead += dt
+      const frozen = d.frost > 0 && age < 0.39
+      if (age <= 0.001) {
+        for (const m of a.materials) {
+          if (d.frost) m.color.setHex(0x71d6ff)
+          else if (d.char) m.color.multiplyScalar(0.26)
+          else if (d.venom) m.color.setHex(0x88af54)
+        }
+      }
+      if (!boss && a.role !== 'priest') a.root.rotation.y += e.spin * dt * 4 * Math.exp(-4 * age)
+      if (!boss && age > 3.1) pos.y = -Math.min(6, (age - 3.1) * 2)
+      a.update(frozen ? dt * 0.09 : dt)
+      if (d.shock && age < 0.91) {
+        a.root.children[0].rotation.z += Math.sin(age * 71) * 0.14 * (1 - age)
+        for (const m of a.materials) {
+          m.emissive.setHex(0x72eaff)
+          m.emissiveIntensity = Math.max(0, Math.sin(age * 41)) * 0.64
+        }
+      }
+      if (d.char && age < 1.6) {
+        for (const m of a.materials) {
+          m.emissive.setHex(0xe83e06)
+          m.emissiveIntensity = (1 - age / 1.6) * (0.25 + 0.16 * Math.sin(age * 22))
+        }
+      }
+      if (blood > 0) {
+        for (const cut of d.cuts)
+          if (age <= cut.delay + 0.001 && e.dead > cut.delay + 0.001)
+            a.detach(parts[cut.limb], scene, a.root.rotation.y + cut.limb * 2.4)
+        const split = d.frost ? 0.39 : d.burstDelay + 0.001
+        if ((d.frost || d.burst > 0.45) && age <= split && e.dead > split) {
+          for (let i = 1; i < parts.length; i++) a.detach(parts[i], scene, i * 2.4)
+          if (d.frost) {
+            debris.land(pos, 1.2)
+            sound.sunCue('frost')
+          }
+        }
+      }
+      if (boss && prev < 0.35 && a.progress >= 0.35) {
+        debris.land(
+          temp.set(pos.x + Math.sin(a.root.rotation.y) * 1.7, 0, pos.z + Math.cos(a.root.rotation.y) * 1.7),
+          2.9,
+          true,
+        )
+        rumble = 0.34
+        sound.impact('stone')
+      }
+    }
+    function finish(f: Duel, dt: number, blade: boolean, shotKey: boolean) {
+      const e = f.foe,
+        a = e.actor,
+        p = a.root.position
+      f.age += dt
+      clock.hidden = !!f.choice
+      clock.style.setProperty('--left', Math.max(0, 100 - (100 * f.age) / 3.65) + '%')
+      const smooth = (x: number) => T.MathUtils.smoothstep(x, 0, 1)
+      const zoom = smooth(f.age / 0.68)
+      if (!f.choice) {
+        if (!blade && !shotKey) f.armed = true
+        const action = finishInput(f.age, f.armed, blade, shotKey)
+        if (action === 'miss') {
+          recovered = true
+          e.hp = e.max * 0.09
+          e.cool = 0.72
+          e.marker.hidden = false
+          a.play('Walk')
+          camera.position.copy(f.eye)
+          camera.lookAt(focus)
+          endDuel()
+          head.textContent = 'The seal held · strike again'
+          return
+        }
+        if (f.armed) head.textContent = 'Sever · J / A    or    Shatter · K / X   · ' + (3.65 - f.age).toFixed(1) + ' s'
+        if (action) {
+          f.choice = action
+          get('.sunfoot').style.opacity = '0'
+          get('.sunhead').style.opacity = '0'
+        }
+      }
+      const melee = f.choice === 'blade'
+      if (f.choice) f.elapsed += dt
+      const u = f.elapsed
+      const reach = melee ? 1.15 : 3.1
+      const end = p.clone().addScaledVector(f.axis, reach)
+      end.x = clamp(end.x, -8, 8)
+      end.z = clamp(end.z, -8.7, 8.7)
+      if (!f.hit) {
+        player.lerpVectors(f.origin, end, smooth(u / 0.74))
+        const facing = Math.atan2(f.axis.x, f.axis.z) - a.root.rotation.y
+        a.root.rotation.y += Math.atan2(Math.sin(facing), Math.cos(facing)) * (1 - Math.exp(-dt * 5))
+      }
+      const lift = melee ? Math.sin(Math.PI * clamp((u - 0.35) / 0.97, 0, 1)) : 0
+      player.y = lift * (melee ? 1.92 : 0)
+      hero.root.rotation.y = Math.atan2(-f.axis.x, -f.axis.z)
+      gun.visible = f.choice === 'shot'
+      sword.visible = !gun.visible
+      const contact = melee ? 0.87 : 0.78
+      hero.pose({
+        time: t,
+        weapon: gun.visible ? firearm : 'katana',
+        profile: gun.visible ? profile : undefined,
+        aimPitch: gun.visible
+          ? Math.atan2(1.95, Math.max(1, p.distanceTo(player))) * smooth(u / 0.62) * (1 - smooth((u - 1.1) / 0.68))
+          : 0,
+        move: f.choice && u < 0.52 ? 1 : 0,
+        speed: 6,
+        gait: gait + u * 19,
+        bladeStep: 3,
+        strike: melee && u > 0.68 ? clamp(1 - (u - 0.68) / 0.62, 0, 1) : 0,
+        recoil: gun.visible && u > contact ? Math.exp(-(u - contact) * 9) : 0,
+      })
+      trail.update(hero.right, dt, melee && u > 0.72 && u < 1.12)
+      if (!f.hit && u >= contact) {
+        f.hit = true
+        sound.sunCue(melee ? 'katana' : firearm)
+        impact(e, !melee, 1, true)
+        debris.land(p, 2.1, true)
+        still = 0.083
+      }
+      if (f.hit) fall(e, dt * (u < 1.32 ? 0.58 : 1))
+      else a.update(dt * 0.29)
+      const back = smooth((u - 2.27) / 0.74)
+      const orbit = melee ? -0.62 * smooth(u / 2.7) : 1.1 * smooth(u / 2.7)
+      const r = (camera.aspect < 1 ? 7.8 : 5.4) + Math.max(0, p.distanceTo(player) - 3) * 0.7
+      const angle = Math.atan2(f.axis.x, f.axis.z) + 0.94 + orbit
+      const aim = temp.lerpVectors(p, player, 0.28)
+      aim.y = 1.64 + lift * 0.75 - smooth((u - 1.1) / 1.2) * 0.94
+      const eye = aim.clone().add(new V(Math.sin(angle) * r, 0.63 + back * 3, Math.cos(angle) * r))
+      const returning = new V(player.x * 0.78, 0, player.z * 0.79 - 1.25)
+      camera.position.lerpVectors(f.eye, eye, zoom).lerp(returning.clone().add(new V(0, 10, 8.9)), back)
+      camera.lookAt(aim.lerp(focus, 1 - zoom).lerp(returning, back))
+      if (back >= 1) {
+        focus.copy(returning)
+        endDuel()
+      }
+    }
     function update(dt: number) {
+      if (still > 0) {
+        still = Math.max(0, still - dt)
+        return
+      }
       t += dt
+      debris.update(dt)
       stage(t, chapter)
+      particles(dt)
       const pad = navigator.getGamepads?.().find((p) => p?.connected)
       const down = (...codes: string[]) =>
         +codes.some(
           (k) => keys.has(k) || !!pad?.buttons[k === 'KeyJ' ? 0 : k === 'KeyK' ? 2 : k === 'Space' ? 4 : -1]?.pressed,
         )
+      if (duel) {
+        finish(duel, dt, !!down('KeyJ', 'KeyF'), !!down('KeyK'))
+        return
+      }
       motion.copy(stick)
       if (pad && Math.hypot(pad.axes[0], pad.axes[1]) > 0.18) motion.set(pad.axes[0], 0, pad.axes[1])
       motion.x += down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft')
@@ -519,8 +756,10 @@ export async function openSunGate(sound: GameSound, blood = 1) {
         wait = 1.14
         sound.sunCue('dash')
       }
-      const pace = dash ? 15 : motion.length() * (attack ? 2.5 : 5.2)
-      player.addScaledVector(dash ? thrust : motion, dash ? dt * 15 : dt * (attack ? 2.5 : 5.2))
+      velocity.lerp(motion, 1 - Math.exp(-dt * (motion.lengthSq() ? 22 : 33)))
+      if (velocity.lengthSq() < 0.0001) velocity.setScalar(0)
+      const pace = dash ? 15 : velocity.length() * (attack ? 2.5 : 5.2)
+      player.addScaledVector(dash ? thrust : velocity, dash ? dt * 15 : dt * (attack ? 2.5 : 5.2))
       player.x = clamp(player.x, -7.62, 7.62)
       player.z = clamp(player.z, -8.55, 8.52)
       gait += dt * pace * 3.2
@@ -531,23 +770,35 @@ export async function openSunGate(sound: GameSound, blood = 1) {
           swing = true
           sound.sunCue('katana')
         } else if (down('KeyK')) {
-          shot = 0.35
-          sound.sunCue('pistol')
+          shot = kit.period
+          sound.sunCue(firearm)
         }
       }
-      if (target && (shot || attack || !pace))
-        hero.root.rotation.y = Math.atan2(target.x - player.x, target.z - player.z)
-      else if (pace) hero.root.rotation.y = Math.atan2(motion.x, motion.z)
+      const yaw = hero.root.rotation.y
+      const goal =
+        target && (shot || attack || !pace)
+          ? Math.atan2(target.x - player.x, target.z - player.z)
+          : pace
+            ? Math.atan2(velocity.x, velocity.z)
+            : yaw
+      const turn = Math.atan2(Math.sin(goal - yaw), Math.cos(goal - yaw))
+      hero.root.rotation.y += turn * (1 - Math.exp(-dt * (shot ? 48 : attack ? 28 : 17)))
+      const sin = Math.sin(hero.root.rotation.y),
+        cos = Math.cos(hero.root.rotation.y)
       gun.visible = shot > 0
       sword.visible = !gun.visible
       hero.pose({
         time: t,
         move: Math.min(1, pace * 0.3),
         speed: pace,
+        turn: clamp(turn, -1, 1),
+        forward: velocity.x * sin + velocity.z * cos,
+        strafe: velocity.x * cos - velocity.z * sin,
         gait,
-        weapon: shot ? 'pistol' : 'katana',
+        weapon: shot ? firearm : 'katana',
+        profile: shot ? profile : undefined,
         dash: dash / 0.22,
-        recoil: shot / 0.35,
+        recoil: shot / kit.period,
         strike: attack / 0.45,
         bladeStep: combo,
         hit: Math.max(0, iframes - 0.49) * 4,
@@ -556,7 +807,17 @@ export async function openSunGate(sound: GameSound, blood = 1) {
       foot.position.copy(player)
       foot.position.y = 0.045
       foot.material.color.setHex(iframes > 0.35 ? 0xff5523 : wait ? 0x77a4b3 : 0x83ffdd)
-      if (shot === 0.35 && target && target.distanceTo(player) < 11.5) impact(live[0], true)
+      if (shot === kit.period && target && target.distanceTo(player) < 11.5) {
+        const ray = target.clone().sub(player).normalize()
+        impact(live[0], true)
+        if (firearm === 'rocket') debris.land(target, 2.2)
+        for (const other of live.slice(1)) {
+          const p = other.actor.root.position,
+            d = player.distanceTo(p)
+          const strength = kit.secondary(d, ray.dot(temp.subVectors(p, player).normalize()), target.distanceTo(p))
+          if (strength && d < 13) impact(other, true, strength)
+        }
+      }
       if (swing && attack <= 0.32) {
         swing = false
         for (const e of live) {
@@ -569,20 +830,20 @@ export async function openSunGate(sound: GameSound, blood = 1) {
             impact(e, false)
         }
       }
+      if (duel) return
       for (const e of foes) {
         const a = e.actor,
           pos = a.root.position,
           boss = a.role === 'king',
           mage = a.role === 'priest'
         if (e.dead) {
-          e.dead += dt
-          a.root.rotation.y += e.spin * dt * 4 * Math.exp(-4 * e.dead)
-          if (e.dead > 3.1) pos.y = -Math.min(6, (e.dead - 3.1) * 2)
-          a.update(dt)
+          fall(e, dt)
           continue
         }
+        const lastX = pos.x,
+          lastZ = pos.z
         const dist = player.distanceTo(pos),
-          reach = boss ? 3.9 : mage ? 5.4 : 2.05
+          reach = boss ? 3.48 : mage ? 5.9 : 1.74
         if (boss && !enraged && e.hp < e.max * 0.5) {
           enraged = true
           rain()
@@ -596,15 +857,26 @@ export async function openSunGate(sound: GameSound, blood = 1) {
         } else if (e.wind) {
           const u = a.progress
           e.zone.material.opacity = 0.35 + 0.53 * Math.min(1, u * 2)
-          if (u >= 0.48 && !e.fired) {
+          if (u >= contact(a.role, a.move) && !e.fired) {
             e.fired = true
             e.zone.visible = false
             rumble = boss ? 0.29 : 0.08
             if (player.distanceTo(e.zone.position) < e.zone.scale.x + 0.13) hurt(boss ? 23 : mage ? 14 : 10)
             if (boss) {
+              debris.land(e.zone.position, e.zone.scale.x, true)
               sound.impact('stone')
               if (enraged) rain()
-            } else sound.sunCue(mage ? 'electric' : 'katana')
+            } else if (mage) {
+              sound.sunCue('electric')
+              for (let i = 0; i < 32; i++) {
+                const mesh = new T.Mesh(ember, spellMat)
+                mesh.position.copy(e.zone.position)
+                mesh.position.x += Math.cos((i * Math.PI) / 16) * e.zone.scale.x
+                mesh.position.z += Math.sin((i * Math.PI) / 16) * e.zone.scale.x
+                scene.add(mesh)
+                sparks.push({ mesh, vel: new V(0, 3.8 + (i % 6), 0), life: 0.36 })
+              }
+            } else sound.sunCue('katana')
           }
           if (u >= 0.999) {
             e.wind = 0
@@ -613,23 +885,33 @@ export async function openSunGate(sound: GameSound, blood = 1) {
           }
         } else {
           const toward = temp.subVectors(player, pos).normalize()
-          a.root.rotation.y = Math.atan2(toward.x, toward.z)
+          const angle = Math.atan2(toward.x, toward.z) - a.root.rotation.y
+          a.root.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * (1 - Math.exp(-dt * (boss ? 7 : 13)))
           if (dist < reach && e.cool <= 0) {
             const wide = ++e.turn % 2 === 0
-            e.wind = boss ? (enraged ? 1.38 : 1.83) : mage ? 1.62 : 1.12
+            e.wind = boss ? (enraged ? 1.52 : 1.93) : mage ? (wide ? 2.04 : 1.54) : wide ? 1.12 : 0.96
             e.fired = false
             a.play(wide ? 'Sweep' : 'Strike', e.wind)
             const zone = e.zone
             zone.visible = true
             zone.position.copy(pos)
+            zone.material.color.setHex(mage ? 0x62fff1 : boss ? 0xff9638 : 0xff5436)
             if (mage) zone.position.copy(player)
             else if (!wide) zone.position.addScaledVector(toward, Math.min(dist, reach * 0.63))
             zone.position.y = 0.044
             zone.scale.setScalar(mage ? (wide ? 1.96 : 1.51) : wide ? reach : reach * 0.56)
           } else {
-            const run = dist > 5.8
+            const run = dist > (boss ? 7.2 : mage ? 7 : 5.8)
             if (a.move !== (run ? 'Run' : 'Walk')) a.play(run ? 'Run' : 'Walk')
-            if (dist > reach * 0.72) pos.addScaledVector(toward, dt * (run ? 3.67 : boss ? 2.16 : 1.65))
+            if (mage) {
+              const sx = toward.z * e.sidestep,
+                sz = -toward.x * e.sidestep
+              const glide = dist > reach ? 1.2 : 1.95
+              pos.addScaledVector(toward, dt * clamp((dist - 4.45) * 1.7, -2.36, 3.21))
+              pos.x += dt * sx * glide
+              pos.z += dt * sz * glide
+            } else if (dist > reach * 0.72)
+              pos.addScaledVector(toward, dt * (boss ? (run ? 3.5 : 1.68) : run ? 4.22 : 1.69))
             else if (dist < 0.9) pos.addScaledVector(toward, -dt * 2)
             for (const other of live)
               if (other !== e && other.hp) {
@@ -641,7 +923,7 @@ export async function openSunGate(sound: GameSound, blood = 1) {
             pos.z = clamp(pos.z, -8.4, 8.6)
           }
         }
-        a.update(dt)
+        a.update(dt, Math.hypot(pos.x - lastX, pos.z - lastZ) / dt)
         if (mage) {
           e.beam.visible = e.zone.visible
           if (e.beam.visible) {
@@ -659,6 +941,7 @@ export async function openSunGate(sound: GameSound, blood = 1) {
         f.rock.position.y = 7.8 * (1 - ((1.46 - f.life) / 1.46) ** 3)
         f.rock.rotation.x += dt * 4
         if (f.life <= 0) {
+          debris.land(f.mark.position, 1.35)
           if (player.distanceTo(f.mark.position) < 1.4) hurt(16)
           scene.remove(f.rock, f.mark)
           dispose(f.mark)
@@ -666,28 +949,38 @@ export async function openSunGate(sound: GameSound, blood = 1) {
           rumble = 0.18
         }
       }
-      for (let i = sparks.length - 1; i >= 0; i--) {
-        const s = sparks[i]
-        s.life -= dt
-        s.vel.y -= 11 * dt
-        s.mesh.position.addScaledVector(s.vel, dt)
-        if (s.life <= 0) {
-          scene.remove(s.mesh)
-          sparks.splice(i, 1)
+      if (
+        !live.length &&
+        !clear &&
+        !finished &&
+        foes.every((e) => e.dead > (e.actor.role === 'king' ? 3.38 : e.actor.role === 'priest' ? 2.91 : 1.8))
+      ) {
+        let prize = ''
+        if (chapter === 1 || chapter === 2) {
+          try {
+            const paid = claim?.(chapter)
+            if (paid) prize = chapter === 1 ? 'Rare chest + key' : 'Epic chest + key + 1 token'
+          } catch {
+            finished = true
+            show('Save interrupted', 'The seal is intact. Retry to save your reward.', 'Retry', () => {
+              finished = false
+              panel.hidden = true
+            })
+            return
+          }
         }
-      }
-      if (!live.length && !clear && !finished && foes.every((e) => e.dead > (chapter === 2 ? 2.65 : 1.75))) {
         clear = true
         sound.reward()
         if (chapter === 2) {
           finished = true
           show(
             'The sun falls',
-            'The last voice in the vault is Liv’s own. It gives the coordinates of the capsule that sent her here.',
+            (prize ? prize + ' · Saved at the hearth. ' : '') +
+              'The last voice in the vault is Liv’s own. It gives the coordinates of the capsule that sent her here.',
             'Return to Meridian',
             close,
           )
-        } else get('.sunhead div').textContent = '▲  Reach the stairs · recover 28 health'
+        } else get('.sunhead div').textContent = (prize ? prize + ' · ' : '') + '▲ Reach the stairs · recover 28 health'
       }
       gate.visible = clear && !finished
       gate.scale.setScalar(1 + Math.sin(t * 5) * 0.1)
@@ -695,7 +988,7 @@ export async function openSunGate(sound: GameSound, blood = 1) {
         start(chapter + 1)
         renderer.domElement.animate([{ opacity: 0.06 }, { opacity: 1 }], { duration: 480 })
       }
-      get('.sunline i').style.transform = 'scaleX(' + hp / 100 + ')'
+      get('.sunline i').style.transform = 'scaleX(' + hp / kit.health + ')'
       get('[data-key="Space"]').style.opacity = wait ? '.55' : '1'
       focus.lerp(temp.set(player.x * 0.78, 0, player.z * 0.79 - (target ? 1.25 : 1.65)), 1 - Math.exp(-7 * dt))
       rumble = Math.max(0, rumble - dt)
@@ -711,6 +1004,7 @@ export async function openSunGate(sound: GameSound, blood = 1) {
         temp.copy(e.actor.root.position)
         temp.y = e.actor.role === 'king' ? 3.92 : 2.42
         temp.project(camera)
+        if (!e.hp) continue
         e.marker.style.left = 50 + temp.x * 50 + '%'
         e.marker.style.top = 50 - temp.y * 50 + '%'
         e.marker.firstElementChild!.setAttribute('style', 'transform:scaleX(' + e.hp / e.max + ')')
@@ -725,8 +1019,7 @@ export async function openSunGate(sound: GameSound, blood = 1) {
       if (closed) return
       const dt = Math.min(0.09, Math.max(0, (now - then) * 0.001))
       then = now
-      if (specimen) view(dt)
-      else if (panel.hidden) {
+      if (panel.hidden) {
         let left = dt
         while (left > 0 && !finished) {
           const step = Math.min(1 / 60, left)
@@ -745,10 +1038,11 @@ export async function openSunGate(sound: GameSound, blood = 1) {
     hero.pose({ time: 0, weapon: 'katana' })
     gun.visible = false
     renderer.render(scene, camera)
-    inspect.hidden = false
     show(
       'The Sun Gate',
-      'Cross the causeway, enter the pyramid and break the seal. Move with WASD or the stick. Hold J for blade combos or K to fire at the closest enemy. Space dodges.',
+      'Cross the causeway, enter the pyramid and break the seal. Move with WASD or the stick. Hold J for blade combos or K to fire your ' +
+        gunName +
+        ' at the closest enemy. Space dodges.',
       'Enter',
       () => start(0),
     )

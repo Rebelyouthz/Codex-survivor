@@ -227,6 +227,13 @@ export class PadMenus {
       this.held = undefined
       this.neutral = !!d
     }
+    // While inside the gate A is a strike, never a click on the exit.
+    if (root?.id === 'sun-gate') {
+      this.mark()
+      if (edge & 2) root.querySelector<HTMLElement>('.sunexit')?.click()
+      else if (edge & 1) root.querySelector<HTMLElement>('.sunpanel:not([hidden]) button:not([hidden])')?.click()
+      return
+    }
     if (!root) {
       for (const index of [9, 8, 12, 13, 14, 15])
         if (edge & (1 << index)) {

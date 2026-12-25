@@ -237,7 +237,7 @@ export class GameSound {
     }
   }
 
-  sunCue(key: 'katana' | 'pistol' | 'dash' | 'electric' | 'hit') {
+  sunCue(key: import('./combat.ts').WeaponId | 'dash' | 'electric' | 'hit') {
     if (this.enabled && this.context?.state === 'running') this.assets?.effect(this.take(key), 0.6, 0.075)
   }
 

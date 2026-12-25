@@ -61,7 +61,8 @@ export default defineConfig(({ command }) => ({
     : {
         chunkSizeWarningLimit: 2000,
         rollupOptions: {
-          input: ['index.html','cards.html','ring.html'],
+          // Demo entry points remain available only to local development tools.
+          input: ['index.html'],
           output: {
             // The library stays the same from one release to the next, and so does the copy the browser kept.
             manualChunks: (id) => (id.includes('/node_modules/three/') ? 'three' : undefined),

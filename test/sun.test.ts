@@ -55,7 +55,32 @@ for (const role of roles)
     assert.equal(b.pieces.length, 1)
     assert.equal(b.blade.parent, b.pieces[0].mesh)
     assert.ok(b.materials.some((m) => !m.visible))
-    assert.ok(a.materials.every((m) => m.visible))
+    assert.ok(a.materials.every((m) => m.visible === (role !== 'priest')))
     b.update(1 / 60)
     assert.ok(b.pieces[0].mesh.position.toArray().every(Number.isFinite))
   })
+
+import { sunKit, sunDeath, finishInput } from '../src/sunCombat.ts'
+test('the finisher needs a fresh action and cannot trap the player', () => {
+  assert.equal(finishInput(0.2, true, true, false), undefined)
+  assert.equal(finishInput(1, false, false, true), undefined)
+  assert.equal(finishInput(1, true, true, false), 'blade')
+  assert.equal(finishInput(1, true, false, true), 'shot')
+  assert.equal(finishInput(4, false, false, false), 'miss')
+})
+
+test('the expedition keeps weapon mechanics and elemental death responses distinct', () => {
+  const shotgun = sunKit({ starter: 'shotgun' })
+  assert.ok(shotgun.damage(true, false, 2) > shotgun.damage(true, false, 9))
+  assert.ok(shotgun.secondary(3, 0.999, 1) > 0)
+  assert.equal(shotgun.secondary(3, 0, 1), 0)
+  assert.equal(sunKit({ starter: 'pistol' }).secondary(3, 0.999, 1), 0)
+  assert.ok(sunKit({ starter: 'storm' }).secondary(3, 0, 1) > 0)
+  for (const element of ['ice', 'fire', 'electric', 'physical'] as const) {
+    const load = sunKit({ starter: 'pistol', ammo: element })
+    const plan = sunDeath(load.gun, load.element, 0, 0.2, 0, false, 3, 121)
+    assert.equal(!!plan.frost, element === 'ice')
+    assert.equal(!!plan.char, element === 'fire')
+    assert.equal(!!plan.shock, element === 'electric')
+  }
+})

@@ -1244,6 +1244,21 @@ export class Progression {
     })
   }
 
+  get gizaUnlocked(){
+    return this.#state.unlockedStage===4 && (this.#state.threat[3]>0 || this.#state.records.map4.time>0)
+  }
+  // The vault seals and their rewards are part of the same saved transaction.
+  claimGiza(room: 1 | 2) {
+    if(!this.gizaUnlocked||(room!==1&&room!==2))return false
+    const id='giza-seal-'+room
+    if(this.#state.completedRuns.includes(id))return false
+    return this.#change(state=>{
+      state.completedRuns.push(id)
+      grantChest(state.coffer,room+1)
+      if(room===2)state.coffer.tokens=count(state.coffer.tokens+1)
+      return true
+    })
+  }
   finishRun(result: RunResult) {
     if (!['death', 'extract', 'victory'].includes(result.outcome)) return false
     if (result.id && this.#state.completedRuns.includes(result.id)) return false
@@ -1317,7 +1332,7 @@ export class Progression {
         state.coffer.tokens = count(state.coffer.tokens + 1)
       }
       if (result.outcome === 'victory') {
-        grantChest(state.coffer, stage + 2)
+        grantChest(state.coffer, Math.min(grades.length - 1,stage + 2))
         state.coffer.tokens = count(state.coffer.tokens + 1)
         state.clinic.wire = count(state.clinic.wire + stage * 2)
         state.clinic.cores = count(state.clinic.cores + 1)

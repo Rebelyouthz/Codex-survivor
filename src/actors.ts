@@ -260,7 +260,7 @@ const relicProfiles = {
   storm: { handX: 0.19, handY: 1.16, handZ: 0.31, recoil: 0.25, settle: 8.6, reach: 0.97, color: STORM },
 }
 
-const gunProfiles = {
+export const gunProfiles = {
   flame: { length: 0.74, width: 0.15, muzzle: 0.6, flash: 1, recoil: 0.07, settle: 10, handX: 0.25, handY: 1.12, handZ: 0.4 },
   nailer: { length: 0.68, width: 0.12, muzzle: 0.2, flash: 1, recoil: 0.13, settle: 16, handX: 0.26, handY: 1.18, handZ: 0.4 },
   mortar: { length: 0.66, width: 0.24, muzzle: 0.7, flash: 2, recoil: 0.5, settle: 5, handX: 0.26, handY: 1.08, handZ: 0.36 },
@@ -568,7 +568,7 @@ function batch(geometry: THREE.BufferGeometry, material: THREE.Material, size: n
   return mesh
 }
 
-function buildRelics(weapon: THREE.Group) {
+export function buildRelics(weapon: THREE.Group) {
   const sun = new THREE.Group()
   const storm = new THREE.Group()
   sun.name = 'sun'

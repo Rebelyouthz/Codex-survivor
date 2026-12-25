@@ -49,6 +49,7 @@ export interface LivPose {
   strike?: number
   facingRight?: boolean
   stab?: number
+  aimPitch?: number
   recoil?: number
   shoulder?: number
   aimTurn?: number
@@ -1702,7 +1703,7 @@ export class LivRig {
         (profile?.handZ ?? 0.4) - 0.42 * kick - 0.21 * catchForce - 0.105 * loading + 0.031 * run - rack * 0.048,
       )
       right.rotation.set(
-        -kick - (heavy ? 0.15 : 0.52) * loading + 0.013 * breath + 0.12 * pump,
+        -(params.aimPitch ?? 0) - kick - (heavy ? 0.15 : 0.52) * loading + 0.013 * breath + 0.12 * pump,
         -0.59 * loading + rack * 0.22,
         (tubeFed ? 1.18 : 0.81) * loading + kick * 0.22,
         'YXZ',

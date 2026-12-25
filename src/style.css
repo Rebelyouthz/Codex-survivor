@@ -367,19 +367,9 @@ input[type=range], input[type=checkbox] { accent-color: var(--accent) }
 @media (max-width: 570px) { .cards.wide { grid-template-columns: 1fr } }
 .card-redraw { display: block; margin: 10px auto 0; min-width: 210px }
 
-.sun-launch {
-  padding: 9px 14px;
-  min-height: 38px;
-  border: 1px solid #e8c78b88;
-  color: #ffe4ae;
-  background: linear-gradient(110deg, #916f3f42, #131c19a8);
-  text-transform: uppercase;
-  font: 600 12px var(--mono);
-  letter-spacing: .12em;
-}
-.sun-launch:hover, .sun-launch:focus-visible { background: #5d492c }
-@media (max-width: 400px) {
-  .masthead .header-actions { gap: 7px }
-  .masthead .brand strong { font-size: 15px }
-  .sun-launch { padding: 6px 9px }
+#main-menu [data-action="pyramid"][hidden] {display:none}
+#main-menu .sector[data-action="pyramid"] {color:#ffd590;min-width:0}
+#main-menu .sectors:has([data-action="pyramid"]:not([hidden])) {overflow-x:auto;max-width:100%}
+@media (max-width:600px){
+ #main-menu .sectors:has([data-action="pyramid"]:not([hidden])) .sector{flex:none;min-width:82px;max-width:115px}
 }

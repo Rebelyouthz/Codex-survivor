@@ -67,6 +67,8 @@ export class SkinwalkerView {
   private lastTrail = 0
   private pulseJoint?: JointName
   private windLength = 0
+  private lastX = 0
+  private lastZ = 0
   /** Take the copy with pictures of half the size, for small screens. */
   slim = false
   onWork?: (ms: number) => void
@@ -300,18 +302,29 @@ export class SkinwalkerView {
     }
     this.windLength = e.telegraph > 0 ? Math.max(this.windLength, e.telegraph) : 0
     const wind = this.windLength ? 1 - e.telegraph / this.windLength : 0
-    const load = e.telegraph > 0 ? 0.24 + 0.76 * smooth(wind, 0, 0.93) : 0
-    const jump = e.chargeTime ? Math.sin((Math.PI * e.chargeTime) / 0.46) : 0
     const raking = !!(e.swiping || e.followThrough)
-    const sweep = e.followThrough ? 1 - smooth(claw.recovery - e.followThrough, 0.07, claw.recovery) : 0
     const overhead = raking && e.rakeStyle === 2 && !e.torn
+    const reverse = e.rakeStyle === 1
+    // Time relative to contact, on the same clock through anticipation, the
+    // active stroke and recovery. No instantaneous swap between extreme poses.
+    const impact = e.followThrough ? Math.max(0, claw.recovery - e.followThrough) : -e.telegraph
+    const release = raking ? smooth(impact, overhead ? -0.29 : -0.21, 0.075) : 0
+    const settle = 1 - smooth(impact, 0.085, claw.recovery)
+    const load = raking
+      ? (e.telegraph ? smooth(wind, 0, 0.56) : 1) * (1 - release)
+      : e.telegraph > 0 ? smooth(wind, 0, 0.66) * (1 - smooth(wind, 0.73, 1)) : 0
+    const sweep = release * settle
+    const brace = load + sweep
+    const jump = e.chargeTime ? Math.sin(Math.PI * THREE.MathUtils.clamp(e.chargeTime / 0.46, 0, 1)) : 0
     const low = !e.limping && e.health < e.maxHealth * 0.29
-    const side = e.torn ? -e.torn : e.rakeStyle === 1 ? -1 : 1
-    const travel = fresh ? 0 : Math.hypot(e.x - this.root.position.x, e.y - this.root.position.z)
+    const side = e.torn ? -e.torn : reverse ? -1 : 1
+    const travel = fresh ? 0 : Math.hypot(e.x - this.lastX, e.y - this.lastZ)
+    this.lastX = e.x
+    this.lastZ = e.y
     const pace =
       !e.telegraph && !e.chargeTime && !e.followThrough ? Math.min(1, travel / Math.max(0.001, dt * 2.35)) : 0
     this.speed = THREE.MathUtils.damp(this.speed, pace, 16, dt)
-    this.step += Math.min(travel, 0.23) * 4.2
+    this.step += Math.min(travel, 0.23) * 3.75 * this.speed
     this.phase += dt
     const stride = Math.sin(this.step) * this.speed
     const turn = yaw - this.yaw
@@ -320,20 +333,23 @@ export class SkinwalkerView {
     const kick = this.force * Math.sin(Math.PI * (this.woundTime / this.recovery) ** 3)
     const buckle = this.zone === 'leg' ? kick * 0.19 : 0
     this.root.visible = true
-    this.root.position.set(e.x, e.z + Math.abs(stride) * 0.056 + jump * 0.48 - buckle, e.y)
+    const dip = (overhead ? 0.19 : 0.055) * sweep + (reverse ? 0.087 : 0.043) * load
+    const lunge = (overhead ? 0.27 : reverse ? 0.16 : 0.21) * sweep - 0.065 * load
+    this.root.position.set(e.x + Math.sin(this.yaw)*lunge, e.z + Math.abs(stride) * 0.042 + jump * 0.48 - buckle - dip, e.y + Math.cos(this.yaw)*lunge)
     this.root.rotation.set(0, this.yaw - Math.PI / 2, 0, 'YXZ')
-    this.root.scale.y = 1 - (overhead ? 0.035 : 0.12) * load - (overhead ? 0.19 : 0.045) * sweep - (low ? 0.11 * this.speed : 0)
+    this.root.scale.y = 1
     for (const key of names) this.joint[key].bone.quaternion.copy(this.joint[key].rest)
     this.mixer.update(dt)
     for (const key of names) this.joint[key].rest.copy(this.joint[key].bone.quaternion)
     this.rotate('spine', zAxis, -0.14 * this.speed - 0.17 * load - 0.45 * jump + kick * 0.19)
     if (low) this.rotate('spine', zAxis, -0.32 * this.speed)
-    if (overhead) this.rotate('spine', zAxis, 0.39 * load - 0.72 * sweep)
+    if (overhead) this.rotate('spine', zAxis, 0.39 * load - 0.56 * sweep)
+    else if (raking) this.rotate('spine', zAxis, reverse ? -0.34 * load + 0.22 * sweep : -0.21 * sweep)
     this.rotate(
       'chest',
       yAxis,
       0.16 * stride +
-        (raking && !overhead ? side * (0.62 * load - 0.86 * sweep) : 0) +
+        (raking && !overhead ? side * (reverse ? 0.78 * load - 0.44 * sweep : 0.55 * load - 0.73 * sweep) : 0) +
         this.side * this.twist * kick * (this.zone === 'arm' ? 0.73 : 0.33),
     )
     this.rotate('head', zAxis, 0.18 * this.speed + 0.21 * load + kick * (this.zone === 'head' ? 0.66 : 0.17))
@@ -343,10 +359,12 @@ export class SkinwalkerView {
       const sign = i === 0 ? -1 : 1
       const leg = sign * stride * (e.limping && i === 0 ? 0.22 : 0.59)
       const clawing = raking && (overhead || sign === side)
+      if (clawing && reverse && !overhead)
+        this.rotate(i ? 'upper_arm_r' : 'upper_arm_l', zAxis, -0.42 * load + 0.71 * sweep)
       if (overhead) this.rotate(i ? 'upper_arm_r' : 'upper_arm_l', zAxis, 1.4 * load - 0.65 * sweep)
       if (low && !raking) this.rotate(i ? 'upper_arm_r' : 'upper_arm_l', zAxis, -0.36 * sign * stride)
-      this.rotate(i ? 'thigh_r' : 'thigh_l', zAxis, leg + 0.27 * load + jump * sign * 0.48 + buckle)
-      this.rotate(i ? 'shin_r' : 'shin_l', zAxis, -Math.max(0, leg) * 0.75 - load * 0.36 - jump * 0.38 - buckle * 2)
+      this.rotate(i ? 'thigh_r' : 'thigh_l', zAxis, leg + 0.27 * load + dip * 2.45 + sign * side * brace * 0.13 + jump * sign * 0.48 + buckle)
+      this.rotate(i ? 'shin_r' : 'shin_l', zAxis, -Math.max(0, leg) * 0.75 - load * 0.36 - dip * 3.67 - jump * 0.38 - buckle * 2)
       this.rotate(
         i ? 'upper_arm_r' : 'upper_arm_l',
         xAxis,
@@ -362,7 +380,7 @@ export class SkinwalkerView {
             (clawing ? 1.32 * sweep - 0.83 * load : 0) +
             (this.zone === 'arm' ? kick * 0.6 : 0)),
       )
-      this.rotate(i ? 'forearm_r' : 'forearm_l', zAxis, 0.33 + 0.32 * load + 0.36 * jump)
+      this.rotate(i ? 'forearm_r' : 'forearm_l', zAxis, 0.33 + (clawing ? 0.66 : 0.16) * load - 0.21 * sweep + 0.36 * jump)
     }
     this.material.emissive.setHex(e.statusTime > 0 && e.statusElement === 'electric' ? 0x6daaff : 0xff4924)
     this.material.emissiveIntensity = 0.045 + kick * 0.65 + load * 0.32 + e.flash * 0.8

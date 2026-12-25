@@ -875,6 +875,7 @@ function closeModal(): void {
 }
 
 function updateMission(): void {
+  menu.querySelector<HTMLButtonElement>('[data-action="pyramid"]')!.hidden=!progression.gizaUnlocked
   const mission = missions[selectedStage - 1]
   menu.dataset.stage = String(selectedStage)
   menu.querySelector<HTMLElement>('.region')!.dataset.place = String(selectedStage)
@@ -1509,7 +1510,7 @@ async function checkForUpdate() {
   if (screen !== 'menu' || performance.now() - updateChecked < 60_000) return
   updateChecked = performance.now()
   const build = await newerBuild()
-  if (build && screen === 'menu' && modal.hidden && !claiming) moveTo(build)
+  if (build && screen === 'menu' && modal.hidden && !claiming && !document.getElementById('sun-gate')) moveTo(build)
 }
 
 function narrateIntroGoal() {
@@ -3345,6 +3346,7 @@ function titleRunSelector(): void {
         )
       })
       .join('') +
+    (progression.gizaUnlocked?'<div class="mission"><button class="upgrade-card" data-action="pyramid"><small>05 · GIZA</small><strong>The Sun Gate</strong><span>Follow the last transmission into the buried vault.</span></button></div>':'') +
     '<div class="mission">' +
     endlessCard() +
     '</div>'
@@ -3372,7 +3374,7 @@ document.addEventListener(
   (e) => {
     if (!(e.target instanceof Element) || (e.pointerType === 'mouse' && e.button !== 0)) return
     const b = e.target.closest('button:not(:disabled)')
-    if (!b || b.closest('.touch-actions,.loot-reveal')) return
+    if (!b || b.closest('.touch-actions,.loot-reveal,#sun-gate')) return
     releaseButton()
     b.classList.add('is-pressed')
     pressedButton = b
@@ -3390,7 +3392,7 @@ document.addEventListener(
   (e) => {
     if (!(e.target instanceof Element)) return
     const b = e.target.closest('button:not(:disabled)')
-    if (!b || b.closest('.touch-actions,.loot-reveal')) return
+    if (!b || b.closest('.touch-actions,.loot-reveal,#sun-gate')) return
     audio.start()
     if (screen === 'menu' && !menu.inert) audio.music('red-thread')
     const pressed = pressedButton === b && performance.now() - pressedAt < 1500
@@ -3528,8 +3530,13 @@ document.addEventListener('click', async (event) => {
   }
   switch (target.dataset.action) {
     case 'pyramid':
+      if (!progression.gizaUnlocked) break
+      if (modalKind === 'deploy') enterMenu()
       audio.start()
-      void import('./sunGate.ts').then(({ openSunGate }) => openSunGate(audio,settings.blood))
+      void import('./sunGate.ts').then(({ openSunGate }) => {
+        if (screen === 'menu' && progression.gizaUnlocked)
+          return openSunGate(audio, settings.blood, (room) => progression.claimGiza(room), heroKit(progression, hideout.activeAmmo()))
+      })
       break
     case 'story-next': {
       const next = storyNext

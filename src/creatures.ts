@@ -1,3 +1,4 @@
+import { characterPose,collapsePose,releaseAccent } from './characterMotion.ts'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
@@ -1301,6 +1302,8 @@ export class Creatures {
       swing(pose, 3, 15, 0, 1, 0, eyes * 0.22)
       swing(pose, 4, 5, 0, 1, 0, eyes * 0.42)
     }
+    const flinch=m.hitLength>0&&m.hitAt<m.hitLength?Math.sin(Math.PI*m.hitAt/m.hitLength)*m.hitWeight:0
+    characterPose(pose,rig.breed,m.phase,m.walk,m.strikeWeight,flinch,1-m.crawl)
     this.behold(pose, m, enemy)
     this.give(pose, m)
     if (m.shock > 0.05) this.convulse(pose, m.clock, m.shock * 0.5)
@@ -1737,6 +1740,7 @@ export class Creatures {
     } as Enemy)
     const seed = Math.floor(m.seed * 1e5) + event.targetGeneration! * 31
     const plan = planDemise(event, rig.species, seed, distance)
+    releaseAccent(plan,rig.breed)
     if (this.gore <= 0) {
       plan.cuts = []
       plan.slice = undefined
@@ -2024,6 +2028,7 @@ export class Creatures {
       swing(pose, 7, 10, 0, 0, 1, c * 0.5 * w)
       swing(pose, 12, 15, 0, 0, 1, s * 0.5 * w)
     }
+    if(plan.frost<.5&&!plan.implode&&!plan.crush&&!plan.burst)collapsePose(pose,part.rig.breed,smoothstep(t,0,Math.max(.09,plan.stand+plan.hold)))
     if (part.shock > 0) this.convulse(pose, t, Math.min(1, part.shock * 2.4))
     skeleton.solve(pose, localTurns, localPoints)
     const slide = plan.frost > 0.5 ? 0 : plan.forward * 0.16 * smoothstep(t, 0, 0.5)

@@ -103,7 +103,7 @@ const cut = (limb: number, at: number, delay = 0): Cut => ({ limb, at, delay })
  * Choose a death that fits the weapon, the place it struck and the body it
  * struck. Seeds only vary the performance; damage and drops are already settled.
  */
-export function planDemise(e: CombatEvent, species: Species, seed: number, distance: number): Demise {
+export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'inside'>, seed: number, distance: number): Demise {
   const r = stream(seed * 2654435761 + 97)
   r()
   const pick = <T>(...options: T[]) => options[Math.min(options.length - 1, Math.floor(r() * options.length))]
@@ -131,6 +131,11 @@ export function planDemise(e: CombatEvent, species: Species, seed: number, dista
       d.slice.height += .063 * recoil
       d.slice.part *= 1 + .34 * recoil
       d.slice.z += .14 * (e.eccentricity ?? 0)
+    }
+    // A round can retain both its ballistic reaction and its elemental payload.
+    if (!e.powerId && !e.source && e.weapon !== 'enemy') {
+      if (e.element === 'electric' && !d.shock) d.shock = 0.84
+      if (e.element === 'fire' && !d.char) d.char = 0.74
     }
     // Dry bones never fall as one piece for long.
     if (bony && !d.burst && !d.frost) {

@@ -156,3 +156,64 @@ test('better chests bring what is missing, and Epic ones finish a family', () =>
   assert.equal(drawArtifact(box, 0, 0), 0)
   assert.equal(drawArtifact({ ...box, ranks: ranks.map(() => 1) }, 5, 0.99), 14)
 })
+
+test('all four campaign wardens pay a usable chest at all thirteen threat levels', () => {
+  let p = new Progression({ buildings: { hearth: 3, forge: 4 } })
+  for (let stage = 1; stage <= 4; stage++)
+    for (let threat = 0; threat <= 12; threat++) {
+      const result = { id: 'test-' + stage + '-' + threat, outcome: 'victory' as const, stage, threat, xp: 0 }
+      const grade = Math.min(stage + 2, 5)
+      const before = p.state
+      assert.ok(p.finishRun(result))
+      p = new Progression(p.state)
+      assert.ok(!p.finishRun(result))
+      assert.equal(p.state.coffer.chests.length, 6)
+      assert.equal(p.state.coffer.chests[grade], before.coffer.chests[grade] + 1)
+      assert.equal(p.state.coffer.keys, before.coffer.keys + 1)
+      assert.equal(p.state.coffer.tokens, before.coffer.tokens + 1)
+      assert.ok(p.openChest(grade, 0.75))
+      assert.equal(p.state.coffer.keys, before.coffer.keys)
+    }
+})
+
+test('the two Giza seals cannot be farmed by restarting or reloading', () => {
+  const p = new Progression({ ...base, unlockedStage: 4 })
+  assert.ok(!p.gizaUnlocked && !p.claimGiza(1))
+  assert.ok(p.finishRun({ stage: 4, xp: 0, outcome: 'victory' }))
+  const before = p.state.coffer
+  assert.ok(p.gizaUnlocked)
+  assert.ok(p.claimGiza(1))
+  assert.ok(p.claimGiza(2))
+  const saved = new Progression(p.state)
+  assert.ok(!saved.claimGiza(1) && !saved.claimGiza(2))
+  assert.deepEqual(
+    saved.state.coffer.chests.map((x, i) => x - before.chests[i]),
+    [0, 0, 1, 1, 0, 0],
+  )
+  assert.equal(saved.state.coffer.tokens, before.tokens + 1)
+  assert.equal(saved.state.coffer.keys, before.keys + 2)
+})
+
+test('arriving at map four or losing there cannot open Giza, even after reloading', () => {
+  const p = new Progression({ ...base, unlockedStage: 4 })
+  for (const outcome of ['extract', 'death'] as const) {
+    assert.ok(
+      p.finishRun({
+        stage: 4,
+        xp: 4,
+        outcome,
+        run: { mode: 'map4', time: 411, score: 300, kills: 100, depth: 3, level: 8 },
+      }),
+    )
+    assert.equal(new Progression(p.state).gizaUnlocked, false)
+  }
+  assert.ok(
+    p.finishRun({
+      stage: 4,
+      xp: 4,
+      outcome: 'victory',
+      run: { mode: 'map4', time: 517, score: 400, kills: 150, depth: 3, level: 9 },
+    }),
+  )
+  assert.ok(new Progression({ ...p.state, threat: [0, 0, 0, 0] }).gizaUnlocked)
+})

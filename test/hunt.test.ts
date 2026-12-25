@@ -136,3 +136,39 @@ test('the first map cycles through three distinct close attacks and keeps the un
   }
   assert.deepEqual(moves, [0, 1, 2, 0])
 })
+
+test('all three claw strokes travel continuously through contact at 60 Hz', async (t) => {
+  const globals = globalThis as Record<string, unknown>
+  for (const [k, v] of Object.entries({ self: globalThis, createImageBitmap: async () => ({}) })) {
+    if (k in globals) continue
+    globals[k] = v
+    t.after(() => {
+      delete globals[k]
+    })
+  }
+  const data = readFileSync('public/media/skinwalker.glb')
+  const { scene, animations } = await new GLTFLoader().parseAsync(new Uint8Array(data).buffer, '')
+  const view = new SkinwalkerView()
+  t.after(() => view.dispose())
+  view.bind(scene, animations[0])
+  const arms = ['upper_arm_r', 'upper_arm_l', 'spine', 'chest'].map((name) => scene.getObjectByName(name)!)
+  for (const style of [0, 1, 2]) {
+    const { e } = hunt()
+    let max = 0
+    const wind = [0.54, 0.46, 0.83][style]
+    for (let n = -60; n <= 40; n++) {
+      const prev = arms.map((a) => a.quaternion.clone())
+      const u = n / 60
+      Object.assign(e, {
+        rakeStyle: style,
+        swiping: u < 0 && u >= -wind,
+        telegraph: u >= -wind && u < 0 ? -u : 0,
+        followThrough: u < 0 ? 0 : Math.max(0, 0.42 - u),
+      })
+      view.draw(e, 0, 1 / 60, 0)
+      if (n > -60) arms.forEach((a, i) => (max = Math.max(max, a.quaternion.angleTo(prev[i]))))
+    }
+    assert.ok(max < 0.36, 'style ' + style + ' peak radians per frame ' + max)
+    view.clear()
+  }
+})

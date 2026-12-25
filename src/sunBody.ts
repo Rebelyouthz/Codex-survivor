@@ -1,3 +1,4 @@
+import { Ritual, WeaponArc, locomotionRate } from './sunMotion.ts'
 import * as T from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
@@ -57,7 +58,7 @@ function weapon(role: Role) {
   return group
 }
 
-type Part = 'head' | 'left' | 'right' | 'legL' | 'legR' | 'body'
+export type Part = 'head' | 'left' | 'right' | 'legL' | 'legR' | 'body'
 function zone(name: string): Part {
   if (/Head|Neck/.test(name)) return 'head'
   if (/Arm|Hand/.test(name)) return name.includes('Left') ? 'left' : 'right'
@@ -106,6 +107,8 @@ export class SunBody {
   readonly pieces: { mesh: T.Mesh; vel: T.Vector3; age: number; spin: number }[] = []
   readonly materials: T.MeshStandardMaterial[]
   readonly grip: T.Object3D
+  private ritual: Ritual
+  private arc: WeaponArc
   private current?: T.AnimationAction
   private hips: T.Bone
   private response = 0
@@ -135,6 +138,8 @@ export class SunBody {
     })
     mesh.material = this.materials
     const get = (name: string) => mesh.skeleton.bones.find((b) => b.name.endsWith(name))!
+    this.arc = new WeaponArc(get)
+    this.ritual = new Ritual(get)
     this.hips = get('Hips')
     this.base.copy(this.hips.position)
     this.grip = get('RightHand')
@@ -177,11 +182,17 @@ export class SunBody {
     this.impactTime = 0.26
     if (fatal) this.fallDrift.set(Math.sin(dir), 0, Math.cos(dir)).multiplyScalar(Math.abs(force) * 2.8)
   }
-  update(dt: number) {
+  update(dt: number, speed?: number) {
+    this.arc.reset()
+    this.ritual.reset()
+    if (this.current && speed !== undefined && (this.move === 'Run' || this.move === 'Walk')) {
+      const rate = locomotionRate(this.role, this.move, speed, this.current.getClip().duration)
+      this.current.setEffectiveTimeScale(rate)
+    }
     this.step += dt
     this.mixer.update(dt)
     // Simulation owns locomotion. Retain the vertical weight shift of the exported hips.
-    if (this.move !== 'Fall') {
+    if (this.move !== 'Fall' || this.role === 'priest') {
       this.hips.position.x = this.base.x
       this.hips.position.z = this.base.z
     }
@@ -189,8 +200,15 @@ export class SunBody {
     const impulse = this.response * Math.sin((this.impactTime / 0.26) * Math.PI)
     this.root.children[0].rotation.z = impulse * 0.17
     this.root.children[0].rotation.x = -Math.abs(impulse) * 0.12
+    this.ritual.apply(this.role, this.root, this.move, this.progress, dt, this.materials)
+    this.arc.sample(this.root, this.blade, this.role, this.move, this.progress)
     if (this.move === 'Fall') this.root.position.addScaledVector(this.fallDrift, Math.exp(-5 * this.step) * dt)
-    if (this.move === 'Fall' && this.progress > 0.17 && this.root.parent && !this.loose) {
+    if (
+      this.move === 'Fall' &&
+      this.progress > (this.role === 'king' ? 0.09 : this.role === 'priest' ? 0.42 : 0.17) &&
+      this.root.parent &&
+      !this.loose
+    ) {
       // Release a gripped weapon in world space, even if its arm has already separated.
       this.root.parent.attach(this.blade)
       const start = this.blade.quaternion.clone()
@@ -276,6 +294,7 @@ export class SunBody {
     })
   }
   dispose() {
+    this.ritual.dispose()
     this.mesh.skeleton.dispose()
     this.mixer.stopAllAction()
     this.root.removeFromParent()

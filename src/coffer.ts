@@ -154,6 +154,7 @@ export function drawArtifact(box: Coffer, grade: number, roll: number) {
   return pool[Math.floor(roll * pool.length)]!
 }
 export function grantChest(box: Coffer, grade: number) {
+  if (!Number.isInteger(grade)||grade<0||grade>=grades.length) throw new RangeError("Invalid chest grade")
   box.keys = Math.min(1e9, box.keys + 1)
   box.chests[grade] = Math.min(1e9, box.chests[grade] + 1)
 }
