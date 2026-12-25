@@ -328,6 +328,7 @@ export interface CombatOptions {
   autoPowers?: Partial<Record<SurvivorPowerId, number>>
   /** Extra redraws of the cards, packed for the trip. */
   rerolls?: number
+  blastBlocked?: (x: number, y: number, u: number, v: number) => boolean
   traceScenery?: (x0: number, y0: number, x1: number, y1: number, power: number) => number | undefined
   /** A cut or a blast goes through whatever grows and lies there too. */
   sweepScenery?: (
@@ -2912,6 +2913,7 @@ export class CombatSim {
       passage: 'archive',
       route: false,
       traceScenery: undefined,
+      blastBlocked: undefined,
       sweepScenery: undefined,
     })
     inside.loadout.splice(0, Infinity, ...this.loadout)
@@ -4902,13 +4904,13 @@ export class CombatSim {
     this.censer.slamTick = this.tick
     this.censer.slamRadius = radius
     this.emit('explosion', x, y, 0.1, radius, aimX, aimY, 'censer', 'fire')
-    this.scorch(x, y, aimX, aimY, radius, -1)
     for (let i = this.activeEnemies.length - 1; i >= 0; i--) {
       const foe = this.activeEnemies[i]
       if (!foe || foe.z > 1.6) continue
       const dx = foe.x - x,
         dy = foe.y - y,
         d = Math.hypot(dx, dy)
+      if (d <= radius + 1.35 + foe.radius && this.origin.blastBlocked?.(x, y, foe.x, foe.y)) continue
       if (d > radius + foe.radius) {
         if (size === 2.3 && this.hasForm('censer') && d < radius + 1.35 + foe.radius && dx * aimX + dy * aimY >= 0) {
           if (foe.kind !== 'boss' && foe.kind !== 'brute') {
@@ -4929,6 +4931,7 @@ export class CombatSim {
       this.hit(foe, damage * (1 - 0.25 * Math.min(1, d / radius)), 'censer', 'fire', nx, ny, 'leg', 'launch')
       if (this.status !== 'active') return
     }
+    this.scorch(x, y, aimX, aimY, radius, -1)
   }
 
   /** The shell comes down: a burst, and a pool that goes on working. */
@@ -4936,7 +4939,6 @@ export class CombatSim {
     const radius = (2.05 + 0.5 * this.pathRank('mortar', 'signature')) * this.area
     const { x, y } = shell
     this.emit('explosion', x, y, 0.1, radius, 0, 0, 'mortar', shell.element)
-    this.scorch(x, y, 1, 0, radius, -1)
     this.arsenal.pour(
       x,
       y,
@@ -4951,6 +4953,7 @@ export class CombatSim {
       const dx = foe.x - x,
         dy = foe.y - y,
         d = Math.hypot(dx, dy)
+      if (d <= radius + foe.radius && this.origin.blastBlocked?.(x, y, foe.x, foe.y)) continue
       if (d > radius + foe.radius) continue
       const nx = d > 0.01 ? dx / d : 0,
         ny = d > 0.01 ? dy / d : 1
@@ -4970,6 +4973,7 @@ export class CombatSim {
       )
       if (this.status !== 'active') return
     }
+    this.scorch(x, y, 1, 0, radius, -1)
   }
 
   /** The last nail drives out all the others. */
@@ -5868,15 +5872,14 @@ export class CombatSim {
     for (const urn of this.urns)
       if (urn.phase === this.phase && urn.brokenAt < 0 && Math.hypot(urn.x - x, urn.y - y) <= radius) this.breakUrn(urn)
     if (this.traps.length) this.strikeTraps(x, y, radius)
-    this.sweepScenery?.(x, y, radius, 0, 0, -1, 3 * this.woodcraft)
-    this.emit('explosion', x, y, 0.25, radius - 0.15, 0, 0, 'rocket', element)
+    this.emit('explosion', x, y, 0.25, radius, 0, 0, 'rocket', element)
     for (let index = this.activeEnemies.length - 1; index >= 0; index -= 1) {
       const enemy = this.activeEnemies[index]
       if (!enemy?.active) continue
       const dx = enemy.x - x
       const dy = enemy.y - y
       const distance = Math.hypot(dx, dy)
-      if (distance > radius + enemy.radius) continue
+      if (distance > radius + enemy.radius || this.origin.blastBlocked?.(x, y, enemy.x, enemy.y)) continue
       const directionX = dx / Math.max(0.1, distance)
       const directionY = dy / Math.max(0.1, distance)
       const raw = force * limit(1 - distance * 0.2, 0.32, 1)
@@ -5896,6 +5899,7 @@ export class CombatSim {
         projectile.primed ? { primed: true } : undefined,
       )
     }
+    this.sweepScenery?.(x, y, radius, 0, 0, -1, 3 * this.woodcraft)
   }
 
   /** Retreat cancels the encounter without granting kills or removing uncollected loot. */
@@ -9286,6 +9290,7 @@ export class CombatSim {
       const dy = enemy.y - y
       const distance = Math.hypot(dx, dy)
       if (distance > radius + enemy.radius) continue
+      if (id === 'meteor' && this.origin.blastBlocked?.(x, y, enemy.x, enemy.y)) continue
       const directionX = dx / Math.max(distance, 0.01)
       const directionY = dy / Math.max(distance, 0.01)
       const raw = damage * (id === 'meteor' ? Math.max(0.55, 1 - distance * 0.12) : 1)
@@ -9323,6 +9328,7 @@ export class CombatSim {
         { powerId: id },
       )
     }
+    if (id === 'meteor') this.scorch(x, y, 1, 0, radius, -1)
   }
 
   private waterfallPower(target: Enemy, level: number) {

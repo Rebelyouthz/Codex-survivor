@@ -1954,6 +1954,7 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
     creatureReady: (breed) => {
       return actors.creatures.welcome(breed)
     },
+    blastBlocked: (x, y, u, v) => world.impact(x, y, u, v, 0) !== undefined || !!field.contact(x, y, u, v),
     traceScenery: (x0, y0, x1, y1, power) => {
       const hit = field.contact(x0, y0, x1, y1)
       const reach = hit?.fraction ?? 1

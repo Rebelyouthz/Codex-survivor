@@ -30,6 +30,7 @@ import { BREEDS, FLIGHT, SPECIES, due, type Breed } from './bestiary.ts'
 import { fallStyle, reaction } from './reaction.ts'
 import { addSockets, fit } from './inspect.ts'
 import type { Item } from './progression.ts'
+import { FRONT_SPEED, ballisticBurst } from './pressure.ts'
 import * as THREE from 'three'
 import { LivRig, pumpStroke, shellFeed, chamberStroke, leftCycle, pairedSlide } from './livRig.ts'
 import {
@@ -702,6 +703,7 @@ type Fx = {
     | 'smoke'
     | 'slash'
     | 'aura'
+    | 'front'
     | 'meteor'
     | 'waterfall'
     | 'lightning'
@@ -1897,7 +1899,7 @@ export class Actors {
       this.poolFx('debris', x, y, 0.3, Math.cos(a) * v * 0.9, Math.sin(a) * v * 0.9, 2.4 + Math.random() * 3.6, 0.9 + Math.random() * 0.5, 0.05 + Math.random() * 0.09, i % 3 ? STONE : tone)
     }
     this.flare.spot('crack', x, y, 0.12, radius * 2.5, 0.28, tone, 0.7, true)
-    this.poolFx('ring', x, y, 0.12, 0, 0, 0, 0.34, radius * 1.05, tone)
+    this.poolFx('front', x, y, 0.12, 0, 0, 0, radius / FRONT_SPEED, radius, tone)
     this.light.position.set(x, 1.4, y)
     this.light.color.copy(tone)
     this.light.intensity = Math.max(this.light.intensity, bog ? 38 : 52)
@@ -2819,11 +2821,10 @@ export class Actors {
           this.poolFx('aura', event.x, event.y, 0.09, 0, 0, 0, 0.39, radius, METEOR)
           break
         }
-        this.poolFx('ring', event.x, event.y, 0.23, 0, 0, 0, 0.49, radius, METEOR)
+        this.poolFx('front', event.x, event.y, 0.23, 0, 0, 0, radius / FRONT_SPEED, radius, METEOR)
         this.light.position.set(event.x, 1.6, event.y)
         this.light.color.copy(METEOR)
         this.light.intensity = 64
-        this.poolFx('ring', event.x, event.y, 0.31, 0, 0, 0, 0.63, radius * 1.52, GOLD)
         this.poolFx('aura', event.x, event.y, 0.11, 0, 0, 0, 1.46, radius * 0.57, RED)
         this.poolFx('flare', event.x, event.y, 0.46, 0, 0, 0, 0.24, radius * 0.54, GOLD)
         for (let i = 0; i < 18; i++) {
@@ -3123,7 +3124,9 @@ export class Actors {
           }
           const tint = event.type === 'explosion' ? RED : event.type === 'parry' ? BLUE : GOLD
           this.burst(event, event.type === 'explosion' ? 23 : 12, tint, 7)
-          this.poolFx('ring', event.x, event.y, 0.11, 0, 0, 0, 0.42, event.type === 'explosion' ? 4.6 : 2.8, tint)
+          if (ballisticBurst(event))
+            this.poolFx('front', event.x, event.y, 0.11, 0, 0, 0, event.power / FRONT_SPEED, event.power, tint)
+          else this.poolFx('ring', event.x, event.y, 0.11, 0, 0, 0, 0.42, event.type === 'explosion' ? 4.6 : 2.8, tint)
           break
         }
         case 'dash': {
@@ -4834,6 +4837,12 @@ export class Actors {
             effect.rotation,
             this.color,
           )
+          break
+        }
+        case 'front': {
+          const size = effect.scale * (1 - lifetime)
+          this.color.copy(effect.color).multiplyScalar(Math.sqrt(lifetime))
+          this.draw(this.rings, effect.x, effect.y, effect.z, size, 1, size, effect.rotation, this.color)
           break
         }
         case 'ring': {

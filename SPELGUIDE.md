@@ -467,3 +467,7 @@ Select a piece at the Forge. Drill socket I for three fragments. Silent Station 
 ## Whistling in Chalk Quarry
 
 At the Hatchery set each animal to Roam, Follow or Stay. This changes camp routines only. Tap X, L3 or the companion badge to call the expedition companion (or a resident if no one is assigned). Hold for just over half a second to gather the visible group. They walk to clear ground near you and rest before returning to their routines. The camp displays up to five at once, with your expedition partner first. Eggs stay in their nests.
+
+## Reading explosions
+
+Meteor impacts, rocket bursts, mortar shells and censer slams resolve their blast once. Solid scenery can screen an enemy from that initial hit. The expanding ring and ripple through grass show the radius and direction of the blast. Crossing the ripple costs no extra health. A mortar's lingering pool remains dangerous.

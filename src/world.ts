@@ -610,7 +610,7 @@ export class World {
   constructor(scene: THREE.Scene) {
     this.scene = scene
     this.scene.add(this.root, ...this.lanterns.lights)
-    turf.onShock = (x, z, radius, power) => this.shock(x, z, radius, power)
+    turf.onShock = (x, z, radius, power, inner, outer) => this.shock(x, z, radius, power, inner, outer)
     turf.onMown = (x, z, dx, dz, straws) => this.mown(x, z, dx, dz, straws)
     this.setBiome('salisbury')
   }
@@ -888,7 +888,7 @@ export class World {
   }
 
   /** A blast close by: every tree around it is thrown away from it. */
-  private shock(x: number, z: number, radius: number, power: number) {
+  private shock(x: number, z: number, radius: number, power: number, inner = 0, outer = radius) {
     if (!this.trunkMesh) return
     for (let cz = sceneryCell(z - radius); cz <= sceneryCell(z + radius); cz++)
       for (let cx = sceneryCell(x - radius); cx <= sceneryCell(x + radius); cx++) {
@@ -899,7 +899,7 @@ export class World {
           const dx = prop.x - x,
             dz = prop.z - z
           const far = Math.sqrt(dx * dx + dz * dz)
-          if (far > radius) continue
+          if (far < inner || far >= outer || sceneryCell(prop.x) !== cx || sceneryCell(prop.z) !== cz) continue
           const force = power * (1 - (far / radius) ** 2)
           if (force > 0.12) this.shakeTree(prop, dx / Math.max(0.3, far), dz / Math.max(0.3, far), force)
         }
@@ -934,6 +934,8 @@ export class World {
           const oz = z0 - prop.z
           const outside = ox * ox + oz * oz - prop.radius * prop.radius
           const along = ox * dx + oz * dz
+          // An impact on the near face can push back toward the shooter.
+          if (power === 0 && outside <= 0 && along >= 0) continue
           const discriminant = along * along - lengthSq * outside
           if (outside > 0 && (along >= 0 || discriminant < 0)) continue
           const fraction = outside <= 0 ? 0 : (-along - Math.sqrt(discriminant)) / lengthSq
@@ -945,6 +947,7 @@ export class World {
       }
     }
     if (!result) return
+    if (power === 0) return closest
     const length = Math.sqrt(lengthSq)
     const force = Number.isFinite(power) ? THREE.MathUtils.clamp(power, 0.1, 4) : 1
     this.strike(result, x0 + dx * closest, z0 + dz * closest, dx / length, dz / length, force)

@@ -1,3 +1,4 @@
+import { FRONT_SPEED, ballisticBurst } from './pressure.ts'
 import * as THREE from 'three'
 import type { CombatEvent, CombatSim } from './combat.ts'
 
@@ -49,7 +50,28 @@ export class Turf {
   readonly bytes = new Uint8Array(N * N * 4)
   readonly map: THREE.DataTexture
   /** Something shook the ground here: the trees around it answer. Set by the world. */
-  onShock?: (x: number, z: number, radius: number, power: number) => void
+  onShock?: (x: number, z: number, radius: number, power: number, inner?: number, outer?: number) => void
+  private focusX = 0
+  private focusZ = 0
+  private fronts = Array.from({ length: 10 }, () => ({ x: 0, z: 0, r: 0, burn: 0, front: 0, priority: 0 }))
+  private wave(x: number, z: number, radius: number, hot: boolean) {
+    let target = this.fronts[0]
+    for (const slot of this.fronts) {
+      if (!slot.r) {
+        target = slot
+        break
+      }
+      if (slot.priority > target.priority) target = slot
+    }
+    const priority = (x - this.focusX) ** 2 + (z - this.focusZ) ** 2
+    if (target.r && priority > target.priority) return
+    target.x = x
+    target.z = z
+    target.r = Math.min(9, radius)
+    target.burn = hot ? target.r * 0.56 : 0
+    target.front = 0
+    target.priority = priority
+  }
   /** Blades cut through standing grass: loose straws fly. Set by the world. */
   onMown?: (x: number, z: number, dx: number, dz: number, straws: number) => void
 
@@ -79,6 +101,7 @@ export class Turf {
   /** A new place: nobody has walked here yet. */
   reset(forgets = false) {
     this.forgets = forgets
+    for (const slot of this.fronts) slot.r = 0
     for (const field of [
       this.leanX,
       this.leanZ,
@@ -146,18 +169,24 @@ export class Turf {
   }
 
   /** Air that is thrown outward: a blast, a slam, a landing. `burn` leaves its mark in the middle. */
-  blast(x: number, z: number, radius: number, power: number, burn = 0) {
+  blast(x: number, z: number, radius: number, power: number, burn = 0, inner = 0, outer = radius) {
     const r = Math.min(radius, 9)
-    const x0 = Math.floor((x - r) / TURF.cell),
-      x1 = Math.floor((x + r) / TURF.cell),
-      z0 = Math.floor((z - r) / TURF.cell),
-      z1 = Math.floor((z + r) / TURF.cell)
-    for (let cz = z0; cz <= z1; cz++)
-      for (let cx = x0; cx <= x1; cx++) {
-        const ox = (cx + 0.5) * TURF.cell - x,
-          oz = (cz + 0.5) * TURF.cell - z
+    const extent = Math.min(r, outer),
+      cell = TURF.cell
+    for (let cz = Math.floor((z - extent) / cell); cz <= Math.floor((z + extent) / cell); cz++) {
+      const oz = (cz + 0.5) * cell - z
+      if (Math.abs(oz) >= extent) continue
+      const half = Math.sqrt(extent * extent - oz * oz)
+      const gap = Math.abs(oz) < inner ? Math.sqrt(inner * inner - oz * oz) : 0
+      const end = Math.floor((x + half) / cell)
+      for (let cx = Math.floor((x - half) / cell); cx <= end; cx++) {
+        const ox = (cx + 0.5) * cell - x
+        if (ox < gap && ox > -gap) {
+          cx = Math.max(cx, Math.floor((x + gap) / cell - 0.5) - 1)
+          continue
+        }
         const far = Math.sqrt(ox * ox + oz * oz)
-        if (far >= r) continue
+        if (far >= extent || far < inner) continue
         const i = ((cz + N / 2) & MASK) * N + ((cx + N / 2) & MASK)
         const near = 1 - far / r,
           push = (power * near * (0.4 + 0.6 * near)) / Math.max(0.2, far)
@@ -167,6 +196,7 @@ export class Turf {
         const char = clamp((burn * ragged - far) / (burn * 0.5), 0, 1)
         if (char > 0) this.harm[i] = Math.max(this.harm[i]!, 0.5 + 0.5 * char)
       }
+    }
   }
 
   /** What flies low over the field drags the air along and parts the grass to either side. */
@@ -215,6 +245,8 @@ export class Turf {
   bodies(sim: CombatSim) {
     this.frame++
     const { x: hx, y: hy } = sim.player
+    this.focusX = hx
+    this.focusZ = hy
     for (const foe of sim.enemies) {
       // A third of them each time is enough: nobody crosses a cell in three pictures.
       if (!foe.active || (foe.id + this.frame) % 3 || foe.z > 0.35 || foe.kind === 'wing') continue
@@ -277,6 +309,8 @@ export class Turf {
         this.blast(x, y, 3.2, 7)
         return
       case 'explosion': {
+        if (ballisticBurst(event))
+          return this.wave(x, y, event.power, event.element === 'fire' || event.weapon === 'rocket')
         const ceremony = event.source === 'chest' || event.source === 'cache' || !!event.source?.startsWith('trial')
         const reach = clamp(event.power, 1.2, 5)
         const hot = !ceremony && event.element !== 'ice' && event.element !== 'physical'
@@ -290,6 +324,7 @@ export class Turf {
         return
       case 'power':
         if (event.powerPhase === 'cast') return
+        if (event.powerId === 'meteor') return this.wave(x, y, event.power, true)
         this.blast(
           x,
           y,
@@ -317,6 +352,14 @@ export class Turf {
   update(delta: number) {
     const dt = Math.min(delta, 1 / 24)
     if (dt <= 0) return
+    for (const slot of this.fronts) {
+      if (!slot.r) continue
+      const next = Math.min(slot.r, slot.front + FRONT_SPEED * delta)
+      this.blast(slot.x, slot.z, slot.r, 13, slot.burn, slot.front, next)
+      this.onShock?.(slot.x, slot.z, slot.r, 1.25, slot.front, next)
+      slot.front = next
+      if (next >= slot.r) slot.r = 0
+    }
     const calm = Math.exp(-LOSS * dt),
       pull = STIFF * STIFF * dt,
       rise = 1 - Math.exp(-RISE * dt)
