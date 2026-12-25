@@ -262,8 +262,8 @@ export class Turf {
       this.tread(foe.x, foe.y, dx * k, dy * k, clamp(wide * 0.8, 0.26, 1.3), clamp(wide, 0.35, 1.6))
     }
     let seen = 0
-    for (const shot of sim.projectiles) {
-      if (!shot.active) continue
+    for (let slot = sim.nextProjectile(0); slot >= 0; slot = sim.nextProjectile(slot + 1)) {
+      const shot = sim.projectiles[slot]
       if (++seen > 220) break
       if (shot.z > 1.7 || Math.abs(shot.x - hx) > 20 || Math.abs(shot.y - hy) > 18) continue
       const speed = Math.sqrt(shot.vx * shot.vx + shot.vy * shot.vy)

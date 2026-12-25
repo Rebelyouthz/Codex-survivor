@@ -1,3 +1,4 @@
+import { LiveSlots } from './liveSlots.ts'
 import { rites, type WardenFinale } from './wardenFinale.ts'
 import { Flare, type Glint } from './flare.ts'
 import { SteelView } from './steelView.ts'
@@ -1133,6 +1134,7 @@ export class Actors {
   private readonly up = new THREE.Vector3(0, 1, 0)
   private readonly forward = new THREE.Vector3(0, 0, 1)
   private readonly color = new THREE.Color()
+  private readonly visibleFx = new LiveSlots(FX_CAPACITY)
   private nextFx = 0
   private seen: CombatSim | undefined
   private seenFinale = -1
@@ -1318,6 +1320,7 @@ export class Actors {
     this.facingRight = false
     for (const mesh of this.batches) mesh.count = 0
     for (const mesh of this.runes.meshes) mesh.count = 0
+    this.visibleFx.clear()
     for (const effect of this.fx) effect.active = false
     for (const mark of this.marks) mark.life = 0
     for (const smear of this.smears) if (smear) smear.time = 0
@@ -1442,6 +1445,7 @@ export class Actors {
     blood = false,
     rotation = Math.random() * TAU,
   ) {
+    this.visibleFx.add(this.nextFx)
     const effect = this.fx[this.nextFx]
     this.nextFx = (this.nextFx + 1) % this.fx.length
     effect.active = true
@@ -4383,9 +4387,8 @@ export class Actors {
         }
       }
     }
-    for (const projectile of sim.projectiles) {
-      if (sim.finale) break
-      if (!projectile.active) continue
+    for (let slot = sim.finale ? -1 : sim.nextProjectile(0); slot >= 0; slot = sim.nextProjectile(slot + 1)) {
+      const projectile = sim.projectiles[slot]
       const angle = Math.atan2(projectile.vx, projectile.vy)
       if (projectile.weapon === 'sun') {
         const { x, y, z, returning } = projectile
@@ -5129,15 +5132,18 @@ export class Actors {
   }
 
   private stepFx(dt: number) {
-    for (const effect of this.fx) {
-      if (!effect.active) continue
+    const live = this.visibleFx
+    for (let slot = live.next(0); slot >= 0; slot = live.next(slot + 1)) {
+      const effect = this.fx[slot]
       effect.life -= dt
       if (effect.life <= 0) {
+        live.remove(slot)
         effect.active = false
         continue
       }
       const lifetime = effect.life / effect.duration
       if (effect.blood && this.effects.blood <= 0) {
+        live.remove(slot)
         effect.active = false
         continue
       }
@@ -5263,6 +5269,7 @@ export class Actors {
               effect.scale *= 1 + Math.min(0.83, horizontal * 0.11)
               this.gore.land(effect.x + effect.dx * 0.019, effect.y + effect.dy * 0.019,
                 effect.dx, effect.dy, effect.scale, effect.color)
+              live.remove(slot)
               effect.active = false
               if (horizontal > 3.5 && this.tickBudget >= 2) {
                 this.tickBudget -= 2
@@ -5284,6 +5291,7 @@ export class Actors {
                 }
               }
             } else {
+              live.remove(slot)
               effect.active = false
             }
             break

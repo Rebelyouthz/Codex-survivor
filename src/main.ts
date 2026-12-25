@@ -288,7 +288,7 @@ const gaugeScene = (): GaugeScene => ({
   phase: sim?.phase ?? 1,
   level: sim?.level ?? 1,
   foes: awake(sim?.enemies),
-  shots: awake(sim?.projectiles),
+  shots: sim?.projectileCount ?? 0,
   drops: awake(sim?.pickups),
   calls: renderer.info.render.calls,
   casts,
@@ -5534,7 +5534,7 @@ function frame(now: number): void {
         : missions[selectedStage - 1].biomes[Math.min(2, (sim?.phase ?? 1) - 1)]
   if (sim && now >= nextMix) {
     nextMix = now + 250
-    combatMix = pressure(awake(sim.enemies), awake(sim.projectiles), sim.combo)
+    combatMix = pressure(awake(sim.enemies), sim.projectileCount, sim.combo)
   }
   const mapTrack =
     sim?.route && sim.phase === 1 && sim.stage === 1

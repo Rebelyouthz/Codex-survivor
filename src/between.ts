@@ -30,7 +30,10 @@ class Row {
   private readonly of: readonly Kept[]
   private readonly turn?: (body: Kept) => number
 
-  constructor(of: readonly Kept[], turn?: (body: never) => number) {
+  private readonly next?: (start: number) => number
+
+  constructor(of: readonly Kept[], turn?: (body: never) => number, next?: (start: number) => number) {
+    this.next = next
     this.of = of
     this.turn = turn as (body: Kept) => number
     this.before = new Float64Array(of.length * 3)
@@ -40,9 +43,9 @@ class Row {
     this.turns = new Uint32Array(of.length)
   }
   remember() {
-    const { of, before, list, turn, turns } = this
+    const { of, before, list, turn, turns, next } = this
     let n = 0
-    for (let i = 0; i < of.length; i++) {
+    for (let i = next ? next(0) : 0; i >= 0 && i < of.length; i = next ? next(i + 1) : i + 1) {
       const body = of[i]!
       if (!body.active) continue
       const at = i * 3
@@ -104,7 +107,7 @@ export class Between {
     this.of = sim
     this.rows = [
       new Row(sim.enemies, (e: { generation: number }) => e.generation),
-      new Row(sim.projectiles, (p: { bornTick: number }) => p.bornTick),
+      new Row(sim.projectiles, (p: { bornTick: number }) => p.bornTick, (start) => sim.nextProjectile(start)),
       new Row(sim.pickups as unknown as Kept[], (p: { born: number }) => p.born),
       new Row(sim.spirits, (s: { born: number }) => s.born),
     ]

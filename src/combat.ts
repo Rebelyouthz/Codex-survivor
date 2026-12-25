@@ -1,3 +1,4 @@
+import { LiveSlots } from './liveSlots.ts'
 import {
   stationStats,
   settleTicks,
@@ -1740,6 +1741,7 @@ export class CombatSim {
   readonly pet: Companion | null
   readonly enemies = Array.from({ length: 256 }, (_, id) => createEnemy(id))
   readonly projectiles = Array.from({ length: 2048 }, (_, id) => createProjectile(id))
+  private readonly flying = new LiveSlots(this.projectiles.length)
   readonly pickups = Array.from({ length: 256 }, (_, id) => createPickup(id))
   readonly events: CombatEvent[] = []
   readonly guardian?: RingDuel
@@ -3658,6 +3660,13 @@ export class CombatSim {
   }
   get enemyCount() {
     return this.activeEnemies.length
+  }
+  get projectileCount() {
+    return this.activeProjectiles.length
+  }
+
+  nextProjectile(start: number) {
+    return this.flying.next(start)
   }
   get inCamp() {
     return this.perimeter && Math.hypot(this.player.x, this.player.y) <= CAMP_RADIUS
@@ -5890,6 +5899,7 @@ export class CombatSim {
     projectile.splitGlass = false
     projectile.bossVolley = bossVolley
     projectile.active = true
+    this.flying.add(id)
     projectile.bornTick = this.tick
     projectile.paired = false
     projectile.arc = 0
@@ -6598,6 +6608,7 @@ export class CombatSim {
         !!this.pathRank('foldbow', 'technique'),
       )
     projectile.active = false
+    this.flying.remove(projectile.id)
     this.activeProjectiles.splice(index, 1)
     this.projectileFree.push(projectile.id)
   }
