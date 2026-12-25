@@ -11,7 +11,7 @@ import { SunRack, sunDeath, finishInput, sunSteps } from './sunCombat.ts'
 import type { CombatOptions } from './combat.ts'
 import { gunProfiles, buildRelics } from './actors.ts'
 import type { Part } from './sunBody.ts'
-import { SunImpact, SunSpray } from './sunImpact.ts'
+import { SunImpact, SunSpray, SunSparks } from './sunImpact.ts'
 import * as T from 'three'
 import { LivRig, leftCycle, pairedSlide } from './livRig.ts'
 import { redKnot } from './redKnot.ts'
@@ -343,17 +343,12 @@ export async function openSunGate(
     const velocity = new V()
     let finished = false,
       enraged = false
-    const sparks: { mesh: T.Mesh; vel: T.Vector3; life: number }[] = []
-    const ember = new T.OctahedronGeometry(0.053),
-      spellMat = new T.MeshBasicMaterial({ color: 0x91ffee }),
-      emberMat = new T.MeshBasicMaterial({ color: 0xffcc79 })
-    const elements = {
-      physical: emberMat,
-      fire: new T.MeshBasicMaterial({ color: 0xff6419 }),
-      ice: new T.MeshBasicMaterial({ color: 0x9fe5ff }),
-      electric: spellMat,
-      poison: new T.MeshBasicMaterial({ color: 0xafeb41 }),
-    }
+    const sparks = new SunSparks()
+    scene.add(sparks.root)
+    const elements = { physical: 0xffcc79, fire: 0xff6419, ice: 0x9fe5ff, electric: 0x91ffee, poison: 0xafeb41 }
+    const muzzleAt = new V(),
+      ray = new V(),
+      endPoint = new V()
     const falls: { mark: ReturnType<typeof circle>; rock: T.Mesh; life: number }[] = []
     const boulder = new T.DodecahedronGeometry(0.61),
       rockMat = new T.MeshStandardMaterial({ color: 0x735b42, flatShading: true })
@@ -365,14 +360,14 @@ export async function openSunGate(
         dispose(e.zone)
         dispose(e.beam)
       }
-      for (const p of sparks) scene.remove(p.mesh)
+      sparks.clear()
       for (const p of falls) {
         scene.remove(p.rock, p.mark)
         dispose(p.mark)
       }
       debris.clear()
       spray.clear()
-      foes.length = sparks.length = falls.length = 0
+      foes.length = falls.length = 0
     }
     clean = () => {
       sweep()
@@ -380,10 +375,9 @@ export async function openSunGate(
       hero.dispose()
       debris.dispose()
       spray.mesh.dispose()
+      sparks.dispose()
       dispose(scene)
       Object.values(library).forEach((g) => dispose(g.scene))
-      ember.dispose()
-      Object.values(elements).forEach((m) => m.dispose())
       boulder.dispose()
       rockMat.dispose()
       renderer.dispose()
@@ -695,37 +689,27 @@ export async function openSunGate(
         a.play('Hit', e.stun + 0.14, 0.045)
       } else if (!lethal) e.spin *= 0.3
       if (bullet) {
-        const p = new V()
+        const p = muzzleAt
         const muzzle = left && off ? off : gun
         muzzle.localToWorld(p.set(0, 0.088, reach))
-        const end = pos.clone()
+        const end = endPoint.copy(pos)
         end.y = a.role === 'king' ? (execute ? 3.16 : 1.93) : 1.15
         const count = kit.spread ? (firearm === 'shotgun' ? kit.pellets : 3) : 1
         for (let i = 0; i < count; i++) {
-          const ray = end.clone()
+          ray.copy(end)
           const radius = Math.min(0.57, distance * 0.06) * kit.width * kit.precision * Math.sqrt(i / count)
           ray.x += Math.cos(dir) * Math.sin(i * 2.4) * radius
           ray.z -= Math.sin(dir) * Math.sin(i * 2.4) * radius
           ray.y += Math.cos(i * 2.4) * radius
-          const line = new T.Mesh(ember, mat)
-          line.position.lerpVectors(p, ray, 0.5)
-          line.lookAt(ray)
           const width = count > 1 ? 0.15 : firearm === 'rocket' ? 0.84 : 0.32
-          line.scale.set(width, width, p.distanceTo(ray) * 9.4)
-          scene.add(line)
-          sparks.push({ mesh: line, vel: new V(), life: 0.068 })
+          sparks.trace(p, ray, width, mat)
         }
       }
       for (let i = 0; i < (lethal ? 22 : 7); i++) {
-        const mesh = new T.Mesh(ember, mat)
-        mesh.position.copy(pos)
-        mesh.position.y = a.role === 'king' ? (execute ? 3.16 : 1.98) : 1.15
-        scene.add(mesh)
-        sparks.push({
-          mesh,
-          vel: new V(Math.sin(i * 7) * 3, (element === 'fire' ? 5 : 1) + (i % 4), Math.cos(i * 7) * 3),
-          life: 0.2 + 0.04 * (i % 6),
-        })
+        const spark = sparks.emit(mat, 0.2 + 0.04 * (i % 6))
+        spark.position.copy(pos)
+        spark.position.y = a.role === 'king' ? (execute ? 3.16 : 1.98) : 1.15
+        spark.velocity.set(Math.sin(i * 7) * 3, (element === 'fire' ? 5 : 1) + (i % 4), Math.cos(i * 7) * 3)
       }
       still = Math.max(still, heavy ? 0.058 : bullet ? 0.012 : 0.028)
       rumble = Math.max(rumble, heavy ? 0.16 : 0.06)
@@ -747,16 +731,7 @@ export async function openSunGate(
     }
     function particles(dt: number) {
       spray.update(dt)
-      for (let i = sparks.length - 1; i >= 0; i--) {
-        const s = sparks[i]
-        s.life -= dt
-        s.vel.y -= 11 * dt
-        s.mesh.position.addScaledVector(s.vel, dt)
-        if (s.life <= 0) {
-          scene.remove(s.mesh)
-          sparks.splice(i, 1)
-        }
-      }
+      sparks.step(dt)
     }
     function fall(e: Foe, dt: number) {
       const a = e.actor,
@@ -1141,12 +1116,11 @@ export async function openSunGate(
             } else if (mage) {
               sound.sunCue('electric')
               for (let i = 0; i < 32; i++) {
-                const mesh = new T.Mesh(ember, spellMat)
-                mesh.position.copy(e.zone.position)
-                mesh.position.x += Math.cos((i * Math.PI) / 16) * e.zone.scale.x
-                mesh.position.z += Math.sin((i * Math.PI) / 16) * e.zone.scale.x
-                scene.add(mesh)
-                sparks.push({ mesh, vel: new V(0, 3.8 + (i % 6), 0), life: 0.36 })
+                const spark = sparks.emit(elements.electric, 0.36)
+                spark.position.copy(e.zone.position)
+                spark.position.x += Math.cos((i * Math.PI) / 16) * e.zone.scale.x
+                spark.position.z += Math.sin((i * Math.PI) / 16) * e.zone.scale.x
+                spark.velocity.y = 3.8 + (i % 6)
               }
             } else sound.sunCue('katana')
           }
@@ -1430,6 +1404,7 @@ export async function openSunGate(
       if (panel.hidden) {
         const steps = sunSteps(dt)
         for (let i = 0; i < steps && !finished && panel.hidden; i++) update(dt / steps)
+        sparks.present()
         markers()
         renderer.render(scene, camera)
       }

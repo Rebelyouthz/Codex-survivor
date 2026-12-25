@@ -175,3 +175,22 @@ test('the lighter shading still finds its place in this version of Three', () =>
     assert.match(ShaderChunk.lights_physical_pars_fragment, /defined\( USE_ENVMAP \)/)
   })
 })
+
+test('the shadow kernel retains all five filtered taps, rotation and the separate cube path', async () => {
+  const { rotateShadowKernel } = await import('../src/shading.ts')
+  const { ShaderChunk } = await import('three')
+  const code = ShaderChunk.shadowmap_pars_fragment
+  assert.equal(code.match(/disk \* vec2\(/g)?.length, 5)
+  assert.match(code, /vogelDiskSample\( 4, 5, phi \).x/)
+  assert.equal(rotateShadowKernel({ shadowmap_pars_fragment: code }), false)
+  assert.equal(rotateShadowKernel({ shadowmap_pars_fragment: 'unknown' }), false)
+  const points = Array.from(code.matchAll(/disk \* vec2\( ([.\d-]+), ([.\d-]+) \)/g))
+  for (const phi of [0, 0.001, 1, 2.7, Math.PI, 5.99]) {
+    for (const [i, [, x, y]] of points.entries()) {
+      const angle = i * 2.399963229728653 + phi,
+        r = Math.sqrt((i + 0.5) / 5)
+      assert.ok(Math.abs(+x * Math.cos(phi) - +y * Math.sin(phi) - r * Math.cos(angle)) < 1e-10)
+      assert.ok(Math.abs(+x * Math.sin(phi) + +y * Math.cos(phi) - r * Math.sin(angle)) < 1e-10)
+    }
+  }
+})

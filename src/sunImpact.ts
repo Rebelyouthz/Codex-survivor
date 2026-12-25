@@ -200,3 +200,103 @@ export class SunSpray {
 }
 const sprayAxis = new T.Vector3(0, 0, 1),
   sprayDir = new T.Vector3()
+
+// A batch shares the original octahedron. New bursts can outgrow a batch
+// without stealing live pellets or cutting short the previous impact.
+const BANK = 128
+class Spark {
+  readonly position = new T.Vector3()
+  readonly velocity = new T.Vector3()
+  readonly rotation = new T.Quaternion()
+  readonly scale = new T.Vector3()
+  tint = 0
+  life = 0
+}
+export class SunSparks {
+  readonly root = new T.Group()
+  private geometry = new T.OctahedronGeometry(0.053)
+  private material = new T.MeshBasicMaterial()
+  private banks: T.InstancedMesh[] = []
+  private slots: Spark[] = []
+  private count = 0
+  private matrix = new T.Matrix4()
+  private color = new T.Color()
+  private up = new T.Vector3(0, 1, 0)
+  constructor() {
+    this.grow()
+  }
+  private grow() {
+    const bank = new T.InstancedMesh(this.geometry, this.material, BANK)
+    bank.count = 0
+    bank.visible = false
+    bank.frustumCulled = false
+    bank.setColorAt(0, this.color)
+    bank.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    bank.instanceColor!.setUsage(T.DynamicDrawUsage)
+    this.banks.push(bank)
+    this.root.add(bank)
+    for (let i = 0; i < BANK; i++) this.slots.push(new Spark())
+  }
+  emit(tint: number, life: number) {
+    if (this.count === this.slots.length) this.grow()
+    const slot = this.slots[this.count++]
+    slot.life = life
+    slot.tint = tint
+    slot.scale.setScalar(1)
+    slot.velocity.setScalar(0)
+    slot.rotation.identity()
+    return slot
+  }
+  trace(from: T.Vector3, to: T.Vector3, width: number, tint: number) {
+    const slot = this.emit(tint, 0.068)
+    slot.position.lerpVectors(from, to, 0.5)
+    slot.rotation.setFromRotationMatrix(this.matrix.lookAt(to, slot.position, this.up))
+    slot.scale.set(width, width, from.distanceTo(to) * 9.4)
+  }
+  step(dt: number) {
+    for (let i = this.count - 1; i >= 0; i--) {
+      const slot = this.slots[i]
+      slot.life -= dt
+      if (slot.life <= 0) {
+        this.slots[i] = this.slots[--this.count]
+        this.slots[this.count] = slot
+        continue
+      }
+      slot.velocity.y -= 11 * dt
+      slot.position.addScaledVector(slot.velocity, dt)
+    }
+  }
+  // Several simulation steps can feed one displayed frame.
+  present() {
+    for (let i = 0; i < this.banks.length; i++) {
+      const bank = this.banks[i],
+        base = i * BANK,
+        n = Math.min(BANK, this.count - base)
+      bank.visible = n > 0
+      if (!bank.visible) {
+        bank.count = 0
+        continue
+      }
+      for (let j = 0; j < n; j++) {
+        const s = this.slots[base + j]
+        bank.setMatrixAt(j, this.matrix.compose(s.position, s.rotation, s.scale))
+        bank.setColorAt(j, this.color.setHex(s.tint))
+      }
+      uploadActive(bank, n)
+      const attr = bank.instanceColor!
+      attr.clearUpdateRanges()
+      attr.addUpdateRange(0, n * 3)
+      attr.needsUpdate = true
+    }
+  }
+  clear() {
+    this.count = 0
+    this.present()
+  }
+  dispose() {
+    this.root.removeFromParent()
+    for (const bank of this.banks) bank.dispose()
+    this.geometry.dispose()
+    this.material.dispose()
+  }
+}
