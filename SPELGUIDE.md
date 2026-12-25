@@ -140,6 +140,10 @@ Each slot takes a different weapon family. Select a gun in the bag to change its
 
 On a phone, swipe across the cards or tap a side card to bring it to the front. Tap the centre card to inspect it. Compare all shows the whole hand in a list. On larger screens, select any tablet to inspect it. Back returns you to the hand without spending the choice. Future ranks assume the same rarity and current paths. Taking a card only changes the current run. At the Observatory, Mend permanently etches a card to heal up to 12 missing HP per pick. Prime adds 3 special charge per pick. They replace each other.
 
+The first copy of a ranked card unlocks it. Pick it again to choose a bonus. Each card starts with at least five possible paths. If you see a shortlist, tap **All paths**. A counter such as **1/2** shows the rank you will gain by picking that bonus. Once full, it leaves the list. When a chest upgrades a card it favours the most developed available path.
+
+At the crossroads, choose a calling, then one blessing. **Back to callings** lets you change your mind. A blessing lasts for this run. Slot cards, supplies and Overdrive also give a choice straight away.
+
 At rank 8 on both cards, Meteor Shower and Gravity Well form Singularity, Chain Lightning and Waterfall form Tempest, and Rune Guard and North Star form Icebound. Each pair frees one automatic slot. The originals keep casting. A twin orb targets a foe within 13 m every 3.6 seconds and bursts at the target location. Each half uses its own damage bonuses.
 
 New heroes start with a 0.58 m pickup radius before equipment. Learn Magnetism and Lodestone to add 1.25 m and 0.9 m. Rolling Arsenal switches to a loaded gun when the current one empties. Once all are empty the whole rack reloads from each gun's own reserve. Downburst helps ground sweep flies.

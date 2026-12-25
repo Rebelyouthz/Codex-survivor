@@ -4,8 +4,26 @@ Plan 2.1 har 58 arbetspaket med olika storlek. Spelbart innehåll och verifierin
 
 - Fyra sidoleder, fem valv, 41 attackformer och Gizas sex områden finns i spelet.
 - 5.35 har fått två valbara epiloger, bestående spår i lägret och stöd för sena räddningar. Ett befintligt konto med avklarad slutstrid kan välja i Missions.
-- D.11 har fått fem val vardera på sex återkommande grundkort och sex platskort, förbrukningskort eller stapelbara val. Nästa steg är de återstående kortfamiljerna och isolerade prov för varje egenskap i kortmatrisen.
+- D.11 omfattar 128 unika nivåkort. Alla erbjuder minst fem vägar när det första extravalet öppnas. De fem permanenta valvbelöningarna ingår inte i nivåleken.
 - 6.37, E.20 och E.21 behöver fortfarande mätningar på riktiga telefoner och datorer, jämförelser av kalla och varma starter samt en genomgång av hela kampanjen, äldre menyer, animationer och ljud.
+
+## D.11 · Extraval
+
+| Grupp | Kort | När väljer man? |
+| --- | ---: | --- |
+| Manuella vapen och automatvapen | 41 | Vid uppgradering |
+| Grundkort | 6 | Vid uppgradering |
+| Platser, förnödenheter och Overdrive | 6 | Direkt |
+| Strid, försvar och projektiler | 11 | Vid uppgradering |
+| Följeslagare och aktiva förmågor | 9 | Vid uppgradering |
+| Miljö och synergier | 12 | Vid uppgradering |
+| Kallelser | 7 | När man väljer väg |
+| Gåvor, riter och eder | 21 | Vid uppgradering |
+| Passiva kort från valv och bedrifter | 15 | Vid uppgradering |
+
+De senaste 75 korten fick 375 extraval. En kista som höjer en passiv förmåga följer i första hand den mest utvecklade vägen som kan höjas. Kortet visar vilken väg det blev.
+
+Kör `node --test test/allCardPaths.test.ts test/haul.test.ts` för att kontrollera hela kortleken, valgränser och kistor. Testet väljer varje tillgänglig väg i en egen simulering. Riktade stridstester finns i `test/*Paths.test.ts`. Det återstår att jämföra balansen mellan byggen över hela kampanjen.
 
 ## E.19 · Balansprov på sidolederna
 

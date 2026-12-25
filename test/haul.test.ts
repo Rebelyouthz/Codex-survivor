@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { climbBeats } from '../src/haul.ts'
-import { CombatSim } from '../src/combat.ts'
+import { CARDS, CombatSim } from '../src/combat.ts'
 
 test('the light climbs one grade at a time, and a better chest holds its breath longer', () => {
   let before = 0
@@ -26,6 +26,27 @@ test('a chest never holds the same card twice while there is another to give', (
     assert.equal(s.status, 'chest')
     const ids = s.haul!.gifts.map((g) => g.id)
     assert.equal(new Set(ids).size, ids.length, ids.join(' '))
+    assert.ok(s.closeHaul())
+  }
+})
+
+test('repeat passive rewards follow the chosen path until its cap, then take another', () => {
+  for (const picked of [0, 1, 2]) {
+    const s = new CombatSim({ route: true, expedition: true, profileLevel: 9, seed: 2, maxHealth: 9999 })
+    s.cardLevels.vital = 1
+    for (let i = 0; i < picked; i++) {
+      s.status = 'cards'
+      s.cardChoices = [s['offer'](CARDS.find((card) => card.id === 'vital')!)]
+      assert.ok(s.chooseCard('vital', 'p4'))
+    }
+    s.dropChest(s.player.x, s.player.y, 'king', 5)
+    for (let i = 0; i < 90 && s.status === 'active'; i++)
+      s.step({ moveX: 0, moveY: 0, aimX: 0, aimY: 1, attack: false, interact: true })
+    const gift = s.haul!.gifts.find((item) => item.id === 'vital')!
+    assert.ok(gift.path)
+    assert.equal(gift.pathId, picked === 1 ? 'p4' : 'p1')
+    assert.equal(s.pathRank('vital', 'p4'), picked ? 2 : 0)
+    assert.equal(s.pathRank('vital', 'p1'), picked === 1 ? 0 : 1)
     assert.ok(s.closeHaul())
   }
 })

@@ -1165,13 +1165,40 @@ export class Actors {
     roll = 0,
   ) {
     if (mesh.count === mesh.instanceMatrix.count) return
-    this.modelPosition.set(x, z, y)
-    this.modelScale.set(sx, sy, sz)
-    this.modelRotation.setFromAxisAngle(this.up, angle)
-    if (tilt) this.modelRotation.multiply(this.leanRotation.setFromAxisAngle(this.right, tilt))
-    if (roll) this.modelRotation.multiply(this.leanRotation.setFromAxisAngle(this.forward, roll))
-    this.matrix.compose(this.modelPosition, this.modelRotation, this.modelScale)
-    mesh.setMatrixAt(mesh.count, this.matrix)
+    if (!tilt && !roll) {
+      // Shadows, rings and most particles turn only around Y. Write the reduced
+      // Three.js quaternion compose directly to the column-major instance slot.
+      const half = angle * 0.5
+      const q = Math.sin(half)
+      const sin = Math.cos(half) * (q + q)
+      const cos = 1 - q * (q + q)
+      const m = mesh.instanceMatrix.array
+      const i = mesh.count * 16
+      m[i] = cos * sx
+      m[i + 1] = 0
+      m[i + 2] = -sin * sx
+      m[i + 3] = 0
+      m[i + 4] = 0
+      m[i + 5] = sy
+      m[i + 6] = 0
+      m[i + 7] = 0
+      m[i + 8] = sin * sz
+      m[i + 9] = 0
+      m[i + 10] = cos * sz
+      m[i + 11] = 0
+      m[i + 12] = x
+      m[i + 13] = z
+      m[i + 14] = y
+      m[i + 15] = 1
+    } else {
+      this.modelPosition.set(x, z, y)
+      this.modelScale.set(sx, sy, sz)
+      this.modelRotation.setFromAxisAngle(this.up, angle)
+      if (tilt) this.modelRotation.multiply(this.leanRotation.setFromAxisAngle(this.right, tilt))
+      if (roll) this.modelRotation.multiply(this.leanRotation.setFromAxisAngle(this.forward, roll))
+      this.matrix.compose(this.modelPosition, this.modelRotation, this.modelScale)
+      mesh.setMatrixAt(mesh.count, this.matrix)
+    }
     mesh.setColorAt(mesh.count, color ?? NEUTRAL)
     mesh.count++
   }
@@ -4015,11 +4042,88 @@ export class Actors {
     const sample = dt > 0 && this.trailTick !== sim.tick
     if (sample) this.trailTick = sim.tick
 
+    // Keep infrequent weapon and warning branches out of the per-enemy loop.
+    this.drawEnemies(sim, dt, !!cull, sample)
+    if (!sim.finale) this.host.draw(sim, dt, this.omens)
+    this.host.root.visible = !sim.finale
+    this.creatures.finish(dt)
+    this.flies.finish(dt, sim)
+    this.omens.finish()
+
+    this.drawPowers(sim, dt, sample)
+    if (!sim.finale && sim.projectileCount) this.drawProjectiles(sim, sample)
+
+    // Project a short, soft secondary shadow away from the stronger nearby light.
+    // These are extra instances in the floor contact pass, never six shadow faces per lamp.
+    if (this.light.intensity > 2 || this.travel.lamp.intensity > 2) {
+      this.castFlashShadow(sim.player.x, sim.player.y, 0.56)
+      let budget = 12
+      for (const foe of sim.enemies) {
+        if (foe.z > 0.45 || !foe.active) continue
+        if (this.castFlashShadow(foe.x, foe.y, foeSize(foe) * 0.58) && --budget === 0) break
+      }
+    }
+
+    this.drawPickups(sim, dt, sample)
+    this.drawObjectives(sim)
+
+    if (this.image?.visible) {
+      const left = sim.lureUntil - sim.tick
+      this.image.visible = left > 0
+      this.image.material.opacity = Math.max(0, Math.min(0.48, left / 45))
+    }
+    this.pets.update(sim, dt)
+    if (sim.pet) {
+      this.tend(sim.pet, dt)
+      const cue = sim.petSignal
+      if (cue.until > sim.tick && !sim.inCamp) {
+        const tone = cue.kind === 'danger' ? RED : cue.kind === 'scent' ? STRAW : FROSTBITE
+        const radius = 0.52 + 0.09 * Math.sin(sim.tick * 0.16)
+        this.draw(this.rings, cue.x, cue.y, 0.11, radius, 1, radius, 0, tone)
+        const dx = cue.x - sim.player.x,
+          dy = cue.y - sim.player.y,
+          d = Math.hypot(dx, dy)
+        if (d > 1.8)
+          for (let i = 0; i < 3; i++) {
+            const t = (0.9 + i * 0.32) / d,
+              size = 0.07 + i * 0.04
+            this.draw(this.rings, sim.player.x + dx * t, sim.player.y + dy * t, 0.12, size, 1, size, 0, tone)
+          }
+      }
+    }
+
+    this.stepFallen(dt, sim.enemyCount)
+    this.weavers.pieces.step(dt)
+    this.weavers.batch.finish()
+    this.weavers.heavies.finish()
+    this.stepPieces(dt)
+    this.stepMarks(sim, dt)
+    this.stepFx(dt)
+    // Blood turned off in the settings takes what already lies there with it.
+    if (this.effects.blood <= 0 && this.gore.count) this.gore.clear()
+    this.steel.update(sim, dt)
+    this.rites.update(sim, dt)
+    this.spoils.finish()
+    this.shelf.finish()
+    this.dripTick = sim.tick
+    this.gore.step(dt, this.daylight)
+    this.flare.step(dt)
+    this.blaze.step(dt)
+    this.bloodied = Math.max(0, this.bloodied - dt * 0.55)
+    for (const mesh of this.batches) {
+      if (mesh.count === 0) continue
+      if (mesh instanceof ReactionMesh) {
+        upload(mesh.instanceMatrix, 0, mesh.count)
+        mesh.flushColors()
+      } else uploadBatch(mesh)
+    }
+  }
+
+  private drawEnemies(sim: CombatSim, dt: number, cull: boolean, sample: boolean) {
     for (const enemy of sim.enemies) {
       if (sim.finale && enemy !== sim.finale.foe) continue
       if (!enemy.active || (this.ringReady && enemy === sim.guardian?.foe)) continue
       const ram = enemy.kind === 'ram'
-      const seer = enemy.kind === 'seer'
       const aerial = enemy.shrike && !enemy.crippled
       const charging = (ram || aerial) && (enemy.chargeTime ?? 0) > 0
       const size = foeSize(enemy)
@@ -4071,7 +4175,7 @@ export class Actors {
         continue
       }
       const body = enemy.breed ?? enemy.guise
-      const risen = !!body && this.beast(enemy, body, heading, beat, !!cull, sim)
+      const risen = !!body && this.beast(enemy, body, heading, beat, cull, sim)
       // A plain foe still shows the short warning of its kind.
       if (risen && (enemy.breed || enemy.telegraph <= 0)) continue
       if (!risen && cull && !charging && !enemy.telegraph && !enemy.hunter && size < 2) {
@@ -4079,107 +4183,109 @@ export class Actors {
         if (!this.view.intersectsSphere(this.bounds)) continue
       }
       if (!risen) {
-        if (isWeaver(enemy)) this.weavers.live(enemy, heading, beat)
+        const weaver = isWeaver(enemy)
+        if (weaver) this.weavers.live(enemy, heading, beat)
         else if (!enemy.hunter || !this.hunter.draw(enemy, heading, beat, this.effects.blood))
           this.foes.live(enemy, heading, held ? this.heldAt[enemy.id]! : sim.elapsed, beat)
         if (enemy.statusTime > 0 && enemy.statusElement === 'electric') this.arcs(enemy, size, sim.tick)
-        this.draw(this.shadows, enemy.x, enemy.y, 0.016, size * 0.64, 1, size * (ram || isWeaver(enemy) ? 0.91 : 0.57), heading)
+        this.draw(this.shadows, enemy.x, enemy.y, 0.016, size * 0.64, 1, size * (ram || weaver ? 0.91 : 0.57), heading)
       }
       if (aerial && charging && sample && sim.tick % 2 === 0) {
         this.poolFx('spark', enemy.x, enemy.y, enemy.z + 0.47, -Math.sin(heading) * 3, -Math.cos(heading) * 3, 0.6, 0.22, 0.06, GOLD)
       } else if (charging && sample && sim.tick % 3 === 0) {
         this.poolFx('smoke', enemy.x, enemy.y, 0.17, -Math.sin(heading), -Math.cos(heading), 0.7, 0.37, 0.68, STONE)
       }
-      if (enemy.telegraph > 0) {
-        const radius = Math.max(0.8, enemy.radius * 1.6) * (1 + 0.08 * Math.sin(sim.elapsed * 25))
-        const rushReach = ram ? RAM_REACH * legSpeed(enemy.missingLegs) : 0
-        const tint = aerial ? GOLD : seer ? STORM : RED
-        this.draw(this.telegraphs, enemy.x, enemy.y, 0.055, radius, 1, radius, 0, tint)
-        if (aerial) {
-          const x = Math.sin(heading), y = Math.cos(heading)
-          const width = enemy.radius + 0.14
-          for (let side = -1; side <= 1; side += 2) {
-            const a = enemy.x + y * side * width, b = enemy.y - x * side * width
-            this.drawLine(a, b, 0.08, a + x * dive.reach, b + y * dive.reach, 0.08, 0.058, GOLD)
-            const f = (1 - enemy.telegraph / dive.warning) * (dive.reach - 0.6)
-            this.drawLine(a + x * f, b + y * f, 0.09, enemy.x + x * (f + 0.6), enemy.y + y * (f + 0.6), 0.09, 0.11, WHITE)
-          }
-        }
-        if (enemy.swiping) {
-          let px = enemy.x, py = enemy.y
-          for (let j = 0; j <= 12; j++) {
-            const a = heading + claw.halfAngle * (j / 6 - 1)
-            const x = enemy.x + Math.sin(a) * claw.reach, y = enemy.y + Math.cos(a) * claw.reach
-            this.drawLine(px, py, 0.085, x, y, 0.085, j === 0 ? 0.05 : 0.093, RED)
-            px = x
-            py = y
-          }
-          this.drawLine(px, py, 0.085, enemy.x, enemy.y, 0.085, 0.05, RED)
-        } else if (ram) {
-          // Both edges stay locked to the committed path even as Liv dodges.
-          const x = Math.sin(heading),
-            y = Math.cos(heading)
-          for (let s = -1; s <= 1; s += 2) {
-            const edgeX = enemy.x + y * s * enemy.radius
-            const edgeY = enemy.y - x * s * enemy.radius
-            this.drawLine(edgeX, edgeY, 0.08, edgeX + x * rushReach, edgeY + y * rushReach, 0.08, 0.095, RED)
-          }
-        }
-        if (enemy.kind === 'boss' && sim.route && enemy.volley) {
-          const plan = enemy.volley
-          const extent = plan.inward ? convergenceRadius : 14
-          const angle = Math.atan2(enemy.chargeY ?? 0, enemy.chargeX ?? 0)
-          this.color.copy(plan.element === 'electric' ? STORM : plan.element === 'fire' ? METEOR : WATER).multiplyScalar(1.7 - enemy.telegraph)
-          for (const offset of plan.offsets) {
-            const dx = Math.cos(angle + offset),
-              dy = Math.sin(angle + offset)
-            this.drawLine(
-              enemy.x + dx * enemy.radius,
-              enemy.y + dy * enemy.radius,
-              0.12,
-              enemy.x + dx * extent,
-              enemy.y + dy * extent,
-              0.12,
-              0.038,
-              this.color,
-            )
-            const travel = (1 - enemy.telegraph / plan.windup) * (extent - enemy.radius)
-            const mark = plan.inward ? extent - travel : enemy.radius + travel
-            this.draw(this.flares, enemy.x + dx * mark, enemy.y + dy * mark, 0.16, 0.38, 0.18, 0.38, 0, this.color)
-          }
-          continue
-        }
-        const range = ram
-          ? Math.max(0.01, rushReach - radius)
-          : seer
-            ? 6.4
-            : enemy.kind === 'shooter'
-              ? 3.2
-              : enemy.kind === 'boss'
-                ? 5.2
-                : 1.5
-        const lead = radius + range * 0.5
-        this.color.copy(tint).multiplyScalar(0.47 + 0.44 * Math.min(1, enemy.telegraph * 3))
-        this.draw(
-          this.tellLines,
-          enemy.x + Math.sin(heading) * lead,
-          enemy.y + Math.cos(heading) * lead,
-          0.058,
-          ram ? 0.12 : 0.036,
-          0.012,
-          range,
-          heading,
-          this.color,
-        )
+      if (enemy.telegraph > 0) this.drawWarning(sim, enemy, heading)
+    }
+  }
+
+  private drawWarning(sim: CombatSim, enemy: Enemy, heading: number) {
+    const ram = enemy.kind === 'ram'
+    const seer = enemy.kind === 'seer'
+    const aerial = enemy.shrike && !enemy.crippled
+    const radius = Math.max(0.8, enemy.radius * 1.6) * (1 + 0.08 * Math.sin(sim.elapsed * 25))
+    const rushReach = ram ? RAM_REACH * legSpeed(enemy.missingLegs) : 0
+    const tint = aerial ? GOLD : seer ? STORM : RED
+    this.draw(this.telegraphs, enemy.x, enemy.y, 0.055, radius, 1, radius, 0, tint)
+    if (aerial) {
+      const x = Math.sin(heading), y = Math.cos(heading)
+      const width = enemy.radius + 0.14
+      for (let side = -1; side <= 1; side += 2) {
+        const a = enemy.x + y * side * width, b = enemy.y - x * side * width
+        this.drawLine(a, b, 0.08, a + x * dive.reach, b + y * dive.reach, 0.08, 0.058, GOLD)
+        const f = (1 - enemy.telegraph / dive.warning) * (dive.reach - 0.6)
+        this.drawLine(a + x * f, b + y * f, 0.09, enemy.x + x * (f + 0.6), enemy.y + y * (f + 0.6), 0.09, 0.11, WHITE)
       }
     }
+    if (enemy.swiping) {
+      let px = enemy.x, py = enemy.y
+      for (let j = 0; j <= 12; j++) {
+        const a = heading + claw.halfAngle * (j / 6 - 1)
+        const x = enemy.x + Math.sin(a) * claw.reach, y = enemy.y + Math.cos(a) * claw.reach
+        this.drawLine(px, py, 0.085, x, y, 0.085, j === 0 ? 0.05 : 0.093, RED)
+        px = x
+        py = y
+      }
+      this.drawLine(px, py, 0.085, enemy.x, enemy.y, 0.085, 0.05, RED)
+    } else if (ram) {
+      // Both edges stay locked to the committed path even as Liv dodges.
+      const x = Math.sin(heading),
+        y = Math.cos(heading)
+      for (let s = -1; s <= 1; s += 2) {
+        const edgeX = enemy.x + y * s * enemy.radius
+        const edgeY = enemy.y - x * s * enemy.radius
+        this.drawLine(edgeX, edgeY, 0.08, edgeX + x * rushReach, edgeY + y * rushReach, 0.08, 0.095, RED)
+      }
+    }
+    if (enemy.kind === 'boss' && sim.route && enemy.volley) {
+      const plan = enemy.volley
+      const extent = plan.inward ? convergenceRadius : 14
+      const angle = Math.atan2(enemy.chargeY ?? 0, enemy.chargeX ?? 0)
+      this.color.copy(plan.element === 'electric' ? STORM : plan.element === 'fire' ? METEOR : WATER).multiplyScalar(1.7 - enemy.telegraph)
+      for (const offset of plan.offsets) {
+        const dx = Math.cos(angle + offset),
+          dy = Math.sin(angle + offset)
+        this.drawLine(
+          enemy.x + dx * enemy.radius,
+          enemy.y + dy * enemy.radius,
+          0.12,
+          enemy.x + dx * extent,
+          enemy.y + dy * extent,
+          0.12,
+          0.038,
+          this.color,
+        )
+        const travel = (1 - enemy.telegraph / plan.windup) * (extent - enemy.radius)
+        const mark = plan.inward ? extent - travel : enemy.radius + travel
+        this.draw(this.flares, enemy.x + dx * mark, enemy.y + dy * mark, 0.16, 0.38, 0.18, 0.38, 0, this.color)
+      }
+      return
+    }
+    const range = ram
+      ? Math.max(0.01, rushReach - radius)
+      : seer
+        ? 6.4
+        : enemy.kind === 'shooter'
+          ? 3.2
+          : enemy.kind === 'boss'
+            ? 5.2
+            : 1.5
+    const lead = radius + range * 0.5
+    this.color.copy(tint).multiplyScalar(0.47 + 0.44 * Math.min(1, enemy.telegraph * 3))
+    this.draw(
+      this.tellLines,
+      enemy.x + Math.sin(heading) * lead,
+      enemy.y + Math.cos(heading) * lead,
+      0.058,
+      ram ? 0.12 : 0.036,
+      0.012,
+      range,
+      heading,
+      this.color,
+    )
+  }
 
-    if (!sim.finale) this.host.draw(sim, dt, this.omens)
-    this.host.root.visible = !sim.finale
-    this.creatures.finish(dt)
-    this.flies.finish(dt, sim)
-    this.omens.finish()
-
+  private drawPowers(sim: CombatSim, dt: number, sample: boolean) {
     const trace = sim.returnPoint
     if (trace && !sim.finale) {
       this.draw(this.auras, trace.x, trace.y, 0.1, 0.46, 1, 0.46, 0, WATER)
@@ -4230,7 +4336,10 @@ export class Actors {
         }
       }
     }
-    for (let slot = sim.finale ? -1 : sim.nextProjectile(0); slot >= 0; slot = sim.nextProjectile(slot + 1)) {
+  }
+
+  private drawProjectiles(sim: CombatSim, sample: boolean) {
+    for (let slot = sim.nextProjectile(0); slot >= 0; slot = sim.nextProjectile(slot + 1)) {
       const projectile = sim.projectiles[slot]
       const angle = Math.atan2(projectile.vx, projectile.vy)
       if (projectile.weapon === 'sun') {
@@ -4498,18 +4607,9 @@ export class Actors {
         this.poolFx('spark', tx, ty, tz, -dx, -dy, 0.8, 0.23, 0.09, color)
       }
     }
+  }
 
-    // Project a short, soft secondary shadow away from the stronger nearby light.
-    // These are extra instances in the floor contact pass, never six shadow faces per lamp.
-    if (this.light.intensity > 2 || this.travel.lamp.intensity > 2) {
-      this.castFlashShadow(sim.player.x, sim.player.y, 0.56)
-      let budget = 12
-      for (const foe of sim.enemies) {
-        if (foe.z > 0.45 || !foe.active) continue
-        if (this.castFlashShadow(foe.x, foe.y, foeSize(foe) * 0.58) && --budget === 0) break
-      }
-    }
-
+  private drawPickups(sim: CombatSim, dt: number, sample: boolean) {
     const view = this.window && this.window.right > this.window.left ? this.window : undefined
     for (const item of sim.pickups) {
       if (!item.active) continue
@@ -4551,7 +4651,9 @@ export class Actors {
       this.loot.count++
     }
     this.runes.finish()
+  }
 
+  private drawObjectives(sim: CombatSim) {
     if (sim.rift) {
       const { x, y, ticks, radius } = sim.rift
       const inner = radius * (1 - ticks / 52)
@@ -4602,57 +4704,6 @@ export class Actors {
       for (let index = 0; index < progress; index++) {
         this.draw(this.objectiveTicks, goal.x, goal.y, 0.067, radius, 1, radius, (-index * TAU) / 24, tint)
       }
-    }
-
-    if (this.image?.visible) {
-      const left = sim.lureUntil - sim.tick
-      this.image.visible = left > 0
-      this.image.material.opacity = Math.max(0, Math.min(0.48, left / 45))
-    }
-    this.pets.update(sim, dt)
-    if (sim.pet) {
-      this.tend(sim.pet, dt)
-      const cue = sim.petSignal
-      if (cue.until > sim.tick && !sim.inCamp) {
-        const tone = cue.kind === 'danger' ? RED : cue.kind === 'scent' ? STRAW : FROSTBITE
-        const radius = 0.52 + 0.09 * Math.sin(sim.tick * 0.16)
-        this.draw(this.rings, cue.x, cue.y, 0.11, radius, 1, radius, 0, tone)
-        const dx = cue.x - sim.player.x,
-          dy = cue.y - sim.player.y,
-          d = Math.hypot(dx, dy)
-        if (d > 1.8)
-          for (let i = 0; i < 3; i++) {
-            const t = (0.9 + i * 0.32) / d,
-              size = 0.07 + i * 0.04
-            this.draw(this.rings, sim.player.x + dx * t, sim.player.y + dy * t, 0.12, size, 1, size, 0, tone)
-          }
-      }
-    }
-
-    this.stepFallen(dt, sim.enemyCount)
-    this.weavers.pieces.step(dt)
-    this.weavers.batch.finish()
-    this.weavers.heavies.finish()
-    this.stepPieces(dt)
-    this.stepMarks(sim, dt)
-    this.stepFx(dt)
-    // Blood turned off in the settings takes what already lies there with it.
-    if (this.effects.blood <= 0 && this.gore.count) this.gore.clear()
-    this.steel.update(sim, dt)
-    this.rites.update(sim, dt)
-    this.spoils.finish()
-    this.shelf.finish()
-    this.dripTick = sim.tick
-    this.gore.step(dt, this.daylight)
-    this.flare.step(dt)
-    this.blaze.step(dt)
-    this.bloodied = Math.max(0, this.bloodied - dt * 0.55)
-    for (const mesh of this.batches) {
-      if (mesh.count === 0) continue
-      if (mesh instanceof ReactionMesh) {
-        upload(mesh.instanceMatrix, 0, mesh.count)
-        mesh.flushColors()
-      } else uploadBatch(mesh)
     }
   }
 

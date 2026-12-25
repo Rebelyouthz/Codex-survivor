@@ -2852,7 +2852,7 @@ export class CombatSim {
         card.rarity = GRADES[grade]!
         card.worth = worth(card)
       }
-      const paths = card.level && (card.kind === 'manual' || card.kind === 'power') ? this.optionsFor(card) : []
+      const paths = card.level && def !== OVERDRIVE ? this.optionsFor(card) : []
       const quality = this.quality[card.id] ?? 0
       // It follows the path she has already taken furthest.
       const path = paths.length
