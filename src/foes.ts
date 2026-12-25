@@ -1085,6 +1085,8 @@ export class Foes {
     const turned = delta * (1 - Math.exp(-dt * (heavy ? 9 : 15)))
     m.angle += turned
     if (!ram || (!enemy.chargeTime && !enemy.telegraph)) heading = m.angle
+    let hx = Math.sin(heading),
+      hz = Math.cos(heading)
     const sample = elapsed - m.elapsed
     if (dt > 0 && sample > 0) {
       m.elapsed = elapsed
@@ -1094,8 +1096,8 @@ export class Foes {
       const distance = length / size
       if (length > 0.001 && m.impact > 0.14) {
         const rate = 1 - Math.exp(-sample * 15)
-        m.advance = mix(m.advance, (dx * Math.sin(heading) + dy * Math.cos(heading)) / length, rate)
-        m.lateral = mix(m.lateral, (dx * Math.cos(heading) - dy * Math.sin(heading)) / length, rate)
+        m.advance = mix(m.advance, (dx * hx + dy * hz) / length, rate)
+        m.lateral = mix(m.lateral, (dx * hz - dy * hx) / length, rate)
       }
       const moving = !hovering && !enemy.telegraph && enemy.z < 0.06
       const speed = moving ? distance / sample : 0
@@ -1141,6 +1143,7 @@ export class Foes {
     // Counted from the middle of the left foot's time on the ground.
     const beat = (p.phase - stance(p.run) / 2) * TAU
     const load = Math.cos(beat) * p.stride
+    const twice = Math.cos(beat * 2)
     if (dt > 0) {
       const rate = clamp(turned / dt, -5, 5)
       m.nod.step(dt)
@@ -1159,8 +1162,8 @@ export class Foes {
     const recovery = m.impact / m.recovery
     const flinch = m.force * (heavy ? 0.62 : 1) * (1 - smooth(recovery, 0.15, 1))
     const snap = flinch * (0.38 + 0.62 * smooth(m.impact, 0, 0.06))
-    const forward = m.dx * Math.sin(heading) + m.dy * Math.cos(heading)
-    const across = m.dx * Math.cos(heading) - m.dy * Math.sin(heading)
+    const forward = m.dx * hx + m.dy * hz
+    const across = m.dx * hz - m.dy * hx
     const lead = p.side
     const recover = Math.sin(recovery * 5.8) * (1 - smooth(recovery, 0.43, 1.15))
     p.advance = m.advance
@@ -1182,19 +1185,23 @@ export class Foes {
       // The remaining wing beats in panic while it spirals down, then drags.
       const falling = enemy.z > 0.05
       p.flap = falling ? Math.sin(elapsed * 31 + seed) * 1.25 : -0.55 + Math.sin(elapsed * 7 + seed) * 0.2
-      if (falling) heading += elapsed * 13 * crippled
+      if (falling) {
+        heading += elapsed * 13 * crippled
+        hx = Math.sin(heading)
+        hz = Math.cos(heading)
+      }
     }
     p.trailing =
       0.2 +
       p.stride * 0.3 +
       p.run * 0.2 +
       breath * 0.08 +
-      Math.cos(beat * 2) * p.stride * 0.07 +
+      twice * p.stride * 0.07 +
       air * 0.26 -
       m.dragX.at * 0.6
     p.turn = elapsed * 0.57 + seed
     // Highest over the standing leg in a walk, lowest over it in a run.
-    const bob = Math.cos(beat * 2) * p.stride * mix(0.024, -0.05, p.run)
+    const bob = twice * p.stride * mix(0.024, -0.05, p.run)
     p.lift = manner.lift
     p.shift = -load * 0.05 * manner.sway * (1 - 0.5 * p.run)
     p.sway = walk * 0.2 + m.coil.at * 0.3
@@ -1268,7 +1275,7 @@ export class Foes {
         0.22 * brace -
         0.15 +
         0.06 * breath +
-        0.07 * Math.cos(beat * 2) * p.stride +
+        0.07 * twice * p.stride +
         forward * snap * 0.36 -
         m.dragX.at * 0.4
       p.gaze = -0.61 * p.twist
@@ -1351,9 +1358,9 @@ export class Foes {
     }
     const lunge = ram ? 0 : size * (p.strike * m.blow.lunge - p.windup * 0.07) * (ranged ? 0.5 : 1)
     this.position.set(
-      enemy.x + m.dx * snap * 0.125 + Math.sin(heading) * lunge,
+      enemy.x + m.dx * snap * 0.125 + hx * lunge,
       enemy.z + size * (p.hip + twitch * 0.055),
-      enemy.y + m.dy * snap * 0.125 + Math.cos(heading) * lunge,
+      enemy.y + m.dy * snap * 0.125 + hz * lunge,
     )
     const tumble = crippled && enemy.z > 0.05 ? crippled * 0.62 : 0
     this.rotation.setFromEuler(this.euler.set(-air * 0.41, heading, air * lead * 0.24 + tumble, 'YXZ'))
@@ -1806,6 +1813,21 @@ export class Foes {
       t = out.elements
     const cp = Math.cos(pitch),
       sp = Math.sin(pitch)
+    // A knee or hock is a single-axis hinge until a hit twists it.
+    // The local X axis is unchanged. Read each parent row before writing in place.
+    if (pitch !== 0 && yaw === 0 && roll === 0 && x === 0 && z === 0) {
+      for (let i = 0; i < 3; i++) {
+        const b = m[i + 4],
+          c = m[i + 8]
+        t[i] = m[i]
+        t[i + 4] = b * cp + c * sp
+        t[i + 8] = c * cp - b * sp
+        t[i + 12] = b * y + m[i + 12]
+      }
+      t[3] = t[7] = t[11] = 0
+      t[15] = 1
+      return
+    }
     const cy = yaw === 0 ? 1 : Math.cos(yaw),
       sy = yaw === 0 ? 0 : Math.sin(yaw)
     const cr = roll === 0 ? 1 : Math.cos(roll),
@@ -1908,6 +1930,7 @@ export class Foes {
     if (half) this.wound(index, this.trunk, 0, 0.12, 0.1, (half * Math.PI) / 2, 0, 0.24, 0.62)
     // A trot moves opposite diagonals together. At a gallop the hind pair
     // drives first, then the front pair reaches, each a beat apart.
+    const tilt = Math.sin(p.pitch)
     // Front and rear knees fold in opposite directions.
     for (let i = 0; i < 2; i++) {
       const side = SIDES[i]
@@ -1920,12 +1943,12 @@ export class Foes {
         // The spine tips over the shoulders and the haunches; the legs take up the difference.
         const height = Math.max(
           0.2,
-          p.hip - 0.05 - p.stride * foot.rise * (0.15 + 0.07 * p.run) - end * 0.4 * Math.sin(p.pitch) * 0.7,
+          p.hip - 0.05 - p.stride * foot.rise * (0.15 + 0.07 * p.run) - end * 0.4 * tilt * 0.7,
         )
         const span = Math.hypot(reach, height)
         const bend = end * Math.acos(clamp(span / (HOOF * 2), 0, 1))
         const hip = Math.atan2(-reach, height) + bend
-        const drop = -end * 0.4 * Math.sin(p.pitch) * 0.7
+        const drop = -end * 0.4 * tilt * 0.7
         this.joint(this.upper, this.base, side * 0.238, drop, end * 0.41, hip, 0, side * (0.05 + p.spread * 0.37))
         if (!motion) this.support(this.upper, HOOF, 0.12)
         this.draw(thigh, this.upper, 1.3, 0.8)
@@ -1998,6 +2021,9 @@ export class Foes {
     }
 
     const flying = winged && !p.crippled
+    const hasLegs = !seer && missing !== 'upper'
+    const tip = hasLegs ? Math.sin(p.tip) : 0
+    const sway = hasLegs ? Math.sin(p.sway) : 0
     for (let i = 0; i < 2; i++) {
       const side = SIDES[i]
       const lead = side === p.side
@@ -2008,15 +2034,15 @@ export class Foes {
         this.draw(p.shrike ? models.blades[i] : models.wings[i], this.detail)
       }
       if (half && side !== half) continue
-      if (!seer && missing !== 'upper' && !(missing === 'leg' && lead)) {
+      if (hasLegs && !(missing === 'leg' && lead)) {
         const splay = side * (0.05 + p.spread * (lead ? 0.55 : 0.22))
         let hip = 0,
           bend = 0,
           roll = 0
         // Where the pelvis has carried this hip joint.
         const x = p.shift + side * hipWidth,
-          y = side * hipWidth * Math.sin(p.tip),
-          z = -side * hipWidth * Math.sin(p.sway)
+          y = side * hipWidth * tip,
+          z = -side * hipWidth * sway
         if (flying && motion) {
           // Trailing legs hang from the hips and kick against each wingbeat.
           hip = 0.62 + p.pitch * 0.35 + side * p.side * 0.16 - p.flap * 0.12 - p.strike * 1.5 + p.dragX * 0.9

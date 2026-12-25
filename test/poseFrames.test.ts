@@ -56,3 +56,24 @@ test('the censer follows the moving chain grip without waking stowed weapons', (
     actors.dispose()
   }
 })
+
+test('loaded knee hinges preserve scaled parent transforms, including in-place updates', () => {
+  const foes = new Foes(1, 1)
+  try {
+    for (let i = 0; i < 128; i++) {
+      const t = i * 0.057
+      const parent = new THREE.Matrix4()
+        .makeRotationFromEuler(new THREE.Euler(-t, 3 * t, t / 2))
+        .scale(new THREE.Vector3(1.03, 0.8, 1.41))
+        .setPosition(10 - t, 3 * t, -5)
+      const pitch = 2 * Math.sin(t)
+      const local = new THREE.Matrix4().makeRotationX(pitch).setPosition(0, -0.43, 0)
+      const expected = new THREE.Matrix4().multiplyMatrices(parent, local)
+      const result = i % 2 ? parent : new THREE.Matrix4()
+      foes['joint'](result, parent, 0, -0.43, 0, pitch)
+      assert.ok(result.equals(expected))
+    }
+  } finally {
+    foes.dispose()
+  }
+})
