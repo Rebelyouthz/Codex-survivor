@@ -1,3 +1,4 @@
+import { trailScale, trailLevels } from './paths.ts'
 import { discovery, maxDies } from './patterns.ts'
 import { COUPLING_COST } from './spoils.ts'
 import { signatures, vaultKeys, vaultEffects, vaultNames } from './vaults.ts'
@@ -59,6 +60,22 @@ export function inscription(offset: number, misses: number, hint: boolean) {
   <div class="modal-actions">${misses >= 2 && !hint ? '<button data-path="hint">Hint</button>' : ''}<button data-action="close">Leave</button></div>`
 }
 export const fractureText = vaultEffects[0]
+export function trailChoice(game: Progression, stage: number) {
+  const depth = game.state.paths.clears[stage - 1]
+  const trail = paths[stage - 1]
+  const grade = game.state.paths.sunSeal === 'ready' ? 'Legendary' : RARITIES[stage - 1]
+  return `<span class="kicker">SIDE TRAIL · 0${stage}　/　${grade} stone</span><h2 id="modal-heading">${trail.title}</h2>
+ <p>${trail.rooms.join(' → ')}</p>
+ <div class="trail-levels">${trailLevels
+   .slice(0, depth + 1)
+   .map(
+     (level, i) =>
+       `<button data-trail="${stage}" data-tier="${i}"><strong>${i ? 'Threat ' + level : 'Base'}</strong><small>${i < depth ? 'Cleared' : 'New'}</small><span>${trailScale(i).toFixed(2)}× health　·　${3 + i} fragments</span></button>`,
+   )
+   .join('')}</div>
+ <p>One fragment per room. Bonus fragments and one stone in the last room only.${depth < trailLevels.length - 1 ? ' Clear Threat ' + trailLevels[depth] + ' to open Threat ' + trailLevels[depth + 1] + '.' : depth === 4 ? ' Threat XII is the final challenge.' : ' All threats cleared.'}</p>
+ <div class="modal-actions"><button data-path="trail-back">Back to expeditions</button></div>`
+}
 export function pathLinks(game: Progression) {
   const { pending, fragments, sunSeal } = game.state.paths
   const sealText =
@@ -72,7 +89,7 @@ export function pathLinks(game: Progression) {
   const list = paths
     .map((path, i) =>
       game.pathOpen(i + 1)
-        ? `<button data-trail="${i + 1}"><small>0${i + 1}　/　${sunSeal === 'ready' ? 'Legendary' : RARITIES[i]}</small><b>${path.title}</b><span>${path.rooms.join(' → ')}</span></button>`
+        ? `<button data-trail="${i + 1}"><small>0${i + 1}　/　${sunSeal === 'ready' ? 'Legendary' : RARITIES[i]}</small><b>${path.title}</b><span>${path.rooms.join(' → ')}</span>${game.state.paths.clears[i] ? `<small>Threat ${trailLevels[Math.min(4, game.state.paths.clears[i])]}　›</small>` : ''}</button>`
         : '',
     )
     .join('')
@@ -103,7 +120,7 @@ export function stoneChoice(game: Progression, extra = false) {
   const offset = unlocked && extra ? 3 : 0
   const sealed = sunSeal === 'bound'
   const grade = game.stoneGrade
-  return `<span class="kicker">${paths[stage - 1].title} · 3 fragments secured</span>
+  return `<span class="kicker">${paths[stage - 1].title} · ${3 + game.state.paths.tier} fragments secured</span>
   <h2 id="modal-heading">${sealed ? 'Sun Seal' : 'Keep one stone'}</h2>
   <p>${sealed ? 'Choose one Legendary stone. Win in Giza to recharge the seal.' : 'Drill a socket at the Forge for three fragments. Taking a stone out is free.'}</p>
   ${game.state.paths.dies ? `<small>Forge · ${discovery(game.state.paths.dies - 1)} available in Mods</small>` : ''}

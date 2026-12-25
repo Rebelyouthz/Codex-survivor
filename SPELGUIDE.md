@@ -486,3 +486,9 @@ Full trail clears unlock permanent options in order, even when repeating a trail
 | 7 | Pistol, rifle, SMG or machine gun sight | Field Lens needs 0.4 s of steady aim. It tracks one visible enemy for up to a second. Dash, obstructions or a change of target break the lock. |
 
 Giza uses its own auto-targeting and dodge controls. Rail and Index work there. Manual tracking, parry and burning-target patterns need the regular field controls.
+
+## Replay a side trail
+
+Each trail starts at Base. Finish its three rooms to open Threat III on that trail. Win at the highest available threat to open VI, IX and XII in order. You can always replay a lower tier. Enemy health rises by a factor of 1.04 per threat point, up to 1.60×. Enemy counts, gates and campaign threat stay the same.
+
+Each room banks one fragment. The final room also pays one bonus fragment per tier, up to seven total for the whole trail. Each full trail still offers one stone. Older saves can confirm only the last recorded full trail, so previously cleared trails without that record need another Base win.

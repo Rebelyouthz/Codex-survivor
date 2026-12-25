@@ -1,6 +1,8 @@
 import { vaultNames } from './vaults.ts'
 import type { EnemyKind } from './combat.ts'
 
+export const trailLevels = ['Base', 'III', 'VI', 'IX', 'XII']
+export const trailScale = (tier: number) => 1.04 ** (tier * 3)
 export const paths = [
   {
     title: 'Chalk Trail',
@@ -72,7 +74,7 @@ export const seals = [
 ]
 export const aligned = (offset: number) => offset === 2
 const weights: Partial<Record<EnemyKind, number>> = { grunt: 44, wing: 36, shooter: 39, brute: 135, ram: 84, seer: 72 }
-export function roster(stage: number, room: number, archive = false) {
+export function roster(stage: number, room: number, archive = false, tier = 0) {
   const total = archive ? 18 : 44 + 12 * room
   const units: EnemyKind[] = []
   for (let i = 1; i <= total; i++) {
@@ -98,7 +100,8 @@ export function roster(stage: number, room: number, archive = false) {
             : 'grunt'
     units.push(unit)
   }
-  const scale = (archive ? 1080 * stage : paths[stage - 1].hp[room]) / units.reduce((s, k) => s + weights[k]!, 0)
+  const scale =
+    (archive ? 1080 * stage : paths[stage - 1].hp[room] * trailScale(tier)) / units.reduce((s, k) => s + weights[k]!, 0)
   let sum = 0
   return units.map((kind) => {
     const start = Math.round(sum)
@@ -144,10 +147,12 @@ export class Passage {
   }
   repair = 0
   units: ReturnType<typeof roster>
-  constructor(stage: number, archive = false) {
+  readonly tier: number
+  constructor(stage: number, archive = false, tier = 0) {
+    this.tier = !archive && Number.isInteger(tier) && tier >= 0 && tier < trailLevels.length ? tier : 0
     this.stage = stage
     this.archive = archive
-    this.units = roster(stage, 0, archive)
+    this.units = roster(stage, 0, archive, this.tier)
   }
   get waves() {
     return this.archive ? 3 : 3 + this.room
@@ -231,7 +236,7 @@ export class Passage {
     this.wave = this.sent = 0
     this.delay = 72
     this.clear = this.crossed = this.armed = false
-    this.units = roster(this.stage, this.room)
+    this.units = roster(this.stage, this.room, false, this.tier)
     return true
   }
 }

@@ -1,7 +1,16 @@
 import { HouseLock, matched, signatures, vaultEffects, vaultNames } from './vaults.ts'
 import { lockPanel } from './vaultView.ts'
-import { paths, gems, gate, seals, aligned, reflected } from './paths.ts'
-import { PathView, cacheChoice, pathLinks, inscription, stoneChoice, lapidary, glassPuzzle } from './pathView.ts'
+import { paths, gems, gate, seals, aligned, reflected, trailLevels } from './paths.ts'
+import {
+  PathView,
+  cacheChoice,
+  pathLinks,
+  trailChoice,
+  inscription,
+  stoneChoice,
+  lapidary,
+  glassPuzzle,
+} from './pathView.ts'
 import { refineCard } from './formPanel.ts'
 import type { Allocation } from './forms.ts'
 import { WardenView } from './wardenView.ts'
@@ -1753,7 +1762,7 @@ function pathHome(heading: string, detail: string) {
   showModal(
     'trail-return',
     `<span class="kicker">${trail.title}</span><h2 id="modal-heading">${heading}</h2><p>${detail}</p>
- <p>${saved} / 3 fragments secured on this trail · ${progression.state.paths.fragments} in the Forge</p><div class="modal-actions"><button class="primary" data-action="hideout">Return to camp</button></div>`,
+ <p>${saved === 3 ? 3 + progression.state.paths.tier : saved} / ${3 + progression.state.paths.tier} fragments secured on this trail · ${progression.state.paths.fragments} in the Forge</p><div class="modal-actions"><button class="primary" data-action="hideout">Return to camp</button></div>`,
   )
 }
 function showStoneChoice() {
@@ -1786,7 +1795,7 @@ function pathTick(run: CombatSim) {
       if (!progression.bankRoom(runId, path.room)) throw Error()
       audio.reward()
       toast(
-        'Fragment secured · ' +
+        (path.exit && path.tier ? 1 + path.tier + ' fragments secured · ' : 'Fragment secured · ') +
           (path.exit
             ? 'Choose your stone beyond the gate'
             : '+18% HP and ammo beyond gate · ' + paths[run.stage - 1].danger[path.room + 1]),
@@ -1822,11 +1831,16 @@ function pathControls(target: HTMLButtonElement) {
     }
     if (saved) titleRunSelector()
     else closeModal()
-  } else if (d.trail !== undefined && modalKind === 'deploy') {
+  } else if (d.path === 'trail-back' && modalKind === 'trail-level') titleRunSelector()
+  else if (d.trail !== undefined && (modalKind === 'deploy' || modalKind === 'trail-level')) {
     const stage = Number(d.trail)
     if (!progression.pathOpen(stage) || progression.state.paths.pending) return
+    if (modalKind === 'deploy' && progression.state.paths.clears[stage - 1]) {
+      showModal('trail-level', trailChoice(progression, stage))
+      return
+    }
     selectedStage = stage
-    startRun(false, false, false, true)
+    startRun(false, false, false, true, Number(d.tier ?? 0))
   } else if (d.path === 'claim' && modalKind === 'deploy') showStoneChoice()
   else if (modalKind === 'stone-choice' && (d.path === 'facets' || d.path === 'originals'))
     showModal('stone-choice', stoneChoice(progression, d.path === 'facets'), true)
@@ -1879,10 +1893,10 @@ function pathControls(target: HTMLButtonElement) {
   }
 }
 
-function startRun(endless = false, short = false, perimeter = false, trail = false): void {
+function startRun(endless = false, short = false, perimeter = false, trail = false, trailTier = 0): void {
   if (trail && (!progression.pathOpen(selectedStage) || progression.state.paths.pending)) return
   const attempt = crypto.randomUUID?.() ?? Date.now() + '-' + Math.random()
-  if (trail && !progression.beginPath(selectedStage, attempt)) return
+  if (trail && !progression.beginPath(selectedStage, attempt, trailTier)) return
   if (perimeter && !canReturn(progression.state)) {
     enterIntro()
     return
@@ -1940,6 +1954,7 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
     ...heroKit(progression, 'standard', taken),
     weaponAmmo: hideout.loadedAmmo(),
     passage: trail ? 'trail' : undefined,
+    trailTier,
     perimeter,
     oneHand: settings.oneHand && profile.stats.deaths > 0,
     route,
@@ -2513,7 +2528,10 @@ function updateHud(): void {
   if (sim.passage) {
     const a = sim.passage
     const left = a.units.length - a.sent + sim.enemyCount
-    changeText('phase', a.archive ? 'HIDDEN VAULT' : 'ROOM ' + (a.room + 1) + ' / 3')
+    changeText(
+      'phase',
+      a.archive ? 'HIDDEN VAULT' : 'ROOM ' + (a.room + 1) + ' / 3' + (a.tier ? ' · THREAT ' + trailLevels[a.tier] : ''),
+    )
     kind = a.clear ? 'PASSAGE OPEN' : 'WAVE ' + Math.max(1, a.wave) + ' / ' + a.waves
     goal = a.clear
       ? a.exit

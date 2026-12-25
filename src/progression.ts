@@ -712,6 +712,8 @@ export type ProgressionState = {
     rooms: number
     pending: boolean
     dies: number
+    clears: number[]
+    tier: number
     caches: CachePrize[]
     sunSeal: 'ready' | 'bound' | null
     archive: number
@@ -975,6 +977,13 @@ export function normalizeSave(raw: unknown): ProgressionState {
     count(paths.stage, 4) > 0 &&
     typeof paths.run === 'string' &&
     !!paths.run
+  // One previous clear is provable from a legacy completed run, never from a campaign unlock.
+  const clears = Array.from({ length: 4 }, (_, i) =>
+    Math.max(
+      count(list(paths.clears)[i], 5),
+      Number(!!paths.run && paths.rooms === 3 && paths.stage === i + 1 && learned > 0),
+    ),
+  )
   const zero = list(saved.completedRuns).includes('giza-seal-2') ? count(paths.zero, 3) : 0
   return {
     workshop: {
@@ -1090,6 +1099,8 @@ export function normalizeSave(raw: unknown): ProgressionState {
       pending,
       caches: cachePrizes(paths.caches),
       dies: learned,
+      clears,
+      tier: Math.min(count(paths.tier, 4), clears[count(paths.stage, 4) - 1] ?? 0),
       sunSeal:
         zero !== 3 ? null : paths.sunSeal === 'bound' && pending ? 'bound' : paths.sunSeal === 'ready' ? 'ready' : null,
       archive: count(paths.archive, 3),
@@ -2095,11 +2106,12 @@ export class Progression {
       (s.threat[stage - 1] > 0 || stage < s.unlockedStage || (stage === 4 && this.gizaUnlocked))
     )
   }
-  beginPath(stage: number, id: string) {
+  beginPath(stage: number, id: string, tier = 0) {
+    if (!Number.isInteger(tier) || tier < 0 || tier > 4 || tier > this.state.paths.clears[stage - 1]) return false
     if (!this.pathOpen(stage) || !id || id.length > 100 || this.state.paths.pending || this.state.paths.run === id)
       return false
     return this.#change(({ paths }) => {
-      Object.assign(paths, { stage, run: id, rooms: 0 })
+      Object.assign(paths, { stage, run: id, rooms: 0, tier })
       return true
     })
   }
@@ -2121,7 +2133,11 @@ export class Progression {
       paths.fragments++
       paths.rooms++
       paths.pending = paths.rooms === 3
-      if (paths.pending) paths.dies = Math.min(maxDies, paths.dies + 1)
+      if (paths.pending) {
+        paths.dies = Math.min(maxDies, paths.dies + 1)
+        paths.clears[paths.stage - 1] = Math.max(paths.clears[paths.stage - 1], paths.tier + 1)
+        paths.fragments += paths.tier
+      }
       if (paths.pending && paths.sunSeal === 'ready') paths.sunSeal = 'bound'
       return true
     })

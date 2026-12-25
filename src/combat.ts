@@ -250,6 +250,7 @@ export interface InputFrame {
 }
 
 export interface CombatOptions {
+  trailTier?: number
   passage?: 'trail' | 'archive'
   chalkFracture?: boolean
   afterice?: boolean
@@ -3026,7 +3027,7 @@ export class CombatSim {
     this.perimeter = options.perimeter === true
     this.pursuit = !this.perimeter && options.pursuit === true
     if (options.passage && !this.pursuit && !this.perimeter && !options.endless)
-      this.passage = new Passage(this.stage, options.passage === 'archive')
+      this.passage = new Passage(this.stage, options.passage === 'archive', options.trailTier)
     this.route = !this.passage && !!options.route && !this.perimeter && !this.pursuit && !options.endless
     this.finaleAvailable = this.route && !options.trainingOpening && !!options.wardenFinales
     if (this.route && this.stage === 1 && options.ringbreaker) this.guardian = new RingDuel()

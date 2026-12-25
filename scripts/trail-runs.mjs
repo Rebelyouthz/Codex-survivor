@@ -3,6 +3,8 @@
 import { CombatSim } from '../src/combat.ts'
 import { gate } from '../src/paths.ts'
 const samples = Number(process.argv[2] || 30)
+const trailTier = Number(process.argv[3] || 0)
+if (!Number.isInteger(trailTier) || trailTier < 0 || trailTier > 4) throw Error('Use a tier from 0 to 4')
 const sets = [
   { name: 'blade', starter: 'katana', loadout: ['katana'], autoPowers: { aura: 1 } },
   { name: 'ranger', starter: 'pistol', loadout: ['pistol', 'katana'], autoPowers: { lightning: 1 } },
@@ -20,6 +22,7 @@ function play(seed, stage, kit) {
     unlockedManuals: kit.loadout,
     reserveWeapon: kit.loadout[1],
     stage,
+    trailTier,
     seed,
     passage: 'trail',
     profileLevel: 4 * stage,
@@ -39,6 +42,11 @@ function play(seed, stage, kit) {
   let turns = 0,
     rooms = 0
   for (; turns < 60 * 360; turns++) {
+    if (path.clear && times.length === rooms) times.push(+s.elapsed.toFixed(2))
+    if (path.crossed) {
+      rooms++
+      if (path.exit || !s.advanceRoom()) break
+    }
     if (s.status === 'chest') {
       s.closeHaul()
       continue
@@ -53,11 +61,6 @@ function play(seed, stage, kit) {
       cards.push(pick.id)
     }
     if (s.status !== 'active') break
-    if (path.clear && times.length === rooms) times.push(+s.elapsed.toFixed(2))
-    if (path.crossed) {
-      rooms++
-      if (path.exit || !s.advanceRoom()) break
-    }
     let near = null,
       dist = Infinity
     for (const e of s.enemies) {
@@ -90,10 +93,11 @@ function play(seed, stage, kit) {
   return {
     seed,
     stage,
+    trailTier,
     kit: kit.name,
     seconds: +s.elapsed.toFixed(2),
     rooms,
-    fragments: times.length,
+    fragments: times.length + (times.length === 3 ? trailTier : 0),
     times,
     kills: s.kills,
     cards,

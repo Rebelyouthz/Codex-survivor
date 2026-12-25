@@ -352,3 +352,46 @@
   color: #ffe7aa;
   box-shadow: inset 0 0 14px #c7843136;
 }
+.trail-levels {
+  display: grid;
+  gap: 7px;
+  margin-block: 12px;
+}
+#modal .trail-levels button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  text-align: left;
+  gap: 4px;
+  padding: 12px 16px;
+  border: 1px solid #8e7854;
+  box-shadow:
+    inset 0 0 0 3px #0e171b,
+    inset 0 0 0 4px #d5c69832;
+  background: linear-gradient(112deg, #24413f, #111c20 70%);
+  color: #ffe7b5;
+}
+.trail-levels strong {
+  font:
+    700 1.15rem Georgia,
+    serif;
+}
+.trail-levels small {
+  font: 600 0.72rem monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #a6e2d4;
+}
+.trail-levels span {
+  grid-column: 1/-1;
+  color: #ddd9cd;
+  font-size: 0.92rem;
+}
+#modal .trail-levels button:last-child {
+  background: linear-gradient(110deg, #5b3727, #231915 75%);
+  border-color: #d49c57;
+}
+#modal .trail-levels button:is(:hover, :focus-visible) {
+  border-color: #f8cc85;
+  box-shadow: inset 0 0 18px #ffa34c33;
+}
