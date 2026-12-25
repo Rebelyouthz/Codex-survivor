@@ -46,26 +46,47 @@ export function inscription(offset: number, misses: number, hint: boolean) {
 export const fractureText =
   'Break a heavy shell at half health or land six direct hits on lighter foes. Two neighbours within 2.8 m take 30% of the hit. Cooldown 3 s.'
 export function pathLinks(game: Progression) {
-  const { pending, fragments } = game.state.paths
+  const { pending, fragments, sunSeal } = game.state.paths
+  const sealText =
+    sunSeal === 'bound'
+      ? 'Legendary stone secured'
+      : sunSeal === 'ready'
+        ? 'Next full trail · Legendary stone'
+        : game.vaultProgress(5) === 3
+          ? 'Win in Giza to recharge the Sun Seal'
+          : ''
   const list = paths
     .map((path, i) =>
       game.pathOpen(i + 1)
-        ? `<button data-trail="${i + 1}"><small>0${i + 1}　/　${RARITIES[i]}</small><b>${path.title}</b><span>${path.rooms.join(' → ')}</span></button>`
+        ? `<button data-trail="${i + 1}"><small>0${i + 1}　/　${sunSeal === 'ready' ? 'Legendary' : RARITIES[i]}</small><b>${path.title}</b><span>${path.rooms.join(' → ')}</span></button>`
         : '',
     )
     .join('')
   if (!list && !pending) return ''
   return `<section class="path-choices"><div><b>Side trails</b> · ${fragments} fragments</div><p>Three rooms · Pack light. Only fragments and your chosen stone come home.</p>
+ ${sealText ? `<div class="seal-strip"><i aria-hidden="true"></i>Sun Seal · ${sealText}</div>` : ''}
  ${pending ? '<button data-path="claim">Collect your stone</button>' : list}</section>`
 }
 function stone(n: number) {
   return `<i class="stone-gem cut-${n % 3}"></i><strong>${gems[n % 3]}</strong><small>${RARITIES[Math.floor(n / 3)]}</small>`
 }
-export function stoneChoice(stage: number) {
-  return `<span class="kicker">${paths[stage - 1].title} · 3 fragments secured</span><h2 id="modal-heading">Keep one stone</h2><p>Drill a socket at the Forge for three fragments. Taking a stone out is free.</p><div class="cut-choices">${gems
+export function stoneChoice(game: Progression) {
+  const { stage, stones, sunSeal } = game.state.paths
+  const sealed = sunSeal === 'bound'
+  const grade = game.stoneGrade
+  return `<span class="kicker">${paths[stage - 1].title} · 3 fragments secured</span>
+  <h2 id="modal-heading">${sealed ? 'Sun Seal' : 'Keep one stone'}</h2>
+  <p>${sealed ? 'Choose one Legendary stone. Win in Giza to recharge the seal.' : 'Drill a socket at the Forge for three fragments. Taking a stone out is free.'}</p>
+  <div class="cut-choices trail-prize ${sealed ? 'sun-bound' : ''}">${gems
     .map((_, k) => {
-      const n = (stage - 1) * 3 + k
-      return `<button data-stone="${k}">${stone(n)}<span>Weapon · ${gemLabel(n, true)}</span><span>Gear · ${gemLabel(n, false)}</span></button>`
+      const n = grade * 3 + k
+      const count = stones[n] + 1
+      const set = game.state.inventory.items.find((i) => i.socket != null && i.socket % 3 === k)
+      const next = count >= 3 ? 'Can cut ' + RARITIES[grade + 1] : count + ' / 3 toward ' + RARITIES[grade + 1]
+      return `<button data-stone="${k}"><div class="gem-crown" aria-hidden="true"><i class="stone-gem cut-${k}"></i></div>
+      <strong>${gems[k]}</strong><small>${RARITIES[grade]}</small>
+      <span>Weapon · ${gemLabel(n, true)}</span><span>Gear · ${gemLabel(n, false)}</span>
+      <em>${next}</em>${set ? `<span>In use · ${ITEMS[set.kind].label}</span>` : ''}</button>`
     })
     .join('')}</div>`
 }

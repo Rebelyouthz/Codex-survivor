@@ -676,6 +676,7 @@ export type ProgressionState = {
     stage: number
     rooms: number
     pending: boolean
+    sunSeal: 'ready' | 'bound' | null
     archive: number
     mirror: number
     station: number
@@ -906,6 +907,13 @@ export function normalizeSave(raw: unknown): ProgressionState {
   const inherited = saved.workshop === undefined
   const completed = BUILDING_IDS.filter((id) => count(buildings[id]) >= BUILDINGS[id].phases.length)
   const oldChapter = phases.findIndex((pair) => pair.some((id) => !completed.includes(id)))
+  const pending =
+    paths.pending === true &&
+    paths.rooms === 3 &&
+    count(paths.stage, 4) > 0 &&
+    typeof paths.run === 'string' &&
+    !!paths.run
+  const zero = list(saved.completedRuns).includes('giza-seal-2') ? count(paths.zero, 3) : 0
   return {
     workshop: {
       chapter: inherited ? (oldChapter < 0 ? phases.length : oldChapter) : count(w.chapter, phases.length),
@@ -1017,12 +1025,14 @@ export function normalizeSave(raw: unknown): ProgressionState {
       run: typeof paths.run === 'string' ? paths.run.slice(0, 100) : '',
       stage: count(paths.stage, 4),
       rooms: count(paths.rooms, 3),
-      pending: paths.pending === true && paths.rooms === 3 && count(paths.stage, 4) > 0,
+      pending,
+      sunSeal:
+        zero !== 3 ? null : paths.sunSeal === 'bound' && pending ? 'bound' : paths.sunSeal === 'ready' ? 'ready' : null,
       archive: count(paths.archive, 3),
       mirror: count(paths.mirror, 3),
       station: count(paths.station, 3),
       kitchen: count(paths.kitchen, 3),
-      zero: list(saved.completedRuns).includes('giza-seal-2') ? count(paths.zero, 3) : 0,
+      zero,
       prestige:
         paths.zero === 3 && list(saved.completedRuns).includes('giza-seal-2')
           ? Math.max(1, count(paths.prestige, 4))
@@ -2029,19 +2039,33 @@ export class Progression {
       return true
     })
   }
+  // The chest and token are one-time rewards. Later wins only charge one future trail.
+  kindleSun() {
+    if (!this.gizaUnlocked || this.state.paths.zero !== 3 || this.state.paths.sunSeal) return false
+    return this.#change(({ paths }) => {
+      paths.sunSeal = 'ready'
+      return true
+    })
+  }
+  get stoneGrade() {
+    const { stage, sunSeal } = this.state.paths
+    return sunSeal === 'bound' ? RARITIES.indexOf('Legendary') : stage - 1
+  }
   bankRoom(id: string, room: number) {
     return this.#change(({ paths }) => {
-      if (!id || paths.run !== id || room !== paths.rooms || room >= 3) return false
+      if (!id || !this.pathOpen(paths.stage) || paths.run !== id || room !== paths.rooms || room >= 3) return false
       paths.fragments++
       paths.rooms++
       paths.pending = paths.rooms === 3
+      if (paths.pending && paths.sunSeal === 'ready') paths.sunSeal = 'bound'
       return true
     })
   }
   takeStone(id: string, kind: number) {
     return this.#change(({ paths }) => {
       if (!paths.pending || id !== paths.run || ![0, 1, 2].includes(kind)) return false
-      paths.stones[3 * (paths.stage - 1) + kind]++
+      paths.stones[3 * this.stoneGrade + kind]++
+      if (paths.sunSeal === 'bound') paths.sunSeal = null
       paths.pending = false
       return true
     })
@@ -2066,6 +2090,7 @@ export class Progression {
         if (state.completedRuns.includes('zero-chamber')) return false
         state.completedRuns.push('zero-chamber')
         paths.prestige = 1
+        paths.sunSeal = 'ready'
         if (!state.blueprints.includes('smg')) state.blueprints.push('smg')
         if (!state.inventory.items.some((i) => i.kind === 'smg'))
           state.inventory.items.push({

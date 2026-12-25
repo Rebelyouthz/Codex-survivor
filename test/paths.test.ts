@@ -219,3 +219,63 @@ test('secondary hits cannot bounce back and pellets share the cooldown', () => {
   assert.ok(c.health < 10000)
   assert.ok(b.health < once)
 })
+
+function openZero() {
+  const game = new Progression()
+  for (let stage = 1; stage <= 4; stage++) assert.ok(game.finishRun({ stage, xp: 99, outcome: 'victory' }))
+  assert.ok(game.claimGiza(2))
+  assert.equal(game.kindleSun(), false)
+  for (const step of [1, 2, 3]) assert.ok(game.archiveStep(step, 5))
+  return game
+}
+test('Sun Seal survives a loss, binds at the last room and is never spent twice', () => {
+  const game = openZero()
+  assert.equal(game.kindleSun(), false)
+  assert.ok(game.beginPath(4, 'lost'))
+  assert.ok(game.bankRoom('lost', 0))
+  assert.ok(game.beginPath(1, 'win'))
+  for (let i = 0; i < 3; i++) assert.ok(game.bankRoom('win', i))
+  const saved = new Progression(game.state)
+  assert.equal(saved.stoneGrade, 4)
+  assert.equal(saved.takeStone('lost', 0), false)
+  assert.equal(saved.kindleSun(), false)
+  assert.ok(saved.takeStone('win', 2))
+  assert.equal(saved.takeStone('win', 0), false)
+  assert.equal(saved.state.paths.stones[14], 1)
+  assert.equal(saved.state.paths.sunSeal, null)
+  assert.equal(saved.state.paths.fragments, 4)
+  assert.equal(saved.claimGiza(2), false)
+})
+test('later victories cannot reroll an older pending stone and nine earned Legendary stones cut one Mythical', () => {
+  let game = openZero()
+  const run = (i: number) => {
+    assert.ok(game.beginPath(2, 'pass' + i))
+    for (let n = 0; n < 3; n++) assert.ok(game.bankRoom('pass' + i, n))
+    game = new Progression(game.state)
+  }
+  run(0)
+  assert.ok(game.takeStone('pass0', 1))
+  run(1)
+  assert.ok(game.kindleSun())
+  game = new Progression(game.state)
+  assert.equal(game.stoneGrade, 1)
+  assert.ok(game.takeStone('pass1', 1))
+  assert.equal(game.state.paths.stones[4], 1)
+  for (let i = 2; i <= 9; i++) {
+    if (i > 2) assert.ok(game.kindleSun())
+    assert.equal(game.kindleSun(), false)
+    run(i)
+    assert.ok(game.takeStone('pass' + i, 1))
+  }
+  assert.equal(game.state.paths.stones[13], 9)
+  for (let i = 0; i < 3; i++) assert.ok(game.cutStone(13))
+  assert.ok(game.cutStone(16))
+  assert.equal(game.state.paths.stones[19], 1)
+  assert.equal(game.state.paths.stones[13], 0)
+})
+test('a stale or incomplete save cannot grant a Sun Seal or collect a phantom trail', () => {
+  const game = new Progression({ paths: { stage: 4, run: 'phantom', rooms: 2, sunSeal: 'ready', zero: 3 } })
+  assert.equal(game.state.paths.sunSeal, null)
+  assert.equal(game.bankRoom('phantom', 2), false)
+  assert.equal(game.takeStone('phantom', 0), false)
+})

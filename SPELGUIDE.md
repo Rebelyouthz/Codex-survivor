@@ -437,3 +437,9 @@ Each of the first four chapters has a hidden inscription. Stop next to it to inv
 In the Silent Station, watch for the moving refuge. Every whiteout checks where you stand as the countdown ends. In the Empty Kitchen, follow the shadow. Finishing the Kitchen lets you turn over the fourth upgrade with **Flip IV** on levels 5, 10, 20 and every fifth level after that. You keep one side. The level 15 calling still has its own hand.
 
 In Giza, an optional path appears after the final battle. Follow the coordinates if you want to continue. The two beams respond to your echo, which follows 1.2 seconds behind. Clear both cores to unlock Dual SMG and the Prestige tab in Memory Weave. No levels or skill points are spent. Earn the next ranks by emptying two different firearms in one run, hitting separate targets with opposite hands within a second and performing three perfect shared reloads in regular combat. Select the firing order and split aim in the Prestige tab as they unlock.
+
+## The Sun Seal
+
+Clearing the Zero Chamber charges one Sun Seal. Later victories over the Giza king recharge an empty seal. The chest, key, token and Dual SMG are one-time rewards.
+
+A charge survives a failed trail. It binds to the next third room you clear, even if you leave before choosing your stone. The Missions screen lets you collect an unclaimed stone. A previously earned stone keeps its original grade. The seal upgrades a new choice to **Legendary** on any trail. Three matching loose stones make a Relic and three matching Relics make a Mythical. From an empty pack, that takes nine Legendary stones of one kind.

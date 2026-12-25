@@ -1753,7 +1753,7 @@ function pathHome(heading: string, detail: string) {
   )
 }
 function showStoneChoice() {
-  if (progression.state.paths.pending) showModal('stone-choice', stoneChoice(progression.state.paths.stage), true)
+  if (progression.state.paths.pending) showModal('stone-choice', stoneChoice(progression), true)
 }
 function pathTick(run: CombatSim) {
   const path = run.passage
@@ -1806,10 +1806,14 @@ function pathControls(target: HTMLButtonElement) {
     startRun(false, false, false, true)
   } else if (d.path === 'claim' && modalKind === 'deploy') showStoneChoice()
   else if (d.stone !== undefined && modalKind === 'stone-choice') {
+    const sealed = progression.state.paths.sunSeal === 'bound'
     if (!progression.takeStone(progression.state.paths.run, Number(d.stone))) return
     audio.reward()
     if (sim?.passage)
-      pathHome('Stone secured', gems[Number(d.stone)] + ' · Visit Stone cutting in the Forge to fit your stone.')
+      pathHome(
+        sealed ? 'Legendary stone secured' : 'Stone secured',
+        gems[Number(d.stone)] + ' · Visit Stone cutting in the Forge to fit your stone.',
+      )
     else titleRunSelector()
   } else if (modalKind === 'cutting') {
     const item = progression.state.inventory.items[workpiece]

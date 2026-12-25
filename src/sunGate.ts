@@ -1152,7 +1152,8 @@ export async function openSunGate(
           show(
             'Twin Fire',
             'Liv recognises her own handwriting on the case. “One for each hand. Leave the other way home open.” ' +
-              vaultEffects[4],
+              vaultEffects[4] +
+              ' Sun Seal earned. Finish a side trail to choose a Legendary stone.',
             'Return to Meridian',
             close,
           )
@@ -1161,6 +1162,11 @@ export async function openSunGate(
         if (chapter === 1 || chapter === 2) {
           try {
             const paid = claim?.(chapter)
+            if (chapter === 2 && game?.vaultProgress(5) === 3) {
+              prize = game.kindleSun()
+                ? 'Sun Seal earned · Your next full side trail gives a Legendary stone'
+                : 'Sun Seal full · Collect your Legendary stone on a side trail'
+            }
             if (paid) prize = chapter === 1 ? 'Rare chest + key' : 'Epic chest + key + 1 token'
           } catch {
             finished = true

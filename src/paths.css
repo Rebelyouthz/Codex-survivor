@@ -189,3 +189,129 @@
   grid-column: 1 / -1 !important;
   min-height: 42px;
 }
+
+.path-choices .seal-strip {
+  color: #ffda8b;
+  font: 600 0.88rem/1.35 system-ui;
+  padding: 6px;
+  background: linear-gradient(90deg, transparent, #9b61243d, transparent);
+}
+.seal-strip i {
+  display: inline-block;
+  vertical-align: middle;
+  width: 18px;
+  height: 18px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #fff5cc 23%, #b3651f 25%, #f5bb60 38%, transparent 42%),
+    repeating-conic-gradient(#f7c764 0deg 7deg, transparent 7deg 30deg);
+}
+#modal-content[data-view='stone-choice'] .trail-prize button {
+  position: relative;
+  isolation: isolate;
+  align-content: start;
+  border-radius: 3px;
+  border: 1px solid #aa9566;
+  box-shadow:
+    inset 0 0 0 3px #0e171b,
+    inset 0 0 0 4px #d5c69842,
+    0 8px 18px #0006;
+  background:
+    radial-gradient(ellipse at 50% 20%, var(--light, #e0791938), transparent 58%), linear-gradient(145deg, #1d2b2e, #091114);
+  color: var(--gem, #ffd399);
+  padding: 16px 10px;
+}
+.trail-prize [data-stone='1'] {
+  --light: #219e7044;
+  --gem: #93efc9;
+}
+.trail-prize [data-stone='2'] {
+  --light: #587ed450;
+  --gem: #aecbff;
+}
+.trail-prize button strong {
+  font:
+    700 1.22rem Georgia,
+    serif;
+}
+.trail-prize button em {
+  color: #ebd8b2;
+  font: 600 0.78rem/1.3 system-ui;
+  border-top: 1px solid #e6cb913b;
+  padding: 6px 0 0;
+  margin-top: 3px;
+}
+.trail-prize .gem-crown {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 82px;
+  height: 82px;
+  filter: drop-shadow(0 3px 7px #0009);
+}
+.sun-bound .gem-crown::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      circle,
+      #071014 46%,
+      #ffdf97 47%,
+      #604624 49%,
+      transparent 51%,
+      transparent 61%,
+      #ffd682aa 62%,
+      transparent 64%
+    ),
+    repeating-conic-gradient(#f9c776 0deg 2deg, transparent 2deg 15deg);
+  mask-image: radial-gradient(circle, #000 60%, transparent 70%);
+}
+.trail-prize .stone-gem {
+  position: relative;
+}
+.sun-bound button small {
+  color: #ffbe5e;
+}
+.trail-prize button:is(:hover, :focus-visible) {
+  outline: 2px solid var(--gem, #ffd399);
+  outline-offset: 1px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sun-bound .gem-crown::before {
+    animation: seal-spin 36s linear infinite;
+  }
+  .trail-prize button:is(:hover, :focus-visible) .stone-gem {
+    animation: seal-lift 1.8s ease-in-out infinite alternate;
+  }
+}
+@keyframes seal-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes seal-lift {
+  to {
+    transform: translateY(-4px) scale(1.09);
+  }
+}
+@media (max-width: 540px) {
+  #modal-content[data-view='stone-choice'] .trail-prize button {
+    grid-template-columns: 76px 1fr;
+    align-content: center;
+    padding: 11px 6px;
+  }
+  .trail-prize .gem-crown {
+    grid-column: 1;
+    grid-row: 1/7;
+    align-self: center;
+    width: 72px;
+    height: 72px;
+  }
+  .trail-prize button em {
+    padding-top: 2px;
+    margin-top: 0;
+  }
+}
