@@ -1,14 +1,17 @@
 import * as T from 'three'
+import { meleeWarning } from './lessonAttack.ts'
 import { WeaverGait } from './weaverGait.ts'
 import { WeaverBatch } from './weaverBatch.ts'
-import { indices, vertices, packed } from './weaverMesh.ts'
+import * as silk from './weaverMesh.ts'
+import * as boneMask from './binderMesh.ts'
 import { mediaFile } from './media.ts'
 import type { CombatEvent, Enemy } from './combat.ts'
 import { foeSize, groundContact, launchSpeed, type FallenActor } from './foes.ts'
 
 /** Geometry and coarse albedo travel with the game. A slow texture download
  * must never replace a visible opponent with a different species. */
-function makeBatch(capacity: number) {
+function makeBatch(capacity: number, heavy = false) {
+  const { indices, vertices, packed } = heavy ? boneMask : silk
   const raw = atob(packed)
   const data = new ArrayBuffer(raw.length)
   const bytes = new Uint8Array(data)
@@ -47,7 +50,7 @@ function makeBatch(capacity: number) {
     mat.addEventListener('dispose', () => {
       disposed = true
     })
-    new T.TextureLoader().load(mediaFile('barrow-weaver.webp'), (map) => {
+    new T.TextureLoader().load(mediaFile(heavy ? 'gravebinder.webp' : 'barrow-weaver.webp'), (map) => {
       if (disposed) return map.dispose()
       map.colorSpace = T.SRGBColorSpace
       map.flipY = false
@@ -60,12 +63,13 @@ function makeBatch(capacity: number) {
 }
 
 export function isWeaver(e: Enemy) {
-  return e.kind === 'ram' && !e.breed && !e.guise && !e.hunter
+  return (e.kind === 'ram' || e.kind === 'brute') && !e.bug && !e.breed && !e.guise && !e.hunter
 }
 export function weaverEvent(e: CombatEvent) {
-  return e.enemyKind === 'ram' && !e.breed && !e.guise && !e.hunter
+  return (e.enemyKind === 'ram' || e.enemyKind === 'brute') && !e.bug && !e.breed && !e.guise && !e.hunter
 }
 
+const hammerWarning = meleeWarning(true)
 const { smoothstep, lerp } = T.MathUtils
 const rest = WeaverGait.rest
 const bind = [
@@ -81,6 +85,16 @@ for (const s of [-1, 1]) {
     new T.Vector3(s * 0.6996, 1.1294, 0.2676),
   )
 }
+// Both meshes use the same leg bind. Shoulder, wrist and skull pivots
+// follow the broader second sculpt, in its own rest space.
+const armor = [
+  bind[0], new T.Vector3(0, 0.8027, 0.22), new T.Vector3(0, 1.4421, 0.1988), new T.Vector3(0, 0.6452, -0.273),
+]
+for (const s of [-1, 1]) armor.push(
+  new T.Vector3(s * 0.2349, 1.3098, 0.151),
+  new T.Vector3(s * 0.5336, 1.2122, 0.1669),
+  new T.Vector3(s * 0.7714, 1.0862, 0.1749),
+)
 const axes: T.Vector3[] = []
 for (const l of rest.legs) {
   bind.push(l.hip, l.knee)
@@ -131,9 +145,12 @@ export class WeaverPose {
   private torque = 0
   private offset: number
   private settled = false
+  private hammer = 0
 
-  constructor(slot: number) {
-    this.gait = new WeaverGait(slot)
+  readonly heavy: boolean
+  constructor(slot: number, heavy = false) {
+    this.heavy = heavy
+    this.gait = new WeaverGait(slot, heavy)
     this.offset = slot * 2.39996
   }
 
@@ -150,9 +167,15 @@ export class WeaverPose {
     if (enemy.generation !== this.generation) {
       this.yaw = yaw
       this.generation = enemy.generation
-      this.age = this.thrust = 0
+      this.age = this.thrust = this.hammer = 0
       this.brace = enemy.telegraph ? 1 - smoothstep(enemy.telegraph, 0.04, 0.65) : 0
       if (this.hitId !== enemy.generation) this.blow = 1
+    }
+    if (this.heavy) {
+      // The simulation lands its hit at warning zero. Start down before
+      // contact, follow through below the waist, then pry the arms back up.
+      if (enemy.telegraph > 0) this.hammer = (1 - enemy.telegraph / hammerWarning) * 0.48
+      else if (this.hammer > 0) this.hammer = Math.min(0.94, this.hammer + dt)
     }
     const turn = yaw - this.yaw
     this.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * (enemy.telegraph ? 21 : 11)))
@@ -175,11 +198,11 @@ export class WeaverPose {
       if (enemy.statusElement === 'fire') this.tint.r += 0.2
     }
     base.makeRotationY(this.yaw).scale(v.setScalar(size)).setPosition(enemy.x, enemy.z, enemy.y)
-    this.solve(pain, 0, 0, 0)
+    this.solve(this.heavy ? pain * 0.68 : pain, 0, 0, 0)
   }
 
   private solve(pain: number, fold: number, lean: number, twitch: number) {
-    const { gait, joints, thrust, brace } = this
+    const { gait, joints } = this
     const awake = 1 - fold
     const breath = Math.sin(this.age * 3.8 + this.offset) * awake
     const roll = gait.roll * awake + lean
@@ -189,6 +212,37 @@ export class WeaverPose {
     local.elements[13] += lerp(gait.height, 0.245, fold)
     chest.copy(local)
     joints[0].multiplyMatrices(base, chest)
+    if (this.heavy) this.hammerfall(awake, pain, lean, twitch)
+    else this.rush(awake, pain, roll, pitch, breath, twitch)
+    this.legs(fold, twitch)
+  }
+
+  private hammerfall(awake: number, pain: number, lean: number, twitch: number) {
+    const { joints, hammer: t, gait } = this
+    const lift = smoothstep(t, 0, 0.33) * (1 - smoothstep(t, 0.369, 0.493)) * awake
+    const crush = smoothstep(t, 0.368, 0.505) * (1 - smoothstep(t, 0.57, 0.94)) * awake
+    const rock = Math.sin(this.age * 2.46 + this.offset) * awake
+    const fold = 1 - awake
+    const dip = (0.25 + 0.064 * rock - 0.5 * lift + 0.71 * crush) * awake - pain + fold * 1.38
+    const twist = 0.08 * rock + gait.roll * awake - 0.35 * lift + 0.21 * crush - pain * this.torque
+    bone(joints[3], joints[0], armor[3], 0.24 * lift - 0.17 * crush - 0.12 * fold, -0.12 * rock, twitch)
+    bone(joints[1], joints[0], armor[1], dip, twist, -0.46 * lean + twitch)
+    bone(joints[2], joints[1], armor[2], -0.54 * dip + 0.14 * crush + fold, -0.72 * twist, -0.13 * rock)
+    for (let i = 0; i < 2; i++) {
+      const n = 4 + 3 * i, side = 2 * i - 1
+      const cock = lift * (1 + side * 0.048)
+      const reach = 0.54 + 0.4 * cock + 0.7 * crush - 0.23 * fold
+      bone(joints[n], joints[1], armor[n], -0.55 * cock - 0.32 * crush, -side * reach,
+        side * (-0.38 + cock * 1.33 + crush * 0.45 + 0.14 * side * rock - pain + 0.56 * fold))
+      bone(joints[n + 1], joints[n], armor[n + 1], -0.22 * cock, -side * (0.89 - 0.56 * crush),
+        side * (0.37 + 0.48 * cock - 0.44 * crush - 0.68 * fold))
+      bone(joints[n + 2], joints[n + 1], armor[n + 2], 0.37 + 0.39 * crush, 0.18 * side, side * (0.2 * rock + twitch))
+    }
+  }
+
+  private rush(awake: number, pain: number, roll: number, pitch: number, breath: number, twitch: number) {
+    const { joints, thrust, brace } = this
+    const fold = 1 - awake
     // The abdomen trails, shoulders pull back during the warning, claws
     // swing forward on release. The neck compensates for the thorax tilt.
     bone(joints[3], joints[0], bind[3], -0.46 * pitch + 0.048 * breath, -roll * 0.34, 0)
@@ -225,6 +279,10 @@ export class WeaverPose {
         side * (0.17 * breath - 0.3 * drive),
       )
     }
+  }
+
+  private legs(fold: number, twitch: number) {
+    const { joints, gait } = this
     for (let i = 0; i < 8; i++) {
       const leg = gait.legs[i],
         n = 2 * i
@@ -237,11 +295,15 @@ export class WeaverPose {
         // inwards from the knees while keeping both bones at bind length.
         a.copy(rest.legs[i].hip).applyMatrix4(chest)
         b.subVectors(leg.knee, leg.hip)
-        b.lerp(v.set(side * 0.65, 0.13 + twitch, leg.hip.z * 0.93), fold)
+        if (this.heavy) {
+          const stagger = (i % 4) * 0.095
+          b.lerp(v.set(side * 0.78, 0.045 + twitch, leg.hip.z * 1.56), smoothstep(fold, stagger, 1))
+        } else b.lerp(v.set(side * 0.65, 0.13 + twitch, leg.hip.z * 0.93), fold)
         b.setLength(leg.upper).add(a)
         segment(joints[10 + n], n, a, b)
         a.subVectors(leg.foot, leg.knee)
-        a.lerp(v.set(-side * 0.83, -0.25, leg.hip.z * 1.25), fold)
+        if (this.heavy) a.lerp(v.set(side * 0.63, -0.29, leg.hip.z * 1.65), fold)
+        else a.lerp(v.set(-side * 0.83, -0.25, leg.hip.z * 1.25), fold)
         a.setLength(leg.lower).add(b)
         // The foot reaches the floor before a bent knee can finish
         // falling. Slide the tip inward along the surface after contact.
@@ -281,7 +343,8 @@ export class WeaverPose {
     if (pose === 'burn') this.tint.r += 0.52 * (1 - drop)
     if (electric) this.tint.b += Math.abs(shake) * 2
     const arch = pose === 'slam' || pose === 'flip' ? 0.75 : burning ? 0.48 : frozen ? 0 : 0.17
-    this.solve(arch * impulse, drop, lean, shake)
+    if (this.heavy) this.solve(-0.49 * arch * impulse, drop, -0.6 * lean + side * 0.17 * drop, shake * 0.62)
+    else this.solve(arch * impulse, drop, lean, shake)
   }
 }
 
@@ -289,33 +352,39 @@ export class WeaverPose {
  * copying eight anchors, or letting a respawn drag the corpse around. */
 export class Weavers {
   readonly batch: WeaverBatch
+  readonly heavies: WeaverBatch
   private readonly liveSlots: (WeaverPose | undefined)[] = []
   private readonly bodies: (WeaverPose | undefined)[] = []
   constructor(capacity: number) {
     this.batch = makeBatch(capacity)
+    this.heavies = makeBatch(capacity, true)
+    this.heavies.mesh.name = 'Gravebinders'
   }
 
-  private at(id: number) {
-    return (this.liveSlots[id] ??= new WeaverPose(id))
+  private at(id: number, heavy: boolean) {
+    const pose = this.liveSlots[id]
+    if (pose?.heavy === heavy) return pose
+    return (this.liveSlots[id] = new WeaverPose(id, heavy))
   }
 
   live(enemy: Enemy, yaw: number, dt: number) {
-    const pose = this.at(enemy.id)
+    const pose = this.at(enemy.id, enemy.kind === 'brute')
     pose.live(enemy, yaw, dt)
-    this.batch.add(pose.joints, pose.tint)
+    const batch = pose.heavy ? this.heavies : this.batch
+    batch.add(pose.joints, pose.tint)
   }
 
   hit(event: CombatEvent) {
-    if (event.targetId !== undefined) this.at(event.targetId).hit(event)
+    if (event.targetId !== undefined) this.at(event.targetId, event.enemyKind === 'brute').hit(event)
   }
 
   capture(body: FallenActor, event: CombatEvent) {
     const id = event.targetId ?? 0
-    const pose = this.at(id)
+    const pose = this.at(id, event.enemyKind === 'brute')
     this.liveSlots[id] = this.bodies[body.slot]
     this.bodies[body.slot] = pose
     if (pose.generation !== event.targetGeneration) {
-      this.bodies[body.slot] = new WeaverPose(id)
+      this.bodies[body.slot] = new WeaverPose(id, pose.heavy)
       this.bodies[body.slot]!.yaw = body.facing ?? 0
     }
     const spare = this.liveSlots[id]
@@ -328,7 +397,8 @@ export class Weavers {
   fallen(body: FallenActor) {
     const pose = this.bodies[body.slot]!
     pose.fall(body)
-    this.batch.add(pose.joints, pose.tint)
+    const batch = pose.heavy ? this.heavies : this.batch
+    batch.add(pose.joints, pose.tint)
   }
 
   contact(e: Enemy, point: T.Vector3) {
@@ -350,6 +420,7 @@ export class Weavers {
 
   clear() {
     this.batch.begin()
+    this.heavies.begin()
     this.liveSlots.length = this.bodies.length = 0
   }
 }

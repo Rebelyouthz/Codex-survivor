@@ -1,4 +1,4 @@
-import { SPECIES, WEAVER_NAME, type Breed } from './bestiary.ts'
+import { SPECIES, BINDER_NAME, WEAVER_NAME, type Breed } from './bestiary.ts'
 import type { ElementId, Enemy, Projectile } from './combat.ts'
 import { claw } from './hunt.ts'
 import { dive } from './shrike.ts'
@@ -85,6 +85,11 @@ export function describeAttack(move: LessonAttack) {
     case 'projectile':
       return { name: move.element + ' shot', tell: 'Guard just before contact to send the shot back.', warning: 0 }
     case 'melee':
+      if (move.kind === 'brute' && !move.guise) return {
+        name: BINDER_NAME + ' · Hammerfall',
+        tell: 'Watch both hands rise. Guard as the ivory mask dips.',
+        warning: meleeWarning(true),
+      }
       return {
         name:
           (move.guise ? SPECIES[move.guise].name : move.kind) +

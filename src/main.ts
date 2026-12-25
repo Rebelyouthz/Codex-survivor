@@ -88,7 +88,7 @@ import { Inspection } from './inspect.ts'
 import { campGoal, houseLine, FieldWork, deposits, costText, isResource, type FieldNode } from './field'
 import { FieldView } from './fieldView'
 import * as THREE from 'three'
-import { SPECIES, WEAVER_NAME } from './bestiary.ts'
+import { SPECIES, BINDER_NAME, WEAVER_NAME } from './bestiary.ts'
 import { bladeContact, bladeStop, CameraRecoil, impactBeat, reaction } from './reaction.ts'
 import { routeBeacon } from './landmarks.ts'
 import { sight } from './visibility.ts'
@@ -486,7 +486,7 @@ function combatCue(title: string, sub: string) {
 const FOE_NAMES: Partial<Record<import('./combat.ts').EnemyKind, string>> = {
   grunt: 'Raider',
   shooter: 'Gunner',
-  brute: 'Brute',
+  brute: BINDER_NAME,
   seer: 'Seer',
   ram: WEAVER_NAME,
 }

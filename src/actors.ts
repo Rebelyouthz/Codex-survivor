@@ -959,7 +959,7 @@ export class Actors {
   constructor(scene: THREE.Scene) {
     this.root.add(this.creatures.root, this.omens.mesh, this.host.root, this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.pets.root, this.heroShadow, this.reticle, this.guard, ...this.batches, ...this.runes.meshes)
     this.rites.landed = this.arrowLands
-    this.root.add(this.weavers.batch.mesh, this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh, this.steel.root, this.rites.root, this.spoils.root, this.shelf.root, this.flies.root, this.blaze.mesh)
+    this.root.add(this.weavers.batch.mesh, this.weavers.heavies.mesh, this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh, this.steel.root, this.rites.root, this.spoils.root, this.shelf.root, this.flies.root, this.blaze.mesh)
     this.hero.rig.right.add(this.tools)
     this.tools.name = 'Liv · tools'
     this.axe.name = 'axe'
@@ -1140,6 +1140,7 @@ export class Actors {
     this.omens.dispose()
     this.host.dispose()
     this.weavers.batch.dispose()
+    this.weavers.heavies.dispose()
     this.foes.dispose()
     this.image?.skeleton.dispose()
     this.image?.material.dispose()
@@ -2622,7 +2623,7 @@ export class Actors {
   /** The colour a foe bleeds, or nothing for bare bone. */
   private sap(kind: EnemyKind | undefined, breed: Breed | undefined, hunter?: boolean) {
     if (breed) return SHEETS[SPECIES[breed].inside]
-    if (hunter || kind === 'ram' || kind === 'grunt' || kind === 'shooter' || !kind) return SHEETS.blood
+    if (hunter || kind === 'brute' || kind === 'ram' || kind === 'grunt' || kind === 'shooter' || !kind) return SHEETS.blood
     // The carved kinds are not dry: the light inside them runs out, dark and hot.
     return innerLight(kind, this.sapTint).multiplyScalar(0.62)
   }
@@ -3992,6 +3993,7 @@ export class Actors {
     this.creatures.gore = this.effects.blood
     this.creatures.begin(dt, sim.player.x, sim.player.y)
     this.weavers.batch.begin()
+    this.weavers.heavies.begin()
     this.omens.begin(dt)
     this.spoils.begin(sim.elapsed)
     this.shelf.field(sim)
@@ -4071,7 +4073,7 @@ export class Actors {
         else if (!enemy.hunter || !this.hunter.draw(enemy, heading, beat, this.effects.blood))
           this.foes.live(enemy, heading, held ? this.heldAt[enemy.id]! : sim.elapsed, beat)
         if (enemy.statusTime > 0 && enemy.statusElement === 'electric') this.arcs(enemy, size, sim.tick)
-        this.draw(this.shadows, enemy.x, enemy.y, 0.016, size * 0.64, 1, size * (ram ? 0.91 : 0.57), heading)
+        this.draw(this.shadows, enemy.x, enemy.y, 0.016, size * 0.64, 1, size * (ram || isWeaver(enemy) ? 0.91 : 0.57), heading)
       }
       if (aerial && charging && sample && sim.tick % 2 === 0) {
         this.poolFx('spark', enemy.x, enemy.y, enemy.z + 0.47, -Math.sin(heading) * 3, -Math.cos(heading) * 3, 0.6, 0.22, 0.06, GOLD)
@@ -4618,6 +4620,7 @@ export class Actors {
 
     this.stepFallen(dt, sim.enemyCount)
     this.weavers.batch.finish()
+    this.weavers.heavies.finish()
     this.stepPieces(dt)
     this.stepMarks(sim, dt)
     this.stepFx(dt)

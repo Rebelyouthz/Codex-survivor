@@ -33,13 +33,13 @@ class WeaverLeg {
   progress = 0
   rate = 0
 
-  constructor(i: number) {
+  constructor(i: number, heavy: boolean) {
     this.side = i < 4 ? -1 : 1
     this.row = i % 4
-    this.homeX = this.side * FOOT_X[this.row]
+    this.homeX = this.side * FOOT_X[this.row] * (heavy ? 1.12 : 1)
     this.homeZ = FOOT_Z[this.row]
     // A travelling wave on each side, half a cycle between opposite legs.
-    this.beat = (this.row * 0.375 + (i < 4 ? 0 : 0.5)) % 1
+    this.beat = (this.row * (heavy ? 0.5 : 0.375) + (i < 4 ? 0 : 0.5)) % 1
   }
 
   // Solve the elbow on the circle where two spheres of fixed radius
@@ -70,7 +70,7 @@ class WeaverLeg {
  */
 export class WeaverGait {
   static readonly rest = new WeaverGait()
-  readonly legs = Array.from({ length: 8 }, (_, i) => new WeaverLeg(i))
+  readonly legs: WeaverLeg[]
   height = REST_HEIGHT
   pitch = 0
   roll = 0
@@ -91,7 +91,10 @@ export class WeaverGait {
   private supports = 8
   private fast = false
 
-  constructor(seed = 0) {
+  private readonly heavy: boolean
+  constructor(seed = 0, heavy = false) {
+    this.heavy = heavy
+    this.legs = Array.from({ length: 8 }, (_, i) => new WeaverLeg(i, heavy))
     this.offset = seed * 0.61803398875
     this.reset(-1, 0, 0, 0, 1)
   }
@@ -148,7 +151,7 @@ export class WeaverGait {
     const brake = Math.sin(this.braking * TAU) * (1 - this.braking)
     const speed = (Math.sqrt(dx * dx + dz * dz) + Math.abs(turn) * 0.86) / dt
     const moving = speed > 0.025
-    const cadence = moving ? Math.min(8.5, 1.14 + 0.64 * speed) : 3.2
+    const cadence = moving ? Math.min(8.5, (this.heavy ? 0.82 : 1.14) + 0.64 * speed) : 3.2
     const push = speed > 8 && !this.fast
     this.fast = speed > 8
     const stride = dt * cadence + (push ? 0.225 : 0)
@@ -164,12 +167,12 @@ export class WeaverGait {
     this.height =
       REST_HEIGHT +
       0.012 * Math.sin(this.age * 3.6 + this.offset) -
-      0.17 * this.crouch -
+      (this.heavy ? -0.084 : 0.17) * this.crouch -
       0.044 * this.run -
       0.117 * brake +
       this.weight * (sway * sway - 0.5) * 0.04
-    this.pitch = 0.145 * this.crouch + 0.255 * this.run + 0.17 * brake + this.weight * 0.026 * sway
-    this.roll = -0.132 * this.bank + this.weight * 0.044 * sway
+    this.pitch = (this.heavy ? -0.152 : 0.145) * this.crouch + 0.255 * this.run + 0.17 * brake + this.weight * 0.026 * sway
+    this.roll = -0.132 * this.bank + this.weight * (this.heavy ? 0.083 : 0.044) * sway
 
     const c = Math.cos(yaw),
       s = Math.sin(yaw)
@@ -204,7 +207,7 @@ export class WeaverGait {
           leg.endZ = leg.homeZ + lead * leadZ
           leg.progress = 0
           leg.rate = (cadence / swing) * (push ? 1.5 : 1)
-          leg.lift = 0.069 + 0.13 * saturate(speed / 7)
+          leg.lift = (this.heavy ? 0.114 : 0.069) + 0.13 * saturate(speed / 7)
           leg.planted = false
           this.supports--
         } else {

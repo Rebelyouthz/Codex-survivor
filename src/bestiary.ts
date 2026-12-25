@@ -676,6 +676,7 @@ const CASTS: readonly { melee: readonly Breed[]; pack: Breed; ranged: readonly B
 const castOf = (stage: number) => CASTS[Math.max(1, Math.min(CASTS.length, stage)) - 1]!
 
 /** The charging role keeps its original save key, including Sera's sketches. */
+export const BINDER_NAME = 'Gravebinder'
 export const WEAVER_NAME = 'Barrow Weaver'
 
 /** The bodies that can stand in for each other in one role, the preferred one first. */
@@ -694,7 +695,11 @@ export function guises(kind: EnemyKind, runner: boolean, stage: number): readonl
 export function guiseOf(kind: EnemyKind, runner: boolean, stage: number, turn: number): Breed | undefined {
   const set = guises(kind, runner, stage)
   // A cheap scramble: neighbours in the pool must not all get the same face.
-  return set.length ? set[(Math.imul(turn, 2654435761) >>> 16) % set.length] : undefined
+  const pick = Math.imul(turn, 2654435761) >>> 16
+  // One heavy in three fights in its own spider body. Leave named breeds,
+  // the map cast, and the simulation's random stream alone.
+  if (kind === 'brute' && pick % 3 === 0) return undefined
+  return set.length ? set[pick % set.length] : undefined
 }
 
 /** Seconds into a run at which a body is needed on this map. Never, for the faces of another map. */

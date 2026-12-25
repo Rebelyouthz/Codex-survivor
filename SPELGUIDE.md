@@ -120,6 +120,8 @@ Fallen foes drop experience runes: dark stone tablets with a white glyph, framed
 
 The **Barrow Weaver** has a human torso and eight spider legs. Once the red lane appears, the Weaver has committed to a straight rush. Step sideways out of the lane or guard at contact. Sera keeps its rush separate from the Skinwalker and any Dogman sketches already in your Training yard.
 
+Look for the ivory mask to tell a **Gravebinder** from a Weaver. He plants four feet at a time and raises both hands for Hammerfall. Step clear or guard when his mask tips forward. Sera records Hammerfall and Rush separately. Gravebinders take the place of some heavy foes across the four chapters. They drop stone when carrying building supplies.
+
 ## Red Knot · sword forms
 
 Hold attack for a diagonal opening cut, a level return and a rising third strike. In **Memory Weave → Sword forms**, **Second draw** adds a descending fourth cut for airborne targets. **Last word** finishes the sequence with a narrow, long thrust. Keep the target in front for the thrust. Leave more than 0.7 seconds between swings to restart the chain. Crescendo triggers on every third regular swing even when you know the longer forms.

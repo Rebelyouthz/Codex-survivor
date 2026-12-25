@@ -1,4 +1,4 @@
-import { WEAVER_NAME } from './bestiary.ts'
+import { BINDER_NAME, WEAVER_NAME } from './bestiary.ts'
 import { guardSummary, type GuardTrace } from './guardTrace.ts'
 import type { Cue } from './rewards.ts'
 import { lootIcon } from './rewards.ts'
@@ -39,7 +39,7 @@ const foes: Record<string, string> = {
   shot: 'A shot from the dark',
   seer: 'A seer',
   wing: 'A Shrike',
-  brute: 'A Brute',
+  brute: 'A ' + BINDER_NAME,
   ram: 'A charging ' + WEAVER_NAME,
   hunter: 'The Skinwalker',
   champion: 'A champion',
