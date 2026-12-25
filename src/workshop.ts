@@ -1,4 +1,4 @@
-import { campSpent } from './campFinds.ts'
+import { campSpent, type MillChoice } from './campFinds.ts'
 import type { ProvisionId } from './provisions.ts'
 import type { Implant, Building, ItemKind, ProgressionState, RunResult } from './progression.ts'
 import type { Tuning } from './talents.ts'
@@ -51,6 +51,8 @@ export type Workshop = {
   packed: ProvisionId[]
   calibrated: boolean
   purchased: boolean
+  millOrder?: MillChoice
+  millReady?: MillChoice
   sorties: number
   boxes: number
   crafted: ItemKind[]
@@ -122,7 +124,9 @@ export function fieldReturn(
   const pair = phases[w.chapter]
   if (pair?.every((b) => finished(s, b) && lesson(s, b))) w.chapter++
   w.sorties++
-  s.depleted = campSpent(w.sorties)
+  w.millReady = w.sorties > 1 && (r.fieldGoal || r.outcome === 'victory') ? w.millOrder : undefined
+  if (w.millReady) w.millOrder = undefined
+  s.depleted = campSpent(w.sorties, w.millReady)
   w.parts += 2 + Number(run.kills >= 45) + Number(run.time >= 150) + (r.outcome === 'victory' ? 2 : 0)
   for (const id of r.powerPicks ?? []) w.powers[id] = Math.min(99, 1 + (w.powers[id] ?? 0))
 }

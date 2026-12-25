@@ -43,8 +43,25 @@ export function campFinds(sorties: number): string[] {
   if (sorties % 3 === 0) finds.push(pick('goldOre'))
   return finds
 }
+export const MILL_CHOICES = ['wood', 'stone', 'ore', 'scrap'] as const
+export type MillChoice = (typeof MILL_CHOICES)[number]
+export const millChoice = (value: unknown) => MILL_CHOICES.find((kind) => kind === value)
+export const millReplaces = (choice: MillChoice) => (choice === 'wood' ? 'stone' : 'wood')
+
+// Keep the rotating third site, gold veins and the first night's building supplies intact.
+export function millSite(sorties: number, choice?: MillChoice) {
+  if (!choice || sorties < 2) return
+  const regular = campFinds(sorties)
+  const free = CAMP_GROUND.filter(([kind]) => kind === choice)
+    .map((place) => groundKey(...place))
+    .filter((key) => !regular.includes(key))
+  return free[sorties % free.length]
+}
+
 /** The empty places, as the save keeps them. */
-export function campSpent(sorties: number): string[] {
+export function campSpent(sorties: number, choice?: MillChoice): string[] {
   const finds = campFinds(sorties)
+  const site = millSite(sorties, choice)
+  if (site && choice) finds[finds.findIndex((key) => key.startsWith(millReplaces(choice) + ':'))] = site
   return CAMP_GROUND.map((place) => groundKey(...place)).filter((key) => !finds.includes(key))
 }

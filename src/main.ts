@@ -1351,15 +1351,20 @@ hideout.recipeTracker = {
 }
 hideout.survey = () => {
   if (!sim?.perimeter) return
-  return supplyMap(field, sim.player, (site) => {
-    if (!sim?.perimeter || site.cooldown) return
-    surveyBook.clear()
-    trackedSupply = site
-    guided = true
-    audio.signal(2)
-    resumeCamp()
-    guideHome(sim.player)
-  })
+  return supplyMap(
+    field,
+    sim.player,
+    (site) => {
+      if (!sim?.perimeter || site.cooldown) return
+      surveyBook.clear()
+      trackedSupply = site
+      guided = true
+      audio.signal(2)
+      resumeCamp()
+      guideHome(sim.player)
+    },
+    progression,
+  )
 }
 hideout.describe = (text) => (text ? narrator.once(text, 'Narrator', false) : audio.stopVoice())
 hideout.next = () => campGoal(progression, field, sim?.player ?? { x: 0, y: 0 })
@@ -2836,6 +2841,7 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
     progression.finishRun({
       id: runId,
       powerPicks: (Object.keys(sim.powerLevels) as SurvivorPowerId[]).filter((k) => sim!.powerLevels[k] > 0),
+      fieldGoal: sim.objectives.some((goal) => goal.complete),
       relay: !!sim.objectives[2]?.complete,
       vein: !!sim.objectives[1]?.complete,
       perfectReloads: sim.perfectReloads,

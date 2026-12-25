@@ -1,3 +1,4 @@
+import { millChoice, type MillChoice } from './campFinds.ts'
 import { recordId, records, type Finding } from './meridian.ts'
 import { patterns, maxDies, recipe, type Patterns, type PatternSlot } from './patterns.ts'
 import { dies, type Die } from './choke.ts'
@@ -850,6 +851,7 @@ export type ProgressionState = {
 }
 
 export type RunResult = {
+  fieldGoal?: boolean
   powerPicks?: (keyof Tuning)[]
   relay?: boolean
   vein?: boolean
@@ -1100,6 +1102,8 @@ export function normalizeSave(raw: unknown): ProgressionState {
       packed: [...new Set(list(w.packed).filter(isProvision))].slice(0, PACKED_AT_ONCE),
       calibrated: w.calibrated === true || [...items.values()].some((i) => Object.keys(i.mods).length > 0),
       purchased: w.purchased === true,
+      millOrder: millChoice(w.millOrder),
+      millReady: millChoice(w.millReady),
       sorties: count(w.sorties),
       boxes: count(w.boxes),
       crafted: (Object.keys(ITEMS) as ItemKind[]).filter(
@@ -1429,6 +1433,14 @@ export class Progression {
     if (!taken.length || !isComplete(this.#state, 'home')) return []
     const paid = this.#change((state) => taken.every((id) => pay(state, PROVISIONS[id].cost)))
     return paid ? taken : []
+  }
+
+  orderMill(kind: MillChoice) {
+    if (!millChoice(kind) || !this.#state.workshop.sorties || !isComplete(this.#state, 'hearth')) return false
+    return this.#change(({ workshop }) => {
+      workshop.millOrder = workshop.millOrder === kind ? undefined : kind
+      return true
+    })
   }
 
   gather(resource: Resource, amount = 1, deposit?: string) {
