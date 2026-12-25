@@ -5185,6 +5185,7 @@ export class CombatSim {
     }
   }
 
+  private risingGuard = 0
   private swing(
     damage: number,
     launch: boolean,
@@ -5219,6 +5220,31 @@ export class CombatSim {
             : cut === 'crosscut'
               ? -0.28
               : 0.16 - 0.24 * this.pathRank('katana', 'technique') - (fused(this.cardLevels, 'katana') ? 0.13 : 0)
+    // On the side trails a matching blade arc can cut an incoming dart out of the air.
+    if (this.passage && !this.passage.archive && this.currentWeapon === 'katana') {
+      for (let i = this.activeProjectiles.length - 1; i >= 0; i--) {
+        const q = this.activeProjectiles[i]
+        if (q.friendly || q.weapon !== 'enemy') continue
+        const u = q.x - player.x,
+          v = q.y - player.y
+        if (
+          u * q.vx + v * q.vy >= 0 ||
+          u * u + v * v > radius * radius ||
+          u * aimX + v * aimY < Math.max(0, minDot) * Math.hypot(u, v)
+        )
+          continue
+        this.emit('splinter', q.x, q.y, 0.8, 1, aimX, aimY, 'katana', 'electric')
+        if (this.stage === 2) {
+          q.friendly = true
+          q.vx *= -1.42
+          q.vy *= -1.42
+          q.element = 'ice'
+          q.damage *= 3
+          q.life = 1
+          q.hitsRemaining = 1
+        } else this.releaseProjectile(i, q)
+      }
+    }
     for (const urn of this.urns) {
       if (urn.phase !== this.phase || urn.brokenAt >= 0) continue
       const x = urn.x - player.x,
@@ -5237,6 +5263,16 @@ export class CombatSim {
       if (distance > radius + enemy.radius) continue
       const facing = distance < 0.01 ? 1 : (dx * aimX + dy * aimY) / distance
       if (facing < minDot) continue
+      if (
+        step === 3 &&
+        this.passage &&
+        !this.passage.archive &&
+        this.currentWeapon === 'katana' &&
+        this.risingGuard !== this.tick + 24
+      ) {
+        this.risingGuard = this.tick + 24
+        this.emit('surge', player.x, player.y, 0.15, 0.88)
+      }
       marked?.add(bodyKey(enemy))
       const directionX = distance > 0.01 ? dx / distance : aimX
       const directionY = distance > 0.01 ? dy / distance : aimY
@@ -7905,6 +7941,7 @@ export class CombatSim {
     damage *=
       BALANCE.incoming * (this.endless ? endlessThreat(this.elapsed, ENDLESS_SHARPENS) : threatDamage(this.threat))
     if (this.passage) damage *= this.passage.archive ? 0.7 : 0.55
+    if (this.tick < this.risingGuard && this.currentWeapon === 'katana') damage *= 0.55
     if (this.tick < this.sunWard) damage *= 0.7
     damage *= 1 - 0.012 * this.grit
     damage *= 1 - Math.min(0.5, this.oath('keeper'))

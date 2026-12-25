@@ -26,7 +26,7 @@ test('every body slot has one piece of each family, with distinct progression an
   assert.ok(!new Progression().forge('earrings'))
   const p = forge(light)
   for (const slot of BODY_SLOTS)
-    assert.equal(Object.keys(stitches).filter((k) => ITEMS[k as ItemKind].slot === slot).length, 5)
+    assert.equal(Object.keys(stitches).filter((k) => ITEMS[k as ItemKind].slot === slot).length, 7)
   const before = outfit(p.state.inventory)
   assert.equal(outfitStats(before).kestrel, 6)
   p.forge('sabatons')

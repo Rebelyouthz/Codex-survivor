@@ -507,3 +507,5 @@ Each is an alternative member of an existing inscription family. The first artif
 * **Brass Plummet** · Chalk. Stand still for 30% less gun spread. Your first 0.15 seconds of walking are 25% slower.
 * **Blank Wristband** · Tide. Lose 8 maximum HP. A health pickup can bank up to 18 excess HP for the next hit. The charge cannot stack.
 * **Nadir’s Needle** · Time. Both maps show the hidden inscription when its sector is active. Two guards appear on approach. Solve the lock as usual.
+
+**Side trail swordplay** · Face incoming fire and time a cut. The blade destroys shots inside its forward arc. On Glass Pass it sends them back as ice at triple power for one hit. Connect the third cut of a combo to take 45% less damage for 0.4 seconds while holding the katana.

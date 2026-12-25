@@ -279,3 +279,27 @@ test('a stale or incomplete save cannot grant a Sun Seal or collect a phantom tr
   assert.equal(game.bankRoom('phantom', 2), false)
   assert.equal(game.takeStone('phantom', 0), false)
 })
+test('trail sword cuts only incoming shots inside the arc and Glass Pass sends them back once', () => {
+  for (const stage of [1, 2, 3, 4]) {
+    const s = new CombatSim({ stage, passage: 'trail', starter: 'katana', expedition: true })
+    const dart = (x: number, v: number) =>
+      s['spawnProjectile'](s.player.x + x, s.player.y, 0.7, v, 0, 6, 9, false, 'enemy', 'fire', 0.15, 2, 1)
+    dart(1, -1)
+    dart(1, 1)
+    dart(-1, 1)
+    dart(6, -1)
+    const shots = s['activeProjectiles'].slice()
+    s['swing'](2, false, false, 1, 0)
+    assert.equal(shots[0].active, stage === 2)
+    assert.equal(
+      shots.slice(1).every((q) => q.active && !q.friendly),
+      true,
+    )
+    if (stage === 2) {
+      assert.ok(shots[0].friendly && shots[0].vx > 0)
+      assert.equal(shots[0].element, 'ice')
+      s['swing'](2, false, false, 1, 0)
+      assert.equal(shots[0].damage, 27)
+    }
+  }
+})
