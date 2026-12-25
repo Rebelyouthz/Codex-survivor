@@ -13,6 +13,11 @@ import {
   levelCap,
   petDamage,
   petWait,
+  petReach,
+  trainingRank,
+  huntBonus,
+  wardTime,
+  patrolYield,
   petGift,
   PETS,
   PET_SPECIES,
@@ -396,4 +401,35 @@ test('trail pins are banked once, never pay for an invalid parent, and force the
   assert.ok(saved.breedPets('b', 'a', () => 0, 'swift'))
   assert.equal(saved.state.broodPins, 0)
   assert.deepEqual(saved.state.pets.at(-1)!.traits.slice(0, 2), ['swift', 'fierce'])
+})
+
+test('names and specialization survive the stable, while training stays one choice at a time', () => {
+  const g = hatchery({ pets: [grown('a', 'grim', 'Rare', 10, ['guardian']), { ...grown('b', 'grim'), stage: 'egg' }] })
+  assert.ok(!g.trainPet('b', 'hunting'))
+  assert.ok(g.namePet('a', '  Måne   II  ') && g.trainPet('a', 'tracking'))
+  const saved = new Progression(g.state)
+  const a = saved.state.pets[0]!
+  assert.equal(a.nickname, 'Måne II')
+  const p = petBuild(a)
+  assert.equal(p.school, 'tracking')
+  assert.equal(petReach(p), 6.8)
+  assert.equal(patrolYield(p).amount, 1 + patrolYield({ ...p, school: undefined }).amount)
+  assert.equal(wardTime(p), 30)
+  assert.ok(saved.trainPet('a', 'warding'))
+  assert.equal(wardTime(petBuild(saved.state.pets[0]!)), 21)
+  assert.equal(petReach(petBuild(saved.state.pets[0]!)), 5)
+  assert.ok(!saved.trainPet('a', '__proto__' as never))
+  assert.ok(saved.trainPet('a', 'hunting'))
+  assert.equal(huntBonus(petBuild(saved.state.pets[0]!)), 36)
+  assert.deepEqual(
+    [4, 6, 7, 9, 10].map((level) => trainingRank({ ...p, level })),
+    [1, 1, 2, 2, 3],
+  )
+})
+test('guard school intercepts at its trained interval even without an inherited guardian', () => {
+  const sim = field(born('corbie', { school: 'warding', level: 7 }))
+  const friend = sim.pet!
+  assert.ok(friend.guard(sim['pack'], 1, 0, 1))
+  assert.ok(!friend.guard(sim['pack'], 44.9, 1, 0))
+  assert.ok(friend.guard(sim['pack'], 45, 1, 0))
 })

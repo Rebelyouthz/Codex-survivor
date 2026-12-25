@@ -252,11 +252,6 @@
   color: #bcd3d0;
   font: 400 12px/1.35 var(--sans);
 }
-.pet-rig button[aria-pressed='true'] {
-  border-color: #87eaba;
-  color: #a0f0c5;
-  background: linear-gradient(130deg, #20473b, #12282b);
-}
 .pet-loss,
 .pet-breed > p {
   flex: 1 1 100%;
@@ -264,4 +259,57 @@
 }
 .pet-loss {
   color: #ffd090;
+}
+.pet-rig .pet-school {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pet-rig .pet-school button {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  align-items: center;
+  justify-content: stretch;
+}
+.pet-nameplate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 10px 14px 0;
+}
+.pet-nameplate input {
+  color: #ebf9ee;
+  font: 500 16px var(--sans);
+  background: #07181c;
+  border: 1px solid #536e70;
+  min-width: 0;
+  border-radius: 6px;
+  padding: 8px;
+}
+.pet-words h4,
+.pet-herd small {
+  overflow-wrap: anywhere;
+}
+.pet-stage > strong,
+.pet-stage > p {
+  display: block;
+  padding: 0 14px;
+}
+.pet-stage > p {
+  color: #bcd3d0;
+  font: 400 13px/1.35 var(--sans);
+}
+#camp .pet-rig .hideout-action[aria-pressed='false'] {
+  background: linear-gradient(145deg, #19333a, #102025);
+  color: #ffe3a7;
+  border-color: #8db4ae66;
+  text-shadow: none;
+  box-shadow: none;
+}
+#camp .pet-rig .hideout-action[aria-pressed='true'] {
+  background: linear-gradient(130deg, #20473b, #12282b);
+  border-color: #87eaba;
+  color: #a0f0c5;
+  text-shadow: none;
+}
+#camp .pet-rig .hideout-action:not(:disabled):is(:hover, :focus-visible) {
+  border-color: #ffda92;
 }

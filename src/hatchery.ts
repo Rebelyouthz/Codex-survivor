@@ -1,5 +1,10 @@
 import { FEATS } from './feats.ts'
 import {
+  SCHOOLS,
+  petReach,
+  trainingRank,
+  wardTime,
+  huntBonus,
   PET_RIG,
   callHaste,
   type TraitId,
@@ -47,8 +52,8 @@ export function petFace(species: PetSpecies, egg = false) {
   face.style.setProperty('--tint', PETS[species].tint)
   return face
 }
-export const petName = (pet: Pick<Pet, 'species' | 'stage'>) =>
-  PETS[pet.species].name + (pet.stage === 'egg' ? ' egg' : '')
+export const petName = (pet: Pick<Pet, 'species' | 'stage' | 'nickname'>) =>
+  (pet.nickname || PETS[pet.species].name) + (pet.stage === 'egg' ? ' egg' : '')
 const seconds = (n: number) => (Math.round(n * 10) / 10).toString()
 const giftIcon = { luck: 'luck', rate: 'tempo', damage: 'edge', evasion: 'dodge', health: 'heart' }
 const forage = { wood: 'wood', stone: 'stone', ore: 'ore', scrap: 'scrap', essence: 'essence', goldOre: 'gold ore' }
@@ -83,7 +88,11 @@ function stage(desk: Desk, pet: Pet) {
           : pet.stage === 'juvenile'
             ? 'Young'
             : 'In the pen'
-  words.append(make('small', '', pet.rarity + ' · ' + state), make('h4', '', petName(pet)), make('em', '', kind.kin))
+  words.append(
+    make('small', '', pet.rarity + ' · ' + state),
+    make('h4', '', petName(pet)),
+    make('em', '', pet.nickname ? kind.name : kind.kin),
+  )
   if (!egg) {
     const cap = levelCap(build.grade),
       full = pet.level >= cap
@@ -107,13 +116,30 @@ function stage(desk: Desk, pet: Pet) {
   }
   head.append(petFace(pet.species, egg), words)
   card.append(head)
+  const tag = make('div', 'pet-nameplate')
+  const name = make('input')
+  name.maxLength = 16
+  name.placeholder = kind.name
+  name.setAttribute('aria-label', 'Companion name')
+  name.value = pet.nickname ?? ''
+  const save = desk.action('name-' + pet.id, 'Name', () => game.namePet(pet.id, name.value), true, 'Name saved.')
+  name.oninput = () => {
+    save.disabled = name.value.trim() === (pet.nickname ?? '')
+  }
+  name.onkeydown = (e) => {
+    e.stopPropagation()
+    if (e.key === 'Enter' && !e.isComposing) save.click()
+  }
+  name.onkeyup = (e) => e.stopPropagation()
+  tag.append(name, save)
+  card.append(tag)
   const facts = make('ul', 'pet-facts')
   facts.append(
     fact(
       desk,
       pet.species,
       kind.strike.name,
-      kind.strike.text + ' · ' + kind.element + ' · ' + kind.strike.reach + ' m',
+      kind.strike.text + ' · ' + kind.element + ' · ' + seconds(petReach(build)) + ' m',
       Math.round(petDamage(build)) + ' dmg · ' + seconds(petWait(build)) + ' s',
     ),
     fact(desk, giftIcon[kind.gift.kind], kind.gift.name, 'Always on while it follows you.', giftText(build)),
@@ -129,7 +155,10 @@ function stage(desk: Desk, pet: Pet) {
   const traits = make('ul', 'pet-traits')
   for (const id of pet.traits) {
     const chip = make('li')
-    chip.append(make('strong', '', TRAITS[id].name), make('span', '', TRAITS[id].text))
+    chip.append(
+      make('strong', '', TRAITS[id].name),
+      make('span', '', id === 'guardian' ? 'Stops a blow every ' + wardTime(build) + ' s' : TRAITS[id].text),
+    )
     traits.append(chip)
   }
   const free = MOST_TRAITS - pet.traits.length
@@ -183,6 +212,31 @@ function stage(desk: Desk, pet: Pet) {
         row.append(part)
       }
       rig.append(row)
+    }
+    if (pet.stage === 'adult') {
+      const school = make('div', 'pet-school')
+      school.append(make('strong', '', 'Training · ' + trainingRank(build) + ' / 3 · Levels 4, 7, 10'))
+      for (const path of SCHOOLS) {
+        const selected = path === pet.school
+        const plan = { ...build, school: path }
+        const label = { tracking: 'Track', warding: 'Guard', hunting: 'Hunt' }[path]
+        const effect = {
+          tracking: seconds(petReach(plan)) + ' m detection · +1 patrol find at Lv 10',
+          warding: 'Stops one blow every ' + wardTime(plan) + ' s',
+          hunting: 'Seeks champions, hunters and bosses · +' + huntBonus(plan) + '% against them',
+        }[path]
+        const opt = desk.action(
+          'school-' + pet.id + '-' + path,
+          (selected ? '✓ ' : '') + label,
+          () => game.trainPet(pet.id, selected ? undefined : path),
+          false,
+          selected ? 'Training paused.' : label + ' · ' + effect,
+        )
+        opt.setAttribute('aria-pressed', String(selected))
+        opt.append(make('small', '', effect))
+        school.append(opt)
+      }
+      rig.prepend(school)
     }
     card.append(rig)
     const orders = make('div', 'hideout-actions')
@@ -311,7 +365,7 @@ function stage(desk: Desk, pet: Pet) {
         'Choose a partner',
         mates.map((p) => ({
           id: p.id,
-          label: PETS[p.species].name + ' · Lv ' + p.level,
+          label: petName(p) + ' · Lv ' + p.level,
           icon: p.species,
           detail: p.rarity + ' · ' + p.traits.map((t) => TRAITS[t].name).join(', '),
         })),
@@ -426,6 +480,7 @@ function herd(desk: Desk, pets: Pet[], shown: string) {
           (egg ? ' Egg' : ' Lv ' + pet.level),
       ),
     )
+    if (pet.nickname) tile.append(make('small', '', pet.nickname))
     if (mark && !egg) tile.append(make('b', '', mark))
     if (petTrio(pets, pet.id)) tile.dataset.trio = ''
     tile.onclick = () => desk.look(pet.id)

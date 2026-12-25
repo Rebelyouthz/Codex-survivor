@@ -24,6 +24,8 @@ import {
   rollTraits,
   TRAIT_IDS,
   type PetAssignment,
+  SCHOOLS,
+  type School,
   PET_RIG,
   type PetRig,
   type PetBuild,
@@ -399,7 +401,22 @@ function meld(state: Bag, base: Item, donors: readonly Item[]) {
   return true
 }
 
+function cleanPetName(value: unknown) {
+  if (typeof value !== 'string') return ''
+  return Array.from(
+    value
+      .normalize('NFC')
+      .replace(/[^\p{L}\p{M}\p{N} ’'-]/gu, '')
+      .replace(/ +/g, ' ')
+      .trim(),
+  )
+    .slice(0, 16)
+    .join('')
+    .trim()
+}
 export type Pet = PetRig & {
+  nickname?: string
+  school?: School
   favourite?: boolean
   id: string
   species: PetSpecies
@@ -422,6 +439,7 @@ export const petBuild = (pet: Pet): PetBuild => ({
   traits: pet.traits,
   harness: pet.harness,
   charm: pet.charm,
+  school: pet.school,
 })
 /** Three alike that can become one of the next rarity, or nothing. The strongest leads. */
 export function petTrio(pets: readonly Pet[], id: string): Pet[] | undefined {
@@ -979,6 +997,8 @@ export function normalizeSave(raw: unknown): ProgressionState {
       level,
       xp: Math.min(petNeed(level) - 1, count(pet.xp)),
       traits: traits.slice(0, MOST_TRAITS),
+      ...(cleanPetName(pet.nickname) && { nickname: cleanPetName(pet.nickname) }),
+      ...(stage === 'adult' && isOneOf(SCHOOLS, pet.school) && { school: pet.school }),
       ...(pet.favourite === true && { favourite: true }),
       ...(stage === 'adult' && hasKey(PET_RIG.harness, pet.harness) && { harness: pet.harness }),
       ...(stage === 'adult' && level >= 6 && hasKey(PET_RIG.charm, pet.charm) && { charm: pet.charm }),
@@ -2485,6 +2505,26 @@ export class Progression {
     })
   }
 
+  namePet(id: string, value: string) {
+    return this.#change(({ pets }) => {
+      const pet = pets.find((p) => p.id === id)
+      const name = cleanPetName(value)
+      if (!pet || typeof value !== 'string' || (value.trim() && !name) || (pet.nickname ?? '') === name) return false
+      if (name) pet.nickname = name
+      else delete pet.nickname
+      return true
+    })
+  }
+  trainPet(id: string, school: School | undefined) {
+    return this.#change(({ pets }) => {
+      const pet = pets.find((p) => p.id === id)
+      if (!pet || pet.stage !== 'adult' || pet.school === school) return false
+      if (school === undefined) delete pet.school
+      else if (isOneOf(SCHOOLS, school)) pet.school = school
+      else return false
+      return true
+    })
+  }
   favouritePet(id: string) {
     return this.#change(({ pets }) => {
       const pet = pets.find((p) => p.id === id)

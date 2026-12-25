@@ -137,7 +137,10 @@ export const PET_RIG = {
   },
 } as const
 export type PetRig = { -readonly [K in keyof typeof PET_RIG]?: keyof (typeof PET_RIG)[K] }
+export const SCHOOLS = ['tracking', 'warding', 'hunting'] as const
+export type School = (typeof SCHOOLS)[number]
 export type PetBuild = PetRig & {
+  school?: School
   species: PetSpecies
   /** 0 to 5, Common to Mythical. */
   grade: number
@@ -177,12 +180,25 @@ export function giftText(pet: PetBuild) {
 export const petSize = (pet: { level: number; grade: number; young?: boolean }) =>
   (pet.young ? 0.62 + 0.05 * pet.level : 0.92) + Math.min(0.26, 0.009 * pet.level) + 0.018 * pet.grade
 
+export const trainingRank = (pet: PetBuild) =>
+  pet.young || pet.level < 4 ? 0 : pet.level >= 10 ? 3 : pet.level >= 7 ? 2 : 1
+export const petReach = (pet: PetBuild) =>
+  PETS[pet.species].strike.reach + (pet.school === 'tracking' ? trainingRank(pet) * 0.6 : 0)
+export function wardTime(pet: PetBuild) {
+  const rank = pet.school === 'warding' ? trainingRank(pet) : 0
+  return has(pet, 'guardian') ? 30 - 3 * rank : rank ? 60 - 8 * rank : 0
+}
+export const huntBonus = (pet: PetBuild) => (pet.school === 'hunting' ? trainingRank(pet) * 12 : 0)
 /** What a patrol brings home after a run. */
 export function patrolYield(pet: PetBuild) {
   const base = pet.species === 'corbie' ? 0.5 : pet.species === 'mossling' ? 2 : 1.2
   return {
     kind: PETS[pet.species].forage,
-    amount: Math.max(1, Math.round((base + 0.45 * pet.grade + 0.06 * pet.level) * (has(pet, 'forager') ? 2 : 1))),
+    amount: Math.max(
+      1,
+      Math.round((base + 0.45 * pet.grade + 0.06 * pet.level) * (has(pet, 'forager') ? 2 : 1)) +
+        (pet.school === 'tracking' && trainingRank(pet) === 3 ? 1 : 0),
+    ),
   }
 }
 

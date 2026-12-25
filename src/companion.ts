@@ -1,5 +1,5 @@
 import type { ElementId } from './combat.ts'
-import { callHaste, petDamage, petSize, petWait, PETS, type PetBuild } from './pets.ts'
+import { PETS, callHaste, petDamage, petSize, petWait, petReach, wardTime, huntBonus, type PetBuild } from './pets.ts'
 
 /**
  * The companion in the fight. It keeps to Liv's heel, picks its own prey and attacks the way its kind
@@ -80,6 +80,9 @@ export class Companion {
   private side = 1
   private struck = new Set<number>()
   private readonly damage: number
+  private readonly reach: number
+  private readonly ward: number
+  private readonly hunt: number
   private readonly pause: number
   private readonly flier: boolean
   constructor(build: PetBuild) {
@@ -89,6 +92,9 @@ export class Companion {
     this.haste = callHaste(build)
     this.damage = petDamage(build)
     this.pause = petWait(build)
+    this.ward = wardTime(build)
+    this.reach = petReach(build)
+    this.hunt = huntBonus(build) / 100
     this.flier = build.species === 'corbie' || build.species === 'sparkwing'
     this.z = this.roost
   }
@@ -97,7 +103,7 @@ export class Companion {
     return this.species === 'corbie' ? 1.75 : this.species === 'sparkwing' ? 1.35 : 0
   }
   get guards() {
-    return this.build.traits.includes('guardian')
+    return this.ward > 0
   }
   private go(act: number) {
     this.act = act
@@ -111,7 +117,7 @@ export class Companion {
   }
   guard(pack: Pack, elapsed: number, dx: number, dy: number) {
     if (!this.guards || elapsed < this.guardReady) return false
-    this.guardReady = elapsed + 30
+    this.guardReady = elapsed + this.ward
     this.x = pack.x - dx * 0.8
     this.y = pack.y - dy * 0.8
     this.heading = Math.atan2(-dx, -dy)
@@ -122,7 +128,8 @@ export class Companion {
 
   private force(foe: Prey) {
     let power = this.damage
-    if (this.build.traits.includes('hunter') && (foe.champion || foe.hunter || foe.kind === 'boss')) power *= 1.6
+    if (foe.champion || foe.hunter || foe.kind === 'boss')
+      power *= 1 + (this.build.traits.includes('hunter') ? 0.6 : 0) + this.hunt
     if (this.build.traits.includes('keen') && this.strikes % 5 === 4) power *= 3
     return power
   }
@@ -134,10 +141,11 @@ export class Companion {
       const fromHer = Math.hypot(foe.x - pack.x, foe.y - pack.y)
       if (fromHer > reach + foe.radius) continue
       // The raven likes a long line, the others what is close to Liv.
-      const score =
+      let score =
         this.species === 'corbie'
           ? Math.abs(fromHer - 4.6)
           : fromHer + 0.45 * Math.hypot(foe.x - this.x, foe.y - this.y)
+      if (this.hunt && (foe.champion || foe.hunter || foe.kind === 'boss')) score -= 20
       if (score < least) {
         least = score
         best = foe
@@ -250,7 +258,7 @@ export class Companion {
       else if (this.rest < 2) this.face(Math.atan2(pack.aimX, pack.aimY), 3)
     }
     if (pack.calm || this.wait > 0) return
-    const foe = this.find(pack, PETS[this.species].strike.reach)
+    const foe = this.find(pack, this.reach)
     if (!foe) {
       this.wait = 0.12
       return
@@ -370,7 +378,7 @@ export class Companion {
     this.go(PET_ACT.climb)
   }
   private discharge(pack: Pack) {
-    const foe = this.target(pack) ?? this.find(pack, PETS.sparkwing.strike.reach)
+    const foe = this.target(pack) ?? this.find(pack, this.reach)
     if (foe) {
       pack.arc(foe.x, foe.y, this.force(foe), 3)
       pack.tell('arc', foe.x - this.x, foe.y - this.y)
