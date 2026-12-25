@@ -1,3 +1,4 @@
+import { gemBonus } from './paths.ts'
 import { packedGains, type ProvisionId } from './provisions.ts'
 import { CombatSim, type AmmoId, type CombatOptions, type WeaponId } from './combat.ts'
 import { artifactGate } from './coffer.ts'
@@ -36,12 +37,19 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard', pac
   const melee = items.find((item) => item.id === equipped.melee)
   const bladeRune = items.find((item) => item.id === melee?.runeId)
   const firearm = weapons[ranged?.kind ?? 'pistol'] ?? 'pistol'
+  const bodyStones = Object.values(outfit(profile.inventory)).map((i) => i.socket)
+  function boost(kind: number) {
+    const stone = bodyStones.find((id) => id != null && id % 3 === kind)
+    return stone == null ? 0 : gemBonus(stone, false)
+  }
   const attrs = profile.hero.attributes
   const camps = progression.bonuses()
   const friend = profile.pets.find((pet) => pet.assignment === 'expedition')
   const lent = friend && petGift(petBuild(friend))
   const from = (kind: PetGift) => (lent?.kind === kind ? lent.value : 0)
   return {
+    mirrorStitch: profile.paths.mirror >= 3,
+    chalkFracture: profile.paths.archive >= 3,
     expedition: true,
     ownedKinds: items.map((i) => i.kind),
     fieldGuns: profile.blueprints
@@ -84,14 +92,16 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard', pac
     implants: profile.clinic.ranks,
     outfit: outfitStats(outfit(profile.inventory)),
     maxHealth:
-      HERO.health +
-      camps.health +
-      (Number(!!melee?.mods.guard) + Number(!!ranged?.mods.guard)) * GEAR.guard +
-      attrs.vitality * ATTRIBUTE_GAINS.vitality +
-      Math.round(from('health')) +
-      bag.health,
+      (1 + boost(2) / 100) *
+      (boost(0) +
+        HERO.health +
+        camps.health +
+        (Number(!!melee?.mods.guard) + Number(!!ranged?.mods.guard)) * GEAR.guard +
+        attrs.vitality * ATTRIBUTE_GAINS.vitality +
+        Math.round(from('health')) +
+        bag.health),
     movement: attrs,
-    moveSpeed: HERO.speed + camps.speed + attrs.agility * ATTRIBUTE_GAINS.agility + bag.speed,
+    moveSpeed: (1 + boost(1) / 100) * (HERO.speed + camps.speed + attrs.agility * ATTRIBUTE_GAINS.agility + bag.speed),
     rerolls: bag.rerolls,
     damageMultiplier:
       HERO.damage +

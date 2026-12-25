@@ -1,0 +1,337 @@
+import { hewnStone, weathered } from './nature.ts'
+import * as THREE from 'three'
+import { gate, handSite, seals, bearings, paths, gems, gemLabel, socketable } from './paths.ts'
+import { ITEMS, RARITIES, type Progression } from './progression.ts'
+import type { CombatSim } from './combat.ts'
+import './paths.css'
+
+export const mirrorText =
+  'One manual round rebounds to a different foe within 4 m for 40% of its hit. Cooldown 0.9 s. Adds one manual weapon slot, up to 11.'
+export function glassPuzzle(turns: number[], misses: number, hint: boolean) {
+  const animals = ['Fox', 'Snake', 'Vulture']
+  const marks = [
+    'M21 21L42 34H58L79 21L70 50L50 71L30 50Z M34 41L45 47 M66 41L55 47 M46 61H54',
+    'M34 64Q72 74 66 54Q64 46 43 47Q19 45 34 31Q43 24 61 29L67 25L75 32L64 36L60 32Q28 29 38 38Q71 39 73 53Q77 77 34 64Z',
+    'M50 71L39 49L23 43L12 26L39 33L48 43L53 31L65 32L56 38L59 42L69 33L88 26L77 43L61 49Z',
+  ]
+  return `<span class="kicker">GLASS RIDGE · IN THE ROUND</span><h2 id="modal-heading">Three shadows</h2>
+ <p>${hint ? 'Turn each amber pointer towards the notch on its own outer rim.' : misses ? 'Light slips through the gaps. A notch glows at each rim.' : 'Three animals face the buried sun. Turn their shadows to seal the circle.'}</p>
+ <div class="dials">${animals
+   .map(
+     (
+       name,
+       i,
+     ) => `<button data-dial="${i}" aria-label="Rotate ${name}"><svg viewBox="0 0 100 100" fill="none" stroke="#90d5d2" stroke-width="2">
+ <circle cx="50" cy="50" r="44"/><path d="M43 1L50 10L57 1" stroke-width="4" transform="rotate(${90 * bearings[i]} 50 50)"/>
+ <g transform="rotate(${90 * turns[i]} 50 50)"><path d="${marks[i]}" stroke="#eac387" fill="#573e2f"/><path d="M43 20L50 10L57 20Z" fill="#ffd677" stroke="#ffd677"/></g></svg>${name}</button>`,
+   )
+   .join('')}</div>
+ <div class="modal-actions"><button data-path="seal" class="primary">Seal circle</button>${misses >= 2 && !hint ? '<button data-path="hint">Hint</button>' : ''}<button data-action="close">Leave</button></div>`
+}
+
+const palm =
+  'M87 169 Q75 150 56 135 L30 99 Q24 87 36 88 L61 108 L49 45 Q48 33 60 36 L78 85 L76 21 Q80 8 89 21 L96 82 L105 28 Q111 16 117 28 L114 85 L133 53 Q143 45 145 58 L141 74 L129 92 L130 118 Q129 139 112 149 L112 169 Z'
+export function inscription(offset: number, misses: number, hint: boolean) {
+  return `<span class="kicker">SALISBURY · A HOLLOW SOUND</span><h2 id="modal-heading">The missing print</h2>
+  <div class="stone-print"><svg viewBox="0 0 220 182" aria-label="Two halves of a chalk hand">
+  <defs><clipPath id="upper"><rect width="220" height="76"/></clipPath><clipPath id="lower"><rect y="76" width="220" height="108"/></clipPath></defs>
+  <path clip-path="url(#upper)" d="${palm}" fill="#b9c9b8"/>
+  <path d="M0 76H220" stroke="#ab895c" stroke-dasharray="4 4"/>
+  <path clip-path="url(#lower)" transform="translate(${(offset - 2) * 15} 0)" d="${palm}" fill="#e1c38f"/>
+  </svg></div>
+  <p>${hint ? 'Line up the bent little finger on the right, then press the rune.' : misses ? 'The groove catches. The two edges remember a single hand.' : 'A slab moves in the groove. Chalk dust collects below the fingers.'}</p>
+  <div class="cut-row"><button data-slab="-1" aria-label="Slide left" ${offset <= 0 ? 'disabled' : ''}>‹</button><button class="primary" data-path="seal">ᛟ　Press rune</button><button data-slab="1" aria-label="Slide right" ${offset >= 5 ? 'disabled' : ''}>›</button></div>
+  <div class="modal-actions">${misses >= 2 && !hint ? '<button data-path="hint">Hint</button>' : ''}<button data-action="close">Leave</button></div>`
+}
+export const fractureText =
+  'Break a heavy shell at half health or land six direct hits on lighter foes. Two neighbours within 2.8 m take 30% of the hit. Cooldown 3 s.'
+export function pathLinks(game: Progression) {
+  const { pending, fragments } = game.state.paths
+  const list = paths
+    .map((path, i) =>
+      game.pathOpen(i + 1)
+        ? `<button data-trail="${i + 1}"><small>0${i + 1}　/　${RARITIES[i]}</small><b>${path.title}</b><span>${path.rooms.join(' → ')}</span></button>`
+        : '',
+    )
+    .join('')
+  if (!list && !pending) return ''
+  return `<section class="path-choices"><div><b>Side trails</b> · ${fragments} fragments</div><p>Three rooms · Pack light. Only fragments and your chosen stone come home.</p>
+ ${pending ? '<button data-path="claim">Collect your stone</button>' : list}</section>`
+}
+function stone(n: number) {
+  return `<i class="stone-gem cut-${n % 3}"></i><strong>${gems[n % 3]}</strong><small>${RARITIES[Math.floor(n / 3)]}</small>`
+}
+export function stoneChoice(stage: number) {
+  return `<span class="kicker">${paths[stage - 1].title} · 3 fragments secured</span><h2 id="modal-heading">Keep one stone</h2><p>Drill a socket at the Forge for three fragments. Taking a stone out is free.</p><div class="cut-choices">${gems
+    .map((_, k) => {
+      const n = (stage - 1) * 3 + k
+      return `<button data-stone="${k}">${stone(n)}<span>Weapon · ${gemLabel(n, true)}</span><span>Gear · ${gemLabel(n, false)}</span></button>`
+    })
+    .join('')}</div>`
+}
+export function lapidary(game: Progression, index: number) {
+  const { paths, inventory } = game.state
+  const list = inventory.items
+  const loose = paths.stones.map((v, n) => (v ? n : -1)).filter((n) => n >= 0)
+  const base = list[index]
+  const arm = base && ['melee', 'ranged'].includes(ITEMS[base.kind].slot)
+  const worn = Object.values(inventory.equipped)
+  const rows = list
+    .map((item, i) =>
+      socketable(ITEMS[item.kind].slot)
+        ? `<button data-workpiece="${i}" aria-pressed="${index === i}"><strong>${ITEMS[item.kind].label} · ${item.level}</strong><small>${item.rarity} ${worn.includes(item.id) ? ' · Equipped' : ''}</small><span>${item.socket === undefined ? 'Uncut' : item.socket === null ? 'Empty' : gems[item.socket % 3]}</span></button>`
+        : '',
+    )
+    .join('')
+  const sockets = base
+    ? base.socket === undefined
+      ? `<button data-fit="" ${paths.fragments < 3 ? 'disabled' : ''}>Drill · 3 fragments</button>`
+      : base.socket === null
+        ? 'Empty socket'
+        : `<div>${stone(base.socket)}<p>${gemLabel(base.socket, arm)}</p><button data-fit="">Remove for free</button></div>`
+    : 'Select a piece above.'
+  return `<span class="kicker">FORGE · ${paths.fragments} FRAGMENTS</span><h2 id="modal-heading">Stone cutting</h2>
+ <p>One socket per piece. One of each stone type can be fitted at a time. Equip the piece for its bonus. Runes and parts stay in place.</p>
+ <div class="cut-shelf">${rows}</div>
+ <div class="cut-focus">${base ? '<b>' + ITEMS[base.kind].label + '</b>' : ''}${sockets}</div>
+ <div class="cut-choices">${
+   loose
+     .map((n) => {
+       const used = list.find((i) => i.socket != null && i.socket % 3 === n % 3)
+       return `<div>${stone(n)}<span>× ${paths.stones[n]} · ${gemLabel(n, arm)}</span>
+  ${used ? '<span>Already on ' + ITEMS[used.kind].label + '</span>' : base?.socket === null ? `<button data-fit="${n}">Fit stone</button>` : ''}
+  ${n < 18 ? `<button ${paths.stones[n] < 3 ? 'disabled' : ''} data-cut="${n}">3 → 1 ${RARITIES[1 + Math.floor(n / 3)]}</button>` : ''}</div>`
+     })
+     .join('') || '<p>Clear a side trail to earn a stone.</p>'
+ }</div>
+ ${paths.archive === 3 ? '<p>Chalk Fracture · Active<br>' + fractureText + '</p>' : ''}
+ ${paths.mirror === 3 ? '<p>Mirror Stitch · Active<br>' + mirrorText + '</p>' : ''}
+ <div class="modal-actions"><button data-action="close">Back to Forge</button></div>`
+}
+
+/** Persistent geometry. The doors retract when the last enemy falls. */
+export class PathView extends THREE.Group {
+  private arch = new THREE.Group()
+  private tablet = new THREE.Group()
+  private plates = new THREE.Group()
+  private doors: THREE.Mesh[] = []
+  private rings: THREE.Mesh[] = []
+  private light = new THREE.MeshBasicMaterial({ color: 0xf8d686 })
+  private cold = new THREE.MeshBasicMaterial({ color: 0x78efdc })
+  private broken = new THREE.MeshBasicMaterial({ color: 0xb4472d })
+  private opening = 0
+  private beam = new THREE.Group()
+  private pulse = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), this.light)
+  private glassMark = new THREE.Group()
+  private hand = new THREE.Group()
+  private planks = new THREE.Group()
+  private falls = new THREE.Group()
+  private drops: THREE.InstancedMesh
+  private seconds = 0
+  private stream = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: { clock: { value: 0 } },
+    vertexShader: `varying vec2 v; void main(){v=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `uniform float clock; varying vec2 v;
+  float noise(float x){return fract(sin(dot(vec2(x, .35),vec2(12.9898,78.233)))*43758.5453);}
+  void main(){
+   float x=v.x+.015*sin(v.y*9.+clock*2.7);
+   float thread=noise(floor(x*64.));
+   float fall=sin(v.y*13.+clock*(7.+thread*3.)+thread*24.);
+   float mist=1.-smoothstep(.0,.32,v.y);
+   float op=smoothstep(.0,.2,min(x,1.-x))*(.36+.28*thread+.13*fall+mist*.6);
+   gl_FragColor=vec4(mix(vec3(.12,.42,.49),vec3(.86,1.,.99),clamp(mist+.44*thread+.16*fall,.0,1.)),op);
+  }`,
+  })
+
+  constructor() {
+    super()
+    const slab = weathered(new THREE.MeshStandardMaterial({ color: 0xacaaa0, roughness: 0.86, vertexColors: true }), {
+      map: 'rock',
+      span: 1.75,
+      own: true,
+    })
+    const brass = new THREE.MeshStandardMaterial({
+      color: 0xe6b975,
+      roughness: 0.41,
+      metalness: 0.57,
+      emissive: 0x3c1f0a,
+    })
+    const make = (
+      group: THREE.Object3D,
+      g: THREE.BufferGeometry,
+      m: THREE.Material,
+      x: number,
+      y: number,
+      z: number,
+    ) => {
+      const mesh = new THREE.Mesh(g, m)
+      mesh.position.set(x, y, z)
+      if (m === slab) {
+        mesh.castShadow = true
+        mesh.receiveShadow = true
+      }
+      group.add(mesh)
+      return mesh
+    }
+    this.add(this.arch, this.tablet, this.plates, this.beam)
+    this.tablet.add(this.glassMark, this.hand)
+    this.arch.add(this.planks, this.falls)
+    this.beam.add(this.pulse)
+    const water = new THREE.MeshBasicMaterial({ color: 0x9beee9, transparent: true, opacity: 0.38, depthWrite: false })
+    const oak = new THREE.MeshStandardMaterial({ color: 0x60412b, roughness: 0.94 })
+    const walk = new THREE.InstancedMesh(new THREE.BoxGeometry(3, 0.13, 0.47), oak, 13)
+    for (let i = 0; i < 13; i++)
+      walk.setMatrixAt(
+        i,
+        new THREE.Matrix4()
+          .makeRotationY(0.021 * Math.sin(i * 84))
+          .setPosition(Math.cos(i * 13) * 0.045, 0.055, 0.52 * i),
+      )
+    this.planks.add(walk)
+    this.drops = new THREE.InstancedMesh(new THREE.BoxGeometry(0.045, 0.6, 0.045), water, 144)
+    this.drops.frustumCulled = false
+    this.falls.add(this.drops)
+    for (const sign of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        make(this.planks, new THREE.CylinderGeometry(0.13, 0.21, 0.76, 8), oak, sign * 1.6, 0.32, i * 1.88).rotation.z =
+          sign * 0.12
+        make(this.planks, new THREE.CylinderGeometry(0.16, 0.16, 0.09, 8), brass, sign * 1.6, 0.55, i * 1.88)
+      }
+      make(this.falls, new THREE.PlaneGeometry(2.65, 4.6), this.stream, sign * 3.1, 2.32, 0)
+      make(this.falls, hewnStone(65 + sign, 2.74, 0.65, 1.29), slab, sign * 3.14, 4.66, -0.26)
+      make(this.falls, hewnStone(85 + sign, 1.18, 5, 1.34), slab, sign * 4.4, 2.37, 0)
+      make(this.falls, hewnStone(53 + sign, 2.58, 4.88, 0.8), slab, sign * 3.25, 2.15, -0.9)
+      for (let k = 0; k < 6; k++)
+        make(
+          this.falls,
+          hewnStone(18 + k, 1, 1, 1, { steps: 5 }),
+          slab,
+          sign * (2 + k * 0.47),
+          0.1,
+          Math.cos(k) * 0.25,
+        ).scale.y = 0.6
+    }
+    make(this.beam, new THREE.BoxGeometry(0.066, 0.06, 7.21), this.cold, 0, 0, 3.605)
+    for (let i = 0; i < 3; i++) {
+      const a = (2 * Math.PI * i) / 3
+      make(
+        this.glassMark,
+        new THREE.TorusGeometry(0.23, 0.042, 6, 18),
+        this.cold,
+        0.34 * Math.sin(a),
+        1 + 0.34 * Math.cos(a),
+        0.4,
+      )
+    }
+    this.arch.position.set(gate.x, 0, gate.y)
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 5; i++) {
+        make(
+          this.arch,
+          hewnStone(i + 17 * s, 0.97, 0.64, 0.94, { steps: 5 }),
+          slab,
+          1.58 * s,
+          0.3 + i * 0.62,
+          0,
+        ).rotation.y = i * 0.4
+        make(this.arch, new THREE.CylinderGeometry(0.46, 0.48, 0.055, 6), brass, 1.58 * s, 0.606 + i * 0.62, 0)
+      }
+      const door = make(
+        this.arch,
+        hewnStone(102 + s, 1.51, 3.04, 0.31, { round: 0.1, bite: 0.06 }),
+        slab,
+        s * 0.7,
+        1.49,
+        0,
+      )
+      this.doors.push(door)
+      for (const a of [-1, 1])
+        make(door, new THREE.BoxGeometry(0.045, 1.45, 0.05), brass, 0, 0.47 * a, 0.16).rotation.z = s * a * 0.71
+      make(door, new THREE.BoxGeometry(0.045, 3, 0.05), this.light, -s * 0.65, 0, 0.18)
+    }
+    make(this.arch, hewnStone(412, 4.6, 0.68, 1.22, { round: 0.2 }), slab, 0, 3.17, 0)
+    make(this.arch, new THREE.OctahedronGeometry(0.34), this.cold, 0, 3.23, 0.7)
+    make(this.arch, new THREE.TorusGeometry(0.44, 0.054, 8, 24), brass, 0, 3.23, 0.7)
+    for (const sign of [-1, 1])
+      for (let i = 0; i < 4; i++) {
+        make(
+          this.arch,
+          new THREE.BoxGeometry(0.145, 0.145, 0.05),
+          brass,
+          sign * (0.7 + i * 0.32),
+          3.22,
+          0.62,
+        ).rotation.z = Math.PI / 4
+      }
+    for (let i = 0; i < 3; i++)
+      make(this.arch, new THREE.BoxGeometry(2.8, 0.08, 0.08), this.cold, 0, 0.08, 0.55 + i * 0.52)
+    this.tablet.position.set(handSite.x, 0, handSite.y)
+    make(this.tablet, hewnStone(12, 1.8, 2.18, 0.63, { round: 0.28 }), slab, 0, 0.85, 0).rotation.z = -0.08
+    make(this.tablet, new THREE.TorusGeometry(0.61, 0.034, 6, 36), brass, 0, 1, 0.36)
+    make(this.hand, new THREE.SphereGeometry(0.24, 8, 6), this.light, 0, 0.91, 0.36).scale.set(1, 1, 0.32)
+    for (let i = 0; i < 5; i++)
+      make(
+        this.hand,
+        new THREE.CapsuleGeometry(0.048, 0.22, 2, 6),
+        this.light,
+        (i - 2) * 0.133,
+        1.29 - 0.054 * (i - 2) ** 2,
+        0.36,
+      ).rotation.z = (2 - i) * 0.23
+    for (const pos of [handSite, ...seals]) {
+      const parent = pos === handSite ? this.tablet : this.plates
+      const x = pos === handSite ? 0 : pos.x,
+        z = pos === handSite ? 0 : pos.y
+      make(parent, new THREE.CylinderGeometry(0.94, 1.17, 0.18, 12), brass, x, 0.06, z)
+      const ring = make(parent, new THREE.TorusGeometry(0.85, 0.065, 6, 36), this.light, x, 0.18, z)
+      ring.rotation.x = Math.PI / 2
+      if (pos !== handSite) {
+        this.rings.push(ring)
+        make(ring, new THREE.OctahedronGeometry(0.32), this.light, 0, 0, -0.45)
+      }
+    }
+    this.visible = false
+  }
+  sync(run: CombatSim | undefined, dt: number) {
+    const room = run?.passage
+    this.visible = !!(room || run?.canFindArchive)
+    this.arch.visible = !!room
+    this.plates.visible = !!room?.archive
+    this.tablet.visible = !!run?.canFindArchive
+    if (!this.visible) return
+    this.glassMark.visible = run?.stage === 2
+    this.hand.visible = !this.glassMark.visible
+    if (run) this.tablet.position.set(run.vaultSite.x, 0, run.vaultSite.y)
+    this.planks.visible = room?.stage === 1 && !room.archive && room.room === 1
+    this.falls.visible = room?.stage === 1 && !room.archive && room.room === 2
+    if (this.falls.visible) {
+      this.seconds += dt
+      this.stream.uniforms.clock.value = this.seconds
+      const m = new THREE.Matrix4()
+      for (let i = 0; i < 144; i++) {
+        const x = (i % 2 ? 1 : -1) * (2.1 + ((i * 0.7549) % 1) * 2.12)
+        const t = (this.seconds * (0.79 + ((i * 0.07) % 1) * 0.34) + i * 0.3819) % 1
+        this.drops.setMatrixAt(i, m.makeTranslation(x, 4.4 - t * t * 4.2, 0.12 * Math.sin(i * 4.77) + 0.19))
+      }
+      this.drops.instanceMatrix.needsUpdate = true
+    }
+    this.beam.visible = !!room?.lighting
+    if (room && this.beam.visible) {
+      this.beam.position.set(0, 0.64, -4)
+      this.beam.rotation.y = Math.atan2(seals[room.mirror].x, 6)
+      this.pulse.position.z = (7.21 * room.beam) / 180
+    }
+    this.opening = room?.clear ? Math.min(1, this.opening + dt * 1.4) : 0
+    this.doors.forEach((d, i) => (d.position.x = (i ? 1 : -1) * (0.7 + 1.6 * this.opening)))
+    if (room?.archive)
+      this.rings.forEach((r, i) => {
+        r.material =
+          room.glass && this.beam.visible && i === room.mirror ? this.light : room.wax[i] ? this.cold : this.broken
+        r.children[0].visible = room.wax[i]
+        r.children[0].rotation.y += dt
+      })
+  }
+}

@@ -300,7 +300,7 @@ function stage(bench: Bench, item: Item, used: ReadonlySet<string>) {
   )
   lock.setAttribute('aria-pressed', String(!!item.protected))
   foot.append(lock)
-  if (!item.protected && !used.has(item.id) && !isMountedAnywhere(state, item.id)) {
+  if (item.socket === undefined && !item.protected && !used.has(item.id) && !isMountedAnywhere(state, item.id)) {
     const melt = make('details', 'bench-melt')
     melt.append(
       make('summary', '', 'Melt down'),

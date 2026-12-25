@@ -662,7 +662,7 @@ export class World {
     }
     return !this.work
   }
-  private *raise(name: Biome, seed = 1933, phase = 1, radius = CAMPAIGN_RADIUS): Work {
+  private *raise(name: Biome, seed = 1933, phase = 1, radius = CAMPAIGN_RADIUS, side = false): Work {
     const site = name === 'antarctica' && phase === 2 ? 'shaft' : name === 'desert' && phase === 3 ? 'pyramid' : name
     const settings = this.root.userData
     if (site === settings.site && seed === settings.seed && radius === settings.radius) return
@@ -716,12 +716,15 @@ export class World {
     yield
     if (site === 'hideout') this.hideout(theme, random)
     else {
-      this.landmark = landmarks(site, theme.glow, radius)
-      this.clipStructures(this.landmark.group)
-      this.root.add(this.landmark.group)
+      if (!side) {
+        this.landmark = landmarks(site, theme.glow, radius)
+        this.clipStructures(this.landmark.group)
+        this.root.add(this.landmark.group)
+      }
       yield
-      if (site === 'salisbury') yield* this.ring(theme, random)
-      else if (site === 'quarry' || site === 'vault') yield* this.underground(theme, random, site === 'vault')
+      if (site === 'salisbury') {
+        if (!side) yield* this.ring(theme, random)
+      } else if (site === 'quarry' || site === 'vault') yield* this.underground(theme, random, site === 'vault')
       else if (site === 'hollow') yield* this.crystals(theme, random)
       else if (isle(site)) this.isle(site, random, radius)
       else this.sigil(theme.glow, 0, 0, site === 'shaft' ? 5.3 : 3.4, 0.028)

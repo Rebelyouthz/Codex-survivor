@@ -1,3 +1,4 @@
+import { gate, seals } from './paths.ts'
 import type { CombatSim } from './combat.ts'
 import { BUILDINGS, type Building, type Progression } from './progression.ts'
 import { isResource, type FieldWork } from './field.ts'
@@ -20,6 +21,21 @@ export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue
   const pins: Pin[] = []
   function add(p: Point, type: Pin['type'], label: string) {
     pins.push({ x: p.x, y: p.y, type, label })
+  }
+  if (sim.passage) {
+    add(gate, 'passage', sim.passage.clear ? 'Open passage' : 'Sealed arch')
+    if (sim.passage.archive)
+      seals.forEach((s, i) =>
+        add(
+          s,
+          'altar',
+          sim.passage!.glass
+            ? ['West mirror', 'Source', 'East mirror'][i]
+            : sim.passage!.wax[i]
+              ? 'Wax seal'
+              : 'Broken seal',
+        ),
+      )
   }
   for (const c of sim.chests) if (c.phase === sim.phase && c.openedAt < 0) add(c, 'chest', 'Chest')
   for (const c of sim.caches) if (c.phase === sim.phase && c.openedAt < 0) add(c, 'chest', 'Cache')
@@ -45,6 +61,7 @@ export function eliasObjective(p: Progression, sim: CombatSim, pod?: Point) {
     return eliasFire
 }
 export function sectorName(sim: CombatSim) {
+  if (sim.passage) return sim.passage.name
   return sim.perimeter ? 'Hideout & woods' : sim.endless ? 'Endless' : missions[sim.stage - 1].places[sim.phase - 1]
 }
 /** North is -y, matching the compass. Use the same metre scale for both axes. */

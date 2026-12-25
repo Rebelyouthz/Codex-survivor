@@ -1,3 +1,4 @@
+import { validGem, socketable } from './paths.ts'
 import { affordable, isProvision, PACKED_AT_ONCE, PROVISIONS, type ProvisionId } from './provisions.ts'
 import { reached, SEALED, SEALED_IDS, TALLIES, type Tally } from './arsenal.ts'
 import { normalizeThreat, STAGES, THREAT_MAX, threatPay, upgradeCost } from './threat.ts'
@@ -335,6 +336,7 @@ export type Item = {
   level: number
   rarity: Rarity
   tier: number
+  socket?: number | null
   runeId?: string
   protected?: boolean
   mods: Partial<Record<ModSlot, string>>
@@ -355,6 +357,7 @@ export function spares({ inventory }: Bag, base: Item) {
         i.id !== base.id &&
         i.kind === base.kind &&
         i.rarity === base.rarity &&
+        i.socket === undefined &&
         !i.runeId &&
         !Object.keys(i.mods).length &&
         !taken.has(i.id),
@@ -660,6 +663,16 @@ export type ProgressionState = {
   deeds: Tally
   veteranControls: boolean
   version: 2
+  paths: {
+    fragments: number
+    stones: number[]
+    run: string
+    stage: number
+    rooms: number
+    pending: boolean
+    archive: number
+    mirror: number
+  }
   unlockedStage: number
   /** Highest threat open on each map. A map won at its highest threat opens the next. */
   threat: number[]
@@ -756,6 +769,9 @@ function normalizeItems(raw: unknown) {
     items.set(item.id, {
       id: item.id,
       ...(item.protected === true ? { protected: true } : {}),
+      ...(socketable(ITEMS[item.kind].slot) && (item.socket === null || validGem(item.socket))
+        ? { socket: item.socket }
+        : {}),
       kind: item.kind,
       level: count(item.level, tier * LEVELS_PER_TIER) || 1,
       rarity: isOneOf(RARITIES, item.rarity) ? item.rarity : 'Common',
@@ -790,6 +806,7 @@ function normalizeItems(raw: unknown) {
 
 export function normalizeSave(raw: unknown): ProgressionState {
   const saved = record(raw)
+  const paths = record(saved.paths)
   const resources = record(saved.resources)
   const buildings = record(saved.buildings)
   const hero = record(saved.hero)
@@ -953,6 +970,16 @@ export function normalizeSave(raw: unknown): ProgressionState {
         ),
       ]),
     ) as Tally,
+    paths: {
+      fragments: count(paths.fragments),
+      stones: Array.from({ length: 21 }, (_, i) => count(list(paths.stones)[i])),
+      run: typeof paths.run === 'string' ? paths.run.slice(0, 100) : '',
+      stage: count(paths.stage, 4),
+      rooms: count(paths.rooms, 3),
+      pending: paths.pending === true && paths.rooms === 3 && count(paths.stage, 4) > 0,
+      archive: count(paths.archive, 3),
+      mirror: count(paths.mirror, 3),
+    },
     unlockedStage: Math.max(count(saved.unlockedStage, STAGES) || 1, wonThird(saved) ? 4 : 1),
     threat: normalizeThreat(saved.threat ?? [1, 2, 3].map((n) => Number(count(saved.unlockedStage, STAGES) > n))),
     resources: keyed(RESOURCES, (resource) => count(resources[resource])),
@@ -1889,9 +1916,86 @@ export class Progression {
       if (!isComplete(state, 'forge') || isMounted(state, id)) return false
       if (Object.values(state.inventory.equipped).includes(id)) return false
       const item = state.inventory.items.find((entry) => entry.id === id)
-      if (!item || item.protected) return false
+      if (!item || item.protected || item.socket !== undefined) return false
       state.inventory.items = state.inventory.items.filter((entry) => entry.id !== id)
       addStock(state, { scrap: item.tier + item.level - 1 })
+      return true
+    })
+  }
+
+  pathOpen(stage: number) {
+    const s = this.#state
+    return (
+      Number.isInteger(stage) &&
+      stage >= 1 &&
+      stage <= s.unlockedStage &&
+      (s.threat[stage - 1] > 0 || stage < s.unlockedStage || (stage === 4 && this.gizaUnlocked))
+    )
+  }
+  beginPath(stage: number, id: string) {
+    if (!this.pathOpen(stage) || !id || id.length > 100 || this.state.paths.pending || this.state.paths.run === id)
+      return false
+    return this.#change(({ paths }) => {
+      Object.assign(paths, { stage, run: id, rooms: 0 })
+      return true
+    })
+  }
+  bankRoom(id: string, room: number) {
+    return this.#change(({ paths }) => {
+      if (!id || paths.run !== id || room !== paths.rooms || room >= 3) return false
+      paths.fragments++
+      paths.rooms++
+      paths.pending = paths.rooms === 3
+      return true
+    })
+  }
+  takeStone(id: string, kind: number) {
+    return this.#change(({ paths }) => {
+      if (!paths.pending || id !== paths.run || ![0, 1, 2].includes(kind)) return false
+      paths.stones[3 * (paths.stage - 1) + kind]++
+      paths.pending = false
+      return true
+    })
+  }
+  vaultProgress(stage: number) {
+    return stage === 2 ? this.state.paths.mirror : this.state.paths.archive
+  }
+  archiveStep(step: number, stage = 1) {
+    if (![1, 2].includes(stage) || this.state.unlockedStage < stage) return false
+    const key = stage === 2 ? 'mirror' : 'archive'
+    return this.#change(({ paths }) => {
+      if (step !== paths[key] + 1 || step > 3) return false
+      paths[key] = step
+      return true
+    })
+  }
+  cutStone(n: number) {
+    return this.#change(({ paths }) => {
+      if (!validGem(n) || n >= 18 || paths.stones[n] < 3) return false
+      paths.stones[n] -= 3
+      paths.stones[n + 3]++
+      return true
+    })
+  }
+  fitStone(id: string, stone?: number) {
+    return this.#change((state) => {
+      const item = state.inventory.items.find((i) => i.id === id)
+      if (!item || !isComplete(state, 'forge') || !socketable(ITEMS[item.kind].slot)) return false
+      const { paths } = state
+      if (item.socket === undefined) {
+        if (stone !== undefined || paths.fragments < 3) return false
+        paths.fragments -= 3
+        item.socket = null
+      } else if (stone === undefined) {
+        if (item.socket === null) return false
+        paths.stones[item.socket]++
+        item.socket = null
+      } else {
+        if (!validGem(stone) || item.socket !== null || !paths.stones[stone]) return false
+        if (state.inventory.items.some((i) => i.socket != null && i.socket % 3 === stone % 3)) return false
+        paths.stones[stone]--
+        item.socket = stone
+      }
       return true
     })
   }

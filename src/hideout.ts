@@ -364,6 +364,7 @@ export class HideoutPanel {
   private implant: keyof typeof IMPLANTS = 'infrared-optics'
   survey?: () => HTMLElement | undefined
   /** Opens the machine with three wheels. */
+  cutting?: () => void
   reliquary?: () => void
   fitBody?: (canvas: HTMLCanvasElement, worn: Outfit, ranks?: CircuitRanks) => void
   /** `trial` is the socket of a part that is only being tried. */
@@ -1489,6 +1490,16 @@ export class HideoutPanel {
     }
     const bench = element('section', 'hideout-section hideout-bench')
     bench.append(filters)
+    if (this.cutting) {
+      const cut = row(
+        'Stone cutting',
+        this.progression.state.paths.fragments + ' fragments · Earn stones on side trails after each map victory.',
+        'stone',
+        'ready',
+      )
+      cut.actions.append(choice('stone-cutting', 'Sockets', undefined, this.cutting))
+      bench.append(cut.view)
+    }
     const w = this.progression.state.workshop
     if (!w.calibrated) {
       const wrap = this.progression.state.inventory.items.some((i) => i.kind === 'wrap')

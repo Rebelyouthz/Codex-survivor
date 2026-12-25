@@ -1,3 +1,14 @@
+import { paths, gems, gate, aligned, reflected } from './paths.ts'
+import {
+  PathView,
+  pathLinks,
+  inscription,
+  stoneChoice,
+  lapidary,
+  fractureText,
+  mirrorText,
+  glassPuzzle,
+} from './pathView.ts'
 import { refineCard } from './formPanel.ts'
 import type { Allocation } from './forms.ts'
 import { WardenView } from './wardenView.ts'
@@ -240,6 +251,8 @@ game.append(renderer.domElement)
 lightGuns(renderer)
 
 const scene = new THREE.Scene()
+const pathView = new PathView()
+scene.add(pathView)
 const camera = new THREE.PerspectiveCamera(54, 1, 0.1, 160)
 const world = new World(scene)
 const actors = new Actors(scene)
@@ -716,6 +729,12 @@ reloadButton.addEventListener('click', (event) => {
 controller.configure({ aimDeadzone: settings.aimDeadzone, swipes: true, buttonSpecial: !settings.swipes })
 
 function showScreen(next: Screen): void {
+  surface = undefined
+  archivePrompt = false
+  turns = [0, 0, 0]
+  slabOffset = misses = 0
+  showHint = false
+  pathView.visible = false
   haul = {}
   rescuePod = undefined
   trackRescue = false
@@ -867,7 +886,7 @@ function storageTrouble(kind: SaveTrouble) {
 function closeModal(): void {
   audio.stopVoice()
   modal.hidden = true
-  if (modalKind === 'reliquary') {
+  if (modalKind === 'reliquary' || modalKind === 'cutting') {
     modal.querySelector('.ascent')?.remove()
     refreshCamp()
     hideout.render()
@@ -1305,6 +1324,12 @@ function reliquary() {
   })
 }
 hideout.reliquary = reliquary
+hideout.cutting = () => {
+  workpiece = progression.state.inventory.items.findIndex(
+    (item) => item.id === progression.state.inventory.equipped.melee,
+  )
+  showModal('cutting', lapidary(progression, workpiece), true)
+}
 hideout.survey = () => {
   if (!sim?.perimeter) return
   return supplyMap(field, sim.player, (site) => {
@@ -1654,7 +1679,174 @@ function recordMode(active: CombatSim): RecordMode | undefined {
   return active.route ? (('map' + active.stage) as RecordMode) : undefined
 }
 
-function startRun(endless = false, short = false, perimeter = false): void {
+let surface: { run: CombatSim; field: FieldWork } | undefined
+let turns = [0, 0, 0]
+let slabOffset = 0,
+  misses = 0,
+  showHint = false,
+  workpiece = 0
+let archivePrompt = false
+function puzzle() {
+  if (!sim?.atArchive) return
+  if (sim.stage === 2) {
+    if (progression.vaultProgress(2) < 2) showModal('rubbing', glassPuzzle(turns, misses, showHint))
+    else
+      showModal(
+        'rubbing',
+        '<span class="kicker">GLASS RIDGE</span><h2 id="modal-heading">Mirror Aisle</h2><p>Clear three waves. At each pause, stand on the marked mirror when the beam reaches it. Both mirrors must reflect the light.</p><p>Keep your health and ammunition. The main gate stays sealed.</p><div class="modal-actions"><button data-path="enter" class="primary">Lower lift</button><button data-action="close">Leave</button></div>',
+      )
+    return
+  }
+  if (progression.vaultProgress(1) >= 2) {
+    showModal(
+      'rubbing',
+      `<span class="kicker">BENEATH SALISBURY</span><h2 id="modal-heading">Chalk Archive</h2>
+   <p>Save at least two of three wax seals. Draw charges away from the rings. Between waves, stand on a broken seal to mend it.</p>
+   <p>Health and ammunition carry over both ways. The main passage stays sealed.</p>
+   <div class="modal-actions"><button data-path="enter" class="primary">Descend</button><button data-action="close">Leave</button></div>`,
+    )
+  } else showModal('rubbing', inscription(slabOffset, misses, showHint))
+}
+function newField(run: CombatSim) {
+  const fresh = new FieldWork(false)
+  if (run.passage) fresh.nodes.length = 0
+  return fresh
+}
+function switchSide(run: CombatSim, terrain: FieldWork) {
+  sim = run
+  field = terrain
+  fieldView.bind(field)
+  actors.clear()
+  between = undefined
+  accumulator = 0
+  workTarget = undefined
+  working = miningVein = false
+  needRelease = true
+  hudSignature = ''
+  chartTick = -10
+  if (run.passage) {
+    renderedPhase = 0
+    changePhase()
+  } else {
+    renderedPhase = run.phase
+    const mission = missions[run.stage - 1]
+    travelTo(mission.biomes[run.phase - 1], seed, run.phase, run.arenaRadius)
+    element('hud-chapter').textContent = mission.title.toUpperCase()
+    element('hud-place').textContent = mission.places[run.phase - 1]
+  }
+  focus.set(run.player.x, 0, run.player.y)
+  view.copy(focus)
+  updateHud()
+}
+function restoreSurface(run: CombatSim) {
+  if (!surface || !surface.run.leaveArchive(run)) return
+  const previous = surface
+  surface = undefined
+  switchSide(previous.run, previous.field)
+}
+function pathHome(heading: string, detail: string) {
+  if (!sim?.passage) return
+  const trail = paths[sim.stage - 1]
+  const saved = progression.state.paths.rooms
+  showModal(
+    'trail-return',
+    `<span class="kicker">${trail.title}</span><h2 id="modal-heading">${heading}</h2><p>${detail}</p>
+ <p>${saved} / 3 fragments secured on this trail · ${progression.state.paths.fragments} in the Forge</p><div class="modal-actions"><button class="primary" data-action="hideout">Return to camp</button></div>`,
+  )
+}
+function showStoneChoice() {
+  if (progression.state.paths.pending) showModal('stone-choice', stoneChoice(progression.state.paths.stage), true)
+}
+function pathTick(run: CombatSim) {
+  const path = run.passage
+  if (!path || modalKind || run.status !== 'active') return
+  try {
+    if (path.archive) {
+      if (!path.crossed && !path.failed) return
+      const first = progression.vaultProgress(run.stage) === 2
+      if (!path.failed && first && !progression.archiveStep(3, run.stage)) throw Error()
+      restoreSurface(run)
+      if (path.failed) toast('Two seals broken · The Archive shuts until your next expedition.')
+      else {
+        audio.reward()
+        showModal(
+          'fracture',
+          `<span class="kicker">${first ? 'VAULT CARD · PERMANENT PASSIVE' : 'VAULT CLEARED'}</span><h2 id="modal-heading">${path.glass ? 'Mirror Stitch' : 'Chalk Fracture'}</h2><p>${path.glass ? mirrorText : fractureText}</p><p>Active now. No slot required.</p><button class="primary" data-action="close">Return to the surface</button>`,
+        )
+      }
+      return
+    }
+    if (path.clear && progression.state.paths.rooms === path.room) {
+      if (!progression.bankRoom(runId, path.room)) throw Error()
+      audio.reward()
+      toast(
+        'Fragment secured · ' +
+          (path.exit
+            ? 'Choose your stone beyond the gate'
+            : '+18% HP and ammo beyond gate · ' + paths[run.stage - 1].danger[path.room + 1]),
+      )
+    }
+    if (!path.crossed) return
+    if (path.exit) showStoneChoice()
+    else if (run.advanceRoom()) {
+      audio.impact('fall')
+      switchSide(run, newField(run))
+    }
+  } catch {
+    showModal(
+      'path-warning',
+      '<h2 id="modal-heading">Could not save</h2><p>Check browser storage. The reward stays here.</p><button data-action="close">Try again</button>',
+    )
+  }
+}
+function pathControls(target: HTMLButtonElement) {
+  const d = target.dataset
+  if (d.trail !== undefined && modalKind === 'deploy') {
+    const stage = Number(d.trail)
+    if (!progression.pathOpen(stage) || progression.state.paths.pending) return
+    selectedStage = stage
+    startRun(false, false, false, true)
+  } else if (d.path === 'claim' && modalKind === 'deploy') showStoneChoice()
+  else if (d.stone !== undefined && modalKind === 'stone-choice') {
+    if (!progression.takeStone(progression.state.paths.run, Number(d.stone))) return
+    audio.reward()
+    if (sim?.passage)
+      pathHome('Stone secured', gems[Number(d.stone)] + ' · Visit Stone cutting in the Forge to fit your stone.')
+    else titleRunSelector()
+  } else if (modalKind === 'cutting') {
+    const item = progression.state.inventory.items[workpiece]
+    if (d.workpiece !== undefined) workpiece = Number(d.workpiece)
+    else if (d.fit !== undefined && item && progression.fitStone(item.id, d.fit === '' ? undefined : Number(d.fit)))
+      audio.reward()
+    else if (d.cut !== undefined && progression.cutStone(Number(d.cut))) audio.reward()
+    showModal('cutting', lapidary(progression, workpiece), true)
+  } else if (modalKind === 'rubbing' && sim?.atArchive) {
+    if (d.dial !== undefined && sim.stage === 2) {
+      const n = Number(d.dial)
+      turns[n] = (turns[n] + 1) % 4
+    }
+    if (d.slab !== undefined) slabOffset = Math.min(5, Math.max(0, slabOffset + Number(d.slab)))
+    if (d.path === 'hint') showHint = true
+    if (d.path === 'seal') {
+      if (sim.stage === 2 ? !reflected(turns) : !aligned(slabOffset)) misses++
+      else if (progression.archiveStep(2, sim.stage)) audio.reward()
+    }
+    if (d.path === 'enter') {
+      const inside = sim.enterArchive(progression.vaultProgress(sim.stage) >= 2)
+      if (!inside) return
+      surface = { run: sim, field }
+      closeModal()
+      switchSide(inside, newField(inside))
+      return
+    }
+    puzzle()
+  }
+}
+
+function startRun(endless = false, short = false, perimeter = false, trail = false): void {
+  if (trail && (!progression.pathOpen(selectedStage) || progression.state.paths.pending)) return
+  const attempt = crypto.randomUUID?.() ?? Date.now() + '-' + Math.random()
+  if (trail && !progression.beginPath(selectedStage, attempt)) return
   if (perimeter && !canReturn(progression.state)) {
     enterIntro()
     return
@@ -1667,7 +1859,7 @@ function startRun(endless = false, short = false, perimeter = false): void {
   showScreen(perimeter ? 'camp' : 'run')
   trial = short
   pendingScenes.length = 0
-  if (!trial && !perimeter && !endless) pendingScenes.push(chapterKey(selectedStage, 'entry'))
+  if (!trail && !trial && !perimeter && !endless) pendingScenes.push(chapterKey(selectedStage, 'entry'))
   hudSignature = ''
   tray.reset()
   finds.clear()
@@ -1675,7 +1867,7 @@ function startRun(endless = false, short = false, perimeter = false): void {
   gaugeLine.hidden = !settings.gauge
   gaugeLine.textContent = ''
   seed = Math.floor(Math.random() * 0x7fff_ffff)
-  runId = crypto.randomUUID?.() ?? Date.now() + '-' + seed
+  runId = attempt
   const ranged = profile.inventory.items.find((item) => item.id === profile.inventory.equipped.ranged)
   const melee = profile.inventory.items.find((item) => item.id === profile.inventory.equipped.melee)
   const rune = profile.inventory.items.find((item) => item.id === ranged?.runeId)
@@ -1697,9 +1889,9 @@ function startRun(endless = false, short = false, perimeter = false): void {
           ? 'ice'
           : 'standard'
   loadoutAmmoLabel = AMMUNITION[ammo]?.label ?? 'Standard'
-  const route = !perimeter && !short && !endless
+  const route = !trail && !perimeter && !short && !endless
   let taken: ProvisionId[] = []
-  if (!perimeter && !trial)
+  if (!trail && !perimeter && !trial)
     try {
       taken = progression.shoulder()
     } catch {
@@ -1708,12 +1900,14 @@ function startRun(endless = false, short = false, perimeter = false): void {
   trackedSupply = undefined
   if (perimeter) localCamp = new FieldWork(true, 0, profile.depleted)
   field = perimeter ? localCamp : new FieldWork(false, route ? 1 : 0)
+  if (trail) field.nodes.length = 0
   field.spill = perimeter ? undefined : spillGoods
   fieldView.bind(field)
   pack.clear()
   for (const id of taken) finds.show('packed-' + id, id, 'uncommon', PROVISIONS[id].gain, PROVISIONS[id].title)
   sim = new CombatSim({
     ...heroKit(progression, ammo, taken),
+    passage: trail ? 'trail' : undefined,
     perimeter,
     oneHand: settings.oneHand && profile.stats.deaths > 0,
     route,
@@ -1777,13 +1971,15 @@ function startRun(endless = false, short = false, perimeter = false): void {
   updateHud()
   if (!endless && compactGraphics && !sim.oneHand) narrator.once(narration.aim, 'Narrator', false)
   toast(
-    endless
-      ? 'Endless · survive as long as you can'
-      : sim.oneHand
-        ? 'One hand · Move to engage. Liv aims and attacks.'
-        : padMenus.active || compactGraphics
-          ? 'Move with the left stick. Push the right stick outward to strike.'
-          : 'Aim with the mouse and hold the left mouse button.',
+    trail
+      ? 'Clear every wave, then walk through the arch.'
+      : endless
+        ? 'Endless · survive as long as you can'
+        : sim.oneHand
+          ? 'One hand · Move to engage. Liv aims and attacks.'
+          : padMenus.active || compactGraphics
+            ? 'Move with the left stick. Push the right stick outward to strike.'
+            : 'Aim with the mouse and hold the left mouse button.',
   )
 }
 
@@ -1854,6 +2050,20 @@ function changePhase(): void {
   renderedPhase = sim.phase
   const mission = missions[sim.stage - 1]
   const biome = mission.biomes[renderedPhase - 1]
+  if (sim.passage) {
+    const place = sim.passage.archive ? 'Hidden vault' : paths[sim.stage - 1].title
+    travelTo(
+      sim.passage.glass ? 'desert' : sim.passage.archive ? 'vault' : biome,
+      seed ^ 0xad02,
+      renderedPhase,
+      sim.arenaRadius,
+      true,
+    )
+    coverPlace(place.toUpperCase(), sim.passage.name)
+    element('hud-chapter').textContent = place.toUpperCase()
+    element('hud-place').textContent = sim.passage.name
+    return
+  }
   if (sim.route && renderedPhase > 1) {
     way.begin(sim.stage === 1 && !calmMotion.matches ? descentDuration : 0)
     element('crossing').className = way.stairs ? 'shaft' : ''
@@ -1969,7 +2179,16 @@ function tellWait(on: boolean) {
 }
 const pendingScenes: string[] = []
 function campaignBeats(active: CombatSim) {
-  if (way.left || trial || active.endless || active.perimeter || modalKind || claiming || active.status !== 'active')
+  if (
+    active.passage ||
+    way.left ||
+    trial ||
+    active.endless ||
+    active.perimeter ||
+    modalKind ||
+    claiming ||
+    active.status !== 'active'
+  )
     return
   if (active.enemies.some((e) => e.active && e.kind === 'boss')) {
     const key = chapterKey(active.stage, 'boss')
@@ -2249,6 +2468,42 @@ function updateHud(): void {
     goal = 'Reach the sealed capsule'
     guide = direction(player, rescue)
   }
+  if (sim.passage) {
+    const a = sim.passage
+    const left = a.units.length - a.sent + sim.enemyCount
+    changeText('phase', a.archive ? 'HIDDEN VAULT' : 'ROOM ' + (a.room + 1) + ' / 3')
+    kind = a.clear ? 'PASSAGE OPEN' : 'WAVE ' + Math.max(1, a.wave) + ' / ' + a.waves
+    goal = a.clear
+      ? a.exit
+        ? 'Walk through the arch'
+        : 'Next · ' + paths[sim.stage - 1].rooms[a.room + 1]
+      : a.archive
+        ? 'Wax seals · ' + a.intact + ' / 3'
+        : a.name + ' · ' + left + ' left'
+    guide = a.clear
+      ? !a.armed
+        ? 'Step away, then cross'
+        : direction(player, gate)
+      : a.archive
+        ? a.intact < 3
+          ? 'Stand on red between waves to mend'
+          : 'Lure charges away from the seals'
+        : paths[sim.stage - 1].danger[a.room] + ' · ' + a.room + ' fragments secured'
+    if (a.glass && !a.clear) {
+      goal = 'Mirrors · ' + a.reflected + ' / 2'
+      guide = a.lighting
+        ? 'Hold ' + (a.mirror === 0 ? 'west' : 'east') + ' · ' + ((180 - a.beam) / 60).toFixed(1) + ' s'
+        : 'Defeat the sentries'
+    }
+    goalPoint = a.clear ? gate : sim.enemies.find((e) => e.active)
+    hide(bar, false)
+    setProgress('objective-progress', a.units.length - left, a.units.length)
+  }
+  if (sim.atArchive && !archivePrompt) {
+    kind = sim.stage === 2 ? 'ANIMALS IN THE GLASS' : 'A HAND IN THE CHALK'
+    goal = sim.stage === 2 ? 'Examine the discs' : 'Examine the split slab'
+    guide = 'Stop beside the stone'
+  }
   if (screen === 'run' && (sim.tick < chartTick || sim.tick - chartTick >= 8)) {
     chartTick = sim.tick
     drawSurvey(miniCanvas, sim, fieldPins(sim, field, echo, rescue), goalPoint)
@@ -2327,6 +2582,17 @@ const gateHints: Record<string, [string, string]> = {
 }
 function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
   if (!sim) return
+  if (sim.passage?.archive) {
+    if (outcome === 'extract') sim.passage.wax.fill(false)
+    restoreSurface(sim)
+    if (sim.passage) return
+  } else if (sim.passage) {
+    pathHome(
+      outcome === 'death' ? 'Trail lost' : 'Trail left',
+      'Completed rooms keep their fragments. The next trail begins at the first gate.',
+    )
+    return
+  }
   const { score, level, stage, endless, securedLoot, elapsed, endReason } = sim
   if (!sim.perimeter) saveReport(gauge, stage, endless)
   const finalHp = Math.max(0, sim.player.health),
@@ -2813,6 +3079,12 @@ function showJournal(page: JournalPage = 'Map') {
   )
   const body = modalContent.querySelector('.log-body')!
   if (page === 'Map') {
+    if (active.canFindArchive && progression.vaultProgress(active.stage)) {
+      const chalk = document.createElement('p')
+      chalk.textContent =
+        (active.stage === 2 ? 'Glass discs · ' : 'Chalk print · ') + direction(active.player, active.vaultSite)
+      body.append(chalk)
+    }
     body.append(mapView(active, fieldPins(active, field, echo, rescue), goalPoint))
     const objective = document.createElement('p')
     objective.textContent = element('objective').textContent
@@ -3327,6 +3599,7 @@ function titleRunSelector(): void {
     '<span class="kicker">MISSIONS</span><h2 id="modal-heading">Choose expedition</h2><div class="cards">' +
       list +
       '</div>' +
+      pathLinks(progression) +
       provisionRow() +
       '<div class="modal-actions"><button class="secondary" data-action="close">Back</button></div>',
     true,
@@ -3387,6 +3660,18 @@ document.addEventListener(
 document.addEventListener('click', async (event) => {
   const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button') : null
   if (!target || target.disabled || claiming || (way.left && !modalKind)) return
+  if (
+    target.matches(
+      '[data-path],[data-dial],[data-slab],[data-workpiece],[data-stone],[data-fit],[data-cut],[data-trail]',
+    )
+  ) {
+    try {
+      pathControls(target)
+    } catch {
+      toast('Could not save. Check device storage.')
+    }
+    return
+  }
   if (target.dataset.log && modalKind === 'logbook') {
     showJournal(target.dataset.log as JournalPage)
     return
@@ -3675,7 +3960,7 @@ document.addEventListener('keydown', (event) => {
   }
   if (event.code === 'Escape') {
     if (
-      ['recall', 'unlock'].includes(modalKind) ||
+      ['recall', 'unlock', 'stone-choice', 'trail-return'].includes(modalKind) ||
       modalKind === 'cards' ||
       modalKind === 'story' ||
       modalKind === 'home'
@@ -4695,6 +4980,19 @@ function frame(now: number): void {
           continue
         }
         if (active.status === 'active') {
+          if (!active.atArchive) archivePrompt = false
+          if (active.atArchive && !archivePrompt && (input.interact || Math.hypot(input.moveX, input.moveY) < 0.12)) {
+            try {
+              if (!progression.vaultProgress(active.stage)) progression.archiveStep(1, active.stage)
+              archivePrompt = true
+              puzzle()
+              accumulator = 0
+              break
+            } catch {
+              archivePrompt = true
+              toast('Could not record the print. Check device storage.')
+            }
+          }
           const near = updateField(active.player, step, !!input.interact)
           if (panelOpen || modalKind || claiming) {
             accumulator = 0
@@ -4846,6 +5144,7 @@ function frame(now: number): void {
           audio.fieldCue(cue)
           if ((cue === 'megalith-crash' || cue === 'pistol') && settings.shake && !calmMotion.matches) shake = 0.17
         }
+      if (active.passage) pathTick(active)
       if (!active.perimeter) changePhase()
       campaignBeats(active)
       if (active.status === 'chest') {
@@ -4896,6 +5195,7 @@ function frame(now: number): void {
     }
     gauge.to('bodies', performance.now())
   }
+  pathView.sync(screen === 'run' ? sim : undefined, delta)
   audio.hum(
     screen === 'run' && !way.left && !modalKind && !panelOpen && !claiming ? actors.flies.hum : 0,
     actors.flies.side,

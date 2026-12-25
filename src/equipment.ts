@@ -1,3 +1,4 @@
+import { gemBonus } from './paths.ts'
 import { LEVELS_PER_TIER, RARITIES, type Item } from './progression.ts'
 import type { WeaponId } from './combat.ts'
 
@@ -42,12 +43,16 @@ export const GEAR = {
 export const quality = (item?: Item) =>
   item ? (item.level - 1) * GEAR.level + RARITIES.indexOf(item.rarity) * GEAR.rarity : 0
 export function weaponBonuses(items: readonly Item[], item?: Item) {
+  const stone = item?.socket
+  const factor = stone == null ? 1 : 1 + gemBonus(stone, true) / 100
   const fitted = items
     .filter((part) => part.id === item?.runeId || Object.values(item?.mods ?? {}).includes(part.id))
     .reduce((bonus, part) => bonus + quality(part) * GEAR.fitted + GEAR.piece, 0)
   return {
-    damage: GEAR.base + quality(item) + fitted + Number(!!(item?.mods.edge || item?.mods.barrel)) * GEAR.edge,
-    speed: item?.mods.wrap || item?.mods.muzzle ? GEAR.speed : 1,
+    damage:
+      (stone != null && stone % 3 !== 1 ? factor : 1) *
+      (GEAR.base + quality(item) + fitted + Number(!!(item?.mods.edge || item?.mods.barrel)) * GEAR.edge),
+    speed: (stone != null && stone % 3 !== 0 ? factor : 1) * (item?.mods.wrap || item?.mods.muzzle ? GEAR.speed : 1),
     magazine: item?.mods.magazine ? GEAR.magazine : 0,
     precision: item?.mods.sight ? GEAR.sight : 1,
   }

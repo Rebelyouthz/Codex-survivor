@@ -1,3 +1,4 @@
+import { Passage, seals, handSite, glassSite } from './paths.ts'
 import {
   points,
   spent,
@@ -245,6 +246,9 @@ export interface InputFrame {
 }
 
 export interface CombatOptions {
+  passage?: 'trail' | 'archive'
+  chalkFracture?: boolean
+  mirrorStitch?: boolean
   ringbreaker?: boolean
   wardenFinales?: boolean
   ownedKinds?: readonly string[]
@@ -2071,7 +2075,8 @@ export class CombatSim {
 
   /** Set out the caches and traps of a sector. The game calls it again once the scenery stands, so nothing grows inside a rock. */
   furnish(phase: number, clear?: (x: number, y: number, radius: number) => boolean) {
-    if (!this.expedition || this.perimeter || this.pursuit || !this.profileRun || this.trainingOpening) return
+    if (this.passage || !this.expedition || this.perimeter || this.pursuit || !this.profileRun || this.trainingOpening)
+      return
     const keep = [
       ...this.objectives.map((o) => ({ x: o.x, y: o.y, clear: 3.6 })),
       ...this.urns.filter((u) => u.phase === phase).map((u) => ({ x: u.x, y: u.y, clear: 1.6 })),
@@ -2782,7 +2787,127 @@ export class CombatSim {
   private runeDamage = 0
   private runeMove = 0
 
+  readonly passage?: Passage
+  private readonly origin: CombatOptions
+  private visitedArchive = false
+  private child?: CombatSim
+  chalkFracture = false
+  mirrorStitch = false
+  private mirrorReady = 0
+  get vaultSite() {
+    return this.stage === 2 ? glassSite : handSite
+  }
+  private chalkHits = 0
+  private chalkReady = 0
+  get canFindArchive() {
+    return (
+      this.route &&
+      ((this.stage === 1 && this.phase === 1) || (this.stage === 2 && this.phase === 2)) &&
+      !this.visitedArchive &&
+      !this.guardian?.foe &&
+      this.status === 'active' &&
+      !this.trial
+    )
+  }
+  get atArchive() {
+    return this.canFindArchive && Math.hypot(this.player.x - this.vaultSite.x, this.player.y - this.vaultSite.y) < 1.9
+  }
+  private transferStock(other: CombatSim) {
+    Object.assign(other.magazines, this.magazines)
+    Object.assign(other.reserves, this.reserves)
+    other.player.weapon = this.currentWeapon
+    other.player.health = this.player.health
+    other.player.specialCooldown = this.player.specialCooldown
+    other.player.reloadTimer = this.player.reloadTimer
+    other.reloadRack = this.reloadRack
+    other.syncWeapon()
+  }
+  enterArchive(solved: boolean) {
+    if (!this.atArchive || !solved) return
+    this.visitedArchive = true
+    const inside = new CombatSim({
+      ...this.origin,
+      seed: this.pathSeed ^ 0xd69ee8,
+      passage: 'archive',
+      route: false,
+      traceScenery: undefined,
+      sweepScenery: undefined,
+    })
+    inside.loadout.splice(0, Infinity, ...this.loadout)
+    inside.level = this.level
+    inside.player.maxHealth = this.player.maxHealth
+    Object.assign(inside.cardLevels, this.cardLevels)
+    Object.assign(inside.activePowerLevels, this.activePowerLevels)
+    Object.assign(inside.allocations, this.allocations)
+    Object.assign(inside.quality, this.quality)
+    this.transferStock(inside)
+    this.child = inside
+    return inside
+  }
+  leaveArchive(inside: CombatSim) {
+    if (!this.child || inside !== this.child) return false
+    const a = inside.passage!
+    if (!a.crossed && !a.failed && inside.status !== 'dead') return false
+    inside.transferStock(this)
+    this.child = undefined
+    this.player.invulnerable = 0.85
+    if (inside.status === 'dead') {
+      this.status = 'dead'
+      this.fallenTo = inside.fallenTo
+    } else if (a.crossed && !a.failed) {
+      if (!a.glass) this.chalkFracture = true
+      else if (!this.mirrorStitch) {
+        this.mirrorStitch = true
+        this.manualSlots = Math.min(11, this.manualSlots + 1)
+      }
+    }
+    return true
+  }
+  private runPassage(path: Passage) {
+    const wasClear = path.clear
+    let heavy = 0
+    for (const e of this.activeEnemies) if (e.kind === 'ram' || e.kind === 'brute' || e.kind === 'seer') heavy++
+    path.step(this.player, this.activeEnemies.length, heavy, ({ kind, hp }) => {
+      const bearing = Math.atan2(-this.player.y, -this.player.x)
+      const angle =
+        Math.hypot(this.player.x, this.player.y) > this.arenaRadius - 9
+          ? bearing + (this.random() - 0.5) * 2.1
+          : this.random() * TWO_PI
+      if (!this.spawnEnemy(kind, 7 + this.random() * 1.5, angle)) return false
+      const e = this.activeEnemies.at(-1)!
+      e.maxHealth = e.health = hp
+      e.swarm = false
+      this.dressUp(e)
+      e.radius = ENEMIES[kind].radius
+      return true
+    })
+    if (!wasClear && path.clear) {
+      for (let i = this.activeProjectiles.length - 1; i >= 0; i--) this.releaseProjectile(i, this.activeProjectiles[i])
+    }
+  }
+  advanceRoom() {
+    if (!this.passage?.advance()) return false
+    this.phase++
+    this.arsenal.clear()
+    this.clearForms()
+    for (let i = this.activeProjectiles.length - 1; i >= 0; i--) this.releaseProjectile(i, this.activeProjectiles[i])
+    for (const p of this.activePickups) {
+      p.active = false
+      this.pickupFree.push(p.id)
+    }
+    this.activePickups.length = 0
+    this.player.x = 0
+    this.player.y = 4
+    this.player.invulnerable = 1
+    this.player.health = Math.min(this.player.maxHealth, this.player.health + Math.ceil(this.player.maxHealth * 0.18))
+    this.refillAmmo(0.2)
+    return true
+  }
   constructor(options: CombatOptions = {}) {
+    this.origin = options
+    this.chalkFracture = !!options.chalkFracture
+    this.mirrorStitch = !!options.mirrorStitch
+
     this.randomState = (options.seed ?? 732123) >>> 0 || 732123
     this.pathSeed = this.randomState
     this.scatterState = (this.randomState ^ 0x9e3779b9) >>> 0 || 0x51ed27
@@ -2791,18 +2916,31 @@ export class CombatSim {
     this.threat = options.route ? limit(Math.floor(finite(options.threat ?? 0, 0)), 0, THREAT_MAX) : 0
     this.perimeter = options.perimeter === true
     this.pursuit = !this.perimeter && options.pursuit === true
-    this.route = !!options.route && !this.perimeter && !this.pursuit && !options.endless
+    if (options.passage && !this.pursuit && !this.perimeter && !options.endless)
+      this.passage = new Passage(this.stage, options.passage === 'archive')
+    this.route = !this.passage && !!options.route && !this.perimeter && !this.pursuit && !options.endless
     this.finaleAvailable = this.route && !options.trainingOpening && !!options.wardenFinales
     if (this.route && this.stage === 1 && options.ringbreaker) this.guardian = new RingDuel()
     this.ownedKinds = options.ownedKinds ?? []
     this.fieldGuns = options.fieldGuns ?? []
-    this.arenaRadius = this.perimeter ? FIELD_RADIUS : this.pursuit ? 55 : this.route ? CAMPAIGN_RADIUS : 28
+    this.arenaRadius = this.passage
+      ? 16
+      : this.perimeter
+        ? FIELD_RADIUS
+        : this.pursuit
+          ? 55
+          : this.route
+            ? CAMPAIGN_RADIUS
+            : 28
     this.unlockedManuals = options.unlockedManuals ?? (this.route ? [] : undefined)
     this.endless = !this.perimeter && options.endless === true
-    this.duration = this.perimeter || this.pursuit ? Infinity : Math.max(3, finite(options.duration ?? 900, 900))
+    this.duration =
+      this.passage || this.perimeter || this.pursuit ? Infinity : Math.max(3, finite(options.duration ?? 900, 900))
     this.expedition = this.perimeter || this.pursuit || options.expedition === true
     this.urns =
-      this.expedition && !this.perimeter && !this.pursuit ? vessels(this.pathSeed, this.stage, this.route) : []
+      this.expedition && !this.passage && !this.perimeter && !this.pursuit
+        ? vessels(this.pathSeed, this.stage, this.route)
+        : []
     this.fortune = stream(this.pathSeed ^ 0x2545f491)
     this.nest = stream(this.pathSeed ^ 0x7f4a7c15)
     this.pockets = stream(this.pathSeed ^ 0x3c6ef372)
@@ -2828,7 +2966,7 @@ export class CombatSim {
     this.oneHand = !!options.oneHand
     this.canDash = veteran || (options.profileLevel ?? 1) >= 2 || this.skills.includes('dash')
     this.canSpecial = veteran || (options.profileLevel ?? 1) >= 3 || this.skills.includes('finisher')
-    this.manualSlots = veteran ? 11 : 2 + Number(this.skills.includes('harness'))
+    this.manualSlots = veteran ? 11 : 2 + Number(this.skills.includes('harness')) + Number(this.mirrorStitch)
     this.automaticSlots = veteran
       ? 6
       : 2 + Number(this.skills.includes('relay')) + Number(this.skills.includes('duplex'))
@@ -2970,7 +3108,7 @@ export class CombatSim {
       weapon: primary,
       blocking: false,
     }
-    if (this.perimeter || this.pursuit) {
+    if (this.passage || this.perimeter || this.pursuit) {
       this.objectives = []
       return
     }
@@ -3167,6 +3305,7 @@ export class CombatSim {
 
   step(input: InputFrame): void {
     this.events.length = 0
+    if (this.child || this.passage?.crossed || this.passage?.failed) return
     if (this.finale && this.status === 'active') return this.closeFight(this.finale, input)
     if (this.status === 'surge') {
       this.tick++
@@ -3315,6 +3454,8 @@ export class CombatSim {
         this.spawnEnemy('grunt', 5)
         this.spawnEnemy('grunt', 6)
       }
+    } else if (this.passage) {
+      this.runPassage(this.passage)
     } else if (!this.perimeter) {
       if (!this.guardian?.foe) this.updatePacing()
       if (this.expedition) this.updateRift()
@@ -3331,6 +3472,16 @@ export class CombatSim {
     if (this.finale || this.status !== 'active') return
     this.updateEnemies()
     if (this.perimeter) this.boundFieldEnemies()
+    // A charge or knockback must never leave a necessary kill beyond the room.
+    if (this.passage)
+      for (const e of this.activeEnemies) {
+        const d = Math.hypot(e.x, e.y)
+        if (d > this.arenaRadius - e.radius) {
+          const scale = (this.arenaRadius - e.radius) / d
+          e.x *= scale
+          e.y *= scale
+        }
+      }
     if (this.finale || this.status !== 'active') return
     this.updateProjectiles()
     if (this.finale || this.status !== 'active') return
@@ -3346,7 +3497,7 @@ export class CombatSim {
       this.endReason = 'timeout'
       this.status = 'dead'
     }
-    if (this.status === 'active' && this.xp >= this.xpRequired) {
+    if (!this.passage?.archive && this.status === 'active' && this.xp >= this.xpRequired) {
       if (!this.expedition) this.openCards()
       else {
         this.status = 'surge'
@@ -6036,6 +6187,16 @@ export class CombatSim {
           vy = enemy.chargeY ?? 0
         enemy.x += vx * dt * 16
         enemy.y += vy * dt * 16
+        if (this.passage?.archive) {
+          const index = seals.findIndex(
+            (s, i) => this.passage!.wax[i] && Math.hypot(enemy.x - s.x, enemy.y - s.y) < 1.1,
+          )
+          if (index >= 0) {
+            this.passage.wax[index] = false
+            enemy.chargeTime = 0
+            this.emit('explosion', enemy.x, enemy.y, 0.4, 1)
+          }
+        }
         if (distance < enemy.radius + player.radius + 0.18) {
           if (this.parryTimer > 0 && this.facing(-vx, -vy)) {
             this.parry(spec.damage)
@@ -6867,6 +7028,56 @@ export class CombatSim {
     }
     if (enemy.health <= 0)
       this.kill(enemy, weapon, element, dx, dy, zone, contact?.powerId, source, eccentricity, impact)
+    if (
+      this.mirrorStitch &&
+      this.tick >= this.mirrorReady &&
+      weapon !== 'katana' &&
+      weapon !== 'enemy' &&
+      source === weapon &&
+      !contact?.powerId
+    ) {
+      const other = this.nearestEnemy(enemy.x, enemy.y, 4, new Set([enemy.id]))
+      if (other) {
+        this.mirrorReady = this.tick + 54
+        const d = Math.hypot(other.x - enemy.x, other.y - enemy.y) || 1
+        const vx = (other.x - enemy.x) / d,
+          vy = (other.y - enemy.y) / d
+        this.emitPower('shock', other.x, other.y, other.z + 0.7, d, vx, vy, 'electric')
+        this.hit(other, impact * 0.4, weapon, element, vx, vy, 'core', 'mirror')
+      }
+    }
+    if (
+      this.chalkFracture &&
+      !contact?.powerId &&
+      weapon !== 'enemy' &&
+      (source === weapon || source === 'air' || source === 'launch')
+    ) {
+      const armored = enemy.kind === 'brute' || enemy.kind === 'boss'
+      const fracture = armored
+        ? enemy.health <= enemy.maxHealth / 2 && enemy.health + impact > enemy.maxHealth / 2
+        : ++this.chalkHits % 6 === 0
+      if (fracture && this.tick >= this.chalkReady) {
+        this.chalkReady = this.tick + 180
+        const dist = (e: Enemy) => Math.hypot(e.x - enemy.x, e.y - enemy.y)
+        const targets = this.activeEnemies
+          .filter((e) => e !== enemy && dist(e) <= 2.8)
+          .sort((a, b) => dist(a) - dist(b))
+          .slice(0, 2)
+        for (const target of targets) {
+          const d = dist(target) || 1
+          this.hit(
+            target,
+            impact * 0.3,
+            weapon,
+            'physical',
+            (target.x - enemy.x) / d,
+            (target.y - enemy.y) / d,
+            'core',
+            'chalk',
+          )
+        }
+      }
+    }
   }
 
   /**
@@ -7237,6 +7448,7 @@ export class CombatSim {
     // In Endless the wardens hit harder with every minute, so survival has an end.
     damage *=
       BALANCE.incoming * (this.endless ? endlessThreat(this.elapsed, ENDLESS_SHARPENS) : threatDamage(this.threat))
+    if (this.passage) damage *= this.passage.archive ? 0.7 : 0.55
     damage *= 1 - 0.012 * this.grit
     damage *= 1 - Math.min(0.5, this.oath('keeper'))
     if (this.relic.id === 'whitewall') damage *= 0.45

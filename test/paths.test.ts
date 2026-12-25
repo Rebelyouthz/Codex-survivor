@@ -1,0 +1,221 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { CombatSim } from '../src/combat.ts'
+import { Progression, spares } from '../src/progression.ts'
+import { heroKit } from '../src/heroKit.ts'
+import { gate, paths, roster, handSite, Passage, aligned, gemBonus } from '../src/paths.ts'
+const idle = { moveX: 0, moveY: 0, aimX: 1, aimY: 0, attack: false }
+function veteran() {
+  const game = new Progression({ buildings: { forge: 9, hearth: 9 } })
+  game.findBlade()
+  game.finishRun({ stage: 1, xp: 50, outcome: 'victory' })
+  return game
+}
+test('trail rewards require a campaign win, current attempt and ordered rooms, survive a loss and never advance campaign', () => {
+  const fresh = new Progression()
+  assert.equal(fresh.beginPath(1, 'skip'), false)
+  const game = veteran()
+  const threat = game.state.threat
+  assert.equal(game.beginPath(2, 'early'), false)
+  assert.ok(game.beginPath(1, 'first'))
+  assert.equal(game.bankRoom('first', 1), false)
+  assert.ok(game.bankRoom('first', 0))
+  assert.equal(game.bankRoom('first', 0), false)
+  assert.ok(game.beginPath(1, 'second'))
+  assert.equal(game.bankRoom('first', 1), false)
+  for (let i = 0; i < 3; i++) assert.ok(game.bankRoom('second', i))
+  const saved = new Progression(game.state)
+  assert.equal(saved.beginPath(1, 'third'), false)
+  assert.equal(saved.takeStone('second', 3), false)
+  assert.ok(saved.takeStone('second', 0))
+  assert.equal(saved.takeStone('second', 0), false)
+  assert.equal(saved.state.paths.fragments, 4)
+  assert.deepEqual(saved.state.threat, threat)
+  assert.equal(saved.state.unlockedStage, 2)
+  assert.equal(saved.state.stats.victories, 1)
+})
+test('gem cutting, free removal, mount protection, saved weapon-only bonus and 3:1 fusion', () => {
+  const game = veteran()
+  const id = game.state.inventory.equipped.melee!
+  assert.ok(id)
+  assert.equal(game.fitStone(id), false)
+  for (let i = 0; i < 3; i++) {
+    const run = 'r' + i
+    game.beginPath(1, run)
+    for (let j = 0; j < 3; j++) game.bankRoom(run, j)
+    game.takeStone(run, 0)
+  }
+  const before = heroKit(game).bonuses
+  assert.ok(game.fitStone(id))
+  assert.ok(game.fitStone(id, 0))
+  const saved = new Progression(game.state)
+  const after = heroKit(saved).bonuses
+  assert.equal(after.katana.damage, before.katana.damage * 1.03)
+  assert.deepEqual(after.pistol, before.pistol)
+  assert.equal(saved.cutStone(0), false)
+  assert.equal(saved.salvageItem(id), false)
+  assert.equal(spares(saved.state, { ...saved.state.inventory.items[0], id: 'copy' }).length, 0)
+  assert.ok(saved.fitStone(id))
+  assert.equal(saved.state.paths.fragments, 6)
+  assert.ok(saved.cutStone(0))
+  assert.deepEqual(saved.state.paths.stones.slice(0, 4), [0, 0, 0, 1])
+  assert.equal(saved.cutStone(18), false)
+  assert.equal(gemBonus(18, true), 4.8)
+})
+test('twelve room budgets, caps and thresholds including walking away before a gate can open', () => {
+  for (let stage = 1; stage <= 4; stage++) {
+    const path = new Passage(stage)
+    for (let room = 0; room < 3; room++) {
+      assert.equal(
+        roster(stage, room).reduce((s, u) => s + u.hp, 0),
+        paths[stage - 1].hp[room],
+      )
+      const remaining: string[] = []
+      for (let frame = 0; frame < 10000 && !path.clear; frame++) {
+        path.step(gate, remaining.length, remaining.filter((x) => ['ram', 'brute', 'seer'].includes(x)).length, (u) => {
+          remaining.push(u.kind)
+          return true
+        })
+        assert.ok(remaining.length <= 18)
+        assert.ok(remaining.filter((x) => ['ram', 'brute', 'seer'].includes(x)).length <= 2)
+        if (frame % 36 === 0) remaining.shift()
+      }
+      assert.equal(path.wave, 3 + room)
+      assert.equal(path.sent, 44 + room * 12)
+      assert.ok(path.clear && !path.crossed)
+      path.step({ x: 0, y: 0 }, 0, 0, () => false)
+      path.step(gate, 0, 0, () => false)
+      assert.ok(path.crossed)
+      assert.equal(path.advance(), room < 2)
+    }
+  }
+})
+test('archive freezes the campaign and transfers injuries back, the passage remains locked', () => {
+  const sim = new CombatSim({ ...heroKit(veteran()), route: true, ringbreaker: true })
+  assert.equal(sim.enterArchive(true), undefined)
+  Object.assign(sim.player, handSite)
+  assert.equal(sim.enterArchive(false), undefined)
+  assert.equal(aligned(1), false)
+  const inside = sim.enterArchive(aligned(2))!
+  assert.ok(inside)
+  assert.equal(sim.leaveArchive(inside), false)
+  for (let i = 0; i < 150; i++) {
+    inside.step(idle)
+    sim.step(idle)
+  }
+  assert.equal(sim.tick, 0)
+  assert.equal(inside.tick, 150)
+  inside.player.health = 19
+  inside.passage!.wax = [false, false, true]
+  assert.ok(sim.leaveArchive(inside))
+  assert.equal(sim.chalkFracture, false)
+  assert.equal(sim.player.health, 19)
+  assert.equal(sim.player.invulnerable, 0.85)
+  assert.equal(sim.objectives[3].complete, false)
+  assert.equal(sim.enterArchive(true), undefined)
+})
+test('a live trail can be cleared with normal attack commands and never grants campaign victory', () => {
+  const sim = new CombatSim({
+    passage: 'trail',
+    profileLevel: 4,
+    expedition: true,
+    maxHealth: 20000,
+    damageMultiplier: 12,
+    oneHand: true,
+    seed: 231,
+  })
+  assert.ok(sim.passage)
+  assert.equal(sim.route, false)
+  for (let frame = 0; frame < 23000 && !sim.passage.clear; frame++) {
+    if (sim.status === 'cards') sim.chooseCard(sim.cardChoices[0].id)
+    const enemy = sim.enemies.find((e) => e.active)
+    const x = (enemy?.x ?? 0) - sim.player.x,
+      y = (enemy?.y ?? 0) - sim.player.y
+    const r = Math.hypot(x, y) || 1
+    sim.step({ ...idle, moveX: x / r, moveY: y / r, attack: true })
+  }
+  assert.ok(sim.passage.clear, JSON.stringify([sim.passage.sent, sim.kills, sim.status]))
+  assert.equal(sim.kills, 44)
+  assert.equal(sim.status, 'active')
+  assert.equal(sim.advanceRoom(), false)
+  Object.assign(sim.player, { x: 0, y: 0 })
+  sim.step(idle)
+  Object.assign(sim.player, gate)
+  sim.step(idle)
+  assert.ok(sim.advanceRoom())
+  assert.equal(sim.phase, 2)
+  assert.equal(sim.passage.wave, 0)
+})
+test('the two vault locks and rewards persist independently and cannot pay twice', () => {
+  const game = veteran()
+  assert.equal(game.archiveStep(3, 1), false)
+  assert.ok(game.archiveStep(1, 1))
+  assert.ok(game.archiveStep(2, 1))
+  assert.ok(game.archiveStep(1, 2))
+  const saved = new Progression(game.state)
+  assert.equal(saved.vaultProgress(1), 2)
+  assert.equal(saved.vaultProgress(2), 1)
+  const before = new CombatSim(heroKit(saved)).manualSlots
+  assert.ok(saved.archiveStep(3))
+  assert.equal(saved.archiveStep(3), false)
+  assert.ok(saved.archiveStep(2, 2))
+  assert.ok(saved.archiveStep(3, 2))
+  assert.equal(saved.archiveStep(3, 2), false)
+  const sim = new CombatSim(heroKit(new Progression(saved.state)))
+  assert.ok(sim.chalkFracture && sim.mirrorStitch)
+  assert.equal(sim.manualSlots, before + 1)
+  assert.equal(saved.state.unlockedStage, 2)
+})
+test('glass lift needs both reflections and a walk out, without altering the outer clock, ammo or quest', () => {
+  const outer = new CombatSim({ ...heroKit(veteran()), stage: 2, route: true })
+  Object.assign(outer.player, outer.vaultSite)
+  assert.equal(outer.enterArchive(true), undefined)
+  outer.phase = 2
+  const before = outer.manualSlots
+  const inside = outer.enterArchive(true)!
+  assert.ok(inside)
+  const a = inside.passage!
+  for (let i = 0; i < 1300; i++) a.step(gate, 0, 0, () => true)
+  assert.equal(a.wave, 1)
+  assert.equal(a.reflected, 0)
+  for (let i = 0; i < 3000 && !a.clear; i++) a.step({ x: a.reflected === 0 ? -4 : 4, y: 2 }, 0, 0, () => true)
+  assert.ok(a.clear)
+  assert.equal(a.reflected, 2)
+  assert.equal(outer.leaveArchive(inside), false)
+  a.step(gate, 0, 0, () => true)
+  assert.ok(outer.leaveArchive(inside))
+  assert.equal(outer.tick, 0)
+  assert.equal(outer.phase, 2)
+  assert.equal(outer.manualSlots, before + 1)
+  assert.equal(outer.player.magazine, inside.player.magazine)
+  assert.equal(outer.objectives[4].complete, false)
+  assert.equal(outer.enterArchive(true), undefined)
+})
+test('a cracked seal can be repaired in the lull, not while a ram is still alive', () => {
+  const path = new Passage(1, true)
+  path.wave = 1
+  path.sent = path.boundary
+  path.wax[0] = false
+  for (let i = 0; i < 100; i++) path.step({ x: -4, y: 2 }, 1, 1, () => false)
+  assert.equal(path.intact, 2)
+  for (let i = 0; i < 45; i++) path.step({ x: -4, y: 2 }, 0, 0, () => false)
+  assert.equal(path.intact, 3)
+})
+test('secondary hits cannot bounce back and pellets share the cooldown', () => {
+  const sim = new CombatSim({ passage: 'trail', chalkFracture: true, mirrorStitch: true })
+  for (let i = 0; i < 185; i++) sim.step(idle)
+  const [a, b, c] = sim.enemies.filter((e) => e.active)
+  for (const [i, e] of [a, b, c].entries())
+    Object.assign(e, { x: 1 + i, y: 1, health: 10000, maxHealth: 10000, kind: 'grunt' })
+  const fire = () => (sim as any).hit(a, 10, 'pistol', 'physical', 1, 0, 'core', 'pistol')
+  fire()
+  assert.ok(b.health < 10000)
+  assert.equal(c.health, 10000)
+  const once = b.health
+  for (let i = 0; i < 4; i++) fire()
+  assert.equal(b.health, once)
+  assert.equal(c.health, 10000)
+  fire()
+  assert.ok(c.health < 10000)
+  assert.ok(b.health < once)
+})
