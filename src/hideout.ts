@@ -43,10 +43,10 @@ import {
   surgery,
   type CircuitRanks,
 } from './clinic.ts'
-import { gemLabel } from './paths.ts'
+import { fittedGems, gemLabel } from './paths.ts'
 import { utcDay } from './coffer.ts'
 import { mountHome } from './mount.ts'
-import { gearGuide, isWearSlot, outfit, outfitStats, stitches, type Outfit } from './outfit.ts'
+import { gem, gearGuide, isWearSlot, outfit, outfitStats, stitches, type Outfit } from './outfit.ts'
 import { ATTRIBUTE_LABELS, renderAttributes, type Raised } from './attributes.ts'
 import { renderChests, type ChestDesk } from './chests.ts'
 import { renderDeck, type DeckDesk } from './deck.ts'
@@ -60,6 +60,10 @@ import { CIRCUITS, tuneCosts } from './talents.ts'
 import { lootIcon } from './rewards.ts'
 import {
   carried,
+  STANDS,
+  inspectStand,
+  BODY_SLOTS,
+  type Stand,
   contracts,
   HERO,
   ATTRIBUTE_CAPS,
@@ -84,6 +88,7 @@ import type { AmmoId } from './combat.ts'
 const TAB_LABELS = {
   build: 'Unlocks',
   arsenal: 'Equip',
+  outfits: 'Outfits',
   guns: 'Weapons',
   mods: 'Mods',
   improve: 'Workbench',
@@ -144,6 +149,7 @@ type EquipmentSlot = keyof typeof EQUIPMENT_LABELS
 const TAB_ART: Record<Tab, string> = {
   build: 'home',
   arsenal: 'bag',
+  outfits: 'armor',
   guns: 'pistol',
   mods: 'optic',
   improve: 'edge',
@@ -513,7 +519,7 @@ export class HideoutPanel {
       hatchery: ['pets', 'station'],
       forge: ['forge', 'improve', 'station'],
       shop: ['market', 'supply', 'surgery'],
-      stash: ['arsenal', 'guns', 'mods', 'improve'],
+      stash: ['arsenal', 'outfits', 'guns', 'mods', 'improve'],
       ripperdoc: ['character', 'station'],
     }
     return tabs[this.station]
@@ -526,6 +532,7 @@ export class HideoutPanel {
       this.inventoryPage = 0
       this.original = false
     }
+    this.standPrompt = undefined
     this.activeTab = tab
     this.root.scrollTop = 0
     this.message = message
@@ -586,6 +593,7 @@ export class HideoutPanel {
     const views = {
       build: () => this.renderBuild(),
       arsenal: () => this.gearRoom(),
+      outfits: () => this.outfits(),
       guns: () => this.gearRoom(),
       mods: () => this.gearRoom(),
       improve: () => this.renderInventory(),
@@ -1850,8 +1858,7 @@ export class HideoutPanel {
     const { inventory, blueprints } = this.progression.state
     const hint = {
       weapons: 'A forged weapon also joins the draw as a card.',
-      armor:
-        'Wear 2, 4 or 6 pieces of one family for its powers. Three families lie buried: find one piece to learn its pattern.',
+      armor: 'Wear 2, 4 or 6 pieces of one family for its powers. Find a piece in the field to learn its pattern.',
       parts:
         'Fit parts under Gear & Inventory → Mods. It takes Warden couplings from the field. Parts can be taken off again.',
       rune: 'Set runes under Gear & Inventory → Mods. Each item takes one.',
@@ -2004,6 +2011,174 @@ export class HideoutPanel {
     this.browse()
   }
 
+  private stand: Stand = 1
+  private standPrompt?: 'replace' | 'clear'
+
+  private outfits() {
+    const game = this.progression
+    const { inventory } = game.state
+    const n = this.stand
+    const record = inspectStand(inventory, n)
+    const current = outfit(inventory)
+    const preview = this.standPrompt === 'replace' ? undefined : record
+    const worn = preview?.worn ?? current
+    const before = outfitStats(current),
+      after = outfitStats(worn)
+    const page = element('section', 'armor-rack')
+    const rail = element('nav', 'rack-rail')
+    rail.setAttribute('aria-label', 'Saved outfits')
+    for (const i of STANDS) {
+      const row = inspectStand(inventory, i)
+      const score = row ? Object.keys(row.plan).length : 0
+      const status = !row
+        ? 'Empty'
+        : row.missing
+          ? row.missing + ' missing'
+          : row.equipped
+            ? 'Wearing'
+            : score + ' of 6'
+      const button = choice('stand-' + i, 'Stand ' + ['I', 'II', 'III'][i - 1], i === n, () => {
+        this.stand = i
+        this.select('outfits')
+      })
+      button.append(element('small', row?.missing ? 'loss' : '', status))
+      rail.append(button)
+    }
+    const figure = element('div', 'fit-stage')
+    const canvas = element('canvas')
+    canvas.setAttribute('aria-label', 'Liv · drag to rotate outfit')
+    figure.append(
+      canvas,
+      element('small', '', preview?.missing ? 'INCOMPLETE' : preview && !preview.equipped ? 'PREVIEW' : 'EQUIPPED'),
+    )
+    const stage = element('div', 'gear-stage body-only')
+    stage.append(figure)
+    const info = element('div', 'rack-info')
+    const slots = element('div', 'rack-slots')
+    for (const slot of BODY_SLOTS) {
+      const item = worn[slot]
+      const kind = item?.kind ?? preview?.plan[slot]?.kind
+      const cell = element('div', 'rack-piece')
+      if (kind) cell.append(art(kind, 'rack-icon'))
+      const line = element('div')
+      line.append(element('small', '', EQUIPMENT_LABELS[slot]), element('b', '', kind ? ITEMS[kind].label : 'Empty'))
+      if (item) {
+        const label = element('span', '', item.rarity + ' · Lv ' + item.level + (item.protected ? ' · Locked' : ''))
+        label.style.color = '#' + gem(item).toString(16).padStart(6, '0')
+        line.append(label)
+        const rune = inventory.items.find((i) => i.id === item.runeId)
+        if (rune) line.append(element('span', '', ITEMS[rune.kind].label))
+        for (const gem of fittedGems(item)) line.append(element('span', '', gemLabel(gem, false)))
+      } else if (kind) {
+        const copy = inventory.items.some((i) => i.kind === kind)
+        const stage = SETS[stitches[kind as WearKind]].stage
+        const plan = pattern(game.state, kind)
+        const hint = copy
+          ? 'Another copy in Equip'
+          : plan.known
+            ? 'Forge · Gear'
+            : stage
+              ? 'Map ' + stage + ' · Chests'
+              : 'Forge · Gear'
+        line.append(element('span', 'loss', 'Missing · ' + hint))
+      }
+      cell.append(line)
+      slots.append(cell)
+    }
+    info.append(slots)
+    if (!preview?.missing) {
+      const stats = element('div', 'rack-stats')
+      for (const key of STATS) {
+        const from = written(key, before[key]),
+          to = written(key, after[key])
+        if (!before[key] && !after[key]) continue
+        const cell = element('div')
+        cell.append(art(statIcon[key], 'rack-stat-icon'), element('span', '', statName[key]))
+        if (from !== to) cell.append(element('s', '', from), element('i', 'rack-direction', before[key] < after[key] ? '▲' : '▼'))
+        cell.append(element('b', from === to ? '' : before[key] < after[key] ? 'gain' : 'loss', to))
+        stats.append(cell)
+      }
+      if (stats.childElementCount) info.append(element('h4', '', 'Gear & set bonuses'), stats)
+      for (const family of SET_IDS) {
+        const count = after.sets[family]
+        if (!count) continue
+        const { notes, tint } = SETS[family]
+        const title = element('h4', '', family + ' · ' + count + '/6')
+        title.style.color = tint
+        info.append(title)
+        notes.forEach((effect, i) => {
+          const need = (i + 1) * 2
+          if (need <= count + 2)
+            info.append(
+              element('p', count >= need ? 'gain' : '', (count >= need ? '✓ ' : 'Next · ') + need + ' · ' + effect),
+            )
+        })
+      }
+    }
+    const foot = element('footer', 'rack-foot')
+    const commands = element('div')
+    const hasGear = !!Object.keys(current).length
+    const doIt = (action: 'wear' | 'replace' | 'clear' | 'save', label: string, message: string, disabled = false) =>
+      this.action(
+        'stand-' + action,
+        label,
+        () => {
+          this.standPrompt = undefined
+          return game.updateStand(n, action)
+        },
+        disabled,
+        message,
+      )
+    const prompt = this.standPrompt
+    const ask = (next?: 'replace' | 'clear') => {
+      this.standPrompt = next
+      this.message = ''
+      this.render()
+    }
+    const unfilled = BODY_SLOTS.filter((slot) => current[slot] && !worn[slot]).map((slot) => EQUIPMENT_LABELS[slot])
+    let help = 'Weapons stay equipped. Lock valued pieces in Equip to keep them safe.'
+    if (record && prompt) {
+      help =
+        prompt === 'clear'
+          ? 'Clear the saved outfit? All items stay in your bag.'
+          : 'Replace this outfit with the pieces Liv is wearing now?'
+      commands.append(
+        choice('stand-cancel', 'Cancel', undefined, () => ask()),
+        prompt === 'clear'
+          ? doIt('clear', 'Clear outfit', 'Stand cleared.')
+          : doIt('replace', 'Replace outfit', 'Outfit updated.'),
+      )
+    } else if (!record) {
+      help = hasGear
+        ? 'Save what Liv is wearing. Weapons stay separate.'
+        : 'Put on a piece of gear under Equip to start an outfit.'
+      commands.append(
+        choice('stand-equip', 'Equip', undefined, () => this.select('arsenal')),
+        doIt('save', 'Save outfit', 'Outfit saved.', !hasGear),
+      )
+    } else {
+      if (record.missing) help = 'Equip a replacement, then update this stand. Nothing has been swapped.'
+      else if (unfilled.length) help = 'Returns to bag · ' + unfilled.join(' · ') + '. Weapons stay equipped.'
+      commands.append(choice('stand-remove', 'Clear', undefined, () => ask('clear')))
+      if (hasGear && !record.equipped)
+        commands.append(choice('stand-update', 'Update', undefined, () => ask('replace')))
+      commands.append(
+        doIt(
+          'wear',
+          record.equipped ? 'Wearing' : 'Wear outfit',
+          'Outfit equipped.',
+          !!record.missing || record.equipped,
+        ),
+      )
+    }
+    const note = element('p', '', this.message || help)
+    note.setAttribute('role', 'status')
+    foot.append(note, commands)
+    page.append(rail, stage, info, foot)
+    this.fitBody?.(canvas, worn)
+    return page
+  }
+
   private gearRoom() {
     const game = this.progression
     const { inventory, workshop } = game.state
@@ -2144,7 +2319,7 @@ export class HideoutPanel {
         dlg.className = 'set-book hideout-panel'
         dlg.setAttribute('aria-label', 'Gear families')
         dlg.append(
-          element('h3', '', 'Five families'),
+          element('h3', '', SET_IDS.length + ' gear families'),
           setBook(game.state, (key, style) => art(key, style), worn),
         )
         const done = choice('done', 'Done', undefined, () => dlg.close())

@@ -24,10 +24,12 @@ export function campSigns(game: Progression): CampSigns {
     if (card.level === 3) observatory |= lens.third
     if (card.mod) observatory |= lens[card.mod]
   }
+  let stands = 0
+  for (const n of [1, 2, 3] as const) if (inventory.stands?.[n]) stands |= 1 << (n + 2)
   const shop =
     (workshop.partOrder ? parcel.ordered : 0) |
     (workshop.reservedPart && !workshop.sold.includes('gear') ? parcel.ready : 0)
-  return { hearth, shop, questboard, stash: (1 << locks) - 1, observatory }
+  return { hearth, shop, questboard, stash: stands | ((1 << locks) - 1), observatory }
 }
 
 // Static house vertices first, then optional displays. Keep one draw per

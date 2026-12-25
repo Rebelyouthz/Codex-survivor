@@ -73,7 +73,7 @@ test('all display combinations reuse the same meshes, lights and buffers after c
     assert.ok(scene.getObjectByName('shop')!.children.every((n) => !n.userData.sign || !n.visible))
     world.setBuildings(buildings)
     world.update(8)
-    for (const [site, limit] of Object.entries({ hearth: 63, stash: 7, shop: 3, questboard: 31, observatory: 15 })) {
+    for (const [site, limit] of Object.entries({ hearth: 63, stash: 63, shop: 3, questboard: 31, observatory: 15 })) {
       const group = scene.getObjectByName(site)!
       const nodes = group.children.slice()
       const meshes = nodes.filter(

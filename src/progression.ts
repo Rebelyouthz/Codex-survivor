@@ -357,6 +357,55 @@ export type Item = {
   mods: Partial<Record<ModSlot, string>>
 }
 
+export const STANDS = [1, 2, 3] as const
+export type Stand = (typeof STANDS)[number]
+type ArmorPlan = Partial<Record<(typeof BODY_SLOTS)[number], { id: string; kind: WearKind }>>
+
+// Stand references never grant items. Keep a missing reference so the player
+// can see which piece was recycled instead of silently wearing a partial set.
+function readStands(raw: unknown) {
+  const result: Partial<Record<Stand, ArmorPlan>> = {}
+  for (const n of STANDS) {
+    const source = record(record(raw)[n])
+    const plan: ArmorPlan = {}
+    const ids = new Set<string>()
+    for (const slot of BODY_SLOTS) {
+      if (!Object.hasOwn(source, slot)) continue
+      const { id, kind } = record(source[slot])
+      if (
+        typeof id !== 'string' ||
+        !id ||
+        ids.has(id) ||
+        typeof kind !== 'string' ||
+        !isWear(kind) ||
+        WEAR[kind].slot !== slot
+      )
+        break
+      ids.add(id)
+      plan[slot] = { id, kind }
+    }
+    if (ids.size && ids.size === Object.keys(source).length) result[n] = plan
+  }
+  return Object.keys(result).length ? { stands: result } : {}
+}
+
+export function inspectStand(inventory: ProgressionState['inventory'], n: Stand) {
+  const plan = inventory.stands?.[n]
+  if (!plan) return
+  const worn: Partial<Record<(typeof BODY_SLOTS)[number], Item>> = {}
+  let missing = 0,
+    same = true
+  for (const slot of BODY_SLOTS) {
+    const wanted = plan[slot]
+    if (inventory.equipped[slot] !== wanted?.id) same = false
+    if (!wanted) continue
+    const piece = inventory.items.find((i) => i.id === wanted.id && i.kind === wanted.kind)
+    if (piece) worn[slot] = piece
+    else missing++
+  }
+  return { plan, worn, missing, equipped: same && !missing }
+}
+
 export type Holster = 'harness' | 'mirror'
 export function carried(inventory: ProgressionState['inventory']) {
   return new Set([...Object.values(inventory.equipped), ...Object.values(inventory.holsters ?? {})])
@@ -841,6 +890,7 @@ export type ProgressionState = {
   }
   inventory: {
     items: Item[]
+    stands?: Partial<Record<Stand, ArmorPlan>>
     holsters?: Partial<Record<Holster, string>>
     equipped: Partial<Record<EquipmentSlot, string>>
   }
@@ -1255,7 +1305,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
       skills: guarded([...new Set(list(hero.skills).filter((skill): skill is Skill => hasKey(SKILLS, skill)))]),
       implants,
     },
-    inventory: { items: [...items.values()], equipped, ...(Object.keys(holsters).length && { holsters }) },
+    inventory: { items: [...items.values()], equipped, ...readStands(inventory.stands), ...(Object.keys(holsters).length && { holsters }) },
     pets: [...pets.values()],
     broodPins: Math.min(3, count(saved.broodPins)),
     milestones: [...new Set(list(saved.milestones).filter(isMilestone))].sort((a, b) => a - b),
@@ -2167,6 +2217,43 @@ export class Progression {
       if (!state.workshop.crafted.includes(kind)) state.workshop.crafted.push(kind)
       if (ITEMS[kind].slot === 'ranged' && !state.blueprints.includes(kind)) state.blueprints.push(kind)
       state.inventory.items.push({ id: nextId(state, 'item-'), kind, level: 1, rarity: 'Common', tier: 1, mods: {} })
+      return true
+    })
+  }
+
+  // Only the six clothing slots change. Weapons, holsters, locks, runes and
+  // gems remain on the same unique items. All writes are one save transaction.
+  updateStand(n: Stand, action: 'save' | 'replace' | 'wear' | 'clear') {
+    if (!STANDS.includes(n) || !this.buildInfo('stash').completed) return false
+    return this.#change(({ inventory }) => {
+      const current = inspectStand(inventory, n)
+      if (action === 'clear') {
+        if (!current || !inventory.stands) return false
+        delete inventory.stands[n]
+        if (!Object.keys(inventory.stands).length) delete inventory.stands
+        return true
+      }
+      if (action === 'wear') {
+        if (!current || current.equipped || current.missing) return false
+        for (const slot of BODY_SLOTS) {
+          const piece = current.worn[slot]
+          if (piece) inventory.equipped[slot] = piece.id
+          else delete inventory.equipped[slot]
+        }
+        return true
+      }
+      if (action !== (current ? 'replace' : 'save') || current?.equipped) return false
+      const plan: ArmorPlan = {}
+      for (const slot of BODY_SLOTS) {
+        const id = inventory.equipped[slot]
+        if (!id) continue
+        const item = inventory.items.find((i) => i.id === id)
+        if (!item || !isWear(item.kind) || WEAR[item.kind].slot !== slot) return false
+        plan[slot] = { id, kind: item.kind }
+      }
+      if (!Object.keys(plan).length) return false
+      inventory.stands ??= {}
+      inventory.stands[n] = plan
       return true
     })
   }

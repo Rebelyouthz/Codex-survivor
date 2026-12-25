@@ -1478,6 +1478,22 @@ function display(k: Kit, name: string, w: number, d: number) {
         k.box(C.brass, at, 0.429, z + 0.296, 0.15, 0.187, 0.071, metal)
         k.box(C.amber, at, 0.429, z + 0.336, 0.049, 0.091, 0.012, glow)
       })
+    // Each saved outfit hangs a small enamel cuirass above the lockbox.
+    k.sign(56, () => {
+      k.box(C.beam, x, 1.52, front + 0.102, 0.754, 0.075, 0.081)
+      for (const s of [-1, 1]) k.box(C.brass, x + s * 0.327, 1.52, front + 0.146, 0.038, 0.1, 0.017, metal)
+    })
+    for (let i = 0; i < 3; i++)
+      k.sign(8 << i, () => {
+        const at = x + (i - 1) * 0.222
+        const hue = [0x4abfc2, 0xe7a143, 0xb682ca][i]
+        k.ring(C.brass, at, 1.447, front + 0.154, 0.046, 0.011, metal)
+        k.box(C.iron, at, 1.278, front + 0.158, 0.144, 0.226, 0.059, metal)
+        k.box(hue, at, 1.216, front + 0.19, 0.102, 0.102, 0.028, { ...metal, rz: Math.PI / 4 })
+        for (const s of [-1, 1])
+          k.box(C.brass, at + s * 0.057, 1.361, front + 0.184, 0.096, 0.053, 0.052, { ...metal, rz: -s * 0.24 })
+        k.box(hue, at, 1.304, front + 0.2, 0.118, 0.083, 0.023, metal)
+      })
   } else if (name === 'questboard' && k.stage(3)) {
     // Five enamel seals along the lower edge of the noticeboard.
     const z = front + 0.938,

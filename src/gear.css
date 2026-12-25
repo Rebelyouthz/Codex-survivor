@@ -854,3 +854,216 @@
   letter-spacing: 0;
   text-transform: none;
 }
+
+/* The stand stays in view while the six slots and their bonuses scroll. */
+.armor-rack {
+  display: grid;
+  grid-template: 'rail rail' auto 'stage info' minmax(0, 1fr) 'foot foot' auto / 37% minmax(0, 1fr);
+  flex: 1;
+  width: min(100%, 840px);
+  margin: 0 auto;
+  min-height: 0;
+  gap: 7px;
+  color: #f3ead1;
+  font-size: 14px;
+}
+.armor-rack .gear-stage {
+  min-width: 0;
+  min-height: 0;
+}
+.rack-rail,
+.rack-info,
+.rack-foot {
+  position: relative;
+  z-index: 1;
+  background: #0c171cf5;
+  border: 1px solid #97774980;
+}
+.rack-rail {
+  grid-area: rail;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  background: #665139;
+}
+#camp .rack-rail button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 5px 1px;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(#1b2b31, #0d171e);
+  font-size: 15px;
+  line-height: 1.15;
+  color: #e6d7bd;
+  display: grid;
+  gap: 3px;
+  justify-items: center;
+}
+#camp .rack-rail button[aria-pressed='true'] {
+  box-shadow: inset 0 -3px #f4c375;
+  background: linear-gradient(#463928, #241f19);
+  color: #ffe2a1;
+}
+.rack-rail small,
+.rack-piece small {
+  font: 11px var(--mono);
+  letter-spacing: 0.04em;
+  color: #b0d7d2;
+}
+.rack-info {
+  grid-area: info;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 9px;
+  scrollbar-color: #b68b53 #142329;
+}
+.rack-slots,
+.rack-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 5px;
+}
+.rack-piece,
+.rack-stats > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px;
+  background: #16262c;
+  border: 1px solid #90abac2e;
+}
+.rack-piece > div {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.rack-piece b {
+  font-weight: 600;
+  line-height: 1.16;
+}
+.rack-piece span {
+  font-size: 12px;
+  line-height: 1.25;
+  color: #b9d1da;
+}
+.rack-icon {
+  flex: 0 0 36px;
+}
+.rack-stat-icon {
+  flex: 0 0 20px;
+}
+.rack-icon svg,
+.rack-stat-icon svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.rack-info h4 {
+  font-size: 15px;
+  margin: 12px 0 5px;
+  color: #edcc8f;
+}
+.rack-stats > div {
+  font-size: 13px;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.rack-stats span {
+  margin-right: auto;
+}
+.rack-stats s {
+  color: #b0b9ba;
+}
+.rack-direction {
+  font: 10px var(--mono);
+  color: #e2c99a;
+}
+.armor-rack p {
+  margin: 3px 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #c0d0d5;
+}
+.armor-rack .gain {
+  color: #8df2b9;
+}
+.armor-rack .loss {
+  color: #ffa489;
+}
+.rack-foot {
+  grid-area: foot;
+  padding: 6px 9px;
+  text-align: center;
+}
+.rack-foot div {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+#camp .rack-foot button {
+  margin: 2px 0;
+  padding: 6px;
+  min-height: 40px;
+  min-width: 0;
+  font-size: 14px;
+  flex: 1;
+  max-width: 210px;
+}
+@media (max-width: 620px) and (orientation: portrait) {
+  .armor-rack {
+    grid-template: 'rail' auto 'stage' minmax(0, 4fr) 'info' minmax(0, 5fr) 'foot' auto / 100%;
+    gap: 4px;
+  }
+  .rack-slots,
+  .rack-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rack-icon {
+    flex-basis: 26px;
+  }
+  .rack-piece {
+    gap: 4px;
+    padding: 4px;
+    font-size: 13px;
+  }
+  .rack-info {
+    padding: 5px;
+  }
+}
+@media (max-height: 470px) {
+  .rack-foot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 6px;
+  }
+  .rack-foot p {
+    flex: 1;
+    font-size: 12px;
+  }
+  .rack-foot div {
+    flex: 1.4;
+  }
+  #camp .rack-foot button {
+    font-size: 12px;
+    min-height: 36px;
+  }
+}
+@media (max-width: 640px) {
+  #camp .has-fitting .hideout-nav:has(> :nth-child(5)) {
+    display: grid;
+    grid-template-columns: 0.86fr 0.94fr 1.2fr 0.8fr 1.36fr;
+    column-gap: 0;
+  }
+  #camp .has-fitting .hideout-nav:has(> :nth-child(5)) button {
+    white-space: nowrap;
+    min-width: 0;
+    padding-inline: 0;
+    font-size: clamp(11px, 3vw, 13px);
+  }
+  #camp .rack-foot button:last-child {
+    flex: 1.35;
+  }
+}

@@ -104,7 +104,7 @@ The Hideout unlocks after your first defeat or return. The fire burns at the cen
 - **Hearth:** the camp plan, the journal and quest rewards. Trade death echoes here for skill or attribute points. Build the Cabin to learn skills or raise attributes. The fire then gains a shortcut to the Memory Weave.
 - **Cabin:** Liv's attributes and the Memory Weave skill tree, with sixteen branches. Synergy skills fuse two powers into a new card; Evolution skills give the hand an extra card, a redraw and stronger level-5 powers. Haste, Grit and Fortune join the attributes.
 - **Forge:** make items under Recipes. Use Upgrade & Merge for levels, ascension, three-copy merges and salvage.
-- **Gear & Inventory** has three tabs. Equip is the fitting room. Weapons changes the loadout and ammo. Mods fits parts to weapons and runes to wearable gear.
+- **Gear & Inventory** has five tabs. Equip is the fitting room. Outfits keeps three combinations. Weapons changes the loadout and ammo. Mods fits parts to weapons and runes to wearable gear. Workbench upgrades your gear.
 - **Mission House:** the Card Vault (including the Signal Archive), power mods and a Coffer shortcut. The Card Vault sells a level-up card draw for 60 coins; a new card joins every expedition deck, and a duplicate raises its grade so it starts at a higher rank.
 - **Trading Post, Hatchery and Implant Clinic:** barter for materials, raise companions and install implants.
 
@@ -155,6 +155,12 @@ The first nights are meant to be hard. Expect to fall within the first minutes u
 ## Fitting Liv for an expedition
 
 Craft clothing and jewellery under **Forge → Recipes → Gear**. Each of the six slots offers a light Kestrel piece and a heavy Bastion piece. The Protective Vest you already own counts toward Bastion. Upgrades, merging, ascension and rune sockets work on each piece. A socketed rune adds 12 HP on the torso or 3 HP in another body slot.
+
+### Outfit stands
+
+Finish **Gear & Inventory**, put on at least one piece under **Equip**, then open **Outfits** and choose a free stand. **Save outfit** remembers the six body slots, including empty slots. Preview Liv on another stand and scroll through its stat changes and family bonuses. **Wear outfit** returns unneeded clothing to the bag and changes the complete outfit together. Both hands, reserve weapons and ammunition stay as they were.
+
+A stand remembers the actual items. Improvements to a piece, its rune or its gems follow it. Saving a piece leaves its lock setting alone. Lock valuables under Equip before recycling or merging. A missing piece blocks the whole swap. Find its replacement, put on the combination you want and choose **Update**. Check the preview and confirm **Replace outfit**. **Clear** only forgets the combination.
 
 In **Gear & Inventory**, press the sort button above the backpack to cycle through Rarity, Newest, In use, Set and Locked. In use lists carried gear first, followed by fitted parts and runes. Set groups matching pieces by name. A gold padlock marks items protected at the Forge. Sorting keeps the current slot filter and starts on page one. It leaves your loadout and the Forge’s choice of spare items unchanged.
 
@@ -464,7 +470,7 @@ Completed buildings show what you have done and what is waiting. The displays fo
 
 - **Hearth** — the tray on the far bench shows provisions you can still afford. Check it after spending supplies. Only a paid selection travels with you.
 - **Trading Post** — a wax seal means a part is on order. A box marked with a turquoise diamond means a reserved part is on sale now. Both can appear together. Buying either piece of gear uses the current offer.
-- **Gear & Inventory** — a strongbox appears when you lock equipment or parts. The three brass locks mark one, two or at least three protected items.
+- **Gear & Inventory** — a strongbox appears when you lock equipment or parts. The three brass locks mark one, two or at least three protected items. Three enamel breastplates above the box correspond to occupied outfit stands I, II and III.
 - **Mission House** — seals under the noticeboard mark the four campaign clears from left to right. The fifth is for returning the second Sun Seal in Giza.
 - **Observatory** — the outer stand gains one ring when a card reaches level two, and another at level three. A blue crystal means a card carries Prime. Green means Mend. Both crystals can shine when different cards carry those etchings.
 
