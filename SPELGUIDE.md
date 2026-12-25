@@ -452,6 +452,17 @@ At the **Trading Post**, Materials offers silk or alloy. Gear offers one of two 
 
 At **Implant Clinic**, each implant opens a second program at Uncommon I. Pay two Wire and one Core once per program. Switch back to standard at any time for free. Spring Heels trades movement speed for dash speed. Long Exposure trades attack rate for power. Ballast trades movement speed for HP. Redline trades 10 HP for 8% attack rate.
 
+## Building training
+
+Open **Training** at a completed building. Ranks I, II and III open after 1, 4 and 8 qualifying expeditions. Each rank costs its number in precision parts and twice that many scrap. A map or Endless run counts after 20 seconds, eight kills or victory. Each rank adds four percentage points, up to 12%. The ranks belong to the building. At the Forge and the Implant Clinic you can switch between two disciplines for free. Only the selected discipline applies on departure.
+
+| Building | Effect |
+| --- | --- |
+| Forge | Plate breaker increases damage against brutes and intact stone hides. Steady grip reduces spread, shortens visible recoil and brings Still Hand into focus sooner. |
+| Cabin | Quick return reduces the interval between katana strikes. It preserves chain order and damage per strike. |
+| Implant Clinic | Lens coolant shortens glass gun reloads. Sure footing speeds guard recovery and shortens the visible flinch without changing invulnerability. |
+| Hatchery | Bond increases command charge gained from time and kills. It leaves the companion’s automatic reaction unchanged. |
+
 ## Training yard
 
 Choose **Practice this attack** on the return screen after a defeat. In the Hideout, **Map & Journal → Training yard** repeats the last supported attack from this session. **Guard practice** gives you a Mountain Troll heavy blow when there is no recorded move. The yard isolates one attack at a fixed distance. It uses the real combat rules and lends you Guard for this drill.

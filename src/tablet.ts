@@ -35,6 +35,8 @@ export function rankTable(card: CardChoice, run: CombatSim, tuning: Tuning) {
     rows.push(
       cardMetric(c, tuning, {
         quality: { [c.id]: quality },
+        steadyTicks: run.steadyTicks,
+        training: run.training,
         pathRank: run.pathRank.bind(run),
         hasForm: run.hasForm.bind(run),
       }),

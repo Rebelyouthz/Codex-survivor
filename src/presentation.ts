@@ -13,7 +13,11 @@ const number = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits:
 export function cardMetric(
   c: CardChoice,
   tuning: Tuning,
-  run?: Pick<import('./combat.ts').CombatSim, 'pathRank' | 'quality'> & { hasForm?: (id: string) => boolean },
+  run?: Pick<import('./combat.ts').CombatSim, 'pathRank' | 'quality'> & {
+    hasForm?: (id: string) => boolean
+    steadyTicks?: number
+    training?: { return: number }
+  },
   now = false,
 ) {
   const branch = (id: PathId) => run?.pathRank(c.id, id) ?? 0
@@ -36,7 +40,10 @@ export function cardMetric(
     const growth = manualGrowth(id, rank, quality)
     return c.level
       ? '+' + number(100 * growth) + ' % damage'
-      : number(spec.damage * (1 + growth)) + ' damage · ' + number(spec.cadence) + ' s'
+      : number(spec.damage * (1 + growth)) +
+          ' damage · ' +
+          number(spec.cadence * (id === 'katana' ? 1 - (run?.training?.return ?? 0) : 1)) +
+          ' s'
   }
   if (isAction(id)) return actionMetric(id, p)
   if (id === 'fetch-find') return number(6 + 1.4 * p) + ' m · 1 drop'
@@ -75,7 +82,7 @@ export function cardMetric(
       ' damage'
     )
   const stats: Record<string, string> = {
-    'still-hand': '−' + number(5 * p) + '% spread · 0.4 s',
+    'still-hand': '−' + number(5 * p) + '% spread · ' + number((run?.steadyTicks ?? 24) / 60) + ' s',
     'two-breaths': number(0.35 + 0.14 * p) + ' s · 35% guard',
     'last-rivet': '+' + number(12 * p) + '% impact · 65–50% HP',
     conductor: number(6 + 4 * p) + ' arc damage · 3 targets',
@@ -203,7 +210,7 @@ const plain: Record<string, string> = {
   executioner: 'Hits cut down any foe but a Warden left close to death.',
   frenzy: 'Each kill speeds up your attacks for three seconds, and it stacks.',
   scavenger: 'Every rune is worth more XP, and loot answers from farther away.',
-  'still-hand': 'Hold still for 0.4 s to tighten gun spread. Moving or dashing resets aim.',
+  'still-hand': 'Hold still to tighten gun spread. Moving or dashing resets aim.',
   'two-breaths': 'Perfect reloads grant a short window of 35% damage resistance.',
   'last-rivet': 'Push brutes and bosses harder as they approach a plate break between 65% and 50% health.',
   conductor: 'Waterfall conducts a single arc through up to three wet targets. Each can be struck once.',

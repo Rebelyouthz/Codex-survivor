@@ -1,3 +1,4 @@
+import { stationStats, callRate } from './stationRanks.ts'
 import { FEATS } from './feats.ts'
 import {
   SCHOOLS,
@@ -107,9 +108,11 @@ function treatmentLabel(pet: Pet, next: Pet, xp: number) {
         ]
   return { action: xp ? 'Feed · +' + xp + ' XP' : 'Raise to adult', detail, opens }
 }
-function rigValue(slot: 'harness' | 'charm', build: PetBuild) {
+function rigValue(slot: 'harness' | 'charm', build: PetBuild, bond: number) {
   if (slot === 'harness') return rounded(petDamage(build)) + ' dmg · ' + petWait(build).toFixed(2) + ' s'
-  return rounded(FEATS[PETS[build.species].call].recharge / callHaste(build)) + ' s · ' + giftText(build)
+  return (
+    rounded(FEATS[PETS[build.species].call].recharge / callRate(callHaste(build), 0, bond)) + ' s · ' + giftText(build)
+  )
 }
 function previewMerge(game: Progression, trio: [Pet, Pet, Pet]) {
   const pet = trio[0],
@@ -213,6 +216,7 @@ function forecast(panel: HTMLElement, first: Pet, second: Pet, pin?: TraitId) {
 /** Everything about one companion, and what can be done with it. */
 function stage(desk: Desk, pet: Pet) {
   const { game } = desk
+  const bond = stationStats(game.state.workshop.stations).bond
   const kind = PETS[pet.species],
     build = petBuild(pet),
     egg = pet.stage === 'egg'
@@ -291,7 +295,7 @@ function stage(desk: Desk, pet: Pet) {
       'feat-' + kind.call,
       FEATS[kind.call].name,
       kind.callText,
-      'up to ' + rounded(FEATS[kind.call].recharge / callHaste(build)) + ' s',
+      'up to ' + rounded(FEATS[kind.call].recharge / callRate(callHaste(build), 0, bond)) + ' s',
     ),
   )
   card.append(facts)
@@ -347,7 +351,7 @@ function stage(desk: Desk, pet: Pet) {
           title + (locked ? ' · Lv ' + lock : slot === 'charm' ? ' · Base recharge and gift' : ' · Damage and rest'),
         ),
       )
-      if (!locked) row.append(make('span', 'pet-now', 'Now · ' + rigValue(slot, build)))
+      if (!locked) row.append(make('span', 'pet-now', 'Now · ' + rigValue(slot, build, bond)))
       for (const [id, [name, detail]] of Object.entries(PET_RIG[slot])) {
         const selected = pet[slot] === id
         const part = desk.action(
@@ -361,7 +365,7 @@ function stage(desk: Desk, pet: Pet) {
         part.append(make('small', '', detail))
         if (!locked) {
           const equipped = { ...build, [slot]: selected ? undefined : id }
-          part.append(make('span', 'pet-outfit', (selected ? 'Remove → ' : '') + rigValue(slot, equipped)))
+          part.append(make('span', 'pet-outfit', (selected ? 'Remove → ' : '') + rigValue(slot, equipped, bond)))
         }
         row.append(part)
       }

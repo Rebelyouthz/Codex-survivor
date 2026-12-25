@@ -1,3 +1,4 @@
+import { isStation, restoreRanks, stationQuote, type Discipline, type Station } from './stationRanks.ts'
 import { millChoice, type MillChoice } from './campFinds.ts'
 import { recordId, records, type Finding } from './meridian.ts'
 import { patterns, maxDies, recipe, type Patterns, type PatternSlot } from './patterns.ts'
@@ -1090,6 +1091,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
   const zero = list(saved.completedRuns).includes('giza-seal-2') ? count(paths.zero, 3) : 0
   return {
     workshop: {
+      stations: restoreRanks(w.stations, completed, count(w.sorties)),
       chapter: inherited ? (oldChapter < 0 ? phases.length : oldChapter) : count(w.chapter, phases.length),
       visited: inherited ? completed : BUILDING_IDS.filter((id) => list(w.visited).includes(id)),
       parts: count(w.parts),
@@ -1438,6 +1440,18 @@ export class Progression {
     return paid ? taken : []
   }
 
+  tuneStation(site: Station, mode: Discipline, expectedRank: number, expectedMode?: Discipline) {
+    if (!isStation(site) || !isComplete(this.#state, site)) return false
+    const quote = stationQuote(this.#state, site, mode)
+    if (!quote?.ready || quote.rank !== expectedRank || this.#state.workshop.stations[site]?.mode !== expectedMode)
+      return false
+    return this.#change((state) => {
+      state.workshop.parts -= quote.parts
+      state.resources.scrap -= quote.scrap
+      state.workshop.stations[site] = { rank: quote.next, mode }
+      return true
+    })
+  }
   orderMill(kind: MillChoice) {
     if (!millChoice(kind) || !this.#state.workshop.sorties || !isComplete(this.#state, 'hearth')) return false
     return this.#change(({ workshop }) => {

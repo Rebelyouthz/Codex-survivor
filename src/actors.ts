@@ -3704,11 +3704,12 @@ export class Actors {
       this.shotWeapon = undefined
     }
     const age = this.shotWeapon ? Math.max(0, sim.elapsed - this.shotTime) : 10
-    this.recoil = Math.exp(-age * (profile?.settle ?? 9)) * (this.pendingShot?.primed ? 1.18 : 1)
+    const settle = (profile?.settle ?? 9) / (1 - sim.training.steady)
+    this.recoil = Math.exp(-age * settle) * (this.pendingShot?.primed ? 1.18 : 1)
     const leftYaw = this.pendingShot?.leftYaw
-    const leftKick = leftYaw === undefined ? 0 : Math.exp(-age * (profile?.settle ?? 9) * 0.86)
+    const leftKick = leftYaw === undefined ? 0 : Math.exp(-age * settle * 0.86)
     const pump = weapon === 'shotgun' ? pumpStroke(age) : 0
-    this.hitTilt *= Math.exp(-dt * 9)
+    this.hitTilt *= Math.exp((-dt * 9) / (1 - sim.training.footing))
     this.dash = Math.max(0, this.dash - dt * 5)
     const firing = this.queued && this.pendingShot
     const heading = firing ? Math.atan2(firing.dx, firing.dy) : Math.atan2(player.aimX, player.aimY)

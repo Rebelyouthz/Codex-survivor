@@ -1,3 +1,5 @@
+import { stations, isStation, stationQuote, gain } from './stationRanks.ts'
+import { disciplines, example } from './stationDisplay.ts'
 import { BAG_ORDERS, itemSet, orderBag, type BagOrder } from './bagOrder.ts'
 import { recipe, patterns } from './patterns.ts'
 import { cuts, dies, fan, type Die } from './choke.ts'
@@ -80,6 +82,7 @@ const TAB_LABELS = {
   guns: 'Weapons',
   mods: 'Mods',
   improve: 'Workbench',
+  station: 'Training',
   market: 'Materials',
   supply: 'Gear',
   surgery: 'Ripperdoc',
@@ -139,6 +142,7 @@ const TAB_ART: Record<Tab, string> = {
   guns: 'pistol',
   mods: 'optic',
   improve: 'edge',
+  station: 'tempo',
   market: 'weave',
   supply: 'armor',
   surgery: 'core',
@@ -491,12 +495,12 @@ export class HideoutPanel {
       hearth: ['journal', 'build', 'coffer'],
       questboard: ['vault', 'circuits', 'coffer'],
       observatory: ['etch'],
-      home: ['skills', 'character'],
-      hatchery: ['pets'],
-      forge: ['forge', 'improve'],
+      home: ['skills', 'character', 'station'],
+      hatchery: ['pets', 'station'],
+      forge: ['forge', 'improve', 'station'],
       shop: ['market', 'supply', 'surgery'],
       stash: ['arsenal', 'guns', 'mods', 'improve'],
-      ripperdoc: ['character'],
+      ripperdoc: ['character', 'station'],
     }
     return tabs[this.station]
   }
@@ -571,6 +575,7 @@ export class HideoutPanel {
       guns: () => this.gearRoom(),
       mods: () => this.gearRoom(),
       improve: () => this.renderInventory(),
+      station: () => this.renderStation(),
       market: () => this.market(),
       surgery: () => this.counter(),
       supply: () => this.counter(),
@@ -590,7 +595,7 @@ export class HideoutPanel {
     this.root.classList.toggle('has-fitting', fitting)
     this.root.closest('#camp')?.classList.toggle('gear-open', fitting)
     const page = views[this.activeTab]()
-    const goods = fitting || this.station === 'ripperdoc' ? [] : this.goods()
+    const goods = fitting || (this.station === 'ripperdoc' && this.activeTab !== 'station') ? [] : this.goods()
     this.root.replaceChildren(toolbar, ...(goods.length ? [storeStrip(this.progression.state, goods)] : []), page)
     // What stays in sight further down stops right under it.
     this.tabsHigh?.disconnect()
@@ -865,6 +870,8 @@ export class HideoutPanel {
           'weave',
           'alloy',
         )
+      case 'station':
+        return ['parts', 'scrap']
       case 'supply':
         return ['coins']
       case 'surgery':
@@ -1564,6 +1571,94 @@ export class HideoutPanel {
   private showCategory(id: Category) {
     this.category = id
     this.select('forge')
+  }
+
+  private renderStation() {
+    const site = this.station
+    if (!isStation(site)) return element('div')
+    const state = this.progression.state
+    const saved = state.workshop.stations[site]
+    const rank = saved?.rank ?? 0
+    const options = stations[site]
+    const view = section(
+      options.name,
+      options.modes.length > 1
+        ? 'One active discipline. Both share the building’s rank. Switch freely between runs.'
+        : 'Permanent training for every expedition. Each rank adds 4% up to 12%.',
+      site,
+    )
+    view.classList.add('discipline')
+    const header = element('div', 'rank-rail')
+    header.append(element('b', '', 'RANK ' + rank + ' / 3'))
+    for (let i = 1; i <= 3; i++) header.append(element('span', i <= rank ? 'lit' : '', '+' + 4 * i + '%'))
+    view.append(header)
+    for (const mode of options.modes) {
+      const quote = stationQuote(state, site, mode)!
+      const [name, icon, copy] = disciplines[mode]
+      const active = saved?.mode === mode
+      const max = quote.next > 3
+      const target = max ? rank : quote.next
+      const [title, before] = example(mode, max || !active ? 0 : rank)
+      const [, after] = example(mode, target)
+      const card = element('article', 'discipline-card')
+      if (active) card.classList.add('active')
+      const head = element('div', 'discipline-head')
+      const heading = element('div')
+      heading.append(
+        element(
+          'small',
+          '',
+          active
+            ? 'ACTIVE · ' + Math.round(gain(rank) * 100) + '%'
+            : quote.switchOnly
+              ? 'ALTERNATIVE'
+              : 'AVAILABLE AT RANK 1',
+        ),
+        element('strong', '', name),
+      )
+      head.append(art(icon), heading)
+      card.append(head, element('p', '', copy))
+      const read = element('div', 'discipline-example')
+      read.append(
+        element('span', '', title),
+        element(
+          'small',
+          '',
+          max ? 'Base → equipped' : quote.switchOnly ? 'Base → switched' : rank ? 'Current → next' : 'Base → next',
+        ),
+        element('strong', '', before + ' → ' + after),
+      )
+      card.append(read)
+      if (!max) {
+        const label = quote.switchOnly ? 'Switch for free' : 'Train to rank ' + target
+        const button = this.action(
+          'train-' + mode,
+          label,
+          () => this.progression.tuneStation(site, mode, rank, saved?.mode),
+          !quote.ready,
+          name + ' · Rank ' + target + ' active',
+        )
+        if (!quote.switchOnly) this.priced(button, { parts: quote.parts, scrap: quote.scrap })
+        card.append(button)
+        if (quote.visits > state.workshop.sorties)
+          card.append(
+            element('span', 'hideout-note', 'Expeditions completed · ' + state.workshop.sorties + ' / ' + quote.visits),
+          )
+        else if (!quote.ready)
+          card.append(
+            element('span', 'hideout-note', 'Salvage wreckage for scrap. Bring precision parts home from expeditions.'),
+          )
+      } else card.append(element('b', 'discipline-max', '◆  Fully trained'))
+      view.append(card)
+    }
+    view.append(
+      element(
+        'p',
+        'hideout-muted',
+        'Examples use base equipment without cards or gear bonuses. A map or Endless run counts after 20 seconds, 8 kills or victory.',
+      ),
+    )
+    return view
   }
 
   private renderForge() {

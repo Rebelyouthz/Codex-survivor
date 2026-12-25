@@ -1,4 +1,14 @@
 import {
+  stationStats,
+  settleTicks,
+  recoveryRate,
+  lensTime,
+  swordCadence,
+  callRate,
+  plateDamage,
+  type StationRanks,
+} from './stationRanks.ts'
+import {
   describeAttack,
   lastAttack,
   meleeWarning,
@@ -293,6 +303,7 @@ export interface InputFrame {
 }
 
 export interface CombatOptions {
+  stations?: StationRanks
   trailTier?: number
   passage?: 'trail' | 'archive'
   chalkFracture?: boolean
@@ -1285,7 +1296,7 @@ export const VAULT: readonly CardDefinition[] = [
   {
     id: 'still-hand',
     title: 'Steady Hand',
-    description: 'Hold still for 0.4 s to tighten gun spread. Moving or dashing resets aim.',
+    description: 'Hold still to tighten gun spread. Moving or dashing resets aim.',
     kind: 'stat',
     rarity: 'Rare',
   },
@@ -1893,7 +1904,7 @@ export class CombatSim {
     return {
       health: this.player.maxHealth,
       guard: this.player.maxGuard,
-      guardRecovery: this.skills.includes('brace') ? 35 : 23,
+      guardRecovery: recoveryRate(this.skills.includes('brace'), this.training.footing),
       taken: 1 - 0.012 * this.grit,
       damage: this.damageScale,
       rate: this.baseAttackSpeed,
@@ -3130,6 +3141,8 @@ export class CombatSim {
   witness?: Enemy
   mirrorStitch = false
   private breathUntil = 0
+  readonly training: ReturnType<typeof stationStats>
+  readonly steadyTicks: number
   private stillTicks = 0
   private stepWeight = 0
   private wasMoving = false
@@ -3333,6 +3346,8 @@ export class CombatSim {
   }
   constructor(options: CombatOptions = {}) {
     this.origin = options
+    this.training = stationStats(options.stations)
+    this.steadyTicks = settleTicks(this.training.steady)
     this.chalkFracture = !!options.chalkFracture
     this.afterice = !!options.afterice
     this.countercall = !!options.countercall
@@ -4344,7 +4359,10 @@ export class CombatSim {
     if (player.blocking) this.guardAim(!this.heldBlock)
     if (player.blocking && !this.heldBlock) this.parryTimer = this.skills.includes('mirror') ? 0.18 : GUARD_TIME
     if (!player.blocking)
-      player.guard = Math.min(player.maxGuard, player.guard + STEP * (this.skills.includes('brace') ? 35 : 23))
+      player.guard = Math.min(
+        player.maxGuard,
+        player.guard + STEP * recoveryRate(this.skills.includes('brace'), this.training.footing),
+      )
   }
 
   /** How much of the wait for the next dash is over. */
@@ -4474,7 +4492,7 @@ export class CombatSim {
       this.stillTicks =
         this.dashTimer > 0 || Math.abs(input.moveX) + Math.abs(input.moveY) > 0.01
           ? 0
-          : Math.min(24, this.stillTicks + 1)
+          : Math.min(this.steadyTicks, this.stillTicks + 1)
     const player = this.player
     if (this.dashTimer > 0) {
       player.x += this.dashVX * STEP
@@ -4682,7 +4700,7 @@ export class CombatSim {
     const weapon = this.currentWeapon
     if (!this.canReload) return
     this.reloadDuration =
-      WEAPON_SPECS[weapon].reload *
+      lensTime(WEAPON_SPECS[weapon].reload, weapon === 'glassgun' ? this.training.cooling : 0) *
       (this.skills.includes('quick') ? 0.85 : 1) *
       (1 - 0.12 * this.pathRank(weapon, 'reserve')) *
       ((weapon === 'smg' || weapon === 'machineGun') && fused(this.cardLevels, weapon) ? 0.88 : 1) *
@@ -4882,8 +4900,9 @@ export class CombatSim {
         (1 + 0.04 * this.frenzyStacks))
     this.attackTimer = interval
     // Keep the unmodified tick cadence, then carry fractional ticks per weapon.
-    if (speed > 1) {
-      const exact = Math.ceil(interval * 60 - 1e-8) / speed - (this.cadenceDebt[weapon] ?? 0)
+    const quicker = weapon === 'katana' ? this.training.return : 0
+    if (speed > 1 || quicker) {
+      const exact = swordCadence(Math.ceil(interval * 60 - 1e-8) / speed, quicker) - (this.cadenceDebt[weapon] ?? 0)
       const ticks = Math.max(1, Math.ceil(exact - 1e-8))
       this.cadenceDebt[weapon] = exact < 1 ? 0 : ticks - exact
       this.attackTimer = Math.max(1, exact) * STEP
@@ -5082,7 +5101,8 @@ export class CombatSim {
             ? 1 - 0.28 * this.pathRank(weapon, 'signature')
             : 1) *
         (this.origin.plummet && this.moveVX ** 2 + this.moveVY ** 2 <= 0.01 && this.dashTimer <= 0 ? 0.7 : 1) *
-        (this.stillTicks === 24 ? 1 - 0.05 * this.weight('still-hand') : 1) *
+        (1 - this.training.steady) *
+        (this.stillTicks === this.steadyTicks ? 1 - 0.05 * this.weight('still-hand') : 1) *
         (this.primed ? 0.65 : 1) *
         (this.moveVX * this.moveVX + this.moveVY * this.moveVY > 0.01 ? 1 - this.gem(6, weapon) / 100 : 1) *
         (this.bonuses[weapon]?.precision ?? 1)
@@ -7953,7 +7973,7 @@ export class CombatSim {
       impact = (temper(enemy.wardLoad, 0.045, 100) - temper(prior, 0.045, 100)) * enemy.maxHealth
     }
     if (enemy.kind === 'brute' || (enemy.temper === 'stone' && enemy.health > enemy.maxHealth * 0.5))
-      impact *= 1 + this.gem(4, weapon) / 100
+      impact = plateDamage(impact, this.gem(4, weapon), this.training.breaker)
     if (enemy.temper === 'stone') {
       // The hide takes half of every blow until half its life is gone. Then it bursts, and what is under it is soft.
       const whole = enemy.health > enemy.maxHealth * 0.5
@@ -9094,7 +9114,7 @@ export class CombatSim {
     if (!this.call.id)
       this.callCharge = Math.min(
         1,
-        this.callCharge + (STEP / FEATS[call].recharge) * pet.haste * (1 + this.gem(2) / 100),
+        this.callCharge + (STEP / FEATS[call].recharge) * callRate(pet.haste, this.gem(2), this.training.bond),
       )
     if (this.status === 'active') playFeat(this.call, this.featTools)
   }
@@ -9198,9 +9218,9 @@ export class CombatSim {
       out.left = Math.max(0, this.nextWingGuard - this.tick) * STEP
       out.total = Math.max(4, 13 - 1.25 * this.weight(id))
     } else if (id === 'still-hand') {
-      out.phase = this.stillTicks === 24 ? 'ready' : 'wait'
-      out.left = (24 - this.stillTicks) * STEP
-      out.total = 0.4
+      out.phase = this.stillTicks === this.steadyTicks ? 'ready' : 'wait'
+      out.left = (this.steadyTicks - this.stillTicks) * STEP
+      out.total = this.steadyTicks * STEP
     } else if (id === 'two-breaths') {
       out.phase = this.tick < this.breathUntil ? 'active' : 'ready'
       out.left = Math.max(0, this.breathUntil - this.tick) * STEP
@@ -9262,7 +9282,10 @@ export class CombatSim {
     if (!this.action && this.relicPower && !this.relic.id)
       this.relicCharge = Math.min(1, this.relicCharge + (kills / 90) * this.relicPower.haste)
     if (this.pet && !this.call.id)
-      this.callCharge = Math.min(1, this.callCharge + (kills / 80) * this.pet.haste * (1 + this.gem(2) / 100))
+      this.callCharge = Math.min(
+        1,
+        this.callCharge + (kills / 80) * callRate(this.pet.haste, this.gem(2), this.training.bond),
+      )
   }
   private emitFeat(feat: FeatId, x: number, y: number, radius: number, beat: number) {
     const event = this.emit('feat', x, y, beat, radius)
@@ -10051,6 +10074,11 @@ export class CombatSim {
   }
 
   tabletFacts(card: CardChoice): string[][] {
+    if (card.id === 'still-hand')
+      return [
+        ['Time to focus', (this.steadyTicks / 60).toFixed(2) + ' s'],
+        ['Resets on', 'Moving or dashing'],
+      ]
     if (card.kind === 'manual') {
       const w = card.id as WeaponId,
         s = WEAPON_SPECS[w]
@@ -10059,8 +10087,10 @@ export class CombatSim {
       const rows = [
         [
           'Base rate',
-          ((60 * rate) / Math.ceil(60 * (twin ? 0.15 : s.cadence) - 1e-8)).toFixed(2) +
-            ' attacks/s with paths and tuning',
+          (
+            (60 * rate) /
+            swordCadence(Math.ceil(60 * (twin ? 0.15 : s.cadence) - 1e-8), w === 'katana' ? this.training.return : 0)
+          ).toFixed(2) + ' attacks/s with paths and tuning',
         ],
       ]
       const art = !!this.pathRank(w, 'technique'),
@@ -10094,7 +10124,13 @@ export class CombatSim {
           ['Twin Fire', 'Every sixth pair arcs for 35% within 4 m'],
         )
       if (s.magazine)
-        rows.push(['Base reload', (s.reload * (1 - 0.12 * this.pathRank(w, 'reserve'))).toFixed(2) + ' s with paths'])
+        rows.push([
+          'Base reload',
+          (
+            lensTime(s.reload, w === 'glassgun' ? this.training.cooling : 0) *
+            (1 - 0.12 * this.pathRank(w, 'reserve'))
+          ).toFixed(2) + ' s with paths',
+        ])
       return rows
     }
     if (isAction(card.id)) {

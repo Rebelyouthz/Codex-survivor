@@ -8,7 +8,11 @@ import type { Item, ItemKind, Rarity } from './progression.ts'
 import type { Tuning } from './talents.ts'
 
 /** What a find out of a chest does, in one line: the numbers that rose, or what it gives from now on. */
-export function giftWorth(gift: Gift, run: Pick<CombatSim, 'pathRank'>, tuning: Tuning) {
+export function giftWorth(
+  gift: Gift,
+  run: Pick<CombatSim, 'pathRank'> & Partial<Pick<CombatSim, 'steadyTicks' | 'training'>>,
+  tuning: Tuning,
+) {
   const { card, quality = 0, pathId } = gift
   if (gift.id === 'overdrive') return '<b>+10</b> max HP'
   if (gift.token) return '<b>+1</b> spin'
@@ -30,6 +34,8 @@ export function giftWorth(gift: Gift, run: Pick<CombatSim, 'pathRank'>, tuning: 
   if (!card) return ''
   // The path it took counts from now on, and not before.
   const seen = (extra: number) => ({
+    steadyTicks: run.steadyTicks,
+    training: run.training,
     quality: { [card.id]: quality },
     pathRank: (id: string, path: PathId) => run.pathRank(id, path) - (id === card.id && path === pathId ? extra : 0),
   })

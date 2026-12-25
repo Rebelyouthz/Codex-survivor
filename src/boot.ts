@@ -1,6 +1,7 @@
 // The first file of the game, and a small one: the looks and the studio's name. Everything else is fetched meanwhile.
 import './style.css'
 import './hideout.css'
+import './stations.css'
 import './expedition.css'
 import './rewards.css'
 import './journey.css'
