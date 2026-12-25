@@ -49,6 +49,43 @@ function terrace() {
   }
   return root
 }
+// A single strip carries the hot centre and its soft edge. Shared by both crossing hazards.
+function sunlight(length: number) {
+  const values = new Uint8Array(64 * 4)
+  for (let i = 0; i < 64; i++) {
+    const d = Math.abs((2 * i) / 63 - 1)
+    values.set(
+      [
+        255,
+        Math.round(63 + 192 * Math.exp(-d * d * 95)),
+        Math.round(24 + 146 * Math.exp(-d * d * 130)),
+        Math.round(255 * Math.exp(-d * d * 6)),
+      ],
+      4 * i,
+    )
+  }
+  const map = new T.DataTexture(values, 1, 64)
+  map.magFilter = T.LinearFilter
+  map.needsUpdate = true
+  return new T.Mesh(
+    new T.PlaneGeometry(length, 1.08).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false, blending: T.AdditiveBlending }),
+  )
+}
+function netPosts() {
+  const parts: T.BufferGeometry[] = []
+  for (const s of [-1, 1]) {
+    const x = 3.4 * s
+    for (const y of [0.15, 0.38, 1.43, 1.68]) {
+      parts.push(new T.CylinderGeometry(0.21, 0.26, 0.13, 8).translate(x, y, -4.57))
+    }
+    parts.push(new T.CylinderGeometry(0.13, 0.21, 1.6, 8).translate(x, 0.86, -4.57))
+    parts.push(new T.TorusGeometry(0.24, 0.046, 7, 24).translate(x, 1.98, -4.57))
+  }
+  const bars = mergeGeometries(parts)
+  parts.forEach((g) => g.dispose())
+  return new T.Mesh(bars, new T.MeshStandardMaterial({ color: 0xe9a456, metalness: 0.45, roughness: 0.36 }))
+}
 export class SurveyView extends T.Group {
   private sites = survey.map((points) =>
     points.map(([x, z]) => {
@@ -113,7 +150,23 @@ export class SurveyView extends T.Group {
   )
   private cage = new T.Group()
   private letter = bird()
-  private danger = new T.Mesh(new T.BoxGeometry(18, 0.095, 0.35), new T.MeshBasicMaterial({ color: 0xff642d }))
+  private danger = sunlight(24)
+  private cords = [-1, 1].map(
+    (s) =>
+      new T.Mesh(
+        new T.TubeGeometry(
+          new T.QuadraticBezierCurve3(
+            new T.Vector3(s * 3.4, 1.95, -4.57),
+            new T.Vector3(s * 2.7, 1.75, -4.62),
+            new T.Vector3(s * 1.94, 2.52, -4.7),
+          ),
+          10,
+          0.036,
+          5,
+        ),
+        new T.MeshBasicMaterial({ color: 0xffde95 }),
+      ),
+  )
   private lanes = new T.Group()
   private lift = new T.Group()
   constructor() {
@@ -135,13 +188,16 @@ export class SurveyView extends T.Group {
         net.push(i * 0.25, 0.15, -4.7, i * 0.25 + dir * 0.85, 2.65, -4.7)
       }
     this.cage.add(
+      netPosts(),
+      ...this.cords,
       new T.LineSegments(
         new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(net, 3)),
         new T.LineBasicMaterial({ color: 0xf9b75e }),
       ),
     )
+    const strip = sunlight(15.6)
     for (const z of [-5.6, -7]) {
-      const lane = this.danger.clone()
+      const lane = strip.clone()
       lane.position.set(0, 0.14, z)
       this.lanes.add(lane)
     }
@@ -149,7 +205,7 @@ export class SurveyView extends T.Group {
     for (let i = 0; i < 48; i++) {
       const angle = (i * tau) / 48
       for (let n = 0; n < 6; n++)
-        if (Math.abs(Math.cos(angle)) > 0.55) {
+        if (Math.cos(angle) < -0.55) {
           stamps.push(new T.BoxGeometry(0.82, 0.31, 0.05).translate(0, n * 0.94, 8.6).rotateY(angle))
           stamps.push(new T.BoxGeometry(0.54, 0.034, 0.08).translate(0, n * 0.94, 8.56).rotateY(angle))
         }
@@ -172,6 +228,8 @@ export class SurveyView extends T.Group {
     this.surface.material.color.setHex(place === 2 ? 0x040829 : 0x14747c)
     this.surface.material.opacity = place === 2 ? 0.8 : 0.45 + 0.038 * Math.cos(1.8 * t)
     this.cage.visible = place === 1 && !w.saved && !w.freed
+    this.cords[0].visible = !!(w.marks & 8)
+    this.cords[1].visible = !!(w.marks & 16)
     this.letter.visible = place === 1 && !w.saved
     this.letter.position.set(w.paperX, 1.31 + Math.sin(4 * t) * 0.09, w.paperZ)
     this.letter.rotation.z = 0.19 * Math.sin(t * 4)
@@ -180,7 +238,7 @@ export class SurveyView extends T.Group {
     this.lift.position.y = (t * 0.86) % 0.94
     this.danger.visible = place === 2 && !w.open
     this.danger.rotation.y = -w.beam
-    this.danger.position.y = 0.32
+    this.danger.position.y = 0.105
     this.lanes.visible = place === 0 && w.route === 2
     for (let i = 0; i < 2; i++) {
       const { post, ray } = this.plates[i]
@@ -189,9 +247,9 @@ export class SurveyView extends T.Group {
       const turn = ray.visible ? 1 : w.reached === i ? w.progress : 0
       post.rotation.y = (i ? 1 : -1) * (0.36 + turn * 1.98)
     }
-    for (const [j, points] of this.sites.entries())
-      for (const [i, site] of points.entries()) {
-        const { mark, arrow, ring, rune } = site
+    for (let j = 0; j < this.sites.length; j++)
+      for (let i = 0; i < this.sites[j].length; i++) {
+        const { mark, arrow, ring, rune } = this.sites[j][i]
         mark.visible = j === place && w.active(i)
         if (!mark.visible) continue
         rune.visible = place === 1 && i < 3

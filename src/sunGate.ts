@@ -1,3 +1,4 @@
+import { outfit } from './outfit.ts'
 import { SurveyView } from './surveyView.ts'
 import { SunWalk, crossings, type Crossing, type Finding } from './meridian.ts'
 import { carried, type Progression } from './progression.ts'
@@ -60,7 +61,7 @@ function dispose(root: T.Object3D) {
   const deleted = new Set<T.Material>()
   root.traverse((o) => {
     if (o instanceof T.DirectionalLight) o.shadow.dispose()
-    if (!(o instanceof T.Mesh || o instanceof T.Points || o instanceof T.Sprite)) return
+    if (!(o instanceof T.Mesh || o instanceof T.Points || o instanceof T.Line || o instanceof T.Sprite)) return
     o.geometry.dispose()
     for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
       if (deleted.has(mat)) continue
@@ -164,6 +165,7 @@ export async function openSunGate(
     const camera = new T.PerspectiveCamera(45, 1, 0.1, 95)
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = T.PCFShadowMap
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)')
     function resize() {
       const w = dlg.clientWidth,
         h = dlg.clientHeight
@@ -182,6 +184,7 @@ export async function openSunGate(
       trail = new BladeTrail()
     let rack = new SunRack(gear)
     const inventory = game?.state.inventory
+    if (game) hero.dress(outfit(game.state.inventory), game.state.clinic.ranks)
     const equipped = inventory && carried(inventory)
     // Giza renders in a separate WebGL context. Never dispose the armory's reflection map here.
     const localMetals = new Map<T.Material, T.Material>()
@@ -381,6 +384,9 @@ export async function openSunGate(
       renderer.dispose()
       renderer.forceContextLoss()
     }
+    const healthLine = get('.sunline i'),
+      dodgeButton = get('[data-key="Space"]')
+    const fogTints = [0x987053, 0x114846, 0x0b1329]
     let noticeUntil = 0
     function remember(id: Finding) {
       try {
@@ -401,6 +407,7 @@ export async function openSunGate(
       sweep()
       chapter = n
       walk = place !== undefined ? new SunWalk(place, game?.hasFinding('nadir')) : undefined
+      gunKey.hidden = !!walk
       surveyView.visible = gate.visible = false
       if (walk) surveyView.update(walk)
       noticeUntil = 0
@@ -899,7 +906,7 @@ export async function openSunGate(
       debris.update(dt)
       stage(t, walk?.place ?? Math.min(2, chapter))
       if (walk && scene.fog) {
-        scene.fog.color.setHex([0x987053, 0x114846, 0x0b1329][walk.place])
+        scene.fog.color.setHex(fogTints[walk.place])
       }
       particles(dt)
       const pad = navigator.getGamepads?.().find((p) => p?.connected)
@@ -1242,7 +1249,8 @@ export async function openSunGate(
                 ? 'Sun Seal earned · Your next full side trail gives a Legendary stone'
                 : 'Sun Seal full · Collect your Legendary stone on a side trail'
             }
-            if (paid) prize = chapter === 1 ? 'Rare chest + key' : 'Epic chest + key + 1 token'
+            if (paid)
+              prize = chapter === 1 ? 'Rare chest + key' : 'Epic chest + key + 1 token' + (prize ? ' · ' + prize : '')
           } catch {
             finished = true
             show('Save interrupted', 'The seal is intact. Retry to save your reward.', 'Retry', () => {
@@ -1277,7 +1285,7 @@ export async function openSunGate(
               head.textContent = 'Reach the coordinates at the north seal'
             }
           }
-        } else get('.sunhead div').textContent = (prize ? prize + ' · ' : '') + '▲ Reach the stairs · recover 28 health'
+        } else head.textContent = (prize ? prize + ' · ' : '') + '▲ Reach the stairs · recover up to 28 health'
       }
       if (echo) {
         const x = echo.x,
@@ -1357,11 +1365,10 @@ export async function openSunGate(
           return
         } else if (chapter === 1) start(2, 1)
         else start(chapter + 1)
-        if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
-          renderer.domElement.animate([{ opacity: 0.06 }, { opacity: 1 }], { duration: 480 })
+        if (!reduced.matches) renderer.domElement.animate([{ opacity: 0.06 }, { opacity: 1 }], { duration: 480 })
       }
-      get('.sunline i').style.transform = 'scaleX(' + hp / kit.health + ')'
-      get('[data-key="Space"]').style.opacity = wait ? '.55' : '1'
+      healthLine.style.transform = 'scaleX(' + hp / kit.health + ')'
+      dodgeButton.style.opacity = wait ? '.55' : '1'
       focus.lerp(
         echo
           ? temp.set(player.x * 0.32, 0, player.z * 0.45 - 1.6)
@@ -1371,10 +1378,10 @@ export async function openSunGate(
       rumble = Math.max(0, rumble - dt)
       const zoom = echo
         ? Math.min(1.85, Math.max(1.18, 1 / camera.aspect))
-        : Math.max(0.92, Math.min(1.22, 0.72 / camera.aspect))
+        : Math.max(0.92, Math.min(walk ? 1.64 : 1.22, 0.72 / camera.aspect))
       camera.position.set(
-        focus.x + Math.sin(83 * t) * rumble * 0.28,
-        10 * zoom + rumble * Math.sin(66 * t) * 0.38,
+        focus.x + (reduced.matches ? 0 : Math.sin(83 * t) * rumble * 0.28),
+        10 * zoom + (reduced.matches ? 0 : rumble * Math.sin(66 * t) * 0.38),
         focus.z + 8.9 * zoom,
       )
       camera.lookAt(focus)

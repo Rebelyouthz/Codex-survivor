@@ -1,3 +1,12 @@
+const birdsLeft = [
+  '',
+  '1 / 3 · Birds to the east and north',
+  '1 / 3 · Birds to the west and north',
+  '2 / 3 · Last bird in the centre',
+  '1 / 3 · Birds to the southwest and southeast',
+  '2 / 3 · Last bird to the southeast ↘',
+  '2 / 3 · Last bird to the southwest ↙',
+]
 export type Crossing = 0 | 1 | 2
 export const crossings = ['The survey plateau', 'Terrace of rain', 'The name shaft']
 export const survey = [
@@ -77,19 +86,30 @@ export class SunWalk {
           : 'Dash across the burning lines · North to the causeway'
       return this.marks === 3
         ? 'Choose a path · West canal or east fire lanes'
-        : 'Stand by both bronze mirrors to turn them'
+        : this.marks === 1
+          ? '1 / 2 · Turn the east mirror →'
+          : this.marks === 2
+            ? '1 / 2 · Turn the west mirror ←'
+            : 'Stand by both bronze mirrors to turn them'
     }
     if (this.place === 2)
       return this.open
         ? this.marks & 4
           ? 'Signal saved · North to the Namekeeper'
           : 'North to the king · Optional gold receiver in the centre'
-        : 'Dodge the rotating beam · Stand on the two outer seals'
+        : this.marks === 1
+          ? '1 / 2 · Dodge to the northeast seal ↗'
+          : this.marks === 2
+            ? '1 / 2 · Dodge to the southwest seal ↙'
+            : 'Dodge the rotating beam · Stand on the two outer seals'
     if (this.saved) return 'Nadir is safe · The north stairs lead to the lift'
     if (this.leading)
       return this.leading === 1 ? 'Lead the paper bird to the north arch' : 'Keep up with the bird · Follow it north'
     if (this.freed) return 'Choose a gold rune · West to lead, east to follow Nadir'
-    if ((this.marks & 7) !== 7) return 'North to descend · Optional rescue · Trace the three white birds'
+    if (!(this.marks & 7)) return 'North to descend · Optional rescue · Trace the three paper birds'
+    if ((this.marks & 7) !== 7) return birdsLeft[this.marks & 7]
+    if (this.marks === 15) return '1 / 2 · Bind the east post →'
+    if (this.marks === 23) return '1 / 2 · Bind the west post ←'
     if ((this.marks & 31) !== 31) return 'Nadir · Bind the rope to both bronze posts'
     return 'Cut the net between the posts with your blade'
   }
