@@ -28,6 +28,7 @@ import * as THREE from 'three'
 import { CAMPAIGN_RADIUS, CAMP_RADIUS, FIELD_RADIUS } from './combat.ts'
 import { landmarks, routeBeacon, type Site } from './landmarks.ts'
 import { groundDressing } from './dressing.ts'
+import { isStation, type StationRanks } from './stationRanks.ts'
 import { buildStructure } from './campBuildings.ts'
 import { matte } from './shading.ts'
 import { PLOTS, RELIQUARY, MILL } from './campLayout.ts'
@@ -576,6 +577,7 @@ export class World {
     return this.construction.length > 0
   }
   private construction: THREE.Group[] = []
+  private fittings: Record<string, string> = {}
   private buildingProgress: Record<string, number> = {}
   private time = 0
   private water: THREE.ShaderMaterial[] = []
@@ -1082,7 +1084,7 @@ export class World {
     }
   }
 
-  setBuildings(buildings: Record<string, number>, surveyor = false) {
+  setBuildings(buildings: Record<string, number>, surveyor = false, stations: StationRanks = {}) {
     if (this.biome !== 'hideout') return
     if (surveyor && !this.desk) {
       this.desk = makeSurveyDesk()
@@ -1094,7 +1096,10 @@ export class World {
     for (const name of names) {
       const stage = Math.max(0, Math.floor(buildings[name] || 0))
       const oldStage = this.buildingProgress[name]
-      if (oldStage === stage) continue
+      const training = isStation(name) ? stations[name] : undefined
+      const fitting = training ? training.mode + training.rank : ''
+      if (oldStage === stage && this.fittings[name] === fitting) continue
+      this.fittings[name] = fitting
       const previous = this.campStructures.getObjectByName(name)
       if (previous) {
         this.construction = this.construction.filter((g) => g !== previous)
@@ -1104,7 +1109,7 @@ export class World {
       this.buildingProgress[name] = stage
       if (!stage) continue
       const plot = name === 'hearth' ? undefined : PLOTS[name]
-      const { group } = buildStructure(name, stage, plot?.width, plot?.depth)
+      const { group } = buildStructure(name, stage, plot?.width, plot?.depth, training)
       if (plot) {
         group.position.set(plot.x, 0, plot.z)
         // Every door turns to the fire.
@@ -1194,6 +1199,7 @@ export class World {
     this.sunlight = undefined
     this.construction = []
     this.buildingProgress = {}
+    this.fittings = {}
     this.emitters = []
     this.water = []
     this.motes = undefined

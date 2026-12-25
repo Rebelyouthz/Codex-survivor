@@ -983,7 +983,7 @@ function refreshCamp(): void {
   )
   paintBanner(element('hero-banner'), state.hero)
   actors.dress(outfit(state.inventory), state.clinic.ranks)
-  world.setBuildings(state.buildings, progression.hasFinding('nadir'))
+  world.setBuildings(state.buildings, progression.hasFinding('nadir'), state.workshop.stations)
   actors.pets.settle(
     state.pets.map((pet) => ({
       id: pet.id,

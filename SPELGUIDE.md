@@ -456,6 +456,8 @@ At **Implant Clinic**, each implant opens a second program at Uncommon I. Pay tw
 
 Open **Training** at a completed building. Ranks I, II and III open after 1, 4 and 8 qualifying expeditions. Each rank costs its number in precision parts and twice that many scrap. A map or Endless run counts after 20 seconds, eight kills or victory. Each rank adds four percentage points, up to 12%. The ranks belong to the building. At the Forge and the Implant Clinic you can switch between two disciplines for free. Only the selected discipline applies on departure.
 
+Check your training from the camp path. Count the practice swords by the Cabin, the brass pipes at the Hatchery gate, the lit inlays below the Forge flywheel or the instruments under the Clinic porthole. Each one marks one rank. The Forge swaps its hammer for a honing spindle with Steady grip. The Clinic shows blue coolant cylinders for Lens coolant and amber pressure gauges for Sure footing.
+
 | Building | Effect |
 | --- | --- |
 | Forge | Plate breaker increases damage against brutes and intact stone hides. Steady grip reduces spread, shortens visible recoil and brings Still Hand into focus sooner. |

@@ -71,3 +71,59 @@ test('finishing each house keeps a fixed number of camera-visible light slots', 
   }
   world.dispose()
 })
+
+test('training refits change only their own house and share existing draw batches and light slots', () => {
+  const scene = new THREE.Scene()
+  const world = new World(scene)
+  const buildings = { home: 4, forge: 4, hatchery: 3, ripperdoc: 3 }
+  const metrics = (name: string) => {
+    const group = scene.getObjectByName(name)!
+    const meshes = group.children.filter((o): o is THREE.Mesh => o instanceof THREE.Mesh)
+    return {
+      calls: meshes.length,
+      vertices: meshes.reduce((n, o) => n + o.geometry.attributes.position.count, 0),
+      lights: group.children.filter((o) => o instanceof THREE.Light).length,
+    }
+  }
+  try {
+    world.setBiome('hideout', 17)
+    world.setBuildings(buildings)
+    const names = Object.keys(buildings)
+    const baseline = names.map(metrics)
+    let last = baseline
+    for (const rank of [1, 2, 3]) {
+      const training = {
+        home: { rank, mode: 'return' },
+        hatchery: { rank, mode: 'bond' },
+        forge: { rank, mode: 'breaker' },
+        ripperdoc: { rank, mode: 'cooling' },
+      } as const
+      world.setBuildings(buildings, false, training)
+      const now = names.map(metrics)
+      for (const [i, name] of names.entries()) {
+        assert.equal(now[i].calls, baseline[i].calls, name)
+        assert.equal(now[i].lights, baseline[i].lights, name)
+        assert.ok(now[i].vertices > last[i].vertices, name)
+      }
+      last = now
+      const old = names.map((name) => scene.getObjectByName(name))
+      world.setBuildings(buildings, false, { ...training })
+      for (const [i, name] of names.entries()) assert.ok(scene.getObjectByName(name) === old[i])
+      world.setBuildings(buildings, false, {
+        ...training,
+        forge: { rank, mode: 'steady' },
+        ripperdoc: { rank, mode: 'footing' },
+      })
+      for (const [i, name] of names.entries()) {
+        const same = name === 'home' || name === 'hatchery'
+        assert.equal(scene.getObjectByName(name) === old[i], same)
+        assert.equal(metrics(name).calls, baseline[i].calls)
+        assert.equal(metrics(name).vertices === now[i].vertices, same)
+      }
+    }
+    world.setBuildings(buildings)
+    assert.deepEqual(names.map(metrics), baseline)
+  } finally {
+    world.dispose()
+  }
+})

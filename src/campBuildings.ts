@@ -1,3 +1,4 @@
+import { isStation, type Station, type StationRanks } from './stationRanks.ts'
 import { lamp } from './lanterns.ts'
 import { EGG_NESTS } from './campLayout.ts'
 import * as THREE from 'three'
@@ -1381,6 +1382,106 @@ function observatory(k: Kit) {
   k.light(heart, 4, 3, -0.48, 1.39, 1.27, 0.09)
 }
 
+type Training = NonNullable<StationRanks[Station]>
+// Fixed fittings share the building's surfaces, shadows and cutaway. No extra light
+// or animation loop. The three working parts are also the visible rank counter.
+function fitTraining(k: Kit, site: Station, front: number, { rank, mode }: Training) {
+  const brass = { surface: 'metal' } as const
+  const glow = { surface: 'glow' } as const
+  if (site === 'home') {
+    // A straw practice post and a wall rack of wrapped training blades.
+    const x = -1.24,
+      z = front + 0.43
+    k.cyl(C.logDark, x + 0.25, 0.18, z, 0.29, 0.36, 'y', { r2: 0.23 })
+    k.cyl(C.plankLight, x + 0.25, 0.99, z, 0.082, 1.35)
+    k.cyl(C.straw, x + 0.25, 1.08, z, 0.18, 0.8, 'y', { seg: 12 })
+    for (const y of [0.74, 1.38]) k.cyl(C.beam, x + 0.25, y, z, 0.196, 0.06)
+    k.cyl(C.red, x + 0.25, 1.09, z + 0.16, 0.146, 0.065, 'z', { seg: 14 })
+    k.ring(C.canvas, x + 0.25, 1.09, z + 0.195, 0.105, 0.016)
+    k.cyl(C.amber, x + 0.25, 1.09, z + 0.2, 0.042, 0.015, 'z', glow)
+    for (const dx of [-0.38, 0.38]) k.box(C.beam, x + dx, 1.12, front + 0.15, 0.09, 1.56, 0.09)
+    for (let i = 0; i < rank; i++) {
+      const y = 1.13 + i * 0.189,
+        p = front + 0.23
+      k.box(C.plankLight, x, y, p, 1.08, 0.056, 0.058)
+      k.cyl(C.red, x - 0.42, y, p, 0.046, 0.27, 'x')
+      k.cyl(C.brass, x - 0.278, y, p, 0.08, 0.04, 'x')
+      k.cyl(C.amber, x - 0.54, y, p, 0.049, 0.03, 'x', glow)
+    }
+  } else if (site === 'forge') {
+    // The flywheel drives a trip hammer or feeds the horizontal honing spindle.
+    const x = -1.12,
+      z = front - 0.28,
+      breaker = mode === 'breaker'
+    k.box(C.slate, x, 0.3, z, 1.42, 0.32, 0.65)
+    k.box(C.beam, x, 0.53, z, 1.52, 0.14, 0.7)
+    k.box(C.iron, x - 0.31, 1.04, z, 0.15, 0.94, 0.24, brass)
+    k.cyl(C.brass, x - 0.31, 1.03, z + 0.16, 0.07, 0.55, 'z', brass)
+    k.ring(C.iron, x - 0.31, 1.03, z + 0.33, 0.385, 0.063, brass)
+    for (let i = 0; i < 4; i++)
+      k.box(C.plankLight, x - 0.31, 1.03, z + 0.33, 0.74, 0.06, 0.064, { rz: (i * Math.PI) / 4 })
+    k.ring(C.brass, x - 0.31, 1.03, z + 0.38, 0.35, 0.018, brass)
+    if (breaker) {
+      k.box(C.iron, x + 0.4, 0.72, z, 0.39, 0.24, 0.32, brass)
+      k.box(C.plankLight, x + 0.03, 1.37, z, 1.12, 0.13, 0.13, { rz: -0.13 })
+      k.box(C.steel, x + 0.4, 1.24, z, 0.28, 0.47, 0.28, brass)
+      k.cyl(C.brass, x - 0.31, 1.405, z + 0.06, 0.045, 0.21, 'z', brass)
+      k.box(C.iron, x + 0.4, 1.08, z, 0.3, 0.07, 0.3, brass)
+      k.box(C.ember, x + 0.4, 0.87, z, 0.21, 0.06, 0.4, glow)
+    } else {
+      for (const dx of [0.1, 0.58]) k.box(C.iron, x + dx, 0.8, z, 0.09, 0.46, 0.24, brass)
+      k.cyl(C.brass, x + 0.34, 1, z, 0.066, 0.76, 'x', brass)
+      k.cyl(C.stone, x + 0.34, 1, z, 0.25, 0.34, 'x', { seg: 16 })
+      k.cyl(C.cyan, x + 0.34, 1, z, 0.257, 0.038, 'x', { ...glow, seg: 16 })
+    }
+    for (let i = 0; i < rank; i++) {
+      const p = x - 0.21 + i * 0.21
+      k.box(C.brass, p, 0.38, z + 0.343, 0.12, 0.29, 0.04, brass)
+      k.box(breaker ? C.amber : C.cyan, p, 0.4, z + 0.368, 0.068, 0.15, 0.017, glow)
+    }
+  } else if (site === 'hatchery') {
+    // A carved calling post, with graduated brass whistle pipes at the pen gate.
+    const x = 1.04,
+      z = front - 0.07
+    k.cyl(C.log, x, 0.93, z, 0.095, 1.86)
+    k.box(C.beam, x, 1.78, z, 1.01, 0.12, 0.16)
+    k.cyl(C.teal, x, 1.95, z, 0.18, 0.26, 'y', { r2: 0.012 })
+    k.cyl(C.amber, x, 1.86, z, 0.171, 0.052, 'y', glow)
+    for (let i = 0; i < rank; i++) {
+      const p = x + (i - 1) * 0.27,
+        h = 0.61 - 0.125 * i
+      k.cyl(C.brass, p, 1.78, z + 0.095, 0.044, 0.12, 'z', brass)
+      k.cyl(C.red, p, 1.69, z + 0.12, 0.024, 0.22)
+      k.cyl(C.brass, p, 1.61 - h / 2, z + 0.12, 0.063, h, 'y', brass)
+      k.cyl(C.amber, p, 1.58, z + 0.12, 0.07, 0.058, 'y', glow)
+      k.cyl(C.brass, p, 1.58 - h, z + 0.12, 0.113, 0.11, 'y', { ...brass, r2: 0.056 })
+    }
+  } else {
+    // A manifold with coolant canisters or guard pressure gauges under the porthole.
+    const x = -1.1,
+      z = front + 0.19,
+      cooling = mode === 'cooling'
+    k.box(C.iron, x, 0.6, z - 0.06, 1.32, 0.81, 0.29, brass)
+    for (const dx of [-0.59, 0.59]) {
+      k.cyl(C.steel, x + dx, 0.625, z + 0.16, 0.051, 0.61, 'y', brass)
+      for (const y of [0.33, 0.92]) k.cyl(C.steel, x + dx, y, z + 0.12, 0.065, 0.24, 'z', brass)
+    }
+    for (const y of [0.33, 0.92]) k.cyl(C.brass, x, y, z + 0.16, 0.048, 1.34, 'x', brass)
+    for (let i = 0; i < rank; i++) {
+      const p = x + 0.38 * (i - 1)
+      k.cyl(C.steel, p, 0.62, z + 0.16, 0.119, 0.56, 'y', brass)
+      if (cooling) {
+        k.cyl(C.cyan, p, 0.62, z + 0.16, 0.124, 0.39, 'y', glow)
+        k.box(C.iron, p, 0.62, z + 0.284, 0.032, 0.46, 0.026, brass)
+      } else {
+        k.cyl(C.amber, p, 0.62, z + 0.27, 0.14, 0.08, 'z', { ...glow, seg: 12 })
+        k.ring(C.brass, p, 0.62, z + 0.308, 0.14, 0.026, brass)
+        k.box(C.iron, p + 0.021, 0.656, z + 0.32, 0.023, 0.135, 0.022, { rz: -0.55 })
+      }
+    }
+  }
+}
+
 const builders: Record<string, (k: Kit, w: number, d: number) => void> = {
   hearth: (k) => hearth(k),
   home: cabin,
@@ -1394,9 +1495,11 @@ const builders: Record<string, (k: Kit, w: number, d: number) => void> = {
 }
 
 /** Build a camp structure up to `stage`; returns the group and its per-frame animations. */
-export function buildStructure(name: string, stage: number, width = 3.6, depth = 3.2) {
+export function buildStructure(name: string, stage: number, width = 3.6, depth = 3.2, training?: Training) {
   const kit = new Kit(stage)
   builders[name]?.(kit, width, depth)
+  if (training && isStation(name) && kit.stage(name === 'forge' || name === 'home' ? 4 : 3))
+    fitTraining(kit, name, depth / 2, training)
   kit.group.userData.lives = kit.lives
   return kit
 }
