@@ -14,7 +14,7 @@ import { Gore } from './gore.ts'
 import { ShotLight, lightBloom } from './shotLight.ts'
 import { claw } from './hunt.ts'
 import { redKnot, KNOT_TIP, curve } from './redKnot.ts'
-import { finishMotion } from './ringHero.ts'
+import { finishMotion, wardenMotion } from './ringHero.ts'
 import type { RingDuel } from './ringbreaker.ts'
 import type { RingBody } from './ringBody.ts'
 import { Stride } from './stride.ts'
@@ -2278,6 +2278,12 @@ export class Actors {
       if (event.bug) this.flies.fell(event)
       else if (creature) this.creatures.fell(event, Math.hypot(event.x - sim.player.x, event.y - sim.player.y))
       else if (!event.hunter || !this.hunter.down(event, this.effects.blood)) this.defeat(event, sim, living)
+      // Collapse from the feet, but emit at the actual blade / refracted ray contact.
+      const finale = sim.finale
+      if (finale && event.source === finale.rite.source) {
+        const contact = finale.contact
+        event = { ...event, ...contact }
+      }
       if (event.element === 'ice' || event.source === 'shatter') {
         this.poolFx('ring', event.x, event.y, 0.11, 0, 0, 0, 0.47, 1.66, WATER)
         this.burst(event, 11, WHITE, 4.4)
@@ -3108,6 +3114,16 @@ export class Actors {
             if (event.breed) this.blow(event)
             break
           }
+          if (sim.finale && event.message === 'execution') {
+            // The authored motion owns the blade trail and the prism owns the ray.
+            // Avoid replaying an ordinary ground slash behind the airborne hero.
+            const hue = event.element === 'physical' ? GOLD : elementTint[event.element]
+            this.flare.spot('crack', event.x, event.y, event.z, 1.25, 0.12, hue, 0.95)
+            this.light.position.set(event.x, event.z, event.y)
+            this.light.color.copy(hue)
+            this.light.intensity = 36
+            break
+          }
           this.rising = event.message === 'rising'
           this.stabbing = event.message === 'stab' || event.message === 'execution' ? 1 : 0
           this.flourish = event.message === 'spin' ? 1 : 0
@@ -3448,7 +3464,7 @@ export class Actors {
     const dt = this.ringClock < 0 ? 1 : (d.clock - this.ringClock) / 60
     this.ringClock = d.clock
     this.placeHero(d.start.x, d.start.y, 0, 'katana')
-    const { hero, pistol, kickAt, trail } = finishMotion(d, body, rig, d.clock / 60)
+    const { hero, pistol, kickAt, trail } = finishMotion(d, body, rig, d.clock / 60, 0.088 * secondary.scale.y)
     // The pistol comes from her left hip. Keep the katana visible through the entire draw.
     secondary.visible = pistol
     leftPistol.action.position.z = -0.056 * kickAt
@@ -3473,31 +3489,9 @@ export class Actors {
     this.yaw = p.yaw
     const weapon = p.finish ? 'pistol' : 'katana'
     this.placeHero(p.x, p.y, p.height, weapon)
-    const plunge = f.stage === 3
-    const stab = f.stage === 4
-    this.hero.rig.pose({
-      time: (this.lastMotion ?? 0) + f.clock / 60,
-      move: p.run,
-      speed: p.run * 7,
-      gait: f.prep * 14,
-      forward: p.run,
-      strafe: p.finish ? -p.run : 0,
-      weapon,
-      profile: p.finish ? gunProfiles.pistol : undefined,
-      strike: stab ? 0 : p.blade,
-      stab: stab ? p.blade : 0,
-      bladeStep: plunge ? 3 : 2,
-      recoil: p.recoil,
-      aimPitch: p.finish ? Math.atan2(1.58, f.rite.reach) * f.prep : 0,
-      dive: plunge ? 0.38 * p.flight : 0,
-      tuck: f.stage === 1 ? 0.28 * p.flight : 0,
-      chamber: p.blade || stab ? 0 : plunge ? 3 : 2,
-      preparation: p.blade ? 0 : f.prep,
-      block: f.phase === 0 || (f.phase === 1 && stab),
-      stains: this.effects.blood > 0 ? this.bloodSpots : 0,
-    })
+    const gun = this.hero.guns.get('pistol')!
+    const trail = wardenMotion(f, p, this.hero.rig, (this.lastMotion ?? 0) + f.clock / 60, 0.088 * gun.model.scale.y)
     if (p.finish) {
-      const gun = this.hero.guns.get('pistol')!
       gun.action.position.z = -p.recoil * 0.055
       gun.magazine.position.set(0, 0, 0)
       gun.magazine.rotation.set(0, 0, 0)
@@ -3505,7 +3499,7 @@ export class Actors {
     }
     this.heroShadow.visible = p.height < 0.56
     this.reticle.visible = this.guard.visible = false
-    this.trail.update(this.hero.rig.right, dt, p.blade > 0.16 && p.blade < 0.87)
+    this.trail.update(this.hero.rig.right, dt, trail)
   }
   private emberTick = -1
   fallTime = 0

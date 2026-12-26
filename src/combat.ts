@@ -3823,11 +3823,12 @@ export class CombatSim {
       const weapon = f.stage === 2 ? 'pistol' : 'katana'
       const element = f.stage === 3 ? 'ice' : f.stage === 2 ? 'fire' : 'physical'
       const zone = f.stage === 1 || f.stage === 2 ? 'head' : 'core'
+      const contact = f.contact
       this.emit(
         'attack',
-        f.x - x * f.rite.reach,
-        f.y - y * f.rite.reach,
-        1.3,
+        contact.x,
+        contact.y,
+        contact.z,
         2,
         x,
         y,

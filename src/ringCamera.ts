@@ -9,11 +9,160 @@ const v = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
 export type Performance = ReturnType<Actors['finishPose']>
 export const hit = (age: number, at: number, k = 0.14) => (age < at ? 0 : exp((at - age) * k))
 
+// Local coordinates, relative to the opponent, before the arena heading is applied.
+export type Mark = [number, number, number]
+
+export function promptHeight() {
+  return typeof window === 'undefined' ? 568 : window.innerHeight
+}
+
+/** Intersect the four frustum constraints for each candidate orientation. For example
+ * every point requires eyeX >= X + rightSlope * (Z - eyeZ), with the opposite
+ * bound at the left edge. The first depth where the intervals overlap is the
+ * closest safe shot. The lower edge also clears the prompt in ring.css. */
+export function fitShot(
+  camera: T.PerspectiveCamera,
+  points: Mark[],
+  bearings: number[],
+  elevations: number[],
+  heading: number,
+  x: number,
+  z: number,
+  eye: T.Vector3,
+  target: T.Vector3,
+) {
+  const height = promptHeight()
+  const reserved = height <= 520 ? 0.05 + 72 / height : 0.066 + max(132, height * 0.16) / height
+  const slope = Math.tan(T.MathUtils.degToRad(camera.getEffectiveFOV()) / 2)
+  const side = 0.72 * slope * camera.aspect
+  const top = 0.72 * slope
+  const bottom = Math.min(0.72, max(0.16, 0.96 - 2 * reserved)) * slope
+  let best = Infinity
+  for (const bearing of bearings) {
+    const c = cos(bearing),
+      sn = sin(bearing)
+    for (const elevation of elevations) {
+      const up = sin(elevation),
+        flat = cos(elevation)
+      let right = -Infinity,
+        left = Infinity,
+        high = -Infinity,
+        low = Infinity
+      let front = -Infinity,
+        back = Infinity
+      for (const [px, py, pz] of points) {
+        const along = px * sn + pz * c
+        const u = px * c - pz * sn
+        const v = py * flat - along * up
+        const w = py * up + along * flat
+        right = max(right, u + side * w)
+        left = Math.min(left, u - side * w)
+        high = max(high, v + top * w)
+        low = Math.min(low, v - bottom * w)
+        front = max(front, w)
+        back = Math.min(back, w)
+      }
+      const depth = max((right - left) / (2 * side), (high - low) / (top + bottom), front + 1.6)
+      const u = (right + left) / 2
+      const v = (high + low - (top - bottom) * depth) / 2
+      const middle = (front + back) / 2
+      // Prefer the director's profile and elevation over small gains in magnification.
+      const cost =
+        (depth - middle) * (1 + 0.17 * Math.abs(bearing - bearings[0]) + 0.23 * Math.abs(elevation - elevations[0]))
+      if (cost >= best || v * flat + depth * up < 0.55) continue
+      best = cost
+      const a = bearing + heading
+      const place = (out: T.Vector3, d: number) => {
+        const along = d * flat - v * up
+        out.set(x + u * cos(a) + along * sin(a), v * flat + d * up, z - u * sin(a) + along * cos(a))
+      }
+      place(eye, depth)
+      place(target, middle)
+    }
+  }
+}
+
+// Envelopes of the four authored Ringbreaker tracks in boss space. Include the
+// sword arc and step back, the moving lintel, and the grounded boot after the fall.
+const ringMarks: Mark[][] = [
+  [
+    [0, 0, 0],
+    [0.8, 0, 0.3],
+    [0, 4.7, 0],
+    [1.6, 3.8, 1.1],
+    [0.4, 2.7, -0.6],
+    [0, 0, 4.5],
+    [0, 1.9, 4.5],
+    [0, 0, 2.45],
+    [-1.25, 1.5, 3.6],
+    [0, 0.9, 5.8],
+    [1.9, 3.3, 1.7],
+    [1.9, 5.2, 1.7],
+    [3.5, 4.4, 1.8],
+    [1.7, 5.2, -1.3],
+    [0.4, 4.8, -0.6],
+  ],
+  [
+    [0, 0, 0],
+    [1.1, 0, 0.6],
+    [0, 4.65, 0],
+    [2.4, 3.8, 1.8],
+    [3.4, 0.15, 1.8],
+    [2.1, 4, 0.7],
+    [1.7, 5.5, -1],
+    [-1, 4.5, 0],
+    [0, 4.8, -0.8],
+    [1.8, 4.6, -2.8],
+    [3.25, 4, -2.3],
+    [0, 0, -4],
+    [1.4, -0.1, -4.3],
+    [1.4, 2, -4.3],
+    [2.6, 0.2, -3],
+  ],
+  [
+    [0, 0, 0],
+    [1.1, 1.35, 0],
+    [3.2, 0.27, 1.65],
+    [0, 0, -4.2],
+    [-0.5, 1.4, -3.65],
+    [0, 1.7, -3.9],
+    [1.4, -0.1, -4.3],
+    [1.4, 2.1, -4.3],
+    [0.9, 2.3, -3.1],
+    [1.4, 1, -4.6],
+    [2.7, 0.3, -2.8],
+  ],
+  [
+    [0, 0, 0],
+    [1.1, 1.35, 0],
+    [3.2, 0.27, 1.65],
+    [0, 0, -4.2],
+    [0, 1.7, -3.9],
+    [1.4, -0.1, -4.3],
+    [1.4, 2, -4.3],
+    [2.1, 0, -3.6],
+    [2.1, 2, -3.6],
+    [3, 0.35, -2.2],
+  ],
+]
+const ringAngles = [
+  [1.55, 1.82, 2.12, 0.87],
+  [2.14, 1.74, 2.48, 1.35],
+  [3.12, 2.85, 2.6, 3.32],
+  [2.88, 3.14, 2.62, 3.48],
+]
+
 /** Actor-relative camera marks. Movement follows the action, not the time spent reading a prompt. */
 export class RingCamera {
   eye = v()
   target = v()
   weight = 0
+  private readonly mark = v()
+  private readonly restoreRotation = new T.Quaternion()
+  private shot = -1
+  private aspect = 0
+  private fov = 0
+  private height = 0
   private roll = 0
   private kick = 0
   private view?: RingDuel
@@ -46,6 +195,7 @@ export class RingCamera {
     this.restore()
     if (this.view !== d) {
       this.view = d
+      this.shot = -1
       this.weight = 0
     }
     const e = d.foe ?? d.remains
@@ -92,52 +242,49 @@ export class RingCamera {
       this.kick = hit(age, 46) * 0.085 + hit(age, 118) * 0.14 + hit(age, 218) * 0.18
     } else if (liv) {
       this.weight = 1
-      const center = liv.hero.clone()
-      center.y += 1.02
-      const motion = sin(d.clock * 0.026) * 0.048
-      if (d.phase === 0) {
-        const launch = s(t, 6, 56),
-          up = s(t, 29, 77)
-        const focus = center.lerp(b.neck, 0.41 - 0.2 * launch)
-        const angle = 0.36 + launch * 1.12 + up * 0.71
-        const reach = 4.96 - 1.42 * up
-        compose(
-          focus,
-          sin(angle) * reach,
-          -0.47 + up * 1.38 + motion,
-          cos(angle) * reach,
-          0.34,
-          -0.037 * sin(Math.PI * launch),
+      if (
+        this.shot !== d.phase ||
+        this.aspect !== camera.aspect ||
+        this.fov !== camera.getEffectiveFOV() ||
+        this.height !== promptHeight()
+      ) {
+        this.shot = d.phase
+        this.aspect = camera.aspect
+        this.fov = camera.getEffectiveFOV()
+        this.height = promptHeight()
+        fitShot(
+          camera,
+          ringMarks[d.phase],
+          ringAngles[d.phase],
+          d.phase < 2 ? [0.12, 0.35, 0.54] : [0.41, 0.23, 0.12],
+          d.face,
+          e.x,
+          e.y,
+          this.mark,
+          this.target,
         )
-        this.kick = hit(t, 63) * 0.06
-      } else if (d.phase === 1) {
-        const fall = s(t, 36, 81),
-          blow = s(t, 3, 22)
-        const focus = center.lerp(b.neck, 0.39)
-        focus.y -= 0.15
-        compose(
-          focus,
-          2.88 + fall * 0.33 - 0.47 * blow,
-          1.14 + fall * 1.32,
-          -1.97 - fall * 0.55,
-          0.36,
-          0.04 * blow - 0.08 * fall,
-        )
-        this.kick = 0.15 * hit(t, 22) + 0.22 * hit(t, 76)
-      } else if (d.phase === 2) {
-        const lean = s(t, 5, 30) - s(t, 40, 74)
-        const focus = center.lerp(b.neck, 0.5 + 0.2 * lean)
-        focus.y += 0.1 - 0.2 * lean
-        compose(focus, -0.38 + motion, 0.88 + lean * 0.33, -2.62 + 0.58 * lean, 0.59, -0.018 - 0.044 * lean)
-        this.kick = hit(t, 30) * 0.095
-      } else {
-        // Profile on the trigger, then pull away as Liv recovers her footing.
-        const lock = s(t, 0, 21),
-          away = s(t, 41, 117)
-        const focus = center.lerp(b.visor, 0.53 + 0.14 * lock - 0.21 * away)
-        focus.y += 0.06
-        compose(focus, 1.18 + away * 1.12, 1.21 + away * 2, -1.47 + 0.28 * lock - away * 1.76, 0.46, 0.028 * (1 - away))
-        this.kick = hit(t, 23, 0.19) * 0.14
+      }
+      this.roll = 0
+      this.eye.copy(this.mark)
+      if (!quiet) {
+        // Follow the launch from the side. Hold the lock, then ease back on landing.
+        const pull =
+          d.phase === 0
+            ? 0.13 * (1 - s(t, 6, 56))
+            : d.phase === 1
+              ? 0.09 * s(t, 34, 81)
+              : d.phase === 2
+                ? 0.1 * (1 - s(t, 5, 30))
+                : 0.17 * s(t, 41, 117)
+        this.eye.lerp(this.target, -pull)
+        this.kick =
+          d.phase === 0
+            ? hit(t, 63) * 0.06
+            : d.phase === 1
+              ? 0.12 * hit(t, 22) + 0.14 * hit(t, 76)
+              : d.phase === 2
+                ? hit(t, 30) * 0.075
+                : hit(t, 23, 0.19) * 0.09
       }
     } else if (d.mode === 'dead' || d.mode === 'hunt') {
       if (this.weight > 0) this.weight = 1 - s(age, 0, d.mode === 'dead' ? 38 : 27)
@@ -145,14 +292,14 @@ export class RingCamera {
     } else this.weight = 0
     if (this.weight <= 0) return
     if (quiet) {
-      const standing = d.mode === 'rise' || (liv && d.phase < 2)
-      if (d.cinematic) compose(this.target.clone(), standing ? 3 : 1, standing ? 0.48 : 2, standing ? 5.4 : -3.6, 0.38)
+      if (d.mode === 'rise') compose(world(0, 2.25, 0), 2.8, 0.72, 6.35, 0.62)
       this.kick = this.roll = 0
     }
     if (!shake) this.kick = 0
     const w = this.weight
-    const original = camera.quaternion.clone()
-    camera.position.lerp(this.eye, w)
+    const original = this.restoreRotation.copy(camera.quaternion)
+    if (w === 1) camera.position.copy(this.eye)
+    else camera.position.lerp(this.eye, w)
     camera.position.y += this.kick * sin(d.clock * 1.77)
     camera.position.x += this.kick * 0.58 * cos(d.clock * 1.21)
     camera.lookAt(this.target)
@@ -165,7 +312,7 @@ export class RingCamera {
       this.tint.copy(this.fog.color)
       this.density = this.fog.density
       this.fog.color.lerp(this.haze, w * 0.76)
-      this.fog.density = mix(this.density, 0.095, w)
+      this.fog.density = mix(this.density, Math.min(0.095, 0.55 / this.eye.distanceTo(this.target)), w)
     }
   }
 }

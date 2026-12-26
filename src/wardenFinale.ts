@@ -105,6 +105,14 @@ export class WardenFinale {
   get struck() {
     return this.sinceHit >= 0
   }
+  // Shared world-space anchors. As elsewhere in the simulation, z is elevation.
+  get contact() {
+    return { x: this.x, y: this.y, z: this.stage === 4 ? 1.1 : this.rite.height * 0.87 }
+  }
+  get prism() {
+    const orbit = this.pose().orbit
+    return { x: this.x + Math.sin(orbit) * 1.57, y: this.y + Math.cos(orbit) * 1.57, z: 2.19 }
+  }
   get weight() {
     return ease(this.clock, 0, 32)
   }
@@ -136,11 +144,9 @@ export class WardenFinale {
     return 'wait'
   }
   // Start on Liv's actual side of the arena. Preserve the angle across close contact.
-  pose() {
-    const u = this.prep,
-      w = this.follow,
-      after = Math.max(0, this.sinceHit)
-    const action = this.phase === 3 ? this.age : 0
+  pose(u = this.prep, action = this.phase === 3 ? this.age : 0) {
+    const w = ease(action, 0, this.rite.hit)
+    const after = Math.max(0, action - this.rite.hit)
     const run = u === 1 ? 0 : Math.sin(Math.PI * u)
     const finish = this.stage === 2
     // The second prompt is held on the ground. Launch and land on opposite sides

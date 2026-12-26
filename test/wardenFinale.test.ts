@@ -43,6 +43,8 @@ test('four separate performances, one kill and one bonus in each fight, across a
         if (f.waiting) assert.equal(pose.height, 0)
         for (const event of s.events) {
           if (event.type !== 'kill') continue
+          const hit = s.events.find((e) => e.type === 'attack' && e.message === 'execution')!
+          assert.deepEqual({ x: hit.x, y: hit.y, z: hit.z }, f.contact)
           assert.equal(f.sinceHit, 0)
           assert.equal(event.source, f.rite.source)
           const plan = planDemise(event, SPECIES[f.rite.body], 774, 1)
