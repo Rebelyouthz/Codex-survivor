@@ -1067,3 +1067,130 @@
     flex: 1.35;
   }
 }
+
+/* Keep the Equip action and the bag available when a swap changes many stats. */
+.gear-report:has(.gear-changes) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  border-color: #efc377;
+  background: linear-gradient(110deg, #19363a, #0b1c25);
+}
+#camp .gear-report:has(.gear-changes) .gear-ops button {
+  min-height: 44px;
+  min-width: 48px;
+}
+.gear-changes {
+  width: 100%;
+  min-width: 0;
+  max-height: min(22dvh, 194px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #be995c #0b171d;
+  font: 500 13px/1.3 var(--sans);
+  color: #c1d9d8;
+}
+.gear-changes p {
+  margin: 3px 0 0;
+}
+.gear-changes .gear-replaces {
+  color: #f4dfbb;
+  margin: 0 0 4px;
+}
+.gear-values .gear-changes div {
+  padding: 5px 7px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(25%, auto);
+  align-items: center;
+  gap: 7px;
+  margin-top: 2px;
+  border-radius: 3px;
+  color: #e7f2ef;
+}
+.gear-values .gear-changes span:first-child {
+  justify-content: start;
+  text-align: left;
+  white-space: normal;
+}
+.gear-values .gear-changes b {
+  text-align: right;
+  font: 700 14px/1.1 var(--sans);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+@media (orientation: landscape) and (max-height: 490px) {
+  .gear-changes {
+    max-height: 27dvh;
+  }
+  .gear-values .gear-changes div {
+    padding-block: 3px;
+  }
+}
+.gear-report.guard-trial .gear-values {
+  flex-wrap: wrap;
+}
+.guard-change {
+  flex-basis: 100%;
+  color: #ffe4a8;
+  font: 600 14px/1.35 var(--sans);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+@media (orientation: portrait) and (max-height: 700px) {
+  #camp.gear-open .camp-title {
+    min-height: 0;
+    align-items: center;
+  }
+}
+@container (max-width: 380px) {
+  .gear-report.guard-trial .gear-ops {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  #camp .gear-report.guard-trial .gear-ops button {
+    min-height: 34px;
+  }
+}
+@media (orientation: landscape) and (max-width: 620px) {
+  .gear-body {
+    grid-template-columns: 48px minmax(0, 1fr) 48px;
+    gap: 2px;
+    padding: 2px;
+  }
+  #camp .gear-stage .fit-stage .spin-tools button {
+    min-width: 18px;
+    font-size: 11px;
+    padding: 1px;
+    white-space: nowrap;
+  }
+  .gear-changes {
+    max-height: 34dvh;
+  }
+}
+@media (orientation: portrait) and (max-height: 530px) {
+  #camp.gear-open .camp-title {
+    position: absolute;
+    top: env(safe-area-inset-top);
+    right: 4px;
+    z-index: 3;
+    padding: 0;
+    border: 0;
+  }
+  #camp.gear-open .camp-title :is(.station-logo, .station-name),
+  #camp .has-fitting .hideout-nav button .hideout-emblem {
+    display: none;
+  }
+  #hideout-panel.has-fitting .hideout-toolbar {
+    margin-right: 42px;
+  }
+  #camp .has-fitting .hideout-nav:has(> :nth-child(5)) {
+    display: flex;
+    overflow: auto;
+  }
+  #camp .has-fitting .hideout-nav:has(> :nth-child(5)) button {
+    flex-shrink: 0;
+    min-width: max-content;
+    padding-inline: 3px;
+  }
+  .gear-values .gear-changes div {
+    padding-block: 3px;
+  }
+}

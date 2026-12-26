@@ -45,14 +45,30 @@ export function isResource(n: FieldNode): n is FieldNode & { kind: Resource } {
 export function houseLine(goal: Goal, n: FieldNode) {
   return goal.node === n ? goal.title : purpose[n.kind as Building]
 }
+type Cost = Partial<Record<Resource, number>>
+function shortfalls(stock: Progression, cost: Cost) {
+  return (Object.keys(cost) as Resource[]).filter((k) => stock.state.resources[k] < cost[k]!)
+}
+
+/** An earlier reward or a different unfinished house doesn't block an otherwise legal phase. */
+export function buildAdvice(stock: Progression, site: Building) {
+  const info = stock.buildInfo(site)
+  const lock =
+    info.lock || (info.blockedBy.length ? 'Requires ' + info.blockedBy.map((k) => BUILDINGS[k].label).join(' + ') : '')
+  const missing = shortfalls(stock, info.cost)
+  const state = info.completed ? 'open' : lock ? 'locked' : missing.length ? 'gather' : 'next'
+  return { info, lock, missing, state } as const
+}
+
+export function phaseCost(stock: Progression, cost: Cost) {
+  return (Object.keys(cost) as Resource[])
+    .map((k) => stock.state.resources[k] + '/' + cost[k] + ' ' + deposits[k].name)
+    .join(' · ')
+}
 export function costText(n: FieldNode, stock: Progression) {
   if (isResource(n)) return ''
-  const info = stock.buildInfo(n.kind as Building)
-  if (info.lock) return info.lock
-  if (info.blockedBy.length) return 'Requires ' + info.blockedBy.map((k) => BUILDINGS[k].label).join(' + ')
-  return (Object.keys(info.cost) as Resource[])
-    .map((k) => stock.state.resources[k] + '/' + info.cost[k] + ' ' + deposits[k].name)
-    .join(' · ')
+  const { lock, info } = buildAdvice(stock, n.kind as Building)
+  return lock || phaseCost(stock, info.cost)
 }
 export class FieldWork {
   readonly nodes: FieldNode[] = []
@@ -321,13 +337,7 @@ export class FieldWork {
     if (n.cooldown > 0 || (n.fallAge !== undefined && n.fallAge < LANDING)) return false
     if (isResource(n)) return true
     if (!this.camp) return false
-    const info = stock.buildInfo(n.kind as Building)
-    return (
-      !info.completed &&
-      !info.lock &&
-      !info.blockedBy.length &&
-      (Object.keys(info.cost) as Resource[]).every((k) => stock.state.resources[k] >= (info.cost[k] ?? 0))
-    )
+    return buildAdvice(stock, n.kind as Building).state === 'next'
   }
 
   work(n: FieldNode, p: Point, dt: number, stock: Progression) {
@@ -365,15 +375,22 @@ export class FieldWork {
 
 export const projects: Building[] = itinerary
 export type Goal = { chapter: string; title: string; node?: FieldNode; trader?: boolean; claim?: boolean }
-export function campGoal(stock: Progression, field: FieldWork, p: Point): Goal {
+export function campGoal(stock: Progression, field: FieldWork, p: Point, tracked?: Building): Goal {
   const hearth = field.nodes.find((n) => n.kind === 'hearth')
-  function supplies(cost: Partial<Record<Resource, number>>, chapter: string): Goal | undefined {
-    const missing = (Object.keys(cost) as Resource[]).find((k) => stock.state.resources[k] < (cost[k] ?? 0))
-    if (!missing) return
-    const dist = (n: FieldNode) => Math.hypot(n.x - p.x, n.y - p.y)
-    const node = field.nodes
-      .filter((n) => n.kind === missing && Number.isFinite(n.cooldown))
-      .sort((a, b) => a.cooldown - b.cooldown || dist(a) - dist(b))[0]
+  function supplies(cost: Cost, chapter: string, needed = shortfalls(stock, cost)): Goal | undefined {
+    if (!needed.length) return
+    // Keep the phase's material order, but use another missing material before sending Liv away.
+    const distance = (n: FieldNode) => (n.x - p.x) ** 2 + (n.y - p.y) ** 2
+    let node: (FieldNode & { kind: Resource }) | undefined
+    for (const n of field.nodes) {
+      if (!Number.isFinite(n.cooldown) || !isResource(n) || !needed.includes(n.kind)) continue
+      if (node) {
+        const order = n.cooldown - node.cooldown || needed.indexOf(n.kind) - needed.indexOf(node.kind)
+        if (order > 0 || (!order && distance(n) >= distance(node))) continue
+      }
+      node = n
+    }
+    const missing = node?.kind ?? needed[0]
     if (!node)
       return {
         chapter: 'NEXT EXPEDITION',
@@ -393,14 +410,37 @@ export function campGoal(stock: Progression, field: FieldWork, p: Point): Goal {
           : 'Mine ' + deposits[missing].name
     return { chapter, title: action + ' · ' + stock.state.resources[missing] + '/' + cost[missing], node }
   }
+  function buildGoal(site: Building, advice: ReturnType<typeof buildAdvice>, chapter: string): Goal {
+    const { info, lock, missing } = advice
+    if (lock) return { chapter: lock.startsWith('Deploy') ? 'NEXT EXPEDITION' : chapter, title: lock }
+    return (
+      supplies(info.cost, chapter, missing) ?? {
+        chapter,
+        title: info.next!,
+        node: field.nodes.find((n) => n.kind === site),
+      }
+    )
+  }
+  // Follow the chosen house through successive phases. Never let a quest reclaim the arrow mid-build.
+  if (tracked) {
+    const advice = buildAdvice(stock, tracked)
+    if (!advice.info.completed) return buildGoal(tracked, advice, 'TRACKED · ' + advice.info.label.toUpperCase())
+  }
   const state = stock.state
   for (const [index, site] of projects.entries()) {
-    const info = stock.buildInfo(site)
+    const advice = buildAdvice(stock, site)
+    const { info } = advice
     const chapter = 'BUILD QUEST 0' + (index + 1) + ' · ' + info.label.toUpperCase()
-    const node = field.nodes.find((n) => n.kind === site)
     if (!info.completed) {
-      if (info.lock) return { chapter: 'NEXT EXPEDITION', title: info.lock }
-      return supplies(info.cost, chapter) ?? { chapter, title: info.next!, node }
+      // Older camps can have a later phase in progress while an earlier project is gated.
+      if (advice.lock) {
+        for (let i = index + 1; i < projects.length; i++) {
+          const other = buildAdvice(stock, projects[i])
+          if (!other.info.completed && !other.lock)
+            return buildGoal(projects[i], other, 'BUILD QUEST 0' + (i + 1) + ' · ' + other.info.label.toUpperCase())
+        }
+      }
+      return buildGoal(site, advice, chapter)
     }
     if (
       (site === 'hearth' || site === 'home' || site === 'forge' || site === 'questboard') &&
@@ -429,7 +469,11 @@ export function campGoal(stock: Progression, field: FieldWork, p: Point): Goal {
         const missing = supplies({ essence: 3 }, chapter)
         if (missing) return missing
       }
-      return { chapter: 'FIRST VISIT · ' + info.label.toUpperCase(), title: lessons[site], node }
+      return {
+        chapter: 'FIRST VISIT · ' + info.label.toUpperCase(),
+        title: lessons[site],
+        node: field.nodes.find((n) => n.kind === site),
+      }
     }
   }
   if (!state.memories.includes('trader'))

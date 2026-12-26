@@ -1,8 +1,10 @@
 import { canRaise, inUse } from './bench.ts'
+import { comparisonTarget } from './gearComparison.ts'
 import { surgery } from './clinic.ts'
 import { purpose } from './coach.ts'
 import { artifactGate, utcDay } from './coffer.ts'
-import { BUILDINGS, contracts, gearTrio, ITEMS, petTrio, RARITIES, VAULT_COST } from './progression.ts'
+import { buildAdvice, phaseCost } from './field.ts'
+import { contracts, gearTrio, ITEMS, petTrio, VAULT_COST } from './progression.ts'
 import type { Building, Contract, Progression, ProgressionState } from './progression.ts'
 import { COUPLING_COST } from './spoils.ts'
 import { itinerary } from './workshop.ts'
@@ -14,16 +16,14 @@ import { itinerary } from './workshop.ts'
 export type Entry = {
   site: Building
   label: string
-  /** open: step inside. next: the one to build now. locked: something else comes first. */
-  state: 'open' | 'next' | 'locked'
+  /** A ready plot and a shortage are both trackable. Only a prerequisite disables the row. */
+  state: ReturnType<typeof buildAdvice>['state']
   line: string
   /** What Liv can do there this moment, in a few words. */
   waiting?: string
 }
 
 const many = (count: number, one: string, more = one + 's') => count + ' ' + (count === 1 ? one : more)
-type InventoryItem = ProgressionState['inventory']['items'][number]
-const worth = (item: InventoryItem) => RARITIES.indexOf(item.rarity) * 100 + item.tier * 10 + item.level
 
 /** A loose part, a free socket for it and the couplings to seat it. */
 function fits({ inventory, workshop }: ProgressionState) {
@@ -37,19 +37,6 @@ function fits({ inventory, workshop }: ProgressionState) {
           (part) =>
             ITEMS[part.kind].slot === slot && !seated.has(part.id) && COUPLING_COST[part.rarity] <= workshop.couplings,
         ),
-    )
-  })
-}
-
-/** Something in the bag outranks what is worn in the same place. */
-function better({ inventory }: ProgressionState) {
-  return Object.values(inventory.equipped).some((id) => {
-    const worn = inventory.items.find((item) => item.id === id)
-    return (
-      worn &&
-      inventory.items.some(
-        (item) => item.id !== id && ITEMS[item.kind].slot === ITEMS[worn.kind].slot && worth(item) > worth(worn) + 20,
-      )
     )
   })
 }
@@ -78,8 +65,8 @@ function waiting(game: Progression, site: Building): string | undefined {
     return points ? many(points, 'point') + ' to spend' : undefined
   }
   if (site === 'stash') {
-    if (game.buildInfo('forge').completed && fits(state)) return 'A part to fit'
-    return better(state) ? 'Better gear' : undefined
+    if (comparisonTarget(state)) return 'Compare gear'
+    return game.buildInfo('forge').completed && fits(state) ? 'A part to fit' : undefined
   }
   if (site === 'forge') {
     if (state.inventory.items.some((item) => gearTrio(state, item.id))) return 'Three alike to meld'
@@ -109,16 +96,14 @@ function waiting(game: Progression, site: Building): string | undefined {
 }
 
 export function directory(game: Progression): Entry[] {
-  let found = false
   return itinerary.map((site) => {
-    const info = game.buildInfo(site)
-    const label = BUILDINGS[site].label
-    if (info.completed) return { site, label, state: 'open', line: purpose[site], waiting: waiting(game, site) }
-    if (!found && !info.lock) {
-      found = true
-      return { site, label, state: 'next', line: info.next ?? purpose[site] }
-    }
-    return { site, label, state: 'locked', line: info.lock || purpose[site] }
+    const { info, state, lock } = buildAdvice(game, site)
+    const { label } = info
+    if (state === 'open') return { site, label, state, line: purpose[site], waiting: waiting(game, site) }
+    if (state === 'locked') return { site, label, state, line: lock }
+    const action = state === 'next' ? 'Build now' : 'Find materials'
+    const line = [action, info.next, phaseCost(game, info.cost)].filter(Boolean).join(' · ')
+    return { site, label, state, line }
   })
 }
 

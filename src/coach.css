@@ -113,7 +113,8 @@
 #work #work-next {
   display: none;
 }
-@media (orientation: portrait) {
+/* Match the compact HUD, where an interaction replaces the objective in either orientation. */
+@media (any-pointer: coarse), (max-width: 970px), (max-height: 610px) {
   #hud #work #work-next:not(:empty) {
     display: block;
     margin-top: 4px;

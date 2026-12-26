@@ -1848,8 +1848,6 @@ export class CombatSim {
   /** Herla's horn: kills since it last sounded, and the tick its call dies away. */
   hornCount = 0
   hornUntil = 0
-  /** Barrow refuses one death a run. */
-  private refused = false
   /** Wicker husks about to burst. A fixed ring, so a chain through a crowd allocates nothing. */
   private readonly husks = Array.from({ length: 24 }, () => ({ x: 0, y: 0, at: -1, element: 'fire' as ElementId }))
   private nextHusk = 0
@@ -1910,7 +1908,6 @@ export class CombatSim {
   private attunedX = 0
   private attunedY = 0
   private attunedDue = false
-  private secondWindUsed = false
   get attractRadius() {
     const scent = this.petSignal.kind === 'scent' && this.petSignal.until > this.tick
     return (scent ? 0.25 * this.pathRank('trail-nose', 'p4') : 0) +
@@ -1954,7 +1951,6 @@ export class CombatSim {
       rerolls: this.rerolls,
     }
   }
-  private shelterUsed = false
   private readonly tuning: NonNullable<CombatOptions['tuning']>
   private tuned(id: SurvivorPowerId, slot: number) {
     return ((this.tuning[id] ?? 0) & (1 << slot)) !== 0
@@ -3166,6 +3162,8 @@ export class CombatSim {
   private readonly origin: CombatOptions
   private visitedArchive = false
   private child?: CombatSim
+  /** One set of rescues per expedition, shared with the Archive while the surface is paused. */
+  private spentRescues = { lastBreath: false, secondWind: false, barrow: false }
   chalkFracture = false
   afterice = false
   countercall = false
@@ -3272,7 +3270,6 @@ export class CombatSim {
     other.fieldRunes = this.fieldRunes
     other.forageRunes = this.forageRunes
     other.salvageCoins = this.salvageCoins
-    other.secondWindUsed = this.secondWindUsed
     other.player.specialCooldown = this.player.specialCooldown
     other.player.reloadTimer = this.player.reloadTimer
     other.reloadRack = this.reloadRack
@@ -3292,7 +3289,6 @@ export class CombatSim {
   }
   enterArchive(solved: boolean) {
     if (!this.atArchive || !solved) return
-    this.visitedArchive = true
     const inside = new CombatSim({
       ...this.origin,
       seed: this.pathSeed ^ 0xd69ee8,
@@ -3316,6 +3312,8 @@ export class CombatSim {
     Object.assign(inside.quality, this.quality)
     this.transferStock(inside)
     inside.prestige = this.prestige
+    inside.spentRescues = this.spentRescues
+    this.visitedArchive = true
     this.child = inside
     return inside
   }
@@ -3328,6 +3326,7 @@ export class CombatSim {
     this.player.invulnerable = 0.85
     if (inside.status === 'dead') {
       this.status = 'dead'
+      this.endReason = inside.endReason
       this.fallenTo = inside.fallenTo
       this.defeatMove = inside.defeatMove
       this.defeatGuard = inside.defeatGuard
@@ -9127,15 +9126,15 @@ export class CombatSim {
       undefined,
       source,
     )
-    if (player.health === 0 && !this.shelterUsed && this.skills.includes('shelter')) {
-      this.shelterUsed = true
+    if (player.health === 0 && !this.spentRescues.lastBreath && this.skills.includes('shelter')) {
+      this.spentRescues.lastBreath = true
       player.health = Math.ceil(player.maxHealth * 0.25)
       player.invulnerable = 2
       this.emit('surge', player.x, player.y, 0.1, 3, 0, 0, this.currentWeapon, 'ice', 'core', undefined, 'Last Breath')
     }
     const wind = this.cardLevel('second-wind')
-    if (player.health === 0 && wind && !this.secondWindUsed) {
-      this.secondWindUsed = true
+    if (player.health === 0 && wind && !this.spentRescues.secondWind) {
+      this.spentRescues.secondWind = true
       const share = 0.2 + 0.1 * this.weight('second-wind') + 0.05 * this.pathRank('second-wind', 'p1')
       player.health = Math.min(player.maxHealth, Math.ceil(player.maxHealth * share))
       player.invulnerable = 2.5 + 0.5 * this.pathRank('second-wind', 'p2')
@@ -9144,7 +9143,7 @@ export class CombatSim {
       this.storedHealth += 10 * this.pathRank('second-wind', 'p5')
       this.emit('surge', player.x, player.y, 0.1, 3, 0, 0, this.currentWeapon, 'fire', 'core', undefined, 'Second Wind')
     }
-    if (player.health === 0 && this.barrow && !this.refused) this.refuseDeath()
+    if (player.health === 0 && this.barrow && !this.spentRescues.barrow) this.refuseDeath()
     if (player.health === 0) {
       this.fallenTo = this.assailant
       this.defeatMove = origin && lastAttack(origin, this.inTrainingOpening)
@@ -9184,7 +9183,7 @@ export class CombatSim {
   /** Six pieces of Barrow: the king does not lie down. */
   private refuseDeath() {
     const player = this.player
-    this.refused = true
+    this.spentRescues.barrow = true
     player.health = Math.ceil(player.maxHealth * REFUSAL.life)
     player.invulnerable = 2.6
     this.garbAct('refusal', player.x, player.y, REFUSAL.reach, 'ice')
@@ -9722,14 +9721,14 @@ export class CombatSim {
       out.phase = this.tick < this.breathUntil ? 'active' : 'ready'
       out.left = Math.max(0, this.breathUntil - this.tick) * STEP
       out.total = 0.35 + 0.14 * this.weight(id) + 0.2 * this.pathRank(id, 'p1')
-    } else if (id === 'second-wind') out.phase = this.secondWindUsed ? 'spent' : 'ready'
+    } else if (id === 'second-wind') out.phase = this.spentRescues.secondWind ? 'spent' : 'ready'
     else if (id === 'garb') {
       if (this.watch === 6 || this.shore === 6) {
         const left = (this.watch === 6 ? this.sunWard : this.lureUntil) - this.tick
         out.phase = left > 0 ? 'active' : 'ready'
         out.total = this.watch === 6 ? 2 : 1.25
         out.left = Math.max(0, left) * STEP
-      } else if (this.barrow) out.phase = this.refused ? 'spent' : 'ready'
+      } else if (this.barrow) out.phase = this.spentRescues.barrow ? 'spent' : 'ready'
       else if (this.herla) {
         const on = this.tick < this.hornUntil
         out.phase = on ? 'active' : 'count'

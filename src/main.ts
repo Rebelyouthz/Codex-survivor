@@ -31,6 +31,7 @@ import { SurveyBook, drawSurvey, mapView, eliasObjective } from './expeditionMap
 import { journalText, pages, type JournalPage } from './fieldJournal.ts'
 import { mapThemes, pressure } from './scoreDirector.ts'
 import { directory, errands } from './directory.ts'
+import { comparisonTarget } from './gearComparison.ts'
 import { THREAT_MAX, threatName, threatTerms } from './threat.ts'
 import { Finds } from './finds.ts'
 import { Pack } from './pack.ts'
@@ -544,7 +545,6 @@ function feedback(event: import('./combat.ts').CombatEvent) {
         ? (event.power ? '+' + Number(event.power.toFixed(2)) + ' charge' : 'Fully charged') + ' · Counter now'
         : 'Counter now',
     )
-  if (type === 'garb' && event.source === 'refusal') combatCue('Death refused', 'The mound gives her back')
   if (type === 'sidestep') combatCue('Dodged', 'Ghost Step')
   if (type === 'loaded' && !calmMotion.matches) {
     element('ammo').animate(
@@ -685,6 +685,7 @@ function leaveShaft() {
 let hiddenUntilReady = false
 let guided = true
 let trackedSupply: FieldNode | undefined
+let trackedBuilding: Building | undefined
 let trackEcho = false
 let rescuePod: Location | undefined
 let hatchTime = 0
@@ -1369,6 +1370,7 @@ hideout.recipeTracker = {
   toggle: (id) => {
     surveyBook.track(id)
     trackedSupply = undefined
+    trackedBuilding = undefined
     chartTick = -10
     guided = true
   },
@@ -1382,6 +1384,7 @@ hideout.survey = () => {
       if (!sim?.perimeter || site.cooldown) return
       surveyBook.clear()
       trackedSupply = site
+      trackedBuilding = undefined
       guided = true
       audio.signal(2)
       resumeCamp()
@@ -1391,7 +1394,11 @@ hideout.survey = () => {
   )
 }
 hideout.describe = (text) => (text ? narrator.once(text, 'Narrator', false) : audio.stopVoice())
-hideout.next = () => campGoal(progression, field, sim?.player ?? { x: 0, y: 0 })
+hideout.next = () => campGoal(progression, field, sim?.player ?? { x: 0, y: 0 }, trackedBuilding)
+hideout.trackBuilding = (site) => {
+  resumeCamp()
+  showTheWay(site)
+}
 hideout.letter = (index) => {
   const l = letters[index]
   const intro =
@@ -1485,10 +1492,11 @@ function showProfile() {
 }
 
 /** The arrow on the ground leads to the next thing to do. */
-function showTheWay() {
+function showTheWay(site?: Building) {
   surveyBook.clear()
   guided = true
   trackedSupply = undefined
+  trackedBuilding = site
   needRelease = true
   if (sim) guideHome(sim.player)
 }
@@ -1521,7 +1529,6 @@ function campDirectory() {
             '</span><span class="house-copy"><strong>' +
             house.label +
             '</strong><small>' +
-            (house.state === 'next' ? 'Build now · ' : '') +
             house.line +
             '</small></span>' +
             (house.waiting ? '<em>' + house.waiting + '</em>' : '') +
@@ -1533,7 +1540,7 @@ function campDirectory() {
   )
 }
 
-function visit(station: Building) {
+function visit(station: Building, comparisonId?: string) {
   if (!progression.buildInfo(station).completed) return
   controller.setEnabled(false)
   panelOpen = true
@@ -1543,7 +1550,7 @@ function visit(station: Building) {
   element('station-kicker').textContent = stationKicker(station)
   element('station-logo').innerHTML = stationLogo(station)
   camp.dataset.station = station
-  hideout.visit(station)
+  hideout.visit(station, comparisonId)
 }
 // Development builds expose a few hooks for layout and playtest scripts.
 if (import.meta.env.DEV)
@@ -2071,6 +2078,7 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
       // A full disk costs her the provisions, never the expedition.
     }
   trackedSupply = undefined
+  trackedBuilding = undefined
   if (perimeter) localCamp = new FieldWork(true, 0, profile.depleted)
   field = perimeter ? localCamp : new FieldWork(false, route ? 1 : 0)
   if (trail) field.nodes.length = 0
@@ -3391,6 +3399,7 @@ function showJournal(page: JournalPage = 'Map') {
         () => {
           trackEcho = trackRescue = false
           trackedSupply = undefined
+          trackedBuilding = undefined
           guided = true
           chartTick = -10
           audio.fieldCue('field-pin')
@@ -4037,8 +4046,8 @@ document.addEventListener('click', async (event) => {
   if (target.dataset.house) {
     const house = target.dataset.house as Building
     closeModal()
-    if (progression.buildInfo(house).completed) visit(house)
-    else showTheWay()
+    if (progression.buildInfo(house).completed) visit(house, house === 'stash' ? comparisonTarget(progression.state)?.id : undefined)
+    else showTheWay(house)
     return
   }
   if (target.dataset.threat) {
@@ -4162,7 +4171,10 @@ document.addEventListener('click', async (event) => {
     case 'guide':
       if (surveyBook.tracking) surveyBook.clear()
       else if (trackedSupply) trackedSupply = undefined
-      else guided = !guided
+      else if (trackedBuilding) {
+        trackedBuilding = undefined
+        guided = false
+      } else guided = !guided
       if (sim) guideHome(sim.player)
       break
     case 'profile':
@@ -4818,11 +4830,11 @@ function updateField(p: Location, dt: number, interact: boolean) {
     } else if (site) {
       const info = progression.buildInfo(site)
       if (info.completed) {
-        campErrand ??= campGoal(progression, field, p)
+        campErrand ??= campGoal(progression, field, p, trackedBuilding)
         changeText('work-title', houseLine(campErrand, n))
         changeText('work-info', holdHint() + ' · ' + info.label)
         // On a phone this box covers the objective, so it carries the next errand as well.
-        if (campErrand.node !== n) next = 'Next · ' + campErrand.title
+        if (guided && campErrand.node !== n) next = 'Next · ' + campErrand.title
       } else {
         const cost = costText(n, progression)
         changeText('work-title', info.label + ' · ' + info.next)
@@ -4839,6 +4851,9 @@ function updateField(p: Location, dt: number, interact: boolean) {
     bar.hidden = false
     setProgress('work-progress', aim.progress, aim.target)
   }
+  // The compact HUD replaces the objective with the nearby interaction, even at unrelated sites.
+  if (trackedBuilding && campErrand && site !== trackedBuilding)
+    next = BUILDINGS[trackedBuilding].label + ' · ' + campErrand.title
   changeText('work-next', next)
   return !!n || isTrader || machine || !!aim
 }
@@ -4880,15 +4895,16 @@ let haul: Partial<Record<Resource, number>> = {}
 let campErrand: ReturnType<typeof campGoal> | undefined
 function guideHome(p: Location) {
   campErrand = undefined
-  const free = progression.state.stats.deaths >= 5 && progression.buildInfo('observatory').completed
   const toggle = element('compass-toggle')
   if (trackedSupply?.cooldown) trackedSupply = undefined
-  const tracking = trackedSupply || surveyBook.tracking
-  hide(toggle, !tracking && (!free || !sim?.inCamp))
+  if (trackedBuilding && progression.buildInfo(trackedBuilding).completed) trackedBuilding = undefined
+  const tracking = trackedBuilding || trackedSupply || surveyBook.tracking
+  hide(toggle, !tracking && !sim?.inCamp)
   changeText('compass-toggle', tracking ? 'Stop tracking' : guided ? 'Hide arrow' : 'Show arrow')
   if (surveyBook.focus) return
-  if (free && !guided) {
+  if (!guided) {
     goalPoint = undefined
+    element('leave-camp').classList.remove('quest-deploy')
     changeText('objective-kind', 'FREE EXPLORATION')
     changeText('objective', sim?.inCamp ? 'Choose your expedition' : 'Gather supplies in the woods')
     changeText(
@@ -4900,12 +4916,14 @@ function guideHome(p: Location) {
   const goal: ReturnType<typeof campGoal> =
     trackedSupply && isResource(trackedSupply)
       ? { chapter: 'SUPPLY RUN · TRACKED', title: 'Gather ' + deposits[trackedSupply.kind].name, node: trackedSupply }
-      : (campErrand = campGoal(progression, field, p))
+      : (campErrand = campGoal(progression, field, p, trackedBuilding))
   element('leave-camp').classList.toggle('quest-deploy', goal.chapter === 'NEXT EXPEDITION')
   goalPoint = goal.trader ? TRADE_POST : goal.node
   const near = goalPoint && Math.hypot(goalPoint.x - p.x, goalPoint.y - p.y) < 2.05
-  changeText('objective-kind', goal.chapter)
-  changeText('objective', goal.title)
+  const routeHint = sim?.inCamp ? 'Follow the arrow' : goal.node && !isResource(goal.node) ? 'Back to camp' : 'Beyond the shield'
+  // On phones the chapter is hidden. Keep the chosen house in the visible action.
+  changeText('objective-kind', trackedBuilding ? 'TRACKED BUILD' : goal.chapter)
+  changeText('objective', trackedBuilding ? BUILDINGS[trackedBuilding].label + ' · ' + goal.title : goal.title)
   changeText(
     'objective-guide',
     goal.node?.cooldown && goal.node.cooldown > 1
@@ -4913,7 +4931,7 @@ function guideHome(p: Location) {
       : near
         ? holdHint() + (goal.claim ? ' · Quests' : ' at the goal')
         : goalPoint
-          ? direction(p, goalPoint) + (sim?.inCamp ? ' · Follow the arrow' : ' · Beyond the shield')
+          ? direction(p, goalPoint) + ' · ' + routeHint
           : '',
   )
 }
@@ -5504,7 +5522,6 @@ function frame(now: number): void {
             }
           }
           if (event.type === 'action-miss' && event.message) combatCue(event.message, 'Charge kept')
-          if (event.message === 'Last Breath') toast('Last Breath · protected for two seconds')
           if (event.type === 'depth') {
             combatCue('Depth ' + event.power, '×' + (1 + 0.25 * ((event.power ?? 1) - 1)) + ' score · A Warden rises')
             audio.signal(2)
@@ -5549,7 +5566,14 @@ function frame(now: number): void {
           }
           if (settings.shake && ['explosion', 'hurt', 'parry'].includes(event.type))
             shake = Math.max(shake, event.type === 'explosion' ? 0.31 : 0.15)
-          if (event.message && ['objective', 'checkpoint', 'phase', 'surge'].includes(event.type)) toast(event.message)
+          if (
+            (event.type === 'surge' && (event.message === 'Last Breath' || event.message === 'Second Wind')) ||
+            (event.type === 'garb' && event.source === 'refusal')
+          ) {
+            const rescue = event.type === 'garb' ? 'Barrow' : event.message
+            const seconds = Math.round(active.player.invulnerable * 10) / 10
+            toast(`${rescue} spent · Protected for ${seconds} s`, seconds * 1000)
+          } else if (event.message && ['objective', 'checkpoint', 'phase', 'surge'].includes(event.type)) toast(event.message)
         }
         if (active.endless) {
           for (const minute of reachedMilestones(before, active.elapsed)) {
