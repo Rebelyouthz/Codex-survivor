@@ -31,7 +31,7 @@ test('camp leads to a specific trade-off and preview leaves the profile untouche
   const result = compareGear(game, id)!
   assert.equal(result.old!.id, 'vest')
   assert.deepEqual(result.rows, [
-    { label: 'Max HP', from: '153', to: '136', delta: '−17', better: false },
+    { label: 'Max HP', from: '130', to: '113', delta: '−17', better: false },
     { label: 'Speed', from: '5.20', to: '5.44', delta: '+0.24 m/s', better: true },
   ])
   assert.deepEqual(result.notes, ['No set bonus or rune changes.'])
@@ -41,20 +41,20 @@ test('camp leads to a specific trade-off and preview leaves the profile untouche
   assert.equal(game.state, before)
 })
 
-test('losing Bastion and the rune costs 43 HP and leaves the rune on the vest', () => {
+test('losing Bastion and the rune costs 42 HP and leaves the rune on the vest', () => {
   const game = gear(true)
   const result = compareGear(game, 'kite')!
-  assert.deepEqual(result.rows[0], { label: 'Max HP', from: '179', to: '136', delta: '−43', better: false })
+  assert.deepEqual(result.rows[0], { label: 'Max HP', from: '155', to: '113', delta: '−42', better: false })
   assert.match(result.notes.join(' '), /Lose Bastion ×2.*Ember Rune stays on Protective Vest/)
   assert.equal(game.state.inventory.equipped.armor, 'vest')
   assert.ok(game.equip('kite'))
-  assert.equal(standing(game).health, 136)
+  assert.equal(standing(game).health, 113)
   assert.equal(advice(game), undefined)
   assert.equal(game.state.inventory.items.find(i => i.id === 'vest')!.runeId, 'fire')
   assert.equal(game.state.inventory.items.find(i => i.id === 'kite')!.runeId, undefined)
   const back = compareGear(game, 'vest')!
   assert.match(back.notes.join(' '), /Gain Bastion ×2.*Ember Rune fitted to Protective Vest/)
-  assert.equal(back.rows[0].delta, '+43')
+  assert.equal(back.rows[0].delta, '+42')
 })
 
 test('current provisions, gems and the speed curve match a paid expedition without spending at preview', () => {
@@ -68,7 +68,7 @@ test('current provisions, gems and the speed curve match a paid expedition witho
   const result = compareGear(game, 'kite')!
   assert.equal(game.state, snapshot)
   assert.match(result.notes.join(' '), /Sunstone.*Marrow broth.*Boot grease/)
-  assert.equal(result.rows[0].delta, '−23')
+  assert.equal(result.rows[0].delta, '−22')
   assert.notEqual(result.rows[1].delta, '+0.24 m/s')
   assert.ok(game.equip('kite'))
   const run = new CombatSim({ ...heroKit(game, 'standard', game.shoulder()), seed: 1 })
@@ -89,7 +89,7 @@ test('guard cost follows the incoming part and health follows the occupied socke
       equipped: { melee: 'katana' },
     },
   })
-  for (const [id, cost, expected] of [['plain', 1, 'Max HP 113 → 129 (+16)'], ['rare', 2, 'Max HP 129 → 129 (0)']] as const) {
+  for (const [id, cost, expected] of [['plain', 1, 'Max HP 90 → 106 (+16)'], ['rare', 2, 'Max HP 106 → 106 (0)']] as const) {
     const before = game.state
     const base = before.inventory.items.find(i => i.id === 'katana')!
     assert.equal(fitCost(before.inventory.items.find(i => i.id === id)!), cost)
@@ -97,7 +97,7 @@ test('guard cost follows the incoming part and health follows the occupied socke
     assert.equal(game.state, before)
     assert.ok(game.attachMod(base.id, 'guard', id))
     assert.equal(game.state.workshop.couplings, before.workshop.couplings - cost)
-    assert.equal(standing(game).health, 129)
+    assert.equal(standing(game).health, 106)
   }
   const swap = compareGear(game, 'bare')!
   assert.equal(swap.rows[0].delta, '−16')
@@ -122,7 +122,7 @@ test('an unaffordable provision stays out of both columns', () => {
   state.workshop.packed = ['broth']
   state.resources.essence = 0
   const result = compareGear(new Progression(state), 'kite')!
-  assert.equal(result.rows[0].from, '153')
-  assert.equal(result.rows[0].to, '136')
+  assert.equal(result.rows[0].from, '130')
+  assert.equal(result.rows[0].to, '113')
   assert.doesNotMatch(result.notes.join(' '), /Packed/)
 })

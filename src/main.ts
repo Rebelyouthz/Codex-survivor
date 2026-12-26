@@ -1,3 +1,6 @@
+import { prepared } from './progression.ts'
+import { phaseCost } from './field.ts'
+import { returnHint } from './workshop.ts'
 import { epilogueEntry, openEpilogue } from './epilogue.ts'
 import { newSketch, yardPages } from './attackStudies.ts'
 import { yardBook } from './yardBook.ts'
@@ -1502,6 +1505,38 @@ function showTheWay(site?: Building) {
 }
 
 /** Every house on one page, in building order: what it is for, what waits there, and a press to step inside. */
+let relayShown = false
+function readinessLines() {
+  const { hero, weapon } = progression.state.preparation
+  function where(site: 'home' | 'forge', action: string) {
+    const info = progression.buildInfo(site)
+    const name = BUILDINGS[site].label
+    return info.completed ? name + ' · ' + action : 'Build ' + name + ' · ' + phaseCost(progression, info.cost)
+  }
+  return [
+    hero ? '✓ Liv trained' : where('home', 'Learn a skill or spend an attribute point'),
+    weapon ? '✓ Weapon ready' : where('forge', progression.gripRepair ? 'Fit Grip Wrap · Free repair' : 'Fit Grip Wrap or raise your blade to Lv 2 · 2 scrap + 1 precision part'),
+  ]
+}
+
+function readinessPanel() {
+  if (prepared(progression.state)) return ''
+  return '<section class="next-step"><div><small>SALISBURY · BEFORE THE STAIRS</small>' +
+    readinessLines().map((line) => '<span>' + line + '</span>').join('<br>') + '</div></section>'
+}
+
+function showReturnRelay() {
+  const [hero, weapon] = readinessLines()
+  showModal('return-relay', regalMarkup({
+    tone: 'teal', art: 'salisbury', badge: 'drive', kicker: 'Salisbury · Return relay',
+    title: 'The guardian waits',
+    text: 'Take your haul home safely, or keep gathering here. Come back to the relay when you’re ready to leave.',
+    points: [['drive', hero], ['katana', weapon]],
+    actions: '<button class="secondary" data-action="close">Keep gathering</button>' +
+      '<button class="primary" data-action="relay-return">Return with all loot</button>',
+  }, 'modal-heading'))
+}
+
 function campDirectory() {
   if (!sim?.inCamp) return
   const goal = campGoal(progression, field, sim.player)
@@ -1514,7 +1549,7 @@ function campDirectory() {
       (abroad ? 'deploy' : 'lead') +
       '">' +
       (abroad ? 'Deploy' : 'Show me') +
-      '</button></section><ol class="houses">' +
+      '</button></section>' + readinessPanel() + '<ol class="houses">' +
       directory(progression)
         .map(
           (house) =>
@@ -2052,6 +2087,7 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
   gaugeLine.hidden = !settings.gauge
   gaugeLine.textContent = ''
   seed = Math.floor(Math.random() * 0x7fff_ffff)
+  relayShown = false
   runId = attempt
   const ranged = profile.inventory.items.find((item) => item.id === profile.inventory.equipped.ranged)
   const melee = profile.inventory.items.find((item) => item.id === profile.inventory.equipped.melee)
@@ -2095,6 +2131,7 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
     oneHand: settings.oneHand && profile.stats.deaths > 0,
     route,
     wardenFinales: route && !trial,
+    preparationBlocked: !prepared(profile),
     ringbreaker: route && !trial && selectedStage === 1,
     stage: perimeter ? 1 : selectedStage,
     threat: route ? threatOf(selectedStage) : 0,
@@ -2593,7 +2630,10 @@ function updateHud(): void {
     kind = (d.enraged ? 'ENRAGED' : 'GUARDIAN') + ' · ' + (6 - d.fallen.length) + ' / 6 STONES'
     guide = d.wave ? 'Dash through the shockwave' : d.mode === 'smash' ? 'Dodge the slam' : d.mode === 'hurl' ? 'Clear the impact' : d.mode === 'rest' ? 'Strike while he recovers' : d.intact ? 'Watch the stones' : 'Watch his fists'
   } else if (objective?.id === 'door1' && sim.guardian && !sim.sealRemaining(objective)) {
-    if (sim.guardian.mode !== 'dead') goal = 'Approach the sealed stairs'
+    if (sim.preparationBlocked) {
+      kind = 'RETURN RELAY'
+      goal = sim.atReturnRelay ? 'Step out and back to recall' : 'Reach the relay · keep your loot'
+    } else if (sim.guardian.mode !== 'dead') goal = 'Approach the sealed stairs'
     else guide = 'Follow the arrow · stand on the stairs'
   }
   if (sim.gatesCleared && !boss) {
@@ -2870,7 +2910,9 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
       : missions[stage - 1].places[Math.min(2, sim.phase - 1)]
   const build = trayEntries(sim, true).filter((entry) => entry.rank > 0 || sim!.loadout.includes(entry.id as WeaponId))
   const firstReturn = !canReturn(previousState)
-  const journey = !trial && !endless && !perimeter
+  const journey = !trial && !endless && !perimeter && sim.route
+  const safeReturn = journey && outcome === 'extract' && sim.atReturnRelay
+  const activity = journey ? sim.activity : undefined
   const finalOutcome = (endless || trial) && outcome === 'victory' ? 'extract' : outcome
   // Half of the load is hers whatever happens. The other half only comes home if she does.
   const secured: Partial<Record<Resource, number>> = {},
@@ -2881,8 +2923,8 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
     atRisk[good] = securedLoot[good] - safe
   }
   try {
-    progression.finishRun({
-      id: runId,
+    const granted = progression.finishRun({
+      id: runId, activity, safeReturn,
       defeatMove: journey ? move : undefined,
       powerPicks: (Object.keys(sim.powerLevels) as SurvivorPowerId[]).filter((k) => sim!.powerLevels[k] > 0),
       fieldGoal: sim.objectives.some((goal) => goal.complete),
@@ -2896,7 +2938,8 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
       stage,
       threat: sim.threat,
       outcome: finalOutcome,
-      xp: runXp(sim),
+      xp: runXp(activity ? { kills, level, phase: sim.phase, elapsed: activity.seconds,
+        stage, route: true, status: sim.status, threat: sim.threat } : sim),
       run: summary,
       loot: atRisk,
       spoils: sim.spoils,
@@ -2904,6 +2947,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
       tally: sim.tally,
       unsealed: sim.unsealed,
     })
+    if (!granted) throw new Error('Rejected expedition receipt')
   } catch {
     showModal(
       'save-error',
@@ -3045,6 +3089,10 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
         goal: near.deed.goal,
       },
       notes: [
+        ...(safeReturn && !previousState.blueprints.includes('pistol') ? ['Safe return · Pistol + 1 skill point'] : []),
+        ...(journey && !prepared(progression.state) ? [readinessLines()[progression.state.preparation.hero ? 1 : 0]] : []),
+        ...(journey && progression.state.workshop.sorties === previousState.workshop.sorties
+          ? [returnHint(progression.state.workshop)] : []),
         ...(!recorded && storage.status !== 'saved' ? ['Save pending · Keep this window open'] : []),
         ...(sketch ? ['Training yard · ' + describeAttack(sketch).name + ' sketch saved'] : []),
         ...(progression.state.workshop.sorties > previousState.workshop.sorties && progression.state.workshop.reservedPart
@@ -3092,7 +3140,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
   }
   const takeLoot = () => {
     rewardScreen('Rewards secured', loot, () => {
-      if (firstReturn && !progression.buildInfo('hearth').completed) {
+      if (firstReturn && finalOutcome === 'death' && !progression.buildInfo('hearth').completed) {
         settings.firstHome = true
         writePreferences(settings)
         playScene('refuge')
@@ -3596,8 +3644,8 @@ function showSettings(): void {
           'one-hand',
           'One hand · auto aim &amp; attack',
           available
-            ? 'Applies from your next expedition. All enemies, including bosses, have 2.5× health.'
-            : 'Unlocks after your first death. Enemies have 2.5× health.',
+            ? 'Liv aims and attacks automatically from your next expedition. Enemy health stays the same.'
+            : 'Unlocks after your first death. Liv aims and attacks for you.',
         ),
         toggle('swipe-setting', 'Long right-stick swipe for special'),
         slider(
@@ -3869,7 +3917,7 @@ function titleRunSelector(): void {
     '</div>'
   showModal(
     'deploy',
-    '<span class="kicker">MISSIONS</span><h2 id="modal-heading">Choose expedition</h2><div class="cards">' +
+    '<span class="kicker">MISSIONS</span><h2 id="modal-heading">Choose expedition</h2>' + readinessPanel() + '<div class="cards">' +
       list +
       '</div>' +
       pathLinks(progression) +
@@ -4266,6 +4314,9 @@ document.addEventListener('click', async (event) => {
       break
     case 'endless':
       startRun(true)
+      break
+    case 'relay-return':
+      if (modalKind === 'return-relay' && sim?.atReturnRelay) finishRun('extract')
       break
     case 'extract':
       finishRun('extract')
@@ -4808,9 +4859,9 @@ function updateField(p: Location, dt: number, interact: boolean) {
 /** What a finished house gives: the house itself, its lasting bonus and the menu it opens. */
 function buildingRewards(site: Building): Reward[] {
   const lasting: Partial<Record<Building, string>> = {
-    hearth: '+12 max HP on every expedition',
-    home: '+10 max HP on every expedition',
-    stash: '+6 max HP on every expedition',
+    hearth: '+6 base HP · smaller gains above 142 HP',
+    home: '+5 base HP · smaller gains above 142 HP',
+    stash: '+3 base HP · smaller gains above 142 HP',
     forge: '+10% damage on every expedition',
     questboard: '+5% damage on every expedition',
     shop: '+0.2 speed rating on every expedition',
@@ -5541,6 +5592,12 @@ function frame(now: number): void {
       if (active.passage) pathTick(active)
       if (!active.perimeter) changePhase()
       campaignBeats(active)
+      if (!active.atReturnRelay) relayShown = false
+      else if (!relayShown && !modalKind && sim === active) {
+        accumulator = 0
+        relayShown = true
+        showReturnRelay()
+      }
       if (active.status === 'chest') {
         accumulator = 0
         showHaul(active)

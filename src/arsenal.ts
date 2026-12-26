@@ -750,7 +750,6 @@ export class Arsenal {
           if (p === 1) {
             const d = Math.hypot(raven.dx, raven.dy) || 1
             const damage = (12 + 3.5 * level) * (ground.tuned('ravens', 1) ? 1.16 : 1)
-            if (ground.path('ravens', 'echo')) foe.wound = (foe.wound ?? 0) + damage * 0.45
             ground.sign('ravens', foe.x, foe.y, 0.8, raven.dx / d, raven.dy / d, 'physical', false)
             ground.strike(foe, damage * (raven.relay ? 1.2 : 1), 'ravens', 'physical', raven.dx / d, raven.dy / d)
             this.leave(raven, ground, i, foe)

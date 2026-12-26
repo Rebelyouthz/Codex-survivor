@@ -1,4 +1,5 @@
 import { noteDefeat, restoreStudies, type AttackStudy } from './attackStudies.ts'
+import { SEAL_KILLS, SEAL_SECONDS } from './seals.ts'
 import type { LessonAttack } from './lessonAttack.ts'
 import { isFusionId } from './mastery.ts'
 import { isStation, restoreRanks, stationQuote, type Discipline, type Station } from './stationRanks.ts'
@@ -46,6 +47,9 @@ import {
   materials,
   specialPrice,
   ammoPaths,
+  campaignBonus,
+  effortCap,
+  RUN_LEVEL_XP,
   fieldReturn,
   gate,
   pattern,
@@ -96,7 +100,7 @@ export const ATTRIBUTES = [
 ] as const
 /** Highest value each attribute can reach. */
 /** Liv's starting body before the camp, gear and training. */
-export const HERO = { health: 85, speed: 5.2, damage: 0.87 }
+export const HERO = { health: 76, speed: 5.2, damage: 0.69 }
 /** What one attribute point is worth. */
 export const ATTRIBUTE_GAINS = { strength: 0.055, agility: 0.13, vitality: 8, precision: 0.02 }
 export const ATTRIBUTE_CAPS: Partial<Record<(typeof ATTRIBUTES)[number], number>> = {
@@ -833,6 +837,7 @@ function cachePrizes(raw: unknown) {
 }
 
 export type ProgressionState = {
+  preparation: { hero: boolean; weapon: boolean }
   studies: AttackStudy[]
   workshop: Workshop
   clinic: { wire: number; cores: number; ranks: CircuitRanks }
@@ -928,6 +933,10 @@ export function discoveriesFor(profile: ProgressionState): VaultEntry[] {
 }
 
 export type RunResult = {
+  /** The optional return at the first passage, distinct from the final sector's Time Relay. */
+  safeReturn?: boolean
+  /** Campaign field time only. Other modes keep their own reward rules. */
+  activity?: { seconds: number; contact: boolean }
   defeatMove?: LessonAttack
   fieldGoal?: boolean
   powerPicks?: (keyof Tuning)[]
@@ -1059,6 +1068,32 @@ function normalizeItems(raw: unknown, learned: number, double: boolean) {
   return items
 }
 
+export function prepared(state: ProgressionState) {
+  return state.preparation.hero && state.preparation.weapon
+}
+
+/** Keep the last coupling for the first fitting. Only upgrades draw from this balance. */
+export function upgradeCouplings(workshop: Workshop) {
+  return Math.max(0, workshop.couplings - (workshop.calibrated ? 0 : COUPLING_COST.Common))
+}
+
+// Record both routes at the same commit as the purchase, equip or merge. Later
+// swapping, unmounting or salvaging gear must never close an earned passage.
+function markPreparation(state: ProgressionState) {
+  if (prepared(state)) return
+  if (state.unlockedStage > 1 || state.stats.victories) {
+    state.preparation = { hero: true, weapon: true }
+    return
+  }
+  const { preparation, hero, inventory, workshop } = state
+  preparation.hero ||= hero.skills.length > 0 || ATTRIBUTES.some((key) => hero.attributes[key] > 0)
+  const { melee, ranged } = inventory.equipped
+  const { harness, mirror } = inventory.holsters ?? {}
+  preparation.weapon ||= workshop.calibrated || inventory.items.some(({ id, level }) =>
+    level >= 2 && (id === melee || id === ranged || id === harness || id === mirror),
+  )
+}
+
 export function normalizeSave(raw: unknown): ProgressionState {
   const saved = record(raw)
   const paths = record(saved.paths)
@@ -1148,6 +1183,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
   const ranks = record(clinic.ranks)
   const xp = count(hero.xp)
   const w = record(saved.workshop)
+  const effort = record(w.effort)
   const inherited = saved.workshop === undefined
   const completed = BUILDING_IDS.filter((id) => count(buildings[id]) >= BUILDINGS[id].phases.length)
   const oldChapter = phases.findIndex((pair) => pair.some((id) => !completed.includes(id)))
@@ -1167,8 +1203,15 @@ export function normalizeSave(raw: unknown): ProgressionState {
   const sealed = list(saved.completedRuns).includes('giza-seal-2')
   const zero = sealed ? count(paths.zero, 3) : 0
   const epilogue = sealed && (saved.epilogue === 'names' || saved.epilogue === 'map') ? saved.epilogue : ''
-  return {
+  const marks = record(saved.preparation)
+  const state: ProgressionState = {
+    preparation: { hero: marks.hero === true, weapon: marks.weapon === true },
     workshop: {
+      effort: {
+        ticks: count(effort.ticks, effortCap.ticks),
+        kills: count(effort.kills, effortCap.kills),
+        contact: effort.contact === true,
+      },
       fusion: completed.includes('observatory') && isFusionId(w.fusion) ? w.fusion : undefined,
       stations: restoreRanks(w.stations, completed, count(w.sorties)),
       chapter: inherited ? (oldChapter < 0 ? phases.length : oldChapter) : count(w.chapter, phases.length),
@@ -1346,6 +1389,20 @@ export function normalizeSave(raw: unknown): ProgressionState {
     ],
     nextId: count(saved.nextId) || 1,
   }
+  // Old slots did not record entry into Ringbreaker's arena. Keep access
+  // when an earlier run is ambiguous, including before versioned saves.
+  const legacy = saved.preparation === undefined && (
+    saved.version === 1 || saved.version === 2 || state.completedRuns.length || state.workshop.sorties ||
+    state.stats.deaths || state.stats.extractions || state.hero.xp || state.records.map1.kills ||
+    state.veins || state.signals || state.veteranControls
+  )
+  if (
+    legacy || state.threat.some(Boolean) ||
+    state.records.map1.time || state.claimed.includes('passage') ||
+    state.memories.some((key) => /^a1-(veil|shard|vault|boss|won)$|^a[234]-/.test(key))
+  ) state.preparation = { hero: true, weapon: true }
+  markPreparation(state)
+  return state
 }
 
 function freezeSnapshot<T>(value: T): T {
@@ -1420,7 +1477,8 @@ export class Progression {
 
   constructor(raw?: unknown, save?: (state: ProgressionState) => void) {
     const restored = normalizeSave(raw)
-    if (restored.stats.deaths || restored.stats.victories) grantSidearm(restored)
+    if (record(raw).preparation === undefined && (restored.stats.deaths || restored.stats.victories))
+      grantSidearm(restored)
     this.#state = freezeSnapshot(restored)
     this.#save = save
   }
@@ -1440,6 +1498,7 @@ export class Progression {
     if (this.#committing) return false
     const draft = structuredClone(this.#state)
     if (!change(draft)) return false
+    markPreparation(draft)
     this.#committing = true
     try {
       const snapshot = freezeSnapshot(draft)
@@ -1482,7 +1541,7 @@ export class Progression {
     return {
       rate: worn.rate,
       power: worn.power,
-      health: worn.health + bonus.health + (this.#state.memories.includes('elias-repair') ? 5 : 0) + 12 * built('hearth') + 10 * built('home') + 6 * built('stash'),
+      health: worn.health + bonus.health + (this.#state.memories.includes('elias-repair') ? 5 : 0) + 6 * built('hearth') + 5 * built('home') + 3 * built('stash'),
       damage: worn.damage + bonus.damage + 0.1 * built('forge') + 0.05 * built('questboard'),
       speed: worn.speed + bonus.speed + 0.2 * built('shop'),
     }
@@ -1683,15 +1742,31 @@ export class Progression {
     if (result.id && this.#state.completedRuns.includes(result.id)) return false
     const stage = result.stage ?? 1
     if (!Number.isInteger(stage) || stage < 1 || stage > this.#state.unlockedStage) return false
+    const { run, activity, safeReturn } = result
+    if ((activity || safeReturn) && (typeof result.id !== 'string' || !result.id)) return false
+    if (activity && run?.mode !== 'map' + stage) return false
+    if (safeReturn && (
+      result.outcome !== 'extract' || stage !== 1 || run?.mode !== 'map1' || !result.fieldGoal ||
+      prepared(this.#state) || (count(run.kills) < SEAL_KILLS[0] && count(run.time) < SEAL_SECONDS)
+    )) return false
     return this.#change((state) => {
       if (result.id) state.completedRuns.push(result.id)
+      const bonus = campaignBonus(state, result)
+      const defeat = result.outcome === 'death' && (!activity || activity.contact || count(run?.kills) > 0)
+      // Only the fixed level-one award waits for a qualifying expedition.
+      // Kills, levels, active time and all field loot still count on short trips.
+      const base = Math.round(RUN_LEVEL_XP * threatPay(count(result.threat)))
+      const xp = bonus ? count(result.xp) : Math.max(0, count(result.xp) - base)
       const stat = result.outcome === 'death' ? 'deaths' : result.outcome === 'extract' ? 'extractions' : 'victories'
       state.stats[stat]++
       if (result.outcome === 'death' && result.defeatMove && result.run?.mode !== 'quick' && result.run?.mode !== 'endless')
         noteDefeat(state.studies, result.defeatMove)
-      fieldReturn(state, result, isComplete)
-      if (result.outcome === 'death') state.echoes = count(state.echoes + 1)
-      if (result.outcome !== 'extract') grantSidearm(state)
+      if (bonus) fieldReturn(state, result, isComplete)
+      if (bonus && defeat) state.echoes = count(state.echoes + 1)
+      // A living first return earns the skill training a Death Echo could buy.
+      // The permanent blueprint remains even after the pistol is salvaged.
+      if (safeReturn && !state.blueprints.includes('pistol')) state.hero.skillPoints = count(state.hero.skillPoints + 1)
+      if (safeReturn || defeat || result.outcome === 'victory') grantSidearm(state)
       if (result.outcome === 'victory') {
         const threat = Math.min(state.threat[stage - 1]!, count(result.threat))
         state.coins = count(state.coins + Math.round(20 * stage * threatPay(threat)))
@@ -1708,7 +1783,6 @@ export class Progression {
         for (const id of TALLIES)
           state.deeds[id] = count(Math.floor(reached(id, state.deeds[id], count(Math.floor(result.tally[id] ?? 0)))))
       for (const id of result.unsealed ?? []) unseal(state, id)
-      const run = result.run
       if (run && hasKey(state.records, run.mode)) {
         if (run.mode !== 'quick') {
           state.perfectReloads = count(state.perfectReloads + count(result.perfectReloads))
@@ -1745,7 +1819,7 @@ export class Progression {
           layEgg(state, egg.species, rarity, rollTraits(RARITIES.indexOf(rarity), Math.random))
       }
       if (result.outcome !== 'death') addStock(state, result.loot)
-      state.hero.xp = count(state.hero.xp + count(result.xp))
+      state.hero.xp = count(state.hero.xp + xp)
       const newLevel = Math.max(state.hero.level, levelAt(state.hero.xp))
       const gained = newLevel - state.hero.level
       if (state.hero.level < artifactGate && newLevel >= artifactGate) {
@@ -1762,11 +1836,11 @@ export class Progression {
       state.hero.attributePoints = count(state.hero.attributePoints + gained)
       state.hero.skillPoints = count(state.hero.skillPoints + gained)
       for (const pet of state.pets) {
-        delete pet.spent
+        if (bonus) delete pet.spent
         // It stays by her side until she says otherwise. Whoever fought grows the most.
-        if (pet.assignment === 'expedition') growPet(pet, count(Math.round(count(result.xp) * 0.7)))
-        else if (pet.assignment === 'patrol' && result.xp >= 20) {
-          growPet(pet, count(Math.round(count(result.xp) * 0.25)))
+        if (pet.assignment === 'expedition') growPet(pet, count(Math.round(xp * 0.7)))
+        else if (pet.assignment === 'patrol' && bonus && xp >= 20) {
+          growPet(pet, count(Math.round(xp * 0.25)))
           const { kind, amount } = patrolYield(petBuild(pet))
           addStock(state, { [kind]: amount })
         }
@@ -2355,7 +2429,8 @@ export class Progression {
       // A weapon part is raised with the same couplings that seat it; everything else takes precision parts.
       const paid = isOneOf(MOD_SLOTS, ITEMS[item.kind].slot) ? 'couplings' : 'parts'
       const cost = upgradeCost(item.level)
-      if (state.workshop[paid] < cost || !pay(state, { scrap: item.level + 1 })) return false
+      const available = paid === 'couplings' ? upgradeCouplings(state.workshop) : state.workshop.parts
+      if (available < cost || !pay(state, { scrap: item.level + 1 })) return false
       state.workshop[paid] -= cost
       item.level++
       return true
@@ -2691,6 +2766,26 @@ export class Progression {
       return true
     })
   }
+  // Older saves could spend both Forge couplings on a loose wrap. Fit the
+  // player's own wrap directly, never minting a part or a tradeable credit.
+  get gripRepair() {
+    const { workshop, inventory } = this.#state
+    if (workshop.calibrated || workshop.couplings || !isComplete(this.#state, 'forge')) return
+    const blade = inventory.items.find((i) => i.id === inventory.equipped.melee && i.kind === 'katana')
+    const wrap = inventory.items.find((i) => i.kind === 'wrap' && i.rarity === 'Common')
+    if (blade && wrap) return { blade, wrap }
+  }
+  repairGrip() {
+    const repair = this.gripRepair
+    if (!repair) return false
+    return this.#change((state) => {
+      const blade = state.inventory.items.find((i) => i.id === repair.blade.id)!
+      blade.mods.wrap = repair.wrap.id
+      state.workshop.calibrated = true
+      return true
+    })
+  }
+
   attachMod(baseId: string, slot: ModSlot, modId?: string) {
     return this.#change((state) => {
       if (!isComplete(state, 'forge')) return false

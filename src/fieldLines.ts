@@ -1,6 +1,6 @@
 export const fieldLines = {
   oneHand:
-    'One hand mode is now available in Settings. Liv aims and attacks for you. Enemies have two and a half times their normal health.',
+    'One hand mode is now available in Settings. Liv aims and attacks for you.',
   dash: 'Dash unlocked. Flick beyond the movement ring to dodge through danger.',
   special: 'Special attacks unlocked. Defeat enemies to charge all three tiers.',
   pierce: 'Piercing rounds. Shots pass through another enemy.',

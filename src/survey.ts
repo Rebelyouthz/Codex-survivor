@@ -112,7 +112,7 @@ function wheelPanel(profile: Progression, ready: boolean) {
  <circle r="18" stroke-width="2.5" fill="none"/><circle r="5"/><circle r="2" fill="#443422"/></g>
  <path d="M-26 16Q-19 13 -10 17T7 17T26 16V31H-26Z" fill="#0f2929"/>
  <path d="M-26 16Q-19 13 -10 17T7 17T26 16M-18 22q6 -2 12 0t17 0m-10 5 10 -1" stroke="#7ee1d3" stroke-width="1.5" fill="none"/></svg>
- <div><h4>Waterwheel</h4><div class="mill-rule">Swap one site after a field objective and 20 seconds or 8 kills. A win always counts.</div></div>
+ <div><h4>Waterwheel</h4><div class="mill-rule">Swap one site after a campaign objective or a win. In Endless, complete an objective and survive 20 seconds or defeat 8 foes.</div></div>
  <div class="mill-options" role="group" aria-label="Material for next harvest"></div>
  <div class="mill-slip" role="status"></div>`
   const options = card.querySelector('.mill-options')!

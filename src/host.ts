@@ -211,7 +211,7 @@ const KNEEL: Partial<Record<Act, number>> = { charge: 2.3, fourth: 2.4, wheel: 1
 export const EXPOSED = 1.3,
   WARDED = 0.12
 /** Each of the three parts is paced for at least this many seconds; beyond that pace, blows count for less. */
-const EVENING = 17
+const EVENING = 28
 const RESERVE = 0.28
 export const THRESHOLDS = [2 / 3, 1 / 3] as const
 

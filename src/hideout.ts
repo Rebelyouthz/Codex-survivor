@@ -15,6 +15,8 @@ import { upgradeCost } from './threat.ts'
 import { fitCost, openBoard } from './partsBoard.ts'
 import {
   MAPS,
+  returnHint,
+  returnRules,
   consignment,
   caravanParts,
   nextPart,
@@ -1052,7 +1054,7 @@ export class HideoutPanel {
     }
     const builds = section(
       'Building unlocks',
-      'Finish each pair, use both buildings, then deploy. Survive 20 seconds, defeat eight foes or win the map.',
+      'Finish each pair, use both buildings, then deploy. ' + returnRules,
     )
     const list = element('div', 'hideout-list')
     for (const id of itinerary) {
@@ -1412,12 +1414,12 @@ export class HideoutPanel {
       const next = currentPair.find((id) => !game.buildInfo(id).completed || !lesson(game.state, id))
       const task =
         next === 'forge' && !game.state.workshop.calibrated && game.state.inventory.items.some((i) => i.kind === 'wrap')
-          ? 'Gear → Mods → Katana → Wrap → Fit'
+          ? game.gripRepair ? 'Forge → Fit Grip Wrap · Free repair' : 'Gear → Mods → Katana → Wrap → Fit'
           : next
             ? game.buildInfo(next).completed
               ? lessons[next]
               : game.buildInfo(next).next
-            : 'Deploy · survive 20s, defeat 8 foes or win'
+            : returnHint(game.state.workshop)
       const guide = row(
         next ? 'Rebuild · ' + BUILDINGS[next].label : 'Return to the field',
         task ?? 'Visit the site',
@@ -1643,7 +1645,7 @@ export class HideoutPanel {
       element(
         'p',
         'hideout-muted',
-        'Return from a map or Endless after 20 s, 8 kills or victory. Tap the selected part again to cancel.',
+        returnRules + ' Tap the selected part again to cancel.',
       ),
     )
     store.append(reservation)
@@ -1793,7 +1795,7 @@ export class HideoutPanel {
       element(
         'p',
         'hideout-muted',
-        'Examples use base equipment without cards or gear bonuses. A map or Endless run counts after 20 seconds, 8 kills or victory.',
+        'Examples use base equipment without cards or gear bonuses. ' + returnRules,
       ),
     )
     if (site === 'forge') view.append(partTrialView(state))
@@ -1824,13 +1826,25 @@ export class HideoutPanel {
       bench.append(cut.view)
     }
     const w = this.progression.state.workshop
-    if (!w.calibrated) {
+    const repair = this.progression.gripRepair
+    if (repair) {
+      const step = row(
+        'First fitting · Free repair',
+        `Fit your Common Grip Wrap · Lv ${repair.wrap.level} to the equipped katana. This one-time repair needs no coupling.`,
+        'wrap',
+        'ready',
+      )
+      step.actions.append(
+        this.action('repair-grip', 'Fit Grip Wrap', () => this.progression.repairGrip(), false, 'Grip Wrap fitted.'),
+      )
+      bench.append(step.view)
+    } else if (!w.calibrated) {
       const wrap = this.progression.state.inventory.items.some((i) => i.kind === 'wrap')
       const step = row(
         wrap ? '02 · Return to Gear & Inventory' : '01 · Craft a Grip Wrap',
         wrap
           ? 'Open Mods. Select Katana, tap the Wrap socket, then the grip below. Compare with Original and tap Fit.'
-          : 'Use one precision part, one wood and two scrap under Parts. You can also find a grip in a chest.',
+          : 'Craft under Parts · 1 precision part, 1 wood and 2 scrap. Fitting costs 1 coupling.',
         'wrap',
         'ready',
       )
@@ -2513,6 +2527,8 @@ export class HideoutPanel {
           totals.append(element('strong', 'guard-change', guardPreview(game, base, next)))
         }
         if (!game.buildInfo('forge').completed) hint('Build the Forge to fit parts.')
+        else if (chosen.id === game.gripRepair?.wrap.id)
+          hint('Return to the Forge for a one-time free fitting on your equipped katana.')
         else if (chosen !== old && held < need)
           hint('Needs ' + need + ' Warden coupling' + (need > 1 ? 's' : '') + ' · ' + held + ' held. Open caches and bring down Wardens.')
         else if (chosen === old && current === 'muzzle' && base.kind === 'shotgun')

@@ -35,14 +35,14 @@ test('old saves keep actions while a new profile stays gated on reload', () => {
   assert.equal(new Progression(p.state).state.veteranControls, false)
   assert.ok(new CombatSim({ ...fresh, veteranControls: old.state.veteranControls }).canSpecial)
 })
-test('one-hand mode scales all health, never fires while working and aims without a second stick', () => {
+test('one-hand mode preserves health, never fires while working and aims without a second stick', () => {
   const manual = new CombatSim(fresh),
     auto = new CombatSim({ ...fresh, oneHand: true })
   for (const kind of ['grunt', 'wing', 'boss'] as const) {
     manual['spawnEnemy'](kind, 6)
     auto['spawnEnemy'](kind, 6)
     const foe = auto.enemies.find((e) => e.active && e.kind === kind)!
-    assert.equal(foe.health, 2.5 * manual.enemies.find((e) => e.active && e.kind === kind)!.health)
+    assert.equal(foe.health, manual.enemies.find((e) => e.active && e.kind === kind)!.health)
     if (kind === 'grunt') {
       foe.x = -1
       foe.y = 0

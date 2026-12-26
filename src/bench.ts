@@ -11,6 +11,7 @@ import {
   MOD_SLOTS,
   RARITIES,
   spares,
+  upgradeCouplings,
   type Item,
   type Progression,
   type ProgressionState,
@@ -113,9 +114,10 @@ export function price(state: ProgressionState, item: Item): Price[] {
       { icon: 'parts', label: 'parts', need: item.tier, have: state.workshop.parts },
     ]
   const paid = isPart(item) ? 'couplings' : 'parts'
+  const have = paid === 'couplings' ? upgradeCouplings(state.workshop) : state.workshop.parts
   return [
     stock('scrap', item.level + 1),
-    { icon: paid, label: paid, need: upgradeCost(item.level), have: state.workshop[paid] },
+    { icon: paid, label: paid, need: upgradeCost(item.level), have },
   ]
 }
 const finished = (item: Item) => capped(item) && item.tier >= 5
@@ -231,6 +233,8 @@ function stage(bench: Bench, item: Item, used: ReadonlySet<string>) {
     go.classList.add('bench-go')
     raise.append(chips, go)
     if (up) raise.append(make('p', '', 'A new tier opens four more levels.'))
+    else if (isPart(item) && upgradeCouplings(state.workshop) < state.workshop.couplings)
+      raise.append(make('p', '', '1 coupling reserved for your first fitting.'))
   }
   card.append(raise)
 

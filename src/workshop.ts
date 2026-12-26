@@ -1,4 +1,4 @@
-import { campSpent, type MillChoice } from './campFinds.ts'
+import { CAMP_GROUND, campSpent, groundKey, type MillChoice } from './campFinds.ts'
 import type { ProvisionId } from './provisions.ts'
 import type { Implant, Building, ItemKind, ProgressionState, RunResult } from './progression.ts'
 import type { Tuning } from './talents.ts'
@@ -17,7 +17,7 @@ export const phases: readonly (readonly Building[])[] = [
 export const itinerary = phases.flat()
 export const lessons: Record<Building, string> = {
   hearth: 'Claim “A fire at the water” in Quests',
-  home: 'Learn a skill in the Memory Weave',
+  home: 'Spend an attribute point or learn a skill',
   stash: 'Check your loadout in Gear & Inventory',
   forge: 'Forge a Grip Wrap and fit it in Gear → Mods',
   questboard: 'Decode a signal card',
@@ -37,6 +37,8 @@ export const ammoPaths = {
 } as const
 export type Round = keyof typeof ammoPaths
 export type Workshop = {
+  /** Active campaign time banked across short trips, in simulation ticks. */
+  effort: { ticks: number; kills: number; contact: boolean }
   fusion?: import('./mastery.ts').FusionId
   stations: import('./stationRanks.ts').StationRanks
   chapter: number
@@ -68,7 +70,9 @@ export function lesson(s: ProgressionState, id: Building) {
     case 'hearth':
       return s.claimed.includes('hearth')
     case 'home':
-      return s.hero.skills.length > 0 || (s.workshop.visited.includes(id) && !s.hero.skillPoints)
+      return s.hero.skills.length > 0 ||
+        Object.values(s.hero.attributes).some(Boolean) ||
+        (s.workshop.visited.includes(id) && !s.hero.skillPoints)
     case 'forge':
       return s.workshop.calibrated
     case 'questboard':
@@ -102,8 +106,56 @@ export function gate(s: ProgressionState, id: Building, finished: (s: Progressio
       )
   }
   for (const b of pair) if (!lesson(s, b)) return lessons[b]
-  return 'Deploy · survive 20s or defeat 8 foes'
+  return returnHint(s.workshop)
 }
+
+export const RUN_LEVEL_XP = 12
+const targetKills = 12
+const targetSeconds = 45
+const contactSeconds = 90
+const ticksPerSecond = 60
+export const effortCap = { ticks: contactSeconds * ticksPerSecond, kills: targetKills }
+export const returnRules =
+  `Finish a map objective or win. Short trips add up · ${targetSeconds} active seconds with ${targetKills} kills, ` +
+  `or ${contactSeconds} active seconds with combat. Endless · 20 seconds or 8 kills.`
+
+export function returnHint({ effort }: Workshop) {
+  const seconds = Math.floor(effort.ticks / ticksPerSecond)
+  const active = `${Math.min(seconds, targetSeconds)}/${targetSeconds}s active + ${effort.kills}/${targetKills} kills`
+  const combat = `${seconds}/${contactSeconds}s active + combat${effort.contact ? ' ✓' : ''}`
+  return `Deploy · objective, ${active}, or ${combat}`
+}
+
+// Update the campaign meter in the same transaction as the receipt. One
+// long run pays once. A failed write cannot consume the meter.
+export function campaignBonus(s: ProgressionState, r: RunResult) {
+  const { activity, run } = r
+  if (!run || !run.mode.startsWith('map')) return true
+  // Older callers had no activity samples. Even then an immediate withdrawal
+  // cannot qualify for free level-one XP.
+  if (!activity) return r.outcome !== 'extract' || !!r.fieldGoal || run.kills > 0 || run.time > 0
+  const { effort, sorties } = s.workshop
+  const seconds = Number.isFinite(activity.seconds) ? Math.max(0, activity.seconds) : 0
+  const kills = Number.isSafeInteger(run.kills) ? Math.max(0, run.kills) : 0
+  const fought = activity.contact === true || kills > 0
+  effort.ticks = Math.min(effortCap.ticks, effort.ticks + Math.round(seconds * ticksPerSecond))
+  effort.kills = Math.min(effortCap.kills, effort.kills + kills)
+  effort.contact ||= fought
+  if (
+    r.outcome === 'victory' || r.fieldGoal ||
+    (!sorties && r.outcome === 'death' && fought) ||
+    (effort.ticks >= targetSeconds * ticksPerSecond && effort.kills >= targetKills) ||
+    (effort.ticks >= effortCap.ticks && effort.contact)
+  ) {
+    s.workshop.effort = { ticks: 0, kills: 0, contact: false }
+    return true
+  }
+  // An empty camp layout otherwise exposes all 22 sites before the first payout.
+  if (!sorties && !s.depleted.length && !s.stats.deaths && !s.stats.extractions && !s.stats.victories)
+    s.depleted = CAMP_GROUND.map((place) => groundKey(...place))
+  return false
+}
+
 export function fieldReturn(
   s: ProgressionState,
   r: RunResult,
@@ -113,7 +165,7 @@ export function fieldReturn(
   if (
     !run ||
     !['map1', 'map2', 'map3', 'map4', 'endless'].includes(run.mode) ||
-    (run.time < 20 && run.kills < 8 && r.outcome !== 'victory')
+    ((!r.activity || run.mode === 'endless') && run.time < 20 && run.kills < 8 && r.outcome !== 'victory')
   )
     return
   const w = s.workshop

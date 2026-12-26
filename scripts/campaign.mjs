@@ -1,3 +1,5 @@
+import { prepared } from '../src/progression.ts'
+import { bankedOnLoss } from '../src/goods.ts'
 // A whole campaign played with the real save file: fight, build, spend, fight again.
 // Shows how strong Liv is on her first night, and how many nights each map takes.
 // Node 22.6+: node --experimental-strip-types scripts/campaign.mjs [nights] [seeds] [expert|casual]
@@ -32,6 +34,9 @@ function run(game, seed, pilot) {
     stage,
     threat,
     route: true,
+    ringbreaker: stage === 1,
+    preparationBlocked: !prepared(game.state),
+    wardenFinales: true,
     ...kit,
     traceScenery: (x0, y0, x1, y1, power) => {
       const hit = field.contact(x0, y0, x1, y1)
@@ -58,32 +63,39 @@ function run(game, seed, pilot) {
     }
     field.advanceTimber(1 / 60, () => {})
     step(i)
+    if (sim.atReturnRelay) break
     if (!met && sim.bossSpawned) met = sim.elapsed
     // How much of her life the last duel cost.
     if (met) for (const e of sim.events) if (e.type === 'hurt') burnt += e.power / sim.player.maxHealth
   }
   const won = sim.status === 'victory'
-  game.finishRun({
+  const safeReturn = sim.atReturnRelay
+  if (!safeReturn && !won && sim.status !== 'dead') throw Error('Pilot did not finish: ' + sim.status)
+  if (!game.finishRun({
     id: 'night-' + seed + '-' + game.state.stats.runs,
-    outcome: won ? 'victory' : 'death',
+    outcome: won ? 'victory' : safeReturn ? 'extract' : 'death',
+    safeReturn,
+    activity: sim.activity,
+    fieldGoal: sim.objectives.some((o) => o.complete),
     stage,
     threat,
-    xp: runXp(sim),
+    xp: runXp({ kills: sim.kills, level: sim.level, elapsed: sim.activity.seconds, phase: sim.phase,
+      stage, route: true, status: sim.status, threat }),
     run: {
-      time: sim.elapsed,
+      time: Math.floor(sim.elapsed),
       kills: sim.kills,
       score: sim.score,
       depth: sim.phase,
       level: sim.level,
       mode: 'map' + stage,
     },
-    secured: Object.fromEntries(Object.entries(sim.securedLoot).map(([k, n]) => [k, won ? n : Math.ceil(n / 2)])),
-    loot: {},
+    secured: Object.fromEntries(Object.entries(sim.securedLoot).map(([k, n]) => [k, bankedOnLoss(k, n)])),
+    loot: Object.fromEntries(Object.entries(sim.securedLoot).map(([k, n]) => [k, n - bankedOnLoss(k, n)])),
     spoils: sim.spoils,
     bestChain: sim.bestChain,
     relay: !!sim.objectives[2]?.complete,
     vein: !!sim.objectives[1]?.complete,
-  })
+  })) throw Error('Rejected campaign receipt')
   return {
     stage,
     threat,
@@ -204,6 +216,7 @@ const mmss = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padSta
 for (const pilot of pilots)
   for (let seed = Number(process.env.FROM ?? 1); seed <= seeds; seed++) {
     const game = new Progression()
+    game.findBlade()
     const rows = []
     for (let night = 1; night <= nights; night++) {
       const r = run(game, 700 * seed + night, pilot)
@@ -212,14 +225,17 @@ for (const pilot of pilots)
       rows.push({
         night,
         map: r.stage + (r.threat ? '+' + r.threat : ''),
-        end: r.won ? 'WON' : 'dead',
+        end: r.won ? 'WON' : r.sim.atReturnRelay ? 'relay' : 'dead',
+        ring: r.sim.guardian?.mode ?? '',
+        sector: r.sim.phase,
+        kills: r.sim.kills,
         time: mmss(r.time),
         duel: r.duel ? Math.round(r.duel) : '',
         burnt: r.duel ? Math.round(r.burnt * 100) + '%' : '',
         cards: r.level,
         damage: r.kit.damageMultiplier.toFixed(2),
         pistol: (r.kit.bonuses[r.kit.starter ?? 'pistol']?.damage ?? 1).toFixed(2),
-        life: Math.round(r.kit.maxHealth),
+        life: r.sim.player.maxHealth,
         hero: s.hero.level,
         power: r.kit.attuned ?? '',
         artifacts: s.coffer.ranks.filter(Boolean).length,

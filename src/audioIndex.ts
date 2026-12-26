@@ -1,6 +1,7 @@
 // Bundled recordings and locally synthesized scores.
 export const audioClips: readonly string[] = [
   'tablet-turn', 'tablet-land', 'tablet-choose', 'tablet-dust',
+  'narrator-1v6lfve', 'narrator-8y2a7z',
   'camp-cinders',
   'chalk-hunt',
   'glass-engine',

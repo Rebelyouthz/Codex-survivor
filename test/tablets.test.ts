@@ -81,5 +81,5 @@ test('Singularity is one tray entry and fires a travelling combined hit', () => 
   assert.ok(s.fusionOrbs[1]!.remaining > 0)
   assert.equal(foe.health, 999)
   for (let i = 0; i < 60; i++) s['updateFusions']()
-  assert.ok(foe.health < 860)
+  assert.ok(Math.abs((999 - foe.health) - (103 + 40) * 1.12 * 0.78) < 1e-6)
 })

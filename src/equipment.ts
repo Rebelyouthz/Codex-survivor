@@ -23,7 +23,7 @@ export const weapons: Record<string, WeaponId> = {
  */
 export const GEAR = {
   /** A bare weapon's damage, before any upgrade. */
-  base: 0.88,
+  base: 0.8,
   /** Per forge level and per rarity grade. */
   level: 0.09,
   rarity: 0.12,

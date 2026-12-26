@@ -1,3 +1,4 @@
+import { SEAL_KILLS, SEAL_SECONDS } from './seals.ts'
 import { value, metres, seconds, powerMetric, meteorRadius, vitalGain } from './cardMetrics.ts'
 import { fieldEffect, fieldOptions } from './fieldPaths.ts'
 import { isWeaver, legSpeed, legStrike } from './weaverDamage.ts'
@@ -324,6 +325,8 @@ export interface CombatOptions {
   reverse?: boolean
   earn?: (event: PrestigeEvent) => boolean
   mirrorStitch?: boolean
+  preparationBlocked?: boolean
+  temperHealth?: boolean
   ringbreaker?: boolean
   wardenFinales?: boolean
   ownedKinds?: readonly string[]
@@ -1551,8 +1554,7 @@ const FIELD_GRACE_TICKS = 4 * 60
 // sector lasts a few minutes of fighting instead of a sprint between markers.
 // A player who survives but kills slowly is never stuck: the seal also breaks
 // after SEAL_SECONDS in the sector.
-export const SEAL_KILLS = [180, 450] as const
-export const SEAL_SECONDS = 230
+export { SEAL_KILLS, SEAL_SECONDS }
 export const BOSS_KILLS = 760
 // The first stretch of every run eases in so the opening teaches instead of swarms.
 const OPENING_SECONDS = 90
@@ -1605,7 +1607,10 @@ export const OVERDRIVE: CardDefinition = {
 }
 
 /** Seconds a Warden is meant to last against the strongest builds of its map. */
-const WARDEN_PACE = [18, 25, 32, 50]
+const SWARM_HEALTH = 0.42
+const ROUTE_DAMAGE = [1, 0.97, 1, 1.16]
+const WARDEN_SHOTS = [1, 0.92, 0.86, 1]
+const WARDEN_PACE = [34, 46, 57, 50]
 
 /**
  * Global difficulty, in one place. Tuned with scripts/pacing.mjs against the
@@ -1615,7 +1620,7 @@ export const BALANCE = {
   /** Multiplies every foe's health. */
   foeHealth: 0.65,
   /** A fresh campaign grunt takes two clean opening cuts. */
-  fieldHealth: 0.98,
+  fieldHealth: 1.2,
   /** Multiplies all damage Liv takes from foes, shots and rifts. */
   incoming: 0.6,
   /** Scales shots from ordinary foes. Ranged chip damage dominates long runs. */
@@ -2641,7 +2646,7 @@ export class CombatSim {
       // It is no runner of a pack: give it back the size and the health of its kind.
       enemy.swarm = false
       enemy.radius = ENEMIES.grunt.radius
-      enemy.maxHealth = Math.ceil(enemy.maxHealth / 0.32)
+      enemy.maxHealth = Math.ceil(enemy.maxHealth / SWARM_HEALTH)
       this.dressUp(enemy)
     }
     this.lastTemper = temper
@@ -3597,7 +3602,8 @@ export class CombatSim {
     if (this.skills.includes('sling'))
       for (const id of Object.keys(this.reserves) as WeaponId[]) this.reserves[id] = Math.ceil(this.reserves[id] * 1.12)
     for (const id of Object.keys(this.bonuses) as WeaponId[]) this.magazines[id] += this.bonuses[id]?.magazine ?? 0
-    const health = Math.max(1, finite(options.maxHealth ?? 100, 100) + (gear?.health ?? 0) + cyber.health)
+    const rawHealth = Math.max(1, finite(options.maxHealth ?? 100, 100) + (gear?.health ?? 0) + cyber.health)
+    const health = options.temperHealth ? Math.round(temper(rawHealth, 142, 0.007)) : rawHealth
     this.player = {
       x: 0,
       y: 0,
@@ -3730,6 +3736,23 @@ export class CombatSim {
     return this.trainingOpening && this.elapsed < 12
   }
 
+  private activeTicks = 0
+  private contactTick = -Infinity
+
+  get activity() {
+    return { seconds: this.activeTicks / 60, contact: this.contactTick >= 0 }
+  }
+
+  get preparationBlocked() {
+    return !!(this.guardian && this.origin.preparationBlocked && this.phase === 1)
+  }
+
+  get atReturnRelay() {
+    if (!this.preparationBlocked || this.status !== 'active') return false
+    const o = this.activeObjective
+    return o?.id === 'door1' && !this.sealRemaining(o) && Math.hypot(o.x - this.player.x, o.y - this.player.y) <= 5
+  }
+
   private guardPassage() {
     const duel = this.guardian
     if (!duel) return
@@ -3741,9 +3764,10 @@ export class CombatSim {
       const o = this.activeObjective
       if (o?.id !== 'door1' || this.sealRemaining(o) > 0 || Math.hypot(o.x - this.player.x, o.y - this.player.y) > 8)
         return
+      if (this.preparationBlocked) return
       if (!this.spawnEnemy('brute', 6, 0)) return
       const e = this.activeEnemies.at(-1)!
-      e.maxHealth = e.health = (this.oneHand ? 650 : 820) * (1 + 0.18 * this.threat)
+      e.maxHealth = e.health = 2200 * (1 + 0.18 * this.threat)
       e.radius = 1.12
       e.guise = undefined
       duel.wake(e, o, this.player)
@@ -3883,6 +3907,8 @@ export class CombatSim {
       return
     }
     this.tick += 1
+    if (this.route && (this.tick - this.contactTick <= 60 || Math.abs(input.moveX) + Math.abs(input.moveY) > 0.1))
+      this.activeTicks++
     if (this.origin.needle && !this.guardsAwake) this.wakeSurveyors()
     // Evaluate the position that was on screen when the button was pressed,
     // before advancing the reload. Holding R cannot auto-hit the timing band.
@@ -3924,7 +3950,7 @@ export class CombatSim {
         undefined,
         'stab',
       )
-      this.swing(82 * this.damageScale, false, true, this.stabX, this.stabY)
+      this.swing(82 * this.damageScale * this.weaponScale('katana'), false, true, this.stabX, this.stabY)
       this.stabTick = 0
     }
     // Finish cycling the final shot even if the player lifts the aim thumb.
@@ -4695,7 +4721,7 @@ export class CombatSim {
           const x = this.dashVX / speed,
             y = this.dashVY / speed
           this.emit('attack', player.x, player.y, 1, 1.3, x, y, 'katana', this.attackElement, 'core', undefined, 'draw')
-          this.swing(24 * this.damageScale, false, false, x, y, 'draw')
+          this.swing(24 * this.damageScale * this.weaponScale('katana'), false, false, x, y, 'draw')
         }
         if (this.skills.includes('backdraft')) this.shockwave(2.4, 11 * this.damageScale)
       }
@@ -5958,7 +5984,7 @@ export class CombatSim {
       }
       this.hit(
         enemy,
-        finisher || (fragile && damage > 0)
+        finisher || (!this.profileRun && fragile && damage > 0)
           ? Math.max(enemy.health + 1, damage)
           : force * (descending ? (cut === 'plunge' ? 3 : this.skills.includes('fourth') ? 2 : 1.5) : 1),
         'katana',
@@ -6016,10 +6042,6 @@ export class CombatSim {
       projectile.vy = ty / flight
       projectile.life = projectile.flight = flight
       projectile.radius = 0.16
-      if (this.primed && !special) {
-        projectile.primed = true
-        projectile.damage *= bonusDamage
-      }
       if (!special && player.magazine === player.maxMagazine - 1)
         projectile.damage *= 1 + 0.09 * this.strength('opener') + 0.05 * this.pathRank('opener', 'p1')
       return projectile
@@ -6878,7 +6900,7 @@ export class CombatSim {
             continue
           }
           this.assailant = 'shot'
-          this.hurt(projectile.damage, this.facing(-dx, -dy), undefined, dx, dy, projectile)
+          this.hurt(projectile.damage * (this.route && this.bossSpawned ? WARDEN_SHOTS[this.stage - 1] : 1), this.facing(-dx, -dy), undefined, dx, dy, projectile)
           this.releaseProjectile(i, projectile)
           continue
         }
@@ -7122,7 +7144,7 @@ export class CombatSim {
         : Math.max(0.24, 1.12 - 0.15 * pressure - (this.stage - 1) * 0.09)) *
       // The later maps are thick with foes from the start, so their first minute gathers more slowly.
       (1 + (1.1 + (this.route ? 0.4 * Math.max(0, this.stage - 2) : 0)) * (1 - opening)) *
-      BALANCE.spawnInterval *
+      (this.route && this.stage === 1 ? (this.phase === 1 ? 1.39 : 1.28) : BALANCE.spawnInterval) *
       (this.bossSpawned && this.activeEnemies.some((e) => e.kind === 'boss') ? BALANCE.bossLull : 1)
   }
 
@@ -7380,7 +7402,7 @@ export class CombatSim {
     enemy.swarm = !breed && packAngle !== undefined && kind === 'grunt'
     enemy.radius = enemy.swarm ? 0.32 : spec.radius
     enemy.maxHealth = Math.round(
-      spec.health *
+      (this.route && this.stage === 1 && this.profileRun && !breed && kind === 'grunt' ? 47 : spec.health) *
         pressure *
         (1 + 0.55 * (this.stage - 1)) *
         threatHealth(this.threat) *
@@ -7391,7 +7413,7 @@ export class CombatSim {
             ? DEPTH_WARDEN
             : 1),
     )
-    if (enemy.swarm) enemy.maxHealth = Math.ceil(enemy.maxHealth * 0.32)
+    if (enemy.swarm) enemy.maxHealth = Math.ceil(enemy.maxHealth * SWARM_HEALTH)
     enemy.shrike =
       !breed && kind === 'wing' && this.profileRun && (this.route || this.endless) && this.tick >= this.nextDive
     enemy.grazed = false
@@ -7417,7 +7439,7 @@ export class CombatSim {
       enemy.maxHealth = Math.round(enemy.maxHealth * 2.35)
       this.emit('warning', enemy.x, enemy.y, 1, 1, 0, 0, 'enemy', 'physical', 'core', 'ram', 'Skinwalker')
     }
-    if (this.oneHand) enemy.maxHealth *= 2.5
+    // One-hand mode changes targeting only. Shared health keeps upgrade milestones consistent.
     enemy.health = enemy.maxHealth
     enemy.kind = kind
     enemy.flash = 0
@@ -8243,25 +8265,20 @@ export class CombatSim {
     )
       this.giftOnHit(enemy)
     let impact = damage * (contact?.powerId && this.skills.includes('fuse') ? 1.15 : 1)
+    if (this.calling) impact *= this.callingElementBonus(element)
     switch (this.calling) {
       case 'winter':
         if (frosted(enemy)) impact *= 1 + (0.16 + 0.02 * this.pathRank('winter-gift','p4')) * this.giftStrength()
-        if (element === 'ice') impact *= 1 + 0.05 * this.pathRank('winter-oath','p2')
         break
       case 'huntress':
         if (zone === 'head') impact *= 1 + 0.05 * this.pathRank('huntress-oath','p4')
         if (enemy.kind === 'wing') impact *= 1 + 0.07 * this.pathRank('huntress-oath','p2')
-        break
-      case 'herald':
-        if (element === 'electric') impact *= 1 + 0.05 * this.pathRank('herald','p2') + 0.04 * this.pathRank('herald-oath','p2')
         break
       case 'keeper':
         if (enemy.kind === 'brute') impact *= 1 + 0.05 * this.pathRank('keeper-oath','p5')
         break
       case 'ember':
         if (enemy.statusElement === 'fire' && enemy.statusTime > 0) impact *= 1 + 0.06 * this.pathRank('ember-oath','p5')
-        if (element === 'fire') impact *= 1 + 0.05 * this.pathRank('ember','p2') + 0.04 * this.pathRank('ember-oath','p3')
-        if (element === 'poison') impact *= 1 + 0.05 * this.pathRank('ember-oath','p4')
         break
       case 'reaver':
         if (enemy.health < enemy.maxHealth*0.5) impact *= 1 + 0.05 * this.pathRank('reaver-oath','p4')
@@ -8420,6 +8437,15 @@ export class CombatSim {
     if (rivet) impact *= 1 + 0.1 * this.pathRank('last-rivet', 'p3')
     if (this.cardLevels.executioner && weapon !== 'enemy' && enemy.health < enemy.maxHealth * 0.3)
       impact *= 1 + 0.08 * this.pathRank('executioner', 'p4')
+    if (this.guardian?.foe === enemy) {
+      if (this.tick >= enemy.wardUntil) {
+        enemy.wardLoad = 0
+        enemy.wardUntil = this.tick + 60
+      }
+      const prior = enemy.wardLoad
+      enemy.wardLoad += impact / enemy.maxHealth
+      impact = (temper(enemy.wardLoad, 0.039, 65) - temper(prior, 0.039, 65)) * enemy.maxHealth
+    }
     if (enemy.kind === 'boss') impact = this.brace(enemy, impact)
     if (
       this.route &&
@@ -8450,6 +8476,16 @@ export class CombatSim {
         (1 + 0.2 * this.pathRank('last-rivet', 'p2')) * (enemy.kind === 'boss' ? 0.18 : 1)
       enemy.knockX += impulse * dx
       enemy.knockY += impulse * dy
+    }
+    if (impact > 0) {
+      this.contactTick = this.tick
+      if (contact?.powerId === 'ravens' && this.pathRank('ravens', 'echo'))
+        enemy.wound = (enemy.wound ?? 0) + impact * 0.45
+      // Check the remaining fraction after all modifiers. Reaping never executes minibosses.
+      if (contact?.powerId === 'scythe' && enemy.kind !== 'boss' && enemy.kind !== 'brute' &&
+        enemy !== this.guardian?.foe && !enemy.hunter && enemy.breed !== 'king' &&
+        enemy.health - impact < enemy.maxHealth * (0.12 + 0.1 * this.pathRank('scythe', 'echo')))
+        impact = Math.max(impact, enemy.health)
     }
     enemy.health -= impact
     if (this.cardLevels['last-rivet'] && (enemy.kind === 'brute' || enemy.kind === 'boss') && weapon !== 'enemy' &&
@@ -8723,6 +8759,7 @@ export class CombatSim {
       return
     }
     this.kills++
+    if (this.route && this.stage === 1 && this.profileRun && this.level === 1 && this.kills <= 30) this.xp++
     if (enemy.kind === 'wing') {
       if (enemy.bug !== 'gorefly') this.wingKills++
       this.count('flyers')
@@ -9071,6 +9108,8 @@ export class CombatSim {
     // In Endless the wardens hit harder with every minute, so survival has an end.
     damage *=
       BALANCE.incoming * (this.endless ? endlessThreat(this.elapsed, ENDLESS_SHARPENS) : threatDamage(this.threat))
+    if (this.route && this.stage === 1) damage *= 0.74 + 0.26 * Math.min(1, this.elapsed / 150)
+    if (this.route) damage *= ROUTE_DAMAGE[this.stage - 1]
     if (this.passage) damage *= this.passage.archive ? 0.7 : 0.55
     if (this.tick < this.risingGuard && this.currentWeapon === 'katana') damage *= 0.55
     if (this.tick < this.breathUntil) damage *= 0.65 - 0.05 * this.pathRank('two-breaths', 'p2')
@@ -9110,6 +9149,7 @@ export class CombatSim {
       }
     }
     const health = player.health
+    if (damage > 0) this.contactTick = this.tick
     player.health = Math.max(this.pursuit || this.rite.id === 'bloodmoon' ? 1 : 0, player.health - damage)
     player.invulnerable = 0.44
     this.combo = Math.floor(this.combo / 2)
@@ -9261,7 +9301,7 @@ export class CombatSim {
     }
     if (this.skills.includes('array')) boost *= 1.08
     if (this.skills.includes('apex') && powerId !== 'shock' && rank >= MAX_RANK) boost *= 1.25
-    return boost
+    return !this.profileRun || powerId === 'shock' ? boost : boost * 0.78
   }
 
   private addScore(points: number, source: string) {
@@ -10617,12 +10657,27 @@ export class CombatSim {
     })
   }
 
+  private callingElementBonus(element: ElementId) {
+    if (this.calling === 'winter' && element === 'ice') return 1 + 0.05 * this.pathRank('winter-oath','p2')
+    if (this.calling === 'herald' && element === 'electric') return 1 + 0.05 * this.pathRank('herald','p2') + 0.04 * this.pathRank('herald-oath','p2')
+    if (this.calling === 'ember' && element === 'fire') return 1 + 0.05 * this.pathRank('ember','p2') + 0.04 * this.pathRank('ember-oath','p3')
+    if (this.calling === 'ember' && element === 'poison') return 1 + 0.05 * this.pathRank('ember-oath','p4')
+    return 1
+  }
+
   private tabletPower(id: SurvivorPowerId) {
     const rank = this.cardLevel(id)
     const reserve = 1 + 0.04 * this.pathRank('reserve-core', 'p2') +
       (rank >= 5 ? 0.06 * this.pathRank('reserve-core', 'p4') : 0)
     const ice = id === 'orbit' || id === 'waterfall' || id === 'nova'
+    const element = ice ? 'ice'
+      : id === 'meteor' || id === 'pyre' || id === 'hexes' ? 'fire'
+      : id === 'lightning' || id === 'sunbee' ? 'electric'
+      : id === 'rift' ? (fused(this.cardLevels, 'rift') ? 'fire' : 'electric')
+      : id === 'aura' ? (this.cardLevel('firestorm') ? 'fire' : rank >= 3 ? 'electric' : 'physical')
+      : id === 'totem' ? 'poison' : 'physical'
     const multiplier = this.damageScale * this.powerBoost(id) * reserve *
+      this.callingElementBonus(element) * (this.skills.includes('fuse') ? 1.15 : 1) *
       (ice ? 1 + 0.06 * this.pathRank('shatterpoint', 'p5') : 1)
     return powerMetric(id, rank, {
       levels: this.cardLevels, area: this.area, form: this.hasForm(id), mask: this.tuning[id] ?? 0,
@@ -11210,7 +11265,6 @@ export class CombatSim {
     const from = strength === 1 ? sweep.from : sweep.from + sweep.span
     const before = reapProgress(ticks - 1),
       now = reapProgress(ticks) + (ticks === REAP_TICKS ? 1e-6 : 0)
-    const mark = 0.12 + 0.1 * this.pathRank('scythe', 'echo')
     const stroke = sweep.began * 2 + Number(strength < 1)
     for (let i = this.activeEnemies.length - 1; i >= 0; i--) {
       const enemy = this.activeEnemies[i]
@@ -11232,11 +11286,9 @@ export class CombatSim {
         enemy.knockX = -ny * turn * 4.6 + nx * 2.2
         enemy.knockY = nx * turn * 4.6 + ny * 2.2
       }
-      const lesser = enemy.kind !== 'boss' && enemy.kind !== 'brute'
-      const fatal = lesser && enemy.health - damage < enemy.maxHealth * mark
       this.hit(
         enemy,
-        fatal ? Math.max(damage, enemy.health + 1) : damage,
+        damage,
         this.currentWeapon,
         'physical',
         -ny * turn,
@@ -11556,6 +11608,7 @@ export class CombatSim {
   // levels cost half as much as on a campaign map.
   trackedPair?: string
   private levelCost(earned: number) {
+    if (this.route && this.stage === 1 && this.profileRun && !this.perimeter && earned < 2) return earned ? 160 : 30
     // Preserve the tutorial, then leave room for a focused pair before the Warden.
     if (this.profileRun && !this.perimeter && earned >= 2) return 190 + 4 * (earned - 2) + 83 * Math.max(0, earned - 17)
     return Math.round(expeditionXp(earned) * (this.perimeter ? 0.5 : 1))

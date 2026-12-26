@@ -80,6 +80,11 @@ test('Six actual throws remove the stones before fist attacks, overkill still le
   assert.equal(throws, 6)
   assert.equal(d.intact, undefined)
   const hit = s as unknown as { hit: (...args: unknown[]) => void }
+  assert.equal(d.foe!.maxHealth, 2200)
+  hit.hit(d.foe, 50000, 'katana', 'physical', 1, 0, 'core', 'katana')
+  assert.ok(!d.finishing && d.foe!.health > 0.8 * d.foe!.maxHealth && d.foe!.health < d.foe!.maxHealth)
+  s.tick += 60
+  d.foe!.health = d.foe!.maxHealth * 0.06
   hit.hit(d.foe, 50000, 'katana', 'physical', 1, 0, 'core', 'katana')
   assert.ok(d.finishing)
   assert.ok(d.foe!.active && d.foe!.health > 0)

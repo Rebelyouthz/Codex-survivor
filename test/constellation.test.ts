@@ -90,7 +90,7 @@ test('the three letters follow construction, persist exactly one answer and gran
   assert.equal(p.readLetter(0, 1), false)
   assert.ok(p.readLetter(1, 1))
   assert.ok(p.readLetter(2, 1))
-  assert.equal(p.bonuses().health, 36)
+  assert.equal(p.bonuses().health, 25)
   assert.ok(Math.abs(p.bonuses().damage - 0.14) < 1e-8)
   assert.equal(new Progression().readLetter(0, 0), false)
 })

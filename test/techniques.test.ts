@@ -1,3 +1,5 @@
+import { heroKit } from '../src/heroKit.ts'
+import { Progression } from '../src/progression.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { SwordInput } from '../src/techniques.ts'
@@ -121,23 +123,29 @@ test('all chain lengths preserve opening cuts, rate and wrapping, even with atta
     }
 })
 
-test('sentries brace against an early sword while bronze divers and three ember runners fall to one swing', () => {
-  const fresh = { profileLevel: 1, expedition: true, route: true, damageMultiplier: 0.87 * 0.88 }
-  for (const opts of [{ pursuit: true }, fresh, { ...fresh, damageMultiplier: 1.16 * 1.2, skills: ['keen'] }]) {
+test('Salisbury sentries take four cuts, then three with Moon Edge. Runners need a follow-through', () => {
+  const game = new Progression()
+  assert.ok(game.findBlade())
+  const fresh = { ...heroKit(game), expedition: true, route: true }
+  for (const [opts, cuts] of [[{ pursuit: true }, 2], [fresh, 4], [{ ...fresh, skills: ['keen'] }, 3]] as const) {
     const s = new CombatSim(opts)
     s['spawnEnemy']('grunt', 1)
     const e = s.enemies.find((e) => e.active)!
     Object.assign(e, { x: 1.2, y: 0 })
-    s.step(aim)
+    if (cuts > 2) {
+      assert.equal(e.maxHealth, 56)
+      assert.equal(s.player.maxHealth, 76)
+    }
+    for (let t = 0; t < 18 * (cuts - 1); t++) s.step(aim)
     assert.ok(e.active && e.health < e.maxHealth)
-    for (let i = 0; i < 18; i++) s.step(aim)
+    s.step(aim)
     assert.ok(!e.active)
   }
   const s = new CombatSim(fresh)
   s.tick = 2300
   s['spawnEnemy']('wing', 1.5)
   const wing = s.enemies.find((e) => e.shrike)!
-  Object.assign(wing, { x: 1.5, y: 0, chargeTime: 0.3, chargeX: -1, chargeY: 0 })
+  Object.assign(wing, { health: 10, x: 1.5, y: 0, chargeTime: 0.3, chargeX: -1, chargeY: 0 })
   s.step(aim)
   const kill = s.events.find((e) => e.type === 'kill' && e.enemyKind === 'wing')
   assert.ok(kill)
@@ -151,6 +159,8 @@ test('sentries brace against an early sword while bronze divers and three ember 
   assert.equal(runners.length, 3)
   for (const [i, e] of runners.entries()) Object.assign(e, { x: 1.6, y: (i - 1) * 0.45 })
   pack.step(aim)
+  assert.ok(runners.every((e) => e.active && e.health < e.maxHealth))
+  for (let t = 0; t < 18; t++) pack.step(aim)
   assert.ok(runners.every((e) => !e.active))
   pack['spawnEnemy']('grunt', 3)
   assert.ok(runners.some((e) => e.active && !e.swarm && e.radius === 0.45))

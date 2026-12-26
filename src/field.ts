@@ -449,6 +449,12 @@ export function campGoal(stock: Progression, field: FieldWork, p: Point, tracked
       return { chapter, title: 'Claim your reward at the hearth', node: hearth, claim: true }
     if (phases[state.workshop.chapter]?.includes(site) && !lesson(state, site)) {
       if (site === 'forge') {
+        if (stock.gripRepair)
+          return {
+            chapter: 'FIRST FIT · FORGE',
+            title: 'Fit your Grip Wrap for free',
+            node: field.nodes.find((n) => n.kind === 'forge'),
+          }
         if (
           !state.workshop.calibrated &&
           state.inventory.items.some((item) => item.kind === 'wrap') &&

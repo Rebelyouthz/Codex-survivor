@@ -1,7 +1,7 @@
 import type { PrestigeEvent } from './vaults.ts'
 import { fittedGems, gemKind, gemBonus } from './paths.ts'
 import { packedGains, type ProvisionId } from './provisions.ts'
-import { CombatSim, type AmmoId, type CombatOptions, type WeaponId } from './combat.ts'
+import { CombatSim, WEAPON_SPECS, type AmmoId, type CombatOptions, type WeaponId } from './combat.ts'
 import { artifactGate, surveyRelics } from './coffer.ts'
 import { GEAR, weaponBonuses, weapons } from './equipment.ts'
 import { outfit, outfitStats } from './outfit.ts'
@@ -113,7 +113,7 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard', pac
     unlockedManuals: profile.blueprints.map((id) => weapons[id]).filter(Boolean),
     // Every weapon, even one drawn as a card mid-run, starts as bare gear; equipped gear carries its upgrades.
     bonuses: {
-      ...Object.fromEntries(Object.values(weapons).map((id) => [id, weaponBonuses(items)])),
+      ...Object.fromEntries(Object.keys(WEAPON_SPECS).map((id) => [id, weaponBonuses(items)])),
       katana: honed(weaponBonuses(items, melee), bag.blade),
       ...fitted,
     },
@@ -122,6 +122,7 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard', pac
     programs: profile.workshop.activePrograms,
     implants: profile.clinic.ranks,
     outfit: outfitStats(outfit(profile.inventory)),
+    temperHealth: true,
     maxHealth:
       (1 + boost(2) / 100) *
       (boost(0) +

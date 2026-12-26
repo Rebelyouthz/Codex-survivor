@@ -48,7 +48,7 @@ test('every level card has a numeric preview, with and without a live build', ()
 })
 
 test('Meteor Shower compares the rank and each path separately, using tick-accurate cast times', () => {
-  const sim = new CombatSim({ seed: 2, autoPowers: { meteor: 1 }, damageMultiplier: 0.69 })
+  const sim = new CombatSim({ seed: 2, autoPowers: { meteor: 1 }, damageMultiplier: 0.69, skills: ['fuse'], profileLevel: 3 })
   const card = choice('meteor', 1)
   sim.quality.meteor = 0.7
   const path = (key: string, force = 0, tempo = 0) => sim.tabletPath(card,
