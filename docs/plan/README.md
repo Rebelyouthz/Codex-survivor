@@ -1,4 +1,22 @@
-# Zero Point Recalled · De dolda vägarna
+# Zero Point Recalled · En väg hem
+
+Plan 3.0 utgår från spelversion `63f5029`. **Börja på [sidan 42 i PDF:en](Zero-Point-Plan-v3.pdf#page=42)** för besluten efter kodgranskningen. Den föreslagna balansen, de nya menyerna och lägret finns i fristående prov. Inga spelarprofiler har ändrats.
+
+| Underlag | Här börjar du |
+|---|---|
+| [Planen som PDF, 42 sidor](Zero-Point-Plan-v3.pdf) | Sidan 3 för sparning, 5 för starten, 11 för kort, 14 för lägret och 18 för bossarna. Sidorna 33–42 tar upp kodgranskningen och de nya mätningarna. |
+| [Prova kort och lägermeny](Zero-Point-Plan-v3.html) | Hämta HTML-filen och öppna i en webbläsare. Välj tre eller fyra kort eller gå från elden till utrustningsjämförelsen. Skisserna fungerar lokalt. Samma exempel finns som stillbilder på sidorna 11 och 37. |
+| [Lägerkartan som bild](Zero-Point-Lagerkarta-v3.png) | Följ vägen från kapseln via elden och bron till Minnesväven. Det är en planritning för den nya gläntan. |
+| [Arbetsplan och beräkningar](Zero-Point-Arbetsplan-v3.xlsx) | Börja med **Läs först**, **Arbetsordning** och **Kodkontroll**. De 29 bladen innehåller bland annat 32 kontrollpunkter, 58 arbetspaket, 41 vapen, 128 kort och 737 valbara vägar. |
+| [Prov, rådata och kontroller](Zero-Point-Prov-v3.zip) | Packa upp och läs README. Kör `python prov.py` för kontrollsummor och testloggar. Med en separat Git-kopia kan försöken återspelas mot den angivna versionen. |
+
+### Hur serierna hänger ihop
+
+A utgår från dagens regler. J, K och L är föreslagna balanskurvor. Rekommendationen på sidan 42 bygger på L med kortfördelningen i R. I första provet med tre kort tappade spelaren möjligheten att dra klasskort utan en upplåst fjärde plats. I R fick samtliga 230 vinnande försök som nådde nivå 16 minst ett sådant kort att välja. Simuleringarna använder två sätt att styra. Spelprov med människor, mätning på telefon och bedömning av rörelserna återstår.
+
+Se [status för spelversionen](STATUS.md) för införda ändringar och fortsatta kontroller. Den äldre expansionsplanen finns kvar nedan och beskriver bland annat berättelsen och valven.
+
+## Plan 2.1 · De dolda vägarna
 
 Utgåva 2.1 av utvecklingsplanen bygger på spelet vid `a8d318d`. Den beskriver nästa arbete. Den körbara versionen och spelarnas sparfiler lämnas orörda.
 

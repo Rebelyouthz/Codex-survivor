@@ -1,4 +1,16 @@
-# Läget efter spindlarna och Gizas efterspel
+# Zero Point Recalled · Plan och spelversion
+
+## Plan 3.0 · Genomförandet återstår
+
+[En väg hem](README.md) utgår från `63f5029`. Sidoledernas justering av skydd och omladdning finns i den publicerade versionen. Typkontrollen och samtliga 963 ordinarie tester gick igenom. Det gäller spelkoden som planen utgår från. Balansförslagen och skisserna har egna prov i [testunderlaget](Zero-Point-Prov-v3.zip).
+
+1. Skydda sparning vid flera öppna flikar, avbrott och återställning. **Reset progress** finns redan i inställningarna. Kontrollera återanvända räddningar, utdelning, vägvisning och verklig skillnad vid byte av utrustning.
+2. Spela hela första kartan med den föreslagna stridskurvan L och det justerade korturvalet R. Visa tre val samtidigt och fyra efter upplåsning. Testa också handens specialfall. Kontrollera kontakt, vikt, inmatning och kamera i bossavsluten från start till spelarkontroll.
+3. Pröva husen, stigarna och menyerna i den nya gläntan. Mät faktisk bildtid på måltelefoner och datorer. Ta därefter resterande kapitel och arbetspaket i ordningen på sidan 42.
+
+I 60 matchade simuleringar per version gick medianförsöket för Ringbreaker från 3 till 5, för kartväktaren från 5 till 7 och för den första segern från 5 till 8. Detta är mätpunkter för fortsatt provning. De anger inga tvingande förluster. Ingen av dessa nya spelregler är publicerad.
+
+## Läget efter spindlarna och Gizas efterspel
 
 Plan 2.1 har 58 arbetspaket med olika storlek. Spelbart innehåll och verifiering av alla godkännandekrav är två skilda mått.
 
