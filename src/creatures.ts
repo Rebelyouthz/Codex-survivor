@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { BREEDS, due, guises, SPECIES, type Breed, type Species } from './bestiary.ts'
+import { Conduction, roundStatus } from './electric.ts'
 import type { CombatEvent, Enemy } from './combat.ts'
 import {
   creatureDepth,
@@ -527,6 +528,7 @@ class Mover {
   flash = 0
   frost = 0
   shock = 0
+  readonly charge = new Conduction()
   venom = 0
   char = 0
   readonly wounds = new Float32Array(16)
@@ -576,6 +578,7 @@ class Mover {
     this.pace = this.run = this.walk = this.crawl = 0
     this.striking = this.open = false
     this.strikeWeight = this.hitWeight = this.flash = 0
+    this.charge.clear()
     this.frost = this.shock = this.venom = this.char = 0
     this.hitAt = 9
     this.lostArm = this.lostLeg = this.bleed = this.nextWound = 0
@@ -619,6 +622,7 @@ class Part {
   frost = 0
   frostTo = 0
   shock = 0
+  readonly charge = new Conduction()
   venom = 0
   venomTo = 0
   heat = 1
@@ -964,12 +968,13 @@ export class Creatures {
     const d = this.data,
       o = base * 4
     d[o + FIELD.edge * 4 + 1] = 0.035
-    d[o + FIELD.edge * 4 + 2] = m.char * 0.42
+    const scorch = 0.87 * smoothstep(m.charge.scar, 0, 0.83)
+    d[o + FIELD.edge * 4 + 2] = scorch > m.char * 0.42 ? -scorch : m.char * 0.42
     d[o + FIELD.body * 4 + 3] = 0.9 * m.char
     d[o + FIELD.edge * 4 + 3] = m.seed
     d[o + FIELD.state * 4] = m.flash
     d[o + FIELD.state * 4 + 1] = m.frost * 0.62
-    d[o + FIELD.state * 4 + 2] = m.shock
+    d[o + FIELD.state * 4 + 2] = m.charge.signal(m.shock)
     d[o + FIELD.state * 4 + 3] = m.venom * 0.75
     joints(rig, worldTurns, worldPoints, m.size, this.scratch)
     d.set(this.scratch.subarray(HEADER * 4, (HEADER + rig.count * 3) * 4), o + HEADER * 4)
@@ -1099,7 +1104,15 @@ export class Creatures {
     m.flash = Math.max(0, m.flash - dt * 7.5)
     const ill = enemy.statusTime > 0 ? enemy.statusElement : undefined
     m.frost = damp(m.frost, ill === 'ice' ? 1 : 0, 6, dt)
-    m.shock = damp(m.shock, ill === 'electric' ? 1 : 0, 9, dt)
+    m.charge.step(dt)
+    const bolt = ill === 'electric' && enemy.statusPower === 'lightning'
+    const zapped = ill === 'electric' && !roundStatus(enemy)
+    // Front-load the muscular lock, then let the char outlast the current.
+    if (bolt) {
+      const age = Math.max(0, 2.2 - enemy.statusTime)
+      m.charge.scar = Math.max(m.charge.scar, 1 - age * 0.68)
+      m.shock = (1 - smoothstep(age, 0.11, 0.56)) * (0.78 + 0.22 * Math.cos(age * 42))
+    } else m.shock = zapped ? damp(m.shock, 1, 9, dt) : Math.max(0, m.shock - dt * 10)
     m.venom = damp(m.venom, ill === 'poison' ? 1 : 0, 3, dt)
     m.char = damp(m.char, ill === 'fire' ? 1 : 0, 2.4, dt)
 
@@ -1493,7 +1506,9 @@ export class Creatures {
     const force = this.force(event)
     const seed = m.clock * 7.3
     const at = this.locate(rig, event, m.yaw, m.size, seed)
-    this.wound(m.wounds, m.nextWound++ % 4, rig, at, event)
+    const wound = m.nextWound++ % 4
+    this.wound(m.wounds, wound, rig, at, event)
+    const round = m.charge.strike(event, wound)
     m.flash = Math.min(1, m.flash + 0.3 + force * 0.4)
     // Clips carry the big reactions, springs carry the direction of every blow.
     if (m.hitAt > 0.13 || force > m.hitWeight) {
@@ -1508,7 +1523,7 @@ export class Creatures {
       s = Math.sin(m.yaw)
     const along = event.dx * c - event.dy * s,
       across = event.dx * s + event.dy * c
-    const kick = force * (event.zone === 'head' ? 5 : 7.5)
+    const kick = force * (event.zone === 'head' ? 5 : 7.5) * (round ? 1.24 : 1)
     m.spring[1] -= along * kick
     m.spring[3] += across * kick
     const snap = event.zone === 'head' ? 15 : 5
@@ -1658,6 +1673,7 @@ export class Creatures {
     part.seed = m.seed
     part.tint.set(m.tint)
     part.wounds.set(m.wounds)
+    Object.assign(part.charge, m.charge)
     part.from.set(m.from)
     part.to.set(m.to)
     part.frost = part.frostTo = m.frost * 0.6
@@ -1689,6 +1705,7 @@ export class Creatures {
     part.finish = 0
     part.grit = 0.03
     part.char = part.charTo = part.frost = part.frostTo = part.shock = part.venom = part.venomTo = 0
+    part.charge.clear()
     part.heat = part.squash = 1
     part.topple = part.toppleSpeed = 0
     part.released = part.sliced = part.burst = part.landed = false
@@ -1737,7 +1754,9 @@ export class Creatures {
       m.yaw = Math.atan2(-event.dx, -event.dy) - Math.PI / 2
     }
     const at = this.locate(rig, event, m.yaw, m.size, m.clock)
-    this.wound(m.wounds, m.nextWound++ % 4, rig, at, event)
+    const wound = m.nextWound++ % 4
+    this.wound(m.wounds, wound, rig, at, event)
+    m.charge.strike(event, wound)
     this.compose(m, rig, {
       x: m.x,
       y: m.y,
@@ -1874,6 +1893,7 @@ export class Creatures {
     const { ragdoll, plan, rig } = part
     part.age += dt
     const t = part.age
+    part.charge.step(dt)
     part.char = damp(part.char, part.charTo, 5, dt)
     part.frost = damp(part.frost, part.frostTo, 14, dt)
     part.venom = damp(part.venom, part.venomTo, 4, dt)
@@ -2240,6 +2260,7 @@ export class Creatures {
     piece.seed = part.seed
     piece.tint.set(part.tint)
     piece.wounds.set(part.wounds)
+    Object.assign(piece.charge, part.charge)
     piece.finish = part.finish
     piece.grit = part.grit
     piece.char = part.char
@@ -2592,12 +2613,13 @@ export class Creatures {
     const e = o + FIELD.edge * 4
     d[e] = part.finish
     d[e + 1] = part.finish === 2 ? part.grit * (0.3 + part.heat * 1.7) : part.grit
-    d[e + 2] = part.char
+    const soot = Math.max(part.char, 0.85 * part.charge.scar)
+    d[e + 2] = part.charge.scar > 0 || part.plan?.lightning ? -soot : part.char
     d[e + 3] = part.seed
     const s = o + FIELD.state * 4
     d[s] = Math.max(0, 0.7 - part.age * 7)
     d[s + 1] = part.frost
-    d[s + 2] = Math.min(1, part.shock * 2)
+    d[s + 2] = part.charge.signal(Math.min(1, part.shock * 2))
     d[s + 3] = part.venom
     const b = o + FIELD.body * 4
     d[b] = part.dissolve
@@ -2630,7 +2652,10 @@ export class Creatures {
   }
 
   clear() {
-    for (const m of this.movers) m.generation = -1
+    for (const m of this.movers) {
+      m.generation = -1
+      m.charge.clear()
+    }
     for (const p of this.parts) {
       p.active = false
       p.shatter = undefined

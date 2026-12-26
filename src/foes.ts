@@ -1,4 +1,5 @@
 import { upload } from './instanceUpload.ts'
+import { Conduction, discharge, roundStatus } from './electric.ts'
 import { dive } from './shrike.ts'
 import { reaction, type Fall } from './reaction.ts'
 import { BLOWS, footfall, MANNERS, stance, type Blow, type Manner } from './manners.ts'
@@ -12,6 +13,8 @@ export type Severed = 'head' | 'arm' | 'leg' | 'wing'
 
 export interface FallenActor {
   weaver?: boolean
+  current?: number
+  currentSide?: number
   kind: number
   life: number
   age: number
@@ -225,6 +228,22 @@ class Carving {
     g.computeVertexNormals()
     return g
   }
+}
+
+// A broken filament across the struck joint. One instanced draw for all
+// victims, with a white centre and tapering, forked turquoise ends.
+function filament() {
+  const shape = new Carving()
+  const origin: Point = [0, 0, 0]
+  for (const sign of SIDES) {
+    const a: Point = [sign * 0.13, 0.12, sign * 0.08]
+    const b: Point = [sign * 0.1, 0.045, sign * 0.15]
+    shape.shard(origin, a, 0.045, 0xcaffff, 1)
+    shape.shard(a, b, 0.029, 0x5fffff, 1)
+    shape.shard(b, [sign * 0.32, 0.17, sign * 0.24], 0.024, 0x19ffdf, 1)
+    shape.shard(b, [sign * 0.21, -0.07, sign * 0.17], 0.018, 0x12dffc, 1)
+  }
+  return shape.geometry()
 }
 
 function ramHead() {
@@ -871,6 +890,9 @@ class Spring {
 class Motion {
   generation = -1
   hitGeneration = -1
+  readonly charge = new Conduction()
+  currentZone: HitZone = 'core'
+  currentSide = 1
   elapsed = 0
   x = 0
   y = 0
@@ -994,6 +1016,17 @@ export class Foes {
   )
   private readonly glow = new THREE.Color()
   private voltage = 0
+  private readonly filaments = new THREE.InstancedMesh(
+    filament(),
+    new THREE.MeshBasicMaterial({
+      vertexColors: true, depthWrite: false, depthTest: false, transparent: true,
+      blending: THREE.AdditiveBlending, toneMapped: false,
+    }),
+    96,
+  )
+  private current = 0
+  private currentZone: HitZone = 'core'
+  private currentSide = 1
   /** How far a dead body's limbs have gone slack, from 0 to 1. */
   private limp = 0
   private readonly material = material()
@@ -1026,7 +1059,14 @@ export class Foes {
     this.bones.frustumCulled = false
     this.bones.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     this.bones.setColorAt(0, this.glow)
-    this.batches.push(this.bones)
+    this.filaments.name = 'foe-current'
+    this.filaments.count = 0
+    this.filaments.renderOrder = 4
+    this.filaments.frustumCulled = false
+    this.filaments.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    this.filaments.setColorAt(0, this.glow)
+    this.filaments.instanceColor!.setUsage(THREE.DynamicDrawUsage)
+    this.batches.push(this.bones, this.filaments)
     this.models = figures((name, carving, count = 1) => {
       const capacityPerJoint = count * (capacity + fallenCapacity)
       const mesh = new ReactionMesh(carving.geometry(), this.material, capacityPerJoint)
@@ -1040,13 +1080,17 @@ export class Foes {
   }
 
   clear() {
-    for (const m of this.motion) m.generation = m.hitGeneration = -1
+    for (const m of this.motion) {
+      m.generation = m.hitGeneration = -1
+      m.charge.clear()
+    }
     for (const mesh of this.batches) mesh.count = 0
   }
 
   dispose() {
     for (const mesh of this.batches) mesh.geometry.dispose()
     this.bones.material.dispose()
+    this.filaments.material.dispose()
     this.material.dispose()
   }
 
@@ -1085,7 +1129,9 @@ export class Foes {
     if (event.targetId === undefined) return
     const m = this.motion[event.targetId]
     if (!m || event.targetGeneration === undefined || event.targetGeneration < m.generation) return
+    if (m.hitGeneration !== event.targetGeneration) m.charge.clear()
     m.hitGeneration = event.targetGeneration
+    const round = m.charge.strike(event)
     m.zone = event.zone
     m.impactTint = event.element
     const length = Math.hypot(event.dx, event.dy) || 1
@@ -1105,6 +1151,10 @@ export class Foes {
       event.source !== 'counter'
     const edge = (event.x - m.x) * m.dy - (event.y - m.y) * m.dx
     m.torque = event.eccentricity ?? clamp(edge * 2.4, -1, 1)
+    if (round) {
+      m.currentZone = event.zone
+      m.currentSide = Math.sign(m.torque) || m.pose.side
+    }
     if (m.cut && !m.torque) m.torque = (event.source === 'launch' ? -1 : 1) * (event.zone === 'arm' ? -1 : 1)
     const heading = m.angle
     const push = profile.force * (event.enemyKind === 'brute' || event.enemyKind === 'boss' ? 0.5 : 1)
@@ -1116,6 +1166,8 @@ export class Foes {
 
   capture(body: FallenActor, event: CombatEvent) {
     this.resting[body.slot].count = 0
+    body.current = discharge(event)
+    body.currentSide = Math.sign(event.eccentricity ?? 0) || 1
     const m = event.targetId === undefined ? undefined : this.motion[event.targetId]
     const pose = this.captured.get(body) ?? new Pose()
     Object.assign(pose, m && m.generation === event.targetGeneration ? m.pose : rest)
@@ -1155,7 +1207,10 @@ export class Foes {
       m.lateral = 0
       m.x = enemy.x
       m.y = enemy.y
-      if (m.hitGeneration !== enemy.generation) m.impact = 1
+      if (m.hitGeneration !== enemy.generation) {
+        m.impact = 1
+        m.charge.clear()
+      }
       m.release = 1
       m.warning = 0
       m.pace = 0
@@ -1210,6 +1265,7 @@ export class Foes {
       m.x = enemy.x
       m.y = enemy.y
     }
+    m.charge.step(dt)
     m.impact += dt
     m.release += dt
 
@@ -1250,13 +1306,16 @@ export class Foes {
     const manner = m.manner
     const { wind, strike } = m.blow
     const breath = Math.sin(elapsed * (heavy ? 2.7 : 4.2) + seed)
-    const zapped = enemy.statusTime > 0 && enemy.statusElement === 'electric'
+    const zapped = enemy.statusTime > 0 && enemy.statusElement === 'electric' && !roundStatus(enemy)
+    const bolt = zapped && enemy.statusPower === 'lightning'
+    const age = bolt ? Math.max(0, 2.2 - enemy.statusTime) : 0
+    if (bolt) m.charge.scar = Math.max(m.charge.scar, 1 - age * 0.68)
     const twitch = zapped ? smooth(enemy.statusTime, 1.77, 2.2) : 0
     const air = hovering ? 0 : Math.min(1, enemy.z * 3)
     const limp = heavy || hovering ? 0 : 1 - smooth(enemy.health / Math.max(1, enemy.maxHealth), 0.08, 0.46)
     const recovery = m.impact / m.recovery
     const flinch = m.force * (heavy ? 0.62 : 1) * (1 - smooth(recovery, 0.15, 1))
-    const snap = flinch * (0.38 + 0.62 * smooth(m.impact, 0, 0.06))
+    const snap = flinch * (0.38 + 0.62 * smooth(m.impact, 0, m.charge.current ? 0.023 : 0.06))
     const forward = m.dx * hx + m.dy * hz
     const across = m.dx * hz - m.dy * hx
     const lead = p.side
@@ -1436,11 +1495,20 @@ export class Foes {
     p.pitch += limp * (0.25 + 0.06 * breath)
     p.roll += lead * limp * (0.13 + 0.06 * heave)
     p.nod -= limp * 0.16
+    if (bolt && twitch) {
+      const lock = twitch * (heavy ? 0.61 : 1)
+      const jolt = Math.sin(age * 64 + seed) * lock
+      p.pitch -= lock * 0.29
+      p.nod += jolt * 0.29
+      p.roll += jolt * 0.14
+      p.spread += lock * 0.53
+      p.flap += jolt * 0.64
+    }
     this.arms(p, m, hovering, heavy, air, snap, breath, walk)
     this.tint.setRGB(0.19 * p.windup, 0.026 * p.windup, 0)
     if (enemy.swarm) this.tint.setRGB(0.33, 0.072, -0.035)
     if (enemy.shrike) this.tint.setRGB(0.12 + 0.15 * p.windup, 0.046 + p.windup * 0.06, 0.005)
-    if (enemy.statusTime > 0) this.tint.lerp(elements[enemy.statusElement], 0.23 + 0.077 * breath)
+    if (enemy.statusTime > 0 && !roundStatus(enemy)) this.tint.lerp(elements[enemy.statusElement], 0.23 + 0.077 * breath)
     if (enemy.flash > 0) {
       // No white blink: the struck body darkens and reddens for a beat, as if it were
       // wet. An elemental round leaves a faint breath of its own colour.
@@ -1461,9 +1529,18 @@ export class Foes {
     this.rotation.setFromEuler(this.euler.set(-air * 0.41, heading, air * lead * 0.24 + tumble, 'YXZ'))
     this.base.compose(this.position, this.rotation, this.scale.setScalar(size))
     this.voltage = zapped ? smooth(enemy.statusTime, 1.95, 2.14) : 0
-    if (this.voltage) this.tint.setRGB(-0.77 * this.voltage, 0.07, 0.2)
+    if (m.charge.scar > 0) {
+      const soot = smooth(m.charge.scar, 0, 0.84)
+      this.tint.multiplyScalar(1 - soot)
+      this.tint.r -= soot * 0.87
+      this.tint.b += soot * 0.045
+      if (bolt) this.voltage *= 0.8 + 0.2 * Math.cos(age * 52)
+    } else if (this.voltage) this.tint.setRGB(-0.77 * this.voltage, 0.07, 0.2)
+    this.current = m.charge.current
+    this.currentZone = m.currentZone
+    this.currentSide = m.currentSide
     this.pose(ENEMY_KINDS.indexOf(kind), p, null, m)
-    this.voltage = 0
+    this.voltage = this.current = 0
   }
 
   /** Blend carriage, gait and blow into two arms, then let them lag behind the shoulders. */
@@ -1740,13 +1817,16 @@ export class Foes {
     this.rotation.setFromEuler(this.euler.set(0, facing + rotation + reel + tremor * 0.16, 0)).premultiply(this.incline)
     this.base.compose(this.position, this.rotation, this.scale.setScalar(size))
     this.voltage = shock ? 1 - smooth(age, 0.1, 0.27) : 0
+    this.current = Math.max(0, (body.current ?? 0) - age)
+    this.currentZone = body.zone ?? 'core'
+    this.currentSide = body.currentSide ?? 1
     const shoulder = behead && body.zone !== 'head'
     this.pose(
       body.kind,
       p,
       split || hinge ? 'lower' : shoulder ? 'shoulder' : behead ? 'neck' : blood ? body.missing : null,
     )
-    this.voltage = 0
+    this.voltage = this.current = 0
     if (p.tear && body.zone === 'core') {
       this.wound(body.kind, this.trunk, 0, 0.33, 0.245, side * 0.49, 1.47, 0.39, p.tear * 0.078)
     }
@@ -2004,6 +2084,17 @@ export class Foes {
     joint.premultiply(this.scaled).setPosition(x, y, z)
   }
 
+  private arc(joint: THREE.Matrix4, y: number) {
+    const mesh = this.filaments
+    if (mesh.count === mesh.instanceMatrix.count) return
+    const phase = Math.floor(this.current * 30)
+    this.joint(this.scaled, joint, 0, y, 0, 0, phase * 1.65, this.currentSide * 0.52)
+    const power = Math.min(1, this.current * 5.2)
+    this.scaled.scale(this.scale.setScalar(0.65 + power * 0.62))
+    mesh.setMatrixAt(mesh.count, this.scaled)
+    mesh.setColorAt(mesh.count++, this.glow.setScalar(power))
+  }
+
   private bone(
     parent: THREE.Matrix4,
     x: number,
@@ -2101,6 +2192,8 @@ export class Foes {
     // actor reuses the scratch bones, but decals must still follow this actor.
     const trunk = motion?.chest ?? this.trunk
     this.joint(trunk, this.base, p.shift, 0, 0, p.pitch, p.twist, p.roll)
+    if (this.current && (this.currentZone === 'core' || this.currentZone === missing ||
+        kind === 'ram' || (seer && this.currentZone === 'leg'))) this.arc(trunk, kind === 'ram' ? 0.14 : 0.33)
     if (kind === 'ram') return this.poseRam(index, p, trunk, motion, half)
     const hipWidth = heavy ? 0.192 : 0.118
     if (missing !== 'upper' && !seer) {
@@ -2131,6 +2224,7 @@ export class Foes {
         const head = motion?.head ?? this.detail
         this.joint(head, trunk, 0.083 * neck, NECK, 0.106, p.nod, p.gaze, cocked)
         if (neck) this.wound(index, trunk, 0, 0.606, 0.107, 0, 0.13, 0.14, 0.13)
+        if (this.current && this.currentZone === 'head') this.arc(head, 0.06)
         if (this.voltage) this.bone(head, 0, 0.055, 0.04, 0.148, 0.167, 0.15)
         this.part(models.heads[index], head, half, 0.17)
         if (half) this.wound(index, this.detail, 0, 0.16, 0, (half * Math.PI) / 2, 0, 0.15, 0.13)
@@ -2192,6 +2286,7 @@ export class Foes {
         this.axes(shin, this.upper, 0, -LEG - 0.07 * leg, 0, axes.kneeC, axes.kneeS, 0, side * leg * 1.35)
         if (leg) this.wound(index, this.upper, 0, -LEG, 0, 0, 0, 0.1, 0.1)
         if (!motion) this.support(shin, LEG, 0.107)
+        if (this.current && this.currentZone === 'leg' && side === this.currentSide && missing !== 'leg') this.arc(shin, -0.1)
         if (this.voltage) {
           this.bone(this.upper, 0, -0.21, 0, 0.05, 0.23, 0.05)
           this.bone(shin, 0, -0.21, 0, 0.042, 0.23, 0.042)
@@ -2214,6 +2309,7 @@ export class Foes {
         side * (side < 0 ? p.openL : p.openR) + p.reach,
       )
       if (!motion) this.support(shoulder, ARM, 0.123)
+      if (this.current && this.currentZone === 'arm' && side === this.currentSide && missing !== 'arm') this.arc(shoulder, -0.18)
       this.draw(models.arm, shoulder, heavy ? BIG.arm : 1)
       this.joint(
         this.lower,

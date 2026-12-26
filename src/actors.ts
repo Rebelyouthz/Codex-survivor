@@ -1,3 +1,4 @@
+import { electricRound, roundStatus } from './electric.ts'
 import { legSpeed } from './weaverDamage.ts'
 import { Weavers, isWeaver, weaverEvent } from './weaver.ts'
 import { gunProfiles, recoilRate, type Gun } from './gunProfiles.ts'
@@ -72,6 +73,7 @@ const elementTint = {
   electric: new THREE.Color('#a2a4ff'),
   enemy: new THREE.Color('#ff8a28'),
 }
+const ROUND_ARC = new THREE.Color('#67ffeb')
 const HOSTILE_ARC = new THREE.Color('#80d9ff')
 const COPPER = new THREE.Color('#bf5c24')
 const HOT_CORE = new THREE.Color('#ffeac0')
@@ -1919,7 +1921,7 @@ export class Actors {
       event.weapon === 'shotgun' && !event.powerId && event.source !== 'level' && event.source !== 'counter'
         ? THREE.MathUtils.clamp(1.28 - distance * 0.084, 0.48, 1.17)
         : 1
-    body.pose = fallStyle(event, blood, seed)
+    body.pose = fallStyle(electricRound(event) ? { ...event, element: 'physical' } : event, blood, seed)
     const collapse = body.pose === 'kneel' || body.pose === 'wither' || body.pose === 'crush'
     // Bodies that keep their feet for a beat only stagger; one that is thrown really flies.
     const travel = collapse
@@ -2430,11 +2432,13 @@ export class Actors {
           this.smear(event, event.weapon === 'katana' ? 0.3 : 0.7)
       }
     }
-    if (event.element === 'electric' && !killed) {
+    if (electricRound(event)) {
+      this.flare.spot('crack', event.x, event.y, event.z, event.primed ? 0.53 : 0.32, 0.09, ROUND_ARC, 0.9)
+    } else if (event.element === 'electric' && !killed) {
       this.poolFx('lightning', event.x, event.y, 0.14, event.dx, event.dy, 0, 0.24, 0.92, LIGHTNING)
     }
     if (event.element !== 'physical') {
-      this.burst(event, killed ? 7 : 4, tint, heavy ? 6 : 3.6, false, 2.5)
+      this.burst(event, killed ? 7 : 4, electricRound(event) ? ROUND_ARC : tint, heavy ? 6 : 3.6, false, 2.5)
     } else if (living) {
       this.burst(event, killed ? 7 : ballistic ? 3 : 5, tint, killed ? 6.7 : 4.8, false, killed ? 3.8 : 2.7)
     } else {
@@ -4962,6 +4966,7 @@ export class Actors {
   }
 
   private arcs(enemy: Enemy, size: number, tick: number) {
+    if (roundStatus(enemy)) return
     // A flickering arc follows each electrified foe, even after the initial flash has faded.
     const pulse = Math.floor(tick / 3) + enemy.id * 11
     if (pulse % 5 > 2) return

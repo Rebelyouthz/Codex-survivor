@@ -18,7 +18,7 @@ export const FIELD = {
   plane: 3,
   /** Finish, roughness of the edge, charring, seed. */
   edge: 4,
-  /** Flash, frost, shock, venom. */
+  /** Flash, frost, shock (negative for a round at a wound), venom. */
   state: 5,
   /** Tint and eye brightness. */
   tone: 6,
@@ -230,7 +230,17 @@ if (!gl_FrontFacing) {
   capNormal = normalize(capNormal + (vec3(a, b, c) - .5) * .46);
 }
 #endif
-if (edge.z > 0.) {
+if (edge.z < 0.) {
+  // Char stays on the skin as it flexes. The last blue light retreats
+  // into narrow fissures, leaving a matte, soot-black cast.
+  float grain = n3(vBind * 17. + edge.w);
+  float crust = smoothstep(-.14, .14, -edge.z * 1.18 - grain);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * .062 + vec3(.009,.007,.015), crust);
+  float hairline = 1. - smoothstep(.005, .045, abs(grain - .52));
+  ember += vec3(.27,.18,.92) * hairline * crust * smoothstep(.22,.85,-edge.z) * max(heat, min(1., tone.w));
+  rough = max(rough, crust);
+  wet *= 1. - crust;
+} else if (edge.z > 0.) {
   float n = n3(vBind * 15. + edge.w) * .62 + n3(vBind * 47.) * .38;
   float k = edge.z * 1.2 - n;
   float c = smoothstep(-.06, .1, k);
@@ -278,10 +288,25 @@ const light = /* glsl */ `
   totalEmissiveRadiance += ember + glow * smoothstep(.12, .5, eye) * tone.w;
   // A cool edge keeps dark bodies readable against dark ground.
   float lit = .4 + .6 * min(1., dot(diffuseColor.rgb, vec3(2.4)));
-  totalEmissiveRadiance += edging * skim * lit * (vec3(.2, .27, .36) + glow * .07) * (1. - .8 * clamp(edge.z * 1.6, 0., 1.));
-  if (state.z > 0.) {
+  totalEmissiveRadiance += edging * skim * lit * (vec3(.2, .27, .36) + glow * .07) * (1. - .8 * clamp(abs(edge.z) * 1.6, 0., 1.));
+  if (state.z < 0.) {
+    // Bind-space distance keeps the contact attached through recoil and ragdoll motion.
+    vec4 entry = cell(vBase + ${FIELD.wounds} + int(-state.z));
+    vec3 offset = vBind - entry.xyz;
+    float strength = fract(-state.z);
+    float radius = .14 + abs(entry.w) * 3.2;
+    float span = length(offset) / radius;
+    if (span < 1.) {
+      float spark = abs(n3(offset * 23. + floor(clock * 27.)) - .5);
+      float wire = 1. - smoothstep(.012,.095,spark);
+      float core = 1. - smoothstep(.04,.31,span);
+      totalEmissiveRadiance += strength * (1. - smoothstep(.32,1.,span)) *
+        (vec3(.04,2.4,2.1) * (wire + .14 + skim) + vec3(2.2,3.8,4.) * core);
+    }
+  } else if (state.z > 0.) {
     float vein = 1. - abs(n3(vBind * 21. + vec3(0., clock * 7., clock * 3.)) * 2. - 1.);
-    totalEmissiveRadiance += vec3(.55, .82, 1.9) * state.z * (pow(vein, 9.) * 3.4 + .12 + skim * 1.6) * (.45 + .55 * step(.35, fract(clock * 13.)));
+    if (edge.z < 0.) totalEmissiveRadiance += state.z * (vec3(.52,.38,2.4) * (skim * 3. + .045) + vec3(2.,2.3,4.) * pow(vein, 13.));
+    else totalEmissiveRadiance += vec3(.55, .82, 1.9) * state.z * (pow(vein, 9.) * 3.4 + .12 + skim * 1.6) * (.45 + .55 * step(.35, fract(clock * 13.)));
   }
   // A blow never lights the body up. The skin goes wet and dark red for a beat, strongest at the rim.
   totalEmissiveRadiance += state.x * vec3(.34, .012, .008) * (.06 + .9 * skim) * (1. - .8 * min(1., state.y));

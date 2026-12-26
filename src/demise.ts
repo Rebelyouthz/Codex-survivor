@@ -52,6 +52,7 @@ export interface Demise {
   char: number
   frost: number
   shock: number
+  lightning?: boolean
   venom: number
   /** Pulls the body in on itself. */
   implode: number
@@ -131,6 +132,11 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
       d.slice.height += .063 * recoil
       d.slice.part *= 1 + .34 * recoil
       d.slice.z += .14 * (e.eccentricity ?? 0)
+    }
+    // A chain strike chars the entire silhouette, even on the shortest fall.
+    if (e.powerId === 'lightning') {
+      d.lightning = true
+      d.char = Math.max(0.85, d.char)
     }
     // A round can retain both its ballistic reaction and its elemental payload.
     if (!e.powerId && !e.source && e.weapon !== 'enemy') {
