@@ -1,3 +1,4 @@
+import { DEPARTURE } from './campDeparture.ts'
 import { bindDrive } from './forgeDrive.ts'
 import { uploadBatch } from './instanceUpload.ts'
 import { makeSurveyDesk } from './chartDesk.ts'
@@ -2122,6 +2123,7 @@ export class World {
         : pathDistance(x, z, camp)
       const patch = Math.sin(x * 1.82 + z * 0.8) * Math.sin(z * 2.31 - x * 0.28)
       const edge = THREE.MathUtils.smoothstep(path + patch * 0.48, 0.58, 2.27)
+      if (camp && Math.hypot(x - DEPARTURE.x, z - DEPARTURE.y) < 1.07) continue
       if (chip < gravel.count && path < 1.83 && random() < 0.46) {
         const size = 0.035 + random() ** 2 * 0.18
         dummy.position.set(x, -0.02, z)

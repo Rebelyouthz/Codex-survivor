@@ -1,3 +1,5 @@
+import { DEPARTURE, atDeparture, CampWayfinding, type CampDestination } from './campWayfinding.ts'
+import './campWayfinding.css'
 import { prepared } from './progression.ts'
 import { phaseCost } from './field.ts'
 import { returnHint } from './workshop.ts'
@@ -427,6 +429,7 @@ function applyGraphics() {
     quality === 'low' ? 0.5 : quality === 'medium' ? 0.72 : compactGraphics && quality !== 'high' ? 0.83 : 1
 }
 const fieldView = new FieldView(scene, element('field-labels'))
+const wayfinding = new CampWayfinding(scene, element('field-labels'))
 let localCamp = new FieldWork(true)
 let field = localCamp
 let workTarget: FieldNode | undefined
@@ -4642,16 +4645,22 @@ function updateField(p: Location, dt: number, interact: boolean) {
   const aim = sim?.objectives.find(
     (o) => !o.complete && (!sim?.route || o === sim.activeObjective) && Math.hypot(o.x - p.x, o.y - p.y) < 1.75,
   )
+  const departing = field.camp && sim?.inCamp && atDeparture(p)
   const isTrader = field.camp && Math.hypot(p.x - TRADE_POST.x, p.y - TRADE_POST.y) < 2.4
   const machine = field.camp && !isTrader && Math.hypot(p.x - RELIQUARY_SPOT.x, p.y - RELIQUARY_SPOT.y) < 1.35
   const lid = !field.camp && !aim && sim?.status === 'active' ? sim.atHand : undefined
-  const n = aim || isTrader || machine || lid ? undefined : field.nearest(p)
+  const n = departing || aim || isTrader || machine || lid ? undefined : field.nearest(p)
   workTarget = n
   working = false
   if (!interact) needRelease = false
   useHeld = interact && !needRelease
   const site = n && !isResource(n) ? (n.kind as Building) : undefined
   const built = site && progression.buildInfo(site).completed
+  if (departing && interact && !needRelease) {
+    needRelease = true
+    titleRunSelector()
+    return true
+  }
   if (isTrader && interact && !needRelease) {
     needRelease = true
     if (progression.state.memories.includes('trader')) trader()
@@ -4664,7 +4673,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
     reliquary()
     return true
   }
-  const ready = isTrader || (machine && awake) || !!built || !!lid || (!!n && field.canWork(n, progression))
+  const ready = !!departing || isTrader || (machine && awake) || !!built || !!lid || (!!n && field.canWork(n, progression))
   if (interact && !needRelease && n && ready) {
     if (site && built) {
       visit(site)
@@ -4794,7 +4803,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
     (a) =>
       a.phase === run.phase && a.state === 'waiting' && run.tick >= a.readyAt && Math.hypot(a.x - p.x, a.y - p.y) < 2.6,
   )
-  hide(element('work'), !n && !aim && !isTrader && !machine && !altar)
+  hide(element('work'), !departing && !n && !aim && !isTrader && !machine && !altar)
   nameLid(altar ? undefined : lid)
   element('work').classList.toggle('blocked', !ready && !aim && !altar)
   const bar = element<HTMLProgressElement>('work-progress')
@@ -4806,6 +4815,9 @@ function updateField(p: Location, dt: number, interact: boolean) {
     changeText('work-info', rule.line)
     hide(bar, false)
     setProgress('work-progress', altar.worked, ALTAR.accept)
+  } else if (departing) {
+    changeText('work-title', 'Expedition')
+    changeText('work-info', holdHint() + ' · Choose destination')
   } else if (isTrader) {
     changeText('work-title', 'Inez · Traveling Trader')
     changeText('work-info', holdHint() + ' to trade')
@@ -4845,8 +4857,9 @@ function updateField(p: Location, dt: number, interact: boolean) {
       setProgress('work-progress', n.progress, n.hits)
     }
   } else if (aim) {
-    changeText('work-title', aim.label)
-    changeText('work-info', sim?.sealRemaining(aim) ? 'Sealed · defeat more enemies' : 'Stay in the ring · hands free')
+    const relay = aim.id === 'door1' && sim?.preparationBlocked && !sim.sealRemaining(aim)
+    changeText('work-title', relay ? 'Return relay' : aim.label)
+    changeText('work-info', relay ? 'Step out 5 m and back to recall' : sim?.sealRemaining(aim) ? 'Sealed · defeat more enemies' : 'Stay in the ring · hands free')
     bar.hidden = false
     setProgress('work-progress', aim.progress, aim.target)
   }
@@ -4854,7 +4867,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
   if (trackedBuilding && campErrand && site !== trackedBuilding)
     next = BUILDINGS[trackedBuilding].label + ' · ' + campErrand.title
   changeText('work-next', next)
-  return !!n || isTrader || machine || !!aim
+  return !!departing || !!n || isTrader || machine || !!aim
 }
 /** What a finished house gives: the house itself, its lasting bonus and the menu it opens. */
 function buildingRewards(site: Building): Reward[] {
@@ -4917,8 +4930,9 @@ function guideHome(p: Location) {
       ? { chapter: 'SUPPLY RUN · TRACKED', title: 'Gather ' + deposits[trackedSupply.kind].name, node: trackedSupply }
       : (campErrand = campGoal(progression, field, p, trackedBuilding))
   element('leave-camp').classList.toggle('quest-deploy', goal.chapter === 'NEXT EXPEDITION')
-  goalPoint = goal.trader ? TRADE_POST : goal.node
-  const near = goalPoint && Math.hypot(goalPoint.x - p.x, goalPoint.y - p.y) < 2.05
+  goalPoint = goal.chapter === 'NEXT EXPEDITION' ? DEPARTURE : goal.trader ? TRADE_POST : goal.node
+  const near = goalPoint === DEPARTURE ? atDeparture(p) :
+    goalPoint && Math.hypot(goalPoint.x - p.x, goalPoint.y - p.y) < (goal.trader ? 2.4 : 2.05)
   const routeHint = sim?.inCamp ? 'Follow the arrow' : goal.node && !isResource(goal.node) ? 'Back to camp' : 'Beyond the shield'
   // On phones the chapter is hidden. Keep the chosen house in the visible action.
   changeText('objective-kind', trackedBuilding ? 'TRACKED BUILD' : goal.chapter)
@@ -4940,7 +4954,7 @@ function pointToGoal(p: Location) {
   const t = (screen === 'run' || screen === 'camp' ? surveyBook.focus : undefined) ?? goalPoint
   const distance = t ? Math.hypot(t.x - p.x, t.y - p.y) : 0
   const hidden =
-    !t || !!sim?.guardian?.cinematic || (t === sim?.guardian?.foe && distance < 10) || distance < 1.65 || !!modalKind || claiming || panelOpen
+    !t || !!sim?.guardian?.cinematic || (t === sim?.guardian?.foe && distance < 10) || distance < (t === DEPARTURE ? DEPARTURE.reach : 1.65) || !!modalKind || claiming || panelOpen
   if (marker.hidden !== hidden) marker.hidden = hidden
   if (hidden || !t) return
   const angle = Math.atan2(t.x - p.x, (p.y - t.y) * 0.87)
@@ -5784,6 +5798,15 @@ function frame(now: number): void {
   holdMeter(hero)
   tellSticks(delta)
   if (sim) fieldView.render(hero, camera, now / 1000, progression, sim, world.window)
+  const signGoal = screen === 'camp' && sim?.inCamp && !panelOpen && !modalKind &&
+    !claiming && !fieldView.quiet && !surveyBook.focus ? goalPoint : undefined
+  const node = campErrand?.node
+  const destination: CampDestination | undefined = !signGoal ? undefined :
+    signGoal === DEPARTURE ? 'deploy' : signGoal === TRADE_POST ? 'trader' :
+    node && signGoal === node && !isResource(node) ? node.kind as Building : undefined
+  wayfinding.update(screen === 'camp', camera, canvasWidth, canvasHeight, hero, signGoal, destination,
+    destination && node && !isResource(node) && !progression.buildInfo(node.kind as Building).completed ? 'Build' :
+      campErrand?.claim ? 'Claim' : undefined)
   gauge.to('panels', performance.now())
   if (panelOpen) {
     wardrobe.render(renderer, now)
