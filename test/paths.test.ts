@@ -303,3 +303,51 @@ test('trail sword cuts only incoming shots inside the arc and Glass Pass sends t
     }
   }
 })
+
+test('only a connected third cut grants the longer guard on crossfire trails', () => {
+  for (const stage of [1, 2, 3, 4]) {
+    const s = new CombatSim({ stage, passage: 'trail', starter: 'katana', expedition: true })
+    const slash = (step: number) => s['swing'](1, false, false, 1, 0, '', step)
+    slash(3)
+    assert.equal(s['risingGuard'], 0)
+    assert.ok(s['spawnEnemy']('grunt', 1, 0))
+    const foe = s['activeEnemies'][0]!
+    foe.swarm = false
+    foe.maxHealth = foe.health = 500
+    foe.x = s.player.x + 1
+    foe.y = s.player.y
+    slash(2)
+    assert.equal(s['risingGuard'], 0)
+    slash(3)
+    assert.equal(s['risingGuard'] - s.tick, stage === 2 || stage === 4 ? 36 : 24)
+  }
+})
+
+test('trail rack reloads cost half the additional magazine time in either order and skip dry reserves', () => {
+  function rack(first: 'shotgun' | 'smg', passage?: 'trail' | 'archive', ammo = 8, fast = false) {
+    const second = first === 'shotgun' ? 'smg' : 'shotgun'
+    const s = new CombatSim({ primary: first, secondary: second, loadout: [first, second],
+      skills: fast ? ['carousel', 'quick'] : ['carousel'], passage })
+    s['magazines'][first] = s['magazines'][second] = 0
+    s['reserves'][first] = 5
+    s['reserves'][second] = ammo
+    s['syncWeapon']()
+    assert.ok(s['cycleGuns']())
+    assert.equal(s.reloadProgress, 0)
+    return s
+  }
+  for (const first of ['shotgun', 'smg'] as const) {
+    const s = rack(first, 'trail')
+    assert.ok(Math.abs(s.player.reloadTimer - 1.49) < 1e-8)
+    for (let i = 0; i < 89; i++) s.step(idle)
+    assert.ok(s.player.reloadTimer > 0)
+    s.step(idle)
+    assert.equal(s.player.reloadTimer, 0)
+    assert.equal(s['magazines'][first], 5)
+    assert.equal(s['magazines'][first === 'smg' ? 'shotgun' : 'smg'], first === 'smg' ? 5 : 8)
+  }
+  assert.ok(Math.abs(rack('shotgun', 'trail', 8, true).player.reloadTimer - 1.49 * 0.85) < 1e-8)
+  assert.equal(rack('shotgun', 'trail', 0).player.reloadTimer, 1.15)
+  assert.equal(rack('shotgun', 'archive').player.reloadTimer, 1.15)
+  assert.equal(rack('shotgun').player.reloadTimer, 1.15)
+})

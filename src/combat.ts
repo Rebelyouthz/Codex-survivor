@@ -51,7 +51,7 @@ import {
 import type { Patterns } from './patterns.ts'
 import { fan, type Die } from './choke.ts'
 import { Prestige, vaultSites, type PrestigeEvent } from './vaults.ts'
-import { Passage, seals } from './paths.ts'
+import { Passage, seals, trailGuardTicks } from './paths.ts'
 import {
   points,
   spent,
@@ -4878,16 +4878,14 @@ export class CombatSim {
       return true
     }
     this.equip(first)
-    this.startReload()
-    this.reloadRack = this.player.reloadTimer>0
+    this.startReload(guns)
+    this.reloadRack = this.player.reloadTimer > 0
     return this.reloadRack
   }
 
-  private startReload() {
+  private magazineTime(weapon: WeaponId) {
     const player = this.player
-    const weapon = this.currentWeapon
-    if (!this.canReload) return
-    this.reloadDuration =
+    return (
       lensTime(WEAPON_SPECS[weapon].reload, weapon === 'glassgun' ? this.training.cooling : 0) *
       (this.skills.includes('quick') ? 0.85 : 1) *
       (1 - 0.12 * this.pathRank(weapon, 'reserve')) *
@@ -4896,6 +4894,26 @@ export class CombatSim {
       (player.health < player.maxHealth / 2 ? 1 - 0.05 * this.pathRank('suture', 'p5') : 1) *
       ((weapon === 'smg' || weapon === 'machineGun') && fused(this.cardLevels, weapon) ? 0.88 : 1) *
       (this.cardLevel('tempo') >= 3 ? 0.75 : 1)
+    )
+  }
+
+  private startReload(rack?: readonly WeaponId[]) {
+    const player = this.player
+    if (!this.canReload) return
+    this.reloadDuration = this.magazineTime(this.currentWeapon)
+    if (rack && this.passage && !this.passage.archive) {
+      // Only a dry rack gets here. Overlap the reloads, independent of gun order.
+      // Keep the entire duration in the same clock as the timed reload window.
+      let sum = this.reloadDuration
+      let longest = sum
+      for (const id of rack) {
+        if (id === this.currentWeapon || !this.reserves[id]) continue
+        const time = this.magazineTime(id)
+        sum += time
+        longest = Math.max(longest, time)
+      }
+      this.reloadDuration = (sum + longest) * 0.5
+    }
     this.reloadAttempt = 'open'
     player.reloadTimer = this.reloadDuration
     this.emit('reload', player.x, player.y, player.z, player.reloadTimer)
@@ -5827,8 +5845,10 @@ export class CombatSim {
               : 0.16 - 0.24 * this.pathRank('katana', 'technique') - (fused(this.cardLevels, 'katana') ? 0.13 : 0)
     const wider = !special && !cut && this.pathRank('edge', 'p2')
     const minDot = wider ? Math.cos(Math.acos(baseDot) + wider * Math.PI / 72) : baseDot
+    const trailBlade = this.passage && !this.passage.archive && this.currentWeapon === 'katana'
+    const guardUntil = trailBlade && step === 3 ? this.tick + trailGuardTicks(this.stage) : 0
     // On the side trails a matching blade arc can cut an incoming dart out of the air.
-    if (this.passage && !this.passage.archive && this.currentWeapon === 'katana') {
+    if (trailBlade) {
       for (let i = this.activeProjectiles.length - 1; i >= 0; i--) {
         const q = this.activeProjectiles[i]
         if (q.friendly || q.weapon !== 'enemy') continue
@@ -5870,14 +5890,8 @@ export class CombatSim {
       if (distance > radius + enemy.radius) continue
       const facing = distance < 0.01 ? 1 : (dx * aimX + dy * aimY) / distance
       if (facing < minDot) continue
-      if (
-        step === 3 &&
-        this.passage &&
-        !this.passage.archive &&
-        this.currentWeapon === 'katana' &&
-        this.risingGuard !== this.tick + 24
-      ) {
-        this.risingGuard = this.tick + 24
+      if (guardUntil > this.risingGuard) {
+        this.risingGuard = guardUntil
         this.emit('surge', player.x, player.y, 0.15, 0.88)
       }
       marked?.add(bodyKey(enemy))

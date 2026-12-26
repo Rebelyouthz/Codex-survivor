@@ -9,7 +9,13 @@ import { gate, paths } from '../src/paths.ts'
 // Compare a blade user who holds the edge of a swing with the original straight approach.
 // node scripts/trail-runs.mjs 30 --threat=12 --footwork
 const footwork = process.argv.includes('--footwork')
-const args = process.argv.slice(2).filter(arg => arg !== '--footwork')
+// --paths picks the first suggested bonus. --passives gives priority to passive
+// upgrades. Combine with --skip-passive-paths to isolate their bonus effects.
+const bonuses = process.argv.includes('--paths')
+const passives = process.argv.includes('--passives')
+const skipPassive = process.argv.includes('--skip-passive-paths')
+const passive = c => c.kind === 'stat' || c.kind === 'weapon'
+const args = process.argv.slice(2).filter(arg => !['--footwork','--paths','--passives','--skip-passive-paths'].includes(arg))
 const samples = args[0]?.startsWith('--') ? 30 : Number(args.shift() ?? 30)
 if (!Number.isSafeInteger(samples) || samples < 1 || args.length > 1)
   throw Error('Expected a positive seed count followed by at most one tier or threat selector')
@@ -44,6 +50,7 @@ function play(seed, stage, kit, sample) {
   const p = s.player,
     path = s.passage,
     cards = [],
+    choices = [],
     ammo = {},
     times = []
   prepareRoom(path, sample)
@@ -67,9 +74,15 @@ function play(seed, stage, kit, sample) {
       continue
     }
     if (s.status === 'cards') {
-      const pick = s.cardChoices.find((c) => c.kind === 'power') ?? s.cardChoices[0]
-      if (!pick || (!s.chooseCard(pick.id) && s.status === 'cards')) break
+      const preferred = passives
+        ? s.cardChoices.find(c => passive(c) && c.level > 0) ?? s.cardChoices.find(passive)
+        : undefined
+      const pick = preferred ?? s.cardChoices.find((c) => c.kind === 'power') ?? s.cardChoices[0]
+      if (!pick) throw Error('Empty hand at level ' + s.level)
+      const path = bonuses && !(skipPassive && passive(pick)) ? s.optionsFor(pick)[0]?.id : undefined
+      if (!s.chooseCard(pick.id, path)) throw Error('Invalid choice for ' + pick.id)
       cards.push(pick.id)
+      choices.push(path ?? null)
     }
     if (s.status !== 'active') break
     let near = null,
@@ -111,7 +124,10 @@ function play(seed, stage, kit, sample) {
     rooms,
     fragments: sample.interpolated ? null : times.length + (times.length === 3 ? sample.trailTier : 0),
     times,
+    hp: p.health,
+    max: p.maxHealth,
     kills: s.kills,
+    choices,
     cards,
     ammo,
     result: rooms === 3 ? 'clear' : s.status === 'active' ? 'timeout' : s.status,

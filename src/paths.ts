@@ -3,6 +3,8 @@ import type { EnemyKind } from './combat.ts'
 
 export const trailLevels = ['Base', 'III', 'VI', 'IX', 'XII']
 export const trailScale = (tier: number) => 1.04 ** (tier * 3)
+// Crossfire trails give the third cut time to cover the next incoming volley.
+export const trailGuardTicks = (stage: number) => (stage === 2 || stage === 4 ? 36 : 24)
 export const paths = [
   {
     title: 'Chalk Trail',

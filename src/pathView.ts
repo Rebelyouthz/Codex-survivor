@@ -1,4 +1,4 @@
-import { trailScale, trailLevels } from './paths.ts'
+import { trailScale, trailLevels, trailGuardTicks } from './paths.ts'
 import { discovery, maxDies } from './patterns.ts'
 import { COUPLING_COST } from './spoils.ts'
 import { signatures, vaultKeys, vaultEffects, vaultNames } from './vaults.ts'
@@ -66,7 +66,8 @@ export function trailChoice(game: Progression, stage: number) {
   const grade = game.state.paths.sunSeal === 'ready' ? 'Legendary' : RARITIES[stage - 1]
   return `<span class="kicker">SIDE TRAIL · 0${stage}　/　${grade} stone</span><h2 id="modal-heading">${trail.title}</h2>
  <p>${trail.rooms.join(' → ')}</p>
- <p>Katana · Cut incoming shots in front of you. ${stage === 2 ? 'Glass Pass reflects them back as ice. ' : ''}Land the third cut for 45% protection for 0.4 s.</p>
+ <p>Katana · Cut incoming shots in front of you. ${stage === 2 ? 'Glass Pass reflects them back as ice. ' : ''}Land the third cut for 45% protection for ${trailGuardTicks(stage) / 60} s.</p>
+ <p>Shared reload · The slowest magazine takes full time. Each other refill adds half its own time.</p>
  <div class="trail-levels">${trailLevels
    .slice(0, depth + 1)
    .map(

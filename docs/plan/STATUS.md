@@ -47,3 +47,25 @@ Kör från projektets rot med Node 24. Varje försök skrivs som en JSON-rad.
 node scripts/trail-runs.mjs 30 --threat=all
 node scripts/trail-runs.mjs 30 --threat=12 --footwork
 ```
+
+### Uppföljning med extraval på hot XII
+
+Jämförelsen utgår från version `0e1e91a` och använder samma tio frön per led (7100–7109). Piloten tar helst en automatisk förmåga och väljer det första föreslagna extravalet när det finns. Pistolbygget bär även katana och kan byta när ammunitionen tar slut. Varje rad är 40 försök. Liv är medianen av kvarvarande andel, med noll för förluster.
+
+| Startbygge | Klarade före | Klarade efter | Liv före | Liv efter |
+| --- | ---: | ---: | ---: | ---: |
+| Katana | 29 | 33 | 23 % | 27 % |
+| Katana med sidsteg | 40 | 40 | 78 % | 82 % |
+| Pistol | 36 | 39 | 45 % | 46 % |
+| Hagelgevär och SMG | 40 | 40 | 72 % | 68 % |
+
+På Glass Pass och Night Ferry varar skyddet efter tredje träffen 36 bildsteg i stället för 24. På alla sidoleder tar gemensam omladdning tiden för det långsammaste magasinet plus halva tiden för varje annat magasin som fylls. Vapenbyte med laddade magasin är oförändrat.
+
+Med tio ytterligare frön per led (7310–7319) klarade katanan 15 av 20 på de två ändrade lederna, tidigare 12. Vapenbytet klarade fortfarande 40 av 40. Vid prioritering av passiva kort klarade katanan bara 2 av 10 på Glass Pass både före och efter. Följ upp med mänskliga spelare innan fler justeringar.
+
+```sh
+node scripts/trail-runs.mjs 10 4 --paths
+node scripts/trail-runs.mjs 10 4 --paths --footwork
+node scripts/trail-runs.mjs 10 4 --paths --passives
+node scripts/trail-runs.mjs 10 4 --paths --passives --skip-passive-paths
+```
