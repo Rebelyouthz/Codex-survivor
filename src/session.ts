@@ -185,62 +185,91 @@ export async function connectProfile(trouble: (kind: SaveTrouble) => void) {
   let revision = revisionOf(snapshot)
   let stale = false
   let latest: unknown
+  let resetting = false
+  let pending = Promise.resolve(true)
+  let issued = 0
+  let status: 'pending' | 'saved' | SaveTrouble = 'saved'
+  const locks = typeof window !== 'undefined' && typeof navigator !== 'undefined' ? navigator.locks : undefined
 
-  /** Resolves once the transaction has committed, not when it was asked to. */
-  function writeCopy(value: Stamped, guarded: boolean) {
-    return new Promise<void>((resolve, reject) => {
-      if (!database) return reject(new Error('Profile database unavailable'))
-      const transaction = database.transaction('profile', 'readwrite')
-      const store = transaction.objectStore('profile')
-      transaction.oncomplete = () => {
-        known = value
-        resolve()
-      }
-      transaction.onabort = () => reject(transaction.error)
-      if (!guarded) return void store.put(value, 'primary')
-      const current = store.get('primary')
-      current.onsuccess = () => {
-        const stored = current.result as Stamped | undefined
-        // Our own queued writes are fine. Anyone else's means this tab is behind.
-        if (
-          stored &&
-          stored.writer !== writer &&
-          (stored.revision !== known?.revision || stored.writer !== known?.writer)
-        ) {
-          stale = true
-          transaction.abort()
-        } else store.put(value, 'primary')
-      }
-    })
+  function behind() {
+    if (!stale && readLocal() !== seen) stale = true
+    return stale
   }
   function writeLocal(value: Stamped) {
     try {
       const text = JSON.stringify(value)
       localStorage.setItem(storageKey, text)
+      const actual = localStorage.getItem(storageKey)
+      if (actual !== text) {
+        if (actual !== seen) stale = true
+        return false
+      }
       seen = text
       return true
     } catch {
       return false
     }
   }
-  /** True when another tab has written since this one last read or saved. */
-  function behind() {
-    if (!stale && readLocal() !== seen) stale = true
-    return stale
+
+  // Read, compare and verify inside one serialized IndexedDB transaction. A successful
+  // request alone is insufficient: quota errors can still abort at commit time.
+  function writeCopy(value: Stamped) {
+    return new Promise<boolean>((resolve) => {
+      if (!database) return resolve(false)
+      const tx = database.transaction('profile', 'readwrite')
+      const store = tx.objectStore('profile')
+      const read = store.get('primary')
+      tx.onabort = () => resolve(false)
+      tx.oncomplete = () => {
+        known = value
+        resolve(true)
+      }
+      read.onsuccess = () => {
+        const disk = read.result as Stamped | undefined
+        if (behind() || !!disk !== !!known || disk?.writer !== known?.writer || disk?.revision !== known?.revision) {
+          stale = true
+          tx.abort()
+          return
+        }
+        store.put(value, 'primary')
+        const check = store.get('primary')
+        check.onsuccess = () => {
+          if (behind() || check.result?.writer !== writer || check.result?.revision !== value.revision) tx.abort()
+        }
+      }
+    })
+  }
+  async function commit(value: Stamped) {
+    if (behind()) return false
+    if (!database) return writeLocal(value)
+    const copied = await writeCopy(value)
+    if (behind()) return false
+    // Never use the mirror to bypass a failed comparison or an unreadable primary.
+    if (!copied) return false
+    writeLocal(value)
+    return !stale
+  }
+  function enqueue(state: unknown, reset = false) {
+    const seq = ++issued
+    const value = { ...(state as object), revision: ++revision, writer }
+    status = 'pending'
+    function done(ok: boolean) {
+      if (seq === issued) {
+        status = stale ? 'stale' : ok ? 'saved' : 'unsaved'
+        if (status === 'stale' || (!reset && status === 'unsaved')) trouble(status)
+      }
+      return ok && !stale
+    }
+    // A synchronous fallback also flushes before unload in storage-only browsers.
+    if (!database && !locks) return (pending = Promise.resolve(done(!behind() && writeLocal(value))))
+    const work = async () => locks ? locks.request(storageKey, () => commit(value)) : commit(value)
+    pending = pending.then(work).then(done, () => done(false))
+    return pending
   }
   function save(state: unknown) {
+    if (resetting) throw new Error('Reset in progress')
     latest = state
-    if (behind()) return trouble('stale')
-    const value = { ...(state as object), revision: ++revision, writer }
-    const local = writeLocal(value)
-    if (!database) {
-      if (!local) trouble('unsaved')
-      return
-    }
-    void writeCopy(value, !local).catch(() => {
-      if (stale) trouble('stale')
-      else if (!local) trouble('unsaved')
-    })
+    void enqueue(state)
   }
   if (typeof window !== 'undefined')
     window.addEventListener('storage', (event) => {
@@ -250,25 +279,21 @@ export async function connectProfile(trouble: (kind: SaveTrouble) => void) {
     snapshot,
     save,
     behind,
-    /** Write the newest state again, after the player has made room. */
+    flush: () => pending,
+    get status() { return stale ? 'stale' as const : status },
     retry() {
-      if (latest) save(latest)
+      if (latest && !resetting) save(latest)
+      return pending
     },
     async writeReset() {
-      // A nearly empty object is a deliberate fresh profile. Its revision wins over any older copy.
+      if (resetting || behind()) throw new Error('Profile changed or reset pending')
+      resetting = true
       try {
-        revision = Math.max(revision, revisionOf(JSON.parse(readLocal() ?? 'null')))
-      } catch {
-        // A damaged copy has no revision to pass.
+        if (!(await enqueue({}, true))) throw new Error('Profile reset could not be verified')
+        latest = undefined
+      } finally {
+        resetting = false
       }
-      const value = { revision: ++revision, writer }
-      const local = writeLocal(value)
-      try {
-        await writeCopy(value, false)
-      } catch (error) {
-        if (!local) throw error
-      }
-      stale = false
     },
   }
 }

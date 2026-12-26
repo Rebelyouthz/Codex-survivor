@@ -445,3 +445,17 @@
     display: none;
   }
 }
+
+#modal-content[data-view='settings'] .save-data {
+  margin: 14px 0;
+  padding: 14px;
+  background: linear-gradient(110deg, #16322f, #101f21);
+  border: 1px solid #718e805c;
+  border-radius: 8px;
+  text-align: left;
+}
+.save-data strong { color: #f0d7a2; font-size: 1.15em }
+.save-data small { margin-left: .7em; color: #b2cdc5 }
+.save-data p { margin: 6px 0 12px; color: #e3ebe5; line-height: 1.45 }
+.save-data button { min-height: 44px; width: 100%; color: #ffb6a1 }
+#modal-content[data-view='settings'] .settings-actions button { width: 100% }

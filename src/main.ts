@@ -878,7 +878,7 @@ const saveHelp: RegalCard['points'] = [
 function storageTrouble(kind: SaveTrouble) {
   if (kind === 'stale') {
     // Nothing is in progress in the menu, so just pick up the newer profile.
-    if (screen === 'menu') location.reload()
+    if (screen === 'menu' && modalKind !== 'reset-profile') location.reload()
     else
       systemDialog(
         'stale',
@@ -2815,7 +2815,7 @@ const gateHints: Record<string, [string, string]> = {
   ],
   katana: ['Press F when a charge tier is full', 'Tap the glowing core when a charge tier is full'],
 }
-function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
+async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void> {
   if (!sim) return
   if (sim.passage?.archive) {
     if (outcome === 'extract') sim.passage.wax.fill(false)
@@ -2915,6 +2915,14 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
     )
     return
   }
+  // One receipt per expedition. A retry writes the same snapshot with the
+  // same run ID, never a second grant. Wait for the browser to commit first.
+  claiming = true
+  const saving = window.setTimeout(() => toast('Saving expedition…'), 240)
+  const recorded = await storage.flush()
+  window.clearTimeout(saving)
+  claiming = false
+  if (storage.behind()) return
   // The level itself is celebrated on its own screen; the points it gave are still handed over here.
   const loot = rewardsSince(previousState, progression.state).filter((item) => !/^Profile level /.test(item.label))
   for (const key of Object.keys(haul) as Resource[]) loot.push({ key, amount: haul[key]!, label: deposits[key].name })
@@ -3029,6 +3037,7 @@ function finishRun(outcome: 'death' | 'victory' | 'extract'): void {
         goal: near.deed.goal,
       },
       notes: [
+        ...(!recorded && storage.status !== 'saved' ? ['Save pending · Keep this window open'] : []),
         ...(sketch ? ['Training yard · ' + describeAttack(sketch).name + ' sketch saved'] : []),
         ...(progression.state.workshop.sorties > previousState.workshop.sorties && progression.state.workshop.reservedPart
           ? ['Trading Post · ' + ITEMS[progression.state.workshop.reservedPart].label + ' ready']
@@ -3586,6 +3595,13 @@ function showControls(): void {
   narrator.once(narration.controls)
 }
 
+let resetArmedAt = 0
+function profileSummary() {
+  const built = Object.keys(progression.state.buildings) as Building[]
+  const count = built.filter(id => progression.buildInfo(id).completed).length
+  const destination = missions[progression.state.unlockedStage - 1].location.split(' · ')[0]
+  return `Level ${progression.state.hero.level} · ${count} of ${built.length} places built · ${destination}`
+}
 function showSettings(): void {
   const available = progression.state.stats.deaths > 0
   const toggle = (id: string, label: string, help = '') =>
@@ -3646,7 +3662,12 @@ function showSettings(): void {
         ),
       )}
     </div>
-    <div class="settings-actions"><button class="secondary reset-progress" data-action="reset-profile">Reset progress</button>
+    <section class="save-data" aria-labelledby="save-title">
+      <strong id="save-title">Save data</strong><small>On this device</small>
+      <p>${profileSummary()}</p>
+      <button class="secondary reset-progress" data-action="reset-profile" aria-describedby="save-title">Reset progress</button>
+    </section>
+    <div class="settings-actions">
     <button class="primary" data-action="back">Back</button></div>
   `,
   )
@@ -4221,10 +4242,15 @@ document.addEventListener('click', async (event) => {
         .catch(() => button && (button.textContent = 'The browser said no'))
       break
     }
-    case 'settings':
+    case 'settings': {
+      const returning = modalKind === 'reset-profile'
       showSettings()
+      if (returning) modalContent.querySelector<HTMLElement>('[data-action=reset-profile]')?.focus()
       break
+    }
     case 'reset-profile':
+      if (modalKind !== 'settings' || storage.behind()) break
+      resetArmedAt = performance.now() + 450
       showModal(
         'reset-profile',
         regalMarkup(
@@ -4232,10 +4258,13 @@ document.addEventListener('click', async (event) => {
             tone: 'ember',
             art: 'archive',
             badge: 'erase',
-            kicker: 'There is no way back',
+            kicker: 'Save data · This device',
             title: 'Erase all progress?',
-            text: 'Your campaign, levels, gear, upgrades and records are deleted for good.',
-            points: [['harness', 'Sound, graphics and control settings are kept']],
+            text: 'This permanently erases your current run, story, camp, gear, companions, unlocks and records in this browser.',
+            points: [
+              ['drive', profileSummary()],
+              ['harness', 'Sound, picture and controls stay. One-hand mode returns when unlocked.'],
+            ],
             actions:
               '<button class="secondary" data-action="settings">Keep my progress</button><button class="primary reset-progress" data-action="confirm-reset">Erase all progress</button>',
           },
@@ -4244,23 +4273,28 @@ document.addEventListener('click', async (event) => {
       )
       break
     case 'confirm-reset':
-      if (modalKind !== 'reset-profile') break
+      if (modalKind !== 'reset-profile' || performance.now() < resetArmedAt) break
+      claiming = true
       target.disabled = true
+      target.textContent = 'Resetting…'
       try {
         await storage.writeReset()
-        surveyBook.clear()
-        progression.reset()
         hideout.resetLoadout()
-        practiceMove = undefined
-        localCamp = new FieldWork(true)
-        field = localCamp
-        fieldView.bind(localCamp)
-        settings.oneHand = settings.firstHome = settings.firstSignal = false
+        settings.firstHome = settings.firstSignal = false
         writePreferences(settings)
         narrator.reset()
-        selectedStage = 1
-        enterMenu()
+        try {
+          localStorage.removeItem('zpr.gauge')
+        } catch { /* Profile storage can still work through IndexedDB. */ }
+        // Recreate every transient view from the verified empty revision. Calling
+        // progression.reset() here would write a second time and race other tabs.
+        location.reload()
       } catch {
+        claiming = false
+        if (storage.behind()) {
+          storageTrouble('stale')
+          break
+        }
         showModal(
           'settings',
           '<h2 id="modal-heading">Could not reset progress</h2><p>Your profile could not be saved. Check that browser storage is available and try again.</p><button class="primary" data-action="settings">Back to settings</button>',
@@ -4293,6 +4327,14 @@ document.addEventListener('keydown', (event) => {
   if (event.code === 'KeyM' && !event.repeat && !panelOpen && !halted) {
     if (modalKind === 'logbook') closeModal()
     else if (!modalKind && (screen === 'camp' || screen === 'run')) showJournal()
+  }
+  if (modalKind === 'reset-profile') {
+    if (event.repeat && (event.code === 'Enter' || event.code === 'Space')) event.preventDefault()
+    if (event.code === 'Escape') {
+      event.preventDefault()
+      modalContent.querySelector<HTMLButtonElement>('[data-action=settings]')?.click()
+      return
+    }
   }
   if (event.code === 'Escape') {
     if (

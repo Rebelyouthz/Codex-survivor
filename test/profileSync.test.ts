@@ -122,3 +122,60 @@ test('version one camp migrates once, locked gear and pet survive stale writes a
   assert.ok(third.protectItem('a', false))
   assert.ok(third.salvageItem('a'))
 })
+
+test('a stale reset cannot replace a newer save, even after retry or two reloads', async () => {
+  const { items } = browser()
+  const a = await tab(), b = await tab()
+  b.profile.remember('wake')
+  const good = items.get('noll.profile')
+  await assert.rejects(a.storage.writeReset())
+  assert.equal(a.storage.status, 'stale')
+  await a.storage.retry()
+  assert.equal(items.get('noll.profile'), good)
+  for (let i = 0; i < 2; i++) assert.deepEqual((await tab()).profile.state.memories, ['wake'])
+})
+
+test('reset commits one revision, rejects duplicate input and clears queued retry', async () => {
+  const { items } = browser()
+  const { storage, profile } = await tab()
+  profile.remember('wake')
+  const first = storage.writeReset()
+  await assert.rejects(storage.writeReset())
+  await first
+  await storage.retry()
+  const fresh = JSON.parse(items.get('noll.profile')!)
+  assert.equal(fresh.revision, 2)
+  assert.deepEqual(Object.keys(fresh).sort(), ['revision', 'writer'])
+  assert.deepEqual((await tab()).profile.state.memories, [])
+})
+
+test('failure leaves the existing profile intact, and a silent non-write cannot acknowledge a reset', async () => {
+  const { disk, items } = browser()
+  const a = await tab()
+  a.profile.remember('wake')
+  const good = items.get('noll.profile')
+  disk.full = true
+  await assert.rejects(a.storage.writeReset())
+  assert.equal(a.storage.status, 'unsaved')
+  disk.full = false
+  localStorage.setItem = () => {}
+  await assert.rejects(a.storage.writeReset())
+  assert.equal(items.get('noll.profile'), good)
+})
+
+test('a failed expedition retry reuses one receipt and pays exactly once', async () => {
+  const { disk } = browser()
+  const a = await tab()
+  disk.full = true
+  const run = { id: 'test-visit-1', xp: 20, outcome: 'death' as const }
+  assert.equal(a.profile.finishRun(run), true)
+  assert.equal(await a.storage.flush(), false)
+  assert.equal(a.profile.finishRun(run), false)
+  disk.full = false
+  assert.equal(await a.storage.retry(), true)
+  const { profile } = await tab()
+  assert.equal(profile.state.hero.xp, 20)
+  assert.equal(profile.state.stats.deaths, 1)
+  assert.equal(profile.state.echoes, 1)
+  assert.equal(profile.finishRun(run), false)
+})

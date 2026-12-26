@@ -12,7 +12,7 @@ export const narration = {
   aim: 'Move with the left stick. Push the right stick outward to strike.',
   harvest: 'Hold Interact to gather materials. Carry them back to the Hideout and build at the marked site.',
   settings:
-    'Change audio, graphics, and touch controls here. Reset progress is under Graphics Quality and asks you to confirm before erasing your save.',
+    'Change audio, graphics, and touch controls here. Reset progress is under Save data and asks you to confirm before erasing your save.',
   reward:
     'Your supplies are secured. Open the journal in the Hideout to check completed quests and collect their rewards.',
 } as const
