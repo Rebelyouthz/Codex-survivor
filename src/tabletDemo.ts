@@ -9,7 +9,6 @@ import './regalia.css'
 import './desk.css'
 import './hand.css'
 import './tablet.css'
-import { tabletFan } from './tabletFan.ts'
 import { CARDS, EXTRAS, MANUALS, ARMS, CombatSim, type CardChoice } from './combat.ts'
 import { handCard, inspectTablet, spinHand } from './tablet.ts'
 import { sealCard } from './presentation.ts'
@@ -23,6 +22,8 @@ const another = document.querySelector<HTMLButtonElement>('#another')!
 const mute = document.querySelector<HTMLButtonElement>('#mute')!
 const caption = document.querySelector<HTMLElement>('.try-info')!
 const hands = [
+  ['pistol', 'meteor', 'vital'],
+  ['pistol', 'meteor', 'lightning', 'vital'],
   ['rift', 'meteor', 'lightning'],
   ['aura', 'waterfall', 'nova'],
   ['pistol', 'shotgun', 'rifle'],
@@ -55,22 +56,22 @@ const audio: Parameters<typeof spinHand>[1] = {
   },
 }
 let skip = () => {}
-const refreshFan = tabletFan(grid, true)
 function deal(animate = false) {
   skip()
   grid.replaceChildren()
   caption.textContent = 'Tryck på ett kort för detaljer. Inget sparas.'
+  grid.dataset.count = String(hands[hand]!.length)
   hands[hand]!.forEach((id, i) => {
-    run.cardLevels[id] = [0, 3, 7][i]!
+    run.cardLevels[id] = [0, 1, 0, 0][i]!
   })
   hands[hand]!.forEach((id, i) => {
     const def = [...CARDS, ...EXTRAS, ...MANUALS, ...ARMS].find((d) => d.id === id)!
-    const level = [0, 3, 7][i]!
+    const level = [0, 1, 0, 0][i]!
     const card: CardChoice = {
       ...def,
       level,
       nextLevel: level + 1,
-      rarity: (['Epic', 'Legendary', 'Rare'] as const)[i]!,
+      rarity: (['Common', 'Epic', 'Rare', 'Uncommon'] as const)[i]!,
     }
     card.worth = worth(card)
 
@@ -85,7 +86,7 @@ function deal(animate = false) {
         document.querySelector('.tablet-info button[value=take]')!.textContent = 'Prova valet'
         if (!(await inspection)) return
         await warm
-        replay.disabled = another.disabled = true
+        replay.disabled = another.disabled = mute.disabled = true
         audio.tablet('choose')
         audio.tablet('dust')
         await sealCard(button)
@@ -93,17 +94,17 @@ function deal(animate = false) {
         caption.textContent = 'Du valde ' + card.title + '. Spela igen eller prova nästa hand.'
       } finally {
         busy = false
-        replay.disabled = another.disabled = false
+        replay.disabled = another.disabled = mute.disabled = false
       }
     }
     grid.append(button)
   })
-  refreshFan(true)
   if (animate) skip = spinHand([...grid.children] as HTMLElement[], audio, calm.matches)
 }
 grid.style.setProperty('--plates', 'url("' + new URL(mediaFile('tablets.png'), document.baseURI).href + '")')
 async function play(next: boolean) {
   if (busy) return
+  if (grid.querySelector('.spinning')) return skip()
   busy = true
   try {
     await sound()
@@ -117,6 +118,8 @@ async function play(next: boolean) {
 replay.onclick = () => play(false)
 another.onclick = () => play(true)
 mute.onclick = () => {
+  if (busy) return
+  if (grid.querySelector('.spinning')) return skip()
   muted = !muted
   mute.textContent = muted ? 'Ljud av' : 'Ljud på'
   mute.setAttribute('aria-pressed', String(muted))

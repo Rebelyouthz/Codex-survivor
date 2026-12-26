@@ -67,13 +67,13 @@ test('a poor card never takes strength away', () => {
   assert.equal(passiveWeight(8), 5)
 })
 
-test('four different cards lie on the table, and the same card turns up in several grades', () => {
+test('three different cards lie on the table, and the same card turns up in several grades', () => {
   const sim = run()
   const seen = new Map<string, Set<string>>()
   for (let i = 0; i < 300; i++) {
     const hand = deal(sim, 3 + (i % 20))
-    assert.equal(hand.length, 4)
-    assert.equal(new Set(hand.map((c) => c.id)).size, 4)
+    assert.equal(hand.length, 3)
+    assert.equal(new Set(hand.map((c) => c.id)).size, 3)
     for (const card of hand) seen.set(card.id, (seen.get(card.id) ?? new Set()).add(card.rarity))
   }
   const most = Math.max(...[...seen.values()].map((grades) => grades.size))
@@ -101,10 +101,10 @@ test('a full row is offered another place, up to its cap', () => {
 test('a banished card is replaced at once and never comes back', () => {
   const sim = run()
   const hand = deal(sim, 4)
-  const gone = hand[3]!.id
+  const gone = hand.at(-1)!.id
   assert.equal(sim.banishes, 2)
   assert.ok(sim.banish(gone))
-  assert.equal(sim.cardChoices.length, 4)
+  assert.equal(sim.cardChoices.length, 3)
   assert.ok(!sim.cardChoices.some((c) => c.id === gone))
   for (let i = 0; i < 150; i++) assert.ok(!deal(sim, 5).some((c) => c.id === gone))
   assert.ok(sim.banish(sim.cardChoices[1]!.id))

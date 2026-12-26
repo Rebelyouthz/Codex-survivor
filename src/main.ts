@@ -24,7 +24,7 @@ import { WardenView } from './wardenView.ts'
 import { RingView } from './ringView.ts'
 import './expeditionMap.css'
 import './tablet.css'
-import { tabletFan } from './tabletFan.ts'
+import { handTools, handError } from './handTools.ts'
 import { inspectTablet, handCard, spinHand, rarityColors } from './tablet.ts'
 import { mediaFile } from './media.ts'
 import { SurveyBook, drawSurvey, mapView, eliasObjective } from './expeditionMap.ts'
@@ -3121,10 +3121,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
 }
 
 let choosing = false
-/** What the toolbar under the hand is asking for, when a tap on a card should do something else than take it. */
-let handMode: '' | 'banish' | 'listen' = ''
 let settleHand = () => {}
-let refreshFan: (reset?: boolean) => void = () => {}
 /** Once a run: who Liv is to become. */
 function showCrossroads(run: CombatSim) {
   showModal('cards', crossroads(run.cardChoices.map((choice) => choice.id)), true)
@@ -3242,79 +3239,27 @@ function showCards(redrawn = false): void {
   if (!sim) return
   const run = sim
   if (run.cardChoices[0]?.kind === 'calling') return showCrossroads(run)
-  handMode = ''
+  const capacity = run.solarEclipse ? ' · Auto ' + run.automaticCount + '/' + run.automaticSlots : ''
   showModal(
     'cards',
-    '<span class="kicker">RUN LEVEL ' +
-      run.level +
-      (run.solarEclipse
-        ? ' · AUTO ' +
-          run.automaticCount +
-          '/' +
-          run.automaticSlots +
-          ' · ' +
-          (run.automaticSlots - run.automaticCount) +
-          ' FREE'
-        : '') +
-      '</span><h2 id="modal-heading">Select upgrade</h2><div class="cards"></div>',
+    `<header class="hand-title"><h2 id="modal-heading" aria-live="polite">Level up</h2>
+      <span>Lv ${run.level}${capacity}</span></header><div class="cards tablets"></div>`,
     true,
   )
   if (!redrawn) audio.reward()
   const grid = modalContent.querySelector<HTMLElement>('.cards')!
-  const heading = modalContent.querySelector('h2')!
   grid.style.setProperty('--plates','url("'+new URL(mediaFile('tablets.png'), document.baseURI).href+'")')
-  grid.classList.add('tablets')
   grid.dataset.count = String(run.cardChoices.length)
   grid.append(...run.cardChoices.map((card) => handCard(card, run, progression.state.tuning)))
-  if (narrator.once(narration.cards, 'Narrator', false)) {
-    const intro = document.createElement('p')
-    intro.className = 'rank-intro'
-    intro.textContent = narration.cards
-    grid.before(intro)
-  }
-  const tools = document.createElement('div')
-  tools.className = 'card-voice-controls'
-  const tool = (icon: string, text: string, use: () => void) => {
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.innerHTML = lootIcon(icon)
-    button.append(text)
-    button.addEventListener('click', use)
-    tools.append(button)
-    return button
-  }
-  const modes: HTMLButtonElement[] = []
-  const arm = (mode: 'banish' | 'listen', button: HTMLButtonElement, question: string) => {
-    handMode = handMode === mode ? '' : mode
-    grid.dataset.mode = handMode
-    heading.textContent = handMode ? question : 'Select upgrade'
-    for (const other of modes) other.setAttribute('aria-pressed', String(other === button && !!handMode))
-  }
-  const atlas = tool('orbit', 'Fusions', () => sim && openAtlas(sim))
-  atlas.className = 'open-atlas'
-  modes.push(tool('surge', 'Listen', () => arm('listen', modes[0]!, 'Which card?')))
-  if (run.mirrorBack)
-    tool('second-look', 'Flip IV', () => {
-      if (run.flipFourth()) showCards(true)
-    })
-  if (run.rerolls > 0)
-    tool('second-look', 'Redraw ' + run.rerolls, () => {
-      if (!sim?.redraw()) return
-      showCards(true)
-    })
-  if (run.banishes > 0)
-    modes.push(tool('scythe', 'Banish ' + run.banishes, () => arm('banish', modes[1]!, 'Send which away?')))
-  for (const mode of modes) mode.setAttribute('aria-pressed', 'false')
-  grid.after(tools)
-  refreshFan = tabletFan(grid)
-  refreshFan(true)
-  const focusCard = grid.previousElementSibling?.clientWidth ? '[data-side="center"]' : 'button'
-  grid.querySelector<HTMLButtonElement>(focusCard)?.focus({ preventScroll: true })
+  narrator.once(narration.cards, 'Narrator', false)
+  handTools(grid, run, () => showCards(true), () => settleHand(), () => choosing || sim !== run || modalKind !== 'cards')
+  grid.querySelector('button')?.focus({ preventScroll: true })
   settleHand = spinHand([...grid.children] as HTMLElement[],audio,calmMotion.matches)
 }
 
 /** A tap on a card while the toolbar asks for something else. Returns true when the tap was used up. */
 function useHandMode(target: HTMLButtonElement) {
+  const handMode = target.parentElement?.dataset.mode
   if (!sim || !handMode) return false
   const run = sim
   const card = run.cardChoices.find((choice) => choice.id === target.dataset.card)
@@ -3326,19 +3271,13 @@ function useHandMode(target: HTMLButtonElement) {
   }
   const index = run.cardChoices.indexOf(card)
   if (!run.banish(card.id)) {
-    toast(card.level ? 'A card you carry stays in the deck' : 'This one cannot be sent away')
+    handError(card.level ? 'A card you carry stays in the deck' : 'This one cannot be sent away')
     return true
   }
   const fresh = handCard(run.cardChoices[index]!, run, progression.state.tuning)
   target.replaceWith(fresh)
-  refreshFan()
   audio.ui('card')
-  const button = modalContent.querySelector<HTMLButtonElement>('.card-voice-controls [aria-pressed="true"]')
-  button?.click()
-  if (button) {
-    button.lastChild!.textContent = 'Banish ' + run.banishes
-    button.hidden = run.banishes <= 0
-  }
+  modalContent.querySelector<HTMLButtonElement>('[data-cancel-hand]')?.click()
   fresh.focus({ preventScroll: true })
   settleHand = spinHand([fresh],audio,calmMotion.matches)
   return true
@@ -4074,6 +4013,8 @@ document.addEventListener('click', async (event) => {
     choosing = true
     const spokenCard = sim.cardChoices.find((card) => card.id === target.dataset.card)
     const active = sim
+    const tools = modalContent.querySelector<HTMLElement>('.card-voice-controls')!
+    tools.inert = true
     let choice: PathOption | undefined
     let draft: Allocation | undefined
     try {
@@ -4087,6 +4028,8 @@ document.addEventListener('click', async (event) => {
       audio.tablet('dust')
       await sealCard(target)
     } finally {
+      tools.inert = false
+      if (!target.disabled && target.isConnected) target.focus({ preventScroll: true })
       choosing = false
     }
     if (active !== sim || modalKind !== 'cards') return
@@ -4336,6 +4279,11 @@ document.addEventListener('click', async (event) => {
 document.addEventListener('keydown', (event) => {
   if (yard) return yard.key(event)
   if (claiming || modalKind === 'ending' || (way.left && !modalKind)) return
+  if (modalKind === 'cards') {
+    if (event.code === 'Escape') modalContent.querySelector<HTMLButtonElement>('[data-cancel-hand]')?.click()
+    if (event.repeat && (event.code === 'Enter' || event.code === 'Space')) event.preventDefault()
+    if (event.code !== 'Tab') return
+  }
   if (event.code === 'KeyM' && !event.repeat && !panelOpen && !halted) {
     if (modalKind === 'logbook') closeModal()
     else if (!modalKind && (screen === 'camp' || screen === 'run')) showJournal()

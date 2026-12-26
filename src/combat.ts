@@ -1,3 +1,4 @@
+import { value, metres, seconds, powerMetric, meteorRadius, vitalGain } from './cardMetrics.ts'
 import { fieldEffect, fieldOptions } from './fieldPaths.ts'
 import { isWeaver, legSpeed, legStrike } from './weaverDamage.ts'
 import { rearThreat, sniff, fetchDrop, jointTarget, fellDamage, leadRange, laneForce, wingDelay, wingRecovery } from './packTactics.ts'
@@ -148,6 +149,7 @@ import {
   sideLimit,
   sidePercent,
   type PathId,
+  type PathOption,
 } from './refinement.ts'
 import {
   ALTAR,
@@ -1864,6 +1866,7 @@ export class CombatSim {
   private readonly banished = new Set<string>()
   /** Hands dealt since a full row was last offered another place. */
   private slotWait = 0
+  private callingDue = false
   private readonly deal: () => number
   private frenzyStacks = 0
   private frenzyTime = 0
@@ -10602,9 +10605,132 @@ export class CombatSim {
     )
   }
 
+  /** Read the combat getters against the offered rank. No pick, RNG, pool or path in the run is changed. */
+  private tabletView(id: string, rank: number, quality: number, path?: PathId, build?: Allocation): CombatSim {
+    const power = SURVIVOR_POWERS.includes(id as SurvivorPowerId)
+    return Object.assign(Object.create(this), {
+      cardLevels: { ...this.cardLevels, [id]: rank },
+      quality: { ...this.quality, [id]: quality },
+      powerLevels: power ? { ...this.powerLevels, [id]: rank } : this.powerLevels,
+      pathRanks: path ? { ...this.pathRanks, [id]: { ...this.pathRanks[id], [path]: this.pathRank(id, path) + 1 } } : this.pathRanks,
+      allocations: build ? { ...this.allocations, [id]: build } : this.allocations,
+    })
+  }
+
+  private tabletPower(id: SurvivorPowerId) {
+    const rank = this.cardLevel(id)
+    const reserve = 1 + 0.04 * this.pathRank('reserve-core', 'p2') +
+      (rank >= 5 ? 0.06 * this.pathRank('reserve-core', 'p4') : 0)
+    const ice = id === 'orbit' || id === 'waterfall' || id === 'nova'
+    const multiplier = this.damageScale * this.powerBoost(id) * reserve *
+      (ice ? 1 + 0.06 * this.pathRank('shatterpoint', 'p5') : 1)
+    return powerMetric(id, rank, {
+      levels: this.cardLevels, area: this.area, form: this.hasForm(id), mask: this.tuning[id] ?? 0,
+      path: this.pathRank.bind(this), recovery: this.powerRecovery(id, powerWeight(rank)), multiplier,
+    })
+  }
+
+  tabletMetric(id: string, rank: number, quality: number) {
+    if (SURVIVOR_POWERS.includes(id as SurvivorPowerId)) {
+      const view = this.tabletView(id, rank, quality)
+      if ((id === 'sunbee' || id === 'lodestar') && view.solarEclipse)
+        return value(view.tabletEclipse().damage) + ' centre · 35% outer ring'
+      return view.tabletPower(id as SurvivorPowerId).metric
+    }
+    if (Object.hasOwn(WEAPON_SPECS, id))
+      return this.tabletView(id, rank, quality).tabletWeapon(id as WeaponId).metric
+    if (id === 'dodge') return value(100 * this.tabletView(id, rank, quality).dodgeChance) + '% dodge · 45% cap'
+    if (id === 'field') return metres(this.tabletView(id, rank, quality).attractRadius) + ' pickup'
+    if (id === 'splinters') {
+      const view = this.tabletView(id, rank, quality)
+      const damage = (9 + 5 * (view.weight(id) + view.pathRank(id, 'p1'))) * (fused(view.cardLevels, id) ? 1.4 : 1)
+      return value(damage * view.damageScale) + ' damage · ' + metres(5.2 + view.pathRank(id, 'p2')) + ' search'
+    }
+    if (id === 'supply-health') return 'Heal ' + value(Math.min(45, this.player.maxHealth - this.player.health)) + ' HP'
+    if (id === 'supply-rounds') return 'Up to 50% reserves · +' + value(Math.min(3, 12 - this.charge)) + ' charge'
+  }
+
+  private tabletEclipse() {
+    const part = (key: SkyId) => skyDamage(key, 5) * (this.tuned(key, 1) ? 1.16 : 1) * this.powerBoost(key)
+    const damage = (part('lodestar') + part('sunbee')) * this.damageScale *
+      (1 + 0.04 * this.pathRank('reserve-core', 'p2') + 0.06 * this.pathRank('reserve-core', 'p4'))
+    const wait = skyWait('lodestar', 5) * (this.powerRecovery('sunbee', 5) + this.powerRecovery('lodestar', 5)) * 0.5
+    const radius = orbitRadius(5, this.pathRank('lodestar', 'signature'), this.tuned('lodestar', 0)) * this.area
+    const interval = seconds(Math.round(wait))
+    return { damage, interval, facts: [
+      ['Solar Eclipse', 'Replaces both attacks · frees one automatic slot'],
+      ['Centre', metres(this.eclipseCore()) + ' · 68 + 32 base · ' + value(damage) + ' with bonuses'],
+      ['Ring', metres(radius) + ' · 35% · ' + value(damage * 0.35) + ' with bonuses'],
+      ['Recovery', interval + ' · tracks for 0.4 s'],
+    ] }
+  }
+
+  /** Compare alternatives at the same new rank. Changing weapon tuning refreshes these numbers too. */
+  tabletPath(card: CardChoice, option: Pick<PathOption, 'id' | 'text'>, draft?: Allocation) {
+    const { id, nextLevel } = card
+    const key = option.id
+    if (card.kind !== 'power' && card.kind !== 'manual') return option.text
+    if (!['focus', 'rapid', 'cycle', 'reserve', 'hunt'].includes(key) && id !== 'meteor') return option.text
+    const quality = (this.quality[id] ?? 0) + (card.worth ?? 0)
+    const base = this.tabletView(id, nextLevel, quality, undefined, draft)
+    const withPath = this.tabletView(id, nextLevel, quality, key, draft)
+    if (card.kind === 'manual') {
+      const w = id as WeaponId
+      const before = base.tabletWeapon(w), after = withPath.tabletWeapon(w)
+      if (key === 'rapid') return value(before.rate) + ' → ' + value(after.rate) + ' attacks/s'
+      if (key === 'reserve') return value(before.reload) + ' → ' + value(after.reload) + ' s reload'
+      if (key === 'focus') return value(before.damage) + ' → ' + value(after.damage) + ' damage'
+      return option.text
+    }
+    const power = (view: CombatSim) => (id === 'lodestar' || id === 'sunbee') && view.solarEclipse
+      ? view.tabletEclipse() : view.tabletPower(id as SurvivorPowerId)
+    const before = power(base), after = power(withPath)
+    if (key === 'cycle') return before.interval === 'Always active'
+      ? 'Always active at this rank' : before.interval + ' → ' + after.interval + ' recovery'
+    if (key === 'focus') return value(before.damage) + ' → ' + value(after.damage) + ' damage'
+    if (key === 'hunt' && id !== 'lodestar' && id !== 'sunbee') {
+      const hit = (view: CombatSim) => value(before.damage * (1 + 0.18 * view.pathRank(id, 'hunt')))
+      return hit(base) + ' → ' + hit(withPath) + ' vs Brutes and Wardens'
+    }
+    if (id === 'meteor') {
+      if (key === 'signature') {
+        const radius = (view: CombatSim) => meteorRadius(powerWeight(nextLevel), view.pathRank.bind(view),
+          view.tuned('meteor', 0), view.hasForm(id), view.area)
+        const a = radius(base), b = radius(withPath)
+        return value(a) + ' → ' + metres(b) + ' · +' + Math.round(100 * ((b / a) ** 2 - 1)) + '% area'
+      }
+      if (key === 'echo') return value(before.damage) + ' hit + ' +
+        value(before.damage * 0.22 / (base.hasForm(id) ? 0.62 : 1)) + ' after 0.5 s'
+      if (key === 'technique') return value(base.meteorBurn()) + ' → ' + value(withPath.meteorBurn()) + ' s burn'
+    }
+    return option.text
+  }
+
+  private meteorBurn() {
+    return 1.2 + 0.2 * this.pathRank('linger', 'p2') + 0.6 * this.pathRank('meteor', 'technique') +
+      (this.calling === 'ember' ? 0.2 * this.pathRank('ember-gift', 'p4') : 0)
+  }
+
   tabletFacts(card: CardChoice): string[][] {
-    const base = this.baseTabletFacts(card)
-    const held = this.pathRanks[card.id]
+    const { id } = card
+    const view = this.tabletView(id, card.nextLevel, (this.quality[id] ?? 0) + (card.worth ?? 0))
+    if (card.kind === 'power') {
+      if ((id === 'lodestar' || id === 'sunbee') && view.solarEclipse) return view.tabletEclipse().facts
+      const power = id as SurvivorPowerId
+      const { facts, interval } = view.tabletPower(power)
+      if (card.level) {
+        const current = this.tabletPower(power).interval
+        if (current !== interval) facts[2]![1] = current + ' → ' + interval
+      }
+      if (id === 'meteor') {
+        const burn = 12 * (1 + 0.06 * this.pathRank('linger', 'p4')) * this.damageScale * this.affliction
+        facts.push(['Burn', value(burn) + ' damage/s for ' + value(this.meteorBurn()) + ' s · refreshes on hit'])
+      }
+      return facts
+    }
+    if (card.kind === 'manual') return view.tabletWeapon(id as WeaponId).facts
+    const base = view.passiveFacts(card, this)
+    const held = this.pathRanks[id]
     if (held) {
       const field = fieldOptions(card, {})
       if (field) for (const p of field) {
@@ -10615,182 +10741,183 @@ export class CombatSim {
     return base
   }
 
-  private baseTabletFacts(card: CardChoice): string[][] {
-    if (card.id === 'still-hand')
-      return [
-        ['Time to focus', (this.steadyTicks / 60).toFixed(2) + ' s'],
-        ['Resets on', 'Moving or dashing'],
-      ]
-    if (card.kind === 'manual') {
-      const w = card.id as WeaponId,
-        s = WEAPON_SPECS[w]
-      const rate = 1 + 0.08 * this.pathRank(w, 'rapid') + 0.03 * (this.allocations[w]?.tempo ?? 0) +
-        0.04 * this.pathRank('tempo', 'p1') + (w === 'katana' ? 0.05 * this.pathRank('tempo', 'p5') : 0)
-      const twin = w === 'smg' && this.prestige.rank >= 1
-      const rows = [
-        [
-          'Base rate',
-          (
-            (60 * rate) /
-            swordCadence(Math.ceil(60 * (twin ? 0.15 : s.cadence) - 1e-8), w === 'katana' ? this.training.return : 0)
-          ).toFixed(2) + ' attacks/s with paths and tuning',
-        ],
-      ]
-      const art = !!this.pathRank(w, 'technique'),
-        sig = !!this.pathRank(w, 'signature')
-      if (w === 'sunspike')
-        rows.push(
-          ['Cast', '0.2 s wind-up · 10 m'],
-          ['Recall', spearTime(sig) / 60 + ' s lodged · ' + recallDamage(art) * 100 + '% returning'],
-        )
-      if (w === 'foldbow')
-        rows.push(
-          ['Anchors', '9 m · 5 s to place the next arrow'],
-          ['Wire', wireTime(sig) / 60 + ' s · ' + Math.round(wireDamage(art) * 100) + '% once per body'],
-        )
-      if (w === 'glassgun')
-        rows.push(
-          ['Lens', '+20 heat per shot · 100 capacity'],
-          [
-            'Bank',
-            beamRange(art) +
-              ' m · ' +
-              (art ? 2 : 1) +
-              ' reflections at ' +
-              Math.round(bankDamage(sig) * 100) +
-              '% per bounce',
-          ],
-        )
-      if (twin)
-        rows.push(
-          ['Twin Grip', '2 rounds · 90% damage each'],
-          ['Twin Fire', 'Every sixth pair arcs for 35% within 4 m'],
-        )
-      if (s.magazine)
-        rows.push([
-          'Base reload',
-          (
-            lensTime(s.reload, w === 'glassgun' ? this.training.cooling : 0) *
-            (1 - 0.12 * this.pathRank(w, 'reserve')) * (1 - 0.03 * this.pathRank('tempo', 'p2'))
-          ).toFixed(2) + ' s with paths',
-        ])
-      return rows
+  private tabletWeapon(w: WeaponId) {
+    const s = WEAPON_SPECS[w], sword = w === 'katana'
+    const twin = w === 'smg' && this.prestige.rank >= 1
+    const offhand = w === 'pistol' && this.skills.includes('dual-wield')
+    const sig = this.pathRank(w, 'signature'), tech = this.pathRank(w, 'technique')
+    const paired = fused(this.cardLevels, w)
+    const speed = 1 + 0.08 * this.pathRank(w, 'rapid') + 0.03 * (this.allocations[w]?.tempo ?? 0) +
+      0.04 * this.pathRank('tempo', 'p1') + (sword ? 0.05 * this.pathRank('tempo', 'p5') : 0)
+    const tempo = (this.bonuses[w]?.speed ?? 1) * this.baseAttackSpeed *
+      (this.tick < this.blessingEnds.tempo ? 1.15 : 1) * (this.tick < this.hornUntil ? HORN.rate : 1) *
+      (1 + 0.13 * this.weight('tempo')) * (1 + this.oath('herald') + 0.02 * this.pathRank('herald-oath','p1')) *
+      (this.rite.id === 'bloodmoon' ? 1.45 + 0.06 * this.pathRank('reaver-rite','p3') : 1) * (1 + 0.04 * this.frenzyStacks)
+    const ticks = Math.ceil(60 * (twin ? 0.15 : s.cadence) / tempo - 1e-8)
+    const rate = 60 / Math.max(w === 'sunspike' ? 13 : 1, swordCadence(ticks / speed, sword ? this.training.return : 0))
+    const reload = this.magazineTime(w)
+    const base = this.standing.hit(w) * (twin ? 0.9 : 1)
+    let damage = base
+    const rows: string[][] = []
+    const degrees = (radians: number) => value(radians * 180 / Math.PI) + '°'
+    if (sword) {
+      const reach = 2.08 * (1 + 0.4 * (this.area - 1)) + (this.skills.includes('reachblade') ? 0.48 : 0) +
+        0.3 * sig + (paired ? 0.25 : 0) + (this.cardLevel('edge') >= 3 ? 0.46 : 0) +
+        0.1 * this.pathRank('edge', 'p5') + 0.12 * this.pathRank('span', 'p2')
+      const arc = Math.acos(0.16 - 0.24 * tech - (paired ? 0.13 : 0)) + this.pathRank('edge', 'p2') * Math.PI / 72
+      rows.push(['First cut', metres(reach) + ' reach · ' + degrees(2 * arc) + ' sweep'])
+    } else if (w === 'flame') {
+      const reach = (4.7 + 1.4 * tech + Number(paired)) *
+        (1 + 0.04 * this.strength('horizon') + 0.05 * this.pathRank('horizon', 'p1')) * (1 + 0.5 * (this.area - 1))
+      rows.push(['Cone', metres(reach) + ' · ' + degrees(2 * (0.36 + 0.12 * sig + 0.05 * Math.min(3, this.cardLevel('split')))) +
+        ' · 65% damage at full reach'])
+    } else if (w === 'censer') {
+      const reach = (3.05 + 0.2 * this.pathRank('span', 'p3') + 0.4 * sig) * (1 + 0.6 * (this.area - 1))
+      rows.push(['Sweep', metres(reach) + ' reach · ' + degrees(2 * Math.acos(-0.18))],
+        ['Slam', 'Every ' + (tech ? 'second' : 'third') + ' swing · ' + value(base * 1.7 * (paired ? 1.2 : 1)) + ' damage'])
+    } else {
+      const wedge = w === 'shotgun' && this.hasForm(w)
+      const pellets = s.pellets + (w === 'shard' ? sig : 0) + (w === 'lantern' ? sig + Number(paired) : 0) +
+        (w === 'shotgun' ? Number(paired) + (this.skills.includes('fragment') ? 2 : 0) : 0)
+      const remaining = pellets - (wedge ? 3 : 0)
+      const cut = w === 'shotgun' ? fan(remaining, this.origin.shotChoke) : undefined
+      const count = cut?.count ?? remaining
+      // Run the real projectile initializer in an isolated one-slot pool. Use an ordinary
+      // shot to exclude first-volley and perfect-reload bonuses from the comparison.
+      const probe: CombatSim = Object.assign(Object.create(this), {
+        player: { ...this.player, weapon: w, maxMagazine: s.magazine, magazine: 0 },
+        perimeter: false, primed: false, activeProjectiles: [], projectileFree: [0],
+        projectiles: [createProjectile(0)], flying: new LiveSlots(1),
+      })
+      const shot = probe.fireFriendly(0, base, w, probe.attackElement)!
+      damage = shot.damage * (cut?.hit ?? 1)
+      const moving = this.moveVX ** 2 + this.moveVY ** 2 > 0.01
+      const spread = (this.indexShots > 0 ? 0.65 : 1) * (this.tick < this.steadyUntil ? 0.15 : 1) *
+        (w === 'shard' ? 1 - 0.32 * tech : w === 'smg' ? 1 - 0.35 * sig : w === 'shotgun' ? 1 - 0.28 * sig : 1) *
+        (this.origin.plummet && !moving && this.dashTimer <= 0 ? 0.7 : 1) * (1 - this.training.steady) *
+        (1 - 0.06 * this.pathRank('horizon', 'p3')) *
+        (this.stillTicks === this.steadyTicks ? (1 - 0.05 * this.weight('still-hand')) * (1 - 0.08 * this.pathRank('still-hand', 'p2')) : 1) *
+        (moving ? 1 - this.gem(6, w) / 100 : 1) * (this.bonuses[w]?.precision ?? 1)
+      const half = wedge
+        ? (0.08 + 0.05 * Math.floor((remaining - 1) / 2)) * (1 - 0.28 * sig)
+        : scatterAngle(count - 1, count, s.pellets, s.spread, 1) * spread
+      const halfAngle = w === 'shard' && this.hasForm(w) ? Math.atan(half / 3) : half
+      rows.push(['Main volley', count + ' × ' + value(damage) + ' damage' + (wedge ? ' + slug × ' + value(shot.damage * 3) : '')],
+        ['Spread', 'Up to ±' + degrees(halfAngle * (cut?.width ?? 1)) + ' from aim · main shots'])
+      if (w !== 'mortar') rows.push(['Flight', value(Math.hypot(shot.vx, shot.vy)) + ' m/s · ' +
+        Math.max(0, shot.hitsRemaining - 1) + ' extra targets pierced'])
+      const side = Math.min(this.cardLevel('split'), sideLimit(w)), fork = this.pathRank(w, 'fork')
+      if (fork) rows.push(['Fork', fork + ' × ' + value(shot.damage * sidePercent(w) / 100) + ' damage'])
+      if (side) rows.push(['Split shot', side + ' × ' +
+        value(shot.damage * (sidePercent(w) + 4 * this.weight('split') + 5 * this.pathRank('split', 'p1')) / 100) + ' damage'])
+      if (offhand || twin) rows.push(['Off hand', value(shot.damage * (twin ? 1 : 0.75)) + ' damage · ' +
+        (twin ? 'uses a second round when available' : 'no extra ammo')])
+      if (w === 'sunspike') rows.push(['Cast', '0.2 s wind-up · 10 m'],
+        ['Recall', seconds(spearTime(!!sig)) + ' lodged · ' + value(recallDamage(!!tech) * 100) + '% returning'])
+      if (w === 'foldbow') rows.push(['Anchors', '9 m · 5 s to place the next arrow'],
+        ['Wire', seconds(wireTime(!!sig)) + ' · ' + value(wireDamage(!!tech) * 100) + '% once per body'])
+      if (w === 'glassgun') rows.push(['Lens', '+20 heat per shot · 100 capacity'],
+        ['Bank', beamRange(!!tech) + ' m · ' + (tech ? 2 : 1) + ' reflections at ' + value(bankDamage(!!sig) * 100) + '% per bounce'])
+      if (twin) rows.push(['Twin Fire', 'Every sixth pair arcs for 35% within 4 m'])
     }
-    if (isAction(card.id)) {
-      const weight = passiveWeight(card.nextLevel) + (this.quality[card.id] ?? 0) + (card.worth ?? 0)
-      return [
-        ['Active slot', this.actionSwap(card.id) + ' · V / L3 or tap the badge. Only for this expedition.'],
-        ['Recharge', cooldown(card.id, weight, this.pathRank(card.id, 'p5')).toFixed(2) + ' s · no valid target keeps the charge'],
-        [
-          'Effect',
-          card.id === 'flareguard'
-            ? 'Only approaching shots turn. Boss shots and friendly fire are unchanged.'
-            : card.id === 'backtrace'
-              ? 'Requires ' + (0.8 + this.pathRank(card.id, 'p1') * 0.1).toFixed(1) + ' s of movement history, at least 0.5 m of travel and a clear line.'
-              : 'Search ' + (7 + this.pathRank(card.id, 'p1') * 0.8) + ' m. Stone or iron takes priority. A pulse pushes enemies away from the contact.',
-        ],
-      ]
+    const metric = value(damage) + (sword || w === 'censer' ? ' per swing' : ' per shot') + ' · ' + value(rate) + ' attacks/s'
+    rows.push(['Rate', value(rate) + ' attacks/s · ' + value(1 / rate) + ' s apart'])
+    if (s.magazine) {
+      const capacity = (this.skills.includes('sling') ? Math.ceil(s.reserve * 1.12) : s.reserve) +
+        Math.ceil(s.reserve * (this.reserveBoost + 0.06 * this.pathRank('stock', 'p2')) - 1e-8)
+      const reserve = this.loadout.includes(w) ? Math.min(capacity, this.reserves[w] + Math.ceil(s.reserve * 0.28)) : this.reserves[w]
+      rows.push(['After pick', this.magazines[w] + '/' + (s.magazine + (this.bonuses[w]?.magazine ?? 0)) + ' loaded · ' +
+        reserve + '/' + capacity + ' reserve'], ['Reload', value(reload) + ' s'])
     }
-    if (card.kind !== 'power') return []
-    const id = card.id as SurvivorPowerId
-    const n = powerWeight(card.nextLevel)
-    const tuned = this.tuned(id, 1) ? 1.16 : 1
-    const evolved = tuned * (n === 5 ? 1.15 : 1)
-    const stats: Record<SurvivorPowerId, [number, number, string]> = {
-      blades: [(7.5 + 2.7 * n) * tuned, 230 + 18 * Math.floor(n) + 190 - 16 * n, 'Physical · per blade contact'],
-      lodestar: [
-        skyDamage('lodestar', n) * tuned,
-        skyWait('lodestar', n),
-        this.hasForm(id) ? 'Pendulum · 75% then 40% · push once' : 'Physical · 0.4 s drop · 12 m search',
-      ],
-      sandclock: [
-        skyDamage('sandclock', n) * tuned,
-        skyWait('sandclock', n),
-        'Per grain · once each way · up to two grains per direction',
-      ],
-      sunbee: [
-        skyDamage('sunbee', n) * tuned,
-        skyWait('sunbee', n),
-        'Electric · 0.3 s flight · marks one armoured target',
-      ],
-      scythe: [(27 + 7.5 * n) * tuned * (this.hasForm(id) ? 0.9 : 1), 178 - 11 * n, 'Physical · first sweep'],
-      orbit: [(10 + 3.1 * n) * evolved, 96 - 7 * n, 'Ice · per satellite'],
-      ravens: [(12 + 3.5 * n) * tuned, Math.round(150 - 8 * n), 'Physical · per raven'],
-      hands: [
-        (15 + 4.6 * n) * tuned,
-        Math.round(250 - 15 * n),
-        'Root duration ' +
-          (0.75 + 0.1 * n + 0.5 * this.pathRank(id, 'technique') + 0.5 * Number(fused(this.cardLevels, id))).toFixed(
-            2,
-          ) +
-          ' s',
-      ],
-      totem: [
-        (11 + 3.3 * n) * tuned * (fused(this.cardLevels, id) ? 1.25 : 1),
-        Math.round(500 - 22 * n),
-        'Poison · per pulse',
-      ],
-      hexes: [(18 + 5.4 * n) * tuned, Math.round(62 - 4 * n), 'Fire · full detonation'],
-      bell: [
-        (14 + 4.3 * n) * tuned * (fused(this.cardLevels, id) ? 1.2 : 1),
-        Math.round(262 - 15 * n),
-        'Ordinary toll · great toll ×1.8',
-      ],
-      meteor: [
-        (53 + 10 * n) * (this.hasForm(id) ? 0.62 : 1),
-        298 - 19 * n,
-        this.hasForm(id) ? 'Per stone · 105% combined base limit' : 'Fire · impact after 0.32 s · echoes deal 72%',
-      ],
-      lightning: [
-        17 + 6 * n,
-        (this.synergy || (n >= 3 && this.powerLevels.waterfall >= 3) ? 142 : 207) - 14 * n,
-        'Electric · 13 m search · pair with Waterfall at rank 3 each to speed up',
-      ],
-      waterfall: [12 + 5 * n, 222 - 16 * n, 'Ice · wave pushes targets back'],
-      rift: [15 + 5 * n, 245 - 15 * n, 'Electric · pulls targets in'],
-      nova: [15 + 5 * n + (this.tuned('nova', 1) ? 12 : 0), 245 - 15 * n, 'Ice · centred on you'],
-      aura: [8 + 5.2 * n + (this.tuned('aura', 1) ? 6 : 0), 83 - 6 * n, 'Pulse around you'],
-      quake: [(22 + 5 * n) * evolved * (fused(this.cardLevels, id) ? 1.2 : 1), 195 - 11 * n, 'Physical · first impact'],
-      pyre: [(12 + 3 * n) * evolved, 184 - 10 * n, 'Fire · per burst'],
-    }
-    if (
-      (id === 'lodestar' || id === 'sunbee') &&
-      card.nextLevel === MAX_RANK &&
-      this.powerLevels[id === 'lodestar' ? 'sunbee' : 'lodestar'] === MAX_RANK
-    ) {
-      const part = (key: SkyId) =>
-        skyDamage(key, 5) *
-        (this.tuned(key, 1) ? 1.16 : 1) *
-        this.powerBoost(key, MAX_RANK, (this.quality[key] ?? 0) + (key === id ? (card.worth ?? 0) : 0))
-      const total = (part('lodestar') + part('sunbee')) * this.damageScale
-      const wait = skyWait('lodestar', 5) * (this.powerRecovery('sunbee', 5) + this.powerRecovery('lodestar', 5)) * 0.5
-      return [
-        ['Solar Eclipse', 'Replaces both attacks · frees one automatic slot'],
-        [
-          'Centre',
-          this.eclipseCore().toFixed(2) + ' m · 68 + 32 base · ' + Number(total.toFixed(2)) + ' with current bonuses',
-        ],
-        [
-          'Ring',
-          (orbitRadius(5, this.pathRank('lodestar', 'signature'), this.tuned('lodestar', 0)) * this.area).toFixed(2) +
-            ' m · 35% only · ' +
-            Number((total * 0.35).toFixed(2)) +
-            ' with current bonuses',
-        ],
-        ['Recovery', (Math.round(wait) * STEP).toFixed(2) + ' s · tracks for 0.4 s'],
-      ]
-    }
-    const stat=stats[id]
-    if(!stat) return []
-    const [damage,wait,how]=stat
-    const recovery=this.powerRecovery(id,n)
-    const seconds=(recovery===1 ? Math.ceil(wait) : Math.round(wait*recovery))*STEP
-    const boost=this.powerBoost(id,card.nextLevel,(this.quality[id]??0)+(card.worth??0))
-    return [
-      ['Base hit',Number(damage.toFixed(2))+' · '+how],
-      ['With bonuses',Number((damage*boost*this.damageScale).toFixed(2))+' before enemy defences, critical hits and situational effects'],
-      ['Recovery',id==='blades' && n===5 ? 'Always active' : seconds.toFixed(2)+' s with current bonuses · requires a valid target or trigger']
+    return { metric, damage, rate, reload, facts: rows }
+  }
+
+  private passiveFacts(card: CardChoice, before: CombatSim): string[][] {
+    const { id } = card
+    const { health, maxHealth } = this.player
+    const path = (key: PathId) => this.pathRank(id, key)
+    const cap = (amount: number) => value(Math.min(maxHealth, health + amount))
+    const weight = this.weight(id)
+    const change = (a: number, b: number, unit: string) => value(a) + ' → ' + value(b) + unit
+    if (isAction(id)) return [
+      ['Active slot', this.actionSwap(id) + ' · V / L3 or tap the badge · this expedition'],
+      ['Recharge', value(cooldown(id, weight, path('p5'))) + ' s · no valid target keeps the charge'],
+      ['Effect', id === 'flareguard' ? 'Approaching hostile shots only · excludes boss volleys' :
+        id === 'backtrace' ? 'Move at least 0.5 m with a clear path to the earlier position.' :
+        'Search ' + metres(7 + path('p1') * 0.8) + ' · stone or iron first, then nearest foe'],
     ]
+    if (commands.includes(id)) {
+      const pet = this.pet
+      const wait = pet ? FEATS[PETS[pet.species].call].recharge / callRate(pet.haste, this.gem(2), this.training.bond) : undefined
+      return [
+        ['Command', 'Trigger with a fully charged pet call'],
+        ['Recharge', wait ? value(wait) + ' s after the call · kills accelerate recovery' : 'Requires a companion'],
+        ['Target', id === 'fetch-find' ? value(2 * Math.acos(0.7) * 180 / Math.PI + 14 * path('p2')) + '° aim cone · equipment first' :
+          id === 'fell-joint' ? 'Nearest leg on aim line · ' + value(2 + 0.4 * path('p3')) + ' s slow' :
+          'Lesser enemies only · excludes hunters, Brutes, bosses and tempered foes'],
+      ]
+    }
+    if (id === 'wing-guard') return [
+      ['Reaction', 'Interrupt one Shrike preparing a dive within ' + metres(dive.approach)],
+      ['Hold', value(0.55 + 0.15 * path('p1')) + ' s · ' + value(dive.cooldown + 0.3 * path('p2')) + ' s until its next dive'],
+    ]
+    if (reactions.includes(id)) return [
+      ['Reaction', 'Scan every ' + seconds(6 - this.pathRank('trail-nose', 'p3')) + ' · no call needed'],
+      ['Signal', id === 'watch-eye' ? seconds(7 + 12 * path('p3')) + ' · nearest rear wind-up or charge' :
+        seconds(7 + 18 * path('p2')) + ' · nearest loose material'],
+    ]
+    switch (id) {
+      case 'vital': {
+        const gain = vitalGain(card.nextLevel, card.worth === undefined ? 1 : STRENGTH[card.rarity])
+        const max = maxHealth + gain.capacity
+        return [
+          ['On pick', '+' + gain.capacity + ' max HP · heal up to ' + gain.healing + ' HP'],
+          ['Health', value(health) + '/' + maxHealth + ' → ' + value(Math.min(max, health + gain.healing)) + '/' + max],
+        ]
+      }
+      case 'scavenger':
+      case 'field':
+        return [['Pickup radius', change(before.attractRadius, this.attractRadius, ' m')]]
+      case 'cornered': {
+        const range = 3.5 + 0.45 * path('p2')
+        const each = 1.2 * weight + 0.3 * path('p1') + (health < maxHealth / 2 ? 0.5 * path('p5') : 0)
+        const nearby = this.activeEnemies.filter((e) => Math.hypot(e.x - this.player.x, e.y - this.player.y) < range).length
+        return [['Crowd', nearby + ' within ' + metres(range) + ' · scan every 0.1 s'],
+          ['Damage', '+' + value(each * Math.min(nearby, this.corneredLimit)) + '% now · +' + value(each * this.corneredLimit) + '% maximum']]
+      }
+      case 'splinters': return [['Flight', value(17 * (1 + 0.25 * path('p3'))) + ' m/s for ' + seconds(21 + 4 * path('p2')) +
+        ' · one hit within ' + metres(0.62 + 0.12 * path('p4'))]]
+      case 'hourglass': return [['On dash', 'All nearby foes · −' + (66 + 5 * path('p3')) + '% speed · bosses −30%']]
+      case 'tooth': return [['Found this run', this.spoils.coins + ' coins · +' +
+        change(card.level ? 100 * before.toothBite : 0, 100 * this.toothBite, '% damage')]]
+      case 'momentum': return [['Build stride', 'Run above ' + (60 - 10 * path('p4')) + '% of base speed · ' +
+        value(this.stride * 100) + '% built'], ['Decay', value(1 / (2.2 * (1 - 0.25 * path('p2')))) + ' s from full when idle']]
+      case 'still-hand': return [['Time to focus', seconds(this.steadyTicks)], ['Resets on', 'Moving or dashing']]
+      case 'vamp': return [['Next heal', 'Kill ' + (Math.floor(this.kills / (6 - path('p2'))) + 1) * (6 - path('p2')) +
+        ' · up to ' + cap(3 * weight + 2 * path('p1') + (health < 0.3 * maxHealth ? 4 * path('p4') : 0)) + ' HP at current health']]
+      case 'second-wind': return [['Once per run', this.spentRescues.secondWind ? 'Already used' :
+        Math.min(maxHealth, Math.ceil(maxHealth * (0.2 + 0.1 * weight + 0.05 * path('p1')))) + ' HP on revival · ' +
+        value(2.5 + 0.5 * path('p2')) + ' s immunity']]
+      case 'suture': {
+        const amount = weight + path('p1') + (health < maxHealth * 0.35 ? 2 * path('p2') : 0)
+        return [['After reload', cap(amount) + ' HP · ' + cap(amount + 2 * path('p3')) + ' HP on perfect reload']]
+      }
+      case 'edge': return [['Current weapon', change(before.standing.hit(this.currentWeapon), this.standing.hit(this.currentWeapon), ' base damage')]]
+      case 'tempo': return [['Current weapon', change(before.tabletWeapon(this.currentWeapon).rate, this.tabletWeapon(this.currentWeapon).rate, ' attacks/s')]]
+      case 'span': return [['Radius scale', change(100 * before.area, 100 * this.area, '%')]]
+      case 'shock': return [['On hit', 'Electric or every third weapon hit · ' + seconds(26 - 3 * path('p4')) + ' recovery'],
+        ['Chain', metres(2.8 + card.nextLevel * 0.3 + path('p2') * 0.45) + ' per jump · −11% per jump to 55%']]
+      case 'glass-path': return [['On dash', (3 + path('p1')) + ' shards · ' + seconds(18 - 3 * path('p3')) + ' delay · once per foe']]
+      case 'fault': return [['Fracture', metres((2.7 + 0.12 * card.nextLevel + 0.25 * path('p2')) * this.area) + ' radius around Liv']]
+      case 'lode': return [['On cover hit', seconds(this.seamDelay) + ' between pulls']]
+      case 'windfall': return [['Trigger', 'Fell a tree · final hit aims the falling trunk']]
+      case 'conductor': return [['On Waterfall', 'One arc per wave · each foe once']]
+      case 'cold-front': return [['On reload', 'All foes in range · ' + value((this.skills.includes('permafrost') ? 2.25 : 1.75) +
+        0.25 * path('p2') + 0.15 * this.pathRank('shatterpoint', 'p2') + 0.5 * this.pathRank('nova', 'technique')) + ' s chill']]
+      case 'cinder-step': return [['On dash', card.nextLevel === MAX_RANK ? 'Both departure and landing' : 'Departure only']]
+      case 'undertow': return [['Level wave', card.nextLevel === MAX_RANK ? 'Pulls and chills the crowd' : 'Pulls the crowd inward']]
+    }
+    return []
   }
 
   private readonly sealedLevel = (id: SealedPower) => powerWeight(this.powerLevels[id])
@@ -11560,7 +11687,7 @@ export class CombatSim {
       if (this.cardLevel(c.id) >= cap) return false
       return this.manualUnlocked(c.id)
     })
-    if (this.profileRun && this.skills.includes('keen') && this.loadout.length > 1 && this.cardLevel('katana') < cap)
+    if (this.profileRun && this.skills.includes('keen') && !this.banished.has('katana') && this.loadout.length > 1 && this.cardLevel('katana') < cap)
       manuals.push({
         id: 'katana',
         title: 'Red Knot',
@@ -11623,15 +11750,16 @@ export class CombatSim {
 
   mirrorBack?: CardChoice
   flipFourth() {
-    if (!this.mirrorBack || this.status !== 'cards' || !this.cardChoices[3]) return false
-    const front = this.cardChoices[3]
-    this.cardChoices[3] = this.mirrorBack
+    const last = this.cardChoices.length - 1
+    if (!this.mirrorBack || this.status !== 'cards' || last < 2) return false
+    const front = this.cardChoices[last]
+    this.cardChoices[last] = this.mirrorBack
     this.mirrorBack = front
     return true
   }
   private drawCards(again = false) {
     const cap = MAX_RANK
-    const { eligible, manuals, powers, passive, powerCount } = this.deck()
+    const { eligible, manuals, powers, passive, powerCount, own } = this.deck()
     const recovered = manuals.filter(
       (c) => !this.loadout.includes(c.id as WeaponId) && this.discoveries.some((d) => d.id === c.id),
     )
@@ -11646,7 +11774,7 @@ export class CombatSim {
           : manuals.find((c) => !this.loadout.includes(c.id as WeaponId)))
     const pick = (pool: CardDefinition[]) => pool[Math.floor(this.random() * pool.length)]
     // Keep the seeded power and passive rolls stable even when only one manual is eligible.
-    const chosen = [
+    const chosen: (CardDefinition | undefined)[] = [
       (this.level === 2 && manuals.find((c) => c.id === this.favorite)) || pick(next ? [next] : manuals),
       pick(powers),
       pick(passive),
@@ -11664,7 +11792,7 @@ export class CombatSim {
     }
     // A synergy unlocked in the skill tree can take the third slot once its halves are in play.
     const synergies = SYNERGIES.filter(
-      (c) => this.skills.includes(c.skill) && this.cardLevel(c.id) < MAX_RANK && this.synergyReady(c.id),
+      (c) => this.skills.includes(c.skill) && !this.banished.has(c.id) && this.cardLevel(c.id) < MAX_RANK && this.synergyReady(c.id),
     )
     if (synergies.length && chosen[2] !== OVERDRIVE && (again || this.scatter() < 0.5)) chosen[2] = extra(synergies)
     // Track one pair per run, without granting cards automatically. Reuse filtered lists to respect locked
@@ -11689,40 +11817,57 @@ export class CombatSim {
         }
       }
     }
-    // The fourth card comes from anywhere in the deck, or opens another place. Wide Draw deals a fifth.
+    // Give each promised choice priority over optional replacements. A calling is
+    // part of the ordinary hand, so learning Wide Draw is never a prerequisite.
+    const free = (order: number[]) => order.find(i => {
+      const current = chosen[i]
+      if (!current) return true
+      const { id } = current
+      return !(this.level === 2 && i === 0) && current.kind !== 'slot' &&
+        id !== this.freshCard && id !== pin?.[0] && id !== pin?.[1] &&
+        !(this.skills.includes('quickening') && this.cardLevel(id) === cap - 1) &&
+        !own.some(c => c.id === id) && !synergies.some(c => c.id === id)
+    })
     if (this.profileRun) {
-      const card = this.slotCard(powerCount) ?? this.wildCard(chosen)
-      if (card) chosen.push(card)
+      const slot = this.slotCard(powerCount)
+      const place = free([2, 0, 1])
+      if (slot && place !== undefined) chosen[place] = slot
     }
-    if (this.skills.includes('wide-draw')) {
-      const card = this.wildCard(chosen)
-      if (card) chosen.push(card)
+    const age = this.level - CALLING_LEVEL - 1
+    if (this.profileRun && this.calling && age >= 0 && own.length && (this.callingDue || again || age % 3 === 0)) {
+      const offset = again ? Math.floor(this.deal() * own.length) : ((this.origin.seed ?? 0) >>> 0) + Math.floor(age / 3)
+      const place = free([offset % 3, (offset + 1) % 3, (offset + 2) % 3])
+      this.callingDue = place === undefined
+      if (place !== undefined) chosen[place] = own[offset % own.length]!
     }
-    // What a deed has just opened lies on the table at once, if there is a place for it.
+    if (this.skills.includes('wide-draw')) chosen.push(this.wildCard(chosen))
     if (this.freshCard) {
-      const id = this.freshCard
-      const card = [...manuals, ...powers, ...passive].find((c) => c.id === id)
-      if (card && !chosen.some((c) => c?.id === id)) chosen[chosen.length - 1] = card
-      if (card) this.freshCard = undefined
+      const card = [...manuals, ...powers, ...passive].find(c => c.id === this.freshCard)
+      if (card) {
+        const place = chosen.some(c => c?.id === card.id) ? undefined :
+          free(chosen.length === 4 ? [3, 2, 0, 1] : [2, 0, 1])
+        if (place !== undefined) chosen[place] = card
+        if (chosen.some(c => c?.id === card.id)) this.freshCard = undefined
+      }
     }
     this.mirrorBack = undefined
     this.cardChoices = []
     for (let def of chosen) {
       if (!def) {
         const remaining = eligible.filter(
-          (c) => !chosen.includes(c) && !this.cardChoices.some((item) => item.id === c.id),
+          (c) => !chosen.some(pick => pick?.id === c.id) && !this.cardChoices.some((item) => item.id === c.id),
         )
         const upgrades = remaining.filter((c) => this.cardLevel(c.id) < cap)
         const fallback = upgrades.length
           ? upgrades
           : [OVERDRIVE, ...RESUPPLY].filter(
-              (c) => !chosen.includes(c) && !this.cardChoices.some((item) => item.id === c.id),
+              (c) => !chosen.some(pick => pick?.id === c.id) && !this.cardChoices.some((item) => item.id === c.id),
             )
         def = pick(fallback)
       }
       if (def) this.cardChoices.push(this.offer(def))
     }
-    if (this.countercall && this.level % 5 === 0 && this.level !== 15 && this.cardChoices[3]) {
+    if (this.countercall && this.level % 5 === 0 && this.level !== CALLING_LEVEL && this.cardChoices.length >= 3) {
       const available = (o: CardDefinition) => !this.cardChoices.some((c) => c.id === o.id)
       const next =
         (pin &&

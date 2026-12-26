@@ -7,7 +7,7 @@ import { formFor, points, spent, type Allocation } from './forms.ts'
 import type { CardChoice } from './combat.ts'
 
 // Work on a copy. Escaping the dialog never changes the run.
-export function formPanel(root: HTMLElement, card: CardChoice, draft: Allocation) {
+export function formPanel(root: HTMLElement, card: CardChoice, draft: Allocation, onChange?: () => void) {
   const pattern = formFor(card.id)!
   const budget = points(card.nextLevel)
   draft.force += budget - spent(draft)
@@ -21,6 +21,7 @@ export function formPanel(root: HTMLElement, card: CardChoice, draft: Allocation
   const tempo = root.querySelector<HTMLButtonElement>('[data-stat=tempo]')!
   let savedTempo = draft.tempo
   const draw = () => {
+    onChange?.()
     mode.setAttribute('aria-pressed', String(draft.form))
     mode.querySelector('b')!.textContent = budget < 2 ? 'Rank 4' : draft.form ? '✓ Active · 2 pts' : 'Enable · 2 pts'
     root.querySelector('output')!.textContent = budget + ' / 4 pts'
@@ -78,10 +79,15 @@ export function refineCard(run: CombatSim, card: CardChoice, draft: Allocation |
     dlg.innerHTML = `<header>${lootIcon(calling ? 'calling-' + card.id : card.id)}<div><small>${card.rarity.toUpperCase()} / ${label}</small><h2>${card.title}</h2></div></header>
     <p>${hint}</p>
     ${draft ? '<section></section>' : ''}
-    ${paths.map((path, i) => `<button ${i >= suggested ? 'hidden data-extra' : ''} style="--path:${path.color};--delay:${i * 60}ms" value="${path.id}">${lootIcon(path.icon)}<strong>${path.title}</strong><span>${path.text}</span><b>${path.cap === 1 ? '◆' : path.picked + 1 + '/' + path.cap}</b></button>`).join('')}
+    ${paths.map((path, i) => `<button ${i >= suggested ? 'hidden data-extra' : ''} style="--path:${path.color};--delay:${i * 60}ms" value="${path.id}">${lootIcon(path.icon)}<strong>${path.title}</strong><span data-path-effect></span><b>${path.picked + 1}/${path.cap}</b></button>`).join('')}
     ${paths.length > suggested ? '<button class="more-paths" aria-expanded="false">All paths · ' + paths.length + '</button>' : ''}
     <button value="back">Back to ${calling ? 'callings' : 'cards'}</button>`
-    if (draft) formPanel(dlg.querySelector('section')!, card, draft)
+    const effects = dlg.querySelectorAll<HTMLElement>('[data-path-effect]')
+    const describe = () => effects.forEach((effect, i) => {
+      effect.textContent = run.tabletPath(card, paths[i]!, draft)
+    })
+    if (draft) formPanel(dlg.querySelector('section')!, card, draft, describe)
+    else describe()
     document.body.append(dlg)
     dlg.onkeydown = (e) => e.stopPropagation()
     dlg.onclick = (e) => {

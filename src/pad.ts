@@ -123,7 +123,7 @@ export class PadMenus {
     )
     if (
       current instanceof HTMLElement &&
-      current.matches('[data-camp-action]') &&
+      current.matches('[data-camp-action],.tablets [data-card],.card-voice-controls button') &&
       root.contains(current) &&
       usable(current)
     )
@@ -146,7 +146,7 @@ export class PadMenus {
       return
     }
     const back = root.querySelector<HTMLButtonElement>(
-      '[data-action=back],[data-action=walk],[data-action=close],[data-view=reset-profile] [data-action=settings],.studio-ident button',
+      '[data-cancel-hand],[data-action=back],[data-action=walk],[data-action=close],[data-view=reset-profile] [data-action=settings],.studio-ident button',
     )
     back?.click()
   }
@@ -249,6 +249,7 @@ export class PadMenus {
       !this.cursor.isConnected ||
       !root.contains(this.cursor) ||
       this.cursor.matches(':disabled') ||
+      (this.cursor !== document.activeElement && this.cursor.closest('.card-voice-controls')) ||
       this.cursor.closest('[inert]') ||
       this.cursor.closest('[hidden]')
     )

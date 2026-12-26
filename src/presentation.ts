@@ -1,20 +1,21 @@
 import { rearRange, scentRange, fetchRange, fellDamage, fellRange, leadRange, wingDelay } from './packTactics.ts'
 import { isAction, actionMetric } from './fieldActions.ts'
-import { skyDamage, skyWait, orbitRadius, grains, beeTime, beeRange, grainReach } from './eclipse.ts'
-import { ALL_CALLING_CARDS, callingMetric } from './callings.ts'
+import { powerMetric, seconds, value as number, vitalGain } from './cardMetrics.ts'
+import { completion } from './mastery.ts'
+import { FEATS } from './feats.ts'
+import { ALL_CALLING_CARDS, callingMetric, callingOf } from './callings.ts'
 import { POWER_QUALITY, STRENGTH } from './deal.ts'
 import { manualGrowth, passiveWeight, powerWeight, type PathId } from './refinement.ts'
-import { WEAPON_SPECS, type WeaponId, type CardChoice } from './combat.ts'
+import { WEAPON_SPECS, type WeaponId, type CardChoice, type SurvivorPowerId, type CombatSim } from './combat.ts'
 import { lootIcon } from './rewards.ts'
-import { bladeCount } from './steel.ts'
-import { CIRCUITS, type Tuning } from './talents.ts'
+import { type Tuning } from './talents.ts'
 const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches
-const number = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: n < 10 ? 2 : 1 })
 /** What a card gives after it is taken, or with `now` what it gives already. */
 export function cardMetric(
   c: CardChoice,
   tuning: Tuning,
-  run?: Pick<import('./combat.ts').CombatSim, 'pathRank' | 'quality'> & {
+  run?: Pick<CombatSim, 'pathRank' | 'quality'> & Partial<Pick<CombatSim, 'area' | 'cardLevels' | 'tabletMetric'>> & {
+    player?: { health: number; maxHealth: number }
     hasForm?: (id: string) => boolean
     steadyTicks?: number
     training?: { return: number }
@@ -22,8 +23,6 @@ export function cardMetric(
   now = false,
 ) {
   const branch = (id: PathId) => run?.pathRank(c.id, id) ?? 0
-  const tide = (key: PathId) => run?.pathRank('storm-tide', key) ?? 0
-  const fire = (key: PathId) => run?.pathRank('firestorm', key) ?? 0
   const rank = now ? c.level : c.nextLevel
   // What the grades of earlier picks have added, and this one with them.
   const quality = (run?.quality[c.id] ?? 0) + (now ? 0 : (c.worth ?? 0))
@@ -32,15 +31,36 @@ export function cardMetric(
     id = c.id,
     slot = id as keyof Tuning
   if (ALL_CALLING_CARDS.some((card) => card.id === id)) return callingMetric(id, n)
-  const strength = 1 + POWER_QUALITY * quality
+  if (c.kind === 'calling') {
+    const calling = callingOf(id)!
+    return calling.riteName + ' · ' + FEATS[calling.rite].recharge + ' s base recharge'
+  }
+  if (c.kind === 'slot') return '+1 ' + id.slice(5) + ' slot'
+  const live = run?.tabletMetric?.(id, rank, quality)
+  if (live) return live
+  const area = run?.area ?? 1
+  const paired = !!completion(run?.cardLevels ?? {}, id, rank)
+  const low = run?.player && run.player.health < run.player.maxHealth / 2
+  if (id === 'vital') {
+    const { capacity, healing } = vitalGain(rank, c.worth === undefined ? 1 : STRENGTH[c.rarity])
+    if (!run?.player) return '+' + capacity + ' max HP · heal up to ' + healing
+    const max = run.player.maxHealth + (now ? 0 : capacity)
+    const hp = Math.min(max, run.player.health + (now ? 0 : healing))
+    return number(hp) + ' HP · ' + number(max) + ' max'
+  }
 
   if (id === 'supply-rounds') return '+50% reserves · +3 charge'
   if (id === 'supply-health') return 'Heal up to 45 HP'
   if (id === 'overdrive') return '+8% base damage · +10 max HP'
-  const form = run?.hasForm?.(id)
-  const mask = tuning[slot] ?? 0,
-    a = !!(mask & 1),
-    b = !!(mask & 2)
+  if (c.kind === 'power') {
+    const path = (key: string, branch: PathId) => run?.pathRank(key, branch) ?? 0
+    return powerMetric(id as SurvivorPowerId, rank, {
+      levels: { ...run?.cardLevels, [id]: rank },
+      path, area, mask: tuning[slot] ?? 0, form: !!run?.hasForm?.(id),
+      recovery: 1 - 0.08 * branch('cycle'),
+      multiplier: (1 + POWER_QUALITY * quality) * (1 + 0.04 * Math.max(0, rank - 5)) * (1 + 0.12 * branch('focus')),
+    }).metric
+  }
   if (c.kind === 'manual') {
     const spec = WEAPON_SPECS[id as WeaponId]
     const growth = manualGrowth(id, rank, quality)
@@ -57,122 +77,42 @@ export function cardMetric(
   if (id === 'lead-home') return number(leadRange(p) + 0.5 * branch('p2')) + ' m · ' + number(3 + 0.4 * branch('p1')) + ' m wide'
   if (id === 'watch-eye') return number(rearRange(p) + branch('p1')) + ' m · ' + (branch('p2') ? 180 + 20 * branch('p2') + '° rear' : 'rear half')
   if (id === 'trail-nose') return number(scentRange(p) + 1.5 * branch('p1')) + ' m · 1 trail'
-  if (id === 'wing-guard') return number(wingDelay(p, branch('p5'))) + ' s recovery'
-  const skyBonus = (b ? 1.16 : 1) * strength * (1 + 0.04 * Math.max(0, rank - 5)) * (1 + 0.12 * branch('focus'))
-  if (id === 'lodestar')
-    return (
-      number(orbitRadius(n, branch('signature'), a)) +
-      ' m · ' +
-      (form ? '75% + 40% of ' : '') +
-      number(skyDamage(id, n) * skyBonus) +
-      ' damage'
-    )
-  if (id === 'sandclock')
-    return (
-      grains(n, branch('signature')) +
-      ' grains · ' +
-      number(grainReach(branch('technique'), a)) +
-      ' m · ' +
-      number(skyDamage(id, n) * skyBonus) +
-      ' each'
-    )
-  if (id === 'sunbee')
-    return (
-      number(beeRange(branch('signature'), a)) +
-      ' m · +' +
-      ((form ? 15 : 10) + 5 * branch('echo')) +
-      '% vs armour · ' +
-      number(beeTime(branch('technique')) / 60) +
-      ' s · ' +
-      number(skyDamage(id, n) * skyBonus) +
-      ' damage'
-    )
+  if (id === 'wing-guard') return seconds(Math.ceil(60 * wingDelay(p, branch('p5')))) + ' recovery'
   const stats: Record<string, string> = {
-    'still-hand': '−' + number(5 * p) + '% spread · ' + number((run?.steadyTicks ?? 24) / 60) + ' s',
-    'two-breaths': number(0.35 + 0.14 * p) + ' s · 35% guard',
+    scavenger: '+' + Math.round(n) + ' XP per rune · +' + number(0.4 * n + 0.22 * branch('p1')) + ' m pickup',
+    cornered: '+' + number(1.2 * p + 0.3 * branch('p1') + (low ? 0.5 * branch('p5') : 0)) +
+      '% per foe · up to ' + (8 + 2 * branch('p3')) + ' foes',
+    splinters: number((9 + 5 * (p + branch('p1'))) * (paired ? 1.4 : 1)) + ' damage · ' + number(5.2 + branch('p2')) + ' m search',
+    hourglass: seconds(Math.round(60 * (1 + 0.25 * p + (paired ? 0.5 : 0) + 0.2 * branch('p1')))) +
+      ' slow · ' + number((5.5 + 0.65 * branch('p2')) * area) + ' m radius',
+    tooth: '+' + number(4 * (p + branch('p1'))) + '% damage cap · +' + (paired ? 2 : 1) + '% per ' + (25 - 4 * branch('p2')) + ' coins',
+    momentum: '+' + number(4.5 * p + 2.5 * branch('p3')) + '% at full stride · ' +
+      number((paired ? 0.8 : 1.6) / (1 + 0.2 * branch('p1'))) + ' s to build',
+    'still-hand': '−' + number(100 * (1 - (1 - 0.05 * p) * (1 - 0.08 * branch('p2')))) + '% spread · ' + number((run?.steadyTicks ?? 24) / 60) + ' s',
+    'two-breaths': seconds(Math.round(60 * (0.35 + 0.14 * p)) + 12 * branch('p1')) + ' · ' + (35 + 5 * branch('p2')) + '% guard',
     'last-rivet': '+' + number(12 * p) + '% impact · 65–50% HP',
     conductor: number(6 + 4 * p + 3 * branch('p2')) + ' arc damage · ' + (3 + branch('p1')) + ' targets',
     windfall: '+' + number(10 * p + 15 * branch('p1')) + '% felling · +' + number(10 * p + 12 * branch('p2')) + '% impact',
     'glass-path': number(9 + 5 * p + 4 * branch('p4')) + ' damage · ' + number(0.9 + 0.15 * branch('p2')) + ' m',
-    'cinder-step': number(8 + 6 * rank + 4 * branch('p2')) + ' damage · ' + number(1.8 + rank * 0.16 + 0.2 * branch('p1')) + ' m',
-    'cold-front': number((rank === 8 ? 2 : 1) * (9 + 4 * n + 4 * branch('p3'))) + ' damage · ' + number(2 + rank * 0.3 + 0.2 * branch('p1')) + ' m',
+    'cinder-step': number(8 + 6 * rank + 4 * branch('p2')) + ' damage · ' + number((1.8 + rank * 0.16 + 0.2 * branch('p1')) * area) + ' m',
+    'cold-front': number((rank === 8 ? 2 : 1) * (9 + 4 * n + 4 * branch('p3'))) + ' damage · ' + number((2 + rank * 0.3 + 0.2 * branch('p1')) * area) + ' m',
     fault: number(12 + 6 * n + 5 * branch('p3')) + ' damage · every ' + ((rank === 8 ? 5 : 8) - branch('p1')) + ' kills',
-    lode: number(8 + 5 * n + 4 * branch('p4')) + ' damage · ' + number((rank === 8 ? 4.6 : 3) + 0.25 * branch('p1')) + ' m',
-    undertow: number(7 * n + 5 * branch('p3')) + ' damage · ' + number(5.6 + 0.35 * branch('p1')) + ' m',
+    lode: number(8 + 5 * n + 4 * branch('p4')) + ' damage · ' + number(((rank === 8 ? 4.6 : 3) + 0.25 * branch('p1')) * area) + ' m',
+    undertow: number(7 * n + 5 * branch('p3')) + ' damage · ' + number((5.6 + 0.35 * branch('p1')) * area) + ' m',
     'storm-tide': 'Water & lightning · +' + number(2.6 * (n - 1)) + '% damage',
     firestorm: 'Meteor & aura · +' + number(3 * (n - 1)) + '% damage',
     shatterpoint: '+' + number(70 + 5 * (n - 1) + 6 * branch('p1')) + '% on frozen targets',
     convergence: '+' + number(5 + 0.4 * (n - 1) + 0.3 * branch('p1')) + '% per auto',
-    'second-wind': number(20 + 10 * p) + '% recovery',
-    suture: '+' + number(p) + ' HP per reload',
-    quake:
-      (form ? '3 impacts · ' : '2 impacts · ') +
-      number(1.65 + 0.15 * n + 0.6 * branch('signature') + (a ? 0.4 : 0)) +
-      ' m radius',
-    orbit:
-      2 +
-      branch('signature') +
-      ' moons · ' +
-      number(1.35 + 0.12 * n + 0.55 * branch('echo') + (a ? 0.35 : 0)) +
-      ' m radius',
-    blades:
-      bladeCount(rank, branch('signature')) +
-      ' blades · ' +
-      number(1.95 + 0.13 * n + 0.6 * branch('technique') + (a ? 0.5 : 0)) +
-      ' m radius',
-    scythe:
-      number(3.05 + 0.2 * n + 0.55 * branch('signature') + (a ? 0.6 : 0)) +
-      ' m reach · ' +
-      number((27 + 7.5 * n) * strength * (form ? 0.9 : 1)) +
-      ' base damage',
+    'second-wind': number(Math.min(100, 20 + 10 * p + 5 * branch('p1'))) + '% recovery',
+    suture: '+' + number(p + branch('p1')) + ' HP per reload',
     dodge: number(4.5 * p + branch('p1')) + '% chance to dodge',
     span: '+' + number(7 * p + 3 * branch('p1')) + '% area',
     linger: number(10 * p + 5 * branch('p1')) + '% bleed · +' + number(12 * p) + '% damage over time',
-    pyre:
-      3 +
-      branch('signature') +
-      ' fires · ' +
-      number(1.2 + 0.08 * n + 0.45 * branch('technique') + (a ? 0.25 : 0)) +
-      ' m radius',
-    opener: '+' + number(9 * n + 5 * branch('p1')) + '% opening volley',
-    horizon: '+' + number(4 * n) + '% shot speed',
-    'reserve-core': '−' + number(1.5 * n) + '% cooldown',
-    executioner: 'Execute below ' + number(6 + 2 * p) + '% HP',
-    frenzy: Math.round(3 * p) + ' stacks · +4% rate each',
-    aura:
-      number(2.35 + 0.15 * fire('p1') + 0.3 * n + 0.4 * branch('signature') + (a ? 1 : 0)) +
-      ' m · ' +
-      number((8 + 5.2 * n + (b ? 6 : 0)) * strength) +
-      ' base damage',
-    meteor:
-      number((2.45 + 0.2 * fire('p4') + 0.32 * n + 0.45 * branch('signature') + (a ? 0.9 : 0)) * (form ? 0.69 : 1)) +
-      ' m · ' +
-      (1 + 2 * Number(!!form) + Number(b) + Number(n === 5)) +
-      (1 + 2 * Number(!!form) + Number(b) + Number(n === 5) === 1 ? ' impact' : ' impacts'),
-    waterfall:
-      number(7.5 + 0.6 * tide('p4') + 0.6 * n + 1.6 * branch('echo') + (b ? 3 : 0)) +
-      ' m · ' +
-      number(2 * (0.95 + 0.26 * n + 0.15 * tide('p2')) * (1 + 0.22 * branch('signature')) * (a ? 1.45 : 1)) +
-      ' m wide',
-    lightning:
-      2 +
-      Math.floor(n) +
-      (n === 5 ? 3 : 0) +
-      (a ? 2 : 0) +
-      branch('signature') + tide('p5') +
-      ' targets · ' +
-      number(3.8 + 0.35 * tide('p3') + 0.25 * n + (b ? 1.8 : 0) + 0.9 * branch('echo')) +
-      ' m per jump' +
-      (branch('technique') ? ' · +1 bolt' : ''),
-    nova:
-      number(4 + 0.4 * n + 0.65 * branch('signature') + (a ? 1.5 : 0)) +
-      ' m · ' +
-      number((15 + 5 * n + (b ? 12 : 0)) * strength) +
-      ' base damage',
-    rift:
-      number(4 + 0.4 * n + 0.8 * branch('echo') + (a ? 1.5 : 0)) +
-      ' m · ' +
-      (b ? '+50% pull strength' : 'Pulls in targets'),
+    opener: '+' + number(9 * n + 5 * branch('p1') + (paired ? 20 : 0)) + '% opening volley',
+    horizon: '+' + number(4 * n + 5 * branch('p1')) + '% shot speed',
+    'reserve-core': '−' + number(1.5 * n + (paired ? 5 : 0)) + '% cooldown',
+    executioner: 'Execute below ' + number(6 + 2 * p + branch('p1')) + '% HP',
+    frenzy: (Math.round(3 * p) + branch('p2')) + ' stacks · ' + (3 + 0.5 * branch('p1')) + ' s at +4% each',
     edge: '+' + number(18 * p + 4 * branch('p1')) + ' % damage',
     tempo: '+' + number(13 * p) + ' % tempo',
     pierce:
@@ -181,13 +121,8 @@ export function cardMetric(
       (Math.ceil(p) + branch('p1') === 1 ? ' enemy' : ' enemies') +
       ' per bullet' +
       (rank > 3 ? ' · +' + (rank - 3) * 2.5 + '% damage' : ''),
-    split: '+1 projectile per gun · +1 blade · +' + number(4 * p + 5 * branch('p1')) + '% side damage',
+    split: '+' + number(4 * p + 5 * branch('p1')) + '% side damage · up to ' + Math.min(rank, 3) + ' side shots',
     stride: '+' + number(9 * p + 3 * branch('p1')) + ' % speed rating',
-    vital:
-      '+' +
-      Math.round((rank > 4 ? 9 : 18) * (c.worth === undefined ? 1 : STRENGTH[c.rarity])) +
-      ' max HP · heal ' +
-      Math.round((rank > 4 ? 14 : 24) * (c.worth === undefined ? 1 : STRENGTH[c.rarity])),
     vamp: '+' + number(3 * p + 2 * branch('p1')) + ' HP every ' + ['sixth', 'fifth', 'fourth'][branch('p2')] + ' defeat',
     stock: '+' + number(8 * p + 5 * branch('p3')) + ' % special damage',
     field: '+' + number(0.65 * n + 0.18 * branch('p1')) + ' m pickup radius',
@@ -196,18 +131,18 @@ export function cardMetric(
     thorns: number(12 * n + 5 * branch('p2')) + ' damage on parry',
     shock: 1 + rank + branch('p1') + ' targets · ' + number(10 + 4 * n + 4 * branch('p3')) + ' damage',
   }
-  const shown = stats[id] ?? ''
-  // Powers whose line speaks of reach and count say what their grades add to the blow.
-  const extra = c.kind === 'power' && quality > 0.005 && !/base damage/.test(shown)
-  return (
-    shown +
-    (extra ? ' · +' + Math.round(100 * (strength - 1)) + '% damage' : '') +
-    (mask && Object.hasOwn(CIRCUITS, id) ? ' · MOD' : '')
-  )
+  return stats[id] ?? ''
 }
 
 /** What a card does, in words. How much it does depends on its grade and stands in the line below. */
 const plain: Record<string, string> = {
+  cornered: 'Nearby enemies increase your damage. Each counts once, up to the cap.',
+  splinters: 'A manual kill sends a splinter toward the nearest other foe.',
+  hourglass: 'Dash to slow nearby enemies. Bosses resist part of the slow.',
+  tooth: 'Coins found during this run increase damage in steps up to a cap.',
+  momentum: 'Running builds damage. Slowing down drains it.',
+  ravens: 'Ravens dive from foe to foe. More join at ranks 3 and 6.',
+  bell: 'Tolls push enemies outward. A great toll hits harder and travels farther.',
   edge: 'Every weapon hits harder. Rank 3 grants piercing fire and a wider katana sweep.',
   tempo: 'Attack faster. Rank 3 also speeds up reloading.',
   stride: 'Run faster and dash more often.',
@@ -215,21 +150,21 @@ const plain: Record<string, string> = {
   span: 'Wider blasts, automatic powers and katana sweeps.',
   linger: 'Weapon hits also bleed. Fire, poison and bleeding bite deeper.',
   opener: 'The first volley of a full magazine hits harder.',
-  vamp: 'Every sixth enemy defeated restores health.',
+  vamp: 'Defeating enemies periodically restores health.',
   focus: 'Every kill fills more of the special meter.',
   vital: 'A larger life bar, and some of it back at once.',
   executioner: 'Hits cut down any foe but a Warden left close to death.',
-  frenzy: 'Each kill speeds up your attacks for three seconds, and it stacks.',
+  frenzy: 'Kills stack an attack speed bonus and refresh its duration.',
   scavenger: 'Every rune is worth more XP, and loot answers from farther away.',
   'still-hand': 'Hold still to tighten gun spread. Moving or dashing resets aim.',
-  'two-breaths': 'Perfect reloads grant a short window of 35% damage resistance.',
+  'two-breaths': 'Perfect reloads grant a short window of damage resistance.',
   'last-rivet': 'Push brutes and bosses harder as they approach a plate break between 65% and 50% health.',
-  conductor: 'Waterfall conducts a single arc through up to three wet targets. Each can be struck once.',
+  conductor: 'Waterfall conducts a single arc through wet targets. Each can be struck once.',
   windfall: 'Fell trees faster. Your last hit aims the trunk. Increase its impact damage.',
-  'glass-path': 'A dash leaves three shards. They shatter together after 0.3 s. Each foe can be cut once.',
-  'fetch-find': 'Command · Call to bring home one landed drop in your aim cone. Equipment comes first.',
-  'fell-joint': 'Command · Call to strike the leg of the nearest foe on your line of aim and slow it for 2 s.',
-  'lead-home': 'Command · Call to push lesser foes aside along your aim. Clears a 3 m wide escape lane.',
+  'glass-path': 'A dash leaves shards that shatter together. Each foe can be cut once.',
+  'fetch-find': 'Command · Call to bring home landed loot in your aim cone. Equipment comes first.',
+  'fell-joint': 'Command · Call to strike the leg of the nearest foe on your line of aim and slow it.',
+  'lead-home': 'Command · Call to push lesser foes aside along your aim. Clears an escape lane.',
   'watch-eye': 'Reaction · Red rings warn of the nearest attack winding up behind your aim.',
   'trail-nose':
     'Reaction · A gold trail points to the nearest loose crafting material. It stays on the ground until collected.',
@@ -238,9 +173,9 @@ const plain: Record<string, string> = {
   horizon: 'Ranged shots travel faster and farther.',
   'cinder-step': 'Dashing ignites the ground you leave. Rank 8 ignites your landing too.',
   'cold-front': 'Finish a reload to release a freezing ring. Rank 8 doubles its damage.',
-  lode: 'Hitting cover pulls foes into the impact every 0.8 s. Evolve for a wider pull.',
+  lode: 'Hitting cover pulls foes into the impact. Evolve for a wider pull.',
   undertow: 'Each level wave draws a gravity well. Evolve to freeze the centre.',
-  fault: 'Every eighth kill fractures the ground under Liv. Evolve for every fifth.',
+  fault: 'Kills fracture the ground under Liv. Evolving reduces the kills required.',
 }
 export const cardWords = (c: CardChoice) =>
   plain[c.id] && !c.fusion ? plain[c.id]! + (c.description.match(/ \+(3 charge|12 HP)\.$/)?.[0] ?? '') : c.description

@@ -109,7 +109,7 @@ test('a pinned recipe follows the lower rank, fuses at eight and resets without 
   for (let i = 0; i < 20; i++) {
     s['drawCards']()
     assert.ok(s.cardChoices.every((c) => c.id !== 'lightning' && c.id !== 'waterfall' && c.id !== 'viper'))
-    assert.equal(new Set(s.cardChoices.map((c) => c.id)).size, 4)
+    assert.equal(new Set(s.cardChoices.map((c) => c.id)).size, 3)
   }
 })
 test('the new casts create bounded groups and have an actual rank-eight payoff', () => {

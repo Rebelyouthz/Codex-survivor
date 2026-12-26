@@ -1,282 +1,7 @@
-#modal-content.desk.reward-modal:has(.tablets) {
-  width: min(1130px, 96vw);
-  max-width: 96vw;
-  max-height: 93dvh;
-  overflow-y: auto;
-  padding-block: 15px;
-}
-#modal-content.desk.reward-modal:has(.tablets) > h2 {
-  margin-block: 2px 6px;
-}
-#modal-content.desk.reward-modal .cards.tablets {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  margin: 0;
-  gap: clamp(2px, 1vw, 20px);
-  padding: 0;
-  max-height: none;
-  overflow: visible;
-}
-#modal-content.desk.reward-modal .cards.tablets .reward-card[data-card] {
-  container-type: inline-size;
-  display: block;
-  position: relative;
-  aspect-ratio: 1/2;
-  flex: 0 0 min(31%, 34dvh, 315px);
-  height: auto;
-  min-width: 0;
-  min-height: 0;
-  border: none;
-  box-shadow: none;
-  background: none;
-  clip-path: none;
-  overflow: visible;
-  outline: none;
-  padding: 0;
-  margin: 0;
-  filter: drop-shadow(0 6px 6px #000b);
-  transition:
-    transform 0.19s,
-    filter 0.19s;
-}
-#modal-content .tablets .reward-card[data-card]::before,
-#modal-content .tablets .reward-card[data-card]::after {
-  display: none;
-}
-#modal-content.desk.reward-modal .cards.tablets .reward-card[data-card]:is(:focus-visible, :hover) {
-  transform: translateY(-4px) scale(1.025);
-  filter: drop-shadow(0 0 7px var(--rarity));
-}
-#modal-content .tablets .tablet-frame {
-  position: absolute;
-  inset: 0;
-  background-image: var(--plates);
-  background-size: 300% 100%;
-  clip-path: polygon(
-    50% 1%,
-    61% 6%,
-    75% 5%,
-    76% 10%,
-    87% 10%,
-    96% 18%,
-    94% 82%,
-    84% 90%,
-    70% 91%,
-    50% 99%,
-    31% 92%,
-    16% 90%,
-    7% 84%,
-    7% 18%,
-    15% 11%,
-    25% 10%,
-    29% 5%,
-    40% 7%
-  );
-}
-#modal-content .tablets .tablet-frame .card-icon {
-  position: absolute;
-  inset: 16.7% auto auto 17%;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  width: 66%;
-  height: 33%;
-  border-radius: 100%;
-  margin: 0;
-  padding: 0;
-  box-shadow: inset 0 0 15px #000;
-  background-color: #10101c;
-  color: var(--rarity);
-}
-#modal-content .tablets .tablet-frame .card-icon.engraved {
-  background: none;
-  border: none;
-  box-shadow: none;
-}
-#modal-content .tablets .tablet-frame .card-icon > svg {
-  width: 72%;
-  height: 72%;
-}
-.tablets .card-seal {
-  display: none;
-}
-#modal-content .tablets .tablet-seal {
-  display: grid;
-  place-items: center;
-  position: absolute;
-  top: 43%;
-  left: 41%;
-  width: 18%;
-  aspect-ratio: 1;
-  background: radial-gradient(#393431, #090910);
-  border: 1.6px solid currentColor;
-  color: var(--rarity);
-  box-shadow:
-    0 2px 6px black,
-    inset 0 0 0 3px #090a0d;
-  z-index: 3;
-  border-radius: 50%;
-}
-.tablet-seal svg {
-  width: 68%;
-  height: 68%;
-}
-#modal-content .tablets .reward-card .tablet-face {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-evenly;
-  align-items: center;
-  text-align: center;
-  position: absolute;
-  inset: 52% 12.5% 15.7%;
-  z-index: 2;
-  background: linear-gradient(90deg, transparent, #100f17ac, transparent);
-  color: #fff3dc;
-  text-shadow: 0 1px 3px black;
-  font: 600 4.65cqw/1.1 system-ui;
-  letter-spacing: 0;
-  text-transform: none;
-}
-#modal-content.desk .tablets .reward-card .tablet-face > * {
-  position: static;
-  display: block;
-  font: inherit;
-  letter-spacing: 0;
-  line-height: 1.12;
-  color: inherit;
-  padding: 0;
-  margin: 0;
-  background: none;
-  border: none;
-  width: auto;
-  white-space: normal;
-}
-#modal-content.desk .tablets .reward-card .tablet-face strong {
-  font:
-    bold 7.3cqw/1.06 Georgia,
-    serif;
-  text-transform: none;
-}
-#modal-content.desk .tablets .reward-card .tablet-face .card-stat {
-  color: #b0fbd0;
-  font-size: 5.1cqw;
-}
-#modal-content.desk .tablets .reward-card .tablet-face .card-rank {
-  display: flex;
-  gap: 4px;
-  justify-content: center;
-  flex-wrap: wrap;
-  text-transform: uppercase;
-  font-size: 4cqw;
-}
-#modal-content.desk .tablets .reward-card .tablet-face .card-rank > * {
-  display: inline;
-  color: var(--rarity);
-  font: inherit;
-  letter-spacing: 0.04em;
-}
-#modal-content.desk .tablets .reward-card .tablet-face .card-kind::before {
-  content: ' / ';
-}
-#modal-content.desk .tablets .reward-card .tablet-face .card-growth {
-  display: flex;
-  gap: 5px;
-  align-items: center;
-  justify-content: center;
-}
-#modal-content .tablets .pips i {
-  height: 2.9cqw;
-  width: 1.8cqw;
-}
-#modal-content.desk .tablets .reward-card .tablet-face .tablet-link {
-  color: #dcc49a;
-  font-size: 4.2cqw;
-}
-#modal-content.desk .tablets .reward-card .tablet-face .tablet-action {
-  color: var(--rarity);
-  text-transform: uppercase;
-  font-size: 4.1cqw;
-  letter-spacing: 0.14em;
-}
-@media (min-width: 761px) and (min-height: 551px) {
-  #modal-content.desk.reward-modal .cards.tablets:is([data-count='4'], [data-count='5']) .reward-card[data-card] {
-    flex-basis: min(23%, 32dvh);
-  }
-  #modal-content.desk.reward-modal .cards.tablets[data-count='5'] .reward-card[data-card] {
-    flex-basis: min(18.5%, 32dvh);
-  }
-}
-@media (max-width: 760px), (max-height: 550px) {
-  #modal-content.desk.reward-modal .cards.tablets.compare {
-    gap: 6px;
-  }
-  #modal-content.desk.reward-modal .cards.tablets.compare .reward-card[data-card] {
-    aspect-ratio: auto;
-    flex: 1 0 min(300px, 100%);
-    max-width: 470px;
-    height: auto;
-    min-height: 132px;
-    padding: 6px 6px 6px 25%;
-    background: linear-gradient(100deg, #19171d, #111217 48%, #17161b);
-    border: 1px solid #73604d;
-    border-left: 3px solid var(--rarity);
-    border-radius: 6px;
-  }
-  #modal-content .tablets.compare .tablet-frame {
-    width: auto;
-    height: 96%;
-    aspect-ratio: 1/2;
-    left: 12.5%;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    pointer-events: none;
-  }
-  #modal-content.desk.reward-modal .cards.tablets.compare .tablet-seal {
-    display: grid;
-    top: 66%;
-    left: calc(12.5% - 13px);
-    width: 26px;
-  }
-  #modal-content .tablets.compare .reward-card .tablet-face {
-    position: static;
-    gap: 4px;
-    font-size: 12px;
-  }
-  #modal-content.desk .tablets.compare .reward-card .tablet-face strong {
-    font-size: 18px;
-  }
-  #modal-content.desk .tablets.compare .reward-card .tablet-face .card-stat {
-    font-size: 13px;
-  }
-  #modal-content.desk .tablets.compare .reward-card .tablet-face :is(.tablet-link, .tablet-action, .card-rank) {
-    font-size: 11px;
-  }
-  #modal-content .tablets.compare .pips i {
-    height: 8px;
-    width: 5px;
-  }
-}
-dialog.refine.tablet-info[open] {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: min(93vw, 540px);
-  max-height: 90dvh;
-  padding: 18px;
-  overflow: hidden;
-  background: linear-gradient(155deg, #241e23, #101019 34%, #141419);
-  border: 1px solid var(--tone);
-  color: #fff3dd;
-}
 dialog.tablet-info header {
   flex: none;
 }
 dialog.tablet-info header h2 {
-  font:
-    700 25px Georgia,
-    serif;
   margin: 3px 0;
 }
 dialog.tablet-info section {
@@ -290,16 +15,12 @@ dialog.tablet-info section {
   padding: 10px 0;
   border-top: 1px solid #ffe4ae24;
   text-align: left;
-  font: 14px/1.4 system-ui;
 }
 .tablet-info .facts b {
   color: var(--tone);
 }
 .tablet-info h3 {
   margin: 14px 0 2px;
-  font:
-    700 19px Georgia,
-    serif;
 }
 dialog.tablet-info footer {
   display: flex;
@@ -320,36 +41,6 @@ dialog.refine.tablet-info footer button:last-child {
   color: #181217;
   background: #e6c592;
   font-weight: bold;
-}
-#modal-content.desk .tablets .reward-card .tablet-face .card-rank .card-grade {
-  background: none;
-  clip-path: none;
-  padding: 0;
-  text-shadow: 0 1px 3px #000;
-}
-#modal-content .tablets .tablet-frame .card-icon .card-seal {
-  display: none;
-}
-#modal-content .tablets [data-tablet='2'] .tablet-frame {
-  clip-path: polygon(49% 1%, 61% 8%, 81% 14%, 91% 19%, 91% 83%, 49% 99%, 6% 83%, 6% 19%, 16% 15%, 17% 14%, 36% 8%);
-}
-#modal-content .tablets [data-tablet='1'] .tablet-frame {
-  clip-path: polygon(
-    50% 1%,
-    59% 6%,
-    72% 6%,
-    76% 10%,
-    82% 10%,
-    92% 17%,
-    92% 84%,
-    50% 99%,
-    8% 84%,
-    8% 17%,
-    18% 10%,
-    24% 10%,
-    29% 6%,
-    41% 6%
-  );
 }
 .daily-wheel {
   display: flex;
@@ -418,340 +109,6 @@ dialog.refine.tablet-info footer button:last-child {
   box-shadow: 0 0 10px var(--tint);
   outline: 2px solid var(--tint);
 }
-.try-info {
-  font: 13px/1.4 system-ui;
-  color: #e3ddca;
-  text-align: center;
-  margin: 8px 0 0;
-}
-#modal:has(.try-info) {
-  background:
-    linear-gradient(#05060bd9, #0b0c11bf),
-    url('/art/zero.webp') center/cover;
-}
-#modal-content.desk.reward-modal:has(.try-info) > :is(h2, .kicker) {
-  margin-left: 0;
-  text-align: center;
-}
-#modal-content.desk.reward-modal:has(.try-info) .card-voice-controls button {
-  min-height: 40px;
-  padding: 6px 12px;
-}
-#modal-content.desk.reward-modal:has(.try-info) .card-voice-controls {
-  position: static;
-  transform: none;
-  margin: 8px auto 0;
-  height: auto;
-}
-#modal-content.desk.reward-modal .try-info {
-  margin-top: 15px;
-  line-height: 1.45;
-}
-.tablet-pager {
-  display: none;
-}
-@media (max-width: 760px), (max-height: 550px) {
-  #modal:has(.cards.tablets) {
-    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
-      max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
-  }
-  #modal-content.desk.reward-modal:has(.tablets) {
-    width: 100%;
-    max-width: 100%;
-    --rail: 12px;
-    --k: 0.23;
-    padding: 6px 7px 10px;
-    max-height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    -webkit-text-size-adjust: 100%;
-    text-size-adjust: 100%;
-  }
-  #modal-content.desk.reward-modal[data-view]:has(.try-info) > :is(.kicker, h2) {
-    margin: 0;
-    text-align: center;
-    padding: 0;
-  }
-  #modal-content.desk.reward-modal[data-view]:has(.try-info) > h2 {
-    font-size: clamp(25px, 4.4dvh, 36px);
-    line-height: 1.04;
-  }
-  #modal-content.desk.reward-modal:has(.tablets) > .kicker {
-    letter-spacing: 0.18em;
-    font-size: 10px;
-  }
-  #modal-content.desk.reward-modal .tablet-pager:not([hidden]) {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    max-width: 100%;
-    margin: 4px 0;
-  }
-  .tablet-pager button {
-    background: linear-gradient(#2c3030, #10171d);
-    border: 1px solid #816441;
-    color: #ffe1a0;
-    height: 40px;
-    min-width: 44px;
-    padding: 0 10px;
-    border-radius: 4px;
-    font:
-      26px/1 Georgia,
-      serif;
-  }
-  .tablet-pager button:last-child {
-    font: 600 13px/1 system-ui;
-    margin-left: 6px;
-  }
-  .tablet-pager output {
-    font: 600 14px/1 system-ui;
-    color: #fce5b5;
-    min-width: 46px;
-    text-align: center;
-  }
-  /* The whole tablet rotates independently of the fan layout. */
-  #modal-content.desk.reward-modal .cards.tablets:not(.compare) {
-    display: grid;
-    grid-template-columns: 100%;
-    grid-template-rows: auto;
-    justify-items: center;
-    touch-action: pan-y;
-    isolation: isolate;
-    --wide: min(74%, clamp(170px, calc(49dvh - 106px), 306px));
-    --spread: min(22vw, 110px);
-    overflow: clip;
-    padding: 4px 0;
-    gap: 0;
-  }
-  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .reward-card[data-card] {
-    grid-area: 1/1;
-    width: var(--wide);
-    max-width: none;
-    height: auto;
-    z-index: 1;
-    transition:
-      translate 0.3s ease,
-      rotate 0.3s ease,
-      scale 0.3s ease,
-      filter 0.3s ease;
-    user-select: none;
-    -webkit-user-select: none;
-    touch-action: pan-y;
-    transform: none;
-  }
-  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .reward-card[data-side='center'] {
-    z-index: 3;
-    filter: drop-shadow(0 6px 6px black);
-  }
-  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .reward-card[data-side='left'],
-  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .reward-card[data-side='right'] {
-    scale: 0.78;
-    filter: brightness(0.64) saturate(0.86);
-    translate: var(--spread) 1%;
-    rotate: 9deg;
-  }
-  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .reward-card[data-side='left'] {
-    translate: calc(-1 * var(--spread)) 1%;
-    rotate: -9deg;
-  }
-  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .reward-card[data-side='far'] {
-    visibility: hidden;
-    pointer-events: none;
-  }
-  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .reward-card[data-card]:focus-visible {
-    filter: drop-shadow(0 1px 5px var(--rarity));
-  }
-  #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls {
-    margin: 4px auto;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 4px;
-    height: auto;
-    position: static;
-  }
-  #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls button {
-    font-size: 11px;
-    min-width: 0;
-    padding: 4px 7px;
-    min-height: 40px;
-  }
-  #modal-content.desk.reward-modal:has(.tablets) .try-info {
-    margin: 6px auto 0;
-    line-height: 1.25;
-    font-size: 12px;
-  }
-  #modal-content.desk.reward-modal:has(.tablets) .rank-intro {
-    margin: 4px auto;
-    font-size: 12px;
-  }
-  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .tablet-action {
-    font-size: 4.7cqw;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .reward-card[data-card] {
-    transition: none;
-  }
-}
-#modal-content.desk.reward-modal:has(.try-info) > h2#modal-heading {
-  margin-inline: auto;
-  text-align: center;
-}
-@media (max-width: 760px), (max-height: 550px) {
-  #modal-content.desk.reward-modal .cards.tablets:not(.compare) [data-side]:not([data-side='center']) .tablet-face {
-    opacity: 0.15;
-  }
-  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .tablet-face .card-rank {
-    font-size: 4.55cqw;
-  }
-  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .tablet-face strong {
-    font-size: 7.8cqw;
-  }
-  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .tablet-face .card-stat {
-    font-size: 5.5cqw;
-    text-wrap: balance;
-  }
-  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .tablet-face .tablet-link {
-    font-size: 4.8cqw;
-  }
-  #modal-content.desk.reward-modal .cards.tablets:not(.compare) .tablet-face .card-growth {
-    font-size: 5cqw;
-  }
-  #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls button {
-    flex: 1 1 auto;
-    padding-inline: 4px;
-  }
-  #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls {
-    max-width: 410px;
-  }
-}
-@media (max-width: 760px) and (max-height: 670px) {
-  #modal-content.desk.reward-modal:has(.try-info) > .kicker {
-    display: none;
-  }
-  #modal-content.desk.reward-modal:has(.tablets) > .rank-intro {
-    font-size: 11px;
-    line-height: 1.2;
-  }
-  #modal-content.desk.reward-modal:has(.tablets) .try-info {
-    margin-top: 5px;
-    font-size: 11px;
-  }
-  #modal-content.desk.reward-modal .tablet-pager:not([hidden]) {
-    margin: 1px auto;
-  }
-}
-@media (max-width: 760px) and (max-height: 570px) and (orientation: portrait) {
-  #modal-content.desk.reward-modal:has(.try-info) h2#modal-heading {
-    display: none;
-  }
-  #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls button {
-    font-size: 10px;
-  }
-  #modal-content.desk.reward-modal:has(.tablets) .try-info {
-    font-size: 10px;
-  }
-}
-@media (orientation: landscape) and (max-height: 550px) {
-  #modal-content.desk.reward-modal[data-view]:has(.tablets:not(.compare)) {
-    display: grid;
-    grid-template-columns: 52% 1fr;
-    grid-template-rows: 1fr auto auto auto 1fr;
-    align-items: center;
-    align-content: center;
-    justify-items: center;
-    gap: 4px;
-  }
-  #modal-content.desk.reward-modal:has(.tablets:not(.compare)) > :not(.cards) {
-    grid-column: 2;
-  }
-  #modal-content.desk.reward-modal .cards.tablets:not(.compare) {
-    --wide: min(72%, calc(50dvh - 36px));
-    --spread: min(13vw, 100px);
-    grid-area: 1/1/6/2;
-    width: 100%;
-  }
-  #modal-content.desk.reward-modal[data-view]:has(.tablets:not(.compare)) > h2#modal-heading {
-    font-size: 26px;
-    margin: 0;
-    text-align: center;
-    align-self: end;
-  }
-  #modal-content.desk.reward-modal:has(.tablets:not(.compare)) > .desk-seal {
-    display: none;
-  }
-  #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls {
-    gap: 5px;
-    margin: 0;
-    justify-content: center;
-  }
-  #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls button {
-    font-size: 11px;
-    flex: auto;
-    padding-inline: 6px;
-  }
-}
-@media (min-width: 761px) and (min-height: 551px) and (max-height: 940px) {
-  #modal-content.desk.reward-modal:has(.tablets) {
-    padding-block: 8px;
-    max-height: calc(100dvh - 28px);
-  }
-  #modal-content.desk.reward-modal[data-view]:has(.tablets) > h2#modal-heading {
-    font-size: 32px;
-    margin-block: 0 6px;
-  }
-  #modal-content.desk.reward-modal[data-view]:has(.tablets) > .kicker {
-    padding-block: 2px;
-  }
-  #modal-content.desk.reward-modal .cards.tablets .reward-card[data-card] {
-    flex-basis: min(31%, calc(50dvh - 124px), 315px);
-  }
-  #modal-content.desk.reward-modal:has(.tablets) > .rank-intro {
-    margin: 4px 10px 6px 100px;
-  }
-  #modal-content.desk.reward-modal:has(.tablets) .try-info {
-    margin-top: 8px;
-  }
-}
-@media (max-width: 760px) and (orientation: portrait) {
-  #modal-content.desk.reward-modal:has(.tablets) > .desk-seal {
-    --seal: 46px;
-  }
-  #modal-content.desk.reward-modal:has(.tablets):not(:has(.try-info)) > .kicker {
-    margin: 0 0 0 53px;
-    padding: 1px 0 0;
-  }
-  #modal-content.desk.reward-modal:has(.tablets):not(:has(.try-info)) > h2#modal-heading {
-    margin: 0 0 4px 53px;
-    font-size: 28px;
-  }
-  #modal-content.desk.reward-modal:has(.rank-intro) .cards.tablets:not(.compare) {
-    --wide: min(74%, clamp(152px, calc(49dvh - 119px), 306px));
-  }
-  #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls button svg {
-    width: 13px;
-    margin-right: 2px;
-  }
-  #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls button {
-    padding-inline: 3px;
-    letter-spacing: 0;
-  }
-}
-@media (max-width: 360px) and (orientation: portrait) {
-  #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls button svg {
-    display: none;
-  }
-  #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls button {
-    font-size: 10px;
-  }
-  #modal-content.desk.reward-modal:has(.tablets) > .rank-intro {
-    line-height: 1.12;
-    padding-block: 0;
-  }
-}
-
 dialog.refine.armoury[open] {
   width: min(510px, 96vw);
   max-height: 94dvh;
@@ -799,7 +156,7 @@ dialog.refine.armoury[open] {
   display: block;
   text-align: center;
   padding: 5px;
-  min-height: 40px;
+  min-height: 44px;
   font: 600 14px var(--sans);
   color: #abf2d5;
   background: #0d2529;
@@ -821,9 +178,429 @@ dialog.refine.armoury[open] {
 }
 .armoury.refine button:not(:last-child) {
   animation: none;
-  min-height: 42px;
+  min-height: 44px;
 }
 .armoury.refine button:not(:last-child) span {
   overflow-wrap: anywhere;
   white-space: normal;
+}
+
+/* Use the safe content box for both orientation and column decisions. Rotating
+   reshapes the same buttons, including whichever one is focused or spinning. */
+body:has(#modal:not([hidden]) > .reward-modal) :is(#hud, .touch-controls, #caption) {
+  display: none !important;
+}
+#modal:has(.cards.tablets) {
+  container: hand / size;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  overflow: clip;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  background:
+    radial-gradient(ellipse at 30% 0%, #163333a8, #051217d9 62%, #040c11f5),
+    url('/art/zero.webp') center / cover;
+}
+#modal-content.desk.reward-modal:has(.tablets) {
+  display: grid;
+  grid-template: 44px minmax(0, 1fr) 44px / minmax(0, 1fr);
+  gap: 6px;
+  width: min(100%, 1160px);
+  height: min(100%, 980px);
+  max-width: none;
+  max-height: none;
+  border: none;
+  box-shadow: none;
+  background: none;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+}
+#modal-content:has(.tablets) > .desk-seal {
+  display: none;
+}
+.hand-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.hand-title::before {
+  content: '';
+  width: 36px;
+  height: 36px;
+  background: url('/meridian.svg') center / contain no-repeat;
+}
+#modal-content .hand-title h2 {
+  margin: 0;
+  color: #ffe6ad;
+  font: 700 30px/1.2 var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.035em;
+  white-space: nowrap;
+}
+.hand-title span {
+  font: 500 14px/1.2 var(--mono);
+  color: #94e5cd;
+}
+#modal-content.desk.reward-modal:has(.tablets) .card-voice-controls {
+  display: flex;
+  align-items: stretch;
+  margin: 0;
+  gap: 6px;
+  flex-wrap: nowrap;
+  width: 100%;
+}
+#modal-content.desk.reward-modal:has(.tablets) .card-voice-controls button,
+.hand-tools button {
+  flex: 1;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 5px;
+  font: 600 15px/1.05 var(--sans);
+  color: #fff3da;
+  border-radius: 6px;
+  border: 1px solid #6e897b;
+  background: linear-gradient(#22403c, #102725);
+  white-space: nowrap;
+}
+#modal-content .card-voice-controls button:is([aria-pressed=true],[data-cancel-hand]) {
+  outline: 2px solid #f7ce8a;
+  outline-offset: -3px;
+}
+#modal-content.desk.reward-modal .cards.tablets {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  max-height: none;
+  min-height: 0;
+  min-width: 0;
+  overflow: visible;
+  grid-area: 2/1/3/-1;
+}
+@container hand (orientation: landscape) {
+  #modal-content.desk.reward-modal:has(.tablets) {
+    grid-template: 44px minmax(0, 1fr) / minmax(0, 1fr) min(54%, 385px);
+    height: min(100%, 685px);
+  }
+  #modal-content.desk.reward-modal .cards.tablets {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #modal-content.desk.reward-modal .cards.tablets[data-count='4'] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+/* 4 × 132px and three gutters. At very short heights use the same two
+   rows so text stays readable even when the browser toolbar returns. */
+@container hand (orientation: landscape) and ((width < 546px) or (height < 258px)) {
+  #modal-content.desk.reward-modal .cards.tablets[data-count='4'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container hand (orientation: landscape) and (width < 610px) {
+  #modal-content .hand-title h2 { font-size: 23px }
+  .hand-title span { font-size: 12px }
+  .hand-title::before { width: 27px; height: 27px }
+}
+@container hand (orientation: landscape) and (width < 485px) {
+  .hand-title::before { display: none }
+}
+@container hand (width < 340px) or ((orientation: landscape) and (width < 570px)) {
+  #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls button {
+    font-size: 13px;
+    padding-inline: 2px;
+  }
+  .card-voice-controls button svg { display: none }
+}
+
+/* A circular window keeps the reel, glint and illustration on the same axis. */
+#modal-content.desk.reward-modal .cards.tablets .reward-card {
+  container: tablet / size;
+  --shine: color-mix(in srgb, var(--rarity) 68%, #fff8df);
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 5px 12px;
+  gap: clamp(11px, 3cqw, 26px);
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--shine) 74%, #09161e);
+  background:
+    linear-gradient(112deg, transparent 54%, #edfff90b 54%, transparent 55%),
+    repeating-linear-gradient(117deg, #a4bcc305, transparent 1px 5px),
+    radial-gradient(ellipse at left top, color-mix(in srgb, var(--shine) 15%, #16232a), #101a1f 75%);
+  box-shadow:
+    inset 0 0 0 3px #0e171c, inset 0 4px 1px #fff3da60,
+    inset 0 -6px 0 #020e14, 0 4px 8px #0006;
+  transform: none;
+  text-align: left;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#modal-content .cards.tablets .reward-card::before {
+  inset: 5px auto auto 5px;
+  width: 5px;
+  height: 5px;
+  border: 1px solid var(--shine);
+  background: #16272a;
+  transform: rotate(45deg);
+}
+#modal-content .cards.tablets .reward-card::after {
+  background: radial-gradient(ellipse at top left, color-mix(in srgb, var(--rarity) 28%, transparent), transparent 68%);
+}
+#modal-content.desk .cards.tablets .reward-card:is(:focus-visible, .pad-focus) {
+  outline: 2px solid #ffedbb;
+  outline-offset: -4px;
+}
+#modal-content.desk .cards.tablets[data-mode='banish'] .reward-card {
+  outline: 2px solid #ff937c;
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .cards.tablets .reward-card:enabled:hover,
+  .hand-tools button:enabled:hover { filter: brightness(1.13) }
+}
+#modal-content.reward-modal .cards.tablets .reward-card .card-icon {
+  width: min(25cqw, 66cqh, 165px);
+  height: auto;
+  margin: 0;
+  flex: none;
+  transform: none;
+  color: var(--shine);
+  border: 2px solid var(--shine);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px #101318, 0 0 0 3px #a48148, 0 6px 12px #020507b5,
+    inset 0 0 5px #0e0e0b;
+}
+#modal-content .cards.tablets .reward-card .card-icon:is([data-power=rift], [data-power=meteor], [data-power=lightning]) {
+  background: var(--plates) var(--plate-x, 7.26%) 24.9% / 454.55% 303.03%;
+}
+.tablets [data-power=meteor] { --plate-x: 50% }
+.tablets [data-power=lightning] { --plate-x: 92.74% }
+#modal-content .cards.tablets .tablet-face {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: 0;
+  gap: clamp(2px, 2.4cqh, 9px);
+  line-height: 1.12;
+  text-shadow: 0 2px 3px #071116;
+}
+#modal-content .cards.tablets .card-rank {
+  padding: 0;
+  color: var(--shine);
+  font: 700 clamp(12px, 4cqw, 17px)/1.12 var(--display);
+  letter-spacing: 0.05em;
+  gap: 0;
+}
+#modal-content .cards.tablets .card-rank > * {
+  padding: 0;
+  background: none;
+  clip-path: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+.tablets .card-kind::before { content: ' · '; white-space: pre }
+#modal-content .cards.tablets .tablet-face strong {
+  color: #fff0ce;
+  font: 700 clamp(18px, 6.7cqw, 38px)/1.18 var(--display);
+  letter-spacing: 0;
+}
+#modal-content .cards.tablets .card-stat {
+  font: 700 clamp(13px, 4.7cqw, 23px)/1.25 var(--sans);
+  color: #adf5d2;
+}
+#modal-content .cards.tablets .card-extra {
+  color: #e2ece4;
+  font: 500 clamp(13px, 3.8cqw, 18px)/1.23 var(--sans);
+}
+#modal-content .cards.tablets .card-growth {
+  font: 500 clamp(12px, 3.6cqw, 16px)/1.26 var(--mono);
+  padding: 0;
+  margin: 0;
+  color: var(--shine);
+  align-items: center;
+}
+#modal-content .cards.tablets .pips { gap: 1px; transform: none }
+.tablets .pips i { width: 6px; height: 7px; clip-path: polygon(30% 0, 100% 0, 70% 100%, 0 100%) }
+#modal-content .tablets :is(.tablet-link,.tablet-action) { display: none }
+@container hand (orientation: landscape) {
+  #modal-content.desk.reward-modal .cards.tablets .reward-card {
+    flex-direction: column;
+    text-align: center;
+    justify-content: center;
+    padding: 8px 6px 10px;
+    gap: clamp(7px, 3cqh, 20px);
+  }
+  #modal-content .cards.tablets .tablet-face, #modal-content .cards.tablets .card-rank {
+    align-items: center;
+    justify-content: center;
+    gap: clamp(3px, 1.6cqh, 10px);
+  }
+  #modal-content .cards.tablets .card-rank {
+    gap: 0;
+    font-size: clamp(12px, 7cqw, 17px);
+    letter-spacing: 0.025em;
+  }
+  #modal-content .cards.tablets .tablet-face strong { font-size: clamp(17px, 12cqw, 37px) }
+  #modal-content .cards.tablets .card-stat { font-size: clamp(13px, 9cqw, 22px) }
+  #modal-content .cards.tablets .card-extra { font-size: clamp(13px, 8cqw, 18px) }
+  #modal-content .cards.tablets .card-growth { font-size: clamp(12px, 6.6cqw, 16px) }
+  #modal-content.reward-modal .cards.tablets .reward-card .card-icon {
+    width: min(67cqw, 34cqh, 218px);
+  }
+}
+@container hand (orientation: landscape) and ((width < 546px) or (height < 258px)) {
+  #modal-content.desk.reward-modal .cards.tablets[data-count='4'] .reward-card {
+    flex-direction: row;
+    justify-content: flex-start;
+    padding: 4px 10px;
+    text-align: left;
+    gap: 10px;
+  }
+  #modal-content .cards.tablets[data-count='4'] .tablet-face {
+    align-items: flex-start;
+  }
+  #modal-content.reward-modal .cards.tablets[data-count='4'] .reward-card .card-icon {
+    width: min(22cqw, 54cqh);
+  }
+  #modal-content .cards.tablets[data-count='4'] .tablet-face strong { font-size: clamp(16px, 7cqw, 24px) }
+  #modal-content .cards.tablets[data-count='4'] .card-stat { font-size: 13px }
+  #modal-content .cards.tablets[data-count='4'] .card-rank { font-size: 12px }
+}
+@container tablet (width < 155px) {
+  #modal-content .cards.tablets .card-stat,
+  #modal-content .cards.tablets .card-extra { font-family: var(--display); font-size: 15px }
+  .tablets .card-growth .pips { display: none }
+}
+@container hand (orientation: landscape) {
+  @container tablet (115px <= height < 255px) {
+    #modal-content.reward-modal .cards.tablets .reward-card .card-icon { width: min(60cqw, 30cqh) }
+    #modal-content .cards.tablets .card-rank { font-size: clamp(12px, 6cqh, 15px) }
+    #modal-content .cards.tablets .tablet-face strong { font-size: clamp(17px, min(12cqw, 10cqh), 23px) }
+    #modal-content .cards.tablets .card-stat { font: 600 clamp(14px, 8cqh, 17px)/1.16 var(--display) }
+    #modal-content .cards.tablets .card-extra { font-size: 13px }
+  }
+  @container tablet (height < 192px) {
+    #modal-content .cards.tablets .card-extra { display: none }
+  }
+}
+@container tablet (height < 115px) {
+  #modal-content .cards.tablets .tablet-face { gap: 2px }
+  #modal-content .cards.tablets .card-rank { font-size: 12px }
+  #modal-content .cards.tablets .tablet-face strong { font-size: 18px }
+  #modal-content .cards.tablets .card-stat { font-size: 13px }
+  #modal-content .cards.tablets .card-extra { font-size: 13px }
+  #modal-content .cards.tablets .card-growth { font-size: 12px }
+}
+@container tablet (height < 98px) {
+  #modal-content .cards.tablets .card-extra { display: none }
+  #modal-content .cards.tablets .tablet-face { gap: 1px }
+  #modal-content .cards.tablets .tablet-face strong { font-size: 17px }
+  #modal-content .cards.tablets .card-stat { font: 600 14px/1.15 var(--display) }
+}
+@container tablet (height < 78px) {
+  #modal-content .cards.tablets .card-growth { font-size: 11px }
+  #modal-content .cards.tablets .tablet-face strong { font-size: 16px }
+  #modal-content .cards.tablets .card-rank { font-size: 11px }
+}
+@container tablet (height > 420px) and (width > 175px) {
+  #modal-content .cards.tablets :is(.tablet-link,.tablet-action) {
+    display: block;
+    font: 500 14px/1.2 var(--sans);
+    color: #efdab0;
+  }
+  #modal-content .cards.tablets .tablet-action {
+    color: var(--shine);
+    font: 700 15px/1.2 var(--display);
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    margin-top: 6px;
+  }
+}
+#modal-content.desk.reward-modal .try-info {
+  position: absolute;
+  top: 50px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.hand-tools[open] {
+  display: grid;
+  width: min(92vw, 355px);
+  gap: 7px;
+  padding: 16px;
+  color: #ffe6ae;
+  background: linear-gradient(145deg, #1d3535, #0a161c);
+  border: 1px solid #a68e67;
+  border-radius: 9px;
+}
+.hand-tools::backdrop { background: #02080dda }
+.hand-tools h2 { font: 700 29px/1 var(--display); margin: 0 }
+.hand-tools p { font: 400 15px/1.38 var(--sans); color: #d3ebe3; margin: 4px 0 }
+.hand-tools footer button { width: 100%; color: #281f0f; background: #efcf97 }
+@media (orientation: landscape) and (max-height: 400px) {
+  .hand-tools[open] { width: min(95vw, 500px); grid-template-columns: 1fr 1fr; padding: 9px }
+  .hand-tools :is(h2,p) { grid-column: 1/-1 }
+  .hand-tools p { font-size: 13px }
+}
+
+/* The inspection scrolls between a fixed title and actions. */
+dialog.refine.tablet-info[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--tone);
+  --edge-x: max(8px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --edge-y: max(8px, env(safe-area-inset-top), env(safe-area-inset-bottom));
+  width: min(540px, 100vw - 2 * var(--edge-x));
+  max-height: calc(100dvh - 2 * var(--edge-y));
+  gap: 9px;
+  padding: clamp(10px, 2.4dvh, 18px);
+  border-radius: 12px;
+  border-color: color-mix(in srgb, var(--tone) 80%, #f8eaca);
+  background: radial-gradient(ellipse at 0% 0%, color-mix(in srgb, var(--tone) 11%, #16282e), #08171a 62%);
+  color: #fff3da;
+  box-shadow: inset 0 0 0 3px #020e14, 0 20px 70px #000b;
+}
+dialog.refine.tablet-info header h2,
+dialog.refine.tablet-info h3 {
+  font: 700 27px/1.1 var(--display);
+  letter-spacing: 0.015em;
+  color: #ffe8b5;
+}
+dialog.refine.tablet-info h3 { font-size: 22px }
+dialog.refine.tablet-info .facts {
+  font: 500 15px/1.35 var(--sans);
+  overflow-wrap: anywhere;
+}
+.tablet-info .facts span { color: #dce8df }
+.tablet-info summary {
+  min-height: 44px;
+  line-height: 44px;
+  color: #f7d198;
+  cursor: pointer;
+}
+dialog.refine.tablet-info footer {
+  flex: none;
+}
+dialog.refine.tablet-info footer button {
+  font: 600 15px/1.12 var(--sans);
+  border-radius: 5px;
+  animation: none;
+}
+@media (max-height: 400px), (max-width: 380px) {
+  dialog.refine.tablet-info header { gap: 7px; padding: 0 }
+  dialog.refine.tablet-info header h2 { font-size: 22px }
+  dialog.refine.tablet-info header small { font-size: 11px; letter-spacing: 0.06em }
+  dialog.refine.tablet-info header svg { width: 36px; height: 36px }
 }

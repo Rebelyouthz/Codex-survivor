@@ -1,0 +1,154 @@
+"""Chromium + Python Playwright, against a local Vite dev server. No profile is loaded."""
+from playwright.sync_api import sync_playwright
+from pathlib import Path
+import re
+import sys
+
+# CSS pixel viewport and simulated top, horizontal and bottom device insets.
+SCREENS = [
+    (320, 568, 8, 8, 8), (320, 486, 8, 8, 8), (360, 640, 8, 8, 8),
+    (375, 667, 20, 8, 8), (390, 844, 47, 8, 34), (390, 665, 47, 8, 34),
+    (430, 932, 59, 8, 34), (568, 320, 8, 8, 8), (568, 260, 8, 44, 21),
+    (667, 375, 8, 8, 8), (844, 390, 8, 47, 21), (932, 430, 8, 59, 21),
+    (800, 320, 8, 38, 21), (768, 1024, 24, 8, 20), (1280, 720, 8, 8, 8),
+]
+
+with sync_playwright() as playwright:
+    browser = playwright.chromium.launch(executable_path='/usr/bin/chromium', args=['--no-sandbox'])
+    page = browser.new_page(viewport={'width': 390, 'height': 844}, has_touch=True, reduced_motion='reduce')
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    origin = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:5173'
+    page.goto(origin.rstrip('/') + '/cards.html')
+    page.wait_for_selector('.tablet-face')
+    page.set_default_timeout(4000)
+    # Use the same CSS cascade as the game without starting its 3D renderer.
+    sheets = re.findall(r"import './([^']+\.css)'", Path('src/boot.ts').read_text())
+    page.evaluate("""async sheets => {
+      const css = await Promise.all([...sheets,'expeditionMap.css','tablet.css'].map(
+        s => fetch('/src/' + s + '?direct').then(r=>r.text())))
+      document.querySelectorAll('style').forEach(e=>e.remove())
+      const style=document.createElement('style')
+      style.textContent=css.join('\\n')
+      document.head.append(style)
+      const inset=document.createElement('style')
+      inset.id='inset'
+      document.head.append(inset)
+      const {CombatSim}=await import('/src/combat.ts')
+      const {handTools}=await import('/src/handTools.ts')
+      window.grid=document.querySelector('.tablets')
+      window.actions=document.querySelector('.card-voice-controls')
+      actions.remove()
+      window.run=new CombatSim({seed:321,profileLevel:9})
+      run.banishes=1
+      run.rerolls=2
+      window.locked=false
+      handTools(grid,run,()=>{},()=>{},()=>locked)
+      document.querySelector('.hand-title span').textContent='Lv 3'
+      const hud=document.createElement('section')
+      hud.id='hud'
+      const sticks=document.createElement('div')
+      sticks.className='touch-controls'
+      document.body.append(hud,sticks)
+      await document.fonts.ready
+    }""", sheets)
+    for count in (3, 4):
+        if count == 4:
+            page.evaluate("actions.querySelector('#another').click()")
+            page.wait_for_selector('[data-count="4"]')
+        page.evaluate("window.original=Array.from(grid.children); original[1].focus()")
+        for width, height, top, side, bottom in SCREENS:
+            page.set_viewport_size(dict(width=width, height=height))
+            failures = page.evaluate("""async ([n,t,s,b])=>{
+              document.querySelector('#inset').textContent='#modal {padding:'+t+'px '+s+'px '+b+'px !important}'
+              await document.fonts.ready
+              const errors=[], box=e=>e.getBoundingClientRect()
+              if (grid.children.length!==n || original.some((e,i)=>e!==grid.children[i])) errors.push('changed cards')
+              if (document.activeElement!==original[1]) errors.push('lost focus')
+              const wide=innerWidth-2*s>innerHeight-t-b
+              const square=n===4 && (innerWidth-2*s<546 || innerHeight-t-b<258)
+              const cols=wide?(square?2:n):1
+              if(new Set(original.map(e=>box(e).left)).size!==cols) errors.push('columns')
+              if(document.querySelector('#hud').offsetWidth || document.querySelector('.touch-controls').offsetWidth)
+                errors.push('HUD')
+              for(const e of document.querySelectorAll('button,.tablet-face,.tablet-face>*,.card-icon,.hand-title>*')){
+                const r=box(e)
+                if(!r.height) continue
+                const card=e.closest('[data-card]')
+                const bounds=card?box(card):box(document.querySelector('#modal-content'))
+                if(r.top<Math.max(t,bounds.top)-.1 || r.bottom>Math.min(innerHeight-b,bounds.bottom)+.1 ||
+                   r.left<Math.max(s,bounds.left)-.1 || r.right>Math.min(innerWidth-s,bounds.right)+.1 ||
+                   e.scrollWidth>e.clientWidth+1 || e.scrollHeight>e.clientHeight+1)
+                  errors.push('overflow '+e.className+' '+e.textContent)
+                if(e.matches('button')){
+                  if(r.width<44 || r.height<44) errors.push('small target')
+                  for(const [x,y] of [[.5,.5],[.12,.17],[.88,.83],[.88,.17],[.12,.83]])
+                    if(document.elementFromPoint(r.x+x*r.width,r.y+y*r.height)?.closest('button')!==e)
+                      errors.push('obstructed '+e.textContent)
+                }
+              }
+              for(const e of original){
+                for(const selector of ['.card-icon','.card-grade','.card-kind','strong','.card-stat','.card-growth']){
+                  const el=e.querySelector(selector)
+                  if(!box(el).height) errors.push('hidden '+selector)
+                  const size=parseFloat(getComputedStyle(el).fontSize)
+                  if((selector==='strong' && size<16)||(selector==='.card-stat' && size<13)) errors.push('font')
+                }
+              }
+              return errors
+            }""", [count, top, side, bottom])
+            assert not failures, (width, height, count, failures)
+        print(count, 'cards,', len(SCREENS), 'viewports OK')
+
+    # The same element retains keyboard focus on return and on a change of input method.
+    page.set_viewport_size(dict(width=568, height=260))
+    page.evaluate("document.querySelector('#inset').textContent='#modal{padding:8px 44px 21px!important}'")
+    page.emulate_media(reduced_motion='no-preference')
+    page.evaluate("actions.querySelector('#replay').click()")
+    page.wait_for_selector('.spinning')
+    page.evaluate("grid.querySelector('[data-card=meteor]').click()")
+    assert not page.locator('.spinning,dialog[open]').count()
+    page.evaluate("window.original=Array.from(grid.children)")
+    page.emulate_media(reduced_motion='reduce')
+    page.locator('[data-card=meteor]').tap()
+    page.wait_for_selector('.tablet-info[open]')
+    page.keyboard.press('Escape')
+    page.wait_for_selector('.tablet-info', state='detached')
+    page.wait_for_function('document.activeElement===original[1]')
+    page.keyboard.press('Enter')
+    page.locator('.tablet-info [value=back]').click()
+    page.wait_for_selector('.tablet-info', state='detached')
+    page.wait_for_function('document.activeElement===original[1]')
+    page.evaluate("""async()=>{
+      const {PadMenus}=await import('/src/pad.ts')
+      const pad={index:0,connected:true,axes:[0,0,0,0],buttons:Array.from({length:16},()=>({pressed:false}))}
+      Object.defineProperty(navigator,'getGamepads',{value:()=>[pad]})
+      const menus=new PadMenus(()=>{})
+      window.press=i=>{
+        pad.buttons[i].pressed=true
+        menus.update(performance.now())
+        pad.buttons[i].pressed=false
+        menus.update(performance.now())
+      }
+    }""")
+    page.evaluate('press(0)')
+    page.wait_for_selector('.tablet-info[open]')
+    page.evaluate('press(1)')
+    page.wait_for_selector('.tablet-info', state='detached')
+    page.wait_for_function('document.activeElement===original[1]')
+    page.evaluate('press(13)')
+    assert page.evaluate('document.activeElement===original[3]')
+    page.get_by_role('button', name='More').tap()
+    page.get_by_role('button', name='Banish · 1').tap()
+    assert page.evaluate("grid.dataset.mode==='banish'")
+    page.evaluate('press(1)')
+    assert page.evaluate("!grid.dataset.mode")
+    page.get_by_role('button', name='Listen').tap()
+    assert page.evaluate("grid.dataset.mode==='listen'")
+    page.get_by_role('button', name='Cancel').tap()
+    page.evaluate('locked=true')
+    page.get_by_role('button', name='More').tap()
+    assert not page.locator('dialog[open]').count()
+    assert not errors, errors
+    print('Touch, keyboard, controller, toolbar modes and lock OK')
+    browser.close()

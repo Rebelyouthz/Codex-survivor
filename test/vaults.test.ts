@@ -108,14 +108,14 @@ test('each kitchen guest clears only its own copies and returns to a paused surf
   assert.ok(sim.countercall && !sim.chalkFracture)
   assert.equal(sim.tick, 0)
 })
-test('mirror IV is reversible, unique, and excludes the calling hand', () => {
+test('last-card mirror is reversible, unique, and excludes the calling hand', () => {
   const sim = new CombatSim({ ...heroKit(campaign()), countercall: true })
   sim.status = 'cards'
   sim.level = 5
   sim['drawCards']()
   const first = sim.cardChoices.slice()
   assert.ok(sim.flipFourth())
-  assert.ok(!first.find((f) => f.id === sim.cardChoices[3].id))
+  assert.ok(!first.find((f) => f.id === sim.cardChoices.at(-1)!.id))
   assert.ok(sim.flipFourth())
   assert.deepEqual(sim.cardChoices, first)
   sim.level = 15

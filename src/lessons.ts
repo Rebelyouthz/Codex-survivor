@@ -63,7 +63,7 @@ export const examples: Partial<Record<Skill, string>> = {
   convergence: 'Rank 1 · 3 powers → +15%',
   quickening: 'Rank 7 of 8 · look for the final pick',
   'second-look': '1 redraw · resets on deployment',
-  'wide-draw': 'Profile run · 4 → 5 choices',
+  'wide-draw': 'Profile run · 3 → 4 choices',
   apex: 'Rank 8 · ×1.25 damage · ×0.90 wait',
   sling: '50 reserve rounds → 56',
   headhunter: 'Central hits · +10 percentage points',

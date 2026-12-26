@@ -1,0 +1,164 @@
+import { DIVE, FLOCK, GRASP, HEX_ARM, TOLL_SPEED } from './arsenal.ts'
+import type { SurvivorPowerId } from './combat.ts'
+import { beeRange, beeTime, grainReach, grains, orbitRadius, skyDamage, skyWait } from './eclipse.ts'
+import { fused } from './mastery.ts'
+import { powerWeight, type PathId } from './refinement.ts'
+import { bladeCount, REAP_TICKS } from './steel.ts'
+
+export const value = (n: number) => String(Number(n.toFixed(2)))
+export const metres = (n: number) => value(n) + ' m'
+export const seconds = (ticks: number) => value(ticks / 60) + ' s'
+
+/** Capacity and healing are independent, and only the latter is clipped by missing health. */
+export function vitalGain(rank: number, strength: number) {
+  return {
+    capacity: Math.round((rank > 4 ? 9 : 18) * strength),
+    healing: Math.round((rank > 4 ? 14 : 24) * strength),
+  }
+}
+
+type PowerView = {
+  levels: Readonly<Record<string, number>>
+  path: (id: string, key: PathId) => number
+  form: boolean
+  mask: number
+  area: number
+  multiplier: number
+  recovery: number
+}
+
+/** Common display model for the face, rank table, inspection and individual path previews.
+ * Damage is per contact, before enemy modifiers. Only the attack's actual cast clock is rounded. */
+export function powerMetric(id: SurvivorPowerId, rank: number, view: PowerView) {
+  const { levels, path, form, mask, area, multiplier, recovery } = view
+  const n = powerWeight(rank)
+  const sig = path(id, 'signature'), tech = path(id, 'technique'), echo = path(id, 'echo')
+  const wide = !!(mask & 1), strong = !!(mask & 2)
+  const tuned = strong ? 1.16 : 1
+  const evolved = tuned * (n === 5 ? 1.15 : 1)
+  const paired = fused(levels, id)
+  const radius = (r: number) => metres(r * area)
+  const result = (base: number, ticks: number, unit: string, summary: string, trigger: string, details = '') => {
+    const damage = base * multiplier
+    const wait = recovery === 1 ? Math.ceil(ticks) : Math.round(ticks * recovery)
+    const interval = id === 'blades' && n === 5 ? 'Always active' : seconds(wait)
+    const metric = value(damage) + ' ' + unit + ' · ' + summary
+    const facts = [
+      ['Trigger', trigger],
+      ['Hit', value(damage) + ' ' + unit + ' · ' + value(base) + ' base · before target modifiers'],
+      ['Recovery', interval],
+    ]
+    if (details) facts.push(['Effect', details])
+    return { metric, damage, interval, facts }
+  }
+  const nearest = 'Nearest foe within 13 m'
+  switch (id) {
+    case 'ravens': {
+      const count = Math.min(FLOCK, 2 + Number(rank >= 3) + Number(rank >= 6) + sig + Number(wide) + Number(paired))
+      return result((12 + 3.5 * n) * tuned, Math.round(150 - 8 * n), 'per dive', count + ' ravens',
+        'Foes within 10 m · ' + seconds(DIVE) + ' per dive',
+        'Up to ' + (2 + Math.floor(n / 2) + 2 * tech) + ' dives per raven · 5.5 m between targets')
+    }
+    case 'hands': {
+      const hold = 0.75 + 0.1 * n + 0.5 * tech + 0.5 * Number(paired)
+      return result((15 + 4.6 * n) * tuned, Math.round(250 - 15 * n), 'damage',
+        radius(1.9 + 0.16 * n + 0.45 * sig + (wide ? 0.4 : 0)) + ' radius',
+        'Crowd within ' + metres(Math.sqrt(90)) + ' · strikes after ' + seconds(GRASP),
+        value(hold) + ' s root · bosses and kings take damage but resist the hold')
+    }
+    case 'totem':
+      return result((11 + 3.3 * n) * tuned * (paired ? 1.25 : 1), Math.round(500 - 22 * n), 'per shot',
+        seconds(Math.round((40 - 2.6 * n) * (tech ? 0.75 : 1))) + ' per volley',
+        'Foe within 12 m · first shot after ' + seconds(26) + ' · lasts ' + seconds(wide ? 510 : 390),
+        'Poison · ' + (1 + sig) + (sig ? ' targets' : ' target') + ' within ' + metres(8 * Math.sqrt(area)))
+    case 'hexes':
+      return result((18 + 5.4 * n) * tuned, Math.round(62 - 4 * n), 'per burst',
+        (4 + Math.floor(n) + 2 * sig) + ' signs',
+        'Move ' + metres(Math.sqrt(1.5)) + ' between signs · arms in ' + seconds(HEX_ARM) + ' · lasts 11 s',
+        'Foe within 0.95 m · fire burst over ' + radius(1.6 + 0.4 * tech + (wide ? 0.3 : 0) + 0.4 * Number(paired)))
+    case 'bell': {
+      const r = 4.9 + 0.35 * n + 0.9 * sig + Number(wide)
+      const great = (14 + 4.3 * n) * tuned * (paired ? 1.2 : 1) * multiplier * 1.8
+      return result((14 + 4.3 * n) * tuned * (paired ? 1.2 : 1), Math.round(262 - 15 * n), 'per toll',
+        radius(r) + ' reach', 'Foe within 6.5 m · wave travels at ' + TOLL_SPEED + ' m/s',
+        'Every ' + (tech ? 'second' : 'third') + ' toll reaches ' + radius(r + 1.4) + ' · ' +
+        (form ? value(great * 0.7) + ' out + ' + value(great * 0.45) + ' back' : value(great) + ' damage'))
+    }
+    case 'meteor': {
+      const r = meteorRadius(n, path, wide, form, area)
+      const raw = 53 + 10 * n
+      const extra = [
+        form ? '3 stones · ' + value(raw * 1.05 * multiplier) + ' combined cap per foe' : '',
+        strong ? 'echo ' + value(raw * 0.72 * multiplier) + ' after 0.35 s' : '',
+        n === 5 ? 'extra hit ' + value(66 * multiplier) + ' over ' + radius(2.7) : '',
+      ]
+      const hit = result(raw * (form ? 0.62 : 1), 298 - 19 * n, form ? 'per stone' : 'damage',
+        metres(r) + ' radius', nearest + ' · impact after ' + seconds(19),
+        ['−12% per metre · minimum 55%', ...extra].filter(Boolean).join(' · '))
+      if (echo) hit.facts.push(['Aftershock', value(raw * 0.22 * multiplier) + ' damage · ' + radius(2.1) + ' radius · 0.5 s later'])
+      return hit
+    }
+    case 'lightning': {
+      const tide = (key: PathId) => path('storm-tide', key)
+      const fast = (levels.waterfall >= 3 && rank >= 3) || (levels.waterfall > 0 && levels['storm-tide'] > 0)
+      const count = 2 + Math.floor(n) + (n === 5 ? 3 : 0) + (wide ? 2 : 0) + sig + tide('p5')
+      return result(17 + 6 * n, (fast ? 142 : 207) - 14 * n, 'first hit', count + ' targets',
+        nearest + ' · ' + metres(3.8 + 0.35 * tide('p3') + 0.25 * n + (strong ? 1.8 : 0) + 0.9 * echo) + ' per jump',
+        '−11% per jump · minimum 55%' + (tech ? ' · extra bolt at 45%' : '') + (fast ? ' · Waterfall synergy active' : ''))
+    }
+    case 'waterfall': {
+      const reach = 7.5 + 0.6 * path('storm-tide', 'p4') + 0.6 * n + 1.6 * echo + (strong ? 3 : 0)
+      const width = 2 * (0.95 + 0.26 * n + 0.15 * path('storm-tide', 'p2')) * (1 + 0.22 * sig) * (wide ? 1.45 : 1)
+      return result(12 + 5 * n, 222 - 16 * n, 'damage', radius(width) + ' wide',
+        'Nearest foe within ' + (strong ? 11 : 8) + ' m · ' + metres(reach) + ' lane',
+        'Pushes every foe in the lane' + (form ? ' · split wave 60% per side, 110% cap' : ''))
+    }
+    case 'rift':
+      return result(15 + 5 * n, 245 - 15 * n, 'damage',
+        radius((4 + 0.4 * n + 0.8 * echo + (wide ? 1.5 : 0)) * (form ? 0.7 : 1)) + ' radius', nearest,
+        (paired ? 'Fire' : 'Electric') + ' · pulls all foes inward' + (tech ? ' · +25% within 2 m' : ''))
+    case 'nova':
+      return result((15 + 5 * n + (strong ? 12 : 0)) * (form ? 0.7 : 1), 245 - 15 * n, 'damage',
+        radius(4 + 0.4 * n + 0.65 * sig + (wide ? 1.5 : 0)) + ' radius', nearest + ' · centred on Liv',
+        'Ice · all foes in range' + (echo ? ' · +22% in the outer third' : '') + (form ? ' · 70% then 45% on marked foes' : ''))
+    case 'aura': {
+      const r = 2.35 + 0.15 * path('firestorm', 'p1') + 0.3 * n + 0.4 * sig + Number(wide)
+      return result(8 + 5.2 * n + (strong ? 6 : 0), 83 - 6 * n, 'per pulse', radius(r) + ' radius',
+        'Pulses around Liv even without a target', 'All foes in range' + (echo ? ' · every third pulse reaches ' + radius(r + 1.1) : ''))
+    }
+    case 'orbit':
+      return result((10 + 3.1 * n) * evolved, 96 - 7 * n, 'per moon', (2 + sig) + ' moons', nearest,
+        radius(1.35 + 0.12 * n + 0.55 * echo + (wide ? 0.35 : 0)) + ' ice radius each')
+    case 'pyre':
+      return result((12 + 3 * n) * evolved, 184 - 10 * n, 'per fire', (3 + sig) + ' fires', nearest,
+        radius(1.2 + 0.08 * n + 0.45 * tech + (wide ? 0.25 : 0) + 0.35 * Number(paired)) + ' radius · 2.35 m apart' + (echo ? ' · +50% first burst' : ''))
+    case 'quake':
+      return result((22 + 5 * n) * evolved * (paired ? 1.2 : 1), 195 - 11 * n, 'first hit',
+        radius(1.65 + 0.15 * n + 0.6 * sig + (wide ? 0.4 : 0)) + ' radius', nearest,
+        metres(3.5 - 1.2 * echo) + ' to next impact · ' + (form ? 'two hits sharing a ' : '') + value(70 + 24.5 * tech) + '%' + (form ? ' cap' : ' damage'))
+    case 'blades': {
+      const duration = 230 + 18 * Math.floor(n)
+      return result((7.5 + 2.7 * n) * tuned, duration + 190 - 16 * n, 'per contact',
+        bladeCount(rank, sig + Number(levels.split > 0)) + ' blades', nearest,
+        radius(1.95 + 0.13 * n + 0.2 * path('span', 'p5') + 0.6 * tech + (wide ? 0.5 : 0)) + ' orbit · ' + (n === 5 ? 'permanent' : seconds(duration)))
+    }
+    case 'scythe':
+      return result((27 + 7.5 * n) * tuned * (form ? 0.9 : 1), 178 - 11 * n, 'per sweep',
+        radius(3.05 + 0.2 * n + 0.55 * sig + (wide ? 0.6 : 0)) + ' reach', nearest + ' · ' + seconds(REAP_TICKS) + ' sweep',
+        'Executes lesser foes below ' + (12 + 10 * echo) + '% HP' + (tech ? ' · 60% on return' : ''))
+    case 'lodestar':
+      return result(skyDamage(id, n) * tuned * (form ? 0.75 : 1), skyWait(id, n), 'first hit',
+        radius(orbitRadius(n, sig, wide)) + ' radius', '12 m search · 0.4 s drop', form ? '75% out · 40% back · push once' : '')
+    case 'sandclock':
+      return result(skyDamage(id, n) * tuned, skyWait(id, n), 'per grain', grains(n, sig) + ' grains',
+        'Nearest foe within ' + metres(grainReach(tech, wide)), 'Up to two grains per foe each way')
+    case 'sunbee':
+      return result(skyDamage(id, n) * tuned, skyWait(id, n), 'damage', metres(beeRange(sig, wide)) + ' range',
+        'One target · favours armour · 0.3 s flight', '+' + ((form ? 15 : 10) + 5 * echo) + '% vs armour for ' + seconds(beeTime(tech)))
+  }
+}
+
+export function meteorRadius(n: number, path: PowerView['path'], wide: boolean, form: boolean, area: number) {
+  return (2.45 + 0.2 * path('firestorm', 'p4') + 0.32 * n + 0.45 * path('meteor', 'signature') + (wide ? 0.9 : 0)) *
+    (form ? 0.69 : 1) * area
+}
