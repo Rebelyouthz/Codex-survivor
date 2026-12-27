@@ -183,7 +183,7 @@ const weaponArt = {
   // Echo the scope, brass collars and violet focusing crystal of the Glass Rifle.
   glassgun:
     group(
-      'rotate(-38 32 32)',
+      'translate(3.5 2) rotate(-38 32 32)',
       paint('233055', 'M-3 21H13L16 17H36L40 21H60V32H38L35 39H25V33H20L16 46H6L10 31-4 38Z') +
         paint('785038', 'M-3 21H11L9 29-4 36Z') +
         paint('5372a6', 'M12 21H38V28H20L9 32ZM8 43 12 33H16L13 43Z') +
@@ -196,7 +196,7 @@ const weaponArt = {
     ) + mirroredShine,
   harpoon:
     group(
-      'translate(1 -2) rotate(-38 32 32)',
+      'translate(5 -2) scale(.98) rotate(-38 32 32)',
       paint('233954', 'M-1 18H39V35H28L30 46H19L17 35H13L8 46H-2L2 34-3 30Z') +
         paint('49647e', 'M-2 19H31V27H10L1 32-2 30ZM-1 44 3 35H9L4 44Z') +
         paint('f46a24', 'M15 20H44V33H15ZM19 35H26L28 43H21Z') +
@@ -217,7 +217,7 @@ const weaponArt = {
   // Four bolts fanning out of the three icy barrels distinguish this from Rime.
   shard:
     group(
-      'rotate(-23 32 32)',
+      'translate(1 0) rotate(-23 32 32)',
       paint('263d79', 'M3 19H27L35 14H41V39H28L30 49H20L17 38H13L8 51H-2L3 36-1 30Z') +
         paint('476bc2', 'M3 19H23V32H9L3 36-1 30ZM3 40H9L5 49H0Z') +
         paint('64ddff', 'M4 19H21V25H1ZM21 38H26L28 46H22ZM27 15H42V21H27ZM27 24H46V30H27ZM27 33H42V39H27Z') +
@@ -647,7 +647,7 @@ const weaponArt = {
 
 const pistol =
   group(
-    'rotate(-27 32 32)',
+    'translate(4 1) scale(.93) rotate(-27 32 32)',
     paint('25324d', 'M9 10H60L64 25 58 30H35L32 39H22L17 54H2L9 30 3 26Z') +
       paint('496281', 'M10 15H61V24H56L52 28H24L17 50H3L9 30 4 25Z') +
       paint('ceb583', 'M10 10H60V21H28L20 26H4Z') +
@@ -661,7 +661,7 @@ const rangedArt = {
   pistol,
   smg:
     group(
-      'rotate(-32 32 32)',
+      'translate(5 1) rotate(-32 32 32)',
       paint('323362', 'M2 13H46L49 16H61L63 28 46 30 44 36H39L42 52H32L28 35H20L16 47H5L9 34 3 32Z') +
         paint('237299', 'M4 14H44V29H23L16 34 12 45H5L9 31 3 29Z') +
         paint('73fff6', 'M3 13H45L42 20H24L20 24H3ZM49 17H62V21H49ZM35 48H42V51H35Z') +
@@ -671,7 +671,7 @@ const rangedArt = {
     ) + shine,
   rifle:
     group(
-      'rotate(-42 32 32)',
+      'translate(7 5) rotate(-42 32 32)',
       paint('243d4b', 'M-3 15H12L18 10H38L43 14H61V18H68V26H43L38 32 41 42 30 45 26 33H18L15 43H6L10 29-3 35Z') +
         paint('4d906b', 'M-3 16H42V25H25L21 30H11L-3 33ZM26 32H36L40 41 30 44Z') +
         paint('abdc88', 'M-3 16H39L35 21H15L11 25-2 26ZM42 15H60V20H42Z') +
@@ -681,7 +681,7 @@ const rangedArt = {
     ) + shine,
   shotgun:
     group(
-      'rotate(-39 32 32)',
+      'translate(8 6) scale(.94) rotate(-39 32 32)',
       paint('602743', 'M-4 18H15L22 15H66V30H34L29 37H18L15 32-2 42-5 38Z') +
         paint('e44440', 'M-4 19H17L24 15H65V23H33L25 29H11L-3 37Z') +
         paint('acbdd8', 'M29 13H66V19H29ZM17 19H31V28H16Z') +
@@ -691,7 +691,7 @@ const rangedArt = {
     ) + shine,
   machinegun:
     group(
-      'rotate(-36 32 32)',
+      'translate(6 6) scale(.97) rotate(-36 32 32)',
       paint('34334e', 'M-1 16 7 11 28 11 33 16 64 16 64 33 32 33 23 43 14 33 1 36Z') +
         paint('b75026', 'M-1 16 7 11H28L34 16V31H16L12 25H-1ZM39 15H61V30H39Z') +
         paint('ffc440', 'M0 16 7 11H28L33 16ZM39 15H61V19H39ZM39 22H61V25H39ZM39 28H61V30H39Z') +
@@ -1748,7 +1748,7 @@ const sealedArt = {
     paint('5a3818', 'M18 38 38 55 34 58 15 42ZM26 29 46 45 43 48 23 33Z') +
     paint('3a4a22', 'M32 14 58 36 52 42 27 20Z') +
     paint('a8e04a', 'M34 18 54 35 51 38 31 21Z') +
-    paint('5e8f22', 'M50 0Q62 2 62 14 60 24 50 24 39 22 39 12 41 1 50 0Z') +
+    paint('5e8f22', 'M50 1Q62 2 62 14 60 24 50 24 39 22 39 12 41 1 50 1Z') +
     paint('b8f05a', 'M49 3Q58 4 59 12 52 7 42 12 43 4 49 3Z') +
     paint('182208', 'M45 13A3 3 0 1 0 46 13ZM55 13A3 3 0 1 0 56 13ZM46 19 55 19 53 22H48Z') +
     paint('efffc0', 'M20 6 23 12 20 16 17 12ZM10 22 12 26 10 29 8 26ZM30 4 32 7 30 9 28 7Z'),
@@ -1765,7 +1765,7 @@ const sealedArt = {
     paint('8ff0ff', 'M6 22Q12 22 10 30 6 34 4 28ZM58 38Q62 42 58 48 53 46 55 40Z') +
     shine,
   censer:
-    paint('3a2a16', 'M4 3 8 0 24 16 20 20Z') +
+    paint('3a2a16', 'M4 4 8 1 24 16 20 20Z') +
     paint('b5792e', 'M4 3 6 1 22 17 20 19Z') +
     paint(
       '8a94a0',
@@ -1778,7 +1778,7 @@ const sealedArt = {
     paint('e2b565', 'M42 23A19 19 0 0 0 23 42H26A16 16 0 0 1 42 26Z') +
     paint('8a6126', 'M24 40H60V44H24ZM40 24H44V60H40Z') +
     paint('e2b565', 'M24 40H60V41.5H24ZM40 24H41.5V60H40ZM36 24 42 16 48 24 42 27Z') +
-    paint('f2ead2', 'M58 36 64 42 58 48ZM36 58 42 64 48 58ZM27 27 24 21 31 24ZM57 27 61 22 54 24Z') +
+    paint('f2ead2', 'M58 36 63 42 58 48ZM36 58 42 63 48 58ZM27 27 24 21 31 24ZM57 27 61 22 54 24Z') +
     paint('ffb24a', 'M10 40Q16 34 12 26 22 32 18 44 14 50 8 46ZM16 58Q22 56 20 50 26 56 22 62Z'),
   ravens:
     disc('1a2440', 28) +
@@ -2175,7 +2175,7 @@ const art: Record<string, string> = {
     paint('ffc16b', 'M9 39 13 37 26 51 24 54Z') +
     paint('351f21', 'M2 57 15 44 21 50 7 63Z') +
     paint('d54232', 'M4 55 6 53 12 58 10 60ZM8 51 10 49 16 54 14 56ZM12 47 14 45 20 50 18 52Z') +
-    paint('ffe7a4', 'M1 57 4 55 10 61 7 64ZM14 43 18 40 23 46 20 49Z') +
+    paint('ffe7a4', 'M1 57 4 55 10 61 7 63ZM14 43 18 40 23 46 20 49Z') +
     paint('ffffff', 'M48 9 50 16 56 18 50 19 49 26 47 19 41 18 47 16Z'),
   gift:
     paint('ae3a31', 'M9 23H55V57H9Z') +
