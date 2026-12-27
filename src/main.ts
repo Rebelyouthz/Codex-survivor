@@ -31,7 +31,9 @@ import {
 import { refineCard } from './formPanel.ts'
 import type { Allocation } from './forms.ts'
 import { WardenView } from './wardenView.ts'
-import { RingView } from './ringView.ts'
+import type { RingView } from './ringView.ts'
+import { FinishCue } from './finishCue.ts'
+import { HOST_STAGE } from './bestiary.ts'
 import './expeditionMap.css'
 import './tablet.css'
 import { handTools, handError } from './handTools.ts'
@@ -83,7 +85,7 @@ import { ALTAR, CHEST_TICKS, temperOfFoe, TRIALS } from './champions.ts'
 import { giftWorth } from './giftWorth.ts'
 import { CACHE_TICKS } from './spoils.ts'
 import { stationKicker, stationLogo } from './stationArt.ts'
-import { buildLabel, moveTo, newerBuild } from './update.ts'
+import { moveTo, newerBuild } from './update.ts'
 import { lightGuns } from './gunModels.ts'
 import {
   lensVoices,
@@ -120,7 +122,6 @@ import {
   type ProgressionState,
   petBuild,
   ITEMS,
-  Progression,
   BUILDINGS,
   type Building,
   type Resource,
@@ -136,13 +137,11 @@ import {
   type VaultCard,
 } from './progression'
 import { TRAIL, TRADE_POST, World } from './world'
-import { GameSound } from './sound'
+import { audio, settings, session, paintMission, title, padMenus, bindGame, showBuild } from './title.ts'
 import {
-  connectProfile,
   type SaveTrouble,
   formatTime,
   missions,
-  readPreferences,
   reachedMilestones,
   runXp,
   writePreferences,
@@ -152,7 +151,6 @@ import { CampCall } from './petTrails.ts'
 import { FeatDock } from './featDock.ts'
 import { FEATS } from './feats.ts'
 import { callingOf } from './callings.ts'
-import { PadMenus } from './pad.ts'
 import { BuildTray, trayEntries } from './tray.ts'
 import { compassLogo, regalMarkup, type RegalCard } from './regalia.ts'
 import { celebrateLevel } from './levelUp.ts'
@@ -175,7 +173,6 @@ function element<T extends HTMLElement = HTMLElement>(id: string): T {
   return found as T
 }
 
-const settings = readPreferences()
 const game = element('game')
 const menu = element('main-menu')
 const hud = element('hud')
@@ -189,12 +186,9 @@ const panel = element('hideout-panel')
 /** Asked every frame, so there is one list and not a new one each time. */
 const calmMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const compactGraphics = matchMedia('(any-pointer: coarse)').matches
-const audio = new GameSound()
 const narrator = new Narrator(audio, element('app'))
 narrator.enabled = settings.narrator
 narrator.follow(() => (modal.hidden ? null : modalContent.querySelector<HTMLElement>('#modal-heading')))
-audio.enabled = settings.sound
-audio.balance(settings)
 
 let renderer: THREE.WebGLRenderer
 try {
@@ -272,7 +266,7 @@ renderer.toneMappingExposure = 1.15
 renderer.domElement.setAttribute('aria-label', 'Zero Point: Recalled game world')
 game.append(renderer.domElement)
 // Gun metals reflect a soft studio room, in the hand and in the inspector.
-lightGuns(renderer)
+lightGuns(renderer, compactGraphics && settings.graphics !== 'high')
 
 const scene = new THREE.Scene()
 const pathView = new PathView()
@@ -282,7 +276,8 @@ const world = new World(scene)
 const actors = new Actors(scene)
 actors.stainCover = world.stainCover.bind(world)
 let goldBat: GoldBat | undefined
-const ringView = new RingView(scene)
+const finishCue = new FinishCue()
+let ringView: RingView | undefined
 const wardenView = new WardenView(scene)
 /** What opens or turns before her eyes, out in the world. */
 const showpiece = new Showpiece()
@@ -353,6 +348,17 @@ function travelTo(...place: Parameters<World['setBiome']>) {
 let markers = false
 /** Seconds without a picture while the shaders of a new place are built. */
 let blind = 0
+// Bring in the chapter-specific actors under the existing travel cover.
+async function prepareChapter(run: CombatSim, move: number) {
+  if (run.guardian && !ringView) {
+    const { RingView } = await import('./ringView.ts')
+    if (move !== moves || run !== sim) return
+    ringView ??= new RingView(scene, false, finishCue)
+    ringView.prepare()
+  }
+  if (run.route && run.stage === HOST_STAGE) await actors.prepareHost()
+}
+
 function warmScene() {
   settling = 'building'
   // Nothing moves behind the cover, so bodies may come in as fast as they can.
@@ -364,7 +370,23 @@ function warmScene() {
   const spare = markers ? undefined : routeBeacon('passage').group
   markers = true
   // The next task, so building the place and building its shaders never share a frame.
-  setTimeout(() => {
+  setTimeout(async () => {
+    if (move !== moves) return
+    try {
+      if (screen === 'run' && sim) await prepareChapter(sim, move)
+    } catch (error) {
+      if (move !== moves) return
+      console.error(error)
+      const cover = element('crossing')
+      cover.hidden = false
+      cover.className = 'opening'
+      cover.innerHTML = '<div role="alert"><h2>Chapter unavailable</h2><button class="primary">Reload</button></div>'
+      const retry = cover.querySelector('button')!
+      retry.style.pointerEvents = 'auto'
+      retry.onclick = () => location.reload()
+      return
+    }
+    if (move !== moves) return
     if (spare) void buildShaders(renderer, spare, camera, scene).catch(() => undefined)
     // A fight never opens before the faces of this map are there.
     void Promise.all([
@@ -598,8 +620,7 @@ const focus = new THREE.Vector3()
 const view = new THREE.Vector3()
 const introPosition: Location = { ...TRAIL.capsule }
 const displayNumber = new Intl.NumberFormat('en-US')
-const storage = await connectProfile(storageTrouble)
-const progression = new Progression(storage.snapshot, storage.save)
+const {storage, progression} = await session()
 /** What the wheel shows: the card that was drawn, and the others that are in the vault. */
 function vaultDraw(before: ProgressionState, state: ProgressionState, id: VaultCard): Draw {
   const describe = (key: string, rarity: string) => {
@@ -690,7 +711,7 @@ function leaveYard() {
   renderer.shadowMap.needsUpdate = true
   backdrop.refresh()
 }
-let selectedStage = 1
+let selectedStage = title.stage
 let renderedPhase = 0
 let descent: Descent | undefined
 const way = new Crossing()
@@ -950,52 +971,9 @@ function closeModal(): void {
   modalFocus = null
 }
 
-function updateMission(): void {
-  menu.querySelector<HTMLButtonElement>('[data-action="pyramid"]')!.hidden=!progression.gizaUnlocked
-  const mission = missions[selectedStage - 1]
-  menu.dataset.stage = String(selectedStage)
-  menu.querySelector<HTMLElement>('.region')!.dataset.place = String(selectedStage)
+function updateMission() {
   element('echo-track').querySelector('i')!.innerHTML = lootIcon('fragments')
-  element('region-title').textContent = mission.title
-  element('region-location').textContent = mission.location
-  element('region-coordinate').textContent = mission.coordinate
-  const allowed = selectedStage <= progression.state.unlockedStage
-  const start = menu.querySelector<HTMLButtonElement>('[data-action="start"]')!
-  start.disabled = !allowed
-  const unlocked = canReturn(progression.state)
-  for (const name of ['hideout', 'trial'])
-    menu.querySelector<HTMLButtonElement>('[data-action="' + name + '"]')!.hidden = !unlocked
-  menu.querySelector<HTMLButtonElement>('[data-action="prologue"]')!.hidden =
-    !progression.state.memories.includes('flash')
-  element('menu-chapter').textContent = unlocked
-    ? 'EXPEDITION 0' + selectedStage + ' · PROFILE ' + progression.state.hero.level
-    : 'PROLOGUE · SALISBURY'
-  menu.querySelector('.hero-copy > p')!.textContent = unlocked
-    ? [
-        "Follow Sera's signal beneath the stone circle. Two passages lead to the relay and the first Warden.",
-        'Trace the stolen voice through the Glass Desert. Who has been listening all these years?',
-        'Cross the ice to reach the archive. Which timeline will you leave for Sera?',
-        'Three knocks was always Sera. Last night there were four. Follow the last one to the island where the witches met.',
-      ][selectedStage - 1]
-    : "You promised you'd be gone for nine minutes. Your daughter has waited a lifetime. Follow the signal to Stonehenge."
-  const showIntro = selectedStage === 1 && !progression.state.memories.includes('flash')
-  element('start-label').textContent = allowed
-    ? showIntro
-      ? 'Wake in the capsule'
-      : 'Start expedition'
-    : 'Expedition locked'
-  const fastest = progression.state.records[('map' + selectedStage) as RecordMode].time
-  element('region-duration').textContent = !allowed
-    ? 'CLEAR THE PREVIOUS MAP'
-    : fastest
-      ? 'BEST ' + formatTime(fastest)
-      : '8 MIN'
-  menu.querySelectorAll<HTMLButtonElement>('[data-stage]').forEach((button) => {
-    const active = Number(button.dataset.stage) === selectedStage
-    button.classList.toggle('chosen', active)
-    button.classList.toggle('sealed', Number(button.dataset.stage) > progression.state.unlockedStage)
-    button.setAttribute('aria-pressed', String(active))
-  })
+  paintMission(menu, progression, selectedStage)
 }
 
 function refreshCamp(): void {
@@ -4581,10 +4559,7 @@ new ResizeObserver(scheduleResize).observe(game)
 applyGraphics()
 resize()
 updateMission()
-const buildTag = document.createElement('small')
-buildTag.id = 'build-label'
-buildTag.textContent = buildLabel()
-menu.append(buildTag)
+showBuild(menu)
 menuReady()
 void checkForUpdate()
 
@@ -5393,7 +5368,7 @@ function keepBackground(now: number) {
   return backdrop.reuse(now, claiming ? 'full' : modalKind && !modal.hidden ? 'dialog' : 'none')
 }
 
-const padMenus = new PadMenus((index) => {
+bindGame(storageTrouble, (index) => {
   if (halted || claiming || modalKind || panelOpen || way.left || screen === 'menu') return
   if (index === 9) {
     showPause()
@@ -5500,7 +5475,7 @@ function frame(now: number): void {
         if (active.finale && active.status === 'active') {
           const f = active.finale
           const phase = f.phase
-          input.finish = ringView.takePress() || input.rite || input.special
+          input.finish = finishCue.takePress() || input.rite || input.special
           between = undefined
           active.step(input)
           accumulator -= step
@@ -5520,7 +5495,7 @@ function frame(now: number): void {
         }
         if (active.guardian?.cinematic && active.status === 'active') {
           const closing = active.guardian.finishing
-          const tap = ringView.takePress()
+          const tap = finishCue.takePress()
           input.finish = tap || input.rite || input.special
           active.step(input)
           accumulator -= step
@@ -5767,7 +5742,7 @@ function frame(now: number): void {
         !claiming &&
         !sim.finale &&
         !sim.guardian?.cinematic &&
-        !ringView.staged &&
+        !ringView?.staged &&
         canRestWorld()
       )
         reuse = keepBackground(now)
@@ -5894,7 +5869,8 @@ function frame(now: number): void {
     }
     goldBat.update(flight.x, flight.y, flight.z, flight.heading, sim.tick / 60, flight.speed, true)
   } else if (goldBat) goldBat.mesh.visible = false
-  ringView.sync(
+  if (!ringView) finishCue.sync(screen === 'run' && !way.left ? sim : undefined, fighting, padMenus.active)
+  else ringView.sync(
     screen === 'run' && !way.left ? sim : undefined,
     actors,
     camera,
@@ -5917,7 +5893,7 @@ function frame(now: number): void {
   }
   actors.stand.weight = showpiece.weight
   world.stagelight = showpiece.weight
-  fieldView.quiet = !!sim?.finale || ringView.inShot || screen === 'camp' && showpiece.weight > 0.2
+  fieldView.quiet = !!sim?.finale || !!ringView?.inShot || screen === 'camp' && showpiece.weight > 0.2
   gauge.to('world', performance.now())
   pointToGoal(hero)
   holdMeter(hero)
@@ -5965,7 +5941,7 @@ function frame(now: number): void {
   if (settling === 'no') idle.skip(scene, world.window)
   renderer.shadowMap.autoUpdate = !compactGraphics || sharpness.easy
   renderer.shadowMap.needsUpdate ||= settling !== 'no' || shadowSweep % 2 === 0
-  if (ringView.staged) {
+  if (ringView?.staged) {
     world.ringShot(true)
     actors.ringShot(true)
     try {

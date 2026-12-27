@@ -24,23 +24,6 @@ function versionFile(): Plugin {
   }
 }
 
-/** The first file is small. Tell the browser about the large ones at once, instead of after it has read the first. */
-function earlyWord(): Plugin {
-  return {
-    name: 'early-word',
-    apply: 'build',
-    transformIndexHtml: {
-      order: 'post',
-      handler: (html, { bundle,filename }) => {
-        if(!filename.endsWith('index.html')) return html
-        const large = Object.values(bundle ?? {}).filter((file) => file.type === 'chunk' && !file.isEntry)
-        const links = large.map((file) => `<link rel="modulepreload" crossorigin href="./${file.fileName}">`)
-        return html.replace('</head>', links.map((link) => '  ' + link + '\n  ').join('') + '</head>')
-      },
-    },
-  }
-}
-
 // The offline edition is one file that opens from a disk, where a page may not fetch its own parts.
 const offline = process.env.EDITION === 'offline'
 
@@ -50,7 +33,7 @@ export default defineConfig(({ command }) => ({
     __BUILD_DATE__: JSON.stringify(date),
     __ONE_FILE__: JSON.stringify(offline),
   },
-  plugins: offline ? [] : [versionFile(), earlyWord()],
+  plugins: offline ? [] : [versionFile()],
   build: offline
     ? {
         outDir: 'dist/offline',

@@ -3,12 +3,12 @@ import * as T from 'three'
 import { hewnStone, weathered } from './nature.ts'
 import type { CombatSim } from './combat.ts'
 import type { Actors } from './actors.ts'
-import { RingDuel, beats } from './ringbreaker.ts'
+import type { RingDuel } from './ringbreaker.ts'
 import { RingBody } from './ringBody.ts'
 import { RingCamera, hit, type Performance } from './ringCamera.ts'
 import { RingEffects } from './ringEffects.ts'
 import { RingStage } from './ringStage.ts'
-import './ring.css'
+import { FinishCue } from './finishCue.ts'
 
 const { smoothstep: s } = T.MathUtils
 const { cos, sin, PI } = Math
@@ -121,11 +121,6 @@ export class RingView {
     48,
   )
   private chip = new T.Object3D()
-  private key = document.createElement('button')
-  private control = document.createElement('b')
-  private title = document.createElement('span')
-  private titleCard = document.createElement('div')
-  private pressed = false
   private requested = false
   private contact = v()
   private impact = -1000
@@ -152,6 +147,7 @@ export class RingView {
   constructor(
     private scene: T.Scene,
     private rehearsal = false,
+    private cue = new FinishCue(),
   ) {
     scene.add(this.root)
     this.root.visible = false
@@ -180,21 +176,9 @@ export class RingView {
       tread.material.color.multiplyScalar((1 - i * 0.11) ** 2)
       this.step.add(tread)
     }
-    this.key.id = 'finishing-blow'
-    this.key.type = 'button'
-    this.key.hidden = this.titleCard.hidden = true
-    this.key.append(this.control, this.title)
-    this.key.onclick = () => {
-      if (!this.key.hidden) this.pressed = true
-    }
-    this.titleCard.id = 'ring-title'
-    this.titleCard.innerHTML = '<small>Keeper of the circle</small>Ringbreaker'
-    document.body.append(this.key, this.titleCard)
   }
   takePress() {
-    const tap = this.pressed
-    this.pressed = false
-    return tap
+    return this.cue.takePress()
   }
   sync(
     sim: CombatSim | undefined,
@@ -210,23 +194,7 @@ export class RingView {
     const d = sim?.guardian
     const show = !!sim && !!d && sim.phase === 1
     this.root.visible = show
-    const cinematic = show && d.cinematic && live
-    const finale = sim?.finale
-    document.body.classList.toggle('last-strike', cinematic || (!!finale && live))
-    document.body.classList.toggle('ring-fight', show && !!d.foe && !d.cinematic && live)
-    this.titleCard.hidden = !(cinematic && d.mode === 'rise' && d.age >= 127)
-    if (!this.titleCard.hidden) this.titleCard.style.opacity = String(s(d!.age, 127, 153) * (1 - s(d!.age, 224, 246)))
-    const prompt = finale ?? d
-    this.key.hidden = !((cinematic || (finale && live)) && prompt?.waiting)
-    if (!this.key.hidden && prompt) {
-      const label = pad ? 'R3' : matchMedia('(pointer:coarse)').matches ? 'TAP' : 'F'
-      const name = finale ? finale.title : beats[prompt.phase].title
-      if (this.title.textContent !== name) this.title.textContent = name
-      this.title.dataset.phase = finale ? (finale.phase ? '02 / 02' : '01 / 02') + '  ·  +1 COUPLING' : '0' + (prompt.phase + 1) + '   /   04'
-      if (this.control.textContent !== label) this.control.textContent = label
-      this.control.style.setProperty('--time', prompt.remaining * 360 + 'deg')
-      this.key.classList.toggle('urgent', prompt.remaining < 0.28)
-    } else this.pressed = false
+    this.cue.sync(sim, live, pad)
     if (!show) {
       this.lens.clear()
       return

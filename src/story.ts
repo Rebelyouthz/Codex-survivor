@@ -16,14 +16,7 @@ export const introSteps = [
   { target: 'stone', zone: 'STONEHENGE', goal: 'Press the rune into the stone', use: 'Put your palm on the rune' },
   { target: 'capsule', zone: 'THE CHASE', goal: 'Back to the capsule!', use: 'Open the emergency panel' },
 ] as const
-export function canReturn(state: ProgressionState) {
-  return !!(
-    state.stats.deaths ||
-    state.stats.victories ||
-    state.stats.extractions ||
-    Object.values(state.buildings).some(Boolean)
-  )
-}
+export { canReturn } from './return.ts'
 type Line = readonly [speaker: 'Sera' | 'Liv' | 'Inez' | 'Elias', text: string]
 type Scene = { title: string; picture: number; action: string; lines: Line[] }
 function page(title: string, picture: number, action: string, ...lines: Line[]): Scene {

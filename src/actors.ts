@@ -31,7 +31,7 @@ import { dive } from './shrike.ts'
 import { SkinwalkerView } from './skinwalker.ts'
 import { Creatures } from './creatures.ts'
 import { Omens } from './omens.ts'
-import { HostView } from './hostView.ts'
+import type { HostView } from './hostView.ts'
 import { STAGES } from './threat.ts'
 import { ArsenalView } from './arsenalView.ts'
 import { TerrainPowerView } from './terrainPowerView.ts'
@@ -733,7 +733,17 @@ export class Actors {
   readonly hunter = new SkinwalkerView()
   readonly creatures = new Creatures()
   private readonly omens = new Omens()
-  private readonly host = new HostView()
+  private host?: HostView
+
+  // Only Blåkulla needs the Host's bell, door and floor batches.
+  async prepareHost() {
+    if (this.host) return
+    const { HostView } = await import('./hostView.ts')
+    if (!this.host) {
+      this.host = new HostView()
+      this.root.add(this.host.root)
+    }
+  }
   private readonly blaze = new Blaze()
   private spill = 0
   private readonly weavers = new Weavers(ENEMY_CAPACITY + FALLEN_CAPACITY)
@@ -1031,7 +1041,7 @@ export class Actors {
   private lastWeapon: WeaponId = 'katana'
 
   constructor(scene: THREE.Scene) {
-    this.root.add(this.creatures.root, this.omens.mesh, this.host.root, this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.pets.root, this.heroShadow, this.reticle, this.guard, ...this.batches, ...this.runes.meshes)
+    this.root.add(this.creatures.root, this.omens.mesh, this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.pets.root, this.heroShadow, this.reticle, this.guard, ...this.batches, ...this.runes.meshes)
     this.rites.landed = this.arrowLands
     this.root.add(this.weavers.pieces.root, this.weavers.batch.mesh, this.weavers.heavies.mesh, this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh, this.steel.root, this.rites.root, this.spoils.root, this.shelf.root, this.flies.root, this.blaze.mesh)
     this.root.add(this.terrainView.root)
@@ -1173,7 +1183,7 @@ export class Actors {
     this.creatures.clear()
     this.flies.clear()
     this.omens.clear()
-    this.host.clear()
+    this.host?.clear()
     this.weavers.clear()
     this.foes.clear()
     this.trail.clear()
@@ -1231,7 +1241,7 @@ export class Actors {
     this.pets.dispose()
     this.blaze.dispose()
     this.omens.dispose()
-    this.host.dispose()
+    this.host?.dispose()
     this.weavers.pieces.dispose()
     this.weavers.batch.dispose()
     this.weavers.heavies.dispose()
@@ -4140,7 +4150,7 @@ export class Actors {
 
   /** What the host does to the air and the floor, on top of the fire itself. */
   private hosted(event: CombatEvent) {
-    this.host.feel(event)
+    this.host?.feel(event)
     const { x, y, source, power } = event
     const heavy = source === 'land' || source === 'knock' || source === 'tap' || source === 'stuck' || source === 'doom'
     if (heavy) {
@@ -4445,8 +4455,10 @@ export class Actors {
 
     // Keep infrequent weapon and warning branches out of the per-enemy loop.
     this.drawEnemies(sim, dt, !!cull, sample)
-    if (!sim.finale) this.host.draw(sim, dt, this.omens)
-    this.host.root.visible = !sim.finale
+    if (this.host) {
+      this.host.root.visible = !sim.finale
+      if (this.host.root.visible) this.host.draw(sim, dt, this.omens)
+    }
     this.creatures.finish(dt, cull ? this.view : undefined)
     this.flies.finish(dt, sim)
     if (sim.rift) {

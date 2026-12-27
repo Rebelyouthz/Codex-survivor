@@ -64,13 +64,13 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .studio-ident.over {
-    transition: opacity 0.7s ease-in;
+    transition: opacity 0.32s ease-in;
   }
   .studio-ident.on > div {
-    animation: studio-fall 1.65s both;
+    animation: studio-fall 0.57s both;
   }
   .studio-ident.on b::before {
-    animation: studio-shine 1.4s 1.6s both;
+    animation: studio-shine 0.54s 0.46s both;
   }
   .studio-ident.waiting p {
     animation: studio-wait 1.1s ease-in-out infinite alternate;
@@ -98,7 +98,7 @@
   width: 2px;
   background: #dba538;
   transform: scaleY(0);
-  animation: studio-drip 2.8s 1.2s both infinite paused;
+  animation: studio-drip 1s .39s both infinite paused;
   transform-origin: top;
 }
 .studio-ident.on i {
@@ -116,25 +116,25 @@
 }
 .studio-ident i:nth-child(2) {
   left: 24%;
-  animation-delay: 1.55s;
+  animation-delay: .47s;
   background: #c5231c;
 }
 .studio-ident i:nth-child(3) {
   left: 35%;
-  animation-delay: 1.9s;
+  animation-delay: .55s;
 }
 .studio-ident i:nth-child(4) {
   left: 68%;
-  animation-delay: 2.1s;
+  animation-delay: .68s;
   background: #c5231c;
 }
 .studio-ident i:nth-child(5) {
   left: 79%;
-  animation-delay: 1.45s;
+  animation-delay: .44s;
 }
 .studio-ident i:nth-child(6) {
   left: 90%;
-  animation-delay: 2.4s;
+  animation-delay: .74s;
   background: #c5231c;
 }
 @keyframes studio-fall {

@@ -1,11 +1,11 @@
 // Adapted from the owner's Godot tt_games_ident. All times are in milliseconds.
 //
-// The studio's name is on screen from the first moment, straight out of index.html. The game itself is fetched and
-// built behind it, so the logo costs nobody a second: the menu opens when both are done.
+// The studio's name is on screen from the first moment, straight out of index.html. The profile is opened and the menu
+// becomes interactive once both are ready.
 
 /** How long the logo plays, how long it takes to leave, and how long it waits for its own picture. */
-export const PLAYS = 5100
-export const LEAVES = 700
+export const PLAYS = 1250
+export const LEAVES = 320
 const PICTURE = 1800
 /** After this long without a game to show, it says that it is loading. */
 const SAYS = 900
@@ -59,9 +59,9 @@ export function playIdent(panel: HTMLElement, menu: HTMLElement) {
     if (!reduced && !hurried && wantsSound()) {
       sing('tt-studio_ident', 0.49)
       for (let i = 0; i < 3; i++)
-        later(2100 + 730 * i, () => sing('tt-paint_drop_0' + ((i % 2) + 1), i % 2 ? 0.41 : 0.72))
+        later(535 + 245 * i, () => sing('tt-paint_drop_0' + ((i % 2) + 1), i % 2 ? 0.41 : 0.72))
     }
-    later(reduced ? 850 : PLAYS, () => {
+    later(reduced ? 300 : PLAYS, () => {
       played = true
       settle()
     })

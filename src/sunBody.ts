@@ -9,7 +9,7 @@ import * as T from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import { mediaFile } from './media.ts'
+import { loadSceneBody } from './media.ts'
 
 export const roles = ['cult', 'priest', 'king'] as const
 export type Role = (typeof roles)[number]
@@ -24,7 +24,7 @@ export const bodyFor = (unit: SunEnemy): SunModel => unit === 'jackal' || unit =
 export const moves = ['Walk', 'Run', 'Strike', 'Sweep', 'Hit', 'Fall'] as const
 export type Move = (typeof moves)[number]
 const loader = new GLTFLoader()
-export const loadSun = (role: SunModel | 'lamassu') => loader.loadAsync(mediaFile('sun-' + role + '.glb'))
+export const loadSun = (role: SunModel | 'lamassu') => loadSceneBody('sun-' + role, loader)
 
 // Keep one attack per clip. The two long recordings have a hold after
 // Sobek's axe chop and a second cast by Ibis. Share the edits across spawns.

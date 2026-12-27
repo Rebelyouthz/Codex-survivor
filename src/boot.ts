@@ -1,4 +1,4 @@
-// The first file of the game, and a small one: the looks and the studio's name. Everything else is fetched meanwhile.
+// The studio ident and the playable title screen load before the 3D chapters.
 import './style.css'
 import './hideout.css'
 import './stations.css'
@@ -45,20 +45,83 @@ import './chests.css'
 import './purse.css'
 import './directory.css'
 import './pad.css'
-import { identFailed, playIdent } from './ident.ts'
+import { identFailed, playIdent, menuReady } from './ident.ts'
 
 declare const __ONE_FILE__: boolean
 
-// The large files are on their way already: the page asks for them in its head.
-await playIdent(
-  document.querySelector<HTMLElement>('.studio-ident')!,
-  document.querySelector<HTMLElement>('#main-menu')!,
-)
-import('./main.ts').catch((reason: unknown) => {
-  // In the offline edition the game follows right here in the same script and starts by itself. It cannot be asked
-  // for before it has read the save, and there is nothing to fetch that could fail.
-  if (__ONE_FILE__) return
-  console.error(reason)
-  // Without WebGL the game has already said what is wrong.
+const menu = document.querySelector<HTMLElement>('#main-menu')!
+const ident = playIdent(document.querySelector<HTMLElement>('.studio-ident')!, menu)
+
+async function start() {
+  // The standalone bundle evaluates main inline. Development also exposes the scene for local QA.
+  if (__ONE_FILE__ || import.meta.env.DEV) {
+    await ident
+    await import('./main.ts')
+    return
+  }
+  const { audio, title, session, paintMission, showBuild, padMenus } = await import('./title.ts')
+  const { progression, storage } = await session()
+  const { newerBuild, moveTo } = await import('./update.ts')
+  let entering = false
+  const refresh = async () => {
+    const build = await newerBuild()
+    if (build && !entering) moveTo(build)
+  }
+  const onVisible = () => { if (!document.hidden) void refresh() }
+  document.addEventListener('visibilitychange', onVisible)
+  void refresh()
+  showBuild(menu)
+  paintMission(menu, progression, title.stage)
+  function poll(now: number) {
+    if (entering) return
+    padMenus.update(now)
+    requestAnimationFrame(poll)
+  }
+  requestAnimationFrame(poll)
+
+  async function choose(event: MouseEvent) {
+    const button = event.target instanceof Element ? event.target.closest('button') : null
+    if (!button || button.disabled || entering || menu.inert) return
+    event.stopPropagation()
+    audio.start()
+    audio.music('red-thread')
+    if (button.dataset.stage) {
+      title.stage = Number(button.dataset.stage)
+      paintMission(menu, progression, title.stage)
+      audio.ui('tap')
+      return
+    }
+    entering = menu.inert = true
+    document.removeEventListener('visibilitychange', onVisible)
+    const cover = document.getElementById('crossing')!
+    cover.className = 'opening'
+    cover.innerHTML = '<div role="status"><small>MERIDIAN</small><h2></h2><p>Preparing…</p></div>'
+    cover.querySelector('h2')!.textContent = button.dataset.action === 'start'
+      ? document.getElementById('region-title')!.textContent : button.innerText
+    cover.hidden = false
+    try {
+      await import('./main.ts')
+      if (storage.behind()) return location.reload()
+      menu.removeEventListener('click', choose)
+      cover.hidden = true
+      menu.inert = false
+      if (!button.disabled && !button.hidden) button.click()
+    } catch (error) {
+      console.error(error)
+      if (document.querySelector('.no-picture')) {
+        cover.hidden = true
+        return
+      }
+      cover.style.pointerEvents = 'auto'
+      cover.innerHTML = '<div role="alert"><h2>Connection interrupted</h2><button class="primary">Try again</button></div>'
+      cover.querySelector('button')!.onclick = () => location.reload()
+    }
+  }
+  menu.addEventListener('click', choose)
+  await ident
+  menuReady()
+}
+void start().catch((error) => {
+  console.error(error)
   if (!document.querySelector('.no-picture')) identFailed()
 })

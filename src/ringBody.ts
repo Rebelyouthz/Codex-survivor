@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { mediaFile } from './media.ts'
+import { loadSceneBody, mediaFile } from './media.ts'
 import type { CombatSim } from './combat.ts'
 import { liftDuration, type RingDuel } from './ringbreaker.ts'
 
@@ -93,15 +93,13 @@ export class RingBody {
   load() {
     if (this.loaded) return
     this.loaded = true
-    new GLTFLoader().load(
-      mediaFile('ringbreaker.glb'),
+    void loadSceneBody('ringbreaker', new GLTFLoader()).then(
       ({ scene }) => {
         const mesh = scene.getObjectByName('Mesh_0') as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
         this.skin(mesh)
         this.metal = mesh.material
         forge(this.metal, this.heat)
       },
-      undefined,
       () => console.warn('Ringbreaker model unavailable. Using the combat stand-in.'),
     )
   }

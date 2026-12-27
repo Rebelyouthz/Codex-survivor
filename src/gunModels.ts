@@ -70,7 +70,7 @@ let lit = false
  * Give the gun metals something to reflect: a soft studio room, prefiltered once.
  * Without it, metal in a scene without an environment map reads as flat black.
  */
-export function lightGuns(renderer: THREE.WebGLRenderer) {
+export function lightGuns(renderer: THREE.WebGLRenderer, compact = false) {
   if (lit) return
   lit = true
   const generator = new THREE.PMREMGenerator(renderer)
@@ -82,7 +82,8 @@ export function lightGuns(renderer: THREE.WebGLRenderer) {
       light.material.color.multiply(
         new THREE.Color(light.position.y > 16 ? 0xd4eaff : light.position.x < 0 ? 0xffdda8 : 0xa3e9ff),
       )
-  const texture = generator.fromScene(room, 0.04).texture
+  // The smallest roughness is 0.20. Even the polished brass samples a filtered mip.
+  const texture = generator.fromScene(room, 0.04, 0.1, 100, { size: compact ? 128 : 256 }).texture
   for (const material of Object.values(GUN_MATERIALS))
     if (material instanceof THREE.MeshStandardMaterial) {
       material.envMap = texture
