@@ -3335,7 +3335,6 @@ function showCards(redrawn = false): void {
   )
   if (!redrawn) audio.reward()
   const grid = modalContent.querySelector<HTMLElement>('.cards')!
-  grid.style.setProperty('--plates','url("'+new URL(mediaFile('tablets.png'), document.baseURI).href+'")')
   grid.dataset.count = String(run.cardChoices.length)
   grid.append(...run.cardChoices.map((card) => handCard(card, run, progression.state.tuning)))
   narrator.once(narration.cards, 'Narrator', false)
@@ -4106,12 +4105,13 @@ document.addEventListener('click', async (event) => {
     let choice: PathOption | undefined
     let draft: Allocation | undefined
     try {
-      if (!spokenCard || !await inspectTablet(spokenCard,active,progression.state.tuning,target) || active!==sim || modalKind!=='cards') return
-      if (active.optionsFor(spokenCard).length) {
-        if (spokenCard.kind === 'manual' || spokenCard.kind === 'power') draft = active.allocation(spokenCard.id)
-        choice = await refineCard(active, spokenCard, draft, () => audio.rewardCue('slam'))
-        if (!choice || sim !== active || modalKind !== 'cards') return
-      }
+      if (!spokenCard) return
+      audio.tablet('turn')
+      const pick = await inspectTablet(spokenCard, active, progression.state.tuning, target)
+      if (!pick || active !== sim || modalKind !== 'cards') return
+      choice = pick.choice
+      draft = pick.draft
+      if (choice) audio.rewardCue('slam')
       audio.tablet('choose')
       audio.tablet('dust')
       await sealCard(target)

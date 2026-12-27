@@ -1,3 +1,4 @@
+import { compareMetric } from '../src/cardDelta.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CARDS, CombatSim, type CardChoice } from '../src/combat.ts'
@@ -33,4 +34,30 @@ test('Vital Core projects successive picks without healing or raising the player
   assert.deepEqual(rankTable(card, run, {}), rows)
   assert.equal(run.player.health, 40)
   assert.equal(run.player.maxHealth, 76)
+})
+
+test('card arrows show a shorter reload as a gain and a lost stat as a cost', () => {
+  assert.match(compareMetric('+2 → 3 HP per reload'), /better/)
+  assert.match(compareMetric('0.72 → 0.63 s reload'), /better/)
+  assert.match(compareMetric('3.9 s → 3.58 s recovery'), /better/)
+  assert.match(compareMetric('−4 → 6% cooldown'), /better/)
+  assert.match(compareMetric('3.54 → 3.99 m radius'), /better/)
+  assert.match(compareMetric('12 → 10 damage'), /worse/)
+  assert.match(compareMetric('1.8 → 1.2 s burn'), /worse/)
+  assert.equal(compareMetric('5 targets'), '5 targets')
+})
+
+test('the tuned preview matches the selected weapon path without committing the choice', () => {
+  const run = new CombatSim({ seed: 321, profileLevel: 9 })
+  const card: CardChoice = {
+    ...CARDS.find(c => c.id === 'meteor')!, level: 1, nextLevel: 2, rarity: 'Epic',
+  }
+  card.worth = worth(card)
+  const draft = { force: 1, tempo: 0, form: false }
+  const numbers = run.tabletPath(card, { id: 'focus', text: '' }, draft).split(' → ')
+  const read = (focus: boolean) => run.tabletMetric(card.id, 2, card.worth!, draft, focus ? 'focus' : undefined)!.split(' ')[0]
+  assert.equal(read(false), numbers[0])
+  assert.equal(read(true), numbers[1]!.split(' ')[0])
+  assert.equal(run.allocation(card.id).force, 0)
+  assert.equal(run.pathRank(card.id, 'focus'), 0)
 })

@@ -1,0 +1,234 @@
+/* Each offer sizes its own dial from its safe grid cell. No measurements on resize. */
+#modal-content.desk .cards.tablets button.reward-card {
+  container: tablet / size;
+  position: relative;
+  place-self: center;
+  display: block;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-height: 50vw;
+  overflow: hidden;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  color: #fff3da;
+
+  font: 600 16px/1 var(--display);
+  text-align: center;
+  text-shadow: 0 1px 3px #000;
+  letter-spacing: normal;
+  transform: none;
+  animation: none;
+  touch-action: manipulation;
+  mix-blend-mode: screen;
+  --shine: color-mix(in srgb, var(--rarity) 76%, #ffffeb);
+  --cut: circle(50%);
+  --mark: 34.35%;
+}
+:is(#modal-content.desk .cards.tablets .reward-card,dialog.tablet-info)[data-family=manual] {
+  --mark: 2.1%;
+  --cut: polygon(16% 0,84% 0,100% 16%,100% 84%,84% 100%,16% 100%,0 84%,0 16%);
+}
+:is(#modal-content.desk .cards.tablets .reward-card,dialog.tablet-info)[data-family=environment] {
+  --mark: 65.89%;
+  --cut: polygon(50% 0,96% 22%,96% 78%,50% 100%,4% 78%,4% 22%);
+}
+:is(#modal-content.desk .cards.tablets .reward-card,dialog.tablet-info)[data-family=passive] {
+  --mark: 97.55%;
+  --cut: polygon(50% 0,98% 12%,96% 61%,79% 83%,50% 100%,21% 83%,4% 61%,2% 12%);
+}
+#modal-content.desk .cards.tablets .reward-card::before,
+#modal-content.desk .cards.tablets .reward-card::after { content: none }
+#modal-content.desk .cards.tablets .reward-card:is(:focus-visible, .pad-focus) {
+  outline: 2px solid #ffd78b;
+  outline-offset: -2px;
+}
+#modal-content.desk .cards.tablets[data-mode=banish] .reward-card { outline: 2px solid #ff7b71 }
+@media (hover: hover) {
+  #modal-content.desk .cards.tablets .reward-card:enabled:hover { filter: brightness(1.19) }
+}
+#modal-content .tablets .astrolabe {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 42% 42% at 45% 50%,color-mix(in srgb, var(--rarity) 19%, transparent),transparent 80%),
+    url('/kort/frames.webp') 0 100% / 100% 459.88% no-repeat;
+}
+.tablet-socket {
+  position: absolute;
+  display: block;
+  aspect-ratio: 1;
+  width: min(26cqw,63cqh);
+  left: 12%;
+  top: 50%;
+  transform: translateY(-50%);
+  filter: drop-shadow(0 3px 4px #000);
+}
+.tablet-socket::before, .inlay-art {
+  position: absolute;
+  inset: 0;
+  clip-path: var(--cut, circle(50%));
+}
+.tablet-socket::before {
+  content: '';
+  background: conic-gradient(from 25deg,#f7ca78,#2b1706,var(--shine),#fff1c1,#452818,#fadd98,#3b2111,#fff3bd,#ffc871);
+}
+.inlay-art { inset: 3%; display: block }
+.type-crest {
+  display: block;
+  aspect-ratio: 1;
+  clip-path: circle(49%);
+  background: url('/kort/marks.webp') var(--mark) 95.16% / 421.805% 527.067% no-repeat;
+}
+.tablet-socket .type-crest { position: absolute; width: 52%; bottom: -7%; right: -8% }
+#modal-content .tablets .tablet-face {
+  --room: 46cqw;
+  display: flex;
+  position: absolute;
+  inset: 15% 13% 17% 40%;
+  align-items: center;
+  justify-content: center;
+  gap: min(.7cqh, .32cqw);
+  white-space: nowrap;
+  text-transform: none;
+  line-height: 1;
+}
+#modal-content .tablets .tablet-face { flex-direction: column }
+#modal-content .tablets .tablet-face > * { margin: 0; padding: 0; max-width: 100%; color: #fff; line-height: 1.06 }
+#modal-content .tablets .tablet-face :is(.card-rank,.card-growth) {
+  display: flex;
+  align-items: center;
+  gap: 1cqw;
+  font: 700 min(3.13cqw,7.8cqh)/1 var(--display);
+  letter-spacing: .025em;
+  text-transform: uppercase;
+  color: var(--shine);
+}
+#modal-content .tablets .card-rank > * { color: inherit; font: inherit; letter-spacing: inherit }
+#modal-content .tablets .card-rank .card-kind { color: #fff }
+.card-kind::before { content: '◆ '; font-size: .73em }
+#modal-content .tablets .tablet-face .tablet-name {
+  font: 700 min(6.6cqw,14.2cqh, var(--room) / var(--ems, 1))/1.07 var(--display);
+  color: #fff0cf;
+  letter-spacing: 0;
+  text-transform: none;
+}
+#modal-content .tablets .tablet-face .tablet-name.long { font-size: min(5.1cqw,12cqh, var(--room) / var(--ems, 1)) }
+#modal-content .tablets .tablet-face :is(.card-stat,.card-extra) {
+  font: 600 min(4.32cqw,10cqh, var(--room) / var(--ems, 1))/1.08 var(--display);
+}
+#modal-content .tablets .tablet-face .card-extra { font-size: min(3.88cqw,9cqh, var(--room) / var(--ems, 1)) }
+#modal-content .tablets .tablet-face :is(.card-stat,.card-extra).long { font-size: min(3.5cqw,8.5cqh, var(--room) / var(--ems, 1)) }
+#modal-content .tablets .tablet-face .card-growth { margin-top: .45cqh }
+#modal-content .tablets .pips { display: flex; gap: .45cqw; transform: skew(-16deg) }
+#modal-content .tablets .pips i { width: 1.28cqw; height: min(2.5cqw,6cqh); background: #433f41 }
+#modal-content .tablets .pips .past { background: var(--rarity) }
+#modal-content .tablets .pips .gain { background: #fff; box-shadow: 0 0 5px var(--rarity) }
+.tablets .perk-count { font-style: normal; font-size: .9em; letter-spacing: 0; color: #95f7be }
+#modal-content .tablets .tablet-link, #modal-content .tablets .tablet-seal { display: none }
+#modal-content .tablets .reward-card.spinning:not(.revealed) :is(.tablet-socket,.tablet-face) { visibility: hidden }
+#modal-content .tablets .reward-card.spinning:not(.revealed) .tablet-seal {
+  position: absolute;
+  inset: 18%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4%;
+  text-transform: uppercase;
+  letter-spacing: .09em;
+  color: var(--shine);
+  font: 700 min(5cqw,10cqh)/1 var(--display);
+}
+.tablet-seal .type-crest { height: min(46cqw,43cqh) }
+@container tablet (aspect-ratio < 1.2) {
+  #modal-content .tablets .astrolabe {
+    width: 100cqh;
+    height: 100cqw;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%,-50%) rotate(90deg);
+  }
+  .tablet-socket { left: 50%; top: 26%; transform: translate(-50%,-50%); width: min(62cqw,31cqh) }
+  #modal-content .tablets .tablet-face { --room: 66cqw; inset: 44% 15% 13%; gap: min(1.25cqh,3cqw) }
+  #modal-content .tablets .tablet-face .card-rank { display: grid; justify-items: center; font-size: min(6cqw,3.8cqh) }
+  .card-kind::before { content: none }
+  #modal-content .tablets .tablet-face .tablet-name { font-size: min(9.2cqw,5.6cqh, var(--room) / var(--ems, 1)) }
+  #modal-content .tablets .tablet-face .tablet-name.long { font-size: min(7.5cqw,4.7cqh, var(--room) / var(--ems, 1)) }
+  #modal-content .tablets .tablet-face :is(.card-stat,.card-extra) { font-size: min(7.25cqw,4.28cqh, var(--room) / var(--ems, 1)) }
+  #modal-content .tablets .tablet-face .card-extra { font-size: min(6.7cqw,3.9cqh, var(--room) / var(--ems, 1)) }
+  #modal-content .tablets .tablet-face :is(.card-stat,.card-extra).long { font-size: min(5.7cqw,3.85cqh, var(--room) / var(--ems, 1)) }
+  #modal-content .tablets .tablet-face .card-growth { font-size: min(5.6cqw,3.7cqh) }
+  #modal-content .tablets .pips { gap: .85cqw }
+  #modal-content .tablets .pips i { width: 2.28cqw; height: 4cqw }
+}
+/* A projected loss is red, regardless of whether an increase or decrease caused it. */
+#modal-content .tablets .better, dialog.tablet-info .better,
+dialog.tablet-info .route-row button .better { color: #89ffc1 }
+#modal-content .tablets .worse, dialog.tablet-info .worse,
+dialog.tablet-info .route-row button .worse { color: #ff9083 }
+#modal-content .tablets .tablet-face .better,
+#modal-content .tablets .tablet-face .worse { font: inherit; font-weight: 700 }
+@container tablet (aspect-ratio >= 1.2) and (height < 122px) {
+  #modal-content .tablets .tablet-face { gap: .8cqh }
+  #modal-content .tablets .tablet-face .card-extra { display: none }
+  #modal-content .tablets .tablet-face .tablet-name { font-size: min(6.7cqw,17cqh, var(--room) / var(--ems, 1)) }
+  #modal-content .tablets .tablet-face .card-rank { font-size: min(3.2cqw,10cqh) }
+  #modal-content .tablets .tablet-face .card-growth { font-size: min(3.8cqw,10cqh) }
+  #modal-content .tablets .tablet-face .card-stat { font-size: min(4.5cqw,12cqh, var(--room) / var(--ems, 1)) }
+}
+dialog.tablet-info .tablet-socket {
+  position: relative; flex: none; inset: auto; width: clamp(42px,8dvh,76px); transform: none;
+  --shine: var(--tone);
+}
+dialog.tablet-info section :is(.readout,.card-explanation,.grade-perks) { text-align: left; color: white }
+.tablet-info .readout { font: 600 20px/1.16 var(--display) }
+dialog.tablet-info section p.card-explanation { font: 400 14px/1.35 var(--sans); margin: 6px 0 }
+.tablet-info .grade-perks { display: flex; gap: 4px; flex-wrap: wrap }
+.tablet-info .grade-perks span {
+  font: 600 15px/1.2 var(--display);
+  padding: 3px 6px;
+  color: #98f2c3;
+  background: #8ad2b512;
+  border-left: 2px solid var(--tone);
+}
+.tablet-info .path-head { display: flex; justify-content: space-between; align-items: center; margin: 8px 0 }
+dialog.refine.tablet-info .path-head h3 { margin: 0 }
+.tablet-info .path-list { display: grid; gap: 5px }
+.tablet-info .route-row { display: grid; grid-template-columns: minmax(0,1fr) 44px 44px; gap: 4px }
+dialog.refine.tablet-info .path-head button,
+dialog.refine.tablet-info .route-row button {
+  position: static; display: block; grid-column: auto; text-align: center;
+  font: 600 22px/1.1 var(--display); padding: 4px; width: auto; min-height: 44px;
+  border: 1px solid #977a50; color: #ffdfa5; animation: none;
+  background: linear-gradient(#212e32,#0c1317); border-radius: 4px; margin: 0;
+}
+dialog.refine.tablet-info .path-head button { font-size: 15px; padding: 0 12px }
+dialog.refine.tablet-info .route-row .route-pick {
+  color: #fff3da; text-align: left; font-size: 18px; padding: 6px 9px;
+  border-left: 3px solid var(--tone);
+}
+dialog.refine.tablet-info .route-row button b, dialog.refine.tablet-info .tune .pattern-stats b { font: inherit; position: static }
+dialog.tablet-info .route-row .route-pick span { display: block; font: 500 14px/1.2 var(--sans); margin-top: 3px; color: white }
+dialog.tablet-info .route-row .route-pick small { color: var(--tone); font: 600 11px var(--mono) }
+dialog.tablet-info .route-row button[aria-pressed=true] {
+  background: linear-gradient(#5f4526,#352617); border-color: #eeca7e;
+  box-shadow: inset 0 0 8px #f7bd462b;
+}
+.tablet-info .path-key { display: block; text-align: center; color: #f0d7a8; font: 600 15px var(--display); margin-top: 6px }
+dialog.tablet-info .tune button { min-height: 44px; animation: none }
+dialog.refine.tablet-info .tune .pattern-mode { display: block; text-align: left }
+dialog.refine.tablet-info .tune .pattern-mode b { position: static; margin-left: 8px }
+dialog.refine.tablet-info .tune .pattern-mode span { display: block }
+dialog.refine.tablet-info .tune .pattern-stats button { display: block; font: 600 16px var(--display); padding: 6px; text-align: center }
+dialog.refine.tablet-info .tune .pattern-stats button:disabled { opacity: 1 }
+dialog.tablet-info section { min-height: 0; touch-action: pan-y }
+@media (orientation: landscape) and (max-height: 550px) {
+  dialog.refine.tablet-info[open]:has(.path-list) { width: min(820px,100vw - 2 * var(--edge-x)) }
+  dialog.refine.tablet-info .path-list { grid-template-columns: repeat(2,minmax(0,1fr)) }
+}

@@ -1,28 +1,26 @@
 import { isAction } from './fieldActions.ts'
 import { formFor } from './forms.ts'
-import { paintPortrait } from './cardPortrait.ts'
+import { cardType, paintPortrait } from './cardPortrait.ts'
 import { spinReels } from './reels.ts'
+import { pathMenu } from './pathPreferences.ts'
+import { formPanel } from './weaponTuning.ts'
+import type { PathOption } from './refinement.ts'
+import type { Allocation } from './forms.ts'
+import { compareMetric } from './cardDelta.ts'
 import type { GameSound } from './sound.ts'
 import {
-  MANUALS,
-  CARDS,
-  EXTRAS,
-  isField,
-  petSlot,
-  ARMS,
   type CardChoice,
   type CombatSim,
   WEAPON_SPECS,
   type WeaponId,
 } from './combat.ts'
 import { MAX_RANK } from './refinement.ts'
-import { worth, GRADES, STRENGTH } from './deal.ts'
+import { worth, GRADES, STRENGTH, gradeBenefits } from './deal.ts'
 import { vitalGain } from './cardMetrics.ts'
 import { unisons, twinPowers, completion } from './mastery.ts'
 import { cardMetric, cardWords, gain } from './presentation.ts'
 import { type Tuning } from './talents.ts'
 import { linkHint } from './pathAtlas.ts'
-import { lootIcon } from './rewards.ts'
 
 export const pairFor = (id: string) => unisons.find(([a, b]) => a === id || b === id)
 export const oneShot = (card: CardChoice) => card.kind === 'slot' || card.id.startsWith('supply-') || card.id === 'overdrive'
@@ -64,18 +62,15 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
   dialog.setAttribute('aria-label', card.title)
   dialog.style.setProperty('--tone', button.style.getPropertyValue('--rarity'))
   const pair = pairFor(card.id)
-  const paths = run.optionsFor(card)
-  const more = paths.length ? run.optionsFor(card, true).filter((other) => !paths.some((p) => p.id === other.id)) : []
+  let menu = pathMenu(run, card)
+  let selected: PathOption | undefined
   const line = (label: string, value: string) =>
     '<div class="facts"><b>' + label + '</b><span>' + value + '</span></div>'
-  const path = (p: (typeof paths)[number]) =>
-    line(p.title, run.tabletPath(card, p) + ' · ' + (p.picked + 1) + '/' + p.cap)
   const row = oneShot(card) ? [] : rankTable(card, run, tuning)
   const weapon = card.kind === 'manual' ? WEAPON_SPECS[card.id as WeaponId] : undefined
   const shape = formFor(card.id)
   const tuningNow = run.allocation(card.id)
   const body = [
-    line('Effect', cardWords(card)),
     shape ? line(run.hasForm(card.id) ? 'Active form' : 'Rank 4 form', shape.title + ' · ' + shape.effect) : '',
     shape && card.level
       ? line(
@@ -132,11 +127,6 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
               : ''),
         )
       : '',
-    paths.length ? '<h3>Choose one bonus</h3>' : '',
-    ...paths.map(path),
-    more.length
-      ? '<details><summary>Other available paths · ' + more.length + '</summary>' + more.map(path).join('') + '</details>'
-      : '',
     row.length > 1
       ? '<h3>Future ranks</h3><p>Same rarity and current paths. Future bonuses and enemy defences are excluded.</p>' +
         row
@@ -145,36 +135,95 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
           .join('')
       : '',
   ].join('')
-  dialog.innerHTML =
-    '<header>' +
-    lootIcon(card.id) +
-    '<div><small>' +
-    card.rarity +
-    ' · ' +
-    button.querySelector('.card-kind')!.textContent +
-    ' · This run</small><h2>' +
-    card.title +
-    '</h2></div></header><section tabindex="0" aria-label="Card details">' +
-    body +
-    '</section><footer><button value="back">Back</button><button value="take">' +
-    (paths.length ? 'Choose a path' : 'Take card') +
-    '</button></footer>'
+  const hasPaths = menu.options.length > 0
+  const draft = hasPaths && shape ? run.allocation(card.id) : undefined
+  const current = card.level || card.id === 'vital' ? cardMetric(card, tuning, run, true) : ''
+  const after = row[0] || (card.kind === 'slot' ? slotLine(card.id, run) : cardMetric(card, tuning, run))
+  const changes = (result: string) => gain(current, result).map(({ text, was, now, rest }) =>
+    compareMetric(now ? text + was + ' → ' + now + (rest ?? '') : text)).join(' · ')
+  const benefits = gradeBenefits(card)
+  const swap = isAction(card.id) ? run.actionSwap(card.id) : ''
+  dialog.dataset.family = cardType(card)
+  dialog.innerHTML = `<header><div>
+    <small>${card.rarity} · ${families[cardType(card)]} · ${oneShot(card) ? 'On pick' : 'Rank ' + card.nextLevel}</small>
+    <h2>${card.title}</h2></div></header>
+    <section tabindex="0" aria-label="Card details">
+      <div class="readout">${changes(after)}</div>
+      ${swap.startsWith('Replaces') ? '<p class="worse">↓ ' + swap + '</p>' : ''}
+      <p class="card-explanation">${cardWords(card)}</p>
+      ${benefits.length ? '<div class="grade-perks">' + benefits.map(b => '<span>' + b + '</span>').join('') + '</div>' : ''}
+      ${hasPaths ? `<div class="path-head"><h3>Choose one path</h3><button data-reset>Reset</button></div>
+        <div class="path-list"></div><small class="path-key">↑ Offer first &nbsp; · &nbsp; × Exclude this run</small>
+        <details class="alternates"><summary>Other available paths</summary><div></div></details>` : ''}
+      ${draft ? '<details class="tune"><summary>Weapon tuning · ' + shape!.title + '</summary><div class="armoury"></div></details>' : ''}
+      <details><summary>Full stats, effects &amp; progression</summary>${body}</details>
+    </section>
+    <footer><button value="back">Back</button><button value="take">Take card</button></footer>`
+  dialog.querySelector('header')!.prepend(button.querySelector('.tablet-socket')!.cloneNode(true))
+  const confirm = dialog.querySelector<HTMLButtonElement>('[value=take]')!
+  const list = dialog.querySelector<HTMLElement>('.path-list')
+  const reset = dialog.querySelector<HTMLButtonElement>('[data-reset]')
+  const draw = () => {
+    if (!list || !reset) return
+    menu = pathMenu(run, card)
+    selected = menu.options.find(p => p.id === selected?.id)
+    if (draft) {
+      const quality = (run.quality[card.id] ?? 0) + (card.worth ?? 0)
+      const tuned = run.tabletMetric(card.id, card.nextLevel, quality, draft, selected?.id)
+      dialog.querySelector('.readout')!.innerHTML = changes(tuned ?? after)
+    }
+    const reserve = dialog.querySelector<HTMLDetailsElement>('.alternates')!
+    reserve.hidden = !menu.remaining.length
+    reserve.querySelector('div')!.innerHTML = menu.remaining.map(p =>
+      line(p.title, compareMetric(run.tabletPath(card, p, draft)))).join('')
+    reset.disabled = !menu.changed
+    list.innerHTML = menu.options.map(p => `<div class="route-row">
+      <button value="${p.id}" aria-pressed="${selected?.id === p.id}" class="route-pick">
+        <b>${p.title}</b> <small>${p.picked + 1}/${p.cap}</small>
+        <span>${compareMetric(run.tabletPath(card, p, draft))}</span></button>
+      <button data-first value="${p.id}" aria-label="Offer ${p.title} first" aria-pressed="${menu.first === p.id}">↑</button>
+      <button data-exclude value="${p.id}" aria-label="Exclude ${p.title} this run" ${menu.canExclude ? '' : 'disabled'}>×</button></div>`).join('')
+    confirm.disabled = !selected
+    confirm.textContent = selected ? 'Take card' : 'Select a path'
+  }
+  if (draft) formPanel(dialog.querySelector('.armoury')!, card, draft, draw)
+  else draw()
   document.body.append(dialog)
-  return new Promise<boolean>((resolve) => {
+  return new Promise<{ choice?: PathOption; draft?: Allocation } | undefined>((resolve) => {
     dialog.onkeydown = (e) => {
       if (e.repeat && (e.code === 'Enter' || e.code === 'Space')) e.preventDefault()
       e.stopPropagation()
     }
     dialog.onclick = (e) => {
       const action = (e.target as Element).closest('button')
-      if (action) dialog.close(action.value)
+      if (!action || action.disabled || action.closest('.armoury')) return
+      if (action.value === 'take' || action.value === 'back') return dialog.close(action.value)
+      const option = menu.options.find(p => p.id === action.value)
+      if (action === reset) menu.reset()
+      else if (!option) return
+      else if (action.hasAttribute('data-first')) menu.prioritize(option.id)
+      else if (action.hasAttribute('data-exclude')) menu.exclude(option.id)
+      else selected = option
+      draw()
+      const focus = action.hasAttribute('data-first') ? '[data-first]' : '.route-pick'
+      const next = list?.querySelector<HTMLButtonElement>(focus + '[value="' + action.value + '"]') ?? list?.querySelector('button')
+      next?.focus({ preventScroll: true })
     }
     dialog.onclose = () => {
       dialog.remove()
       button.focus({ preventScroll: true })
-      resolve(dialog.returnValue === 'take')
+      resolve(dialog.returnValue === 'take' && (!hasPaths || selected) ? { choice: selected, draft } : undefined)
     }
     dialog.showModal()
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const box = button.getBoundingClientRect()
+      const dx = box.x + box.width / 2 - innerWidth / 2
+      const dy = box.y + box.height / 2 - innerHeight / 2
+      dialog.animate([
+        { transform: `translate(${dx}px,${dy}px) perspective(950px) rotateY(-100deg) scale(.5)`, opacity: 0 },
+        { transform: 'none', opacity: 1 },
+      ], { duration: 340, easing: 'cubic-bezier(.15,.7,.25,1)' })
+    }
   })
 }
 
@@ -187,15 +236,9 @@ export const rarityColors: Record<string, string> = {
   Mythical: '#ff687d',
 }
 
-const cardKinds = {
-  power: 'Auto',
-  manual: 'Manual',
-  weapon: 'Weapon mod',
-  stat: 'Passive',
-  slot: 'Slot',
-  calling: 'Calling',
-} as const
-
+const families = {
+  manual: 'Manual', auto: 'Auto', environment: 'Auto · Environment', passive: 'Passive skill',
+}
 /** The summary keeps two facts. The inspection always uses the complete metric. */
 export function handLines(before: string, after: string) {
   const parts = gain(before, after)
@@ -217,6 +260,8 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
   button.dataset.grade = card.rarity.toLowerCase()
   button.dataset.rank = String(card.nextLevel)
   button.dataset.kind = card.kind
+  const family = cardType(card)
+  button.dataset.family = family
   button.style.setProperty('--rarity', rarityColors[card.rarity] ?? rarityColors.Common)
   const node = <K extends keyof HTMLElementTagNameMap>(tag: K, name: string, text = '') => {
     const child = document.createElement(tag)
@@ -225,23 +270,16 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
     return child
   }
   const eclipse = unlock?.[0] === 'lodestar'
-  const icon = node('span', 'card-icon')
+  const icon = node('span', 'inlay-art')
   icon.setAttribute('aria-hidden', 'true')
   icon.dataset.power = card.id
   paintPortrait(icon, card.id, eclipse)
 
   const rank = node('small', 'card-rank')
-  const pet = petSlot(card.id)
-  rank.append(
-    node('b', 'card-grade', card.rarity),
-    node(
-      'span',
-      'card-kind',
-      isAction(card.id) ? 'Active' : pet ?? (isField(card.id) ? 'Field' : cardKinds[card.kind]),
-    ),
-  )
+  rank.append(node('b', 'card-grade', card.rarity), node('span', 'card-kind', families[family]))
   const title = card.title.replace(/^(Trained|Evolution|Research|Vault|Mastery) · /, '')
-  const name = node('strong', '', unlock ? 'Fuse · ' + unlock[2] : title)
+  const name = node('strong', 'tablet-name', unlock ? 'Fuse · ' + unlock[2] : title)
+  if (name.textContent!.length > 15) name.classList.add('long')
   const description = node(
     'span',
     'card-text',
@@ -256,8 +294,14 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
   const before = card.level || card.id === 'vital' ? cardMetric(card, tuning, run, true) : ''
   const after = card.kind === 'slot' ? slotLine(card.id, run) : cardMetric(card, tuning, run)
   const [effect, extra] = handLines(before, after)
-  const metric = node('em', 'card-stat', effect)
-  const secondary = node('span', 'card-extra', extra)
+  const metric = node('em', 'card-stat')
+  metric.innerHTML = compareMetric(effect)
+  const secondary = node('span', 'card-extra')
+  const swap = isAction(card.id) ? run.actionSwap(card.id) : ''
+  secondary.innerHTML = swap.startsWith('Replaces') ? '<b class="worse">↓ ' + swap + '</b>' : compareMetric(extra)
+  for (const stat of [metric, secondary]) {
+    if (stat.textContent!.length > 20) stat.classList.add('long')
+  }
   const growth = node('span', 'card-growth')
   if (oneShot(card)) growth.textContent = 'On pick'
   else {
@@ -269,6 +313,8 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
     ).join('')
     growth.append(track)
   }
+  const perks = gradeBenefits(card)
+  if (perks.length) growth.append(node('i', 'perk-count', '+' + perks.length + (perks.length === 1 ? ' perk' : ' perks')))
   if (card.nextLevel >= MAX_RANK) button.classList.add('evolved')
   const face = node('span', 'tablet-face')
   const pair = pairFor(card.id)
@@ -283,10 +329,25 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
   )
   if (isAction(card.id)) bond.textContent = run.actionSwap(card.id)
   face.append(rank, name, metric)
-  if (extra) face.append(secondary)
-  face.append(growth, bond, node('span', 'tablet-action', 'Inspect  ›'))
+  if (secondary.textContent) face.append(secondary)
+  face.append(growth, bond)
+  const socket = node('span', 'tablet-socket')
+  const crest = node('i', 'type-crest')
+  crest.setAttribute('aria-hidden', 'true')
+  socket.append(icon, crest)
+  const cover = node('span', 'tablet-seal', card.rarity)
+  cover.setAttribute('aria-hidden', 'true')
+  cover.prepend(crest.cloneNode())
   button.title = description.textContent ?? ''
-  button.append(icon, face)
+  button.append(node('span', 'astrolabe'), socket, face, cover)
+  // Fit long names and metrics to the inner metal rim without a layout read or a resize callback.
+  for (const label of [name, metric, secondary]) {
+    const text = label.textContent ?? ''
+    if (text.length < 10) continue
+    const width = [...text].reduce((w, c) => w + (/[iljt1 .·]/.test(c) ? .24 : /[WMOQmw%→]/.test(c) ? .66 : .46), 0)
+    label.style.setProperty('--ems', String(width))
+  }
+  button.setAttribute('aria-label', [card.rarity, families[family], name.textContent, effect, extra, swap, ...perks].filter(Boolean).join('. '))
   return button
 }
 function slotLine(id: string, run: CombatSim) {
@@ -294,18 +355,15 @@ function slotLine(id: string, run: CombatSim) {
   return now + ' → ' + (now + 1) + ' places'
 }
 
-/** Let the wheels run over the given cards. The faces come from the whole deck, so any card could still be the one. */
+/** Show the grade first and settle the rarest card last. */
 export function spinHand(cards: readonly HTMLElement[], audio: Pick<GameSound, 'tablet'>, still: boolean) {
-  const faces = [...MANUALS, ...ARMS, ...EXTRAS, ...CARDS].map((card) => lootIcon(card.id))
   if (!still) audio.tablet('turn')
   else audio.tablet('land')
   const settle = spinReels(
     cards.map((card) => ({
       card,
-      window: card.querySelector<HTMLElement>('.card-icon')!,
       grade: GRADES.find((grade) => grade.toLowerCase() === card.dataset.grade)!,
     })),
-    faces,
     (kind, grade) => {
       if (kind === 'stop') audio.tablet('land', grade)
     },

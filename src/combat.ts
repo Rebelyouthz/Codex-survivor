@@ -1,6 +1,7 @@
 import { SEAL_KILLS, SEAL_SECONDS } from './seals.ts'
 import { value, metres, seconds, powerMetric, meteorRadius, vitalGain } from './cardMetrics.ts'
 import { fieldEffect, fieldOptions } from './fieldPaths.ts'
+import { rewardPaths, pathAllowed } from './pathPreferences.ts'
 import { isWeaver, legSpeed, legStrike } from './weaverDamage.ts'
 import { rearThreat, sniff, fetchDrop, jointTarget, fellDamage, leadRange, laneForce, wingDelay, wingRecovery } from './packTactics.ts'
 import { LiveSlots } from './liveSlots.ts'
@@ -76,6 +77,7 @@ import { chestEgg, petMight, PETS, type PetBuild } from './pets.ts'
 import { FEATS, playFeat, quietFeat, STONE_RING, type FeatId, type FeatRun, type FeatTools } from './feats.ts'
 import {
   gradeOdds,
+  GRADE_BENEFITS,
   POWER_QUALITY,
   GRADES,
   rollGrade,
@@ -121,7 +123,7 @@ import {
 import { BUGS, Flies, type Bug, type Hive } from './flies.ts'
 import { ahead, Host, type Cue, type Gesture, type Hall } from './host.ts'
 import { carries, GOODS, isGood, LOOT_CHANCE, pieces, POCKET, type Good } from './goods.ts'
-import { vessels, blessings, type Vessel } from './urns.ts'
+import { vessels, blessings, timed, type Vessel } from './urns.ts'
 import {
   CACHE_REACH,
   CACHE_TICKS,
@@ -2863,7 +2865,7 @@ export class CombatSim {
         card.rarity = GRADES[grade]!
         card.worth = worth(card)
       }
-      const paths = card.level && def !== OVERDRIVE ? this.optionsFor(card) : []
+      const paths = card.level && def !== OVERDRIVE ? rewardPaths(this, card) : []
       const quality = this.quality[card.id] ?? 0
       // It follows the path she has already taken furthest.
       const path = paths.length
@@ -3205,6 +3207,8 @@ export class CombatSim {
   private stepWeight = 0
   private wasMoving = false
   storedHealth = 0
+  // Keep the one-hit grade shield separate so it never blocks the Wristband's overheal.
+  private gradeShield = 0
   private guardsAwake = false
   get needleActive() {
     return !!this.origin.needle && this.canFindArchive
@@ -3282,6 +3286,7 @@ export class CombatSim {
     other.player.weapon = this.currentWeapon
     other.player.health = this.player.health
     other.storedHealth = this.storedHealth
+    other.gradeShield = this.gradeShield
     other.fieldRunes = this.fieldRunes
     other.forageRunes = this.forageRunes
     other.salvageCoins = this.salvageCoins
@@ -4100,12 +4105,21 @@ export class CombatSim {
     if (this.status !== 'cards') return false
     const choice = this.cardChoices.find((card) => card.id === id)
     if (!choice) return false
-    if (branch && !this.optionsFor(choice, true).some((p) => p.id === branch)) return false
+    if (branch !== undefined && !pathAllowed(this, choice, branch)) return false
     if (build) {
       if (!branch || !formFor(id) || !validAllocation(build, choice.nextLevel)) return false
       this.allocations[id] = { ...build }
     }
     this.take(choice, branch)
+    // Chests also use take(), but only a confirmed hand grants the short-lived grade bonuses.
+    if (choice.worth !== undefined) {
+      const perks = GRADE_BENEFITS[choice.rarity]
+      this.gradeShield = Math.max(this.gradeShield, perks.shield)
+      this.player.invulnerable = Math.max(this.player.invulnerable, perks.immunity)
+      for (const id of timed) {
+        if (perks[id]) this.blessingEnds[id] = Math.max(this.blessingEnds[id], this.tick + 60 * perks[id])
+      }
+    }
     this.mirrorBack = undefined
     this.cardChoices = []
     this.status = 'active'
@@ -9171,9 +9185,10 @@ export class CombatSim {
       )
       damage *= guardDamageScale
     }
-    if (this.storedHealth > 0 && damage > 0) {
-      damage = Math.max(0, damage - this.storedHealth)
+    if ((this.storedHealth > 0 || this.gradeShield > 0) && damage > 0) {
+      damage = Math.max(0, damage - this.storedHealth - this.gradeShield)
       this.storedHealth = 0
+      this.gradeShield = 0
       this.emit('surge', player.x, player.y, 0.18, 1.2)
       if (!damage) {
         player.invulnerable = 0.44
@@ -10717,15 +10732,15 @@ export class CombatSim {
     })
   }
 
-  tabletMetric(id: string, rank: number, quality: number) {
+  tabletMetric(id: string, rank: number, quality: number, draft?: Allocation, branch?: PathId) {
     if (SURVIVOR_POWERS.includes(id as SurvivorPowerId)) {
-      const view = this.tabletView(id, rank, quality)
+      const view = this.tabletView(id, rank, quality, branch, draft)
       if ((id === 'sunbee' || id === 'lodestar') && view.solarEclipse)
         return value(view.tabletEclipse().damage) + ' centre · 35% outer ring'
       return view.tabletPower(id as SurvivorPowerId).metric
     }
     if (Object.hasOwn(WEAPON_SPECS, id))
-      return this.tabletView(id, rank, quality).tabletWeapon(id as WeaponId).metric
+      return this.tabletView(id, rank, quality, branch, draft).tabletWeapon(id as WeaponId).metric
     if (id === 'dodge') return value(100 * this.tabletView(id, rank, quality).dodgeChance) + '% dodge · 45% cap'
     if (id === 'field') return metres(this.tabletView(id, rank, quality).attractRadius) + ' pickup'
     if (id === 'splinters') {
@@ -11988,10 +12003,11 @@ export class CombatSim {
           : ''
     const fusion = this.bondReady(def.id)
     const resupply = def.id.startsWith('supply-')
-    // The grade is drawn for every offer. A card found in a high grade never turns up as a poor one,
-    // and the last rank is always worth the climb.
+    // Adjacent seeds share the first xorshift roll's high bits. An odd multiplier permutes all
+    // 32-bit outcomes without bias or consuming another draw from the shared deal stream.
+    const roll = (Math.imul(this.deal() * 2 ** 32, 0x9e3779b1) >>> 0) / 2 ** 32
     const drawn = rollGrade(
-      this.deal(),
+      roll,
       gradeOdds(this.level + 4 * (this.phase - 1), this.luck, Math.min(3, rank >> 1)),
     )
     const rarity = resupply

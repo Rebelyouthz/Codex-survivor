@@ -20,6 +20,29 @@ export const FIRST = STRENGTH.Common
 /** Damage an automatic power gains for each rank's worth of quality above Common. */
 export const POWER_QUALITY = 0.1
 
+/** On confirmed level-up picks only. Shield lasts one hit, the other values are seconds. */
+export const GRADE_BENEFITS = {
+  Common:    { shield: 0, wind: 0, tempo: 0, ember: 0, immunity: 0 },
+  Uncommon:  { shield: 1, wind: 0, tempo: 0, ember: 0, immunity: 0 },
+  Rare:      { shield: 2, wind: 2, tempo: 0, ember: 0, immunity: 0 },
+  Epic:      { shield: 3, wind: 3, tempo: 3, ember: 0, immunity: 0 },
+  Legendary: { shield: 4, wind: 4, tempo: 4, ember: 4, immunity: 0 },
+  Mythical:  { shield: 5, wind: 5, tempo: 5, ember: 5, immunity: 1.25 },
+} as const satisfies Record<Grade, Record<'shield' | 'wind' | 'tempo' | 'ember' | 'immunity', number>>
+
+/** Fixed offers (callings, supplies and extra slots) have no rolled worth. */
+export function gradeBenefits(card: { rarity: Grade; worth?: number }): string[] {
+  if (card.worth === undefined) return []
+  const { shield, wind, tempo, ember, immunity } = GRADE_BENEFITS[card.rarity]
+  const perks: string[] = []
+  if (shield) perks.push('Shield ' + shield + ' on next hit')
+  if (wind) perks.push('+16% speed rating · ' + wind + ' s')
+  if (tempo) perks.push('+15% attack rate · ' + tempo + ' s')
+  if (ember) perks.push('+20% attack damage · ' + ember + ' s')
+  if (immunity) perks.push('Invulnerable · ' + immunity + ' s')
+  return perks
+}
+
 /** Cards whose effect grows by the same step at every rank. The others ease off after rank 3. */
 const LINEAR = new Set([
   'field',
@@ -46,12 +69,15 @@ export function worth(card: { id: string; kind: string; level: number; nextLevel
   return stepOf(card.id, card.level, card.nextLevel) * (strength - 1)
 }
 
-/** Chances for each grade. Levels, luck and a deeper sector move weight upwards, and none of them ever closes a grade. */
+/** Both tables descend strictly. Interpolate within them, then condition on the earned floor. */
 export function gradeOdds(level: number, luck = 0, floor = 0): number[] {
-  const lift = Math.min(1, Math.max(0, level - 2) / 26) + Math.min(1, luck / 20) * 0.35
+  const progress = Math.min(1, Math.max(0, level - 2) / 26)
+  const fortune = Math.min(1, Math.max(0, luck) / 20)
+  const lift = 0.75 * progress + 0.25 * fortune
   const from = [44, 29, 16, 7.6, 2.6, 0.8]
-  const to = [13, 22, 27, 21, 12, 5]
-  const odds = from.map((w, i) => (i < floor ? 0 : Math.max(1, w + (to[i]! - w) * lift)))
+  const to = [27, 24, 20, 15, 9, 5]
+  const minimum = Math.min(GRADES.length - 1, floor)
+  const odds = from.map((w, i) => (i < minimum ? 0 : w + (to[i]! - w) * lift))
   const sum = odds.reduce((a, b) => a + b, 0)
   return odds.map((w) => w / sum)
 }

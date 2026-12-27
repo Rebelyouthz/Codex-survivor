@@ -1,3 +1,5 @@
+@import './cardArt.css';
+@import './astrolabe.css';
 dialog.tablet-info header {
   flex: none;
 }
@@ -197,14 +199,14 @@ body:has(#modal:not([hidden]) > .reward-modal) :is(#hud, .touch-controls, #capti
   padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
     max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
   background:
-    radial-gradient(ellipse at 30% 0%, #163333a8, #051217d9 62%, #040c11f5),
-    url('/art/zero.webp') center / cover;
+    radial-gradient(ellipse at 30% 0%, #101316c9, #030709e3 62%, #04080bf5),
+    url('/art/salisbury.webp') center / cover;
 }
 #modal-content.desk.reward-modal:has(.tablets) {
   display: grid;
   grid-template: 44px minmax(0, 1fr) 44px / minmax(0, 1fr);
   gap: 6px;
-  width: min(100%, 1160px);
+  width: min(100%, 56dvh);
   height: min(100%, 980px);
   max-width: none;
   max-height: none;
@@ -283,7 +285,8 @@ body:has(#modal:not([hidden]) > .reward-modal) :is(#hud, .touch-controls, #capti
 @container hand (orientation: landscape) {
   #modal-content.desk.reward-modal:has(.tablets) {
     grid-template: 44px minmax(0, 1fr) / minmax(0, 1fr) min(54%, 385px);
-    height: min(100%, 685px);
+    width: min(100%, 196dvh);
+    height: min(100%, 780px);
   }
   #modal-content.desk.reward-modal .cards.tablets {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -315,217 +318,6 @@ body:has(#modal:not([hidden]) > .reward-modal) :is(#hud, .touch-controls, #capti
   .card-voice-controls button svg { display: none }
 }
 
-/* A circular window keeps the reel, glint and illustration on the same axis. */
-#modal-content.desk.reward-modal .cards.tablets .reward-card {
-  container: tablet / size;
-  --shine: color-mix(in srgb, var(--rarity) 68%, #fff8df);
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: flex-start;
-  padding: 5px 12px;
-  gap: clamp(11px, 3cqw, 26px);
-  min-height: 0;
-  min-width: 0;
-  overflow: hidden;
-  border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--shine) 74%, #09161e);
-  background:
-    linear-gradient(112deg, transparent 54%, #edfff90b 54%, transparent 55%),
-    repeating-linear-gradient(117deg, #a4bcc305, transparent 1px 5px),
-    radial-gradient(ellipse at left top, color-mix(in srgb, var(--shine) 15%, #16232a), #101a1f 75%);
-  box-shadow:
-    inset 0 0 0 3px #0e171c, inset 0 4px 1px #fff3da60,
-    inset 0 -6px 0 #020e14, 0 4px 8px #0006;
-  transform: none;
-  text-align: left;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-}
-#modal-content .cards.tablets .reward-card::before {
-  inset: 5px auto auto 5px;
-  width: 5px;
-  height: 5px;
-  border: 1px solid var(--shine);
-  background: #16272a;
-  transform: rotate(45deg);
-}
-#modal-content .cards.tablets .reward-card::after {
-  background: radial-gradient(ellipse at top left, color-mix(in srgb, var(--rarity) 28%, transparent), transparent 68%);
-}
-#modal-content.desk .cards.tablets .reward-card:is(:focus-visible, .pad-focus) {
-  outline: 2px solid #ffedbb;
-  outline-offset: -4px;
-}
-#modal-content.desk .cards.tablets[data-mode='banish'] .reward-card {
-  outline: 2px solid #ff937c;
-  outline-offset: -2px;
-}
-@media (hover: hover) {
-  .cards.tablets .reward-card:enabled:hover,
-  .hand-tools button:enabled:hover { filter: brightness(1.13) }
-}
-#modal-content.reward-modal .cards.tablets .reward-card .card-icon {
-  width: min(25cqw, 66cqh, 165px);
-  height: auto;
-  margin: 0;
-  flex: none;
-  transform: none;
-  color: var(--shine);
-  border: 2px solid var(--shine);
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 2px #101318, 0 0 0 3px #a48148, 0 6px 12px #020507b5,
-    inset 0 0 5px #0e0e0b;
-}
-#modal-content .cards.tablets .reward-card .card-icon:is([data-power=rift], [data-power=meteor], [data-power=lightning]) {
-  background: var(--plates) var(--plate-x, 7.26%) 24.9% / 454.55% 303.03%;
-}
-.tablets [data-power=meteor] { --plate-x: 50% }
-.tablets [data-power=lightning] { --plate-x: 92.74% }
-#modal-content .cards.tablets .tablet-face {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  min-width: 0;
-  gap: clamp(2px, 2.4cqh, 9px);
-  line-height: 1.12;
-  text-shadow: 0 2px 3px #071116;
-}
-#modal-content .cards.tablets .card-rank {
-  padding: 0;
-  color: var(--shine);
-  font: 700 clamp(12px, 4cqw, 17px)/1.12 var(--display);
-  letter-spacing: 0.05em;
-  gap: 0;
-}
-#modal-content .cards.tablets .card-rank > * {
-  padding: 0;
-  background: none;
-  clip-path: none;
-  color: inherit;
-  font: inherit;
-  letter-spacing: inherit;
-}
-.tablets .card-kind::before { content: ' · '; white-space: pre }
-#modal-content .cards.tablets .tablet-face strong {
-  color: #fff0ce;
-  font: 700 clamp(18px, 6.7cqw, 38px)/1.18 var(--display);
-  letter-spacing: 0;
-}
-#modal-content .cards.tablets .card-stat {
-  font: 700 clamp(13px, 4.7cqw, 23px)/1.25 var(--sans);
-  color: #adf5d2;
-}
-#modal-content .cards.tablets .card-extra {
-  color: #e2ece4;
-  font: 500 clamp(13px, 3.8cqw, 18px)/1.23 var(--sans);
-}
-#modal-content .cards.tablets .card-growth {
-  font: 500 clamp(12px, 3.6cqw, 16px)/1.26 var(--mono);
-  padding: 0;
-  margin: 0;
-  color: var(--shine);
-  align-items: center;
-}
-#modal-content .cards.tablets .pips { gap: 1px; transform: none }
-.tablets .pips i { width: 6px; height: 7px; clip-path: polygon(30% 0, 100% 0, 70% 100%, 0 100%) }
-#modal-content .tablets :is(.tablet-link,.tablet-action) { display: none }
-@container hand (orientation: landscape) {
-  #modal-content.desk.reward-modal .cards.tablets .reward-card {
-    flex-direction: column;
-    text-align: center;
-    justify-content: center;
-    padding: 8px 6px 10px;
-    gap: clamp(7px, 3cqh, 20px);
-  }
-  #modal-content .cards.tablets .tablet-face, #modal-content .cards.tablets .card-rank {
-    align-items: center;
-    justify-content: center;
-    gap: clamp(3px, 1.6cqh, 10px);
-  }
-  #modal-content .cards.tablets .card-rank {
-    gap: 0;
-    font-size: clamp(12px, 7cqw, 17px);
-    letter-spacing: 0.025em;
-  }
-  #modal-content .cards.tablets .tablet-face strong { font-size: clamp(17px, 12cqw, 37px) }
-  #modal-content .cards.tablets .card-stat { font-size: clamp(13px, 9cqw, 22px) }
-  #modal-content .cards.tablets .card-extra { font-size: clamp(13px, 8cqw, 18px) }
-  #modal-content .cards.tablets .card-growth { font-size: clamp(12px, 6.6cqw, 16px) }
-  #modal-content.reward-modal .cards.tablets .reward-card .card-icon {
-    width: min(67cqw, 34cqh, 218px);
-  }
-}
-@container hand (orientation: landscape) and ((width < 546px) or (height < 258px)) {
-  #modal-content.desk.reward-modal .cards.tablets[data-count='4'] .reward-card {
-    flex-direction: row;
-    justify-content: flex-start;
-    padding: 4px 10px;
-    text-align: left;
-    gap: 10px;
-  }
-  #modal-content .cards.tablets[data-count='4'] .tablet-face {
-    align-items: flex-start;
-  }
-  #modal-content.reward-modal .cards.tablets[data-count='4'] .reward-card .card-icon {
-    width: min(22cqw, 54cqh);
-  }
-  #modal-content .cards.tablets[data-count='4'] .tablet-face strong { font-size: clamp(16px, 7cqw, 24px) }
-  #modal-content .cards.tablets[data-count='4'] .card-stat { font-size: 13px }
-  #modal-content .cards.tablets[data-count='4'] .card-rank { font-size: 12px }
-}
-@container tablet (width < 155px) {
-  #modal-content .cards.tablets .card-stat,
-  #modal-content .cards.tablets .card-extra { font-family: var(--display); font-size: 15px }
-  .tablets .card-growth .pips { display: none }
-}
-@container hand (orientation: landscape) {
-  @container tablet (115px <= height < 255px) {
-    #modal-content.reward-modal .cards.tablets .reward-card .card-icon { width: min(60cqw, 30cqh) }
-    #modal-content .cards.tablets .card-rank { font-size: clamp(12px, 6cqh, 15px) }
-    #modal-content .cards.tablets .tablet-face strong { font-size: clamp(17px, min(12cqw, 10cqh), 23px) }
-    #modal-content .cards.tablets .card-stat { font: 600 clamp(14px, 8cqh, 17px)/1.16 var(--display) }
-    #modal-content .cards.tablets .card-extra { font-size: 13px }
-  }
-  @container tablet (height < 192px) {
-    #modal-content .cards.tablets .card-extra { display: none }
-  }
-}
-@container tablet (height < 115px) {
-  #modal-content .cards.tablets .tablet-face { gap: 2px }
-  #modal-content .cards.tablets .card-rank { font-size: 12px }
-  #modal-content .cards.tablets .tablet-face strong { font-size: 18px }
-  #modal-content .cards.tablets .card-stat { font-size: 13px }
-  #modal-content .cards.tablets .card-extra { font-size: 13px }
-  #modal-content .cards.tablets .card-growth { font-size: 12px }
-}
-@container tablet (height < 98px) {
-  #modal-content .cards.tablets .card-extra { display: none }
-  #modal-content .cards.tablets .tablet-face { gap: 1px }
-  #modal-content .cards.tablets .tablet-face strong { font-size: 17px }
-  #modal-content .cards.tablets .card-stat { font: 600 14px/1.15 var(--display) }
-}
-@container tablet (height < 78px) {
-  #modal-content .cards.tablets .card-growth { font-size: 11px }
-  #modal-content .cards.tablets .tablet-face strong { font-size: 16px }
-  #modal-content .cards.tablets .card-rank { font-size: 11px }
-}
-@container tablet (height > 420px) and (width > 175px) {
-  #modal-content .cards.tablets :is(.tablet-link,.tablet-action) {
-    display: block;
-    font: 500 14px/1.2 var(--sans);
-    color: #efdab0;
-  }
-  #modal-content .cards.tablets .tablet-action {
-    color: var(--shine);
-    font: 700 15px/1.2 var(--display);
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
-    margin-top: 6px;
-  }
-}
 #modal-content.desk.reward-modal .try-info {
   position: absolute;
   top: 50px;

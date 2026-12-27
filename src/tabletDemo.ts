@@ -13,7 +13,6 @@ import { CARDS, EXTRAS, MANUALS, ARMS, CombatSim, type CardChoice } from './comb
 import { handCard, inspectTablet, spinHand } from './tablet.ts'
 import { sealCard } from './presentation.ts'
 import { worth } from './deal.ts'
-import { mediaFile } from './media.ts'
 import { AudioAssets } from './audioAssets.ts'
 
 const grid = document.querySelector<HTMLElement>('.tablets')!
@@ -59,6 +58,8 @@ let skip = () => {}
 function deal(animate = false) {
   skip()
   grid.replaceChildren()
+  run.status = 'cards'
+  run.cardChoices = []
   caption.textContent = 'Tryck på ett kort för detaljer. Inget sparas.'
   grid.dataset.count = String(hands[hand]!.length)
   hands[hand]!.forEach((id, i) => {
@@ -74,6 +75,7 @@ function deal(animate = false) {
       rarity: (['Common', 'Epic', 'Rare', 'Uncommon'] as const)[i]!,
     }
     card.worth = worth(card)
+    run.cardChoices.push(card)
 
     const button = handCard(card, run, {})
     button.onclick = async () => {
@@ -101,7 +103,6 @@ function deal(animate = false) {
   })
   if (animate) skip = spinHand([...grid.children] as HTMLElement[], audio, calm.matches)
 }
-grid.style.setProperty('--plates', 'url("' + new URL(mediaFile('tablets.png'), document.baseURI).href + '")')
 async function play(next: boolean) {
   if (busy) return
   if (grid.querySelector('.spinning')) return skip()
