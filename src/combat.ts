@@ -4194,10 +4194,56 @@ export class CombatSim {
     }
   }
 
+  /** Isolate the struggle from timers, held fire, and nearby projectiles.
+   * A scripted sidearm discharge does not mutate the equipped magazine or
+   * launch a second projectile through the player. The normal kill pays once. */
+  private breakGrip(press: boolean) {
+    const b = this.burrow, grip = b.grip, foe = b.foe, p = this.player
+    if ((!foe?.active || foe.denizen !== 'worm') && grip.phase !== 'shot') {
+      grip.clear()
+      return
+    }
+    const result = grip.advance(press)
+    const x = Math.sin(grip.yaw), y = Math.cos(grip.yaw)
+    if (result === 'fire' && foe?.active) {
+      // The weapon crosses the body towards the outstretched left hand.
+      const dx = .732*x - .681*y, dy = .732*y + .681*x
+      foe.x = p.x + .738*x - .237*y
+      foe.y = p.y + .738*y + .237*x
+      foe.z = .616 + p.z
+      this.emit('attack', p.x, p.y, 1.21 + p.z, 1, dx, dy, 'pistol', 'physical', 'head', 'grunt', 'maw-shot')
+      this.kill(foe, 'pistol', 'physical', dx, dy, 'head', undefined, 'counter', 0, foe.maxHealth)
+    } else if (grip.phase === 'escape' && foe) {
+      const t = Math.min(1,grip.age / 26)
+      if (!grip.age) {
+        for (const d of [1.84, 1.35, .9, .52]) {
+          const u = p.x + d*x, v = p.y + d*y
+          if (Math.hypot(u,v) > this.arenaRadius - foe.radius ||
+              this.origin.blastBlocked?.(p.x,p.y,u,v) || this.openGround && !this.openGround(u,v,foe.radius)) continue
+          grip.retreat = d
+          break
+        }
+      }
+      foe.x = p.x + grip.retreat*x*t*(2-t)
+      foe.y = p.y + grip.retreat*y*t*(2-t)
+      foe.z = .38*Math.sin(Math.PI*t)
+    }
+    if (!grip.active) {
+      if (foe?.active) {
+        foe.attackTimer = 2.45
+        foe.z = b.strike = b.jump = b.travel = 0
+        if (result === 'bite')
+          this.hurt(ENEMIES.grunt.damage * (1 + .15 * (this.stage - 1)), false, denizens.worm.name, -x, -y, foe)
+      }
+      p.invulnerable = Math.max(.45, p.invulnerable)
+    }
+  }
+
   step(input: InputFrame): void {
     this.events.length = 0
     if (this.child || this.passage?.crossed || this.passage?.failed) return
     if (this.finale && this.status === 'active') return this.closeFight(this.finale, input)
+    if (this.burrow.grip.active && this.status === 'active') return this.breakGrip(!!input.finish)
     if (this.status === 'surge') {
       this.tick++
       this.surgeTicks++
@@ -4410,6 +4456,7 @@ export class CombatSim {
     }
     if (this.finale || this.status !== 'active') return
     this.updateEnemies()
+    if (this.burrow.grip.active) return
     if (this.choir && !this.choir.leader.telegraph) this.choir = undefined
     if (this.perimeter) this.boundFieldEnemies()
     // A charge or knockback must never leave a necessary kill beyond the room.
@@ -8049,7 +8096,10 @@ export class CombatSim {
       enemy.knockX *= 0.9
       enemy.knockY *= 0.9
       if (enemy.held > 0) {
-        if (enemy.denizen && this.burrow.strike) this.burrow.strike = 0
+        if (enemy.denizen && this.burrow.strike) {
+          this.burrow.strike = 0
+          if (enemy.denizen === 'worm') enemy.z = this.burrow.jump = 0
+        }
         enemy.held = Math.max(0, enemy.held - STEP)
         continue
       }
@@ -8071,6 +8121,11 @@ export class CombatSim {
           if (guard && this.parryTimer > 0 && player.invulnerable <= 0) {
             this.parry(spec.damage)
             this.hit(enemy, 15 * this.damageScale, this.currentWeapon, 'physical', -vx, -vy, 'core', 'counter')
+          } else if (enemy.denizen === 'worm' && !guard && player.invulnerable <= 0 &&
+              !this.inDuel && !this.inCamp && this.status === 'active') {
+            enemy.knockX = enemy.knockY = enemy.z = 0
+            hunt.grip.begin(hunt.bearing + Math.PI, hunt.high)
+            return
           } else this.hurt(spec.damage * (1 + .15 * (this.stage - 1)), guard, denizens[enemy.denizen].name, vx, vy, enemy)
         }
         continue
@@ -9387,7 +9442,11 @@ export class CombatSim {
   }
 
   private releaseEnemy(enemy: Enemy) {
-    if (this.burrow.foe === enemy) this.burrow.clear()
+    if (this.burrow.foe === enemy) {
+      // Release the pooled enemy on impact, keep Liv's follow-through clock.
+      if (this.burrow.grip.phase === 'shot') this.burrow.foe = undefined
+      else this.burrow.clear()
+    }
     // A recycled enemy slot must never inherit a pending pulse.
     if (this.choir) {
       const { leader, members } = this.choir

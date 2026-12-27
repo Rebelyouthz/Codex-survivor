@@ -5,7 +5,7 @@ import './ring.css'
 
 const s = MathUtils.smoothstep
 
-/** The same input works for every Warden, even if Salisbury was never loaded. */
+/** One timed action at a time, whether Liv is fighting a Warden or a Chalk Maw. */
 export class FinishCue {
   private key = document.createElement('button')
   private control = document.createElement('b')
@@ -19,9 +19,11 @@ export class FinishCue {
     this.key.type = 'button'
     this.key.hidden = this.titleCard.hidden = true
     this.key.append(this.control, this.title)
-    // Take the down edge in the live window even if the finger lifts later.
+    // The other thumb may still own the stick. Count the down edge only,
+    // never the delayed click on release during the next prompt.
     this.key.onpointerdown = (event) => {
-      if (!this.key.hidden && event.isPrimary && event.button === 0) this.pressed = true
+      if (this.key.hidden || event.button !== 0 || (!event.isPrimary && event.pointerType !== 'touch')) return
+      this.pressed = true
     }
     this.key.onclick = (event) => {
       if (!this.key.hidden && (!event.detail || !window.PointerEvent)) this.pressed = true
@@ -40,28 +42,48 @@ export class FinishCue {
     const show = !!sim && !!d && sim.phase === 1
     const cinematic = show && d.cinematic && live
     const finale = sim?.finale
-    document.body.classList.toggle('last-strike', cinematic || (!!finale && live))
+    const grip = sim?.burrow.grip
+    const maw = live && grip?.active && !cinematic && !finale ? grip : undefined
+    document.body.classList.toggle('last-strike', cinematic || (!!finale && live) || !!maw)
     document.body.classList.toggle('ring-fight', show && !!d.foe && !d.cinematic && live)
     const banner = cinematic && d.mode === 'rise' && d.age >= 127
     if (this.titleCard.hidden === banner) this.titleCard.hidden = !banner
     if (banner) this.titleCard.style.opacity = String(s(d.age, 127, 153) * (1 - s(d.age, 224, 246)))
-    const prompt = finale ?? d
-    const visible = (cinematic || (!!finale && live)) && !!prompt?.waiting
-    if (this.key.hidden === visible) this.key.hidden = !visible
-    if (visible && prompt) {
-      const label = pad ? 'R3' : this.coarse.matches ? 'TAP' : 'F'
+    const prompt = finale ?? (cinematic ? d : undefined)
+    if (maw?.waiting) {
+      const shoot = maw.phase === 'aim'
+      this.present(
+        shoot ? 'Shoot the maw' : 'Tear it off',
+        shoot ? '02 / 02' : '01 / 02',
+        maw.remaining,
+        pad,
+        shoot ? 'shot' : 'grip',
+      )
+    } else if (live && prompt?.waiting) {
       const name = finale ? finale.title : beats[prompt.phase].title
-      if (this.title.textContent !== name) this.title.textContent = name
       const step = finale ? (finale.phase ? '02 / 02' : '01 / 02') : '0' + (prompt.phase + 1) + ' / 04'
-      const phase = prompt.misses ? 'RETRY  ·  ' + step : step
-      if (this.title.dataset.phase !== phase) this.title.dataset.phase = phase
-      if (this.control.textContent !== label) this.control.textContent = label
-      const degrees = Math.round(prompt.remaining * 360)
-      if (degrees !== this.degrees) {
-        this.degrees = degrees
-        this.control.style.setProperty('--time', degrees + 'deg')
-      }
-      this.key.classList.toggle('urgent', prompt.remaining < 0.28)
-    } else this.pressed = false
+      this.present(name, prompt.misses ? 'RETRY  ·  ' + step : step, prompt.remaining, pad)
+    } else {
+      if (!this.key.hidden) this.key.hidden = true
+      this.pressed = false
+    }
+  }
+  private present(name: string, phase: string, remaining: number, pad: boolean, maw?: 'grip' | 'shot') {
+    if (this.key.hidden) this.key.hidden = false
+    if (this.key.dataset.maw !== maw) {
+      if (maw) this.key.dataset.maw = maw
+      else delete this.key.dataset.maw
+      this.pressed = false
+    }
+    const label = pad ? 'R3' : this.coarse.matches ? 'TAP' : 'F'
+    if (this.title.textContent !== name) this.title.textContent = name
+    if (this.title.dataset.phase !== phase) this.title.dataset.phase = phase
+    if (this.control.textContent !== label) this.control.textContent = label
+    const degrees = Math.round(remaining * 360)
+    if (degrees !== this.degrees) {
+      this.degrees = degrees
+      this.control.style.setProperty('--time', degrees + 'deg')
+    }
+    this.key.classList.toggle('urgent', remaining < 0.28)
   }
 }

@@ -34,7 +34,8 @@ test('Distinct committed windups, dodge or vault out, at most one hit per attack
     const {impacts,y}=attack(id)
     assert.equal(impacts.length,1,id)
     assert.ok(impacts[0]>=denizens[id].wind*60)
-    assert.equal(y>1, id==='scarab')
+    // The beetle charges and the new jaw physically crosses the tell.
+    assert.equal(y>1, id!=='snake')
     distinct.add(impacts[0])
     assert.deepEqual(attack(id,true).impacts,[])
     assert.deepEqual(attack(id,false,true).impacts,[])

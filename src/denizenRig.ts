@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { DenizenFall } from './denizenFall.ts'
+import { poseMaw } from './mawBody.ts'
 import { mediaFile } from './media.ts'
 import type { Stagehand } from './creatures.ts'
 import { denizens, type Denizen, type Burrow } from './burrow.ts'
@@ -16,8 +18,8 @@ const blue = 0x4ab3ff
  * beetle has six legs rather than a scaled humanoid walking cycle. */
 const spine = {
   worm: [[0,-.41,-.44],[0,-.345,-.15],[0,-.229,.045],[0,-.059,.208],[0,.106,.315],[0,.225,.396],[0,.31,.423]],
-  snake: [[0,-.46,0],[-.18,-.34,-.16],[-.15,-.219,-.21],[-.068,-.084,-.175],
-    [-.04,.059,-.112],[-.122,.186,-.041],[-.186,.322,.036],[-.184,.399,.148]],
+  snake: [[0,-.46,0],[-.18,-.28,.116],[-.153,-.204,.093],[-.068,-.084,.124],
+    [-.089,.059,.054],[-.142,.186,-.091],[-.212,.322,-.049],[-.211,.394,.085]],
 }
 
 export function bindDenizen(type: Denizen, geometry: T.BufferGeometry, surface: T.MeshStandardMaterial) {
@@ -59,6 +61,8 @@ export function bindDenizen(type: Denizen, geometry: T.BufferGeometry, surface: 
       weights.set([1-v,v],i*4)
     }
   }
+  geometry.setAttribute('color',new T.Uint8BufferAttribute(new Uint8Array(pos.count*3).fill(255),3,true).setUsage(T.DynamicDrawUsage))
+  surface.vertexColors=true
   geometry.setAttribute('skinIndex',new T.Uint16BufferAttribute(joints,4))
   geometry.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4))
   const body = new T.SkinnedMesh(geometry,surface)
@@ -99,6 +103,7 @@ export function poseDenizen(body: Body, type: Denizen, age: number, stride: numb
     bones[0].rotation.set(.08*sin(stride*2)-.18*wind+.23*snap-.18*recoil,0,.048*cos(stride)+PI*fall)
     return
   }
+  bones[0].rotation.set(0,0,0)
   for(let i=1;i<bones.length;i++) {
     const t=i/(bones.length-1)
     if(type==='snake') {
@@ -123,13 +128,7 @@ export class DenizenRig {
   private loading?: Denizen
   private closed=false
   private retry=0
-  private death=0
-  private push=0
-  private vx=0
-  private vz=0
-  private impact=0
-  private origin=0
-  private lastStride=0
+  private impact = new DenizenFall()
 
   ready(type: Denizen) { return this.loading===type && !!this.body }
 
@@ -169,7 +168,7 @@ export class DenizenRig {
   }
 
   clear() {
-    this.death=this.impact=this.lastStride=0
+    this.impact.clear(this.body)
     if(this.body)this.body.visible=false
   }
   dispose() {
@@ -177,53 +176,37 @@ export class DenizenRig {
     if(this.body) dispose(this.body)
     this.body=undefined
   }
-  hit(e: CombatEvent,killed: boolean) {
-    if(!this.body || e.denizen!==this.loading)return
-    this.impact=Math.min(1.3,.45+Math.sqrt(Math.max(0,e.power))*.066)
-    if(!killed)return
-    this.death=.001
-    this.push=e.weapon==='shotgun'||e.powerId==='meteor'?1.04:e.weapon==='katana'?.52:.27
-    this.vx=e.dx*this.push
-    this.vz=e.dy*this.push
-    this.body.position.x=e.x
-    this.body.position.z=e.y
-    this.origin=this.body.position.y || denizens[this.loading!].size*(this.loading==='snake'?.46:this.loading==='scarab'?.184:.31)
+  hit(e: CombatEvent, killed: boolean, blood=0) {
+    if(!this.body || !e.denizen || e.denizen!==this.loading)return e
+    return this.impact.hit(this.body,e.denizen,e,killed,blood)
   }
   begin(dt:number) {
     const body=this.body,type=this.loading
     if (!body||!type) return
     body.visible=false
-    this.impact=Math.max(0,this.impact-4.1*dt)
-    if(!this.death)return
-    this.death+=dt
-    if (this.death>1.16) { this.clear(); return }
-    body.visible=true
-    const fall=smooth(this.death/.51)
-    body.position.x+=this.vx*dt*4*(1-fall)
-    body.position.z+=this.vz*dt*4*(1-fall)
-    body.position.y=this.origin+(type==='worm'?-1.27:type==='snake'?-.33:.08)*fall+
-      this.push*.32*sin(PI*fall)-1.9*smooth((this.death-.72)/.44)
-    body.rotation.z=type==='scarab'?0:.27*fall
-    body.material.emissiveIntensity=Math.max(0,body.material.emissiveIntensity-1.6*dt)
-    poseDenizen(body,type,this.death,this.lastStride,0,0,this.impact,fall)
+    this.impact.advance(body,type,dt)
   }
-  live(e:Enemy,h:Burrow) {
+  live(e:Enemy,h:Burrow,jaw?:T.Vector3) {
     const body=this.body,type=e.denizen
     if(!body||!type||this.loading!==type)return
-    this.death=0
+    this.impact.track(body,e.id,e.generation)
+    if(this.impact.dying)return
+    this.impact.rendered=true
     body.visible=true
     const wind=e.telegraph>0?1-e.telegraph/denizens[type].wind:0
     const strike=h.strike?(.61-h.strike):1
     const snap=sin(Math.min(1,(strike+.035)/.31)*PI)
     const size=denizens[type].size
     const bottom=type==='worm'?.31-1.03*(1-smooth(h.age/.35)):type==='snake'?.46:.184
-    const offset=type==='worm'?.635:type==='snake'?.02:0
+    const offset=type==='worm'?.48:type==='snake'?.02:0
     body.position.set(e.x-offset*sin(h.bearing),e.z+size*bottom,e.y-offset*cos(h.bearing))
-    body.rotation.set(0,h.bearing+(h.strike||e.telegraph?0:h.sweep*.55),0)
+    body.rotation.set(0,h.bearing+(h.strike||e.telegraph?0:h.sweep*.55),0,'YXZ')
     const status=e.statusTime>0
     body.material.emissive.setHex(e.flash>0?0xffd18a:e.statusElement==='fire'?metal:e.statusElement==='poison'?0x7fbb22:blue)
     body.material.emissiveIntensity=e.flash>0?e.flash*4:status?(e.held?.48:.16):0
-    this.lastStride=h.stride
-    poseDenizen(body,type,h.age,h.stride,wind,snap,this.impact,0)
+    body.scale.setScalar(size)
+    poseDenizen(body,type,h.age,h.stride,wind,snap,0,0)
+    if(!e.held)this.impact.recoil(body,type)
+    if(type==='worm')poseMaw(body,h,jaw)
   }
 }

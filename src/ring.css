@@ -85,7 +85,7 @@ body.last-strike::after {
 #finishing-blow span::before {
   content: attr(data-phase);
   margin-bottom: 4px;
-  color: #ffce82;
+  color: var(--cue-accent, #ffce82);
   letter-spacing: 0.17em;
 }
 #finishing-blow span {
@@ -104,7 +104,7 @@ body.last-strike::after {
   width: clamp(54px, 8.5vmin, 70px);
   aspect-ratio: 1;
   letter-spacing: 0.04em;
-  background: conic-gradient(#fff0b3 var(--time), #2c221bba var(--time));
+  background: conic-gradient(var(--cue-accent, #fff0b3) var(--time), #2c221bba var(--time));
   box-shadow:
     0 0 0 2px #190e08,
     0 0 0 3px #d89c51,
@@ -135,6 +135,25 @@ body.last-strike::after {
 #finishing-blow.urgent b {
   background: conic-gradient(#ff5828 var(--time), #21100a var(--time));
   box-shadow: 0 0 18px #ff4318;
+}
+/* Keep the dial under the same thumb through both actions. A short
+   horizontal plaque leaves room to see Liv pull the maw away. */
+#finishing-blow[data-maw]:not([hidden]) {
+  flex-direction: row-reverse;
+  gap: 12px;
+  touch-action: none;
+  padding: 10px;
+  font-size: clamp(14px, 3.8vmin, 20px);
+}
+#finishing-blow[data-maw] span {
+  min-width: min(12em, 98vw - 106px);
+  padding-inline: 8px;
+}
+#finishing-blow[data-maw='shot'] {
+  --cue-accent: #8df9ef;
+}
+#finishing-blow[data-maw='shot'] b::before {
+  background: radial-gradient(ellipse at 45% 5%, #136b78, #061e22 73%);
 }
 @keyframes ring-call {
   from {

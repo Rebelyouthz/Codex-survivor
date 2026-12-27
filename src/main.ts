@@ -32,6 +32,7 @@ import { refineCard } from './formPanel.ts'
 import type { Allocation } from './forms.ts'
 import { WardenView } from './wardenView.ts'
 import type { RingView } from './ringView.ts'
+import { frameMaw } from './mawCamera.ts'
 import { FinishCue } from './finishCue.ts'
 import { HOST_STAGE } from './bestiary.ts'
 import './expeditionMap.css'
@@ -5586,7 +5587,7 @@ function frame(now: number): void {
     else if (!modalKind && !panelOpen && !claiming && settling !== 'no') campaignBeats(active)
     else if (!modalKind && !panelOpen && !claiming && !impactFreeze) {
       // Real-time 60 Hz simulation. Only a deliberate Timebreak slows the clock.
-      accumulator += delta * (active.guardian?.cinematic || active.finale ? 1 : active.timeScale)
+      accumulator += delta * (active.guardian?.cinematic || active.finale || active.burrow.grip.active ? 1 : active.timeScale)
       const step = 1 / 60
       while (
         !impactFreeze &&
@@ -5597,6 +5598,25 @@ function frame(now: number): void {
         (active.status === 'active' || active.status === 'surge')
       ) {
         const input: import('./combat').InputFrame = controller.sample()
+        const grip = active.burrow.grip
+        if (grip.active && active.status === 'active') {
+          const tap = finishCue.takePress()
+          input.finish = tap || input.rite || input.special
+          between = undefined
+          active.step(input)
+          accumulator -= step
+          if (grip.phase === 'cling' && grip.age === 1) audio.impact('fall')
+          if (grip.phase === 'tear' && grip.age === 21) audio.sunCue('dash')
+          actors.consume(active)
+          audio.play(active.events)
+          for (const event of active.events) {
+            feedback(event)
+            turf.feel(event)
+            finds.take(event)
+            if (event.type === 'kill') impactFreeze = .055
+          }
+          continue
+        }
         if (active.finale && active.status === 'active') {
           const f = active.finale
           const phase = f.phase
@@ -5867,12 +5887,12 @@ function frame(now: number): void {
           sim,
           way.left || modalKind || panelOpen || claiming || impactFreeze
             ? 0
-            : delta * (sim.finale ? 1 : sim.guardian?.finishing ? 0.1 : sim.timeScale),
+            : delta * (sim.finale || sim.burrow.grip.active ? 1 : sim.guardian?.finishing ? 0.1 : sim.timeScale),
           camera,
         )
       }
       if (!way.left && !modalKind && !panelOpen && !claiming) turf.bodies(sim)
-      if (sim.status !== 'dead') toolPose(sim.player)
+      if (sim.status !== 'dead' && !sim.burrow.grip.active) toolPose(sim.player)
       view.set(sim.player.x + sim.player.aimX * 0.55, 0, sim.player.y + sim.player.aimY * 0.55)
     }
     gauge.to('bodies', performance.now())
@@ -5998,6 +6018,7 @@ function frame(now: number): void {
     settings.shake,
   )
   wardenView.sync(screen === 'run' && !way.left ? sim : undefined, camera, calmMotion.matches, settings.shake, actors.shotOrigin)
+  frameMaw(camera, screen === 'run' && !way.left ? sim : undefined, calmMotion.matches)
   camera.updateMatrixWorld()
   world.fitView(camera)
   sight.eye.copy(camera.position)
@@ -6009,7 +6030,7 @@ function frame(now: number): void {
   }
   actors.stand.weight = showpiece.weight
   world.stagelight = showpiece.weight
-  fieldView.quiet = !!sim?.finale || !!ringView?.inShot || screen === 'camp' && showpiece.weight > 0.2
+  fieldView.quiet = !!sim?.burrow.grip.active || !!sim?.finale || !!ringView?.inShot || screen === 'camp' && showpiece.weight > 0.2
   gauge.to('world', performance.now())
   pointToGoal(hero)
   holdMeter(hero)

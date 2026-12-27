@@ -1,3 +1,4 @@
+import { mawMotion } from './mawHero.ts'
 import { DenizenRig } from './denizenRig.ts'
 import { denizens } from './burrow.ts'
 import { approachHeight, basalt, fallingStone, impactBasin, thermalState } from './impactStone.ts'
@@ -2438,7 +2439,7 @@ export class Actors {
     }
     if (!killed && event.bug && event.lostWing) this.flies.fell(event)
     if (event.gilded) return this.gild(event, killed)
-    if (!killed && event.denizen) this.bestiary.hit(event, false)
+    if (!killed && event.denizen) event = this.bestiary.hit(event, false, this.effects.blood)
     // Fire and foul water work many times a second: a lick of flame, a flinch, nothing more.
     if (!killed && (event.source === 'flame' || event.source === 'pool')) return this.lick(event)
     if (event.primed && !killed) this.burst(event, event.weapon === 'shotgun' ? 2 : 7, GOLD, 4)
@@ -2470,7 +2471,7 @@ export class Actors {
             : (profile?.hue ?? GOLD)
           : current ? ROUND_ARC : elementTint[event.element]
     if (killed) {
-      if (event.denizen) this.bestiary.hit(event, true)
+      if (event.denizen) event = this.bestiary.hit(event, true, this.effects.blood)
       else if (event.bug) this.flies.fell(event)
       else if (creature) this.creatures.fell(event, Math.hypot(event.x - sim.player.x, event.y - sim.player.y))
       else if (!event.hunter || !this.hunter.down(event, this.effects.blood)) this.defeat(event, sim, living)
@@ -3351,7 +3352,7 @@ export class Actors {
 
   consume(sim: CombatSim) {
     // Combat ticks pause during a finishing move. Its impact is a separate event frame.
-    const clock = sim.finale?.clock ?? -1
+    const clock = sim.finale?.clock ?? (sim.burrow.grip.active ? sim.burrow.grip.clock : -1)
     if (this.seen === sim && this.seenTick === sim.tick && this.seenFinale === clock) return
     this.seenFinale = clock
     this.seen = sim
@@ -3485,6 +3486,13 @@ export class Actors {
               }
             }
             if (event.breed) this.blow(event)
+            break
+          }
+          if (event.message === 'maw-shot') {
+            // Resolve the muzzle against Liv's hand, including on slow frames
+            // when the entire draw can fit between two rendered pictures.
+            this.mawPose(sim,0)
+            this.fire(event,'pistol')
             break
           }
           if (sim.finale && event.message === 'execution') {
@@ -3857,6 +3865,25 @@ export class Actors {
   }
   get shotOrigin(): Readonly<THREE.Vector3> {
     return this.muzzle
+  }
+
+  private jaw = new THREE.Vector3()
+  private mawPose(sim: CombatSim, dt: number) {
+    const p = sim.player, grip = sim.burrow.grip
+    this.yaw = grip.yaw
+    this.placeHero(p.x, p.y, p.z, 'pistol')
+    const gun = this.hero.guns.get('pistol')!
+    const rig = this.hero.rig
+    const pose = mawMotion(rig, grip.phase, grip.age, grip.head, sim.elapsed + grip.clock / 60,
+      .088 * gun.model.scale.y, grip.missedAim)
+    this.jaw.copy(pose.jaw)
+    this.hero.weapon.visible = pose.draw
+    gun.action.position.z = -.055 * pose.kick
+    gun.magazine.position.set(0,0,0)
+    gun.magazine.rotation.set(0,0,0)
+    gun.model.localToWorld(this.muzzle.set(0,.088,gunProfiles.pistol.length + (this.extensions.pistol || 0)))
+    this.reticle.visible = this.guard.visible = false
+    this.trail.update(rig.right, dt, false)
   }
 
   private wardenPose(f: WardenFinale, dt: number) {
@@ -4480,7 +4507,8 @@ export class Actors {
     this.shelf.begin()
     // RingView solves the actor against the animated boss. A second locomotion pose here
     // would reset the cloth clock and overwrite the sword trail between each contact.
-    if (sim.finale) this.wardenPose(sim.finale, dt)
+    if (sim.burrow.grip.active) this.mawPose(sim, dt)
+    else if (sim.finale) this.wardenPose(sim.finale, dt)
     else if (!sim.guardian?.finishing) {
       if (this.ringClock >= 0) {
         this.ringClock = -1
@@ -4650,11 +4678,13 @@ export class Actors {
       if (enemy.wound) this.drip(enemy, sim)
       if (enemy.denizen) {
         const hunt = sim.burrow, kit = denizens[enemy.denizen]
-        this.bestiary.live(enemy, hunt)
+        this.bestiary.live(enemy, hunt, hunt.grip.active ? this.jaw : undefined)
+        if (hunt.grip.active) continue
         this.draw(this.shadows, enemy.x, enemy.y, .016, kit.radius * 1.35, 1, kit.radius * 1.45, hunt.bearing)
         if (enemy.telegraph > 0) {
           const t = 1 - enemy.telegraph / kit.wind, x = Math.sin(hunt.bearing), y = Math.cos(hunt.bearing)
-          if (enemy.denizen === 'worm') this.omens.add('disc', enemy.x, enemy.y, x, y, 0, kit.reach, t, DANGER, .82, true)
+          if (enemy.denizen === 'worm')
+            this.omens.add('line', enemy.x, enemy.y, x, y, hunt.travel + .52, .72, t, DANGER, .76, true)
           else {
             const adder = enemy.denizen === 'snake'
             this.omens.add(adder ? 'arc' : 'line', enemy.x, enemy.y, x, y, kit.reach, adder ? .61 : .84, t, DANGER, .82, true)
