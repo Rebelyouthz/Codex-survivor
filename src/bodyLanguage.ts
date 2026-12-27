@@ -11,6 +11,8 @@ const response = (delay: number, hit: Gesture, fall: Gesture): Response => ({del
 // Each line describes the first impulse, the counter-movement and what
 // follows through last. Pairing changes on a fall, when a knee can give way.
 const responses: Record<Breed, Response> = {
+  lizard: response(.12,['look',.49,'guard',.37,'fold',-.27],['wrist',-.61,'roll',-.48,'knee',-.64]),
+  draconian: response(.33,['chest',-.16,'neck',.39,'brace',.42],['knee',-.52,'neck',-.43,'catch',.83]),
   ashmaw: response(.25,['neck',.26,'catch',.38,'chest',-.19],['guard',.67,'fold',-.63,'neck',-.43]),
   vampire: response(.13,['look',.4,'brace',.56,'wrist',-.44],['reach',.48,'neck',.37,'fold',-.72]),
   goatman: response(.32,['roll',-.18,'neck',.33,'guard',.48],['neck',-.52,'knee',-.7,'reach',-.57]),
@@ -82,6 +84,7 @@ export function bodyReaction(pose: Pose, breed: Breed, fall: boolean, t: number,
 // passed through one another. Correct only the missing width, never shorten
 // the stride, and preserve the original pitch and roll of the soles.
 const stance: Partial<Record<Breed, number>> = {
+  lizard: .134, draconian: .217,
   rimejaw: .206, ashguard: .15, vampire: .105, goatman: .18, devil: .21,
   frostseer: .12, king: .22, reptile: .145, jotun: .2, bockfot: .16,
 }
@@ -130,6 +133,26 @@ export function approach(
   swing(p,1,15,1,0,0,width*.37*shift)
   swing(p,4,5,1,0,0,-width*.4*shift)
   switch (breed) {
+    case 'lizard':
+      // Keep the knife hand clear of the bent knee, free palm leading.
+      swing(p,2,15,0,1,0,-.17*ready+.16*shift)
+      swing(p,4,5,0,1,0,.17*ready-.2*shift)
+      swing(p,7,10,0,0,1,.43*idle)
+      swing(p,8,10,0,0,1,.68*idle+.17*shift)
+      swing(p,12,15,1,0,0,-.25*ready)
+      swing(p,13,15,0,0,1,.42*ready-.17*shift)
+      swing(p,14,15,0,1,0,-.24*ready)
+      break
+    case 'draconian':
+      // The wings travel with the ribs. Let the claws pendulum below.
+      swing(p,2,15,0,1,0,-.18*shift)
+      swing(p,4,5,0,1,0,.22*shift)
+      swing(p,4,5,0,0,1,-.12*idle+.06*load*shift)
+      swing(p,7,10,1,0,0,.34*ready+.07*shift)
+      swing(p,12,15,1,0,0,-.34*ready+.07*shift)
+      swing(p,8,10,0,0,1,.38*ready-.17*shift)
+      swing(p,13,15,0,0,1,.38*ready+.17*shift)
+      break
     case 'vampire':
       // One palm invites, the other stays tucked close to the ribs.
       swing(p,7,10,1,0,0,.24*ready-.14*shift)

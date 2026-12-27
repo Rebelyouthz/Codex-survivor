@@ -29,6 +29,8 @@ const throat = (
 ): Throat => ({ pitch, formants, growl, beat, breath, rattle, bend })
 
 const THROATS: Record<Breed, Throat> = {
+  draconian: throat(53, [379, 1060, 2370], 0.87, 24, 0.46, 9, -0.5),
+  lizard: throat(198, [923, 2210, 3820], 0.52, 48, 0.67, 25, 0.74),
   ashmaw: throat(63, [340, 1010, 1830], 0.81, 23, 0.31, 14, 0.87),
   vampire: throat(181, [690, 1520, 3320], 0.24, 21, 0.49, 0, 1.14),
   goatman: throat(89, [580, 1680, 2710], 0.72, 39, 0.18, 12, 0.73),
@@ -151,3 +153,24 @@ export function cryFor(event: { type: string; breed?: Breed; guise?: Breed }): C
   if (event.type === 'sever') return 'maim'
   if (event.type === 'kill') return 'death'
 }
+
+// A short dry performance can give a sharp intake, a full call or a lower
+// release. Offsets scale with the take (0.35–1.86 s), not with a fixed clock.
+export const delivery = {
+  arrive: { offset: 0, rate: 0.98, length: 1.72, attack: 0.024, fade: 0.21 },
+  strike: { offset: 0.08, rate: 1.11, length: 0.33, attack: 0.005, fade: 0.105 },
+  maim: { offset: 0.19, rate: 1.22, length: 0.54, attack: 0.009, fade: 0.18 },
+  death: { offset: 0.04, rate: 0.81, length: 1.28, attack: 0.013, fade: 0.43 },
+} as const
+
+export const fallbackBreed = { binder: 'troll', weaver: 'mantid', ring: 'jotun', sunKing: 'king' } as const
+export type ThroatId = Breed | keyof typeof fallbackBreed
+
+// Locate the articulation, rather than starting inside the acolyte's pause
+// between syllables or ending the spider's hiss before its crescendo.
+const articulation: Partial<Record<ThroatId, Record<Cry, number>>> = {
+  acolyte: { arrive: 0, strike: 0.02, maim: 0.73, death: 0.705 },
+  weaver: { arrive: 0.43, strike: 0.74, maim: 0.68, death: 0.59 },
+  mantid: { arrive: 0.12, strike: 0.48, maim: 0.35, death: 0.23 },
+}
+export const cryOffset = (id: ThroatId, cry: Cry) => articulation[id]?.[cry] ?? delivery[cry].offset

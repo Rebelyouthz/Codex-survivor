@@ -3939,7 +3939,7 @@ export class Actors {
       this.omens.add(
         s.shape, enemy.x, enemy.y, enemy.strikeX ?? 0, enemy.strikeY ?? 1,
         s.shape === 'leap' ? (enemy.strikeReach ?? s.reach) * Math.min(1, enemy.telegraph / FLIGHT) : s.reach,
-        s.width, 1 - enemy.telegraph / s.windup, magic ? STORM : RED,
+        s.width, 1 - enemy.telegraph / s.windup, !magic ? RED : breed === 'draconian' ? EMBER : STORM,
       )
     }
     if (!this.creatures.live(enemy, heading, dt, visible, sim.realm)) return false
@@ -3957,6 +3957,16 @@ export class Actors {
     const height = SPECIES[event.breed!].height
     switch (event.strike) {
       case 'arc':
+        if (event.breed === 'lizard') {
+          this.flare.arc('blade', event.x, event.y, height*.53, angle, reach, .13, SPECIES.lizard.strikes[1].width*2, -.22, .14, AURA, .74)
+          break
+        }
+        if (event.breed === 'draconian') {
+          const span = SPECIES.draconian.strikes[1].width*2
+          for (let i=0; i<3; i++)
+            this.flare.arc('blade',event.x,event.y,height*.39+.13*i,angle,reach-.09*i,.16,span,.17,.22-i*.02,i === 1 ? GOLD : EMBER,.65)
+          break
+        }
         if (event.breed === 'frostseer') {
           // The red warning has finished. Trace the same sector in ice,
           // then let a few wisps fall away without a second damage pulse.
@@ -3979,6 +3989,21 @@ export class Actors {
         this.flare.muzzle('harpoon', event.x, event.y, height * 0.42, event.dx, event.dy, reach * 0.42, reach * 1.05, 0.16, ICHOR, 0.4)
         break
       case 'volley':
+        if (event.breed === 'draconian') {
+          // A short descending plume bridges the snout and five actual
+          // fire projectiles. Their own trails carry the rest of the fan.
+          const x = event.x + event.dx*.85, y = event.y + event.dy*.85, z = height*.71
+          this.poolFx('flare',x,y,z,0,0,.2,.26,1.14,EMBER,false,angle)
+          const step = SPECIES.draconian.strikes[0].width
+          for (let lane=-2; lane<=2; lane++) {
+            const a = angle+lane*step, dx = Math.sin(a), dy = Math.cos(a)
+            const speed = 5.2-.4*Math.abs(lane)
+            this.poolFx('smoke',x,y,z,dx*speed,dy*speed,-3.9,.32,.54,lane ? EMBER : GOLD)
+            if (Math.abs(lane) < 2 || this.effects.density >= .8)
+              this.poolFx('spark',x,y,z,dx*speed,dy*speed,-2.8+Math.random(),.34,.09,STRAW)
+          }
+          break
+        }
         this.poolFx('flare', event.x + event.dx * 0.6, event.y + event.dy * 0.6, height * 0.6, 0, 0, 0.2, 0.24, 1.3, STORM)
         break
       default: {

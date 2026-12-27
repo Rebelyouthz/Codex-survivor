@@ -60,6 +60,12 @@ def source(path):
     # The devil's tail extends far past the heels. Centre on the hips.
     if path.stem == 'devil':
         p[:,0] -= .278
+    if path.stem == 'lizard':
+        p[:,0] -= .20
+    if path.stem == 'draconian':
+        p[:,0] -= .26
+    if path.stem == 'reptile':
+        p[:,0] -= .221
     if 'surface' not in pictures:
         pictures['surface'] = Image.new('RGB',(16,16),(0,184,9))
     return p,normal,uv,idx,pictures
@@ -114,6 +120,27 @@ def rig(p,idx,j,name):
         heads = ((y>.792) & (outward<.138) | ((x>.075) & (y>.724) & (outward<.07))) & ~wing
         tail = (x<-.095) & (y>.248) & (y<.498) & (outward<.056)
         leg &= ~tail
+    if name == 'draconian':
+        wing = (x<-.106) & (y>.358) & (outward>.078)
+        heads = ((y>.843) | ((x>.075) & (y>.824))) & (outward<.084)
+        tail = (x<-.086) & (y<.51) & (outward<.06)
+        leg &= ~(wing | tail)
+        arm &= ~wing
+    if name == 'lizard':
+        heads = (y>.832) & (outward<.094)
+        tail = (x<-.098) & (y<.532)
+        leg &= ~tail
+    if name == 'king':
+        heads = (y>.807) & (outward<.059)
+    if name == 'reptile':
+        tail = (x<-.143) & (y<.538) & ((outward<.059) | (x<-.234))
+        leg &= ~tail
+        heads = ((y>.884) | ((x>.044) & (y>.846))) & (outward<.092)
+    if name == 'jotun':
+        heads = ((y>.829) & (outward<.078)) | ((y>.695) & (x>.085) & (outward<.051))
+        arm &= y<.805
+    if name == 'bockfot':
+        heads = (y>.811) | ((x>.075) & (y>.746) & (outward<.059))
     limb = np.select([heads, arm, leg],[1,2+side.astype(int),4+side.astype(int)],0)
     weights = np.zeros((len(p),len(j)))
     along = np.zeros(len(p))
@@ -157,16 +184,17 @@ def rig(p,idx,j,name):
         weights[fold,0] += hip
         limb[fold & (outward<.031)] = 0
         along[fold & (outward<.031)] = 0
-    if name == 'devil':
+    if name in ('devil','draconian'):
         weights[wing] = 0
         weights[wing,3] = 1
+    if name in ('devil','reptile','draconian','lizard'):
         weights[tail] = 0
         weights[tail,24] = 1
         for n in range(25,len(j)):
             blend = smooth(-x[tail],-j[n,0]-.069,-j[n,0]+.069)
             weights[tail,n-1] -= blend
             weights[tail,n] = blend
-    if name in ('rimejaw','goatman','devil','frostseer'):
+    if name in ('rimejaw','goatman','devil','frostseer','bockfot'):
         weights[heads] = 0
         weights[heads,5] = 1
     weights = np.maximum(0,weights)
@@ -195,10 +223,19 @@ def grip(name,p,normal,uv,idx,J,W,limb,along):
     x0,y0,z0 = (-.018,.721,.411) if priest else (-.016,.776,.443)
     guard = name == 'ashguard'
     if guard: x0,y0,z0 = (-.003,.723,.402)
-    angle = .98 if priest else .7 if guard else .77
-    radius = .018
+    croc = name == 'reptile'
+    scout = name == 'lizard'
+    if scout: x0,y0,z0 = (-.004,.736,.422)
+    ram = name == 'bockfot'
+    if ram: x0,y0,z0 = (.009,.698,.408)
+    frost = name == 'jotun'
+    if frost: x0,y0,z0 = (.021,.574,.416)
+    if croc: x0,y0,z0 = (-.066,.783,.489)
+    angle = .57 if ram else .61 if frost else .52 if croc else .98 if priest else .7 if guard else .77
+    radius = .026 if frost else .018
     # Keep a relaxed half-curl in the free hand instead of straight T fingers.
-    free = (p[:,2] < -z0) & (p[:,0] < .001)
+    split = .041 if scout else .043 if ram else .067 if frost else -.039 if croc else .016 if guard else .001
+    free = (p[:,1]>.51) & (p[:,2] < -z0) & (p[:,0] < split)
     arc = .073 if priest else .051
     bend = (-p[free,2]-z0)/arc
     r = p[free,1]-y0+arc
@@ -207,8 +244,7 @@ def grip(name,p,normal,uv,idx,J,W,limb,along):
     ny,nz = normal[free,1],normal[free,2]
     normal[free,1] = ny*np.cos(bend)+nz*np.sin(bend)
     normal[free,2] = nz*np.cos(bend)-ny*np.sin(bend)
-    hand = p[:,2] > z0-.037
-    split = .016 if guard else .001
+    hand = (p[:,1]>.51) & (p[:,2] > z0-.037)
     fingers = hand & (p[:,2] > z0) & (p[:,0] < split)
     thumb = hand & (p[:,0] >= split)
     theta = np.clip((p[fingers,2]-z0)/radius,0,3.55)
@@ -218,13 +254,13 @@ def grip(name,p,normal,uv,idx,J,W,limb,along):
     ny,nz = normal[fingers,1],normal[fingers,2]
     normal[fingers,1] = ny*np.cos(theta)-nz*np.sin(theta)
     normal[fingers,2] = ny*np.sin(theta)+nz*np.cos(theta)
-    fold = smooth(p[thumb,0],.001,.025)
+    fold = smooth(p[thumb,0],split,split+.024)
     p[thumb,1] -= .019*fold
     p[thumb,2] += .005*fold
     p[thumb,0] -= .012*fold
     # Twist the forearm gradually into a forward grip. Both weapon and
     # closed hand are rigid from the wrist beyond the cuff.
-    twist = angle*smooth(p[:,2],z0-.115,z0-.031)
+    twist = (p[:,1]>.51)*angle*smooth(p[:,2],z0-.115,z0-.031)
     centre = np.array([x0,y0,z0])
     def rotate(v,a):
         x,y=v[:,0].copy(),v[:,1].copy()
@@ -268,6 +304,32 @@ def grip(name,p,normal,uv,idx,J,W,limb,along):
             a = k*np.pi/2
             profile(gold,[(x,w,w,r*np.cos(a),r*np.sin(a))
                     for x,r,w in [(.181,.013,.009),(.222,.043,.008),(.255,.044,.006),(.289,.027,.001)]],5)
+    elif ram:
+        # Fluted head of a blackened iron sceptre. Six tapering flanges.
+        profile(0x2323,[(-.16,.009,.009),(-.14,.017,.017),(-.12,.011,.011),(.267,.014,.014),(.34,.027,.027)])
+        for x in [-.12,.178,.254,.343]:
+            profile(gold,[(x-.007,.014,.014),(x,.023,.023),(x+.008,.014,.014)])
+        profile(0x2933,[(.259,.019,.019),(.318,.04,.04),(.35,.028,.028),(.407,.002,.002)],6)
+        for t in np.arange(6)*np.pi/3:
+            profile(bronze,[(x,w,w,r*np.cos(t),r*np.sin(t))
+                    for x,r,w in [(.25,.01,.004),(.286,.049,.011),(.326,.058,.015),(.383,.068,.001)]],4)
+    elif frost:
+        # Frost-forged bearded axe: two collars, a thick haft and ice edge.
+        profile(0x4632,[(-.19,.014,.014),(.34,.012,.012),(.378,.017,.017)])
+        for x in [-.186,.22,.266,.372]:
+            profile(gold,[(x-.01,.015,.015),(x,.022,.022),(x+.009,.016,.016)])
+        for tone,width,length in [(0x2545,.025,.97),(0x28ad,.021,1.04),(0x5bdf,.012,1.11)]:
+            profile(tone,[(x,width*c,w*length,0,-w*.78*length) for x,w,c in [
+                (.172,.081,.04),(.225,.071,.38),(.291,.054,.82),(.32,.058,1),
+                (.354,.064,.92),(.394,.072,.44),(.428,.089,.03)]],6)
+    elif croc:
+        profile(bronze,[(-.104,.006,.003),(-.081,.02,.018),(-.065,.01,.01)])
+        profile(gold,[(.043,.012,.02),(.059,.017,.061),(.07,.013,.047),(.086,.01,.015)])
+        # Obsidian inner edge and a bronze spine curve around the forearm.
+        for color,h,w in [(0x2345,.009,1),(gold,.013,.28)]:
+            profile(color,[(x,h*r/.034,r*w,0,z) for x,r,z in [
+                (.066,.016,0),(.12,.027,.02),(.19,.035,.041),(.245,.037,.034),
+                (.284,.031,-.001),(.321,.018,-.054),(.331,.001,-.109)]],4)
     elif guard:
         # Gilded ferrules and a sickle sword with a hooked cutting edge.
         profile(gold,[(-.094,.005,.005),(-.081,.016,.016),(-.067,.01,.01)])
@@ -453,6 +515,30 @@ def anatomy(name):
         centre = [(-.009,.522,0),(-.003,.586,0),(-.004,.642,0),(-.008,.722,0),(-.002,.835,0),(.008,.916,0)]
         arm = [(-.001,.753,.054),(-.002,.751,.12),(-.02,.751,.268),(-.001,.748,.416),(.016,.738,.471)]
         leg = [(-.008,.511,.055),(.002,.265,.074),(-.023,.074,.084),(.065,.024,.094)]
+    elif name == 'king':
+        centre = [(-.016,.494,0),(-.016,.558,0),(-.01,.63,0),(-.015,.716,0),(.001,.81,0),(.014,.876,0)]
+        arm = [(-.02,.755,.046),(-.022,.758,.109),(-.038,.724,.249),(-.006,.733,.376),(.018,.73,.445)]
+        leg = [(-.017,.489,.048),(-.01,.253,.061),(-.033,.046,.069),(.039,.015,.077)]
+    elif name == 'reptile':
+        centre = [(-.055,.49,0),(-.052,.59,0),(-.054,.684,0),(-.069,.76,0),(-.021,.88,0),(.05,.935,0)]
+        arm = [(-.059,.817,.056),(-.083,.822,.137),(-.08,.785,.292),(-.059,.784,.433),(-.043,.78,.504)]
+        leg = [(-.054,.492,.069),(-.027,.276,.089),(-.073,.078,.099),(.028,.024,.126)]
+    elif name == 'jotun':
+        centre = [(.012,.471,0),(.016,.54,0),(.012,.616,0),(-.003,.716,0),(.024,.827,0),(.029,.897,0)]
+        arm = [(-.019,.769,.076),(-.031,.752,.159),(-.026,.659,.289),(.011,.599,.377),(.03,.551,.447)]
+        leg = [(.013,.473,.083),(.034,.252,.093),(-.018,.068,.096),(.07,.024,.114)]
+    elif name == 'bockfot':
+        centre = [(0,.499,0),(-.002,.57,0),(-.002,.638,0),(-.003,.703,0),(.016,.792,0),(.046,.851,0)]
+        arm = [(0,.739,.064),(.001,.719,.141),(.007,.7,.265),(.009,.697,.359),(.011,.697,.415)]
+        leg = [(0,.481,.054),(.009,.27,.059),(-.031,.057,.071),(.024,.024,.074)]
+    elif name == 'draconian':
+        centre = [(0,.489,0),(-.009,.57,0),(-.004,.656,0),(.002,.751,0),(.014,.835,0),(.041,.91,0)]
+        arm = [(0,.773,.06),(.004,.756,.127),(.005,.75,.274),(.009,.751,.41),(.017,.747,.461)]
+        leg = [(-.011,.486,.061),(.013,.3,.085),(-.039,.078,.099),(.028,.024,.107)]
+    elif name == 'lizard':
+        centre = [(0,.489,0),(-.008,.57,0),(-.009,.66,0),(-.002,.752,0),(.004,.829,0),(.039,.913,0)]
+        arm = [(0,.778,.06),(.004,.774,.125),(.006,.749,.273),(.007,.744,.39),(.004,.733,.432)]
+        leg = [(0,.48,.054),(.004,.3,.076),(-.044,.074,.087),(.025,.025,.095)]
     elif name != 'ashmaw':
         raise ValueError(f'No bind landmarks for {name}. Use --inspect first.')
     out = list(centre)
@@ -461,6 +547,12 @@ def anatomy(name):
             out.extend((x,y,z*side) for x,y,z in chain)
     if name == 'devil':
         out.extend([(-.094,.43,0),(-.241,.371,0),(-.399,.31,0),(-.559,.29,0)])
+    if name == 'reptile':
+        out.extend([(-.128,.48,0),(-.234,.324,0),(-.344,.154,.02),(-.476,.07,.131)])
+    if name == 'draconian':
+        out.extend([(-.097,.46,0),(-.231,.266,0),(-.365,.092,0),(-.544,.039,0)])
+    if name == 'lizard':
+        out.extend([(-.11,.474,.018),(-.219,.338,.115),(-.351,.195,.266),(-.49,.082,.424)])
     return np.array(out)
 
 def build(path):
@@ -469,6 +561,13 @@ def build(path):
         print(path,p.shape,idx.shape,p.min(0),p.max(0),pictures.keys())
         inspect(p,path)
         return
+    if path.stem == 'king':
+        # Remove the radial bone fan, leaving the skull's own narrow diadem.
+        x,y,z = p.T
+        fan = (y>.941) | ((y>.778) & (abs(z)>.046)) | ((y>.812) & (x<-.045))
+        idx = idx[~fan[idx].any(1)]
+        keep,idx = np.unique(idx,return_inverse=True)
+        p,normal,uv,idx = p[keep],normal[keep],uv[keep],idx.reshape(-1,3)
     if path.stem == 'rimejaw':
         # The scan includes a detached tab behind the belt. Drop the whole
         # island before skinning, including its vertices and wound samples.
@@ -480,7 +579,7 @@ def build(path):
     J,W,limb,along = rig(p,idx,j,path.stem)
     skin_count = len(p)
     finish = []
-    if path.stem in ('acolyte','cantor','ashguard'):
+    if path.stem in ('acolyte','cantor','ashguard','reptile','jotun','bockfot','lizard'):
         p,normal,uv,idx,J,W,limb,along,finish = grip(path.stem,p,normal.copy(),uv,idx,J,W,limb,along)
     part,fragments = fracture(p,limb,J,along,len(finish))
     if finish:

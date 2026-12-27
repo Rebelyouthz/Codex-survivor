@@ -10,6 +10,11 @@ export function mediaFile(name: string) {
 export function bodyFile(name: string, slim: boolean) {
   const small = slim && !(window as Window & { zeroMedia?: Record<string, string> }).zeroMedia
   const url = mediaFile(name + (small ? '.small.glb' : '.glb'))
-  // Existing sessions may still have the former acolyte under this filename.
-  return { url: name === 'acolyte' && url.startsWith('./media/') ? url + '?v=ritual' : url, small }
+  // Repacked bodies have seam-safe, per-triangle fracture IDs at both distances.
+  return { url: fractureBodies.has(name) && url.startsWith('./media/') ? url + '?v=seams2' : url, small }
 }
+
+const fractureBodies = new Set([
+  'acolyte', 'cantor', 'ashmaw', 'rimejaw', 'vampire', 'ashguard', 'goatman',
+  'devil', 'frostseer', 'king', 'bockfot', 'reptile', 'jotun', 'lizard', 'draconian',
+])

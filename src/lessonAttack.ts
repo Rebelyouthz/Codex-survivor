@@ -53,6 +53,19 @@ export function describeAttack(move: LessonAttack) {
     case 'strike': {
       const foe = SPECIES[move.breed],
         s = foe.strikes[move.strike]!
+      if (move.breed === 'lizard') {
+        const dash = s.shape === 'leap'
+        return {
+          name: foe.name + (dash ? ' · Low dash' : ' · Hook cut'),
+          tell: dash ? 'Guard as the knife reaches you, before the scout lands.' : 'Watch the raised elbow. Guard as the blade drops.',
+          warning: s.windup,
+        }
+      }
+      if (move.breed === 'draconian' && s.shape === 'arc') return {
+        name: foe.name + ' · Claw sweep',
+        tell: 'Wait for the shoulder to turn. Guard as the claws sweep in.',
+        warning: s.windup,
+      }
       const tells = {
         arc: 'Watch the swing enter the fan.',
         disc: 'Watch the landing circle fill.',

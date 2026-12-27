@@ -4,7 +4,12 @@ import { yardPages, type AttackStudy } from './attackStudies.ts'
 import { GUARD_TIME, MIRROR_GUARD_TIME } from './guardTrace.ts'
 
 function sketchShape(move: LessonAttack) {
-  if (move.type === 'strike') return SPECIES[move.breed].strikes[move.strike].shape
+  if (move.type === 'strike') {
+    const shape = SPECIES[move.breed].strikes[move.strike].shape
+    if (move.breed === 'lizard') return shape === 'leap' ? 'dart' : 'hook'
+    if (move.breed === 'draconian' && shape === 'arc') return 'claws'
+    return shape
+  }
   if (move.type === 'charge' && !move.hunter && !move.guise) return 'rush'
   if (move.type === 'melee' && move.kind === 'brute' && !move.guise) return 'hammerfall'
   return move.type
@@ -15,6 +20,22 @@ function drawing(move: LessonAttack, shape: ReturnType<typeof sketchShape>) {
   const path = (d: string, fill = false) => `<path d="${d}"${fill ? ' fill="currentColor"' : ''}/>`
   let ink = ''
   switch (shape) {
+    case 'dart':
+      ink =
+        path('M17 56Q40 26 74 53L64 42M74 53L60 54M18 64H76M22 48L29 41M33 53L46 48') +
+        path('M32 37Q50 22 70 40Q54 33 32 37Z', true)
+      break
+    case 'hook':
+      ink =
+        path('M24 28L42 42L38 47L20 34ZM32 48L46 34') +
+        path('M44 40Q75 53 60 74L59 62Q48 62 37 47ZM45 44Q53 51 59 56', true) +
+        path('M52 22Q77 29 76 52L69 44M76 52L81 42')
+      break
+    case 'claws':
+      ink =
+        path('M16 48Q26 25 61 19Q35 29 16 48ZM21 58Q39 29 75 28Q45 40 21 58ZM30 65Q52 42 79 40Q53 51 30 65Z', true) +
+        path('M19 54Q46 84 77 53L66 56M77 53L74 64')
+      break
     case 'rush':
       // Cross the locked lane between the Weaver's raised hooks.
       ink =

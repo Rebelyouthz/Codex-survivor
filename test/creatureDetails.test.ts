@@ -57,5 +57,5 @@ test('each map creature has its own windup and returns to the captured pose afte
     strikePose(recovered,id,first.clip,1.8,1,false,1)
     assert.deepEqual(recovered.q, new Pose().q)
   }
-  assert.equal(poses.size, 9)
+  assert.equal(poses.size, 11)
 })

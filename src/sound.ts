@@ -1,14 +1,15 @@
+import { weaverEvent } from './weaverDamage.ts'
 import { ImpactSound } from './impactSound.ts'
 import { RuneDrop } from './runeDrop.ts'
-import { fittingClip } from './scoreDirector.ts'
+import { fittingClip, mapThemes } from './scoreDirector.ts'
 import { isGood, type Good } from './goods.ts'
 import type { FeatId } from './feats.ts'
 import type { Cue } from './rewards.ts'
 import type { CombatEvent } from './combat'
 import { AudioAssets, type Bus } from './audioAssets.ts'
 import { voiceAsset, type Speaker } from './voiceLines.ts'
-import { bakeCry, CRIES, cryFor, CRY_LEVEL, type Cry } from './voices.ts'
-import { SPECIES, type Breed } from './bestiary.ts'
+import { bakeCry, cryFor, cryOffset, CRY_LEVEL, delivery, fallbackBreed, type Cry, type ThroatId } from './voices.ts'
+import { BREEDS, SPECIES, guises, type Breed } from './bestiary.ts'
 
 /** Every great power has its own key, so the ear knows it before the eye. */
 const FEAT_ROOT: Record<FeatId, number> = {
@@ -97,6 +98,7 @@ export class GameSound {
   private lastTake = new Map<string, number>()
   private cries = new Map<string, AudioBuffer>()
   private throats = 0
+  private warmedTrack = ''
 
   private throat(context: AudioContext, breed: Breed, cry: Cry, take: number) {
     const id = breed + cry + take
@@ -112,35 +114,64 @@ export class GameSound {
     return buffer
   }
 
-  /** A creature's own voice, baked the first time it is needed. At most five sound at once. */
-  private cry(breed: Breed, cry: Cry, pan = 0, common = false) {
+  /** Share the same voice budget, spatial output and cooldowns with the
+   * procedural fallback. A missing recording never leads to a second cry. */
+  private cry(breed: ThroatId, cry: Cry, pan = 0, common = false) {
     const { context, output } = this
-    if (!context || !output) return
+    if (!this.enabled || !this.levels.effects || !context || !output || context.state !== 'running') return
     const [volume, rest] = CRY_LEVEL[cry]
-    const id = 'cry-' + breed + cry
+    const key = 'cry-' + breed
+    const id = key + cry
     const now = context.currentTime
-    // Foot soldiers fall by the dozen: one voice at a time is enough, and never over a creature's.
     if (now - (this.last.get(id) ?? -99) < rest * (common ? 2.5 : 1)) return
+    if (now - (this.last.get(key) ?? -99) < 0.11) return
     if (this.throats >= (common ? 2 : cry === 'arrive' ? 7 : 5)) return
     this.last.set(id, now)
-    const buffer = this.throat(context, breed, cry, Math.random() < 0.5 ? 0 : 1)
-    // The first call of a species bakes the rest of its voice between frames, before the fight needs it.
-    if (cry === 'arrive' && !common)
-      CRIES.forEach((other, i) => setTimeout(() => this.throat(context, breed, other, i % 2), 120 + i * 90))
+    this.last.set(key, now)
+    const take = this.assets?.recording(key)
+    const fallback = breed in fallbackBreed ? fallbackBreed[breed as keyof typeof fallbackBreed] : breed as Breed
     const source = context.createBufferSource()
     const level = context.createGain()
     const side = context.createStereoPanner()
-    source.buffer = buffer
-    source.playbackRate.value = 0.93 + Math.random() * 0.14
-    level.gain.value = volume * (common ? 0.55 : 1) * (0.88 + Math.random() * 0.2)
+    const pitch = 0.94 + Math.random() * 0.12
+    const strength = volume * (common ? 0.55 : 1) * (0.9 + Math.random() * 0.18)
+    let offset = 0
+    if (take) {
+      const phrase = delivery[cry]
+      const rate = pitch * phrase.rate
+      offset = take.duration * cryOffset(breed, cry)
+      const length = Math.min(phrase.length, (take.duration - offset) / rate)
+      const fade = Math.min(phrase.fade, length * 0.53)
+      // Recorded takes are quieter than the normalized synthetic throats.
+      const crest = strength * (breed === 'weaver' || breed === 'mantid' || breed === 'mothman' ? 3.5 : 2.7)
+      source.buffer = take
+      source.playbackRate.value = rate
+      level.gain.setValueAtTime(0, now)
+      level.gain.linearRampToValueAtTime(crest, now + phrase.attack)
+      level.gain.setValueAtTime(crest, now + length - fade)
+      level.gain.linearRampToValueAtTime(0, now + length)
+    } else {
+      source.buffer = this.throat(context, fallback, cry, Math.random() < 0.5 ? 0 : 1)
+      source.playbackRate.value = pitch
+      level.gain.value = strength
+    }
     side.pan.value = Math.max(-0.7, Math.min(0.7, pan))
     source.connect(level).connect(side).connect(output)
     this.throats++
     source.onended = () => {
       this.throats--
+      source.disconnect()
+      level.disconnect()
       side.disconnect()
     }
-    source.start(now)
+    source.start(now, offset)
+    if (take) source.stop(now + delivery[cry].length)
+  }
+
+  sunCry(unit: 'king' | 'priest' | 'cult' | 'jackal' | 'oracle', cry: Cry) {
+    const id = unit === 'king' ? 'sunKing' : unit === 'priest' ? 'cantor'
+      : unit === 'oracle' ? 'veil' : unit === 'jackal' ? 'dogman' : 'acolyte'
+    this.cry(id, cry, 0, unit !== 'king')
   }
 
   /** Round-robin through a clip's takes (key, key-2, key-3…) without playing the same take twice in a row. */
@@ -194,8 +225,9 @@ export class GameSound {
         // Synthesized cues belong with the recorded effects.
         this.output.connect(this.assets.buses.effects)
         this.balance(this.levels)
-        this.thud.warm(this.context)
+        this.thud.warm(this.context, () => this.assets?.recording('contact-thump'))
         this.assets.warm([
+          'contact-thump',
           'tablet-turn','tablet-land','tablet-choose','tablet-dust',
           'seat-fit',
           'thread-fit',
@@ -256,6 +288,11 @@ export class GameSound {
   fieldCue(key: 'field-pin' | 'pod-seal' | import('./ringbreaker.ts').StoneCue) {
     if (!this.enabled || this.context?.state !== 'running') return
     const a = this.assets
+    if (key === 'stone-heave') {
+      const returning = this.context.currentTime - (this.last.get('cry-ring') ?? -99) < 12
+      this.cry('ring', returning ? 'strike' : 'arrive')
+    } else if (key === 'katana-stab') this.cry('ring', 'maim')
+    else if (key === 'pistol') this.cry('ring', 'death')
     // Close foley first, then the lower sound that travels through the stones.
     if (key === 'step-stone') a?.effect(key, .63, .14, false, {rate:.66})
     else if (key === 'megalith-crash') {
@@ -322,6 +359,8 @@ export class GameSound {
       const cry = cryFor(event)
       if (cry && !event.hunter && event.message !== 'Skinwalker')
         this.cry((event.breed ?? event.guise)!, cry, event.dx * -0.4, !event.breed)
+      else if ((event.type === 'sever' || event.type === 'kill') && weaverEvent(event))
+        this.cry(event.enemyKind === 'ram' ? 'weaver' : 'binder', event.type === 'kill' ? 'death' : 'maim', event.dx * -0.4)
       if (event.message === 'Skinwalker') this.assets?.effect(this.take('sk-arrive'), 0.53)
       else if (event.message === 'Claw') this.assets?.effect(this.take('sk-claw'), 0.58)
       else if (event.message === 'Rake') this.assets?.effect(this.take('sk-rake'), 0.7)
@@ -771,7 +810,24 @@ export class GameSound {
   }
 
   music(track: string, ambient?: string, pressure = 1) {
-    if (this.enabled && this.context?.state === 'running') this.assets?.loops(track, ambient, pressure)
+    if (!this.enabled || this.context?.state !== 'running' || !this.assets) return
+    if (this.levels.effects && this.warmedTrack !== track) {
+      this.warmedTrack = track
+      const stage = mapThemes.findIndex(name => name === track) + 1
+      if (stage === 1) this.assets.recording('cry-ring', true)
+      if (stage === 2 || track === 'sunken-gate') {
+        for (const id of ['sunKing', 'acolyte', 'cantor', 'dogman', 'veil']) this.assets.recording('cry-' + id, true)
+      }
+      if (stage) {
+        for (const kind of ['grunt', 'shooter', 'wing'] as const)
+          for (const breed of guises(kind, false, stage)) this.assets.recording('cry-' + breed, true)
+        this.assets.recording('cry-weaver', true)
+        this.assets.recording('cry-binder', true)
+        for (const breed of BREEDS)
+          if (SPECIES[breed].stage === stage) this.assets.recording('cry-' + breed, true)
+      }
+    }
+    this.assets.loops(track, ambient, pressure)
   }
 
   fitPart(key: string, live = false) {

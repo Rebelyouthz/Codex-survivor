@@ -45,6 +45,8 @@ const breeds: Record<Breed, Good> = {
   goblin: 'scrap',
   quiet: 'ore',
   reptile: 'ore',
+  lizard: 'scrap',
+  draconian: 'ore',
   draugr: 'ore',
   visitor: 'essence',
   bockfot: 'goldOre',

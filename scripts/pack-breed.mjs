@@ -19,6 +19,30 @@ const prop = indices.subarray(body.length)
 const layout = [
   ['position',8], ['normal',4], ['uv',4], ['joints',4], ['weights',4], ['part',8],
 ].map(([name,stride])=>[name,stride,read(name,Uint8Array)])
+// Do this after reduction so the simplifier cannot stitch fracture seams back
+// together. A loose triangle must travel with exactly one fragment. Reuse its
+// original bind weights on both sides so the unbroken skin stays watertight.
+const parts = read('part',Uint16Array)
+const cell = i => parts[i*4+1]
+function splitSeams(lod) {
+  const source=[], owner=[], ids=new Map()
+  for (let t=0;t<lod.length;t+=3) {
+    const b=lod[t+1], c=lod[t+2]
+    const pivot=cell(b)===cell(c) ? b : lod[t]
+    for (let k=t;k<t+3;k++) {
+      const v=lod[k], key=v*65536+cell(pivot)
+      let out=ids.get(key)
+      if (out===undefined) {
+        out=source.length
+        ids.set(key,out)
+        source.push(v)
+        owner.push(pivot)
+      }
+      lod[k]=out
+    }
+  }
+  return {source, owner}
+}
 const meta = []
 for(const [name,target,error] of [['near',14000,.006], ['far',3200,.035]]) {
   const budget = target * 3 - prop.length
@@ -28,6 +52,7 @@ for(const [name,target,error] of [['near',14000,.006], ['far',3200,.035]]) {
   const lod = new Uint32Array(skin.length + prop.length)
   lod.set(skin)
   lod.set(prop, skin.length)
+  const {source,owner}=splitSeams(lod)
   const [map,count] = encode.reorderMesh(lod,true,true)
   if (count > 65535) throw new Error('Body too large for 16-bit indices')
   const rows = []
@@ -40,8 +65,15 @@ for(const [name,target,error] of [['near',14000,.006], ['far',3200,.035]]) {
   emit('index',new Uint8Array(new Uint16Array(lod).buffer),lod.length,2,'TRIANGLES')
   for(const [id,stride,bytes] of layout) {
     const reordered = new Uint8Array(count*stride)
-    for (let i=0;i<map.length;i++) if (map[i]<count)
-      reordered.set(bytes.subarray(i*stride,(i+1)*stride),map[i]*stride)
+    for (let i=0;i<map.length;i++) if (map[i]<count) {
+      const v=source[i]
+      reordered.set(bytes.subarray(v*stride,(v+1)*stride),map[i]*stride)
+      if (id==='part') {
+        const p=owner[i]*stride
+        const n=parts[4*v]===parts[4*owner[i]] ? 4 : 6
+        reordered.set(bytes.subarray(p,p+n),map[i]*stride)
+      }
+    }
     emit(id,reordered,count,stride,'ATTRIBUTES')
   }
   meta.push(rows)

@@ -8088,12 +8088,16 @@ export class CombatSim {
     const ax = e.strikeX ?? 1,
       ay = e.strikeY ?? 0
     e.telegraph = Math.max(0, s.windup - time)
-    if (leap && time > s.windup - FLIGHT && time <= s.windup + STEP) {
-      const u = Math.min(1, (time - s.windup + FLIGHT) / FLIGHT)
-      const step = ((e.strikeReach ?? s.reach) * STEP) / FLIGHT
+    if (leap && time > s.windup - FLIGHT && before < s.windup) {
+      // Only count the part of the launch and landing ticks spent in flight.
+      // The centre of the painted landing ring stays fixed even for a short dart.
+      const start = s.windup - FLIGHT
+      const u = Math.min(1, (time - start) / FLIGHT)
+      const step = (e.strikeReach ?? s.reach) * (u - Math.max(0, (before - start) / FLIGHT))
       e.x += ax * step
       e.y += ay * step
-      e.z = Math.sin(u * Math.PI) * (e.breed === 'mothman' ? 1.25 : 0.62)
+      // The scout drives the knife low across the lane, barely leaving the ground.
+      e.z = Math.sin(u * Math.PI) * (e.breed === 'mothman' ? 1.25 : e.breed === 'lizard' ? .24 : .62)
       // The painted lane is the body's path; the ring at its end is the landing.
       const landing = u >= 1 ? LANDING_RING : 1
       if (!e.grazed && Math.hypot(p.x - e.x, p.y - e.y) <= s.width * landing + p.radius) {
@@ -8162,7 +8166,9 @@ export class CombatSim {
 
   private castVolley(e: Enemy, s: Strike, x: number, y: number) {
     const ice = e.breed === 'frostseer'
-    const fire = e.breed === 'cantor'
+    const breath = e.breed === 'draconian'
+    const fire = e.breed === 'cantor' || breath
+    const leadSpeed = breath ? 6.1 : ice ? 6.35 : fire && s.clip === 'howl' ? 4.85 : 5.6
     const shots = 5
     const size = 0.16
     const bearing = Math.atan2(y, x)
@@ -8170,7 +8176,7 @@ export class CombatSim {
       const lane = i - (shots - 1) / 2
       const px = Math.cos(bearing + lane * s.width),
         py = Math.sin(bearing + lane * s.width)
-      const speed = (ice ? 6.35 : fire && s.clip === 'howl' ? 4.85 : 5.6) - Math.abs(lane) * 0.4
+      const speed = leadSpeed - Math.abs(lane) * 0.4
       this.spawnProjectile(
         e.x + px * e.radius,
         e.y + py * e.radius,

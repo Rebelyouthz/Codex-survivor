@@ -85,13 +85,17 @@ export function bakeThud() {
  * arriving over consecutive ticks. A heavier blow may cut in immediately. */
 export class ImpactSound {
   private buffer?: AudioBuffer
+  private recording?: () => AudioBuffer | undefined
+  private trim = 1
   private next = 0
   private previous = 0
   private previousRate = 0
   private shells = 0
   private active = 0
 
-  warm(ctx: AudioContext) {
+  warm(ctx: AudioContext, recording?: () => AudioBuffer | undefined) {
+    this.recording = recording
+    this.trim = 1
     const samples = bakeThud()
     this.buffer = ctx.createBuffer(1, samples.length, thudRate)
     this.buffer.copyToChannel(samples, 0)
@@ -109,6 +113,16 @@ export class ImpactSound {
     if (isPellet(event)) this.shells = now + 0.145
     this.next = now + (event.source === 'flame' || event.source === 'pool' ? 0.19 : 0.061)
     this.previous = force
+    if (this.recording) {
+      const master = this.recording()
+      if (master) {
+        this.buffer = master
+        this.recording = undefined
+        // Match the recorded -18.5 dB RMS contact to the -15.7 dB fallback
+        // with a little headroom. Still exactly one source per contact.
+        this.trim = 1.26
+      }
+    }
     const mix = thudMix(event, Math.random(), this.previousRate, force)
     // Keep headroom on the shared effects bus when several tails overlap.
     if (this.active > 1) mix.gain *= 1 - 0.055 * (this.active - 1)
@@ -117,7 +131,7 @@ export class ImpactSound {
     const level = ctx.createGain()
     source.buffer = this.buffer
     source.playbackRate.value = mix.rate
-    level.gain.value = mix.gain
+    level.gain.value = mix.gain * this.trim
     source.connect(level).connect(output)
     this.active++
     source.onended = () => {

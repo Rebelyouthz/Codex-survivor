@@ -35,6 +35,8 @@ function actor(
   return { lean, roll, reach, guard, lead, recoil, fold, twist, release }
 }
 export const accents: Record<Breed, Accent> = {
+  lizard: actor(-.12, .09, .27, -.14, .12, -.46, -.39, -.54, -2.31),
+  draconian: actor(-.06, .13, -.09, -.12, .04, .2, .28, .34, .68),
   ashmaw: actor(-0.09, 0.18, -0.19, -0.21, 0.25, -0.53, -0.56, -0.37, 2.12),
   vampire: actor(0.06, 0.1, 0.41, 0.12, -0.07, -0.42, 0.28, 0.55, -2.25),
   goatman: actor(-0.15, 0.19, -0.22, -0.16, 0.12, 0.28, -0.61, -0.11, 0.91),
@@ -189,6 +191,20 @@ const hammer = new Pose()
 reach(hammer,7,1.32,-1.14,.28,.34)
 reach(hammer,12,1.32,-1.14,.28,.34)
 
+// Model-space targets keep the hook in front of the runner and split the
+// two-handed swing into a long claw and a tucked counterweight.
+function reptileStrike(arm: number, attack: 'hook' | 'dart' | 'sweep') {
+  const p = new Pose()
+  if (attack === 'sweep') reach(p,arm,1.29,-.46,.21,.6)
+  else if (attack === 'dart') reach(p,arm,1.05,.14,.07,.45)
+  else reach(p,arm,.96,.53,.42,.49)
+  reach(p,19-arm,.23,-1.03,attack === 'sweep' ? .74 : .39,.33)
+  return p
+}
+const hooks = [reptileStrike(12,'hook'),reptileStrike(7,'hook')]
+const darts = [reptileStrike(12,'dart'),reptileStrike(7,'dart')]
+const sweeps = [reptileStrike(12,'sweep'),reptileStrike(7,'sweep')]
+
 // The capture is retimed by the simulation. Use that same contact frame for
 // anticipation, impact and follow-through, even if the actor is slowed.
 export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number, contact: number, mirror: boolean, weight: number) {
@@ -207,6 +223,35 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
   const arm = mirror ? 7 : 12
   const free = mirror ? 12 : 7
   switch (breed) {
+    case 'draconian':
+    case 'lizard': {
+      if (clip === 'howl') {
+        // Fill the chest, then drive the snout down into the marked fan.
+        // Hold the breath through recoil, with a much slower return.
+        swing(pose,1,15,0,0,1,.13*pull-.52*hit-.44*sink-.19*follow)
+        swing(pose,4,5,0,0,1,.1*pull-.47*hit-.3*sink-.17*follow)
+        swing(pose,7,10,1,0,0,.32*pull-.14*hit)
+        swing(pose,12,15,1,0,0,-.32*pull+.14*hit)
+        swing(pose,8,10,0,0,1,.27*pull+.18*settle)
+        swing(pose,13,15,0,0,1,.27*pull+.18*settle)
+        break
+      }
+      const sweep = breed === 'draconian', dart = clip === 'pounce'
+      const target = (sweep ? sweeps : dart ? darts : hooks)[mirror ? 1 : 0]
+      // The scout can clip a target along the lane before the landing.
+      // Set its blade on line before takeoff and hold it through the dash.
+      const u = dart && delta < 0 ? Math.min(1,phase/.64) : Math.max(0,1-Math.abs(delta)/(sweep ? .36 : dart ? .32 : .25))
+      const carry = weight*u*u*(3-2*u)
+      const turn = sweep ? .47*pull-.36*follow : dart ? -.12*pull+.21*sink : .21*pull-.18*follow
+      swing(pose,2,15,0,1,0,side*turn)
+      swing(pose,4,5,0,1,0,-side*turn*.83)
+      swing(pose,1,15,0,0,1,dart ? -.19*pull+.16*hit-.11*sink : -.12*hit+.12*settle)
+      blend(pose,target,carry,7,11)
+      blend(pose,target,carry,12,16)
+      swing(pose,arm,arm+3,0,1,0,side*carry*(dart ? Math.max(-.11,delta)*2.8 : delta*(sweep ? 5.2 : 6.7)))
+      swing(pose,arm+2,arm+3,0,0,1,(dart ? .22 : -.33)*sink)
+      break
+    }
     case 'bones':
       // An uneven, low sweep. Its empty shoulder hangs back as the wrist falls.
       swing(pose, 2, 15, 1, 0, 0, side * (.24*pull - .18*hit - .11*follow))

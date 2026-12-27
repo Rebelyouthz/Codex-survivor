@@ -1,5 +1,14 @@
 // Bundled recordings and locally synthesized scores.
 export const audioClips: readonly string[] = [
+  'contact-thump',
+  'cry-acolyte', 'cry-ashguard', 'cry-ashmaw', 'cry-binder', 'cry-bockfot',
+  'cry-bones', 'cry-cantor', 'cry-devil', 'cry-dogman', 'cry-draconian',
+  'cry-draugr', 'cry-frostseer', 'cry-goatman', 'cry-goblin', 'cry-grey',
+  'cry-hexer', 'cry-hollow', 'cry-jotun', 'cry-king', 'cry-lizard',
+  'cry-mantid', 'cry-mothman', 'cry-quiet', 'cry-rake', 'cry-reptile',
+  'cry-rimejaw', 'cry-ring', 'cry-skeleton', 'cry-sunKing', 'cry-troll',
+  'cry-vampire', 'cry-veil', 'cry-visitor', 'cry-weaver', 'cry-wendigo',
+  'cry-werewolf',
   'tablet-turn', 'tablet-land', 'tablet-choose', 'tablet-dust',
   'narrator-1v6lfve', 'narrator-8y2a7z',
   'camp-cinders',

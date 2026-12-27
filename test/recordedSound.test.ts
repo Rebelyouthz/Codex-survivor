@@ -1,0 +1,111 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { audioClips } from '../src/audioIndex.ts'
+import { AudioAssets, effectClip } from '../src/audioAssets.ts'
+import { BREEDS } from '../src/bestiary.ts'
+import { GameSound } from '../src/sound.ts'
+import { CRIES, fallbackBreed } from '../src/voices.ts'
+import type { CombatEvent } from '../src/combat.ts'
+
+function studio() {
+  const starts: { key: string, rate: number, offset: number, gain: number }[] = []
+  const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {} })
+  const node = () => ({ connect(next: unknown) { return next }, disconnect() {}, gain: param() })
+  const context = {
+    currentTime: 0, state: 'running', sampleRate: 44100,
+    createGain: node,
+    createBiquadFilter: () => ({ ...node(), Q: param(), frequency: param() }),
+    createStereoPanner: () => ({ ...node(), pan: param() }),
+    createBuffer: () => ({ key: 'procedural', copyToChannel() {} }),
+    createBufferSource: () => ({
+      ...node(), playbackRate: param(), buffer: { key: '' }, stop() {},
+      start(_time: number, offset = 0) {
+        starts.push({ key: this.buffer.key, rate: this.playbackRate.value, offset, gain: this.gain.value })
+      },
+    }),
+  }
+  const game = new GameSound()
+  game['context'] = context as unknown as AudioContext
+  game['output'] = node() as unknown as GainNode
+  const assets = game['assets'] = new AudioAssets(game['context'], {} as AudioNode)
+  assets.effect = () => true
+  const put = (key: string) => assets['cache'].set(key, { key, duration: 1.4 } as unknown as AudioBuffer)
+  return { starts, context, game, assets, put }
+}
+
+test('every creature has one resident-eligible recording and every voice uses its own performance', t => {
+  t.mock.method(Math, 'random', () => 0.5)
+  for (const id of [...BREEDS, ...Object.keys(fallbackBreed)]) {
+    const key = 'cry-' + id
+    assert.ok(effectClip(key))
+    assert.equal(audioClips.filter(k => k === key).length, 1)
+    const { game, put, starts, context } = studio()
+    put(key)
+    for (const phrase of CRIES) {
+      game['cry'](id as Parameters<GameSound['cry']>[0], phrase)
+      context.currentTime += 2
+    }
+    assert.equal(starts.length, 4)
+    assert.ok(starts.every(s => s.key === key))
+    assert.equal(new Set(starts.map(s => s.offset)).size, 4)
+    assert.equal(new Set(starts.map(s => s.rate)).size, 4)
+    assert.equal(game['cries'].size, 0)
+  }
+})
+
+test('the live cry budget, repeats, mute and suspended context also cover Giza and spider rigs', () => {
+  const { game, put, starts, context } = studio()
+  for (const key of ['sunKing', 'acolyte', 'cantor', 'weaver', 'binder', 'ring']) put('cry-' + key)
+  game.sunCry('king', 'arrive')
+  game.sunCry('king', 'arrive')
+  game.sunCry('cult', 'strike')
+  game.sunCry('priest', 'strike')
+  assert.deepEqual(starts.map(s => s.key), ['cry-sunKing', 'cry-acolyte'])
+  context.state = 'suspended'
+  game.sunCry('king', 'death')
+  context.state = 'running'
+  game['levels'].effects = 0
+  game.play([{ type: 'kill', enemyKind: 'brute', dx: 0 } as CombatEvent])
+  assert.equal(starts.length, 2)
+  game['levels'].effects = 1
+  game.play([{ type: 'kill', enemyKind: 'ram', dx: 0 } as CombatEvent, { type: 'kill', enemyKind: 'brute', dx: 0 } as CombatEvent])
+  assert.deepEqual(starts.slice(2).map(s => s.key), ['cry-weaver', 'cry-binder'])
+})
+
+test('only one decode runs, a new contact jumps the warm queue and a late clip cannot replay the first event', async () => {
+  const { assets, starts, game, context, put } = studio()
+  const order: string[] = []
+  let finish = () => {}
+  Object.assign(assets, { load: (key: string) => new Promise<void>(resolve => {
+    order.push(key)
+    finish = () => { put(key); resolve() }
+  }) })
+  assets.recording('cry-veil', true)
+  assets.recording('cry-troll', true)
+  assets.recording('cry-sunKing', true)
+  game.sunCry('king', 'strike')
+  assert.deepEqual(order, ['cry-veil'])
+  finish()
+  await Promise.resolve()
+  assert.deepEqual(order, ['cry-veil', 'cry-sunKing'])
+  finish()
+  await Promise.resolve()
+  finish()
+  await Promise.resolve()
+  assert.deepEqual(starts.map(s => s.key), ['procedural'])
+  context.currentTime = 1
+  game.sunCry('king', 'strike')
+  assert.deepEqual(starts.map(s => s.key), ['procedural', 'cry-sunKing'])
+})
+
+test('incoming contact master replaces the baked thump without a second voice', () => {
+  const { game, context, starts, put, assets } = studio()
+  assets['absent'].add('contact-thump')
+  game['thud'].warm(game['context']!, () => assets.recording('contact-thump'))
+  game.sunHit('pistol', 20)
+  put('contact-thump')
+  context.currentTime = 0.4
+  game.sunHit('shotgun', 8)
+  assert.deepEqual(starts.map(s => s.key), ['procedural', 'contact-thump'])
+  assert.ok(starts[0].rate > starts[1].rate)
+})

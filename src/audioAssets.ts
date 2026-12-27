@@ -12,6 +12,9 @@ export class AudioAssets {
   private readonly cache = new Map<string, AudioBuffer>()
   private readonly pending = new Map<string, Promise<AudioBuffer | undefined>>()
   private readonly absent = new Set<string>()
+  private readonly fieldQueue = new Set<string>()
+  private readonly urgent = new Set<string>()
+  private fieldLoading = false
   private readonly last = new Map<string, number>()
   private readonly installed: ReadonlySet<string> = new Set(audioClips)
   private readonly music: LoopChannel = {}
@@ -99,6 +102,34 @@ export class AudioAssets {
         if (long > LONG_BYTES && key !== this.music.key && key !== this.ambient.key) this.cache.delete(key)
       }
     }
+  }
+
+  /** Return only a decoded take. Never replay a late response. A chamber's
+   * cast shares a single background lane, with audible events first. */
+  recording(key: string, ahead = false): AudioBuffer | undefined {
+    const ready = this.cache.get(key)
+    if (ready) {
+      if (!ahead) {
+        this.cache.delete(key)
+        this.cache.set(key, ready)
+      }
+      return ready
+    }
+    if (!this.installed.has(key) || this.absent.has(key) || this.pending.has(key)) return
+    if (!ahead) this.urgent.add(key)
+    this.fieldQueue.add(key)
+    if (!this.fieldLoading) void this.nextRecording()
+  }
+
+  private async nextRecording() {
+    this.fieldLoading = true
+    while (this.fieldQueue.size) {
+      const key = (this.urgent.size ? this.urgent : this.fieldQueue).values().next().value!
+      this.urgent.delete(key)
+      this.fieldQueue.delete(key)
+      await this.load(key)
+    }
+    this.fieldLoading = false
   }
 
   /** Decode clips ahead of use, three at a time: dozens at once is a spike phones do not forgive. */

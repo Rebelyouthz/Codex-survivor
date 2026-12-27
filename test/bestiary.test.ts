@@ -454,7 +454,7 @@ test('a creature waits outside until its body can be drawn, and the king keeps h
 test('regional encounters, one Cantor per run with a sealed champion chest', () => {
   for (const stage of [1, 2, 3, 4]) {
     const natives = BREEDS.filter(b => SPECIES[b].native && Number.isFinite(arrival(b, stage)))
-    assert.equal(natives.length, [2, 2, 2, 3][stage - 1])
+    assert.equal(natives.length, [2, 4, 2, 3][stage - 1])
     assert.ok(natives.every(b => SPECIES[b].stage === stage))
   }
   for (let i = 0; i < 1000; i++) assert.notEqual(nextBreed(999, 4, -1, i / 1000), 'cantor')
@@ -544,16 +544,16 @@ test('the demon braces on separate feet with both claws free and three different
 
 test('Meshy rigs keep weighted limbs, the demon jaw and each cult weapon attached at both distances', async () => {
   await MeshoptDecoder.ready
-  for (const id of ['ashmaw','acolyte','cantor','rimejaw','vampire','ashguard','goatman','devil','frostseer']) for (const name of [id+'.glb', id+'.small.glb']) {
+  for (const id of ['ashmaw','acolyte','cantor','rimejaw','vampire','ashguard','goatman','devil','frostseer','king','bockfot','reptile','jotun','lizard','draconian']) for (const name of [id+'.glb', id+'.small.glb']) {
     const file = readFileSync(media(name))
     const end = 20 + file.readUInt32LE(12)
     const glb = JSON.parse(file.subarray(20, end).toString())
     const {fragments, joints} = glb.scenes[0].extras
-    assert.equal(joints.length, id === 'devil' ? 28 : 24)
+    assert.equal(joints.length, ['devil','reptile','draconian','lizard'].includes(id) ? 28 : 24)
     assert.equal(glb.meshes.length, 2)
     for (const mesh of glb.meshes) {
       function unpack(key: string) {
-        const attr = glb.accessors[mesh.primitives[0].attributes[key]]
+        const attr = glb.accessors[key==='indices' ? mesh.primitives[0].indices : mesh.primitives[0].attributes[key]]
         const ext = glb.bufferViews[attr.bufferView].extensions.EXT_meshopt_compression
         const bytes = new Uint8Array(ext.count * ext.byteStride)
         const offset = end + 8 + ext.byteOffset
@@ -561,6 +561,12 @@ test('Meshy rigs keep weighted limbs, the demon jaw and each cult weapon attache
         return bytes
       }
       const parts = new Uint16Array(unpack('_PART').buffer)
+      const index = new Uint16Array(unpack('indices').buffer)
+      for (let t=0;t<index.length;t+=3) {
+        const owner = parts[4*index[t]+1]
+        assert.equal(parts[4*index[t+1]+1],owner,name+' split triangle')
+        assert.equal(parts[4*index[t+2]+1],owner,name+' split triangle')
+      }
       const bones = unpack('JOINTS_0'), weights = unpack('WEIGHTS_0')
       const regions = new Set<number>()
       let jaw = 0
@@ -579,10 +585,10 @@ test('Meshy rigs keep weighted limbs, the demon jaw and each cult weapon attache
           grip.add(parts[i+1])
         }
       }
-      if (id === 'devil') for (let j=24;j<28;j++) assert.ok(bones.some((b,i)=>b===j && weights[i]>128))
+      if (joints.length===28) for (let j=24;j<28;j++) assert.ok(bones.some((b,i)=>b===j && weights[i]>128))
       assert.equal(regions.size, 6)
       if (id === 'ashmaw') assert.ok(jaw > 10)
-      else if (['acolyte','cantor','ashguard'].includes(id)) assert.equal(grip.size,1,name+' must keep its weapon in one piece')
+      else if (['acolyte','cantor','ashguard','jotun','reptile','bockfot','lizard'].includes(id)) assert.equal(grip.size,1,name+' must keep its weapon in one piece')
     }
   }
 })

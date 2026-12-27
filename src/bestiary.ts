@@ -30,6 +30,7 @@ export type Breed =
   | 'vampire' | 'goatman' | 'ashguard' | 'devil'
   | 'rimejaw' | 'frostseer' | 'veil' | 'cantor'
   | 'ashmaw'
+  | 'lizard' | 'draconian'
 
 export type Strike = {
   clip: ClipName
@@ -743,6 +744,27 @@ export const SPECIES: Record<Breed, Species> = {
       swipe({ clip: 'claw', shape: 'line', windup: .54, recovery: .47, range: 1.82, reach: 2.22, width: .49, damage: 12 }),
     ],
     hint: 'Slip inside the leap, then back off',
+  }),
+  // Slots 30 and 31 fill the encounter mask. Widen it before adding a breed.
+  lizard: common({
+    name: 'Frill Scout', height: 1.81, bulk: .87, radius: .37, inside: 'ichor',
+    walk: 'scurry', run: 'dash', health: 52, move: 3.14, hunch: .08,
+    tint: 0xcdf9f4, glow: 0x54fdd1, from: 39, stage: 2, native: true, weight: .45, grade: 1,
+    strikes: [
+      swipe({ clip: 'pounce', shape: 'leap', windup: .82, recovery: .61, range: 4.22, reach: 4.55, width: .42, damage: 12, rest: 1.28 }),
+      swipe({ clip: 'cut', windup: .45, recovery: .46, range: 1.54, reach: 1.92, width: .77, damage: 10, rest: .82 }),
+    ],
+    hint: 'Sidestep the dash, parry the knife',
+  }),
+  draconian: common({
+    name: 'Draconian', kind: 'brute', height: 3.16, bulk: 1.16, radius: .69,
+    walk: 'loom', armed: false, health: 154, move: 1.7, hunch: .09,
+    tint: 0xffdfd4, glow: 0xff7129, from: 89, stage: 2, native: true, weight: .27, grade: 3,
+    strikes: [
+      swipe({ clip: 'howl', shape: 'volley', windup: 1.06, recovery: .96, range: 5.7, reach: 6.4, width: .17, damage: 14, rest: 2.45 }),
+      swipe({ clip: 'swing', windup: .78, recovery: .73, range: 2.33, reach: 2.85, width: 1.26, damage: 18, rest: 1.24 }),
+    ],
+    hint: 'Flank the flame, roll past the claws',
   }),
 }
 
