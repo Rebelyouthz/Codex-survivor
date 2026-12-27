@@ -9491,6 +9491,12 @@ export class CombatSim {
     damage *=
       BALANCE.incoming * (this.endless ? endlessThreat(this.elapsed, ENDLESS_SHARPENS) : threatDamage(this.threat))
     if (this.route && this.stage === 1) damage *= 0.74 + 0.26 * Math.min(1, this.elapsed / 150)
+    // Give the first two cards room to land before crossfire reaches full strength.
+    // Blend back into the existing map curve without a step at the 90-second mark.
+    if (this.route && this.profileRun && !this.trainingOpening && this.stage === 1 && this.elapsed < OPENING_SECONDS) {
+      const t = Math.max(0, (this.elapsed - 50) / (OPENING_SECONDS - 50))
+      damage *= 0.35 + 0.65 * t * t * (3 - 2 * t)
+    }
     if (this.route) damage *= ROUTE_DAMAGE[this.stage - 1]
     if (this.passage) damage *= this.passage.archive ? 0.7 : 0.55
     if (this.tick < this.risingGuard && this.currentWeapon === 'katana') damage *= 0.55
@@ -12116,7 +12122,11 @@ export class CombatSim {
   private levelCost(earned: number) {
     if (this.route && this.stage === 1 && this.profileRun && !this.perimeter && earned < 2) return earned ? 160 : 30
     // Preserve the tutorial, then leave room for a focused pair before the Warden.
-    if (this.profileRun && !this.perimeter && earned >= 2) return 190 + 4 * (earned - 2) + 83 * Math.max(0, earned - 17)
+    if (this.profileRun && !this.perimeter && earned >= 2) {
+      // Nine completed picks put Liv at level ten. The next card is the first costlier one.
+      const late = this.route ? Math.max(0, earned - 8) : 0
+      return 190 + 4 * (earned - 2) + 30 * late + 83 * Math.max(0, earned - 17)
+    }
     return Math.round(expeditionXp(earned) * (this.perimeter ? 0.5 : 1))
   }
 

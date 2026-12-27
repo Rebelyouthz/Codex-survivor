@@ -95,7 +95,7 @@ export function pilotStep(s: CombatSim, seed: number, pilot: Pilot, profile: { s
       const offered = s.optionsFor(choice)
       const wanted = s.level % 2 ? 'rapid' : 'focus'
       const path = casual ? offered[0] : (offered.find((item) => item.id === wanted) ?? offered[0])
-      if (!s.chooseCard(choice.id, refine ? path.id : undefined)) throw Error('Pilot could not take ' + choice.id)
+      if (!s.chooseCard(choice.id, refine ? path?.id : undefined)) throw Error('Pilot could not take ' + choice.id)
     }
     if (s.status === 'chest') s.closeHaul()
     const p = s.player,
@@ -122,11 +122,13 @@ export function pilotStep(s: CombatSim, seed: number, pilot: Pilot, profile: { s
       aimY = Math.sin(a)
     }
     // A sealed passage, or the seal on the boss, means: go and fight.
-    const hunt = !o || s.sealRemaining(o) > 0
+    // A live Ringbreaker blocks the stairs. Fight him rather than planting both feet on the door.
+    const duel = s.guardian?.foe?.active
+    const hunt = duel || !o || s.sealRemaining(o) > 0
     let dx = o ? o.x - p.x : 9 * Math.sin(i / 90) - p.x,
       dy = o ? o.y - p.y : 9 * Math.cos(i / 90) - p.y
     if (hunt && nearest < Infinity) {
-      const reach = Math.sqrt(nearest)
+      const reach = Math.sqrt(nearest) || 0.001
       // Fight at the range the weapon in hand is built for.
       const keep = p.weapon === 'katana' ? 1.1 : p.weapon === 'shotgun' ? 2.2 : 4.5
       const toward = reach > keep ? 1 : reach < keep * 0.6 ? -1 : 0
@@ -134,7 +136,7 @@ export function pilotStep(s: CombatSim, seed: number, pilot: Pilot, profile: { s
       dy = (ey / reach) * toward * 3
     }
     // A chest on the ground, a trial in progress or a stone close by is worth a detour.
-    const errand = detour(s, casual)
+    const errand = duel ? undefined : detour(s, casual)
     if (errand) {
       dx = errand.x - p.x
       dy = errand.y - p.y

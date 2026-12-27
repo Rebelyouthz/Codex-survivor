@@ -1,5 +1,6 @@
 import { CombatSim } from '../src/combat.ts'
 
+// Standalone survival stress test. See pacing.mjs for campaign saves and payouts.
 for (const mode of ['circle', 'dodge', 'upgraded']) {
   const stats = []
   const upgraded = mode === 'upgraded'
@@ -11,11 +12,13 @@ for (const mode of ['circle', 'dodge', 'upgraded']) {
       attackSpeed: upgraded ? 1.3 : 1,
       damageMultiplier: upgraded ? 1.45 : 1,
     })
-    for (let i = 0; i < 60 * 905 && !['dead', 'victory'].includes(sim.status); i++) {
+    for (let i = 0; i < 60 * 1050 && !['dead', 'victory'].includes(sim.status); i++) {
       if (sim.status === 'cards') {
         const index = upgraded ? [0, 1, 1, 1, 2][sim.level % 5] : 1
-        sim.chooseCard(sim.cardChoices[index].id)
+        const card = sim.cardChoices[index] ?? sim.cardChoices[0]
+        if (!card || !sim.chooseCard(card.id)) throw Error('Invalid hand for ' + mode + '/' + seed)
       }
+      if (sim.status === 'chest') sim.closeHaul()
       let aimX = 0,
         aimY = 0,
         distance = Infinity
@@ -40,11 +43,13 @@ for (const mode of ['circle', 'dodge', 'upgraded']) {
         special: sim.specialTier === 3,
       })
     }
+    if (sim.status !== 'dead' && sim.status !== 'victory') throw Error('Pilot stalled in ' + sim.status)
     stats.push({
       mode,
       seed,
       seconds: Math.round(sim.elapsed),
       outcome: sim.status,
+      cause: sim.endReason === 'timeout' ? 'timeout' : sim.fallenTo || '-',
       kills: sim.kills,
       level: sim.level,
     })
