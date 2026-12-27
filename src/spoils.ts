@@ -1,3 +1,4 @@
+import { MODEL, modelIds, type ModelId } from './makers.ts'
 import type { PetSpecies } from './pets.ts'
 import type { ItemKind, Rarity } from './progression.ts'
 import type { ElementId } from './combat.ts'
@@ -38,7 +39,7 @@ export type Egg = { species: PetSpecies; grade: number }
 export type Spoils = { tokens?: number; couplings: number; coins: number; finds: Find[]; eggs?: Egg[] }
 
 /** Parts for weapons that can lie in the field, by the names they carry at the workbench. */
-export const PART_NAMES = {
+const standardParts = {
   wrap: 'Grip Wrap',
   magazine: 'Extended Magazine',
   optic: 'Reflex Sight',
@@ -48,6 +49,25 @@ export const PART_NAMES = {
   muzzle: 'Echo Muzzle',
   sheath: 'Wind Sheath',
 } as const satisfies Partial<Record<ItemKind, string>>
+export const PART_NAMES = {
+  ...standardParts,
+  ...Object.fromEntries(modelIds.map(id => [id, MODEL[id].label])) as Record<ModelId, string>,
+}
+const baseParts = Object.keys(standardParts) as (keyof typeof standardParts)[]
+const variants = {
+  optic: modelIds.filter(id => MODEL[id].slot === 'sight'),
+  magazine: modelIds.filter(id => MODEL[id].slot === 'magazine'),
+  barrel: modelIds.filter(id => MODEL[id].slot === 'barrel'),
+}
+// Subdivide a roll inside its original slot. Unrelated parts keep their exact
+// drop intervals and no extra random draw can change the next seeded reward.
+export function fieldPart(roll: number): keyof typeof PART_NAMES {
+  const position = roll * baseParts.length
+  const key = baseParts[Math.floor(position)]
+  if (key !== 'optic' && key !== 'barrel' && key !== 'magazine') return key
+  const models = variants[key]
+  return models[Math.floor((position % 1) * (models.length + 1)) - 1] ?? key
+}
 export const FIELD_PARTS = Object.keys(PART_NAMES) as (keyof typeof PART_NAMES)[]
 /** Rarities a find can have, lined up with the grades of the runes. */
 export const FIND_GRADES: readonly Rarity[] = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythical']

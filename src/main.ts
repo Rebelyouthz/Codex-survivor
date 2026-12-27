@@ -1752,14 +1752,14 @@ hideout.go = (site, tab, id) => {
 hideout.fitBody = (canvas, worn, ranks = progression.state.clinic.ranks, item) => {
   const id = item && weapons[item.kind]
   const rune = item?.runeId && progression.state.inventory.items.find((i) => i.id === item.runeId)?.kind
-  const held = item && id ? heldWeapon(id, actors.modelFor(id), item, rune) : undefined
+  const held = item && id ? heldWeapon(id, actors.modelFor(id), item, rune, progression.state.inventory.items) : undefined
   if (fitsLive()) return fitting.body(canvas, worn, ranks, held)
   wardrobe.live = false
   wardrobe.setBody(canvas, worn, ranks, held)
 }
 hideout.inspect = (canvas, item, rune, trial) => {
   inspection.live = fitsLive()
-  inspection.set(canvas, actors.modelFor(weapons[item.kind]), item, rune, trial)
+  inspection.set(canvas, actors.modelFor(weapons[item.kind]), item, rune, trial, progression.state.inventory.items)
   if (inspection.live) fitting.piece(canvas, rarityColors[item.rarity]!)
 }
 const weaponNames: Record<WeaponId, string> = {
@@ -2141,11 +2141,11 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
   const firearm = weapons[ranged?.kind ?? 'pistol'] ?? 'pistol'
   for (const id of Object.values(weapons)) actors.equipModel(id)
   actors.equipModel('katana', melee, bladeRune?.kind)
-  actors.equipModel(firearm, ranged, rune?.kind)
+  actors.equipModel(firearm, ranged, rune?.kind, profile.inventory.items)
   for (const id of Object.values(profile.inventory.holsters ?? {})) {
     const item = profile.inventory.items.find((i) => i.id === id)
     if (item)
-      actors.equipModel(weapons[item.kind], item, profile.inventory.items.find((i) => i.id === item.runeId)?.kind)
+      actors.equipModel(weapons[item.kind], item, profile.inventory.items.find((i) => i.id === item.runeId)?.kind, profile.inventory.items)
   }
   const route = !trail && !perimeter && !short && !endless
   let taken: ProvisionId[] = []

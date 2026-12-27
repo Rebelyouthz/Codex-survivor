@@ -131,6 +131,7 @@ import {
   CACHE_REACH,
   CACHE_TICKS,
   FIELD_PARTS,
+  fieldPart,
   PART_NAMES,
   type Egg,
   FIND_GRADES,
@@ -3203,7 +3204,7 @@ export class CombatSim {
   }
 
   private bagFind(grade: number) {
-    const part = FIELD_PARTS[Math.floor(this.fortune() * FIELD_PARTS.length)]!
+    const part = fieldPart(this.fortune())
     const find: Find = {
       // Half of what lies out here is something to wear, cut for whoever is buried under the map.
       kind: this.profileRun && this.nest() < 0.5 ? fieldWear(this.stage, this.depth, this.nest(), this.nest()) : part,

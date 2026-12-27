@@ -1,4 +1,5 @@
-import { ITEMS, type Item, type ItemKind, type Progression, type ProgressionState } from './progression.ts'
+import { MAKERS, partModel } from './makers.ts'
+import { ITEMS, RARITIES, type Item, type ItemKind, type Progression, type ProgressionState } from './progression.ts'
 import { caravanPart, consignment, nextPart, pattern } from './workshop.ts'
 import { COUPLING_COST } from './spoils.ts'
 import { recipeBill } from './recipeRoute.ts'
@@ -13,7 +14,8 @@ export function sockets(base: Item) {
   return [...(ITEMS[base.kind].mods ?? []), 'rune' as const].map((slot) => ({
     slot,
     fitted: slot === 'rune' ? base.runeId : base.mods[slot],
-    options: kinds.filter((kind) => ITEMS[kind].slot === slot),
+    options: kinds.filter((kind) => ITEMS[kind].slot === slot)
+      .sort((a, b) => (partModel(a)?.marks ?? 0) - (partModel(b)?.marks ?? 0)),
   }))
 }
 
@@ -29,15 +31,36 @@ export function sources(state: ProgressionState, kind: ItemKind) {
   const copies = inventory.items
     .filter((item) => item.kind === kind)
     .map((item) => ({ item, host: hosts.get(item.id) }))
+    .sort((a, b) => Number(!!a.host) - Number(!!b.host) ||
+      RARITIES.indexOf(b.item.rarity) - RARITIES.indexOf(a.item.rarity) || b.item.level - a.item.level)
   const stock = !workshop.sold.includes('gear') && consignment(workshop).find((o) => o.id === kind)
   const partOrder = caravanPart(kind)
   const delivery = partOrder ? nextPart({ ...workshop, partOrder }) : undefined
   return { copies, stock, delivery, bill: recipeBill(kind, state) }
 }
 
+// Before buying or forging, compare a real spare if available. Otherwise
+// simulate a Common forge copy, without changing the saved item or its tuning.
+export function trialFit(items: Item[], base: Item, id: ItemKind, spare?: Item) {
+  const slot = ITEMS[id].slot
+  if (slot !== 'sight' && slot !== 'barrel' && slot !== 'magazine') return
+  if (!ITEMS[base.kind].mods?.includes(slot)) return
+  const old = items.find(i => i.id === base.mods[slot])
+  if (!spare && old?.kind === id) return
+  let preview = 'preview'
+  while (items.some(i => i.id === preview)) preview += '-'
+  const sample: Item = spare ?? { id: preview, kind: id, tier: 1, level: 1, rarity: 'Common', mods: {} }
+  const next = { ...base, mods: { ...base.mods, [slot]: sample.id }, patterns: { ...base.patterns } }
+  const reset = !!next.patterns[slot]
+  delete next.patterns[slot]
+  const pool = spare ? items : [...items, sample]
+  return { next, old, sample, pool, reset }
+}
+
 type Board = {
   game: Progression
   guide: Record<ItemKind, string>
+  stats: (items: Item[], next: Item, before: Item) => { label: string; from: string; value: string; change: number }[]
   track?: { current: () => ItemKind | undefined; toggle: (id: ItemKind) => void }
   open: (station: 'shop' | 'forge', kind: ItemKind, button: string) => void
   choose: (item: Item, host?: Item) => void
@@ -84,21 +107,50 @@ export function openBoard(config: Board, target: { base: Item; socket?: string }
   const details = el('section', 'parts-detail')
   details.setAttribute('aria-live', 'polite')
   const tabs = new Map<ItemKind, HTMLButtonElement>()
+  const rails = new Map<string, HTMLButtonElement>()
   const go = (station: 'shop' | 'forge', id: ItemKind, key: string) => {
     dlg.close()
     config.open(station, id, key)
   }
   const show = (id: ItemKind) => {
-    for (const [kind, b] of tabs) b.setAttribute('aria-pressed', String(kind === id))
+    const slot = ITEMS[id].slot
+    for (const [key, b] of rails) b.setAttribute('aria-pressed', String(key === slot))
+    for (const [kind, b] of tabs) {
+      b.hidden = ITEMS[kind].slot !== slot
+      b.setAttribute('aria-pressed', String(kind === id))
+    }
     if (dlg.open) tabs.get(id)?.scrollIntoView({ block: 'nearest', inline: 'center' })
     const { copies, stock, delivery, bill } = sources(state, id)
     const wearable = isWear(id)
     const name = ITEMS[id].label
     const banner = el('div', 'parts-banner')
     const desc = el('div')
+    const model = partModel(id)
+    if (model) {
+      const identity = el('small', '', model.maker.toUpperCase() + ' · ' + MAKERS[model.maker].role)
+      identity.style.color = '#' + MAKERS[model.maker].tint
+      desc.append(identity)
+    }
     desc.append(el('h3', '', name), el('p', '', guide[id]))
     banner.append(icon(id), desc)
     details.replaceChildren(banner)
+    const free = copies.find(c => !c.host)?.item
+    const test = gear && trialFit(state.inventory.items, gear, id, free)
+    if (gear && test) {
+      const report = el('div', 'part-test')
+      const from = test.old ? ITEMS[test.old.kind].label : 'Empty ' + slot
+      const to = test.sample.rarity + ' · Lv ' + test.sample.level
+      report.append(el('small', '', from + ' → ' + (free ? 'Bag' : 'Forge') + ' · ' + to))
+      const changes = config.stats(test.pool, test.next, gear).filter(row => row.change)
+      for (const row of changes) {
+        const change = el('div', row.change > 0 ? 'gain' : 'loss')
+        change.append(el('span', '', row.label), el('b', '', row.from + ' → ' + row.value + (row.change > 0 ? ' ▲' : ' ▼')))
+        report.append(change)
+      }
+      if (!changes.length) report.append(el('p', '', 'Same weapon stats'))
+      if (test.reset) report.append(el('p', '', 'Replacing this part resets its tuning.'))
+      details.append(report)
+    }
     for (const { item, host } of copies) {
       const onBase = !!host && host.id === gear?.id
       const line = el('div', 'parts-copy')
@@ -216,7 +268,14 @@ export function openBoard(config: Board, target: { base: Item; socket?: string }
   if ('base' in target) {
     const missing = slots.filter((s) => !s.fitted).length
     list.append(el('small', '', missing + ' OF ' + slots.length + ' SOCKETS OPEN'))
+    const railBar = el('nav', 'part-rails')
+    railBar.setAttribute('aria-label', 'Choose socket')
     for (const slot of slots) {
+      const open = state.inventory.items.find(i => i.id === slot.fitted)?.kind ?? slot.options[0]
+      const key = button(slot.slot === 'magazine' ? 'Mag' : slot.slot, () => show(open))
+      key.title = slot.slot + (slot.fitted ? ' · Fitted' : ' · Open')
+      railBar.append(key)
+      rails.set(slot.slot, key)
       for (const id of slot.options) {
         const { copies } = sources(state, id)
         const fitted = copies.some((c) => c.item.id === slot.fitted)
@@ -238,7 +297,8 @@ export function openBoard(config: Board, target: { base: Item; socket?: string }
         list.append(pick)
       }
     }
-    body.append(list)
+    body.classList.add('socket-parts')
+    body.append(railBar, list)
     const first = slots.find((s) => s.slot === target.socket) ?? slots.find((s) => !s.fitted) ?? slots[0]
     show(state.inventory.items.find((i) => i.id === first.fitted)?.kind ?? first.options[0])
   } else {

@@ -1,3 +1,4 @@
+import { modelIds, traits, partModel, MAKERS, type ModelId } from './makers.ts'
 import { paintPortrait } from './cardPortrait.ts'
 import { partTrialView } from './partTrialView.ts'
 import { trial } from './stationTrials.ts'
@@ -241,7 +242,8 @@ const ITEM_GUIDE: Record<ItemKind, string> = {
   >),
   'ember-rune': 'Fire on weapons · +12 HP on chest gear or +3 HP on accessories and clothing',
   'frost-rune': 'Ice on weapons · +12 HP on chest gear or +3 HP on accessories and clothing',
-  optic: 'Tighter spread',
+  ...Object.fromEntries(modelIds.map(id => [id, traits(id, GEAR.edge)])) as Record<ModelId, string>,
+  optic: '−40% spread',
   magazine: '+' + GEAR.magazine + ' rounds per magazine · +6% fire rate',
   barrel: '+' + Math.round(GEAR.edge * 100) + '% damage',
   muzzle: '+' + Math.round((GEAR.speed - 1) * 100) + '% speed',
@@ -1674,7 +1676,14 @@ export class HideoutPanel {
     const rack = element('div', 'caravan-rack')
     rack.setAttribute('role', 'group')
     rack.setAttribute('aria-label', 'Reserve one part for the next caravan')
+    let group = ''
     for (const id of caravanParts) {
+      const rail = ITEMS[id].slot
+      const heading = rail === 'sight' ? 'Sights' : rail === 'magazine' ? 'Magazines' : rail === 'barrel' ? 'Barrels' : 'Other parts'
+      if (heading !== group) {
+        group = heading
+        rack.append(element('h4', 'caravan-group', heading))
+      }
       const selected = w.partOrder === id
       const button = this.action(
         'reserve-' + id,
@@ -1685,6 +1694,9 @@ export class HideoutPanel {
       )
       button.setAttribute('aria-pressed', String(selected))
       button.prepend(art(id))
+      button.title = ITEM_GUIDE[id]
+      const model = partModel(id)
+      if (model) button.append(element('small', '', MAKERS[model.maker].role))
       rack.append(button)
     }
     reservation.append(
@@ -1947,7 +1959,11 @@ export class HideoutPanel {
     if (this.category === 'armor') {
       const hung = (id: ItemKind) => SET_IDS.indexOf(stitches[id as WearKind])
       rail.sort((a, b) => hung(a) - hung(b))
-    } else rail.sort((a, b) => Number(b === 'wrap') - Number(a === 'wrap'))
+    } else if (this.category === 'parts') {
+      const group = (id: ItemKind) => ['sight', 'magazine', 'barrel'].indexOf(ITEMS[id].slot)
+      rail.sort((a, b) => Number(b === 'wrap') - Number(a === 'wrap') || group(a) - group(b)
+        || (partModel(a)?.marks ?? 0) - (partModel(b)?.marks ?? 0))
+    }
     const worn = outfitStats(outfit(inventory)).sets
     const buried = new Set(
       SET_IDS.filter((set) => SETS[set].stage && !piecesOf(set).some((id) => pattern(stock, id).known)),
@@ -1973,6 +1989,14 @@ export class HideoutPanel {
       }
       if (set && buried.has(set)) continue
       const recipe = ITEMS[id]
+      if (this.category === 'parts' && ['sight', 'magazine', 'barrel'].includes(recipe.slot) && hanging !== recipe.slot) {
+        hanging = recipe.slot
+        const heading = element('header', 'set-rail')
+        heading.style.setProperty('--tint', '#ecbc71')
+        const railName = recipe.slot === 'sight' ? 'Sights' : recipe.slot === 'magazine' ? 'Magazines' : 'Barrels'
+        heading.append(element('h4', '', railName), element('span', '', 'Choose one per socket'))
+        bench.append(heading)
+      }
       const plan = pattern(stock, id)
       const ready = plan.ready && this.canPay(recipe.cost)
       const equipped = inventory.items.find((item) => item.kind === id && carried(inventory).has(item.id))
@@ -2262,6 +2286,7 @@ export class HideoutPanel {
     openBoard({
       game: this.progression,
       guide: ITEM_GUIDE,
+      stats: weaponStats,
       track: this.recipeTracker,
       open: (station, kind, button) => {
         if (!this.go) return
@@ -2599,7 +2624,8 @@ export class HideoutPanel {
           }
           return ok
         }
-        if (old && chosen !== old) hint('Replaces ' + old.rarity + ' · Lv ' + old.level)
+        if (old && chosen !== old) hint('Replaces ' + ITEMS[old.kind].label + ' · ' + old.rarity + ' · Lv ' + old.level
+          + (base.patterns?.[current as keyof typeof base.patterns] ? ' · Resets tuning' : ''))
         if (chosen === old) {
           if (current === 'muzzle' && base.kind === 'shotgun') {
             const die = this.pick(

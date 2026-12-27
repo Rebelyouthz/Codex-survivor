@@ -231,7 +231,7 @@ export async function openSunGate(
       const item = inventory?.items.find((i) => equipped?.has(i.id) && weapons[i.kind] === id)
       if (item) {
         addSockets(gun, id, profile?.length ?? (id === 'sun' ? 0.42 : 0.97), gun.getObjectByName('magazine'))
-        fit(gun, item, inventory?.items.find((i) => i.id === item.runeId)?.kind)
+        fit(gun, item, inventory?.items.find((i) => i.id === item.runeId)?.kind, inventory?.items)
       }
       gun.traverse((node) => {
         if (node instanceof T.Mesh)

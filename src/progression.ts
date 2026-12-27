@@ -1,3 +1,4 @@
+import { MODEL, type ModelId } from './makers.ts'
 import { noteDefeat, restoreStudies, type AttackStudy } from './attackStudies.ts'
 import { SEAL_KILLS, SEAL_SECONDS } from './seals.ts'
 import type { LessonAttack } from './lessonAttack.ts'
@@ -264,6 +265,7 @@ export const IMPLANTS: Record<Implant, { label: string; description: string; cos
 }
 
 export type ItemKind =
+  | ModelId
   | 'katana'
   | 'sun'
   | 'storm'
@@ -340,6 +342,7 @@ export const ITEMS: Record<ItemKind, ItemSpec> = {
   ) as Record<WearKind, ItemSpec>),
   'ember-rune': { label: 'Ember Rune', slot: 'rune', cost: { essence: 3, stone: 1 } },
   'frost-rune': { label: 'Frost Rune', slot: 'rune', cost: { essence: 3, stone: 1 } },
+  ...MODEL,
   optic: { label: 'Reflex Sight', slot: 'sight', cost: { scrap: 3, essence: 1 } },
   magazine: { label: 'Extended Magazine', slot: 'magazine', cost: { ore: 2, scrap: 2 } },
   barrel: { label: 'Precision Barrel', slot: 'barrel', cost: { ore: 3, scrap: 1 } },

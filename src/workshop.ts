@@ -1,3 +1,4 @@
+import { modelIds, partModel } from './makers.ts'
 import { CAMP_GROUND, campSpent, groundKey, type MillChoice } from './campFinds.ts'
 import type { ProvisionId } from './provisions.ts'
 import type { Implant, Building, ItemKind, ProgressionState, RunResult } from './progression.ts'
@@ -214,12 +215,13 @@ export function pattern(s: ProgressionState, id: ItemKind) {
   const w = s.workshop
   // What came out of a mound is copied from the real thing: find a piece first, and the pattern is yours.
   const buried = isWear(id) && !!SETS[WEAR[id].set].stage
-  const tier = buried ? 4 : tiers.findIndex((row) => row.includes(id))
+  const spec = partModel(id)
+  const tier = buried ? 4 : spec?.marks ?? tiers.findIndex((row) => row.includes(id))
   const cost = 1 + Number(tier >= 3) + Number(tier >= 5)
   const score = w.sorties + Math.min(3, w.boxes) + s.stats.victories * 2
   const material: 'weave' | 'alloy' | undefined = isWear(id)
     ? 'weave'
-    : ['optic', 'magazine', 'barrel', 'muzzle', 'edge', 'guard', 'sheath'].includes(id)
+    : spec || ['optic', 'magazine', 'barrel', 'muzzle', 'edge', 'guard', 'sheath'].includes(id)
       ? 'alloy'
       : undefined
   const known =
@@ -282,11 +284,14 @@ const parts = [
   'muzzle',
   'sheath',
 ] as const satisfies readonly ItemKind[]
-type CaravanPart = (typeof parts)[number]
+type CaravanPart = (typeof parts)[number] | (typeof modelIds)[number]
 export const caravanParts = [
   'optic',
+  ...modelIds.filter(id => partModel(id)!.slot === 'sight'),
   'magazine',
+  ...modelIds.filter(id => partModel(id)!.slot === 'magazine'),
   'barrel',
+  ...modelIds.filter(id => partModel(id)!.slot === 'barrel'),
   'muzzle',
   'edge',
   'guard',
@@ -294,7 +299,7 @@ export const caravanParts = [
   'wrap',
 ] as const satisfies readonly CaravanPart[]
 export function caravanPart(id: unknown): CaravanPart | undefined {
-  return parts.find((part) => part === id)
+  return caravanParts.find((part) => part === id)
 }
 // Both the quote and the eventual sale read the ordinary rotation's price.
 // A reservation redirects one part slot for one return. No bonus stock or rerolls.

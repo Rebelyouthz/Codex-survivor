@@ -252,7 +252,7 @@ dialog.parts-board {
 .parts-detail > button {
   margin: 3px 0;
 }
-@media (max-width: 620px) {
+@media (max-width: 479px), (max-width: 620px) and (min-height: 421px) {
   .parts-board header {
     padding: 7px 12px;
   }
@@ -307,5 +307,75 @@ dialog.parts-board {
   }
   .parts-ledger > div {
     font-size: 13px;
+  }
+}
+.parts-body.socket-parts {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.part-rails {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 4px;
+  padding: 6px 10px;
+  background: #070e15;
+}
+.parts-board .part-rails button {
+  flex: 1;
+  text-transform: capitalize;
+  padding: 4px;
+}
+.parts-board .part-rails [aria-pressed=true] {
+  background: linear-gradient(#edd693, #c99f61);
+  color: #141d23;
+  border-color: #efc895;
+}
+.parts-board .parts-list button[hidden] {
+  display: none;
+}
+.part-test {
+  margin: 10px 0;
+  background: #020a10a8;
+  border: 1px solid #6d807d55;
+  border-radius: 4px;
+  padding: 9px;
+}
+.part-test small {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 11px;
+}
+.part-test > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  color: #e6e9e5;
+  font-size: 14px;
+}
+.part-test b {
+  font-variant-numeric: tabular-nums;
+}
+.part-test .gain b { color: #8af0bf }
+.part-test .loss b { color: #ff9f91 }
+@media (max-width: 479px), (max-width: 620px) and (min-height: 421px) {
+  .parts-body.socket-parts {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .part-rails { padding: 5px }
+  .parts-board .part-rails button { font-size: 13px }
+}
+
+@media (min-width: 480px) and (max-height: 420px) {
+  .parts-board header { padding: 3px 8px }
+  .parts-board header small { display: none }
+  .parts-board h2, .parts-board h3 { font-size: 19px }
+  .parts-detail, .parts-list { padding: 6px 8px }
+  .parts-list > small { display: none }
+  .part-rails { padding: 3px 8px }
+  .parts-board .part-rails button { min-height: 36px }
+  .parts-board .parts-list button {
+    min-height: 48px;
+    padding: 4px;
+    gap: 5px;
   }
 }

@@ -7,6 +7,7 @@
 // along y = 0.088 and the muzzle ends at z = length. The moving slide or bolt
 // lives in a child named "action" and the magazine in one named "magazine".
 import * as THREE from 'three'
+import { MODEL, type ModelId } from './makers.ts'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 
@@ -271,6 +272,7 @@ function ventedShroud(kit: Kit, radius: number, from: number, to: number, holes:
 
 export function buildGun(id: GunId, length: number, width: number) {
   const body = new Kit()
+  const factoryScope = new Kit()
   const action = new Kit()
   const mag = new Kit()
   const L = length
@@ -340,12 +342,12 @@ export function buildGun(id: GunId, length: number, width: number) {
       body.box('dark', 0.05, 0.028, 0.06, 0, BORE, L - 0.03, 0.006)
       for (const side of [-1, 1]) body.box('dark', 0.012, 0.016, 0.03, side * 0.027, BORE, L - 0.03, 0.003)
       rail(body, 0.142, 0.0, L * 0.72, 0.046)
-      // Scope.
-      body.tube('dark', 0.034, 0.26, 0, 0.2, 0.18, 16)
-      body.tube('metal', 0.042, 0.05, 0, 0.2, 0.33, 16, 0.036)
-      body.tube('metal', 0.038, 0.04, 0, 0.2, 0.04, 16)
-      body.tube('glow', 0.028, 0.004, 0, 0.2, 0.355, 16)
-      for (const z of [0.12, 0.25]) body.box('dark', 0.03, 0.05, 0.02, 0, 0.165, z, 0.004)
+      // The factory optic leaves this rail when a separate sight is mounted.
+      factoryScope.tube('dark', 0.034, 0.26, 0, 0.2, 0.18, 16)
+      factoryScope.tube('metal', 0.042, 0.05, 0, 0.2, 0.33, 16, 0.036)
+      factoryScope.tube('metal', 0.038, 0.04, 0, 0.2, 0.04, 16)
+      factoryScope.tube('glow', 0.028, 0.004, 0, 0.2, 0.355, 16)
+      for (const z of [0.12, 0.25]) factoryScope.box('dark', 0.03, 0.05, 0.02, 0, 0.165, z, 0.004)
       // Stock with cheek rest.
       body.box('polymer', 0.07, 0.11, 0.3, 0, 0.06, -0.2, 0.02)
       body.box('dark', 0.074, 0.03, 0.18, 0, 0.125, -0.17, 0.008)
@@ -777,6 +779,7 @@ export function buildGun(id: GunId, length: number, width: number) {
   const magazine = mag.bake('magazine')
   const frame = body.bake('frame')
   model.add(frame, actionGroup, magazine)
+  if (id === 'rifle') model.add(factoryScope.bake('factory-scope'))
   return { model, action: actionGroup as THREE.Object3D, magazine: magazine as THREE.Object3D }
 }
 
@@ -887,4 +890,116 @@ export function modPart(
     }
   }
   return kit.bake('part-' + kind)
+}
+
+/** One prototype per distinct rail and finish. Swapping the part replaces
+ * the geometry at the socket, so hidden alternatives cost no draw calls. */
+const railPrototypes = new Map<string, THREE.Group>()
+export function railModel(slot: 'sight' | 'barrel' | 'magazine', length: number, small: boolean, model?: ModelId) {
+  const size = slot === 'magazine' ? 0 : length
+  const key = [slot, size, small, model].join(':')
+  let part = railPrototypes.get(key)
+  if (!part) {
+    part = model ? buildRail(model, length, small) : modPart(slot, length, small)
+    railPrototypes.set(key, part)
+  }
+  return part.clone()
+}
+
+function buildRail(id: ModelId, length: number, small: boolean) {
+  const kit = new Kit()
+  const { maker, slot } = MODEL[id]
+  const enamel = maker === 'Svale' ? 'glow' : maker === 'Lind' ? 'ice' : 'ember'
+  if (slot === 'sight') {
+    const z = length * .25
+    const s = small ? .76 : 1
+    kit.box('dark', .082 * s, .034, .13 * s, 0, .17, z, .006)
+    for (const sign of [-1, 1]) {
+      kit.box('brass', .008, .016, .082 * s, sign * .04 * s, .17, z, .003)
+      kit.add(cylinder(.011, .011, .006, 10), 'metal', sign * .046 * s, .17, z, 0, Math.PI / 2)
+    }
+    if (id === 'svale-dot') {
+      // Open top with a single floating bead.
+      for (const sign of [-1, 1])
+        kit.box('metal', .01, .056*s, .045*s, sign*.035*s, .185+.023*s, z, .004, .28)
+      kit.box(enamel,.059*s,.004,.004,0,.197,z,.001)
+      kit.tube(enamel,.006,.008,0,.215,z,10)
+    } else {
+      const long = id === 'lind-scope'
+      const radius = (long ? .036 : .052) * s
+      const half = (long ? .125 : .048) * s
+      const y = .18 + radius
+      kit.tube('metal',radius,half*2,0,y,z,20)
+      for (const sign of [-1, 1]) {
+        kit.tube('dark', radius * 1.15,.036*s,0,y,z+sign*half,20)
+        kit.tube('brass',radius*1.17,.009*s,0,y,z+sign*(half-.009*s),20)
+        kit.tube(enamel,radius*.92,.004,0,y,z+sign*(half+.019*s),20)
+        kit.tube('metal',radius*.75,.003,0,y,z+sign*(half+.022*s),20)
+        kit.tube(enamel,radius*.15,.004,0,y,z+sign*(half+.025*s),10)
+      }
+      kit.add(cylinder(.018,.018,.036,12),'dark',0,y+radius,z,Math.PI/2)
+      kit.add(cylinder(.019,.019,.005,12),enamel,0,y+radius+.012,z,Math.PI/2)
+    }
+  } else if (slot === 'barrel') {
+    // All sleeves terminate at the original bore, including on the shortest pistol.
+    const short = id === 'svale-short'
+    const bull = id === 'mork-bull'
+    const r = bull ? .061 : .05
+    const start = length * (short ? .71 : .56)
+    const span = length * .985 - start
+    kit.tube('metal',r,span,0,BORE,start+span/2,18)
+    for (const t of [.09,.91]) kit.tube('brass',r+.005,span*.13,0,BORE,start+t*span,18)
+    for (const t of [.19,.81]) kit.tube(enamel,r+.002,span*.032,0,BORE,start+t*span,18)
+    if (bull) {
+      for (const t of [.34,.5,.66]) kit.tube('dark',r+.004,span*.10,0,BORE,start+t*span,18)
+    } else if (short) {
+      for (const sign of [-1,1]) for (const t of [.3,.5,.7])
+        kit.box('dark',.005,.03,span*.11,sign*r,BORE,start+t*span,.002,-.16)
+    } else {
+      for (let i=0;i<8;i++) {
+        const a=i*Math.PI/4
+        kit.box('dark',.006,.012,span*.5,r*Math.cos(a),BORE+r*Math.sin(a),start+span*.5,.002,0,0,a)
+      }
+    }
+  } else {
+    const rake = small ? .22 : .08
+    const top = small ? -.02 : .03
+    const drum = id === 'mork-drum'
+    const fast = id === 'svale-spring'
+    const len = (small ? .27 : .25) * (drum ? .83 : fast ? .91 : 1.08)
+    const at = (t: number): [number, number] =>
+      [top-t*len*Math.cos(rake),(small ? -.005 : .185)-t*len*Math.sin(rake)]
+    kit.box('dark', .07,len,small ? .082 : .102,0,...at(.5),.008,rake)
+    if (drum) {
+      const [y,z] = at(1)
+      const r = small ? .084 : .101
+      kit.add(cylinder(r,r,.124,20),'metal',0,y,z,0,Math.PI/2)
+      for (const sign of [-1,1]) {
+        const plate = (t:number, size:number, material:Material) =>
+          kit.add(cylinder(r*size,r*size,.008,20),material,sign*t,y,z,0,Math.PI/2)
+        plate(.063,.96,'dark')
+        plate(.068,.84,'brass')
+        plate(.073,.76,'metal')
+        plate(.078,.42,enamel)
+        plate(.083,.31,'dark')
+        for (let i=0;i<8;i++) {
+          const a=i*Math.PI/4
+          kit.add(cylinder(.007,.007,.006,8),'dark',sign*.078,y+r*.6*Math.sin(a),z+r*.6*Math.cos(a),0,Math.PI/2)
+        }
+      }
+    } else {
+      kit.box('metal',.084,.034,.115,0,...at(1),.006,rake)
+      kit.box(enamel,.087,.009,.118,0,...at(1),.002,rake)
+      for (const side of [-1,1]) {
+        if (fast) {
+          kit.box('dark',.012,.05,.034,side*.032,...at(1.11),.004,rake)
+          kit.box(enamel,.005,.028,.012,side*.038,...at(1.11),.002,rake)
+        } else {
+          kit.box('metal',.006,.145,.036,side*.036,...at(.62),.003,rake)
+          for (const t of [.5,.61,.72,.83]) kit.box(enamel,.004,.012,.02,side*.04,...at(t),.002,rake)
+        }
+      }
+    }
+  }
+  return kit.bake('part-' + id)
 }

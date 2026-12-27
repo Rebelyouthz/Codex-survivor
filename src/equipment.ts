@@ -1,3 +1,4 @@
+import { partModel } from './makers.ts'
 import { cuts } from './choke.ts'
 import { fittedGems, gemKind, gemBonus } from './paths.ts'
 import { LEVELS_PER_TIER, RARITIES, type Item } from './progression.ts'
@@ -53,13 +54,29 @@ export function weaponBonuses(items: readonly Item[], item?: Item) {
     if (kind === 2 || (kind === 0 && item?.kind === 'katana')) damage *= factor
     if (kind === 2 || kind === 1) speed *= factor
   }
-  const rail = item?.patterns?.barrel
-  const cost = item?.patterns?.magazine
-    ? Math.round((WEAPON_SPECS[weapons[item.kind]].magazine + GEAR.magazine) * 0.1)
+  const rail = item?.mods.barrel && item.patterns?.barrel
+  const mounted = Object.values(item?.mods ?? {})
+  let fitted = 0
+  let capacity = item?.mods.magazine ? GEAR.magazine : 0
+  let feed = item?.mods.magazine ? GEAR.feed : 1
+  let precision = item?.mods.sight ? GEAR.sight : 1
+  for (const part of items) {
+    if (part.id !== item?.runeId && !mounted.includes(part.id)) continue
+    fitted += quality(part) * GEAR.fitted + GEAR.piece
+    const model = partModel(part.kind)
+    if (!model || item?.mods[model.slot] !== part.id) continue
+    // A maker's model replaces the standard fitting on this rail.
+    if (model.slot === 'magazine') {
+      capacity = model.capacity
+      feed = 1
+    }
+    damage *= 1 + model.hit / 100
+    speed *= 1 + model.rate / 100
+    precision *= (1 + model.spread / 100) / (model.slot === 'sight' ? GEAR.sight : 1)
+  }
+  const cost = item?.mods.magazine && item.patterns?.magazine
+    ? Math.round((WEAPON_SPECS[weapons[item.kind]].magazine + capacity) * 0.1)
     : 0
-  const fitted = items
-    .filter((part) => part.id === item?.runeId || Object.values(item?.mods ?? {}).includes(part.id))
-    .reduce((bonus, part) => bonus + quality(part) * GEAR.fitted + GEAR.piece, 0)
   return {
     damage:
       damage * (GEAR.base + quality(item) + fitted + Number(!!(item?.mods.edge || item?.mods.barrel)) * GEAR.edge),
@@ -67,8 +84,8 @@ export function weaponBonuses(items: readonly Item[], item?: Item) {
       speed *
       (rail ? 0.92 : 1) *
       (item?.mods.muzzle ? cuts[item.choke ?? 'echo'].rate : item?.mods.wrap ? GEAR.speed : 1) *
-      (item?.mods.magazine ? GEAR.feed : 1),
-    magazine: item?.mods.magazine ? GEAR.magazine - cost : 0,
-    precision: item?.mods.sight ? GEAR.sight : 1,
+      feed,
+    magazine: capacity - cost,
+    precision,
   }
 }

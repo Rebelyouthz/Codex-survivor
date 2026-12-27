@@ -909,11 +909,11 @@ export class Actors {
           ? this.hero.sun
           : this.hero.guns.get(id)!.model
   }
-  equipModel(id: WeaponId, item?: Item, rune?: string) {
-    fit(this.modelFor(id), item, rune)
+  equipModel(id: WeaponId, item?: Item, rune?: string, items?: readonly Item[]) {
+    fit(this.modelFor(id), item, rune, items)
     this.extensions[id] = item?.mods.muzzle ? 0.216 : 0
-    if (id === 'smg') fit(this.hero.leftSMG.model, item, rune)
-    if (id === 'pistol') fit(this.hero.secondary, item, rune)
+    if (id === 'smg') fit(this.hero.leftSMG.model, item, rune, items)
+    if (id === 'pistol') fit(this.hero.secondary, item, rune, items)
   }
   private tickBudget = 0
   private strikes = 0

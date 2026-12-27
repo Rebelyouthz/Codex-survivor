@@ -6,7 +6,8 @@ import * as THREE from 'three'
 import type { Item } from './progression.ts'
 import type { WeaponId } from './combat.ts'
 import { gunProfiles } from './gunProfiles.ts'
-import { lightGuns, modPart } from './gunModels.ts'
+import { partModel, type ModelId } from './makers.ts'
+import { lightGuns, modPart, railModel } from './gunModels.ts'
 import { hoverPose, leavePose, mounting, mountKnocks, mountPose, mountTime, type Knock } from './mount.ts'
 
 // Both the held model and its inspection copy use these same decorative sockets.
@@ -22,6 +23,22 @@ const gem = (color: number, emissive: number) =>
 const ruby = gem(0xff7a3c, 0xa82a08)
 const frost = gem(0x8fd4ff, 0x1c5fae)
 const emerald = gem(0x61fee1, 0x0f7a66)
+// Socket motion stays in gun coordinates. Only the seated mesh is adjusted
+// for a carry handle, a crystal rail or the launcher's larger bore.
+function seatedPart(id: WeaponId, key: 'magazine' | 'sight' | 'barrel', length: number, model?: ModelId) {
+  const part = railModel(key, length, id === 'pistol', model)
+  if (key === 'sight') {
+    if (id === 'machineGun') part.position.set(0, .091, .15 - length * .25)
+    if (id === 'rocket') part.position.set(0, .065, .1 - length * .25)
+    if (id === 'prism') part.position.set(0, .037, .05 - length * .25)
+    if (id === 'storm') part.position.y = -.105
+  } else if (key === 'barrel' && id === 'rocket') {
+    part.scale.set(2.55, 2.55, 1)
+    part.position.y = .108 - .088 * part.scale.y
+  }
+  return part
+}
+
 export function addSockets(root: THREE.Object3D, id: WeaponId, length: number, magazine?: THREE.Object3D) {
   function socket(name: string, parent = root) {
     const g = new THREE.Group()
@@ -127,9 +144,11 @@ export function addSockets(root: THREE.Object3D, id: WeaponId, length: number, m
   if (!blade && !disc) {
     // Fitted parts are machined models, shown only when the matching mod is mounted.
     const small = id === 'pistol'
-    socket('magazine', magazine ?? root).add(modPart('magazine', length, small))
-    socket('sight').add(modPart('sight', length, small))
-    socket('barrel').add(modPart('barrel', length, small))
+    for (const key of ['magazine', 'sight', 'barrel'] as const) {
+      const node = socket(key, key === 'magazine' ? magazine ?? root : root)
+      node.userData.rail = { length, id }
+      node.add(seatedPart(id, key, length))
+    }
     const muzzle = modPart('muzzle', length, small)
     // The Stormspire's rod has its tip on the axis, not on a raised bore.
     if (rod) muzzle.position.y = -0.088
@@ -153,10 +172,20 @@ export function addSockets(root: THREE.Object3D, id: WeaponId, length: number, m
       )
   }
 }
-export function fit(root: THREE.Object3D, item?: Item, rune?: string) {
+export function fit(root: THREE.Object3D, item?: Item, rune?: string, items?: readonly Item[]) {
   root.traverse((m) => {
+    if (m.name === 'factory-scope') m.visible = !item?.mods.sight
     if (!m.name.startsWith('fitting-')) return
     const key = m.name.substring(8)
+    if (m.userData.rail && (key === 'barrel' || key === 'sight' || key === 'magazine') && item?.mods[key]) {
+      const part = items?.find(i => i.id === item.mods[key])
+      const model = part && partModel(part.kind)?.slot === key ? part.kind as ModelId : undefined
+      if (m.userData.model !== model) {
+        const { length, id } = m.userData.rail
+        m.clear().add(seatedPart(id, key, length, model))
+        m.userData.model = model
+      }
+    }
     if (key === 'muzzle' && m.children.length === 3) {
       const shape = item?.choke === 'crown' ? 1 : item?.choke === 'needle' ? 2 : 0
       m.children.forEach((part, i) => {
@@ -180,8 +209,8 @@ export interface HeldWeapon {
   span: number
 }
 
-export function heldWeapon(id: WeaponId, source: THREE.Object3D, item: Item, rune?: string): HeldWeapon {
-  const model = displayModel(source, item, rune)
+export function heldWeapon(id: WeaponId, source: THREE.Object3D, item: Item, rune?: string, items?: readonly Item[]): HeldWeapon {
+  const model = displayModel(source, item, rune, items)
   if (id === 'katana') return { id, model, side: .085, span: 1.23 }
   // With the barrel angled across Liv, the extra length of a fitted muzzle
   // shifts both the edge of frame and its centre. Leave room for the stock.
@@ -191,7 +220,7 @@ export function heldWeapon(id: WeaponId, source: THREE.Object3D, item: Item, run
 
 /** A temporary copy shares its meshes and materials with the combat prop.
  * Socket visibility and moving parts belong to the inspected inventory item. */
-export function displayModel(model: THREE.Object3D, item: Item, rune?: string) {
+export function displayModel(model: THREE.Object3D, item: Item, rune?: string, items?: readonly Item[]) {
   const clone = model.clone()
   // Inspection can open after a death mid-reload. Display a fully seated prop.
   for (const name of ['action', 'magazine']) {
@@ -200,7 +229,7 @@ export function displayModel(model: THREE.Object3D, item: Item, rune?: string) {
     part?.rotation.set(0, 0, 0)
   }
   clone.visible = true
-  fit(clone, item, rune)
+  fit(clone, item, rune, items)
   return clone
 }
 
@@ -283,7 +312,7 @@ export class Inspection {
     this.force = force
   }
   /** `trial` is the socket of a part she is only trying. It hangs before its place until she says yes. */
-  set(canvas: HTMLCanvasElement, model: THREE.Object3D, item: Item, rune?: string, trial?: string) {
+  set(canvas: HTMLCanvasElement, model: THREE.Object3D, item: Item, rune?: string, trial?: string, items?: readonly Item[]) {
     this.canvas = canvas
     // As a window it stays empty, and so transparent.
     this.ctx = this.live ? null : canvas.getContext('2d', { alpha: false })
@@ -302,7 +331,7 @@ export class Inspection {
     this.lastId = item.id
     const now = performance.now()
     const tried = trial === 'rune' ? (rune === 'frost-rune' ? 'ice' : 'fire') : trial
-    const clone = displayModel(model, item, rune)
+    const clone = displayModel(model, item, rune, items)
     const turn = new THREE.Group()
     turn.rotation.y = Math.PI / 2
     turn.add(clone)

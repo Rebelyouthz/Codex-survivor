@@ -1,3 +1,4 @@
+import { MODEL, MAKERS, modelIds, type ModelId } from './makers.ts'
 import { occasions, openScene, riteArt, spinWheel, type Scene } from './ceremony.ts'
 import { artifacts, familyOf } from './coffer.ts'
 import { GRADES } from './deal.ts'
@@ -891,7 +892,56 @@ const scope =
   radial(4, paint('fff5c3', 'M30 3H34V23H30Z')) +
   gem(32, 32, 5, 'f8404e', 'ff9e38', 'fff774')
 
+// The same mint, copper and cobalt enamel identifies each maker across
+// glass, feeds and tubes. Keep the silhouettes distinct at inventory size.
+function makerIcon(id: ModelId) {
+  const part = MODEL[id], tint = MAKERS[part.maker].tint
+  const dark = '1c2a3d', steel = '4c6176', rim = 'abcbd8', glint = 'fff6d8'
+  if (part.slot === 'sight') {
+    const foot = paint(dark, 'M12 43H52L60 57H4Z') + paint(rim, 'M12 43H52L54 47H10Z') +
+      paint(tint, 'M11 50H23L20 55H8ZM41 50H53L56 55H44Z')
+    if (id === 'svale-dot') return foot +
+      paint(steel, 'M8 46V14L17 4H47L56 14V46Z') + paint(tint, 'M9 35V14L17 4H47L55 14V35L48 16H16Z') +
+      paint('132438', 'M14 43V17L20 11H44L50 17V43Z') + paint('315c66','M14 43V17L20 11H42Z') +
+      paint(glint, 'M13 14L18 6H40L20 9Z') + disc(tint,6,32,28) + disc(glint,3,32,28)
+    if (id === 'mork-iris') return foot +
+      paint(steel, 'M3 19H61V35H3Z') + disc(dark,25,32,26) + disc(tint,22,32,26) + disc('522b39',18,32,26) +
+      paint('93423d','M16 28Q14 10 34 10L32 16Q21 15 16 28Z') +
+      paint(tint, 'M31 8H33V21H31ZM14 25H27V27H14ZM37 25H50V27H37ZM31 31H33V44H31Z') +
+      gem(32,26,4,'bd4615',tint,glint)
+    return foot + paint(dark,'M6 17L21 6H43L56 10V42L43 46H21L6 35Z') +
+      paint(steel,'M5 15L20 6H41L32 27H4Z') + paint(rim,'M5 15L20 6H41L12 12Z') +
+      paint(tint,'M11 12L15 10V39L11 37ZM20 6L23 5V43L20 41Z') +
+      disc(rim,22,40,26) + disc(dark,19,40,26) + disc('24447e',16,40,26) +
+      paint(tint,'M25 28Q25 12 41 11L26 30ZM40 16V35H42V16ZM30 25H52V27H30Z') + disc(glint,2,41,26)
+  }
+  if (part.slot === 'magazine') {
+    if (id === 'mork-drum') return paint(steel,'M17 3H47V22H17Z') + paint(tint,'M15 1H49V8H15Z') +
+      disc(dark,26,32,37) + disc(rim,23,32,37) + disc(steel,21,32,37) +
+      group('translate(0 5)',radial(8,paint(dark,'M28 12H36L34 21H30Z')) +
+        disc(tint,12) + disc(dark,8) + gem(32,32,6,'ca5b21',tint,glint))
+    const fast = id === 'svale-spring'
+    return group('rotate(18 32 32)', paint(dark, fast ? 'M14 8H50V43L44 51H14Z' : 'M16 5H48V59H16Z') +
+      paint(steel, fast ? 'M14 8H37V46H14Z' : 'M16 5H37V59H16Z') +
+      paint(rim,'M18 7H22V44H18Z') +
+      paint(tint,fast ? 'M11 7H52V15H11ZM10 44H48V52H10ZM9 53H18V60H9ZM34 53H43V60H34Z' :
+        'M13 3H51V12H13ZM13 51H51V60H13ZM39 18H43V44H39Z') +
+      paint(glint, fast ? 'M11 7H37V11H11ZM25 22L30 17 35 22V28L30 23 25 28ZM25 33L30 28 35 33V39L30 34 25 39Z' :
+        'M13 3H37V7H13ZM25 16H32V21H25ZM25 24H32V29H25ZM25 32H32V37H25ZM25 40H32V45H25Z'))
+  }
+  const short = id === 'svale-short', width = id === 'mork-bull' ? 16 : short ? 13 : 10
+  const muzzle = short ? 14 : 5
+  return group('rotate(42 32 32)', paint(dark,'M23 18H41V59L36 64H26L23 57Z') +
+    group('translate('+(32-width)+' '+muzzle+') scale('+(width/12)+' '+((54-muzzle)/48)+')',
+      paint(steel,'M0 0H24V48H0Z') + paint(rim,'M0 0H14V48H0Z') + paint(glint,'M2 5H5V44H2Z') +
+      paint(tint,'M-2 5H26V11H-2ZM-2 40H26V46H-2Z') +
+      paint(dark, short ? 'M8 16H20V20H8ZM8 24H20V28H8ZM8 32H20V36H8Z' :
+        id === 'mork-bull' ? 'M0 19H24V24H0ZM0 28H24V33H0Z' : 'M7 14H10V37H7ZM13 14H16V37H13Z') +
+      '<ellipse cx="12" cy="0" rx="11" ry="5" stroke="#e1faf9" stroke-width="2.5" fill="#121e36"/>'))
+}
+
 const modArt = {
+  ...Object.fromEntries(modelIds.map(id => [id, makerIcon(id)])),
   'ember-rune': rune(
     '762040',
     'e4542a',

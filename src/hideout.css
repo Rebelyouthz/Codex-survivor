@@ -606,3 +606,25 @@
     height: 28px;
   }
 }
+.caravan-rack .caravan-group {
+  grid-column: 1 / -1;
+  color: #efd29e;
+  font: 600 14px/1.3 var(--sans);
+  margin: 8px 0 0;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #e8bc6544;
+}
+.caravan-rack .hideout-action small {
+  color: #b0dbde;
+  font-size: 11px;
+}
+@media (max-width: 560px) {
+  .caravan-rack .hideout-action:has(small) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .caravan-rack .hideout-action:has(small) > .hideout-art {
+    grid-row: span 2;
+  }
+}
