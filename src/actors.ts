@@ -1,3 +1,4 @@
+import { crownLoss, intensity, widening } from './woundTrack.ts'
 import { isBullet } from './penetration.ts'
 import { bridgeHeight } from './campBrook.ts'
 import { electricRound, roundStatus } from './electric.ts'
@@ -827,6 +828,8 @@ export class Actors {
   private bloodied = 0
   /** How bright the scene is, set with the daylight: blood on the ground follows it. */
   daylight = 1
+  stainCover?: (x: number, z: number, height: number, dx: number, dz: number, reach: number, tint: THREE.Color) => void
+  private surfaceBudget = 0
   private readonly gore = new Gore(coarsePointer ? 200 : 320)
   /** Where each sliding foe last left blood, and how long its wound keeps smearing. */
   private readonly smears: { generation: number; x: number; y: number; time: number }[] = []
@@ -1021,6 +1024,10 @@ export class Actors {
     scene.add(this.root)
     // The bestiary bleeds, burns and drops through the same pools as everyone else.
     this.creatures.effects = {
+      jet: (x, height, z, dx, dz, lift, pressure, inside) => {
+        const color = SHEETS[inside]
+        if (color) this.splitJet(x,z,height,dx,dz,lift,pressure,color)
+      },
       spray: (x, y, z, vx, vy, vz, size, inside) => {
         if (this.spill-- <= 0) return
         if (inside === 'bone') this.poolFx('debris', x, z, y, vx, vz, vy, 1.1 + Math.random() * 0.9, size * 1.15, BONE)
@@ -2412,7 +2419,7 @@ export class Actors {
             enemy.kind === 'ram')
         const hole = event.weapon === 'harpoon' ? 0.21 : event.weapon === 'viper' ? 0.082 : event.weapon === 'machineGun' ? 0.19 : event.weapon === 'rifle' ? 0.155 : event.weapon === 'nailer' ? 0.07 :
           event.weapon === 'smg' ? 0.094 : event.weapon === 'shotgun' ? 0.122 : 0.133
-        mark.scale = (ballistic ? hole : mark.deep ? 0.26 : 0.175) * Math.min(1.25, foeSize(enemy))
+        mark.scale = (ballistic ? hole * widening(event) : mark.deep ? 0.26 : 0.175) * Math.min(1.25, foeSize(enemy))
         mark.life = ballistic ? 4.8 : mark.deep ? 9 : 2.4
         // Entry and exit are different points on the same moving body.
         if (ballistic && event.exitX !== undefined && event.exitY !== undefined) {
@@ -2424,7 +2431,7 @@ export class Actors {
           exit.local.copy(mark.local)
           exit.local.z = Math.cos(exit.angle) * (event.zone === 'arm' || event.zone === 'leg' ? 0.16 : 0.29)
           if (event.zone === 'core' || event.zone === 'head') exit.local.x = Math.sin(exit.angle) * 0.28
-          exit.scale = mark.scale * 1.22
+          exit.scale = mark.scale * widening(event, true) / widening(event)
           exit.slope = 0
           exit.cut = false
           exit.deep = false
@@ -2460,9 +2467,9 @@ export class Actors {
     }
 
     if (event.exitX !== undefined && event.exitY !== undefined && event.exitZ !== undefined) {
-      if (living && !creature && this.effects.blood > 0) {
-        this.burst(event, 9 * this.effects.blood, FLESH, 6.5, true, 0.9, event.exitX, event.exitY, event.exitZ)
-      } else {
+      if (living && this.effects.blood > 0) {
+        this.burst(event, (creature ? 3 : 9) * this.effects.blood, event.bug ? FLY_ICHOR : FLESH, 6.5, true, 0.9, event.exitX, event.exitY, event.exitZ)
+      } else if (!living) {
         this.burst(event, 3, STONE, 3, false, 1.15, event.exitX, event.exitY, event.exitZ)
       }
     }
@@ -2523,8 +2530,21 @@ export class Actors {
    * goes through throws a sheet out of the far side and paints the ground behind.
    * A blade carries the blood along its stroke.
    */
+  private splitJet(x: number, z: number, height: number, dx: number, dz: number, lift: number, pressure: number, color: THREE.Color) {
+    if (this.gore.budget < 2 || this.effects.blood <= 0) return
+    const l = Math.hypot(dx,dz)
+    if (l < .05) { dx = 1; dz = 0 }
+    else { dx /= l; dz /= l }
+    const scale = Math.sqrt(this.effects.blood) * pressure
+    for (const sign of [-1, 1]) {
+      const side = sign * (.14 + .25 * pressure)
+      this.gore.fan(x, z, Math.max(.07,height), dx - dz*side, dz + dx*side,
+        .42 + lift * .78 + sign * .14, .29 * scale, (1.35 + sign * .24) * scale, .18 + .1 * scale, color)
+    }
+  }
+
   private bleed(event: CombatEvent, sim: CombatSim, tone: THREE.Color, killed: boolean) {
-    const strength = Math.sqrt(this.effects.blood)
+    const strength = Math.sqrt(this.effects.blood) * intensity(event)
     const direct = !event.powerId && event.source !== 'level' && event.source !== 'counter' && event.source !== 'pet'
     const wound = direct && event.weapon !== 'enemy' ? WOUNDS[event.weapon] : undefined
     let { dx, dy } = event
@@ -2532,6 +2552,39 @@ export class Actors {
       const a = Math.random() * TAU
       dx = Math.cos(a)
       dy = Math.sin(a)
+    }
+    const crown = killed ? crownLoss(event) : 0
+    const physical = event.element === 'physical'
+    const fractured = physical && (crown || (event.grouping ?? 0) >= 3 || (event.round === 'dumdum' && event.exitX !== undefined))
+    const shorn = killed && (event.powerId === 'meteor' || event.powerId === 'scythe' ||
+      (direct && (event.weapon === 'rocket' || event.weapon === 'shotgun' || event.weapon === 'katana')))
+    const height = crown ? 1.46 + Math.max(0,event.z - .7) : event.exitZ ?? event.z
+    const bx = event.exitX ?? event.x + dx * (crown ? event.defeatedRadius ?? .3 : 0)
+    const by = event.exitY ?? event.y + dy * (crown ? event.defeatedRadius ?? .3 : 0)
+    if (fractured || shorn || event.exitX !== undefined) {
+      if (this.surfaceBudget > 0 && this.stainCover) {
+        this.surfaceBudget--
+        this.stainCover(bx,by,height,dx,dy,(shorn ? 3.2 : 1.8) * strength,tone)
+      }
+      if ((fractured || shorn) && this.tickBudget > 0 && event.element !== 'ice') {
+        const count = Math.min(this.tickBudget, Math.ceil((crown ? 4 : shorn ? 3 : 1) * strength * this.effects.density))
+        this.tickBudget -= count
+        for (let i=0; i<count; i++) {
+          const side = (Math.random() - .5) * (shorn ? 4 : 1.8)
+          const v = (1.3 + Math.random() * 2.4) * strength
+          this.poolFx('debris', bx, by, height, dx*v - dy*side, dy*v + dx*side, .6 + Math.random()*2.2,
+            1.8 + Math.random(), (.028 + .043*Math.random()) * strength, i%2 ? tone : GIB, true).soft = true
+        }
+      }
+    }
+    // A kill event is centred at the feet. Its companion hit already emitted the
+    // entry and exit, so only the additional damage at the far side belongs here.
+    if (killed && event.round) {
+      if (crown) this.splitJet(bx,by,height,dx,dy,.21,.56 + crown,tone)
+      if (event.weapon !== 'shotgun') {
+        this.gore.lay('splat',bx,by,dx,dy,.67*strength,.87*strength,10,tone,.25)
+        return
+      }
     }
     if (event.powerId === 'blades' || event.powerId === 'scythe') {
       // Steel on its way round: the blood leaves with the edge, low and long.
@@ -2563,7 +2616,7 @@ export class Actors {
       const chord = Math.hypot(vx, vy)
       if (chord > 0.02) {
         const mass = Math.min(1, chord * 1.35) * Math.min(1.3, .72 + event.power * .008)
-        const span = wound.exit * strength * mass
+        const span = wound.exit * strength * mass * Math.sqrt(widening(event,true))
         const rise = event.zone === 'leg' ? -.23 : event.zone === 'head' ? .31 : .12
         const drift = (event.eccentricity ?? 0) * .19
         this.gore.fan(event.exitX, event.exitY, event.exitZ, (vx - vy * drift) / chord,
@@ -2636,7 +2689,7 @@ export class Actors {
     const x = event.exitX ?? event.x + dx * 0.5,
       y = event.exitY ?? event.y + dy * 0.5
     const length = wound.exit * scale * (killed ? 1.12 : 0.92)
-    const width = wound.width * scale
+    const width = wound.width * scale * Math.sqrt(widening(event, true))
     this.gore.fan(x, y, event.exitZ ?? event.z, dx, dy, 0.1, width, length, 0.26 + length * 0.05, tone)
     this.gore.lay('fan', x + dx * 0.35, y + dy * 0.35, dx, dy, width * 1.35, length * 1.3, 11, tone, 0.1 + length * 0.03)
   }
@@ -3031,6 +3084,7 @@ export class Actors {
     this.seenTick = sim.tick
     this.tickBudget = Math.round(69 * this.effects.density)
     this.strikes = 0
+    this.surfaceBudget = coarsePointer ? 1 : 2
     this.gore.budget = this.effects.blood > 0 ? Math.round(12 * this.effects.density) : 0
     for (const event of sim.events) {
       if (event.bug && event.type !== 'hit' && event.type !== 'kill') {
@@ -3136,10 +3190,20 @@ export class Actors {
           break
         case 'attack': {
           if (event.weapon === 'enemy') {
-            if (event.message === 'Rake') {
+            if (event.message === 'Rake' || event.message === 'Backhand') {
+              const reverse = event.message === 'Backhand'
               const angle = Math.atan2(event.dx, event.dy)
               for (let i = 0; i < 3; i++)
-                this.flare.arc('blade', event.x, event.y, 0.72 + i * 0.16, angle, 2.14 - i * 0.17, 0.3, -2.3, 0.2 + i * 0.12, 0.2, RED, 0.5)
+                this.flare.arc('blade', event.x, event.y, (reverse ? .49 : .72) + i * .16, angle,
+                  2.14 - i * .17, .24, reverse ? 2.1 : -2.3, (reverse ? -1 : 1) * (.2 + i * .12), .17, RED, .5)
+            } else if (event.message === 'Maul') {
+              for (const sign of [-1,1]) {
+                const x = event.x + event.dx * 1.65 + event.dy * sign * .33
+                const y = event.y + event.dy * 1.65 - event.dx * sign * .33
+                this.poolFx('smoke',x,y,.17,event.dx + sign*event.dy,event.dy - sign*event.dx,.83,.36,.48,STONE)
+                for (let n = 0; n < 4; n++)
+                  this.poolFx('debris',x,y,.14,event.dx+event.dy*sign*n,event.dy-event.dx*sign*n,1+Math.random()*1.7,.58,.057,STONE)
+              }
             }
             if (event.breed) this.blow(event)
             break
@@ -3813,12 +3877,16 @@ export class Actors {
     this.guard.position.set(player.x, 0.093, player.y)
   }
 
-  private readonly hunterTrace = (x: number, y: number, z: number, kind: 'trail' | 'pulse' | 'smoke') => {
+  private readonly hunterTrace = (x: number, y: number, z: number, kind: 'trail' | 'pulse' | 'smoke', pressure = 1) => {
     if (kind === 'smoke') this.poolFx('smoke', x, y, z, 0.12, 0, 0.87, 0.66, 0.31, SMOKE)
     else if (kind === 'trail') this.gore.land(x, y, 0, 0, 0.23 * this.effects.blood, FLESH)
-    else for (let n = 0; n < 5; n++) {
-      const t = Math.random() * TAU
-      this.poolFx('spark', x, y, z, Math.cos(t), Math.sin(t), 2 + Math.random() * 2.8, 1.5, 0.076 * Math.sqrt(this.effects.blood), FLESH, true)
+    else {
+      this.splitJet(x,y,z,Math.sin(x+y),Math.cos(x+y),.68,pressure,FLESH)
+      for (let n = 0; n < 5 * pressure; n++) {
+        const t = Math.random() * TAU
+        this.poolFx('spark', x, y, z, Math.cos(t)*pressure, Math.sin(t)*pressure,
+          (2 + Math.random() * 2.8)*pressure, 1.5, .076 * Math.sqrt(this.effects.blood), FLESH, true)
+      }
     }
   }
 
@@ -5192,6 +5260,10 @@ export class Actors {
             effect.z = Math.max(0.11, effect.z + effect.dz * dt)
             effect.dz -= 9 * dt
             effect.rotation += dt * 13
+            if (effect.blood && effect.soft && effect.z <= .11 && effect.dz <= 0) {
+              this.gore.land(effect.x, effect.y, effect.dx, effect.dy, effect.scale * 1.5, effect.color)
+              effect.z = .042
+            }
           }
           const size = effect.scale * Math.min(1, lifetime * 6)
           this.draw(
@@ -5200,8 +5272,8 @@ export class Actors {
             effect.y,
             effect.z,
             size,
-            size * 0.78,
-            size * 1.18,
+            size * (effect.soft ? .34 : .78),
+            size * (effect.soft ? 1.95 : 1.18),
             effect.rotation,
             effect.color,
           )

@@ -1,3 +1,5 @@
+import { bodyReaction } from './bodyLanguage.ts'
+import { channelRadius, intensity, pressureAt, widening } from './woundTrack.ts'
 import { fitDetails } from './creatureDetails.ts'
 import { Recoil, characterPose, collapsePose, releaseAccent, strikePose } from './characterMotion.ts'
 import * as THREE from 'three'
@@ -37,6 +39,7 @@ export type Landing = { name: string; fetch: number; rig: number; maps: number; 
 
 /** What a wound throws around it. The scene decides how that looks. */
 export interface CreatureEffects {
+  jet?(x: number, y: number, z: number, dx: number, dz: number, lift: number, pressure: number, inside: Species['inside']): void
   spray(
     x: number,
     y: number,
@@ -538,6 +541,8 @@ class Mover {
   char = 0
   readonly wounds = new Float32Array(16)
   nextWound = 0
+  contact = -1
+  channel = 0
   readonly from = new Float32Array(6)
   readonly to = new Float32Array(6)
   /** A plain foe's blow: seconds since it landed, and whether the warning was up a frame ago. */
@@ -560,6 +565,7 @@ class Mover {
   lostArm = 0
   lostLeg = 0
   open = false
+  recentCut = 0
   bleed = 0
   readonly tint = new Float32Array(3)
   reset(enemy: Enemy, breed: Breed) {
@@ -586,6 +592,7 @@ class Mover {
     this.charge.clear()
     this.frost = this.shock = this.venom = this.char = 0
     this.hitAt = 9
+    this.contact = -1
     this.lostArm = this.lostLeg = this.bleed = this.nextWound = 0
     this.spring.fill(0)
     this.wounds.fill(0)
@@ -954,6 +961,7 @@ export class Creatures {
       // Whoever stands in for another stands as tall.
       m.size *= ((enemy.bulk ?? 1) * SPECIES[own].height) / SPECIES[breed].height
     }
+    m.contact = -1
     this.advance(m, rig, enemy, heading, dt)
     if (!visible) return true
     this.compose(m, rig, enemy)
@@ -980,6 +988,28 @@ export class Creatures {
     d[o + FIELD.state * 4 + 1] = m.frost * 0.62
     d[o + FIELD.state * 4 + 2] = m.charge.signal(m.shock)
     d[o + FIELD.state * 4 + 3] = m.venom * 0.75
+    // The world palette is shared by the crowd. Sample only after solving
+    // this body, at the exact cut plane rather than the previous foe's elbow.
+    if (m.open) for (let limb=2; limb<=5; limb++) {
+      if (m.to[limb] >= 1) continue
+      const distance = m.to[limb] * 4
+      const j = Math.min(2, Math.floor(distance))
+      const a = CHAIN[limb][j]*3, b = CHAIN[limb][j+1]*3
+      va.fromArray(worldPoints, a)
+      vb.fromArray(worldPoints, b).sub(va)
+      va.addScaledVector(vb, distance-j)
+      vb.normalize()
+      const cap = o + (FIELD.caps + limb * 2) * 4
+      va.toArray(d, cap)
+      d[cap+3] = GIRTH[limb]*m.size
+      vb.toArray(d,cap+4)
+      if (limb === m.recentCut && this.gore > 0 && m.bleed > 0 && dt > 0 && fract(m.clock * 9) < dt * 9) {
+        const pressure = pressureAt(m.bleed / 3.4)
+        this.effects?.spray(va.x, va.y, va.z, vb.x*pressure, vb.y*pressure, vb.z*pressure,
+          .018 + .04*pressure, rig.species.inside)
+        this.effects?.stain(va.x, va.z, .04 + .13*pressure, rig.species.inside)
+      }
+    }
     joints(rig, worldTurns, worldPoints, m.size, this.scratch)
     d.set(this.scratch.subarray(HEADER * 4, (HEADER + rig.count * 3) * 4), o + HEADER * 4)
     rig.batches[(m.open ? 2 : 0) + (far ? 1 : 0)].push(base)
@@ -1117,6 +1147,10 @@ export class Creatures {
       sway[k * 2 + 1] = damp(sway[k * 2 + 1], k ? sway[k * 2 - 1] : s[10], lag, dt)
     }
 
+    if (enemy.armSide && enemy.armCut !== undefined) {
+      const limb = enemy.armSide > 0 ? LIMB.armR : LIMB.armL
+      if (m.to[limb] > enemy.armCut) this.dismember(m, rig, enemy, limb, enemy.armCut)
+    }
     if (enemy.lostArm && !m.lostArm) {
       m.lostArm = enemy.lostArm
       this.dismember(m, rig, enemy, enemy.lostArm > 0 ? LIMB.armR : LIMB.armL, 0.2 + 0.24 * fract(m.seed))
@@ -1125,24 +1159,7 @@ export class Creatures {
       m.lostLeg = enemy.lostLeg
       this.dismember(m, rig, enemy, enemy.lostLeg > 0 ? LIMB.legR : LIMB.legL, 0.24 + 0.16 * fract(m.seed * 3))
     }
-    if (m.bleed > 0 && dt > 0) {
-      m.bleed -= dt
-      if (this.gore > 0 && fract(m.clock * 9) < dt * 9) {
-        const limb = m.lostLeg ? (m.lostLeg > 0 ? 5 : 4) : m.lostArm > 0 ? 3 : 2
-        const j = CHAIN[limb][1] * 3
-        this.effects?.spray(
-          worldPoints[j] || m.x,
-          m.size * 0.5,
-          worldPoints[j + 2] || m.y,
-          Math.random() - 0.5,
-          0.6,
-          Math.random() - 0.5,
-          0.05,
-          species.inside,
-        )
-        this.effects?.stain(m.x, m.y, 0.16, species.inside)
-      }
-    }
+    m.bleed = Math.max(0, m.bleed - dt)
   }
 
   /**
@@ -1284,7 +1301,7 @@ export class Creatures {
       blend(pose, take, w * whole, 0, 1)
       blend(pose, take, w, 1, 16)
       blend(pose, take, w * whole, 16)
-      if (species.native) strikePose(pose, rig.breed, m.strikeClip, m.strikeAt, clips[m.strikeClip].contact, m.strikeMirror, w)
+      strikePose(pose, rig.breed, m.strikeClip, m.strikeAt, clips[m.strikeClip].contact, m.strikeMirror, w)
       if (rig.armed && light !== true) this.drive(pose, m, w, enemy.breed ? 0.7 : 1)
     }
     if (m.hitAt < m.hitLength && m.hitWeight > 0) {
@@ -1297,6 +1314,7 @@ export class Creatures {
         w,
       )
       m.recoil.pose(pose, u, w)
+      bodyReaction(pose, rig.breed, false, u, m.recoil.side, w * Math.min(1, .34 + .52 * m.recoil.jolt) * (1 - .75 * m.frost))
     }
     const s = m.spring
     swing(pose, 1, 15, 0, 0, 1, s[0] * 0.5)
@@ -1465,7 +1483,7 @@ export class Creatures {
   }
 
   /** Where on the body a blow landed: writes the sample's index and returns it. */
-  private locate(rig: Rig, event: CombatEvent, yaw: number, size: number, seed: number) {
+  private locate(rig: Rig, event: CombatEvent, yaw: number, size: number, seed: number, reverse = false) {
     // Shot direction in the creature's own frame.
     const c = Math.cos(yaw),
       s = Math.sin(yaw)
@@ -1473,17 +1491,19 @@ export class Creatures {
       dz = event.dx * s + event.dy * c
     const side = Math.sign(event.eccentricity ?? 0)
     const { skin } = rig
+    const scatter = event.scatter ?? 0
+    const altitude = clamp((event.z - .05) / size + .085 * scatter, .1, .95)
     let best = 0,
       score = -1e9
     for (let i = 0; i < skin.length; i += 9) {
       const limb = skin[i + 6]
-      let v = -(skin[i + 3] * dx + skin[i + 5] * dz) * 1.2 + fract(i * 0.317 + seed) * 0.9
+      let v = -(skin[i + 3] * dx + skin[i + 5] * dz) * (reverse ? -1.2 : 1.2) + fract(i * 0.317 + seed) * (event.round ? .2 : .9)
       if (event.zone === 'head') v += limb === 1 ? 3 : 0
       else if (event.zone === 'arm')
-        v += limb === (side < 0 ? 2 : 3) ? 3 - skin[i + 8] : limb === 2 || limb === 3 ? 1 : 0
+        v += limb === (side < 0 ? 2 : 3) ? 3 - Math.abs(skin[i+8] - (.37 + .32 * scatter)) * 1.65 : limb === 2 || limb === 3 ? 1 : 0
       else if (event.zone === 'leg') v += limb === (side < 0 ? 4 : 5) ? 3 - skin[i + 8] : limb >= 4 ? 1 : 0
       else v += limb === 0 ? 2.4 + skin[i + 8] * 0.8 : 0
-      v -= Math.abs(skin[i + 1] - clamp((event.z - 0.05) / size, 0.1, 0.95)) * 0.8
+      v -= Math.abs(skin[i + 1] - altitude) * (event.round ? 2.8 : .8)
       if (v > score) {
         score = v
         best = i
@@ -1499,11 +1519,14 @@ export class Creatures {
     if (!m?.breed || m.generation !== event.targetGeneration) return false
     const rig = this.rigs.get(m.breed)
     if (!rig) return false
-    const force = this.force(event)
-    const seed = m.clock * 7.3
+    const force = this.force(event) * intensity(event) * (event.round === 'dumdum' ? 1.13 : 1)
+    const seed = event.round ? 9 * (event.eccentricity ?? 0) : m.clock * 7.3
     const at = this.locate(rig, event, m.yaw, m.size, seed)
-    const wound = m.nextWound++ % 4
-    this.wound(m.wounds, wound, rig, at, event)
+    const wound = this.wound(m, rig, at, event)
+    m.contact = at
+    m.channel = wound
+    if (event.exitX !== undefined)
+      this.wound(m, rig, this.locate(rig, event, m.yaw, m.size, seed, true), event, true)
     const round = m.charge.strike(event, wound)
     m.flash = Math.min(1, m.flash + 0.3 + force * 0.4)
     // Clips carry the big reactions, springs carry the direction of every blow.
@@ -1574,25 +1597,29 @@ export class Creatures {
     }
   }
 
-  private wound(out: Float32Array, slot: number, rig: Rig, at: number, event: CombatEvent) {
-    const { skin } = rig,
-      o = slot * 4
+  private wound(m: Mover, rig: Rig, at: number, event: CombatEvent, exit = false) {
+    const out = m.wounds, skin = rig.skin
+    let slot = -1
+    if (this.gore <= 0) return 0
+    const base = event.powerId ? (event.powerId === 'scythe' || event.powerId === 'blades' ? -.067 : .036)
+      : event.weapon === 'enemy' ? .022 : channelRadius[event.weapon]
+    let radius = base * widening(event, exit)
+    if (event.round && (event.grouping ?? 0) > 1) {
+      let best = .043 ** 2
+      for (let i = 0; i < 16; i += 4) {
+        if (out[i+3] <= 0) continue
+        const d = (out[i] - skin[at]) ** 2 + (out[i+1] - skin[at+1]) ** 2 + (out[i+2] - skin[at+2]) ** 2
+        if (d < best) { slot = i / 4; best = d }
+      }
+    }
+    if (slot < 0) slot = m.nextWound++ % 4
+    else radius = Math.max(radius, out[slot * 4 + 3])
+    const o = slot * 4
     out[o] = skin[at]
-    out[o + 1] = skin[at + 1]
-    out[o + 2] = skin[at + 2]
-    const w = event.weapon
-    out[o + 3] =
-      w === 'katana' && !event.powerId
-        ? -(0.07 + 0.03 * fract(at * 0.37))
-        : w === 'shotgun' || w === 'rocket' || w === 'mortar' || w === 'censer' || event.powerId
-          ? 0.044
-          : w === 'rifle' || w === 'prism'
-            ? 0.03
-            : w === 'harpoon'
-              ? 0.038
-              : w === 'smg' || w === 'viper' || w === 'shard' || w === 'nailer'
-                ? 0.017
-                : 0.023
+    out[o+1] = skin[at+1]
+    out[o+2] = skin[at+2]
+    out[o+3] = radius
+    return slot
   }
 
   /** Throw matter from the point of a hit, in the direction the shot leaves. */
@@ -1632,7 +1659,7 @@ export class Creatures {
 
   /** Take a limb off a creature that keeps fighting. */
   private dismember(m: Mover, rig: Rig, enemy: Enemy, limb: number, at: number) {
-    if (this.gore <= 0) return
+    if (this.gore <= 0 || m.to[limb] <= at + .015) return
     this.compose(m, rig, enemy)
     const part = this.claimPart(rig)
     this.dress(part, m)
@@ -1650,7 +1677,7 @@ export class Creatures {
     part.from.fill(2)
     part.to.fill(-1)
     part.from[limb] = at
-    part.to[limb] = 1
+    part.to[limb] = m.to[limb]
     this.capOff(part, limb, at, -1)
     part.life = 7
     part.bleeding = 0.7
@@ -1660,6 +1687,7 @@ export class Creatures {
     this.twirl(part, 9)
     m.to[limb] = Math.min(m.to[limb], at)
     m.open = true
+    m.recentCut = limb
     m.bleed = 3.4
     this.gush(part, limb, 12)
   }
@@ -1750,9 +1778,11 @@ export class Creatures {
       m.breed = breed
       m.yaw = Math.atan2(-event.dx, -event.dy) - Math.PI / 2
     }
-    const at = this.locate(rig, event, m.yaw, m.size, m.clock)
-    const wound = m.nextWound++ % 4
-    this.wound(m.wounds, wound, rig, at, event)
+    // A lethal contact also emits a kill in the same frame. Keep the actual
+    // entry and exit, never write a duplicate at the body's centre.
+    const reuse = m.contact >= 0 && event.trauma !== undefined
+    const at = reuse ? m.contact : this.locate(rig, event, m.yaw, m.size, m.clock)
+    const wound = reuse ? m.channel : this.wound(m, rig, at, event)
     m.charge.strike(event, wound)
     this.compose(m, rig, {
       x: m.x,
@@ -1798,7 +1828,7 @@ export class Creatures {
     if (m.lostLeg) part.ragdoll.keep(part.ragdoll.mask & ~AWAY[m.lostLeg > 0 ? 5 : 4][1][1])
     // The first jolt always follows the shot.
     const impulse = reaction(event)
-    const jolt = (0.6 + this.force(event)) * (0.8 + 0.05 * Math.abs(impulse.velocity))
+    const jolt = intensity(event) * (0.6 + this.force(event)) * (0.8 + 0.05 * Math.abs(impulse.velocity))
     const node =
       event.zone === 'head'
         ? 3
@@ -2009,10 +2039,11 @@ export class Creatures {
       part.bleeding -= dt
       // Count pressure peaks crossed, not frames. The source follows the cut joint
       // during flight. Pressure drops off into single drips as the body settles.
-      const pulse = Math.max(0, part.bleeding)
-      if (Math.floor((pulse + dt) / 0.265) !== Math.floor(pulse / 0.265))
-        this.gush(part, part.bleedLimb, 1 + Math.round(4 * pulse), 0.18 + 0.86 * pulse)
-      else if (Math.random() < dt * 9 * this.gore) this.gush(part, part.bleedLimb, 1, 0.14)
+      const remain = Math.max(0, part.bleeding)
+      const pressure = pressureAt(remain / 1.5)
+      if (Math.floor((remain + dt) / .265) !== Math.floor(remain / .265))
+        this.gush(part, part.bleedLimb, 1 + Math.round(6 * pressure), pressure)
+      else if (Math.random() < dt * 8 * this.gore) this.gush(part, part.bleedLimb, 1, .12 * pressure)
     }
     if (part.shatter) this.tumble(part, part.shatter, dt)
     const fade = part.frostTo > 0.5 ? 2.2 : 1.7
@@ -2051,7 +2082,11 @@ export class Creatures {
       swing(pose, 7, 10, 0, 0, 1, c * 0.5 * w)
       swing(pose, 12, 15, 0, 0, 1, s * 0.5 * w)
     }
-    if(plan.frost<.5&&!plan.implode&&!plan.crush&&!plan.burst)collapsePose(pose,part.rig.breed,smoothstep(t,0,Math.max(.09,plan.stand+plan.hold)))
+    if (plan.frost < .5 && !plan.implode && !plan.crush && !plan.burst) {
+      const phase = smoothstep(t, 0, Math.max(.15, plan.stand + plan.hold))
+      collapsePose(pose, part.rig.breed, phase)
+      bodyReaction(pose, part.rig.breed, true, phase, plan.mirror ? -1 : 1, 1)
+    }
     if (part.shock > 0) this.convulse(pose, t, Math.min(1, part.shock * 2.4))
     skeleton.solve(pose, localTurns, localPoints)
     const slide = plan.frost > 0.5 ? 0 : plan.forward * 0.16 * smoothstep(t, 0, 0.5)
@@ -2395,17 +2430,22 @@ export class Creatures {
   private gush(part: Part, limb: number, amount: number, pressure = 1) {
     if (!this.effects || this.gore <= 0 || !this.opening(part, limb)) return
     const { inside } = part.rig.species
+    if (inside === 'bone') return
     const spread = GIRTH[limb] * part.size
+    if (pressure > .18 && amount >= 3)
+      this.effects.jet?.(va.x, va.y, va.z, vb.x, vb.z, vb.y, pressure, inside)
+    const scatter = Math.min(1, pressure)
+
     for (let i = 0; i < amount * this.gore; i++) {
       const speed = (1.4 + Math.random() * 3.6) * pressure
       this.effects.spray(
         va.x + (Math.random() - 0.5) * spread,
         va.y + (Math.random() - 0.5) * spread,
         va.z + (Math.random() - 0.5) * spread,
-        vb.x * speed + (Math.random() - 0.5) * 1.8,
+        vb.x * speed + (Math.random() - 0.5) * 1.8 * scatter,
         vb.y * speed + pressure * (0.5 + Math.random() * 1.7),
-        vb.z * speed + (Math.random() - 0.5) * 1.8,
-        0.05 + Math.random() * 0.075,
+        vb.z * speed + (Math.random() - 0.5) * 1.8 * scatter,
+        .027 + scatter * (.023 + Math.random() * .075),
         inside,
       )
     }

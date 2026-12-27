@@ -1,3 +1,4 @@
+import { widening, crownLoss } from './woundTrack.ts'
 import { uploadBatch } from './instanceUpload.ts'
 import * as T from 'three'
 import type { CombatEvent } from './combat.ts'
@@ -9,7 +10,9 @@ const HEAD = 1,
   RIGHT = 4,
   LEG_L = 8,
   LEG_R = 16,
-  TORSO = 32
+  TORSO = 32,
+  CAP = 64,
+  UPPER = 128
 export const arm = (side: number) => (side < 0 ? LEFT : RIGHT)
 export function breakMask(e: CombatEvent, side: number) {
   if (
@@ -22,6 +25,8 @@ export function breakMask(e: CombatEvent, side: number) {
     e.element === 'ice'
   )
     return 0
+  const loss = crownLoss(e)
+  if (loss) return loss > .25 ? CAP | UPPER : CAP
   const blade = e.weapon === 'katana' || e.weapon === 'sun'
   const heavy = e.weapon === 'machineGun' || e.weapon === 'shotgun' || e.weapon === 'rocket' || e.weapon === 'mortar'
   if (!blade && !heavy) return 0
@@ -79,6 +84,20 @@ export class HunterDamage {
           }
         }
       }
+    }
+    // Subdivide the head mask in bind space. Both detail meshes keep the
+    // same proportions even when their vertex counts are different.
+    let low = Infinity, high = -Infinity
+    for (let i=0; i<this.mask.length; i++) if (this.mask[i] & HEAD) {
+      const h = position.getY(this.source[3*i])
+      low = Math.min(low,h)
+      high = Math.max(high,h)
+    }
+    for (let i=0; i<this.mask.length; i++) if (this.mask[i] & HEAD) {
+      const h = (position.getY(this.source[3*i]) + position.getY(this.source[3*i+1]) + position.getY(this.source[3*i+2])) / 3
+      const t = (h-low) / Math.max(.001,high-low)
+      if (t > .76) this.mask[i] |= CAP
+      else if (t > .56) this.mask[i] |= UPPER
     }
     this.live = index.setUsage(T.DynamicDrawUsage)
     this.wounds.frustumCulled = false
@@ -140,7 +159,7 @@ export class HunterDamage {
     }
     scar.radius =
       (e.weapon === 'machineGun' ? 0.077 : e.weapon === 'smg' ? 0.04 : e.weapon === 'shotgun' ? 0.065 : 0.052) *
-      (exit ? 1.26 : 1)
+      widening(e, exit)
     scar.cut = e.weapon === 'katana' || e.weapon === 'sun'
     scar.angle = Math.atan2(e.dx, e.dy)
   }

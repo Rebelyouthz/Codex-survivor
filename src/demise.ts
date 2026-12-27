@@ -1,3 +1,4 @@
+import { armRemaining, crownLoss, intensity } from './woundTrack.ts'
 import type { CombatEvent } from './combat.ts'
 import type { Species } from './bestiary.ts'
 import type { ClipName } from './motion.ts'
@@ -132,6 +133,25 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
       d.slice.height += .063 * recoil
       d.slice.part *= 1 + .34 * recoil
       d.slice.z += .14 * (e.eccentricity ?? 0)
+    }
+    if (!e.powerId && (e.weapon === 'pistol' || e.weapon === 'smg') && !bony &&
+        e.enemyKind !== 'boss' && (!e.source || e.source === e.weapon) && !d.frost) {
+      const loss = crownLoss(e)
+      d.cuts = loss ? [cut(LIMB.head, 1 - loss, .035)] : []
+      if (loss) d.name = e.round === 'dumdum' ? 'expanding round' : 'clustered fracture'
+    }
+    if (zone === 'arm' && e.round && !e.powerId && e.enemyKind !== 'boss' && !bony && e.element === 'physical' &&
+        (e.weapon === 'machineGun' || e.weapon === 'shotgun' || e.weapon === 'rifle')) {
+      const remaining = armRemaining(e.weapon, e.grouping ?? 1, e.trauma ?? 0)
+      d.cuts = remaining < 1 ? [cut(arm, remaining)] : []
+      d.burst = 0
+      d.slice = undefined
+    }
+    if (e.trauma !== undefined && e.enemyKind !== 'boss') {
+      const weight = intensity(e)
+      d.forward *= weight
+      d.spin *= Math.sqrt(weight)
+      if (d.burst) d.burst = Math.min(1, d.burst * weight)
     }
     // A chain strike chars the entire silhouette, even on the shortest fall.
     if (e.powerId === 'lightning') {
@@ -1121,20 +1141,14 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
           () => plan('clean headshot', { clip: 'hitHead', hold: 0.2, forward: 1.7, up: 0.3, tumble: 1.2 }),
           () => plan('lights out', { stand: 0.1, forward: 0.4, up: 0 }),
           () =>
-            plan('skull cap', {
-              cuts: [cut(LIMB.head, span(0.32, 0.4))],
-              clip: 'dieBack',
-              hold: 0.32,
-              forward: 2,
-              up: 0.5,
-            }),
+            plan('jaw turned', { clip: 'dieBack', hold: .32, forward: 1.55, up: .24, spin: lean * 1.45 }),
           () => plan('to its knees', { clip: 'dieKnees', hold: 1, forward: 0.4, up: 0 }),
         )()
       if (zone === 'arm')
         return pick(
           () => plan('winged', { clip: 'dieSpin', hold: 0.7, forward: 1.6, up: 0.4, spin: 2.6 * lean }),
           () =>
-            plan('hand off', { cuts: [cut(arm, span(0.44, 0.52))], clip: 'dieFall', hold: 0.7, forward: 1.2, up: 0.2 }),
+            plan('shoulder folded', { tumble: -.85, clip: 'dieFall', hold: 0.7, forward: 1.2, up: 0.2 }),
         )()
       if (zone === 'leg')
         return pick(

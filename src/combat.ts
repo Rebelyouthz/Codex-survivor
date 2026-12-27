@@ -1,5 +1,6 @@
 import { MAX_PASSES, isBullet, pierceBonus, remainingEnergy } from './penetration.ts'
 import { perfectCast, spellTargets, spellCooldown, type SpellId } from './spells.ts'
+import { WoundTrack, armRemaining, followUp } from './woundTrack.ts'
 import { GoldFlight } from './goldFlight.ts'
 import { SEAL_KILLS, SEAL_SECONDS } from './seals.ts'
 import { value, metres, seconds, powerMetric, meteorRadius, vitalGain } from './cardMetrics.ts'
@@ -481,6 +482,8 @@ export interface Enemy {
   /** Seconds left staggering after a heavy blow or a parry. */
   stagger?: number
   /** Side of a limb lost while still fighting: 1 right, -1 left. */
+  armCut?: number
+  armSide?: number
   lostArm?: number
   lostLeg?: number
   missingLegs?: number
@@ -516,6 +519,7 @@ export interface Enemy {
   held: number
   /** Blood still to lose. It drains fast at first and slows as the wound closes. */
   wound?: number
+  tracks?: WoundTrack
   woundWeapon?: WeaponId | 'enemy'
   /** The power of a champion, and the tick it uses it next. */
   temper?: TemperId
@@ -732,6 +736,12 @@ export interface CombatEvent {
   targetId?: number
   targetGeneration?: number
   lostWing?: number
+  /** Snapshot of the actual contact, carried into the death even after the pool slot is reused. */
+  round?: AmmoId
+  scatter?: number
+  grouping?: number
+  trauma?: number
+  rank?: number
   exitX?: number
   exitY?: number
   exitZ?: number
@@ -4533,6 +4543,7 @@ export class CombatSim {
     event.targetId = undefined
     event.targetGeneration = undefined
     event.lostWing = undefined
+    event.round = event.scatter = event.grouping = event.trauma = event.rank = undefined
     event.exitX = undefined
     event.exitY = undefined
     event.exitZ = undefined
@@ -7613,6 +7624,9 @@ export class CombatSim {
     enemy.held = 0
     enemy.nails = enemy.rung = enemy.slowed = 0
     enemy.wound = 0
+    enemy.tracks?.clear()
+    enemy.armCut = 1
+    enemy.armSide = 0
     enemy.reaped = enemy.gilded = enemy.bug = enemy.gesture = undefined
     enemy.gored = 0
     enemy.temper = undefined
@@ -8185,6 +8199,8 @@ export class CombatSim {
     if (weapon === 'enemy' || source === 'level' || source === 'pet' || source === 'garb' || source === 'counter')
       return
     if (zone === 'arm' ? e.lostArm : e.lostLeg) return
+    // Light rounds leave local wounds. Falling through a wing is handled separately.
+    if (weapon === 'pistol' || weapon === 'smg' || weapon === 'nailer' || weapon === 'viper') return
     const heavy =
       weapon === 'katana' || weapon === 'shotgun' || weapon === 'rifle' || weapon === 'rocket' || weapon === 'sun'
     if (e.health > e.maxHealth * 0.55 || impact < e.maxHealth * (heavy ? 0.09 : 0.2)) return
@@ -8551,6 +8567,17 @@ export class CombatSim {
     enemy.statusTrap = undefined
       source = 'shatter'
     }
+    const rounds = !contact?.powerId && source === weapon && isBullet(weapon) ? this.ammoFor(weapon) : undefined
+    let grouping = 0
+    if (rounds && impact > 0 && !enemy.gilded && !enemy.practiceDummy) {
+      const px = ((contact?.x ?? enemy.x - dx * enemy.radius) - enemy.x) / Math.max(.01, enemy.radius)
+      const py = ((contact?.y ?? enemy.y - dy * enemy.radius) - enemy.y) / Math.max(.01, enemy.radius)
+      grouping = (enemy.tracks ??= new WoundTrack()).strike(zone, px, py, px * dy - py * dx,
+        contact?.x === undefined ? undefined : enemy.id * 31 + enemy.generation)
+      // No pellet multiplying its own volley, and no bypass of a boss damage budget.
+      if (enemy.kind !== 'boss' && weapon !== 'shotgun' && element === 'physical')
+        impact *= followUp(rounds, grouping)
+    }
     // Warden shell: apply the curve to the whole volley, so 8 pellets and
     // one slug with equal raw damage pierce the same amount of armour.
     if (this.profileRun && this.route && enemy.kind === 'boss') {
@@ -8714,6 +8741,11 @@ export class CombatSim {
     )
     if (event) {
       event.source = source
+      event.round = rounds
+      event.scatter = grouping ? enemy.tracks?.scatter : undefined
+      event.grouping = grouping
+      event.rank = contact?.powerId ? this.cardLevel(contact.powerId) : weapon === 'enemy' ? 0 : this.cardLevel(weapon)
+      event.trauma = impact / Math.max(1, enemy.maxHealth)
       event.primed = contact?.primed ?? false
       if (crit) event.message = crit
       event.eccentricity = eccentricity
@@ -8775,8 +8807,25 @@ export class CombatSim {
       this.flies.struck(enemy, breakWing, dx, dy, eccentricity)
       if (event) event.lostWing = this.flies.lostWing[enemy.id]
     }
+    const armRound = zone === 'arm' && grouping > 0 && element === 'physical' &&
+      (weapon === 'shotgun' || weapon === 'rifle' || weapon === 'machineGun')
+    if (armRound && enemy.health > 0 && (enemy.breed || enemy.guise) && !enemy.lostArm &&
+        enemy.kind !== 'boss' && enemy.kind !== 'wing' && !enemy.hunter) {
+      const side = eccentricity < 0 ? -1 : 1
+      const cut = armRemaining(weapon, grouping, impact / Math.max(1, enemy.maxHealth))
+      if (cut < (enemy.armCut ?? 1) && (!enemy.armSide || enemy.armSide === side)) {
+        enemy.armSide = side
+        enemy.armCut = cut
+        if (cut < .3 && enemy.breed) {
+          enemy.lostArm = side
+          enemy.strike = undefined
+          enemy.telegraph = 0
+          enemy.stagger = .55
+        }
+      }
+    }
     if (enemy.breed && enemy.health > 0) {
-      if (!contact?.powerId) this.maim(enemy, weapon, source, zone, eccentricity, impact)
+      if (!contact?.powerId && !armRound) this.maim(enemy, weapon, source, zone, eccentricity, impact)
       // A blow worth a third of its life breaks the attack it was winding up.
       if (
         enemy.strike !== undefined &&
@@ -8805,7 +8854,7 @@ export class CombatSim {
       }
     }
     if (enemy.health <= 0)
-      this.kill(enemy, weapon, element, dx, dy, zone, contact?.powerId, source, eccentricity, impact, bladeCut, bladeStep)
+      this.kill(enemy, weapon, element, dx, dy, zone, contact?.powerId, source, eccentricity, impact, bladeCut, bladeStep, event)
     if (
       this.mirrorStitch &&
       !contact?.railExit &&
@@ -8919,6 +8968,7 @@ export class CombatSim {
     impact = 0,
     bladeCut?: Cut,
     bladeStep?: number,
+    strike?: CombatEvent,
   ) {
     if (this.guardian?.foe === enemy) {
       this.guardian.check(this.player)
@@ -9017,6 +9067,11 @@ export class CombatSim {
     )
     if (event) {
       // A replacement may take the same pool slot before the renderer sees this kill.
+      event.round = strike?.round
+      event.scatter = strike?.scatter
+      event.grouping = strike?.grouping
+      event.trauma = strike?.trauma
+      event.rank = strike?.rank
       event.defeatedRadius = enemy.radius
       event.missingLegs = enemy.missingLegs
       if (enemy.shrike && enemy.chargeTime) {

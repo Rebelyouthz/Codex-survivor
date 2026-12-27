@@ -941,6 +941,23 @@ export class World {
     power = 1,
     normal?: { x: number; y: number },
   ): number | undefined {
+    const contact = this.nearestScenery(x0, z0, x1, z1, power)
+    if (!contact) return
+    const { closest, result } = contact
+    const dx = x1 - x0, dz = z1 - z0
+    const lengthSq = dx * dx + dz * dz
+    if (normal) {
+      normal.x = x0 + dx * closest - result.x
+      normal.y = z0 + dz * closest - result.z
+    }
+    if (power === 0) return closest
+    const length = Math.sqrt(lengthSq)
+    const force = Number.isFinite(power) ? THREE.MathUtils.clamp(power, 0.1, 4) : 1
+    this.strike(result, x0 + dx * closest, z0 + dz * closest, dx / length, dz / length, force)
+    return closest
+  }
+
+  private nearestScenery(x0: number, z0: number, x1: number, z1: number, power: number) {
     const dx = x1 - x0
     const dz = z1 - z0
     const lengthSq = dx * dx + dz * dz
@@ -974,15 +991,51 @@ export class World {
       }
     }
     if (!result) return
-    if (normal) {
-      normal.x = x0 + dx * closest - result.x
-      normal.y = z0 + dz * closest - result.z
+    return { closest, result }
+  }
+
+  // At most eight fixed, ray-tested patches. Their parent removes them when
+  // it breaks. Empty space and gaps above low cover never get floating marks.
+  private readonly stains: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = []
+  clearStains() {
+    for (const stain of this.stains) stain.visible = false
+  }
+
+  stainCover(x: number, z: number, height: number, dx: number, dz: number, reach: number, tint: THREE.Color) {
+    const d = Math.hypot(dx,dz)
+    if (d < .001 || reach <= 0) return
+    dx /= d
+    dz /= d
+    const prop = this.nearestScenery(x, z, x + dx * reach, z + dz * reach, 0)?.result
+    const mesh = prop?.mesh
+    if (!mesh?.visible) return
+    mesh.updateWorldMatrix(true, false)
+    const ray = new THREE.Raycaster(new THREE.Vector3(x, height, z), new THREE.Vector3(dx, 0, dz), 0, reach)
+    const hit = ray.intersectObject(mesh, false)[0]
+    if (!hit?.face) return
+    let stain = this.stains.length >= 8 ? this.stains.shift() : undefined
+    if (!stain) {
+      const shape = new THREE.Shape()
+      for (let i=0; i<36; i++) {
+        const a = i * Math.PI / 18, radius = .61 + .22 * Math.sin(13*a) + .13 * Math.cos(7*a)
+        const u = radius * Math.cos(a), v = radius * Math.sin(a)
+        if (!i) shape.moveTo(u,v)
+        else shape.lineTo(u,v)
+      }
+      stain = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      }))
+      stain.name = 'Impact stain'
     }
-    if (power === 0) return closest
-    const length = Math.sqrt(lengthSq)
-    const force = Number.isFinite(power) ? THREE.MathUtils.clamp(power, 0.1, 4) : 1
-    this.strike(result, x0 + dx * closest, z0 + dz * closest, dx / length, dz / length, force)
-    return closest
+    stain.visible = true
+    stain.material.color.copy(tint).multiplyScalar(.69)
+    stain.position.copy(mesh.worldToLocal(hit.point)).addScaledVector(hit.face.normal,.003)
+    stain.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),hit.face.normal)
+    stain.rotateZ(hit.distance * 18)
+    const size = (.26 - .09 * hit.distance / reach) / Math.max(.1, mesh.scale.length() / Math.sqrt(3))
+    stain.scale.set(size * 1.21, size, size)
+    this.stains.push(stain)
+    mesh.add(stain)
   }
 
   /** True where nothing solid stands within `room` metres. */
@@ -1283,6 +1336,7 @@ export class World {
     this.emitters = []
     this.water = []
     this.motes = undefined
+    this.stains.length = 0
     this.shotMarks.length = 0
     this.scenery.clear()
     this.shakenTrees.clear()

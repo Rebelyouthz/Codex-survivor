@@ -1,3 +1,4 @@
+import { intensity, pressureAt } from './woundTrack.ts'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { CombatEvent, Enemy } from './combat.ts'
@@ -117,7 +118,7 @@ export class SkinwalkerView {
     this.twist = twist
     this.zone = e.zone
     this.side = Math.sign(e.eccentricity || e.dy) || 1
-    this.force = Math.min(1.3, (0.33 + e.power / 70) * impulse)
+    this.force = Math.min(1.3, (0.33 + e.power / 70) * impulse * intensity(e))
     if (blood > 0 && !e.powerId && e.weapon !== 'enemy' && e.source !== 'level' && e.source !== 'pet') {
       this.damage?.mark(e)
       if (e.exitX !== undefined) this.damage?.mark(e, true)
@@ -135,7 +136,7 @@ export class SkinwalkerView {
     const [, , , travel, spin] = hunterImpulse(e)
     const pinned = this.fall === 'crush' || this.fall === 'freeze'
     this.spin = pinned ? 0.22 : spin * (0.65 + Math.min(0.69, Math.abs(e.eccentricity || 0)))
-    const force = pinned ? 0 : travel * (e.zone === 'leg' ? 0.61 : 1)
+    const force = pinned ? 0 : travel * intensity(e) * (e.zone === 'leg' ? 0.61 : 1)
     this.dx = e.dx * force
     this.dy = e.dy * force
     this.root.position.x = e.x
@@ -164,7 +165,7 @@ export class SkinwalkerView {
     dt: number,
     living: number,
     blood: number,
-    trace: (x: number, z: number, y: number, kind: 'trail' | 'pulse' | 'smoke') => void,
+    trace: (x: number, z: number, y: number, kind: 'trail' | 'pulse' | 'smoke', pressure?: number) => void,
   ) {
     this.root.visible = false
     this.fragments.visible = false
@@ -206,10 +207,10 @@ export class SkinwalkerView {
       if (shock || this.fall === 'wither') trace(this.root.position.x, this.root.position.z, 0.44, 'smoke')
       else if (blood && a < 0.92 && flight < 0.17) trace(this.root.position.x, this.root.position.z, 0.04, 'trail')
     }
-    if (blood && this.pulseJoint && a > this.lastPulse + 0.19 && a < 1) {
+    if (blood && this.pulseJoint && a > this.lastPulse + 0.225 && a < 1.65) {
       this.lastPulse = a
       this.body!.getObjectByName(this.pulseJoint)!.getWorldPosition(this.neck)
-      trace(this.neck.x, this.neck.z, Math.max(0.13, this.neck.y), 'pulse')
+      trace(this.neck.x, this.neck.z, Math.max(0.13, this.neck.y), 'pulse', pressureAt(1 - a / 1.65))
     }
   }
   draw(e: Enemy, yaw: number, dt: number, blood: number) {

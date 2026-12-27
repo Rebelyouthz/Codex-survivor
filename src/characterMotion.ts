@@ -128,12 +128,185 @@ export function releaseAccent(plan: Demise, breed: Breed) {
 export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number, contact: number, mirror: boolean, weight: number) {
   if (at >= contact + .44 || weight <= 0) return
   const phase = Math.max(0, Math.min(1, at / Math.max(.001, contact)))
-  const pull = Math.sin(Math.PI * phase) * weight
-  const hit = Math.max(0, 1 - Math.abs(at-contact) / .16) * weight
-  const follow = Math.sin(Math.PI * Math.max(0, Math.min(1,(at-contact)/.44))) * weight
+  // Ease in and out at each boundary, including the first recovery frame.
+  const pull = phase < 1 ? Math.sin(Math.PI * phase) ** 2 * weight : 0
+  const delta = at - contact
+  const hit = Math.abs(delta) < .16 ? (.5 + .5*Math.cos(Math.PI * delta / .16)) * weight : 0
+  const follow = delta > 0 ? Math.sin(Math.PI * delta / .44) ** 2 * weight : 0
   const side = mirror ? -1 : 1
   const arm = mirror ? 7 : 12
+  const free = mirror ? 12 : 7
   switch (breed) {
+    case 'bones':
+      // An uneven, low sweep. Its empty shoulder hangs back as the wrist falls.
+      swing(pose, 2, 15, 1, 0, 0, side * (.24*pull - .18*hit - .11*follow))
+      swing(pose, free, free+3, 0, 0, 1, -.32*pull + .16*follow)
+      swing(pose, arm+1, arm+3, 0, 1, 0, side * (-.23*pull + .17*hit))
+      swing(pose, 4, 5, 1, 0, 0, side * (-.19*pull + .1*follow))
+      break
+    case 'rake':
+      // Lift the elbow first, then snag and pull back with the wrist.
+      swing(pose, 3, 15, 0, 0, 1, -.23*pull - .09*hit + .14*follow)
+      swing(pose, arm, arm+3, 1, 0, 0, side * (-.48*pull + .19*hit))
+      swing(pose, arm+1, arm+3, 0, 0, 1, .34*pull - .21*hit + .22*follow)
+      swing(pose, 4, 5, 0, 0, 1, .18*pull - .2*follow)
+      break
+    case 'skeleton':
+      // Keep the buckler side forward even during the overhead blow.
+      swing(pose, free-1, free+3, 0, 1, 0, side * (-.21*pull + .09*follow))
+      if (clip === 'slam') {
+        swing(pose, 2, 15, 0, 0, 1, .19*pull - .13*hit)
+        swing(pose, arm, arm+3, 0, 0, 1, .34*pull - .13*follow)
+      } else {
+        swing(pose, 2, 15, 0, 1, 0, side * (-.28*pull + .22*hit + .24*follow))
+        swing(pose, 4, 5, 0, 1, 0, side * (.24*pull - .14*hit - .18*follow))
+      }
+      break
+    case 'dogman':
+      // Tuck the chin for the bite. On a standing rake the other paw braces.
+      swing(pose, 4, 5, 0, 0, 1, -.29*pull + .14*hit - .25*follow)
+      if (clip === 'pounce') {
+        swing(pose, 1, 15, 0, 0, 1, -.16*pull + .12*hit - .15*follow)
+        swing(pose, 8, 10, 0, 0, 1, .37*pull - .21*hit)
+        swing(pose, 13, 15, 0, 0, 1, .37*pull - .21*hit)
+      } else {
+        swing(pose, free, free+3, 0, 0, 1, -.37*pull + .16*hit)
+        swing(pose, arm-1, arm+3, 0, 1, 0, side * (-.24*pull + .27*hit))
+      }
+      break
+    case 'mantid':
+      // Fold both hooks toward the chest and spring the cutting edges apart.
+      swing(pose, 2, 15, 0, 0, 1, .14*pull - .2*hit + .06*follow)
+      swing(pose, 8, 10, 0, 1, 0, -.37*pull + .24*hit + .15*follow)
+      swing(pose, 13, 15, 0, 1, 0, .37*pull - .24*hit - .15*follow)
+      swing(pose, 4, 5, 1, 0, 0, side * (.26*pull - .09*follow))
+      break
+    case 'grey':
+      // The head remains locked to its target as the hands part.
+      swing(pose, 2, 15, 0, 0, 1, -.13*pull + .19*follow)
+      swing(pose, 4, 5, 0, 0, 1, .13*pull - .19*follow)
+      swing(pose, 8, 10, 1, 0, 0, -.22*pull + .26*hit)
+      swing(pose, 13, 15, 1, 0, 0, .22*pull - .26*hit)
+      break
+    case 'mothman':
+      // Bank on one wing, or flare both wing roots to brake a dive.
+      swing(pose, 1, 15, 1, 0, 0, side * (.24*pull - .11*hit - .22*follow))
+      if (clip === 'pounce') {
+        swing(pose, 6, 10, 1, 0, 0, -.16*pull + .32*hit + .2*follow)
+        swing(pose, 11, 15, 1, 0, 0, .16*pull - .32*hit - .2*follow)
+        swing(pose, 4, 5, 0, 0, 1, .21*pull - .19*hit)
+      } else {
+        swing(pose, arm, arm+3, 0, 0, 1, .27*pull - .21*hit)
+        swing(pose, free, free+3, 1, 0, 0, side * (.39*pull + .13*follow))
+      }
+      break
+    case 'werewolf':
+      // Scapulae lead a wide two-paw catch or a short cross-body hook.
+      if (clip === 'pounce') {
+        swing(pose, 6, 10, 0, 1, 0, .31*pull - .26*hit - .14*follow)
+        swing(pose, 11, 15, 0, 1, 0, -.31*pull + .26*hit + .14*follow)
+        swing(pose, 4, 5, 0, 0, 1, .19*pull - .23*hit)
+      } else {
+        swing(pose, 2, 15, 0, 1, 0, side * (-.32*pull + .14*hit + .2*follow))
+        swing(pose, arm, arm+3, 0, 0, 1, .31*pull - .15*hit)
+        swing(pose, free+1, free+3, 0, 0, 1, .28*pull + .18*follow)
+      }
+      break
+    case 'wendigo':
+      // Dip the antlers as a counterweight, lifting the muzzle out of the blow.
+      swing(pose, 4, 5, 0, 0, 1, -.36*pull + .27*hit - .14*follow)
+      if (clip === 'slam') {
+        swing(pose, 1, 15, 0, 0, 1, .26*pull - .1*hit - .13*follow)
+        swing(pose, 7, 10, 1, 0, 0, .32*pull - .17*hit)
+        swing(pose, 12, 15, 1, 0, 0, -.32*pull + .17*hit)
+      } else {
+        swing(pose, 3, 15, 1, 0, 0, side * (-.2*pull + .19*hit))
+        swing(pose, arm+1, arm+3, 0, 0, 1, -.32*pull + .22*follow)
+      }
+      break
+    case 'king':
+      // A commanding lift of one hand precedes the full-body drop.
+      swing(pose, 4, 5, 0, 1, 0, side * (.18*pull - .14*follow))
+      swing(pose, free+1, free+3, 0, 0, 1, .39*pull - .15*hit)
+      if (clip === 'slam') {
+        swing(pose, 2, 15, 0, 0, 1, .18*pull - .18*hit - .1*follow)
+        swing(pose, arm, arm+3, 0, 0, 1, .21*pull - .19*hit)
+      } else {
+        swing(pose, 2, 15, 0, 1, 0, side * (-.24*pull + .19*hit + .15*follow))
+        swing(pose, arm, arm+3, 1, 0, 0, side * (-.35*pull + .18*follow))
+      }
+      break
+    case 'troll':
+      // The head lags the heavy shoulders. Keep both hands on the haft.
+      swing(pose, 4, 5, 0, 0, 1, .23*pull - .18*hit + .15*follow)
+      if (clip === 'swing') {
+        swing(pose, 2, 15, 1, 0, 0, side * (.23*pull - .14*hit - .19*follow))
+        swing(pose, 3, 15, 0, 0, 1, -.14*pull + .12*hit)
+      } else {
+        swing(pose, 1, 15, 0, 0, 1, -.17*pull - .16*hit - .12*follow)
+        swing(pose, 3, 15, 0, 1, 0, side * (.19*pull - .13*follow))
+      }
+      break
+    case 'jotun':
+      // Upright, high guard. Continue carrying the mass past contact.
+      swing(pose, 1, 15, 0, 0, 1, .14*pull - .08*hit - .14*follow)
+      if (clip === 'chop') {
+        swing(pose, 4, 5, 0, 0, 1, -.27*pull + .17*follow)
+        swing(pose, 3, 15, 1, 0, 0, side * (-.13*pull + .09*hit))
+      } else {
+        swing(pose, 3, 15, 0, 1, 0, side * (-.2*pull + .23*follow))
+        swing(pose, 4, 5, 0, 1, 0, side * (.27*pull - .28*follow))
+      }
+      break
+    case 'hollow':
+      // Lurch into the chop, then pull the chin away from the handle.
+      swing(pose, 2, 15, 1, 0, 0, side * (.18*pull - .17*hit - .11*follow))
+      swing(pose, 4, 5, 0, 0, 1, -.25*pull + .19*hit)
+      swing(pose, 4, 5, 1, 0, 0, side * (-.29*pull + .23*follow))
+      break
+    case 'acolyte':
+      swing(pose, free, free+3, 0, 0, 1, .35*pull - .25*hit)
+      swing(pose, 3, 15, 0, 0, 1, -.18*pull + .13*follow)
+      swing(pose, arm+1, arm+3, 0, 1, 0, side * (-.19*pull + .24*hit + .19*follow))
+      break
+    case 'hexer':
+      // Gather under the staff with the free hand, then open out.
+      swing(pose, free, free+3, 0, 1, 0, side * (-.34*pull + .23*hit + .12*follow))
+      swing(pose, free+1, free+3, 0, 0, 1, .42*pull - .18*follow)
+      swing(pose, 4, 5, 0, 0, 1, -.23*pull + .29*hit)
+      break
+    case 'goblin':
+      swing(pose, 1, 15, 0, 0, 1, -.21*pull + .16*hit - .11*follow)
+      swing(pose, 3, 15, 1, 0, 0, side * (-.26*pull + .17*hit))
+      swing(pose, 4, 5, 1, 0, 0, side * (.29*pull - .22*follow))
+      break
+    case 'quiet':
+      // Sight down the barrel. Recoil begins only after the shot.
+      swing(pose, 4, 5, 1, 0, 0, side * (.16*pull + .1*hit))
+      swing(pose, 2, 15, 0, 0, 1, -.09*pull + .08*follow)
+      swing(pose, arm+1, arm+3, 0, 0, 1, .23*follow)
+      break
+    case 'reptile':
+      swing(pose, 2, 15, 1, 0, 0, side * (-.21*pull + .18*hit + .09*follow))
+      swing(pose, 4, 5, 0, 1, 0, side * (.34*pull - .18*hit))
+      swing(pose, free, free+3, 1, 0, 0, side * (.32*pull + .19*follow))
+      break
+    case 'draugr':
+      swing(pose, 3, 15, 0, 1, 0, side * (-.15*pull + .13*hit + .16*follow))
+      swing(pose, free-1, free+3, 0, 0, 1, .27*pull + .19*hit)
+      swing(pose, 4, 5, 0, 0, 1, -.17*pull + .13*follow)
+      break
+    case 'visitor':
+      swing(pose, 4, 5, 1, 0, 0, side * (-.36*pull + .26*hit))
+      swing(pose, arm+1, arm+3, 0, 1, 0, side * (.31*pull - .3*follow))
+      swing(pose, 2, 15, 0, 0, 1, .16*pull - .19*hit)
+      break
+    case 'bockfot':
+      if (clip !== 'chop') break // Keep scripted gestures intact.
+      swing(pose, 3, 15, 0, 1, 0, side * (-.23*pull + .14*hit + .09*follow))
+      swing(pose, 4, 5, 0, 0, 1, .28*pull - .21*hit)
+      swing(pose, 1, 15, 0, 0, 1, .11*pull - .17*follow)
+      break
     case 'ashmaw':
       if (clip === 'pounce') {
         swing(pose, 4, 5, 0, 0, 1, -.27*pull - .34*hit + .29*follow)
@@ -151,6 +324,7 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
       }
       break
     case 'vampire':
+      if (clip === 'pounce') swing(pose, free, free+3, 0, 0, 1, .3*pull - .15*hit)
       // Coil one shoulder behind the other, then snap the jaws forward.
       swing(pose, 2, 15, 0, 1, 0, side * (.48*pull - .18*hit))
       swing(pose, 4, 5, 0, 0, 1, .16*pull - .43*hit + .19*follow)
@@ -174,8 +348,10 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
       swing(pose, 7, 10, 0, 0, 1, .39*pull - .31*hit)
       swing(pose, 13, 15, 0, 1, 0, .28*pull - .12*follow)
       if (clip === 'sword') pose.x += .07*hit
+      else swing(pose, 2, 15, 0, 0, 1, .13*pull - .11*follow)
       break
     case 'rimejaw':
+      if (clip === 'claw') swing(pose, arm, arm+3, 1, 0, 0, side * (-.23*pull + .18*follow))
       swing(pose, 3, 15, 0, 0, 1, -.31*pull + .18*hit)
       swing(pose, 4, 5, 1, 0, 0, side*(.41*pull - .31*follow))
       swing(pose, arm, arm+3, 0, 0, 1, -.32*pull + .43*hit)
@@ -187,6 +363,7 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
       swing(pose, 4, 5, 0, 0, 1, .18*pull - .14*hit)
       break
     case 'veil':
+      if (clip === 'slash') swing(pose, 1, 15, 0, 1, 0, side * (-.17*pull + .16*follow))
       swing(pose, 3, 15, 1, 0, 0, side * (.34*pull - .26*follow))
       swing(pose, 7, 10, 0, 1, 0, .32*pull - .2*follow)
       swing(pose, 4, 5, 0, 0, 1, -.19*pull + .12*hit)

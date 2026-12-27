@@ -200,12 +200,16 @@ export class HunterRig {
     else if (e.followThrough > claw.recovery) this.parried = true
     const u = e.followThrough ? (this.parried ? 0.76 : claw.recovery) - e.followThrough : -e.telegraph
     const ready = attacking ? smooth(u, -swipeWarning(style), maul ? -0.29 : -0.21) : 0
-    const release = smooth(u, maul ? -0.275 : -0.205, 0.004)
+    // Hold the coil, transfer weight from the hips and let the claw arrive
+    // last. Keep the contact instant aligned with the simulation's cone.
+    const release = smooth(u, maul ? -.233 : hook ? -.155 : -.179, .009)
+    const transfer = attacking ? smooth(u, maul ? -.34 : -.25, -.04) * (1 - smooth(u, .018, .215)) : 0
+    const sink = attacking ? smooth(u, -.08, .045) * (1 - smooth(u, .045, .29)) : 0
     const recoil = this.parried ? smooth(u, 0, 0.14) * (1 - smooth(u, 0.18, 0.75)) : 0
-    const drive = ready * (1 - smooth(u, 0, this.parried ? 0.14 : 0.13))
+    const drive = ready * (1 - smooth(u, 0, this.parried ? 0.14 : 0.105))
     const load = ready * (1 - release)
     const hit = drive * release
-    const follow = ready * (1 - smooth(u, 0.125, claw.recovery)) - drive
+    const follow = ready * (1 - smooth(u, 0.115, claw.recovery)) - drive
     const coil =
       !attacking && e.telegraph ? smooth(e.telegraph, 0, 0.14) * (1 - smooth(e.telegraph, 0.23, 0.48)) : 0
     const flight = e.chargeTime ? Math.sin(Math.PI * MathUtils.clamp(e.chargeTime / 0.46, 0, 1)) : 0
@@ -216,23 +220,23 @@ export class HunterRig {
       legHit = zone === 'leg' ? kick : 0
     const flinch = hitSide * twist * kick
     const crouch = 0.13 * coil + 0.09 * limp + 0.12 * legHit
-    const lift = maul ? load * 0.218 : load * 0.05
+    const lift = maul ? load * .274 : load * .058
     const pitch =
       -0.024 +
       walk * 0.057 +
       0.036 * breath +
       0.04 * bound +
-      (maul ? 0.685 : hook ? -0.131 : 0.128) * load -
-      0.15 * follow +
+      (maul ? 0.753 : hook ? -0.163 : 0.172) * load -
+      (maul ? .22 : .17) * follow - .094 * sink +
       0.44 * recoil +
       0.18 * kick
-    const turn = hand * (hook ? -1 : 1) * (0.44 * load - 0.33 * hit - 0.59 * follow)
+    const turn = hand * (hook ? -1 : 1) * (.53 * load - .42 * hit - .69 * follow)
     const yawing = (maul ? 0 : turn) + 0.13 * sway + flinch * (zone === 'arm' ? 0.47 : 0.23)
     const roll = 0.082 * sway + (maul ? 0 : hand * 0.18 * load) + flinch * 0.17
     const hipHeight = 0.969 + 0.092 * walk + 0.014 * breath + (0.023 + 0.05 * run) * bound
     this.hips.at.set(
-      -0.534 - 0.13 * coil - 0.085 * load + 0.368 * hit + 0.204 * follow - 0.1 * (kick + recoil),
-      hipHeight + lift - crouch - 0.045 * follow + spring * 0.39,
+      -0.534 - 0.13 * coil - .14 * load + .245 * transfer + .197 * hit + .187 * follow - 0.1 * (kick + recoil),
+      hipHeight + lift - crouch - (maul ? .156 : .071) * sink - .04 * follow + spring * 0.39,
       0.044 * sway - (maul ? 0 : hand * 0.067 * load),
     )
     this.hips.bone.position.copy(this.hips.at)
@@ -267,13 +271,13 @@ export class HunterRig {
         target.x =
           target.x * (1 - load - hit - follow) +
           (maul ? 0.61 : hook ? 0.973 : 0.352) * load +
-          1.891 * hit +
+          (maul ? 1.73 : 1.955) * hit +
           (maul ? 1.343 : 1.058) * follow +
           (maul ? 0.45 : 0.135) * arc
         target.y =
           target.y * (1 - load - hit - follow) +
           (maul ? 2.548 : hook ? 0.454 : 1.585) * load +
-          (maul ? 0.634 : hook ? 1.056 : 0.834) * hit +
+          (maul ? .293 : hook ? .974 : .78) * hit +
           (hook ? 1.162 : 0.194) * follow +
           0.18 * arc
         target.z =
@@ -305,7 +309,7 @@ export class HunterRig {
       target.x += -0.921 + side * 0.033 + 0.18 * hit - 0.34 * spring
       target.y += 0.151 + 0.59 * spring
       target.z += side * 0.37
-      const heel = -0.033 + liftFoot * 1.8 + 0.49 * hit
+      const heel = -0.033 + liftFoot * 1.8 + 0.49 * transfer
       offset.copy(ankle.delta).applyQuaternion(rotation.setFromAxisAngle(zAxis, heel))
       target.sub(offset)
       leg.solve(0.87, 0.11, side * 0.85, limit)

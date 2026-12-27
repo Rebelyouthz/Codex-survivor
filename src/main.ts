@@ -278,6 +278,7 @@ scene.add(pathView)
 const camera = new THREE.PerspectiveCamera(54, 1, 0.1, 160)
 const world = new World(scene)
 const actors = new Actors(scene)
+actors.stainCover = world.stainCover.bind(world)
 let goldBat: GoldBat | undefined
 const ringView = new RingView(scene)
 const wardenView = new WardenView(scene)
@@ -3789,7 +3790,10 @@ function showSettings(): void {
       recoilCamera.reset()
     }
   })
-  bindSlider('blood-setting', settings.blood, (value) => (actors.effects.blood = settings.blood = value))
+  bindSlider('blood-setting', settings.blood, (value) => {
+    actors.effects.blood = settings.blood = value
+    if (!value) world.clearStains()
+  })
   bindSlider('aim-setting', settings.aimDeadzone, (value) => {
     settings.aimDeadzone = value
     controller.configure({ aimDeadzone: value })

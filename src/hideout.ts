@@ -270,9 +270,9 @@ const AMMO_SETTINGS = 'noll.loadout.ammo'
 const INVENTORY_PAGE_SIZE = 24
 
 export const AMMUNITION = {
-  standard: { label: 'Standard', description: "Standard rounds with the weapon's base properties." },
-  hollow: { label: 'Hollow Point', description: 'Higher damage to easily protected targets.' },
-  dumdum: { label: 'Dumdum', description: 'More stagger against unarmored targets, less effective against armor.' },
+  standard: { label: 'Standard', description: "Repeated physical shots into one spot add 3% per hit (max +12%). Excludes shotguns and bosses." },
+  hollow: { label: 'Hollow Point', description: '+22% damage to light targets. Grouped physical shots gain 4% per hit (max +16%, except shotguns and bosses).' },
+  dumdum: { label: 'Dumdum', description: '+13% damage and more stagger on light targets. Larger exit wounds. −15% damage against armor.' },
   armor: { label: 'Armor-Piercing', description: 'Pierces targets and bypasses heavy armor.' },
   ice: { label: 'Ice', description: 'Slows targets on hit.' },
   fire: { label: 'Fire', description: 'Ignites targets on hit.' },
