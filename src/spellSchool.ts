@@ -1,3 +1,5 @@
+import { arcana, learned, learnedCards } from './arcana.ts'
+import { actionMetric } from './fieldActions.ts'
 import { paintPortrait } from './cardPortrait.ts'
 import type { Progression } from './progression.ts'
 import { priceTag } from './purse.ts'
@@ -55,9 +57,13 @@ export function spellSchool(game: Progression, action: Button) {
       controls.append(bind)
     }
     if (cost) {
+      const after = { ranks: { ...book.ranks, [id]: rank + 1 } }
+      const prizes = learnedCards.filter(c => !learned(c.id, book) && learned(c.id, after))
+      const unlocks = prizes.length ? 'Unlocks ' + prizes.map(c => c.title).join(' + ') : ''
+      if (unlocks) heading.append(make('strong', 'spell-prize', unlocks))
       const train = action('spell-study-' + id, rank ? 'Upgrade' : 'Learn & bind',
         () => game.studySpell(id, rank), state.coins < cost.coins || state.resources.essence < cost.essence,
-        lesson.name + (rank ? ' raised to rank ' + (rank + 1) : ' learned and bound') + '.')
+        lesson.name + (rank ? ' raised to rank ' + (rank + 1) : ' learned and bound') + (unlocks ? '. ' + unlocks + '.' : '.'))
       train.classList.add('has-price')
       train.append(make('span', 'sr-only', ' ' + lesson.name + ' for '), priceTag(state, cost))
       controls.append(train)
@@ -73,6 +79,29 @@ export function spellSchool(game: Progression, action: Button) {
     make('p', '', 'Refill at least one round. The spell casts once even if you reload several weapons together. Cover blocks it. No target means no cooldown.'),
     make('p', '', 'Spells keep your ammo type intact. Power and elemental bonuses apply to base damage. Foxfire shares Meteor Shower bonuses, Rime Thorns shares North Star bonuses and Storm Thread uses Shock.'),
   )
-  school.append(help)
+  const shelf = make('div', 'spell-rewards')
+  const unlocked = learnedCards.filter(c => learned(c.id, book)).length
+  school.append(help, make('h3', 'spell-rules', 'Active skill cards · ' + unlocked + ' / ' + learnedCards.length),
+    make('p', 'hideout-muted', 'Earn these through lessons. They can appear at level up. Pick one to replace your relic action. Your reload spell stays bound.'))
+  for (const card of learnedCards) {
+    const id = card.id
+    const open = learned(id, book)
+    const row = make('article', 'spell-reward')
+    row.style.setProperty('--sigil', arcana[id].tint)
+    row.toggleAttribute('data-earned', open)
+    const art = make('span', 'lens-art')
+    art.setAttribute('aria-hidden', 'true')
+    paintPortrait(art, id)
+    const text = make('div', 'spell-heading')
+    text.append(
+      make('small', '', open ? '◆ Unlocked · ' + card.rarity : 'Locked · ' + arcana[id].requirement),
+      make('h4', '', card.title),
+      make('p', 'hideout-muted', card.description),
+      make('div', 'spell-stats', 'Base · ' + actionMetric(id, 1)),
+    )
+    row.append(art, text)
+    shelf.append(row)
+  }
+  school.append(shelf, make('p', 'hideout-muted', 'Train these cards at the Star lens. In a run, tap the active badge or press V / L3 to cast.'))
   return school
 }

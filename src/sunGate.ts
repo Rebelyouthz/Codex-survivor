@@ -252,6 +252,19 @@ export async function openSunGate(
     let kit = rack.active,
       firearm = kit.gun
     let { gun, profile, reach, off, name: gunName } = models[0]
+    // The Gate uses instant contact. Recover and re-nock during the same
+    // cooldown instead of delaying the hit or drawing a second loaded shaft.
+    function bowGrip(age: number, draw: number, loaded: boolean) {
+      if (!gun.visible || (firearm !== 'longbow' && firearm !== 'crossbow')) return
+      const string = gun.getObjectByName('action')!
+      const arrow = gun.getObjectByName('magazine')!
+      const bow = firearm === 'longbow'
+      string.scale.z = .08 + .92 * draw
+      string.position.z = (bow ? -.105 : .47) * (1 - string.scale.z)
+      arrow.position.z = (bow ? .42 : .5) * (1 - string.scale.z)
+      arrow.visible = loaded
+      return { nock: .105 + .42 * string.scale.z, releaseAge: age }
+    }
     function syncWeapon() {
       if (kit === rack.active) return
       gun.visible = false
@@ -937,13 +950,16 @@ export async function openSunGate(
         muzzle.localToWorld(p.set(0, 0.088, reach))
         const end = endPoint.copy(pos)
         end.y = a.role === 'king' ? (execute ? 3.16 : 1.93) : 1.15
-        const count = kit.spread ? (firearm === 'shotgun' ? kit.pellets : 3) : 1
+        const count = kit.traces
         for (let i = 0; i < count; i++) {
           ray.copy(end)
           const radius = Math.min(0.57, distance * 0.06) * kit.width * kit.precision * Math.sqrt(i / count)
-          ray.x += Math.cos(dir) * Math.sin(i * 2.4) * radius
-          ray.z -= Math.sin(dir) * Math.sin(i * 2.4) * radius
-          ray.y += Math.cos(i * 2.4) * radius
+          const across = firearm === 'longbow'
+            ? (i - 1) * Math.min(.95, distance * .15) * kit.width * kit.precision
+            : Math.sin(i * 2.4) * radius
+          ray.x += Math.cos(dir) * across
+          ray.z -= Math.sin(dir) * across
+          if (firearm !== 'longbow') ray.y += Math.cos(i * 2.4) * radius
           const width = count > 1 ? 0.15 : firearm === 'rocket' ? 0.84 : 0.32
           sparks.trace(p, ray, width, mat)
         }
@@ -1088,6 +1104,7 @@ export async function openSunGate(
       sword.visible = !gun.visible
       const contact = melee ? 0.87 : 0.78
       hero.pose({
+        ...bowGrip(u < contact ? 1 : u - contact, u < contact ? smooth(u / .63) : 0, u < contact),
         time: t,
         weapon: gun.visible ? firearm : 'katana',
         profile: gun.visible ? profile : undefined,
@@ -1237,6 +1254,9 @@ export async function openSunGate(
       hero.pose({
         time: t,
         move: Math.min(1, pace * 0.3),
+        ...bowGrip(loading ? 1 : kit.period - shot,
+          loading ? rack.reloadProgress : T.MathUtils.smoothstep(1 - shot / kit.period, .51, .93),
+          !loading && kit.ammo > 0 && shot < kit.period * .52),
         speed: pace,
         turn: clamp(turn, -1, 1),
         forward: velocity.x * sin + velocity.z * cos,
@@ -1292,11 +1312,15 @@ export async function openSunGate(
           }
         }
         if (firearm === 'rocket') debris.land(target, 2.2)
-        let pierce = kit.rail
+        let pierce = kit.rail && !kit.carry.length, passed = 0
         for (const other of live.slice(1)) {
           const p = other.actor.root.position,
             d = player.distanceTo(p)
           const dot = ray.dot(temp.subVectors(p, player).normalize())
+          if (passed < kit.carry.length && !other.dead && d < 13 && dot > 0.996) {
+            impact(other, true, kit.carry[passed++] * volley.right)
+            continue
+          }
           if (pierce && !other.dead && d < 13 && dot > 0.996) {
             impact(other, true, 0.55 * volley.right)
             pierce = false

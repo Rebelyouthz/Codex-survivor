@@ -30,6 +30,7 @@ import { Omens } from './omens.ts'
 import { HostView } from './hostView.ts'
 import { STAGES } from './threat.ts'
 import { ArsenalView } from './arsenalView.ts'
+import { TerrainPowerView } from './terrainPowerView.ts'
 import { FLIGHT as FLYING, SLIME } from './flies.ts'
 import { PETS } from './pets.ts'
 import { PET_ACT, type Companion } from './companion.ts'
@@ -79,6 +80,8 @@ const elementTint = {
 const ROUND_ARC = new THREE.Color('#67ffeb')
 const HOSTILE_ARC = new THREE.Color('#80d9ff')
 const COPPER = new THREE.Color('#bf5c24')
+const GOLD = new THREE.Color('#ffd274')
+const EMBERS = new THREE.Color('#7a1c08')
 const HOT_CORE = new THREE.Color('#ffeac0')
 const GIB = new THREE.Color('#5c1512')
 const BONE = new THREE.Color('#a29e82')
@@ -112,6 +115,13 @@ const MUZZLES: Record<Gun | Relic, { width: number; length: number; life: number
   frost: { width: 1.25, length: 1.3, life: 0.17, heat: 0.45, hue: new THREE.Color('#58c4f0') },
   viper: { width: 0.72, length: 1.05, life: 0.13, heat: 0.4, hue: new THREE.Color('#8fe02c') },
   sunspike: { width: 1.36, length: 1.6, life: 0.17, heat: 0.68, hue: SUN },
+  longbow: {width:.18,length:.32,life:.055,heat:.05,hue:GOLD},
+  crossbow: {width:.23,length:.47,life:.063,heat:.1,hue:STEEL},
+  revolver: {width:1.04,length:1.24,life:.098,heat:.83,hue:new THREE.Color('#ff9c4a')},
+  blunderbuss: {width:2.27,length:1.69,life:.17,heat:.64,hue:new THREE.Color('#ff7a31')},
+  chakram: {width:.84,length:.38,life:.095,heat:.16,hue:WATER},
+  railgun: {width:1.14,length:2.52,life:.132,heat:.86,hue:FROSTBITE},
+  repeater: {width:.74,length:1.34,life:.075,heat:.65,hue:GOLD},
   foldbow: { width: 0.6, length: 0.77, life: 0.085, heat: 0.22, hue: WATER },
   glassgun: { width: 1.04, length: 2.3, life: 0.11, heat: 0.66, hue: FROSTBITE },
   harpoon: { width: 1.05, length: 1.75, life: 0.15, heat: 0.7, hue: new THREE.Color('#ff9550') },
@@ -127,6 +137,8 @@ const MUZZLES: Record<Gun | Relic, { width: number; length: number; life: number
 /** Weapons of the shelf borrow the shape that fits them; the others have one of their own. */
 const PUFF_SHAPES: Partial<Record<Gun, Glint>> = {
   sunspike: 'sun',
+  longbow:'crack', crossbow:'viper', revolver:'pistol', blunderbuss:'shotgun',
+  chakram:'sun', railgun:'prism', repeater:'rifle',
   foldbow: 'viper',
   glassgun: 'prism',
   flame: 'rocket',
@@ -148,6 +160,13 @@ const STRIKES: Record<WeaponId, { glint: Glint; size: number; life: number; hue:
   frost: { glint: 'shard', size: 0.85, life: 0.2, hue: new THREE.Color('#6cc8ee'), flesh: 0.8 },
   viper: { glint: 'viper', size: 0.7, life: 0.2, hue: new THREE.Color('#8fe02c'), flesh: 0.8 },
   sunspike: { glint: 'sun', size: 1.27, life: 0.2, hue: SUN, flesh: 0.72 },
+  longbow: {glint:'star',size:.43,life:.1,hue:GOLD,flesh:.14},
+  crossbow: {glint:'crack',size:.69,life:.14,hue:STEEL,flesh:.36},
+  revolver: {glint:'ember',size:.76,life:.12,hue:SUN,flesh:.25},
+  blunderbuss: {glint:'crack',size:1.08,life:.15,hue:SUN,flesh:.54},
+  chakram: {glint:'sun',size:.98,life:.14,hue:WATER,flesh:.48},
+  railgun: {glint:'prism',size:1.27,life:.17,hue:FROSTBITE,flesh:.81},
+  repeater: {glint:'star',size:.52,life:.08,hue:GOLD,flesh:.29},
   foldbow: { glint: 'crack', size: 0.59, life: 0.12, hue: WATER, flesh: 0.4 },
   glassgun: { glint: 'prism', size: 1.07, life: 0.16, hue: FROSTBITE, flesh: 0.61 },
   harpoon: { glint: 'crack', size: 1.05, life: 0.18, hue: new THREE.Color('#ffab66'), flesh: 0.7 },
@@ -168,6 +187,13 @@ const STRIKES: Record<WeaponId, { glint: Glint; size: number; life: number; hue:
  */
 const WOUNDS: Record<WeaponId, { entry: number; exit: number; width: number }> = {
   sunspike: { entry: 0.65, exit: 2.7, width: 0.8 },
+  longbow: {entry:.33, exit:1.27, width:.32},
+  crossbow: {entry:.47, exit:2.31, width:.52},
+  revolver: {entry:.42, exit:1.65, width:.5},
+  blunderbuss: {entry:.71, exit:1.83, width:1.37},
+  chakram: {entry:.55, exit:1.49, width:1.11},
+  railgun: {entry:.53, exit:2.72, width:.7},
+  repeater: {entry:.37, exit:1.47, width:.39},
   foldbow: { entry: 0.39, exit: 1.2, width: 0.35 },
   glassgun: { entry: 0.48, exit: 1.8, width: 0.57 },
   harpoon: { entry: 0.5, exit: 2.3, width: 0.62 },
@@ -203,7 +229,6 @@ const PET_GLOW = Object.fromEntries(Object.entries(PETS).map(([id, pet]) => [id,
 const PET_TONES: Partial<Record<string, THREE.Color>> = { fire: PET_GLOW.grim, ice: PET_GLOW.knucker, electric: PET_GLOW.sparkwing }
 const CHOIR = FEAT_TONES.choir
 const BLUE = new THREE.Color('#9cdeff')
-const GOLD = new THREE.Color('#ffd274')
 const OXBLOOD = new THREE.Color('#e2485a')
 const MOUND = new THREE.Color('#7fb0ff')
 const STRAW = new THREE.Color('#ffd98a')
@@ -222,6 +247,13 @@ type Relic = 'sun' | 'storm'
 // Silhouette, trail, radiance and movement are distinct even without elemental ammunition.
 const flight = {
   sunspike: { core: 1.06, tail: 1.5, width: 0.07, hue: SUN, impulse: 1.64 },
+  longbow: {core:.47, tail:.88, width:.017, hue:GOLD, impulse:.63},
+  crossbow: {core:.52, tail:.63, width:.023, hue:STEEL, impulse:1.38},
+  revolver: {core:.31, tail:1.08, width:.034, hue:SUN, impulse:1.22},
+  blunderbuss: {core:.135, tail:.64, width:.025, hue:EMBERS, impulse:1.67},
+  chakram: {core:.34, tail:.54, width:.037, hue:WATER, impulse:1.14},
+  railgun: {core:.81, tail:2.28, width:.042, hue:FROSTBITE, impulse:1.81},
+  repeater: {core:.26, tail:1.21, width:.026, hue:GOLD, impulse:.88},
   foldbow: { core: 0.51, tail: 0.76, width: 0.025, hue: WATER, impulse: 0.51 },
   glassgun: { core: 0.62, tail: 1.96, width: 0.043, hue: FROSTBITE, impulse: 1.18 },
   harpoon: { core: 0.81, tail: 1.15, width: 0.061, hue: METEOR, impulse: 1.49 },
@@ -250,6 +282,7 @@ const CORES: Record<Gun, THREE.Color> = {
   rifle: new THREE.Color('#f4fbff'),
   rocket: new THREE.Color('#c25a22'),
   sunspike: SUN,
+  longbow:GOLD, crossbow:STEEL, revolver:SUN, blunderbuss:EMBERS, chakram:WATER, railgun:FROSTBITE, repeater:GOLD,
   foldbow: WATER,
   glassgun: FROSTBITE,
   harpoon: new THREE.Color('#8298a6'),
@@ -264,8 +297,7 @@ const CORES: Record<Gun, THREE.Color> = {
   censer: new THREE.Color('#ffb56a'),
 }
 /** What does not leave a round hole. */
-const UNBORED: ReadonlySet<string> = new Set(['katana', 'enemy', 'flame', 'mortar', 'lantern', 'censer'])
-const EMBERS = new THREE.Color('#7a1c08')
+const UNBORED: ReadonlySet<string> = new Set(['katana', 'chakram', 'enemy', 'flame', 'mortar', 'lantern', 'censer'])
 const FLAME = new THREE.Color('#ff5a12')
 const PLAGUE = new THREE.Color('#7fc22a')
 const SPIRIT = new THREE.Color('#4cc2ee')
@@ -398,6 +430,7 @@ export const CASE_COLORS: Record<CaseKind, THREE.Color> = {
   frost: new THREE.Color('#bdf6ff'),
 }
 const CASE_OF: Partial<Record<Gun, CaseKind>> = {
+  blunderbuss:'shotgun', railgun:'prism', repeater:'rifle',
   pistol: 'pistol',
   smg: 'smg',
   rifle: 'rifle',
@@ -634,6 +667,9 @@ type Fx = {
     | 'lightning'
     | 'arc'
     | 'afterglow'
+    | 'ice-gate'
+    | 'drain'
+    | 'zenith'
   x: number
   y: number
   z: number
@@ -822,6 +858,7 @@ export class Actors {
   /** While something is shown from close by she stands beside it and looks at it. */
   readonly stand = { armed: false, stride: 0, time: 0, x: 0, y: 0, yaw: 0, weight: 0 }
   private readonly shelf = new ArsenalView(this.spoils.solid)
+  private readonly terrainView = new TerrainPowerView(this.spoils.solid, this.shelf)
   readonly flies = new FliesView()
   private readonly flare = new Flare(coarsePointer ? 72 : 112)
   /** How much blood is still on the edge; it colours the next strokes. */
@@ -975,6 +1012,7 @@ export class Actors {
     this.root.add(this.creatures.root, this.omens.mesh, this.host.root, this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.pets.root, this.heroShadow, this.reticle, this.guard, ...this.batches, ...this.runes.meshes)
     this.rites.landed = this.arrowLands
     this.root.add(this.weavers.pieces.root, this.weavers.batch.mesh, this.weavers.heavies.mesh, this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh, this.steel.root, this.rites.root, this.spoils.root, this.shelf.root, this.flies.root, this.blaze.mesh)
+    this.root.add(this.terrainView.root)
     this.hero.rig.right.add(this.tools)
     this.tools.name = 'Liv · tools'
     this.axe.name = 'axe'
@@ -1153,6 +1191,7 @@ export class Actors {
     this.rites.dispose()
     this.spoils.dispose()
     this.shelf.dispose()
+    this.terrainView.dispose()
     this.flies.dispose()
     this.pets.dispose()
     this.blaze.dispose()
@@ -1707,6 +1746,12 @@ export class Actors {
         this.flare.arc('blade', event.x, event.y, height, heading, 1.2, 0.5, this.facingRight ? 2.4 : -2.4, 0.2, 0.2, SUN, 0.5)
       } else this.flare.muzzle('storm', x, y, height, event.dx, event.dy, puff.width, puff.length, puff.life, puff.hue, puff.heat)
       this.burst(event, 6, color, 3.2, false, 2.2, x, y, height)
+      return
+    }
+    if (gun === 'longbow' || gun === 'crossbow' || gun === 'chakram') {
+      // The limbs recoil without a burst of smoke or a shell casing.
+      const color = event.element === 'physical' ? flight[gun].hue : elementTint[event.element]
+      this.flare.spot('star', x, y, height, gun === 'crossbow' ? .26 : .19, .075, color, .38)
       return
     }
     if (gun === 'flame') this.exhale(event, x, y, height)
@@ -2789,6 +2834,62 @@ export class Actors {
   private power(event: CombatEvent) {
     const radius = Math.max(0.8, event.power)
     const cast = event.powerPhase === 'cast'
+    // The active skill uses the resolved origin, bearing and targets from the
+    // press. The renderer never seeks a second target or allocates a new mesh.
+    if (event.source === 'emberfan') {
+      const centre = Math.atan2(event.dy, event.dx), half = event.halfWidth ?? .7
+      const jets = this.effects.density < .8 ? 7 : 11
+      for (let i = 0; i < jets; i++) {
+        const a = centre + half * (2 * i / (jets - 1) - 1)
+        const dx = Math.cos(a), dy = Math.sin(a)
+        const reach = radius * (.86 + .14 * Math.sin(i * 3.8))
+        this.blaze.puff(event.x + dx * .43, event.y + dy * .43, .73,
+          dx * reach * 3, dy * reach * 3, .56, 1.4, .33, .71, .72, i % 2 ? FLAME : SUN, .9)
+        this.poolFx('spark', event.x, event.y, .88, dx * radius * 4, dy * radius * 4, 1.3, .25, .085, HOT_CORE)
+        this.poolFx('afterglow', event.x + dx * reach, event.y + dy * reach, .17,
+          0, 0, 0, .35, .59, FLAME, false, Math.PI / 2 - a)
+      }
+      this.shine(event.x + 1.6 * event.dx, event.y + 1.6 * event.dy, SUN, 35)
+      return
+    }
+    if (event.source === 'rimegate') {
+      const shards = this.effects.density < .8 ? 10 : 16
+      for (let i = 0; i < shards; i++) {
+        const a = i * TAU / shards, dx = Math.cos(a), dy = Math.sin(a)
+        this.poolFx('ice-gate', event.x + radius * dx, event.y + radius * dy, .04,
+          dx, dy, 0, .55 + .09 * (i % 3), i % 2 ? .72 : 1.15, WATER, false, a)
+      }
+      this.poolFx('ring', event.x, event.y, .11, 0, 0, 0, .42, radius, RIME)
+      return
+    }
+    if (event.source === 'boltstep') {
+      const { x, y, dx, dy } = event
+      for (const side of [-1, 1]) {
+        const offset = (event.halfWidth ?? .7) * side
+        this.poolFx('arc', x - dy * offset, y + dx * offset, .38, dx, dy, 0, .25, radius, LIGHTNING)
+      }
+      for (let i = 0; i <= 8; i++) {
+        const length = i * radius / 8
+        this.poolFx('afterglow', x - dx * length, y - dy * length, .66,
+          0, 0, 0, .34 - i * .02, .45, i % 2 ? LIGHTNING : WHITE)
+      }
+      this.poolFx('flare', x, y, .63, 0, 0, 0, .28, 1.2, LIGHTNING)
+      return
+    }
+    if (event.source === 'witchfire') {
+      for (const { x, y } of event.drains ?? []) {
+        this.poolFx('drain', x, y, .74, event.x - x, event.y - y, 0, .48, .24, OXBLOOD)
+      }
+      this.poolFx('ring', event.x, event.y, .14, 0, 0, 0, .54, 1.1, OXBLOOD)
+      return
+    }
+    if (event.source === 'starfall') {
+      this.poolFx('zenith', event.x, event.y, .08, 0, 0, 0, .39, radius, GOLD)
+      this.poolFx('ring', event.x, event.y, .12, 0, 0, 0, .4, radius, HOT_CORE)
+      this.burst(event, 11, GOLD, 5.2)
+      this.shine(event.x, event.y, GOLD, 44)
+      return
+    }
     if (event.source === 'flareguard') {
       this.poolFx('ring', event.x, event.y, 0.65, 0, 0, 0, 0.24, radius, HOT_CORE)
       for (let i = 0; i < 20; i++) {
@@ -2845,6 +2946,39 @@ export class Actors {
         )
       return
     }
+    if (event.source === 'runeshell') {
+      // Draw the six tips inward as a single guard crystal closes.
+      for (let i=0; i<6; i++) {
+        const a = i * TAU / 6, x = Math.cos(a)*radius, y = Math.sin(a)*radius
+        this.poolFx('afterglow', event.x+x, event.y+y, .35, -x*3, -y*3, 1.6, .32, .24, i%2 ? WHITE : WATER)
+      }
+      this.poolFx('ring',event.x,event.y,.72,0,0,.2,.39,radius,WATER)
+      return
+    }
+    if (event.source === 'galeheart') {
+      this.poolFx('ring',event.x,event.y,.13,0,0,.22,.33,radius,SUN)
+      for (let i=0; i<12; i++) {
+        const a = i*TAU/12, v = radius*(i%2 ? 3.4 : 2.3)
+        this.poolFx('afterglow',event.x,event.y,.3,Math.cos(a)*v,Math.sin(a)*v,.8,.31,.3,i%2 ? GOLD : HOT_CORE)
+      }
+      return
+    }
+    if (event.source === 'wildspark') {
+      for (let i=0; i<7; i++) {
+        const a = TAU*i/7
+        this.poolFx('afterglow',event.x,event.y,.31,Math.cos(a)*1.5,Math.sin(a)*1.5,3+i%3,.34,.23,i%2 ? HOT_CORE : GOLD)
+      }
+      return
+    }
+    if (event.source === 'crossbrand' || event.source === 'edgewatch') {
+      const brand = event.source === 'crossbrand'
+      for (let i=0; i<4; i++) {
+        const x = (i&1 ? 1 : -1)*.52, y = (i&2 ? 1 : -1)*(brand ? .52 : .18)
+        this.poolFx('afterglow',event.x+x,event.y+y,.93,-x*5,-y*5,0,.22,.24,brand ? SANDS : GOLD)
+      }
+      this.poolFx('ring',event.x,event.y,.82,0,0,0,.23,.55,brand ? LIGHTNING : HOT_CORE)
+      return
+    }
     if (event.source === 'hourglass') {
       // Black sand runs out from under her feet and hangs in the air.
       for (let i = 0; i < 3; i++) this.poolFx('ring', event.x, event.y, 0.12 + 0.1 * i, 0, 0, 0, 0.55 + 0.16 * i, radius * (1 - 0.2 * i), SANDS)
@@ -2887,6 +3021,23 @@ export class Actors {
       case 'sandclock':
         if (cast) this.poolFx('ring', event.x, event.y, 0.08, 0, 0, 0, 0.28, 1.2, WATER)
         break
+      case 'sunwheel':
+      case 'bonefan':
+      case 'frostchain':
+      case 'scarab':
+      case 'prismray': {
+        const tint = event.powerId === 'sunwheel' ? GOLD : event.powerId === 'bonefan' ? STRAW :
+          event.powerId === 'frostchain' ? FROSTBITE : event.powerId === 'scarab' ? VENOM : STORM
+        if (cast) {
+          this.flare.muzzle(event.powerId === 'prismray' ? 'prism' : 'star',
+            event.x,event.y,event.z,event.dx,event.dy,.79,.96,.16,tint,.58)
+        } else if (event.powerId === 'sunwheel') {
+          this.flare.arc('blade',event.x,event.y,.9,Math.atan2(event.dx,event.dy),.58,.11,1.9,.13,.14,tint,.62)
+        } else {
+          this.poolFx('flare',event.x,event.y,.85,0,0,.1,.14,.56,tint)
+        }
+        break
+      }
       case 'ravens':
         // Feathers, and under the beak a short spit of blood from the hit itself.
         for (let i = 0; i < (cast ? 7 : 4); i++) {
@@ -3742,6 +3893,8 @@ export class Actors {
     const reload = sim.reloadProgress
     const shells = weapon === 'shotgun' ? Math.min(player.maxMagazine - player.magazine, player.reserve) : 0
     const feed = shellFeed(reload, shells)
+    const stringDepth = weapon === 'longbow' ? sim.spearCharge : THREE.MathUtils.smoothstep(age, .03, .45)
+    const stringScale = .08 + .92 * stringDepth
     this.hero.rig.pose({
       // The fight stands still while something is shown, but she breathes.
       time: sim.elapsed + this.stand.time,
@@ -3749,6 +3902,8 @@ export class Actors {
       ...(this.stand.stride > 0.01 && { move: this.stand.stride, gait: this.stand.time * 8.6, forward: 1, strafe: 0 }),
       collapse: this.fallTime,
       weapon: flail ? 'katana' : weapon,
+      nock: .105 + .42 * stringScale,
+      releaseAge: age,
       profile,
       reload,
       recoil: this.recoil,
@@ -3817,6 +3972,23 @@ export class Actors {
         gun.action.rotation.z = sim.spearCharge * 1.57
         gun.action.position.x = 0.088 * Math.sin(gun.action.rotation.z)
         gun.action.position.y = 0.088 * (1 - Math.cos(gun.action.rotation.z))
+      } else if (weapon === 'longbow' || weapon === 'crossbow') {
+        const bow = weapon === 'longbow'
+        // The string moves about fixed limb tips. Keep the shaft rigid and
+        // translate its nock with the centre of the string.
+        gun.action.scale.z = stringScale
+        gun.action.position.z = (bow ? -.105 : .47) * (1 - gun.action.scale.z)
+        gun.magazine.position.z = (bow ? .42 : .5) * (1 - gun.action.scale.z)
+        gun.magazine.visible = age > (bow ? .255 : .095) && player.magazine > 0 && !reload
+      } else if (weapon === 'revolver') {
+        gun.action.rotation.z = (player.maxMagazine - player.magazine - Math.exp(-age*19)) * Math.PI/3
+        gun.action.position.y = .076 * (1-Math.cos(gun.action.rotation.z))
+        gun.action.position.x = .076 * Math.sin(gun.action.rotation.z)
+        gun.action.position.z = 0
+      } else if (weapon === 'chakram') {
+        gun.action.rotation.y = sim.elapsed * 3 + age * 1.8
+        gun.action.position.z = .32*(1-Math.cos(gun.action.rotation.y))
+        gun.action.position.x = -.32*Math.sin(gun.action.rotation.y)
       } else if (weapon === 'foldbow') {
         // Scale about the two cam axles at z=.31 so only the nock travels.
         gun.action.scale.z = 0.25 + 0.75 * Math.min(1, age * 3.2)
@@ -4186,6 +4358,7 @@ export class Actors {
     this.omens.begin(dt)
     this.spoils.begin(sim.elapsed)
     this.shelf.field(sim)
+    this.terrainView.field(sim.terrainPowers.active, sim.tick)
     this.flies.begin(dt)
     if (!sim.finale && (sim.route || sim.endless)) this.sweep(sim)
     if (dt > 0 && this.signTick !== sim.tick) this.kindle(sim)
@@ -4448,7 +4621,71 @@ export class Actors {
     )
   }
 
+  /** Follow the same endpoints used by the hit test. All five weapons
+   * borrow existing instance batches and leave no geometry behind. */
+  private drawAutoRelics(sim: CombatSim) {
+    for (const f of sim.autoRelics.active) {
+      const { spec:s, x,y,dx,dy,age } = f
+      const a = Math.atan2(dx,dy)
+      switch (s.id) {
+        case 'sunwheel': {
+          const spin = age*.41, z = .91+.09*Math.sin(spin*.37)
+          this.draw(this.sunDiscs,x,y,z,s.r,1,s.r,spin,f.returning ? GOLD : COPPER,.14)
+          this.draw(this.rings,x,y,z+.04,s.r*.69,1,s.r*.69,-spin,GOLD)
+          this.draw(this.shots,x,y,z+.05,.14,.09,.14,spin,HOT_CORE)
+          this.draw(this.flares,x,y,z,s.r*1.76,.56,s.r*1.76,spin,s.pair ? SUN : GOLD)
+          break
+        }
+        case 'bonefan': {
+          const z = .92-.16*(f.distance/s.reach)**2
+          this.draw(this.sparks,x,y,z,s.r,s.r,.48,a,STRAW,0,age*.5)
+          this.drawLine(x-dx*.09,y-dy*.09,z,x-dx*.61,y-dy*.61,z,.029,s.pair ? RIME : COPPER)
+          this.draw(this.sparks,x+dx*.17,y+dy*.17,z,.06,.06,.22,a,WHITE)
+          break
+        }
+        case 'frostchain': {
+          const px = sim.player.x, py = sim.player.y
+          const links = Math.min(12,Math.floor(f.distance/.39))
+          this.drawLine(px,py,1,x,y,.83,.03,FROSTBITE)
+          for (let i=1; i<=links; i++) {
+            const u = i/(links+1)
+            this.draw(this.rings,px+(x-px)*u,py+(y-py)*u,1-.17*u,.085,1,.14,a,i%2 ? WHITE : RIME,0,i%2 ? .35 : 1.24)
+          }
+          this.draw(this.sparks,x,y,.83,s.r,.16,.51,a,FROSTBITE)
+          this.draw(this.sparks,x-dx*.14,y-dy*.14,.83,s.r,.1,.25,a+1.06,WHITE)
+          this.draw(this.flares,x,y,.83,.52,.46,.64,a,s.pair ? AURA : RIME)
+          break
+        }
+        case 'scarab': {
+          const wave = age*.38+f.key, z = 1+.17*Math.sin(wave)
+          const beat = Math.sin(age*.87+f.key)
+          this.draw(this.shots,x,y,z,.17,.13,.24,a,GOLD,0,.16*Math.sin(wave))
+          this.draw(this.debris,x+dx*.09,y+dy*.09,z+.04,.12,.1,.13,a,VENOM)
+          for (let side=-1; side<=1; side+=2) {
+            const spread = side*(.14+.04*beat)
+            this.draw(this.sparks,x+dy*spread,y-dx*spread,z+.04+.09*beat,.15,.035,.23,a-side*.61,s.pair ? AURA : STRAW,0,-side*beat)
+          }
+          this.drawLine(x-dx*.14,y-dy*.14,z,x-dx*.53,y-dy*.53,z-.05,.032,VENOM)
+          break
+        }
+        case 'prismray': {
+          if (!age) break
+          const width = s.r*Math.min(1,(11-age)*.18)
+          this.drawLine(f.startX,f.startY,1,x,y,1,width*.39,WHITE)
+          for (let side=-1; side<=1; side+=2) {
+            const u = side*width*.85
+            this.drawLine(f.startX+dy*u,f.startY-dx*u,1,x+dy*u,y-dx*u,1,width*.27,side < 0 && s.pair ? SUN : STORM)
+          }
+          this.draw(this.sparks,f.startX,f.startY,1,width,.46,width,age*.27,STORM)
+          this.draw(this.flares,x,y,1,width*2.7,.54,width*2.7,a,STORM)
+          break
+        }
+      }
+    }
+  }
+
   private drawPowers(sim: CombatSim, dt: number, sample: boolean) {
+    if (!sim.finale && sim.autoRelics.active.length) this.drawAutoRelics(sim)
     const trace = sim.returnPoint
     if (trace && !sim.finale) {
       this.draw(this.auras, trace.x, trace.y, 0.1, 0.46, 1, 0.46, 0, WATER)
@@ -4617,7 +4854,42 @@ export class Actors {
       }
       this.travel.track(projectile, color, x, y, z)
       const age = Math.max(0, sim.tick - sim.behind - projectile.bornTick) / 60
-      if (weapon === 'shotgun') {
+      if (weapon === 'longbow' || weapon === 'crossbow') {
+        const bolt = weapon === 'crossbow', base = bolt ? .046 : .031
+        // Read the originating bow even if Liv swapped weapons mid-flight.
+        const head = sim.ammoFor(weapon)
+        const width = head === 'armor' ? .027 : head === 'hollow' ? .114 : head === 'dumdum' ? .093 : .062
+        const reach = head === 'armor' ? .238 : head === 'dumdum' ? .172 : .14
+        this.drawLine(x, y, z, tx, ty, tz, base, bolt ? STEEL : GOLD)
+        this.draw(this.sparks, x, y, z, base + width, base * 1.6, reach + .05, angle, WHITE)
+        for (let side = -1; side <= 1; side += 2) {
+          const hx = x - dx * reach - dy * side * width
+          const hy = y - dy * reach + dx * side * width
+          this.drawLine(x, y, z, hx, hy, z, .027, color)
+          if (head === 'dumdum')
+            this.drawLine(hx, hy, z, x - dx * .092, y - dy * .092, z, .032, EMBERS)
+          this.drawLine(tx - dy * side * .065, ty + dx * side * .065, tz,
+            tx + dx * .2, ty + dy * .2, tz, .043, bolt ? WATER : WHITE)
+        }
+        if (element !== 'physical' || projectile.primed)
+          this.draw(this.flares, x, y, z, r * 3.1, r * 3.1, .38, angle, projectile.primed ? GOLD : color)
+        continue
+      }
+      if (weapon === 'chakram') {
+        const spin = 21*sim.elapsed + projectile.id
+        for(let i=0;i<8;i++){
+          const a = spin + i*Math.PI/4
+          this.draw(this.sparks,x+Math.sin(a)*r,y+Math.cos(a)*r,z,.081,.047,r*1.1,a+1.12,i%2 ? WHITE : color)
+        }
+        this.drawLine(x,y,z,tx,ty,tz,.023,color)
+        continue
+      }
+      if (weapon === 'railgun') {
+        this.drawLine(x,y,z,tx,ty,tz,.049,WHITE)
+        for(let i=-1;i<=1;i+=2)
+          this.drawLine(x-dy*i*.09,y+dx*i*.09,z,tx+dy*i*.07,ty-dx*i*.07,tz,.026,color)
+      }
+      if (weapon === 'shotgun' || weapon === 'blunderbuss') {
         // Hot lead: it leaves the barrel bright and is dull red by the end of its short life.
         const heat = Math.exp(-age * 7)
         this.color.copy(EMBERS).lerp(CORES.shotgun, heat)
@@ -4642,7 +4914,7 @@ export class Actors {
         this.drawLine(x - dy * wave, y + dx * wave, z, tx, ty, tz, 0.014, WHITE)
         this.drawLine(x + dy * wave, y - dx * wave, z, tx, ty, tz, 0.014, GOLD)
       }
-      if (weapon === 'shotgun' && projectile.id % 3 !== 0) continue
+      if ((weapon === 'shotgun' || weapon === 'blunderbuss') && projectile.id % 3 !== 0) continue
       if (projectile.primed) {
         this.drawLine(x, y, z, tx, ty, tz, profile.width * 1.85, GOLD)
         this.drawLine(x, y, z, tx, ty, tz, profile.width * 0.78, WHITE)
@@ -5590,6 +5862,37 @@ export class Actors {
         case 'arc': {
           const { x, y, z, dx, dy, scale, rotation, color } = effect
           this.drawArc(x, y, z, dx, dy, scale, rotation + Math.floor(lifetime * 5), lifetime, color)
+          break
+        }
+        case 'ice-gate': {
+          const { x, y, scale, dx, dy, rotation } = effect
+          const height = scale * Math.min(1, (1 - lifetime) * 5, lifetime * 3)
+          this.draw(this.splatter, x, y, height * .37, .18, height * .68, .14, Math.atan2(dx, dy), WATER, .29)
+          this.drawLine(x, y, .07, x + dx * .26, y + dy * .26, height, .042 * lifetime, WHITE)
+          this.draw(this.flares, x, y, .14, .48 * lifetime, .2, .5 * lifetime, rotation, RIME)
+          break
+        }
+        case 'drain': {
+          const { x, y, z, dx, dy, rotation, color } = effect
+          const t = 1 - lifetime, bend = .55 * Math.sin(t * Math.PI)
+          const bx = x + dx * t + bend * Math.sin(rotation)
+          const by = y + dy * t + bend * Math.cos(rotation)
+          const bz = z + 1.5 * bend
+          this.drawLine(bx, by, bz, bx - dx * .17, by - dy * .17, bz - .1 * Math.cos(t * Math.PI), .044, color)
+          this.draw(this.flares, bx, by, bz, .45, .35, .45, rotation, color)
+          this.draw(this.sparks, bx, by, bz, .066, .066, .066, rotation, HOT_CORE)
+          break
+        }
+        case 'zenith': {
+          const { x, y, z, color } = effect
+          this.drawLine(x, y, z, x, y, 8, .15 * lifetime, WHITE)
+          for (let i = 0; i < 6; i++) {
+            const a = i * TAU / 6 + lifetime * 1.6
+            const dx = Math.cos(a) * effect.scale, dy = Math.sin(a) * effect.scale
+            this.drawLine(x, y, z, x + dx, y + dy, .29, .071 * lifetime, color)
+            this.drawLine(x, y, z, x + dx * .23, y + dy * .23, 8, .036 * lifetime, color)
+          }
+          this.draw(this.flares, x, y, .66, 1.8 * lifetime, 2 * lifetime, 1.8 * lifetime, 0, color)
           break
         }
         case 'afterglow': {

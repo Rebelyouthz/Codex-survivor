@@ -1,9 +1,12 @@
+import { OMENS, type Omen } from './omenCards.ts'
+import { AUTO_RELICS, type AutoRelic } from './autoRelics.ts'
+import { TERRAIN_CARDS, type TerrainId } from './terrainPowers.ts'
 import { bodyKey, lineDistance } from './forms.ts'
 import type { CardDefinition, ElementId, Enemy, SurvivorPowerId, WeaponId } from './combat.ts'
 import type { PathId } from './refinement.ts'
 
 /**
- * The forbidden shelf: five weapons for the hand, five that fight by themselves and five that change
+ * The forbidden shelf: manual weapons, automatic attacks and passives that change
  * how Liv fights. None of them can be bought or drawn. Each is won by a deed, and the card joins the
  * deck in the very run where the deed is done.
  *
@@ -13,7 +16,7 @@ import type { PathId } from './refinement.ts'
 export type SealedWeapon = Extract<WeaponId, 'flame' | 'nailer' | 'mortar' | 'lantern' | 'censer'>
 export type SealedPower = Extract<SurvivorPowerId, 'ravens' | 'hands' | 'totem' | 'hexes' | 'bell'>
 export type SealedPassive = 'cornered' | 'splinters' | 'hourglass' | 'tooth' | 'momentum'
-export type SealedCard = SealedWeapon | SealedPower | SealedPassive
+export type SealedCard = SealedWeapon | SealedPower | SealedPassive | AutoRelic | TerrainId | Omen
 
 export const SEALED_MANUALS: (CardDefinition & { id: SealedWeapon })[] = [
   {
@@ -126,10 +129,13 @@ export const SEALED_PASSIVES: (CardDefinition & { id: SealedPassive })[] = [
     kind: 'stat',
   },
 ]
+export const WILD_POWERS = [...AUTO_RELICS, ...TERRAIN_CARDS]
 export const SEALED: readonly (CardDefinition & { id: SealedCard })[] = [
   ...SEALED_MANUALS,
   ...SEALED_POWERS,
+  ...WILD_POWERS,
   ...SEALED_PASSIVES,
+  ...OMENS,
 ]
 export const SEALED_IDS = SEALED.map((c) => c.id)
 export const isSealed = (id: string): id is SealedCard => SEALED_IDS.some((k) => k === id)
@@ -180,6 +186,21 @@ export const DEEDS: readonly Deed[] = [
   { card: 'censer', count: 'trials', goal: 4, text: 'Win 4 trials' },
   { card: 'bell', count: 'wardens', goal: 3, text: 'Defeat 3 Wardens' },
   { card: 'hourglass', count: 'seconds', goal: 3600, text: 'Fight for an hour in all' },
+  { card: 'bramble', count: 'field', goal: 12, text: 'Use the terrain to kill 12 foes' },
+  { card: 'bonefan', count: 'dead', goal: 35, text: 'Put 35 of the dead back to rest' },
+  { card: 'mire', count: 'seconds', goal: 720, text: 'Survive 12 minutes across runs' },
+  { card: 'sunwheel', count: 'chain', goal: 55, text: 'Reach a chain of 55' },
+  { card: 'geyser', count: 'burned', goal: 75, text: 'Burn 75 foes to death' },
+  { card: 'scarab', count: 'chests', goal: 9, text: 'Open 9 war chests' },
+  { card: 'frostchain', count: 'champions', goal: 10, text: 'Defeat 10 champions' },
+  { card: 'avalanche', count: 'trials', goal: 6, text: 'Win 6 trials' },
+  { card: 'sundial', count: 'powers', goal: 900, text: 'Fell 900 foes with automatic powers' },
+  { card: 'runeshell', count: 'chests', goal: 3, text: 'Open 3 war chests' },
+  { card: 'edgewatch', count: 'flyers', goal: 38, text: 'Bring down 38 flyers' },
+  { card: 'wildspark', count: 'bullets', goal: 420, text: 'Fell 420 foes with guns' },
+  { card: 'crossbrand', count: 'powers', goal: 200, text: 'Fell 200 foes with automatic powers' },
+  { card: 'galeheart', count: 'champions', goal: 11, text: 'Defeat 11 champions' },
+  { card: 'prismray', count: 'wardens', goal: 5, text: 'Defeat 5 Wardens' },
 ]
 export const deedFor = (card: string) => DEEDS.find((d) => d.card === card)
 /** The deed that came closest without being done, and how far this run carried it. */
@@ -193,7 +214,7 @@ export function closestDeed(
     if (owned(deed.card)) continue
     const from = Math.min(deed.goal, before[deed.count] ?? 0)
     const to = Math.min(deed.goal, after[deed.count] ?? 0)
-    if (to > from && (!best || to / deed.goal > best.to / best.deed.goal)) best = { deed, from, to }
+    if (to > from && to < deed.goal && (!best || to / deed.goal > best.to / best.deed.goal)) best = { deed, from, to }
   }
   return best
 }
@@ -250,7 +271,8 @@ const TAU = Math.PI * 2
 
 /** What the fight lends the shelf. */
 export interface Ground {
-  form?(id: SealedPower | 'mortar'): boolean
+  form?(id: SurvivorPowerId | 'mortar'): boolean
+  readonly live: boolean
   readonly tick: number
   readonly area: number
   readonly player: { x: number; y: number }
@@ -260,9 +282,9 @@ export interface Ground {
   free(x: number, y: number, radius: number): boolean
   tuned(id: SurvivorPowerId, slot: number): boolean
   fused(id: string): boolean
-  strike(foe: Enemy, damage: number, id: SealedPower | 'shock', element: ElementId, dx: number, dy: number): void
+  strike(foe: Enemy, damage: number, id: SurvivorPowerId | 'shock', element: ElementId, dx: number, dy: number): void
   sign(
-    id: SealedPower,
+    id: SurvivorPowerId,
     x: number,
     y: number,
     radius: number,

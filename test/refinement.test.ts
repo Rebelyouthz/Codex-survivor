@@ -43,7 +43,7 @@ test('all guns get a signature, those with a barrel a limited fork, and Split Sh
     s['pathRanks'][card.id] = { fork: 1 }
     const before = s.player.magazine
     s.step(fire)
-    if (card.id === 'sunspike') {
+    if (card.id === 'sunspike' || card.id === 'longbow') {
       assert.equal(s.player.magazine, before)
       for (let frame = 0; frame < 12; frame++) s.step({ ...fire, attack: false })
     }

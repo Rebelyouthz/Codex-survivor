@@ -1,3 +1,10 @@
+import {
+  OMENS, OmenState, type Omen, isOmen, markTicks, shellNeed, sparkNeed, sparkGain, sparkHaste,
+  gustWait, omenMetric, omenDetails,
+} from './omenCards.ts'
+import { aimArcana, arcaneFacts, arcaneStats, isArcanum, learnedCards, type Arcanum } from './arcana.ts'
+import { isTerrainPower, TerrainPowers } from './terrainPowers.ts'
+import { fieldWeaponCards, fieldSpecs, fieldSpecials, fieldVolley, fieldSpecial, isFieldWeapon, isArchery, arrowName, type FieldWeapon } from './fieldWeapons.ts'
 import { MAX_PASSES, isBullet, pierceBonus, remainingEnergy } from './penetration.ts'
 import { perfectCast, spellTargets, spellCooldown, type SpellId } from './spells.ts'
 import { WoundTrack, armRemaining, followUp } from './woundTrack.ts'
@@ -108,6 +115,7 @@ import {
 import { skyDamage, skyWait, orbitRadius, grains, beeTime, beeRange, grainReach, Sky, type SkyId } from './eclipse.ts'
 import { fused, unisons, combinedAuto } from './mastery.ts'
 import { claw, inClaw } from './hunt.ts'
+import { AutoRelics, isAutoRelic } from './autoRelics.ts'
 import {
   Arsenal,
   DEEDS,
@@ -115,6 +123,7 @@ import {
   SEALED_MANUALS,
   SEALED_PASSIVES,
   SEALED_POWERS,
+  WILD_POWERS,
   emptyTally,
   isSealed,
   reached,
@@ -205,6 +214,7 @@ export const CAMPAIGN_RADIUS = 39
 export const isSolar = (id: string): id is 'sunspike' | 'foldbow' | 'glassgun' =>
   id === 'sunspike' || id === 'foldbow' || id === 'glassgun'
 export type WeaponId =
+  | FieldWeapon
   | 'flame'
   | 'nailer'
   | 'mortar'
@@ -230,6 +240,8 @@ export type WeaponId =
 export type ElementId = 'physical' | 'fire' | 'ice' | 'poison' | 'electric'
 export type AmmoId = 'standard' | 'hollow' | 'dumdum' | 'armor' | ElementId
 export type SurvivorPowerId =
+  | 'sunwheel' | 'bonefan' | 'frostchain' | 'scarab' | 'prismray'
+  | 'bramble' | 'geyser' | 'sundial' | 'mire' | 'avalanche'
   | 'ravens'
   | 'hands'
   | 'totem'
@@ -260,6 +272,7 @@ export type EventType =
   | 'embers'
   | 'host'
   | 'attack'
+  | 'drawBow'
   | 'pet'
   /** What a full set of clothing does: the horn, the husk, the refusal. */
   | 'garb'
@@ -532,6 +545,9 @@ export interface Enemy {
   bug?: Bug
   /** Tick until which the black sand runs for it. */
   slowed?: number
+  /** Absolute expiries for Gale Heart and Crossbrand, cleared when a body is reused. */
+  gustUntil?: number
+  crossUntil?: number
   /** Nails that stand in it. */
   nails?: number
   /** Tick until which the bell still rings in it: every blow counts for more. */
@@ -644,6 +660,7 @@ export const RUNE_GRADE: Record<EnemyKind, number> = {
 const LUCKY_RUNE = 0.03
 /** How hard each weapon and power throws what a foe drops, from 0 to 1. */
 const THROW: Record<WeaponId | PowerEffectId, number> = {
+  longbow:.42, crossbow:.67, revolver:.53, blunderbuss:.8, chakram:.51, railgun:.92, repeater:.45,
   sun: 0.5,
   sunspike: 0.87,
   foldbow: 0.42,
@@ -665,6 +682,8 @@ const THROW: Record<WeaponId | PowerEffectId, number> = {
   lantern: 0.4,
   censer: 0.92,
   ravens: 0.42,
+  sunwheel: .61, bonefan: .46, frostchain: .37, scarab: .22, prismray: .55,
+  bramble: .24, geyser: .79, sundial: .51, mire: .19, avalanche: .89,
   hands: 0.2,
   totem: 0.34,
   hexes: 0.8,
@@ -696,6 +715,8 @@ const DROP_BOUNCE = 0.36
 const DROP_FRICTION = 0.58
 const DROP_START = 0.8
 export interface CombatEvent {
+  volleySize?: number
+  shotForce?: number
   /** XP after collecting this rune, before opening the level-up hand. */
   xpFill?: number
   /** Signed yaw in rig space. Undefined means the second barrel stayed quiet. */
@@ -747,6 +768,7 @@ export interface CombatEvent {
   exitZ?: number
   powerId?: PowerEffectId
   halfWidth?: number
+  drains?: Point[]
   powerPhase?: 'cast' | 'impact'
   feat?: FeatId
 }
@@ -801,6 +823,7 @@ interface WeaponSpec {
 }
 
 export const WEAPON_SPECS: Readonly<Record<WeaponId, WeaponSpec>> = {
+  ...fieldSpecs,
   sun: { damage: 32, cadence: 0.48, magazine: 6, reserve: 60, reload: 0.81, velocity: 22, pellets: 1, spread: 0 },
   sunspike: { damage: 46, cadence: 0.78, magazine: 4, reserve: 52, reload: 1.04, velocity: 28, pellets: 1, spread: 0 },
   foldbow: { damage: 24, cadence: 0.35, magazine: 9, reserve: 99, reload: 0.94, velocity: 32, pellets: 1, spread: 0 },
@@ -991,8 +1014,11 @@ const SURVIVOR_POWERS: readonly SurvivorPowerId[] = [
   'totem',
   'hexes',
   'bell',
+  'sunwheel', 'bonefan', 'frostchain', 'scarab', 'prismray',
+  'bramble', 'geyser', 'sundial', 'mire', 'avalanche',
 ]
 export const SPECIALS: Record<WeaponId, [string, string, string]> = {
+  ...fieldSpecials,
   flame: ['Backdraft', 'Fire Fan', 'Dragon Circle'],
   nailer: ['Three Nails', 'Iron Fan', 'Crown of Nails'],
   mortar: ['Twin Shells', 'Plague Line', 'Drowned Field'],
@@ -1132,6 +1158,7 @@ export const MANUALS: (CardDefinition & { id: WeaponId })[] = [
     kind: 'manual',
   },
   ...SEALED_MANUALS,
+  ...fieldWeaponCards,
 ]
 export const EXTRAS: CardDefinition[] = [
   {
@@ -1524,11 +1551,14 @@ export const CARDS: readonly CardDefinition[] = [
   },
 ]
 
-/** Everything that takes one of the passive slots. Synergies come on top. */
+/** Cards drawn from collections. The school is separate from vault loot. */
+const collectionCards = [...VAULT, ...learnedCards]
+
 /** How many cards of the ground may work at once. They take no place from powers or passives. */
 export const GROUND_SLOTS = 2
 export const isField = (id: string) => FIELD_CARDS.some((c) => c.id === id)
-const PASSIVES = [...CARDS, ...BALLISTICS, ...EXTRAS, ...VAULT, ...SEALED_PASSIVES].filter(
+/** Everything that takes one of the passive slots. Synergies come on top. */
+const PASSIVES = [...CARDS, ...BALLISTICS, ...EXTRAS, ...VAULT, ...SEALED_PASSIVES, ...OMENS].filter(
   (c) => c.kind === 'stat' || c.kind === 'weapon',
 )
 
@@ -2093,7 +2123,7 @@ export class CombatSim {
   private gem(kind: number, weapon: WeaponId | 'enemy' = this.currentWeapon) {
     return (this.origin.bodyGems?.[kind] ?? 0) + (weapon === 'enemy' ? 0 : (this.origin.stones?.[weapon]?.[kind] ?? 0))
   }
-  private ammoFor(id: WeaponId | 'enemy') {
+  ammoFor(id: WeaponId | 'enemy') {
     if (id === 'enemy') return 'standard'
     return this.origin.weaponAmmo?.[id] ?? this.origin.ammo ?? 'standard'
   }
@@ -2121,6 +2151,8 @@ export class CombatSim {
     sandclock: 16,
     scythe: 26,
     ravens: 24,
+    sunwheel: 20, bonefan: 12, frostchain: 30, scarab: 25, prismray: 18,
+    bramble: 23, geyser: 26, sundial: 29, mire: 32, avalanche: 34,
     hands: 40,
     totem: 30,
     hexes: 10,
@@ -2128,6 +2160,8 @@ export class CombatSim {
   }
   /** The blades around Liv and the scythe in her wake, for the fight and the picture alike. */
   readonly arsenal = new Arsenal()
+  readonly terrainPowers = new TerrainPowers()
+  readonly autoRelics = new AutoRelics()
   readonly flies: Flies
   /** The last map's host: his acts, and everything of his that burns. */
   readonly host: Host
@@ -2160,6 +2194,8 @@ export class CombatSim {
     sandclock: 1,
     scythe: 1,
     ravens: 1,
+    sunwheel: 1, bonefan: 1, frostchain: 1, scarab: 1, prismray: 1,
+    bramble: 1, geyser: 1, sundial: 1, mire: 1, avalanche: 1,
     hands: 1,
     totem: 1,
     hexes: 1,
@@ -2269,7 +2305,7 @@ export class CombatSim {
       this.freshCard = card.id
       const event = this.emit('unsealed', this.player.x, this.player.y, 1.2)
       if (event) event.message = card.id
-      return
+      // A single coin pile or chain can pass multiple discovery thresholds.
     }
   }
 
@@ -2279,8 +2315,15 @@ export class CombatSim {
       (this.frostFields.some((f) => Math.hypot(f.x - foe.x, f.y - foe.y) < 2.4) ? 0.78 : 1) *
       (foe.bridgeUntil && this.tick < foe.bridgeUntil ? 0.85 : 1) *
       (frosted(foe) ? 0.52 - 0.03 * this.pathRank('winter-gift','p3') : 1) *
+      (this.tick < (foe.gustUntil ?? 0) ? .6 : 1) *
       (this.tick < (foe.slowed ?? 0) ? (foe.kind === 'boss' ? 0.7 : 0.34 - 0.05 * this.pathRank('hourglass', 'p3')) : 1)
     )
+  }
+
+  private readonly omens = new OmenState()
+  private omenCue(id: Omen, radius: number, x = this.player.x, y = this.player.y) {
+    const event = this.emit('power', x, y, .14, radius)
+    if (event) event.source = id
   }
 
   /** What the passives of the shelf keep an eye on. */
@@ -3498,6 +3541,7 @@ export class CombatSim {
     if (!this.passage?.advance()) return false
     this.phase++
     this.arsenal.clear()
+    this.terrainPowers.clear()
     this.clearForms()
     for (let i = this.activeProjectiles.length - 1; i >= 0; i--)
       this.releaseProjectile(i, this.activeProjectiles[i], true)
@@ -3571,7 +3615,7 @@ export class CombatSim {
     this.counted = options.deeds ?? {}
     this.sealed =
       options.profileLevel !== undefined && !this.pursuit
-        ? DEEDS.filter((deed) => !this.discoveries.some((d) => d.id === deed.card))
+        ? DEEDS.filter((deed) => !this.discoveries.some((d) => d.id === deed.card)).sort((a,b) => a.goal-b.goal)
         : []
     this.favorite = options.favorite
     this.bonuses = options.bonuses ?? {}
@@ -3685,6 +3729,16 @@ export class CombatSim {
       sandclock: this.normalizePowerLevel(powers?.sandclock ?? 0),
       scythe: this.normalizePowerLevel(powers?.scythe ?? 0),
       ravens: this.normalizePowerLevel(powers?.ravens ?? 0),
+      sunwheel: this.normalizePowerLevel(powers?.sunwheel ?? 0),
+      bonefan: this.normalizePowerLevel(powers?.bonefan ?? 0),
+      frostchain: this.normalizePowerLevel(powers?.frostchain ?? 0),
+      scarab: this.normalizePowerLevel(powers?.scarab ?? 0),
+      prismray: this.normalizePowerLevel(powers?.prismray ?? 0),
+      bramble: this.normalizePowerLevel(powers?.bramble ?? 0),
+      geyser: this.normalizePowerLevel(powers?.geyser ?? 0),
+      sundial: this.normalizePowerLevel(powers?.sundial ?? 0),
+      mire: this.normalizePowerLevel(powers?.mire ?? 0),
+      avalanche: this.normalizePowerLevel(powers?.avalanche ?? 0),
       hands: this.normalizePowerLevel(powers?.hands ?? 0),
       totem: this.normalizePowerLevel(powers?.totem ?? 0),
       hexes: this.normalizePowerLevel(powers?.hexes ?? 0),
@@ -4107,7 +4161,7 @@ export class CombatSim {
       if (input.attack && !this.oneHand && this.currentWeapon === 'katana')
         this.sword.sample(this.tick, this.player.aimX, this.player.aimY, this.skills)
       const firing = this.oneHand ? auto : input.attack
-      if (this.currentWeapon !== 'sunspike' || this.player.reloadTimer > 0) this.drawingSince = -1
+      if ((this.currentWeapon !== 'sunspike' && this.currentWeapon !== 'longbow') || this.player.reloadTimer > 0) this.drawingSince = -1
       if (firing || this.drawingSince >= 0) {
         this.attack()
         if (this.currentWeapon === 'katana') this.nextBladeStep = this.katanaChain + 1
@@ -4420,6 +4474,7 @@ export class CombatSim {
     if (objective.kind === 'passage') {
       this.phase++
       this.arsenal.clear()
+      this.terrainPowers.clear()
       this.clearForms()
       this.sectorStarted = this.elapsed
       this.player.invulnerable = 2.4
@@ -4534,6 +4589,7 @@ export class CombatSim {
     event.element = element
     event.zone = zone
     event.leftYaw = undefined
+    event.volleySize = event.shotForce = undefined
     event.primed = false
     event.hunter = event.gilded = false
     event.breed = event.guise = event.strike = event.bug = undefined
@@ -4556,6 +4612,7 @@ export class CombatSim {
     event.spiderLeg = event.missingLegs = undefined
     event.practiceDummy = false
     event.powerId = undefined
+    event.drains = undefined
     event.halfWidth = undefined
     event.powerPhase = undefined
     this.eventPool[index] = event
@@ -4773,20 +4830,8 @@ export class CombatSim {
     const sand = this.cardLevel('hourglass')
     if (sand) {
       const reach = (5.5 + 0.65 * this.pathRank('hourglass', 'p2')) * this.area
-      this.emit(
-        'power',
-        player.x,
-        player.y,
-        0.1,
-        reach,
-        0,
-        0,
-        this.currentWeapon,
-        'electric',
-        'core',
-        undefined,
-        'hourglass',
-      )
+      const cue = this.emit('power',player.x,player.y,.1,reach,0,0,this.currentWeapon,'electric')
+      if (cue) cue.source = 'hourglass'
       const duration = 1 + 0.25 * this.weight('hourglass') + 0.5 * Number(fused(this.cardLevels, 'hourglass'))
       const until = this.tick + Math.round(60 * (duration + 0.2 * this.pathRank('hourglass', 'p1')))
       let caught = false
@@ -5285,8 +5330,11 @@ export class CombatSim {
     // Buffer a tap through the wind-up. While held, wind up the next shot
     // inside the existing recovery period so rate bonuses still count.
     if (weapon === 'glassgun' && this.glassHeat === 100) return
-    if (weapon === 'sunspike') {
-      if (this.drawingSince < 0) this.drawingSince = this.tick
+    if (weapon === 'sunspike' || weapon === 'longbow') {
+      if (this.drawingSince < 0) {
+        this.drawingSince = this.tick
+        if (weapon==='longbow') this.emit('drawBow', this.player.x, this.player.y, .9)
+      }
       if (this.spearCharge < 1) return
       this.drawingSince = -1
     }
@@ -5312,7 +5360,7 @@ export class CombatSim {
       this.cadenceDebt[weapon] = exact < 1 ? 0 : ticks - exact
       this.attackTimer = Math.max(1, exact) * STEP
     }
-    if (weapon === 'sunspike') this.attackTimer = Math.max(STEP, this.attackTimer - 12 * STEP)
+    if (weapon === 'sunspike' || weapon === 'longbow') this.attackTimer = Math.max(STEP, this.attackTimer - 12 * STEP)
     this.attackDuration = this.attackTimer
     const counter = this.counterTimer > 0
     this.counterTimer = 0
@@ -5453,8 +5501,11 @@ export class CombatSim {
         if (this.prestige.rank && ++this.volleys % 6 === 0) arc = damage * (double ? 2 : 1.75) * 0.35
       }
     }
+    const volley = isFieldWeapon(weapon)
+      ? fieldVolley(weapon, this.pathRank(weapon, 'signature'), this.hasForm(weapon), !this.magazines[weapon])
+      : undefined
     const pellets =
-      spec.pellets +
+      (volley?.count ?? spec.pellets) +
       (weapon === 'shard' ? this.pathRank(weapon, 'signature') : 0) +
       Number(weapon === 'shotgun' && fused(this.cardLevels, weapon)) +
       (weapon === 'lantern' ? this.pathRank(weapon, 'signature') + Number(fused(this.cardLevels, weapon)) : 0) +
@@ -5464,6 +5515,10 @@ export class CombatSim {
     // A personal fork has its own slot. Split Shot adds at most 1–3 further
     // side shots. Its later ranks add damage, not more simulations.
     const extras = Math.min(split, sideLimit(weapon)) + fork
+    if (strikeEvent && volley) {
+      strikeEvent.volleySize = pellets + extras
+      strikeEvent.shotForce = damage * volley.hit
+    }
     for (let i = 0; i < extras; i++) {
       const side = i % 2 === 0 ? 1 : -1
       const strength = (sidePercent(weapon) + (i < fork ? 0 : 4 * this.weight('split') + 5 * this.pathRank('split', 'p1'))) / 100
@@ -5514,7 +5569,10 @@ export class CombatSim {
     const count = cut?.count ?? remaining
     for (let i = 0; i < count; i += 1) {
       const spread =
-        scatterAngle(i, count, spec.pellets, spec.spread, this.random()) *
+        (isArchery(weapon) && count > 1
+          ? (2*i/(count-1)-1)*spec.spread
+          : scatterAngle(i, count, spec.pellets, spec.spread, this.random())) *
+        (volley?.spread ?? 1) *
         (indexed ? 0.65 : 1) *
         (this.tick < this.steadyUntil ? 0.15 : 1) *
         (weapon === 'shard' ? 1 - 0.32 * this.pathRank(weapon, 'technique') : 1) *
@@ -5543,7 +5601,7 @@ export class CombatSim {
               (1 - 0.28 * this.pathRank(weapon, 'signature'))
             : spread) *
             (cut?.width ?? 1),
-        damage * (cut?.hit ?? 1),
+        damage * (cut?.hit ?? volley?.hit ?? 1),
         weapon,
         this.attackElement,
       )
@@ -5666,6 +5724,18 @@ export class CombatSim {
         const offset = i - (n - 1) / 2
         if (weapon === 'mortar') this.layShell(aimX, aimY, tier === 3 ? offset * 2.2 : 0, tier < 3 ? offset * 2.2 : 0)
         this.fireFriendly(angle + offset * (weapon === 'mortar' ? 0 : 0.42), damage * 1.15, weapon, element, true)
+      }
+      return
+    }
+    if (isFieldWeapon(weapon)) {
+      const fan = fieldSpecial(weapon, tier)
+      if (specialEvent) {
+        specialEvent.volleySize = fan.count
+        specialEvent.shotForce = damage * fan.hit
+      }
+      for (let i=0; i<fan.count; i++) {
+        const direction = angle + (i - (fan.count - 1) / 2) * fan.step
+        this.fireFriendly(direction, damage * fan.hit, weapon, element, true)
       }
       return
     }
@@ -6229,6 +6299,28 @@ export class CombatSim {
       const reach = (1 + 0.04 * this.strength('horizon') + 0.05 * this.pathRank('horizon', 'p1')) * (weapon === 'viper' ? 1 + 0.25 * art : 1)
       projectile.vx *= reach
       projectile.vy *= reach
+      if (isFieldWeapon(weapon)) {
+        const signature = this.pathRank(weapon, 'signature')
+        if (weapon === 'longbow') projectile.hitsRemaining += art
+        if (weapon === 'crossbow') {
+          projectile.hitsRemaining += 2 + signature
+          projectile.radius += .04 * art
+        }
+        if (weapon === 'blunderbuss') projectile.life = .28 + .10 * art
+        if (weapon === 'chakram') {
+          projectile.radius = .21 + .07 * signature
+          projectile.hitsRemaining += 2 + art
+        }
+        if (weapon === 'railgun') {
+          projectile.hitsRemaining += 3 + signature
+          projectile.radius += .05 * art
+        }
+        if (weapon === 'revolver' || weapon === 'repeater') {
+          const multiplier = 1 + .3 * art
+          projectile.vx *= multiplier
+          projectile.vy *= multiplier
+        }
+      }
       if (weapon === 'harpoon') {
         projectile.radius = 0.12 * (1 + 0.35 * art)
         projectile.hitsRemaining += 2 + 2 * this.pathRank(weapon, 'signature') + Number(fusion)
@@ -7622,7 +7714,7 @@ export class CombatSim {
     enemy.statusElement = 'physical'
     enemy.chill = 0
     enemy.held = 0
-    enemy.nails = enemy.rung = enemy.slowed = 0
+    enemy.nails = enemy.rung = enemy.slowed = enemy.gustUntil = enemy.crossUntil = 0
     enemy.wound = 0
     enemy.tracks?.clear()
     enemy.armCut = 1
@@ -8516,6 +8608,35 @@ export class CombatSim {
         impact *= 1 + 0.04 * this.pathRank('reserve-core', 'p2') +
           (this.cardLevel(contact.powerId) >= 5 ? 0.06 * this.pathRank('reserve-core', 'p4') : 0)
     }
+    // A volley may spend only one brand and claim only one opening hit.
+    // Apply both before the shared Warden damage cap. Poison ticks and
+    // environmental strikes cannot claim a direct weapon bonus.
+    if (impact > 0 && !enemy.practiceDummy && !enemy.gilded && (this.cardLevels.crossbrand || this.cardLevels.edgewatch)) {
+      if (contact?.powerId) {
+        if (this.cardLevels.crossbrand && contact.powerId !== 'shock' && this.powerLevels[contact.powerId] > 0)
+          enemy.crossUntil = this.tick + markTicks(this.pathRanks.crossbrand)
+      } else if (weapon !== 'enemy' && (source === weapon || source === 'air' || source === 'launch')) {
+        if (this.tick < (enemy.crossUntil ?? 0)) {
+          impact *= 1 + this.omens.spend(enemy,this.weight('crossbrand'),this.pathRanks.crossbrand) / 100
+          this.charge = Math.min(12,this.charge + .2 * this.pathRank('crossbrand','p5'))
+          if (this.tick >= this.omens.markCue) {
+            this.omens.markCue = this.tick + 12
+            this.omenCue('crossbrand',enemy.radius,enemy.x,enemy.y)
+          }
+        }
+        if (this.cardLevels.edgewatch && enemy.health >= enemy.maxHealth) {
+          const bonus = this.omens.ambush(enemy,this.player.x,this.player.y,zone === 'head',
+            this.weight('edgewatch'),this.pathRanks.edgewatch)
+          if (bonus) {
+            impact *= 1 + bonus / 100
+            if (this.tick >= this.omens.hawkCue) {
+              this.omens.hawkCue = this.tick + 12
+              this.omenCue('edgewatch',enemy.radius,enemy.x,enemy.y)
+            }
+          }
+        }
+      }
+    }
     if (this.sky.mark.left) impact *= 1 + this.sky.armorBonus(enemy)
     if (this.tick < (enemy.slowed ?? 0)) impact *= 1 + 0.05 * this.pathRank('hourglass', 'p4')
     if (enemy.rung && this.tick < enemy.rung) impact *= 1.12
@@ -9045,6 +9166,18 @@ export class CombatSim {
     // Siphon has its own six-kill cadence even when Quick pulse is equipped.
     if (this.kills % 6 === 0 && this.skills.includes('siphon'))
       this.player.health = Math.min(this.player.maxHealth, this.player.health + 3)
+    if (this.canSpecial && this.cardLevels.wildspark && this.omens.defeat(enemy,this.pathRanks.wildspark)) {
+      const weight = this.weight('wildspark'), mods = this.pathRanks.wildspark
+      this.charge = Math.min(12, this.charge + sparkGain(weight,mods))
+      this.player.specialCooldown = Math.max(0, this.player.specialCooldown - sparkHaste(weight,mods))
+      this.player.guard = Math.min(this.player.maxGuard, this.player.guard + 3 * (mods?.p5 ?? 0))
+      // A single area hit may complete many streaks. Keep each reward
+      // but let overlapping sparks share one short visual and sound.
+      if (this.tick >= this.omens.sparkCue) {
+        this.omens.sparkCue = this.tick + 12
+        this.omenCue('wildspark', .88)
+      }
+    }
     if (this.cardLevels.vamp && this.kills % (6 - this.pathRank('vamp', 'p2')) === 0) {
       const p = this.player
       const rescue = p.health < p.maxHealth * 0.3 ? 4 * this.pathRank('vamp', 'p4') : 0
@@ -9383,9 +9516,29 @@ export class CombatSim {
         return
       }
     }
+    if (damage > 0 && this.omens.shell) {
+      const block = this.omens.block(this.weight('runeshell'),player.health < player.maxHealth*.4,this.pathRanks.runeshell)
+      damage = Math.max(0,damage-block)
+      this.emit('surge', player.x, player.y, .18, 1.2)
+      if (!damage) {
+        player.invulnerable = .44
+        return
+      }
+    }
     const health = player.health
     if (damage > 0) this.contactTick = this.tick
     player.health = Math.max(this.pursuit || this.rite.id === 'bloodmoon' ? 1 : 0, player.health - damage)
+    if (player.health < health) {
+      this.omens.streak = 0
+      if (this.cardLevels.galeheart && player.health > 0) {
+        const radius = this.omens.gust(this.tick,player.x,player.y,this.activeEnemies,
+          this.weight('galeheart'),this.pathRanks.galeheart)
+        if (radius) {
+          this.omenCue('galeheart',radius)
+          player.dashCooldown = Math.max(0, player.dashCooldown - .2 * this.pathRank('galeheart','p5'))
+        }
+      }
+    }
     player.invulnerable = 0.44
     this.combo = Math.floor(this.combo / 2)
     this.multiplier = Math.max(1, this.multiplier - 2)
@@ -9718,6 +9871,10 @@ export class CombatSim {
       }
       let found: Spoils['finds'][number] | undefined
       if (pickup.kind === 'xp') {
+        if (this.cardLevels.runeshell && this.omens.gather(pickup.value,this.pathRanks.runeshell)) {
+          this.player.guard = Math.min(this.player.maxGuard, this.player.guard + 3 * this.pathRank('runeshell','p5'))
+          this.omenCue('runeshell',.83)
+        }
         if (this.pathRank('field', 'p4') && ++this.fieldRunes % 10 === 0) this.xp += this.pathRank('field', 'p4')
         if (pickup.value >= 12) this.xp += this.pathRank('scavenger', 'p2')
         if (this.pathRank('scavenger', 'p5') && ++this.forageRunes % 12 === 0)
@@ -9950,6 +10107,18 @@ export class CombatSim {
       out.phase = 'count'
       out.total = this.faultThreshold
       out.left = Math.min(out.total, this.kills - this.nextFault)
+    } else if (id === 'wildspark') {
+      out.phase = 'count'
+      out.left = this.omens.streak
+      out.total = sparkNeed(this.pathRanks.wildspark)
+    } else if (id === 'runeshell') {
+      out.phase = 'count' // A full ring stays lit until hit. There is no countdown.
+      out.total = shellNeed(this.pathRanks.runeshell)
+      out.left = this.omens.shell ? out.total : this.omens.runes
+    } else if (id === 'galeheart') {
+      out.left = Math.max(0, this.omens.gustReady - this.tick) * STEP
+      out.total = gustWait(this.pathRanks.galeheart) * STEP
+      out.phase = out.left > 0 ? 'wait' : 'ready'
     } else if (id === 'momentum') {
       out.phase = this.stride >= 1 ? 'active' : this.stride > 0 ? 'count' : 'ready'
       out.left = this.stride >= 1 ? 1 : Math.floor(this.stride * 5)
@@ -10216,6 +10385,55 @@ export class CombatSim {
     const event = this.emit('action-miss', this.player.x, this.player.y, 0)
     if (event) event.message = reason
   }
+  private castArcana(id: Arcanum, weight: number) {
+    const p = this.player
+    if (id === 'boltstep' && (this.dashTimer > 0 || this.stabTick > 0 || this.lungeTicks > 0))
+      return this.actionMiss('Finish your movement first')
+    const stats = arcaneStats(id, weight, this.pathRank(id, 'p1'), this.pathRank(id, 'p2'),
+      this.pathRank(id, 'p3'), this.pathRank(id, 'p4'))
+    const cast = aimArcana(id, stats, p, this.activeEnemies, this.arenaRadius, this.origin.blastBlocked)
+    if (!cast) return this.actionMiss(id === 'boltstep' ? 'Aim into clear ground' :
+      id === 'emberfan' ? 'Aim at a nearby enemy' : 'No visible enemy within ' + value(stats.reach) + ' m')
+    const powerId = id === 'emberfan' ? 'aura' : id === 'rimegate' ? 'nova' : id === 'witchfire' ? 'rift' : 'shock'
+    const element = id === 'emberfan' ? 'fire' : id === 'rimegate' ? 'ice' : id === 'witchfire' ? 'physical' : 'electric'
+    this.relicCharge = 0
+    const event = this.emit('power', cast.x, cast.y, .15, id === 'starfall' ? stats.shape : stats.reach,
+      p.aimX, p.aimY, this.currentWeapon, element)
+    if (event) {
+      event.source = id
+      if (id === 'emberfan') event.halfWidth = stats.shape * Math.PI / 360
+      if (id === 'boltstep') event.halfWidth = stats.shape / 2
+      if (id === 'witchfire') event.drains = cast.targets.map(({ foe }) => ({ x: foe.x, y: foe.y }))
+    }
+    if (id === 'boltstep') {
+      p.x = cast.x
+      p.y = cast.y
+      this.moveVX = this.moveVY = 0
+      p.invulnerable = Math.max(p.invulnerable, stats.bonus)
+      this.footprints.reset()
+    }
+    let struck = 0
+    for (const { foe, generation, damage, dx, dy } of cast.targets) {
+      if (this.status !== 'active' || this.finale) break
+      if (!foe.active || foe.generation !== generation) continue
+      const hp = foe.health
+      this.hit(foe, damage * this.damageScale, this.currentWeapon, element, dx, dy, 'core', 'spell', { powerId })
+      if (foe.generation === generation && foe.health >= hp) continue
+      struck++
+      if (!foe.active || foe.generation !== generation) continue
+      if (id === 'emberfan' && foe.statusElement === 'fire') foe.statusTime += stats.bonus
+      if (id === 'rimegate') {
+        foe.chill = Math.max(foe.chill, stats.shape)
+        if (foe.kind !== 'boss' && foe.breed !== 'king') {
+          foe.held = Math.max(foe.held, stats.shape)
+          foe.telegraph = 0
+          if (foe.breed) foe.strike = undefined
+        }
+      }
+    }
+    if (id === 'witchfire') p.health = Math.min(p.maxHealth, p.health + struck * stats.bonus)
+    if (id === 'rimegate' && struck) p.guard = Math.min(p.maxGuard, p.guard + stats.bonus)
+  }
   private stepAction(input: InputFrame) {
     const id = this.action!,
       p = this.player,
@@ -10232,6 +10450,7 @@ export class CombatSim {
       dx = 0,
       dy = 0,
       r = 1
+    if (isArcanum(id)) return this.castArcana(id, weight)
     if (id === 'flareguard') {
       r = flashRadius(weight) + 0.5 * this.pathRank(id, 'p1')
       if (!flash(this.activeProjectiles, p, r, 1 + 0.12 * this.pathRank(id, 'p2')))
@@ -10464,6 +10683,7 @@ export class CombatSim {
     this.delayed.push({ at: this.tick + frames, run })
   }
   private clearForms() {
+    this.autoRelics.clear()
     this.footprints.reset()
     this.sky.clear()
     this.weaver.clear()
@@ -10609,7 +10829,9 @@ export class CombatSim {
     this.reap()
     if (this.status !== 'active') return
     this.arsenal.step(this.sealedLevel, this.enemies, this.ground)
-    if (this.status !== 'active') return
+    if (this.autoRelics.active.length) this.autoRelics.step(this.ground)
+    if (this.terrainPowers.active.length) this.terrainPowers.step(this.ground)
+    if (this.status !== 'active' || this.finale) return
 
     for (const id of SURVIVOR_POWERS) {
       const level = powerWeight(this.powerLevels[id])
@@ -10619,12 +10841,20 @@ export class CombatSim {
       if (id === 'lodestar' || id === 'sandclock' || id === 'sunbee') {
         if (!this.castSky(id, level)) continue
         this.nextPowerTick[id] = this.tick + skyWait(id, level)
+      } else if (isAutoRelic(id)) {
+        const wait = this.autoRelics.cast(id, this.powerLevels[id], this.ground)
+        if (!wait) continue
+        this.nextPowerTick[id] = this.tick + wait
       } else if (id === 'ravens' || id === 'hands' || id === 'totem' || id === 'hexes' || id === 'bell') {
         // Out of danger the flock stays with her and the bell keeps its breath.
         if (id === 'bell' && !this.nearestEnemy(player.x, player.y, 6.5)) continue
         const wait = this.arsenal.cast(id, level, this.powerLevels[id], this.ground)
         if (wait === undefined) continue
         this.nextPowerTick[id] = this.tick + Math.max(12, Math.round(wait))
+      } else if (isTerrainPower(id)) {
+        const wait = this.terrainPowers.cast(id, level, this.ground)
+        if (!wait) continue
+        this.nextPowerTick[id] = this.tick + wait
       } else if (id === 'aura') {
         const third = ++this.haloPulse % 3 === 0
         const ring =
@@ -10908,13 +11138,13 @@ export class CombatSim {
     const rank = this.cardLevel(id)
     const reserve = 1 + 0.04 * this.pathRank('reserve-core', 'p2') +
       (rank >= 5 ? 0.06 * this.pathRank('reserve-core', 'p4') : 0)
-    const ice = id === 'orbit' || id === 'waterfall' || id === 'nova'
+    const ice = id === 'orbit' || id === 'waterfall' || id === 'nova' || id === 'frostchain' || id === 'avalanche'
     const element = ice ? 'ice'
-      : id === 'meteor' || id === 'pyre' || id === 'hexes' ? 'fire'
-      : id === 'lightning' || id === 'sunbee' ? 'electric'
+      : id === 'meteor' || id === 'pyre' || id === 'hexes' || id === 'geyser' || id === 'sundial' ? 'fire'
+      : id === 'lightning' || id === 'sunbee' || id === 'prismray' ? 'electric'
       : id === 'rift' ? (fused(this.cardLevels, 'rift') ? 'fire' : 'electric')
       : id === 'aura' ? (this.cardLevel('firestorm') ? 'fire' : rank >= 3 ? 'electric' : 'physical')
-      : id === 'totem' ? 'poison' : 'physical'
+      : id === 'totem' || id === 'scarab' || id === 'mire' ? 'poison' : 'physical'
     const multiplier = this.damageScale * this.powerBoost(id) * reserve *
       this.callingElementBonus(element) * (this.skills.includes('fuse') ? 1.15 : 1) *
       (ice ? 1 + 0.06 * this.pathRank('shatterpoint', 'p5') : 1)
@@ -10935,6 +11165,10 @@ export class CombatSim {
       return this.tabletView(id, rank, quality, branch, draft).tabletWeapon(id as WeaponId).metric
     if (id === 'dodge') return value(100 * this.tabletView(id, rank, quality).dodgeChance) + '% dodge · 45% cap'
     if (id === 'field') return metres(this.tabletView(id, rank, quality).attractRadius) + ' pickup'
+    if (isOmen(id)) {
+      const view = this.tabletView(id,rank,quality,branch,draft)
+      return omenMetric(id,view.weight(id),view.pathRanks[id])
+    }
     if (id === 'splinters') {
       const view = this.tabletView(id, rank, quality)
       const damage = (9 + 5 * (view.weight(id) + view.pathRank(id, 'p1'))) * (fused(view.cardLevels, id) ? 1.4 : 1)
@@ -11071,7 +11305,8 @@ export class CombatSim {
         ['Slam', 'Every ' + (tech ? 'second' : 'third') + ' swing · ' + value(base * 1.7 * (paired ? 1.2 : 1)) + ' damage'])
     } else {
       const wedge = w === 'shotgun' && this.hasForm(w)
-      const pellets = s.pellets + (w === 'shard' ? sig : 0) + (w === 'lantern' ? sig + Number(paired) : 0) +
+      const volley = isFieldWeapon(w) ? fieldVolley(w, sig, this.hasForm(w), false) : undefined
+      const pellets = (volley?.count ?? s.pellets) + (w === 'shard' ? sig : 0) + (w === 'lantern' ? sig + Number(paired) : 0) +
         (w === 'shotgun' ? Number(paired) + (this.skills.includes('fragment') ? 2 : 0) : 0)
       const remaining = pellets - (wedge ? 3 : 0)
       const cut = w === 'shotgun' ? fan(remaining, this.origin.shotChoke) : undefined
@@ -11084,7 +11319,7 @@ export class CombatSim {
         projectiles: [createProjectile(0)], flying: new LiveSlots(1),
       })
       const shot = probe.fireFriendly(0, base, w, probe.attackElement)!
-      damage = shot.damage * (cut?.hit ?? 1)
+      damage = shot.damage * (cut?.hit ?? volley?.hit ?? 1)
       const moving = this.moveVX ** 2 + this.moveVY ** 2 > 0.01
       const spread = (this.indexShots > 0 ? 0.65 : 1) * (this.tick < this.steadyUntil ? 0.15 : 1) *
         (w === 'shard' ? 1 - 0.32 * tech : w === 'smg' ? 1 - 0.35 * sig : w === 'shotgun' ? 1 - 0.28 * sig : 1) *
@@ -11094,7 +11329,8 @@ export class CombatSim {
         (moving ? 1 - this.gem(6, w) / 100 : 1) * (this.bonuses[w]?.precision ?? 1)
       const half = wedge
         ? (0.08 + 0.05 * Math.floor((remaining - 1) / 2)) * (1 - 0.28 * sig)
-        : scatterAngle(count - 1, count, s.pellets, s.spread, 1) * spread
+        : (isArchery(w) && count > 1 ? s.spread : scatterAngle(count - 1, count, s.pellets, s.spread, 1)) *
+          spread * (volley?.spread ?? 1)
       const halfAngle = w === 'shard' && this.hasForm(w) ? Math.atan(half / 3) : half
       rows.push(['Main volley', count + ' × ' + value(damage) + ' damage' + (wedge ? ' + slug × ' + value(shot.damage * 3) : '')],
         ['Spread', 'Up to ±' + degrees(halfAngle * (cut?.width ?? 1)) + ' from aim · main shots'])
@@ -11108,6 +11344,12 @@ export class CombatSim {
         value(shot.damage * (sidePercent(w) + 4 * this.weight('split') + 5 * this.pathRank('split', 'p1')) / 100) + ' damage'])
       if (offhand || twin) rows.push(['Off hand', value(shot.damage * (twin ? 1 : 0.75)) + ' damage · ' +
         (twin ? 'uses a second round when available' : 'no extra ammo')])
+      if (isArchery(w)) rows.push(['Nock', arrowName(w, this.ammoFor(w)) + (w === 'longbow' ? ' · 0.2 s draw' : '')])
+      if (w === 'revolver') rows.push(['Final chamber', value(damage * (1.35 + .45 * sig)) + ' damage'])
+      if (isFieldWeapon(w)) {
+        const specials = [1,2,3].map(tier => fieldSpecial(w, tier).count)
+        rows.push(['Special volley', specials.join(' / ') + ' projectiles'])
+      }
       if (w === 'sunspike') rows.push(['Cast', '0.2 s wind-up · 10 m'],
         ['Recall', seconds(spearTime(!!sig)) + ' lodged · ' + value(recallDamage(!!tech) * 100) + '% returning'])
       if (w === 'foldbow') rows.push(['Anchors', '9 m · 5 s to place the next arrow'],
@@ -11135,6 +11377,12 @@ export class CombatSim {
     const cap = (amount: number) => value(Math.min(maxHealth, health + amount))
     const weight = this.weight(id)
     const change = (a: number, b: number, unit: string) => value(a) + ' → ' + value(b) + unit
+    if (isOmen(id)) return omenDetails(id,weight,this.pathRanks[id])
+    if (isArcanum(id)) return [
+      ['Active slot', before.actionSwap(id) + ' · V / L3 or tap the badge · this expedition'],
+      ['Recharge', value(cooldown(id, weight, path('p5'))) + ' s · failed casts keep the charge'],
+      ...arcaneFacts(id, arcaneStats(id, weight, path('p1'), path('p2'), path('p3'), path('p4'))),
+    ]
     if (isAction(id)) return [
       ['Active slot', this.actionSwap(id) + ' · V / L3 or tap the badge · this expedition'],
       ['Recharge', value(cooldown(id, weight, path('p5'))) + ' s · no valid target keeps the charge'],
@@ -11373,7 +11621,7 @@ export class CombatSim {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const sim = this
     const contacts = Object.fromEntries(
-      SEALED_POWERS.map((card) => [card.id, { powerId: card.id }]),
+      [...SURVIVOR_POWERS,'shock'].map(id => [id, { powerId: id }]),
     ) as unknown as Record<string, HitContact>
     this.arsenal.soak = (foe, damage) => {
       foe.chill = Math.max(foe.chill, 0.5)
@@ -11384,6 +11632,9 @@ export class CombatSim {
       sim.hit(foe, damage * sim.damageScale, sim.currentWeapon, 'physical', dx, dy, 'core', 'level')
     }
     return {
+      get live() {
+        return sim.status === 'active' && !sim.finale
+      },
       get tick() {
         return sim.tick
       },
@@ -11408,7 +11659,7 @@ export class CombatSim {
           id,
           x,
           y,
-          id === 'ravens' || id === 'totem' ? 1.1 : 0.15,
+          id === 'ravens' || id === 'totem' || isAutoRelic(id) ? 1.1 : 0.15,
           radius,
           dx,
           dy,
@@ -11892,6 +12143,7 @@ export class CombatSim {
       : undefined
   }
   private manualUnlocked(id: WeaponId) {
+    if (isFieldWeapon(id)) return this.loadout.includes(id) || !!this.unlockedManuals?.includes(id)
     if (this.discoveries.some((d) => d.id === id)) return true
     if (isSealed(id)) return false
     if (isSolar(id)) return this.loadout.includes(id)
@@ -11945,7 +12197,7 @@ export class CombatSim {
       ...CARDS,
       ...(this.profileRun ? [...BALLISTICS, ...ARMS] : []),
       ...EXTRAS.filter((c) => c.kind !== 'power' || this.discoveries.some((d) => d.id === c.id)),
-      ...VAULT.filter(
+      ...collectionCards.filter(
         (c) =>
           c.kind !== 'manual' &&
           c.kind !== 'power' &&
@@ -11960,8 +12212,12 @@ export class CombatSim {
           (c.id !== 'still-hand' || this.loadout.some((w) => w !== 'katana' && WEAPON_SPECS[w].spread > 0)) &&
           this.discoveries.some((d) => d.id === c.id),
       ),
-      ...[...SEALED_POWERS, ...SEALED_PASSIVES].filter(
-        (c) => (c.id !== 'hourglass' || this.canDash) && this.discoveries.some((d) => d.id === c.id),
+      ...[...SEALED_POWERS, ...WILD_POWERS, ...SEALED_PASSIVES, ...OMENS].filter(
+        (c) => (c.id !== 'hourglass' || this.canDash) &&
+          (c.id !== 'wildspark' || this.canSpecial) &&
+          (c.id !== 'crossbrand' || this.automaticCount > 0) &&
+          (c.id !== 'edgewatch' || this.loadout.some((w) => WEAPON_SPECS[w].velocity > 0)) &&
+          this.discoveries.some((d) => d.id === c.id),
       ),
     ]
     const powerCount = this.automaticCount
@@ -12286,7 +12542,7 @@ export class CombatSim {
 
 /** A card that a profile can own: from the start, from the vault, or by a deed. */
 export const deckCard = (id: string): CardDefinition | undefined =>
-  STARTER_CARDS.find((c) => c.id === id) ?? VAULT.find((c) => c.id === id) ?? SEALED.find((c) => c.id === id)
+  STARTER_CARDS.find((c) => c.id === id) ?? VAULT.find((c) => c.id === id) ?? learnedCards.find((c) => c.id === id) ?? SEALED.find((c) => c.id === id)
 export const STARTER_CARDS = [...CARDS, ...ARMS, ...MANUALS].filter((c) =>
   ['harpoon', 'opener', 'quake', 'blades', 'scythe'].includes(c.id),
 )

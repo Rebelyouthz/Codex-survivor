@@ -109,3 +109,25 @@ test('incoming contact master replaces the baked thump without a second voice', 
   assert.deepEqual(starts.map(s => s.key), ['procedural', 'contact-thump'])
   assert.ok(starts[0].rate > starts[1].rate)
 })
+
+test('bows release once per volley with a distinct flight layer and no overlapping pellet spam', () => {
+  const {game,assets} = studio()
+  const heard:string[] = []
+  assets.effect = key => {heard.push(key);return true}
+  const fire = (volleySize:number,shotForce:number) =>
+    game.play([{type:'attack',weapon:'longbow',volleySize,shotForce} as CombatEvent])
+  fire(1,14)
+  fire(7,32)
+  game.sunCue('crossbow')
+  assert.deepEqual(heard,['fx-bow-light','fx-bow-flight','fx-bow-full','fx-bow-volley','fx-crossbow','fx-bow-flight'])
+})
+
+test('powers do not double-play the sound for both the cast and the impact', () => {
+  const {game,assets} = studio()
+  const heard:string[] = []
+  assets.effect = key => {heard.push(key);return true}
+  for (const powerId of ['sunwheel','geyser']) for (const powerPhase of ['cast','impact'])
+    game.play([{type:'power',powerId,powerPhase} as CombatEvent])
+  for (const source of ['wildspark','boltstep']) game.play([{type:'power',source} as CombatEvent])
+  assert.deepEqual(heard,['fx-sunwheel','fx-geyser','fx-wildspark','fx-boltstep'])
+})

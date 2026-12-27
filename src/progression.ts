@@ -1,8 +1,10 @@
+import type { FieldWeapon } from './fieldWeapons.ts'
 import { MODEL, type ModelId } from './makers.ts'
 import { noteDefeat, restoreStudies, type AttackStudy } from './attackStudies.ts'
 import { SEAL_KILLS, SEAL_SECONDS } from './seals.ts'
 import type { LessonAttack } from './lessonAttack.ts'
 import { isFusionId } from './mastery.ts'
+import { arcanaIds, isArcanum, learned as learnedSkill, learnedCards } from './arcana.ts'
 import { isSpell, restoreGrimoire, spellCost, type SpellId } from './spells.ts'
 import { isStation, restoreRanks, stationQuote, type Discipline, type Station } from './stationRanks.ts'
 import { millChoice, type MillChoice } from './campFinds.ts'
@@ -265,6 +267,7 @@ export const IMPLANTS: Record<Implant, { label: string; description: string; cos
 }
 
 export type ItemKind =
+  | FieldWeapon
   | ModelId
   | 'katana'
   | 'sun'
@@ -291,6 +294,13 @@ export type ItemKind =
 
 type ItemSpec = { label: string; slot: EquipmentSlot | ModSlot | 'rune'; cost: Supply; mods?: ModSlot[] }
 export const ITEMS: Record<ItemKind, ItemSpec> = {
+  longbow: {label:'Yew Longbow',slot:'ranged',cost:{wood:7,ore:2},mods:['sight','wrap','edge']},
+  crossbow: {label:'Siege Crossbow',slot:'ranged',cost:{wood:5,ore:6,scrap:3},mods:['sight','wrap','edge','magazine']},
+  revolver: {label:'Vesper Revolver',slot:'ranged',cost:{ore:4,scrap:4},mods:['sight','barrel','muzzle']},
+  blunderbuss: {label:'Brass Blunderbuss',slot:'ranged',cost:{ore:6,wood:3,scrap:2},mods:['sight','barrel','muzzle']},
+  chakram: {label:'Chakram',slot:'ranged',cost:{ore:6,essence:4},mods:['sight','edge','wrap']},
+  railgun: {label:'Aurora Railgun',slot:'ranged',cost:{ore:9,scrap:7,essence:4},mods:['sight','magazine','barrel','muzzle']},
+  repeater: {label:'Rook Repeater',slot:'ranged',cost:{ore:7,wood:3,scrap:5},mods:['sight','magazine','barrel','muzzle']},
   katana: { label: 'Katana', slot: 'melee', cost: { ore: 3, wood: 1 }, mods: ['wrap', 'edge', 'guard', 'sheath'] },
   sun: { label: 'Solar Disc', slot: 'ranged', cost: { ore: 5, essence: 3, scrap: 2 }, mods: ['edge', 'guard', 'wrap'] },
   storm: {
@@ -748,13 +758,21 @@ export const VAULT_CARDS = [
   'tuningfork',
 ] as const
 export const STARTER_IDS = ['harpoon', 'quake', 'opener', 'blades', 'scythe'] as const
-export const TRAINABLE = [...VAULT_CARDS, ...STARTER_IDS, ...SEALED_IDS]
+export const TRAINABLE = [...VAULT_CARDS, ...STARTER_IDS, ...SEALED_IDS, ...arcanaIds]
 export type VaultCard = (typeof TRAINABLE)[number]
 export const VAULT_COST = 60
 export type Etching = 'prime' | 'mend'
 export type VaultEntry = { id: VaultCard; rarity: Rarity; level?: number; mod?: Etching }
 export const cardCost = (level: number) => ({ coins: 16 * level, essence: 2 * level })
 export const modCost = { coins: 24, essence: 3 }
+// Legacy profiles with paid spell lessons gain the same cards, without replaying
+// a reward or rerolling an existing grade, level or etching.
+function awardLessons(state: ProgressionState) {
+  for (const card of learnedCards) {
+    if (learnedSkill(card.id, state.workshop.grimoire) && !state.vault.some(c => c.id === card.id))
+      state.vault.push({ id: card.id, rarity: card.rarity })
+  }
+}
 function unseal(state: ProgressionState, id: string) {
   const card = SEALED.find((c) => c.id === id)
   if (!card || state.vault.some((c) => c.id === id)) return false
@@ -1190,6 +1208,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
   const effort = record(w.effort)
   const inherited = saved.workshop === undefined
   const completed = BUILDING_IDS.filter((id) => count(buildings[id]) >= BUILDINGS[id].phases.length)
+  const grimoire = restoreGrimoire(completed.includes('observatory') ? w.grimoire : undefined)
   const oldChapter = phases.findIndex((pair) => pair.some((id) => !completed.includes(id)))
   const pending =
     paths.pending === true &&
@@ -1216,7 +1235,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
         kills: count(effort.kills, effortCap.kills),
         contact: effort.contact === true,
       },
-      grimoire: restoreGrimoire(completed.includes('observatory') ? w.grimoire : undefined),
+      grimoire,
       fusion: completed.includes('observatory') && isFusionId(w.fusion) ? w.fusion : undefined,
       stations: restoreRanks(w.stations, completed, count(w.sorties)),
       chapter: inherited ? (oldChapter < 0 ? phases.length : oldChapter) : count(w.chapter, phases.length),
@@ -1307,6 +1326,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
       return entry && isOneOf(RARITIES, entry.rarity) ? [{ id, rarity: entry.rarity }] : []
     }),
     vault: TRAINABLE.flatMap((id) => {
+      if (isArcanum(id) && !learnedSkill(id, grimoire)) return []
       const entry = list(saved.vault)
         .map(record)
         .find((r) => r.id === id)
@@ -1410,6 +1430,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
     state.records.map1.time || state.claimed.includes('passage') ||
     state.memories.some((key) => /^a1-(veil|shard|vault|boss|won)$|^a[234]-/.test(key))
   ) state.preparation = { hero: true, weapon: true }
+  awardLessons(state)
   markPreparation(state)
   return state
 }
@@ -1942,6 +1963,7 @@ export class Progression {
       state.coins -= cost.coins
       state.workshop.grimoire.ranks[id] = rank + 1
       if (!rank) state.workshop.grimoire.bound = id
+      awardLessons(state)
       return true
     })
   }

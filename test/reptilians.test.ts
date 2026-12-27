@@ -91,6 +91,17 @@ test('the low dash crosses the lane once, while both close cuts stay planted', (
   }
 })
 
+test('a dash commits to the exact end of the painted lane, even between ticks', () => {
+  const { sim, enemy, strike } = encounter('lizard',3.3)
+  const origin = enemy.x
+  for (let frame=0; frame<Math.ceil(strike.windup*60); frame++) {
+    if (frame === 25) sim.player.y += 4
+    sim.step(idle)
+  }
+  assert.ok(Math.abs(origin-enemy.x-enemy.strikeReach!) < 1e-6)
+  assert.equal(sim.player.health,sim.player.maxHealth)
+})
+
 test('all four strikes have different windups and contact poses, then release cleanly on either side', () => {
   for (const mirror of [false,true]) {
     const poses = new Set<string>()

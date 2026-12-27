@@ -5,6 +5,8 @@ import { LEVELS_PER_TIER, RARITIES, type Item } from './progression.ts'
 import { WEAPON_SPECS, type WeaponId } from './combat.ts'
 
 export const weapons: Record<string, WeaponId> = {
+  longbow:'longbow', crossbow:'crossbow', revolver:'revolver', blunderbuss:'blunderbuss',
+  chakram:'chakram', railgun:'railgun', repeater:'repeater',
   sun: 'sun',
   storm: 'storm',
   prism: 'prism',

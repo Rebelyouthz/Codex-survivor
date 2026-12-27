@@ -4,7 +4,7 @@ import type { FusionId } from './mastery.ts'
 import { lootIcon } from './rewards.ts'
 
 /** What the player sees in the hand. Ground effects can still consume an automatic slot. */
-const terrain = new Set(['meteor', 'waterfall', 'rift', 'pyre', 'lodestar', 'hands', 'totem', 'hexes'])
+const terrain = new Set(['meteor', 'waterfall', 'rift', 'pyre', 'lodestar', 'hands', 'totem', 'hexes', 'bramble', 'geyser', 'sundial', 'mire', 'avalanche'])
 export type CardType = 'manual' | 'auto' | 'environment' | 'passive'
 
 export function cardType({ id, kind }: Pick<CardDefinition, 'id' | 'kind'>): CardType {
@@ -68,6 +68,18 @@ const sheets = [
     'fusion-blades fusion-scythe fusion-flame fusion-nailer',
     'fusion-mortar fusion-lantern fusion-censer fusion-hands',
     'fusion-tooth fusion-dodge fusion-opener',
+  ], [
+    'sunwheel bonefan frostchain scarab',
+    'prismray bramble geyser sundial',
+    'mire avalanche fusion-sunwheel fusion-bonefan',
+    'fusion-frostchain fusion-scarab fusion-prismray grimoire',
+  ], [
+    'longbow crossbow revolver',
+    'blunderbuss chakram railgun',
+    'repeater emberfan rimegate',
+    'boltstep witchfire starfall',
+    'runeshell galeheart wildspark',
+    'crossbrand edgewatch arrowhead',
   ],
 ]
 

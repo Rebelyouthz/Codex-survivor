@@ -1,3 +1,5 @@
+import { fieldClips, fieldCue, fieldShot, fieldSample, fieldReload } from './fieldSound.ts'
+import { isFieldWeapon } from './fieldWeapons.ts'
 import { weaverEvent } from './weaverDamage.ts'
 import { ImpactSound } from './impactSound.ts'
 import { RuneDrop } from './runeDrop.ts'
@@ -275,7 +277,9 @@ export class GameSound {
   }
 
   sunCue(key: import('./combat.ts').WeaponId | 'dash' | 'electric' | 'hit') {
-    if (this.enabled && this.context?.state === 'running') this.assets?.effect(this.take(key), 0.6, 0.075)
+    if (!this.enabled || this.context?.state !== 'running' || !this.assets) return
+    if (isFieldWeapon(key)) fieldShot(this.assets,key,key==='longbow'?3:1)
+    else this.assets.effect(this.take(key), 0.6, 0.075)
   }
 
   /** The Sun Gate has its own combat loop. A player injury still uses sunCue('hit'). */
@@ -446,6 +450,7 @@ export class GameSound {
         if (event.zone === 'head') this.tone('mark', 1250, 520, 0.135, 0.15, 'triangle')
         continue
       }
+      if (this.assets && fieldCue(this.assets,event)) continue
       if (this.shelf(event)) continue
       const sample = combatSound(event)
       if (sample && this.sample(sample, event)) continue
@@ -814,6 +819,7 @@ export class GameSound {
     if (this.levels.effects && this.warmedTrack !== track) {
       this.warmedTrack = track
       const stage = mapThemes.findIndex(name => name === track) + 1
+      if (stage || track==='sunken-gate') for (const id of fieldClips) this.assets.recording(id,true)
       if (stage === 1) this.assets.recording('cry-ring', true)
       if (stage === 2 || track === 'sunken-gate') {
         for (const id of ['sunKing', 'falcon', 'bast', 'acolyte', 'cantor', 'dogman', 'veil']) this.assets.recording('cry-' + id, true)
@@ -1436,13 +1442,22 @@ const MIX: Record<string, number> = {
 function reloadKit(weapon: string) {
   if (weapon === 'pistol' || weapon === 'smg' || weapon === 'nailer') return 'light'
   if (weapon === 'mortar') return 'heavy'
-  if (weapon === 'rifle') return 'rifle'
+  if (weapon === 'rifle' || weapon === 'repeater') return 'rifle'
   if (weapon === 'machineGun') return 'heavy'
   if (weapon === 'rocket') return 'rocket'
   return 'energy'
 }
 
 export function combatSound(event: CombatEvent): string | undefined {
+  if (isFieldWeapon(event.weapon)) {
+    if (event.type === 'attack' || event.type === 'special')
+      return fieldSample(event.weapon,event.volleySize,event.shotForce,event.type === 'special')
+    if (event.type === 'reload' || event.type === 'loaded') {
+      const mechanism = fieldReload(event.weapon)
+      if (mechanism) return mechanism
+      if (event.weapon === 'blunderbuss') return event.type === 'reload' ? 'reload-shells' : 'pump'
+    }
+  }
   switch (event.type) {
     case 'rune':
     case 'sever':

@@ -2,6 +2,7 @@ import { sealPaths } from './sealPaths.ts'
 import { traitPaths } from './traitPaths.ts'
 import { oathPaths } from './oathPaths.ts'
 import { groundPaths } from './groundPaths.ts'
+import { arcanaPaths } from './arcana.ts'
 import { packPaths } from './packPaths.ts'
 import { strikePaths } from './strikePaths.ts'
 import type { CardChoice } from './combat.ts'
@@ -19,6 +20,7 @@ const passives = new Map<string, Five>([
   ...oathPaths,
   ...groundPaths,
   ...packPaths,
+  ...arcanaPaths,
   ...strikePaths,
   [
     'edge',

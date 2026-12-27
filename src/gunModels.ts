@@ -1,3 +1,5 @@
+import { buildFieldWeapon } from './fieldModels.ts'
+import { isFieldWeapon, type FieldWeapon } from './fieldWeapons.ts'
 // Detailed firearm models. Each gun is built from many small machined parts
 // (bevelled receivers, slides with serrations, trigger guards, sights, vents,
 // screws and glowing accent seams), then merged into one mesh per material so
@@ -26,6 +28,7 @@ export class WeaponGroup extends THREE.Group {
 }
 
 export type GunId =
+  | FieldWeapon
   | 'sunspike'
   | 'foldbow'
   | 'glassgun'
@@ -153,7 +156,7 @@ function joinParts(parts: THREE.BufferGeometry[]) {
 }
 
 /** Collects parts, then bakes them into one mesh per material. */
-class Kit {
+export class Kit {
   private readonly parts = new Map<Material, THREE.BufferGeometry[]>()
   private readonly matrix = new THREE.Matrix4()
   private readonly rotation = new THREE.Quaternion()
@@ -277,6 +280,19 @@ export function buildGun(id: GunId, length: number, width: number) {
   const mag = new Kit()
   const L = length
   switch (id) {
+    case 'longbow':
+    case 'crossbow':
+    case 'revolver':
+    case 'blunderbuss':
+    case 'chakram':
+    case 'railgun':
+    case 'repeater':
+      if (id !== 'longbow') {
+        grip(body, id === 'railgun' ? 'polymer' : 'wood', 0, .195, .13)
+        triggerGroup(body,.045)
+      }
+      buildFieldWeapon(id,L,body,action,mag)
+      break
     case 'pistol': {
       grip(body, 'polymer', -0.005, 0.2, 0.22)
       body.box('polymer', 0.07, 0.05, 0.24, 0, 0.05, 0.11, 0.012)
@@ -769,7 +785,7 @@ export function buildGun(id: GunId, length: number, width: number) {
     }
   }
   // A glowing status light on top, as on every Meridian gun (the pistol carries it on its sights).
-  if (!['pistol', 'lantern', 'censer', 'mortar', 'foldbow', 'glassgun', 'sunspike'].includes(id))
+  if (!isFieldWeapon(id) && !['pistol', 'lantern', 'censer', 'mortar', 'foldbow', 'glassgun', 'sunspike'].includes(id))
     body.box('glow', 0.03, 0.012, 0.05, 0, 0.17, L * 0.18, 0.004)
   const model = new WeaponGroup()
   model.name = id

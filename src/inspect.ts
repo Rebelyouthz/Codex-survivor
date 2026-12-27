@@ -32,6 +32,11 @@ function seatedPart(id: WeaponId, key: 'magazine' | 'sight' | 'barrel', length: 
     if (id === 'rocket') part.position.set(0, .065, .1 - length * .25)
     if (id === 'prism') part.position.set(0, .037, .05 - length * .25)
     if (id === 'storm') part.position.y = -.105
+    if (id === 'longbow') part.position.z = -length * .25
+    if (id === 'crossbow') part.position.z = -.27
+    if (id === 'blunderbuss') part.position.y = -.025
+    if (id === 'chakram') part.position.z = -.1
+    if (id === 'revolver') part.position.y = .008
   } else if (key === 'barrel' && id === 'rocket') {
     part.scale.set(2.55, 2.55, 1)
     part.position.y = .108 - .088 * part.scale.y
@@ -121,6 +126,17 @@ export function addSockets(root: THREE.Object3D, id: WeaponId, length: number, m
     }
   }
   if (!blade && !disc && !rod) {
+    if (id === 'longbow' || id === 'crossbow' || id === 'chakram') {
+      const edge = socket('edge', id === 'chakram' ? root.getObjectByName('action') : root.getObjectByName('magazine'))
+      if (id === 'chakram') {
+        for(let i=0; i<8; i++) {
+          const a = i*Math.PI/4
+          piece(edge,prism,jade,.235*Math.sin(a),.089,.32+.235*Math.cos(a),.026,.018,.052).rotation.y=a
+        }
+      } else {
+        piece(edge,prism,jade,0,.088,length-.027,.057,.024,.094)
+      }
+    }
     // Cord round the grip, which leans back a little on a pistol.
     const small = id === 'pistol'
     const cord = socket('wrap')
@@ -145,7 +161,7 @@ export function addSockets(root: THREE.Object3D, id: WeaponId, length: number, m
     // Fitted parts are machined models, shown only when the matching mod is mounted.
     const small = id === 'pistol'
     for (const key of ['magazine', 'sight', 'barrel'] as const) {
-      const node = socket(key, key === 'magazine' ? magazine ?? root : root)
+      const node = socket(key, key === 'magazine' && id !== 'crossbow' ? magazine ?? root : root)
       node.userData.rail = { length, id }
       node.add(seatedPart(id, key, length))
     }
@@ -212,6 +228,7 @@ export interface HeldWeapon {
 export function heldWeapon(id: WeaponId, source: THREE.Object3D, item: Item, rune?: string, items?: readonly Item[]): HeldWeapon {
   const model = displayModel(source, item, rune, items)
   if (id === 'katana') return { id, model, side: .085, span: 1.23 }
+  if (id === 'longbow') return {id,model,side:0,span:1.75}
   // With the barrel angled across Liv, the extra length of a fitted muzzle
   // shifts both the edge of frame and its centre. Leave room for the stock.
   const length = id === 'storm' ? 1.3 : id === 'sun' ? .64 : gunProfiles[id].length + (item.mods.muzzle ? .216 : 0)
@@ -227,6 +244,7 @@ export function displayModel(model: THREE.Object3D, item: Item, rune?: string, i
     const part = clone.getObjectByName(name)
     part?.position.set(0, 0, 0)
     part?.rotation.set(0, 0, 0)
+    if (part && (item.kind === 'longbow' || item.kind === 'crossbow')) { part.scale.z=1; part.visible=true }
   }
   clone.visible = true
   fit(clone, item, rune, items)

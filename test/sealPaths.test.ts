@@ -60,6 +60,7 @@ test('Hourglass catches a distant foe, extends and deepens the slow, exposes the
   sim['startDash'](dash)
   close(sim.player.dashCooldown, wait - 0.06)
   assert.equal(target.slowed, 135)
+  assert.ok(sim.events.some(e => e.type === 'power' && e.source === 'hourglass'))
   close(sim['drag'](target), 0.29)
   sim['hit'](target, 10, 'katana', 'physical', 1, 0, 'core', 'katana')
   close(target.health, 89.5)

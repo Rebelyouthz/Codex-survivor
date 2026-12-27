@@ -1,9 +1,10 @@
+import { isFieldWeapon } from './fieldWeapons.ts'
 import { FIRST, stepOf } from './deal.ts'
 import type { WeaponId } from './combat.ts'
 
 export const MAX_PASSES = 4
 export function isBullet(weapon: WeaponId | 'enemy') {
-  return weapon === 'pistol' || weapon === 'smg' || weapon === 'shotgun' ||
+  return (isFieldWeapon(weapon) && weapon !== 'chakram') || weapon === 'pistol' || weapon === 'smg' || weapon === 'shotgun' ||
     weapon === 'rifle' || weapon === 'machineGun' || weapon === 'nailer' ||
     weapon === 'viper' || weapon === 'shard'
 }

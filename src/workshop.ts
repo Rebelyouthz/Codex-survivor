@@ -204,12 +204,13 @@ export function fieldReturn(
 const tiers: ItemKind[][] = [
   ['wrap', 'katana', 'pistol'],
   ['smg', 'boots', 'mantle', 'magazine', 'trousers'],
-  ['guard', 'optic', 'armor', 'shotgun', 'greaves', 'sabatons'],
-  ['barrel', 'edge', 'rifle', 'amulet', 'rings', 'ember-rune'],
-  ['sheath', 'muzzle', 'earrings', 'bands', 'seal', 'studs', 'frost-rune'],
-  ['machinegun', 'prism'],
-  ['launcher', 'frost'],
-  ['sun', 'storm'],
+  ['longbow', 'guard', 'optic', 'armor', 'shotgun', 'greaves', 'sabatons'],
+  ['revolver', 'barrel', 'edge', 'rifle', 'amulet', 'rings', 'ember-rune'],
+  ['blunderbuss', 'sheath', 'muzzle', 'earrings', 'bands', 'seal', 'studs', 'frost-rune'],
+  ['machinegun', 'prism', 'crossbow'],
+  ['launcher', 'frost', 'repeater'],
+  ['sun', 'storm', 'chakram'],
+  ['railgun'],
 ]
 export function pattern(s: ProgressionState, id: ItemKind) {
   const w = s.workshop

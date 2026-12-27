@@ -61,3 +61,26 @@
 .spell-notes {font:500 13px/1.45 var(--sans);color:var(--camp-muted)}
 .spell-notes summary {padding-block:11px;font-weight:650;color:var(--camp-accent);cursor:pointer}
 .spell-notes p + p {margin-top:7px}
+.spell-prize {
+  display:block;
+  color:var(--camp-accent);
+  font:650 13px/1.35 var(--sans);
+}
+.spell-rewards {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,295px),1fr));
+  gap:7px;
+}
+.spell-reward {
+  display:grid;
+  grid-template-columns:54px minmax(0,1fr);
+  gap:11px;
+  padding:10px;
+  border:1px solid var(--camp-border);
+  background:linear-gradient(112deg,#18303873,transparent 65%),#0a161c;
+}
+.spell-reward .lens-art {--tone:var(--sigil);align-self:start;margin-top:3px}
+.spell-reward[data-earned] {border-left:3px solid var(--sigil)}
+.spell-reward:not([data-earned]) .lens-art {filter:grayscale(.65) brightness(.77)}
+.spell-reward:not([data-earned]) .spell-heading small {color:var(--camp-muted)}
+.spell-reward .spell-stats {margin-top:5px}

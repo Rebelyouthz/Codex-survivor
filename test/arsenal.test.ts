@@ -11,6 +11,7 @@ import {
   SEALED_MANUALS,
   SEALED_PASSIVES,
   SEALED_POWERS,
+  WILD_POWERS,
 } from '../src/arsenal.ts'
 import { CombatSim, deckCard, FIELD_CARDS, GROUND_SLOTS, WEAPON_SPECS, type SurvivorPowerId } from '../src/combat.ts'
 import { heroKit } from '../src/heroKit.ts'
@@ -53,9 +54,9 @@ function arm(sim: CombatSim, id: SurvivorPowerId, level = 3) {
   sim['nextPowerTick'][id] = sim.tick + 1
 }
 
-test('fifteen sealed cards: five for the hand, five that fight alone and five that are always on', () => {
+test('thirty sealed cards each have a deed, reward art and a training route', () => {
   for (const shelf of [SEALED_MANUALS, SEALED_POWERS, SEALED_PASSIVES]) assert.equal(shelf.length, 5)
-  assert.equal(new Set(SEALED_IDS).size, 15)
+  assert.equal(new Set(SEALED_IDS).size, 30)
   assert.deepEqual(DEEDS.map((d) => d.card).sort(), [...SEALED_IDS].sort())
   for (const card of SEALED) {
     assert.equal(deckCard(card.id), card)
@@ -265,4 +266,28 @@ test('two places on the ground beside four powers and four passives, and the tra
   const entries = trayEntries(sim, false)
   assert.equal(entries.find((e) => e.id === 'bell')?.kind, 'auto')
   assert.equal(entries.find((e) => e.id === 'tooth')?.kind, 'passive')
+})
+
+test('all ten relic and terrain rewards enter the draw only after their deed and survive a reload', () => {
+  for (const { id } of WILD_POWERS) {
+    const { count, goal } = DEEDS.find(d => d.card === id)!
+    const sim = field({ expedition: true, profileLevel: 9, starter: 'pistol' })
+    const inPool = (s: CombatSim) => s['deck']().eligible.filter(c => c.id === id).length
+    sim['count'](count, goal - 1)
+    assert.equal(inPool(sim), 0, id)
+    sim['count'](count, goal)
+    assert.equal(inPool(sim), 1, id)
+    sim['count'](count, goal)
+    assert.deepEqual(sim.unsealed.filter(card => card === id), [id])
+    const profile = new Progression(null)
+    profile.finishRun({ outcome:'death', xp:0, tally:sim.tally, unsealed:sim.unsealed })
+    const loaded = new Progression(JSON.parse(JSON.stringify(profile.state)))
+    const again = field({ ...heroKit(loaded), profileLevel:9, expedition:true })
+    assert.equal(inPool(again), 1, id)
+  }
+})
+test('one jump past two chest milestones keeps both cards, in their unlock order', () => {
+  const sim = field({ expedition:true, profileLevel:9 })
+  sim['count']('chests', 9)
+  assert.deepEqual(sim.unsealed.filter(c => c === 'runeshell' || c === 'scarab'), ['runeshell', 'scarab'])
 })

@@ -1,3 +1,4 @@
+import { fieldNames } from './fieldWeapons.ts'
 import { SEALED } from './arsenal.ts'
 import { ceiling, completion, fused, twinPowers, unisons } from './mastery.ts'
 import type { CombatSim, CardChoice } from './combat.ts'
@@ -6,6 +7,7 @@ import { paintPortrait } from './cardPortrait.ts'
 export const fusionNames: Record<string, string> = {
   ...Object.fromEntries(SEALED.map((card) => [card.id, card.title])),
   sunspike: 'Sun Spear',
+  ...fieldNames,
   foldbow: 'Foldbow',
   glassgun: 'Glass Rifle',
   harpoon: 'Coil Harpoon',

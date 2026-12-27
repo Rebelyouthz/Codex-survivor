@@ -1,4 +1,6 @@
+import { CRASH_FIRST, CRASH_GAP, CRASH_STRIDE, isTerrainPower, PULSE_GAP, SWEEP_TICKS, terrainProfile } from './terrainPowers.ts'
 import { DIVE, FLOCK, GRASP, HEX_ARM, TOLL_SPEED } from './arsenal.ts'
+import { isAutoRelic, relicStats } from './autoRelics.ts'
 import type { SurvivorPowerId } from './combat.ts'
 import { beeRange, beeTime, grainReach, grains, orbitRadius, skyDamage, skyWait } from './eclipse.ts'
 import { fused } from './mastery.ts'
@@ -50,6 +52,55 @@ export function powerMetric(id: SurvivorPowerId, rank: number, view: PowerView) 
     ]
     if (details) facts.push(['Effect', details])
     return { metric, damage, interval, facts }
+  }
+  if (isTerrainPower(id)) {
+    const p = terrainProfile(id, n, area, wide, strong, sig, tech, echo, form, !!paired)
+    const target = 'Nearest foe within 10 m · strikes after ' + seconds(p.delay)
+    switch (id) {
+      case 'bramble':
+        return result(p.damage, p.wait, 'damage', metres(p.radius * 2) + (form ? ' cross' : ' hedge'),
+          'Ground foe within 10 m · stands for ' + seconds(p.duration),
+          seconds(p.hold) + ' root · bosses and kings resist' + (paired ? ' · 1.5 s chill' : ''))
+      case 'geyser':
+        return result(p.damage, p.wait, 'per vent', metres(p.radius) + ' radius', target,
+          'Launches lighter foes' + (tech ? ' · +40% within ' + metres(p.radius / 2) : '') +
+          (form ? ' · second burst at 45%' : ''))
+      case 'sundial':
+        return result(p.damage * (form ? 0.7 : 1), p.wait, form ? 'out' : 'damage', p.arc + '° sweep',
+          'Foe within ' + metres(p.radius) + ' · ' + seconds(SWEEP_TICKS) + ' per sweep',
+          metres(p.width * 2) + ' width' + (form ? ' · ' + value(p.damage * multiplier / 2) + ' back' : '') +
+          (echo ? ' · +35% beyond ' + metres(p.radius / 2) : ''))
+      case 'mire':
+        return result(p.damage, p.wait, 'per pulse', p.count + ' pulses', target,
+          metres(p.radius) + ' radius · ' + seconds(PULSE_GAP) + ' apart · ' + seconds(p.hold) + ' slow' +
+          (form ? ' · pulls inward' : ''))
+      case 'avalanche':
+        return result(p.damage, p.wait, 'damage', (form ? '3 × ' : '') + p.count + ' boulders',
+          'Foe within ' + metres(CRASH_FIRST + CRASH_STRIDE * (p.count - 1) + p.radius) + ' · one hit per foe',
+          metres(p.radius) + ' radius · ' + seconds(CRASH_GAP) + ' apart' +
+          (tech ? ' · +35% first hit in each lane' : '') + (echo ? ' · knockback' : ''))
+    }
+  }
+  if (isAutoRelic(id)) {
+    const s = relicStats(id,rank,sig,tech,echo,wide,strong,form,paired,area)
+    const range = metres(s.reach), first = 'Nearest foe within '+range
+    switch (id) {
+      case 'sunwheel':
+        return result(s.damage,s.wait,'outward',metres(s.r)+' radius',first,
+          'Returns to Liv · '+value(s.damage*s.back*(form ? 1.3 : 1)*multiplier)+' damage · once each way')
+      case 'bonefan':
+        return result(s.damage,s.wait,'per spike',s.count+' spikes',first,
+          Math.round(s.sweep*360/Math.PI)+'° fan · '+s.pierce+' foes per spike · one hit per foe'+(form ? ' · +25% after first pierce' : ''))
+      case 'frostchain':
+        return result(s.damage,s.wait,'per hook',s.count+(s.count === 1 ? ' hook' : ' hooks'),'Closest foes within '+range,
+          value(s.chill)+' s chill · pulls light foes'+(form ? ' and pins for 0.4 s' : ''))
+      case 'scarab':
+        return result(s.damage,s.wait,'per bite',s.count+' beetles','Lowest health fraction within '+range,
+          'Poison · one beetle per foe'+(echo ? ' · +25% below half health' : '')+(form ? ' · +40% against poisoned foes' : ''))
+      case 'prismray':
+        return result(s.damage,s.wait,'per hit',metres(2*s.r)+' wide','Most health within '+range,
+          'Electric · pierces the entire lane'+(echo ? ' · +25% to chosen foe' : '')+(form ? ' · +30% to Brutes and Wardens' : ''))
+    }
   }
   const nearest = 'Nearest foe within 13 m'
   switch (id) {

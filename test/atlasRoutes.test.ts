@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CombatSim } from '../src/combat.ts'
 import { fusionRoutes } from '../src/pathAtlas.ts'
+import { unisons } from '../src/mastery.ts'
 
 const options = { expedition: true, endless: true, profileLevel: 4, trackedPair: 'lightning' }
 test('inspecting all recipes preserves card rolls and highlights the actual hand', () => {
@@ -12,7 +13,7 @@ test('inspecting all recipes preserves card rolls and highlights the actual hand
     sim['activePowerLevels'].lightning = sim.cardLevels.lightning = 7
     sim['activePowerLevels'].waterfall = sim.cardLevels.waterfall = 8
   }
-  assert.equal(fusionRoutes(run).length, 24)
+  assert.equal(fusionRoutes(run).length, unisons.length)
   assert.equal(fusionRoutes(run)[0].state, 'In deck')
   for (const sim of [run, control]) sim['drawCards']()
   assert.deepEqual(run.cardChoices, control.cardChoices)

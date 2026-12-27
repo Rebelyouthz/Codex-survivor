@@ -1,5 +1,7 @@
+import { fieldClips } from './fieldSound.ts'
 // Bundled recordings and locally synthesized scores.
 export const audioClips: readonly string[] = [
+  ...fieldClips,
   'contact-thump', 'cry-bast', 'cry-falcon',
   'cry-acolyte', 'cry-ashguard', 'cry-ashmaw', 'cry-binder', 'cry-bockfot',
   'cry-bones', 'cry-cantor', 'cry-devil', 'cry-dogman', 'cry-draconian',

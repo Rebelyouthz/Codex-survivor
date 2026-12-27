@@ -41,6 +41,9 @@ export interface LivPose {
   weapon?: WeaponId
   /** Inspect a weapon held across the chest in the fitting room. */
   display?: boolean
+  /** Bowstring depth (metres behind the riser) and hand recovery after release. */
+  nock?: number
+  releaseAge?: number
   profile?: { handX: number; handY: number; handZ: number; recoil: number }
   /** Strike, stab, recoil and dash decay from 1 to 0. Reload and tool advance from 0 to 1. */
   rising?: boolean
@@ -1825,6 +1828,18 @@ export class LivRig {
         left.position.lerp(this.point, grip)
       }
       left.rotation.set(-0.11 - rack * 0.4, params.display ? -1.05 : 0.2 * loading, 0.64 - 0.85 * grab - rack * 0.7)
+      if (weapon === 'longbow') {
+        // The support glove hooks the nock, follows the draw, then lets the
+        // string go. Carry the fingers behind the cheek before re-nocking.
+        const age = params.releaseAge ?? 1
+        const follow = 1 - smoothstep(age, 0.055, 0.296)
+        const nock = lerp(params.nock ?? 0.525, 0.525, follow)
+        const release = Math.sin(Math.PI * smoothstep(age, 0, 0.296))
+        relative(left.position, right, -0.035 - 0.112 * release, 0.088 - 0.096 * release, -nock)
+        left.position.lerp(this.point.set(-0.21, 0.927 + level, -0.034), grab)
+        left.quaternion.copy(right.quaternion)
+        left.rotateZ(0.37 + 0.48 * release - 0.52 * grab)
+      }
     }
     if (gun && params.dual) {
       const phase = leftCycle(reload)

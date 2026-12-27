@@ -1,3 +1,4 @@
+import { isOmen, omenMetric } from './omenCards.ts'
 import { MAX_PASSES, pierceBonus } from './penetration.ts'
 import { rearRange, scentRange, fetchRange, fellDamage, fellRange, leadRange, wingDelay } from './packTactics.ts'
 import { isAction, actionMetric } from './fieldActions.ts'
@@ -72,7 +73,10 @@ export function cardMetric(
           number(spec.cadence * (id === 'katana' ? 1 - (run?.training?.return ?? 0) : 1)) +
           ' s'
   }
-  if (isAction(id)) return actionMetric(id, p, branch('p1'), branch('p2'), branch('p3'), branch('p5'))
+  if (isOmen(id)) return omenMetric(id,p,{
+    p1:branch('p1'), p2:branch('p2'), p3:branch('p3'), p4:branch('p4'), p5:branch('p5'),
+  })
+  if (isAction(id)) return actionMetric(id, p, branch('p1'), branch('p2'), branch('p3'), branch('p5'), branch('p4'))
   if (id === 'fetch-find') return number(fetchRange(p) + branch('p1')) + ' m · ' + (branch('p3') ? 1 + branch('p3') + ' drops' : '1 drop')
   if (id === 'fell-joint') return number(fellDamage(p) + 9 * branch('p2')) + ' damage · ' + number(fellRange + 0.6 * branch('p1')) + ' m'
   if (id === 'lead-home') return number(leadRange(p) + 0.5 * branch('p2')) + ' m · ' + number(3 + 0.4 * branch('p1')) + ' m wide'
@@ -144,6 +148,16 @@ const plain: Record<string, string> = {
   momentum: 'Running builds damage. Slowing down drains it.',
   ravens: 'Ravens dive from foe to foe. More join at ranks 3 and 6.',
   bell: 'Tolls push enemies outward. A great toll hits harder and travels farther.',
+  sunwheel: 'A bronze disc cuts a lane, then returns for a second pass.',
+  bonefan: 'A fan of bone spikes pierces the pack ahead.',
+  frostchain: 'An icy chain harpoons nearby enemies and slows them.',
+  scarab: 'Beetles hunt wounded foes and poison their prey.',
+  prismray: 'A crystal beam pierces the line to the strongest foe.',
+  bramble: 'A thorn hedge traps ground enemies crossing it. Each takes one hit.',
+  geyser: 'A burst of scalding steam knocks lighter foes into the air.',
+  sundial: 'Sunlight sweeps an arc from where Liv stood. Each pass burns foes once.',
+  mire: 'A bog beneath the nearest foe slows and poisons enemies in pulses.',
+  avalanche: 'Ice boulders crash down a lane. Each foe takes one icy hit.',
   edge: 'Every weapon hits harder. Rank 3 grants piercing fire and a wider katana sweep.',
   tempo: 'Attack faster. Rank 3 also speeds up reloading.',
   stride: 'Run faster and dash more often.',

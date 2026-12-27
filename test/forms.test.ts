@@ -33,8 +33,10 @@ function weapon(primary: WeaponId) {
   sim['allocations'][primary] = { ...chosen }
   return sim
 }
-test('all 41 attack forms are reachable through valid repeat choices, isolated and reversible', () => {
-  assert.equal(new Set(Object.values(forms).map((f) => f.title)).size, 41)
+test('all attack forms are reachable through valid repeat choices, isolated and reversible', () => {
+  const expected = [...Object.keys(WEAPON_SPECS), ...Object.keys(new CombatSim().powerLevels)]
+  assert.deepEqual(Object.keys(forms).sort(), expected.sort())
+  assert.equal(new Set(Object.values(forms).map((f) => f.title)).size, expected.length)
   for (const id of Object.keys(forms)) {
     const sim = new CombatSim({ seed: 5 })
     sim.status = 'cards'

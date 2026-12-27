@@ -5,10 +5,13 @@ type Weight = 'brush' | 'light' | 'punch' | 'heavy' | 'blast' | 'crash'
 const weapons: Record<WeaponId | 'enemy', Weight> = {
   enemy: 'punch', pistol: 'light', smg: 'brush', machineGun: 'light', rifle: 'punch', shotgun: 'heavy',
   katana: 'punch', sun: 'punch', sunspike: 'heavy', foldbow: 'light', glassgun: 'heavy', rocket: 'blast',
+  longbow:'light', crossbow:'heavy', revolver:'punch', blunderbuss:'blast', chakram:'punch', railgun:'heavy', repeater:'light',
   harpoon: 'heavy', viper: 'brush', shard: 'punch', frost: 'punch', flame: 'brush', nailer: 'light',
   lantern: 'punch', mortar: 'blast', prism: 'punch', censer: 'heavy', storm: 'heavy',
 }
 const powers: Record<PowerEffectId, Weight> = {
+  sunwheel:'heavy', bonefan:'light', frostchain:'heavy', scarab:'brush', prismray:'punch',
+  bramble:'punch', geyser:'blast', sundial:'punch', mire:'brush', avalanche:'crash',
   meteor: 'crash', quake: 'blast', lightning: 'heavy', waterfall: 'heavy', scythe: 'heavy', bell: 'heavy',
   nova: 'punch', rift: 'punch', shock: 'light', hands: 'punch', hexes: 'light', totem: 'light', orbit: 'light',
   blades: 'punch', ravens: 'light', sunbee: 'brush', aura: 'brush', pyre: 'brush', lodestar: 'punch', sandclock: 'light',

@@ -48,6 +48,7 @@ export function followUp(round: AmmoId, hits: number) {
 }
 
 export const channelRadius: Record<WeaponId, number> = {
+  longbow:.017, crossbow:.032, revolver:.025, blunderbuss:.022, chakram:-.048, railgun:.038, repeater:.021,
   pistol: .019, smg: .014, nailer: .012, viper: .016, shard: .018, rifle: .029,
   machineGun: .026, shotgun: .023, harpoon: .037, foldbow: .021, glassgun: .027,
   flame: .031, censer: .058, storm: .022, frost: .032, mortar: .054, prism: .025,

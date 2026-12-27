@@ -3,9 +3,11 @@ import assert from 'node:assert/strict'
 import { SunRack, finishFraction, finishInput, sunHealth, sunWaves } from '../src/sunCombat.ts'
 import { SunWalk, survey } from '../src/meridian.ts'
 import type { CombatOptions } from '../src/combat.ts'
+import { FIELD_WEAPONS, fieldSpecs } from '../src/fieldWeapons.ts'
 
-// The eleven starting cases on the Giza sheet. SunKit square-roots the build multiplier.
+// The starting cases on the Giza sheet. SunKit square-roots the build multiplier.
 const starters = [
+  ...FIELD_WEAPONS,
   'sun', 'storm', 'prism', 'frost', 'katana', 'smg', 'rifle', 'pistol', 'shotgun', 'machineGun', 'rocket',
 ] as const
 const total = (rack: SunRack) => rack.slots.reduce((sum, s) => sum + s.ammo + s.reserve, 0)
@@ -136,4 +138,21 @@ test('Matched sidearms debit two SMG rounds but only one pistol round per volley
     assert.ok(rack.fire()?.left)
     assert.equal(total(rack), budget - cost)
   }
+})
+
+test('Giza field volleys show all projectiles for one debit and preserve native line penetration', () => {
+  for (const starter of FIELD_WEAPONS) {
+    const rack = new SunRack({ starter })
+    const { ammo, traces, carry } = rack.active
+    assert.equal(traces, fieldSpecs[starter].pellets)
+    assert.ok(rack.fire())
+    assert.equal(rack.active.ammo, ammo - 1)
+    if (starter === 'chakram') assert.deepEqual(carry, [1, 1])
+    else if (starter === 'crossbow') assert.deepEqual(carry, [.75, .75 * .85])
+    else if (starter === 'railgun') assert.deepEqual(carry, [.75, .75 * .85, .75 * .85 * .925])
+    else assert.deepEqual(carry, [])
+  }
+  const rack = new SunRack({ starter: 'railgun', ammo: 'armor', patterns: { railgun: { barrel: true } } })
+  assert.equal(rack.active.carry.length, 4)
+  assert.equal(rack.active.secondary(7, 1, 1), 0, 'spent rails cannot pierce again as a side effect')
 })

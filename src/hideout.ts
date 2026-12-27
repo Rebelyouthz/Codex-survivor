@@ -1,3 +1,4 @@
+import { isArchery, arrowName } from './fieldWeapons.ts'
 import { modelIds, traits, partModel, MAKERS, type ModelId } from './makers.ts'
 import { paintPortrait } from './cardPortrait.ts'
 import { partTrialView } from './partTrialView.ts'
@@ -7,6 +8,7 @@ import { disciplines, example } from './stationDisplay.ts'
 import { BAG_ORDERS, itemSet, orderBag, type BagOrder } from './bagOrder.ts'
 import { recipe, patterns } from './patterns.ts'
 import { cuts, dies, fan, type Die } from './choke.ts'
+import { isAction } from './fieldActions.ts'
 import { spellSchool } from './spellSchool.ts'
 import { ETCH, openingRank, discoveryRank } from './etching.ts'
 import { unisons, ceiling } from './mastery.ts'
@@ -225,6 +227,13 @@ const RARITY_LABELS = {
   Mythical: 'Mythical',
 }
 const ITEM_GUIDE: Record<ItemKind, string> = {
+  longbow:'Three arrows per draw · choose arrowheads',
+  crossbow:'Pierces two extra targets · choose bolt heads',
+  revolver:'Six chambers · last round +35% damage',
+  blunderbuss:'Ten pellets · close quarters',
+  chakram:'Wide spinning blade · cuts three bodies',
+  railgun:'High velocity · pierces three extra targets',
+  repeater:'Tight pair · one round per volley',
   katana: 'Melee · quick sweeps',
   pistol: 'Fast single shots',
   smg: 'Rapid bursts · electric special',
@@ -626,7 +635,8 @@ export class HideoutPanel {
     } catch {
       // The selected ammo remains available for the current browser session.
     }
-    this.message = `${AMMUNITION[ammo].label} loaded for the next expedition.`
+    const kind = this.progression.state.inventory.items.find(item => item.id === id)?.kind ?? ''
+    this.message = `${isArchery(kind) ? arrowName(kind,ammo) : AMMUNITION[ammo].label} loaded for the next expedition.`
     this.onChange?.()
     this.render()
   }
@@ -875,7 +885,7 @@ export class HideoutPanel {
       for (const item of shelf.querySelectorAll<HTMLElement>('.vault-card'))
         item.hidden = category !== 'All' && item.dataset.family !== category
     }
-    for (const category of ['All', 'Manual', 'Automatic', 'Passive', 'Environment']) {
+    for (const category of ['All', 'Manual', 'Automatic', 'Passive', 'Environment', 'Active']) {
       const tab = element('button', '', category)
       tab.type = 'button'
       tab.onclick = () => filter(category)
@@ -891,7 +901,7 @@ export class HideoutPanel {
       card.dataset.rarity = won.rarity.toLowerCase()
       card.append(lensArt(id))
       const text = element('div')
-      const family = FIELD_CARDS.some((c) => c.id === id)
+      const family = isAction(id) ? 'Active' : FIELD_CARDS.some((c) => c.id === id)
         ? 'Environment'
         : spec.kind === 'manual'
           ? 'Manual'
@@ -2784,7 +2794,7 @@ export class HideoutPanel {
                   ...patterns.filter((p) => i.patterns?.[p.slot]).map((p) => p.name),
                   i.socket != null ? gemLabel(i.socket, true, i.kind === 'katana') : '',
                   i.second != null ? gemLabel(i.second, true, i.kind === 'katana') : '',
-                  intrinsic ? 'Intrinsic' : AMMUNITION[ammo].label,
+                  intrinsic ? 'Intrinsic' : isArchery(i.kind) ? arrowName(i.kind,ammo) : AMMUNITION[ammo].label,
                 ]
                   .filter(Boolean)
                   .join(' · '),
@@ -2996,10 +3006,10 @@ export class HideoutPanel {
     if (fixed[gun.kind]) return element('span', '', 'Intrinsic · ' + fixed[gun.kind])
     const selected = this.activeAmmo(gun.id)
     const select = this.pick(
-      'Ammunition',
+      gun.kind === 'longbow' ? 'Arrowheads' : gun.kind === 'crossbow' ? 'Bolt heads' : 'Ammunition',
       keys(AMMUNITION)
         .filter((id) => id === 'standard' || this.progression.state.workshop.ammo.includes(id))
-        .map((id) => ({ id, label: AMMUNITION[id].label, icon: 'ammo-' + id, detail: AMMUNITION[id].description })),
+        .map((id) => ({ id, label: isArchery(gun.kind) ? arrowName(gun.kind,id) : AMMUNITION[id].label, icon: 'ammo-' + id, detail: AMMUNITION[id].description })),
     )
     select.id = 'hideout-ammo-select'
     select.value = selected

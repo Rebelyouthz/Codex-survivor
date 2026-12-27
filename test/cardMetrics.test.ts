@@ -1,3 +1,4 @@
+import { learnedCards } from '../src/arcana.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { SEALED } from '../src/arsenal.ts'
@@ -10,7 +11,7 @@ import { SLOT_CARDS, worth } from '../src/deal.ts'
 import { cardMetric } from '../src/presentation.ts'
 
 const cards: CardDefinition[] = [
-  ...CARDS, ...EXTRAS, ...ARMS, ...BALLISTICS, ...MANUALS, ...SYNERGIES, ...VAULT, ...SEALED,
+  ...CARDS, ...EXTRAS, ...ARMS, ...BALLISTICS, ...MANUALS, ...SYNERGIES, ...VAULT, ...SEALED, ...learnedCards,
   ...ALL_CALLING_CARDS, ...SLOT_CARDS, ...RESUPPLY, OVERDRIVE,
   { id: 'katana', title: 'Katana', description: '', rarity: 'Common', kind: 'manual' },
   ...CALLINGS.map(({ id, name, line }): CardDefinition => ({
@@ -26,7 +27,7 @@ function choice(id: string, level = 0): CardChoice {
 test('every level card has a numeric preview, with and without a live build', () => {
   const sim = new CombatSim({ seed: 126, profileLevel: 3, expedition: true })
   const ids = new Set(cards.map(({ id }) => id))
-  assert.equal(ids.size, 128)
+  assert.equal(ids.size, 155)
   const snapshot = () => JSON.stringify([sim['randomState'], sim['scatterState'], sim.player, sim.cardLevels,
     sim.quality, sim['pathRanks'], sim['allocations'], sim['projectileFree'], sim.projectileCount])
   const original = snapshot()

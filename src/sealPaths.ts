@@ -1,6 +1,8 @@
+import { omenPaths } from './omenCards.ts'
 import type { Five } from './fieldPaths.ts'
 
 export const sealPaths = new Map<string, Five>([
+  ...omenPaths,
   [
     'cornered',
     [

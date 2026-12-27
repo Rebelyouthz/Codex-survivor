@@ -1,8 +1,10 @@
+import { FIELD_WEAPONS } from './fieldWeapons.ts'
 import type { CombatEvent, Enemy } from './combat.ts'
 
 // Only convertible projectiles. Storm's own bolts, beams, pets and powers
 // keep their reactions even when a gun happens to be in the player's hand.
 const guns = new Set<CombatEvent['weapon']>([
+  ...FIELD_WEAPONS,
   'pistol', 'smg', 'machineGun', 'rifle', 'shotgun', 'nailer', 'harpoon', 'foldbow', 'rocket',
 ])
 

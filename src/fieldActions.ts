@@ -1,6 +1,8 @@
+import { arcana, arcaneMetric, arcaneStats, isArcanum } from './arcana.ts'
 import type { CardDefinition, Projectile } from './combat.ts'
 
 export const fieldActions = {
+  ...arcana,
   flareguard: { name: 'Backlight', tint: '#ffca66', ticks: 1, recharge: 10 },
   backtrace: { name: 'Retrace', tint: '#72eddd', ticks: 1, recharge: 13 },
   tuningfork: { name: 'Tuning Fork', tint: '#a7c7ff', ticks: 1, recharge: 14 },
@@ -37,8 +39,8 @@ export const flashRadius = (weight: number) => 4 + 0.48 * weight
 export const traceGuard = (weight: number) => 0.16 + 0.04 * weight
 export const forkRadius = (weight: number) => 2.1 + 0.2 * weight
 export const forkHit = (weight: number) => 31 + 9 * weight
-export function actionMetric(id: FieldAction, weight: number, reach = 0, force = 0, width = 0, reduction = 0) {
-  const item =
+export function actionMetric(id: FieldAction, weight: number, reach = 0, force = 0, width = 0, reduction = 0, bonus = 0) {
+  const item = isArcanum(id) ? arcaneMetric(id, arcaneStats(id, weight, reach, force, width, bonus)) :
     id === 'backtrace'
       ? 'Rewind ' + (0.8 + 0.1 * reach).toFixed(1) + ' s · ' + (traceGuard(weight) + 0.05 * force).toFixed(2) + ' s guard'
       : id === 'flareguard'

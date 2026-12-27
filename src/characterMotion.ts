@@ -240,8 +240,14 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
       const target = (sweep ? sweeps : dart ? darts : hooks)[mirror ? 1 : 0]
       // The scout can clip a target along the lane before the landing.
       // Set its blade on line before takeoff and hold it through the dash.
-      const u = dart && delta < 0 ? Math.min(1,phase/.64) : Math.max(0,1-Math.abs(delta)/(sweep ? .36 : dart ? .32 : .25))
-      const carry = weight*u*u*(3-2*u)
+      // A large forearm rotation accelerates through the centre of a
+      // normalized quaternion blend. Ease just the ends, so the blade
+      // covers its arc without snapping through the middle of recovery.
+      const span = sweep ? .43 : dart ? .35 : .37
+      const u = dart && delta < 0 ? Math.min(1,phase/.64) : Math.max(0,1-Math.abs(delta)/span)
+      const edge = Math.min(u,1-u)
+      const travel = (edge < .125 ? 4*edge*edge : edge-.0625)/.875
+      const carry = weight*(u < .5 ? travel : 1-travel)
       const turn = sweep ? .47*pull-.36*follow : dart ? -.12*pull+.21*sink : .21*pull-.18*follow
       swing(pose,2,15,0,1,0,side*turn)
       swing(pose,4,5,0,1,0,-side*turn*.83)

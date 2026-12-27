@@ -22,6 +22,9 @@ export function hunterFall(e: CombatEvent) {
  * Visual only. Reactions never steal time from a telegraph or change collision. */
 type Response = readonly [number, number, number, number, number]
 const recoil = {
+  longbow:[.17,.71,.62,1.7,.8], crossbow:[.34,1.35,.49,-2.8,-1.7],
+  revolver:[.27,1.13,1.11,4.4,2.1], blunderbuss:[.44,1.59,1.03,8.8,4.2],
+  chakram:[.25,.84,1.52,3.1,-4.8], railgun:[.37,1.5,.62,7.3,1.5], repeater:[.21,1.06,.7,3.6,1.9],
   katana: [0.31, 1, 1.52, 3.8, 4.4],
   sun: [0.22, 0.81, 1.7, 3.3, 6],
   pistol: [0.22, 0.94, 0.85, 2.4, 1.7],

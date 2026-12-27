@@ -2,6 +2,26 @@
 
 You promised to be gone for nine minutes. Follow Sera's signal beneath Stonehenge and find out why a lifetime passed while you were away.
 
+## Building your deck
+
+Unlocking a card puts it in the pool for future level-ups. It does not fill a slot until you choose it. A card earned during an expedition stays unlocked even if you die.
+
+- **Forge** a weapon to unlock its manual card. The seven new patterns, in order from 2 to 8 marks, are Yew Longbow, Vesper Revolver, Brass Blunderbuss, Siege Crossbow, Rook Repeater, Chakram and Aurora Railgun. The longbow draws for 0.2 seconds and fires three arrows per nock. Fit a sight, wrap or edge and choose your arrowheads at the weapon bench.
+- **Cards won by deeds** lists the closest goals first. Opening three war chests earns Rune Shell. Open nine in total for Scarab Swarm. Survive twelve minutes across expeditions for Fen Breath.
+- **Spell school** lets you keep a bound reload spell while using an active card in the relic action slot. Bring Foxfire, Rime Thorns or Storm Thread to rank II to unlock Dragon Breath, Ice Gate or Storm Step respectively. Learn all three spells for Blood Lantern and master all three for Zenith.
+
+### New fusions
+
+Max both cards in a row during one expedition to trigger its fusion.
+
+| Automatic | Environment | Fusion |
+| --- | --- | --- |
+| Sunwheel | Meridian Ray | High Noon |
+| Bone Fan | Glacier Run | White Fang |
+| Frost Chain | Thornwake | Winter Briar |
+| Scarab Swarm | Fen Breath | Plague Brood |
+| Prism Ray | Boiling Vent | Steam Prism |
+
 ## Giza · The Sun Gate
 
 Defeat the fourth campaign boss to unlock **05 · Giza**. Your saved victory counts. Six areas form one expedition. Align two mirrors on the plateau. Go west for a canal chart or east for an extra magazine and dodge the fire lanes. After the Hall, you can descend immediately or trace three birds on the rain terrace, bind two posts and cut the net. Choose who leads and stay together through the north arch. In the shaft, align both outer seals before using the optional centre receiver. Recovered records persist even on defeat. Deliver them once from Missions → Survey records. The first clear of the Hall of Wings awards a Rare chest and key. Defeat the Anunnaki for an Epic chest, a key and one token on your first victory. Open these chests back at camp.

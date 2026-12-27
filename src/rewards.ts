@@ -97,6 +97,31 @@ function gem(x: number, y: number, r: number, shade: string, face: string, light
 }
 
 const weaponArt = {
+  emberfan:
+    disc('551e21', 22) +
+    paint('dd3b26', 'M32 60 5 19 24 30 18 5 32 19 45 4 41 30 61 19Z') +
+    paint('ffa52d', 'M32 59 12 27 26 39 24 15 32 26 41 14 38 39 52 27Z') +
+    paint('fff5c3', 'M32 56 24 40 30 44 32 29 35 44 40 40Z') + shine,
+  rimegate:
+    disc('214564', 23) +
+    radial(6, paint('59baff', 'M32 1 39 17 32 27 25 17Z') + paint('dbfcff', 'M32 1V27L25 17Z')) +
+    gem(32, 32, 9, '175583', '92efff', 'fcffff') + shine,
+  boltstep:
+    disc('313773', 23) +
+    paint('729aff', 'M2 32H27L16 38ZM6 21H29L19 26ZM6 44H27L19 49Z') +
+    paint('a3d8ff', 'M32 4H55L36 26H54L18 60 28 35H13Z') +
+    paint('ffffff', 'M34 7H46L22 31H18ZM31 29H45L27 47Z') + shine,
+  witchfire:
+    disc('441632', 22) +
+    paint('ff3863', 'M32 3Q35 13 44 17L46 10Q54 24 40 30H24Q9 23 19 13L23 19Q31 14 32 3Z') +
+    paint('ffdcce', 'M32 17Q45 27 32 32Q20 27 32 17Z') +
+    paint('d99a46', 'M11 28H53Q52 42 35 46V53L48 59H16L29 53V46Q12 42 11 28Z') +
+    paint('fff4af', 'M13 29H51V32H13ZM17 33 27 35 31 44 24 40Z') +
+    gem(34, 37, 5, '7f1d40', 'ff3978', 'fff3d4') + shine,
+  starfall:
+    disc('563820', 21) +
+    radial(6, paint('dd9041', 'M32 0 38 23 32 28 26 23Z') + paint('ffe78e', 'M32 0V28L26 23Z')) +
+    disc('ffcc55', 14) + paint('fffbe4', 'M32 6 36 27 52 32 36 36 32 58 28 36 12 32 28 27Z') + shine,
   flareguard:
     radial(12, paint('ffb33f', 'M29 12 32 1 35 12Z')) +
     disc('f9902d', 23) +
@@ -174,6 +199,50 @@ const weaponArt = {
     paint('fff9dd', 'M16 19 61 2 38 28Z') +
     paint('d25620', 'M31 25 43 20 38 32 30 34Z') +
     shine,
+  longbow:
+    paint('d9fffa','M4 6 10 54 59 59 11 51Z') +
+    paint('a55728','M2 5Q26 4 42 21Q59 37 60 62L52 52Q49 36 37 26Q25 14 12 13Z') +
+    paint('ffd37a','M3 5Q25 3 42 20Q60 38 60 61L56 54Q48 17 10 9Z') +
+    paint('70362a','M25 18 32 11 53 32 46 39Z') +
+    paint('f0d47a','M10 51 49 12 52 15 13 54Z') +
+    paint('c86433','M4 56 5 44 14 41 16 48 22 50 19 59 7 61Z') +
+    paint('72d6cf','M37 9 61 2 54 26 47 16Z') + paint('fff9dd','M37 9 61 2 47 16Z') + mirroredShine,
+  crossbow:
+    paint('a2d1f6','M2 11 18 43 53 61 21 40Z') +
+    paint('293654','M2 9Q24 4 42 22Q60 36 56 63L49 54Q51 34 31 21Q18 12 8 16Z') +
+    paint('efb468','M3 9Q24 4 42 22Q60 36 56 62L52 54Q49 16 11 12Z') +
+    paint('974624','M3 51 38 17 47 25 11 61 2 60Z') +
+    paint('df9148','M3 51 38 17 43 21 6 57Z') +
+    paint('6e95be','M13 38 34 17 47 30 26 51Z') +
+    paint('c1e7ff','M14 43 46 11 51 16 19 48ZM38 9 59 4 55 26Z') +
+    paint('f5fdff','M38 9 59 4 47 16Z') + mirroredShine,
+  revolver:
+    group('rotate(-27 32 32)', paint('25283c','M8 17H62V29H42L34 37H22L14 54H4L11 33 4 28Z') +
+      paint('91512e','M12 32H25L15 56H1Z') + paint('f6c477','M12 32H17L8 53H3Z M5 13H14V21H5ZM38 18H62V24H38Z') +
+      paint('8b9fad','M38 24H62V29H38ZM14 13H36V36H14Z') +
+      paint('f6b458','M17 15H36V33H17Z') + paint('743721','M19 18H33V21H19ZM19 25H33V29H19Z') +
+      paint('fff0bd','M17 15H36V18H17ZM38 18H62V21H38Z') + disc('f5c27f',3,13,39)) + mirroredShine,
+  blunderbuss:
+    group('rotate(-31 32 32)',paint('713722','M1 22H42L30 33 5 48Z') + paint('c37c45','M0 22H35L15 31 3 37Z') +
+      paint('985323','M21 18 58 8 61 41 20 32Z') + paint('e19e46','M22 19 59 10 59 32 22 28Z') +
+      paint('ffdf7b','M21 19 58 11 58 18 21 23Z') + paint('394e64','M25 15H30V34H25ZM40 12H45V37H40Z') +
+      paint('fff5be','M52 7H60V41H52Z') + disc('e6a14b',4,15,28)) + mirroredShine,
+  chakram:
+    radial(8,paint('5ac9e0','M11 17 38 1 31 14Z') + paint('effffc','M11 17 38 1 24 12Z')) +
+    disc('425c7a',24) + disc('f7c564',21) + disc('192439',16) +
+    radial(8,paint('9ffbff','M30 16 32 8 34 16Z')) + shine,
+  railgun:
+    group('rotate(-37 32 32)', paint('222c4f','M-3 19H60V34H33V45H24V34H14L3 45H-3Z') +
+      paint('637db4','M0 19H64V24H9L0 33ZM15 32H62V37H15Z') +
+      paint('8af9fd','M2 25H66V30H2ZM26 36H31V43H26Z') +
+      paint('ca83ff','M23 17H28V38H23ZM34 17H39V38H34ZM46 17H51V38H46Z') +
+      paint('ffcd78','M8 15H14V33H8ZM56 16H61V37H56Z') + paint('ecffff','M18 25H64V27H18Z')) + mirroredShine,
+  repeater:
+    group('rotate(-35 32 32)', paint('6f3a28','M-3 21H40V35H16L-3 43Z') + paint('ca7850','M-3 21H36V27H11L-3 37Z') +
+      paint('313a53','M11 16H64V32H11ZM18 33H32V45H18Z') +
+      paint('92b4cd','M9 16H64V21H9ZM12 25H64V30H12Z') +
+      paint('e6b968','M10 16H29V34H10ZM37 15H42V32H37ZM54 15H59V32H54Z') +
+      paint('ffefb9','M11 17H30V21H11ZM22 35H29V41H22ZM43 16H54V19H43Z')) + mirroredShine,
   foldbow:
     paint('62ffe4', 'M4 8 57 60 54 54 9 10ZM4 55 48 11 51 14 7 58Z') +
     paint('b87438', 'M2 5Q54 3 60 61L51 50Q47 15 13 14Z') +
@@ -1830,6 +1899,65 @@ const sealedArt = {
     paint('e2b565', 'M24 40H60V41.5H24ZM40 24H41.5V60H40ZM36 24 42 16 48 24 42 27Z') +
     paint('f2ead2', 'M58 36 63 42 58 48ZM36 58 42 63 48 58ZM27 27 24 21 31 24ZM57 27 61 22 54 24Z') +
     paint('ffb24a', 'M10 40Q16 34 12 26 22 32 18 44 14 50 8 46ZM16 58Q22 56 20 50 26 56 22 62Z'),
+  runeshell:
+    disc('142938',29) +
+    paint('287698','M32 2 57 16V45L32 62 7 45V16Z') +
+    paint('7addff','M32 2 57 16 32 29 7 16Z') +
+    paint('154365','M32 22 49 17V40L32 54 15 40V17Z') +
+    paint('c6ffff','M30 14H34V27L42 20V26L34 33V43L30 47V35L22 28V22L30 29ZM10 18H13V42L31 57 10 45ZM51 19 54 18V45L33 57 51 42Z'),
+  galeheart:
+    disc('422231',28) +
+    paint('e56122','M9 35Q2 24 11 15Q29 0 46 12Q58 21 51 34Q48 17 35 19Q20 21 29 33Q31 34 31 44Q15 51 7 45Q23 45 21 40Q19 37 9 35Z') +
+    paint('ffc04f','M3 25Q15 11 25 15Q6 24 20 33Q10 32 3 25ZM30 52Q57 46 49 31Q59 34 61 24Q65 44 43 54L50 57Q42 63 18 55Z') +
+    paint('fff0b0','M32 19 36 28 45 31 35 35 32 46 29 36 20 32 29 28Z'),
+  wildspark:
+    disc('473620',27) +
+    paint('d57926','M16 12H48V55H16ZM25 6H39V10H25Z') +
+    paint('362229','M20 16H44V51H20Z') +
+    paint('ffcf43','M21 45H43V50H21ZM21 38H43V43H21ZM38 11 13 32H29L24 45 51 21H34Z') +
+    paint('fff6b8','M36 15 22 28 30 26 28 32 43 22H32ZM6 10 15 17 8 15ZM50 46 59 54 53 53ZM51 14 56 6 57 12Z'),
+  crossbrand:
+    disc('321e51',28) +
+    paint('885bc9','M32 3 60 32 32 61 4 32ZM32 9 10 32 32 55 54 32Z') +
+    paint('c774ff','M8 8 31 24 55 9 40 33 55 56 31 41 8 56 24 32Z') +
+    paint('551786','M20 19 32 29 44 19 36 32 44 45 32 35 20 45 28 32Z') +
+    paint('fff3ff','M32 21 38 32 32 43 26 32Z'),
+  edgewatch:
+    disc('3c2319',27) +
+    paint('cf763c','M1 22Q29 10 63 4L55 15 62 13 51 23Q44 45 29 45L15 58 16 44 5 49 13 35Z') +
+    paint('27191d','M7 25Q32 24 52 16Q40 43 26 41L18 45 20 38Z') +
+    disc('ffc65d',10,32,28) + disc('211e23',6,32,28) + disc('fff3bc',2.4,35,25) +
+    paint('f6bd74','M4 23 53 7 44 17 23 25Z'),
+  sunwheel:
+    disc('101c29',30) + disc('90430d',27) + disc('182335',23) +
+    '<g transform="translate(4 4) scale(1.75)" fill="none" stroke="#ffcb61" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M16 3 19 9 26 6 24 13 30 16 24 19 26 26 19 23 16 29 13 23 6 26 8 19 2 16 8 13 6 6 13 9Z M11 16a5 5 0 1 0 10 0 5 5 0 1 0-10 0"/></g>' + shine,
+  bonefan:
+    disc('101c29',30) + disc('745541',27) + disc('182335',23) +
+    '<g transform="translate(4 4) scale(1.75)" fill="none" stroke="#ede1cb" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M15 27 13 8 16 2 19 8 17 27ZM11 26 4 14 3 8 8 11 13 23M21 26 28 14 29 8 24 11 19 23"/></g>' + shine,
+  frostchain:
+    disc('101c29',30) + disc('155da0',27) + disc('182335',23) +
+    '<g transform="translate(4 4) scale(1.75)" fill="none" stroke="#8eeaff" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 28 20 12M11 5 29 3 27 21 21 12ZM9 13l10 10M5 18l9 9M6 22l1-8M10 26l8-1"/></g>' + shine,
+  scarab:
+    disc('101c29',30) + disc('155e45',27) + disc('182335',23) +
+    '<g transform="translate(4 4) scale(1.75)" fill="none" stroke="#75e7a5" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M16 28C3 23 7 9 16 9S29 23 16 28ZM16 10v17M11 10 9 4l7 3 7-3-2 6M8 16 3 13v-3M8 21l-5 3v3M24 16l5-3v-3M24 21l5 3v3"/></g>' + shine,
+  prismray:
+    disc('101c29',30) + disc('501d83',27) + disc('182335',23) +
+    '<g transform="translate(4 4) scale(1.75)" fill="none" stroke="#d197ff" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 16 12 4 22 16 12 28ZM3 16h26M12 5 9 16l3 11M22 13l7-6M22 19l7 6"/></g>' + shine,
+  bramble:
+    disc('101c29',30) + disc('3c691a',27) + disc('182335',23) +
+    '<g transform="translate(4 4) scale(1.75)" fill="none" stroke="#b7dc71" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 27Q4 14 27 5M14 13 8 5l1 12M22 9l8 3-13 2M8 22l10-1-12 5M23 27q1-6-4-10l9 2"/></g>' + shine,
+  geyser:
+    disc('101c29',30) + disc('1d6581',27) + disc('182335',23) +
+    '<g transform="translate(4 4) scale(1.75)" fill="none" stroke="#b9f4f1" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 27 12 23q0-12-9-15l8 2 5-7 4 8 9-3q-10 8-9 15l9 4ZM16 16v8M4 15l2 3M26 16l-2 3"/></g>' + shine,
+  sundial:
+    disc('101c29',30) + disc('c26318',27) + disc('182335',23) +
+    '<g transform="translate(4 4) scale(1.75)" fill="none" stroke="#fff0a1" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 25q12-9 24 0-12 9-24 0ZM16 24 20 4l-9 9M5 11l4 4M23 15l5-6M16 3v2"/></g>' + shine,
+  mire:
+    disc('101c29',30) + disc('556421',27) + disc('182335',23) +
+    '<g transform="translate(4 4) scale(1.75)" fill="none" stroke="#9fbf44" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 23q7-4 14 0t14 0M6 28q5-2 10 0t10 0M5 16a4 4 0 1 0 8 0 4 4 0 1 0-8 0M16 8a5 5 0 1 0 10 0 5 5 0 1 0-10 0M23 18h1"/></g>' + shine,
+  avalanche:
+    disc('101c29',30) + disc('3e5793',27) + disc('182335',23) +
+    '<g transform="translate(4 4) scale(1.75)" fill="none" stroke="#bbdeff" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 21 10 5 17 14 21 9 30 24M5 15l6-3 3 3M8 24l5-6 7 3 1 6-7 3ZM24 23l3-1 3 4-4 3Z"/></g>' + shine,
   ravens:
     disc('1a2440', 28) +
     disc('31466f', 24, 34, 28) +
@@ -2306,6 +2434,11 @@ const colors: Record<string, string> = {
   hourglass: '#c8a4ff',
   tooth: '#ffd76a',
   momentum: '#8df0c8',
+  runeshell: '#70ddff',
+  galeheart: '#ffac62',
+  wildspark: '#ffdd6b',
+  crossbrand: '#d792ff',
+  edgewatch: '#edb06f',
   grim: '#ff8a4c',
   corbie: '#a9c8ff',
   knucker: '#5fe6e6',

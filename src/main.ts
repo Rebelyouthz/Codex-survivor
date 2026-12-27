@@ -1,3 +1,4 @@
+import { arrowName, isArchery, fieldNames } from './fieldWeapons.ts'
 import { GoldBat } from './goldBat.ts'
 import { WeaveTree, atWeave } from './weaveTree.ts'
 import { SKILL_SPOT } from './campLayout.ts'
@@ -1771,6 +1772,7 @@ const weaponNames: Record<WeaponId, string> = {
   censer: 'Censer Flail',
   sun: 'Solar Disc',
   sunspike: 'Sun Spear',
+  ...fieldNames,
   foldbow: 'Foldbow',
   glassgun: 'Glass Rifle',
   harpoon: 'Coil Harpoon',
@@ -1789,6 +1791,8 @@ const weaponNames: Record<WeaponId, string> = {
 }
 
 const powerNames: Record<SurvivorPowerId, string> = {
+  sunwheel: 'Sunwheel', bonefan: 'Bone Fan', frostchain: 'Frost Chain', scarab: 'Scarab Swarm', prismray: 'Prism Ray',
+  bramble: 'Thornwake', geyser: 'Boiling Vent', sundial: 'Meridian Ray', mire: 'Fen Breath', avalanche: 'Glacier Run',
   ravens: 'Raven Flock',
   hands: 'Grave Hands',
   totem: 'Bone Totem',
@@ -2595,7 +2599,7 @@ function updateHud(): void {
           ? 'Draw ' + Math.round(sim.spearCharge * 100) + '%'
           : player.magazine + ' / ' + player.reserve,
   )
-  const loadoutAmmoLabel = AMMUNITION[sim.ammo === 'physical' ? 'standard' : sim.ammo]?.label ?? 'Standard'
+  const loadoutAmmoLabel = isArchery(sim.currentWeapon) ? arrowName(sim.currentWeapon,sim.ammo) : AMMUNITION[sim.ammo === 'physical' ? 'standard' : sim.ammo]?.label ?? 'Standard'
   changeText(
     'weapon-detail',
     sim.primed
@@ -2614,7 +2618,7 @@ function updateHud(): void {
           ? 'MELEE'
           : lowAmmo
             ? 'RELOAD'
-            : affinity !== 'physical' && (loadoutAmmoLabel === 'Standard' || sim.intrinsicElement)
+            : affinity !== 'physical' && (sim.ammo === 'standard' || sim.ammo === 'physical' || sim.intrinsicElement)
               ? AMMUNITION[affinity].label.toUpperCase()
               : loadoutAmmoLabel.toUpperCase(),
   )

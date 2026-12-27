@@ -6,6 +6,13 @@ function response(force: number, recovery: number, velocity: number, lift: numbe
   return { force, recovery, velocity, lift, turn, friction }
 }
 const manual = {
+  longbow: response(.79,.18,2.1,.36,.19,4.2),
+  crossbow: response(1.47,.38,6.6,.81,.21,4.9),
+  revolver: response(1.12,.29,3.8,.89,.41,5.6),
+  blunderbuss: response(1.62,.44,9.3,1.9,.76,3.4),
+  chakram: response(1.24,.27,5.3,.73,.86,4.7),
+  railgun: response(1.71,.32,9.7,1.15,.22,4.4),
+  repeater: response(.84,.16,3.5,.57,.27,6.4),
   sunspike: response(1.65, 0.34, 8.2, 1.65, 0.29, 5.1),
   foldbow: response(0.72, 0.15, 4.6, 0.47, 0.12, 3.8),
   glassgun: response(1.16, 0.25, 5.1, 0.68, 0.39, 5.2),
@@ -31,6 +38,16 @@ const manual = {
   enemy: response(0.9, 0.29, 2.2, 0.78, 0.45, 6),
 } satisfies Record<WeaponId | 'enemy', ReturnType<typeof response>>
 const powers = {
+  sunwheel: response(1.11,.26,4.2,.46,2.52,4.1),
+  bonefan: response(.79,.19,3.8,.51,.29,5.3),
+  frostchain: response(.91,.42,-3.6,.24,.63,4.3),
+  scarab: response(.52,.22,1.3,.16,.37,5.9),
+  prismray: response(1.24,.35,5.4,.74,.28,5.1),
+  bramble: response(.86,.43,1.1,.37,.45,5.8),
+  geyser: response(1.44,.38,1.3,4.9,1.17,4.6),
+  sundial: response(.92,.24,2.6,.58,1.48,5.6),
+  mire: response(.43,.34,.61,.11,.32,6.1),
+  avalanche: response(1.74,.47,7.8,2.16,2.39,3.2),
   lodestar: response(1.86, 0.53, 8.6, 1.26, 2.64, 4.7),
   sandclock: response(0.52, 0.18, 3.2, 0.42, 0.54, 4.4),
   sunbee: response(0.83, 0.29, 2.47, 0.4, 0.23, 6.1),
@@ -181,6 +198,16 @@ function bladeFall(e: CombatEvent, seed: number): Fall {
 export function fallStyle(e: CombatEvent, _organic: boolean, seed: number): Fall {
   // The first option of each list is the signature of the weapon.
   const pick = (...options: Fall[]) => options[seed % options.length]
+  if (e.powerId === 'sunwheel') return pick('split','spin','sever')
+  if (e.powerId === 'bonefan') return pick('riddle','topple','stumble')
+  if (e.powerId === 'frostchain') return pick('freeze','sweep','freeze')
+  if (e.powerId === 'scarab') return pick('wither','kneel','stumble')
+  if (e.powerId === 'prismray') return pick('shock','slam','shock')
+  if (e.powerId === 'bramble') return pick('kneel','sweep','topple')
+  if (e.powerId === 'geyser') return pick('flip','burn','corkscrew')
+  if (e.powerId === 'sundial') return pick('burn','spin','flail')
+  if (e.powerId === 'mire') return pick('wither','kneel','wither')
+  if (e.powerId === 'avalanche') return pick('crush','freeze','slam')
   if (e.powerId === 'meteor') return e.zone === 'core' ? pick('crush', 'flip', 'crush') : pick('spin', 'flip')
   if (e.source === 'level' || e.source === 'counter') return pick('slam', 'flip', 'slam')
   if (e.source === 'shatter' || e.source === 'timber') return 'crush'
@@ -232,6 +259,7 @@ export function fallStyle(e: CombatEvent, _organic: boolean, seed: number): Fall
 // Peak displacement in world units. A critically damped spring lets closely
 // spaced rounds accumulate gently without wobbling past the aim point.
 const cameraTravel = {
+  longbow:.027, crossbow:.082, revolver:.057, blunderbuss:.148, chakram:.038, railgun:.105, repeater:.036,
   pistol: 0.045,
   smg: 0.019,
   machineGun: 0.033,

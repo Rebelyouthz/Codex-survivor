@@ -1,3 +1,5 @@
+import { isFieldWeapon } from './fieldWeapons.ts'
+import { MAX_PASSES, remainingEnergy } from './penetration.ts'
 import { fan, cuts } from './choke.ts'
 import { Prestige } from './vaults.ts'
 import { WEAPON_SPECS, type CombatOptions, type WeaponId, type ElementId } from './combat.ts'
@@ -64,6 +66,16 @@ export function sunKit(kit: CombatOptions) {
   const spread = spec.pellets > 1
   const die = gun === 'shotgun' ? (kit.shotChoke ?? 'echo') : 'echo'
   const pattern = fan(spec.pellets, die)
+  const field = isFieldWeapon(gun)
+  // Giza resolves a shot immediately against a distance-sorted line. Preserve
+  // the field weapon's body budget and compound loss over that single line.
+  const native = gun === 'railgun' ? 3 : gun === 'crossbow' || gun === 'chakram' ? 2 : 0
+  const passes = field
+    ? Math.min(MAX_PASSES, native + Number(ammo === 'armor') + Number(!!kit.patterns?.[gun]?.barrel))
+    : 0
+  const carry: number[] = []
+  for (let i = 0; i < passes; i++)
+    carry.push((carry[i - 1] ?? 1) * (gun === 'chakram' ? 1 : remainingEnergy(i + 1)))
   const width = pattern.width * (kit.bonuses?.[gun]?.precision ?? 1)
   const power =
     Math.min(61, Math.max(41, (0.55 * spec.damage * spec.pellets) / spec.cadence)) * spec.cadence * bonus(gun)
@@ -76,6 +88,8 @@ export function sunKit(kit: CombatOptions) {
     spread,
     width,
     pellets: pattern.count,
+    traces: spread ? (field || gun === 'shotgun' ? pattern.count : 3) : 1,
+    carry,
     health: Math.round(Math.min(165, Math.max(100, kit.maxHealth ?? 100))),
     damage(bullet: boolean, heavy: boolean, distance: number, precision = 1) {
       if (!bullet) return (heavy ? 49 : 29) * bonus('katana')
@@ -86,7 +100,7 @@ export function sunKit(kit: CombatOptions) {
       if (gun === 'rocket' || gun === 'mortar') return fromFirst < 3.6 ? 0.8 - fromFirst * 0.15 : 0
       if (element === 'electric' && fromFirst < 4.2) return 0.43
       if (spread && distance < 8 && dot > Math.cos(spec.spread * width)) return 0.44
-      if ((gun === 'rifle' || gun === 'prism' || ammo === 'armor') && dot > 0.996) return 0.68
+      if (!field && (gun === 'rifle' || gun === 'prism' || ammo === 'armor') && dot > 0.996) return 0.68
       return 0
     },
   }

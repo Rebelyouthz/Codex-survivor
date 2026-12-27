@@ -1,14 +1,15 @@
+import { isTerrainPower } from './terrainPowers.ts'
 import { DEEDS, isSealed, type Deed } from './arsenal.ts'
 import { deckCard } from './combat.ts'
 import type { ProgressionState } from './progression.ts'
 import { lootIcon } from './rewards.ts'
 
 /**
- * The forbidden shelf on screen: the banner that drops when a deed is done in the middle of a fight,
+ * The discovery shelf on screen: the banner that drops when a deed is done in the middle of a fight,
  * and the row of locks on the cards page that says what opens each one.
  */
 const FAMILY = { manual: 'Manual', power: 'Automatic', stat: 'Passive', weapon: 'Passive' } as const
-export const family = (id: string) => FAMILY[deckCard(id)!.kind as keyof typeof FAMILY] ?? 'Passive'
+export const family = (id: string) => isTerrainPower(id) ? 'Environment' : FAMILY[deckCard(id)!.kind as keyof typeof FAMILY] ?? 'Passive'
 
 const waiting: string[] = []
 let plate: HTMLElement | undefined
@@ -37,7 +38,7 @@ function next() {
   plate.dataset.rarity = card.rarity.toLowerCase()
   plate.querySelector('.deed-art')!.innerHTML = lootIcon(id)
   plate.querySelector('b')!.textContent = card.title
-  plate.querySelector('em')!.textContent = 'New ' + family(id).toLowerCase() + ' card · on the table at your next level'
+  plate.querySelector('em')!.textContent = 'New ' + family(id).toLowerCase() + ' card · added to your draw pool'
   plate.hidden = false
   // Start the entrance over when two seals break after one another.
   plate.classList.remove('shown')
@@ -62,7 +63,7 @@ export function clearDeeds() {
 }
 
 const number = new Intl.NumberFormat('en-US')
-/** Won cards first, then the locks in order of how close they are. */
+/** Closest unlocks first, then the cards already earned. */
 export function shelfOrder(state: Pick<ProgressionState, 'vault' | 'deeds'>) {
   const part = (deed: Deed) => Math.min(1, state.deeds[deed.count] / deed.goal)
   const won = (deed: Deed) => state.vault.some((c) => c.id === deed.card)
@@ -80,7 +81,7 @@ export function sealedShelf(state: ProgressionState) {
   title.textContent = 'Cards won by deeds · ' + order.filter((o) => o.won).length + ' / ' + order.length
   const lead = document.createElement('p')
   lead.className = 'hideout-muted'
-  lead.textContent = 'No chest holds these. Do the deed in a run and the card is yours on the spot.'
+  lead.textContent = 'Complete a goal to add its card to level-ups in this run and future runs.'
   const row = document.createElement('ul')
   for (const { deed, won, part } of order) {
     const card = deckCard(deed.card)!

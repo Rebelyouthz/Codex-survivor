@@ -268,6 +268,57 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
       () => plan('folded', { clip: 'dieFall', hold: 1, forward: 0.3, up: 0 }),
     )()
   switch (e.powerId) {
+    case 'sunwheel':
+      return pick(
+        () => plan('scored across the ribs', { slice:{x:.08,y:1,z:.13*lean,height:.5,delay:.04,part:2.1}, finish:'clean', spin:4*lean }),
+        () => plan('caught on the rim', { cuts:[cut(arm,foreArm)], spin:8*lean, finish:'clean', forward:3 }),
+        () => plan('turned by the disc', { clip:'dieSpin', hold:.38, spin:5*lean, slide:.36 }),
+      )()
+    case 'bonefan':
+      return pick(
+        () => plan('quilled', { clip:'dieBack', hold:.34, rattle:.61, forward:4.7 }),
+        () => plan('buckled by ivory', { clip:'dieKnees', hold:.46, rattle:.38, forward:1.9, up:.3 }),
+      )()
+    case 'frostchain':
+      return pick(
+        () => plan('reeled in', { frost:.82, forward:-3.3, up:.41, tumble:-2.1, finish:'ice' }),
+        () => plan('icebound shoulder', { cuts:[cut(arm,upperArm,.12)], frost:1, brittle:true, forward:-1.9, spin:4*lean, finish:'ice' }),
+      )()
+    case 'scarab':
+      return pick(
+        () => plan('venom bite', { clip:'stagger', hold:.72, venom:.91, rattle:.41, forward:.62, up:0 }),
+        () => plan('hive sting', { clip:'dieKnees', hold:.57, venom:.84, spin:2*lean, forward:1.2 }),
+      )()
+    case 'prismray':
+      return pick(
+        () => plan('violet arc', { shock:.8, char:.43, stand:.36, forward:2.6, finish:'seared' }),
+        () => plan('through the lens', { shock:.48, char:.37, forward:5.7, tumble:-2.4, up:.9, finish:'seared' }),
+      )()
+    case 'bramble':
+      return pick(
+        () => plan('thorn snare', { clip:'dieKnees', hold:.49, forward:.1, up:0, slide:1 }),
+        () => plan('caught at the ankle', { cuts:[cut(leg,shin,.21)], stand:.22, forward:.46, spin:2.8*lean }),
+      )()
+    case 'geyser':
+      return pick(
+        () => plan('pressure vent', { char:.62, up:6.8, forward:1.36, tumble:5*lean, finish:'seared' }),
+        () => plan('steam spiral', { char:.45, up:5.8, forward:2.7, spin:8*lean, finish:'seared' }),
+      )()
+    case 'sundial':
+      return pick(
+        () => plan('solar trace', { char:1, stand:.24, spin:4*lean, forward:2.1, finish:'seared' }),
+        () => plan('sunstruck', { clip:'dieSpin', hold:.58, char:.77, forward:1.3, finish:'seared' }),
+      )()
+    case 'mire':
+      return pick(
+        () => plan('mired', { venom:.81, clip:'dieSlip', hold:.66, forward:.35, up:0, slide:.91 }),
+        () => plan('bog sickness', { venom:1, clip:'dieFall', hold:.81, rattle:.47, forward:.14, up:0 }),
+      )()
+    case 'avalanche':
+      return pick(
+        () => plan('cracked under ice', { frost:1, crush:.78, burst:.61, up:.16, forward:3.3, finish:'ice' }),
+        () => plan('rolling glacier', { frost:.91, brittle:true, forward:8.1, up:2, tumble:6*lean, finish:'ice' }),
+      )()
     case 'scythe':
       // One level stroke through whatever stands in the way.
       return pick(
@@ -791,6 +842,48 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
       return pick(
         () => plan('braced on the spear', { stand: 0.36, rattle: 0.29, forward: 2.1, up: 0.48, char: 0.38 }),
         () => plan('sunward', { forward: 6.4, up: 2.8, tumble: -4.7, spin: 2.6 * lean, char: 0.6 }),
+      )()
+    case 'longbow':
+      return pick(
+        () => plan('pinned stride', { clip:'dieKnees', hold: .43, forward: 1.42, up: .11, spin: 1.6*lean }),
+        () => plan('off balance', { clip:'dieSpin', hold:.26, forward: 2.2, up:.55, spin:-3.7*lean }),
+        () => plan('stopped short', {stand:.18, forward:.62, tumble:-3.3, up:.23}),
+      )()
+    case 'crossbow':
+      return pick(
+        () => plan('quarrel carried', {clip:'dieBack',hold:.19,forward:5.7,up:.64,tumble:2.6}),
+        () => plan('skidding heels', {forward:6.1,slide:.23,up:.34,spin:3.3*lean}),
+        () => plan('pinned to earth', {clip:'dieKnees',hold:.66,forward:.25,up:.17,spin:1.4*lean}),
+      )()
+    case 'revolver':
+      return pick(
+        () => plan('hammered backward', {clip:'dieBack',hold:.21,forward:3.4,up:.49,spin:2.7*lean}),
+        () => plan('lost footing', {clip:'dieFall',hold:.43,forward:1.6,tumble:-2.2,up:.21}),
+        () => plan('side stumble', {forward:2.4,up:.48,spin:-5.2*lean}),
+      )()
+    case 'repeater':
+      return pick(
+        () => plan('double tap', {stand:.14,rattle:.21,forward:2.9,up:.34,tumble:-1.6}),
+        () => plan('lowered shoulder', {clip:'dieSpin',hold:.26,forward:2.6,up:.48,spin:3.8*lean}),
+        () => plan('sudden halt', {clip:'dieKnees',hold:.55,forward:.45,up:.29}),
+      )()
+    case 'blunderbuss':
+      return pick(
+        () => plan('powder blast', {forward:7.7,spin:4.7*lean,up:2.65,tumble:-5.4}),
+        () => plan('flung clear', {forward:9,slide:.21,up:1.24,tumble:4}),
+        () => plan('buckshot', {forward:5.9,spin:6*lean,up:1.95,cuts:zone==='arm'?[cut(arm,upperArm)]:zone==='leg'?[cut(leg,shin)]:[]}),
+      )()
+    case 'chakram':
+      return pick(
+        () => plan('ring cut', {cuts:[zone==='head'?cut(LIMB.head,neck):zone==='arm'?cut(arm,upperArm):zone==='leg'?cut(leg,thigh):cut(LIMB.torso,span(.26,.46))],forward:1.5,spin:7.3*lean,up:.62}),
+        () => plan('hooked edge', {clip:'dieSpin',hold:.38,forward:2.7,spin:-6.6*lean,up:.73}),
+        () => plan('swept leg', {cuts:[cut(leg,shin)],forward:1.1,tumble:-4.3,up:.36}),
+      )()
+    case 'railgun':
+      return pick(
+        () => plan('rail impact', {forward:7.6,up:1.2,spin:2.9*lean,char:.32}),
+        () => plan('coil burn', {clip:'dieBack',hold:.26,forward:4.5,up:1.04,char:.55,finish:'seared'}),
+        () => plan('overload', {stand:.19,rattle:.24,forward:3.8,up:.42,spin:4*lean,char:.52}),
       )()
     case 'foldbow':
       return e.source === 'wire'

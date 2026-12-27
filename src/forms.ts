@@ -10,6 +10,13 @@ export const validAllocation = (a: Allocation, rank: number) =>
   spent(a) <= points(rank)
 const pattern = (title: string, effect: string): Pattern => ({ title, effect })
 export const forms: Record<WeaponId | SurvivorPowerId, Pattern> = {
+  longbow: pattern('Close flight', 'Draw the outer arrows 45% closer to the centre line.'),
+  crossbow: pattern('Twin stirrup', 'Split each primary bolt into a pair at 64% damage apiece. Both pierce.'),
+  revolver: pattern('Match cylinder', 'Reduce cylinder spread by 75%, including the last chamber.'),
+  blunderbuss: pattern('Trumpet choke', 'Reduce pellet spread by 42%.'),
+  chakram: pattern('Vesica', 'Two cutting discs fly apart at 65% damage each.'),
+  railgun: pattern('Superconductor', 'Add 16% impact damage to primary rail shots.'),
+  repeater: pattern('Three of a kind', 'Send a third round down the centre. All three hit for 78% each.'),
   sunspike: pattern('Sun Skewer', 'Link two pierced targets. Recall draws them together. Heavy foes stagger in place.'),
   foldbow: pattern(
     'The Loom',
@@ -122,6 +129,11 @@ export const forms: Record<WeaponId | SurvivorPowerId, Pattern> = {
     'Relay',
     'The first pair hunts a shooter together. The second bird curves behind for 20% extra damage.',
   ),
+  sunwheel: pattern('Backspin', 'The returning disc deals 30% more damage. Move across a pack to redirect its path.'),
+  bonefan: pattern('Quill drill', 'Narrow the fan from 62° to 32°. A spike deals 25% more after its first hit.'),
+  frostchain: pattern('Rime cuffs', 'Pin each hooked light foe for 0.4 s. Brutes and bosses resist the pin.'),
+  scarab: pattern('Carrion feast', 'Bites deal 40% more to targets already suffering from poison.'),
+  prismray: pattern('Crown lens', 'A thicker crystal focuses 30% more damage into Brutes and Wardens.'),
   hands: pattern(
     'Grave Chain',
     'After a grasp wears off, one new walking foe within 3 m of its edge is rooted for half the duration.',
@@ -135,6 +147,11 @@ export const forms: Record<WeaponId | SurvivorPowerId, Pattern> = {
     'Three armed signs enclose a trap. The first intruder collapses all three for up to two blasts per foe.',
   ),
   bell: pattern('Undertow', 'Great tolls strike for 70% on the way out, then 45% on the way back.'),
+  bramble: pattern('Cross hedge', 'Raise a second hedge at right angles. Each enemy is caught only once.'),
+  geyser: pattern('Aftershock', 'The same vent erupts again after 0.53 s for 45% damage.'),
+  sundial: pattern('Dusk and dawn', 'Sunlight deals 70% damage on the first sweep, then 50% sweeping back.'),
+  mire: pattern('Sinkhole', 'Each pulse pulls lighter enemies toward the centre of the bog.'),
+  avalanche: pattern('Split ridge', 'Two more lanes fan out from Liv. Overlapping rocks still hit each foe once.'),
 }
 export const formFor = (id: string) => (Object.hasOwn(forms, id) ? forms[id as keyof typeof forms] : undefined)
 

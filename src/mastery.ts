@@ -47,6 +47,11 @@ export const unisons = [
   ['tooth', 'momentum', 'Highwayman', 'Golden Tooth bites twice as fast. Full stride comes twice as soon.'],
   ['dodge', 'stride', 'Phantom', 'A dodge resets Dash and bursts outward.'],
   ['opener', 'reserve-core', 'Cold Start', 'First volleys gain 20% damage and powers recover 5% faster.'],
+  ['sunwheel', 'sundial', 'High Noon', 'Sunwheel returns for 15 percentage points more damage. Meridian Ray gains 15% damage.'],
+  ['bonefan', 'avalanche', 'White Fang', 'Each spike pierces one more foe. Glacier Run gains 15% damage.'],
+  ['frostchain', 'bramble', 'Winter Briar', 'Hooks chill for 0.45 s longer. Thornwake chills and gains 15% damage.'],
+  ['scarab', 'mire', 'Plague Brood', 'One more beetle hunts. Fen Breath gains 15% damage.'],
+  ['prismray', 'geyser', 'Steam Prism', 'Prism Ray widens by 0.36 m. Boiling Vent gains 15% damage.'],
 ] as const
 export type FusionId = (typeof unisons)[number][0]
 export function isFusionId(key: unknown): key is FusionId {
@@ -70,7 +75,8 @@ export function completion(levels: Readonly<Record<string, number>>, id: string,
 }
 
 // A mastered auto pair occupies one place, even if it replaces the separate attacks.
-export const twinPowers = unisons.filter(([a]) => ['lodestar', 'lightning', 'meteor', 'aura'].includes(a))
+export const twinPowers = unisons.filter(([a]) =>
+  ['lodestar', 'lightning', 'meteor', 'aura', 'sunwheel', 'bonefan', 'frostchain', 'scarab', 'prismray'].includes(a))
 export function combinedAuto(levels: Readonly<Record<string, number>>, id: string) {
   return twinPowers.find(([a, b]) => (a === id || b === id) && fused(levels, a))
 }
