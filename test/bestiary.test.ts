@@ -1,6 +1,7 @@
-import { Recoil, releaseAccent } from '../src/characterMotion.ts'
+import { Recoil, characterPose, collapsePose, releaseAccent, strikePose } from '../src/characterMotion.ts'
 import { WEAPON_SPECS, type WeaponId } from '../src/combat.ts'
 import { test } from 'node:test'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
 import { CombatSim, type CombatEvent, type Enemy } from '../src/combat.ts'
@@ -450,10 +451,10 @@ test('a creature waits outside until its body can be drawn, and the king keeps h
   assert.ok(breeds() > 0, 'they come as soon as they can be drawn')
 })
 
-test('two native breeds per map, one Cantor per run with a sealed champion chest', () => {
+test('regional encounters, one Cantor per run with a sealed champion chest', () => {
   for (const stage of [1, 2, 3, 4]) {
     const natives = BREEDS.filter(b => SPECIES[b].native && Number.isFinite(arrival(b, stage)))
-    assert.equal(natives.length, 2)
+    assert.equal(natives.length, [2, 2, 2, 3][stage - 1])
     assert.ok(natives.every(b => SPECIES[b].stage === stage))
   }
   for (let i = 0; i < 1000; i++) assert.notEqual(nextBreed(999, 4, -1, i / 1000), 'cantor')
@@ -484,5 +485,95 @@ test('all manual weapons drive distinct recoil on every native body, with finite
     assert.ok(recoil.reach < 0 && recoil.lock === 1)
     recoil.read(blow({weapon:'pistol',element:'electric'}),breed)
     assert.ok(recoil.reach > 0 && recoil.lock < 1)
+  }
+})
+
+const travellers = ['ashmaw'] as const
+test('the demon joins the regional discovery mask', () => {
+  assert.ok(BREEDS.length <= 32, 'widen the encounter mask before adding a 33rd species')
+  for (const id of travellers) {
+    const {from, stage} = SPECIES[id]
+    const sim = new CombatSim({ route: true, stage, expedition: true, profileLevel: 4, seed: 33 })
+    const unseen = ~(1 << BREEDS.indexOf(id))
+    sim['met'] = unseen
+    sim.tick = Math.ceil(from * 60)
+    assert.notEqual(nextBreed(from - .01, stage, unseen, .5), id)
+    assert.equal(sim['unleash'](), true)
+    assert.equal(sim['met'], -1)
+    assert.ok(sim.enemies.some(e => e.active && e.breed === id))
+    assert.ok(sim.events.some(e => e.type === 'warning' && e.breed === id))
+    for (const other of [1,2,3,4]) if (other !== stage) assert.equal(arrival(id, other), Infinity)
+  }
+})
+
+test('the demon braces on separate feet with both claws free and three different windups', () => {
+  const clips = library()
+  const windups = new Set<string>()
+  for (const id of travellers) {
+    const {joints, parents} = shape(id)
+    const skeleton = new Skeleton(joints, parents, clips.rest)
+    const turns = new Float32Array(joints.length * 4)
+    const points = new Float32Array(joints.length * 3)
+    const pose = new Pose()
+    for (let frame=0; frame<60; frame++) {
+      clips.sample('stand',frame/60,pose)
+      characterPose(pose,id,frame/60,0,0,0,1)
+      skeleton.solve(pose,turns,points)
+      assert.ok(points[22*3+2] - points[18*3+2] > .11, id)
+      assert.ok(points[9*3+2] < -.11 && points[14*3+2] > .11, id)
+    }
+    for (const {clip} of SPECIES[id].strikes) {
+      const windup = new Pose()
+      const contact = clips.clips[clip].contact
+      strikePose(windup,id,clip,contact*.6,contact,false,1)
+      windups.add(JSON.stringify(windup.q))
+      for (const mirror of [false,true]) {
+        const finish = new Pose()
+        strikePose(finish,id,clip,contact+.45,contact,mirror,1)
+        assert.deepEqual(finish.q, new Pose().q)
+      }
+    }
+    const fall = new Pose()
+    collapsePose(fall,id,.65)
+    const other = new Pose()
+    collapsePose(other, 'goatman', .65)
+    assert.notDeepEqual(fall.q, other.q)
+  }
+  assert.equal(windups.size, 3)
+})
+
+test('both Cinder Maw meshes have a weighted skeleton, jaw and all six fracture regions at both distances', async () => {
+  await MeshoptDecoder.ready
+  for (const name of ['ashmaw.glb', 'ashmaw.small.glb']) {
+    const file = readFileSync(media(name))
+    const end = 20 + file.readUInt32LE(12)
+    const glb = JSON.parse(file.subarray(20, end).toString())
+    const {fragments, joints} = glb.scenes[0].extras
+    assert.equal(joints.length, 24)
+    assert.equal(glb.meshes.length, 2)
+    for (const mesh of glb.meshes) {
+      function unpack(key: string) {
+        const attr = glb.accessors[mesh.primitives[0].attributes[key]]
+        const ext = glb.bufferViews[attr.bufferView].extensions.EXT_meshopt_compression
+        const bytes = new Uint8Array(ext.count * ext.byteStride)
+        const offset = end + 8 + ext.byteOffset
+        MeshoptDecoder.decodeGltfBuffer(bytes,ext.count,ext.byteStride,file.subarray(offset,offset+ext.byteLength),ext.mode)
+        return bytes
+      }
+      const parts = new Uint16Array(unpack('_PART').buffer)
+      const bones = unpack('JOINTS_0'), weights = unpack('WEIGHTS_0')
+      const regions = new Set<number>()
+      let jaw = 0
+      assert.equal(parts.length, weights.length)
+      assert.ok(bones.every(j => j < joints.length))
+      for (let i=0;i<parts.length;i+=4) {
+        assert.equal(weights[i] + weights[i+1] + weights[i+2] + weights[i+3], 255)
+        assert.equal(fragments[parts[i+1]].l, parts[i])
+        regions.add(parts[i])
+        if (parts[i+3] === 0x6000) jaw++
+      }
+      assert.equal(regions.size, 6)
+      assert.ok(jaw > 10)
+    }
   }
 })

@@ -20,7 +20,7 @@ function geometry() {
 }
 
 test('map-specific details follow a real joint and break away with a matching limb at both distances', () => {
-  const natives = BREEDS.filter((id) => SPECIES[id].native)
+  const natives = BREEDS.filter((id) => SPECIES[id].native && SPECIES[id].body)
   assert.equal(natives.length, 8)
   for (const id of natives) {
     const file = readFileSync(new URL('../public/media/' + SPECIES[id].body + '.glb', import.meta.url))
@@ -57,5 +57,5 @@ test('each map creature has its own windup and returns to the captured pose afte
     strikePose(recovered,id,first.clip,1.8,1,false,1)
     assert.deepEqual(recovered.q, new Pose().q)
   }
-  assert.equal(poses.size, 8)
+  assert.equal(poses.size, 9)
 })

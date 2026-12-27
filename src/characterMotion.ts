@@ -33,6 +33,7 @@ function actor(
   return { lean, roll, reach, guard, lead, recoil, fold, twist, release }
 }
 export const accents: Record<Breed, Accent> = {
+  ashmaw: actor(-0.09, 0.18, -0.19, -0.21, 0.25, -0.53, -0.56, -0.37, 2.12),
   vampire: actor(0.06, 0.1, 0.41, 0.12, -0.07, -0.42, 0.28, 0.55, -2.25),
   goatman: actor(-0.15, 0.19, -0.22, -0.16, 0.12, 0.28, -0.61, -0.11, 0.91),
   devil: actor(0.02, 0.14, 0.34, -0.24, 0.27, -0.2, 0.39, -0.41, -1.08),
@@ -81,6 +82,24 @@ export function characterPose(
   swing(pose, 4, 5, 0, 0, 1, -a.lean * hold * 0.66)
   swing(pose, 7, 10, 0, 0, 1, (a.reach + wave * a.guard * 0.48) * hold)
   swing(pose, 12, 15, 0, 0, 1, (a.guard - wave * a.reach * 0.48) * hold)
+
+  if (breed === 'ashmaw') {
+    // Open the hips to keep the retargeted gait clear of the skirt.
+    const spread = .16 * strength
+    swing(pose, 16, 17, 1, 0, 0, spread)
+    swing(pose, 20, 21, 1, 0, 0, -spread)
+    const ready = hold * (1 - walk)
+    // Weight over flexed knees. The low, outside elbow trails the shoulder.
+    swing(pose, 16, 16, 0, 0, 1, .32 * ready)
+    swing(pose, 20, 20, 0, 0, 1, .26 * ready)
+    swing(pose, 17, 17, 0, 0, 1, -.21 * ready)
+    swing(pose, 21, 21, 0, 0, 1, -.23 * ready)
+    swing(pose, 7, 10, 1, 0, 0, (.38 + .08 * wave) * hold)
+    swing(pose, 12, 15, 1, 0, 0, (-.38 + .08 * wave) * hold)
+    swing(pose, 8, 10, 0, 0, 1, .93 * ready + .15 * hold)
+    swing(pose, 13, 15, 0, 0, 1, .77 * ready + .16 * hold)
+    swing(pose, 4, 5, 0, 1, 0, -.13 * wave * hold)
+  }
 }
 export function collapsePose(pose: Pose, breed: Breed, weight: number) {
   const a = accents[breed]
@@ -89,6 +108,11 @@ export function collapsePose(pose: Pose, breed: Breed, weight: number) {
   swing(pose, 4, 5, 1, 0, 0, -a.twist * 0.76 * weight)
   swing(pose, 7, 10, 0, 0, 1, (a.reach - a.fold) * weight)
   swing(pose, 12, 15, 0, 0, 1, (a.guard + a.fold) * weight)
+  if (breed === 'ashmaw') {
+    swing(pose, 8, 10, 0, 1, 0, -.58 * weight)
+    swing(pose, 13, 15, 0, 1, 0, .58 * weight)
+    swing(pose, 4, 5, 0, 0, 1, -.31 * weight)
+  }
 }
 export function releaseAccent(plan: Demise, breed: Breed) {
   // A rigid freeze or supernatural implosion overrides normal muscle response.
@@ -110,6 +134,22 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
   const side = mirror ? -1 : 1
   const arm = mirror ? 7 : 12
   switch (breed) {
+    case 'ashmaw':
+      if (clip === 'pounce') {
+        swing(pose, 4, 5, 0, 0, 1, -.27*pull - .34*hit + .29*follow)
+        swing(pose, 8, 10, 0, 0, 1, .53*pull - .18*hit)
+        swing(pose, 13, 15, 0, 0, 1, .41*pull - .25*hit)
+        swing(pose, 1, 15, 0, 0, 1, -.16*pull + .24*follow)
+      } else if (clip === 'scythe') {
+        swing(pose, 2, 15, 0, 1, 0, side * (.54*pull - .26*hit - .35*follow))
+        swing(pose, arm, arm+3, 1, 0, 0, side * (-.45*pull - .17*hit))
+        swing(pose, 4, 5, 0, 1, 0, side * (-.36*pull + .3*follow))
+      } else {
+        swing(pose, arm+1, arm+3, 0, 0, 1, .46*pull - .21*hit)
+        swing(pose, 1, 15, 0, 0, 1, .19*pull - .28*hit)
+        swing(pose, 3, 15, 1, 0, 0, side * (.14*pull - .21*follow))
+      }
+      break
     case 'vampire':
       // Coil one shoulder behind the other, then snap the jaws forward.
       swing(pose, 2, 15, 0, 1, 0, side * (.48*pull - .18*hit))

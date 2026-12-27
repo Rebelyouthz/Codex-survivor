@@ -1,0 +1,298 @@
+"""Fit a Meshy single-surface humanoid to the combat rig.
+python3 scripts/rig-breed.py path/to/ashmaw.glb [--inspect]
+Needs numpy, Pillow and the project's meshoptimizer package.
+"""
+from pathlib import Path
+import io
+import json
+import struct
+import subprocess
+import sys
+import tempfile
+import numpy as np
+from PIL import Image, ImageDraw
+
+BASE = Path(__file__).resolve().parents[1]
+PARENTS = [-1,0,1,2,3,4, 3,6,7,8,9, 3,11,12,13,14, 0,16,17,18, 0,20,21,22]
+NAMES = ['hip','waist','spine','chest','neck','head']
+for area in [['clavicle','arm','forearm','hand','finger'],['thigh','shin','foot','toe']]:
+    NAMES.extend(x+suffix for suffix in ['_l','_r'] for x in area)
+
+def source(path):
+    raw = path.read_bytes()
+    n = struct.unpack_from('<I',raw,12)[0]
+    meta = json.loads(raw[20:20+n])
+    data = raw[28+n:]
+    assert len(meta['meshes']) == len(meta['meshes'][0]['primitives']) == 1
+    primitive = meta['meshes'][0]['primitives'][0]
+    def view(k):
+        v = meta['bufferViews'][k]
+        start = v.get('byteOffset',0)
+        return data[start:start+v['byteLength']]
+    def get(k):
+        a = meta['accessors'][k]
+        dtype = np.dtype({5126:'<f4',5123:'<u2',5125:'<u4'}[a['componentType']])
+        dim = dict(SCALAR=1,VEC2=2,VEC3=3)[a['type']]
+        stride = meta['bufferViews'][a['bufferView']].get('byteStride',dim*dtype.itemsize)
+        return np.ndarray((a['count'],dim),dtype,view(a['bufferView']),a.get('byteOffset',0),(stride,dtype.itemsize))
+    idx = get(primitive['indices']).reshape(-1,3)
+    attrs = primitive['attributes']
+    p,normal,uv = [get(attrs[k]) for k in ('POSITION','NORMAL','TEXCOORD_0')]
+    mat = meta['materials'][primitive.get('material',0)]
+    pbr = mat['pbrMetallicRoughness']
+    pictures = {}
+    for key,info in [('colour',pbr['baseColorTexture']),('normal',mat.get('normalTexture')),('surface',pbr.get('metallicRoughnessTexture'))]:
+        if info:
+            image = meta['images'][meta['textures'][info['index']]['source']]
+            pictures[key] = Image.open(io.BytesIO(view(image['bufferView']))).convert('RGB')
+    # Meshy exports +Z facing and Y up. Rotate without reflecting the skin.
+    p = np.column_stack([p[:,2],p[:,1],-p[:,0]])
+    normal = np.column_stack([normal[:,2],normal[:,1],-normal[:,0]])
+    p -= (p.max(0)+p.min(0))/2
+    p[:,1] -= p[:,1].min()
+    p /= p[:,1].max()
+    if 'surface' not in pictures:
+        pictures['surface'] = Image.new('RGB',(16,16),(0,184,9))
+    return p,normal,uv,idx,pictures
+
+def inspect(p,path):
+    im = Image.new('RGB',(1740,1080),'#0c141b')
+    d = ImageDraw.Draw(im)
+    for x,axis,orth in [(635,2,0),(1480,0,2)]:
+        for i in range(-12,13):
+            d.line((x+i*50,24,x+i*50,1030),fill='#2b3942')
+            if i%2==0:d.text((x+i*50,1035),f'{i*.05:.2f}')
+        for i in range(21):
+            y=1030-50*i
+            d.line((0,y,1740,y),fill='#2b3942')
+            d.text((0,y),f'{i*.05:.2f}')
+        for v in p[np.argsort(p[:,orth])]:
+            u=x+v[axis]*1000
+            y=1030-v[1]*1000
+            d.ellipse((u-1,y-1,u+1,y+1),fill='#aeb8bf' if v[orth]<0 else '#e4b088')
+    im.save(path.with_suffix('.png'))
+
+def smooth(x, start, end):
+    t = np.clip((x-start)/(end-start),0,1)
+    return t*t*(3-2*t)
+
+def rig(p,idx,j,name):
+    # Each chain is parametrised in quarters, exactly as defined by CHAIN in
+    # creatures.ts. First choose the anatomical region, then smooth weights on
+    # the welded topology (UV seams must not split when an elbow bends).
+    x,y,z = p.T
+    outward = np.abs(z)
+    arm_start = j[12,2]
+    side = z>0
+    arm_axis = j[14]-j[12]
+    arm_base = j[12,1] + (outward-arm_start)*arm_axis[1]/arm_axis[2]
+    arm = (outward > arm_start*.79) & (np.abs(y-arm_base) < .117)
+    leg = y < j[0,1]-.018
+    heads = (y>j[4,1]) & (outward<.12)
+    limb = np.select([heads, arm, leg],[1,2+side.astype(int),4+side.astype(int)],0)
+    weights = np.zeros((len(p),24))
+    along = np.zeros(len(p))
+    for k,chain in enumerate([[0,1,2,3,4],[4,5],[7,8,9,10],[12,13,14,15],[16,17,18,19],[20,21,22,23]]):
+        rows = np.flatnonzero(limb==k)
+        if k==1:
+            t = np.clip((y[rows]-j[4,1])/(j[5,1]-j[4,1]),0,1)
+            along[rows] = np.clip(t*.52 + .48*(y[rows]-j[5,1])/(1-j[5,1]),0,1)
+            weights[rows,5] = .57+.43*t
+            weights[rows,4] = 1-weights[rows,5]
+            continue
+        coords = y[rows] if k==0 else outward[rows] if k<4 else -y[rows]
+        levels = j[chain,1] if k==0 else abs(j[chain,2]) if k<4 else -j[chain,1]
+        if k>=4:
+            coords = coords + np.maximum(0,x[rows]-j[chain[2],0])*smooth(y[rows],.11,.03)
+            levels = levels.copy()
+            levels[-1] += j[chain[-1],0]-j[chain[2],0]
+        along[rows] = np.interp(coords,levels,np.arange(len(chain))*.25)
+        if k>=2:
+            along[rows] += np.clip((coords-levels[-1])/.045,0,1)*.25
+        weights[rows,chain[0]] = 1
+        for n,b in enumerate(chain[1:],1):
+            t = smooth(coords,levels[n]-.035,levels[n]+.035)
+            if k==0:t = smooth(coords,levels[n-1],levels[n]+.03)
+            weights[rows,chain[n-1]] -= t
+            weights[rows,b] = t
+    if name == 'ashmaw':
+        # The front and rear panels hang from the belt. Binding opposite
+        # edges of a single panel to separate knees makes it stretch on leaps.
+        fall = (y>.23) & leg & ((x<-.061) | (x>.065)) & (outward<.084)
+        hip = .82*smooth(outward[fall],.084,.022)
+        weights[fall] *= (1-hip[:,None])
+        weights[fall,0] += hip
+        limb[fall & (outward<.044)] = 0
+        along[fall & (outward<.044)] = 0
+    weights = np.maximum(0,weights)
+    _,merged = np.unique(p.round(4),axis=0,return_inverse=True)
+    merged = merged.reshape(-1)
+    edges = merged[idx.astype(int)]
+    a,b = edges.ravel(),edges[:,[1,2,0]].ravel()
+    dense = np.zeros((merged.max()+1,24))
+    np.add.at(dense,merged,weights)
+    dense /= dense.sum(1,keepdims=True)
+    for _ in range(6):
+        temp = np.zeros_like(dense)
+        np.add.at(temp,a,dense[b])
+        dense = .62*dense + .38*temp/np.maximum(temp.sum(1,keepdims=True),1)
+    w = dense[merged]
+    joints = np.argsort(-w,axis=1)[:,:4]
+    compact = np.take_along_axis(w,joints,axis=1)
+    quant = np.rint(compact/compact.sum(1,keepdims=True)*255).astype('u1')
+    quant[:,0] = 255-quant[:,1:].sum(1)
+    return joints,quant,limb,along
+
+def fracture(p,limbs,J,along):
+    # Principal-axis bisection keeps each fragment within one severable limb.
+    # Record the long axis and capsule extents for rolling on uneven ground.
+    groups = []
+    part = np.zeros((len(p),4),dtype='<u2')
+    part[:,0] = limbs
+    part[:,2] = np.rint(np.clip(along,0,1)*65535)
+    for limb,n in enumerate([12,8,7,7,7,7]):
+        cells = [np.flatnonzero(limbs==limb)]
+        assert cells[0].size>n
+        for _ in range(n-1):
+            cells.sort(key=len)
+            ids = cells.pop()
+            v = p[ids]
+            axis = np.linalg.eigh(np.cov(v.T))[1][:,-1]
+            cells.extend(np.array_split(ids[np.argsort(v @ axis)],2))
+        for ids in cells:
+            v = p[ids]
+            c = v.mean(0)
+            a = np.linalg.eigh(np.cov(v.T))[1][:,-1]
+            h = np.percentile(abs((v-c)@a),93)
+            width = np.median(np.linalg.norm((v-c)-np.outer((v-c)@a,a),axis=1))
+            part[ids,1] = len(groups)
+            groups.append(dict(c=c.round(5).tolist(),a=a.round(5).tolist(),h=round(max(.008,float(h)),5),
+                w=round(max(.004,float(width)),5),l=limb,b=int(np.argmax(np.bincount(J[ids,0])))))
+    return part,groups
+
+def pack(folder, path, joints, fragments, pictures, small):
+    attrs = [('index','SCALAR',5123,False),('POSITION','VEC3',5122,True),('NORMAL','VEC3',5120,True),
+        ('TEXCOORD_0','VEC2',5123,True),('JOINTS_0','VEC4',5121,False),('WEIGHTS_0','VEC4',5121,True),('_PART','VEC4',5123,False)]
+    extensions = ['KHR_mesh_quantization','EXT_texture_webp','EXT_meshopt_compression']
+    extras = dict(joints=joints.round(5).tolist(),parents=PARENTS,tail=-1,fragments=fragments)
+    nodes = []
+    views = []
+    meshes = []
+    accessors = []
+    body = bytearray()
+    def append(data):
+        body.extend(b'\0'*(-len(body)%4))
+        pos = len(body)
+        body.extend(data)
+        return dict(buffer=0,byteOffset=pos,byteLength=len(data))
+    reserved = 0
+    for name,lod in zip(('near','far'),json.loads((folder/'layout.json').read_text())):
+        mesh = dict(attributes={},material=0)
+        nodes.append(dict(name=name,mesh=len(meshes),skin=0))
+        meshes.append(dict(name=name,primitives=[mesh]))
+        for row,(attr,kind,component,normalized) in zip(lod,attrs):
+            stride,n = row['stride'],row['n']
+            ext = append((folder/row['key']).read_bytes())
+            ext.update(byteStride=stride,count=n,mode=row['mode'])
+            size = stride*n
+            view = dict(buffer=1,byteOffset=reserved,byteLength=size,
+                extensions={'EXT_meshopt_compression':ext},target=34963 if attr=='index' else 34962)
+            acc = dict(bufferView=len(views),componentType=component,type=kind,count=n)
+            if attr=='index': mesh['indices'] = len(accessors)
+            else:
+                mesh['attributes'][attr] = len(accessors)
+                view['byteStride'] = stride
+            if normalized: acc['normalized'] = True
+            if attr=='POSITION':acc.update(min=[-32767,0,-32767],max=[32767]*3)
+            accessors.append(acc)
+            views.append(view)
+            reserved += size+(-size)%4
+    # The renderer reads the same bind frame from extras. Include the
+    # ordinary glTF hierarchy so desktop editors can inspect it as well.
+    bind = np.tile(np.eye(4,dtype='<f4'),(len(joints),1,1))
+    bind[:,3,:3] = -joints
+    skin = dict(joints=list(range(2,2+len(joints))),inverseBindMatrices=len(accessors),skeleton=2)
+    accessors.append(dict(bufferView=len(views),componentType=5126,count=len(joints),type='MAT4'))
+    views.append(append(bind.tobytes()))
+    for i,origin in enumerate(joints):
+        parent = PARENTS[i]
+        offset = origin-joints[parent] if parent>=0 else origin
+        node = dict(name=NAMES[i],translation=offset.round(6).tolist())
+        children = [2+k for k,b in enumerate(PARENTS) if b==i]
+        if children:node['children']=children
+        nodes.append(node)
+    images,textures = [],[]
+    pbr = dict(baseColorTexture=dict(index=0),metallicFactor=.0,roughnessFactor=.81)
+    material = dict(pbrMetallicRoughness=pbr)
+    size=512 if small else 1024
+    for key,picture in pictures.items():
+        dest = size if key=='colour' else max(256,size//2)
+        pic = picture.resize((dest,dest),Image.Resampling.LANCZOS)
+        if key=='surface':
+            # Shader reads emission in R, not ambient occlusion.
+            px = np.asarray(pic).copy()
+            px[:,:,0] = 0
+            pic = Image.fromarray(px)
+            pbr.update(metallicRoughnessTexture=dict(index=len(images)),metallicFactor=1,roughnessFactor=1)
+        if key=='normal': material['normalTexture'] = dict(index=len(images))
+        out = io.BytesIO()
+        pic.save(out,'WEBP',quality=86 if key=='colour' else 82,method=4)
+        textures.append(dict(extensions={'EXT_texture_webp':dict(source=len(images))}))
+        images.append(dict(name=key,mimeType='image/webp',bufferView=len(views)))
+        views.append(append(out.getvalue()))
+    body.extend(b'\0'*(-len(body)%4))
+    buffers = [dict(byteLength=len(body)),dict(byteLength=reserved,extensions={'EXT_meshopt_compression':dict(fallback=True)})]
+    meta = dict(asset=dict(version='2.0',generator='Zero Point Recalled / rig-breed'),scene=0,
+        scenes=[dict(nodes=[0,1,2],extras=extras)],nodes=nodes,meshes=meshes,skins=[skin],
+        extensionsUsed=extensions,extensionsRequired=extensions,buffers=buffers,bufferViews=views,
+        accessors=accessors,materials=[material],images=images,textures=textures)
+    text = json.dumps(meta,separators=(',',':')).encode()
+    text+=b' '*(-len(text)%4)
+    packed = struct.pack('<4sIIII',b'glTF',2,28+len(text)+len(body),len(text),0x4e4f534a)+text
+    packed += struct.pack('<I4s',len(body),b'BIN\0')+body
+    print(path,len(packed))
+    assert len(packed)<1_000_000
+    path.write_bytes(packed)
+
+def anatomy(name):
+    if name != 'ashmaw':
+        raise ValueError(f'No bind landmarks for {name}. Use --inspect first.')
+    centre = [(0,.51,0),(0,.563,0),(0,.637,0),(0,.72,0),(0,.834,0),(.021,.884,0)]
+    arm = [(0,.79,.046),(-.009,.774,.125),(-.015,.767,.269),(0,.769,.388),(.012,.769,.432)]
+    leg = [(0,.51,.064),(.015,.287,.087),(-.025,.071,.097),(.053,.027,.108)]
+    out = list(centre)
+    for chain in [arm,leg]:
+        for side in (-1,1):
+            out.extend((x,y,z*side) for x,y,z in chain)
+    return np.array(out)
+
+def build(path):
+    p,normal,uv,idx,pictures = source(path)
+    if '--inspect' in sys.argv:
+        print(path,p.shape,idx.shape,p.min(0),p.max(0),pictures.keys())
+        inspect(p,path)
+        return
+    j=anatomy(path.stem)
+    J,W,limb,along = rig(p,idx,j,path.stem)
+    part,fragments = fracture(p,limb,J,along)
+    if path.stem == 'ashmaw':
+        part[(p[:,1]>.812) & (p[:,0]>.018) & (abs(p[:,2])<.075),3] = 0x6000
+    with tempfile.TemporaryDirectory() as tmp:
+        folder=Path(tmp)
+        p.astype('<f4').tofile(folder/'p')
+        idx.astype('<u4').tofile(folder/'i')
+        assert abs(p).max()<=1
+        np.pad(np.rint(p*32767).astype('<i2'),((0,0),(0,1))).tofile(folder/'position')
+        np.pad(np.rint(normal*127).astype('i1'),((0,0),(0,1))).tofile(folder/'normal')
+        np.rint(uv.clip(0,1)*65535).astype('<u2').tofile(folder/'uv')
+        J.astype('u1').tofile(folder/'joints')
+        W.tofile(folder/'weights')
+        part.tofile(folder/'part')
+        subprocess.run(['node',str(BASE/'scripts/pack-breed.mjs'),tmp],check=True)
+        for small in [False, True]:
+            target = BASE/'public/media'/(path.stem+('.small.glb' if small else '.glb'))
+            pack(folder,target,j,fragments,pictures,small)
+
+if __name__=='__main__':
+    for name in sys.argv[1:]:
+        if not name.startswith('--'):build(Path(name))

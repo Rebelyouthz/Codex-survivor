@@ -29,6 +29,7 @@ export type Breed =
   | 'bockfot'
   | 'vampire' | 'goatman' | 'ashguard' | 'devil'
   | 'rimejaw' | 'frostseer' | 'veil' | 'cantor'
+  | 'ashmaw'
 
 export type Strike = {
   clip: ClipName
@@ -729,6 +730,18 @@ export const SPECIES: Record<Breed, Species> = {
       swipe({ clip: 'howl', shape: 'volley', windup: 0.84, recovery: 0.86, range: 5.1, reach: 6.7, width: 0.44, damage: 15, rest: 1.8 }),
     ],
     hint: 'Close after the wide, burning chorus',
+  }),
+  // Keep the new encounters at the end. Encounter discovery is a 32-bit mask.
+  ashmaw: common({
+    name: 'Cinder Maw', height: 2.61, bulk: 1.08, radius: .6,
+    walk: 'raptor', run: 'sprint', armed: false, health: 113, move: 2.54, hunch: .1, kind: 'brute',
+    tint: 0xffede5, glow: 0xff5418, from: 56, stage: 4, native: true, weight: .37, grade: 2,
+    strikes: [
+      swipe({ clip: 'pounce', shape: 'leap', windup: .97, recovery: .84, range: 4.93, reach: 5.2, width: .58, damage: 17, rest: 1.64 }),
+      swipe({ clip: 'scythe', windup: .71, recovery: .56, range: 2.17, reach: 2.57, width: 1.18, damage: 15 }),
+      swipe({ clip: 'claw', shape: 'line', windup: .54, recovery: .47, range: 1.82, reach: 2.22, width: .49, damage: 12 }),
+    ],
+    hint: 'Slip inside the leap, then back off',
   }),
 }
 

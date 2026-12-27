@@ -147,7 +147,22 @@ vec3 capNormal = vec3(0., 1., 0.);
   diffuseColor.rgb = c * (1.62 / (1. + .9 * l)) + .012;
 }
 diffuseColor.rgb *= tone.rgb;
-if (vTrim.w > 0.) {
+// Ashmaw's teeth are separate projections of the jaw, nearly black in the
+// source scan. Use the original bind-space depths, so recoil, LOD and
+// detaching the head never move the enamel or the recessed warm bounce.
+if (vTrim.w == 6.) {
+  float side = abs(vBind.z);
+  float mouth = (1. - smoothstep(.019,.032,side)) *
+    smoothstep(.841,.855,vBind.y) * (1. - smoothstep(.875,.89,vBind.y));
+  float enamel = mouth * smoothstep(.066,.084,vBind.x) *
+    (1. - smoothstep(.871,.879,vBind.y - side * .17)) * smoothstep(.85,.859,vBind.y);
+  float ash = clamp(diffuseColor.r * 3.8, .0, .45);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.068,.013,.008), mouth * (1. - smoothstep(.05,.074,vBind.x)));
+  diffuseColor.rgb += mouth * vec3(.05,.016,.009);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.51,.363,.203) * (.79 + ash), enamel);
+  ember += mouth * mix(vec3(.045,.005,.001), vec3(.092,.066,.037), enamel);
+}
+if (vTrim.w > 0. && vTrim.w < 6.) {
   float grain = n3(vBind * (vTrim.w == 4. ? 132. : 53.));
   diffuseColor.rgb = vTrim.rgb * (.62 + .48 * grain);
   if (vTrim.w == 3.) ember += vTrim.rgb * 1.65 * tone.w;
@@ -196,7 +211,7 @@ if (state.w > 0.) {
     if (edge.x > 1.5 && edge.x < 2.5) ember += vec3(3.4, .8, .12) * pow(raw, 3.) * edge.y * 12. * (.6 + .4 * n3(vBind * 60. + clock * 2.));
   }
 }
-if (!gl_FrontFacing && vTrim.w == 0.) {
+if (!gl_FrontFacing && (vTrim.w == 0. || vTrim.w == 6.)) {
   // The far wall of the opened shell stands in for the cut face: project the
   // view ray onto the plane of the cut and draw its cross-section there.
   int limb = int(vLimb + .5);
@@ -278,7 +293,7 @@ if (melt > 0.) ember += (body.y > 1.5 ? vec3(1.6, .5, .1) : vec3(1.8, .32, .06))
 
 const surface = /* glsl */ `
 #include <metalnessmap_fragment>
-if (vTrim.w > 0.) {
+if (vTrim.w > 0. && vTrim.w < 6.) {
   metalnessFactor = vTrim.w == 2. ? .82 : .02;
   roughnessFactor = vTrim.w == 5. ? .18 : vTrim.w == 2. ? .34 : vTrim.w == 4. ? .89 : .58;
 }
@@ -289,7 +304,7 @@ if (cap > 0.) roughnessFactor = mix(.86, .36, wet);
 `
 const bend = /* glsl */ `
 #include <normal_fragment_maps>
-if (vTrim.w > 0.) normal = nonPerturbedNormal;
+if (vTrim.w > 0. && vTrim.w < 6.) normal = nonPerturbedNormal;
 if (cap > 0.) normal = normalize((viewMatrix * vec4(capNormal, 0.)).xyz);
 `
 const light = /* glsl */ `

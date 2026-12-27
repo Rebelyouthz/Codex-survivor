@@ -26,6 +26,7 @@ export const POCKET = 0.5
 export const LOOT_CHANCE = { swarm: 0.05, single: 0.17 }
 
 const breeds: Record<Breed, Good> = {
+  ashmaw: 'ore',
   bones: 'stone',
   skeleton: 'ore',
   king: 'goldOre',

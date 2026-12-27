@@ -29,6 +29,7 @@ const throat = (
 ): Throat => ({ pitch, formants, growl, beat, breath, rattle, bend })
 
 const THROATS: Record<Breed, Throat> = {
+  ashmaw: throat(63, [340, 1010, 1830], 0.81, 23, 0.31, 14, 0.87),
   vampire: throat(181, [690, 1520, 3320], 0.24, 21, 0.49, 0, 1.14),
   goatman: throat(89, [580, 1680, 2710], 0.72, 39, 0.18, 12, 0.73),
   ashguard: throat(60, [940, 2040, 3800], 0.33, 18, 0.34, 43, -0.31),
