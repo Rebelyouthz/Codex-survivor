@@ -6,10 +6,6 @@ dialog.tablet-info header {
 dialog.tablet-info header h2 {
   margin: 3px 0;
 }
-dialog.tablet-info section {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
 .tablet-info .facts {
   display: grid;
   grid-template-columns: 29% 1fr;
@@ -295,9 +291,9 @@ body:has(#modal:not([hidden]) > .reward-modal) :is(#hud, .touch-controls, #capti
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
-/* 4 × 132px and three gutters. At very short heights use the same two
+/* 4 × 174px and three gutters. At very short heights use the same two
    rows so text stays readable even when the browser toolbar returns. */
-@container hand (orientation: landscape) and ((width < 546px) or (height < 258px)) {
+@container hand (orientation: landscape) and ((width < 714px) or (height < 300px)) {
   #modal-content.desk.reward-modal .cards.tablets[data-count='4'] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -346,7 +342,7 @@ body:has(#modal:not([hidden]) > .reward-modal) :is(#hud, .touch-controls, #capti
   .hand-tools p { font-size: 13px }
 }
 
-/* The inspection scrolls between a fixed title and actions. */
+/* Keep confirmation in reach while the inspection scrolls. */
 dialog.refine.tablet-info[open] {
   display: flex;
   flex-direction: column;
@@ -354,10 +350,11 @@ dialog.refine.tablet-info[open] {
   border: 1px solid var(--tone);
   --edge-x: max(8px, env(safe-area-inset-left), env(safe-area-inset-right));
   --edge-y: max(8px, env(safe-area-inset-top), env(safe-area-inset-bottom));
+  max-width: none;
   width: min(540px, 100vw - 2 * var(--edge-x));
   max-height: calc(100dvh - 2 * var(--edge-y));
   gap: 9px;
-  padding: clamp(10px, 2.4dvh, 18px);
+  padding: clamp(8px, 1.6dvh, 14px);
   border-radius: 12px;
   border-color: color-mix(in srgb, var(--tone) 80%, #f8eaca);
   background: radial-gradient(ellipse at 0% 0%, color-mix(in srgb, var(--tone) 11%, #16282e), #08171a 62%);
@@ -378,7 +375,8 @@ dialog.refine.tablet-info .facts {
 .tablet-info .facts span { color: #dce8df }
 .tablet-info summary {
   min-height: 44px;
-  line-height: 44px;
+  line-height: 1.25;
+  padding: 12px 0;
   color: #f7d198;
   cursor: pointer;
 }
@@ -395,4 +393,144 @@ dialog.refine.tablet-info footer button {
   dialog.refine.tablet-info header h2 { font-size: 22px }
   dialog.refine.tablet-info header small { font-size: 11px; letter-spacing: 0.06em }
   dialog.refine.tablet-info header svg { width: 36px; height: 36px }
+}
+
+/* The reverse uses the same painting and family crest as the face. */
+.tablet-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+}
+.tablet-overview {
+  text-align: left;
+  color: white;
+  overflow-wrap: anywhere;
+}
+dialog.refine.tablet-info header {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--tone) 65%, #4f3923);
+  border-radius: 6px;
+  min-height: clamp(86px, 14dvh, 134px);
+  padding: 9px 3% 9px 40%;
+  margin-bottom: 10px;
+  background:
+    linear-gradient(90deg, transparent 40%, #04090ce6 76%, transparent),
+    linear-gradient(160deg, color-mix(in srgb, var(--tone) 45%, #061011), #070e15 90%);
+}
+dialog.tablet-info .tablet-socket {
+  inset: 0 57% 0 0;
+  border-radius: 0;
+  background: none;
+  --shine: var(--tone);
+  --rarity: var(--tone);
+}
+dialog.tablet-info .tablet-socket::before { content: none }
+dialog.tablet-info .tablet-socket::after {
+  left: 42%;
+  right: -133%;
+  mask-size: cover;
+  background: radial-gradient(ellipse at 42% 28%,var(--tone),transparent 66%);
+}
+dialog.tablet-info .inlay-art {
+  inset: 0;
+  border-radius: 0;
+  mask-image: linear-gradient(90deg, black 44%, transparent);
+}
+dialog.tablet-info .inlay-art .card-portrait {
+  position: absolute;
+  width: max(100cqw,100cqh);
+  height: max(100cqw,100cqh);
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+dialog.tablet-info .tablet-socket .type-crest {
+  width: clamp(28px, 4.5dvh, 40px);
+  right: 12%;
+  bottom: 8%;
+}
+.tablet-heading { z-index: 1; text-shadow: 0 2px 6px #000 }
+dialog.refine.tablet-info .tablet-heading small {
+  display: block;
+  color: color-mix(in srgb, var(--tone) 75%, white);
+  font: 600 13px/1.1 var(--display);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+dialog.refine.tablet-info .tablet-heading h2 {
+  margin: 4px 0;
+  font-size: clamp(23px, 3.5dvh, 32px);
+  color: #fff1cd;
+  text-wrap: balance;
+}
+.tablet-info .tablet-heading span { font: 600 15px var(--display); color: white }
+.tablet-info .readout { text-wrap: pretty }
+dialog.refine.tablet-info .route-row .route-pick {
+  overflow-wrap: anywhere;
+  border-radius: 3px 7px 7px 3px;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--tone) 13%, #122025), #0c1519 82%);
+}
+dialog.refine.tablet-info .route-row .route-pick[aria-pressed=true] {
+  border-color: #ffda8b;
+  background: linear-gradient(115deg,#53381c, #271d12);
+}
+dialog.refine.tablet-info .route-pick[aria-pressed=true]::before {
+  content: '✓ ';
+  color: #ffda8b;
+}
+.tablet-info details { border-top: 1px solid #edcd882e }
+.tablet-info .path-key { margin: 8px 0 }
+dialog.refine.tablet-info footer {
+  border-top: 1px solid #e8c17a66;
+  padding-top: 8px;
+  gap: 7px;
+}
+dialog.refine.tablet-info footer button { min-height: 50px; padding: 4px }
+dialog.refine.tablet-info footer [value=take] {
+  flex: 2;
+  background: linear-gradient(#ffe3a9,#d4ad70);
+  color: #20160a;
+}
+dialog.refine.tablet-info footer [value=take]:disabled {
+  opacity: 1;
+  background: #18272a;
+  color: #c1ccc6;
+  border-color: #445556;
+}
+dialog.refine.tablet-info footer [value=take] span {
+  display: block;
+  color: #412805;
+  font: 600 14px/1.1 var(--display);
+  overflow-wrap: anywhere;
+}
+@media (orientation: landscape) and (min-width: 550px) {
+  /* Separate scrolling panes let the player compare the live values with
+     every path, even when the tuning controls are expanded. */
+  dialog.refine.tablet-info[open] {
+    display: grid;
+    grid-template: minmax(0,1fr) auto / minmax(0, 4fr) minmax(256px, 5fr);
+    width: min(910px, 100vw - 2 * var(--edge-x));
+    max-height: min(650px, 100dvh - 2 * var(--edge-y));
+    gap: 5px 12px;
+  }
+  .tablet-body { display: contents }
+  .tablet-overview, dialog.tablet-info section {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    touch-action: pan-y;
+  }
+  dialog.tablet-info section {
+    grid-area: 1 / 2 / 3;
+    padding-left: 9px;
+    border-left: 1px solid #edcd8838;
+  }
+  dialog.tablet-info .path-head { margin: 0 0 5px }
+  dialog.refine.tablet-info footer { grid-area: 2 / 1; padding-top: 4px }
+  dialog.refine.tablet-info footer button { font-size: 14px }
 }

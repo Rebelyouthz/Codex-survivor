@@ -59,7 +59,8 @@ export function rankTable(card: CardChoice, run: CombatSim, tuning: Tuning) {
 export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, button: HTMLButtonElement) {
   const dialog = document.createElement('dialog')
   dialog.className = 'refine tablet-info'
-  dialog.setAttribute('aria-label', card.title)
+  const title = button.querySelector('.tablet-name')!.textContent || card.title
+  dialog.setAttribute('aria-label', title)
   dialog.style.setProperty('--tone', button.style.getPropertyValue('--rarity'))
   const pair = pairFor(card.id)
   let menu = pathMenu(run, card)
@@ -87,7 +88,7 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
       ? line('Now · ' + card.level, cardMetric(card, tuning, run, true))
       : card.id === 'vital' ? line('Now', cardMetric(card, tuning, run, true)) : '',
     line(
-      oneShot(card) ? 'On pick' : 'After · ' + card.nextLevel,
+      oneShot(card) ? 'On pick' : 'Base rank ' + card.nextLevel,
       row[0] || (card.kind === 'slot' ? slotLine(card.id, run) : cardMetric(card, tuning, run)) || card.description,
     ),
     weapon
@@ -144,20 +145,24 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
   const benefits = gradeBenefits(card)
   const swap = isAction(card.id) ? run.actionSwap(card.id) : ''
   dialog.dataset.family = cardType(card)
-  dialog.innerHTML = `<header><div>
-    <small>${card.rarity} · ${families[cardType(card)]} · ${oneShot(card) ? 'On pick' : 'Rank ' + card.nextLevel}</small>
-    <h2>${card.title}</h2></div></header>
-    <section tabindex="0" aria-label="Card details">
-      <div class="readout">${changes(after)}</div>
+  const rank = oneShot(card) ? 'On pick' : card.level ? 'Rank ' + card.level + ' → ' + card.nextLevel : 'New · Rank 1'
+  dialog.innerHTML = `<div class="tablet-body">
+    <div class="tablet-overview" tabindex="0" autofocus>
+      <header><div class="tablet-heading">
+        <small>${card.rarity} · ${families[cardType(card)]}</small>
+        <h2>${title}</h2><span>${rank}</span></div></header>
+      <div class="readout" aria-live="polite">${changes(after)}</div>
       ${swap.startsWith('Replaces') ? '<p class="worse">↓ ' + swap + '</p>' : ''}
       <p class="card-explanation">${cardWords(card)}</p>
       ${benefits.length ? '<div class="grade-perks">' + benefits.map(b => '<span>' + b + '</span>').join('') + '</div>' : ''}
+    </div>
+    <section tabindex="0" aria-label="Card details">
       ${hasPaths ? `<div class="path-head"><h3>Choose one path</h3><button data-reset>Reset</button></div>
         <div class="path-list"></div><small class="path-key">↑ Offer first &nbsp; · &nbsp; × Exclude this run</small>
         <details class="alternates"><summary>Other available paths</summary><div></div></details>` : ''}
       ${draft ? '<details class="tune"><summary>Weapon tuning · ' + shape!.title + '</summary><div class="armoury"></div></details>' : ''}
       <details><summary>Full stats, effects &amp; progression</summary>${body}</details>
-    </section>
+    </section></div>
     <footer><button value="back">Back</button><button value="take">Take card</button></footer>`
   dialog.querySelector('header')!.prepend(button.querySelector('.tablet-socket')!.cloneNode(true))
   const confirm = dialog.querySelector<HTMLButtonElement>('[value=take]')!
@@ -185,6 +190,12 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
       <button data-exclude value="${p.id}" aria-label="Exclude ${p.title} this run" ${menu.canExclude ? '' : 'disabled'}>×</button></div>`).join('')
     confirm.disabled = !selected
     confirm.textContent = selected ? 'Take card' : 'Select a path'
+    if (selected) {
+      // Keep the choice visible when tuning, comparing stats or rotating.
+      const path = document.createElement('span')
+      path.textContent = selected.title
+      confirm.append(path)
+    }
   }
   if (draft) formPanel(dialog.querySelector('.armoury')!, card, draft, draw)
   else draw()
@@ -208,6 +219,7 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
       const focus = action.hasAttribute('data-first') ? '[data-first]' : '.route-pick'
       const next = list?.querySelector<HTMLButtonElement>(focus + '[value="' + action.value + '"]') ?? list?.querySelector('button')
       next?.focus({ preventScroll: true })
+      if (action.hasAttribute('data-first') || action === reset) next?.scrollIntoView({ block: 'nearest' })
     }
     dialog.onclose = () => {
       dialog.remove()
@@ -344,7 +356,7 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
   for (const label of [name, metric, secondary]) {
     const text = label.textContent ?? ''
     if (text.length < 10) continue
-    const width = [...text].reduce((w, c) => w + (/[iljt1 .·]/.test(c) ? .24 : /[WMOQmw%→]/.test(c) ? .66 : .46), 0)
+    const width = [...text].reduce((w, c) => w + (/[iljt1 .·]/.test(c) ? .24 : c === 'r' ? .31 : /[WMOQmw%→]/.test(c) ? .66 : .46), 0)
     label.style.setProperty('--ems', String(width))
   }
   button.setAttribute('aria-label', [card.rarity, families[family], name.textContent, effect, extra, swap, ...perks].filter(Boolean).join('. '))

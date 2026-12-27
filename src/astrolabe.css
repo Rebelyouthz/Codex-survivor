@@ -172,11 +172,11 @@
 }
 #modal-content .tablets .tablet-face .tablet-name.long { font-size: min(5.1cqw,12cqh, var(--room) / var(--ems, 1)) }
 #modal-content .tablets .tablet-face :is(.card-stat,.card-extra) {
-  font: 600 min(4.32cqw,10cqh, var(--room) / var(--ems, 1))/1.08 var(--display);
+  font: 600 min(4.85cqw,10.8cqh, var(--room) / var(--ems, 1))/1.08 var(--display);
 }
 #modal-content .tablets .tablet-face .card-extra { font-size: min(3.88cqw,9cqh, var(--room) / var(--ems, 1)) }
 #modal-content .tablets .tablet-face :is(.card-stat,.card-extra).long { font-size: min(3.5cqw,8.5cqh, var(--room) / var(--ems, 1)) }
-#modal-content .tablets .tablet-face .card-growth { margin-top: .45cqh }
+#modal-content .tablets .tablet-face .card-growth { margin-top: .45cqh; padding-right: .6cqw }
 #modal-content .tablets .pips { display: flex; gap: .45cqw; transform: skew(-16deg) }
 #modal-content .tablets .pips i { width: 1.28cqw; height: min(2.5cqw,6cqh); background: #433f41 }
 #modal-content .tablets .pips .past { background: var(--rarity) }
@@ -224,17 +224,35 @@
     mask-image: linear-gradient(#000 56%,#000e 62%,#0006 78%,transparent 99%);
   }
   .tablet-socket .type-crest { bottom: 60%; right: 3%; width: min(18cqw, 10cqh) }
-  #modal-content .tablets .tablet-face { --room: 55cqw; inset: 43% 19% 16% 24%; gap: min(1.25cqh,3cqw) }
+  #modal-content .tablets .tablet-face { --room: 55cqw; inset: 43% 19% 16% 24%; gap: min(.9cqh,2.4cqw) }
   #modal-content .tablets .tablet-face .card-rank { display: grid; justify-items: center; font-size: min(5.5cqw,3.8cqh) }
   .card-kind::before { content: none }
-  #modal-content .tablets .tablet-face .tablet-name { font-size: min(9.2cqw,5.6cqh, var(--room) / var(--ems, 1)) }
+  #modal-content .tablets .tablet-face .tablet-name { font-size: min(10.5cqw,6.65cqh, var(--room) / var(--ems, 1)) }
   #modal-content .tablets .tablet-face .tablet-name.long { font-size: min(7.5cqw,4.7cqh, var(--room) / var(--ems, 1)) }
-  #modal-content .tablets .tablet-face :is(.card-stat,.card-extra) { font-size: min(7.25cqw,4.28cqh, var(--room) / var(--ems, 1)) }
+  #modal-content .tablets .tablet-face :is(.card-stat,.card-extra) { font-size: min(8.5cqw,5.45cqh, var(--room) / var(--ems, 1)) }
   #modal-content .tablets .tablet-face .card-extra { font-size: min(6.7cqw,3.9cqh, var(--room) / var(--ems, 1)) }
   #modal-content .tablets .tablet-face :is(.card-stat,.card-extra).long { font-size: min(5.7cqw,3.85cqh, var(--room) / var(--ems, 1)) }
   #modal-content .tablets .tablet-face .card-growth { font-size: min(4.85cqw,3.55cqh) }
   #modal-content .tablets .pips { gap: .6cqw }
   #modal-content .tablets .pips i { width: 1.95cqw; height: 4cqw }
+}
+/* A browser toolbar can leave less than 220px for a whole tall card.
+   Preserve the name and primary change, with the full comparison on tap. */
+@container tablet (aspect-ratio < 1.2) and (height < 241px) {
+  .tablet-socket .type-crest { bottom: 65% }
+  #modal-content .tablets .tablet-face { inset-block: 39% 16%; gap: .6cqh }
+  #modal-content .tablets .tablet-face .tablet-name { font-size: min(10.5cqw,9cqh,58cqw / var(--ems, 1)); letter-spacing: -.025em }
+  #modal-content .tablets .tablet-face .card-stat { font-size: min(8.5cqw,7.3cqh,var(--room) / var(--ems, 1)) }
+  #modal-content .tablets .tablet-face .card-extra { display: none }
+}
+/* Allow a second line for a comparison instead of shrinking the numbers. */
+@container tablet (aspect-ratio < 1.2) and (width < 200px) {
+  #modal-content .tablets .tablet-face .card-stat:not(.long) {
+    font-size: max(13px,min(8.5cqw,5.45cqh, var(--room) / var(--ems, 1)));
+    white-space: normal;
+    text-wrap: balance;
+  }
+  #modal-content .tablets .card-stat b { white-space: nowrap }
 }
 /* A projected loss is red, regardless of whether an increase or decrease caused it. */
 #modal-content .tablets .better, dialog.tablet-info .better,
@@ -246,20 +264,13 @@ dialog.tablet-info .route-row button .worse { color: #ff9083 }
 @container tablet (aspect-ratio >= 1.2) and (height < 122px) {
   #modal-content .tablets .tablet-face { gap: .8cqh }
   #modal-content .tablets .tablet-face .card-extra { display: none }
-  #modal-content .tablets .tablet-face .tablet-name { font-size: min(6.7cqw,17cqh, var(--room) / var(--ems, 1)) }
+  #modal-content .tablets .tablet-face .tablet-name { font-size: min(7cqw,18.5cqh, var(--room) / var(--ems, 1)) }
   #modal-content .tablets .tablet-face .card-rank { font-size: min(3.2cqw,10cqh) }
   #modal-content .tablets .tablet-face .card-growth { font-size: min(3.8cqw,10cqh) }
-  #modal-content .tablets .tablet-face .card-stat { font-size: min(4.5cqw,12cqh, var(--room) / var(--ems, 1)) }
+  #modal-content .tablets .tablet-face .card-stat { font-size: min(5.5cqw,15cqh,46cqw / var(--ems, 1)); letter-spacing: -.018em }
 }
-dialog.tablet-info .tablet-socket {
-  position: relative; flex: none; inset: auto; width: clamp(42px,8dvh,76px); aspect-ratio: 1; border-radius: 12%;
-  --shine: var(--tone);
-}
-dialog.tablet-info .inlay-art { inset: 0; mask: none; border-radius: inherit }
-dialog.tablet-info .tablet-socket .type-crest { width: 40%; right: -5%; bottom: -5% }
-dialog.tablet-info section :is(.readout,.card-explanation,.grade-perks) { text-align: left; color: white }
 .tablet-info .readout { font: 600 20px/1.16 var(--display) }
-dialog.tablet-info section p.card-explanation { font: 400 14px/1.35 var(--sans); margin: 6px 0 }
+dialog.tablet-info p.card-explanation { font: 400 14px/1.35 var(--sans); margin: 6px 0 }
 .tablet-info .grade-perks { display: flex; gap: 4px; flex-wrap: wrap }
 .tablet-info .grade-perks span {
   font: 600 15px/1.2 var(--display);
@@ -298,8 +309,3 @@ dialog.refine.tablet-info .tune .pattern-mode b { position: static; margin-left:
 dialog.refine.tablet-info .tune .pattern-mode span { display: block }
 dialog.refine.tablet-info .tune .pattern-stats button { display: block; font: 600 16px var(--display); padding: 6px; text-align: center }
 dialog.refine.tablet-info .tune .pattern-stats button:disabled { opacity: 1 }
-dialog.tablet-info section { min-height: 0; touch-action: pan-y }
-@media (orientation: landscape) and (max-height: 550px) {
-  dialog.refine.tablet-info[open]:has(.path-list) { width: min(820px,100vw - 2 * var(--edge-x)) }
-  dialog.refine.tablet-info .path-list { grid-template-columns: repeat(2,minmax(0,1fr)) }
-}

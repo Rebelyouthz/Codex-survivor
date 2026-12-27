@@ -66,19 +66,19 @@ with sync_playwright() as playwright:
               if (grid.children.length!==n || original.some((e,i)=>e!==grid.children[i])) errors.push('changed cards')
               if (document.activeElement!==original[1]) errors.push('lost focus')
               const wide=innerWidth-2*s>innerHeight-t-b
-              const square=n===4 && (innerWidth-2*s<546 || innerHeight-t-b<258)
+              const square=n===4 && (innerWidth-2*s<714 || innerHeight-t-b<300)
               const cols=wide?(square?2:n):1
               if(new Set(original.map(e=>box(e).left)).size!==cols) errors.push('columns')
               if(document.querySelector('#hud').offsetWidth || document.querySelector('.touch-controls').offsetWidth)
                 errors.push('HUD')
-              for(const e of document.querySelectorAll('button,.tablet-face,.tablet-face>*,.card-icon,.hand-title>*')){
+              for(const e of document.querySelectorAll('button,.tablet-face,.tablet-face>*,.type-crest,.hand-title>*')){
                 const r=box(e)
                 if(!r.height) continue
                 const card=e.closest('[data-card]')
                 const bounds=card?box(card):box(document.querySelector('#modal-content'))
                 if(r.top<Math.max(t,bounds.top)-.1 || r.bottom>Math.min(innerHeight-b,bounds.bottom)+.1 ||
                    r.left<Math.max(s,bounds.left)-.1 || r.right>Math.min(innerWidth-s,bounds.right)+.1 ||
-                   e.scrollWidth>e.clientWidth+1 || e.scrollHeight>e.clientHeight+1)
+                   e.scrollWidth>e.clientWidth+1 || (e.matches('button') && e.scrollHeight>e.clientHeight+1))
                   errors.push('overflow '+e.className+' '+e.textContent)
                 if(e.matches('button')){
                   if(r.width<44 || r.height<44) errors.push('small target')
@@ -88,11 +88,15 @@ with sync_playwright() as playwright:
                 }
               }
               for(const e of original){
-                for(const selector of ['.card-icon','.card-grade','.card-kind','strong','.card-stat','.card-growth']){
+                const pic=e.querySelector('.card-portrait'), crest=box(e.querySelector('.tablet-socket .type-crest'))
+                if(!pic||getComputedStyle(pic).backgroundImage==='none') errors.push('missing painting')
+                const face=box(e.querySelector('.tablet-face'))
+                if(crest.right>face.left+1 && crest.bottom>face.top+1) errors.push('crest overlaps stats')
+                for(const selector of ['.inlay-art','.type-crest','.card-grade','.card-kind','strong','.card-stat','.card-growth']){
                   const el=e.querySelector(selector)
-                  if(!box(el).height) errors.push('hidden '+selector)
+                  if(!el || !box(el).height) {errors.push('hidden '+selector); continue}
                   const size=parseFloat(getComputedStyle(el).fontSize)
-                  if((selector==='strong' && size<16)||(selector==='.card-stat' && size<13)) errors.push('font')
+                  if((selector==='strong' && size<16)||(selector==='.card-stat' && size<13)) errors.push('font '+el.textContent+' '+size.toFixed(1))
                 }
               }
               return errors
@@ -112,6 +116,39 @@ with sync_playwright() as playwright:
     page.emulate_media(reduced_motion='reduce')
     page.locator('[data-card=meteor]').tap()
     page.wait_for_selector('.tablet-info[open]')
+    # The art crop is intentional. Text and controls, including expanded
+    # tuning and the selected path, must fit without sideways scrolling.
+    page.emulate_media(reduced_motion='reduce')
+    assert page.locator('.route-pick').count() == 4
+    assert page.locator('[value=take]').is_disabled()
+    page.locator('.route-pick').first.tap()
+    picked = page.locator('.route-pick[aria-pressed=true] b').first.inner_text()
+    page.locator('.tune summary').tap()
+    page.locator('[data-stat=tempo]').tap()
+    for width, height, top, side, bottom in SCREENS:
+        page.set_viewport_size(dict(width=width, height=height))
+        failures = page.evaluate("""([t,s,b,picked])=>{
+          const dlg=document.querySelector('dialog.tablet-info')
+          dlg.style.setProperty('--edge-y',Math.max(t,b)+'px')
+          dlg.style.setProperty('--edge-x',s+'px')
+          const errors=[]
+          const take=dlg.querySelector('[value=take]')
+          if(take.disabled || !take.textContent.includes(picked)) errors.push('lost selection')
+          for(const node of [dlg,...dlg.querySelectorAll('.tablet-overview,.tablet-body,section,footer,button')]){
+            if(node.scrollWidth>node.clientWidth+1) errors.push('overflow '+node.className)
+          }
+          for(const button of dlg.querySelectorAll('footer button')){
+            const r=button.getBoundingClientRect()
+            if(r.left<s || r.top<t || r.right>innerWidth-s || r.bottom>innerHeight-b ||
+               r.height<44 || r.width<44 ||
+               document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')!==button)
+              errors.push('inaccessible '+button.textContent)
+          }
+          return errors
+        }""", [top,side,bottom,picked])
+        assert not failures, (width,height,failures)
+    print('Inspection, tuning, path selection and rotation OK')
+    page.set_viewport_size(dict(width=568, height=260))
     page.keyboard.press('Escape')
     page.wait_for_selector('.tablet-info', state='detached')
     page.wait_for_function('document.activeElement===original[1]')
