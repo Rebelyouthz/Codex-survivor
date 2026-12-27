@@ -38,7 +38,7 @@ test('native diving bats and plain wing guises use the same ready model without 
   const view = new Creatures()
   const wing = bat()
   assert.equal(wing.guise, 'mothman')
-  assert.equal(SPECIES.mothman.name, 'White Devil')
+  assert.equal(SPECIES.mothman.name, 'Sable Devil')
   assert.ok(view.ready('mothman'))
   assert.ok(view.welcome('mothman'))
   for (const e of [wing, bat(true)]) {
@@ -136,7 +136,7 @@ test('weapon impulses change the flight of a kill, and blood off keeps the wings
   bats.dispose()
 })
 
-test('the White Devil beats faster in a hover and opens its wings for a glide at speed', () => {
+test('the Sable Devil beats faster in a hover and opens its wings for a glide at speed', () => {
   const bats = new DevilBats()
   const e = bat()
   function travel(speed: number) {

@@ -3,14 +3,14 @@ import { batForm, batWing, type Point } from './batForm.ts'
 export function devilBatMesh() {
   const form = batForm()
   const { pose, vertex, spine, face } = form
-  const ivory = 0xfff3d9,
-    fur = 0xd7d6cf,
-    bone = 0xaf907d,
-    sable = 0x37212d
+  const russet = 0x825239,
+    fur = 0x483128,
+    bone = 0x5c362a,
+    sable = 0x21181a
   const blood = 0xa42031,
     gum = 0x600f20,
     ink = 0x160d17
-  // Long keeled breast, a scruff of pale fur and a short, spined tail.
+  // Long keeled breast, a scruff of umber fur and a short, spined tail.
   spine(
     fur,
     [
@@ -18,7 +18,7 @@ export function devilBatMesh() {
       [0, 0.03, -0.86, 0.09, bone],
       [0, -0.08, -0.59, 0.23],
       [0, 0, -0.21, 0.36],
-      [0, 0.03, 0.13, 0.43, ivory],
+      [0, 0.03, 0.13, 0.43, russet],
       [0, 0.02, 0.37, 0.31],
       [0, 0, 0.51, 0.04],
     ],
@@ -31,7 +31,7 @@ export function devilBatMesh() {
       fur,
       [
         [0, y - 0.12, z, 0.11],
-        [0, y, z - 0.1, 0.07, ivory],
+        [0, y, z - 0.1, 0.07, russet],
         [0, y + 0.11, z - 0.32, 0.002, bone],
       ],
       5,
@@ -39,7 +39,7 @@ export function devilBatMesh() {
   }
   // Cranium, split muzzle, upturned nose leaf and the hollow below the fangs.
   spine(
-    ivory,
+    russet,
     [
       [0, 0.09, 0.16, 0.17],
       [0, 0.14, 0.42, 0.355],
@@ -83,7 +83,7 @@ export function devilBatMesh() {
   for (pose.side of [-1, 1]) {
     pose.joint = 2
     spine(
-      ivory,
+      russet,
       [
         [0.111, -0.22, 0.8, 0.034],
         [0.122, -0.056, 0.86, 0.002],
@@ -95,7 +95,7 @@ export function devilBatMesh() {
     spine(fur, [
       [0.19, 0.11, 0.73, 0.079],
       [0.284, 0.06, 0.55, 0.124],
-      [0.437, 0.121, 0.32, 0.003, ivory],
+      [0.437, 0.121, 0.32, 0.003, russet],
     ])
     spine(
       ink,
@@ -127,7 +127,7 @@ export function devilBatMesh() {
       5,
       2,
     )
-    spine(ivory, [
+    spine(russet, [
       [0.016, 0.246, 0.807, 0.044],
       [0.14, 0.345, 0.693, 0.076],
       [0.294, 0.386, 0.519, 0.072],
@@ -144,7 +144,7 @@ export function devilBatMesh() {
       [0.243, 0.046, 0.68, 0.055],
     ])
     spine(
-      ivory,
+      0xe8c69b,
       [
         [0.141, 0.03, 0.851, 0.053, bone],
         [0.159, -0.103, 0.907, 0.037],
@@ -154,7 +154,7 @@ export function devilBatMesh() {
     )
     for (let i = 0; i < 3; i++)
       spine(
-        ivory,
+        0xe8c69b,
         [
           [0.063 + i * 0.062, -0.018, 0.851 - i * 0.024, 0.022],
           [0.07 + i * 0.061, -0.106, 0.868 - i * 0.027, 0.001],
@@ -173,17 +173,17 @@ export function devilBatMesh() {
       [0.169, 0.51, 0.31],
     ]
     const center = vertex(0.358, 0.437, 0.24, gum)
-    for (const [x, y, z] of ear) vertex(x, y, z, ivory)
+    for (const [x, y, z] of ear) vertex(x, y, z, russet)
     for (let i = 0; i < ear.length; i++) face(center, center + i + 1, center + ((i + 1) % ear.length) + 1)
     spine(
-      ivory,
+      russet,
       [...ear, ear[0]].map(([x, y, z]) => [x, y, z, y > 0.875 ? 0.004 : 0.034]),
       5,
     )
     spine(blood, [
       [0.279, 0.353, 0.406, 0.078, sable],
       [0.4, 0.477, 0.341, 0.038],
-      [0.531, 0.769, 0.076, 0.002, ivory],
+      [0.531, 0.769, 0.076, 0.002, russet],
     ])
     spine(
       sable,
@@ -193,7 +193,7 @@ export function devilBatMesh() {
         [0.274, 0.687, 0.32, 0.052],
         [0.277, 0.839, 0.248, 0.041],
         [0.216, 0.948, 0.215, 0.018, bone],
-        [0.145, 0.98, 0.212, 0.001, ivory],
+        [0.145, 0.98, 0.212, 0.001, russet],
       ],
       8,
     )
@@ -203,7 +203,7 @@ export function devilBatMesh() {
       [
         [0.239, 0.034, 0.722, 0.043, gum],
         [0.247, -0.087, 0.791, 0.031],
-        [0.213, -0.171, 0.815, 0.001, ivory],
+        [0.213, -0.171, 0.815, 0.001, russet],
       ],
       5,
     )
@@ -225,11 +225,11 @@ export function devilBatMesh() {
     for (let i = 0; i < 5; i++) {
       const z = 0.54 - 0.084 * i
       spine(
-        0xe4cabc,
+        0x553326,
         [
           [0.227, 0.034, z, 0.061],
           [0.313, -0.023, z - 0.009, 0.049],
-          [0.44 + 0.025 * i, -0.133 + 0.012 * i, z - 0.152, 0.001, ivory],
+          [0.44 + 0.025 * i, -0.133 + 0.012 * i, z - 0.152, 0.001, russet],
         ],
         5,
       )
@@ -242,7 +242,7 @@ export function devilBatMesh() {
         [
           [x - 0.09, 0.06, z, 0.118, bone],
           [x, 0.18, z, 0.09],
-          [x + 0.09, 0.21, z - 0.234, 0.002, ivory],
+          [x + 0.09, 0.21, z - 0.234, 0.002, russet],
         ],
         5,
       )
@@ -261,7 +261,7 @@ export function devilBatMesh() {
         [
           [0.268, -0.445, -0.737, 0.039],
           [0.268 + d * 0.062, -0.557, -0.633, 0.027],
-          [0.268 + d * 0.073, -0.524, -0.527, 0.001, ivory],
+          [0.268 + d * 0.073, -0.524, -0.527, 0.001, russet],
         ],
         5,
       )

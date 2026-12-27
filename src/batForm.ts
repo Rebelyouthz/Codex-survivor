@@ -145,9 +145,9 @@ function digit([a, b, c]: Ray, t: number): Point {
 
 export function batWing({ pose, vertex, face, spine }: ReturnType<typeof batForm>, gilded: boolean) {
   const rays = [...(gilded ? gold : devil), ...flank]
-  const bone = gilded ? 0xffc64a : 0xe9ccb2
-  const ivory = gilded ? 0xfff1ac : 0xfff6e1
-  const dark = gilded ? 0x8c3d12 : 0x391728
+  const bone = gilded ? 0xffc64a : 0x74452d
+  const ivory = gilded ? 0xfff1ac : 0xa56741
+  const dark = gilded ? 0x8c3d12 : 0x2d1c17
   const claw = gilded ? 0xffe476 : 0x170e1c
   const rows = 9,
     cols = 9

@@ -56,7 +56,7 @@ vec3 batPose(vec3 p,float point) {
   return p;
 }
 `
-// Cuts in the White Devil's trailing edge appear in the shadow too.
+// Cuts in the Sable Devil's trailing edge appear in the shadow too.
 const nicks = /* glsl */ `
 #ifndef GILDED
   if (vWeb.x>.71) {
@@ -86,9 +86,11 @@ const tissue = /* glsl */ `
     float sheen = pow(.5+.5*cos(span*7.+abs(vRay.x)*3.-vRay.y*.42),12.);
     diffuseColor.rgb = mix(silk,vec3(1.,.79,.215),min(1.,gilding+sheen*.36));
 #else
-    float blush = smoothstep(.36,1.,span)*.81 + .33*fold;
-    vec3 silk = mix(vec3(.99,.901,.79), vec3(.35,.023,.052),min(1.,blush*blush));
-    diffuseColor.rgb = mix(silk,vec3(.085,.004,.021),min(.98,veins*span+.85*rim+.12*fold));
+    // Warm translucent centres framed by black skin and knuckle ridges.
+    float foldShadow = min(1.,.51*fold+.36*span*span+.42*veins);
+    float light = .81 + .19*cos(18.*span + wave*32.);
+    vec3 silk = mix(vec3(.172,.055,.022)*light,vec3(.012,.006,.005),foldShadow);
+    diffuseColor.rgb = mix(silk,vec3(.006,.003,.004),min(.98,veins*span+.91*rim));
 #endif
   }
   float element = abs(vMood.z);

@@ -51,7 +51,7 @@ function instance() {
   return new THREE.InstancedBufferAttribute(new Float32Array((LIVE + FALLS) * 4), 4).setUsage(THREE.DynamicDrawUsage)
 }
 
-/** The saved breed key 'mothman' now wears the White Devil. Every wing, body
+/** The saved breed key 'mothman' now wears the Sable Devil. Every wing, body
  * and loose piece shares one indexed mesh, including the animated shadow. */
 export class DevilBats {
   readonly mesh = new THREE.InstancedMesh(devilBatMesh(), batSkin(false), LIVE + FALLS)
@@ -63,7 +63,7 @@ export class DevilBats {
   private next = 0
   constructor() {
     const m = this.mesh
-    m.name = 'White Devil'
+    m.name = 'Sable Devil'
     m.customDepthMaterial = batSkin(true)
     m.geometry.setAttribute('hinges', this.hinges)
     m.geometry.setAttribute('temper', this.temper)

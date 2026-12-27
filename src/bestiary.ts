@@ -306,7 +306,7 @@ export const SPECIES: Record<Breed, Species> = {
     pack: 1,
   },
   mothman: {
-    name: 'White Devil',
+    name: 'Sable Devil',
     kind: 'wing',
     height: 2.45,
     bulk: 0.95,
@@ -315,7 +315,7 @@ export const SPECIES: Record<Breed, Species> = {
     move: 3.2,
     grade: 3,
     inside: 'blood',
-    tint: 0xffffff,
+    tint: 0x6d4231,
     glow: 0xff2415,
     walk: 'prowl',
     hunch: 0.2,
