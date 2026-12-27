@@ -90,7 +90,7 @@ import type { Progression, ProgressionState } from './progression.ts'
 import type { AmmoId } from './combat.ts'
 
 const TAB_LABELS = {
-  build: 'Unlocks',
+  build: 'Camp plan',
   arsenal: 'Equip',
   outfits: 'Outfits',
   guns: 'Weapons',
@@ -99,8 +99,8 @@ const TAB_LABELS = {
   station: 'Training',
   market: 'Materials',
   supply: 'Gear',
-  surgery: 'Ripperdoc',
-  skills: 'Skill Tree',
+  surgery: 'Clinic supplies',
+  skills: 'Skills',
   forge: 'Recipes',
   character: 'Attributes',
   pets: 'Companions',
@@ -112,6 +112,25 @@ const TAB_LABELS = {
 }
 
 type Tab = keyof typeof TAB_LABELS
+export const HOUSE_TABS: Record<Building, Tab[]> = {
+  hearth: ['journal', 'build', 'coffer'],
+  questboard: ['vault', 'circuits'],
+  observatory: ['etch'],
+  home: ['character', 'skills', 'station'],
+  hatchery: ['pets', 'station'],
+  forge: ['forge', 'improve', 'station'],
+  shop: ['market', 'supply', 'surgery'],
+  stash: ['arsenal', 'outfits', 'guns', 'mods'],
+  ripperdoc: ['character', 'station'],
+}
+const training: Partial<Record<Building, string>> = {
+  home: 'Sword school', hatchery: 'Whistle post', forge: 'Water hammer', ripperdoc: 'Recovery lab',
+}
+export function serviceName(site: Building, tab: Tab) {
+  if (tab === 'station') return training[site] ?? TAB_LABELS.station
+  if (tab === 'character' && site === 'ripperdoc') return 'Implants'
+  return TAB_LABELS[tab]
+}
 type Building = keyof typeof BUILDINGS
 type ItemKind = keyof typeof ITEMS
 type Resource = keyof Progression['state']['resources']
@@ -522,24 +541,45 @@ export class HideoutPanel {
     )
   }
 
-  /**
-   * Each house keeps its own work: the fire holds the camp plan and the journal,
-   * Liv trains in the cabin. The forge makes gear and the armory fits it.
-   * The fire mirrors the Weave once Liv's cabin stands.
-   */
-  private tabs(): Tab[] {
-    const tabs: Record<Building, Tab[]> = {
-      hearth: ['journal', 'build', 'coffer'],
-      questboard: ['vault', 'circuits', 'coffer'],
-      observatory: ['etch'],
-      home: ['skills', 'character', 'station'],
-      hatchery: ['pets', 'station'],
-      forge: ['forge', 'improve', 'station'],
-      shop: ['market', 'supply', 'surgery'],
-      stash: ['arsenal', 'outfits', 'guns', 'mods', 'improve'],
-      ripperdoc: ['character', 'station'],
+  private tabs() {
+    return HOUSE_TABS[this.station]
+  }
+
+  /** Keep selection and scroll state, never an old copy of the player's items. */
+  checkpoint() {
+    const { station, activeTab, focusSlot, selectedItem, inventoryPage, modTarget, socket, shelf,
+      bagOrder, category, coached, original, shown } = this
+    const seen = [...this.seen]
+    const scroll = this.root.scrollTop
+    const selected = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.campAction : undefined
+    const panels = [...this.root.querySelectorAll<HTMLElement>('.gear-controls, .gear-bag, .hideout-page, .gear-report')]
+    const offsets = panels.map((panel) => [panel.scrollTop, panel.scrollLeft])
+    return () => {
+      Object.assign(this, { station, activeTab, focusSlot, selectedItem, inventoryPage, modTarget, socket, shelf,
+        bagOrder, category, coached, original, shown, message: '' })
+      this.seen.clear()
+      for (const key of seen) this.seen.add(key)
+      if (selectedItem && !this.progression.state.inventory.items.some(item => item.id === selectedItem))
+        this.selectedItem = ''
+      this.render()
+      this.root.scrollTop = scroll
+      this.root.querySelectorAll<HTMLElement>('.gear-controls, .gear-bag, .hideout-page, .gear-report').forEach((panel, i) => {
+        if (offsets[i]) [panel.scrollTop, panel.scrollLeft] = offsets[i]
+      })
+      const target = Array.from(this.root.querySelectorAll<HTMLElement>('[data-camp-action]')).find(el =>
+        el.dataset.campAction === selected)
+      ;(target ?? this.root.querySelector<HTMLElement>('.hideout-tab[aria-pressed=true]'))?.focus({ preventScroll: true })
+      return station
     }
-    return tabs[this.station]
+  }
+
+  openBench(id: string) {
+    this.selectedItem = id
+    this.inventoryPage = 0
+    this.shelf = 'all'
+    this.made = undefined
+    this.activeTab = 'improve'
+    this.select('improve')
   }
 
   select(tab: Tab, message = '') {
@@ -597,7 +637,7 @@ export class HideoutPanel {
     const tabs = this.tabs()
     if (tabs.length > 1) {
       for (const tab of tabs) {
-        const button = choice('tab-' + tab, TAB_LABELS[tab], this.activeTab === tab, () =>
+        const button = choice('tab-' + tab, serviceName(this.station, tab), this.activeTab === tab, () =>
           tab === 'skills' ? this.openSkills() : this.select(tab),
         )
         button.prepend(art(TAB_ART[tab], 'hideout-emblem'))
@@ -629,11 +669,14 @@ export class HideoutPanel {
       circuits: () => this.renderCircuits(),
     }
     const toolbar = element('div', 'hideout-toolbar')
-    toolbar.append(navigation, status)
+    if (tabs.length > 1) toolbar.append(navigation)
+    toolbar.append(status)
     const fitting = this.station === 'stash'
     this.root.classList.toggle('has-fitting', fitting)
     this.root.closest('#camp')?.classList.toggle('gear-open', fitting)
     const page = views[this.activeTab]()
+    if (this.station === 'questboard' && this.activeTab === 'vault' && this.progression.buildInfo('hearth').completed)
+      page.append(choice('open-hearth-chests', 'Hearth · Chests →', undefined, () => this.go?.('hearth', 'coffer')))
     const goods = fitting || (this.station === 'ripperdoc' && this.activeTab !== 'station') ? [] : this.goods()
     this.root.replaceChildren(toolbar, ...(goods.length ? [storeStrip(this.progression.state, goods)] : []), page)
     // What stays in sight further down stops right under it.
@@ -1281,7 +1324,7 @@ export class HideoutPanel {
     return view
   }
 
-  private openSkills() {
+  openSkills() {
     if (!this.progression.buildInfo('home').completed) return
     openTree(
       this.progression,
@@ -2025,7 +2068,7 @@ export class HideoutPanel {
   /** The bench was used: a level, a tier or a meld. */
   struck?: (how: Made['how']) => void
   /** Walks to another house and opens one of its pages. */
-  go?: (site: Building, tab: Tab) => void
+  go?: (site: Building, tab: Tab, id?: string) => void
 
   private browse(slot = '', id = '') {
     this.selectedItem = id
@@ -2894,6 +2937,8 @@ export class HideoutPanel {
       this.drag(b, item)
       grid.append(b)
     }
+    if (selected && game.buildInfo('forge').completed)
+      actions.append(choice('bench-selected', 'Workbench →', undefined, () => this.go?.('forge', 'improve', selected.id)))
     report.append(line, actions, totals)
     bag.append(rail, grid)
     page.append(stage, controls, report, bag)

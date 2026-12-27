@@ -1583,12 +1583,29 @@ function visit(station: Building, comparisonId?: string) {
   controller.setEnabled(false)
   panelOpen = true
   camp.hidden = false
+  returnStation = undefined
+  stationHeader(station)
+  hideout.visit(station, comparisonId)
+}
+
+let returnStation: ReturnType<typeof hideout.checkpoint> | undefined
+function stationHeader(station: Building) {
+  const close = camp.querySelector<HTMLButtonElement>('[data-action="walk"]')!
+  close.textContent = returnStation ? '←' : '×'
+  close.setAttribute('aria-label', returnStation ? 'Back to previous house' : 'Return to the Hideout')
   element('station').textContent = BUILDINGS[station].label
   // Step inside: the house's own seal, its name and its interior behind the menu.
   element('station-kicker').textContent = stationKicker(station)
   element('station-logo').innerHTML = stationLogo(station)
   camp.dataset.station = station
-  hideout.visit(station, comparisonId)
+}
+
+function leaveStation() {
+  const back = returnStation
+  returnStation = undefined
+  if (!back) return resumeCamp()
+  const restored = back()
+  stationHeader(restored)
 }
 // Development builds expose a few hooks for layout and playtest scripts.
 if (import.meta.env.DEV)
@@ -1708,10 +1725,14 @@ hideout.fittingSound = (key) => {
   audio.fitPart(key, fitsLive())
 }
 hideout.struck = (how) => audio.strike(how)
-hideout.go = (site, tab) => {
+hideout.go = (site, tab, id) => {
   if (!progression.buildInfo(site).completed) return
+  const back = hideout.checkpoint()
   visit(site)
-  hideout.select(tab)
+  returnStation = back
+  stationHeader(site)
+  if (tab === 'improve' && id) hideout.openBench(id)
+  else hideout.select(tab)
 }
 hideout.fitBody = (canvas, worn, ranks = progression.state.clinic.ranks) => {
   if (fitsLive()) return fitting.body(canvas, worn, ranks)
@@ -4185,7 +4206,7 @@ document.addEventListener('click', async (event) => {
       memoryBook()
       break
     case 'walk':
-      resumeCamp()
+      leaveStation()
       break
     case 'prologue':
       selectedStage = 1
@@ -4360,7 +4381,7 @@ document.addEventListener('keydown', (event) => {
       return
     if (panelOpen && modalKind) return
     if (panelOpen) {
-      resumeCamp()
+      leaveStation()
       return
     }
     if (modalKind) closeModal()
