@@ -169,6 +169,8 @@ export type ThroatId = Breed | keyof typeof fallbackBreed
 // Locate the articulation, rather than starting inside the acolyte's pause
 // between syllables or ending the spider's hiss before its crescendo.
 const articulation: Partial<Record<ThroatId, Record<Cry, number>>> = {
+  falcon: { arrive: .29, strike: 0, maim: .60, death: .56 },
+  goblin: { arrive: .06, strike: .37, maim: .23, death: .09 },
   acolyte: { arrive: 0, strike: 0.02, maim: 0.73, death: 0.705 },
   weaver: { arrive: 0.43, strike: 0.74, maim: 0.68, death: 0.59 },
   mantid: { arrive: 0.12, strike: 0.48, maim: 0.35, death: 0.23 },

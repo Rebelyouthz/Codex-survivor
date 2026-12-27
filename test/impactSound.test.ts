@@ -146,3 +146,13 @@ test('dense tails leave headroom and the five-voice limit still holds', () => {
   assert.ok(gain(0.32)! > thudMix(pellet, 0).gain)
   assert.equal(gain(0.4), undefined)
 })
+
+test('a Brass Blunderbuss salvo shares one low contact without muting a later pistol shot', () => {
+  const {game, context, hits} = harness()
+  const scatter = event({weapon:'blunderbuss',source:'blunderbuss',power:8.5})
+  game.play([scatter])
+  context.currentTime = .10
+  game.play([scatter, event(pistol)])
+  assert.equal(hits.length, 2)
+  assert.ok(hits[0] < hits[1])
+})

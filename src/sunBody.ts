@@ -363,7 +363,7 @@ export class SunBody {
       const floor = this.role === 'king' ? 0.33 : this.role === 'cult' ? 0.068 : 0.12
       this.loose = { start, end, floor, age: 0, speed: 0.42 }
     }
-    if (this.role === 'king') sunGrip(this.mesh.skeleton, this.grip, this.blade.parent === this.grip, dt)
+    sunGrip(this.mesh.skeleton, this.grip, this.blade.parent === this.grip, dt, this.blade.position.y)
     if (this.loose) {
       const p = this.loose
       p.age += dt

@@ -21,7 +21,7 @@ export function sunMantle(chest: Object3D) {
     }
   }
   for (const sign of [-1,1]) {
-    // Primary flight feathers fan out below two shorter layers of coverts.
+    // Sweep the longer feathers back to clear the hammer during the wind-up.
     for (let layer=0; layer<3; layer++) {
       const count = 14-layer*2
       for (let i=0; i<count; i++) {
@@ -31,7 +31,7 @@ export function sunMantle(chest: Object3D) {
           const along = reach*u, across = (.075+.08*u-.014*layer)*v
           return [sign*(.16+along*Math.cos(angle)-across*Math.sin(angle)),
             2.61+along*Math.sin(angle)+across*Math.cos(angle)+.11*Math.sin(u*Math.PI),
-            -.43-.46*u+.081*layer-.006*i+h]
+            -.43-.46*u-.58*along+.081*layer-.006*i+h]
         }
         const ink = layer===2 ? turquoise : (i+layer)%2 ? blue : lapis
         for (const side of [-1,1]) {

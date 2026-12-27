@@ -42,7 +42,7 @@ export function contactWeight(e: Contact) {
 // Secondary effects carry the held weapon too. Only the shot itself groups pellets.
 function isPellet(e: Contact) {
   return !e.powerId && (!e.source || e.source === e.weapon) &&
-    (e.weapon === 'shotgun' || e.weapon === 'shard' || e.weapon === 'frost')
+    (e.weapon === 'shotgun' || e.weapon === 'blunderbuss' || e.weapon === 'shard' || e.weapon === 'frost')
 }
 
 export function thudMix(e: Contact, variation: number, previousRate = 0, force = contactWeight(e)) {

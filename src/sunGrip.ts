@@ -1,16 +1,17 @@
 import { Matrix4, Quaternion, Vector3, type Object3D, type Skeleton } from 'three'
 
-// The king's six clips share an open hand. Keep the rigged wrist, IK and mace
+// Retarget the six captured poses to a closed grip. Keep the rigged wrist, IK and mace
 // socket untouched. Fit only the skin of the palm and its five finger chains.
-function fit(skeleton: Skeleton, wrist: Object3D) {
+function fit(skeleton: Skeleton, wrist: Object3D, socket: number) {
   const palm = skeleton.bones.findIndex(b => b === wrist)
   if (palm < 0) return
   const fingers: { joint: Object3D; position: Vector3; rotation: Quaternion; open: Vector3; relaxed: Quaternion }[] = []
   const axis = new Vector3(1, 0, 0)
   const flip = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI)
-  // 63 mm shaft radius plus the pads of the fingers. The shaft lies along
-  // local X, centred 170 mm from the wrist. Each segment spans a chord.
-  const radius = 0.076
+  // The local X axis runs along the shaft. Each finger segment spans a
+  // chord at the shaft radius plus the thickness of the finger pads.
+  const scale = socket / .17
+  const radius = socket === .17 ? .076 : .041
   const starts = { Index: -46, Middle: -54, Ring: -41, Pinky: -31, Thumb: 0 }
   const thumb = [[.030, .041, .070], [.004, .056, .031], [-.021, .052, -.013]] as const
   for (const [name, degrees] of Object.entries(starts)) {
@@ -24,18 +25,18 @@ function fit(skeleton: Skeleton, wrist: Object3D) {
       const rotation = joint.quaternion.clone()
       if (name === 'Thumb') {
         // Thumb opposes the index, preserving the twist of the imported joints.
-        if (i === 0) position.set(.04332, .046, 0)
+        if (i === 0) position.set(.04332, .046, 0).multiplyScalar(scale)
         const aim = new Vector3().fromArray(thumb[i]!).normalize().applyQuaternion(parent.clone().invert())
         const rest = new Vector3(0, 1, 0).applyQuaternion(rotation)
         rotation.premultiply(new Quaternion().setFromUnitVectors(rest, aim))
         parent.multiply(rotation)
       } else {
-        const length = chain[i + 1]?.position.length() ?? .049
+        const length = chain[i + 1]?.position.length() ?? .049 * scale
         const arc = 2 * Math.asin(Math.min(1, length / (2 * radius)))
         const tangent = Math.PI / 2 + angle + arc / 2
         rotation.setFromAxisAngle(axis, previous - tangent)
         if (i === 0) {
-          position.y = .17 + radius * Math.cos(angle)
+          position.y = socket + radius * Math.cos(angle)
           position.z = radius * Math.sin(angle)
           rotation.premultiply(flip)
         }
@@ -64,7 +65,7 @@ function fit(skeleton: Skeleton, wrist: Object3D) {
 }
 
 const poses = new WeakMap<Skeleton, ReturnType<typeof fit>>()
-export function sunGrip(skeleton: Skeleton, wrist: Object3D, holding: boolean, dt: number) {
-  if (!poses.has(skeleton) && holding) poses.set(skeleton, fit(skeleton, wrist))
+export function sunGrip(skeleton: Skeleton, wrist: Object3D, holding: boolean, dt: number, socket: number) {
+  if (!poses.has(skeleton) && holding) poses.set(skeleton, fit(skeleton, wrist, socket))
   poses.get(skeleton)?.(holding, dt)
 }

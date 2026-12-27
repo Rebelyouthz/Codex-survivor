@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { Scene, Vector3 } from 'three'
+import { Raycaster, Scene, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { SunBody } from '../src/sunBody.ts'
 
@@ -57,6 +57,18 @@ test('the king wraps his real hammer without changing the socket, shared rig or 
       assert.ok(local('Thumb3').z > .063)
     }
   }
+  // Sample the wind-up and the stagger, not just the instant of contact.
+  const shaft = new Raycaster(undefined, undefined, .01, 2)
+  for (const move of ['Sweep','Strike','Hit'] as const) {
+    king.play(move,2,0)
+    for (let frame=0; frame<120; frame++) {
+      king.update(1/60)
+      king.root.updateMatrixWorld(true)
+      shaft.ray.origin.setFromMatrixPosition(king.blade.matrixWorld)
+      shaft.ray.direction.set(0,1,0).transformDirection(king.blade.matrixWorld)
+      assert.equal(shaft.intersectObject(king.mantle!,false).length,0,move+' at '+frame)
+    }
+  }
   assert.ok(shared.equals(original))
   assert.equal(other.mesh.skeleton.boneInverses[palm], shared)
   assert.notEqual(skeleton.boneInverses[palm], shared)
@@ -68,4 +80,46 @@ test('the king wraps his real hammer without changing the socket, shared rig or 
   king.update(.15)
   assert.equal(skeleton.boneInverses[palm], shared)
   assert.ok(knuckle('Index3').getWorldPosition(new Vector3()).distanceTo(king.grip.getWorldPosition(new Vector3())) > .30)
+})
+
+test('the temple guard, priest and cult wrap the shaft through both attacks and open on release', async t => {
+  const globals = globalThis as Record<string, unknown>
+  for (const [k,v] of Object.entries({ self: globalThis, createImageBitmap: async () => ({}) })) {
+    if (k in globals) continue
+    globals[k] = v
+    t.after(() => { delete globals[k] })
+  }
+  for (const unit of ['bast','falcon','priest','cult'] as const) {
+    const bytes = readFileSync('public/media/sun-' + unit + '.glb')
+    const asset = await new GLTFLoader().parseAsync(new Uint8Array(bytes).buffer, '')
+    const actor = new SunBody(asset, unit)
+    const scene = new Scene()
+    scene.add(actor.root)
+    const skeleton = actor.mesh.skeleton
+    const index = skeleton.bones.findIndex(b => b === actor.grip)
+    const original = skeleton.boneInverses[index]
+    for (const move of ['Walk','Strike','Run','Sweep','Hit'] as const) {
+      actor.play(move, 1, .08)
+      for (const dt of [.06,.26,.23,.22]) {
+        actor.update(dt)
+        for (const digit of ['Index','Middle','Ring','Pinky']) {
+          for (const joint of [1,2,3]) {
+            const bone = skeleton.bones.find(b => b.name.endsWith('RightHand' + digit + joint))!
+            const point = actor.blade.worldToLocal(bone.getWorldPosition(new Vector3()))
+            assert.ok(Math.abs(Math.hypot(point.x,point.z) - .041) < .001, unit+'/'+move+'/'+digit+joint)
+          }
+        }
+      }
+    }
+    assert.notEqual(skeleton.boneInverses[index],original)
+    actor.play('Fall',1,0)
+    const release = actor.role === 'priest' ? .42 : .17
+    actor.update(release-.002)
+    assert.equal(actor.blade.parent, actor.grip)
+    actor.update(.004)
+    assert.equal(actor.blade.parent, scene)
+    actor.update(.14)
+    assert.equal(skeleton.boneInverses[index],original)
+    actor.dispose()
+  }
 })

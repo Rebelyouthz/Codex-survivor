@@ -131,3 +131,11 @@ test('powers do not double-play the sound for both the cast and the impact', () 
   for (const source of ['wildspark','boltstep']) game.play([{type:'power',source} as CombatEvent])
   assert.deepEqual(heard,['fx-sunwheel','fx-geyser','fx-wildspark','fx-boltstep'])
 })
+
+test('the falcon attack uses the first cry, before its long pause', () => {
+  const {game,put,starts} = studio()
+  put('cry-falcon')
+  game.sunCry('falcon','strike')
+  assert.equal(starts[0].key,'cry-falcon')
+  assert.equal(starts[0].offset,0)
+})
