@@ -11,7 +11,7 @@ import type { GameSound } from './sound.ts'
 import {
   type CardChoice,
   type CombatSim,
-  WEAPON_SPECS,
+  WEAPON_SPECS, BONDS, petSlot,
   type WeaponId,
 } from './combat.ts'
 import { MAX_RANK } from './refinement.ts'
@@ -326,6 +326,54 @@ export function handLines(before: string, after: string) {
   return [parts[0] ?? 'Inspect effect', parts[1] ?? ''] as const
 }
 
+/** One reason that is true now, including a distinction between working toward a pair and completing it. */
+export function handFit(card: CardChoice, run: CombatSim) {
+  const { id, kind, level, nextLevel } = card
+  if (kind === 'calling') return 'Choose your path'
+  if (kind === 'slot') return 'Your row is full'
+  if (completion(run.cardLevels, id, nextLevel)) return 'Fuse now'
+  if (nextLevel === MAX_RANK) return 'Final rank'
+  const pair = pairFor(id)
+  if (pair) {
+    const other = pair[0] === id ? pair[1] : pair[0]
+    const rank = run.cardLevels[other] ?? 0
+    if (rank > 0) return pair[2] + ' · pair ' + rank + '/' + MAX_RANK
+  }
+  const bond = BONDS.find(b => b.a === id ? run.cardLevels[b.b] : b.b === id && run.cardLevels[b.a])
+  if (bond && !level) return 'Links ' + bond.name
+  if (id === 'vital') return run.player.health < run.player.maxHealth ? 'Heal & raise HP' : 'Raise HP cap'
+  if (id === 'supply-health') return 'Recover lost HP'
+  if (id === 'supply-rounds') return 'Refill supplies'
+  if (kind === 'manual') {
+    if (id === run.currentWeapon) return 'Weapon in hand'
+    if (run.loadout.some(w => w === id)) return 'Upgrade & equip'
+    return run.loadout.length === 1 && run.loadout[0] === 'katana' ? 'First ranged weapon' : 'Open weapon slot'
+  }
+  const pet = petSlot(id)
+  if (pet) return pet
+  if (isAction(id)) return run.actionSwap(id).startsWith('Replaces') ? 'Swap skill' : 'Active skill'
+  if (id === 'opener') return 'First volley'
+  if (id === 'pierce') return 'Shoot through rows'
+  if (id === 'split') return run.powerLevels.blades ? 'More blades' : 'More projectiles'
+  if (id === 'stock') return run.canSpecial ? 'Boost special' : 'Refill ammo'
+  if (id === 'edge') return run.currentWeapon === 'katana' ? 'Stronger cuts' : 'Stronger shots'
+  if (id === 'tempo') return run.currentWeapon === 'katana' ? 'Faster cuts' : 'Faster shots'
+  if (id === 'field') return 'Pickup range'
+  if (id === 'stride') return 'Move faster'
+  if (id === 'shock') return 'Chain manual hits'
+  if (id === 'dodge') return 'Evade hits'
+  if (id === 'linger') return 'Bleeding hits'
+  if (id === 'span') return 'Wider attacks'
+  if (id === 'lightning') return 'Chain through packs'
+  if (id === 'meteor') return 'Burn groups'
+  if (id === 'rift') return 'Group enemies'
+  if (id === 'waterfall') return 'Push enemies away'
+  if (id === 'blades' || id === 'aura') return 'Close protection'
+  if (level) return 'Uses no new slot'
+  if (kind === 'power') return 'Free auto slot'
+  return cardType(card) === 'environment' ? 'Free terrain slot' : 'New bonus'
+}
+
 /** Lay one card on the table. */
 export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
   const button = document.createElement('button')
@@ -344,7 +392,6 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
     child.textContent = text
     return child
   }
-  const eclipse = unlock?.[0] === 'lodestar'
   const icon = node('span', 'inlay-art')
   icon.setAttribute('aria-hidden', 'true')
   icon.dataset.power = card.id
@@ -392,20 +439,10 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
   if (perks.length) growth.append(node('i', 'perk-count', '+' + perks.length + (perks.length === 1 ? ' perk' : ' perks')))
   if (card.nextLevel >= MAX_RANK) button.classList.add('evolved')
   const face = node('span', 'tablet-face')
-  const pair = pairFor(card.id)
-  const bond = node(
-    'span',
-    'tablet-link',
-    eclipse
-      ? '◇ ' + card.title.replace('Evolution · ', '') + ' · 8/8'
-      : pair
-        ? '◇ ' + pair[2] + ' · ' + (run.cardLevels[card.id === pair[0] ? pair[1] : pair[0]] ?? 0) + '/' + MAX_RANK
-        : 'This run',
-  )
-  if (isAction(card.id)) bond.textContent = run.actionSwap(card.id)
+  const reason = node('span', 'tablet-link', handFit(card, run))
   face.append(rank, name, metric)
   if (secondary.textContent) face.append(secondary)
-  face.append(growth, bond)
+  face.append(growth, reason)
   const socket = node('span', 'tablet-socket')
   const crest = node('i', 'type-crest')
   crest.setAttribute('aria-hidden', 'true')
@@ -416,13 +453,13 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
   button.title = description.textContent ?? ''
   button.append(node('span', 'astrolabe'), socket, face, cover)
   // Fit long names and metrics to the inner metal rim without a layout read or a resize callback.
-  for (const label of [name, metric, secondary]) {
+  for (const label of [name, metric, secondary, reason]) {
     const text = label.textContent ?? ''
     if (text.length < 10) continue
     const width = [...text].reduce((w, c) => w + (/[iljt1 .·]/.test(c) ? .24 : c === 'r' ? .31 : /[WMOQmw%→]/.test(c) ? .66 : .46), 0)
     label.style.setProperty('--ems', String(width))
   }
-  button.setAttribute('aria-label', [card.rarity, families[family], name.textContent, effect, extra, swap, ...perks].filter(Boolean).join('. '))
+  button.setAttribute('aria-label', [card.rarity, families[family], name.textContent, reason.textContent, effect, extra, swap, ...perks].filter(Boolean).join('. '))
   return button
 }
 function slotLine(id: string, run: CombatSim) {

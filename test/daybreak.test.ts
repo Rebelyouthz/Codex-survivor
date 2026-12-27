@@ -39,18 +39,29 @@ test('every construction chapter fits a single cleared perimeter with supplies t
       }
   }
 })
-test('exactly three starters are in the initial pool and six require discovery', () => {
+test('starters enter the pool as soon as usable and six require discovery', () => {
   const locked = ['viper', 'shard', 'pyre', 'orbit', 'reserve-core', 'horizon']
   const sim = new CombatSim({ expedition: true, profileLevel: 1, unlockedManuals: [] })
   assert.deepEqual(sim.loadout, ['katana'])
   sim.level = 2
   sim['drawCards']()
   assert.equal(sim.cardChoices[0].id, 'pistol')
+  assert.ok(!sim['deck']().passive.some(c => c.id === 'opener'))
   sim.level = 4
   const seen = new Set<string>()
   for (let i = 0; i < 400; i++) {
     sim['drawCards']()
     sim.cardChoices.forEach((c) => seen.add(c.id))
+  }
+  assert.ok(!seen.has('opener'))
+  sim.level = 2
+  sim['drawCards']()
+  sim.status = 'cards'
+  assert.ok(sim.chooseCard('pistol'))
+  sim.level = 4
+  for (let i = 0; i < 400 && !seen.has('opener'); i++) {
+    sim['drawCards']()
+    sim.cardChoices.forEach(c => seen.add(c.id))
   }
   for (const id of STARTER_IDS) assert.ok(seen.has(id), id)
   for (const id of locked) {
@@ -162,6 +173,11 @@ test('rank gains do not overshoot the original auto and passive ceilings or exha
     assert.match(cardMetric({ ...c, level: 7, nextLevel: 8 }, {}), /\d/)
   }
   for (const id of ['vamp', 'focus', 'thorns', 'pierce', 'split', 'dodge', 'span', 'linger']) s.cardLevels[id] = 8
+  s['drawCards']()
+  assert.deepEqual(s.cardChoices.map(c => c.id), ['overdrive'])
+  s.player.health -= 30
+  s.loadout.push('pistol')
+  s['reserves'].pistol = 0
   s['drawCards']()
   assert.equal(new Set(s.cardChoices.map((c) => c.id)).size, 3)
   assert.ok(s.cardChoices.every((c) => c.id === 'overdrive' || c.id.startsWith('supply-')))

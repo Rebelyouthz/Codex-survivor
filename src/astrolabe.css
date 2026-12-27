@@ -182,7 +182,23 @@
 #modal-content .tablets .pips .past { background: var(--rarity) }
 #modal-content .tablets .pips .gain { background: #fff; box-shadow: 0 0 5px var(--rarity) }
 .tablets .perk-count { font-style: normal; font-size: .9em; letter-spacing: 0; color: #95f7be }
-#modal-content .tablets .tablet-link, #modal-content .tablets .tablet-seal { display: none }
+#modal-content .tablets .tablet-seal { display: none }
+#modal-content .tablets .tablet-face .tablet-link {
+  display: block;
+  order: -1;
+  color: #a7f6df;
+  font: 600 min(3.96cqw, max(11.5px, 9.2cqh), var(--room) / var(--ems, 1))/1.06 var(--display);
+}
+#modal-content .tablets .tablet-face :is(.card-rank,.tablet-name) { order: -2 }
+@container tablet (aspect-ratio > 2.2) or (height < 161px) {
+  #modal-content .tablets .tablet-face .card-extra:not(:has(.worse)) { display: none }
+}
+@container tablet (aspect-ratio < 1.2) {
+  #modal-content .tablets .tablet-face .tablet-link { font-size: min(6.6cqw, 3.9cqh, var(--room) / var(--ems, 1)) }
+}
+@container tablet (height < 108px) {
+  #modal-content .tablets .tablet-face .tablet-link { display: none }
+}
 #modal-content .tablets .reward-card.spinning:not(.revealed) :is(.inlay-art,.tablet-socket .type-crest,.tablet-face) { visibility: hidden }
 #modal-content .tablets .reward-card.spinning:not(.revealed) .tablet-seal {
   position: absolute;

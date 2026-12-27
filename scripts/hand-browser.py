@@ -91,6 +91,13 @@ with sync_playwright() as playwright:
                 const pic=e.querySelector('.card-portrait'), crest=box(e.querySelector('.tablet-socket .type-crest'))
                 if(!pic||getComputedStyle(pic).backgroundImage==='none') errors.push('missing painting')
                 const face=box(e.querySelector('.tablet-face'))
+                if(innerWidth===390) {
+                  const link=e.querySelector('.tablet-link'), r=box(link)
+                  if(!link.textContent.trim() || !r.height || parseFloat(getComputedStyle(link).fontSize)<11 ||
+                     r.top<box(e.querySelector('strong')).bottom-.5 ||
+                     r.bottom>box(e.querySelector('.card-stat')).top+.5 || link.scrollWidth>link.clientWidth+1)
+                    errors.push('fit label '+link.textContent+' '+getComputedStyle(link).fontSize)
+                }
                 if(crest.right>face.left+1 && crest.bottom>face.top+1) errors.push('crest overlaps stats')
                 for(const selector of ['.inlay-art','.type-crest','.card-grade','.card-kind','strong','.card-stat','.card-growth']){
                   const el=e.querySelector(selector)

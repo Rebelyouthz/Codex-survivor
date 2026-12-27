@@ -12198,6 +12198,8 @@ export class CombatSim {
       const why = () => {
         if (rank >= MAX_RANK || pool.has(id)) return ''
         if (this.banished.has(id)) return 'Banished this run'
+        const requirement = this.unmetRequirement(id)
+        if (requirement) return requirement
         if (id === 'katana') return !this.skills.includes('keen') ? 'Learn Moon Edge' : 'Take a second weapon'
         const deed = this.sealed.find(d => d.card === id)
         if (deed) {
@@ -12214,6 +12216,34 @@ export class CombatSim {
       return { row, rank, needsSlot, reason: why() } as const
     }
     return { rows, ingredient }
+  }
+
+  /** A future unlock cannot make a dead choice useful on the current hand. */
+  private unmetRequirement(id: string) {
+    if (!this.profileRun) return ''
+    switch (id) {
+      case 'focus':
+        return this.canSpecial ? '' : 'Unlock specials'
+      case 'stock':
+        if (this.canSpecial) return ''
+        return this.loadout.some(w => WEAPON_SPECS[w].reserve > 0) ? '' : 'Equip a ranged weapon'
+      case 'opener':
+        return this.loadout.some(w => w !== 'katana' && WEAPON_SPECS[w].magazine > 0) ? '' : 'Equip a magazine weapon'
+      case 'pierce':
+        return this.loadout.some(w => w !== 'rocket' && WEAPON_SPECS[w].velocity > 0) ? '' : 'Equip a piercing weapon'
+      case 'split':
+        if (this.powerLevels.blades) return ''
+        return this.loadout.some(w => w !== 'katana') ? '' : 'Equip a gun or Spinning Blades'
+      case 'electric-shot':
+        return this.loadout.some(w => w !== 'katana') ? '' : 'Equip a ranged weapon'
+      case 'supply-health':
+        return this.player.health < this.player.maxHealth ? '' : 'Full health'
+      case 'supply-rounds':
+        return (this.canSpecial && this.charge < 12) ||
+          this.loadout.some(w => this.reserves[w] < WEAPON_SPECS[w].reserve) ? '' : 'Full reserves'
+      default:
+        return ''
+    }
   }
 
   /** Every card this run may still be offered, by what it is. */
@@ -12251,7 +12281,7 @@ export class CombatSim {
     const ground = this.grounds < this.groundSlots
     const eligible = available.filter(
       (c) =>
-        !this.banished.has(c.id) &&
+        !this.banished.has(c.id) && !this.unmetRequirement(c.id) &&
         (this.cardLevel(c.id) ||
           (c.kind === 'power' ? powerCount < this.automaticSlots : isField(c.id) ? ground : room || !this.passive(c))),
     )
@@ -12414,6 +12444,18 @@ export class CombatSim {
       this.callingDue = place === undefined
       if (place !== undefined) chosen[place] = own[offset % own.length]!
     }
+    // A regular hand should have a way to build on a previous choice.
+    // Replace at most one discovery, never an unlock, a tracked pair or a promised offer.
+    if (!again && this.profileRun && this.level > 2 && !chosen.some(c => c && this.cardLevel(c.id))) {
+      for (const index of [1, 2, 0]) {
+        if (free([index]) === undefined) continue
+        const options = [manuals, powers, passive][index].filter(c => this.cardLevel(c.id) > 0)
+        if (options.length) {
+          chosen[index] = options[((this.level + (this.origin.seed ?? 0)) >>> 0) % options.length]
+          break
+        }
+      }
+    }
     if (this.skills.includes('wide-draw')) chosen.push(this.wildCard(chosen))
     if (this.freshCard) {
       const card = [...manuals, ...powers, ...passive].find(c => c.id === this.freshCard)
@@ -12435,7 +12477,7 @@ export class CombatSim {
         const fallback = upgrades.length
           ? upgrades
           : [OVERDRIVE, ...RESUPPLY].filter(
-              (c) => !chosen.some(pick => pick?.id === c.id) && !this.cardChoices.some((item) => item.id === c.id),
+              (c) => !this.unmetRequirement(c.id) && !chosen.some(pick => pick?.id === c.id) && !this.cardChoices.some((item) => item.id === c.id),
             )
         def = pick(fallback)
       }
