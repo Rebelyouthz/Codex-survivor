@@ -147,6 +147,7 @@ const plain: Record<string, string> = {
   edge: 'Every weapon hits harder. Rank 3 grants piercing fire and a wider katana sweep.',
   tempo: 'Attack faster. Rank 3 also speeds up reloading.',
   stride: 'Run faster and dash more often.',
+  pierce: 'Bullets pass through up to 4 enemies. Damage drops by 25% after the first, 15% after the second and 7.5% thereafter.',
   dodge: 'A chance to slip aside from a blow, unharmed.',
   span: 'Wider blasts, automatic powers and katana sweeps.',
   linger: 'Weapon hits also bleed. Fire, poison and bleeding bite deeper.',

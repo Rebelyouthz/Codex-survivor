@@ -1,3 +1,6 @@
+import { voiceAsset } from '../src/voiceLines.ts'
+import { audioClips } from '../src/audioIndex.ts'
+import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Progression } from '../src/progression.ts'
@@ -40,4 +43,12 @@ test('reward display is a delta after saving, and never shows purchases as gains
     ['wood'],
   )
   assert.deepEqual(rewardsSince(p.state, p.state), [])
+})
+
+test('both arrival instructions have playable recordings keyed to their exact subtitles', () => {
+  for (const [speaker, line] of scenes.refuge.lines) {
+    const key = voiceAsset(speaker, line)
+    assert.ok(audioClips.includes(key), key)
+    assert.ok(existsSync(new URL('../public/audio/' + key + '.mp3', import.meta.url)), key)
+  }
 })

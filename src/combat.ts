@@ -909,7 +909,7 @@ export const BALLISTICS: CardDefinition[] = [
     kind: 'weapon',
     rarity: 'Uncommon',
     title: 'Piercing rounds',
-    description: 'Bullets pass through up to 4 enemies. Damage drops by 25% after the first, 15% after the second and 7.5% thereafter.',
+    description: 'Piercing rounds. Shots pass through another enemy.',
   },
   {
     id: 'split',

@@ -200,11 +200,11 @@ export const scenes: Record<string, Scene> = {
     'Clear the site at the arrow',
     [
       'Sera',
-      "The Anchor keeps these woods safe. Take your time collecting supplies. Clear the hearth first. Then follow the arrow, mine some chalk and bring it back. Once the stone ring is up, we'll need timber.",
+      "Clear the hearth first. Then follow the arrow, mine some chalk and bring it back. Once the stone ring is up, we'll need timber.",
     ],
     [
       'Sera',
-      "The pickaxe and axe are on your belt. Hold Interact at a deposit until it breaks loose. The material comes straight here.",
+      "The pickaxe and axe are on your belt. Hold Interact at a deposit until it breaks loose.",
     ],
   ),
   hearth: page(

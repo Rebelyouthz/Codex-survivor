@@ -292,6 +292,8 @@ export const audioClips: readonly string[] = [
   'sera-1706fhz',
   'sera-1a9r42v',
   'sera-1ci6ztd',
+  'sera-1d0w6mp',
+  'sera-68uop6',
   'sera-1grdp5u',
   'sera-1jz8zts',
   'sera-1khwrc5',
