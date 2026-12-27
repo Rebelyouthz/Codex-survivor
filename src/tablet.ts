@@ -148,7 +148,7 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
   const swap = isAction(card.id) ? run.actionSwap(card.id) : ''
   dialog.dataset.family = cardType(card)
   const rank = oneShot(card) ? 'On pick' : card.level ? 'Rank ' + card.level + ' → ' + card.nextLevel : 'New · Rank 1'
-  dialog.innerHTML = `<div class="tablet-body">
+  dialog.innerHTML = `<i class="engraving" aria-hidden="true"></i><div class="tablet-body">
     <div class="tablet-overview" tabindex="0">
       <header><div class="tablet-heading">
         <small>${card.rarity} · ${families[cardType(card)]}</small>
@@ -159,14 +159,16 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
       ${benefits.length ? '<div class="grade-perks">' + benefits.map(b => '<span>' + b + '</span>').join('') + '</div>' : ''}
     </div>
     <section tabindex="0" aria-label="Card details">
-      ${hasPaths ? `<div class="path-head"><h3>Choose one path</h3><button data-reset>Reset</button></div>
+      ${hasPaths ? `<div class="path-head"><h3>Choose one path</h3><button data-edit aria-expanded="false">Order</button><button data-reset>Reset</button></div>
         <div class="path-list"></div><small class="path-key">↑ Offer first &nbsp; · &nbsp; × Exclude this run</small>
-        <details class="alternates"><summary>Other available paths</summary><div></div></details>` : ''}
+        ` : ''}
+      <details class="advanced"><summary>More details</summary>
+      ${hasPaths ? `<details class="alternates"><summary>Other available paths</summary><div></div></details>` : ''}
       ${draft ? '<details class="tune"><summary>Weapon tuning · ' + shape!.title + '</summary><div class="armoury"></div></details>' : ''}
-      <details class="rank-facts"${hasPaths ? '' : ' open'}><summary>Full stats, effects &amp; progression</summary>${body}</details>
+      <details class="rank-facts"><summary>Full stats, effects &amp; progression</summary>${body}</details></details>
     </section></div>
     <footer><button value="back">Back</button><button value="take">Take card</button></footer>`
-  dialog.querySelector('header')!.prepend(button.querySelector('.tablet-socket')!.cloneNode(true))
+  dialog.querySelector('header')!.prepend(button.querySelector('.type-crest')!.cloneNode(true))
   const confirm = dialog.querySelector<HTMLButtonElement>('[value=take]')!
   const list = dialog.querySelector<HTMLElement>('.path-list')
   const reset = dialog.querySelector<HTMLButtonElement>('[data-reset]')
@@ -212,10 +214,19 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
       if (e.repeat && (e.code === 'Enter' || e.code === 'Space')) e.preventDefault()
       e.stopPropagation()
     }
+    let turnBack = () => dialog.close('back')
+    dialog.oncancel = (e) => { e.preventDefault(); turnBack() }
     dialog.onclick = (e) => {
       const action = (e.target as Element).closest('button')
       if (!action || action.disabled || action.closest('.armoury')) return
-      if (action.value === 'take' || action.value === 'back') return dialog.close(action.value)
+      if (action.value === 'back') return turnBack()
+      if (action.value === 'take') return dialog.close('take')
+      if (action.hasAttribute('data-edit')) {
+        const sorting = dialog.classList.toggle('editing-order')
+        action.setAttribute('aria-expanded', String(sorting))
+        action.textContent = sorting ? 'Done' : 'Order'
+        return
+      }
       const option = menu.options.find(p => p.id === action.value)
       if (action === reset) menu.reset()
       else if (!option) return
@@ -235,13 +246,38 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
     }
     dialog.showModal()
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const box = button.getBoundingClientRect()
-      const dx = box.x + box.width / 2 - innerWidth / 2
-      const dy = box.y + box.height / 2 - innerHeight / 2
-      dialog.animate([
-        { transform: `translate(${dx}px,${dy}px) perspective(950px) rotateY(-100deg) scale(.5)`, opacity: 0 },
-        { transform: 'none', opacity: 1 },
-      ], { duration: 340, easing: 'cubic-bezier(.15,.7,.25,1)' })
+      // Meet edge-on halfway between the hand and the enlarged reverse.
+      const a = button.getBoundingClientRect()
+      const b = dialog.getBoundingClientRect()
+      const x = (b.left - a.left + (b.width - a.width) / 2) / 2
+      const y = (b.top - a.top + (b.height - a.height) / 2) / 2
+      const half = 165
+      const front = button.animate([
+        { transform: 'none' },
+        { transform: `translate(${x}px,${y}px) perspective(1200px) rotateY(90deg) scaleY(${Math.sqrt(b.height/a.height)})` },
+      ], { duration: half, easing: 'ease-in', fill: 'forwards' })
+      const back = dialog.animate([
+        { transform: `translate(${-x}px,${-y}px) perspective(1200px) rotateY(-90deg) scaleY(${Math.sqrt(a.height/b.height)})` },
+        { transform: 'none' },
+      ], { delay: half, duration: half, easing: 'ease-out', fill: 'backwards' })
+      turnBack = () => {
+        turnBack = () => {}
+        dialog.inert = true
+        // Edge-on in the middle on the way back as well. If the hand was
+        // rotated or reflowed, return directly to its new position.
+        const dest = button.getBoundingClientRect()
+        if (dest.x !== a.x || dest.y !== a.y || back.playState !== 'finished') {
+          dialog.close('back')
+          return
+        }
+        back.reverse()
+        front.effect?.updateTiming({ endDelay: half })
+        front.currentTime = 2 * half
+        front.reverse()
+        front.finished.then(() => dialog.close('back'), () => dialog.close('back'))
+      }
+      // Restore the original button before the hand's seal animation runs.
+      dialog.addEventListener('close', () => { front.cancel(); back.cancel() }, { once: true })
     }
   })
 }

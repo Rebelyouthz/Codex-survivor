@@ -88,8 +88,8 @@
 }
 .tablet-socket::after {
   background: radial-gradient(ellipse 26% 86% at 40% 40%,var(--rarity),transparent),
-    radial-gradient(ellipse 48% 51% at 77% 98%,var(--rarity),transparent),
-    radial-gradient(ellipse 36% 62% at 85% 2%,var(--rarity),transparent);
+    radial-gradient(ellipse 66% 64% at 83% 98%,var(--rarity),transparent),
+    radial-gradient(ellipse 48% 68% at 95% 2%,var(--rarity),transparent);
   mask: url('./oil-haze.svg') center / 100% 100% no-repeat;
   opacity: .53;
 }
@@ -216,7 +216,7 @@
   .tablet-socket::after {
     background: radial-gradient(ellipse 70% 22% at 34% 41%,var(--rarity),transparent),
       radial-gradient(ellipse 40% 44% at 97% 71%,var(--rarity),transparent),
-      radial-gradient(ellipse 56% 29% at 18% 86%,var(--rarity),transparent);
+      radial-gradient(ellipse 85% 40% at 30% 98%,var(--rarity),transparent);
   }
   .inlay-art {
     inset: 0 0 49%;

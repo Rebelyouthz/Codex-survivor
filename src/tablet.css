@@ -347,20 +347,60 @@ dialog.refine.tablet-info[open] {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--tone);
+  border: none;
   --edge-x: max(8px, env(safe-area-inset-left), env(safe-area-inset-right));
   --edge-y: max(8px, env(safe-area-inset-top), env(safe-area-inset-bottom));
   max-width: none;
   width: min(540px, 100vw - 2 * var(--edge-x));
   max-height: calc(100dvh - 2 * var(--edge-y));
   gap: 9px;
-  padding: clamp(8px, 1.6dvh, 14px);
-  border-radius: 12px;
-  border-color: color-mix(in srgb, var(--tone) 80%, #f8eaca);
-  background: radial-gradient(ellipse at 0% 0%, color-mix(in srgb, var(--tone) 11%, #16282e), #08171a 62%);
+  --bezel: clamp(30px, 10vw, 52px);
+  padding: calc(var(--bezel) + 5px) clamp(20px, 6vw, 34px);
+  background: transparent;
   color: #fff3da;
-  box-shadow: inset 0 0 0 3px #020e14, 0 20px 70px #000b;
+  box-shadow: none;
+  isolation: isolate;
 }
+/* Two independent end caps from the same engraved bronze atlas as the face.
+   The rails between them can grow without distorting the compass. */
+dialog.refine.tablet-info::before, dialog.refine.tablet-info::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  left: 0;
+  width: 100%;
+  height: calc(var(--bezel) * 4.65);
+  mask: url('./astrolabe-rim.svg') center / 100% 100% no-repeat;
+  background: url('/kort/frames.webp') 0 100% / 100% 459.88% no-repeat;
+  clip-path: inset(0 0 77% 0);
+}
+dialog.refine.tablet-info::before { top: 0 }
+dialog.refine.tablet-info::after { bottom: 0; transform: scaleY(-1) }
+.tablet-info .engraving {
+  position: absolute;
+  inset: calc(.6 * var(--bezel)) 2.4%;
+  pointer-events: none;
+  z-index: -2;
+  border-radius: 22px;
+  border-inline: 5px ridge #a68451;
+  background: radial-gradient(ellipse at top, color-mix(in srgb,var(--tone) 20%, #071319), transparent 56%),
+    radial-gradient(ellipse at bottom, color-mix(in srgb,var(--tone) 13%, #071319), #050e15 65%);
+  box-shadow: inset 0 0 0 2px #122626, inset 0 0 0 3px #8f7549, inset 0 0 20px #000;
+}
+.tablet-info .engraving::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(var(--tone), transparent 46%, transparent 64%,var(--tone));
+  mask: url('./oil-haze.svg') center / 100% 100%;
+  opacity: .24;
+}
+dialog.refine.tablet-info:not(.editing-order) .tablet-body :is(.path-key,[data-first],[data-exclude],[data-reset]) { display: none }
+dialog.tablet-info:not(.editing-order) .route-row { grid-template-columns: minmax(0,1fr) }
+dialog.tablet-info.editing-order .path-head { flex-wrap: wrap }
+dialog.tablet-info.editing-order .path-head button { padding: 0 6px }
+
 dialog.refine.tablet-info header h2,
 dialog.refine.tablet-info h3 {
   font: 700 27px/1.1 var(--display);
@@ -395,7 +435,7 @@ dialog.refine.tablet-info footer button {
   dialog.refine.tablet-info header svg { width: 36px; height: 36px }
 }
 
-/* The reverse uses the same painting and family crest as the face. */
+/* The reverse keeps the crest and bezel, leaving the painting on the face. */
 .tablet-body {
   min-height: 0;
   overflow-y: auto;
@@ -409,49 +449,16 @@ dialog.refine.tablet-info footer button {
   overflow-wrap: anywhere;
 }
 dialog.refine.tablet-info header {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--tone) 65%, #4f3923);
-  border-radius: 6px;
-  min-height: clamp(86px, 14dvh, 134px);
-  padding: 9px 3% 9px 40%;
-  margin-bottom: 10px;
-  background:
-    linear-gradient(90deg, transparent 40%, #04090ce6 76%, transparent),
-    linear-gradient(160deg, color-mix(in srgb, var(--tone) 45%, #061011), #070e15 90%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 0 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid #edcd884d;
 }
-dialog.tablet-info .tablet-socket {
-  inset: 0 57% 0 0;
-  border-radius: 0;
-  background: none;
-  --shine: var(--tone);
-  --rarity: var(--tone);
-}
-dialog.tablet-info .tablet-socket::before { content: none }
-dialog.tablet-info .tablet-socket::after {
-  left: 42%;
-  right: -133%;
-  mask-size: cover;
-  background: radial-gradient(ellipse at 42% 28%,var(--tone),transparent 66%);
-}
-dialog.tablet-info .inlay-art {
-  inset: 0;
-  border-radius: 0;
-  mask-image: linear-gradient(90deg, black 44%, transparent);
-}
-dialog.tablet-info .inlay-art .card-portrait {
-  position: absolute;
-  width: max(100cqw,100cqh);
-  height: max(100cqw,100cqh);
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-}
-dialog.tablet-info .tablet-socket .type-crest {
-  width: clamp(28px, 4.5dvh, 40px);
-  right: 12%;
-  bottom: 8%;
+dialog.refine.tablet-info header .type-crest {
+  flex: none;
+  width: clamp(32px, 6dvh, 52px);
 }
 .tablet-heading { z-index: 1; text-shadow: 0 2px 6px #000 }
 dialog.refine.tablet-info .tablet-heading small {
@@ -511,6 +518,7 @@ dialog.refine.tablet-info footer [value=take] span {
   /* Separate scrolling panes let the player compare the live values with
      every path, even when the tuning controls are expanded. */
   dialog.refine.tablet-info[open] {
+    --bezel: clamp(26px, 8dvh, 52px);
     display: grid;
     grid-template: minmax(0,1fr) auto / minmax(0, 4fr) minmax(256px, 5fr);
     width: min(910px, 100vw - 2 * var(--edge-x));
@@ -534,3 +542,5 @@ dialog.refine.tablet-info footer [value=take] span {
   dialog.refine.tablet-info footer { grid-area: 2 / 1; padding-top: 4px }
   dialog.refine.tablet-info footer button { font-size: 14px }
 }
+.tablet-info .advanced > summary { text-align: center }
+.tablet-info .readout { text-wrap: balance; font-size: clamp(17px,4.6vw,20px) }
