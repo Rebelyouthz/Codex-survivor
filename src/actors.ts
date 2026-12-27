@@ -1,3 +1,4 @@
+import { tepeHeight } from './tepePlan.ts'
 import { mawMotion } from './mawHero.ts'
 import { DenizenRig } from './denizenRig.ts'
 import { denizens } from './burrow.ts'
@@ -3965,9 +3966,9 @@ export class Actors {
       if (stand.weight > 0.4 && !stand.armed) this.hero.weapon.visible = false
       this.heroShadow.position.set(root.position.x, 0.018, root.position.z)
     }
-    if (sim.perimeter) {
+    if (sim.perimeter || sim.inEnclosures) {
       const pivot = this.hero.rig.root.position
-      const lift = bridgeHeight(pivot.x, pivot.z)
+      const lift = sim.perimeter ? bridgeHeight(pivot.x, pivot.z) : tepeHeight(pivot.x, pivot.z)
       pivot.y += lift
       this.heroShadow.position.y += lift
     }

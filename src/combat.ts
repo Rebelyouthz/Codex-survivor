@@ -1,3 +1,4 @@
+import { tepeMove, tepeSpace } from './tepePlan.ts'
 import { Shafts } from './shafts.ts'
 import { Burrow, denizens, type Denizen } from './burrow.ts'
 import {
@@ -2591,6 +2592,10 @@ export class CombatSim {
     }
     const goal = this.route && this.objectives[phase - 1]
     const approach = goal ? { x: goal.x * 0.58, y: goal.y * 0.58 } : undefined
+    // A replay, a simulation or a new run may furnish before the scene is loaded.
+    // Keep shrines and light trails off the wall even without a World callback.
+    if (!clear && this.route && this.stage === 2 && phase === 1)
+      clear = (x, y, room) => !this.inEnclosures || tepeSpace(x, y, room)
     const laid = furnish(this.pathSeed, this.stage, phase, this.arenaRadius, keep, clear, approach)
     if (this.route && this.stage === 3 && phase === 2 && !this.objectives[1].complete) {
       const fires = new FireWatch()
@@ -4074,6 +4079,10 @@ export class CombatSim {
     return o?.id === 'door1' && !this.sealRemaining(o) && Math.hypot(o.x - this.player.x, o.y - this.player.y) <= 5
   }
 
+  get inEnclosures() {
+    return this.stage === 2 && this.phase === 1 && this.route && !this.perimeter && !this.passage
+  }
+
   private get inDuel() {
     return this.bossSpawned || !!this.guardian?.foe
   }
@@ -4322,6 +4331,7 @@ export class CombatSim {
     if (this.canDash) this.askDash(input)
     const auto = this.oneHand && !this.player.blocking && !input.interact && !input.working && this.autoAim()
     this.updateMovement(input, auto)
+    if (this.inEnclosures) tepeMove(this.player)
     const combatActive = !this.perimeter || this.updatePerimeter()
     if (combatActive && this.action) {
       this.stepAction(input)
@@ -4457,6 +4467,12 @@ export class CombatSim {
     if (this.finale || this.status !== 'active') return
     this.updateEnemies()
     if (this.burrow.grip.active) return
+    if (this.inEnclosures) {
+      for (const e of this.activeEnemies) {
+        if (e.active && !e.bug && !e.gilded && !e.held && e.kind !== 'wing' && e.kind !== 'boss' && e.z < .25)
+          tepeMove(e, this.player)
+      }
+    }
     if (this.choir && !this.choir.leader.telegraph) this.choir = undefined
     if (this.perimeter) this.boundFieldEnemies()
     // A charge or knockback must never leave a necessary kill beyond the room.

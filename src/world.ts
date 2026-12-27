@@ -34,6 +34,7 @@ import * as THREE from 'three'
 import { CAMPAIGN_RADIUS, CAMP_RADIUS, FIELD_RADIUS } from './combat.ts'
 import { landmarks, routeBeacon, type Site } from './landmarks.ts'
 import { groundDressing } from './dressing.ts'
+import { inCut, tepeSpace } from './tepePlan.ts'
 import { isStation, type StationRanks } from './stationRanks.ts'
 import { bindSigns, type CampSigns } from './campSigns.ts'
 import { buildStructure } from './campBuildings.ts'
@@ -1083,6 +1084,8 @@ export class World {
       for (let cx = sceneryCell(x - room - 2); cx <= sceneryCell(x + room + 2); cx++)
         for (const prop of this.scenery.get(sceneryKey(cx, cz)) ?? [])
           if ((prop.x - x) ** 2 + (prop.z - z) ** 2 < (prop.radius + room) ** 2) return false
+    // Use the court plan even offscreen, avoiding a ray through every masonry course.
+    if (this.biome === 'gobekli' && this.landmark) return tepeSpace(x,z,room)
     // Gates, towers and other landmarks keep no list of their own: look down on the spot instead.
     const group = this.landmark?.group
     const near = group && this.underLandmark(group, x, z, room)
@@ -1819,6 +1822,7 @@ export class World {
       const width = 0.95 + random() * 0.92
       const height = 0.72 + random() * 0.48
       const depth = 1.0 + random() * 0.53
+      if (theme === themes.gobekli && inCut(x,z,2)) continue
       const mesh = this.rock(material, 420 + i, x, z, width, height, depth, angle, terrainHeight(x, z))
       this.destructible(mesh, ice ? 'crystal' : 'rock', height, Math.min(width, depth) * 0.51)
       yield
@@ -2141,7 +2145,8 @@ export class World {
       const x = Math.cos(angle) * radius
       const z = Math.sin(angle) * radius
       let scale = 0.34 + random() * 1.49
-      if (Math.abs(x + Math.sin(z * 0.14) * 2.7) < 1.4 && z > 1) scale *= 0.36
+      if (theme === themes.gobekli && inCut(x,z,.9)) scale *= .058
+      else if (Math.abs(x + Math.sin(z * 0.14) * 2.7) < 1.4 && z > 1) scale *= 0.36
       dummy.position.set(x, terrainHeight(x, z) - 0.02, z)
       dummy.rotation.set((x % 1) * 0.5, random() * 6.28, (z % 1) * 0.5)
       dummy.scale.set(scale, scale * 0.55, scale * (0.7 + Math.abs(x % 1) * 0.5))

@@ -1,3 +1,4 @@
+import { tepeApproach } from '../src/tepePlan.ts'
 // Scripted pilots for balance reports. They read the same state a player
 // sees and press the same inputs; they never edit HP, kills or objectives.
 //
@@ -140,6 +141,11 @@ export function pilotStep(s: CombatSim, seed: number, pilot: Pilot, profile: { s
     if (errand) {
       dx = errand.x - p.x
       dy = errand.y - p.y
+    }
+    if (s.inEnclosures && (!hunt || errand)) {
+      const guide = tepeApproach(p,{x:p.x+dx,y:p.y+dy})
+      dx = guide.x - p.x
+      dy = guide.y - p.y
     }
     const d = Math.hypot(dx, dy)
     let mx = d > 0.7 ? dx / d : 0,

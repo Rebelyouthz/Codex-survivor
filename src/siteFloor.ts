@@ -1,4 +1,13 @@
 import type { Site } from './landmarks.ts'
+import { courts } from './tepePlan.ts'
+
+// Work in the same oriented ovals as the excavation. Bake the coefficients
+// here so the shader only needs one matrix multiply and dot per court.
+const pits = courts.map((q,i) => {
+  const basis = [q.c/q.rx,q.s/q.rz,-q.s/q.rx,q.c/q.rz].map(n => n.toFixed(7)).join(',')
+  return `vec2 pit${i}=mat2(${basis})*(groundAt-vec2(${q.x}.,${q.z}.));
+    court=min(court,dot(pit${i},pit${i}));`
+}).join('\n')
 
 /**
  * Worked ground for the campaign. One static snippet is selected when the
@@ -65,9 +74,15 @@ export const SITE_FLOOR: Partial<Record<Site,string>> = {
     diffuseColor.rgb *= 1.+(.27*ridge-.10)*smoothstep(-1.1,.7,hollow+grain);
   `,
   gobekli: /* glsl */ `
-    float ledge = abs(length(groundAt)-8.86);
-    float chalk = 1.-smoothstep(.55,2.4,ledge+.43*hollow+.4*grain);
-    diffuseColor.rgb += vec3(.147,.126,.089)*chalk*(.46+.47*grain);
+    float court=4.;
+    ${pits}
+    float exposed = 1.-smoothstep(.72,1.05,court+.084*grain);
+    float dust = 1.-smoothstep(.12,.56,abs(court-1.16)+.07*hollow+.18*grain);
+    float shadow = 1.-smoothstep(.04,.31,abs(court-.88)+.06*grain);
+    vec3 lime = vec3(.24,.174,.116)*(.94+.58*grain+.087*hollow);
+    diffuseColor.rgb = mix(diffuseColor.rgb,lime,exposed*.86);
+    diffuseColor.rgb += vec3(.09,.07,.047)*dust*(.97+.39*grain);
+    diffuseColor.rgb *= 1.-.56*shadow;
   `,
   // The cut ice has pressure fractures and trapped air under the edges
   // of the two decks. Keep the centre muted so the aiming reticle is clear.

@@ -1,3 +1,4 @@
+import { tepeDeposits } from '../src/tepePlan.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
@@ -41,7 +42,9 @@ test('every sector has its own scenery, level traversal and shadows at the edge'
           ? goal.id === 'door' + phase || goal.id === 'door' + (phase + 1)
           : goal.kind === ['rune', 'ore', 'relay'][phase],
       )
-      const clearings = [...goals, ...new FieldWork(false, phase + 1).nodes].map(({ x, y, kind }) => ({
+      const { nodes } = new FieldWork(false, phase + 1)
+      if (biome==='gobekli') tepeDeposits(nodes)
+      const clearings = [...goals, ...nodes].map(({ x, y, kind }) => ({
         center: new THREE.Vector3(x, 1, y),
         radius: kind === 'passage' ? 3 : 0.9,
       }))

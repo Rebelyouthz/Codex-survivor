@@ -1,4 +1,6 @@
 import { lamp } from './lanterns.ts'
+import { fox, monolith, spoil, temple, vulture } from './tepe.ts'
+import { courts } from './tepePlan.ts'
 import * as THREE from 'three'
 import { spire, unitStone, type Dress } from './nature.ts'
 import { abbey, hall, witchwood } from './blakulla.ts'
@@ -13,6 +15,8 @@ const iron = 0x293443,
   aqua = 0x74f6ff
 const shapes = {
   block: () => new THREE.BoxGeometry(),
+  ashlar: () => unitStone(239, 1, .56, .8, { round:.23, steps:2, cuts:4, bite:.068 }),
+  tstone: monolith, fox, vulture, spoil,
   lamp: () => new THREE.BoxGeometry(),
   column: () => new THREE.CylinderGeometry(0.5, 0.5, 1, 16),
   // A thin re-entrant reflector. Rim, dish and rear bowl share a single
@@ -118,7 +122,7 @@ export class Pieces {
       const mesh = new THREE.InstancedMesh(
         shapes[shape](),
         shape === 'star' ? new THREE.MeshBasicMaterial({toneMapped:false,vertexColors:true}) :
-          glow ? bright : shape === 'rock' || shape === 'crystal' || shape === 'stele' ? stone : lit,
+          glow ? bright : shape === 'rock' || shape === 'crystal' || shape === 'stele' || shape === 'ashlar' ? stone : lit,
         parts.length,
       )
       for (const [i, part] of parts.entries()) {
@@ -215,37 +219,6 @@ function vault(p: Pieces, moving: Pieces) {
   p.add('column', iron, -11, 0.19, 11, 4.1, 0.52, 4.1)
   moving.add('lens', 0xcaffd9, 0, 0, 0, 1.47, 1.47, 1.47)
   for (let i = 0; i < 3; i++) moving.add('hoop', i === 1 ? ember : aqua, 0, 0, 0, 3.6, 3.6, 3.6, i * 1.047, 0, 0.56)
-}
-
-function temple(p: Pieces, moving: Pieces) {
-  // Limb-like reliefs and bronze collars on the T-shaped pillars.
-  for (const [x, z, r] of [
-    [0, 0, 9.2],
-    [-23, -9, 7],
-    [21, 11, 9.5],
-    [-11, 27, 6],
-  ]) {
-    for (let i = 0; i < 32; i++) {
-      const a = (i * tau) / 32
-      if (i % 8 === 0 || i % 8 === 7) continue
-      p.arc('block', 0xb48c65, x, z, a, r, 0.015, r * 0.18, 0.17, 1.92)
-      if (i % 4 !== 2) continue
-      const h = 2.65 + 1.1 * Math.cos(a * 2)
-      p.arc('block', 0xba946d, x, z, a, r, h / 2, 1.35, h, 0.83)
-      p.arc('block', 0xd6ac7d, x, z, a, r, h, 2.36, 0.68, 1.08)
-      // Worn stone collars and a paired sun notch cut into the lintel.
-      p.arc('block',0x725336,x,z,a,r,h+.349,1.52,.045,.58)
-      p.arc('block',0x93724f,x,z,a,r,h+.371,1.418,.031,.48)
-      for (const side of [-1,1]) {
-        p.arc('block',0xce914b,x,z,a+side*.336/r,r,h+.403,.095,.037,.388)
-        p.arc('block',0x845d39,x,z,a+side*.894/r,r,h,.105,.712,1.102)
-      }
-      p.arc('block', 0x85472b, x, z, a, r, h * 0.42, 1.44, 0.26, 0.91)
-      for (const side of [-1, 1]) p.arc('lamp', ember, x, z, a + (side * 0.36) / r, r, h * 0.65, 0.067, h * 0.3, 0.93)
-    }
-  }
-  moving.add('hoop', ember, 0, 0, 0, 2.6, 2.6, 2.6)
-  for (let i = 0; i < 12; i++) moving.arc('crystal', brass, 0, 0, (i * tau) / 12, 1.3, 0, 0.47, 0.73, 0.44)
 }
 
 function glass(p: Pieces, moving: Pieces) {
@@ -429,7 +402,7 @@ const plans: Record<Site, [(p: Pieces, moving: Pieces) => void, number, number, 
   salisbury: [henge, 22, 3.2, -9],
   quarry: [quarry, 12, 1.98, -16],
   vault: [vault, -11, 2.8, 11],
-  gobekli: [temple, -23, 2.7, -9],
+  gobekli: [temple, courts[0].x, 2.7, courts[0].z],
   desert: [glass, -9, 2.15, -17],
   pyramid: [pyramids, 0, 3.5, -12],
   antarctica: [station, -6, 5.3, 12],

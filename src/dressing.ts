@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Site } from './landmarks.ts'
+import { inCut } from './tepePlan.ts'
 import { matte } from './shading.ts'
 import { drift as windDrift, unitStone, weathered } from './nature.ts'
 import { isle, isleDressing } from './blakulla.ts'
@@ -35,6 +36,7 @@ const STATION = [
 ] as const
 function blocked(site: Site, x: number, z: number) {
   if (Math.hypot(x, z) < 3.4) return true
+  if (site === 'gobekli') return inCut(x,z,.6)
   if (site === 'antarctica') {
     if (x > -2.6 && x < 4.6 && z > -31.5 && z < 26) return true
     for (const [sx, sz] of STATION) if (Math.abs(x - sx) < 4.5 && Math.abs(z - sz) < 3.4) return true

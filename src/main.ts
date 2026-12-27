@@ -1,3 +1,4 @@
+import { tepeDeposits, tepeApproach } from './tepePlan.ts'
 import { arrowName, isArchery, fieldNames } from './fieldWeapons.ts'
 import { GoldBat } from './goldBat.ts'
 import { WeaveTree, atSera, atWeave } from './weaveTree.ts'
@@ -2298,6 +2299,7 @@ function meetField(active: CombatSim) {
 /** Caches and traps keep clear of the stones, trees and ore that stand in this sector. */
 function furnishSector(active: CombatSim) {
   rescuePod = undefined
+  if (active.inEnclosures) tepeDeposits(field.nodes)
   trackRescue = false
   if (active.stage === 2 && active.phase === 1 && active.route && !progression.state.memories.includes('elias-free')) {
     for (let i = 0; i < 36; i++) {
@@ -5160,7 +5162,7 @@ function pointToGoal(p: Location) {
     !t || !!sim?.guardian?.cinematic || (t === sim?.guardian?.foe && distance < 10) || distance < (t === DEPARTURE ? DEPARTURE.reach : t === SKILL_SPOT ? SKILL_SPOT.reach : 1.65) || !!modalKind || claiming || panelOpen
   if (marker.hidden !== hidden) marker.hidden = hidden
   if (hidden || !t) return
-  const next = sim?.inCamp ? campApproach(p, t) : t
+  const next = sim?.inCamp ? campApproach(p, t) : sim?.inEnclosures ? tepeApproach(p, t) : t
   const angle = Math.atan2(next.x - p.x, (p.y - next.y) * 0.87)
   projected.set(p.x, 0.82, p.y).project(camera)
   const radius = Math.min(84, canvasHeight * 0.128, canvasWidth * 0.2)
