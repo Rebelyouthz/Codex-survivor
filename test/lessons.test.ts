@@ -4,6 +4,11 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { examples, lessons, prestigeLessons } from '../src/lessons.ts'
 import { SKILLS } from '../src/talents.ts'
+import { value } from '../src/cardMetrics.ts'
+import { standing } from '../src/heroKit.ts'
+import { lessonClips } from '../src/lessonClips.ts'
+import { lessonStats } from '../src/lessonStats.ts'
+import { Progression } from '../src/progression.ts'
 import { CombatSim } from '../src/combat.ts'
 // @ts-expect-error The same unbundled JS module runs in the recorder and under Node.
 import { setup } from '../scripts/lesson-scenes.mjs'
@@ -114,4 +119,46 @@ test('each Prestige clip shows its named skill at the cue in the recorded simula
       assert.equal(sim['magazines'].pistol, 11)
     }
   }
+})
+
+test('all 72 previews use their intended format and the active expedition stats', () => {
+  assert.deepEqual([lessons, examples, prestigeLessons].map((set) => Object.keys(set).length), [45, 23, 4])
+  const p = new Progression({
+    hero: { attributes: { strength: 8, reach: 4, resonance: 5, vitality: 3 }, skillPoints: 5 },
+    buildings: { home: 4 },
+  })
+  const before = structuredClone(p.state)
+  const compare = lessonStats(p)
+  const stats = standing(p)
+  const cut = compare('keen')
+  assert.equal(compare('surge'), 'Charge per kill · 1.2 → 1.55')
+  assert.equal(compare('lodestone'), 'Pickup radius · 2.83 → 3.73 m')
+  assert.equal(compare('shelter'), 'Revive · ' + Math.ceil(stats.health / 4) + ' of ' + stats.health + ' HP')
+  assert.equal(compare('duplex'), 'Auto slots · 3 → 4')
+  assert.equal(compare('array'), '2 s base timer · 1.88 → 1.84 s')
+  assert.deepEqual(p.state, before)
+  assert.ok(p.learnSkill('keen'))
+  assert.equal(cut, 'First cut · ' + value(stats.hit('katana')) + ' → ' + value(standing(p).hit('katana')) + ' damage')
+  assert.equal(lessonStats(p)('keen'), cut)
+})
+
+test('20 rapid reel switches promote only the next fetch, abort stale ones and release both on close', async (t) => {
+  const calls: AbortSignal[] = []
+  const urls: string[] = []
+  t.mock.method(globalThis, 'fetch', (src: string, { signal }: RequestInit) => {
+    calls.push(signal!)
+    urls.push(src)
+    return new Promise<Response>((_, reject) => signal!.addEventListener('abort', () => reject(new Error('abort'))))
+  })
+  const cache = lessonClips((key) => key)
+  const pending = []
+  for (let i = 0; i <= 20; i++) {
+    pending.push(cache.select(String(i), String(i + 1)))
+    assert.equal(calls.filter((s) => !s.aborted).length, 2)
+  }
+  assert.equal(new Set(urls).size, 22)
+  assert.equal(urls.length, 22)
+  cache.retain()
+  assert.ok(calls.every((s) => s.aborted))
+  assert.ok((await Promise.all(pending)).every((result) => result === undefined))
 })

@@ -413,8 +413,16 @@
 }
 .star-map[open] {
   display: grid;
-  grid-template-rows: auto auto 1fr auto;
-  animation: reward-open 0.26s ease-out;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+/* Keep the first painted frame usable while the clip decoder starts. */
+@media (prefers-reduced-motion: no-preference) {
+  .star-map[open] > header {
+    animation: weave-in 0.22s ease-out;
+  }
+  @keyframes weave-in {
+    from { transform: translateY(-3px); }
+  }
 }
 .star-map::backdrop {
   background: #040b0f;
@@ -674,6 +682,9 @@
 @media (max-width: 620px) {
   .star-map footer {
     display: grid;
+    max-height: 48dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     grid-template-columns: 52px 1fr;
     gap: 10px;
   }
@@ -707,6 +718,8 @@
     font-size: 25px;
   }
   .star-map footer {
+    max-height: none;
+    display: flex;
     flex-direction: column;
     gap: 5px;
     padding: 9px;
@@ -723,6 +736,26 @@
   }
   .star-map footer button {
     width: 100%;
+  }
+}
+@media (max-width: 360px) {
+  .star-map header h2 { font-size: 23px; }
+  .star-map header b { font-size: 11px; white-space: nowrap; }
+  .star-map header button { flex-shrink: 0; }
+}
+@media (max-height: 380px) and (orientation: landscape) {
+  .star-map footer {
+    padding: 6px;
+    gap: 4px;
+    scroll-padding-bottom: 52px;
+  }
+  .star-map footer .lesson-open { max-width: 106px; }
+  .star-map footer h3 { font-size: 23px; }
+  .star-map footer > div { flex: 1 0 auto; width: 100%; }
+  .star-map footer button {
+    position: sticky;
+    bottom: 0;
+    box-shadow: 0 -6px 6px #0e1821;
   }
 }
 .talent-banner {

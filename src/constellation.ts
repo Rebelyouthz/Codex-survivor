@@ -1,4 +1,6 @@
 import { examples, lessons, prestigeLessons, type Lesson } from './lessons.ts'
+import { lessonClips } from './lessonClips.ts'
+import { lessonStats } from './lessonStats.ts'
 import { mediaFile } from './media.ts'
 import { BRANCHES, SKILLS, type Skill } from './talents.ts'
 import type { Progression, ProgressionState } from './progression.ts'
@@ -226,7 +228,7 @@ export function openTree(
     prestige.textContent = '◆ Prestige · ' + game.state.paths.prestige + '/4'
     prestige.style.color = '#ffda91'
     prestige.onclick = () => {
-      release()
+      stopLesson()
       openPrestige(game, render)
     }
     $('nav').prepend(prestige)
@@ -265,9 +267,19 @@ export function openTree(
     z = next
     draw()
   }
+  const clips = lessonClips()
+  let compare = lessonStats(game)
+  let voice = 0
+  function stopLesson() {
+    window.clearTimeout(voice)
+    describe?.()
+    release()
+    clips.retain()
+  }
   let release = () => {}
   function render() {
     release()
+    clips.retain(lessons[id] ? id : undefined)
     const hero = game.state.hero,
       known = (k: Skill) => hero.skills.includes(k)
     const n = at(id),
@@ -319,10 +331,12 @@ export function openTree(
           : 'Permanent · costs ' + s.cost + ' SP'
     footer.innerHTML = `<i>${lootIcon(id)}</i><div><small>${BRANCHES[n.branch].name} / ${known(id) ? 'LEARNED' : s.cost + ' SP'}</small><h3>${s.label}</h3><p>${s.desc}</p><em>${requirements}</em></div><button data-learn ${known(id) || missing.length || hero.skillPoints < s.cost ? 'disabled' : ''}>${known(id) ? '✓ learned' : missing.length ? 'Locked' : 'Learn · ' + s.cost + ' SP'}</button>`
     const lesson = lessons[id]
-    if (examples[id]) {
+    const comparison = compare(id)
+    const detail = comparison ?? examples[id]
+    if (detail) {
       const sample = document.createElement('span')
       sample.className = 'lesson-example'
-      sample.textContent = examples[id]!
+      sample.textContent = detail
       footer.querySelector('p')!.after(sample)
     }
     if (lesson) {
@@ -342,29 +356,21 @@ export function openTree(
       trigger.tabIndex = 0
       trigger.setAttribute('aria-label', 'Enlarge ' + s.label + ' demonstration')
       let waiting = 0
-      const load = new AbortController()
       let url = ''
       let started = false
-      // A tiny local Blob is seekable even when the host only serves HTTP 200.
-      // Keep exactly one and cancel the old fetch when changing skills.
+      let disposed = false
       const start = async () => {
         window.clearTimeout(waiting)
-        if (started) return
+        if (started || disposed) return
         started = true
-        const src = mediaFile(key + '.mp4')
-        try {
-          if (src.startsWith('data:')) tape.src = src
-          else {
-            const response = await fetch(src, { signal: load.signal })
-            if (!response.ok) throw Error('Lesson missing')
-            const clip = await response.blob()
-            if (load.signal.aborted) return
-            url = URL.createObjectURL(clip)
-            tape.src = url
-          }
-        } catch {
-          if (load.signal.aborted) return
-          tape.src = src
+        const ids = BRANCHES[n.branch].ids
+        const next = ids[ids.indexOf(key) + 1]
+        const clip = await clips.select(key, !reduced() && next && lessons[next] ? next : undefined)
+        if (disposed || !clip) return
+        if (typeof clip === 'string') tape.src = clip
+        else {
+          url = URL.createObjectURL(clip)
+          tape.src = url
         }
         tape.preload = 'auto'
         if (tape.dataset.intent !== 'pause')
@@ -374,7 +380,7 @@ export function openTree(
       }
       trigger.onclick = () => {
         void start()
-        watchLesson(tape, trigger, s.label, s.desc, lesson)
+        watchLesson(tape, trigger, s.label, s.desc, comparison ? [lesson[0], lesson[1], comparison] : lesson)
       }
       trigger.onkeydown = (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -393,7 +399,7 @@ export function openTree(
       release = () => {
         window.clearTimeout(waiting)
         tape.pause()
-        load.abort()
+        disposed = true
         if (url) URL.revokeObjectURL(url)
         tape.removeAttribute('src')
         tape.removeAttribute('poster')
@@ -407,6 +413,7 @@ export function openTree(
     $('[data-learn]').onclick = () => {
       const old = game.state
       if (dlg.dataset.pending || !game.learnSkill(id)) return
+      compare = lessonStats(game)
       render()
       const node = $('[data-node="' + id + '"]')
       if (!reduced())
@@ -427,10 +434,16 @@ export function openTree(
   }
   function select(k: Skill, reset = false) {
     if (k === id && !reset) return
+    // A previously heard line is skipped by Narrator.once, so selecting it
+    // must independently silence any playing or still-loading description.
+    window.clearTimeout(voice)
+    describe?.()
     id = k
     render()
     center(reset)
-    describe?.(SKILLS[k].desc)
+    voice = window.setTimeout(() => {
+      if (dlg.open && id === k) describe?.(SKILLS[k].desc)
+    }, 140)
   }
   for (const b of dlg.querySelectorAll<HTMLButtonElement>('[data-node]')) {
     b.onclick = (e) => {
@@ -502,9 +515,8 @@ export function openTree(
   const resize = () => center(true)
   window.addEventListener('resize', resize)
   dlg.onclose = () => {
-    release()
+    stopLesson()
     window.removeEventListener('resize', resize)
-    describe?.()
     dlg.remove()
   }
   dlg.showModal()
