@@ -65,62 +65,110 @@ export function clearDeeds() {
 const number = new Intl.NumberFormat('en-US')
 /** Closest unlocks first, then the cards already earned. */
 export function shelfOrder(state: Pick<ProgressionState, 'vault' | 'deeds'>) {
-  const part = (deed: Deed) => Math.min(1, state.deeds[deed.count] / deed.goal)
-  const won = (deed: Deed) => state.vault.some((c) => c.id === deed.card)
-  return DEEDS.map((deed) => ({ deed, won: won(deed), part: won(deed) ? 1 : part(deed) })).sort(
-    (a, b) => Number(a.won) - Number(b.won) || b.part - a.part,
-  )
+  const owned = new Set(state.vault.map((card) => card.id))
+  return DEEDS.map((deed) => {
+    const won = owned.has(deed.card)
+    const part = won ? 1 : Math.min(1, state.deeds[deed.count] / deed.goal)
+    return { deed, won, part }
+  }).sort((a, b) => Number(a.won) - Number(b.won) || b.part - a.part)
+}
+type Entry = ReturnType<typeof shelfOrder>[number]
+
+export function deedGroups(state: Pick<ProgressionState, 'vault' | 'deeds'>) {
+  const all = shelfOrder(state)
+  return {
+    Closest: all.filter((item) => !item.won).slice(0, 3),
+    All: all,
+    Won: all.filter((item) => item.won),
+  }
+}
+
+export function deedProgress(deed: Deed, count: number) {
+  const format = (n: number) => deed.count === 'seconds'
+    ? Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0')
+    : number.format(n)
+  const have = Math.min(deed.goal, Math.max(0, Math.floor(count)))
+  const best = deed.count === 'chain' || deed.count === 'level'
+  const value = format(have) + ' / ' + format(deed.goal)
+  return { have, value: best ? 'Best ' + value : value }
+}
+
+function make<K extends keyof HTMLElementTagNameMap>(tag: K, style = '', text = '') {
+  const node = document.createElement(tag)
+  if (style) node.className = style
+  if (text) node.textContent = text
+  return node
+}
+
+function deedItem({ deed, won, part }: Entry, state: ProgressionState) {
+  const card = deckCard(deed.card)!
+  const rarity = state.vault.find((c) => c.id === deed.card)?.rarity ?? card.rarity
+  const item = make('li', won ? 'won' : 'shut')
+  item.dataset.rarity = rarity.toLowerCase()
+  const details = make('details')
+  const summary = make('summary')
+  const art = make('i', 'seal-art')
+  art.setAttribute('aria-hidden', 'true')
+  art.innerHTML = lootIcon(deed.card)
+  const info = make('span', 'seal-info')
+  info.append(make('small', '', family(deed.card) + ' · ' + rarity), make('b', '', card.title))
+  const goal = make('span', 'seal-goal')
+  goal.append(make('span', '', deed.text))
+  if (won) {
+    goal.append(make('strong', '', '✓ Won'))
+  } else {
+    const { have, value } = deedProgress(deed, state.deeds[deed.count])
+    const bar = make('i')
+    bar.setAttribute('role', 'progressbar')
+    bar.setAttribute('aria-label', deed.text)
+    bar.setAttribute('aria-valuemax', String(deed.goal))
+    bar.setAttribute('aria-valuenow', String(have))
+    bar.setAttribute('aria-valuetext', value)
+    bar.style.setProperty('--part', String(part))
+    goal.append(make('span', 'seal-count', value), bar)
+    if (have === deed.goal) goal.append(make('span', 'seal-ready', 'Advance this goal in a run to claim the card.'))
+  }
+  summary.append(art, info, goal)
+  details.append(summary, make('p', '', card.description))
+  details.ontoggle = () => {
+    if (details.open && details.isConnected) details.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+  item.append(details)
+  return item
 }
 
 export function sealedShelf(state: ProgressionState) {
-  const root = document.createElement('section')
-  root.className = 'sealed-shelf'
-  const order = shelfOrder(state)
-  const title = document.createElement('h3')
-  title.className = 'deck-title'
-  title.textContent = 'Cards won by deeds · ' + order.filter((o) => o.won).length + ' / ' + order.length
-  const lead = document.createElement('p')
-  lead.className = 'hideout-muted'
-  lead.textContent = 'Complete a goal to add its card to level-ups in this run and future runs.'
-  const row = document.createElement('ul')
-  for (const { deed, won, part } of order) {
-    const card = deckCard(deed.card)!
-    const owned = state.vault.find((c) => c.id === deed.card)
-    const item = document.createElement('li')
-    item.dataset.rarity = (owned?.rarity ?? card.rarity).toLowerCase()
-    item.className = won ? 'won' : 'shut'
-    const art = document.createElement('i')
-    art.className = 'seal-art'
-    art.setAttribute('aria-hidden', 'true')
-    art.innerHTML = lootIcon(deed.card)
-    const text = document.createElement('div')
-    const kind = document.createElement('small')
-    kind.textContent = family(deed.card) + (won ? ' · Won' : '')
-    const name = document.createElement('b')
-    name.textContent = card.title
-    const line = document.createElement('p')
-    line.textContent = card.description
-    text.append(kind, name, line)
-    if (!won) {
-      const have = Math.min(deed.goal, state.deeds[deed.count])
-      const goal = document.createElement('div')
-      goal.className = 'seal-goal'
-      const what = document.createElement('span')
-      what.textContent = deed.text
-      const count = document.createElement('output')
-      count.textContent = number.format(have) + ' / ' + number.format(deed.goal)
-      const bar = document.createElement('i')
-      bar.setAttribute('role', 'progressbar')
-      bar.setAttribute('aria-label', deed.text)
-      bar.setAttribute('aria-valuemax', String(deed.goal))
-      bar.setAttribute('aria-valuenow', String(have))
-      bar.style.setProperty('--part', String(part))
-      goal.append(what, count, bar)
-      text.append(goal)
-    }
-    item.append(art, text)
-    row.append(item)
+  const root = make('section', 'sealed-shelf')
+  const groups = deedGroups(state)
+  const title = make('h3', 'deck-title', 'Cards won by deeds')
+  title.append(make('span', '', groups.Won.length + ' / ' + groups.All.length))
+  const lead = make('p', 'hideout-muted', 'Goals unlock level-up cards for this run and future runs. Open a card to see its effect.')
+  const filters = make('div', 'seal-filters')
+  filters.setAttribute('role', 'group')
+  filters.setAttribute('aria-label', 'Card unlocks')
+  const row = make('ul')
+  const items = new Map<Entry, HTMLLIElement>()
+  const keys = Object.keys(groups) as (keyof typeof groups)[]
+  function show(key: keyof typeof groups) {
+    const selected = groups[key]
+    keys.forEach((name, i) => filters.children[i].setAttribute('aria-pressed', String(name === key)))
+    row.setAttribute('aria-label', key + ' cards · ' + selected.length)
+    // Only build the three closest cards initially. Reuse opened details
+    // and artwork on later filter changes without touching the other menus.
+    row.replaceChildren(...selected.map((entry) => {
+      if (!items.has(entry)) items.set(entry, deedItem(entry, state))
+      return items.get(entry)!
+    }))
   }
-  root.append(title, lead, row)
+  for (const key of keys) {
+    const button = make('button', '', key)
+    button.type = 'button'
+    button.append(make('span', '', String(groups[key].length)))
+    button.disabled = !groups[key].length
+    button.onclick = () => show(key)
+    filters.append(button)
+  }
+  root.append(title, lead, filters, row)
+  show(groups.Closest.length ? 'Closest' : 'Won')
   return root
 }

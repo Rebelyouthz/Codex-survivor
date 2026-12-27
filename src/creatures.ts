@@ -1,7 +1,8 @@
+import { isFieldWeapon } from './fieldWeapons.ts'
 import { bodyReaction } from './bodyLanguage.ts'
 import { channelRadius, intensity, pressureAt, widening } from './woundTrack.ts'
 import { fitDetails } from './creatureDetails.ts'
-import { Recoil, characterPose, collapsePose, releaseAccent, strikeClock, strikePose } from './characterMotion.ts'
+import { Recoil, frozenTilt, characterPose, collapsePose, releaseAccent, strikeClock, strikePose } from './characterMotion.ts'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
@@ -531,6 +532,7 @@ class Mover {
   hitLength = 0.5
   readonly recoil = new Recoil()
   hitWeight = 0
+  hitForce = 0
   hitMirror = false
   /** Springs in the creature's own frame: torso pitch and roll, head pitch and roll, tail, turn. */
   readonly spring = new Float32Array(12)
@@ -590,7 +592,7 @@ class Mover {
     this.pace = this.run = this.walk = this.crawl = 0
     this.striking = this.open = false
     this.strikeHistory.fill(0)
-    this.strikeWeight = this.hitWeight = this.flash = 0
+    this.strikeWeight = this.hitWeight = this.hitForce = this.flash = 0
     this.charge.clear()
     this.frost = this.shock = this.venom = this.char = 0
     this.hitAt = 9
@@ -658,8 +660,7 @@ class Part {
   released = false
   sliced = false
   burst = false
-  topple = 0
-  toppleSpeed = 0
+  readonly deathHistory = new Float32Array(4 * CORE_JOINTS)
   shatter?: Shatter
   bleeding = 0
   bleedLimb = 0
@@ -1524,36 +1525,44 @@ export class Creatures {
       this.wound(m, rig, this.locate(rig, event, m.yaw, m.size, seed, true), event, true)
     const round = m.charge.strike(event, wound)
     m.flash = Math.min(1, m.flash + 0.3 + force * 0.4)
-    // Clips carry the big reactions, springs carry the direction of every blow.
-    if (m.hitAt > 0.13 || force > m.hitWeight) {
-      const heavy = force > 0.75
-      m.hitClip = event.zone === 'head' ? 'hitHead' : heavy ? 'stagger' : event.zone === 'arm' ? 'hitSide' : 'hitGut'
-      m.hitMirror = (event.eccentricity ?? 0) < 0 !== fract(seed) > 0.82
-      m.hitAt = 0
-      m.recoil.read(event, rig.breed)
-      m.hitLength = m.recoil.seconds
-      m.hitWeight = clamp(0.45 + force * 0.55, 0, 1) * (rig.species.height > 2.6 ? 0.6 : 1)
-    }
-    const c = Math.cos(m.yaw),
-      s = Math.sin(m.yaw)
-    const along = event.dx * c - event.dy * s,
-      across = event.dx * s + event.dy * c
-    const kick = force * (event.zone === 'head' ? 5 : 7.5) * (round ? 1.24 : 1)
-    m.spring[1] -= along * kick
-    m.spring[3] += across * kick
-    const snap = event.zone === 'head' ? 15 : 5
-    m.spring[5] -= along * force * snap
-    m.spring[7] += across * force * snap
-    m.spring[9] += across * force * 4
-    // Knees give under a heavy blow, and most of all under one to the legs.
-    if (force > 0.55 || event.zone === 'leg') m.sink += force * (event.zone === 'leg' ? 7 : 3.6)
+    this.flinch(m, event, force, !!round, seed, rig.species.height)
     this.splash(rig, at, m, event, force)
     return true
+  }
+
+  private flinch(m: Mover, event: CombatEvent, force: number, charged: boolean, seed: number, height: number) {
+    const c = Math.cos(m.yaw), s = Math.sin(m.yaw)
+    const along = event.dx * c - event.dy * s, across = event.dx * s + event.dy * c
+    const head = event.zone === 'head', leg = event.zone === 'leg'
+    // Keep pellet wounds and impulses independent. Compare incident forces
+    // before applying the creature's weight so a volley can't freeze a boss
+    // at frame zero. A much stronger blow can interrupt a glancing strike.
+    if (m.hitAt >= .13 || force > m.hitForce * 1.35) {
+      const side = event.zone === 'arm' || Math.abs(across) > Math.abs(along)*1.6
+      m.hitClip = head ? 'hitHead' : leg || force > .92 ? 'stagger' : side ? 'hitSide' : force > .75 ? 'stagger' : 'hitGut'
+      m.hitMirror = Math.abs(across) > .42 && m.hitClip === 'hitSide'
+        ? across < 0 : (event.eccentricity ?? 0) < 0 !== fract(seed) > .82
+      m.hitAt = 0
+      m.hitForce = force
+      m.recoil.read(event, m.breed!)
+      m.hitLength = m.recoil.seconds
+      m.hitWeight = clamp(.45 + force*.55, 0, 1) * (height > 2.6 ? .6 : 1)
+    }
+    const kick = force * (head ? 5 : 7.5) * (charged ? 1.24 : 1)
+    const snap = force * (head ? 15 : 5)
+    const v = m.spring
+    v[1] = clamp(v[1] - along*kick, -11, 11)
+    v[3] = clamp(v[3] + across*kick, -11, 11)
+    v[5] = clamp(v[5] - along*snap, -14, 14)
+    v[7] = clamp(v[7] + across*snap, -14, 14)
+    v[9] = clamp(v[9] + across*force*4, -8, 8)
+    if (force > .55 || leg) m.sink = Math.min(13, m.sink + force * (leg ? 7 : 3.6))
   }
 
   private force(event: CombatEvent) {
     if (event.powerId) return reaction(event).force * 0.7
     if (event.source === 'pool') return 0.12
+    if (isFieldWeapon(event.weapon)) return reaction(event).force * .58
     switch (event.weapon) {
       case 'sunspike':
         return 1.26
@@ -1726,7 +1735,7 @@ export class Creatures {
     part.char = part.charTo = part.frost = part.frostTo = part.shock = part.venom = part.venomTo = 0
     part.charge.clear()
     part.heat = part.squash = 1
-    part.topple = part.toppleSpeed = 0
+    part.deathHistory.fill(0)
     part.released = part.sliced = part.burst = part.landed = false
     part.dragX = part.dragZ = NaN
     part.streaks = 0
@@ -2059,7 +2068,7 @@ export class Creatures {
     if (plan.clip && played > 0) {
       const clip = plan.clip
       const speed = clip === 'stagger' ? 1.1 : 1.25
-      blend(pose, library.sample(clip, 0.1 + played * speed, poseB, plan.mirror), smoothstep(played, 0, 0.16))
+      blend(pose, library.sample(clip, 0.1 + played * speed, poseB, plan.mirror), smoothstep(played, 0, 0.16), 0, CORE_JOINTS, part.deathHistory)
     } else if (plan.frost < 0.5 && plan.stand) {
       // Upright but no longer alive: the knees start to give and the head drops.
       const give = smoothstep(t, 0, plan.stand + 0.05)
@@ -2088,10 +2097,9 @@ export class Creatures {
     qr.setFromAxisAngle(up, part.yaw)
     if (plan.frost > 0.7 && !plan.burst && t > plan.stand * 0.5) {
       // A statue tips over its feet as one piece.
-      part.toppleSpeed += (0.8 + Math.sin(part.topple) * 9) * 0.016
-      part.topple = Math.min(1.5, part.topple + part.toppleSpeed * 0.016)
-      qr.premultiply(qb.setFromAxisAngle(va.set(part.dz, 0, -part.dx), part.topple))
-      if (part.topple > 1.36) part.ragdoll.landed = true
+      const angle = frozenTilt(t - plan.stand * .5)
+      qr.premultiply(qb.setFromAxisAngle(va.set(part.dz, 0, -part.dx), angle))
+      if (angle > 1.36) part.ragdoll.landed = true
     }
     place(part.rig.count, part.x + part.dx * slide, part.y, part.z + part.dz * slide, qr, part.size)
   }

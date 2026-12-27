@@ -16,6 +16,7 @@ import { FEATS } from './feats.ts'
 import type { CombatOptions, ElementId } from './combat.ts'
 import { gunProfiles, buildRelics } from './actors.ts'
 import type { Part } from './sunBody.ts'
+import { SunFlight, sunWarning } from './sunFlight.ts'
 import { SunImpact, SunSpray, SunSparks } from './sunImpact.ts'
 import * as T from 'three'
 import { LivRig, leftCycle, pairedSlide } from './livRig.ts'
@@ -48,7 +49,7 @@ type Foe = {
   sidestep: number
   demise?: ReturnType<typeof sunDeath>
   dead: number
-  beam: T.Mesh
+  beam: T.Mesh<T.CylinderGeometry, T.MeshBasicMaterial>
   zone: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>
   corona?: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>
   launchX: number
@@ -56,9 +57,9 @@ type Foe = {
   shownHp?: number
   marker: HTMLElement
 }
-function circle(radius: number, color: number) {
+function circle(radius: number, color: number, inner = 0.92) {
   const m = new T.Mesh(
-    new T.RingGeometry(radius * 0.92, radius, 64),
+    new T.RingGeometry(radius * inner, radius, 64),
     new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, depthWrite: false }),
   )
   m.rotation.x = -Math.PI / 2
@@ -387,7 +388,8 @@ export async function openSunGate(
     let finished = false,
       enraged = false
     const sparks = new SunSparks()
-    scene.add(sparks.root)
+    const flight = new SunFlight()
+    scene.add(sparks.root, flight.mesh)
     const elements = { physical: 0xffcc79, fire: 0xff6419, ice: 0x9fe5ff, electric: 0x91ffee, poison: 0xafeb41 }
     const muzzleAt = new V(),
       ray = new V(),
@@ -496,6 +498,7 @@ export async function openSunGate(
         dispose(e.beam)
       }
       sparks.clear()
+      flight.clear()
       for (const p of falls) {
         scene.remove(p.rock, p.mark)
         dispose(p.mark)
@@ -542,6 +545,7 @@ export async function openSunGate(
       debris.dispose()
       spray.mesh.dispose()
       sparks.dispose()
+      flight.mesh.dispose()
       script.dispose()
       dispose(scene)
       Object.values(library).forEach((g) => dispose(g.scene))
@@ -665,7 +669,7 @@ export async function openSunGate(
         }
         marker.innerHTML = '<i></i>'
         dlg.appendChild(marker)
-        const zone = circle(1, 0xff6532)
+        const zone = circle(1, 0xee8054, 0.946)
         zone.visible = false
         let corona: Foe['corona']
         if (unit === 'oracle') {
@@ -960,8 +964,7 @@ export async function openSunGate(
           ray.x += Math.cos(dir) * across
           ray.z -= Math.sin(dir) * across
           if (firearm !== 'longbow') ray.y += Math.cos(i * 2.4) * radius
-          const width = count > 1 ? 0.15 : firearm === 'rocket' ? 0.84 : 0.32
-          sparks.trace(p, ray, width, mat)
+          flight.trace(p, ray, firearm, count, mat)
         }
       }
       for (let i = 0; i < (lethal ? 22 : 7); i++) {
@@ -981,8 +984,9 @@ export async function openSunGate(
         [-2.7, -1],
         [0, 2.7],
       ]) {
-        const mark = circle(1.27, 0xff9348),
+        const mark = circle(1.4, 0xffad5c, 0.946),
           rock = new T.Mesh(boulder, rockMat)
+        mark.material.opacity = sunWarning(0)
         mark.position.set(clamp(player.x + x, -7.5, 7.5), 0.05, clamp(player.z + z, -8, 8))
         rock.position.copy(mark.position)
         scene.add(mark, rock)
@@ -992,6 +996,7 @@ export async function openSunGate(
     function particles(dt: number) {
       spray.update(dt)
       sparks.step(dt)
+      flight.step(dt)
     }
     function fall(e: Foe, dt: number) {
       const a = e.actor,
@@ -1408,14 +1413,14 @@ export async function openSunGate(
           if (e.stun <= 0) a.play('Walk')
         } else if (e.wind) {
           const u = a.progress
-          e.zone.material.opacity = 0.35 + 0.53 * Math.min(1, u * 2)
           const at = contact(a.unit, a.move)
+          e.zone.material.opacity = sunWarning(u / at)
           if ((jackal || cat) && a.move === 'Strike') {
             const step = jackalStep(u, at) * (cat ? .48 : .64)
             pos.x = e.launchX + (e.zone.position.x - e.launchX) * step
             pos.z = e.launchZ + (e.zone.position.z - e.launchZ) * step
           }
-          if (e.corona?.visible) e.corona.material.opacity = 0.12 + 0.26 * Math.min(1, u / at)
+          if (e.corona?.visible) e.corona.material.opacity = e.zone.material.opacity * 0.35
           if (u >= at && !e.fired) {
             e.fired = true
             sound.sunCry(a.unit, 'strike')
@@ -1467,9 +1472,13 @@ export async function openSunGate(
             a.play(wide ? 'Sweep' : 'Strike', e.wind)
             const zone = e.zone
             zone.visible = true
+            zone.material.opacity = sunWarning(0)
             zone.position.copy(pos)
-            zone.material.color.setHex(cat ? 0x68ffac : falcon ? 0xffa232 : oracle ? 0xffc33f : jackal ? 0x56ffe1 : mage ? 0x62fff1 : boss ? 0xff9638 : 0xff5436)
-            if (e.corona) e.corona.visible = wide
+            zone.material.color.setHex(cat ? 0x68ffac : falcon ? 0xffa232 : oracle ? 0xffc33f : jackal ? 0x56ffe1 : mage ? 0x62fff1 : boss ? 0xff9638 : 0xee8054)
+            if (e.corona) {
+              e.corona.visible = wide
+              e.corona.material.opacity = zone.material.opacity * 0.35
+            }
             if (mage) zone.position.copy(player)
             else if (!wide) zone.position.addScaledVector(toward, jackal || cat ? dist : Math.min(dist, reach * 0.63))
             zone.position.y = 0.044
@@ -1511,7 +1520,9 @@ export async function openSunGate(
               target.z += Math.sin(a.progress * 12) * e.zone.scale.z * 0.75
             }
             beamDir.subVectors(target, staffTip)
-            e.beam.scale.set(1 + a.progress * 2, beamDir.length(), 1 + a.progress * 2)
+            const width = 0.8 + e.zone.material.opacity
+            e.beam.material.opacity = e.zone.material.opacity
+            e.beam.scale.set(width, beamDir.length(), width)
             e.beam.position.lerpVectors(staffTip, target, 0.5)
             e.beam.quaternion.setFromUnitVectors(up, beamDir.normalize())
           }
@@ -1520,6 +1531,7 @@ export async function openSunGate(
       for (let i = falls.length - 1; i >= 0; i--) {
         const f = falls[i]
         f.life -= dt
+        f.mark.material.opacity = sunWarning(1 - f.life / 1.46)
         f.rock.position.y = 7.8 * (1 - ((1.46 - f.life) / 1.46) ** 3)
         f.rock.rotation.x += dt * 4
         if (f.life <= 0) {
@@ -1790,6 +1802,7 @@ export async function openSunGate(
           if (!duel) petView.expedition(pack, dt)
         }
         sparks.present()
+        flight.present()
         markers()
         rate?.to('panels', performance.now())
         if (rate) rate.gpu.draw(renderer, scene, camera, now)

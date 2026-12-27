@@ -637,3 +637,17 @@ export class Recoil {
     swing(pose, 12, 15, 1, 0, 0, -brace * (this.side < 0 ? .55 : 1))
   }
 }
+
+// Integrate the rigid fall once. Sampling by age keeps contact at the same
+// instant during hit-stop, variable frame rates and the distant rig cadence.
+const tilt = new Float32Array(181)
+for (let i=1, speed=0; i<tilt.length; i++) {
+  speed += (.8 + Math.sin(tilt[i-1])*9)/120
+  tilt[i] = Math.min(1.5, tilt[i-1] + speed/120)
+}
+export function frozenTilt(elapsed: number) {
+  const phase = Math.max(0,elapsed*120)
+  if (phase>=tilt.length-1) return 1.5
+  const i = Math.floor(phase)
+  return tilt[i]+(tilt[i+1]-tilt[i])*(phase-i)
+}

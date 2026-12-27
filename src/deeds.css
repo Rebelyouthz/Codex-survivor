@@ -180,98 +180,155 @@
   }
 }
 
-/* The forbidden shelf in the Card Vault. */
+/* Cards won by deeds */
 .sealed-shelf {
-  margin-top: 26px;
-  padding-top: 6px;
+  min-width: 0;
   border-top: 1px solid #b98a4a55;
+}
+.sealed-shelf .deck-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 14px 0 6px;
+}
+.sealed-shelf .deck-title::after { display: none; }
+.sealed-shelf .deck-title span {
+  color: #ffe4ab;
+  font: 600 14px var(--mono);
+  white-space: nowrap;
+}
+.sealed-shelf .hideout-muted { margin: 0 0 12px; }
+.seal-filters {
+  display: grid;
+  /* Keep the middle control aligned with the card centres for D-pad navigation. */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.sealed-shelf .seal-filters button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 3px;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid #3c555a;
+  border-radius: 4px;
+  background: #10232a;
+  color: #d3e2e1;
+  font: 700 14px/1.15 var(--sans);
+}
+.sealed-shelf .seal-filters button:disabled {
+  color: #8ca2a4;
+  border-color: #284247;
+  cursor: default;
+}
+.seal-filters button span {
+  min-width: 20px;
+  padding: 3px 4px;
+  background: #071317aa;
+  border-radius: 4px;
+  font: 600 12px/1.15 var(--mono);
+}
+.sealed-shelf .seal-filters button[aria-pressed='true'] {
+  color: #ffe3a1;
+  background: linear-gradient(#57432a, #302820);
+  border-color: #efc575;
+  box-shadow: inset 0 -2px #efc575;
 }
 .sealed-shelf ul {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  align-items: start;
   gap: 9px;
   margin: 12px 0 4px;
   padding: 0;
   list-style: none;
 }
 .sealed-shelf li {
-  --tone: #58a9ff;
-  position: relative;
+  --tone: #b7c7cf;
+  min-width: 0;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--tone) 13%, transparent), transparent 68%), #0c1519;
+  border: 1px solid color-mix(in srgb, var(--tone) 41%, #1d2a2d);
+  border-left: 3px solid var(--tone);
+  border-radius: 5px;
+}
+.sealed-shelf li[data-rarity='relic'] { --tone: #6bf6e5; }
+.sealed-shelf summary {
   display: grid;
-  grid-template-columns: 64px 1fr;
-  gap: 13px;
+  grid-template-columns: 46px minmax(0, 1fr) 12px;
+  gap: 6px 10px;
   align-items: center;
-  padding: 10px 14px 11px 10px;
-  background: linear-gradient(100deg, color-mix(in srgb, var(--tone) 17%, transparent), transparent 62%), #0c1417;
-  border: 1px solid color-mix(in srgb, var(--tone) 42%, #1d2a2d);
-  border-left-width: 3px;
+  padding: 10px 12px 11px 10px;
+  list-style: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.sealed-shelf summary::-webkit-details-marker { display: none; }
+.sealed-shelf summary::after {
+  content: '';
+  grid-column: 3;
+  grid-row: 1;
+  width: 7px;
+  height: 7px;
+  border: solid #efd29a;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.sealed-shelf details[open] summary::after { transform: rotate(225deg); }
+.sealed-shelf summary:focus-visible, .seal-filters button:focus-visible {
+  outline: 2px solid #ffe394;
+  outline-offset: 1px;
 }
 .sealed-shelf .seal-art {
-  position: relative;
   display: block;
-  width: 64px;
-  height: 64px;
+  width: 46px;
+  height: 46px;
+  padding: 2px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--tone) 56%, #16282d);
+  background: radial-gradient(color-mix(in srgb, var(--tone) 20%, #071319), #070e11 80%);
 }
-.sealed-shelf .seal-art svg {
-  width: 100%;
-  height: 100%;
-}
-/* Shut: the shape can be made out in the dark, with a bar across it. */
-.sealed-shelf .shut .seal-art svg {
-  opacity: 0.34;
-}
-.sealed-shelf .shut .seal-art::after {
-  position: absolute;
-  inset: 0;
-  content: '';
-  background:
-    radial-gradient(circle at 50% 50%, #ffdf9a 0 3px, #6b4420 3.5px 9px, #d9a85c 9.5px 11px, transparent 11.5px),
-    linear-gradient(
-      45deg,
-      transparent calc(50% - 4px),
-      #2a2118 0 calc(50% - 3px),
-      #a87f45 0 calc(50% + 2px),
-      #2a2118 0 calc(50% + 4px),
-      transparent 0
-    ),
-    linear-gradient(
-      -45deg,
-      transparent calc(50% - 4px),
-      #2a2118 0 calc(50% - 3px),
-      #8a6636 0 calc(50% + 2px),
-      #2a2118 0 calc(50% + 4px),
-      transparent 0
-    );
-}
-.sealed-shelf li b {
+.sealed-shelf .seal-art svg { width: 100%; height: 100%; }
+.sealed-shelf .shut .seal-art svg { opacity: .8; }
+.sealed-shelf .seal-info b {
   display: block;
-  color: color-mix(in srgb, var(--tone) 55%, #fff);
-  font: 700 18px/1.15 var(--display);
+  color: #fff1d2;
+  font: 700 20px/1.08 var(--display);
 }
-.sealed-shelf li small {
-  color: color-mix(in srgb, var(--tone) 70%, #fff);
-  font: 600 10.5px/1.3 var(--mono);
-  letter-spacing: 0.1em;
+.sealed-shelf .seal-info small {
+  display: block;
+  margin-bottom: 3px;
+  color: color-mix(in srgb, var(--tone) 65%, #fff);
+  font: 600 11px/1.24 var(--mono);
+  letter-spacing: .04em;
   text-transform: uppercase;
 }
-.sealed-shelf li p {
-  margin: 3px 0 0;
-  color: #c9d1cd;
-  font-size: 12.5px;
-  line-height: 1.38;
+.sealed-shelf details p {
+  margin: 0 12px;
+  padding: 8px 0 10px;
+  color: #dae6e3;
+  border-top: 1px solid #3b5055;
+  font-size: 13px;
+  line-height: 1.4;
 }
 .seal-goal {
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 3px 10px;
-  margin-top: 8px;
-  color: #f4e3bd;
-  font-size: 12.5px;
-  font-weight: 600;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px 10px;
+  color: #e4e6d9;
+  font: 600 13px/1.28 var(--sans);
 }
-.seal-goal output {
-  font-variant-numeric: tabular-nums;
+.seal-count {
+  color: #ffda92;
+  font: 600 12px var(--mono);
+  white-space: nowrap;
 }
+.seal-goal strong, .seal-ready { color: #91e9bf; }
+.seal-ready { grid-column: 1 / -1; }
 .seal-goal i {
   position: relative;
   grid-column: 1 / -1;
@@ -287,4 +344,14 @@
   background: linear-gradient(90deg, #a8672a, #ffd37a);
   transform: scaleX(var(--part));
   transform-origin: 0 50%;
+}
+
+@media (hover: hover) {
+  .sealed-shelf .seal-filters button:enabled:hover, .sealed-shelf li:hover { border-color: #eec986; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .sealed-shelf .deck-title { margin-top: 8px; }
+  .sealed-shelf .hideout-muted { margin-bottom: 6px; }
+  .sealed-shelf summary { padding-block: 6px; }
+  .sealed-shelf ul { gap: 6px; margin-top: 8px; }
 }
