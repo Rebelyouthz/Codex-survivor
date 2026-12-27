@@ -767,10 +767,16 @@ export class HideoutPanel {
         this.shown = now
         const box = target.getBoundingClientRect(),
           frame = this.root.getBoundingClientRect()
-        // Only the page inside the house moves. scrollIntoView would push the whole screen as well.
-        if (box.top < frame.top + 90 || box.bottom > frame.bottom - 12)
+        // Centre a short quest row in the space actually left by the pinned
+        // instructions. Fall back to the control when the whole row cannot fit.
+        const pinned = this.station === 'hearth' && !card.parentElement?.contains(target)
+        const top = pinned ? card.getBoundingClientRect().bottom + 6 : frame.top + 90
+        const bottom = frame.bottom - (pinned ? 6 : 12)
+        const row = pinned ? target.closest('.hideout-item')?.getBoundingClientRect() : undefined
+        const focus = row && row.height <= bottom - top + 8 ? row : box
+        if (focus.top < top || focus.bottom > bottom)
           this.root.scrollBy({
-            top: box.top + box.height / 2 - (frame.top + frame.height * 0.6),
+            top: focus.top + focus.height / 2 - (pinned ? (top + bottom) / 2 : frame.top + frame.height * 0.6),
             behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
           })
       }

@@ -1,6 +1,25 @@
 # Zero Point Recalled · Plan och spelversion
 
-## Plan 3.0 · Genomförandet återstår
+## Plan 3.0 · Bossar, läger och valv
+
+### B · Kampanjstrider
+
+- `223ee0e` behåller det aktiva avslutningsmomentet vid en miss. Vid högst 5 % liv stannar kampen tills spelaren har gjort avslutet. En miss ger mer tid vid nästa försök hos kartväktarna. Deras extra koppling kräver att båda momenten klaras inom tiden. Grundbytet delas ut en gång. Övning och ändlöst läge har kvar sina egna regler.
+- `c31a7cc` ger Ringbreaker ett låst språng efter ett undviket kast. En missad landning utan träff från följdvågen ger 30 extra simuleringstick för motanfall. Vid 25 % liv får de tre första kartväktarna klubbslag, korseld respektive två passager genom återvändande is. Den pågående attacken avslutas först. Bockfot och Solportens kung behåller sina egna attacksekvenser.
+- Repetitionsscenen i Chromium visade att yttre stenar kunde skymma axelslaget i porträtt. Kameran väljer nu de sju bortre stenparen i samma geometri. Testet `ringSightlines.test.ts` skickar tre siktstrålar från var och en av 96 vinklar. Alla fyra trycken provades i 393 × 852 och 852 × 393. Benkungens lösa kedja är borta.
+- För att jämföra med `86c97c5`, kör `MAP=1 PROFILES=first,ready,hearth,veteran PILOTS=expert node scripts/pacing.mjs 6`. På fröna 101–106 nådde fem av sex lägerprofiler kartväktaren före ändringen och sex av sex efteråt. Fyra vann i vardera serien. Veteranerna vann sex av sex i båda. Profilen `ready` nådde trappvakten fem gånger, besegrade honom två gånger och nådde aldrig kartväktaren i någon av serierna. Granska den övergången med människor innan svårigheten justeras igen. Urvalet är litet och simulerat.
+
+### C · Gläntan och sidolederna
+
+- Nio fullt utbyggda hus utan träningsvarianter gick från 94 842 till 85 640 trianglar i den fasta geometrin. Båda använder 33 materialgrupper. Smedjans siktlinje, städet, fönstren, kvarnrampen och eldstaden har justerats i de befintliga modellerna.
+- Alla 13 vägvisare och tre lås provades i Chromium vid 320 × 568, 390 × 844, 568 × 320 och 852 × 393. De uppmätta låskontrollerna var minst 44 × 44 CSS-pixlar. Den första belöningen får plats under den fästa guiden. Låsen behåller samma kontroller vid vridning.
+- I den isolerade vyn av valvbågen gick ritanropen från 14 till 13 med stängd port och från 12 till 11 med öppen port. Eldarna använder samma geometri. Ett sigill skickar bara nya värden när tillståndet förändras.
+
+### Återstående verifiering
+
+På en riktig iPhone 16 behövs fortfarande kallstart, spel från kapseln till första bossen med registrerade bildtider, rotation under avslutet, kapitelbyte och återöppning med sparningen intakt. Simuleringar och lokala WebGL-prov ger inga besked om telefonens värme eller uthålliga bildfrekvens.
+
+## Plan 3.0 · Ursprungligt utgångsläge
 
 [En väg hem](README.md) utgår från `63f5029`. Sidoledernas justering av skydd och omladdning finns i den publicerade versionen. Typkontrollen och samtliga 963 ordinarie tester gick igenom. Det gäller spelkoden som planen utgår från. Balansförslagen och skisserna har egna prov i [testunderlaget](Zero-Point-Prov-v3.zip).
 

@@ -216,6 +216,21 @@ kbd { font: 600 10px var(--mono); background: #17241ccd; padding: 3px 4px; borde
 .modal-actions { display: flex; gap: 9px; justify-content: flex-end; flex-wrap: wrap; margin-top: 22px }
 .modal-content dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; color: #b5c5b8 }
 .modal-content dd { margin: 0 }
+/* Keep the clue and controls side by side through a rotation. */
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 500px) {
+  #modal .modal-content:has(.vault-dials) {
+    width: min(100%, 760px);
+    display: grid;
+    grid-template-columns: 1fr 1.12fr;
+    gap: 6px 12px;
+    align-items: center;
+    padding: 12px;
+  }
+  #modal .modal-content:has(.vault-dials) > :is(h2, p, .modal-actions) { margin: 0 }
+  #modal .modal-content:has(.vault-dials) > h2 { font-size: clamp(23px, 4.7vw, 34px) }
+  #modal .modal-content:has(.vault-dials) > p { font-size: 14px; line-height: 1.28 }
+  #modal .vault-dials { grid-area: 1 / 2 / 6 / 3 }
+}
 .settings-row { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-top: 1px solid var(--border) }
 input[type=range], input[type=checkbox] { accent-color: var(--accent) }
 .cards { display: grid; grid-template-columns: repeat(3,1fr); gap: 9px }

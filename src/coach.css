@@ -75,39 +75,22 @@
   background: linear-gradient(#ffe6a8, #e9b458);
 }
 /* Only opacity and transform move, so the glow costs no layout and no repaint of the page behind it. */
+/* A single outline stays inside the toolbar's scroll budget. Pulsing
+   the colour rather than the bounds keeps neighbouring actions still. */
 #camp .coach-here,
 .star-map.first-skill [data-learn]:not(:disabled) {
-  position: relative;
   outline: 2px solid #ffd684;
   outline-offset: 2px;
-  overflow: visible;
 }
-#camp .coach-here::after,
-.star-map.first-skill [data-learn]:not(:disabled)::after {
-  content: '';
-  position: absolute;
-  z-index: 1;
-  inset: -5px;
-  border: 3px solid #ffd684;
-  pointer-events: none;
-  animation: coach-ring 1.25s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+@media (prefers-reduced-motion: no-preference) {
+  #camp .coach-here,
+  .star-map.first-skill [data-learn]:not(:disabled) {
+    animation: coach-ring 1.25s ease-in-out infinite alternate;
+  }
 }
 @keyframes coach-ring {
-  from {
-    opacity: 0.95;
-    transform: scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: scale(1.09, 1.28);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  #camp .coach-here::after,
-  .star-map.first-skill [data-learn]:not(:disabled)::after {
-    animation: none;
-    opacity: 0.8;
-  }
+  from { outline-color: #bf873c }
+  to { outline-color: #ffecad }
 }
 /* The objective box says this where there is room for both. */
 #work #work-next {

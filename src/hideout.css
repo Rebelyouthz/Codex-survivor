@@ -334,20 +334,11 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: var(--interior, none) var(--interior-focus, 50% 50%) / cover no-repeat;
-  filter: blur(1.5px) saturate(1.1) brightness(0.78);
-  opacity: 0.78;
-  transform: scale(1.05);
-  transition: opacity 0.35s ease;
-}
-#camp.camp-screen::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: linear-gradient(180deg, #0a151700 0%, #0a1517a6 22%, #0a15178c 60%, #0a1517d0 100%),
-    linear-gradient(90deg, #0a1517b3, #0a151740 75%, #0a151780);
+  /* Paint the light falloff and interior together. No full-panel blur or magnified copy. */
+  background:
+    linear-gradient(180deg, #0b1c204d, #0b191dc7 24%, #081619dc),
+    linear-gradient(90deg, #071619aa, #07161924 80%),
+    var(--interior, none) var(--interior-focus, 50% 50%) / cover no-repeat;
 }
 #camp .camp-title {
   justify-content: flex-start;
@@ -385,7 +376,94 @@
   #camp .station-logo { width: 36px; height: 36px; }
   #camp .camp-title { min-height: 0; gap: 9px; align-items: center; }
 }
-#camp[data-station='hearth'] { --interior: url('/art/interiors/hearth.webp'); --interior-focus: 50% 62%; --seal: #ff9a4a66; }
+/* The hearth is also the first place a returning player sees. Keep the
+   action rail reachable on either side of the notch and above the home bar. */
+#camp[data-station='hearth'] {
+  --interior: url('/art/interiors/hearth.webp');
+  --interior-focus: 50% 62%;
+  --seal: #ff9a4a66;
+  max-width: calc(100% - env(safe-area-inset-right));
+  padding-left: env(safe-area-inset-left);
+}
+#camp[data-station='hearth'] .camp-title {
+  padding-top: max(8px, env(safe-area-inset-top));
+}
+#camp[data-station='hearth'] .camp-title button {
+  min-height: 44px;
+  min-width: 44px;
+}
+#camp[data-station='hearth'] .camp-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  padding-bottom: max(9px, env(safe-area-inset-bottom));
+}
+#camp[data-station='hearth'] .camp-footer button {
+  min-height: 44px;
+  padding-inline: 8px;
+  overflow-wrap: anywhere;
+}
+#camp[data-station='hearth'] .quest-group summary {
+  margin-block: 4px;
+  min-height: 44px;
+  padding: 14px 8px;
+}
+#camp[data-station='hearth'] .talent-banner {
+  margin-bottom: 5px;
+}
+#camp[data-station='hearth'] .talent-elsewhere,
+#camp[data-station='hearth'] [data-camp-action='talents'] {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 10px;
+  color: #ffebc1;
+  background: #04151873;
+}
+#camp[data-station='hearth'] .talent-banner > :first-child svg {
+  flex: none;
+  width: 38px;
+  height: 38px;
+}
+#camp[data-station='hearth'] .talent-banner strong {
+  font-size: 21px;
+  margin-top: 2px;
+  text-wrap: balance;
+}
+#camp[data-station='hearth'] .training > div {
+  line-height: 1.3;
+}
+#camp[data-station='hearth'] .training b {
+  white-space: nowrap;
+}
+#camp[data-station='hearth'] .training button,
+#camp[data-station='hearth'] .hideout-action {
+  min-height: 44px;
+}
+@media (max-height: 540px) {
+  /* The first claim scrolls into view automatically. Keep the tab bar and
+     its instruction visible while leaving the reward itself in reach. */
+  #camp[data-station='hearth'] .hideout-toolbar {
+    position: sticky;
+  }
+  #camp[data-station='hearth'] #hideout-panel {
+    scroll-padding-top: 50px;
+  }
+  #camp[data-station='hearth'] #hideout-panel:has(.coach) {
+    scroll-padding-top: 114px;
+  }
+  #camp[data-station='hearth'] .coach {
+    margin: 0;
+    padding: 4px 8px;
+    row-gap: 2px;
+  }
+  #camp[data-station='hearth'] .coach h3 {
+    font-size: 15px;
+  }
+  #camp[data-station='hearth'] .coach-medal {
+    width: 35px;
+    height: 35px;
+  }
+}
 #camp[data-station='home'] { --interior: url('/art/interiors/home.webp'); --interior-focus: 45% 55%; --seal: #d9a06666; }
 #camp[data-station='forge'] { --interior: url('/art/interiors/forge.webp'); --interior-focus: 40% 60%; --seal: #ff7a3a66; }
 #camp[data-station='shop'] { --interior: url('/art/interiors/shop.webp'); --interior-focus: 45% 50%; --seal: #e8c35a66; }

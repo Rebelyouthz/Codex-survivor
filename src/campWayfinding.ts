@@ -6,14 +6,14 @@ export { DEPARTURE, atDeparture } from './campDeparture.ts'
 
 type Place = { x: number; y: number }
 const landmarks = {
-  deploy: ['Expedition', 'Deploy', DEPARTURE.reach],
+  deploy: ['Expedition', 'Choose route', DEPARTURE.reach],
   skills: ['Skills', 'Learn', 1.1],
   reliquary: ['Reliquary', 'Inspect', 1.35],
   trader: ['Inez', 'Trade', 2.4],
 } as const
 export type CampDestination = Building | keyof typeof landmarks
 const actions: Record<Building, string> = {
-  hearth: 'Visit', home: 'Train', forge: 'Craft', questboard: 'Decode', stash: 'Equip',
+  hearth: 'Quests', home: 'Train', forge: 'Craft', questboard: 'Decode', stash: 'Equip',
   shop: 'Trade', hatchery: 'Tend', ripperdoc: 'Install', observatory: 'Research',
 }
 
@@ -64,8 +64,11 @@ export function signPosition(
     const below = Math.max(cy + 65, arrowY + 49)
     const left = Math.min(cx - 118, arrowX - 102)
     const right = Math.max(cx + 118, arrowX + 102)
-    if (goal.x < hero.x && left >= side) x = left
-    else if (goal.x >= hero.x && right <= width - side) x = right
+    // A 568 × 320 screen leaves only 141 px beside the arrow. Above the
+    // thumb controls a full-width plate still fits inside that margin.
+    const inset = short && y <= height - 165 ? 136 : side
+    if (goal.x < hero.x && left >= inset) x = left
+    else if (goal.x >= hero.x && right <= width - inset) x = right
     else if (above >= top && (goal.y <= hero.y || below > bottom)) y = above
     else if (below <= bottom && goal.y > hero.y) y = below
     else if (head >= top && arrowX - 102 >= side) { x = arrowX - 102; y = head }

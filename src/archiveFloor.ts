@@ -17,6 +17,15 @@ const vertex = /* glsl */ `
     vec4 p = vec4(position,1.);
     #ifdef SEAL
       state = signet;
+      #ifdef APRON
+        // Only a live target needs a wide warning band. Keep the passive
+        // contact shadow tight and avoid shading the empty floor outside it.
+        if (dot(floorAt,floorAt)>2.) {
+          float reach=max(1.46,signet.z+.32);
+          floorAt*=reach/2.4;
+          p.xz*=reach/2.4;
+        }
+      #endif
       p = instanceMatrix*p;
     #endif
     gl_Position=projectionMatrix*modelViewMatrix*p;
@@ -33,7 +42,9 @@ const engraving = /* glsl */ `
     return fract((n.x+n.y)*n.z);
   }
   float patina(vec2 p) {
-    return .82+.21*hash(floor(p*95.))+.11*sin(p.y*18.+sin(p.x*24.))+.09*hash(floor(p*17.));
+    // Fade tool marks before they alias at the overhead camera distance.
+    float fine=1.-smoothstep(.006,.021,edge);
+    return .925+.21*(hash(floor(p*64.))-.5)*fine+.08*sin(p.y*18.+sin(p.x*24.))+.09*hash(floor(p*17.));
   }
   vec3 brass(float a) {
     float gleam=pow(abs(cos(a-.94)),7.);
@@ -115,7 +126,7 @@ const settings = /* glsl */ `
   vec3 glow() {
     if (state.y<.5) return vec3(1.,.049,.016);
     if (state.y<1.5) return vec3(.064,.879,.732);
-    if (state.y<2.5) return vec3(1.,.594,.126);
+    if (state.y<2.5) return vec3(1.,.57,.1);
     return vec3(.86,.548,.158);
   }
 `
@@ -168,18 +179,24 @@ const glyph = /* glsl */ `
     if (state.z>1.) c+=gold*line(abs(r-.813)-.078,.027)*(.53+.33*sin(clock*5.));
     float d=rune(p);
     bool broken=state.y<.5;
-    float split=abs(p.x+p.y*.47+.059*sin(p.y*21.)+.037*sin(p.y*38.));
-    if(broken) d=max(d,.116-split);
+    float split=0.;
+    if (broken) {
+      split=abs(p.x+p.y*.47+.059*sin(p.y*21.)+.037*sin(p.y*38.));
+      d=max(d,.116-split);
+    }
     // Gold incised channel with a coloured glass core and a diffuse spill.
     c*=1.-line(d,.096);
     c+=gold*.79*line(d-.071,.014);
-    c+=jewel*(1.15*line(d,.042)+.36*exp(-14.*d))*breathe;
+    c+=jewel*(1.09*line(d,.047)+.36*exp(-14.*d))*breathe;
+    c+=vec3(.39,.46,.43)*line(d,.018);
     c+=jewel*(line(r-.555,.014)+.39*line(stud,.033));
     if (broken && r<.98) {
       c=mix(c,vec3(.017,.002,.001),line(split,.041));
       c+=jewel*(line(split,.013)+.28*exp(-18.*split));
     }
-    if(state.w>0.) c+=jewel*line(r-.876,.037)*step(fract(a/tau+1.),state.w);
+    // Chalk repairs fill on the seal. The two timed objectives instead
+    // show time on the boundary, where the character cannot obscure it.
+    if(broken && state.w>0.) c+=vec3(.17,1.,.72)*line(r-.876,.045)*step(fract(a/tau+1.),state.w);
     gl_FragColor=vec4(c,1.);
   `
 const halo = /* glsl */ `
@@ -187,12 +204,25 @@ const halo = /* glsl */ `
     float r=length(floorAt);
     edge=max(.005,.62*fwidth(r));
     float umbra=1.-smoothstep(1.05,1.43,r);
-    float dist=abs(r-state.z);
-    float marked=state.z>1.3 ? 1.:0.;
-    float light=marked*(line(dist,.035)+.49*exp(-dist*10.));
-    light+=.098*exp(-abs(r-1.09)*9.);
+    vec3 tint=glow();
+    float light=.105*exp(-abs(r-1.09)*9.);
+    if(state.z>1.3) {
+      float dist=r-state.z;
+      // The centre of the bezel is the tested radius, even as the leading
+      // glint rotates. Four cardinal cuts keep the unfilled arc legible.
+      float a=atan(floorAt.x,floorAt.y);
+      float hand=fract(a/tau+1.);
+      float left=step(state.w,hand);
+      float notch=line(repeatArc(a,4.),.049);
+      float ring=line(dist,.03+.026*notch);
+      float glowBand=exp(-abs(dist)*9.);
+      light+=(ring+.36*glowBand)*(.59+.61*left);
+      float tip=abs(hand-state.w);
+      light+=line(min(tip,1.-tip)*tau,.039)*line(dist,.088);
+      tint=mix(tint,vec3(1.,.88,.5),left*.52);
+    }
     float opacity=clamp(.92*umbra+light,0.,1.);
-    gl_FragColor=vec4(glow()*light*(.88+.12*sin(clock*4.)),opacity);
+    gl_FragColor=vec4(tint*light*(.92+.08*sin(clock*4.)),opacity);
   `
 
 function bezel() {
@@ -227,7 +257,7 @@ export class ArchiveSeals extends THREE.Group {
       geometry.setAttribute('signet', this.marks)
       const material = new THREE.ShaderMaterial({
         uniforms: { clock: this.clock },
-        defines: { SEAL: 1 },
+        defines: rim ? { SEAL: 1, APRON: 1 } : { SEAL: 1 },
         vertexShader: vertex,
         fragmentShader: engraving + settings + (rim ? halo : glyph) + finish,
         transparent: rim,
@@ -242,15 +272,21 @@ export class ArchiveSeals extends THREE.Group {
 
   sync(room: Passage, dt: number, player: { x: number; y: number }) {
     this.clock.value += dt
-    seals.forEach((s, i) => {
+    let dirty = false
+    for (let i = 0; i < seals.length; i++) {
+      const s = seals[i]
       const refuge = room.gust && i === room.target
       const mirror = room.lighting && i === room.mirror
       const broken = !room.wax[i]
       const mode = broken ? 0 : room.clear ? 3 : refuge || mirror ? 2 : 1
       const repairing = broken && Math.hypot(s.x - player.x, s.y - player.y) < 1.6
       const progress = refuge ? room.storm / 270 : mirror ? room.beam / 180 : repairing ? room.repair / 45 : 0
-      this.marks.setXYZW(i, i, mode, refuge ? 2 : mirror ? 1.55 : 0, progress)
-    })
-    this.marks.needsUpdate = true
+      const radius = Math.fround(refuge ? 2 : mirror ? 1.55 : 0)
+      if (this.marks.getX(i) === i && this.marks.getY(i) === mode &&
+          this.marks.getZ(i) === radius && this.marks.getW(i) === Math.fround(progress)) continue
+      this.marks.setXYZW(i, i, mode, radius, progress)
+      dirty = true
+    }
+    if (dirty) this.marks.needsUpdate = true
   }
 }

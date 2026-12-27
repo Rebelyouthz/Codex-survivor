@@ -26,6 +26,7 @@ type Options = {
   surface?: Surface
   jitter?: number
   shadow?: boolean
+  fibre?: Axis
 }
 
 function hash(n: number) {
@@ -34,7 +35,7 @@ function hash(n: number) {
 }
 
 /** A chiselled stone block with baked light and dark grain. */
-function rough(seed: number) {
+function rough(seed: number, bedded: boolean) {
   const geometry = new THREE.BoxGeometry(1, 1, 1, 4, 4, 4)
   const position = geometry.getAttribute('position')
   const colors = new Float32Array(position.count * 3)
@@ -53,6 +54,15 @@ function rough(seed: number) {
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
   geometry.computeVertexNormals()
+  // Keep the entire hewn silhouette. The underside of level masonry
+  // resting in soil or on a slab can never be seen through its bed.
+  if (bedded) {
+    const bottom = geometry.groups.find(group => group.materialIndex === 3)!
+    const indices = geometry.index!.array
+    indices.copyWithin(bottom.start, bottom.start + bottom.count)
+    geometry.clearGroups()
+    geometry.setIndex(new THREE.BufferAttribute(indices.subarray(0, indices.length - bottom.count), 1))
+  }
   return geometry
 }
 
@@ -135,7 +145,7 @@ const flameFragment = /* glsl */ `
     float wide = .60 * smoothstep(-.12, .16, p.y) * pow(max(0., 1.02 - p.y), .72);
     float body = 1. - abs(p.x) / max(.02, wide);
     float heat = body * 1.02 - p.y * .5 + (lick - .52) * (1.15 + 1.7 * p.y);
-    float shape = smoothstep(.0, .16, heat) * smoothstep(1., .86, at.y) * smoothstep(1., .82, abs(at.x));
+    float shape = smoothstep(.0, .16, heat) * (1. - smoothstep(.86, 1., at.y)) * (1. - smoothstep(.82, 1., abs(at.x)));
     if (shape < .004) discard;
     vec3 tone = mix(vec3(.42, .025, .002), vec3(1.05, .16, .012), smoothstep(.04, .3, heat));
     tone = mix(tone, vec3(1.45, .5, .055), smoothstep(.26, .6, heat));
@@ -163,7 +173,7 @@ export class Kit {
     this.built = built
     this.surfaces = {
       matte: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, map: detail('rock') }),
-      metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.62 }),
+      metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.39, metalness: 0.48 }),
       cloth: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }),
       glow: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
     }
@@ -204,6 +214,12 @@ export class Kit {
     const normal = g.getAttribute('normal'), uv = g.getAttribute('uv')
     const grain = surface === 'matte', offset = this.seed * .057
     const m = mesh.matrix.elements
+    // A single material still covers timber and masonry. Stretch the
+    // projected grain with the length of the board and show the sawn ends.
+    const fibre = grain && o.fibre
+    const sx = fibre === 'x' ? .23 : fibre ? 1.68 : .46
+    const sy = fibre === 'y' ? .23 : fibre ? 1.68 : .77
+    const sz = fibre === 'z' ? .23 : fibre ? 1.68 : .77
     const colors = new Float32Array(count * 3)
     for (let i = 0; i < count; i++) {
       const px = position.getX(i),
@@ -213,15 +229,18 @@ export class Kit {
       const ao = surface === 'glow' ? 1 : 0.6 + 0.4 * THREE.MathUtils.smoothstep(groundY, -0.05, 0.85)
       // The detail stays on the timber when the mill or hammer turns. Project
       // each face once, including roof tiles which have no authored UVs.
+      let cut = false
       if (grain) {
         const nx = Math.abs(normal.getX(i)), ny = Math.abs(normal.getY(i)), nz = Math.abs(normal.getZ(i))
         const side = nx > ny && nx > nz
-        uv.setXY(i, (side ? pz : px) * .46 + offset, (ny >= nx && ny >= nz ? pz : py) * .77 - offset)
+        uv.setXY(i, (side ? pz * (fibre ? sz : .46) : px * sx) + offset,
+          (ny >= nx && ny >= nz ? pz * sz : py * sy) - offset)
+        cut = fibre === 'x' ? nx > .96 : fibre === 'y' ? ny > .96 : fibre === 'z' && nz > .96
       }
-      const s = (shade ? shade.getX(i) : 1) * tint * ao / (grain ? EVEN : 1)
-      colors[i * 3] = base.r * s
-      colors[i * 3 + 1] = base.g * s
-      colors[i * 3 + 2] = base.b * s
+      const s = tint * ao / (grain ? EVEN : 1)
+      colors[i * 3] = base.r * s * (shade ? shade.getX(i) : 1) * (cut ? 1.47 : 1)
+      colors[i * 3 + 1] = base.g * s * (shade ? shade.getY(i) : 1) * (cut ? 1.33 : 1)
+      colors[i * 3 + 2] = base.b * s * (shade ? shade.getZ(i) : 1) * (cut ? 1.13 : 1)
     }
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     mesh.castShadow = o.shadow ?? surface !== 'glow'
@@ -233,6 +252,7 @@ export class Kit {
   }
 
   box(color: number, x: number, y: number, z: number, w: number, h: number, d: number, o?: Options) {
+    if (timber.has(color)) o = { ...o, fibre: w >= h && w >= d ? 'x' : h >= d ? 'y' : 'z' }
     return this.piece(new THREE.BoxGeometry(w, h, d), color, x, y, z, o)
   }
 
@@ -247,6 +267,7 @@ export class Kit {
     axis: Axis = 'y',
     o: Options & { r2?: number; seg?: number } = {},
   ) {
+    if (timber.has(color)) o = { ...o, fibre: axis }
     const g = new THREE.CylinderGeometry(o.r2 ?? r, r, h, o.seg ?? 8)
     if (axis === 'x') g.rotateZ(Math.PI / 2)
     if (axis === 'z') g.rotateX(Math.PI / 2)
@@ -254,7 +275,7 @@ export class Kit {
   }
 
   stone(color: number, x: number, y: number, z: number, w: number, h: number, d: number, o: Options = {}) {
-    const g = rough(this.seed * 13 + 7)
+    const g = rough(this.seed * 13 + 7, !o.rx && !o.rz && y - h / 2 <= .002)
     g.scale(w, h, d)
     return this.piece(g, color, x, y, z, o)
   }
@@ -447,6 +468,8 @@ const C = {
   cyan: 0x7ff3e4,
 }
 
+const timber = new Set([C.log, C.logDark, C.plank, C.plankLight, C.beam, 0x7a3a2a, 0x6c3224])
+
 // One construction piece per course. Offset alternate rows by half a tile,
 // clip the exposed corners and darken the edge that tucks under the next row.
 function shingles(width: number, run: number, row: number, side: number, along: 'x' | 'z') {
@@ -460,12 +483,17 @@ function shingles(width: number, run: number, row: number, side: number, along: 
     const lip = run / 2 + hash(seed) * 0.028
     const heel = -run / 2 - 0.04
     const light = 0.74 + hash(seed + 13) * 0.47
+    const weather = hash(seed + 67) - .5
     const outline = [[l, heel], [l, lip - 0.048], [l + 0.042, lip], [r - 0.033, lip], [r, lip - 0.04], [r, heel]]
     const vertex = (j: number, under = false) => {
       const [x, z] = outline[j]
-      const tint = light * (under ? 0.28 : z === heel ? 0.64 : 1.16)
+      // Soot and rain collect at the sheltered head. The clipped toes
+      // catch the light; mineral streaks shift hue from tile to tile.
+      const toe = j === 2 || j === 3
+      const tint = light * (under ? .23 : z === heel ? .45 : toe ? 1.33 : .94)
+      const cool = z === heel ? .22 : 0
       pos.push(x, under ? 0 : z === heel ? 0.054 : 0.093, z)
-      shade.push(tint, tint, tint)
+      shade.push(tint * (1 - cool + .19 * weather), tint, tint * (1 + cool - .43 * weather))
     }
     for (let j = 1; j < 5; j++) {
       vertex(0); vertex(j); vertex(j + 1)
@@ -598,7 +626,16 @@ function window(k: Kit, x: number, y: number, z: number, w: number, h: number, l
   const a = Math.cos(ry),
     b = Math.sin(ry)
   const at = (u: number, v: number): [number, number] => [x + u * a + v * b, z - u * b + v * a]
-  k.box(lit ? glow : 0x22302f, ...xyz(at(0, 0), y), w, h, 0.05, { ry, surface: lit ? 'glow' : 'metal' })
+  const pane = k.box(lit ? glow : 0x22302f, ...xyz(at(0, 0), y), w, h, 0.05, { ry, surface: lit ? 'glow' : 'metal' })
+  if (lit) {
+    // At night the interior lamp is below eye level. Bake the falloff
+    // into the glass so it remains visible outside the mobile lamp pool.
+    const { color, position } = pane.geometry.attributes
+    for (let i = 0; i < color.count; i++) {
+      const t = position.getY(i) / h + .5
+      color.setXYZ(i, color.getX(i) * (1.18 - .44*t), color.getY(i) * (1.4 - .99*t), color.getZ(i) * (1.5 - 1.25*t))
+    }
+  }
   for (const s of [-1, 1]) k.box(C.beam, ...xyz(at((s * w) / 2, 0.03), y), 0.07, h + 0.1, 0.08, { ry })
   for (const s of [-1, 1]) k.box(C.beam, ...xyz(at(0, 0.03), y + (s * h) / 2), w + 0.1, 0.07, 0.08, { ry })
   k.box(C.beam, ...xyz(at(0, 0.04), y), 0.04, h, 0.04, { ry })
@@ -608,12 +645,43 @@ function xyz([x, z]: [number, number], y: number): [number, number, number] {
   return [x, y, z]
 }
 
+/** One irregular patch, with a scorched heart and a rim that sinks into
+ * the meadow. The ash, stone contact and coal glow share its existing draw. */
+function fireBed() {
+  const pos: number[] = [0,.025,0], tone: number[] = [.36,.13,.06], faces: number[] = []
+  const segments = 52
+  const bands = [
+    [.69, .025, 1.16, .43, .14],
+    [.97, .019, .43, .34, .29],
+    [1.32, .017, 1.17, 1.03, .86],
+    [1.86, .012, 1.22, 1.39, .87],
+    [2.43, -.064, 1.94, 2.26, 1.27],
+  ]
+  for (const [j, [radius, y, red, green, blue]] of bands.entries()) {
+    for (let i = 0; i < segments; i++) {
+      const angle = 2 * Math.PI * i / segments
+      const drift = Math.sin(angle * 5 + .31) * .039 + Math.sin(angle * 8) * .024 + (hash(i + 8) - .5) * .064
+      const r = radius * (1 + drift * (.32 + .17 * j))
+      const light = .81 + .38 * hash(i * 71 + j)
+      pos.push(r * Math.sin(angle), y, r * Math.cos(angle))
+      tone.push(red * light, green * light, blue * light)
+      const a = 1 + j * segments + i, b = 1 + j * segments + (i + 1) % segments
+      if (j === 0) faces.push(0, a, b)
+      else faces.push(a - segments, a, b, a - segments, b, b - segments)
+    }
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3))
+  geo.setIndex(faces)
+  geo.computeVertexNormals()
+  return geo
+}
+
 /** The camp fire at the heart of the hideout. */
 function hearth(k: Kit) {
   if (k.stage(1)) {
-    const g = new THREE.CircleGeometry(2.3, 28).rotateX(-Math.PI / 2)
-    k.piece(g, 0x55493a, 0, 0.018, 0, { jitter: 0, shadow: false })
-    k.piece(new THREE.CircleGeometry(0.8, 18).rotateX(-Math.PI / 2), 0x2c2622, 0, 0.026, 0, { shadow: false })
+    k.piece(fireBed(), 0x55493a, 0, 0, 0, { jitter: 0, shadow: false })
     for (let i = 0; i < 9; i++) {
       const a = i * 2.4
       const r = 1.5 + hash(i) * 0.7
@@ -635,8 +703,20 @@ function hearth(k: Kit) {
     for (let i = 0; i < 38; i++) {
       const a = i * 2.4, r = Math.sqrt(i / 38) * .625
       const chip = new THREE.IcosahedronGeometry(.11 + hash(i)*.07)
-      chip.scale(1,.51,1.15)
-      k.piece(chip, [0xff7714,0x651e15,0xffac23,0xa1260d,0x341e19][i%5],
+      const points = chip.getAttribute('position')
+      const colour = new Float32Array(points.count * 3)
+      // The centre of a coal glows through cracks in a cooler broken crust.
+      const heat = .68 + .45 * hash(i + 37)
+      for (let j = 0; j < points.count; j++) {
+        const crust = THREE.MathUtils.smoothstep(points.getY(j) + points.getX(j) * .32, -.05, .115)
+        const ember = heat * (1 - .93 * crust)
+        colour[j * 3] = ember + .032
+        colour[j * 3 + 1] = ember * ember + .041
+        colour[j * 3 + 2] = .37 + .86 * ember
+      }
+      chip.setAttribute('color', new THREE.BufferAttribute(colour, 3))
+      chip.scale(1, .53, 1.15)
+      k.piece(chip, i % 3 ? 0xff7116 : 0xe93512,
         Math.sin(a)*r,.062+hash(i+55)*.067,Math.cos(a)*r,{surface:'glow',ry:a})
     }
     for (let i = 0; i < 6; i++) {
@@ -654,13 +734,15 @@ function hearth(k: Kit) {
     k.light(0xff9d55, 31, 12, 0, 0.61, 0, 0.35)
     // Cooking tripod with a kettle.
     for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2 + 0.4
-      k.cyl(C.beam, Math.sin(a) * 0.5, 0.72, Math.cos(a) * 0.5, 0.025, 1.5, 'y', {
-        rx: Math.cos(a) * 0.36,
-        rz: -Math.sin(a) * 0.36,
+      const a = (i / 3) * Math.PI * 2 + Math.PI / 3
+      // Meet at the hook above the kettle and plant each foot outside the coals.
+      const x = Math.sin(a) * .83, z = Math.cos(a) * .83, length = Math.hypot(.83, 1.43)
+      k.cyl(C.beam, x/2, .735, z/2, .035, length, 'y', {
+        rx: Math.atan2(-z, 1.43),
+        rz: Math.asin(x / length),
       })
     }
-    k.cyl(C.iron, 0, 1.06, 0, 0.008, 0.36, 'y', { surface: 'metal' })
+    k.cyl(C.iron, 0, 1.249, 0, .016, .426, 'y', { surface: 'metal' })
     k.cyl(0x26262a, 0, 0.78, 0, 0.16, 0.2, 'y', { r2: 0.19, seg: 12, surface: 'metal' })
     k.ring(C.brass,0,.883,0,.184,.023,{surface:'metal',rx:Math.PI/2})
     k.cyl(0x9c461c,0,.887,0,.165,.009,'y',{seg:12})
@@ -747,7 +829,12 @@ function cabin(k: Kit, w: number, d: number) {
     for (const sign of [-1, 1]) {
       const cut = { rz: -sign * 0.64 }
       k.box(C.beam, loft + sign * 0.414, 3.18, -1.02, 1.06, 0.13, 1.54, cut)
-      k.box(0x536953, loft + sign * 0.44, 3.24, -1.02, 1.08, 0.055, 1.56, cut)
+      // Overlapping copper-green courses follow the dormer pitch.
+      for (let row = 0; row < 3; row++) {
+        const travel = (row - 1) * .36
+        k.piece(shingles(1.56, .36, row, sign, 'z'), 0x426658,
+          loft + sign * (.44 + Math.cos(.64) * travel), 3.199 - Math.sin(.64) * travel, -1.02, cut)
+      }
       k.box(0x466459, loft + sign * 0.53, 2.66, -1.61, 0.23, 0.57, 0.07)
     }
     window(k, loft, 2.67, -1.616, 0.7, 0.54, k.built >= 4, Math.PI)
@@ -767,13 +854,11 @@ function cabin(k: Kit, w: number, d: number) {
     k.cyl(0x201b1a, w / 2 + 0.25, chimneyTop + 0.31, -0.3, 0.162, 0.01)
     // Plank door, swung half open.
     k.box(C.plank, -0.55 + 0.3, base + 0.86, d / 2 + 0.26, 0.85, 1.7, 0.07, { ry: -1.0 })
-    window(k, 1.25, base + 0.96, d / 2 - 0.02, 0.56, 0.56, false)
-    window(k, -w / 2 + 0.02, base + 0.96, 0, 0.62, 0.56, false, Math.PI / 2)
+    window(k, 1.25, base + 0.96, d / 2 + 0.01, 0.56, 0.56, k.built >= 4)
+    window(k, -w / 2 - 0.01, base + 0.96, 0, 0.62, 0.56, k.built >= 4, -Math.PI / 2)
   }
   if (k.stage(4)) {
     // Lit windows, a lantern, a bed, a table and the hearth inside the chimney.
-    window(k, 1.25, base + 0.96, d / 2 + 0.01, 0.56, 0.56, true)
-    window(k, -w / 2 - 0.01, base + 0.96, 0, 0.62, 0.56, true, Math.PI / 2)
     k.box(C.ember, w / 2 - 0.2, base + 0.35, -0.3, 0.1, 0.3, 0.42, { surface: 'glow' })
     k.box(C.beam, -w / 2 + 0.72, base + 0.3, -d / 2 + 0.62, 1.05, 0.26, 0.7)
     k.box(0xd8d0bd, -w / 2 + 0.72, base + 0.48, -d / 2 + 0.62, 0.98, 0.1, 0.64, { surface: 'cloth' })
@@ -849,12 +934,15 @@ function forge(k: Kit, w: number, d: number) {
     // Two open end frames carry the roof. Nothing crosses the working bay
     // between the trip hammer and the anvil on the approach from the brook.
     const back = -d / 2 + 0.15
-    for (const z of [back, 0]) k.box(C.beam, 0, post + 0.12, z, w + 0.1, 0.24, 0.26)
+    k.box(C.beam, 0, post + .12, back, w + .1, .24, .26)
+    // Keep the front tie above the smith's line of work. It joins the
+    // existing kingposts immediately beneath the ridge.
+    k.box(C.logDark, 0, post + .895, 0, w + .1, .21, .24)
     for (const side of [-1, 1]) {
       const x = side * (w / 2 - 0.15)
       for (const z of [back, 0]) {
         k.box(C.beam, x, post / 2 + 0.12, z, 0.24, post, 0.24)
-        k.box(C.beam, x - side * 0.32, post - 0.2, z, 0.77, 0.12, 0.12, { rz: side * 0.78 })
+        k.box(C.beam, x - side * .32, post + (z === 0 ? .54 : -.2), z, .86, .12, .12, { rz: -side * .78 })
         k.box(C.iron, x, 0.34, z, 0.29, 0.28, 0.29, { surface: 'metal' })
       }
       k.box(C.beam, x, post + 0.12, back / 2, 0.26, 0.24, -back + 0.62)
@@ -922,7 +1010,16 @@ function forge(k: Kit, w: number, d: number) {
     k.embers(fx, 1.16, mouth, 0.2, 7)
     for (let i = 0; i < 9; i++) {
       const s = Math.max(0.5, 1.1 - i * 0.09)
-      k.box(i % 2 ? 0x7a3f30 : 0x6b3628, fx, 1.6 + i * 0.36, fz - 0.15, s, 0.36, Math.max(0.5, 0.8 - i * 0.05))
+      const clay = i === 0 ? 0x47241d : i % 2 ? 0x7a3f30 : 0x6b3628
+      const depth = Math.max(.5, .8 - i * .05)
+      if (i < 3) {
+        const seam = i % 2 ? -.11 : .11
+        for (const side of [-1, 1]) {
+          const width = s * .5 - side * seam
+          k.box(side < 0 ? clay : 0x603326, fx + seam + side * width * .5, 1.6 + i * .36,
+            fz - .15, width - .012, .354, depth)
+        }
+      } else k.box(clay, fx, 1.6 + i * .36, fz - .15, s, .36, depth)
     }
     k.box(0x3a2a24, fx, 1.6 + 8 * 0.36 + 0.22, fz - 0.15, 0.62, 0.1, 0.62)
     k.smoke(fx, 1.6 + 8 * 0.36 + 0.3, fz - 0.15, 0x77736d, 7, 3)
@@ -941,8 +1038,9 @@ function forge(k: Kit, w: number, d: number) {
     k.cyl(0x6a4a30, ax, 0.32, az, 0.3, 0.5, 'y', { seg: 10 })
     k.box(C.iron, ax, 0.62, az, 0.3, 0.12, 0.22, { surface: 'metal' })
     k.box(C.iron, ax, 0.72, az, 0.18, 0.12, 0.16, { surface: 'metal' })
-    k.box(0x4b4e52, ax, 0.84, az, 0.56, 0.12, 0.2, { surface: 'metal' })
-    k.cyl(0x4b4e52, ax + 0.4, 0.84, az, 0.085, 0.26, 'x', { r2: 0.01, surface: 'metal', rz: -Math.PI / 2 })
+    k.box(0x82858a, ax, 0.84, az, 0.56, 0.12, 0.2, { surface: 'metal' })
+    // The local +Y cap of an X cylinder faces left, into the anvil.
+    k.cyl(0x798188, ax + 0.4, 0.84, az, 0.01, 0.26, 'x', { r2: 0.085, surface: 'metal' })
     // A billet cooling from the struck end, laid across the polished face.
     k.box(0x919597, ax, 0.907, az + 0.076, 0.53, 0.017, 0.035, { surface: 'metal' })
     for (const [i, tint] of [0x582921, 0xb43917, 0xff6617, 0xffbc41].entries())
@@ -976,6 +1074,7 @@ function forge(k: Kit, w: number, d: number) {
     barrel(k, fx + 1.0, 0.14, fz + 1.05, 0.25, 0.65, 0x1f3e44)
     k.cyl(0x8f8a80, w / 2 - 0.7, 0.62, 0.9, 0.34, 0.1, 'x', { seg: 16 })
     for (const s of [-1, 1]) k.box(C.beam, w / 2 - 0.7 + s * 0.12, 0.34, 0.9, 0.06, 0.6, 0.08)
+    for (const x of [-.24, 1.44]) k.box(C.logDark, x, 1.14, -d / 2 + .34, .093, .73, .118)
     k.box(C.plank, 0.6, 1.45, -d / 2 + 0.42, 1.8, 0.1, 0.06)
     for (let i = 0; i < 6; i++) {
       const x = -0.15 + i * 0.3
@@ -997,7 +1096,11 @@ function forge(k: Kit, w: number, d: number) {
     k.box(C.plank, w / 2 - 0.55, 0.88, -0.55, 0.8, 0.08, 1.2)
     for (const z of [-1.05, -0.05]) k.box(C.beam, w / 2 - 0.55, 0.44, z, 0.7, 0.86, 0.08)
     k.box(C.iron, w / 2 - 0.55, 0.99, -0.9, 0.18, 0.14, 0.12, { surface: 'metal' })
-    k.box(0x2d3033, w / 2 - 0.6, 0.94, -0.35, 0.36, 0.04, 0.12, { surface: 'metal' })
+    for (const dx of [-.062, .062])
+      k.box(0x909da2, w / 2 - .55 + dx, 1.075, -.9, .044, .044, .147, { surface: 'metal' })
+    k.box(0x414951, w / 2 - .6, .94, -.35, .36, .04, .12, { surface: 'metal' })
+    k.box(0xbcc4bb, w / 2 - .54, .972, -.383, .358, .028, .042, { surface: 'metal' })
+    k.box(0xa85932, w / 2 - .746, .947, -.241, .088, .048, .18, { ry: -.22 })
   }
 }
 
@@ -1090,9 +1193,10 @@ function shop(k: Kit, w: number, d: number) {
 function missionHouse(k: Kit, w: number, d: number) {
   const base = 0.4
   if (k.stage(1)) {
-    for (let i = 0; i < 2; i++)
-      footing(k, w + 0.2 - i * 0.1, d + 0.2 - i * 0.1, base - i * 0.12, i ? C.stone : C.stoneDark)
-    k.box(0x8b877c, 0, base, 0, w + 0.1, 0.06, d + 0.1)
+    // Seat a pale sill on the exposed masonry. A second, narrower footing
+    // inside the first used to show through it along the same joints.
+    footing(k, w + .2, d + .2, base - .048, C.stoneDark)
+    k.box(0x8b877c, 0, base - .02, 0, w + .14, .10, d + .14)
     for (let i = 0; i < 2; i++) k.stone(C.stone, -0.5, 0.1 + i * 0.12, d / 2 + 0.3 - i * 0.18, 1.0, 0.2, 0.36)
   }
   const wall = 2.25
@@ -1118,8 +1222,8 @@ function missionHouse(k: Kit, w: number, d: number) {
       k.box(C.beam, s * (w / 2 - 0.02), base + 0.6, -d / 4, 0.12, 1.25, 0.12, { rx: s * 0.7 })
       k.box(C.beam, w / 4 + 0.35, base + 1.65, -d / 2 + 0.02, 0.12, 1.2, 0.12, { rz: s * 0.65 })
     }
-    window(k, w / 2 - 0.75, base + 1.45, d / 2 + 0.01, 0.72, 0.6, false)
-    window(k, -w / 2 - 0.01, base + 1.45, -0.1, 0.62, 0.55, false, Math.PI / 2)
+    window(k, w / 2 - 0.75, base + 1.45, d / 2 + 0.02, 0.72, 0.6, k.built >= 3, 0, 0x9ff3e0)
+    window(k, -w / 2 - 0.02, base + 1.45, -0.1, 0.62, 0.55, k.built >= 3, -Math.PI / 2)
     k.box(0x3f2a1e, -0.45, base + 0.95, d / 2 - 0.02, 0.7, 1.75, 0.06)
     roof(k, { w, d, eave: base + wall, pitch: 0.68, overhang: 0.35, along: 'z', color: C.slate, gable: C.plaster })
   }
@@ -1154,9 +1258,6 @@ function missionHouse(k: Kit, w: number, d: number) {
     for (let i = 0; i < 3; i++)
       k.box(0xc8352c, bx - 0.25 + i * 0.25, by + 0.02, bz + 0.05, 0.42, 0.012, 0.01, { rz: (i - 1) * 0.5 })
     lantern(k, -0.05, base + 1.95, d / 2 + 0.12)
-    // Lit window and the radio's teal glow.
-    window(k, w / 2 - 0.75, base + 1.45, d / 2 + 0.02, 0.72, 0.6, true, 0, 0x9ff3e0)
-    window(k, -w / 2 - 0.02, base + 1.45, -0.1, 0.62, 0.55, true, Math.PI / 2)
     k.box(C.plank, 0.2, base + 0.75, -0.3, 1.2, 0.06, 0.8)
     k.box(0xd9c79a, 0.2, base + 0.79, -0.3, 1.0, 0.01, 0.62, { surface: 'cloth' })
     k.box(0x2c3a3a, -w / 2 + 0.5, base + 0.95, -d / 2 + 0.4, 0.5, 0.3, 0.3, { surface: 'metal' })
@@ -1203,7 +1304,15 @@ function storage(k: Kit, w: number, d: number) {
       for (const z of [-d / 2 + 0.2, 0, d / 2 - 0.2]) k.stone(C.stone, x, 0.12, z, 0.34, 0.24, 0.34)
     for (const x of [-w / 2 + 0.2, w / 2 - 0.2]) k.box(C.beam, x, deck - 0.1, 0, 0.16, 0.14, d)
     floor(k, w, d, deck - 0.01, C.plank, 9)
-    k.box(C.plank, 0, 0.16, d / 2 + 0.45, 1.5, 0.06, 0.9, { rx: 0.29 })
+    // Crossboards on the incline meet the wheel ruts in the yard.
+    const slope = .29
+    for (let i = 0; i < 6; i++) {
+      const along = (i - 2.5) * .15
+      k.box(i % 2 ? C.plank : C.plankLight, 0, .16 - Math.sin(slope) * along,
+        d / 2 + .45 + Math.cos(slope) * along, 1.5, .06, .146, { rx: slope })
+    }
+    for (const side of [-1,1])
+      k.box(C.logDark, side * .72, .192, d / 2 + .46, .068, .087, .926, { rx: slope })
     // Twin cart tracks spreading slightly as they leave the ramp.
     for (const side of [-1, 1])
       for (let i = 0; i < 5; i++)
@@ -1221,7 +1330,8 @@ function storage(k: Kit, w: number, d: number) {
         const [x, z] = fx(s)
         k.box(i % 2 ? barn : 0x6c3224, x, deck + wall / 2, z, len / n - 0.01, wall, 0.06, { ry })
         if (i % 2 === 0)
-          k.box(0x4e2419, x, deck + wall / 2, z + (ry ? 0 : Math.sign(z) * 0.04), 0.06, wall, 0.04, { ry })
+          k.box(0x4e2419, x + (ry ? Math.sign(x) * .04 : 0), deck + wall / 2,
+            z + (ry ? 0 : Math.sign(z) * .04), .06, wall, .04, { ry })
       }
     }
     boards(w, (s) => [s, -d / 2 + 0.03])
@@ -1298,8 +1408,8 @@ function storage(k: Kit, w: number, d: number) {
     k.box(0x402523, 0, top + lowRise * 0.6, d / 2 + 0.01, 0.6, 0.82, 0.04)
     for (let i=0;i<5;i++) k.box(i%2 ? C.beam : C.log, .107*(i-2),top+lowRise*.6,d/2+.036,.1,.79,.05)
     for (const y of [.398,1.054]) k.box(C.plankLight,0,top+y,d/2+.081,.61,.075,.05)
-    k.box(C.beam, 0, top + lowRise + upRise - 0.15, d / 2 + 0.4, 0.14, 0.14, 1.0)
-    k.cyl(0xa58e5e, 0, top + lowRise - 0.2, d / 2 + 0.8, 0.012, 1.0, 'y')
+    k.box(C.log, 0, top + lowRise + upRise - 0.15, d / 2 + 0.4, 0.14, 0.14, 1.0)
+    k.cyl(0xd0a868, 0, top + lowRise - 0.2, d / 2 + 0.8, 0.018, 1.0, 'y')
     k.ring(C.iron, 0, top + lowRise - 0.74, d / 2 + 0.8, 0.06, 0.015, { surface: 'metal', ry: Math.PI / 2 })
   }
   if (k.stage(3)) {
@@ -1331,7 +1441,13 @@ function storage(k: Kit, w: number, d: number) {
     // A filled pair of flour sacks waiting for collection, tucked into the
     // open bay so the western lockbox and eastern transmission remain clear.
     for (const [x,z,height] of [[-.397,d/2-.148,.67],[.13,d/2+.123,.49]]) {
-      k.ball(0xb8935c,x,deck+height*.48,z,.244,1,height*2.08,.966,{surface:'cloth'})
+      const sack = k.ball(0xc29d69,x,deck+height*.48,z,.244,1,height*2.08,.966,{surface:'cloth'})
+      const { color, position } = sack.geometry.attributes
+      for (let j = 0; j < color.count; j++) {
+        const rim = position.getY(j) / height
+        const shade = .57 + .63 * THREE.MathUtils.smoothstep(rim, -.48, .27)
+        color.setXYZ(j, color.getX(j)*shade, color.getY(j)*shade, color.getZ(j)*shade)
+      }
       k.cyl(0xe1b981,x,deck+height,z,.081,.127,'y',{r2:.157})
       k.cyl(C.logDark,x,deck+height-.028,z,.116,.043)
       k.cyl(0x947348,x,deck+height+.064,z,.112,.01)

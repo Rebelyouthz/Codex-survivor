@@ -42,7 +42,7 @@ test('the walkable compass has just two draws, no shadow casters, and upward-fac
 
 test('the deployment sign is visible and clear of Liv from the hearth in both camera shots', () => {
   const pos = new T.Vector3(), hero = { x: 0, y: 1.6 }
-  for (const [w, h] of [[1366, 768], [1920, 1080], [844, 390], [640, 360], [390, 844], [375, 667], [320, 568]]) {
+  for (const [w, h] of [[1366, 768], [1920, 1080], [852, 393], [844, 390], [640, 360], [568, 320], [390, 844], [375, 667], [320, 568]]) {
     const camera = new T.PerspectiveCamera(54, w/h, 0.1, 160)
     for (const zoom of [16.8, 9.1 + 3.3 * (1 - T.MathUtils.smoothstep(w/h, 0.49, 1.03))]) {
       camera.position.set(0, zoom, 1.6 + zoom * 0.56)

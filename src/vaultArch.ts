@@ -27,8 +27,8 @@ void main(){
   float fold=cos(9.*p.x+1.6*cos(p.y*3.+time*1.4));
   float fog=(.78+.12*stream+.1*fold)*exp(-1.6*p.y);
   float rim=exp(-6.*inset);
-  vec3 colour=vec3(.008,.028,.045)+vec3(.03,.24,.21)*(rim+.16);
-  colour+=vec3(.22,.96,.78)*(fog+rim*.43)+vec3(.8,1.,.9)*pow(fog,3.);
+  vec3 colour=vec3(.002,.01,.024)+vec3(.03,.26,.23)*(rim+.045);
+  colour+=vec3(.22,.96,.78)*(fog+rim*.43)+vec3(.8,1.,.9)*fog*fog*fog;
   gl_FragColor=vec4(colour*open,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -45,7 +45,7 @@ void main(){
   float tip=1.-.08*sin(t*2.7);
   float fire=1.-smoothstep(.045,.1,abs(x)+pow(abs(h-.35),2.)*.23+.065*h);
   fire*=smoothstep(-.03,.14,h)*(1.-smoothstep(.62,tip,h));
-  vec3 c=vec3(1.,.28,.035)*haze*haze*.54+vec3(1.,.58,.1)*fire*1.8;
+  vec3 c=vec3(1.,.24,.022)*haze*haze*.49+mix(vec3(1.,.61,.14),vec3(1.,.14,.005),h)*fire*1.75;
   gl_FragColor=vec4(c,1.);
   #include <colorspace_fragment>
 }`
@@ -74,7 +74,18 @@ function put(parts: Batch, g: T.BufferGeometry, x: number,y: number,z: number, r
   const colour = new T.Color(shade)
   const p = geo.getAttribute('position')
   const rgb = new Float32Array(p.count*3)
-  for (let i=0; i<p.count; i++) colour.toArray(rgb,i*3)
+  // Bake the recesses and the warm reflection from the two fixed braziers.
+  // Local coordinates keep both mirrored leaves and their trim symmetrical.
+  const n = geo.getAttribute('normal')
+  for (let i=0; i<p.count; i++) {
+    const dx=Math.abs(p.getX(i))-1.86, dy=p.getY(i)-.98, dz=p.getZ(i)-.8
+    const light=Math.max(0,-dx*Math.sign(p.getX(i))*n.getX(i)-dy*n.getY(i)-dz*n.getZ(i))
+    const heat=light/((.3+dx*dx+dy*dy+dz*dz)**2)
+    const ambient=.85+.15*n.getY(i)+.08*n.getZ(i)
+    rgb[i*3]=colour.r*(ambient+.65*heat)
+    rgb[i*3+1]=colour.g*(ambient+.2*heat)
+    rgb[i*3+2]=colour.b*ambient
+  }
   geo.setAttribute('color',new T.BufferAttribute(rgb,3))
   parts.push(geo)
 }
@@ -104,7 +115,7 @@ export class VaultArch extends T.Group {
   private time = { value: 0 }
   private open = { value: 0 }
   private spill: T.Mesh
-  private seal = new T.MeshBasicMaterial({ color: 0x9e7547 })
+  private seal = new T.MeshBasicMaterial({ color: 0x9e7547, vertexColors: true })
   private mist = new T.Mesh(new T.PlaneGeometry(2*radius,spring+radius),new T.ShaderMaterial({
     uniforms: { time: this.time, open: this.open }, vertexShader, fragmentShader: threshold,
   }))
@@ -113,14 +124,14 @@ export class VaultArch extends T.Group {
     super()
     this.name = 'Vault threshold'
     const stone = weathered(new T.MeshStandardMaterial({ vertexColors:true, roughness:.88 }), {
-      map:'rock', span:1.04, own:true, relief:1.15,
+      map:'rock', span:2.15, own:true, relief:.66, grain:.8,
     })
     const brass = new T.MeshStandardMaterial({ color:0xf5c071, vertexColors:true, roughness:.42, metalness:.53, emissive:0x432207 })
     const flame = new T.ShaderMaterial({
       uniforms:{ time:this.time }, vertexShader, fragmentShader:torch,
       transparent:true, depthWrite:false, blending:T.AdditiveBlending,
     })
-    const masonry: Batch = [], gold: Batch = [], runes: Batch = []
+    const masonry: Batch = [], gold: Batch = [], runes: Batch = [], fires: Batch = []
     this.mist.position.set(0,(spring+radius)/2,-.41)
     this.add(this.mist)
     // Project the colour of the opening across the treads. No extra light
@@ -178,10 +189,7 @@ export class VaultArch extends T.Group {
       put(masonry,block(.55,.53,.56),bx,.26,.79,0,0x62584c)
       put(gold,new T.CylinderGeometry(.278,.127,.21,10),bx,.62,.795)
       put(gold,new T.TorusGeometry(.273,.028,5,14).rotateX(pi/2),bx,.729,.795)
-      const fire = new T.Mesh(new T.PlaneGeometry(1.48,1.48),flame)
-      fire.position.set(bx,.94,.86)
-      fire.rotation.x=-.57
-      this.add(fire)
+      fires.push(new T.PlaneGeometry(1.48,1.48).rotateX(-.57).translate(bx,.94,.86))
 
       // Solid, curved leaves slide into the jambs, taking each half of the seal.
       const leaf = new T.Group()
@@ -195,11 +203,11 @@ export class VaultArch extends T.Group {
       shape.absarc(0,spring,1.247,0,pi/2)
       shape.closePath()
       const door = new T.ExtrudeGeometry(shape,{ depth:.16, bevelEnabled:true, bevelThickness:.027, bevelSize:.024, bevelSegments:2 })
-      put(face,door,0,0,-.12,0,0x424e56)
+      put(face,door,0,0,-.12,0,0x263542)
       for (let i=0;i<4;i++) {
         const x=.184+i*.291
         const height=spring+Math.sqrt(radius*radius-x*x)-.25
-        put(face,block(.252,height,.098),x,height/2+.102,.077,0,i%2?0x515f66:0x68706e)
+        put(face,block(.252,height,.098),x,height/2+.102,.077,0,i%2?0x354854:0x445861)
       }
       put(trim,plate(.054,3.04,.05),.048,1.61,.14)
       put(trim,new T.TorusGeometry(.635,.056,6,24,pi).rotateZ(-pi/2),0,1.52,.157)
@@ -229,7 +237,16 @@ export class VaultArch extends T.Group {
     put(masonry,new T.CylinderGeometry(.352,.389,.15,16).rotateX(pi/2),0,crown,.586,0,0x384043)
     put(gold,new T.TorusGeometry(.35,.043,7,28),0,crown,.68)
     put(gold,new T.TorusGeometry(.266,.018,6,24),0,crown,.692)
-    put(runes,new T.OctahedronGeometry(.237).scale(.65,1.22,.72),0,crown,.7)
+    // Cut facets stay in the seal batch. Preserve value contrast even when
+    // the lock changes from dark brass to luminous glass.
+    const jewel=new T.OctahedronGeometry(.237).scale(.65,1.22,.72)
+    put(runes,jewel,0,crown,.7)
+    const rgb = jewel.getAttribute('color'), normal = jewel.getAttribute('normal')
+    for(let i=0; i<rgb.count; i++) {
+      const cut=.62-.34*normal.getX(i)+.31*normal.getY(i)
+      rgb.setXYZ(i,cut*.93,cut,cut)
+    }
+    bake(this,fires,flame)
     bake(this,masonry,stone,true)
     bake(this,gold,brass)
     bake(this,runes,this.seal)

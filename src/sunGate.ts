@@ -148,7 +148,14 @@ export async function openSunGate(
    #sun-gate .sunstick{margin:auto;box-shadow:inset 0 0 0 4px #07141788,inset 0 0 0 5px #a0dad531}
    #sun-gate .sunstick span{background:radial-gradient(circle,#67c7b9 8%,#234648 16%,#113339 58%,#967a43 64%,#312414 70%);border:1px solid #e6ca8c}
  }
- </style>
+  #sun-gate .star-dial{height:min(32vh,215px)}
+    @media(orientation:landscape) and (max-height:520px) and (min-width:500px){
+      #sun-gate .sunpanel:has(.star-dial){grid-template-columns:1fr 1fr;gap:8px;
+        padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right))}
+      #sun-gate .sunpanel>div:has(.star-dial){grid-area:1/2/5/3}
+      #sun-gate .star-dial{height:min(62vh,230px)}
+    }
+</style>
  <button class="sunexit" aria-label="Return to menu">×</button>
  <div class="sunhead"><small></small><small class="sunrate"></small><br><b></b><div></div><small class="sunsupply" role="status" hidden></small></div>
  <div class="sunclock" hidden></div>
