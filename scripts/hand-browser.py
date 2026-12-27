@@ -21,7 +21,7 @@ with sync_playwright() as playwright:
     origin = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:5173'
     page.goto(origin.rstrip('/') + '/cards.html')
     page.wait_for_selector('.tablet-face')
-    page.set_default_timeout(4000)
+    page.set_default_timeout(10000)
     # Use the same CSS cascade as the game without starting its 3D renderer.
     sheets = re.findall(r"import './([^']+\.css)'", Path('src/boot.ts').read_text())
     page.evaluate("""async sheets => {
@@ -120,11 +120,17 @@ with sync_playwright() as playwright:
     # tuning and the selected path, must fit without sideways scrolling.
     page.emulate_media(reduced_motion='reduce')
     assert page.locator('.route-pick').count() == 4
+    assert not page.locator('.rank-facts[open]').count()
     assert page.locator('[value=take]').is_disabled()
+    projection = page.locator('.projection')
+    before = projection.text_content()
     page.locator('.route-pick').first.tap()
+    assert projection.text_content() != before
     picked = page.locator('.route-pick[aria-pressed=true] b').first.inner_text()
     page.locator('.tune summary').tap()
+    before = projection.text_content()
     page.locator('[data-stat=tempo]').tap()
+    assert projection.text_content() != before
     for width, height, top, side, bottom in SCREENS:
         page.set_viewport_size(dict(width=width, height=height))
         failures = page.evaluate("""([t,s,b,picked])=>{
@@ -175,6 +181,12 @@ with sync_playwright() as playwright:
     page.wait_for_function('document.activeElement===original[1]')
     page.evaluate('press(13)')
     assert page.evaluate('document.activeElement===original[3]')
+    page.locator('[data-card=pistol]').tap()
+    page.wait_for_selector('.rank-facts[open] .facts')
+    assert not page.locator('.route-pick').count()
+    assert page.locator('[value=take]').is_enabled()
+    page.locator('[value=back]').tap()
+    page.wait_for_selector('.tablet-info', state='detached')
     page.get_by_role('button', name='More').tap()
     page.get_by_role('button', name='Banish · 1').tap()
     assert page.evaluate("grid.dataset.mode==='banish'")

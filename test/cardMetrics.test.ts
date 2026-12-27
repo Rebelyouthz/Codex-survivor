@@ -59,6 +59,13 @@ test('Meteor Shower compares the rank and each path separately, using tick-accur
   assert.equal(path('signature'), '3.09 → 3.54 m · +31% area')
   assert.equal(path('cycle'), '4.33 s → 3.98 s recovery')
   assert.equal(path('cycle', 0, 1), '4.2 s → 3.85 s recovery')
+  const tempo = { form: false, force: 0, tempo: 1 }
+  const tuned = (branch: 'cycle' | 'technique') => sim.tabletFacts(card, tempo, branch).flat().join(' ')
+  assert.match(tuned('cycle'), /4\.65 s → 3\.85 s/)
+  assert.match(sim.tabletMetric('meteor', 2, sim.quality.meteor + card.worth!, tempo, 'signature')!, /3\.54 m radius/)
+  assert.match(tuned('technique'), /for 1\.8 s/)
+  assert.equal(sim.pathRank('meteor', 'technique'), 0)
+  assert.equal(sim.allocation('meteor').tempo, 0)
   assert.notEqual(path('echo', 1), path('echo'))
   assert.match(path('echo'), /hit \+ [\d.]+ after 0.5 s/)
   const preview = parseFloat(cardMetric(card, {}, sim))

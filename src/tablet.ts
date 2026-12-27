@@ -59,6 +59,7 @@ export function rankTable(card: CardChoice, run: CombatSim, tuning: Tuning) {
 export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, button: HTMLButtonElement) {
   const dialog = document.createElement('dialog')
   dialog.className = 'refine tablet-info'
+  dialog.autofocus = true
   const title = button.querySelector('.tablet-name')!.textContent || card.title
   dialog.setAttribute('aria-label', title)
   dialog.style.setProperty('--tone', button.style.getPropertyValue('--rarity'))
@@ -71,7 +72,16 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
   const weapon = card.kind === 'manual' ? WEAPON_SPECS[card.id as WeaponId] : undefined
   const shape = formFor(card.id)
   const tuningNow = run.allocation(card.id)
+  const projection = (metric: string, draft?: Allocation) => {
+    const label = oneShot(card) ? 'On pick' : 'Rank ' + card.nextLevel
+    return line(label, metric || card.description) +
+      run.tabletFacts(card, draft, selected?.id).map(([k, v]) => line(k!, v!)).join('')
+  }
   const body = [
+    card.level && !oneShot(card)
+      ? line('Now · ' + card.level, cardMetric(card, tuning, run, true))
+      : card.id === 'vital' ? line('Now', cardMetric(card, tuning, run, true)) : '',
+    '<div class="projection"></div>',
     shape ? line(run.hasForm(card.id) ? 'Active form' : 'Rank 4 form', shape.title + ' · ' + shape.effect) : '',
     shape && card.level
       ? line(
@@ -84,13 +94,6 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
             (weapon ? '% rate' : '% cooldown'),
         )
       : '',
-    card.level && !oneShot(card)
-      ? line('Now · ' + card.level, cardMetric(card, tuning, run, true))
-      : card.id === 'vital' ? line('Now', cardMetric(card, tuning, run, true)) : '',
-    line(
-      oneShot(card) ? 'On pick' : 'Base rank ' + card.nextLevel,
-      row[0] || (card.kind === 'slot' ? slotLine(card.id, run) : cardMetric(card, tuning, run)) || card.description,
-    ),
     weapon
       ? line(
           'Base weapon',
@@ -113,7 +116,6 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
               : ''),
         )
       : '',
-    ...run.tabletFacts(card).map(([k, v]) => line(k!, v!)),
     pair
       ? line(
           'Fusion',
@@ -129,7 +131,7 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
         )
       : '',
     row.length > 1
-      ? '<h3>Future ranks</h3><p>Same rarity and current paths. Future bonuses and enemy defences are excluded.</p>' +
+      ? '<h3>Future ranks</h3><p>Same rarity and existing paths. Excludes this draft, future bonuses and enemy defences.</p>' +
         row
           .slice(1)
           .map((text, i) => line('Rank ' + (card.nextLevel + i + 1), text))
@@ -147,7 +149,7 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
   dialog.dataset.family = cardType(card)
   const rank = oneShot(card) ? 'On pick' : card.level ? 'Rank ' + card.level + ' → ' + card.nextLevel : 'New · Rank 1'
   dialog.innerHTML = `<div class="tablet-body">
-    <div class="tablet-overview" tabindex="0" autofocus>
+    <div class="tablet-overview" tabindex="0">
       <header><div class="tablet-heading">
         <small>${card.rarity} · ${families[cardType(card)]}</small>
         <h2>${title}</h2><span>${rank}</span></div></header>
@@ -161,22 +163,27 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
         <div class="path-list"></div><small class="path-key">↑ Offer first &nbsp; · &nbsp; × Exclude this run</small>
         <details class="alternates"><summary>Other available paths</summary><div></div></details>` : ''}
       ${draft ? '<details class="tune"><summary>Weapon tuning · ' + shape!.title + '</summary><div class="armoury"></div></details>' : ''}
-      <details><summary>Full stats, effects &amp; progression</summary>${body}</details>
+      <details class="rank-facts"${hasPaths ? '' : ' open'}><summary>Full stats, effects &amp; progression</summary>${body}</details>
     </section></div>
     <footer><button value="back">Back</button><button value="take">Take card</button></footer>`
   dialog.querySelector('header')!.prepend(button.querySelector('.tablet-socket')!.cloneNode(true))
   const confirm = dialog.querySelector<HTMLButtonElement>('[value=take]')!
   const list = dialog.querySelector<HTMLElement>('.path-list')
   const reset = dialog.querySelector<HTMLButtonElement>('[data-reset]')
+  const facts = dialog.querySelector('.projection')!
   const draw = () => {
-    if (!list || !reset) return
+    if (!list || !reset) {
+      facts.innerHTML = projection(after)
+      return
+    }
     menu = pathMenu(run, card)
     selected = menu.options.find(p => p.id === selected?.id)
     if (draft) {
       const quality = (run.quality[card.id] ?? 0) + (card.worth ?? 0)
       const tuned = run.tabletMetric(card.id, card.nextLevel, quality, draft, selected?.id)
       dialog.querySelector('.readout')!.innerHTML = changes(tuned ?? after)
-    }
+      facts.innerHTML = projection(tuned ?? after, draft)
+    } else facts.innerHTML = projection(after)
     const reserve = dialog.querySelector<HTMLDetailsElement>('.alternates')!
     reserve.hidden = !menu.remaining.length
     reserve.querySelector('div')!.innerHTML = menu.remaining.map(p =>

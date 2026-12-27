@@ -10835,9 +10835,9 @@ export class CombatSim {
       (this.calling === 'ember' ? 0.2 * this.pathRank('ember-gift', 'p4') : 0)
   }
 
-  tabletFacts(card: CardChoice): string[][] {
+  tabletFacts(card: CardChoice, draft?: Allocation, branch?: PathId): string[][] {
     const { id } = card
-    const view = this.tabletView(id, card.nextLevel, (this.quality[id] ?? 0) + (card.worth ?? 0))
+    const view = this.tabletView(id, card.nextLevel, (this.quality[id] ?? 0) + (card.worth ?? 0), branch, draft)
     if (card.kind === 'power') {
       if ((id === 'lodestar' || id === 'sunbee') && view.solarEclipse) return view.tabletEclipse().facts
       const power = id as SurvivorPowerId
@@ -10848,7 +10848,7 @@ export class CombatSim {
       }
       if (id === 'meteor') {
         const burn = 12 * (1 + 0.06 * this.pathRank('linger', 'p4')) * this.damageScale * this.affliction
-        facts.push(['Burn', value(burn) + ' damage/s for ' + value(this.meteorBurn()) + ' s · refreshes on hit'])
+        facts.push(['Burn', value(burn) + ' damage/s for ' + value(view.meteorBurn()) + ' s · refreshes on hit'])
       }
       return facts
     }
