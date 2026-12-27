@@ -474,3 +474,22 @@ dialog.path-atlas {
     filter: brightness(1.1) sepia(1) hue-rotate(-50deg) saturate(3);
   }
 }
+
+/* Keep the actual preset and the reason it adjusts together, even with a
+   second column or a short Safari viewport. */
+#modal-content[data-view='settings'] #graphics-setting {
+  min-height: 44px;
+  max-width: 62%;
+  min-width: min(9em, 60%);
+  color: #ffdfa5;
+  background: #0a2226;
+  border: 1px solid #b68b53;
+  border-radius: 6px;
+  font: 600 16px var(--display);
+}
+#modal-content[data-view='settings'] #graphics-help {
+  font: 400 13px/1.45 var(--body, system-ui);
+  color: #c5e1da;
+  padding: 4px 0 7px;
+  text-wrap: pretty;
+}

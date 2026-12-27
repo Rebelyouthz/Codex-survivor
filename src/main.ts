@@ -70,6 +70,7 @@ import {
   unpackScene,
   watchShadows,
 } from './graphics.ts'
+import { Phone16, phone16Screen, usePhone16 } from './phone16.ts'
 import { Between, Pace } from './between.ts'
 import { Gauge, readReport, reportMarkup, reportText, saveReport, type Scene as GaugeScene } from './gauge.ts'
 import { grades, artifactGate } from './coffer.ts'
@@ -186,6 +187,9 @@ const panel = element('hideout-panel')
 /** Asked every frame, so there is one list and not a new one each time. */
 const calmMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const compactGraphics = matchMedia('(any-pointer: coarse)').matches
+const matches16 = phone16Screen(navigator.userAgent, window.screen.width, window.screen.height,
+  window.devicePixelRatio, compactGraphics)
+let phone: Phone16 | undefined
 const narrator = new Narrator(audio, element('app'))
 narrator.enabled = settings.narrator
 narrator.follow(() => (modal.hidden ? null : modalContent.querySelector<HTMLElement>('#modal-heading')))
@@ -253,7 +257,7 @@ function resharpen(scale: number) {
     // Found again next time.
   }
 }
-let sharpness = sharpnessFor()
+const sharpness = sharpnessFor()
 const renderScale = () => (compactGraphics ? sharpness.scale : Math.min(window.devicePixelRatio || 1, 1.5))
 renderer.setPixelRatio(renderScale())
 rememberUnpacking(renderer.getContext() as WebGL2RenderingContext)
@@ -448,15 +452,18 @@ const backdrop = new Backdrop()
 function applyGraphics() {
   backdrop.refresh()
   const quality = settings.graphics
-  const scale = quality === 'low' ? 0.76 : quality === 'medium' ? 1 : quality === 'high' ? 1.8 : renderScale()
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, scale))
+  if (usePhone16(quality, matches16)) phone ??= new Phone16()
+  else phone = undefined
   renderer.shadowMap.enabled = quality !== 'low'
+  renderer.shadowMap.autoUpdate = true
+  renderer.shadowMap.needsUpdate = true
   // Half-size skins on phones: a creature is about 130 pixels tall there, and eleven full sets take 140 MB.
   actors.creatures.slim = actors.hunter.slim = compactGraphics && quality !== 'high'
-  actors.creatures.detail =
-    quality === 'low' ? 5 : quality === 'medium' ? 9 : quality === 'high' ? 22 : compactGraphics ? 7 : 15
-  actors.effects.density =
-    quality === 'low' ? 0.5 : quality === 'medium' ? 0.72 : compactGraphics && quality !== 'high' ? 0.83 : 1
+  actors.creatures.detail = phone?.tier.detail ??
+    (quality === 'low' ? 5 : quality === 'medium' ? 9 : quality === 'high' ? 22 : compactGraphics ? 7 : 15)
+  actors.effects.density = phone?.tier.effects ??
+    (quality === 'low' ? 0.5 : quality === 'medium' ? 0.72 : compactGraphics && quality !== 'high' ? 0.83 : 1)
+  resize()
 }
 const fieldView = new FieldView(scene, element('field-labels'))
 const weave = new WeaveTree(scene)
@@ -3666,27 +3673,28 @@ function showSettings(): void {
     <h2 id="modal-heading">Settings</h2>
     <div class="settings-desk">
       ${group(
+        'Picture',
+        `<label class="settings-row" for="graphics-setting">Graphics
+          <select id="graphics-setting" aria-describedby="graphics-help">
+            <option value="auto">Auto</option>
+            <option value="iphone16">iPhone 16</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+        </label><p class="settings-help" id="graphics-help" aria-live="polite"></p>`,
+        toggle('shake-setting', 'Camera shake'),
+        slider('blood-setting', 'Blood effects', 0, 1, 0.1),
+        toggle('gauge-setting', 'Show frame rate'),
+        readReport() ? '<button class="secondary gauge-open" data-action="gauge">How the last run ran</button>' : '',
+      )}
+      ${group(
         'Sound',
         toggle('sound-setting', 'Sound'),
         slider('music-setting', 'Music', 0, 1, 0.05),
         slider('effects-setting', 'Effects', 0, 1, 0.05),
         slider('voices-setting', 'Voices', 0, 1, 0.05),
         toggle('narrator-setting', 'Narrator'),
-      )}
-      ${group(
-        'Picture',
-        `<label class="settings-row" for="graphics-setting">Graphics quality
-          <select id="graphics-setting">
-            <option value="auto">Auto</option>
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-          </select>
-        </label>`,
-        toggle('shake-setting', 'Camera shake'),
-        slider('blood-setting', 'Blood effects', 0, 1, 0.1),
-        toggle('gauge-setting', 'Show frame rate'),
-        readReport() ? '<button class="secondary gauge-open" data-action="gauge">How the last run ran</button>' : '',
       )}
       ${group(
         'Controls',
@@ -3787,10 +3795,21 @@ function showSettings(): void {
     gaugeLine.hidden = !on
   })
   const graphics = element<HTMLSelectElement>('graphics-setting')
+  const explainGraphics = () => {
+    const help = element('graphics-help')
+    const preset = settings.graphics === 'auto' ? 'Auto · iPhone 16' : 'iPhone 16'
+    help.textContent = phone ? preset + ' · Targets 60 fps. Below 55, detail eases back and returns as play smooths out.'
+      : settings.graphics === 'auto' ? (compactGraphics ? 'Adapts resolution to your display and frame rate.' : 'Matches your display up to 1.5× resolution.')
+      : settings.graphics === 'low' ? 'Lower resolution and fewer effects. Dynamic shadows off.'
+      : settings.graphics === 'medium' ? 'Standard resolution with shadows and lighter effects.'
+      : 'Fixed high detail and shadows. May use more power.'
+  }
   graphics.value = settings.graphics
+  explainGraphics()
   graphics.onchange = () => {
     settings.graphics = graphics.value as typeof settings.graphics
     applyGraphics()
+    explainGraphics()
     writePreferences(settings)
   }
   narrator.once(narration.settings)
@@ -4186,6 +4205,7 @@ document.addEventListener('click', async (event) => {
             { ...heroKit(progression), weaponAmmo: hideout.loadedAmmo() },
             progression,
             settings.gauge,
+            !!phone,
           )
       })
       break
@@ -4450,14 +4470,19 @@ function resize(): void {
   if (!width || !height) return
   backdrop.refresh()
   const canvas = renderer.domElement
-  const ratio = renderer.getPixelRatio()
+  const quality = settings.graphics
+  const fixed = quality === 'low' ? 0.76 : quality === 'medium' ? 1 : quality === 'high' ? 1.8 : renderScale()
+  const dpr = window.devicePixelRatio || 1
+  const ratio = phone?.ratio(width, height, dpr) ?? Math.min(dpr, fixed)
   if (
+    renderer.getPixelRatio() === ratio &&
     width === canvasWidth &&
     height === canvasHeight &&
     canvas.width === Math.floor(width * ratio) &&
     canvas.height === Math.floor(height * ratio)
   )
     return
+  phone?.suspend()
   canvasWidth = width
   canvasHeight = height
   renderer.setDrawingBufferSize(width, height, ratio)
@@ -4557,7 +4582,6 @@ window.visualViewport?.addEventListener('scroll', unzoom)
 document.addEventListener('focusout', () => setTimeout(unzoom, 250))
 new ResizeObserver(scheduleResize).observe(game)
 applyGraphics()
-resize()
 updateMission()
 showBuild(menu)
 menuReady()
@@ -5415,6 +5439,7 @@ function frame(now: number): void {
     screen === 'menu' ||
     (panelOpen && document.querySelector('.star-map[open]'))
   ) {
+    phone?.suspend()
     gauge.rest()
     return
   }
@@ -5435,17 +5460,23 @@ function frame(now: number): void {
     }
   }
   if (yard) {
+    if (phone?.sample(frameTime)) applyGraphics()
+    renderer.shadowMap.autoUpdate = true
     yard.draw(renderer, camera.aspect, delta)
     gauge.rest()
     return
   }
-  if (settings.graphics === 'auto' && compactGraphics && !modalKind && !claiming && !way.left) {
+  const activeWorld = !modalKind && !claiming && !way.left && !panelOpen && settling === 'no'
+  if (phone) {
+    if (!activeWorld) phone.suspend()
+    else if (phone.sample(frameTime)) applyGraphics()
+  } else if (settings.graphics === 'auto' && compactGraphics && activeWorld) {
     const scale = sharpness.frame(frameTime)
     if (scale) resharpen(scale)
   }
   gauge.begin(now, performance.now(), gaugeScene)
   let reuse: boolean | undefined
-  const fighting = screen === 'run' && !modalKind && !claiming && !way.left && !panelOpen && settling === 'no'
+  const fighting = screen === 'run' && activeWorld
   if (noticeTime < now && !notice.hidden) notice.hidden = true
   finds.update(now)
   if (sim && !sim.perimeter) pack.show(sim.securedLoot)
@@ -5919,7 +5950,7 @@ function frame(now: number): void {
   // Three floors the buffer size but rounds viewport coordinates.
   // Derive the world viewport from the actual canvas, even at fractional
   // resolution after a rotation, forge preview or adaptive quality change.
-  if (settling === 'ready' && settings.graphics === 'auto' && compactGraphics) {
+  if (settling === 'ready' && !phone && settings.graphics === 'auto' && compactGraphics) {
     // The first picture of a new place takes its time anyway.
     const better = sharpness.rest()
     if (better) resharpen(better)
@@ -5939,7 +5970,9 @@ function frame(now: number): void {
   // A shadow drawn every other picture trails her feet in one and catches up in the next: a shake of its own.
   // Only a phone that is falling behind saves half of them.
   if (settling === 'no') idle.skip(scene, world.window)
-  renderer.shadowMap.autoUpdate = !compactGraphics || sharpness.easy
+  renderer.shadowMap.autoUpdate = phone
+    ? !phone.tier.alternateShadows || !!ringView?.staged
+    : !compactGraphics || settings.graphics !== 'auto' || sharpness.easy
   renderer.shadowMap.needsUpdate ||= settling !== 'no' || shadowSweep % 2 === 0
   if (ringView?.staged) {
     world.ringShot(true)
@@ -5955,7 +5988,8 @@ function frame(now: number): void {
   gauge.to('drawing', performance.now())
   if (gauge.end(fighting) && settings.gauge && fighting)
     gaugeLine.textContent =
-      Math.round(gauge.live.fps) + ' fps · ' + gauge.live.ms.toFixed(1) + ' ms · game ' + gauge.live.work.toFixed(1)
+      Math.round(gauge.live.fps) + ' fps · ' + gauge.live.ms.toFixed(1) + ' ms' +
+      (phone ? ' · ' + renderer.getPixelRatio().toFixed(2) + '×' : ' · game ' + gauge.live.work.toFixed(1))
 }
 
 function render(now: number, delta: number, fighting: boolean, reuse?: boolean) {

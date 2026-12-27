@@ -30,6 +30,7 @@ import { titles } from './sunCrown.ts'
 import { loadSun, bodyFor, type SunModel, SunBody, type SunEnemy } from './sunBody.ts'
 import { Gauge, saveReport, type Scene as GaugeScene } from './gauge.ts'
 import { keepPrograms, rememberUnpacking, watchShadows } from './graphics.ts'
+import { Phone16 } from './phone16.ts'
 import { Keeper } from './keeper.ts'
 import { KeeperArt } from './keeperArt.ts'
 import { sunStage } from './sunStage.ts'
@@ -91,6 +92,7 @@ export async function openSunGate(
   gear: CombatOptions = {},
   game?: Progression,
   showRate = false,
+  adaptive16 = false,
 ) {
   if (document.getElementById('sun-gate')) return
   const dlg = document.createElement('dialog')
@@ -188,7 +190,9 @@ export async function openSunGate(
       Object.values(library).forEach((g) => dispose(g.scene))
       return
     }
-    const renderer = new T.WebGLRenderer({ antialias: true, alpha: false })
+    const phone = adaptive16 ? new Phone16() : undefined
+    // At 1.8–2× a multisampled second context is expensive on a phone.
+    const renderer = new T.WebGLRenderer({ antialias: !phone, alpha: false })
     rememberUnpacking(renderer.getContext() as WebGL2RenderingContext)
     dlg.appendChild(renderer.domElement)
     const camera = new T.PerspectiveCamera(45, 1, 0.1, 95)
@@ -200,10 +204,15 @@ export async function openSunGate(
     function resize() {
       const w = dlg.clientWidth,
         h = dlg.clientHeight
+      if (!w || !h) return
+      const ratio = phone?.ratio(w, h, window.devicePixelRatio) ??
+        Math.min(1.6, window.devicePixelRatio, Math.sqrt(1500000 / (w * h)))
+      if (w === halfW * 2 && h === halfH * 2 && ratio === renderer.getPixelRatio()) return
       halfW = w / 2
       halfH = h / 2
-      renderer.setPixelRatio(Math.min(1.6, window.devicePixelRatio, Math.sqrt(1500000 / (w * h))))
-      renderer.setSize(w, h, false)
+      phone?.suspend()
+      renderer.setDrawingBufferSize(w, h, ratio)
+      renderer.shadowMap.needsUpdate = true
       camera.aspect = w / h
       camera.updateProjectionMatrix()
     }
@@ -643,6 +652,8 @@ export async function openSunGate(
       }
     }
     function start(n: number, place?: Crossing) {
+      phone?.suspend()
+      renderer.shadowMap.needsUpdate = true
       sweep()
       chapter = n
       walk = place !== undefined ? new SunWalk(place, game?.hasFinding('nadir')) : undefined
@@ -1864,12 +1875,19 @@ export async function openSunGate(
       if (chapter !== 2) return chapter + 2
       return duel || !rite ? 9 : 6 + Math.max(0, rite.phase)
     }
+    let shadowFrame = 0
     let then = performance.now()
     function loop(now: number) {
       if (closed) return
-      const dt = Math.min(0.09, Math.max(0, (now - then) * 0.001))
+      const ms = now - then
+      const dt = Math.min(0.09, Math.max(0, ms * 0.001))
       then = now
       if (panel.hidden && !document.hidden) {
+        if (phone) {
+          if (phone.sample(ms)) resize()
+          renderer.shadowMap.autoUpdate = !!duel || !phone.tier.alternateShadows
+          renderer.shadowMap.needsUpdate ||= (++shadowFrame & 1) === 0
+        }
         if (rate) {
           // The previous frame ends on this timestamp, before any work on the next one.
           rate.begin(now, performance.now(), snapshot)
@@ -1899,7 +1917,10 @@ export async function openSunGate(
           rate.to('drawing', performance.now())
           if (rate.end(true)) readout.textContent = ' · ' + Math.round(rate.live.fps) + ' FPS'
         }
-      } else rate?.rest()
+      } else {
+        phone?.suspend()
+        rate?.rest()
+      }
       frame = requestAnimationFrame(loop)
     }
     stage(0)

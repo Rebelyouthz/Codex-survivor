@@ -72,7 +72,7 @@ export function nextMission(current: number, completed: number): number {
   return Math.min(3, Math.max(current, completed + 1))
 }
 
-export const GRAPHICS = ['auto', 'low', 'medium', 'high'] as const
+export const GRAPHICS = ['auto', 'iphone16', 'low', 'medium', 'high'] as const
 export type Graphics = (typeof GRAPHICS)[number]
 type Preferences = {
   graphics: Graphics
