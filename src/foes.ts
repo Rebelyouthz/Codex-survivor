@@ -1143,7 +1143,8 @@ export class Foes {
     m.impact = 0
     // Fire, spirits, shells and a swung weight shove or burn: none of them snaps a body back like a bullet.
     m.ballistic = !event.powerId && event.source === event.weapon && !!event.weapon && !SOFT.has(event.weapon)
-    m.recovery = profile.recovery * (event.primed ? 1.18 : 1)
+    const through = m.ballistic && event.exitX !== undefined
+    m.recovery = profile.recovery * (event.primed ? 1.18 : through ? .84 : 1)
     m.cut =
       !event.powerId &&
       (event.weapon === 'katana' || event.weapon === 'sun') &&
@@ -1157,7 +1158,7 @@ export class Foes {
     }
     if (m.cut && !m.torque) m.torque = (event.source === 'launch' ? -1 : 1) * (event.zone === 'arm' ? -1 : 1)
     const heading = m.angle
-    const push = profile.force * (event.enemyKind === 'brute' || event.enemyKind === 'boss' ? 0.5 : 1)
+    const push = profile.force * (through ? .74 : 1) * (event.enemyKind === 'brute' || event.enemyKind === 'boss' ? 0.5 : 1)
     m.nod.speed += (m.dx * Math.sin(heading) + m.dy * Math.cos(heading)) * push * (event.zone === 'leg' ? -2.4 : 4.2)
     m.bank.speed -= (m.dx * Math.cos(heading) - m.dy * Math.sin(heading)) * push * 4
     m.coil.speed += m.torque * push * 7.5

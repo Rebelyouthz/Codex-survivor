@@ -172,6 +172,9 @@ export class Recoil {
   reach = 0
   side = 1
   lock = 0
+  jolt = 0
+  guard = 0
+  lag = 0
 
   read(e: CombatEvent, breed: Breed) {
     const a = accents[breed]
@@ -182,6 +185,12 @@ export class Recoil {
     const cold = e.element === 'ice'
     const pierce = e.exitX !== undefined
     const flank = e.eccentricity ?? 0
+    // A round that leaves the body carries some of its impulse with it.
+    // Follow the initial impact with a smaller, delayed shoulder reaction.
+    const impact = Math.min(1.25, .66 + (e.power || 0) * .012)
+    this.jolt = (cold ? .15 : pierce ? .64 : 1) * impact * p.force
+    this.guard = e.zone === 'arm' ? .34 : e.zone === 'head' ? .2 : e.zone === 'leg' ? -.16 : .09
+    this.lag = .09 + .055 * Math.abs(a.recoil) + .04 * Math.abs(flank)
     this.side = flank ? Math.sign(flank) : a.recoil < 0 ? -1 : 1
     this.seconds = (0.18 + p.recovery * 1.13 + (cold ? 0.12 : 0)) * (1 + a.fold * 0.18)
     this.yaw = this.side * Math.min(.62, p.turn * .12 + (blade ? .26 : .04) + Math.abs(flank) * .17)
@@ -197,6 +206,11 @@ export class Recoil {
     const w = weight * Math.sin(Math.PI * Math.sqrt(u))
     const turn = this.yaw * w
     const twitch = this.lock * w * Math.sin(u * 25)
+    const release = Math.max(0, (u - this.lag) / (1 - this.lag))
+    const follow = this.jolt * weight * Math.sin(Math.PI * release) * (1 - release)
+    const shoulder = this.side > 0 ? 7 : 12
+    swing(pose, shoulder, shoulder + 3, 0, 0, 1, this.side * this.guard * follow)
+    swing(pose, 4, 5, 1, 0, 0, .13 * (follow - this.jolt * w))
     swing(pose, 2, 15, 0, 1, 0, turn)
     swing(pose, 3, 15, 0, 0, 1, this.bend * w + .1 * twitch)
     swing(pose, 4, 5, 0, 1, 0, -.54 * turn)

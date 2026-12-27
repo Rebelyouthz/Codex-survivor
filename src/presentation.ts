@@ -1,3 +1,4 @@
+import { MAX_PASSES, pierceBonus } from './penetration.ts'
 import { rearRange, scentRange, fetchRange, fellDamage, fellRange, leadRange, wingDelay } from './packTactics.ts'
 import { isAction, actionMetric } from './fieldActions.ts'
 import { powerMetric, seconds, value as number, vitalGain } from './cardMetrics.ts'
@@ -117,10 +118,10 @@ export function cardMetric(
     tempo: '+' + number(13 * p) + ' % tempo',
     pierce:
       '+' +
-      (Math.ceil(p) + branch('p1')) +
-      (Math.ceil(p) + branch('p1') === 1 ? ' enemy' : ' enemies') +
+      (Math.min(MAX_PASSES, rank + branch('p1'))) +
+      (Math.min(MAX_PASSES, rank + branch('p1')) === 1 ? ' enemy' : ' enemies') +
       ' per bullet' +
-      (rank > 3 ? ' · +' + (rank - 3) * 2.5 + '% damage' : ''),
+      (pierceBonus(rank, quality) ? ' · +' + number(100 * pierceBonus(rank, quality)) + '% damage' : ''),
     split: '+' + number(4 * p + 5 * branch('p1')) + '% side damage · up to ' + Math.min(rank, 3) + ' side shots',
     stride: '+' + number(9 * p + 3 * branch('p1')) + ' % speed rating',
     vamp: '+' + number(3 * p + 2 * branch('p1')) + ' HP every ' + ['sixth', 'fifth', 'fourth'][branch('p2')] + ' defeat',

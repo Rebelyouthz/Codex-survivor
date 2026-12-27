@@ -1,3 +1,4 @@
+import { MAX_PASSES, isBullet, pierceBonus, remainingEnergy } from './penetration.ts'
 import { GoldFlight } from './goldFlight.ts'
 import { SEAL_KILLS, SEAL_SECONDS } from './seals.ts'
 import { value, metres, seconds, powerMetric, meteorRadius, vitalGain } from './cardMetrics.ts'
@@ -551,6 +552,8 @@ export interface Projectile {
   crossX?: number
   crossY?: number
   visited?: Set<number>
+  /** Kept on the pooled round. Clear on first penetration, not on every shot. */
+  bulletContacts?: Set<number>
   loop?: number
   loopAngle?: number
   vigil?: boolean
@@ -905,7 +908,7 @@ export const BALLISTICS: CardDefinition[] = [
     kind: 'weapon',
     rarity: 'Uncommon',
     title: 'Piercing rounds',
-    description: 'Piercing rounds. Shots pass through another enemy.',
+    description: 'Bullets pass through up to 4 enemies. Damage drops by 25% after the first, 15% after the second and 7.5% thereafter.',
   },
   {
     id: 'split',
@@ -5379,7 +5382,10 @@ export class CombatSim {
             shot.vx *= speed
             shot.vy *= speed
           }
-          if (weapon !== 'rocket' && weapon !== 'mortar') shot.hitsRemaining += splitPaths.p4 ?? 0
+          if (weapon !== 'rocket' && weapon !== 'mortar') {
+            shot.hitsRemaining += splitPaths.p4 ?? 0
+            if (isBullet(weapon)) shot.hitsRemaining = Math.min(MAX_PASSES + 1, shot.hitsRemaining)
+          }
           shot.radius += 0.025 * (splitPaths.p5 ?? 0)
         }
       }
@@ -5399,7 +5405,7 @@ export class CombatSim {
       const slug = this.fireFriendly(angle, damage * 3, weapon, this.attackElement)
       if (slug) {
         slug.charged = true
-        slug.hitsRemaining++
+        slug.hitsRemaining = Math.min(MAX_PASSES + 1, slug.hitsRemaining + 1)
         slug.radius *= 1.6
       }
     }
@@ -5454,7 +5460,7 @@ export class CombatSim {
       }
       if (weapon === 'machineGun' && this.saw >= 8 && this.saw % 4 === 0) {
         shot.charged = true
-        shot.hitsRemaining++
+        shot.hitsRemaining = Math.min(MAX_PASSES + 1, shot.hitsRemaining + 1)
       }
       if (weapon === 'lantern' && !i) shot.vigil = true
       if (weapon === 'sun') shot.visited = new Set()
@@ -6146,10 +6152,10 @@ export class CombatSim {
           Number(fusion) +
           (weapon === 'rifle' ? art : !special && player.magazine === player.maxMagazine - 1 ? 2 * art : 0)
     }
-    if (projectile && !rocket) projectile.damage *= 1 + 0.025 * Math.max(0, this.cardLevel('pierce') - 3)
+    if (projectile && !rocket) projectile.damage *= 1 + pierceBonus(this.cardLevel('pierce'), this.quality.pierce ?? 0)
     if (projectile && !rocket)
       projectile.hitsRemaining +=
-        Math.ceil(this.weight('pierce')) + this.pathRank('edge', 'p3') +
+        Math.min(MAX_PASSES, this.cardLevel('pierce')) + this.pathRank('edge', 'p3') +
         Number(this.skills.includes('piercer')) +
         Number(weapon === 'machineGun') +
         this.pathRank(weapon, 'through') +
@@ -6211,6 +6217,7 @@ export class CombatSim {
       projectile.guide = projectile.damage * 0.55
       projectile.hitsRemaining++
     }
+    if (projectile && isBullet(weapon)) projectile.hitsRemaining = Math.min(MAX_PASSES + 1, projectile.hitsRemaining)
     return projectile
   }
 
@@ -6764,6 +6771,11 @@ export class CombatSim {
             if (projectile.pin === undefined) projectile.pin = bodyKey(target)
             else if (projectile.mainForm && projectile.secondPin === undefined) projectile.secondPin = bodyKey(target)
           }
+          const bullet = isBullet(projectile.weapon)
+          if (bullet && !projectile.visited && (projectile.hitsRemaining > 1 || projectile.mainForm)) {
+            projectile.visited = projectile.bulletContacts ??= new Set<number>()
+            projectile.visited.clear()
+          }
           projectile.visited?.add(bodyKey(target))
           const velocity = Math.hypot(projectile.vx, projectile.vy) || 1
           const directionX = projectile.vx / velocity
@@ -6821,7 +6833,7 @@ export class CombatSim {
               }
               if (++this.marks === 4) {
                 this.marks = 0
-                projectile.hitsRemaining++
+                if (projectile.hitsRemaining + (projectile.piercedCount ?? 0) <= MAX_PASSES) projectile.hitsRemaining++
                 projectile.charged = true
               }
             }
@@ -6896,12 +6908,16 @@ export class CombatSim {
             } else projectile.life = Math.min(projectile.life, 1.1)
           }
           projectile.previousTarget = target.id
-          if (projectile.charged && projectile.weapon === 'shotgun') projectile.damage *= 0.5
-          else if (!(projectile.charged && projectile.weapon === 'rifle'))
-            projectile.damage *= 1 + 0.15 * this.pathRank(projectile.weapon, 'through')
-          if (projectile.hitsRemaining > 1 && this.pathRanks.pierce?.p2 && (projectile.piercedCount ?? 0) < 3) {
-            projectile.damage *= 1 + 0.05 * this.pathRanks.pierce.p2
-            projectile.piercedCount = (projectile.piercedCount ?? 0) + 1
+          if (projectile.hitsRemaining > 1) {
+            const pass = (projectile.piercedCount ?? 0) + 1
+            const marked = projectile.charged && projectile.weapon === 'rifle'
+            let carry = bullet && !marked ? remainingEnergy(pass) : 1
+            if (projectile.charged && projectile.weapon === 'shotgun') carry *= 0.5
+            else if (!marked) carry *= 1 + 0.15 * this.pathRank(projectile.weapon, 'through')
+            if (pass <= 3) carry *= 1 + 0.05 * (this.pathRanks.pierce?.p2 ?? 0)
+            projectile.damage *= carry
+            if (projectile.guide !== undefined) projectile.guide *= carry
+            projectile.piercedCount = pass
           }
           projectile.charged = false
           projectile.hitsRemaining -= 1
@@ -10924,6 +10940,8 @@ export class CombatSim {
         ['Spread', 'Up to ±' + degrees(halfAngle * (cut?.width ?? 1)) + ' from aim · main shots'])
       if (w !== 'mortar') rows.push(['Flight', value(Math.hypot(shot.vx, shot.vy)) + ' m/s · ' +
         Math.max(0, shot.hitsRemaining - 1) + ' extra targets pierced'])
+      if (shot.hitsRemaining > 1 && isBullet(w))
+        rows.push(['Penetration', 'Up to 4 bodies · −25%, then −15%, then −7.5% per pass before perks'])
       const side = Math.min(this.cardLevel('split'), sideLimit(w)), fork = this.pathRank(w, 'fork')
       if (fork) rows.push(['Fork', fork + ' × ' + value(shot.damage * sidePercent(w) / 100) + ' damage'])
       if (side) rows.push(['Split shot', side + ' × ' +

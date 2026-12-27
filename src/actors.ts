@@ -1,3 +1,4 @@
+import { isBullet } from './penetration.ts'
 import { bridgeHeight } from './campBrook.ts'
 import { electricRound, roundStatus } from './electric.ts'
 import { legSpeed } from './weaverDamage.ts'
@@ -1956,7 +1957,9 @@ export class Actors {
     body.x = body.scarX = event.x
     body.y = body.scarY = event.y
     body.z = Math.max(0, event.z - 0.7)
-    const momentum = travel * mass
+    // A glancing impact rotates more than it launches.
+    const glancing = Math.min(1, Math.abs(event.eccentricity ?? 0))
+    const momentum = travel * mass * (isBullet(event.weapon) && !event.powerId ? 1 - .24 * glancing : 1)
     body.vx = event.dx * momentum
     body.vy = event.dy * momentum
     body.heading = Math.atan2(event.dx, event.dy) + (momentum < 0 ? Math.PI : 0)
@@ -2551,6 +2554,21 @@ export class Actors {
       }
       if(killed)this.gore.lay('splat',event.x,event.y,dx,dy,2.4*strength,2.9*strength,13,tone,.09)
       return
+    }
+    // Exit comes from the far intersection of the trajectory, including
+    // elemental ammunition. A glancing chord throws less than a centre hit.
+    if (direct && isBullet(event.weapon) && event.exitX !== undefined &&
+        event.exitY !== undefined && event.exitZ !== undefined && wound) {
+      const vx = event.exitX - event.x, vy = event.exitY - event.y
+      const chord = Math.hypot(vx, vy)
+      if (chord > 0.02) {
+        const mass = Math.min(1, chord * 1.35) * Math.min(1.3, .72 + event.power * .008)
+        const span = wound.exit * strength * mass
+        const rise = event.zone === 'leg' ? -.23 : event.zone === 'head' ? .31 : .12
+        const drift = (event.eccentricity ?? 0) * .19
+        this.gore.fan(event.exitX, event.exitY, event.exitZ, (vx - vy * drift) / chord,
+          (vy + vx * drift) / chord, rise, wound.width * .38 * strength, span * 1.22, .22, tone, .032)
+      }
     }
     if (event.element==='electric' || event.element==='ice' || event.source==='shatter' || event.weapon==='flame' || event.source==='pool') {
       if(killed)this.gore.lay('pool',event.x,event.y,dx,dy,.7*strength,.97*strength,10,tone,.38)
