@@ -2,6 +2,10 @@ import { fieldClips } from './fieldSound.ts'
 // Bundled recordings and locally synthesized scores.
 export const audioClips: readonly string[] = [
   ...fieldClips,
+  'fx-entry', 'fx-bolide', 'fx-sunspike', 'fx-foldbow', 'fx-glassgun',
+  'fx-flame', 'fx-nailer', 'fx-mortar', 'fx-lantern', 'fx-censer',
+  'pistol-3', 'shotgun-3', 'rifle-4', 'smg-3', 'machineGun-5',
+  'rocket-3', 'katana-5',
   'contact-thump', 'cry-bast', 'cry-falcon',
   'cry-acolyte', 'cry-ashguard', 'cry-ashmaw', 'cry-binder', 'cry-bockfot',
   'cry-bones', 'cry-cantor', 'cry-devil', 'cry-dogman', 'cry-draconian',

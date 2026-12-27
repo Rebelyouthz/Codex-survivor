@@ -139,3 +139,22 @@ test('the falcon attack uses the first cry, before its long pause', () => {
   assert.equal(starts[0].key,'cry-falcon')
   assert.equal(starts[0].offset,0)
 })
+
+test('one recording per release, one falling whistle and heavier impacts for larger meteors', () => {
+  const {game,assets} = studio()
+  const heard:{key:string,volume:number,rate:number}[] = []
+  assets.effect = (key,volume,_gap,_vary,extra) => {
+    heard.push({key,volume:volume!,rate:extra!.rate!})
+    return true
+  }
+  const arms = ['sunspike','foldbow','glassgun','flame','nailer','mortar','lantern','censer']
+  for (const weapon of arms) game.play([{type:'attack',weapon} as CombatEvent])
+  assert.deepEqual(heard.map(x=>x.key),arms.map(k=>'fx-'+k))
+  heard.length=0
+  for (const power of [0,2,6]) game.play([{
+    type:'power', powerId:'meteor', powerPhase:power ? 'impact' : 'cast', power
+  } as CombatEvent])
+  assert.deepEqual(heard.map(x=>x.key),['fx-entry','fx-bolide','fx-bolide'])
+  assert.ok(heard[2].volume > heard[1].volume)
+  assert.ok(heard[2].rate < heard[1].rate)
+})

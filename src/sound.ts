@@ -190,12 +190,22 @@ export class GameSound {
   private sample(key: string, event: CombatEvent) {
     const assets = this.assets
     if (!assets) return false
-    const lent = event.type === 'attack' ? LENT[event.weapon] : undefined
-    if (lent)
-      return assets.effect(this.take(key), lent.level, lent.gap, true, {
+    const signature = event.type === 'attack' ? SIGNATURES[event.weapon] : undefined
+    if (event.type === 'power' && event.powerId === 'meteor') {
+      // One sonic approach and a separate contact. A cluster arrives at
+      // 100 ms intervals. Limit the overlap without swallowing a second rock.
+      const falling = event.powerPhase === 'cast'
+      const weight = Math.min(1, Math.max(0, (event.power - 1.65) / 3.8))
+      return assets.effect(key, falling ? .27 + .1*weight : .55 + .21*weight, .072, false, {
+        group:key, voices:falling ? 2 : 3,
+        rate:falling ? 1.02 : 1.055 - .19*weight + .05*(Math.random()-.5),
+      })
+    }
+    if (signature)
+      return assets.effect(this.take(key), signature.level, signature.gap, true, {
         group: event.weapon,
-        voices: lent.voices,
-        rate: lent.rate * (0.95 + Math.random() * 0.1),
+        voices: signature.voices,
+        rate: signature.rate * (0.95 + Math.random() * 0.1),
       })
     const gun = event.type === 'attack' ? FIREARMS[event.weapon] : undefined
     const level = MIX[key] ?? (['warning', 'charge', 'parry', 'timebreak'].includes(key) ? 0.66 : 0.49)
@@ -229,7 +239,7 @@ export class GameSound {
         this.balance(this.levels)
         this.thud.warm(this.context, () => this.assets?.recording('contact-thump'))
         this.assets.warm([
-          'contact-thump',
+          'contact-thump', 'fx-entry', 'fx-bolide',
           'tablet-turn','tablet-land','tablet-choose','tablet-dust',
           'seat-fit',
           'thread-fit',
@@ -260,7 +270,7 @@ export class GameSound {
           'pod-seal',
           'field-pin',
           'stone-heave','charge','shard','shard-2',
-          'katana-rise-2','katana-rise-3','katana-stab','katana-stab-2','katana-stab-3','katana-3','katana-4',
+          'katana-rise-2','katana-rise-3','katana-stab','katana-stab-2','katana-stab-3','katana-3','katana-4','katana-5',
           'megalith-crash',
           'megalith-crash-2',
           'step-rain',
@@ -279,7 +289,7 @@ export class GameSound {
   sunCue(key: import('./combat.ts').WeaponId | 'dash' | 'electric' | 'hit') {
     if (!this.enabled || this.context?.state !== 'running' || !this.assets) return
     if (isFieldWeapon(key)) fieldShot(this.assets,key,key==='longbow'?3:1)
-    else this.assets.effect(this.take(key), 0.6, 0.075)
+    else this.assets.effect(this.take(SIGNATURES[key]?.clip ?? key), 0.6, 0.075)
   }
 
   /** The Sun Gate has its own combat loop. A player injury still uses sunCue('hit'). */
@@ -451,9 +461,10 @@ export class GameSound {
         continue
       }
       if (this.assets && fieldCue(this.assets,event)) continue
-      if (this.shelf(event)) continue
+      if (event.type !== 'attack' && this.shelf(event)) continue
       const sample = combatSound(event)
       if (sample && this.sample(sample, event)) continue
+      if (event.type === 'attack' && this.shelf(event)) continue
       switch (event.type) {
         case 'attack':
           if (event.weapon === 'enemy') break
@@ -819,7 +830,10 @@ export class GameSound {
     if (this.levels.effects && this.warmedTrack !== track) {
       this.warmedTrack = track
       const stage = mapThemes.findIndex(name => name === track) + 1
-      if (stage || track==='sunken-gate') for (const id of fieldClips) this.assets.recording(id,true)
+      if (stage || track==='sunken-gate') {
+        for (const id of fieldClips) this.assets.recording(id,true)
+        for (const s of Object.values(SIGNATURES)) this.assets.recording(s.clip,true)
+      }
       if (stage === 1) this.assets.recording('cry-ring', true)
       if (stage === 2 || track === 'sunken-gate') {
         for (const id of ['sunKing', 'falcon', 'bast', 'acolyte', 'cantor', 'dogman', 'veil']) this.assets.recording('cry-' + id, true)
@@ -1069,6 +1083,9 @@ export class GameSound {
         if (beat === 1) this.noise('arrow-falls', 2600, 0.16, 0.13)
         break
       case 'fallingsky':
+        if (beat > 0 && this.assets?.effect(beat === 1 ? 'fx-entry' : 'fx-bolide',
+          beat === 1 ? .33 : beat === 2 ? .72 : .38, .08, false,
+          {group:beat === 1 ? 'fx-entry' : 'fx-bolide', voices:2, rate:beat === 1 ? .81 : beat === 2 ? .85 : 1.08})) break
         if (beat === 1) this.tone('star-falls', 880, 120, 0.36, 0.05, 'sawtooth')
         else if (beat > 1) {
           this.noise('star-lands', 420, 0.3, beat === 2 ? 0.4 : 0.22)
@@ -1159,28 +1176,28 @@ export class GameSound {
         case 'flame':
           this.noise('breath', 520 + Math.random() * 160, 0.24, 0.34)
           this.tone('breath-low', 74, 46, 0.22, 0.2, 'sawtooth')
-          break
+          return true
         case 'nailer':
           this.noise('nail', 5200, 0.045, 0.32)
           this.tone('nail-knock', 310, 96, 0.06, 0.32, 'triangle')
           this.tone('nail-iron', 2430, 2180, 0.09, 0.05, 'sine', 0.012)
-          break
+          return true
         case 'mortar':
           this.tone('thump', 128, 34, 0.24, 0.6, 'sine')
           this.noise('thump-air', 380, 0.16, 0.4)
           this.tone('shell-sing', 540, 990, 0.5, 0.05, 'sine', 0.08)
-          break
+          return true
         case 'lantern':
           // Two voices a hair apart, so they beat against each other.
           this.tone('soul-a', 392, 587, 0.42, 0.11, 'sine')
           this.tone('soul-b', 398, 580, 0.46, 0.1, 'sine', 0.02)
           this.noise('soul-air', 2300, 0.26, 0.12)
-          break
+          return true
         case 'censer':
           this.noise('chain', 3600, 0.14, 0.2)
           this.tone('chain-links', 1720, 1310, 0.12, 0.06, 'triangle', 0.03)
           this.noise('censer-air', 460, 0.24, 0.32)
-          break
+          return true
       }
       return false
     }
@@ -1356,12 +1373,12 @@ const RUNE_RING = [1318.5, 1480, 1760, 1975.5, 2349.3, 2637] as const
 /** Recorded takes per clip: key, key-2, key-3… (ElevenLabs, trimmed so the transient lands at once). */
 export const TAKES: Record<string, number> = {
   'sk-arrive': 3, 'sk-claw': 3, 'sk-rake': 2, 'sk-hit': 3, 'sk-death': 2, 'megalith-crash': 2,
-  pistol: 2,
-  smg: 2,
-  rifle: 3,
-  shotgun: 2,
-  machineGun: 4,
-  rocket: 2,
+  pistol: 3,
+  smg: 3,
+  rifle: 4,
+  shotgun: 3,
+  machineGun: 5,
+  rocket: 3,
   prism: 2,
   frost: 2,
   sun: 2,
@@ -1369,7 +1386,7 @@ export const TAKES: Record<string, number> = {
   viper: 1,
   shard: 2,
   storm: 2,
-  katana: 4,
+  katana: 5,
   'katana-rise': 3,
   'katana-stab': 3,
   'reload-out-light': 2,
@@ -1403,19 +1420,16 @@ const FIREARMS: Record<string, { voices: number; brass: number; shell: number }>
   storm: { voices: 3, brass: 0, shell: 1 },
 }
 
-/**
- * The sealed weapons speak with a recording from the armoury turned to another pitch, under a voice
- * of their own that is made in `shelf`.
- */
-const LENT: Record<string, { clip: string; rate: number; level: number; voices: number; gap: number }> = {
-  sunspike: { clip: 'harpoon', rate: 0.79, level: 0.58, voices: 3, gap: 0.05 },
-  foldbow: { clip: 'viper', rate: 0.74, level: 0.46, voices: 3, gap: 0.04 },
-  glassgun: { clip: 'prism', rate: 1.28, level: 0.48, voices: 3, gap: 0.04 },
-  flame: { clip: 'fire', rate: 0.72, level: 0.3, voices: 3, gap: 0.16 },
-  nailer: { clip: 'harpoon', rate: 1.62, level: 0.3, voices: 4, gap: 0.03 },
-  mortar: { clip: 'rocket', rate: 0.7, level: 0.5, voices: 2, gap: 0.05 },
-  lantern: { clip: 'sun', rate: 1.45, level: 0.34, voices: 3, gap: 0.05 },
-  censer: { clip: 'katana', rate: 0.6, level: 0.5, voices: 3, gap: 0.05 },
+/** Dedicated weapon recordings. Only use the synthesized foley on a cold load. */
+const SIGNATURES: Record<string, { clip: string; rate: number; level: number; voices: number; gap: number }> = {
+  sunspike: { clip: 'fx-sunspike', rate: 1, level: 0.58, voices: 3, gap: 0.05 },
+  foldbow: { clip: 'fx-foldbow', rate: 1, level: 0.46, voices: 3, gap: 0.04 },
+  glassgun: { clip: 'fx-glassgun', rate: 1, level: 0.48, voices: 3, gap: 0.04 },
+  flame: { clip: 'fx-flame', rate: 1, level: 0.44, voices: 3, gap: 0.16 },
+  nailer: { clip: 'fx-nailer', rate: 1, level: 0.44, voices: 4, gap: 0.03 },
+  mortar: { clip: 'fx-mortar', rate: 1, level: 0.5, voices: 2, gap: 0.05 },
+  lantern: { clip: 'fx-lantern', rate: 1, level: 0.34, voices: 3, gap: 0.05 },
+  censer: { clip: 'fx-censer', rate: 1, level: 0.5, voices: 3, gap: 0.05 },
 }
 
 /** Mix levels: rapid fire sits lower so it never buries the rest of the fight. */
@@ -1434,7 +1448,6 @@ const MIX: Record<string, number> = {
   shard: 0.54,
   storm: 0.52,
   pump: 0.46,
-  'meteor-impact': 0.35,
   'reload-shells': 0.42,
 }
 
@@ -1470,7 +1483,7 @@ export function combatSound(event: CombatEvent): string | undefined {
       return event.weapon === 'shotgun' ? 'pump' : 'reload-in-' + reloadKit(event.weapon)
     case 'attack':
       if (event.weapon === 'enemy') return
-      if (LENT[event.weapon]) return LENT[event.weapon]!.clip
+      if (SIGNATURES[event.weapon]) return SIGNATURES[event.weapon]!.clip
       if (event.weapon !== 'katana') return event.weapon
       return event.message === 'rising' ? 'katana-rise' : event.message === 'stab' ? 'katana-stab' : 'katana'
     case 'hit':
@@ -1487,7 +1500,7 @@ export function combatSound(event: CombatEvent): string | undefined {
                   ? 'prism'
                   : event.weapon)
     case 'power':
-      return event.powerId === 'meteor' ? 'meteor-' + (event.powerPhase ?? 'impact') : event.powerId
+      return event.powerId === 'meteor' ? (event.powerPhase === 'cast' ? 'fx-entry' : 'fx-bolide') : event.powerId
     case 'evade':
       return 'timebreak'
     case 'rupture':
