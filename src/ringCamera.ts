@@ -7,6 +7,8 @@ const { smoothstep: s, lerp: mix } = T.MathUtils
 const { cos, sin, exp, max } = Math
 const v = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
 export type Performance = ReturnType<Actors['finishPose']>
+// Visual contact follows the four audio cues in RingDuel.
+export const contactFrames = [63, 22, 30, 23] as const
 export const hit = (age: number, at: number, k = 0.14) => (age < at ? 0 : exp((at - age) * k))
 
 // Local coordinates, relative to the opponent, before the arena heading is applied.
@@ -217,6 +219,7 @@ export class RingCamera {
       this.roll = roll
     }
     this.kick = 0
+    let impact = 0
     if (d.mode === 'rise') {
       this.weight = s(age, 0, 23)
       const burst = s(age, 71, 166),
@@ -267,24 +270,21 @@ export class RingCamera {
       this.roll = 0
       this.eye.copy(this.mark)
       if (!quiet) {
-        // Follow the launch from the side. Hold the lock, then ease back on landing.
+        // In portrait, move in on the shoulder while Liv is braced. Restore
+        // the wider framing as soon as the sword hits to cover the full fall.
         const pull =
           d.phase === 0
             ? 0.13 * (1 - s(t, 6, 56))
             : d.phase === 1
-              ? 0.09 * s(t, 34, 81)
+              ? 0.09 * s(t, 34, 81) - (0.18 + 0.12 * s(t, 0, 20)) * tall * (1 - s(t, 22, 48))
               : d.phase === 2
                 ? 0.1 * (1 - s(t, 5, 30))
                 : 0.17 * s(t, 41, 117)
         this.eye.lerp(this.target, -pull)
-        this.kick =
-          d.phase === 0
-            ? hit(t, 63) * 0.06
-            : d.phase === 1
-              ? 0.12 * hit(t, 22) + 0.14 * hit(t, 76)
-              : d.phase === 2
-                ? hit(t, 30) * 0.075
-                : hit(t, 23, 0.19) * 0.09
+        const crash = d.phase === 1 && t >= 76
+        impact = crash ? 76 : contactFrames[d.phase]
+        const force = crash ? 0.14 : d.phase === 0 ? 0.06 : d.phase === 1 ? 0.12 : d.phase === 2 ? 0.075 : 0.09
+        this.kick = force * hit(t, impact, d.phase === 3 ? 0.19 : 0.14)
       }
     } else if (d.mode === 'dead' || d.mode === 'hunt') {
       if (this.weight > 0) this.weight = 1 - s(age, 0, d.mode === 'dead' ? 38 : 27)
@@ -300,8 +300,17 @@ export class RingCamera {
     const original = this.restoreRotation.copy(camera.quaternion)
     if (w === 1) camera.position.copy(this.eye)
     else camera.position.lerp(this.eye, w)
-    camera.position.y += this.kick * sin(d.clock * 1.77)
-    camera.position.x += this.kick * 0.58 * cos(d.clock * 1.21)
+    if (liv && this.kick) {
+      // Recoil in the encounter plane with a damped rebound. Reading time
+      // at a prompt cannot change the direction or phase of an impact.
+      const recoil = this.kick * sin((t - impact) * 0.66)
+      camera.position.y += d.phase === 3 ? recoil : -recoil
+      camera.position.x += c * recoil * 0.36
+      camera.position.z -= sn * recoil * 0.36
+    } else if (this.kick) {
+      camera.position.y += this.kick * sin(d.clock * 1.77)
+      camera.position.x += this.kick * 0.58 * cos(d.clock * 1.21)
+    }
     camera.lookAt(this.target)
     camera.rotateZ(this.roll + this.kick * 0.12)
     camera.quaternion.slerp(original, 1 - w)

@@ -308,8 +308,8 @@ export class RingBody {
     const buckle = pulse(impact, 25, 51, 77)
     const fall = s(impact, 47, 78)
     const bounce = pulse(impact, 76, 80, 89)
-    const pain = pulse(blade, 25, 33, 53)
-    const kick = pulse(shot, 22, 25, 38)
+    const pain = pulse(blade, 30, 36, 53)
+    const kick = pulse(shot, 23, 26, 38)
     const death = s(shot, 23, 58)
     const strain = (1 - death) * (1 - 0.32 * fall)
     const stagger = phase >= 0 ? 1 - fall : 0

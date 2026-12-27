@@ -3982,13 +3982,7 @@ export class CombatSim {
   }
   private closeFight(f: WardenFinale, input: InputFrame) {
     const action = f.tick(!!input.finish)
-    if (action === 'miss') {
-      this.finale = undefined
-      // An overkill still earns the kill. A missed opening alone never grants victory.
-      const b = f.blow
-      if (b.lethal) this.kill(f.foe, b.weapon, b.element, b.dx, b.dy, b.zone, b.power, b.source)
-      else this.player.invulnerable = Math.max(this.player.invulnerable, 0.85)
-    } else if (action === 'hit') {
+    if (action === 'hit') {
       const { yaw } = f.pose(),
         x = Math.sin(yaw),
         y = Math.cos(yaw)
@@ -4011,7 +4005,7 @@ export class CombatSim {
         'execution',
       )
       this.kill(f.foe, weapon, element, x, y, zone, undefined, f.rite.source, f.rite.side, f.foe.maxHealth)
-      this.spoils.couplings++
+      if (!f.misses) this.spoils.couplings++
     } else if (action === 'done') {
       this.finale = undefined
       this.status = 'victory'

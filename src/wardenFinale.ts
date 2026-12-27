@@ -75,7 +75,11 @@ export class WardenFinale {
   age = 0
   phase = 0
   private held = true
+  misses = 0
   private readonly window: number
+  private get duration() {
+    return this.window + Math.min(this.misses, 3) * 36
+  }
   readonly stage: number
   readonly foe: Enemy
   readonly blow: LastImpact
@@ -94,7 +98,7 @@ export class WardenFinale {
     return this.phase === 0 || this.phase === 2
   }
   get remaining() {
-    return Math.max(0, 1 - this.age / this.window)
+    return Math.max(0, 1 - this.age / this.duration)
   }
   get title() {
     return this.phase === 0 ? this.rite.first : this.rite.last
@@ -133,7 +137,13 @@ export class WardenFinale {
         this.age = 0
         return 'cue'
       }
-      if (this.age >= this.window) return 'miss'
+      if (this.age >= this.duration) {
+        // Hold the choreography on its current mark. Never turn overkill or
+        // a missed input into an automatic kill or a fresh boss encounter.
+        this.age = 0
+        this.misses++
+        return 'retry'
+      }
     } else if (this.phase === 1 && this.age >= this.rite.wind) {
       this.phase = 2
       this.age = 0

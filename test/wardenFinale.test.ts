@@ -65,27 +65,35 @@ test('four separate performances, one kill and one bonus in each fight, across a
     }
   assert.equal(endings.size, 4)
 })
-test('holding through a nonlethal stagger cannot claim a kill or repeat the opening', () => {
-  const { s, boss } = battle(1)
-  boss.health = boss.maxHealth * 0.02
-  s['hit'](boss, 1, 'pistol', 'physical', 1, 0, 'arm', 'pistol')
-  assert.ok(s.finale)
-  for (let i = 0; i < 153; i++) s.step({ ...idle, finish: true })
-  assert.equal(s.finale, undefined)
-  assert.equal(s.status, 'active')
-  assert.equal(s.kills, 0)
-  s['hit'](boss, 100000, 'pistol', 'physical', 1, 0, 'arm', 'pistol')
-  assert.equal(s.status, 'victory')
-  assert.equal(s.kills, 1)
-})
-test('a lethal hit still counts on timeout, with the original weapon and no timed bonus', () => {
-  const { s, boss } = battle(3)
-  boss.health = 1
-  s['hit'](boss, 5000, 'shotgun', 'physical', 1, 0, 'leg', 'shotgun')
-  for (let i = 0; i < 153; i++) s.step(idle)
-  assert.equal(s.status, 'victory')
-  assert.equal(s.events.find((e) => e.type === 'kill')?.weapon, 'shotgun')
-  assert.equal(s.spoils.couplings, 1)
+test('5% locks the duel even on overkill. A held press cannot claim a kill, bonus or second step', () => {
+  for (const stage of [1, 2, 3, 4]) for (const lethal of [true, false]) {
+    const { s, boss } = battle(stage)
+    boss.health = boss.maxHealth * 0.06
+    s['hit'](boss, 0.01, 'pistol', 'physical', 1, 0, 'arm', 'pistol')
+    assert.ok(!s.finale)
+    boss.health = boss.maxHealth * 0.05
+    s['hit'](boss, lethal ? 1e6 : 1, 'pistol', 'physical', 1, 0, 'arm', 'pistol')
+    const f = s.finale as WardenFinale | undefined
+    assert.ok(f)
+    const tick = s.tick
+    for (let i = 0; i < 153; i++) s.step({ ...idle, finish: true })
+    assert.equal(s.finale, f)
+    assert.equal(f.misses, 1)
+    assert.equal(f.phase, 0)
+    assert.equal(s.kills, 0)
+    assert.equal(s.tick, tick)
+    assert.ok(boss.active && boss.health > 0)
+    s['hit'](boss, 1e6, 'katana', 'physical', 1, 0, 'head', 'katana')
+    for (const phase of [0, 2]) {
+      s.step(idle)
+      s.step({ ...idle, finish: true })
+      assert.equal(f.phase, phase + 1)
+      for (let i = 0; i < 230 && s.finale; i++) s.step({ ...idle, finish: true })
+    }
+    assert.equal(s.status, 'victory')
+    assert.equal(s.kills, 1)
+    assert.equal(s.spoils.couplings, 1)
+  }
 })
 test('bleeding and burning open the same window and cannot skip a boss', () => {
   for (const fire of [true, false]) {
@@ -118,8 +126,15 @@ test('the first press cannot also win the second prompt, and assist extends both
   for (let i = 0; i < 20; i++) s.step(idle)
   for (let i = 0; i < 240 && s.finale; i++) s.step({ ...idle, finish: true })
   assert.equal(f.phase, 2)
-  assert.equal(s.spoils.couplings, 1)
+  assert.equal(s.spoils.couplings, 0)
+  assert.equal(s.status, 'active')
+  assert.equal(f.misses, 1)
+  assert.equal(f.phase, 2)
+  s.step(idle)
+  s.step({ ...idle, finish: true })
+  for (let i = 0; i < 160 && s.finale; i++) s.step(idle)
   assert.equal(s.status, 'victory')
+  assert.equal(s.spoils.couplings, 1)
   const assisted = new WardenFinale(2, boss, s.player, f.blow, true)
   for (let i = 0; i < 170; i++) assert.equal(assisted.tick(false), 'wait')
   assert.equal(assisted.tick(true), 'cue')

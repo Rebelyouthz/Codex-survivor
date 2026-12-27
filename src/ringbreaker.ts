@@ -44,6 +44,7 @@ export class RingDuel {
   misses = 0
   enraged = false
   lastAttack?: 'smash' | 'hurl'
+  private heldFinish = true
   private urgent = false
   private waveHit = false
   private fractured = false
@@ -150,10 +151,12 @@ export class RingDuel {
   }
   execute(press: boolean) {
     if (!this.finishing) return false
+    const edge = press && !this.heldFinish
+    this.heldFinish = press
     this.age++
     this.clock++
     if (!this.moving) {
-      if (this.waiting && press) {
+      if (this.waiting && edge) {
         this.moving = true
         this.age = 0
         if (!this.phase) this.cues.push('katana-rise')

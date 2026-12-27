@@ -5,7 +5,7 @@ import type { CombatSim } from './combat.ts'
 import type { Actors } from './actors.ts'
 import type { RingDuel } from './ringbreaker.ts'
 import { RingBody } from './ringBody.ts'
-import { RingCamera, hit, type Performance } from './ringCamera.ts'
+import { RingCamera, contactFrames, hit, type Performance } from './ringCamera.ts'
 import { RingEffects } from './ringEffects.ts'
 import { RingStage } from './ringStage.ts'
 import { FinishCue } from './finishCue.ts'
@@ -98,6 +98,8 @@ export class RingView {
   private lens = new RingCamera()
   private stones = Array.from({ length: 6 }, (_, i) => stone(i, 1.05, 3.05, 0.86, 0x756d5d, true))
   private release = v()
+  private ray = v()
+  private offset = v()
   private flight?: RingDuel
   private step = new T.Group()
   private leaves = [stone(45, 1.68, 0.22, 3.8, 0x554937), stone(52, 1.68, 0.22, 3.8, 0x554937)]
@@ -264,13 +266,14 @@ export class RingView {
       this.shade.material.opacity = 0.16 + 0.36 * t
       this.timing.scale.setScalar(d.radius * Math.max(0.01, 1 - t))
     }
-    const ray = camera.position.clone().sub(this.lens.target)
+    const ray = this.ray.subVectors(camera.position, this.lens.target)
     const dist = ray.length()
     ray.normalize()
-    this.stones.forEach((block, i) => {
+    for (let i = 0; i < this.stones.length; i++) {
+      const block = this.stones[i]
       const p = d.stones[i]
       block.visible = !!p && !d.fallen[i]
-      if (!block.visible) return
+      if (!block.visible) continue
       block.position.set(p.x, 1.48, p.y)
       block.rotation.set(0.03, i + 0.12, -0.024)
       block.material.emissive.setHex(0)
@@ -291,7 +294,7 @@ export class RingView {
           }
           if (t > cut) {
             const f = (t - cut) / (1 - cut)
-            block.position.copy(this.release).lerp(v(d.aim.x, 0.43, d.aim.y), f)
+            block.position.copy(this.release).lerp(this.offset.set(d.aim.x, 0.43, d.aim.y), f)
             block.position.y += 4 * f * (1 - f) * (hurl ? 2.45 : 0.1)
             block.rotation.x -= f * (hurl ? PI * 2.35 : 1.1)
             block.rotation.y += f * 1.03
@@ -300,7 +303,7 @@ export class RingView {
       }
       // Hide a whole pillar at a time; don't slice it in half for the tracking shot.
       if (this.inShot) {
-        const off = block.position.clone().sub(this.lens.target)
+        const off = this.offset.subVectors(block.position, this.lens.target)
         const along = off.dot(ray)
         if (along > -0.5 && along < dist + 2.9 && off.addScaledVector(ray, -along).length() < 3.7) block.visible = false
       } else if (
@@ -315,7 +318,7 @@ export class RingView {
         if (Math.abs(block.position.x - foe.x) < 1.07 && block.position.z > foe.y && block.position.z < foe.y + 2.6)
           block.visible = false
       }
-    })
+    }
   }
   private light(d: RingDuel, liv: Performance | undefined, blood: number, quiet: boolean) {
     const b = this.body,
@@ -346,7 +349,7 @@ export class RingView {
     if (!liv) return
     if (d.phase === 0) this.fire.position.y = 5.6
     const p = d.phase
-    const contact = [63, 22, 30, 23][p]
+    const contact = contactFrames[p]
     if (d.moving && d.age >= contact && this.lastHit !== p) {
       this.lastHit = p
       this.impact = d.clock - d.age + contact
@@ -368,7 +371,8 @@ export class RingView {
   }
   private burst(age: number, blood: number, yaw: number) {
     const dot = this.chip
-    for (const sparks of [true, false]) {
+    for (let pass = 0; pass < 2; pass++) {
+      const sparks = pass === 0
       const group = sparks ? this.sparks : this.spray
       const n = sparks ? 48 : this.lastHit === 1 ? 0 : Math.min(110, Math.floor(blood * 72))
       for (let i = 0; i < n; i++) {

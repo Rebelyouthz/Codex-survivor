@@ -189,3 +189,31 @@ test('the two optical segments meet at the moving prism for the full flash', () 
 after(() => {
   Reflect.deleteProperty(globalThis, 'window')
 })
+
+test('no floating attachments in combat, no chain on the king, two shared batches in the other rituals', () => {
+  const view = new WardenView(new T.Scene())
+  const camera = new T.PerspectiveCamera(54)
+  let released = 0
+  for (const stage of [1, 2, 3, 4, 1]) {
+    const f = new WardenFinale(stage, foe, { x: 7, y: -7 },
+      { weapon: 'pistol', element: 'physical', dx: 0, dy: 1, zone: 'head', lethal: true })
+    const sim = { stage, elapsed: 2, route: true, bossSpawned: true, enemies: [{ ...foe, kind:'boss', active:true }] } as CombatSim
+    const render = () => view.sync(sim, camera, true, false, offset)
+    render()
+    assert.equal(view.root.visible, false)
+    sim.finale = f
+    f.clock = 30
+    f.phase = 3
+    for (f.age = 0; f.age <= f.rite.hit + 83; f.age++) {
+      render()
+      assert.equal(view['batches'].length, stage === 1 ? 0 : 2)
+      for (const mesh of view['batches']) {
+        assert.equal(mesh.count, view['parts'].length)
+        assert.ok(mesh.instanceMatrix.array.every(Number.isFinite))
+      }
+      if (f.sinceHit > 82) assert.equal(view['frame'].visible, false)
+    }
+    for (const mesh of view['batches']) mesh.addEventListener('dispose', () => released++)
+  }
+  assert.equal(released, 6)
+})

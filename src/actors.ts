@@ -2450,15 +2450,14 @@ export class Actors {
       else if (!event.hunter || !this.hunter.down(event, this.effects.blood)) this.defeat(event, sim, living)
       // Collapse from the feet, but emit at the actual blade / refracted ray contact.
       const finale = sim.finale
-      if (finale && event.source === finale.rite.source) {
-        const contact = finale.contact
-        event = { ...event, ...contact }
-      }
+      const finishing = finale && event.source === finale.rite.source
+      if (finishing) event = { ...event, ...finale.contact }
+      // WardenView already owns the expanding wave for this impact.
       if (event.element === 'ice' || event.source === 'shatter') {
-        this.poolFx('ring', event.x, event.y, 0.11, 0, 0, 0, 0.47, 1.66, WATER)
+        if (!finishing) this.poolFx('ring', event.x, event.y, 0.11, 0, 0, 0, 0.47, 1.66, WATER)
         this.burst(event, 11, WHITE, 4.4)
       } else if (event.element === 'poison' || event.element === 'fire') {
-        this.poolFx('smoke', event.x, event.y, 0.44, event.dx * 0.3, event.dy * 0.3, 1.6, 0.64, 0.65, tint)
+        this.poolFx('smoke', event.x, event.y, finishing ? event.z : 0.44, event.dx * 0.3, event.dy * 0.3, 1.6, 0.64, 0.65, tint)
       }
       if (heavy || storm || solar || event.element === 'ice') {
         const brightness = heavy ? 23 : 14
@@ -2468,7 +2467,7 @@ export class Actors {
           this.light.intensity = brightness
         }
       }
-      if (heavy || solar || event.element === 'poison')
+      if (!finishing && (heavy || solar || event.element === 'poison'))
         this.poolFx('ring', event.x, event.y, 0.16, 0, 0, 0, 0.32, heavy ? 1.56 : 1.09, tint)
     } else {
       // The simulation emits a hit followed by a kill on the same tick. Draw the contact only once.

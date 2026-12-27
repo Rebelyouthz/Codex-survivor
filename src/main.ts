@@ -5521,7 +5521,6 @@ function frame(now: number): void {
               audio.impact('stone')
             }
           }
-          if (!active.finale && active.status === 'active') toast('Opening lost · finish the fight')
           continue
         }
         if (active.guardian?.cinematic && active.status === 'active') {

@@ -10,21 +10,23 @@ const { smoothstep: ease, lerp } = MathUtils
 const up = new Vector3(0, 1, 0)
 const vec = (x = 0, y = 0, z = 0) => new Vector3(x, y, z)
 const rotation = (x: number, y: number, z: number) => new Quaternion().setFromEuler(new Euler(x, y, z, 'YXZ'))
-const direction = (x: number, y: number, z: number) => rotation(-atan2(y, Math.hypot(x, z)), atan2(x, z), 0)
+const sightAngle = new Euler(), sightPose = new Quaternion()
+const direction = (x: number, y: number, z: number) =>
+  sightPose.setFromEuler(sightAngle.set(-atan2(y, Math.hypot(x, z)), atan2(x, z), 0, 'YXZ'))
 const edge = atan2(curve(1) + 0.022, KNOT_TIP)
 type Triplet = [number, number, number]
 interface Pose {
   hips: Triplet
   chest: Triplet
   hand: Triplet
-  sword: Triplet
+  sword: Quaternion
   free: Triplet
   link: number
   look: number
 }
 
 function key(hips: Triplet, chest: Triplet, hand: Triplet, sword: Triplet, free: Triplet, link: number, look: number): Pose {
-  return { hips, chest, hand, sword, free, link, look }
+  return { hips, chest, hand, sword: rotation(...sword), free, link, look }
 }
 
 // The poses at the end of one hold are also the start of the next. Positions are metres
@@ -100,19 +102,45 @@ const tracks: Track[] = [
   ],
 ]
 
+// perform() copies these values to the bones before returning. No sampled
+// vector escapes the call, including when a mirror captures a pose.
+const sampled = { hips: vec(), torso: vec(), blade: new Quaternion(), right: vec(), left: vec(), linked: 0, look: 0 }
+const points = [{ point: vec(), pitch: 0 }, { point: vec(), pitch: 0 }]
+const spineAngle = new Euler(), gazeAngle = new Euler(), palmAngle = new Euler(), palmPose = new Quaternion()
+const bladeEdge = rotation(0, -edge, 0), freePalm = rotation(0.57, 0.05, 1.31)
+const drawPalm = rotation(1.72, -0.17, -0.09), lowPalm = rotation(1.52, -0.49, 0)
+const standAt = vec(), retreatBy = vec(), to = vec(), tmp = vec()
+const arc = (v: number) => 4 * v * (1 - v)
+const swordLength = Math.hypot(KNOT_TIP, curve(1) + 0.022)
+function blend(out: Vector3, a: Triplet, b: Triplet, t: number) {
+  out.set(lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t))
+}
 function sample(track: Track, tick: number) {
   let i = 1
   while (i < track.length - 1 && tick > track[i][0]) i++
   const [from, a] = track[i - 1],
-    [to, b] = track[i]
-  const u = ease(tick, from, to)
-  const blend = (name: 'hips' | 'chest' | 'hand' | 'free') => vec(...a[name]).lerp(vec(...b[name]), u)
-  const hips = blend('hips'),
-    torso = blend('chest')
-  const blade = rotation(...a.sword).slerp(rotation(...b.sword), u)
-  const right = blend('hand'),
-    left = blend('free')
-  return { hips, torso, blade, right, left, linked: lerp(a.link, b.link, u), look: lerp(a.look, b.look, u) }
+    [end, b] = track[i]
+  const u = ease(tick, from, end)
+  blend(sampled.hips, a.hips, b.hips, u)
+  blend(sampled.torso, a.chest, b.chest, u)
+  blend(sampled.right, a.hand, b.hand, u)
+  blend(sampled.left, a.free, b.free, u)
+  sampled.blade.slerpQuaternions(a.sword, b.sword, u)
+  sampled.linked = lerp(a.link, b.link, u)
+  sampled.look = lerp(a.look, b.look, u)
+  return sampled
+}
+
+// Integrate a short ramp in velocity at take-off and on load transfer.
+// The middle of the jump still describes an unpowered parabolic arc.
+function flight(tick: number, start: number, end: number) {
+  const x = tick - start, span = end - start
+  if (x <= 0) return 0
+  if (x >= span) return 1
+  const ramp = 5, cruise = span - ramp
+  if (x < ramp) return x * x / (2 * ramp * cruise)
+  if (x > cruise) return 1 - (span - x) ** 2 / (2 * ramp * cruise)
+  return (x - 0.5 * ramp) / cruise
 }
 
 /** Render from the encounter clock, even while the world is held for an input. */
@@ -120,91 +148,85 @@ export function finishMotion(d: RingDuel, body: RingBody, rig: LivRig, time: num
   const phase = d.phase
   const tick = d.moving ? d.age : 0
   const foe = d.foe!
-  const origin = vec(foe.x, 0, foe.y)
-  const world = (x: number, y: number, z: number) => vec(x, y, z).applyAxisAngle(up, d.face).add(origin)
+  const origin = tmp.set(foe.x, 0, foe.y)
   const track = tracks[phase]
   const { hips, torso, blade, right, left, linked, look } = sample(track, tick)
   const breath = sin(3.42 * time) * 0.75 + sin(5.3 * time) * 0.25
   const hero = rig.root.position
-  const stand = world(1.39, 0, -4.12)
+  const stand = standAt.set(1.39, 0, -4.12).applyAxisAngle(up, d.face).add(origin)
   const perch = body.back
-  const arc = (v: number) => 4 * v * (1 - v)
-  const travel = (start: number, end: number) => MathUtils.clamp((tick - start) / (end - start), 0, 1)
-  const fly = phase === 0 ? travel(13, 59) : 1
-  const off = phase === 1 ? travel(36, 72) : Number(phase > 1)
+  const fly = phase === 0 ? flight(tick, 13, 59) : 1
+  const off = phase === 1 ? flight(tick, 36, 72) : Number(phase > 1)
   const air = arc(fly) + arc(off)
   const hold = ease(fly, 0.68, 1) * (1 - ease(off, 0, 0.52))
   const turn = phase === 1 ? sin((PI * tick) / 18) * hold : 0
   const step = phase === 3 ? ease(tick, 55, 96) : 0
-  const retreat = vec(0.66, 0, 0.57).applyAxisAngle(up, d.face)
+  const retreat = retreatBy.set(0.66, 0, 0.57).applyAxisAngle(up, d.face)
   const heading = d.face - 1.19
   let yaw = heading
   if (phase === 0) {
     // Drive off the front leg, clear the gauntlet and catch the near rim of the backplate.
-    const start = vec(d.start.x, 0, d.start.y)
-    hero.copy(start).lerp(perch, fly)
-    hero.addScaledVector(vec(1.54, 1.45, 0).applyAxisAngle(up, d.face), arc(fly))
+    hero.set(d.start.x, 0, d.start.y).lerp(perch, fly)
+    hero.addScaledVector(tmp.set(1.54, 1.45, 0).applyAxisAngle(up, d.face), arc(fly))
   } else if (phase === 1) {
     // Release before the giant rolls onto the backplate. Once airborne the path
     // must not inherit the falling body's acceleration.
     hero
       .copy(perch)
-      .lerp(world(0.46, 2.65, -0.87), ease(tick, 29, 39))
+      .lerp(to.set(0.46, 2.65, -0.87).applyAxisAngle(up, d.face).add(origin), ease(tick, 29, 39))
       .lerp(stand, off)
-    hero.addScaledVector(vec(0.67, 1.03, -0.12).applyAxisAngle(up, d.face), arc(off))
+    hero.addScaledVector(tmp.set(0.67, 1.03, -0.12).applyAxisAngle(up, d.face), arc(off))
   } else {
     hero.copy(stand).addScaledVector(retreat, step)
   }
   if (phase < 2) {
-    const toShoulder = body.shoulder.clone().sub(perch).applyAxisAngle(up, -d.face)
+    const toShoulder = tmp.subVectors(body.shoulder, perch).applyAxisAngle(up, -d.face)
     const saddle = atan2(toShoulder.x, toShoulder.z)
     const facing = phase === 1 ? lerp(saddle, 0.61, ease(tick, 19, 23)) : saddle
     yaw = d.face + lerp(lerp(-PI, facing, ease(fly, 0.11, 0.91)), heading, ease(off, 0, 0.84))
   }
   rig.root.rotation.set(0, yaw, 0, 'YXZ')
-  const local = (point: Vector3) => point.clone().sub(hero).applyAxisAngle(up, -yaw)
   const slash = phase === 1 ? ease(tick, 18, 22) * (1 - ease(tick, 22, 26)) : 0
-  const stab = phase === 2 ? ease(tick, 9, 17) * (1 - ease(tick, 47, 59)) : 0
+  const stab = phase === 2 ? ease(tick, 9, 17) * (1 - ease(tick, 51, 61)) : 0
   if (slash || stab) {
-    const target = local(slash ? body.shoulder : body.neck).sub(right)
+    const target = to.subVectors(slash ? body.shoulder : body.neck, hero).applyAxisAngle(up, -yaw).sub(right)
     // Align the cutting edge, including the offset of the curved tip from the handle.
-    const intent = direction(target.x, target.y, target.z).multiply(rotation(0, -edge, 0))
+    const intent = direction(target.x, target.y, target.z).multiply(bladeEdge)
     blade.slerp(intent, slash + stab)
     // First touch belongs to the point. Keep the handle free to drive the
     // steel deeper only after the crack has opened.
-    const touch = slash || ease(tick, 25, 30) * (1 - ease(tick, 30, 35))
-    right.addScaledVector(target, touch * (1 - Math.hypot(KNOT_TIP, curve(1) + 0.022) / target.length()))
+    const touch = slash || ease(tick, 22, 26) * (1 - ease(tick, 40, 46))
+    const depth = slash ? 0 : 0.28 * ease(tick, 30, 46) - 0.32 * (1 - ease(tick, 21, 30))
+    right.addScaledVector(target, touch * (1 - (swordLength - depth) / target.length()))
   }
   const drawAt = phase === 2 ? ease(tick, 66, 78) : Number(phase === 3)
   const pistol = phase === 3 || (phase === 2 && tick >= 65)
   const kickAt = phase === 3 ? ease(tick, 23, 26) * (1 - ease(tick, 28, 42)) : 0
   const lowerAt = phase === 3 ? ease(tick, 54, 86) : 0
-  const palm = rotation(0.57, 0.05, 1.31)
+  const palm = pistol ? palmPose : freePalm
   if (pistol) {
-    const target = local(body.visor).sub(left)
+    const target = to.subVectors(body.visor, hero).applyAxisAngle(up, -yaw).sub(left)
     const aim = direction(target.x, target.y, target.z)
     // Include the pistol model’s cross-section scale. Offset the pitch to hit the slit at point-blank range.
-    aim.multiply(rotation(Math.asin(Math.min(0.97, bore / target.length())) - 0.46 * kickAt, 0, -0.14 * kickAt))
-    palm
-      .copy(rotation(1.72, -0.17, -0.09))
-      .slerp(aim, drawAt)
-      .slerp(rotation(1.52, -0.49, 0), lowerAt)
+    const pitch = Math.asin(Math.min(0.97, bore / target.length())) - 0.46 * kickAt
+    aim.multiply(palmPose.setFromEuler(palmAngle.set(pitch, 0, -0.14 * kickAt, 'YXZ')))
+    palm.copy(drawPalm).slerp(aim, drawAt).slerp(lowPalm, lowerAt)
   }
   const catchAt = hold * (phase === 1 ? 1 - ease(tick, 0, 9) : 1)
   if (catchAt) {
     // Brace on the inner rim, between the helm and the detachable lintel.
-    const rim = local(body.neck).lerp(local(body.shoulder), 0.52).lerp(local(perch), 0.4)
+    const rim = to.copy(body.neck).lerp(body.shoulder, 0.52).lerp(perch, 0.4).sub(hero).applyAxisAngle(up, -yaw)
     rim.y += 0.24
     left.lerp(rim, catchAt)
   }
   const support = ease(fly, 0.5, 0.94) * (1 - ease(off, 0, 0.51))
-  const feet = [-1, 1].map((s) => {
-    const front = s < 0
-    const point = vec(0.19 * s, 0.099, front ? 0.26 : -0.26)
+  for (let i = 0; i < points.length; i++) {
+    const front = i === 0, s = front ? -1 : 1
+    const point = points[i].point.set(0.19 * s, 0.099, front ? 0.26 : -0.26)
     const pitch = air * (front ? 0.38 : 1.04)
     const jump = phase === 0 ? fly : off
-    point.lerp(vec(0.19 * s, front ? 0.47 : 0.27, front ? 0.27 : -0.39), arc(jump))
-    point.lerp(vec(0.145 * s, front ? 0.14 : 0.24, front ? 0.125 : -0.09), support)
+    point.lerp(tmp.set(0.19 * s, front ? 0.47 : 0.27, front ? 0.27 : -0.39), arc(jump))
+    point.lerp(tmp.set(0.145 * s, front ? 0.14 : 0.24, front ? 0.125 : -0.09), support)
     if (phase === 3) {
       // Two short pivots of the outside boot around one full step of the other boot.
       // Subtract the root's retreat so the other sole stays fixed during each transfer.
@@ -212,11 +234,11 @@ export function finishMotion(d: RingDuel, body: RingBody, rig: LivRig, time: num
         first = ease(tick, 51, 64),
         last = ease(tick, 87, 98)
       const plant = front ? lead : (first + last) * 0.5
-      point.addScaledVector(retreat.clone().applyAxisAngle(up, -heading), plant - step)
+      point.addScaledVector(tmp.copy(retreat).applyAxisAngle(up, -heading), plant - step)
       point.y += front ? arc(lead) * 0.12 : (arc(first) + arc(last)) * 0.1
     }
-    return { point, pitch: pitch + support * (front ? 0.14 : 0.76) }
-  })
+    points[i].pitch = pitch + support * (front ? 0.14 : 0.76)
+  }
   // A missed cue buys another try. Recoil into the planted leg while
   // keeping both grips on the prop, then settle before the ring reopens.
   const recoil = !d.moving && d.age < 0 ? sin(PI * (d.age + 15) / 15) ** 2 : 0
@@ -231,9 +253,9 @@ export function finishMotion(d: RingDuel, body: RingBody, rig: LivRig, time: num
   rig.perform({
     time,
     pelvis: hips,
-    spine: new Euler(torso.x, torso.y, torso.z, 'YXZ'),
-    gaze: new Euler(look + breath * 0.017, torso.y * 0.25, -0.13 * turn, 'YXZ'),
-    feet,
+    spine: spineAngle.set(torso.x, torso.y, torso.z, 'YXZ'),
+    gaze: gazeAngle.set(look + breath * 0.017, torso.y * 0.25, -0.13 * turn, 'YXZ'),
+    feet: points,
     right,
     blade,
     left,

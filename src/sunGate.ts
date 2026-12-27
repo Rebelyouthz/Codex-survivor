@@ -380,6 +380,7 @@ export async function openSunGate(
     type Duel = {
       foe: Foe
       age: number
+      shotTime: number
       armed: boolean
       choice?: 'shot' | 'blade'
       elapsed: number
@@ -389,7 +390,6 @@ export async function openSunGate(
       hit: boolean
     }
     let duel: Duel | undefined,
-      recovered = false,
       seed = 0
     const clock = get('.sunclock'),
       head = get('.sunhead div'),
@@ -699,7 +699,6 @@ export async function openSunGate(
       panel.hidden = true
       still = 0
       velocity.set(0, 0, 0)
-      recovered = false
       if (place === 0) hp = kit.health
       else if (n === 1 || place === 1) hp = Math.min(kit.health, hp + 28)
       dash = shot = wait = attack = combo = 0
@@ -938,11 +937,11 @@ export async function openSunGate(
       const weapon = companion ? 'pistol' : bullet ? firearm : 'katana'
       sound.sunHit(weapon, damage)
       e.hp = execute ? 0 : Math.max(0, e.hp - damage)
-      if (boss && (e.hp === 0 || (!recovered && e.hp <= e.max * finishFraction))) {
+      if (boss && e.hp <= e.max * finishFraction) {
         endRite()
         head.textContent = orders[chapter]
       }
-      if (boss && !execute && !recovered && e.hp <= e.max * finishFraction) {
+      if (boss && !execute && e.hp <= e.max * finishFraction) {
         // Break the rain spell so suspended rocks cannot hit on camera return.
         for (const f of falls) scene.remove(f.rock)
         falls.length = 0
@@ -952,6 +951,7 @@ export async function openSunGate(
         duel = {
           foe: e,
           age: 0,
+          shotTime: 0,
           armed: false,
           elapsed: 0,
           origin: player.clone(),
@@ -1136,26 +1136,20 @@ export async function openSunGate(
       const e = f.foe,
         a = e.actor,
         p = a.root.position
-      f.age += dt
-      clock.hidden = !!f.choice
-      clock.style.setProperty('--left', Math.max(0, 100 - (100 * f.age) / 3.65) + '%')
+      f.shotTime += dt
       const smooth = (x: number) => T.MathUtils.smoothstep(x, 0, 1)
-      const zoom = smooth(f.age / 0.68)
+      const zoom = smooth(f.shotTime / 0.68)
       if (!f.choice) {
+        f.age += dt
+        if (clock.hidden) clock.hidden = false
+        clock.style.setProperty('--left', Math.max(0, 100 - (100 * f.age) / 3.65) + '%')
         if (!blade && !shotKey) f.armed = true
         const action = finishInput(f.age, f.armed, blade, shotKey)
         if (action === 'miss') {
-          recovered = true
-          rite = new Keeper()
-          scene.add(ghost.root)
-          e.hp = e.max * 0.09
-          e.cool = 0.72
-          e.marker.hidden = false
-          a.play('Walk')
-          camera.position.copy(f.eye)
-          camera.lookAt(focus)
-          endDuel()
-          head.textContent = 'The seal held · strike again'
+          // Keep the camera and both fighters on their marks between attempts.
+          f.age = 0
+          f.armed = false
+          head.textContent = 'Release attack · choose your finish'
           return
         }
         if (f.armed) {
@@ -1163,6 +1157,7 @@ export async function openSunGate(
           if (head.textContent !== line) head.textContent = line
         }
         if (action) {
+          clock.hidden = true
           f.choice = action
           get('.sunfoot').style.opacity = '0'
           get('.sunhead').style.opacity = '0'
