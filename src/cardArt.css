@@ -1,43 +1,23 @@
-/* One square painting, clipped by the enclosing card, atlas lens or reel. */
+/* Each sheet is fetched only when one of its illustrations is shown. */
 .card-portrait {
-  display: grid;
-  place-items: center;
-  position: relative;
+  display: block;
   width: 100%;
   height: 100%;
-  overflow: hidden;
   border-radius: inherit;
-  background: #070813 url('/art/cards.webp') var(--cell) / 400% 400% no-repeat;
+  background-color: #070813;
+  background-position: var(--cell);
+  background-size: var(--scale);
+  background-repeat: no-repeat;
   pointer-events: none;
 }
-.card-portrait.gun {
-  background-image: var(--portrait-guns);
-  background-size: 300% 100%;
-}
-.card-portrait.relief::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(closest-side, #090a12e0 25%, #090b14ac 62%, #08091466 90%, transparent),
-    linear-gradient(145deg, #090e1e2b, #08071870 60%, #030509c9);
-}
-.card-portrait.relief > svg {
-  grid-area: 1 / 1;
-  position: relative;
-  width: 76%;
-  height: 76%;
-  filter: drop-shadow(0 2px 2px #03010a) drop-shadow(0 0 4px var(--glow));
-}
-.card-portrait.crowned > svg {
-  width: 61%;
-  height: 61%;
-  transform: translateY(9%);
-}
-.card-portrait.crowned::after {
-  content: '';
-  position: absolute;
-  inset: 6% 31% 73%;
-  background: linear-gradient(135deg, #fff4cb, #f8b855 55%, #c97436);
-  clip-path: polygon(0 26%, 30% 52%, 50% 0, 70% 52%, 100% 26%, 85% 98%, 15% 98%);
-}
+.card-portrait.scene-1 { background-image: url('./paintings/1.webp') }
+.card-portrait.scene-2 { background-image: url('./paintings/2.webp') }
+.card-portrait.scene-3 { background-image: url('./paintings/3.webp') }
+.card-portrait.scene-4 { background-image: url('./paintings/4.webp') }
+.card-portrait.scene-5 { background-image: url('./paintings/5.webp') }
+.card-portrait.scene-6 { background-image: url('./paintings/6.webp') }
+.card-portrait.scene-7 { background-image: url('./paintings/7.webp') }
+.card-portrait.scene-8 { background-image: url('./paintings/8.webp') }
+.card-portrait.scene-9 { background-image: url('./paintings/9.webp') }
+.card-portrait.scene-10 { background-image: url('./paintings/10.webp') }
+.card-portrait.scene-11 { background-image: url('./paintings/11.webp') }

@@ -7,6 +7,7 @@ import {
   ARMS, BALLISTICS, CARDS, EXTRAS, FIELD_CARDS, MANUALS, OVERDRIVE, RESUPPLY, SYNERGIES, VAULT,
 } from '../src/combat.ts'
 import { SLOT_CARDS } from '../src/deal.ts'
+import { unisons } from '../src/mastery.ts'
 import { lootIcon } from '../src/rewards.ts'
 
 test('all offers have distinct artwork, including oaths, sealed cards and emergency supplies', () => {
@@ -18,13 +19,17 @@ test('all offers have distinct artwork, including oaths, sealed cards and emerge
   for (const id of new Set(offers.map((card) => card.id))) {
     const portrait = portraitMarkup(id)
     assert.match(portrait, /class="card-portrait/, id)
-    assert.ok(!portrait.includes(lootIcon('gift')), id + ' is using the missing icon')
+    assert.doesNotMatch(portrait, /<svg|relief/, id)
     assert.ok(!art.has(portrait), id + ' repeats ' + art.get(portrait))
     art.set(portrait, id)
   }
-  const eclipse = portraitMarkup('sunbee', true)
-  assert.equal(eclipse, portraitMarkup('lodestar', true))
-  assert.ok(!art.has(eclipse))
+  for (const [first, second, name] of unisons) {
+    const painting = portraitMarkup(first, first)
+    assert.equal(portraitMarkup(second, first), painting, name)
+    assert.match(painting, /class="card-portrait scene-/, name)
+    assert.ok(!art.has(painting), name + ' repeats ' + art.get(painting))
+    art.set(painting, name)
+  }
 })
 
 test('card frames follow how attacks work without changing combat slot rules', () => {
@@ -39,14 +44,10 @@ test('card frames follow how attacks work without changing combat slot rules', (
 })
 
 test('full weapon paintings stay clear and compact rewards always have their own logo', () => {
-  for (const id of ['pistol', 'shotgun', 'rifle', 'sun', 'storm']) {
+  for (const { id } of [...MANUALS, { id: 'katana' }]) {
     const portrait = portraitMarkup(id)
     assert.match(portrait, /^<span .*class="card-portrait/, id)
     assert.doesNotMatch(portrait, /<svg|relief/, id)
     assert.match(lootIcon(id), /^<svg class="loot-icon"/, id)
-  }
-  for (const { id } of MANUALS) {
-    const portrait = portraitMarkup(id)
-    if (portrait.includes('relief')) assert.ok(portrait.includes(lootIcon(id)), id)
   }
 })

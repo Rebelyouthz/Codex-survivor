@@ -25,22 +25,18 @@
   transform: none;
   animation: none;
   touch-action: manipulation;
-  mix-blend-mode: screen;
+  isolation: isolate;
   --shine: color-mix(in srgb, var(--rarity) 76%, #ffffeb);
-  --cut: circle(50%);
   --mark: 34.35%;
 }
 :is(#modal-content.desk .cards.tablets .reward-card,dialog.tablet-info)[data-family=manual] {
   --mark: 2.1%;
-  --cut: polygon(16% 0,84% 0,100% 16%,100% 84%,84% 100%,16% 100%,0 84%,0 16%);
 }
 :is(#modal-content.desk .cards.tablets .reward-card,dialog.tablet-info)[data-family=environment] {
   --mark: 65.89%;
-  --cut: polygon(50% 0,96% 22%,96% 78%,50% 100%,4% 78%,4% 22%);
 }
 :is(#modal-content.desk .cards.tablets .reward-card,dialog.tablet-info)[data-family=passive] {
   --mark: 97.55%;
-  --cut: polygon(50% 0,98% 12%,96% 61%,79% 83%,50% 100%,21% 83%,4% 61%,2% 12%);
 }
 #modal-content.desk .cards.tablets .reward-card::before,
 #modal-content.desk .cards.tablets .reward-card::after { content: none }
@@ -52,87 +48,101 @@
 @media (hover: hover) {
   #modal-content.desk .cards.tablets .reward-card:enabled:hover { filter: brightness(1.19) }
 }
-/* Leave the patina on the original engraving. The grade lights the smoke behind
-   it, with a soft falloff outside the silhouette in either orientation. */
+/* The frame still turns with the seal. The illustration stays upright.
+   Image and coloured mist share the inner edge of the engraved bezel. */
 #modal-content.desk .cards.tablets button.reward-card::after {
   content: '';
   position: absolute;
   pointer-events: none;
-  inset: 10% 6%;
+  inset: 12% 9% 12% 47%;
   width: auto; height: auto; border: 0;
-  border-radius: 18% / 39%;
+  border-radius: 30%;
   background: none;
-  box-shadow: 0 0 min(4.5cqw,9cqh) min(.8cqw,2cqh) color-mix(in srgb,var(--rarity) 46%, transparent);
+  box-shadow: 0 0 min(4cqw,7cqh) color-mix(in srgb,var(--rarity) 36%, transparent);
+  z-index: -1;
 }
 #modal-content .tablets .astrolabe {
   position: absolute;
   inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  mask: url('./astrolabe-rim.svg') center / 100% 100% no-repeat;
   background: url('/kort/frames.webp') 0 100% / 100% 459.88% no-repeat;
 }
-.astrolabe::before, .astrolabe::after {
-  content: '';
-  position: absolute;
-  inset: 19.5% 12.5%;
-  border-radius: 12% / 48%;
-}
-.astrolabe::before {
-  background: radial-gradient(ellipse 42% 72% at 20% 50%,color-mix(in srgb, var(--rarity) 32%, black),transparent 90%),
-    radial-gradient(ellipse at center,#010206 36%,#030508 60%,color-mix(in srgb,var(--rarity) 29%,black));
-  box-shadow: inset 0 0 12px color-mix(in srgb,var(--rarity) 44%,transparent);
-}
-.astrolabe::after {
-  background:
-    radial-gradient(ellipse 45% 88% at 20% 44%,var(--rarity),transparent),
-    radial-gradient(ellipse 36% 56% at 78% 96%,var(--rarity),transparent),
-    radial-gradient(ellipse 33% 48% at 71% 4%,var(--rarity),transparent);
-  mask: url('./oil-haze.svg') center / 100% 100% no-repeat;
-  opacity: .55;
-}
-[data-grade=common] .astrolabe::after { opacity: .38 }
-:is([data-grade=legendary],[data-grade=mythical]) .astrolabe::after { opacity: .64 }
 .tablet-socket {
   position: absolute;
-  display: block;
-  aspect-ratio: 1;
-  width: min(26cqw,63cqh);
-  left: 12%;
-  top: 50%;
-  transform: translateY(-50%);
-  filter: drop-shadow(0 2px 3px #000) drop-shadow(0 0 5px color-mix(in srgb, var(--rarity, var(--tone)) 65%, transparent));
+  inset: 16.5% 10.5% 22%;
+  border-radius: 12% / 49%;
+  background: #030509;
+  pointer-events: none;
 }
-.tablet-socket::before, .tablet-mortise, .inlay-art, .inlay-art .card-portrait {
-  clip-path: var(--cut, circle(50%));
-}
-.tablet-socket::before, .tablet-mortise, .inlay-art {
+.tablet-socket::before, .tablet-socket::after {
+  content: '';
   position: absolute;
   inset: 0;
+  border-radius: inherit;
 }
 .tablet-socket::before {
-  content: '';
-  background: conic-gradient(from 25deg,#fbd994,#140c08,#d5a864,#fff1c1,#452818,#fadd98,#18141a,#fff3bd,#ffc871);
+  background: radial-gradient(ellipse 52% 64% at 69% 50%, #020408 31%, #040610b3 59%, transparent),
+    linear-gradient(90deg, transparent 20%, color-mix(in srgb, var(--rarity) 30%, #020409) 85%, #030509);
 }
-.tablet-mortise { inset: 3%; background: linear-gradient(160deg,#010206 36%,var(--shine) 90%,#121118) }
-.inlay-art { inset: 3%; display: block; overflow: hidden; background: #000 }
+.tablet-socket::after {
+  background: radial-gradient(ellipse 26% 86% at 40% 40%,var(--rarity),transparent),
+    radial-gradient(ellipse 48% 51% at 77% 98%,var(--rarity),transparent),
+    radial-gradient(ellipse 36% 62% at 85% 2%,var(--rarity),transparent);
+  mask: url('./oil-haze.svg') center / 100% 100% no-repeat;
+  opacity: .53;
+}
+[data-grade=common] .tablet-socket::after { opacity: .36 }
+:is([data-grade=legendary],[data-grade=mythical]) .tablet-socket::after { opacity: .62 }
+.inlay-art {
+  position: absolute;
+  inset: 0 54% 0 0;
+  overflow: hidden;
+  border-radius: 26% 0 0 26% / 49% 0 0 49%;
+  mask-image: linear-gradient(to right,#000 50%,#000e 59%,#0007 76%,transparent 99%);
+  z-index: 1;
+  container-type: size;
+}
 .inlay-art::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: radial-gradient(closest-side, transparent 68%, #0003 96%, #0008);
+  border-radius: inherit;
+  box-shadow: inset 0 0 11px #050403bd;
 }
-#modal-content .tablets .inlay-art .card-portrait { display: grid; width: 100%; height: 100%; padding: 0; margin: 0 }
-#modal-content .tablets .inlay-art .card-portrait > svg { width: 73%; height: 73% }
+#modal-content .tablets .inlay-art .card-portrait {
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  width: max(100cqw,100cqh); height: max(100cqw,100cqh);
+  padding: 0; margin: 0;
+  border-radius: 0;
+}
 .type-crest {
   display: block;
   aspect-ratio: 1;
   clip-path: circle(49%);
-  background: url('/kort/marks.webp') var(--mark) 95.16% / 421.805% 527.067% no-repeat;
+  background: url('/kort/marks.webp') var(--mark,34.35%) 95.16% / 421.805% 527.067% no-repeat;
 }
-.tablet-socket .type-crest { position: absolute; width: 46%; bottom: -5%; right: -5%; background-color: #120e0b; box-shadow: 0 0 0 2px var(--shine); border-radius: 50%; clip-path: none }
+.tablet-socket .type-crest {
+  position: absolute;
+  z-index: 3;
+  width: min(10cqw, 21cqh);
+  bottom: -7%;
+  right: 65%;
+  background-color: #120e0b;
+  box-shadow: 0 0 0 1px var(--shine), 0 2px 6px black;
+  border-radius: 50%;
+  clip-path: none;
+}
 #modal-content .tablets .tablet-face {
-  --room: 46cqw;
+  --room: 44cqw;
+  z-index: 3;
+  text-shadow: 0 1px 3px #000, 0 0 7px #000b;
   display: flex;
   position: absolute;
-  inset: 15% 13% 17% 40%;
+  inset: 13% 14.5% 20% 39%;
   align-items: center;
   justify-content: center;
   gap: min(.7cqh, .32cqw);
@@ -173,9 +183,10 @@
 #modal-content .tablets .pips .gain { background: #fff; box-shadow: 0 0 5px var(--rarity) }
 .tablets .perk-count { font-style: normal; font-size: .9em; letter-spacing: 0; color: #95f7be }
 #modal-content .tablets .tablet-link, #modal-content .tablets .tablet-seal { display: none }
-#modal-content .tablets .reward-card.spinning:not(.revealed) :is(.tablet-socket,.tablet-face) { visibility: hidden }
+#modal-content .tablets .reward-card.spinning:not(.revealed) :is(.inlay-art,.tablet-socket .type-crest,.tablet-face) { visibility: hidden }
 #modal-content .tablets .reward-card.spinning:not(.revealed) .tablet-seal {
   position: absolute;
+  z-index: 3;
   inset: 18%;
   display: flex;
   flex-direction: column;
@@ -196,18 +207,34 @@
     left: 50%;
     transform: translate(-50%,-50%) rotate(90deg);
   }
-  .tablet-socket { left: 50%; top: 26%; transform: translate(-50%,-50%); width: min(62cqw,31cqh) }
-  #modal-content .tablets .tablet-face { --room: 66cqw; inset: 44% 15% 13%; gap: min(1.25cqh,3cqw) }
-  #modal-content .tablets .tablet-face .card-rank { display: grid; justify-items: center; font-size: min(6cqw,3.8cqh) }
+  #modal-content.desk .cards.tablets button.reward-card::after { inset: 45% 12% 9% }
+  .tablet-socket { inset: 10.5% 16.5% 10.5% 22%; border-radius: 49% / 12% }
+  .tablet-socket::before {
+    background: radial-gradient(ellipse 66% 40% at 50% 68%,#020408 30%,#040610b3 64%,transparent),
+      linear-gradient(transparent 25%, color-mix(in srgb, var(--rarity) 28%, #020409) 85%, #030509);
+  }
+  .tablet-socket::after {
+    background: radial-gradient(ellipse 70% 22% at 34% 41%,var(--rarity),transparent),
+      radial-gradient(ellipse 40% 44% at 97% 71%,var(--rarity),transparent),
+      radial-gradient(ellipse 56% 29% at 18% 86%,var(--rarity),transparent);
+  }
+  .inlay-art {
+    inset: 0 0 49%;
+    border-radius: 49% 49% 0 0 / 23.53% 23.53% 0 0;
+    mask-image: linear-gradient(#000 56%,#000e 62%,#0006 78%,transparent 99%);
+  }
+  .tablet-socket .type-crest { bottom: 60%; right: 3%; width: min(18cqw, 10cqh) }
+  #modal-content .tablets .tablet-face { --room: 55cqw; inset: 43% 19% 16% 24%; gap: min(1.25cqh,3cqw) }
+  #modal-content .tablets .tablet-face .card-rank { display: grid; justify-items: center; font-size: min(5.5cqw,3.8cqh) }
   .card-kind::before { content: none }
   #modal-content .tablets .tablet-face .tablet-name { font-size: min(9.2cqw,5.6cqh, var(--room) / var(--ems, 1)) }
   #modal-content .tablets .tablet-face .tablet-name.long { font-size: min(7.5cqw,4.7cqh, var(--room) / var(--ems, 1)) }
   #modal-content .tablets .tablet-face :is(.card-stat,.card-extra) { font-size: min(7.25cqw,4.28cqh, var(--room) / var(--ems, 1)) }
   #modal-content .tablets .tablet-face .card-extra { font-size: min(6.7cqw,3.9cqh, var(--room) / var(--ems, 1)) }
   #modal-content .tablets .tablet-face :is(.card-stat,.card-extra).long { font-size: min(5.7cqw,3.85cqh, var(--room) / var(--ems, 1)) }
-  #modal-content .tablets .tablet-face .card-growth { font-size: min(5.6cqw,3.7cqh) }
-  #modal-content .tablets .pips { gap: .85cqw }
-  #modal-content .tablets .pips i { width: 2.28cqw; height: 4cqw }
+  #modal-content .tablets .tablet-face .card-growth { font-size: min(4.85cqw,3.55cqh) }
+  #modal-content .tablets .pips { gap: .6cqw }
+  #modal-content .tablets .pips i { width: 1.95cqw; height: 4cqw }
 }
 /* A projected loss is red, regardless of whether an increase or decrease caused it. */
 #modal-content .tablets .better, dialog.tablet-info .better,
@@ -225,9 +252,11 @@ dialog.tablet-info .route-row button .worse { color: #ff9083 }
   #modal-content .tablets .tablet-face .card-stat { font-size: min(4.5cqw,12cqh, var(--room) / var(--ems, 1)) }
 }
 dialog.tablet-info .tablet-socket {
-  position: relative; flex: none; inset: auto; width: clamp(42px,8dvh,76px); transform: none;
+  position: relative; flex: none; inset: auto; width: clamp(42px,8dvh,76px); aspect-ratio: 1; border-radius: 12%;
   --shine: var(--tone);
 }
+dialog.tablet-info .inlay-art { inset: 0; mask: none; border-radius: inherit }
+dialog.tablet-info .tablet-socket .type-crest { width: 40%; right: -5%; bottom: -5% }
 dialog.tablet-info section :is(.readout,.card-explanation,.grade-perks) { text-align: left; color: white }
 .tablet-info .readout { font: 600 20px/1.16 var(--display) }
 dialog.tablet-info section p.card-explanation { font: 400 14px/1.35 var(--sans); margin: 6px 0 }

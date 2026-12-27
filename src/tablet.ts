@@ -273,7 +273,7 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
   const icon = node('span', 'inlay-art')
   icon.setAttribute('aria-hidden', 'true')
   icon.dataset.power = card.id
-  paintPortrait(icon, card.id, eclipse)
+  paintPortrait(icon, card.id, unlock?.[0])
 
   const rank = node('small', 'card-rank')
   rank.append(node('b', 'card-grade', card.rarity), node('span', 'card-kind', families[family]))
@@ -334,9 +334,7 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
   const socket = node('span', 'tablet-socket')
   const crest = node('i', 'type-crest')
   crest.setAttribute('aria-hidden', 'true')
-  const mortise = node('span', 'tablet-mortise')
-  mortise.append(icon)
-  socket.append(mortise, crest)
+  socket.append(icon, crest)
   const cover = node('span', 'tablet-seal', card.rarity)
   cover.setAttribute('aria-hidden', 'true')
   cover.prepend(crest.cloneNode())

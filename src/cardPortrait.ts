@@ -1,8 +1,6 @@
-import { cardEmblem } from './cardArt.ts'
-import { CALLINGS, type CallingId } from './callings.ts'
 import { isField, petSlot, type CardDefinition } from './combat.ts'
 import { isAction } from './fieldActions.ts'
-import { mediaFile } from './media.ts'
+import type { FusionId } from './mastery.ts'
 import { lootIcon } from './rewards.ts'
 
 /** What the player sees in the hand. Ground effects can still consume an automatic slot. */
@@ -16,98 +14,82 @@ export function cardType({ id, kind }: Pick<CardDefinition, 'id' | 'kind'>): Car
   return 'passive'
 }
 
-const guns = ['pistol', 'shotgun', 'rifle']
-const paintings = [
-  'aura', 'meteor', 'waterfall', 'lightning',
-  'rift', 'nova', 'shock', 'electric-shot',
-  'edge', 'tempo', 'stride', 'vital',
-  'sun', 'storm', 'vamp', 'thorns',
-] as const
-type Painting = (typeof paintings)[number]
+// Each line is a physical row of painted cells, left-to-right. The same
+// illustration follows a card into the vault, recipe book and detail view.
+const sheets = [
+  [
+    'katana pistol smg',
+    'shotgun machineGun rifle',
+    'rocket sunspike foldbow',
+  ], [
+    'glassgun harpoon viper',
+    'shard prism frost',
+    'sun storm nailer',
+  ], [
+    'flame mortar lantern censer',
+    'blades scythe quake opener',
+    'aura meteor waterfall lightning',
+    'shock electric-shot edge tempo',
+  ], [
+    'stride vital field stock',
+    'pierce split dodge span',
+    'linger lodestar sandclock sunbee',
+    'pyre orbit rift nova',
+  ], [
+    'vamp focus thorns storm-tide',
+    'firestorm shatterpoint convergence flareguard',
+    'backtrace tuningfork fetch-find fell-joint',
+    'lead-home watch-eye trail-nose wing-guard',
+  ], [
+    'executioner frenzy scavenger second-wind',
+    'still-hand two-breaths last-rivet suture',
+    'reserve-core horizon conductor windfall',
+    'glass-path cinder-step cold-front lode',
+  ], [
+    'undertow fault ravens hands',
+    'totem hexes bell cornered',
+    'splinters hourglass tooth momentum',
+    'slot-manual slot-automatic slot-passive fusion-lodestar',
+  ], [
+    'huntress herald reaver keeper',
+    'winter ember singer huntress-gift',
+    'huntress-rite huntress-oath herald-gift herald-rite',
+    'herald-oath reaver-gift reaver-rite reaver-oath',
+  ], [
+    'keeper-gift keeper-rite keeper-oath winter-gift',
+    'winter-rite winter-oath ember-gift ember-rite',
+    'ember-oath singer-gift singer-rite singer-oath',
+    'supply-rounds supply-health overdrive',
+  ], [
+    'fusion-lightning fusion-meteor fusion-aura fusion-pistol',
+    'fusion-shotgun fusion-smg fusion-prism fusion-sun',
+    'fusion-katana fusion-harpoon fusion-viper fusion-shard',
+  ], [
+    'fusion-blades fusion-scythe fusion-flame fusion-nailer',
+    'fusion-mortar fusion-lantern fusion-censer fusion-hands',
+    'fusion-tooth fusion-dodge fusion-opener',
+  ],
+]
 
-// The illuminated background should hint at the effect even before the emblem comes to rest.
-const backgrounds: Record<Painting, string> = {
-  aura: 'field viper momentum backtrace fetch-find second-wind',
-  meteor: 'rocket flame pyre censer cinder-step firestorm ember-rite',
-  waterfall: 'bell two-breaths winter-rite storm-tide harpoon',
-  lightning: 'smg split watch-eye conductor tuningfork herald-rite',
-  rift: 'hourglass ravens wing-guard undertow scavenger',
-  nova: 'orbit frost cold-front shatterpoint glassgun',
-  shock: 'quake fault last-rivet lode executioner',
-  'electric-shot': 'machineGun pierce horizon still-hand opener',
-  edge: 'foldbow blades scythe glass-path splinters windfall katana huntress-rite',
-  tempo: 'sandclock lodestar stock supply-rounds slot-manual keeper-rite',
-  stride: 'lead-home dodge tooth span nailer trail-nose',
-  vital: 'overdrive frenzy cornered fell-joint reaver-rite',
-  sun: 'sunspike sunbee flareguard hexes eclipse',
-  storm: 'focus shard prism reserve-core convergence slot-passive',
-  vamp: 'linger suture supply-health',
-  thorns: 'totem hands mortar lantern slot-automatic singer-rite',
-}
-const colors: Record<Painting, string> = {
-  aura: '#66ffc0', meteor: '#ff8535', waterfall: '#62c0ff', lightning: '#5d92ff',
-  rift: '#bd6bff', nova: '#9eeaff', shock: '#de81ff', 'electric-shot': '#71d7ff',
-  edge: '#70fff3', tempo: '#ffa645', stride: '#ffcf7e', vital: '#ff586c',
-  sun: '#ffba3d', storm: '#da8bff', vamp: '#ff396b', thorns: '#b3e780',
-}
-const scenes = new Map<string, Painting>()
-for (const scene of paintings) {
-  for (const id of backgrounds[scene].split(' ')) scenes.set(id, scene)
-}
-const callingScenes: Record<CallingId, Painting> = {
-  huntress: 'waterfall',
-  herald: 'shock',
-  reaver: 'vamp',
-  keeper: 'stride',
-  winter: 'nova',
-  ember: 'sun',
-  singer: 'aura',
-}
-for (const { id } of CALLINGS) {
-  scenes.set(id, callingScenes[id])
-  scenes.set(id + '-gift', callingScenes[id])
-  scenes.set(id + '-oath', callingScenes[id])
-}
+// Leave a few texels inside the painting on all four sides. Percentages for
+// background-position are relative to the difference between tile and sheet.
+const inset = 0.035
+const size = (n: number) => (100 * n / (1 - 2 * inset)).toFixed(3) + '%'
+const offset = (i: number, n: number) => (100 * (i + inset) / (n - 1 + 2 * inset)).toFixed(3) + '%'
+const art = new Map<string, string>()
+sheets.forEach((rows, sheet) => {
+  const columns = rows[0].split(' ').length
+  rows.forEach((row, y) => row.split(' ').forEach((id, x) => {
+    const cell = offset(x, columns) + ' ' + offset(y, rows.length)
+    const scale = size(columns) + ' ' + size(rows.length)
+    art.set(id, `<span aria-hidden="true" class="card-portrait scene-${sheet + 1}" style="--cell:${cell};--scale:${scale}"></span>`)
+  }))
+})
 
-function cell(scene: Painting) {
-  const index = paintings.indexOf(scene)
-  return ((index % 4) * 100) / 3 + '% ' + (Math.floor(index / 4) * 100) / 3 + '%'
-}
-
-/** A single URL shared by the hand, the reels and the atlas, even in the embedded edition. */
-function gunSheet() {
-  if (typeof document === 'undefined') return
-  const root = document.documentElement.style
-  if (root.getPropertyValue('--portrait-guns')) return
-  let url = mediaFile('tablet-guns.png')
-  // An embedded gun sheet exceeds Chromium's limit on CSS custom property values.
-  if (url.startsWith('data:')) {
-    const bytes = Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0))
-    url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }))
-  }
-  root.setProperty('--portrait-guns', 'url("' + new URL(url, document.baseURI).href + '")')
-}
-
-/** Square artwork shared by camp, level offers and spinning reels. */
-export function portraitMarkup(id: string, eclipse = false) {
-  if (eclipse) id = 'eclipse'
-  const gun = guns.indexOf(id)
-  if (gun >= 0) {
-    gunSheet()
-    return `<span aria-hidden="true" class="card-portrait gun" style="--cell:${gun * 50}% center"></span>`
-  }
-  const painting = paintings.find((name) => id === name)
-  if (painting) return `<span aria-hidden="true" class="card-portrait" style="--cell:${cell(painting)}"></span>`
-  const calling = CALLINGS.find((c) => c.id === id || id.startsWith(c.id + '-'))
-  const scene = scenes.get(id)
-  if (!scene) return lootIcon(id)
-  const color = calling?.tint ?? colors[scene]
-  const crest = calling?.id === id
-  const symbol = cardEmblem(id) ?? lootIcon(crest ? 'calling-' + id : id)
-  return `<span aria-hidden="true" class="card-portrait relief${crest ? ' crowned' : ''}" style="--cell:${cell(scene)};--glow:${color}">${symbol}</span>`
+export function portraitMarkup(id: string, fusion?: FusionId) {
+  return art.get(fusion ? 'fusion-' + fusion : id) ?? lootIcon(id)
 }
 
-export function paintPortrait(icon: HTMLElement, id: string, eclipse = false) {
-  icon.innerHTML = portraitMarkup(id, eclipse)
-  return guns.indexOf(id)
+export function paintPortrait(icon: HTMLElement, id: string, fusion?: FusionId) {
+  icon.innerHTML = portraitMarkup(id, fusion)
 }
