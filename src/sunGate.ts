@@ -1,5 +1,5 @@
 import { outfit } from './outfit.ts'
-import { SurveyView } from './surveyView.ts'
+import { SurveyView, mirrorLens } from './surveyView.ts'
 import { SunWalk, crossings, type Crossing, type Finding } from './meridian.ts'
 import { carried, sealPetXp, type Progression } from './progression.ts'
 import { weapons } from './equipment.ts'
@@ -102,12 +102,14 @@ export async function openSunGate(
  #sun-gate canvas{display:block;width:100%;height:100%}
  #sun-gate button{cursor:pointer;background:#0a1a1ce6;border:1px solid #caad72aa;color:#ffe1a4;padding:11px 16px;border-radius:4px;touch-action:none;letter-spacing:.08em;font:bold 12px system-ui}
  #sun-gate button:active,#sun-gate button:hover{background:#85482d}
- #sun-gate .sunhead{position:absolute;inset:0 0 auto;z-index:1;pointer-events:none;background:linear-gradient(#041015f7,transparent);padding:calc(10px + env(safe-area-inset-top)) 58px 25px}
+ #sun-gate .sunhead{position:absolute;inset:0 0 auto;z-index:1;pointer-events:none;background:linear-gradient(#041015f7,transparent);padding:calc(10px + env(safe-area-inset-top)) 60px 25px;text-wrap:balance;text-shadow:0 1px 3px #000}
  #sun-gate b{font:600 clamp(17px,3vw,26px) Georgia,serif;color:#ffdea6}
  #sun-gate small{font:600 11px monospace;letter-spacing:.14em;color:#bae6de}
- #sun-gate .sunexit{position:absolute;left:12px;top:calc(12px + env(safe-area-inset-top));z-index:4;font-size:17px}
- #sun-gate .sunfoot{position:absolute;inset:auto 0 0;display:flex;align-items:end;justify-content:space-between;padding:18px 4vw calc(10px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#05131ced);pointer-events:none}
+ #sun-gate .sunexit{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));z-index:4;font-size:17px}
+ #sun-gate .sunfoot{position:absolute;inset:auto 0 0;display:flex;align-items:end;justify-content:space-between;padding:18px max(4vw,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(4vw,env(safe-area-inset-left));background:linear-gradient(transparent,#05131ced);pointer-events:none}
  #sun-gate .sunfoot button{pointer-events:auto;font-size:clamp(11px,1.3vw,14px);padding:14px 10px;min-height:53px}
+ #sun-gate .sunfoot>div:last-child{display:flex;align-items:stretch;gap:5px;min-width:0}
+ #sun-gate .sunfoot button[data-key=KeyK]{min-width:0;overflow-wrap:anywhere;text-wrap:balance}
  #sun-gate .sunfoot em{display:block;font:10px monospace;color:#c4c5c6;margin-top:3px}
  #sun-gate .sunstick{border:1px solid #b0ddd890;border-radius:50%;width:84px;height:84px;position:relative;background:#13292e96;pointer-events:auto;display:grid;place-items:center}
  #sun-gate .sunstick span{border-radius:50%;width:37px;height:37px;background:#ffeac691;position:absolute}
@@ -129,13 +131,23 @@ export async function openSunGate(
  #sun-gate .sunpanel{overflow-y:auto;align-content:safe center;padding:1rem}
  #sun-gate button[data-star]{min-width:0;padding:10px}
  #sun-gate button[data-star][aria-pressed=true]{background:#684825}
- #sun-gate .sunfriend{position:absolute;right:4vw;bottom:calc(72px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:7px;min-height:44px;padding:6px 10px;color:var(--pet);border-color:var(--pet);background:#071318ef;overflow:hidden}
+ #sun-gate .sunfriend{position:absolute;right:max(4vw,env(safe-area-inset-right));bottom:calc(76px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:7px;min-height:44px;padding:6px 10px;color:var(--pet);border-color:var(--pet);background:#071318ef;overflow:hidden}
  #sun-gate .sunfriend i{position:absolute;bottom:0;left:0;right:0;height:3px;transform-origin:left;background:var(--pet)}
  #sun-gate .sunfriend strong{font:600 14px Georgia,serif}
  #sun-gate .sunfriend em{color:#fff;font:11px monospace}
  #sun-gate .sunfriend[aria-disabled=false]{box-shadow:0 0 12px color-mix(in srgb,var(--pet) 35%,transparent)}
  #sun-gate .sunfriend[aria-disabled=false]:active{background:#374446}
  @media(max-width:385px){#sun-gate .sunfoot{padding-inline:6px}#sun-gate .sunfoot button{padding-inline:4px;letter-spacing:0}#sun-gate .sunline{width:76px}}
+ @media(pointer:coarse){
+   #sun-gate .sunfoot em{display:none}
+   #sun-gate .sunfoot button{min-width:54px;border-radius:12px;background:linear-gradient(#193539f5,#08151bf5);border-color:#d6b571;box-shadow:inset 0 0 0 3px #0e2225,inset 0 0 0 4px #bde8cf38}
+   #sun-gate .sunfoot button:active{background:#804027;transform:scale(.97)}
+   #sun-gate .sunfoot button[data-key=KeyK]{font-size:11px;letter-spacing:0;padding:5px}
+   #sun-gate .sunfoot{gap:7px}
+   #sun-gate .sunline{border-radius:4px;overflow:hidden;box-shadow:0 0 0 1px #b9b38677}
+   #sun-gate .sunstick{margin:auto;box-shadow:inset 0 0 0 4px #07141788,inset 0 0 0 5px #a0dad531}
+   #sun-gate .sunstick span{background:radial-gradient(circle,#67c7b9 8%,#234648 16%,#113339 58%,#967a43 64%,#312414 70%);border:1px solid #e6ca8c}
+ }
  </style>
  <button class="sunexit" aria-label="Return to menu">×</button>
  <div class="sunhead"><small></small><small class="sunrate"></small><br><b></b><div></div><small class="sunsupply" role="status" hidden></small></div>
@@ -297,6 +309,7 @@ export async function openSunGate(
       foot = circle(0.61, 0x88ffec),
       gate = circle(1.38, 0x77ffeb)
     let walk: SunWalk | undefined
+    let approach = 0
     const surveyView = new SurveyView()
     scene.add(foot, gate, surveyView)
     gate.position.set(0, 0.045, -8.1)
@@ -656,6 +669,7 @@ export async function openSunGate(
       renderer.shadowMap.needsUpdate = true
       sweep()
       chapter = n
+      approach = 0
       walk = place !== undefined ? new SunWalk(place, game?.hasFinding('nadir')) : undefined
       gunKey.hidden = !!walk
       surveyView.visible = gate.visible = false
@@ -1226,7 +1240,8 @@ export async function openSunGate(
       t += dt
       if (!supply.hidden && t >= noticeUntil) supply.hidden = true
       debris.update(dt)
-      stage(t, walk?.place ?? Math.min(2, chapter))
+      const surveyDistance = walk ? clamp(.72 / camera.aspect, .92, 1.64) : 1
+      stage(t, walk?.place ?? Math.min(2, chapter), surveyDistance)
       if (walk && scene.fog) {
         scene.fog.color.setHex(fogTints[walk.place])
       }
@@ -1839,7 +1854,18 @@ export async function openSunGate(
         ? arenaZoom
         : echo
           ? Math.min(1.85, Math.max(1.18, 1 / camera.aspect))
-          : Math.max(0.92, Math.min(walk ? 1.64 : 1.22, 0.72 / camera.aspect))
+          : walk ? surveyDistance : clamp(.72 / camera.aspect, .92, 1.22)
+      let lens = 1
+      if (walk?.place === 0) {
+        // Backtracking on the plateau must not pump the camera in and out.
+        if (!reduced.matches && approach < 4)
+          approach = Math.max(approach, Math.hypot(player.x, player.z - 5.6))
+        lens = mirrorLens(camera.aspect, zoom, approach)
+      }
+      if (camera.zoom !== lens) {
+        camera.zoom = lens
+        camera.updateProjectionMatrix()
+      }
       camera.position.set(
         focus.x + (reduced.matches ? 0 : Math.sin(83 * t) * rumble * 0.28),
         10 * zoom + (reduced.matches ? 0 : rumble * Math.sin(66 * t) * 0.38),
@@ -1948,17 +1974,17 @@ export async function openSunGate(
       renderer.compile(petView.root, camera, scene)
     }
     keepPrograms(renderer)
+    const touch = matchMedia('(pointer:coarse)').matches
     show(
       'The Sun Gate',
-      'Two mirrors still catch the sun. Beyond them, a surveyor has folded a map into a bird. Move with WASD or the stick. Hold J for blade combos or K to fire your ' +
-        gunName +
-        ' at the closest enemy. Space dodges.' +
+      'Two mirrors still catch the sun. Beyond them, a surveyor has folded a map into a bird. ' +
+        (touch ? 'Use the stick to stand inside each gold ring. In combat, hold Blade for combos or hold the weapon button to fire. Tap Dodge to evade.'
+          : 'Move with WASD or the stick. Stand inside each gold ring. In combat, hold J for blade combos or K to fire your ' + gunName + ' at the closest enemy. Space dodges.') +
         (pack
           ? ' ' +
             PETS[pack.pet.species].name +
-            ' is with you. Tap ' +
-            FEATS[pack.skill].name +
-            ', press X or use D-pad left/right when charged.'
+            ' is with you. ' + (touch ? 'Tap ' + FEATS[pack.skill].name + ' when charged.' :
+              'Press X or use D-pad left/right for ' + FEATS[pack.skill].name + ' when charged.')
           : gear.pet
             ? ' Companion unavailable. Reopen Giza to retry loading it.'
             : ''),

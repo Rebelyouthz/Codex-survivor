@@ -190,6 +190,24 @@ export async function sunStage(scene: T.Scene, studio = false) {
   const gate = studio ? -5 : -9.6,
     span = studio ? 4.7 : 8.6
   block(stone, 0, -0.37, 0, span * 2 + 2, 0.74, 21)
+  if (!studio) {
+    // The wider portrait view sees the approach below the playable platform.
+    // Carry the temple down to the near edge in the existing material batches.
+    block(stone, 0, -1.92, 17, 26, .8, 15)
+    for (let step = 0; step < 8; step++) {
+      const z = 10.85 + .7 * step, y = -.18 * (step + 1)
+      block(stone, 0, y - .18, z, 8.6, .36, .7)
+      if (step % 2 === 0) block(gold, 0, y + .005, z + .26, 8.5, .012, .04)
+      for (const sign of [-1, 1]) {
+        block(teal, sign * 4.54, y, z, .5, .62, .7)
+        block(gold, sign * 4.54, y + .32, z, .1, .03, .7)
+      }
+    }
+    block(teal, 0, .012, 10.25, 19.2, .03, .4)
+    for (const z of [10.08, 10.42]) block(gold, 0, .03, z, 19.2, .018, .035)
+    for (let i = -7; i <= 7; i++)
+      block(gold, i * .55, .032, 10.25, .14, .02, .14, Math.PI / 4)
+  }
   for (const i of [1.32, 1.4, 3.8, 4, 6.6, 6.72, 7.3]) {
     put(gold, new T.RingGeometry(i, i + 0.038, 128).rotateX(-Math.PI / 2), 0, 0.009, 0)
   }
@@ -308,7 +326,10 @@ export async function sunStage(scene: T.Scene, studio = false) {
   wall.position.set(0, 6, -13)
   vault.add(wall)
   scene.add(vault)
-  return (t: number, stage = 0) => {
+  const haze = fog.density
+  return (t: number, stage = 0, surveyDistance = 1) => {
+    // Exponential fog otherwise obscures nearby objects on taller phones.
+    fog.density = haze / Math.max(1, surveyDistance)
     light.forEach((l, i) => (l.intensity = 10 + Math.sin(8 * t + i) + 1.4 * Math.cos(17 * t + i)))
     stars.rotation.y = t * 0.016
     stars.position.y = 0.35 * Math.sin(t * 0.7)

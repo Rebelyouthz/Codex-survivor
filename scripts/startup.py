@@ -1,19 +1,33 @@
 """Measure built game in fresh Chromium contexts. Python Playwright, system Chromium.
-Usage: python scripts/startup.py dist [runs]. No skips or game state injection.
+Usage: python scripts/startup.py dist [runs] [--iphone16]. No skips or game state injection.
+The phone flag reproduces display geometry and preset selection in Chromium.
+It cannot reproduce A18 frame times or Safari.
 """
+import argparse
 import gzip
 import json
 import os
 import statistics
-import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from mimetypes import guess_type
 from pathlib import Path
 from urllib.parse import urlsplit
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout
 
-root = Path(sys.argv[1]).resolve()
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('root', type=Path)
+parser.add_argument('runs', type=int, nargs='?', default=3)
+parser.add_argument('--iphone16', action='store_true')
+options = parser.parse_args()
+if options.runs < 1:
+    parser.error('runs must be positive')
+root = options.root.resolve()
+width, height, dpr = (393, 852, 3) if options.iphone16 else (390, 844, 2)
+device = dict(viewport=dict(width=width, height=height), has_touch=True, is_mobile=True, device_scale_factor=dpr)
+if options.iphone16:
+    device['user_agent'] = ('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 '
+                            '(KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1')
 files = {}
 for path in root.rglob('*'):
     if not path.is_file():
@@ -54,13 +68,14 @@ results = []
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM', '/usr/bin/chromium'),
                                  args=['--enable-unsafe-swiftshader', '--no-sandbox'])
-    print(browser.version, '390x844 DPR 2, 15/5 Mbit/s, 60 ms, gzip, no CPU throttling', flush=True)
-    for i in range(int(sys.argv[2]) if len(sys.argv)>2 else 3):
-        ctx = browser.new_context(viewport={'width': 390, 'height': 844},
-                                  has_touch=True, is_mobile=True, device_scale_factor=2)
+    print(browser.version, f'{width}x{height} DPR {dpr}, 15/5 Mbit/s, 60 ms, gzip, no CPU throttling', flush=True)
+    for i in range(options.runs):
+        ctx = browser.new_context(**device)
         p = ctx.new_page()
         errors = []
+        failed = []
         p.on('pageerror', lambda e: errors.append(str(e)))
+        p.on('requestfailed', lambda req: failed.append((req.url, req.failure)))
         cd = ctx.new_cdp_session(p)
         cd.send('Network.enable')
         cd.send('Network.setCacheDisabled', {'cacheDisabled': True})
@@ -75,7 +90,18 @@ with sync_playwright() as pw:
             e=>/\\.(?:js|css)$/.test(e.name)).map(e=>[e.name.split('/').pop(), e.decodedBodySize, e.encodedBodySize]);
         }).observe(document,{subtree:true,attributes:true,attributeFilter:['inert','aria-busy']})""")
         p.goto(f'http://127.0.0.1:{server.server_port}/', wait_until='commit')
-        p.wait_for_function('!!window.menuAt', timeout=45000)
+        try:
+            p.wait_for_function('!!window.menuAt', timeout=45000, polling=100)
+        except PlaywrightTimeout:
+            # Keep failures in the series. Identify a blocked ident, module or profile read.
+            state = p.evaluate("""() => {
+                const menu = document.getElementById('main-menu')
+                return {ready: document.readyState, hidden: document.hidden, inert: menu?.inert,
+                        busy: menu?.getAttribute('aria-busy'), ident: document.querySelector('.studio-ident')?.innerText,
+                        loaded: performance.getEntriesByType('resource').map(e => e.name.split('/').pop())}
+            }""")
+            print(json.dumps(dict(run=i + 1, timeout=True, errors=errors, failed=failed, state=state)), flush=True)
+            raise
         ms, assets = p.evaluate('[Math.round(menuAt),scriptsAt]')
         p.locator('#main-menu [data-stage="2"]').click(timeout=5000)
         assert p.locator('#start-label').text_content() == 'Expedition locked'

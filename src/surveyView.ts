@@ -3,6 +3,20 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { survey, type SunWalk } from './meridian.ts'
 
 const tau = Math.PI * 2
+const mirrorX = 5.42, mirrorY = 1.42, rim = .68
+const eyeDistance = Math.hypot(10, 8.9)
+const tangent = Math.tan(Math.PI / 8)
+
+/** Include both bronze rims on arrival. Widen the lens instead of pulling
+ * the eye through the fog. Release it once Liv leaves the entrance. */
+export function mirrorLens(aspect: number, distanceScale: number, travel: number) {
+  if (travel >= 4) return 1
+  // At spawn the view looks at z=1. The mirrors stand one metre closer.
+  const depth = eyeDistance * distanceScale - (10 * (mirrorY + rim) + 8.9) / eyeDistance
+  const wide = Math.min(1, depth * tangent * aspect * .94 / (mirrorX + rim))
+  return T.MathUtils.lerp(wide, 1, T.MathUtils.smoothstep(travel, .3, 4))
+}
+
 function bird() {
   const wings = new T.BufferGeometry()
   wings.setAttribute(
@@ -115,17 +129,17 @@ export class SurveyView extends T.Group {
       new T.CylinderGeometry(0.56, 0.56, 0.11, 32).rotateX(Math.PI / 2),
       new T.MeshStandardMaterial({ color: 0xc9f9ff, metalness: 0.42, emissive: 0x255c62, roughness: 0.13 }),
     )
-    mirror.position.y = 1.42
+    mirror.position.y = mirrorY
     const bezel = new T.Mesh(new T.TorusGeometry(0.61, 0.07, 8, 48), bronze)
-    bezel.position.y = 1.42
+    bezel.position.y = mirrorY
     post.add(mirror, bezel, new T.Mesh(new T.CylinderGeometry(0.08, 0.28, 0.96, 8).translate(0, 0.48, 0), bronze))
-    post.position.set(i ? 5.42 : -5.42, 0, 2)
+    post.position.set(i ? mirrorX : -mirrorX, 0, 2)
     const ray = new T.Mesh(
       new T.CylinderGeometry(0.045, 0.018, 1, 6).rotateX(Math.PI / 2),
       new T.MeshBasicMaterial({ color: 0xffefb7, transparent: true, opacity: 0.77, blending: T.AdditiveBlending }),
     )
     const end = new T.Vector3(0, 2.1, -8.5),
-      start = new T.Vector3(post.position.x, 1.42, 2)
+      start = new T.Vector3(post.position.x, mirrorY, 2)
     ray.position.lerpVectors(start, end, 0.5)
     ray.lookAt(end)
     ray.scale.z = start.distanceTo(end)

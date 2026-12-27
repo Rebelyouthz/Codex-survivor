@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { survey, SunWalk, records } from '../src/meridian.ts'
 import { makeSurveyDesk } from '../src/chartDesk.ts'
 import { Progression } from '../src/progression.ts'
-import { Mesh } from 'three'
+import { Mesh, PerspectiveCamera, Vector3, TorusGeometry } from 'three'
+import { mirrorLens, SurveyView } from '../src/surveyView.ts'
 function reach(run: SunWalk, index: number, hz = 60) {
   const [x, z] = survey[run.place][index]
   for (let i = 0; i < hz * 0.6; i++) {
@@ -85,5 +86,39 @@ test('Camp desk stays within four static batches', () => {
     assert.ok(m instanceof Mesh)
     m.geometry.computeBoundingSphere()
     assert.ok(m.geometry.boundingSphere.radius < 1.3)
+  }
+})
+
+test('both bronze mirror rims are visible before moving and the normal lens returns on approach', () => {
+  const view = new SurveyView()
+  view.update(new SunWalk(0))
+  view.updateMatrixWorld()
+  const rims: Mesh[] = []
+  view.traverseVisible(node => {
+    if (node instanceof Mesh && node.geometry instanceof TorusGeometry && node.geometry.parameters.radius === .61)
+      rims.push(node)
+  })
+  assert.equal(rims.length, 2)
+  for (const aspect of [393 / 852, 360 / 800, 390 / 664, 3 / 4, 1, 4 / 3, 852 / 393]) {
+    const camera = new PerspectiveCamera(45, aspect, .1, 95)
+    const scale = Math.max(.92, Math.min(1.64, .72 / aspect))
+    camera.zoom = mirrorLens(aspect, scale, 0)
+    if (aspect >= 1.8) assert.equal(camera.zoom, 1)
+    assert.ok(camera.zoom <= mirrorLens(aspect, scale, 2))
+    assert.equal(mirrorLens(aspect, scale, 4), 1)
+    camera.updateProjectionMatrix()
+    for (const z of [1, 5.6 * .79 - 1.65]) {
+      camera.position.set(0, 10 * scale, z + 8.9 * scale)
+      camera.lookAt(0, 0, z)
+      camera.updateMatrixWorld()
+      for (const mesh of rims) {
+        const points = mesh.geometry.attributes.position
+        const point = new Vector3()
+        for (let i = 0; i < points.count; i++) {
+          point.fromBufferAttribute(points, i).applyMatrix4(mesh.matrixWorld).project(camera)
+          assert.ok(Math.abs(point.x) <= .95 && Math.abs(point.y) < .64, 'Rim clipped at ' + aspect)
+        }
+      }
+    }
   }
 })

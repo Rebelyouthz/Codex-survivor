@@ -102,3 +102,34 @@ REPORT=1 UNTIL_STAGE=1 node scripts/campaign.mjs 6 3
 python scripts/profile-browser.py
 python scripts/hand-browser.py http://127.0.0.1:5173
 ```
+
+## Mobilpass för iPhone 16
+
+I **Settings → Picture → Graphics** finns ett sparat val för **iPhone 16**. Auto använder samma inställning på en iPhone med pekskärm, 393 × 852 CSS-pixlar i valfri riktning och DPR 3. Flera modeller har de måtten. Annan skärmzoom kan kräva manuellt val. Det här är ett sätt att välja en startnivå för grafiken, ingen identifiering av en specifik telefon.
+
+- Startvärdet är 1,80× för 3D-bilden. Vid standardmått blir det 707 × 1 533 pixlar. Åtta steg täcker 0,90–2,00×. Gränssnittet ligger kvar i webbläsarens upplösning.
+- Två perioder om minst 800 ms med snitt under 55 fps sänker kvaliteten ett steg. Vid högst 43 fps räcker en period. Ett enstaka långt avbrott sållas bort. Regelbunden 30 Hz kan vara batterisparläge och skyddas mot fortsatt nedväxling efter de första två sänkningarna från startnivån.
+- Över 58,5 fps i tio perioder ger ett försök att höja kvaliteten. Blir en höjning för tung ökar väntan inför nästa försök. Pauser, laddning och rotation nollställer mätperioden. Styrningen ändrar inget i simuleringen.
+- Under **Show frame rate** visar den vanliga stridsvyn bildfrekvens, bildtid och aktuell 3D-skala. I Giza finns en separat renderare och en egen mätperiod. Den gör inga bedömningar när uppdragspanelen visas.
+
+### Vad som är kontrollerat
+
+I Chromium med mjukvarurendering växlade Stonehenge 707 → 648 → 589 bildpunkter i bredd vid hög belastning. Även Giza växlade ned vid belastning och bytte bildformat vid rotation. Det manuella valet låg kvar efter omladdning. Ett projektionstest mäter de riktiga bronsringarna från entrén med sju bildformat. Den bredare vyn gäller den första pusselplatån i Giza.
+
+Livs grundmodell använder 491 036 byte för hörnpunkternas attribut mot tidigare 642 124. Samtliga 9 443 hörnpunkter och 18 138 trianglar finns kvar. Vid jämförelse mellan två sätt att beräkna samma poser med samma nya material skilde sig 78 av 695 710 bildpunkter. Ingen kanal skilde mer än två steg av 255. Sex markmaterial återanvänder ett befintligt texturprov per bildpunkt. Statisk kontaktskuggning använder markens färgattribut.
+
+I ett tidigt prov av skärmprofilen avbröts en start efter 45 sekunder. Efteråt gick 12 försök i rad igenom på 2,055–2,323 sekunder med median 2,083 sekunder till användbar meny. Orsaken till avbrottet är okänd. Starttestet skriver nu ut fel, hämtade filer och menyns tillstånd om tiden löper ut. Det mäter menyn före 3D-laddning. Den ursprungliga nätprofilen är oförändrad.
+
+I den sista mätningen av mobilpasset klarade samtliga åtta starter målet på tre sekunder till menyn. Mängden JS och CSS fram till meny var 736 923 byte, 216 852 byte med gzip.
+
+| Skärmprofil i Chromium | Kalla starter i sekunder | Median |
+|---|---|---:|
+| 393 × 852, DPR 3 och iPhone som användaragent | 2,272 · 2,076 · 2,052 · 2,365 · 2,058 | 2,076 s |
+| 390 × 844, DPR 2 | 2,225 · 2,092 · 2,114 | 2,114 s |
+
+```sh
+python scripts/startup.py dist 3
+python scripts/startup.py dist 5 --iphone16
+```
+
+**Kvar på hårdvara.** Mät en vanlig iPhone 16 i Safari med batterisparläge av och på. Kontrollera första striden och en tät våg efter minst tio minuters spel, Ringbreaker och bytet till nästa kapitel. Kontrollera även att rotation, återöppning och sparning fungerar. Webbläsartesterna ger inget mätvärde för verklig A18-prestanda, batteritid eller värme.
