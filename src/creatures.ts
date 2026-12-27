@@ -254,22 +254,39 @@ function joints(rig: Rig, turns: Float32Array, points: Float32Array, size: numbe
   }
 }
 
+// The field sun samples 1536 / 52 = 29.5 texels per metre before its
+// three-texel PCF filter. The training yard uses 102.4. Decide from the
+// actual light projection so changing the colour camera never pops a shadow.
+function fieldShadow(renderer: THREE.WebGLRenderer, sun: THREE.Camera) {
+  if (!(sun instanceof THREE.OrthographicCamera)) return false
+  const target = renderer.getRenderTarget()
+  if (!target) return false
+  const projection = sun.projectionMatrix.elements
+  return Math.max(Math.abs(projection[0]) * target.width, Math.abs(projection[5]) * target.height) <= 2 * 30
+}
+
 /** One drawn mesh whose instances only carry the address of their pose. */
-class Batch {
+export class CreatureBatch {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshStandardMaterial>
   count = 0
   private readonly bases: THREE.InstancedBufferAttribute
+  private readonly capacity: number
+  private readonly close?: CreatureBatch
+  private detailedShadow = false
   constructor(
     source: THREE.BufferGeometry,
     material: THREE.MeshStandardMaterial,
     depth: THREE.Material,
     size: number,
     name: string,
+    close?: CreatureBatch,
   ) {
     const geometry = new THREE.InstancedBufferGeometry()
     geometry.index = source.index
     for (const key in source.attributes) geometry.setAttribute(key, source.attributes[key])
-    this.bases = new THREE.InstancedBufferAttribute(new Float32Array(size), 1)
+    this.capacity = size
+    this.close = close
+    this.bases = new THREE.InstancedBufferAttribute(new Float32Array(size + (close?.capacity ?? 0)), 1)
     this.bases.setUsage(THREE.DynamicDrawUsage)
     geometry.setAttribute('aBase', this.bases)
     geometry.instanceCount = 0
@@ -279,17 +296,40 @@ class Batch {
     this.mesh.castShadow = this.mesh.receiveShadow = true
     this.mesh.customDepthMaterial = depth
     this.mesh.visible = false
+    if (close) {
+      // Only the light reads the appended poses. Both bodies use exactly
+      // the same joints, cut planes, limb extents and dissolution clock.
+      // Three skips instanced draws with zero instances, so a near-only
+      // crowd still costs one colour draw and one shadow draw.
+      close.mesh.onBeforeShadow = (renderer, _scene, _eye, sun) => {
+        if (!close.detailedShadow && fieldShadow(renderer, sun)) close.mesh.geometry.instanceCount = 0
+      }
+      close.mesh.onAfterShadow = () => { close.mesh.geometry.instanceCount = close.count }
+      this.mesh.onBeforeShadow = (renderer, _scene, _eye, sun) => {
+        if (!close.detailedShadow && fieldShadow(renderer, sun)) geometry.instanceCount = this.count + close.count
+      }
+      this.mesh.onAfterShadow = () => { geometry.instanceCount = this.count }
+    }
   }
-  push(base: number) {
-    if (this.count < this.bases.count) this.bases.array[this.count++] = base
+  push(base: number, boss = false) {
+    if (this.count >= this.capacity) return
+    // A warden can wear an enlarged regular body. Keep that near batch
+    // together for the light too, including allies on either side of it.
+    if (!this.count || boss) this.detailedShadow = boss
+    this.bases.array[this.count++] = base
   }
   flush() {
-    const { mesh, bases, count } = this
-    mesh.visible = count > 0
+    const { mesh, bases, count, close } = this
+    const total = count + (close?.count ?? 0)
+    mesh.visible = total > 0
     mesh.geometry.instanceCount = count
-    if (!count) return
+    if (!total) return
+    if (close) {
+      const src = close.bases.array
+      for (let i = 0; i < close.count; i++) bases.array[count + i] = src[i]
+    }
     bases.clearUpdateRanges()
-    bases.addUpdateRange(0, count)
+    bases.addUpdateRange(0, total)
     bases.needsUpdate = true
   }
   dispose() {
@@ -313,7 +353,7 @@ class Rig {
   readonly tips = [new THREE.Vector3(), new THREE.Vector3()]
   readonly segments: Segment[]
   /** near whole, far whole, near open, far open */
-  readonly batches: Batch[] = []
+  readonly batches: CreatureBatch[] = []
   /** Surface samples: position, normal, limb, joint, place along the limb. */
   skin = new Float32Array(0)
   readonly textures: THREE.Texture[] = []
@@ -353,15 +393,18 @@ class Rig {
     // Clothes and straps have many small edges. A full rim of light on each would draw them in chalk.
     const edging = this.species.rim ?? (!this.armed ? 1 : this.species.kind === 'shooter' ? 0.72 : 0.44)
     const n = this.count
+    // Keep the full caster on bosses and bodies taller than 96 sun texels.
+    const share = this.species.kind !== 'boss' && this.species.height <= 3.2
     for (const open of [false, true])
       for (const away of [false, true])
         this.batches.push(
-          new Batch(
+          new CreatureBatch(
             away ? far : near,
             creatureMaterial(source, shared, n, glow, open, away, edging),
             creatureDepth(shared, n, open),
             away ? 200 : 96,
             this.breed + (open ? ' open' : '') + (away ? ' far' : open ? '' : ' near'),
+            away && share ? this.batches[open ? 2 : 0] : undefined,
           ),
         )
     source.dispose()
@@ -1026,7 +1069,7 @@ export class Creatures {
     }
     joints(rig, worldTurns, worldPoints, m.size, this.scratch)
     d.set(this.scratch.subarray(HEADER * 4, (HEADER + rig.count * 3) * 4), o + HEADER * 4)
-    rig.batches[(m.open ? 2 : 0) + (far ? 1 : 0)].push(base)
+    rig.batches[(m.open ? 2 : 0) + (far ? 1 : 0)].push(base, enemy.kind === 'boss')
     return true
   }
   private readonly scratch = new Float32Array(ROW)

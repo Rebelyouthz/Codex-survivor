@@ -1,0 +1,95 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import * as THREE from 'three'
+import { CreatureBatch } from '../src/creatures.ts'
+import { creatureDepth } from '../src/creatureShader.ts'
+
+const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(), group = new THREE.Group()
+const sun = new THREE.OrthographicCamera(-26, 26, 26, -26, .5, 77)
+const training = new THREE.OrthographicCamera(-5, 5, 5, -5)
+function batch(open: boolean, close?: CreatureBatch) {
+  const depth = creatureDepth({ palette: { value: new THREE.DataTexture() }, clock: { value: 0 } }, 22, open)
+  return new CreatureBatch(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial(), depth, 3, 'sample', close)
+}
+
+function addresses(b: CreatureBatch) {
+  const { geometry } = b.mesh
+  return Array.from(geometry.getAttribute('aBase').array.slice(0, geometry.instanceCount))
+}
+
+function shadow(b: CreatureBatch, camera: THREE.Camera, width = 1536, height = width) {
+  const renderer = { getRenderTarget: () => width ? { width, height } : null } as unknown as THREE.WebGLRenderer
+  const mesh = b.mesh, material = mesh.customDepthMaterial!
+  const original = addresses(b)
+  mesh.onBeforeShadow(renderer, scene, eye, camera, mesh.geometry, material, group)
+  const sent = addresses(b)
+  mesh.onAfterShadow(renderer, scene, eye, camera, mesh.geometry, material, group)
+  assert.deepEqual(addresses(b), original, 'the colour pass retains its original instances')
+  return sent
+}
+
+for (const open of [false, true]) {
+  test((open ? 'cut' : 'whole') + ' bodies cast once per pose and never duplicate their colour draw', () => {
+    const near = batch(open), far = batch(open, near)
+    for (const address of [0, 108, 500]) near.push(address)
+    near.flush()
+    far.flush()
+    assert.equal(far.mesh.visible, true)
+    assert.equal(far.mesh.geometry.instanceCount, 0)
+    assert.deepEqual(shadow(near, sun), [])
+    assert.deepEqual(shadow(far, sun), [0, 108, 500])
+    for (const address of [1200, 1500, 2016]) far.push(address)
+    far.flush()
+    assert.deepEqual(shadow(far, sun), [1200, 1500, 2016, 0, 108, 500])
+    assert.deepEqual(shadow(near, sun), [])
+    assert.deepEqual(addresses(near), [0, 108, 500])
+    assert.deepEqual(addresses(far), [1200, 1500, 2016])
+    assert.equal(!!far.mesh.customDepthMaterial!.defines?.BROKEN, open)
+    near.count = 0
+    near.flush()
+    far.flush()
+    assert.deepEqual(shadow(far, sun), [1200, 1500, 2016])
+    far.count = 0
+    far.flush()
+    assert.equal(near.mesh.visible, false)
+    assert.equal(far.mesh.visible, false)
+    near.dispose()
+    far.dispose()
+  })
+}
+
+test('training-yard, high-density and unknown projections retain their detailed casters', () => {
+  const near = batch(false), far = batch(false, near), solo = batch(false)
+  near.push(100)
+  far.push(200)
+  solo.push(300)
+  for (const b of [near, far, solo]) b.flush()
+  for (const [camera, width, height] of [
+    [sun, 2048, 1536], [sun, 1536, 2048], [training, 1024, 1024], [eye, 512, 512], [sun, 0, 0],
+  ] as const) {
+    assert.deepEqual(shadow(near, camera, width, height), [100])
+    assert.deepEqual(shadow(far, camera, width, height), [200])
+  }
+  assert.deepEqual(shadow(solo, sun), [300])
+  for (const b of [near, far, solo]) b.dispose()
+})
+
+test('a warden borrowing a regular body keeps its near shadow for that frame only', () => {
+  const near = batch(false), far = batch(false, near)
+  near.push(101)
+  near.push(222, true)
+  near.push(303)
+  far.push(409)
+  near.flush()
+  far.flush()
+  assert.deepEqual(shadow(near, sun), [101, 222, 303])
+  assert.deepEqual(shadow(far, sun), [409])
+  near.count = 0
+  near.push(101)
+  near.flush()
+  far.flush()
+  assert.deepEqual(shadow(near, sun), [])
+  assert.deepEqual(shadow(far, sun), [409, 101])
+  near.dispose()
+  far.dispose()
+})
