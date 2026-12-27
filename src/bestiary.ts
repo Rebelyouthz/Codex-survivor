@@ -80,6 +80,8 @@ export interface Species {
   lift?: number
   rim?: number
   strikes: Strike[]
+  /** Alternate approach to the same contact time for a plain melee foe. */
+  counter?: ClipName
   /** One line of advice, shown the first time it appears. */
   hint: string
   /** Seconds into a run, campaign stage and weight used by the spawner. */
@@ -141,9 +143,13 @@ export const SPECIES: Record<Breed, Species> = {
     glow: 0xff5a26,
     walk: 'undead',
     run: 'sprint',
-    cloth: true,
+    armed: true,
+    idle: 'stand',
     hunch: 0.1,
-    strikes: [swipe({ clip: 'slash', windup: 0.46, range: 1.35, reach: 1.65, width: 0.8, damage: 9 })],
+    strikes: [
+      swipe({ clip: 'slash', windup: 0.46, range: 1.35, reach: 1.65, width: 0.8, damage: 9 }),
+      swipe({ clip: 'cut', windup: 0.54, recovery: 0.42, range: 1.25, reach: 1.57, width: 0.65, damage: 9 }),
+    ],
     hint: 'Brittle, but never alone',
     from: 24,
     stage: 1,
@@ -163,9 +169,13 @@ export const SPECIES: Record<Breed, Species> = {
     tint: 0xffffff,
     glow: 0xffc84a,
     walk: 'prowl',
+    idle: 'stand',
     run: 'sprint',
     hunch: 0.42,
-    strikes: [swipe({ windup: 0.4, recovery: 0.36, reach: 2, damage: 12, rest: 0.55 })],
+    strikes: [
+      swipe({ windup: 0.4, recovery: 0.36, reach: 2, damage: 12, rest: 0.55 }),
+      swipe({ clip: 'slash', windup: 0.49, recovery: 0.34, range: 1.58, reach: 1.85, width: 1.08, damage: 12, rest: 0.51 }),
+    ],
     hint: 'Strikes fast · Keep it at range',
     from: 46,
     stage: 1,
@@ -184,7 +194,9 @@ export const SPECIES: Record<Breed, Species> = {
     inside: 'bone',
     tint: 0xffffff,
     glow: 0xff5a26,
-    walk: 'undead',
+    walk: 'lumber',
+    idle: 'stand',
+    armed: true,
     hunch: 0.04,
     strikes: [
       swipe({ clip: 'sword', windup: 0.62, recovery: 0.55, range: 1.9, reach: 2.35, width: 0.9, damage: 18, rest: 1 }),
@@ -518,6 +530,7 @@ export const SPECIES: Record<Breed, Species> = {
     pack: 1,
   },
   hollow: common({
+    counter: 'cut',
     name: 'Possessed',
     height: 1.84,
     glow: 0xffb04a,
@@ -555,6 +568,7 @@ export const SPECIES: Record<Breed, Species> = {
     hint: 'Watch the raised staff',
   }),
   goblin: common({
+    counter: 'slash',
     name: 'Goblin',
     height: 1.3,
     bulk: 0.8,
@@ -595,6 +609,7 @@ export const SPECIES: Record<Breed, Species> = {
     hint: 'Hooked blade · Step out of its arc',
   }),
   draugr: common({
+    counter: 'swing',
     name: 'Draugr',
     height: 2,
     bulk: 1.05,
@@ -607,8 +622,8 @@ export const SPECIES: Record<Breed, Species> = {
     hint: 'Drowned long ago · Still angry',
   }),
   visitor: common({
+    counter: 'slash',
     name: 'Visitor',
-    body: 'grey',
     height: 1.42,
     bulk: 0.8,
     radius: 0.32,

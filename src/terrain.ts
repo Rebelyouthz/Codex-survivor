@@ -294,7 +294,7 @@ export class GroundWindow {
       const source = new THREE.InstancedMesh(mesh.geometry, mesh.material, 0)
       source.count = mesh.count
       source.instanceMatrix = mesh.instanceMatrix
-      mesh.instanceMatrix = mesh.instanceMatrix.clone()
+      mesh.instanceMatrix = new THREE.InstancedBufferAttribute(source.instanceMatrix.array.slice(), 16).setUsage(THREE.DynamicDrawUsage)
       this.monuments.set(mesh, source)
       if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
       const reach = new Float32Array(mesh.count)

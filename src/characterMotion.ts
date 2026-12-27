@@ -161,6 +161,9 @@ swing(point,14,15,0,0,1,.16)
 export function strikeClock(clip: ClipName, t: number, windup: number, contact: number) {
   const u = t / windup
   if (u >= 1) return contact + (t - windup)
+  // The crossing slash has two very fast turns, on raising the blade
+  // and at release. The capture already contains its own anticipation.
+  if (clip === 'slash') return contact * Math.max(0, u + .46*u*u*u*(1-u))
   if (u < .34) {
     const v = Math.max(0, u/.34)
     return contact * .6*v*v*(3-2*v)
@@ -207,7 +210,7 @@ const sweeps = [reptileStrike(12,'sweep'),reptileStrike(7,'sweep')]
 
 // The capture is retimed by the simulation. Use that same contact frame for
 // anticipation, impact and follow-through, even if the actor is slowed.
-export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number, contact: number, mirror: boolean, weight: number) {
+export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number, contact: number, mirror: boolean, weight: number, alternate = false) {
   if (at >= contact + .44 || weight <= 0) return
   const phase = Math.max(0, Math.min(1, at / Math.max(.001, contact)))
   // Ease in and out at each boundary, including the first recovery frame.
@@ -259,6 +262,14 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
       break
     }
     case 'bones':
+      if (clip === 'cut') {
+        // Scrape the hook forward from the hip. The elbow returns first.
+        swing(pose,1,15,0,0,1,-.2*pull+.1*hit)
+        swing(pose,arm,arm+3,1,0,0,side*(-.32*pull-.14*hit))
+        swing(pose,arm+1,arm+3,0,0,1,-.23*pull+.28*hit+.42*sink)
+        swing(pose,arm+2,arm+3,0,1,0,side*(.29*hit-.2*settle))
+        break
+      }
       // An uneven, low sweep. Its empty shoulder hangs back as the wrist falls.
       swing(pose, 2, 15, 1, 0, 0, side * (.24*pull - .18*hit - .11*follow))
       swing(pose, free, free+3, 0, 0, 1, -.32*pull + .16*follow)
@@ -266,6 +277,16 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
       swing(pose, 4, 5, 1, 0, 0, side * (-.19*pull + .1*follow))
       break
     case 'rake':
+      if (clip === 'slash') {
+        // A two-handed snare. Open the elbows, close the wrists, pull in.
+        swing(pose,2,15,0,0,1,.12*pull-.23*hit+.12*follow)
+        swing(pose,free,free+3,0,0,1,.59*pull+.77*hit+.2*follow)
+        swing(pose,free,free+3,1,0,0,side*(.39*pull-.32*hit))
+        swing(pose,arm,arm+3,1,0,0,side*(-.47*pull+.29*hit))
+        swing(pose,free+1,free+3,0,0,1,.46*sink)
+        swing(pose,arm+1,arm+3,0,0,1,.39*sink)
+        break
+      }
       // Lift the elbow first, then snag and pull back with the wrist.
       swing(pose, 3, 15, 0, 0, 1, -.23*pull - .09*hit + .14*follow)
       swing(pose, arm, arm+3, 1, 0, 0, side * (-.48*pull + .19*hit))
@@ -384,6 +405,13 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
       }
       break
     case 'hollow':
+      if (clip === 'cut') {
+        // A short hatchet backhand after the full overhead chop.
+        swing(pose,2,15,0,1,0,side*(.35*pull-.21*hit-.35*follow))
+        swing(pose,arm,arm+3,0,0,1,-.38*pull+.12*hit)
+        swing(pose,arm+2,arm+3,1,0,0,side*(.37*hit+.21*sink))
+        break
+      }
       // Lurch into the chop, then pull the chin away from the handle.
       swing(pose, 2, 15, 1, 0, 0, side * (.18*pull - .17*hit - .11*follow))
       swing(pose, 4, 5, 0, 0, 1, -.25*pull + .19*hit)
@@ -395,17 +423,39 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
       swing(pose, arm+1, arm+3, 0, 1, 0, side * (-.19*pull + .24*hit + .19*follow))
       break
     case 'hexer':
+      if (alternate) {
+        // The second spell is directed over the free palm.
+        swing(pose,2,15,1,0,0,side*(-.15*pull+.1*follow))
+        swing(pose,arm+1,arm+3,0,0,1,.48*pull+.19*hit-.19*follow)
+        swing(pose,free,free+3,0,0,1,.33*pull+.8*hit+.46*sink)
+        swing(pose,4,5,0,1,0,side*(.19*hit-.08*settle))
+        break
+      }
       // Gather under the staff with the free hand, then open out.
       swing(pose, free, free+3, 0, 1, 0, side * (-.34*pull + .23*hit + .12*follow))
       swing(pose, free+1, free+3, 0, 0, 1, .42*pull - .18*follow)
       swing(pose, 4, 5, 0, 0, 1, -.23*pull + .29*hit)
       break
     case 'goblin':
+      if (clip === 'slash') {
+        swing(pose,1,15,1,0,0,side*(.26*pull-.29*hit))
+        swing(pose,arm+1,arm+3,0,0,1,-.29*pull+.38*hit+.18*sink)
+        swing(pose,free,free+3,1,0,0,side*(.42*hit+.31*follow))
+        break
+      }
       swing(pose, 1, 15, 0, 0, 1, -.21*pull + .16*hit - .11*follow)
       swing(pose, 3, 15, 1, 0, 0, side * (-.26*pull + .17*hit))
       swing(pose, 4, 5, 1, 0, 0, side * (.29*pull - .22*follow))
       break
     case 'quiet':
+      if (alternate) {
+        // Shoot one-handed. Keep barrel alignment through the release.
+        swing(pose,free,free+3,0,0,1,-.64*pull-.92*hit-.57*sink)
+        swing(pose,free+1,free+3,0,0,1,-.47*hit-.24*sink)
+        swing(pose,arm+1,arm+3,0,0,1,.31*sink-.08*settle)
+        swing(pose,3,15,1,0,0,side*(.12*pull-.1*follow))
+        break
+      }
       // Sight down the barrel. Recoil begins only after the shot.
       swing(pose, 4, 5, 1, 0, 0, side * (.16*pull + .1*hit))
       swing(pose, 2, 15, 0, 0, 1, -.09*pull + .08*follow)
@@ -419,11 +469,24 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
       swing(pose, free, free+3, 1, 0, 0, side * (.32*pull + .19*follow))
       break
     case 'draugr':
+      if (clip === 'swing') {
+        swing(pose,1,15,0,1,0,side*(-.26*pull+.18*hit+.31*follow))
+        swing(pose,arm,arm+3,0,0,1,.17*pull-.32*hit-.12*sink)
+        swing(pose,free+1,free+3,0,0,1,.47*pull-.33*follow)
+        break
+      }
       swing(pose, 3, 15, 0, 1, 0, side * (-.15*pull + .13*hit + .16*follow))
       swing(pose, free-1, free+3, 0, 0, 1, .27*pull + .19*hit)
       swing(pose, 4, 5, 0, 0, 1, -.17*pull + .13*follow)
       break
     case 'visitor':
+      if (clip === 'slash') {
+        swing(pose,2,15,0,0,1,-.24*pull+.13*hit)
+        swing(pose,4,5,1,0,0,side*(.41*pull-.12*hit))
+        swing(pose,free,free+3,0,0,1,.53*pull+.25*hit)
+        swing(pose,arm+2,arm+3,0,1,0,side*(-.46*hit+.35*follow))
+        break
+      }
       swing(pose, 4, 5, 1, 0, 0, side * (-.36*pull + .26*hit))
       swing(pose, arm+1, arm+3, 0, 1, 0, side * (.31*pull - .3*follow))
       swing(pose, 2, 15, 0, 0, 1, .16*pull - .19*hit)

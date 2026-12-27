@@ -7,7 +7,7 @@ import { blend, CORE_JOINTS, MotionLibrary, Pose, Skeleton } from '../src/motion
 
 const raw = readFileSync(new URL('../public/media/bestiary.bin', import.meta.url))
 const library = new MotionLibrary(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer)
-const cast: Breed[] = ['king','jotun','reptile','bockfot','rimejaw','ashguard','vampire','goatman','devil','frostseer']
+const cast: Breed[] = ['bones','skeleton','rake','visitor','troll','goblin','hollow','hexer','draugr','quiet','king','jotun','reptile','bockfot','rimejaw','ashguard','vampire','goatman','devil','frostseer']
 
 test('each retargeted gait keeps its feet apart without shortening the captured stride', () => {
   for (const id of cast) {
@@ -53,8 +53,8 @@ test('the Host conducts three distinct rituals while preserving his scripted kne
   assert.equal(gestures.size,4)
 })
 
-test('all twelve attacks keep their contact frame and fade out without a wrist flip', () => {
-  for (const id of ['vampire','rimejaw','ashguard','goatman','devil','frostseer'] as const) {
+test('retargeted attacks keep their contact frame and fade out without a wrist flip', () => {
+  for (const id of cast) {
     for (const {clip, windup, recovery} of SPECIES[id].strikes) for (const mirror of [false,true]) {
       const {contact} = library.clips[clip]
       assert.equal(strikeClock(clip,windup,windup,contact), contact)
@@ -76,5 +76,19 @@ test('all twelve attacks keep their contact frame and fade out without a wrist f
         last = pose
       }
     }
+  }
+})
+
+test('plain sentries alternate their attacks without changing the combat clock', () => {
+  for (const id of ['visitor','goblin','hollow','draugr','quiet','hexer'] as const) {
+    const species = SPECIES[id]
+    const motions = [false,true].map(second => {
+      const clip = second && species.counter ? species.counter : species.strikes[0].clip
+      const { contact } = library.clips[clip]
+      const pose = library.sample(clip,contact,new Pose())
+      strikePose(pose,id,clip,contact,contact,false,1,second)
+      return pose.q
+    })
+    assert.notDeepEqual(motions[0],motions[1],id)
   }
 })

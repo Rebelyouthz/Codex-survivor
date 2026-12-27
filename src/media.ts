@@ -15,6 +15,7 @@ export function bodyFile(name: string, slim: boolean) {
 }
 
 const fractureBodies = new Set([
+  'bones', 'skeleton', 'rake', 'visitor', 'troll', 'goblin', 'hollow', 'hexer', 'quiet', 'draugr',
   'acolyte', 'cantor', 'ashmaw', 'rimejaw', 'vampire', 'ashguard', 'goatman',
   'devil', 'frostseer', 'king', 'bockfot', 'reptile', 'jotun', 'lizard', 'draconian',
 ])

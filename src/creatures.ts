@@ -7,6 +7,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { BREEDS, due, guises, SPECIES, type Breed, type Species } from './bestiary.ts'
+import { ContactMotion, contract } from './contactMotion.ts'
 import { Conduction, roundStatus } from './electric.ts'
 import type { CombatEvent, Enemy } from './combat.ts'
 import {
@@ -523,6 +524,8 @@ class Mover {
   /** Which way each strike is played; alternates between blows. */
   strikeMirror = false
   strikeClip: ClipName = 'claw'
+  alternate = false
+  nextAlternate = false
   strikeAt = 0
   strikeWeight = 0
   readonly strikeHistory = new Float32Array(4 * CORE_JOINTS)
@@ -531,6 +534,7 @@ class Mover {
   hitAt = 9
   hitLength = 0.5
   readonly recoil = new Recoil()
+  readonly contactMotion = new ContactMotion()
   hitWeight = 0
   hitForce = 0
   hitMirror = false
@@ -585,7 +589,9 @@ class Mover {
     this.mirror = r() < 0.5 && !armed
     this.strikeMirror = r() < 0.5 && !armed
     this.after = 9
-    this.warned = false
+    this.warned = this.alternate = false
+    this.nextAlternate = this.seed < 20
+    this.strikeClip = SPECIES[breed].strikes[0].clip
     this.look = this.shoveX = this.shoveZ = this.sag = this.sink = this.tumble = this.height = 0
     this.sway.fill(0)
     this.size = SPECIES[breed].height * (0.94 + r() * 0.13)
@@ -661,6 +667,9 @@ class Part {
   sliced = false
   burst = false
   readonly deathHistory = new Float32Array(4 * CORE_JOINTS)
+  readonly contactMotion = new ContactMotion()
+  followWeight = 0
+  readonly follow = () => this.ragdoll.follow(worldPoints, worldTurns, this.followWeight, this.size)
   shatter?: Shatter
   bleeding = 0
   bleedLimb = 0
@@ -1163,11 +1172,13 @@ export class Creatures {
   private duel(m: Mover, rig: Rig, enemy: Enemy, dt: number) {
     const far = enemy.kind === 'shooter'
     const [strike] = rig.species.strikes
-    const { contact } = this.library!.clips[strike.clip]
     const warned = enemy.telegraph > 0
     if (m.warned && !warned && enemy.attackTimer > 0.4) {
       // The blow has just landed.
       m.after = 0
+      // Only a completed warning spends a swing. An enemy that backed
+      // out of reach resumes the same preparation on the next attempt.
+      m.nextAlternate = !m.alternate
       const x = Math.cos(m.yaw),
         z = -Math.sin(m.yaw)
       if (far) {
@@ -1184,17 +1195,21 @@ export class Creatures {
     const close = distance < (far ? 10.4 : enemy.radius + 0.95)
     const left = warned ? enemy.telegraph : close ? enemy.attackTimer + (far ? 0.46 : 0.27) : 9
     if (m.after < FOLLOW && left > lead * 0.5) {
-      m.strikeAt = contact + m.after * 1.15
+      m.strikeAt = this.library!.clips[m.strikeClip].contact + m.after * 1.15
       m.strikeWeight = damp(m.strikeWeight, 1 - smoothstep(m.after, FOLLOW * 0.5, FOLLOW), 20, dt)
     } else if (left < lead) {
       if (!m.striking) {
         m.striking = true
         m.strikeHistory.fill(0)
-        m.strikeClip = strike.clip
+        m.alternate = m.nextAlternate
+        m.strikeClip = m.alternate && rig.species.counter ? rig.species.counter : strike.clip
         m.strikeMirror = m.lostArm ? m.lostArm > 0 : !rig.armed && !m.strikeMirror
       }
+      const { contact } = this.library!.clips[m.strikeClip]
       const u = 1 - left / lead
-      m.strikeAt = contact * (u < 0.62 ? 0.7 * smoothstep(u, 0, 0.62) : 0.7 + 0.3 * ((u - 0.62) / 0.38) ** 1.7)
+      m.strikeAt = m.strikeClip === 'slash'
+        ? strikeClock('slash', u, 1, contact)
+        : contact * (u < 0.62 ? 0.7 * smoothstep(u, 0, 0.62) : 0.7 + 0.3 * ((u - 0.62) / 0.38) ** 1.7)
       m.strikeWeight = damp(m.strikeWeight, 1, 15, dt)
       return
     } else m.strikeWeight = damp(m.strikeWeight, 0, 11, dt)
@@ -1297,12 +1312,13 @@ export class Creatures {
       blend(pose, take, w * whole, 0, 1, m.strikeHistory)
       blend(pose, take, w, 1, 16, m.strikeHistory)
       blend(pose, take, w * whole, 16, CORE_JOINTS, m.strikeHistory)
-      strikePose(pose, rig.breed, m.strikeClip, m.strikeAt, clips[m.strikeClip].contact, m.strikeMirror, w)
+      strikePose(pose, rig.breed, m.strikeClip, m.strikeAt, clips[m.strikeClip].contact, m.strikeMirror, w, m.alternate)
       if (rig.armed && light !== true) this.drive(pose, m, w, enemy.breed ? 0.7 : 1)
     }
     if (m.hitAt < m.hitLength && m.hitWeight > 0) {
       const u = m.hitAt / m.hitLength
-      const w = m.hitWeight * smoothstep(u, 0, 0.08) * (1 - smoothstep(u, 0.45, 1))
+      const contact = m.contactMotion
+      const w = m.hitWeight * contact.base * smoothstep(u, 0, 0.08) * (1 - smoothstep(u, 0.45, 1))
       layer(
         pose,
         library.sample(m.hitClip, u * (m.hitClip === 'stagger' ? .79 : .5), poseB, m.hitMirror),
@@ -1310,6 +1326,7 @@ export class Creatures {
         w,
       )
       m.recoil.pose(pose, u, w)
+      contact.pose(pose, u, m.hitWeight, m.to, false)
       bodyReaction(pose, rig.breed, false, u, m.recoil.side, w * Math.min(1, .34 + .52 * m.recoil.jolt) * (1 - .75 * m.frost))
     }
     const s = m.spring
@@ -1328,7 +1345,7 @@ export class Creatures {
     characterPose(pose,rig.breed,m.phase,m.walk,m.strikeWeight,flinch,1-m.crawl,skeleton)
     this.behold(pose, m, enemy)
     this.give(pose, m)
-    if (m.shock > 0.05) this.convulse(pose, m.clock, m.shock * 0.5)
+    if (m.shock > 0.05) contract(pose, m.clock, m.shock * .8, m.to)
     if (rig.tail > 0) {
       const { q } = pose
       for (let j = rig.tail, k = 0; j < rig.count; j++, k++) {
@@ -1470,14 +1487,6 @@ export class Creatures {
   }
 
   /** Electric current: every muscle fires at once. */
-  private convulse(pose: Pose, t: number, weight: number) {
-    for (let j = 1; j < 24; j++) {
-      const a = Math.sin(t * 71 + j * 12.9) * Math.sin(t * 43 + j * 4.7)
-      swing(pose, j, j, Math.sin(j * 2.1), Math.cos(j * 3.3), Math.sin(j * 5.1), a * 0.3 * weight)
-    }
-    swing(pose, 3, 5, 0, 0, 1, 0.34 * weight)
-  }
-
   /** Where on the body a blow landed: writes the sample's index and returns it. */
   private locate(rig: Rig, event: CombatEvent, yaw: number, size: number, seed: number, reverse = false) {
     // Shot direction in the creature's own frame.
@@ -1545,9 +1554,15 @@ export class Creatures {
       m.hitAt = 0
       m.hitForce = force
       m.recoil.read(event, m.breed!)
+      m.contactMotion.read(event, along, across, seed)
+      // The local contact drives the pulse. Do not double it on both
+      // shoulders through the older, whole-body electric recoil.
+      if (m.contactMotion.reflex === 'current') m.recoil.lock = 0
       m.hitLength = m.recoil.seconds
       m.hitWeight = clamp(.45 + force*.55, 0, 1) * (height > 2.6 ? .6 : 1)
     }
+    // A round exiting the far side carries some of the impulse away.
+    force *= event.exitX !== undefined ? .76 : event.element === 'ice' ? .48 : 1
     const kick = force * (head ? 5 : 7.5) * (charged ? 1.24 : 1)
     const snap = force * (head ? 15 : 5)
     const v = m.spring
@@ -1816,36 +1831,34 @@ export class Creatures {
     const l = Math.hypot(event.dx, event.dy) || 1
     part.dx = event.dx / l
     part.dz = event.dy / l
+    const c = Math.cos(part.yaw), s = Math.sin(part.yaw)
+    const contact = part.contactMotion
+    contact.read(event, part.dx * c - part.dz * s, part.dx * s + part.dz * c, m.seed)
     part.hitX = rig.skin[at]
     part.hitY = rig.skin[at + 1]
     part.hitZ = rig.skin[at + 2]
     part.finish = FINISH[plan.finish]
     part.grit =
       plan.finish === 'clean' ? 0.004 : plan.finish === 'ice' ? 0.022 : plan.finish === 'seared' ? 0.014 : 0.04
-    part.charTo = Math.max(part.charTo, plan.char)
+    part.charTo = Math.max(part.charTo, plan.char, contact.reflex === 'heat' ? .66 : 0)
     part.frostTo = Math.max(part.frostTo, plan.frost)
     part.venomTo = Math.max(part.venomTo, plan.venom)
-    part.shock = plan.shock
+    part.shock = contact.reflex === 'current' ? 0 : plan.shock
     part.ragdoll.start(rig.skeleton, worldTurns, worldPoints, m.size, WHOLE, 0, 0, 0, rig.species.bulk)
     part.ragdoll.friction = plan.slide
-    if (m.lostArm) part.ragdoll.keep(part.ragdoll.mask & ~AWAY[m.lostArm > 0 ? 3 : 2][0][1])
-    if (m.lostLeg) part.ragdoll.keep(part.ragdoll.mask & ~AWAY[m.lostLeg > 0 ? 5 : 4][1][1])
-    // The first jolt always follows the shot.
+    // Match partial amputations to the same quarter-link masks used when
+    // cutting a living body. A missing hand still leaves a moving elbow.
+    let attached = WHOLE
+    for (let limb = 1; limb < part.to.length; limb++) {
+      if (part.to[limb] < 1) attached &= ~AWAY[limb][Math.floor(part.to[limb] * 4)][1]
+    }
+    if (attached !== WHOLE) part.ragdoll.keep(attached)
+    // The first jolt always follows the shot. Use the closest surviving link.
     const impulse = reaction(event)
-    const jolt = intensity(event) * (0.6 + this.force(event)) * (0.8 + 0.05 * Math.abs(impulse.velocity))
-    const node =
-      event.zone === 'head'
-        ? 3
-        : event.zone === 'arm'
-          ? (event.eccentricity ?? 1) < 0
-            ? 5
-            : 8
-          : event.zone === 'leg'
-            ? (event.eccentricity ?? 1) < 0
-              ? 11
-              : 14
-            : 1
-    part.ragdoll.push(node, part.dx * jolt * 2.6, 0.14 + 0.36 * impulse.lift, part.dz * jolt * 2.6, 0.3)
+    const jolt = intensity(event) * (0.6 + this.force(event)) * (0.8 + 0.05 * Math.abs(impulse.velocity)) * contact.transfer
+    const node = contact.attachedNode(part.ragdoll.mask)
+    const spread = contact.load === 'scatter' ? .47 : contact.load === 'bullet' ? .18 : .3
+    part.ragdoll.push(node, part.dx * jolt * 2.6, 0.14 + 0.36 * impulse.lift, part.dz * jolt * 2.6, spread)
     m.generation = -1
     this.splash(rig, at, m, event, 1.1)
     if (plan.char > 0.4) for (let i = 0; i < 3; i++) this.effects?.smoke(m.x, m.size * (0.3 + 0.25 * i), m.y, 0.5)
@@ -1980,9 +1993,8 @@ export class Creatures {
               ? lerp(0.5, 0.16, (t - plan.stand) / Math.max(0.01, plan.hold))
               : 0.16 * (1 - (t - scripted) / 0.26)
         ragdoll.asleep = false
-        if (grip > 0.004)
-          ragdoll.step(dt, () => ragdoll.follow(worldPoints, worldTurns, plan.frost > 0.7 ? 0.96 : grip, part.size))
-        else ragdoll.step(dt)
+        part.followWeight = plan.frost > .7 ? .96 : grip
+        ragdoll.step(dt, grip > .004 ? part.follow : undefined)
         part.dirty = true
       } else if (ragdoll.step(dt)) part.dirty = true
       if (plan.brittle && !part.burst && ragdoll.landed)
@@ -2065,9 +2077,10 @@ export class Creatures {
     const pose = poseA.copy(part.pose)
     const { skeleton } = part.rig
     const played = t - plan.stand
+    const contact = part.contactMotion
     if (plan.clip && played > 0) {
       const clip = plan.clip
-      const speed = clip === 'stagger' ? 1.1 : 1.25
+      const speed = (clip === 'stagger' ? 1.1 : 1.25) * (plan.frost > .5 ? 1 : contact.pace)
       blend(pose, library.sample(clip, 0.1 + played * speed, poseB, plan.mirror), smoothstep(played, 0, 0.16), 0, CORE_JOINTS, part.deathHistory)
     } else if (plan.frost < 0.5 && plan.stand) {
       // Upright but no longer alive: the knees start to give and the head drops.
@@ -2076,24 +2089,23 @@ export class Creatures {
       swing(pose, 4, 5, 0, 0, 1, -0.42 * give)
       pose.low -= 0.025 * give
     }
-    if (plan.rattle) {
-      const s = Math.sin(t * 74 + part.seed),
-        c = Math.sin(t * 57 + part.seed * 3)
-      const w = plan.rattle * (1 - smoothstep(t, 0.3, 0.9))
-      swing(pose, 1, 15, 0, 0, 1, (0.1 + s * 0.17) * w)
-      swing(pose, 3, 15, 0, 1, 0, c * 0.3 * w)
-      swing(pose, 4, 5, 1, 0, 0, s * 0.4 * w)
-      swing(pose, 7, 10, 0, 0, 1, c * 0.5 * w)
-      swing(pose, 12, 15, 0, 0, 1, s * 0.5 * w)
+    if (plan.rattle && !part.shock && plan.frost < .5) {
+      // A mechanical rebound runs from the chest into the neck. Use
+      // damped beats, reserving sustained contractions for electricity.
+      const w = plan.rattle * Math.exp(-5.4 * t)
+      swing(pose, 2, 15, 0, 1, 0, contact.side * Math.sin(t * 34) * .32 * w)
+      swing(pose, 4, 5, 0, 0, 1, Math.sin(Math.max(0, t - .035) * 34) * .37 * w)
     }
     if (plan.frost < .5 && !plan.implode && !plan.crush && !plan.burst) {
       const phase = smoothstep(t, 0, Math.max(.15, plan.stand + plan.hold))
       collapsePose(pose, part.rig.breed, phase)
-      bodyReaction(pose, part.rig.breed, true, phase, plan.mirror ? -1 : 1, 1)
+      bodyReaction(pose, part.rig.breed, true, phase, plan.mirror ? -1 : 1, .8)
+      const span = clamp(plan.stand + plan.hold + .08, .24, .81)
+      contact.pose(pose, t / span, Math.min(1, 1.1 / part.rig.species.bulk), part.to, true)
     }
-    if (part.shock > 0) this.convulse(pose, t, Math.min(1, part.shock * 2.4))
+    if (part.shock > 0 && plan.frost < .5) contract(pose, t, Math.min(1, part.shock * 2.4), part.to)
     skeleton.solve(pose, localTurns, localPoints)
-    const slide = plan.frost > 0.5 ? 0 : plan.forward * 0.16 * smoothstep(t, 0, 0.5)
+    const slide = plan.frost > 0.5 ? 0 : plan.forward * 0.16 * smoothstep(t, 0, 0.5 / contact.pace)
     qr.setFromAxisAngle(up, part.yaw)
     if (plan.frost > 0.7 && !plan.burst && t > plan.stand * 0.5) {
       // A statue tips over its feet as one piece.

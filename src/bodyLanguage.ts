@@ -84,6 +84,8 @@ export function bodyReaction(pose: Pose, breed: Breed, fall: boolean, t: number,
 // passed through one another. Correct only the missing width, never shorten
 // the stride, and preserve the original pitch and roll of the soles.
 const stance: Partial<Record<Breed, number>> = {
+  bones: .16, rake: .145, skeleton: .16, visitor: .107, troll: .244,
+  goblin: .174, hollow: .131, hexer: .144, quiet: .106, draugr: .18,
   lizard: .134, draconian: .217,
   rimejaw: .206, ashguard: .15, vampire: .105, goatman: .18, devil: .21,
   frostseer: .12, king: .22, reptile: .145, jotun: .2, bockfot: .16,
@@ -133,6 +135,72 @@ export function approach(
   swing(p,1,15,1,0,0,width*.37*shift)
   swing(p,4,5,1,0,0,-width*.4*shift)
   switch (breed) {
+    case 'bones':
+      // Trail the hook outside the shins, leading with a hollow shoulder.
+      swing(p,3,15,0,1,0,-.19*ready+.13*shift)
+      swing(p,7,10,0,0,1,.42*idle)
+      swing(p,12,15,1,0,0,-.31*ready+.09*shift)
+      swing(p,13,15,0,0,1,.34*ready)
+      break
+    case 'skeleton':
+      swing(p,2,15,0,1,0,.13*ready-.08*shift)
+      swing(p,8,10,0,0,1,.71*idle)
+      swing(p,12,15,1,0,0,-.21*ready)
+      swing(p,13,15,0,0,1,.79*idle+.32*walk*ready-.12*shift)
+      break
+    case 'rake':
+      // Hands open wide as the hips compress, eyes held on the target.
+      swing(p,4,5,0,0,1,.17*ready-.07*shift)
+      swing(p,7,10,1,0,0,.36*ready+.12*shift)
+      swing(p,12,15,1,0,0,-.34*ready+.12*shift)
+      swing(p,8,10,0,0,1,.73*idle+.19*shift)
+      swing(p,13,15,0,0,1,.52*idle-.19*shift)
+      break
+    case 'visitor':
+      swing(p,4,5,1,0,0,.15*idle-.14*shift)
+      swing(p,4,5,0,1,0,-.22*shift)
+      swing(p,8,10,0,0,1,.61*ready-.12*shift)
+      swing(p,13,15,0,0,1,.61*ready+.12*shift)
+      break
+    case 'troll':
+      // Heavy club lags the shoulder. Keep both elbows clear of the belly.
+      swing(p,3,15,1,0,0,-.08*ready+.08*shift)
+      swing(p,7,10,1,0,0,.37*ready)
+      swing(p,12,15,1,0,0,-.49*ready+.05*shift)
+      swing(p,13,15,0,0,1,.71*ready-.15*shift)
+      break
+    case 'goblin':
+      swing(p,1,15,0,0,1,-.09*ready)
+      swing(p,4,5,0,0,1,.12*ready+.09*load*shift)
+      swing(p,7,10,1,0,0,.41*ready+.14*shift)
+      swing(p,12,15,1,0,0,-.28*ready)
+      swing(p,13,15,0,0,1,.6*idle+.22*shift)
+      break
+    case 'hollow':
+      swing(p,4,5,1,0,0,.26*idle-.14*shift)
+      swing(p,7,10,0,0,1,.58*idle+.12*shift)
+      swing(p,12,15,1,0,0,-.19*ready)
+      swing(p,14,15,0,1,0,-.32*ready)
+      break
+    case 'hexer':
+      swing(p,4,5,0,0,1,-.19*idle)
+      swing(p,8,10,0,0,1,.72*idle+.16*shift)
+      swing(p,12,15,1,0,0,-.34*ready)
+      swing(p,13,15,0,0,1,.91*ready-.08*shift)
+      break
+    case 'quiet':
+      swing(p,2,15,0,1,0,.16*idle)
+      swing(p,4,5,0,1,0,-.16*idle+.06*shift)
+      swing(p,8,10,0,0,1,.45*idle)
+      swing(p,13,15,0,0,1,.32*idle)
+      break
+    case 'draugr':
+      swing(p,1,15,0,1,0,-.2*shift)
+      swing(p,4,5,0,1,0,.19*shift)
+      swing(p,7,10,1,0,0,.24*ready)
+      swing(p,12,15,1,0,0,-.33*ready)
+      swing(p,13,15,0,0,1,.56*idle-.11*shift)
+      break
     case 'lizard':
       // Keep the knife hand clear of the bent knee, free palm leading.
       swing(p,2,15,0,1,0,-.17*ready+.16*shift)

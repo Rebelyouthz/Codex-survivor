@@ -141,6 +141,19 @@ def rig(p,idx,j,name):
         arm &= y<.805
     if name == 'bockfot':
         heads = (y>.811) | ((x>.075) & (y>.746) & (outward<.059))
+    if name == 'visitor':
+        heads = (y>.711) & (outward<.138)
+    if name == 'skeleton':
+        heads = (y>.799) & (outward<.075)
+    if name == 'troll':
+        heads = ((y>.822) & (outward<.138)) | ((y>.714) & (x>.091) & (outward<.077))
+        arm |= (outward>.365) & (y>.504)
+    if name == 'hexer':
+        heads = ((y>.847) & (outward<.089)) | ((y>.78) & (x>.083) & (outward<.037))
+    if name == 'draugr':
+        heads = ((y>.84) & (outward<.086)) | ((y>.724) & (x>.074) & (outward<.063))
+    if name == 'goblin':
+        heads = (y>.857) & (outward<.143)
     limb = np.select([heads, arm, leg],[1,2+side.astype(int),4+side.astype(int)],0)
     weights = np.zeros((len(p),len(j)))
     along = np.zeros(len(p))
@@ -194,7 +207,7 @@ def rig(p,idx,j,name):
             blend = smooth(-x[tail],-j[n,0]-.069,-j[n,0]+.069)
             weights[tail,n-1] -= blend
             weights[tail,n] = blend
-    if name in ('rimejaw','goatman','devil','frostseer','bockfot'):
+    if name in ('rimejaw','goatman','devil','frostseer','bockfot','visitor','skeleton','bones','hexer','draugr','quiet'):
         weights[heads] = 0
         weights[heads,5] = 1
     weights = np.maximum(0,weights)
@@ -216,6 +229,18 @@ def rig(p,idx,j,name):
     quant[:,0] = 255-quant[:,1:].sum(1)
     return joints,quant,limb,along
 
+# Palm centres and pitch of the grip in the bind pose.
+PALMS = {
+    'troll': (-.026,.60,.455,.54),
+    'draugr': (.009,.706,.454,.72),
+    'goblin': (-.05,.765,.473,.62),
+    'hollow': (-.02,.758,.448,.85),
+    'hexer': (-.034,.772,.432,.49),
+    'quiet': (-.022,.762,.425,.86),
+    'bones': (-.027,.801,.458,.68),
+    'skeleton': (-.024,.711,.46,.82),
+}
+
 def grip(name,p,normal,uv,idx,J,W,limb,along):
     # Palm dimensions measured on each scan. Fold the four fingers
     # around a common axis, then oppose the thumb across the index finger.
@@ -235,6 +260,10 @@ def grip(name,p,normal,uv,idx,J,W,limb,along):
     radius = .026 if frost else .018
     # Keep a relaxed half-curl in the free hand instead of straight T fingers.
     split = .041 if scout else .043 if ram else .067 if frost else -.039 if croc else .016 if guard else .001
+    if name in PALMS:
+        x0,y0,z0,angle = PALMS[name]
+        split = x0+.025
+        if name == 'troll': radius = .031
     free = (p[:,1]>.51) & (p[:,2] < -z0) & (p[:,0] < split)
     arc = .073 if priest else .051
     bend = (-p[free,2]-z0)/arc
@@ -295,7 +324,64 @@ def grip(name,p,normal,uv,idx,J,W,limb,along):
     profile(hide,[(-.13 if priest else -.07,.011,.011),(.19 if priest else .064,.011,.011)])
     for x in [-.062,.039]:
         profile(gold,[(x-.005,.012,.012),(x,.016,.016),(x+.005,.012,.012)])
-    if priest:
+    if name == 'skeleton':
+        # A leaf-shaped gladius with a cast pommel, guard and worn central ridge.
+        profile(bronze,[(-.102,.003,.003),(-.085,.024,.024),(-.066,.014,.014)])
+        profile(gold,[(.039,.014,.018),(.054,.024,.058),(.067,.016,.045),(.073,.01,.024)])
+        for col,w,h in [(0x2def,1,.009),(0x28ac,.46,.012)]:
+            profile(col,[(x,h*r/.031,r*w) for x,r in [(.065,.033),(.156,.026),(.278,.033),(.321,.031),(.411,.001)]],4)
+    elif name == 'bones':
+        # Forward hook with a narrow iron spine.
+        profile(0x2821,[(.042,.016,.04),(.056,.013,.047),(.067,.01,.017)])
+        for col,w,h in [(metal,1,.006),(0x2743,.69,.01)]:
+            profile(col,[(x,h,r*w,0,z+r*(1-w)) for x,r,z in [
+                (.054,.014,0),(.143,.019,.016),(.223,.037,.018),(.278,.032,-.004),(.31,.001,-.07)]],4)
+    elif name == 'troll':
+        # A piece of uprooted oak strapped with iron bands.
+        profile(0x4631,[(-.125,.03,.029),(-.07,.022,.021),(.083,.017,.02),(.26,.061,.069),
+                        (.386,.086,.084,0,.027),(.426,.061,.055,0,.043)],9)
+        for x,r,z in [(-.09,.027,0),(.242,.071,0),(.37,.087,.024)]:
+            profile(0x2555,[(x+d,r,r,0,z) for d in (-.014,.014)],9)
+        for a in range(7):
+            t = a*np.pi*2/7
+            profile(0x4741,[(x,r,r,np.cos(t)*s,np.sin(t)*s+z) for x,r,s,z in [
+                (.24,.003,.055,0),(.326,.017,.07,.017),(.391,.011,.077,.03),(.442,.003,.054,.044)]],5)
+    elif name == 'draugr':
+        profile(0x4621,[(-.158,.013,.013),(.325,.014,.014),(.34,.02,.02)])
+        for x in [-.147,.206,.251,.316]:
+            profile(bronze,[(x-.009,.018,.018),(x,.023,.023),(x+.009,.016,.016)])
+        for tone,height,length in [(0x2345,.024,1),(metal,.011,1.12)]:
+            profile(tone,[(x,height*c,w*length,0,-w*.75*length) for x,w,c in [
+                (.126,.084,.02),(.18,.069,.29),(.26,.044,.9),(.3,.046,1),(.331,.059,.78),(.37,.082,.01)]],6)
+    elif name == 'quiet':
+        # A blued slide, low iron sights and separate suppressor.
+        profile(0x2223,[(-.065,.017,.014),(.049,.016,.014)],6)
+        profile(0x2334,
+                [(.034,.009,.061,0,-.041),(.057,.014,.061,0,-.041)],4)
+        profile(0x2112,[(.039,.01,.04,0,-.135),(.057,.01,.04,0,-.135)],6)
+        profile(0x2556,[(.057,.005,.006,0,-.092),(.063,.004,.004,0,-.092)],4)
+    elif name == 'hexer':
+        # Crozier of the plague raven with a caged ember.
+        profile(0x4311,[(-.342,.009,.009),(.313,.011,.012)])
+        for x in [-.329,.242,.286]:
+            profile(bronze,[(x-.008,.012,.012),(x,.019,.019),(x+.008,.012,.012)])
+        profile(0x3f82,[(.298,.009,.009),(.344,.028,.028),(.376,.002,.003)],6)
+        for a in range(3):
+            t = a*np.pi*2/3
+            profile(gold,[(x,r,r,np.cos(t)*s,np.sin(t)*s) for x,r,s in [
+                (.264,.009,.006),(.33,.009,.041),(.366,.006,.034),(.41,.002,.039)]],5)
+    elif name == 'goblin':
+        profile(bronze,[(.036,.014,.038),(.051,.018,.035)])
+        for tone,r,w in [(0x2743,.013,.8),(metal,.006,1)]:
+            profile(tone,[(x,r,h*w,0,z) for x,h,z in [
+                (.046,.018,0),(.083,.029,-.016),(.13,.027,-.006),(.19,.035,-.028),(.234,.047,-.031),
+                (.236,.027,-.018),(.25,.023,-.01),(.274,.002,.009)]],4)
+    elif name == 'hollow':
+        profile(0x4531,[(-.107,.018,.018),(.208,.013,.013),(.229,.017,.017)])
+        profile(0x2555,[(.16,.021,.023),(.201,.021,.023),(.227,.018,.023)])
+        profile(metal,[(.134,.003,.029,0,-.065),(.176,.011,.046,0,-.041),
+                       (.223,.014,.046,0,-.045),(.244,.001,.012,0,-.08)],4)
+    elif priest:
         profile(bronze,[(-.16,.003,.003),(-.132,.018,.018),(-.108,.011,.011)])
         profile(bronze,[(.085,.012,.012),(.16,.015,.015),(.192,.031,.031),(.21,.017,.017)])
         profile(gold,[(.151,.018,.018),(.16,.02,.02),(.17,.019,.019)])
@@ -539,6 +625,46 @@ def anatomy(name):
         centre = [(0,.489,0),(-.008,.57,0),(-.009,.66,0),(-.002,.752,0),(.004,.829,0),(.039,.913,0)]
         arm = [(0,.778,.06),(.004,.774,.125),(.006,.749,.273),(.007,.744,.39),(.004,.733,.432)]
         leg = [(0,.48,.054),(.004,.3,.076),(-.044,.074,.087),(.025,.025,.095)]
+    elif name == 'bones':
+        centre = [(-.016,.516,0),(-.019,.594,0),(-.019,.688,0),(-.024,.77,0),(-.008,.862,0),(.016,.925,0)]
+        arm = [(-.027,.822,.054),(-.026,.808,.127),(-.024,.814,.287),(-.026,.805,.412),(-.024,.798,.471)]
+        leg = [(-.018,.503,.064),(-.01,.285,.084),(-.032,.065,.114),(.029,.023,.12)]
+    elif name == 'skeleton':
+        centre = [(-.032,.472,0),(-.03,.535,0),(-.023,.619,0),(-.021,.705,0),(-.004,.793,0),(.011,.854,0)]
+        arm = [(-.026,.746,.061),(-.029,.727,.139),(-.028,.718,.282),(-.027,.723,.402),(-.025,.709,.466)]
+        leg = [(-.032,.461,.058),(-.011,.252,.069),(-.046,.058,.081),(.024,.022,.085)]
+    elif name == 'rake':
+        centre = [(-.023,.551,0),(-.025,.61,0),(-.019,.706,0),(-.014,.791,0),(.017,.87,0),(.053,.932,0)]
+        arm = [(-.022,.842,.061),(-.032,.818,.13),(-.034,.82,.29),(-.035,.822,.404),(-.033,.812,.48)]
+        leg = [(-.023,.532,.048),(-.007,.304,.073),(-.053,.066,.094),(.016,.026,.107)]
+    elif name == 'visitor':
+        centre = [(-.029,.43,0),(-.029,.493,0),(-.026,.544,0),(-.033,.613,0),(-.01,.717,0),(.039,.836,0)]
+        arm = [(-.036,.644,.058),(-.036,.636,.112),(-.036,.644,.254),(-.033,.64,.366),(-.037,.632,.443)]
+        leg = [(-.03,.42,.045),(-.009,.24,.048),(-.05,.048,.067),(.012,.02,.08)]
+    elif name == 'troll':
+        centre = [(-.041,.421,0),(-.038,.495,0),(-.042,.611,0),(-.049,.732,0),(.01,.803,0),(.053,.877,0)]
+        arm = [(-.062,.799,.101),(-.063,.757,.189),(-.051,.676,.324),(-.036,.619,.425),(-.016,.587,.478)]
+        leg = [(-.039,.411,.113),(-.01,.223,.126),(-.078,.075,.148),(.032,.036,.159)]
+    elif name == 'goblin':
+        centre = [(-.023,.49,0),(-.03,.556,0),(-.033,.638,0),(-.039,.751,0),(-.014,.838,0),(.026,.911,0)]
+        arm = [(-.041,.82,.055),(-.045,.804,.131),(-.054,.783,.287),(-.05,.771,.422),(-.049,.761,.479)]
+        leg = [(-.015,.48,.054),(-.001,.275,.082),(-.04,.062,.119),(.031,.024,.13)]
+    elif name == 'hollow':
+        centre = [(-.012,.507,0),(-.014,.568,0),(-.015,.665,0),(-.016,.763,0),(-.008,.84,0),(.006,.903,0)]
+        arm = [(-.023,.809,.057),(-.025,.789,.121),(-.022,.768,.281),(-.019,.761,.403),(-.021,.76,.456)]
+        leg = [(-.018,.497,.053),(-.02,.271,.075),(-.037,.044,.085),(.022,.023,.091)]
+    elif name == 'hexer':
+        centre = [(-.021,.498,0),(-.023,.556,0),(-.021,.656,0),(-.032,.754,0),(-.012,.838,0),(-.004,.91,0)]
+        arm = [(-.035,.804,.054),(-.041,.786,.12),(-.029,.781,.268),(-.031,.776,.395),(-.033,.769,.438)]
+        leg = [(-.022,.482,.065),(-.01,.266,.07),(-.028,.051,.098),(.031,.022,.11)]
+    elif name == 'draugr':
+        centre = [(-.012,.472,0),(-.016,.555,0),(-.017,.643,0),(-.015,.739,0),(.009,.826,0),(.032,.903,0)]
+        arm = [(-.012,.79,.068),(-.016,.77,.15),(-.007,.727,.296),(.008,.71,.402),(.011,.705,.465)]
+        leg = [(-.017,.461,.062),(-.004,.268,.083),(-.039,.067,.102),(.026,.023,.116)]
+    elif name == 'quiet':
+        centre = [(-.01,.487,0),(-.009,.56,0),(-.009,.652,0),(-.02,.744,0),(.001,.825,0),(.014,.89,0)]
+        arm = [(-.022,.797,.051),(-.023,.779,.112),(-.028,.772,.255),(-.026,.762,.379),(-.021,.761,.422)]
+        leg = [(-.013,.475,.052),(-.007,.263,.058),(-.021,.049,.074),(.04,.023,.078)]
     elif name != 'ashmaw':
         raise ValueError(f'No bind landmarks for {name}. Use --inspect first.')
     out = list(centre)
@@ -579,7 +705,7 @@ def build(path):
     J,W,limb,along = rig(p,idx,j,path.stem)
     skin_count = len(p)
     finish = []
-    if path.stem in ('acolyte','cantor','ashguard','reptile','jotun','bockfot','lizard'):
+    if path.stem in PALMS or path.stem in ('acolyte','cantor','ashguard','reptile','jotun','bockfot','lizard'):
         p,normal,uv,idx,J,W,limb,along,finish = grip(path.stem,p,normal.copy(),uv,idx,J,W,limb,along)
     part,fragments = fracture(p,limb,J,along,len(finish))
     if finish:
@@ -590,7 +716,7 @@ def build(path):
         folder=Path(tmp)
         p.astype('<f4').tofile(folder/'p')
         idx.astype('<u4').tofile(folder/'i')
-        assert abs(p).max()<=1
+        assert abs(p).max()<=1, (path.stem, p.min(0), p.max(0))
         np.pad(np.rint(p*32767).astype('<i2'),((0,0),(0,1))).tofile(folder/'position')
         np.pad(np.rint(normal*127).astype('i1'),((0,0),(0,1))).tofile(folder/'normal')
         np.rint(uv.clip(0,1)*65535).astype('<u2').tofile(folder/'uv')
