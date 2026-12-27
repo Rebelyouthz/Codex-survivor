@@ -4,6 +4,8 @@ import { readsTurf, TURF_GLSL } from './turf.ts'
 import { crackMap, ISLE_GROUND } from './blakulla.ts'
 import type { Biome } from './world.ts'
 import { matte } from './shading.ts'
+import { SITE_FLOOR } from './siteFloor.ts'
+import type { Site } from './landmarks.ts'
 
 export function surfaceFor(biome: Biome) {
   switch (biome) {
@@ -30,14 +32,31 @@ export type Surface = ReturnType<typeof surfaceFor>
 
 // Vertex-scale weather masks keep the large cloud and canopy bands cheap.
 // Wet hollows share the ground material and the shadow from the live sun.
-export function weatherGround(material: THREE.MeshStandardMaterial, surface: Surface, time: { value: number }) {
+export function weatherGround(material: THREE.MeshStandardMaterial, surface: Surface, time: { value: number }, site?: Site | 'hideout') {
   const water = surface === 'rain' || surface === 'flood'
   const alive = surface === 'flood' || surface === 'ember'
   // Only wet ground shines.
   if (!water) matte(material)
-  if (surface === 'stone') return
-  material.customProgramCacheKey = () => surface
+  const floor = site && site !== 'hideout' ? SITE_FLOOR[site] : undefined
+  if (surface === 'stone' && !floor) return
+  material.customProgramCacheKey = () => floor ? surface + '-' + site : surface
   material.onBeforeCompile = (shader) => {
+    // Inside the dry chambers the albedo map already sampled by Three is
+    // enough for erosion. No wetness, wind or turf sampling in these shaders.
+    if (surface === 'stone') {
+      shader.vertexShader = 'varying vec2 groundAt;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\ngroundAt=position.xz;')
+      shader.fragmentShader = 'varying vec2 groundAt;\n' + shader.fragmentShader.replace(
+        '#include <color_fragment>', `#include <color_fragment>
+        {
+          float grain = 0.;
+          #ifdef USE_MAP
+            grain = (sampledDiffuseColor.r-.77)*2.1;
+          #endif
+          ${floor}
+        }`)
+      return
+    }
     shader.uniforms.seasonTime = time
     readsTurf(shader)
     if (surface === 'ember') shader.uniforms.crackMap = { value: crackMap() }
@@ -91,6 +110,7 @@ export function weatherGround(material: THREE.MeshStandardMaterial, surface: Sur
      cos(groundAt.y*1.56+sin(groundAt.x*.9))+.46*sin(groundAt.x*3.1-groundAt.y*.87);
    vec4 trodden=turfAt(groundAt);
    ${pattern[surface]}
+   ${floor ? '{' + floor + '}' : ''}
    // Where many have walked the soil shows, snow packs down blue, and fire leaves its black.
    ${wornGround[surface]}
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.018,.016,.015),smoothstep(.5,1.,trodden.w)*.82);`,
@@ -259,6 +279,38 @@ export class GroundWindow {
     this.watch(...meshes.map(mesh => vegetationBank(mesh)))
   }
 
+  // Static monuments can span an entire sector in one batch. Retain the
+  // original transforms for World.open() even when panning away. These CPU
+  // meshes never join a scene or allocate their own geometry or GPU buffers.
+  private readonly monuments = new Map<THREE.Object3D, THREE.InstancedMesh>()
+  landmarkSource(piece: THREE.Object3D) {
+    return this.monuments.get(piece) ?? piece
+  }
+  registerLandmarks(group: THREE.Group) {
+    const box = new THREE.Box3(), matrix = new THREE.Matrix4()
+    for (const mesh of group.children) {
+      // Only fixed, world-coordinate pieces. Nested assemblies animate.
+      if (!(mesh instanceof THREE.InstancedMesh) || mesh.count < 24) continue
+      const source = new THREE.InstancedMesh(mesh.geometry, mesh.material, 0)
+      source.count = mesh.count
+      source.instanceMatrix = mesh.instanceMatrix
+      mesh.instanceMatrix = mesh.instanceMatrix.clone()
+      this.monuments.set(mesh, source)
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+      const reach = new Float32Array(mesh.count)
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, matrix)
+        box.copy(mesh.geometry.boundingBox!).applyMatrix4(matrix)
+        const x = matrix.elements[12], z = matrix.elements[14]
+        // Keep the entire footprint, plus the longest on-ground projection
+        // of a shadow cast by the campaign sun (-15, 23, -10).
+        reach[i] = Math.max(box.max.x-x, x-box.min.x, box.max.z-z, z-box.min.z) +
+          (mesh.castShadow ? Math.max(0, box.max.y) * .7 : 0)
+      }
+      this.watch(vegetationBank(mesh, undefined, { source, reach }))
+    }
+  }
+
   /** A change of building footprint only affects the planted layers. Keep
    * the current camera window and any outstanding GPU writes intact. */
   registerPlots(classify: (x: number, z: number) => number, ...meshes: THREE.InstancedMesh[]) {
@@ -303,6 +355,14 @@ export class GroundWindow {
       x1 = Math.max(x, x1)
       z1 = Math.max(z, z1)
     }
+    // A visible point above ground lies between the eye and the ground
+    // footprint, including the near face of a tall tower at low angles.
+    if (this.monuments.size) {
+      x0 = Math.min(x0, origin.x)
+      z0 = Math.min(z0, origin.z)
+      x1 = Math.max(x1, origin.x)
+      z1 = Math.max(z1, origin.z)
+    }
     // Move the window only when its breathing room is exhausted.
     if (x0 >= this.left + 2 && x1 <= this.right - 2 && z0 >= this.near + 2 && z1 <= this.far - 2) return
     this.left = x0 - 6
@@ -316,11 +376,15 @@ export class GroundWindow {
 
 // Retain immutable source transforms. A move copies the visible subset into
 // the same GPU buffers, using a single update range per instance attribute.
-function vegetationBank(mesh: THREE.InstancedMesh, plots?: { mask: number; classify(x: number, z: number): number }) {
+function vegetationBank(
+  mesh: THREE.InstancedMesh,
+  plots?: { mask: number; classify(x: number, z: number): number },
+  monument?: { source: THREE.InstancedMesh; reach: Float32Array },
+) {
   const count = mesh.count,
     m = mesh.instanceMatrix,
     c = mesh.instanceColor
-  const original = m.array.slice(0, count * 16),
+  const original = monument?.source.instanceMatrix.array ?? m.array.slice(0, count * 16),
     tints = c?.array.slice(0, count * 3)
   const footprint = plots ? new Uint16Array(count) : undefined
   if (footprint && plots) {
@@ -335,7 +399,8 @@ function vegetationBank(mesh: THREE.InstancedMesh, plots?: { mask: number; class
     const dst = m.array, tint = c?.array
     for (let i = 0; i < count; i++) {
       const x = original[i * 16 + 12], z = original[i * 16 + 14]
-      if (x < left || x > right || z < near || z > far || (cleared && (footprint![i] & cleared))) continue
+      const pad = monument ? monument.reach[i] : 0
+      if (x + pad < left || x - pad > right || z + pad < near || z - pad > far || (cleared && (footprint![i] & cleared))) continue
       // Fixed-width copy avoids a temporary subarray per tuft during a pan.
       const a = i * 16, b = n * 16
       dst[b] = original[a]

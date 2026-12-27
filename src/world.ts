@@ -734,7 +734,7 @@ export class World {
     const ground = yield* groundMesh(theme, random)
     this.visibleGround = new GroundWindow(ground.geometry)
     const surface = surfaceFor(name)
-    weatherGround(ground.material, surface, this.wind)
+    weatherGround(ground.material, surface, this.wind, site)
     if (site === 'hideout') this.lightLanes(ground)
     this.prints = new Footfalls(surface, this.wind)
     this.root.add(sunlight, sunlight.target, rim, ground, this.prints.mesh)
@@ -746,6 +746,7 @@ export class World {
         this.landmark = landmarks(site, theme.glow, radius)
         this.clipStructures(this.landmark.group)
         this.root.add(this.landmark.group)
+        this.visibleGround.registerLandmarks(this.landmark.group)
       }
       yield
       if (site === 'salisbury') {
@@ -1074,7 +1075,8 @@ export class World {
       const ball = new THREE.Sphere(),
         seat = new THREE.Matrix4()
       group.updateMatrixWorld()
-      group.traverse((o) => {
+      group.traverse((piece) => {
+        const o = this.visibleGround?.landmarkSource(piece) ?? piece
         const { geometry, instanceMatrix, count = 1 } = o as THREE.InstancedMesh
         if (!geometry) return
         if (!geometry.boundingSphere) geometry.computeBoundingSphere()
