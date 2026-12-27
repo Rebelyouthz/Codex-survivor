@@ -4,6 +4,11 @@ export type Pattern = { title: string; effect: string }
 export type Allocation = { form: boolean; force: number; tempo: number }
 export const points = (rank: number) => Math.min(4, Math.floor(rank / 2))
 export const spent = (a: Allocation) => Number(a.form) * 2 + a.force + a.tempo
+/** The default draft belongs to this offered rank. The live allocation is untouched. */
+export function tuneRank(a: Allocation, rank: number) {
+  a.force += points(rank) - spent(a)
+  return a
+}
 export const validAllocation = (a: Allocation, rank: number) =>
   typeof a.form === 'boolean' &&
   [a.force, a.tempo].every((n) => Number.isInteger(n) && n >= 0) &&

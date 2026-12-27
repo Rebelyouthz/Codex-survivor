@@ -1074,6 +1074,7 @@ export class World {
     stain.scale.set(size * 1.21, size, size)
     this.stains.push(stain)
     mesh.add(stain)
+    return hit.distance
   }
 
   /** True where nothing solid stands within `room` metres. */

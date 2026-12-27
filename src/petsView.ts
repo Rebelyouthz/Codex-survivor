@@ -318,10 +318,47 @@ export class PetsView {
     m.look = pet.rest > 2 ? 0.7 * Math.sin(this.clock * 0.5) * (Math.sin(this.clock * 0.23) > 0 ? 1 : 0.2) : 0
     m.curious = ease(m.curious, pet.rest > 3 && Math.sin(this.clock * 0.61) > 0.86 ? 1 : 0, dt, 7)
     m.nod = ease(m.nod, pet.rest > 16 ? 0.7 : 0, dt, 2)
-    this.draw(body, pet.x, pet.y, pet.z, dt)
+    // A follow-through on the actual killing pass. The original skeleton
+    // stays in play and no second hit, cinematic or movement lock is needed.
+    let lift = 0
+    if (pet.finish > 0) {
+      const wind = 1 - pet.finish, arch = Math.sin(Math.PI * wind)
+      const flick = Math.sin(Math.PI * 2 * wind) * pet.finish
+      switch (pet.species) {
+        case 'mossling': // Spring clear, twist toward the landing.
+          lift = .36 * arch
+          body.yaw += .52 * flick
+          m.leap = wind
+          m.look = -.83 * flick
+          break
+        case 'grim': // Brace and wrench sideways, then let go.
+          m.bite = Math.max(m.bite, arch)
+          m.nod = .58 * flick
+          m.look = 1.18 * Math.sin(wind * 10) * pet.finish
+          body.yaw += .32 * flick
+          break
+        case 'corbie': // Bank out of the dive with talons raised.
+          lift = .48 * arch
+          m.turn += 6 * arch
+          m.bite = Math.max(m.bite, arch * pet.finish)
+          m.stoop *= pet.finish
+          break
+        case 'sparkwing': // Two staggered wing beats after a discharge.
+          lift = .19 * Math.sin(4 * Math.PI * wind) * pet.finish
+          m.excite = Math.max(m.excite, arch)
+          m.turn -= 4 * flick
+          break
+        case 'knucker': // Trace the final breath up off the ground.
+          m.nod -= .56 * arch
+          m.look = -.48 * flick
+          m.breath = Math.max(m.breath, arch * pet.finish)
+          break
+      }
+    }
+    this.draw(body, pet.x, pet.y, pet.z + lift, dt)
     this.shown.x = pet.x
     this.shown.y = pet.y
-    this.shown.z = pet.z
+    this.shown.z = pet.z + lift
     this.shown.size = body.pose ? pet.size : 0
   }
 

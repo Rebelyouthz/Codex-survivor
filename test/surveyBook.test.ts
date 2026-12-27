@@ -195,3 +195,15 @@ test('the waterwheel diamond follows the actual replacement and expires on harve
     false,
   )
 })
+
+test('the detour appears only after discovering it and follows the saved puzzle state', () => {
+  const s = run(), g = profile(), f = new FieldWork(false,1), book = new SurveyBook()
+  const pin = () => book.read(s,f,g).pins.find(p => p.anchor === s.vaultSite)
+  assert.equal(pin(),undefined)
+  assert.ok(g.archiveStep(1))
+  assert.equal(pin()?.label,'Detour · Solve inscription')
+  assert.ok(g.archiveStep(2))
+  assert.equal(pin()?.label,'Detour · Open vault')
+  s.phase=2
+  assert.equal(pin(),undefined)
+})

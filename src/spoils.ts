@@ -1,3 +1,4 @@
+import { siteShrine, type Shrine } from './shrines.ts'
 import { MODEL, modelIds, type ModelId } from './makers.ts'
 import type { PetSpecies } from './pets.ts'
 import type { ItemKind, Rarity } from './progression.ts'
@@ -16,7 +17,9 @@ export type Trap = {
   x: number
   y: number
   phase: number
-  /** Tick at which a struck bloom bursts; 0 while it is whole. */
+  /** A load-bearing pillar in the chalk tunnels, instead of a Storm Stone. */
+  rockfall?: boolean
+  /** Tick at which a struck bloom bursts or a falling load lands. */
   litAt: number
   /** Tick at which it can be used again. */
   readyAt: number
@@ -72,6 +75,7 @@ export const FIELD_PARTS = Object.keys(PART_NAMES) as (keyof typeof PART_NAMES)[
 /** Rarities a find can have, lined up with the grades of the runes. */
 export const FIND_GRADES: readonly Rarity[] = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythical']
 
+export const ROCKFALL = { fuse: 42, reach: 2.85, damage: 96, share: 0.9 } as const
 export const TRAP = {
   bloom: { radius: 0.5, reach: 3.1, fuse: 24, rest: 48 * 60, damage: 74, share: 0.42 },
   stone: { radius: 0.5, reach: 7, jump: 4.6, links: 7, rest: 13 * 60, damage: 46, share: 0.3 },
@@ -140,7 +144,7 @@ export function furnish(
   keep: readonly Keep[],
   clear?: (x: number, y: number, radius: number) => boolean,
   approach?: Spot,
-): { traps: Trap[]; cache: Cache; altar: Altar } {
+): { traps: Trap[]; cache: Cache; altar: Altar; shrine?: Shrine } {
   const random = stream(seed + phase * 7919)
   const traps: Trap[] = []
   const far = Math.min(25, radius - 4)
@@ -166,7 +170,9 @@ export function furnish(
     return best
   }
   const set = (kind: TrapKind, at: Spot, clear: number) => {
-    traps.push({ kind, x: at.x, y: at.y, phase, litAt: 0, readyAt: 0, usedAt: -10000 })
+    const trap: Trap = { kind, x: at.x, y: at.y, phase, litAt: 0, readyAt: 0, usedAt: -10000 }
+    if (stage === 1 && phase === 2 && kind === 'stone') trap.rockfall = true
+    traps.push(trap)
     const kept = { ...at, clear }
     taken.push(kept)
     return kept
@@ -193,7 +199,7 @@ export function furnish(
   const chest = spot(13, far, 0.9)
   const grade = cacheGrade(random(), stage + phase - 2)
   taken.push({ ...chest, clear: 2 })
-  // The trial stone comes last, so it never moves anything that was laid out before it.
+  // The optional sites come last, preserving the original trap and chest rolls.
   const altar: Altar = {
     ...(beside(trial === 'snare' ? stone : approach, 2.4) ?? spot(8, Math.min(far, 17), 2.4)),
     phase,
@@ -202,5 +208,7 @@ export function furnish(
     worked: 0,
     readyAt: 0,
   }
-  return { traps, cache: { ...chest, phase, grade, worked: 0, openedAt: -1 }, altar }
+  taken.push({ ...altar, clear: 2.8 })
+  const shrine = approach && siteShrine(seed, stage, phase, far, approach, taken, clear)
+  return { traps, cache: { ...chest, phase, grade, worked: 0, openedAt: -1 }, altar, shrine }
 }

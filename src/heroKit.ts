@@ -4,7 +4,7 @@ import { fittedGems, gemKind, gemBonus } from './paths.ts'
 import { packedGains, type ProvisionId } from './provisions.ts'
 import { CombatSim, WEAPON_SPECS, type AmmoId, type CombatOptions, type WeaponId } from './combat.ts'
 import { artifactGate, surveyRelics } from './coffer.ts'
-import { GEAR, weaponBonuses, weapons } from './equipment.ts'
+import { GEAR, specialistFit, weaponBonuses, weapons } from './equipment.ts'
 import { outfit, outfitStats } from './outfit.ts'
 import {
   ATTRIBUTE_CAPS,
@@ -48,6 +48,7 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard', pac
     if (!item) continue
     const id = weapons[item.kind]
     fitted[id] = weaponBonuses(items, item)
+    if (specialistFit(items, item, profile.hero.skills)?.active) fitted[id].specialist = true
     const rune = items.find((i) => i.id === item.runeId)
     if (rune?.kind === 'ember-rune') weaponElements[id] = 'fire'
     if (rune?.kind === 'frost-rune') weaponElements[id] = 'ice'

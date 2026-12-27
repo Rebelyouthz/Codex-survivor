@@ -71,7 +71,9 @@ const powers = {
 }
 const bite = response(1.02, 0.28, 4.4, 0.9, 0.5, 5)
 const pulse = response(1.38, 0.38, 9.1, 3.1, 0.83, 4)
+const fallingStone = response(1.48, 0.48, 2.9, 0.08, 0.32, 6)
 export function reaction(e: CombatEvent) {
+  if (e.source === 'rockfall') return fallingStone
   if (e.source === 'timber' || e.source === 'bloom') return pulse
   if (e.powerId) return powers[e.powerId]
   if (e.source === 'level' || e.source === 'counter') return pulse
@@ -210,7 +212,7 @@ export function fallStyle(e: CombatEvent, _organic: boolean, seed: number): Fall
   if (e.powerId === 'avalanche') return pick('crush','freeze','slam')
   if (e.powerId === 'meteor') return e.zone === 'core' ? pick('crush', 'flip', 'crush') : pick('spin', 'flip')
   if (e.source === 'level' || e.source === 'counter') return pick('slam', 'flip', 'slam')
-  if (e.source === 'shatter' || e.source === 'timber') return 'crush'
+  if (e.source === 'shatter' || e.source === 'timber' || e.source === 'rockfall') return 'crush'
   if (e.powerId === 'quake') return pick('flip', 'crush', 'flip', 'slam')
   if (e.source === 'bleed') return pick('kneel', 'fall', 'kneel', 'stumble')
   if (e.source === 'teeth') return pick('kneel', 'wither', 'crush')

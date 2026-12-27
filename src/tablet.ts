@@ -1,5 +1,5 @@
 import { isAction } from './fieldActions.ts'
-import { formFor } from './forms.ts'
+import { formFor, tuneRank } from './forms.ts'
 import { cardType, paintPortrait } from './cardPortrait.ts'
 import { lootIcon } from './rewards.ts'
 import { spinReels, rarityColors } from './reels.ts'
@@ -437,7 +437,13 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
     if (run.powerLevels[partner]) description.textContent += ' Synergy when both reach rank 3.'
   }
   const before = card.level || card.id === 'vital' ? cardMetric(card, tuning, run, true) : ''
-  const after = card.kind === 'slot' ? slotLine(card.id, run) : cardMetric(card, tuning, run)
+  // Match the exact initial reverse, including its new force point. A
+  // later branch or transfer to tempo changes only the live projection.
+  const projected = formFor(card.id) && card.level && pathMenu(run, card).options.length
+    ? run.tabletMetric(card.id, card.nextLevel, (run.quality[card.id] ?? 0) + (card.worth ?? 0),
+        tuneRank(run.allocation(card.id), card.nextLevel))
+    : undefined
+  const after = card.kind === 'slot' ? slotLine(card.id, run) : projected ?? cardMetric(card, tuning, run)
   const [effect, extra] = handLines(before, after)
   const metric = node('em', 'card-stat')
   metric.innerHTML = compareMetric(effect)

@@ -1,5 +1,6 @@
 import { MAKERS, partModel } from './makers.ts'
-import { ITEMS, RARITIES, type Item, type ItemKind, type Progression, type ProgressionState } from './progression.ts'
+import { specialistFit } from './equipment.ts'
+import { ITEMS, RARITIES, SKILLS, type Item, type ItemKind, type Progression, type ProgressionState } from './progression.ts'
 import { caravanPart, consignment, nextPart, pattern } from './workshop.ts'
 import { COUPLING_COST } from './spoils.ts'
 import { recipeBill } from './recipeRoute.ts'
@@ -164,6 +165,24 @@ export function openBoard(config: Board, target: { base: Item; socket?: string; 
       if (changes.some(row => row.label === 'Spread')) report.append(el('p', '', 'Less spread means a tighter shot group.'))
       if (test.reset) report.append(el('p', '', 'Replacing this part resets its tuning.'))
       details.append(report)
+    }
+    if (gear && slot !== 'rune') {
+      const now = specialistFit(state.inventory.items, gear, state.hero.skills)
+      const fit = test ? specialistFit(test.pool, test.next, state.hero.skills) : now
+      if (fit) {
+        const panel = el('div', 'part-test')
+        const status = fit.active ? 'Active' : 'Locked'
+        const change = test && now?.active !== fit.active ? (fit.active ? 'Unlocks' : 'Disables') : status
+        const title = el('small', '', 'Specialist · ' + (test ? 'Preview · ' : '') + change)
+        if (fit.active) title.style.color = '#8af0bf'
+        else if (now?.active) title.style.color = '#ff9f91'
+        panel.append(title)
+        if (fit.missing.length) panel.append(el('p', '', 'Fit ' + fit.missing.join(' + ') + '.'))
+        if (!fit.maker) panel.append(el('p', '', 'Match one maker across ' + fit.rails.join(' + ') + '.'))
+        if (fit.training.length) panel.append(el('p', '', 'Learn ' + fit.training.map(s => SKILLS[s].label).join(' + ') + '.'))
+        panel.append(el('p', '', (fit.maker ? fit.maker + ' · ' : '') + 'A critical through the centre hits the head (at least +22% damage).'))
+        details.append(panel)
+      }
     }
     // When the player entered through a specific bag copy, keep that
     // copy's actions beside its own numbers even if a rarer one exists.

@@ -39,14 +39,14 @@ export const flashRadius = (weight: number) => 4 + 0.48 * weight
 export const traceGuard = (weight: number) => 0.16 + 0.04 * weight
 export const forkRadius = (weight: number) => 2.1 + 0.2 * weight
 export const forkHit = (weight: number) => 31 + 9 * weight
-export function actionMetric(id: FieldAction, weight: number, reach = 0, force = 0, width = 0, reduction = 0, bonus = 0) {
+export function actionMetric(id: FieldAction, weight: number, reach = 0, force = 0, width = 0, reduction = 0, bonus = 0, recovery = 1) {
   const item = isArcanum(id) ? arcaneMetric(id, arcaneStats(id, weight, reach, force, width, bonus)) :
     id === 'backtrace'
       ? 'Rewind ' + (0.8 + 0.1 * reach).toFixed(1) + ' s · ' + (traceGuard(weight) + 0.05 * force).toFixed(2) + ' s guard'
       : id === 'flareguard'
         ? 'Deflect shots · ' + (flashRadius(weight) + 0.5 * reach).toFixed(1) + ' m radius'
         : Math.round(forkHit(weight) + 8 * force) + ' dmg · ' + (forkRadius(weight) + 0.3 * width).toFixed(1) + ' m pulse'
-  return item + ' · ' + Number(cooldown(id, weight, reduction).toFixed(2)) + '\u00a0s\u00a0cooldown'
+  return item + ' · ' + Number((recovery * cooldown(id, weight, reduction)).toFixed(2)) + '\u00a0s\u00a0cooldown'
 }
 type Point = { x: number; y: number }
 export class Footprints {

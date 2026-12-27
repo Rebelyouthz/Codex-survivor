@@ -70,7 +70,7 @@ export class FittingRoom {
       const [, force] = knock
       props.sound(key, knock)
       // Thread and cord throw nothing. What is driven home does.
-      if (force < 0.12) return
+      if (props.still() || force < 0.12) return
       const home = force >= 0.6
       props.showpiece.spark(at, home ? this.tint : SPARK, 0.2 + force * 0.5)
       if (home) props.showpiece.spark(at, SPARK, force * 0.55)
@@ -138,7 +138,7 @@ export class FittingRoom {
     const { actors, piece, body, panel } = this.props
     if (!this.canvas!.isConnected || panel.hidden) return this.leave()
     const { stand } = actors
-    if (this.mode === 'piece') return piece.animate(now, dt)
+    if (this.mode === 'piece') return piece.animate(now, dt, this.props.still())
     const walks = this.canvas!.dataset.walk === 'yes' ? 1 : 0
     stand.stride += (walks - stand.stride) * Math.min(1, dt * 8)
     const ease = this.props.still() ? 1 : 1 - Math.exp(-dt * 11)

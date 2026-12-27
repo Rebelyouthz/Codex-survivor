@@ -174,7 +174,8 @@ for (int i = 0; i < 4; i++) {
   vec4 w = cell(vBase + ${FIELD.wounds} + i);
   if (w.w == 0.) continue;
   vec3 d = vBind - w.xyz;
-  float r = abs(w.w);
+  bool splash = w.w > 1.;
+  float r = splash ? w.w - 1. : abs(w.w);
   if (dot(d, d) > r * r * 12.) continue;
   if (w.w < 0.) {
     vec3 axis = normalize(vec3(.12, .7, (fract(r * 977.) - .5) * 2.4));
@@ -183,7 +184,8 @@ for (int i = 0; i < 4; i++) {
     r *= .19 * (1.08 - abs(t) / r);
   }
   float g = (n3(vBind * 110.) - .5) * .7;
-  float hole = 1. - smoothstep(.5, .85, length(d) / r + g);
+  float hole = splash ? 0. : 1. - smoothstep(.5, .85, length(d) / r + g);
+  if (splash) g *= 2.25;
   vec3 run = d; run.y = run.y < 0. ? run.y * .32 : run.y * 1.3;
   float soak = 1. - smoothstep(.7, 2.7, length(run) / r + g * 1.6);
   diffuseColor.rgb = mix(diffuseColor.rgb, juice, soak * .88);
@@ -326,7 +328,7 @@ const light = /* glsl */ `
     vec4 entry = cell(vBase + ${FIELD.wounds} + int(-state.z));
     vec3 offset = vBind - entry.xyz;
     float strength = fract(-state.z);
-    float radius = .14 + abs(entry.w) * 3.2;
+    float radius = .14 + fract(abs(entry.w)) * 3.2;
     float span = length(offset) / radius;
     if (span < 1.) {
       float spark = abs(n3(offset * 23. + floor(clock * 27.)) - .5);

@@ -254,7 +254,7 @@ export const SKILLS = {
   fragment: { label: 'Buckshot', desc: 'Shotguns fire two more pellets per shell.', requires: ['sling'], cost: 2 },
   headhunter: {
     label: 'Head hunter',
-    desc: 'Raise the headshot chance on central hits from 13% to 23%.',
+    desc: 'Central shots have a 23% headshot chance, up from 13%. With Critical and a full matching set, every central critical is a headshot. See Mods → Board.',
     requires: ['piercer', 'fragment'],
     cost: 3,
   },

@@ -68,6 +68,14 @@ export class Companion {
   rest = 0
   /** Counts up with every attack that lands. */
   strikes = 0
+  /** One finishing motion per successful strike, even on a multi-hit pass. */
+  finish = 0
+  private finished = false
+  confirmKill() {
+    if (this.finished) return
+    this.finished = true
+    this.finish = 1
+  }
   /** Kept for the badge: a blow stopped, and when it can stop the next. */
   guardReady = 0
   private wait = 1
@@ -106,6 +114,7 @@ export class Companion {
     this.vx = this.vy = this.rest = 0
     this.prey = -1
     this.wait = 0.65
+    this.finish = 0
     this.go(PET_ACT.heel)
   }
   /** Height it keeps while it follows. */
@@ -121,6 +130,7 @@ export class Companion {
   }
   /** She calls on it: it stops where it stands and lets go. */
   call(pack: Pack) {
+    this.finish = 0
     this.go(PET_ACT.call)
     this.rest = 0
     pack.tell('call', Math.sin(this.heading), Math.cos(this.heading))
@@ -131,6 +141,7 @@ export class Companion {
     this.x = pack.x - dx * 0.8
     this.y = pack.y - dy * 0.8
     this.heading = Math.atan2(-dx, -dy)
+    this.finish = 0
     this.go(PET_ACT.guard)
     pack.tell('guard', -dx, -dy)
     return true
@@ -181,6 +192,7 @@ export class Companion {
   }
 
   step(pack: Pack, elapsed: number) {
+    if (this.finish > 0) this.finish = pack.calm ? 0 : Math.max(0, this.finish - STEP / .48)
     this.t += STEP
     this.wait -= STEP
     const far = Math.hypot(pack.x - this.x, pack.y - this.y)
@@ -274,6 +286,7 @@ export class Companion {
       return
     }
     this.rest = 0
+    this.finished = false
     this.prey = foe.id
     this.go(this.species === 'sparkwing' ? PET_ACT.charge : PET_ACT.chase)
     if (this.species === 'corbie') this.dive(pack, foe)

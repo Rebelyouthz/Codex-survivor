@@ -12,6 +12,37 @@
   min-height: 0;
   box-shadow: 0 6px 22px #0005;
 }
+#hud[data-screen='run'] #guide-arrow path:first-child {
+  fill: var(--waypoint, #ffcb68);
+}
+#mini-survey .shrine-needle:not([hidden]) {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  left: 50%;
+  bottom: -3px;
+  transform: translateX(-50%);
+  gap: 3px;
+  padding: 1px 4px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  background: #05131a;
+  white-space: nowrap;
+  pointer-events: none;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.shrine-needle i {
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%, 23% 50%);
+  transform: rotate(var(--bearing));
+}
+.shrine-needle em {
+  font: 700 11px/1.1 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
 #mini-survey canvas {
   display: block;
   width: 100%;

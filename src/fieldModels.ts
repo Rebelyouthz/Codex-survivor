@@ -59,7 +59,7 @@ export function buildFieldWeapon(id:FieldWeapon, L:number, body:Kit, action:Kit,
   }
   if(id==='revolver') {
     // Six exposed chamber mouths rotate on the cylinder axis.
-    action.tube('metal',.078,.155,0,.076,.068,20)
+    action.tube('metal',.078,.155,0,.076,.068,24)
     for(let i=0;i<6;i++) {
       const a=i*Math.PI/3, x=.053*Math.sin(a), h=.076+.053*Math.cos(a)
       action.tube('dark',.023,.159,x,h,.068,10)
@@ -72,7 +72,13 @@ export function buildFieldWeapon(id:FieldWeapon, L:number, body:Kit, action:Kit,
     body.box('bright',.067,.023,.34,0,.166,.107,.005)
     body.box('metal',.064,.049,.119,0,.144,.211,.009)
     body.box('brass',.02,.047,.045,0,.137,L-.035,.005)
-    mag.box('brass',.035,.069,.061,0,.133,-.092,.011,-.57)
+    // The hammer stays on the frame. The movable feed assembly is the
+    // crane, hinged below the bore, carrying the cylinder on its upper axle.
+    body.box('brass',.035,.069,.061,0,.133,-.092,.011,-.57)
+    body.box('metal',.059,.109,.051,0,-.013,.199,.008)
+    mag.box('metal',.03,.136,.021,0,.008,.158,.005)
+    mag.tube('brass',.02,.049,0,-.06,.166,12)
+    mag.tube('bright',.016,.043,0,.076,.15,12)
     return
   }
   if(id==='chakram') {

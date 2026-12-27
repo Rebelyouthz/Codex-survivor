@@ -1,7 +1,8 @@
 import { partModel } from './makers.ts'
 import { cuts } from './choke.ts'
 import { fittedGems, gemKind, gemBonus } from './paths.ts'
-import { LEVELS_PER_TIER, RARITIES, type Item } from './progression.ts'
+import { isBullet } from './penetration.ts'
+import { ITEMS, LEVELS_PER_TIER, RARITIES, type Item, type Skill } from './progression.ts'
 import { WEAPON_SPECS, type WeaponId } from './combat.ts'
 
 export const weapons: Record<string, WeaponId> = {
@@ -18,6 +19,24 @@ export const weapons: Record<string, WeaponId> = {
   shotgun: 'shotgun',
   machinegun: 'machineGun',
   launcher: 'rocket',
+}
+
+/** A set belongs to a single gun. Inspect actual attachments, never spares,
+ * and leave the rune and gem slots independent of the mechanical build. */
+export function specialistFit(items: readonly Item[], weapon: Item, skills: readonly Skill[]) {
+  const slots = ITEMS[weapon.kind].mods
+  if (!slots || !isBullet(weapons[weapon.kind])) return
+  const rails = slots.filter(s => s === 'sight' || s === 'magazine' || s === 'barrel')
+  if (rails.length < 2) return
+  const mounted = slots.map(slot => {
+    const id = weapon.mods[slot]
+    return id ? items.find(i => i.id === id && ITEMS[i.kind].slot === slot) : undefined
+  })
+  const missing = slots.filter((_, i) => !mounted[i])
+  const brands = rails.map(s => partModel(mounted[slots.indexOf(s)]?.kind ?? '')?.maker)
+  const maker = brands.every(b => b === brands[0]) ? brands[0] : undefined
+  const training = (['critical', 'headhunter'] as const).filter(s => !skills.includes(s))
+  return { maker, rails, missing, training, active: !!maker && !missing.length && !training.length }
 }
 
 /**

@@ -1,5 +1,5 @@
 import { MAX_PASSES, remainingEnergy } from './penetration.ts'
-import type { AmmoId, CombatEvent, HitZone, WeaponId } from './combat.ts'
+import type { AmmoId, CombatEvent, Enemy, HitZone, WeaponId } from './combat.ts'
 
 // Four live channels per body, just like the four material slots. A nearby
 // strike must also enter the same surface. A shot from behind is a fresh hit.
@@ -122,4 +122,20 @@ export function armRemaining(weapon: CombatEvent['weapon'], hits: number, share:
   if (hits >= 2 && load >= .14) return .54
   if (load >= .09 && (hits >= 2 || weapon !== 'shotgun')) return .68
   return 1
+}
+
+/** First body in the widening exit plume. No damage or status transfer. */
+export function plumeContact(foes: readonly Enemy[], source: number | undefined, x: number, y: number,
+  height: number, dx: number, dy: number, reach: number) {
+  let nearest: Enemy | undefined
+  for (const foe of foes) {
+    if (!foe.active || foe.id === source || foe.gilded || !(foe.guise || foe.breed)) continue
+    const u = foe.x - x, v = foe.y - y
+    const along = dx*u + dy*v
+    if (along < .04 || along >= reach || Math.abs(dy*u - dx*v) > foe.radius + .08 * along) continue
+    if (height < foe.z - .05 || height > foe.z + 1.92 + foe.radius) continue
+    nearest = foe
+    reach = along
+  }
+  return nearest
 }

@@ -176,10 +176,26 @@ const blank = (out: Mounting) => {
   out.size = out.laid = 1
 }
 export const mounting = (): Mounting => ({ x: 0, y: 0, z: 0, roll: 0, nod: 0, size: 1, laid: 1 })
-export function mountPose(key: string, seconds: number, out: Mounting) {
+export type HeldPart = { x: number; y: number; z: number; size: number }
+export function mountPose(key: string, seconds: number, out: Mounting, from?: HeldPart) {
   blank(out)
-  const { time, at } = partOf(key)
-  if (seconds < time) at(Math.max(0, seconds), out)
+  const { time, at, knocks } = partOf(key)
+  // After preview the part is already in hand. Approach the first contact
+  // from that exact pose instead of launching again from outside the frame.
+  const touch = knocks[0]![0]
+  if (from && seconds < touch && (key === 'muzzle' || key === 'barrel' || key === 'sight' || key === 'magazine')) {
+    at(touch, out)
+    const p = smooth(clamp(seconds / touch))
+    if (key === 'barrel') {
+      // The collar rotates about the bore, not the weapon origin.
+      out.x = out.y = 0
+      rolled(out, out.roll * p)
+    }
+    out.x += from.x * (1 - p)
+    out.y = key === 'barrel' ? out.y + from.y * (1 - p) : from.y + (out.y - from.y) * p
+    out.z = from.z + (out.z - from.z) * p
+    out.size = from.size + (1 - from.size) * p
+  } else if (seconds < time) at(Math.max(0, seconds), out)
   return out
 }
 /** Held a hand's breadth from where it would sit, so she sees what goes where. */

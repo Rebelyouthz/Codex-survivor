@@ -744,7 +744,7 @@ export const SPECIES: Record<Breed, Species> = {
       swipe({ clip: 'cast', shape: 'volley', windup: 1.1, recovery: 0.65, range: 8.5, reach: 10.1, width: 0.26, damage: 13, rest: 1.6 }),
       swipe({ clip: 'howl', shape: 'volley', windup: 0.84, recovery: 0.86, range: 5.1, reach: 6.7, width: 0.44, damage: 15, rest: 1.8 }),
     ],
-    hint: 'Close after the wide, burning chorus',
+    hint: 'His volleys heal cultists · Split them',
   }),
   // Keep the new encounters at the end. Encounter discovery is a 32-bit mask.
   ashmaw: common({

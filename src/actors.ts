@@ -1,5 +1,7 @@
+import { DenizenRig } from './denizenRig.ts'
+import { denizens } from './burrow.ts'
 import { approachHeight, basalt, fallingStone, impactBasin, thermalState } from './impactStone.ts'
-import { crownLoss, intensity, momentum, widening } from './woundTrack.ts'
+import { crownLoss, intensity, momentum, plumeContact, widening } from './woundTrack.ts'
 import { isBullet } from './penetration.ts'
 import { bridgeHeight } from './campBrook.ts'
 import { discharge, electricRound, roundStatus } from './electric.ts'
@@ -47,7 +49,7 @@ import { addSockets, fit, type HeldWeapon } from './inspect.ts'
 import type { Item } from './progression.ts'
 import { FRONT_SPEED, ballisticBurst } from './pressure.ts'
 import * as THREE from 'three'
-import { LivRig, pumpStroke, shellFeed, chamberStroke, leftCycle, pairedSlide } from './livRig.ts'
+import { LivRig, craneAngle, pumpStroke, shellFeed, chamberStroke, leftCycle, pairedSlide } from './livRig.ts'
 import {
   Foes,
   ReactionMesh,
@@ -746,6 +748,7 @@ export class Actors {
   }
   private readonly blaze = new Blaze()
   private spill = 0
+  readonly bestiary = new DenizenRig()
   private readonly weavers = new Weavers(ENEMY_CAPACITY + FALLEN_CAPACITY)
   private readonly foes = new Foes(ENEMY_CAPACITY, FALLEN_CAPACITY)
   private readonly trail = new BladeTrail()
@@ -829,6 +832,7 @@ export class Actors {
   private pendingShot?: CombatEvent
   private queued = false
   private spentShell = false
+  private spentRevolver = 0
   private readonly caseEuler = new THREE.Euler()
   private readonly objectives = batch(ringGeometry(0.87, 1.0), whiteBasic, 50)
   private readonly objectiveTicks = batch(ringGeometry(0.98, 1.035, TAU / 32), whiteBasic, 120)
@@ -896,7 +900,7 @@ export class Actors {
   private bloodied = 0
   /** How bright the scene is, set with the daylight: blood on the ground follows it. */
   daylight = 1
-  stainCover?: (x: number, z: number, height: number, dx: number, dz: number, reach: number, tint: THREE.Color) => void
+  stainCover?: (x: number, z: number, height: number, dx: number, dz: number, reach: number, tint: THREE.Color) => number | undefined
   private surfaceBudget = 0
   private readonly gore = new Gore(coarsePointer ? 200 : 320)
   /** Where each sliding foe last left blood, and how long its wound keeps smearing. */
@@ -1041,7 +1045,7 @@ export class Actors {
   private lastWeapon: WeaponId = 'katana'
 
   constructor(scene: THREE.Scene) {
-    this.root.add(this.creatures.root, this.omens.mesh, this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.pets.root, this.heroShadow, this.reticle, this.guard, ...this.batches, ...this.runes.meshes)
+    this.root.add(this.creatures.root, this.bestiary.root, this.omens.mesh, this.hunter.root, this.hunter.fragments, this.hero.rig.root, this.pets.root, this.heroShadow, this.reticle, this.guard, ...this.batches, ...this.runes.meshes)
     this.rites.landed = this.arrowLands
     this.root.add(this.weavers.pieces.root, this.weavers.batch.mesh, this.weavers.heavies.mesh, this.light, this.travel.lamp, this.trail.mesh, this.gore.mesh, this.flare.mesh, this.steel.root, this.rites.root, this.spoils.root, this.shelf.root, this.flies.root, this.blaze.mesh)
     this.root.add(this.terrainView.root)
@@ -1173,6 +1177,7 @@ export class Actors {
     this.tools.visible = false
     this.recoil = 0
     this.queued = this.spentShell = false
+    this.spentRevolver = 0
     this.shotTick = this.shotTime = -1
     this.shotWeapon = undefined
     this.hitTilt = 0
@@ -1182,6 +1187,8 @@ export class Actors {
     this.hunter.clear()
     this.creatures.clear()
     this.flies.clear()
+    this.bestiary.clear()
+    this.nextDenizenCheck = 0
     this.omens.clear()
     this.host?.clear()
     this.weavers.clear()
@@ -1238,6 +1245,7 @@ export class Actors {
     this.shelf.dispose()
     this.terrainView.dispose()
     this.flies.dispose()
+    this.bestiary.dispose()
     this.pets.dispose()
     this.blaze.dispose()
     this.omens.dispose()
@@ -1733,6 +1741,22 @@ export class Actors {
     this.shotTime = sim.elapsed
     this.shotWeapon = event.weapon === 'enemy' ? undefined : event.weapon
     this.spentShell = event.weapon === 'shotgun'
+    if (event.weapon === 'revolver' && event.type === 'attack') this.spentRevolver = Math.min(6, this.spentRevolver + 1)
+  }
+
+  private emptyCylinder(drum: THREE.Object3D, spent: number) {
+    // Drop only fired cases, along the real tilted chamber axes. Consuming
+    // this count also prevents duplicate brass after a pause or weapon swap.
+    drum.updateWorldMatrix(true, false)
+    for (let i = 0; i < Math.min(this.spentRevolver, spent); i++) {
+      const a = i * Math.PI / 3, x = Math.sin(a), y = Math.cos(a)
+      const p = this.port.set(0.053 * x, 0.076 + 0.053 * y, -0.02).applyMatrix4(drum.matrixWorld)
+      const v = this.lineDirection.set(x * 0.28, y * 0.28, -1).transformDirection(drum.matrixWorld)
+      v.multiplyScalar(1.05 + 0.09 * i)
+      this.poolFx('case', p.x, p.z, p.y, v.x + this.velocityX * 2.3, v.z + this.velocityY * 2.3,
+        v.y, 2.4, 1, CASE_COLORS.pistol).kind = 'pistol'
+    }
+    this.spentRevolver = 0
   }
 
   private eject(gun: Gun, left: boolean) {
@@ -2008,7 +2032,7 @@ export class Actors {
   /** A shell or the globe meets the ground. */
   private crater(event: CombatEvent) {
     const bog = event.weapon === 'mortar'
-    const tone = bog ? PLAGUE : FLAME
+    const tone = event.source === 'rockfall' ? STONE : bog ? PLAGUE : FLAME
     const { x, y } = event
     const radius = event.power
     for (let i = 0; i < 15; i++) {
@@ -2414,6 +2438,7 @@ export class Actors {
     }
     if (!killed && event.bug && event.lostWing) this.flies.fell(event)
     if (event.gilded) return this.gild(event, killed)
+    if (!killed && event.denizen) this.bestiary.hit(event, false)
     // Fire and foul water work many times a second: a lick of flame, a flinch, nothing more.
     if (!killed && (event.source === 'flame' || event.source === 'pool')) return this.lick(event)
     if (event.primed && !killed) this.burst(event, event.weapon === 'shotgun' ? 2 : 7, GOLD, 4)
@@ -2445,7 +2470,8 @@ export class Actors {
             : (profile?.hue ?? GOLD)
           : current ? ROUND_ARC : elementTint[event.element]
     if (killed) {
-      if (event.bug) this.flies.fell(event)
+      if (event.denizen) this.bestiary.hit(event, true)
+      else if (event.bug) this.flies.fell(event)
       else if (creature) this.creatures.fell(event, Math.hypot(event.x - sim.player.x, event.y - sim.player.y))
       else if (!event.hunter || !this.hunter.down(event, this.effects.blood)) this.defeat(event, sim, living)
       // Collapse from the feet, but emit at the actual blade / refracted ray contact.
@@ -2521,7 +2547,7 @@ export class Actors {
           tint,
         )
       }
-      const rigged = !!event.bug || (creature ? this.creatures.hit(event) : event.hunter && this.hunter.hit(event, this.effects.blood))
+      const rigged = !!event.denizen || !!event.bug || (creature ? this.creatures.hit(event) : event.hunter && this.hunter.hit(event, this.effects.blood))
       if (!rigged) {
         if (weaverEvent(event)) this.weavers.hit(event)
         else this.foes.hit(event)
@@ -2715,7 +2741,18 @@ export class Actors {
     if (fractured || shorn || event.exitX !== undefined) {
       if (this.surfaceBudget > 0 && this.stainCover) {
         this.surfaceBudget--
-        this.stainCover(bx,by,height,dx,dy,(shorn ? 3.2 : 1.8) * strength,tone)
+        const reach = (shorn ? 3.2 : 1.8) * strength
+        const wall = this.stainCover(bx, by, height, dx, dy, reach, tone)
+        if (physical && !killed && event.exitX !== undefined && event.exitY !== undefined) {
+          const u = event.exitX - event.x, v = event.exitY - event.y
+          const length = Math.hypot(u, v)
+          if (length > .02) {
+            const ax = u / length, ay = v / length
+            const other = plumeContact(sim.enemies, event.targetId, bx, by, height, ax, ay, wall ?? reach)
+            if (other) this.creatures.spatter(other, ax, ay, height - other.z,
+              (bx - other.x)*ay - (by - other.y)*ax)
+          }
+        }
       }
       if ((fractured || shorn) && this.tickBudget > 0 && event.element !== 'ice') {
         const count = Math.min(this.tickBudget, Math.ceil((crown ? 4 : shorn ? 3 : 1) * strength * this.effects.density))
@@ -3539,7 +3576,7 @@ export class Actors {
             this.burstBloom(event)
             break
           }
-          if (event.type === 'explosion' && (event.weapon === 'mortar' || event.weapon === 'censer')) {
+          if (event.type === 'explosion' && (event.source === 'rockfall' || event.weapon === 'mortar' || event.weapon === 'censer')) {
             this.crater(event)
             break
           }
@@ -3559,7 +3596,7 @@ export class Actors {
             this.poolFx('ring', event.x, event.y, 0.11, 0, 0, 0, 0.9, won ? 9 : 5, tone)
             break
           }
-          if (event.source === 'cache') {
+          if (event.source === 'cache' || event.source === 'shrine') {
             const tone = RUNE_COLORS[Math.min(5, event.power)]!
             this.burst(event, 26, tone, 6)
             this.burst(event, 14, GOLD, 4)
@@ -4074,10 +4111,14 @@ export class Actors {
         gun.magazine.position.z = (bow ? .42 : .5) * (1 - gun.action.scale.z)
         gun.magazine.visible = age > (bow ? .255 : .095) && player.magazine > 0 && !reload
       } else if (weapon === 'revolver') {
-        gun.action.rotation.z = (player.maxMagazine - player.magazine - Math.exp(-age*19)) * Math.PI/3
-        gun.action.position.y = .076 * (1-Math.cos(gun.action.rotation.z))
-        gun.action.position.x = .076 * Math.sin(gun.action.rotation.z)
-        gun.action.position.z = 0
+        const spent = player.maxMagazine - player.magazine
+        const hinge = craneAngle(reload), x = Math.sin(hinge), y = Math.cos(hinge) - 1
+        gun.magazine.rotation.set(0, 0, hinge)
+        gun.magazine.position.set(-0.06 * x, 0.06 * y, 0)
+        const spin = hinge + (spent - Math.exp(-age * 19)) * Math.PI / 3
+        gun.action.rotation.z = spin
+        gun.action.position.set(0.076 * Math.sin(spin) - 0.136 * x, 0.076 * (1 - Math.cos(spin)) + 0.136 * y, 0)
+        if (this.spentRevolver && reload >= 0.27) this.emptyCylinder(gun.action, spent)
       } else if (weapon === 'chakram') {
         gun.action.rotation.y = sim.elapsed * 3 + age * 1.8
         gun.action.position.z = .32*(1-Math.cos(gun.action.rotation.y))
@@ -4177,7 +4218,12 @@ export class Actors {
   }
 
   /** Load everyone this map will send, one at a time and in the order they come, while the fight is still small. */
+  private nextDenizenCheck = 0
   private scout(sim: CombatSim) {
+    if (sim.route && sim.elapsed > (sim.stage === 1 ? 64 : 16) && sim.tick >= this.nextDenizenCheck) {
+      this.nextDenizenCheck = sim.tick + 60
+      void this.bestiary.prepare(sim.burrow.species(sim.stage), this.creatures.crew)
+    }
     const stage = sim.endless ? 1 : sim.stage
     if (sim.route && sim.phase >= 2 && sim.tick % 60 === 0) this.creatures.prepare(rites[stage - 1].body)
     const all = this.creatures.rehearse(stage)
@@ -4453,6 +4499,7 @@ export class Actors {
     this.shelf.field(sim)
     this.terrainView.field(sim.terrainPowers.active, sim.tick)
     this.flies.begin(dt)
+    this.bestiary.begin(dt)
     if (!sim.finale && (sim.route || sim.endless)) this.sweep(sim)
     if (dt > 0 && this.signTick !== sim.tick) this.kindle(sim)
     if (!sim.finale && sim.traps.length) this.spoils.field(sim, this.omens)
@@ -4461,6 +4508,12 @@ export class Actors {
     if (sample) this.trailTick = sim.tick
 
     // Keep infrequent weapon and warning branches out of the per-enemy loop.
+    const mound = sim.burrow
+    if (mound.waiting) {
+      this.omens.add('disc', mound.x, mound.y, 0, 1, 0, .68, 1 - (mound.due - sim.tick) / 60, DANGER, .85, true)
+      if (sample && sim.tick % 6 === 0)
+        this.poolFx('smoke', mound.x, mound.y, .06, .16, 0, .68, .47, .38, GOLD)
+    }
     this.drawEnemies(sim, dt, !!cull, sample)
     if (this.host) {
       this.host.root.visible = !sim.finale
@@ -4476,6 +4529,17 @@ export class Actors {
 
     this.drawPowers(sim, dt, sample)
     if (!sim.finale && sim.projectileCount) this.drawProjectiles(sim, sample)
+    // Live shots get first claim on the existing wood and feather batches.
+    if (!sim.finale) for (const a of sim.shafts.pins) {
+      if (a.until <= sim.tick || a.target && (!a.target.active || a.target.generation !== a.generation)) continue
+      const life = Math.min(1, (a.until - sim.tick) / 18)
+      const age = Math.max(0, sim.tick - sim.behind - a.born)
+      const radius = (a.weapon === 'longbow' ? .054 : .065) * life
+      const length = (a.weapon === 'longbow' ? .89 : .65) * life
+      const flex = age < 18 ? .14 * Math.sin(age * 1.44) * (1-age/18) ** 2 : 0
+      this.draw(this.rounds[roundShape(a.weapon, a.ammo)!], a.x, a.y, a.z + (a.target?.z ?? 0),
+        radius, radius, length, a.angle, NEUTRAL, flex - .052)
+    }
 
     // Project a short, soft secondary shadow away from the stronger nearby light.
     // These are extra instances in the floor contact pass, never six shadow faces per lamp.
@@ -4584,6 +4648,21 @@ export class Actors {
         continue
       }
       if (enemy.wound) this.drip(enemy, sim)
+      if (enemy.denizen) {
+        const hunt = sim.burrow, kit = denizens[enemy.denizen]
+        this.bestiary.live(enemy, hunt)
+        this.draw(this.shadows, enemy.x, enemy.y, .016, kit.radius * 1.35, 1, kit.radius * 1.45, hunt.bearing)
+        if (enemy.telegraph > 0) {
+          const t = 1 - enemy.telegraph / kit.wind, x = Math.sin(hunt.bearing), y = Math.cos(hunt.bearing)
+          if (enemy.denizen === 'worm') this.omens.add('disc', enemy.x, enemy.y, x, y, 0, kit.reach, t, DANGER, .82, true)
+          else {
+            const adder = enemy.denizen === 'snake'
+            this.omens.add(adder ? 'arc' : 'line', enemy.x, enemy.y, x, y, kit.reach, adder ? .61 : .84, t, DANGER, .82, true)
+          }
+        }
+        if (enemy.statusTime > 0 && enemy.statusElement === 'electric') this.arcs(enemy, 1, sim.tick)
+        continue
+      }
       if (enemy.bug) {
         let visible = true
         if (cull) {

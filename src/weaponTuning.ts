@@ -1,4 +1,4 @@
-import { formFor, points, spent, type Allocation } from './forms.ts'
+import { formFor, points, tuneRank, type Allocation } from './forms.ts'
 import type { CardChoice } from './combat.ts'
 
 // Work on a copy. Escaping the dialog never changes the run.
@@ -6,7 +6,7 @@ export function formPanel(root: HTMLElement, card: CardChoice, draft: Allocation
   const pattern = formFor(card.id)!
   const initial = { ...draft }
   const budget = points(card.nextLevel)
-  draft.force += budget - spent(draft)
+  tuneRank(draft, card.nextLevel)
   root.innerHTML = `<div class="pattern-head"><small>WEAPON TUNING</small><output aria-live="polite"></output></div>
     <button class="pattern-mode" type="button" aria-pressed="false" ${budget < 2 ? 'disabled' : ''}>
     <strong>${pattern.title}</strong><b></b><span>${pattern.effect}</span></button>

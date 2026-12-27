@@ -9,6 +9,8 @@ import { BUILDINGS, type Building, type Progression } from './progression.ts'
 import { deposits, isResource, type FieldWork } from './field.ts'
 import { missions } from './session.ts'
 import { TRIALS } from './champions.ts'
+import { GRADES } from './deal.ts'
+import { rarityColors } from './tablet.ts'
 
 type Point = { x: number; y: number }
 const ink = {
@@ -18,12 +20,15 @@ const ink = {
   rescue: '#65e2ff',
   chest: '#f0dcb0',
   altar: '#94ddc8',
+  fire: '#ffb451',
+  cold: '#86a3b0',
+  secured: '#71e2b9',
   home: '#a1d9bf',
   boss: '#ff805b',
   ingredient: '#b3ec74',
   harvest: '#ffd584',
 }
-export type Pin = Point & { anchor: Point; type: keyof typeof ink; label: string }
+export type Pin = Point & { anchor: Point; type: keyof typeof ink; label: string; tint?: string; number?: number }
 export const eliasFire = { x: 0, y: 1.6 }
 export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue?: Point): Pin[] {
   const pins: Pin[] = []
@@ -51,7 +56,13 @@ export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue
         ),
       )
   }
-  for (const c of sim.chests) if (c.phase === sim.phase && c.openedAt < 0) add(c, 'chest', 'Chest')
+  const shrine = sim.activeShrine
+  if (shrine) {
+    const rarity = GRADES[shrine.grade]!
+    pins.push({ x: shrine.x, y: shrine.y, anchor: shrine, type: 'altar',
+      label: rarity + ' shrine · ' + shrine.benefit, tint: rarityColors[rarity] })
+  }
+  for (const c of sim.chests) if (!c.burst && c.phase === sim.phase && c.openedAt < 0) add(c, 'chest', 'Chest')
   for (const c of sim.caches) if (c.phase === sim.phase && c.openedAt < 0) add(c, 'chest', 'Cache')
   for (const a of sim.altars)
     if (a.phase === sim.phase && a.state === 'waiting') add(a, 'altar', 'Trial · ' + TRIALS[a.trial].name)
@@ -62,7 +73,7 @@ export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue
   } else if (trial?.id === 'snare') {
     for (const trap of sim.traps) {
       if (trap.phase !== sim.phase || trap.readyAt > sim.tick || trap.litAt) continue
-      add(trap, 'altar', trap.kind === 'teeth' ? 'Warden Teeth' : trap.kind === 'stone' ? 'Storm Stone' : 'Bloom')
+      add(trap, 'altar', trap.kind === 'teeth' ? 'Warden Teeth' : trap.rockfall ? 'Chalk fall' : trap.kind === 'stone' ? 'Storm Stone' : 'Bloom')
     }
     for (const urn of sim.urns) if (urn.phase === sim.phase && urn.brokenAt < 0) add(urn, 'altar', 'Urn')
   }
@@ -86,6 +97,17 @@ export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue
           : ''
     add(o, o.kind === 'passage' ? 'passage' : 'objective', o.label + status)
   }
+  const fires = sim.fireWatch
+  if (fires) {
+    for (const [i, post] of fires.sites.entries()) {
+      const type = i < fires.index ? 'secured' : i > fires.index ? 'cold' : 'fire'
+      const status = type === 'secured' ? 'Secured' : type === 'cold' ? 'Next' : fires.heat ? 'Defend' : 'Light'
+      pins.push({
+        x: post.x, y: post.y, anchor: post, type, number: i + 1,
+        label: 'Fire ' + (i + 1) + ' · ' + status + ' · ' + post.kills + '/' + post.needed,
+      })
+    }
+  }
   if (echo) add(echo, 'echo', 'Echo Shard')
   if (rescue) add(rescue, 'rescue', sim.perimeter ? 'Elias · Hearth' : 'Sealed capsule')
   return pins
@@ -100,7 +122,7 @@ export function sectorName(sim: CombatSim) {
   if (sim.passage) return sim.passage.name
   return sim.perimeter ? 'Hideout & woods' : sim.endless ? 'Endless' : missions[sim.stage - 1].places[sim.phase - 1]
 }
-const layers = { chest: 'Loot', altar: 'Trials', home: 'Buildings', echo: 'Echoes' }
+const layers = { chest: 'Loot', altar: 'Sites', home: 'Buildings', echo: 'Echoes' }
 type Layer = keyof typeof layers
 export class SurveyBook {
   zoom = false
@@ -138,6 +160,14 @@ export class SurveyBook {
       this.waypoint = undefined
     }
     const pins = fieldPins(sim, field, echo, rescue)
+    if (sim.canFindArchive && !sim.needleActive) {
+      const known = profile.vaultProgress(sim.stage)
+      if (known) {
+        const site = sim.vaultSite
+        pins.push({ ...site, anchor: site, type: 'echo',
+          label: known === 1 ? 'Detour · Solve inscription' : known === 2 ? 'Detour · Open vault' : 'Detour · Revisit vault' })
+      }
+    }
     const recipe = this.recipe ? recipeRoute(this.recipe, profile.state, sim, field) : undefined
     if (!recipe) this.recipe = undefined
     const node = recipe?.node
@@ -156,6 +186,8 @@ export class SurveyBook {
     // Combat objectives always take precedence. Tracked supplies resume when safe.
     const urgent = !!(
       sim.finale ||
+      sim.fireWatch?.heat ||
+      sim.fireWatch?.lighting ||
       sim.trial ||
       sim.passage ||
       (sim.guardian?.mode === 'dead' && sim.activeObjective?.id === 'door1') ||
@@ -341,20 +373,23 @@ export function drawSurvey(
     home: '⌂',
     chest: '▪',
     altar: '△',
+    fire: '◆',
+    cold: '◇',
+    secured: '✓',
   }
   for (const pin of pins) {
     const f = factor(pin)
     if (f < 1 && pin !== target) continue
     const a = w / 2 + (x(pin) - w / 2) * f,
       b = w / 2 + (y(pin) - w / 2) * f,
-      r = (pin.type === 'chest' || pin.type === 'home' || pin.type === 'altar' ? 5 : 9) * u
+      r = (pin.tint || pin.number ? 7 : pin.type === 'chest' || pin.type === 'home' || pin.type === 'altar' ? 5 : 9) * u
     onPin?.(pin, a, b)
-    disc(a, b, r, ink[pin.type], '#09191c')
+    disc(a, b, r, pin.tint ?? ink[pin.type], '#09191c')
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.font = 'bold ' + r * 1.6 + 'px sans-serif'
     ctx.fillStyle = '#061d23'
-    ctx.fillText(labels[pin.type], a, b + 0.5 * u)
+    ctx.fillText(pin.tint ? '✦' : pin.number ? String(pin.number) : labels[pin.type], a, b + 0.5 * u)
   }
   if (target) {
     const f = factor(target)
@@ -443,6 +478,16 @@ export function mapView(
         road.append(create('span', sim.phase === i + 1 ? 'here' : '', i + 1 + ' · ' + s)),
       )
       bearings.append(road)
+      for (const shrine of sim.shrines) {
+        if (shrine?.lit === undefined) continue
+        const bonus = create('p', '', '✦ ' + shrine.benefit + ' · this run')
+        bonus.style.color = rarityColors[GRADES[shrine.grade]!]!
+        bearings.append(bonus)
+      }
+      const fires = sim.fireWatch
+      if (fires) bearings.append(create('p', 'map-tracking',
+        'Shortcut · ' + fires.kills + '/' + fires.total +
+        ' kills. Light the fires in order. Keep enemies off the centre and kill them inside the ring while you stand in it. Relighting keeps your kills.'))
     }
     if (recipe) {
       const list = create('section', 'recipe-stock')
@@ -490,7 +535,7 @@ export function mapView(
         : create('div', '')
       row.className = 'pin-row'
       const dot = create('i', '')
-      dot.style.background = ink[a.type]
+      dot.style.background = a.tint ?? ink[a.type]
       row.append(dot, create('span', '', (a === pin ? '✓ ' : '') + a.label), create('b', '', d(a) + ' m ' + bearing(a)))
       if (row instanceof HTMLButtonElement) {
         row.title = a === pin ? 'Stop tracking' : (recipe ? 'Replace recipe with ' : 'Track ') + a.label

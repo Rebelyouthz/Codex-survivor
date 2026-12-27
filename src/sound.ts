@@ -388,6 +388,17 @@ export class GameSound {
         this.nextHunterCry = this.context.currentTime + 0.42
         this.assets?.effect(this.take('sk-hit'), 0.42)
       }
+      if (event.source === 'rockfall' && event.type === 'warning') {
+        this.impact('stone')
+        this.noise('chalk-slide', 720, 0.47, 0.31)
+        continue
+      }
+      if (event.source === 'rockfall' && event.type === 'explosion') {
+        this.tone('chalk-thud', 115, 24, 0.46, 0.62, 'sine')
+        this.noise('chalk-break', 280, 0.62, 0.65)
+        this.noise('chalk-grit', 2600, 0.27, 0.35)
+        continue
+      }
       if (event.source === 'stone' && event.type === 'rune') {
         this.noise('stone-crack', 3200, 0.16, 0.4)
         this.tone('stone-bolt', 1900, 130, 0.22, 0.2, 'sawtooth')

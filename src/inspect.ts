@@ -8,7 +8,7 @@ import type { WeaponId } from './combat.ts'
 import { gunProfiles } from './gunProfiles.ts'
 import { partModel, type ModelId } from './makers.ts'
 import { lightGuns, modPart, railModel } from './gunModels.ts'
-import { hoverPose, leavePose, mounting, mountKnocks, mountPose, mountTime, type Knock } from './mount.ts'
+import { hoverPose, leavePose, mounting, mountKnocks, mountPose, mountTime, type HeldPart, type Knock } from './mount.ts'
 
 // Both the held model and its inspection copy use these same decorative sockets.
 const box = new THREE.BoxGeometry()
@@ -259,7 +259,7 @@ function matchMediaSafe(query: string) {
   return typeof matchMedia === 'undefined' ? { matches: true } : matchMedia(query)
 }
 /** What a part is doing: held before its place, being fitted, or going away again. */
-type Move = { how: 'hover' | 'mount' | 'leave' | 'fly'; since: number; knocks: number }
+type Move = { how: 'hover' | 'mount' | 'leave' | 'fly'; since: number; knocks: number; from?: HeldPart }
 type Socket = { key: string; node: THREE.Object3D; middle: THREE.Vector3; bands: THREE.Object3D[] }
 /** Laid on bit by bit instead of moved as one. */
 const LAID = new Set(['wrap', 'edge'])
@@ -320,7 +320,10 @@ export class Inspection {
     this.held?.model.removeFromParent()
     this.held = undefined
     this.sockets.length = 0
+    this.lastId = ''
     this.moves.clear()
+    this.pivot.position.set(0, 0, 0)
+    this.kicked = 9
     this.near = 1
     this.focus = 0
   }
@@ -335,6 +338,7 @@ export class Inspection {
     // As a window it stays empty, and so transparent.
     this.ctx = this.live ? null : canvas.getContext('2d', { alpha: false })
     this.start = performance.now()
+    const previous = this.sockets.find(s => this.moves.get(s.key)?.how === 'hover')
     this.pivot.clear()
     if (item.id !== this.lastId) {
       this.angle = 0
@@ -347,7 +351,7 @@ export class Inspection {
       this.moves.clear()
     }
     this.lastId = item.id
-    const now = performance.now()
+    const now = this.start
     const tried = trial === 'rune' ? (rune === 'frost-rune' ? 'ice' : 'fire') : trial
     const clone = displayModel(model, item, rune, items)
     const turn = new THREE.Group()
@@ -357,7 +361,10 @@ export class Inspection {
     const bounds = new THREE.Box3()
     this.sockets.length = 0
     this.action = clone.getObjectByName('action')
-    const mounted = new Map<string, string>()
+    // Keep the installed identities separate from the trial. "Original"
+    // should restore it silently and should never strike a fitting hammer.
+    const mounted = tried ? new Map(this.mounted) : new Map<string, string>()
+    if (previous && previous.key !== tried) this.moves.delete(previous.key)
     clone.traverse((node) => {
       if (!node.name.startsWith('fitting-')) return
       const key = node.name.slice(8)
@@ -367,12 +374,22 @@ export class Inspection {
       }
       if (node.visible) {
         const id = (key === 'ice' || key === 'fire' ? item.runeId : item.mods[key as keyof Item['mods']]) ?? key
-        const identity = key === 'muzzle' ? id + '-' + (item.choke ?? 'echo') : id
-        mounted.set(key, identity)
+        const tuning = item.patterns?.[key as keyof NonNullable<Item['patterns']>]
+        const identity = key === 'muzzle' ? id + '-' + (item.choke ?? 'echo') : tuning ? id + ':tuned' : id
         if (key === tried) start('hover')
-        else if (this.mounted.get(key) !== identity || before?.how === 'hover')
-          start(opened || !this.live ? 'fly' : 'mount')
-      } else if (this.live && this.mounted.has(key) && !opened) {
+        else {
+          mounted.set(key, identity)
+          if (this.mounted.get(key) !== identity) {
+            start(opened || !this.live ? 'fly' : 'mount')
+            if (!opened && previous?.key === key) {
+              const { position: { x, y, z }, scale } = previous.node
+              this.moves.get(key)!.from = { x, y, z, size: scale.x }
+            } else if (this.mounted.get(key) === id || this.mounted.get(key) === id + ':tuned') {
+              this.moves.get(key)!.from = { x: 0, y: 0, z: 0, size: 1 }
+            }
+          }
+        }
+      } else if (!tried && this.live && this.mounted.has(key) && !opened) {
         node.visible = true
         start('leave')
       } else return
@@ -390,8 +407,16 @@ export class Inspection {
     })
     this.mounted = mounted
     turn.position.copy(bounds.getCenter(new THREE.Vector3())).negate()
-    const own = new THREE.Box3()
-    for (const { node, middle } of this.sockets) own.setFromObject(node).getCenter(middle).add(turn.position)
+    const own = new THREE.Box3(), mesh = new THREE.Box3()
+    for (const { node, middle } of this.sockets) {
+      // Hidden choke variants can be longer than the fitted one.
+      own.makeEmpty()
+      node.traverseVisible(child => {
+        if (child instanceof THREE.Mesh && child.geometry.boundingBox)
+          own.union(mesh.copy(child.geometry.boundingBox).applyMatrix4(child.matrixWorld))
+      })
+      own.getCenter(middle).add(turn.position)
+    }
     const size = bounds.getSize(new THREE.Vector3())
     this.extent = Math.max(0.15, size.y / 2, size.z * 0.23)
     this.width = size.x / 2
@@ -455,32 +480,42 @@ export class Inspection {
       }
   }
   /** In the world: turn it, and bring the parts in. */
-  animate(now: number, dt: number) {
+  animate(now: number, dt: number, reduced = calm.matches) {
     if (!this.live) return
     this.kicked += dt
-    this.pose(now)
+    this.pose(now, reduced)
+    if (reduced) {
+      this.focus = 0
+      this.kicked = 9
+      this.near = 1
+      this.pivot.position.set(0, 0, 0)
+      return
+    }
     const k = this.kicked
     const { force } = this
     this.pivot.rotation.z += k < 0.5 ? 0.09 * force * Math.sin(k * 30) * Math.exp(-k * 8) : 0
     // The lens leans in to where the work is done, and the part comes to the middle of the window.
     let wants = 0
-    for (const { key, middle } of this.sockets) {
+    for (const { key, middle, node } of this.sockets) {
       const move = this.moves.get(key)
-      if (!move || move.how === 'fly') continue
-      wants = Math.max(wants, move.how === 'mount' ? 1 : move.how === 'hover' ? 0.62 : 0)
-      if (move.how !== 'leave') this.spot.lerp(middle, this.focus < 0.02 ? 1 : 1 - Math.exp(-dt * 7))
+      if (!move || move.how === 'fly' || move.how === 'leave') continue
+      // Frame both sides of the gap during inspection, then follow the joint.
+      const weight = move.how === 'mount' ? 1 : 0.72
+      if (weight <= wants) continue
+      wants = weight
+      this.there.copy(middle)
+      if (move.how === 'hover') this.there.addScaledVector(this.offset(node.position), 0.5)
+      this.spot.lerp(this.there, this.focus < 0.02 ? 1 : 1 - Math.exp(-dt * 9))
     }
-    if (calm.matches) wants = 0
     this.focus += (wants - this.focus) * (1 - Math.exp(-dt * (wants > this.focus ? 6 : 3.4)))
-    this.near = 1 + 0.37 * this.focus
+    this.near = 1 + 0.52 * this.focus
     this.there.copy(this.spot).applyEuler(this.pivot.rotation)
     this.pivot.position.copy(this.there).multiplyScalar(-0.72 * this.focus)
     this.pivot.position.y += k < 0.5 ? -0.05 * force * Math.sin(k * 34) * Math.exp(-k * 9) : 0
   }
   /** Turned by the hand, with a slow sway of its own. Parts that are new come in, each in its own way. */
-  private pose(now: number) {
-    const reduced = calm.matches
-    const at = performance.now()
+  private pose(now: number, reduced = calm.matches) {
+    const at = Math.max(this.start, now)
     const glide = reduced ? 0 : (1 - Math.min(1, (at - this.start) / 560)) ** 3
     this.pivot.rotation.set(
       this.pitch,
@@ -509,11 +544,12 @@ export class Inspection {
         out.z = far * (key === 'muzzle' ? 0.55 : 0.085)
         if (t >= FLY) this.moves.delete(key)
       } else {
-        mountPose(key, t, out)
+        mountPose(key, t, out, move.from)
         const knocks = mountKnocks(key)
+        if (reduced) move.knocks = knocks.length - 1
         while (move.knocks < knocks.length && t >= knocks[move.knocks]![0]) {
           const knock = knocks[move.knocks++]!
-          if (knock[1] > 0.3) this.kick(knock[1])
+          if (!reduced && knock[1] > 0.3) this.kick(knock[1])
           this.there.copy(socket.middle).add(this.offset(out))
           this.knock?.(key, knock, this.pivot.localToWorld(this.there))
         }

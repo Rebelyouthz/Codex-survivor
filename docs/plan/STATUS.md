@@ -1,5 +1,33 @@
 # Zero Point Recalled · Plan och spelversion
 
+## Kort, läger och strid · 27 december 2026
+
+### Spelregler
+
+- `86fee1b` låter tre eller fyra kort visa den dragna rariteten i tur och ordning. Kortet vänder och förstoras. Banish på baksidan ersätter ett vägval när det finns en reserv. Det gäller resten av rundan. Priority styr ordningen och Reset återställer. Vid en ny poäng visar båda sidor samma utgångsvärde för Force tills spelaren ändrar fördelningen.
+- `6282b65` ger den bundna magin chans till ett fjärde kort på nivåer delbara med tre. Bygget måste ha ett giltigt matchande kort kvar. Rime Thorns fryser vid perfekt omladdning. Kampanjbossen får arenan för sig själv. Endless behåller sina vågor. Det går att följa lediga poäng från profilen till det utbyggbara studiehuset.
+- Vapenspecialist kräver Critical och Head hunter samt full montering med samma tillverkare på märkesskenorna. Se Mods för saknade delar. En central kritisk projektilträff träffar då huvudet. Båda noderna kostar sammanlagt 9 poäng med förkunskapskraven. Hela kritikgrenen kostar 16.
+- Besök sektorns helgedom i 1,4 sekunder för 2–7 procent beroende på raritet. Först ökar attacktempot, sedan förkortas väntan för automatvapen och miljöattacker, därefter för aktiva färdigheter. Effekten varar rundan ut. Både kartan och kompassen markerar målet.
+- Den andra sektorn i Antarktis kan öppnas vidare via fyra försvarade eldar efter gruvuppdraget. Både spelare och fiende ska vara i ringen vid nedtagningen. Målen är 10, 15, 20 och 25. Att tända om en eld kostar inga tidigare nedtagningar. Den gamla vägen finns kvar. På karta fyra kan kantorn läka högst tre närliggande anhängare. Avbryt salvan, bryt sikten eller dra isär gruppen.
+- Slå eller skjut på fästet i kritgångarna. Blocket faller efter 0,7 sekunder, krossar fiender inom 2,85 m och blir liggande. Kartans Detour följer aktiva, tidigare upptäckta inskriptioner. Elit-, jägar- och kungakistor öppnas vid nedslag. Vanliga bosskistor har kvar den manuella öppningen.
+- På pilbåge och armborst sitter pilen kvar efter sista träffen på levande mål eller skydd. Högst 24 avslutade pilar återanvänder projektilernas befintliga ritning. Stänk kan färga en ledig yta på nästa riggade kropp utan en ny skadeträff. Var och en av de fem följeslagarna har en egen avslutande rörelse på en dödande träff.
+
+### Djur och laddning
+
+En besökare ersätter en ensam vanlig fiende om kroppen är klar. Första kartans mask kommer tidigast efter den första sektorn. Modellerna laddas kapitelvis efter spelstart och har lokala procedurriggar. Varje modell har en yta. Tre olika anfall har olika räckvidd, förvarning och återhämtning.
+
+| Meshy | Fil | Byte | Uppgift |
+| --- | --- | ---: | --- |
+| Chalk Maw | wild-worm.glb | 441816 | 01a2b7d7-0e79-7561-bc5e-6bb61c428656 |
+| Sun Adder | wild-snake.glb | 413084 | 01a2b7d7-2c5f-775a-bd43-c41f97afa5ee |
+| Ironback | wild-scarab.glb | 406416 | 01a2b7d7-3487-72c3-9208-bb294999916c |
+
+### Kontroll
+
+- `npm test`, `npx tsc --noEmit` och `npm run build -- --base=./`. Kortkontrollen i `scripts/hand-browser.py` provar 15 skärmstorlekar per handstorlek och jämför Meteor Showers siffra fram och bak.
+- Kör `REPORT=1 MAP=1 PROFILES=ready PILOTS=expert node scripts/pacing.mjs 36` med startvärden 101–136. Mot `6282b65` överlevde 34/36 till 90 s i båda fallen. Vid trappan blev det 23 mot 25 framme och 5 mot 6 segrar över Ringbreaker. Ingen av dessa lätt uppgraderade profiler nådde kartans slutboss. Medianen var 5 mot 4 nivåer och 96,5 mot 103 mynt. Skott stod för 16 mot 15 dödsfall. Piloten söker inte längre upp en kista som öppnar sig själv. Utfallet mäter därför även det ändrade vägvalet.
+- `MAP=3 PROFILES=veteran PILOTS=expert node scripts/pacing.mjs 8` gav 7 segrar mot 6 på föregående version. Underlaget räcker inte för att dra slutsatser om spelare. Fortsätt följa tidiga projektilträffar och avståndet mellan profilerna. Simuleringarna säger inget om bildfrekvens på en fysisk telefon.
+
 ## Plan 3.0 · Bossar, läger och valv
 
 ### B · Kampanjstrider

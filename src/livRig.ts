@@ -89,6 +89,11 @@ export function pumpStroke(age: number) {
   return smoothstep(age, 0.065, 0.17) * (1 - smoothstep(age, 0.19, 0.32))
 }
 
+// The chamber and glove ride the same hinge during a revolver reload.
+export function craneAngle(t: number) {
+  return 1.37 * smoothstep(t, 0.06, 0.24) * (1 - smoothstep(t, 0.72, 0.87))
+}
+
 // The slide comes back only after seating, with a much faster forward stroke.
 export function chamberStroke(t: number) {
   return smoothstep(t, 0.74, 0.85) * (1 - smoothstep(t, 0.85, 0.904))
@@ -1830,9 +1835,10 @@ export class LivRig {
       const pump = params.pump ?? 0
       const feed = params.feed ?? 0
       const tubeFed = weapon === 'shotgun'
+      const revolver = weapon === 'revolver'
       const heavy = weapon === 'rocket'
       const seatKick = smoothstep(reload, 0.63, 0.75) * (1 - smoothstep(reload, 0.75, 0.86))
-      const rack = heavy || tubeFed ? 0 : chamberStroke(reload)
+      const rack = heavy || tubeFed || revolver ? 0 : chamberStroke(reload)
       const raised = profile?.handY ?? 1.18
       right.position.set(
         (profile?.handX ?? 0.22) * (1 - 0.67 * loading) + 0.015 * stride,
@@ -1851,21 +1857,39 @@ export class LivRig {
         (tubeFed ? 1.18 : 0.81) * loading + kick * 0.22,
         'YXZ',
       )
+      if (revolver && reload) {
+        // Muzzle up to empty, down to seat, then guide the crane shut.
+        const tilt = smoothstep(reload, 0.3, 0.56) * (1 - smoothstep(reload, 0.72, 0.94))
+        right.rotation.x += -0.5 * loading + 1.38 * tilt
+        right.rotation.z -= 0.48 * loading
+      }
       if (params.display) {
         right.position.set(.204, 1.114 + level, .343)
         right.rotation.set(-.36 + .014 * breath, -1.17, .05, 'YXZ')
       }
-      const support = weapon === 'pistol' ? 0.035 : weapon === 'rocket' ? 0.273 : 0.207
-      relative(left.position, right, -0.068, 0, support - pump * 0.19)
-      // Reach down to the belt, return under the grip, then settle back.
-      const grab = tubeFed ? 0 : smoothstep(reload, 0.06, 0.38) * (1 - smoothstep(reload, 0.48, 0.73))
-      const seat = tubeFed ? loading : smoothstep(reload, 0.4, 0.66) * (1 - smoothstep(reload, 0.81, 1))
+      // Empty the cylinder before the support hand reaches for fresh rounds.
+      const grab = revolver
+        ? smoothstep(reload, 0.29, 0.47) * (1 - smoothstep(reload, 0.48, 0.65))
+        : tubeFed ? 0 : smoothstep(reload, 0.06, 0.38) * (1 - smoothstep(reload, 0.48, 0.73))
+      if (revolver) {
+        const angle = craneAngle(reload)
+        const latch = smoothstep(reload, 0.68, 0.82)
+        // The chamber moves on a .136 m arm with the weapon's .87 cross scale.
+        relative(left.position, right, -0.068 - 0.093 * sin(angle), -0.118 * (1 - cos(angle)),
+          0.035 + (0.154 - 0.255 * smoothstep(reload, 0.32, 0.57) * (1 - latch)) * loading)
+      } else {
+        const support = weapon === 'pistol' ? 0.035 : weapon === 'rocket' ? 0.273 : 0.207
+        relative(left.position, right, -0.068, 0, support - pump * 0.19)
+      }
       left.position.lerp(this.point.set(-0.22, 0.94 + level, 0.015), grab)
-      if (tubeFed) relative(this.point, right, -0.065, -0.17 + 0.096 * feed, 0.055 + 0.13 * feed)
-      else if (heavy) relative(this.point, right, -0.104, 0.018, -0.27 + seatKick * 0.12)
-      else relative(this.point, right, -0.036, -0.264 + 0.088 * seatKick, weapon === 'pistol' ? 0.024 : 0.17)
-      left.position.lerp(this.point, seat)
-      if (!tubeFed && !heavy) {
+      if (!revolver) {
+        const seat = tubeFed ? loading : smoothstep(reload, 0.4, 0.66) * (1 - smoothstep(reload, 0.81, 1))
+        if (tubeFed) relative(this.point, right, -0.065, -0.17 + 0.096 * feed, 0.055 + 0.13 * feed)
+        else if (heavy) relative(this.point, right, -0.104, 0.018, -0.27 + seatKick * 0.12)
+        else relative(this.point, right, -0.036, -0.264 + 0.088 * seatKick, weapon === 'pistol' ? 0.024 : 0.17)
+        left.position.lerp(this.point, seat)
+      }
+      if (!tubeFed && !heavy && !revolver) {
         const grip = smoothstep(reload, 0.695, 0.77) * (1 - smoothstep(reload, 0.88, 0.985))
         relative(this.point, right, -0.062, 0.085, (weapon === 'pistol' ? 0.09 : 0.21) - rack * 0.105)
         left.position.lerp(this.point, grip)

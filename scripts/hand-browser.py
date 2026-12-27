@@ -121,11 +121,14 @@ with sync_playwright() as playwright:
     assert not page.locator('.spinning,dialog[open]').count()
     page.evaluate("window.original=Array.from(grid.children)")
     page.emulate_media(reduced_motion='reduce')
+    # The unedited reverse and front must agree even on a tuning rank.
+    front = re.findall(r'\d+(?:\.\d+)?', page.locator('[data-card=meteor] .card-stat').text_content())
     page.locator('[data-card=meteor]').tap()
     page.wait_for_selector('.tablet-info[open]')
     # The art crop is intentional. Text and controls, including expanded
     # tuning and the selected path, must fit without sideways scrolling.
     page.emulate_media(reduced_motion='reduce')
+    assert len(front) >= 2 and front[-1] in page.locator('.readout').text_content(), front
     assert page.locator('.route-pick').count() == 4
     assert not page.locator('.rank-facts[open]').count()
     assert page.locator('[value=take]').is_disabled()

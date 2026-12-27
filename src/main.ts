@@ -85,6 +85,7 @@ import { openHaul } from './haul.ts'
 import { ALTAR, CHEST_TICKS, temperOfFoe, TRIALS } from './champions.ts'
 import { giftWorth } from './giftWorth.ts'
 import { CACHE_TICKS } from './spoils.ts'
+import { SHRINE_REACH, SHRINE_TICKS } from './shrines.ts'
 import { stationKicker, stationLogo } from './stationArt.ts'
 import { moveTo, newerBuild } from './update.ts'
 import { lightGuns } from './gunModels.ts'
@@ -583,7 +584,7 @@ function feedback(event: import('./combat.ts').CombatEvent) {
   }
   if (execution) combatCue('Mercy cut', 'Execution')
   if (type === 'hit' && event.message?.toLowerCase().includes('critical'))
-    combatCue(event.message, Math.round(event.power) + ' damage')
+    combatCue(event.message, (event.zone === 'head' && event.source === event.weapon && event.weapon !== 'katana' ? 'Headshot · ' : '') + Math.round(event.power) + ' damage')
   if (type === 'attack' && event.message === 'spin') combatCue('Red orbit', '360° cut')
   if (type === 'evade' || type === 'parry')
     combatCue(
@@ -742,7 +743,9 @@ const miniSurvey = document.createElement('button')
 miniSurvey.id = 'mini-survey'
 miniSurvey.dataset.action = 'survey'
 miniSurvey.setAttribute('aria-label', 'Open sector map')
-miniSurvey.innerHTML = '<canvas width="188" height="188"></canvas>'
+miniSurvey.innerHTML = '<canvas width="188" height="188"></canvas>' +
+  '<small class="shrine-needle" aria-hidden="true" hidden><i></i><em id="shrine-range"></em></small>'
+const shrineNeedle = miniSurvey.querySelector<HTMLElement>('.shrine-needle')!
 const miniCanvas = miniSurvey.querySelector('canvas')!
 hud.querySelector('.hud-score')!.append(miniSurvey)
 
@@ -2178,6 +2181,7 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
     endless,
     duration: trial ? trialDuration : undefined,
     trainingOpening: trial,
+    denizenReady: id => actors.bestiary.ready(id),
     creatureReady: (breed) => {
       return actors.creatures.welcome(breed)
     },
@@ -2261,6 +2265,7 @@ const FIELD_NOTES: Record<string, string> = {
   bloom: 'Ember Bloom · Strike it and step back. It bursts and takes everything near it.',
   rime: 'Rime Bloom · Strike it and step back. It bursts and freezes everything near it.',
   stone: 'Storm Stone · Strike it when enemies are close. The lightning leaps between them.',
+  rockfall: 'Chalk fall · Lure foes into the gold ring. Shoot or strike the support to drop the rocks.',
   teeth: 'Warden Teeth · Knock enemies onto the spikes.',
   cache: 'Sealed cache · Open it by hand or strike it. It holds couplings for your forge.',
   chest: 'War chest · Go up to it and open it by hand. It strengthens the cards you carry.',
@@ -2272,9 +2277,9 @@ function meetField(active: CombatSim) {
   const near = (o: { x: number; y: number; phase: number }) =>
     o.phase === active.phase && (o.x - x) ** 2 + (o.y - y) ** 2 < 30
   const cache = active.caches.find((c) => c.openedAt < 0 && near(c))
-  const chest = active.chests.some((c) => c.openedAt < 0 && near(c))
+  const chest = active.chests.some((c) => !c.burst && c.openedAt < 0 && near(c))
   const altar = active.altars.some((a) => a.state === 'waiting' && near(a))
-  const trap = cache ? undefined : active.traps.find(near)
+  const trap = cache ? undefined : active.traps.find((t) => (!t.rockfall || !t.readyAt) && near(t))
   const key = chest
     ? 'chest'
     : altar
@@ -2283,7 +2288,7 @@ function meetField(active: CombatSim) {
         ? 'cache'
         : trap?.kind === 'bloom' && active.stage === 3
           ? 'rime'
-          : trap?.kind
+          : trap?.rockfall ? 'rockfall' : trap?.kind
   if (!key || progression.state.memories.includes('met-' + key)) return
   progression.remember('met-' + key)
   toast(FIELD_NOTES[key]!, 5200)
@@ -2697,11 +2702,31 @@ function updateHud(): void {
         : 'Hold click to chain cuts. Pick up the runes.'
   }
   const bar = element<HTMLProgressElement>('objective-progress')
+  const shrine = sim.activeShrine
+  const gap = shrine ? Math.hypot(shrine.x - player.x, shrine.y - player.y) : Infinity
+  const nearShrine = shrine && gap <= SHRINE_REACH + 0.9 && !trackEcho && !trackRescue &&
+    (!surveyBook.focus || surveyBook.focus.anchor === shrine)
   const seal = boss ? 0 : sim.sealRemaining(objective)
+  const fires = seal > 0 ? sim.fireWatch : undefined
   // Decided once: hiding and showing it again in the same breath restyles the whole panel.
-  hide(bar, !(objective && (seal > 0 || objective.progress > 0)))
-  if (objective && seal <= 0) setProgress('objective-progress', objective.progress, objective.target)
-  if (objective && seal > 0) {
+  hide(bar, !nearShrine && !(objective && (seal > 0 || objective.progress > 0)))
+  if (!nearShrine && objective && seal <= 0) setProgress('objective-progress', objective.progress, objective.target)
+  if (!nearShrine && fires) {
+    const post = fires.current
+    const order = fires.index + 1 + '/' + fires.sites.length
+    kind = 'SHORTCUT · ' + fires.kills + '/' + fires.total + ' · SEAL ' + formatTime(seal)
+    if (fires.heat) {
+      const action = !fires.inRing(player) ? 'Return to ring' : fires.breached ? 'Clear centre' : 'Fire ' + order
+      goal = 'Ring kills · ' + post.kills + '/' + post.needed
+      guide = action + ' · Heat ' + Math.ceil(100 * fires.heat / fires.fuel) + '%'
+      setProgress('objective-progress', fires.heat, fires.fuel)
+    } else {
+      goal = (fires.extinguished ? 'Relight fire ' : 'Light fire ') + order
+      const metres = Math.ceil(Math.hypot(post.x - player.x, post.y - player.y))
+      guide = fires.breached ? 'Clear the centre' : fires.lighting ? 'Hold the centre' : 'Stand in gold · ' + metres + ' m'
+      setProgress('objective-progress', fires.lighting, fires.ignition)
+    }
+  } else if (!nearShrine && objective && seal > 0) {
     // The passage opens once enough wardens fall, or on its own when the sector clock runs out.
     const needed = sim.passageGoal(objective)
     kind = 'SEALED PASSAGE'
@@ -2744,7 +2769,7 @@ function updateHud(): void {
           : test.id === 'circle' || test.id === 'ferry'
             ? test.altar
             : test.id === 'snare' ? nearestTrap(sim) : undefined
-      : (boss ?? objective)
+      : (boss ?? fires?.current ?? objective)
   const side = element('echo-track')
   const echo =
     sim.route &&
@@ -2757,7 +2782,7 @@ function updateHud(): void {
   if (echo) {
     side.setAttribute('aria-pressed', String(trackEcho))
     changeText('echo-label', trackEcho ? 'Track main quest' : 'Side quest · Trace the note')
-    if (trackEcho) {
+    if (trackEcho && !fires?.heat && !fires?.lighting) {
       goalPoint = echo
       kind = 'SIDE QUEST · SONG ' + sim.stage + ' / 4'
       goal = 'Break the purple Echo Shard'
@@ -2825,7 +2850,23 @@ function updateHud(): void {
   if ((screen === 'run' || surveyBook.tracking) && (sim.tick < chartTick || sim.tick - chartTick >= 8)) {
     chartTick = sim.tick
     const chart = surveyBook.read(sim, field, progression, echo, rescue)
-    if (screen === 'run') drawSurvey(miniCanvas, sim, chart.pins, surveyBook.focus ?? goalPoint)
+    if (screen === 'run') {
+      drawSurvey(miniCanvas, sim, chart.pins, surveyBook.focus ?? goalPoint)
+      const arrow = element('guide-arrow')
+      const tint = surveyBook.focus?.tint ?? ''
+      if (arrow.style.getPropertyValue('--waypoint') !== tint) arrow.style.setProperty('--waypoint', tint)
+      // The quest keeps the world arrow. A bearing on the map rim only
+      // appears for a nearby site or one pinned by the player.
+      const tracked = surveyBook.focus?.anchor
+      const mark = shrine && !chart.urgent && !trackEcho && !trackRescue &&
+        (tracked ? tracked === shrine : gap <= 18) && chart.pins.find(a => a.anchor === shrine)
+      hide(shrineNeedle, !mark)
+      if (mark) {
+        shrineNeedle.style.color = mark.tint!
+        shrineNeedle.style.setProperty('--bearing', Math.atan2(mark.y - player.y, mark.x - player.x) + 'rad')
+        changeText('shrine-range', Math.ceil(gap) + ' m')
+      }
+    }
   }
   if (surveyBook.focus) {
     const pin = surveyBook.focus
@@ -2840,6 +2881,15 @@ function updateHud(): void {
       guide = hint
     }
   }
+  if (nearShrine) {
+    const rarity = GRADES[shrine.grade]!
+    kind = 'SHRINE · THIS RUN'
+    goal = shrine.benefit
+    guide = rarity + ' · ' + (gap <= SHRINE_REACH ? 'Stay on the shrine' : 'Step onto the shrine')
+    if (plaque.style.getPropertyValue('--accent') !== rarityColors[rarity])
+      plaque.style.setProperty('--accent', rarityColors[rarity]!)
+    setProgress('objective-progress', shrine.worked, SHRINE_TICKS)
+  } else if (plaque.style.getPropertyValue('--accent')) plaque.style.removeProperty('--accent')
   // Outside the expedition the guide home has already written its own.
   if (!sim.perimeter) {
     changeText('objective-kind', kind)
@@ -2925,6 +2975,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
     )
     return
   }
+  sim.collectParcels()
   const { score, level, stage, endless, securedLoot, elapsed, endReason } = sim
   if (!sim.perimeter) {
     gauge.checkpoint(gaugeScene())

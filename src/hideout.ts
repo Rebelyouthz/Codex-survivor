@@ -60,7 +60,7 @@ import { renderDeck, type DeckDesk } from './deck.ts'
 import { piecesOf, SET_IDS, SETS, statIcon, statName, statShort, STATS, written, type WearKind } from './sets.ts'
 import { renderBench, setBook, type BenchView, type Made } from './bench.ts'
 import { compareGear, guardPreview } from './gearComparison.ts'
-import { GEAR, weapons, weaponBonuses } from './equipment.ts'
+import { GEAR, specialistFit, weapons, weaponBonuses } from './equipment.ts'
 import { BONDS, deckCard, FIELD_CARDS, STARTER_CARDS, WEAPON_SPECS } from './combat.ts'
 import { letters, nextLetter } from './letters.ts'
 import { openTree } from './constellation.ts'
@@ -2436,11 +2436,14 @@ export class HideoutPanel {
     let filter = 'Inventory'
     const model = (weapon: InventoryItem, baseline: InventoryItem, status: string, trial?: string) => {
       const canvas = element('canvas')
-      canvas.setAttribute('aria-label', '3D ' + ITEMS[weapon.kind].label + ' · drag to rotate')
+      const done = this.fitted?.after === fitting(weapon) ? this.fitted : undefined
+      const slot = trial ?? done?.key
+      const label = slot ? status + ' · ' + slot : status
+      canvas.setAttribute('aria-label', '3D ' + ITEMS[weapon.kind].label + ' · ' + label + ' · drag to rotate')
       const box = element('div', 'gear-model')
       box.dataset.item = weapon.id
       box.dataset.mode = status
-      box.append(element('small', 'fit-mode', status))
+      box.append(element('small', 'fit-mode', label))
       box.append(canvas)
       for (const [text, scale] of [
         ['−', '.82'],
@@ -2453,7 +2456,6 @@ export class HideoutPanel {
       stage.append(box)
       this.inspect?.(canvas, weapon, find(weapon.runeId)?.kind, trial)
       // Just fitted: what it gave comes up beside the weapon the moment the part sits.
-      const done = this.fitted?.after === fitting(weapon) ? this.fitted : undefined
       if (!done) this.fitted = undefined
       const stats = weaponStats(items, weapon, done?.before ?? baseline)
       for (const stat of stats) {
@@ -2612,6 +2614,7 @@ export class HideoutPanel {
           preview ? 'Preview' : candidate && candidate !== old ? 'Original' : 'Fitted',
           preview && current,
         )
+      const specialist = specialistFit(items, next, game.state.hero.skills)
       const chosen = candidate ?? old
       if (chosen) {
         describe(chosen)
@@ -2751,6 +2754,10 @@ export class HideoutPanel {
               : 'Open Board to find compatible parts and track missing supplies.',
         )
       }
+      if (specialist?.active) hint((preview ? 'Preview · ' : '') + specialist.maker + ' specialist · Central criticals hit the head.')
+      else if (specialist && preview && specialistFit(items, base, game.state.hero.skills)?.active)
+        hint('Preview · Breaks the set and disables Specialist.')
+      else if (specialist && !chosen) hint('Specialist · Open Board for the matching set and skills.')
     } else if (guns) {
       pool = armory
       filter = 'Weapons'

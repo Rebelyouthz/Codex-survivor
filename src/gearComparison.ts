@@ -1,6 +1,6 @@
 import { fan } from './choke.ts'
 import { CombatSim, WEAPON_SPECS } from './combat.ts'
-import { weapons } from './equipment.ts'
+import { specialistFit, weapons } from './equipment.ts'
 import { heroKit } from './heroKit.ts'
 import { fittedGems, gemKind, gems } from './paths.ts'
 import { carried, EQUIPMENT_SLOTS, ITEMS, Progression, RARITIES, type Item, type ProgressionState } from './progression.ts'
@@ -112,6 +112,11 @@ export function compareGear(game: Progression, id: string) {
     )
   }
   const notes: string[] = []
+  if (slot === 'ranged') {
+    const active = !!old && !!specialistFit(inventory.items, old, game.state.hero.skills)?.active
+    const next = !!specialistFit(inventory.items, item, game.state.hero.skills)?.active
+    if (active !== next) notes.push((next ? 'Gain' : 'Lose') + ' Specialist · Central criticals hit the head.')
+  }
   for (const set of SET_IDS) {
     const was = before.kit.outfit.sets[set]
     const next = after.kit.outfit.sets[set]

@@ -35,7 +35,7 @@ function value(card: CombatSim['cardChoices'][number]) {
 function detour(s: CombatSim, casual: boolean) {
   const { x, y } = s.player
   const far = (o: { x: number; y: number }) => Math.hypot(o.x - x, o.y - y)
-  const chest = s.chests.find((c) => c.openedAt < 0 && far(c) < (casual ? 7 : 14))
+  const chest = s.chests.find((c) => !c.burst && c.openedAt < 0 && far(c) < (casual ? 7 : 14))
   if (chest) return chest
   if (s.trial?.id === 'circle') return s.trial.altar
   if (s.trial?.id === 'lights') return s.trial.lights.filter((l) => !l.taken).sort((a, b) => far(a) - far(b))[0]

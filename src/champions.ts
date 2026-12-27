@@ -108,6 +108,8 @@ export type WarChest = {
   phase: number
   grade: number
   source: ChestSource
+  /** A field kill cracks its own seal on landing. Scripted rewards wait for a hand. */
+  burst?: boolean
   /** Tick it fell. It is out of reach until it has landed. */
   droppedAt: number
   worked: number

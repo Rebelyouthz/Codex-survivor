@@ -249,6 +249,7 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
     shin = span(0.27, 0.42)
 
   // Forces that ignore the weapon in hand.
+  if (e.source === 'rockfall') return plan('chalk fall', { crush: 1, forward: 0.45, up: 0, slide: 0.42 })
   if (e.source === 'timber') return plan('timber', { crush: 1, forward: 0.8, up: 0, slide: 0.8 })
   if (e.source === 'shatter') return plan('shatter', { burst: 1, finish: 'ice', frost: 1, forward: 3.4, up: 1.6 })
   // The land's own kills. The teeth hold what lands on them: it hangs, twitches and goes still.

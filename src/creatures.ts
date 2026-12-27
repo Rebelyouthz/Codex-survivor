@@ -1557,6 +1557,33 @@ export class Creatures {
   }
 
   /** React to a hit that did not kill. */
+  /** Paint a transfer on the facing surface of the next body. A spare
+   * material slot keeps it on the moving skin. Never displace a real hit. */
+  spatter(enemy: Enemy, dx: number, dz: number, height: number, cross: number) {
+    const m = this.movers[enemy.id % BODIES]
+    if (this.gore <= 0 || !m?.breed || m.generation !== enemy.generation || !m.size) return
+    const rig = this.rigs.get(m.breed)
+    if (!rig || rig.species.inside !== 'blood') return
+    let o = 15
+    while (o > 0 && m.wounds[o] !== 0 && m.wounds[o] <= 1) o -= 4
+    if (o < 0) return
+    const c = Math.cos(m.yaw), s = Math.sin(m.yaw)
+    const vx = dx*c - dz*s, vz = dx*s + dz*c
+    const { skin } = rig
+    let best = -Infinity, at = -1
+    const altitude = height / m.size
+    for (let i=0; i<skin.length; i+=9) {
+      const aim = -skin[i+3]*vx - skin[i+5]*vz
+      const score = aim - Math.abs(skin[i+1] - altitude)*4 - Math.abs(skin[i]*vz - skin[i+2]*vx - cross/m.size)*3
+      if (score > best) { best = score; at = i }
+    }
+    if (at < 0) return
+    m.wounds[o-3] = skin[at]
+    m.wounds[o-2] = skin[at+1]
+    m.wounds[o-1] = skin[at+2]
+    m.wounds[o] = 1 + .068 * Math.min(1, this.gore)
+  }
+
   hit(event: CombatEvent) {
     if ((event.breed ?? event.guise) === 'mothman') return this.bats.hit(event)
     const m = event.targetId === undefined ? undefined : this.movers[event.targetId % BODIES]

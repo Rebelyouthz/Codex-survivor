@@ -1,7 +1,8 @@
 import { upload, uploadBatch } from './instanceUpload.ts'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { CACHE_TICKS, TRAP } from './spoils.ts'
+import { SHRINE_REACH, SHRINE_TICKS } from './shrines.ts'
+import { CACHE_TICKS, ROCKFALL, TRAP } from './spoils.ts'
 import { SHATTER } from './urns.ts'
 import type { CombatSim, Enemy, Pickup } from './combat.ts'
 import type { Omens } from './omens.ts'
@@ -712,7 +713,7 @@ export class SpoilsView {
           for (const [name, batch] of Object.entries(this.fine)) batch.wear(geometry[name as keyof typeof this.fine])
         })
         .catch(() => undefined)
-    this.altar = new Batch('Trial stones', altarGeometry(), solid, 3)
+    this.altar = new Batch('Trial stones', altarGeometry(), solid, 5)
     this.mark = new Batch('Trial lights', markGeometry(), solid, 20)
     this.coupling = new Batch('Couplings', couplingGeometry(), solid, 16)
     this.crate = new Batch('Part cases', caseGeometry(), solid, 12)
@@ -720,7 +721,7 @@ export class SpoilsView {
     this.goods = Object.fromEntries(
       GOODS.map((good) => [
         good,
-        new Batch('Goods: ' + good, goodGeometry(good), solid, good === 'scrap' ? 64 : 32, false),
+        new Batch('Goods: ' + good, goodGeometry(good), solid, good === 'scrap' ? 64 : good === 'stone' ? 35 : 32, false),
       ]),
     ) as Record<Good, Batch>
     this.body = new Batch('Golden scarab', scarabGeometry(), solid, 2)
@@ -810,6 +811,27 @@ export class SpoilsView {
       if (trap.phase !== sim.phase || Math.abs(x - hx) > SEEN || Math.abs(y - hy) > SEEN) continue
       const since = (sim.tick - trap.usedAt) / 60
       const yaw = x * 1.7 + y
+      if (trap.rockfall) {
+        if (trap.usedAt >= 0) {
+          // Three groups of fallen chalk settle once, then stay for the rest of the sector.
+          const p = Math.min(1, since * 2.8)
+          for (let i = 0; i < 3; i++) {
+            const a = yaw + i * TAU / 3, r = (0.32 + i * 0.29) * (1 - (1 - p) ** 2)
+            this.goods.stone.add(this.pose(x + Math.cos(a) * r, 0.1 + (0.8 - i * 0.18) * p * (1 - p),
+              y + Math.sin(a) * r, a + p, 2.25 - i * 0.47, 1.2, 0.25 * p), GOLD, 0)
+          }
+          continue
+        }
+        const p = trap.litAt ? 1 - (trap.litAt - sim.tick) / ROCKFALL.fuse : 0
+        const fall = p * p
+        const height = 0.34 + 2.4 * (1 - fall)
+        this.stone.add(this.pose(x, 0, y, yaw, 1, 1 - fall, 0, p * 0.42), GOLD, trap.litAt ? 3 * (1 - p) : 1 + 0.25 * Math.sin(t * 4))
+        this.goods.stone.add(this.pose(x, height, y, yaw + 0.16 * p, 3.9, 3.1, -0.07 * p, 0.19 * p), GOLD, 0)
+        if (!trap.litAt) this.coupling.add(this.pose(x, 1.16, y, yaw, 2.15, 2.15, Math.PI / 2), GOLD, 2.2)
+        if (trap.litAt || deadfall || (hx - x) ** 2 + (hy - y) ** 2 < 36)
+          omens.add('disc', x, y, 0, 1, 0, ROCKFALL.reach, p, GOLD, trap.litAt ? 0.95 : 0.42)
+        continue
+      }
       if (deadfall && !trap.litAt && sim.tick >= trap.readyAt) {
         this.beam(x, y, 4.2, 1.1, MINT, 0.8 + 0.12 * Math.sin(t * 3 + x))
         if (trap.kind !== 'stone') {
@@ -941,6 +963,7 @@ export class SpoilsView {
         if (open < 2.4) this.beam(x, y, 4.4, 2, light, 1.6 * (1 - open / 2.4) ** 2)
         continue
       }
+      if (chest.burst) continue // No use prompt or channel ring for a falling elite chest.
       this.beam(x, y, 6, 1.3, light, 0.85 + 0.2 * Math.sin(t * 3 + x))
       omens.add('disc', x, y, 0, 1, 0, 1.35, work, light, 0.55 + 0.35 * work)
     }
@@ -949,6 +972,28 @@ export class SpoilsView {
   private trials(sim: CombatSim, omens: Omens) {
     const t = sim.elapsed
     const { x: hx, y: hy } = sim.player
+    // A low dais with a gold astrolabe. Its moons spiral inward as Liv
+    // charges it. Reuse the two trial batches, including the closing motion.
+    const shrine = sim.shrines[sim.phase - 1]
+    if (shrine && Math.abs(shrine.x - hx) <= SEEN && Math.abs(shrine.y - hy) <= SEEN) {
+      const { x, y, grade, worked, lit } = shrine
+      const spent = lit === undefined ? 0 : (sim.tick - lit) / 42
+      if (spent < 1 && (sim.activeShrine || lit !== undefined)) {
+        const light = RUNE_COLORS[grade]!
+        const work = worked / SHRINE_TICKS, pulse = Math.sin(t * 2.2)
+        const glow = (0.85 + 0.15 * pulse + work * 1.8) * (1 - spent)
+        this.altar.add(this.pose(x, -0.8 * spent * spent, y, 0.55, 1.12, 0.64), light, glow)
+        if (lit === undefined) {
+          const lift = 1.06 + 0.07 * pulse + work * 0.22
+          this.mark.add(this.pose(x, lift, y, 0, 1.55, 1.55, -0.77, t * 0.4 + work), light, glow)
+          for (let i = 0; i < 2; i++) {
+            const a = t * 1.55 + i * Math.PI + work * 2, r = 1.1 - work * 0.89
+            this.mark.add(this.pose(x + r * Math.cos(a), lift, y + r * Math.sin(a), a, 0.52), light, glow)
+          }
+          if (worked) omens.add('disc', x, y, 0, 1, 0, SHRINE_REACH, work, light, 0.82)
+        }
+      }
+    }
     for (const altar of sim.altars) {
       const { x, y } = altar
       if (altar.phase !== sim.phase || Math.abs(x - hx) > SEEN || Math.abs(y - hy) > SEEN) continue
@@ -969,6 +1014,24 @@ export class SpoilsView {
       )
       if (!running) this.beam(x, y, 5, 1.2, MINT, 0.6 + 0.15 * pulse)
       if (work) omens.add('disc', x, y, 0, 1, 0, ALTAR.reach, work, MINT, 0.8)
+    }
+    // The trial stones, light shafts and hazard rings already have instanced passes.
+    const fires = sim.fireWatch ?? sim.securedFires
+    if (fires) {
+      for (let i = 0; i < fires.sites.length; i++) {
+        const { x, y } = fires.sites[i]
+        if (Math.abs(x - hx) > SEEN || Math.abs(y - hy) > SEEN) continue
+        const current = i === fires.index
+        const warmth = i < fires.index ? 1 : current ? fires.heat / fires.fuel : 0
+        const glow = warmth || (current ? 0.3 + 0.1 * Math.sin(t * 4) : 0.05)
+        this.altar.add(this.pose(x, 0, y, x + y, 0.67, 0.83), warmth ? EMBER : GOLD, 2 * glow)
+        if (warmth) this.flame(x, 0.2, y, 0.55 + 1.65 * warmth, 1.35, EMBER, 0.55 + 0.8 * warmth)
+        if (!current) continue
+        if (!warmth) this.beam(x, y, 3.8, 1.25, GOLD, 0.7)
+        else omens.add('disc', x, y, 0, 1, 0, fires.radius, warmth, GOLD, 0.67)
+        if (!warmth || fires.breached)
+          omens.add('disc', x, y, 0, 1, 0, fires.core, fires.lighting / fires.ignition, fires.breached ? EMBER : GOLD, 0.85)
+      }
     }
     const { trial } = sim
     if (trial?.id === 'circle')
@@ -1004,6 +1067,17 @@ export class SpoilsView {
         this.mark.add(this.pose(light.x, 0.95 + 0.12 * Math.sin(t * 3 + i), light.y, t * 2.2 + i, 1.2), MINT, 1.8)
         this.beam(light.x, light.y, 3.4, 1, MINT, 0.95)
       }
+    const choir = sim.choir
+    if (choir && choir.leader.telegraph > 0) {
+      const { leader, members, windup } = choir
+      const p = 1 - leader.telegraph / windup
+      for (const ally of members) {
+        const x = leader.x + (ally.x - leader.x) * p
+        const y = leader.y + (ally.y - leader.y) * p
+        if (Math.abs(x - hx) > SEEN || Math.abs(y - hy) > SEEN) continue
+        this.mark.add(this.pose(x, 2.45 - p + 0.65 * Math.sin(Math.PI * p), y, 5 * t, 0.68), ECHO, 2.1)
+      }
+    }
     // Marks that will burst, and the sign over every champion.
     for (const blast of sim.blasts) {
       if (!blast.at) continue
