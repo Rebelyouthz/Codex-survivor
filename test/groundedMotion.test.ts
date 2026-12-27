@@ -12,7 +12,7 @@ const cast: Breed[] = ['bones','skeleton','rake','visitor','troll','goblin','hol
 test('each retargeted gait keeps its feet apart without shortening the captured stride', () => {
   for (const id of cast) {
     const species = SPECIES[id]
-    const file = readFileSync(new URL('../public/media/'+(species.body ?? id)+'.glb', import.meta.url))
+    const file = readFileSync(new URL('../public/media/'+id+'.glb', import.meta.url))
     const {joints,parents} = JSON.parse(file.subarray(20,20+file.readUInt32LE(12)).toString()).scenes[0].extras
     const rig = new Skeleton(joints, parents, library.rest)
     const turns = new Float32Array(joints.length*4)

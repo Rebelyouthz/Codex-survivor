@@ -120,6 +120,13 @@ export class DevilBats {
           : 0.46
     const rush = e.chargeTime || (swoop ? e.telegraph > 0 && e.telegraph <= FLIGHT : false)
     const windup = !rush && e.telegraph > 0 ? smoothstep(1 - (e.telegraph - (swoop ? FLIGHT : 0)) / warning, 0, 1) : 0
+    // The flight lane becomes dangerous before landing. Drive the wings
+    // down on launch, then brake with the wrists as the dive levels out.
+    // The short ground bite has its own snap at the actual contact tick.
+    const impact = strike ? (e.strikeTime ?? (strike.windup - e.telegraph)) - strike.windup : 0
+    const divePhase = swoop ? smoothstep(impact, -FLIGHT, 0) : 0
+    const brake = swoop ? smoothstep(impact, -.11, .047)*(1-smoothstep(impact, .047, .28)) : 0
+    const snap = strike && !swoop ? smoothstep(impact, -.17, -.02)*(1-smoothstep(impact, 0, .18)) : 0
     const delta = Math.atan2(Math.sin(heading - b.yaw), Math.cos(heading - b.yaw))
     b.yaw += rush || windup > 0.65 ? delta : damp(0, delta, 11, dt)
     b.bank = damp(b.bank, THREE.MathUtils.clamp(delta * -0.53, -0.42, 0.42), 8, dt)
@@ -151,34 +158,41 @@ export class DevilBats {
     const sweep = t - 0.18 * Math.cos(t)
     const stroke = Math.sin(sweep)
     const glide = smoothstep(Math.cos(t * 0.143), 0.53, 1) * 0.79 * cruise
-    const pulse = (1 - glide) * (1 - windup) * (1 - 0.15 * cruise)
+    const pulse = (1 - glide) * (1 - windup) * (1 - 0.15 * cruise) * (1 - brake)
     const wing = 0.21 + 0.63 * stroke * pulse
     const open = rush ? 0 : windup
     const stiffness = contact.reflex === 'cold' ? .86 * hit : 0
     const speed = first ? 1 : 1 - Math.exp(-22 * dt * (1 - stiffness))
-    b.arm = lerp(b.arm, down ? 0.3 : rush ? 0.04 : wing + 0.57 * open + shock - 0.25 * kick + stall + flare, speed)
+    const root = down ? .3 : rush ? .04 : wing + .57 * open + shock - .25 * kick + stall + flare
+    b.arm = lerp(b.arm, root + .39 * brake - .47 * snap, speed)
     b.wrist = lerp(
       b.wrist,
-      down ? -0.47 : rush ? -0.24 : 0.54 * Math.sin(sweep - 1.42) * pulse - 0.16 - 0.12 * open - stall - flare + trail,
+      (down ? -.47 : rush ? -.24 : .54 * Math.sin(sweep - 1.42) * pulse - .16 - .12 * open - stall - flare + trail)
+        + .41 * brake - .24 * snap,
       speed,
     )
     // The hand closes on recovery, then spreads before the power stroke.
     const tuck = 0.38 * pulse * Math.max(0, Math.cos(sweep - 0.38))
-    b.fold = lerp(b.fold, down ? 0.93 : rush ? 0.87 : 0.084 + tuck - 0.12 * open + .5 * stall + Math.abs(shock), speed)
-    b.jaw = lerp(b.jaw, 0.1 + (rush ? 0.42 : 0.65 * open) + 0.05 * stroke + Math.abs(kick) * 0.4, speed)
+    const fold = down ? .93 : rush ? .87 : .084 + tuck - .12 * open + .5 * stall + Math.abs(shock)
+    b.fold = lerp(b.fold, Math.max(0,fold - .39 * brake + .21 * snap), speed)
+    const bite = rush ? .42 + .17 * divePhase : .65 * open
+    b.jaw = lerp(b.jaw, .1 + bite * (1 - snap) + .05 * stroke + Math.abs(kick) * .4, speed)
     b.roll =
       b.bank + kick * b.torque + shock + (down ? 0.09 * stroke : torn ? -0.61 * torn : 0.055 * Math.sin(t * 0.43))
     b.pitch = lerp(
       b.pitch,
-      (rush ? 0.27 : down ? -0.32 : -0.09 - 0.28 * open) + 0.088 * stroke * pulse - b.recoil * kick,
+      (rush ? .27 + .27 * divePhase : down ? -.32 : -.09 - .28 * open)
+        + .088 * stroke * pulse - b.recoil * kick + .52 * snap - .27 * brake,
       speed,
     )
     b.at.set(
       e.x,
-      e.z + (down ? 0.49 : e.breed ? 1.18 : 0.86) + (down ? 0.052 * Math.abs(stroke) : -0.082 * stroke * pulse),
+      e.z + (down ? .49 : e.breed ? 1.18 : .86) + (down ? .052 * Math.abs(stroke) : -.082 * stroke * pulse)
+        - .12 * snap + .08 * brake,
       e.y,
     )
-    if (visible) this.draw(b, open, hit * hit * 0.64, b.torque * kick * .47 - contact.side * trail, down ? 0.72 * stroke : 0.09 * stroke)
+    if (visible) this.draw(b, open, hit * hit * .64, b.torque * kick * .47 - contact.side * trail,
+      (down ? .72 : .09) * stroke + .48 * brake - .33 * snap)
     return true
   }
 

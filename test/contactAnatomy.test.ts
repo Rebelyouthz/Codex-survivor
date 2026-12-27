@@ -25,7 +25,7 @@ test('weapon and element responses keep the real skeleton link lengths on every 
   const contact = new ContactMotion(), p = new Pose()
   for (const id of BREEDS) {
     if (id === 'mothman') continue
-    const glb = media((SPECIES[id].body ?? id) + '.glb')
+    const glb = media(id + '.glb')
     const data = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString())
     const { joints, parents } = data.scenes[0].extras
     const rig = new Skeleton(joints, parents, library.rest)

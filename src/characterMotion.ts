@@ -4,7 +4,7 @@ import type { CombatEvent } from './combat.ts'
 import { bladeContact, reaction } from './reaction.ts'
 import type { Breed } from './bestiary.ts'
 import type { Demise } from './demise.ts'
-import { blend, swing, Pose, type ClipName } from './motion.ts'
+import { blend, spin, swing, Pose, type ClipName } from './motion.ts'
 
 // For creatures sharing a retargeted capture. Offsets are relative to the
 // captured guard, in radians. Lower body stays on the locomotion solver.
@@ -48,10 +48,10 @@ export const accents: Record<Breed, Accent> = {
   cantor: actor(0.11, 0.05, 0.29, 0.35, 0.13, -0.31, 0.24, -0.62, -1.8),
   hollow: actor(-0.15, 0.14, 0.42, -0.19, -0.1, 0.37, -0.31, -0.48, -1.7),
   skeleton: actor(0.04, 0.04, 0.08, 0.28, 0.09, -0.28, -0.43, 0.07, 0.45),
-  dogman: actor(-0.14, 0.11, -0.19, 0.18, 0.19, 0.26, -0.49, 0.22, 1.43),
+  dogman: actor(-0.11, 0.11, -0.19, 0.18, 0.19, 0.26, -0.49, 0.22, 1.43),
   rake: actor(-0.21, 0.17, 0.23, 0.27, -0.23, -0.33, 0.16, -0.51, -2.16),
   mantid: actor(0.02, 0.06, 0.49, 0.48, 0.12, 0.19, 0.35, 0.08, -0.92),
-  grey: actor(0.08, 0.02, -0.16, -0.15, -0.07, -0.38, 0.26, -0.32, -1.4),
+  grey: actor(-0.109, 0.02, -0.16, -0.15, -0.07, -0.38, 0.26, -0.32, -1.4),
   mothman: actor(-0.1, 0.07, -0.24, -0.26, 0.11, 0.32, -0.57, 0.41, 2.4),
   werewolf: actor(-0.04, 0.21, -0.24, -0.29, -0.16, 0.41, 0.48, 0.28, 1.76),
   wendigo: actor(-0.22, 0.13, 0.18, -0.34, 0.16, -0.45, -0.58, -0.12, -0.74),
@@ -68,6 +68,92 @@ export const accents: Record<Breed, Accent> = {
   bockfot: actor(0.09, 0.05, 0.22, 0.24, 0.14, -0.27, 0.23, -0.38, -1.15),
   bones: actor(-0.06, 0.1, -0.12, 0.03, -0.21, 0.36, -0.52, -0.37, -2.44),
 }
+// Upper-arm angle, resting elbow flexion, lateral clearance, stride
+// amplitude and right-hand load. All angles are radians. The final value
+// shortens the swing of an arm carrying a weapon without freezing it.
+type Carry = readonly [bias:number, elbow:number, clearance:number, swing:number, grip:number]
+const carries: Record<Breed, Carry | null> = {
+  quiet: null, rimejaw: null, mothman: null,
+  // The gunner keeps the captured two-handed aim. Rimejaw bears
+  // weight on its front paws and the Sable Devil uses its own wing rig.
+  bones: [-.14,.42,.14,.53,.58],
+  skeleton: [.03,.54,.11,.33,.79],
+  king: [.04,.38,.16,.34,.86],
+  vampire: [-.07,.23,.09,.38,.47],
+  goatman: [-.13,.37,.22,.52,.79],
+  visitor: [-.12,.47,.12,.43,.43],
+  hollow: [-.18,.27,.15,.55,.44],
+  goblin: [.09,.39,.2,.6,.51],
+  acolyte: [-.08,.31,.16,.43,.6],
+  draugr: [-.11,.48,.18,.39,.85],
+  lizard: [.13,.42,.19,.54,.42],
+  reptile: [.12,.29,.12,.42,.71],
+  troll: [-.06,.54,.25,.38,.91],
+  jotun: [.1,.45,.17,.31,.96],
+  bockfot: [-.02,.41,.13,.36,.91],
+  hexer: [.03,.53,.11,.27,.98],
+  cantor: [-.1,.56,.14,.26,.88],
+  frostseer: [-.08,.3,.1,.24,0],
+  ashguard: [.04,.48,.1,.35,.76],
+  rake: [.05,.44,.17,.61,0],
+  ashmaw: [-.06,.45,.22,.51,0],
+  devil: [.06,.4,.24,.46,0],
+  draconian: [-.07,.38,.18,.32,0],
+  dogman: [.06,.32,.15,.46,0],
+  werewolf: [-.09,.34,.23,.47,0],
+  wendigo: [.11,.24,.21,.38,0],
+  grey: [-.12,.22,.11,.29,0],
+  mantid: [.06,.56,.14,.4,0],
+  veil: [-.12,.28,.21,.41,.55],
+}
+const pendulum = new Pose()
+const strideVector = new Float32Array(3)
+
+// Horizontal progression of the actual animated ankle relative to its
+// hip. This stays in phase through mirrored clips, speed changes, the
+// walk/run crossfade and a change of direction.
+function legReach(p: Pose, rig: Skeleton, leg: number) {
+  const v = strideVector, r = rig.rest, o = leg*3
+  spin(p.q,leg*4,r[o+3]-r[o],r[o+4]-r[o+1],r[o+5]-r[o+2],v,0)
+  const thigh = v[0]
+  spin(p.q,leg*4+4,r[o+6]-r[o+3],r[o+7]-r[o+4],r[o+8]-r[o+5],v,0)
+  return thigh+v[0]
+}
+
+// Absolute model-space rotation from the library's outstretched bind
+// arms. First drop the elbow outside the ribs, then swing fore and aft.
+function hang(q: Float32Array, joint: number, drop: number, pitch: number) {
+  const o = 4*joint
+  const x = Math.sin(drop*.5), w = Math.cos(drop*.5)
+  const z = Math.sin(pitch*.5), c = Math.cos(pitch*.5)
+  q[o] = c*x
+  q[o+1] = z*x
+  q[o+2] = z*w
+  q[o+3] = c*w
+}
+
+/** Apply only to locomotion, before blending in attacks or reactions. */
+export function strideArms(p: Pose, breed: Breed, rig: Skeleton, walk: number, run: number, upright: number) {
+  const style = carries[breed]
+  if (!style || upright <= .005) return
+  const lead = walk > .001 ? (legReach(p,rig,20)-legReach(p,rig,16))*3.3 : 0
+  const travel = lead / Math.sqrt(1+lead*lead) * walk
+  const target = upright > .995 ? p : pendulum
+  const q = target.q
+  for (let side=-1;side<=1;side+=2) {
+    const arm = side > 0 ? 12 : 7
+    const load = side > 0 ? style[4] : 0
+    const arc = -side*travel*(style[3]+.28*run)*(1-.67*load)
+    const pitch = style[0] + arc - .09*run + .025*side
+    const bend = style[1] + .1*walk + .51*run + .45*load + .23*arc
+    hang(q,arm,side*(1.41-style[2]-.07*load),pitch+.075)
+    hang(q,arm+1,side*(1.34+.1*style[2]),pitch+bend-.6)
+    hang(q,arm+2,side*1.35,pitch+bend-.72-.18*arc)
+    q.copyWithin((arm+3)*4,(arm+2)*4,(arm+3)*4)
+  }
+  if (target !== p) carryArms(p,target,upright)
+}
+
 export function characterPose(
   pose: Pose,
   breed: Breed,
@@ -85,21 +171,23 @@ export function characterPose(
   swing(pose, 3, 15, 1, 0, 0, (wave * a.roll + hit * a.recoil) * strength)
   swing(pose, 3, 15, 0, 1, 0, (a.lead * strike + wave * a.roll * 0.45) * strength)
   swing(pose, 4, 5, 0, 0, 1, -a.lean * hold * 0.66)
-  swing(pose, 7, 10, 0, 0, 1, (a.reach + wave * a.guard * 0.48) * hold)
-  swing(pose, 12, 15, 0, 0, 1, (a.guard - wave * a.reach * 0.48) * hold)
+  if (!carries[breed] || !skeleton) {
+    swing(pose, 7, 10, 0, 0, 1, (a.reach + wave * a.guard * 0.48) * hold)
+    swing(pose, 12, 15, 0, 0, 1, (a.guard - wave * a.reach * 0.48) * hold)
+  }
 
   if (skeleton) approach(pose,breed,skeleton,walk,strike,strength)
   if (breed === 'acolyte' || breed === 'cantor' || breed === 'veil') {
     // The scarf and split cassock clear the planted leg. Let the captured
     // foot placement take over on the first step or the wind-up.
     const ready = hold * (1 - walk)
-    const spread = (breed === 'cantor' ? .19 : breed === 'veil' ? .24 : .16) * ready
+    const spread = (breed === 'cantor' ? .19 : breed === 'veil' ? .06 : .16) * ready
     swing(pose, 16, 17, 1, 0, 0, spread)
     swing(pose, 20, 21, 1, 0, 0, -spread)
-    if (breed !== 'cantor') {
+    if (breed === 'acolyte' && !skeleton) {
       swing(pose, 7, 10, 1, 0, 0, .13 * ready)
       swing(pose, 12, 15, 1, 0, 0, -.16 * ready)
-      swing(pose, 13, 15, 0, 0, 1, (breed === 'veil' ? .61 : .4) * ready)
+      swing(pose, 13, 15, 0, 0, 1, .4 * ready)
     }
   }
   if (breed === 'ashmaw') {
@@ -113,10 +201,6 @@ export function characterPose(
     swing(pose, 20, 20, 0, 0, 1, .26 * ready)
     swing(pose, 17, 17, 0, 0, 1, -.21 * ready)
     swing(pose, 21, 21, 0, 0, 1, -.23 * ready)
-    swing(pose, 7, 10, 1, 0, 0, (.38 + .08 * wave) * hold)
-    swing(pose, 12, 15, 1, 0, 0, (-.38 + .08 * wave) * hold)
-    swing(pose, 8, 10, 0, 0, 1, .93 * ready + .15 * hold)
-    swing(pose, 13, 15, 0, 0, 1, .77 * ready + .16 * hold)
     swing(pose, 4, 5, 0, 1, 0, -.13 * wave * hold)
   }
 }
@@ -208,6 +292,40 @@ const hooks = [reptileStrike(12,'hook'),reptileStrike(7,'hook')]
 const darts = [reptileStrike(12,'dart'),reptileStrike(7,'dart')]
 const sweeps = [reptileStrike(12,'sweep'),reptileStrike(7,'sweep')]
 
+// Fixed in model space so the inherited captures cannot fold a long
+// forearm through a new torso. Only the upper arms and wrists are driven.
+function pair(yaw: number, pitch: number, elbow: number, hook: number) {
+  const p = new Pose()
+  reach(p,7,yaw,pitch,elbow,hook)
+  reach(p,12,yaw,pitch,elbow,hook)
+  return p
+}
+const bite = pair(1.19,-.57,.35,.47)
+const snare = pair(1.35,-.28,.21,.53)
+const stamp = pair(1.46,-.99,.18,.28)
+const sickles = pair(1.19,-.12,.54,.42)
+const palms = pair(1.12,-.07,.15,.61)
+function sweepPair(arm: number, pitch: number, curl: number) {
+  const p = new Pose()
+  reach(p,arm,1.44,pitch,curl,-.21)
+  reach(p,19-arm,.56,-1.1,.78,.26)
+  return p
+}
+const lowPaws = [sweepPair(12,-.49,.18),sweepPair(7,-.49,.18)]
+const highPaws = [sweepPair(12,-.22,.13),sweepPair(7,-.22,.13)]
+
+// Ease out of anticipation, extend during the damaging portion of the
+// motion and lose tension after contact. Leap collisions can occur anywhere
+// in the lane, starting before the nominal contact time at landing.
+function extension(phase: number, delta: number, start: number, full: number, settle: number) {
+  const u = delta > 0 ? Math.max(0, 1-delta/settle) : Math.min(1,Math.max(0,(phase-start)/(full-start)))
+  return u*u*(3-2*u)
+}
+function carryArms(p: Pose, target: Pose, w: number) {
+  blend(p,target,w,7,11)
+  blend(p,target,w,12,16)
+}
+
 // The capture is retimed by the simulation. Use that same contact frame for
 // anticipation, impact and follow-through, even if the actor is slowed.
 export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number, contact: number, mirror: boolean, weight: number, alternate = false) {
@@ -225,6 +343,10 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
   const side = mirror ? -1 : 1
   const arm = mirror ? 7 : 12
   const free = mirror ? 12 : 7
+  // The claw capture contains a full sideways step. Keep the weight
+  // shift, but keep the strike centered on its actual damage sector.
+  if (clip === 'claw' && (breed === 'dogman' || breed === 'werewolf' || breed === 'wendigo'))
+    pose.z *= 1 - .86 * extension(phase, delta, 0, .54, .44) * weight
   switch (breed) {
     case 'draconian':
     case 'lizard': {
@@ -305,31 +427,65 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
       }
       break
     case 'dogman':
-      // Tuck the chin for the bite. On a standing rake the other paw braces.
-      swing(pose, 4, 5, 0, 0, 1, -.29*pull + .14*hit - .25*follow)
+    case 'werewolf': {
+      const hound = breed === 'dogman'
       if (clip === 'pounce') {
-        swing(pose, 1, 15, 0, 0, 1, -.16*pull + .12*hit - .15*follow)
-        swing(pose, 8, 10, 0, 0, 1, .37*pull - .21*hit)
-        swing(pose, 13, 15, 0, 0, 1, .37*pull - .21*hit)
+        // Dogman drives the muzzle through the lane with the paws low.
+        // The wolf opens both shoulders and traps the target from above.
+        const drive = extension(phase,delta,.21,.63,.42)*weight
+        const coil = pull*(1-drive)
+        swing(pose,1,15,0,0,1,-.28*coil-(hound ? .24 : .08)*drive-.19*sink+.1*settle)
+        swing(pose,4,5,0,0,1,.17*coil+(hound ? .19 : -.1)*drive-.24*hit+.12*settle)
+        swing(pose,2,15,0,1,0,side*(hound ? .27 : .49)*pull)
+        carryArms(pose,hound ? bite : snare,drive)
+        const close = hound ? -.13*drive-.2*sink : -.34*pull-.17*drive+.12*sink
+        swing(pose,7,10,0,1,0,-close)
+        swing(pose,12,15,0,1,0,close)
+        swing(pose,8,10,0,0,1,.32*coil-.25*sink)
+        swing(pose,13,15,0,0,1,.32*coil-.25*sink)
       } else {
-        swing(pose, free, free+3, 0, 0, 1, -.37*pull + .16*hit)
-        swing(pose, arm-1, arm+3, 0, 1, 0, side * (-.24*pull + .27*hit))
+        // Load the supporting shoulder, then rake across the body and
+        // let the wrist follow the elbow through the far edge of the arc.
+        const drive = extension(phase,delta,.33,1,.435)*weight
+        const turn = (hound ? -.19 : -.33)*pull + (hound ? .47 : .68)*drive + .17*sink
+        swing(pose,2,15,0,1,0,side*turn)
+        swing(pose,4,5,0,1,0,-side*turn*.67)
+        swing(pose,1,15,0,0,1,(hound ? -.21 : .12)*pull-.16*hit-.16*sink)
+        carryArms(pose,(hound ? lowPaws : highPaws)[mirror ? 1 : 0],drive)
+        swing(pose,arm,arm+3,0,1,0,side*(-.76*pull+.18*drive+.52*follow))
+        swing(pose,arm+1,arm+3,0,0,1,hound ? .22*sink : -.34*sink)
+        swing(pose,free,free+3,1,0,0,side*(.21*pull-.19*follow))
       }
       break
-    case 'mantid':
-      // Fold both hooks toward the chest and spring the cutting edges apart.
-      swing(pose, 2, 15, 0, 0, 1, .14*pull - .2*hit + .06*follow)
-      swing(pose, 8, 10, 0, 1, 0, -.37*pull + .24*hit + .15*follow)
-      swing(pose, 13, 15, 0, 1, 0, .37*pull - .24*hit - .15*follow)
-      swing(pose, 4, 5, 1, 0, 0, side * (.26*pull - .09*follow))
+    }
+    case 'mantid': {
+      // Catch with two blades on either side of the narrow strike lane.
+      // Keep the elbows separated even on the stiff, folded mantis rig.
+      const drive = extension(phase,delta,.33,.98,.37)*weight
+      swing(pose,2,15,0,0,1,.15*pull-.33*drive-.16*sink+.09*settle)
+      swing(pose,4,5,0,0,1,-.11*pull+.28*drive)
+      swing(pose,4,5,1,0,0,side*(.23*pull-.09*follow))
+      carryArms(pose,sickles,drive)
+      const snap = .31*pull+.2*drive-.11*sink
+      swing(pose,7,10,0,1,0,snap)
+      swing(pose,12,15,0,1,0,-snap)
+      swing(pose,8,10,0,0,1,.61*pull-.37*hit+.7*follow)
+      swing(pose,13,15,0,0,1,.61*pull-.37*hit+.7*follow)
       break
-    case 'grey':
-      // The head remains locked to its target as the hands part.
-      swing(pose, 2, 15, 0, 0, 1, -.13*pull + .19*follow)
-      swing(pose, 4, 5, 0, 0, 1, .13*pull - .19*follow)
-      swing(pose, 8, 10, 1, 0, 0, -.22*pull + .26*hit)
-      swing(pose, 13, 15, 1, 0, 0, .22*pull - .26*hit)
+    }
+    case 'grey': {
+      // Pin the gaze on the target. Hands frame the face, flatten into
+      // the cast, then yield at the wrists before the shoulders recoil.
+      const drive = extension(phase,delta,.46,.98,.39)*weight
+      swing(pose,2,15,0,0,1,-.11*pull+.12*sink+.14*follow)
+      swing(pose,4,5,0,0,1,.11*pull-.12*sink-.14*follow)
+      carryArms(pose,palms,drive)
+      swing(pose,8,10,1,0,0,-.34*pull+.18*hit)
+      swing(pose,13,15,1,0,0,.34*pull-.18*hit)
+      swing(pose,9,10,0,0,1,.42*pull-.48*sink)
+      swing(pose,14,15,0,0,1,.42*pull-.48*sink)
       break
+    }
     case 'mothman':
       // Bank on one wing, or flare both wing roots to brake a dive.
       swing(pose, 1, 15, 1, 0, 0, side * (.24*pull - .11*hit - .22*follow))
@@ -342,30 +498,28 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
         swing(pose, free, free+3, 1, 0, 0, side * (.39*pull + .13*follow))
       }
       break
-    case 'werewolf':
-      // Scapulae lead a wide two-paw catch or a short cross-body hook.
-      if (clip === 'pounce') {
-        swing(pose, 6, 10, 0, 1, 0, .31*pull - .26*hit - .14*follow)
-        swing(pose, 11, 15, 0, 1, 0, -.31*pull + .26*hit + .14*follow)
-        swing(pose, 4, 5, 0, 0, 1, .19*pull - .23*hit)
-      } else {
-        swing(pose, 2, 15, 0, 1, 0, side * (-.32*pull + .14*hit + .2*follow))
-        swing(pose, arm, arm+3, 0, 0, 1, .31*pull - .15*hit)
-        swing(pose, free+1, free+3, 0, 0, 1, .28*pull + .18*follow)
-      }
-      break
-    case 'wendigo':
-      // Dip the antlers as a counterweight, lifting the muzzle out of the blow.
-      swing(pose, 4, 5, 0, 0, 1, -.36*pull + .27*hit - .14*follow)
+    case 'wendigo': {
+      // The antler mass lags a drop and pulls the head past the stop.
+      swing(pose,4,5,0,0,1,-.36*pull+.32*hit-.23*sink+.11*settle)
       if (clip === 'slam') {
-        swing(pose, 1, 15, 0, 0, 1, .26*pull - .1*hit - .13*follow)
-        swing(pose, 7, 10, 1, 0, 0, .32*pull - .17*hit)
-        swing(pose, 12, 15, 1, 0, 0, -.32*pull + .17*hit)
+        const drive = extension(phase,delta,.22,1,.42)*weight
+        swing(pose,1,15,0,0,1,.31*pull-.47*drive-.13*sink)
+        carryArms(pose,stamp,drive)
+        swing(pose,7,10,1,0,0,.19*pull-.16*follow)
+        swing(pose,12,15,1,0,0,-.19*pull+.16*follow)
+        swing(pose,8,10,0,0,1,.35*sink)
+        swing(pose,13,15,0,0,1,.35*sink)
       } else {
-        swing(pose, 3, 15, 1, 0, 0, side * (-.2*pull + .19*hit))
-        swing(pose, arm+1, arm+3, 0, 0, 1, -.32*pull + .22*follow)
+        const drive = extension(phase,delta,.34,.98,.42)*weight
+        swing(pose,3,15,1,0,0,side*(-.29*pull+.29*drive))
+        swing(pose,2,15,0,1,0,side*(.64*drive+.33*sink))
+        carryArms(pose,lowPaws[mirror ? 1 : 0],drive)
+        swing(pose,arm,arm+3,0,1,0,side*(-.79*pull+.18*drive+.64*follow))
+        swing(pose,arm,arm+3,0,0,1,.47*pull-.25*sink)
+        swing(pose,free+1,free+3,0,0,1,-.27*pull+.29*settle)
       }
       break
+    }
     case 'king':
       swing(pose, 2, 15, 0, 0, 1, -.14*sink + .09*settle)
       swing(pose, 4, 5, 0, 0, 1, .14*pull - .18*sink + .1*settle)
@@ -622,16 +776,20 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
       swing(pose, 8, 10, 0, 1, 0, -.47*pull + .4*follow)
       swing(pose, 4, 5, 0, 0, 1, .18*pull - .14*hit)
       break
-    case 'veil':
-      if (clip === 'slash') swing(pose, 1, 15, 0, 1, 0, side * (-.17*pull + .16*follow))
-      else {
-        swing(pose, 2, 15, 0, 1, 0, side * (.28*pull - .18*follow))
-        swing(pose, free+1, free+3, 0, 0, 1, .34*pull - .21*hit)
-      }
-      swing(pose, 3, 15, 1, 0, 0, side * (.34*pull - .26*follow))
-      swing(pose, 7, 10, 0, 1, 0, .32*pull - .2*follow)
-      swing(pose, 4, 5, 0, 0, 1, -.19*pull + .12*hit)
+    case 'veil': {
+      // The short sickle winds out from the hip. The longer return cut
+      // starts high and crosses the waist; keep the free hand clear.
+      const high = clip === 'slash'
+      const cut = extension(phase,delta,high ? .61 : .37,.98,.34)*weight
+      swing(pose,1,15,0,1,0,side*(high ? -.2*pull+.29*cut : .32*pull-.11*follow))
+      swing(pose,3,15,1,0,0,side*((high ? .21 : .38)*pull-.21*follow))
+      swing(pose,free,free+3,1,0,0,side*(.35*cut+.17*follow))
+      swing(pose,free+1,free+3,0,0,1,.31*pull-.23*hit+.19*settle)
+      swing(pose,arm,arm+3,0,1,0,side*(high ? .27*pull+.34*sink : -.32*pull+.27*cut))
+      swing(pose,arm+2,arm+3,0,0,1,(high ? -.38 : .25)*cut-.16*settle)
+      swing(pose,4,5,0,0,1,-.19*pull+.12*hit-.11*sink)
       break
+    }
     case 'cantor': {
       const open = .6*pull + .28*hit - .11*follow
       swing(pose, 7, 10, 1, 0, 0, open)

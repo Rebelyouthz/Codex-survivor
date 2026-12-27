@@ -66,8 +66,6 @@ export interface Species {
   glow: number
   walk: ClipName
   run?: ClipName
-  /** Borrows the body of another breed, at its own size and in its own colour. */
-  body?: Breed
   /** How it stands while it waits. */
   idle?: ClipName
   /** Holds its weapon in the right hand, so its blows are never played from the other side. */
@@ -230,9 +228,9 @@ export const SPECIES: Record<Breed, Species> = {
     inside: 'blood',
     tint: 0xffffff,
     glow: 0xffa63a,
-    walk: 'prowl',
+    walk: 'loom',
     run: 'sprint',
-    hunch: 0.16,
+    hunch: 0.085,
     strikes: [
       swipe({
         clip: 'pounce',
@@ -363,11 +361,11 @@ export const SPECIES: Record<Breed, Species> = {
     move: 2.45,
     grade: 3,
     inside: 'blood',
-    tint: 0x64584f,
+    tint: 0xfff6f2,
     glow: 0xffd24a,
-    walk: 'prowl',
+    walk: 'lumber',
     run: 'sprint',
-    hunch: 0.14,
+    hunch: 0.07,
     strikes: [
       swipe({ windup: 0.5, recovery: 0.34, range: 2.1, reach: 2.6, width: 1.1, damage: 19, rest: 0.42 }),
       swipe({
@@ -435,6 +433,7 @@ export const SPECIES: Record<Breed, Species> = {
     tint: 0xffffff,
     glow: 0xff2a14,
     walk: 'giant',
+    armed: true,
     hunch: 0.05,
     strikes: [
       swipe({
@@ -448,7 +447,7 @@ export const SPECIES: Record<Breed, Species> = {
         damage: 30,
         rest: 1.3,
       }),
-      swipe({ windup: 0.7, recovery: 0.55, range: 2.8, reach: 3.5, width: 1.15, damage: 24, rest: 0.9 }),
+      swipe({ clip: 'swing', windup: 0.7, recovery: 0.55, range: 2.8, reach: 3.5, width: 1.15, damage: 24, rest: 0.9 }),
     ],
     hint: 'It calls the dead at half health',
     from: 185,
@@ -634,9 +633,8 @@ export const SPECIES: Record<Breed, Species> = {
     glow: 0x7dffb0,
     walk: 'scurry',
     run: 'dash',
-    armed: false,
     hunch: 0.04,
-    strikes: [swipe({ windup: 0.46, recovery: 0.35, range: 1.15, reach: 1.5, damage: 6, rest: 0.7 })],
+    strikes: [swipe({ clip: 'cut', windup: 0.46, recovery: 0.35, range: 1.15, reach: 1.5, damage: 6, rest: 0.7 })],
     hint: 'Small and grey · They work in threes',
   }),
   bockfot: {
@@ -669,18 +667,18 @@ export const SPECIES: Record<Breed, Species> = {
     pack: 1,
   },
   vampire: common({
-    name: 'Barrow Vampire', cloth: true, height: 2.12, bulk: 0.87, armed: false,
+    name: 'Barrow Vampire', cloth: true, height: 2.12, bulk: 0.87,
     walk: 'stalk', run: 'dash', hunch: -0.07, health: 57, move: 2.8, radius: 0.41,
     tint: 0xc3acbd, glow: 0xb90031, from: 36, stage: 1, native: true, weight: 0.64, grade: 1,
     strikes: [
-      swipe({ windup: 0.54, width: 0.78, recovery: 0.38, damage: 11 }),
+      swipe({ clip: 'slash', windup: 0.54, width: 0.78, recovery: 0.38, damage: 11 }),
       swipe({ clip: 'pounce', shape: 'leap', windup: 0.83, recovery: 0.74, range: 4.6, reach: 4.8, width: 0.46, rest: 1.65 }),
     ],
     hint: 'Step across its dive, then close in',
   }),
   goatman: common({
     name: 'Blackthorn Goatman', kind: 'brute', height: 2.64, bulk: 1.12,
-    walk: 'lumber', run: 'prowl', armed: false, hunch: 0.12, health: 102, move: 1.9, radius: 0.62,
+    walk: 'lumber', run: 'prowl', hunch: 0.12, health: 102, move: 1.9, radius: 0.62,
     tint: 0xd5b18a, glow: 0xff7624, from: 68, stage: 1, native: true, weight: 0.44, grade: 2,
     strikes: [
       swipe({ clip: 'slam', shape: 'disc', windup: 0.9, recovery: 0.85, range: 2.8, reach: 2.08, width: 1.28, damage: 19 }),
@@ -729,9 +727,9 @@ export const SPECIES: Record<Breed, Species> = {
     hint: 'Circle the fan, parry the close sweep',
   }),
   veil: common({
-    name: 'Veiled Penitent', body: 'acolyte', height: 1.89, bulk: 0.9, cloth: true,
+    name: 'Veiled Penitent', height: 1.89, bulk: 0.9, cloth: true,
     walk: 'lurch', run: 'sprint', hunch: 0.13, health: 49, move: 2.54, radius: 0.4,
-    tint: 0xffaa9c, glow: 0xe44532, from: 14, stage: 4, native: true, weight: 0.6, grade: 1, pack: 2,
+    tint: 0xfff2e7, glow: 0xe44532, from: 14, stage: 4, native: true, weight: 0.6, grade: 1, pack: 2,
     strikes: [
       swipe({ clip: 'swing', windup: 0.49, recovery: 0.43, range: 1.46, reach: 1.88, width: 0.88, damage: 10, rest: 0.73 }),
       swipe({ clip: 'slash', windup: 0.68, recovery: 0.59, range: 2, reach: 2.28, width: 1.13, damage: 14 }),

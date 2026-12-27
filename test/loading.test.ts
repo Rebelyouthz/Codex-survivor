@@ -192,7 +192,7 @@ test('a body is unpacked to where its corners stand, whichever way the file keep
 test('every body has a lighter copy for phones, and the one-file edition uses the full one', () => {
   const names = new Set([
     'skinwalker',
-    ...(Object.keys(SPECIES) as Breed[]).map((breed) => SPECIES[breed].body ?? breed),
+    ...Object.keys(SPECIES),
   ])
   for (const name of names) {
     const full = new URL('../public/media/' + name + '.glb', import.meta.url),

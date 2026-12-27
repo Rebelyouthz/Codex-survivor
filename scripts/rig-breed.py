@@ -154,6 +154,24 @@ def rig(p,idx,j,name):
         heads = ((y>.84) & (outward<.086)) | ((y>.724) & (x>.074) & (outward<.063))
     if name == 'goblin':
         heads = (y>.857) & (outward<.143)
+    if name == 'dogman':
+        heads = ((y>.805) & (outward<.078)) | ((y>.753) & (x>.06) & (outward<.055))
+    if name == 'werewolf':
+        # The manacles hang below the waist in this A-pose. Follow the
+        # descending forearm and keep the loose links attached to the cuff.
+        heads = ((y>.858) & (outward<.117)) | ((x>.044) & (y>.776) & (outward<.096))
+        arm = ((outward>.144) & (y>.612)) | ((outward>.23) & (y>.36))
+        leg &= ~arm
+    if name == 'wendigo':
+        # The antler tips extend past both shoulders. Attach the entire
+        # rack to the skull, including the low tips and projecting snout.
+        heads = (y>.717) | ((y>.67) & (x>.037) & (outward<.053))
+    if name == 'grey':
+        heads = (y>.836) & (outward<.085)
+    if name == 'mantid':
+        heads = (y>.824) & (outward<.093)
+    if name == 'veil':
+        heads = (y>.84) & (outward<.077)
     limb = np.select([heads, arm, leg],[1,2+side.astype(int),4+side.astype(int)],0)
     weights = np.zeros((len(p),len(j)))
     along = np.zeros(len(p))
@@ -167,6 +185,12 @@ def rig(p,idx,j,name):
             continue
         coords = y[rows] if k==0 else outward[rows] if k<4 else -y[rows]
         levels = j[chain,1] if k==0 else abs(j[chain,2]) if k<4 else -j[chain,1]
+        if name == 'werewolf' and k in (2,3):
+            # Project the samples onto the arm rather than using lateral
+            # distance. The cuff chain and claws must not bend at the elbow.
+            axis = arm_axis[1:]/np.linalg.norm(arm_axis[1:])
+            coords = y[rows]*axis[0] + outward[rows]*axis[1]
+            levels = j[chain,1]*axis[0] + abs(j[chain,2])*axis[1]
         if k>=4:
             coords = coords + np.maximum(0,x[rows]-j[chain[2],0])*smooth(y[rows],.11,.03)
             levels = levels.copy()
@@ -189,7 +213,7 @@ def rig(p,idx,j,name):
         weights[fall,0] += hip
         limb[fall & (outward<.044)] = 0
         along[fall & (outward<.044)] = 0
-    else:
+    elif name not in ('dogman','mantid','grey'):
         # Keep the central apron hanging from the belt in a wide stance.
         fold = leg & (y>j[0,1]-.245) & (outward<.078)
         hip = .83*smooth(outward[fold],.078,.019)
@@ -207,7 +231,8 @@ def rig(p,idx,j,name):
             blend = smooth(-x[tail],-j[n,0]-.069,-j[n,0]+.069)
             weights[tail,n-1] -= blend
             weights[tail,n] = blend
-    if name in ('rimejaw','goatman','devil','frostseer','bockfot','visitor','skeleton','bones','hexer','draugr','quiet'):
+    if name in ('rimejaw','goatman','devil','frostseer','bockfot','visitor','skeleton','bones','hexer','draugr',
+                'quiet','dogman','werewolf','wendigo','grey','mantid','veil'):
         weights[heads] = 0
         weights[heads,5] = 1
     weights = np.maximum(0,weights)
@@ -231,6 +256,11 @@ def rig(p,idx,j,name):
 
 # Palm centres and pitch of the grip in the bind pose.
 PALMS = {
+    'king': (-.007,.733,.421,.51),
+    'vampire': (-.013,.746,.424,.52),
+    'visitor': (-.036,.637,.427,.79),
+    'goatman': (-.002,.521,.465,.52),
+    'veil': (-.027,.758,.416,.81),
     'troll': (-.026,.60,.455,.54),
     'draugr': (.009,.706,.454,.72),
     'goblin': (-.05,.765,.473,.62),
@@ -264,7 +294,9 @@ def grip(name,p,normal,uv,idx,J,W,limb,along):
         x0,y0,z0,angle = PALMS[name]
         split = x0+.025
         if name == 'troll': radius = .031
-    free = (p[:,1]>.51) & (p[:,2] < -z0) & (p[:,0] < split)
+        if name == 'goatman': radius = .024
+    cuff = .43 if name == 'goatman' else .51
+    free = (p[:,1]>cuff) & (p[:,2] < -z0) & (p[:,0] < split)
     arc = .073 if priest else .051
     bend = (-p[free,2]-z0)/arc
     r = p[free,1]-y0+arc
@@ -273,7 +305,7 @@ def grip(name,p,normal,uv,idx,J,W,limb,along):
     ny,nz = normal[free,1],normal[free,2]
     normal[free,1] = ny*np.cos(bend)+nz*np.sin(bend)
     normal[free,2] = nz*np.cos(bend)-ny*np.sin(bend)
-    hand = (p[:,1]>.51) & (p[:,2] > z0-.037)
+    hand = (p[:,1]>cuff) & (p[:,2] > z0-.037)
     fingers = hand & (p[:,2] > z0) & (p[:,0] < split)
     thumb = hand & (p[:,0] >= split)
     theta = np.clip((p[fingers,2]-z0)/radius,0,3.55)
@@ -289,7 +321,7 @@ def grip(name,p,normal,uv,idx,J,W,limb,along):
     p[thumb,0] -= .012*fold
     # Twist the forearm gradually into a forward grip. Both weapon and
     # closed hand are rigid from the wrist beyond the cuff.
-    twist = (p[:,1]>.51)*angle*smooth(p[:,2],z0-.115,z0-.031)
+    twist = (p[:,1]>cuff)*angle*smooth(p[:,2],z0-.115,z0-.031)
     centre = np.array([x0,y0,z0])
     def rotate(v,a):
         x,y=v[:,0].copy(),v[:,1].copy()
@@ -330,6 +362,55 @@ def grip(name,p,normal,uv,idx,J,W,limb,along):
         profile(gold,[(.039,.014,.018),(.054,.024,.058),(.067,.016,.045),(.073,.01,.024)])
         for col,w,h in [(0x2def,1,.009),(0x28ac,.46,.012)]:
             profile(col,[(x,h*r/.031,r*w) for x,r in [(.065,.033),(.156,.026),(.278,.033),(.321,.031),(.411,.001)]],4)
+    elif name == 'king':
+        # The ossuary mace. Gold ribs surround a dark iron head, with a
+        # bone crown and a garnet set into a slender counterweight.
+        profile(0x2432,[(-.19,.015,.015),(.31,.013,.013)],10)
+        for t in [-.181,-.103,.091,.206,.28]:
+            profile(gold,[(t-.009,.016,.016),(t,.022,.022),(t+.009,.016,.016)])
+        profile(0x3812,[(-.224,.004,.004),(-.203,.024,.024),(-.185,.015,.015)])
+        profile(0x2456,[(.227,.023,.023),(.278,.066,.066),(.349,.048,.048),(.401,.001,.001)])
+        for angle_rad in np.arange(6)*np.pi/3:
+            for tone,rows in [(gold,[(.197,.01,.001),(.286,.07,.021),(.335,.057,.015),(.358,.04,.003)]),
+                              (0x1edb,[(.317,.057,.014),(.373,.074,.009),(.417,.072,.001)])]:
+                profile(tone,[(x,w,w,r*np.cos(angle_rad),r*np.sin(angle_rad)) for x,r,w in rows],5)
+    elif name == 'goatman':
+        # Blackthorn's hooked wood axe. A dark wedged body and a broad
+        # polished bevel sit on an iron-bound haft with a split butt.
+        profile(0x4631,[(-.137,.022,.023),(.282,.018,.018),(.342,.022,.024)])
+        for t in [-.124,.204,.325]:
+            profile(0x2643,[(t-.012,.022,.024),(t+.012,.023,.025)])
+        profile(0x2544,[(.24,.026,.057),(.316,.026,.064)],6)
+        for tone,height,length in [(0x2334,.021,1),(metal,.011,1.14)]:
+            profile(tone,[(x,height*c,w*length,0,-w*.94*length) for x,w,c in [
+                (.132,.062,.02),(.172,.069,.29),(.233,.04,.69),(.274,.058,1),
+                (.319,.072,.58),(.361,.067,.01)]],6)
+    elif name == 'vampire':
+        # Scarlet sabre with a swept basket hilt and a thin silver fuller.
+        profile(0x3e13,[(-.109,.002,.002),(-.082,.019,.019),(-.069,.012,.012)])
+        profile(0x2435,[(.038,.017,.024),(.057,.009,.054),(.068,.005,.028)])
+        profile(gold,[(x,r,r,0,z) for x,r,z in [
+            (-.079,.004,0),(-.047,.005,.033),(.022,.007,.044),(.058,.006,.04)]],5)
+        for tone,height,width in [(metal,.005,1),(0x2913,.008,.66)]:
+            profile(tone,[(x,height*w/.014,w*width,0,z) for x,w,z in [
+                (.05,.014,0),(.129,.017,0),(.31,.012,.026),(.393,.011,.054),(.448,.001,.094)]],4)
+    elif name == 'visitor':
+        # A tuning fork: pale ion core, two offset dark ceramic vanes.
+        profile(0x2466,[(.036,.016,.012),(.073,.021,.034),(.089,.014,.025)])
+        profile(0x33fb,[(.076,.013,.018),(.174,.012,.01),(.261,.002,.001)],6)
+        for sign in (-1,1):
+            profile(metal,[(x,r,r,0,z*sign) for x,r,z in [
+                (.045,.007,.012),(.09,.013,.038),(.165,.008,.031),(.23,.001,.019)]],5)
+    elif name == 'veil':
+        # The sacrificial bodkin has a forked brass guard and a swept
+        # obsidian blade with a thin silver edge along its outer curve.
+        profile(gold,[(-.095,.003,.003),(-.082,.021,.021),(-.065,.01,.01)])
+        for sign in (-1,1):
+            profile(bronze,[(x,r,r,0,z*sign) for x,z,r in [
+                (.039,0,.013),(.058,.024,.01),(.052,.047,.008),(.036,.065,.001)]],6)
+        for tone,w,h in [(metal,1,.005),(0x2234,.8,.009),(gold,.19,.011)]:
+            profile(tone,[(x,h*r/.023,w*r,0,z+r*(w-1)) for x,r,z in [
+                (.055,.016,0),(.107,.023,.005),(.197,.018,.031),(.254,.011,.061),(.302,.001,.108)]],4)
     elif name == 'bones':
         # Forward hook with a narrow iron spine.
         profile(0x2821,[(.042,.016,.04),(.056,.013,.047),(.067,.01,.017)])
@@ -665,6 +746,30 @@ def anatomy(name):
         centre = [(-.01,.487,0),(-.009,.56,0),(-.009,.652,0),(-.02,.744,0),(.001,.825,0),(.014,.89,0)]
         arm = [(-.022,.797,.051),(-.023,.779,.112),(-.028,.772,.255),(-.026,.762,.379),(-.021,.761,.422)]
         leg = [(-.013,.475,.052),(-.007,.263,.058),(-.021,.049,.074),(.04,.023,.078)]
+    elif name == 'dogman':
+        centre = [(-.036,.488,0),(-.039,.567,0),(-.039,.64,0),(-.038,.716,0),(.012,.79,0),(.063,.86,0)]
+        arm = [(-.044,.774,.057),(-.051,.755,.137),(-.066,.7,.283),(-.056,.687,.408),(-.052,.678,.469)]
+        leg = [(-.043,.474,.067),(-.01,.293,.091),(-.106,.102,.117),(-.021,.025,.134)]
+    elif name == 'werewolf':
+        centre = [(-.075,.471,0),(-.079,.55,0),(-.077,.647,0),(-.063,.744,0),(.016,.812,0),(.1,.877,0)]
+        arm = [(-.076,.813,.073),(-.081,.781,.174),(-.092,.633,.267),(-.071,.512,.347),(-.066,.437,.441)]
+        leg = [(-.077,.457,.087),(-.047,.264,.127),(-.116,.082,.144),(-.008,.032,.168)]
+    elif name == 'wendigo':
+        centre = [(-.015,.423,0),(-.019,.48,0),(-.022,.543,0),(-.022,.615,0),(.012,.696,0),(.035,.766,0)]
+        arm = [(-.024,.655,.041),(-.026,.64,.094),(-.022,.642,.227),(-.018,.644,.342),(-.015,.636,.407)]
+        leg = [(-.017,.416,.043),(.006,.24,.062),(-.063,.065,.074),(.003,.018,.079)]
+    elif name == 'grey':
+        centre = [(-.007,.509,0),(-.01,.564,0),(-.017,.639,0),(-.019,.736,0),(-.01,.831,0),(.01,.915,0)]
+        arm = [(-.022,.803,.045),(-.023,.782,.098),(-.021,.765,.233),(-.024,.758,.354),(-.019,.756,.415)]
+        leg = [(-.008,.502,.042),(.001,.271,.066),(-.036,.053,.085),(.037,.019,.092)]
+    elif name == 'mantid':
+        centre = [(-.022,.497,0),(-.022,.562,0),(-.023,.632,0),(-.014,.724,0),(.016,.82,0),(.043,.887,0)]
+        arm = [(-.025,.783,.047),(-.025,.762,.114),(-.029,.756,.247),(-.014,.747,.367),(-.012,.744,.474)]
+        leg = [(-.019,.485,.053),(.004,.293,.071),(-.054,.059,.089),(.029,.021,.107)]
+    elif name == 'veil':
+        centre = [(-.012,.513,0),(-.013,.576,0),(-.009,.653,0),(-.009,.739,0),(.001,.839,0),(.014,.912,0)]
+        arm = [(-.017,.802,.045),(-.024,.78,.103),(-.033,.778,.244),(-.03,.768,.377),(-.027,.757,.419)]
+        leg = [(-.012,.505,.057),(.002,.273,.072),(-.034,.058,.081),(.047,.021,.091)]
     elif name != 'ashmaw':
         raise ValueError(f'No bind landmarks for {name}. Use --inspect first.')
     out = list(centre)

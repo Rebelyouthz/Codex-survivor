@@ -2,8 +2,7 @@ import { remainsFar } from './remains.ts'
 import { isFieldWeapon } from './fieldWeapons.ts'
 import { bodyReaction } from './bodyLanguage.ts'
 import { channelRadius, intensity, pressureAt, widening } from './woundTrack.ts'
-import { fitDetails } from './creatureDetails.ts'
-import { Recoil, frozenTilt, characterPose, collapsePose, releaseAccent, strikeClock, strikePose } from './characterMotion.ts'
+import { Recoil, frozenTilt, characterPose, collapsePose, releaseAccent, strikeClock, strikePose, strideArms } from './characterMotion.ts'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
@@ -378,10 +377,8 @@ class Rig {
     })
     await work.breath()
     const near = unpack(found.near)
-    fitDetails(this.breed, near, this.segments, false)
     await work.breath()
     const far = unpack(found.far)
-    fitDetails(this.breed, far, this.segments, true)
     await work.breath()
     const source = found.near.material
     for (const t of [source.map, source.normalMap, source.roughnessMap])
@@ -412,23 +409,6 @@ class Rig {
     this.skin = this.sample(near)
     if (this.armed) this.grip(near)
     await work.breath()
-  }
-
-  /** Wear the pictures of another rig with the same body, and drop its own. */
-  borrow(twin: Rig) {
-    for (const own of this.textures) {
-      ;(own.image as { close?: () => void } | undefined)?.close?.()
-      own.dispose()
-    }
-    this.textures.length = 0
-    for (const [i, batch] of this.batches.entries()) {
-      const from = twin.batches[i].mesh.material,
-        to = batch.mesh.material
-      to.map = from.map
-      to.normalMap = from.normalMap
-      to.roughnessMap = from.roughnessMap
-      to.metalnessMap = from.metalnessMap
-    }
   }
 
   /** Find how far a weapon reaches out of each fist. */
@@ -476,7 +456,7 @@ class Rig {
     return out
   }
   /** Megabytes on the graphics chip. */
-  weight(pictures: boolean) {
+  weight() {
     let bytes = 0
     for (const { mesh } of this.batches.slice(0, 2)) {
       bytes += mesh.geometry.index?.array.byteLength ?? 0
@@ -485,11 +465,10 @@ class Rig {
         bytes += a.count * a.itemSize * a.array.BYTES_PER_ELEMENT
       }
     }
-    if (pictures)
-      for (const t of this.textures) {
-        const { width = 0, height = 0 } = t.image as { width?: number; height?: number }
-        bytes += width * height * 4 * 1.33
-      }
+    for (const t of this.textures) {
+      const { width = 0, height = 0 } = t.image as { width?: number; height?: number }
+      bytes += width * height * 4 * 1.33
+    }
     return bytes / 1048576
   }
   dispose() {
@@ -860,10 +839,7 @@ export class Creatures {
       this.libraryRequest ??= fetch(mediaFile('bestiary.bin'))
         .then((r) => r.arrayBuffer())
         .then((data) => (this.library = new MotionLibrary(data)))
-      const name = SPECIES[breed].body ?? breed
-      // Two breeds that share a body share its pictures as well.
-      const twin = [...this.rigs.values()].find((rig) => (rig.species.body ?? rig.breed) === name)
-      const { url, small } = bodyFile(name, this.slim)
+      const { url, small } = bodyFile(breed, this.slim)
       let mark = performance.now()
       const lap = () => {
         const from = mark
@@ -879,8 +855,7 @@ export class Creatures {
       body.name = breed
       for (const batch of rig.batches) body.add(batch.mesh)
       this.root.add(body)
-      if (twin) rig.borrow(twin)
-      else if (this.slim && !small) for (const texture of rig.textures) await halve(texture)
+      if (this.slim && !small) for (const texture of rig.textures) await halve(texture)
       work.start()
       landing.rig = lap()
       const parts: THREE.Object3D[] = [...body.children],
@@ -909,7 +884,7 @@ export class Creatures {
         return
       }
       this.rigs.set(breed, rig)
-      this.weight += rig.weight(!twin)
+      this.weight += rig.weight()
       this.onLanding?.(landing)
     } catch (error) {
       // Another body stands in, and a later wave tries again.
@@ -1325,9 +1300,9 @@ export class Creatures {
       blend(pose, library.sample(species.run, m.phase * clips[species.run].seconds, poseB, m.mirror), m.run)
     if (m.walk < 0.99) {
       // Standing still is a held breath, never a frozen frame.
-      const idle = species.idle
-        ? library.sample(species.idle, m.clock, poseB, m.mirror)
-        : library.sample('howl', 0.05 + 0.06 * Math.sin(m.clock * 0.9 + m.seed), poseB, m.mirror)
+      // A call starts with the elbows already flared. Rest on the neutral
+      // stance instead so slowing to a stop never reads as an attack.
+      const idle = library.sample(species.idle ?? 'stand', m.clock, poseB, m.mirror)
       swing(idle, 1, 15, 0, 0, 1, 0.03 * Math.sin(m.clock * 1.9 + m.seed))
       blend(pose, idle, 1 - m.walk)
     }
@@ -1341,6 +1316,7 @@ export class Creatures {
       swing(pose, 4, 5, 0, 0, 1, -lean * 0.95)
     }
     swing(pose, 3, 15, 0, 0, 1, breath * 0.022)
+    strideArms(pose, rig.breed, skeleton, m.walk, m.run, 1 - m.crawl)
     if (m.strikeWeight > 0.01) {
       const take = library.sample(m.strikeClip, m.strikeAt, poseB, m.strikeMirror)
       // The simulation carries a leap across the ground; the clip only shapes it.

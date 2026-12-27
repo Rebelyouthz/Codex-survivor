@@ -92,7 +92,7 @@ test('the bracer comes from the side, reaches forward at contact and crosses the
   const file = (name:string) => readFileSync(new URL('../public/media/'+name,import.meta.url))
   const bytes = file('bestiary.bin')
   const library = new MotionLibrary(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength) as ArrayBuffer)
-  const model = file((SPECIES.frostseer.body ?? 'frostseer')+'.glb')
+  const model = file('frostseer.glb')
   const {joints,parents} = JSON.parse(model.subarray(20,20+model.readUInt32LE(12)).toString()).scenes[0].extras
   const rig = new Skeleton(joints,parents,library.rest)
   const {clip} = SPECIES.frostseer.strikes[1]
