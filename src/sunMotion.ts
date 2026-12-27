@@ -1,14 +1,16 @@
 import * as T from 'three'
-import type { Move, Role } from './sunBody.ts'
+import type { Move, Role, SunEnemy } from './sunBody.ts'
 
 const smooth = T.MathUtils.smoothstep
 const timing = {
   cult: { Strike: 0.55, Sweep: 0.43 },
+  jackal: { Strike: 0.62, Sweep: 0.49 },
+  oracle: { Strike: 0.56, Sweep: 0.59 },
   king: { Strike: 0.61, Sweep: 0.565 },
   priest: { Strike: 0.53, Sweep: 0.46 },
 }
 
-export function contact(role: Role, move: Move) {
+export function contact(role: SunEnemy, move: Move) {
   return move === 'Strike' || move === 'Sweep' ? timing[role][move] : 1
 }
 
@@ -61,7 +63,7 @@ export class WeaponArc {
     this.parent.identity().slerp(this.q, weight)
     bone.quaternion.premultiply(this.parent)
   }
-  sample(root: T.Group, blade: T.Group, role: Role, move: Move, u: number) {
+  sample(root: T.Group, blade: T.Group, role: Role, move: Move, u: number, at: number) {
     if (
       (role === 'king' && move === 'Sweep') ||
       (move !== 'Sweep' && move !== 'Strike') ||
@@ -69,7 +71,6 @@ export class WeaponArc {
       blade.parent !== this.hand
     )
       return
-    const at = contact(role, move)
     const w = smooth(u, 0.025, at - 0.14) * (1 - smooth(u, at + 0.1, 0.985))
     if (w <= 0) return
     this.applied = true

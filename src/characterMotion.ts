@@ -1,6 +1,8 @@
+import type { CombatEvent } from './combat.ts'
+import { bladeContact, reaction } from './reaction.ts'
 import type { Breed } from './bestiary.ts'
 import type { Demise } from './demise.ts'
-import { swing, type Pose } from './motion.ts'
+import { swing, type Pose, type ClipName } from './motion.ts'
 
 // For creatures sharing a retargeted capture. Offsets are relative to the
 // captured guard, in radians. Lower body stays on the locomotion solver.
@@ -31,6 +33,14 @@ function actor(
   return { lean, roll, reach, guard, lead, recoil, fold, twist, release }
 }
 export const accents: Record<Breed, Accent> = {
+  vampire: actor(0.06, 0.1, 0.41, 0.12, -0.07, -0.42, 0.28, 0.55, -2.25),
+  goatman: actor(-0.15, 0.19, -0.22, -0.16, 0.12, 0.28, -0.61, -0.11, 0.91),
+  devil: actor(0.02, 0.14, 0.34, -0.24, 0.27, -0.2, 0.39, -0.41, -1.08),
+  ashguard: actor(0.03, 0.05, 0.19, 0.27, 0.09, 0.34, -0.38, 0.24, 1.53),
+  rimejaw: actor(-0.11, 0.12, -0.12, -0.2, -0.17, 0.51, -0.31, 0.6, 2.45),
+  frostseer: actor(0.09, 0.03, 0.46, 0.03, -0.06, -0.34, 0.51, 0.04, -0.66),
+  veil: actor(-0.18, 0.16, 0.1, -0.29, -0.18, 0.45, -0.62, -0.32, 2.63),
+  cantor: actor(0.11, 0.05, 0.29, 0.35, 0.13, -0.31, 0.24, -0.62, -1.8),
   hollow: actor(-0.15, 0.14, 0.42, -0.19, -0.1, 0.37, -0.31, -0.48, -1.7),
   skeleton: actor(0.04, 0.04, 0.08, 0.28, 0.09, -0.28, -0.43, 0.07, 0.45),
   dogman: actor(-0.14, 0.11, -0.19, 0.18, 0.19, 0.26, -0.49, 0.22, 1.43),
@@ -87,4 +97,111 @@ export function releaseAccent(plan: Demise, breed: Breed) {
   plan.spin += a.release
   plan.tumble += a.fold * 1.35
   if (plan.hold > 0) plan.hold *= 1 + Math.abs(a.twist) * 0.38
+}
+
+// The capture is retimed by the simulation. Use that same contact frame for
+// anticipation, impact and follow-through, even if the actor is slowed.
+export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number, contact: number, mirror: boolean, weight: number) {
+  if (at >= contact + .44 || weight <= 0) return
+  const phase = Math.max(0, Math.min(1, at / Math.max(.001, contact)))
+  const pull = Math.sin(Math.PI * phase) * weight
+  const hit = Math.max(0, 1 - Math.abs(at-contact) / .16) * weight
+  const follow = Math.sin(Math.PI * Math.max(0, Math.min(1,(at-contact)/.44))) * weight
+  const side = mirror ? -1 : 1
+  const arm = mirror ? 7 : 12
+  switch (breed) {
+    case 'vampire':
+      // Coil one shoulder behind the other, then snap the jaws forward.
+      swing(pose, 2, 15, 0, 1, 0, side * (.48*pull - .18*hit))
+      swing(pose, 4, 5, 0, 0, 1, .16*pull - .43*hit + .19*follow)
+      swing(pose, arm, arm+3, 0, 1, 0, side * (.38*pull - .31*follow))
+      break
+    case 'goatman':
+      swing(pose, 4, 5, 0, 0, 1, -.62*pull - .44*hit + .26*follow)
+      if (clip === 'slam') {
+        swing(pose, 1, 15, 0, 0, 1, .17*pull - .22*hit)
+        swing(pose, 16, 19, 0, 0, 1, .43*pull)
+        swing(pose, 17, 19, 0, 0, 1, -.64*pull)
+      } else swing(pose, 2, 15, 0, 1, 0, side * (.34*pull - .28*follow))
+      break
+    case 'devil':
+      swing(pose, 7, 10, 1, 0, 0, .52*pull - .16*hit)
+      swing(pose, 12, 15, 1, 0, 0, -.52*pull + .16*hit)
+      swing(pose, 1, 15, 0, 1, 0, side * (clip === 'slam' ? .14*pull : .36*pull - .44*follow))
+      swing(pose, 4, 5, 0, 0, 1, .28*pull - .23*follow)
+      break
+    case 'ashguard':
+      swing(pose, 7, 10, 0, 0, 1, .39*pull - .31*hit)
+      swing(pose, 13, 15, 0, 1, 0, .28*pull - .12*follow)
+      if (clip === 'sword') pose.x += .07*hit
+      break
+    case 'rimejaw':
+      swing(pose, 3, 15, 0, 0, 1, -.31*pull + .18*hit)
+      swing(pose, 4, 5, 1, 0, 0, side*(.41*pull - .31*follow))
+      swing(pose, arm, arm+3, 0, 0, 1, -.32*pull + .43*hit)
+      break
+    case 'frostseer':
+      // Lift the ice in the empty hand, then open the palm along the fan.
+      swing(pose, 7, 10, 0, 0, 1, .56*pull + .24*hit)
+      swing(pose, 8, 10, 0, 1, 0, -.47*pull + .4*follow)
+      swing(pose, 4, 5, 0, 0, 1, .18*pull - .14*hit)
+      break
+    case 'veil':
+      swing(pose, 3, 15, 1, 0, 0, side * (.34*pull - .26*follow))
+      swing(pose, 7, 10, 0, 1, 0, .32*pull - .2*follow)
+      swing(pose, 4, 5, 0, 0, 1, -.19*pull + .12*hit)
+      break
+    case 'cantor': {
+      const open = .6*pull + .28*hit - .11*follow
+      swing(pose, 7, 10, 1, 0, 0, open)
+      swing(pose, 12, 15, 1, 0, 0, -open)
+      swing(pose, 4, 5, 0, 0, 1, (clip === 'howl' ? .49 : .24)*pull - .26*hit)
+      swing(pose, 1, 15, 0, 0, 1, .15*pull - .18*follow)
+      break
+    }
+  }
+}
+
+/** One envelope per pooled body. Never retain a pooled CombatEvent after this tick.
+ * A cutting blow turns the shoulders, a heavy round opens both arms, and a
+ * chain strike contracts them together. The underlying feet stay planted. */
+export class Recoil {
+  seconds = 0
+  yaw = 0
+  bend = 0
+  reach = 0
+  side = 1
+  lock = 0
+
+  read(e: CombatEvent, breed: Breed) {
+    const a = accents[breed]
+    const p = reaction(e)
+    const pull = p.velocity < 0 ? -1 : 1
+    const blade = bladeContact(e) || e.powerId === 'scythe' || e.powerId === 'blades'
+    const chain = e.powerId === 'lightning'
+    const cold = e.element === 'ice'
+    const pierce = e.exitX !== undefined
+    const flank = e.eccentricity ?? 0
+    this.side = flank ? Math.sign(flank) : a.recoil < 0 ? -1 : 1
+    this.seconds = (0.18 + p.recovery * 1.13 + (cold ? 0.12 : 0)) * (1 + a.fold * 0.18)
+    this.yaw = this.side * Math.min(.62, p.turn * .12 + (blade ? .26 : .04) + Math.abs(flank) * .17)
+      * (cold ? .3 : pierce ? .68 : 1) + a.twist * .08
+    this.bend = (e.element === 'poison' ? .29 : e.zone === 'leg' ? .24 : -.054 * (p.lift + p.force) * pull)
+      + a.fold * .15
+    this.reach = (chain ? -.46 : cold ? -.19 : e.element === 'fire' ? .44 : .07 * p.lift + .025 * p.velocity)
+      * (1 + a.recoil * .4)
+    this.lock = chain ? 1 : e.element === 'electric' ? .34 : 0
+  }
+
+  pose(pose: Pose, u: number, weight: number) {
+    const w = weight * Math.sin(Math.PI * Math.sqrt(u))
+    const turn = this.yaw * w
+    const twitch = this.lock * w * Math.sin(u * 25)
+    swing(pose, 2, 15, 0, 1, 0, turn)
+    swing(pose, 3, 15, 0, 0, 1, this.bend * w + .1 * twitch)
+    swing(pose, 4, 5, 0, 1, 0, -.54 * turn)
+    const brace = this.reach * w + .14 * twitch
+    swing(pose, 7, 10, 1, 0, 0, brace * (this.side > 0 ? .55 : 1))
+    swing(pose, 12, 15, 1, 0, 0, -brace * (this.side < 0 ? .55 : 1))
+  }
 }

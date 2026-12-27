@@ -39,9 +39,9 @@ const powers = {
   totem: response(0.6, 0.24, 2.2, 0.2, 0.5, 5),
   hexes: response(1.28, 0.33, 6.4, 3, 1.9, 4.4),
   bell: response(1.34, 0.44, 8.2, 0.9, 1.1, 3.4),
-  quake: manual.rocket,
-  pyre: manual.sun,
-  orbit: manual.frost,
+  quake: response(1.59, 0.48, 5.2, 4.65, 1.34, 3.8),
+  pyre: response(0.82, 0.36, 2.8, 1.04, 0.95, 4.9),
+  orbit: response(0.79, 0.33, 2.7, 0.12, 0.74, 3.3),
   blades: response(0.9, 0.24, 3.4, 0.7, 1.7, 5.4),
   scythe: response(1.5, 0.42, 6.6, 1.5, 2.1, 4.2),
   meteor: response(1.65, 0.46, 8.3, 3.65, 2.8, 4),
@@ -49,8 +49,8 @@ const powers = {
   rift: response(1.06, 0.39, -5.3, 2.2, 3.9, 4.8),
   aura: response(0.62, 0.23, 2.4, 0.32, 0.61, 5),
   nova: response(1.2, 0.36, 7.6, 1.72, 0.67, 3.1),
-  lightning: manual.storm,
-  shock: manual.storm,
+  lightning: response(1.32, 0.45, 1.2, 0.81, 0.65, 6.4),
+  shock: response(1.15, 0.29, 4.2, 0.44, 0.82, 5.7),
 }
 const bite = response(1.02, 0.28, 4.4, 0.9, 0.5, 5)
 const pulse = response(1.38, 0.38, 9.1, 3.1, 0.83, 4)

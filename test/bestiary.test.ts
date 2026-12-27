@@ -1,3 +1,5 @@
+import { Recoil, releaseAccent } from '../src/characterMotion.ts'
+import { WEAPON_SPECS, type WeaponId } from '../src/combat.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
@@ -69,7 +71,7 @@ test('every breed ships a body, a readable warning and an attack it can reach wi
 })
 
 test('a run introduces every breed once, in order, before it repeats itself', () => {
-  for (const stage of [1, 2, 3]) {
+  for (const stage of [1, 2, 3, 4]) {
     let met = 0
     const order: Breed[] = []
     for (let t = 0; t < 400; t += 4) {
@@ -79,7 +81,7 @@ test('a run introduces every breed once, in order, before it repeats itself', ()
       if (!order.includes(breed)) order.push(breed)
       met |= 1 << BREEDS.indexOf(breed)
     }
-    assert.deepEqual([...order].sort(), BREEDS.filter((b) => SPECIES[b].weight).sort())
+    assert.deepEqual([...order].sort(), BREEDS.filter((b) => SPECIES[b].weight && (!SPECIES[b].native || SPECIES[b].stage === stage)).sort())
     for (let i = 1; i < order.length; i++) assert.ok(arrival(order[i], stage) >= arrival(order[i - 1], stage))
   }
   assert.equal(nextBreed(3, 1, 0, 0.5), undefined)
@@ -446,4 +448,41 @@ test('a creature waits outside until its body can be drawn, and the king keeps h
   open = true
   play(6)
   assert.ok(breeds() > 0, 'they come as soon as they can be drawn')
+})
+
+test('two native breeds per map, one Cantor per run with a sealed champion chest', () => {
+  for (const stage of [1, 2, 3, 4]) {
+    const natives = BREEDS.filter(b => SPECIES[b].native && Number.isFinite(arrival(b, stage)))
+    assert.equal(natives.length, 2)
+    assert.ok(natives.every(b => SPECIES[b].stage === stage))
+  }
+  for (let i = 0; i < 1000; i++) assert.notEqual(nextBreed(999, 4, -1, i / 1000), 'cantor')
+  const { s, e } = lair('cantor', 5, { stage: 4 })
+  shoot(s, e, 1e5, 'rifle', 'core')
+  assert.equal(s.chests.length, 1)
+  assert.equal(s.chests[0].source, 'champion')
+})
+
+test('all manual weapons drive distinct recoil on every native body, with finite death impulses', () => {
+  for (const breed of BREEDS.filter(b => SPECIES[b].native)) {
+    const profiles = new Set<string>()
+    const recoil = new Recoil()
+    for (const weapon of Object.keys(WEAPON_SPECS) as WeaponId[]) {
+      const event = blow({weapon, breed, source: weapon})
+      recoil.read(event, breed)
+      profiles.add(JSON.stringify(recoil))
+      for (const element of ['fire','electric','poison','physical','ice'] as const) {
+        const hit = {...event,element}
+        recoil.read(hit, breed)
+        const plan = planDemise(hit,SPECIES[breed],31,3)
+        releaseAccent(plan,breed)
+        assert.ok([plan.spin,plan.forward,plan.up,plan.tumble,plan.hold,...Object.values(recoil)].every(Number.isFinite))
+      }
+    }
+    assert.equal(profiles.size, Object.keys(WEAPON_SPECS).length)
+    recoil.read(blow({powerId:'lightning',element:'electric'}),breed)
+    assert.ok(recoil.reach < 0 && recoil.lock === 1)
+    recoil.read(blow({weapon:'pistol',element:'electric'}),breed)
+    assert.ok(recoil.reach > 0 && recoil.lock < 1)
+  }
 })

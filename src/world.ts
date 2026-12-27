@@ -1,3 +1,4 @@
+import { archiveInlay } from './archiveFloor.ts'
 import { DEPARTURE } from './campDeparture.ts'
 import { bindDrive } from './forgeDrive.ts'
 import { uploadBatch } from './instanceUpload.ts'
@@ -1836,8 +1837,7 @@ export class World {
     this.root.add(walls)
     this.visibleGround?.register(walls)
     if (vault) {
-      this.sigil(theme.glow, 0, 0, 9.2, 0.032)
-      this.sigil(theme.glow, 0, 0, 5.7, 0.029)
+      this.root.add(archiveInlay())
     } else {
       this.lamp(theme.glow, 35, 10, -5, 1.8, -8)
       this.lamp(theme.glow, 28, 8, 7, 1.6, 8)

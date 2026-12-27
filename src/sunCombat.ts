@@ -2,16 +2,28 @@ import { fan, cuts } from './choke.ts'
 import { Prestige } from './vaults.ts'
 import { WEAPON_SPECS, type CombatOptions, type WeaponId, type ElementId } from './combat.ts'
 import { planDemise } from './demise.ts'
-import type { Role } from './sunBody.ts'
+import type { SunEnemy } from './sunBody.ts'
 
-export const sunHealth = { cult: 68, priest: 112, king: 530 } as const
+export const sunHealth = { cult: 68, jackal: 68, priest: 112, oracle: 112, king: 530 } as const
 export const finishFraction = 0.05
-export const sunWaves: readonly (readonly Role[])[] = [
-  ['cult', 'cult', 'cult'],
-  ['priest', 'cult', 'priest', 'cult'],
-  ['king', 'cult', 'cult'],
-  ['cult', 'priest'],
+export const sunWaves: readonly (readonly SunEnemy[])[] = [
+  ['jackal', 'cult', 'cult'],
+  ['priest', 'cult', 'oracle', 'jackal'],
+  ['king', 'jackal', 'cult'],
+  ['jackal', 'oracle'],
 ]
+
+/** A highlighted annulus leaves a safe eye. The boundary uses the same radius as the warning. */
+export const SUN_EYE = 0.46
+export function sunContact(distance: number, radius: number, annulus: boolean) {
+  return distance < radius + 0.13 && (!annulus || distance > radius * SUN_EYE)
+}
+
+/** The guard commits to the warned spot, stopping within blade reach. */
+export function jackalStep(u: number, contact: number) {
+  const part = Math.max(0, Math.min(1, (u - contact + 0.24) / 0.24))
+  return part * part * (3 - 2 * part)
+}
 const dualPower = 0.9
 const twinPower = 0.75
 

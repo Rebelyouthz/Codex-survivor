@@ -27,6 +27,8 @@ export type Breed =
   | 'draugr'
   | 'visitor'
   | 'bockfot'
+  | 'vampire' | 'goatman' | 'ashguard' | 'devil'
+  | 'rimejaw' | 'frostseer' | 'veil' | 'cantor'
 
 export type Strike = {
   clip: ClipName
@@ -81,6 +83,7 @@ export interface Species {
   /** Seconds into a run, campaign stage and weight used by the spawner. */
   from: number
   stage: number
+  native?: boolean
   weight: number
   /** How many arrive together. */
   pack: number
@@ -303,7 +306,7 @@ export const SPECIES: Record<Breed, Species> = {
     pack: 1,
   },
   mothman: {
-    name: 'Mothman',
+    name: 'White Devil',
     kind: 'wing',
     height: 2.45,
     bulk: 0.95,
@@ -330,7 +333,7 @@ export const SPECIES: Record<Breed, Species> = {
       }),
       swipe({ windup: 0.5, reach: 2.2, damage: 13, rest: 0.9 }),
     ],
-    hint: 'It dives · Move across its path',
+    hint: 'Wings up · Dodge the dive sideways',
     from: 126,
     stage: 2,
     weight: 0.7,
@@ -648,6 +651,85 @@ export const SPECIES: Record<Breed, Species> = {
     weight: 0,
     pack: 1,
   },
+  vampire: common({
+    name: 'Barrow Vampire', cloth: true, body: 'quiet', height: 2.12, bulk: 0.87, armed: false,
+    walk: 'stalk', run: 'dash', hunch: -0.07, health: 57, move: 2.8, radius: 0.41,
+    tint: 0xc3acbd, glow: 0xb90031, from: 36, stage: 1, native: true, weight: 0.64, grade: 1,
+    strikes: [
+      swipe({ windup: 0.54, width: 0.78, recovery: 0.38, damage: 11 }),
+      swipe({ clip: 'pounce', shape: 'leap', windup: 0.83, recovery: 0.74, range: 4.6, reach: 4.8, width: 0.46, rest: 1.65 }),
+    ],
+    hint: 'Step across its dive, then close in',
+  }),
+  goatman: common({
+    name: 'Blackthorn Goatman', kind: 'brute', body: 'werewolf', height: 2.64, bulk: 1.12,
+    walk: 'lumber', run: 'prowl', armed: false, hunch: 0.12, health: 102, move: 1.9, radius: 0.62,
+    tint: 0xd5b18a, glow: 0xff7624, from: 68, stage: 1, native: true, weight: 0.44, grade: 2,
+    strikes: [
+      swipe({ clip: 'slam', shape: 'disc', windup: 0.9, recovery: 0.85, range: 2.8, reach: 2.08, width: 1.28, damage: 19 }),
+      swipe({ clip: 'swing', windup: 0.6, range: 2.05, reach: 2.53, width: 1.23, damage: 14 }),
+    ],
+    hint: 'Roll past its shoulders at the stamp',
+  }),
+  ashguard: common({
+    name: 'Ash Guard', body: 'skeleton', height: 2.25, bulk: 1.04, inside: 'bone',
+    walk: 'undead', hunch: 0.09, health: 65, move: 2.02, radius: 0.44,
+    tint: 0xcab785, glow: 0xffb95a, from: 26, stage: 2, native: true, weight: 0.71, grade: 1,
+    strikes: [
+      swipe({ clip: 'sword', shape: 'line', windup: 0.63, recovery: 0.44, range: 2.62, reach: 3.03, width: 0.42, damage: 14 }),
+      swipe({ clip: 'chop', windup: 0.78, recovery: 0.7, range: 1.8, reach: 2.16, width: 0.69, damage: 18 }),
+    ],
+    hint: 'Strafe the thrust, punish the chop',
+  }),
+  devil: common({
+    name: 'The Furnace Devil', kind: 'brute', body: 'reptile', height: 3.06, bulk: 1.23,
+    walk: 'giant', armed: false, hunch: 0.04, health: 137, move: 1.76, radius: 0.7,
+    tint: 0xd77a66, glow: 0xff4a17, from: 62, stage: 2, native: true, weight: 0.34, grade: 3,
+    strikes: [
+      swipe({ clip: 'scythe', windup: 0.75, recovery: 0.54, range: 2.31, reach: 2.85, width: 1.31, damage: 19 }),
+      swipe({ clip: 'slam', shape: 'disc', windup: 1.05, recovery: 1.1, range: 3.4, reach: 2.6, width: 1.52, damage: 23, rest: 1.25 }),
+    ],
+    hint: 'Draw the long slam away from cover',
+  }),
+  rimejaw: common({
+    name: 'Rimejaw', body: 'wendigo', height: 2.44, bulk: 0.82, inside: 'ichor',
+    walk: 'crawl', run: 'raptor', armed: false, hunch: 0.18, health: 74, move: 3.05, radius: 0.48,
+    tint: 0xb2dfea, glow: 0x7afff9, from: 18, stage: 3, native: true, weight: 0.69, grade: 2,
+    strikes: [
+      swipe({ clip: 'pounce', shape: 'leap', windup: 0.92, recovery: 0.64, range: 5.85, reach: 6.05, width: 0.56, damage: 16, rest: 1.55 }),
+      swipe({ clip: 'claw', windup: 0.62, range: 2.36, reach: 2.64, width: 0.63, damage: 15 }),
+    ],
+    hint: 'Leave the lane before the ice breaks',
+  }),
+  frostseer: common({
+    name: 'Whiteout Oracle', kind: 'seer', cloth: true, body: 'draugr', height: 2.36, inside: 'ichor',
+    walk: 'glide', hunch: -0.02, health: 64, move: 1.45, radius: 0.43,
+    tint: 0x9ec9fc, glow: 0x53aaff, from: 47, stage: 3, native: true, weight: 0.48, grade: 2,
+    strikes: [
+      swipe({ clip: 'cast', shape: 'volley', windup: 0.87, recovery: 0.78, range: 8.3, reach: 9.3, width: 0.19, damage: 10, rest: 2.35 }),
+    ],
+    hint: 'Circle outside the narrow ice fan',
+  }),
+  veil: common({
+    name: 'Veiled Penitent', body: 'acolyte', height: 1.89, bulk: 0.9, cloth: true,
+    walk: 'lurch', run: 'sprint', hunch: 0.13, health: 49, move: 2.54, radius: 0.4,
+    tint: 0xffaa9c, glow: 0xe44532, from: 14, stage: 4, native: true, weight: 0.6, grade: 1, pack: 2,
+    strikes: [
+      swipe({ clip: 'cut', windup: 0.49, recovery: 0.43, range: 1.46, reach: 1.88, width: 0.88, damage: 10, rest: 0.73 }),
+      swipe({ clip: 'slash', windup: 0.68, recovery: 0.59, range: 2, reach: 2.28, width: 1.13, damage: 14 }),
+    ],
+    hint: 'Separate the pair before they cut',
+  }),
+  cantor: common({
+    name: 'Cantor of the Black Mass', kind: 'seer', body: 'hexer', height: 2.85, bulk: 1.15, cloth: true,
+    walk: 'loom', hunch: -0.1, health: 230, move: 1.6, radius: 0.64,
+    tint: 0xffcc92, glow: 0xff9632, from: 72, stage: 4, native: true, weight: 0.32, grade: 4,
+    strikes: [
+      swipe({ clip: 'cast', shape: 'volley', windup: 1.1, recovery: 0.65, range: 8.5, reach: 10.1, width: 0.26, damage: 13, rest: 1.6 }),
+      swipe({ clip: 'howl', shape: 'volley', windup: 0.84, recovery: 0.86, range: 5.1, reach: 6.7, width: 0.44, damage: 15, rest: 1.8 }),
+    ],
+    hint: 'Close after the wide, burning chorus',
+  }),
 }
 
 export const BREEDS = Object.keys(SPECIES) as Breed[]
@@ -659,6 +741,7 @@ export const STANDOFF = Object.fromEntries(
 
 /** Later breeds still turn up on an easier map, only deeper into the run. */
 export const arrival = (breed: Breed, stage: number) =>
+  SPECIES[breed].native && SPECIES[breed].stage !== stage ? Infinity :
   SPECIES[breed].from + Math.max(0, SPECIES[breed].stage - stage) * 55
 
 /**
@@ -721,7 +804,7 @@ export function nextBreed(elapsed: number, stage: number, met: number, roll: num
     debut: Breed | undefined
   for (const breed of BREEDS) {
     const s = SPECIES[breed]
-    if (!s.weight || elapsed < arrival(breed, stage)) continue
+    if (!s.weight || elapsed < arrival(breed, stage) || (breed === 'cantor' && seen(met, breed))) continue
     if (!seen(met, breed) && (!debut || arrival(breed, stage) < arrival(debut, stage))) debut = breed
     total += s.weight
   }
@@ -729,7 +812,7 @@ export function nextBreed(elapsed: number, stage: number, met: number, roll: num
   let left = roll * total
   for (const breed of BREEDS) {
     const s = SPECIES[breed]
-    if (!s.weight || elapsed < arrival(breed, stage)) continue
+    if (!s.weight || elapsed < arrival(breed, stage) || (breed === 'cantor' && seen(met, breed))) continue
     left -= s.weight
     if (left <= 0) return breed
   }

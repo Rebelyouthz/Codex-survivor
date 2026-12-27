@@ -1,4 +1,5 @@
-import { Ritual, WeaponArc, locomotionRate } from './sunMotion.ts'
+import { SunCrown, type Mask } from './sunCrown.ts'
+import { Ritual, WeaponArc, contact, locomotionRate } from './sunMotion.ts'
 import * as T from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -7,6 +8,8 @@ import { mediaFile } from './media.ts'
 
 export const roles = ['cult', 'priest', 'king'] as const
 export type Role = (typeof roles)[number]
+export type SunEnemy = Role | Mask
+export const rigFor = (unit: SunEnemy): Role => unit === 'jackal' ? 'cult' : unit === 'oracle' ? 'priest' : unit
 export const moves = ['Walk', 'Run', 'Strike', 'Sweep', 'Hit', 'Fall'] as const
 export type Move = (typeof moves)[number]
 const loader = new GLTFLoader()
@@ -230,8 +233,11 @@ export class SunBody {
   private base = new T.Vector3()
   move: Move = 'Walk'
   readonly role: Role
-  constructor(asset: GLTF, role: Role) {
-    this.role = role
+  readonly unit: SunEnemy
+  readonly crown?: SunCrown
+  constructor(asset: GLTF, unit: SunEnemy) {
+    this.unit = unit
+    const role = this.role = rigFor(unit)
     const rig = clone(asset.scene)
     this.root.add(rig)
     const mesh = rig.getObjectByProperty('isSkinnedMesh', true) as T.SkinnedMesh
@@ -249,6 +255,7 @@ export class SunBody {
     })
     mesh.material = this.materials
     const get = (name: string) => mesh.skeleton.bones.find((b) => b.name.endsWith(name))!
+    if (unit === 'jackal' || unit === 'oracle') this.crown = new SunCrown(unit, get)
     this.arc = new WeaponArc(get)
     this.ritual = new Ritual(get)
     this.hips = get('Hips')
@@ -296,6 +303,7 @@ export class SunBody {
   update(dt: number, speed?: number) {
     this.arc.reset()
     this.ritual.reset()
+    this.crown?.reset()
     if (this.current && speed !== undefined && (this.move === 'Run' || this.move === 'Walk')) {
       const rate = locomotionRate(this.role, this.move, speed, this.current.getClip().duration)
       this.current.setEffectiveTimeScale(rate)
@@ -312,7 +320,9 @@ export class SunBody {
     this.root.children[0].rotation.z = impulse * 0.17
     this.root.children[0].rotation.x = -Math.abs(impulse) * 0.12
     this.ritual.apply(this.role, this.root, this.move, this.progress, dt, this.materials)
-    this.arc.sample(this.root, this.blade, this.role, this.move, this.progress)
+    const at = contact(this.unit, this.move)
+    this.crown?.pose(this.move, this.progress, at, impulse, dt)
+    this.arc.sample(this.root, this.blade, this.role, this.move, this.progress, at)
     if (this.move === 'Fall') this.root.position.addScaledVector(this.fallDrift, Math.exp(-5 * this.step) * dt)
     if (
       this.move === 'Fall' &&
@@ -380,6 +390,7 @@ export class SunBody {
     scene.add(piece)
     this.materials[i].visible = false
     if (part === 'right') piece.attach(this.blade)
+    if (part === 'head' && this.crown) piece.attach(this.crown.root)
     this.pieces.push({
       mesh: piece,
       vel: new T.Vector3(Math.sin(dir) * 2.5, 2.4, Math.cos(dir) * 2.5),
@@ -388,6 +399,7 @@ export class SunBody {
     })
   }
   dispose() {
+    this.crown?.dispose()
     this.ritual.dispose()
     this.mesh.skeleton.dispose()
     this.mixer.stopAllAction()

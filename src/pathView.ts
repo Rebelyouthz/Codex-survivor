@@ -1,3 +1,5 @@
+import { ArchiveSeals } from './archiveFloor.ts'
+import { VaultArch } from './vaultArch.ts'
 import { trailScale, trailLevels, trailGuardTicks } from './paths.ts'
 import { discovery, maxDies } from './patterns.ts'
 import { COUPLING_COST } from './spoils.ts'
@@ -217,12 +219,10 @@ export function lapidary(game: Progression, index: number, slot: 'socket' | 'sec
 export class PathView extends THREE.Group {
   private arch = new THREE.Group()
   private tablet = new THREE.Group()
-  private plates = new THREE.Group()
-  private doors: THREE.Mesh[] = []
-  private rings: THREE.Mesh[] = []
+  private plates = new ArchiveSeals()
+  private portal = new VaultArch()
   private light = new THREE.MeshBasicMaterial({ color: 0xf8d686 })
   private cold = new THREE.MeshBasicMaterial({ color: 0x78efdc })
-  private broken = new THREE.MeshBasicMaterial({ color: 0xb4472d })
   private opening = 0
   private beam = new THREE.Group()
   private pulse = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), this.light)
@@ -363,47 +363,7 @@ export class PathView extends THREE.Group {
       )
     }
     this.arch.position.set(gate.x, 0, gate.y)
-    for (const s of [-1, 1]) {
-      for (let i = 0; i < 5; i++) {
-        make(
-          this.arch,
-          hewnStone(i + 17 * s, 0.97, 0.64, 0.94, { steps: 5 }),
-          slab,
-          1.58 * s,
-          0.3 + i * 0.62,
-          0,
-        ).rotation.y = i * 0.4
-        make(this.arch, new THREE.CylinderGeometry(0.46, 0.48, 0.055, 6), brass, 1.58 * s, 0.606 + i * 0.62, 0)
-      }
-      const door = make(
-        this.arch,
-        hewnStone(102 + s, 1.51, 3.04, 0.31, { round: 0.1, bite: 0.06 }),
-        slab,
-        s * 0.7,
-        1.49,
-        0,
-      )
-      this.doors.push(door)
-      for (const a of [-1, 1])
-        make(door, new THREE.BoxGeometry(0.045, 1.45, 0.05), brass, 0, 0.47 * a, 0.16).rotation.z = s * a * 0.71
-      make(door, new THREE.BoxGeometry(0.045, 3, 0.05), this.light, -s * 0.65, 0, 0.18)
-    }
-    make(this.arch, hewnStone(412, 4.6, 0.68, 1.22, { round: 0.2 }), slab, 0, 3.17, 0)
-    make(this.arch, new THREE.OctahedronGeometry(0.34), this.cold, 0, 3.23, 0.7)
-    make(this.arch, new THREE.TorusGeometry(0.44, 0.054, 8, 24), brass, 0, 3.23, 0.7)
-    for (const sign of [-1, 1])
-      for (let i = 0; i < 4; i++) {
-        make(
-          this.arch,
-          new THREE.BoxGeometry(0.145, 0.145, 0.05),
-          brass,
-          sign * (0.7 + i * 0.32),
-          3.22,
-          0.62,
-        ).rotation.z = Math.PI / 4
-      }
-    for (let i = 0; i < 3; i++)
-      make(this.arch, new THREE.BoxGeometry(2.8, 0.08, 0.08), this.cold, 0, 0.08, 0.55 + i * 0.52)
+    this.arch.add(this.portal)
     this.tablet.position.set(handSite.x, 0, handSite.y)
     make(this.tablet, hewnStone(12, 1.8, 2.18, 0.63, { round: 0.28 }), slab, 0, 0.85, 0).rotation.z = -0.08
     make(this.tablet, new THREE.TorusGeometry(0.61, 0.034, 6, 36), brass, 0, 1, 0.36)
@@ -417,18 +377,8 @@ export class PathView extends THREE.Group {
         1.29 - 0.054 * (i - 2) ** 2,
         0.36,
       ).rotation.z = (2 - i) * 0.23
-    for (const pos of [handSite, ...seals]) {
-      const parent = pos === handSite ? this.tablet : this.plates
-      const x = pos === handSite ? 0 : pos.x,
-        z = pos === handSite ? 0 : pos.y
-      make(parent, new THREE.CylinderGeometry(0.94, 1.17, 0.18, 12), brass, x, 0.06, z)
-      const ring = make(parent, new THREE.TorusGeometry(0.85, 0.065, 6, 36), this.light, x, 0.18, z)
-      ring.rotation.x = Math.PI / 2
-      if (pos !== handSite) {
-        this.rings.push(ring)
-        make(ring, new THREE.OctahedronGeometry(0.32), this.light, 0, 0, -0.45)
-      }
-    }
+    make(this.tablet, new THREE.CylinderGeometry(0.94, 1.17, 0.18, 12), brass, 0, 0.06, 0)
+    make(this.tablet, new THREE.TorusGeometry(0.85, 0.065, 6, 36), this.light, 0, 0.18, 0).rotation.x = Math.PI / 2
     this.visible = false
   }
   sync(run: CombatSim | undefined, dt: number) {
@@ -476,20 +426,7 @@ export class PathView extends THREE.Group {
       this.pulse.position.z = (7.21 * room.beam) / 180
     }
     this.opening = room?.clear ? Math.min(1, this.opening + dt * 1.4) : 0
-    this.doors.forEach((d, i) => (d.position.x = (i ? 1 : -1) * (0.7 + 1.6 * this.opening)))
-    if (room?.archive)
-      this.rings.forEach((r, i) => {
-        r.scale.setScalar(room.ice && room.gust && room.target === i ? 2.3 : 1)
-        if (room.ice) {
-          r.children[0].visible = room.gust && room.target === i
-          r.material = r.children[0].visible ? this.light : this.cold
-          r.children[0].rotation.y += dt * (2 + room.storm / 25)
-          return
-        }
-        r.material =
-          room.glass && this.beam.visible && i === room.mirror ? this.light : room.wax[i] ? this.cold : this.broken
-        r.children[0].visible = room.wax[i]
-        r.children[0].rotation.y += dt
-      })
+    if (room) this.portal.sync(this.opening, dt)
+    if (room?.archive && !room.house) this.plates.sync(room, dt, run!.player)
   }
 }

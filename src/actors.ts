@@ -2033,7 +2033,7 @@ export class Actors {
     const x = enemy.x + rightX * side * size * 0.55
     const y = enemy.y + rightY * side * size * 0.55
     const z = enemy.z + size * 0.95
-    if (this.effects.blood > 0)
+    if (this.effects.blood > 0 && (enemy.breed ?? enemy.guise) !== 'mothman')
       this.sever(
         ENEMY_KINDS.indexOf(event.enemyKind),
         'wing',

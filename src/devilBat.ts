@@ -1,0 +1,314 @@
+import * as THREE from 'three'
+import { FLIGHT, SPECIES } from './bestiary.ts'
+import type { CombatEvent, ElementId, Enemy } from './combat.ts'
+import type { CreatureEffects } from './creatures.ts'
+import { planDemise } from './demise.ts'
+import { devilBatMesh } from './devilBatMesh.ts'
+import { batSkin } from './devilBatSkin.ts'
+import { upload, uploadBatch } from './instanceUpload.ts'
+import { meleeWarning } from './lessonAttack.ts'
+import { reaction } from './reaction.ts'
+import { dive } from './shrike.ts'
+
+const { smoothstep, damp, lerp } = THREE.MathUtils
+const element: Record<ElementId, number> = { physical: 0, fire: 1, ice: 2, poison: 3, electric: 4 }
+const LIVE = 256,
+  FALLS = 36
+const scratch = new THREE.Matrix4()
+class Flight {
+  gen = -1
+  beat = 0
+  hitTime = 0
+  recovery = 1
+  torque = 0
+  recoil = 0
+  roll = 0
+  pitch = 0
+  yaw = 0
+  bank = 0
+  size = 1
+  lost = 0
+  arm = 0
+  wrist = 0
+  fold = 0
+  jaw = 0
+  status = 0
+  at = new THREE.Vector3()
+}
+class Fall extends Flight {
+  age = 0
+  life = 0
+  landed = false
+  spin = 0
+  tumble = 0
+  spinY = 0
+  drag = 0
+  velocity = new THREE.Vector3()
+}
+
+function instance() {
+  return new THREE.InstancedBufferAttribute(new Float32Array((LIVE + FALLS) * 4), 4).setUsage(THREE.DynamicDrawUsage)
+}
+
+/** The saved breed key 'mothman' now wears the White Devil. Every wing, body
+ * and loose piece shares one indexed mesh, including the animated shadow. */
+export class DevilBats {
+  readonly mesh = new THREE.InstancedMesh(devilBatMesh(), batSkin(false), LIVE + FALLS)
+  private readonly hinges = instance()
+  private readonly temper = instance()
+  private readonly motion = instance()
+  private readonly bats = Array.from({ length: LIVE }, () => new Flight())
+  private readonly falls = Array.from({ length: FALLS }, () => new Fall())
+  private next = 0
+  constructor() {
+    const m = this.mesh
+    m.name = 'White Devil'
+    m.customDepthMaterial = batSkin(true)
+    m.geometry.setAttribute('hinges', this.hinges)
+    m.geometry.setAttribute('temper', this.temper)
+    m.geometry.setAttribute('motion', this.motion)
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    m.castShadow = m.receiveShadow = true
+    m.frustumCulled = m.visible = false
+    m.count = 0
+  }
+  begin() {
+    this.mesh.count = 0
+  }
+
+  private draw(b: Flight, warn: number, flash: number, twist: number, stride: number, fade = 0) {
+    const i = this.mesh.count
+    if (i >= LIVE + FALLS) return
+    scratch
+      .makeRotationFromEuler(turn.set(b.pitch, b.yaw, b.roll, 'YXZ'))
+      .scale(scale.setScalar(b.size))
+      .setPosition(b.at)
+    this.mesh.setMatrixAt(i, scratch)
+    this.hinges.setXYZW(i, b.arm, b.wrist, b.fold, b.jaw)
+    this.temper.setXYZW(i, warn, flash, b.status, b.lost)
+    this.motion.setXYZW(i, b.beat, twist, stride, fade)
+    this.mesh.count++
+  }
+
+  live(e: Enemy, heading: number, dt: number, visible: boolean, gore: number) {
+    const b = this.bats[e.id % LIVE]
+    const first = b.gen !== e.generation
+    if (first) {
+      b.gen = e.generation
+      b.yaw = heading
+      b.beat = (e.id * 1.73 + e.generation * 2.7) % 6.28
+      b.size = (e.bulk ?? 1) * (e.breed ? 1.16 : e.shrike ? 1.04 : 0.91 + 0.045 * Math.sin(b.beat))
+      b.hitTime = b.bank = b.lost = b.pitch = b.roll = 0
+    }
+    const torn = e.crippled || e.lostArm || 0
+    if (torn && !b.lost && !first && gore > 0) this.detach(b, torn)
+    b.lost = gore > 0 ? torn : 0
+    const down = !!torn && e.z < 0.06
+    const strike = e.strike === undefined ? undefined : SPECIES.mothman.strikes[e.strike]
+    const swoop = strike?.shape === 'leap'
+    const warning = strike
+      ? strike.windup - (swoop ? FLIGHT : 0)
+      : e.shrike
+        ? dive.warning
+        : torn
+          ? meleeWarning(false)
+          : 0.46
+    const rush = e.chargeTime || (swoop ? e.telegraph > 0 && e.telegraph <= FLIGHT : false)
+    const windup = !rush && e.telegraph > 0 ? smoothstep(1 - (e.telegraph - (swoop ? FLIGHT : 0)) / warning, 0, 1) : 0
+    const delta = Math.atan2(Math.sin(heading - b.yaw), Math.cos(heading - b.yaw))
+    b.yaw += rush || windup > 0.65 ? delta : damp(0, delta, 11, dt)
+    b.bank = damp(b.bank, THREE.MathUtils.clamp(delta * -0.53, -0.42, 0.42), 8, dt)
+    b.hitTime = Math.max(0, b.hitTime - dt)
+    const hit = b.hitTime / b.recovery
+    const kick = hit * Math.sin((1 - hit) * Math.PI * 1.6)
+    b.status = e.held > 0 ? element.ice : e.statusTime > 0 ? element[e.statusElement] : 0
+    const shock = b.status === element.electric ? 0.13 * Math.sin(b.beat * 5) : 0
+    // Strong downstroke, slower recovery. Distal joints trail the shoulder
+    // and feather back up, with an occasional short glide between beats.
+    b.beat += dt * (down ? 16 : rush ? 7 : 18 / b.size) * (b.status === element.ice ? 0.42 : 1)
+    const t = b.beat
+    const sweep = t + 0.18 * Math.cos(t)
+    const stroke = Math.sin(sweep)
+    const glide = smoothstep(Math.cos(t * 0.143), 0.74, 1) * 0.68
+    const pulse = (1 - glide) * (1 - windup)
+    const wing = 0.21 + 0.63 * stroke * pulse
+    const open = rush ? 0 : windup
+    const speed = first ? 1 : 1 - Math.exp(-22 * dt)
+    b.arm = lerp(b.arm, down ? 0.3 : rush ? 0.04 : wing + 0.57 * open + shock - 0.25 * kick, speed)
+    b.wrist = lerp(
+      b.wrist,
+      down ? -0.47 : rush ? -0.24 : 0.54 * Math.sin(sweep - 1.42) * pulse - 0.16 - 0.12 * open,
+      speed,
+    )
+    b.fold = lerp(b.fold, down ? 0.93 : rush ? 0.87 : 0.12 + 0.21 * (1 - stroke) * pulse - 0.22 * open, speed)
+    b.jaw = lerp(b.jaw, 0.1 + (rush ? 0.42 : 0.65 * open) + 0.05 * stroke + Math.abs(kick) * 0.4, speed)
+    b.roll =
+      b.bank + kick * b.torque + shock + (down ? 0.09 * stroke : torn ? -0.61 * torn : 0.055 * Math.sin(t * 0.43))
+    b.pitch = lerp(
+      b.pitch,
+      (rush ? 0.27 : down ? -0.32 : -0.09 - 0.28 * open) + 0.088 * stroke - b.recoil * kick,
+      speed,
+    )
+    b.at.set(
+      e.x,
+      e.z + (down ? 0.49 : e.breed ? 1.18 : 0.86) + (down ? 0.052 * Math.abs(stroke) : -0.082 * stroke),
+      e.y,
+    )
+    if (visible) this.draw(b, open, hit * hit * 0.64, b.torque * kick * 0.47, down ? 0.72 * stroke : 0.09 * stroke)
+    return true
+  }
+
+  hit(event: CombatEvent) {
+    const b = this.bats[(event.targetId ?? 0) % LIVE]
+    if (b.gen !== event.targetGeneration) return true
+    const a = reaction(event)
+    const side = Math.sign(event.eccentricity || Math.cos(b.beat))
+    b.torque = side * Math.min(0.99, a.turn) * (event.zone === 'arm' ? 1.5 : 0.85)
+    b.recoil = a.force * (event.zone === 'head' ? 0.61 : 0.37)
+    b.hitTime = b.recovery = a.recovery
+    return true
+  }
+
+  private drop(b: Flight) {
+    const f = this.falls[this.next++ % FALLS]
+    f.at.copy(b.at)
+    f.size = b.size
+    f.arm = b.arm
+    f.wrist = b.wrist
+    f.fold = b.fold
+    f.jaw = b.jaw
+    f.roll = b.roll
+    f.pitch = b.pitch
+    f.yaw = b.yaw
+    f.lost = b.lost
+    f.status = b.status
+    f.beat = b.beat
+    f.age = 0
+    f.life = 5
+    f.landed = false
+    return f
+  }
+
+  private detach(b: Flight, side: number) {
+    const f = this.drop(b)
+    const x = Math.cos(b.yaw) * side,
+      z = -Math.sin(b.yaw) * side
+    f.lost = side * 2
+    f.at.x += x * b.size
+    f.at.z += z * b.size
+    f.velocity.set(x * 2.4, 2.1, z * 2.4)
+    f.spin = side * 7
+    f.spinY = side * 8
+    f.tumble = 3
+    f.life = 3
+    f.drag = 5
+  }
+
+  fell(e: CombatEvent, distance: number, gore: number) {
+    const b = this.bats[(e.targetId ?? 0) % LIVE]
+    if (b.gen !== e.targetGeneration) {
+      b.at.set(e.x, Math.max(e.z, 0.94), e.y)
+      b.yaw = Math.atan2(-e.dx, -e.dy)
+      b.lost = b.pitch = b.roll = b.arm = b.wrist = b.fold = 0
+      b.size = 1
+    }
+    const plan = planDemise(e, SPECIES.mothman, (e.targetId ?? 0) * 43 + (e.targetGeneration ?? 0) * 17, distance)
+    const impulse = reaction(e)
+    const side = Math.sign(e.eccentricity || Math.cos(b.beat))
+    const fall = this.drop(b)
+    if (gore <= 0) fall.lost = 0
+    if (!b.lost && gore > 0 && (plan.slice || plan.burst || plan.finish === 'clean' || e.zone === 'arm')) {
+      this.detach(b, side)
+      fall.lost = side
+    }
+    fall.status = plan.frost ? element.ice : plan.char ? element.fire : element[e.element]
+    const push = (0.55 * plan.forward + 0.45 * impulse.velocity) / (Math.hypot(e.dx, e.dy) || 1)
+    fall.velocity.set(e.dx * push, 0.6 * plan.up + 0.4 * impulse.lift, e.dy * push)
+    fall.tumble = plan.tumble || impulse.force * 1.6
+    fall.spinY = plan.spin + side * impulse.turn
+    fall.spin = side * (fall.status === element.ice ? 0.41 : 3.6 + impulse.turn)
+    fall.drag = impulse.friction
+    if (fall.status === element.ice || plan.brittle) fall.life = 1.2
+    b.gen = -1
+    return true
+  }
+
+  finish(dt: number, fx: CreatureEffects | undefined, gore: number) {
+    for (const f of this.falls) {
+      if (!f.life) continue
+      f.age += dt
+      if (f.age >= f.life) {
+        f.life = 0
+        continue
+      }
+      const wing = Math.abs(f.lost) > 1
+      const floor = wing ? 0.1 : 0.33 * f.size
+      f.velocity.y -= (wing ? 8.7 : 15.6) * dt
+      f.at.addScaledVector(f.velocity, dt)
+      if (f.at.y <= floor) {
+        f.at.y = floor
+        if (!f.landed) {
+          f.landed = true
+          fx?.thud(f.at.x, f.at.z, wing ? 0.19 : 0.61)
+          if (gore > 0 && f.status !== element.ice) fx?.stain(f.at.x, f.at.z, wing ? 0.18 : 0.49, 'blood')
+          if (f.status === element.ice) {
+            for (let i = 0; i < 9; i++)
+              fx?.spark(f.at.x, f.at.y, f.at.z, Math.cos(i * 7) * 2, 2 + (i % 3), Math.sin(i * 7) * 2, 'ice')
+            f.life = Math.min(f.life, f.age + 0.22)
+          }
+        }
+        f.velocity.y = f.velocity.y < -2 ? -f.velocity.y * 0.19 : 0
+      }
+      const damping = Math.exp(-(f.landed ? f.drag : wing ? 1.4 : 0.84) * dt)
+      f.velocity.x *= damping
+      f.velocity.z *= damping
+      if (f.landed) {
+        f.pitch = damp(f.pitch, 0, 9, dt)
+        f.roll = damp(f.roll, Math.round(f.roll / Math.PI) * Math.PI, 10, dt)
+        f.spinY *= damping
+      } else {
+        f.roll += f.spin * dt
+        f.pitch += f.tumble * dt
+      }
+      f.yaw += f.spinY * dt
+      if (f.status !== element.ice) {
+        f.arm = damp(f.arm, f.landed ? -0.11 : 0.48, 8, dt)
+        f.wrist = damp(f.wrist, f.landed ? 0 : -0.8, 8, dt)
+        f.fold = damp(f.fold, wing ? 0 : 0.58, 5, dt)
+      }
+      this.draw(
+        f,
+        0,
+        Math.max(0, 0.8 - f.age * 6),
+        0,
+        0,
+        smoothstep(f.age, f.life - Math.min(0.8, f.life * 0.26), f.life),
+      )
+    }
+    this.mesh.visible = this.mesh.count > 0
+    if (!this.mesh.visible) return
+    uploadBatch(this.mesh)
+    upload(this.hinges, 0, this.mesh.count)
+    upload(this.temper, 0, this.mesh.count)
+    upload(this.motion, 0, this.mesh.count)
+  }
+
+  get remains() {
+    let count = 0
+    for (const f of this.falls) if (f.life) count++
+    return count
+  }
+  clear() {
+    this.begin()
+    this.mesh.visible = false
+    for (const f of this.falls) f.life = 0
+    for (const b of this.bats) b.gen = -1
+  }
+  dispose() {
+    this.mesh.material.dispose()
+    this.mesh.customDepthMaterial?.dispose()
+    this.mesh.geometry.dispose()
+  }
+}
+const turn = new THREE.Euler()
+const scale = new THREE.Vector3()

@@ -1,4 +1,5 @@
-import { characterPose,collapsePose,releaseAccent } from './characterMotion.ts'
+import { fitDetails } from './creatureDetails.ts'
+import { Recoil, characterPose, collapsePose, releaseAccent, strikePose } from './characterMotion.ts'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
@@ -19,7 +20,8 @@ import { LIMB, planDemise, stream, type Demise } from './demise.ts'
 import { bodyFile, mediaFile } from './media.ts'
 import { blend, layer, MAX_JOINTS, MotionLibrary, Pose, Skeleton, spin, swing, type ClipName } from './motion.ts'
 import { Ragdoll, WHOLE } from './ragdoll.ts'
-import { MothWings } from './mothWings.ts'
+import { reaction } from './reaction.ts'
+import { DevilBats } from './devilBat.ts'
 import { Slices } from './slices.ts'
 
 /** Who gets a new body ready for the graphics chip. Each call is one short piece of work. */
@@ -330,8 +332,10 @@ class Rig {
     })
     await work.breath()
     const near = unpack(found.near)
+    fitDetails(this.breed, near, this.segments, false)
     await work.breath()
     const far = unpack(found.far)
+    fitDetails(this.breed, far, this.segments, true)
     await work.breath()
     const source = found.near.material
     for (const t of [source.map, source.normalMap, source.roughnessMap])
@@ -521,6 +525,7 @@ class Mover {
   hitClip: ClipName = 'hitGut'
   hitAt = 9
   hitLength = 0.5
+  readonly recoil = new Recoil()
   hitWeight = 0
   hitMirror = false
   /** Springs in the creature's own frame: torso pitch and roll, head pitch and roll, tail, turn. */
@@ -659,7 +664,6 @@ class Part {
   limp = 0
   /** Age at which a boot may move it again. */
   waded = 0
-  wings = 0
   dirty = true
 }
 
@@ -720,7 +724,7 @@ export class Creatures {
   private readonly movers = Array.from({ length: BODIES }, () => new Mover())
   private readonly parts = Array.from({ length: PARTS }, () => new Part())
   private readonly shatters = Array.from({ length: SHATTERS }, () => new Shatter())
-  private readonly wings = new MothWings()
+  private readonly bats = new DevilBats()
   private nextPart = 0
   private used = 0
   private frame = 0
@@ -730,7 +734,7 @@ export class Creatures {
 
   constructor() {
     this.root.name = 'Bestiary'
-    this.root.add(this.wings.mesh)
+    this.root.add(this.bats.mesh)
     this.texture.needsUpdate = true
   }
 
@@ -743,6 +747,10 @@ export class Creatures {
     // Headless tests have no media to load.
     if (this.loading.has(breed) || this.disposed || typeof window === 'undefined') return
     this.loading.add(breed)
+    if (breed === 'mothman') {
+      this.crew?.shaders(this.bats.mesh)
+      return
+    }
     this.queue.unshift(breed)
     void this.unpackNext()
   }
@@ -813,13 +821,6 @@ export class Creatures {
       landing.rig = lap()
       const parts: THREE.Object3D[] = [...body.children],
         pictures = [...rig.textures]
-      if (breed === 'mothman') {
-        work.stop()
-        await this.wings.paint(coarse ? 160 : 256)
-        work.start()
-        parts.push(this.wings.mesh)
-        pictures.push(...this.wings.maps)
-      }
       const { crew } = this
       if (crew) {
         for (const picture of pictures) {
@@ -857,7 +858,7 @@ export class Creatures {
     }
   }
   ready(breed: Breed) {
-    return this.rigs.has(breed)
+    return breed === 'mothman' || this.rigs.has(breed)
   }
   /** Bodies a fight has asked for in vain, and since when. */
   private readonly missed = new Map<Breed, number>()
@@ -866,7 +867,7 @@ export class Creatures {
    * seconds one that is already here goes in its place.
    */
   welcome(breed: Breed, now = performance.now()) {
-    if (this.rigs.has(breed)) return true
+    if (this.ready(breed)) return true
     this.prepare(breed)
     const since = this.missed.get(breed) ?? now
     this.missed.set(breed, since)
@@ -897,11 +898,13 @@ export class Creatures {
   /** The body a foe has right now: its own, or the one that stands in until that one has arrived. */
   bodyOf(enemy: Pick<Enemy, 'id' | 'generation' | 'breed' | 'guise'>) {
     const own = enemy.breed ?? enemy.guise
+    if (own === 'mothman') return own
     return own && (this.worn(enemy.id, enemy.generation) ?? (this.rigs.has(own) ? own : undefined))
   }
   /** The body an event speaks of. */
   bodyIn(event: CombatEvent) {
     const own = event.breed ?? event.guise
+    if (own === 'mothman') return own
     return own && (this.worn(event.targetId, event.targetGeneration) ?? (this.rigs.has(own) ? own : undefined))
   }
   /** Which body to draw a foe with. One that has started with a face keeps it to the end. */
@@ -924,7 +927,7 @@ export class Creatures {
     this.heroZ = heroZ
     this.shared.clock.value = (this.shared.clock.value + dt) % 600
     for (const rig of this.rigs.values()) for (const batch of rig.batches) batch.count = 0
-    this.wings.begin()
+    this.bats.begin()
   }
 
   private claim(texels: number) {
@@ -938,6 +941,7 @@ export class Creatures {
   live(enemy: Enemy, heading: number, dt: number, visible = true, stage = 1) {
     const own = enemy.breed ?? enemy.guise
     if (!own) return false
+    if (own === 'mothman') return this.bats.live(enemy, heading, dt, visible, this.gore)
     const breed = this.wear(enemy, own, stage)
     const rig = this.rigs.get(breed)
     if (!rig || !this.library) {
@@ -979,17 +983,6 @@ export class Creatures {
     joints(rig, worldTurns, worldPoints, m.size, this.scratch)
     d.set(this.scratch.subarray(HEADER * 4, (HEADER + rig.count * 3) * 4), o + HEADER * 4)
     rig.batches[(m.open ? 2 : 0) + (far ? 1 : 0)].push(base)
-    if (breed === 'mothman')
-      this.wings.live(
-        worldTurns,
-        worldPoints,
-        rig.skeleton.rest,
-        m.size,
-        m.clock,
-        enemy.z > 0.2 ? 1 : 0.3,
-        m.striking ? 1 : 0,
-        m.flash,
-      )
     return true
   }
   private readonly scratch = new Float32Array(ROW)
@@ -1291,6 +1284,7 @@ export class Creatures {
       blend(pose, take, w * whole, 0, 1)
       blend(pose, take, w, 1, 16)
       blend(pose, take, w * whole, 16)
+      if (species.native) strikePose(pose, rig.breed, m.strikeClip, m.strikeAt, clips[m.strikeClip].contact, m.strikeMirror, w)
       if (rig.armed && light !== true) this.drive(pose, m, w, enemy.breed ? 0.7 : 1)
     }
     if (m.hitAt < m.hitLength && m.hitWeight > 0) {
@@ -1298,10 +1292,11 @@ export class Creatures {
       const w = m.hitWeight * smoothstep(u, 0, 0.08) * (1 - smoothstep(u, 0.45, 1))
       layer(
         pose,
-        library.sample(m.hitClip, m.hitAt * 1.15, poseB, m.hitMirror),
+        library.sample(m.hitClip, u * (m.hitClip === 'stagger' ? .79 : .5), poseB, m.hitMirror),
         library.sample(m.hitClip, 0, poseC, m.hitMirror),
         w,
       )
+      m.recoil.pose(pose, u, w)
     }
     const s = m.spring
     swing(pose, 1, 15, 0, 0, 1, s[0] * 0.5)
@@ -1499,6 +1494,7 @@ export class Creatures {
 
   /** React to a hit that did not kill. */
   hit(event: CombatEvent) {
+    if ((event.breed ?? event.guise) === 'mothman') return this.bats.hit(event)
     const m = event.targetId === undefined ? undefined : this.movers[event.targetId % BODIES]
     if (!m?.breed || m.generation !== event.targetGeneration) return false
     const rig = this.rigs.get(m.breed)
@@ -1516,7 +1512,8 @@ export class Creatures {
       m.hitClip = event.zone === 'head' ? 'hitHead' : heavy ? 'stagger' : event.zone === 'arm' ? 'hitSide' : 'hitGut'
       m.hitMirror = (event.eccentricity ?? 0) < 0 !== fract(seed) > 0.82
       m.hitAt = 0
-      m.hitLength = heavy ? 0.72 : 0.44
+      m.recoil.read(event, rig.breed)
+      m.hitLength = m.recoil.seconds
       m.hitWeight = clamp(0.45 + force * 0.55, 0, 1) * (rig.species.height > 2.6 ? 0.6 : 1)
     }
     const c = Math.cos(m.yaw),
@@ -1537,8 +1534,7 @@ export class Creatures {
   }
 
   private force(event: CombatEvent) {
-    if (event.powerId)
-      return event.powerId === 'quake' ? 1.15 : event.powerId === 'ravens' || event.powerId === 'totem' ? 0.4 : 0.8
+    if (event.powerId) return reaction(event).force * 0.7
     if (event.source === 'pool') return 0.12
     switch (event.weapon) {
       case 'sunspike':
@@ -1700,7 +1696,7 @@ export class Creatures {
     part.plane.fill(0)
     part.caps.fill(0)
     part.side = 1
-    part.age = part.dissolve = part.next = part.bleeding = part.wings = 0
+    part.age = part.dissolve = part.next = part.bleeding = 0
     part.life = coarse ? 7 : 10
     part.finish = 0
     part.grit = 0.03
@@ -1744,6 +1740,7 @@ export class Creatures {
   /** Begin a death. Returns false when this creature has no body here. */
   fell(event: CombatEvent, distance: number) {
     const breed = this.bodyIn(event)
+    if (breed === 'mothman') return this.bats.fell(event, distance, this.gore)
     const rig = breed && this.rigs.get(breed)
     if (!breed || !rig || !this.library) return false
     const id = (event.targetId ?? 0) % BODIES
@@ -1795,13 +1792,13 @@ export class Creatures {
     part.frostTo = Math.max(part.frostTo, plan.frost)
     part.venomTo = Math.max(part.venomTo, plan.venom)
     part.shock = plan.shock
-    part.wings = breed === 'mothman' ? 1 : 0
     part.ragdoll.start(rig.skeleton, worldTurns, worldPoints, m.size, WHOLE, 0, 0, 0, rig.species.bulk)
     part.ragdoll.friction = plan.slide
     if (m.lostArm) part.ragdoll.keep(part.ragdoll.mask & ~AWAY[m.lostArm > 0 ? 3 : 2][0][1])
     if (m.lostLeg) part.ragdoll.keep(part.ragdoll.mask & ~AWAY[m.lostLeg > 0 ? 5 : 4][1][1])
     // The first jolt always follows the shot.
-    const jolt = 0.6 + this.force(event)
+    const impulse = reaction(event)
+    const jolt = (0.6 + this.force(event)) * (0.8 + 0.05 * Math.abs(impulse.velocity))
     const node =
       event.zone === 'head'
         ? 3
@@ -1814,7 +1811,7 @@ export class Creatures {
               ? 11
               : 14
             : 1
-    part.ragdoll.push(node, part.dx * jolt * 2.6, 0.5, part.dz * jolt * 2.6, 0.3)
+    part.ragdoll.push(node, part.dx * jolt * 2.6, 0.14 + 0.36 * impulse.lift, part.dz * jolt * 2.6, 0.3)
     m.generation = -1
     this.splash(rig, at, m, event, 1.1)
     if (plan.char > 0.4) for (let i = 0; i < 3; i++) this.effects?.smoke(m.x, m.size * (0.3 + 0.25 * i), m.y, 0.5)
@@ -1881,7 +1878,7 @@ export class Creatures {
       if (part.active) this.draw(part)
     }
     for (const rig of this.rigs.values()) for (const batch of rig.batches) batch.flush()
-    this.wings.flush()
+    this.bats.finish(step, this.effects, this.gore)
     if (this.used) {
       this.texture.clearUpdateRanges()
       for (const [start, count] of uploadRows(this.used)) this.texture.addUpdateRange(start, count)
@@ -2219,8 +2216,6 @@ export class Creatures {
       piece.from[0] = at
       for (const l of [1, 2, 3]) this.hide(part, l)
       for (const l of [4, 5]) this.hide(piece, l)
-      piece.wings = part.wings
-      part.wings = 0
       for (let i = 8; i < 32; i++) piece.caps[i] = part.caps[i]
     } else {
       const [away, lost] = AWAY[limb][Math.min(3, Math.floor(at * 4))]
@@ -2640,13 +2635,11 @@ export class Creatures {
     if (shatter) d.set(shatter.cells.subarray(0, rig.segments.length * 12), o + (HEADER + rig.count * 3) * 4)
     const far = Math.hypot(ragdoll.p[3] - this.heroX, ragdoll.p[5] - this.heroZ) > this.detail
     rig.batches[far ? 3 : 2].push(base)
-    if (part.wings)
-      this.wings.dead(ragdoll.turns, ragdoll.points, rig.skeleton.rest, part.size, part.age, part.dissolve, part.char)
   }
 
   /** Number of bodies and loose parts on the ground, for the diagnostics. */
   get remains() {
-    let n = 0
+    let n = this.bats.remains
     for (const p of this.parts) if (p.active) n++
     return n
   }
@@ -2666,8 +2659,7 @@ export class Creatures {
         batch.count = 0
         batch.flush()
       }
-    this.wings.begin()
-    this.wings.flush()
+    this.bats.clear()
   }
 
   dispose() {
@@ -2675,7 +2667,7 @@ export class Creatures {
     this.root.removeFromParent()
     for (const rig of this.rigs.values()) rig.dispose()
     this.rigs.clear()
-    this.wings.dispose()
+    this.bats.dispose()
     this.texture.dispose()
   }
 }

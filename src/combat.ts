@@ -2646,7 +2646,7 @@ export class CombatSim {
     const temper = pickTemper(this.fortune(), this.lastTemper)
     const bearing = this.fortune() * TWO_PI
     // From the second minute on it can be one of the hunted creatures.
-    const breeds = BREEDS.filter((b) => b !== 'king' && (this.met >> BREEDS.indexOf(b)) & 1)
+    const breeds = BREEDS.filter((b) => b !== 'king' && b !== 'cantor' && (this.met >> BREEDS.indexOf(b)) & 1)
     const roll = this.fortune()
     const breed = this.elapsed > 100 && roll < 0.6 ? breeds[Math.floor((roll / 0.6) * breeds.length)] : undefined
     const kind: EnemyKind = breed ? SPECIES[breed].kind : roll > 0.8 ? 'brute' : 'grunt'
@@ -8046,6 +8046,8 @@ export class CombatSim {
   }
 
   private castVolley(e: Enemy, s: Strike, x: number, y: number) {
+    const ice = e.breed === 'frostseer'
+    const fire = e.breed === 'cantor'
     const shots = 5
     const size = 0.16
     const bearing = Math.atan2(y, x)
@@ -8053,7 +8055,7 @@ export class CombatSim {
       const lane = i - (shots - 1) / 2
       const px = Math.cos(bearing + lane * s.width),
         py = Math.sin(bearing + lane * s.width)
-      const speed = 5.6 - Math.abs(lane) * 0.4
+      const speed = (ice ? 6.35 : fire && s.clip === 'howl' ? 4.85 : 5.6) - Math.abs(lane) * 0.4
       this.spawnProjectile(
         e.x + px * e.radius,
         e.y + py * e.radius,
@@ -8064,7 +8066,7 @@ export class CombatSim {
         s.damage * BALANCE.shots,
         false,
         'enemy',
-        'electric',
+        ice ? 'ice' : fire ? 'fire' : 'electric',
         size,
         // Every lane ends where its warning does.
         (s.reach - e.radius - size) / speed,
@@ -8987,7 +8989,7 @@ export class CombatSim {
       this.spawnPickup(enemy.x, enemy.y, 'health', 12, dx, dy, force * 0.5)
     }
     if (supply > 0.84) this.refillAmmo(0.08 + 0.07 * this.pathRank('stock', 'p5'))
-    const chest: ChestSource | undefined = enemy.temper
+    const chest: ChestSource | undefined = enemy.temper || enemy.breed === 'cantor'
       ? 'champion'
       : enemy.breed === 'king'
         ? 'king'
