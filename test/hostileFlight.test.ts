@@ -115,3 +115,28 @@ test('spit travels as one tumbling, volume preserving sac over the original arc'
     assert.ok(Math.abs(matrix.determinant()-1)<1e-5)
   }
 })
+
+test('the forged cap points downrange and a cold slug keeps a smaller halo than an enchanted round', t => {
+  const actors = new Actors(new Scene())
+  t.after(() => actors.dispose())
+  const sim = new CombatSim()
+  const mesh = actors['hostileRounds'], light = actors['flares']
+  const shot = sim['spawnProjectile'](1,2,.75,.6,.8,6,12,false,'enemy','physical',.16,2,1)!
+  shot.emitter = 'quiet'
+  const m = new Matrix4()
+  actors['drawProjectiles'](sim,false)
+  assert.equal(mesh.count,2)
+  mesh.getMatrixAt(1,m)
+  const cap = new Vector3().setFromMatrixPosition(m).sub(new Vector3(shot.x,shot.z+.08,shot.y))
+  assert.ok(cap.length() < shot.radius)
+  assert.ok(cap.normalize().dot(new Vector3(.6,0,.8)) > .99999)
+  light.getMatrixAt(0,m)
+  const cold = m.determinant()
+  mesh.count = light.count = 0
+  shot.element = 'electric'
+  actors['drawProjectiles'](sim,false)
+  assert.equal(mesh.count,2)
+  assert.equal(light.count,1)
+  light.getMatrixAt(0,m)
+  assert.ok(m.determinant() > cold)
+})

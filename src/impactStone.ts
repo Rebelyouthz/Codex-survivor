@@ -60,55 +60,89 @@ function relief() {
 const tau = Math.PI*2
 const noise = (i:number) => .5+.5*Math.sin(i*37.7+Math.sin(i*2.7)*3.1)
 export function impactBasin() {
-  const {tri, finish} = relief()
-  const strips:Point[][] = []
-  // Continuous ragged rim, shadow under the raised edge, transparent ejecta.
-  const count = 48
-  for (let i=0;i<count;i++) {
-    const a = i*tau/count, r = .941 + noise(i)*.067 + .042*Math.sin(3*a)+.026*Math.cos(7*a)
-    const cut = noise(i+17), lit = (.051+.05*Math.cos(a+.6))*(.36+.84*noise(i*2))
-    const p = (d:number,y:number,shade:number,heat:number,alpha=1):Point =>
-      [r*d*Math.cos(a),y,r*d*Math.sin(a),shade,heat,alpha]
-    strips.push([
-      p(0,.002,.013,.105),p(.33+.086*cut,.006,.014,.025+.071*cut),
-      p(.55+.032*cut,.018,.021,.017),p(.66+.038*cut,.045+.078*cut,.029+lit,.012),
-      p(.736+.05*cut,.021,.021+.036*cut,.002,.93),p(.823+.036*cut,.009,.012,0,.68),
-      p(.966+.14*cut,0,.032,0,0),
-    ])
+  // Adjacent facets use the very same rim and vein vertices. Separate turns
+  // on the floor, lip and apron keep the impact from looking like a sunburst.
+  const pos:number[] = [], color:number[] = [], heat:number[] = [], faces:number[] = []
+  function point(x:number,y:number,z:number,shade:number,ember:number,alpha=1) {
+    pos.push(x,y,z)
+    color.push(shade,shade*.91,shade*.82,alpha)
+    heat.push(ember)
+    return heat.length-1
   }
+  const count = 39, step = tau/count
+  const centre = point(-.023,.002,.034,.011,.13)
   for (let i=0;i<count;i++) {
-    const a=strips[i],b=strips[(i+1)%count]
-    for (let n=0;n<a.length-1;n++) {
-      if(n) tri(a[n],a[n+1],b[n])
-      tri(b[n],a[n+1],b[n+1])
+    const a = i*step, r = .94+.067*noise(i)+.046*Math.sin(3*a)+.035*Math.cos(7*a)
+    const cut = noise(i+17), lit = (.055+.05*Math.cos(a+.6))*(.21+1.1*noise(i*2))
+    const ring = (d:number,turn:number,y:number,shade:number,ember:number,alpha=1) =>
+      point(r*d*Math.cos(a+step*turn),y,r*d*Math.sin(a+step*turn),shade,ember,alpha)
+    const k = ring(.19+.13*noise(i*3),.4,.005,.009+.019*noise(i+9),.022+.027*cut)
+    ring(.47+.09*cut,-.24,.015,.013+.012*noise(i+8),.013+.011*noise(i+22))
+    ring(.643+.069*cut,.09,.047+.089*cut,.025+lit,.003)
+    ring(.731+.052*cut,.29,.031,.013+.047*noise(i+18),.001,.96)
+    ring(.824+.041*cut,.03,.008,.009,0,.7)
+    ring(.912+.183*cut,-.07,0,.025,0,0)
+    const next = 1 + ((i+1)%count)*6
+    faces.push(centre,k,next)
+    for (let n=0;n<5;n++) {
+      const l = k+n, b = next+n
+      faces.push(l,l+1,b,b,l+1,b+1)
     }
-    // Rubble casts short occlusion pockets along the blasted side of the rim.
-    if (i%3!==0) {
-      const t = (i+noise(i+1))*tau/count, d = .66+noise(i+35)*.2
-      const x = Math.cos(t)*d, z = Math.sin(t)*d
-      const w = .007+.043*noise(i*4.6), c = .038+.047*noise(i*7.2)
-      const top:Point=[x,.044+w*2.7,z,c*1.6,.01,1]
-      const l:Point=[x-w,.023,z-w,.02,0,1], r:Point=[x+w,.035,z-w*.42,c,0,1]
-      const heel:Point=[x+w*.37,.026,z+w*1.4,.024,0,1]
-      tri(l,top,heel)
-      tri(heel,top,r)
-      tri(r,top,l)
-    }
-    // Hairline lava veins run up the inner wall and die before the crest.
-    if (i%5 !== 0) continue
-    let x = 0, z = 0
+  }
+
+  // Shallow chunks of the broken lip, each split along a different fault.
+  // Their lower faces meet the scorched verge and cast a short dark foot.
+  for (let i=0;i<16;i++) {
+    const t = (i+.74*noise(i+1))*tau/16, d = .66+noise(i+35)*.19
+    const x = Math.cos(t)*d, z = Math.sin(t)*d
+    const w = .014+.058*noise(i*4.6), c = .038+.061*noise(i*7.2)
+    const rx = w*Math.cos(t), rz = w*Math.sin(t)
+    const length = .59+.92*noise(i+28)
+    const a = point(x+.52*rx-length*rz,.044+w*1.12,z+.52*rz+length*rx,c*1.6,.005)
+    const b = point(x-.5*rx+.61*rz,.031+w*.9,z-.5*rz-.61*rx,c*.8,.003)
+    const l = point(x-1.6*rz-rx,.023,z+1.6*rx-rz,.012,0)
+    const r = point(x+1.35*rz-rx,.028,z-1.35*rx-rz,c,.005)
+    const tip = point(x+1.5*rx,.009,z+1.5*rz,.013,0)
+    faces.push(l,a,tip,tip,a,b,b,a,l,b,r,tip,l,b,r)
+  }
+
+  // Continuous, forked faults laid over the inner wall. The hot centre of
+  // each strip cools into a dark seam; the outer ejecta never glows.
+  for (let i=0;i<8;i++) {
+    const a = i*tau/8+.42*noise(i+21)
+    const run = .29+.29*noise(i+6)
+    const s = Math.sin(a), c = Math.cos(a)
     for (let k=0;k<4;k++) {
-      const t = (i+noise(i+k)*2.8)*tau/count
-      const d = .096 + k*(.127+.015*noise(i-k)), w = .018-.0037*k
-      const y = .011+.017*(k/4)**2
-      const nx = Math.cos(t)*d, nz = Math.sin(t)*d
-      const e = .47+.38*noise(i*k)
-      const dx=w*Math.sin(t),dz=w*Math.cos(t)
-      tri([x+dx,y,z-dz,.028,e,1],[x-dx,y,z+dz,.028,e,1],[nx,y+.002,nz,.022,e*.7,1])
-      x = nx; z = nz
+      const d = run*.25*k
+      const kink = k ? (.5-noise(5*i+k))*.137 : 0
+      const width = (.026-.005*k)*(.55+.55*noise(i+k))
+      const x = c*d - s*kink - .027, z = s*d + c*kink + .036
+      const y = .008+.047*d*d
+      const l = point(x-width*s,y,z+width*c,.01,.014)
+      point(x,y+.002,z,.003,(.65+.54*noise(i*5+k))*(1-.17*k))
+      point(x+width*s,y,z-width*c,.01,.014)
+      if (k) for (let n=l;n<l+2;n++) faces.push(n-3,n-2,n,n,n-2,n+1)
+    }
+    const tip = point(c*run-.027,.027,s*run+.036,.01,.02)
+    faces.push(tip-3,tip-2,tip,tip-2,tip-1,tip)
+
+    const flank = i%2 ? 1 : -1
+    const root = tip-5, b = run*.64, bend = (.057+.061*noise(i+13))*flank
+    const elbow = point(c*b-s*bend,.02,s*b+c*bend,.006,.42)
+    const toe = point(c*b*.89-s*bend,.02,s*b*.89+c*bend,.01,.02)
+    faces.push(root,root-flank,elbow,root-flank,elbow,toe)
+    if (i%3===0) {
+      const end = point(c*run*.83-s*bend*1.43,.026,s*run*.83+c*bend*1.43,.01,.014)
+      faces.push(elbow,toe,end)
     }
   }
-  return finish()
+  const mesh = new BufferGeometry()
+  mesh.setAttribute('position',new Float32BufferAttribute(pos,3))
+  mesh.setAttribute('color',new Float32BufferAttribute(color,4))
+  mesh.setAttribute('seam',new Float32BufferAttribute(heat,1))
+  mesh.setIndex(faces)
+  mesh.computeBoundingSphere()
+  return mesh
 }
 
 export function fallingStone() {

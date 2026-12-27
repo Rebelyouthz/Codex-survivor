@@ -8,9 +8,12 @@ function powerFor(p: Projectile) {
   if (id === 'sun') return 10
   if (id === 'storm' || id === 'prism') return 8.5
   if (id === 'frost' || p.element !== 'physical') return 6.5
-  if (id === 'machineGun') return 3.4
+  // Plain shafts pick up light from their surroundings. An enchanted or
+  // primed tip and one tracer in each group of three remain luminous.
+  if (id === 'longbow' || id === 'crossbow' || id === 'harpoon') return p.primed ? 2.4 : 0
+  if (id === 'machineGun') return p.id % 3 === 0 ? 3.4 : 1.05
   if (id === 'rifle') return 3
-  if (id === 'shotgun') return 1.45
+  if (id === 'shotgun' || id === 'blunderbuss') return p.id % 3 === 0 ? 1.45 : .62
   return id === 'smg' ? 1.2 : 1.9
 }
 

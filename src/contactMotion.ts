@@ -52,6 +52,7 @@ function buckle(p: Pose, side: number, bend: number) {
 export class ContactMotion {
   load: Load = 'other'
   reflex: Reflex = 'plain'
+  cut: CombatEvent['bladeCut']
   zone: HitZone = 'core'
   side = 1
   along = 0
@@ -71,6 +72,8 @@ export class ContactMotion {
       ? 1 : Math.sign(e.eccentricity || -across || Math.cos(seed * 19)) || 1
     this.zone = e.zone
     this.load = load(e)
+    this.cut = this.load === 'edge' && e.weapon === 'katana'
+      ? e.bladeCut || (e.source === 'launch' ? 'rising' : undefined) : undefined
     this.reflex = electricRound(e) ? 'current' : e.element === 'electric' ? 'arc'
       : e.element === 'ice' ? 'cold' : e.element === 'fire' ? 'heat' : 'plain'
     this.through = !!e.perforated || e.exitX !== undefined
@@ -102,6 +105,8 @@ export class ContactMotion {
   // The same captured fall may be picked for different weapons. A
   // broad volley tips the whole mass sooner, a single dart briefly pins it.
   get pace() {
+    if (this.cut === 'stab') return .88
+    if (this.cut === 'spin' || this.cut === 'plunge') return 1.12
     return this.load === 'scatter' ? .86 + .42 * this.transfer : this.load === 'shaft' ? .88 : 1
   }
 
@@ -180,8 +185,32 @@ export class ContactMotion {
       swing(p, 4, 5, 0, 1, 0, .27 * twist * (kick - pull))
       if (struck > .18) swing(p, arm, arm + 3, 0, 0, 1, -.23 * kick)
     } else if (this.load === 'edge') {
-      swing(p, 2, 15, 0, 1, 0, -.48 * twist * pull)
-      swing(p, 4, 5, 0, 1, 0, .34 * twist * kick)
+      // Follow the blade through the struck side. The simulation owns
+      // vertical travel, so the launch and plunge only shape the joints.
+      if (this.cut === 'stab') {
+        // A short stop at the point, then the ribs close over it.
+        swing(p, 2, 15, 0, 0, 1, this.along * (.32 * pull - .16 * kick))
+        swing(p, 2, 15, 1, 0, 0, this.across * (.18 * kick - .27 * pull))
+        if (struck > .37) swing(p, arm + 1, arm + 3, 0, 0, 1, .52 * pull)
+      } else if (this.cut === 'rising') {
+        swing(p, 2, 15, 0, 0, 1, .29 * kick)
+        swing(p, 4, 5, 0, 0, 1, .24 * kick - .18 * pull)
+        if (struck > .18) swing(p, arm, arm + 3, 1, 0, 0, -side * .46 * pull)
+      } else if (this.cut === 'plunge') {
+        swing(p, 1, 15, 0, 0, 1, -.28 * kick)
+        swing(p, 2, 15, 1, 0, 0, side * .24 * pull)
+        if (leg > .47) buckle(p, side, .39 * kick)
+      } else {
+        const spin = this.cut === 'spin'
+        const turn = spin ? .92 : this.cut === 'draw' ? .68 : .48
+        swing(p, 2, 15, 0, 1, 0, -turn * twist * pull)
+        swing(p, 4, 5, 0, 1, 0, .34 * twist * kick)
+        if (spin && other > .18) swing(p, free, free + 3, 0, 1, 0, .51 * twist * pull)
+        if (this.cut === 'crosscut') {
+          swing(p, 3, 15, 1, 0, 0, side * (.28 * kick - .18 * pull))
+          if (struck > .18) swing(p, arm, arm + 3, 0, 1, 0, side * .48 * kick)
+        }
+      }
     }
     if (this.reflex === 'current') {
       // A round discharges locally. A short second catch at the joint
@@ -212,6 +241,9 @@ export class ContactMotion {
         // The entire shoulder girdle opens before the hands collapse.
         swing(p, 2, 15, 0, 0, 1, -.28 * this.along * pull)
         if (other > .18) swing(p, free, free + 3, 1, 0, 0, side * .52 * pull)
+      } else if (this.cut === 'stab' || this.cut === 'plunge') {
+        // The far leg gives way a beat after the wounded knee.
+        if (to[side > 0 ? 4 : 5] > .47) buckle(p, -side, .41 * drop)
       } else if (this.load === 'bullet' && struck > .18) {
         swing(p, arm, arm + 3, 0, 0, 1, -.34 * pull)
       }

@@ -30,7 +30,8 @@ class Hull {
       for (let i=0; i<n; i++) {
         const theta = 2*Math.PI*i/n
         const hi = Math.max(0, Math.sin(theta+.55))
-        this.vertex(Math.cos(theta)*radius,Math.sin(theta)*radius,-back,paint,.56+.52*hi+.53*hi**8)
+        const rim = Math.max(0,-Math.cos(theta-.41))
+        this.vertex(Math.cos(theta)*radius,Math.sin(theta)*radius,-back,paint,.32+.61*hi+.98*hi**10+.33*rim**9)
         if (!j) continue
         const a = start + i, b = start + (i+1)%n
         if (profile[j-1][1]) this.index.push(a-n,a,b-n)
@@ -86,12 +87,14 @@ function arrow(head: 'field'|'barbed'|'broad'|'bodkin'|'lance') {
 }
 
 function round(head: 'jacket'|'ap'|'hollow'|'soft') {
-  const nose: Station[] = head === 'ap' ? [[0,0,silver],[.38,.72,pewter],[.52,.94,dark]]
-    : head === 'hollow' ? [[.19,0,dark],[0,.49,dark],[0,.84,brass],[.27,1,bronze]]
-    : head === 'soft' ? [[0,0,pewter],[.04,.61,silver],[.23,.87,oxide],[.34,1,brass]]
-    : [[0,0,glint],[.1,.59,brass],[.35,1,bronze]]
-  return new Hull().turned(7,[...nose,[.66,1,brass],[.72,.96,bronze],[.79,1,brass],
-    [.94,.93,bronze],[1,.84,fire],[1,0,glint]]).finish()
+  // Steel penetrator, recessed hollow point, exposed lead and jacketed
+  // ogive. A rolled groove separates the bearing surface and the hot base.
+  const nose: Station[] = head === 'ap' ? [[0,0,silver],[.33,.68,pewter],[.51,.91,dark]]
+    : head === 'hollow' ? [[.18,0,0x151218],[0,.53,oxide],[0,.78,glint],[.25,1,bronze]]
+    : head === 'soft' ? [[0,0,pewter],[.045,.65,silver],[.19,.86,dark],[.33,1,oxide]]
+    : [[0,0,glint],[.084,.51,brass],[.38,.98,bronze]]
+  return new Hull().turned(7,[...nose,[.63,1,0xf5a559],[.7,.9,0x602718],[.755,1,brass],
+    [.91,1,bronze],[1,.79,oxide],[1,0,glint]]).finish()
 }
 
 function rocket() {
@@ -150,11 +153,13 @@ export function tracerGeometry() {
   const g = new BufferGeometry(), pos:number[] = [], rgb:number[] = [], index:number[] = []
   for (let i=0;i<3;i++) {
     const theta = Math.PI*i/3
-    for (const [back, width, alpha] of [[.035,.52,.52],[.19,1,1],[.51,.7,.41],[1,.18,0]]) {
+    // The white-hot ridge hugs the jacket. After it passes, the glow
+    // drops off much faster than the remaining streak length.
+    for (const [back, width, alpha, light] of [[.035,.36,.25,1],[.22,.84,.96,1.34],[.48,.57,.37,.79],[1,.055,0,.32]]) {
       const k = pos.length/3
       for (let j=-1;j<=1;j++) {
         pos.push(width*j*Math.cos(theta),width*j*Math.sin(theta),-back)
-        rgb.push(1,1,1,j===0 ? alpha : 0)
+        rgb.push(light,light,light,j===0 ? alpha : 0)
       }
       if (back>.035) for (let n=k;n<=k+1;n++) index.push(n-3,n-2,n,n,n-2,n+1)
     }

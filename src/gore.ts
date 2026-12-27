@@ -52,10 +52,10 @@ export function atlas() {
     const steps = 22
     for (let k = 0; k < steps; k++) {
       const t = (k / steps) * reach
-      const spread = side * (0.045 + 0.4 * t) + Math.sin(t * 13 + i * 2.1) * 0.014
+      const spread = side * (0.014 + 0.43 * t) + Math.sin(t * 13 + i * 2.1) * 0.014
       // Ligaments pinch before they part, so the threads never read as brush strokes.
       const pinch = 0.55 + 0.45 * Math.sin(t * (26 + i * 3) + i)
-      const thick = (0.052 - 0.036 * (t / reach)) * pinch
+      const thick = (0.052 - 0.036 * (t / reach)) * pinch * Math.min(1, .34 + t * 9)
       if (thick > 0.009) drop(0, 0.5 + spread, 0.05 + t, thick, thick * 1.7, 0.8)
     }
     drop(0, 0.5 + side * (0.06 + 0.4 * reach), 0.08 + reach, 0.02 + r() * 0.02, 0.03 + r() * 0.03, 1.5)
@@ -92,13 +92,17 @@ export function atlas() {
   r = noise(23)
   for (let i = 0; i < 15; i++) {
     const u = 0.17 + (i / 14) * 0.66 + (r() - 0.5) * 0.04
-    const wide = 0.018 + r() * 0.034
+    // The part carrying the body weight smears together. The edges break
+    // into threads, with gaps at different points along the slide.
+    const pressure = 1 - Math.abs(u - .5) * 2.8
+    const wide = .022 + r() * .028 + .046 * pressure
     const phase = r() * 6.283
     const wet = 0.45 + r() * 0.5
     for (let k = -2; k < 34; k++) {
       const v = k / 32
-      const pulse = 0.72 + 0.28 * Math.sin(v * 6.283 * (1 + (i % 3)) + phase)
-      drop(2, u + Math.sin(v * 6.283 + phase) * 0.012, v, wide * pulse, 0.07, wet * 0.62)
+      const pulse = .65 + .35 * Math.sin(v * 6.283 * (1 + (i % 3)) + phase)
+      const track = u + Math.sin(v * 6.283 + phase) * .026
+      drop(2, track, v, wide * pulse, .062, wet * (.3 + .46 * pressure) * (.44 + .56 * pulse))
     }
   }
   // Pool: one body of blood with a slow, lobed shore.
@@ -108,9 +112,9 @@ export function atlas() {
       d = Math.sqrt(r()) * 0.25
     drop(3, 0.5 + Math.cos(a) * d, 0.5 + Math.sin(a) * d * 0.92, 0.1 + r() * 0.09, undefined, 0.5)
   }
-  for (let i = 0; i < 9; i++) {
-    const a = r() * 6.283
-    drop(3, 0.5 + Math.cos(a) * 0.36, 0.5 + Math.sin(a) * 0.36, 0.02 + r() * 0.035, undefined, 1.2)
+  for (let i = 0; i < 16; i++) {
+    const a = r() * 6.283, d = .29 + r() * .16
+    drop(3, .5 + Math.cos(a) * d, .5 + Math.sin(a) * d, .01 + r() * .037, undefined, 1.2)
   }
   const data = new Uint8Array(field.length)
   for (let i = 0; i < field.length; i++) data[i] = Math.round(255 * (1 - Math.exp(-field[i]! * 0.9)))
@@ -125,7 +129,7 @@ attribute vec4 tone;    // colour, seed
 uniform float now;
 varying vec2 vUv;
 varying vec4 vTone;
-varying vec3 vAge;      // age share, flight, thickness of the sheet
+varying vec3 vAge;      // age share, cast curvature (0 on ground), thickness of the sheet
 varying vec3 vEye;
 #include <fog_pars_vertex>
 void main() {
@@ -141,18 +145,25 @@ void main() {
   }
   float mirror = fract(tone.w * 7.31) > .5 ? 1. : -1.;
   vUv = vec2((throwBy.w + .5 + position.x * mirror * .985) / ${COLUMNS}., clamp(position.y, .004, .996));
-  vec3 along = normalize(vec3(throwBy.x, 0., throwBy.y));
+  // write() normalises the ground axis once per impact.
+  vec3 along = vec3(throwBy.x, 0., throwBy.y);
   vec3 world;
+  float arcShape = 0.;
   if (sheet.w > 0.) {
     // In the air: shoots out fast, stalls, and sags under its own weight.
-    float out_ = 1. - pow(1. - min(1., share * 1.25), 3.);
+    float rest = max(0., 1. - share * 1.25);
+    float out_ = 1. - rest * rest * rest;
+    // Curl as the leading beads separate. Keep the centre of each jet
+    // distinct even in a burst that shares a single point of impact.
+    arcShape = 1. + (tone.w - .5) * (.22 + .76 * out_);
+    vTone.w += .13 * out_;
     vec3 dir = normalize(along + vec3(0., throwBy.z, 0.));
     float reach = sheet.y * (.22 + .78 * out_);
     vec3 origin = place.xyz + dir * sheet.y * .34 * out_ * share;
     vec3 at = origin + dir * reach * position.y;
     at.y -= sheet.w * share * share * (.25 + position.y);
-    vec3 eye = normalize(cameraPosition - at);
-    vec3 across = cross(dir, eye);
+    vEye = normalize(cameraPosition - at);
+    vec3 across = cross(dir, vEye);
     across = dot(across,across) < .001 ? vec3(along.z, 0., -along.x) : normalize(across);
     world = at + across * position.x * sheet.x * (.4 + .6 * out_) * (.55 + .45 * position.y);
     world.y = max(world.y, .05);
@@ -164,9 +175,11 @@ void main() {
     vec3 across = vec3(along.z, 0., -along.x);
     float l = throwBy.w == 0. ? position.y : position.y - .5;
     world = place.xyz + along * l * sheet.y * (throwBy.w == 2. ? 1. : spread) + across * position.x * sheet.x * spread;
+    vEye = normalize(cameraPosition - world);
+    // Tiny, fast ripples settle before drying. Keep the long-lived stain still.
+    vTone.w += .11 * (1. - clamp(age * 2.6, 0., 1.)) * throwBy.z;
   }
-  vEye = normalize(cameraPosition - world);
-  vAge = vec3(share, sheet.w, throwBy.z);
+  vAge = vec3(share, arcShape, throwBy.z);
   vec4 mvPosition = viewMatrix * vec4(world, 1.);
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
@@ -182,33 +195,38 @@ varying vec3 vEye;
 #include <common>
 #include <fog_pars_fragment>
 void main() {
-  float h = texture2D(map, vUv).r;
   float flying = step(.001, vAge.y);
+  vec2 uv = vec2(fract(vUv.x * ${COLUMNS}.), vUv.y);
+  // Bend in tile space, pinned on all four sides. The atlas still takes
+  // one sample, and the same two triangles carry both sheet and droplets.
+  float bend = mix((vTone.w - .5) * .72, vAge.y - 1., flying) * uv.y * (1. - uv.y) * uv.x * (1. - uv.x);
+  float h = texture2D(map, vUv + vec2(.52 * bend, 0.)).r;
   // A drag mark thins out at both ends, streak by streak, instead of stopping like a plank.
   float skid = step(2., vUv.x * ${COLUMNS}.) * (1. - step(3., vUv.x * ${COLUMNS}.)) * (1. - flying);
-  float ends = min(vUv.y, 1. - vUv.y) + (h - .5) * .22;
-  h *= mix(1., smoothstep(-.02, .2, ends), skid);
+  float ends = min(uv.y, 1. - uv.y) + (h - .5) * .12 - .12 * abs(uv.x - .5);
+  h *= mix(1., smoothstep(-.005, .17, ends), skid);
   // The shore walks inwards: a sheet in the air tears to drops, a stain dries from its thin edge.
   float cut = mix(.1 + .74 * smoothstep(.62, 1., vAge.x), .13 + .78 * vAge.x * vAge.x, flying);
-  float body = smoothstep(cut, cut + .085, h);
-  // Derivatives must be taken before discarding pixels on the shoreline.
+  // Soften the shoreline over a partial pixel when the camera recedes.
+  // This keeps the thin beads from blinking between texels on a phone.
   vec2 slope = vec2(dFdx(h), dFdy(h));
+  float aa = min(.09, .18 * (abs(slope.x) + abs(slope.y)));
+  float body = smoothstep(cut - aa, cut + .085 + aa, h);
   if (body < .02) discard;
   float depth = smoothstep(cut, cut + .62, h);
   float load = clamp(vAge.z, 0., 1.) * (1. - flying);
   float dry = smoothstep(.1 + load * .24, .93, vAge.x) * (1. - flying);
   float wet = (1. - dry) * smoothstep(.05, .43, depth);
   // A sky reflection broken by ripples, and a narrower glint around the meniscus.
-  vec2 uv = vec2(fract(vUv.x * 4.), vUv.y);
   float phase = uv.x * 14. + uv.y * 19. + vTone.w * 24.;
   float ripple = sin(phase + sin(uv.y * 14.)) * .11;
   vec3 bump = normalize(vec3(-slope * 3.8 + vec2(ripple, -.6*ripple), 1.));
   vec3 key = normalize(vec3(vec2(-.18, .24) + vEye.xz * .19, 1.));
   float glint = pow(max(0., dot(bump,key)), 64.);
   float band = abs(uv.y + .27 * uv.x - .63 + ripple * .63 + vEye.z * .16 + .14 * (1.-depth));
-  float glintLine = (1. - smoothstep(.003,.036,band)) * (.51 + .49 * sin(phase));
+  float glintLine = (1. - smoothstep(.003,.036,band)) * (.5 + 4.4 * ripple);
   vec3 tint = vTone.rgb * mix(.71, .29, depth) * (1. - .6 * load) * (1. - .54 * dry);
-  float gloss = wet * (.17 * glint + .29 * glintLine + .018 * load);
+  float gloss = wet * (.09 * glint + .18 * glintLine + .013 * load);
   // Dust, char and stone thrown by blasts stay matte.
   float fluid = max(step(vTone.g * 2.6, vTone.r), step(vTone.r * 1.5, vTone.g));
   tint = (tint + vec3(1.,.88,.82) * gloss * fluid) * ambient;
@@ -327,15 +345,18 @@ export class Gore {
   land(x: number, y: number, dx: number, dy: number, size: number, color: THREE.Color) {
     const skid = Math.min(1.7, Math.hypot(dx, dy) * 0.12)
     const amount = this.deposit(x, y, size * 0.63)
+    // A fast bead skips forward from first touch. Slow drips spread around
+    // that touch. Both use a single slot in the secondary landing ring.
+    const skips = skid > .54
     this.write(
-      'splat',
+      skips ? 'fan' : 'splat',
       x,
       0.029,
       y,
       dx,
       dy,
       amount,
-      size * 2.9,
+      size * (skips ? 2.44 : 2.9),
       size * (3.6 + skid * 3),
       7 + Math.random() * 4,
       0,
@@ -359,7 +380,8 @@ export class Gore {
     color: THREE.Color,
     delay = 0,
   ) {
-    if (this.budget-- <= 0) return
+    if (this.budget <= 0) return
+    this.budget--
     this.write('fan', x, z, y, dx, dy, climb, width, length, life, 0.5 + z * 0.5, color, delay)
   }
 
@@ -376,7 +398,8 @@ export class Gore {
     color: THREE.Color,
     delay = 0,
   ) {
-    if (this.budget-- <= 0) return
+    if (this.budget <= 0) return
+    this.budget--
     // Each layer a hair above the last, so overlapping stains never flicker.
     const load = color.r > color.g * 2.6 ? this.deposit(x, y, kind === 'pool' ? 0.35 : 0.13) : 0
     this.write(kind, x, 0.024 + (this.sheets.next % 32) * 0.0004, y, dx, dy, load, width, length, life, 0, color, delay)

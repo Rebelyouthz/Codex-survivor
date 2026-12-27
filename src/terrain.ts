@@ -1,4 +1,5 @@
 import { upload } from './instanceUpload.ts'
+import { cloudBand } from './wind.ts'
 import * as THREE from 'three'
 import { readsTurf, TURF_GLSL } from './turf.ts'
 import { crackMap, ISLE_GROUND } from './blakulla.ts'
@@ -61,13 +62,12 @@ export function weatherGround(material: THREE.MeshStandardMaterial, surface: Sur
     readsTurf(shader)
     if (surface === 'ember') shader.uniforms.crackMap = { value: crackMap() }
     shader.vertexShader =
-      'uniform float seasonTime;varying vec2 weatherMask;varying vec2 groundAt;\n' +
+      'uniform float seasonTime;varying vec2 weatherMask;varying vec2 groundAt;\n' + cloudBand +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
    vec2 worldXZ=position.xz;
-   float cloud=sin(dot(worldXZ,vec2(.4,.23))+seasonTime*.37)
-     +sin(dot(worldXZ,vec2(-.21,.64))+seasonTime*.22);
+   float cloud=cloudBand(worldXZ,seasonTime);
    groundAt=worldXZ;
    weatherMask=vec2(cloud,sin(worldXZ.x*1.23+worldXZ.y*.91+seasonTime*.47));
   `,

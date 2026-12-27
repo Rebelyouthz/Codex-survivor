@@ -142,3 +142,30 @@ test('a severed arm transfers the impulse to its own shoulder or ribs, and a leg
     assert.equal(reaction.attachedNode(core), 0)
   }
 })
+
+test('katana directions survive event reuse and a fatal stab loses the far leg later', () => {
+  const contact = new ContactMotion()
+  const blade: CombatEvent = {...hit,weapon:'katana',source:'katana',zone:'core'}
+  for (const dying of [false,true]) {
+    const poses = new Set<string>()
+    for (const cut of ['','stab','plunge','rising','spin','crosscut','draw'] as const) {
+      blade.bladeCut = cut
+      contact.read(blade,-1,0,1)
+      blade.bladeCut = undefined
+      const p = new Pose()
+      contact.pose(p,.35,1,body,dying)
+      poses.add(Array.from(p.q, n=>n.toFixed(3)).join(','))
+      if (cut === 'stab') {
+        const farLeg = p.q.slice(16*4,18*4)
+        const rest = new Pose().q.slice(16*4,18*4)
+        assert.equal(farLeg.every((q,i) => q === rest[i]), !dying)
+      }
+    }
+    assert.equal(poses.size,7)
+  }
+  contact.read({...blade,source:'launch'},-1,0,1)
+  assert.equal(contact.cut,'rising')
+  contact.read(hit,-1,0,1)
+  assert.equal(contact.cut,undefined)
+  assert.equal(contact.pace,1)
+})

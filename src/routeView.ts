@@ -708,8 +708,8 @@ function millBanks() {
   // Stacked slate surrounding a recessed spring. The spillway meets the top slab.
   const ledges = [
     [0, 0.78, -0.41, 1.94, 1.9, 1.04],
-    [-0.12, 1.69, -0.42, 1.57, 0.87, 0.97],
-    [0, 2.01, -0.31, 1.5, 0.25, 0.81],
+    [-0.12, 1.69, -0.56, 1.57, 0.87, 0.97],
+    [0, 2.04, -0.52, 1.5, 0.25, 0.81],
     [-0.71, 1.16, -0.32, 0.64, 2.61, 0.86],
     [0.72, 0.91, -0.22, 0.55, 2.13, 0.73],
     [-0.86, 0.38, 0.2, 0.81, 1.12, 0.89],
@@ -796,7 +796,7 @@ export class CampView extends THREE.Group {
         'rock',
         i % 2 ? 0x566251 : 0x796e5b,
         Math.sin(a) * radius,
-        h * 0.19 - .014*beach,
+        h * 0.19 - .014*beach - .064*beach*beach,
         Math.cos(a) * radius,
         (0.84 + random())*(1-.5*beach),
         h,

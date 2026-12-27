@@ -1,3 +1,4 @@
+import { canopyWind } from './wind.ts'
 import { FRONT_SPEED, ballisticBurst } from './pressure.ts'
 import * as THREE from 'three'
 import type { CombatEvent, CombatSim } from './combat.ts'
@@ -456,7 +457,7 @@ export function bowing(material: THREE.Material, wind: { value: number }, flower
     readsTurf(shader)
     shader.vertexShader =
       'uniform float windTime;\n' +
-      TURF_GLSL +
+      TURF_GLSL + canopyWind +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
@@ -465,11 +466,8 @@ export function bowing(material: THREE.Material, wind: { value: number }, flower
           float size = length(instanceMatrix[1].xyz);
           vec4 field = turfAt(root.xz);
           float cut = min(field.w * 2.0, 1.0), burnt = max(field.w * 2.0 - 1.0, 0.0);
-          float gust = sin(dot(root.xz, vec2(0.8, 1.26)) + windTime * 2.2);
-          gust += 0.43 * sin(dot(root.xz, vec2(-1.6, 0.61)) + windTime * 3.3);
-          // Slow fronts of wind cross the whole field.
-          gust *= 0.72 + 0.5 * sin(dot(root.xz, vec2(0.13, 0.09)) - windTime * 0.55);
-          vec2 lean = field.xy + vec2(0.3, 0.12) * gust * (1.0 - field.z * 0.85);
+          vec3 air = canopyWind(root.xz, windTime);
+          vec2 lean = field.xy + air.xy * (1.0 - field.z * .85);
           float far = length(lean);
           vec2 way = far > 0.001 ? lean / far : vec2(0.0);
           ${
@@ -491,6 +489,9 @@ export function bowing(material: THREE.Material, wind: { value: number }, flower
           transformed.y = tall * cos(bow);`
           }
           #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA) || defined(USE_INSTANCING_COLOR)
+            // Warm exposed tips, keep trampled and cut stems low in the shade.
+            float tip = ${flower ? '1.' : 'clamp(position.y*2.,0.,1.)*(1.-cut)'};
+            vColor.rgb *= mix(vec3(.79,.84,.92), vec3(1.08,1.06,1.) + tip*vec3(.17,.092,.03), air.z);
             ${flower ? '' : 'vColor.rgb = mix(vColor.rgb, vColor.rgb * vec3(1.32, 1.1, 0.62) + vec3(0.03, 0.024, 0.0), min(1.0, field.z * 1.1));'}
             vColor.rgb = mix(vColor.rgb, vec3(0.035, 0.03, 0.026), burnt * 0.94);
           #endif

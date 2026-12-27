@@ -1,3 +1,4 @@
+import { transfer } from './woundTrack.ts'
 import type { CombatEvent, PowerEffectId, WeaponId } from './combat.ts'
 
 export type Contact = Pick<CombatEvent, 'weapon' | 'power' | 'powerId' | 'primed' | 'source'>
@@ -56,6 +57,39 @@ export function thudMix(e: Contact, variation: number, previousRate = 0, force =
     rate = shape.rate * (base - (variation < 0.5 ? variation + 0.5 : variation - 0.5) * 0.07)
   const gain = force * (0.945 + 0.1 * pressure)
   return { rate, gain }
+}
+
+// Use the very same pellet distance and residual energy as the body response.
+// Keep the low thump recognizable. Colour its existing material sample instead.
+export function surfacePitch(e: CombatEvent) {
+  if (e.powerId) return 1
+  if (e.weapon === 'katana') {
+    switch (e.bladeCut || (e.source === 'launch' ? 'rising' : '')) {
+      case 'plunge': return .84
+      case 'crosscut': return .94
+      case 'spin': return 1.04
+      case 'rising': return 1.10
+      case 'stab': return 1.17
+      case 'draw': return 1.22
+    }
+  }
+  if (e.source && e.source !== e.weapon) return 1
+  return 1 + .26 * (1 - transfer(e))
+}
+
+/** A single fall under a crowd of individual voices. Separate it from the
+ * leading impact by a few ms, with a shorter release for brittle materials. */
+export function fallMix(e: CombatEvent, variation: number) {
+  const size = Math.min(1, Math.max(0, ((e.defeatedRadius ?? .42) - .25) / .72))
+  const depth = body[weight(e)].rate
+  const tone = e.element === 'ice' ? 1.22 : e.element === 'electric' ? 1.12
+    : e.element === 'fire' ? .88 : e.element === 'poison' ? .94 : 1
+  const rate = (.68 + .35 * depth - .16 * size + (variation - .5) * .065) * tone * surfacePitch(e)
+  return {
+    rate: Math.max(.64, Math.min(1.48, rate)),
+    gain: (.27 + .13 * size + .085 * (1.35 - depth)) * (e.source === 'round-arc' ? .72 : 1),
+    delay: (e.element === 'ice' ? .024 : .053) + .061 * size,
+  }
 }
 
 /** A rounded low punch with a second, shorter resonance audible on phone speakers.

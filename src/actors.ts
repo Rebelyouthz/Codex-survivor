@@ -2732,7 +2732,8 @@ export class Actors {
   }
 
   private bleed(event: CombatEvent, sim: CombatSim, tone: THREE.Color, killed: boolean) {
-    const strength = Math.sqrt(this.effects.blood) * intensity(event) * momentum(event)
+    const severity = intensity(event)
+    const strength = Math.sqrt(this.effects.blood) * severity * momentum(event)
     const direct = !event.powerId && event.source !== 'level' && event.source !== 'counter' && event.source !== 'pet'
     const wound = direct && event.weapon !== 'enemy' ? WOUNDS[event.weapon] : undefined
     let { dx, dy } = event
@@ -2747,24 +2748,47 @@ export class Actors {
     const pellet = direct && (event.weapon === 'shotgun' || event.weapon === 'blunderbuss')
     const close = pellet && (event.pelletTravel ?? Infinity) < (event.weapon === 'shotgun' ? 3.6 : 2.8)
     const shorn = killed && (event.powerId === 'meteor' || event.powerId === 'scythe' ||
-      (direct && (event.weapon === 'rocket' || close || event.weapon === 'katana')))
-    const height = crown ? 1.46 + Math.max(0,event.z - .7) : event.exitZ ?? event.z
+      (direct && (event.weapon === 'rocket' || close || (event.weapon === 'katana' && event.bladeCut !== 'stab'))))
+    const shot = direct && isBullet(event.weapon)
+    const scatter = shot ? (event.scatter ?? 0) : 0
+    // Rigged denizens and finisher contacts have already been projected
+    // onto posed skin. Only generic contacts need a zone height correction.
+    const posed = !!event.denizen || (!!sim.finale && event.source === sim.finale.rite.source)
+    const offset = posed ? 0 : .085 * scatter
+    const height = crown && !posed ? 1.46 + Math.max(0,event.z - .7) : (event.exitZ ?? event.z) + offset
     const bx = event.exitX ?? event.x + dx * (crown ? event.defeatedRadius ?? .3 : 0)
     const by = event.exitY ?? event.y + dy * (crown ? event.defeatedRadius ?? .3 : 0)
+
+    // One trajectory owns the exit jet, its cover test and the stain below it.
+    // Use the same signed scatter as the marks on the rig. The round's actual
+    // path and the positions used by the simulation are never changed.
+    let jetX = dx, jetY = dy, jetSpan = 0, jetWidth = 0, wall: number | undefined
+    if (shot && wound && event.exitX !== undefined && event.exitY !== undefined && event.exitZ !== undefined) {
+      const vx = bx - event.x, vy = by - event.y
+      const chord = Math.hypot(vx, vy)
+      if (chord > .02) {
+        const drift = (event.eccentricity ?? 0) * .19 + scatter * (pellet ? .14 : .045)
+        const norm = 1 / (chord * Math.sqrt(1 + drift * drift))
+        jetX = (vx - vy * drift) * norm
+        jetY = (vy + vx * drift) * norm
+        const mass = Math.min(1, chord * 1.35) * Math.min(1.3, .72 + event.power * .008)
+        const opening = strength * Math.sqrt(widening(event, true))
+        jetSpan = wound.exit * opening * mass
+        // At extreme ranks the fan still widens and grows, but its cover
+        // query stays local (under 6.5 m even with maximum blood settings).
+        if (jetSpan > 3.2) jetSpan = 3.2 + (jetSpan - 3.2) / (1 + jetSpan - 3.2)
+        jetWidth = wound.width * opening
+      }
+    }
     if (fractured || shorn || event.exitX !== undefined) {
       if (this.surfaceBudget > 0 && this.stainCover) {
         this.surfaceBudget--
-        const reach = (shorn ? 3.2 : 1.8) * strength
-        const wall = this.stainCover(bx, by, height, dx, dy, reach, tone)
-        if (physical && !killed && event.exitX !== undefined && event.exitY !== undefined) {
-          const u = event.exitX - event.x, v = event.exitY - event.y
-          const length = Math.hypot(u, v)
-          if (length > .02) {
-            const ax = u / length, ay = v / length
-            const other = plumeContact(sim.enemies, event.targetId, bx, by, height, ax, ay, wall ?? reach)
-            if (other) this.creatures.spatter(other, ax, ay, height - other.z,
-              (bx - other.x)*ay - (by - other.y)*ax)
-          }
+        const reach = jetSpan ? .35 + 1.45 * jetSpan : (shorn ? 3.2 : 1.8) * strength
+        wall = this.stainCover(bx, by, height, jetX, jetY, reach, tone)
+        if (physical && !killed && jetSpan) {
+          const other = plumeContact(sim.enemies, event.targetId, bx, by, height, jetX, jetY, wall ?? reach)
+          if (other) this.creatures.spatter(other, jetX, jetY, height - other.z,
+            (bx - other.x)*jetY - (by - other.y)*jetX)
         }
       }
       if ((fractured || shorn) && this.tickBudget > 0 && event.element !== 'ice') {
@@ -2807,24 +2831,22 @@ export class Actors {
       if(killed)this.gore.lay('splat',event.x,event.y,dx,dy,2.4*strength,2.9*strength,13,tone,.09)
       return
     }
-    // Exit comes from the far intersection of the trajectory, including
-    // elemental ammunition. A glancing chord throws less than a centre hit.
-    if (direct && isBullet(event.weapon) && event.exitX !== undefined &&
-        event.exitY !== undefined && event.exitZ !== undefined && wound) {
-      const vx = event.exitX - event.x, vy = event.exitY - event.y
-      const chord = Math.hypot(vx, vy)
-      if (chord > 0.02) {
-        const mass = Math.min(1, chord * 1.35) * Math.min(1.3, .72 + event.power * .008)
-        const span = wound.exit * strength * mass * Math.sqrt(widening(event,true))
-        const rise = event.zone === 'leg' ? -.23 : event.zone === 'head' ? .31 : .12
-        const drift = (event.eccentricity ?? 0) * .19
-        const ax = (vx - vy * drift) / chord, ay = (vy + vx * drift) / chord
-        const width = wound.width * strength * Math.sqrt(widening(event,true))
-        this.gore.fan(event.exitX, event.exitY, event.exitZ, ax, ay, rise,
-          width * (pellet ? .9 : .61), span * 1.22, .22, tone, .032)
-        if (event.element === 'physical') {
-          this.gore.lay('fan', event.exitX + ax * .35, event.exitY + ay * .35, ax, ay,
-            width * 1.35, span * 1.3, 11, tone, .1 + span * .03)
+    if (jetSpan) {
+      // The leading edge can travel 1.34 sheet lengths. A blocked jet runs
+      // down under the obstacle instead of painting a second trail behind it.
+      const rise = (event.zone === 'leg' ? -.23 : event.zone === 'head' ? .31 : .12) + .18 * scatter
+      const life = .18 + Math.min(.09, .035 * jetSpan)
+      const reach = wall === undefined ? jetSpan * 1.22 : Math.min(jetSpan * 1.22, wall * .74)
+      if (reach > .015) this.gore.fan(bx, by, height, jetX, jetY, rise,
+        jetWidth * (pellet ? .9 : .61), reach, life, tone, .032)
+      if (physical) {
+        const delay = .1 + .03 * reach
+        if (wall === undefined)
+          this.gore.lay('fan', bx + jetX * .35, by + jetY * .35, jetX, jetY, jetWidth * 1.35, jetSpan * 1.3, 11, tone, delay)
+        else if (wall > .04) {
+          const run = Math.min(.53 * jetSpan, wall * .82)
+          const foot = wall - .56 * run
+          this.gore.lay('splat', bx + jetX * foot, by + jetY * foot, jetX, jetY, jetWidth * .92, run, 11, tone, delay + .12)
         }
       }
     }
@@ -2843,31 +2865,42 @@ export class Actors {
     const scale = strength * (event.zone === 'head' ? 1.12 : event.zone === 'arm' || event.zone === 'leg' ? 0.8 : 1)
     if (event.weapon === 'katana') {
       this.bloodied = Math.min(1, this.bloodied + 0.4)
-      // The edge pulls blood sideways, in the direction the blade was travelling.
-      const side = event.eccentricity && Math.abs(event.eccentricity) > 0.05 ? Math.sign(event.eccentricity) : this.facingRight ? 1 : -1
-      const pull = event.source === 'launch' ? 0.35 : 1.15
-      const l = Math.hypot(1, pull)
-      const sx = (dx - side * pull * dy) / l,
-        sy = (dy + side * pull * dx) / l
-      const climb = event.source === 'launch' ? 1.5 : event.source === 'air' ? -0.25 : 0.24
-      const length = wound.exit * scale * (killed ? 1.25 : 0.9)
-      this.gore.fan(event.x + dx * 0.18, event.y + dy * 0.18, event.z, sx, sy, climb, wound.width * scale, length, killed ? 0.36 : 0.27, tone)
-      this.gore.lay('fan', event.x + sx * 0.45, event.y + sy * 0.45, sx, sy, wound.width * 1.25 * scale, length * 1.15, 10, tone, 0.13)
-      if (event.zone === 'head' && event.source !== 'air') {
-        // Two branches follow the blade plane. The second pulse lands closer as pressure falls.
-        for (const sign of [-1, 1]) {
-          const ax = sx * .81 - sy * sign * .586
-          const ay = sy * .81 + sx * sign * .586
-          const reach = length * (sign === side ? .94 : .71)
-          this.gore.fan(event.x, event.y, event.z, ax, ay, 1.24, wound.width * .42 * scale, reach, .34, tone, .032)
-          this.gore.fan(event.x, event.y, event.z, ax, ay, .84, wound.width * .3 * scale, reach * .68, .28, tone, .246)
-          this.gore.lay('splat', event.x + ax * reach * .72, event.y + ay * reach * .72,
-            ax, ay, .36 * scale, .6 * scale, 9, tone, .39)
-        }
+      const cut = event.bladeCut
+      const stab = cut === 'stab'
+      const rising = event.source === 'launch' || cut === 'rising'
+      const down = event.source === 'air' || cut === 'plunge'
+      // The point spits back, a spin carries fluid tangentially and a
+      // crosscut takes it up over the return shoulder.
+      const side = event.eccentricity && Math.abs(event.eccentricity) > .05
+        ? Math.sign(event.eccentricity) : this.facingRight ? 1 : -1
+      const pull = stab ? 0 : rising ? .35 : down ? .48 : cut === 'spin' ? 2.45 : cut === 'draw' ? 1.72 : 1.15
+      const l = stab ? -1 : Math.sqrt(1 + pull * pull)
+      const sx = (dx - side * pull * dy) / l, sy = (dy + side * pull * dx) / l
+      const climb = rising ? 1.5 : down ? -.72 : stab ? .1 : cut === 'crosscut' ? .72 : cut === 'spin' ? .03 : .24
+      const length = (stab ? wound.entry : wound.exit) * scale * (cut === 'spin' ? 1.16 : down ? .62 : .9)
+      const width = wound.width * scale * (stab ? .27 : cut === 'draw' ? .64 : 1)
+      if (!killed) {
+        this.gore.fan(event.x, event.y, event.z, sx, sy, climb, width, length, stab ? .16 : .27, tone)
+        this.gore.lay('fan', event.x + sx * .3, event.y + sy * .3, sx, sy, width * 1.25, length * 1.15, 10, tone, down ? .06 : .13)
+        return
       }
-      if (killed) {
-        const spout = event.zone === 'head' || event.source === 'launch'
-        this.gore.fan(event.x, event.y, event.z + 0.1, dx, dy, spout ? 1.84 : 0.5, wound.width * 0.66 * scale, length * 0.76, 0.32, tone, .037)
+      // The hit already drew the cut. Only release the wound on the kill
+      // beat, at its own height rather than the centre of the dying body.
+      const z = posed ? event.z : Math.max(.08, event.z + (event.zone === 'head' ? .8 : event.zone === 'leg' ? -.35 : .2))
+      if (event.zone === 'head' && !down && !stab) {
+        // Spend both leading branches first, so a busy frame never drops
+        // one entire side in favour of a second pulse on the other.
+        for (let pulse = 0; pulse < 2; pulse++) for (let sign = -1; sign <= 1; sign += 2) {
+          const u = sx * .81 - sy * sign * .586, v = sy * .81 + sx * sign * .586
+          const reach = length * (sign === side ? .94 : .71)
+          this.gore.fan(event.x, event.y, z, u, v, pulse ? .84 : 1.24,
+            width * (pulse ? .3 : .42), reach * (pulse ? .68 : 1), pulse ? .28 : .34, tone, pulse ? .246 : .032)
+          if (pulse) this.gore.lay('splat', event.x + u * reach * .72, event.y + v * reach * .72,
+            u, v, .36 * scale, .6 * scale, 9, tone, .39)
+        }
+      } else {
+        const delay = cut === 'draw' ? .19 : cut === 'crosscut' ? .11 : .04
+        this.gore.fan(event.x, event.y, z, sx, sy, stab ? -.68 : climb, width * .66, length * .76, .32, tone, delay)
       }
       return
     }
@@ -2876,15 +2909,20 @@ export class Actors {
     if (close && (event.grouping ?? 0) === 3 && Math.abs(event.eccentricity ?? 0) < .66) {
       this.splitJet(bx, by, height, dx, dy, .34, .83 * strength, tone)
     }
-    // Entry: a short, tight spit back along the shot.
-    this.gore.fan(event.x, event.y, event.z, -dx, -dy, 0.42, wound.width * 0.62 * scale, wound.entry * scale, 0.2, tone)
+    // A tight follow-up reopens the existing mouth. Stray pellets kick
+    // smaller, angled spits instead of painting the same footprint every time.
+    const mouth = shot && physical ? Math.sqrt(widening(event) / severity) : 1
+    const deflect = shot ? .23 * (event.eccentricity ?? 0) + scatter * (pellet ? .31 : .08) : 0
+    const ex = -dx - dy * deflect, ey = -dy + dx * deflect
+    const entry = wound.entry * scale * mouth
+    this.gore.fan(event.x, event.y, event.z + offset, ex, ey, .42 + .17 * scatter,
+      wound.width * .62 * scale * mouth, entry, .16 + Math.min(.1, .1 * entry), tone)
     const through = event.exitX !== undefined && event.exitY !== undefined
-    if (through && isBullet(event.weapon)) return // The single chord above owns the exit.
+    if (through && shot) return // The single chord above owns the exit.
     if (!through && (!killed || event.weapon === 'pistol' || event.weapon === 'smg' || event.weapon === 'nailer')) {
-      if (Math.random() < 0.4) {
-        const side = Math.random() < 0.5 ? -0.6 : 0.6
-        this.gore.lay('splat', event.x + dx * 0.5 - dy * side, event.y + dy * 0.5 + dx * side, dx, dy, 0.5 * scale, 0.62 * scale, 7, tone, 0.2)
-      }
+      if (Math.random() < .4)
+        this.gore.lay('splat', event.x + ex * entry * .74, event.y + ey * entry * .74, ex, ey,
+          .5 * scale * mouth, .62 * scale * mouth, 7, tone, .2)
       return
     }
     // Exit: the larger wound, on the side the round left by.

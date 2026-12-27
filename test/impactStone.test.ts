@@ -56,3 +56,32 @@ test('three concurrent casts and a later echo reach their marks on their own imp
   view['stepFx'](8.5)
   assert.equal(view['basins'].count,0)
 })
+
+test('the hot fissures branch through shared edges within a single mobile crater budget', () => {
+  const mesh = impactBasin()
+  const { position, color, seam } = mesh.attributes
+  const indices = mesh.getIndex()!
+  const bytes = position.array.byteLength + color.array.byteLength + seam.array.byteLength + indices.array.byteLength
+  assert.ok(bytes <= 20 * 1024)
+  assert.ok(indices.count / 3 <= 664)
+  const neighbours = new Map<number, Set<number>>()
+  for (let i=0; i<indices.count; i+=3) {
+    for (let j=0; j<3; j++) {
+      const a = indices.getX(i+j), b = indices.getX(i+(j+1)%3)
+      assert.ok(a < position.count && a !== b)
+      if (seam.getX(a) < .21 || seam.getX(b) < .21) continue
+      if (!neighbours.has(a)) neighbours.set(a, new Set())
+      if (!neighbours.has(b)) neighbours.set(b, new Set())
+      neighbours.get(a)!.add(b)
+      neighbours.get(b)!.add(a)
+    }
+  }
+  // An isolated hot triangle has no junction. Each fault should split
+  // before it reaches the cool rim at the edge of the ejecta.
+  assert.ok([...neighbours.values()].filter(edges => edges.size >= 3).length >= 6)
+  for (const i of neighbours.keys()) {
+    assert.ok(Math.hypot(position.getX(i), position.getZ(i)) < .61)
+    assert.equal(color.getW(i), 1)
+  }
+  mesh.dispose()
+})

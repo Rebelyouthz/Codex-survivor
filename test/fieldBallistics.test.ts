@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Matrix4, Scene, Vector3 } from 'three'
 import { Actors } from '../src/actors.ts'
 import { CombatSim } from '../src/combat.ts'
-import { roundShape } from '../src/fieldBallistics.ts'
+import { roundShape, tracerGeometry } from '../src/fieldBallistics.ts'
 
 test('ammo changes the shape in flight, with one shared hull material and a tapered transparent wake', t => {
   const actors = new Actors(new Scene())
@@ -97,4 +97,20 @@ test('dormant batches stay out of render lists and reappear on their first activ
   assert.ok(actors['batches'].every(mesh=>!mesh.visible))
   verify()
   assert.equal(jacket.visible,true)
+})
+
+test('the tracer ridge peaks just behind the tip and narrows as its heat falls away', () => {
+  const geometry = tracerGeometry()
+  const {position, color} = geometry.attributes
+  assert.ok(geometry.index!.count/3 <= 36)
+  const peak = Math.max(...Array.from({length:color.count}, (_,i) => color.getW(i)))
+  for (let i=0; i<position.count; i++) {
+    const back = -position.getZ(i)
+    assert.ok(back>0 && back<=1)
+    if (color.getW(i) === peak) assert.ok(back>0.1 && back<0.33)
+    if (back>.4) assert.ok(color.getW(i) < peak*.5)
+    if (back===1) assert.ok(Math.hypot(position.getX(i),position.getY(i))<.1)
+  }
+  assert.ok(peak>.8)
+  geometry.dispose()
 })

@@ -73,3 +73,28 @@ test('an intrinsic weapon shows its own element and returns to selected ammo on 
   assert.equal(sim.intrinsicElement, undefined)
   assert.equal(sim.attackElement, 'poison')
 })
+
+test('a plain shaft stays dark, a primed tip lights up and hot tracers win within the same volley', () => {
+  const sim = new CombatSim({primary:'longbow'})
+  const shot = sim['fireFriendly'](0,20,'longbow','physical')!
+  const src = new ShotLight(), tint = new Color('orange')
+  src.begin(0,0,frame)
+  src.track(shot,tint,1,0,1)
+  assert.equal(src.lamp.intensity,0)
+  shot.primed = true
+  src.track(shot,tint,1,0,1)
+  assert.ok(src.lamp.intensity > 0)
+
+  src.clear()
+  src.begin(0,0,frame)
+  const tracer = sim['fireFriendly'](0,12,'machineGun','physical')!
+  const bright = {...tracer,id:3}
+  const dull = {...tracer,id:4}
+  src.track(dull,tint,1,0,1)
+  src.track(bright,tint,2,0,1)
+  assert.equal(src.lamp.position.x,2)
+  src.begin(0,0,frame)
+  src.track(bright,tint,2,0,1)
+  src.track(dull,tint,1,0,1)
+  assert.equal(src.lamp.position.x,2)
+})

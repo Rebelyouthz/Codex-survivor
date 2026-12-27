@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bakeThud, contactWeight, ImpactSound, thudMix, thudRate, type Contact } from '../src/impactSound.ts'
+import { bakeThud, contactWeight, surfacePitch, ImpactSound, thudMix, thudRate, type Contact } from '../src/impactSound.ts'
 import { GameSound } from '../src/sound.ts'
 import { WEAPON_SPECS, type CombatEvent, type WeaponId } from '../src/combat.ts'
 
@@ -180,4 +180,44 @@ test('one pitched reply per electric volley, capped magnet and distinct hammer a
   game['levels'].effects = 0
   game.play([link(4), {...event(pistol),type:'magnet'}])
   assert.equal(heard.length, 6)
+})
+
+test('one landing for the heaviest defeat, with a later, lower impact for bigger bodies and no extra tails on mute', t => {
+  t.mock.method(Math,'random',() => .5)
+  const {game} = harness()
+  const falls: Array<{rate: number; delay: number}> = []
+  game['assets']!.effect = (key, _volume, _gap, _vary, extra) => {
+    assert.equal(key, 'kill')
+    assert.equal(extra?.voices, 2)
+    falls.push({rate:extra!.rate!, delay:extra!.delay!})
+    return true
+  }
+  const small: CombatEvent = {...event(pistol),type:'kill', defeatedRadius:.28}
+  const large: CombatEvent = {...event(pellet),type:'kill', defeatedRadius:.93}
+  game.play([small])
+  game.play([small, large, ...Array(24).fill(small)])
+  game.play([large])
+  game.play([{...large,element:'ice'}])
+  game.play([{...large,element:'fire'}])
+  game.play([{...large,practiceDummy:true}])
+  game['levels'].effects = 0
+  game.play([large])
+  assert.equal(falls.length, 5)
+  assert.deepEqual(falls[1], falls[2])
+  assert.ok(falls[1].rate < falls[0].rate && falls[1].delay > falls[0].delay)
+  assert.ok(falls[3].rate > falls[1].rate && falls[4].rate < falls[1].rate && falls[3].delay < falls[1].delay)
+})
+
+test('the material accent follows impact energy, distance and the six blade cuts, never a holstered gun', () => {
+  const near = {...event(pellet),pelletTravel:1}
+  const far = {...event(pellet),pelletTravel:8}
+  assert.ok(surfacePitch(near) < surfacePitch(far))
+  assert.ok(surfacePitch({...event(pistol),priorPasses:2}) > surfacePitch(event(pistol)))
+  assert.ok(surfacePitch({...event(pistol),round:'hollow'}) < surfacePitch({...event(pistol),perforated:true}))
+  const cuts = ['spin','crosscut','rising','plunge','stab','draw'] as const
+  assert.equal(new Set(cuts.map(bladeCut => surfacePitch({...event(pistol),weapon:'katana',bladeCut}))).size,6)
+  assert.ok(surfacePitch({...near,weapon:'katana',source:'air',bladeCut:'plunge'}) < 1)
+  assert.ok(surfacePitch({...near,weapon:'katana',source:'launch'}) > 1)
+  assert.equal(surfacePitch({...far,powerId:'meteor'}),1)
+  assert.equal(surfacePitch({...near,source:'round-arc'}),1)
 })

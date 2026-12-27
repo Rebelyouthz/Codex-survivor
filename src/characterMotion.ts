@@ -311,8 +311,24 @@ function sweepPair(arm: number, pitch: number, curl: number) {
   reach(p,19-arm,.56,-1.1,.78,.26)
   return p
 }
+// Chamber the blade above the elbow to meet the descending cut capture.
+// Mirrored targets are built once. They share the original hand sockets.
+const thrusts = [sweepPair(12,.68,.12),sweepPair(7,.68,.12)]
+const lowHooks = [sweepPair(12,-.16,.33),sweepPair(7,-.16,.33)]
 const lowPaws = [sweepPair(12,-.49,.18),sweepPair(7,-.49,.18)]
 const highPaws = [sweepPair(12,-.22,.13),sweepPair(7,-.22,.13)]
+
+// The legionary carries a short sword with a fixed grip. Steer the
+// sword arm from the shoulder to the knuckles, then let the existing
+// planted step carry it the rest of the way. His other hand is empty.
+function swordArm(arm: number, thrust: boolean) {
+  const p = new Pose()
+  if (thrust) reach(p,arm,1.01,.12,.08,-.09)
+  else reach(p,arm,.92,.35,.17,.08)
+  return p
+}
+const shortPoints = [swordArm(12,true),swordArm(7,true)]
+const highCuts = [swordArm(12,false),swordArm(7,false)]
 
 // Ease out of anticipation, extend during the damaging portion of the
 // motion and lose tension after contact. Leap collisions can occur anywhere
@@ -416,7 +432,29 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
       swing(pose, 4, 5, 0, 0, 1, .18*pull - .2*follow)
       break
     case 'skeleton':
-      // Keep the buckler side forward even during the overhead blow.
+      if (clip === 'sword') {
+        // A forward step and thrust, or a descending diagonal cut.
+        const press = extension(phase,delta,alternate ? .42 : .38,.97,.43) * weight
+        const reach = (alternate ? shortPoints : highCuts)[mirror ? 1 : 0]
+        if (alternate) {
+          swing(pose,2,15,0,1,0,side*(.21*pull-.36*hit-.22*sink))
+          swing(pose,arm,arm+3,0,0,1,.46*pull)
+          swing(pose,free,free+3,0,0,1,-.28*pull+.32*hit+.21*sink)
+          swing(pose,free+1,free+3,0,0,1,.28*pull-.24*hit+.18*follow)
+          swing(pose,4,5,0,1,0,side*(.28*hit-.13*settle))
+        } else {
+          swing(pose, 2, 15, 0, 1, 0, side * (-.28*pull + .22*hit + .24*follow))
+          swing(pose, 4, 5, 0, 1, 0, side * (.24*pull - .14*hit - .18*follow))
+        }
+        blend(pose,reach,press,arm,arm+4)
+        swing(pose,arm+2,arm+3,0,0,1,-(alternate ? 1.38 : 1.06) * press)
+        swing(pose,arm+2,arm+3,0,1,0,-side * (alternate ? .93 : .59) * press)
+        if (!alternate) {
+          swing(pose,arm,arm+3,0,0,1,.55*pull-.38*sink)
+          swing(pose,arm,arm+3,0,1,0,side*(.4*sink-.28*pull))
+        }
+        break
+      }
       swing(pose, free-1, free+3, 0, 1, 0, side * (-.21*pull + .09*follow))
       if (clip === 'slam') {
         swing(pose, 2, 15, 0, 0, 1, .19*pull - .13*hit)
@@ -572,6 +610,19 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
       swing(pose, 4, 5, 1, 0, 0, side * (-.29*pull + .23*follow))
       break
     case 'acolyte':
+      if (alternate) {
+        // Tuck the free wrist against the robe. Thrust under the guard
+        // and withdraw elbow first, while keeping the point on line.
+        const thrust = extension(phase,delta,.21,.97,.34) * weight
+        swing(pose,2,15,0,1,0,side*(-.22*pull+.19*thrust-.19*follow))
+        swing(pose,free,free+3,0,0,1,-.61*pull-.44*thrust)
+        swing(pose,free+1,free+3,0,0,1,.48*pull+.34*thrust)
+        carryArms(pose,thrusts[mirror ? 1 : 0],thrust)
+        swing(pose,arm,arm+3,0,1,0,side*(-.19*pull-.13*thrust))
+        swing(pose,arm+1,arm+3,0,0,1,.44*pull+.34*follow)
+        swing(pose,arm+2,arm+3,0,1,0,side*(-.39*thrust+.16*settle))
+        break
+      }
       swing(pose, free, free+3, 0, 0, 1, .35*pull - .25*hit)
       swing(pose, 3, 15, 0, 0, 1, -.18*pull + .13*follow)
       swing(pose, arm+1, arm+3, 0, 1, 0, side * (-.19*pull + .24*hit + .19*follow))
@@ -616,6 +667,19 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
       swing(pose, arm+1, arm+3, 0, 0, 1, .23*follow)
       break
     case 'reptile':
+      if (alternate) {
+        // A low returning hook. The elbow tracks the ribs on the way
+        // back and the snout stays level through the rotation.
+        swing(pose,2,15,1,0,0,side*(.28*pull-.31*hit-.26*sink))
+        swing(pose,4,5,1,0,0,side*(-.24*pull+.27*hit+.18*sink))
+        const hook = extension(phase,delta,.38,.99,.37) * weight
+        carryArms(pose,lowHooks[mirror ? 1 : 0],hook)
+        swing(pose,arm,arm+3,0,1,0,-side*.54*hook)
+        swing(pose,arm,arm+3,0,0,1,-.49*pull+.26*follow)
+        swing(pose,arm+1,arm+3,0,1,0,side*(.46*hit+.52*sink-.18*settle))
+        swing(pose,free,free+3,1,0,0,side*(-.23*pull+.41*hit+.28*follow))
+        break
+      }
       swing(pose, arm-1, arm+3, 0, 1, 0, side * (-.22*pull + .19*hit + .21*sink))
       swing(pose, 4, 5, 1, 0, 0, side * (.23*sink - .14*settle))
       swing(pose, 2, 15, 1, 0, 0, side * (-.21*pull + .18*hit + .09*follow))

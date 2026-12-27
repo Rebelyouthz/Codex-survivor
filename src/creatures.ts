@@ -63,7 +63,7 @@ export interface CreatureEffects {
 }
 
 /** How long before the blow a plain foe starts to raise its weapon, and how long it follows through. */
-const RAISE = { near: 0.62, far: 0.82 }
+const RAISE = { near: 0.35, far: 0.36 }
 const FOLLOW = 0.5
 
 interface Segment {
@@ -550,6 +550,7 @@ class Mover {
   alternate = false
   nextAlternate = false
   strikeAt = 0
+  prepared = 0
   strikeWeight = 0
   readonly strikeHistory = new Float32Array(4 * CORE_JOINTS)
   striking = false
@@ -614,6 +615,7 @@ class Mover {
     this.mirror = r() < 0.5 && !armed
     this.strikeMirror = r() < 0.5 && !armed
     this.after = 9
+    this.prepared = this.strikeAt = 0
     this.warned = this.alternate = false
     this.nextAlternate = this.seed < 20
     this.strikeClip = SPECIES[breed].strikes[0].clip
@@ -1193,9 +1195,10 @@ export class Creatures {
    * Read both ahead of time, so the weapon goes up long before it comes down.
    */
   private duel(m: Mover, rig: Rig, enemy: Enemy, dt: number) {
-    const far = enemy.kind === 'shooter'
+    const far = enemy.kind === 'shooter' || enemy.kind === 'seer'
     const [strike] = rig.species.strikes
     const warned = enemy.telegraph > 0
+    m.after += dt
     if (m.warned && !warned && (enemy.attackTimer > 0.4 || (enemy.warden && enemy.attackTimer > 0))) {
       // The blow has just landed.
       m.after = 0
@@ -1212,19 +1215,23 @@ export class Creatures {
       this.effects?.slash(enemy.x, enemy.y, x, z, m.size, m.breed!)
     }
     m.warned = warned
-    m.after += dt
-    const lead = enemy.volley?.windup ?? (far ? RAISE.far : RAISE.near)
+    const lead = far ? RAISE.far : RAISE.near
     const distance = Math.hypot(enemy.x - this.heroX, enemy.y - this.heroZ)
     const close = distance < (far ? 10.4 : enemy.radius + 0.95)
-    const left = warned ? enemy.telegraph : close ? enemy.attackTimer + (far ? 0.46 : 0.27) : 9
-    if (m.after < FOLLOW && left > lead * 0.5) {
-      m.strikeAt = this.library!.clips[m.strikeClip].contact + m.after * 1.15
+    if (m.after < FOLLOW && !warned) {
+      // Ease out of heavy contact before the hips regain their stride.
+      const speed = m.strikeClip === 'swing' ? .78 + .37 * smoothstep(m.after, .05, .28) : 1.15
+      m.strikeAt = this.library!.clips[m.strikeClip].contact + m.after * speed
       m.strikeWeight = damp(m.strikeWeight, 1 - smoothstep(m.after, FOLLOW * 0.5, FOLLOW), 20, dt)
-    } else if (left < lead) {
+    } else if (warned || (close && enemy.attackTimer < lead && !enemy.warden)) {
       if (!m.striking) {
         m.striking = true
+        // A body first seen during the warning blends straight into
+        // guard. Never compress an entire overhead swing into 0.27 s.
+        m.prepared = warned ? .48 : 0
         m.strikeHistory.fill(0)
-        m.alternate = m.nextAlternate
+        // A one-armed legionary needs its remaining hand for the sword.
+        m.alternate = m.nextAlternate && !(m.lostArm && rig.breed === 'skeleton')
         m.strikeClip = enemy.volley
           ? enemy.volley.slam ? 'slam'
             : enemy.guise === 'king' ? 'swing'
@@ -1234,13 +1241,26 @@ export class Creatures {
         m.strikeMirror = m.lostArm ? m.lostArm > 0 : !rig.armed && !m.strikeMirror
       }
       const { contact } = this.library!.clips[m.strikeClip]
-      const u = 1 - left / lead
-      m.strikeAt = enemy.volley
-        ? strikeClock(m.strikeClip, lead - left, lead, contact)
-        : m.strikeClip === 'slash'
-        ? strikeClock('slash', u, 1, contact)
-        : contact * (u < 0.62 ? 0.7 * smoothstep(u, 0, 0.62) : 0.7 + 0.3 * ((u - 0.62) / 0.38) ** 1.7)
-      m.strikeWeight = damp(m.strikeWeight, 1, 15, dt)
+      // A sentry can enter range at any point in its cooldown. Preserve
+      // the lift it actually made when the warning starts. Guessing a
+      // 270 ms warning rewound the longer opening and heavy attacks.
+      if (enemy.volley) {
+        const windup = enemy.volley.windup
+        m.strikeAt = strikeClock(m.strikeClip, windup - enemy.telegraph, windup, contact)
+      } else if (!warned) {
+        const ready = smoothstep(lead - enemy.attackTimer, 0, lead)
+        m.prepared = ready * (m.strikeClip === 'slash' ? .46 : .6)
+        m.strikeAt = contact * m.prepared
+      } else {
+        const duration = enemy.warningDuration || enemy.telegraph
+        const u = clamp(1 - enemy.telegraph / duration, 0, 1)
+        // These captures accelerate sharply in the last fifth of their
+        // arc. Give the wrist travel a little more of the warning.
+        const heavy = m.strikeClip === 'swing' || m.strikeClip === 'chop' || m.strikeClip === 'slash'
+        const phase = u * (1 + (heavy ? .55 : -.25) * (1 - u))
+        m.strikeAt = contact * lerp(m.prepared, 1, phase)
+      }
+      m.strikeWeight = damp(m.strikeWeight, 1, warned ? 15 : 10, dt)
       return
     } else m.strikeWeight = damp(m.strikeWeight, 0, 11, dt)
     m.striking = false

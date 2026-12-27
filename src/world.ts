@@ -5,7 +5,7 @@ import { uploadBatch } from './instanceUpload.ts'
 import { makeSurveyDesk } from './chartDesk.ts'
 import { campKeepsake, letterPine } from './campKeepsakes.ts'
 import { BRIDGES, BROOK, FALL, MILL, bankZ, deckWidth, deckLength, nearBrook } from './campBrook.ts'
-import { brookSurface, fallSurface } from './brookView.ts'
+import { brookSurface, currentMap, fallSurface, spillRate } from './brookView.ts'
 import { PondLife } from './pondLife.ts'
 import { Lanterns, lamp } from './lanterns.ts'
 import { campHour, daylight, dayName, DAY_SECONDS } from './daylight.ts'
@@ -2208,28 +2208,28 @@ export class World {
       const reach = 0.1 + random() * 0.27,
         height = 0.2 + random() * 0.34,
         mid = 0.09 + (reach - 0.09) * 0.3
+      // Fine stems alternate with folding blades. Store only vertices the
+      // index actually references. A narrow, curved tip catches the sun.
+      const j = stalks.length / 3
+      const half = .022 + height * .028
+      const curl = .14 * (reach - height * .46)
       stalks.push(
-        x * 0.09 - z * 0.034,
-        0,
-        z * 0.09 + x * 0.034,
-        x * 0.09 + z * 0.034,
-        0,
-        z * 0.09 - x * 0.034,
-        x * mid - z * 0.024,
-        height * 0.61,
-        z * mid + x * 0.024,
-        x * mid + z * 0.024,
-        height * 0.61,
-        z * mid - x * 0.024,
-        x * reach,
-        height,
-        z * reach,
+        x * .09 - z * half, 0, z * .09 + x * half,
+        x * .09 + z * half, 0, z * .09 - x * half,
       )
-      const j = i * 5
-      // Every other blade is a single sliver. From above nobody can tell, and it is a third of the work.
-      if (i % 2) indices.push(j, j + 1, j + 4)
-      else indices.push(j, j + 1, j + 2, j + 2, j + 1, j + 3, j + 2, j + 3, j + 4)
-      hues.push(0.12, 0.25, 0.18, 0.18, 0.32, 0.2, 0.47, 0.68, 0.38, 0.73, 0.81, 0.56, 1, 1, 0.86)
+      hues.push(.11, .23, .19, .16, .29, .21)
+      if (i % 2) indices.push(j, j + 1, j + 2)
+      else {
+        const width = half * .68
+        stalks.push(
+          x * mid - z * width, height * .61, z * mid + x * width,
+          x * mid + z * width, height * .61, z * mid - x * width,
+        )
+        hues.push(.45, .68, .39, .73, .81, .56)
+        indices.push(j, j + 1, j + 2, j + 2, j + 1, j + 3, j + 2, j + 3, j + 4)
+      }
+      stalks.push(x * reach - z * curl, height, z * reach + x * curl)
+      hues.push(1 + .26 * (height - .3), 1, .84)
     }
     grass.setIndex(indices)
     grass.setAttribute('position', new THREE.Float32BufferAttribute(stalks, 3))
@@ -2309,8 +2309,11 @@ export class World {
       dummy.scale.setScalar(Math.max(0.08, height))
       dummy.updateMatrix()
       tufts.setMatrixAt(ix, dummy.matrix)
-      color.setHex(camp ? 0x6a8b43 : wood ? 0x8c3f2c : 0x4c9981).lerp(shoots, random() ** 1.54)
-      tufts.setColorAt(ix++, color.multiplyScalar(0.83 + random() * 0.47))
+      // Neighbouring blades share a patch of new growth, with darker
+      // short stems at the worn margins. Preserve the seeded placement.
+      const tint = .65 * random() ** 1.54 + .17 * (1 + patch)
+      color.setHex(camp ? 0x437749 : wood ? 0x8c3f2c : 0x42886c).lerp(shoots, tint)
+      tufts.setColorAt(ix++, color.multiplyScalar(.75 + .14 * edge + random() * .36))
       if (flower + 3 <= blooms.count && height > 0.61 && patch > 0.36 && random() < 0.23) {
         const petal = petals[Math.abs(Math.round(x * 0.22 + z * 0.76)) % petals.length]
         for (let n = 0; n < 3; n++) {
@@ -2392,6 +2395,7 @@ export class World {
       uniforms: {
         day: { value: 1 }, sun: { value: 0 }, time: { value: 0 },
         wheel: { value: new THREE.Vector2(MILL.x,MILL.z) }, working: { value: 0 },
+        eddies: { value: currentMap() },
         fall: { value: waterfall ? 1 : 0 }, brook: { value: kind === 'brook' ? 1 : 0 },
         impact: { value: new THREE.Vector2(FALL.x, FALL.z + FALL.reach) },
         span: { value: new THREE.Vector2(BRIDGES[0], deckWidth(BRIDGES[0]) / 2) },
@@ -2410,16 +2414,11 @@ export class World {
         uniform float working;
         uniform float day, sun;
         varying vec2 uvSurface, surfaceXZ;
-        float grain(vec2 p) {
-          vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));
-          q += dot(q,q.yzx+33.33);
-          return fract((q.x+q.y)*q.z);
-        }
+        uniform sampler2D eddies;
         float wave(vec2 p) {
           vec2 b = floor(p), f = fract(p);
-          f = f*f*(3.-2.*f);
-          return mix(mix(grain(b),grain(b+vec2(1.,0.)),f.x),
-                     mix(grain(b+vec2(0.,1.)),grain(b+1.),f.x),f.y);
+          // Centres of four neighbouring texels, blended with cubic weights.
+          return texture2D(eddies, (b + .5 + f*f*(3.-2.*f)) * (1./64.)).r;
         }
         void main() {
           vec2 uv = uvSurface;
@@ -2428,25 +2427,33 @@ export class World {
           float alpha;
           if (fall > .5) {
             // Strands accelerate and fan out as they fall. Keep clear gaps between them.
-            float y = uv.y, h = 1.-y;
-            float drift = wave(vec2(uv.x*9.,y*3.+time*1.7));
-            float x = .5+(uv.x-.5)*(.87+.22*y)+.018*h*(drift-.5);
-            float down = -sqrt(h+.04)+time*.82;
-            float sheets = wave(vec2(x*13.,down*3.));
-            float threads = wave(vec2(x*67.,down*9.));
-            float mist = wave(vec2(x*28.,down*24.));
+            float flight = 1.-uv.y, h = flight*flight;
+            float drift = wave(vec2(uv.x*9.,uv.y*3.+time*1.7));
+            float x = .5+(uv.x-.5)*(.87+.22*(1.-h))+.018*h*(drift-.5);
+            float down = time*${spillRate.toFixed(5)} - flight;
+            float sheets = wave(vec2(x*13.,down*2.7));
+            float threads = wave(vec2(x*55.,down*5.7));
+            float mist = wave(vec2(x*28.,down*12.));
             float body = .56*sheets+.32*threads+.12*drift;
-            float foam = 1.-smoothstep(.0,.24,y-.065*mist);
-            float crest = smoothstep(.83,1.,y);
-            float edge = 1.-smoothstep(.29,.48,abs(x-.5)+.07*(drift-.5));
-            water = mix(vec3(.09,.32,.34),vec3(.86,.95,.97),smoothstep(.14,.81,body));
-            water += .23*threads*threads + foam*(.18+.28*mist) + crest*.21;
-            alpha = edge*clamp(body*1.19+foam*.6+crest*.18,.1,.97);
+            float foam = smoothstep(.66,1.,h+.12*mist);
+            float crest = 1.-smoothstep(.0,.08,h);
+            float edge = 1.-smoothstep(.26,.46,abs(x-.5)+.07*(drift-.5));
+            float glint = smoothstep(.56,.92,threads+.12*sheets);
+            water = mix(vec3(.045,.26,.29),vec3(.69,.86,.89),smoothstep(.17,.8,body));
+            water += .25*glint + foam*(.14+.24*mist) + crest*.18;
+            // Thicker lower curtains keep the far bank from cutting across
+            // the sheet. Torn, thinner strands remain visible at either edge.
+            float veil = .92*smoothstep(.22,.57,h);
+            alpha = edge * clamp(.29 + .75*body + .19*h + foam*.28 + crest*.12,veil,.97);
           } else if (brook > .5) {
             // Moving foam follows the current. Wave fronts radiate from the landing sheet.
             vec2 p = surfaceXZ - impact;
-            float drift = wave(p*vec2(2.4,6.)-vec2(time*.96,0.));
-            float glitter = wave(p*vec2(7.,23.)-vec2(time*1.8,time*.53));
+            // The broad current runs with the banks. Finer capillary ripples
+            // cross the current and shear around the fast-moving centre.
+            vec2 channel = vec2(p.x,uv.y + .08*p.y);
+            float drift = wave(channel*vec2(1.7,6.)-vec2(time*.86,0.));
+            float glitter = wave(channel*vec2(8.,36.)+vec2(.65*drift-time*2.1,drift-time*.54));
+            float fleck = wave(channel*vec2(15.,61.)+vec2(glitter-time*2.5,drift+time*.87));
             float dist = length(vec2(max(0.,abs(p.x)-.27),p.y));
             float rings = .5+.5*cos(dist*24.-time*6.2+drift*4.);
             float froth = 1.-smoothstep(.06,.68,dist+.36*(drift-.5));
@@ -2454,10 +2461,15 @@ export class World {
             float lip = smoothstep(.49,1.,edge+.14*(drift-.5));
             float light = 1.-smoothstep(.12,1.08,abs(p.x-1.08-sun*.39+.68*(drift-.5)));
             float shade = .46+.54*smoothstep(-.05,.34,abs(surfaceXZ.x-span.x)-span.y);
-            water = mix(vec3(.022,.115,.174),vec3(.094,.485,.44),.52*drift+.4*glitter+.42*lip);
-            water += vec3(.19,.35,.37)*rings*exp(-dist*1.37);
-            float flash = glitter*glitter;
-            water += vec3(1.,.84,.58)*light*day*(flash*flash*glitter);
+            float canopy = smoothstep(.47,.86,uv.y+.21*(drift-.5)+.12*glitter);
+            float sky = .5*drift + .38*glitter + .12*fleck;
+            water = mix(vec3(.018,.155,.184),vec3(.18,.56,.58),sky);
+            water = mix(water,vec3(.04,.21,.17),canopy*.74);
+            water = mix(water,vec3(.25,.42,.29),lip*.52);
+            float radiance = exp(-dist*1.52);
+            water += vec3(.19,.35,.37)*rings*radiance;
+            float flash = smoothstep(.58,.95,glitter+.52*(fleck-.5));
+            water += vec3(1.,.84,.58)*(.72*light+.11)*day*(flash*flash);
             // Paddle wash only appears once the first timbers have been raised.
             vec2 hub = surfaceXZ-wheel;
             float spray = 0.;
@@ -2467,12 +2479,15 @@ export class World {
               float stroke = .5+.5*cos(time*${(MILL_SPEED*MILL_PADDLES).toFixed(3)}-wake*18.+drift*2.);
               spray = (1.-smoothstep(.06,.41,wake+.17*(drift-.5)))*(.33+.67*stroke);
             }
-            float lace = smoothstep(.56,.82,glitter+.12*rings);
-            water = mix(water,vec3(.78,.97,.94),clamp((froth+spray)*(.28+.55*lace+.18*glitter)+.17*lip*glitter,0.,1.));
+            float lace = smoothstep(.54,.89,.54*glitter+.46*fleck+.12*rings);
+            float foam = (froth+spray)*(.39+.53*lace+.19*glitter);
+            // The same impulse fans out on the pool, with broken frothy rims.
+            foam += smoothstep(.74,.97,rings)*lace*radiance + .12*lip*glitter;
+            water = mix(water,vec3(.77,.94,.9),min(1.,foam));
             water *= shade*(1.-.33*lip);
             // Broken vertical gold streaks from the lanterns on both rails.
             float rail = abs(abs(surfaceXZ.x-span.x)-span.y-.09-.31*(drift-.5));
-            reflected = vec3(.94,.53,.17) * (1.-smoothstep(.0,.39,rail)) * (.13+lace*.73) * (.2+.8*edge) * (1.-day*.85);
+            reflected = vec3(.94,.53,.17) * (1.-smoothstep(.0,.46,rail)) * (.16+lace*.82) * (.2+.8*edge) * (1.-day*.85);
             alpha = (.87+.12*froth)*(1.-smoothstep(.82,1.,edge+.08*(drift-.5)));
           } else {
             vec2 p = (uv-.5)*vec2(10.5,4.35);
@@ -2487,9 +2502,10 @@ export class World {
             float flash = ripple*ripple;
             water += vec3(.98,.77,.50)*(flash*flash)*reflection*day;
             float bank = length((uv-.5)*2.)+.07*(turbulence-.5);
+            water = mix(water,vec3(.15,.31,.22),smoothstep(.59,.98,bank)*(.36+.24*ripple));
             alpha = .91*(1.-smoothstep(.81,1.,bank));
           }
-          water *= mix(vec3(.24,.37,.52),vec3(1.),day);
+          water *= mix(vec3(.26,.41,.58),vec3(1.),day);
           gl_FragColor = vec4(water+reflected,alpha);
         }`,
       transparent: true,

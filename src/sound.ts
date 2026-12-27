@@ -1,7 +1,7 @@
 import { fieldClips, fieldCue, fieldShot, fieldSample, fieldReload } from './fieldSound.ts'
 import { isFieldWeapon } from './fieldWeapons.ts'
 import { weaverEvent } from './weaverDamage.ts'
-import { ImpactSound } from './impactSound.ts'
+import { contactWeight, fallMix, ImpactSound, surfacePitch } from './impactSound.ts'
 import { RuneDrop } from './runeDrop.ts'
 import { fittingClip, mapThemes } from './scoreDirector.ts'
 import { isGood, type Good } from './goods.ts'
@@ -259,6 +259,7 @@ export class GameSound {
           'dash',
           'timebreak',
           'hit',
+          'kill',
           'parry',
           'tap',
           'reward',
@@ -321,12 +322,20 @@ export class GameSound {
   play(events: readonly CombatEvent[]): void {
     if (!this.enabled || !this.context || !this.output || this.context.state !== 'running') return
     let lastRune: CombatEvent | undefined, impact: CombatEvent | undefined
+    let fall: CombatEvent | undefined, fallPriority = -1
     let links = 0
     let contactTime: number | undefined
     let best = 0
     // Resolve pellet clouds and area attacks once. Keep the independent creature reactions below.
     for (const event of events) {
       if (event.type === 'pickup' && event.message === 'xp') lastRune = event
+      if (event.type === 'kill' && event.weapon && this.levels.effects && !event.bug && !event.practiceDummy) {
+        const priority = contactWeight(event) + (event.defeatedRadius ?? .42)
+        if (priority > fallPriority) {
+          fallPriority = priority
+          fall = event
+        }
+      }
       if (event.type !== 'hit' || !this.levels.effects) continue
       // All the links of a round arrive in one step. A shotgun can send
       // dozens of them. One rising answer leaves the initial impact clear.
@@ -481,14 +490,26 @@ export class GameSound {
         impact = undefined
         // Recorded material and element over a single shared low transient. Keep this layer
         // quieter than the impact and don't stack one long sample per individual pellet.
+        if (links && event.element === 'electric') continue
         const clip = combatSound(event)
         if (clip && this.assets?.effect(this.take(clip), 0.10 * contact.gain, 0.06, false,
-          { group: 'contact', voices: 3, rate: 0.64 + 0.36 * contact.rate })) continue
+          { group: 'contact', voices: 3, rate: (0.64 + 0.36 * contact.rate) * surfacePitch(event) })) continue
         if (event.element === 'ice') this.tone('crystal', 1830, 990, 0.22, 0.115, 'sine')
         if (event.element === 'fire') this.noise('burn', 420, 0.2, 0.18)
         if (event.element === 'poison') this.tone('acid', 326, 810, 0.086, 0.14, 'sine')
         if (event.element === 'electric') this.noise('zap', 1750, 0.11, 0.25)
         if (event.zone === 'head') this.tone('mark', 1250, 520, 0.135, 0.15, 'triangle')
+        continue
+      }
+      // Preserve the species calls above, but a group cut has one landing.
+      if (event.type === 'kill') {
+        if (event !== fall) continue
+        const tail = fallMix(event, Math.random())
+        if (!this.assets?.effect('kill', tail.gain, .09, false,
+          { group: 'fall', voices: 2, delay: tail.delay, rate: tail.rate })) {
+          this.noise('crumble', 440 * tail.rate, .20 / tail.rate, tail.gain)
+          this.tone('collapse', 142 * tail.rate, 32, .22 / tail.rate, tail.gain, 'sine', tail.delay)
+        }
         continue
       }
       if (this.assets && fieldCue(this.assets,event)) continue
@@ -546,13 +567,6 @@ export class GameSound {
             this.noise('pistol', 4100, 0.105, 0.55)
             this.tone('pistol-low', 225, 59, 0.12, 0.36, 'triangle')
           }
-          break
-        case 'kill':
-          this.noise('crumble', event.powerId === 'meteor' ? 187 : 440, 0.21, 0.43)
-          this.tone('collapse', 118 + Math.random() * 44, 32, 0.22, 0.48, 'sine')
-          if (event.weapon === 'katana')
-            this.tone('edge', 670 + Math.random() * 210, 230, 0.16, 0.14, 'triangle', 0.026)
-          this.noise('impact-tail', 970 + Math.random() * 440, 0.145, 0.32)
           break
         case 'special':
           this.tone('special', 210, 72, 0.25, 0.46, 'sawtooth')
