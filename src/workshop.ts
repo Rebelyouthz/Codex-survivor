@@ -39,6 +39,7 @@ export type Round = keyof typeof ammoPaths
 export type Workshop = {
   /** Active campaign time banked across short trips, in simulation ticks. */
   effort: { ticks: number; kills: number; contact: boolean }
+  grimoire: import('./spells.ts').Grimoire
   fusion?: import('./mastery.ts').FusionId
   stations: import('./stationRanks.ts').StationRanks
   chapter: number

@@ -2,6 +2,7 @@ import { noteDefeat, restoreStudies, type AttackStudy } from './attackStudies.ts
 import { SEAL_KILLS, SEAL_SECONDS } from './seals.ts'
 import type { LessonAttack } from './lessonAttack.ts'
 import { isFusionId } from './mastery.ts'
+import { isSpell, restoreGrimoire, spellCost, type SpellId } from './spells.ts'
 import { isStation, restoreRanks, stationQuote, type Discipline, type Station } from './stationRanks.ts'
 import { millChoice, type MillChoice } from './campFinds.ts'
 import { recordId, records, type Finding } from './meridian.ts'
@@ -1212,6 +1213,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
         kills: count(effort.kills, effortCap.kills),
         contact: effort.contact === true,
       },
+      grimoire: restoreGrimoire(completed.includes('observatory') ? w.grimoire : undefined),
       fusion: completed.includes('observatory') && isFusionId(w.fusion) ? w.fusion : undefined,
       stations: restoreRanks(w.stations, completed, count(w.sorties)),
       chapter: inherited ? (oldChapter < 0 ? phases.length : oldChapter) : count(w.chapter, phases.length),
@@ -1923,6 +1925,30 @@ export class Progression {
       const id = VAULT_CARDS[Math.floor(pick * VAULT_CARDS.length)]!
       this.drawn = id
       grantCard(state, id, vaultRarity(roll))
+      return true
+    })
+  }
+
+  studySpell(id: SpellId, expectedRank: number) {
+    if (!isComplete(this.#state, 'observatory') || !isSpell(id)) return false
+    const rank = this.#state.workshop.grimoire.ranks[id] ?? 0
+    const cost = spellCost[rank]
+    if (rank !== expectedRank || !cost) return false
+    return this.#change(state => {
+      if (state.coins < cost.coins || !pay(state, { essence: cost.essence })) return false
+      state.coins -= cost.coins
+      state.workshop.grimoire.ranks[id] = rank + 1
+      if (!rank) state.workshop.grimoire.bound = id
+      return true
+    })
+  }
+  bindSpell(id?: SpellId) {
+    const book = this.#state.workshop.grimoire
+    if (!isComplete(this.#state, 'observatory') || book.bound === id ||
+      (id !== undefined && (!isSpell(id) || !book.ranks[id]))) return false
+    return this.#change(state => {
+      if (id) state.workshop.grimoire.bound = id
+      else delete state.workshop.grimoire.bound
       return true
     })
   }

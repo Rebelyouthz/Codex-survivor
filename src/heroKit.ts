@@ -1,3 +1,4 @@
+import { prepareSpell } from './spells.ts'
 import type { PrestigeEvent } from './vaults.ts'
 import { fittedGems, gemKind, gemBonus } from './paths.ts'
 import { packedGains, type ProvisionId } from './provisions.ts'
@@ -92,6 +93,7 @@ export function heroKit(progression: Progression, ammo: AmmoId = 'standard', pac
     trackedPair: profile.workshop.fusion,
     deeds: profile.deeds,
     stations: profile.workshop.stations,
+    spell: prepareSpell(profile.workshop.grimoire),
     skills: profile.hero.skills,
     stones,
     bodyGems: [0, 0, boost(2) * 2, boost(3), boost(4), boost(5), boost(6)],

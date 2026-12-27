@@ -2570,6 +2570,9 @@ function updateHud(): void {
   const ammoPanel = reloadButton.parentElement!
   const state = player.reloadTimer > 0 ? 'loading' : sim.canReload ? 'ready' : 'idle'
   if (ammoPanel.dataset.reload !== state) ammoPanel.dataset.reload = state
+  const spell = sim.reloadSpell ?? ''
+  if (reloadButton.dataset.spell !== spell) reloadButton.dataset.spell = spell
+  reloadButton.toggleAttribute('data-spell-ready', !!spell && sim.spellReady)
   const affinity = sim.attackElement
   if (ammoPanel.dataset.element !== affinity) ammoPanel.dataset.element = affinity
   const lowAmmo = sim.canReload && player.magazine <= Math.ceil(player.maxMagazine / 4)
@@ -4975,7 +4978,7 @@ function buildingRewards(site: Building): Reward[] {
     shop: 'Barter for building materials',
     questboard: '3 essence · decode your first signal card',
     stash: 'Your equipment and backpack',
-    observatory: 'Card levels, etchings and fusions',
+    observatory: 'Card levels, fusions and reload spells',
     hatchery: 'Companions and eggs',
     ripperdoc: 'Implants',
   }

@@ -15,7 +15,7 @@ export const purpose: Record<Building, string> = {
   shop: 'Trade scrap for materials',
   hatchery: 'Hatch and raise companions',
   ripperdoc: 'Install implants',
-  observatory: 'Raise your cards for good',
+  observatory: 'Raise cards and learn spells',
 }
 
 /** The first forged part, still waiting for its weapon. */
@@ -141,7 +141,7 @@ export function steps(state: ProgressionState, site: Building, seen: ReadonlySet
         {
           text: 'Raise a card. It then starts every expedition stronger.',
           buttons: ['etch-'],
-          done: pressed('etch-') || coins < 16 || bag.essence < 2,
+          done: pressed('etch-') || pressed('tab-spells') || coins < 16 || bag.essence < 2,
         },
       ]
   }

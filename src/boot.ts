@@ -2,6 +2,7 @@
 import './style.css'
 import './hideout.css'
 import './stations.css'
+import './spellSchool.css'
 import './expedition.css'
 import './rewards.css'
 import './journey.css'

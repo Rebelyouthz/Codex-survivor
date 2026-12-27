@@ -1,4 +1,5 @@
 import { MAX_PASSES, isBullet, pierceBonus, remainingEnergy } from './penetration.ts'
+import { perfectCast, spellTargets, spellCooldown, type SpellId } from './spells.ts'
 import { GoldFlight } from './goldFlight.ts'
 import { SEAL_KILLS, SEAL_SECONDS } from './seals.ts'
 import { value, metres, seconds, powerMetric, meteorRadius, vitalGain } from './cardMetrics.ts'
@@ -319,6 +320,7 @@ export interface InputFrame {
 
 export interface CombatOptions {
   stations?: StationRanks
+  spell?: { id: SpellId; rank: number }
   trailTier?: number
   passage?: 'trail' | 'archive'
   chalkFracture?: boolean
@@ -2000,6 +2002,13 @@ export class CombatSim {
   get specialTier() {
     return this.canSpecial ? Math.min(3, Math.floor(this.charge / 4)) : 0
   }
+  private spellReadyAt = 0
+  get reloadSpell() {
+    return this.currentWeapon !== 'katana' && !this.perimeter && !this.trainingOpening ? this.origin.spell?.id : undefined
+  }
+  get spellReady() {
+    return this.tick >= this.spellReadyAt
+  }
   private reloadDuration = 1
   private reloadAttempt: 'open' | 'miss' | 'lock' = 'open'
   primed = false
@@ -3360,6 +3369,7 @@ export class CombatSim {
     other.salvageCoins = this.salvageCoins
     other.player.specialCooldown = this.player.specialCooldown
     other.player.reloadTimer = this.player.reloadTimer
+    other.spellReadyAt = other.tick + Math.max(0, this.spellReadyAt - this.tick)
     other.reloadRack = this.reloadRack
     other.reloadAttempt = this.reloadAttempt
     other.reloadDuration = this.reloadDuration
@@ -4598,6 +4608,8 @@ export class CombatSim {
       }
       const loaded = this.emit('loaded', player.x, player.y, player.z, amount)
       if (loaded) loaded.primed = this.primed
+      // Only a committed refill qualifies. One cast per rack, even when it fills three guns.
+      if (this.origin.spell && this.reloadSpell && this.spellReady) this.castSpell(this.origin.spell)
       const heal = this.cardLevel('suture'),
         cold = this.cardLevel('cold-front')
       if (heal) {
@@ -4620,6 +4632,25 @@ export class CombatSim {
         )
         if (heal) player.guard = Math.min(player.maxGuard, player.guard + 8)
       }
+    }
+  }
+
+  private castSpell({ id, rank }: NonNullable<CombatOptions['spell']>) {
+    const targets = spellTargets(id, rank, this.player, this.activeEnemies, this.origin.blastBlocked)
+    if (!targets.length) return
+    this.spellReadyAt = this.tick + spellCooldown * 60
+    const scale = this.damageScale * (this.primed ? perfectCast : 1)
+    const powerId = id === 'fire' ? 'meteor' : id === 'ice' ? 'nova' : 'shock'
+    for (const { enemy, generation, damage, dx, dy, distance } of targets) {
+      if (this.status !== 'active' || this.finale) break
+      if (!enemy.active || enemy.generation !== generation) continue
+      const radius = id === 'electric' ? distance : id === 'fire' ? 1.15 : 0.79
+      this.emitPower(powerId, enemy.x, enemy.y, enemy.z + (id === 'electric' ? 0.7 : 0.2), radius, dx, dy, id)
+      if (id === 'ice' && enemy.kind !== 'boss') {
+        enemy.knockX += dx * 3.2
+        enemy.knockY += dy * 3.2
+      }
+      this.hit(enemy, damage * scale, this.currentWeapon, id, dx, dy, 'core', 'spell', { powerId })
     }
   }
 

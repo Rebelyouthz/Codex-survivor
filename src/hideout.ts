@@ -6,6 +6,7 @@ import { disciplines, example } from './stationDisplay.ts'
 import { BAG_ORDERS, itemSet, orderBag, type BagOrder } from './bagOrder.ts'
 import { recipe, patterns } from './patterns.ts'
 import { cuts, dies, fan, type Die } from './choke.ts'
+import { spellSchool } from './spellSchool.ts'
 import { ETCH, openingRank, discoveryRank } from './etching.ts'
 import { unisons, ceiling } from './mastery.ts'
 import { fusionNames, pairOutcome } from './pathAtlas.ts'
@@ -107,6 +108,7 @@ const TAB_LABELS = {
   coffer: 'Chests',
   vault: 'Cards',
   etch: 'Star lens',
+  spells: 'Spell school',
   journal: 'Quests',
   circuits: 'Power Mods',
 }
@@ -115,7 +117,7 @@ type Tab = keyof typeof TAB_LABELS
 export const HOUSE_TABS: Record<Building, Tab[]> = {
   hearth: ['journal', 'build', 'coffer'],
   questboard: ['vault', 'circuits'],
-  observatory: ['etch'],
+  observatory: ['etch', 'spells'],
   home: ['character', 'skills', 'station'],
   hatchery: ['pets', 'station'],
   forge: ['forge', 'improve', 'station'],
@@ -151,7 +153,7 @@ const BUILDING_DESCRIPTION: Record<Building, string> = {
   shop: 'Trade supplies with returning expeditions.',
   questboard: 'Decode a signal, draw cards or fit circuits to powers brought home from expeditions.',
   stash: 'Store materials and equipment for the next attempt.',
-  observatory: 'Etch permanent card levels and mods under the star lens.',
+  observatory: 'Study cards at the star lens or bind a spell that casts as you reload.',
   hatchery: 'Hatch eggs and raise your companions.',
   ripperdoc: 'Outfit Liv with technology for harder expeditions.',
 }
@@ -187,6 +189,7 @@ const TAB_ART: Record<Tab, string> = {
   coffer: 'chest',
   vault: 'cards',
   etch: 'observatory',
+  spells: 'shock',
   journal: 'questboard',
   circuits: 'meteor',
 }
@@ -665,6 +668,7 @@ export class HideoutPanel {
       coffer: () => this.renderCoffer(),
       vault: () => this.renderDeck(),
       etch: () => this.lens(),
+      spells: () => spellSchool(this.progression, this.action.bind(this)),
       journal: () => this.renderJournal(),
       circuits: () => this.renderCircuits(),
     }
@@ -1061,6 +1065,7 @@ export class HideoutPanel {
         return ['essence']
       case 'vault':
       case 'etch':
+      case 'spells':
         return ['coins', 'essence']
       case 'circuits':
         return used(tuneCosts, 'parts')
