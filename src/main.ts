@@ -160,6 +160,7 @@ import { heroKit, sidearm } from './heroKit.ts'
 import { openProfile, paintBanner } from './profile.ts'
 import { closestDeed } from './arsenal.ts'
 import { clearDeeds, deedBanner } from './deeds.ts'
+import { reloadMagic } from './reloadMagic.ts'
 import { playRecall, recallLine, recallMarkup, type RecallReport } from './recall.ts'
 import { supplyMap } from './survey'
 import type { Draw, Scene } from './ceremony.ts'
@@ -762,6 +763,7 @@ const controller = new GameInput(renderer.domElement, (x, y) => {
 const campCall = new CampCall()
 const featDock = new FeatDock(element('feat-dock'), (slot) => controller.button(slot))
 const reloadButton = element<HTMLButtonElement>('reload-weapon')
+const paintReloadMagic = reloadMagic(reloadButton)
 reloadButton.addEventListener('pointerdown', (event) => {
   // Secondary touches may never produce a click while another thumb is moving.
   if (event.button !== 0 || reloadButton.disabled) return
@@ -802,6 +804,7 @@ function showScreen(next: Screen): void {
   hud.classList.remove('wounded', 'max-chain', 'ready-counter', 'fallen')
   element('score').dataset.factor = '1'
   hud.dataset.screen = next
+  paintReloadMagic(undefined, 0)
   panelOpen = false
   camp.hidden = true
   needRelease = true
@@ -2575,9 +2578,7 @@ function updateHud(): void {
   const ammoPanel = reloadButton.parentElement!
   const state = player.reloadTimer > 0 ? 'loading' : sim.canReload ? 'ready' : 'idle'
   if (ammoPanel.dataset.reload !== state) ammoPanel.dataset.reload = state
-  const spell = sim.reloadSpell ?? ''
-  if (reloadButton.dataset.spell !== spell) reloadButton.dataset.spell = spell
-  reloadButton.toggleAttribute('data-spell-ready', !!spell && sim.spellReady)
+  paintReloadMagic(sim.reloadSpell, sim.spellTicksLeft)
   const affinity = sim.attackElement
   if (ammoPanel.dataset.element !== affinity) ammoPanel.dataset.element = affinity
   const lowAmmo = sim.canReload && player.magazine <= Math.ceil(player.maxMagazine / 4)

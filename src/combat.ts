@@ -2055,6 +2055,9 @@ export class CombatSim {
   get spellReady() {
     return this.tick >= this.spellReadyAt
   }
+  get spellTicksLeft() {
+    return Math.max(0, this.spellReadyAt - this.tick)
+  }
   private reloadDuration = 1
   private reloadAttempt: 'open' | 'miss' | 'lock' = 'open'
   primed = false
