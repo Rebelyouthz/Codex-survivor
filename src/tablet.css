@@ -370,7 +370,7 @@ dialog.refine.tablet-info[open] {
   max-height: calc(100dvh - 2 * var(--edge-y));
   gap: 9px;
   --bezel: clamp(30px, 10vw, 52px);
-  padding: calc(var(--bezel) + 5px) clamp(20px, 6vw, 34px);
+  padding: calc(var(--bezel) + 10px) clamp(24px, 7.6vw, 51px);
   background: transparent;
   color: #fff3da;
   box-shadow: none;
@@ -378,7 +378,7 @@ dialog.refine.tablet-info[open] {
 }
 /* Two independent end caps from the same engraved bronze atlas as the face.
    The rails between them can grow without distorting the compass. */
-dialog.refine.tablet-info::before, dialog.refine.tablet-info::after {
+dialog.refine.tablet-info::before, dialog.refine.tablet-info::after, .reverse-rim::before, .reverse-rim::after {
   content: '';
   position: absolute;
   pointer-events: none;
@@ -392,9 +392,20 @@ dialog.refine.tablet-info::before, dialog.refine.tablet-info::after {
 }
 dialog.refine.tablet-info::before { top: 0 }
 dialog.refine.tablet-info::after { bottom: 0; transform: scaleY(-1) }
+/* Carry the side studs through the extension of the two rails. */
+.reverse-rim::before, .reverse-rim::after {
+  width: min(45%, 22dvh);
+  height: min(38%, 160px);
+  top: 50%;
+  left: 0;
+  transform: translateY(-47%);
+  clip-path: polygon(0 39%, 7% 39%, 15.3% 45%, 15.3% 49%,7% 54%,0 54%);
+}
+.reverse-rim { position: absolute; inset: 0 max(0px,3.2% - min(12px, 2.4dvh)); pointer-events: none; z-index: -1 }
+.reverse-rim::after { left: auto; right: 0; transform: translateY(-47%) scaleX(-1) }
 .tablet-info .engraving {
   position: absolute;
-  inset: calc(.6 * var(--bezel)) 2.4%;
+  inset: calc(.6 * var(--bezel)) 3.2%;
   pointer-events: none;
   z-index: -2;
   border-radius: 22px;
@@ -411,8 +422,37 @@ dialog.refine.tablet-info::after { bottom: 0; transform: scaleY(-1) }
   mask: url('./oil-haze.svg') center / 100% 100%;
   opacity: .24;
 }
-dialog.refine.tablet-info:not(.editing-order) .tablet-body :is(.path-key,[data-first],[data-exclude],[data-reset]) { display: none }
-dialog.tablet-info:not(.editing-order) .route-row { grid-template-columns: minmax(0,1fr) }
+dialog.tablet-info:not(.editing-order) .tablet-body [data-first],
+dialog.tablet-info.editing-order .tablet-body [data-exclude],
+dialog.tablet-info .tablet-body [data-reset][hidden] { display: none }
+dialog.tablet-info .route-row { grid-template-columns: minmax(0,1fr) }
+dialog.tablet-info .path-list[data-reserve] .route-row { grid-template-columns: minmax(0,1fr) 54px }
+dialog.tablet-info.editing-order .path-list .route-row { grid-template-columns: minmax(0,1fr) 44px }
+dialog.refine.tablet-info .route-row [data-exclude] {
+  font: 600 15px var(--display);
+  color: #ffccac;
+  border-color: #995737;
+  background: linear-gradient(150deg,#37241c,#151315);
+}
+.path-symbol {
+  float: left;
+  display: grid;
+  place-content: center;
+  height: 34px;
+  width: 30px;
+  margin: 3px 8px 0 0;
+  background: radial-gradient(closest-side, color-mix(in srgb,var(--ink) 20%, transparent), transparent);
+}
+dialog.tablet-info .path-symbol svg { width: 27px; height: 27px; color: var(--ink) }
+@media (max-width: 364px), (max-height: 349px) {
+  .path-symbol { display: none }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .route-row.dealt { animation: path-dealt 260ms ease-out }
+  @keyframes path-dealt {
+    from { opacity: .15; transform: perspective(520px) rotateX(-77deg) }
+  }
+}
 dialog.tablet-info.editing-order .path-head { flex-wrap: wrap }
 dialog.tablet-info.editing-order .path-head button { padding: 0 6px }
 
@@ -471,9 +511,21 @@ dialog.refine.tablet-info header {
   margin-bottom: 8px;
   border-bottom: 1px solid #edcd884d;
 }
-dialog.refine.tablet-info header .type-crest {
+.reverse-badge {
+  position: relative;
   flex: none;
-  width: clamp(32px, 6dvh, 52px);
+  width: clamp(42px, 7.5dvh, 68px);
+  aspect-ratio: 1;
+  margin-right: 5px;
+  border-radius: 50%;
+  border: 2px ridge #e6bb6d;
+  box-shadow: 0 0 10px color-mix(in srgb,var(--tone) 40%,transparent);
+}
+dialog.refine.tablet-info header .type-crest {
+  position: absolute;
+  width: 48%;
+  right: -9%;
+  bottom: -3%;
 }
 .tablet-heading { z-index: 1; text-shadow: 0 2px 6px #000 }
 dialog.refine.tablet-info .tablet-heading small {
@@ -505,7 +557,7 @@ dialog.refine.tablet-info .route-pick[aria-pressed=true]::before {
   color: #ffda8b;
 }
 .tablet-info details { border-top: 1px solid #edcd882e }
-.tablet-info .path-key { margin: 8px 0 }
+.tablet-info .path-key { margin: 5px 0; font-size: 14px }
 dialog.refine.tablet-info footer {
   border-top: 1px solid #e8c17a66;
   padding-top: 8px;
@@ -533,7 +585,8 @@ dialog.refine.tablet-info footer [value=take] span {
   /* Separate scrolling panes let the player compare the live values with
      every path, even when the tuning controls are expanded. */
   dialog.refine.tablet-info[open] {
-    --bezel: clamp(26px, 8dvh, 52px);
+    --bezel: clamp(20px, 7dvh, 52px);
+    padding-inline: clamp(29px, 6vw, 50px);
     display: grid;
     grid-template: minmax(0,1fr) auto / minmax(0, 4fr) minmax(256px, 5fr);
     width: min(910px, 100vw - 2 * var(--edge-x));
@@ -541,6 +594,7 @@ dialog.refine.tablet-info footer [value=take] span {
     gap: 5px 12px;
   }
   .tablet-body { display: contents }
+  dialog.tablet-info .tablet-overview .card-explanation { display: block }
   .tablet-overview, dialog.tablet-info section {
     min-height: 0;
     overflow-y: auto;

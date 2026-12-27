@@ -24,6 +24,12 @@ const quality = [
   { scale: 0.9,  detail: 6,  effects: 0.7,  alternateShadows: true },
 ]
 
+// High should never look softer than the adaptive ceiling on the same handset.
+// Larger screens retain their previous 1.8x limit.
+export function highScale(width: number, height: number) {
+  return Math.max(1.8, Math.min(quality[0].scale, Math.sqrt(393 * 852 * 4 / Math.max(1, width * height))))
+}
+
 const WINDOW_MS = 800
 const FALL = 1000 / 55
 const RISE = 1000 / 58.5

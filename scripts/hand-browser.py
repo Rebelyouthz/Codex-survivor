@@ -213,6 +213,22 @@ with sync_playwright() as playwright:
     page.evaluate('locked=true')
     page.get_by_role('button', name='More').tap()
     assert not page.locator('dialog[open]').count()
+    # A path swap should not commit a card, cost a hand banish or silently
+    # select the replacement. Reset must return the original order.
+    page.evaluate('locked=false')
+    page.set_viewport_size(dict(width=393,height=852))
+    page.locator('[data-card=meteor]').tap()
+    picks=page.locator('.route-pick')
+    original=picks.evaluate_all('rows=>rows.map(r=>r.value)')
+    picks.first.tap()
+    page.locator('[data-exclude]').first.tap()
+    swapped=picks.evaluate_all('rows=>rows.map(r=>r.value)')
+    assert len(set(swapped))==4 and original[0] not in swapped and swapped[-1] not in original
+    assert page.locator('[value=take]').is_disabled()
+    assert page.locator('.route-row.dealt .route-pick').count()==1
+    page.locator('[data-reset]').tap()
+    assert picks.evaluate_all('rows=>rows.map(r=>r.value)')==original
+    print('Path banish, replacement, empty selection and restore OK')
     assert not errors, errors
     print('Touch, keyboard, controller, toolbar modes and lock OK')
     browser.close()

@@ -214,7 +214,11 @@
   color: var(--shine);
   font: 700 min(5cqw,10cqh)/1 var(--display);
 }
-.tablet-seal .type-crest { height: min(46cqw,43cqh) }
+.tablet-seal .type-crest { height: min(46cqw,37cqh) }
+.tablet-seal .seal-grade { letter-spacing: .12em; text-shadow: 0 0 .7em var(--rarity), 0 1px 3px black }
+#modal-content .tablets .spinning:not(.revealed) .tablet-socket {
+  background: radial-gradient(ellipse at center, color-mix(in srgb,var(--rarity) 32%,#0a0c12),#05080e 70%);
+}
 @container tablet (aspect-ratio < 1.2) {
   #modal-content .tablets .astrolabe {
     width: 100cqh;
@@ -298,7 +302,7 @@ dialog.tablet-info p.card-explanation { font: 400 14px/1.35 var(--sans); margin:
 .tablet-info .path-head { display: flex; justify-content: space-between; align-items: center; margin: 8px 0 }
 dialog.refine.tablet-info .path-head h3 { margin: 0 }
 .tablet-info .path-list { display: grid; gap: 5px }
-.tablet-info .route-row { display: grid; grid-template-columns: minmax(0,1fr) 44px 44px; gap: 4px }
+.tablet-info .route-row { display: grid; gap: 4px }
 dialog.refine.tablet-info .path-head button,
 dialog.refine.tablet-info .route-row button {
   position: static; display: block; grid-column: auto; text-align: center;

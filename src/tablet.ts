@@ -1,7 +1,8 @@
 import { isAction } from './fieldActions.ts'
 import { formFor } from './forms.ts'
 import { cardType, paintPortrait } from './cardPortrait.ts'
-import { spinReels } from './reels.ts'
+import { lootIcon } from './rewards.ts'
+import { spinReels, rarityColors } from './reels.ts'
 import { pathMenu } from './pathPreferences.ts'
 import { formPanel } from './weaponTuning.ts'
 import type { PathOption } from './refinement.ts'
@@ -62,7 +63,7 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
   dialog.autofocus = true
   const title = button.querySelector('.tablet-name')!.textContent || card.title
   dialog.setAttribute('aria-label', title)
-  dialog.style.setProperty('--tone', button.style.getPropertyValue('--rarity'))
+  dialog.style.setProperty('--tone', rarityColors[card.rarity] ?? rarityColors.Common)
   const pair = pairFor(card.id)
   let menu = pathMenu(run, card)
   let selected: PathOption | undefined
@@ -140,6 +141,7 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
   ].join('')
   const hasPaths = menu.options.length > 0
   dialog.toggleAttribute('data-paths', hasPaths)
+  if (hasPaths) dialog.setAttribute('aria-description', 'Pick one path. Banish replaces a path for this run only.')
   const draft = hasPaths && shape ? run.allocation(card.id) : undefined
   const current = card.level || card.id === 'vital' ? cardMetric(card, tuning, run, true) : ''
   const after = row[0] || (card.kind === 'slot' ? slotLine(card.id, run) : cardMetric(card, tuning, run))
@@ -149,27 +151,42 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
   const swap = isAction(card.id) ? run.actionSwap(card.id) : ''
   dialog.dataset.family = cardType(card)
   const rank = oneShot(card) ? 'On pick' : card.level ? 'Rank ' + card.level + ' → ' + card.nextLevel : 'New · Rank 1'
-  dialog.innerHTML = `<i class="engraving" aria-hidden="true"></i><div class="tablet-body">
+  dialog.innerHTML = `<i class="engraving" aria-hidden="true"></i><i class="reverse-rim" aria-hidden="true"></i><div class="tablet-body">
     <div class="tablet-overview" tabindex="0">
       <header><div class="tablet-heading">
         <small>${card.rarity} · ${families[cardType(card)]}</small>
         <h2>${title}</h2><span>${rank}</span></div></header>
       <div class="readout" aria-live="polite">${changes(after)}</div>
       ${swap.startsWith('Replaces') ? '<p class="worse">↓ ' + swap + '</p>' : ''}
-      <p class="card-explanation">${cardWords(card)}</p>
+      ${hasPaths ? '' : '<p class="card-explanation">' + cardWords(card) + '</p>'}
       ${benefits.length ? '<div class="grade-perks">' + benefits.map(b => '<span>' + b + '</span>').join('') + '</div>' : ''}
     </div>
     <section tabindex="0" aria-label="Card details">
-      ${hasPaths ? `<div class="path-head"><h3>Choose one path</h3><button data-edit aria-expanded="false">Edit paths</button><button data-reset>Reset</button></div>
-        <div class="path-list"></div><small class="path-key">↑ Offer first &nbsp; · &nbsp; × Exclude this run</small>
+      ${hasPaths ? `<div class="path-head"><h3>Choose one path</h3><button data-edit aria-expanded="false">Priority</button><button data-reset>Reset</button></div>
+        <div class="path-list"></div><small class="path-key" role="status"></small>
         ` : ''}
       <details class="advanced"><summary>More details</summary>
-      ${hasPaths ? `<details class="alternates"><summary>Other available paths</summary><div></div></details>` : ''}
+      ${hasPaths ? '<p class="card-explanation">' + cardWords(card) + '</p>' : ''}
+      ${hasPaths ? `<details class="alternates"><summary>Next paths in reserve</summary><div></div></details>` : ''}
       ${draft ? '<details class="tune"><summary>Weapon tuning · ' + shape!.title + '</summary><div class="armoury"></div></details>' : ''}
       <details class="rank-facts"><summary>Full stats, effects &amp; progression</summary>${body}</details></details>
     </section></div>
     <footer><button value="back">Back</button><button value="take">Take card</button></footer>`
-  dialog.querySelector('header')!.prepend(button.querySelector('.type-crest')!.cloneNode(true))
+  const badge = document.createElement('span')
+  badge.className = 'reverse-badge'
+  badge.append(button.querySelector('.inlay-art')!.firstElementChild!.cloneNode(true), button.querySelector('.type-crest')!.cloneNode(true))
+  dialog.querySelector('header')!.prepend(badge)
+  // Keep the explanation beside the paths in the two-column layout.
+  const text = dialog.querySelector('.card-explanation')!
+  const columns = matchMedia('(orientation: landscape) and (min-width: 550px)')
+  const reflow = () => {
+    if (!hasPaths) return
+    if (columns.matches) dialog.querySelector('.tablet-overview')!.append(text)
+    else dialog.querySelector('.advanced summary')!.after(text)
+  }
+  reflow()
+  columns.addEventListener('change', reflow)
+  dialog.addEventListener('close', () => columns.removeEventListener('change', reflow), { once: true })
   const confirm = dialog.querySelector<HTMLButtonElement>('[value=take]')!
   const list = dialog.querySelector<HTMLElement>('.path-list')
   const reset = dialog.querySelector<HTMLButtonElement>('[data-reset]')
@@ -191,13 +208,18 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
     reserve.hidden = !menu.remaining.length
     reserve.querySelector('div')!.innerHTML = menu.remaining.map(p =>
       line(p.title, compareMetric(run.tabletPath(card, p, draft)))).join('')
-    reset.disabled = !menu.changed
+    reset.hidden = !menu.changed
+    list.toggleAttribute('data-reserve', menu.canExclude)
+    dialog.querySelector('.path-key')!.textContent = dialog.classList.contains('editing-order')
+      ? '↑ Offer this path first on future ranks.'
+      : menu.canExclude ? 'Banish for this run · ' + menu.remaining.length + ' in reserve'
+      : menu.changed ? 'Reset to restore your paths.' : 'All available paths shown.'
     list.innerHTML = menu.options.map(p => `<div class="route-row">
       <button value="${p.id}" aria-pressed="${selected?.id === p.id}" class="route-pick">
-        <b>${p.title}</b> <small>${p.picked + 1}/${p.cap}</small>
+        <i class="path-symbol" style="--ink:${p.color}">${lootIcon(p.icon)}</i><b>${p.title}</b> <small>${p.picked + 1}/${p.cap}</small>
         <span>${compareMetric(run.tabletPath(card, p, draft))}</span></button>
       <button data-first value="${p.id}" aria-label="Offer ${p.title} first" aria-pressed="${menu.first === p.id}">↑</button>
-      <button data-exclude value="${p.id}" aria-label="Exclude ${p.title} this run" ${menu.canExclude ? '' : 'disabled'}>×</button></div>`).join('')
+      ${menu.canExclude ? `<button data-exclude value="${p.id}" aria-label="Banish ${p.title} this run">Banish</button>` : ''}</div>`).join('')
     confirm.disabled = !selected
     confirm.textContent = selected ? 'Take card' : 'Select a path'
     if (selected) {
@@ -225,10 +247,12 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
       if (action.hasAttribute('data-edit')) {
         const sorting = dialog.classList.toggle('editing-order')
         action.setAttribute('aria-expanded', String(sorting))
-        action.textContent = sorting ? 'Done' : 'Edit paths'
+        action.textContent = sorting ? 'Done' : 'Priority'
+        draw()
         return
       }
       const option = menu.options.find(p => p.id === action.value)
+      const swap = action.hasAttribute('data-exclude') && menu.remaining[0]
       if (action === reset) menu.reset()
       else if (!option) return
       else if (action.hasAttribute('data-first')) menu.prioritize(option.id)
@@ -236,7 +260,12 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
       else selected = option
       draw()
       const focus = action.hasAttribute('data-first') ? '[data-first]' : '.route-pick'
-      const next = list?.querySelector<HTMLButtonElement>(focus + '[value="' + action.value + '"]') ?? list?.querySelector('button')
+      const next = list?.querySelector<HTMLButtonElement>(focus + '[value="' + (swap ? swap.id : action.value) + '"]') ?? list?.querySelector('button')
+      if (swap && next && option) {
+        dialog.querySelector('.path-key')!.textContent = option.title + ' → ' + swap.title + ' · ' + menu.remaining.length + ' left'
+        next.closest('.route-row')!.classList.add('dealt')
+        next.scrollIntoView({ block: 'nearest' })
+      }
       next?.focus({ preventScroll: true })
       if (action.hasAttribute('data-first') || action === reset) next?.scrollIntoView({ block: 'nearest' })
     }
@@ -255,7 +284,7 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
 /** Two real faces meet edge-on. Re-measure both on return: the hand may have
  * rotated and the reverse may have grown while the player was comparing paths. */
 function turnTablet(button: HTMLButtonElement, dialog: HTMLDialogElement, motion: MediaQueryList) {
-  const half = 165
+  const half = 205
   let active: { outgoing: Animation; incoming: Animation } | undefined
   const stop = () => {
     active?.outgoing.cancel()
@@ -277,7 +306,7 @@ function turnTablet(button: HTMLButtonElement, dialog: HTMLDialogElement, motion
     const edge = (d: number, height: number) => ({
       transform: `translate(${x * d}px,${y * d}px) perspective(1200px) rotateY(${90 * d}deg) scaleY(${height})`,
     })
-    const outgoing = first.animate([{ transform: 'none' }, edge(direction, scale)], {
+    const outgoing = first.animate([{ transform: 'none' }, { transform: 'perspective(1200px) scale(1.025)', offset: .24 }, edge(direction, scale)], {
       duration: half, easing: 'ease-in', fill: 'forwards',
     })
     const incoming = second.animate([edge(-direction, 1 / scale), { transform: 'none' }], {
@@ -302,14 +331,7 @@ function turnTablet(button: HTMLButtonElement, dialog: HTMLDialogElement, motion
   }
 }
 
-export const rarityColors: Record<string, string> = {
-  Common: '#b0b5bf',
-  Uncommon: '#57dc82',
-  Rare: '#66a7ff',
-  Epic: '#bc83ff',
-  Legendary: '#ffac50',
-  Mythical: '#ff687d',
-}
+export { rarityColors }
 
 const families = {
   manual: 'Manual', auto: 'Auto', environment: 'Auto · Environment', passive: 'Passive skill',
@@ -447,9 +469,9 @@ export function handCard(card: CardChoice, run: CombatSim, tuning: Tuning) {
   const crest = node('i', 'type-crest')
   crest.setAttribute('aria-hidden', 'true')
   socket.append(icon, crest)
-  const cover = node('span', 'tablet-seal', card.rarity)
+  const cover = node('span', 'tablet-seal')
   cover.setAttribute('aria-hidden', 'true')
-  cover.prepend(crest.cloneNode())
+  cover.append(crest.cloneNode(), node('b', 'seal-grade', card.rarity))
   button.title = description.textContent ?? ''
   button.append(node('span', 'astrolabe'), socket, face, cover)
   // Fit long names and metrics to the inner metal rim without a layout read or a resize callback.

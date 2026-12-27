@@ -70,7 +70,7 @@ import {
   unpackScene,
   watchShadows,
 } from './graphics.ts'
-import { Phone16, phone16Screen, usePhone16 } from './phone16.ts'
+import { highScale, Phone16, phone16Screen, usePhone16 } from './phone16.ts'
 import { Between, Pace } from './between.ts'
 import { Gauge, readReport, reportMarkup, reportText, saveReport, type Scene as GaugeScene } from './gauge.ts'
 import { grades, artifactGate } from './coffer.ts'
@@ -3800,11 +3800,11 @@ function showSettings(): void {
   const explainGraphics = () => {
     const help = element('graphics-help')
     const preset = settings.graphics === 'auto' ? 'Auto · iPhone 16' : 'iPhone 16'
-    help.textContent = phone ? preset + ' · Targets 60 fps. Below 55, detail eases back and returns as play smooths out.'
+    help.textContent = phone ? preset + ' · ' + renderer.getPixelRatio().toFixed(2) + '× now · 60 fps target. Below 55, detail eases back then recovers.'
       : settings.graphics === 'auto' ? (compactGraphics ? 'Adapts resolution to your display and frame rate.' : 'Matches your display up to 1.5× resolution.')
       : settings.graphics === 'low' ? 'Lower resolution and fewer effects. Dynamic shadows off.'
       : settings.graphics === 'medium' ? 'Standard resolution with shadows and lighter effects.'
-      : 'Fixed high detail and shadows. May use more power.'
+      : 'Fixed ' + renderer.getPixelRatio().toFixed(2) + '× · Full effects and shadows. Reload for full-size creature skins. Uses more power.'
   }
   graphics.value = settings.graphics
   explainGraphics()
@@ -4473,7 +4473,7 @@ function resize(): void {
   backdrop.refresh()
   const canvas = renderer.domElement
   const quality = settings.graphics
-  const fixed = quality === 'low' ? 0.76 : quality === 'medium' ? 1 : quality === 'high' ? 1.8 : renderScale()
+  const fixed = quality === 'low' ? 0.76 : quality === 'medium' ? 1 : quality === 'high' ? highScale(width, height) : renderScale()
   const dpr = window.devicePixelRatio || 1
   const ratio = phone?.ratio(width, height, dpr) ?? Math.min(dpr, fixed)
   if (
