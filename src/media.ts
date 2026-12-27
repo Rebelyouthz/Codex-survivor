@@ -9,5 +9,7 @@ export function mediaFile(name: string) {
  */
 export function bodyFile(name: string, slim: boolean) {
   const small = slim && !(window as Window & { zeroMedia?: Record<string, string> }).zeroMedia
-  return { url: mediaFile(name + (small ? '.small.glb' : '.glb')), small }
+  const url = mediaFile(name + (small ? '.small.glb' : '.glb'))
+  // Existing sessions may still have the former acolyte under this filename.
+  return { url: name === 'acolyte' && url.startsWith('./media/') ? url + '?v=ritual' : url, small }
 }

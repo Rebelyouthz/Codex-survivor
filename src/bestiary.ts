@@ -716,13 +716,13 @@ export const SPECIES: Record<Breed, Species> = {
     walk: 'lurch', run: 'sprint', hunch: 0.13, health: 49, move: 2.54, radius: 0.4,
     tint: 0xffaa9c, glow: 0xe44532, from: 14, stage: 4, native: true, weight: 0.6, grade: 1, pack: 2,
     strikes: [
-      swipe({ clip: 'cut', windup: 0.49, recovery: 0.43, range: 1.46, reach: 1.88, width: 0.88, damage: 10, rest: 0.73 }),
+      swipe({ clip: 'swing', windup: 0.49, recovery: 0.43, range: 1.46, reach: 1.88, width: 0.88, damage: 10, rest: 0.73 }),
       swipe({ clip: 'slash', windup: 0.68, recovery: 0.59, range: 2, reach: 2.28, width: 1.13, damage: 14 }),
     ],
     hint: 'Separate the pair before they cut',
   }),
   cantor: common({
-    name: 'Cantor of the Black Mass', kind: 'seer', body: 'hexer', height: 2.85, bulk: 1.15, cloth: true,
+    name: 'Cantor of the Black Mass', kind: 'seer', height: 2.85, bulk: 1.15, cloth: true,
     walk: 'loom', hunch: -0.1, health: 230, move: 1.6, radius: 0.64,
     tint: 0xffcc92, glow: 0xff9632, from: 72, stage: 4, native: true, weight: 0.32, grade: 4,
     strikes: [

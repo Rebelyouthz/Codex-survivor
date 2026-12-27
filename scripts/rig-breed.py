@@ -87,6 +87,8 @@ def rig(p,idx,j,name):
     arm_axis = j[14]-j[12]
     arm_base = j[12,1] + (outward-arm_start)*arm_axis[1]/arm_axis[2]
     arm = (outward > arm_start*.79) & (np.abs(y-arm_base) < .117)
+    if name != 'ashmaw':
+        arm &= y > arm_base-.082
     leg = y < j[0,1]-.018
     heads = (y>j[4,1]) & (outward<.12)
     limb = np.select([heads, arm, leg],[1,2+side.astype(int),4+side.astype(int)],0)
@@ -124,6 +126,14 @@ def rig(p,idx,j,name):
         weights[fall,0] += hip
         limb[fall & (outward<.044)] = 0
         along[fall & (outward<.044)] = 0
+    else:
+        # Keep the central apron hanging from the belt in a wide stance.
+        fold = leg & (y>j[0,1]-.245) & (outward<.078)
+        hip = .83*smooth(outward[fold],.078,.019)
+        weights[fold] *= (1-hip[:,None])
+        weights[fold,0] += hip
+        limb[fold & (outward<.031)] = 0
+        along[fold & (outward<.031)] = 0
     weights = np.maximum(0,weights)
     _,merged = np.unique(p.round(4),axis=0,return_inverse=True)
     merged = merged.reshape(-1)
@@ -143,7 +153,106 @@ def rig(p,idx,j,name):
     quant[:,0] = 255-quant[:,1:].sum(1)
     return joints,quant,limb,along
 
-def fracture(p,limbs,J,along):
+def grip(name,p,normal,uv,idx,J,W,limb,along):
+    # Palm dimensions measured on the two scans. Fold the four fingers
+    # around a common axis, then oppose the thumb across the index finger.
+    priest = name == 'cantor'
+    x0,y0,z0 = (-.018,.721,.411) if priest else (-.016,.776,.443)
+    angle = .98 if priest else .77
+    radius = .018
+    # Keep a relaxed half-curl in the free hand instead of straight T fingers.
+    free = (p[:,2] < -z0) & (p[:,0] < .001)
+    arc = .073 if priest else .051
+    bend = (-p[free,2]-z0)/arc
+    r = p[free,1]-y0+arc
+    p[free,1] = y0-arc+r*np.cos(bend)
+    p[free,2] = -z0-r*np.sin(bend)
+    ny,nz = normal[free,1],normal[free,2]
+    normal[free,1] = ny*np.cos(bend)+nz*np.sin(bend)
+    normal[free,2] = nz*np.cos(bend)-ny*np.sin(bend)
+    hand = p[:,2] > z0-.037
+    fingers = hand & (p[:,2] > z0) & (p[:,0] < .001)
+    thumb = hand & (p[:,0] >= .001)
+    theta = np.clip((p[fingers,2]-z0)/radius,0,3.55)
+    r = p[fingers,1]-y0+radius
+    p[fingers,1] = y0-radius+r*np.cos(theta)
+    p[fingers,2] = z0+r*np.sin(theta)
+    ny,nz = normal[fingers,1],normal[fingers,2]
+    normal[fingers,1] = ny*np.cos(theta)-nz*np.sin(theta)
+    normal[fingers,2] = ny*np.sin(theta)+nz*np.cos(theta)
+    fold = smooth(p[thumb,0],.001,.025)
+    p[thumb,1] -= .019*fold
+    p[thumb,2] += .005*fold
+    p[thumb,0] -= .012*fold
+    # Twist the forearm gradually into a forward grip. Both weapon and
+    # closed hand are rigid from the wrist beyond the cuff.
+    twist = angle*smooth(p[:,2],z0-.115,z0-.031)
+    centre = np.array([x0,y0,z0])
+    def rotate(v,a):
+        x,y=v[:,0].copy(),v[:,1].copy()
+        v[:,0] = x*np.cos(a)-y*np.sin(a)
+        v[:,1] = x*np.sin(a)+y*np.cos(a)
+    rotate(normal,twist)
+    p -= centre
+    rotate(p,twist)
+    p += centre
+    J[hand] = [14,0,0,0]
+    W[hand] = [255,0,0,0]
+
+    # Closed, tapered rings along X; final two columns of each station
+    # specify offsets for the swept blade and the three crown supports.
+    pts,faces,finish = [],[],[]
+    metal,bronze,gold,hide = 0x2def,0x2964,0x2fc7,0x4522
+    def profile(col, rows, n=8):
+        start = len(pts)
+        for i,row in enumerate(rows):
+            x,h,w,*offset = row
+            dy,dz = offset or (0,0)
+            for k in range(n):
+                t = np.pi*2*k/n
+                pts.append([x,dy+h*np.cos(t),dz+w*np.sin(t)])
+                finish.append(col)
+                if i:
+                    a,b=start+(i-1)*n+k,start+(i-1)*n+(k+1)%n
+                    faces.extend([[a,b,a+n],[b,b+n,a+n]])
+        end = len(pts)-n
+        for k in range(1,n-1):
+            faces.extend([[start,start+k+1,start+k],[end,end+k,end+k+1]])
+    profile(hide,[(-.13 if priest else -.07,.011,.011),(.19 if priest else .064,.011,.011)])
+    for x in [-.062,.039]:
+        profile(gold,[(x-.005,.012,.012),(x,.016,.016),(x+.005,.012,.012)])
+    if priest:
+        profile(bronze,[(-.16,.003,.003),(-.132,.018,.018),(-.108,.011,.011)])
+        profile(bronze,[(.085,.012,.012),(.16,.015,.015),(.192,.031,.031),(.21,.017,.017)])
+        profile(gold,[(.151,.018,.018),(.16,.02,.02),(.17,.019,.019)])
+        profile(0x3f82,[(.2,.009,.009),(.242,.032,.032),(.314,.001,.001)],6)
+        for k in range(4):
+            a = k*np.pi/2
+            profile(gold,[(x,w,w,r*np.cos(a),r*np.sin(a))
+                    for x,r,w in [(.181,.013,.009),(.222,.043,.008),(.255,.044,.006),(.289,.027,.001)]],5)
+    else:
+        profile(bronze,[(-.093,.004,.004),(-.079,.018,.018),(-.065,.01,.01)])
+        profile(gold,[(.046,.01,.02),(.052,.017,.052),(.061,.012,.044),(.07,.009,.02)])
+        profile(metal,[(.064,.006,.02),(.102,.009,.027),(.187,.007,.022,0,.009),
+                       (.244,.005,.014,0,.025),(.295,.001,.001,0,.057)],4)
+        profile(bronze,[(.064,.009,.01),(.102,.011,.008),(.187,.009,.003,0,.009),(.244,.006,.001,0,.025)],4)
+
+    blade = np.asarray(pts)
+    blade[:,1] -= radius
+    rotate(blade,angle)
+    blade += centre
+    triangles = np.asarray(faces)
+    a,b,c = blade[triangles].transpose(1,0,2)
+    normals = np.zeros_like(blade)
+    np.add.at(normals,triangles,np.cross(b-a,c-a)[:,None,:])
+    normals /= np.maximum(1e-8,np.linalg.norm(normals,axis=1,keepdims=True))
+    count = len(pts)
+    return (np.vstack([p,blade]),np.vstack([normal,normals]),np.vstack([uv,np.zeros((count,2))]),
+            np.vstack([idx,triangles+len(p)]),np.vstack([J,np.tile([14,0,0,0],(count,1))]),
+            np.vstack([W,np.tile([255,0,0,0],(count,1))]).astype('u1'),
+            np.append(limb,np.full(count,3)),np.append(along,np.full(count,.82)),finish)
+
+def fracture(p,limbs,J,along,held=0):
     # Principal-axis bisection keeps each fragment within one severable limb.
     # Record the long axis and capsule extents for rolling on uneven ground.
     groups = []
@@ -151,7 +260,10 @@ def fracture(p,limbs,J,along):
     part[:,0] = limbs
     part[:,2] = np.rint(np.clip(along,0,1)*65535)
     for limb,n in enumerate([12,8,7,7,7,7]):
-        cells = [np.flatnonzero(limbs==limb)]
+        body = np.flatnonzero(limbs==limb)
+        weapon = limb == 3 and held>0
+        if weapon: n-=1
+        cells = [body[:-held] if weapon else body]
         assert cells[0].size>n
         for _ in range(n-1):
             cells.sort(key=len)
@@ -159,6 +271,7 @@ def fracture(p,limbs,J,along):
             v = p[ids]
             axis = np.linalg.eigh(np.cov(v.T))[1][:,-1]
             cells.extend(np.array_split(ids[np.argsort(v @ axis)],2))
+        if weapon: cells.append(body[-held:])
         for ids in cells:
             v = p[ids]
             c = v.mean(0)
@@ -255,11 +368,19 @@ def pack(folder, path, joints, fragments, pictures, small):
     path.write_bytes(packed)
 
 def anatomy(name):
-    if name != 'ashmaw':
-        raise ValueError(f'No bind landmarks for {name}. Use --inspect first.')
     centre = [(0,.51,0),(0,.563,0),(0,.637,0),(0,.72,0),(0,.834,0),(.021,.884,0)]
     arm = [(0,.79,.046),(-.009,.774,.125),(-.015,.767,.269),(0,.769,.388),(.012,.769,.432)]
     leg = [(0,.51,.064),(.015,.287,.087),(-.025,.071,.097),(.053,.027,.108)]
+    if name == 'acolyte':
+        centre = [(0,.519,0),(0,.597,0),(0,.668,0),(-.007,.738,0),(-.009,.85,0),(.006,.905,0)]
+        arm = [(-.01,.793,.045),(-.016,.784,.112),(-.027,.774,.267),(-.024,.776,.395),(-.022,.776,.438)]
+        leg = [(0,.519,.058),(.017,.276,.093),(-.026,.061,.123),(.066,.03,.13)]
+    elif name == 'cantor':
+        centre = [(0,.459,0),(-.002,.538,0),(-.013,.607,0),(-.015,.679,0),(-.006,.797,0),(.011,.848,0)]
+        arm = [(-.01,.744,.043),(-.017,.732,.109),(-.026,.728,.248),(-.023,.723,.369),(-.019,.72,.413)]
+        leg = [(0,.459,.052),(.017,.248,.082),(-.017,.051,.108),(.076,.03,.124)]
+    elif name != 'ashmaw':
+        raise ValueError(f'No bind landmarks for {name}. Use --inspect first.')
     out = list(centre)
     for chain in [arm,leg]:
         for side in (-1,1):
@@ -274,7 +395,13 @@ def build(path):
         return
     j=anatomy(path.stem)
     J,W,limb,along = rig(p,idx,j,path.stem)
-    part,fragments = fracture(p,limb,J,along)
+    skin_count = len(p)
+    finish = []
+    if path.stem in ('acolyte','cantor'):
+        p,normal,uv,idx,J,W,limb,along,finish = grip(path.stem,p,normal.copy(),uv,idx,J,W,limb,along)
+    part,fragments = fracture(p,limb,J,along,len(finish))
+    if finish:
+        part[-len(finish):,3] = finish
     if path.stem == 'ashmaw':
         part[(p[:,1]>.812) & (p[:,0]>.018) & (abs(p[:,2])<.075),3] = 0x6000
     with tempfile.TemporaryDirectory() as tmp:
@@ -288,7 +415,7 @@ def build(path):
         J.astype('u1').tofile(folder/'joints')
         W.tofile(folder/'weights')
         part.tofile(folder/'part')
-        subprocess.run(['node',str(BASE/'scripts/pack-breed.mjs'),tmp],check=True)
+        subprocess.run(['node',str(BASE/'scripts/pack-breed.mjs'),tmp,str(skin_count)],check=True)
         for small in [False, True]:
             target = BASE/'public/media'/(path.stem+('.small.glb' if small else '.glb'))
             pack(folder,target,j,fragments,pictures,small)

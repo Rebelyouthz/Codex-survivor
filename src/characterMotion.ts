@@ -83,6 +83,19 @@ export function characterPose(
   swing(pose, 7, 10, 0, 0, 1, (a.reach + wave * a.guard * 0.48) * hold)
   swing(pose, 12, 15, 0, 0, 1, (a.guard - wave * a.reach * 0.48) * hold)
 
+  if (breed === 'acolyte' || breed === 'cantor' || breed === 'veil') {
+    // The scarf and split cassock clear the planted leg. Let the captured
+    // foot placement take over on the first step or the wind-up.
+    const ready = hold * (1 - walk)
+    const spread = (breed === 'cantor' ? .19 : breed === 'veil' ? .24 : .16) * ready
+    swing(pose, 16, 17, 1, 0, 0, spread)
+    swing(pose, 20, 21, 1, 0, 0, -spread)
+    if (breed !== 'cantor') {
+      swing(pose, 7, 10, 1, 0, 0, .13 * ready)
+      swing(pose, 12, 15, 1, 0, 0, -.16 * ready)
+      swing(pose, 13, 15, 0, 0, 1, (breed === 'veil' ? .61 : .4) * ready)
+    }
+  }
   if (breed === 'ashmaw') {
     // Open the hips to keep the retargeted gait clear of the skirt.
     const spread = .16 * strength
@@ -364,6 +377,10 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
       break
     case 'veil':
       if (clip === 'slash') swing(pose, 1, 15, 0, 1, 0, side * (-.17*pull + .16*follow))
+      else {
+        swing(pose, 2, 15, 0, 1, 0, side * (.28*pull - .18*follow))
+        swing(pose, free+1, free+3, 0, 0, 1, .34*pull - .21*hit)
+      }
       swing(pose, 3, 15, 1, 0, 0, side * (.34*pull - .26*follow))
       swing(pose, 7, 10, 0, 1, 0, .32*pull - .2*follow)
       swing(pose, 4, 5, 0, 0, 1, -.19*pull + .12*hit)

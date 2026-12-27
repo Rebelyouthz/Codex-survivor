@@ -6,7 +6,7 @@ import type { Breed } from './bestiary.ts'
 // finish fit there, so all detail can share the body, depth and fracture passes.
 const bone = 0x1edb, ivory = 0x1fff, horn = 0x1644, ebony = 0x1323
 const gilt = 0x2fb5, bronze = 0x2954, steel = 0x28ad, obsidian = 0x2435
-const flame = 0x3f62, eye = 0x3fee, gem = 0x3f23, rune = 0x35ef, amethyst = 0x3f8f
+const flame = 0x3f62, eye = 0x3fee, gem = 0x3f23, rune = 0x35ef
 const wine = 0x4724, red = 0x4b23, indigo = 0x4325
 const ice = 0x58bd
 type Point = [x: number, y: number, z: number]
@@ -14,7 +14,7 @@ type Knot = [...Point, radius: number]
 type Fragment = { c: number[]; b: number; l: number }
 const sides = [-1, 1] as const
 const tau = Math.PI * 2
-const detailBreeds = ['vampire', 'goatman', 'devil', 'ashguard', 'rimejaw', 'frostseer', 'veil', 'cantor'] as const
+const detailBreeds = ['vampire', 'goatman', 'devil', 'ashguard', 'rimejaw', 'frostseer', 'veil'] as const
 export type DetailBreed = (typeof detailBreeds)[number]
 
 /** Compiled once as each rig loads. No independent scene objects or per-frame updates. */
@@ -299,46 +299,28 @@ function frostseer(d: Detail) {
   d.tube(9,rune,[[.158,.639,-.273,.039],[.167,.685,-.273,.029],[.171,.7,-.273,.004]])
 }
 
-function hood(d: Detail, leader: boolean) {
-  const size = leader ? .137 : .116
-  const tone = leader ? indigo : wine, edge = leader ? gilt : bone
-  d.mantle(tone,leader ? .105 : .185,leader ? .32 : .25,edge)
-  d.shell(5,tone,0,[[.01,.807,.145,size*1.18],[0,.917,.147,size],[0,1.006,.129,size*.83],[-.095,1.104,.01,.017],[-.116,1.097,.001,.002]])
-  d.shell(5,ebony,0,[[.147,.833,.014,.025],[.138,.902,.033,.078],[.126,.95,.03,.067],[.119,.99,.017,.007]])
-  for (const s of sides) {
-    d.tube(5,edge,[[.146,.84,.019*s,.007],[.137,.903,.078*s,.007],[.127,.954,.069*s,.006],[.12,.995,0,.006]])
-    d.spike(5,leader?amethyst:gem,[.173,.917,.008*s],[.158,.929,.058*s],.008)
-    d.tube(3,tone,[[.078,.776,0,.063],[-.022,.799,.15*s,.078],[-.054,.764,.195*s,.044]])
-    d.tube(3,edge,[[.14,.751,0,.007],[.083,.785,.1*s,.007],[-.012,.81,.21*s,.006]])
-    d.spike(3,edge,[.075,.792,.109*s],[.143,.656,.077*s],.016)
-    d.spike(3,leader?amethyst:gem,[.147,.764,0],[.138,.69,.021*s],.012)
-    if (!d.far) {
-      // Braided gold cord falling over the back.
-      d.tube(3,edge,[[-.137,.786,.118*s,.005],[-.171,.728,.078*s,.005],[-.191,.692,0,.004]])
+// Two thorn switches bound around the original cloth hood. The ivory mask
+// stays visible through the weave, even looking down from the field camera.
+function penitent(d: Detail) {
+  const segments = d.far ? 12 : 28
+  for (const sign of sides) {
+    const vine: Knot[] = []
+    for (let k=0;k<=segments;k++) {
+      const t = tau*k/segments
+      const braid = Math.sin(t*5)*sign
+      const x = .008+(.069+.003*braid)*Math.cos(t)
+      const y = .952+.008*braid+.012*Math.sin(t)
+      const z = (.054+.003*braid)*Math.sin(t)
+      vine.push([x,y,z,.005])
+      if (k%4 === 1 && k<segments)
+        d.spike(5,bone,[x,y,z],[x+.024*Math.cos(t),y+.025+sign*.012,z+.025*Math.sin(t)],.006)
     }
+    d.tube(5,sign>0 ? bronze : ebony,vine,6)
+    d.tube(3,gilt,[[.036,.819,.063*sign,.005],[.069,.779,.053*sign,.004],
+      [.085,.735,.036*sign,.004],[.095,.7,0,.005]],6)
+    d.tube(3,bone,[[.095,.705,0,.005],[.1,.679,.02*sign,.004],[.097,.654,0,.004]],6)
   }
-}
-
-function cantor(d: Detail) {
-  hood(d,true)
-  // A broken aureole and an offset, five-point mitre identify the sub-boss.
-  for (const s of sides) {
-    const arc: Knot[] = []
-    const steps = d.far ? 8 : 16
-    for (let k=0;k<=steps;k++) {
-      const t = .19 + 2.05*k/steps
-      arc.push([-.134,.942+.226*Math.cos(t),.226*s*Math.sin(t),.011])
-    }
-    d.tube(5,gilt,arc)
-    d.spike(5,amethyst,[-.134,1.159,.05*s],[-.134,1.236,.079*s],.018)
-    for (let i=0;i<2;i++)
-      d.spike(5,gilt,[.073,.978,(.064+i*.046)*s],[.036,1.156-i*.065,(.093+.101*i)*s],.024)
-    d.spike(5,bronze,[.124,.895,.085*s],[.153,.745,.123*s],.027)
-    d.spike(3,indigo,[-.033,.815,.139*s],[-.106,.957,.298*s],.054)
-    d.tube(3,gilt,[[.039,.829,.138*s,.012],[-.016,.87,.213*s,.009],[-.106,.957,.298*s,.001]])
-  }
-  d.spike(5,gilt,[.084,.973,0],[.061,1.215,0],.034)
-  d.spike(5,amethyst,[.129,.985,0],[.106,1.115,0],.021)
+  d.spike(3,gem,[.099,.692,0],[.104,.666,0],.011)
 }
 
 export function fitDetails(breed: Breed, geometry: THREE.BufferGeometry, fragments: Fragment[], far: boolean) {
@@ -360,8 +342,7 @@ export function fitDetails(breed: Breed, geometry: THREE.BufferGeometry, fragmen
     case 'ashguard': ashguard(d); break
     case 'rimejaw': rimejaw(d); break
     case 'frostseer': frostseer(d); break
-    case 'veil': hood(d,false); break
-    case 'cantor': cantor(d); break
+    case 'veil': penitent(d); break
   }
   d.attach(geometry)
 }

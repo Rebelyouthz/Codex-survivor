@@ -542,9 +542,9 @@ test('the demon braces on separate feet with both claws free and three different
   assert.equal(windups.size, 3)
 })
 
-test('both Cinder Maw meshes have a weighted skeleton, jaw and all six fracture regions at both distances', async () => {
+test('Meshy rigs keep weighted limbs, the demon jaw and each cult weapon attached at both distances', async () => {
   await MeshoptDecoder.ready
-  for (const name of ['ashmaw.glb', 'ashmaw.small.glb']) {
+  for (const id of ['ashmaw','acolyte','cantor']) for (const name of [id+'.glb', id+'.small.glb']) {
     const file = readFileSync(media(name))
     const end = 20 + file.readUInt32LE(12)
     const glb = JSON.parse(file.subarray(20, end).toString())
@@ -564,6 +564,7 @@ test('both Cinder Maw meshes have a weighted skeleton, jaw and all six fracture 
       const bones = unpack('JOINTS_0'), weights = unpack('WEIGHTS_0')
       const regions = new Set<number>()
       let jaw = 0
+      const grip = new Set<number>()
       assert.equal(parts.length, weights.length)
       assert.ok(bones.every(j => j < joints.length))
       for (let i=0;i<parts.length;i+=4) {
@@ -571,9 +572,16 @@ test('both Cinder Maw meshes have a weighted skeleton, jaw and all six fracture 
         assert.equal(fragments[parts[i+1]].l, parts[i])
         regions.add(parts[i])
         if (parts[i+3] === 0x6000) jaw++
+        else if (parts[i+3] && id !== 'ashmaw') {
+          assert.equal(parts[i],LIMB.armR)
+          assert.equal(bones[i],14)
+          assert.equal(weights[i],255)
+          grip.add(parts[i+1])
+        }
       }
       assert.equal(regions.size, 6)
-      assert.ok(jaw > 10)
+      if (id === 'ashmaw') assert.ok(jaw > 10)
+      else assert.equal(grip.size,1,name+' must keep its weapon in one piece')
     }
   }
 })
