@@ -1170,7 +1170,10 @@ export class Actors {
     this.previousTick = undefined
     this.trailTick = -1
     this.facingRight = false
-    for (const mesh of this.batches) mesh.count = 0
+    for (const mesh of this.batches) {
+      mesh.count = 0
+      mesh.visible = false
+    }
     for (const mesh of this.runes.meshes) mesh.count = 0
     this.visibleFx.clear()
     for (const effect of this.fx) effect.active = false
@@ -1962,10 +1965,15 @@ export class Actors {
     // The smoke is shed at earlier positions along the same accelerating arc.
     // Blaze uses one existing GPU particle buffer for every cast in the volley.
     const n = this.effects.density < .8 ? 7 : 12
-    for(let i=0;i<n;i++) {
+    // A small fragment travels the same distance as a full-size rock. Keep
+    // the jet continuous at both budgets by stretching along the flight axis.
+    const width = Math.max(size * 1.27, 9.5 / n)
+    const jet = n < 10 ? .98 : .81
+    for (let i=0; i<n; i++) {
       const t = i/n, left = 1-t
       this.blaze.puff(x+dx*left, y+dy*left, size*.44+approachHeight(left),
-        dx*.36,dy*.36,1.24,2.6,size*1.27,size*1.94,.26+.085*left,i%3 ? METEOR : GOLD,.45,t*seconds)
+        dx*jet, dy*jet, jet*(8.8-3.2*left), 8.6,
+        width, Math.max(width*1.1, size*1.94), .26+.085*left, i%3 ? METEOR : GOLD, .45, t*seconds)
     }
   }
 
@@ -4454,7 +4462,10 @@ export class Actors {
     this.blaze.step(dt)
     this.bloodied = Math.max(0, this.bloodied - dt * 0.55)
     for (const mesh of this.batches) {
-      if (mesh.count === 0) continue
+      // An empty InstancedMesh still enters Three's sort and material setup
+      // before the renderer notices its zero draw count. Cull it up front.
+      mesh.visible = mesh.count > 0
+      if (!mesh.visible) continue
       if (mesh instanceof ReactionMesh) {
         upload(mesh.instanceMatrix, 0, mesh.count)
         mesh.flushColors()

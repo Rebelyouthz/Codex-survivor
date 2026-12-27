@@ -78,3 +78,23 @@ test('many shots in flight batch by silhouette and clear without retaining stale
   assert.equal(actors['rounds'].jacket.count,0)
   assert.equal(actors['bolts'].count,0)
 })
+
+test('dormant batches stay out of render lists and reappear on their first active frame', t => {
+  const actors = new Actors(new Scene())
+  t.after(() => actors.dispose())
+  const sim = new CombatSim({primary:'smg'})
+  const jacket = actors['rounds'].jacket
+  const verify = () => {
+    actors.sync(sim,1/60)
+    for (const mesh of actors['batches']) assert.equal(mesh.visible,mesh.count>0,mesh.name)
+  }
+  verify()
+  assert.equal(jacket.visible,false)
+  sim['fireFriendly'](.1,16,'smg','physical')
+  verify()
+  assert.equal(jacket.visible,true)
+  actors.clear()
+  assert.ok(actors['batches'].every(mesh=>!mesh.visible))
+  verify()
+  assert.equal(jacket.visible,true)
+})
