@@ -37,3 +37,16 @@ test('card frames follow how attacks work without changing combat slot rules', (
   for (const { id } of FIELD_CARDS) assert.equal(cardType({ id, kind: 'stat' }), 'environment', id)
   assert.deepEqual(SLOT_CARDS.map(cardType), ['manual', 'auto', 'passive'])
 })
+
+test('full weapon paintings stay clear and compact rewards always have their own logo', () => {
+  for (const id of ['pistol', 'shotgun', 'rifle', 'sun', 'storm']) {
+    const portrait = portraitMarkup(id)
+    assert.match(portrait, /^<span .*class="card-portrait/, id)
+    assert.doesNotMatch(portrait, /<svg|relief/, id)
+    assert.match(lootIcon(id), /^<svg class="loot-icon"/, id)
+  }
+  for (const { id } of MANUALS) {
+    const portrait = portraitMarkup(id)
+    if (portrait.includes('relief')) assert.ok(portrait.includes(lootIcon(id)), id)
+  }
+})

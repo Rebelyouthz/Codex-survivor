@@ -39,6 +39,7 @@ const shine = paint(
   'fffbd6',
   'M49 3l2 7 6 2-6 2-2 7-2-7-7-2 7-2zM11 40l1.5 4.5L17 46l-4.5 1.5L11 52l-1.5-4.5L5 46l4.5-1.5Z',
 )
+const mirroredShine = group('translate(64 0) scale(-1 1)', shine)
 const gold =
   paint('ffa52b', 'M32 2 40 22 61 24 45 38 50 59 32 48 14 59 19 38 3 24 24 22Z') +
   paint('ffe78b', 'M32 2v29L3 24l21-2zM32 31l29-7-16 14-13 10zM32 31 14 59l5-21z') +
@@ -179,26 +180,53 @@ const weaponArt = {
     paint('318db4', 'M34 10 58 3 52 28 46 17Z') +
     paint('e1fffe', 'M34 10 58 3 46 17Z') +
     shine,
+  // Echo the scope, brass collars and violet focusing crystal of the Glass Rifle.
   glassgun:
-    paint('21427b', 'M3 45 38 10 54 26 27 53 14 48 9 56Z') +
-    paint('63dcff', 'M4 43 37 10 42 15 9 48ZM20 44 43 21 49 27 26 50Z') +
-    paint('fce8a4', 'M22 22 41 41 36 46 17 27ZM33 11 53 31 49 35 29 15Z') +
-    paint('a586ff', 'M38 9 61 2 55 26Z') +
-    paint('f4ffff', 'M38 9 61 2 46 17ZM11 38 28 21 30 23 13 40Z') +
-    shine,
+    group(
+      'rotate(-38 32 32)',
+      paint('233055', 'M-3 21H13L16 17H36L40 21H60V32H38L35 39H25V33H20L16 46H6L10 31-4 38Z') +
+        paint('785038', 'M-3 21H11L9 29-4 36Z') +
+        paint('5372a6', 'M12 21H38V28H20L9 32ZM8 43 12 33H16L13 43Z') +
+        paint('87f9ff', 'M14 9H34V15H14ZM24 33H33V37H24ZM37 20H59V29H37ZM16 23H21L18 28H13ZM24 23H29L26 28H21Z') +
+        paint('4471dc', 'M37 24H59V29H37ZM19 12H30V16H19Z') +
+        paint('f3b14b', 'M-3 21H11L8 24H-3ZM12 8H17V17H12ZM29 7H35V17H29ZM12 18H33V21H12ZM32 20H38V32H32ZM51 18H56V32H51Z') +
+        paint('945aff', 'M56 25 61 17 72 25 61 33Z') +
+        paint('e2a2ff', 'M56 25 61 17 72 25Z') +
+        paint('f9ffff', 'M12 8H34V11H12ZM32 19H38V23H32ZM38 20H51V22H38ZM56 25 61 17 62 25Z'),
+    ) + mirroredShine,
   harpoon:
-    paint('aa4d2e', 'M5 52 41 16 48 22 12 60Z') +
-    paint('ffae39', 'M5 52 40 17 45 18 9 56ZM16 35 29 48 24 52 12 39Z') +
-    paint('accdea', 'M25 14 60 4 50 39 42 21Z') +
-    paint('ffffff', 'M25 14 60 4 42 21Z') +
-    shine,
+    group(
+      'translate(1 -2) rotate(-38 32 32)',
+      paint('233954', 'M-1 18H39V35H28L30 46H19L17 35H13L8 46H-2L2 34-3 30Z') +
+        paint('49647e', 'M-2 19H31V27H10L1 32-2 30ZM-1 44 3 35H9L4 44Z') +
+        paint('f46a24', 'M15 20H44V33H15ZM19 35H26L28 43H21Z') +
+        paint('ffce66', 'M-1 16H13V24H-1ZM16 16H20V36H16ZM25 16H29V36H25ZM34 16H38V36H34Z') +
+        paint('943729', 'M20 26H25V32H20ZM29 26H34V32H29ZM38 26H43V32H38Z') +
+        paint('a2cde1', 'M40 23H54L46 13 71 26 46 39 54 29H40Z') +
+        paint('f5ffff', 'M40 23H54L46 13 71 26H40ZM-1 16H13V19H-1ZM16 16H20V23H16ZM25 16H29V23H25ZM34 16H38V23H34Z') +
+        disc('172639', 6, 8, 28) +
+        disc('ff9530', 4, 8, 28) +
+        disc('fff1b1', 2, 8, 28),
+    ) + mirroredShine,
   viper:
     paint('187758', 'M4 5 21 14H43L60 5 54 38 32 61 10 38Z') +
     paint('89de27', 'M4 5 32 21 60 5 52 30 32 38 12 30Z') +
     paint('133133', 'M10 15 26 23 25 29 14 25ZM54 15 38 23 39 29 50 25Z') +
     paint('ffeda3', 'M20 33 28 36 26 51ZM44 33 36 36 38 51Z') +
     shine,
+  // Four bolts fanning out of the three icy barrels distinguish this from Rime.
   shard:
+    group(
+      'rotate(-23 32 32)',
+      paint('263d79', 'M3 19H27L35 14H41V39H28L30 49H20L17 38H13L8 51H-2L3 36-1 30Z') +
+        paint('476bc2', 'M3 19H23V32H9L3 36-1 30ZM3 40H9L5 49H0Z') +
+        paint('64ddff', 'M4 19H21V25H1ZM21 38H26L28 46H22ZM27 15H42V21H27ZM27 24H46V30H27ZM27 33H42V39H27Z') +
+        paint('ffbb60', 'M20 15H26V39H20ZM5 28H15L12 32H5ZM34 14H38V40H34Z') +
+        paint('a4faff', 'M39 13 40 7 49 6 46 12ZM47 21 51 14 64 13 56 21ZM47 32 55 31 62 39 51 39ZM41 41 50 42 56 53 44 49Z') +
+        paint('4c9ef9', 'M39 13 49 6 46 12ZM47 21 64 13 56 21ZM47 32 62 39H51ZM41 41 56 53 44 49Z') +
+        paint('ffffff', 'M4 19H21V22H3ZM20 15H26V22H20ZM27 15H42V17H27ZM27 24H46V26H27ZM27 33H42V35H27Z'),
+    ) + mirroredShine,
+  'ice-shard':
     paint('0c539f', 'M32 2 41 24 32 60 23 24ZM2 15 19 29 26 57 7 39ZM62 15 45 29 38 57 57 39Z') +
     paint('62bfff', 'M32 2V60L23 24ZM2 15 26 57 7 39ZM62 15 38 57 45 29Z') +
     paint('a0ffff', 'M32 2 41 24 32 31 23 24ZM2 15 19 29 14 35ZM62 15 45 29 50 35Z') +
@@ -2177,7 +2205,6 @@ const aliases: Record<string, string> = {
   timber: 'wood',
   chalk: 'stone',
   metal: 'ore',
-  shard: 'essence',
   attributePoints: 'attribute',
   skillPoints: 'skill',
   gold: 'coins',
@@ -2251,7 +2278,7 @@ const insignia: Record<string, [string, string, number]> = {
   'last-rivet': ['armor', '#ffb96a', 3],
   conductor: ['lightning', '#96feee', 4],
   windfall: ['wood', '#b6ec99', 1],
-  'glass-path': ['shard', '#96bfff', 2],
+  'glass-path': ['ice-shard', '#96bfff', 2],
   'fetch-find': ['mossling', '#ffda7c', 1],
   'fell-joint': ['grim', '#ff9063', 2],
   'lead-home': ['dash', '#83efff', 3],

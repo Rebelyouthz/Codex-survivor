@@ -70,7 +70,7 @@ const gifts: Record<CallingId, Five> = {
     ['Snow line', 'frost', '+0.35 m Bitter Cold radius'],
     ['Rime', 'nova', 'Chill persists 0.2 s longer'],
     ['Cold grip', 'rift', 'Chilled foes lose 3 more percentage points of movement speed'],
-    ['Brittle', 'shard', '+2 percentage points of base vulnerability on chilled foes'],
+    ['Brittle', 'ice-shard', '+2 percentage points of base vulnerability on chilled foes'],
     ['Flurry', 'quick', 'Spread chill 3 ticks (50 ms) more often'],
   ],
   ember: [

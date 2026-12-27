@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { WEAPON_SPECS, type SurvivorPowerId } from '../src/combat.ts'
+import { weapons } from '../src/equipment.ts'
 import { AMMUNITION } from '../src/hideout.ts'
 import { glyph } from '../src/icons.ts'
 import { BUILDINGS, IMPLANTS, ITEMS, SKILLS, normalizeSave } from '../src/progression.ts'
@@ -76,13 +77,20 @@ test('cards, equipment, skills and camp upgrades each have a distinct full-colou
   }
 })
 
-test('inventory and combat use consistent art, including both new fantasy weapons', () => {
-  assert.equal(lootIcon('rocket'), lootIcon('launcher'))
-  assert.equal(lootIcon('machineGun'), lootIcon('machinegun'))
-  const weapons = new Set([...Object.keys(WEAPON_SPECS), 'sun', 'storm'])
-  for (const draw of [glyph, lootIcon]) {
-    const drawings = Array.from(weapons, draw)
-    assert.equal(new Set(drawings).size, weapons.size)
-    assert.ok(!drawings.includes(lootIcon('unknown')))
+test('weapon drops and combat rewards share one distinct, self-contained logo per weapon', () => {
+  for (const [drop, weapon] of Object.entries(weapons)) {
+    assert.equal(lootIcon(drop), lootIcon(weapon), drop)
+  }
+  const ids = Object.keys(WEAPON_SPECS)
+  assert.equal(new Set(ids.map(glyph)).size, ids.length)
+  const shapes = new Set<string>()
+  for (const key of ['unknown', 'essence', 'fragments', ...ids]) {
+    // The live chest decodes the same SVG as a standalone image, without page styles.
+    const svg = lootIcon(key)
+    assert.match(svg, /^<svg .*viewBox="0 0 64 64".*<path.*<\/svg>$/s, key)
+    assert.doesNotMatch(svg, /currentColor|data-art=|\sid=|href=|url\(|<image|<foreignObject|undefined|NaN/, key)
+    const shape = svg.replace(/#[0-9a-f]{6}/gi, '')
+    assert.ok(!shapes.has(shape), key + ' reuses another silhouette')
+    shapes.add(shape)
   }
 })
