@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07090b">
+  <title>Nivåkort · Zero Point Recalled</title>
+  <link rel="preload" href="frames.webp" as="image">
+  <link rel="preload" href="marks.webp" as="image">
+  <link rel="stylesheet" href="style.css">
+  <script src="show.js" type="module"></script>
+</head>
+<body>
+  <header>
+    <div><small>Zero Point Recalled</small><h1 lang="en">Level up</h1></div>
+    <div class="tools">
+      <button id="number"></button>
+      <button id="sound" aria-pressed="false">Ljud av</button>
+      <button id="play" aria-label="Spela utdelningen igen">↻</button>
+    </div>
+  </header>
+  <main aria-label="Vänd ett nivåkort" lang="en"></main>
+  <footer>
+    <div id="status" role="status"></div>
+    <nav aria-label="Välj utseende"></nav>
+  </footer>
+  <dialog aria-label="Välj en väg"></dialog>
+</body>
+</html>
