@@ -7,7 +7,7 @@ import { addSockets, fit } from './inspect.ts'
 import { StarLock, EchoGuard, vaultEffects } from './vaults.ts'
 import { stars } from './vaultView.ts'
 import { contact } from './sunMotion.ts'
-import { SunRack, sunDeath, finishInput, sunSteps } from './sunCombat.ts'
+import { SunRack, sunDeath, finishInput, finishFraction, sunHealth, sunSteps, sunWaves } from './sunCombat.ts'
 import { PetsView } from './petsView.ts'
 import { petSkin } from './petBody.ts'
 import { SunPack } from './sunPack.ts'
@@ -32,12 +32,6 @@ import type { GameSound } from './sound.ts'
 
 const chapters = ['The causeway', 'Hall of wings', 'The Namekeeper', 'Zero Chamber']
 const orders = ['Break the outer guard', 'Silence the sun priests', 'Defeat the Anunnaki', 'Break both cores']
-const waves: Role[][] = [
-  ['cult', 'cult', 'cult'],
-  ['priest', 'cult', 'priest', 'cult'],
-  ['king', 'cult', 'cult'],
-  ['cult', 'priest'],
-]
 const clamp = T.MathUtils.clamp
 const V = T.Vector3
 type Foe = {
@@ -130,7 +124,7 @@ export async function openSunGate(
  @media(max-width:385px){#sun-gate .sunfoot{padding-inline:6px}#sun-gate .sunfoot button{padding-inline:4px;letter-spacing:0}#sun-gate .sunline{width:76px}}
  </style>
  <button class="sunexit" aria-label="Return to menu">×</button>
- <div class="sunhead"><small></small><small class="sunrate"></small><br><b></b><div></div></div>
+ <div class="sunhead"><small></small><small class="sunrate"></small><br><b></b><div></div><small class="sunsupply" role="status" hidden></small></div>
  <div class="sunclock" hidden></div>
  <button hidden class="sunfriend" data-key="KeyX"><strong></strong><em></em><i></i></button>
  <div class="sunfoot"><div><div class="sunline"><i></i></div><div class="sunstick"><span></span></div></div><div>
@@ -250,6 +244,14 @@ export async function openSunGate(
     let kit = rack.active,
       firearm = kit.gun
     let { gun, profile, reach, off, name: gunName } = models[0]
+    function syncWeapon() {
+      if (kit === rack.active) return
+      gun.visible = false
+      if (off) off.visible = false
+      kit = rack.active
+      firearm = kit.gun
+      ;({ gun, profile, reach, off, name: gunName } = models[rack.slot])
+    }
     get('[data-key="KeyK"]').firstChild!.textContent = gunName
     sword.rotation.x = Math.PI / 2
     sword.add(redKnot())
@@ -528,9 +530,27 @@ export async function openSunGate(
       renderer.forceContextLoss()
     }
     const healthLine = get('.sunline i'),
+      supply = get('.sunsupply'),
       dodgeButton = get('[data-key="Space"]')
     const fogTints = [0x987053, 0x114846, 0x0b1329]
     let noticeUntil = 0
+    // Keep the current expedition's transition log available for play tests.
+    // Each entry captures the post-transfer counts, independent of later shots.
+    const ammoLog: ReturnType<typeof ammoSnapshot>[] = []
+    function ammoSnapshot(area: string, added: number) {
+      return {
+        area,
+        added,
+        active: rack.active.gun,
+        slots: rack.slots.map(({ gun, ammo, reserve }) => ({ gun, ammo, reserve })),
+      }
+    }
+    function logAmmo(area: string, added = 0) {
+      const entry = ammoSnapshot(area, added)
+      ammoLog.push(entry)
+      dlg.dataset.ammoLog = JSON.stringify(ammoLog)
+      if (showRate) console.debug('Giza', entry)
+    }
     function remember(id: Finding) {
       try {
         if (game && !game.hasFinding(id) && !game.saveFinding(id)) throw Error()
@@ -554,7 +574,20 @@ export async function openSunGate(
       surveyView.visible = gate.visible = false
       if (walk) surveyView.update(walk)
       noticeUntil = 0
-      if (place === 0) rack = new SunRack({ ...gear, prestige: game?.state.paths.prestige ?? gear.prestige })
+      supply.hidden = true
+      if (place === 0) {
+        rack = new SunRack({ ...gear, prestige: game?.state.paths.prestige ?? gear.prestige })
+        ammoLog.length = 0
+        syncWeapon()
+      }
+      const added = !walk && n === 2 ? rack.supplyChamber() : 0
+      logAmmo(walk ? crossings[walk.place] : chapters[n], added)
+      if (added) {
+        supply.textContent = 'Chamber supply · ' + gunName + ' +' + added
+        supply.hidden = false
+        noticeUntil = t + 3
+        sound.reward()
+      }
       for (const m of models) {
         m.gun.visible = false
         if (m.off) m.off.visible = false
@@ -566,10 +599,8 @@ export async function openSunGate(
       still = 0
       velocity.set(0, 0, 0)
       recovered = false
-      if (place === 0) {
-        kit = rack.active
-        hp = kit.health
-      } else if (n === 1 || place === 1) hp = Math.min(kit.health, hp + 28)
+      if (place === 0) hp = kit.health
+      else if (n === 1 || place === 1) hp = Math.min(kit.health, hp + 28)
       dash = shot = wait = attack = combo = 0
       swing = false
       iframes = 0.5
@@ -596,12 +627,12 @@ export async function openSunGate(
       }
       get('.sunhead b').textContent = chapters[n]
       get('.sunhead div').textContent = orders[n]
-      waves[n].forEach((role, i) => {
+      sunWaves[n].forEach((role, i) => {
         const actor = waiting.get(role) ?? new SunBody(library[role], role)
         waiting.delete(role)
         actor.root.position.set((i % 2 ? 1 : -1) * Math.ceil(i / 2) * 2.65, 0, -5.7 + i * 1.25)
         actor.update(i * 0.19 + 0.016)
-        const max = { cult: 68, priest: 112, king: 530 }[role]
+        const max = sunHealth[role]
         const marker = document.createElement('div')
         marker.className = 'sunmark'
         marker.innerHTML = '<i></i>'
@@ -687,6 +718,7 @@ export async function openSunGate(
     })
     function summon() {
       sweep()
+      logAmmo('Echo guard')
       panel.hidden = true
       finished = false
       keys.clear()
@@ -778,11 +810,11 @@ export async function openSunGate(
       const mat = elements[element]
       const damage = companion?.damage ?? kit.damage(bullet, heavy, distance, kit.precision) * scale
       e.hp = execute ? 0 : Math.max(0, e.hp - damage)
-      if (boss && (e.hp === 0 || (!recovered && e.hp <= e.max * 0.05))) {
+      if (boss && (e.hp === 0 || (!recovered && e.hp <= e.max * finishFraction))) {
         endRite()
         head.textContent = orders[chapter]
       }
-      if (boss && !execute && !recovered && e.hp <= e.max * 0.05) {
+      if (boss && !execute && !recovered && e.hp <= e.max * finishFraction) {
         // Break the rain spell so suspended rocks cannot hit on camera return.
         for (const f of falls) {
           scene.remove(f.rock, f.mark)
@@ -1072,6 +1104,7 @@ export async function openSunGate(
         return
       }
       t += dt
+      if (!supply.hidden && t >= noticeUntil) supply.hidden = true
       debris.update(dt)
       stage(t, walk?.place ?? Math.min(2, chapter))
       if (walk && scene.fog) {
@@ -1119,21 +1152,16 @@ export async function openSunGate(
       let volley: ReturnType<SunRack['fire']>
       if (!shot) {
         rack.step(dt)
-        if (kit !== rack.active) {
-          gun.visible = false
-          if (off) off.visible = false
-          kit = rack.active
-          firearm = kit.gun
-          ;({ gun, profile, reach, off, name: gunName } = models[rack.slot])
-        }
+        syncWeapon()
       }
       if (!dash && !attack && !shot) {
-        if (down('KeyJ', 'KeyF')) {
+        const fire = !walk && !!down('KeyK')
+        if (rack.useBlade(!!down('KeyJ', 'KeyF'), fire)) {
           combo = (combo % 3) + 1
           attack = 0.45
           swing = true
           sound.sunCue('katana')
-        } else if (!walk && down('KeyK') && (volley = rack.fire())) {
+        } else if (fire && (volley = rack.fire())) {
           shot = kit.period
           sound.sunCue(firearm)
         }
@@ -1170,7 +1198,7 @@ export async function openSunGate(
       const loading = !!rack.reload && !attack
       gun.visible = shot > 0 || loading
       if (off) off.visible = gun.visible
-      const label = gunName + ' ' + (rack.reload ? '↻' : kit.ammo + '/' + kit.reserve)
+      const label = rack.empty ? 'Empty · Blade' : gunName + ' ' + (rack.reload ? '↻' : kit.ammo + '/' + kit.reserve)
       if (gunKey.firstChild!.textContent !== label) gunKey.firstChild!.textContent = label
       sword.visible = !gun.visible
       hero.pose({
@@ -1552,9 +1580,10 @@ export async function openSunGate(
             noticeUntil = t + 2.35
             sound.reward()
           } else if (result === 'open') {
-            kit.reserve += kit.max
+            const added = rack.openCache()
+            logAmmo('Fire lane cache', added)
             sound.reward()
-            head.textContent = 'Fire lane cache · +' + kit.max + ' rounds · Dodge the lines'
+            head.textContent = 'Fire lane cache · +' + added + ' rounds · Dodge the lines'
             noticeUntil = t + 2.35
           } else if (result === 'free') {
             sound.sunCue('katana')

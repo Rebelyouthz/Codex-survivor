@@ -2,6 +2,31 @@ import { fan, cuts } from './choke.ts'
 import { Prestige } from './vaults.ts'
 import { WEAPON_SPECS, type CombatOptions, type WeaponId, type ElementId } from './combat.ts'
 import { planDemise } from './demise.ts'
+import type { Role } from './sunBody.ts'
+
+export const sunHealth = { cult: 68, priest: 112, king: 530 } as const
+export const finishFraction = 0.05
+export const sunWaves: readonly (readonly Role[])[] = [
+  ['cult', 'cult', 'cult'],
+  ['priest', 'cult', 'priest', 'cult'],
+  ['king', 'cult', 'cult'],
+  ['cult', 'priest'],
+]
+const dualPower = 0.9
+const twinPower = 0.75
+
+// The chamber estimate only credits direct hits at 7 m. Round up per target
+// before allowing for 80% accuracy. The finishing move consumes no ammunition.
+function chamberRounds(slot: SunRack['active']) {
+  const cost = slot.dual ? 2 : 1
+  const damage = slot.damage(true, false, 7) * (slot.dual ? 2 * dualPower : slot.twin ? 1 + twinPower : 1)
+  let hits = 0
+  for (const role of sunWaves[2]) {
+    const hp = sunHealth[role] * (role === 'king' ? 1 - finishFraction : 1)
+    hits += Math.ceil(hp / damage)
+  }
+  return cost * Math.ceil(hits / 0.8)
+}
 
 export function sunKit(kit: CombatOptions) {
   const gun = kit.starter && kit.starter !== 'katana' ? kit.starter : 'pistol'
@@ -98,6 +123,8 @@ export function finishInput(age: number, armed: boolean, blade: boolean, shot: b
 
 export class SunRack {
   slots: ReturnType<typeof this.pack>[]
+  private cacheTaken = false
+  private supplied = false
   slot = 0
   reload = 0
   get reloadProgress() {
@@ -145,6 +172,33 @@ export class SunRack {
   get active() {
     return this.slots[this.slot]
   }
+  get empty() {
+    return this.slots.every((g) => !g.ammo && !g.reserve)
+  }
+  useBlade(blade: boolean, fire: boolean) {
+    return blade || (fire && this.empty)
+  }
+  openCache() {
+    if (this.cacheTaken) return 0
+    this.cacheTaken = true
+    this.active.reserve += this.active.max
+    return this.active.max
+  }
+  supplyChamber() {
+    if (this.supplied) return 0
+    this.supplied = true
+    // One allowance per expedition. Credit other guns in fractions of the
+    // room they can cover. Cache rounds already belong to the live reserve.
+    const gun = this.active
+    const budget = chamberRounds(gun)
+    let remaining = budget - gun.ammo - gun.reserve
+    for (const other of this.slots) {
+      if (other !== gun) remaining -= ((other.ammo + other.reserve) * budget) / chamberRounds(other)
+    }
+    const added = Math.max(0, Math.ceil(remaining))
+    gun.reserve += added
+    return added
+  }
   step(dt: number) {
     if (this.reload) {
       this.reload = Math.max(0, this.reload - dt)
@@ -183,8 +237,8 @@ export class SunRack {
     const boost = gun.max - gun.ammo < Math.ceil(gun.max / 3) ? 1 + gun.sunBonus : 1
     gun.ammo -= two ? 2 : 1
     if (!gun.ammo) this.prestige.empty(gun.gun)
-    const right = (gun.dual ? 0.9 : 1) * boost,
-      left = (two ? 0.9 : gun.twin ? 0.75 : 0) * boost
+    const right = (gun.dual ? dualPower : 1) * boost,
+      left = (two ? dualPower : gun.twin ? twinPower : 0) * boost
     return { right, left, arc: left && this.prestige.rank && ++this.volley % 6 === 0 ? 0.35 * (right + left) : 0 }
   }
 }
