@@ -1755,7 +1755,7 @@ export class Progression {
     return this.#change((state) => {
       if (result.id) state.completedRuns.push(result.id)
       const bonus = campaignBonus(state, result)
-      const defeat = result.outcome === 'death' && (!activity || activity.contact || count(run?.kills) > 0)
+      const defeat = result.outcome === 'death' && (activity ? activity.contact || count(run?.kills) > 0 : bonus)
       // Only the fixed level-one award waits for a qualifying expedition.
       // Kills, levels, active time and all field loot still count on short trips.
       const base = Math.round(RUN_LEVEL_XP * threatPay(count(result.threat)))

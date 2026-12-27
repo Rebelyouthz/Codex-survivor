@@ -110,6 +110,7 @@ export function gate(s: ProgressionState, id: Building, finished: (s: Progressio
 }
 
 export const RUN_LEVEL_XP = 12
+const survivalSeconds = 20
 const targetKills = 12
 const targetSeconds = 45
 const contactSeconds = 90
@@ -117,7 +118,7 @@ const ticksPerSecond = 60
 export const effortCap = { ticks: contactSeconds * ticksPerSecond, kills: targetKills }
 export const returnRules =
   `Finish a map objective or win. Short trips add up · ${targetSeconds} active seconds with ${targetKills} kills, ` +
-  `or ${contactSeconds} active seconds with combat. Endless · 20 seconds or 8 kills.`
+  `or ${contactSeconds} active seconds with combat. Endless · ${survivalSeconds} seconds or 8 kills.`
 
 export function returnHint({ effort }: Workshop) {
   const seconds = Math.floor(effort.ticks / ticksPerSecond)
@@ -130,7 +131,15 @@ export function returnHint({ effort }: Workshop) {
 // long run pays once. A failed write cannot consume the meter.
 export function campaignBonus(s: ProgressionState, r: RunResult) {
   const { activity, run } = r
-  if (!run || !run.mode.startsWith('map')) return true
+  if (!run) return true
+  // Trials and dives have no activity sample. A hit can score before the
+  // first kill, and Liv can die before landing a hit herself.
+  if (run.mode === 'quick' || run.mode === 'endless') {
+    return (
+      r.outcome === 'victory' || !!r.fieldGoal || (r.outcome === 'death' && run.time > 0) ||
+      run.time >= survivalSeconds || run.score > 0 || run.kills > 0 || run.level > 1
+    )
+  }
   // Older callers had no activity samples. Even then an immediate withdrawal
   // cannot qualify for free level-one XP.
   if (!activity) return r.outcome !== 'extract' || !!r.fieldGoal || run.kills > 0 || run.time > 0
@@ -165,7 +174,7 @@ export function fieldReturn(
   if (
     !run ||
     !['map1', 'map2', 'map3', 'map4', 'endless'].includes(run.mode) ||
-    ((!r.activity || run.mode === 'endless') && run.time < 20 && run.kills < 8 && r.outcome !== 'victory')
+    ((!r.activity || run.mode === 'endless') && run.time < survivalSeconds && run.kills < 8 && r.outcome !== 'victory')
   )
     return
   const w = s.workshop
