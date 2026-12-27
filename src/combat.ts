@@ -517,6 +517,8 @@ export interface Enemy {
   chargeY?: number
   chargeTime?: number
   telegraph: number
+  /** Original duration of this wind-up, including the hunter’s faster return pass. */
+  warningDuration?: number
   attackTimer: number
   liftSpeed: number
   knockX: number
@@ -564,6 +566,8 @@ export interface Enemy {
   crippled: number
 }
 export interface Projectile {
+  /** Visual source at launch. A shot can outlive the foe and its pooled slot. */
+  emitter?: Breed
   lockedUntil?: number
   pin?: number
   secondPin?: number
@@ -770,6 +774,7 @@ export interface CombatEvent {
   halfWidth?: number
   drains?: Point[]
   powerPhase?: 'cast' | 'impact'
+  descentTicks?: number
   feat?: FeatId
 }
 /** A hunting spirit: an arrow or a wisp that turns towards the living by itself. */
@@ -4615,6 +4620,7 @@ export class CombatSim {
     event.drains = undefined
     event.halfWidth = undefined
     event.powerPhase = undefined
+    event.descentTicks = undefined
     this.eventPool[index] = event
     this.events.push(event)
     return event
@@ -6430,6 +6436,7 @@ export class CombatSim {
     life: number,
     hitsRemaining: number,
     bossVolley = false,
+    emitter?: Breed,
   ) {
     if (this.perimeter && Math.hypot(x, y) <= CAMP_RADIUS + radius) return
     const id = this.projectileFree.pop()
@@ -6442,6 +6449,7 @@ export class CombatSim {
     projectile.pin = projectile.secondPin = projectile.lockedUntil = projectile.bounces = undefined
     projectile.splitGlass = false
     projectile.bossVolley = bossVolley
+    projectile.emitter = emitter
     projectile.active = true
     this.flying.add(id)
     projectile.bornTick = this.tick
@@ -7607,7 +7615,7 @@ export class CombatSim {
     e.swiping = move.type === 'swipe'
     if (move.type === 'swipe') e.rakeStyle = move.style
     e.chargeX = e.strikeX = -1
-    e.telegraph = describeAttack(move).warning
+    e.warningDuration = e.telegraph = describeAttack(move).warning
     e.attackTimer = 4
     if (move.type === 'strike' && strike) {
       e.strike = move.strike
@@ -7704,7 +7712,7 @@ export class CombatSim {
     enemy.warden = kind === 'boss' && this.route && this.stage < HOST_STAGE ? new Warden(this.stage) : undefined
     enemy.secondPhase = false
     enemy.chargeTime = enemy.chargeX = enemy.chargeY = 0
-    enemy.telegraph = 0
+    enemy.warningDuration = enemy.telegraph = 0
     enemy.attackTimer = 0.25 + this.random() * 0.72
     enemy.liftSpeed = 0
     enemy.knockX = 0
@@ -7913,7 +7921,7 @@ export class CombatSim {
         if (enemy.hunter && !enemy.chargeTime && enemy.returnPounce && distance > 1) {
           enemy.chargeX = directionX
           enemy.chargeY = directionY
-          enemy.telegraph = 0.48
+          enemy.warningDuration = enemy.telegraph = 0.48
           enemy.returnPounce = false
         }
         continue
@@ -8040,7 +8048,7 @@ export class CombatSim {
           this.nextGlassVolley = fireAt + 18
           enemy.chargeX = distance < 0.001 ? 1 : directionX
           enemy.chargeY = directionY
-          enemy.telegraph = warning
+          enemy.warningDuration = enemy.telegraph = warning
           continue
         }
         if (trainingGrunt) {
@@ -8054,10 +8062,10 @@ export class CombatSim {
           if (distance < 0.001) enemy.chargeY = 1
           enemy.returnPounce = !!enemy.hunter && !enemy.swiping && !enemy.torn && !enemy.limping
           if (enemy.swiping) enemy.rakeStyle = ((enemy.rakeStyle ?? -1) + 1) % (enemy.torn ? 2 : 3)
-          enemy.telegraph = enemy.swiping ? swipeWarning(enemy.rakeStyle ?? 0) : rushWarning(!!enemy.hunter)
+          enemy.warningDuration = enemy.telegraph = enemy.swiping ? swipeWarning(enemy.rakeStyle ?? 0) : rushWarning(!!enemy.hunter)
           continue
         }
-        enemy.telegraph =
+        enemy.warningDuration = enemy.telegraph =
           enemy.kind === 'seer' ? 0.72 : ranged ? 0.46 : meleeWarning(enemy.kind === 'brute' || trainingGrunt)
         continue
       }
@@ -8284,6 +8292,8 @@ export class CombatSim {
         // Every lane ends where its warning does.
         (s.reach - e.radius - size) / speed,
         1,
+        false,
+        e.breed ?? e.guise,
       )
     }
   }
@@ -8421,6 +8431,7 @@ export class CombatSim {
           plan.inward ? (start - enemy.radius) / plan.speed : 2.4,
           1,
           true,
+          enemy.breed ?? enemy.guise,
         )
       }
       enemy.chargeX = enemy.chargeY = 0
@@ -8456,6 +8467,7 @@ export class CombatSim {
         3.8,
         1,
         radial,
+        enemy.breed ?? enemy.guise,
       )
     }
   }
@@ -10819,7 +10831,8 @@ export class CombatSim {
         const x = target?.x ?? meteor.x - 1.6,
           y = target?.y ?? meteor.y + 1
         this.meteorImpact = { x, y, tick: this.tick + 21, echo: true }
-        this.emitPower('meteor', x, y, 0, radius * this.area, 0, 0, 'fire', 'cast')
+        const cast = this.emitPower('meteor', x, y, 0, radius * this.area, 0, 0, 'fire', 'cast')
+        if (cast) cast.descentTicks = 21
       }
       if (!meteor.echo && level === 5) this.areaPower('meteor', meteor.x + 2.6, meteor.y - 1.6, 2.7, 66, 'fire')
     }

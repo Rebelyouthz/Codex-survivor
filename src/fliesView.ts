@@ -185,11 +185,26 @@ export class FliesView {
     const flat = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)
     flat.setAttribute('aPool', this.poolShape)
     this.pools = new THREE.InstancedMesh(flat, poolMaterial(), 14)
-    const ball = new THREE.IcosahedronGeometry(0.17, 2)
+    // One moist sac with a dimpled membrane and yellow pockets of venom.
+    // The lip and shading ride the surface as the whole lump rolls.
+    const ball = new THREE.IcosahedronGeometry(.2, 2)
+    const points = ball.getAttribute('position')
+    const colours = new THREE.Float32BufferAttribute(new Float32Array(points.count * 3), 3)
+    const tint = new THREE.Color(), skin = new THREE.Color('#487521'), acid = new THREE.Color('#edff4c')
+    for (let i=0; i<points.count; i++) {
+      const x = points.getX(i), y = points.getY(i), z = points.getZ(i)
+      const vein = Math.sin(23*x - 9*z) * Math.sin(26*z - 6*y) + .32*Math.cos(21*y + 15*x)
+      const scale = 1 + .18*vein
+      points.setXYZ(i, x*scale, y*scale, z*scale)
+      tint.copy(skin).lerp(acid, THREE.MathUtils.smoothstep(vein,-.45,.64))
+      colours.setXYZ(i,tint.r,tint.g,tint.b)
+    }
+    ball.setAttribute('color',colours)
+    ball.computeVertexNormals()
     this.globs = new THREE.InstancedMesh(
       ball,
-      new THREE.MeshStandardMaterial({ color: 0x8fb81c, emissive: 0x4f8a08, emissiveIntensity: 0.8, roughness: 0.12 }),
-      12 * 3,
+      new THREE.MeshStandardMaterial({vertexColors:true, emissive:0x538308, emissiveIntensity:.48, roughness:.17}),
+      12,
     )
     for (const mesh of [this.pools, this.globs]) {
       mesh.count = 0
@@ -539,15 +554,20 @@ export class FliesView {
     let g = 0
     for (const glob of sim.flies.globs) {
       if (!glob.active) continue
-      // A lump and the two drops it drags behind it.
-      for (let i = 0; i < 3; i++) {
-        const u = THREE.MathUtils.clamp(glob.age / SLIME.flight - i * 0.055, 0, 1)
-        const y = glob.from * (1 - u) + 4 * 1.75 * u * (1 - u) + 0.08
-        const s = (i ? 0.62 - i * 0.16 : 1) * (1 + 0.12 * Math.sin(this.time * 34 + i))
-        this.matrix.makeScale(s, s * (1.12 - 0.12 * Math.sin(this.time * 34)), s)
-        this.matrix.setPosition(glob.x + (glob.toX - glob.x) * u, y, glob.y + (glob.toY - glob.y) * u)
-        this.globs.setMatrixAt(g++, this.matrix)
-      }
+      const u = THREE.MathUtils.clamp(glob.age / SLIME.flight, 0, 1)
+      const y = glob.from * (1 - u) + 4 * 1.75 * u * (1 - u) + .08
+      const dx = glob.toX - glob.x, dz = glob.toY - glob.y
+      // Follow the tangent of the actual parabola. The skin stretches
+      // along the fall and relaxes at the apex, keeping volume constant.
+      const rise = 7 * (1 - 2*u) - glob.from
+      const stretch = 1 + Math.min(.25, Math.abs(rise)*.034)
+      const waist = 1 / Math.sqrt(stretch)
+      this.euler.set(-Math.atan2(rise, Math.hypot(dx,dz)), Math.atan2(dx,dz), u*8, 'YXZ')
+      this.turn.setFromEuler(this.euler)
+      this.grown.set(waist,waist,stretch)
+      this.v.set(glob.x+dx*u, y, glob.y+dz*u)
+      this.matrix.compose(this.v,this.turn,this.grown)
+      this.globs.setMatrixAt(g++,this.matrix)
     }
     this.globs.count = g
     this.globs.visible = g > 0

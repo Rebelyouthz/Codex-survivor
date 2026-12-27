@@ -2,10 +2,12 @@ import * as THREE from 'three'
 import { LANDING_RING } from './bestiary.ts'
 
 /** Ground shapes a foe can announce. The numbers are read by the shader. */
-export const OMEN = { arc: 0, disc: 1, line: 2, leap: 3, volley: 4 } as const
+export const OMEN = { arc: 0, disc: 1, line: 2, leap: 3, volley: 4, ray: 5 } as const
 export type OmenShape = keyof typeof OMEN
 
-const CAPACITY = 96
+// Every one of the 256 foe slots can warn now. Leave the old 96 slots
+// for traps, landing zones and cues, and room for a full boss volley.
+const CAPACITY = 256 + 96 + 32
 
 /**
  * Attack warnings painted on the ground. Every warning is one instanced quad, and the
@@ -19,6 +21,8 @@ export class Omens {
   private readonly shape = attribute(4)
   private readonly tint = attribute(4)
   private readonly clock = { value: 0 }
+  private readonly focus = { value: new THREE.Vector3() }
+  private threats = 0
 
   constructor() {
     const geometry = new THREE.InstancedBufferGeometry()
@@ -33,7 +37,7 @@ export class Omens {
     geometry.setAttribute('aTint', this.tint)
     geometry.instanceCount = 0
     const material = new THREE.ShaderMaterial({
-      uniforms: { clock: this.clock },
+      uniforms: { clock: this.clock, focus: this.focus },
       vertexShader,
       fragmentShader,
       transparent: true,
@@ -53,7 +57,9 @@ export class Omens {
     this.mesh.visible = false
   }
 
-  begin(dt: number) {
+  begin(dt: number, x = 0, z = 0) {
+    this.focus.value.set(x, z, 0)
+    this.threats = 0
     this.count = 0
     this.clock.value = (this.clock.value + dt) % 1000
   }
@@ -73,12 +79,16 @@ export class Omens {
     progress: number,
     color: THREE.Color,
     strength = 1,
+    hostile = false,
   ) {
     if (this.count === CAPACITY) return
-    const i = this.count++ * 4
-    this.place.array.set([x, z, dx, dz], i)
-    this.shape.array.set([OMEN[shape], reach, width, progress], i)
-    this.tint.array.set([color.r, color.g, color.b, strength], i)
+    const i = this.count++
+    // Encode the warning style in the sign of strength. Keep the same
+    // attribute footprint and avoid allocating three arrays per warning.
+    if (hostile) this.threats++
+    this.place.setXYZW(i, x, z, dx, dz)
+    this.shape.setXYZW(i, OMEN[shape], reach, width, THREE.MathUtils.clamp(progress, 0, 1))
+    this.tint.setXYZW(i, color.r, color.g, color.b, hostile ? -strength : strength)
   }
 
   finish() {
@@ -86,6 +96,7 @@ export class Omens {
     mesh.visible = count > 0
     mesh.geometry.instanceCount = count
     if (!count) return
+    this.focus.value.z = THREE.MathUtils.smoothstep(this.threats, 2, 10)
     for (const a of [this.place, this.shape, this.tint]) {
       a.clearUpdateRanges()
       a.addUpdateRange(0, count * 4)
@@ -111,23 +122,33 @@ function attribute(size: number) {
 }
 
 const vertexShader = /* glsl */ `
+uniform vec3 focus;
 attribute vec4 aPlace;
 attribute vec4 aShape;
 attribute vec4 aTint;
 varying vec2 vSpot;
 flat varying vec4 vShape;
 flat varying vec4 vTint;
+flat varying float vPriority;
 void main() {
   float kind = aShape.x, reach = aShape.y, width = aShape.z;
   // The quad hugs the shape: x runs across the aim, y along it.
-  float across = kind < .5 ? reach * sin(min(width, 1.5708)) : kind < 1.5 ? width : kind < 2.5 ? width : kind < 3.5 ? width * 1.7 : reach * sin(min(width * 2.5, 1.5708));
+  float landing = width * ${LANDING_RING.toFixed(2)};
+  float across = kind < .5 ? reach * sin(min(width, 1.5708)) : kind < 2.5 ? width : kind < 3.5 ? landing : kind < 4.5 ? reach * sin(min(width * 2.5, 1.5708)) + .16 : width;
   float near = kind < .5 ? min(0., cos(width) * reach) : kind < 1.5 ? reach - width : 0.;
-  float far = kind > .5 && kind < 1.5 ? reach + width : kind > 2.5 && kind < 3.5 ? reach + width * 1.7 : reach;
+  float far = kind > .5 && kind < 1.5 ? reach + width : kind > 2.5 && kind < 3.5 ? reach + landing : reach;
+  if (kind > 2.5 && kind < 3.5) near = min(0., reach - landing);
   float pad = .16;
   vSpot = vec2(position.x * (across + pad), mix(near - pad, far + pad, position.z * .5 + .5));
   vShape = aShape;
   vTint = aTint;
   vec2 along = aPlace.zw;
+  // Measure distance to the entire footprint, not to the enemy. A long
+  // charge from off screen crossing the player must retain its contrast.
+  vec2 toHero = focus.xy - aPlace.xy;
+  vec2 local = vec2(dot(toHero, vec2(-along.y, along.x)), dot(toHero, along));
+  vec2 outside = local - clamp(local, vec2(-across, near), vec2(across, far));
+  vPriority = 1. - smoothstep(.5, 3.5, length(outside)) * (.35 + .65 * focus.z);
   vec2 ground = aPlace.xy + along * vSpot.y + vec2(-along.y, along.x) * vSpot.x;
   gl_Position = projectionMatrix * viewMatrix * vec4(ground.x, .045, ground.y, 1.);
 }`
@@ -137,6 +158,7 @@ uniform float clock;
 varying vec2 vSpot;
 flat varying vec4 vShape;
 flat varying vec4 vTint;
+flat varying float vPriority;
 float box(vec2 p, vec2 c, vec2 h, float r) {
   vec2 d = abs(p - c) - h + r;
   return length(max(d, 0.)) + min(max(d.x, d.y), 0.) - r;
@@ -144,7 +166,7 @@ float box(vec2 p, vec2 c, vec2 h, float r) {
 void main() {
   float kind = vShape.x, reach = vShape.y, width = vShape.z, progress = vShape.w;
   vec2 p = vec2(abs(vSpot.x), vSpot.y);
-  float d, run;
+  float d, run, marker = 1.;
   if (kind < .5) {
     vec2 c = vec2(sin(width), cos(width));
     float l = length(p) - reach;
@@ -163,15 +185,51 @@ void main() {
     float l = length(vSpot - vec2(0., reach));
     d = min(box(vSpot, vec2(0., reach * .5), vec2(width, reach * .5), .06), l - width * ${LANDING_RING.toFixed(2)});
     run = vSpot.y / (reach + width * ${LANDING_RING.toFixed(2)});
-  } else {
+  } else if (kind < 4.5) {
     float a = atan(vSpot.x, vSpot.y);
     a -= clamp(floor(a / width + .5), -2., 2.) * width;
     float l = length(vSpot);
-    d = max(abs(sin(a)) * l - .1 - .02 * l, l - reach);
+    // The five projectiles keep their collision radius throughout flight.
+    d = max(abs(sin(a)) * l - .16, l - reach);
     run = l / reach;
+  } else {
+    // A small travelling barb keeps the boss's inward and outward
+    // spokes distinguishable even with no colour or glow.
+    marker = max(abs(progress*reach - p.y - p.x*1.6) - .028, p.x - .105);
+    d = max(min(p.x, marker), max(-p.y, p.y-reach));
+    run = vSpot.y / reach;
   }
   float px = fwidth(d) + .004;
   float inside = 1. - smoothstep(-px, px, d);
+  if (vTint.a < 0.) {
+    // Silhouette + a narrow advancing crest. There is no travelling
+    // stripe texture and no additive glow. The charcoal outer edge
+    // keeps the outline legible against snow and on bright stone.
+    bool ray = kind > 4.5;
+    float urgency = smoothstep(.65, 1., progress);
+    float lineWidth = max(.018, .47 * px) * (1. + .28 * urgency);
+    float distanceToEdge = abs(d);
+    float rim = 1. - smoothstep(lineWidth*.35, lineWidth + px*.68, distanceToEdge);
+    float edge = 1. - smoothstep(lineWidth, lineWidth + px*1.65, distanceToEdge);
+    float span = kind > .5 && kind < 1.5 ? width : reach;
+    float frontWidth = max(fwidth(run), .042 / max(.8, span));
+    float crest = 1. - smoothstep(frontWidth*.32, frontWidth*1.45, abs(run - progress));
+    if (ray) crest = 1. - smoothstep(0., px, marker);
+    float face = ray ? rim : inside;
+    float wash = ray ? 0. : (.033 + .037*urgency)*vPriority;
+    float stroke = ray ? .50 + .28*urgency : .72 + .23*urgency;
+    float ink = max(rim*stroke, face*(wash + crest*.68));
+    float contrast = (1. - smoothstep(frontWidth*.8, frontWidth*2.35, abs(run-progress))) * inside;
+    float alpha = max(max(ink, edge*.54), contrast*.38);
+    float weight = -vTint.a * (.56 + .44*vPriority) * (.48 + .52*smoothstep(0., .1, progress));
+    if (alpha*weight < .008) discard;
+    vec3 ivory = vec3(1., .91, .71);
+    vec3 paint = mix(vTint.rgb, ivory, max(crest * .76, .38 * urgency * rim));
+    gl_FragColor = vec4(paint, 1.);
+    #include <colorspace_fragment>
+    gl_FragColor = vec4(gl_FragColor.rgb * (ink * weight), alpha * weight);
+    return;
+  }
   float rim = 1. - smoothstep(.02, .02 + px * 1.6, abs(d + .035));
   float glow = exp(-abs(d + .035) * 15.) * .4;
   // The front reaches the rim exactly when the blow lands.

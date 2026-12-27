@@ -1,9 +1,11 @@
+import { approachHeight, basalt, fallingStone, impactBasin, thermalState } from './impactStone.ts'
 import { crownLoss, intensity, widening } from './woundTrack.ts'
 import { isBullet } from './penetration.ts'
 import { bridgeHeight } from './campBrook.ts'
 import { electricRound, roundStatus } from './electric.ts'
 import { legSpeed } from './weaverDamage.ts'
 import { Weavers, isWeaver, weaverEvent } from './weaver.ts'
+import { roundBatches, roundShape, tracerGeometry } from './fieldBallistics.ts'
 import { gunProfiles, recoilRate, type Gun } from './gunProfiles.ts'
 export { gunProfiles } from './gunProfiles.ts'
 import { upload, uploadBatch } from './instanceUpload.ts'
@@ -16,6 +18,7 @@ import { FEATS, type FeatId } from './feats.ts'
 import { EMBER, RIME, SpoilsView } from './spoilsView.ts'
 import { Gore } from './gore.ts'
 import { ShotLight, lightBloom } from './shotLight.ts'
+import { flightHull, flightMetal, HOSTILE_CAPACITY, HostileFlight } from './hostileFlight.ts'
 import { claw } from './hunt.ts'
 import { redKnot, KNOT_TIP, curve } from './redKnot.ts'
 import { finishMotion, wardenMotion } from './ringHero.ts'
@@ -218,6 +221,7 @@ const WOUNDS: Record<WeaponId, { entry: number; exit: number; width: number }> =
 }
 const WHITE = new THREE.Color('#ecfff3')
 const RED = new THREE.Color('#e95c50')
+const DANGER = new THREE.Color('#e98753')
 const FEAT_TONES = Object.fromEntries(
   Object.entries(FEATS).map(([id, feat]) => [id, new THREE.Color(feat.tint)]),
 ) as Record<FeatId, THREE.Color>
@@ -663,6 +667,7 @@ type Fx = {
     | 'aura'
     | 'front'
     | 'meteor'
+    | 'basin'
     | 'waterfall'
     | 'lightning'
     | 'arc'
@@ -737,16 +742,17 @@ export class Actors {
     contactShadow(),
     ENEMY_CAPACITY + FALLEN_CAPACITY + 24,
   )
-  private readonly telegraphs = batch(ringGeometry(0.92, 1.0), whiteBasic, ENEMY_CAPACITY)
-  private readonly tellLines = batch(box, whiteBasic, ENEMY_CAPACITY)
   private readonly shots = batch(new THREE.SphereGeometry(1, 7, 4), whiteBasic, SHOT_CAPACITY)
-  private readonly bolts = batch(new THREE.SphereGeometry(1, 7, 4), whiteBasic, SHOT_CAPACITY)
+  private readonly rounds = roundBatches(batch)
+  private readonly bolts = batch(tracerGeometry(), radiance, SHOT_CAPACITY)
   private readonly sunDiscs = batch(this.hero.disc.geometry, (this.hero.disc.material as THREE.Material).clone(), 128)
   private readonly loot = batch(oct, whiteBasic, 256)
   private readonly runes = new RuneView(contactShadow())
   private readonly tumble = new THREE.Euler()
   private readonly sparks = batch(hard, whiteBasic, FX_CAPACITY)
   private readonly splatter = batch(oct, whiteBasic, FX_CAPACITY)
+  private readonly bolides = batch(fallingStone(), basalt(false), 16)
+  private readonly basins = batch(impactBasin(), basalt(true), 12)
   private readonly debris = batch(bevel, standard(0x9b7b76), FX_CAPACITY)
   private readonly stains = batch(stainGeometry(), whiteBasic, FX_CAPACITY)
   private readonly rings = batch(ringGeometry(0.86, 1), phantom, FX_CAPACITY)
@@ -770,6 +776,8 @@ export class Actors {
     }),
   ) as Record<CaseKind, THREE.InstancedMesh>
   private readonly flares = batch(glowGeometry, radiance, 160)
+  private readonly hostileRounds = batch(flightHull(), flightMetal(), HOSTILE_CAPACITY)
+  private readonly hostileFlight = new HostileFlight(this.draw.bind(this), this.hostileRounds, this.flares)
   private readonly smoke = batch(hard, mist, 160)
   private readonly slashes = batch(
     crescentGeometry(),
@@ -807,15 +815,17 @@ export class Actors {
   private readonly batches: THREE.InstancedMesh[] = [
     ...this.foes.batches,
     this.shadows,
-    this.telegraphs,
-    this.tellLines,
     this.shots,
+    this.hostileRounds,
     this.bolts,
+    ...Object.values(this.rounds),
     this.sunDiscs,
     this.loot,
     this.sparks,
     this.splatter,
     this.debris,
+    this.bolides,
+    this.basins,
     this.stains,
     this.rings,
     ...Object.values(this.caseMeshes),
@@ -1054,10 +1064,11 @@ export class Actors {
     this.rings.renderOrder = 1
     this.flares.renderOrder = 2
     this.streams.renderOrder = 2
-    this.telegraphs.renderOrder = 2
     this.stains.renderOrder = 1
     this.shots.renderOrder = 3
+    this.hostileRounds.renderOrder = 3
     this.bolts.renderOrder = 3
+    this.bolts.name = 'Tracer wakes'
     this.heroShadow.position.y = 0.018
     scene.add(this.root)
     // The bestiary bleeds, burns and drops through the same pools as everyone else.
@@ -1182,6 +1193,15 @@ export class Actors {
     this.clear()
     this.root.removeFromParent()
     for (const mesh of this.batches) mesh.dispose()
+    for (const surface of [this.bolides, this.basins, this.hostileRounds]) {
+      surface.geometry.dispose()
+      const material = surface.material
+      if (!Array.isArray(material)) material.dispose()
+    }
+    for (const mesh of Object.values(this.rounds)) mesh.geometry.dispose()
+    const metal = this.rounds.jacket.material
+    if (!Array.isArray(metal)) metal.dispose()
+    this.bolts.geometry.dispose()
     this.runes.dispose()
     this.hunter.dispose()
     this.creatures.dispose()
@@ -1397,13 +1417,12 @@ export class Actors {
         break
       case 'fallingsky':
         if (beat === 1) {
-          this.poolFx('meteor', x, y, 0.15, 0, 0, 0, 0.4, radius, METEOR)
-          this.poolFx('aura', x, y, 0.09, 0, 0, 0, 0.42, radius, METEOR)
+          this.descend(x,y,radius,.4)
         } else if (beat >= 2) {
           const big = beat === 2
           this.poolFx('ring', x, y, 0.23, 0, 0, 0, big ? 0.46 : 0.34, radius, METEOR)
           this.poolFx('flare', x, y, 0.5, 0, 0, 0, 0.22, radius * 0.5, GOLD)
-          this.poolFx('aura', x, y, 0.11, 0, 0, 0, big ? 0.9 : 0.5, radius * 0.6, RED)
+          this.poolFx('basin', x,y,.048,big ? 1 : .65,0,0,big ? 7 : 4,radius*.57,METEOR)
           this.chips(x, y, big ? 9 : 5, radius, big ? 5 : 3.4, METEOR)
           this.poolFx('smoke', x, y, 0.5, 0, 0, 1.1, 0.7, radius * 0.4, SMOKE)
           this.shine(x, y, METEOR, big ? 50 : 26)
@@ -1935,6 +1954,21 @@ export class Actors {
   }
   private readonly sway = { step: 0, at: -9, heading: 0 }
 
+  private descend(x:number,y:number,radius:number,seconds:number) {
+    const size = THREE.MathUtils.clamp(radius*.185,.28,1.07)
+    const bearing = -.78 + .22*Math.sin(1.25*x+.66*y)
+    const dx = 4.25*Math.cos(bearing), dy = 4.25*Math.sin(bearing)
+    this.poolFx('meteor',x,y,size,dx,dy,0,seconds,radius,METEOR)
+    // The smoke is shed at earlier positions along the same accelerating arc.
+    // Blaze uses one existing GPU particle buffer for every cast in the volley.
+    const n = this.effects.density < .8 ? 7 : 12
+    for(let i=0;i<n;i++) {
+      const t = i/n, left = 1-t
+      this.blaze.puff(x+dx*left, y+dy*left, size*.44+approachHeight(left),
+        dx*.36,dy*.36,1.24,2.6,size*1.27,size*1.94,.26+.085*left,i%3 ? METEOR : GOLD,.45,t*seconds)
+    }
+  }
+
   /** A shell or the globe meets the ground. */
   private crater(event: CombatEvent) {
     const bog = event.weapon === 'mortar'
@@ -1955,7 +1989,8 @@ export class Actors {
     this.light.color.copy(tone)
     this.light.intensity = Math.max(this.light.intensity, bog ? 38 : 52)
     const a = Math.random() * TAU
-    this.gore.lay('splat', x, y, Math.cos(a), Math.sin(a), radius * 1.7, radius * 1.7, 14, bog ? BOG : CHARRED)
+    if (bog) this.gore.lay('splat',x,y,Math.cos(a),Math.sin(a),radius*1.7,radius*1.7,14,BOG)
+    else this.poolFx('basin',x,y,.047,.57,0,0,6,radius*.57,CHARRED,false,a)
   }
 
   /** The fifth nail: all of them out at once. */
@@ -2259,9 +2294,9 @@ export class Actors {
     if (!this.flies.asked && sim.elapsed > 4) void this.flies.prepare()
     const { flies } = sim
     for (const lane of flies.lanes)
-      this.omens.add('line', lane.x, lane.y, lane.dx, lane.dy, lane.length, lane.width, 1 - lane.left / lane.shown, RED, 0.85)
+      this.omens.add('line', lane.x, lane.y, lane.dx, lane.dy, lane.length, lane.width, 1 - lane.left / lane.shown, DANGER, .92, true)
     for (const glob of flies.globs)
-      if (glob.active) this.omens.add('disc', glob.toX, glob.toY, 1, 0, 0, SLIME.radius, glob.age / SLIME.flight, RED)
+      if (glob.active) this.omens.add('disc', glob.toX, glob.toY, 1, 0, 0, SLIME.radius, glob.age / SLIME.flight, DANGER, 1, true)
   }
 
   /** What the flies do that is not a blow: the call of a sweep, a spit, a splash, a snap of jaws. */
@@ -3147,55 +3182,33 @@ export class Actors {
         this.poolFx('aura', event.x, event.y, 0.16, 0, 0, 0, 0.68, radius, AURA)
         this.burst(event, 10, AURA, radius)
         break
-      case 'meteor':
-        if (event.powerPhase === 'cast') {
-          this.poolFx('meteor', event.x, event.y, 0.15, 0, 0, 0, 0.31, radius, METEOR)
-          this.poolFx('aura', event.x, event.y, 0.09, 0, 0, 0, 0.39, radius, METEOR)
+      case 'meteor': {
+        if (cast) {
+          this.descend(event.x, event.y, radius, (event.descentTicks ?? 19)/60)
           break
         }
-        this.poolFx('front', event.x, event.y, 0.23, 0, 0, 0, radius / FRONT_SPEED, radius, METEOR)
-        this.light.position.set(event.x, 1.6, event.y)
-        this.light.color.copy(METEOR)
-        this.light.intensity = 64
-        this.poolFx('aura', event.x, event.y, 0.11, 0, 0, 0, 1.46, radius * 0.57, RED)
-        this.poolFx('flare', event.x, event.y, 0.46, 0, 0, 0, 0.24, radius * 0.54, GOLD)
-        for (let i = 0; i < 18; i++) {
-          const a = (i * TAU) / 18,
-            dx = Math.sin(a),
-            dy = Math.cos(a),
-            r = radius * (0.37 + Math.random() * 0.18)
-          this.poolFx('debris', event.x + dx * r, event.y + dy * r, 0.1, 0, 0, 0, 6, 0.22 + Math.random() * 0.2, STONE)
-          this.poolFx(
-            'debris',
-            event.x,
-            event.y,
-            0.36,
-            dx * 3.3,
-            dy * 3.3,
-            2 + Math.random() * 5,
-            1.85,
-            0.13 + Math.random() * 0.18,
-            i % 3 ? STONE : METEOR,
-          )
-          this.poolFx(
-            'stain',
-            event.x + dx * r * 0.69,
-            event.y + dy * r * 0.69,
-            0.059,
-            0,
-            0,
-            0,
-            4,
-            0.28,
-            i % 2 ? RED : METEOR,
-            false,
-            a,
-          )
+        const {x,y} = event
+        this.poolFx('front', x,y,.14,0,0,0,radius/FRONT_SPEED,radius,METEOR)
+        this.poolFx('basin', x,y,.053,1.35,0,0,8.5,radius*.66,METEOR)
+        this.flare.spot('crack', x,y,.12,radius*1.52,.29,GOLD,.86,true)
+        this.shine(x,y,METEOR,Math.min(76,35+radius*8))
+        this.poolFx('flare', x,y,.52,0,0,0,.17,radius*.42,GOLD)
+        // Dust travels with the outgoing front. Heavy fragments clear the lip
+        // before falling back. All three stones of a split cast share the pools.
+        const count = this.effects.density < .8 ? 8 : 13
+        const base = Math.random()*TAU
+        for (let i=0; i<count; i++) {
+          const a = base + (i+.34*Math.random())*TAU/count
+          const dx=Math.cos(a), dy=Math.sin(a), r=radius*(.21+.18*Math.random())
+          const speed=radius*(.78+Math.random()*.91)
+          this.poolFx('debris', x+dx*r,y+dy*r,.31,dx*speed,dy*speed,2.1+Math.random()*4.1,
+            .94+Math.random()*.78,.065+Math.random()*.17,i%4 ? STONE : METEOR)
+          this.blaze.puff(x+dx*r,y+dy*r,.21,dx*speed*1.9,dy*speed*1.9,.45+Math.random()*1.41,
+            4.1,.24,radius*.46,.46+Math.random()*.35,i%3 ? STONE : METEOR,.86,.032*i/count)
         }
-        this.poolFx('debris', event.x, event.y, 0.35, 0.8, 0.52, 4.2, 1.4, radius * 0.16, STONE)
-        this.poolFx('smoke', event.x, event.y, 0.52, 0, 0, 1.1, 0.82, radius * 0.5, SMOKE)
-        this.burst(event, 25, METEOR, 7.6)
+        this.burst(event, 14, METEOR, 7.6)
         break
+      }
       case 'waterfall':
         this.poolFx(
           'waterfall',
@@ -3502,9 +3515,10 @@ export class Actors {
           }
           const tint = event.type === 'explosion' ? RED : event.type === 'parry' ? BLUE : GOLD
           this.burst(event, event.type === 'explosion' ? 23 : 12, tint, 7)
-          if (ballisticBurst(event))
-            this.poolFx('front', event.x, event.y, 0.11, 0, 0, 0, event.power / FRONT_SPEED, event.power, tint)
-          else this.poolFx('ring', event.x, event.y, 0.11, 0, 0, 0, 0.42, event.type === 'explosion' ? 4.6 : 2.8, tint)
+          if (ballisticBurst(event)) {
+            this.poolFx('front', event.x, event.y, 0.11, 0, 0, 0, event.power / FRONT_SPEED, event.power, FLAME)
+            this.poolFx('basin',event.x,event.y,.046,.68,0,0,5.4,event.power*.55,CHARRED)
+          } else this.poolFx('ring', event.x, event.y, 0.11, 0, 0, 0, 0.42, event.type === 'explosion' ? 4.6 : 2.8, tint)
           break
         }
         case 'dash': {
@@ -4111,7 +4125,7 @@ export class Actors {
       this.omens.add(
         s.shape, enemy.x, enemy.y, enemy.strikeX ?? 0, enemy.strikeY ?? 1,
         s.shape === 'leap' ? (enemy.strikeReach ?? s.reach) * Math.min(1, enemy.telegraph / FLIGHT) : s.reach,
-        s.width, 1 - enemy.telegraph / s.windup, !magic ? RED : breed === 'draconian' ? EMBER : STORM,
+        s.width, 1 - enemy.telegraph / s.windup, !magic ? DANGER : breed === 'draconian' ? EMBER : STORM, 1, true,
       )
     }
     if (!this.creatures.live(enemy, heading, dt, visible, sim.realm)) return false
@@ -4140,7 +4154,7 @@ export class Actors {
           break
         }
         if (event.breed === 'frostseer') {
-          // The red warning has finished. Trace the same sector in ice,
+          // The warning has finished. Trace the same sector in ice,
           // then let a few wisps fall away without a second damage pulse.
           const half = SPECIES.frostseer.strikes[1].width
           this.flare.arc('blade', event.x, event.y, height*.52, angle, reach, .19, half*2, -.09, .18, FROSTBITE, .85)
@@ -4355,7 +4369,7 @@ export class Actors {
     this.creatures.begin(dt, sim.player.x, sim.player.y)
     this.weavers.batch.begin()
     this.weavers.heavies.begin()
-    this.omens.begin(dt)
+    this.omens.begin(dt, sim.player.x, sim.player.y)
     this.spoils.begin(sim.elapsed)
     this.shelf.field(sim)
     this.terrainView.field(sim.terrainPowers.active, sim.tick)
@@ -4373,6 +4387,10 @@ export class Actors {
     this.host.root.visible = !sim.finale
     this.creatures.finish(dt)
     this.flies.finish(dt, sim)
+    if (sim.rift) {
+      const { x, y, ticks, radius } = sim.rift
+      this.omens.add('disc', x, y, 0, 1, 0, radius, 1 - ticks / 52, DANGER, 1, true)
+    }
     this.omens.finish()
 
     this.drawPowers(sim, dt, sample)
@@ -4489,14 +4507,15 @@ export class Actors {
           visible = this.view.intersectsSphere(this.bounds)
         }
         this.flies.live(enemy, sim, dt, visible)
+        // A bite at the edge can still reach into the frame.
+        if (sim.flies.state[enemy.id] === FLYING.bite) {
+          const a = sim.flies.course[enemy.id]!
+          this.omens.add('arc', enemy.x, enemy.y, Math.cos(a), Math.sin(a), 1.85, .62, 1 - enemy.telegraph / .5, DANGER, .9, true)
+        }
         if (!visible) continue
         const wide = enemy.radius * (1.25 - Math.min(0.4, enemy.z * 0.25))
         this.draw(this.shadows, enemy.x, enemy.y, 0.016, wide, 1, wide * 1.35, Math.PI / 2 - sim.flies.course[enemy.id]!)
         if (enemy.statusTime > 0 && enemy.statusElement === 'electric') this.arcs(enemy, 0.8, sim.tick)
-        if (sim.flies.state[enemy.id] === FLYING.bite) {
-          const a = sim.flies.course[enemy.id]!
-          this.omens.add('arc', enemy.x, enemy.y, Math.cos(a), Math.sin(a), 1.85, 0.62, 1 - enemy.telegraph / 0.5, RED)
-        }
         continue
       }
       const body = enemy.breed ?? enemy.guise
@@ -4520,56 +4539,37 @@ export class Actors {
       } else if (charging && sample && sim.tick % 3 === 0) {
         this.poolFx('smoke', enemy.x, enemy.y, 0.17, -Math.sin(heading), -Math.cos(heading), 0.7, 0.37, 0.68, STONE)
       }
-      if (enemy.telegraph > 0) this.drawWarning(sim, enemy, heading)
+      // beast() already submitted its warning, even if its model is still loading.
+      if (enemy.telegraph > 0 && !(body && enemy.strike !== undefined)) this.drawWarning(sim, enemy, heading)
     }
   }
 
   private drawWarning(sim: CombatSim, enemy: Enemy, heading: number) {
-    const ram = enemy.kind === 'ram'
     const seer = enemy.kind === 'seer'
-    const aerial = enemy.shrike && !enemy.crippled
-    const radius = Math.max(0.8, enemy.radius * 1.6) * (1 + 0.08 * Math.sin(sim.elapsed * 25))
-    const rushReach = ram ? RAM_REACH * legSpeed(enemy.missingLegs) : 0
-    const tint = aerial ? GOLD : seer ? STORM : RED
-    this.draw(this.telegraphs, enemy.x, enemy.y, 0.055, radius, 1, radius, 0, tint)
-    if (aerial) {
-      const x = Math.sin(heading), y = Math.cos(heading)
-      const width = enemy.radius + 0.14
-      for (let side = -1; side <= 1; side += 2) {
-        const a = enemy.x + y * side * width, b = enemy.y - x * side * width
-        this.drawLine(a, b, 0.08, a + x * dive.reach, b + y * dive.reach, 0.08, 0.058, GOLD)
-        const f = (1 - enemy.telegraph / dive.warning) * (dive.reach - 0.6)
-        this.drawLine(a + x * f, b + y * f, 0.09, enemy.x + x * (f + 0.6), enemy.y + y * (f + 0.6), 0.09, 0.11, WHITE)
-      }
+    const x = Math.sin(heading), y = Math.cos(heading)
+    const duration = enemy.warningDuration || (seer ? .72 : .46)
+    const progress = 1 - enemy.telegraph / duration
+    // Exactly one footprint per action. A swipe is never also a charge.
+    if (enemy.shrike && !enemy.crippled) {
+      this.omens.add('line', enemy.x, enemy.y, x, y, dive.reach, enemy.radius + .14,
+        1 - enemy.telegraph / dive.warning, GOLD, 1, true)
+      return
     }
     if (enemy.swiping) {
-      let px = enemy.x, py = enemy.y
-      for (let j = 0; j <= 12; j++) {
-        const a = heading + claw.halfAngle * (j / 6 - 1)
-        const x = enemy.x + Math.sin(a) * claw.reach, y = enemy.y + Math.cos(a) * claw.reach
-        this.drawLine(px, py, 0.085, x, y, 0.085, j === 0 ? 0.05 : 0.093, RED)
-        px = x
-        py = y
-      }
-      this.drawLine(px, py, 0.085, enemy.x, enemy.y, 0.085, 0.05, RED)
-    } else if (ram) {
-      // Both edges stay locked to the committed path even as Liv dodges.
-      const x = Math.sin(heading),
-        y = Math.cos(heading)
-      for (let s = -1; s <= 1; s += 2) {
-        const edgeX = enemy.x + y * s * enemy.radius
-        const edgeY = enemy.y - x * s * enemy.radius
-        this.drawLine(edgeX, edgeY, 0.08, edgeX + x * rushReach, edgeY + y * rushReach, 0.08, 0.095, RED)
-      }
+      this.omens.add('arc', enemy.x, enemy.y, x, y, claw.reach, claw.halfAngle, progress, DANGER, 1, true)
+      return
+    }
+    if (enemy.kind === 'ram') {
+      this.omens.add('line', enemy.x, enemy.y, x, y, RAM_REACH * legSpeed(enemy.missingLegs),
+        enemy.radius + .18, progress, DANGER, 1, true)
+      return
     }
     if (sim.glassVolley(enemy.kind)) {
       const count = seer ? 7 : sim.stage
       const center = Math.atan2(enemy.chargeY!, enemy.chargeX!)
       for (let i = 0; i < count; i++) {
         const angle = center + volleyOffset(i, count)
-        const dx = Math.cos(angle), dy = Math.sin(angle)
-        this.drawLine(enemy.x + dx * radius, enemy.y + dy * radius, 0.08,
-          enemy.x + dx * 11, enemy.y + dy * 11, 0.08, 0.07, seer ? STORM : METEOR)
+        this.aimLine(enemy, angle, enemy.radius, 11, progress, seer ? STORM : METEOR)
       }
       return
     }
@@ -4577,48 +4577,29 @@ export class Actors {
       const plan = enemy.volley
       const extent = plan.inward ? convergenceRadius : 14
       const angle = Math.atan2(enemy.chargeY ?? 0, enemy.chargeX ?? 0)
-      this.color.copy(plan.element === 'electric' ? STORM : plan.element === 'fire' ? METEOR : WATER).multiplyScalar(1.7 - enemy.telegraph)
-      for (const offset of plan.offsets) {
-        const dx = Math.cos(angle + offset),
-          dy = Math.sin(angle + offset)
-        this.drawLine(
-          enemy.x + dx * enemy.radius,
-          enemy.y + dy * enemy.radius,
-          0.12,
-          enemy.x + dx * extent,
-          enemy.y + dy * extent,
-          0.12,
-          0.038,
-          this.color,
-        )
-        const travel = (1 - enemy.telegraph / plan.windup) * (extent - enemy.radius)
-        const mark = plan.inward ? extent - travel : enemy.radius + travel
-        this.draw(this.flares, enemy.x + dx * mark, enemy.y + dy * mark, 0.16, 0.38, 0.18, 0.38, 0, this.color)
-      }
+      const tint = plan.element === 'electric' ? STORM : plan.element === 'fire' ? METEOR : WATER
+      for (const offset of plan.offsets)
+        this.aimLine(enemy, angle + offset, plan.inward ? extent : enemy.radius, plan.inward ? enemy.radius : extent,
+          1 - enemy.telegraph / plan.windup, tint)
       return
     }
-    const range = ram
-      ? Math.max(0.01, rushReach - radius)
-      : seer
-        ? 6.4
-        : enemy.kind === 'shooter'
-          ? 3.2
-          : enemy.kind === 'boss'
-            ? 5.2
-            : 1.5
-    const lead = radius + range * 0.5
-    this.color.copy(tint).multiplyScalar(0.47 + 0.44 * Math.min(1, enemy.telegraph * 3))
-    this.draw(
-      this.tellLines,
-      enemy.x + Math.sin(heading) * lead,
-      enemy.y + Math.cos(heading) * lead,
-      0.058,
-      ram ? 0.12 : 0.036,
-      0.012,
-      range,
-      heading,
-      this.color,
-    )
+    if (seer || enemy.kind === 'shooter' || enemy.kind === 'boss' || (enemy.kind === 'wing' && !enemy.crippled)) {
+      // Unlocked shots can still track Liv. Show aim, not a committed damage lane.
+      const range = seer ? 6.4 : enemy.kind === 'shooter' ? 3.2 : enemy.kind === 'boss' ? 5.2 : 1.5
+      this.omens.add('ray', enemy.x + x * enemy.radius, enemy.y + y * enemy.radius,
+        x, y, range, .06, progress, seer ? STORM : DANGER, 1, true)
+      return
+    }
+    // A regular swing checks distance in every direction. Draw the edge
+    // Liv's body must clear, without a second pulsing ring or facing beam.
+    const reach = enemy.radius + (enemy.kind === 'brute' ? .55 : .32) + .18
+    this.omens.add('disc', enemy.x, enemy.y, x, y, 0, reach, progress, DANGER, .92, true)
+  }
+
+  private aimLine(enemy: Enemy, angle: number, from: number, to: number, progress: number, tint: THREE.Color) {
+    const x = Math.cos(angle), y = Math.sin(angle), sign = to < from ? -1 : 1
+    this.omens.add('ray', enemy.x + x * from, enemy.y + y * from, x * sign, y * sign,
+      Math.abs(to - from), .06, progress, tint, 1, true)
   }
 
   /** Follow the same endpoints used by the hit test. All five weapons
@@ -4742,6 +4723,12 @@ export class Actors {
     for (let slot = sim.nextProjectile(0); slot >= 0; slot = sim.nextProjectile(slot + 1)) {
       const projectile = sim.projectiles[slot]
       const angle = Math.atan2(projectile.vx, projectile.vy)
+      if (!projectile.friendly) {
+        const age = Math.max(0, sim.tick - sim.behind - projectile.bornTick) / 60
+        const hue = this.hostileFlight.show(projectile, angle, age, sim.projectileCount, this.debris)
+        this.travel.track(projectile, hue, projectile.x, projectile.y, projectile.z + .08)
+        continue
+      }
       if (projectile.weapon === 'sun') {
         const { x, y, z, returning } = projectile
         const spin = sim.elapsed * 16 + projectile.id
@@ -4754,18 +4741,18 @@ export class Actors {
         if (sample) this.poolFx('afterglow', x, y, z, 0, 0, 0, 0.16, size, hue, false, spin)
         continue
       }
-      if (projectile.weapon === 'storm' || (!projectile.friendly && projectile.element === 'electric')) {
-        const { x, y, z, friendly } = projectile
+      if (projectile.weapon === 'storm') {
+        const { x, y, z } = projectile
         const dx = Math.sin(angle),
           dy = Math.cos(angle)
-        const hue = friendly ? STORM : HOSTILE_ARC
+        const hue = STORM
         this.travel.track(projectile, hue, x, y, z)
         const size = Math.max(0.14, projectile.radius)
-        this.draw(this.shots, x, y, z, size, size, size * 1.6, angle, friendly ? WHITE : hue)
+        this.draw(this.shots, x, y, z, size, size, size * 1.6, angle, WHITE)
         this.draw(this.flares, x, y, z, size * 4, size * 4, size * 5, angle, hue)
         const seed = sim.tick * 0.53 + projectile.id
         const distance = Math.hypot(x - this.muzzle.x, y - this.muzzle.z)
-        if (friendly && sim.player.weapon === 'storm' && distance < 1.65 && this.recoil > 0.35) {
+        if (sim.player.weapon === 'storm' && distance < 1.65 && this.recoil > 0.35) {
           // Attach the first few frames of the bolt to the moving crystal.
           const length = Math.max(0.001, distance)
           this.drawArc(
@@ -4781,7 +4768,7 @@ export class Actors {
             this.muzzle.y - z,
           )
         } else {
-          this.drawArc(x, y, z, dx, dy, friendly ? 1.65 : 0.82, seed, 1, hue)
+          this.drawArc(x, y, z, dx, dy, 1.65, seed, 1, hue)
         }
         continue
       }
@@ -4808,28 +4795,15 @@ export class Actors {
         continue
       }
       const profile = signature(weapon)
-      if (!projectile.friendly || !profile) {
-        const acid = element === 'poison'
-        const hue = element === 'physical' ? elementTint.enemy : elementTint[element]
-        const speed = Math.hypot(vx, vy) || 1
-        const reach = Math.min(1.16, speed * (acid ? 0.045 : 0.082))
-        const dx = vx / speed, dy = vy / speed
-        const r = Math.max(0.094, projectile.radius * 1.12)
-        this.travel.track(projectile, hue, x, y, z)
-        // Keep the head centred over the actual contact point. The tail is light only.
-        this.draw(this.shots, x, y, z, r, r * 0.93, r * (acid ? 1.31 : 1.86), angle, acid ? VENOM : element === 'physical' ? COPPER : hue)
-        this.draw(this.flares, x, y, z, r * 2.45, r * 2.45, r * 3.2, angle, hue)
-        this.drawLine(x + dx*r, y + dy*r, z, x - dx*reach, y - dy*reach, z, r * (acid ? 0.56 : 0.4), acid ? hue : HOT_CORE)
-        if (acid && sample && (sim.tick + projectile.id) % 4 === 0)
-          this.poolFx('spark', x, y, z, vx * 0.24, vy * 0.24, 0.35, 0.23, r * 0.5, hue)
-        continue
-      }
+      if (!profile) continue
       const color = element === 'physical' ? profile.hue : elementTint[element]
       const r = Math.max(0.056, projectile.radius)
       const length = Math.hypot(vx, vy) || 1
       const dx = vx / length,
         dy = vy / length
-      let tail = profile.tail
+      const tracer = weapon === 'machineGun' && projectile.id % 3 === 0
+      const reach = profile.tail * (tracer ? 1.88 : 1)
+      let tail = reach
       let tx = x - dx * tail,
         ty = y - dy * tail,
         tz = z
@@ -4854,189 +4828,98 @@ export class Actors {
       }
       this.travel.track(projectile, color, x, y, z)
       const age = Math.max(0, sim.tick - sim.behind - projectile.bornTick) / 60
-      if (weapon === 'longbow' || weapon === 'crossbow') {
-        const bolt = weapon === 'crossbow', base = bolt ? .046 : .031
-        // Read the originating bow even if Liv swapped weapons mid-flight.
-        const head = sim.ammoFor(weapon)
-        const width = head === 'armor' ? .027 : head === 'hollow' ? .114 : head === 'dumdum' ? .093 : .062
-        const reach = head === 'armor' ? .238 : head === 'dumdum' ? .172 : .14
-        this.drawLine(x, y, z, tx, ty, tz, base, bolt ? STEEL : GOLD)
-        this.draw(this.sparks, x, y, z, base + width, base * 1.6, reach + .05, angle, WHITE)
-        for (let side = -1; side <= 1; side += 2) {
-          const hx = x - dx * reach - dy * side * width
-          const hy = y - dy * reach + dx * side * width
-          this.drawLine(x, y, z, hx, hy, z, .027, color)
-          if (head === 'dumdum')
-            this.drawLine(hx, hy, z, x - dx * .092, y - dy * .092, z, .032, EMBERS)
-          this.drawLine(tx - dy * side * .065, ty + dx * side * .065, tz,
-            tx + dx * .2, ty + dy * .2, tz, .043, bolt ? WATER : WHITE)
+      // The tip and the rear follow different paths for the first metre.
+      // Orient the entire model (including the feathers) on that chord.
+      const ax = x - tx, ay = y - ty, az = z - tz
+      const flat = Math.sqrt(ax * ax + ay * ay)
+      const span = Math.sqrt(flat * flat + az * az)
+      const yaw = Math.atan2(ax, ay)
+      const pitch = az ? -Math.atan2(az, flat) : 0
+      const shape = roundShape(weapon, sim.ammoFor(weapon))
+      const elemental = element !== 'physical'
+      const bright = projectile.primed ? GOLD : color
+      if (shape) {
+        const mesh = this.rounds[shape]
+        const shaft = weapon === 'longbow' || weapon === 'crossbow' || weapon === 'foldbow' ||
+          weapon === 'viper' || weapon === 'sunspike' || weapon === 'harpoon'
+        const rocket = weapon === 'rocket', disc = weapon === 'chakram', rail = weapon === 'railgun'
+        const crystal = shape === 'ice' || shape === 'prism'
+        const tint = elemental || projectile.primed ? this.color.copy(NEUTRAL).lerp(bright, .55) : NEUTRAL
+        if (mesh.count === mesh.instanceMatrix.count) {
+          // A saturated split-shot volley still has a visible contact point.
+          this.draw(this.shots, x, y, z, r, r, r, angle, bright)
+        } else if (disc) {
+          const spin = 21 * sim.elapsed + projectile.id
+          this.draw(mesh, x, y, z, r, r, r, spin, tint, .12, .09)
+        } else {
+          const radius = shaft
+            ? weapon === 'longbow' ? .054 : weapon === 'crossbow' ? .065 : weapon === 'foldbow' ? .05 : r * .78
+            : r * (crystal ? 1.14 : rocket ? .63 : rail ? .56 : weapon === 'smg' ? .54 : weapon === 'rifle' ? .62 : .8)
+          const extent = shaft || rocket ? span : Math.min(span, profile.core * (shape === 'ap' ? 1.17 : crystal ? 1.26 : .88))
+          const roll = shaft ? .21 * Math.sin(age * 8 + projectile.id) : age * (rocket ? 3.2 : 18) + projectile.id
+          this.draw(mesh, x, y, z, radius, radius, extent, yaw, tint, pitch, roll)
         }
-        if (element !== 'physical' || projectile.primed)
-          this.draw(this.flares, x, y, z, r * 3.1, r * 3.1, .38, angle, projectile.primed ? GOLD : color)
-        continue
-      }
-      if (weapon === 'chakram') {
-        const spin = 21*sim.elapsed + projectile.id
-        for(let i=0;i<8;i++){
-          const a = spin + i*Math.PI/4
-          this.draw(this.sparks,x+Math.sin(a)*r,y+Math.cos(a)*r,z,.081,.047,r*1.1,a+1.12,i%2 ? WHITE : color)
+        // Keep clear wood and feather silhouettes on ordinary shafts. The
+        // small glint follows the arrowhead on enchanted and charged shots.
+        if (shaft) {
+          if (elemental || projectile.primed || weapon === 'foldbow') {
+            const size = projectile.lockedUntil !== undefined ? .38 : r * 2.85
+            this.draw(this.flares, x, y, z, size, size, size * 1.56, yaw, bright, pitch)
+          }
+          if (sample && elemental && (sim.tick + projectile.id) % 4 === 0)
+            this.poolFx('spark', x, y, z, -dx, -dy, .27, .16, .055, color)
+          continue
         }
-        this.drawLine(x,y,z,tx,ty,tz,.023,color)
-        continue
-      }
-      if (weapon === 'railgun') {
-        this.drawLine(x,y,z,tx,ty,tz,.049,WHITE)
-        for(let i=-1;i<=1;i+=2)
-          this.drawLine(x-dy*i*.09,y+dx*i*.09,z,tx+dy*i*.07,ty-dx*i*.07,tz,.026,color)
-      }
-      if (weapon === 'shotgun' || weapon === 'blunderbuss') {
-        // Hot lead: it leaves the barrel bright and is dull red by the end of its short life.
+        if (rocket) {
+          const exhaust = .56 + .09 * Math.sin(sim.tick * 1.71 + projectile.id)
+          this.draw(this.flares, tx, ty, tz, .39, .39, exhaust * 1.55, yaw, bright, pitch)
+          this.draw(this.bolts, tx, ty, tz, .155, .155, Math.min(exhaust, span), yaw, HOT_CORE, pitch)
+          if (sample) {
+            this.poolFx('smoke', tx, ty, tz, -dx, -dy, .55, .42, .26, SMOKE)
+            const drift = Math.sin(sim.tick * 2.4) * 1.4
+            this.poolFx('spark', tx, ty, tz, -dx * 3 - dy * drift, -dy * 3 + dx * drift, drift, .2, .073, color)
+          }
+          continue
+        }
+        if (rail) {
+          // Two brief rails stay parallel to the dart and vanish at its wake.
+          for (let side = -1; side <= 1; side += 2) {
+            const h = side * Math.min(.079, .16 * span)
+            this.draw(this.bolts, x - dy*h, y + dx*h, z, .045, .045, span*.84, yaw, color, pitch)
+          }
+        }
+        const shine = rail ? .32 : disc ? r * 1.45 : tracer ? .245 : elemental ? .205 : .148
+        this.draw(this.flares, x, y, z, shine, shine, disc ? shine : shine * 1.87, yaw, bright, pitch)
+      } else if (weapon === 'shotgun' || weapon === 'blunderbuss') {
+        // Only a few hot pellets leave luminous wakes. Each remaining pellet
+        // still reads as lead well after the glow of the propellant fades.
         const heat = Math.exp(-age * 7)
-        this.color.copy(EMBERS).lerp(CORES.shotgun, heat)
-        const lump = r * (0.95 + 0.35 * ((projectile.id * 7) % 5) * 0.25)
-        this.draw(this.shots, x, y, z, lump, lump, lump * 1.25, angle, this.color)
-        if (heat > 0.12) {
+        this.color.copy(EMBERS).lerp(elemental ? color : CORES.shotgun, heat)
+        const lump = r * (.77 + .07 * ((projectile.id * 7) % 5))
+        this.draw(this.shots, x, y, z, lump, lump, lump * 1.11, yaw, this.color, pitch)
+        if (projectile.id % 3 !== 0) continue
+        if (heat > .12) {
           const lit = 1.1 + 1.7 * heat
-          this.draw(this.flares, x, y, z, r * lit, r * lit, profile.core * lit, angle, color)
+          this.draw(this.flares, x, y, z, r * lit, r * lit, profile.core * lit, yaw, bright, pitch)
         }
       } else if (weapon === 'nailer') {
         this.shelf.shot(projectile, x, y, z, sim.elapsed)
-        this.drawLine(x, y, z, tx, ty, tz, projectile.primed ? 0.034 : 0.014, projectile.primed ? GOLD : color)
-        if (element !== 'physical') this.draw(this.flares, x, y, z, r * 2, r * 2, 0.5, angle, color)
-        continue
+        if (elemental) this.draw(this.flares, x, y, z, r * 2, r * 2, .5, yaw, bright, pitch)
       } else {
-        const slim = weapon === 'smg' ? 0.66 : weapon === 'rifle' ? 0.74 : weapon === 'pistol' ? 1.12 : 1
-        this.draw(this.shots, x, y, z, r * slim, r * 0.82 * slim, profile.core, angle, CORES[weapon as Gun])
-        this.draw(this.flares, x, y, z, r * 2.4 * slim, r * 2.4 * slim, profile.core * 2.1, angle, color)
+        this.draw(this.sparks, x, y, z, r * 1.54, r * 1.38, profile.core, yaw, CORES[weapon as Gun], pitch, age * 10)
+        this.draw(this.flares, x, y, z, r * 2.4, r * 2.4, profile.core * 2.1, yaw, bright, pitch)
       }
-      if (projectile.hitsRemaining > 1 && (weapon === 'rifle' || weapon === 'machineGun' || weapon === 'pistol')) {
-        const wave = 0.055 + 0.025 * Math.sin(sim.tick * 0.67 + projectile.id)
-        this.drawLine(x - dy * wave, y + dx * wave, z, tx, ty, tz, 0.014, WHITE)
-        this.drawLine(x + dy * wave, y - dx * wave, z, tx, ty, tz, 0.014, GOLD)
-      }
-      if ((weapon === 'shotgun' || weapon === 'blunderbuss') && projectile.id % 3 !== 0) continue
-      if (projectile.primed) {
-        this.drawLine(x, y, z, tx, ty, tz, profile.width * 1.85, GOLD)
-        this.drawLine(x, y, z, tx, ty, tz, profile.width * 0.78, WHITE)
-      } else this.drawLine(x, y, z, tx, ty, tz, profile.width, color)
-      this.color.copy(color).multiplyScalar(0.53)
-      this.draw(
-        this.bolts,
-        tx + dx * tail * 0.24,
-        ty + dy * tail * 0.24,
-        tz,
-        r * 0.38,
-        r * 0.39,
-        tail * 0.48,
-        angle,
-        this.color,
-      )
-      if (weapon === 'sunspike') {
-        const hue = projectile.returning ? WHITE : GOLD
-        this.drawLine(tx, ty, tz, x, y, z, 0.056, hue)
-        for (const side of [-1, 1]) {
-          const wing = 0.145 * side
-          this.drawLine(x, y, z, x - dx * 0.35 - dy * wing, y - dy * 0.35 + dx * wing, z, 0.05, hue)
-          this.drawLine(
-            x - dx * 0.35 - dy * wing,
-            y - dy * 0.35 + dx * wing,
-            z,
-            x - dx * 0.27,
-            y - dy * 0.27,
-            z,
-            0.042,
-            SUN,
-          )
-        }
-        if (projectile.lockedUntil !== undefined)
-          this.draw(this.flares, x, y, z, 0.45, 0.45, 0.45, sim.elapsed * 8, GOLD)
-      } else if (weapon === 'foldbow') {
-        this.drawLine(tx, ty, tz, x, y, z, 0.024, WATER)
-        for (const side of [-1, 1])
-          this.drawLine(
-            tx,
-            ty,
-            tz,
-            tx + dx * 0.22 - dy * side * 0.088,
-            ty + dy * 0.22 + dx * side * 0.088,
-            tz,
-            0.029,
-            GOLD,
-          )
-      } else if (weapon === 'glassgun') {
-        this.drawLine(tx, ty, tz, x, y, z, 0.038, WHITE)
-        this.drawLine(tx, ty, tz + 0.05, x, y, z + 0.05, 0.028, FROSTBITE)
-        this.drawLine(tx, ty, tz - 0.05, x, y, z - 0.05, 0.028, STORM)
-      } else if (weapon === 'prism' || weapon === 'frost') {
-        const offset = weapon === 'prism' ? 0.105 : 0.185
-        const phase = sim.elapsed * 19 + projectile.id
-        const drift = Math.cos(phase) * offset,
-          rise = Math.sin(phase) * offset
-        for (let side = -1; side <= 1; side += 2) {
-          const a = tx + dy * drift * side,
-            b = ty - dx * drift * side,
-            c = tz + rise * side
-          if (weapon === 'prism') this.drawLine(x, y, z, a, b, c, 0.03, side === 1 ? STORM : WATER)
-          else this.draw(this.sparks, a, b, c, 0.105, 0.1, 0.36, angle + side * 0.26, WATER, phase)
-        }
-      } else if (weapon === 'harpoon') {
-        // Steel shaft, two swept barbs and a coil of light still wound around it.
-        this.drawLine(x, y, z, tx, ty, tz, 0.05, WHITE)
+      const width = profile.width * (projectile.primed ? 3.4 : tracer ? 2.5 : 1.83)
+      this.draw(this.bolts, x, y, z, width, width, span, yaw, weapon === 'railgun' ? WHITE : bright, pitch)
+      if (shape === 'prism') {
+        // The beam splits gently into short violet and cyan caustics.
+        const clock = age * 10 + projectile.id
+        const reach = Math.min(.13, span * .17)
+        const drift = Math.cos(clock) * reach, lift = Math.sin(clock) * reach
+        const back = .14 * span
         for (let side = -1; side <= 1; side += 2)
-          this.drawLine(x + dx * 0.1, y + dy * 0.1, z, x - dx * 0.26 - dy * 0.15 * side, y - dy * 0.26 + dx * 0.15 * side, z, 0.032, WHITE)
-        for (let turn = 0; turn < 3; turn++) {
-          const a = sim.elapsed * 24 + projectile.id + turn * 2.1
-          const back = tail * (0.25 + turn * 0.24)
-          const swing = Math.cos(a) * 0.13
-          this.draw(this.sparks, x - dx * back - dy * swing, y - dy * back + dx * swing, z + Math.sin(a) * 0.13, 0.08, 0.08, 0.24, angle, color, a)
-        }
-      } else if (weapon === 'viper') {
-        const a = sim.elapsed * 31 + projectile.id * 1.7
-        for (let side = -1; side <= 1; side += 2) {
-          const sway = Math.sin(a) * 0.09 * side
-          this.drawLine(x, y, z, tx - dy * sway, ty + dx * sway, tz + Math.cos(a) * 0.07 * side, 0.02, color)
-        }
-      } else if (weapon === 'shard') {
-        this.draw(this.sparks, x, y, z, 0.12, 0.09, 0.34, angle, WHITE, projectile.id + sim.elapsed * 9)
-      } else if (weapon === 'rocket') {
-        const exhaust = 0.58 + 0.11 * Math.sin(sim.tick * 1.71 + projectile.id)
-        this.draw(this.flares, tx, ty, tz, 0.42, 0.39, exhaust * 1.55, angle, color)
-        this.drawLine(x, y, z, tx, ty, tz, 0.063, WHITE)
-        if (sample) {
-          this.poolFx('smoke', tx, ty, tz, -dx, -dy, 0.55, 0.42, 0.26, SMOKE)
-          const drift = Math.sin(sim.tick * 2.4) * 1.4
-          this.poolFx('spark', tx, ty, tz, -dx * 3 - dy * drift, -dy * 3 + dx * drift, drift, 0.2, 0.073, color)
-        }
-      } else if (weapon === 'machineGun' && tail === profile.tail && tz === z) {
-        // Every third round is a tracer: a long broken line of fire between the plain ones.
-        if (projectile.id % 3 === 0)
-          for (let i = 0; i < 3; i++) {
-            const near = 0.12 + i * 0.36
-            this.drawLine(tx - near * dx, ty - near * dy, z, tx - (near + 0.22) * dx, ty - (near + 0.22) * dy, z, 0.046 - i * 0.011, i ? SUN : GOLD)
-          }
-        else this.drawLine(tx - 0.15 * dx, ty - 0.15 * dy, z, tx - 0.4 * dx, ty - 0.4 * dy, z, 0.028, GOLD)
-      } else if (weapon === 'rifle') {
-        // Faster than sound: a needle of light, the cone it drags and the rings it leaves behind.
-        this.drawLine(x, y, z, x + 0.46 * dx, y + 0.46 * dy, z, 0.018, CORES.rifle)
-        if (tz === z)
-          for (let side = -1; side <= 1; side += 2) {
-            this.drawLine(x + dx * 0.2, y + dy * 0.2, z, x - dx * 0.34 - dy * 0.17 * side, y - dy * 0.34 + dx * 0.17 * side, z, 0.013, VAPOR)
-            this.drawLine(x - dx * 0.4, y - dy * 0.4, z, x - dx * 0.78 - dy * 0.11 * side, y - dy * 0.78 + dx * 0.11 * side, z, 0.009, VAPOR)
-          }
-        if (sample && age > 0.02 && age < 0.3) this.poolFx('ring', tx, ty, tz, 0, 0, 0, 0.16, 0.26, VAPOR)
-      } else if (weapon === 'smg' && tail === profile.tail) {
-        // A stitched line: two quick dashes behind every needle.
-        for (let i = 0; i < 2; i++) {
-          const near = 0.09 + i * 0.17
-          this.drawLine(tx - near * dx, ty - near * dy, tz, tx - (near + 0.08) * dx, ty - (near + 0.08) * dy, tz, 0.017, color)
-        }
-      } else if (weapon === 'pistol' && tail === profile.tail) {
-        // A heavy round with a turning groove of light around it.
-        const a = sim.elapsed * 34 + projectile.id
-        for (let side = -1; side <= 1; side += 2) {
-          const swing = Math.cos(a) * 0.055 * side
-          this.drawLine(x - dy * swing, y + dx * swing, z + Math.sin(a) * 0.05 * side, tx, ty, tz, 0.012, MUZZLES.pistol.hue)
-        }
+          this.draw(this.bolts, x - dx*back - dy*side*drift, y - dy*back + dx*side*drift,
+            z + side*lift, .05, .05, span*.86, yaw, side === 1 ? STORM : WATER, pitch)
       }
       if (sample && element !== 'physical' && (sim.tick + projectile.id) % 3 === 0) {
         this.poolFx('spark', tx, ty, tz, -dx, -dy, 0.8, 0.23, 0.09, color)
@@ -5089,16 +4972,6 @@ export class Actors {
   }
 
   private drawObjectives(sim: CombatSim) {
-    if (sim.rift) {
-      const { x, y, ticks, radius } = sim.rift
-      const inner = radius * (1 - ticks / 52)
-      this.draw(this.telegraphs, x, y, 0.095, radius, 1, radius, 0, RED)
-      this.draw(this.rings, x, y, 0.105, inner, 1, inner, 0, RED)
-      for (let i = 0; i < 10; i++) {
-        const a = (i * TAU) / 10 + sim.elapsed * 0.9
-        this.draw(this.sparks, x + radius * Math.sin(a), y + radius * Math.cos(a), 0.2, 0.085, 0.25, 0.085, a, METEOR)
-      }
-    }
     const active = sim.route ? sim.activeObjective : undefined
     for (const goal of sim.objectives) {
       if (sim.route && (goal !== active || Math.hypot(goal.x - sim.player.x, goal.y - sim.player.y) > 4)) continue
@@ -5786,43 +5659,24 @@ export class Actors {
           this.draw(this.auras, effect.x, effect.y, effect.z, inner, 1, inner, 0, this.color)
           break
         }
+        case 'basin': {
+          const age = effect.duration - effect.life
+          const size = effect.scale * (.63+.37*Math.min(1,age/.092))
+          const shade = thermalState(this.color,age,effect.life,effect.dx,this.daylight)
+          this.draw(this.basins,effect.x,effect.y,effect.z,size,Math.min(size,1.55),size,effect.rotation,shade)
+          break
+        }
         case 'meteor': {
-          const size = effect.scale * 0.2
-          const height = 0.5 + 6.8 * lifetime
-          const offset = lifetime * 3
-          this.draw(
-            this.debris,
-            effect.x + offset,
-            effect.y - offset,
-            height,
-            size,
-            size,
-            size,
-            effect.rotation + lifetime * 3,
-            effect.color,
-          )
-          const x = effect.x + offset,
-            y = effect.y - offset
-          this.draw(this.flares, x, y, height, size * 1.5, size * 1.7, size * 1.5, 0, GOLD)
-          // Converging strands follow the same diagonal as the falling rock.
-          const strands = this.effects.density < 0.8 ? 3 : 6
-          for (let i = 0; i < strands; i++) {
-            const a = (i * TAU) / strands + lifetime * 2.8
-            const r = i ? size * 0.64 : 0
-            const dx = Math.sin(a) * r,
-              dy = Math.cos(a) * r
-            const reach = i ? 0.87 + 0.45 * Math.sin(i * 3.8) : 1.65
-            this.color.copy(i % 2 ? effect.color : GOLD).multiplyScalar(i ? 1.8 : 3.2)
-            this.drawLine(
-              x + dx,
-              y + dy,
-              height,
-              x + dx * 1.2 + reach,
-              y + dy * 1.2 - reach,
-              height + reach * 2.27,
-              size * (i ? 0.135 : 0.49),
-              this.color,
-            )
+          const size = effect.z
+          const height = size*.44+approachHeight(lifetime)
+          const x = effect.x+effect.dx*lifetime, y = effect.y+effect.dy*lifetime
+          this.draw(this.bolides,x,y,height,size,size*.94,size*1.06,effect.rotation+3*lifetime,
+            this.color.setRGB(1.48,1,1.08),2.1*lifetime)
+          this.draw(this.flares,x,y,height,1.16*size,1.32*size,1.16*size,0,METEOR)
+          if (this.light.intensity < 18) {
+            this.light.position.set(x, height+.48, y)
+            this.light.color.copy(METEOR)
+            this.light.intensity = 9+8*(1-lifetime)
           }
           break
         }
