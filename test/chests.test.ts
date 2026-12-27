@@ -1,12 +1,29 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { chestHolds, onTable, untilMidnight } from '../src/chests.ts'
+import { chestHolds, onTable, sealedShelf, untilMidnight } from '../src/chests.ts'
+import { rewardsSince } from '../src/story.ts'
 import { grades } from '../src/coffer.ts'
 import { deckOrder } from '../src/deck.ts'
 import { Progression, VAULT_CARDS } from '../src/progression.ts'
 import { lootIcon } from '../src/rewards.ts'
 
-test('a chest says exactly what it holds', () => {
+test('the sealed shelf protects higher grades and the receipt gives no clue', () => {
+  const box = [1, 0, 3, 0, 0, 4]
+  assert.deepEqual(sealedShelf(box), { count: 8, best: 5, lowest: 0, canFuse: false })
+  assert.equal(sealedShelf([0, 0, 3, 0, 0, 4]).canFuse, true)
+  assert.equal(sealedShelf([0, 0, 0, 0, 0, 4]).canFuse, false)
+  const before = new Progression().state
+  for (const [grade] of grades.entries()) {
+    const after = new Progression({ coffer: { chests: grades.map((_, i) => Number(i === grade)) } }).state
+    const reward = rewardsSince(before, after).find((item) => item.key.startsWith('chest-'))!
+    assert.equal(reward.key, 'chest-common')
+    assert.equal(reward.label, 'Sealed chest')
+    assert.equal(reward.rarity, undefined)
+  }
+})
+
+test('higher seals grant more kinds and quantities of stock, charged exactly once', () => {
+  let total = 0, types = 0
   for (const [grade] of grades.entries()) {
     const chests = grades.map((_, i) => +(i === grade))
     const p = new Progression({ buildings: { hearth: 3 }, hero: { level: 9 }, coffer: { keys: 1, chests } })
@@ -16,6 +33,9 @@ test('a chest says exactly what it holds', () => {
     const got: Record<string, number> = {
       coins: after.coins - before.coins,
       parts: after.workshop.parts - before.workshop.parts,
+      wood: after.resources.wood - before.resources.wood,
+      goldOre: after.resources.goldOre - before.resources.goldOre,
+      couplings: after.workshop.couplings - before.workshop.couplings,
       wire: after.clinic.wire - before.clinic.wire,
       core: after.clinic.cores - before.clinic.cores,
       scrap: after.resources.scrap - before.resources.scrap,
@@ -24,6 +44,13 @@ test('a chest says exactly what it holds', () => {
       cards: after.vault.length - before.vault.length,
       'artifact-0': after.coffer.ranks.filter(Boolean).length,
     }
+    assert.equal(after.coffer.keys, 0)
+    assert.equal(p.openChest(grade, 0.5), false)
+    const kinds = Object.values(got).filter(Boolean).length
+    const n = Object.values(got).reduce((a, b) => a + b, 0)
+    assert.ok(kinds > types && n > total)
+    types = kinds
+    total = n
     const said = Object.fromEntries(chestHolds(grade, true).map(([icon, count]) => [icon, count]))
     for (const key of Object.keys(got)) assert.equal(said[key] ?? 0, got[key], grades[grade] + ' ' + key)
   }

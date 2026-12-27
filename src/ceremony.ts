@@ -61,7 +61,7 @@ const star = (x: number, y: number, r: number, attr = '') =>
 
 const chestTones: Record<string, [string, string, string, string, string]> = {
   // wood, wood in shadow, metal, metal in light, jewel
-  common: ['#8a5a36', '#54331f', '#6f7a80', '#b9c6c9', '#ccdbdf'],
+  common: ['#67717d', '#343d49', '#8995a2', '#c1ccd5', '#e2e8ee'],
   uncommon: ['#4e6b41', '#2c4229', '#8c7a4a', '#dcc684', '#8bf1ad'],
   rare: ['#335a80', '#1b3450', '#7f93a5', '#d5e8f5', '#78bcff'],
   epic: ['#583a80', '#321e50', '#9c7b45', '#f1cf8a', '#cd9aff'],
@@ -263,7 +263,7 @@ export function openScene({ dialog, scene, tint, cue, sparks, done, tints, chest
   if (scene.kind === 'chest' && tints) {
     const rite = document.createElement('div')
     rite.className = 'rite-stage chest-stage'
-    rite.style.setProperty('--beam', tint)
+    rite.style.setProperty('--beam', tints[0])
     rite.innerHTML = '<div class="rite-body"></div><strong></strong>'
     dialog.append(rite)
     dialog.classList.add('unsealing')
@@ -287,6 +287,7 @@ export function openScene({ dialog, scene, tint, cue, sparks, done, tints, chest
       sparks,
       open() {
         // Its name comes with the light, and the loot follows a breath later.
+        rite.style.setProperty('--beam', tints[grade])
         rite.querySelector('strong')!.textContent = scene.grade + ' chest'
         rite.classList.add('named')
         rest = setTimeout(leave, 640)

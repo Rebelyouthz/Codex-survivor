@@ -159,6 +159,7 @@ import {
   CHAMPION,
   CHEST_COINS,
   CHEST_GIFTS,
+  minimumGifts,
   CHEST_REACH,
   CHEST_TICKS,
   chestGrade,
@@ -177,7 +178,6 @@ import {
   type TemperId,
   type Trial,
   type WarChest,
-  keeps,
 } from './champions.ts'
 import { lockStart, lockEnd, bonusDamage, shotImpulse } from './chamber.ts'
 import { altitude, dive, diveSpeed } from './shrike.ts'
@@ -2781,7 +2781,8 @@ export class CombatSim {
       worked: 0,
       openedAt: -1,
     })
-    const event = this.emit('objective', x * edge, y * edge, 0.6, grade)
+    // The landing particles and sound both read this value. Keep the seal neutral.
+    const event = this.emit('objective', x * edge, y * edge, 0.6, 0)
     if (event) event.source = 'chest'
   }
 
@@ -2927,10 +2928,15 @@ export class CombatSim {
       else this.spoils.finds.push({ kind, rarity })
       gifts.push({ id: kind, title: WEAR[kind].label, grade: rarity as Grade, from: 0, to: 0, gear: WEAR[kind].set })
     }
-    // From Rare up there is always something to take home, whatever becomes of her.
-    if (this.profileRun && grade >= 2 && !gifts.some(keeps)) {
-      const kind = FIELD_PARTS[Math.floor(this.nest() * FIELD_PARTS.length)]!
-      const rarity = FIND_GRADES[grade - 1]!
+    // Top up the haul with distinct parts after rolling clothing and eggs. Prefer the least
+    // owned parts, never duplicate the Ringbreaker's guaranteed part or fill another card slot.
+    const minimum = minimumGifts(grade, ring)
+    while (this.profileRun && gifts.length < minimum) {
+      const candidates = FIELD_PARTS.filter((id) => !gifts.some((gift) => gift.id === id))
+      const least = Math.min(...candidates.map(countKind))
+      const pool = candidates.filter((id) => countKind(id) === least)
+      const kind = pool[Math.floor(this.nest() * pool.length)]!
+      const rarity = FIND_GRADES[Math.max(0, grade - 1)]!
       this.spoils.finds.push({ kind, rarity })
       gifts.push({ id: kind, title: PART_NAMES[kind], grade: rarity as Grade, from: 0, to: 0, part: true })
     }

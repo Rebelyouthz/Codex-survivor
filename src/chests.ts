@@ -1,5 +1,6 @@
 import {
   artifactGate,
+  chestSupplies,
   fieldEffects,
   artifactPlaces,
   artifacts,
@@ -25,7 +26,7 @@ export type ChestDesk = {
   icon(key: string, style: string): HTMLElement
   action(key: string, label: string, run: () => unknown, disabled?: boolean, done?: string): HTMLButtonElement
   priced(button: HTMLButtonElement, price: Price): HTMLButtonElement
-  picked: { chest?: number; artifact?: number }
+  picked: { lowest?: boolean; artifact?: number }
   /** Draw the page again after another choice. */
   look(): void
   /** Walk up to the machine and play. */
@@ -36,16 +37,20 @@ export const chestIcon = (grade: number) => 'chest-' + grades[grade]!.toLowerCas
 
 /** Everything a chest of this grade is sure to hold, picture and number. The same sums as `openChest`. */
 export function chestHolds(grade: number, artifact: boolean): [icon: string, count: number, name: string][] {
+  const { coins, parts, wire, cores, couplings, stock } = chestSupplies(grade)
   const all: [string, number, string][] = [
     ['cards', 1, grades[grade] + ' card'],
     ['artifact-0', +artifact, 'Artifact'],
-    ['coins', 3 + grade * 3, 'Coins'],
-    ['parts', 1 + Math.floor(grade / 2), 'Parts'],
-    ['scrap', grade + 1, 'Scrap'],
-    ['wire', 2 + grade, 'Wire'],
-    ['core', +(grade >= 3), 'Core'],
-    ['essence', Math.floor(grade / 2), 'Essence'],
-    ['ore', grade > 2 ? 2 : 0, 'Ore'],
+    ['coins', coins, 'Coins'],
+    ['parts', parts, 'Parts'],
+    ['scrap', stock.scrap, 'Scrap'],
+    ['wire', wire, 'Wire'],
+    ['wood', stock.wood, 'Wood'],
+    ['core', cores, 'Core'],
+    ['essence', stock.essence, 'Essence'],
+    ['ore', stock.ore, 'Ore'],
+    ['couplings', couplings, 'Couplings'],
+    ['goldOre', stock.goldOre, 'Gold ore'],
   ]
   return all.filter(([, count]) => count)
 }
@@ -91,13 +96,13 @@ function daily(desk: ChestDesk) {
   const ready = utcDay() > box.day
   const today = !ready && box.visits && box.visits%7===0 ? 7 : box.visits % 7
   const view = make('section', 'case')
-  view.append(heading(desk, 'Daily chest', 'chest'))
+  view.append(heading(desk, 'Daily chest', chestIcon(0)))
   const week = make('ol', 'week')
-  supplyRoute.forEach((grade, i) => {
+  supplyRoute.forEach((_, i) => {
     const day = make('li', i === today && ready ? 'now' : i < today ? 'had' : '')
-    day.style.setProperty('--tint', GRADE_TINTS[grade])
-    day.append(desk.icon(chestIcon(grade), 'week-chest'), make('b', '', i < today ? '✓' : 'Day ' + (i + 1)))
-    day.title = grades[grade] + ' chest'
+    day.style.setProperty('--tint', GRADE_TINTS[0])
+    day.append(desk.icon(chestIcon(0), 'week-chest'), make('b', '', i < today ? '✓' : 'Day ' + (i + 1)))
+    day.title = 'Sealed chest and key'
     week.append(day)
   })
   view.append(
@@ -106,7 +111,7 @@ function daily(desk: ChestDesk) {
     desk.action(
       'daily-delivery',
       ready
-        ? 'Take today’s ' + grades[supplyRoute[today]!].toLowerCase() + ' chest and a key'
+        ? 'Take today’s chest and key'
         : 'Next chest in ' + untilMidnight(),
       () => desk.game.claimSupply(),
       !ready,
@@ -160,72 +165,66 @@ function luckyWheel(desk: ChestDesk) {
   return view
 }
 
+// Keep stored rarities and their guarantees. Never reach past a lower grade to fuse higher ones.
+export function sealedShelf(chests: readonly number[]) {
+  const count = chests.reduce((sum, n) => sum + n, 0)
+  const lowest = chests.findIndex((n) => n > 0)
+  const best = onTable(chests)
+  const canFuse = lowest >= 0 && lowest < grades.length - 1 && chests[lowest] >= 3
+  return { count, lowest, best, canFuse }
+}
+
 function shelf(desk: ChestDesk) {
   const { game, picked } = desk
-  const { coffer: box, hero } = game.state
-  const grade = onTable(box.chests, picked.chest)
-  const held = box.chests[grade]!
+  const { coffer: box } = game.state
+  const { count, lowest, best, canFuse } = sealedShelf(box.chests)
   const view = make('section', 'case')
-  view.append(heading(desk, 'Your chests', chestIcon(4), ['ward-key', box.keys, box.keys === 1 ? 'key' : 'keys']))
+  view.append(heading(desk, 'Your chests', chestIcon(0), ['ward-key', box.keys, box.keys === 1 ? 'key' : 'keys']))
 
-  const table = make('div', 'chest-table' + (held ? '' : ' bare'))
-  table.style.setProperty('--tint', GRADE_TINTS[grade]!)
+  const table = make('div', 'chest-table' + (count ? '' : ' bare'))
   const picture = make('div', 'chest-picture')
-  picture.append(desk.icon(chestIcon(grade), 'chest-big'))
+  picture.append(desk.icon(chestIcon(0), 'chest-big'))
   const words = make('div', 'chest-words')
-  words.append(make('strong', '', grades[grade] + ' chest'))
-  const holds = make('ul', 'chest-holds')
-  for (const [icon, count, name] of chestHolds(grade, hero.level >= artifactGate)) {
-    const line = make('li')
-    line.append(desk.icon(icon, 'hold-icon'), make('b', '', String(count)), make('span', '', name))
-    holds.append(line)
+  words.append(make('strong', '', count === 1 ? '1 sealed chest' : count + ' sealed chests'))
+  words.append(make('p', '', count
+    ? 'The glow reveals the grade. Higher grades hold more loot.'
+    : 'Claim a daily delivery or beat a map boss to earn a chest.'))
+  if (count > 1) {
+    const order = make('div', 'chest-order')
+    for (const low of [false, true]) {
+      const label = low ? 'Lowest first' : 'Best first'
+      const button = pick('', !!picked.lowest === low, label, () => {
+        picked.lowest = low
+        desk.look()
+      })
+      button.textContent = label
+      order.append(button)
+    }
+    words.append(order)
   }
-  words.append(holds)
-  if (grade >= 3) words.append(make('p', '', 'The card is always one you do not have yet.'))
   const buttons = make('div', 'chest-buttons')
   const open = desk.action(
-    'open-chest-' + grade,
-    held ? (box.keys ? 'Open' : 'No key') : 'None yet',
-    () => game.openChest(grade, Math.random(), Math.random()),
-    !held || !box.keys,
+    'open-chest',
+    count ? (box.keys ? 'Open · 1 key' : 'No key') : 'None yet',
+    () => game.openChest(picked.lowest ? lowest : best, Math.random(), Math.random()),
+    !count || !box.keys,
     'Seal broken.',
   )
-  open.append(desk.icon('ward-key', 'button-icon'), '1')
   buttons.append(open)
-  if (grade < 5) {
-    const fuse = desk.action(
-      'merge-chest-' + grade,
-      '',
-      () => {
-        picked.chest = grade + 1
-        return game.mergeChests(grade)
-      },
-      held < 3,
-      'Three became one ' + grades[grade + 1]!.toLowerCase() + ' chest.',
-    )
-    fuse.classList.add('hideout-secondary')
-    fuse.setAttribute('aria-label', 'Fuse three into one ' + grades[grade + 1] + ' chest')
-    fuse.append(
-      make('span', '', Math.min(held, 3) + '/3'),
-      desk.icon(chestIcon(grade), 'button-icon'),
-      make('i', 'bench-arrow'),
-      desk.icon(chestIcon(grade + 1), 'button-icon'),
-    )
-    buttons.append(fuse)
-  }
   table.append(picture, words, buttons)
-
-  const row = make('div', 'chest-row')
-  box.chests.forEach((count, i) => {
-    const tile = pick('chest-tile' + (count ? '' : ' none'), i === grade, count + ' ' + grades[i] + ' chests', () => {
-      picked.chest = i
-      desk.look()
-    })
-    tile.style.setProperty('--tint', GRADE_TINTS[i]!)
-    tile.append(desk.icon(chestIcon(i), 'tile-chest'), make('b', '', '×' + count), make('small', '', grades[i]))
-    row.append(tile)
-  })
-  view.append(table, row, make('p', 'case-note', 'Beat a map boss or reach a new Endless milestone for more.'))
+  view.append(table)
+  if (count >= 3) {
+    const details = make('details', 'chest-fusion')
+    details.append(make('summary', '', 'Fuse chests'), make('p', 'case-note',
+      'Trade your three lowest chests for one grade higher. All three must match. Mythical chests cannot be fused. No key needed.'))
+    const fuse = desk.action('merge-chest', 'Fuse 3 into 1', () => {
+      const current = sealedShelf(game.state.coffer.chests)
+      return current.canFuse && current.lowest === lowest && game.mergeChests(lowest)
+    }, !canFuse, 'Three chests fused into one.')
+    fuse.classList.add('hideout-secondary')
+    details.append(fuse)
+    view.append(details)
+  }
   return view
 }
 

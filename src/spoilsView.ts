@@ -698,7 +698,7 @@ export class SpoilsView {
     this.teeth = new Batch('Warden teeth', teethGeometry(), solid, 6)
     this.chest = new Batch('Caches', chestGeometry(), solid, 12)
     this.lid = new Batch('Cache lids', lidGeometry(), solid, 12)
-    const made = propMaterial()
+    const made = propMaterial(undefined, true)
     this.fine = {
       chest: new PropBatch('Chests', made, 12),
       lid: new PropBatch('Chest lids', made, 12),
@@ -836,12 +836,13 @@ export class SpoilsView {
       }
     }
     for (const cache of sim.caches) {
-      const { x, y, grade } = cache
+      const { x, y } = cache
+      const grade = cache.openedAt < 0 ? 0 : cache.grade
       if (cache.phase !== sim.phase) continue
       const light = RUNE_COLORS[Math.min(5, grade)]!
       const open = cache.openedAt >= 0 ? (sim.tick - cache.openedAt) / 60 : -1
       const far = Math.abs(x - hx) > SEEN || Math.abs(y - hy) > SEEN
-      if (open < 0 && !far) this.beam(x, y, 4.6 + grade * 0.5, 1.15, light, 0.62 + 0.12 * Math.sin(t * 2 + x))
+      if (open < 0 && !far) this.beam(x, y, 4.6, 1.15, light, 0.62 + 0.12 * Math.sin(t * 2 + x))
       if (far || open > 9) continue
       // Opened: the lid swings past its stop and settles, light stands up out of the box, and later it sinks away.
       const sink = open > 7.5 ? ((open - 7.5) / 1.5) * 0.9 : 0
@@ -874,8 +875,8 @@ export class SpoilsView {
   }
 
   /** Which way a war chest faces, and how large it is. */
-  static stance({ x, y, grade }: { x: number; y: number; grade: number }) {
-    return { yaw: Math.atan2(-x, -y) * 0.35 + 0.2, size: 1.16 + grade * 0.05 }
+  static stance({ x, y }: { x: number; y: number }) {
+    return { yaw: Math.atan2(-x, -y) * 0.35 + 0.2, size: 1.2 }
   }
 
   /** The one the camera is close to, as the showpiece plays it. */
@@ -891,11 +892,12 @@ export class SpoilsView {
     this.box(this.matrix, look.swing, RUNE_COLORS[look.grade]!, look.glow, look.grade)
   }
 
-  /** War chests fall, bounce and wait in a pillar of their own colour. */
+  /** A sealed chest always has the same silhouette and grey light, including while it falls. */
   private chests(sim: CombatSim, omens: Omens) {
     const t = sim.elapsed
     for (const chest of sim.chests) {
-      const { x, y, grade } = chest
+      const { x, y } = chest
+      const grade = chest.openedAt < 0 || sim.haul?.chest === chest ? 0 : chest.grade
       if (chest.phase !== sim.phase) continue
       const { yaw, size } = SpoilsView.stance(chest)
       if (this.shown?.chest === chest) {
@@ -921,7 +923,7 @@ export class SpoilsView {
         if (open < 2.4) this.beam(x, y, 4.4, 2, light, 1.6 * (1 - open / 2.4) ** 2)
         continue
       }
-      this.beam(x, y, 6 + grade * 0.9, 1.3 + grade * 0.09, light, 0.85 + 0.2 * Math.sin(t * 3 + x))
+      this.beam(x, y, 6, 1.3, light, 0.85 + 0.2 * Math.sin(t * 3 + x))
       omens.add('disc', x, y, 0, 1, 0, 1.35, work, light, 0.55 + 0.35 * work)
     }
   }

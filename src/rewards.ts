@@ -2184,7 +2184,7 @@ const aliases: Record<string, string> = {
   coin: 'coins',
   experience: 'xp',
   backpack: 'bag',
-  chest: 'chest-legendary',
+  chest: 'chest-common',
   fragment: 'fragments',
   pet: 'mossling',
   machineGun: 'machinegun',
@@ -2319,7 +2319,7 @@ art['ward-key'] =
   '<path d="M37 24l-28 29 5 6 6-7 6 6 6-7-6-5 17-17Z" fill="#d89e44" stroke="#ffeeba" stroke-width="2"/><path d="M46 2 62 19 46 36 29 19Z" fill="#ffe5aa"/><path d="M46 8 55 19 46 30 36 19Z" fill="#534163"/><path d="M46 12 51 19 46 26 41 19Z" fill="#62f3dc"/>'
 /** A closed chest for every grade. The finer it is, the more metal it wears. */
 const chests: Record<string, [wood: string, shade: string, metal: string, light: string, jewel: string]> = {
-  common: ['8a5a36', '54331f', '6f7a80', 'b9c6c9', 'dbe8ea'],
+  common: ['67717d', '343d49', '8995a2', 'c1ccd5', 'e2e8ee'],
   uncommon: ['4e6b41', '2c4229', '8c7a4a', 'dcc684', '8bf1ad'],
   rare: ['335a80', '1b3450', '7f93a5', 'd5e8f5', '78bcff'],
   epic: ['583a80', '321e50', '9c7b45', 'f1cf8a', 'cd9aff'],
@@ -2496,7 +2496,7 @@ const arrow =
 const worth = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'relic', 'mythical']
 /** What is counted and spent, as opposed to things with a name of their own. */
 const spent =
-  /^(scrap|ore|goldOre|essence|coins|xp|echoes|weave|alloy|precision-parts|couplings|wire|core|token|ward-key|research)$/
+  /^(wood|scrap|ore|goldOre|essence|coins|xp|echoes|weave|alloy|precision-parts|couplings|wire|core|token|ward-key|research)$/
 /**
  * Which of the goods deserve a place of their own, at most `most` of them, and which are counted beside them.
  * Things with a name come first, the finest first; goods only fill up to three.
@@ -2622,7 +2622,8 @@ export function revealRewards(
   dialog.dataset.scene = scene.kind
   const look = occasions[scene.kind]
   const glow = rarityTints[(scene.draw?.card.rarity ?? scene.grade ?? '').toLowerCase()]?.[1]
-  dialog.style.setProperty('--accent', glow ?? look.tint)
+  const sealed = scene.kind === 'chest' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  dialog.style.setProperty('--accent', sealed ? rarityTints.common![1] : glow ?? look.tint)
   const room = scene.site ?? look.room
   if (room) dialog.style.setProperty('--room', 'url("/art/interiors/' + room + '.webp")')
   // A chest or a crate throws its loot out; everything else goes into the bag.
@@ -2633,7 +2634,7 @@ export function revealRewards(
     <div class="loot-hero">
       <div class="loot-dial" aria-hidden="true">
         ${compass}
-        <div class="loot-bag">${riteArt(scene.kind, scene.grade) || lootIcon('bag')}</div>
+        <div class="loot-bag">${riteArt(scene.kind, sealed ? 'Common' : scene.grade) || lootIcon('bag')}</div>
         <span class="loot-seal">${check}</span>
       </div>
       <div role="status" class="loot-count"></div>
@@ -2670,6 +2671,7 @@ export function revealRewards(
   if (tiles.length > 6) grid.classList.add('loot-many')
   dialog.querySelector('h2')!.textContent = title
   dialog.querySelector('.loot-title span')!.textContent = look.line
+  if (sealed) counter.setAttribute('aria-hidden', 'true')
   counter.textContent = `Collected 0 / ${items.length}`
   document.body.append(dialog)
   dialog.showModal()
@@ -2791,6 +2793,11 @@ export function revealRewards(
       tints: GRADES.map((grade) => rarityTints[grade.toLowerCase()]![1]),
       chest: scene.voice,
       done() {
+        if (sealed) {
+          counter.removeAttribute('aria-hidden')
+          dialog.style.setProperty('--accent', glow ?? look.tint)
+          bag.innerHTML = riteArt('chest', scene.grade)
+        }
         burst(layer, bag, glow ?? look.tint, 22)
         skip = playReveals(items.length, cue)
       },

@@ -43,6 +43,7 @@ export type ShowCall = {
   picture: (icon: string) => string
   cue: (what: HaulCue, grade: number) => void
   jolt: (force: number) => void
+  climb?: (grade: number) => void
   opened: () => void
   lit: (item: number) => void
   down: (item: number) => void
@@ -494,7 +495,10 @@ export class Showpiece {
     this.beats = []
     const beat = (at: number, act: () => void, sound?: () => void) => this.beats.push({ at, act, sound })
     const none = () => undefined
-    this.steps.forEach((at, g) => beat(at, none, () => call.cue('climb', g)))
+    this.steps.forEach((at, g) => beat(at, () => call.climb?.(g), () => {
+      call.cue('climb', g)
+      if (g) this.throw(call.at.x, call.at.y, call.at.z, g, 0.18 + g * 0.065)
+    }))
     if (chest) {
       beat(call.falls ? FALL : this.arrive * 0.6, none, () => call.cue('drop', 0))
       beat(this.steps.at(-1)! + 0.05, none, () => call.cue('hold', call.grade))
@@ -538,6 +542,7 @@ export class Showpiece {
       call.rest()
     })
     this.beats.sort((a, b) => a.at - b.at)
+    this.pose(call)
     void this.paint(call)
     if (call.still) this.skip(true)
   }
@@ -722,7 +727,7 @@ export class Showpiece {
     chest.sway = Math.sin(time * 58) * 0.016 * force
     chest.squash =
       open >= 0 ? 1 + 0.16 * Math.exp(-open * 7) * Math.cos(open * 24) : 1 - 0.06 * smooth(time, burst - 0.16, burst)
-    chest.swing = open < 0 ? 0.035 * force : 1.95 * (1 - Math.exp(-open * 8) * Math.cos(open * 12))
+    chest.swing = open < 0 ? 0.085 * force : 1.95 * (1 - Math.exp(-open * 8) * Math.cos(open * 12))
     chest.glow =
       open >= 0 ? 1.1 + 2 * Math.exp(-open * 2) : time < (steps[0] ?? 0) ? 0.5 : 0.8 + g * 0.18 + 1.2 * (1 - part)
     chest.lift = 0
@@ -738,7 +743,7 @@ export class Showpiece {
     const leak =
       time < (steps[0] ?? 0)
         ? 0
-        : (0.36 + g * 0.17) * (0.65 + 0.6 * Math.exp(-part * 4)) * (0.92 + 0.08 * Math.sin(time * 31))
+        : (0.5 + g * 0.22) * (0.62 + 0.72 * Math.exp(-part * 4)) * (0.92 + 0.08 * Math.sin(time * 31))
     const away = this.phase === 'leave' ? Math.max(0, 1 - this.leaving * 3) : 1
     const shaft = open < 0 ? 0 : (0.2 + call.grade * 0.03 + 1.25 * Math.exp(-open * 3)) * Math.min(1, open * 16)
     const tray = call.kind === 'tray'

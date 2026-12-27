@@ -59,6 +59,23 @@ export const artifactGate = 4
 export const artifactPlaces = [artifactGate, artifactGate, 8, 14] as const
 export const placesAt = (level: number) => artifactPlaces.filter((gate) => level >= gate).length
 export const grades = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythical'] as const
+// Alongside the card and optional artifact, each new seal adds another kind of supply.
+export function chestSupplies(grade: number) {
+  return {
+    coins: 3 + grade * 3,
+    parts: 1 + Math.floor(grade / 2),
+    wire: 2 + grade,
+    cores: Number(grade >= 3),
+    couplings: Math.max(0, grade - 3),
+    stock: {
+      scrap: 1 + grade,
+      wood: grade,
+      essence: Math.floor(grade / 2),
+      ore: grade > 2 ? 2 : 0,
+      goldOre: Number(grade === 5),
+    },
+  }
+}
 export const supplyRoute = [0, 1, 1, 2, 2, 3, 4] as const
 export const utcDay = () => Math.floor(Date.now() / 86400000)
 export const wheelPrizes = ['6 coins','2 scrap','1 key','4 coins','1 token','3 scrap','1 essence','8 coins'] as const

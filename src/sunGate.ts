@@ -1485,7 +1485,7 @@ export async function openSunGate(
               const bonus =
                 friend && xp ? ' · ' + (friend.nickname || PETS[friend.species].name) + ' +' + xp + ' XP' : ''
               prize =
-                (chapter === 1 ? 'Rare chest + key' : 'Epic chest + key + 1 token') +
+                (chapter === 1 ? 'Sealed chest + key' : 'Sealed chest + key + 1 token') +
                 bonus +
                 (prize ? ' · ' + prize : '')
             }

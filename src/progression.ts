@@ -66,6 +66,7 @@ import {
   addArtifact,
   attunement,
   drawArtifact,
+  chestSupplies,
   placesAt,
   grades,
   grantChest,
@@ -2024,16 +2025,18 @@ export class Progression {
         })
       if (grade >= 3 || state.workshop.boxes % 2 === 1) state.workshop.alloy++
       if (grade >= 3 || state.workshop.boxes % 2 === 0) state.workshop.weave++
-      state.workshop.parts += 1 + Math.floor(grade / 2)
+      const supplies = chestSupplies(grade)
+      state.workshop.parts += supplies.parts
+      state.workshop.couplings = count(state.workshop.couplings + supplies.couplings)
       // Epic or higher chests protect against duplicates until the set is complete.
       const missing = grade >= 3 ? VAULT_CARDS.filter((id) => !state.vault.some((c) => c.id === id)) : []
       const pool = missing.length ? missing : VAULT_CARDS
       grantCard(state, pool[Math.floor(cardRoll * pool.length)]!, grades[grade]!)
       box.chests[grade]--
-      state.clinic.wire = count(state.clinic.wire + 2 + grade)
-      if (grade >= 3) state.clinic.cores = count(state.clinic.cores + 1)
-      state.coins = count(state.coins + 3 + grade * 3)
-      addStock(state, { scrap: grade + 1, essence: Math.floor(grade / 2), ore: grade > 2 ? 2 : 0 })
+      state.clinic.wire = count(state.clinic.wire + supplies.wire)
+      state.clinic.cores = count(state.clinic.cores + supplies.cores)
+      state.coins = count(state.coins + supplies.coins)
+      addStock(state, supplies.stock)
       if (state.hero.level >= artifactGate) {
         const id = drawArtifact(box, grade, roll)
         if (!addArtifact(box, id, grade)) addStock(state, { essence: 6 })

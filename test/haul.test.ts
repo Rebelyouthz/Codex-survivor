@@ -8,6 +8,7 @@ test('the light climbs one grade at a time, and a better chest holds its breath 
   for (let grade = 0; grade < 6; grade++) {
     const { steps, burst } = climbBeats(grade)
     assert.equal(steps.length, grade + 1)
+    assert.deepEqual(steps, climbBeats(5).steps.slice(0, grade + 1))
     for (let i = 1; i < steps.length; i++) assert.ok(steps[i]! - steps[i - 1]! >= 250)
     assert.ok(burst > steps.at(-1)! + 300 && burst > before)
     before = burst
@@ -48,5 +49,25 @@ test('repeat passive rewards follow the chosen path until its cap, then take ano
     assert.equal(s.pathRank('vital', 'p4'), picked ? 2 : 0)
     assert.equal(s.pathRank('vital', 'p1'), picked === 1 ? 0 : 1)
     assert.ok(s.closeHaul())
+  }
+})
+
+test('the drop carries no grade, while opening pays increasing minimum loot and coins', () => {
+  for (let grade = 0; grade < 6; grade++) {
+    for (let seed = 1; seed <= 12; seed++) {
+      const sim = new CombatSim({ route: true, expedition: true, profileLevel: 9, seed })
+      sim.dropChest(0, 0, 'king', grade)
+      assert.equal(sim.events.find((event) => event.source === 'chest')?.power, 0)
+      const chest = sim.chests[0]
+      chest.grade = grade
+      sim['openChest'](chest)
+      const { gifts, coins } = sim.haul!
+      assert.ok(gifts.length >= grade + 1 && gifts.length <= 7)
+      assert.equal(new Set(gifts.map((g) => g.id)).size, gifts.length)
+      assert.equal(coins, sim.spoils.coins)
+      assert.ok(coins >= [7, 12, 20, 34, 60, 102][grade])
+      assert.ok(coins <= [9, 16, 28, 46, 81, 138][grade])
+      assert.equal(sim.spoils.finds.length, gifts.filter((g) => g.gear || g.part).length)
+    }
   }
 })

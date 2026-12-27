@@ -468,7 +468,8 @@ export function rewardsSince(before: ProgressionState, after: ProgressionState):
     )
   add('token', 'Artifact Token', after.coffer.tokens - before.coffer.tokens, 'Epic')
   add('ward-key', 'Chest Key', after.coffer.keys - before.coffer.keys, 'Rare')
-  after.coffer.chests.forEach((v, i) => add('chest-' + grades[i]!.toLowerCase(), grades[i] + ' chest', v - before.coffer.chests[i], grades[i]))
+  const sealed = after.coffer.chests.reduce((total, n, i) => total + Math.max(0, n - before.coffer.chests[i]), 0)
+  add('chest-common', 'Sealed chest', sealed)
   after.coffer.ranks.forEach((v, i) => {
     if (v > before.coffer.ranks[i])
       result.push({

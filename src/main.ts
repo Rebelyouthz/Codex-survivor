@@ -658,7 +658,7 @@ const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState)
                   : implanted || upgraded
                     ? [implanted ? 'Implant installed' : 'Implant upgraded', { kind: 'clinic' }]
                     : chest >= 0
-                      ? ['Chests fused', { kind: 'forge', grade: grades[chest + 1] }]
+                      ? ['Chests fused', { kind: 'forge' }]
                       : geared
                         ? melded
                           ? ['Three become one', { kind: 'forge', grade: drops.at(-1)?.rarity }]
@@ -1066,7 +1066,7 @@ function campChest(title: string, goods: Reward[], scene: Scene, done: () => voi
     rarity === 'Relic' ? 4 : Math.max(0, GRADES.indexOf(rarity as (typeof GRADES)[number]))
   const grade = gradeOf(scene.grade)
   const spot = { x: 0, y: 3.1 }
-  const { size } = SpoilsView.stance({ ...spot, grade })
+  const { size } = SpoilsView.stance(spot)
   const yaw = 0.24
   const at = { x: spot.x, y: 0.56 * size, z: spot.y }
   document.body.classList.add('showing')
@@ -1075,6 +1075,7 @@ function campChest(title: string, goods: Reward[], scene: Scene, done: () => voi
   actors.stand.y = spot.y - 0.5
   actors.stand.yaw = Math.atan2(-1.5, 0.5)
   showLive({
+    sealed: true,
     kicker: title,
     title: scene.grade + ' chest',
     tint: tints[grade]!,
@@ -3045,7 +3046,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
       gates.push([
         'artifact-0',
         'Artifacts unlocked',
-        'Open the rare chest at the Hearth. Bind two artifacts with matching inscriptions to activate a set bonus.',
+        'Open the sealed chest at the Hearth. Bind two artifacts with matching inscriptions to activate a set bonus.',
       ])
     for (const id of won) {
       const card = deckCard(id)!
@@ -4610,7 +4611,7 @@ function tellShard() {
     ])
   })
 }
-/** The name of the chest within reach stands over its lid, in its own colour. */
+/** Neither the prompt nor the touch control reveals what is inside. */
 const lidTag = document.createElement('div')
 lidTag.id = 'lid-tag'
 lidTag.hidden = true
@@ -4624,8 +4625,8 @@ function nameLid(lid: CombatSim['atHand']) {
   if (!lid || lid.taken) return
   if (named !== lid) {
     named = lid
-    lidTag.children[0]!.textContent = grades[lid.grade] + ('source' in lid ? ' chest' : ' cache')
-    lidTag.style.setProperty('--lid', rarityColors[grades[lid.grade]!]!)
+    lidTag.children[0]!.textContent = 'source' in lid ? 'Sealed chest' : 'Sealed cache'
+    lidTag.style.setProperty('--lid', rarityColors.Common)
   }
   const hint = pressHint() + ' to open'
   if (lidTag.children[1]!.textContent !== hint) lidTag.children[1]!.textContent = hint
@@ -4808,7 +4809,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
   const fighting = !!sim && !sim.inCamp
   controller.updateHud({
     near: ready,
-    lid: lid && !lid.taken ? rarityColors[grades[lid.grade]!] : undefined,
+    lid: lid && !lid.taken ? rarityColors.Common : undefined,
     weapon: fighting ? sim!.currentWeapon : 'none',
     tier: execute ? 3 : (sim?.specialTier ?? 0),
     swap: (sim?.loadout.length ?? 0) > 1,

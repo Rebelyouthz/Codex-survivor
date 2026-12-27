@@ -91,7 +91,7 @@ const drumInk = (p: Pictures) => `
   diffuseColor.rgb = paper * .4;`
 
 /** The colour of the light (times its strength) and the grade of each piece come as vec4 aTint. */
-export function propMaterial(pictures?: Pictures) {
+export function propMaterial(pictures?: Pictures, chest = false) {
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.5,
@@ -126,6 +126,9 @@ export function propMaterial(pictures?: Pictures) {
           else if (gold) diffuseColor.rgb *= vec3(1., .78, .42);
           else if (vKind < .5) diffuseColor.rgb *= woodOf[grade];
           else if (stone) diffuseColor.rgb = vTint.rgb * .25;
+          ${chest ? `if (grade == 0 && vKind < .5) {
+            diffuseColor.rgb = vec3(.82, .91, 1.) * dot(diffuseColor.rgb, vec3(.299, .587, .114));
+          }` : ''}
           ${
             pictures
               ? `vec4 ink = vec4(0.); vec3 paper = vec3(0.);
@@ -163,7 +166,7 @@ export function propMaterial(pictures?: Pictures) {
           }`,
         )
   }
-  material.customProgramCacheKey = () => 'prop' + (pictures ? (pictures.drum ? '-drum' : '-plaque') : '')
+  material.customProgramCacheKey = () => chest ? 'prop-chest' : 'prop' + (pictures ? (pictures.drum ? '-drum' : '-plaque') : '')
   return material
 }
 

@@ -93,6 +93,8 @@ export function chestGrade(roll: number, depth: number, luck = 0, floor = 0) {
 export const HUNTER_CHEST = 0.25
 /** How many of her cards a chest strengthens. */
 export const CHEST_GIFTS = [1, 1, 1, 2, 3, 5] as const
+/** Minimum haul including cards. Ringbreaker also owes a token and equipment. */
+export const minimumGifts = (grade: number, ring: boolean) => Math.min(7, grade + (ring ? 2 : 1))
 export const CHEST_COINS = [8, 14, 24, 40, 70, 120] as const
 /** Ticks from her hand on the lid to a war chest coming open, and how close she has to be. */
 export const CHEST_TICKS = 20

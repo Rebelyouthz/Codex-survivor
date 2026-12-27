@@ -1,3 +1,4 @@
+import { GRADES } from './deal.ts'
 import type { Seat, ShowItem } from './showpiece.ts'
 
 /**
@@ -15,6 +16,7 @@ export type LiveItem = ShowItem & {
 }
 export type LiveSteps = {
   items: readonly ShowItem[]
+  climb?: (grade: number) => void
   opened: () => void
   lit: (item: number) => void
   down: (item: number) => void
@@ -30,6 +32,7 @@ export type LiveStage = {
   leave: (done: () => void) => void
 }
 export type LiveWords = {
+  sealed?: boolean
   kicker: string
   title: string
   tint: string
@@ -42,16 +45,43 @@ export type LiveWords = {
   live: LiveStage
 }
 
-export function showLive({ kicker, title, tint, tints, items, foot = '', actions, live }: LiveWords) {
+// Six identical settings, including on a Common chest. Only a reached grade may light its stone.
+export function chestTrack(host: HTMLElement, tints: readonly string[]) {
+  const track = document.createElement('div')
+  track.className = 'chest-track'
+  track.setAttribute('role', 'status')
+  const name = document.createElement('b')
+  const rail = document.createElement('span')
+  rail.setAttribute('aria-hidden', 'true')
+  const stones = GRADES.map(() => document.createElement('i'))
+  rail.append(...stones)
+  track.append(name, rail)
+  host.append(track)
+  const climb = (grade: number) => {
+    track.style.setProperty('--step', tints[grade])
+    name.textContent = GRADES[grade]
+    for (const [i, stone] of stones.entries()) {
+      if (i <= grade) stone.style.color = tints[i]
+      stone.classList.toggle('reached', i <= grade)
+      stone.classList.toggle('current', i === grade)
+    }
+  }
+  climb(0)
+  return { climb, remove: () => track.remove() }
+}
+
+export function showLive({ sealed, kicker, title, tint, tints, items, foot = '', actions, live }: LiveWords) {
   const dialog = document.createElement('dialog')
   dialog.className = 'live-show'
   dialog.dataset.count = String(items.length)
-  dialog.style.setProperty('--tint', tint)
-  dialog.setAttribute('aria-label', title || items[0]!.title)
+  dialog.style.setProperty('--tint', sealed ? tints[0] : tint)
+  dialog.setAttribute('aria-label', sealed ? 'Sealed chest' : title || items[0]!.title)
   dialog.innerHTML = '<header><small></small><h2></h2></header><ul></ul><footer></footer>'
   const head = dialog.firstElementChild!
   head.children[0]!.textContent = kicker
-  head.children[1]!.textContent = title
+  head.children[1]!.textContent = sealed ? '' : title
+  const track = sealed ? chestTrack(dialog, tints) : undefined
+  if (sealed) dialog.children[1]!.setAttribute('aria-hidden', 'true')
   const lines = items.map((item) => {
     const line = document.createElement('li')
     line.style.setProperty('--tint', item.tint ?? tints[item.grade]!)
@@ -119,7 +149,15 @@ export function showLive({ kicker, title, tint, tints, items, foot = '', actions
   dialog.showModal()
   live.begin({
     items,
-    opened: () => dialog.classList.add('opened'),
+    climb: track?.climb,
+    opened() {
+      track?.remove()
+      dialog.style.setProperty('--tint', tint)
+      dialog.setAttribute('aria-label', title || items[0]!.title)
+      head.children[1]!.textContent = title
+      dialog.children[1]!.removeAttribute('aria-hidden')
+      dialog.classList.add('opened')
+    },
     lit: (i) => lines[i]!.classList.add('lit'),
     down: (i) => lines[i]!.classList.add('down'),
     rest() {

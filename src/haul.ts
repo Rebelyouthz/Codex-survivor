@@ -2,7 +2,7 @@ import { keeps, type ChestSource, type Gift, type Haul } from './champions.ts'
 import { runeRing } from './crossroads.ts'
 import { chestArt } from './ceremony.ts'
 import { GRADES } from './deal.ts'
-import { showLive, type LiveStage } from './liveShow.ts'
+import { chestTrack, showLive, type LiveStage } from './liveShow.ts'
 
 /**
  * A chest opens. Light leaks out of the gap under the lid and climbs, grade by grade, and the chest
@@ -23,12 +23,12 @@ type Climb = {
 /** Milliseconds from the first light to the lid coming off. Every step it climbs takes a little longer. */
 export function climbBeats(grade: number) {
   const steps: number[] = []
-  let at = 430
+  let at = 380
   for (let g = 0; g <= grade; g++) {
     steps.push(at)
-    at += 250 + g * 45
+    at += 320 + g * 48
   }
-  return { steps, burst: at + 150 + grade * 30 }
+  return { steps, burst: at + 155 + grade * 24 }
 }
 
 /** The part both kinds of chest share: in the camp and in the middle of a run. Returns a way to skip it. */
@@ -37,7 +37,9 @@ export function climbChest({ box, grade, tints, cue, sparks, open }: Climb) {
   box.innerHTML = `<i class="climb-floor"></i><i class="climb-beam"></i><div class="climb-chest"></div><i class="climb-gap"></i>`
   const chest = box.querySelector<HTMLElement>('.climb-chest')!
   const gap = box.querySelector<HTMLElement>('.climb-gap')!
+  const track = chestTrack(box.parentElement!, tints)
   const wear = (g: number) => {
+    track.climb(g)
     box.style.setProperty('--glow', tints[g]!)
     chest.innerHTML = chestArt(GRADES[g]!)
   }
@@ -52,6 +54,7 @@ export function climbChest({ box, grade, tints, cue, sparks, open }: Climb) {
     timers.forEach(clearTimeout)
     for (const animation of [...chest.getAnimations(), ...gap.getAnimations()]) animation.cancel()
     wear(grade)
+    track.remove()
     box.classList.add('open')
     open()
   }
@@ -145,6 +148,7 @@ const stepOf = (gift: Gift) =>
 /** The words round a chest that opens in the world: who carried it, what each thing is, and the way on. */
 function openLive({ haul, icon, worth, tints, live, done }: Stage & { live: LiveStage }) {
   showLive({
+    sealed: true,
     kicker: sources[haul.source],
     title: GRADES[haul.grade] + ' chest',
     tint: tints[haul.grade]!,
@@ -171,10 +175,10 @@ export function openHaul(stage: Stage) {
   const dialog = document.createElement('dialog')
   dialog.className = 'haul'
   dialog.dataset.count = String(gifts.length)
-  dialog.style.setProperty('--tint', tints[grade]!)
-  dialog.setAttribute('aria-label', GRADES[grade] + ' chest')
-  dialog.innerHTML = `<header><small>${sources[haul.source]}</small><h2>${GRADES[grade]} chest</h2></header>
-    <ul class="haul-gifts">${gifts
+  dialog.style.setProperty('--tint', tints[0]!)
+  dialog.setAttribute('aria-label', 'Sealed chest')
+  dialog.innerHTML = `<header><small>${sources[haul.source]}</small><h2></h2></header>
+    <ul class="haul-gifts" aria-hidden="true">${gifts
       .map((gift) => {
         const g = GRADES.indexOf(gift.grade)
         return `<li style="--tint:${tints[g]}"><div class="haul-art" aria-hidden="true"><i></i>${runeRing}<span class="haul-dim">${icon(gift.id)}</span><span class="haul-lit">${icon(gift.id)}</span></div><div class="haul-text"><b>${gift.title}</b><div><em>${gift.grade}</em><i class="stay" data-stay="${stayOf(gift)}">${STAYS[stayOf(gift)]}</i></div><q>${worth(gift)}</q><small>${stepOf(gift)}</small></div></li>`
@@ -204,6 +208,11 @@ export function openHaul(stage: Stage) {
   const fly = () => {
     if (phase !== 'climb') return
     phase = 'fly'
+    dialog.style.setProperty('--tint', tints[grade]!)
+    const title = GRADES[grade] + ' chest'
+    dialog.setAttribute('aria-label', title)
+    find('h2').textContent = title
+    find('.haul-gifts').removeAttribute('aria-hidden')
     dialog.classList.add('opened')
     if (still) return rest()
     const from = find('.haul-box').getBoundingClientRect()
