@@ -127,3 +127,21 @@ test('training refits change only their own house and share existing draw batche
     world.dispose()
   }
 })
+
+test('the only waterfall overlooks the brook, with no defensive rings around the village', () => {
+  const scene = new THREE.Scene()
+  const world = new World(scene)
+  try {
+    world.setBiome('hideout', 17)
+    const falls: string[] = []
+    scene.traverse(o => {
+      if (o instanceof THREE.Mesh && o.material.uniforms?.fall?.value === 1) falls.push(o.name)
+    })
+    assert.deepEqual(falls, ['cascade'])
+    assert.ok(scene.getObjectByName('lake') && scene.getObjectByName('brook'))
+    assert.equal(scene.getObjectByName('camp-boundary'), undefined)
+    assert.equal(scene.getObjectByName('clear-ground'), undefined)
+  } finally {
+    world.dispose()
+  }
+})

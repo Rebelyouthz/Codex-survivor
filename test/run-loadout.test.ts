@@ -103,6 +103,6 @@ test('the whole woodland rejects imported automatic powers and automatic level c
     sim.step(idle)
     assert.ok(!sim.events.some((e) => e.powerId === 'meteor' || e.powerId === 'aura'))
   }
-  assert.ok(sim.enemyCount > 0)
+  assert.equal(sim.enemyCount, 0)
   assert.ok(Object.values(sim.powerLevels).every((n) => n === 0))
 })

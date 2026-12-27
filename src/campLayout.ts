@@ -1,5 +1,5 @@
 import type { Building } from './progression.ts'
-import { BRIDGES, MILL, keepOnBank } from './campBrook.ts'
+import { BRIDGES, MILL, brookApproach, keepOnBank } from './campBrook.ts'
 export { BRIDGES, MILL } from './campBrook.ts'
 
 /** Village coordinates, with independently turned doors. Keep plot IDs stable in saves. */
@@ -8,15 +8,16 @@ function plot(x: number, z: number, degrees: number, width: number, depth: numbe
   return { x, z, width, depth, angle: (degrees * Math.PI) / 180 }
 }
 export const PLOTS: Record<Exclude<Building, 'hearth'>, Plot> = {
-  // The camera looks north. Keep the smithy and mill open to the clearing
-  // and the low cabin in the foreground, clear of the capsule.
-  observatory: plot(8.05, 5.86, 115, 3.8, 3.8),
-  hatchery: plot(-7.82, 4.9, -99, 3.7, 3.3),
-  shop: plot(-7.96, -0.25, -68, 4, 3.2),
-  home: plot(-3.92, 8.48, -150, 3.9, 3.3),
-  questboard: plot(-6.88, -7.2, -18, 3.4, 3),
-  ripperdoc: plot(8.65, 0.18, 61, 4, 3),
-  forge: plot(-1.26, -8.67, -3, 4.6, 3.8),
+  // The upper lane follows the brook from the survey house to the mill.
+  // Leave the smithy's open bays facing down the screen, between the falls
+  // and the tree. The side streets turn away from the hearth at either end.
+  observatory: plot(6.26, 5.03, 103, 3.8, 3.8),
+  hatchery: plot(-9.12, 5.57, -86, 3.7, 3.3),
+  shop: plot(-8.14, -0.17, -55, 4, 3.2),
+  home: plot(-4.83, 8.86, -122, 3.9, 3.3),
+  questboard: plot(-8.54, -7.27, -27, 3.4, 3),
+  ripperdoc: plot(9.43, -0.35, 54, 4, 3),
+  forge: plot(-1.43, -9.49, -6, 4.6, 3.8),
   stash: plot(5.44, -7.8, 0, 3.3, 3.5),
 }
 
@@ -47,23 +48,74 @@ type Stop = readonly [number, number]
 const start: Stop = [SPAWN.x, SPAWN.y], fire = doorstep('hearth')
 const tree: Stop = [SKILL_SPOT.x, SKILL_SPOT.y]
 const east: Stop = [1.96, 0.21], west: Stop = [-1.84, 0.3]
-const falls: Stop = [-1.54, -1.62], fork: Stop = [-5.48, -3.22]
-const nests: Stop = [-1.55, 3.87], store: Stop = [2.1, 3.19]
+const falls: Stop = [-1.54, -1.62], fork: Stop = [-6.91, -3.72]
+const nests: Stop = [-1.28, 5.04], store: Stop = [2.1, 3.19]
+// The final flagstones on a side street meet the steps squarely.
+function approach(name: keyof typeof PLOTS, length: number): Stop {
+  const p = PLOTS[name]
+  return plotPoint(p, 0, p.depth / 2 + 0.95 + length)
+}
 export const CAMP_PATHS: readonly (readonly Stop[])[] = [
-  [fire, [1.35, 1.21], east, [tree[0], -1.8], [tree[0], -4.89], tree],
+  [fire, [1.35, 1.21], east, [tree[0], -1.8], [tree[0], MILL.z], [tree[0], -4.89], tree],
   [fire, [-1.4, 1.15], west, falls],
-  [west, [-3, 0.04], doorstep('shop')],
-  [falls, [-3.72, -1.93], [-4.74, -2.68], fork, doorstep('questboard')],
-  [fork, [-7.55, -3.53], [WEST_GATE.x, WEST_GATE.y], [TRADE_POST.x, TRADE_POST.y]],
-  [east, [4.32, 0.53], doorstep('ripperdoc')],
-  [tree, [3.65, -5.3], doorstep('stash')],
-  [start, nests, doorstep('home')],
-  [nests, [-3.4, 3.6], doorstep('hatchery')],
-  [start, store, [3.62, 3.49], doorstep('observatory')],
-  [store, [2.6, 5.25], [RELIQUARY_SPOT.x, RELIQUARY_SPOT.y]],
+  [west, [-3.15, 0.49], [-4.26, 1.26], approach('shop', 0.72), doorstep('shop')],
+  [falls, [-3.68, -1.7], [-4.94, -2.63], [-5.62, -3.42], fork, doorstep('questboard')],
+  [fork, [-8.16, -3.58], [WEST_GATE.x, WEST_GATE.y], [-13, -4.88], [TRADE_POST.x, TRADE_POST.y]],
+  [east, [3.87, 0.24], [5.06, 1.16], approach('ripperdoc', 1.02), doorstep('ripperdoc')],
+  [tree, [3.51, -5.36], [4.71, -5.14], doorstep('stash')],
+  [start, [-1.11, 3.89], nests, approach('home', 0.81), doorstep('home')],
+  [nests, [-3.87, 5.22], approach('hatchery', 1.04), doorstep('hatchery')],
+  [start, [1.31, 3.06], store, approach('observatory', 0.66), doorstep('observatory')],
+  [store, [2.26, 4.51], [2.14, 5.9], [RELIQUARY_SPOT.x, RELIQUARY_SPOT.y]],
   [start, fire],
-  [tree, doorstep('forge'), [-3.44, -6.03], [-4.83, -5.54], doorstep('questboard')],
+  [tree, [0.57, -5.89], doorstep('forge'), [-2.47, -6.31], [-3.83, -5.91], [-5.2, -4.92], fork],
 ]
+
+// Use the very same bends as the paving and the paper map. Bake the first turn
+// between every pair of stops once so the HUD can steer without a per-frame search.
+type Point = { x: number; y: number }
+const stops: Point[] = []
+const routes = CAMP_PATHS.map(path => path.map(([x, y]) => {
+  const match = stops.findIndex(p => p.x === x && p.y === y)
+  return match >= 0 ? match : stops.push({ x, y }) - 1
+}))
+const turns = stops.map(() => new Int16Array(stops.length).fill(-1))
+function survey() {
+  const distance = stops.map((_, i) => new Float64Array(stops.length).fill(Infinity).fill(0, i, i + 1))
+  for (const route of routes) for (let i = 1; i < route.length; i++) {
+    const a = route[i - 1], b = route[i]
+    distance[a][b] = distance[b][a] = Math.hypot(stops[a].x - stops[b].x, stops[a].y - stops[b].y)
+    turns[a][b] = b
+    turns[b][a] = a
+  }
+  for (let k = 0; k < stops.length; k++)
+    for (let a = 0; a < stops.length; a++)
+      for (let b = 0; b < stops.length; b++) {
+        const via = distance[a][k] + distance[k][b]
+        if (via < distance[a][b]) {
+          distance[a][b] = via
+          turns[a][b] = turns[a][k]
+        }
+      }
+}
+survey()
+
+export function campApproach(from: Point, goal: Point): Point {
+  let nearest = 2.35 ** 2, start = -1, end = -1
+  for (let i = 0; i < stops.length; i++) {
+    const p = stops[i]
+    if (p.x === goal.x && p.y === goal.y) end = i
+    const d = (p.x - from.x) ** 2 + (p.y - from.y) ** 2
+    if (d < nearest) {
+      nearest = d
+      start = i
+    }
+  }
+  // Resource finds in the woods are off the surveyed paths.
+  if (start < 0 || end < 0) return brookApproach(from, goal)
+  const next = turns[start][end]
+  return next < 0 || next === end ? goal : stops[next]
+}
 
 function pushFrom(p: { x: number; y: number }, center: { x: number; z: number }, radius: number) {
   const dx = p.x - center.x, dz = p.y - center.z

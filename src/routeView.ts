@@ -5,7 +5,7 @@ import { redKnot, KNOT_TIP } from './redKnot.ts'
 import { ReliquaryView } from './machineView.ts'
 import * as THREE from 'three'
 import { unitStone, type Dress } from './nature.ts'
-import { CAMP_RADIUS, CLEAR_RADIUS, FIELD_RADIUS } from './combat.ts'
+import { FIELD_RADIUS } from './combat.ts'
 
 export type GroundPoint = { x: number; y: number }
 export const TRAIL = {
@@ -45,7 +45,7 @@ export function pathDistance(x: number, z: number, camp: boolean) {
     const t = Math.max(0, Math.min(length, dx * u + dz * v))
     distance2 = Math.min(distance2, (u - t * dx) ** 2 + (v - t * dz) ** 2)
   }
-  return Math.min(Math.sqrt(distance2), Math.abs(r - 18.9 + Math.sin((x + z) * 0.5) * 0.9) + 0.5)
+  return Math.sqrt(distance2)
 }
 
 type Shape = 'box' | 'rock' | 'pebble' | 'post' | 'spark' | 'lamp'
@@ -534,9 +534,55 @@ function millDrive() {
 }
 
 function wetSlate() {
-  const material = new THREE.MeshStandardMaterial({ roughness: 0.24, vertexColors: true, metalness: 0.11 })
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.59, vertexColors: true, metalness: 0.04, flatShading: true })
   material.userData.wears = { map: 'rock', span: 1.15, settles: false } satisfies Dress
   return material
+}
+
+// Low drifts of wood sorrel, primroses and ferns. They share the bank
+// batches, even on an empty plot before Liv has built her first wall.
+function springGarden(p: Props) {
+  function plant(x: number, y: number, z: number, size: number, flower: number) {
+    for (let j = 0; j < 6; j++) {
+      const t = j * 2.4 + x
+      const reach = size * (0.32 + 0.11 * Math.sin(z + j))
+      const px = x + Math.cos(t) * reach, pz = z + Math.sin(t) * reach
+      p.add('pebble', [0x47632e, 0x7d9835, 0x627927][j % 3],
+        px, y + reach * 0.61, pz, reach * 2.62, reach * 0.83, reach * 1.36, -t, 0.38)
+      if (flower && j % 2 === 0)
+        p.add('lamp', flower, px, y + reach * 1.16, pz, 0.092, 0.081, 0.099, t)
+    }
+  }
+  for (const [x, z, size, flower] of [
+    [-2.82, 6.08, 0.47, 0xffb426], [-4.12, 3.8, 0.56, 0xffdf8f], [-5.47, 4.27, 0.39, 0xf08637],
+    [-3.6, -0.5, 0.38, 0xffd661], [3.47, 2.31, 0.54, 0xffda73], [4.57, -0.57, 0.47, 0xf98b53],
+    [-6.19, -2.79, 0.45, 0xffc15a], [0.35, -6.82, 0.34, 0xffdb8b], [3.73, 6.1, 0.47, 0xb9a2ff],
+  ]) {
+    plant(x, -0.025, z, size, 0)
+    plant(x + 0.26, 0, z - 0.14, size * 0.8, flower)
+    plant(x - 0.21, 0, z + 0.067, size * 0.56, flower)
+  }
+  for (const [dx, y, dz, r] of [
+    [-0.71, 2.38, -0.33, 0.35], [0.59, 1.92, -0.19, 0.32],
+    [-0.97, 0.81, 0.06, 0.43], [0.87, 0.58, 0.28, 0.41],
+  ]) {
+    const x = FALL.x + dx, z = FALL.z + dz
+    p.add('pebble', 0x55682d, x, y, z, r * 1.75, 0.28, r * 1.47, y)
+    plant(x, y + 0.079, z, r, 0)
+    for (let i = 0; i < 6; i++)
+      p.add('pebble', i % 2 ? 0x87a442 : 0x4c752d, x + Math.sin(i * 3) * 0.12, y - 0.086 * i,
+        z + r * (0.49 + Math.sqrt(i) * 0.23), 0.165, 0.192, 0.116, i)
+  }
+  for (const x of [-3.94, -2.49, -1.49, -0.96, 0.56, 3.79, 4.06, 5.34, 7.24]) {
+    const side = Math.sin(x * 7) > 0 ? 1 : -1
+    plant(x, 0.025, bankZ(x, side), 0.32, 0)
+    for (let i = 0; i < 3; i++) {
+      const h = 0.38 + Math.sin(x + i * 5) * 0.14
+      const px = x + (i - 1) * 0.097, z = bankZ(px, side) - side * 0.095
+      p.add('box', 0x7f913b, px, h * 0.5, z, 0.013, h, 0.021)
+      p.add('post', 0x9e5935, px, h, z, 0.044, 0.125, 0.044)
+    }
+  }
 }
 
 function millBanks() {
@@ -557,15 +603,19 @@ function millBanks() {
     p.add('box', 0x54311f, px, 0.081, MILL.z, 0.094, 0.16, length)
     p.add('box', 0x9e6335, px, 0.46, MILL.z, 0.082, 0.082, length - 0.32)
     p.add('post', 0x472922, px, 0.31, MILL.z, 0.11, 0.42, 0.11)
+    p.add('post', bronze, px, 0.545, MILL.z, 0.16, 0.06, 0.16)
+    for (const end of [-1, 1]) for (const slope of [-1, 1])
+      p.add('box', 0x764628, px, 0.295, MILL.z + end * 0.61, 0.049, 0.05, 1.18, 0, 0, slope * 0.242)
     for (const end of [-1, 1]) {
       const z = MILL.z + end * (length / 2 - 0.16)
       const top = 0.63
       p.add('post', 0x563320, px, top / 2, z, 0.158, top + 0.1, 0.158)
       p.add('post', bronze, px, top, z, 0.176, 0.065, 0.176)
-      p.add('lamp', 0xffca70, px, top + 0.1, z, 0.096, 0.14, 0.096)
-      p.add('post', 0x513328, px, top + 0.18, z, 0.176, 0.044, 0.176)
+      p.add('lamp', 0xffca70, px, top + 0.14, z, 0.126, 0.19, 0.126)
+      p.add('post', 0x513328, px, top + 0.249, z, 0.205, 0.044, 0.205)
     }
   }
+  springGarden(p)
   // Stacked slate surrounding a recessed spring. The spillway meets the top slab.
   const ledges = [
     [0, 0.78, -0.41, 1.94, 1.9, 1.04],
@@ -598,15 +648,15 @@ function millBanks() {
   // Midpoints space the stones through bends without doubling up at junctions.
   let stone = 0
   for (const { a, b, dx, dz, length } of lanes) {
-    const count = Math.round(length / 0.56)
+    const count = Math.round(length / 0.57)
     for (let i = 0; i < count; i++) {
       const t = ((i + 0.5) * length) / count
-      const offset = stone % 2 ? 0.063 : -0.063
+      const offset = 0.084 * Math.sin(stone * 7.72)
       const x = a + t * dx + offset * dz, z = b + t * dz - offset * dx
       if (Math.hypot(x, z) < 1.77 || (x > BROOK.west && x < BROOK.east && Math.abs(z - MILL.z) < 1.51)) continue
       const yaw = Math.atan2(dx, dz) + 0.19 * Math.sin(stone * 7)
-      const size = 0.58 + 0.08 * Math.cos(stone * 3.78)
-      p.add('pebble', [0xa9997b, 0x998365, 0xb19d80][stone % 3], x, 0.013, z, size, 0.077, 0.46, yaw)
+      const size = 0.52 + 0.13 * Math.cos(stone * 3.78)
+      p.add('pebble', [0x948979, 0x7d7366, 0xa1917d][stone % 3], x, 0.013, z, size, 0.077, 0.46, yaw)
       if (stone++ % 2 === 0) p.add('pebble', 0x796b5c, x + 0.37 * dz, 0.014, z - 0.37 * dx, 0.21, 0.066, 0.24, yaw)
     }
   }
@@ -621,12 +671,9 @@ export class CampView extends THREE.Group {
     this.drive.visible = this.wheel.visible = stages.stash >= 1
   }
   readonly machine = new ReliquaryView()
-  /** Beacons and stones all round the camp. Only those near the picture need drawing. */
+  /** The wayside lamps and the rocks at the forest edge share the terrain cull. */
   readonly scattered: THREE.InstancedMesh[]
   private last = 0
-  private readonly ward = ring(CAMP_RADIUS, 0.065, 0xffbe66, 0.78)
-  // A faint outer line marks the clear ground wardens will not cross.
-  private readonly clearing = ring(CLEAR_RADIUS, 0.05, 0xffbe66, 0.3)
   private readonly marker = ring(1.47, 0.038, 0xffdd85)
 
   constructor(random: () => number) {
@@ -636,35 +683,21 @@ export class CampView extends THREE.Group {
     this.add(millBanks(), this.drive, this.wheel)
     const p = new Props()
     const gate = Math.atan2(TRADE_POST.x, TRADE_POST.y)
-    // A chain of low beacons marks the exact sanctuary edge, with tall
-    // lanterns framing the crossing to the travelling merchant.
-    for (let i = 0; i < 96; i++) {
-      const a = gate + (i * tau) / 96
-      const x = Math.sin(a) * CAMP_RADIUS
-      const z = Math.cos(a) * CAMP_RADIUS
-      const post = i === 2 || i === 94
-      if (post || (i % 6 === 0 && i > 0)) {
-        const h = post ? 2 : 0.67
-        p.add('rock', 0x656150, x, 0.15, z, 0.58, 0.45, 0.6, a)
-        p.add('post', 0x755238, x, h * 0.5, z, 0.24, h, 0.24, a)
-        p.add('lamp', post ? 0xffda7c : amber, x, h, z, 0.23, post ? 0.58 : 0.24, 0.23, a)
-        p.add('post', bronze, x, h + (post ? 0.29 : 0.135), z, 0.41, 0.09, 0.41, a)
-        if (post) {
-          p.add('post', bronze, x, h - 0.29, z, 0.37, 0.1, 0.37, a)
-          p.add('box', 0xaf443a, x - Math.sin(a) * 0.31, h - 0.57, z - Math.cos(a) * 0.31, 0.05, 0.64, 0.53, a)
-        }
-      } else {
-        p.add('pebble', 0x968268, x, 0.017, z, 0.25 + random() * 0.22, 0.14, 0.29, a)
-        p.add('lamp', 0xffc270, x, 0.094, z, 0.044, 0.014, i % 3 ? 0.19 : 0.36, a)
-      }
-    }
-    // Small ward stones along the clear ground's edge, each with a low glow.
-    for (let i = 0; i < 28; i++) {
-      const a = gate + ((i + 0.5) * tau) / 28
-      const x = Math.sin(a) * CLEAR_RADIUS
-      const z = Math.cos(a) * CLEAR_RADIUS
-      p.add('pebble', 0x7d735f, x, 0.06, z, 0.34, 0.22, 0.3, a)
-      p.add('lamp', 0xffc270, x, 0.24, z, 0.1, 0.07, 0.1, a)
+    // A pair of tall gate lanterns on the merchant road and low guide
+    // lights at the forks. Keep the signs on the doors and the dial clear.
+    for (const [x, z, h] of [
+      [-10.86, -4.98, 1.87], [-11.51, -3.12, 1.72], [-6.4, -2.82, 0.88],
+      [-2.82, 6.08, 0.71], [-5.41, 4.35, 0.67], [3.38, 2.29, 0.81],
+      [-3.6, -0.56, 0.59], [4.67, -0.55, 0.71], [0.27, -6.94, 0.66],
+    ]) {
+      p.add('rock', 0x656150, x, 0.06, z, 0.49, 0.32, 0.46)
+      p.add('post', 0x755238, x, h * 0.5, z, 0.17, h, 0.17)
+      p.add('post', 0x422924, x, h, z, 0.31, 0.089, 0.31)
+      p.add('lamp', 0xffc167, x, h + 0.145, z, 0.168, 0.23, 0.168, 0.71)
+      p.add('post', bronze, x, h + 0.29, z, 0.37, 0.086, 0.37)
+      p.add('post', 0x49281f, x, h + 0.36, z, 0.19, 0.079, 0.19)
+      if (h > 1) p.add('box', 0xaf443a, x - Math.sin(gate) * 0.31, h - 0.57,
+        z - Math.cos(gate) * 0.31, 0.05, 0.64, 0.53, gate)
     }
     for (let i = 0; i < 200; i++) {
       const a = (i * tau) / 200
@@ -682,10 +715,6 @@ export class CampView extends THREE.Group {
         a,
       )
     }
-    this.ward.name = 'camp-boundary'
-    this.ward.position.y = 0.045
-    this.clearing.name = 'clear-ground'
-    this.clearing.position.y = 0.04
     this.marker.position.y = 0.086
     const tent = new THREE.Group()
     tent.position.set(TRADE_POST.x, 0, TRADE_POST.y)
@@ -695,13 +724,10 @@ export class CampView extends THREE.Group {
     this.machine.rotation.y = -RELIQUARY.angle
     const lanterns = p.build('camp-lanterns')
     this.scattered = lanterns.children as THREE.InstancedMesh[]
-    this.add(tent, this.machine, lanterns, this.ward, this.clearing)
+    this.add(tent, this.machine, lanterns)
   }
 
   animate(seconds: number, hero?: GroundPoint) {
-    const distance = Math.hypot(hero?.x??0,hero?.y??0)
-    this.ward.material.opacity = smoothstep(distance,CAMP_RADIUS-3,CAMP_RADIUS-.4) * (.63+.15*Math.sin(seconds*1.7))
-    this.clearing.material.opacity = .3*smoothstep(distance,CAMP_RADIUS-1,CLEAR_RADIUS-2)
     // The bottom paddle travels east with the brook.
     if (this.wheel.visible) this.wheel.rotation.z = seconds * 0.42
     this.marker.scale.setScalar(1 + 0.035 * Math.sin(seconds * 2.9))

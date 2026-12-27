@@ -674,7 +674,7 @@ export const contracts = {
   merchant: {
     coins: 6,
     title: 'Witness on the West Trail',
-    goal: 'Speak to Inez beyond the shield ring',
+    goal: 'Speak to Inez at the edge of the woods',
     reward: { wood: 4, ore: 2 },
   },
   forge: {

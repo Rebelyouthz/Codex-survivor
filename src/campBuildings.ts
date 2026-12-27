@@ -412,6 +412,40 @@ const C = {
   cyan: 0x7ff3e4,
 }
 
+// One construction piece per course. Offset alternate rows by half a tile,
+// clip the exposed corners and darken the edge that tucks under the next row.
+function shingles(width: number, run: number, row: number, side: number, along: 'x' | 'z') {
+  const pos: number[] = [], shade: number[] = []
+  const n = Math.round(width / 0.365), pitch = width / n
+  const offset = (row % 2) / 2
+  for (let i = 0; i < n + offset; i++) {
+    const seed = i + row * 31 + side * 197
+    const l = Math.max(0, i - offset) * pitch - width / 2 + 0.004
+    const r = Math.min(n, i + 1 - offset) * pitch - width / 2 - 0.004
+    const lip = run / 2 + hash(seed) * 0.028
+    const heel = -run / 2 - 0.04
+    const light = 0.74 + hash(seed + 13) * 0.47
+    const outline = [[l, heel], [l, lip - 0.048], [l + 0.042, lip], [r - 0.033, lip], [r, lip - 0.04], [r, heel]]
+    const vertex = (j: number, under = false) => {
+      const [x, z] = outline[j]
+      const tint = light * (under ? 0.28 : z === heel ? 0.64 : 1.16)
+      pos.push(x, under ? 0 : z === heel ? 0.054 : 0.093, z)
+      shade.push(tint, tint, tint)
+    }
+    for (let j = 1; j < 5; j++) {
+      vertex(0); vertex(j); vertex(j + 1)
+    }
+    for (let j = 0; j < 5; j++) {
+      vertex(j); vertex(j, true); vertex(j + 1)
+      vertex(j + 1); vertex(j, true); vertex(j + 1, true)
+    }
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3))
+  return geo.rotateY(along === 'z' ? side * Math.PI / 2 : side > 0 ? 0 : Math.PI)
+}
+
 /** A pitched roof with shingle courses and gables; `along` is the ridge direction. */
 function roof(
   k: Kit,
@@ -456,11 +490,8 @@ function roof(
     const courses = o.courses ?? Math.max(3, Math.round(slope / 0.3))
     for (let i = 0; i < courses; i++) {
       const s = ((i + 0.5) / courses) * slope
-      const [cx, cy, cz] = place(s, t / 2 + 0.03 + (i % 2) * 0.006)
-      const shade = new THREE.Color(color).multiplyScalar(i % 2 ? 1.04 : 0.8 + hash(i + o.eave) * 0.08).getHex()
-      const across = slope / courses + 0.06
-      if (along === 'x') k.box(shade, cx, cy, cz, length, 0.05, across, rot)
-      else k.box(shade, cx, cy, cz, across, 0.05, length, rot)
+      const [cx, cy, cz] = place(s, 0)
+      k.piece(shingles(length, slope / courses, i, side, along), color, cx, cy, cz, rot)
     }
   }
   // Fascia boards along both eaves.
@@ -654,7 +685,21 @@ function cabin(k: Kit, w: number, d: number) {
   }
   if (k.stage(3)) {
     floor(k, w - 0.4, d - 0.4, base + 0.04)
-    const ridge = roof(k, { w, d, eave: top, pitch: 0.62, overhang: 0.38, gable: C.log })
+    const ridge = roof(k, { w, d, eave: top, pitch: 0.62, overhang: 0.38, color: 0x805039, gable: C.log })
+    // South-facing loft cutting into the slope above the bed.
+    const loft = -0.34
+    k.box(C.logDark, loft, 2.64, -1.19, 1.36, 0.64, 0.8)
+    k.prism(C.plaster, loft, 2.95, -1.04, 1.38, 0.52, 1.12)
+    for (const sign of [-1, 1]) {
+      const cut = { rz: -sign * 0.64 }
+      k.box(C.beam, loft + sign * 0.414, 3.18, -1.02, 1.06, 0.13, 1.54, cut)
+      k.box(0x536953, loft + sign * 0.44, 3.24, -1.02, 1.08, 0.055, 1.56, cut)
+      k.box(0x466459, loft + sign * 0.53, 2.66, -1.61, 0.23, 0.57, 0.07)
+    }
+    window(k, loft, 2.67, -1.616, 0.7, 0.54, k.built >= 4, Math.PI)
+    k.box(C.beam, loft, 2.42, -1.65, 1.08, 0.09, 0.23)
+    k.box(C.beam, loft, 2.71, -1.666, 0.71, 0.036, 0.064)
+    k.box(C.beam, loft, 3.47, -1.06, 0.12, 0.14, 1.62)
     // Stone chimney on the east gable.
     const stack = Math.ceil((ridge + 0.45) / 0.42)
     for (let i = 0; i < stack; i++) {
@@ -663,6 +708,9 @@ function cabin(k: Kit, w: number, d: number) {
     }
     chimneyTop = 0.21 + (stack - 1) * 0.42 + 0.25
     k.box(C.stoneDark, w / 2 + 0.25, chimneyTop, -0.3, 0.64, 0.08, 0.64)
+    k.cyl(0x75372c, w / 2 + 0.25, chimneyTop + 0.12, -0.3, 0.232, 0.28, 'y', { r2: 0.19 })
+    k.cyl(C.logDark, w / 2 + 0.25, chimneyTop + 0.27, -0.3, 0.224, 0.074)
+    k.cyl(0x201b1a, w / 2 + 0.25, chimneyTop + 0.31, -0.3, 0.162, 0.01)
     // Plank door, swung half open.
     k.box(C.plank, -0.55 + 0.3, base + 0.86, d / 2 + 0.26, 0.85, 1.7, 0.07, { ry: -1.0 })
     window(k, 1.25, base + 0.96, d / 2 - 0.02, 0.56, 0.56, false)
@@ -692,7 +740,14 @@ function cabin(k: Kit, w: number, d: number) {
     for (let i = 0; i < 4; i++)
       k.cyl([0x5f8a8f, 0xb98b3c, 0x8a5a3a, 0x6f7f5a][i], -0.8 + i * 0.26, base + 1.66, -d / 2 + 0.3, 0.055, 0.16, 'y')
     k.light(0xffb469, 9, 5, 0.7, base + 1.3, -0.2, 0.15)
-    k.smoke(w / 2 + 0.25, chimneyTop + 0.15, -0.3, 0x8a8782, 5, 2.4)
+    k.smoke(w / 2 + 0.25, chimneyTop + 0.35, -0.3, 0x8a8782, 5, 2.4)
+    // A window box of nasturtiums on the exposed gable.
+    k.box(0x7a3d28, -w / 2 - 0.135, 0.84, 0, 0.29, 0.19, 1.02)
+    for (let i = 0; i < 9; i++) {
+      const z = (i - 4) * 0.109
+      k.piece(new THREE.IcosahedronGeometry(0.137), i % 2 ? 0x658235 : 0x3d682f, -w / 2 - 0.19, 0.96, z)
+      if (i % 3) k.cyl(i % 2 ? 0xff9a27 : 0xe3542f, -w / 2 - 0.22, 1.05, z, 0.065, 0.087, 'y', { seg: 5 })
+    }
     // Porch step, firewood and a bench by the door.
     k.stone(C.stone, -0.12, 0.09, d / 2 + 0.45, 1.1, 0.18, 0.5)
     for (let i = 0; i < 9; i++)
@@ -713,6 +768,17 @@ function cabin(k: Kit, w: number, d: number) {
 /** An open smithy: flagstone floor, heavy timber frame, shingle roof, then the forge itself. */
 function forge(k: Kit, w: number, d: number) {
   if (k.stage(1)) {
+    // A terrace of reclaimed millstone. Raise the whole assembly together
+    // so the hammer pivots, fire, lamp and smoke stay in the same local frame.
+    const lift = 0.43
+    k.group.position.y = lift
+    k.box(0x434449, 0, -lift / 2, 0, w, lift + 0.07, d)
+    for (let i = 0; i < 8; i++) {
+      const x = w * ((i + 0.5) / 8 - 0.5)
+      k.stone(i % 2 ? C.stoneDark : C.slate, x, -0.2, d / 2, w / 8 + 0.02, 0.5, 0.24)
+    }
+    for (let i = 0; i < 3; i++)
+      k.stone(0x988577, 0, -0.367 + i * 0.135, d / 2 + 0.646 - i * 0.234, 1.53 - i * 0.087, 0.183, 0.32)
     const cols = 6,
       rows = 5
     for (let i = 0; i < cols; i++)
@@ -752,6 +818,16 @@ function forge(k: Kit, w: number, d: number) {
   }
   if (k.stage(3)) {
     roof(k, { w, d, eave: post + 0.24, pitch: 0.5, overhang: 0.42, frontRun: 0.47, color: 0x4b3d33 })
+    // Tie irons against the two end frames and a pair of swing lamps.
+    for (const side of [-1, 1]) {
+      const x = side * (w / 2 - 0.15)
+      k.box(C.iron, x, post + 0.76, 0.462, 0.21, 0.43, 0.145, { surface: 'metal' })
+      for (const y of [post + 0.64, post + 0.88])
+        k.cyl(C.brass, x, y, 0.552, 0.042, 0.053, 'z', { surface: 'metal' })
+      k.box(C.beam, x, post - 0.16, 0.41, 0.092, 0.091, 0.84)
+      k.cyl(C.iron, x, post - 0.38, 0.73, 0.018, 0.42)
+      lantern(k, x, post - 0.7, 0.73)
+    }
     // A raised vent along the ridge lets the forge breathe.
     k.box(C.beam, 0, post + 0.24 + (d / 2) * Math.tan(0.5) + 0.22, 0, w * 0.5, 0.22, 0.5)
   }
@@ -760,7 +836,7 @@ function forge(k: Kit, w: number, d: number) {
     const flume = d / 2 + 0.39
     for (const side of [-1, 1]) {
       k.box(C.logDark, -2.18, 0.35, flume + side * 0.17, 1.74, 0.22, 0.07, { rz: 0.09 })
-      k.box(C.beam, -2.18 + side * 0.46, 0.16, flume, 0.12, 0.4, 0.42)
+      k.box(C.beam, -2.18 + side * 0.46, -0.055, flume, 0.12, 0.83, 0.42)
     }
     k.box(0x458481, -2.18, 0.373, flume, 1.74, 0.067, 0.29, { rz: 0.09, surface: 'metal' })
     for (let i = 0; i < 6; i++)
@@ -792,6 +868,10 @@ function forge(k: Kit, w: number, d: number) {
     k.box(0x3a2a24, fx, 1.6 + 8 * 0.36 + 0.22, fz - 0.15, 0.62, 0.1, 0.62)
     k.smoke(fx, 1.6 + 8 * 0.36 + 0.3, fz - 0.15, 0x77736d, 7, 3)
     k.light(0xff7a2a, 26, 8, fx, 1.5, fz + 0.5, 0.4)
+    // A hot, hollow flue and clinker-red brick courses above the roofline.
+    k.box(0x251d1c, fx, 4.758, fz - 0.15, 0.42, 0.024, 0.42)
+    k.box(0xea6324, fx, 4.774, fz - 0.15, 0.294, 0.02, 0.294, { surface: 'glow' })
+    for (const y of [3.81, 4.31]) k.box(0x452a24, fx, y, fz - 0.15, 0.557, 0.067, 0.556)
     // Bellows on a frame beside the hearth.
     k.box(C.beam, fx + 0.95, 0.45, fz + 0.1, 0.5, 0.9, 0.08)
     k.prism(0x5a3626, fx + 0.95, 0.95, fz + 0.1, 0.5, 0.26, 0.7, { rx: Math.PI / 2, ry: Math.PI / 2 })
@@ -861,18 +941,10 @@ function shop(k: Kit, w: number, d: number) {
     const slope = 0.22
     const len = d + 0.6
     k.box(C.beam, 0, deck + wall + 0.18, -0.05, w + 0.5, 0.08, len, { rx: slope })
-    for (let i = 0; i < 6; i++) {
-      const z = -0.05 - len / 2 + (i + 0.5) * (len / 6)
-      k.box(
-        i % 2 ? 0x4c4036 : 0x5a4a3e,
-        0,
-        deck + wall + 0.25 - (z + 0.05) * Math.tan(slope),
-        z,
-        w + 0.5,
-        0.05,
-        len / 6 + 0.05,
-        { rx: slope },
-      )
+    for (let i = 0; i < 10; i++) {
+      const at = len * ((i + 0.5) / 10 - 0.5)
+      k.piece(shingles(w + 0.5, len / 10, i, 1, 'x'), 0x546a4c,
+        0, deck + wall + 0.18 - at * Math.sin(slope), -0.05 + at * Math.cos(slope), { rx: slope })
     }
     // Striped canvas awning on two poles.
     for (let i = 0; i < 8; i++) {
@@ -880,6 +952,12 @@ function shop(k: Kit, w: number, d: number) {
       k.box(i % 2 ? C.canvas : C.red, x, deck + 1.95, d / 2 + 0.55, w / 8, 0.04, 1.2, { surface: 'cloth', rx: 0.42 })
     }
     for (const x of [-w / 2 + 0.1, w / 2 - 0.1]) k.cyl(C.beam, x, deck + 0.85, d / 2 + 1.05, 0.05, 1.7, 'y')
+    // Scalloped selvage below the awning. The hem hangs clear of the counter.
+    for (let i = 0; i < 8; i++) {
+      const x = -w / 2 + (i + 0.5) * (w / 8)
+      k.polygon(i % 2 ? C.canvas : C.red, [[-0.25, 0], [0.25, 0], [0.25, -0.09], [0.15, -0.18],
+        [-0.15, -0.18], [-0.25, -0.09]], 0.031, x, deck + 1.71, d / 2 + 1.09, { surface: 'cloth' })
+    }
     // Hanging sign with a brass coin.
     k.box(C.plank, 0, deck + wall + 0.05, d / 2 + 0.05, 1.3, 0.38, 0.06)
     k.cyl(C.brass, 0, deck + wall + 0.05, d / 2 + 0.1, 0.13, 0.03, 'z', { surface: 'metal', seg: 14 })
@@ -963,7 +1041,15 @@ function missionHouse(k: Kit, w: number, d: number) {
     roof(k, { w, d, eave: base + wall, pitch: 0.68, overhang: 0.35, along: 'z', color: C.slate, gable: C.plaster })
   }
   if (k.stage(3)) {
-    // The mission board beside the door, papers pinned with red string.
+    // Brass-faced clock high on the plaster gable.
+    const dialY = base + wall + 0.48
+    k.cyl(C.logDark, 0, dialY, d / 2 + 0.025, 0.42, 0.1, 'z', { seg: 16 })
+    k.cyl(0xffcb78, 0, dialY, d / 2 + 0.082, 0.333, 0.024, 'z', { surface: 'glow', seg: 16 })
+    k.ring(C.brass, 0, dialY, d / 2 + 0.093, 0.354, 0.036)
+    for (const a of [-0.93, 1.14])
+      k.box(C.beam, -0.116 * Math.sin(a), dialY + 0.116 * Math.cos(a), d / 2 + 0.11, 0.042, 0.266, 0.026, { rz: a })
+    for (const side of [-1, 1])
+      k.box(C.beam, side * w / 4, base + wall + 0.66, d / 2 + 0.042, 2.29, 0.136, 0.11, { rz: -side * 0.68 })
     // A freestanding notice board in front of the house, under its own little roof.
     const bx = w / 2 - 0.45,
       bz = d / 2 + 0.85,
@@ -1091,17 +1177,6 @@ function storage(k: Kit, w: number, d: number) {
       k.box(0x91412f, s * ((half - bx) / 2), top + lowRise + upRise / 2, 0, len2 + 0.04, 0.08, d + 0.4, {
         rz: -s * upper,
       })
-      for (let i = 0; i < 3; i++)
-        k.box(
-          0x3b322c,
-          s * ((half - bx) / 2),
-          top + lowRise + upRise / 2 + 0.06,
-          -d / 2 + (i + 0.5) * ((d + 0.4) / 3) - 0.2,
-          len2,
-          0.03,
-          0.05,
-          { rz: -s * upper },
-        )
     }
     const upRise = (half - bx) * Math.tan(upper)
     const wallX = w / 2 - 0.03
@@ -1116,6 +1191,17 @@ function storage(k: Kit, w: number, d: number) {
       [-wallX, atWall],
     ]
     for (const z of [-d / 2 + 0.04, d / 2 - 0.04]) k.polygon(barn, outline, 0.08, 0, top, z)
+    // Weathered ridge cap and white bargeboards framing the hay loft.
+    k.box(0x57362a, 0, top + lowRise + upRise + 0.036, 0, 0.164, 0.154, d + 0.47)
+    for (const side of [-1, 1]) {
+      k.box(0xefcea0, side * (half - bx / 2), top + lowRise / 2, d / 2 + 0.232,
+        bx / Math.cos(lower), 0.089, 0.055, { rz: -side * lower })
+      k.box(0xefcea0, side * (half - bx) / 2, top + lowRise + upRise / 2, d / 2 + 0.232,
+        (half - bx) / Math.cos(upper), 0.089, 0.055, { rz: -side * upper })
+      for (let j = 0; j < 3; j++)
+        k.box(0x654139, side * (half - bx) / 2, top + lowRise + upRise / 2 + 0.077,
+          (j - 1) * 1.22, (half - bx) / Math.cos(upper), 0.042, 0.047, { rz: -side * upper })
+    }
     // Hay door and a hoist beam with rope and hook.
     k.box(0x4e2419, 0, top + lowRise * 0.6, d / 2 + 0.01, 0.6, 0.55, 0.04)
     k.box(C.beam, 0, top + lowRise + upRise - 0.15, d / 2 + 0.4, 0.14, 0.14, 1.0)
@@ -1218,6 +1304,13 @@ function hatchery(k: Kit, w: number, d: number) {
           { rz: -s * pitch },
         )
       }
+    }
+    // Tied bundles over the ridge and uneven straw ends at the lower edge.
+    for (let j = 0; j < 12; j++) {
+      const z = sz + (j - 5.5) * 0.151
+      k.cyl(j % 3 ? C.straw : C.log, 0, rise + 0.099, z, 0.148, 0.148, 'z')
+      for (const side of [-1, 1])
+        k.box(j % 2 ? C.straw : C.thatch, side * 1.026, 0.17, z, 0.34 + 0.15 * hash(j), 0.088, 0.13, { rz: -side * pitch })
     }
     // Exposed gable, pegged cross-tie and raised straw bindings.
     for (const side of [-1, 1]) {
@@ -1399,6 +1492,12 @@ function clinic(k: Kit, w: number, d: number) {
           0.058, h, 0.05, { rz: -side * 0.42, ry: i })
       if (i % 2 === 0) k.cyl(i % 3 ? 0xc189be : 0xf3cb69, x, 0.28 + h, z, 0.041, 0.082, 'y', { seg: 5 })
     }
+    // Enamel first-aid marker fixed to the roof, readable from the path.
+    const panel = slab + wall + 0.245
+    k.box(0x233d44, 1.39, panel, -0.34, 0.91, 0.071, 0.92, { rx: 0.06, surface: 'metal' })
+    for (const dir of [true, false])
+      k.box(0x7de9bf, 1.39, panel + 0.046, -0.34, dir ? 0.181 : 0.65, 0.037, dir ? 0.65 : 0.181,
+        { rx: 0.06, surface: 'glow' })
     // Lit portholes, a glowing cross over the door and the generator.
     for (const [x, z, ry] of [
       [-w / 2 + 0.9, d / 2 + 0.03, 0],
@@ -1491,6 +1590,12 @@ function observatory(k: Kit) {
     k.piece(rib, brass, 0, 2.25, 0, { ...metal, ry: -Math.PI / 2 - a })
   }
   k.cyl(brass, 0, 3.54, 0, 0.27, 0.12, 'y', metal)
+  // A band of enamel star studs follows the upper dome.
+  for (let i = 1; i < 16; i++) {
+    const a = i * Math.PI / 8
+    k.piece(new THREE.OctahedronGeometry(i % 4 ? 0.058 : 0.112), i % 4 ? 0xffda82 : heart,
+      1.15 * Math.sin(a), 3.26, 1.15 * Math.cos(a), glow)
+  }
   if (!k.stage(4)) return
   // The barrel points through the southern slit. Mounts share the same axis.
   const tube = (color: number, t: number, r: number, length: number, lit = false) => {

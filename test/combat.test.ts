@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CLEAR_RADIUS, CombatSim, expeditionXp, type InputFrame, type WeaponId } from '../src/combat.ts'
+import { CombatSim, expeditionXp, type InputFrame, type WeaponId } from '../src/combat.ts'
 
 const idle: InputFrame = { moveX: 0, moveY: 0, aimX: 1, aimY: 0, attack: false }
 
@@ -700,7 +700,7 @@ test('camp stays peaceful without a deadline, objectives, checkpoints or automat
   assert.ok(!sim.enemies.some((enemy) => enemy.active))
 })
 
-test('walking out gives four quiet seconds each trip, with free movement all the way to the field rim', () => {
+test('walking out stays safe on each trip, with free movement all the way to the field rim', () => {
   const sim = new CombatSim({ perimeter: true })
   const outbound = { ...idle, moveX: 1, moveY: 1 }
   advance(sim, 100, outbound)
@@ -710,26 +710,25 @@ test('walking out gives four quiet seconds each trip, with free movement all the
   advance(sim, 239, outbound)
   assert.ok(Math.abs(Math.hypot(sim.player.x, sim.player.y) - 27) < 1e-6)
   assert.ok(!sim.enemies.some((e) => e.active))
-  sim.step(idle)
-  const foe = sim.enemies.find((e) => e.active)
-  assert.ok(foe)
-  assert.ok(Math.hypot(foe.x - sim.player.x, foe.y - sim.player.y) > 4)
+  advance(sim, 60 * 45)
+  assert.equal(sim.enemyCount, 0)
   advance(sim, 200, { ...idle, moveX: -1, moveY: -1 })
   assert.equal(sim.inCamp, true)
   assert.ok(!sim.enemies.some((e) => e.active || e.telegraph > 0))
   advance(sim, 240, outbound)
   assert.equal(sim.inCamp, false)
   assert.ok(!sim.enemies.some((e) => e.active))
-  advance(sim, 100)
-  assert.ok(sim.enemies.some((e) => e.active))
+  advance(sim, 600)
+  assert.equal(sim.enemyCount, 0)
 })
 
-test('perimeter threats stay outside the camp circle, even on knockback and after a surge', () => {
+test('injected perimeter threats stay outside the camp circle, even on knockback and after a surge', () => {
   const sim = new CombatSim({ perimeter: true, seed: 33, maxHealth: 9999, duration: 5 })
   sim.player.x = 12
   const [manual] = levelUp(sim)
   assert.ok(sim.chooseCard(manual.id))
   advance(sim, 240)
+  sim['spawnEnemy']('grunt', 6)
   const foe = sim.enemies.find((e) => e.active)
   assert.ok(foe)
   Object.assign(foe, { x: 12.2, y: 0, knockX: -30 })
@@ -751,7 +750,7 @@ test('perimeter threats stay outside the camp circle, even on knockback and afte
     }
   }
   assert.ok(attacks > 0)
-  assert.ok(threats > 1 && threats <= 6)
+  assert.equal(threats, 1)
   assert.equal(sim.rift, null)
   assert.equal(sim.status, 'active')
   sim.player.x = 11.5
@@ -764,24 +763,19 @@ test('perimeter threats stay outside the camp circle, even on knockback and afte
   assert.equal(sim.player.health, health)
 })
 
-test('the ground right outside the camp stays clear, while the field beyond keeps its fights', () => {
+test('even a one-health gatherer can explore the entire forest without farming combat loot', () => {
   for (const seed of [3, 11, 33]) {
-    // Liv waits just outside the gate, then walks out into the supply field.
-    const sim = new CombatSim({ perimeter: true, seed, maxHealth: 1e6 })
-    sim.player.y = -12.6
-    let seen = 0
+    const sim = new CombatSim({ perimeter: true, seed, maxHealth: 1, duration: 3 })
     for (let tick = 0; tick < 70 * 60; tick++) {
-      if (sim.status === 'cards') sim.chooseCard(sim.cardChoices[0].id)
-      if (tick === 45 * 60) sim.player.y = -22
+      if (tick % 600 === 0) sim.player.y = -12.6 - tick / 300
       sim.step(idle)
-      for (const enemy of sim.enemies) {
-        if (!enemy.active) continue
-        seen++
-        assert.ok(Math.hypot(enemy.x, enemy.y) - enemy.radius >= CLEAR_RADIUS - 1e-6, 'warden at the camp')
-      }
+      assert.equal(sim.enemyCount, 0)
+      assert.equal(sim.status, 'active')
     }
-    assert.ok(seen > 0)
-    assert.ok(sim.player.health < sim.player.maxHealth, 'the field beyond still fights')
+    assert.equal(sim.player.health, sim.player.maxHealth)
+    assert.equal(sim.xp, 0)
+    assert.equal(sim.kills, 0)
+    assert.ok(Object.values(sim.securedLoot).every(n => !n))
   }
 })
 
@@ -789,6 +783,7 @@ test('returning to camp cancels incoming shots, telegraphs and delayed specials 
   const sim = new CombatSim({ perimeter: true })
   sim.player.x = 14
   advance(sim, 241)
+  sim['spawnEnemy']('shooter', 6)
   const foe = sim.enemies.find((e) => e.active)
   assert.ok(foe)
   Object.assign(foe, { x: 20, y: 0, kind: 'shooter', telegraph: 0.01 })
@@ -807,36 +802,6 @@ test('returning to camp cancels incoming shots, telegraphs and delayed specials 
   }
   assert.equal(sim.kills, 0)
   assert.equal(sim.xp, 0)
-})
-
-test('perimeter fights can end in defeat or yield normal loot and level choices', () => {
-  const idleTrip = new CombatSim({ perimeter: true, maxHealth: 1, duration: 3 })
-  idleTrip.player.y = -20
-  advance(idleTrip, 20 * 60)
-  assert.equal(idleTrip.status, 'dead')
-  assert.equal(idleTrip.endReason, 'defeat')
-
-  // A full first level takes about ten wardens, so stand long enough to earn it.
-  const sim = new CombatSim({ perimeter: true, damageMultiplier: 3, maxHealth: 400, seed: 9 })
-  sim.player.y = -20
-  let leveled = false
-  for (let tick = 0; tick < 60 * 60; tick++) {
-    const e = sim.enemies.find((entry) => entry.active)
-    sim.step({
-      ...idle,
-      attack: Boolean(e),
-      aimX: e ? e.x - sim.player.x : 1,
-      aimY: e ? e.y - sim.player.y : 0,
-    })
-    if (sim.status === 'cards') {
-      assert.equal(sim.cardChoices[0].id, 'pistol')
-      assert.ok(sim.chooseCard(sim.cardChoices[2].id))
-      leveled = true
-    }
-    if (leveled && Object.values(sim.securedLoot).some((n) => n > 0)) break
-  }
-  assert.ok(leveled)
-  assert.ok(sim.kills >= 2 && Object.values(sim.securedLoot).some((n) => n > 0))
 })
 
 test('the pursuit is a playable katana encounter along all 44 metres of the trail, with a tutorial safety net', () => {

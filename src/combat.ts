@@ -1555,7 +1555,6 @@ export const CAMP_RADIUS = 11.5
 // supply field beyond it, out to FIELD_RADIUS, is where the fighting happens.
 export const CLEAR_RADIUS = CAMP_RADIUS + 6
 export const FIELD_RADIUS = 27
-const FIELD_GRACE_TICKS = 4 * 60
 // Campaign pacing. Each passage stays sealed until enough wardens fall, so a
 // sector lasts a few minutes of fighting instead of a sprint between markers.
 // A player who survives but kills slowly is never stuck: the seal also breaks
@@ -2176,7 +2175,7 @@ export class CombatSim {
   private readonly activeProjectiles: Projectile[] = []
   private readonly activePickups: Pickup[] = []
   private spawnTimer = 0
-  private fieldTicks = 0
+  private awayFromHearth = false
   private nextTrainingWindup = 0
   private nextGlassVolley = 0
 
@@ -7047,8 +7046,8 @@ export class CombatSim {
   private updatePerimeter(): boolean {
     if (this.inCamp) {
       this.dodgeWindow = this.counterTimer = this.focusTicks = 0
-      if (this.fieldTicks === 0) return false
-      this.fieldTicks = 0
+      if (!this.awayFromHearth) return false
+      this.awayFromHearth = false
       this.spawnTimer = 0
       this.stabTick = 0
       this.clearForms()
@@ -7059,17 +7058,9 @@ export class CombatSim {
       return false
     }
 
-    this.fieldTicks++
-    if (this.fieldTicks <= FIELD_GRACE_TICKS) return false
-    const seconds = (this.fieldTicks - FIELD_GRACE_TICKS) * STEP
-    const cap = Math.min(6, 3 + Math.floor(seconds / 12))
-    this.spawnTimer -= STEP
-    if (this.spawnTimer <= 0 && this.activeEnemies.length < cap) {
-      const roll = this.random()
-      const kind = seconds > 20 && roll < 0.08 ? 'wing' : seconds > 8 && roll < 0.22 ? 'shooter' : 'grunt'
-      this.spawnEnemy(kind, 5.5 + this.random() * 2.5)
-      this.spawnTimer = Math.max(1.8, 2.8 - seconds / 60)
-    }
+    // The woodland is for gathering. Keep manual tools and the homecoming
+    // cleanup, but never start a wave or feed expedition rewards here.
+    this.awayFromHearth = true
     return true
   }
 
@@ -11673,8 +11664,6 @@ export class CombatSim {
       }
   }
 
-  // Supply runs around the hideout meet a handful of wardens at a time, so their
-  // levels cost half as much as on a campaign map.
   trackedPair?: string
   private levelCost(earned: number) {
     if (this.route && this.stage === 1 && this.profileRun && !this.perimeter && earned < 2) return earned ? 160 : 30

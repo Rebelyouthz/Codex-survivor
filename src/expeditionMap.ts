@@ -1,6 +1,6 @@
-import { BROOK, BRIDGES, MILL, bankZ, brookApproach, deckWidth, deckLength } from './campBrook.ts'
+import { BROOK, BRIDGES, MILL, bankZ, deckWidth, deckLength } from './campBrook.ts'
 import type { SurveyCover } from './world.ts'
-import { CAMP_PATHS, PLOTS, SKILL_SPOT, RELIQUARY_SPOT } from './campLayout.ts'
+import { campApproach, CAMP_PATHS, PLOTS, SKILL_SPOT, RELIQUARY_SPOT } from './campLayout.ts'
 import { recipeRoute } from './recipeRoute.ts'
 import type { ItemKind } from './progression.ts'
 import { gate, seals } from './paths.ts'
@@ -275,11 +275,12 @@ export function drawSurvey(
     ctx.beginPath()
     ctx.moveTo(x(p), y(p))
     if (sim.inCamp) {
-      const first = brookApproach(p, target)
-      if (first !== target) {
-        ctx.lineTo(x(first), y(first))
-        const last = brookApproach(first, target)
-        if (last !== target) ctx.lineTo(x(last), y(last))
+      let step: Point = p
+      for (let i = 0; i < 32; i++) {
+        const next = campApproach(step, target)
+        if (next === target || next === step) break
+        ctx.lineTo(x(next), y(next))
+        step = next
       }
     }
     ctx.lineTo(x(target), y(target))

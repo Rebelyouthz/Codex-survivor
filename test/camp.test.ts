@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { PLOTS, doorstep, keepOut, SPAWN, RELIQUARY_SPOT, SKILL_SPOT, WEST_GATE, CAMP_PATHS } from '../src/campLayout.ts'
+import { PLOTS, doorstep, keepOut, SPAWN, RELIQUARY_SPOT, SKILL_SPOT, WEST_GATE, TRADE_POST, campApproach, CAMP_PATHS } from '../src/campLayout.ts'
 import { pathDistance } from '../src/routeView.ts'
 import { bridgeHeight } from '../src/campBrook.ts'
 import { sites } from '../src/field.ts'
@@ -143,5 +143,20 @@ test('the 13 surveyed paths stay on worn ground and clear the water and building
       }
     }
     if (index === 0) assert.ok(Math.abs(length - 8.637) < 0.001)
+  }
+})
+
+test('following the map turns connects all village doors, the bridge and the merchant road', () => {
+  const points = [SPAWN, TRADE_POST, SKILL_SPOT, RELIQUARY_SPOT, ...Object.values(sites).map(([x, y]) => ({ x, y }))]
+  for (const start of points) for (const goal of points) {
+    const p = { ...start }
+    for (let i = 0; i < 900 && Math.hypot(p.x - goal.x, p.y - goal.y) > 0.06; i++) {
+      const turn = campApproach(p, goal)
+      const dir = Math.atan2(turn.y - p.y, turn.x - p.x)
+      p.x += Math.cos(dir) * 0.05
+      p.y += Math.sin(dir) * 0.05
+      keepOut(p, () => 4)
+    }
+    assert.ok(Math.hypot(p.x - goal.x, p.y - goal.y) <= 0.06, JSON.stringify({ start, goal, p }))
   }
 })

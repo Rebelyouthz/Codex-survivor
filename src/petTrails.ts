@@ -19,7 +19,7 @@ export function meadow(x: number, y: number) {
 export type Stop = readonly [number, number]
 const candidates: Stop[] = [
   plotPoint(PLOTS.hatchery, -0.68, PLOTS.hatchery.depth / 2 + 0.95),
-  [-2, 3.8],
+  [-3.61, 4.32],
   [0.8, 4.7],
   [2.5, 2.1],
   [-3.4, 0.7],
@@ -28,11 +28,10 @@ const candidates: Stop[] = [
   [2.6, 0.15],
   [4.8, 0.7],
   [5.3, -1.4],
-  [-4.6, 2.3],
+  [-5.21, 3.1],
   [-1.85, -0.75],
   [1.9, -1.6],
   [0.3, -1.87],
-  [-3.6, -5.7],
   [-0.7, -5.8],
   [0.6, -6.3],
   ...BRIDGES.flatMap(

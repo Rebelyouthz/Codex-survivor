@@ -1,6 +1,6 @@
 import { WeaveTree, atWeave } from './weaveTree.ts'
 import { SKILL_SPOT } from './campLayout.ts'
-import { brookApproach } from './campBrook.ts'
+import { campApproach } from './campLayout.ts'
 import { DEPARTURE, atDeparture, CampWayfinding, type CampDestination } from './campWayfinding.ts'
 import './campWayfinding.css'
 import { prepared } from './progression.ts'
@@ -2728,8 +2728,8 @@ function updateHud(): void {
     hide(element('charge-hud'), sim.inCamp)
     changeText('clock', sim.inCamp ? 'Chalk Quarry' : time)
     changeText('phase', sim.inCamp ? 'CAMP · ' + world.campPhase : 'SUPPLY RUN')
-    changeText('hud-chapter', sim.inCamp ? 'THE HIDEOUT' : 'BEYOND THE RING')
-    changeText('hud-place', sim.inCamp ? 'Chalk Quarry' : "Warden's Woods")
+    changeText('hud-chapter', sim.inCamp ? 'THE HIDEOUT' : 'FOREST TRAIL')
+    changeText('hud-place', sim.inCamp ? 'Chalk Quarry' : "Quarry Woods")
     guideHome(player)
   } else
     goalPoint = test
@@ -5012,7 +5012,7 @@ function guideHome(p: Location) {
   goalPoint = goal.chapter === 'NEXT EXPEDITION' ? DEPARTURE : goal.trader ? TRADE_POST : goal.node
   const near = goalPoint === DEPARTURE ? atDeparture(p) :
     goalPoint && Math.hypot(goalPoint.x - p.x, goalPoint.y - p.y) < (goal.trader ? 2.4 : 2.05)
-  const routeHint = sim?.inCamp ? 'Follow the arrow' : goal.node && !isResource(goal.node) ? 'Back to camp' : 'Beyond the shield'
+  const routeHint = sim?.inCamp ? 'Follow the arrow' : goal.node && !isResource(goal.node) ? 'Back to camp' : 'In the woods'
   // On phones the chapter is hidden. Keep the chosen house in the visible action.
   changeText('objective-kind', trackedBuilding ? 'TRACKED BUILD' : goal.chapter)
   changeText('objective', trackedBuilding ? BUILDINGS[trackedBuilding].label + ' · ' + goal.title : goal.title)
@@ -5036,7 +5036,7 @@ function pointToGoal(p: Location) {
     !t || !!sim?.guardian?.cinematic || (t === sim?.guardian?.foe && distance < 10) || distance < (t === DEPARTURE ? DEPARTURE.reach : t === SKILL_SPOT ? SKILL_SPOT.reach : 1.65) || !!modalKind || claiming || panelOpen
   if (marker.hidden !== hidden) marker.hidden = hidden
   if (hidden || !t) return
-  const next = sim?.inCamp ? brookApproach(p, t) : t
+  const next = sim?.inCamp ? campApproach(p, t) : t
   const angle = Math.atan2(next.x - p.x, (p.y - next.y) * 0.87)
   projected.set(p.x, 0.82, p.y).project(camera)
   const radius = Math.min(84, canvasHeight * 0.128, canvasWidth * 0.2)
@@ -5554,7 +5554,7 @@ function frame(now: number): void {
           avoidBuildings(active.player)
           if (wasHome !== active.inCamp) {
             inputTime = -Infinity
-            audio.signal(active.inCamp ? 2 : 3)
+            if (active.inCamp) audio.signal(2)
             if (active.inCamp && active.timberHits) {
               try {
                 if (progression.bankTimber(active.timberHits)) active.timberHits = 0
@@ -5573,7 +5573,7 @@ function frame(now: number): void {
               haul = {}
               rewardScreen('Loot brought home', goods)
             }
-            toast(active.inCamp ? 'Inside the shield ring' : 'Supply run · Wardens incoming')
+            toast(active.inCamp ? 'Welcome home' : 'Quiet woods · Gather supplies')
           }
         }
         world.contact(active.player.x, active.player.y, Math.hypot(input.moveX, input.moveY))

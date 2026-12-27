@@ -332,7 +332,7 @@ function* groundMesh(theme: Theme, random: () => number): Work<THREE.Mesh<THREE.
   const highlight = base.clone().lerp(new THREE.Color(theme.stone), 0.59)
   const low = base.clone().lerp(new THREE.Color(theme.sky), 0.72)
   const tint = new THREE.Color()
-  const soil = new THREE.Color(camp ? 0x99774e : 0x927c61)
+  const soil = new THREE.Color(camp ? 0x956941 : 0x927c61)
   const fern = new THREE.Color(camp ? 0x526637 : 0x6a7645)
   const burnt = new THREE.Color(0x302a2a)
   for (let i = 0; i < position.count; i++) {
@@ -345,7 +345,7 @@ function* groundMesh(theme: Theme, random: () => number): Work<THREE.Mesh<THREE.
       const meander = Math.sin(z * 2 + x * 1.5) * Math.cos(x * 0.8 - z * 1.8)
       const verge = pathDistance(x, z, camp) + meander * 0.27 + (random() - 0.5) * 0.35
       const track = camp
-        ? 1 - THREE.MathUtils.smoothstep(verge, 0.34, 1.33)
+        ? 1 - THREE.MathUtils.smoothstep(verge, 0.24, 1.06)
         : 1 - THREE.MathUtils.smoothstep(verge, 0.55, 2.2)
       const shade = camp ? 1 - THREE.MathUtils.smoothstep(distance, CAMP_RADIUS - 1, CAMP_RADIUS + 2.5) : 0
       tint
@@ -1175,7 +1175,7 @@ export class World {
       const plot = name === 'hearth' ? undefined : PLOTS[name]
       const { group } = buildStructure(name, stage, plot?.width, plot?.depth, training)
       if (plot) {
-        group.position.set(plot.x, 0, plot.z)
+        group.position.set(plot.x, group.position.y, plot.z)
         // Three.js turns about +y, the opposite sign from the x/z survey.
         group.rotation.y = -plot.angle
       }
@@ -1903,14 +1903,23 @@ export class World {
       // Frame the paths between houses. Keep the centre and the bridge sightline open.
       [-11.26, -1.42],
       [-9.74, 2.55],
-      [-4.34, 2.19],
+      [-4.68, 3.13],
       [-4.39, -11.54],
-      [-7.76, 8.44],
+      [-8.26, 8.85],
       [-0.88, 10.2],
       [3.78, 10.73],
       [11.24, 3.73],
-      [10.23, -3.49],
-      [3.16, -10.16],
+      [11.02, -3.85],
+      [2.36, -10.82],
+      [-5.47, -8.13],
+      [-5.86, -9.36],
+      [-11.87, 4.12],
+      [-11.74, -7.55],
+      [7.6, 8.24],
+      [9.08, 6.72],
+      [1.01, 11.6],
+      [12.26, 1.29],
+      [-2.33, -12.98],
     ]
     const count = 188
     const trunks = new THREE.InstancedMesh(
@@ -2140,7 +2149,7 @@ export class World {
         : pathDistance(x, z, camp)
       const patch = Math.sin(x * 1.82 + z * 0.8) * Math.sin(z * 2.31 - x * 0.28)
       const edge = THREE.MathUtils.smoothstep(path + patch * 0.48, 0.58, 2.27)
-      if (camp && Math.hypot(x - DEPARTURE.x, z - DEPARTURE.y) < 1.07) continue
+      if (camp && (nearBrook(x, z, 0.26) || Math.hypot(x - DEPARTURE.x, z - DEPARTURE.y) < 1.07)) continue
       if (chip < gravel.count && path < 1.83 && random() < 0.46) {
         const size = 0.035 + random() ** 2 * 0.18
         dummy.position.set(x, -0.02, z)
@@ -2152,7 +2161,6 @@ export class World {
       }
       if (wood && Math.hypot(x + 3, z + 9.5) < 2.6) continue
       if (!camp && !wood && (Math.abs(z - streamZ(x)) < 1.36 || Math.hypot(x, z - TRAIL.capsule.y) < 1.9)) continue
-      if (camp && nearBrook(x, z, 0.26)) continue
       if (camp && Math.hypot(x - TRADE_POST.x, z - TRADE_POST.y) < 2.3) continue
       if (camp && Math.hypot(x - RELIQUARY.x, z - RELIQUARY.z) < 1.15) continue
       if (edge < 0.14 && random() > 0.14) continue
@@ -2217,8 +2225,8 @@ export class World {
     this.lamp(theme.glow, 34, 15, 0, 1.9, 0)
   }
 
-  private waterSurface(geometry: THREE.PlaneGeometry, kind: 'lake' | 'brook' | 'cascade' | 'falls') {
-    const waterfall = kind === 'cascade' || kind === 'falls'
+  private waterSurface(geometry: THREE.PlaneGeometry, kind: 'lake' | 'brook' | 'cascade') {
+    const waterfall = kind === 'cascade'
     const material = new THREE.ShaderMaterial({
       uniforms: {
         day: { value: 1 }, sun: { value: 0 }, time: { value: 0 },
@@ -2291,17 +2299,13 @@ export class World {
             vec2 p = (uv-.5)*vec2(10.5,3.6);
             float turbulence = wave(p*vec2(2.6,7.)+vec2(time*.31,time*.53));
             float ripple = wave(p*vec2(6.,19.)-vec2(time*.4,time*1.23));
-            float d = length(vec2(max(0.,abs(p.x)-.87),p.y-.99));
-            float surge = .5+.5*cos(d*19.-time*6.+turbulence*4.);
-            float foam = 1.-smoothstep(.21,.89,d-.42*(turbulence-.5));
             float reflection = 1.-smoothstep(.0,.21,abs(uv.x-.51-sun*.32+.19*(turbulence-.5)));
             float sky = smoothstep(.1,.94,uv.y+.21*(ripple-.5));
             water = mix(vec3(.04,.21,.23),vec3(.20,.44,.49),sky);
-            water += vec3(.06,.13,.14)*(surge*.56+turbulence);
+            water += vec3(.06,.13,.14)*turbulence;
             water += vec3(.98,.77,.50)*pow(ripple,4.)*reflection*day;
-            water = mix(water,vec3(.79,.92,.89),foam*(.42+.5*ripple)+.14*surge*exp(-d));
             float bank = length((uv-.5)*2.)+.07*(turbulence-.5);
-            alpha = (.79+.17*foam)*(1.-smoothstep(.84,1.,bank));
+            alpha = .84*(1.-smoothstep(.84,1.,bank));
           }
           water *= mix(vec3(.24,.37,.52),vec3(1.),day);
           gl_FragColor = vec4(water,alpha);
@@ -2321,14 +2325,13 @@ export class World {
 
   private hideout(theme: Theme, random: () => number) {
     const stone = this.stoneMaterial(theme)
-    // The falls frame the northern edge, beyond the playable forest floor.
+    // The still trout pond sits below the northern rocks. The village spring feeds the brook.
     for (let i = 0; i < 11; i++) {
       const x = -10 + i * 1.7
       const z = -FIELD_RADIUS - 5 + Math.cos(i * 0.46) * 0.8
       const height = i === 6 ? 5.4 : 2.7 + random() * 4
       this.rock(stone, 812 + i, x, z, 2.64, height, 3.7, random() * 6.28, -0.5)
     }
-    this.waterSurface(new THREE.PlaneGeometry(3.2, 5.3).rotateX(-0.1).translate(0.2, 2.6, -FIELD_RADIUS - 2.5), 'falls')
     this.waterSurface(new THREE.PlaneGeometry(10.5, 3.6).rotateX(-Math.PI / 2).translate(0.2, 0.073, -FIELD_RADIUS - 1.51), 'lake')
     this.waterSurface(brookSurface(), 'brook')
     this.waterSurface(fallSurface(), 'cascade')
