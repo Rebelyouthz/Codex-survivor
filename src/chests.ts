@@ -1,5 +1,7 @@
 import {
   artifactGate,
+  artifactLoadout,
+  type Coffer,
   chestSupplies,
   fieldEffects,
   artifactPlaces,
@@ -243,7 +245,7 @@ function machine(desk: ChestDesk) {
   const how = make('ol', 'machine-how')
   for (const [icon, text] of [
     ['token', 'One token, three wheels'],
-    ['artifact-2', 'Keep one of the three'],
+    ['relic-case', 'Keep one of the three'],
     ['rarity', 'Two alike, one grade up. Three, two up'],
   ] as const) {
     const step = make('li')
@@ -264,6 +266,121 @@ function machine(desk: ChestDesk) {
   return view
 }
 
+type Change = { label: string; value: string; direction: number }
+
+/** Preview only the contribution from artifacts, including both set thresholds.
+ * Compute the two loadouts through the same functions that assemble a run. */
+export function artifactChanges(box: Coffer, level: number, id: number, outgoing?: number) {
+  const equipped = artifactLoadout(box, level, id, outgoing)
+  if (!equipped) return
+  const proposed = { ...box, equipped }
+  const a = attunement(box), b = attunement(proposed)
+  const rows: Change[] = []
+  function delta(label: string, change: number, unit = '') {
+    const n = Math.round(change * 100) / 100
+    if (n) rows.push({ label, value: (n > 0 ? '+' : '−') + Math.abs(n) + unit, direction: Math.sign(n) })
+  }
+  delta('Max HP', b.health - a.health)
+  delta('Damage', (b.damage - a.damage) * 100, '%')
+  delta('Movement', b.speed - a.speed)
+  delta('Attack rate', (b.rate - a.rate) * 100, '%')
+  for (const [family, old] of a.counts.entries()) {
+    const count = b.counts[family]!
+    if ((old >= 2) !== (count >= 2))
+      rows.push({ label: artifacts[family*2]![1] + ' pair', value: count >= 2 ? 'Active' : 'Lost', direction: count - old })
+    if ((old >= 3) !== (count >= 3))
+      rows.push({ label: attuned[family]!.name, value: count >= 3 ? 'Active' : 'Lost', direction: count - old })
+  }
+  const prev = relicPower(box), lead = relicPower(proposed)
+  if (prev?.feat !== lead?.feat)
+    rows.push({ label: 'First slot', value: lead ? FEATS[lead.feat].name : 'Empty', direction: lead ? 0 : -1 })
+  if (lead) {
+    const changed = !prev || prev.feat !== lead.feat
+    const cooldown = Math.round(FEATS[lead.feat].recharge / lead.haste)
+    const previous = prev && Math.round(FEATS[prev.feat].recharge / prev.haste)
+    if (changed || prev.might !== lead.might)
+      rows.push({label:'Power', value:Math.round(lead.might*100) + '%', direction:changed ? 0 : lead.might - prev.might})
+    if (changed || prev.area !== lead.area)
+      rows.push({label:'Reach', value:Math.round(lead.area*100) + '%', direction:changed ? 0 : lead.area - prev.area})
+    if (changed || previous !== cooldown)
+      rows.push({label:'Charge time', value:cooldown + ' s', direction:changed ? 0 : previous! - cooldown})
+    if (prev?.ready !== lead.ready && (prev || lead.ready))
+      rows.push({label:'Start charged', value:lead.ready ? 'Yes' : 'No', direction:lead.ready ? 1 : -1})
+  }
+  return rows
+}
+
+// Small positive bonuses round to the same value at some ranks. Show
+// only the actual gain and the power the piece would have in slot one.
+export function temperPreview(box: Coffer, id: number, level: number, outgoing?: number) {
+  const rank = box.ranks[id]
+  if (!rank || rank >= 24 || level < artifactGate) return
+  const rest = box.equipped.filter(other => other !== id && other !== outgoing).slice(0, placesAt(level) - 1)
+  const next = { ...box, ranks: box.ranks.slice(), equipped: [id, ...rest] }
+  const now = relicPower(next)!
+  next.ranks[id] = rank + 1
+  const then = relicPower(next)!
+  const lines = []
+  if (describeArtifact(id,rank) !== describeArtifact(id,rank + 1))
+    lines.push(describeArtifact(id,rank + 1))
+  lines.push('In slot 1 · ' + Math.round(100 * now.might) + ' → ' + Math.round(100 * then.might) + '% power')
+  if (then.ready && !now.ready) lines.push('Start charged')
+  return lines.join(' · ')
+}
+
+function artifactFit(desk: ChestDesk, id: number, card: HTMLElement) {
+  const { game } = desk
+  const { coffer: box, hero } = game.state
+  const worn = box.equipped.includes(id)
+  const full = !worn && box.equipped.length >= placesAt(hero.level)
+  // Default to the last socket, keeping the lead power in its place.
+  let outgoing = full ? box.equipped.at(-1) : undefined
+  const bind = desk.action('bind-' + id, worn ? 'Take off' : 'Wear',
+    () => game.equipArtifact(id, outgoing), false, 'Loadout saved.')
+  if (worn) bind.classList.add('hideout-secondary')
+  const preview = make('section','relic-fit')
+  const summary = make('div','relic-deltas')
+  const choices = make('div','relic-choices')
+  const rank = box.ranks[id]
+  const next = rank < 24 && game.buildInfo('forge').completed ? make('p', 'relic-next') : undefined
+  if (next) card.querySelector('.relic-words')!.append(next)
+  function refresh() {
+    if (next) next.replaceChildren(make('i', 'bench-arrow'), 'Lv ' + (rank + 1) + ' · ' + temperPreview(box, id, hero.level, outgoing))
+    const changes = artifactChanges(box, hero.level, id, outgoing)
+    bind.disabled = !changes
+    if (outgoing !== undefined) {
+      bind.textContent = 'Replace ' + artifacts[outgoing]![0]
+      Array.from(choices.children).forEach((el,i) => el.setAttribute('aria-pressed',String(box.equipped[i] === outgoing)))
+    }
+    summary.replaceChildren()
+    for (const { label, value, direction } of changes ?? []) {
+      const row = make('span',direction > 0 ? 'gain' : direction < 0 ? 'loss' : '')
+      row.append(make('span','',label),make('strong','',value))
+      summary.append(row)
+    }
+    if (!changes?.length) summary.append('No stat change')
+  }
+  if (full) {
+    choices.setAttribute('role','group')
+    choices.setAttribute('aria-label','Choose an artifact to replace')
+    for (const [i,old] of box.equipped.entries()) {
+      const button = pick('relic-choice',old === outgoing,artifacts[old]![0],() => {
+        outgoing = old
+        refresh()
+      })
+      button.append(desk.icon('artifact-'+old,'relic-icon'),make('span','',(i+1)+' · '+artifacts[old]![0]))
+      choices.append(button)
+    }
+    preview.append(make('b','','Replace which artifact?'),choices)
+  }
+  summary.setAttribute('aria-live','polite')
+  summary.setAttribute('aria-atomic','true')
+  preview.append(make('b','',worn ? 'If removed' : 'Loadout change'),summary)
+  refresh()
+  card.append(preview)
+  return bind
+}
+
 function collection(desk: ChestDesk) {
   const { game, picked } = desk
   const { coffer: box, hero, resources } = game.state
@@ -271,14 +388,17 @@ function collection(desk: ChestDesk) {
   const { counts, power } = attunement(box)
   const view = make('section', 'case')
   const owned = box.ranks.filter(Boolean).length
-  view.append(heading(desk, 'Your artifacts', 'artifact-2', ['artifact-2', owned, 'of ' + artifacts.length]))
+  view.append(heading(desk, 'Your artifacts', 'relic-case', ['relic-case', owned, 'of ' + artifacts.length]))
 
   // What she carries. The first one lends her its power.
+  const shown = picked.artifact !== undefined && box.ranks[picked.artifact]
+    ? picked.artifact : box.equipped[0] ?? box.ranks.findIndex(Boolean)
   const worn = make('div', 'relic-places')
+  worn.style.setProperty('--open-places', String(places))
   artifactPlaces.slice(0, places).forEach((_, i) => {
     const id = box.equipped[i]
     const name = id === undefined ? 'Empty' : artifacts[id]![0]
-    const place = pick('relic-place', id !== undefined && id === picked.artifact, name, () => {
+    const place = pick('relic-place', id !== undefined && id === shown, name, () => {
       if (id !== undefined) picked.artifact = id
       desk.look()
     })
@@ -318,12 +438,10 @@ function collection(desk: ChestDesk) {
     view.append(make('p', 'hideout-muted', 'Open a sealed chest or spend a token to discover your first artifact.'))
     return view
   }
-  const shown = picked.artifact !== undefined && box.ranks[picked.artifact]
-    ? picked.artifact : box.equipped[0] ?? box.ranks.findIndex(Boolean)
   const rank = box.ranks[shown]!
   const family = familyOf(shown)
-  const card = make('div', 'relic-card' + (rank ? '' : ' bare'))
-  card.style.setProperty('--tint', rank ? GRADE_TINTS[gradeOf(rank)]! : '#7f9590')
+  const card = make('div', 'relic-card')
+  card.style.setProperty('--tint', GRADE_TINTS[gradeOf(rank)]!)
   const words = make('div', 'relic-words')
   const title = make('strong', '', artifacts[shown]![0])
   title.append(make('small', '', grades[gradeOf(rank)] + ' · level ' + rank + ' / 24'))
@@ -334,46 +452,32 @@ function collection(desk: ChestDesk) {
   )
   if (fieldEffects[shown]) words.append(make('p', '', fieldEffects[shown]))
   const buttons = make('div', 'chest-buttons')
-  if (rank) {
-    const bound = box.equipped.includes(shown)
-    const bind = desk.action(
-      'bind-' + shown,
-      bound ? 'Take off' : box.equipped.length >= places ? 'No place free' : 'Wear',
-      () => game.equipArtifact(shown),
-      !bound && box.equipped.length >= places,
-      'Loadout saved.',
+  card.append(desk.icon('artifact-' + shown, 'relic-big'), words)
+  const bound = box.equipped.includes(shown)
+  buttons.append(artifactFit(desk,shown,card))
+  if (bound && box.equipped[0] !== shown)
+    buttons.append(
+      desk.action(
+        'lead-' + shown,
+        'Put first',
+        () => game.leadArtifact(shown),
+        false,
+        FEATS[relicPowers[family]!.feat].name + ' is ready for the next run.',
+      ),
     )
-    if (bound) bind.classList.add('hideout-secondary')
-    buttons.append(bind)
-    if (bound && box.equipped[0] !== shown)
-      buttons.append(
-        desk.action(
-          'lead-' + shown,
-          'Put first',
-          () => game.leadArtifact(shown),
-          false,
-          FEATS[relicPowers[family]!.feat].name + ' is ready for the next run.',
-        ),
-      )
-    if (rank < 24) {
-      const forge = game.buildInfo('forge').completed
-      const essence = Math.ceil(rank / 4)
-      const raise = desk.action(
-        'temper-' + shown,
-        forge ? (rank % 4 === 0 ? 'Raise to ' + grades[gradeOf(rank) + 1] : 'Level up') : 'Build the Forge',
-        () => game.temperArtifact(shown),
-        !forge || resources.essence < essence || resources.scrap < 2,
-      )
-      raise.classList.add('hideout-secondary')
-      buttons.append(forge ? desk.priced(raise, { essence, scrap: 2 }) : raise)
-      if (forge) {
-        const next = make('p', 'relic-next')
-        next.append(make('i', 'bench-arrow'), describeArtifact(shown, rank + 1))
-        words.append(next)
-      }
-    }
+  if (rank < 24) {
+    const forge = game.buildInfo('forge').completed
+    const essence = Math.ceil(rank / 4)
+    const raise = desk.action(
+      'temper-' + shown,
+      forge ? (rank % 4 === 0 ? 'Raise to ' + grades[gradeOf(rank) + 1] : 'Level up') : 'Build the Forge',
+      () => game.temperArtifact(shown),
+      !forge || resources.essence < essence || resources.scrap < 2,
+    )
+    raise.classList.add('hideout-secondary')
+    buttons.append(forge ? desk.priced(raise, { essence, scrap: 2 }) : raise)
   }
-  card.append(desk.icon('artifact-' + shown, 'relic-big'), words, buttons)
+  card.append(buttons)
   view.append(card)
 
   // Reveal families as their first member is found, without leaking the others.

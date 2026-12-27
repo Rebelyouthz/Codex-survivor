@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { chestHolds, onTable, sealedShelf, untilMidnight } from '../src/chests.ts'
+import { artifactChanges, temperPreview, chestHolds, onTable, sealedShelf, untilMidnight } from '../src/chests.ts'
 import { rewardsSince } from '../src/story.ts'
 import { grades } from '../src/coffer.ts'
 import { deckOrder } from '../src/deck.ts'
@@ -83,4 +83,71 @@ test('every grade of chest, the cards and the machine have a picture of their ow
   assert.equal(new Set(pictures).size, pictures.length)
   assert.ok(!pictures.includes(lootIcon('unknown')))
   for (const svg of pictures) assert.doesNotMatch(svg, /undefined|NaN/)
+})
+
+test('swapping in place preserves the lead and includes lost pairs and awakened sets in the preview', () => {
+  const p = new Progression({hero:{level:14}, coffer:{
+    ranks: Array.from({length:18},(_,i) => [0,1,2,3,10].includes(i) ? 1 : 0), equipped:[0,1,2,3],
+  }})
+  const box = p.state.coffer
+  const old = JSON.stringify(box)
+  const changes = artifactChanges(box,14,10,2)!
+  const stat = (name:string) => changes.find(d => d.label===name)?.value
+  assert.equal(stat('Max HP'), '−28')
+  assert.equal(stat('Damage'), '+6%')
+  assert.equal(stat('Attack rate'), '+8%')
+  assert.equal(stat('Tide pair'), 'Lost')
+  assert.equal(stat('Wildfire'), 'Active')
+  assert.equal(JSON.stringify(p.state.coffer), old)
+  assert.equal(p.equipArtifact(10,2), true)
+  assert.equal(p.bonuses().power,'ember')
+  assert.deepEqual(p.state.coffer.equipped,[0,1,10,3])
+  assert.deepEqual(p.state.coffer.ranks, box.ranks)
+  assert.deepEqual(new Progression(p.state).state.coffer, p.state.coffer)
+})
+
+test('an artifact preview and a committed exchange both reject locked, duplicate and stale slots', () => {
+  const p = new Progression({hero:{level:4},coffer:{ranks:[1,2,4,0,1],equipped:[0,1]}})
+  const old = JSON.stringify(p.state)
+  for(const [next,oldId] of [[3,0],[1,1],[0,1],[2,4],[4,-1],[2,1.3],[-1,0],[Infinity,0]]) {
+    assert.equal(artifactChanges(p.state.coffer,4,next,oldId),undefined)
+    assert.equal(p.equipArtifact(next,oldId),false)
+  }
+  assert.equal(p.equipArtifact(2),false)
+  assert.equal(JSON.stringify(p.state),old)
+  assert.ok(artifactChanges(p.state.coffer,4,2,0)?.some(d=>d.label==='First slot'))
+  assert.ok(p.equipArtifact(2,0))
+  assert.equal(p.equipArtifact(4,0),false)
+  assert.deepEqual(p.state.coffer.equipped,[2,1])
+})
+
+test('a malformed save cannot equip future sockets, and keeps every earned rank', () => {
+  const coffer = {ranks:[2,4,1,3],equipped:[2,1,0,3]}
+  for (const [level,count] of [[1,0],[4,2],[8,3],[14,4]]) {
+    const p = new Progression({hero:{level},coffer})
+    assert.deepEqual(p.state.coffer.equipped,coffer.equipped.slice(0,count))
+    assert.deepEqual(p.state.coffer.ranks.slice(0,4),coffer.ranks)
+    if (!count) {
+      assert.equal(p.equipArtifact(1),false)
+      assert.equal(artifactChanges(p.state.coffer,level,0),undefined)
+      assert.equal(p.bonuses().damage,0)
+    }
+  }
+})
+
+test('tempering reports real slot-one growth through a rounded stat plateau and the Legendary threshold', () => {
+  const p = new Progression({hero:{level:14}, coffer:{
+    ranks: Array.from({length:18},(_,i) => i===10 ? 13 : 1), equipped:[0,1,2,3],
+  }})
+  const box = p.state.coffer
+  const before = JSON.stringify(box)
+  const gain = temperPreview(box,10,14)!
+  assert.match(gain,/In slot 1 · \d+ → \d+% power/)
+  assert.doesNotMatch(gain,/attack rate|damage|charged/)
+  assert.equal(temperPreview(box,10,14,2), gain)
+  assert.notEqual(temperPreview(box,10,14,1), gain, 'outgoing family member removes the triple multiplier')
+  assert.equal(temperPreview(box,10,1),undefined)
+  assert.equal(JSON.stringify(box),before)
+  assert.match(temperPreview({...box, ranks:[16]},0,14)!,/Start charged/)
+  assert.equal(temperPreview({...box, ranks:[24]},0,14),undefined)
 })

@@ -242,7 +242,7 @@
 /* Four places. The first one gives her its power. */
 .relic-places {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--open-places, 4), minmax(0, 1fr));
   gap: 6px;
 }
 .hideout-panel .relic-place {
@@ -314,10 +314,64 @@
   width: 84px;
   height: 84px;
 }
-.relic-card.bare .relic-big {
-  filter: grayscale(1);
-  opacity: 0.45;
+.relic-fit {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px solid #fff4da28;
+  font: 600 14px/1.25 var(--sans);
+  color: #d3e2df;
 }
+.relic-fit > b {
+  color: #f5d89d;
+  font: 700 13px/1.3 var(--sans);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.relic-choices, .relic-deltas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(126px,100%),1fr));
+  gap: 5px;
+}
+.hideout-panel .relic-choice {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  text-align: left;
+  min-height: 48px;
+  padding: 5px;
+  color: #c7d7d4;
+  font: 600 13px/1.25 var(--sans);
+  border: 1px solid #ffffff36;
+  border-radius: 6px;
+  background: #05101299;
+}
+.relic-choice .relic-icon svg {
+  display: block;
+  width: 28px;
+  height: 28px;
+}
+.hideout-panel .relic-choice[aria-pressed=true] {
+  border-color: var(--tint);
+  color: #fff3d4;
+  background: color-mix(in srgb,var(--tint) 13%,#0d191b);
+}
+.relic-deltas > span {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 3px 7px;
+  padding: 6px 8px;
+  background: #02090957;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.relic-deltas strong { color: #ffe4ae; }
+.relic-deltas .gain strong { color: #8af1bc; }
+.relic-deltas .loss strong { color: #ff9a88; }
 .relic-words strong {
   display: flex;
   flex-wrap: wrap;

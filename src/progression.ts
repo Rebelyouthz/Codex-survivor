@@ -71,7 +71,7 @@ import {
   attunement,
   drawArtifact,
   chestSupplies,
-  placesAt,
+  artifactLoadout,
   grades,
   grantChest,
   normalizeCoffer,
@@ -1204,6 +1204,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
   const clinic = record(saved.clinic)
   const ranks = record(clinic.ranks)
   const xp = count(hero.xp)
+  const profileLevel = Math.max(count(hero.level, 99) || 1, levelAt(xp))
   const w = record(saved.workshop)
   const effort = record(w.effort)
   const inherited = saved.workshop === undefined
@@ -1299,7 +1300,8 @@ export function normalizeSave(raw: unknown): ProgressionState {
     // A save from before the Reliquary finds a token for every map it has opened.
     coffer: normalizeCoffer(
       record(saved.coffer),
-      Math.max(count(hero.level, 99), levelAt(xp)) >= artifactGate ? count(saved.unlockedStage, STAGES) || 1 : 0,
+      profileLevel >= artifactGate ? count(saved.unlockedStage, STAGES) || 1 : 0,
+      profileLevel,
     ),
     depleted: [
       ...new Set(
@@ -1378,7 +1380,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
     buildings: keyed(BUILDING_IDS, (building) => count(buildings[building], BUILDINGS[building].phases.length)),
     hero: {
       // A level once reached is kept, even when the curve later asks for more XP.
-      level: Math.max(count(hero.level, 99) || 1, levelAt(xp)),
+      level: profileLevel,
       xp,
       rarity: isOneOf(RARITIES, hero.rarity) ? hero.rarity : 'Common',
       attributePoints: count(hero.attributePoints),
@@ -2095,13 +2097,11 @@ export class Progression {
       return true
     })
   }
-  equipArtifact(id: number) {
-    if (this.#state.hero.level < artifactGate || !Number.isInteger(id) || !this.#state.coffer.ranks[id]) return false
-    return this.#change(({ coffer, hero }) => {
-      const slot = coffer.equipped.indexOf(id)
-      if (slot !== -1) coffer.equipped.splice(slot, 1)
-      else if (coffer.equipped.length < placesAt(hero.level)) coffer.equipped.push(id)
-      else return false
+  equipArtifact(id: number, outgoing?: number) {
+    const next = artifactLoadout(this.#state.coffer, this.#state.hero.level, id, outgoing)
+    if (!next) return false
+    return this.#change(({ coffer }) => {
+      coffer.equipped = next
       return true
     })
   }

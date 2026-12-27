@@ -2607,6 +2607,11 @@ art['survey-needle'] =
   paint('fff1a7', 'M4 54L26 25 58 8 31 32Z') +
   paint('e2b9ff', 'M4 54L31 32 36 38Z') +
   shine
+// The closed reliquary gives away neither a particular family nor its first prize.
+art['relic-case'] = '<path fill="#142b30" stroke="#dcaf66" stroke-width="3" d="M32 3 57 17v30L32 61 7 47V17Z"/>' +
+  '<path fill="#26545b" stroke="#fae1a3" stroke-width="2" d="M32 9 51 20v24L32 55 13 44V20Z"/>' +
+  '<path fill="#78e6d3" stroke="#10252e" stroke-width="2" d="m32 10 5 17 13 5-13 5-5 17-5-17-13-5 13-5Z"/>' +
+  '<circle cx="32" cy="32" r="5" fill="#ffefbd"/>'
 artifacts.forEach((a, i) => {
   const tint = ['#ff815e', '#55ffdf', '#8eb7ff', '#f9e1a9', '#df94ff'][familyOf(i)]
   art['artifact-' + i] =

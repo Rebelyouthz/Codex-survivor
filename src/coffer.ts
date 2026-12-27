@@ -96,13 +96,13 @@ export type Coffer = {
   spin?: Spin
 }
 /** `welcome` is what a save from before the Reliquary finds in the tray. */
-export function normalizeCoffer(raw: Record<string, unknown>, welcome = 0): Coffer {
+export function normalizeCoffer(raw: Record<string, unknown>, welcome = 0, level = 99): Coffer {
   const n = (v: unknown, cap = 1e9) =>
     typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? Math.min(cap, v) : 0
   const read = (key: string, i: number, limit: number) => (Array.isArray(raw[key]) ? n(raw[key][i], limit) : 0)
   const ranks = artifacts.map((_, i) => read('ranks', i, 24))
   const equipped = Array.isArray(raw.equipped)
-    ? [...new Set(raw.equipped.filter((v) => Number.isInteger(v) && ranks[v] > 0))].slice(0, artifactPlaces.length)
+    ? [...new Set(raw.equipped.filter((v) => Number.isInteger(v) && ranks[v] > 0))].slice(0, placesAt(level))
     : []
   const spin = normalizeSpin(raw.spin)
   return {
@@ -119,6 +119,23 @@ export function normalizeCoffer(raw: Record<string, unknown>, welcome = 0): Coff
     ...(spin && { spin }),
   }
 }
+/** Preview and commit use the same slot order. An outgoing ID names an
+ * exact replacement, so a stale click cannot remove a different piece. */
+export function artifactLoadout(box: Coffer, level: number, id: number, outgoing?: number) {
+  const capacity = placesAt(level)
+  if (!capacity || !Number.isInteger(id) || !box.ranks[id]) return
+  const next = box.equipped.slice()
+  const slot = next.indexOf(id)
+  if (outgoing !== undefined) {
+    const replace = next.indexOf(outgoing)
+    if (slot !== -1 || replace < 0 || replace >= capacity) return
+    next[replace] = id
+  } else if (slot >= 0) next.splice(slot, 1)
+  else if (next.length < capacity) next.push(id)
+  else return
+  return next
+}
+
 /** An artifact joins the collection, or the one she has grows. */
 export function addArtifact(box: Coffer, id: number, grade: number) {
   if (box.ranks[id] === 24) return false

@@ -662,6 +662,9 @@ const hideout = new HideoutPanel(panel, progression, (before?: ProgressionState)
   refreshCamp()
   if (before) {
     const state = progression.state
+    const worn = state.coffer.equipped
+    if (worn.length !== before.coffer.equipped.length || worn.some((id,i) => before.coffer.equipped[i] !== id))
+      audio.fitPart(worn.length < before.coffer.equipped.length ? 'sheath' : 'artifact')
     const learned = state.hero.skills.length > before.hero.skills.length
     const modded =
       state.tuning !== before.tuning &&
@@ -3117,7 +3120,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
     }
     if (before.level < artifactGate && after.level >= artifactGate)
       gates.push([
-        'artifact-0',
+        'relic-case',
         'Artifacts unlocked',
         'Open the sealed chest at the Hearth. Bind two artifacts with matching inscriptions to activate a set bonus.',
       ])
