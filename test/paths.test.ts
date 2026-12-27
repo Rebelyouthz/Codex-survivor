@@ -399,3 +399,30 @@ test('Glass Pass marks both shot lanes before a sidestep and keeps overlapping a
   assert.equal(new CombatSim({ stage: 2, route: true }).glassVolley('shooter'), false)
   assert.equal(new CombatSim({ stage: 4, passage: 'trail' }).glassVolley('shooter'), false)
 })
+
+test('vault runes bank on a clean exit once, with the original level threshold and overflow intact', () => {
+  for (const won of [false, true]) {
+    const sim = new CombatSim({ ...heroKit(veteran()), route: true, ringbreaker: true })
+    Object.assign(sim.player, handSite)
+    sim.xp = 22
+    sim.xpRequired = 80
+    const inside = sim.enterArchive(true)!
+    assert.equal(inside.vaultBar, 22)
+    inside.xp = 148
+    inside.step(idle)
+    assert.equal(inside.vaultBar, 80)
+    assert.equal(sim.xp, 22)
+    inside.passage!.crossed = won
+    if (!won) inside.passage!.wax.fill(false)
+    assert.ok(sim.leaveArchive(inside))
+    assert.ok(!sim.leaveArchive(inside))
+    assert.equal(sim.xp, won ? 170 : 22)
+    sim.step(idle)
+    if (won) {
+      assert.equal(sim.status, 'surge')
+      for (let n = 0; n < 54; n++) sim.step(idle)
+    }
+    assert.equal(sim.xp, won ? 90 : 22)
+    assert.equal(sim.status, won ? 'cards' : 'active')
+  }
+})

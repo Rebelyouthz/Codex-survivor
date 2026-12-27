@@ -2543,9 +2543,10 @@ function updateHud(): void {
   setProgress('health', player.health, player.maxHealth)
   paintLife(player.health / Math.max(1, player.maxHealth))
   hud.classList.toggle('wounded', player.health <= player.maxHealth * 0.28)
-  changeText('xp-numbers', Math.floor(sim.xp) + ' / ' + sim.xpRequired + ' XP')
+  const vault = sim.passage?.archive
+  changeText('xp-numbers', vault ? '+' + Math.floor(sim.xp) + ' XP ON CLEAR' : Math.floor(sim.xp) + ' / ' + sim.xpRequired + ' XP')
   setProgress('guard', player.guard, player.maxGuard)
-  setProgress('xp', sim.xp, sim.xpRequired)
+  setProgress('xp', vault ? sim.vaultBar : sim.xp, sim.xpRequired)
   const trainingProgress = element('training-progress')
   hide(trainingProgress, !trial || sim.level !== 1)
   if (!trainingProgress.hidden) trainingProgress.textContent = 'First power · ' + sim.xp + '/' + sim.xpRequired + ' XP'

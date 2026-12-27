@@ -1,3 +1,4 @@
+import { RuneDrop } from './runeDrop.ts'
 import { fittingClip } from './scoreDirector.ts'
 import { isGood, type Good } from './goods.ts'
 import type { FeatId } from './feats.ts'
@@ -88,6 +89,7 @@ export class GameSound {
   }
   private context?: AudioContext
   private output?: GainNode
+  private readonly drop = new RuneDrop()
   private noiseBuffer?: AudioBuffer
   private last = new Map<string, number>()
   private lastTake = new Map<string, number>()
@@ -257,7 +259,18 @@ export class GameSound {
   }
   play(events: readonly CombatEvent[]): void {
     if (!this.enabled || !this.context || !this.output || this.context.state !== 'running') return
+    let lastRune: CombatEvent | undefined
+    for (let i = events.length - 1; i >= 0; --i) {
+      if (events[i].type === 'pickup' && events[i].message === 'xp') {
+        lastRune = events[i]
+        break
+      }
+    }
     for (const event of events) {
+      if (event.type === 'pickup' && event.message === 'xp') {
+        if (event === lastRune) this.drop.play(this.context, this.output, event.xpFill ?? 0)
+        continue
+      }
       if (event.type === 'feat') {
         this.feat(event.feat!, event.z)
         continue
@@ -354,9 +367,6 @@ export class GameSound {
         this.tone('tear-whine', 900, 420, 0.32, 0.07, 'sine', 0.05)
         continue
       }
-      // Rarer runes add a bright lift over the pickup sample. dx carries the grade.
-      if (event.type === 'pickup' && event.message === 'xp' && event.dx >= 2)
-        this.tone('rune-take', 1400 + 180 * event.dx, 2637, 0.18, 0.045 + 0.012 * event.dx, 'sine')
       // Layer over the weapon's recorded latch and report, including when
       // a held trigger fires on the same tick as the latch.
       if (event.primed && event.type === 'loaded') {

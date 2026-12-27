@@ -52,13 +52,36 @@
 @media (hover: hover) {
   #modal-content.desk .cards.tablets .reward-card:enabled:hover { filter: brightness(1.19) }
 }
+/* A single pre-rasterised mask, shared by every grade. The haze stays inside the rim. */
 #modal-content .tablets .astrolabe {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(ellipse 42% 42% at 45% 50%,color-mix(in srgb, var(--rarity) 19%, transparent),transparent 80%),
-    url('/kort/frames.webp') 0 100% / 100% 459.88% no-repeat;
+  background: linear-gradient(var(--metal), var(--metal)), url('/kort/frames.webp') 0 100% / 100% 459.88% no-repeat;
+  --metal: color-mix(in srgb,var(--rarity) 83%,#b4a584);
+  background-blend-mode: color;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--rarity) 32%, transparent));
 }
+.astrolabe::before, .astrolabe::after {
+  content: '';
+  position: absolute;
+  inset: 19.5% 12.5%;
+  border-radius: 12% / 48%;
+}
+.astrolabe::before {
+  background: radial-gradient(ellipse 42% 72% at 20% 50%,color-mix(in srgb, var(--rarity) 45%, black),transparent 90%),
+    radial-gradient(ellipse at center,#010206 36%,#030508 60%,color-mix(in srgb,var(--rarity) 48%,black));
+  box-shadow: inset 0 0 12px color-mix(in srgb,var(--rarity) 64%,transparent);
+}
+.astrolabe::after {
+  background:
+    radial-gradient(ellipse 45% 88% at 20% 44%,var(--rarity),transparent),
+    radial-gradient(ellipse 36% 56% at 78% 96%,var(--rarity),transparent),
+    radial-gradient(ellipse 33% 48% at 71% 4%,var(--rarity),transparent);
+  mask: url('./oil-haze.svg') center / 100% 100% no-repeat;
+  opacity: .62;
+}
+[data-grade=common] .astrolabe::after { opacity: .38 }
+:is([data-grade=legendary],[data-grade=mythical]) .astrolabe::after { opacity: .64 }
 .tablet-socket {
   position: absolute;
   display: block;
@@ -67,25 +90,36 @@
   left: 12%;
   top: 50%;
   transform: translateY(-50%);
-  filter: drop-shadow(0 3px 4px #000);
+  filter: drop-shadow(0 2px 3px #000) drop-shadow(0 0 5px color-mix(in srgb, var(--rarity, var(--tone)) 65%, transparent));
 }
-.tablet-socket::before, .inlay-art {
+.tablet-socket::before, .tablet-mortise, .inlay-art, .inlay-art .card-portrait {
+  clip-path: var(--cut, circle(50%));
+}
+.tablet-socket::before, .tablet-mortise, .inlay-art {
   position: absolute;
   inset: 0;
-  clip-path: var(--cut, circle(50%));
 }
 .tablet-socket::before {
   content: '';
-  background: conic-gradient(from 25deg,#f7ca78,#2b1706,var(--shine),#fff1c1,#452818,#fadd98,#3b2111,#fff3bd,#ffc871);
+  background: conic-gradient(from 25deg,var(--shine),#140c08,var(--shine),#fff1c1,#452818,var(--shine),#18141a,#fff3bd,var(--shine));
 }
-.inlay-art { inset: 3%; display: block }
+.tablet-mortise { inset: 3%; background: linear-gradient(160deg,#010206 36%,var(--shine) 90%,#121118) }
+.inlay-art { inset: 3%; display: block; overflow: hidden; background: #000 }
+.inlay-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(closest-side, transparent 68%, #0003 96%, #0008);
+}
+#modal-content .tablets .inlay-art .card-portrait { display: grid; width: 100%; height: 100%; padding: 0; margin: 0 }
+#modal-content .tablets .inlay-art .card-portrait > svg { width: 73%; height: 73% }
 .type-crest {
   display: block;
   aspect-ratio: 1;
   clip-path: circle(49%);
   background: url('/kort/marks.webp') var(--mark) 95.16% / 421.805% 527.067% no-repeat;
 }
-.tablet-socket .type-crest { position: absolute; width: 52%; bottom: -7%; right: -8% }
+.tablet-socket .type-crest { position: absolute; width: 46%; bottom: -5%; right: -5%; background-color: #120e0b; box-shadow: 0 0 0 2px var(--shine); border-radius: 50%; clip-path: none }
 #modal-content .tablets .tablet-face {
   --room: 46cqw;
   display: flex;

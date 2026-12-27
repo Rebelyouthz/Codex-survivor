@@ -683,6 +683,8 @@ const DROP_BOUNCE = 0.36
 const DROP_FRICTION = 0.58
 const DROP_START = 0.8
 export interface CombatEvent {
+  /** XP after collecting this rune, before opening the level-up hand. */
+  xpFill?: number
   /** Signed yaw in rig space. Undefined means the second barrel stayed quiet. */
   leftYaw?: number
   bladeStep?: number
@@ -3313,6 +3315,11 @@ export class CombatSim {
     other.answerAt = other.tick + Math.max(0, this.answerAt - this.tick)
     other.syncWeapon()
   }
+  // The surface is frozen while the vault is occupied. No new hand may interrupt its puzzle.
+  private bankedBase = 0
+  get vaultBar() {
+    return Math.min(this.xpRequired, this.bankedBase + this.xp)
+  }
   enterArchive(solved: boolean) {
     if (!this.atArchive || !solved) return
     const inside = new CombatSim({
@@ -3327,6 +3334,8 @@ export class CombatSim {
     })
     inside.loadout.splice(0, Infinity, ...this.loadout)
     inside.level = this.level
+    inside.xpRequired = this.xpRequired
+    inside.bankedBase = this.xp
     inside.overdrive = this.overdrive
     inside.redline = this.redline
     inside.reserveBoost = this.reserveBoost
@@ -3357,6 +3366,7 @@ export class CombatSim {
       this.defeatMove = inside.defeatMove
       this.defeatGuard = inside.defeatGuard
     } else if (a.crossed && !a.failed) {
+      this.xp += inside.xp
       if (a.ice) this.afterice = true
       else if (a.house) this.countercall = true
       else if (!a.glass) this.chalkFracture = true
@@ -4442,6 +4452,7 @@ export class CombatSim {
     event.exitX = undefined
     event.exitY = undefined
     event.exitZ = undefined
+    event.xpFill = undefined
     event.source = undefined
     event.bladeStep = event.bladePeriod = undefined
     event.bladeCut = undefined
@@ -9563,7 +9574,10 @@ export class CombatSim {
         undefined,
         pickup.kind,
       )
-      if (event) event.source = found?.kind
+      if (event) {
+        event.source = found?.kind
+        if (pickup.kind === 'xp') event.xpFill = Math.min(1, (this.xp + this.bankedBase) / this.xpRequired)
+      }
       pickup.active = false
       this.activePickups.splice(index, 1)
       this.pickupFree.push(pickup.id)
