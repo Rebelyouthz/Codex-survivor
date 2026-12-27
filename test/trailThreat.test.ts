@@ -34,7 +34,7 @@ test('all twelve budgets scale in place, no extra bodies, no vault scaling', () 
         assert.equal(trail.units.length, 44 + room * 12)
         assert.equal(
           trail.units.reduce((total, e) => total + e.hp, 0),
-          Math.round(paths[stage - 1].hp[room] * trailScale(tier)),
+          Math.round(paths[stage - 1].hp[room] * 0.89 * trailScale(tier)),
         )
         trail.crossed = true
         assert.equal(trail.advance(), room !== 2)

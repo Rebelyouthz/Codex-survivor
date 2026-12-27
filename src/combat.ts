@@ -245,6 +245,7 @@ export type SurvivorPowerId =
 export type PowerEffectId = SurvivorPowerId | 'shock'
 type CardRarity = Grade
 export type RunStatus = 'active' | 'surge' | 'cards' | 'chest' | 'dead' | 'victory'
+export const volleyOffset = (index: number, count: number) => (index - (count - 1) / 2) * 0.19
 export type EnemyKind = 'ram' | 'seer' | 'grunt' | 'shooter' | 'brute' | 'boss' | 'wing'
 export type HitZone = 'head' | 'core' | 'arm' | 'leg'
 export type EventType =
@@ -2172,6 +2173,11 @@ export class CombatSim {
   private spawnTimer = 0
   private fieldTicks = 0
   private nextTrainingWindup = 0
+  private nextGlassVolley = 0
+
+  glassVolley(kind: EnemyKind) {
+    return this.passage?.stage === 2 && !this.passage.archive && (kind === 'shooter' || kind === 'seer')
+  }
   private trainingRecoveryDropped = false
   private readonly cadenceDebt: Partial<Record<WeaponId, number>> = {}
   private attackTimer = 0
@@ -7718,7 +7724,8 @@ export class CombatSim {
         }
         if (ranged) {
           const locked = enemy.volley
-          this.enemyFire(enemy, directionX, directionY)
+          if (this.glassVolley(enemy.kind)) this.enemyFire(enemy, enemy.chargeX!, enemy.chargeY!)
+          else this.enemyFire(enemy, directionX, directionY)
           if (locked) {
             enemy.attackTimer = locked.delay
             enemy.volley = undefined
@@ -7768,6 +7775,18 @@ export class CombatSim {
       }
       const attackDistance = enemy.kind === 'ram' ? 7.3 * legSpeed(enemy.missingLegs) : ranged ? (enemy.kind === 'boss' ? 13 : 10.5) : reach
       if (enemy.attackTimer === 0 && distance < attackDistance) {
+        // The two kinds share an attack window. Reserve the actual firing time
+        // so the seer's longer warning cannot collapse the gap between volleys.
+        if (this.glassVolley(enemy.kind)) {
+          const warning = enemy.kind === 'seer' ? 0.72 : 0.46
+          const fireAt = this.tick + Math.ceil(warning / STEP)
+          if (fireAt < this.nextGlassVolley) continue
+          this.nextGlassVolley = fireAt + 18
+          enemy.chargeX = distance < 0.001 ? 1 : directionX
+          enemy.chargeY = directionY
+          enemy.telegraph = warning
+          continue
+        }
         if (trainingGrunt) {
           if (this.tick < this.nextTrainingWindup) continue
           this.nextTrainingWindup = this.tick + 69
@@ -8159,7 +8178,7 @@ export class CombatSim {
     const radial = enemy.kind === 'boss'
     const options = enemy.kind === 'seer' ? 7 : enemy.kind === 'wing' ? 3 : radial ? 12 + this.stage * 3 : this.stage
     for (let i = 0; i < options; i += 1) {
-      const offset = radial ? (i / options) * TWO_PI + this.elapsed * 0.4 : (i - (options - 1) / 2) * 0.19
+      const offset = radial ? (i / options) * TWO_PI + this.elapsed * 0.4 : volleyOffset(i, options)
       const px = Math.cos(angle + offset)
       const py = Math.sin(angle + offset)
       this.spawnProjectile(

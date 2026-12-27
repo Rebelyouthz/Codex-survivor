@@ -68,7 +68,7 @@ test('twelve room budgets, caps and thresholds including walking away before a g
     for (let room = 0; room < 3; room++) {
       assert.equal(
         roster(stage, room).reduce((s, u) => s + u.hp, 0),
-        paths[stage - 1].hp[room],
+        Math.round(paths[stage - 1].hp[room] * 0.89),
       )
       const remaining: string[] = []
       for (let frame = 0; frame < 10000 && !path.clear; frame++) {
@@ -319,7 +319,7 @@ test('only a connected third cut grants the longer guard on crossfire trails', (
     slash(2)
     assert.equal(s['risingGuard'], 0)
     slash(3)
-    assert.equal(s['risingGuard'] - s.tick, stage === 2 || stage === 4 ? 36 : 24)
+    assert.equal(s['risingGuard'] - s.tick, [24, 48, 24, 42][stage - 1])
   }
 })
 
@@ -350,4 +350,52 @@ test('trail rack reloads cost half the additional magazine time in either order 
   assert.equal(rack('shotgun', 'trail', 0).player.reloadTimer, 1.15)
   assert.equal(rack('shotgun', 'archive').player.reloadTimer, 1.15)
   assert.equal(rack('shotgun').player.reloadTimer, 1.15)
+})
+
+test('all four campaign vaults freeze the surface, share ammo and make death final', () => {
+  for (let stage = 1; stage <= 4; stage++) {
+    const outer = new CombatSim({ stage, primary: 'pistol', route: true })
+    outer.phase = stage % 2 ? 1 : 2
+    Object.assign(outer.player, outer.vaultSite)
+    outer['attack']()
+    const inside = outer.enterArchive(true)!
+    assert.equal(inside.player.magazine, outer.player.magazine)
+    assert.equal(inside.passage!.units.length, 18)
+    assert.equal(inside.passage!.units.reduce((sum, unit) => sum + unit.hp, 0), 1080 * stage)
+    inside['attack']()
+    assert.equal(inside.player.magazine, outer.player.magazine - 1)
+    inside.step(idle)
+    outer.step(idle)
+    assert.equal(outer.tick, 0)
+    inside.player.invulnerable = 0
+    inside['hurt'](10000, false)
+    assert.equal(inside.status, 'dead')
+    assert.ok(outer.leaveArchive(inside))
+    assert.equal(outer.player.magazine, inside.player.magazine)
+    assert.equal(outer.status, 'dead')
+    assert.equal(outer.player.health, 0)
+  }
+})
+
+test('Glass Pass marks both shot lanes before a sidestep and keeps overlapping attackers apart', () => {
+  const s = new CombatSim({ stage: 2, passage: 'trail' })
+  for (let i = 0; i < 2; i++) {
+    assert.ok(s['spawnEnemy']('shooter', 6, 0))
+    Object.assign(s['activeEnemies'][i], { x: s.player.x + 6, y: s.player.y, attackTimer: 0 })
+  }
+  s.step(idle)
+  assert.equal(s['activeEnemies'].filter(e => e.telegraph > 0).length, 1)
+  s.player.y += 3
+  for (let i = 0; i < 28; i++) s.step(idle)
+  const shots = s['activeProjectiles']
+  assert.equal(shots.length, 2)
+  assert.ok(shots.every(p => p.vx < 0 && Math.abs(Math.abs(p.vy / p.vx) - Math.tan(0.095)) < 1e-6))
+  for (let i = 0; i < 17; i++) s.step(idle)
+  assert.equal(shots.length, 2)
+  s.step(idle)
+  assert.equal(shots.length, 4)
+  assert.ok(shots.slice(2).every(p => p.vy > 0))
+  assert.equal(new CombatSim({ stage: 2, passage: 'archive' }).glassVolley('shooter'), false)
+  assert.equal(new CombatSim({ stage: 2, route: true }).glassVolley('shooter'), false)
+  assert.equal(new CombatSim({ stage: 4, passage: 'trail' }).glassVolley('shooter'), false)
 })

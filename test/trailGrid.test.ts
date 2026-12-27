@@ -29,7 +29,7 @@ test('intermediate points have distinct budgets in every room, never a playable 
         if (point.trailThreat % 3) assert.equal(point.trailTier, null)
         else assert.equal(path.units, original)
         const hp = path.units.reduce((total, unit) => total + unit.hp, 0)
-        assert.equal(hp, Math.round(trail.hp[room] * 1.04 ** point.trailThreat))
+        assert.equal(hp, Math.round(trail.hp[room] * 0.89 * 1.04 ** point.trailThreat))
         assert.ok(hp > previous[room])
         previous[room] = hp
         path.crossed = true

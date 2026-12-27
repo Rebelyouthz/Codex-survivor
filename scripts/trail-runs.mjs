@@ -3,6 +3,8 @@
 // node scripts/trail-runs.mjs [seeds per kit and stage] [tier | --threat=live | --threat=all | --threat=7]
 // Default 30 seeds × 3 kits × 4 trails. 'live' covers the five playable tiers.
 // 'all' includes eight hypothetical budgets. Those rows have no tier or payout.
+import { Progression } from '../src/progression.ts'
+import { heroKit } from '../src/heroKit.ts'
 import { CombatSim } from '../src/combat.ts'
 import { prepareRoom, trailGrid } from './trail-grid.ts'
 import { gate, paths } from '../src/paths.ts'
@@ -15,11 +17,18 @@ const bonuses = process.argv.includes('--paths')
 const passives = process.argv.includes('--passives')
 const skipPassive = process.argv.includes('--skip-passive-paths')
 const passive = c => c.kind === 'stat' || c.kind === 'weapon'
-const args = process.argv.slice(2).filter(arg => !['--footwork','--paths','--passives','--skip-passive-paths'].includes(arg))
+// --fresh uses the starting katana and pistol without spending points or upgrading equipment.
+// Campaign receipts unlock the route. No trail tiers or simulated character upgrades are granted.
+const fresh = process.argv.includes('--fresh')
+const seedArg = process.argv.find(arg => arg.startsWith('--seed='))
+const firstSeed = seedArg ? Number(seedArg.slice(7)) : 7100
+if (!Number.isSafeInteger(firstSeed) || firstSeed < 0) throw Error('Expected --seed=<non-negative integer>')
+const args = process.argv.slice(2).filter(arg => arg !== seedArg && !['--fresh','--footwork','--paths','--passives','--skip-passive-paths'].includes(arg))
 const samples = args[0]?.startsWith('--') ? 30 : Number(args.shift() ?? 30)
 if (!Number.isSafeInteger(samples) || samples < 1 || args.length > 1)
   throw Error('Expected a positive seed count followed by at most one tier or threat selector')
 const grid = trailGrid(args[0])
+if (fresh && grid.some(sample => sample.trailThreat !== 0)) throw Error('Fresh profiles can play Base only')
 const sets = [
   { name: 'blade', starter: 'katana', loadout: ['katana'], autoPowers: { aura: 1 } },
   { name: 'ranger', starter: 'pistol', loadout: ['pistol', 'katana'], autoPowers: { lightning: 1 } },
@@ -32,7 +41,16 @@ const sets = [
   },
 ]
 function play(seed, stage, kit, sample) {
-  const s = new CombatSim({
+  let start
+  if (fresh) {
+    const game = new Progression()
+    game.findBlade()
+    for (let i = 1; i <= stage; i++)
+      if (!game.finishRun({ stage: i, xp: 50, outcome: 'victory' })) throw Error('Missing campaign receipt')
+    if (!game.beginPath(stage, 'fresh')) throw Error('Locked trail')
+    start = heroKit(game)
+  }
+  const s = new CombatSim(start ? { ...start, seed, stage, passage: 'trail' } : {
     ...kit,
     unlockedManuals: kit.loadout,
     reserveWeapon: kit.loadout[1],
@@ -120,6 +138,7 @@ function play(seed, stage, kit, sample) {
     stage,
     ...sample,
     kit: footwork ? 'blade-footwork' : kit.name,
+    ...(start && { fresh, damage: start.damageMultiplier, weapon: start.bonuses.katana.damage }),
     seconds: +s.elapsed.toFixed(2),
     rooms,
     fragments: sample.interpolated ? null : times.length + (times.length === 3 ? sample.trailTier : 0),
@@ -135,6 +154,6 @@ function play(seed, stage, kit, sample) {
   }
 }
 for (const sample of grid)
-  for (const kit of footwork ? sets.slice(0, 1) : sets)
+  for (const kit of footwork ? sets.slice(0, 1) : fresh ? sets.slice(0, 2) : sets)
     for (let stage = 1; stage <= paths.length; stage++)
-      for (let n = 0; n < samples; n++) console.log(JSON.stringify(play(7100 + n, stage, kit, sample)))
+      for (let n = 0; n < samples; n++) console.log(JSON.stringify(play(firstSeed + n, stage, kit, sample)))

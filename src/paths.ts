@@ -4,7 +4,7 @@ import type { EnemyKind } from './combat.ts'
 export const trailLevels = ['Base', 'III', 'VI', 'IX', 'XII']
 export const trailScale = (tier: number) => 1.04 ** (tier * 3)
 // Crossfire trails give the third cut time to cover the next incoming volley.
-export const trailGuardTicks = (stage: number) => (stage === 2 || stage === 4 ? 36 : 24)
+export const trailGuardTicks = (stage: number) => (stage === 2 ? 48 : stage === 4 ? 42 : 24)
 export const paths = [
   {
     title: 'Chalk Trail',
@@ -75,6 +75,9 @@ export const seals = [
   { x: 4, y: 2 },
 ]
 export const aligned = (offset: number) => offset === 2
+// Scale each room before apportioning HP. Only the cumulative enemy totals round.
+export const trailHealth = (stage: number, room: number, tier: number) =>
+  paths[stage - 1].hp[room] * 0.89 * trailScale(tier)
 const weights: Partial<Record<EnemyKind, number>> = { grunt: 44, wing: 36, shooter: 39, brute: 135, ram: 84, seer: 72 }
 export function roster(stage: number, room: number, archive = false, tier = 0) {
   const total = archive ? 18 : 44 + 12 * room
@@ -103,7 +106,7 @@ export function roster(stage: number, room: number, archive = false, tier = 0) {
     units.push(unit)
   }
   const scale =
-    (archive ? 1080 * stage : paths[stage - 1].hp[room] * trailScale(tier)) / units.reduce((s, k) => s + weights[k]!, 0)
+    (archive ? 1080 * stage : trailHealth(stage, room, tier)) / units.reduce((s, k) => s + weights[k]!, 0)
   let sum = 0
   return units.map((kind) => {
     const start = Math.round(sum)

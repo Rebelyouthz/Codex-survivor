@@ -56,7 +56,7 @@ import { BladeTrail, crescentGeometry, stainGeometry, sunDiscGeometry } from './
 import { convergenceRadius } from './wardens.ts'
 import { RuneView, RUNE_COLORS } from './runes.ts'
 import { buildGun, WeaponGroup } from './gunModels.ts'
-import type { CombatSim, CombatEvent, Enemy, EnemyKind, WeaponId } from './combat.ts'
+import { volleyOffset, type CombatSim, type CombatEvent, type Enemy, type EnemyKind, type WeaponId } from './combat.ts'
 import { CHEST_TICKS } from './champions.ts'
 import { CACHE_TICKS } from './spoils.ts'
 
@@ -4241,6 +4241,17 @@ export class Actors {
         const edgeY = enemy.y - x * s * enemy.radius
         this.drawLine(edgeX, edgeY, 0.08, edgeX + x * rushReach, edgeY + y * rushReach, 0.08, 0.095, RED)
       }
+    }
+    if (sim.glassVolley(enemy.kind)) {
+      const count = seer ? 7 : sim.stage
+      const center = Math.atan2(enemy.chargeY!, enemy.chargeX!)
+      for (let i = 0; i < count; i++) {
+        const angle = center + volleyOffset(i, count)
+        const dx = Math.cos(angle), dy = Math.sin(angle)
+        this.drawLine(enemy.x + dx * radius, enemy.y + dy * radius, 0.08,
+          enemy.x + dx * 11, enemy.y + dy * 11, 0.08, 0.07, seer ? STORM : METEOR)
+      }
+      return
     }
     if (enemy.kind === 'boss' && sim.route && enemy.volley) {
       const plan = enemy.volley
