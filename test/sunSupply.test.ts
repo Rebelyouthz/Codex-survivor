@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SunRack, finishFraction, finishInput, sunHealth, sunWaves } from '../src/sunCombat.ts'
+import { SunRack, finishFraction, finishInput, sunHealth, sunWaves, sunHall } from '../src/sunCombat.ts'
 import { SunWalk, survey } from '../src/meridian.ts'
 import type { CombatOptions } from '../src/combat.ts'
 import { FIELD_WEAPONS, fieldSpecs } from '../src/fieldWeapons.ts'
@@ -24,7 +24,7 @@ function route(gear: CombatOptions, cache: boolean) {
   const blade = gear.starter === 'katana'
   let attempts = 0, spent = 0, cuts = 0
   function fight(room: number) {
-    for (const role of sunWaves[room]) {
+    for (const role of room === 1 ? sunHall(cache ? 2 : 1) : sunWaves[room]) {
       let hp: number = sunHealth[role]
       const threshold = role === 'king' ? hp * finishFraction : 0
       while (hp > threshold) {

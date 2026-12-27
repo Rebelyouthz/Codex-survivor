@@ -6,8 +6,9 @@ import { weapons } from './equipment.ts'
 import { addSockets, fit } from './inspect.ts'
 import { StarLock, EchoGuard, vaultEffects } from './vaults.ts'
 import { stars } from './vaultView.ts'
+import { guardFor, guardContact, type GuardAttack } from './sunGuard.ts'
 import { contact } from './sunMotion.ts'
-import { SunRack, sunDeath, finishInput, finishFraction, sunHealth, sunSteps, sunWaves, SUN_EYE, sunContact, jackalStep } from './sunCombat.ts'
+import { SunRack, sunDeath, finishInput, finishFraction, sunHealth, sunSteps, sunWaves, sunHall, SUN_EYE, sunContact, jackalStep } from './sunCombat.ts'
 import { PetsView } from './petsView.ts'
 import { petSkin } from './petBody.ts'
 import { SunPack } from './sunPack.ts'
@@ -24,7 +25,7 @@ import { redKnot } from './redKnot.ts'
 import { buildGun } from './gunModels.ts'
 import { BladeTrail } from './impact.ts'
 import { titles } from './sunCrown.ts'
-import { loadSun, bodyFor, roles, guardians, SunBody, type SunEnemy } from './sunBody.ts'
+import { loadSun, bodyFor, type SunModel, SunBody, type SunEnemy } from './sunBody.ts'
 import { Gauge, saveReport, type Scene as GaugeScene } from './gauge.ts'
 import { keepPrograms, rememberUnpacking, watchShadows } from './graphics.ts'
 import { Keeper } from './keeper.ts'
@@ -45,6 +46,7 @@ type Foe = {
   turn: number
   fired: boolean
   wind: number
+  strike?: GuardAttack
   spin: number
   sidestep: number
   demise?: ReturnType<typeof sunDeath>
@@ -168,16 +170,16 @@ export async function openSunGate(
     close()
   }
   try {
-    const [stage, cult, priest, king, falcon, bast, companionSkin] = await Promise.all([
+    const [stage, cult, priest, king, warden, bast, companionSkin] = await Promise.all([
       sunStage(scene),
       loadSun('cult'),
       loadSun('priest'),
       loadSun('king'),
-      loadSun('falcon'),
+      loadSun('warden'),
       loadSun('bast'),
       gear.pet && petSkin(gear.pet.species).catch(() => undefined),
     ])
-    const library = { cult, priest, king, falcon, bast }
+    const library: Partial<Record<SunModel, Awaited<ReturnType<typeof loadSun>>>> = { cult, priest, king, warden, bast }
     if (closed) {
       dispose(scene)
       Object.values(library).forEach((g) => dispose(g.scene))
@@ -508,6 +510,54 @@ export async function openSunGate(
       foes.length = falls.length = 0
     }
     const waiting = new Map<SunEnemy, SunBody>()
+    let hall = sunWaves[1]
+    // Wait until the route is chosen to fetch its guards. The causeway
+    // battle normally hides all loading. No new actors during the fight.
+    const pending = new Map<SunModel, Promise<boolean>>()
+    function warm(unit: SunEnemy) {
+      const actor = new SunBody(library[bodyFor(unit)]!, unit)
+      waiting.set(unit, actor)
+      renderer.compile(actor.root, camera, scene)
+      const mat = actor.materials[0]
+      for (const map of [mat.map, mat.normalMap, mat.roughnessMap, mat.metalnessMap]) if (map) renderer.initTexture(map)
+    }
+    function prepare(unit: SunEnemy): Promise<boolean> {
+      const key = bodyFor(unit)
+      if (library[key]) return Promise.resolve(true)
+      const prior = pending.get(key)
+      if (prior) return prior
+      const load = loadSun(key).then(asset => {
+        if (closed) {
+          dispose(asset.scene)
+          return false
+        }
+        library[key] = asset
+        warm(unit)
+        return true
+      }).catch(() => {
+        waiting.get(unit)?.dispose()
+        waiting.delete(unit)
+        const asset = library[key]
+        if (asset) dispose(asset.scene)
+        delete library[key]
+        return false
+      }).finally(() => pending.delete(key))
+      pending.set(key, load)
+      return load
+    }
+    function enterHall() {
+      if (hall.every(unit => library[bodyFor(unit)])) return start(1)
+      keys.clear()
+      panel.hidden = false
+      get('.sunpanel b').textContent = chapters[1]
+      tip.textContent = 'Opening the hall…'
+      confirm.hidden = true
+      Promise.all(hall.map(prepare)).then(results => {
+        if (closed) return
+        if (results.every(Boolean)) start(1)
+        else show(chapters[1], 'The hall could not load. Your run is still here.', 'Retry', enterHall)
+      })
+    }
     const rate = showRate ? new Gauge() : undefined
     const readout = get('.sunrate')
     let casts = 0,
@@ -652,15 +702,20 @@ export async function openSunGate(
       }
       get('.sunhead b').textContent = chapters[n]
       get('.sunhead div').textContent = orders[n]
-      sunWaves[n].forEach((unit, i) => {
-        const actor = waiting.get(unit) ?? new SunBody(library[bodyFor(unit)], unit)
+      const wave = n === 1 ? hall : sunWaves[n]
+      wave.forEach((unit, i) => {
+        const actor = waiting.get(unit) ?? new SunBody(library[bodyFor(unit)]!, unit)
         waiting.delete(unit)
         actor.root.position.set((i % 2 ? 1 : -1) * Math.ceil(i / 2) * 2.65, 0, -5.7 + i * 1.25)
         actor.update(i * 0.19 + 0.016)
         const max = sunHealth[unit]
         const marker = document.createElement('div')
         marker.className = 'sunmark'
-        if (unit === 'bast' || unit === 'falcon') {
+        const guard = guardFor(unit)
+        if (guard) {
+          marker.dataset.mask = guard.title
+          marker.style.color = '#' + guard.tint.toString(16)
+        } else if (unit === 'bast' || unit === 'falcon') {
           marker.dataset.mask = unit === 'bast' ? 'Emerald Claw' : 'Eye of the Sun'
           marker.style.color = unit === 'bast' ? '#83ffba' : '#ffc261'
         } else if (unit === 'jackal' || unit === 'oracle') {
@@ -672,10 +727,10 @@ export async function openSunGate(
         const zone = circle(1, 0xee8054, 0.946)
         zone.visible = false
         let corona: Foe['corona']
-        if (unit === 'oracle') {
+        if (unit === 'oracle' || unit === 'scribe') {
           corona = new T.Mesh(
             new T.RingGeometry(SUN_EYE, 1, 64),
-            new T.MeshBasicMaterial({ color: 0xffa51b, transparent: true, opacity: 0.21, depthWrite: false }),
+            new T.MeshBasicMaterial({ color: guard?.tint ?? 0xffa51b, transparent: true, opacity: 0.21, depthWrite: false }),
           )
           // The parent ring already lies flat. Leave the safe eye completely clear.
           zone.add(corona)
@@ -683,7 +738,7 @@ export async function openSunGate(
         const beam = new T.Mesh(
           new T.CylinderGeometry(0.026, 0.026, 1, 8),
           new T.MeshBasicMaterial({
-            color: unit === 'falcon' ? 0xff972b : unit === 'oracle' ? 0xffbd36 : 0x91fff7,
+            color: guard?.tint ?? (unit === 'falcon' ? 0xff972b : unit === 'oracle' ? 0xffbd36 : 0x91fff7),
             transparent: true,
             opacity: 0.87,
             depthWrite: false,
@@ -829,7 +884,7 @@ export async function openSunGate(
         finished = true
         show(
           'Signal lost',
-          'You fell in ' + (walk ? crossings[walk.place] : chapters[chapter]) + '. Dodge through the red circles.',
+          'You fell in ' + (walk ? crossings[walk.place] : chapters[chapter]) + '. Leave the marked area before it flashes.',
           'Try again',
           () => start(0, 0),
         )
@@ -944,8 +999,8 @@ export async function openSunGate(
         (a.role !== 'king' || heavy) &&
         (!companion || companion.damage >= 11)
       ) {
-        e.stun = a.unit === 'jackal' ? (bullet ? 0.24 : 0.35) : a.unit === 'oracle' ? 0.58
-          : a.role === 'king' ? 0.67 : a.role === 'priest' ? 0.49 : bullet ? 0.29 : 0.4
+        e.stun = guardFor(a.unit)?.stun ?? (a.unit === 'jackal' ? (bullet ? 0.24 : 0.35) : a.unit === 'oracle' ? 0.58
+          : a.role === 'king' ? 0.67 : a.role === 'priest' ? 0.49 : bullet ? 0.29 : 0.4)
         a.play('Hit', e.stun + 0.14, 0.045)
       } else if (!lethal) e.spin *= 0.3
       if (bullet) {
@@ -1362,6 +1417,7 @@ export async function openSunGate(
           pos = a.root.position,
           boss = a.role === 'king',
           mage = a.role === 'priest',
+          guard = guardFor(a.unit),
           cat = a.unit === 'bast', falcon = a.unit === 'falcon',
           jackal = a.unit === 'jackal',
           oracle = a.unit === 'oracle'
@@ -1372,7 +1428,7 @@ export async function openSunGate(
         const lastX = pos.x,
           lastZ = pos.z
         const dist = player.distanceTo(pos),
-          reach = boss ? 3.48 : cat ? 2.26 : falcon ? 7.1 : oracle ? 6.7 : mage ? 5.9 : jackal ? 2.68 : 1.74
+          reach = guard?.reach ?? (boss ? 3.48 : cat ? 2.26 : falcon ? 7.1 : oracle ? 6.7 : mage ? 5.9 : jackal ? 2.68 : 1.74)
         if (boss && rite) {
           if (e.hp < e.max * 0.5) enraged = true
           const wasActive = rite.active,
@@ -1415,8 +1471,8 @@ export async function openSunGate(
           const u = a.progress
           const at = contact(a.unit, a.move)
           e.zone.material.opacity = sunWarning(u / at)
-          if ((jackal || cat) && a.move === 'Strike') {
-            const step = jackalStep(u, at) * (cat ? .48 : .64)
+          if ((jackal || cat || e.strike?.step) && a.move === 'Strike') {
+            const step = jackalStep(u, at) * (e.strike?.step ?? (cat ? .48 : .64))
             pos.x = e.launchX + (e.zone.position.x - e.launchX) * step
             pos.z = e.launchZ + (e.zone.position.z - e.launchZ) * step
           }
@@ -1426,26 +1482,31 @@ export async function openSunGate(
             sound.sunCry(a.unit, 'strike')
             e.zone.visible = false
             rumble = boss ? 0.29 : 0.08
-            const distance = Math.hypot(player.x - e.zone.position.x, player.z - e.zone.position.z)
-            if (sunContact(distance, e.zone.scale.x, !!e.corona?.visible)) hurt(boss ? 23 : mage ? 14 : 10)
+            const dx = player.x - e.zone.position.x, dz = player.z - e.zone.position.z
+            const hit = e.strike
+              ? guardContact(dx, dz, e.zone.rotation.y, e.strike, SUN_EYE)
+              : sunContact(Math.hypot(dx, dz), e.zone.scale.x, !!e.corona?.visible)
+            if (hit) hurt(e.strike?.power ?? (boss ? 23 : mage ? 14 : 10))
             if (boss) {
               debris.land(e.zone.position, e.zone.scale.x, true)
               sound.impact('stone')
             } else if (mage) {
               sound.sunCue('electric')
-              for (let i = 0; i < 32; i++) {
-                const spark = sparks.emit(falcon ? 0xff8920 : oracle ? 0xffbd36 : elements.electric, 0.36)
-                spark.position.copy(e.zone.position)
-                spark.position.x += Math.cos((i * Math.PI) / 16) * e.zone.scale.x
-                spark.position.z += Math.sin((i * Math.PI) / 16) * e.zone.scale.x
+              const count = guard ? 18 : 32
+              e.zone.updateWorldMatrix(true, false)
+              for (let i = 0; i < count; i++) {
+                const spark = sparks.emit(guard?.tint ?? (falcon ? 0xff8920 : oracle ? 0xffbd36 : elements.electric), 0.36)
+                const angle = 2 * Math.PI * i / count
+                // Follow the same rotated ellipse as the warning, even at its tips.
+                spark.position.set(Math.cos(angle), Math.sin(angle), 0).applyMatrix4(e.zone.matrixWorld)
                 spark.velocity.y = 3.8 + (i % 6)
               }
             } else {
               sound.sunCue('katana')
-              if (jackal) {
+              if (jackal || guard) {
                 for (let i = 0; i < 12; i++) {
                   const angle = i * Math.PI / 6
-                  const fleck = sparks.emit(0x71ffe4, 0.25)
+                  const fleck = sparks.emit(guard?.tint ?? 0x71ffe4, 0.25)
                   fleck.position.copy(e.zone.position)
                   fleck.velocity.set(3 * Math.sin(angle), 1.7 + i % 3, 3 * Math.cos(angle))
                 }
@@ -1454,7 +1515,8 @@ export async function openSunGate(
           }
           if (u >= 0.999) {
             e.wind = 0
-            e.cool = boss ? 0.52 : cat ? .74 : falcon ? 1.16 : jackal ? 0.94 : oracle ? 1.08 : 0.81
+            if (a.unit === 'ibis') e.sidestep *= -1
+            e.cool = guard?.rest ?? (boss ? 0.52 : cat ? .74 : falcon ? 1.16 : jackal ? 0.94 : oracle ? 1.08 : 0.81)
             a.play('Walk')
           }
         } else {
@@ -1462,41 +1524,58 @@ export async function openSunGate(
           const angle = Math.atan2(toward.x, toward.z) - a.root.rotation.y
           a.root.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * (1 - Math.exp(-dt * (boss ? 7 : 13)))
           if (dist < reach && e.cool <= 0) {
-            const wide = ++e.turn % 2 === 0 && (!jackal || dist < 1.82)
+            // Follow a committed thrust with a return as soon as the target
+            // is in range. A missed opening must not consume the return.
+            const wide = guard && !mage
+              ? e.strike === guard.strike && dist < guard.sweepReach
+              : ++e.turn % 2 === 0 && (!jackal || dist < 1.82)
+            const strike = e.strike = guard ? (wide ? guard.sweep : guard.strike) : undefined
             e.launchX = pos.x
             e.launchZ = pos.z
-            e.wind = cat ? (wide ? 1.18 : 1.09) : falcon ? (wide ? 2.11 : 1.78)
+            e.wind = strike?.seconds ?? (cat ? (wide ? 1.18 : 1.09) : falcon ? (wide ? 2.11 : 1.78)
               : jackal ? (wide ? 1.23 : 1.05) : oracle ? (wide ? 2.19 : 1.72)
-              : boss ? (enraged ? 1.52 : 1.93) : mage ? (wide ? 2.04 : 1.54) : wide ? 1.12 : 0.96
+              : boss ? (enraged ? 1.52 : 1.93) : mage ? (wide ? 2.04 : 1.54) : wide ? 1.12 : 0.96)
             e.fired = false
             a.play(wide ? 'Sweep' : 'Strike', e.wind)
             const zone = e.zone
             zone.visible = true
             zone.material.opacity = sunWarning(0)
             zone.position.copy(pos)
-            zone.material.color.setHex(cat ? 0x68ffac : falcon ? 0xffa232 : oracle ? 0xffc33f : jackal ? 0x56ffe1 : mage ? 0x62fff1 : boss ? 0xff9638 : 0xee8054)
+            zone.material.color.setHex(guard?.tint ?? (cat ? 0x68ffac : falcon ? 0xffa232 : oracle ? 0xffc33f : jackal ? 0x56ffe1 : mage ? 0x62fff1 : boss ? 0xff9638 : 0xee8054))
             if (e.corona) {
-              e.corona.visible = wide
+              e.corona.visible = strike ? !!strike.eye : wide
               e.corona.material.opacity = zone.material.opacity * 0.35
             }
-            if (mage) zone.position.copy(player)
-            else if (!wide) zone.position.addScaledVector(toward, jackal || cat ? dist : Math.min(dist, reach * 0.63))
-            zone.position.y = 0.044
-            const radius = cat ? (wide ? 1.68 : .86) : falcon ? (wide ? 2.22 : 1.12) : oracle ? (wide ? 2.8 : 1.32) : jackal ? (wide ? 1.86 : 0.94)
-              : mage ? (wide ? 1.96 : 1.51) : wide ? reach : reach * 0.56
-            zone.scale.setScalar(radius)
+            if (strike) {
+              // Commit once. The caster cannot steer the mark as Liv dodges.
+              if (mage) {
+                zone.position.copy(player)
+                if (a.unit === 'ibis') zone.position.addScaledVector(velocity, wide ? .21 : .52)
+              } else if (a.unit === 'warden') zone.position.addScaledVector(toward, Math.min(dist, wide ? .88 : 1.31))
+              else if (!wide) zone.position.copy(player)
+              zone.rotation.set(-Math.PI / 2, Math.atan2(toward.x, toward.z) + strike.angle * e.sidestep, 0, 'YXZ')
+              zone.scale.set(strike.width, strike.depth, 1)
+            } else {
+              if (mage) zone.position.copy(player)
+              else if (!wide) zone.position.addScaledVector(toward, jackal || cat ? dist : Math.min(dist, reach * .63))
+              const radius = cat ? (wide ? 1.68 : .86) : falcon ? (wide ? 2.22 : 1.12) : oracle ? (wide ? 2.8 : 1.32) : jackal ? (wide ? 1.86 : 0.94)
+                : mage ? (wide ? 1.96 : 1.51) : wide ? reach : reach * 0.56
+              zone.scale.setScalar(radius)
+            }
+            zone.position.y = .044
           } else {
             const run = dist > (boss ? 7.2 : mage ? 7 : 5.8)
             if (a.move !== (run ? 'Run' : 'Walk')) a.play(run ? 'Run' : 'Walk')
             if (mage) {
               const sx = toward.z * e.sidestep,
                 sz = -toward.x * e.sidestep
-              const glide = oracle ? 0.96 : dist > reach ? 1.2 : 1.95
-              pos.addScaledVector(toward, dt * clamp((dist - 4.45) * 1.7, -2.36, 3.21))
+              const glide = guard?.flank ?? (oracle ? 0.96 : dist > reach ? 1.2 : 1.95)
+              const stand = a.unit === 'scribe' ? 5.6 : a.unit === 'ibis' ? 3.8 : 4.45
+              pos.addScaledVector(toward, dt * clamp((dist - stand) * 1.7, -(guard?.walk ?? 2.36), guard?.run ?? 3.21))
               pos.x += dt * sx * glide
               pos.z += dt * sz * glide
             } else if (dist > reach * 0.72)
-              pos.addScaledVector(toward, dt * (boss ? (run ? 3.5 : 1.68) : cat ? (run ? 4.68 : 2.13) : jackal ? (run ? 4.51 : 2.14) : run ? 4.22 : 1.69))
+              pos.addScaledVector(toward, dt * (guard ? (run ? guard.run : guard.walk) : boss ? (run ? 3.5 : 1.68) : cat ? (run ? 4.68 : 2.13) : jackal ? (run ? 4.51 : 2.14) : run ? 4.22 : 1.69))
             else if (dist < 0.9) pos.addScaledVector(toward, -dt * 2)
             for (const other of live)
               if (other !== e && other.hp) {
@@ -1516,8 +1595,10 @@ export async function openSunGate(
             a.blade.localToWorld(staffTip.set(0, 1.25, 0))
             const target = temp.copy(e.zone.position)
             if (e.corona?.visible) {
-              target.x += Math.cos(a.progress * 12) * e.zone.scale.x * 0.75
-              target.z += Math.sin(a.progress * 12) * e.zone.scale.z * 0.75
+              e.zone.localToWorld(target.set(Math.cos(a.progress * 12) * .75, Math.sin(a.progress * 12) * .75, 0))
+            } else if (a.unit === 'ibis' && e.strike) {
+              const ink = clamp(a.progress / e.strike.at, 0, 1) * 1.64 - .82
+              e.zone.localToWorld(target.set(a.move === 'Sweep' ? ink : 0, a.move === 'Strike' ? ink : 0, 0))
             }
             beamDir.subVectors(target, staffTip)
             const width = 0.8 + e.zone.material.opacity
@@ -1661,6 +1742,10 @@ export async function openSunGate(
           hurt(12)
           if (finished) return
         } else if (result) {
+          if (result === 'canal' || result === 'open') {
+            hall = sunHall(walk.route)
+            for (const unit of hall) void prepare(unit)
+          }
           if (result === 'nadir' || result === 'canal' || result === 'ledger' || result === 'relay') {
             if (!remember(result)) return
             if (result === 'nadir') {
@@ -1707,6 +1792,7 @@ export async function openSunGate(
           starmap()
           return
         } else if (chapter === 1) start(2, 1)
+        else if (chapter === 0) enterHall()
         else start(chapter + 1)
         if (!reduced.matches) renderer.domElement.animate([{ opacity: 0.06 }, { opacity: 1 }], { duration: 480 })
       }
@@ -1824,14 +1910,10 @@ export async function openSunGate(
     renderer.render(scene, camera)
     // Partition skin weights, allocate the first rig of each kind and queue
     // programs and texture uploads behind the loading panel, never on a door crossing.
-    for (const unit of [...roles, ...guardians, 'jackal', 'oracle'] as const) {
+    for (const unit of ['cult', 'priest', 'king', 'bast', 'warden', 'jackal', 'oracle'] as const) {
       await new Promise<void>((resolve) => setTimeout(resolve, 0))
       if (closed) return
-      const actor = new SunBody(library[bodyFor(unit)], unit)
-      waiting.set(unit, actor)
-      renderer.compile(actor.root, camera, scene)
-      const mat = actor.materials[0]
-      for (const map of [mat.map, mat.normalMap, mat.roughnessMap, mat.metalnessMap]) if (map) renderer.initTexture(map)
+      warm(unit)
     }
     renderer.compile(script.root, camera, scene)
     if (petView && pack) {

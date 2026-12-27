@@ -51,13 +51,15 @@ def temple_body(d, blob, height):
         if v.get('byteOffset',0)>=end:v['byteOffset']+=len(pixels)-(end-a)
     blob[a:end]=pixels
 
+HEIGHTS = {'falcon':2.38, 'bast':1.94, 'warden':2.45, 'scribe':2.16, 'sobek':2.38, 'ibis':2.18}
+
 def pack(key):
     d,b=read(key+'rig')
     blob=bytearray(b)
     names=[node.get('name') for node in d['nodes']]
     d['animations']=[]
     for suffix,label in [('rigwalking','Walk'),('rigrunning','Run'),('Strike','Strike'),('Sweep','Sweep'),('Hit','Hit'),('Fall','Fall')]:
-        original,bits=read(key+suffix if key in ('cult','falcon','bast') else 'v2'+key+label)
+        original,bits=read(key+suffix if key == 'cult' or key in HEIGHTS else 'v2'+key+label)
         clip=original['animations'][0]
         saved={}
         def add(i):
@@ -83,8 +85,8 @@ def pack(key):
             result['channels'].append(dict(target=target,sampler=len(result['samplers'])))
             result['samplers'].append(dict(input=add(sm['input']),output=add(sm['output']),interpolation=sm.get('interpolation','LINEAR')))
         d['animations'].append(result)
-    if key in ('falcon','bast'):
-        temple_body(d,blob,2.38 if key=='falcon' else 1.94)
+    if key in HEIGHTS:
+        temple_body(d,blob,HEIGHTS[key])
     blob.extend(bytes(-len(blob)%4))
     d['buffers'][0]['byteLength']=len(blob)
     data=json.dumps(d,separators=(',',':')).encode()

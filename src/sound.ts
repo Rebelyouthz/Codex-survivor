@@ -170,9 +170,10 @@ export class GameSound {
     if (take) source.stop(now + delivery[cry].length)
   }
 
-  sunCry(unit: 'king' | 'priest' | 'cult' | 'jackal' | 'oracle' | 'bast' | 'falcon', cry: Cry) {
+  sunCry(unit: import('./sunBody.ts').SunEnemy, cry: Cry) {
     const id = unit === 'bast' || unit === 'falcon' ? unit : unit === 'king' ? 'sunKing' : unit === 'priest' ? 'cantor'
-      : unit === 'oracle' ? 'veil' : unit === 'jackal' ? 'dogman' : 'acolyte'
+      : unit === 'warden' ? 'ashguard' : unit === 'sobek' ? 'draconian' : unit === 'scribe' ? 'hexer'
+      : unit === 'ibis' ? 'frostseer' : unit === 'oracle' ? 'veil' : unit === 'jackal' ? 'dogman' : 'acolyte'
     this.cry(id, cry, 0, unit !== 'king')
   }
 

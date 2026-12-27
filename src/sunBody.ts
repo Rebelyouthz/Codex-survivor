@@ -1,5 +1,6 @@
 import { sunMantle } from './sunMantle.ts'
 import { fitKilt } from './sunKilt.ts'
+import { guardFor } from './sunGuard.ts'
 import { sunGrip } from './sunGrip.ts'
 import { SunFall } from './sunFall.ts'
 import { SunCrown, type Mask } from './sunCrown.ts'
@@ -12,22 +13,71 @@ import { mediaFile } from './media.ts'
 
 export const roles = ['cult', 'priest', 'king'] as const
 export type Role = (typeof roles)[number]
-export const guardians = ['falcon','bast'] as const
-type Guardian = (typeof guardians)[number]
-export type SunEnemy = Role | Mask | Guardian
-export const rigFor = (unit: SunEnemy): Role => unit === 'jackal' || unit === 'bast' ? 'cult' : unit === 'oracle' || unit === 'falcon' ? 'priest' : unit
-export const bodyFor = (unit: SunEnemy) => unit === 'bast' || unit === 'falcon' ? unit : rigFor(unit)
+export const guardians = ['falcon', 'bast', 'warden', 'scribe', 'sobek', 'ibis'] as const
+export type SunModel = Role | (typeof guardians)[number]
+export type SunEnemy = SunModel | Mask
+export const rigFor = (unit: SunEnemy): Role => {
+  if (unit === 'king') return 'king'
+  return unit === 'priest' || unit === 'oracle' || unit === 'falcon' || unit === 'scribe' || unit === 'ibis' ? 'priest' : 'cult'
+}
+export const bodyFor = (unit: SunEnemy): SunModel => unit === 'jackal' || unit === 'oracle' ? rigFor(unit) : unit
 export const moves = ['Walk', 'Run', 'Strike', 'Sweep', 'Hit', 'Fall'] as const
 export type Move = (typeof moves)[number]
 const loader = new GLTFLoader()
-export const loadSun = (role: Role | Guardian | 'lamassu') => loader.loadAsync(mediaFile('sun-' + role + '.glb'))
+export const loadSun = (role: SunModel | 'lamassu') => loader.loadAsync(mediaFile('sun-' + role + '.glb'))
+
+// Keep one attack per clip. The two long recordings have a hold after
+// Sobek's axe chop and a second cast by Ibis. Share the edits across spawns.
+const edited = new WeakMap<T.AnimationClip, T.AnimationClip>()
+function combatTake(unit: SunEnemy, clip: T.AnimationClip) {
+  const cached = edited.get(clip)
+  if (cached) return cached
+  let take = clip
+  if (clip.name === 'Strike') {
+    if (unit === 'ibis') take = T.AnimationUtils.subclip(clip, 'Strike', 79, 184, 30)
+    if (unit === 'sobek') take = T.AnimationUtils.subclip(clip, 'Strike', 74, 177, 30)
+  } else if (clip.name === 'Fall') {
+    if (unit === 'ibis') take = T.AnimationUtils.subclip(clip, 'Fall', 36, 132, 30)
+  }
+  // Plant feet and the final shoulder on the floor. Retarget the vertical
+  // track once per source clip so the mixer also blends the sole offsets.
+  if (guardFor(unit)) {
+    const fall = clip.name === 'Fall'
+    const lift = unit === 'ibis' && (clip.name === 'Strike' || clip.name === 'Sweep') ? .048
+      : unit === 'sobek' && clip.name === 'Sweep' ? .04
+      : unit !== 'sobek' && clip.name === 'Hit' ? .042 : 0
+    if (fall || lift) {
+      if (take === clip) take = clip.clone()
+      const track = take.tracks.find(track => track.name.endsWith('Hips.position'))!
+      const hips = track.values, smooth = T.MathUtils.smoothstep
+      const [x, y, z] = hips
+      for (let i = 0; i < hips.length; i += 3) {
+        const u = track.times[i / 3] / take.duration
+        if (!fall) hips[i + 1] += lift
+        else if (unit === 'warden') {
+          // The source opens two metres behind its mark. Anchor it to the
+          // killing blow and take height off the launch before landing.
+          hips[i] -= x
+          hips[i + 2] -= z
+          if (hips[i + 1] > y) hips[i + 1] = y + .24 * (hips[i + 1] - y)
+          hips[i + 1] += .17 * smooth(u, .349, .396)
+            - .83 * smooth(u, .116, .237) * (1 - smooth(u, .291, .37))
+        } else if (unit === 'scribe') hips[i + 1] += .22 * smooth(u, .69, .94) - .07
+        else if (unit === 'sobek') hips[i + 1] += .11 * smooth(u, .565, .62)
+        else hips[i + 1] += .03 + .055 * smooth(u, .41, .47)
+      }
+    }
+  }
+  if (take !== clip) edited.set(clip, take)
+  return take
+}
 
 function weapon(role: Role, unit: SunEnemy) {
   const group = new T.Group()
   const gold = new T.MeshStandardMaterial({ color: 0xe9a64e, metalness: 0.69, roughness: 0.31 })
   const black = new T.MeshStandardMaterial({ color: 0x352528, roughness: 0.65 })
   const silver = new T.MeshStandardMaterial({ color: 0xb7d2d7, metalness: 0.53, roughness: 0.22 })
-  const glow = new T.MeshBasicMaterial({ color: unit==='falcon' ? 0xffc048 : 0x64ffed })
+  const glow = new T.MeshBasicMaterial({ color: guardFor(unit)?.tint ?? (unit === 'falcon' ? 0xffc048 : 0x64ffed) })
   const add = (geom: T.BufferGeometry, mat: T.Material, y: number, x = 0) => {
     const m = new T.Mesh(geom, mat)
     m.position.set(x, y, 0)
@@ -42,13 +92,32 @@ function weapon(role: Role, unit: SunEnemy) {
   const start = blade ? -0.15 : king ? -0.43 : -1.07
   add(new T.CylinderGeometry(r, r, h - start, 12), black, (h + start) / 2)
   for (let y of [start, start + 0.055, -0.13, 0.14, h - 0.1, h])
-    add(new T.CylinderGeometry(r * 1.35, r * 1.33, 0.047, 12), gold, y)
+    add(new T.CylinderGeometry(r * 1.35, r * 1.33, 0.047, 12), unit === 'ibis' ? silver : gold, y)
   if (unit === 'bast') {
     // Leaf-shaped bronze blade and a flared jade guard.
     add(new T.CylinderGeometry(.026,.096,.48,6),gold,.41).scale.z=.38
     add(new T.ConeGeometry(.049,.18,4),gold,.72).scale.z=.5
     add(new T.OctahedronGeometry(.081),glow,.14).scale.x=1.62
     add(new T.TorusGeometry(.064,.012,6,16),gold,-.2)
+  } else if (unit === 'warden') {
+    // Broad diamond section, a dark fuller and a double swept guard.
+    add(new T.CylinderGeometry(.062, .12, .86, 4), silver, .61).scale.z = .36
+    add(new T.ConeGeometry(.062, .23, 4), silver, 1.155).scale.z = .36
+    add(new T.BoxGeometry(.033, .73, .072), black, .56)
+    add(new T.BoxGeometry(.39, .061, .104), gold, .17)
+    for (const sign of [-1, 1])
+      add(new T.ConeGeometry(.052, .19, 6), gold, .22, sign * .215).rotation.z = -sign * .7
+    add(new T.IcosahedronGeometry(.077), gold, -.17)
+  } else if (unit === 'sobek') {
+    // Bronze-edged river cleaver with a toothed crescent.
+    add(new T.CylinderGeometry(.058, .042, .56, 10), black, .41)
+    add(new T.TorusGeometry(.23, .075, 6, 14, Math.PI), gold, .62).scale.z = .46
+    add(new T.CylinderGeometry(.21, .14, .22, 8), gold, .66).scale.z = .24
+    for (const sign of [-1, 1]) {
+      add(new T.ConeGeometry(.064, .22, 5), gold, .55, sign * .225).rotation.z = Math.PI
+      add(new T.ConeGeometry(.055, .14, 5), glow, .85, sign * .17).rotation.z = -sign * .63
+    }
+    add(new T.OctahedronGeometry(.071), glow, .71)
   } else if (blade) {
     add(new T.BoxGeometry(0.265, 0.04, 0.063), gold, 0.16)
     add(new T.CylinderGeometry(0.015, 0.083, 0.46, 4), silver, 0.4).scale.z = 0.39
@@ -63,6 +132,23 @@ function weapon(role: Role, unit: SunEnemy) {
     }
     for (const y of [h - 0.084, h + 0.41]) add(new T.CylinderGeometry(0.31, 0.31, 0.06, 16), gold, y)
     add(new T.SphereGeometry(0.138, 16, 12), glow, h + 0.474)
+  } else if (unit === 'scribe') {
+    // Armillary sphere with three fixed orbital planes around a star.
+    for (const tilt of [0, .86, -.86]) {
+      const orbit = add(new T.TorusGeometry(.215, .015, 6, 30), gold, 1.25)
+      orbit.rotation.set(tilt, tilt * .55, tilt * .2)
+    }
+    add(new T.OctahedronGeometry(.114), glow, 1.25)
+    add(new T.ConeGeometry(.047, .17, 8), gold, 1.52)
+    add(new T.OctahedronGeometry(.052), gold, -1.11)
+  } else if (unit === 'ibis') {
+    // Open lunar crescent and silver nib.
+    add(new T.TorusGeometry(.212, .032, 6, 26, Math.PI * 1.29), silver, 1.25).rotation.z = .855 * Math.PI
+    add(new T.TorusGeometry(.112, .013, 6, 24), silver, 1.25)
+    add(new T.IcosahedronGeometry(.074), glow, 1.25)
+    add(new T.ConeGeometry(.067, .28, 4), silver, -1.16).rotation.z = Math.PI
+    for (const sign of [-1, 1])
+      add(new T.ConeGeometry(.029, .15, 5), silver, 1.39, sign * .16).rotation.z = sign * .49
   } else if (unit === 'falcon') {
     add(new T.TorusGeometry(.195,.023,8,32),gold,h+.16)
     add(new T.SphereGeometry(.144,16,10),glow,h+.16).scale.z=.45
@@ -246,6 +332,7 @@ export class SunBody {
   private hips: T.Bone
   private response = 0
   private impactTime = 0
+  private responseTime = .26
   private fallDrift = new T.Vector3()
   private step = 0
   private loose?: { start: T.Quaternion; end: T.Quaternion; age: number; speed: number; floor: number }
@@ -289,7 +376,8 @@ export class SunBody {
     this.blade.position.set(0, role === 'king' ? 0.17 : 0.09, 0)
     this.blade.rotation.z = -Math.PI * 0.5
     this.mixer = new T.AnimationMixer(rig)
-    for (const clip of asset.animations) {
+    for (const source of asset.animations) {
+      const clip = combatTake(unit, source)
       const action = this.mixer.clipAction(clip)
       if (!['Walk', 'Run'].includes(clip.name)) {
         action.setLoop(T.LoopOnce, 1)
@@ -320,7 +408,9 @@ export class SunBody {
   // enemy is committed to a swing and must finish its actual attack on time.
   react(force: number, dir: number, fatal: boolean) {
     this.response = fatal ? force * 0.35 : force
-    this.impactTime = 0.26
+    this.impactTime = this.unit === 'warden' ? .19 : this.unit === 'sobek' ? .23
+      : this.unit === 'scribe' ? .37 : this.unit === 'ibis' ? .31 : .26
+    this.responseTime = this.impactTime
     if (fatal) this.fallDrift.set(Math.sin(dir), 0, Math.cos(dir)).multiplyScalar(Math.abs(force) * 2.8)
   }
   update(dt: number, speed?: number) {
@@ -335,15 +425,16 @@ export class SunBody {
     this.step += dt
     this.mixer.update(dt)
     // Simulation owns locomotion. Retain the vertical weight shift of the exported hips.
-    if (this.move !== 'Fall' || (this.role === 'priest' && this.unit !== 'falcon')) {
+    if (this.move !== 'Fall' || (bodyFor(this.unit) === 'priest')) {
       this.hips.position.x = this.base.x
       this.hips.position.z = this.base.z
     }
     this.impactTime = Math.max(0, this.impactTime - dt)
-    const impulse = this.response * Math.sin((this.impactTime / 0.26) * Math.PI)
-    this.root.children[0].rotation.z = impulse * 0.17
-    this.root.children[0].rotation.x = -Math.abs(impulse) * 0.12
-    this.ritual.apply(this.unit === 'falcon' ? 'cult' : this.role, this.root, this.move, this.progress, dt, this.materials)
+    const impulse = this.response * Math.sin((this.impactTime / this.responseTime) * Math.PI)
+    const body = this.root.children[0]
+    body.rotation.z = impulse * (this.unit === 'ibis' ? -.28 : this.unit === 'warden' ? .085 : .17)
+    body.rotation.x = Math.abs(impulse) * (this.unit === 'sobek' ? .15 : this.unit === 'scribe' ? -.22 : -.12)
+    this.ritual.apply(bodyFor(this.unit) === 'priest' ? 'priest' : this.role === 'king' ? 'king' : 'cult', this.root, this.move, this.progress, dt, this.materials)
     const at = contact(this.unit, this.move)
     this.crown?.pose(this.move, this.progress, at, impulse, dt)
     if (this.move === 'Fall') this.collapse.apply(this.root.children[0], this.progress, this.step)

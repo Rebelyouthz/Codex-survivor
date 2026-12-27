@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Raycaster, Scene, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { SunBody } from '../src/sunBody.ts'
+import { guardians, SunBody } from '../src/sunBody.ts'
 
 test('the king wraps his real hammer without changing the socket, shared rig or release', async t => {
   const globals = globalThis as Record<string, unknown>
@@ -89,7 +89,7 @@ test('the temple guard, priest and cult wrap the shaft through both attacks and 
     globals[k] = v
     t.after(() => { delete globals[k] })
   }
-  for (const unit of ['bast','falcon','priest','cult'] as const) {
+  for (const unit of [...guardians,'priest','cult'] as const) {
     const bytes = readFileSync('public/media/sun-' + unit + '.glb')
     const asset = await new GLTFLoader().parseAsync(new Uint8Array(bytes).buffer, '')
     const actor = new SunBody(asset, unit)

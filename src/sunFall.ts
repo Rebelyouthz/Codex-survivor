@@ -3,6 +3,8 @@ import type { AmmoId, WeaponId } from './combat.ts'
 import type { Demise } from './demise.ts'
 import type { Part, SunEnemy } from './sunBody.ts'
 
+import { guardFor } from './sunGuard.ts'
+
 const smooth = MathUtils.smoothstep
 const chain = ['Spine', 'Spine2', 'Neck', 'Head', 'LeftShoulder', 'RightShoulder', 'LeftForeArm', 'RightForeArm']
 
@@ -53,8 +55,14 @@ export class SunFall {
     this.fold = knee ? 0.43 : d.venom ? 0.52 : d.char ? 0.33 : round === 'dumdum' ? 0.39 : expanding ? 0.29 : d.clip === 'dieKnees' ? 0.21 : 0.09
     // The king's hammer release and camera landing are on a fixed clock.
     if (this.unit === 'king') return 3.22
-    const base = this.unit === 'falcon' ? 1.93 : this.unit === 'bast' ? 2.05 : this.unit === 'oracle' ? 2.43 : this.unit === 'priest' ? 2.78
-      : this.unit === 'jackal' ? (blade ? 1.59 : 1.26) : blade ? (head ? 2.12 : 1.75) : 1.54
+    // The Warden catches his weight, Sobek rolls off the wound, the Scribe
+    // doubles over and the Ibis opens its arms before the captured landing.
+    if (this.unit === 'warden') { this.brace += .32; this.twist *= .68 }
+    if (this.unit === 'sobek') { this.twist += .33; this.recoil *= .77 }
+    if (this.unit === 'scribe') { this.fold += .29; this.neck += .16 }
+    if (this.unit === 'ibis') { this.brace -= .57; this.twist += .14 }
+    const base = guardFor(this.unit)?.fall ?? (this.unit === 'falcon' ? 1.93 : this.unit === 'bast' ? 2.05 : this.unit === 'oracle' ? 2.43 : this.unit === 'priest' ? 2.78
+      : this.unit === 'jackal' ? (blade ? 1.59 : 1.26) : blade ? (head ? 2.12 : 1.75) : 1.54)
     const tempo = d.frost || blast ? 0.88 : scatter || knee ? 0.92 : d.shock || d.venom ? 1.07 : 1
     return base * tempo * (0.96 + variation * 0.08)
   }

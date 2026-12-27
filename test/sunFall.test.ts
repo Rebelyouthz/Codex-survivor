@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { Vector3 } from 'three'
-import { rigFor, SunBody, type Part } from '../src/sunBody.ts'
+import { bodyFor, guardians, SunBody, type Part } from '../src/sunBody.ts'
 import { sunDeath, sunKit } from '../src/sunCombat.ts'
 import type { AmmoId, WeaponId } from '../src/combat.ts'
 
@@ -14,15 +14,15 @@ test('the chamber keeps the actual magazine type alongside the visible element',
   assert.equal(sunKit({ starter: 'rifle' }).round, 'standard')
 })
 
-test('all five chamber roles react through the imported bones and settle into the authored landing', async t => {
+test('all chamber roles react through the imported bones and settle into the authored landing', async t => {
   const globals = globalThis as Record<string, unknown>
   for (const [k, v] of Object.entries({ self: globalThis, createImageBitmap: async () => ({}) })) {
     if (k in globals) continue
     globals[k] = v
     t.after(() => { delete globals[k] })
   }
-  for (const unit of ['cult', 'jackal', 'priest', 'oracle', 'king'] as const) {
-    const file = readFileSync('public/media/sun-' + rigFor(unit) + '.glb')
+  for (const unit of [...guardians, 'cult', 'jackal', 'priest', 'oracle', 'king'] as const) {
+    const file = readFileSync('public/media/sun-' + bodyFor(unit) + '.glb')
     const asset = await new GLTFLoader().parseAsync(new Uint8Array(file).buffer, '')
     const actor = new SunBody(asset, unit)
     try {

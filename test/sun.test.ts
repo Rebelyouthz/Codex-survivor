@@ -34,6 +34,18 @@ for (const role of [...roles,...guardians])
       a.dispose()
       b.dispose()
     })
+    if (role === 'ibis' || role === 'sobek') {
+      const take = a.actions.get('Strike')!.getClip()
+      assert.equal(take, b.actions.get('Strike')!.getClip())
+      assert.ok(take.duration > 3 && take.duration < 3.6)
+      assert.ok(asset.animations.find(clip => clip.name === 'Strike')!.duration > 7)
+    }
+    if (role === 'warden') {
+      const hips = a.mesh.skeleton.bones.find(bone => bone.name.endsWith('Hips'))!
+      a.play('Fall', 1, 0)
+      a.update(.04)
+      assert.ok(Math.hypot(hips.position.x, hips.position.z) < .15)
+    }
     assert.equal(a.parts.length, 6)
     assert.equal(a.blade.parent, a.grip)
     assert.equal(a.blade.children.length,3)
@@ -42,8 +54,8 @@ for (const role of [...roles,...guardians])
       assert.ok(mesh instanceof Mesh && mesh.castShadow)
       triangles+=mesh.geometry.index!.count/3
     }
-    if (role === 'falcon' || role === 'bast') assert.ok(triangles>300 && data.length<3_000_000)
-    else assert.equal(triangles,{cult:372,priest:2208,king:952}[role])
+    if (role === 'cult' || role === 'priest' || role === 'king') assert.equal(triangles,{cult:372,priest:2208,king:952}[role])
+    else assert.ok(triangles>300 && data.length<3_000_000)
     assert.equal(
       a.mesh.geometry.groups.reduce((n, g) => n + g.count, 0),
       a.mesh.geometry.index!.count,

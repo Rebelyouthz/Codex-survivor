@@ -1,8 +1,15 @@
 import * as T from 'three'
-import type { Move, Role, SunEnemy } from './sunBody.ts'
+import type { Move, Role, SunEnemy, SunModel } from './sunBody.ts'
+
+import { court, guardFor } from './sunGuard.ts'
 
 const smooth = T.MathUtils.smoothstep
 const timing = {
+  warden: { Strike: court.warden.strike.at, Sweep: court.warden.sweep.at },
+  sobek: { Strike: court.sobek.strike.at, Sweep: court.sobek.sweep.at },
+  scribe: { Strike: court.scribe.strike.at, Sweep: court.scribe.sweep.at },
+  ibis: { Strike: court.ibis.strike.at, Sweep: court.ibis.sweep.at },
+
   falcon: { Strike: 0.46, Sweep: 0.72 },
   bast: { Strike: 0.43, Sweep: 0.53 },
   cult: { Strike: 0.55, Sweep: 0.43 },
@@ -17,8 +24,10 @@ export function contact(role: SunEnemy, move: Move) {
 }
 
 // Distance covered by a full pair of planted steps, measured on the imported rigs.
-const strides = { bast: [1.73, 2.5], falcon: [1.98, 2.76], cult: [1.57, 2.1], priest: [1.87, 2.55], king: [2.98, 3.98] }
-export function locomotionRate(role: Role | 'bast' | 'falcon', move: Move, speed: number, clipDuration: number) {
+const strides = {
+  warden: [2.08, 2.58], sobek: [1.98, 2.45], scribe: [1.98, 2.46], ibis: [1.84, 2.30],
+  bast: [1.73, 2.5], falcon: [1.98, 2.76], cult: [1.57, 2.1], priest: [1.87, 2.55], king: [2.98, 3.98] }
+export function locomotionRate(role: SunModel, move: Move, speed: number, clipDuration: number) {
   const i = move === 'Run' ? 1 : 0
   if (role === 'priest') return 0.83
   if (role === 'king') return T.MathUtils.clamp(speed / (i ? 3.9 : 2.55), 0, 1.5)
@@ -65,7 +74,7 @@ export class WeaponArc {
     this.parent.identity().slerp(this.q, weight)
     bone.quaternion.premultiply(this.parent)
   }
-  sample(root: T.Group, blade: T.Group, role: Role | 'bast' | 'falcon', move: Move, u: number, at: number) {
+  sample(root: T.Group, blade: T.Group, role: SunModel, move: Move, u: number, at: number) {
     if (role === 'king' && move === 'Hit' && blade.parent === this.hand) {
       // The unarmed capture covers his eyes. Deflect the haft towards
       // the outside of his guard so it clears the crown and back plate.
@@ -90,7 +99,10 @@ export class WeaponArc {
       blade.parent !== this.hand
     )
       return
-    const w = smooth(u, 0.025, at - 0.14) * (1 - smooth(u, at + 0.1, 0.985))
+    // Keep the imported wind-up and recovery. Correct only the grip around contact.
+    const w = guardFor(role)
+      ? smooth(u, at - .24, at - .035) * (1 - smooth(u, at + .1, at + .27))
+      : smooth(u, 0.025, at - 0.14) * (1 - smooth(u, at + 0.1, 0.985))
     if (w <= 0) return
     this.applied = true
     this.rest[0].copy(this.arm.quaternion)
@@ -99,9 +111,27 @@ export class WeaponArc {
     const heavy = role === 'king',
       wide = move === 'Sweep'
     const f = smooth(u, at - 0.23, at + 0.23)
-    const yaw = role==='falcon' ? -.24+.32*f : role==='bast' ? (f-.5)*(wide ? 2.04 : -.36) : wide ? (f - 0.5) * 3.76 : (f - 0.5) * 0.54
-    const pitch = role==='falcon' ? (wide ? 1.13 : .4)-.68*f : role==='bast' ? (wide ? 1.53*f-.83 : .11-.24*f)
+    let yaw = role==='falcon' ? -.24+.32*f : role==='bast' ? (f-.5)*(wide ? 2.04 : -.36) : wide ? (f - 0.5) * 3.76 : (f - 0.5) * 0.54
+    let pitch = role==='falcon' ? (wide ? 1.13 : .4)-.68*f : role==='bast' ? (wide ? 1.53*f-.83 : .11-.24*f)
       : wide ? 0.24 - 0.78 * f : heavy ? 1.32 - 2.28 * smooth(u, at - 0.24, at + 0.042) : 0.34 - 0.55 * f
+    let lift = role==='falcon' ? (wide ? .6 : .1) : role==='bast' ? (wide ? .97*f-.64 : -.08) : wide ? -0.36 : heavy ? Math.sin(pitch) * 0.98 - 0.31 : -0.1
+    if (role === 'warden') {
+      yaw = wide ? 1.64 * (f - .5) : .09 - .13 * f
+      pitch = wide ? 2 * f - 1.08 : .12 - .27 * f
+      lift = wide ? 1.57 * f - 1 : -.28
+    } else if (role === 'sobek') {
+      yaw = wide ? 3.78 * (f - .5) : .52 * (f - .5)
+      pitch = wide ? -.33 + .47 * f : 1.36 - 2.13 * smooth(u, at - .17, at + .07)
+      lift = wide ? -.54 : Math.sin(pitch) - .25
+    } else if (role === 'scribe') {
+      yaw = wide ? 1.8 * (f - .5) : .32 - .44 * f
+      pitch = wide ? .87 + .33 * Math.sin(Math.PI * f) : 1.18 - 1.32 * f
+      lift = wide ? .49 : .73 - .87 * f
+    } else if (role === 'ibis') {
+      yaw = wide ? 1.26 - 2.43 * f : .48 - 1.09 * f
+      pitch = wide ? 1.07 - .43 * f : .09 + .87 * f
+      lift = wide ? .74 - .33 * f : .51 * f - .35
+    }
     const x = Math.sin(yaw),
       z = Math.cos(yaw)
     this.axis.set(x * Math.cos(pitch), Math.sin(pitch), z * Math.cos(pitch))
@@ -113,7 +143,7 @@ export class WeaponArc {
     const upper = this.start.distanceTo(this.joint),
       fore = this.joint.distanceTo(this.wrist)
     this.aim
-      .set(x * 0.94 + 0.12, role==='falcon' ? (wide ? .6 : .1) : role==='bast' ? (wide ? .97*f-.64 : -.08) : wide ? -0.36 : heavy ? Math.sin(pitch) * 0.98 - 0.31 : -0.1, z * 0.94)
+      .set(x * 0.94 + 0.12, lift, z * 0.94)
       .normalize()
       .applyQuaternion(this.orientation)
     const d = (upper + fore) * (0.78 + 0.206 * Math.sin(Math.PI * f))

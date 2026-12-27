@@ -6,14 +6,24 @@ import { WEAPON_SPECS, type CombatOptions, type WeaponId, type ElementId } from 
 import { planDemise } from './demise.ts'
 import type { SunEnemy } from './sunBody.ts'
 
-export const sunHealth = { falcon: 112, bast: 68, cult: 68, jackal: 68, priest: 112, oracle: 112, king: 530 } as const
+export const sunHealth = {
+  falcon: 112, bast: 68, cult: 68, jackal: 68, priest: 112, oracle: 112, king: 530,
+  warden: 68, sobek: 98, scribe: 82, ibis: 82,
+} as const satisfies Record<SunEnemy, number>
 export const finishFraction = 0.05
 export const sunWaves: readonly (readonly SunEnemy[])[] = [
-  ['bast', 'cult', 'jackal'],
-  ['falcon', 'cult', 'priest', 'bast'],
+  ['bast', 'warden', 'jackal'],
+  ['falcon', 'sobek', 'scribe', 'bast'],
   ['king', 'jackal', 'cult'],
   ['jackal', 'oracle'],
 ]
+
+// The west canal and east fire lanes keep the same hall budget and two
+// casters. Sobek takes 30 HP from the new caster, never from the boss room.
+const canalHall = ['ibis', 'sobek', 'priest', 'bast'] as const
+export function sunHall(route: number): readonly SunEnemy[] {
+  return route === 1 ? canalHall : sunWaves[1]
+}
 
 /** A highlighted annulus leaves a safe eye. The boundary uses the same radius as the warning. */
 export const SUN_EYE = 0.46
