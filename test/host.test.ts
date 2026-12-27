@@ -238,3 +238,22 @@ test('the last map ends with him, and two runs of one seed are the same evening'
   assert.equal(play().trace, trace)
   assert.equal(sim.rift, null, 'his floor is his own')
 })
+
+test('the last bell leads a steady retreat but cannot follow a reversal after the warning', () => {
+  const h = hall()
+  const p = h.place.player
+  h.host['start']('bells', h.place)
+  for (let i = 0; i < 180 && h.host.count < 6; i++) {
+    p.y += 4 * STEP
+    h.tick()
+  }
+  const last = h.host.hazards.find(one => one.active && one.kind === 'bell' && one.width === 3.3)!
+  assert.ok(last.y - p.y > 1.8)
+  const mark = [last.x, last.y]
+  for (let i = 0; i < 83; i++) {
+    p.y -= 4 * STEP
+    h.tick()
+    assert.deepEqual([last.x, last.y], mark)
+  }
+  assert.ok(!harms(last, h.host.doors, p.x, p.y, last.warn))
+})

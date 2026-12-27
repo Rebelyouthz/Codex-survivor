@@ -105,6 +105,7 @@ export class RingView {
   private circle = band(0.948, 1, 0xff6330)
   private shade = band(0, 0.95, 0xc53310, 0.28)
   private timing = band(0.974, 1, 0xffdf92)
+  private echo = band(0.962, 1, 0xffbe61, 0.6)
   private shadow = band(0, 1.12, 0x0b0805, 0.55)
   private mist = bloom()
   private fire = new T.PointLight(0xff9543, 0, 7)
@@ -159,6 +160,7 @@ export class RingView {
       this.step,
       ...this.stones,
       this.circle,
+      this.echo,
       this.timing,
       this.shade,
       this.shadow,
@@ -276,6 +278,14 @@ export class RingView {
     const t = d.age / d.windup
     this.shade.visible = this.timing.visible = swing
     this.circle.visible = swing || !!d.wave
+    // Show the amber rim before it starts expanding, including the short
+    // pause between the red impact and the first tick of the shockwave.
+    this.echo.visible = d.aftershock && (swing || (d.mode === 'rest' && d.age < 11))
+    if (this.echo.visible) {
+      this.echo.position.set(d.aim.x, 0.115, d.aim.y)
+      this.echo.scale.setScalar(d.radius + (swing ? 0.18 + 0.4 * (1 - t) : 0.18 * (1 - d.age / 11)))
+      this.echo.material.opacity = swing ? 0.37 + 0.5 * t : 0.9
+    }
     if (this.circle.visible) {
       this.circle.position.set(d.aim.x, 0.11, d.aim.y)
       this.circle.scale.setScalar(d.wave || d.radius)

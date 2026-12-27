@@ -4158,7 +4158,7 @@ export class Actors {
       let heading =
         enemy.breed && enemy.strike !== undefined
           ? Math.atan2(enemy.strikeX ?? 0, enemy.strikeY ?? 1)
-          : (ram || aerial) && (charging || enemy.followThrough || enemy.telegraph > 0) && (enemy.chargeX || enemy.chargeY)
+          : enemy.volley || ((ram || aerial) && (charging || enemy.followThrough || enemy.telegraph > 0) && (enemy.chargeX || enemy.chargeY))
           ? Math.atan2(enemy.chargeX ?? 0, enemy.chargeY ?? 0)
           : enemy.gesture || (sim.host.here && enemy.guise === 'bockfot')
           ? Math.atan2(sim.host.dx, sim.host.dy)

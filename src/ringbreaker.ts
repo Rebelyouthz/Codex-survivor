@@ -1,4 +1,5 @@
 import type { Enemy } from './combat.ts'
+import { Footwork } from './bossFootwork.ts'
 type Point = { x: number; y: number }
 type Action = 'sleep' | 'rise' | 'hunt' | 'lift' | 'hurl' | 'smash' | 'rest' | 'finish' | 'dead'
 export type StoneCue =
@@ -47,6 +48,19 @@ export class RingDuel {
   private waveHit = false
   private fractured = false
   private stride = 0
+  private trail = new Footwork()
+  private arena = Infinity
+  private seen = { x: 0, y: 0 }
+  private escape = { x: 0, y: 0 }
+  private takeoff = { x: 0, y: 0 }
+  private travel = 0
+  private bearing = 0
+  get leaping() {
+    return this.mode === 'smash' && this.travel > 0
+  }
+  get aftershock() {
+    return this.mode === 'rest' ? this.fractured : this.urgent || this.fallen.length >= 5
+  }
   get march() {
     return this.stride
   }
@@ -69,6 +83,7 @@ export class RingDuel {
     return this.moving ? this.age / beats[this.phase].duration : 0
   }
   get windup() {
+    if (this.leaping) return this.urgent ? 65 : 75
     return this.mode === 'hurl' ? (this.urgent ? 65 : 77) : this.urgent ? 51 : 63
   }
   get radius() {
@@ -88,7 +103,8 @@ export class RingDuel {
     this.age = 0
     this.speed = 0
   }
-  wake(foe: Enemy, door: Point, player: Point) {
+  wake(foe: Enemy, door: Point, player: Point, radius = Infinity) {
+    this.arena = radius
     this.foe = foe
     foe.x = door.x
     foe.y = door.y + 1.6
@@ -117,7 +133,7 @@ export class RingDuel {
       return
     }
     e.health = Math.max(1, e.health)
-    e.flash = 0
+    e.flash = e.z = 0
     const dx = player.x - e.x,
       dy = player.y - e.y
     const distance = Math.max(2.45, Math.min(4.5, Math.hypot(dx, dy)))
@@ -165,7 +181,23 @@ export class RingDuel {
     return true
   }
   private target(p: Point, thrown: boolean) {
-    this.aim = { x: p.x, y: p.y }
+    const e = this.foe!
+    // Remember which way Liv actually left the last mark. Standing still
+    // to bait the same escape twice invites a throw across that exit.
+    this.seen.x = p.x
+    this.seen.y = p.y
+    const lead = thrown ? (this.fallen.length ? 0.79 : 0.44) : 0.38
+    const dx = this.trail.vx * lead + this.escape.x
+    const dy = this.trail.vy * lead + this.escape.y
+    const scale = Math.min(1, (thrown ? 3.8 : 1.65) / Math.max(0.01, Math.hypot(dx, dy)))
+    const x = p.x + dx * scale, y = p.y + dy * scale
+    const edge = Math.max(1, Math.hypot(x, y) / (this.arena - 0.6))
+    this.aim = { x: x / edge, y: y / edge }
+    const reach = Math.hypot(this.aim.x - e.x, this.aim.y - e.y)
+    this.bearing = reach > 0.01 ? Math.atan2(this.aim.x - e.x, this.aim.y - e.y) : this.face
+    this.travel = !this.intact && reach > 3.5 ? reach - 1.85 : 0
+    this.takeoff.x = e.x
+    this.takeoff.y = e.y
     this.urgent = this.enraged
     this.enter(thrown ? 'hurl' : 'smash')
   }
@@ -175,6 +207,7 @@ export class RingDuel {
     this.clock++
     const e = this.foe
     if (!e) return
+    this.trail.watch(p, this.clock)
     const dx = p.x - e.x,
       dy = p.y - e.y,
       d = Math.hypot(dx, dy)
@@ -198,32 +231,61 @@ export class RingDuel {
       }
       if (this.age >= (this.fractured ? 65 : 63)) this.enter('hunt')
     } else if (this.mode === 'hunt' || this.mode === 'lift') {
-      const diff = Math.atan2(dx, dy) - this.face
-      this.face += Math.max(-0.105, Math.min(0.105, Math.atan2(Math.sin(diff), Math.cos(diff))))
+      const lead = Math.min(0.44, d * 0.075)
+      const diff = Math.atan2(dx + this.trail.vx * lead, dy + this.trail.vy * lead) - this.face
+      const turn = Math.atan2(Math.sin(diff), Math.cos(diff))
+      this.face += Math.max(-0.084, Math.min(0.084, turn))
       if (this.mode === 'lift') {
         if (this.age >= liftDuration) this.target(p, d > 4.5)
       } else if (this.intact && this.age > (this.enraged ? 27 : 45)) {
         this.enter('lift')
         this.cues.push('stone-heave')
-      } else if (!this.intact && d < 3.6) {
+      } else if (!this.intact && Math.abs(turn) < 0.24 && (d < 3.6 || (d < 8 && this.age >= 20))) {
         this.target(p, false)
-      } else if (d > 2) {
-        this.speed = this.intact ? (this.enraged ? 3.9 : 2.45) : 5.7
+      } else {
+        // Plant before lifting, and pivot before putting weight on a foot.
+        const brake = this.intact ? Math.min(1, ((this.enraged ? 28 : 46) - this.age) / 12) : 1
+        const pace = this.intact ? (this.enraged ? 3.9 : 2.45) : 5.7
+        const wanted = pace * Math.max(0, Math.cos(turn)) * Math.min(1, Math.max(0, d - 2)) * brake
+        this.speed += Math.max(-0.35, Math.min(0.23, wanted - this.speed))
         const step = Math.floor(this.stride / 1.55)
         this.stride += this.speed / 60
         if (Math.floor(this.stride / 1.55) > step) {
           this.cues.push('step-stone')
         }
-        e.x += ((dx / d) * this.speed) / 60
-        e.y += ((dy / d) * this.speed) / 60
+        e.x += Math.sin(this.face) * this.speed / 60
+        e.y += Math.cos(this.face) * this.speed / 60
+        const edge = Math.hypot(e.x, e.y) / (this.arena - e.radius)
+        if (edge > 1) {
+          e.x /= edge
+          e.y /= edge
+        }
       }
     } else if (this.mode === 'hurl' || this.mode === 'smash') {
       const thrown = this.mode === 'hurl'
-      if (this.age === Math.round(this.windup * (thrown ? 0.3 : 0.74))) this.cues.push('dash')
+      const error = this.bearing - this.face
+      this.face += Math.max(-0.1, Math.min(0.1, Math.atan2(Math.sin(error), Math.cos(error))))
+      if (this.leaping) {
+        // A loaded crouch followed by a ballistic flight. No contact
+        // damage along the way and no steering after the circle appears.
+        const lift = Math.round(this.windup * 0.31)
+        const air = this.windup - lift
+        const t = Math.max(0, (this.age - lift) / air)
+        if (this.age === lift) this.cues.push('dash')
+        e.x = this.takeoff.x + Math.sin(this.bearing) * this.travel * t
+        e.y = this.takeoff.y + Math.cos(this.bearing) * this.travel * t
+        e.z = 0.5 * 15 * (air / 60) ** 2 * t * (1 - t)
+      } else if (this.age === Math.round(this.windup * (thrown ? 0.3 : 0.74))) this.cues.push('dash')
       if (this.age < this.windup) return
       if (this.intact) this.fallen.push(this.aim)
       this.cues.push('megalith-crash')
-      if (Math.hypot(p.x - this.aim.x, p.y - this.aim.y) < this.radius) hurt(thrown ? 19 : 24, dx, dy)
+      const caught = Math.hypot(p.x - this.aim.x, p.y - this.aim.y) < this.radius
+      const awayX = p.x - this.seen.x, awayY = p.y - this.seen.y
+      const distance = Math.hypot(awayX, awayY)
+      const remember = !caught && distance > 1.5 ? 1.6 / distance : 0
+      this.escape.x = awayX * remember
+      this.escape.y = awayY * remember
+      if (caught) hurt(thrown ? 19 : 24, p.x - e.x, p.y - e.y)
       this.lastAttack = this.mode
       this.fractured = this.urgent || !this.intact
       this.waveHit = false

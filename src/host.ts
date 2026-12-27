@@ -6,6 +6,8 @@
  * drawn is what hurts. His fire is blue, as the hill is. Gold means a door that is open.
  */
 
+import { Footwork } from './bossFootwork.ts'
+
 const TAU = Math.PI * 2
 const STEP = 1 / 60
 const wrap = (a: number) => a - TAU * Math.round(a / TAU)
@@ -255,6 +257,8 @@ export class Host {
   private angle = 0
   private spin = 0
   private state: number
+  private trail = new Footwork()
+  private tick = 0
 
   constructor(seed: number) {
     this.state = (seed ^ 0x5bd1e995) >>> 0
@@ -282,6 +286,7 @@ export class Host {
   }
 
   arrive(goat: Goat, hall: Hall) {
+    this.tick = 0
     this.evening = 0
     this.clear()
     this.here = true
@@ -392,6 +397,7 @@ export class Host {
   step(goat: Goat, hall: Hall) {
     if (!this.here) return
     const p = hall.player
+    this.trail.watch(p, ++this.tick)
     this.before = this.time
     if (this.act !== 'fourth' && this.act !== 'arrive') this.evening += STEP
     this.time += STEP
@@ -625,8 +631,13 @@ export class Host {
       const last = i === beats - 1
       const a = this.roll() * TAU,
         r = i % 2 ? 0.4 : 2.6 + this.roll() * 3.4
-      const x = p.x + Math.cos(a) * r,
-        y = p.y + Math.sin(a) * r
+      // Only the final bell cuts across a sustained retreat. Its longer
+      // warning gives Liv time to turn back as soon as the mark appears.
+      const lead = last ? 0.6 : 0
+      const tx = p.x + Math.cos(a) * r + this.trail.vx * lead
+      const ty = p.y + Math.sin(a) * r + this.trail.vy * lead
+      const edge = Math.max(1, Math.hypot(tx, ty) / (hall.radius - 0.5))
+      const x = tx / edge, y = ty / edge
       this.drop(x, y, last ? 3.3 : 2, last ? 1.45 : 1.15)
       if (i % 2 === 0) this.place('pool', x, y, 1.15, 2.6, 9).width = 1.5
       this.count++
@@ -638,7 +649,10 @@ export class Host {
   private charging(goat: Goat, hall: Hall, dx: number, dy: number) {
     const windup = this.count ? CHARGE.again : CHARGE.windup
     if (this.at(STEP)) {
-      this.face(dx, dy)
+      // The first pass is straight. He leads a sidestep on the return,
+      // then the lane and his shoulders stay locked through the dash.
+      const lead = this.count > 1 ? Math.min(0.27, Math.hypot(dx, dy) * 0.045) : 0
+      this.face(dx + this.trail.vx * lead, dy + this.trail.vy * lead)
       this.fromX = goat.x
       this.fromY = goat.y
       // He never runs out of the hall.

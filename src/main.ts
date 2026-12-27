@@ -2675,7 +2675,7 @@ function updateHud(): void {
   if (sim.guardian?.foe) {
     const d = sim.guardian
     kind = (d.enraged ? 'ENRAGED' : 'GUARDIAN') + ' · ' + (6 - d.fallen.length) + ' / 6 STONES'
-    guide = d.wave ? 'Dash through the shockwave' : d.mode === 'smash' ? 'Dodge the slam' : d.mode === 'hurl' ? 'Clear the impact' : d.mode === 'rest' ? 'Strike while he recovers' : d.intact ? 'Watch the stones' : 'Watch his fists'
+    guide = d.wave ? 'Dash through the shockwave' : d.leaping ? 'Sidestep the landing' : d.mode === 'smash' ? 'Dodge the slam' : d.mode === 'hurl' ? 'Clear the impact' : d.mode === 'rest' ? 'Strike while he recovers' : d.intact ? 'Watch the stones' : 'Watch his fists'
   } else if (objective?.id === 'door1' && sim.guardian && !sim.sealRemaining(objective)) {
     if (sim.preparationBlocked) {
       kind = 'RETURN RELAY'

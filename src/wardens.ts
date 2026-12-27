@@ -1,4 +1,5 @@
-import type { ElementId } from './combat.ts'
+import type { ElementId, Enemy } from './combat.ts'
+import { Footwork } from './bossFootwork.ts'
 
 // Both ground markers and simulation read the same locked volley, even
 // when a hit changes the boss phase halfway through a wind-up.
@@ -13,6 +14,17 @@ export type Volley = {
 export const BOSS_FAN = [-0.82, -0.59, -0.39, -0.17, 0, 0.17, 0.39, 0.59, 0.82] as const
 const wheel = (turn: number) => Array.from({ length: 12 }, (_, i) => ((i + turn) * Math.PI) / 6)
 const ring: Volley = { offsets: BOSS_FAN, element: 'electric', speed: 9.3, windup: 0.69, delay: 0.85 }
+// Two missing stones open broad lanes beside the aimed bolt. The second
+// pulse shifts those lanes and leaves the Warden planted for a counter.
+const pulse = (turn: number, delay: number): Volley => ({
+  offsets: Array.from({ length: 16 }, (_, i) => (i + turn) * Math.PI / 8).filter((_, i) => i !== 1 && i !== 15),
+  element: 'electric',
+  speed: 7.2,
+  windup: 0.72,
+  delay,
+})
+const ringOpening = [pulse(0, 0.46), pulse(0.5, 1.48)]
+const ringSplit: Volley = { ...ring, offsets: [-1, -0.76, -0.53, -0.31, 0.31, 0.53, 0.76, 1], delay: 1.2 }
 const prism = (turn: number, delay: number): Volley => ({
   offsets: [-0.36, -0.18, 0, 0.18, 0.36].map((offset) => offset + turn),
   element: 'fire',
@@ -36,13 +48,94 @@ const curatorCollapse = [snow(0), snow(0.5, true), snow(0.25), snow(0.75, true)]
 export function lockedVolley(stage: number, late: boolean, index: number): Volley | undefined {
   // The host of the last map fights by rules of his own (host.ts).
   if (stage === 4) return undefined
-  if (stage === 1) return late ? ring : undefined
+  if (stage === 1) return late ? (index % 2 ? ringSplit : ring) : ringOpening[index % 2]
   const sequence = stage === 2 ? (late ? prismEcho : prismOpening) : late ? curatorCollapse : curatorOpening
   return sequence[index % sequence.length]
 }
+
+const clamp = (x: number, max: number) => Math.max(-max, Math.min(max, x))
+
+/** One instance per campaign Warden. No input reads or draws from the run's dice. */
+export class Warden {
+  private stage: number
+  private trail = new Footwork()
+  private axis = 0
+  private sweep = 1
+  private vx = 0
+  private vy = 0
+
+  constructor(stage: number) {
+    this.stage = stage
+  }
+
+  /** Return control to the shared cast timer only while a shot is committed. */
+  step(e: Enemy, p: { x: number; y: number }, tick: number, slow: number, radius: number) {
+    this.trail.watch(p, tick)
+    if (e.telegraph > 0) return false
+    const dx = p.x - e.x, dy = p.y - e.y
+    const d = Math.hypot(dx, dy)
+    const x = d > 0.001 ? dx / d : 1, y = d > 0.001 ? dy / d : 0
+    const across = x * this.trail.vy - y * this.trail.vx
+    const late = e.health <= e.maxHealth * 0.5
+    if (late && !e.secondPhase) {
+      e.secondPhase = true
+      e.volleyIndex = 0
+    }
+    const index = e.volleyIndex ?? 0
+    const beat = index % (this.stage === 2 && late ? 3 : 2)
+    if (e.attackTimer > 0 || d >= 13) {
+      // The Prism plants its feet through each sweep. The Curator keeps the
+      // same hub for the outward spokes and their returning wave.
+      if (beat && this.stage !== 1 && d < 13) return true
+      const range = this.stage === 1 ? 3.8 : this.stage === 2 ? 6.4 : 5
+      const chase = clamp((d - range) * 1.4, 1)
+      const flank = this.stage === 2 ? -this.sweep * 0.76 : this.stage === 1 ? clamp(across * 0.17, 0.68) : 0
+      const pace = this.stage === 2 ? 3.15 : this.stage === 1 ? 2.85 : 2.25
+      const brake = d >= 13 ? 1 : Math.min(1, e.attackTimer * 5)
+      const speed = pace * slow * brake / Math.max(1, Math.hypot(chase, flank))
+      this.vx += ((x * chase - y * flank) * speed - this.vx) * 0.16
+      this.vy += ((y * chase + x * flank) * speed - this.vy) * 0.16
+      e.x += this.vx / 60
+      e.y += this.vy / 60
+      const edge = Math.hypot(e.x, e.y) / (radius - e.radius)
+      if (edge > 1) {
+        e.x /= edge
+        e.y /= edge
+      }
+      return true
+    }
+
+    this.vx = this.vy = 0
+    const plan = lockedVolley(this.stage, late, index)!
+    const bearing = Math.atan2(y, x)
+    let angle = bearing
+    if (this.stage === 1) {
+      // Lead a sustained orbit. A reversal after the flash beats the read.
+      angle += clamp(Math.atan2(across * (late ? 0.7 : 0.42), Math.max(3, d)), 0.52)
+    } else if (this.stage === 2) {
+      if (!beat) {
+        this.sweep = across < -0.8 ? -1 : 1
+        this.axis = bearing + clamp(Math.atan2(across * 0.5, Math.max(4, d)), 0.4)
+      }
+      // Mirror all facets as a unit. Running behind it beats the whole cast.
+      const centre = plan.offsets[2]!
+      angle = this.axis + (this.sweep - 1) * centre
+    } else {
+      // Ice comes back through the gaps left by the preceding spokes.
+      if (!beat) this.axis = bearing + clamp(Math.atan2(across * 0.34, Math.max(3, d)), 0.23)
+      angle = this.axis
+    }
+    e.volley = plan
+    e.chargeX = Math.cos(angle)
+    e.chargeY = Math.sin(angle)
+    e.telegraph = plan.windup
+    return true
+  }
+}
+
 export const wardenHints = [
-  ['Watch the gaps in the ring.', 'Phase II · Step between the bolts.'],
-  ['Fire sweeps left, then right.', 'Phase II · Three sweeps, then strike.'],
-  ['Step between the ice spokes.', 'Phase II · Watch the ice close inward.'],
+  ['Two pulses · Follow the wide gaps.', 'Phase II · Reverse as the fan lights up.'],
+  ['Cross behind the fire sweep.', 'Phase II · Three sweeps, then strike.'],
+  ['Step between the ice spokes.', 'Phase II · Ice returns through the gaps.'],
   ['Count his knocks.', 'Four knocks · Stand in the open door.', 'The last guests · Two doors will close.'],
 ]

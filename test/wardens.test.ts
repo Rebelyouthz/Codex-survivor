@@ -62,3 +62,51 @@ test('the Curator telegraphs incoming ice at the same angles as the actual shots
     )
   }
 })
+
+test('the Ring Warden leads a sustained orbit and all bolts stay on the original floor markings', () => {
+  for (const sign of [-1, 1]) {
+    const { sim, foe } = duel(1)
+    foe.attackTimer = 0.5
+    for (let i = 0; !foe.volley && i < 40; i++) sim.step({ ...idle, moveY: sign })
+    const plan = foe.volley!
+    assert.ok(plan.windup >= 0.6)
+    const angle = Math.atan2(foe.chargeY!, foe.chargeX!)
+    const bearing = Math.atan2(sim.player.y - foe.y, sim.player.x - foe.x)
+    assert.ok(sign * (angle - bearing) > 0.1)
+    foe.health = foe.maxHealth * 0.4
+    while (foe.telegraph) sim.step({ ...idle, moveY: -sign })
+    const wave = sim.projectiles.filter(p => p.active && p.bossVolley)
+    assert.equal(wave.length, plan.offsets.length)
+    for (const p of wave) {
+      assert.ok(plan.offsets.some(a => Math.hypot(
+        p.vx - Math.cos(angle + a) * plan.speed,
+        p.vy - Math.sin(angle + a) * plan.speed,
+      ) < 0.00001))
+    }
+    foe.attackTimer = 0
+    sim.step(idle)
+    assert.equal(foe.volley, lockedVolley(1, true, 0))
+  }
+})
+
+test('a flank behind the Prism beats its whole sweep and the Curator returns through the same wheel', () => {
+  for (const stage of [2, 3]) {
+    const { sim, foe } = duel(stage)
+    foe.health = foe.maxHealth * 0.4
+    sim.step(idle)
+    const centre = [foe.x, foe.y]
+    const axis = Math.atan2(foe.chargeY!, foe.chargeX!)
+    const first = foe.volley!
+    sim.player.x = foe.x - 6
+    for (let i = 0; i < 140 && foe.volley === first; i++) sim.step(idle)
+    for (let i = 0; i < 100 && !foe.volley; i++) sim.step(idle)
+    assert.deepEqual([foe.x, foe.y], centre)
+    assert.equal(Math.atan2(foe.chargeY!, foe.chargeX!), axis)
+    const next = foe.volley!
+    if (stage === 2) assert.ok(next.offsets.every(a => Math.cos(axis + a) > 0))
+    else {
+      assert.ok(next.inward)
+      assert.ok(Math.abs(next.offsets[0] - first.offsets[1] / 2) < 1e-8)
+    }
+  }
+})

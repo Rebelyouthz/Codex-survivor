@@ -167,7 +167,9 @@ export class WardenView {
     const beat = f ? f.prep + f.follow + dt : 0
     const t = f ? this.clock + beat : sim.elapsed
     this.frame.position.set(x, 0, y)
-    const turn = f?.angle ?? Math.atan2(sim.player.x - x, sim.player.y - y)
+    const turn = f?.angle ?? (boss.volley
+      ? Math.atan2(boss.chargeX ?? 0, boss.chargeY ?? 0)
+      : Math.atan2(sim.player.x - x, sim.player.y - y))
     this.frame.rotation.y = motion?.orbit ?? turn
     this.frame.visible = dt < 1.38
     this.parts.forEach((o, i) => {

@@ -184,7 +184,7 @@ import { lockStart, lockEnd, bonusDamage, shotImpulse } from './chamber.ts'
 import { altitude, dive, diveSpeed } from './shrike.ts'
 import { cyberStats, type CircuitRanks } from './clinic.ts'
 import { handling, runSpeed, temper, type Handling } from './handling.ts'
-import { convergenceRadius, lockedVolley, wardenHints, type Volley } from './wardens.ts'
+import { convergenceRadius, Warden, wardenHints, type Volley } from './wardens.ts'
 import { SwordInput, type Cut } from './techniques.ts'
 import {
   BLADE_STEP,
@@ -451,6 +451,7 @@ export interface Enemy {
   gesture?: Gesture
   beat?: number
   volley?: Volley
+  warden?: Warden
   volleyIndex?: number
   secondPhase?: boolean
   hunter?: boolean
@@ -3800,7 +3801,7 @@ export class CombatSim {
       e.maxHealth = e.health = 2200 * (1 + 0.18 * this.threat)
       e.radius = 1.12
       e.guise = undefined
-      duel.wake(e, o, this.player)
+      duel.wake(e, o, this.player, this.arenaRadius)
       this.player.aimX = -Math.sin(duel.face)
       this.player.aimY = -Math.cos(duel.face)
       // Do not leave her inside a foot if she crossed the trigger during a dash.
@@ -7491,6 +7492,7 @@ export class CombatSim {
     enemy.flash = 0
     enemy.volley = undefined
     enemy.volleyIndex = 0
+    enemy.warden = kind === 'boss' && this.route && this.stage < HOST_STAGE ? new Warden(this.stage) : undefined
     enemy.secondPhase = false
     enemy.chargeTime = enemy.chargeX = enemy.chargeY = 0
     enemy.telegraph = 0
@@ -7595,6 +7597,7 @@ export class CombatSim {
         this.flit(enemy)
         continue
       }
+      if (enemy.warden && enemy.warden.step(enemy, player, this.tick, this.drag(enemy), this.arenaRadius)) continue
       if (enemy === this.hostBody && this.host.here) {
         this.host.step(enemy, this.hall)
         continue
@@ -7829,20 +7832,6 @@ export class CombatSim {
         if (trainingGrunt) {
           if (this.tick < this.nextTrainingWindup) continue
           this.nextTrainingWindup = this.tick + 69
-        }
-        if (this.route && enemy.kind === 'boss') {
-          const late = enemy.health <= enemy.maxHealth * 0.5
-          if (late && !enemy.secondPhase) {
-            enemy.secondPhase = true
-            enemy.volleyIndex = 0
-          }
-          enemy.volley = lockedVolley(this.stage, late, enemy.volleyIndex ?? 0)
-          if (enemy.volley) {
-            enemy.chargeX = distance < 0.001 ? 1 : directionX
-            enemy.chargeY = directionY
-            enemy.telegraph = enemy.volley.windup
-            continue
-          }
         }
         if (enemy.kind === 'ram') {
           enemy.chargeX = directionX

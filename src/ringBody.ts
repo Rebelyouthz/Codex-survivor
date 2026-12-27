@@ -282,9 +282,11 @@ export class RingBody {
     const rise = d.mode === 'rise' ? a : 999
     const lift = d.mode === 'lift' ? a / liftDuration : d.mode === 'hurl' || d.mode === 'smash' ? 1 : 0
     const attacking = d.mode === 'hurl' || d.mode === 'smash'
+    const vault = d.leaping ? d.foe?.z ?? 0 : 0
     const recovery = d.mode === 'rest'
     const hurl = (recovery ? d.lastAttack : d.mode) === 'hurl'
     const t = attacking ? a / d.windup : recovery ? 1 : 0
+    const gather = d.leaping ? pulse(t, 0, 0.21, 0.34) : 0
     const follow = recovery ? 1 - s(a, 8, 47) : 1
     const hold = lift * (d.intact ? s(lift, 0.08, 0.76) : s(t, 0, 0.4))
     const crush = hurl ? s(t, 0.11, 0.4) : s(t, 0.65, 0.996)
@@ -321,13 +323,14 @@ export class RingBody {
       0.32 * (1 - stand) +
       0.17 * step +
       0.13 * wind +
+      0.39 * gather +
       swing * (hurl ? 0.24 : 0.56) +
       0.19 * stagger +
       0.14 * grunt +
       0.39 * buckle +
       0.015 * alive
     const sink = 4.63 - 2.95 * s(rise, 5, 39) - 1.68 * emerge
-    this.root.position.set(e.x, 0, e.y)
+    this.root.position.set(e.x, vault, e.y)
     this.root.rotation.y = d.face
     this.hips.position.set(
       -0.128 * plant + walk * 0.06 * sin(gait),
@@ -348,6 +351,7 @@ export class RingBody {
       0.24 * chest +
       0.14 * step -
       0.17 * wind +
+      0.29 * gather +
       swing * (hurl ? 0.45 : 0.91) +
       0.065 * recoil +
       0.24 * stagger +
@@ -387,8 +391,8 @@ export class RingBody {
       this.plant(
         leg,
         crouch,
-        0.53 * stride + (right ? 0.27 * plant : 0) - side * 0.34 * swing,
-        0.21 * up + (right ? 0.49 * plant : 0),
+        0.53 * stride + (right ? 0.27 * plant : 0) - side * (0.34 * swing + 0.26 * vault),
+        0.21 * up + (right ? 0.49 * plant : 0) + (right ? 0.26 : 0.44) * vault,
         fall,
         right ? kick : 0.8 * pain + bounce,
       )

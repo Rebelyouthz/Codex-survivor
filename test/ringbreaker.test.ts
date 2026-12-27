@@ -156,3 +156,58 @@ test('Cinematic execution survives retries, kills once and only consumes the int
   assert.equal(s.chests.filter((c) => c.source === 'ringbreaker').length, 1)
   assert.ok(d.age >= 190)
 })
+
+test('Ringbreaker remembers the last escape, commits before release and can be baited the other way', () => {
+  const d = duel().guardian!
+  const p = { x: d.foe!.x, y: d.foe!.y + 13 }
+  const hits: number[] = []
+  const step = () => d.advance(p, n => hits.push(n))
+  for (let i = 0; i < 2; i++) {
+    for (let j = 0; j < 500 && d.mode !== 'hurl'; j++) step()
+    assert.equal(d.mode, 'hurl')
+    const mark = { ...d.aim }
+    if (!i) assert.ok(Math.abs(mark.x - p.x) < 0.001)
+    else assert.ok(mark.x > p.x + 1, 'covers the last escape')
+    const direction = i ? -1 : 1
+    while (d.mode === 'hurl') {
+      p.x += direction * 3.2 / 60
+      step()
+      assert.deepEqual(d.aim, mark)
+    }
+  }
+  assert.deepEqual(hits, [])
+})
+
+test('the last stone opens a committed leap with no damage in flight and one marked landing', () => {
+  const d = duel().guardian!
+  const e = d.foe!
+  const p = { x: e.x, y: e.y + 7 }
+  const hits: number[] = []
+  const step = () => d.advance(p, n => hits.push(n))
+  d.fallen.push(...d.stones)
+  for (let i = 0; i < 400 && !d.leaping; i++) step()
+  assert.ok(d.leaping && d.aftershock)
+  const mark = { ...d.aim }
+  const start = e.y
+  let peak = 0
+  while (d.leaping && d.age < d.windup - 1) {
+    step()
+    peak = Math.max(peak, e.z)
+    assert.deepEqual(d.aim, mark)
+  }
+  assert.ok(peak > 0.9 && e.y - start > 2)
+  assert.deepEqual(hits, [])
+  step()
+  assert.equal(e.z, 0)
+  assert.equal(d.mode, 'rest')
+  assert.deepEqual(hits, [24])
+  for (let i = 0; i < 65; i++) step()
+  assert.deepEqual(hits, [24], 'the centre of the aftershock stays safe')
+  p.y = e.y + 7
+  for (let i = 0; i < 120 && e.z < 0.5; i++) step()
+  assert.ok(e.z > 0)
+  e.health = 0
+  d.check(p)
+  assert.ok(d.finishing && e.health > 0 && e.z === 0)
+  assert.equal(d.fallen.length, 6)
+})
