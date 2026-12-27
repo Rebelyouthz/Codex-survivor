@@ -192,13 +192,24 @@ export class MotionLibrary {
 }
 
 /** Blend every joint of `to` into `out`. */
-export function blend(out: Pose, to: Pose, weight: number, first = 0, last = CORE_JOINTS) {
+export function blend(out: Pose, to: Pose, weight: number, first = 0, last = CORE_JOINTS, history?: Float32Array) {
   if (weight <= 0) return out
   const a = out.q,
     b = to.q
   const v = 1 - weight
   for (let o = first * 4; o < last * 4; o += 4) {
-    const s = a[o] * b[o] + a[o + 1] * b[o + 1] + a[o + 2] * b[o + 2] + a[o + 3] * b[o + 3] < 0 ? -weight : weight
+    const dot = a[o] * b[o] + a[o + 1] * b[o + 1] + a[o + 2] * b[o + 2] + a[o + 3] * b[o + 3]
+    let s = dot < 0 ? -weight : weight
+    // Across 180 degrees, the shortest arc can suddenly reverse while
+    // fading between moving clips. Pick the mix nearest the last displayed
+    // orientation. Compare squared normalized dots without another sqrt.
+    if (history && Math.abs(dot) < .45 && weight > .07 && weight < .93) {
+      const h = history
+      const start = v * (a[o]*h[o] + a[o+1]*h[o+1] + a[o+2]*h[o+2] + a[o+3]*h[o+3])
+      const end = s * (b[o]*h[o] + b[o+1]*h[o+1] + b[o+2]*h[o+2] + b[o+3]*h[o+3])
+      const norm = v*v + s*s, cross = 2*v*s*dot
+      if ((start-end)**2*(norm+cross) > (start+end)**2*(norm-cross)) s = -s
+    }
     const x = a[o] * v + b[o] * s,
       y = a[o + 1] * v + b[o + 1] * s,
       z = a[o + 2] * v + b[o + 2] * s,
@@ -209,6 +220,7 @@ export function blend(out: Pose, to: Pose, weight: number, first = 0, last = COR
     a[o + 2] = z * l
     a[o + 3] = w * l
   }
+  if (history) for (let o=first*4; o<last*4; o++) history[o] = a[o]
   if (first === 0) {
     out.x += (to.x - out.x) * weight
     out.y += (to.y - out.y) * weight

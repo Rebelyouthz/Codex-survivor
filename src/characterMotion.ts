@@ -4,7 +4,7 @@ import type { CombatEvent } from './combat.ts'
 import { bladeContact, reaction } from './reaction.ts'
 import type { Breed } from './bestiary.ts'
 import type { Demise } from './demise.ts'
-import { swing, type Pose, type ClipName } from './motion.ts'
+import { blend, swing, Pose, type ClipName } from './motion.ts'
 
 // For creatures sharing a retargeted capture. Offsets are relative to the
 // captured guard, in radians. Lower body stays on the locomotion solver.
@@ -139,6 +139,55 @@ export function releaseAccent(plan: Demise, breed: Breed) {
   plan.tumble += a.fold * 1.35
   if (plan.hold > 0) plan.hold *= 1 + Math.abs(a.twist) * 0.38
 }
+
+// The guard's khopesh sits at 0.70 radians across his palm. The captured
+// sword frame holds a vertical guard. Lead with the elbow, turn the grip
+// edge down, and extend through the marked lane before withdrawing it.
+// Stored in pre-drive model space, authored once for the right-handed rig.
+const point = new Pose()
+swing(point,12,12,0,1,0,.98)
+swing(point,12,12,0,0,1,-.13)
+swing(point,13,13,0,1,0,1.04)
+swing(point,13,13,0,0,1,.57)
+swing(point,14,15,0,0,1,-.7)
+swing(point,14,15,1,0,0,-1.09)
+swing(point,14,15,0,1,0,-.43)
+swing(point,14,15,0,0,1,.16)
+
+// Retain each warning, impact tick and recovery. A heavy swing needs more
+// of the warning for its final arc, otherwise a wrist can travel 80° in 1/60s.
+export function strikeClock(clip: ClipName, t: number, windup: number, contact: number) {
+  const u = t / windup
+  if (u >= 1) return contact + (t - windup)
+  if (u < .34) {
+    const v = Math.max(0, u/.34)
+    return contact * .6*v*v*(3-2*v)
+  }
+  const heavy = clip === 'chop' || clip === 'swing'
+  const launch = heavy ? .645 : .8
+  if (u < launch) return contact*(.6 + .08*(u-.34)/(launch-.34))
+  return contact*(.68 + .32*((u-launch)/(1-launch))**(heavy ? 1.11 : 1.6))
+}
+
+// Author both sides of the Devil's rake in model space. His folded wings
+// and broad chest need clearance beyond the two-handed scythe capture.
+function reach(p: Pose, arm: number, yaw: number, pitch: number, elbow: number, hook: number) {
+  const side = arm === 12 ? 1 : -1
+  swing(p,arm,arm,0,1,0,side*yaw)
+  swing(p,arm,arm,0,0,1,pitch)
+  swing(p,arm+1,arm+3,0,1,0,side*(yaw+hook))
+  swing(p,arm+1,arm+3,0,0,1,pitch+elbow)
+}
+function rake(arm: number) {
+  const p = new Pose()
+  reach(p,arm,1.35,-.32,.42,.49)
+  reach(p,arm === 12 ? 7 : 12,.36,-1.23,.9,.42)
+  return p
+}
+const leftRake = rake(7), rightRake = rake(12)
+const hammer = new Pose()
+reach(hammer,7,1.32,-1.14,.28,.34)
+reach(hammer,12,1.32,-1.14,.28,.34)
 
 // The capture is retimed by the simulation. Use that same contact frame for
 // anticipation, impact and follow-through, even if the actor is slowed.
@@ -390,14 +439,22 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
         swing(pose, 4, 5, 0, 0, 1, -.22*sink + .17*settle)
       } else swing(pose, 2, 15, 0, 1, 0, side * (.34*pull - .28*follow))
       break
-    case 'devil':
+    case 'devil': {
       swing(pose, 2, 15, 0, 0, 1, clip === 'slam' ? .19*pull - .19*sink : -.12*pull + .14*settle)
       swing(pose, arm+1, arm+3, 0, 0, 1, clip === 'slam' ? .24*pull - .12*settle : .29*hit + .18*sink)
       swing(pose, 7, 10, 1, 0, 0, .52*pull - .16*hit)
       swing(pose, 12, 15, 1, 0, 0, -.52*pull + .16*hit)
       swing(pose, 1, 15, 0, 1, 0, side * (clip === 'slam' ? .14*pull : .36*pull - .44*follow))
       swing(pose, 4, 5, 0, 0, 1, .28*pull - .23*follow)
+      const slam = clip === 'slam'
+      const draw = Math.max(0, 1 - Math.abs(delta-.014) / .38)
+      const trail = weight * draw * (.7 + .3*draw*(3-2*draw))
+      const contactPose = slam ? hammer : mirror ? leftRake : rightRake
+      blend(pose,contactPose,trail,7,11)
+      blend(pose,contactPose,trail,12,16)
+      if (!slam) swing(pose,arm,arm+3,0,1,0,side*trail*delta*5.6)
       break
+    }
     case 'ashguard':
       swing(pose, 7, 10, 0, 0, 1, .39*pull - .31*hit)
       swing(pose, 13, 15, 0, 1, 0, .28*pull - .12*follow)
@@ -405,6 +462,11 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
       if (clip === 'sword') {
         swing(pose, arm-1, arm+3, 0, 1, 0, side * (-.19*pull + .28*hit + .19*sink))
         swing(pose, 1, 15, 0, 0, 1, -.16*hit + .11*settle)
+        if (!mirror) {
+          const u = Math.max(0, 1 - Math.abs(delta-.022) / .31)
+          const extension = weight*u*u*(3 - 2*u)
+          blend(pose,point,extension,12,16)
+        }
       } else swing(pose, 2, 15, 0, 0, 1, .13*pull - .11*follow)
       break
     case 'rimejaw':
@@ -424,6 +486,21 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
       swing(pose, arm, arm+3, 0, 0, 1, -.32*pull + .43*hit)
       break
     case 'frostseer':
+      if (clip === 'scythe') {
+        // The hips turn first. Open the elbow through contact so the
+        // bracer leads, then brake the suit with the opposite shoulder.
+        const drive = Math.abs(delta)<.3 ? (.5 + .5*Math.cos(Math.PI*delta/.3))*weight : 0
+        swing(pose, 1, 15, 0, 1, 0, side * (-.41*pull + .37*drive + .17*sink))
+        swing(pose, 4, 5, 0, 1, 0, side * (.31*pull - .23*drive - .19*sink))
+        swing(pose, free, free+3, 0, 1, 0, side * (.21*pull + .44*drive))
+        swing(pose, free+1, free+3, 0, 0, 1, .32*pull - .16*hit)
+        swing(pose, arm, arm+3, 0, 1, 0, side * (-.81*pull + .29*follow))
+        swing(pose, arm, arm+3, 1, 0, 0, side * (-.38*pull + .14*settle))
+        swing(pose, arm+1, arm+3, 0, 1, 0, side * (-1.24*drive + .17*settle))
+        swing(pose, 2, 15, 0, 0, 1, -.24*drive - .12*sink + .08*settle)
+        swing(pose, arm, arm+3, 0, 0, 1, .36*drive - .13*follow)
+        break
+      }
       swing(pose, 3, 15, 0, 1, 0, side * (.2*pull - .18*hit + .1*settle))
       swing(pose, 9, 10, 1, 0, 0, -.32*pull + .36*sink - .14*settle)
       // Lift the ice in the empty hand, then open the palm along the fan.

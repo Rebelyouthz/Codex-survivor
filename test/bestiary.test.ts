@@ -544,12 +544,12 @@ test('the demon braces on separate feet with both claws free and three different
 
 test('Meshy rigs keep weighted limbs, the demon jaw and each cult weapon attached at both distances', async () => {
   await MeshoptDecoder.ready
-  for (const id of ['ashmaw','acolyte','cantor','rimejaw','vampire']) for (const name of [id+'.glb', id+'.small.glb']) {
+  for (const id of ['ashmaw','acolyte','cantor','rimejaw','vampire','ashguard','goatman','devil','frostseer']) for (const name of [id+'.glb', id+'.small.glb']) {
     const file = readFileSync(media(name))
     const end = 20 + file.readUInt32LE(12)
     const glb = JSON.parse(file.subarray(20, end).toString())
     const {fragments, joints} = glb.scenes[0].extras
-    assert.equal(joints.length, 24)
+    assert.equal(joints.length, id === 'devil' ? 28 : 24)
     assert.equal(glb.meshes.length, 2)
     for (const mesh of glb.meshes) {
       function unpack(key: string) {
@@ -579,9 +579,10 @@ test('Meshy rigs keep weighted limbs, the demon jaw and each cult weapon attache
           grip.add(parts[i+1])
         }
       }
+      if (id === 'devil') for (let j=24;j<28;j++) assert.ok(bones.some((b,i)=>b===j && weights[i]>128))
       assert.equal(regions.size, 6)
       if (id === 'ashmaw') assert.ok(jaw > 10)
-      else if (id === 'acolyte' || id === 'cantor') assert.equal(grip.size,1,name+' must keep its weapon in one piece')
+      else if (['acolyte','cantor','ashguard'].includes(id)) assert.equal(grip.size,1,name+' must keep its weapon in one piece')
     }
   }
 })

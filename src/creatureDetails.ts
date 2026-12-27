@@ -4,19 +4,12 @@ import type { Breed } from './bestiary.ts'
 // Bind coordinates in body heights. X points forward, Z to the wearer's right.
 // The fourth lane of _PART is reserved in the original GLBs. RGB444 and a
 // finish fit there, so all detail can share the body, depth and fracture passes.
-const bone = 0x1edb, ivory = 0x1fff, horn = 0x1644, ebony = 0x1323
-const gilt = 0x2fb5, bronze = 0x2954, steel = 0x28ad, obsidian = 0x2435
-const flame = 0x3f62, eye = 0x3fee, gem = 0x3f23, rune = 0x35ef
-const wine = 0x4724, red = 0x4b23, indigo = 0x4325
-const ice = 0x58bd
+const bone = 0x1edb, ebony = 0x1323, gilt = 0x2fb5, bronze = 0x2954, gem = 0x3f23
 type Point = [x: number, y: number, z: number]
 type Knot = [...Point, radius: number]
 type Fragment = { c: number[]; b: number; l: number }
 const sides = [-1, 1] as const
 const tau = Math.PI * 2
-const detailBreeds = ['goatman', 'devil', 'ashguard', 'frostseer', 'veil'] as const
-export type DetailBreed = (typeof detailBreeds)[number]
-
 /** Compiled once as each rig loads. No independent scene objects or per-frame updates. */
 class Detail {
   readonly positions: number[] = []
@@ -46,11 +39,10 @@ class Detail {
     return [limb, part, Math.round(65535 * along)]
   }
 
-  private vertex(x: number, y: number, z: number, tone: number, joint: number, part: number[], second = 0, mix = 0) {
+  private vertex(x: number, y: number, z: number, tone: number, joint: number, part: number[]) {
     this.positions.push(x,y,z)
-    this.joints.push(joint, second, 0, 0)
-    const w = Math.round(255 * mix)
-    this.weights.push(255-w, w, 0, 0)
+    this.joints.push(joint, 0, 0, 0)
+    this.weights.push(255, 0, 0, 0)
     this.parts.push(part[0], part[1], part[2], tone)
   }
 
@@ -88,42 +80,6 @@ class Detail {
     this.tube(joint, tone, [[...base,radius*.7], [...middle,radius], [...tip,.0007]], 5)
   }
 
-  /** Shells of elliptical rings from low to high. */
-  shell(joint: number, tone: number, z: number, rows: [x:number,y:number,depth:number,width:number][]) {
-    const count = this.far ? 7 : 14, part = this.bind(joint, [rows[0][0],rows[0][1],z])
-    for (let i = 0; i < rows.length; i++) {
-      const [x,y,d,w] = rows[i]
-      for (let k = 0; k < count; k++) {
-        const a = k*tau/count
-        this.vertex(x+d*Math.cos(a),y,z-w*Math.sin(a),tone,joint,part)
-      }
-      if (i) this.bridge(this.positions.length/3 - 2*count,count)
-    }
-  }
-
-  /** A fluted mantle with a scalloped edge. The hem follows the loose cloth
-   * joint, the shoulder follows the chest, with a continuous blend between. */
-  mantle(tone: number, hem: number, width: number, trim: number) {
-    const part = this.bind(3, [-.1,.76,0])
-    const columns = this.far ? 12 : 32
-    const layers = [0,.15,.6,.965,1]
-    const first = this.positions.length/3
-    for (let i = 0; i < layers.length; i++) {
-      const f = layers[i]
-      for (let k = 0; k <= columns; k++) {
-        const a = k / columns * 2 - 1
-        const wave = Math.cos(a * Math.PI * 6)
-        const x = -.13 - f*.115 + a*a*(.19-.11*f) + wave*(.009+.013*f)
-        const y = .836 - f*(.836-hem) + .043*f*a*a + .012*f*wave
-        const z = Math.sin(a*1.35) * (.16 + (width-.16)*f)
-        this.vertex(x,y,z,i===4 ? trim : tone,3,part,24,Math.min(1,f*1.45))
-        if (!k || !i) continue
-        const p = first+i*(columns+1)+k, q=p-columns-1
-        this.triangles.push(q-1,p,q,p,q-1,p-1)
-      }
-    }
-  }
-
   /** Merge with the existing packed attributes, retaining their precisions. */
   attach(g: THREE.BufferGeometry) {
     const n = this.positions.length / 3, start = g.getAttribute('position').count
@@ -159,102 +115,6 @@ class Detail {
   }
 }
 
-function goatman(d: Detail) {
-  d.shell(5,bone,0,[[.126,.795,.025,.038],[.105,.87,.084,.066],[.055,.927,.106,.094],[.009,.99,.04,.05]])
-  for (const s of sides) {
-    const coil: Knot[] = []
-    const turns = d.far ? 10 : 24
-    for (let i=0; i<=turns; i++) {
-      const t = i/turns, a = t*5.56
-      const x = .013 - (.153-.061*t)*Math.sin(a), y = .957 + .112*Math.cos(a)-.085*(1-t)**5
-      const z = s*(.067+.208*t)
-      const r = .001+(.053+.01*Math.cos(a*11))*(1-t*t)
-      coil.push([x,y,z,r])
-      if (!d.far && [4,10,16].includes(i)) {
-        const [px,py,pz] = coil[i-1]
-        d.tube(5,gilt,[[px,py,pz,r+.004],[x,y,z,r+.003]])
-      }
-    }
-    d.tube(5,horn,coil,9)
-    d.spike(5,flame,[.176,.899,.018*s],[.136,.915,.064*s],.011)
-    d.spike(5,ebony,[.12,.813,.023*s],[.087,.686,.015*s],.032)
-    d.spike(s<0?7:12,bronze,[-.056,.76,.14*s],[-.13,.887,.234*s],.052)
-    if (!d.far) for(let k=0;k<4;k++)
-      d.spike(3,horn,[-.115,.755,.062*s],[-.183,.776-.034*k,(.084+.018*k)*s],.027)
-  }
-}
-
-function devil(d: Detail) {
-  // Forked crest and two pairs of swept basalt pinions, rooted on the back.
-  for (const s of sides) {
-    d.tube(5,obsidian,[[.063,.939,.04*s,.042],[.03,1.011,.092*s,.038],[-.06,1.058,.132*s,.024],[-.101,1.14,.123*s,.002]])
-    d.tube(5,flame,[[.101,.932,.05*s,.007],[.062,1.014,.102*s,.007],[-.043,1.073,.143*s,.004],[-.101,1.14,.123*s,.001]])
-    d.spike(5,flame,[.134,.941,.042*s],[.045,.965,.078*s],.013)
-    for (let i=0;i<4;i++) {
-      const z = (.368-.049*i)*s, y = 1.058-.129*i
-      d.tube(3,obsidian,[[-.064,.766,.071*s,.049],[-.114,.866-.052*i,.19*s,.052],[-.2,y-.019,z*.89,.024],[-.28,y,z,.001]])
-      d.tube(3,i===0?flame:bronze,[[-.053,.791,.115*s,.008],[-.073,.87-.052*i,.209*s,.011],[-.28,y,z,.001]])
-    }
-    d.spike(5,bone,[.204,.897,.039*s],[.209,.85,.042*s],.01)
-    d.tube(26,gem,[[-.327,.243,0,.021],[-.39,.19,.023*s,.019],[-.454,.194,.061*s,.001]])
-  }
-  d.spike(5,flame,[.132,.959,0],[.119,1.052,0],.024)
-}
-
-function ashguard(d: Detail) {
-  // Split bronze funerary mask, gilded ribs, and a flanged basalt khopesh.
-  d.shell(5,bronze,0,[[0,.79,.073,.064],[0,.91,.108,.103],[-.025,.992,.073,.088],[-.055,1.046,.003,.003]])
-  d.shell(5,gilt,0,[[0,.91,.111,.105],[0,.929,.106,.107]])
-  d.tube(5,gilt,[[.098,.85,0,.006],[.112,.913,0,.012],[.051,.99,0,.013],[-.055,1.052,0,.007]])
-  d.tube(5,flame,[[.122,.912,0,.007],[.055,1.003,0,.009],[-.055,1.059,0,.004]])
-  for (const s of sides) {
-    d.spike(5,flame,[.103,.871,.005*s],[.069,.892,.088*s],.011)
-    d.spike(5,obsidian,[.052,.874,.061*s],[.09,.734,.094*s],.032)
-    d.spike(5,gilt,[-.044,.956,.062*s],[-.116,1.1,.14*s],.034)
-    const j = s < 0 ? 7 : 12
-    d.shell(j,bronze,.135*s,[[-.015,.687,.097,.094],[-.015,.763,.103,.119],[-.027,.822,.04,.049],[-.046,.84,.005,.01]])
-    d.shell(j,gilt,.135*s,[[-.015,.7,.103,.106],[-.015,.72,.108,.113]])
-    d.tube(j,gilt,[[.086,.714,.136*s,.006],[.076,.775,.135*s,.008],[-.027,.835,.143*s,.008],[-.109,.777,.134*s,.005]])
-    d.spike(j,bronze,[-.021,.774,.184*s],[-.097,.896,.262*s],.028)
-    for (let i=0;i<3;i++) {
-      const y = .71-i*.047
-      d.tube(3,i===1?bronze:gilt,[[.076,y-.045,0,.012],[.057,y,.065*s,.016],[-.025,y+.009,.107*s,.013],[-.092,y-.023,.049*s,.005]])
-    }
-  }
-  d.tube(14,bronze,[[-.106,.36,.17,.014],[.12,.372,.17,.014]])
-  d.tube(14,obsidian,[[.065,.375,.17,.018],[.19,.401,.17,.019],[.251,.474,.17,.036],[.34,.489,.17,.034],[.437,.42,.17,.001]])
-  d.tube(14,flame,[[.17,.423,.17,.004],[.241,.504,.17,.009],[.343,.52,.17,.007],[.437,.42,.17,.001]])
-}
-
-function frostseer(d: Detail) {
-  // Lost expedition diver. An enamel pressure hood and bronze viewport
-  // silhouette the luminous eye, with a pair of fluted breathing hoses.
-  const enamel = 0x2356
-  d.mantle(indigo,.34,.206,steel)
-  d.shell(5,enamel,0,[[0,.801,.113,.11],[0,.833,.13,.138],[0,.93,.144,.146],[0,1.001,.124,.13],[0,1.055,.084,.089],[0,1.076,.002,.002]])
-  d.shell(5,bronze,0,[[0,.799,.15,.159],[0,.817,.152,.162],[0,.844,.128,.128]])
-  d.shell(5,obsidian,0,[[0,1.038,.106,.106],[0,1.068,.071,.071],[0,1.078,.003,.003]])
-  d.tube(5,bronze,[[.107,.917,0,.112],[.142,.917,0,.114],[.16,.917,0,.108]],16)
-  d.tube(5,ebony,[[.16,.917,0,.092],[.18,.917,0,.085]],16)
-  d.tube(5,ice,[[.18,.917,0,.076],[.195,.917,0,.062]],14)
-  d.tube(5,rune,[[.195,.917,0,.034],[.2,.917,0,.025]],10)
-  for(const s of sides) {
-    d.tube(5,bronze,[[0,.924,.117*s,.054],[0,.924,.159*s,.059],[0,.924,.167*s,.038]],9)
-    d.tube(5,ebony,[[0,.924,.159*s,.035],[.066,.821,.19*s,.029],[.098,.752,.174*s,.025],[.048,.713,.129*s,.023],[0,.711,.068*s,.028]])
-    for(let i=1;i<=3;i++)
-      d.tube(5,steel,[[.016*i,.924-.025*i,(.159+.007*i)*s,.032],[.016*i+.006,.914-.025*i,(.16+.007*i)*s,.032]],6)
-    d.tube(5,bronze,[[.182,.852,.023*s,.006],[.201,.917,.023*s,.005],[.182,.986,.023*s,.006]],5)
-    d.tube(3,enamel,[[0,.764,.095*s,.052],[-.02,.779,.15*s,.06],[-.046,.735,.205*s,.05]])
-    if (!d.far) for(let k=0;k<5;k++) {
-      const t = (k+.5)*Math.PI/5
-      const y = .917+.099*Math.cos(t), z=.099*Math.sin(t)*s
-      d.tube(5,gilt,[[.155,y,z,.007],[.169,y,z,.006]],5)
-    }
-  }
-  d.tube(9,bronze,[[.14,.554,-.273,.027],[.158,.639,-.273,.042]])
-  d.tube(9,rune,[[.158,.639,-.273,.039],[.167,.685,-.273,.029],[.171,.7,-.273,.004]])
-}
-
 // Two thorn switches bound around the original cloth hood. The ivory mask
 // stays visible through the weave, even looking down from the field camera.
 function penitent(d: Detail) {
@@ -280,14 +140,8 @@ function penitent(d: Detail) {
 }
 
 export function fitDetails(breed: Breed, geometry: THREE.BufferGeometry, fragments: Fragment[], far: boolean) {
-  if (!detailBreeds.some((id: string) => id === breed)) return
+  if (breed !== 'veil') return
   const d = new Detail(fragments,far)
-  switch (breed as DetailBreed) {
-    case 'goatman': goatman(d); break
-    case 'devil': devil(d); break
-    case 'ashguard': ashguard(d); break
-    case 'frostseer': frostseer(d); break
-    case 'veil': penitent(d); break
-  }
+  penitent(d)
   d.attach(geometry)
 }

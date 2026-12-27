@@ -1,7 +1,7 @@
 import { bodyReaction } from './bodyLanguage.ts'
 import { channelRadius, intensity, pressureAt, widening } from './woundTrack.ts'
 import { fitDetails } from './creatureDetails.ts'
-import { Recoil, characterPose, collapsePose, releaseAccent, strikePose } from './characterMotion.ts'
+import { Recoil, characterPose, collapsePose, releaseAccent, strikeClock, strikePose } from './characterMotion.ts'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
@@ -20,7 +20,7 @@ import {
 } from './creatureShader.ts'
 import { LIMB, planDemise, stream, type Demise } from './demise.ts'
 import { bodyFile, mediaFile } from './media.ts'
-import { blend, layer, MAX_JOINTS, MotionLibrary, Pose, Skeleton, spin, swing, type ClipName } from './motion.ts'
+import { blend, layer, CORE_JOINTS, MAX_JOINTS, MotionLibrary, Pose, Skeleton, spin, swing, type ClipName } from './motion.ts'
 import { Ragdoll, WHOLE } from './ragdoll.ts'
 import { reaction } from './reaction.ts'
 import { DevilBats } from './devilBat.ts'
@@ -524,6 +524,7 @@ class Mover {
   strikeClip: ClipName = 'claw'
   strikeAt = 0
   strikeWeight = 0
+  readonly strikeHistory = new Float32Array(4 * CORE_JOINTS)
   striking = false
   hitClip: ClipName = 'hitGut'
   hitAt = 9
@@ -588,6 +589,7 @@ class Mover {
     this.size = SPECIES[breed].height * (0.94 + r() * 0.13)
     this.pace = this.run = this.walk = this.crawl = 0
     this.striking = this.open = false
+    this.strikeHistory.fill(0)
     this.strikeWeight = this.hitWeight = this.flash = 0
     this.charge.clear()
     this.frost = this.shock = this.venom = this.char = 0
@@ -1098,23 +1100,14 @@ export class Creatures {
       const strike = strikes[enemy.strike] ?? strikes[0]
       if (!m.striking) {
         m.striking = true
+        m.strikeHistory.fill(0)
         m.strikeClip = strike.clip
         // A creature that lost an arm strikes with the other one. A weapon stays in its hand.
-        m.strikeMirror = m.lostArm ? m.lostArm > 0 : !rig.armed && !m.strikeMirror
+        m.strikeMirror = m.lostArm ? m.lostArm > 0 : !rig.armed && rig.breed !== 'frostseer' && !m.strikeMirror
       }
       const contact = this.library!.clips[strike.clip].contact
       const t = enemy.strikeTime ?? 0
-      const u = t / strike.windup
-      // Rear back early, hold where the player can read it, then strike.
-      m.strikeAt =
-        u < 1
-          ? contact *
-            (u < 0.34
-              ? 0.6 * smoothstep(u, 0, 0.34)
-              : u < 0.8
-                ? 0.6 + 0.08 * ((u - 0.34) / 0.46)
-                : 0.68 + 0.32 * ((u - 0.8) / 0.2) ** 1.6)
-          : contact + (t - strike.windup)
+      m.strikeAt = strikeClock(strike.clip,t,strike.windup,contact)
       const left = strike.windup + strike.recovery - t
       m.strikeWeight = damp(m.strikeWeight, smoothstep(left, 0, 0.24), 16, dt)
     } else if (enemy.guise === 'bockfot') this.follow(m, enemy, dt)
@@ -1195,6 +1188,7 @@ export class Creatures {
     } else if (left < lead) {
       if (!m.striking) {
         m.striking = true
+        m.strikeHistory.fill(0)
         m.strikeClip = strike.clip
         m.strikeMirror = m.lostArm ? m.lostArm > 0 : !rig.armed && !m.strikeMirror
       }
@@ -1217,6 +1211,7 @@ export class Creatures {
     }
     const { contact } = this.library!.clips[clip],
       beat = enemy.beat ?? 0
+    if (m.strikeClip !== clip || m.strikeWeight < .01) m.strikeHistory.fill(0)
     m.strikeClip = clip
     m.strikeMirror = false
     m.strikeAt = beat < 1 ? contact * beat : contact + beat - 1
@@ -1298,9 +1293,9 @@ export class Creatures {
         (m.strikeClip === 'cast' && enemy.guise !== 'bockfot')
       const whole = light ? 1 - 0.55 * m.walk : enemy.breed ? 1 : 1 - 0.75 * m.walk
       const w = m.strikeWeight * (1 - m.crawl * 0.6)
-      blend(pose, take, w * whole, 0, 1)
-      blend(pose, take, w, 1, 16)
-      blend(pose, take, w * whole, 16)
+      blend(pose, take, w * whole, 0, 1, m.strikeHistory)
+      blend(pose, take, w, 1, 16, m.strikeHistory)
+      blend(pose, take, w * whole, 16, CORE_JOINTS, m.strikeHistory)
       strikePose(pose, rig.breed, m.strikeClip, m.strikeAt, clips[m.strikeClip].contact, m.strikeMirror, w)
       if (rig.armed && light !== true) this.drive(pose, m, w, enemy.breed ? 0.7 : 1)
     }

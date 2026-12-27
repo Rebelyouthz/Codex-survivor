@@ -663,7 +663,7 @@ export const SPECIES: Record<Breed, Species> = {
     hint: 'Step across its dive, then close in',
   }),
   goatman: common({
-    name: 'Blackthorn Goatman', kind: 'brute', body: 'werewolf', height: 2.64, bulk: 1.12,
+    name: 'Blackthorn Goatman', kind: 'brute', height: 2.64, bulk: 1.12,
     walk: 'lumber', run: 'prowl', armed: false, hunch: 0.12, health: 102, move: 1.9, radius: 0.62,
     tint: 0xd5b18a, glow: 0xff7624, from: 68, stage: 1, native: true, weight: 0.44, grade: 2,
     strikes: [
@@ -673,7 +673,7 @@ export const SPECIES: Record<Breed, Species> = {
     hint: 'Roll past its shoulders at the stamp',
   }),
   ashguard: common({
-    name: 'Ash Guard', body: 'skeleton', height: 2.25, bulk: 1.04, inside: 'bone',
+    name: 'Ash Guard', height: 2.25, bulk: 1.04, inside: 'bone',
     walk: 'undead', hunch: 0.09, health: 65, move: 2.02, radius: 0.44,
     tint: 0xcab785, glow: 0xffb95a, from: 26, stage: 2, native: true, weight: 0.71, grade: 1,
     strikes: [
@@ -683,7 +683,7 @@ export const SPECIES: Record<Breed, Species> = {
     hint: 'Strafe the thrust, punish the chop',
   }),
   devil: common({
-    name: 'The Furnace Devil', kind: 'brute', body: 'reptile', height: 3.06, bulk: 1.23,
+    name: 'The Furnace Devil', kind: 'brute', height: 3.06, bulk: 1.23,
     walk: 'giant', armed: false, hunch: 0.04, health: 137, move: 1.76, radius: 0.7,
     tint: 0xd77a66, glow: 0xff4a17, from: 62, stage: 2, native: true, weight: 0.34, grade: 3,
     strikes: [
@@ -703,13 +703,14 @@ export const SPECIES: Record<Breed, Species> = {
     hint: 'Leave the lane before the ice breaks',
   }),
   frostseer: common({
-    name: 'Whiteout Oracle', kind: 'seer', cloth: true, body: 'draugr', height: 2.36, inside: 'ichor',
-    walk: 'glide', hunch: -0.02, health: 64, move: 1.45, radius: 0.43,
+    name: 'Whiteout Oracle', kind: 'seer', cloth: true, height: 2.36, inside: 'ichor',
+    walk: 'glide', armed: false, hunch: -0.02, health: 64, move: 1.45, radius: 0.43,
     tint: 0x9ec9fc, glow: 0x53aaff, from: 47, stage: 3, native: true, weight: 0.48, grade: 2,
     strikes: [
       swipe({ clip: 'cast', shape: 'volley', windup: 0.87, recovery: 0.78, range: 8.3, reach: 9.3, width: 0.19, damage: 10, rest: 2.35 }),
+      swipe({ clip: 'scythe', shape: 'arc', windup: 0.74, recovery: 0.82, range: 1.52, reach: 1.78, width: 1.04, damage: 11, rest: 1.85 }),
     ],
-    hint: 'Circle outside the narrow ice fan',
+    hint: 'Circle the fan, parry the close sweep',
   }),
   veil: common({
     name: 'Veiled Penitent', body: 'acolyte', height: 1.89, bulk: 0.9, cloth: true,
@@ -747,9 +748,12 @@ export const SPECIES: Record<Breed, Species> = {
 
 export const BREEDS = Object.keys(SPECIES) as Breed[]
 
-/** The range of a breed's shortest standing blow: how close it needs to come. */
+/** The Oracle holds casting distance. Its bracer is a defence against a rush. */
 export const STANDOFF = Object.fromEntries(
-  BREEDS.map((b) => [b, Math.min(9, ...SPECIES[b].strikes.filter((s) => s.shape !== 'leap').map((s) => s.range))]),
+  BREEDS.map((b) => {
+    const approach = SPECIES[b].strikes.filter(s => b === 'frostseer' ? s.shape === 'volley' : s.shape !== 'leap')
+    return [b, Math.min(9, ...approach.map(s => s.range))]
+  }),
 ) as Record<Breed, number>
 
 /** Later breeds still turn up on an easier map, only deeper into the run. */

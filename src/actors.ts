@@ -3957,6 +3957,21 @@ export class Actors {
     const height = SPECIES[event.breed!].height
     switch (event.strike) {
       case 'arc':
+        if (event.breed === 'frostseer') {
+          // The red warning has finished. Trace the same sector in ice,
+          // then let a few wisps fall away without a second damage pulse.
+          const half = SPECIES.frostseer.strikes[1].width
+          this.flare.arc('blade', event.x, event.y, height*.52, angle, reach, .19, half*2, -.09, .18, FROSTBITE, .85)
+          this.flare.arc('blade', event.x, event.y, height*.5, angle, reach*.83, .11, half*2, -.09, .25, WHITE, .48)
+          const count = Math.round(7*this.effects.density)
+          for (let i=0; i<count; i++) {
+            const a = angle + half*(2*(i+.5)/count-1)
+            const x = Math.sin(a), y = Math.cos(a)
+            this.poolFx('smoke',event.x+x*reach*.84,event.y+y*reach*.84,height*.48,
+              x*.46,y*.46,-.62,.39,.33,FROSTBITE)
+          }
+          break
+        }
         for (let i = 0; i < 3; i++)
           this.flare.arc('blade', event.x, event.y, height * (0.4 + i * 0.07), angle, reach * (0.98 - i * 0.08), 0.32, i % 2 ? 2.4 : -2.4, 0.2 + i * 0.1, 0.2, RED, 0.5)
         break

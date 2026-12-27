@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { SPECIES, type Breed } from '../src/bestiary.ts'
-import { characterPose, strikePose } from '../src/characterMotion.ts'
-import { MotionLibrary, Pose, Skeleton } from '../src/motion.ts'
+import { characterPose, strikeClock, strikePose } from '../src/characterMotion.ts'
+import { blend, CORE_JOINTS, MotionLibrary, Pose, Skeleton } from '../src/motion.ts'
 
 const raw = readFileSync(new URL('../public/media/bestiary.bin', import.meta.url))
 const library = new MotionLibrary(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer)
@@ -51,4 +51,30 @@ test('the Host conducts three distinct rituals while preserving his scripted kne
     gestures.add(JSON.stringify(pose.q))
   }
   assert.equal(gestures.size,4)
+})
+
+test('all twelve attacks keep their contact frame and fade out without a wrist flip', () => {
+  for (const id of ['vampire','rimejaw','ashguard','goatman','devil','frostseer'] as const) {
+    for (const {clip, windup, recovery} of SPECIES[id].strikes) for (const mirror of [false,true]) {
+      const {contact} = library.clips[clip]
+      assert.equal(strikeClock(clip,windup,windup,contact), contact)
+      const history = new Float32Array(CORE_JOINTS*4)
+      let last: Pose | undefined, weight = 0
+      for (let frame=0; frame<(windup+recovery)*60; frame++) {
+        const t = frame/60, fade = Math.min(1,(windup+recovery-t)/.24)
+        const sample = strikeClock(clip,t,windup,contact)
+        weight += (fade*fade*(3-2*fade)-weight)*(1-Math.exp(-16/60))
+        const action = library.sample(clip,sample,new Pose(),mirror)
+        const pose = library.sample('stand',t,new Pose(),mirror)
+        blend(pose,action,weight,1,16,history)
+        strikePose(pose,id,clip,sample,contact,mirror,weight)
+        if (last) for (let i=4; i<64; i+=4) {
+          const a = last.q, b = pose.q
+          const d = Math.abs(a[i]*b[i]+a[i+1]*b[i+1]+a[i+2]*b[i+2]+a[i+3]*b[i+3])
+          assert.ok(d>Math.cos(Math.PI/8), id+'/'+clip+' bone '+i/4+' frame '+frame)
+        }
+        last = pose
+      }
+    }
+  }
 })
