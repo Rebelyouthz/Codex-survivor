@@ -684,6 +684,7 @@ export interface CombatEvent {
   /** Signed yaw in rig space. Undefined means the second barrel stayed quiet. */
   leftYaw?: number
   bladeStep?: number
+  bladeCut?: Cut
   bladePeriod?: number
   defeatedRadius?: number
   diveX?: number
@@ -4423,6 +4424,7 @@ export class CombatSim {
     event.exitZ = undefined
     event.source = undefined
     event.bladeStep = event.bladePeriod = undefined
+    event.bladeCut = undefined
     event.defeatedRadius = event.diveX = event.diveY = undefined
     event.eccentricity = undefined
     event.spiderLeg = event.missingLegs = undefined
@@ -6002,6 +6004,8 @@ export class CombatSim {
         descending ? 'air' : launch ? 'launch' : 'katana',
         breaker ? { breaker } : undefined,
         (step % 2 ? -1 : 1) * (0.44 + 0.39 * Math.abs(offset)),
+        cut || undefined,
+        step || undefined,
       )
     }
   }
@@ -8264,6 +8268,8 @@ export class CombatSim {
     source: string,
     contact?: HitContact,
     bladeTorque = 0,
+    bladeCut?: Cut,
+    bladeStep?: number,
   ) {
     if (!enemy.active || this.finale) return
     if (this.guardian?.foe === enemy && (this.guardian.finishing || this.guardian.mode === 'rise')) return
@@ -8575,6 +8581,8 @@ export class CombatSim {
       event.primed = contact?.primed ?? false
       if (crit) event.message = crit
       event.eccentricity = eccentricity
+      event.bladeCut = bladeCut
+      event.bladeStep = bladeStep
       event.practiceDummy = enemy.practiceDummy
       event.hunter = enemy.hunter
       event.breed = enemy.breed
@@ -8661,7 +8669,7 @@ export class CombatSim {
       }
     }
     if (enemy.health <= 0)
-      this.kill(enemy, weapon, element, dx, dy, zone, contact?.powerId, source, eccentricity, impact)
+      this.kill(enemy, weapon, element, dx, dy, zone, contact?.powerId, source, eccentricity, impact, bladeCut, bladeStep)
     if (
       this.mirrorStitch &&
       !contact?.railExit &&
@@ -8773,6 +8781,8 @@ export class CombatSim {
     source?: string,
     eccentricity = 0,
     impact = 0,
+    bladeCut?: Cut,
+    bladeStep?: number,
   ) {
     if (this.guardian?.foe === enemy) {
       this.guardian.check(this.player)
@@ -8874,6 +8884,8 @@ export class CombatSim {
       }
       event.source = source
       event.eccentricity = eccentricity
+      event.bladeCut = bladeCut
+      event.bladeStep = bladeStep
       event.practiceDummy = enemy.practiceDummy
       event.hunter = enemy.hunter
       event.breed = enemy.breed

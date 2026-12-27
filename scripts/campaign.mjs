@@ -14,7 +14,7 @@ import { alike, best, prizeGrade } from '../src/reliquary.ts'
 import { runXp } from '../src/session.ts'
 import { cutOf, piecesOf, SET_IDS } from '../src/sets.ts'
 import { phases } from '../src/workshop.ts'
-import { pilotStep } from './pilot.ts'
+import { pilotStep, rng } from './pilot.ts'
 
 const nights = Number(process.argv[2] ?? 16)
 const seeds = Number(process.argv[3] ?? 1)
@@ -99,7 +99,7 @@ function run(game, seed, pilot) {
     bestChain: sim.bestChain,
     relay: !!sim.objectives[2]?.complete,
     vein: !!sim.objectives[1]?.complete,
-  })) throw Error('Rejected campaign receipt')
+  }, rng(seed ^ 0x454747))) throw Error('Rejected campaign receipt')
   return {
     stage,
     threat,

@@ -143,6 +143,19 @@ function bladeFall(e: CombatEvent, seed: number): Fall {
   const hard = e.source === 'air' || e.source === 'launch'
   const part = roll < (hard ? 7 : 4)
   const kind = e.enemyKind
+  if (!hard && e.zone === 'core' && e.bladeCut === 'stab') {
+    if (kind === 'wing') return roll < 12 ? 'spiral' : 'slam'
+    if (kind === 'ram' || kind === 'brute' || kind === 'boss') return roll < 10 ? 'hinge' : 'stumble'
+    return roll < 8 ? 'kneel' : roll < 15 ? 'snap' : 'fall'
+  }
+  if (!hard && (kind === 'grunt' || kind === 'shooter')) {
+    if (e.zone === 'arm' && e.bladeCut && part) return 'sever'
+    if (e.zone === 'core') {
+      if (e.bladeCut === 'crosscut') return roll < 11 ? 'cleave' : 'ragged'
+      if (e.bladeCut === 'spin') return roll < 7 ? 'split' : 'spin'
+      if (e.bladeCut === 'draw') return roll < 9 ? 'split' : 'kneel'
+    }
+  }
   if (kind === 'wing') return part ? 'cleave' : roll < 13 ? 'spiral' : roll < 17 ? 'slam' : 'spin'
   if (kind === 'seer') return part ? 'cleave' : roll < 11 ? 'spin' : roll < 16 ? 'snap' : 'slam'
   if (kind === 'ram') return part ? 'cleave' : roll < 10 ? 'sweep' : roll < 15 ? 'slam' : 'fall'

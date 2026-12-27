@@ -1740,7 +1740,7 @@ export class Progression {
       return true
     })
   }
-  finishRun(result: RunResult) {
+  finishRun(result: RunResult, eggRandom: () => number = Math.random) {
     if (!['death', 'extract', 'victory'].includes(result.outcome)) return false
     if (result.id && this.#state.completedRuns.includes(result.id)) return false
     const stage = result.stage ?? 1
@@ -1819,7 +1819,7 @@ export class Progression {
         // Field drops have six grades. The hatchery also has Relic below Mythical.
         const rarity = FIND_GRADES[egg.grade]
         if (Number.isInteger(egg.grade) && isOneOf(PET_SPECIES, egg.species) && rarity && state.pets.length < MOST_PETS)
-          layEgg(state, egg.species, rarity, rollTraits(RARITIES.indexOf(rarity), Math.random))
+          layEgg(state, egg.species, rarity, rollTraits(RARITIES.indexOf(rarity), eggRandom))
       }
       if (result.outcome !== 'death') addStock(state, result.loot)
       state.hero.xp = count(state.hero.xp + xp)

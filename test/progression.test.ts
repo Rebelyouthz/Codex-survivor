@@ -255,3 +255,20 @@ test('reset gives the opening profile and writes the reset through to storage', 
   assert.deepEqual(p.state, new Progression().state)
   assert.deepEqual(new Progression(saved).state, p.state)
 })
+
+test('campaign samples can replay field egg traits without changing normal progression', () => {
+  const receipt = {
+    id: 'egg-sample',
+    outcome: 'victory' as const,
+    xp: 0,
+    spoils: { coins: 0, couplings: 0, finds: [], eggs: [{ species: 'mossling' as const, grade: 1 }] },
+  }
+  function collect(roll: number) {
+    const p = new Progression()
+    assert.ok(p.finishRun(receipt, () => roll))
+    assert.ok(!p.finishRun(receipt, () => assert.fail('duplicate egg rolled')))
+    return new Progression(p.state).state.pets[0].traits
+  }
+  assert.deepEqual(collect(0.13), collect(0.13))
+  assert.notDeepEqual(collect(0.13), collect(0.91))
+})

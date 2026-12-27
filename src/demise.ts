@@ -1199,6 +1199,37 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
             up: 4.8,
           }),
       )()
+    // A thrust has no lateral edge travel. A draw or spin cuts almost
+    // level, while a crosscut follows the leading shoulder through the torso.
+    // Keep launch and airborne reactions above, including the plunge.
+    if (e.bladeCut === 'stab' && zone === 'core')
+      return pick(
+        () => blade('fold over the point', {
+          clip: 'dieKnees', hold: span(0.68, 0.93), stand: 0.09, forward: 0.38, up: 0, tumble: -0.5,
+        }),
+        () => blade('driven off the point', {
+          clip: 'dieBack', hold: span(0.25, 0.38), forward: 2.45, up: 0.24, spin: lean * 0.65,
+        }),
+      )()
+    if (e.bladeCut === 'crosscut' && (zone === 'arm' || zone === 'core')) {
+      const first = zone === 'arm' ? arm : otherArm
+      const delay = span(0.09, 0.17)
+      return blade(zone === 'arm' ? 'return through shoulder' : 'return across ribs', {
+        cuts: [cut(first, zone === 'arm' ? foreArm : upperArm)],
+        slice: { x: 0.08, y: 1, z: lean * span(0.76, 1.12), height: zone === 'arm' ? 0.68 : 0.55,
+          delay, part: span(1.6, 2.25) },
+        stand: delay, spin: -lean * 1.6, forward: 0.9,
+      })
+    }
+    if ((e.bladeCut === 'draw' || e.bladeCut === 'spin') && (zone === 'core' || zone === 'arm')) {
+      const spin = e.bladeCut === 'spin'
+      const delay = spin ? span(0.02, 0.09) : span(0.17, 0.29)
+      return blade(spin ? 'swept across the belt' : 'parted on the draw', {
+        slice: { x: 0.04, y: 1, z: lean * span(0.02, 0.12), height: spin ? 0.49 : 0.56, delay, part: spin ? 2 : 1.25 },
+        cuts: zone === 'arm' ? [cut(arm, foreArm)] : [],
+        stand: delay, spin: lean * (spin ? 4.6 : 0.45), forward: spin ? 1.8 : 0.36, up: spin ? 0.48 : 0,
+      })
+    }
     if (zone === 'head')
       return pick(
         () =>
