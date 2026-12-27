@@ -544,7 +544,7 @@ test('the demon braces on separate feet with both claws free and three different
 
 test('Meshy rigs keep weighted limbs, the demon jaw and each cult weapon attached at both distances', async () => {
   await MeshoptDecoder.ready
-  for (const id of ['ashmaw','acolyte','cantor']) for (const name of [id+'.glb', id+'.small.glb']) {
+  for (const id of ['ashmaw','acolyte','cantor','rimejaw','vampire']) for (const name of [id+'.glb', id+'.small.glb']) {
     const file = readFileSync(media(name))
     const end = 20 + file.readUInt32LE(12)
     const glb = JSON.parse(file.subarray(20, end).toString())
@@ -581,7 +581,7 @@ test('Meshy rigs keep weighted limbs, the demon jaw and each cult weapon attache
       }
       assert.equal(regions.size, 6)
       if (id === 'ashmaw') assert.ok(jaw > 10)
-      else assert.equal(grip.size,1,name+' must keep its weapon in one piece')
+      else if (id === 'acolyte' || id === 'cantor') assert.equal(grip.size,1,name+' must keep its weapon in one piece')
     }
   }
 })

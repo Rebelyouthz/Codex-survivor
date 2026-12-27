@@ -1329,7 +1329,7 @@ export class Creatures {
       swing(pose, 4, 5, 0, 1, 0, eyes * 0.42)
     }
     const flinch=m.hitLength>0&&m.hitAt<m.hitLength?Math.sin(Math.PI*m.hitAt/m.hitLength)*m.hitWeight:0
-    characterPose(pose,rig.breed,m.phase,m.walk,m.strikeWeight,flinch,1-m.crawl)
+    characterPose(pose,rig.breed,m.phase,m.walk,m.strikeWeight,flinch,1-m.crawl,skeleton)
     this.behold(pose, m, enemy)
     this.give(pose, m)
     if (m.shock > 0.05) this.convulse(pose, m.clock, m.shock * 0.5)

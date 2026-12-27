@@ -1,5 +1,5 @@
 import type { Breed } from './bestiary.ts'
-import { swing, type Pose } from './motion.ts'
+import { spin, swing, type Pose, type Skeleton } from './motion.ts'
 
 // Angles in radians. A gesture rotates only the named joint chain in the
 // captured pose. Positive sagittal angles lift the muzzle or bend the elbow.
@@ -74,5 +74,153 @@ export function bodyReaction(pose: Pose, breed: Breed, fall: boolean, t: number,
     const u = Math.min(1,(t-start)/(1-start))
     const weight = fall ? u*u*(3-2*u) : 6.75*u*(1-u)*(1-u)
     turn(pose,g[2*i] as Joint,side,(g[2*i+1] as number)*weight*strength)
+  }
+}
+
+// Minimum clearances in body heights. The source walk was captured on a
+// different pelvis. On some slender bodies (notably Loom) the feet actually
+// passed through one another. Correct only the missing width, never shorten
+// the stride, and preserve the original pitch and roll of the soles.
+const stance: Partial<Record<Breed, number>> = {
+  rimejaw: .206, ashguard: .15, vampire: .105, goatman: .18, devil: .21,
+  frostseer: .12, king: .22, reptile: .145, jotun: .2, bockfot: .16,
+}
+const legVectors = new Float32Array(18)
+
+function support(p: Pose, rig: Skeleton, width: number, strength: number) {
+  const rest = rig.rest, v = legVectors
+  // Only six bone directions. No joint palettes, temporary objects or a
+  // second skeleton solve. Left hip, thigh, shin, then their right peers.
+  for (let side=0;side<2;side++) {
+    for (let limb=0;limb<3;limb++) {
+      const joint = 16 + 4*side + limb
+      const parent = limb === 0 ? 0 : joint-1
+      const a = 3*joint, b = 3*parent
+      spin(p.q,parent*4,rest[a]-rest[b],rest[a+1]-rest[b+1],rest[a+2]-rest[b+2],v,9*side+limb*3)
+    }
+  }
+  const left = -v[4]-v[7], right = -v[13]-v[16]
+  const gap = v[11]+v[14]+v[17]-v[2]-v[5]-v[8]
+  // Equal and opposite abduction, softened near the limit. In prone
+  // captures neither shin points down; do not fight the crawl.
+  const drop = left + right
+  if (gap < width && drop > .22) {
+    const open = Math.min(.32, (width-gap)/drop)*Math.min(1,(drop-.22)*4)*strength
+    swing(p,16,17,1,0,0,open)
+    swing(p,20,21,1,0,0,-open)
+  }
+  // Positive while the right foot is carrying the weight. This follows
+  // the actual mirrored pose instead of assuming which foot leads.
+  const load = (v[1]-left - v[10]+right) * 17
+  return load / Math.sqrt(1 + load*load)
+}
+
+export function approach(
+  p: Pose, breed: Breed, rig: Skeleton, walk: number, strike: number, strength: number,
+) {
+  const width = stance[breed]
+  if (!width || strength <= 0) return
+  const load = support(p,rig,width,strength)
+  const ready = (1-strike)*strength
+  if (ready <= 0) return
+  const shift = load*walk*ready
+  const idle = (1-walk)*ready
+  // Counter-rotate the neck against the loaded shoulder so the gaze is
+  // steady even on the heavy walkers. Never move a planted foot forward.
+  swing(p,1,15,1,0,0,width*.37*shift)
+  swing(p,4,5,1,0,0,-width*.4*shift)
+  switch (breed) {
+    case 'vampire':
+      // One palm invites, the other stays tucked close to the ribs.
+      swing(p,7,10,1,0,0,.24*ready-.14*shift)
+      swing(p,8,10,0,0,1,.46*idle+.18*ready)
+      swing(p,13,15,0,0,1,.42*ready+.16*shift)
+      swing(p,4,5,1,0,0,-.17*ready)
+      break
+    case 'goatman':
+      // Under the weight of the horns the muzzle dips between steps.
+      swing(p,2,15,0,0,1,-.12*idle)
+      swing(p,4,5,0,0,1,-.19*ready+.11*load*shift)
+      swing(p,7,10,1,0,0,.29*ready+.11*shift)
+      swing(p,12,15,1,0,0,-.29*ready+.11*shift)
+      swing(p,3,15,0,1,0,-.14*shift)
+      break
+    case 'ashguard':
+      // Advance with the off-hand high, point outboard of the lead knee.
+      swing(p,7,10,0,0,1,.37*idle)
+      swing(p,8,10,0,0,1,.57*idle+.12*ready)
+      swing(p,12,15,1,0,0,-.26*ready)
+      swing(p,13,15,0,0,1,.5*idle-.12*shift)
+      swing(p,3,15,0,1,0,-.13*ready)
+      break
+    case 'devil':
+      swing(p,7,10,1,0,0,.46*ready+.12*shift)
+      swing(p,12,15,1,0,0,-.46*ready+.12*shift)
+      swing(p,8,10,0,0,1,.64*ready-.21*shift)
+      swing(p,13,15,0,0,1,.54*ready+.21*shift)
+      swing(p,2,15,0,0,1,-.12*ready)
+      swing(p,4,5,0,1,0,-.21*shift)
+      break
+    case 'rimejaw': {
+      // The crawl capture lies almost flat. Lift the neck and rib cage
+      // while reaching down through the elbows. Fade this out naturally
+      // when the spine rises for a sprint; do not tilt a running predator.
+      const prone = Math.min(1,(p.q[4]**2+p.q[6]**2)*1.9)
+      const lift = prone*walk*ready
+      swing(p,1,15,0,0,1,.63*lift-.34*idle)
+      swing(p,4,5,0,0,1,.27*idle)
+      swing(p,7,10,0,0,1,-.79*lift+.41*idle)
+      swing(p,12,15,0,0,1,-.79*lift+.26*idle)
+      swing(p,7,10,1,0,0,.47*idle)
+      swing(p,12,15,1,0,0,-.48*idle)
+      swing(p,8,10,0,0,1,.91*idle)
+      swing(p,13,15,0,0,1,.76*idle)
+      swing(p,9,10,0,0,1,-.48*idle)
+      swing(p,14,15,0,0,1,-.44*idle)
+      // Fold at the haunches, with one paw a half-step ahead. Restore
+      // the original ankle angle by rotating only thigh and shin.
+      swing(p,16,16,0,0,1,.46*idle)
+      swing(p,17,17,0,0,1,-.26*idle)
+      swing(p,20,20,0,0,1,.23*idle)
+      swing(p,21,21,0,0,1,-.42*idle)
+      swing(p,3,15,0,1,0,.13*shift)
+      break
+    }
+    case 'frostseer':
+      // A cupped free hand counters the staff, nearly still over the glide.
+      swing(p,7,10,1,0,0,.3*ready)
+      swing(p,8,10,0,0,1,.69*ready-.07*shift)
+      swing(p,9,10,1,0,0,-.41*ready)
+      swing(p,12,15,1,0,0,-.19*ready)
+      swing(p,13,15,0,0,1,.31*ready+.1*shift)
+      break
+    case 'king':
+      swing(p,2,15,0,1,0,.17*shift)
+      swing(p,4,5,0,1,0,-.22*shift)
+      swing(p,8,10,0,0,1,.47*ready+.12*shift)
+      swing(p,13,15,0,0,1,.29*ready-.12*shift)
+      break
+    case 'reptile':
+      swing(p,2,15,0,1,0,-.24*shift)
+      swing(p,4,5,0,1,0,.32*shift)
+      swing(p,7,10,1,0,0,.37*ready+.14*shift)
+      swing(p,13,15,0,0,1,.51*idle+.17*shift)
+      swing(p,2,15,0,0,1,-.22*idle)
+      break
+    case 'jotun':
+      // Two-handed weapon: turn the whole shoulder girdle together.
+      swing(p,3,15,0,1,0,-.17*ready+.16*shift)
+      swing(p,4,5,0,1,0,.18*ready-.2*shift)
+      swing(p,2,15,0,0,1,-.11*load*shift)
+      swing(p,8,10,0,0,1,.29*ready)
+      swing(p,13,15,0,0,1,.29*ready)
+      break
+    case 'bockfot':
+      swing(p,2,15,0,1,0,.18*ready-.13*shift)
+      swing(p,4,5,0,1,0,-.17*ready+.19*shift)
+      swing(p,4,5,1,0,0,.16*ready)
+      swing(p,7,10,1,0,0,.38*ready-.15*shift)
+      swing(p,8,10,0,0,1,.34*idle+.15*shift)
+      break
   }
 }

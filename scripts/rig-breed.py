@@ -91,6 +91,9 @@ def rig(p,idx,j,name):
         arm &= y > arm_base-.082
     leg = y < j[0,1]-.018
     heads = (y>j[4,1]) & (outward<.12)
+    if name == 'rimejaw':
+        # The tusks sit below the shoulders but travel with the muzzle.
+        heads = ((y>.79) & (outward<.12)) | ((x>.075) & (y>.695) & (outward<.083))
     limb = np.select([heads, arm, leg],[1,2+side.astype(int),4+side.astype(int)],0)
     weights = np.zeros((len(p),24))
     along = np.zeros(len(p))
@@ -134,6 +137,9 @@ def rig(p,idx,j,name):
         weights[fold,0] += hip
         limb[fold & (outward<.031)] = 0
         along[fold & (outward<.031)] = 0
+    if name == 'rimejaw':
+        weights[heads] = 0
+        weights[heads,5] = 1
     weights = np.maximum(0,weights)
     _,merged = np.unique(p.round(4),axis=0,return_inverse=True)
     merged = merged.reshape(-1)
@@ -379,6 +385,14 @@ def anatomy(name):
         centre = [(0,.459,0),(-.002,.538,0),(-.013,.607,0),(-.015,.679,0),(-.006,.797,0),(.011,.848,0)]
         arm = [(-.01,.744,.043),(-.017,.732,.109),(-.026,.728,.248),(-.023,.723,.369),(-.019,.72,.413)]
         leg = [(0,.459,.052),(.017,.248,.082),(-.017,.051,.108),(.076,.03,.124)]
+    elif name == 'rimejaw':
+        centre = [(-.065,.488,0),(-.057,.565,0),(-.035,.627,0),(-.012,.702,0),(.059,.76,0),(.13,.814,0)]
+        arm = [(.002,.743,.044),(0,.741,.104),(-.005,.741,.265),(.004,.733,.403),(.014,.729,.473)]
+        leg = [(-.059,.489,.061),(-.035,.29,.098),(-.074,.06,.121),(.012,.024,.139)]
+    elif name == 'vampire':
+        centre = [(0,.524,0),(.006,.59,0),(.005,.662,0),(.002,.734,0),(0,.86,0),(.012,.922,0)]
+        arm = [(-.011,.805,.057),(-.016,.803,.116),(-.025,.753,.261),(-.005,.744,.389),(.016,.742,.444)]
+        leg = [(0,.518,.058),(-.006,.276,.065),(-.036,.058,.07),(.045,.018,.074)]
     elif name != 'ashmaw':
         raise ValueError(f'No bind landmarks for {name}. Use --inspect first.')
     out = list(centre)
@@ -393,6 +407,13 @@ def build(path):
         print(path,p.shape,idx.shape,p.min(0),p.max(0),pictures.keys())
         inspect(p,path)
         return
+    if path.stem == 'rimejaw':
+        # The scan includes a detached tab behind the belt. Drop the whole
+        # island before skinning, including its vertices and wound samples.
+        tab = (p[:,0]<-.15) & (abs(p[:,2])<.008) & (abs(p[:,1]-.51)<.022)
+        assert tab.sum() == 16 and (tab[idx].any(1) == tab[idx].all(1)).all()
+        idx = np.cumsum(~tab)[idx[~tab[idx].any(1)]] - 1
+        p,normal,uv = p[~tab],normal[~tab],uv[~tab]
     j=anatomy(path.stem)
     J,W,limb,along = rig(p,idx,j,path.stem)
     skin_count = len(p)

@@ -1,3 +1,5 @@
+import { approach } from './bodyLanguage.ts'
+import type { Skeleton } from './motion.ts'
 import type { CombatEvent } from './combat.ts'
 import { bladeContact, reaction } from './reaction.ts'
 import type { Breed } from './bestiary.ts'
@@ -72,6 +74,7 @@ export function characterPose(
   strike: number,
   hit: number,
   strength: number,
+  skeleton?: Skeleton,
 ) {
   const a = accents[breed]
   const wave = Math.sin(step * 2 * Math.PI) * walk
@@ -83,6 +86,7 @@ export function characterPose(
   swing(pose, 7, 10, 0, 0, 1, (a.reach + wave * a.guard * 0.48) * hold)
   swing(pose, 12, 15, 0, 0, 1, (a.guard - wave * a.reach * 0.48) * hold)
 
+  if (skeleton) approach(pose,breed,skeleton,walk,strike,strength)
   if (breed === 'acolyte' || breed === 'cantor' || breed === 'veil') {
     // The scarf and split cassock clear the planted leg. Let the captured
     // foot placement take over on the first step or the wind-up.
@@ -146,6 +150,10 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
   const delta = at - contact
   const hit = Math.abs(delta) < .16 ? (.5 + .5*Math.cos(Math.PI * delta / .16)) * weight : 0
   const follow = delta > 0 ? Math.sin(Math.PI * delta / .44) ** 2 * weight : 0
+  // Contact arrests the weapon first. The chest absorbs the load a few
+  // frames later and the smaller joints return last, with no resting offset.
+  const sink = delta > 0 && delta < .24 ? Math.sin(Math.PI * delta / .24) ** 2 * weight : 0
+  const settle = delta > .15 ? Math.sin(Math.PI * (delta-.15) / .29) ** 2 * weight : 0
   const side = mirror ? -1 : 1
   const arm = mirror ? 7 : 12
   const free = mirror ? 12 : 7
@@ -238,6 +246,8 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
       }
       break
     case 'king':
+      swing(pose, 2, 15, 0, 0, 1, -.14*sink + .09*settle)
+      swing(pose, 4, 5, 0, 0, 1, .14*pull - .18*sink + .1*settle)
       // A commanding lift of one hand precedes the full-body drop.
       swing(pose, 4, 5, 0, 1, 0, side * (.18*pull - .14*follow))
       swing(pose, free+1, free+3, 0, 0, 1, .39*pull - .15*hit)
@@ -261,6 +271,8 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
       }
       break
     case 'jotun':
+      swing(pose, 3, 15, 0, 0, 1, -.18*sink + .07*settle)
+      swing(pose, 4, 5, 0, 1, 0, side * (.14*hit - .19*settle))
       // Upright, high guard. Continue carrying the mass past contact.
       swing(pose, 1, 15, 0, 0, 1, .14*pull - .08*hit - .14*follow)
       if (clip === 'chop') {
@@ -300,6 +312,8 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
       swing(pose, arm+1, arm+3, 0, 0, 1, .23*follow)
       break
     case 'reptile':
+      swing(pose, arm-1, arm+3, 0, 1, 0, side * (-.22*pull + .19*hit + .21*sink))
+      swing(pose, 4, 5, 1, 0, 0, side * (.23*sink - .14*settle))
       swing(pose, 2, 15, 1, 0, 0, side * (-.21*pull + .18*hit + .09*follow))
       swing(pose, 4, 5, 0, 1, 0, side * (.34*pull - .18*hit))
       swing(pose, free, free+3, 1, 0, 0, side * (.32*pull + .19*follow))
@@ -315,7 +329,26 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
       swing(pose, 2, 15, 0, 0, 1, .16*pull - .19*hit)
       break
     case 'bockfot':
-      if (clip !== 'chop') break // Keep scripted gestures intact.
+      // The Host also uses the battle rig to conduct his scripted rites.
+      // Keep his authored beat and leave the vulnerable kneel alone.
+      if (clip === 'howl') {
+        swing(pose, 4, 5, 0, 0, 1, .23*pull + .19*hit - .12*follow)
+        swing(pose, free, free+3, 1, 0, 0, side * (.38*pull + .26*hit))
+        break
+      }
+      if (clip === 'cast') {
+        swing(pose, 2, 15, 0, 1, 0, side * (-.27*pull + .23*hit))
+        swing(pose, free+1, free+3, 0, 0, 1, .37*pull - .26*sink)
+        swing(pose, 4, 5, 0, 1, 0, side * (.19*pull - .16*settle))
+        break
+      }
+      if (clip === 'pounce') {
+        swing(pose, 2, 15, 0, 0, 1, -.24*pull + .19*follow)
+        swing(pose, 4, 5, 0, 0, 1, -.33*pull + .13*settle)
+        break
+      }
+      if (clip !== 'chop') break
+      swing(pose, 3, 15, 1, 0, 0, side * (.17*pull - .23*sink + .09*settle))
       swing(pose, 3, 15, 0, 1, 0, side * (-.23*pull + .14*hit + .09*follow))
       swing(pose, 4, 5, 0, 0, 1, .28*pull - .21*hit)
       swing(pose, 1, 15, 0, 0, 1, .11*pull - .17*follow)
@@ -338,6 +371,8 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
       break
     case 'vampire':
       if (clip === 'pounce') swing(pose, free, free+3, 0, 0, 1, .3*pull - .15*hit)
+      swing(pose, 4, 5, 0, 1, 0, side * (-.27*pull + .18*sink - .11*settle))
+      swing(pose, free+1, free+3, 0, 0, 1, .22*hit + .29*sink - .16*settle)
       // Coil one shoulder behind the other, then snap the jaws forward.
       swing(pose, 2, 15, 0, 1, 0, side * (.48*pull - .18*hit))
       swing(pose, 4, 5, 0, 0, 1, .16*pull - .43*hit + .19*follow)
@@ -347,11 +382,17 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
       swing(pose, 4, 5, 0, 0, 1, -.62*pull - .44*hit + .26*follow)
       if (clip === 'slam') {
         swing(pose, 1, 15, 0, 0, 1, .17*pull - .22*hit)
-        swing(pose, 16, 19, 0, 0, 1, .43*pull)
-        swing(pose, 17, 19, 0, 0, 1, -.64*pull)
+        // Hoof lifts on the striking side. Opposite leg retains the weight.
+        const thigh = mirror ? 20 : 16
+        swing(pose, thigh, thigh+1, 0, 0, 1, .43*pull)
+        swing(pose, thigh+1, thigh+1, 0, 0, 1, -.64*pull)
+        swing(pose, 2, 15, 1, 0, 0, side * (.16*pull - .12*sink))
+        swing(pose, 4, 5, 0, 0, 1, -.22*sink + .17*settle)
       } else swing(pose, 2, 15, 0, 1, 0, side * (.34*pull - .28*follow))
       break
     case 'devil':
+      swing(pose, 2, 15, 0, 0, 1, clip === 'slam' ? .19*pull - .19*sink : -.12*pull + .14*settle)
+      swing(pose, arm+1, arm+3, 0, 0, 1, clip === 'slam' ? .24*pull - .12*settle : .29*hit + .18*sink)
       swing(pose, 7, 10, 1, 0, 0, .52*pull - .16*hit)
       swing(pose, 12, 15, 1, 0, 0, -.52*pull + .16*hit)
       swing(pose, 1, 15, 0, 1, 0, side * (clip === 'slam' ? .14*pull : .36*pull - .44*follow))
@@ -360,16 +401,31 @@ export function strikePose(pose: Pose, breed: Breed, clip: ClipName, at: number,
     case 'ashguard':
       swing(pose, 7, 10, 0, 0, 1, .39*pull - .31*hit)
       swing(pose, 13, 15, 0, 1, 0, .28*pull - .12*follow)
-      if (clip === 'sword') pose.x += .07*hit
-      else swing(pose, 2, 15, 0, 0, 1, .13*pull - .11*follow)
+      // Thrust from the shoulder. Translating the root would slide both feet.
+      if (clip === 'sword') {
+        swing(pose, arm-1, arm+3, 0, 1, 0, side * (-.19*pull + .28*hit + .19*sink))
+        swing(pose, 1, 15, 0, 0, 1, -.16*hit + .11*settle)
+      } else swing(pose, 2, 15, 0, 0, 1, .13*pull - .11*follow)
       break
     case 'rimejaw':
       if (clip === 'claw') swing(pose, arm, arm+3, 1, 0, 0, side * (-.23*pull + .18*follow))
-      swing(pose, 3, 15, 0, 0, 1, -.31*pull + .18*hit)
+      else {
+        // Spread the elbows clear of the antlers. Both paws reach past
+        // the muzzle before the shoulders compress on landing.
+        swing(pose, 7, 10, 0, 1, 0, .34*pull - .21*hit)
+        swing(pose, 12, 15, 0, 1, 0, -.34*pull + .21*hit)
+        swing(pose, 8, 10, 0, 0, 1, -.61*pull - .13*hit)
+        swing(pose, 13, 15, 0, 0, 1, -.61*pull - .13*hit)
+        swing(pose, 8, 10, 0, 1, 0, .34*pull)
+        swing(pose, 13, 15, 0, 1, 0, -.34*pull)
+      }
+      swing(pose, 3, 15, 0, 0, 1, -.21*pull + .18*hit - .19*sink + .08*settle)
       swing(pose, 4, 5, 1, 0, 0, side*(.41*pull - .31*follow))
       swing(pose, arm, arm+3, 0, 0, 1, -.32*pull + .43*hit)
       break
     case 'frostseer':
+      swing(pose, 3, 15, 0, 1, 0, side * (.2*pull - .18*hit + .1*settle))
+      swing(pose, 9, 10, 1, 0, 0, -.32*pull + .36*sink - .14*settle)
       // Lift the ice in the empty hand, then open the palm along the fan.
       swing(pose, 7, 10, 0, 0, 1, .56*pull + .24*hit)
       swing(pose, 8, 10, 0, 1, 0, -.47*pull + .4*follow)

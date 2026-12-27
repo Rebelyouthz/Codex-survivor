@@ -653,7 +653,7 @@ export const SPECIES: Record<Breed, Species> = {
     pack: 1,
   },
   vampire: common({
-    name: 'Barrow Vampire', cloth: true, body: 'quiet', height: 2.12, bulk: 0.87, armed: false,
+    name: 'Barrow Vampire', cloth: true, height: 2.12, bulk: 0.87, armed: false,
     walk: 'stalk', run: 'dash', hunch: -0.07, health: 57, move: 2.8, radius: 0.41,
     tint: 0xc3acbd, glow: 0xb90031, from: 36, stage: 1, native: true, weight: 0.64, grade: 1,
     strikes: [
@@ -693,7 +693,7 @@ export const SPECIES: Record<Breed, Species> = {
     hint: 'Draw the long slam away from cover',
   }),
   rimejaw: common({
-    name: 'Rimejaw', body: 'wendigo', height: 2.44, bulk: 0.82, inside: 'ichor',
+    name: 'Rimejaw', height: 2.44, bulk: 0.82, inside: 'ichor',
     walk: 'crawl', run: 'raptor', armed: false, hunch: 0.18, health: 74, move: 3.05, radius: 0.48,
     tint: 0xb2dfea, glow: 0x7afff9, from: 18, stage: 3, native: true, weight: 0.69, grade: 2,
     strikes: [

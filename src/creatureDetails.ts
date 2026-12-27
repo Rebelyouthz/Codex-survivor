@@ -14,7 +14,7 @@ type Knot = [...Point, radius: number]
 type Fragment = { c: number[]; b: number; l: number }
 const sides = [-1, 1] as const
 const tau = Math.PI * 2
-const detailBreeds = ['vampire', 'goatman', 'devil', 'ashguard', 'rimejaw', 'frostseer', 'veil'] as const
+const detailBreeds = ['goatman', 'devil', 'ashguard', 'frostseer', 'veil'] as const
 export type DetailBreed = (typeof detailBreeds)[number]
 
 /** Compiled once as each rig loads. No independent scene objects or per-frame updates. */
@@ -159,27 +159,6 @@ class Detail {
   }
 }
 
-// A crimson court coat opening into swept, finger-like vanes. Pale cheeks
-// frame two lines of red light and the ivory teeth below the lower lip.
-function vampire(d: Detail) {
-  d.mantle(wine,.18,.29,red)
-  d.shell(5,ebony,0,[[.016,.9,.084,.069],[-.016,.967,.094,.084],[-.028,1.008,.072,.062],[-.076,1.027,.007,.01]])
-  d.spike(5,gem,[.105,.971,0],[.062,1.036,0],.017)
-  d.shell(5,ivory,0,[[.09,.86,.021,.022],[.084,.906,.052,.054],[.06,.955,.058,.068],[.03,.984,.01,.01]])
-  d.shell(3,red,0,[[0,.735,.111,.117],[-.015,.818,.135,.182],[-.041,.844,.129,.19]])
-  for (const s of sides) {
-    d.tube(5,gilt,[[.113,.961,0,.005],[.069,.979,.068*s,.008],[-.027,.996,.087*s,.003]])
-    d.spike(5,gem,[.14,.931,.009*s],[.117,.949,.058*s],.012)
-    d.spike(5,ivory,[.127,.895,.024*s],[.14,.842,.027*s],.01)
-    d.spike(5,ebony,[.02,.92,.058*s],[-.05,1.055,.128*s],.032)
-    d.tube(3,wine,[[.013,.775,.124*s,.074],[-.045,.834,.177*s,.047],[-.124,.935,.262*s,.019],[-.15,.975,.31*s,.001]])
-    d.tube(3,gilt,[[.106,.788,0,.006],[.085,.823,.096*s,.008],[-.004,.86,.179*s,.007],[-.133,.963,.3*s,.001]])
-    if (!d.far) for (let i=0; i<3; i++)
-      d.spike(3,red,[-.045,.836,.16*s],[-.16-.046*i,.89-.064*i,(.26+i*.012)*s],.029)
-  }
-  d.spike(3,gem,[.124,.809,0],[.135,.725,0],.024)
-}
-
 function goatman(d: Detail) {
   d.shell(5,bone,0,[[.126,.795,.025,.038],[.105,.87,.084,.066],[.055,.927,.106,.094],[.009,.99,.04,.05]])
   for (const s of sides) {
@@ -247,29 +226,6 @@ function ashguard(d: Detail) {
   d.tube(14,flame,[[.17,.423,.17,.004],[.241,.504,.17,.009],[.343,.52,.17,.007],[.437,.42,.17,.001]])
 }
 
-function rimejaw(d: Detail) {
-  // A drowned predator in a spotted pelt. The two ivory hooks follow the
-  // skull even when it opens up the throat for a bite.
-  const pelt = 0x49ab, hide = 0x4456
-  d.shell(3,hide,0,[[-.097,.55,.04,.06],[-.046,.65,.128,.176],[-.062,.74,.15,.2],[-.052,.83,.116,.156],[-.03,.86,.084,.093]])
-  d.shell(5,pelt,0,[[.088,.717,.065,.062],[.07,.786,.133,.123],[.051,.845,.133,.136],[.013,.917,.116,.107],[.008,.945,.062,.07],[.008,.952,.002,.003]])
-  d.shell(5,ebony,0,[[.242,.761,.008,.016],[.248,.788,.023,.043],[.233,.801,.022,.035],[.227,.805,.002,.002]])
-  for (const s of sides) {
-    d.shell(5,0x4cbb,.048*s,[[.183,.703,.023,.022],[.19,.727,.077,.059],[.19,.769,.079,.062],[.17,.791,.048,.042],[.17,.795,.001,.002]])
-    d.tube(5,bone,[[.211,.738,.084*s,.031],[.244,.656,.11*s,.028],[.278,.596,.096*s,.015],[.29,.58,.082*s,.001]],8)
-    d.tube(5,ebony,[[.169,.81,.04*s,.025],[.158,.839,.085*s,.03],[.092,.866,.119*s,.004]])
-    d.spike(5,rune,[.193,.825,.048*s],[.159,.848,.094*s],.012)
-    d.tube(5,hide,[[.164,.852,.026*s,.01],[.129,.888,.081*s,.021],[.005,.875,.123*s,.011]])
-    d.tube(s<0?7:12,pelt,[[.005,.706,.113*s,.053],[-.011,.722,.168*s,.076],[-.044,.701,.233*s,.038]])
-    if (!d.far) {
-      for (let k=0;k<4;k++) {
-        d.tube(5,bone,[[.245,.722+k*.012,.065*s,.0026],[.269,.71+k*.018,.136*s,.0018],[.25,.68+k*.023,.183*s,.0005]],3)
-        d.tube(5,hide,[[.052-.024*k,.932-.005*k,.04*s,.015],[.058-.025*k,.938-.006*k,.055*s,.008]],5)
-      }
-    }
-  }
-}
-
 function frostseer(d: Detail) {
   // Lost expedition diver. An enamel pressure hood and bronze viewport
   // silhouette the luminous eye, with a pair of fluted breathing hoses.
@@ -325,22 +281,11 @@ function penitent(d: Detail) {
 
 export function fitDetails(breed: Breed, geometry: THREE.BufferGeometry, fragments: Fragment[], far: boolean) {
   if (!detailBreeds.some((id: string) => id === breed)) return
-  // Pull the borrowed hat brim into the hairline, exposing the eyes and
-  // fangs to the high field camera. Only the vampire's own decoded copy changes.
-  if (breed === 'vampire') {
-    const p = geometry.getAttribute('position'), part = geometry.getAttribute('aPart')
-    for (let i=0; i<p.count; i++) {
-      if (part.getX(i) !== 1 || p.getY(i) < .946) continue
-      p.setXYZ(i, p.getX(i)*.42-.022, p.getY(i), p.getZ(i)*.51)
-    }
-  }
   const d = new Detail(fragments,far)
   switch (breed as DetailBreed) {
-    case 'vampire': vampire(d); break
     case 'goatman': goatman(d); break
     case 'devil': devil(d); break
     case 'ashguard': ashguard(d); break
-    case 'rimejaw': rimejaw(d); break
     case 'frostseer': frostseer(d); break
     case 'veil': penitent(d); break
   }

@@ -21,7 +21,7 @@ function geometry() {
 
 test('map-specific details follow a real joint and break away with a matching limb at both distances', () => {
   const natives = BREEDS.filter((id) => SPECIES[id].native && SPECIES[id].body)
-  assert.deepEqual(natives.sort(), ['ashguard','devil','frostseer','goatman','rimejaw','vampire','veil'])
+  assert.deepEqual(natives.sort(), ['ashguard','devil','frostseer','goatman','veil'])
   for (const id of natives) {
     const file = readFileSync(new URL('../public/media/' + SPECIES[id].body + '.glb', import.meta.url))
     const { joints, fragments } = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString()).scenes[0].extras
