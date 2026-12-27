@@ -17,6 +17,8 @@ import { FEATS } from './feats.ts'
 import type { CombatOptions, ElementId } from './combat.ts'
 import { gunProfiles, buildRelics } from './actors.ts'
 import type { Part } from './sunBody.ts'
+import { SunNames } from './sunNames.ts'
+import { SunMark, SunWarnings } from './sunWarnings.ts'
 import { SunFlight, sunWarning } from './sunFlight.ts'
 import { SunImpact, SunSpray, SunSparks } from './sunImpact.ts'
 import * as T from 'three'
@@ -52,12 +54,12 @@ type Foe = {
   demise?: ReturnType<typeof sunDeath>
   dead: number
   beam: T.Mesh<T.CylinderGeometry, T.MeshBasicMaterial>
-  zone: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>
-  corona?: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>
+  zone: SunMark
   launchX: number
   launchZ: number
   shownHp?: number
   marker: HTMLElement
+  titleWidth: number
 }
 function circle(radius: number, color: number, inner = 0.92) {
   const m = new T.Mesh(
@@ -112,7 +114,7 @@ export async function openSunGate(
  #sun-gate .sunmark{position:absolute;left:0;top:0;will-change:transform;pointer-events:none;width:52px;margin-left:-26px;height:4px;background:#250e0c}
  #sun-gate .sunmark i{background:#ff985b}
  #sun-gate .sunmark[data-mask] i{background:currentColor}
- #sun-gate .sunmark[data-mask]::before{content:attr(data-mask);position:absolute;bottom:6px;left:50%;transform:translateX(-50%);white-space:nowrap;font:700 11px/1 var(--sans);text-shadow:0 1px 3px #000,0 0 5px #000}
+ #sun-gate .sunmark span{position:absolute;bottom:6px;left:50%;transform:translateX(-50%);white-space:nowrap;font:700 11px/12px var(--sans,system-ui);text-shadow:0 1px 3px #000,0 0 5px #000}
  #sun-gate .sunpanel{position:absolute;inset:0;display:grid;place-content:center;background:#031318a8;gap:12px;z-index:3;padding:10vw}
  #sun-gate .sunclock{position:absolute;top:calc(86px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:46px;height:46px;border-radius:50%;background:conic-gradient(#ffdfa3 var(--left),#28150de6 0);box-shadow:0 0 25px #ffae4859;pointer-events:none}
  #sun-gate .sunclock::after{content:"◆";display:grid;place-items:center;position:absolute;inset:4px;border-radius:50%;background:#10201e;color:#ffe1a4}
@@ -120,6 +122,7 @@ export async function openSunGate(
  #sun-gate .sunpanel b{font-size:clamp(26px,5vw,54px)}
  #sun-gate .sunpanel p{max-width:460px;margin:0 auto 12px;text-wrap:balance}
  #sun-gate .sunpanel button{justify-self:center;min-width:170px}
+ @media(orientation:landscape) and (max-height:520px){#sun-gate .sunfoot{background:linear-gradient(transparent 75%,#05131c80)}}
  @media(max-width:540px){#sun-gate .sunfoot button{padding:10px 7px}#sun-gate .sunstick{width:74px;height:74px}}
  #sun-gate .sunpanel{overflow-y:auto;align-content:safe center;padding:1rem}
  #sun-gate button[data-star]{min-width:0;padding:10px}
@@ -396,7 +399,9 @@ export async function openSunGate(
     const muzzleAt = new V(),
       ray = new V(),
       endPoint = new V()
-    const falls: { mark: ReturnType<typeof circle>; rock: T.Mesh; life: number }[] = []
+    const marks = new SunWarnings()
+    scene.add(marks.mesh)
+    const falls: { mark: SunMark; rock: T.Mesh; life: number }[] = []
     const boulder = new T.DodecahedronGeometry(0.61),
       rockMat = new T.MeshStandardMaterial({ color: 0x735b42, flatShading: true })
     const callButton = get('.sunfriend'),
@@ -495,16 +500,12 @@ export async function openSunGate(
       for (const e of foes) {
         e.actor.dispose()
         e.marker.remove()
-        scene.remove(e.zone, e.beam)
-        dispose(e.zone)
+        scene.remove(e.beam)
         dispose(e.beam)
       }
       sparks.clear()
       flight.clear()
-      for (const p of falls) {
-        scene.remove(p.rock, p.mark)
-        dispose(p.mark)
-      }
+      for (const p of falls) scene.remove(p.rock)
       debris.clear()
       spray.clear()
       foes.length = falls.length = 0
@@ -723,18 +724,13 @@ export async function openSunGate(
           marker.style.color = unit === 'jackal' ? '#78ffed' : '#ffe378'
         }
         marker.innerHTML = '<i></i>'
-        dlg.appendChild(marker)
-        const zone = circle(1, 0xee8054, 0.946)
-        zone.visible = false
-        let corona: Foe['corona']
-        if (unit === 'oracle' || unit === 'scribe') {
-          corona = new T.Mesh(
-            new T.RingGeometry(SUN_EYE, 1, 64),
-            new T.MeshBasicMaterial({ color: guard?.tint ?? 0xffa51b, transparent: true, opacity: 0.21, depthWrite: false }),
-          )
-          // The parent ring already lies flat. Leave the safe eye completely clear.
-          zone.add(corona)
+        if (marker.dataset.mask) {
+          const label = document.createElement('span')
+          label.textContent = marker.dataset.mask
+          marker.append(label)
         }
+        dlg.appendChild(marker)
+        const zone = new SunMark()
         const beam = new T.Mesh(
           new T.CylinderGeometry(0.026, 0.026, 1, 8),
           new T.MeshBasicMaterial({
@@ -746,7 +742,7 @@ export async function openSunGate(
           }),
         )
         beam.visible = false
-        scene.add(actor.root, zone, beam)
+        scene.add(actor.root, beam)
         if (!i || unit === 'bast') sound.sunCry(unit, 'arrive')
         foes.push({
           actor,
@@ -761,13 +757,18 @@ export async function openSunGate(
           fired: false,
           stun: 0,
           zone,
-          corona,
           launchX: 0,
           launchZ: 0,
           marker,
+          titleWidth: 0,
           dead: 0,
         })
       })
+      // One batched read on room entry, no layout reads while fighting.
+      for (const foe of foes) {
+        const label = foe.marker.querySelector('span')
+        if (label) foe.titleWidth = label.offsetWidth + 4
+      }
     }
     function show(title: string, line: string, label: string, action: () => void) {
       keys.clear()
@@ -918,10 +919,7 @@ export async function openSunGate(
       }
       if (boss && !execute && !recovered && e.hp <= e.max * finishFraction) {
         // Break the rain spell so suspended rocks cannot hit on camera return.
-        for (const f of falls) {
-          scene.remove(f.rock, f.mark)
-          dispose(f.mark)
-        }
+        for (const f of falls) scene.remove(f.rock)
         falls.length = 0
         e.hp = Math.max(1, e.hp)
         const axis = player.clone().sub(pos).normalize()
@@ -1039,12 +1037,13 @@ export async function openSunGate(
         [-2.7, -1],
         [0, 2.7],
       ]) {
-        const mark = circle(1.4, 0xffad5c, 0.946),
+        const mark = new SunMark(),
           rock = new T.Mesh(boulder, rockMat)
-        mark.material.opacity = sunWarning(0)
+        mark.scale.setScalar(1.4)
+        mark.arm(0xffad5c, 0, 0)
         mark.position.set(clamp(player.x + x, -7.5, 7.5), 0.05, clamp(player.z + z, -8, 8))
         rock.position.copy(mark.position)
-        scene.add(mark, rock)
+        scene.add(rock)
         falls.push({ mark, rock, life: 1.46 })
       }
     }
@@ -1470,13 +1469,11 @@ export async function openSunGate(
         } else if (e.wind) {
           const u = a.progress
           const at = contact(a.unit, a.move)
-          e.zone.material.opacity = sunWarning(u / at)
           if ((jackal || cat || e.strike?.step) && a.move === 'Strike') {
             const step = jackalStep(u, at) * (e.strike?.step ?? (cat ? .48 : .64))
             pos.x = e.launchX + (e.zone.position.x - e.launchX) * step
             pos.z = e.launchZ + (e.zone.position.z - e.launchZ) * step
           }
-          if (e.corona?.visible) e.corona.material.opacity = e.zone.material.opacity * 0.35
           if (u >= at && !e.fired) {
             e.fired = true
             sound.sunCry(a.unit, 'strike')
@@ -1485,7 +1482,7 @@ export async function openSunGate(
             const dx = player.x - e.zone.position.x, dz = player.z - e.zone.position.z
             const hit = e.strike
               ? guardContact(dx, dz, e.zone.rotation.y, e.strike, SUN_EYE)
-              : sunContact(Math.hypot(dx, dz), e.zone.scale.x, !!e.corona?.visible)
+              : sunContact(Math.hypot(dx, dz), e.zone.scale.x, !!e.zone.eye)
             if (hit) hurt(e.strike?.power ?? (boss ? 23 : mage ? 14 : 10))
             if (boss) {
               debris.land(e.zone.position, e.zone.scale.x, true)
@@ -1538,14 +1535,10 @@ export async function openSunGate(
             e.fired = false
             a.play(wide ? 'Sweep' : 'Strike', e.wind)
             const zone = e.zone
-            zone.visible = true
-            zone.material.opacity = sunWarning(0)
+            const tint = guard?.tint ?? (cat ? 0x68ffac : falcon ? 0xffa232 : oracle ? 0xffc33f : jackal ? 0x56ffe1 : mage ? 0x62fff1 : boss ? 0xff9638 : 0xee8054)
+            zone.arm(tint, strike?.eye || (oracle && wide) ? SUN_EYE : 0)
             zone.position.copy(pos)
-            zone.material.color.setHex(guard?.tint ?? (cat ? 0x68ffac : falcon ? 0xffa232 : oracle ? 0xffc33f : jackal ? 0x56ffe1 : mage ? 0x62fff1 : boss ? 0xff9638 : 0xee8054))
-            if (e.corona) {
-              e.corona.visible = strike ? !!strike.eye : wide
-              e.corona.material.opacity = zone.material.opacity * 0.35
-            }
+            zone.rotation.set(-Math.PI / 2, Math.atan2(toward.x, toward.z) + (strike?.angle ?? 0) * e.sidestep, 0, 'YXZ')
             if (strike) {
               // Commit once. The caster cannot steer the mark as Liv dodges.
               if (mage) {
@@ -1553,7 +1546,6 @@ export async function openSunGate(
                 if (a.unit === 'ibis') zone.position.addScaledVector(velocity, wide ? .21 : .52)
               } else if (a.unit === 'warden') zone.position.addScaledVector(toward, Math.min(dist, wide ? .88 : 1.31))
               else if (!wide) zone.position.copy(player)
-              zone.rotation.set(-Math.PI / 2, Math.atan2(toward.x, toward.z) + strike.angle * e.sidestep, 0, 'YXZ')
               zone.scale.set(strike.width, strike.depth, 1)
             } else {
               if (mage) zone.position.copy(player)
@@ -1563,6 +1555,7 @@ export async function openSunGate(
               zone.scale.setScalar(radius)
             }
             zone.position.y = .044
+            if (mage) zone.aimFrom(pos)
           } else {
             const run = dist > (boss ? 7.2 : mage ? 7 : 5.8)
             if (a.move !== (run ? 'Run' : 'Walk')) a.play(run ? 'Run' : 'Walk')
@@ -1588,21 +1581,27 @@ export async function openSunGate(
           }
         }
         a.update(dt, Math.hypot(pos.x - lastX, pos.z - lastZ) / dt)
+        if (e.zone.visible) {
+          // Sample the pose that will be drawn, not the previous simulation step.
+          const at = contact(a.unit, a.move)
+          e.zone.advance(a.progress / at, e.wind * at)
+        }
         if (boss && rite) script.update(rite, pos, a.root.rotation.y, t)
         if (mage) {
           e.beam.visible = e.zone.visible
           if (e.beam.visible) {
             a.blade.localToWorld(staffTip.set(0, 1.25, 0))
             const target = temp.copy(e.zone.position)
-            if (e.corona?.visible) {
+            if (e.zone.eye) {
               e.zone.localToWorld(target.set(Math.cos(a.progress * 12) * .75, Math.sin(a.progress * 12) * .75, 0))
             } else if (a.unit === 'ibis' && e.strike) {
               const ink = clamp(a.progress / e.strike.at, 0, 1) * 1.64 - .82
               e.zone.localToWorld(target.set(a.move === 'Sweep' ? ink : 0, a.move === 'Strike' ? ink : 0, 0))
             }
             beamDir.subVectors(target, staffTip)
-            const width = 0.8 + e.zone.material.opacity
-            e.beam.material.opacity = e.zone.material.opacity
+            const opacity = sunWarning(e.zone.phase)
+            const width = 0.68 + opacity * .77
+            e.beam.material.opacity = opacity * .74
             e.beam.scale.set(width, beamDir.length(), width)
             e.beam.position.lerpVectors(staffTip, target, 0.5)
             e.beam.quaternion.setFromUnitVectors(up, beamDir.normalize())
@@ -1612,14 +1611,13 @@ export async function openSunGate(
       for (let i = falls.length - 1; i >= 0; i--) {
         const f = falls[i]
         f.life -= dt
-        f.mark.material.opacity = sunWarning(1 - f.life / 1.46)
+        f.mark.advance(1 - f.life / 1.46, 1.46)
         f.rock.position.y = 7.8 * (1 - ((1.46 - f.life) / 1.46) ** 3)
         f.rock.rotation.x += dt * 4
         if (f.life <= 0) {
           debris.land(f.mark.position, 1.35)
           if (player.distanceTo(f.mark.position) < 1.4) hurt(16)
-          scene.remove(f.rock, f.mark)
-          dispose(f.mark)
+          scene.remove(f.rock)
           falls.splice(i, 1)
           rumble = 0.18
         }
@@ -1838,15 +1836,18 @@ export async function openSunGate(
       )
       camera.lookAt(focus)
     }
+    const names = new SunNames()
     function markers() {
       if (duel || walk || !foes.length) return
       camera.updateMatrixWorld()
+      names.begin()
       for (const e of foes) {
         if (e.hp <= 0 || e.marker.hidden) continue
         temp.copy(e.actor.root.position)
         temp.y = e.actor.role === 'king' ? 3.92 : e.actor.unit === 'oracle' ? 3.17 : 2.42
         temp.project(camera)
-        e.marker.style.transform = 'translate3d(' + (1 + temp.x) * halfW + 'px,' + (1 - temp.y) * halfH + 'px,0)'
+        const tag = names.place((1 + temp.x) * halfW, (1 - temp.y) * halfH, e.titleWidth, 2 * halfW, 2 * halfH)
+        e.marker.style.transform = tag ? 'translate3d(' + tag.x + 'px,' + tag.y + 'px,0)' : 'translateX(-200px)'
         if (e.shownHp !== e.hp) {
           e.shownHp = e.hp
           ;(e.marker.firstElementChild as HTMLElement).style.transform = 'scaleX(' + e.hp / e.max + ')'
@@ -1889,6 +1890,7 @@ export async function openSunGate(
         }
         sparks.present()
         flight.present()
+        marks.present(foes, falls)
         markers()
         rate?.to('panels', performance.now())
         if (rate) rate.gpu.draw(renderer, scene, camera, now)
@@ -1916,6 +1918,7 @@ export async function openSunGate(
       warm(unit)
     }
     renderer.compile(script.root, camera, scene)
+    renderer.compile(marks.mesh, camera, scene)
     if (petView && pack) {
       pack.enter(player)
       petView.expedition(pack, 1 / 60)

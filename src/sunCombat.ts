@@ -4,6 +4,7 @@ import { fan, cuts } from './choke.ts'
 import { Prestige } from './vaults.ts'
 import { WEAPON_SPECS, type CombatOptions, type WeaponId, type ElementId } from './combat.ts'
 import { planDemise } from './demise.ts'
+import { SUN_FOOT } from './sunGuard.ts'
 import type { SunEnemy } from './sunBody.ts'
 
 export const sunHealth = {
@@ -28,7 +29,7 @@ export function sunHall(route: number): readonly SunEnemy[] {
 /** A highlighted annulus leaves a safe eye. The boundary uses the same radius as the warning. */
 export const SUN_EYE = 0.46
 export function sunContact(distance: number, radius: number, annulus: boolean) {
-  return distance < radius + 0.13 && (!annulus || distance > radius * SUN_EYE)
+  return distance < radius + SUN_FOOT && (!annulus || distance > radius * SUN_EYE)
 }
 
 /** The guard commits to the warned spot, stopping within blade reach. */

@@ -63,11 +63,13 @@ export function guardFor(unit: SunEnemy): Guard | undefined {
   return Object.hasOwn(court, unit) ? court[unit as CourtGuard] : undefined
 }
 
+export const SUN_FOOT = .13
+
 /** Convert the offset from the committed strike to the same rotated plane
  * the ring was painted in. Only the outside edge includes Liv's foot radius. */
 export function guardContact(dx: number, dz: number, heading: number, attack: GuardAttack, eye: number) {
   const c = Math.cos(heading), s = Math.sin(heading)
   const across = dx * c - dz * s, along = dx * s + dz * c
   if (attack.eye && Math.hypot(across / attack.width, along / attack.depth) <= eye) return false
-  return Math.hypot(across / (attack.width + .13), along / (attack.depth + .13)) < 1
+  return Math.hypot(across / (attack.width + SUN_FOOT), along / (attack.depth + SUN_FOOT)) < 1
 }
