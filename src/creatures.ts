@@ -1193,7 +1193,7 @@ export class Creatures {
     const far = enemy.kind === 'shooter'
     const [strike] = rig.species.strikes
     const warned = enemy.telegraph > 0
-    if (m.warned && !warned && enemy.attackTimer > 0.4) {
+    if (m.warned && !warned && (enemy.attackTimer > 0.4 || (enemy.warden && enemy.attackTimer > 0))) {
       // The blow has just landed.
       m.after = 0
       // Only a completed warning spends a swing. An enemy that backed
@@ -1210,7 +1210,7 @@ export class Creatures {
     }
     m.warned = warned
     m.after += dt
-    const lead = far ? RAISE.far : RAISE.near
+    const lead = enemy.volley?.windup ?? (far ? RAISE.far : RAISE.near)
     const distance = Math.hypot(enemy.x - this.heroX, enemy.y - this.heroZ)
     const close = distance < (far ? 10.4 : enemy.radius + 0.95)
     const left = warned ? enemy.telegraph : close ? enemy.attackTimer + (far ? 0.46 : 0.27) : 9
@@ -1222,12 +1222,19 @@ export class Creatures {
         m.striking = true
         m.strikeHistory.fill(0)
         m.alternate = m.nextAlternate
-        m.strikeClip = m.alternate && rig.species.counter ? rig.species.counter : strike.clip
+        m.strikeClip = enemy.volley
+          ? enemy.volley.slam ? 'slam'
+            : enemy.guise === 'king' ? 'swing'
+            : enemy.guise === 'jotun' ? (enemy.volley.inward ? 'swing' : 'chop')
+            : enemy.volley.flank ? 'cast' : 'cut'
+          : m.alternate && rig.species.counter ? rig.species.counter : strike.clip
         m.strikeMirror = m.lostArm ? m.lostArm > 0 : !rig.armed && !m.strikeMirror
       }
       const { contact } = this.library!.clips[m.strikeClip]
       const u = 1 - left / lead
-      m.strikeAt = m.strikeClip === 'slash'
+      m.strikeAt = enemy.volley
+        ? strikeClock(m.strikeClip, lead - left, lead, contact)
+        : m.strikeClip === 'slash'
         ? strikeClock('slash', u, 1, contact)
         : contact * (u < 0.62 ? 0.7 * smoothstep(u, 0, 0.62) : 0.7 + 0.3 * ((u - 0.62) / 0.38) ** 1.7)
       m.strikeWeight = damp(m.strikeWeight, 1, 15, dt)

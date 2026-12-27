@@ -237,7 +237,7 @@ export class RingView {
     if (this.staged) {
       const e = d.foe ?? d.remains
       const centre = Math.hypot(e.x - door.x, e.y - door.y) < 4 ? door : e
-      this.stage!.sync(centre.x, centre.y, d.clock)
+      this.stage!.sync(centre.x, centre.y, d.clock, camera.position)
     }
     this.fx!.sync(d, sim, this.body.shoulder, quiet, this.body.hand, this.body.foot)
     this.arena(d, camera)

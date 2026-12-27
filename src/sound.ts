@@ -366,6 +366,10 @@ export class GameSound {
         this.tone('shrike-echo', 970, 1600, 0.23, 0.08, 'sine', 0.32)
         continue
       }
+      if (event.message === 'Mace') {
+        this.fieldCue('megalith-crash')
+        continue
+      }
       if (event.message === 'Stooping') {
         this.noise('stoop', 1800, 0.35, 0.26)
         this.tone('stoop-fall', 470, 64, 0.45, 0.11, 'triangle')

@@ -6,6 +6,10 @@ import { hewnStone, weathered, detail } from './nature.ts'
 export class RingStage {
   root = new T.Group()
   private dust = new T.BufferGeometry()
+  private skylineStones: T.BufferGeometry
+  private readonly edges = [0]
+  private readonly order: T.TypedArray
+  private sector = -1
   private sky = new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
@@ -42,6 +46,7 @@ export class RingStage {
     const skyline = new T.Mesh(new T.SphereGeometry(49, 32, 14), this.sky)
     const ring: T.BufferGeometry[] = []
     for (let i = 0; i < 12; i++) {
+      const start = ring.length
       const a = (i * Math.PI) / 6 + 0.19,
         r = 10.4 + Math.cos(i * 13) * 0.84
       const h = 5.34 + Math.sin(7 * i) * 0.67
@@ -62,9 +67,16 @@ export class RingStage {
             .translate(0, h + 0.25, r)
             .rotateY(a),
         )
+      let end = this.edges[i]
+      for (let j = start; j < ring.length; j++) end += ring[j].index!.count
+      this.edges.push(end)
     }
+    this.skylineStones = mergeGeometries(ring)
+    const indices = this.skylineStones.index!
+    this.order = indices.array.slice()
+    indices.setUsage(T.DynamicDrawUsage)
     const lintel = new T.Mesh(
-      mergeGeometries(ring),
+      this.skylineStones,
       weathered(new T.MeshStandardMaterial({ color: 0x555553, roughness: 0.96, vertexColors: true }), {
         map: 'rock',
         span: 2.55,
@@ -89,7 +101,29 @@ export class RingStage {
     this.root.add(ground, skyline, lintel, points)
     this.root.visible = false
   }
-  sync(x: number, z: number, clock: number) {
+  // A portrait lens can sit outside the stone circle. Keep the seven far
+  // trilithons in world space, retiring whole foreground bays (including
+  // their lintels) before they can cross either performer. A shot change
+  // only reorders one index buffer. There is still just one draw.
+  private openSightline(dx: number, dz: number) {
+    const sector = (Math.round((Math.atan2(dx, dz) - 0.19) * 6 / Math.PI) + 12) % 12
+    if (sector === this.sector) return
+    this.sector = sector
+    const index = this.skylineStones.index!
+    const first = (sector + 3) % 12
+    const start = this.edges[first]
+    const end = this.edges[Math.min(12, first + 7)]
+    index.array.set(this.order.subarray(start, end))
+    const wrap = this.edges[Math.max(0, first + 7 - 12)]
+    if (wrap) index.array.set(this.order.subarray(0, wrap), end - start)
+    const count = end - start + wrap
+    index.clearUpdateRanges()
+    index.addUpdateRange(0, count)
+    index.needsUpdate = true
+    this.skylineStones.setDrawRange(0, count)
+  }
+  sync(x: number, z: number, clock: number, eye: T.Vector3) {
+    this.openSightline(eye.x - x, eye.z - z)
     this.root.position.set(x, 0, z)
     this.sky.uniforms.clock.value = clock / 60
     const motes = this.root.children[3]

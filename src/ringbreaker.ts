@@ -54,10 +54,11 @@ export class RingDuel {
   private seen = { x: 0, y: 0 }
   private escape = { x: 0, y: 0 }
   private takeoff = { x: 0, y: 0 }
-  private travel = 0
+  private travel = { x: 0, y: 0 }
+  private overextended = false
   private bearing = 0
   get leaping() {
-    return this.mode === 'smash' && this.travel > 0
+    return this.mode === 'smash' && (this.travel.x !== 0 || this.travel.y !== 0)
   }
   get aftershock() {
     return this.mode === 'rest' ? this.fractured : this.urgent || this.fallen.length >= 5
@@ -183,22 +184,42 @@ export class RingDuel {
     this.enter('dead')
     return true
   }
-  private target(p: Point, thrown: boolean) {
+  private target(p: Point, distance: number) {
     const e = this.foe!
     // Remember which way Liv actually left the last mark. Standing still
     // to bait the same escape twice invites a throw across that exit.
     this.seen.x = p.x
     this.seen.y = p.y
-    const lead = thrown ? (this.fallen.length ? 0.79 : 0.44) : 0.38
+    const armed = !!this.intact
+    const escaped = this.escape.x !== 0 || this.escape.y !== 0
+    const ranged = distance > 4.5 && (armed || escaped)
+    const lead = ranged ? (this.fallen.length ? 0.79 : 0.44) : 0.38
     const dx = this.trail.vx * lead + this.escape.x
     const dy = this.trail.vy * lead + this.escape.y
-    const scale = Math.min(1, (thrown ? 3.8 : 1.65) / Math.max(0.01, Math.hypot(dx, dy)))
+    // When the stones run out he can read a retreat but cannot fly beyond
+    // his reach. A reversal after the mark appears always beats the lead.
+    const cap = armed ? 3.8 : Math.min(3.8, 11 - distance)
+    const scale = Math.min(1, (ranged ? cap : 1.65) / Math.max(0.01, Math.hypot(dx, dy)))
     const x = p.x + dx * scale, y = p.y + dy * scale
     const edge = Math.max(1, Math.hypot(x, y) / (this.arena - 0.6))
     this.aim = { x: x / edge, y: y / edge }
     const reach = Math.hypot(this.aim.x - e.x, this.aim.y - e.y)
     this.bearing = reach > 0.01 ? Math.atan2(this.aim.x - e.x, this.aim.y - e.y) : this.face
-    this.travel = !this.intact && reach > 3.5 ? reach - 1.85 : 0
+    // Dodge a throw and linger within vaulting distance: he follows the next
+    // stone in. Its mark, not a homing arc, tells Liv which way to cut back.
+    // Outside that reach he still has to let go, even on a late retreat.
+    const counter = this.lastAttack === 'hurl' && escaped && reach <= 9
+    const thrown = armed && reach > 4.5 && !counter
+    this.travel.x = this.travel.y = 0
+    if (!thrown && reach > (armed ? 4.5 : 3.5)) {
+      // The marker fits closer to a wall than his feet do. Project the
+      // landing inside the arena once, before the flight starts.
+      const x = this.aim.x - 1.85 * Math.sin(this.bearing)
+      const y = this.aim.y - 1.85 * Math.cos(this.bearing)
+      const limit = Math.max(1, Math.hypot(x, y) / (this.arena - e.radius))
+      this.travel.x = x / limit - e.x
+      this.travel.y = y / limit - e.y
+    }
     this.takeoff.x = e.x
     this.takeoff.y = e.y
     this.urgent = this.enraged
@@ -232,19 +253,25 @@ export class RingDuel {
         this.waveHit = true
         hurt(12, p.x - this.aim.x, p.y - this.aim.y)
       }
-      if (this.age >= (this.fractured ? 65 : 63)) this.enter('hunt')
+      // A missed vault costs him the extra plant. Evade the wave as well
+      // and the centre stays open for a half second more of close attacks.
+      const opening = this.overextended && !this.waveHit ? 30 : 0
+      if (this.age >= (this.fractured ? 65 : 63) + opening) this.enter('hunt')
     } else if (this.mode === 'hunt' || this.mode === 'lift') {
       const lead = Math.min(0.44, d * 0.075)
       const diff = Math.atan2(dx + this.trail.vx * lead, dy + this.trail.vy * lead) - this.face
       const turn = Math.atan2(Math.sin(diff), Math.cos(diff))
       this.face += Math.max(-0.084, Math.min(0.084, turn))
       if (this.mode === 'lift') {
-        if (this.age >= liftDuration) this.target(p, d > 4.5)
+        if (this.age >= liftDuration) this.target(p, d)
       } else if (this.intact && this.age > (this.enraged ? 27 : 45)) {
         this.enter('lift')
         this.cues.push('stone-heave')
-      } else if (!this.intact && Math.abs(turn) < 0.24 && (d < 3.6 || (d < 8 && this.age >= 20))) {
-        this.target(p, false)
+      } else if (
+        !this.intact && Math.abs(turn) < 0.24 &&
+        (d < 3.6 || (d < 8 && this.age >= 20) || (d < 9.5 && this.age >= 60))
+      ) {
+        this.target(p, d)
       } else {
         // Plant before lifting, and pivot before putting weight on a foot.
         const brake = this.intact ? Math.min(1, ((this.enraged ? 28 : 46) - this.age) / 12) : 1
@@ -275,8 +302,8 @@ export class RingDuel {
         const air = this.windup - lift
         const t = Math.max(0, (this.age - lift) / air)
         if (this.age === lift) this.cues.push('dash')
-        e.x = this.takeoff.x + Math.sin(this.bearing) * this.travel * t
-        e.y = this.takeoff.y + Math.cos(this.bearing) * this.travel * t
+        e.x = this.takeoff.x + this.travel.x * t
+        e.y = this.takeoff.y + this.travel.y * t
         e.z = 0.5 * 15 * (air / 60) ** 2 * t * (1 - t)
       } else if (this.age === Math.round(this.windup * (thrown ? 0.3 : 0.74))) this.cues.push('dash')
       if (this.age < this.windup) return
@@ -289,6 +316,7 @@ export class RingDuel {
       this.escape.x = awayX * remember
       this.escape.y = awayY * remember
       if (caught) hurt(thrown ? 19 : 24, p.x - e.x, p.y - e.y)
+      this.overextended = this.leaping && !caught
       this.lastAttack = this.mode
       this.fractured = this.urgent || !this.intact
       this.waveHit = false

@@ -54,7 +54,7 @@ import { completion } from './mastery.ts'
 import { type PathOption } from './refinement.ts'
 import { lockStart } from './chamber.ts'
 import { type CardChoice } from './combat.ts'
-import { wardenHints } from './wardens.ts'
+import { lastStandHint, wardenHints } from './wardens.ts'
 import { Descent, descentDuration } from './descent.ts'
 import { Crossing, RESERVE } from './crossing.ts'
 import {
@@ -2655,7 +2655,9 @@ function updateHud(): void {
   let guide = 'Stay in motion.'
   if (boss)
     guide = sim.route
-      ? wardenHints[sim.stage - 1]![sim.host.here ? sim.host.part : Number(boss.health <= boss.maxHealth * 0.5)]!
+      ? boss.warden?.lastStand
+        ? lastStandHint(boss, sim.stage)
+        : wardenHints[sim.stage - 1]![sim.host.here ? sim.host.part : Number(boss.health <= boss.maxHealth * 0.5)]!
       : 'The time window closes at ' + formatTime(sim.duration) + '.'
   else if (objective) {
     const dx = objective.x - player.x

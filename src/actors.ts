@@ -60,7 +60,7 @@ import {
   type Severed,
 } from './foes.ts'
 import { BladeTrail, crescentGeometry, stainGeometry, sunDiscGeometry } from './impact.ts'
-import { convergenceRadius } from './wardens.ts'
+import { convergenceRadius, maceRadius } from './wardens.ts'
 import { RuneView, RUNE_COLORS } from './runes.ts'
 import { buildGun, WeaponGroup } from './gunModels.ts'
 import { volleyOffset, type CombatSim, type CombatEvent, type Enemy, type EnemyKind, type WeaponId } from './combat.ts'
@@ -3430,6 +3430,11 @@ export class Actors {
               for (let i = 0; i < 3; i++)
                 this.flare.arc('blade', event.x, event.y, (reverse ? .49 : .72) + i * .16, angle,
                   2.14 - i * .17, .24, reverse ? 2.1 : -2.3, (reverse ? -1 : 1) * (.2 + i * .12), .17, RED, .5)
+            } else if (event.message === 'Mace') {
+              // The warning ends here. Fragments originate at the hammer point,
+              // not at the King's feet or on a second radial overlay.
+              this.burst(event, 9, GOLD, 5.2, false, 1.8)
+              this.poolFx('smoke', event.x, event.y, 0.13, 0, 0, 0.68, 0.54, 0.84, STONE)
             } else if (event.message === 'Maul') {
               for (const sign of [-1,1]) {
                 const x = event.x + event.dx * 1.65 + event.dy * sign * .33
@@ -4645,17 +4650,25 @@ export class Actors {
       const center = Math.atan2(enemy.chargeY!, enemy.chargeX!)
       for (let i = 0; i < count; i++) {
         const angle = center + volleyOffset(i, count)
-        this.aimLine(enemy, angle, enemy.radius, 11, progress, seer ? STORM : METEOR)
+        this.aimLineFrom(enemy.x, enemy.y, angle, enemy.radius, 11, progress, seer ? STORM : METEOR)
       }
       return
     }
     if (enemy.kind === 'boss' && sim.route && enemy.volley) {
       const plan = enemy.volley
+      if (plan.slam && enemy.warden) {
+        this.omens.add('disc', enemy.warden.impactX, enemy.warden.impactY, x, y, 0,
+          maceRadius, 1 - enemy.telegraph / plan.windup, STORM, 1, true)
+        return
+      }
+      const flank = plan.flank ?? 0
+      const originX = enemy.x - (enemy.chargeY ?? 0) * flank
+      const originY = enemy.y + (enemy.chargeX ?? 0) * flank
       const extent = plan.inward ? convergenceRadius : 14
       const angle = Math.atan2(enemy.chargeY ?? 0, enemy.chargeX ?? 0)
       const tint = plan.element === 'electric' ? STORM : plan.element === 'fire' ? METEOR : WATER
       for (const offset of plan.offsets)
-        this.aimLine(enemy, angle + offset, plan.inward ? extent : enemy.radius, plan.inward ? enemy.radius : extent,
+        this.aimLineFrom(originX, originY, angle + offset, plan.inward ? extent : enemy.radius, plan.inward ? enemy.radius : extent,
           1 - enemy.telegraph / plan.windup, tint)
       return
     }
@@ -4672,9 +4685,9 @@ export class Actors {
     this.omens.add('disc', enemy.x, enemy.y, x, y, 0, reach, progress, DANGER, .92, true)
   }
 
-  private aimLine(enemy: Enemy, angle: number, from: number, to: number, progress: number, tint: THREE.Color) {
+  private aimLineFrom(originX: number, originY: number, angle: number, from: number, to: number, progress: number, tint: THREE.Color) {
     const x = Math.cos(angle), y = Math.sin(angle), sign = to < from ? -1 : 1
-    this.omens.add('ray', enemy.x + x * from, enemy.y + y * from, x * sign, y * sign,
+    this.omens.add('ray', originX + x * from, originY + y * from, x * sign, y * sign,
       Math.abs(to - from), .06, progress, tint, 1, true)
   }
 

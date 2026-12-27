@@ -10,6 +10,9 @@ export type Volley = {
   windup: number
   delay: number
   inward?: boolean
+  /** Offset from the fixed cast axis. Both rays and live bolts start here. */
+  flank?: number
+  slam?: boolean
 }
 export const BOSS_FAN = [-0.82, -0.59, -0.39, -0.17, 0, 0.17, 0.39, 0.59, 0.82] as const
 const wheel = (turn: number) => Array.from({ length: 12 }, (_, i) => ((i + turn) * Math.PI) / 6)
@@ -45,6 +48,30 @@ const prismOpening = [prism(-0.2, 0.72), prism(0.2, 1.3)]
 const prismEcho = [prism(-0.36, 0.18), prism(0, 0.18), prism(0.36, 1.1)]
 const curatorOpening = [snow(0), snow(0.5)]
 const curatorCollapse = [snow(0), snow(0.5, true), snow(0.25), snow(0.75, true)]
+// A last stand replaces the usual sequence. No additional projectile pool,
+// damage multiplier or extra warnings on top of an existing attack.
+export const maceRadius = 2.15
+const hammer: Volley = { offsets: [], element: 'electric', speed: 0, windup: 1.14, delay: 1.48, slam: true }
+const mirror = (sign: number): Volley => ({
+  ...prism(-sign * 0.53, sign > 0 ? 0.38 : 1.56),
+  flank: 3.2 * sign,
+  windup: 0.81,
+})
+// Two diametrically opposed, uninterrupted escape corridors through the ice.
+// The next pair turns the corridors, never during an announced attack.
+const corridor = (turn: number, inward: boolean): Volley => ({
+  ...snow(turn, inward),
+  offsets: wheel(turn).filter((_, i) => i % 6 !== 0),
+  speed: inward ? 7.4 : 7,
+  windup: inward ? 0.94 : 0.76,
+  delay: inward ? 0.35 : 1.52,
+})
+const stands = [
+  [hammer, ringSplit],
+  [mirror(1), mirror(-1)],
+  [corridor(0, true), corridor(0, false), corridor(0.5, true), corridor(0.5, false)],
+]
+
 export function lockedVolley(stage: number, late: boolean, index: number): Volley | undefined {
   // The host of the last map fights by rules of his own (host.ts).
   if (stage === 4) return undefined
@@ -61,6 +88,13 @@ export class Warden {
   private trail = new Footwork()
   private axis = 0
   private sweep = 1
+  lastStand = false
+  private strideX = 0
+  private strideY = 0
+  private fromX = 0
+  private fromY = 0
+  impactX = 0
+  impactY = 0
   private vx = 0
   private vy = 0
 
@@ -71,7 +105,16 @@ export class Warden {
   /** Return control to the shared cast timer only while a shot is committed. */
   step(e: Enemy, p: { x: number; y: number }, tick: number, slow: number, radius: number) {
     this.trail.watch(p, tick)
-    if (e.telegraph > 0) return false
+    if (e.telegraph > 0) {
+      if (e.volley?.slam) {
+        // Plant before bringing the mace down. Never steer towards the player again.
+        const u = Math.min(1, (1 - e.telegraph / e.volley.windup) / 0.73)
+        const step = u * u * (3 - 2 * u)
+        e.x = this.fromX + this.strideX * step
+        e.y = this.fromY + this.strideY * step
+      }
+      return false
+    }
     const dx = p.x - e.x, dy = p.y - e.y
     const d = Math.hypot(dx, dy)
     const x = d > 0.001 ? dx / d : 1, y = d > 0.001 ? dy / d : 0
@@ -81,9 +124,16 @@ export class Warden {
       e.secondPhase = true
       e.volleyIndex = 0
     }
+    if (!this.lastStand && e.health <= e.maxHealth * 0.25) {
+      this.lastStand = true
+      e.volleyIndex = 0
+    }
     const index = e.volleyIndex ?? 0
-    const beat = index % (this.stage === 2 && late ? 3 : 2)
-    if (e.attackTimer > 0 || d >= 13) {
+    const beat = index % (this.stage === 2 && late && !this.lastStand ? 3 : 2)
+    const closing = this.lastStand && this.stage === 1 && !beat
+    // Never break a committed pair because Liv slipped beyond the outer rim.
+    if (e.attackTimer > 0 || (d >= 13 && !(this.lastStand && beat))) {
+      if (this.lastStand && (beat || e.attackTimer > 0.51)) return true
       // The Prism plants its feet through each sweep. The Curator keeps the
       // same hub for the outward spokes and their returning wave.
       if (beat && this.stage !== 1 && d < 13) return true
@@ -106,10 +156,20 @@ export class Warden {
     }
 
     this.vx = this.vy = 0
-    const plan = lockedVolley(this.stage, late, index)!
+    const series = stands[this.stage - 1]
+    // Beyond a safe stride, answer kiting with the aimed fan, never a teleport.
+    const plan = closing && d > 7.4 ? ring : this.lastStand ? series[index % series.length] : lockedVolley(this.stage, late, index)!
     const bearing = Math.atan2(y, x)
     let angle = bearing
-    if (this.stage === 1) {
+    if (plan.slam) {
+      const travel = Math.max(0, d - 2.2)
+      this.fromX = e.x
+      this.fromY = e.y
+      this.strideX = x * travel
+      this.strideY = y * travel
+      this.impactX = e.x + x * (travel + 2.2)
+      this.impactY = e.y + y * (travel + 2.2)
+    } else if (this.stage === 1) {
       // Lead a sustained orbit. A reversal after the flash beats the read.
       angle += clamp(Math.atan2(across * (late ? 0.7 : 0.42), Math.max(3, d)), 0.52)
     } else if (this.stage === 2) {
@@ -119,10 +179,12 @@ export class Warden {
       }
       // Mirror all facets as a unit. Running behind it beats the whole cast.
       const centre = plan.offsets[2]!
-      angle = this.axis + (this.sweep - 1) * centre
+      angle = plan.flank ? this.axis : this.axis + (this.sweep - 1) * centre
     } else {
       // Ice comes back through the gaps left by the preceding spokes.
-      if (!beat) this.axis = bearing + clamp(Math.atan2(across * 0.34, Math.max(3, d)), 0.23)
+      if (!beat) this.axis = this.lastStand
+        ? bearing + (index % 4 === 0 ? Math.PI / 6 : 0)
+        : bearing + clamp(Math.atan2(across * 0.34, Math.max(3, d)), 0.23)
       angle = this.axis
     }
     e.volley = plan
@@ -131,6 +193,13 @@ export class Warden {
     e.telegraph = plan.windup
     return true
   }
+}
+
+export function lastStandHint(e: Enemy, stage: number) {
+  if (!e.volley && (e.volleyIndex ?? 0) > 0 && e.attackTimer > 0.51) return 'Recovering · Strike now'
+  if (stage === 1) return e.volley?.slam ? 'Sidestep the mace or parry' : 'Move between the bolts'
+  if (stage === 2) return 'Crossfire · Cut behind the Prism'
+  return 'Hold the wide lane for both waves'
 }
 
 export const wardenHints = [

@@ -197,7 +197,7 @@ import { lockStart, lockEnd, bonusDamage, shotImpulse } from './chamber.ts'
 import { altitude, dive, diveSpeed } from './shrike.ts'
 import { cyberStats, type CircuitRanks } from './clinic.ts'
 import { handling, runSpeed, temper, type Handling } from './handling.ts'
-import { convergenceRadius, Warden, wardenHints, type Volley } from './wardens.ts'
+import { convergenceRadius, maceRadius, Warden, wardenHints, type Volley } from './wardens.ts'
 import { SwordInput, type Cut } from './techniques.ts'
 import {
   BLADE_STEP,
@@ -8407,6 +8407,21 @@ export class CombatSim {
     }
     if (enemy.kind === 'boss' && this.route && enemy.volley) {
       const plan = enemy.volley
+      const x = enemy.chargeX ?? 0, y = enemy.chargeY ?? 0
+      if (plan.slam && enemy.warden) {
+        const { impactX, impactY } = enemy.warden
+        const power = ENEMIES.boss.damage * BALANCE.bossDamage
+        this.emit('attack', impactX, impactY, 0.08, power, x, y, 'enemy', 'electric', 'core', 'boss', 'Mace')
+        if (Math.hypot(this.player.x - impactX, this.player.y - impactY) <= maceRadius) {
+          const guarded = this.facing(-x, -y)
+          if (guarded && this.parryTimer > 0 && this.player.invulnerable <= 0) this.parry(power)
+          else this.hurt(power, guarded, 'Ring Warden', x, y, enemy)
+        }
+        enemy.chargeX = enemy.chargeY = 0
+        return
+      }
+      const originX = enemy.x - y * (plan.flank ?? 0)
+      const originY = enemy.y + x * (plan.flank ?? 0)
       const start = plan.inward ? convergenceRadius : enemy.radius
       const direction = plan.inward ? -1 : 1
       const bearing = Math.atan2(enemy.chargeY ?? 0, enemy.chargeX ?? 0)
@@ -8414,8 +8429,8 @@ export class CombatSim {
         const vx = Math.cos(bearing + offset),
           vy = Math.sin(bearing + offset)
         this.spawnProjectile(
-          enemy.x + vx * start,
-          enemy.y + vy * start,
+          originX + vx * start,
+          originY + vy * start,
           0.63,
           vx * direction,
           vy * direction,
