@@ -1,3 +1,4 @@
+import { ImpactSound, contactWeight } from './impactSound.ts'
 import { RuneDrop } from './runeDrop.ts'
 import { fittingClip } from './scoreDirector.ts'
 import { isGood, type Good } from './goods.ts'
@@ -90,6 +91,7 @@ export class GameSound {
   private context?: AudioContext
   private output?: GainNode
   private readonly drop = new RuneDrop()
+  private readonly thud = new ImpactSound()
   private noiseBuffer?: AudioBuffer
   private last = new Map<string, number>()
   private lastTake = new Map<string, number>()
@@ -192,6 +194,7 @@ export class GameSound {
         // Synthesized cues belong with the recorded effects.
         this.output.connect(this.assets.buses.effects)
         this.balance(this.levels)
+        this.thud.warm(this.context)
         this.assets.warm([
           'tablet-turn','tablet-land','tablet-choose','tablet-dust',
           'seat-fit',
@@ -243,6 +246,12 @@ export class GameSound {
     if (this.enabled && this.context?.state === 'running') this.assets?.effect(this.take(key), 0.6, 0.075)
   }
 
+  /** The Sun Gate has its own combat loop. A player injury still uses sunCue('hit'). */
+  sunHit(weapon: import('./combat.ts').WeaponId, power: number) {
+    if (this.enabled && this.levels.effects > 0 && this.context?.state === 'running' && this.output)
+      this.thud.play(this.context, this.output, { weapon, power })
+  }
+
   private nextHunterCry = 0
   fieldCue(key: 'field-pin' | 'pod-seal' | import('./ringbreaker.ts').StoneCue) {
     if (!this.enabled || this.context?.state !== 'running') return
@@ -259,13 +268,19 @@ export class GameSound {
   }
   play(events: readonly CombatEvent[]): void {
     if (!this.enabled || !this.context || !this.output || this.context.state !== 'running') return
-    let lastRune: CombatEvent | undefined
-    for (let i = events.length - 1; i >= 0; --i) {
-      if (events[i].type === 'pickup' && events[i].message === 'xp') {
-        lastRune = events[i]
-        break
+    let lastRune: CombatEvent | undefined, impact: CombatEvent | undefined
+    let best = 0
+    // Resolve pellet clouds and area attacks once. Keep the independent creature reactions below.
+    for (const event of events) {
+      if (event.type === 'pickup' && event.message === 'xp') lastRune = event
+      if (event.type !== 'hit' || !this.levels.effects) continue
+      const strength = contactWeight(event)
+      if (strength > best || (strength === best && best && event.zone === 'head')) {
+        impact = event
+        best = strength
       }
     }
+    const contact = impact && this.thud.play(this.context, this.output, impact)
     for (const event of events) {
       if (event.type === 'pickup' && event.message === 'xp') {
         if (event === lastRune) this.drop.play(this.context, this.output, event.xpFill ?? 0)
@@ -375,6 +390,21 @@ export class GameSound {
       } else if (event.primed && event.type === 'attack') {
         this.tone('charged-round', 154, 38, 0.15, 0.33, 'sine')
       }
+      if (event.type === 'hit') {
+        if (event !== impact || !contact) continue
+        impact = undefined
+        // Recorded material and element over a single shared low transient. Keep this layer
+        // quieter than the impact and don't stack one long sample per individual pellet.
+        const clip = combatSound(event)
+        if (clip && this.assets?.effect(this.take(clip), 0.10 * contact.gain, 0.06, false,
+          { group: 'contact', voices: 3, rate: 0.64 + 0.36 * contact.rate })) continue
+        if (event.element === 'ice') this.tone('crystal', 1830, 990, 0.22, 0.115, 'sine')
+        if (event.element === 'fire') this.noise('burn', 420, 0.2, 0.18)
+        if (event.element === 'poison') this.tone('acid', 326, 810, 0.086, 0.14, 'sine')
+        if (event.element === 'electric') this.noise('zap', 1750, 0.11, 0.25)
+        if (event.zone === 'head') this.tone('mark', 1250, 520, 0.135, 0.15, 'triangle')
+        continue
+      }
       if (this.shelf(event)) continue
       const sample = combatSound(event)
       if (sample && this.sample(sample, event)) continue
@@ -454,15 +484,6 @@ export class GameSound {
         case 'surge':
           this.noise('wave', 410, 0.57, 0.72)
           this.tone('wave-bass', 180, 32, 0.48, 0.66, 'sine')
-          break
-        case 'hit':
-          if (event.element === 'ice') this.tone('crystal', 1830, 990, 0.22, 0.115, 'sine')
-          if (event.element === 'fire') this.noise('burn', 420, 0.2, 0.18)
-          if (event.element === 'poison') this.tone('acid', 326, 810, 0.086, 0.14, 'sine')
-          if (event.zone === 'head') this.tone('mark', 1250, 520, 0.135, 0.15, 'triangle')
-          this.noise('hit', event.element === 'electric' ? 1750 : 670 + Math.random() * 160, 0.11, 0.4)
-          this.tone('body', event.weapon === 'katana' ? 155 : 124, 40, 0.088, 0.36, 'sine')
-          this.tone('hit-tone', event.element === 'electric' ? 710 : 107, 48, 0.075, 0.23, 'triangle')
           break
         case 'loaded': {
           const energy = ['sun', 'storm', 'prism', 'frost', 'lantern'].includes(event.weapon)
@@ -1069,8 +1090,6 @@ export class GameSound {
 
   /** The sealed weapons and powers. Says whether nothing more should be heard for this event. */
   private shelf(event: CombatEvent): boolean {
-    // Fire and foul water hit many times a second; the roar of the breath already covers them.
-    if (event.type === 'hit' && (event.source === 'flame' || event.source === 'pool')) return true
     if (event.type === 'attack') {
       switch (event.weapon) {
         case 'flame':
@@ -1351,6 +1370,7 @@ const MIX: Record<string, number> = {
   shard: 0.54,
   storm: 0.52,
   pump: 0.46,
+  'meteor-impact': 0.35,
   'reload-shells': 0.42,
 }
 

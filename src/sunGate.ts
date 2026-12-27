@@ -831,6 +831,7 @@ export async function openSunGate(
         element = companion?.element ?? (bullet ? kit.element : kit.blade)
       const mat = elements[element]
       const damage = companion?.damage ?? kit.damage(bullet, heavy, distance, kit.precision) * scale
+      sound.sunHit(companion ? 'pistol' : bullet ? firearm : 'katana', damage)
       e.hp = execute ? 0 : Math.max(0, e.hp - damage)
       if (boss && (e.hp === 0 || (!recovered && e.hp <= e.max * finishFraction))) {
         endRite()

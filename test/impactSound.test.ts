@@ -1,0 +1,91 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { bakeThud, contactWeight, thudMix, thudRate, type Contact } from '../src/impactSound.ts'
+import { GameSound } from '../src/sound.ts'
+import { WEAPON_SPECS, type CombatEvent, type WeaponId } from '../src/combat.ts'
+
+const pistol: Contact = { weapon: 'pistol', power: 18 }
+const pellet: Contact = { weapon: 'shotgun', power: 8 }
+const meteor: Contact = { ...pistol, powerId: 'meteor', power: 80 }
+
+test('one continuous rounded transient, with a damped tail and no click at either end', () => {
+  const pcm = bakeThud()
+  assert.equal(pcm.length, thudRate * 0.3)
+  assert.ok(pcm.every(Number.isFinite))
+  const peak = Math.max(...pcm.map(Math.abs))
+  assert.ok(peak >= 0.95 && peak < 0.99)
+  assert.ok(!pcm[0] && !pcm.at(-1))
+  const power = (start: number) => pcm.slice(start, start + 900).reduce((sum, v) => sum + v * v, 0)
+  assert.ok(power(0) > power(1200))
+  assert.ok(power(1200) > power(2900))
+  assert.ok(power(2900) > power(6150))
+})
+test('pistol, shot and meteor sound progressively deeper and louder even with extreme rolls', () => {
+  for (const weapon of Object.keys(WEAPON_SPECS) as WeaponId[])
+    assert.ok(contactWeight({ weapon, power: 1 }) > 0, weapon)
+  for (const [a, b] of [[pistol, pellet], [pellet, meteor]]) {
+    const light = thudMix({ ...a, primed: true, power: 400 }, 1)
+    const heavy = thudMix({ ...b, power: 1 }, 0)
+    assert.ok(light.rate > heavy.rate)
+    assert.ok(light.gain < heavy.gain)
+  }
+  assert.notEqual(thudMix(pistol, 0).rate, thudMix(pistol, 1).rate)
+  assert.ok(contactWeight({ weapon: 'rocket', power: 0 }) === 0)
+})
+function harness() {
+  const hits: number[] = []
+  const clips: string[] = []
+  const context = {
+    state: 'running', currentTime: 0,
+    createBuffer: () => ({ copyToChannel: () => {} }),
+    createBufferSource: () => {
+      const playbackRate = { value: 0 }
+      return { playbackRate, connect: (node: unknown) => node, start: () => hits.push(playbackRate.value) }
+    },
+    createGain: () => ({ gain: { value: 0 }, connect: () => {} }),
+  }
+  const game = new GameSound()
+  game['context'] = context as unknown as AudioContext
+  game['output'] = {} as GainNode
+  game['assets'] = { effect: (key: string) => { clips.push(key); return true } } as unknown as GameSound['assets']
+  game['thud'].warm(game['context'])
+  return { hits, clips, game, context }
+}
+const event = (e: Contact) => ({ ...e, type: 'hit', element: 'physical', zone: 'core' }) as CombatEvent
+
+test('a pellet cloud across adjacent ticks has one voice, a meteor gets priority without a separate cast thump', () => {
+  const { game, hits, clips, context } = harness()
+  game.play(Array.from({ length: 15 }, () => event(pellet)))
+  for (const tick of [0.01, 0.045, 0.09, 0.12]) {
+    context.currentTime = tick
+    game.play([event(pellet)])
+  }
+  assert.equal(hits.length, 1)
+  assert.equal(clips.length, 1)
+  context.currentTime = 0.2
+  game.play([event(pistol), event(meteor), event(pellet)])
+  assert.equal(hits.length, 2)
+  assert.ok(hits[1] < hits[0])
+  context.currentTime = 0.8
+  game.play([{ ...event(meteor), type: 'power', powerPhase: 'cast' }])
+  assert.equal(hits.length, 2)
+})
+test('silence, suspension and Giza use the same effects control and rapid fire never exceeds five active voices', () => {
+  const { game, hits, context } = harness()
+  game['levels'].effects = 0
+  game.sunHit('rifle', 48)
+  game.play([event(meteor)])
+  game['levels'].effects = 1
+  context.state = 'suspended'
+  game.sunHit('rifle', 48)
+  game.play([event(pistol)])
+  assert.equal(hits.length, 0)
+  context.state = 'running'
+  game.sunHit('rifle', 48)
+  assert.equal(hits.length, 1)
+  for (let i = 1; i < 10; ++i) {
+    context.currentTime += 0.08
+    game.play([event(pistol)])
+  }
+  assert.equal(hits.length, 5)
+})

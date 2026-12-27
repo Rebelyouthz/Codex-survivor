@@ -1,0 +1,113 @@
+import type { CombatEvent, PowerEffectId, WeaponId } from './combat.ts'
+
+export type Contact = Pick<CombatEvent, 'weapon' | 'power' | 'powerId' | 'primed' | 'source'>
+type Weight = 'brush' | 'light' | 'punch' | 'heavy' | 'blast' | 'crash'
+const weapons: Record<WeaponId | 'enemy', Weight> = {
+  enemy: 'punch', pistol: 'light', smg: 'brush', machineGun: 'light', rifle: 'punch', shotgun: 'heavy',
+  katana: 'punch', sun: 'punch', sunspike: 'heavy', foldbow: 'light', glassgun: 'heavy', rocket: 'blast',
+  harpoon: 'heavy', viper: 'brush', shard: 'punch', frost: 'punch', flame: 'brush', nailer: 'light',
+  lantern: 'punch', mortar: 'blast', prism: 'punch', censer: 'heavy', storm: 'heavy',
+}
+const powers: Record<PowerEffectId, Weight> = {
+  meteor: 'crash', quake: 'blast', lightning: 'heavy', waterfall: 'heavy', scythe: 'heavy', bell: 'heavy',
+  nova: 'punch', rift: 'punch', shock: 'light', hands: 'punch', hexes: 'light', totem: 'light', orbit: 'light',
+  blades: 'punch', ravens: 'light', sunbee: 'brush', aura: 'brush', pyre: 'brush', lodestar: 'punch', sandclock: 'light',
+}
+// Gain feeds the same attenuated effects bus as the other synthesized cues.
+// Each step is distinctly deeper, even at the extremes of the small random detune.
+const body = {
+  brush: { rate: 1.35, gain: 0.63 },
+  light: { rate: 1.16, gain: 0.92 },
+  punch: { rate: 1.00, gain: 1.16 },
+  heavy: { rate: 0.86, gain: 1.49 },
+  blast: { rate: 0.74, gain: 1.79 },
+  crash: { rate: 0.63, gain: 2.14 },
+}
+
+function weight(e: Contact): Weight {
+  if (e.source === 'spell') return 'punch'
+  if (e.source === 'pet' || e.source === 'pool' || e.source === 'flame') return 'brush'
+  if (e.powerId) return powers[e.powerId]
+  if (e.source === 'explosion' || e.source === 'execution') return 'blast'
+  return weapons[e.weapon]
+}
+
+export function contactWeight(e: Contact) {
+  return e.power > 0 ? body[weight(e)].gain * (e.primed ? 1.08 : 1) : 0
+}
+
+export function thudMix(e: Contact, variation: number) {
+  const shape = body[weight(e)]
+  const pressure = Math.min(e.power / 96, 1)
+  const rate = shape.rate * (1.045 - 0.045 * pressure - variation * 0.07)
+  const gain = contactWeight(e) * (0.945 + 0.1 * pressure)
+  return { rate, gain }
+}
+
+/** A rounded low punch with a second, shorter resonance audible on phone speakers.
+ * The dark, band-limited air tail trails the strike. Never synthesized in the combat loop. */
+export const thudRate = 24000
+export function bakeThud() {
+  const pcm = new Float32Array(thudRate * 0.30)
+  let seed = 0x15fe3b29, lo = 0, air = 0, dust = 0, peak = 0
+  for (let i = 0; i < pcm.length; i++) {
+    const t = i / thudRate
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    const noise = seed / 0x80000000 - 1
+    lo += 0.044 * (noise - lo)
+    air += (0.22 + 0.20 * Math.exp(-t * 29)) * (noise - air)
+    dust += 0.35 * (air - dust)
+    const phase = 2 * Math.PI * (72 * t + 2.3 * (1 - Math.exp(-t * 61)))
+    const punch = 0.64 * Math.sin(phase) * Math.exp(-t * 26)
+    const skin = 0.33 * Math.sin(phase * 2.32 + 0.47) * Math.exp(-t * 37)
+    const slap = 1.36 * (air - lo) * Math.exp(-t * 95)
+    const breath = 2.30 * (dust - lo) * (1 - Math.exp(-t * 74)) * Math.exp(-t * 11.5)
+    const envelope = Math.min(1, t / 0.002, (pcm.length - 1 - i) / 600)
+    pcm[i] = Math.tanh(punch + skin + slap + breath) * envelope
+    peak = Math.max(peak, Math.abs(pcm[i]))
+  }
+  for (let i = 0; i < pcm.length; i++) pcm[i] *= 0.96 / peak
+  return pcm
+}
+
+/** Start the most forceful contact in a batch. Keep a single voice for pellets
+ * arriving over consecutive ticks. A heavier blow may cut in immediately. */
+export class ImpactSound {
+  private buffer?: AudioBuffer
+  private next = 0
+  private previous = 0
+  private shells = 0
+  private active = 0
+
+  warm(ctx: AudioContext) {
+    const samples = bakeThud()
+    this.buffer = ctx.createBuffer(1, samples.length, thudRate)
+    this.buffer.copyToChannel(samples, 0)
+  }
+
+  play(ctx: AudioContext, output: GainNode, event: Contact) {
+    const now = ctx.currentTime
+    const force = contactWeight(event)
+    const pellets = !event.powerId && (event.weapon === 'shotgun' || event.weapon === 'shard' || event.weapon === 'frost')
+    if (!this.buffer || !force || (pellets && now < this.shells) ||
+        (now < this.next && force < this.previous * 1.15) || this.active >= 5) return
+    if (pellets) this.shells = now + 0.145
+    this.next = now + (event.source === 'flame' || event.source === 'pool' ? 0.19 : 0.061)
+    this.previous = force
+    const mix = thudMix(event, Math.random())
+    const source = ctx.createBufferSource()
+    const level = ctx.createGain()
+    source.buffer = this.buffer
+    source.playbackRate.value = mix.rate
+    level.gain.value = mix.gain
+    source.connect(level).connect(output)
+    this.active++
+    source.onended = () => {
+      this.active--
+      source.disconnect()
+      level.disconnect()
+    }
+    source.start(now)
+    return mix
+  }
+}
