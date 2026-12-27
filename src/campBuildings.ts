@@ -3,6 +3,7 @@ import { lens, parcel, rack } from './campSigns.ts'
 import { PROVISION_IDS } from './provisions.ts'
 import { isStation, type Station, type StationRanks } from './stationRanks.ts'
 import { lamp } from './lanterns.ts'
+import { detail, EVEN } from './nature.ts'
 import { EGG_NESTS, PERCH } from './campLayout.ts'
 import * as THREE from 'three'
 
@@ -161,7 +162,7 @@ export class Kit {
   constructor(built: number) {
     this.built = built
     this.surfaces = {
-      matte: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
+      matte: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, map: detail('rock') }),
       metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.62 }),
       cloth: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }),
       glow: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
@@ -200,6 +201,8 @@ export class Kit {
     const tint = 1 + (hash(this.seed++) - 0.5) * (o.jitter ?? 0.14)
     const shade = g.getAttribute('color')
     const position = g.getAttribute('position')
+    const normal = g.getAttribute('normal'), uv = g.getAttribute('uv')
+    const grain = surface === 'matte', offset = this.seed * .057
     const m = mesh.matrix.elements
     const colors = new Float32Array(count * 3)
     for (let i = 0; i < count; i++) {
@@ -208,7 +211,14 @@ export class Kit {
         pz = position.getZ(i)
       const groundY = m[1] * px + m[5] * py + m[9] * pz + m[13]
       const ao = surface === 'glow' ? 1 : 0.6 + 0.4 * THREE.MathUtils.smoothstep(groundY, -0.05, 0.85)
-      const s = (shade ? shade.getX(i) : 1) * tint * ao
+      // The detail stays on the timber when the mill or hammer turns. Project
+      // each face once, including roof tiles which have no authored UVs.
+      if (grain) {
+        const nx = Math.abs(normal.getX(i)), ny = Math.abs(normal.getY(i)), nz = Math.abs(normal.getZ(i))
+        const side = nx > ny && nx > nz
+        uv.setXY(i, (side ? pz : px) * .46 + offset, (ny >= nx && ny >= nz ? pz : py) * .77 - offset)
+      }
+      const s = (shade ? shade.getX(i) : 1) * tint * ao / (grain ? EVEN : 1)
       colors[i * 3] = base.r * s
       colors[i * 3 + 1] = base.g * s
       colors[i * 3 + 2] = base.b * s
@@ -308,6 +318,7 @@ export class Kit {
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
     })
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material)
     mesh.name = 'Fire'
@@ -325,29 +336,53 @@ export class Kit {
 
   /** Soft puffs of smoke that rise, widen, drift with the wind and fade. */
   smoke(x: number, y: number, z: number, color = 0x8d8a84, count = 7, height = 2.6) {
-    for (let i = 0; i < count; i++) {
-      const material = new THREE.SpriteMaterial({
-        color,
-        map: puffTexture(),
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        rotation: hash(i + x) * 6.28,
-      })
-      const sprite = new THREE.Sprite(material)
-      sprite.userData.stage = this.phase
-      sprite.userData.order = this.order++
-      this.group.add(sprite)
-      const offset = i / count
-      const spin = (hash(i + 2) - 0.5) * 0.6
-      this.live(sprite, (t) => {
-        const life = (t * 0.2 + offset) % 1
-        sprite.position.set(x + life * life * 1.1 + Math.sin(t * 0.7 + i) * 0.1, y + life * height, z + life * 0.35)
-        sprite.scale.setScalar(0.5 + life * 1.9)
-        material.rotation += spin * 0.016
-        material.opacity = 0.34 * Math.sin(Math.PI * Math.min(1, life * 1.1)) * (1 - life * 0.4)
-      })
+    // One static mesh per plume. Each quad faces the camera in view space,
+    // keeping the same apparent size as the original sprites at any zoom.
+    const corners: number[] = [], uv: number[] = [], drift: number[] = [], faces: number[] = []
+    for (let i=0;i<count;i++) {
+      const o = 4*i
+      for (const [u,v] of [[0,0],[1,0],[1,1],[0,1]]) {
+        corners.push(u-.5,v-.5,0)
+        uv.push(u,v)
+        drift.push(i/count,i,hash(i+x)*6.28,(hash(i+2)-.5)*.6)
+      }
+      faces.push(o,o+1,o+2,o,o+2,o+3)
     }
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(corners,3))
+    geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2))
+    geometry.setAttribute('drift',new THREE.Float32BufferAttribute(drift,4))
+    geometry.setIndex(faces)
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(.55,height/2,.175),height/2+1.97)
+    const material = new THREE.MeshBasicMaterial({
+      map: puffTexture(), transparent: true, color, depthWrite: false,
+    })
+    const plume = { value: new THREE.Vector2(0,height) }
+    material.customProgramCacheKey = () => 'village-smoke'
+    material.onBeforeCompile = shader => {
+      shader.uniforms.plume = plume
+      shader.vertexShader = 'uniform vec2 plume; attribute vec4 drift; varying float opacityAt;\n' +
+        shader.vertexShader.replace('#include <project_vertex>', `
+          float t = plume.x;
+          float life = fract(t*.2 + drift.x);
+          float theta = drift.z + t*drift.w;
+          float s = sin(theta), c = cos(theta);
+          vec3 at = vec3(life*life*1.1 + sin(t*.7 + drift.y)*.1, life*plume.y, life*.35);
+          vec4 mvPosition = modelViewMatrix * vec4(at,1.);
+          mvPosition.xy += mat2(c,s,-s,c)*position.xy*(.5+life*1.9);
+          opacityAt = .34*sin(3.14159265*min(1.,life*1.1))*(1.-life*.4);
+          gl_Position = projectionMatrix * mvPosition;
+        `)
+      shader.fragmentShader = 'varying float opacityAt;\n' + shader.fragmentShader.replace(
+        '#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= opacityAt;')
+    }
+    const smoke = new THREE.Mesh(geometry,material)
+    smoke.position.set(x,y,z)
+    smoke.name = 'Chimney smoke'
+    smoke.userData.stage = this.phase
+    smoke.userData.order = this.order++
+    this.group.add(smoke)
+    this.live(smoke,t => { plume.value.x = t })
   }
 
   /** Glowing motes drifting up from embers, all in one draw. */
@@ -553,9 +588,10 @@ function barrel(k: Kit, x: number, y: number, z: number, r = 0.22, h = 0.62, top
 }
 
 function lantern(k: Kit, x: number, y: number, z: number, glow = C.amber) {
-  k.box(C.iron, x, y + 0.17, z, 0.14, 0.03, 0.14, { surface: 'metal' })
-  k.box(glow, x, y + 0.07, z, 0.1, 0.16, 0.1, { surface: 'glow' })
-  k.box(C.iron, x, y - 0.03, z, 0.14, 0.03, 0.14, { surface: 'metal' })
+  k.cyl(C.brass, x, y + 0.21, z, 0.143, 0.095, 'y', { surface: 'metal', r2: .054, seg: 6 })
+  k.cyl(glow, x, y + 0.07, z, 0.092, 0.215, 'y', { surface: 'glow', r2: .11, seg: 6 })
+  k.cyl(C.iron, x, y - 0.052, z, 0.105, 0.038, 'y', { surface: 'metal', seg: 6 })
+  for (const side of [-1,1]) k.box(C.beam,x+.087*side,y+.07,z+.036,.018,.21,.019)
 }
 
 function window(k: Kit, x: number, y: number, z: number, w: number, h: number, lit: boolean, ry = 0, glow = 0xffc27a) {
@@ -596,7 +632,13 @@ function hearth(k: Kit) {
   }
   if (k.stage(3)) {
     // Coal bed and a teepee of logs.
-    k.piece(new THREE.CircleGeometry(0.55, 14).rotateX(-Math.PI / 2), 0xff5a1a, 0, 0.05, 0, { surface: 'glow' })
+    for (let i = 0; i < 38; i++) {
+      const a = i * 2.4, r = Math.sqrt(i / 38) * .625
+      const chip = new THREE.IcosahedronGeometry(.11 + hash(i)*.07)
+      chip.scale(1,.51,1.15)
+      k.piece(chip, [0xff7714,0x651e15,0xffac23,0xa1260d,0x341e19][i%5],
+        Math.sin(a)*r,.062+hash(i+55)*.067,Math.cos(a)*r,{surface:'glow',ry:a})
+    }
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2
       k.cyl(i % 2 ? C.log : C.logDark, Math.sin(a) * 0.24, 0.3, Math.cos(a) * 0.24, 0.055, 0.85, 'y', {
@@ -607,7 +649,9 @@ function hearth(k: Kit) {
     k.flame(0, 0.06, 0, 1.6)
     k.embers(0, 0.5, 0, 0.25, 10)
     k.smoke(0.05, 1.3, 0, 0x6f6b66, 5, 2.2)
-    k.light(0xff9d55, 38, 13, 0, 1.15, 0, 0.35)
+    // Let the iron pot eclipse the flame. A light over the lid blows out
+    // the whole kettle when the player looks straight down into it.
+    k.light(0xff9d55, 31, 12, 0, 0.61, 0, 0.35)
     // Cooking tripod with a kettle.
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * Math.PI * 2 + 0.4
@@ -617,7 +661,10 @@ function hearth(k: Kit) {
       })
     }
     k.cyl(C.iron, 0, 1.06, 0, 0.008, 0.36, 'y', { surface: 'metal' })
-    k.cyl(0x26262a, 0, 0.78, 0, 0.15, 0.2, 'y', { r2: 0.12, seg: 10, surface: 'metal' })
+    k.cyl(0x26262a, 0, 0.78, 0, 0.16, 0.2, 'y', { r2: 0.19, seg: 12, surface: 'metal' })
+    k.ring(C.brass,0,.883,0,.184,.023,{surface:'metal',rx:Math.PI/2})
+    k.cyl(0x9c461c,0,.887,0,.165,.009,'y',{seg:12})
+    k.ring(C.iron,0,.93,0,.162,.015,{surface:'metal',ry:.53})
     // Log benches on three sides; the south stays open to the capsule.
     for (const [a, len] of [
       [Math.PI, 1.9],
@@ -631,7 +678,14 @@ function hearth(k: Kit) {
       k.cyl(C.log, x, 0.36, z, 0.17, len, 'x', { ry: a, seg: 9 })
     }
     // Blanket on the north bench and split firewood by the west one.
-    k.box(0x7a3328, 0.25, 0.53, -2.05, 0.6, 0.04, 0.42, { surface: 'cloth', rz: 0.05 })
+    const cloth = { surface: 'cloth' } as const
+    k.box(0x8e3128, 0.21, 0.53, -2.05, 0.76, 0.04, 0.42, cloth)
+    k.box(0x72231c, 0.21, 0.431, -1.84, 0.76, 0.23, 0.031, cloth)
+    for (const x of [-.112, .018, .411, .54]) {
+      k.box(C.straw,x,.551,-2.05,.034,.008,.42,cloth)
+      k.box(C.straw,x,.43,-1.82,.034,.236,.009,cloth)
+    }
+    for (let i=0;i<10;i++) k.box(C.canvas,-.14+i*.077,.301,-1.835,.035,.086,.02,cloth)
     for (let i = 0; i < 7; i++)
       k.cyl(
         i % 2 ? C.plankLight : C.log,
@@ -829,7 +883,12 @@ function forge(k: Kit, w: number, d: number) {
       lantern(k, x, post - 0.7, 0.73)
     }
     // A raised vent along the ridge lets the forge breathe.
-    k.box(C.beam, 0, post + 0.24 + (d / 2) * Math.tan(0.5) + 0.22, 0, w * 0.5, 0.22, 0.5)
+    const vent = post + .24 + (d / 2) * Math.tan(.5) + .21
+    k.box(C.logDark, .13, vent, 0, 1.73, .21, .45)
+    k.box(0x261d1e,.13,vent,.228,1.58,.146,.02)
+    for (let i=0;i<8;i++) k.box(C.brass,-.59+i*.204,vent,.248,.041,.19,.04)
+    k.box(0x416460,.13,vent+.14,0,1.95,.067,.64)
+    k.box(C.brass,.13,vent+.157,.312,1.99,.048,.045)
   }
   if (k.stage(4)) {
     // Quenching trough on the waterfall side of the yard.
@@ -889,6 +948,30 @@ function forge(k: Kit, w: number, d: number) {
     for (const [i, tint] of [0x582921, 0xb43917, 0xff6617, 0xffbc41].entries())
       k.box(tint, ax - 0.3 + i * 0.14, 0.938, az + 0.082 - i * 0.042, 0.15, 0.069, 0.082,
         { ry: 0.29, surface: 'glow' })
+    // Narrow sword stand on the right, clear of the trip hammer and the stairs.
+    // The oak feet straddle the abrasive wheel. A silver bevel catches the sun.
+    const rail = d/2 - .23
+    for (const x of [1.01,2.1]) {
+      k.box(C.beam,x,.51,rail,.082,.85,.085)
+      k.box(C.plankLight,x,.16,rail,.13,.12,.43)
+    }
+    for (const y of [.29,.87]) k.box(C.log,1.55,y,rail,1.29,.116,.095)
+    for (let i=0;i<3;i++) {
+      const x = 1.151 + i*.395, h = i===1 ? 1.29 : 1.03, z = rail+.076
+      k.box(0x869dab,x,.5*h+.09,z,.111,h-.15,.041,{surface:'metal'})
+      k.box(0xe4ddca,x+.039,.5*h+.1,z+.021,.031,h-.17,.014)
+      k.box(C.brass,x,h,z,.313,.065,.09)
+      k.cyl(i === 1 ? C.teal : C.red,x,h+.151,z,.037,.24)
+      k.cyl(0xe4ac52,x,h+.293,z,.067,.071)
+    }
+    // Bellows and cooling water sit in warm copper hoops. The oak floor
+    // remains open in front of the anvil until the player fits a drive.
+    for (const y of [.25,.72]) k.cyl(0xbb7442,fx+1,y,fz+1.05,.267,.043,'y',{seg:10})
+    k.ring(0xcc8252,fx+1,.813,fz+1.05,.236,.026,{rx:Math.PI/2})
+    for (let i=0;i<3;i++)
+      k.box(0x96a6a4,fx+.94+i*.073,.818,fz+1.05+i*.02,.115,.008,.017,{ry:.42})
+    for (const dx of [-.22,-.073,.073,.22])
+      k.box(C.logDark,fx+.956,1,fz+.1+dx,.51,.061,.075)
     // Quench barrel, grinding wheel, tool rack and a coal heap.
     barrel(k, fx + 1.0, 0.14, fz + 1.05, 0.25, 0.65, 0x1f3e44)
     k.cyl(0x8f8a80, w / 2 - 0.7, 0.62, 0.9, 0.34, 0.1, 'x', { seg: 16 })
@@ -1166,17 +1249,23 @@ function storage(k: Kit, w: number, d: number) {
     for (const s of [-1, 1]) {
       const len1 = bx / Math.cos(lower)
       k.box(0x4a3f38, s * (half - bx / 2), top + lowRise / 2, 0, len1, 0.08, d + 0.4, { rz: -s * lower })
-      for (let i = 0; i < 4; i++) {
-        const f = (i + 0.5) / 4
-        const px = s * (half - bx * f) + s * Math.sin(lower) * 0.05,
-          py = top + lowRise * f + Math.cos(lower) * 0.05
-        k.box(i % 2 ? 0x984532 : 0x803424, px, py, 0, len1 / 4 + 0.05, 0.04, d + 0.42, { rz: -s * lower })
-      }
       const len2 = (half - bx) / Math.cos(upper)
       const upRise = (half - bx) * Math.tan(upper)
       k.box(0x91412f, s * ((half - bx) / 2), top + lowRise + upRise / 2, 0, len2 + 0.04, 0.08, d + 0.4, {
         rz: -s * upper,
       })
+      // Stagger the red clay from the ridge to the kick in the roof.
+      // Use the cabin's shingle tool so the mortar and worn edges match.
+      for (const [run,pitch,px,py] of [
+        [len1,lower,half-bx,top+lowRise], [len2,upper,0,top+lowRise+upRise],
+      ]) {
+        const rows = Math.round(run/.31)
+        for (let i=0;i<rows;i++) {
+          const a = (i+.5)*run/rows
+          k.piece(shingles(d+.44,run/rows,i,s,'z'),pitch === lower ? 0x964632 : 0xa15138,
+            s*(px+a*Math.cos(pitch)),py-a*Math.sin(pitch),0,{rz:-s*pitch})
+        }
+      }
     }
     const upRise = (half - bx) * Math.tan(upper)
     const wallX = w / 2 - 0.03
@@ -1192,18 +1281,23 @@ function storage(k: Kit, w: number, d: number) {
     ]
     for (const z of [-d / 2 + 0.04, d / 2 - 0.04]) k.polygon(barn, outline, 0.08, 0, top, z)
     // Weathered ridge cap and white bargeboards framing the hay loft.
-    k.box(0x57362a, 0, top + lowRise + upRise + 0.036, 0, 0.164, 0.154, d + 0.47)
+    k.box(0x57362a, 0, top + lowRise + upRise + 0.084, 0, 0.193, 0.154, d + 0.47)
     for (const side of [-1, 1]) {
       k.box(0xefcea0, side * (half - bx / 2), top + lowRise / 2, d / 2 + 0.232,
         bx / Math.cos(lower), 0.089, 0.055, { rz: -side * lower })
       k.box(0xefcea0, side * (half - bx) / 2, top + lowRise + upRise / 2, d / 2 + 0.232,
         (half - bx) / Math.cos(upper), 0.089, 0.055, { rz: -side * upper })
-      for (let j = 0; j < 3; j++)
-        k.box(0x654139, side * (half - bx) / 2, top + lowRise + upRise / 2 + 0.077,
-          (j - 1) * 1.22, (half - bx) / Math.cos(upper), 0.042, 0.047, { rz: -side * upper })
+      const x = side*.73, z = d/2+.065, y = top + .62
+      window(k,x,y,z,.49,.59,k.built>=3,0,0xffbd66)
+      k.box(C.straw,x,y,z+.058,.505,.032,.054)
+      k.box(C.plankLight,x,y-.34,z+.084,.72,.074,.21)
+      k.box(C.beam,side*1.14,top+.443,z,.089,.924,.103)
+      k.box(C.beam,side*1.341,top+.266,z,.079,.617,.091,{rz:-side*.656})
     }
     // Hay door and a hoist beam with rope and hook.
-    k.box(0x4e2419, 0, top + lowRise * 0.6, d / 2 + 0.01, 0.6, 0.55, 0.04)
+    k.box(0x402523, 0, top + lowRise * 0.6, d / 2 + 0.01, 0.6, 0.82, 0.04)
+    for (let i=0;i<5;i++) k.box(i%2 ? C.beam : C.log, .107*(i-2),top+lowRise*.6,d/2+.036,.1,.79,.05)
+    for (const y of [.398,1.054]) k.box(C.plankLight,0,top+y,d/2+.081,.61,.075,.05)
     k.box(C.beam, 0, top + lowRise + upRise - 0.15, d / 2 + 0.4, 0.14, 0.14, 1.0)
     k.cyl(0xa58e5e, 0, top + lowRise - 0.2, d / 2 + 0.8, 0.012, 1.0, 'y')
     k.ring(C.iron, 0, top + lowRise - 0.74, d / 2 + 0.8, 0.06, 0.015, { surface: 'metal', ry: Math.PI / 2 })
@@ -1233,7 +1327,15 @@ function storage(k: Kit, w: number, d: number) {
     crate(k, w / 2 + 0.45, 0, d / 2 - 0.82, 0.46, 0.05)
     barrel(k, -w / 2 - 0.35, 0, d / 2 - 0.25)
     lantern(k, 0.75, deck + 1.8, d / 2 + 0.12)
-    k.light(0xffb469, 7, 4.5, 0.75, deck + 1.6, d / 2 + 0.3, 0.12)
+    k.light(0xffb469, 8.5, 4.5, 0.31, deck + 1.51, d / 2 + 0.45, 0.12)
+    // A filled pair of flour sacks waiting for collection, tucked into the
+    // open bay so the western lockbox and eastern transmission remain clear.
+    for (const [x,z,height] of [[-.397,d/2-.148,.67],[.13,d/2+.123,.49]]) {
+      k.ball(0xb8935c,x,deck+height*.48,z,.244,1,height*2.08,.966,{surface:'cloth'})
+      k.cyl(0xe1b981,x,deck+height,z,.081,.127,'y',{r2:.157})
+      k.cyl(C.logDark,x,deck+height-.028,z,.116,.043)
+      k.cyl(0x947348,x,deck+height+.064,z,.112,.01)
+    }
   }
 }
 

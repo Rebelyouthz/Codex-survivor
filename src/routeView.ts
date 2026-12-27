@@ -20,6 +20,15 @@ const { capsule, antenna, blade } = TRAIL
 const { smoothstep, lerp } = THREE.MathUtils
 const tau = Math.PI * 2
 
+// Both the lamp irons and the light baked into the path use these positions.
+export const GUIDE_LAMPS = [
+  [-10.86, -4.98, 1.87], [-11.51, -3.12, 1.72], [-6.4, -2.82, 0.88],
+  [-2.82, 6.08, 0.71], [-5.41, 4.35, 0.67], [3.38, 2.29, 0.81],
+  [-3.6, -0.56, 0.59], [4.67, -0.55, 0.71], [0.27, -6.94, 0.66],
+] as const
+export const MILL_SPEED = .42
+export const MILL_PADDLES = 12
+
 // The worn road, gaps in the vegetation and lights all follow the same bends.
 export function trailX(z: number) {
   if (z >= antenna.y) return lerp(antenna.x, capsule.x, smoothstep(z, antenna.y, capsule.y))
@@ -49,6 +58,36 @@ export function pathDistance(x: number, z: number, camp: boolean) {
 }
 
 type Shape = 'box' | 'rock' | 'pebble' | 'post' | 'spark' | 'lamp'
+
+// River stones and the smaller slates in the lane share a worn, irregular
+// bevel. The same 28 triangles also make the curved leaves along the bank.
+function riverStone() {
+  const at: number[] = [0,.5,0,0,-.45,0], tone: number[] = [1.12,1.12,1.12,.4,.4,.4], faces: number[] = []
+  for (let i=0;i<7;i++) {
+    const a = i*tau/7
+    const r = .527 + .054*Math.cos(2.7*i)
+    for (const [radius,height,light] of [[r*.78,.32+.083*Math.sin(4*i),.91],[r,-.147,.69]]) {
+      at.push(Math.cos(a)*radius,height,Math.sin(a)*radius)
+      tone.push(light,light,light)
+    }
+    const a0 = 2+2*i, a1 = 2+2*((i+1)%7)
+    faces.push(0,a1,a0, a0,a1,a0+1, a0+1,a1,a1+1, 1,a0+1,a1+1)
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(at,3))
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(tone,3))
+  geo.setIndex(faces)
+  geo.computeVertexNormals()
+  // The buried underside should never turn the soft rim black, even when
+  // the mesh is flattened into a paving stone with an 8:1 aspect ratio.
+  const normal = geo.getAttribute('normal')
+  for (let i=3;i<normal.count;i+=2) {
+    const a = (i-3)*tau/14
+    normal.setXYZ(i,Math.cos(a),.117,Math.sin(a))
+  }
+  geo.normalizeNormals()
+  return geo
+}
 
 // Batch the little pieces by geometry, including the emissive inlays. Each
 // moving assembly is a separate group so its local matrices stay constant.
@@ -89,6 +128,7 @@ class Props {
     const tint = new THREE.Color()
     for (const [kind, parts] of this.pieces) {
       const geometry =
+        kind === 'pebble' && name === 'mill-banks' ? riverStone() :
         kind === 'rock' || kind === 'pebble'
           ? unitStone(67, 1, 0.8, 0.9, { round: 0.5, steps: kind === 'rock' ? 4 : 2 }).scale(1.1, 1.1, 1.1)
           : kind === 'post'
@@ -494,7 +534,7 @@ function millWheel() {
       }
       if (i % 2 === 0) p.add('box', 0xe7a85a, 0.81 * x, 0.81 * y, side * 0.298, 0.056, 0.056, 0.05, 0, a)
     }
-    if (i % 2 === 0) {
+    if (i % (24 / MILL_PADDLES) === 0) {
       p.add('box', 0x996543, 0.9 * x, 0.9 * y, 0, 0.24, 0.055, 0.6, 0, a)
       p.add('box', 0x553826, 1.006 * x, 1.006 * y, 0, 0.032, 0.068, 0.61, 0, a)
     }
@@ -639,9 +679,30 @@ function millBanks() {
       const top = 0.63
       p.add('post', 0x563320, px, top / 2, z, 0.158, top + 0.1, 0.158)
       p.add('post', bronze, px, top, z, 0.176, 0.065, 0.176)
-      p.add('lamp', 0xffca70, px, top + 0.14, z, 0.126, 0.19, 0.126)
-      p.add('post', 0x513328, px, top + 0.249, z, 0.205, 0.044, 0.205)
+      p.add('lamp', 0xffca70, px, top + 0.17, z, 0.17, 0.27, 0.17)
+      p.add('post', 0x513328, px, top + 0.324, z, 0.25, 0.048, 0.25)
+      p.add('lamp', 0xffde8a, px, top + .358, z, .093, .045, .093, .78)
+      // Herb baskets hang outside the rails, clear of the engraved names.
+      const box = px+side*.204, middle = z-end*.31
+      p.add('box',0x59412a,box,.29,middle,.26,.238,.517)
+      for (const dz of [-.173,.173]) p.add('box',bronze,box,.298,middle+dz,.272,.256,.039)
+      for (let i=0;i<8;i++) {
+        const x = box+side*(.041+.089*Math.sin(i*2.35)), z = middle+(i%4-1.5)*.136
+        p.add('pebble',i%2 ? 0x6a913b : 0x49713d,x,.45,z,.34,.115,.173,i,.45*side)
+        if (i%2) p.add('pebble',i===1 ? 0xffdf8d : 0xe0473e,x,.546,z,.13,.087,.134,i)
+      }
     }
+  }
+  for (const [x,z] of [[-1.24,-3.95],[-.18,-2.93],[4.36,-3.86],[5.19,-2.93]]) {
+    for (let i=0;i<4;i++) {
+      const a = i*2.4
+      p.add('post',i%2 ? 0x688743 : 0x386841,x+Math.sin(a)*.222,.042,z+Math.cos(a)*.129,.241,.018,.213,a)
+    }
+    for (let i=0;i<5;i++) {
+      const a = i*tau/5
+      p.add('pebble',0xffedc2,x+Math.cos(a)*.07,.091,z+Math.sin(a)*.07,.144,.062,.1,-a,.45)
+    }
+    p.add('lamp',0xffbd30,x,.102,z,.073,.043,.073,.43)
   }
   springGarden(p)
   // Stacked slate surrounding a recessed spring. The spillway meets the top slab.
@@ -713,35 +774,44 @@ export class CampView extends THREE.Group {
     const gate = Math.atan2(TRADE_POST.x, TRADE_POST.y)
     // A pair of tall gate lanterns on the merchant road and low guide
     // lights at the forks. Keep the signs on the doors and the dial clear.
-    for (const [x, z, h] of [
-      [-10.86, -4.98, 1.87], [-11.51, -3.12, 1.72], [-6.4, -2.82, 0.88],
-      [-2.82, 6.08, 0.71], [-5.41, 4.35, 0.67], [3.38, 2.29, 0.81],
-      [-3.6, -0.56, 0.59], [4.67, -0.55, 0.71], [0.27, -6.94, 0.66],
-    ]) {
+    for (const [x, z, h] of GUIDE_LAMPS) {
       p.add('rock', 0x656150, x, 0.06, z, 0.49, 0.32, 0.46)
       p.add('post', 0x755238, x, h * 0.5, z, 0.17, h, 0.17)
       p.add('post', 0x422924, x, h, z, 0.31, 0.089, 0.31)
-      p.add('lamp', 0xffc167, x, h + 0.145, z, 0.168, 0.23, 0.168, 0.71)
-      p.add('post', bronze, x, h + 0.29, z, 0.37, 0.086, 0.37)
-      p.add('post', 0x49281f, x, h + 0.36, z, 0.19, 0.079, 0.19)
+      p.add('lamp', 0xffc167, x, h + 0.193, z, 0.217, 0.327, 0.217, 0.71)
+      p.add('post', bronze, x, h + 0.375, z, 0.37, 0.062, 0.37)
+      p.add('post', 0x425754, x, h + 0.443, z, 0.256, 0.084, 0.256)
+      p.add('lamp', 0xffda73, x, h + 0.494, z, 0.094, 0.049, 0.094, 0.71)
       if (h > 1) p.add('box', 0xaf443a, x - Math.sin(gate) * 0.31, h - 0.57,
         z - Math.cos(gate) * 0.31, 0.05, 0.64, 0.53, gate)
     }
     for (let i = 0; i < 200; i++) {
       const a = (i * tau) / 200
       const radius = FIELD_RADIUS + 0.4 + random() * 0.61
-      const h = 0.19 + random() * 0.95
+      // Keep the boundary but lower its stones into a shingle beach so the
+      // trout and the reflection of the trees are visible from the path.
+      const beach = Math.cos(a) < 0 ? 1 - smoothstep(2.8,5.2,Math.abs(Math.sin(a)*radius)) : 0
+      const h = (0.19 + random() * 0.95) * (1-.84*beach)
       p.add(
         'rock',
         i % 2 ? 0x566251 : 0x796e5b,
         Math.sin(a) * radius,
-        h * 0.19,
+        h * 0.19 - .014*beach,
         Math.cos(a) * radius,
-        0.84 + random(),
+        (0.84 + random())*(1-.5*beach),
         h,
         0.75 + random() * 0.42,
         a,
       )
+    }
+    // At the pond the reeds grow from the shallow edge, leaving open water
+    // between them for the trout's leap. These use the existing culled posts.
+    for (const side of [-1,1]) for (let j=0;j<12;j++) {
+      const x = .2 + side*(3.23 + j*.104), z = -FIELD_RADIUS-.94+.31*Math.sin(j*4.3)
+      const h = .46+.19*Math.sin(j*2.4)
+      p.add('box',0x91a052,x,h/2,z,.046,h,.025,j,side*.19)
+      if (j%2) p.add('post',0xad6535,x-side*h*.092,h,z,.064,.17,.061,j,side*.19)
+      else p.add('box',0x667835,x,.183,z-.12,.067,.47,.031,j,-side*.54)
     }
     this.marker.position.y = 0.086
     const tent = new THREE.Group()
@@ -757,7 +827,7 @@ export class CampView extends THREE.Group {
 
   animate(seconds: number, hero?: GroundPoint) {
     // The bottom paddle travels east with the brook.
-    if (this.wheel.visible) this.wheel.rotation.z = seconds * 0.42
+    if (this.wheel.visible) this.wheel.rotation.z = seconds * MILL_SPEED
     this.marker.scale.setScalar(1 + 0.035 * Math.sin(seconds * 2.9))
     const mx = (hero?.x ?? 0) - RELIQUARY.x
     const mz = (hero?.y ?? 0) - RELIQUARY.z

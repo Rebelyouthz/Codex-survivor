@@ -4,7 +4,7 @@ import { bindDrive } from './forgeDrive.ts'
 import { uploadBatch } from './instanceUpload.ts'
 import { makeSurveyDesk } from './chartDesk.ts'
 import { campKeepsake, letterPine } from './campKeepsakes.ts'
-import { BRIDGES, FALL, deckWidth, nearBrook } from './campBrook.ts'
+import { BRIDGES, FALL, MILL, deckWidth, deckLength, nearBrook } from './campBrook.ts'
 import { brookSurface, fallSurface } from './brookView.ts'
 import { PondLife } from './pondLife.ts'
 import { Lanterns, lamp } from './lanterns.ts'
@@ -41,6 +41,9 @@ import { matte } from './shading.ts'
 import { PLOTS, RELIQUARY, campFootprint, clearedPlots } from './campLayout.ts'
 import {
   CampView,
+  GUIDE_LAMPS,
+  MILL_PADDLES,
+  MILL_SPEED,
   streamZ,
   buildPod,
   pathDistance,
@@ -514,6 +517,7 @@ export class World {
   /** 0 to 1: the camera is close to something, and the light from its side comes up. */
   stagelight = 0
   private lampScale = 1
+  private readonly pathGlow = { value: .12 }
   private readonly trod = new THREE.Vector2(1000, 1000)
   private skyFill?: THREE.HemisphereLight
   private rim?: THREE.DirectionalLight
@@ -561,6 +565,7 @@ export class World {
     rim.color.copy(c[8]).lerp(c[9], light)
     rim.intensity = 0.76 - 0.27 * light + 1.9 * this.stagelight
     this.lampScale = 1.48 - 0.68 * light
+    this.pathGlow.value = .12 + .88 * (1-light)
     this.pond?.update(delta,light,this.hero.x,this.hero.y)
     for (const material of this.water) {
       material.uniforms.day.value = light
@@ -730,6 +735,7 @@ export class World {
     this.visibleGround = new GroundWindow(ground.geometry)
     const surface = surfaceFor(name)
     weatherGround(ground.material, surface, this.wind)
+    if (site === 'hideout') this.lightLanes(ground)
     this.prints = new Footfalls(surface, this.wind)
     this.root.add(sunlight, sunlight.target, rim, ground, this.prints.mesh)
 
@@ -1199,6 +1205,7 @@ export class World {
     }
     if (this.desk) this.desk.visible = surveyor
     this.camp?.setBuildings(buildings)
+    for (const material of this.water) material.uniforms.working.value = buildings.stash >= 1 ? 1 : 0
     this.trimPlots?.(clearedPlots(buildings))
     const names = ['hearth', ...Object.keys(PLOTS)] as (keyof typeof PLOTS | 'hearth')[]
     for (const name of names) {
@@ -2203,7 +2210,8 @@ export class World {
         : pathDistance(x, z, camp)
       const patch = Math.sin(x * 1.82 + z * 0.8) * Math.sin(z * 2.31 - x * 0.28)
       const edge = THREE.MathUtils.smoothstep(path + patch * 0.48, 0.58, 2.27)
-      if (camp && (nearBrook(x, z, 0.26) || Math.hypot(x - DEPARTURE.x, z - DEPARTURE.y) < 1.07)) continue
+      if (camp && (nearBrook(x, z, 0.26) || Math.hypot(x - DEPARTURE.x, z - DEPARTURE.y) < 1.07 ||
+        (z < -FIELD_RADIUS+.66 && ((x-.2)/5.08)**2+((z+FIELD_RADIUS+1.51)/2.17)**2<1))) continue
       if (chip < gravel.count && path < 1.83 && random() < 0.46) {
         const size = 0.035 + random() ** 2 * 0.18
         dummy.position.set(x, -0.02, z)
@@ -2279,11 +2287,49 @@ export class World {
     this.lamp(theme.glow, 34, 15, 0, 1.9, 0)
   }
 
+  /** Bake just the ground spill of the stationary lanterns. Local lights remain
+   * available for the fires, even on a phone with only two light slots. */
+  private lightLanes(ground: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>) {
+    const { geometry, material } = ground
+    const { position } = geometry.attributes
+    const strength = new Float32Array(position.count)
+    const { width, height, widthSegments: nx, heightSegments: ny } = geometry.parameters
+    const spot = (x: number, z: number, reach: number) => {
+      const start = Math.max(0, Math.ceil((.5 + (x-reach)/width)*nx))
+      const end = Math.min(nx, Math.floor((.5 + (x+reach)/width)*nx))
+      const near = Math.max(0, Math.ceil((.5 + (z-reach)/height)*ny))
+      const far = Math.min(ny, Math.floor((.5 + (z+reach)/height)*ny))
+      for (let j=near;j<=far;j++) for (let i=start;i<=end;i++) {
+        const k = j*(nx+1)+i
+        const d2 = ((position.getX(k)-x)**2+(position.getZ(k)-z)**2)/(reach*reach)
+        const glow = Math.max(0,1-d2)
+        strength[k] += glow*glow
+      }
+    }
+    for (const [x,z,h] of GUIDE_LAMPS) spot(x,z,1.1 + h*.37)
+    const b = BRIDGES[0]
+    for (const dx of [-1,1]) for (const dz of [-1,1])
+      spot(b + dx*(deckWidth(b)/2-.054),MILL.z + dz*(deckLength(b)/2-.16),1.31)
+    geometry.setAttribute('lanternSpill',new THREE.BufferAttribute(strength,1))
+    const weather = material.onBeforeCompile
+    material.customProgramCacheKey = () => 'village-lanes'
+    material.onBeforeCompile = (shader,renderer) => {
+      weather.call(material,shader,renderer)
+      shader.uniforms.lampLevel = this.pathGlow
+      shader.vertexShader = 'attribute float lanternSpill; varying float lamplit;\n' +
+        shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nlamplit = lanternSpill;')
+      shader.fragmentShader = 'uniform float lampLevel; varying float lamplit;\n' +
+        shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += vec3(.34,.119,.021)*lampLevel*lamplit*lamplit*(.6 + diffuseColor.r);`)
+    }
+  }
+
   private waterSurface(geometry: THREE.PlaneGeometry, kind: 'lake' | 'brook' | 'cascade') {
     const waterfall = kind === 'cascade'
     const material = new THREE.ShaderMaterial({
       uniforms: {
         day: { value: 1 }, sun: { value: 0 }, time: { value: 0 },
+        wheel: { value: new THREE.Vector2(MILL.x,MILL.z) }, working: { value: 0 },
         fall: { value: waterfall ? 1 : 0 }, brook: { value: kind === 'brook' ? 1 : 0 },
         impact: { value: new THREE.Vector2(FALL.x, FALL.z + FALL.reach) },
         span: { value: new THREE.Vector2(BRIDGES[0], deckWidth(BRIDGES[0]) / 2) },
@@ -2298,7 +2344,8 @@ export class World {
       fragmentShader: `
         uniform float time;
         uniform float fall, brook;
-        uniform vec2 impact, span;
+        uniform vec2 impact, span, wheel;
+        uniform float working;
         uniform float day, sun;
         varying vec2 uvSurface, surfaceXZ;
         float grain(vec2 p) {
@@ -2315,6 +2362,7 @@ export class World {
         void main() {
           vec2 uv = uvSurface;
           vec3 water;
+          vec3 reflected = vec3(0.);
           float alpha;
           if (fall > .5) {
             // Strands accelerate and fan out as they fall. Keep clear gaps between them.
@@ -2327,10 +2375,11 @@ export class World {
             float mist = wave(vec2(x*28.,down*24.));
             float body = .56*sheets+.32*threads+.12*drift;
             float foam = 1.-smoothstep(.0,.24,y-.065*mist);
+            float crest = smoothstep(.83,1.,y);
             float edge = 1.-smoothstep(.29,.48,abs(x-.5)+.07*(drift-.5));
             water = mix(vec3(.09,.32,.34),vec3(.86,.95,.97),smoothstep(.14,.81,body));
-            water += .28*threads*threads + foam*(.22+.34*mist);
-            alpha = edge*clamp(body*1.28+foam*.6,.1,.97);
+            water += .23*threads*threads + foam*(.18+.28*mist) + crest*.21;
+            alpha = edge*clamp(body*1.19+foam*.6+crest*.18,.1,.97);
           } else if (brook > .5) {
             // Moving foam follows the current. Wave fronts radiate from the landing sheet.
             vec2 p = surfaceXZ - impact;
@@ -2343,26 +2392,37 @@ export class World {
             float lip = smoothstep(.49,1.,edge+.14*(drift-.5));
             float light = 1.-smoothstep(.12,1.08,abs(p.x-1.08-sun*.39+.68*(drift-.5)));
             float shade = .46+.54*smoothstep(-.05,.34,abs(surfaceXZ.x-span.x)-span.y);
-            water = mix(vec3(.026,.16,.19),vec3(.11,.42,.41),.52*drift+.4*glitter+.31*lip);
+            water = mix(vec3(.022,.115,.174),vec3(.094,.485,.44),.52*drift+.4*glitter+.42*lip);
             water += vec3(.19,.35,.37)*rings*exp(-dist*1.37);
             water += vec3(1.,.84,.58)*light*day*pow(glitter,5.);
-            water = mix(water,vec3(.78,.97,.94),froth*(.44+.54*glitter)+.25*lip*glitter);
+            // Paddle wash only appears once the first timbers have been raised.
+            vec2 hub = surfaceXZ-wheel;
+            float wake = length(vec2(max(0.,abs(hub.x)-.38),max(0.,abs(hub.y)-.19)));
+            float stroke = .5+.5*cos(time*${(MILL_SPEED*MILL_PADDLES).toFixed(3)}-wake*18.+drift*2.);
+            float spray = working*(1.-smoothstep(.06,.41,wake+.17*(drift-.5)))*(.33+.67*stroke);
+            float lace = smoothstep(.56,.82,glitter+.12*rings);
+            water = mix(water,vec3(.78,.97,.94),clamp((froth+spray)*(.28+.55*lace+.18*glitter)+.17*lip*glitter,0.,1.));
             water *= shade;
+            // Broken vertical gold streaks from the lanterns on both rails.
+            float rail = abs(abs(surfaceXZ.x-span.x)-span.y-.09-.31*(drift-.5));
+            reflected = vec3(.94,.53,.17) * (1.-smoothstep(.0,.39,rail)) * (.13+lace*.73) * (.2+.8*edge) * (1.-day*.85);
             alpha = (.87+.12*froth)*(1.-smoothstep(.82,1.,edge+.08*(drift-.5)));
           } else {
-            vec2 p = (uv-.5)*vec2(10.5,3.6);
+            vec2 p = (uv-.5)*vec2(10.5,4.35);
             float turbulence = wave(p*vec2(2.6,7.)+vec2(time*.31,time*.53));
             float ripple = wave(p*vec2(6.,19.)-vec2(time*.4,time*1.23));
             float reflection = 1.-smoothstep(.0,.21,abs(uv.x-.51-sun*.32+.19*(turbulence-.5)));
             float sky = smoothstep(.1,.94,uv.y+.21*(ripple-.5));
-            water = mix(vec3(.04,.21,.23),vec3(.20,.44,.49),sky);
+            float trees = smoothstep(.5,.8,uv.y + .17*turbulence + .05*sin(31.*uv.x)+.08*ripple);
+            water = mix(vec3(.04,.23,.26),vec3(.20,.49,.59),sky);
+            water = mix(water,vec3(.013,.083,.086),trees*.94);
             water += vec3(.06,.13,.14)*turbulence;
             water += vec3(.98,.77,.50)*pow(ripple,4.)*reflection*day;
             float bank = length((uv-.5)*2.)+.07*(turbulence-.5);
-            alpha = .84*(1.-smoothstep(.84,1.,bank));
+            alpha = .91*(1.-smoothstep(.81,1.,bank));
           }
           water *= mix(vec3(.24,.37,.52),vec3(1.),day);
-          gl_FragColor = vec4(water,alpha);
+          gl_FragColor = vec4(water+reflected,alpha);
         }`,
       transparent: true,
       depthWrite: false,
@@ -2386,12 +2446,23 @@ export class World {
       const height = i === 6 ? 5.4 : 2.7 + random() * 4
       this.rock(stone, 812 + i, x, z, 2.64, height, 3.7, random() * 6.28, -0.5)
     }
-    this.waterSurface(new THREE.PlaneGeometry(10.5, 3.6).rotateX(-Math.PI / 2).translate(0.2, 0.073, -FIELD_RADIUS - 1.51), 'lake')
+    this.waterSurface(new THREE.PlaneGeometry(10.5, 4.35).rotateX(-Math.PI / 2).translate(0.2, 0.073, -FIELD_RADIUS - 1.51), 'lake')
     this.waterSurface(brookSurface(), 'brook')
     this.waterSurface(fallSurface(), 'cascade')
     this.pond = new PondLife(FIELD_RADIUS)
     this.root.add(this.pond)
     this.camp = new CampView(random)
+    // The slate and bridge use the same photographed grain as the houses.
+    // Apply each shared material once to avoid nested shader hooks.
+    const bank = this.camp.getObjectByName('mill-banks')
+    const dressed = new Set<THREE.Material>()
+    for (const piece of bank?.children ?? []) {
+      if (!(piece instanceof THREE.InstancedMesh)) continue
+      const m = piece.material
+      if (!m.userData.wears || dressed.has(m)) continue
+      weathered(m, { ...m.userData.wears, settles: false, relief: .49, grain: .84 })
+      dressed.add(m)
+    }
     this.visibleGround?.register(...this.camp.scattered)
     this.root.add(this.campStructures, this.camp)
     this.lamp(0xffaf55, 17, 7, TRADE_POST.x - 0.6, 2.24, TRADE_POST.y + 0.42)
