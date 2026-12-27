@@ -143,7 +143,7 @@ export type Gift = {
 export const keeps = (gift: Gift) => !!(gift.token || gift.gun || gift.egg || gift.gear || gift.part)
 export type Haul = { grade: number; source: ChestSource; gifts: Gift[]; coins: number; chest: WarChest }
 
-export type TrialId = 'toll' | 'steel' | 'unscathed' | 'circle' | 'marked' | 'lights'
+export type TrialId = 'toll' | 'steel' | 'unscathed' | 'circle' | 'marked' | 'lights' | 'ferry' | 'snare'
 export type TrialRule = { name: string; line: string; seconds: number; goal: number; unit: string }
 export const TRIALS: Record<TrialId, TrialRule> = {
   toll: { name: 'Blood Toll', line: 'Defeat 24 enemies in 26 seconds.', seconds: 26, goal: 24, unit: 'defeated' },
@@ -170,6 +170,20 @@ export const TRIALS: Record<TrialId, TrialRule> = {
     unit: 'champion',
   },
   lights: { name: 'Eight Lights', line: 'Touch all eight lights in 21 seconds.', seconds: 21, goal: 8, unit: 'lights' },
+  ferry: {
+    name: 'The Ferryman',
+    line: 'Bring 3 lights back to the stone, one at a time.',
+    seconds: 30,
+    goal: 3,
+    unit: 'returned',
+  },
+  snare: {
+    name: 'Deadfall',
+    line: 'Kill 2 foes with traps, falling trees or shattered urns.',
+    seconds: 40,
+    goal: 2,
+    unit: 'field kills',
+  },
 }
 export const TRIAL_IDS = Object.keys(TRIALS) as TrialId[]
 export const ALTAR = {
@@ -201,6 +215,7 @@ export type Trial = {
   progress: number
   goal: number
   lights: Light[]
+  carrying?: boolean
 }
 /** The trial a stone asks for. Sectors never repeat one another. */
 export function altarTrial(seed: number, phase: number): TrialId {
@@ -212,13 +227,31 @@ export const trialFloor = (left: number, id: TrialId) =>
   id !== 'unscathed' && left > TRIALS[id].seconds * 60 * 0.4 ? 3 : 2
 
 /** Eight lights on a crooked ring round the stone. */
-export function layLights(x: number, y: number, radius: number, random: () => number): Light[] {
+export function layLights(
+  x: number,
+  y: number,
+  radius: number,
+  random: () => number,
+  count = TRIALS.lights.goal,
+  clear?: (x: number, y: number, radius: number) => boolean,
+): Light[] {
   const turn = random() * Math.PI * 2
-  return Array.from({ length: 8 }, (_, i) => {
-    const a = turn + (i / 8) * Math.PI * 2 + (random() - 0.5) * 0.4
+  const lights: Light[] = []
+  for (let i = 0; i < count; i++) {
+    const a = turn + (i / count) * Math.PI * 2 + (random() - 0.5) * 0.4
     let r = 4.2 + random() * 3.4
-    // Inside the arena even when the stone stands near its edge.
-    while (r > 1 && Math.hypot(x + Math.cos(a) * r, y + Math.sin(a) * r) > radius - 1.5) r -= 0.5
-    return { x: x + Math.cos(a) * r, y: y + Math.sin(a) * r, taken: false }
-  })
+    // Keep the intended spoke where possible. Sweep the ring before moving inward.
+    // No rerolls here, so cover cannot change the contents of the next chest.
+    for (let j = 0; j < 81; j++) {
+      const b = a + (j % 2 ? -1 : 1) * Math.ceil(j / 2) * 0.17
+      const u = x + Math.cos(b) * r, v = y + Math.sin(b) * r
+      if (Math.hypot(u, v) <= radius - 1.5 && (!clear || clear(u, v, 0.65)) &&
+          !lights.some(l => (l.x - u) ** 2 + (l.y - v) ** 2 < 2)) {
+        lights.push({ x: u, y: v, taken: false })
+        break
+      }
+      if (j % 12 === 11) r = Math.max(3, r - 0.8)
+    }
+  }
+  return lights
 }

@@ -2719,6 +2719,9 @@ function updateHud(): void {
     kind = 'TRIAL · ' + Math.ceil(test.left / 60) + ' S'
     goal = rule.name
     guide = test.id === 'marked' ? 'Bring it down' : Math.floor(test.progress) + ' / ' + test.goal + ' ' + rule.unit
+    if (test.id === 'ferry')
+      guide = test.progress + ' / ' + test.goal + ' · ' + (test.carrying ? 'Return to the stone' : 'Collect a light')
+    if (test.id === 'snare') guide = test.progress + ' / ' + test.goal + ' · Lure foes into traps'
     hide(bar, false)
     // Unscathed counts up on its own, so its bar and its clock tell the same thing.
     setProgress('objective-progress', test.progress, test.goal)
@@ -2737,11 +2740,11 @@ function updateHud(): void {
     goalPoint = test
       ? test.id === 'marked'
         ? sim.champions.at(-1)
-        : test.id === 'lights'
+        : test.id === 'lights' || (test.id === 'ferry' && !test.carrying)
           ? nearestLight(test, player)
-          : test.id === 'circle'
+          : test.id === 'circle' || test.id === 'ferry'
             ? test.altar
-            : undefined
+            : test.id === 'snare' ? nearestTrap(sim) : undefined
       : (boss ?? objective)
   const side = element('echo-track')
   const echo =
@@ -3317,6 +3320,19 @@ function showHaul(run: CombatSim) {
       controller.setEnabled(!modalKind && screen !== 'menu' && !panelOpen)
     },
   })
+}
+function nearestTrap(run: CombatSim) {
+  let nearest: (typeof run.traps)[number] | undefined
+  let best = Infinity
+  for (const trap of run.traps) {
+    if (trap.phase !== run.phase || trap.readyAt > run.tick || trap.litAt) continue
+    const d = (trap.x - run.player.x) ** 2 + (trap.y - run.player.y) ** 2
+    if (d < best) {
+      nearest = trap
+      best = d
+    }
+  }
+  return nearest
 }
 const nearestLight = (trial: import('./champions.ts').Trial, p: { x: number; y: number }) => {
   let best: { x: number; y: number } | undefined

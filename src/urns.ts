@@ -10,7 +10,9 @@ export const blessings = {
 } as const
 export type Blessing = keyof typeof blessings
 export const timed = ['wind', 'ember', 'tempo'] as const
-export type Vessel = { x: number; y: number; phase: number; kind: Blessing; brokenAt: number }
+export type Vessel = { x: number; y: number; phase: number; kind: Blessing; brokenAt: number; burstAt?: number }
+/** The blessing is immediate. Its casing scatters over this much ground in fourteen ticks. */
+export const SHATTER = { reach: 2.8, ticks: 14, damage: 58, share: 0.32 } as const
 const sites = [
   [
     [-4, -3.6],

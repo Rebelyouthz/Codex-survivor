@@ -125,7 +125,7 @@ import {
 import { BUGS, Flies, type Bug, type Hive } from './flies.ts'
 import { ahead, Host, type Cue, type Gesture, type Hall } from './host.ts'
 import { carries, GOODS, isGood, LOOT_CHANCE, pieces, POCKET, type Good } from './goods.ts'
-import { vessels, blessings, timed, type Vessel } from './urns.ts'
+import { vessels, blessings, timed, SHATTER, type Vessel } from './urns.ts'
 import {
   CACHE_REACH,
   CACHE_TICKS,
@@ -505,6 +505,7 @@ export interface Enemy {
   statusTime: number
   statusWeapon?: WeaponId | 'enemy'
   statusPower?: PowerEffectId
+  statusTrap?: 'bloom'
   statusElement: ElementId
   /** Cold from Icebound. It slows without replacing a burn or a shock. */
   chill: number
@@ -2475,7 +2476,9 @@ export class CombatSim {
       }
       keep.push({ ...this.vaultSite, clear: 2.5 })
     }
-    const laid = furnish(this.pathSeed, this.stage, phase, this.arenaRadius, keep, clear)
+    const goal = this.route && this.objectives[phase - 1]
+    const approach = goal ? { x: goal.x * 0.58, y: goal.y * 0.58 } : undefined
+    const laid = furnish(this.pathSeed, this.stage, phase, this.arenaRadius, keep, clear, approach)
     const others = this.traps.filter((t) => t.phase !== phase),
       sealed = this.caches.filter((c) => c.phase !== phase)
     this.traps.splice(0, Infinity, ...others, ...laid.traps)
@@ -2535,13 +2538,44 @@ export class CombatSim {
   }
 
   /** The land strikes as hard as Liv does, and never less than a fair share of what it hits. */
-  private trapHit(foe: Enemy, kind: Trap['kind'], dx: number, dy: number, weight: number, element: ElementId) {
-    const spec = TRAP[kind]
+  private trapHit(foe: Enemy, kind: Trap['kind'] | 'urn', dx: number, dy: number, weight: number, element: ElementId) {
+    const spec = kind === 'urn' ? SHATTER : TRAP[kind]
     const big = foe.kind === 'boss' ? 0.05 : foe.kind === 'brute' || foe.hunter || foe.breed === 'king' ? 0.4 : 1
     const damage = Math.max(spec.damage * this.damageScale * Math.min(1, big + 0.4), foe.maxHealth * spec.share * big)
-    const kills = this.kills
     this.hit(foe, damage * weight, 'enemy', element, dx, dy, 'core', kind)
-    this.trapKills += this.kills - kills
+  }
+
+  private nextShatter = Infinity
+  private scatterShards() {
+    this.nextShatter = Infinity
+    for (const urn of this.urns) {
+      if (!urn.burstAt || urn.phase !== this.phase) continue
+      if (this.tick < urn.burstAt) {
+        this.nextShatter = Math.min(this.nextShatter, urn.burstAt)
+        continue
+      }
+      urn.burstAt = undefined
+      const { x, y } = urn
+      for (let i = this.activeEnemies.length - 1; i >= 0; i--) {
+        const foe = this.activeEnemies[i]
+        if (!foe?.active || foe.z > 1.1 || foe.gilded || foe === this.guardian?.foe) continue
+        const dx = foe.x - x, dy = foe.y - y, d = Math.hypot(dx, dy)
+        if (d > SHATTER.reach + foe.radius || this.origin.blastBlocked?.(x, y, foe.x, foe.y)) continue
+        const nx = d > 0.01 ? dx / d : this.player.aimX, ny = d > 0.01 ? dy / d : this.player.aimY
+        const weight = limit(1.16 - d * 0.16, 0.6, 1)
+        if (foe.kind !== 'boss') {
+          foe.knockX += nx * 8 * weight
+          foe.knockY += ny * 8 * weight
+        }
+        this.trapHit(foe, 'urn', nx, ny, weight, 'physical')
+        if (this.finale || this.status !== 'active') return
+      }
+      // Fragments can set off a bloom or a stone, but never open a cache or grant another blessing.
+      for (const trap of this.traps)
+        if (trap.phase === this.phase && trap.kind !== 'teeth' &&
+            (x - trap.x) ** 2 + (y - trap.y) ** 2 <= SHATTER.reach ** 2 &&
+            !this.origin.blastBlocked?.(x, y, trap.x, trap.y)) this.spring(trap)
+    }
   }
 
   private updateTraps() {
@@ -2991,20 +3025,37 @@ export class CombatSim {
     if (id === 'unscathed') trial.progress += STEP
     else if (id === 'circle') {
       if (Math.hypot(altar.x - p.x, altar.y - p.y) < ALTAR.circle) trial.progress += STEP
-    } else if (id === 'lights')
+    } else if (id === 'ferry' && trial.carrying) {
+      if ((altar.x - p.x) ** 2 + (altar.y - p.y) ** 2 <= ALTAR.reach ** 2) {
+        trial.carrying = false
+        trial.progress++
+        const event = this.emit('rune', altar.x, altar.y, 1.2, 1, 0, 0, 'enemy', 'electric')
+        if (event) event.source = 'light'
+      }
+    } else if (id === 'lights' || id === 'ferry')
       for (const light of trial.lights) {
         if (light.taken || (light.x - p.x) ** 2 + (light.y - p.y) ** 2 > 0.95) continue
         light.taken = true
-        trial.progress++
+        if (id === 'ferry') trial.carrying = true
+        else trial.progress++
         const event = this.emit('rune', light.x, light.y, 0.8, 1, 0, 0, 'enemy', 'electric')
         if (event) event.source = 'light'
+        if (trial.carrying) break
       }
     if (trial.progress >= trial.goal - 1e-6) this.endTrial(true)
     else if (trial.left <= 0) this.endTrial(false)
   }
 
   private beginTrial(altar: Altar) {
-    const { trial: id } = altar
+    let id = altar.trial
+    const lights = id === 'lights' || id === 'ferry'
+      ? layLights(altar.x, altar.y, this.arenaRadius, this.fortune, TRIALS[id].goal, this.openGround)
+      : []
+    // On exceptionally crowded ground give her a playable trial at the stone instead.
+    if ((id === 'lights' || id === 'ferry') && lights.length !== TRIALS[id].goal) {
+      lights.length = 0
+      id = altar.trial = 'circle'
+    }
     const rule = TRIALS[id]
     altar.state = 'running'
     altar.worked = 0
@@ -3014,7 +3065,7 @@ export class CombatSim {
       left: rule.seconds * 60,
       progress: 0,
       goal: rule.goal,
-      lights: id === 'lights' ? layLights(altar.x, altar.y, this.arenaRadius, this.fortune) : [],
+      lights,
     }
     if (id === 'marked' && this.callChampion()) this.nextChampion = Math.max(this.nextChampion, this.elapsed + 40)
     if (id === 'marked') this.markedFoe = this.champions[this.champions.length - 1]
@@ -3156,6 +3207,10 @@ export class CombatSim {
   private breakUrn(urn: Vessel) {
     if (urn.brokenAt >= 0) return
     urn.brokenAt = this.tick
+    if (this.traps.length) {
+      urn.burstAt = this.tick + SHATTER.ticks
+      this.nextShatter = Math.min(this.nextShatter, urn.burstAt)
+    }
     const id = urn.kind,
       boon = blessings[id]
     let text: string = boon.title
@@ -4071,6 +4126,8 @@ export class CombatSim {
       if (!this.guardian?.foe) this.updatePacing()
       if (this.expedition) this.updateRift()
       if (this.traps.length) this.reachForLids(!!input.interact)
+      if (this.tick >= this.nextShatter) this.scatterShards()
+      if (this.finale || this.status !== 'active') return
       if (this.traps.length) this.updateTraps()
       if (this.profileRun && (this.route || this.endless)) {
         const flight = this.goldFlight
@@ -6213,7 +6270,9 @@ export class CombatSim {
       projectile.vx *= focus
       projectile.vy *= focus
     }
-    if (projectile && !special && this.origin.patterns?.[weapon]?.barrel) {
+    if (projectile && !special && this.origin.patterns?.[weapon]?.barrel &&
+        (!isBullet(weapon) || projectile.hitsRemaining <= MAX_PASSES)) {
+      // This attachment specifies its own final hit at 55% of the original round.
       projectile.guide = projectile.damage * 0.55
       projectile.hitsRemaining++
     }
@@ -6916,7 +6975,6 @@ export class CombatSim {
             else if (!marked) carry *= 1 + 0.15 * this.pathRank(projectile.weapon, 'through')
             if (pass <= 3) carry *= 1 + 0.05 * (this.pathRanks.pierce?.p2 ?? 0)
             projectile.damage *= carry
-            if (projectile.guide !== undefined) projectile.guide *= carry
             projectile.piercedCount = pass
           }
           projectile.charged = false
@@ -7517,6 +7575,7 @@ export class CombatSim {
     enemy.knockX = 0
     enemy.knockY = 0
     enemy.statusTime = 0
+    enemy.statusTrap = undefined
     enemy.statusElement = 'physical'
     enemy.chill = 0
     enemy.held = 0
@@ -7584,6 +7643,7 @@ export class CombatSim {
             0,
             'core',
             enemy.statusPower,
+            enemy.statusTrap,
           )
           continue
         }
@@ -8456,6 +8516,7 @@ export class CombatSim {
     if (enemy.statusTime > 0 && enemy.statusElement === 'ice' && (source === 'explosion' || source === 'launch')) {
       impact *= 1.42
       enemy.statusTime = 0
+    enemy.statusTrap = undefined
       source = 'shatter'
     }
     // Warden shell: apply the curve to the whole volley, so 8 pellets and
@@ -8483,6 +8544,7 @@ export class CombatSim {
     if (element !== 'physical') {
       enemy.statusWeapon = weapon
       enemy.statusPower = contact?.powerId
+      enemy.statusTrap = source === 'bloom' ? 'bloom' : undefined
       enemy.statusElement = element
       enemy.statusTime =
         element === 'ice' ? (this.skills.includes('permafrost') ? 2.25 : 1.75) : element === 'fire' ? 1.2 : 2.2
@@ -8855,6 +8917,11 @@ export class CombatSim {
     this.fillFeats(
       enemy.kind === 'boss' || enemy.breed === 'king' ? 12 : enemy.temper ? 8 : enemy.kind === 'brute' ? 3 : 1,
     )
+    // Credit the lethal hit directly. A secondary power kill in the same tick
+    // must not count as another victim of a bloom or a storm stone.
+    const trap = source === 'stone' || source === 'bloom' || source === 'teeth' || source === 'urn'
+    if (trap) this.trapKills++
+    if (this.trial?.id === 'snare' && (trap || source === 'timber')) this.trial.progress++
     this.countTrial(enemy, weapon)
     if (this.calling) this.giftOnKill(enemy)
     if (this.herla && this.tick >= this.hornUntil && ++this.hornCount >= HORN.kills) this.soundHorn()

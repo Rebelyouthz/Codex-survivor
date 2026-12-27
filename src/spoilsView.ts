@@ -2,6 +2,7 @@ import { upload, uploadBatch } from './instanceUpload.ts'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { CACHE_TICKS, TRAP } from './spoils.ts'
+import { SHATTER } from './urns.ts'
 import type { CombatSim, Enemy, Pickup } from './combat.ts'
 import type { Omens } from './omens.ts'
 import { ALTAR, CHEST_TICKS, TEMPERS, type WarChest } from './champions.ts'
@@ -794,11 +795,28 @@ export class SpoilsView {
     const { x: hx, y: hy } = sim.player
     const t = sim.elapsed
     const heat = sim.stage === 3 ? RIME : EMBER
+    const deadfall = sim.trial?.id === 'snare'
+    for (const urn of sim.urns) {
+      if (urn.phase !== sim.phase) continue
+      if (urn.burstAt) {
+        const p = 1 - Math.min(1, (urn.burstAt - sim.tick) / SHATTER.ticks)
+        omens.add('disc', urn.x, urn.y, 0, 1, 0, SHATTER.reach, 1 - (1 - p) ** 2, GOLD, 0.78)
+      } else if (deadfall && urn.brokenAt < 0 && (urn.x - hx) ** 2 + (urn.y - hy) ** 2 < 100) {
+        this.beam(urn.x, urn.y, 3.4, 0.95, MINT, 0.8)
+      }
+    }
     for (const trap of sim.traps) {
       const { x, y } = trap
       if (trap.phase !== sim.phase || Math.abs(x - hx) > SEEN || Math.abs(y - hy) > SEEN) continue
       const since = (sim.tick - trap.usedAt) / 60
       const yaw = x * 1.7 + y
+      if (deadfall && !trap.litAt && sim.tick >= trap.readyAt) {
+        this.beam(x, y, 4.2, 1.1, MINT, 0.8 + 0.12 * Math.sin(t * 3 + x))
+        if (trap.kind !== 'stone') {
+          const reach = trap.kind === 'bloom' ? TRAP.bloom.reach : TRAP.teeth.radius
+          omens.add('disc', x, y, 0, 1, 0, reach, 1, MINT, 0.38)
+        }
+      }
       if (trap.kind === 'bloom') {
         if (trap.litAt) {
           const p = 1 - (trap.litAt - sim.tick) / TRAP.bloom.fuse
@@ -966,7 +984,21 @@ export class SpoilsView {
         MINT,
         0.85,
       )
-    if (trial)
+    if (trial?.carrying) {
+      const { x, y } = trial.altar
+      const lift = sim.player.z + 2.25 + 0.1 * Math.sin(t * 4)
+      this.mark.add(this.pose(hx, lift, hy, t * 3, 1.25), GOLD, 2)
+      this.beam(x, y, 5, 1.5, GOLD, 1.1)
+      omens.add('disc', x, y, 0, 1, 0, ALTAR.reach, (t * 0.8) % 1, GOLD, 0.9)
+      // Three sparks point back to the altar even when it leaves the view.
+      for (let i = 0; i < 3; i++) {
+        const p = ((t * 0.75 + i / 3) % 1)
+        const f = p * Math.min(1, 7 / Math.max(1, Math.hypot(x - hx, y - hy)))
+        const size = 0.48 * Math.sin(p * Math.PI)
+        this.mark.add(this.pose(hx + (x - hx) * f, 0.4 + (1 - p) ** 2 * lift,
+          hy + (y - hy) * f, t * 5, size), GOLD, 1.8)
+      }
+    } else if (trial)
       for (const [i, light] of trial.lights.entries()) {
         if (light.taken) continue
         this.mark.add(this.pose(light.x, 0.95 + 0.12 * Math.sin(t * 3 + i), light.y, t * 2.2 + i, 1.2), MINT, 1.8)

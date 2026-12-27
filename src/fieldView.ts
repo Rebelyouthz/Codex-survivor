@@ -1,6 +1,6 @@
 import { FieldBatches, ROCKS, SITES, TREES } from './fieldBatches.ts'
 import { uploadBatch } from './instanceUpload.ts'
-import { blessings } from './urns.ts'
+import { blessings, SHATTER } from './urns.ts'
 import type { CombatSim } from './combat.ts'
 import { timberAngle } from './timber'
 import { cutAway, sight } from './visibility.ts'
@@ -385,13 +385,25 @@ export class FieldView {
         if (phase !== sim.phase || Math.abs(x - p.x) > 18 || Math.abs(y - p.y) > 18) continue
         const tint = blessings[kind].tint
         if (brokenAt >= 0) {
-          const age = (sim.tick - brokenAt) / 60
+          const age = Math.max(0, sim.elapsed - brokenAt / 60)
           if (age > 1.3) continue
+          const armed = sim.traps.length > 0
+          const flight = SHATTER.ticks / 60
           const shrink = Math.min(1, (1.3 - age) * 3)
           for (let i = 0; i < 15; i++) {
-            const a = i * 2.39 + x,
-              fall = Math.max(0, 0.5 + age * (1.9 + (i % 5) * 0.65) - 8 * age * age)
-            const r = 0.21 + Math.min(0.7, age) * (0.68 + (i % 6) * 0.38)
+            // A low skirt of fast chips hits the rim on the damage frame.
+            // Higher pieces tumble separately and skip once on the ground.
+            const fast = armed && i % 2 === 0
+            const a = i * 2.39 + x
+            const up = fast ? 0.2 + (i % 5) * 0.16 : 1.9 + (i % 5) * 0.65
+            const down = Math.sqrt(up * up + 16)
+            const land = (up + down) / 16
+            const bounce = Math.max(0, age - land)
+            const fall = age < land ? 0.5 + age * (up - 8 * age) : Math.max(0, bounce * (0.31 * down - 8 * bounce))
+            const r = fast
+              ? 0.21 + (SHATTER.reach - 0.21) * (1 - (1 - Math.min(1, age / flight)) ** 2) +
+                Math.min(0.3, Math.max(0, age - flight)) * 0.6
+              : 0.21 + (Math.min(age, land) + 0.35 * Math.min(bounce, 0.25)) * (0.68 + (i % 6) * 0.38)
             this.draw(
               this.chip,
               x + Math.cos(a) * r,
@@ -402,7 +414,7 @@ export class FieldView {
               0.063 * shrink,
               i % 3 ? tint : 0xebaf68,
               a,
-              age * 9 + i,
+              Math.min(age, land + 0.31 * down / 8) * (fast ? 18 : 9) + i,
             )
           }
           continue

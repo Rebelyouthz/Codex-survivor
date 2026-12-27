@@ -8,6 +8,7 @@ import type { CombatSim } from './combat.ts'
 import { BUILDINGS, type Building, type Progression } from './progression.ts'
 import { deposits, isResource, type FieldWork } from './field.ts'
 import { missions } from './session.ts'
+import { TRIALS } from './champions.ts'
 
 type Point = { x: number; y: number }
 const ink = {
@@ -52,7 +53,19 @@ export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue
   }
   for (const c of sim.chests) if (c.phase === sim.phase && c.openedAt < 0) add(c, 'chest', 'Chest')
   for (const c of sim.caches) if (c.phase === sim.phase && c.openedAt < 0) add(c, 'chest', 'Cache')
-  for (const a of sim.altars) if (a.phase === sim.phase && a.state === 'waiting') add(a, 'altar', 'Trial')
+  for (const a of sim.altars)
+    if (a.phase === sim.phase && a.state === 'waiting') add(a, 'altar', 'Trial · ' + TRIALS[a.trial].name)
+  const trial = sim.trial
+  if (trial?.carrying) add(trial.altar, 'altar', 'Return the light')
+  else if (trial?.id === 'ferry' || trial?.id === 'lights') {
+    for (const light of trial.lights) if (!light.taken) add(light, 'altar', 'Light')
+  } else if (trial?.id === 'snare') {
+    for (const trap of sim.traps) {
+      if (trap.phase !== sim.phase || trap.readyAt > sim.tick || trap.litAt) continue
+      add(trap, 'altar', trap.kind === 'teeth' ? 'Warden Teeth' : trap.kind === 'stone' ? 'Storm Stone' : 'Bloom')
+    }
+    for (const urn of sim.urns) if (urn.phase === sim.phase && urn.brokenAt < 0) add(urn, 'altar', 'Urn')
+  }
   if (sim.perimeter) {
     add(SKILL_SPOT, 'home', 'Memory Weave')
     add(RELIQUARY_SPOT, 'home', 'Reliquary')

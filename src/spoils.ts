@@ -119,6 +119,7 @@ export function furnish(
   radius: number,
   keep: readonly Keep[],
   clear?: (x: number, y: number, radius: number) => boolean,
+  approach?: Spot,
 ): { traps: Trap[]; cache: Cache; altar: Altar } {
   const random = stream(seed + phase * 7919)
   const traps: Trap[] = []
@@ -150,10 +151,23 @@ export function furnish(
     taken.push(kept)
     return kept
   }
+  // Keep the side trip visible from the campaign route. Never reserve a slot on
+  // the objective itself, at a landing, or across an occupied piece of terrain.
+  const beside = (at: Spot | undefined, room: number) => {
+    if (!at) return
+    for (let i = 0; i < 80; i++) {
+      const a = i * 2.4 + seed % 19, r = Math.sqrt(i)
+      const x = at.x + Math.cos(a) * r, y = at.y + Math.sin(a) * r
+      if (Math.hypot(x, y) > far || taken.some(k => (k.x - x) ** 2 + (k.y - y) ** 2 < (room + k.clear) ** 2))
+        continue
+      if (!clear || clear(x, y, room)) return { x, y }
+    }
+  }
+  const trial = altarTrial(seed, phase)
   const pair = set('bloom', spot(6.5, 13, 0.6), 1.2)
   set('bloom', spot(0, 0, 0.6, pair, 2.5), 3)
   set('teeth', spot(6, 14, 1.4), 4)
-  set('stone', spot(8, 18, 0.6), 4)
+  const stone = set('stone', (trial === 'snare' ? beside(approach, 0.6) : undefined) ?? spot(8, 18, 0.6), 4)
   set('bloom', spot(12, far, 0.6), 3)
   set('teeth', spot(13, far, 1.4), 4)
   const chest = spot(13, far, 0.9)
@@ -161,9 +175,9 @@ export function furnish(
   taken.push({ ...chest, clear: 2 })
   // The trial stone comes last, so it never moves anything that was laid out before it.
   const altar: Altar = {
-    ...spot(8, Math.min(far, 17), 2.4),
+    ...(beside(trial === 'snare' ? stone : approach, 2.4) ?? spot(8, Math.min(far, 17), 2.4)),
     phase,
-    trial: altarTrial(seed, phase),
+    trial,
     state: 'waiting',
     worked: 0,
     readyAt: 0,
