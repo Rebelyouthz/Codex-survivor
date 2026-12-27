@@ -558,3 +558,40 @@
 .loot-icon[data-art='block'] > * {
   display: none;
 }
+
+/* A single discovery uses the compass as its portrait and a single ledger. */
+.loot-reveal.single-award .loot-grid li { flex-basis: min(100%, 380px) }
+.loot-reveal.single-award .loot-piece { padding: 12px; gap: 7px; border-radius: 5px }
+.single-award .loot-piece :is(strong,i) { display: none }
+.single-award .loot-piece .loot-art { position: absolute; width: 1px; height: 1px; opacity: 0 }
+.single-award .loot-piece small { order: -1; color: var(--tint); font-size: 12px; letter-spacing: .16em }
+.single-award .loot-piece .loot-label {
+  font: 600 clamp(21px, 3.2dvh, 29px)/1.07 var(--display);
+  color: #ffe5b5;
+}
+.single-award .loot-piece .reward-explain {
+  width: 100%; color: #e2eee8; text-wrap: pretty; font: 500 15px/1.35 var(--sans);
+}
+.single-award .blade-readout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+.single-award .blade-readout span {
+  padding: 6px 2px;
+  background: #04121696;
+  color: #b5f6db;
+  font: 600 clamp(15px, 2.4dvh, 18px)/1.15 var(--display);
+}
+@media (max-height: 490px) {
+  .loot-reveal.single-award .loot-piece { gap: 4px; padding: 6px }
+  .loot-reveal.single-award .loot-dial { width: min(27dvh, 98px) }
+  .loot-reveal.single-award .loot-frame { padding-block: 17px }
+}
+@media (max-height: 330px) {
+  .single-award .loot-title span, .single-award .loot-count { display: none }
+  .single-award .loot-title h2 { font-size: 22px }
+  .loot-reveal.single-award .loot-dial { width: 22dvh }
+}
+.single-award .blade-readout span:last-child:nth-child(odd) { grid-column: 1 / -1 }
+.single-award .loot-title span { font: 600 12px var(--mono); color: var(--gold); letter-spacing: .14em }

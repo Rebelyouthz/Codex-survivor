@@ -145,7 +145,7 @@ export function buildPod() {
   lid.name = 'pod-lid'
   const panel = (group: THREE.Group, color: number, y: number, radius: number, height: number, glow = 0) => {
     const mesh = new THREE.Mesh(
-      new THREE.CapsuleGeometry(radius, 1.75, 4, 12),
+      new THREE.CapsuleGeometry(radius, 1.75, 7, 24),
       new THREE.MeshStandardMaterial({
         color,
         emissive: glow,
@@ -162,15 +162,43 @@ export function buildPod() {
   panel(body, iron, 0.38, 0.84, 0.57)
   panel(body, ivory, 0.6, 0.8, 0.36)
   panel(body, dark, 0.72, 0.68, 0.3)
-  panel(lid, 0x20616a, 0.96, 0.66, 0.62, 0x06252c)
+  panel(lid, 0x194358, 0.96, 0.66, 0.62, 0x041c26)
+  // Recessed backrest and independent restraint pads, batched with the shell.
+  for (let i = -3; i <= 3; i++) {
+    shell.add('box', i % 2 ? 0x304954 : 0x263e49, 0, .925, i * .193, .68, .067, .163)
+    shell.add('box', 0x19262e, 0, .965, i * .193, .044, .026, .16)
+  }
+  shell.add('box', 0x62402d, 0, 1, -.83, .49, .105, .29)
+  shell.add('box', 0xa27850, 0, 1.05, -.83, .34, .058, .23)
+  for (const end of [-1,1]) {
+    // The hooped bands follow the lid as it slides away from the cradle.
+    for (let n = -4; n <= 4; n++) {
+      const t = n * .327
+      glass.add('box', Math.abs(n) === 3 ? bronze : iron, .668 * Math.sin(t),
+        .96 + .418 * Math.cos(t), end * .886, .229, .042, .084, 0, -Math.atan(.625 * Math.tan(t)))
+    }
+    shell.add('box', iron, 0, .885, end * 1.475, .69, .086, .227)
+    for (let i = -2; i <= 2; i++) shell.add('box', dark, i * .115, .94, end * 1.475, .058, .024, .158)
+  }
+  // Inset service hatch and three charge telltales at the foot.
+  glass.add('box', iron, 0, 1.366, .47, .54, .046, .47)
+  glass.add('box', dark, 0, 1.394, .47, .448, .023, .36)
+  for (let i = -1; i <= 1; i++)
+    glass.add('lamp', i === 1 ? amber : mint, 0, 1.411, .47 + i * .086, .24 - i * .043, .016, .034)
   for (const side of [-1, 1]) {
     shell.add('box', 0x49616b, 0, 0.91, side * 0.78, 0.76, 0.1, 0.39)
-    shell.add('lamp', mint, 0, 0.98, side * 0.78, 0.38, 0.035, 0.049)
+    shell.add('box', 0x6a4835, side * .43, .954, 0, .151, .126, 1.68, 0, side * .18)
+    for (const end of [-1,1]) {
+      shell.add('box', bronze, side * .413, 1.024, end * .49, .2, .06, .115)
+      shell.add('box', dark, side * .289, 1.005, end * .46, .22, .04, .091, side * end * .18)
+      glass.add('box', bronze, side * .58, 1.14, end * .89, .146, .16, .154)
+    }
     shell.add('box', ivory, 0, 0.61, side * 1.5, 0.82, 0.52, 0.3)
     shell.add('box', dark, side * 0.82, 0.39, 0, 0.18, 0.6, 1.8)
     shell.add('lamp', mint, side * 0.83, 0.7, 0, 0.065, 0.065, 1.46)
     glass.add('box', iron, side * 0.61, 0.96, 0, 0.088, 0.18, 1.87)
     glass.add('lamp', mint, side * 0.56, 1.155, 0, 0.044, 0.054, 1.76)
+    glass.add('box', ivory, side * .469, 1.232, 0, .083, .076, 1.67, 0, -side * .57)
     glass.add('box', ivory, 0, 1.245, side * 1.08, 0.91, 0.15, 0.12)
     for (const end of [-1, 1]) {
       shell.add('box', iron, side * 0.79, 0.24, end * 1.08, 0.45, 0.49, 0.54, side * end * 0.35)

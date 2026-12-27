@@ -322,7 +322,12 @@ test('the badges for dash and reload do what the swipe and the tap do', (context
     reload: true,
     reloadReady: true,
   }
+  input.updateHud({ ...hud, weapon: 'none', swap: false })
+  assert.ok(button('swap').hidden && button('special').hidden)
+  assert.equal(button('interact').hidden, false)
   input.updateHud(hud)
+  assert.equal(button('swap').hidden, false)
+  assert.equal(button('special').hidden, false)
   assert.equal(button('dash').hidden, false)
   assert.equal(button('block').hidden, true)
   fire(button('dash'), 'pointerdown', { pointerType: 'touch', pointerId: 5 })

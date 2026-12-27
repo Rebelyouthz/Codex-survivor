@@ -1698,7 +1698,7 @@ function enterIntro(): void {
   view.copy(focus)
   element('hud-chapter').textContent = 'PROLOGUE'
   element('hud-place').textContent = 'Salisbury Plain'
-  element('clock').textContent = '—'
+  element('clock').textContent = '1 / ' + introSteps.length
   element('phase').textContent = 'THE CAPSULE'
   element('objective-kind').textContent = 'MAIN QUEST'
   element('objective').textContent = 'Follow the green light to the stone.'
@@ -5260,13 +5260,14 @@ function exploreIntro(delta: number, now: number) {
   changeText(
     'objective-guide',
     near
-      ? holdHint() + ' until the meter fills'
+      ? holdHint() + ' · ' + step.use
       : waiting
         ? padMenus.active || compactGraphics
           ? 'Push the left stick to walk'
           : 'Walk with W A S D'
         : direction(p, target) + '  · Follow the arrow',
   )
+  changeText('clock', (introStep + 1) + ' / ' + introSteps.length)
   changeText('phase', step.zone)
   changeText('weapon-label', introStep >= 2 ? 'KATANA' : 'UNARMED')
   controller.updateHud({
@@ -5315,11 +5316,11 @@ function exploreIntro(delta: number, now: number) {
               rarity: 'Common',
               amount: 1,
               detail:
-                'Lv 1 · ' +
+                'Level 1 · ' +
                 Math.round(spec.damage * GEAR.base) +
-                ' weapon damage · ' +
+                ' damage · ' +
                 spec.cadence +
-                ' s · 2.08 m · 3-hit chain',
+                ' s per swing · 2.08 m reach · 3-hit chain',
             },
           ],
           inspect,

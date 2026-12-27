@@ -2684,6 +2684,25 @@ export function revealRewards(
     counter.after(description)
   }
   const tiles = items.map(card)
+  const single = items.length === 1 && scene.kind === 'pack' && items[0].detail ? items[0] : undefined
+  if (single) {
+    // Keep the illustrated seal above the name. The lower face carries the
+    // effect, not another copy of the same icon and three checkmarks.
+    dialog.classList.add('single-award')
+    const note = dialog.querySelector<HTMLElement>('.reward-explain')!
+    tiles[0]!.querySelector('.loot-piece')!.append(note)
+    if (single.key === 'katana') {
+      note.classList.add('blade-readout')
+      const parts = single.detail!.split(' · ')
+      const ribbon = tiles[0]!.querySelector('small')
+      if (ribbon && parts[0]?.startsWith('Level ')) ribbon.textContent += ' · ' + parts.shift()
+      note.replaceChildren(...parts.map(text => {
+        const stat = document.createElement('span')
+        stat.textContent = text
+        return stat
+      }))
+    }
+  }
   if (items.length > 1) {
     items.forEach((item, index) => {
       if (!item.detail) return
@@ -2697,7 +2716,7 @@ export function revealRewards(
   if (tiles.length < 3) grid.classList.add('loot-few')
   if (tiles.length > 6) grid.classList.add('loot-many')
   dialog.querySelector('h2')!.textContent = title
-  dialog.querySelector('.loot-title span')!.textContent = look.line
+  dialog.querySelector('.loot-title span')!.textContent = single?.key === 'katana' ? 'MERIDIAN  /  MELEE' : look.line
   if (sealed) counter.setAttribute('aria-hidden', 'true')
   counter.textContent = `Collected 0 / ${items.length}`
   document.body.append(dialog)
@@ -2746,7 +2765,7 @@ export function revealRewards(
       if (scrollable) grid.tabIndex = 0
       layer.replaceChildren()
       button.innerHTML = 'Continue ' + arrow
-      counter.textContent = scrollable ? `Collected ${items.length} / ${items.length}` : 'All loot collected'
+      counter.textContent = single ? 'Acquired' : scrollable ? `Collected ${items.length} / ${items.length}` : 'All loot collected'
       if (!reduced && !document.hidden) burst(layer, bag, '#ffdc85', 26)
       return
     }
@@ -2768,6 +2787,7 @@ export function revealRewards(
     } else if (step === 'slam') {
       if (!outward) burst(layer, icon, tint, 11)
     } else if (step === 'fly') {
+      if (single) return
       if (!outward) return fly(layer, icon, bag, tint, beat * 0.43)
       tile.classList.add('arrived')
       burst(layer, icon, tint, 13)

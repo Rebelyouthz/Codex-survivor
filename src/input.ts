@@ -497,7 +497,7 @@ export class GameInput {
       if (button.hidden === there) button.hidden = !there
       mark(button, 'data-ready', ready ? 'yes' : 'no')
     }
-    mark(special, 'data-ready', tier ? 'yes' : 'no')
+    show('special', weapon !== 'none', tier > 0)
     show('interact', true, hud.near)
     const hand = this.button('interact')
     if ((hand.dataset.lid ?? '') !== (hud.lid ?? '')) {
@@ -505,7 +505,7 @@ export class GameInput {
       else delete hand.dataset.lid
       hand.style.setProperty('--flare', hud.lid ?? '')
     }
-    show('swap', true, hud.swap)
+    show('swap', weapon !== 'none' && hud.swap, hud.swap)
     // Block only appears once Raise Guard is learned in the Defence branch, and Dash once it can be done.
     show('block', hud.guard, weapon !== 'none')
     show('dash', hud.dash, hud.dashReady)
