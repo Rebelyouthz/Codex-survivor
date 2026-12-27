@@ -1,0 +1,187 @@
+[
+  {
+    "id": "pistol",
+    "title": "Warden Pistol",
+    "level": 2,
+    "rarity": "Rare",
+    "before": "30.11 per shot · 5 attacks/s",
+    "after": "33.52 per shot · 5 attacks/s",
+    "options": [
+      [
+        "Focused strike",
+        "33.52 → 37.51 damage",
+        3
+      ],
+      [
+        "Rapid strike",
+        "5 → 5.4 attacks/s",
+        3
+      ],
+      [
+        "Sleight of hand",
+        "0.72 → 0.63 s reload",
+        2
+      ],
+      [
+        "Forked shot",
+        "+1 side shot at 32% damage · no ammo cost",
+        1
+      ],
+      [
+        "Giant killer",
+        "+18% damage against Brutes and Wardens",
+        2
+      ],
+      [
+        "Duelist",
+        "Perfect reload shots deal another 25% of base damage",
+        1
+      ],
+      [
+        "First blood",
+        "The first round of a full magazine pierces two extra targets.",
+        1
+      ],
+      [
+        "Open wound",
+        "Hits bleed for another 30% of their damage",
+        2
+      ],
+      [
+        "In and out",
+        "+1 target pierced. Each body passed adds 15% damage",
+        2
+      ],
+      [
+        "Live wire",
+        "Gain 3 special charge now",
+        1
+      ]
+    ]
+  },
+  {
+    "id": "lightning",
+    "title": "Chain Lightning",
+    "level": 3,
+    "rarity": "Epic",
+    "before": "27.3 first hit · 5 targets",
+    "after": "31.21 first hit · 5 targets",
+    "options": [
+      [
+        "Conductor",
+        "+1 bounce to a fresh enemy",
+        4
+      ],
+      [
+        "Forked sky",
+        "+1 bolt at 45% power. Prefers an untouched target.",
+        1
+      ],
+      [
+        "Arc bridge",
+        "+0.9 m reach per jump.",
+        1
+      ],
+      [
+        "Short circuit",
+        "2.67 s → 2.45 s recovery",
+        2
+      ],
+      [
+        "Focused strike",
+        "31.21 → 34.96 damage",
+        3
+      ],
+      [
+        "Giant killer",
+        "31.21 → 36.83 vs Brutes and Wardens",
+        2
+      ],
+      [
+        "Live wire",
+        "Gain 3 special charge now",
+        1
+      ]
+    ]
+  },
+  {
+    "id": "meteor",
+    "title": "Meteor Shower",
+    "level": 3,
+    "rarity": "Legendary",
+    "before": "64.74 damage · 3.41 m radius",
+    "after": "75.32 damage · 3.54 m radius",
+    "options": [
+      [
+        "Impact basin",
+        "3.54 → 3.99 m · +27% area",
+        1
+      ],
+      [
+        "Ember bed",
+        "1.2 → 1.8 s burn",
+        1
+      ],
+      [
+        "Aftershock",
+        "75.32 hit + 16.57 after 0.5 s",
+        1
+      ],
+      [
+        "Focused strike",
+        "75.32 → 84.36 damage",
+        3
+      ],
+      [
+        "Short circuit",
+        "3.9 s → 3.58 s recovery",
+        2
+      ],
+      [
+        "Giant killer",
+        "75.32 → 88.88 vs Brutes and Wardens",
+        2
+      ],
+      [
+        "Live wire",
+        "Gain 3 special charge now",
+        1
+      ]
+    ]
+  },
+  {
+    "id": "vital",
+    "title": "Vital Core",
+    "level": 1,
+    "rarity": "Uncommon",
+    "before": "100 HP · 100 max",
+    "after": "116 HP · 116 max",
+    "options": [
+      [
+        "Stout heart",
+        "+8 maximum HP now",
+        2
+      ],
+      [
+        "Second pulse",
+        "Heal 10 extra HP now. Excess shields the next hit.",
+        2
+      ],
+      [
+        "Red sap",
+        "+10% healing from pickups",
+        2
+      ],
+      [
+        "Last stand",
+        "Take 3% less damage below 25% HP",
+        2
+      ],
+      [
+        "First aid",
+        "Absorb 6 damage from the next hit",
+        2
+      ]
+    ]
+  }
+]
