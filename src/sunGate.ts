@@ -670,6 +670,7 @@ export async function openSunGate(
         )
         beam.visible = false
         scene.add(actor.root, zone, beam)
+        if (!i) sound.sunCry(unit, 'arrive')
         foes.push({
           actor,
           beam,
@@ -831,7 +832,8 @@ export async function openSunGate(
         element = companion?.element ?? (bullet ? kit.element : kit.blade)
       const mat = elements[element]
       const damage = companion?.damage ?? kit.damage(bullet, heavy, distance, kit.precision) * scale
-      sound.sunHit(companion ? 'pistol' : bullet ? firearm : 'katana', damage)
+      const weapon = companion ? 'pistol' : bullet ? firearm : 'katana'
+      sound.sunHit(weapon, damage)
       e.hp = execute ? 0 : Math.max(0, e.hp - damage)
       if (boss && (e.hp === 0 || (!recovered && e.hp <= e.max * finishFraction))) {
         endRite()
@@ -865,12 +867,13 @@ export async function openSunGate(
         bladeKey.firstChild!.textContent = 'Sever'
         gunKey.firstChild!.textContent = 'Shatter'
         head.textContent = 'Release attack · choose your finish'
+        sound.sunCry(a.unit, 'maim')
         sound.impact('stone')
       }
       const lethal = !e.hp
       const plan = lethal
         ? sunDeath(
-            companion ? 'pistol' : bullet ? firearm : 'katana',
+            weapon,
             element,
             bullet || companion ? 0 : combo,
             dir,
@@ -907,9 +910,9 @@ export async function openSunGate(
         e.dead = 0.001
         e.zone.visible = e.beam.visible = false
         e.marker.hidden = true
-        const fall = a.unit === 'oracle' ? 2.43 : a.unit === 'jackal' ? (bullet ? 1.26 : 1.59)
-          : a.role === 'priest' ? 2.78 : a.role === 'king' ? 3.22 : bullet ? 1.54 : heavy ? 2.12 : 1.75
+        const fall = a.collapse.begin(plan!, part, weapon, bullet && !companion ? kit.round : 'standard', dir - a.root.rotation.y, seed)
         a.play('Fall', fall, 0.12)
+        sound.sunCry(a.unit, 'death')
         if (a.role === 'priest') sound.sunCue('electric')
         sound.impact('fall')
       } else if (
@@ -989,7 +992,7 @@ export async function openSunGate(
       if (!boss && age > 3.1) pos.y = -Math.min(6, (age - 3.1) * 2)
       a.update(frozen ? dt * 0.09 : dt)
       if (d.shock && age < 0.91) {
-        a.root.children[0].rotation.z += Math.sin(age * 71) * 0.14 * (1 - age)
+        a.root.children[0].rotation.z += Math.sin(age * 71) * 0.035 * (1 - age)
         for (const m of a.materials) {
           m.emissive.setHex(0x72eaff)
           m.emissiveIntensity = Math.max(0, Math.sin(age * 41)) * 0.64
@@ -1385,6 +1388,7 @@ export async function openSunGate(
           if (e.corona?.visible) e.corona.material.opacity = 0.12 + 0.26 * Math.min(1, u / at)
           if (u >= at && !e.fired) {
             e.fired = true
+            sound.sunCry(a.unit, 'strike')
             e.zone.visible = false
             rumble = boss ? 0.29 : 0.08
             const distance = Math.hypot(player.x - e.zone.position.x, player.z - e.zone.position.z)

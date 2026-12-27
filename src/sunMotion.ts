@@ -152,9 +152,9 @@ export class Ritual {
       if (move === 'Sweep') {
         const lift = smooth(u, 0, 0.33) * (1 - smooth(u, 0.405, 0.565))
         const plant = smooth(u, 0.475, 0.58) * (1 - smooth(u, 0.58, 0.89))
-        this.thigh.rotateX(1.14 * lift)
-        this.knee.rotateX(-1.32 * lift)
-        body.position.x = 0.24 * lift
+        this.thigh.rotateX(.92 * lift)
+        this.knee.rotateX(-1.01 * lift)
+        body.position.x = -0.10 * lift
         body.position.y = -0.12 * plant
         body.rotation.z -= 0.09 * lift
         body.rotation.x += 0.22 * plant
@@ -177,7 +177,8 @@ export class Ritual {
     }
     if (!dead) return
     const fade = smooth(u, 0.25, 0.82)
-    for (const [i, m] of materials.entries()) {
+    for (let i = 0; i < materials.length; i++) {
+      const m = materials[i]
       const delay = i === 0 ? 0.19 : i > 3 ? 0 : 0.1
       const burn = smooth(fade, delay, 0.76 + delay)
       if (burn > 0.001) {

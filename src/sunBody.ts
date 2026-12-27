@@ -1,3 +1,7 @@
+import { sunMantle } from './sunMantle.ts'
+import { fitKilt } from './sunKilt.ts'
+import { sunGrip } from './sunGrip.ts'
+import { SunFall } from './sunFall.ts'
 import { SunCrown, type Mask } from './sunCrown.ts'
 import { Ritual, WeaponArc, contact, locomotionRate } from './sunMotion.ts'
 import * as T from 'three'
@@ -221,6 +225,7 @@ export class SunBody {
   readonly pieces: { mesh: T.Mesh; vel: T.Vector3; age: number; spin: number }[] = []
   readonly materials: T.MeshStandardMaterial[]
   readonly grip: T.Object3D
+  readonly collapse: SunFall
   private ritual: Ritual
   private arc: WeaponArc
   private current?: T.AnimationAction
@@ -235,6 +240,7 @@ export class SunBody {
   readonly role: Role
   readonly unit: SunEnemy
   readonly crown?: SunCrown
+  readonly mantle?: ReturnType<typeof sunMantle>
   constructor(asset: GLTF, unit: SunEnemy) {
     this.unit = unit
     const role = this.role = rigFor(unit)
@@ -244,6 +250,7 @@ export class SunBody {
     this.mesh = mesh
     mesh.frustumCulled = false
     mesh.castShadow = mesh.receiveShadow = true
+    if (role === 'king' && !prepared.has(mesh.geometry)) fitKilt(mesh)
     this.parts = prepared.get(mesh.geometry) ?? partition(mesh)
     prepared.set(mesh.geometry, this.parts)
     this.materials = this.parts.map(() => {
@@ -256,8 +263,10 @@ export class SunBody {
     mesh.material = this.materials
     const get = (name: string) => mesh.skeleton.bones.find((b) => b.name.endsWith(name))!
     if (unit === 'jackal' || unit === 'oracle') this.crown = new SunCrown(unit, get)
+    if (role === 'king') this.mantle = sunMantle(get('Spine2'))
     this.arc = new WeaponArc(get)
     this.ritual = new Ritual(get)
+    this.collapse = new SunFall(unit, get)
     this.hips = get('Hips')
     this.base.copy(this.hips.position)
     this.grip = get('RightHand')
@@ -296,11 +305,12 @@ export class SunBody {
   // The base clip controls balance. Overlay a directional flinch even if a heavy
   // enemy is committed to a swing and must finish its actual attack on time.
   react(force: number, dir: number, fatal: boolean) {
-    this.response = force
+    this.response = fatal ? force * 0.35 : force
     this.impactTime = 0.26
     if (fatal) this.fallDrift.set(Math.sin(dir), 0, Math.cos(dir)).multiplyScalar(Math.abs(force) * 2.8)
   }
   update(dt: number, speed?: number) {
+    this.collapse.reset()
     this.arc.reset()
     this.ritual.reset()
     this.crown?.reset()
@@ -322,6 +332,7 @@ export class SunBody {
     this.ritual.apply(this.role, this.root, this.move, this.progress, dt, this.materials)
     const at = contact(this.unit, this.move)
     this.crown?.pose(this.move, this.progress, at, impulse, dt)
+    if (this.move === 'Fall') this.collapse.apply(this.root.children[0], this.progress, this.step)
     this.arc.sample(this.root, this.blade, this.role, this.move, this.progress, at)
     if (this.move === 'Fall') this.root.position.addScaledVector(this.fallDrift, Math.exp(-5 * this.step) * dt)
     if (
@@ -338,6 +349,7 @@ export class SunBody {
       const floor = this.role === 'king' ? 0.33 : this.role === 'cult' ? 0.068 : 0.12
       this.loose = { start, end, floor, age: 0, speed: 0.42 }
     }
+    if (this.role === 'king') sunGrip(this.mesh.skeleton, this.grip, this.blade.parent === this.grip, dt)
     if (this.loose) {
       const p = this.loose
       p.age += dt
@@ -400,6 +412,8 @@ export class SunBody {
   }
   dispose() {
     this.crown?.dispose()
+    this.mantle?.geometry.dispose()
+    this.mantle?.material.dispose()
     this.ritual.dispose()
     this.mesh.skeleton.dispose()
     this.mixer.stopAllAction()

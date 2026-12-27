@@ -69,6 +69,7 @@ export function sunKit(kit: CombatOptions) {
     Math.min(61, Math.max(41, (0.55 * spec.damage * spec.pellets) / spec.cadence)) * spec.cadence * bonus(gun)
   return {
     gun,
+    round: loaded ?? 'standard',
     period,
     element,
     blade: kit.bladeElement ?? 'physical',
