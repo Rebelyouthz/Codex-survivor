@@ -80,13 +80,22 @@
   gap: 26px;
   pointer-events: none;
 }
-/* In a low window the badges stand aside, so that they never cover Liv. */
-@media (max-height: 720px) and (min-width: 860px) {
-  #feat-dock {
-    left: calc(50% + 196px);
-    bottom: calc(24px + env(safe-area-inset-bottom));
-    gap: 20px;
+/* Keyboard / pad indicators belong to the outer edge, well off the sight line. */
+@media (orientation: landscape) {
+  #hud #feat-dock {
+    inset: auto 10px calc(100% + 16px) auto;
     transform: none;
+    gap: 20px;
+  }
+}
+@media (orientation: landscape) and (max-height: 610px) {
+  #hud #feat-dock {
+    inset: auto auto 12px calc(100% + 17px);
+    gap: 15px;
+  }
+  #feat-dock .feat-plate {
+    width: clamp(32px, 5.6vw, 48px);
+    height: clamp(32px, 5.6vw, 48px);
   }
 }
 .feat-plate {
@@ -124,13 +133,6 @@
 .using-pad .feat-plate kbd::after {
   content: attr(data-pad);
   font-size: 11px;
-}
-@media (orientation: landscape) and (max-height: 550px) {
-  .touch-actions button[data-action='rite'],
-  .touch-actions button[data-action='relic'],
-  .touch-actions button[data-action='call'] {
-    --feat: var(--action);
-  }
 }
 /* A tint at the edges of the picture while a great power lasts. */
 #feat-veil {

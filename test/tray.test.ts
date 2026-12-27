@@ -6,7 +6,7 @@ import { CARDS, CombatSim, EXTRAS, MANUALS, SYNERGIES, VAULT, type CardClock } f
 import { levelAt } from '../src/progression.ts'
 import { recallLine, recallMarkup, recallScore, xpGauge } from '../src/recall.ts'
 import { lootIcon } from '../src/rewards.ts'
-import { countdown, trayEntries } from '../src/tray.ts'
+import { countdown, trayEntries, trayLayout, type TrayEntry } from '../src/tray.ts'
 
 const idle = { moveX: 0, moveY: 0, aimX: 1, aimY: 0, attack: false, special: false, dash: false }
 const clock = (): CardClock => ({ phase: 'steady', left: 0, total: 1 })
@@ -118,4 +118,25 @@ test('the simulation remembers what landed the last blow', () => {
   }
   assert.equal(sim.status, 'dead')
   assert.notEqual(sim.fallenTo, '')
+})
+
+test('rotating a veteran loadout retains all independent clocks and accounts for every overflow item', () => {
+  const weapons = ['katana', 'pistol', 'shotgun', 'smg', 'rifle', 'rocket', 'storm', 'sun', 'flame', 'lantern', 'nailer']
+  const powers = ['meteor', 'aura', 'quake', 'lightning', 'orbit', 'waterfall']
+  const cards = [...weapons, 'dash', ...powers, ...Array.from({ length: 60 }, (_, i) => 'passive-' + i)]
+  const entries = cards.map((id): TrayEntry => ({
+    id, icon: id, title: id, tint: '#fff', rank: 1,
+    kind: powers.includes(id) ? 'auto' : id.startsWith('passive-') ? 'passive' : 'manual',
+  }))
+  for (const width of [364, 520, 245, 400, 800, 1320, 2250, 364]) {
+    const { size, hidden } = trayLayout(entries, 'nailer', width, 32, 20)
+    for (const key of ['nailer', 'dash', ...powers]) assert.ok(!hidden.has(key), key + ' visible at ' + width)
+    const shown = entries.filter(e => !hidden.has(e.id))
+    const passive = shown.filter(e => e.kind === 'passive').length
+    const used = (shown.length - passive) * (size + 6) + (passive ? 7 + passive * 25 : 0) + (hidden.size ? 42 : 0)
+    assert.ok(used <= width, used + ' does not fit at ' + width)
+    assert.equal(shown.length + hidden.size, entries.length)
+    if (width >= 800) assert.ok(weapons.every(id => !hidden.has(id)))
+    if (width >= 2250) assert.equal(hidden.size, 0)
+  }
 })

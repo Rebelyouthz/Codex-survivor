@@ -394,10 +394,36 @@
 .one-hand .touch-actions button[data-action='interact'] {
   --y: 0px;
 }
+/* In a shallow viewport the upper badges line up next to their neighbours,
+   leaving the map and objectives above the sticks and the vitals between. */
 @media (orientation: landscape) and (max-height: 610px) {
   .touch-controls {
-    --diam: clamp(76px, 25vh, 100px);
-    --action: clamp(44px, 12.6vh, 52px);
     --lift: max(14px, calc(env(safe-area-inset-bottom) + 4px));
+    --diam: clamp(72px, min(21dvh, 10vw), 88px);
+    --action: clamp(44px, min(11.6dvh, 5.7vw), 48px);
+    --feat: var(--action);
+  }
+  .touch-actions button[data-action='call'] {
+    --x: calc(var(--feat) + 14px);
+    --y: calc(-1 * (var(--r) + 5px));
+  }
+  .touch-actions button[data-action='swap'] {
+    --x: var(--r);
+    --y: 0px;
+  }
+  .touch-actions button[data-action='rite'] {
+    --x: calc(-1 * (var(--diag) + 2 * var(--action) + 20px));
+    --y: calc(-1 * (var(--r) + 5px));
+  }
+}
+
+@media (orientation: portrait) and (max-height: 650px) {
+  .touch-controls {
+    --diam: 78px;
+    --action: 44px;
+    --lift: calc(78px + env(safe-area-inset-bottom));
+  }
+  .touch-actions button[data-action='reload'] {
+    --y: calc(-1 * var(--diag));
   }
 }

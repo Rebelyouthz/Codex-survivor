@@ -147,6 +147,29 @@ export function trayEntries(sim: CombatSim, touch: boolean): TrayEntry[] {
   return entries
 }
 
+/** Keep the equipped weapon, dash and automatic timers on screen. Weapons in
+ * the pack have no independent cooldown. The pause report lists every card. */
+export function trayLayout(entries: readonly TrayEntry[], current: string, width: number, size: number, mini: number) {
+  const weapons = entries.filter(e => e.kind === 'manual' && e.id !== current && e.id !== 'dash')
+  const passives = entries.filter(e => e.kind === 'passive')
+  const tools = entries.length - passives.length
+  // Six pixels between tools, twelve between groups. Reserve the count only
+  // when something actually needs to move into the report.
+  const groups = entries.some(e => e.kind === 'auto') ? 6 : 0
+  const room = width - groups + 6
+  const gap = 6, floor = 24
+  const passiveWidth = passives.length ? passives.length * (mini + 5) + 7 : 0
+  const full = Math.floor((room - passiveWidth) / tools) - gap
+  if (full >= floor) return { size: Math.min(size, full), hidden: new Set<string>() }
+  const compact = room - 42
+  const essential = tools - weapons.length
+  const count = Math.max(essential, Math.min(tools, Math.floor(compact / (floor + gap))))
+  size = Math.max(16, Math.min(size, Math.floor(compact / count) - gap))
+  const show = Math.max(0, Math.floor((compact - count * (size + gap) - 7) / (mini + 5)))
+  const hidden = new Set([...weapons.slice(count - essential), ...passives.slice(show)].map(e => e.id))
+  return { size, hidden }
+}
+
 const hundredths = Array.from({ length: 200 }, (_, i) => (i / 100).toFixed(2))
 /** Whole seconds down to 2, then hundredths: 3 · 2 · 1.99 · 0.10 · 0.01 · 0. */
 export function countdown(seconds: number): string {
@@ -262,6 +285,7 @@ const TOP = -Math.PI / 2
 const clock: CardClock = { phase: 'steady', left: 0, total: 1 }
 
 export class BuildTray {
+  private readonly more = document.createElement('span')
   private readonly canvas = document.createElement('canvas')
   private readonly pen = this.canvas.getContext('2d')!
   private readonly calm = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -276,6 +300,8 @@ export class BuildTray {
   constructor(root: HTMLElement, touch: boolean) {
     this.root = root
     this.touch = touch
+    this.more.className = 'tray-more'
+    this.more.hidden = true
     this.canvas.className = 'tray-dials'
     this.canvas.setAttribute('aria-hidden', 'true')
     new ResizeObserver(() => (this.measured = false)).observe(root)
@@ -323,7 +349,7 @@ export class BuildTray {
     })
     this.slots = entries.map((entry) => this.built.get(entry.id)!)
     this.built.clear()
-    this.root.replaceChildren(...groups, this.canvas)
+    this.root.replaceChildren(...groups, this.more, this.canvas)
     this.show()
   }
   private readonly built = new Map<string, Slot>()
@@ -398,9 +424,25 @@ export class BuildTray {
     return element
   }
 
-  private measure() {
+  private measure(current: string) {
+    const widthAvailable = this.root.clientWidth
+    if (!widthAvailable) return
+    const style = getComputedStyle(this.root)
+    const { size, hidden } = trayLayout(
+      this.slots, current, widthAvailable - 6,
+      parseFloat(style.getPropertyValue('--slot')), parseFloat(style.getPropertyValue('--mini')),
+    )
+    this.root.style.setProperty('--fitted', size + 'px')
+    for (const slot of this.slots) slot.element.hidden = hidden.has(slot.id)
+    for (const group of this.root.querySelectorAll<HTMLElement>('.tray-group'))
+      group.hidden = !group.querySelector('.tray-slot:not([hidden])')
+    const extra = hidden.size
+    this.more.hidden = extra === 0
+    if (extra) {
+      this.more.textContent = '+' + extra
+      this.more.title = extra + ' more · Pause to see the full build'
+    }
     const box = this.root.getBoundingClientRect()
-    if (!box.width) return
     const scale = Math.min(2, window.devicePixelRatio || 1)
     const width = Math.ceil((box.width + 2 * BLEED) * scale),
       height = Math.ceil((box.height + 2 * BLEED) * scale)
@@ -411,8 +453,9 @@ export class BuildTray {
       this.canvas.style.height = box.height + 2 * BLEED + 'px'
     }
     this.pen.setTransform(scale, 0, 0, scale, BLEED * scale, BLEED * scale)
-    const family = getComputedStyle(this.root).getPropertyValue('--mono') || 'monospace'
+    const family = style.getPropertyValue('--mono') || 'monospace'
     for (const slot of this.slots) {
+      if (slot.element.hidden) continue
       const place = slot.element.getBoundingClientRect()
       slot.radius = slot.element.offsetWidth / 2
       slot.large = this.sheetFor(Math.max(9, Math.round(slot.radius * 1.02)), family, scale)
@@ -430,13 +473,14 @@ export class BuildTray {
   /** Turn the dials. Runs on every drawn frame; reads the exact simulation clocks. */
   draw(sim: CombatSim, delta: number) {
     if (this.root.hidden || !this.slots.length) return
-    if (!this.measured) this.measure()
+    if (!this.measured) this.measure(sim.currentWeapon)
     if (!this.measured) return
     const pen = this.pen
     if (!this.clean) pen.clearRect(-BLEED, -BLEED, this.width + 2 * BLEED, this.height + 2 * BLEED)
     this.clean = true
     for (let i = 0; i < this.slots.length; i++) {
       const slot = this.slots[i]
+      if (slot.element.hidden) continue
       sim.readClock(slot.id, clock)
       const waiting = clock.phase === 'wait'
       // Rapid fire would strobe: below half a second the ring turns, but the icon stays lit.

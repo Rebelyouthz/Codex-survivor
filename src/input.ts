@@ -459,6 +459,7 @@ export class GameInput {
     this.clear()
   }
   private onResize = (): void => {
+    this.measureHud()
     for (const stick of [this.moveStick, this.aimStick]) {
       stick.view.settle()
       stick.view.measure()
@@ -536,11 +537,33 @@ export class GameInput {
     const half = view.size / 2
     const box = this.box
     // It may lean a little further out than it rests, and in as far as the other hand leaves room.
-    box.left = stick === this.moveStick ? view.rest.x - half - 8 : 8
-    box.right = stick === this.aimStick ? view.rest.x + half + 8 : window.innerWidth - 8
+    const moving = stick === this.moveStick
+    box.left = moving ? view.rest.x - half - 8 : this.aimEdge
+    box.right = moving ? this.moveEdge : view.rest.x + half + 8
+    box.top = moving ? this.moveTop : this.aimTop
     box.bottom = view.rest.y + half + 8
     view.glide(roam(this.place, thumb.base, view.rest, view.discs, other.view.discs, other.view.stand, box), dt)
   }
+  // Read only at touch-down or rotation. The visual clusters stop at the
+  // edges of the HUD, while the actual thumb can keep steering and swiping.
+  private moveEdge = Infinity
+  private aimEdge = 8
+  private moveTop = 104
+  private aimTop = 104
+  private measureHud() {
+    this.moveEdge = window.innerWidth - 8
+    this.aimEdge = 8
+    this.moveTop = this.aimTop = 104
+    if (window.innerHeight > 610 || window.innerWidth <= window.innerHeight) return
+    const footer = document.querySelector?.('#hud[data-screen="run"] .hud-bottom')?.getBoundingClientRect()
+    if (!footer?.width) return
+    this.moveEdge = footer.left - 6
+    this.aimEdge = footer.right + 4
+    const bottom = (selector: string) => document.querySelector(selector)?.getBoundingClientRect().bottom ?? 0
+    this.moveTop = Math.max(104, bottom('#echo-track') + 6, bottom('.hud-objective') + 6)
+    this.aimTop = Math.max(104, bottom('.hud-score') + 22, bottom('#carry') + 6)
+  }
+
   private readonly place: Vector = { x: 0, y: 0 }
   private readonly box: Box = { left: 0, right: 0, top: 104, bottom: 0 }
 
@@ -617,6 +640,7 @@ export class GameInput {
   private touchDown(event: PointerEvent): void {
     const { innerWidth: width, innerHeight: height } = window
     const { clientX: x, clientY: y } = event
+    this.measureHud()
     this.moveStick.view.measure()
     this.aimStick.view.measure()
     // With one hand to play there is no aiming stick, and the other has the glass almost to itself.
