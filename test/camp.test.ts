@@ -1,24 +1,33 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { PLOTS, doorstep, keepOut, SPAWN, RELIQUARY_SPOT } from '../src/campLayout.ts'
+import { PLOTS, doorstep, keepOut, SPAWN, RELIQUARY_SPOT, SKILL_SPOT, WEST_GATE, CAMP_PATHS } from '../src/campLayout.ts'
+import { pathDistance } from '../src/routeView.ts'
+import { bridgeHeight } from '../src/campBrook.ts'
 import { sites } from '../src/field.ts'
 import { GEAR, weaponBonuses } from '../src/equipment.ts'
 import { Progression, LEVELS_PER_TIER } from '../src/progression.ts'
 import { rewardsSince } from '../src/story.ts'
 
-test('the houses ring the fire with their doors turned to it, and no two overlap', () => {
+test('rotated foundations stay separate and every interaction sits in front of its own building', () => {
   const names = Object.keys(PLOTS) as (keyof typeof PLOTS)[]
   for (const name of names) {
     const [x, z] = doorstep(name)
     const plot = PLOTS[name]
-    // The doorstep lies between the house and the fire.
-    assert.ok(Math.hypot(x, z) < Math.hypot(plot.x, plot.z), name)
+    const c = Math.cos(plot.angle), s = Math.sin(plot.angle)
+    assert.ok(Math.abs((x - plot.x) * c + (z - plot.z) * s) < 1e-8, name)
+    assert.ok(Math.abs((z - plot.z) * c - (x - plot.x) * s - plot.depth / 2 - 0.95) < 1e-8, name)
     assert.deepEqual(sites[name], [x, z])
     for (const other of names) {
       if (other === name) continue
       const o = PLOTS[other]
-      const reach = Math.hypot(plot.width, plot.depth) / 2 + Math.hypot(o.width, o.depth) / 2
-      assert.ok(Math.hypot(plot.x - o.x, plot.z - o.z) > reach * 0.85, name + ' and ' + other)
+      // Two oriented boxes are disjoint if their projections separate on any face normal.
+      const separate = [plot.angle, o.angle].some(angle => [angle, angle + Math.PI / 2].some(axis => {
+        const extent = (p: typeof plot) =>
+          (Math.abs(Math.cos(axis - p.angle)) * p.width + Math.abs(Math.sin(axis - p.angle)) * p.depth) / 2
+        const space = (plot.x - o.x) * Math.cos(axis) + (plot.z - o.z) * Math.sin(axis)
+        return Math.abs(space) > extent(plot) + extent(o)
+      }))
+      assert.ok(separate, name + ' and ' + other)
     }
   }
   assert.deepEqual(sites.hearth, doorstep('hearth'))
@@ -87,17 +96,17 @@ test('the reward screen reports level-ups, implants, fitted parts and unlocked c
   assert.deepEqual(rewardsSince(start, structuredClone(start)), [])
 })
 
-test('every house and the Reliquary can be reached from the capsule before and after construction', () => {
-  for (const stage of [0, 1, 4]) {
+test('all twelve sites are reachable from spawn on a 10 cm grid in every construction phase', () => {
+  for (const stage of [0, 1, 2, 3, 4]) {
     const seen = new Set<number>()
-    const fringe = [[Math.round(SPAWN.x * 4), Math.round(SPAWN.y * 4)]]
-    const key = (x: number, y: number) => x + 120 * y
+    const fringe = [[Math.round(SPAWN.x * 10), Math.round(SPAWN.y * 10)]]
+    const key = (x: number, y: number) => x + 240 * y
     while (fringe.length) {
       const [x, y] = fringe.pop()!
-      if (Math.hypot(x, y) > 46 || seen.has(key(x, y))) continue
-      const probe = { x: x / 4, y: y / 4 }
+      if (Math.hypot(x, y) > 115 || seen.has(key(x, y))) continue
+      const probe = { x: x / 10, y: y / 10 }
       keepOut(probe, () => stage)
-      if (probe.x !== x / 4 || probe.y !== y / 4) continue
+      if (probe.x !== x / 10 || probe.y !== y / 10) continue
       seen.add(key(x, y))
       fringe.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1])
     }
@@ -105,7 +114,34 @@ test('every house and the Reliquary can be reached from the capsule before and a
       ...Object.keys(PLOTS).map((name) => doorstep(name as keyof typeof PLOTS)),
       doorstep('hearth'),
       [RELIQUARY_SPOT.x, RELIQUARY_SPOT.y],
+      [SKILL_SPOT.x, SKILL_SPOT.y],
+      [WEST_GATE.x, WEST_GATE.y],
     ]
-    for (const [x, y] of doors) assert.ok(seen.has(key(Math.round(x * 4), Math.round(y * 4))), [stage, x, y].join(','))
+    for (const [x, y] of doors) assert.ok(seen.has(key(Math.round(x * 10), Math.round(y * 10))), [stage, x, y].join(','))
+  }
+})
+
+test('the 13 surveyed paths stay on worn ground and clear the water and buildings at every stage', () => {
+  assert.equal(CAMP_PATHS.length, 13)
+  for (const [index, path] of CAMP_PATHS.entries()) {
+    let length = 0
+    for (let i = 1; i < path.length; i++) {
+      const [a, b] = path[i - 1], [c, d] = path[i]
+      length += Math.hypot(c - a, d - b)
+      let height = bridgeHeight(a, b)
+      for (let n = 0; n <= 200; n++) {
+        const x = a + (c - a) * n / 200, y = b + (d - b) * n / 200
+        assert.ok(pathDistance(x, y, true) < 1e-8)
+        const next = bridgeHeight(x, y)
+        assert.ok(Math.abs(next - height) < 0.02)
+        height = next
+        for (let stage = 0; stage <= 4; stage++) {
+          const p = { x, y }
+          keepOut(p, () => stage)
+          assert.ok(Math.hypot(p.x - x, p.y - y) < 1e-8, [index, stage, x, y].join(','))
+        }
+      }
+    }
+    if (index === 0) assert.ok(Math.abs(length - 8.637) < 0.001)
   }
 })

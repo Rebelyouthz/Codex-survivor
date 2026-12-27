@@ -1,5 +1,5 @@
 import type { SurveyCover } from './world.ts'
-import { PLOTS } from './campLayout.ts'
+import { CAMP_PATHS, PLOTS, SKILL_SPOT, RELIQUARY_SPOT } from './campLayout.ts'
 import { recipeRoute } from './recipeRoute.ts'
 import type { ItemKind } from './progression.ts'
 import { gate, seals } from './paths.ts'
@@ -53,6 +53,8 @@ export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue
   for (const c of sim.caches) if (c.phase === sim.phase && c.openedAt < 0) add(c, 'chest', 'Cache')
   for (const a of sim.altars) if (a.phase === sim.phase && a.state === 'waiting') add(a, 'altar', 'Trial')
   if (sim.perimeter) {
+    add(SKILL_SPOT, 'home', 'Memory Weave')
+    add(RELIQUARY_SPOT, 'home', 'Reliquary')
     for (const n of field.nodes) if (!isResource(n)) add(n, 'home', BUILDINGS[n.kind as Building].label)
   }
   if (sim.guardian?.foe?.active && sim.guardian.mode !== 'dead') add(sim.guardian.foe, 'boss', 'Ringbreaker')
@@ -225,10 +227,19 @@ export function drawSurvey(
       }
     }
     if (sim.perimeter) {
+      ctx.beginPath()
+      for (const path of CAMP_PATHS) {
+        ctx.moveTo(cx + path[0][0] * scale, cy + path[0][1] * scale)
+        for (let i = 1; i < path.length; i++) ctx.lineTo(cx + path[i][0] * scale, cy + path[i][1] * scale)
+      }
+      ctx.strokeStyle = '#d4bb8499'
+      ctx.lineWidth = Math.max(u, scale * 0.48)
+      ctx.stroke()
+      ctx.lineWidth = u
       for (const plot of Object.values(PLOTS)) {
         ctx.save()
         ctx.translate(cx + plot.x * scale, cy + plot.z * scale)
-        ctx.rotate(-plot.angle)
+        ctx.rotate(plot.angle)
         ctx.fillStyle = '#d5bc7944'
         ctx.strokeStyle = '#d5bc7999'
         ctx.beginPath()

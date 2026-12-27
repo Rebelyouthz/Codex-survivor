@@ -1,4 +1,6 @@
-import { BRIDGES, CAPSULE, keepOut, MILL, RELIQUARY } from './campLayout.ts'
+export { bridgeHeight } from './campBrook.ts'
+import { nearBrook } from './campBrook.ts'
+import { BRIDGES, CAPSULE, keepOut, MILL, RELIQUARY, PLOTS, plotPoint } from './campLayout.ts'
 
 // Test the completed village so an animal never has to move as a building appears.
 export function meadow(x: number, y: number) {
@@ -8,7 +10,7 @@ export function meadow(x: number, y: number) {
     Math.hypot(x - RELIQUARY.x, y - RELIQUARY.z) < 1.25
   )
     return false
-  if (Math.abs(y - MILL.z) < 1.14 && !BRIDGES.some((b) => Math.abs(x - b) < 0.27)) return false
+  if (nearBrook(x, y, 0.32) && !BRIDGES.some((b) => Math.abs(x - b) < 0.27)) return false
   const p = { x, y }
   keepOut(p, () => 3)
   return p.x === x && p.y === y
@@ -16,7 +18,7 @@ export function meadow(x: number, y: number) {
 
 export type Stop = readonly [number, number]
 const candidates: Stop[] = [
-  [-4.7, 3.8],
+  plotPoint(PLOTS.hatchery, -0.68, PLOTS.hatchery.depth / 2 + 0.95),
   [-2, 3.8],
   [0.8, 4.7],
   [2.5, 2.1],
@@ -32,7 +34,6 @@ const candidates: Stop[] = [
   [0.3, -1.87],
   [-3.6, -5.7],
   [-0.7, -5.8],
-  [1.9, -5.7],
   [0.6, -6.3],
   ...BRIDGES.flatMap(
     (x) =>
@@ -50,12 +51,6 @@ export function safeTrail(a: Stop, b: Stop) {
   return true
 }
 export const trails = pasture.map((a) => pasture.flatMap((b, i) => (safeTrail(a, b) ? [i] : [])))
-export function bridgeHeight(x: number, y: number) {
-  return BRIDGES.some((b) => Math.abs(x - b) < 0.36)
-    ? Math.max(0, Math.min(0.086, (1.28 - Math.abs(y - MILL.z)) * 0.42))
-    : 0
-}
-
 // Costs depend only on the finished village. Never search the terrain every frame.
 const distance = pasture.map(([x, y], i) =>
   pasture.map(([u, v], j) => (i === j ? 0 : trails[i].includes(j) ? Math.hypot(x - u, y - v) : Infinity)),

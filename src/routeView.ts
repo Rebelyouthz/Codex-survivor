@@ -1,4 +1,5 @@
-import { RELIQUARY, PLOTS, doorstep, MILL, BRIDGES } from './campLayout.ts'
+import { BROOK, FALL, bankZ, deckWidth, deckLength } from './campBrook.ts'
+import { RELIQUARY, CAMP_PATHS, TRADE_POST, SPAWN, CAPSULE, MILL, BRIDGES } from './campLayout.ts'
 import { lamp } from './lanterns.ts'
 import { redKnot, KNOT_TIP } from './redKnot.ts'
 import { ReliquaryView } from './machineView.ts'
@@ -13,7 +14,7 @@ export const TRAIL = {
   blade: { x: -3, y: 21 },
   stone: { x: 0, y: 0 },
 } as const
-export const TRADE_POST = { x: -16, y: -6 } as const
+export { TRADE_POST }
 export type TrailBeat = keyof typeof TRAIL | 'off'
 const { capsule, antenna, blade } = TRAIL
 const { smoothstep, lerp } = THREE.MathUtils
@@ -27,27 +28,24 @@ export function trailX(z: number) {
 }
 
 // The same paths wear the soil and clear the grass underfoot.
-const lanes = Object.keys(PLOTS).map(name => {
-  const [x,z] = doorstep(name as keyof typeof PLOTS)
-  const length = Math.hypot(x,z)
-  return { x:x/length, z:z/length, length }
-})
+const lanes = CAMP_PATHS.flatMap((path) =>
+  path.slice(1).map(([x, z], i) => {
+    const [a, b] = path[i]
+    const length = Math.hypot(x - a, z - b)
+    return { a, b, dx: (x - a) / length, dz: (z - b) / length, length }
+  }),
+)
 export function pathDistance(x: number, z: number, camp: boolean) {
   const r = Math.hypot(x, z)
   if (!camp) return Math.min(Math.abs(x - trailX(z)) + Math.max(0, -z, z - 46), Math.abs(r - 8.6) + 0.6)
-  let lane = 20
-  if (r < CAMP_RADIUS) for (const dir of lanes) {
-    const along = x*dir.x + z*dir.z
-    if (along < 0 || along > dir.length+1) continue
-    const bend = .34 * Math.sin(Math.PI*along/dir.length)
-    lane = Math.min(lane, Math.abs(x*dir.z - z*dir.x + bend))
+  // The landing strip meets the south path at Liv's starting position.
+  let distance2 = (x - SPAWN.x) ** 2 + (z - Math.max(SPAWN.y, Math.min(CAPSULE.z, z))) ** 2
+  if (r < 20) for (const { a, b, dx, dz, length } of lanes) {
+    const u = x - a, v = z - b
+    const t = Math.max(0, Math.min(length, dx * u + dz * v))
+    distance2 = Math.min(distance2, (u - t * dx) ** 2 + (v - t * dz) ** 2)
   }
-  return Math.min(
-    Math.abs(x + Math.sin(z * 0.31) * 1.4) + 0.25,
-    Math.abs(z - x * (TRADE_POST.y / TRADE_POST.x) - Math.sin(x * 0.46) * 0.46),
-    Math.abs(r - 18.9 + Math.sin((x + z) * 0.5) * 0.9) + 0.5,
-    lane + .47,
-  )
+  return Math.min(Math.sqrt(distance2), Math.abs(r - 18.9 + Math.sin((x + z) * 0.5) * 0.9) + 0.5)
 }
 
 type Shape = 'box' | 'rock' | 'pebble' | 'post' | 'spark' | 'lamp'
@@ -101,7 +99,8 @@ class Props {
       const lit = kind !== 'lamp' && kind !== 'spark'
       const mesh = new THREE.InstancedMesh(
         geometry,
-        kind === 'rock' || kind === 'pebble' ? stone : lit ? matte : light,
+        kind === 'rock' && name === 'mill-banks' ? wetSlate() :
+          kind === 'rock' || kind === 'pebble' ? stone : lit ? matte : light,
         parts.length,
       )
       for (let i = 0; i < parts.length; i++) {
@@ -438,41 +437,93 @@ function millWheel() {
   return wheel
 }
 
+function wetSlate() {
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.24, vertexColors: true, metalness: 0.11 })
+  material.userData.wears = { map: 'rock', span: 1.15, settles: false } satisfies Dress
+  return material
+}
+
 function millBanks() {
   const p = new Props()
+  // Thicker stringers and paired bronze studs flank the clear strip for the names.
   for (const x of BRIDGES) {
-    for(let i=-5;i<=5;i++)
-      p.add('box',i%3===0 ? 0x996740 : 0x83532d,x,.045,(MILL.z+i*.204),1.46+.055*Math.cos(i*13),.082,.193)
-    for(const side of [-1,1]) {
-      const px=x+.7*side
-      p.add('box',0x674228,px,.11,MILL.z,.075,.09,2.4)
-      for (const end of [-1,1]) {
-        const z=MILL.z+end
-        p.add('post',0x563320,px,.21,z,.138,.52,.138)
-        p.add('post',bronze,px,.42,z,.156,.065,.156)
-        p.add('lamp',0xffca70,px,.51,z,.096,.116,.096)
+    const main = x === BRIDGES[1]
+    const w = deckWidth(x), length = deckLength(x)
+    const boards = main ? 14 : 12, step = length / boards
+    for (let i = 0; i < boards; i++) {
+      const z = MILL.z - length / 2 + (i + 0.5) * step
+      p.add('box', [0x996740, 0x865330, 0x99613a, 0x895934][i % 4], x, 0.045, z, w, 0.082, step - 0.008)
+      for (const side of [-1, 1]) {
+        p.add('post', bronze, x + side * (w / 2 - 0.19), 0.088, z, 0.048, 0.012, 0.048)
+      }
+    }
+    for (const side of [-1, 1]) {
+      const px = x + (w / 2 - 0.054) * side
+      p.add('box', 0x54311f, px, 0.081, MILL.z, 0.094, 0.16, length)
+      if (main) {
+        p.add('box', 0x9e6335, px, 0.46, MILL.z, 0.082, 0.082, length - 0.32)
+        p.add('post', 0x472922, px, 0.31, MILL.z, 0.11, 0.42, 0.11)
+      }
+      for (const end of [-1, 1]) {
+        const z = MILL.z + end * (length / 2 - 0.16)
+        const top = main ? 0.63 : 0.42
+        p.add('post', 0x563320, px, top / 2, z, 0.158, top + 0.1, 0.158)
+        p.add('post', bronze, px, top, z, 0.176, 0.065, 0.176)
+        p.add('lamp', 0xffca70, px, top + 0.1, z, 0.096, 0.14, 0.096)
+        p.add('post', 0x513328, px, top + 0.18, z, 0.176, 0.044, 0.176)
       }
     }
   }
-  for(let i=0;i<50;i++) {
-    const x=-4.15+i*.226
-    if (BRIDGES.some(b=>Math.abs(x-b)<.81)) continue
-    for(const side of [-1,1]) {
-      const width=.85*Math.sqrt(Math.max(0,1-((x-1.42)/5.7)**2))
-      const z=MILL.z+side*(width+.061*Math.cos(i*4.2))
-      p.add('pebble', i%3===1?0x615d49:0x9b9479,x,.035,z,.31,.15,.25,i)
+  // Two fixed trestles carry the axle across the mill race.
+  for (const side of [-1, 1]) {
+    const z = MILL.z + side * 0.53
+    for (const leg of [-1, 1])
+      p.add('box', 0x61442d, MILL.x + leg * 0.21, 0.38, z, 0.12, 1.06, 0.14, 0, leg * 0.45)
+    p.add('box', 0x955d3d, MILL.x, 0.71, z, 0.62, 0.105, 0.18)
+    p.add('box', bronze, MILL.x, 0.86, z, 0.29, 0.22, 0.135)
+  }
+  // Stacked slate surrounding a recessed spring. The spillway meets the top slab.
+  const ledges = [
+    [0, 0.78, -0.41, 1.94, 1.9, 1.04],
+    [-0.12, 1.69, -0.42, 1.57, 0.87, 0.97],
+    [0, 2.01, -0.31, 1.5, 0.25, 0.81],
+    [-0.71, 1.16, -0.32, 0.64, 2.61, 0.86],
+    [0.72, 0.91, -0.22, 0.55, 2.13, 0.73],
+    [-0.86, 0.38, 0.2, 0.81, 1.12, 0.89],
+    [0.84, 0.29, 0.29, 0.53, 0.78, 0.77],
+    [-0.48, 0.09, 0.46, 0.43, 0.36, 0.56],
+  ]
+  for (const [i, [dx, y, dz, w, h, d]] of ledges.entries())
+    p.add('rock', [0x344c50, 0x425052, 0x536568, 0x50605b][i % 4], FALL.x + dx, y, FALL.z + dz, w, h, d, 0.19 * Math.sin(i * 5))
+
+  for (let i = 0; i <= 63; i++) {
+    const x = BROOK.west + i * (BROOK.east - BROOK.west) / 63
+    if (BRIDGES.some(b => Math.abs(x - b) < deckWidth(b) / 2 + 0.085)) continue
+    for (const side of [-1, 1]) {
+      const z = bankZ(x, side)
+      const size = 0.24 + 0.1 * Math.sin(i * 1.9 + side)
+      p.add('pebble', [0x4f5654, 0x6a7364, 0x8c816a][i % 3], x, 0.032, z, size, size * 0.63, size * 0.91, i)
+      if ((i + side) % 4 === 0) {
+        for (let j = -2; j <= 2; j++) {
+          const h = 0.28 + 0.15 * Math.cos(i * 3 + j)
+          p.add('box', j % 2 ? 0x677738 : 0x949c4e, x + j * 0.047, h / 2, z - side * 0.06, 0.036, h, 0.022, i, -j * 0.21)
+        }
+      }
     }
   }
-  // Low flagstones follow the same bends used for the soil and grass.
-  // Stop before each bridge and leave the fire pit free.
-  for (const dir of lanes) {
-    for (let i=0, step=dir.length;step>2.05;i++,step-=.53) {
-      const bend = .34 * Math.sin(Math.PI*step/dir.length) + .09 * (i%2 ? 1 : -1)
-      const x=step*dir.x-bend*dir.z, z=step*dir.z+bend*dir.x
-      if (x>-4.55 && x<7.4 && Math.abs(z-MILL.z)<1.25) continue
-      const yaw = Math.atan2(dir.x, dir.z)+.22*Math.sin(i*7)
-      p.add('pebble', [0x9d8b72,0x908168,0xa6977a][i%3],x,.013,z,.69,.077,.48,yaw)
-      if (i%2===0) p.add('pebble',0x796b5c,x+.39*dir.z,.014,z-.39*dir.x,.21,.066,.24,yaw)
+  // Midpoints space the stones through bends without doubling up at junctions.
+  let stone = 0
+  for (const { a, b, dx, dz, length } of lanes) {
+    const count = Math.round(length / 0.56)
+    for (let i = 0; i < count; i++) {
+      const t = ((i + 0.5) * length) / count
+      const offset = stone % 2 ? 0.063 : -0.063
+      const x = a + t * dx + offset * dz, z = b + t * dz - offset * dx
+      if (Math.hypot(x, z) < 1.77 || (x > BROOK.west && x < BROOK.east && Math.abs(z - MILL.z) < 1.51)) continue
+      const yaw = Math.atan2(dx, dz) + 0.19 * Math.sin(stone * 7)
+      const size = 0.58 + 0.08 * Math.cos(stone * 3.78)
+      p.add('pebble', [0xa9997b, 0x998365, 0xb19d80][stone % 3], x, 0.013, z, size, 0.077, 0.46, yaw)
+      if (stone++ % 2 === 0) p.add('pebble', 0x796b5c, x + 0.37 * dz, 0.014, z - 0.37 * dx, 0.21, 0.066, 0.24, yaw)
     }
   }
   return p.build('mill-banks')

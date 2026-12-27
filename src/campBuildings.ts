@@ -748,6 +748,16 @@ function forge(k: Kit, w: number, d: number) {
     k.box(C.beam, 0, post + 0.24 + (d / 2) * Math.tan(0.5) + 0.22, 0, w * 0.5, 0.22, 0.5)
   }
   if (k.stage(4)) {
+    // Oak flume feeding the wheel along the smithy's northern gable.
+    const flume = d / 2 + 0.39
+    for (const side of [-1, 1]) {
+      k.box(C.logDark, -2.18, 0.35, flume + side * 0.17, 1.74, 0.22, 0.07, { rz: 0.09 })
+      k.box(C.beam, -2.18 + side * 0.46, 0.16, flume, 0.12, 0.4, 0.42)
+    }
+    k.box(0x458481, -2.18, 0.373, flume, 1.74, 0.067, 0.29, { rz: 0.09, surface: 'metal' })
+    for (let i = 0; i < 6; i++)
+      k.box(0xa6c9bf, -2.9 + hash(i) * 1.4, 0.343 + 0.126 * hash(i), flume + (hash(i + 8) - 0.5) * 0.17,
+        0.16, 0.011, 0.025, { rz: 0.09 })
     const fx = -w / 2 + 1.05,
       fz = -d / 2 + 0.75
     // Forge hearth of fitted stone with a brick hood and chimney through the roof.
@@ -853,6 +863,12 @@ function shop(k: Kit, w: number, d: number) {
     k.cyl(C.brass, 0, deck + wall + 0.05, d / 2 + 0.1, 0.13, 0.03, 'z', { surface: 'metal', seg: 14 })
   }
   if (k.stage(3)) {
+    // Small chips of pale gravel just beneath the awning.
+    for (let i = 0; i < 30; i++) {
+      const x = (hash(i + 17) - 0.5) * (w - 0.28)
+      k.cyl(i % 2 ? 0xb69b77 : 0x928568, x, -0.02, d / 2 + 0.5 + hash(i) * 0.68,
+        0.036 + hash(i + 39) * 0.061, 0.066, 'y', { seg: 5, ry: i, shadow: false })
+    }
     // The counter across the open front.
     k.box(C.plank, 0, deck + 0.5, d / 2 - 0.45, w - 0.5, 0.9, 0.5)
     k.box(C.beam, 0, deck + 0.98, d / 2 - 0.45, w - 0.4, 0.07, 0.62)
@@ -996,7 +1012,12 @@ function storage(k: Kit, w: number, d: number) {
       for (const z of [-d / 2 + 0.2, 0, d / 2 - 0.2]) k.stone(C.stone, x, 0.12, z, 0.34, 0.24, 0.34)
     for (const x of [-w / 2 + 0.2, w / 2 - 0.2]) k.box(C.beam, x, deck - 0.1, 0, 0.16, 0.14, d)
     floor(k, w, d, deck - 0.01, C.plank, 9)
-    k.box(C.plank, 0, 0.16, d / 2 + 0.45, 1.5, 0.06, 0.9, { rx: 0.18 })
+    k.box(C.plank, 0, 0.16, d / 2 + 0.45, 1.5, 0.06, 0.9, { rx: 0.29 })
+    // Twin cart tracks spreading slightly as they leave the ramp.
+    for (const side of [-1, 1])
+      for (let i = 0; i < 5; i++)
+        k.box(i % 2 ? 0x755338 : 0x65462f, side * (0.46 + i * 0.016) + i * 0.031, -0.014,
+          d / 2 + 1 + i * 0.196, 0.097, 0.053, 0.185, { ry: 0.16, shadow: false })
   }
   const wall = 2.0
   const barn = 0x7a3a2a
@@ -1041,11 +1062,11 @@ function storage(k: Kit, w: number, d: number) {
         const f = (i + 0.5) / 4
         const px = s * (half - bx * f) + s * Math.sin(lower) * 0.05,
           py = top + lowRise * f + Math.cos(lower) * 0.05
-        k.box(i % 2 ? 0x5a4c42 : 0x4d4139, px, py, 0, len1 / 4 + 0.05, 0.04, d + 0.42, { rz: -s * lower })
+        k.box(i % 2 ? 0x984532 : 0x803424, px, py, 0, len1 / 4 + 0.05, 0.04, d + 0.42, { rz: -s * lower })
       }
       const len2 = (half - bx) / Math.cos(upper)
       const upRise = (half - bx) * Math.tan(upper)
-      k.box(0x554840, s * ((half - bx) / 2), top + lowRise + upRise / 2, 0, len2 + 0.04, 0.08, d + 0.4, {
+      k.box(0x91412f, s * ((half - bx) / 2), top + lowRise + upRise / 2, 0, len2 + 0.04, 0.08, d + 0.4, {
         rz: -s * upper,
       })
       for (let i = 0; i < 3; i++)
@@ -1344,6 +1365,18 @@ function clinic(k: Kit, w: number, d: number) {
     k.box(0xd4b84a, 1.55, slab + 1.0, d / 2 + 0.09, 1.0, 0.1, 0.01)
   }
   if (k.stage(3)) {
+    // A reclaimed steel planter with flowering medicinal herbs beside the slide rail.
+    const bed = d / 2 + 0.24
+    k.box(0x475f60, 1.52, 0.14, bed, 0.83, 0.28, 0.39, { surface: 'metal' })
+    k.box(0x422c23, 1.52, 0.285, bed, 0.76, 0.025, 0.33)
+    for (let i = 0; i < 9; i++) {
+      const x = 1.19 + i * 0.082, z = bed + 0.081 * (i % 2 ? -1 : 1)
+      const h = 0.13 + hash(i + 42) * 0.26
+      for (const side of [-1, 1])
+        k.box(side === 1 ? 0x789641 : 0x55713c, x + side * 0.03, 0.27 + h * 0.42, z,
+          0.058, h, 0.05, { rz: -side * 0.42, ry: i })
+      if (i % 2 === 0) k.cyl(i % 3 ? 0xc189be : 0xf3cb69, x, 0.28 + h, z, 0.041, 0.082, 'y', { seg: 5 })
+    }
     // Lit portholes, a glowing cross over the door and the generator.
     for (const [x, z, ry] of [
       [-w / 2 + 0.9, d / 2 + 0.03, 0],

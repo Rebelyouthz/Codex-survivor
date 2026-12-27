@@ -1,4 +1,6 @@
 import type { Building } from './progression.ts'
+import { BRIDGES, keepOnBank } from './campBrook.ts'
+export { BRIDGES, MILL } from './campBrook.ts'
 
 /** Village coordinates, with independently turned doors. Keep plot IDs stable in saves. */
 export type Plot = { x: number; z: number; width: number; depth: number; angle: number }
@@ -6,46 +8,76 @@ function plot(x: number, z: number, degrees: number, width: number, depth: numbe
   return { x, z, width, depth, angle: (degrees * Math.PI) / 180 }
 }
 export const PLOTS: Record<Exclude<Building, 'hearth'>, Plot> = {
-  observatory: plot(-4.6, 8.15, -165, 3.8, 3.8),
-  hatchery: plot(-8.1, 3.45, -121, 3.7, 3.3),
-  shop: plot(-6.25, -0.75, -82, 4, 3.2),
-  home: plot(-6.45, -6.3, -51, 3.9, 3.3),
-  questboard: plot(0.42, -8.97, 7, 3.4, 3),
-  ripperdoc: plot(5.5, -6.94, 43, 4, 3),
-  forge: plot(8.86, -0.68, 87, 4.6, 3.8),
-  stash: plot(4.6, 4.37, 139, 3.3, 3.5),
+  observatory: plot(-3.52, 8.15, -158, 3.8, 3.8),
+  hatchery: plot(-7.82, 4.9, -105, 3.7, 3.3),
+  shop: plot(-7.28, -0.29, -90, 4, 3.2),
+  home: plot(-1.1, -8.55, -4, 3.9, 3.3),
+  questboard: plot(-6.46, -6.8, -23, 3.4, 3),
+  ripperdoc: plot(5.58, -7.12, 26, 4, 3),
+  forge: plot(8.78, 0.2, 88, 4.6, 3.8),
+  stash: plot(6.05, 6.52, 145, 3.3, 3.5),
 }
-export const MILL = { x: 6.54, z: -3.38 }
-export const BRIDGES = [-2.84, 0.26, 3.52] as const
 
-/** Where Liv stands to build or enter: in front of the door, on the side facing the fire. */
+/** Local +z runs out through the front wall, local +x to the right when facing the facade. */
+export function plotPoint(p: Plot, x: number, z: number): [number, number] {
+  const c = Math.cos(p.angle), s = Math.sin(p.angle)
+  return [p.x + c * x - s * z, p.z + s * x + c * z]
+}
+
+/** Keep work sites in the open, 95 cm in front of each facade. */
 export function doorstep(name: Building): [number, number] {
   if (name === 'hearth') return [0, 1.6]
   const p = PLOTS[name]
-  const reach = p.depth / 2 + 0.95
-  return [p.x - Math.sin(p.angle) * reach, p.z + Math.cos(p.angle) * reach]
+  return plotPoint(p, 0, p.depth / 2 + 0.95)
 }
 
-/** The Reliquary stands between Liv's cabin and the mission house, its wheels turned to the fire. */
-const machine = (-22.5 * Math.PI) / 180
-export const RELIQUARY = { x: Math.sin(machine) * 6.7, z: -Math.cos(machine) * 6.7, angle: machine }
-/** Where Liv stands to turn it. */
-export const RELIQUARY_SPOT = { x: Math.sin(machine) * 5.5, y: -Math.cos(machine) * 5.5 }
-
-/** The landing capsule rests on the open south side; Liv wakes between it and the fire. */
+export const RELIQUARY = { x: 3.03, z: 8.36, angle: (160 * Math.PI) / 180 }
+export const RELIQUARY_SPOT = { x: 2.62, y: 7.23 }
+export const SKILL_TREE = { x: BRIDGES[1], z: -7.12 }
+export const SKILL_SPOT = { x: SKILL_TREE.x, y: -5.85, reach: 1.1 }
+export const TRADE_POST = { x: -16, y: -6 } as const
+export const WEST_GATE = { x: -10.4, y: -3.9 }
 export const CAPSULE = { x: -0.15, z: 7.3 }
 export const SPAWN = { x: 0.2, y: 3.4 }
 
+// The Stigar survey, with shared junctions and exact work sites instead of rounded endpoints.
+type Stop = readonly [number, number]
+const start: Stop = [SPAWN.x, SPAWN.y], fire = doorstep('hearth')
+const tree: Stop = [SKILL_SPOT.x, SKILL_SPOT.y]
+const east: Stop = [1.96, 0.21], west: Stop = [-1.84, 0.3]
+const falls: Stop = [-1.54, -1.62], mill: Stop = [2.89, -1.19], fork: Stop = [-5.48, -3.22]
+const nests: Stop = [-1.55, 3.87], store: Stop = [2.1, 3.19]
+export const CAMP_PATHS: readonly (readonly Stop[])[] = [
+  [fire, [1.35, 1.21], east, [tree[0], -1.8], [tree[0], -4.89], tree],
+  [fire, [-1.4, 1.15], west, falls, [BRIDGES[0], -2.05], [BRIDGES[0], -4.89], doorstep('home')],
+  [west, [-3, 0.04], doorstep('shop')],
+  [falls, [-3.72, -1.93], [-4.74, -2.68], fork, doorstep('questboard')],
+  [fork, [-7.55, -3.53], [WEST_GATE.x, WEST_GATE.y], [TRADE_POST.x, TRADE_POST.y]],
+  [east, mill, [4.4, -0.92], doorstep('forge')],
+  [mill, [BRIDGES[2], -1.95], [BRIDGES[2], -4.68], doorstep('ripperdoc')],
+  [start, nests, doorstep('observatory')],
+  [nests, [-3.4, 3.6], doorstep('hatchery')],
+  [start, store, [3.62, 3.49], doorstep('stash')],
+  [store, [2.6, 5.25], [RELIQUARY_SPOT.x, RELIQUARY_SPOT.y]],
+  [start, fire],
+  [doorstep('home'), tree],
+]
+
+function pushFrom(p: { x: number; y: number }, center: { x: number; z: number }, radius: number) {
+  const dx = p.x - center.x, dz = p.y - center.z
+  const d = Math.hypot(dx, dz)
+  if (d >= radius) return
+  p.x = center.x + (d ? dx * radius / d : 0)
+  p.y = center.z + (d ? dz * radius / d : radius)
+}
+
 /**
- * Keep Liv out of the houses and the fire. Each house is a box turned to face
- * the fire; the push goes out along the shallowest side, in the house's own frame.
+ * Push out along the shallowest side in each house’s own frame.
  */
 export function keepOut(p: { x: number; y: number }, stage: (name: Building) => number) {
-  for (const name of Object.keys(PLOTS) as (keyof typeof PLOTS)[]) {
-    if (!stage(name)) continue
-    const plot = PLOTS[name]
-    const c = Math.cos(plot.angle),
-      s = Math.sin(plot.angle)
+  for (const plot of foundations) {
+    if (!stage(plot.name)) continue
+    const { c, s } = plot
     const dx = p.x - plot.x,
       dz = p.y - plot.z
     let lx = dx * c + dz * s
@@ -58,13 +90,9 @@ export function keepOut(p: { x: number; y: number }, stage: (name: Building) => 
     p.x = plot.x + lx * c - lz * s
     p.y = plot.z + lx * s + lz * c
   }
-  const mx = p.x - RELIQUARY.x,
-    mz = p.y - RELIQUARY.z,
-    away = Math.hypot(mx, mz)
-  if (away < 0.95 && away > 1e-6) {
-    p.x = RELIQUARY.x + (mx / away) * 0.95
-    p.y = RELIQUARY.z + (mz / away) * 0.95
-  }
+  pushFrom(p, RELIQUARY, 0.95)
+  pushFrom(p, SKILL_TREE, 0.7)
+  keepOnBank(p)
   // The stone ring around the fire.
   if (stage('hearth') >= 2) {
     const d = Math.hypot(p.x, p.y)
@@ -88,13 +116,14 @@ export const PERCH = { x: -1.2856, z: 1.379, top: 2.04 } as const
 
 // Classify growth once, in each building's local axes. The small verge
 // keeps wind-blown tufts from poking through a foundation or a low fence.
-const foundations = Object.values(PLOTS).map((plot, i) => ({
-  ...plot,
-  c: Math.cos(plot.angle),
-  s: Math.sin(plot.angle),
+const sites = Object.keys(PLOTS) as (keyof typeof PLOTS)[]
+const foundations = sites.map((name, i) => ({
+  ...PLOTS[name],
+  name,
+  c: Math.cos(PLOTS[name].angle),
+  s: Math.sin(PLOTS[name].angle),
   bit: 1 << i,
 }))
-const sites = Object.keys(PLOTS)
 export function campFootprint(x: number, z: number) {
   if (Math.abs(x) > 13 || Math.abs(z) > 13) return 0
   let mask = x * x + z * z <= 1.6 * 1.6 ? 1 << sites.length : 0

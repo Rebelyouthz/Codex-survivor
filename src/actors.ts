@@ -1,3 +1,4 @@
+import { bridgeHeight } from './campBrook.ts'
 import { electricRound, roundStatus } from './electric.ts'
 import { legSpeed } from './weaverDamage.ts'
 import { Weavers, isWeaver, weaverEvent } from './weaver.ts'
@@ -3565,6 +3566,12 @@ export class Actors {
       root.rotation.y += Math.atan2(Math.sin(off), Math.cos(off)) * share
       if (stand.weight > 0.4 && !stand.armed) this.hero.weapon.visible = false
       this.heroShadow.position.set(root.position.x, 0.018, root.position.z)
+    }
+    if (sim.perimeter) {
+      const pivot = this.hero.rig.root.position
+      const lift = bridgeHeight(pivot.x, pivot.z)
+      pivot.y += lift
+      this.heroShadow.position.y += lift
     }
     if (sword && this.flourish) this.hero.rig.root.rotation.y -= 2 * Math.PI * this.flourish ** 1.35
     if (sword && this.plunge) this.hero.rig.root.position.y += 0.55 * this.plunge ** 2

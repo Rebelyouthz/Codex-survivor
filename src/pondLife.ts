@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { FALL } from './campBrook.ts'
 
 const { sin, cos, PI } = Math
 const flight = 0.84
@@ -135,7 +136,9 @@ export class PondLife extends THREE.Group {
     this.age += dt
     const t = this.age
     const d = Math.hypot(x - 0.2, z - this.pondZ)
-    this.volume = 1 - THREE.MathUtils.smoothstep(d, 2.4, 15)
+    // The small cascade shares the lake's sound bed. Only the distant lake has trout.
+    const local = 1 - THREE.MathUtils.smoothstep(Math.hypot(x - FALL.x, z - FALL.z), 1.3, 5.3)
+    this.volume = Math.max(1 - THREE.MathUtils.smoothstep(d, 2.4, 15), 0.64 * local)
     this.splash = this.croak = false
     this.flies.visible = light < 0.6
     this.flies.material.uniforms.seconds.value = t

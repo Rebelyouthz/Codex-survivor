@@ -1,11 +1,15 @@
+import { PLOTS, plotPoint } from './campLayout.ts'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 export function makeSurveyDesk() {
   const desk = new T.Group()
   desk.name = 'Nadir'
-  desk.position.set(-1.05, 0, -7.55)
-  desk.rotation.y = -0.17
+  // Under the west eave, opposite the notice board and clear of the steps.
+  const plot = PLOTS.questboard
+  const [x, z] = plotPoint(plot, -1.65, plot.depth / 2 + 0.52)
+  desk.position.set(x, 0, z)
+  desk.rotation.y = -plot.angle - 0.08
   const piles: T.BufferGeometry[][] = [[], [], [], []]
   function add(i: number, g: T.BufferGeometry, x: number, y: number, z: number, r = 0, a = 0) {
     piles[i].push(g.rotateZ(a).rotateY(r).translate(x, y, z))

@@ -1,3 +1,5 @@
+import { WeaveTree, atWeave } from './weaveTree.ts'
+import { SKILL_SPOT } from './campLayout.ts'
 import { DEPARTURE, atDeparture, CampWayfinding, type CampDestination } from './campWayfinding.ts'
 import './campWayfinding.css'
 import { prepared } from './progression.ts'
@@ -429,6 +431,10 @@ function applyGraphics() {
     quality === 'low' ? 0.5 : quality === 'medium' ? 0.72 : compactGraphics && quality !== 'high' ? 0.83 : 1
 }
 const fieldView = new FieldView(scene, element('field-labels'))
+const weave = new WeaveTree(scene)
+let trackingTree = false
+let overview = 0
+let openingCamp = false
 const wayfinding = new CampWayfinding(scene, element('field-labels'))
 let localCamp = new FieldWork(true)
 let field = localCamp
@@ -1376,6 +1382,7 @@ hideout.recipeTracker = {
   toggle: (id) => {
     surveyBook.track(id)
     trackedSupply = undefined
+    trackingTree = false
     trackedBuilding = undefined
     chartTick = -10
     guided = true
@@ -1390,6 +1397,7 @@ hideout.survey = () => {
       if (!sim?.perimeter || site.cooldown) return
       surveyBook.clear()
       trackedSupply = site
+      trackingTree = false
       trackedBuilding = undefined
       guided = true
       audio.signal(2)
@@ -1502,6 +1510,7 @@ function showTheWay(site?: Building) {
   surveyBook.clear()
   guided = true
   trackedSupply = undefined
+  trackingTree = false
   trackedBuilding = site
   needRelease = true
   if (sim) guideHome(sim.player)
@@ -1573,7 +1582,9 @@ function campDirectory() {
             '</button></li>',
         )
         .join('') +
-      '</ol><div class="modal-actions"><button class="secondary" data-action="memories">Memory Archive</button><button class="secondary" data-action="close">Back</button></div>',
+      '</ol><div class="modal-actions"><button class="secondary" data-action="weave-route">' +
+      (progression.buildInfo('home').completed ? 'Find the skill tree' : 'Skill tree · Build Cabin') +
+      '</button><button class="secondary" data-action="memories">Memory Archive</button><button class="secondary" data-action="close">Back</button></div>',
     true,
   )
 }
@@ -2138,6 +2149,7 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
       // A full disk costs her the provisions, never the expedition.
     }
   trackedSupply = undefined
+  trackingTree = false
   trackedBuilding = undefined
   if (perimeter) localCamp = new FieldWork(true, 0, profile.depleted)
   field = perimeter ? localCamp : new FieldWork(false, route ? 1 : 0)
@@ -2207,7 +2219,10 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
     world.setCapsule(CAPSULE.x, CAPSULE.z, true)
     sim.player.x = SPAWN.x
     sim.player.y = SPAWN.y
-    focus.set(sim.player.x, 0, sim.player.y)
+    openingCamp = !calmMotion.matches
+    overview = Number(openingCamp)
+    if (openingCamp) cameraHeight = 16.8
+    focus.set(openingCamp ? 0 : sim.player.x, 0, openingCamp ? 0 : sim.player.y)
     view.copy(focus)
     refreshCamp()
     updateHud()
@@ -3410,6 +3425,7 @@ function showJournal(page: JournalPage = 'Map') {
         () => {
           trackEcho = trackRescue = false
           trackedSupply = undefined
+          trackingTree = false
           trackedBuilding = undefined
           guided = true
           chartTick = -10
@@ -4183,8 +4199,19 @@ document.addEventListener('click', async (event) => {
         audio.signal(2)
       }
       break
+    case 'weave-route': {
+      closeModal()
+      const unlocked = progression.buildInfo('home').completed
+      showTheWay(unlocked ? undefined : 'home')
+      trackingTree = unlocked
+      if (sim) guideHome(sim.player)
+      break
+    }
     case 'guide':
-      if (surveyBook.tracking) surveyBook.clear()
+      if (trackingTree) {
+        trackingTree = false
+        guided = false
+      } else if (surveyBook.tracking) surveyBook.clear()
       else if (trackedSupply) trackedSupply = undefined
       else if (trackedBuilding) {
         trackedBuilding = undefined
@@ -4666,17 +4693,30 @@ function updateField(p: Location, dt: number, interact: boolean) {
   const aim = sim?.objectives.find(
     (o) => !o.complete && (!sim?.route || o === sim.activeObjective) && Math.hypot(o.x - p.x, o.y - p.y) < 1.75,
   )
+  const tree = field.camp && sim?.inCamp && atWeave(p)
   const departing = field.camp && sim?.inCamp && atDeparture(p)
   const isTrader = field.camp && Math.hypot(p.x - TRADE_POST.x, p.y - TRADE_POST.y) < 2.4
   const machine = field.camp && !isTrader && Math.hypot(p.x - RELIQUARY_SPOT.x, p.y - RELIQUARY_SPOT.y) < 1.35
   const lid = !field.camp && !aim && sim?.status === 'active' ? sim.atHand : undefined
-  const n = departing || aim || isTrader || machine || lid ? undefined : field.nearest(p)
+  const n = tree || departing || aim || isTrader || machine || lid ? undefined : field.nearest(p)
   workTarget = n
   working = false
   if (!interact) needRelease = false
   useHeld = interact && !needRelease
   const site = n && !isResource(n) ? (n.kind as Building) : undefined
   const built = site && progression.buildInfo(site).completed
+  if (tree && interact && !needRelease) {
+    needRelease = true
+    if (progression.buildInfo('home').completed) {
+      visit('home')
+      trackingTree = false
+      hideout.openSkills()
+    } else {
+      showTheWay('home')
+      toast('Build the Cabin to awaken the Memory Weave')
+    }
+    return true
+  }
   if (departing && interact && !needRelease) {
     needRelease = true
     titleRunSelector()
@@ -4694,7 +4734,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
     reliquary()
     return true
   }
-  const ready = !!departing || isTrader || (machine && awake) || !!built || !!lid || (!!n && field.canWork(n, progression))
+  const ready = !!tree || !!departing || isTrader || (machine && awake) || !!built || !!lid || (!!n && field.canWork(n, progression))
   if (interact && !needRelease && n && ready) {
     if (site && built) {
       visit(site)
@@ -4824,7 +4864,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
     (a) =>
       a.phase === run.phase && a.state === 'waiting' && run.tick >= a.readyAt && Math.hypot(a.x - p.x, a.y - p.y) < 2.6,
   )
-  hide(element('work'), !departing && !n && !aim && !isTrader && !machine && !altar)
+  hide(element('work'), !tree && !departing && !n && !aim && !isTrader && !machine && !altar)
   nameLid(altar ? undefined : lid)
   element('work').classList.toggle('blocked', !ready && !aim && !altar)
   const bar = element<HTMLProgressElement>('work-progress')
@@ -4836,6 +4876,10 @@ function updateField(p: Location, dt: number, interact: boolean) {
     changeText('work-info', rule.line)
     hide(bar, false)
     setProgress('work-progress', altar.worked, ALTAR.accept)
+  } else if (tree) {
+    const complete = progression.state.buildings.home === BUILDINGS.home.phases.length
+    changeText('work-title', 'Memory Weave')
+    changeText('work-info', holdHint() + (complete ? ' · Skills' : ' · Track Cabin construction'))
   } else if (departing) {
     changeText('work-title', 'Expedition')
     changeText('work-info', holdHint() + ' · Choose destination')
@@ -4888,7 +4932,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
   if (trackedBuilding && campErrand && site !== trackedBuilding)
     next = BUILDINGS[trackedBuilding].label + ' · ' + campErrand.title
   changeText('work-next', next)
-  return !!departing || !!n || isTrader || machine || !!aim
+  return !!tree || !!departing || !!n || isTrader || machine || !!aim
 }
 /** What a finished house gives: the house itself, its lasting bonus and the menu it opens. */
 function buildingRewards(site: Building): Reward[] {
@@ -4931,10 +4975,18 @@ function guideHome(p: Location) {
   const toggle = element('compass-toggle')
   if (trackedSupply?.cooldown) trackedSupply = undefined
   if (trackedBuilding && progression.buildInfo(trackedBuilding).completed) trackedBuilding = undefined
-  const tracking = trackedBuilding || trackedSupply || surveyBook.tracking
+  const tracking = trackingTree || trackedBuilding || trackedSupply || surveyBook.tracking
   hide(toggle, !tracking && !sim?.inCamp)
   changeText('compass-toggle', tracking ? 'Stop tracking' : guided ? 'Hide arrow' : 'Show arrow')
   if (surveyBook.focus) return
+  if (trackingTree) {
+    goalPoint = SKILL_SPOT
+    element('leave-camp').classList.remove('quest-deploy')
+    changeText('objective-kind', 'MEMORY WEAVE')
+    changeText('objective', 'Skill tree · Across the wide bridge')
+    changeText('objective-guide', atWeave(p) ? holdHint() + ' · Skills' : direction(p, SKILL_SPOT))
+    return
+  }
   if (!guided) {
     goalPoint = undefined
     element('leave-camp').classList.remove('quest-deploy')
@@ -4975,7 +5027,7 @@ function pointToGoal(p: Location) {
   const t = (screen === 'run' || screen === 'camp' ? surveyBook.focus : undefined) ?? goalPoint
   const distance = t ? Math.hypot(t.x - p.x, t.y - p.y) : 0
   const hidden =
-    !t || !!sim?.guardian?.cinematic || (t === sim?.guardian?.foe && distance < 10) || distance < (t === DEPARTURE ? DEPARTURE.reach : 1.65) || !!modalKind || claiming || panelOpen
+    !t || !!sim?.guardian?.cinematic || (t === sim?.guardian?.foe && distance < 10) || distance < (t === DEPARTURE ? DEPARTURE.reach : t === SKILL_SPOT ? SKILL_SPOT.reach : 1.65) || !!modalKind || claiming || panelOpen
   if (marker.hidden !== hidden) marker.hidden = hidden
   if (hidden || !t) return
   const angle = Math.atan2(t.x - p.x, (p.y - t.y) * 0.87)
@@ -5771,13 +5823,19 @@ function frame(now: number): void {
       view.z += THREE.MathUtils.clamp((goat.y - hero.y) * 0.24, -2.2, 1.6) * hallView
     }
   }
+  if (screen === 'camp' && overview > 0) {
+    if (Math.hypot(hero.x - SPAWN.x, hero.y - SPAWN.y) > 0.06 || panelOpen || trackingTree) openingCamp = false
+    overview = calmMotion.matches ? 0 : openingCamp ? 1 : Math.max(0, overview - delta * 1.25)
+    view.multiplyScalar(1 - THREE.MathUtils.smoothstep(overview, 0, 1))
+  } else if (screen !== 'camp') overview = 0
   follow(delta, 10 - 6 * hallView)
   shake *= Math.pow(0.0016, delta)
   kick *= Math.exp(-delta * 11)
   const portrait = 1 - THREE.MathUtils.smoothstep(camera.aspect, 0.49, 1.03)
   const clearing = screen === 'intro' && introStep === 2 ? THREE.MathUtils.smoothstep(21 - hero.y, 0, 10) : 0
   const far = screen === 'run' || (sim?.perimeter && !sim.inCamp)
-  const zoom = (far ? 12.45 + portrait * 4.45 : 9.1 + portrait * 3.3) + clearing * 3.0 + hallView * 1.7 - kick
+  const baseZoom = (far ? 12.45 + portrait * 4.45 : 9.1 + portrait * 3.3) + clearing * 3.0 + hallView * 1.7 - kick
+  const zoom = THREE.MathUtils.lerp(baseZoom, 16.8, THREE.MathUtils.smoothstep(overview, 0, 1))
   const focusTime = sim?.timeScale === 0.46 && settings.shake && !calmMotion.matches
   recoilCamera.advance(delta)
   const easedZoom = THREE.MathUtils.damp(cameraHeight || zoom, zoom - (focusTime ? 0.84 : 0), 10, delta)
@@ -5819,14 +5877,17 @@ function frame(now: number): void {
   holdMeter(hero)
   tellSticks(delta)
   if (sim) fieldView.render(hero, camera, now / 1000, progression, sim, world.window)
+  const profile = progression.state
+  weave.update(screen === 'camp', now / 1000, profile.buildings.home === BUILDINGS.home.phases.length,
+    profile.hero.skills, calmMotion.matches)
   const signGoal = screen === 'camp' && sim?.inCamp && !panelOpen && !modalKind &&
     !claiming && !fieldView.quiet && !surveyBook.focus ? goalPoint : undefined
   const node = campErrand?.node
   const destination: CampDestination | undefined = !signGoal ? undefined :
-    signGoal === DEPARTURE ? 'deploy' : signGoal === TRADE_POST ? 'trader' :
+    signGoal === SKILL_SPOT ? 'skills' : signGoal === DEPARTURE ? 'deploy' : signGoal === TRADE_POST ? 'trader' :
     node && signGoal === node && !isResource(node) ? node.kind as Building : undefined
   wayfinding.update(screen === 'camp', camera, canvasWidth, canvasHeight, hero, signGoal, destination,
-    destination && node && !isResource(node) && !progression.buildInfo(node.kind as Building).completed ? 'Build' :
+    destination && node && !isResource(node) && profile.buildings[node.kind as Building] !== BUILDINGS[node.kind as Building].phases.length ? 'Build' :
       campErrand?.claim ? 'Claim' : undefined)
   gauge.to('panels', performance.now())
   if (panelOpen) {
