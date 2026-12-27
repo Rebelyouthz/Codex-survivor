@@ -1,3 +1,4 @@
+import { GoldFlight } from './goldFlight.ts'
 import { SEAL_KILLS, SEAL_SECONDS } from './seals.ts'
 import { value, metres, seconds, powerMetric, meteorRadius, vitalGain } from './cardMetrics.ts'
 import { fieldEffect, fieldOptions } from './fieldPaths.ts'
@@ -2422,6 +2423,7 @@ export class CombatSim {
   private readonly fortune: () => number
   private readonly teeth: Trap[] = []
   private teethPhase = 0
+  readonly goldFlight: GoldFlight
   private nextScarab = 0
   private scarabs = 0
   scarab?: Enemy
@@ -3481,6 +3483,7 @@ export class CombatSim {
     this.host = new Host(this.pathSeed)
     this.hall = this.openHall()
     this.deal = stream(this.pathSeed ^ 0x51ed270b)
+    this.goldFlight = new GoldFlight(stream(this.pathSeed ^ 0x747c65dd))
     this.nextScarab = 60 * (SCARAB.first + this.fortune() * SCARAB.spread)
     this.discoveries = [...(options.discoveries ?? [])]
     if (this.expedition && !this.perimeter && !this.pursuit && !options.trainingOpening)
@@ -4066,6 +4069,16 @@ export class CombatSim {
       if (this.traps.length) this.reachForLids(!!input.interact)
       if (this.traps.length) this.updateTraps()
       if (this.profileRun && (this.route || this.endless)) {
+        const flight = this.goldFlight
+        if (!this.trainingOpening && (flight.active || this.tick === flight.at)) {
+          const gift = flight.step(this.tick, this.player.x, this.player.y, this.arenaRadius,
+            this.bossSpawned || !!this.guardian?.foe)
+          if (gift) {
+            const xp = gift === 'xp'
+            this.spawnPickup(flight.x, flight.y, gift, xp ? RUNE_XP[1] : 2,
+              Math.sin(flight.heading), Math.cos(flight.heading), 0.22, xp ? 1 : 0, flight.z - 0.22)
+          }
+        }
         this.callScarab()
         this.updateChampions()
         this.updateTrials()
@@ -9386,6 +9399,7 @@ export class CombatSim {
     dy = 0,
     force = 0.3,
     rarity = 0,
+    height = DROP_START,
   ) {
     if ((kind === 'xp' || isGood(kind)) && this.activePickups.length >= PILE_AT && this.pile(x, y, kind, value, rarity))
       return
@@ -9410,10 +9424,10 @@ export class CombatSim {
     const rune = this.profileRun && kind === 'xp'
     if (rune) force = roll < .14 ? .04 : Math.min(1, force * (.72 + .62 * roll))
     const reach = 0.1 + (rune ? 2.64 : 2.4) * force ** 1.5 * (0.8 + 0.2 * roll) * 0.76
-    const lift = 2.6 + 2.4 * force + this.scatter() * 0.6
-    const flight = (lift + Math.sqrt(lift * lift + 2 * DROP_GRAVITY * DROP_START)) / DROP_GRAVITY
+    const lift = height > DROP_START ? 0 : 2.6 + 2.4 * force + this.scatter() * 0.6
+    const flight = (lift + Math.sqrt(lift * lift + 2 * DROP_GRAVITY * height)) / DROP_GRAVITY
     const speed = reach / flight
-    pickup.z = DROP_START
+    pickup.z = height
     pickup.vx = Math.cos(heading) * speed
     pickup.vy = Math.sin(heading) * speed
     pickup.vz = lift

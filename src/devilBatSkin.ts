@@ -4,6 +4,8 @@ import * as THREE from 'three'
 // the fingers around a second axis, folding the airfoil back during dives.
 const deform = /* glsl */ `
 attribute vec4 skin, hinges, temper, motion;
+attribute vec2 tendons;
+varying vec2 vRay;
 varying vec4 vWeb, vMood;
 mat2 swivel(float a) {
   float s=sin(a), c=cos(a);
@@ -14,17 +16,24 @@ vec3 batPose(vec3 p,float point) {
   if (skin.x == 1.) {
     if (temper.w == side || (abs(temper.w)>1.5 && temper.w*side < 0.)) return vec3(0.);
     p.x *= side;
-    if (abs(position.x)>1.01) {
-      p -= vec3(1.01,.135,.65)*point;
-      float weight = smoothstep(1.01,1.52,abs(position.x));
-      p.xy = swivel(hinges.y*weight)*p.xy;
-      p.xz = swivel(-hinges.z*weight)*p.xz;
-      p += vec3(1.01,.135,.65)*point;
+    // The metacarpals rotate from one wrist, with progressively shorter
+    // sweeps towards the flank. The same weights drive bone and membrane.
+    float finger = 1.-smoothstep(0.,3.85,tendons.x);
+    float distal = smoothstep(.83,2.54,tendons.y);
+    float curl = .105*sin(motion.x-2.18-tendons.x*.39)*distal*(1.-hinges.z);
+    p -= vec3(1.01,.135,.65)*point;
+    p.xy = swivel((hinges.y+curl)*finger)*p.xy;
+    p.xz = swivel(-hinges.z*(1.-min(tendons.x*.25,1.)) * finger*.89)*p.xz;
+    p += vec3(1.01,.135,.65)*point;
+    // Billow between the tendons. Only the free edge can flutter.
+    if (point>0. && skin.y>0.) {
+      float slack = skin.z*(1.-skin.z)*skin.y;
+      p.y += slack*(.21*cos(motion.x-2.3*skin.y)+.076*sin(2.*motion.x-5.*tendons.x)*skin.y);
     }
     p -= vec3(.23,.05,.10)*point;
     float t = smoothstep(.22,.62,abs(position.x));
     p.xy = swivel((hinges.x + side*motion.y)*t)*p.xy;
-    p.xz = swivel(-hinges.z*.39*t)*p.xz;
+    p.xz = swivel(-hinges.z*.23*t)*p.xz;
     p += vec3(.23,.05,.10)*point;
     p.x *= side;
     if (abs(temper.w)>1.5) p -= vec3(side*1.12,.08,0.)*point;
@@ -47,25 +56,40 @@ vec3 batPose(vec3 p,float point) {
   return p;
 }
 `
+// Cuts in the White Devil's trailing edge appear in the shadow too.
+const nicks = /* glsl */ `
+#ifndef GILDED
+  if (vWeb.x>.71) {
+    float nick = fract(vRay.x*.584+.28);
+    float rip = abs(nick-.51) + .008*sin(vWeb.x*112.);
+    float edge = 1.-smoothstep(.005,.047,rip);
+    if (vWeb.x>1.003-.14*edge-.009*sin(vRay.x*45.)) discard;
+    vec2 hole = vec2((vWeb.x-.786)*1.5, (nick-.47)*.76);
+    if (length(hole)<.026+.005*sin(vWeb.x*171.)) discard;
+  }
+#endif
+`
 const tissue = /* glsl */ `
-  // Fine capillaries run outward from the wrist. The trailing edge is
-  // translucent pink, with darker folds and little tears between fingers.
   float span=vWeb.x, chord=vWeb.y;
   if (span>0.) {
-    float wave = .041*sin(span*13.) + .009*sin(span*64.+chord*21.);
-    float vein = abs(fract((chord+wave)*3. + .5)-.5);
-    float branch = abs(fract((chord-.51*span + wave*.6)*12. + .5)-.5);
-    float veins = .6*(1.-smoothstep(.0,.046+fwidth(vein),vein))
-      + .26*(1.-smoothstep(0.,.052+fwidth(branch),branch));
-    float blush = smoothstep(.22,1.,span)*.69 + .44*abs(2.*chord-1.);
-    float rim = smoothstep(.88,.99,span);
-    vec2 wound = vec2((span-.84)*1.6,chord-.38);
-    float tear = length(wound) + .008*sin(span*220.) + .009*cos(chord*78.);
-    if (tear < .036 || length(wound-vec2(.047,-.093)) < .018) discard;
-    rim += 1.-smoothstep(.03,.065,tear);
-    vec3 silk = mix(vec3(1.,.945,.84),vec3(.36,.059,.089),min(1.,blush*blush));
-    diffuseColor.rgb = mix(silk,vec3(.225,.014,.026),min(.93,veins*span+rim*.59));
-    if (span > .967+.036*sin(91.*chord)+.011*cos(201.*chord)) discard;
+    // Radial capillaries split as they approach the trailing edge.
+    float wave = .021*sin(span*16.+vRay.x*9.) + .006*sin(span*59.+vRay.x*30.);
+    float vein = abs(fract((vRay.x+wave)*3. + .5)-.5);
+    float branch = abs(fract((vRay.x-.51*span + wave*.6)*12. + .5)-.5);
+    float veins = .58*(1.-smoothstep(.0,.043+fwidth(vein),vein))
+      + .25*(1.-smoothstep(0.,.05+fwidth(branch),branch));
+    float fold = pow(abs(2.*chord-1.),3.);
+    float rim = smoothstep(.918,.998,span);
+#ifdef GILDED
+    vec3 silk = mix(vec3(1.,.51,.045),vec3(.34,.055,.006),min(1.,.44*fold+.72*span));
+    float gilding = .78*fold+.93*rim+.53*veins*span;
+    float sheen = pow(.5+.5*cos(span*7.+abs(vRay.x)*3.-vRay.y*.42),12.);
+    diffuseColor.rgb = mix(silk,vec3(1.,.79,.215),min(1.,gilding+sheen*.36));
+#else
+    float blush = smoothstep(.36,1.,span)*.81 + .33*fold;
+    vec3 silk = mix(vec3(.99,.901,.79), vec3(.35,.023,.052),min(1.,blush*blush));
+    diffuseColor.rgb = mix(silk,vec3(.085,.004,.021),min(.98,veins*span+.85*rim+.12*fold));
+#endif
   }
   float element = abs(vMood.z);
   if (element == 1.) diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.11,.06,.052),.68);
@@ -74,10 +98,16 @@ const tissue = /* glsl */ `
   if (element == 4.) diffuseColor.rgb *= vec3(.64,.69,1.);
 `
 
-export function batSkin(depth: boolean) {
+export function batSkin(depth: boolean, gilded = false) {
   const material = depth
     ? new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide })
-    : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide })
+    : new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: gilded ? 0.36 : 0.8,
+        metalness: gilded ? 0.42 : 0,
+        side: THREE.DoubleSide,
+      })
+  if (gilded) material.defines = { ...material.defines, GILDED: 1 }
   material.onBeforeCompile = (shader) => {
     shader.vertexShader =
       deform +
@@ -86,14 +116,16 @@ export function batSkin(depth: boolean) {
         `
         vec3 transformed=batPose(position,1.);
         vWeb=vec4(skin.yzw,motion.w);
+        vRay=vec2((tendons.x+.31)*sign(position.x),motion.x);
         vMood=temper;`,
       )
     shader.fragmentShader =
-      'varying vec4 vWeb, vMood;\n' +
+      'varying vec4 vWeb, vMood; varying vec2 vRay;\n' +
       shader.fragmentShader.replace(
         '#include <clipping_planes_fragment>',
         `
         #include <clipping_planes_fragment>
+        ${nicks}
         if (vWeb.w > 0. && fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711,.005837)))) < vWeb.w) discard;`,
       )
     if (depth) return
@@ -102,7 +134,11 @@ export function batSkin(depth: boolean) {
       .replace(
         '#include <emissivemap_fragment>',
         `
+#ifdef GILDED
+        totalEmissiveRadiance += diffuseColor.rgb * (.54 + vWeb.z*1.45);
+#else
         totalEmissiveRadiance += diffuseColor.rgb * (.12 + vWeb.z*1.92);
+#endif
         totalEmissiveRadiance += vec3(1.,.042,.009) * vMood.x * (.13+vWeb.z+vWeb.x*.33);
         totalEmissiveRadiance += vec3(1.,.59,.38)*vMood.y;
         if(element == 1.) totalEmissiveRadiance += vec3(.43,.043,.005)*(vWeb.x+.15);

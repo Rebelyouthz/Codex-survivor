@@ -1,15 +1,8 @@
-import * as THREE from 'three'
+import { batForm, batWing, type Point } from './batForm.ts'
 
-type Point = [number, number, number]
-type Ring = [number, number, number, number, number?]
-
-// Local axes: +Z nose, +X right, +Y up. The last three channels of 'skin'
-// carry the span and chord of each web and the heat of living tissue.
 export function devilBatMesh() {
-  const pos: number[] = [],
-    color: number[] = [],
-    skin: number[] = [],
-    triangles: number[] = []
+  const form = batForm()
+  const { pose, vertex, spine, face } = form
   const ivory = 0xfff3d9,
     fur = 0xd7d6cf,
     bone = 0xaf907d,
@@ -17,56 +10,6 @@ export function devilBatMesh() {
   const blood = 0xa42031,
     gum = 0x600f20,
     ink = 0x160d17
-  const tint = new THREE.Color()
-  let side = 1,
-    joint = 0
-  function vertex(x: number, y: number, z: number, hex: number, u = 0, v = 0, glow = 0) {
-    pos.push(side * x, y, z)
-    tint.setHex(hex)
-    color.push(tint.r, tint.g, tint.b)
-    skin.push(joint, u, v, glow)
-    return pos.length / 3 - 1
-  }
-  function face(a: number, b: number, c: number) {
-    if (side > 0) triangles.push(a, b, c)
-    else triangles.push(a, c, b)
-  }
-  /** Taper a chain of rings along its centreline, carrying the cross section around bends. */
-  function spine(hex: number, rings: Ring[], n = 6, glow = 0) {
-    const axis = new THREE.Vector3(),
-      right = new THREE.Vector3(),
-      up = new THREE.Vector3()
-    const first = pos.length / 3
-    for (let i = 0; i < rings.length; i++) {
-      const [x, y, z, radius, shade] = rings[i]
-      const a = rings[Math.max(i - 1, 0)],
-        b = rings[Math.min(i + 1, rings.length - 1)]
-      axis.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize()
-      if (!i) right.set(1, 0, 0)
-      if (Math.abs(axis.dot(right)) > 0.96) right.set(0, 1, 0)
-      up.crossVectors(axis, right).normalize()
-      right.crossVectors(up, axis)
-      for (let j = 0; j < n; j++) {
-        const c = radius * Math.cos((j * 2 * Math.PI) / n),
-          s = radius * Math.sin((j * 2 * Math.PI) / n)
-        vertex(
-          x + c * right.x + s * up.x,
-          y + c * right.y + s * up.y,
-          z + c * right.z + s * up.z,
-          shade ?? hex,
-          0,
-          0,
-          glow,
-        )
-        if (!i) continue
-        const k = first + i * n,
-          l = k + ((j + 1) % n)
-        face(k + j - n, l - n, k + j)
-        face(l - n, l, k + j)
-      }
-    }
-  }
-
   // Long keeled breast, a scruff of pale fur and a short, spined tail.
   spine(
     fur,
@@ -126,7 +69,7 @@ export function devilBatMesh() {
     ],
     8,
   )
-  joint = 2 // Hinge of the lower jaw.
+  pose.joint = 2 // Hinge of the lower jaw.
   spine(
     bone,
     [
@@ -137,8 +80,8 @@ export function devilBatMesh() {
     ],
     9,
   )
-  for (side of [-1, 1]) {
-    joint = 2
+  for (pose.side of [-1, 1]) {
+    pose.joint = 2
     spine(
       ivory,
       [
@@ -147,7 +90,7 @@ export function devilBatMesh() {
       ],
       5,
     )
-    joint = 0
+    pose.joint = 0
     // Cheek bones, heavy brow, red lid and white-hot pupil set deep in the socket.
     spine(fur, [
       [0.19, 0.11, 0.73, 0.079],
@@ -305,7 +248,7 @@ export function devilBatMesh() {
       )
     }
     // Hind limbs and recurved talons.
-    joint = 3
+    pose.joint = 3
     spine(fur, [
       [0.14, -0.031, -0.331, 0.115],
       [0.329, -0.211, -0.437, 0.112, bone],
@@ -323,88 +266,7 @@ export function devilBatMesh() {
         5,
       )
 
-    joint = 1
-    // Each of the four elongated fingers carries a scalloped web from the wrist.
-    const wrist: Point = [1.01, 0.135, 0.65]
-    const tips: Point[] = [
-      [3.079, 0.018, 0.238],
-      [2.332, -0.04, -0.706],
-      [1.481, -0.149, -1.041],
-      [0.762, -0.111, -1.109],
-      [0.222, -0.08, -0.705],
-      [0.257, 0.084, 0.162],
-    ]
-    function web(panel: number, t: number, f: number): Point {
-      const a = tips[panel],
-        b = tips[panel + 1]
-      const arch = Math.sin(f * Math.PI)
-      const u = t * (1 - arch * t * (panel === 4 ? 0.02 : 0.178))
-      return [
-        wrist[0] + (a[0] + (b[0] - a[0]) * f - wrist[0]) * u,
-        wrist[1] + (a[1] + (b[1] - a[1]) * f - wrist[1]) * u + Math.sin(u * Math.PI) * (0.136 - 0.116 * arch),
-        wrist[2] +
-          (a[2] + (b[2] - a[2]) * f - wrist[2]) * u +
-          0.205 * Math.sin(u * Math.PI) * Math.max(0, 1 - (panel + f) * 0.38),
-      ]
-    }
-    const rows = 7,
-      cols = 8
-    for (let k = 0; k < 5; k++) {
-      for (let j = 0; j <= rows; j++) {
-        const t = j / rows
-        for (let i = 0; i <= cols; i++) {
-          const f = i / cols
-          const p = web(k, t, f)
-          const h = vertex(...p, 0xffebdc, t + 0.001, f)
-          if (j && i) {
-            if (j > 1) face(h - cols - 2, h - cols - 1, h)
-            face(h - cols - 2, h, h - 1)
-          }
-        }
-      }
-      // The trailing edge catches a darker line wherever the skin doubles back.
-      spine(
-        sable,
-        Array.from({ length: cols + 1 }, (_, i) => [...web(k, 1, i / cols), 0.012] as Ring),
-        4,
-      )
-      if (k < 4)
-        spine(
-          ivory,
-          [0, 0.25, 0.5, 0.75, 1, 1.055].map((t) => [...web(k, t, 0), 0.041 * (1.07 - t), t > 0.67 ? sable : bone]),
-          5,
-        )
-    }
-    // Upper arm, raised wrist, thumb claw and the hook at the elbow.
-    spine(
-      fur,
-      [
-        [0.21, 0.042, 0.101, 0.121],
-        [0.554, 0.086, 0.221, 0.111],
-        [0.74, 0.117, 0.45, 0.074, bone],
-        [...wrist, 0.081, ivory],
-      ],
-      8,
-    )
-    spine(sable, [
-      [...wrist, 0.091, bone],
-      [1.081, 0.233, 0.843, 0.063],
-      [1.145, 0.279, 0.946, 0.041],
-      [1.246, 0.261, 0.929, 0.024, bone],
-      [1.29, 0.19, 0.838, 0.002, ivory],
-    ])
-    spine(sable, [
-      [0.57, 0.087, 0.234, 0.073, bone],
-      [0.633, 0.218, 0.402, 0.032],
-      [0.62, 0.243, 0.528, 0.002],
-    ])
+    batWing(form, false)
   }
-  const g = new THREE.BufferGeometry()
-  g.setIndex(triangles)
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-  g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3))
-  g.setAttribute('skin', new THREE.Float32BufferAttribute(skin, 4))
-  g.computeVertexNormals()
-  g.computeBoundingSphere()
-  return g
+  return form.finish()
 }

@@ -18,6 +18,7 @@ const scratch = new THREE.Matrix4()
 class Flight {
   gen = -1
   beat = 0
+  airspeed = 0
   hitTime = 0
   recovery = 1
   torque = 0
@@ -98,7 +99,7 @@ export class DevilBats {
       b.yaw = heading
       b.beat = (e.id * 1.73 + e.generation * 2.7) % 6.28
       b.size = (e.bulk ?? 1) * (e.breed ? 1.16 : e.shrike ? 1.04 : 0.91 + 0.045 * Math.sin(b.beat))
-      b.hitTime = b.bank = b.lost = b.pitch = b.roll = 0
+      b.hitTime = b.bank = b.lost = b.pitch = b.roll = b.airspeed = 0
     }
     const torn = e.crippled || e.lostArm || 0
     if (torn && !b.lost && !first && gore > 0) this.detach(b, torn)
@@ -123,14 +124,20 @@ export class DevilBats {
     const kick = hit * Math.sin((1 - hit) * Math.PI * 1.6)
     b.status = e.held > 0 ? element.ice : e.statusTime > 0 ? element[e.statusElement] : 0
     const shock = b.status === element.electric ? 0.13 * Math.sin(b.beat * 5) : 0
-    // Strong downstroke, slower recovery. Distal joints trail the shoulder
-    // and feather back up, with an occasional short glide between beats.
-    b.beat += dt * (down ? 16 : rush ? 7 : 18 / b.size) * (b.status === element.ice ? 0.42 : 1)
+    // Measure travel in the ground plane. Ignoring the body bob avoids
+    // feeding the wing stroke back into the airspeed on the next frame.
+    if (!first && dt > 0) {
+      const travel = Math.hypot(e.x - b.at.x, e.y - b.at.z)
+      b.airspeed = damp(b.airspeed, Math.min(9, travel / dt), 7, dt)
+    }
+    const cruise = smoothstep(b.airspeed, 0.65, 5.8)
+    const rate = down ? 16 : rush ? 7 : (20 - 4.7 * cruise) / b.size
+    b.beat += dt * rate * (b.status === element.ice ? 0.42 : 1)
     const t = b.beat
-    const sweep = t + 0.18 * Math.cos(t)
+    const sweep = t - 0.18 * Math.cos(t)
     const stroke = Math.sin(sweep)
-    const glide = smoothstep(Math.cos(t * 0.143), 0.74, 1) * 0.68
-    const pulse = (1 - glide) * (1 - windup)
+    const glide = smoothstep(Math.cos(t * 0.143), 0.53, 1) * 0.79 * cruise
+    const pulse = (1 - glide) * (1 - windup) * (1 - 0.15 * cruise)
     const wing = 0.21 + 0.63 * stroke * pulse
     const open = rush ? 0 : windup
     const speed = first ? 1 : 1 - Math.exp(-22 * dt)
@@ -140,18 +147,20 @@ export class DevilBats {
       down ? -0.47 : rush ? -0.24 : 0.54 * Math.sin(sweep - 1.42) * pulse - 0.16 - 0.12 * open,
       speed,
     )
-    b.fold = lerp(b.fold, down ? 0.93 : rush ? 0.87 : 0.12 + 0.21 * (1 - stroke) * pulse - 0.22 * open, speed)
+    // The hand closes on recovery, then spreads before the power stroke.
+    const tuck = 0.38 * pulse * Math.max(0, Math.cos(sweep - 0.38))
+    b.fold = lerp(b.fold, down ? 0.93 : rush ? 0.87 : 0.084 + tuck - 0.12 * open, speed)
     b.jaw = lerp(b.jaw, 0.1 + (rush ? 0.42 : 0.65 * open) + 0.05 * stroke + Math.abs(kick) * 0.4, speed)
     b.roll =
       b.bank + kick * b.torque + shock + (down ? 0.09 * stroke : torn ? -0.61 * torn : 0.055 * Math.sin(t * 0.43))
     b.pitch = lerp(
       b.pitch,
-      (rush ? 0.27 : down ? -0.32 : -0.09 - 0.28 * open) + 0.088 * stroke - b.recoil * kick,
+      (rush ? 0.27 : down ? -0.32 : -0.09 - 0.28 * open) + 0.088 * stroke * pulse - b.recoil * kick,
       speed,
     )
     b.at.set(
       e.x,
-      e.z + (down ? 0.49 : e.breed ? 1.18 : 0.86) + (down ? 0.052 * Math.abs(stroke) : -0.082 * stroke),
+      e.z + (down ? 0.49 : e.breed ? 1.18 : 0.86) + (down ? 0.052 * Math.abs(stroke) : -0.082 * stroke * pulse),
       e.y,
     )
     if (visible) this.draw(b, open, hit * hit * 0.64, b.torque * kick * 0.47, down ? 0.72 * stroke : 0.09 * stroke)
@@ -308,6 +317,7 @@ export class DevilBats {
     this.mesh.material.dispose()
     this.mesh.customDepthMaterial?.dispose()
     this.mesh.geometry.dispose()
+    this.mesh.dispose()
   }
 }
 const turn = new THREE.Euler()

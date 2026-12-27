@@ -135,3 +135,26 @@ test('weapon impulses change the flight of a kill, and blood off keeps the wings
   assert.ok(travel('rocket') > travel('pistol'))
   bats.dispose()
 })
+
+test('the White Devil beats faster in a hover and opens its wings for a glide at speed', () => {
+  const bats = new DevilBats()
+  const e = bat()
+  function travel(speed: number) {
+    bats.clear()
+    const phase = bats.mesh.geometry.getAttribute('motion')
+    const joints = bats.mesh.geometry.getAttribute('hinges')
+    let energy = 0
+    for (let frame = 0; frame < 180; frame++) {
+      e.x = frame * step * speed
+      bats.begin()
+      bats.live(e, 0, step, true, 1)
+      if (frame > 60) energy += (joints.getX(0) - 0.21) ** 2
+    }
+    return { phase: phase.getX(0), energy }
+  }
+  const hover = travel(0)
+  const glide = travel(6)
+  assert.ok(hover.phase > glide.phase)
+  assert.ok(hover.energy > glide.energy)
+  bats.dispose()
+})

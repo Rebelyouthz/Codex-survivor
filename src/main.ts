@@ -1,3 +1,4 @@
+import { GoldBat } from './goldBat.ts'
 import { WeaveTree, atWeave } from './weaveTree.ts'
 import { SKILL_SPOT } from './campLayout.ts'
 import { campApproach } from './campLayout.ts'
@@ -277,6 +278,7 @@ scene.add(pathView)
 const camera = new THREE.PerspectiveCamera(54, 1, 0.1, 160)
 const world = new World(scene)
 const actors = new Actors(scene)
+let goldBat: GoldBat | undefined
 const ringView = new RingView(scene)
 const wardenView = new WardenView(scene)
 /** What opens or turns before her eyes, out in the world. */
@@ -5855,6 +5857,14 @@ function frame(now: number): void {
   camera.position.x += recoilCamera.x
   camera.position.z += recoilCamera.y
   camera.lookAt(focus.x + recoilCamera.x, 0, focus.z + recoilCamera.y)
+  const flight = screen === 'run' && !way.left ? sim?.goldFlight : undefined
+  if (flight?.active && sim && !sim.finale) {
+    if (!goldBat) {
+      goldBat = new GoldBat()
+      scene.add(goldBat.mesh)
+    }
+    goldBat.update(flight.x, flight.y, flight.z, flight.heading, sim.tick / 60, flight.speed, true)
+  } else if (goldBat) goldBat.mesh.visible = false
   ringView.sync(
     screen === 'run' && !way.left ? sim : undefined,
     actors,
