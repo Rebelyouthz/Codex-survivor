@@ -916,8 +916,13 @@ export class GameSound {
         this.tone('fit-set-latch', 1680, 1120, 0.06, loud * 0.7, 'triangle', 0.035)
     }
   }
-  impact(kind: 'wood' | 'stone' | 'fall' | 'build') {
-    if (this.enabled && this.context?.state === 'running' && this.assets?.effect('work-' + kind, 0.52)) return
+  impact(kind: 'wood' | 'stone' | 'fall' | 'build', completed = 0) {
+    // The last strike of each course rings higher. Keep at most two hammer tails.
+    const cap = kind === 'build' && completed > 0
+    const rate = cap ? 1.04 + 0.21 * completed : 0.96 + 0.08 * Math.random()
+    if (this.enabled && this.context?.state === 'running' &&
+      this.assets?.effect('work-' + kind, cap ? 0.61 : 0.52, 0.065, false,
+        { rate, group: 'work-' + kind, voices: 2 })) return
     if (kind === 'fall') {
       this.noise('brush', 1200, 0.74, 0.57)
       this.noise('thunk', 190, 0.68, 0.86)
@@ -928,7 +933,7 @@ export class GameSound {
       this.tone('ore', 1584, 1565, 0.34, 0.21, 'sine')
       this.tone('ore-ring', 2600, 2510, 0.26, 0.092, 'sine', 0.04)
     } else {
-      const pitch = (kind === 'wood' ? 172 : 282) * (1 + Math.random() * 0.17)
+      const pitch = (kind === 'wood' ? 172 : 282) * rate
       this.noise('axe', 780, 0.17, 0.58)
       this.tone('log', pitch, pitch * 0.45, 0.195, 0.51, 'triangle')
       this.tone('chips', pitch * 3.1, pitch, 0.13, 0.14, 'sine', 0.06)

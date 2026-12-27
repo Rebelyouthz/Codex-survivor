@@ -40,3 +40,74 @@
   text-transform: uppercase;
   letter-spacing: 0.09em;
 }
+
+/* A fixed destination survives walking across other work rings. */
+#build-range, #build-cost { display: none }
+#hud .hud-readout #quest-panel[data-project] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  min-width: min(212px, 100%);
+  border-color: #e6bb78;
+  background: linear-gradient(110deg, #081f20f7, #09191bd9 86%, #071719ae);
+}
+#quest-panel[data-project] :is(#objective-kind, #objective-guide, #build-cost) {
+  grid-column: 1 / -1;
+}
+#quest-panel[data-project] #objective {
+  grid-area: 1 / 1;
+  color: #fff3d4;
+  font: 600 18px/1.1 var(--display);
+}
+#hud #quest-panel[data-project] #objective-kind { display: none }
+#quest-panel[data-project] #build-range {
+  display: block;
+  grid-area: 1 / 2;
+  color: #ffd481;
+  white-space: nowrap;
+  font: 700 14px/1.15 var(--mono);
+}
+#hud #quest-panel[data-project] #objective-guide {
+  display: block;
+  margin-top: 2px;
+  color: #c9ded8;
+  font-size: 12px;
+}
+#quest-panel[data-project] #build-cost,
+#build-cost > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #ffd998;
+  font: 700 12px/1.2 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+#quest-panel[data-project] #build-cost {
+  margin-top: 4px;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+}
+#build-cost svg { width: 20px; height: 20px }
+#build-cost .ready { color: #aff2ca }
+#build-cost .short { color: #ffad95 }
+#hud .hud-readout:has(#quest-panel[data-project]) :is(#work-next, #work.at-project #work-title, #work.at-project #work-info) {
+  display: none;
+}
+@media (any-pointer: coarse), (max-width: 970px), (max-height: 610px) {
+  #hud .hud-readout:has(#quest-panel[data-project]) :is(#work, #notification) {
+    grid-area: 2 / 1;
+  }
+  #hud .hud-readout:has(#quest-panel[data-project]) #work.at-project {
+    min-width: min(212px, 100%);
+    padding: 0 8px 4px;
+    margin-top: -4px;
+    border-color: #e6bb78;
+  }
+  #hud .hud-readout:has(#quest-panel[data-project]) #work:not(.at-project) #work-title {
+    font-size: 15px;
+  }
+}
+@media (orientation: landscape) and (max-height: 610px) {
+  #hud .hud-readout:has(#quest-panel[data-project]) #work:not(.at-project) { grid-area: 1 / 2 }
+}

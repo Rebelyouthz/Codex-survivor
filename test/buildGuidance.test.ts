@@ -114,3 +114,20 @@ test('all phases agree with actual construction, including free phases and compl
     }
   }
 })
+
+test('a project pins the exact find while walking, releases it on depletion and points back to the ring', () => {
+  const stock = new Progression({ buildings: { hearth: 3, home: 2 }, resources: { scrap: 2 } })
+  const field = new FieldWork(true)
+  const first = campGoal(stock, field, origin, 'home')
+  assert.equal(first.project, 'home')
+  const other = field.nodes.find(n => n.kind === 'wood' && n !== first.node && !n.cooldown)!
+  assert.equal(campGoal(stock, field, other, 'home').node, other)
+  const pin = first.node!
+  assert.equal(campGoal(stock, field, other, 'home', pin).node, pin)
+  pin.cooldown = Infinity
+  assert.equal(campGoal(stock, field, other, 'home', pin).node, other)
+  stock.gather('wood', 8)
+  const ring = campGoal(stock, field, other, 'home', other)
+  assert.equal(ring.node?.kind, 'home')
+  assert.equal(ring.project, 'home')
+})

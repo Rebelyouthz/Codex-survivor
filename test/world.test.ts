@@ -145,3 +145,42 @@ test('the only waterfall overlooks the brook, with no defensive rings around the
     world.dispose()
   }
 })
+
+test('a prepared roof waits for payment, lands in its permanent batches and is seated before the next phase', () => {
+  const scene = new THREE.Scene()
+  const world = new World(scene)
+  try {
+    world.setBiome('hideout', 17)
+    world.setBuildings({ home: 2 })
+    const walls = scene.getObjectByName('home')!
+    const count = (group: THREE.Object3D) => group.children.reduce((sum, o) =>
+      o instanceof THREE.Mesh && o.visible ? sum + Math.min(o.geometry.attributes.position.count, o.geometry.drawRange.count) : sum, 0)
+    const previous = count(walls)
+    for (let frame = 0; frame < 75; ++frame) {
+      world.prepareBuilding('home')
+      world.update(frame / 60)
+    }
+    world.update(9) // Held, interrupted, then resumed before the last stroke.
+    assert.equal(scene.getObjectByName('home'), walls)
+    assert.equal(count(walls), previous)
+    assert.equal(world.building, false)
+    world.setBuildings({ home: 3 })
+    const house = scene.getObjectByName('home')!
+    const parts = [...house.children]
+    assert.ok(parts.length <= 6)
+    assert.equal(count(house), previous)
+    const meshes = parts.filter((o): o is THREE.Mesh => o instanceof THREE.Mesh)
+    const rest = meshes.map((o) => o.geometry.attributes.position.array.slice())
+    world.update(9.52)
+    const middle = count(house)
+    assert.ok(middle > previous)
+    assert.ok(meshes.some((mesh, i) => mesh.geometry.attributes.position.array.some((p, j) => p !== rest[i][j])))
+    world.update(10.21)
+    assert.equal(world.building, false)
+    assert.ok(count(house) > middle)
+    assert.deepEqual(house.children, parts)
+    for (const [i, mesh] of meshes.entries()) assert.deepEqual(mesh.geometry.attributes.position.array, rest[i])
+  } finally {
+    world.dispose()
+  }
+})

@@ -110,7 +110,10 @@ export class CampWayfinding {
     const site = kind && Object.hasOwn(landmarks, kind) ? landmarks[kind as keyof typeof landmarks] : undefined
     const visible = active && goal && kind && (site || Object.hasOwn(BUILDINGS, kind)) &&
       Math.hypot(goal.x - hero.x, goal.y - hero.y) >= (site?.[2] ?? 2.05) &&
-      signPosition(camera, width, height, hero, goal, this.point)
+      signPosition(camera, width, height, hero, goal, this.point) &&
+      // The pinned recipe already names this building. Only put a second
+      // name at the actual doorstep if it clears the top HUD and work hint.
+      (verb !== 'Build' || this.point.y > 222 || this.point.x > (width < 600 ? width : 422))
     if (this.sign.hidden === !!visible) {
       this.sign.hidden = !visible
       this.layer.toggleAttribute('data-wayfinding', !!visible)

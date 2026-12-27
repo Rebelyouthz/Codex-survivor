@@ -364,8 +364,15 @@ export class FieldWork {
         if (n.kind === 'wood') n.fallAge = n.fallAge === undefined ? 0 : 2.45
         n.cooldown = this.camp ? Infinity : 75
       } else {
-        stock.build(n.kind as Building)
-        n.cooldown = 0.72
+        // The doorstep stays in nearest() through every course. Keep the
+        // fractional part of the last stroke to avoid a hitch in Liv's swing.
+        // Leave the final strike unpaid and retryable on any rejected save.
+        const site = n.kind as Building
+        const carry = n.progress - n.hits
+        n.progress = n.hits - 1
+        if (!stock.build(site)) return false
+        n.progress = stock.state.buildings[site] === BUILDINGS[site].phases.length ? 0 : carry
+        return true
       }
       n.progress = n.hits
     }
@@ -374,8 +381,8 @@ export class FieldWork {
 }
 
 export const projects: Building[] = itinerary
-export type Goal = { chapter: string; title: string; node?: FieldNode; trader?: boolean; claim?: boolean }
-export function campGoal(stock: Progression, field: FieldWork, p: Point, tracked?: Building): Goal {
+export type Goal = { project?: Building; chapter: string; title: string; node?: FieldNode; trader?: boolean; claim?: boolean }
+export function campGoal(stock: Progression, field: FieldWork, p: Point, tracked?: Building, pin?: FieldNode): Goal {
   const hearth = field.nodes.find((n) => n.kind === 'hearth')
   function supplies(cost: Cost, chapter: string, needed = shortfalls(stock, cost)): Goal | undefined {
     if (!needed.length) return
@@ -386,7 +393,9 @@ export function campGoal(stock: Progression, field: FieldWork, p: Point, tracked
       if (!Number.isFinite(n.cooldown) || !isResource(n) || !needed.includes(n.kind)) continue
       if (node) {
         const order = n.cooldown - node.cooldown || needed.indexOf(n.kind) - needed.indexOf(node.kind)
-        if (order > 0 || (!order && distance(n) >= distance(node))) continue
+        // Walking across a bisector must not change the pin. A tapped-out
+        // deposit, satisfied cost or higher priority material still supersedes it.
+        if (order > 0 || (!order && (node === pin || (n !== pin && distance(n) >= distance(node))))) continue
       }
       node = n
     }
@@ -413,13 +422,12 @@ export function campGoal(stock: Progression, field: FieldWork, p: Point, tracked
   function buildGoal(site: Building, advice: ReturnType<typeof buildAdvice>, chapter: string): Goal {
     const { info, lock, missing } = advice
     if (lock) return { chapter: lock.startsWith('Deploy') ? 'NEXT EXPEDITION' : chapter, title: lock }
-    return (
-      supplies(info.cost, chapter, missing) ?? {
-        chapter,
-        title: info.next!,
-        node: field.nodes.find((n) => n.kind === site),
-      }
-    )
+    const goal = supplies(info.cost, chapter, missing) ?? {
+      chapter,
+      title: info.next!,
+      node: field.nodes.find((n) => n.kind === site),
+    }
+    return goal.node ? { ...goal, project: site } : goal
   }
   // Follow the chosen house through successive phases. Never let a quest reclaim the arrow mid-build.
   if (tracked) {

@@ -160,3 +160,32 @@ test('following the map turns connects all village doors, the bridge and the mer
     assert.ok(Math.hypot(p.x - goal.x, p.y - goal.y) <= 0.06, JSON.stringify({ start, goal, p }))
   }
 })
+
+import { CampBearing } from '../src/campBearing.ts'
+
+test('a walking player following the damped arrow reaches every door with full house collisions', () => {
+  const points = [SPAWN, TRADE_POST, SKILL_SPOT, RELIQUARY_SPOT, ...Object.values(sites).map(([x, y]) => ({ x, y }))]
+  for (const start of points) for (const goal of points) {
+    const bearing = new CampBearing()
+    const p = { ...start }
+    for (let i = 0; i < 850 && Math.hypot(p.x - goal.x, p.y - goal.y) > 0.75; i++) {
+      const angle = bearing.steer(p, goal, 1 / 60)
+      p.x += Math.sin(angle) * 0.07
+      p.y -= Math.cos(angle) * 0.07
+      keepOut(p, () => 4)
+    }
+    assert.ok(Math.hypot(p.x - goal.x, p.y - goal.y) <= 0.75, JSON.stringify({ start, goal, p }))
+  }
+})
+
+test('tiny position changes around a metre boundary do not flash between readings', () => {
+  const bearing = new CampBearing()
+  const home = { x: 0, y: 0 }
+  const p = { x: 5.49, y: 0 }
+  bearing.steer(p, home, 1 / 60)
+  assert.equal(bearing.range(p, home), 5)
+  p.x = 5.51
+  assert.equal(bearing.range(p, home), 5)
+  p.x = 5.7
+  assert.equal(bearing.range(p, home), 6)
+})

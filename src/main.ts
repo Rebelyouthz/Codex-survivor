@@ -3,7 +3,7 @@ import { arrowName, isArchery, fieldNames } from './fieldWeapons.ts'
 import { GoldBat } from './goldBat.ts'
 import { WeaveTree, atSera, atWeave } from './weaveTree.ts'
 import { SKILL_SPOT } from './campLayout.ts'
-import { campApproach } from './campLayout.ts'
+import { CampBearing } from './campBearing.ts'
 import { DEPARTURE, atDeparture, CampWayfinding, type CampDestination } from './campWayfinding.ts'
 import './campWayfinding.css'
 import { prepared } from './progression.ts'
@@ -180,6 +180,7 @@ function element<T extends HTMLElement = HTMLElement>(id: string): T {
 const game = element('game')
 const menu = element('main-menu')
 const hud = element('hud')
+const campBearing = new CampBearing()
 const tray = new BuildTray(element('build-tray'), window.matchMedia('(any-pointer: coarse)').matches)
 const camp = element('camp')
 const modal = element('modal')
@@ -837,6 +838,8 @@ function showScreen(next: Screen): void {
   hud.classList.remove('wounded', 'max-chain', 'ready-counter', 'fallen')
   element('score').dataset.factor = '1'
   hud.dataset.screen = next
+  element('quest-panel').removeAttribute('data-project')
+  campBearing.clear()
   paintReloadMagic(undefined, 0)
   panelOpen = false
   camp.hidden = true
@@ -988,6 +991,11 @@ function updateMission() {
   paintMission(menu, progression, selectedStage)
 }
 
+function refreshBuildings(): void {
+  const state = progression.state
+  world.setBuildings(state.buildings, progression.hasFinding('nadir'), state.workshop.stations, campSigns(progression), state.epilogue, state.unsentLetters.length)
+}
+
 function refreshCamp(): void {
   const state = progression.state
   const waiting = errands(progression)
@@ -1000,7 +1008,7 @@ function refreshCamp(): void {
   )
   paintBanner(element('hero-banner'), state.hero)
   actors.dress(outfit(state.inventory), state.clinic.ranks)
-  world.setBuildings(state.buildings, progression.hasFinding('nadir'), state.workshop.stations, campSigns(progression), state.epilogue, state.unsentLetters.length)
+  refreshBuildings()
   actors.pets.settle(
     state.pets.map((pet) => ({
       id: pet.id,
@@ -4822,6 +4830,9 @@ function updateField(p: Location, dt: number, interact: boolean) {
   const machine = field.camp && !isTrader && Math.hypot(p.x - RELIQUARY_SPOT.x, p.y - RELIQUARY_SPOT.y) < 1.35
   const lid = !field.camp && !aim && sim?.status === 'active' ? sim.atHand : undefined
   const n = tree || sera || departing || aim || isTrader || machine || lid ? undefined : field.nearest(p)
+  // One hold belongs to one site. Crossing into a different work ring
+  // must not spend that house's materials or enter it by accident.
+  if (interact && working && workTarget && !isResource(workTarget) && workTarget !== n) needRelease = true
   workTarget = n
   working = false
   if (!interact) needRelease = false
@@ -4862,58 +4873,61 @@ function updateField(p: Location, dt: number, interact: boolean) {
     reliquary()
     return true
   }
-  const ready = !!tree || !!sera || !!departing || isTrader || (machine && awake) || !!built || !!lid || (!!n && field.canWork(n, progression))
+  let ready = !!tree || !!sera || !!departing || isTrader || (machine && awake) || !!built || !!lid || (!!n && field.canWork(n, progression))
   if (interact && !needRelease && n && ready) {
     if (site && built) {
       visit(site)
       return true
     }
     const before = Math.floor(n.progress)
+    const phase = site && progression.state.buildings[site]
     try {
       working = field.work(n, p, dt, progression)
+      if (!working && site) needRelease = true
     } catch {
       needRelease = true
       toast('The storage is full. Free up space to save.')
       return true
     }
-    if (working && Math.floor(n.progress) > before) {
+    const advanced = site && progression.state.buildings[site] !== phase
+    if (working && site && !advanced) world.prepareBuilding(site)
+    if (working && (advanced || Math.floor(n.progress) > before)) {
       const tree = n.kind === 'wood'
-      audio.impact(tree ? 'wood' : site ? 'build' : 'stone')
+      audio.impact(tree ? 'wood' : site ? 'build' : 'stone', advanced ? progression.state.buildings[site!] / BUILDINGS[site!].phases.length : 0)
       world.workImpact(n.x, n.y, tree)
       if (settings.shake) shake = 0.068
-      if (n.cooldown > 0) {
-        if (site) {
+      if (site && advanced) {
+        const info = progression.buildInfo(site)
+        if (info.completed) {
           refreshCamp()
-          toast(
-            BUILDINGS[site].label +
-              ' · ' +
-              (progression.buildInfo(site).completed ? 'Complete' : progression.buildInfo(site).next),
-          )
-          if (progression.buildInfo(site).completed) {
-            admire(site, () => {
-              n.cooldown = 0
-              n.progress = 0
-              // The door opens by itself the first time, so nobody stands before a new house wondering.
-              const built = () =>
-                rewardScreen(
-                  BUILDINGS[site].label + ' built',
-                  buildingRewards(site),
-                  () => {
-                    if (sim?.inCamp && !panelOpen) visit(site)
-                  },
-                  { kind: 'built', site },
-                )
-              if (!progression.state.memories.includes(site))
-                playScene(site, () => {
-                  closeModal()
-                  built()
-                })
-              else built()
-            })
-          }
-        } else if (isResource(n)) {
-          if (field.camp) fieldAward(n.kind, deposits[n.kind].amount)
+          admire(site, () => {
+            // The door opens by itself the first time, so nobody stands before a new house wondering.
+            const built = () =>
+              rewardScreen(
+                BUILDINGS[site].label + ' built',
+                buildingRewards(site),
+                () => {
+                  if (sim?.inCamp && !panelOpen) visit(site)
+                },
+                { kind: 'built', site },
+              )
+            if (!progression.state.memories.includes(site))
+              playScene(site, () => {
+                closeModal()
+                built()
+              })
+            else built()
+          })
+        } else {
+          // A paid phase is durable. Let the next one start on the very next
+          // tick, unless stock or a prerequisite has run out.
+          if (site === 'hatchery') refreshCamp()
+          else refreshBuildings()
+          ready = field.canWork(n, progression)
+          if (!ready) needRelease = true
         }
+      } else if (n.cooldown > 0 && isResource(n)) {
+        if (field.camp) fieldAward(n.kind, deposits[n.kind].amount)
         needRelease = true
       }
     }
@@ -5049,9 +5063,13 @@ function updateField(p: Location, dt: number, interact: boolean) {
         changeText('work-info', ready ? holdHint() + (cost ? ' · ' + cost : '') : cost)
       }
     }
-    if (!built && n.progress > 0) {
+    // The local work bar and the ring above Liv measure the whole house.
+    // Deposits still count each blow on this resource only.
+    const laid = site ? progression.state.buildings[site] : 0
+    if (!built && (laid || n.progress > 0)) {
       bar.hidden = false
-      setProgress('work-progress', n.progress, n.hits)
+      const phases = site ? BUILDINGS[site].phases.length : 1
+      setProgress('work-progress', laid * n.hits + n.progress, phases * n.hits)
     }
   } else if (aim) {
     const relay = aim.id === 'door1' && sim?.preparationBlocked && !sim.sealRemaining(aim)
@@ -5060,7 +5078,8 @@ function updateField(p: Location, dt: number, interact: boolean) {
     bar.hidden = false
     setProgress('work-progress', aim.progress, aim.target)
   }
-  // The compact HUD replaces the objective with the nearby interaction, even at unrelated sites.
+  // Keep the action of an unrelated doorstep separate from the pinned build.
+  element('work').classList.toggle('at-project', !!n && campErrand?.node === n && !!campErrand.project)
   if (trackedBuilding && campErrand && site !== trackedBuilding)
     next = BUILDINGS[trackedBuilding].label + ' · ' + campErrand.title
   changeText('work-next', next)
@@ -5102,8 +5121,36 @@ function fieldAward(k: Resource, amount: number) {
 }
 let haul: Partial<Record<Resource, number>> = {}
 let campErrand: ReturnType<typeof campGoal> | undefined
+let costStamp = ''
+function showProject(project: Building, node: FieldNode, p: Location, near: boolean) {
+  const spec = BUILDINGS[project]
+  const phase = progression.state.buildings[project]
+  const step = spec.phases[phase]
+  const gather = isResource(node)
+  const label = gather ? 'Get ' + deposits[node.kind].name : 'Build ring'
+  changeText('objective-kind', trackedBuilding ? 'TRACKED BUILD' : 'CAMP BUILD')
+  changeText('objective', spec.label + ' · ' + label)
+  changeText('build-range', near ? 'Here' : Math.max(1, campBearing.range(p, node)) + ' m')
+  const hint = near ? holdHint() + ' · ' : (phase + 1) + '/' + spec.phases.length + ' · '
+  changeText('objective-guide', hint + (near && gather ? (node.fallAge === undefined ? deposits[node.kind].label : 'Split logs') : step.label))
+  // Only rebuild the SVGs when this recipe or its ingredients change.
+  const stock = progression.state.resources
+  const keys = Object.keys(step.cost) as Resource[]
+  const stamp = project + phase + ':' + keys.map(k => stock[k]).join(':')
+  if (stamp === costStamp) return
+  costStamp = stamp
+  element('build-cost').innerHTML = keys.map(k => {
+    const need = step.cost[k]!
+    return '<span class="' + (stock[k] < need ? 'short' : 'ready') + '" aria-label="' + deposits[k].name +
+      ' ' + stock[k] + ' of ' + need + '">' + lootIcon(k) + stock[k] + '/' + need + '</span>'
+  }).join(' + ') + (keys.length ? ' → ' : '') + '<span>' + lootIcon(project) + 'Build</span>'
+}
+
 function guideHome(p: Location) {
+  const previous = campErrand
   campErrand = undefined
+  const panel = element('quest-panel')
+  if (surveyBook.focus || trackingTree || !guided) panel.removeAttribute('data-project')
   const toggle = element('compass-toggle')
   if (trackedSupply?.cooldown) trackedSupply = undefined
   if (trackedBuilding && progression.buildInfo(trackedBuilding).completed) trackedBuilding = undefined
@@ -5133,11 +5180,16 @@ function guideHome(p: Location) {
   const goal: ReturnType<typeof campGoal> =
     trackedSupply && isResource(trackedSupply)
       ? { chapter: 'SUPPLY RUN · TRACKED', title: 'Gather ' + deposits[trackedSupply.kind].name, node: trackedSupply }
-      : (campErrand = campGoal(progression, field, p, trackedBuilding))
+      : (campErrand = campGoal(progression, field, p, trackedBuilding, previous?.node))
   element('leave-camp').classList.toggle('quest-deploy', goal.chapter === 'NEXT EXPEDITION')
   goalPoint = goal.chapter === 'NEXT EXPEDITION' ? DEPARTURE : goal.trader ? TRADE_POST : goal.node
   const near = goalPoint === DEPARTURE ? atDeparture(p) :
     goalPoint && Math.hypot(goalPoint.x - p.x, goalPoint.y - p.y) < (goal.trader ? 2.4 : 2.05)
+  panel.toggleAttribute('data-project', !!goal.project && !!goal.node)
+  if (goal.project && goal.node) {
+    showProject(goal.project, goal.node, p, !!near)
+    return
+  }
   const routeHint = sim?.inCamp ? 'Follow the arrow' : goal.node && !isResource(goal.node) ? 'Back to camp' : 'In the woods'
   // On phones the chapter is hidden. Keep the chosen house in the visible action.
   changeText('objective-kind', trackedBuilding ? 'TRACKED BUILD' : goal.chapter)
@@ -5153,17 +5205,21 @@ function guideHome(p: Location) {
           : '',
   )
 }
-function pointToGoal(p: Location) {
+function pointToGoal(p: Location, seconds: number) {
   placeLid()
   const marker = element('guide-arrow')
   const t = (screen === 'run' || screen === 'camp' ? surveyBook.focus : undefined) ?? goalPoint
   const distance = t ? Math.hypot(t.x - p.x, t.y - p.y) : 0
+  const reach = t === DEPARTURE ? DEPARTURE.reach : t === SKILL_SPOT ? SKILL_SPOT.reach :
+    t === TRADE_POST ? 2.4 : sim?.perimeter && t === campErrand?.node ? 2.05 : 1.65
   const hidden =
-    !t || !!sim?.guardian?.cinematic || (t === sim?.guardian?.foe && distance < 10) || distance < (t === DEPARTURE ? DEPARTURE.reach : t === SKILL_SPOT ? SKILL_SPOT.reach : 1.65) || !!modalKind || claiming || panelOpen
+    !t || !!sim?.guardian?.cinematic || (t === sim?.guardian?.foe && distance < 10) || distance < reach || !!modalKind || claiming || panelOpen
   if (marker.hidden !== hidden) marker.hidden = hidden
+  if (!sim?.inCamp || !t) campBearing.clear()
   if (hidden || !t) return
-  const next = sim?.inCamp ? campApproach(p, t) : sim?.inEnclosures ? tepeApproach(p, t) : t
-  const angle = Math.atan2(next.x - p.x, (p.y - next.y) * 0.87)
+  const next = sim?.inEnclosures ? tepeApproach(p, t) : t
+  const angle = sim?.inCamp ? campBearing.steer(p, t, seconds, calmMotion.matches)
+    : Math.atan2(next.x - p.x, (p.y - next.y) * 0.87)
   projected.set(p.x, 0.82, p.y).project(camera)
   const radius = Math.min(84, canvasHeight * 0.128, canvasWidth * 0.2)
   const x = ((1 + projected.x) * canvasWidth) / 2 + Math.sin(angle) * radius
@@ -6034,7 +6090,7 @@ function frame(now: number): void {
   world.stagelight = showpiece.weight
   fieldView.quiet = !!sim?.burrow.grip.active || !!sim?.finale || !!ringView?.inShot || screen === 'camp' && showpiece.weight > 0.2
   gauge.to('world', performance.now())
-  pointToGoal(hero)
+  pointToGoal(hero, delta)
   holdMeter(hero)
   tellSticks(delta)
   if (sim) fieldView.render(hero, camera, now / 1000, progression, sim, world.window)

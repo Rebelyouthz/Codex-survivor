@@ -37,7 +37,8 @@ import { groundDressing } from './dressing.ts'
 import { inCut, tepeSpace } from './tepePlan.ts'
 import { isStation, type StationRanks } from './stationRanks.ts'
 import { bindSigns, type CampSigns } from './campSigns.ts'
-import { buildStructure } from './campBuildings.ts'
+import { buildSteps } from './campBuildings.ts'
+import { HouseRaise } from './houseRaise.ts'
 import { matte } from './shading.ts'
 import { PLOTS, RELIQUARY, campFootprint, clearedPlots } from './campLayout.ts'
 import {
@@ -520,6 +521,8 @@ function sceneryKey(x: number, z: number) {
   return x + z * (SCENERY_EXTENT * 2 + 1)
 }
 
+type House = keyof typeof PLOTS | 'hearth'
+
 export class World {
   private root = new THREE.Group()
   private readonly lanterns = new Lanterns()
@@ -628,6 +631,7 @@ export class World {
     return this.construction.length > 0
   }
   private construction: THREE.Group[] = []
+  private preparing?: { name: House; stage: number; task: Generator<void, THREE.Group>; ready?: THREE.Group }
   private fittings: Record<string, string> = {}
   private buildingProgress: Record<string, number> = {}
   private time = 0
@@ -859,6 +863,19 @@ export class World {
     this.time = seconds
     this.wind.value = breeze.value = seconds
     if (this.work) return
+    const plan = this.preparing
+    if (plan && !plan.ready) {
+      // Spend just a slice of the frame on the next course. The kit is
+      // detached until the save succeeds, even if a hold is interrupted.
+      const until = performance.now() + 1.1
+      do {
+        const part = plan.task.next()
+        if (part.done) {
+          plan.ready = part.value
+          break
+        }
+      } while (performance.now() < until)
+    }
     if (this.biome === 'salisbury' && this.sunlight) {
       this.sunlight.intensity = 2.06 - 0.24 * Math.sin(seconds * 0.115) - 0.08 * Math.sin(seconds * 0.32)
     }
@@ -896,27 +913,10 @@ export class World {
     }
     for (let i = this.construction.length - 1; i >= 0; i--) {
       const group = this.construction[i]
-      const fresh: THREE.Object3D[] = group.userData.fresh ?? group.children
-      const progress = THREE.MathUtils.clamp(
-        (seconds - group.userData.started) / (group.userData.duration ?? 0.6),
-        0,
-        1,
-      )
-      // Pieces go up in the order a builder would place them, each dropping into its seat.
-      for (let j = 0; j < fresh.length; j++) {
-        const item = fresh[j]
-        if (item.userData.restY === undefined) item.userData.restY = item.position.y
-        const t = THREE.MathUtils.smoothstep(progress * 1.3 - (j / fresh.length) * 1.0, 0, 0.3)
-        item.visible = t > 0
-        item.position.y = item.userData.restY + 0.8 * (1 - t) * (1 - t)
-      }
-      if (progress === 1) {
-        for (const item of fresh) {
-          item.visible = true
-          if (item.userData.restY !== undefined) item.position.y = item.userData.restY
-        }
+      const fresh: HouseRaise = group.userData.fresh
+      if (fresh.update(seconds)) {
         group.userData.fresh = undefined
-        this.finishBuilding(group)
+        for (const apply of group.userData.indicators ?? []) apply(group.userData.signs)
         this.construction.splice(i, 1)
       }
     }
@@ -1168,10 +1168,11 @@ export class World {
   private updateSigns(group: THREE.Object3D, value: number) {
     if (group.userData.signs === value) return
     group.userData.signs = value
+    if (group.userData.fresh) return
     for (const apply of group.userData.indicators ?? []) apply(value)
   }
 
-  private finishBuilding(group: THREE.Group) {
+  private *batchBuilding(group: THREE.Group, fresh?: HouseRaise) {
     // The forge keeps its moving vertices together at the end of each surface.
     const materials = new Map<THREE.Material, THREE.Mesh[]>()
     for (const object of group.children) {
@@ -1183,16 +1184,20 @@ export class World {
     for (const [material, parts] of materials) {
       if (parts.length < 2) continue
       if (group.name === 'forge') parts.sort((a,b) => Number(!!a.userData.drive) - Number(!!b.userData.drive))
-      const copies = parts.map((part) => {
+      const copies: THREE.BufferGeometry[] = []
+      for (const part of parts) {
         part.updateMatrix()
-        return part.geometry.clone().applyMatrix4(part.matrix)
-      })
+        copies.push(part.geometry.clone().applyMatrix4(part.matrix))
+        if (copies.length % 12 === 0) yield
+      }
+      yield
       const geometry = mergeGeometries(copies)
       for (const copy of copies) copy.dispose()
       if (!geometry) continue
       if (group.name === 'forge') {
         const drive = bindDrive(geometry, parts)
         if (drive) group.userData.lives.push((t: number) => {
+          if (group.userData.fresh) return
           const w = this.visibleGround
           const {x,z} = group.position
           if (w && w.left < w.right && (x < w.left || z < w.near || x > w.right || z > w.far)) return
@@ -1203,8 +1208,9 @@ export class World {
       if (apply) {
         const indicators = (group.userData.indicators ??= [])
         indicators.push(apply)
-        apply(group.userData.signs)
+        apply(fresh ? 0 : group.userData.signs)
       }
+      fresh?.batch(geometry, parts)
       const merged = new THREE.Mesh(geometry, material)
       merged.receiveShadow = parts.some((part) => part.receiveShadow)
       merged.castShadow = parts.some((part) => part.castShadow)
@@ -1214,6 +1220,42 @@ export class World {
       }
       group.add(merged)
     }
+  }
+
+  /** A single detached kit, never a second rendered house. Station
+   * fittings can only be purchased on an already completed building. */
+  prepareBuilding(name: House) {
+    if (this.biome !== 'hideout') return
+    const previous = this.buildingProgress[name]
+    if (previous === undefined) return
+    const stage = previous + 1
+    if (this.preparing?.name !== name || this.preparing.stage !== stage)
+      this.preparing = { name, stage, task: this.assemble(name, stage, previous) }
+  }
+
+  private *assemble(name: House, stage: number, oldStage?: number, training?: Parameters<typeof buildSteps>[4]) {
+    const plot = name === 'hearth' ? undefined : PLOTS[name]
+    const { group } = yield* buildSteps(name, stage, plot?.width, plot?.depth, training)
+    if (plot) {
+      group.position.set(plot.x, group.position.y, plot.z)
+      // Three.js turns about +y, the opposite sign from the x/z survey.
+      group.rotation.y = -plot.angle
+    }
+    const materials = new Set<THREE.Material>()
+    for (const piece of group.children)
+      if (piece instanceof THREE.Mesh && !piece.userData.live) materials.add(piece.material as THREE.Material)
+    if (name !== 'hearth') for (const material of materials) this.cutAway(material)
+    group.name = name
+    const lamp = group.children.find((o) => o instanceof THREE.PointLight)
+    if (lamp) {
+      lamp.userData.house = true
+      group.userData.lamp = lamp
+    }
+    group.userData.signs = 0
+    const fresh = oldStage !== undefined && stage > oldStage ? new HouseRaise(group, oldStage) : undefined
+    group.userData.fresh = fresh
+    yield* this.batchBuilding(group, fresh)
+    return group
   }
 
   setBuildings(
@@ -1244,7 +1286,7 @@ export class World {
     this.camp?.setBuildings(buildings)
     for (const material of this.water) material.uniforms.working.value = buildings.stash >= 1 ? 1 : 0
     this.trimPlots?.(clearedPlots(buildings))
-    const names = ['hearth', ...Object.keys(PLOTS)] as (keyof typeof PLOTS | 'hearth')[]
+    const names = ['hearth', ...Object.keys(PLOTS)] as House[]
     for (const name of names) {
       const stage = Math.max(0, Math.floor(buildings[name] || 0))
       const oldStage = this.buildingProgress[name]
@@ -1269,34 +1311,24 @@ export class World {
         this.campStructures.add(stored.group)
         continue
       }
-      const plot = name === 'hearth' ? undefined : PLOTS[name]
-      const { group } = buildStructure(name, stage, plot?.width, plot?.depth, training)
-      if (plot) {
-        group.position.set(plot.x, group.position.y, plot.z)
-        // Three.js turns about +y, the opposite sign from the x/z survey.
-        group.rotation.y = -plot.angle
+      const pending = this.preparing
+      const usePrepared = pending && pending.name === name && pending.stage === stage &&
+        !fitting && oldStage === stage-1
+      if (pending?.name === name) this.preparing = undefined
+      let group = usePrepared ? pending.ready : undefined
+      if (!group) {
+        const task = usePrepared ? pending.task : this.assemble(name, stage, oldStage, training)
+        let part = task.next()
+        while (!part.done) part = task.next()
+        group = part.value
       }
-      const materials = new Set<THREE.Material>()
-      for (const piece of group.children)
-        if (piece instanceof THREE.Mesh && !piece.userData.live) materials.add(piece.material as THREE.Material)
-      if (name !== 'hearth') for (const material of materials) this.cutAway(material)
-      group.name = name
-      const lamp = group.children.find((o) => o instanceof THREE.PointLight)
-      if (lamp) {
-        lamp.userData.house = true
-        group.userData.lamp = lamp
-      }
-      group.userData.signs = signs[name] ?? 0
+      this.updateSigns(group, signs[name] ?? 0)
       this.campStructures.add(group)
-      if (oldStage !== undefined && stage > oldStage) {
-        // Only what this phase adds is raised; the rest of the house stands still.
-        const fresh = group.children.filter((child) => !child.userData.sign && (child.userData.stage ?? stage) > oldStage)
-        group.userData.fresh = fresh
-        group.userData.started = this.time
-        group.userData.duration = Math.min(2.4, 0.9 + fresh.length * 0.012)
-        for (const child of fresh) child.visible = false
+      const fresh: HouseRaise | undefined = group.userData.fresh
+      if (fresh) {
+        fresh.begin(group, this.time)
         this.construction.push(group)
-      } else this.finishBuilding(group)
+      }
     }
     // A reset or a different profile may omit buildings that used to stand.
     this.storedHouses.clear()
@@ -1347,6 +1379,7 @@ export class World {
   }
 
   private clear() {
+    this.preparing = undefined
     this.trimPlots = undefined
     this.visibleGround = undefined
     this.prints = undefined
