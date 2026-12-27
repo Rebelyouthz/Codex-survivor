@@ -45,6 +45,7 @@ import './chests.css'
 import './purse.css'
 import './directory.css'
 import './pad.css'
+import { bindOpening } from './opening.ts'
 import { identFailed, playIdent, menuReady } from './ident.ts'
 
 declare const __ONE_FILE__: boolean
@@ -56,16 +57,18 @@ async function start() {
   // The standalone bundle evaluates main inline. Development also exposes the scene for local QA.
   if (__ONE_FILE__ || import.meta.env.DEV) {
     await ident
+    if (!__ONE_FILE__) bindOpening(menu, (await import('./title.ts')).audio)
     await import('./main.ts')
     return
   }
   const { audio, title, session, paintMission, showBuild, padMenus } = await import('./title.ts')
   const { progression, storage } = await session()
   const { newerBuild, moveTo } = await import('./update.ts')
+  bindOpening(menu, audio)
   let entering = false
   const refresh = async () => {
     const build = await newerBuild()
-    if (build && !entering) moveTo(build)
+    if (build && !entering && !document.querySelector('.meridian-film[open]')) moveTo(build)
   }
   const onVisible = () => { if (!document.hidden) void refresh() }
   document.addEventListener('visibilitychange', onVisible)

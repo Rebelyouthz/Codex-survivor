@@ -1,5 +1,12 @@
 # Zero Point Recalled · Plan och spelversion
 
+## Masken, Göbekli Tepe och öppningsfilmen · 27 december 2026
+
+- `42163fd` låter Chalk Maw bryta marken, kasta sig mot Liv och bita sig fast vid huvudet eller bålen. Tryck en gång för att dra loss den och en gång till för närskottet. Mask, orm och skarabé har egna träffpunkter och rörelser på sina riggar.
+- `848afe2` ger första sektorn i kapitel 2 två ovala inhägnader, trappor, T-pelare och djurreliefer. Formen är inspirerad av [Göbekli Tepe](https://whc.unesco.org/en/list/1572/). Trapporna leder över en låg vall till stridsgolvet. Vägvisaren väljer en öppning vid en mur.
+- Test med expertpilot och veteranprofil på karta två, seed 101–106. Sex rundor nådde bossen både före och efter. Fem vann före, sex efter. Under utvecklingen fastnade piloten vid ett altare i muren. Nu använder simuleringen samma spärrzoner som kartan. Underlaget är för litet för slutsatser om spelarnas vinstchans.
+- Öppningsfilmen spelas vid första expeditionsstarten på enheten. Knappen Intro visar den igen. Reducerad rörelse och webbläsarens databesparingsläge undantar automatisk visning. Den fristående enfilsutgåvan behåller den korta loggan. Se [inspelningsanvisningarna](../../scripts/opening/README.md) för hur man bygger filmen.
+
 ## Kort, läger och strid · 27 december 2026
 
 ### Spelregler

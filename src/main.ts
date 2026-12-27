@@ -4077,7 +4077,7 @@ document.addEventListener(
   (e) => {
     if (!(e.target instanceof Element) || (e.pointerType === 'mouse' && e.button !== 0)) return
     const b = e.target.closest('button:not(:disabled)')
-    if (!b || b.closest('.touch-actions,.loot-reveal,#sun-gate')) return
+    if (!b || b.closest('.touch-actions,.loot-reveal,#sun-gate,.meridian-film')) return
     releaseButton()
     b.classList.add('is-pressed')
     pressedButton = b
@@ -4095,7 +4095,7 @@ document.addEventListener(
   (e) => {
     if (!(e.target instanceof Element)) return
     const b = e.target.closest('button:not(:disabled)')
-    if (!b || b.closest('.touch-actions,.loot-reveal,#sun-gate')) return
+    if (!b || b.closest('.touch-actions,.loot-reveal,#sun-gate,.meridian-film')) return
     audio.start()
     if (screen === 'menu' && !menu.inert) audio.music('red-thread')
     const pressed = pressedButton === b && performance.now() - pressedAt < 1500

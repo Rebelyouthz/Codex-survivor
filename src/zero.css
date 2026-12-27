@@ -4,7 +4,8 @@
   z-index: 2000;
   display: grid;
   place-items: center;
-  background: radial-gradient(ellipse at 50% 70%, #1d0e08, #030305 61%);
+  background: radial-gradient(ellipse at 50% 50%, #03101a63 27%, #020912da 100%),
+    url('/art/meridian-lake.webp') center / cover no-repeat, #040711;
   touch-action: manipulation;
 }
 .studio-ident > div {
@@ -709,3 +710,131 @@ dialog.refine {
 }
 .lesson-scrub button { width: 76px; }
 .lesson-film video { cursor: pointer; }
+
+#main-menu .watch-opening,
+dialog.meridian-film button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 15px;
+  border: 1px solid #deb87980;
+  border-radius: 6px;
+  background: #0b1c21e6;
+  color: #ffe4a8;
+  font: 600 17px/1 var(--display);
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+#main-menu .watch-opening:hover,
+dialog.meridian-film button:hover { border-color: #ffdd90; background: #193139 }
+@media (max-width: 470px) {
+  #main-menu .header-actions { gap: 7px }
+  #main-menu .watch-opening { padding: 0 11px }
+}
+@media (max-width: 350px) {
+  #main-menu .brand { gap: 6px }
+  #main-menu .brand strong { font-size: 15px }
+  #main-menu .watch-opening { padding: 0 7px }
+}
+
+/* Keep the crest and both lines inside the central 900 source pixels.
+   A single decoder can survive rotation, even in the middle of the water shot. */
+dialog.meridian-film[open] {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  color: #ffdda0;
+  background: radial-gradient(ellipse at 50% 30%, #123343, #040810 76%);
+  border: 0;
+  border-radius: 0;
+  isolation: isolate;
+  user-select: none;
+  animation: none;
+}
+dialog.meridian-film::backdrop { background: #030813 }
+.meridian-film video {
+  display: block;
+  width: 100%;
+  height: min(100%, 103vw);
+  max-width: 160vh;
+  object-fit: cover;
+  pointer-events: none;
+}
+.meridian-film .reel-status {
+  position: absolute;
+  padding: 10px 24px;
+  font: 600 16px var(--mono);
+  background: #050912cf;
+}
+.meridian-film .reel-controls {
+  position: absolute;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: max(16px, env(safe-area-inset-left));
+  right: max(16px, env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(10px, 3vw, 22px);
+}
+dialog.meridian-film button { font-size: 16px; min-width: 86px; background: #051018d9 }
+.meridian-film .reel-time {
+  flex: 1;
+  max-width: 530px;
+  height: 2px;
+  background: #ffe2a34a;
+  box-shadow: 0 1px 3px #000a;
+}
+.meridian-film .reel-time i {
+  display: block;
+  height: 100%;
+  transform: scaleX(0);
+  transform-origin: left center;
+  background: #f3cf86;
+}
+@media (orientation: portrait) and (max-aspect-ratio: 4/5) {
+  .meridian-film .reel-controls { bottom: max(env(safe-area-inset-bottom), 7vh) }
+  .meridian-film video { border-block: 1px solid #bd975047 }
+}
+.meridian-film :is(.reel-route, .reel-location) { display: none }
+@media (max-aspect-ratio: 3/5) and (min-height: 600px) {
+  .meridian-film .reel-route {
+    position: absolute;
+    top: calc((100% - 103vw) / 4 + env(safe-area-inset-top) / 2);
+    transform: translateY(-50%);
+    display: block;
+    width: min(81%, 380px);
+    color: #788882;
+  }
+  .meridian-film .reel-route g { transition: color .45s }
+  .meridian-film .reel-route .here { color: #ffda8b }
+  .meridian-film .reel-location {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    position: absolute;
+    top: calc(50% + 51.5vw + 5.2vh);
+    transform: translateY(-50%);
+    font: 600 18px var(--display);
+    text-transform: uppercase;
+    color: #ffe4ab;
+    letter-spacing: .16em;
+  }
+  .meridian-film .reel-location::before,
+  .meridian-film .reel-location::after {
+    content: '';
+    width: 42px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #eac685bb);
+  }
+  .meridian-film .reel-location::after { transform: scaleX(-1) }
+}
