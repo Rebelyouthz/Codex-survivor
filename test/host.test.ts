@@ -21,18 +21,14 @@ function hall(seed = 4) {
     goat = { x: 6, y: 0, z: 0, health: 900, maxHealth: 900 },
     blows: { damage: number; what: string; act: Act }[] = [],
     cues: string[] = []
-  const place: Hall & { guestsCame: number; swept: number } = {
+  const place: Hall = {
     player: { x: 0, y: 0, invulnerable: 0 },
     radius: 30,
-    guestsCame: 0,
-    swept: 0,
     strike: (damage, _dx, _dy, what) => {
       blows.push({ damage, what, act: host.act })
       place.player.invulnerable = 0.44
     },
     cue: (what) => cues.push(what),
-    guests: (n) => (place.guestsCame += n),
-    sweep: () => place.swept++,
   }
   host.arrive(goat, place)
   const tick = () => {
@@ -141,8 +137,8 @@ test('a third of his life is always followed by four knocks, however hard he is 
   assert.equal(h.host.doors.filter((d) => !d.shut).length, 2, 'one door has closed')
   for (let i = 0; i < 70; i++) h.tick()
   assert.ok(h.cues.includes('doom'))
-  assert.equal(h.place.swept, 1)
-  assert.equal(h.place.guestsCame, 3)
+  assert.equal(h.cues.filter(cue => cue === 'doom').length, 1)
+  assert.ok(h.host.doors.every(door => door.shut))
   while (h.host.act !== 'kneel') h.tick()
   assert.ok(Math.abs(h.host.brace(h.goat, 10) - 10 * EXPOSED) < 1e-6, 'on his knees he takes more')
 })

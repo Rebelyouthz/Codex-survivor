@@ -1,5 +1,5 @@
 import { approachHeight, basalt, fallingStone, impactBasin, thermalState } from './impactStone.ts'
-import { crownLoss, intensity, widening } from './woundTrack.ts'
+import { crownLoss, intensity, momentum, widening } from './woundTrack.ts'
 import { isBullet } from './penetration.ts'
 import { bridgeHeight } from './campBrook.ts'
 import { discharge, electricRound, roundStatus } from './electric.ts'
@@ -2693,7 +2693,7 @@ export class Actors {
   }
 
   private bleed(event: CombatEvent, sim: CombatSim, tone: THREE.Color, killed: boolean) {
-    const strength = Math.sqrt(this.effects.blood) * intensity(event)
+    const strength = Math.sqrt(this.effects.blood) * intensity(event) * momentum(event)
     const direct = !event.powerId && event.source !== 'level' && event.source !== 'counter' && event.source !== 'pet'
     const wound = direct && event.weapon !== 'enemy' ? WOUNDS[event.weapon] : undefined
     let { dx, dy } = event
@@ -2705,8 +2705,10 @@ export class Actors {
     const crown = killed ? crownLoss(event) : 0
     const physical = event.element === 'physical'
     const fractured = physical && (crown || (event.grouping ?? 0) >= 3 || (event.round === 'dumdum' && event.exitX !== undefined))
+    const pellet = direct && (event.weapon === 'shotgun' || event.weapon === 'blunderbuss')
+    const close = pellet && (event.pelletTravel ?? Infinity) < (event.weapon === 'shotgun' ? 3.6 : 2.8)
     const shorn = killed && (event.powerId === 'meteor' || event.powerId === 'scythe' ||
-      (direct && (event.weapon === 'rocket' || event.weapon === 'shotgun' || event.weapon === 'katana')))
+      (direct && (event.weapon === 'rocket' || close || event.weapon === 'katana')))
     const height = crown ? 1.46 + Math.max(0,event.z - .7) : event.exitZ ?? event.z
     const bx = event.exitX ?? event.x + dx * (crown ? event.defeatedRadius ?? .3 : 0)
     const by = event.exitY ?? event.y + dy * (crown ? event.defeatedRadius ?? .3 : 0)
@@ -2730,10 +2732,8 @@ export class Actors {
     // entry and exit, so only the additional damage at the far side belongs here.
     if (killed && event.round) {
       if (crown) this.splitJet(bx,by,height,dx,dy,.21,.56 + crown,tone)
-      if (event.weapon !== 'shotgun') {
-        this.gore.lay('splat',bx,by,dx,dy,.67*strength,.87*strength,10,tone,.25)
-        return
-      }
+      this.gore.lay('splat',bx,by,dx,dy,.67*strength,.87*strength,10,tone,.25)
+      return
     }
     if (event.powerId === 'blades' || event.powerId === 'scythe') {
       // Steel on its way round: the blood leaves with the edge, low and long.
@@ -2768,8 +2768,14 @@ export class Actors {
         const span = wound.exit * strength * mass * Math.sqrt(widening(event,true))
         const rise = event.zone === 'leg' ? -.23 : event.zone === 'head' ? .31 : .12
         const drift = (event.eccentricity ?? 0) * .19
-        this.gore.fan(event.exitX, event.exitY, event.exitZ, (vx - vy * drift) / chord,
-          (vy + vx * drift) / chord, rise, wound.width * .38 * strength, span * 1.22, .22, tone, .032)
+        const ax = (vx - vy * drift) / chord, ay = (vy + vx * drift) / chord
+        const width = wound.width * strength * Math.sqrt(widening(event,true))
+        this.gore.fan(event.exitX, event.exitY, event.exitZ, ax, ay, rise,
+          width * (pellet ? .9 : .61), span * 1.22, .22, tone, .032)
+        if (event.element === 'physical') {
+          this.gore.lay('fan', event.exitX + ax * .35, event.exitY + ay * .35, ax, ay,
+            width * 1.35, span * 1.3, 11, tone, .1 + span * .03)
+        }
       }
     }
     if (event.element==='electric' || event.element==='ice' || event.source==='shatter' || event.weapon==='flame' || event.source==='pool') {
@@ -2815,18 +2821,15 @@ export class Actors {
       }
       return
     }
-    // Pellets fan out on either side of the centre line. A second, higher fork
-    // rises at an exit or on a close lethal hit, never straight through a graze.
-    if (event.weapon === 'shotgun' && (killed || event.exitX !== undefined)) {
-      for (let side=-1;side<=1;side+=2) {
-        const spread = side * (.44 + .24 * Math.random())
-        this.gore.fan(event.x,event.y,event.z,dx-dy*spread,dy+dx*spread,
-          .38 + .47 * Math.random(), .64*scale, (1.34+.67*Math.random())*scale,.34,tone,.024)
-      }
+    // A close, expanding cluster can kick material to either side. Keep
+    // both branches at the actual impact, never at the death event’s feet.
+    if (close && (event.grouping ?? 0) === 3 && Math.abs(event.eccentricity ?? 0) < .66) {
+      this.splitJet(bx, by, height, dx, dy, .34, .83 * strength, tone)
     }
     // Entry: a short, tight spit back along the shot.
     this.gore.fan(event.x, event.y, event.z, -dx, -dy, 0.42, wound.width * 0.62 * scale, wound.entry * scale, 0.2, tone)
     const through = event.exitX !== undefined && event.exitY !== undefined
+    if (through && isBullet(event.weapon)) return // The single chord above owns the exit.
     if (!through && (!killed || event.weapon === 'pistol' || event.weapon === 'smg' || event.weapon === 'nailer')) {
       if (Math.random() < 0.4) {
         const side = Math.random() < 0.5 ? -0.6 : 0.6

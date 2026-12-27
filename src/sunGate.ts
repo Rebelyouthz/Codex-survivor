@@ -1961,7 +1961,7 @@ export async function openSunGate(
     renderer.render(scene, camera)
     // Partition skin weights, allocate the first rig of each kind and queue
     // programs and texture uploads behind the loading panel, never on a door crossing.
-    for (const unit of ['cult', 'priest', 'king', 'bast', 'warden', 'jackal', 'oracle'] as const) {
+    for (const unit of ['priest', 'king', 'bast', 'warden', 'jackal', 'oracle'] as const) {
       await new Promise<void>((resolve) => setTimeout(resolve, 0))
       if (closed) return
       warm(unit)

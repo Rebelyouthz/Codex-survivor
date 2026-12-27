@@ -9,6 +9,11 @@ export const spellCost = [
 ]
 export const spellCooldown = 7
 export const perfectCast = 1.25
+export const spellPicks: Record<SpellId, readonly string[]> = {
+  fire: ['emberfan', 'pyre', 'meteor', 'cinder-step', 'witchfire'],
+  ice: ['rimegate', 'frost', 'nova', 'waterfall', 'cold-front', 'avalanche', 'frostchain'],
+  electric: ['boltstep', 'lightning', 'shock', 'electric-shot', 'starfall'],
+}
 export const lessons = {
   fire: {
     name: 'Foxfire', icon: 'meteor', role: 'Single target',
@@ -17,7 +22,7 @@ export const lessons = {
   },
   ice: {
     name: 'Rime Thorns', icon: 'nova', role: 'Crowd control',
-    effect: 'Push back nearby threats and chill them, closest first.',
+    effect: 'Chill nearby foes. A perfect reload freezes ordinary foes for 1–1.4 s. Finish with steel or lead to shatter them.',
     reach: 4.5, damage: [8, 11, 14], count: [2, 3, 4], jump: 0,
   },
   electric: {

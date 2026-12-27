@@ -145,6 +145,14 @@ export class Flies {
     return (this.seed >>> 0) / 4294967296
   }
 
+  /** Cancel a formation and its delayed effects without recording a sweep. */
+  withdraw() {
+    this.lanes.length = this.flying = this.spitters = this.slain = this.total = 0
+    for (const shot of this.globs) shot.active = false
+    for (const pool of this.puddles) pool.active = false
+    this.slow = 1
+  }
+
   /** The clock of the sweeps, and everything of theirs that is not a foe. */
   step(hive: Hive) {
     if (hive.elapsed >= this.next) {

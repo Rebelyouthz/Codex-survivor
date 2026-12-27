@@ -105,16 +105,32 @@ export class RingDuel {
     this.age = 0
     this.speed = 0
   }
+  /** Mark the circle while the stair is still sealed. The same six pillars
+   * are lifted in battle; their original footprints stay empty afterwards. */
+  placeStones(door: Point) {
+    this.stones.length = 0
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3 + 0.32
+      this.stones.push({ x: door.x + Math.sin(a) * 4.8, y: door.y + Math.cos(a) * 4.8 })
+    }
+  }
+  get stoneLift() {
+    if (this.mode !== 'lift') return 1
+    const t = Math.max(0, Math.min(1, (this.age - 16) / 32))
+    return t * t * (3 - 2 * t)
+  }
+  get stoneFlight() {
+    if (this.mode !== 'hurl' && this.mode !== 'smash') return 0
+    const release = this.mode === 'hurl' ? 0.3 : 0.76
+    return Math.max(0, (this.age / this.windup - release) / (1 - release))
+  }
   wake(foe: Enemy, door: Point, player: Point, radius = Infinity) {
     this.arena = radius
     this.foe = foe
     foe.x = door.x
     foe.y = door.y + 1.6
     this.face = Math.atan2(player.x - foe.x, player.y - foe.y)
-    for (let i = 0; i < 6; i++) {
-      const a = (i * Math.PI) / 3 + 0.32
-      this.stones.push({ x: door.x + Math.sin(a) * 4.8, y: door.y + Math.cos(a) * 4.8 })
-    }
+    if (!this.stones.length) this.placeStones(door)
     this.enter('rise')
     this.cues.push('stone-heave')
   }
@@ -139,12 +155,19 @@ export class RingDuel {
     const dx = player.x - e.x,
       dy = player.y - e.y
     const distance = Math.max(2.45, Math.min(4.5, Math.hypot(dx, dy)))
+    const bearing = this.face
     this.face = Math.atan2(dx, dy)
     this.start = { x: e.x + Math.sin(this.face) * distance, y: e.y + Math.cos(this.face) * distance }
     this.remains = { x: e.x, y: e.y }
     // An interrupted lift loses its stone instead of snapping it back into the ring.
     if (this.intact && (this.mode === 'hurl' || this.mode === 'smash' || this.mode === 'lift')) {
-      this.fallen.push({ x: e.x + Math.cos(this.face) * 2, y: e.y - Math.sin(this.face) * 2 })
+      // A broken cast falls along its existing path, not at the new
+      // camera-facing stance. A stone still in the ground breaks in place.
+      const { x, y } = this.intact
+      const lift = this.stoneLift, flight = this.stoneFlight
+      const sx = x + (e.x + Math.cos(bearing) * 2 - x) * lift
+      const sy = y + (e.y - Math.sin(bearing) * 2 - y) * lift
+      this.fallen.push({ x: sx + (this.aim.x - sx) * flight, y: sy + (this.aim.y - sy) * flight })
       this.cues.push('shard')
     }
     this.enter('finish')

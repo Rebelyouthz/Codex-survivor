@@ -78,46 +78,23 @@
 #hud .fleeting-loot {
   position: absolute;
   left: 50%;
-  top: 46%;
+  top: 41%;
   transform: translate(-50%, -50%);
   pointer-events: none;
   display: flex;
   align-items: center;
-  padding: 6px 12px;
+  padding: 3px 8px 3px 5px;
   background: #0b211bef;
-  border: 1px solid #ffd478;
+  border: 1px solid #d5a856;
+  border-radius: 14px;
   color: #ffdd90;
-  box-shadow: 0 0 19px #feb64b55;
-  gap: 8px;
-  animation: collect 1.25s both;
+  font: 700 14px/1 var(--mono);
+  gap: 4px;
   z-index: 5;
 }
 .fleeting-loot svg {
-  width: 40px;
-  height: 40px;
-}
-@keyframes collect {
-  0% {
-    scale: 0.45;
-    opacity: 0;
-  }
-  14% {
-    scale: 1.12;
-    opacity: 1;
-  }
-  25% {
-    scale: 1;
-    top: 39%;
-  }
-  68% {
-    top: 37%;
-    opacity: 1;
-  }
-  100% {
-    top: 17%;
-    opacity: 0;
-    scale: 0.52;
-  }
+  width: 23px;
+  height: 23px;
 }
 #modal-content:is(.story-box, .trader-box) {
   width: min(710px, 100%);

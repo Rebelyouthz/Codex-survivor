@@ -98,7 +98,7 @@ export function openProfile(progression: Progression, gunName: string, on: { don
     </header>
     <div class="profile-tabs" role="tablist" aria-label="Liv's profile">
       <button type="button" role="tab" id="tab-stats" aria-selected="true">Total stats</button>
-      <button type="button" role="tab" id="tab-levels" aria-selected="false" tabindex="-1">Levels</button>
+      <button type="button" role="tab" id="tab-levels" aria-selected="false" tabindex="-1">Milestones</button>
     </div>
     <div class="profile-panels">
       <div role="tabpanel" aria-labelledby="tab-stats" tabindex="0">
@@ -118,8 +118,8 @@ export function openProfile(progression: Progression, gunName: string, on: { don
       points
         ? `<footer><span>${lootIcon('attribute')}${plural(hero.attributePoints, 'attribute point')}</span><span>${lootIcon('skill')}${plural(hero.skillPoints, 'skill point')}</span>${
             on.spend
-              ? '<button type="button" class="gilded profile-spend">Spend points</button>'
-              : '<small>Build the Hideout to spend them</small>'
+              ? `<button type="button" class="gilded profile-spend">${hero.skillPoints ? 'Go to Skill Tree' : 'Spend attributes'}</button>`
+              : '<small>Build the Cabin to spend them</small>'
           }</footer>`
         : ''
     }

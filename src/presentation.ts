@@ -277,42 +277,41 @@ export async function sealCard(target: HTMLButtonElement) {
 }
 
 export function gatherFlight(hud: HTMLElement, key: string, label: string, amount: number) {
-  const item = document.createElement('span')
-  item.className = 'fleeting-loot'
-  item.innerHTML = lootIcon(key) + '<b>+' + amount + ' ' + label + '</b>'
-  hud.append(item)
-  if (!motion()) {
-    setTimeout(() => item.remove(), 900)
-    return
-  }
-  // Stock is refreshed just after the work tick, so measure the destination on the next frame.
+  // Field stock is rebuilt after the last swing. Animate to the refreshed count,
+  // even when a newly found resource was absent from the previous stock bar.
   requestAnimationFrame(() => {
-    const pack = hud.querySelector<HTMLElement>('#pack-button')
-    const bag = pack?.offsetWidth ? pack : hud.querySelector<HTMLElement>('.stock-bag')
-    if (!bag || hud.hidden) {
+    const target = hud.querySelector<HTMLElement>('#field-stock [data-stock="' + key + '"]')
+    if (!target || hud.hidden || (hud.dataset.screen !== 'camp' && hud.dataset.screen !== 'field')) return
+    const item = document.createElement('span')
+    item.className = 'fleeting-loot'
+    item.setAttribute('role', 'status')
+    item.innerHTML = lootIcon(key) + '<b>+' + amount + '</b><span class="sr-only"> ' + label + '</span>'
+    target.dataset.gathered = ''
+    hud.append(item)
+    const done = () => {
       item.remove()
+      delete target.dataset.gathered
+    }
+    if (!motion()) {
+      setTimeout(done, 920)
       return
     }
-    const r = bag.getBoundingClientRect(),
-      a = item.getBoundingClientRect()
-    const dx = r.x + r.width / 2 - a.x - a.width / 2,
-      dy = r.y + r.height / 2 - a.y - a.height / 2
-    const fx = item.animate(
-      [
-        { opacity: 0, scale: 0.4 },
-        { opacity: 1, scale: 1.12, offset: 0.14 },
-        { opacity: 1, scale: 1, offset: 0.49 },
-        { translate: dx * 0.6 + 40 + 'px ' + dy * 0.7 + 'px', scale: 0.74, offset: 0.8 },
-        { scale: 0.15, translate: dx + 'px ' + dy + 'px' },
-      ],
-      { duration: 1030, easing: 'ease-in-out', fill: 'both' },
-    )
+    const r = target.getBoundingClientRect(), a = item.getBoundingClientRect()
+    const dx = r.left + r.width / 2 - a.left - a.width / 2
+    const dy = r.top + r.height / 2 - a.top - a.height / 2
+    const fx = item.animate([
+      { opacity: 0, scale: .76, translate: '0px 8px' },
+      { opacity: 1, scale: 1, translate: '0px 0px', offset: .16 },
+      { opacity: 1, scale: 1, translate: '0px 0px', offset: .38 },
+      { opacity: 1, scale: .81, translate: (dx * .5 + 13) + 'px ' + dy * .64 + 'px', offset: .7 },
+      { opacity: 0, scale: .24, translate: dx + 'px ' + dy + 'px' },
+    ], { duration: 795, easing: 'ease-in-out', fill: 'both' })
+    fx.oncancel = done
     fx.onfinish = () => {
       item.remove()
-      bag.animate([{ scale: 1.45, filter: 'brightness(2)' }, { scale: 1 }], { duration: 390 })
-      hud
-        .querySelector<HTMLElement>('[data-stock="' + key + '"]')
-        ?.animate([{ color: '#fff', scale: 1.55 }, { scale: 1 }], { duration: 460 })
+      if (!target.isConnected) return
+      const arrival = target.animate([{ color: '#fff', scale: 1.18 }, { scale: 1 }], { duration: 290 })
+      arrival.onfinish = arrival.oncancel = done
     }
   })
 }

@@ -100,12 +100,12 @@ test('A mixed belt gets one allowance with credit for the other gun, even during
   assert.ok(rack.reload)
   assert.equal(rack.useBlade(false, true), false)
   assert.equal(rack.useBlade(true, false), true)
-  // 75 rifle rounds or 17 rockets cover this room. Four rockets credit 17 whole rifle rounds.
-  assert.equal(rack.supplyChamber(), 75 - 10 - 17)
+  // 58 rifle rounds or 12 rockets cover the King. Four rockets credit 19 whole rifle rounds.
+  assert.equal(rack.supplyChamber(), 58 - 10 - 19)
   assert.equal(rocket.reserve, 4)
   assert.equal(rifle.ammo, 0)
   rack.step(rack.reload)
-  assert.equal(total(rack), 62)
+  assert.equal(total(rack), 43)
   assert.equal(rack.supplyChamber(), 0)
 })
 
@@ -128,8 +128,8 @@ test('Empty fire input swings the blade only after all guns and reserves run dry
 
 test('Matched sidearms debit two SMG rounds but only one pistol round per volley', () => {
   for (const [rack, budget, cost] of [
-    [new SunRack({ starter: 'smg', prestige: 1 }), 158, 2],
-    [new SunRack({ starter: 'pistol', skills: ['dual-wield'] }), 40, 1],
+    [new SunRack({ starter: 'smg', prestige: 1 }), 124, 2],
+    [new SunRack({ starter: 'pistol', skills: ['dual-wield'] }), 30, 1],
   ] as const) {
     rack.active.ammo = rack.active.reserve = 0
     assert.equal(rack.supplyChamber(), budget)

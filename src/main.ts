@@ -1,6 +1,6 @@
 import { arrowName, isArchery, fieldNames } from './fieldWeapons.ts'
 import { GoldBat } from './goldBat.ts'
-import { WeaveTree, atWeave } from './weaveTree.ts'
+import { WeaveTree, atSera, atWeave } from './weaveTree.ts'
 import { SKILL_SPOT } from './campLayout.ts'
 import { campApproach } from './campLayout.ts'
 import { DEPARTURE, atDeparture, CampWayfinding, type CampDestination } from './campWayfinding.ts'
@@ -1495,7 +1495,10 @@ function showProfile() {
       controller.setEnabled(!modalKind && screen !== 'menu' && !panelOpen)
     },
     // Points are spent at home, so the page can take her straight there once it stands.
-    spend: progression.buildInfo('home').completed ? () => visit('home') : undefined,
+    spend: progression.buildInfo('home').completed ? () => {
+      visit('home')
+      if (progression.state.hero.skillPoints) hideout.openSkills()
+    } : undefined,
   })
 }
 
@@ -1577,7 +1580,7 @@ function campDirectory() {
         )
         .join('') +
       '</ol><div class="modal-actions"><button class="secondary" data-action="weave-route">' +
-      (progression.buildInfo('home').completed ? 'Find the skill tree' : 'Skill tree · Build Cabin') +
+      (progression.buildInfo('home').completed ? 'Skill Tree · Find the study' : 'Skill tree · Build Cabin') +
       '</button><button class="secondary" data-action="memories">Memory Archive</button><button class="secondary" data-action="close">Back</button></div>',
     true,
   )
@@ -4235,6 +4238,16 @@ document.addEventListener('click', async (event) => {
         audio.signal(2)
       }
       break
+    case 'study-plan':
+      closeModal()
+      showTheWay()
+      break
+    case 'study-skills':
+      closeModal()
+      visit('home')
+      trackingTree = false
+      hideout.openSkills()
+      break
     case 'weave-route': {
       closeModal()
       const unlocked = progression.buildInfo('home').completed
@@ -4723,6 +4736,24 @@ function updateRescue(active: CombatSim, p: Location, dt: number) {
   })
   return true
 }
+// The study and the Cabin share a single unlock. Sera uses the actual camp
+// itinerary so her advice never sends Liv after an exhausted deposit.
+function talkToSera(p: Location) {
+  const errand = campGoal(progression, field, p)
+  const points = progression.state.hero.skillPoints
+  const mark = errand.node || errand.trader || errand.chapter === 'NEXT EXPEDITION'
+  const note = points
+    ? `I kept the lamp lit. Bring your cup over here. You have ${points} skill point${points === 1 ? '' : 's'} to spend.`
+    : 'Two cups, same as always. I marked the next job in your notebook while you were out.'
+  showModal('story', panelArt(scenes.home.picture) +
+    `<article><div class="scene-name"><div class="talker sera"></div><div><span class="kicker">THE STUDY · CAMP PLAN</span>
+      <h2 id="modal-heading">Sera</h2></div></div><p>${note}</p>
+      <p><strong>${errand.title}</strong></p><div class="modal-actions">
+      <button class="primary" data-action="study-skills">Skill Tree</button>
+      ${mark ? '<button class="secondary" data-action="study-plan">Show me</button>' : ''}
+      <button class="secondary" data-action="close">Later</button></div></article>`)
+}
+
 function updateField(p: Location, dt: number, interact: boolean) {
   field.update(dt)
   if (shardFound && sim?.status === 'active' && !panelOpen) tellShard()
@@ -4731,17 +4762,23 @@ function updateField(p: Location, dt: number, interact: boolean) {
     (o) => !o.complete && (!sim?.route || o === sim.activeObjective) && Math.hypot(o.x - p.x, o.y - p.y) < 1.75,
   )
   const tree = field.camp && sim?.inCamp && atWeave(p)
+  const sera = field.camp && sim?.inCamp && atSera(p) && progression.buildInfo('home').completed
   const departing = field.camp && sim?.inCamp && atDeparture(p)
   const isTrader = field.camp && Math.hypot(p.x - TRADE_POST.x, p.y - TRADE_POST.y) < 2.4
   const machine = field.camp && !isTrader && Math.hypot(p.x - RELIQUARY_SPOT.x, p.y - RELIQUARY_SPOT.y) < 1.35
   const lid = !field.camp && !aim && sim?.status === 'active' ? sim.atHand : undefined
-  const n = tree || departing || aim || isTrader || machine || lid ? undefined : field.nearest(p)
+  const n = tree || sera || departing || aim || isTrader || machine || lid ? undefined : field.nearest(p)
   workTarget = n
   working = false
   if (!interact) needRelease = false
   useHeld = interact && !needRelease
   const site = n && !isResource(n) ? (n.kind as Building) : undefined
   const built = site && progression.buildInfo(site).completed
+  if (sera && interact && !needRelease) {
+    needRelease = true
+    talkToSera(p)
+    return true
+  }
   if (tree && interact && !needRelease) {
     needRelease = true
     if (progression.buildInfo('home').completed) {
@@ -4750,7 +4787,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
       hideout.openSkills()
     } else {
       showTheWay('home')
-      toast('Build the Cabin to awaken the Memory Weave')
+      toast('Finish the Cabin to open the study')
     }
     return true
   }
@@ -4771,7 +4808,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
     reliquary()
     return true
   }
-  const ready = !!tree || !!departing || isTrader || (machine && awake) || !!built || !!lid || (!!n && field.canWork(n, progression))
+  const ready = !!tree || !!sera || !!departing || isTrader || (machine && awake) || !!built || !!lid || (!!n && field.canWork(n, progression))
   if (interact && !needRelease && n && ready) {
     if (site && built) {
       visit(site)
@@ -4901,7 +4938,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
     (a) =>
       a.phase === run.phase && a.state === 'waiting' && run.tick >= a.readyAt && Math.hypot(a.x - p.x, a.y - p.y) < 2.6,
   )
-  hide(element('work'), !tree && !departing && !n && !aim && !isTrader && !machine && !altar)
+  hide(element('work'), !tree && !sera && !departing && !n && !aim && !isTrader && !machine && !altar)
   nameLid(altar ? undefined : lid)
   element('work').classList.toggle('blocked', !ready && !aim && !altar)
   const bar = element<HTMLProgressElement>('work-progress')
@@ -4915,8 +4952,12 @@ function updateField(p: Location, dt: number, interact: boolean) {
     setProgress('work-progress', altar.worked, ALTAR.accept)
   } else if (tree) {
     const complete = progression.state.buildings.home === BUILDINGS.home.phases.length
-    changeText('work-title', 'Memory Weave')
-    changeText('work-info', holdHint() + (complete ? ' · Skills' : ' · Track Cabin construction'))
+    changeText('work-title', complete ? 'Sera’s study · Skill Tree' : 'Study · Skill Tree')
+    changeText('work-info', pressHint() + (complete ? ' · Skills' : ' · Track Cabin construction'))
+    if (complete) next = 'To the right · Talk to Sera'
+  } else if (sera) {
+    changeText('work-title', 'Sera · Study')
+    changeText('work-info', pressHint() + ' · Talk and plan')
   } else if (departing) {
     changeText('work-title', 'Expedition')
     changeText('work-info', holdHint() + ' · Choose destination')
@@ -4969,7 +5010,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
   if (trackedBuilding && campErrand && site !== trackedBuilding)
     next = BUILDINGS[trackedBuilding].label + ' · ' + campErrand.title
   changeText('work-next', next)
-  return !!tree || !!departing || !!n || isTrader || machine || !!aim
+  return !!tree || !!sera || !!departing || !!n || isTrader || machine || !!aim
 }
 /** What a finished house gives: the house itself, its lasting bonus and the menu it opens. */
 function buildingRewards(site: Building): Reward[] {
@@ -5020,8 +5061,8 @@ function guideHome(p: Location) {
     goalPoint = SKILL_SPOT
     element('leave-camp').classList.remove('quest-deploy')
     changeText('objective-kind', 'MEMORY WEAVE')
-    changeText('objective', 'Skill tree · Across the wide bridge')
-    changeText('objective-guide', atWeave(p) ? holdHint() + ' · Skills' : direction(p, SKILL_SPOT))
+    changeText('objective', 'Skill Tree · Study across the bridge')
+    changeText('objective-guide', atWeave(p) ? pressHint() + ' · Skills' : direction(p, SKILL_SPOT))
     return
   }
   if (!guided) {
@@ -5601,17 +5642,9 @@ function frame(now: number): void {
                 toast('Could not save your contract. Check device storage.')
               }
             }
-            if (active.inCamp && Object.keys(haul).length) {
-              const goods = (Object.keys(haul) as Resource[]).map((key) => ({
-                key,
-                label: deposits[key].name,
-                amount: haul[key]!,
-                rarity: key === 'goldOre' ? 'Legendary' : key === 'essence' ? 'Epic' : 'Common',
-              }))
-              haul = {}
-              rewardScreen('Loot brought home', goods)
-            }
-            toast(active.inCamp ? 'Welcome home' : 'Quiet woods · Gather supplies')
+            // FieldWork saved each deposit at its last stroke. The small
+            // stock flight is its receipt. No second award on returning.
+            if (active.inCamp) haul = {}
           }
         }
         world.contact(active.player.x, active.player.y, Math.hypot(input.moveX, input.moveY))
@@ -5933,7 +5966,7 @@ function frame(now: number): void {
   if (sim) fieldView.render(hero, camera, now / 1000, progression, sim, world.window)
   const profile = progression.state
   weave.update(screen === 'camp', now / 1000, profile.buildings.home === BUILDINGS.home.phases.length,
-    profile.hero.skills, calmMotion.matches)
+    profile.hero.skills, calmMotion.matches, profile.buildings.home)
   const signGoal = screen === 'camp' && sim?.inCamp && !panelOpen && !modalKind &&
     !claiming && !fieldView.quiet && !surveyBook.focus ? goalPoint : undefined
   const node = campErrand?.node

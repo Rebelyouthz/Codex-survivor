@@ -1,7 +1,7 @@
 import { remainsFar } from './remains.ts'
 import { isFieldWeapon } from './fieldWeapons.ts'
 import { bodyReaction } from './bodyLanguage.ts'
-import { channelRadius, intensity, pressureAt, widening } from './woundTrack.ts'
+import { channelRadius, intensity, pressureAt, transfer, widening } from './woundTrack.ts'
 import { Recoil, frozenTilt, characterPose, collapsePose, releaseAccent, strikeClock, strikePose, strideArms } from './characterMotion.ts'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -570,6 +570,8 @@ class Mover {
   venom = 0
   char = 0
   readonly wounds = new Float32Array(16)
+  // Four signed channel serials (+entry, -exit), then their skin samples.
+  readonly channels = new Int32Array(8)
   nextWound = 0
   contact = -1
   channel = 0
@@ -629,6 +631,7 @@ class Mover {
     this.lostArm = this.lostLeg = this.bleed = this.nextWound = 0
     this.spring.fill(0)
     this.wounds.fill(0)
+    this.channels.fill(0)
     this.from.fill(0)
     this.to.fill(1)
     const value = (0.86 + r() * 0.26) * (SPECIES[breed].lift ?? 1),
@@ -1514,9 +1517,9 @@ export class Creatures {
     swing(pose, 4, 5, 0, 0, 1, (0.2 * rise - 0.1 * throwing) * settle)
   }
 
-  /** Electric current: every muscle fires at once. */
   /** Where on the body a blow landed: writes the sample's index and returns it. */
-  private locate(rig: Rig, event: CombatEvent, yaw: number, size: number, seed: number, reverse = false) {
+  private locate(rig: Rig, event: CombatEvent, yaw: number, size: number, seed: number, entry = -1) {
+    const reverse = entry >= 0
     // Shot direction in the creature's own frame.
     const c = Math.cos(yaw),
       s = Math.sin(yaw)
@@ -1537,12 +1540,20 @@ export class Creatures {
       else if (event.zone === 'leg') v += limb === (side < 0 ? 4 : 5) ? 3 - skin[i + 8] : limb >= 4 ? 1 : 0
       else v += limb === 0 ? 2.4 + skin[i + 8] * 0.8 : 0
       v -= Math.abs(skin[i + 1] - altitude) * (event.round ? 2.8 : .8)
+      if (reverse) {
+        // Find the opposite wall of this channel, not another plausible
+        // wound elsewhere on the same body. Stay near the incident axis.
+        const x = skin[i] - skin[entry], z = skin[i + 2] - skin[entry + 2]
+        if (x * dx + z * dz <= .003) continue
+        v -= 10 * (Math.abs(x * dz - z * dx) + Math.abs(skin[i + 1] - skin[entry + 1]))
+        if (skin[entry + 6] !== limb) v -= 4
+      }
       if (v > score) {
         score = v
         best = i
       }
     }
-    return best
+    return reverse && score === -1e9 ? -1 : best
   }
 
   /** React to a hit that did not kill. */
@@ -1554,16 +1565,12 @@ export class Creatures {
     if (!rig) return false
     const force = this.force(event) * intensity(event) * (event.round === 'dumdum' ? 1.13 : 1)
     const seed = event.round ? 9 * (event.eccentricity ?? 0) : m.clock * 7.3
-    const at = this.locate(rig, event, m.yaw, m.size, seed)
-    const wound = this.wound(m, rig, at, event)
-    m.contact = at
-    m.channel = wound
-    if (event.exitX !== undefined)
-      this.wound(m, rig, this.locate(rig, event, m.yaw, m.size, seed, true), event, true)
-    const round = m.charge.strike(event, wound)
+    const at = this.wound(m, rig, event, seed)
+    if (event.exitX !== undefined && this.gore > 0) this.wound(m, rig, event, seed, at)
+    const round = m.charge.strike(event, m.channel)
     m.flash = Math.min(1, m.flash + 0.3 + force * 0.4)
     this.flinch(m, event, force, !!round, seed, rig.species.height)
-    this.splash(rig, at, m, event, force)
+    this.splash(rig, at, m, event, force * transfer(event))
     return true
   }
 
@@ -1589,8 +1596,11 @@ export class Creatures {
       m.hitLength = m.recoil.seconds
       m.hitWeight = clamp(.45 + force*.55, 0, 1) * (height > 2.6 ? .6 : 1)
     }
+    // Pellets can add to a single contact without rewinding the animation.
+    if (event.woundId && event.woundId === m.contactMotion.channel)
+      m.contactMotion.cluster = Math.max(m.contactMotion.cluster, Math.min(1, ((event.grouping ?? 1) - 1) * .25))
     // A round exiting the far side carries some of the impulse away.
-    force *= event.exitX !== undefined ? .76 : event.element === 'ice' ? .48 : 1
+    force *= transfer(event) * (event.element === 'ice' ? .48 : 1)
     const kick = force * (head ? 5 : 7.5) * (charged ? 1.24 : 1)
     const snap = force * (head ? 15 : 5)
     const v = m.spring
@@ -1644,29 +1654,41 @@ export class Creatures {
     }
   }
 
-  private wound(m: Mover, rig: Rig, at: number, event: CombatEvent, exit = false) {
-    const out = m.wounds, skin = rig.skin
+  /** Follow-ups widen the original point on the skin, even when the pose
+   * changes. A hit can own both sides of one of the four visible channels.
+   * Reuse the stored skin sample rather than scanning the mesh again. */
+  private wound(m: Mover, rig: Rig, event: CombatEvent, seed: number, entry = -1) {
+    const out = m.wounds, skin = rig.skin, channels = m.channels
+    const exit = entry >= 0
+    const id = (event.woundId ?? 0) * (exit ? -1 : 1)
     let slot = -1
-    if (this.gore <= 0) return 0
+    if (id && (event.grouping ?? 0) > 1) {
+      for (let i = 0; i < 4; i++) if (channels[i] === id) { slot = i; break }
+    }
+    const at = slot >= 0 ? channels[slot + 4] : this.locate(rig, event, m.yaw, m.size, seed, entry)
+    if (at < 0) return at
+    if (!exit) {
+      m.contact = at
+      m.channel = 0
+    }
+    if (this.gore <= 0) return at
     const base = event.powerId ? (event.powerId === 'scythe' || event.powerId === 'blades' ? -.067 : .036)
       : event.weapon === 'enemy' ? .022 : channelRadius[event.weapon]
     let radius = base * widening(event, exit)
-    if (event.round && (event.grouping ?? 0) > 1) {
-      let best = .043 ** 2
-      for (let i = 0; i < 16; i += 4) {
-        if (out[i+3] <= 0) continue
-        const d = (out[i] - skin[at]) ** 2 + (out[i+1] - skin[at+1]) ** 2 + (out[i+2] - skin[at+2]) ** 2
-        if (d < best) { slot = i / 4; best = d }
-      }
-    }
-    if (slot < 0) slot = m.nextWound++ % 4
-    else radius = Math.max(radius, out[slot * 4 + 3])
+    if (slot < 0) {
+      slot = m.nextWound++ % 4
+      // An old entry can be the next slot in the ring when it first exits.
+      if (exit && slot === m.channel) slot = m.nextWound++ % 4
+      channels[slot] = id
+      channels[slot + 4] = at
+    } else radius = Math.max(radius, out[slot * 4 + 3])
+    if (!exit) m.channel = slot
     const o = slot * 4
     out[o] = skin[at]
     out[o+1] = skin[at+1]
     out[o+2] = skin[at+2]
     out[o+3] = radius
-    return slot
+    return at
   }
 
   /** Throw matter from the point of a hit, in the direction the shot leaves. */
@@ -1828,10 +1850,13 @@ export class Creatures {
     }
     // A lethal contact also emits a kill in the same frame. Keep the actual
     // entry and exit, never write a duplicate at the body's centre.
-    const reuse = m.contact >= 0 && event.trauma !== undefined
-    const at = reuse ? m.contact : this.locate(rig, event, m.yaw, m.size, m.clock)
-    const wound = reuse ? m.channel : this.wound(m, rig, at, event)
-    m.charge.strike(event, wound)
+    const reuse = m.contact >= 0 && event.trauma !== undefined &&
+      (!event.woundId || m.channels[m.channel] === event.woundId)
+    const at = reuse ? m.contact : this.wound(m, rig, event, m.clock)
+    if (!reuse) {
+      if (event.perforated && this.gore > 0) this.wound(m, rig, event, m.clock, at)
+      m.charge.strike(event, m.channel)
+    }
     this.compose(m, rig, {
       x: m.x,
       y: m.y,
@@ -1862,7 +1887,7 @@ export class Creatures {
     part.dz = event.dy / l
     const c = Math.cos(part.yaw), s = Math.sin(part.yaw)
     const contact = part.contactMotion
-    contact.read(event, part.dx * c - part.dz * s, part.dx * s + part.dz * c, m.seed)
+    contact.read(event, part.dx * c - part.dz * s, part.dx * s + part.dz * c, m.seed, event.pelletTravel ?? distance)
     part.hitX = rig.skin[at]
     part.hitY = rig.skin[at + 1]
     part.hitZ = rig.skin[at + 2]
@@ -1886,10 +1911,11 @@ export class Creatures {
     const impulse = reaction(event)
     const jolt = intensity(event) * (0.6 + this.force(event)) * (0.8 + 0.05 * Math.abs(impulse.velocity)) * contact.transfer
     const node = contact.attachedNode(part.ragdoll.mask)
-    const spread = contact.load === 'scatter' ? .47 : contact.load === 'bullet' ? .18 : .3
-    part.ragdoll.push(node, part.dx * jolt * 2.6, 0.14 + 0.36 * impulse.lift, part.dz * jolt * 2.6, spread)
+    const spread = contact.load === 'scatter' ? .16 + .31 * contact.transfer
+      : contact.load === 'bullet' ? (contact.through ? .1 : .18) : .3
+    part.ragdoll.push(node, part.dx * jolt * 2.6, (0.14 + 0.36 * impulse.lift) * contact.transfer, part.dz * jolt * 2.6, spread)
     m.generation = -1
-    this.splash(rig, at, m, event, 1.1)
+    if (!reuse) this.splash(rig, at, m, event, 1.1 * contact.transfer)
     if (plan.char > 0.4) for (let i = 0; i < 3; i++) this.effects?.smoke(m.x, m.size * (0.3 + 0.25 * i), m.y, 0.5)
     return true
   }

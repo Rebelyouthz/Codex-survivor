@@ -1,4 +1,4 @@
-import { armRemaining, crownLoss, intensity } from './woundTrack.ts'
+import { armRemaining, crownLoss, intensity, transfer } from './woundTrack.ts'
 import type { CombatEvent } from './combat.ts'
 import type { Species } from './bestiary.ts'
 import type { ClipName } from './motion.ts'
@@ -106,6 +106,7 @@ const cut = (limb: number, at: number, delay = 0): Cut => ({ limb, at, delay })
  * struck. Seeds only vary the performance; damage and drops are already settled.
  */
 export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'inside'>, seed: number, distance: number): Demise {
+  const range = e.pelletTravel ?? distance
   const r = stream(seed * 2654435761 + 97)
   r()
   const pick = <T>(...options: T[]) => options[Math.min(options.length - 1, Math.floor(r() * options.length))]
@@ -152,6 +153,30 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
       d.forward *= weight
       d.spin *= Math.sqrt(weight)
       if (d.burst) d.burst = Math.min(1, d.burst * weight)
+    }
+    // A square, close volley drives the heels along the ground. On a
+    // grazing chord the same impulse rotates the torso around the far hip.
+    // Keep supernatural finishes and externally triggered blasts intact.
+    if (!e.powerId && (!e.source || e.source === e.weapon) && !d.frost &&
+        (e.round || e.weapon === 'shotgun' || e.weapon === 'blunderbuss')) {
+      const pellets = e.weapon === 'shotgun' || e.weapon === 'blunderbuss'
+      const lever = e.eccentricity ?? 0
+      const centre = 1 - Math.abs(lever)
+      const momentum = transfer(e, range)
+      d.forward *= momentum * (.73 + .27 * centre)
+      d.up *= momentum * (.68 + .32 * centre)
+      // Eccentricity is (x * dz - z * dx); torque around +Y has the
+      // opposite sign. Keep the authored spin on a centre strike.
+      d.spin = d.spin * centre - lever * (.35 * Math.abs(d.spin) + momentum * (pellets ? 3.2 : 1.62))
+      d.tumble *= Math.min(1.13, momentum)
+      if (pellets) {
+        const drive = Math.min(1, Math.max(0, (momentum - .5) * 1.6)) * centre
+        // Send the weight across the floor instead of lifting a whole
+        // torso several metres. A close volley digs the heels in first.
+        d.forward = 8.6 * Math.tanh(d.forward / 8.6)
+        d.up = 1.36 * Math.tanh(d.up / 1.36)
+        d.slide = Math.min(.95, d.slide * (1.3 - .66 * drive))
+      }
     }
     // A chain strike chars the entire silhouette, even on the shortest fall.
     if (e.powerId === 'lightning') {
@@ -868,6 +893,11 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
         () => plan('sudden halt', {clip:'dieKnees',hold:.55,forward:.45,up:.29}),
       )()
     case 'blunderbuss':
+      if (range > 4.5) return pick(
+        () => plan('caught on one heel', {clip:'dieSlip',hold:.37,forward:3.5,up:.34,tumble:-2.1,slide:.58}),
+        () => plan('turned by the spread', {clip:'dieSpin',hold:.32,forward:3.1,up:.38,spin:3.8*lean}),
+        () => plan('shoulder sinks', {clip:'dieKnees',hold:.49,forward:1.9,up:.24,spin:1.6*lean}),
+      )()
       return pick(
         () => plan('powder blast', {forward:7.7,spin:4.7*lean,up:2.65,tumble:-5.4}),
         () => plan('flung clear', {forward:9,slide:.21,up:1.24,tumble:4}),
@@ -974,7 +1004,7 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
         () => plan('thrown like a doll', { char: 0.45, forward: 11, up: 4.4, spin: 9 * lean, tumble: 5, slide: 0.2 }),
       )()
     case 'shotgun': {
-      if (distance < 3.6) {
+      if (range < 3.6) {
         if (zone === 'head')
           return pick(
             () => plan('head gone', { cuts: [cut(LIMB.head, neck * 0.7)], forward: 6.4, up: 1.6, tumble: 2.4 }),

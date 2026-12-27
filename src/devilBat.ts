@@ -21,6 +21,9 @@ class Flight {
   gen = -1
   beat = 0
   airspeed = 0
+  driftX = 0
+  driftZ = 0
+  skew = 0
   readonly contact = new ContactMotion()
   hitForce = 0
   hitTime = 0
@@ -44,6 +47,7 @@ class Fall extends Flight {
   age = 0
   life = 0
   landed = false
+  discharged = false
   spin = 0
   tumble = 0
   spinY = 0
@@ -104,9 +108,10 @@ export class DevilBats {
       b.beat = (e.id * 1.73 + e.generation * 2.7) % 6.28
       b.size = (e.bulk ?? 1) * (e.breed ? 1.16 : e.shrike ? 1.04 : 0.91 + 0.045 * Math.sin(b.beat))
       b.hitTime = b.bank = b.lost = b.pitch = b.roll = b.airspeed = 0
+      b.driftX = b.driftZ = b.skew = 0
     }
     const torn = e.crippled || e.lostArm || 0
-    if (torn && !b.lost && !first && gore > 0) this.detach(b, torn)
+    if (torn && !b.lost && !first && gore > 0) this.detach(b, torn, b.hitTime ? b.contact : undefined)
     b.lost = gore > 0 ? torn : 0
     const down = !!torn && e.z < 0.06
     const strike = e.strike === undefined ? undefined : SPECIES.mothman.strikes[e.strike]
@@ -141,15 +146,19 @@ export class DevilBats {
     // A pierced wing trails on one side. Shot clouds stall both wings.
     // Electric rounds catch at the wrist, lightning locks both shoulders.
     const recoil = hit ? Math.sin(Math.PI * hit) * hit : 0
-    const stall = contact.load === 'scatter' ? .67 * recoil : 0
+    const stall = contact.load === 'scatter' ? .67 * recoil * contact.transfer : 0
     const trail = contact.load === 'shaft' ? .44 * recoil
       : contact.reflex === 'current' ? .36 * recoil * Math.cos(13 * hit) : 0
     const flare = contact.reflex === 'heat' ? .45 * recoil : 0
     // Measure travel in the ground plane. Ignoring the body bob avoids
     // feeding the wing stroke back into the airspeed on the next frame.
     if (!first && dt > 0) {
-      const travel = Math.hypot(e.x - b.at.x, e.y - b.at.z)
-      b.airspeed = damp(b.airspeed, Math.min(9, travel / dt), 7, dt)
+      const x = e.x - b.at.x, z = e.y - b.at.z
+      const travel = Math.hypot(x, z)
+      const rate = 1 / Math.max(dt, travel / 9)
+      b.airspeed = damp(b.airspeed, travel * rate, 7, dt)
+      b.driftX = x * rate
+      b.driftZ = z * rate
     }
     const cruise = smoothstep(b.airspeed, 0.65, 5.8)
     const rate = down ? 16 : rush ? 7 : (20 - 4.7 * cruise) / b.size
@@ -191,7 +200,8 @@ export class DevilBats {
         - .12 * snap + .08 * brake,
       e.y,
     )
-    if (visible) this.draw(b, open, hit * hit * .64, b.torque * kick * .47 - contact.side * trail,
+    b.skew = b.torque * kick * .47 - contact.side * trail
+    if (visible) this.draw(b, open, hit * hit * .64, b.skew,
       (down ? .72 : .09) * stroke + .48 * brake - .33 * snap)
     return true
   }
@@ -228,20 +238,31 @@ export class DevilBats {
     f.age = 0
     f.life = 5
     f.landed = false
+    f.discharged = false
     return f
   }
 
-  private detach(b: Flight, side: number) {
+  private detach(b: Flight, side: number, contact?: ContactMotion) {
     const f = this.drop(b)
     const x = Math.cos(b.yaw) * side,
       z = -Math.sin(b.yaw) * side
     f.lost = side * 2
-    f.at.x += x * b.size
-    f.at.z += z * b.size
-    f.velocity.set(x * 2.4, 2.1, z * 2.4)
-    f.spin = side * 7
-    f.spinY = side * 8
-    f.tumble = 3
+    // Undo batPose's wing origin in the actual banked frame. Keeping
+    // the struck shoulder angle avoids a visible jump on separation.
+    const pivot = scale.set(1.12 * side, .08, 0).applyEuler(turn.set(b.pitch, b.yaw, b.roll, 'YXZ'))
+    f.at.addScaledVector(pivot, b.size)
+    f.arm += side * b.skew
+    const impulse = contact ? (contact.load === 'scatter' ? 3.8 : contact.load === 'edge' ? 2.7 : 1.4) * contact.transfer : 0
+    const along = (contact?.along ?? 0) * impulse, across = (contact?.across ?? 0) * impulse
+    f.velocity.set(
+      x * 1.7 + side * (x * across - z * along) + .43 * b.driftX,
+      1.25 + .22 * impulse,
+      z * 1.7 + side * (z * across + x * along) + .43 * b.driftZ,
+    )
+    f.spin = side * (4 + impulse)
+    f.spinY = side * 4.5 - across
+    f.tumble = 3 - along
+    f.discharged = contact?.reflex === 'current'
     f.life = 3
     f.drag = 5
   }
@@ -252,6 +273,7 @@ export class DevilBats {
       b.at.set(e.x, Math.max(e.z, 0.94), e.y)
       b.yaw = Math.atan2(-e.dx, -e.dy)
       b.lost = b.pitch = b.roll = b.arm = b.wrist = b.fold = 0
+      b.skew = b.driftX = b.driftZ = b.beat = b.jaw = b.status = 0
       b.size = 1
     }
     const plan = planDemise(e, SPECIES.mothman, (e.targetId ?? 0) * 43 + (e.targetGeneration ?? 0) * 17, distance)
@@ -259,7 +281,8 @@ export class DevilBats {
     const fall = this.drop(b)
     const c = Math.cos(b.yaw), s = Math.sin(b.yaw)
     const contact = fall.contact
-    contact.read(e, e.dx * s + e.dy * c, e.dx * c - e.dy * s, b.beat)
+    contact.read(e, e.dx * s + e.dy * c, e.dx * c - e.dy * s, b.beat, e.pelletTravel ?? distance)
+    fall.discharged = contact.reflex === 'current'
     const side = contact.side
     if (gore <= 0) fall.lost = 0
     // Lightning can char the carcass as well. Keep its initial lock
@@ -268,18 +291,24 @@ export class DevilBats {
       : plan.char ? element.fire : element[e.element]
     if (!b.lost && gore > 0 && (plan.slice || plan.burst || plan.finish === 'clean' || e.zone === 'arm')) {
       b.status = fall.status
-      this.detach(b, side)
+      this.detach(b, side, contact)
       fall.lost = side
     }
-    const push = (0.55 * plan.forward + 0.45 * impulse.velocity) / (Math.hypot(e.dx, e.dy) || 1)
-    fall.velocity.set(e.dx * push, 0.6 * plan.up + 0.4 * impulse.lift, e.dy * push)
+    // Preserve part of the flight vector. A diving bat carries past
+    // the hit, even when the killing round crosses its course sideways.
+    const push = (.55 * plan.forward + .45 * impulse.velocity * contact.transfer) / (Math.hypot(e.dx, e.dy) || 1)
+    fall.velocity.set(
+      e.dx * push + (e.diveX === undefined ? .43 * b.driftX : 4.5 * e.diveX),
+      .6 * plan.up + .4 * impulse.lift * contact.transfer,
+      e.dy * push + (e.diveY === undefined ? .43 * b.driftZ : 4.5 * e.diveY),
+    )
     const rigid = fall.status === element.ice
     const tumble = contact.load === 'scatter' ? 3.4 : contact.load === 'shaft' ? 1 : 1.6
     fall.tumble = rigid ? .64 : plan.tumble || impulse.force * tumble * (.5 - .7 * contact.along)
     fall.spinY = rigid ? .18 * side : plan.spin + side * impulse.turn - 1.3 * contact.across
     const roll = contact.load === 'edge' ? 5 : contact.load === 'shaft' ? 4.5 : contact.load === 'scatter' ? 1.5 : 3.6
-    fall.spin = rigid ? .41 * side : (fall.lost || side) * (roll + impulse.turn) * contact.transfer
-    fall.drag = impulse.friction
+    fall.spin = rigid ? .41 * side : (-fall.lost || side) * (roll + impulse.turn) * contact.transfer
+    fall.drag = impulse.friction * (.58 + plan.slide)
     if (fall.status === element.ice || plan.brittle) fall.life = 1.2
     b.gen = -1
     return true
@@ -323,8 +352,8 @@ export class DevilBats {
         f.pitch += f.tumble * dt
       }
       f.yaw += f.spinY * dt
-      if (!wing && f.status === element.electric && f.age > (f.contact.reflex === 'arc' ? .47 : .17))
-        f.status = f.contact.reflex === 'arc' ? element.fire : 0
+      if (f.status === element.electric && f.age > (f.discharged ? .17 : .47))
+        f.status = f.discharged ? 0 : element.fire
       let twist = 0
       if (f.status !== element.ice) {
         // The last failed power stroke decays before landing. A separated
@@ -333,15 +362,25 @@ export class DevilBats {
         const effort = wing || f.landed ? 0 : 1 - smoothstep(f.age, .07, .39)
         const lock = contact.reflex === 'arc' ? effort : 0
         const flare = contact.reflex === 'heat' ? effort : 0
-        const spread = contact.load === 'scatter' ? effort : 0
+        const spread = contact.load === 'scatter' ? effort * Math.min(1, contact.transfer) : 0
         if (effort) {
           const catchAt = contact.reflex === 'current' ? .35 * Math.cos(f.age * 39)
             : contact.load === 'shaft' ? .46 : .16
-          twist = -contact.side * catchAt * effort
+          // The intact wing attempts one last braking stroke. A stiff
+          // electrical lock suppresses it just as it does the normal beat.
+          twist = f.lost && !lock
+            ? -f.lost * Math.sin(Math.min(1, f.age * 3.9) * Math.PI) * .68 * effort
+            : -contact.side * catchAt * effort
         }
-        f.arm = damp(f.arm, f.landed ? -.11 : .48 - .61 * lock + .35 * flare - .39 * spread, 12, dt)
-        f.wrist = damp(f.wrist, f.landed ? 0 : -.8 + .46 * spread - .2 * flare, 11, dt)
-        f.fold = damp(f.fold, wing ? 0 : .58 + .32 * lock - .5 * spread, 9, dt)
+        if (wing) {
+          f.arm = damp(f.arm, 0, 6, dt)
+          f.wrist = damp(f.wrist, 0, 8, dt)
+          f.fold = damp(f.fold, 0, 7, dt)
+        } else {
+          f.arm = damp(f.arm, f.landed ? -.11 : .48 - .61 * lock + .35 * flare - .39 * spread, 12, dt)
+          f.wrist = damp(f.wrist, f.landed ? 0 : -.8 + .46 * spread - .2 * flare, 11, dt)
+          f.fold = damp(f.fold, .58 + .32 * lock - .5 * spread, 9, dt)
+        }
       }
       this.draw(
         f,

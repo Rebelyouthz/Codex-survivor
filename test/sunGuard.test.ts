@@ -18,7 +18,7 @@ test('the two Giza paths differ by two casters without changing the hall budget 
     assert.ok(hall.includes('sobek'))
   }
   assert.ok(sunWaves[0].includes('warden'))
-  assert.deepEqual(sunWaves[2], ['king', 'jackal', 'cult'])
+  assert.deepEqual(sunWaves[2], ['king'])
   assert.deepEqual(sunWaves[3], ['jackal', 'oracle'])
   const campaign: readonly SunEnemy[] = [...west, ...east, ...sunWaves[0]]
   for (const unit of Object.keys(court) as CourtGuard[]) {

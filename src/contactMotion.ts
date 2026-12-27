@@ -1,4 +1,5 @@
 import type { CombatEvent, HitZone } from './combat.ts'
+import { transfer } from './woundTrack.ts'
 import { electricRound } from './electric.ts'
 import { swing, type Pose } from './motion.ts'
 import { bladeContact } from './reaction.ts'
@@ -56,10 +57,13 @@ export class ContactMotion {
   along = 0
   across = 0
   transfer = 1
+  through = false
+  channel = 0
+  cluster = 0
   lag = .1
   node = 1
 
-  read(e: CombatEvent, along: number, across: number, seed: number) {
+  read(e: CombatEvent, along: number, across: number, seed: number, distance = e.pelletTravel) {
     const length = Math.hypot(along, across) || 1
     this.along = along / length
     this.across = across / length
@@ -69,8 +73,10 @@ export class ContactMotion {
     this.load = load(e)
     this.reflex = electricRound(e) ? 'current' : e.element === 'electric' ? 'arc'
       : e.element === 'ice' ? 'cold' : e.element === 'fire' ? 'heat' : 'plain'
-    this.transfer = e.exitX !== undefined ? .76 : e.round === 'armor' ? .86
-      : e.round === 'hollow' ? 1.1 : e.round === 'dumdum' ? 1.19 : 1
+    this.through = !!e.perforated || e.exitX !== undefined
+    this.transfer = transfer(e, distance)
+    this.channel = e.woundId ?? 0
+    this.cluster = e.round ? Math.min(1, Math.max(0, ((e.grouping ?? 1) - 1) * .25)) : 0
     const scatter = e.scatter ?? 0
     this.lag = .1 + .036 * Math.sin(seed * 31 + scatter * 2)
     // Select the struck link, not always the same forearm/calf. If that
@@ -96,7 +102,7 @@ export class ContactMotion {
   // The same captured fall may be picked for different weapons. A
   // broad volley tips the whole mass sooner, a single dart briefly pins it.
   get pace() {
-    return this.load === 'scatter' ? 1.28 : this.load === 'shaft' ? .88 : 1
+    return this.load === 'scatter' ? .86 + .42 * this.transfer : this.load === 'shaft' ? .88 : 1
   }
 
   // Trade some of the broad captured flinch for the focused response.
@@ -146,18 +152,31 @@ export class ContactMotion {
       if (struck > .18) swing(p, arm, arm + 3, 1, 0, 0, -side * .46 * kick)
       if (other > .18) swing(p, free, free + 3, 1, 0, 0, side * .32 * kick)
       if (leg > .47) buckle(p, side, .25 * pull)
+      // A dense cluster folds around the first contact. Scattered pellets
+      // catch the nearer elbow while most weight stays on the planted leg.
+      const loose = Math.max(0, 1 - this.transfer)
+      if (loose && struck > .37) swing(p, arm + 1, arm + 3, 0, 0, 1, .84 * loose * pull)
+      if (this.cluster) swing(p, 2, 15, 0, 1, 0, -.26 * side * this.cluster * pull)
     } else if (this.load === 'shaft') {
       // Turn around the embedded shaft. Bring the opposite hand across
       // late, unless the head took the blow or the shaft passed through.
       swing(p, 2, 15, 0, 1, 0, -.46 * twist * (kick + .68 * pull))
       swing(p, 4, 5, 0, 0, 1, -.22 * pull)
-      if (other > .5 && this.zone !== 'head' && this.transfer >= 1) {
+      if (other > .5 && this.zone !== 'head' && !this.through) {
         swing(p, free, free + 3, 0, 0, 1, .67 * pull)
         swing(p, free + 1, free + 3, 0, 0, 1, .53 * pull)
         swing(p, free + 1, free + 3, 0, 1, 0, -side * .81 * pull)
       }
     } else if (this.load === 'bullet') {
-      swing(p, 3, 15, 0, 1, 0, -.41 * twist * kick)
+      // Through shots carry momentum away and leave a brief counter-turn.
+      // A repeated strike guards the same wound after the initial snap.
+      const rebound = this.through ? .21 * pull : 0
+      swing(p, 3, 15, 0, 1, 0, twist * (-.41 * kick + rebound))
+      if (this.cluster) {
+        const guard = this.cluster * pull
+        swing(p, 2, 15, 1, 0, 0, -.19 * side * guard)
+        if (struck > .37) swing(p, arm + 1, arm + 3, 0, 0, 1, .36 * guard)
+      }
       swing(p, 4, 5, 0, 1, 0, .27 * twist * (kick - pull))
       if (struck > .18) swing(p, arm, arm + 3, 0, 0, 1, -.23 * kick)
     } else if (this.load === 'edge') {

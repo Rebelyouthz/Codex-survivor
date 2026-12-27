@@ -154,7 +154,7 @@ export function spellSchool(game: Progression, action: Button) {
   const guide = make('p', 'hideout-muted')
   if (book.bound) {
     guide.dataset.spell = book.bound
-    guide.append(make('b', '', lessons[book.bound].name), ' casts on reload near foes.')
+    guide.append(make('b', '', lessons[book.bound].name), ' casts on reload near foes. Every third level can offer a matching fourth card if a path is open.')
   } else guide.append('Bind one spell to cast on reload near foes.')
 
   const rules = make('div', 'spell-rules')

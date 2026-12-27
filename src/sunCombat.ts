@@ -15,7 +15,7 @@ export const finishFraction = 0.05
 export const sunWaves: readonly (readonly SunEnemy[])[] = [
   ['bast', 'warden', 'jackal'],
   ['falcon', 'sobek', 'scribe', 'bast'],
-  ['king', 'jackal', 'cult'],
+  ['king'],
   ['jackal', 'oracle'],
 ]
 

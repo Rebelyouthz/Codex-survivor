@@ -171,6 +171,19 @@
   #hud .control-strip {
     display: none;
   }
+  /* Reuse the stock row's real counter in the unused camp score slot. */
+  #hud:is([data-screen='camp'], [data-screen='field']) .hud-readout #field-stock:has([data-gathered]) {
+    display: flex;
+    grid-area: 1 / -2;
+    justify-self: end;
+    position: relative;
+    inset: auto;
+    transform: none;
+    font-size: 13px;
+  }
+  #hud:is([data-screen='camp'], [data-screen='field']) #field-stock > span:not([data-gathered]) {
+    display: none;
+  }
   #hud .hud-readout .hud-score {
     grid-area: 1 / 2;
     justify-self: end;

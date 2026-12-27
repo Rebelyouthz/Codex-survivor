@@ -11,10 +11,10 @@ test('masked foes replace existing slots without adding enemies or health', () =
   assert.deepEqual(sunWaves.map((wave) => wave.map(rigFor)), [
     ['cult', 'cult', 'cult'],
     ['priest', 'cult', 'priest', 'cult'],
-    ['king', 'cult', 'cult'],
+    ['king'],
     ['cult', 'priest'],
   ])
-  assert.deepEqual(sunWaves.map((wave) => wave.reduce((n, unit) => n + sunHealth[unit], 0)), [204, 360, 666, 180])
+  assert.deepEqual(sunWaves.map((wave) => wave.reduce((n, unit) => n + sunHealth[unit], 0)), [204, 360, 530, 180])
   assert.ok(sunWaves.flat().includes('jackal') && sunWaves.flat().includes('oracle'))
 })
 

@@ -206,5 +206,5 @@ export const wardenHints = [
   ['Two pulses · Follow the wide gaps.', 'Phase II · Reverse as the fan lights up.'],
   ['Cross behind the fire sweep.', 'Phase II · Three sweeps, then strike.'],
   ['Step between the ice spokes.', 'Phase II · Ice returns through the gaps.'],
-  ['Count his knocks.', 'Four knocks · Stand in the open door.', 'The last guests · Two doors will close.'],
+  ['Count his knocks.', 'Four knocks · Stand in the open door.', 'Two doors close · Find the last open door.'],
 ]

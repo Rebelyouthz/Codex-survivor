@@ -912,11 +912,6 @@
   font-size: 11px;
   color: #bedbd9;
 }
-#hud .fleeting-loot {
-  animation: none;
-  white-space: nowrap;
-  transform-origin: 0 0;
-}
 #hud .stock-bag {
   border-right: 1px solid #dcb56988;
   padding-right: 6px;

@@ -10,7 +10,7 @@ function plot(x: number, z: number, degrees: number, width: number, depth: numbe
 export const PLOTS: Record<Exclude<Building, 'hearth'>, Plot> = {
   // The upper lane follows the brook from the survey house to the mill.
   // Leave the smithy's open bays facing down the screen, between the falls
-  // and the tree. The side streets turn away from the hearth at either end.
+  // and the study. The side streets turn away from the hearth at either end.
   observatory: plot(6.26, 5.03, 103, 3.8, 3.8),
   hatchery: plot(-9.12, 5.57, -86, 3.7, 3.3),
   shop: plot(-8.14, -0.17, -55, 4, 3.2),
@@ -38,6 +38,13 @@ export const RELIQUARY = { x: 3.03, z: 8.36, angle: (160 * Math.PI) / 180 }
 export const RELIQUARY_SPOT = { x: 2.62, y: 7.23 }
 export const SKILL_TREE = { x: BRIDGES[0], z: -7.12 }
 export const SKILL_SPOT = { x: SKILL_TREE.x, y: -5.85, reach: 1.1 }
+const studyX = SKILL_TREE.x + 0.19, studyZ = SKILL_TREE.z - 0.42, studyHalf = 1.15
+const smith = PLOTS.forge, smithC = Math.cos(smith.angle), smithS = Math.sin(smith.angle)
+// Liv's clearance envelopes meet at the back and the left wall. Solve for
+// their shared corners once to avoid nudging her back and forth every tick.
+const westEnd = studyX - studyHalf, northEnd = studyZ - studyHalf
+const smithFront = smith.z + (smith.depth / 2 + 0.3 + (westEnd - smith.x) * smithS) / smithC
+const smithSide = smith.x + (smith.width / 2 + 0.3 - (northEnd - smith.z) * smithS) / smithC
 export const TRADE_POST = { x: -16, y: -6 } as const
 export const WEST_GATE = { x: -10.4, y: -3.9 }
 export const CAPSULE = { x: -0.15, z: 7.3 }
@@ -145,7 +152,21 @@ export function keepOut(p: { x: number; y: number }, stage: (name: Building) => 
     p.y = plot.z + lx * s + lz * c
   }
   pushFrom(p, RELIQUARY, 0.95)
-  pushFrom(p, SKILL_TREE, 0.7)
+  // The study occupies the existing bridge plot. Its open porch faces the
+  // path. Match the four stone corners and leave the lane and steps free.
+  const dx = p.x - studyX, dz = p.y - studyZ
+  if (Math.abs(dx) < studyHalf && Math.abs(dz) < studyHalf) {
+    if (!stage('home')) pushFrom(p, SKILL_TREE, 0.7)
+    else {
+      if (Math.abs(dx) > Math.abs(dz)) p.x = studyX + Math.sign(dx) * studyHalf
+      else p.y = studyZ + (dz < 0 ? -studyHalf : studyHalf)
+      if (p.x < smithSide && p.y < smithFront && stage('forge')) {
+        const north = p.y - northEnd < smithFront - p.y
+        p.x = north ? smithSide : westEnd
+        p.y = north ? northEnd : smithFront
+      }
+    }
+  }
   // The mill shaft joins the wall to the stream. Slide sideways so neither
   // bank nor wall can push Liv back inside the timber frame.
   if (p.y > PLOTS.stash.z + PLOTS.stash.depth / 2 && p.y < MILL.z &&
@@ -187,6 +208,8 @@ const foundations = sites.map((name, i) => ({
 export function campFootprint(x: number, z: number) {
   if (Math.abs(x) > 13 || Math.abs(z) > 13) return 0
   let mask = x * x + z * z <= 1.6 * 1.6 ? 1 << sites.length : 0
+  if (Math.abs(x - studyX) < 1.09 && Math.abs(z - studyZ) < 1.12)
+    mask |= 1 << sites.indexOf('home')
   if (Math.abs(x - MILL.x) < 0.7 && z >= PLOTS.stash.z && z < MILL.z) mask |= 1 << sites.indexOf('stash')
   for (const p of foundations) {
     const dx = x - p.x, dz = z - p.z

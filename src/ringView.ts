@@ -275,25 +275,32 @@ export class RingView {
       block.visible = !!p && !d.fallen[i]
       if (!block.visible) continue
       block.position.set(p.x, 1.48, p.y)
-      block.rotation.set(0.03, i + 0.12, -0.024)
+      block.rotation.set(0.03, i + 0.12, -0.024, 'YXZ')
       block.material.emissive.setHex(0)
       if (p === d.intact && (swing || d.mode === 'lift')) {
         const grip = this.body.hand
-        const lift = swing ? 1 : s(d.age, 16, 48)
+        const lift = d.stoneLift
         if (!swing) this.flight = undefined
         const wind = swing ? 1 : s(d.age, 0, 18)
         block.material.emissive.setRGB(0.39 * wind, 0.114 * wind, 0.015 * wind)
+        // Before the foot breaks loose the top strains towards the hand.
+        // Lean around the anchored base, then unload as the pillar lifts.
+        const lean = 0.12 * wind * (1 - lift) ** 3
+        const yaw = i + 0.12
+        const angle = Math.atan2(grip.x - p.x, grip.z - p.y) - yaw
+        const pitch = lean * cos(angle), roll = -lean * sin(angle)
+        block.position.x += 1.48 * (pitch * sin(yaw) - roll * cos(yaw))
+        block.position.z += 1.48 * (pitch * cos(yaw) + roll * sin(yaw))
         block.position.lerp(grip, lift)
-        block.position.y += Math.sin(lift * PI) * 2.22
-        block.rotation.set(0.03 - lift * 0.54, i + 0.12 + lift * PI, -0.024 + lift * 0.28)
+        block.position.y += sin(lift * PI) * 2.22
+        block.rotation.set(0.03 + pitch - lift * 0.54, yaw + lift * PI, -0.024 + roll + lift * 0.28, 'YXZ')
         if (swing) {
-          const cut = hurl ? 0.3 : 0.76
-          if (t <= cut || this.flight !== d) {
+          const f = d.stoneFlight
+          if (!f || this.flight !== d) {
             this.release.copy(grip)
             this.flight = d
           }
-          if (t > cut) {
-            const f = (t - cut) / (1 - cut)
+          if (f > 0) {
             block.position.copy(this.release).lerp(this.offset.set(d.aim.x, 0.43, d.aim.y), f)
             block.position.y += 4 * f * (1 - f) * (hurl ? 2.45 : 0.1)
             block.rotation.x -= f * (hurl ? PI * 2.35 : 1.1)

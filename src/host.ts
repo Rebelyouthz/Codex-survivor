@@ -134,10 +134,6 @@ export interface Hall {
   readonly radius: number
   strike(damage: number, dx: number, dy: number, what: HazardKind): void
   cue(what: Cue, x: number, y: number, power: number): void
-  /** The guests get up from the table. */
-  guests(count: number): void
-  /** The fourth knock takes everyone who was not invited. */
-  sweep(doors: readonly Door[]): void
 }
 export interface Goat {
   /** What his body does, and how far it has come: 1 is the moment of the blow, and above 1 are seconds after it. */
@@ -775,14 +771,10 @@ export class Host {
       if (!this.at(FOURTH.first + i * FOURTH.apart)) continue
       this.count++
       if (i < 3) hall.cue('tap', goat.x, goat.y, 1 + i * 0.5)
-      else {
-        hall.cue('doom', goat.x, goat.y, 3)
-        hall.sweep(this.doors)
-      }
+      else hall.cue('doom', goat.x, goat.y, 3)
     }
     if (this.time < this.length) return
     for (const d of this.doors) d.shut = true
-    if (this.opening) hall.guests(2 + this.part)
     this.opening = false
     this.rest('fourth')
   }

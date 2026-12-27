@@ -6,7 +6,7 @@ import { aimArcana, arcaneFacts, arcaneStats, isArcanum, learnedCards, type Arca
 import { isTerrainPower, TerrainPowers } from './terrainPowers.ts'
 import { fieldWeaponCards, fieldSpecs, fieldSpecials, fieldVolley, fieldSpecial, isFieldWeapon, isArchery, arrowName, type FieldWeapon } from './fieldWeapons.ts'
 import { MAX_PASSES, isBullet, pierceBonus, remainingEnergy } from './penetration.ts'
-import { perfectCast, spellTargets, spellCooldown, type SpellId } from './spells.ts'
+import { spellPicks, perfectCast, spellTargets, spellCooldown, type SpellId } from './spells.ts'
 import { WoundTrack, armRemaining, followUp } from './woundTrack.ts'
 import { GoldFlight } from './goldFlight.ts'
 import { SEAL_KILLS, SEAL_SECONDS } from './seals.ts'
@@ -587,6 +587,8 @@ export interface Projectile {
   vigil?: boolean
   bounce?: boolean
   piercedCount?: number
+  /** Muzzle projected onto a straight pellet's line, in world metres. */
+  boreOrigin?: number
   sideStrength?: number
   primed?: boolean
   bornTick: number
@@ -764,6 +766,11 @@ export interface CombatEvent {
   /** Snapshot of the actual contact, carried into the death even after the pool slot is reused. */
   round?: AmmoId
   scatter?: number
+  /** Surface identity and residual impulse, independent of the pooled projectile. */
+  woundId?: number
+  pelletTravel?: number
+  priorPasses?: number
+  perforated?: boolean
   grouping?: number
   trauma?: number
   rank?: number
@@ -804,6 +811,7 @@ export interface CombatObjective {
   complete: boolean
 }
 export interface CardChoice {
+  lesson?: SpellId
   fusion?: string
   id: string
   title: string
@@ -1586,6 +1594,8 @@ interface HitContact {
   x?: number
   y?: number
   exitDistance?: number
+  pelletTravel?: number
+  priorPasses?: number
   powerId?: PowerEffectId
 }
 
@@ -1694,8 +1704,6 @@ export const BALANCE = {
   host: 1.55,
   /** Scales the Warden's blows and volleys, so the longer duel stays fair. */
   bossDamage: 0.55,
-  /** While the Warden fights, other foes arrive this much more slowly. */
-  bossLull: 1.6,
   /** Scales the blows of the bestiary. */
   beasts: 0.8,
 }
@@ -3874,6 +3882,7 @@ export class CombatSim {
         },
       )
     }
+    this.guardian?.placeStones(this.objectives[3])
     for (let phase = this.route ? 3 : 1; phase > 0; phase--) this.furnish(phase)
   }
 
@@ -3925,6 +3934,37 @@ export class CombatSim {
     return o?.id === 'door1' && !this.sealRemaining(o) && Math.hypot(o.x - this.player.x, o.y - this.player.y) <= 5
   }
 
+  private get inDuel() {
+    return this.bossSpawned || !!this.guardian?.foe
+  }
+
+  /** Give a campaign boss the floor. Despawn is deliberately separate from
+   * kill: no chains, XP, altar credit, sweep rewards or on-death attacks.
+   * Keep earned pickups, chests and Liv's shots in play. */
+  private beginDuel(kind: 'brute' | 'boss', distance: number, bearing?: number) {
+    // A completely full pool must never lock a necessary fight out.
+    if (!this.enemyFree.length) this.releaseEnemy(this.activeEnemies.at(-1)!)
+    if (!this.spawnEnemy(kind, distance, bearing)) return
+    const boss = this.activeEnemies.at(-1)!
+    for (let i = this.activeEnemies.length - 2; i >= 0; i--) this.releaseEnemy(this.activeEnemies[i])
+    for (let i = this.activeProjectiles.length - 1; i >= 0; i--) {
+      const shot = this.activeProjectiles[i]
+      if (!shot.friendly) this.releaseProjectile(i, shot, true)
+    }
+    this.vulnerable = this.markedFoe = undefined
+    if (this.trial) {
+      this.trial.altar.state = 'waiting'
+      this.trial = undefined
+    }
+    for (const altar of this.altars) altar.worked = 0
+    for (const blast of this.blasts) blast.at = 0
+    this.flies.withdraw()
+    this.goldFlight.active = false
+    this.rift = null
+    this.nextRift = Math.max(this.nextRift, this.tick + 330)
+    return boss
+  }
+
   private guardPassage() {
     const duel = this.guardian
     if (!duel) return
@@ -3937,8 +3977,8 @@ export class CombatSim {
       if (o?.id !== 'door1' || this.sealRemaining(o) > 0 || Math.hypot(o.x - this.player.x, o.y - this.player.y) > 8)
         return
       if (this.preparationBlocked) return
-      if (!this.spawnEnemy('brute', 6, 0)) return
-      const e = this.activeEnemies.at(-1)!
+      const e = this.beginDuel('brute', 6, 0)
+      if (!e) return
       e.maxHealth = e.health = 2200 * (1 + 0.18 * this.threat)
       e.radius = 1.12
       e.guise = undefined
@@ -4201,7 +4241,7 @@ export class CombatSim {
       this.runPassage(this.passage)
     } else if (!this.perimeter) {
       if (!this.guardian?.foe) this.updatePacing()
-      if (this.expedition) this.updateRift()
+      if (this.expedition && !this.guardian?.foe) this.updateRift()
       if (this.traps.length) this.reachForLids(!!input.interact)
       if (this.tick >= this.nextShatter) this.scatterShards()
       if (this.finale || this.status !== 'active') return
@@ -4209,19 +4249,20 @@ export class CombatSim {
       if (this.profileRun && (this.route || this.endless)) {
         const flight = this.goldFlight
         if (!this.trainingOpening && (flight.active || this.tick === flight.at)) {
-          const gift = flight.step(this.tick, this.player.x, this.player.y, this.arenaRadius,
-            this.bossSpawned || !!this.guardian?.foe)
+          const gift = flight.step(this.tick, this.player.x, this.player.y, this.arenaRadius, this.inDuel)
           if (gift) {
             const xp = gift === 'xp'
             this.spawnPickup(flight.x, flight.y, gift, xp ? RUNE_XP[1] : 2,
               Math.sin(flight.heading), Math.cos(flight.heading), 0.22, xp ? 1 : 0, flight.z - 0.22)
           }
         }
-        this.callScarab()
-        this.updateChampions()
-        this.updateTrials()
+        if (!this.inDuel) {
+          this.callScarab()
+          this.updateChampions()
+          this.updateTrials()
+          this.flies.step(this.hive)
+        }
         this.updateChests()
-        this.flies.step(this.hive)
       }
     }
     if (this.finale || this.status !== 'active') return
@@ -4602,6 +4643,8 @@ export class CombatSim {
     event.targetGeneration = undefined
     event.lostWing = undefined
     event.round = event.scatter = event.grouping = event.trauma = event.rank = undefined
+    event.woundId = event.pelletTravel = event.priorPasses = undefined
+    event.perforated = undefined
     event.exitX = undefined
     event.exitY = undefined
     event.exitZ = undefined
@@ -4718,11 +4761,19 @@ export class CombatSim {
       if (!enemy.active || enemy.generation !== generation) continue
       const radius = id === 'electric' ? distance : id === 'fire' ? 1.15 : 0.79
       this.emitPower(powerId, enemy.x, enemy.y, enemy.z + (id === 'electric' ? 0.7 : 0.2), radius, dx, dy, id)
-      if (id === 'ice' && enemy.kind !== 'boss') {
-        enemy.knockX += dx * 3.2
-        enemy.knockY += dy * 3.2
-      }
+      const before = enemy.health
       this.hit(enemy, damage * scale, this.currentWeapon, id, dx, dy, 'core', 'spell', { powerId })
+      if (id === 'ice' && enemy.kind !== 'boss' && enemy.breed !== 'king' && enemy !== this.guardian?.foe &&
+          enemy.active && enemy.generation === generation && enemy.health < before) {
+        if (this.primed) {
+          enemy.held = Math.max(enemy.held, 1 + .2 * (rank - 1))
+          enemy.telegraph = enemy.chargeTime = 0
+          enemy.strike = undefined
+        } else {
+          enemy.knockX += dx * 3.2
+          enemy.knockY += dy * 3.2
+        }
+      }
     }
   }
 
@@ -6450,6 +6501,7 @@ export class CombatSim {
     projectile.active = true
     this.flying.add(id)
     projectile.bornTick = this.tick
+    projectile.boreOrigin = weapon === 'shotgun' || weapon === 'blunderbuss' ? x * dx + y * dy : undefined
     projectile.paired = false
     projectile.arc = 0
     projectile.offHand = false
@@ -7066,6 +7118,10 @@ export class CombatSim {
                 railExit,
                 x: surfaceX,
                 y: surfaceY,
+                // Measure to the struck surface even if Liv moved after firing.
+                pelletTravel: projectile.boreOrigin === undefined ? undefined
+                  : Math.max(0, surfaceX * directionX + surfaceY * directionY - projectile.boreOrigin),
+                priorPasses: bullet ? projectile.piercedCount : undefined,
                 exitDistance: struckLeg === undefined && projectile.hitsRemaining > 1 && chord > 0.02 ? chord : undefined,
               },
             )
@@ -7351,12 +7407,14 @@ export class CombatSim {
         ? this.gatesCleared && (this.kills >= this.bossGoal || this.elapsed >= this.duration * 0.8)
         : this.elapsed >= this.duration * 0.8)
     ) {
-      if (this.spawnEnemy('boss', 6.2)) {
+      const warden = this.beginDuel('boss', 6.2)
+      if (warden) {
         this.bossSpawned = true
         this.bossSince = this.elapsed
-        if (this.stage === HOST_STAGE && this.route) this.receive(this.activeEnemies[this.activeEnemies.length - 1]!)
+        if (this.stage === HOST_STAGE && this.route) this.receive(warden)
       }
     }
+    if (this.bossSpawned) return
     this.spawnTimer -= STEP / (this.trial ? ALTAR.haste : 1)
     if (this.endless && this.elapsed < this.lullUntil) return
     if (this.spawnTimer > 0 || this.activeEnemies.length >= 180) return
@@ -7405,8 +7463,7 @@ export class CombatSim {
         : Math.max(0.24, 1.12 - 0.15 * pressure - (this.stage - 1) * 0.09)) *
       // The later maps are thick with foes from the start, so their first minute gathers more slowly.
       (1 + (1.1 + (this.route ? 0.4 * Math.max(0, this.stage - 2) : 0)) * (1 - opening)) *
-      (this.route && this.stage === 1 ? (this.phase === 1 ? 1.39 : 1.28) : BALANCE.spawnInterval) *
-      (this.bossSpawned && this.activeEnemies.some((e) => e.kind === 'boss') ? BALANCE.bossLull : 1)
+      (this.route && this.stage === 1 ? (this.phase === 1 ? 1.39 : 1.28) : BALANCE.spawnInterval)
   }
 
   /** What reaches a Warden. Far ahead of the pace of the duel each blow counts for less, so that nobody misses it. */
@@ -7622,6 +7679,7 @@ export class CombatSim {
   }
 
   private spawnEnemy(kind: EnemyKind, distance: number, packAngle?: number, breed?: Breed) {
+    if (this.inDuel) return false
     const id = this.enemyFree.pop()
     if (id === undefined) return false
     const enemy = this.enemies[id]
@@ -8894,6 +8952,9 @@ export class CombatSim {
       event.source = source
       event.round = rounds
       event.scatter = grouping ? enemy.tracks?.scatter : undefined
+      event.woundId = grouping ? enemy.tracks?.channel : undefined
+      event.pelletTravel = contact?.pelletTravel
+      event.priorPasses = contact?.priorPasses
       event.grouping = grouping
       event.rank = contact?.powerId ? this.cardLevel(contact.powerId) : weapon === 'enemy' ? 0 : this.cardLevel(weapon)
       event.trauma = impact / Math.max(1, enemy.maxHealth)
@@ -8912,6 +8973,7 @@ export class CombatSim {
       event.targetGeneration = enemy.generation
       event.powerId = contact?.powerId
       if (contact?.exitDistance) {
+        event.perforated = true
         event.exitX = event.x + dx * contact.exitDistance
         event.exitY = event.y + dy * contact.exitDistance
         event.exitZ = height
@@ -9004,8 +9066,13 @@ export class CombatSim {
         this.emitPower('nova', enemy.x, enemy.y, 0.1, 2.4, 0, 1, 'ice')
       }
     }
-    if (enemy.health <= 0)
-      this.kill(enemy, weapon, element, dx, dy, zone, contact?.powerId, source, eccentricity, impact, bladeCut, bladeStep, event)
+    if (enemy.health <= 0) {
+      // Classify only the death, so the shot still owns its hit, entry and exit.
+      const shattered = enemy.held > 0 && enemy.statusElement === 'ice' && enemy.statusTime > 0 &&
+        element === 'physical' && weapon !== 'enemy' && !contact?.powerId && source === weapon
+      this.kill(enemy, weapon, shattered ? 'ice' : element, dx, dy, zone, contact?.powerId,
+        shattered ? 'shatter' : source, eccentricity, impact, bladeCut, bladeStep, event)
+    }
     if (
       this.mirrorStitch &&
       !contact?.railExit &&
@@ -9232,6 +9299,11 @@ export class CombatSim {
       // A replacement may take the same pool slot before the renderer sees this kill.
       event.round = strike?.round
       event.scatter = strike?.scatter
+      event.woundId = strike?.woundId
+      event.pelletTravel = strike?.pelletTravel
+      event.priorPasses = strike?.priorPasses
+      // Only the hit owns the exit coordinates, to avoid casting the same spray twice.
+      event.perforated = strike?.perforated
       event.grouping = strike?.grouping
       event.trauma = strike?.trauma
       event.rank = strike?.rank
@@ -11518,7 +11590,7 @@ export class CombatSim {
       },
       get open() {
         return (
-          !sim.bossSpawned &&
+          !sim.inDuel &&
           !sim.trial &&
           !sim.inTrainingOpening &&
           sim.elapsed >= sim.lullUntil &&
@@ -11576,28 +11648,6 @@ export class CombatSim {
         sim.hurt(damage * BALANCE.host, what !== 'doom' && sim.facing(-dx, -dy), 'host', dx, dy)
       },
       cue: (what, x, y, power) => sim.tellHost(what, x, y, power),
-      guests: (count) => {
-        for (let i = 0; i < count; i++) sim.spawnEnemy('grunt', 7 + i * 0.6)
-      },
-      sweep: (doors) => {
-        for (let i = sim.activeEnemies.length - 1; i >= 0; i--) {
-          const foe = sim.activeEnemies[i]
-          if (!foe?.active || foe === sim.hostBody) continue
-          if (doors.some((d) => !d.shut && Math.hypot(foe.x - d.x, foe.y - d.y) < d.r)) continue
-          const d = Math.hypot(foe.x - sim.player.x, foe.y - sim.player.y) || 1
-          if (d > 24) continue
-          sim.hit(
-            foe,
-            90 + foe.maxHealth * 0.5,
-            sim.currentWeapon,
-            'fire',
-            (foe.x - sim.player.x) / d,
-            (foe.y - sim.player.y) / d,
-            'core',
-            'level',
-          )
-        }
-      },
     }
   }
 
@@ -12475,6 +12525,8 @@ export class CombatSim {
         if (chosen.some(c => c?.id === card.id)) this.freshCard = undefined
       }
     }
+    // A bound lesson can fill the fourth seat every third level. Resolve the
+    // normal hand first so an elemental pick can never displace a promised card.
     this.mirrorBack = undefined
     this.cardChoices = []
     for (let def of chosen) {
@@ -12491,6 +12543,19 @@ export class CombatSim {
         def = pick(fallback)
       }
       if (def) this.cardChoices.push(this.offer(def))
+    }
+    const lesson = this.origin.spell
+    if (lesson && lesson.rank >= 1 && this.route && !this.perimeter && !this.pursuit &&
+        this.level % 3 === 0 && this.cardChoices.length === 3 && !this.skills.includes('wide-draw')) {
+      const match = spellPicks[lesson.id]
+      const extra = [...powers, ...passive].filter(c =>
+        match.includes(c.id) && !this.cardChoices.some(other => other.id === c.id))
+      // Card banishes, unlocks, active-skill prerequisites and row caps have
+      // already been checked by deck(). No legal match means no bonus seat.
+      if (extra.length) {
+        const index = ((this.pathSeed + this.level / 3) >>> 0) % extra.length
+        this.cardChoices.push({ ...this.offer(extra[index]), lesson: lesson.id })
+      }
     }
     if (this.countercall && this.level % 5 === 0 && this.level !== CALLING_LEVEL && this.cardChoices.length >= 3) {
       const available = (o: CardDefinition) => !this.cardChoices.some((c) => c.id === o.id)

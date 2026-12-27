@@ -363,6 +363,7 @@ export function handFit(card: CardChoice, run: CombatSim) {
   }
   const bond = BONDS.find(b => b.a === id ? run.cardLevels[b.b] : b.b === id && run.cardLevels[b.a])
   if (bond && !level) return 'Links ' + bond.name
+  if (card.lesson && !isAction(id)) return ({ fire: 'Fire', ice: 'Ice', electric: 'Storm' })[card.lesson] + ' · Spell bonus'
   if (id === 'vital') return run.player.health < run.player.maxHealth ? 'Heal & raise HP' : 'Raise HP cap'
   if (id === 'supply-health') return 'Recover lost HP'
   if (id === 'supply-rounds') return 'Refill supplies'

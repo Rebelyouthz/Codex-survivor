@@ -1,3 +1,4 @@
+import { MAX_PASSES, remainingEnergy } from './penetration.ts'
 import type { AmmoId, CombatEvent, HitZone, WeaponId } from './combat.ts'
 
 // Four live channels per body, just like the four material slots. A nearby
@@ -11,11 +12,12 @@ export class WoundTrack {
   private next = 0
   private sequence = 0
   scatter = 0
+  channel = 0
   private heights = new Float32Array(4)
 
   clear() {
     this.depth.fill(0)
-    this.next = this.sequence = this.scatter = 0
+    this.next = this.sequence = this.scatter = this.channel = 0
   }
 
   strike(zone: HitZone, x: number, y: number, side: number, seed?: number) {
@@ -30,8 +32,14 @@ export class WoundTrack {
       const d = (this.x[i] - x) ** 2 + (this.y[i] - y) ** 2 + 2 * (this.side[i] - side) ** 2 + .55 * (this.heights[i] - this.scatter) ** 2
       if (d < error) { error = d; best = i }
     }
-    if (best >= 0) return this.depth[best] = Math.min(5, this.depth[best] + 1)
+    if (best >= 0) {
+      // The four slots wrap, but their serial numbers never repeat within
+      // a life. Recover the most recent serial assigned to this slot.
+      this.channel = this.next - ((this.next - 1 - best) & 3)
+      return this.depth[best] = Math.min(5, this.depth[best] + 1)
+    }
     const i = this.next++ % 4
+    this.channel = this.next
     this.heights[i] = this.scatter
     this.zone[i] = key
     this.x[i] = x
@@ -53,6 +61,26 @@ export const channelRadius: Record<WeaponId, number> = {
   machineGun: .026, shotgun: .023, harpoon: .037, foldbow: .021, glassgun: .027,
   flame: .031, censer: .058, storm: .022, frost: .032, mortar: .054, prism: .025,
   rocket: .063, lantern: .033, sun: -.059, sunspike: .035, katana: -.078,
+}
+
+// Cosmetic momentum only. The first three penetrations retain 75%, 85%
+// and 92.5% energy respectively; the visible impulse follows speed.
+export function momentum(e: CombatEvent, distance = e.pelletTravel) {
+  if (e.powerId || (e.source && e.source !== e.weapon)) return 1
+  const passes = Math.min(MAX_PASSES, Math.max(0, e.priorPasses ?? 0))
+  const speed = residualSpeed[passes]
+  if (distance === undefined || (e.weapon !== 'shotgun' && e.weapon !== 'blunderbuss')) return speed
+  // The short-barrelled blunderbuss opens earlier than a shotgun.
+  const t = Math.min(1, Math.max(0, (distance - 1) / (e.weapon === 'shotgun' ? 7.5 : 5.5)))
+  return speed * (1.13 - .61 * t * t * (3 - 2 * t))
+}
+const residualSpeed = [1]
+for (let i = 1; i <= MAX_PASSES; i++) residualSpeed[i] = residualSpeed[i - 1] * Math.sqrt(remainingEnergy(i))
+
+export function transfer(e: CombatEvent, distance = e.pelletTravel) {
+  const deposit = e.perforated || e.exitX !== undefined ? .76 : e.round === 'armor' ? .86
+    : e.round === 'hollow' ? 1.1 : e.round === 'dumdum' ? 1.19 : 1
+  return deposit * momentum(e, distance)
 }
 
 export function intensity(e: CombatEvent) {
