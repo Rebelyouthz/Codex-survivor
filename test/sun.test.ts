@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { Mesh, Scene, Vector3 } from 'three'
-import { roles, moves, SunBody } from '../src/sunBody.ts'
+import { roles, guardians, moves, SunBody } from '../src/sunBody.ts'
 import { guiseOf, guises } from '../src/bestiary.ts'
 
 test('the Weaver keeps its own body while the rest of the plain waves use the route cast', () => {
@@ -14,7 +14,7 @@ test('the Weaver keeps its own body while the rest of the plain waves use the ro
   }
 })
 
-for (const role of roles)
+for (const role of [...roles,...guardians])
   test(role + ' has six playable clips, a tracked weapon and independent damage zones', async (t) => {
     const globals = globalThis as Record<string, unknown>
     for (const [k, v] of Object.entries({ self: globalThis, createImageBitmap: async () => ({}) })) {
@@ -42,7 +42,8 @@ for (const role of roles)
       assert.ok(mesh instanceof Mesh && mesh.castShadow)
       triangles+=mesh.geometry.index!.count/3
     }
-    assert.equal(triangles,{cult:372,priest:2208,king:952}[role])
+    if (role === 'falcon' || role === 'bast') assert.ok(triangles>300 && data.length<3_000_000)
+    else assert.equal(triangles,{cult:372,priest:2208,king:952}[role])
     assert.equal(
       a.mesh.geometry.groups.reduce((n, g) => n + g.count, 0),
       a.mesh.geometry.index!.count,

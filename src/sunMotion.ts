@@ -3,6 +3,8 @@ import type { Move, Role, SunEnemy } from './sunBody.ts'
 
 const smooth = T.MathUtils.smoothstep
 const timing = {
+  falcon: { Strike: 0.46, Sweep: 0.72 },
+  bast: { Strike: 0.43, Sweep: 0.53 },
   cult: { Strike: 0.55, Sweep: 0.43 },
   jackal: { Strike: 0.62, Sweep: 0.49 },
   oracle: { Strike: 0.56, Sweep: 0.59 },
@@ -15,8 +17,8 @@ export function contact(role: SunEnemy, move: Move) {
 }
 
 // Distance covered by a full pair of planted steps, measured on the imported rigs.
-const strides = { cult: [1.57, 2.1], priest: [1.87, 2.55], king: [2.98, 3.98] }
-export function locomotionRate(role: Role, move: Move, speed: number, clipDuration: number) {
+const strides = { bast: [1.73, 2.5], falcon: [1.98, 2.76], cult: [1.57, 2.1], priest: [1.87, 2.55], king: [2.98, 3.98] }
+export function locomotionRate(role: Role | 'bast' | 'falcon', move: Move, speed: number, clipDuration: number) {
   const i = move === 'Run' ? 1 : 0
   if (role === 'priest') return 0.83
   if (role === 'king') return T.MathUtils.clamp(speed / (i ? 3.9 : 2.55), 0, 1.5)
@@ -63,7 +65,7 @@ export class WeaponArc {
     this.parent.identity().slerp(this.q, weight)
     bone.quaternion.premultiply(this.parent)
   }
-  sample(root: T.Group, blade: T.Group, role: Role, move: Move, u: number, at: number) {
+  sample(root: T.Group, blade: T.Group, role: Role | 'bast' | 'falcon', move: Move, u: number, at: number) {
     if (
       (role === 'king' && move === 'Sweep') ||
       (move !== 'Sweep' && move !== 'Strike') ||
@@ -80,8 +82,9 @@ export class WeaponArc {
     const heavy = role === 'king',
       wide = move === 'Sweep'
     const f = smooth(u, at - 0.23, at + 0.23)
-    const yaw = wide ? (f - 0.5) * 3.76 : (f - 0.5) * 0.54
-    const pitch = wide ? 0.24 - 0.78 * f : heavy ? 1.32 - 2.28 * smooth(u, at - 0.24, at + 0.042) : 0.34 - 0.55 * f
+    const yaw = role==='falcon' ? -.24+.32*f : role==='bast' ? (f-.5)*(wide ? 2.04 : -.36) : wide ? (f - 0.5) * 3.76 : (f - 0.5) * 0.54
+    const pitch = role==='falcon' ? (wide ? 1.13 : .4)-.68*f : role==='bast' ? (wide ? 1.53*f-.83 : .11-.24*f)
+      : wide ? 0.24 - 0.78 * f : heavy ? 1.32 - 2.28 * smooth(u, at - 0.24, at + 0.042) : 0.34 - 0.55 * f
     const x = Math.sin(yaw),
       z = Math.cos(yaw)
     this.axis.set(x * Math.cos(pitch), Math.sin(pitch), z * Math.cos(pitch))
@@ -93,7 +96,7 @@ export class WeaponArc {
     const upper = this.start.distanceTo(this.joint),
       fore = this.joint.distanceTo(this.wrist)
     this.aim
-      .set(x * 0.94 + 0.12, wide ? -0.36 : heavy ? Math.sin(pitch) * 0.98 - 0.31 : -0.1, z * 0.94)
+      .set(x * 0.94 + 0.12, role==='falcon' ? (wide ? .6 : .1) : role==='bast' ? (wide ? .97*f-.64 : -.08) : wide ? -0.36 : heavy ? Math.sin(pitch) * 0.98 - 0.31 : -0.1, z * 0.94)
       .normalize()
       .applyQuaternion(this.orientation)
     const d = (upper + fore) * (0.78 + 0.206 * Math.sin(Math.PI * f))

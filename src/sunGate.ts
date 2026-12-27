@@ -23,7 +23,7 @@ import { redKnot } from './redKnot.ts'
 import { buildGun } from './gunModels.ts'
 import { BladeTrail } from './impact.ts'
 import { titles } from './sunCrown.ts'
-import { loadSun, rigFor, roles, SunBody, type SunEnemy } from './sunBody.ts'
+import { loadSun, bodyFor, roles, guardians, SunBody, type SunEnemy } from './sunBody.ts'
 import { Gauge, saveReport, type Scene as GaugeScene } from './gauge.ts'
 import { keepPrograms, rememberUnpacking, watchShadows } from './graphics.ts'
 import { Keeper } from './keeper.ts'
@@ -167,14 +167,16 @@ export async function openSunGate(
     close()
   }
   try {
-    const [stage, cult, priest, king, companionSkin] = await Promise.all([
+    const [stage, cult, priest, king, falcon, bast, companionSkin] = await Promise.all([
       sunStage(scene),
       loadSun('cult'),
       loadSun('priest'),
       loadSun('king'),
+      loadSun('falcon'),
+      loadSun('bast'),
       gear.pet && petSkin(gear.pet.species).catch(() => undefined),
     ])
-    const library = { cult, priest, king }
+    const library = { cult, priest, king, falcon, bast }
     if (closed) {
       dispose(scene)
       Object.values(library).forEach((g) => dispose(g.scene))
@@ -634,14 +636,17 @@ export async function openSunGate(
       get('.sunhead b').textContent = chapters[n]
       get('.sunhead div').textContent = orders[n]
       sunWaves[n].forEach((unit, i) => {
-        const actor = waiting.get(unit) ?? new SunBody(library[rigFor(unit)], unit)
+        const actor = waiting.get(unit) ?? new SunBody(library[bodyFor(unit)], unit)
         waiting.delete(unit)
         actor.root.position.set((i % 2 ? 1 : -1) * Math.ceil(i / 2) * 2.65, 0, -5.7 + i * 1.25)
         actor.update(i * 0.19 + 0.016)
         const max = sunHealth[unit]
         const marker = document.createElement('div')
         marker.className = 'sunmark'
-        if (unit === 'jackal' || unit === 'oracle') {
+        if (unit === 'bast' || unit === 'falcon') {
+          marker.dataset.mask = unit === 'bast' ? 'Emerald Claw' : 'Eye of the Sun'
+          marker.style.color = unit === 'bast' ? '#83ffba' : '#ffc261'
+        } else if (unit === 'jackal' || unit === 'oracle') {
           marker.dataset.mask = titles[unit]
           marker.style.color = unit === 'jackal' ? '#78ffed' : '#ffe378'
         }
@@ -661,7 +666,7 @@ export async function openSunGate(
         const beam = new T.Mesh(
           new T.CylinderGeometry(0.026, 0.026, 1, 8),
           new T.MeshBasicMaterial({
-            color: unit === 'oracle' ? 0xffbd36 : 0x91fff7,
+            color: unit === 'falcon' ? 0xff972b : unit === 'oracle' ? 0xffbd36 : 0x91fff7,
             transparent: true,
             opacity: 0.87,
             depthWrite: false,
@@ -670,7 +675,7 @@ export async function openSunGate(
         )
         beam.visible = false
         scene.add(actor.root, zone, beam)
-        if (!i) sound.sunCry(unit, 'arrive')
+        if (!i || unit === 'bast') sound.sunCry(unit, 'arrive')
         foes.push({
           actor,
           beam,
@@ -1328,6 +1333,7 @@ export async function openSunGate(
           pos = a.root.position,
           boss = a.role === 'king',
           mage = a.role === 'priest',
+          cat = a.unit === 'bast', falcon = a.unit === 'falcon',
           jackal = a.unit === 'jackal',
           oracle = a.unit === 'oracle'
         if (e.dead) {
@@ -1337,7 +1343,7 @@ export async function openSunGate(
         const lastX = pos.x,
           lastZ = pos.z
         const dist = player.distanceTo(pos),
-          reach = boss ? 3.48 : oracle ? 6.7 : mage ? 5.9 : jackal ? 2.68 : 1.74
+          reach = boss ? 3.48 : cat ? 2.26 : falcon ? 7.1 : oracle ? 6.7 : mage ? 5.9 : jackal ? 2.68 : 1.74
         if (boss && rite) {
           if (e.hp < e.max * 0.5) enraged = true
           const wasActive = rite.active,
@@ -1380,8 +1386,8 @@ export async function openSunGate(
           const u = a.progress
           e.zone.material.opacity = 0.35 + 0.53 * Math.min(1, u * 2)
           const at = contact(a.unit, a.move)
-          if (jackal && a.move === 'Strike') {
-            const step = jackalStep(u, at) * 0.64
+          if ((jackal || cat) && a.move === 'Strike') {
+            const step = jackalStep(u, at) * (cat ? .48 : .64)
             pos.x = e.launchX + (e.zone.position.x - e.launchX) * step
             pos.z = e.launchZ + (e.zone.position.z - e.launchZ) * step
           }
@@ -1399,7 +1405,7 @@ export async function openSunGate(
             } else if (mage) {
               sound.sunCue('electric')
               for (let i = 0; i < 32; i++) {
-                const spark = sparks.emit(oracle ? 0xffbd36 : elements.electric, 0.36)
+                const spark = sparks.emit(falcon ? 0xff8920 : oracle ? 0xffbd36 : elements.electric, 0.36)
                 spark.position.copy(e.zone.position)
                 spark.position.x += Math.cos((i * Math.PI) / 16) * e.zone.scale.x
                 spark.position.z += Math.sin((i * Math.PI) / 16) * e.zone.scale.x
@@ -1419,7 +1425,7 @@ export async function openSunGate(
           }
           if (u >= 0.999) {
             e.wind = 0
-            e.cool = boss ? 0.52 : jackal ? 0.94 : oracle ? 1.08 : 0.81
+            e.cool = boss ? 0.52 : cat ? .74 : falcon ? 1.16 : jackal ? 0.94 : oracle ? 1.08 : 0.81
             a.play('Walk')
           }
         } else {
@@ -1430,19 +1436,20 @@ export async function openSunGate(
             const wide = ++e.turn % 2 === 0 && (!jackal || dist < 1.82)
             e.launchX = pos.x
             e.launchZ = pos.z
-            e.wind = jackal ? (wide ? 1.23 : 1.05) : oracle ? (wide ? 2.19 : 1.72)
+            e.wind = cat ? (wide ? 1.18 : 1.09) : falcon ? (wide ? 2.11 : 1.78)
+              : jackal ? (wide ? 1.23 : 1.05) : oracle ? (wide ? 2.19 : 1.72)
               : boss ? (enraged ? 1.52 : 1.93) : mage ? (wide ? 2.04 : 1.54) : wide ? 1.12 : 0.96
             e.fired = false
             a.play(wide ? 'Sweep' : 'Strike', e.wind)
             const zone = e.zone
             zone.visible = true
             zone.position.copy(pos)
-            zone.material.color.setHex(oracle ? 0xffc33f : jackal ? 0x56ffe1 : mage ? 0x62fff1 : boss ? 0xff9638 : 0xff5436)
+            zone.material.color.setHex(cat ? 0x68ffac : falcon ? 0xffa232 : oracle ? 0xffc33f : jackal ? 0x56ffe1 : mage ? 0x62fff1 : boss ? 0xff9638 : 0xff5436)
             if (e.corona) e.corona.visible = wide
             if (mage) zone.position.copy(player)
-            else if (!wide) zone.position.addScaledVector(toward, jackal ? dist : Math.min(dist, reach * 0.63))
+            else if (!wide) zone.position.addScaledVector(toward, jackal || cat ? dist : Math.min(dist, reach * 0.63))
             zone.position.y = 0.044
-            const radius = oracle ? (wide ? 2.8 : 1.32) : jackal ? (wide ? 1.86 : 0.94)
+            const radius = cat ? (wide ? 1.68 : .86) : falcon ? (wide ? 2.22 : 1.12) : oracle ? (wide ? 2.8 : 1.32) : jackal ? (wide ? 1.86 : 0.94)
               : mage ? (wide ? 1.96 : 1.51) : wide ? reach : reach * 0.56
             zone.scale.setScalar(radius)
           } else {
@@ -1456,7 +1463,7 @@ export async function openSunGate(
               pos.x += dt * sx * glide
               pos.z += dt * sz * glide
             } else if (dist > reach * 0.72)
-              pos.addScaledVector(toward, dt * (boss ? (run ? 3.5 : 1.68) : jackal ? (run ? 4.51 : 2.14) : run ? 4.22 : 1.69))
+              pos.addScaledVector(toward, dt * (boss ? (run ? 3.5 : 1.68) : cat ? (run ? 4.68 : 2.13) : jackal ? (run ? 4.51 : 2.14) : run ? 4.22 : 1.69))
             else if (dist < 0.9) pos.addScaledVector(toward, -dt * 2)
             for (const other of live)
               if (other !== e && other.hp) {
@@ -1780,10 +1787,10 @@ export async function openSunGate(
     renderer.render(scene, camera)
     // Partition skin weights, allocate the first rig of each kind and queue
     // programs and texture uploads behind the loading panel, never on a door crossing.
-    for (const unit of [...roles, 'jackal', 'oracle'] as const) {
+    for (const unit of [...roles, ...guardians, 'jackal', 'oracle'] as const) {
       await new Promise<void>((resolve) => setTimeout(resolve, 0))
       if (closed) return
-      const actor = new SunBody(library[rigFor(unit)], unit)
+      const actor = new SunBody(library[bodyFor(unit)], unit)
       waiting.set(unit, actor)
       renderer.compile(actor.root, camera, scene)
       const mat = actor.materials[0]

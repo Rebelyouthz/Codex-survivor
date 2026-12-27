@@ -168,8 +168,8 @@ export class GameSound {
     if (take) source.stop(now + delivery[cry].length)
   }
 
-  sunCry(unit: 'king' | 'priest' | 'cult' | 'jackal' | 'oracle', cry: Cry) {
-    const id = unit === 'king' ? 'sunKing' : unit === 'priest' ? 'cantor'
+  sunCry(unit: 'king' | 'priest' | 'cult' | 'jackal' | 'oracle' | 'bast' | 'falcon', cry: Cry) {
+    const id = unit === 'bast' || unit === 'falcon' ? unit : unit === 'king' ? 'sunKing' : unit === 'priest' ? 'cantor'
       : unit === 'oracle' ? 'veil' : unit === 'jackal' ? 'dogman' : 'acolyte'
     this.cry(id, cry, 0, unit !== 'king')
   }
@@ -816,7 +816,7 @@ export class GameSound {
       const stage = mapThemes.findIndex(name => name === track) + 1
       if (stage === 1) this.assets.recording('cry-ring', true)
       if (stage === 2 || track === 'sunken-gate') {
-        for (const id of ['sunKing', 'acolyte', 'cantor', 'dogman', 'veil']) this.assets.recording('cry-' + id, true)
+        for (const id of ['sunKing', 'falcon', 'bast', 'acolyte', 'cantor', 'dogman', 'veil']) this.assets.recording('cry-' + id, true)
       }
       if (stage) {
         for (const kind of ['grunt', 'shooter', 'wing'] as const)

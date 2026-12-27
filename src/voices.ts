@@ -163,7 +163,7 @@ export const delivery = {
   death: { offset: 0.04, rate: 0.81, length: 1.28, attack: 0.013, fade: 0.43 },
 } as const
 
-export const fallbackBreed = { binder: 'troll', weaver: 'mantid', ring: 'jotun', sunKing: 'king' } as const
+export const fallbackBreed = { bast: 'werewolf', falcon: 'mothman', binder: 'troll', weaver: 'mantid', ring: 'jotun', sunKing: 'king' } as const
 export type ThroatId = Breed | keyof typeof fallbackBreed
 
 // Locate the articulation, rather than starting inside the acolyte's pause

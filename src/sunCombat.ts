@@ -4,11 +4,11 @@ import { WEAPON_SPECS, type CombatOptions, type WeaponId, type ElementId } from 
 import { planDemise } from './demise.ts'
 import type { SunEnemy } from './sunBody.ts'
 
-export const sunHealth = { cult: 68, jackal: 68, priest: 112, oracle: 112, king: 530 } as const
+export const sunHealth = { falcon: 112, bast: 68, cult: 68, jackal: 68, priest: 112, oracle: 112, king: 530 } as const
 export const finishFraction = 0.05
 export const sunWaves: readonly (readonly SunEnemy[])[] = [
-  ['jackal', 'cult', 'cult'],
-  ['priest', 'cult', 'oracle', 'jackal'],
+  ['bast', 'cult', 'jackal'],
+  ['falcon', 'cult', 'priest', 'bast'],
   ['king', 'jackal', 'cult'],
   ['jackal', 'oracle'],
 ]

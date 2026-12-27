@@ -12,19 +12,22 @@ import { mediaFile } from './media.ts'
 
 export const roles = ['cult', 'priest', 'king'] as const
 export type Role = (typeof roles)[number]
-export type SunEnemy = Role | Mask
-export const rigFor = (unit: SunEnemy): Role => unit === 'jackal' ? 'cult' : unit === 'oracle' ? 'priest' : unit
+export const guardians = ['falcon','bast'] as const
+type Guardian = (typeof guardians)[number]
+export type SunEnemy = Role | Mask | Guardian
+export const rigFor = (unit: SunEnemy): Role => unit === 'jackal' || unit === 'bast' ? 'cult' : unit === 'oracle' || unit === 'falcon' ? 'priest' : unit
+export const bodyFor = (unit: SunEnemy) => unit === 'bast' || unit === 'falcon' ? unit : rigFor(unit)
 export const moves = ['Walk', 'Run', 'Strike', 'Sweep', 'Hit', 'Fall'] as const
 export type Move = (typeof moves)[number]
 const loader = new GLTFLoader()
-export const loadSun = (role: Role | 'lamassu') => loader.loadAsync(mediaFile('sun-' + role + '.glb'))
+export const loadSun = (role: Role | Guardian | 'lamassu') => loader.loadAsync(mediaFile('sun-' + role + '.glb'))
 
-function weapon(role: Role) {
+function weapon(role: Role, unit: SunEnemy) {
   const group = new T.Group()
   const gold = new T.MeshStandardMaterial({ color: 0xe9a64e, metalness: 0.69, roughness: 0.31 })
   const black = new T.MeshStandardMaterial({ color: 0x352528, roughness: 0.65 })
   const silver = new T.MeshStandardMaterial({ color: 0xb7d2d7, metalness: 0.53, roughness: 0.22 })
-  const glow = new T.MeshBasicMaterial({ color: 0x64ffed })
+  const glow = new T.MeshBasicMaterial({ color: unit==='falcon' ? 0xffc048 : 0x64ffed })
   const add = (geom: T.BufferGeometry, mat: T.Material, y: number, x = 0) => {
     const m = new T.Mesh(geom, mat)
     m.position.set(x, y, 0)
@@ -40,7 +43,13 @@ function weapon(role: Role) {
   add(new T.CylinderGeometry(r, r, h - start, 12), black, (h + start) / 2)
   for (let y of [start, start + 0.055, -0.13, 0.14, h - 0.1, h])
     add(new T.CylinderGeometry(r * 1.35, r * 1.33, 0.047, 12), gold, y)
-  if (blade) {
+  if (unit === 'bast') {
+    // Leaf-shaped bronze blade and a flared jade guard.
+    add(new T.CylinderGeometry(.026,.096,.48,6),gold,.41).scale.z=.38
+    add(new T.ConeGeometry(.049,.18,4),gold,.72).scale.z=.5
+    add(new T.OctahedronGeometry(.081),glow,.14).scale.x=1.62
+    add(new T.TorusGeometry(.064,.012,6,16),gold,-.2)
+  } else if (blade) {
     add(new T.BoxGeometry(0.265, 0.04, 0.063), gold, 0.16)
     add(new T.CylinderGeometry(0.015, 0.083, 0.46, 4), silver, 0.4).scale.z = 0.39
     add(new T.OctahedronGeometry(0.068), gold, -0.16)
@@ -54,6 +63,11 @@ function weapon(role: Role) {
     }
     for (const y of [h - 0.084, h + 0.41]) add(new T.CylinderGeometry(0.31, 0.31, 0.06, 16), gold, y)
     add(new T.SphereGeometry(0.138, 16, 12), glow, h + 0.474)
+  } else if (unit === 'falcon') {
+    add(new T.TorusGeometry(.195,.023,8,32),gold,h+.16)
+    add(new T.SphereGeometry(.144,16,10),glow,h+.16).scale.z=.45
+    for (const sign of [-1,1]) for (let i=0;i<5;i++)
+      add(new T.ConeGeometry(.056,.34-.028*i,4), i%2 ? black : gold,h+.245-i*.067,.28*sign).rotation.z=sign*(-1+.31*i)
   } else {
     add(new T.TorusGeometry(0.24, 0.028, 8, 36), gold, h + 0.21)
     add(new T.TorusGeometry(0.17, 0.014, 8, 36), gold, h + 0.21)
@@ -270,7 +284,7 @@ export class SunBody {
     this.hips = get('Hips')
     this.base.copy(this.hips.position)
     this.grip = get('RightHand')
-    this.blade = weapon(role)
+    this.blade = weapon(role, unit)
     this.grip.add(this.blade)
     this.blade.position.set(0, role === 'king' ? 0.17 : 0.09, 0)
     this.blade.rotation.z = -Math.PI * 0.5
@@ -315,13 +329,13 @@ export class SunBody {
     this.ritual.reset()
     this.crown?.reset()
     if (this.current && speed !== undefined && (this.move === 'Run' || this.move === 'Walk')) {
-      const rate = locomotionRate(this.role, this.move, speed, this.current.getClip().duration)
+      const rate = locomotionRate(bodyFor(this.unit), this.move, speed, this.current.getClip().duration)
       this.current.setEffectiveTimeScale(rate)
     }
     this.step += dt
     this.mixer.update(dt)
     // Simulation owns locomotion. Retain the vertical weight shift of the exported hips.
-    if (this.move !== 'Fall' || this.role === 'priest') {
+    if (this.move !== 'Fall' || (this.role === 'priest' && this.unit !== 'falcon')) {
       this.hips.position.x = this.base.x
       this.hips.position.z = this.base.z
     }
@@ -329,11 +343,11 @@ export class SunBody {
     const impulse = this.response * Math.sin((this.impactTime / 0.26) * Math.PI)
     this.root.children[0].rotation.z = impulse * 0.17
     this.root.children[0].rotation.x = -Math.abs(impulse) * 0.12
-    this.ritual.apply(this.role, this.root, this.move, this.progress, dt, this.materials)
+    this.ritual.apply(this.unit === 'falcon' ? 'cult' : this.role, this.root, this.move, this.progress, dt, this.materials)
     const at = contact(this.unit, this.move)
     this.crown?.pose(this.move, this.progress, at, impulse, dt)
     if (this.move === 'Fall') this.collapse.apply(this.root.children[0], this.progress, this.step)
-    this.arc.sample(this.root, this.blade, this.role, this.move, this.progress, at)
+    this.arc.sample(this.root, this.blade, bodyFor(this.unit), this.move, this.progress, at)
     if (this.move === 'Fall') this.root.position.addScaledVector(this.fallDrift, Math.exp(-5 * this.step) * dt)
     if (
       this.move === 'Fall' &&
