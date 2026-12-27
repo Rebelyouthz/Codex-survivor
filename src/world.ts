@@ -4,7 +4,7 @@ import { bindDrive } from './forgeDrive.ts'
 import { uploadBatch } from './instanceUpload.ts'
 import { makeSurveyDesk } from './chartDesk.ts'
 import { campKeepsake, letterPine } from './campKeepsakes.ts'
-import { BRIDGES, FALL, MILL, deckWidth, deckLength, nearBrook } from './campBrook.ts'
+import { BRIDGES, BROOK, FALL, MILL, bankZ, deckWidth, deckLength, nearBrook } from './campBrook.ts'
 import { brookSurface, fallSurface } from './brookView.ts'
 import { PondLife } from './pondLife.ts'
 import { Lanterns, lamp } from './lanterns.ts'
@@ -323,6 +323,28 @@ function slopes(geometry: THREE.PlaneGeometry) {
 /** Work that can be laid down between two pictures and taken up again. */
 type Work<T = void> = Generator<undefined, T>
 
+/** Static contacts and lamplight only visit the vertices under each footprint.
+ * Bake into the existing albedo unless the lights need a separate day/night level. */
+function groundSpot(geometry: THREE.PlaneGeometry, x: number, z: number, reach: number, lamps?: Float32Array) {
+  const { position, color } = geometry.attributes
+  const { width, height, widthSegments: nx, heightSegments: nz } = geometry.parameters
+  const left = Math.max(0, Math.ceil(((x - reach) / width + .5) * nx))
+  const right = Math.min(nx, Math.floor(((x + reach) / width + .5) * nx))
+  const top = Math.max(0, Math.ceil(((z - reach) / height + .5) * nz))
+  const bottom = Math.min(nz, Math.floor(((z + reach) / height + .5) * nz))
+  for (let row = top; row <= bottom; row++) for (let col = left; col <= right; col++) {
+    const j = row * (nx + 1) + col
+    const d2 = ((position.getX(j) - x) ** 2 + (position.getZ(j) - z) ** 2) / (reach * reach)
+    if (d2 >= 1) continue
+    const weight = (1 - d2) ** 2
+    if (lamps) lamps[j] += weight
+    else {
+      const shade = 1 - .5 * weight
+      color.setXYZ(j, color.getX(j) * shade, color.getY(j) * shade, color.getZ(j) * shade)
+    }
+  }
+}
+
 function* groundMesh(theme: Theme, random: () => number): Work<THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>> {
   const camp = theme === themes.hideout
   const trail = theme === themes.salisbury
@@ -356,6 +378,15 @@ function* groundMesh(theme: Theme, random: () => number): Work<THREE.Mesh<THREE.
         .lerp(fern, 0.3 + field * 0.28 + meander * 0.13)
         .lerp(soil, Math.max(shade * 0.16, track * ((camp ? 0.92 : 0.78) + 0.18 * meander)))
         .multiplyScalar((0.72 + random() * 0.38 + field * 0.21) * (camp ? 0.7 + shade * 0.44 : 1))
+      // Bake cool, damp earth at the two irregular shores. The bridge and
+      // waterfall use this same bank profile, independent of the water shader.
+      if (camp && x > BROOK.west - .8 && x < BROOK.east + .8 && Math.abs(z - MILL.z) < 3) {
+        const margin = Math.max(BROOK.west - x, x - BROOK.east, bankZ(x, -1) - z, z - bankZ(x, 1))
+        const damp = 1 - THREE.MathUtils.smoothstep(margin + meander * .09, -.16, .86)
+        tint.r *= 1 - .63 * damp
+        tint.g *= 1 - .49 * damp
+        tint.b *= 1 - .17 * damp
+      }
       if (trail) {
         const crash = Math.hypot(x, (z - TRAIL.capsule.y) * 0.68) + meander * 0.47
         tint.lerp(burnt, 1 - THREE.MathUtils.smoothstep(crash, 0.95, 3.2))
@@ -750,7 +781,7 @@ export class World {
       }
       yield
       if (site === 'salisbury') {
-        if (!side) yield* this.ring(theme, random)
+        if (!side) yield* this.ring(theme, random, ground.geometry)
       } else if (site === 'quarry' || site === 'vault') yield* this.underground(theme, random, site === 'vault')
       else if (site === 'hollow') yield* this.crystals(theme, random)
       else if (isle(site)) this.isle(site, random, radius)
@@ -761,7 +792,7 @@ export class World {
     }
     const green = name === 'salisbury' || name === 'hideout' || name === 'witchwood'
     if (green) yield* this.forest(theme, random, name === 'hideout')
-    if (green || !isle(name)) yield* this.groundCover(theme, random, green)
+    if (green || !isle(name)) yield* this.groundCover(theme, random, green, ground.geometry)
     yield
     this.air(theme, random)
     if (site === 'salisbury') this.rain(random)
@@ -1793,7 +1824,7 @@ export class World {
     }
   }
 
-  private *ring(theme: Theme, random: () => number): Work {
+  private *ring(theme: Theme, random: () => number, ground: THREE.PlaneGeometry): Work {
     const stone = this.stoneMaterial(theme)
     const ruins = [1, 3, 5, 6, 10, 11, 12, 16, 20, 21, 22, 24, 26, 29]
     const lintels = new Set([5, 10, 11, 20, 21])
@@ -1814,6 +1845,7 @@ export class World {
         0,
         UPRIGHT,
       )
+      groundSpot(ground, x, z, 1.65)
       upright.rotation.z = (random() - 0.5) * 0.11
       if (lintels.has(index)) {
         const joint = angle + Math.PI / 30
@@ -1842,6 +1874,8 @@ export class World {
       const height = 4.15 + i * 0.19
       this.rock(stone, 440 + i, x - dx, z - dz, 1.38, height, 1.1, Math.PI / 2 - angle + 0.08, 0, UPRIGHT)
       this.rock(stone, 550 + i, x + dx, z + dz, 1.37, height - 0.12, 1.13, Math.PI / 2 - angle, 0, UPRIGHT)
+      groundSpot(ground, x - dx, z - dz, 1.7)
+      groundSpot(ground, x + dx, z + dz, 1.7)
       if (i !== 0) this.rock(stone, 660 + i, x, z, 4.04, 0.65, 1.25, Math.PI / 2 - angle, height - 0.04, LINTEL)
       yield
     }
@@ -1865,6 +1899,7 @@ export class World {
       yield
     }
     const altar = this.rock(stone, 970, 0, 0, 3.4, 0.32, 2.35, -0.46, 0, { round: 0.2, bite: 0.1, cuts: 6, steps: 11 })
+    groundSpot(ground, 0, 0, 2.92)
     altar.receiveShadow = false
     this.sigil(theme.glow, 0, 0, 4.2, 0.013)
     this.sigil(theme.glow, 0, 0, 0.89, 0.34)
@@ -2081,7 +2116,7 @@ export class World {
     this.root.add(trunks, crowns)
   }
 
-  private *groundCover(theme: Theme, random: () => number, grassy: boolean): Work {
+  private *groundCover(theme: Theme, random: () => number, grassy: boolean, ground: THREE.PlaneGeometry): Work {
     if (grassy) {
       yield* this.meadow(theme === themes.hideout, random, theme === themes.witchwood)
       return
@@ -2096,6 +2131,7 @@ export class World {
     )
     const dummy = new THREE.Object3D()
     const color = new THREE.Color(theme.stone)
+    const glow = new THREE.Color(theme.glow), tint = new THREE.Color()
     yield
     for (let i = 0; i < mesh.count; i++) {
       if (i % 160 === 159) yield
@@ -2110,13 +2146,10 @@ export class World {
       dummy.scale.set(scale, scale * 0.55, scale * (0.7 + Math.abs(x % 1) * 0.5))
       dummy.updateMatrix()
       mesh.setMatrixAt(i, dummy.matrix)
-      mesh.setColorAt(
-        i,
-        color
-          .clone()
-          .lerp(new THREE.Color(theme.glow), random() * 0.22)
-          .multiplyScalar(0.7 + random() * 1.3),
-      )
+      mesh.setColorAt(i, tint.copy(color).lerp(glow, random() * 0.22).multiplyScalar(0.7 + random() * 1.3))
+      // These small fixed stones never enter the shadow pass. Settle them
+      // into the existing vertex colours once, before the first upload.
+      if (scale >= .64) groundSpot(ground, x, z, .41 + .75 * scale)
     }
     mesh.receiveShadow = true
     this.visibleGround?.register(mesh)
@@ -2295,19 +2328,7 @@ export class World {
     const { geometry, material } = ground
     const { position } = geometry.attributes
     const strength = new Float32Array(position.count)
-    const { width, height, widthSegments: nx, heightSegments: ny } = geometry.parameters
-    const spot = (x: number, z: number, reach: number) => {
-      const start = Math.max(0, Math.ceil((.5 + (x-reach)/width)*nx))
-      const end = Math.min(nx, Math.floor((.5 + (x+reach)/width)*nx))
-      const near = Math.max(0, Math.ceil((.5 + (z-reach)/height)*ny))
-      const far = Math.min(ny, Math.floor((.5 + (z+reach)/height)*ny))
-      for (let j=near;j<=far;j++) for (let i=start;i<=end;i++) {
-        const k = j*(nx+1)+i
-        const d2 = ((position.getX(k)-x)**2+(position.getZ(k)-z)**2)/(reach*reach)
-        const glow = Math.max(0,1-d2)
-        strength[k] += glow*glow
-      }
-    }
+    const spot = (x: number, z: number, reach: number) => groundSpot(geometry, x, z, reach, strength)
     for (const [x,z,h] of GUIDE_LAMPS) spot(x,z,1.1 + h*.37)
     const b = BRIDGES[0]
     for (const dx of [-1,1]) for (const dz of [-1,1])
@@ -2396,15 +2417,20 @@ export class World {
             float shade = .46+.54*smoothstep(-.05,.34,abs(surfaceXZ.x-span.x)-span.y);
             water = mix(vec3(.022,.115,.174),vec3(.094,.485,.44),.52*drift+.4*glitter+.42*lip);
             water += vec3(.19,.35,.37)*rings*exp(-dist*1.37);
-            water += vec3(1.,.84,.58)*light*day*pow(glitter,5.);
+            float flash = glitter*glitter;
+            water += vec3(1.,.84,.58)*light*day*(flash*flash*glitter);
             // Paddle wash only appears once the first timbers have been raised.
             vec2 hub = surfaceXZ-wheel;
-            float wake = length(vec2(max(0.,abs(hub.x)-.38),max(0.,abs(hub.y)-.19)));
-            float stroke = .5+.5*cos(time*${(MILL_SPEED*MILL_PADDLES).toFixed(3)}-wake*18.+drift*2.);
-            float spray = working*(1.-smoothstep(.06,.41,wake+.17*(drift-.5)))*(.33+.67*stroke);
+            float spray = 0.;
+            // Beyond .38+.41+.085 the wash is zero even at peak drift.
+            if (working > .5 && abs(hub.x) < .88) {
+              float wake = length(vec2(max(0.,abs(hub.x)-.38),max(0.,abs(hub.y)-.19)));
+              float stroke = .5+.5*cos(time*${(MILL_SPEED*MILL_PADDLES).toFixed(3)}-wake*18.+drift*2.);
+              spray = (1.-smoothstep(.06,.41,wake+.17*(drift-.5)))*(.33+.67*stroke);
+            }
             float lace = smoothstep(.56,.82,glitter+.12*rings);
             water = mix(water,vec3(.78,.97,.94),clamp((froth+spray)*(.28+.55*lace+.18*glitter)+.17*lip*glitter,0.,1.));
-            water *= shade;
+            water *= shade*(1.-.33*lip);
             // Broken vertical gold streaks from the lanterns on both rails.
             float rail = abs(abs(surfaceXZ.x-span.x)-span.y-.09-.31*(drift-.5));
             reflected = vec3(.94,.53,.17) * (1.-smoothstep(.0,.39,rail)) * (.13+lace*.73) * (.2+.8*edge) * (1.-day*.85);
@@ -2419,7 +2445,8 @@ export class World {
             water = mix(vec3(.04,.23,.26),vec3(.20,.49,.59),sky);
             water = mix(water,vec3(.013,.083,.086),trees*.94);
             water += vec3(.06,.13,.14)*turbulence;
-            water += vec3(.98,.77,.50)*pow(ripple,4.)*reflection*day;
+            float flash = ripple*ripple;
+            water += vec3(.98,.77,.50)*(flash*flash)*reflection*day;
             float bank = length((uv-.5)*2.)+.07*(turbulence-.5);
             alpha = .91*(1.-smoothstep(.81,1.,bank));
           }

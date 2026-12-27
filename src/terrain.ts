@@ -74,7 +74,8 @@ export function weatherGround(material: THREE.MeshStandardMaterial, surface: Sur
       )
     const pattern = {
       rain: `float wet=smoothstep(1.02,1.42,hollow+grain*.7);
-    diffuseColor.rgb*=mix(.78,1.22,lightPatch);
+    // A soft rim of saturated soil between open water and dry ground.
+    diffuseColor.rgb*=mix(.78,1.22,lightPatch)*(1.-.82*wet*(1.-wet));
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.039,.099,.107)+vec3(.04,.073,.087)*(weatherMask.y+.6+grain),wet*.73);
     diffuseColor.rgb+=vec3(.12,.19,.2)*wet*smoothstep(.22,.38,grain)*lightPatch;`,
       grass: `diffuseColor.rgb*=mix(.67,1.33,lightPatch);
@@ -104,7 +105,12 @@ export function weatherGround(material: THREE.MeshStandardMaterial, surface: Sur
         '#include <color_fragment>',
         `#include <color_fragment>
    float lightPatch=smoothstep(-1.28,1.63,weatherMask.x);
-   float grain=(texture2D(map,vMapUv*1.47).r-.77)*2.1;
+   // Reuse the ground sample. Water pools in the grain of the actual
+   // soil, and worn paths and snow highlights follow the same material.
+   float grain=0.;
+   #ifdef USE_MAP
+     grain=(sampledDiffuseColor.r-.77)*2.1;
+   #endif
    // Worked out for every pixel: on the corners of the ground alone the pools came out as triangles.
    float hollow=sin(groundAt.x*1.22+sin(groundAt.y*1.84))+
      cos(groundAt.y*1.56+sin(groundAt.x*.9))+.46*sin(groundAt.x*3.1-groundAt.y*.87);

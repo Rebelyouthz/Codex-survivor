@@ -137,7 +137,7 @@ export function weathered<T extends THREE.Material>(material: T, dress: Dress): 
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
         {
-          vec3 up = normalize(inverseTransformDirection(normal, viewMatrix));
+          vec3 up = inverseTransformDirection(normal, viewMatrix);
           vec3 grit = dressed(dressAt * detailSpan, ${
             dress.own ? 'normalize(cross(dFdx(dressAt), dFdy(dressAt)))' : 'up'
           }) / ${EVEN.toFixed(3)};
@@ -150,9 +150,11 @@ export function weathered<T extends THREE.Material>(material: T, dress: Dress): 
           vec3 slope = sign(area) * (dFdx(height) * rx + dFdy(height) * ry) * 0.034 * relief;
           normal = normalize(abs(area) * normal - clamp(slope, -0.38 * abs(area), 0.38 * abs(area)));
           // In patches, thicker where the stone holds water and torn by its grain.
-          float patches = sin(dressAt.x * 1.9 + sin(dressAt.z * 1.3)) * sin(dressAt.z * 2.3 - dressAt.x * 0.7 + dressAt.y);
-          float cap = capCover * smoothstep(0.5, 0.92, up.y + (height - 1.0) * 0.9 + patches * 0.17 - 0.06);
-          diffuseColor.rgb = mix(diffuseColor.rgb, capTint * (0.42 + 0.58 * height), cap);
+          if (capCover > 0.) {
+            float patches = sin(dressAt.x * 1.9 + sin(dressAt.z * 1.3)) * sin(dressAt.z * 2.3 - dressAt.x * 0.7 + dressAt.y);
+            float cap = capCover * smoothstep(0.5, 0.92, up.y + (height - 1.0) * 0.9 + patches * 0.17 - 0.06);
+            diffuseColor.rgb = mix(diffuseColor.rgb, capTint * (0.42 + 0.58 * height), cap);
+          }
         }`,
       )
   }

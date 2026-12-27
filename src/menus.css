@@ -6,7 +6,8 @@
 /* The chosen expedition colours the air: warm chalk, desert dust, polar night. */
 #main-menu {
   isolation: isolate;
-  overflow: hidden;
+  overflow-x: hidden;
+  grid-template-columns: minmax(0, 1fr);
 }
 #main-menu > :is(header, main, footer) {
   position: relative;

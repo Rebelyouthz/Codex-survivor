@@ -130,20 +130,22 @@ const arm = 332
 type Section = [number, number, number, number?, number?, number?, number?]
 type Finish = number | [color: number, metalness: number, emission?: number]
 type Skin = THREE.Bone | THREE.Bone[]
-const weave = 0x171d24
+const weave: Finish = [0x202c38, 0.04, 0.08]
 const seam = 0x0b1118
-const graphite: Finish = [0x33404c, 0.36, 0.044]
-const enamel: Finish = [0x54636e, 0.48, 0.049]
+const graphite: Finish = [0x415567, 0.34, 0.15]
+const enamel: Finish = [0x687d8c, 0.43, 0.11]
 const steel: Finish = [0xb2c5bd, 0.62]
-const copper: Finish = [0xd48a4a, 0.53]
+const copper: Finish = [0xd6985a, 0.49, 0.065]
 const leather = 0x583a30
-const turquoise: Finish = [0x18ffdb, 0.08, 1.24]
-const jade: Finish = [0x158982, 0.35, 0.22]
-const ember: Finish = [0xec491d, 0, 0.13]
-const saffron: Finish = [0xff922c, 0, 0.26]
+const turquoise: Finish = [0x25f4d7, 0.08, 1.05]
+const visor: Finish = [0x2bf7dc, 0.1, 1.02]
+const glass: Finish = [0x0d7676, 0.39, 0.15]
+const jade: Finish = [0x19867e, 0.31, 0.23]
+const ember: Finish = [0xe6431a, 0, 0.165]
+const saffron: Finish = [0xffad48, 0, 0.2]
 const oxblood = 0x8c2119
-const hair: Finish = [0x291e1f, 0.07, 0.04]
-const strand: Finish = [0x50302a, 0.05, 0.05]
+const hair: Finish = [0x392525, 0.06, 0.085]
+const strand: Finish = [0x744030, 0.07, 0.075]
 const skin: Finish = [0xe19a73, 0.03, 0.22]
 
 /** Bake all tailored surfaces into one indexed, vertex-coloured skin. */
@@ -203,6 +205,12 @@ class Pattern {
   loft(owner: Skin, paint: Finish, rows: Section[], count = 12, from = -PI, to = PI, power = 1) {
     const [hex, metalness, glow = 0] = typeof paint === 'number' ? [paint, 0.04] : paint
     const color = new THREE.Color(hex)
+    // Sew shadows into the fold and brighten the exposed bevels once, in
+    // linear colour. The contrast then follows the cloth and survives a turn.
+    const scarf = paint === ember || paint === oxblood || paint === saffron
+    const lens = paint === visor || paint === glass
+    const metal = THREE.DataUtils.toHalfFloat(metalness)
+    const emission = THREE.DataUtils.toHalfFloat(glow)
     const closed = to - from >= 2 * PI
     const width = closed ? count : count + 1
     const ascending = rows[0][0] < rows[rows.length - 1][0]
@@ -225,15 +233,26 @@ class Pattern {
       } else a = b = owner
       const ia = this.bones.indexOf(a),
         ib = this.bones.indexOf(b)
+      // Round once per ring so both normalized weights remain complementary.
+      const blend = Math.round(weight * 65535)
+      const height = i / (rows.length - 1)
       for (let j = 0; j < width; j++) {
         const angle = lerp(from, to, j / count)
         const u = Math.sign(sin(angle)) * Math.abs(sin(angle)) ** power
         const v = Math.sign(cos(angle)) * Math.abs(cos(angle)) ** power
         this.vertices.push((x + u * rx) / 1000, (y + u * riseX + v * riseZ) / 1000, (z + v * rz) / 1000)
-        this.colors.push(color.r, color.g, color.b)
-        this.finish.push(metalness, glow)
+        const side = Math.abs(u)
+        let light = 1
+        if (lens) light = (0.53 + 0.47 * v) * (0.66 + 0.34 * height)
+        else if (paint === skin) light = 0.74 + 0.32 * v - 0.27 * smoothstep(y, -70, -32)
+        else if (paint === hair || paint === strand) light = 0.7 + 0.54 * height + 0.22 * side
+        else if (scarf) light = 0.66 + 0.28 * height + 0.18 * u - 0.23 * side ** 4
+        else if (paint === weave || metalness > 0.25)
+          light = 0.73 + 0.38 * height + (i === rows.length - 1 && metalness > 0.25 ? 0.22 : 0)
+        this.colors.push(color.r * light, color.g * light, color.b * light)
+        this.finish.push(metal, emission)
         this.joints.push(ia, ib, 0, 0)
-        this.weights.push(1 - weight, weight, 0, 0)
+        this.weights.push(65535 - blend, blend, 0, 0)
         if (!i || j >= count) continue
         const p = first + (i - 1) * width + j
         const q = first + (i - 1) * width + ((j + 1) % width)
@@ -281,9 +300,10 @@ class Pattern {
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.vertices, 3))
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3))
-    geometry.setAttribute('finish', new THREE.Float32BufferAttribute(this.finish, 2))
-    geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.joints, 4))
-    geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.weights, 4))
+    geometry.setAttribute('finish', new THREE.Float16BufferAttribute(this.finish, 2))
+    const JointAttribute = this.bones.length <= 256 ? THREE.Uint8BufferAttribute : THREE.Uint16BufferAttribute
+    geometry.setAttribute('skinIndex', new JointAttribute(this.joints, 4))
+    geometry.setAttribute('skinWeight', new THREE.Uint16BufferAttribute(this.weights, 4, true))
     geometry.setIndex(this.indices)
     geometry.computeVertexNormals()
     return geometry
@@ -297,15 +317,38 @@ class Pattern {
       shader.vertexShader =
         'attribute vec2 finish; varying vec2 vFinish;\n' +
         shader.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n vFinish = finish;')
+      // A panel bends between at most two joints. Reuse its bound transform
+      // for position and normal. The shared geometry keeps four slots for
+      // Three's stock shadow and mirror materials and CPU pose queries.
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <skinbase_vertex>', `
+          #ifdef USE_SKINNING
+            mat4 panelMatrix = getBoneMatrix(skinIndex.x);
+            if (skinWeight.y > 0.0) {
+              panelMatrix = panelMatrix * skinWeight.x + getBoneMatrix(skinIndex.y) * skinWeight.y;
+            }
+            panelMatrix = bindMatrixInverse * panelMatrix * bindMatrix;
+          #endif
+        `)
+        .replace('#include <skinnormal_vertex>', `
+          #ifdef USE_SKINNING
+            objectNormal = mat3(panelMatrix) * objectNormal;
+          #endif
+        `)
+        .replace('#include <skinning_vertex>', `
+          #ifdef USE_SKINNING
+            transformed = (panelMatrix * vec4(transformed, 1.0)).xyz;
+          #endif
+        `)
       shader.fragmentShader =
         'varying vec2 vFinish;\n' +
         shader.fragmentShader.replace(
           '#include <emissivemap_fragment>',
           `
           metalnessFactor = vFinish.x;
-          roughnessFactor -= 0.66 * vFinish.x;
+          roughnessFactor -= 0.59 * vFinish.x;
           float rim = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
-          totalEmissiveRadiance += diffuseColor.rgb * vFinish.y + vec3(0.055,0.14,0.16) * rim * rim * rim;
+          totalEmissiveRadiance += diffuseColor.rgb * vFinish.y + vec3(0.061,0.17,0.21) * rim * rim * rim;
         `,
         )
     }
@@ -440,8 +483,8 @@ function suit(p: Pattern, hips: THREE.Bone, chest: THREE.Bone) {
       [358, 66, 27, s * 108, 96, s * 23],
       [397, 45, 28, s * 136, 70],
     ])
-    p.pad(chest, jade, s * 110, 341, 124, 48, 8, 8, 15 * s)
-    p.pad(chest, turquoise, s * 93, 337, 134, 29, 5, 6, 9 * s)
+    p.pad(chest, jade, s * 110, 341, 132, 48, 9, 10, 15 * s)
+    p.pad(chest, turquoise, s * 93, 337, 144, 29, 5, 7, 9 * s)
     p.pad(chest, enamel, s * 113, 302, -84, 50, 93, 31)
   }
   // The asymmetrical sling runs from the hip over the opposite shoulder.
@@ -453,9 +496,9 @@ function suit(p: Pattern, hips: THREE.Bone, chest: THREE.Bone) {
       [76, 24, 8, 73, 100],
       [150, 25, 8, 18, 123],
       [222, 25, 9, -34, 159],
-      [278, 25, 10, -73, 162],
-      [353, 28, 12, -121, 119],
-      [402, 27, 24, -152, 64],
+      [278, 25, 10, -73, 165],
+      [353, 28, 12, -121, 133],
+      [402, 27, 24, -152, 78],
     ],
     8,
   )
@@ -701,7 +744,7 @@ function portrait(p: Pattern, head: THREE.Bone) {
   )
   p.loft(
     head,
-    jade,
+    glass,
     [
       [-9, 120, 139, 0, 0, 0, -20],
       [24, 120, 134, 0, 0, 0, -16],
@@ -712,7 +755,7 @@ function portrait(p: Pattern, head: THREE.Bone) {
   )
   p.loft(
     head,
-    turquoise,
+    visor,
     [
       [8, 121, 141, 0, 0, 0, -24],
       [21, 121, 138, 0, 0, 0, -19],
@@ -755,8 +798,8 @@ function limbs(p: Pattern, s: number) {
       [-107, 60, 74, s * 10, 0, -18 * s],
       [-78, 70, 87, s * 8, 0, -22 * s],
       [-8, 78, 96, s * 3],
-      [48, 65, 75],
-      [68, 34, 41],
+      [45, 59, 71],
+      [63, 31, 39],
     ],
     14,
   )
@@ -765,9 +808,9 @@ function limbs(p: Pattern, s: number) {
     s < 0 ? enamel : graphite,
     [
       [-44, 80, 96, s * 3, 0, -31 * s],
-      [-12, 84, 99, s * 3, 0, -28 * s],
-      [42, 72, 84, 0, 0, -16 * s],
-      [72, 39, 52],
+      [-12, 86, 102, s * 3, 0, -28 * s],
+      [42, 78, 93, 0, 0, -12 * s],
+      [76, 43, 54],
     ],
     14,
   )
@@ -784,8 +827,8 @@ function limbs(p: Pattern, s: number) {
     upper,
     s < 0 ? turquoise : jade,
     [
-      [-19, 86, 101, s * 3, 0, -29 * s],
-      [-2, 86, 101, s * 3, 0, -29 * s],
+      [-19, 89, 105, s * 3, 0, -29 * s],
+      [-2, 89, 105, s * 3, 0, -29 * s],
     ],
     9,
     s * 1.35 - 1.31,
