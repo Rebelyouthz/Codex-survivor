@@ -4447,7 +4447,7 @@ export class Actors {
     this.drawEnemies(sim, dt, !!cull, sample)
     if (!sim.finale) this.host.draw(sim, dt, this.omens)
     this.host.root.visible = !sim.finale
-    this.creatures.finish(dt)
+    this.creatures.finish(dt, cull ? this.view : undefined)
     this.flies.finish(dt, sim)
     if (sim.rift) {
       const { x, y, ticks, radius } = sim.rift

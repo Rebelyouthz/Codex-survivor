@@ -568,7 +568,7 @@ export const SPECIES: Record<Breed, Species> = {
     hint: 'Watch the raised staff',
   }),
   goblin: common({
-    counter: 'slash',
+    counter: 'chop',
     name: 'Goblin',
     height: 1.3,
     bulk: 0.8,
@@ -579,7 +579,7 @@ export const SPECIES: Record<Breed, Species> = {
     walk: 'scurry',
     run: 'sprint',
     hunch: 0.16,
-    strikes: [swipe({ clip: 'chop', windup: 0.46, recovery: 0.35, range: 1.15, reach: 1.5, damage: 6, rest: 0.7 })],
+    strikes: [swipe({ clip: 'slash', windup: 0.46, recovery: 0.35, range: 1.15, reach: 1.5, damage: 6, rest: 0.7 })],
     hint: 'Small, quick and never alone',
   }),
   quiet: common({

@@ -1,3 +1,4 @@
+import { remainsFar } from './remains.ts'
 import { isFieldWeapon } from './fieldWeapons.ts'
 import { bodyReaction } from './bodyLanguage.ts'
 import { channelRadius, intensity, pressureAt, widening } from './woundTrack.ts'
@@ -622,6 +623,7 @@ class Mover {
 /** A body, half a body or one limb after death. */
 class Part {
   active = false
+  far = false
   rig!: Rig
   readonly ragdoll = new Ragdoll()
   readonly row = new Float32Array(ROW)
@@ -1737,6 +1739,7 @@ export class Creatures {
     this.nextPart = (this.nextPart + 1) % PARTS
     if (part.shatter) part.shatter.active = false
     part.active = true
+    part.far = false
     part.rig = rig
     part.shatter = undefined
     part.plan = undefined
@@ -1915,14 +1918,16 @@ export class Creatures {
     return 0
   }
 
-  /** Advance bodies and write every row. */
-  finish(dt: number) {
+  private readonly groundBounds = new THREE.Sphere()
+
+  /** Always advance the simulation, including bodies outside the camera. */
+  finish(dt: number, view?: THREE.Frustum) {
     const step = Math.min(dt, 0.05)
     if (step > 0) this.wade(step)
     for (const part of this.parts) {
       if (!part.active) continue
       if (step > 0) this.decay(part, step)
-      if (part.active) this.draw(part)
+      if (part.active) this.draw(part, view)
     }
     for (const rig of this.rigs.values()) for (const batch of rig.batches) batch.flush()
     this.bats.finish(step, this.effects, this.gore)
@@ -2646,8 +2651,18 @@ export class Creatures {
     if (live) part.dirty = true
   }
 
-  private draw(part: Part) {
+  private draw(part: Part, view?: THREE.Frustum) {
     const { rig, ragdoll, shatter, row } = part
+    // A detached hand retains an unused copy of the torso coordinates.
+    // Locate the actual fragment, even if it travelled across the room.
+    const loose = !ragdoll.has(0) && !ragdoll.has(1)
+    const at = ragdoll.has(1) ? 3 : loose ? 3 * this.anyNode(ragdoll) : 0
+    const px = ragdoll.p[at], pz = ragdoll.p[at+2]
+    if (view && part.landed && !shatter) {
+      this.groundBounds.center.set(px, ragdoll.p[at+1], pz)
+      this.groundBounds.radius = part.size * (loose ? 1 : 1.5) + .8
+      if (!view.intersectsSphere(this.groundBounds)) return
+    }
     const texels = HEADER + rig.count * 3 + (shatter ? rig.segments.length * 3 : 0)
     const base = this.claim(texels)
     if (base < 0) return
@@ -2688,8 +2703,10 @@ export class Creatures {
     }
     d.set(row.subarray(HEADER * 4, (HEADER + rig.count * 3) * 4), o + HEADER * 4)
     if (shatter) d.set(shatter.cells.subarray(0, rig.segments.length * 12), o + (HEADER + rig.count * 3) * 4)
-    const far = Math.hypot(ragdoll.p[3] - this.heroX, ragdoll.p[5] - this.heroZ) > this.detail
-    rig.batches[far ? 3 : 2].push(base)
+    const dx = px - this.heroX, dz = pz - this.heroZ
+    part.far = remainsFar(dx*dx + dz*dz, this.detail, part.size, loose,
+      !shatter && (ragdoll.asleep || (part.landed && ragdoll.speed < 1.1)), part.age, part.far)
+    rig.batches[part.far ? 3 : 2].push(base)
   }
 
   /** Number of bodies and loose parts on the ground, for the diagnostics. */
