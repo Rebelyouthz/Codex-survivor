@@ -76,7 +76,7 @@ export function gains(bench: Pick<Bench, 'stats'>, item: Item, next: Item): Gain
   }
   if (isGear(item))
     return bench.stats(next, item).map((row) => ({
-      icon: { Damage: 'edge', Capacity: 'magazine', Accuracy: 'optic', Armor: 'guard' }[row.label] ?? 'tempo',
+      icon: { Damage: 'edge', Capacity: 'magazine', Spread: 'optic', Armor: 'guard' }[row.label] ?? 'tempo',
       label: row.label,
       from: row.from,
       to: row.to,

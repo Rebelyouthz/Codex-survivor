@@ -1,3 +1,4 @@
+@import './tabletReverse.css';
 /* The toolbar, and the hand while it waits for a card to be pointed at. */
 .card-voice-controls button svg {
   width: 17px;

@@ -261,25 +261,30 @@ dialog.parts-board {
     grid-template-rows: auto minmax(0, 1fr);
   }
   .parts-list {
-    display: flex;
-    gap: 6px;
-    padding: 7px 8px;
-    scroll-snap-type: x proximity;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    padding: 5px;
+    max-height: 28dvh;
     border: 0;
   }
   .parts-list > small {
     display: none;
   }
   .parts-board .parts-list button {
-    flex: 0 0 155px;
-    scroll-snap-align: start;
-    min-height: 58px;
+    min-height: 48px;
+    padding: 4px;
+    gap: 5px;
     margin: 0;
     font-size: 13px;
   }
   .part-emblem {
     flex-basis: 28px;
   }
+  .parts-list button small {
+    font-size: 11px;
+  }
+  .parts-list:not(:has(button:not([hidden]) ~ button:not([hidden]))) { grid-template-columns: 1fr }
   .parts-banner .part-emblem {
     flex-basis: 46px;
   }
@@ -345,15 +350,35 @@ dialog.parts-board {
   font-size: 11px;
 }
 .part-test > div {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0 6px;
-  color: #e6e9e5;
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 1fr 1fr;
+  text-align: right;
   font-size: 14px;
-}
-.part-test b {
+  padding-block: 3px;
   font-variant-numeric: tabular-nums;
+  border-top: 1px solid #91bfc52b;
+}
+.part-test > div > :first-child { text-align: left }
+.part-test .part-columns {
+  color: #aed2d0;
+  font-size: 12px;
+  border-top: none;
+}
+.parts-copy .preview-part {
+  border-color: #e9c27f;
+  background: linear-gradient(#f6d69d, #d5aa62);
+  color: #221805;
+  font-weight: bold;
+}
+@media (max-width: 360px), (max-width: 560px) and (orientation: landscape) {
+  .part-test { padding: 6px }
+  .part-test > div { font-size: 13px }
+  .parts-detail { padding: 7px 8px 14px }
+}
+@media (max-height: 560px) {
+  .parts-banner p { margin: 2px 0; font-size: 13px }
+  .part-test { margin: 5px 0 }
+  .part-test > div { padding-block: 1px }
 }
 .part-test .gain b { color: #8af0bf }
 .part-test .loss b { color: #ff9f91 }
@@ -378,4 +403,22 @@ dialog.parts-board {
     padding: 4px;
     gap: 5px;
   }
+}
+
+.parts-board .part-traits { font-size: 13px; margin-top: 12px }
+@media (max-height: 530px) {
+  .parts-board header { padding-block: 3px }
+  .parts-copy { padding: 4px 8px }
+  .parts-copy p { font-size: 12px }
+  .parts-banner .part-emblem { flex-basis: 40px; padding: 3px }
+  .part-test small { font-size: 10px; margin: 0 0 3px }
+}
+@media (orientation: landscape) and (max-height: 340px) {
+  .parts-board .parts-list button {
+    min-height: 41px;
+    font-size: 13px;
+    margin-bottom: 3px;
+  }
+  .parts-list button small { font-size: 11px; margin-top: 1px }
+  .parts-list .part-emblem { flex-basis: 25px }
 }

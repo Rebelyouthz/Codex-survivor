@@ -1194,3 +1194,114 @@
     padding-block: 3px;
   }
 }
+
+/* Keep the part name, projected weapon stats and fit actions on separate
+   rows. The longest tuning recipe must not squeeze the 3D view off screen. */
+.gear-report.mod-details {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'part' 'values' 'actions';
+}
+.mod-details .gear-line {
+  grid-area: part;
+  max-height: clamp(52px, 11dvh, 105px);
+  overflow: auto;
+  scrollbar-color: #bf985b #112830;
+}
+.mod-details .gear-line strong {
+  display: inline;
+  margin-right: 7px;
+}
+.mod-details .gear-line strong + small {
+  display: inline;
+}
+.mod-details .gear-line small {
+  line-height: 1.28;
+}
+.mod-details .gear-ops {
+  grid-area: actions;
+}
+#camp .mod-details .gear-ops button {
+  flex: 1 1 auto;
+  padding-inline: 5px;
+  min-height: 40px;
+  text-wrap: balance;
+  overflow-wrap: normal;
+}
+.mod-details .gear-values {
+  grid-area: values;
+  min-width: 0;
+  container-type: inline-size;
+}
+.mod-details .gear-values div {
+  min-width: 0;
+  padding-block: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.mod-details .gear-values div > span {
+  gap: 2px;
+  flex-wrap: wrap;
+  white-space: normal;
+}
+.mod-details .gear-values small {
+  font-size: 11px;
+  margin-bottom: 3px;
+}
+.mod-details .gear-values em {
+  margin-top: 2px;
+}
+.mod-details .gear-values b {
+  font: 700 14px/1.1 var(--sans);
+}
+.mod-details .gear-values:empty,
+.mod-details .gear-ops:empty {
+  display: none;
+}
+@container (max-width: 384px) {
+  .mod-details .gear-values div > span:has(s) {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: center;
+  }
+  .mod-details .gear-values b {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-height: 350px) and (orientation: landscape) {
+  .loadout-room:has(.mod-details) {
+    grid-template-columns: minmax(0, 1fr) minmax(255px, 49%);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .mod-details .gear-values div > span:has(s) {
+    display: flex;
+  }
+  .mod-details .gear-values :is(s, .bench-arrow) {
+    display: none;
+  }
+  .gear-report.mod-details { gap: 3px }
+  .mod-details .gear-line { max-height: 37px }
+  .mod-details .gear-values div { padding-block: 2px }
+  #camp .mod-details .gear-ops button { min-height: 34px }
+  .loadout-room:has(.mod-details) .gear-cells {
+    overflow-y: auto;
+    grid-template-rows: repeat(2, minmax(38px, 1fr));
+  }
+}
+@media (orientation: landscape) and (max-width: 660px) {
+  #camp .socket-bar { gap: 2px }
+  #camp .socket-bar :is([data-socket], .gear-picker) {
+    padding-inline: 0;
+  }
+  #camp .socket-bar small { font: 600 10px var(--sans) }
+}
+@media (orientation: landscape) and (max-height: 760px), (min-width: 960px) {
+  .loadout-room:has(.mod-details) {
+    grid-template-areas: 'stage bag' 'stage info';
+  }
+  .loadout-room:has(.mod-details) .gear-stage {
+    margin-bottom: 65px;
+  }
+  .loadout-room:has(.mod-details) .gear-controls {
+    grid-area: stage;
+    align-self: end;
+  }
+}

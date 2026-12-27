@@ -1,0 +1,69 @@
+/* A blurred modal backdrop would hide the face as it turns away. Darken the
+   hand only after the face has left it, and uncover it on the return turn. */
+dialog.refine.tablet-info::backdrop {
+  backdrop-filter: none;
+  background-color: #010809e8;
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.refine.tablet-info::backdrop { transition: background-color 155ms ease-out }
+  dialog.refine.tablet-info.turning::backdrop { background-color: transparent }
+}
+
+/* Keep each comparison and its unit together even if the second stat wraps. */
+dialog.tablet-info .readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+dialog.tablet-info .readout > span { color: inherit }
+dialog.tablet-info .readout b { white-space: nowrap }
+dialog.refine.tablet-info .path-head h3 { font-size: 20px }
+dialog.refine.tablet-info .path-head button[data-edit] { padding-inline: 8px }
+
+@media (max-height: 699px) {
+  dialog.refine.tablet-info .tablet-overview header {
+    margin-bottom: 5px;
+    padding-block: 0 4px;
+  }
+  dialog.refine.tablet-info .tablet-heading h2 {
+    margin-block: 1px;
+    font-size: 21px;
+  }
+  dialog.refine.tablet-info .tablet-heading small { font-size: 12px }
+  dialog.refine.tablet-info .readout { font-size: 17px }
+  dialog.refine.tablet-info .path-head { margin: 3px 0 }
+  dialog.refine.tablet-info .path-list { gap: 3px }
+  dialog.refine.tablet-info .path-list .route-row .route-pick {
+    font-size: 17px;
+    min-height: 44px;
+    padding: 3px 7px;
+  }
+  dialog.refine.tablet-info .path-list .route-row .route-pick span { margin-top: 0 }
+}
+
+/* In a short single column, place the actionable rows before the flavour
+   text and bonus list. Keep the numbers and replacement warnings above them. */
+@media (orientation: portrait) and (max-height: 699px), (max-width: 549px) and (orientation: landscape) {
+  dialog.tablet-info[data-paths] .tablet-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+  dialog.tablet-info[data-paths] :is(.tablet-overview,section) { display: contents }
+  dialog.tablet-info[data-paths] :is(.card-explanation,.grade-perks) { order: 1; text-align: left }
+  dialog.tablet-info[data-paths] .advanced { order: 2; margin-top: 6px }
+  dialog.tablet-info[data-paths] .readout { color: white; text-align: left; padding-inline: 5px }
+}
+
+
+@media (max-height: 540px) {
+  dialog.tablet-info .tablet-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 8px;
+  }
+  dialog.tablet-info .tablet-heading small { width: 100% }
+  dialog.refine.tablet-info .tablet-heading span { font-size: 13px }
+  dialog.refine.tablet-info .tablet-body .path-head { margin: 0 0 3px }
+}

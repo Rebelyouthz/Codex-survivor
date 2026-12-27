@@ -140,3 +140,17 @@ test('rotating a veteran loadout retains all independent clocks and accounts for
     if (width >= 2250) assert.equal(hidden.size, 0)
   }
 })
+
+test('short landscape never pushes a long row into pause or the clock', () => {
+  const ids = ['pistol', 'katana', 'dash', 'meteor', 'aura', 'quake', 'lightning', 'orbit', 'waterfall']
+  const entries = ids.map((id, i): TrayEntry => ({
+    id, icon: id, title: id, tint: '#fff', rank: 1, kind: i < 3 ? 'manual' : 'auto',
+  }))
+  for (let width = 100; width <= 360; width++) {
+    const { size, hidden } = trayLayout(entries, 'katana', width, 32, 20)
+    const used = (entries.length - hidden.size) * (size + 6) + (hidden.size ? 42 : 0)
+    assert.ok(used <= width, 'tray width ' + used + ' at ' + width)
+    assert.ok(!hidden.has('katana') && !hidden.has('dash'))
+    if (width >= 225) assert.equal(hidden.size, 0)
+  }
+})

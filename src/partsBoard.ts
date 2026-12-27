@@ -60,7 +60,7 @@ export function trialFit(items: Item[], base: Item, id: ItemKind, spare?: Item) 
 type Board = {
   game: Progression
   guide: Record<ItemKind, string>
-  stats: (items: Item[], next: Item, before: Item) => { label: string; from: string; value: string; change: number }[]
+  stats: (items: Item[], next: Item, before: Item) => { label: string; from: string; value: string; delta: string; change: number }[]
   track?: { current: () => ItemKind | undefined; toggle: (id: ItemKind) => void }
   open: (station: 'shop' | 'forge', kind: ItemKind, button: string) => void
   choose: (item: Item, host?: Item) => void
@@ -85,10 +85,11 @@ function icon(kind: string) {
   return i
 }
 
-export function openBoard(config: Board, target: { base: Item; socket?: string } | { lost: ItemKind; stand: number }) {
+export function openBoard(config: Board, target: { base: Item; socket?: string; selected?: string } | { lost: ItemKind; stand: number }) {
   const { game, guide, track } = config
   const state = game.state,
     w = state.workshop
+  const forge = game.buildInfo('forge').completed
   const gear = 'base' in target ? target.base : undefined
   const slots = gear ? sockets(gear) : []
   const dlg = el('dialog', 'parts-board')
@@ -131,26 +132,42 @@ export function openBoard(config: Board, target: { base: Item; socket?: string }
       identity.style.color = '#' + MAKERS[model.maker].tint
       desc.append(identity)
     }
-    desc.append(el('h3', '', name), el('p', '', guide[id]))
+    desc.append(el('h3', '', name))
     banner.append(icon(id), desc)
     details.replaceChildren(banner)
-    const free = copies.find(c => !c.host)?.item
+    const chosen = 'base' in target ? target.selected : undefined
+    const free = copies.find(c => !c.host && c.item.id === chosen)?.item ?? copies.find(c => !c.host)?.item
     const test = gear && trialFit(state.inventory.items, gear, id, free)
+    if (!test) desc.append(el('p', '', guide[id]))
     if (gear && test) {
       const report = el('div', 'part-test')
       const from = test.old ? ITEMS[test.old.kind].label : 'Empty ' + slot
       const to = test.sample.rarity + ' · Lv ' + test.sample.level
       report.append(el('small', '', from + ' → ' + (free ? 'Bag' : 'Forge') + ' · ' + to))
       const changes = config.stats(test.pool, test.next, gear).filter(row => row.change)
+      if (changes.length) {
+        const headers = el('div', 'part-columns')
+        for (const label of ['Weapon', 'Now', 'Preview', 'Change']) headers.append(el('span', '', label))
+        report.append(headers)
+      }
       for (const row of changes) {
         const change = el('div', row.change > 0 ? 'gain' : 'loss')
-        change.append(el('span', '', row.label), el('b', '', row.from + ' → ' + row.value + (row.change > 0 ? ' ▲' : ' ▼')))
+        change.append(
+          el('span', '', row.label),
+          el('span', '', row.from),
+          el('b', '', row.value),
+          el('b', '', row.delta),
+        )
         report.append(change)
       }
       if (!changes.length) report.append(el('p', '', 'Same weapon stats'))
+      if (changes.some(row => row.label === 'Spread')) report.append(el('p', '', 'Less spread means a tighter shot group.'))
       if (test.reset) report.append(el('p', '', 'Replacing this part resets its tuning.'))
       details.append(report)
     }
+    // When the player entered through a specific bag copy, keep that
+    // copy's actions beside its own numbers even if a rarer one exists.
+    if (free && copies[0]?.item !== free) copies.unshift(...copies.splice(copies.findIndex(c => c.item === free), 1))
     for (const { item, host } of copies) {
       const onBase = !!host && host.id === gear?.id
       const line = el('div', 'parts-copy')
@@ -174,10 +191,14 @@ export function openBoard(config: Board, target: { base: Item; socket?: string }
         dlg.close()
         config.choose(item, host)
       })
+      if (test && item.id === free?.id) {
+        action.className = 'preview-part'
+        action.setAttribute('aria-label', 'Preview ' + name + ' · ' + item.rarity + ' · Lv ' + item.level)
+      }
       line.append(detail, action)
       details.append(line)
     }
-    const forge = game.buildInfo('forge').completed
+    if (test) details.append(el('p', 'part-traits', 'Base part · ' + guide[id]))
     details.append(
       el(
         'h4',
@@ -270,25 +291,27 @@ export function openBoard(config: Board, target: { base: Item; socket?: string }
     list.append(el('small', '', missing + ' OF ' + slots.length + ' SOCKETS OPEN'))
     const railBar = el('nav', 'part-rails')
     railBar.setAttribute('aria-label', 'Choose socket')
+    const preferred = new Map<string, ItemKind>()
     for (const slot of slots) {
-      const open = state.inventory.items.find(i => i.id === slot.fitted)?.kind ?? slot.options[0]
-      const key = button(slot.slot === 'magazine' ? 'Mag' : slot.slot, () => show(open))
+      const key = button(slot.slot === 'magazine' ? 'Mag' : slot.slot, () => show(preferred.get(slot.slot)!))
       key.title = slot.slot + (slot.fitted ? ' · Fitted' : ' · Open')
       railBar.append(key)
       rails.set(slot.slot, key)
       for (const id of slot.options) {
-        const { copies } = sources(state, id)
+        const { copies, bill } = sources(state, id)
         const fitted = copies.some((c) => c.item.id === slot.fitted)
         const free = copies.filter((c) => !c.host).length
+        if (copies.some(c => c.item.id === target.selected)) preferred.set(slot.slot, id)
+        else if (!preferred.has(slot.slot) && free) preferred.set(slot.slot, id)
         const status = fitted
           ? 'Fitted'
           : free
             ? free + ' in bag'
             : copies.length
               ? 'On other gear'
-              : slot.fitted
-                ? 'Alternative'
-                : 'Missing'
+              : !bill
+                ? 'Locked'
+                : bill.ready && forge ? 'Forge ready' : 'Blueprint'
         const pick = button('', () => show(id))
         const label = el('span')
         label.append(el('b', '', ITEMS[id].label), el('small', '', status))
@@ -296,11 +319,14 @@ export function openBoard(config: Board, target: { base: Item; socket?: string }
         tabs.set(id, pick)
         list.append(pick)
       }
+      if (!preferred.has(slot.slot)) {
+        preferred.set(slot.slot, state.inventory.items.find(i => i.id === slot.fitted)?.kind ?? slot.options[0])
+      }
     }
     body.classList.add('socket-parts')
     body.append(railBar, list)
     const first = slots.find((s) => s.slot === target.socket) ?? slots.find((s) => !s.fitted) ?? slots[0]
-    show(state.inventory.items.find((i) => i.id === first.fitted)?.kind ?? first.options[0])
+    show(preferred.get(first.slot)!)
   } else {
     body.classList.add('piece-only')
     show(target.lost)

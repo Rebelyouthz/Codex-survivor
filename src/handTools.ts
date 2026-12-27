@@ -12,6 +12,9 @@ export function handTools(
   locked: () => boolean,
 ) {
   const title = grid.parentElement!.querySelector('h2')!
+  const hint = document.createElement('small')
+  hint.className = 'card-prompt'
+  title.parentElement!.append(hint)
   const tools = document.createElement('div')
   tools.className = 'card-voice-controls'
   const tool = (icon: string, text: string, use: () => void) => {
@@ -30,6 +33,7 @@ export function handTools(
   function arm(mode: 'listen' | 'banish' | '') {
     grid.dataset.mode = mode
     title.textContent = mode === 'listen' ? 'Listen' : mode === 'banish' ? 'Banish' : 'Level up'
+    hint.textContent = mode === 'listen' ? 'Pick a card to hear' : mode === 'banish' ? 'Remove a new card' : 'Flip to preview'
     listen.setAttribute('aria-pressed', String(mode === 'listen'))
     more.lastChild!.textContent = mode ? 'Cancel' : 'More'
     more.toggleAttribute('data-cancel-hand', !!mode)

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bakeThud, contactWeight, thudMix, thudRate, type Contact } from '../src/impactSound.ts'
+import { bakeThud, contactWeight, ImpactSound, thudMix, thudRate, type Contact } from '../src/impactSound.ts'
 import { GameSound } from '../src/sound.ts'
 import { WEAPON_SPECS, type CombatEvent, type WeaponId } from '../src/combat.ts'
 
@@ -88,4 +88,61 @@ test('silence, suspension and Giza use the same effects control and rapid fire n
     game.play([event(pistol)])
   }
   assert.equal(hits.length, 5)
+})
+
+test('late pellets do not bury a fresh contact in the same frame', () => {
+  const { game, hits, context } = harness()
+  game.play([event(pellet)])
+  context.currentTime = 0.1
+  game.play([event(pellet), event(pistol)])
+  assert.equal(hits.length, 2)
+  assert.ok(hits[1] > hits[0])
+})
+
+test('a counter while holding a shotgun does not consume its pellet window', () => {
+  const { game, hits, context } = harness()
+  game.play([event({ ...pellet, source: 'counter' })])
+  context.currentTime = 0.1
+  game.play([event({ ...pellet, source: 'shotgun' })])
+  assert.equal(hits.length, 2)
+})
+
+test('a miss plays only the weapon report, never a contact or a material layer', () => {
+  const { game, hits, clips } = harness()
+  game.play([{ ...event(pistol), type: 'attack' }, event({ ...pistol, power: 0 })])
+  assert.equal(hits.length, 0)
+  assert.ok(clips.some(key => key.startsWith('pistol')))
+  assert.ok(!clips.includes('hit'))
+})
+
+test('repeated shots retain the same body but cannot replay at nearly identical pitches', (t) => {
+  t.mock.method(Math, 'random', () => 0.5)
+  const { game, hits, context } = harness()
+  for (let i = 0; i < 5; i++) {
+    context.currentTime = i * 0.08
+    game.play([event(pistol)])
+  }
+  assert.equal(hits.length, 5)
+  const lo = thudMix(pistol, 1)
+  const hi = thudMix(pistol, 0)
+  for (let i = 1; i < hits.length; i++) {
+    assert.ok(hits[i] <= hi.rate && hits[i] >= lo.rate)
+    assert.ok(Math.abs(hits[i] / hits[i - 1] - 1) >= 0.012)
+  }
+})
+
+test('dense tails leave headroom and the five-voice limit still holds', () => {
+  const { context } = harness()
+  const bus = {} as GainNode
+  const audio = context as unknown as AudioContext
+  const thud = new ImpactSound()
+  thud.warm(audio)
+  const gain = (now: number) => thud.play(audio, bus, meteor, now)?.gain
+  const single = gain(0)!
+  assert.equal(gain(0.08), single)
+  const crowded = gain(0.16)!
+  assert.ok(crowded < single)
+  assert.ok(gain(0.24)! < crowded)
+  assert.ok(gain(0.32)! > thudMix(pellet, 0).gain)
+  assert.equal(gain(0.4), undefined)
 })

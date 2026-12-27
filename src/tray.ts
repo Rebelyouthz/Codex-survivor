@@ -147,7 +147,7 @@ export function trayEntries(sim: CombatSim, touch: boolean): TrayEntry[] {
   return entries
 }
 
-/** Keep the equipped weapon, dash and automatic timers on screen. Weapons in
+/** Prioritize the equipped weapon and dash, then automatic timers. Weapons in
  * the pack have no independent cooldown. The pause report lists every card. */
 export function trayLayout(entries: readonly TrayEntry[], current: string, width: number, size: number, mini: number) {
   const weapons = entries.filter(e => e.kind === 'manual' && e.id !== current && e.id !== 'dash')
@@ -163,10 +163,20 @@ export function trayLayout(entries: readonly TrayEntry[], current: string, width
   if (full >= floor) return { size: Math.min(size, full), hidden: new Set<string>() }
   const compact = room - 42
   const essential = tools - weapons.length
-  const count = Math.max(essential, Math.min(tools, Math.floor(compact / (floor + gap))))
-  size = Math.max(16, Math.min(size, Math.floor(compact / count) - gap))
+  // Do not reserve a +N badge if a slightly smaller row already shows every timer.
+  const minimum = 19
+  if (!passives.length && full >= minimum) return { size: Math.min(size, full), hidden: new Set<string>() }
+  const autos = entries.filter(e => e.kind === 'auto')
+  const core = essential - autos.length
+  // In split-screen the clock and pause controls leave very little horizontal room.
+  // Keep the active weapon and dash, moving excess timers to the same pause report.
+  const capacity = Math.max(core, Math.floor(compact / (minimum + gap)))
+  const count = Math.min(capacity, Math.max(essential, Math.min(tools, Math.floor(compact / (floor + gap)))))
+  size = Math.max(16, Math.min(size, Math.floor(compact / Math.max(1, count)) - gap))
   const show = Math.max(0, Math.floor((compact - count * (size + gap) - 7) / (mini + 5)))
-  const hidden = new Set([...weapons.slice(count - essential), ...passives.slice(show)].map(e => e.id))
+  const hidden = new Set([
+    ...weapons.slice(Math.max(0, count - essential)), ...autos.slice(count - core), ...passives.slice(show),
+  ].map(e => e.id))
   return { size, hidden }
 }
 
@@ -458,6 +468,7 @@ export class BuildTray {
       parseFloat(style.getPropertyValue('--slot')), parseFloat(style.getPropertyValue('--mini')),
     )
     this.root.style.setProperty('--fitted', size + 'px')
+    this.root.toggleAttribute('data-tight', size < 30)
     for (const slot of this.slots) slot.element.hidden = hidden.has(slot.id)
     for (const group of this.root.querySelectorAll<HTMLElement>('.tray-group'))
       group.hidden = !group.querySelector('.tray-slot:not([hidden])')

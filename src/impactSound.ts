@@ -36,11 +36,22 @@ export function contactWeight(e: Contact) {
   return e.power > 0 ? body[weight(e)].gain * (e.primed ? 1.08 : 1) : 0
 }
 
-export function thudMix(e: Contact, variation: number) {
+// Secondary effects carry the held weapon too. Only the shot itself groups pellets.
+function isPellet(e: Contact) {
+  return !e.powerId && (!e.source || e.source === e.weapon) &&
+    (e.weapon === 'shotgun' || e.weapon === 'shard' || e.weapon === 'frost')
+}
+
+export function thudMix(e: Contact, variation: number, previousRate = 0, force = contactWeight(e)) {
   const shape = body[weight(e)]
   const pressure = Math.min(e.power / 96, 1)
-  const rate = shape.rate * (1.045 - 0.045 * pressure - variation * 0.07)
-  const gain = contactWeight(e) * (0.945 + 0.1 * pressure)
+  const base = 1.045 - 0.045 * pressure
+  let rate = shape.rate * (base - variation * 0.07)
+  // Move a near-repeat to the other half of the same seven-percent range.
+  // No rerolls, extra voices or changes to the weight of the hit.
+  if (Math.abs(rate - previousRate) < 0.014 * shape.rate)
+    rate = shape.rate * (base - (variation < 0.5 ? variation + 0.5 : variation - 0.5) * 0.07)
+  const gain = force * (0.945 + 0.1 * pressure)
   return { rate, gain }
 }
 
@@ -76,6 +87,7 @@ export class ImpactSound {
   private buffer?: AudioBuffer
   private next = 0
   private previous = 0
+  private previousRate = 0
   private shells = 0
   private active = 0
 
@@ -85,16 +97,22 @@ export class ImpactSound {
     this.buffer.copyToChannel(samples, 0)
   }
 
-  play(ctx: AudioContext, output: GainNode, event: Contact) {
-    const now = ctx.currentTime
-    const force = contactWeight(event)
-    const pellets = !event.powerId && (event.weapon === 'shotgun' || event.weapon === 'shard' || event.weapon === 'frost')
-    if (!this.buffer || !force || (pellets && now < this.shells) ||
-        (now < this.next && force < this.previous * 1.15) || this.active >= 5) return
-    if (pellets) this.shells = now + 0.145
+  // Filter old pellets before ranking the frame, or the winning pellet can
+  // be discarded at playback and take a fresh pistol or melee hit with it.
+  priority(event: Contact, now: number) {
+    return now < this.shells && isPellet(event) ? 0 : contactWeight(event)
+  }
+
+  play(ctx: AudioContext, output: GainNode, event: Contact, now = ctx.currentTime) {
+    const force = this.priority(event, now)
+    if (!this.buffer || !force || (now < this.next && force < this.previous * 1.15) || this.active >= 5) return
+    if (isPellet(event)) this.shells = now + 0.145
     this.next = now + (event.source === 'flame' || event.source === 'pool' ? 0.19 : 0.061)
     this.previous = force
-    const mix = thudMix(event, Math.random())
+    const mix = thudMix(event, Math.random(), this.previousRate, force)
+    // Keep headroom on the shared effects bus when several tails overlap.
+    if (this.active > 1) mix.gain *= 1 - 0.055 * (this.active - 1)
+    this.previousRate = mix.rate
     const source = ctx.createBufferSource()
     const level = ctx.createGain()
     source.buffer = this.buffer

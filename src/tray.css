@@ -243,6 +243,25 @@
   font-size: 9px;
   padding: 1px 2px;
 }
+/* The left health rail is 160px wider than the gun plate on a desktop.
+   Use the free space on the gun side before reducing the timers. */
+@media (min-width: 971px) and (min-height: 611px) and (max-width: 1240px) and (not (any-pointer: coarse)) {
+  #hud #build-tray {
+    left: calc(50% + 66px);
+    width: calc(100% - 620px);
+  }
+}
+#build-tray[data-tight] .tray-key {
+  top: calc(100% + 4px);
+  left: 50%;
+  translate: -50% 0;
+}
+#build-tray[data-tight] .tray-rank {
+  font-size: 8px;
+  padding: 1px;
+  right: -3px;
+  bottom: -4px;
+}
 /* Reserve the space between the clock and the pause buttons. The tray no
    longer moves down with the height of the minimap or a wrapped objective. */
 @media (orientation: landscape) and (max-height: 610px),
@@ -364,6 +383,39 @@
     padding-inline: 5px;
   }
 }
+/* On the shortest phones two side-by-side plates would squeeze the health
+   number out of its frame. Stack them inside the gap between the thumbs. */
+@media (orientation: landscape) and (max-width: 560px) {
+  #hud[data-screen='run'] .hud-bottom {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+    max-width: 156px;
+  }
+  #hud[data-screen='run'] .hud-bottom :is(.vitals, #life) {
+    grid-area: 1 / 1;
+    --medal: 38px;
+    --rail: 17px;
+  }
+  #hud[data-screen='run'] .hud-bottom :is(.weapon, #life) {
+    grid-area: 2 / 1;
+    padding-block: 5px;
+  }
+  #hud[data-screen='run'] .hud-bottom #weapon-label { grid-area: 1 / 1 }
+  #hud[data-screen='run'] .hud-bottom #ammo { grid-area: 1 / 2; font-size: 14px }
+  #hud[data-screen='run'] .hud-bottom #charge-hud { grid-area: 3 / 1; padding-block: 0 }
+  #hud[data-screen='run'] .hud-bottom :is(#weapon-detail, #special-label) { display: none }
+}
+@media (orientation: landscape) and (max-width: 447px) {
+  #hud[data-screen='run'] .hud-bottom {
+    left: calc(var(--edge-l) + 128px);
+    right: calc(var(--edge-r) + 178px);
+  }
+  #hud[data-screen='run'] .hud-bottom :is(.vitals, #life) { --medal: 0px }
+  #hud[data-screen='run'] .hud-bottom :is(#level, .life-emblem) { display: none }
+  #hud[data-screen='run'] .hud-bottom #health-number { font-size: 10px }
+  #hud[data-screen='run'] .hud-bottom #weapon-label { grid-area: 1 / 1 / 2 / -1 }
+  #hud[data-screen='run'] .hud-bottom #ammo { grid-area: 2 / 1 / 3 / -1; font-size: 13px }
+}
 @media (orientation: landscape) and (min-height: 611px) and (min-width: 971px) and (not (any-pointer: coarse)) {
   #hud[data-screen='run'] #carry {
     top: 190px;
@@ -411,6 +463,10 @@
   }
 }
 
+@media (orientation: portrait) and (max-width: 359px) {
+  #hud[data-screen='run'] .hud-bottom #charge-hud { padding-inline: 5px }
+  #hud[data-screen='run'] #special-label { text-wrap: balance }
+}
 @media (orientation: portrait) and (max-height: 650px) {
   #hud[data-screen='run'] #carry {
     display: none;

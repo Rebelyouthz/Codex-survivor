@@ -94,3 +94,20 @@ test('stand repair binds one matching replacement without touching worn gear or 
   assert.ok(reloaded.updateStand(2, 'wear'))
   assert.equal(reloaded.state.inventory.equipped.armor, 'copy')
 })
+
+test('weapon preview uses real spread and treats a tighter group as a gain, without touching the loadout', async () => {
+  const { weaponStats } = await import('../src/hideout.ts')
+  const { trialFit } = await import('../src/partsBoard.ts')
+  const { items } = profile().state.inventory
+  const gun = items.find(i => i.id === 'p')!
+  const before = structuredClone(items)
+  const trial = trialFit(items, gun, 'lind-scope')!
+  const rows = weaponStats(trial.pool, trial.next, gun)
+  const spread = rows.find(row => row.label === 'Spread')!
+  assert.ok(spread.change > 0)
+  assert.equal(spread.delta, '−65%')
+  assert.match(spread.value, /°$/)
+  assert.ok(parseFloat(spread.value) < parseFloat(spread.from))
+  assert.ok(rows.find(row => row.label === 'Fire rate')!.change < 0)
+  assert.deepEqual(items, before)
+})

@@ -139,11 +139,12 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
       : '',
   ].join('')
   const hasPaths = menu.options.length > 0
+  dialog.toggleAttribute('data-paths', hasPaths)
   const draft = hasPaths && shape ? run.allocation(card.id) : undefined
   const current = card.level || card.id === 'vital' ? cardMetric(card, tuning, run, true) : ''
   const after = row[0] || (card.kind === 'slot' ? slotLine(card.id, run) : cardMetric(card, tuning, run))
   const changes = (result: string) => gain(current, result).map(({ text, was, now, rest }) =>
-    compareMetric(now ? text + was + ' → ' + now + (rest ?? '') : text)).join(' · ')
+    '<span>' + compareMetric(now ? text + was + ' → ' + now + (rest ?? '') : text) + '</span>').join('')
   const benefits = gradeBenefits(card)
   const swap = isAction(card.id) ? run.actionSwap(card.id) : ''
   dialog.dataset.family = cardType(card)
@@ -159,7 +160,7 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
       ${benefits.length ? '<div class="grade-perks">' + benefits.map(b => '<span>' + b + '</span>').join('') + '</div>' : ''}
     </div>
     <section tabindex="0" aria-label="Card details">
-      ${hasPaths ? `<div class="path-head"><h3>Choose one path</h3><button data-edit aria-expanded="false">Order</button><button data-reset>Reset</button></div>
+      ${hasPaths ? `<div class="path-head"><h3>Choose one path</h3><button data-edit aria-expanded="false">Edit paths</button><button data-reset>Reset</button></div>
         <div class="path-list"></div><small class="path-key">↑ Offer first &nbsp; · &nbsp; × Exclude this run</small>
         ` : ''}
       <details class="advanced"><summary>More details</summary>
@@ -224,7 +225,7 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
       if (action.hasAttribute('data-edit')) {
         const sorting = dialog.classList.toggle('editing-order')
         action.setAttribute('aria-expanded', String(sorting))
-        action.textContent = sorting ? 'Done' : 'Order'
+        action.textContent = sorting ? 'Done' : 'Edit paths'
         return
       }
       const option = menu.options.find(p => p.id === action.value)
@@ -244,42 +245,61 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
       button.focus({ preventScroll: true })
       resolve(dialog.returnValue === 'take' && (!hasPaths || selected) ? { choice: selected, draft } : undefined)
     }
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    if (!motion.matches) dialog.classList.add('turning')
     dialog.showModal()
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      // Meet edge-on halfway between the hand and the enlarged reverse.
-      const a = button.getBoundingClientRect()
-      const b = dialog.getBoundingClientRect()
-      const x = (b.left - a.left + (b.width - a.width) / 2) / 2
-      const y = (b.top - a.top + (b.height - a.height) / 2) / 2
-      const half = 165
-      const front = button.animate([
-        { transform: 'none' },
-        { transform: `translate(${x}px,${y}px) perspective(1200px) rotateY(90deg) scaleY(${Math.sqrt(b.height/a.height)})` },
-      ], { duration: half, easing: 'ease-in', fill: 'forwards' })
-      const back = dialog.animate([
-        { transform: `translate(${-x}px,${-y}px) perspective(1200px) rotateY(-90deg) scaleY(${Math.sqrt(a.height/b.height)})` },
-        { transform: 'none' },
-      ], { delay: half, duration: half, easing: 'ease-out', fill: 'backwards' })
-      turnBack = () => {
-        turnBack = () => {}
-        dialog.inert = true
-        // Edge-on in the middle on the way back as well. If the hand was
-        // rotated or reflowed, return directly to its new position.
-        const dest = button.getBoundingClientRect()
-        if (dest.x !== a.x || dest.y !== a.y || back.playState !== 'finished') {
-          dialog.close('back')
-          return
-        }
-        back.reverse()
-        front.effect?.updateTiming({ endDelay: half })
-        front.currentTime = 2 * half
-        front.reverse()
-        front.finished.then(() => dialog.close('back'), () => dialog.close('back'))
-      }
-      // Restore the original button before the hand's seal animation runs.
-      dialog.addEventListener('close', () => { front.cancel(); back.cancel() }, { once: true })
-    }
+    if (!motion.matches) turnBack = turnTablet(button, dialog, motion)
   })
+}
+
+/** Two real faces meet edge-on. Re-measure both on return: the hand may have
+ * rotated and the reverse may have grown while the player was comparing paths. */
+function turnTablet(button: HTMLButtonElement, dialog: HTMLDialogElement, motion: MediaQueryList) {
+  const half = 165
+  let active: { outgoing: Animation; incoming: Animation } | undefined
+  const stop = () => {
+    active?.outgoing.cancel()
+    active?.incoming.cancel()
+  }
+  const turn = (closing: boolean) => {
+    // A filled rotateY(90deg) has a different DOMRect from the resting card.
+    // Cancel it before reading either box, then install both halves in the same frame.
+    stop()
+    const a = button.getBoundingClientRect()
+    const b = dialog.getBoundingClientRect()
+    if (!a.width || !a.height || !b.width || !b.height) return
+    const x = (b.left - a.left + (b.width - a.width) / 2) / 2
+    const y = (b.top - a.top + (b.height - a.height) / 2) / 2
+    const first = closing ? dialog : button
+    const second = closing ? button : dialog
+    const direction = closing ? -1 : 1
+    const scale = Math.sqrt(closing ? a.height / b.height : b.height / a.height)
+    const edge = (d: number, height: number) => ({
+      transform: `translate(${x * d}px,${y * d}px) perspective(1200px) rotateY(${90 * d}deg) scaleY(${height})`,
+    })
+    const outgoing = first.animate([{ transform: 'none' }, edge(direction, scale)], {
+      duration: half, easing: 'ease-in', fill: 'forwards',
+    })
+    const incoming = second.animate([edge(-direction, 1 / scale), { transform: 'none' }], {
+      delay: half, duration: half, easing: 'ease-out', fill: 'backwards',
+    })
+    active = { outgoing, incoming }
+    return active
+  }
+  dialog.addEventListener('close', stop, { once: true })
+  const opening = turn(false)
+  if (opening) opening.outgoing.finished.then(() => dialog.classList.remove('turning'), () => {})
+  else dialog.classList.remove('turning')
+  const finish = () => dialog.close('back')
+  return () => {
+    if (dialog.inert) return
+    dialog.inert = true
+    if (motion.matches || opening?.incoming.playState !== 'finished') return finish()
+    dialog.classList.add('turning')
+    const closing = turn(true)
+    if (!closing) return finish()
+    closing.incoming.finished.then(finish, finish)
+  }
 }
 
 export const rarityColors: Record<string, string> = {

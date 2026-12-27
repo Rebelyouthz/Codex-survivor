@@ -1,4 +1,4 @@
-import { ImpactSound, contactWeight } from './impactSound.ts'
+import { ImpactSound } from './impactSound.ts'
 import { RuneDrop } from './runeDrop.ts'
 import { fittingClip } from './scoreDirector.ts'
 import { isGood, type Good } from './goods.ts'
@@ -269,18 +269,20 @@ export class GameSound {
   play(events: readonly CombatEvent[]): void {
     if (!this.enabled || !this.context || !this.output || this.context.state !== 'running') return
     let lastRune: CombatEvent | undefined, impact: CombatEvent | undefined
+    let contactTime: number | undefined
     let best = 0
     // Resolve pellet clouds and area attacks once. Keep the independent creature reactions below.
     for (const event of events) {
       if (event.type === 'pickup' && event.message === 'xp') lastRune = event
       if (event.type !== 'hit' || !this.levels.effects) continue
-      const strength = contactWeight(event)
+      contactTime ??= this.context.currentTime
+      const strength = this.thud.priority(event, contactTime)
       if (strength > best || (strength === best && best && event.zone === 'head')) {
         impact = event
         best = strength
       }
     }
-    const contact = impact && this.thud.play(this.context, this.output, impact)
+    const contact = impact && this.thud.play(this.context, this.output, impact, contactTime)
     for (const event of events) {
       if (event.type === 'pickup' && event.message === 'xp') {
         if (event === lastRune) this.drop.play(this.context, this.output, event.xpFill ?? 0)

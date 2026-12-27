@@ -175,7 +175,7 @@
   font: 600 min(4.85cqw,10.8cqh, var(--room) / var(--ems, 1))/1.08 var(--display);
 }
 #modal-content .tablets .tablet-face .card-extra { font-size: min(3.88cqw,9cqh, var(--room) / var(--ems, 1)) }
-#modal-content .tablets .tablet-face :is(.card-stat,.card-extra).long { font-size: min(3.5cqw,8.5cqh, var(--room) / var(--ems, 1)) }
+#modal-content .tablets .tablet-face :is(.card-stat,.card-extra).long { font-size: min(4.3cqw,10cqh, var(--room) / var(--ems, 1)) }
 #modal-content .tablets .tablet-face .card-growth { margin-top: .45cqh; padding-right: .6cqw }
 #modal-content .tablets .pips { display: flex; gap: .45cqw; transform: skew(-16deg) }
 #modal-content .tablets .pips i { width: 1.28cqw; height: min(2.5cqw,6cqh); background: #433f41 }
@@ -267,7 +267,7 @@ dialog.tablet-info .route-row button .worse { color: #ff9083 }
   #modal-content .tablets .tablet-face .tablet-name { font-size: min(7cqw,18.5cqh, var(--room) / var(--ems, 1)) }
   #modal-content .tablets .tablet-face .card-rank { font-size: min(3.2cqw,10cqh) }
   #modal-content .tablets .tablet-face .card-growth { font-size: min(3.8cqw,10cqh) }
-  #modal-content .tablets .tablet-face .card-stat { font-size: min(5.5cqw,15cqh,46cqw / var(--ems, 1)); letter-spacing: -.018em }
+  #modal-content .tablets .reward-card .tablet-face .card-stat { font-size: min(5.5cqw,15cqh,46cqw / var(--ems, 1)); letter-spacing: -.018em }
 }
 .tablet-info .readout { font: 600 20px/1.16 var(--display) }
 dialog.tablet-info p.card-explanation { font: 400 14px/1.35 var(--sans); margin: 6px 0 }

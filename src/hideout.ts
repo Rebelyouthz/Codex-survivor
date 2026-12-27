@@ -387,7 +387,7 @@ export function rankItems(items: readonly InventoryItem[]) {
 }
 /**
  * The weapon's numbers with its fitted parts and rune, each beside what the
- * parts changed compared with the bare weapon: more is a gain, less a loss.
+ * parts changed compared with the bare weapon. A tighter spread is a gain.
  */
 export function weaponStats(
   items: readonly InventoryItem[],
@@ -401,9 +401,9 @@ export function weaponStats(
   const number = (value: number, digits = 1) => value.toLocaleString('en-US', { maximumFractionDigits: digits })
   const row = (label: string, value: number, base: number, show: (v: number) => string, percent = false): StatRow => {
     const change = Math.abs(value - base) < 1e-6 ? 0 : value - base
-    const amount = percent ? Math.round((value / base - 1) * 100) : change
-    const delta = (change > 0 ? '+' : '−') + (percent ? Math.abs(amount) + '%' : number(Math.abs(change)))
-    return { label, value: show(value), from: show(base), delta, change }
+    const amount = percent && base ? (value / base - 1) * 100 : change
+    const delta = (change > 0 ? '+' : '−') + (percent && base ? number(Math.abs(amount), 1) + '%' : number(Math.abs(change)))
+    return { label, value: show(value), from: show(base), delta, change: label === 'Spread' && change ? -change : change }
   }
   const current = fan(spec.pellets, item.choke)
   const prior = fan(previous.pellets, baseline.choke)
@@ -429,10 +429,10 @@ export function weaponStats(
     rows.push(row('Capacity', spec.magazine + now.magazine, previous.magazine + bare.magazine, (v) => number(v, 0)))
     rows.push(
       row(
-        'Accuracy',
-        100 / (now.precision * current.width),
-        100 / (bare.precision * prior.width),
-        (v) => number(v, 0) + '%',
+        'Spread',
+        spec.spread * now.precision * current.width * 360 / Math.PI,
+        previous.spread * bare.precision * prior.width * 360 / Math.PI,
+        (v) => number(v, 2) + '°',
         true,
       ),
     )
@@ -2525,6 +2525,7 @@ export class HideoutPanel {
     }
 
     if (modding) {
+      report.classList.add('mod-details')
       const targets = sorted.filter((i) => equipmentSlot(ITEMS[i.kind].slot))
       const base = targets.find((i) => i.id === this.modTarget) ?? find(equipped.melee) ?? targets[0]
       if (!base) return section('No equipment', 'Make your first weapon at the Forge.', 'forge')
@@ -2572,7 +2573,7 @@ export class HideoutPanel {
         if (part) b.dataset.rarity = part.rarity.toLowerCase()
         bar.append(b)
       }
-      const board = choice('parts-board','',undefined,()=>this.partsBoard({base, socket:current}))
+      const board = choice('parts-board', '', undefined, () => this.partsBoard({ base, socket: current, selected: preview?.id }))
       board.className='open-board'
       board.setAttribute('aria-label','Parts board · '+ITEMS[base.kind].label)
       board.append(art('forge','hideout-emblem'),element('small','','Board'))
@@ -2611,7 +2612,9 @@ export class HideoutPanel {
           hint('Needs ' + need + ' Warden coupling' + (need > 1 ? 's' : '') + ' · ' + held + ' held. Open caches and bring down Wardens.')
         else if (chosen === old && current === 'muzzle' && base.kind === 'shotgun')
           hint(cuts[base.choke ?? 'echo'].note)
-        else if (current !== 'guard' || !preview) hint(ITEM_GUIDE[chosen.kind])
+        else if (preview && (current === 'sight' || current === 'magazine' || current === 'barrel')) {
+          if (!old) hint('Preview only · Fit to apply these changes.')
+        } else if (current !== 'guard' || !preview) hint(ITEM_GUIDE[chosen.kind])
         const slot = current!
         const apply = (part?: string) => {
           const ok = slot === 'rune' ? game.socketRune(base.id, part) : game.attachMod(base.id, slot, part)
@@ -2624,7 +2627,7 @@ export class HideoutPanel {
           }
           return ok
         }
-        if (old && chosen !== old) hint('Replaces ' + ITEMS[old.kind].label + ' · ' + old.rarity + ' · Lv ' + old.level
+        if (old && chosen !== old) hint((preview ? 'Replaces ' : 'Showing ') + ITEMS[old.kind].label + ' · ' + old.rarity + ' · Lv ' + old.level
           + (base.patterns?.[current as keyof typeof base.patterns] ? ' · Resets tuning' : ''))
         if (chosen === old) {
           if (current === 'muzzle' && base.kind === 'shotgun') {
@@ -2719,7 +2722,7 @@ export class HideoutPanel {
               'bind',
               (old ? 'Replace' : 'Fit') + (need ? ' · ' + need + (need > 1 ? ' couplings' : ' coupling') : ' · Free'),
               () => apply(chosen.id),
-              !game.buildInfo('forge').completed || held < need,
+              this.original || !game.buildInfo('forge').completed || held < need,
             ),
           )
       } else {
@@ -2980,7 +2983,7 @@ export class HideoutPanel {
       grid.append(b)
     }
     if (selected && game.buildInfo('forge').completed)
-      actions.append(choice('bench-selected', 'Workbench →', undefined, () => this.go?.('forge', 'improve', selected.id)))
+      actions.append(choice('bench-selected', modding ? 'Bench' : 'Workbench →', undefined, () => this.go?.('forge', 'improve', selected.id)))
     report.append(line, actions, totals)
     bag.append(rail, grid)
     page.append(stage, controls, report, bag)

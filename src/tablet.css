@@ -240,6 +240,21 @@ body:has(#modal:not([hidden]) > .reward-modal) :is(#hud, .touch-controls, #capti
   font: 500 14px/1.2 var(--mono);
   color: #94e5cd;
 }
+.hand-title .card-prompt {
+  margin-left: auto;
+  text-align: right;
+  font: 600 15px/1.05 var(--display);
+  color: #fee7b4;
+  text-wrap: balance;
+}
+@container hand (orientation: landscape) and (width < 790px) {
+  .hand-title .card-prompt { display: none }
+}
+@container hand (width < 350px) {
+  #modal-content .hand-title h2 { font-size: 24px }
+  .hand-title::before { width: 25px; height: 25px }
+  .hand-title .card-prompt { font-size: 13px }
+}
 #modal-content.desk.reward-modal:has(.tablets) .card-voice-controls {
   display: flex;
   align-items: stretch;
