@@ -294,6 +294,7 @@ export class BuildTray {
   private slots: Slot[] = []
   private readonly sheets = new Map<string, Digits>()
   private signature = ''
+  private held = ''
   private clean = true
   private measured = false
 
@@ -313,24 +314,45 @@ export class BuildTray {
 
   reset() {
     this.signature = ''
+    this.held = ''
     this.slots = []
     this.root.replaceChildren()
     this.root.hidden = true
   }
 
-  /** Follow the build. Cheap to call often: the icons are only rebuilt when a card or weapon changed. */
+  /** A belt switch changes the highlight and key hint, not the build. Keep
+   * running animations, cooldowns and the overlay attached to the same nodes. */
+  private switchWeapon(current: string) {
+    if (this.held === current) return true
+    const previous = this.slots.find(slot => slot.id === this.held)
+    const next = this.slots.find(slot => slot.id === current)
+    if (!previous || !next) return false
+    this.held = current
+    previous.element.classList.remove('active')
+    next.element.classList.add('active')
+    const key = next.element.querySelector('kbd')
+    if (key) previous.element.append(key)
+    previous.key = next.key
+    next.key = undefined
+    // Overflow reserves a place for the active weapon even at the end of the belt.
+    if (!this.more.hidden) this.measured = false
+    return true
+  }
+
+  /** Follow changes to the build. */
   update(sim: CombatSim) {
-    let signature = sim.currentWeapon + sim.canDash + (sim.calling ?? '')
+    let signature = String(sim.canDash) + ':' + (sim.calling ?? '') + ':' + (sim.attuned ?? '') + ':' + (sim.garb ?? '')
     for (const id of sim.loadout) signature += ',' + id
     for (const id in sim.cardLevels) signature += ',' + id + sim.cardLevels[id]
     for (const boon of timed) if (sim.blessingEnds[boon] > sim.tick) signature += '+' + boon
-    if (signature === this.signature) {
+    if (signature === this.signature && this.switchWeapon(sim.currentWeapon)) {
       if (this.root.hidden) this.show()
       return
     }
     const known = new Map(this.slots.map((slot) => [slot.id, slot]))
     const fresh = !this.signature
     this.signature = signature
+    this.held = sim.currentWeapon
     const entries = trayEntries(sim, this.touch)
     const groups = (Object.keys(label) as TrayKind[]).flatMap((kind) => {
       const own = entries.filter((entry) => entry.kind === kind)
@@ -365,6 +387,8 @@ export class BuildTray {
     element.className =
       'tray-slot' +
       (entry.id === sim.currentWeapon ? ' active' : '') +
+      (old?.spent ? ' spent' : '') +
+      (old && !old.still ? ' cooling' : '') +
       (max ? ' mastered' : '') +
       (fused(sim.cardLevels, entry.id) ? ' fused' : '')
     element.dataset.kind = entry.kind
@@ -374,6 +398,7 @@ export class BuildTray {
     element.setAttribute('role', 'img')
     element.setAttribute('aria-label', element.title + ', ' + label[entry.kind].toLowerCase())
     if (!old) element.innerHTML = '<i class="tray-icon">' + lootIcon(entry.icon) + '</i>'
+    else if (old.icon !== entry.icon) element.querySelector('.tray-icon')!.innerHTML = lootIcon(entry.icon)
     element.querySelector('.tray-rank')?.remove()
     element.querySelector('.tray-key')?.remove()
     if (entry.rank) {
@@ -504,8 +529,7 @@ export class BuildTray {
         slot.spent = spent
         slot.element.classList.toggle('spent', spent)
       }
-      if (clock.phase === 'steady' && slot.flash <= 0 && slot.zero <= 0) continue
-      if (clock.phase === 'ready' && slot.flash <= 0 && slot.zero <= 0) continue
+      if ((spent || clock.phase === 'steady' || clock.phase === 'ready') && slot.flash <= 0 && slot.zero <= 0) continue
       this.clean = false
       this.dial(slot, brisk)
       slot.flash = Math.max(0, slot.flash - delta)
