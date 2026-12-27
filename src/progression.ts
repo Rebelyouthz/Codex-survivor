@@ -785,10 +785,9 @@ export function vaultRarity(roll: number): Rarity {
 
 /** Personal bests for one way of playing. Times are whole seconds. */
 export type RunRecord = { time: number; score: number; kills: number; level: number; depth: number }
-/** A save from before the fourth map was found opens it if its third was ever won. */
-function wonThird(saved: Partial<Record<keyof ProgressionState, unknown>>) {
-  const time = (saved.records as Partial<Record<string, { time?: number }>> | undefined)?.map3?.time
-  return !!time || Number((saved.threat as number[] | undefined)?.[2]) > 0
+function reachedGiza(state: ProgressionState) {
+  return state.threat[3] > 0 || state.records.map4.time > 0 || state.memories.includes('a4-won') ||
+    state.completedRuns.some(id => id === 'giza-seal-1' || id === 'giza-seal-2')
 }
 export const RECORD_MODES = ['endless', 'quick', 'map1', 'map2', 'map3', 'map4'] as const
 export type RecordMode = (typeof RECORD_MODES)[number]
@@ -1347,7 +1346,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
       split: paths.split === true,
       reverse: paths.reverse === true,
     },
-    unlockedStage: Math.max(count(saved.unlockedStage, STAGES) || 1, wonThird(saved) ? 4 : 1),
+    unlockedStage: count(saved.unlockedStage, STAGES) || 1,
     threat: normalizeThreat(saved.threat ?? [1, 2, 3].map((n) => Number(count(saved.unlockedStage, STAGES) > n))),
     resources: keyed(RESOURCES, (resource) => count(resources[resource])),
     buildings: keyed(BUILDING_IDS, (building) => count(buildings[building], BUILDINGS[building].phases.length)),
@@ -1389,6 +1388,10 @@ export function normalizeSave(raw: unknown): ProgressionState {
     ],
     nextId: count(saved.nextId) || 1,
   }
+  // Some older exports lost their map cursor or threat array. Restore access
+  // from normalized victory evidence only. Do not replay loot or invent a time.
+  if (state.threat[2] || state.records.map3.time || state.memories.includes('a3-won') || reachedGiza(state))
+    state.unlockedStage = 4
   // Old slots did not record entry into Ringbreaker's arena. Keep access
   // when an earlier run is ambiguous, including before versioned saves.
   const legacy = saved.preparation === undefined && (
@@ -1721,7 +1724,7 @@ export class Progression {
     })
   }
   get gizaUnlocked() {
-    return this.#state.unlockedStage === 4 && (this.#state.threat[3] > 0 || this.#state.records.map4.time > 0)
+    return this.#state.unlockedStage === 4 && reachedGiza(this.#state)
   }
   // The vault seals and their rewards are part of the same saved transaction.
   claimGiza(room: 1 | 2) {

@@ -3,7 +3,7 @@ import { deckCard, type CombatSim } from './combat.ts'
 import { BREEDS, SPECIES } from './bestiary.ts'
 import { describeAttack } from './lessonAttack.ts'
 import { legSpeed } from './weaverDamage.ts'
-import { scenes } from './story.ts'
+import { endingOptions, scenes } from './story.ts'
 import { TRIALS } from './champions.ts'
 import { shelfOrder } from './deeds.ts'
 import { missions } from './session.ts'
@@ -13,6 +13,47 @@ export const pages = ['Map', 'Storyline', 'Quests', 'Challenges', 'Achievements'
 export type JournalPage = (typeof pages)[number]
 const row = (title: string, line: string, badge = '', art = '') =>
   `<article>${art ? '<i>' + art + '</i>' : ''}<div><b>${title}</b><p>${line}</p></div><small>${badge}</small></article>`
+/** Keep a replay's local objective separate from the next campaign destination. */
+function itinerary(profile: Progression, sim?: CombatSim) {
+  const s = profile.state
+  const mission = sim?.route ? missions[sim.stage - 1] : undefined
+  let text = ''
+  if (mission && sim && sim.status !== 'victory' && sim.status !== 'dead') {
+    const next = sim.activeObjective
+    const action = next ? next.label : ['Ring Warden', 'The Prism', 'The Curator', 'Bockfot'][sim.stage - 1]
+    text += row(mission.places[sim.phase - 1] ?? mission.title, action, 'Here')
+  }
+  if (!profile.gizaUnlocked) {
+    const notes = [
+      'Trace the Runestone to the chalk tunnels. Defeat the Ring Warden to recover the first plate.',
+      'The first plate points to Göbekli Tepe. Activate the Prism Stone and follow the ridge to The Prism.',
+      'Follow the signal below the station. Find the Anchor Relay and confront The Curator.',
+      'Find the bell bronze below the waves. At the long table, count four knocks and look for the open door.',
+    ]
+    text += row(missions[s.unlockedStage - 1].location, notes[s.unlockedStage - 1], 'Main story')
+  } else {
+    const goal = !profile.atlasOpen
+      ? 'Enter the pyramid and face the Namekeeper in the chamber.'
+      : !s.epilogue
+        ? 'Open the camp atlas at Expedition. Preview both pages before choosing one.'
+        : s.epilogue === 'names'
+          ? 'The names are bound in brass. Read the plates in the camp atlas.'
+          : 'Open the camp atlas to read the letters. ' + s.unsentLetters.length + ' of 4 collected.'
+    text += row('Giza', goal, s.epilogue ? 'Epilogue' : 'Main story')
+    if (s.completedRuns.includes('giza-seal-1'))
+      text += row('Nadir', profile.hasFinding('nadir') ? 'Home at the chart table.' :
+        profile.hasFinding('ledger') ? 'Return to Giza and bring Nadir home.' : 'Find the ledger in Giza.', 'Optional')
+  }
+  if (s.unlockedStage >= 3) {
+    const missing = missions.slice(0, 3).filter((_, i) => !s.memories.includes('a' + (i + 1) + '-shard'))
+    text += row('The three notes', endingOptions(s.memories).length === 3
+      ? 'Play the three notes is available after The Curator.'
+      : 'Recover the missing songs for another choice after The Curator. ' + missing.map(m => m.places[1]).join(' · '),
+      (3 - missing.length) + ' / 3')
+  }
+  return text
+}
+
 export function journalText(page: JournalPage, profile: Progression, sim?: CombatSim) {
   const s = profile.state
   const has = (k: string) => s.memories.includes(k)
@@ -21,6 +62,7 @@ export function journalText(page: JournalPage, profile: Progression, sim?: Comba
     case 'Storyline': {
       const known = s.memories.filter((k) => Object.hasOwn(scenes, k))
       return (
+        itinerary(profile, sim) +
         '<h3>Memory archive · ' +
         known.length +
         '</h3>' +
@@ -40,11 +82,12 @@ export function journalText(page: JournalPage, profile: Progression, sim?: Comba
       const keys = Object.keys(contracts) as Contract[]
       const rank = (k: Contract) => (s.claimed.includes(k) ? 2 : profile.questReady(k) ? 0 : 1)
       return (
+        itinerary(profile, sim) +
         '<h3>Field signals</h3>' +
-        row('A second heartbeat', task, has('elias-repair') ? 'Complete' : rescued ? 'Rescued' : 'Map 02') +
+        (s.unlockedStage >= 2 || rescued ? row('A second heartbeat', task, has('elias-repair') ? 'Complete' : 'Optional') : '') +
         missions
           .map((m, i) =>
-            row(m.title, m.location, has('a' + (i + 1) + '-won') ? 'Cleared' : s.unlockedStage > i ? 'Open' : 'Locked'),
+            row(m.title, m.location, (i < 3 ? s.unlockedStage > i + 1 : profile.gizaUnlocked) || has('a' + (i + 1) + '-won') ? 'Cleared' : s.unlockedStage > i ? 'Open' : 'Locked'),
           )
           .join('') +
         '<h3>Contracts · Claim at the hearth</h3>' +

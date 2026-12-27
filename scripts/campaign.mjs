@@ -19,6 +19,10 @@ import { pilotStep } from './pilot.ts'
 const nights = Number(process.argv[2] ?? 16)
 const seeds = Number(process.argv[3] ?? 1)
 const pilots = process.argv[4] ? [process.argv[4]] : ['expert', 'casual']
+// Compare equal seed ranges, including unfinished attempts. Each line is a
+// complete profile. Example: REPORT=1 UNTIL_STAGE=1 node scripts/campaign.mjs 18 30
+const until = Number(process.env.UNTIL_STAGE ?? 0)
+if (!Number.isInteger(until) || until < 0 || until > 4) throw Error('UNTIL_STAGE must be 0..4')
 const ORDER = ['strength', 'vitality', 'haste', 'precision', 'grit', 'agility', 'evasion', 'area', 'luck']
 
 function run(game, seed, pilot) {
@@ -72,7 +76,7 @@ function run(game, seed, pilot) {
   const safeReturn = sim.atReturnRelay
   if (!safeReturn && !won && sim.status !== 'dead') throw Error('Pilot did not finish: ' + sim.status)
   if (!game.finishRun({
-    id: 'night-' + seed + '-' + game.state.stats.runs,
+    id: 'night-' + seed,
     outcome: won ? 'victory' : safeReturn ? 'extract' : 'death',
     safeReturn,
     activity: sim.activity,
@@ -257,6 +261,14 @@ for (const pilot of pilots)
           .map((id) => id + ' ' + r.kit.outfit.sets[id])
           .join(' '),
       })
+      if (r.won && r.stage === until) break
+    }
+    if (process.env.REPORT === '1') {
+      const wins = [1, 2, 3, 4].map(stage =>
+        rows.find(r => Number(r.map) === stage && r.end === 'WON')?.night ?? null)
+      console.log(JSON.stringify({ pilot, seed, ring: rows.find(r => r.ring && r.ring !== 'sleep')?.night ?? null,
+        won: wins[0], wins, first: rows[0].kills, n: rows.length, rows }))
+      continue
     }
     console.log(pilot, 'seed', seed)
     console.table(rows)
