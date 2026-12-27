@@ -998,6 +998,7 @@ function refreshBuildings(): void {
 
 function refreshCamp(): void {
   const state = progression.state
+  if (world.machine) world.machine.visible = state.hero.level >= artifactGate
   const waiting = errands(progression)
   const badge = element('camp-errands')
   badge.hidden = !waiting
@@ -1363,6 +1364,7 @@ function liveReliquary(machine: NonNullable<typeof world.machine>) {
 
 /** The machine with three wheels. A turn that was paid for waits here until it is settled. */
 function reliquary() {
+  if (progression.state.hero.level < artifactGate) return
   const { machine } = world
   if (screen === 'camp' && machine?.ready && showpiece.ready) return liveReliquary(machine)
   showModal('reliquary', slotMarkup(), true)
@@ -3192,8 +3194,8 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
       ],
       cards: build,
       deed: near && {
-        icon: near.deed.card,
-        title: deckCard(near.deed.card)!.title,
+        icon: 'lock',
+        title: 'Undiscovered',
         text: near.deed.text,
         from: near.from,
         to: near.to,
@@ -4827,7 +4829,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
   const sera = field.camp && sim?.inCamp && atSera(p) && progression.buildInfo('home').completed
   const departing = field.camp && sim?.inCamp && atDeparture(p)
   const isTrader = field.camp && Math.hypot(p.x - TRADE_POST.x, p.y - TRADE_POST.y) < 2.4
-  const machine = field.camp && !isTrader && Math.hypot(p.x - RELIQUARY_SPOT.x, p.y - RELIQUARY_SPOT.y) < 1.35
+  const machine = field.camp && progression.state.hero.level >= artifactGate && !isTrader && Math.hypot(p.x - RELIQUARY_SPOT.x, p.y - RELIQUARY_SPOT.y) < 1.35
   const lid = !field.camp && !aim && sim?.status === 'active' ? sim.atHand : undefined
   const n = tree || sera || departing || aim || isTrader || machine || lid ? undefined : field.nearest(p)
   // One hold belongs to one site. Crossing into a different work ring
@@ -4867,13 +4869,12 @@ function updateField(p: Location, dt: number, interact: boolean) {
     else playScene('trader', trader)
     return true
   }
-  const awake = progression.state.hero.level >= artifactGate
-  if (machine && awake && interact && !needRelease) {
+  if (machine && interact && !needRelease) {
     needRelease = true
     reliquary()
     return true
   }
-  let ready = !!tree || !!sera || !!departing || isTrader || (machine && awake) || !!built || !!lid || (!!n && field.canWork(n, progression))
+  let ready = !!tree || !!sera || !!departing || isTrader || machine || !!built || !!lid || (!!n && field.canWork(n, progression))
   if (interact && !needRelease && n && ready) {
     if (site && built) {
       visit(site)
@@ -5037,9 +5038,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
     changeText('work-title', 'Artifact Machine')
     changeText(
       'work-info',
-      !awake
-        ? 'It wakes at profile level ' + artifactGate
-        : holdHint() + (tokens ? ' · ' + tokens + (tokens === 1 ? ' token' : ' tokens') : ' · Artifacts'),
+      holdHint() + (tokens ? ' · ' + tokens + (tokens === 1 ? ' token' : ' tokens') : ' · Artifacts'),
     )
   } else if (n) {
     if (isResource(n)) {
@@ -5523,7 +5522,7 @@ function exploreIntro(delta: number, now: number) {
 }
 
 function avoidBuildings(p: Location) {
-  keepOut(p, (name) => progression.state.buildings[name] || 0)
+  keepOut(p, (name) => progression.state.buildings[name] || 0, progression.state.hero.level >= artifactGate)
 }
 
 let miningVein = false

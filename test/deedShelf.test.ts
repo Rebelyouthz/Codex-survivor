@@ -9,11 +9,11 @@ test('the three closest cards compare different units fairly and skip cards in t
   const fresh = deedGroups(game.state)
   assert.deepEqual(fresh.Closest, fresh.All.slice(0, 3))
   assert.equal(fresh.Won.length, 0)
-  assert.equal(fresh.All.length, 30)
+  assert.equal(fresh.All.length, 34)
   game.unseal('nailer')
   const deeds = { ...emptyTally(), bullets: 200, slips: 24, seconds: 700, chests: 2 }
   const groups = deedGroups({ vault: game.state.vault, deeds })
-  assert.deepEqual(groups.Closest.map(item => item.deed.card), ['mire', 'hexes', 'runeshell'])
+  assert.deepEqual(groups.Closest.map(item => item.deed.card), ['mire', 'hexes', 'rapid-fire'])
   assert.deepEqual(groups.Won.map(item => item.deed.card), ['nailer'])
   assert.equal(groups.All.at(-1), groups.Won[0])
 })

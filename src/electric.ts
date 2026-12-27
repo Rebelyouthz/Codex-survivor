@@ -8,6 +8,17 @@ const guns = new Set<CombatEvent['weapon']>([
   'pistol', 'smg', 'machineGun', 'rifle', 'shotgun', 'nailer', 'harpoon', 'foldbow', 'rocket',
 ])
 
+// Only the first contact discharges a cartridge. The explosion of a rocket,
+// powers and the Storm Thrower's own chain have independent damage budgets.
+export const JUMP_METRES = 4.2
+export const JUMP_CARRY = .9
+export function roundJumps(rank: number) {
+  return 1 + Number(rank >= 3) + Number(rank >= 5) + Number(rank >= 7)
+}
+export function canJump(weapon: CombatEvent['weapon']) {
+  return weapon !== 'rocket' && guns.has(weapon)
+}
+
 export function electricRound(e: CombatEvent) {
   return e.element === 'electric' && !e.powerId && e.source === e.weapon && guns.has(e.weapon)
 }

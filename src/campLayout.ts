@@ -135,7 +135,7 @@ function pushFrom(p: { x: number; y: number }, center: { x: number; z: number },
 /**
  * Push out along the shallowest side in each house’s own frame.
  */
-export function keepOut(p: { x: number; y: number }, stage: (name: Building) => number) {
+export function keepOut(p: { x: number; y: number }, stage: (name: Building) => number, reliquary = true) {
   for (const plot of foundations) {
     if (!stage(plot.name)) continue
     const { c, s } = plot
@@ -151,7 +151,7 @@ export function keepOut(p: { x: number; y: number }, stage: (name: Building) => 
     p.x = plot.x + lx * c - lz * s
     p.y = plot.z + lx * s + lz * c
   }
-  pushFrom(p, RELIQUARY, 0.95)
+  if (reliquary) pushFrom(p, RELIQUARY, 0.95)
   // The study occupies the existing bridge plot. Its open porch faces the
   // path. Match the four stone corners and leave the lane and steps free.
   const dx = p.x - studyX, dz = p.y - studyZ

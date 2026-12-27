@@ -1,3 +1,4 @@
+import { expeditionPaths } from './expeditionPerks.ts'
 import { sealPaths } from './sealPaths.ts'
 import { traitPaths } from './traitPaths.ts'
 import { oathPaths } from './oathPaths.ts'
@@ -15,6 +16,7 @@ type Perk = [title: string, icon: string, text: string]
 export type Five = [Perk, Perk, Perk, Perk, Perk]
 
 const passives = new Map<string, Five>([
+  ...expeditionPaths,
   ...sealPaths,
   ...traitPaths,
   ...oathPaths,

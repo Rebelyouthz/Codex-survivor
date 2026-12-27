@@ -80,6 +80,9 @@ const sheets = [
     'boltstep witchfire starfall',
     'runeshell galeheart wildspark',
     'crossbrand edgewatch arrowhead',
+  ], [
+    'magnet-pill blade-rush',
+    'rapid-fire heartseed',
   ],
 ]
 

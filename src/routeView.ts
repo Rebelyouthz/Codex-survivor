@@ -831,7 +831,7 @@ export class CampView extends THREE.Group {
     this.marker.scale.setScalar(1 + 0.035 * Math.sin(seconds * 2.9))
     const mx = (hero?.x ?? 0) - RELIQUARY.x
     const mz = (hero?.y ?? 0) - RELIQUARY.z
-    this.machine.animate(Math.min(0.1, Math.max(0, seconds - this.last)), mx * mx + mz * mz < 7)
+    if (this.machine.visible) this.machine.animate(Math.min(0.1, Math.max(0, seconds - this.last)), mx * mx + mz * mz < 7)
     this.last = seconds
     const dx = (hero?.x ?? 0) - TRADE_POST.x
     const dz = (hero?.y ?? 0) - TRADE_POST.y

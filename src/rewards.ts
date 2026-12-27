@@ -1899,6 +1899,33 @@ const sealedArt = {
     paint('e2b565', 'M24 40H60V41.5H24ZM40 24H41.5V60H40ZM36 24 42 16 48 24 42 27Z') +
     paint('f2ead2', 'M58 36 63 42 58 48ZM36 58 42 63 48 58ZM27 27 24 21 31 24ZM57 27 61 22 54 24Z') +
     paint('ffb24a', 'M10 40Q16 34 12 26 22 32 18 44 14 50 8 46ZM16 58Q22 56 20 50 26 56 22 62Z'),
+  'magnet-pill':
+    disc('12393b',29) +
+    paint('63f4dd','M5 33L15 25 21 31 12 38ZM14 48L20 41 26 47 20 55ZM6 19L10 12 16 19 10 24Z') +
+    paint('d99d5a','M22 30L36 12C47 1 63 17 54 28L38 48C29 59 11 43 22 30Z') +
+    paint('ab222c','M30 23L38 14C47 6 59 18 51 27L45 35Z') +
+    paint('45e4ff','M28 26L42 37 36 45Q28 52 22 42L24 35Z') +
+    paint('fff5cc','M35 21Q41 9 49 14L41 16Z'),
+  'blade-rush':
+    disc('47251d',29) +
+    paint('ffab49','M5 28Q24 4 57 9Q29 11 5 28M6 38Q21 20 50 14Q23 24 6 38M27 58Q48 45 58 22Q54 50 27 58') +
+    paint('e2f5ff','M18 38Q42 29 57 5Q52 29 25 45Z') +
+    paint('ff6048','M6 53L20 39 25 44 12 59Z') + paint('ffd680','M13 35L17 32 32 47 29 51Z'),
+  'rapid-fire':
+    disc('4d3021',28) +
+    paint('ffd489','M5 43L20 18 29 24 13 48ZM22 45L33 13 43 17 31 49ZM40 48L44 24 55 26 51 52Z') +
+    paint('b46931','M10 44L25 20 29 24 13 48ZM27 46L38 15 43 17 31 49ZM46 49L50 25 55 26 51 52Z') +
+    paint('fff0ba','M4 44L14 50 12 54 2 48ZM20 46L32 51 30 55 18 50ZM39 49L52 52 51 56 38 53Z'),
+  heartseed:
+    disc('13342e',29) +
+    paint('63d78f','M27 58Q1 50 5 20Q16 23 14 35Q13 43 27 58M37 58Q63 50 59 20Q48 23 50 35Q51 43 37 58') +
+    paint('ffe7bc','M32 17C15 -2 0 26 32 50C64 26 49 -2 32 17Z') +
+    paint('d31f4c','M32 22C15 3 10 27 32 44C54 27 49 3 32 22Z') +
+    paint('fff1e0','M30 22H34V28H40V32H34V38H30V32H24V28H30Z'),
+  lock: disc('183036',28) +
+    paint('cfb47c','M16 29V21A16 16 0 0 1 48 21V29H42V21A10 10 0 0 0 22 21V29Z') +
+    paint('957344','M11 26H53V51L32 60 11 51Z') + paint('eac58b','M11 26H53V45L32 53 11 45Z') +
+    paint('2b2829','M29 40A5 5 0 1 1 35 40L37 48H27Z'),
   runeshell:
     disc('142938',29) +
     paint('287698','M32 2 57 16V45L32 62 7 45V16Z') +
@@ -2434,6 +2461,10 @@ const colors: Record<string, string> = {
   hourglass: '#c8a4ff',
   tooth: '#ffd76a',
   momentum: '#8df0c8',
+  'magnet-pill': '#6de4d8',
+  'blade-rush': '#ff955e',
+  'rapid-fire': '#ffd77b',
+  heartseed: '#fa8b9b',
   runeshell: '#70ddff',
   galeheart: '#ffac62',
   wildspark: '#ffdd6b',

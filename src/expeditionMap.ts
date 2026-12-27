@@ -1,5 +1,6 @@
 import { BROOK, BRIDGES, MILL, bankZ, deckWidth, deckLength } from './campBrook.ts'
 import type { SurveyCover } from './world.ts'
+import { artifactGate } from './coffer.ts'
 import { campApproach, CAMP_PATHS, PLOTS, SKILL_SPOT, RELIQUARY_SPOT } from './campLayout.ts'
 import { recipeRoute } from './recipeRoute.ts'
 import type { ItemKind } from './progression.ts'
@@ -30,7 +31,7 @@ const ink = {
 }
 export type Pin = Point & { anchor: Point; type: keyof typeof ink; label: string; tint?: string; number?: number }
 export const eliasFire = { x: 0, y: 1.6 }
-export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue?: Point): Pin[] {
+export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue?: Point, level = 1): Pin[] {
   const pins: Pin[] = []
   function add(p: Point, type: Pin['type'], label: string) {
     pins.push({ x: p.x, y: p.y, type, label, anchor: p })
@@ -79,7 +80,7 @@ export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue
   }
   if (sim.perimeter) {
     add(SKILL_SPOT, 'home', 'Memory Weave')
-    add(RELIQUARY_SPOT, 'home', 'Reliquary')
+    if (level >= artifactGate) add(RELIQUARY_SPOT, 'home', 'Reliquary')
     for (const n of field.nodes) if (!isResource(n)) add(n, 'home', BUILDINGS[n.kind as Building].label)
   }
   if (sim.guardian?.foe?.active && sim.guardian.mode !== 'dead') add(sim.guardian.foe, 'boss', 'Ringbreaker')
@@ -159,7 +160,7 @@ export class SurveyBook {
       this.room = room
       this.waypoint = undefined
     }
-    const pins = fieldPins(sim, field, echo, rescue)
+    const pins = fieldPins(sim, field, echo, rescue, profile.state.hero.level)
     if (sim.canFindArchive && !sim.needleActive) {
       const known = profile.vaultProgress(sim.stage)
       if (known) {

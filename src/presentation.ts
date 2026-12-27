@@ -1,3 +1,5 @@
+import { roundJumps } from './electric.ts'
+import { perkMetric } from './expeditionPerks.ts'
 import { isOmen, omenMetric } from './omenCards.ts'
 import { MAX_PASSES, pierceBonus } from './penetration.ts'
 import { rearRange, scentRange, fetchRange, fellDamage, fellRange, leadRange, wingDelay } from './packTactics.ts'
@@ -73,6 +75,8 @@ export function cardMetric(
           number(spec.cadence * (id === 'katana' ? 1 - (run?.training?.return ?? 0) : 1)) +
           ' s'
   }
+  const perk = perkMetric(id, p, {p1:branch('p1'), p4:branch('p4')})
+  if (perk) return perk
   if (isOmen(id)) return omenMetric(id,p,{
     p1:branch('p1'), p2:branch('p2'), p3:branch('p3'), p4:branch('p4'), p5:branch('p5'),
   })
@@ -132,7 +136,8 @@ export function cardMetric(
     stock: '+' + number(8 * p + 5 * branch('p3')) + ' % special damage',
     field: '+' + number(0.65 * n + 0.18 * branch('p1')) + ' m pickup radius',
     focus: '+' + number(20 * p + 6 * branch('p1')) + ' % base charge',
-    'electric-shot': '+' + number(100 * ((1 + 0.13 * p) * (1 + 0.06 * branch('p1')) - 1)) + ' % electric shot damage',
+    'electric-shot': '+' + number(100 * ((1 + 0.13 * p) * (1 + 0.06 * branch('p1')) - 1)) + '% shot damage' +
+      (rank ? ' · ' + roundJumps(rank) + (roundJumps(rank) === 1 ? ' jump' : ' jumps') : ''),
     thorns: number(12 * n + 5 * branch('p2')) + ' damage on parry',
     shock: 1 + rank + branch('p1') + ' targets · ' + number(10 + 4 * n + 4 * branch('p3')) + ' damage',
   }

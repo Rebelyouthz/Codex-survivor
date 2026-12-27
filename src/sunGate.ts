@@ -1,3 +1,4 @@
+import { JUMP_METRES } from './electric.ts'
 import { outfit } from './outfit.ts'
 import { SurveyView, mirrorLens } from './surveyView.ts'
 import { SunWalk, crossings, type Crossing, type Finding } from './meridian.ts'
@@ -930,13 +931,15 @@ export async function openSunGate(
       execute = false,
       left = false,
       companion?: { damage: number; element: ElementId; angle: number },
+      conductor?: Foe,
     ) {
       if ((duel && !execute) || e.dead) return
       const a = e.actor,
         pos = a.root.position,
-        dir = companion?.angle ?? Math.atan2(pos.x - player.x, pos.z - player.z)
+        origin = conductor?.actor.root.position,
+        dir = companion?.angle ?? Math.atan2(pos.x - (origin ?? player).x, pos.z - (origin ?? player).z)
       const heavy = !companion && (execute || combo === 3) && !bullet
-      const distance = player.distanceTo(pos),
+      const distance = player.distanceTo(origin ?? pos),
         boss = a.role === 'king',
         element = companion?.element ?? (bullet ? kit.element : kit.blade)
       const mat = elements[element]
@@ -988,6 +991,7 @@ export async function openSunGate(
             boss,
             distance,
             ++seed,
+            !!origin,
           )
         : undefined
       e.demise = plan
@@ -1005,7 +1009,7 @@ export async function openSunGate(
                   : 'legL'
               : 'body'
       a.flash(part)
-      if (blood > 0 && !plan?.frost) {
+      if (blood > 0 && !origin && !plan?.frost) {
         if (execute || (lethal && !plan?.cuts.length && part !== 'body'))
           a.detach(part, scene, dir + (bullet ? 0.34 : -1.3))
         if (!plan?.char) spray.emit(pos, boss ? (execute ? 3.16 : 2) : 1.31, dir, execute ? 82 : lethal ? 34 : 7)
@@ -1033,7 +1037,14 @@ export async function openSunGate(
           : a.role === 'king' ? 0.67 : a.role === 'priest' ? 0.49 : bullet ? 0.29 : 0.4)
         a.play('Hit', e.stun + 0.14, 0.045)
       } else if (!lethal) e.spin *= 0.3
-      if (bullet) {
+      if (origin) {
+        startPoint.copy(origin).y = 1.15
+        finishPoint.copy(pos).y = boss ? 1.93 : 1.15
+        bend.lerpVectors(startPoint, finishPoint, .56)
+        bend.y += .16
+        sparks.trace(startPoint, bend, .65, 0x67ffeb)
+        sparks.trace(bend, finishPoint, .52, 0xc2ffff)
+      } else if (bullet) {
         const p = muzzleAt
         const muzzle = left && off ? off : gun
         muzzle.localToWorld(p.set(0, 0.088, reach))
@@ -1232,6 +1243,21 @@ export async function openSunGate(
     let shownHealth = -1,
       shownDodge: boolean | undefined
     const live: Foe[] = []
+    function conduct(from: Foe, multiplier: number) {
+      if (!kit.jump || duel) return
+      let nearest: Foe | undefined
+      let best = JUMP_METRES * JUMP_METRES
+      for (const foe of live) {
+        if (foe === from || foe.dead) continue
+        const squared = from.actor.root.position.distanceToSquared(foe.actor.root.position)
+        if (squared <= best) {
+          nearest = foe
+          best = squared
+        }
+      }
+      if (nearest) impact(nearest, true, multiplier * kit.jump, false, false, undefined, from)
+      return nearest
+    }
     const compare = (a: Foe, b: Foe) =>
       a.actor.root.position.distanceToSquared(player) - b.actor.root.position.distanceToSquared(player)
     function update(dt: number) {
@@ -1386,12 +1412,14 @@ export async function openSunGate(
       if (volley && target && target.distanceTo(player) < 11.5) {
         const ray = target.clone().sub(player).normalize()
         impact(live[0], true, volley.right)
+        const linked = conduct(live[0], volley.right)
         if (volley.left && !duel) {
           const second = other ?? live[0]
           if (!second.dead) {
             rack.prestige.contact(false, foes.indexOf(live[0]), t)
             rack.prestige.contact(true, foes.indexOf(second), t)
             impact(second, true, volley.left, false, true)
+            conduct(second, volley.left)
           }
           if (volley.arc) {
             const near = live.slice(1).find((e) => !e.dead && e.actor.root.position.distanceTo(target) <= 4)
@@ -1401,6 +1429,7 @@ export async function openSunGate(
         if (firearm === 'rocket') debris.land(target, 2.2)
         let pierce = kit.rail && !kit.carry.length, passed = 0
         for (const other of live.slice(1)) {
+          if (other === linked) continue
           const p = other.actor.root.position,
             d = player.distanceTo(p)
           const dot = ray.dot(temp.subVectors(p, player).normalize())

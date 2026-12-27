@@ -124,10 +124,10 @@ export function journalText(page: JournalPage, profile: Progression, sim?: Comba
         deeds
           .map(({ deed, won }) =>
             row(
-              deckCard(deed.card)!.title,
+              won ? deckCard(deed.card)!.title : 'Unopened seal',
               deed.text,
               won ? 'Unlocked' : Math.min(s.deeds[deed.count], deed.goal) + ' / ' + deed.goal,
-              lootIcon(deed.card),
+              lootIcon(won ? deed.card : 'lock'),
             ),
           )
           .join('')

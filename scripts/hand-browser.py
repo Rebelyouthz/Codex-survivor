@@ -148,11 +148,33 @@ with sync_playwright() as playwright:
     assert projection.text_content() != before
     for width, height, top, side, bottom in SCREENS:
         page.set_viewport_size(dict(width=width, height=height))
-        failures = page.evaluate("""([t,s,b,picked])=>{
+        failures = page.evaluate("""async ([t,s,b,picked])=>{
           const dlg=document.querySelector('dialog.tablet-info')
           dlg.style.setProperty('--edge-y',Math.max(t,b)+'px')
           dlg.style.setProperty('--edge-x',s+'px')
+          document.querySelector('#inset').textContent='#modal{padding:'+t+'px '+s+'px '+b+'px!important}'
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
           const errors=[]
+          const front=grid.querySelector('[data-card=meteor]')
+          const back=dlg.querySelector('.tablet-overview')
+          const a=front.getBoundingClientRect(),r=back.getBoundingClientRect()
+          if(Math.abs(r.width/r.height-a.width/a.height)>.002) errors.push('frame changed shape')
+          const rim=e=>getComputedStyle(e.querySelector('.astrolabe'))
+          if(rim(front).backgroundImage!==rim(back).backgroundImage || rim(front).maskImage!==rim(back).maskImage ||
+             new DOMMatrix(getComputedStyle(back.querySelector('.reverse-skin')).transform).a!==-1)
+            errors.push('reverse frame')
+          const routes=back.querySelectorAll('.route-pick')
+          if(routes.length!==4 || dlg.querySelectorAll('.route-pick').length!==4) errors.push('path count')
+          for(const node of routes){
+            const pos=node.getBoundingClientRect()
+            if(pos.width<44 || pos.height<44 || pos.left<r.left || pos.right>r.right ||
+               pos.top<r.top || pos.bottom>r.bottom || node.scrollHeight>node.clientHeight+1 ||
+               document.elementFromPoint(pos.x+pos.width/2,pos.y+pos.height/2)?.closest('button')!==node)
+              errors.push('unreachable '+node.value)
+            if(!node.getAttribute('aria-label') || node.labels.length!==1 ||
+               node.labels[0].querySelector('span').id!==node.getAttribute('aria-describedby'))
+              errors.push('unlabelled '+node.value)
+          }
           const take=dlg.querySelector('[value=take]')
           if(take.disabled || !take.textContent.includes(picked)) errors.push('lost selection')
           for(const node of [dlg,...dlg.querySelectorAll('.tablet-overview,.tablet-body,section,footer,button')]){
@@ -223,12 +245,13 @@ with sync_playwright() as playwright:
     page.locator('[data-card=meteor]').tap()
     picks=page.locator('.route-pick')
     original=picks.evaluate_all('rows=>rows.map(r=>r.value)')
-    picks.first.tap()
+    page.locator('.route-row label').first.tap()
+    assert picks.first.get_attribute('aria-pressed') == 'true'
     page.locator('[data-exclude]').first.tap()
     swapped=picks.evaluate_all('rows=>rows.map(r=>r.value)')
     assert len(set(swapped))==4 and original[0] not in swapped and swapped[-1] not in original
     assert page.locator('[value=take]').is_disabled()
-    assert page.locator('.route-row.dealt .route-pick').count()==1
+    assert page.locator('.route-pick.dealt').count()==1
     page.locator('[data-reset]').tap()
     assert picks.evaluate_all('rows=>rows.map(r=>r.value)')==original
     print('Path banish, replacement, empty selection and restore OK')

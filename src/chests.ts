@@ -229,18 +229,17 @@ function shelf(desk: ChestDesk) {
 }
 
 function machine(desk: ChestDesk) {
-  const { coffer: box, hero } = desk.game.state
+  const { coffer: box } = desk.game.state
   const view = make('section', 'case')
-  const open = hero.level >= artifactGate
   view.append(
     heading(
       desk,
       'Artifact machine',
       'reliquary',
-      open ? ['token', box.tokens, box.tokens === 1 ? 'token' : 'tokens'] : undefined,
+      ['token', box.tokens, box.tokens === 1 ? 'token' : 'tokens'],
     ),
   )
-  const card = make('div', 'machine-card' + (open ? '' : ' bare'))
+  const card = make('div', 'machine-card')
   const how = make('ol', 'machine-how')
   for (const [icon, text] of [
     ['token', 'One token, three wheels'],
@@ -254,13 +253,13 @@ function machine(desk: ChestDesk) {
   const play = make('button', 'hideout-action')
   play.type = 'button'
   play.dataset.campAction = 'open-reliquary'
-  play.disabled = !open || !desk.machine
-  play.textContent = !open ? 'Opens at level ' + artifactGate : box.spin ? 'Choose your artifact' : 'Play'
-  if (open && !box.spin) play.append(desk.icon('token', 'button-icon'), '1')
+  play.disabled = !desk.machine
+  play.textContent = box.spin ? 'Choose your artifact' : 'Play'
+  if (!box.spin) play.append(desk.icon('token', 'button-icon'), '1')
   play.onclick = () => desk.machine?.()
   card.append(desk.icon('reliquary', 'machine-picture'), how, play)
   view.append(card)
-  if (open && !box.tokens && !box.spin)
+  if (!box.tokens && !box.spin)
     view.append(make('p', 'case-note', 'Clear a map or reach an Endless milestone for a token.'))
   return view
 }
@@ -276,9 +275,9 @@ function collection(desk: ChestDesk) {
 
   // What she carries. The first one lends her its power.
   const worn = make('div', 'relic-places')
-  artifactPlaces.forEach((gate, i) => {
+  artifactPlaces.slice(0, places).forEach((_, i) => {
     const id = box.equipped[i]
-    const name = i >= places ? 'Level ' + gate : id === undefined ? 'Empty' : artifacts[id]![0]
+    const name = id === undefined ? 'Empty' : artifacts[id]![0]
     const place = pick('relic-place', id !== undefined && id === picked.artifact, name, () => {
       if (id !== undefined) picked.artifact = id
       desk.look()
@@ -288,7 +287,7 @@ function collection(desk: ChestDesk) {
       place.style.setProperty('--tint', GRADE_TINTS[gradeOf(box.ranks[id]!)]!)
       place.append(desk.icon('artifact-' + id, 'relic-icon'))
       if (!i) place.classList.add('leads')
-    } else place.append(make('i', i >= places ? 'locked' : 'free'))
+    } else place.append(make('i', 'free'))
     place.append(make('small', '', name))
     worn.append(place)
   })
@@ -315,17 +314,22 @@ function collection(desk: ChestDesk) {
     view.append(card)
   }
 
-  const shown = picked.artifact ?? box.equipped[0] ?? Math.max(0, box.ranks.findIndex(Boolean))
+  if (!owned) {
+    view.append(make('p', 'hideout-muted', 'Open a sealed chest or spend a token to discover your first artifact.'))
+    return view
+  }
+  const shown = picked.artifact !== undefined && box.ranks[picked.artifact]
+    ? picked.artifact : box.equipped[0] ?? box.ranks.findIndex(Boolean)
   const rank = box.ranks[shown]!
   const family = familyOf(shown)
   const card = make('div', 'relic-card' + (rank ? '' : ' bare'))
   card.style.setProperty('--tint', rank ? GRADE_TINTS[gradeOf(rank)]! : '#7f9590')
   const words = make('div', 'relic-words')
   const title = make('strong', '', artifacts[shown]![0])
-  if (rank) title.append(make('small', '', grades[gradeOf(rank)] + ' · level ' + rank + ' / 24'))
+  title.append(make('small', '', grades[gradeOf(rank)] + ' · level ' + rank + ' / 24'))
   words.append(
     title,
-    make('p', 'relic-stats', rank ? describeArtifact(shown, rank) : 'Not found yet. Chests and the machine hold it.'),
+    make('p', 'relic-stats', describeArtifact(shown, rank)),
     make('p', '', 'First place gives ' + FEATS[relicPowers[family]!.feat].name + ' · ' + temperOf(shown).line),
   )
   if (fieldEffects[shown]) words.append(make('p', '', fieldEffects[shown]))
@@ -372,16 +376,17 @@ function collection(desk: ChestDesk) {
   card.append(desk.icon('artifact-' + shown, 'relic-big'), words, buttons)
   view.append(card)
 
-  // Every artifact there is, a family to a row. What two and three of a family give stands beside them.
+  // Reveal families as their first member is found, without leaking the others.
   const all = make('div', 'relic-families')
   attuned.forEach((full, f) => {
     const line = make('div', 'relic-family' + (counts[f]! >= 2 ? ' lit' : ''))
-    const members = artifacts.map((_, id) => id).filter((id) => familyOf(id) === f)
+    const members = artifacts.map((_, id) => id).filter((id) => box.ranks[id] && familyOf(id) === f)
+    if (!members.length) return
     line.append(make('b', '', artifacts[members[0]!]![1]))
     const tiles = make('div', 'relic-tiles')
     for (const id of members) {
       const have = box.ranks[id]!
-      const tile = pick('relic-tile' + (have ? '' : ' none'), id === shown, artifacts[id]![0], () => {
+      const tile = pick('relic-tile', id === shown, artifacts[id]![0], () => {
         picked.artifact = id
         desk.look()
       })
@@ -395,11 +400,14 @@ function collection(desk: ChestDesk) {
       [2, inscriptions[f]!],
       [3, full.name + ': ' + full.effect],
     ] as const) {
+      if (members.length < need || places < need) continue
       const step = make('li', counts[f]! >= need && (need < 3 || full.id === power) ? 'lit' : '')
-      step.append(make('b', '', 'Wear ' + need), make('span', '', text))
+      step.append(make('b', '', counts[f] + '/' + need + ' bound'), make('span', '', text))
       gives.append(step)
     }
     line.append(tiles, gives)
+    if (members.length < 2)
+      line.append(make('small', 'hideout-muted', 'Find one more in this family for a pair.'))
     all.append(line)
   })
   view.append(all)
@@ -411,7 +419,8 @@ export function renderChests(desk: ChestDesk) {
   const page = make('div', 'chest-page')
   const { coffer, hero } = desk.game.state
   const waits = utcDay() > coffer.day
-  const parts = [shelf(desk), daily(desk), luckyWheel(desk), machine(desk)]
+  const parts = [shelf(desk), daily(desk), luckyWheel(desk)]
+  if (hero.level >= artifactGate) parts.push(machine(desk))
   // Whatever can be taken right now comes first.
   if (waits && !(coffer.keys && coffer.chests.some(Boolean))) parts.unshift(...parts.splice(1, 1))
   page.append(...parts)

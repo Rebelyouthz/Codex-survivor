@@ -89,18 +89,19 @@ function signals(desk: DeckDesk) {
   const pair = make('div', 'signal-pair')
   for (const id of SIGNALS) {
     const won = research.find((card) => card.id === id)
+    if (!won) continue
     const spec = deckCard(id)
-    const card = make('div', 'signal-card' + (won ? '' : ' shut'))
-    card.dataset.rarity = (won?.rarity ?? 'Common').toLowerCase()
+    const card = make('div', 'signal-card')
+    card.dataset.rarity = won.rarity.toLowerCase()
     const words = make('div')
     words.append(
       make('strong', '', spec?.title ?? (id === 'rift' ? 'Gravity Well' : 'North Star')),
-      make('small', '', won ? won.rarity : 'Not decoded'),
+      make('small', '', won.rarity),
     )
     card.append(desk.icon(id, 'signal-icon'), words)
     pair.append(card)
   }
-  view.append(pair)
+  if (research.length) view.append(pair)
   if (research.length < SIGNALS.length)
     view.append(
       desk.priced(
@@ -120,10 +121,11 @@ function signals(desk: DeckDesk) {
 function collection(desk: DeckDesk) {
   const { picked } = desk
   const { vault } = desk.game.state
-  const order = deckOrder(vault)
   const won = (id: string) => vault.find((card) => card.id === id)
+  const order = deckOrder(vault).filter(won)
   const view = make('section', 'case')
-  view.append(heading(desk, 'Your deck', 'bag', order.filter(won).length + ' / ' + order.length))
+  if (!order.length) return
+  view.append(heading(desk, 'Your deck', 'bag', order.length + ' / ' + VAULT_CARDS.length))
 
   const kinds = ['All', ...new Set(order.map((id) => family(id)))]
   const kind = picked.kind && kinds.includes(picked.kind) ? picked.kind : 'All'
@@ -141,22 +143,22 @@ function collection(desk: DeckDesk) {
   }
   const seen = order.filter((id) => kind === 'All' || family(id) === kind)
   const shown = seen.find((id) => id === picked.card) ?? seen[0]!
-  const entry = won(shown)
+  const entry = won(shown)!
   const spec = deckCard(shown)!
-  const card = make('div', 'deck-card' + (entry ? '' : ' shut'))
-  card.dataset.rarity = (entry?.rarity ?? 'Common').toLowerCase()
+  const card = make('div', 'deck-card')
+  card.dataset.rarity = entry.rarity.toLowerCase()
   const words = make('div')
   const title = make('strong', '', spec.title)
-  title.append(make('small', '', entry ? entry.rarity + ' · level ' + (entry.level ?? 1) : 'Not found yet'))
+  title.append(make('small', '', entry.rarity + ' · level ' + (entry.level ?? 1)))
   words.append(title, make('p', '', spec.description), make('small', 'deck-kind', family(shown)))
   card.append(desk.icon(shown, 'deck-big'), words)
 
   const grid = make('div', 'deck-grid')
   for (const id of seen) {
-    const have = won(id)
-    const tile = make('button', 'deck-tile' + (have ? '' : ' shut'))
+    const have = won(id)!
+    const tile = make('button', 'deck-tile')
     tile.type = 'button'
-    tile.dataset.rarity = (have?.rarity ?? 'Common').toLowerCase()
+    tile.dataset.rarity = have.rarity.toLowerCase()
     tile.setAttribute('aria-pressed', String(id === shown))
     tile.onclick = () => {
       picked.card = id
@@ -172,6 +174,9 @@ function collection(desk: DeckDesk) {
 /** Win a card, decode a card, look at the cards: in that order, with the picture always first. */
 export function renderDeck(desk: DeckDesk) {
   const page = make('div', 'chest-page')
-  page.append(draw(desk), signals(desk), collection(desk), sealedShelf(desk.game.state))
+  page.append(draw(desk), signals(desk))
+  const owned = collection(desk)
+  if (owned) page.append(owned)
+  page.append(sealedShelf(desk.game.state))
   return page
 }

@@ -1,3 +1,4 @@
+import { EXPEDITION_PERKS, type ExpeditionPerk } from './expeditionPerks.ts'
 import { OMENS, type Omen } from './omenCards.ts'
 import { AUTO_RELICS, type AutoRelic } from './autoRelics.ts'
 import { TERRAIN_CARDS, type TerrainId } from './terrainPowers.ts'
@@ -16,7 +17,7 @@ import type { PathId } from './refinement.ts'
 export type SealedWeapon = Extract<WeaponId, 'flame' | 'nailer' | 'mortar' | 'lantern' | 'censer'>
 export type SealedPower = Extract<SurvivorPowerId, 'ravens' | 'hands' | 'totem' | 'hexes' | 'bell'>
 export type SealedPassive = 'cornered' | 'splinters' | 'hourglass' | 'tooth' | 'momentum'
-export type SealedCard = SealedWeapon | SealedPower | SealedPassive | AutoRelic | TerrainId | Omen
+export type SealedCard = SealedWeapon | SealedPower | SealedPassive | AutoRelic | TerrainId | Omen | ExpeditionPerk
 
 export const SEALED_MANUALS: (CardDefinition & { id: SealedWeapon })[] = [
   {
@@ -136,6 +137,7 @@ export const SEALED: readonly (CardDefinition & { id: SealedCard })[] = [
   ...WILD_POWERS,
   ...SEALED_PASSIVES,
   ...OMENS,
+  ...EXPEDITION_PERKS,
 ]
 export const SEALED_IDS = SEALED.map((c) => c.id)
 export const isSealed = (id: string): id is SealedCard => SEALED_IDS.some((k) => k === id)
@@ -145,6 +147,7 @@ export const isSealed = (id: string): id is SealedCard => SEALED_IDS.some((k) =>
 /** What a run counts towards the deeds. `chain` and `level` keep the best run, the rest add up. */
 export const TALLIES = [
   'bullets',
+  'cuts',
   'burned',
   'field',
   'dead',
@@ -200,6 +203,10 @@ export const DEEDS: readonly Deed[] = [
   { card: 'wildspark', count: 'bullets', goal: 420, text: 'Fell 420 foes with guns' },
   { card: 'crossbrand', count: 'powers', goal: 200, text: 'Fell 200 foes with automatic powers' },
   { card: 'galeheart', count: 'champions', goal: 11, text: 'Defeat 11 champions' },
+  { card: 'magnet-pill', count: 'coins', goal: 300, text: 'Gather 300 coins on expeditions' },
+  { card: 'blade-rush', count: 'cuts', goal: 120, text: 'Defeat 120 foes with the katana' },
+  { card: 'rapid-fire', count: 'bullets', goal: 260, text: 'Defeat 260 foes with ranged weapons' },
+  { card: 'heartseed', count: 'seconds', goal: 1200, text: 'Survive 20 minutes across runs' },
   { card: 'prismray', count: 'wardens', goal: 5, text: 'Defeat 5 Wardens' },
 ]
 export const deedFor = (card: string) => DEEDS.find((d) => d.card === card)

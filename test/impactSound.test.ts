@@ -156,3 +156,28 @@ test('a Brass Blunderbuss salvo shares one low contact without muting a later pi
   assert.equal(hits.length, 2)
   assert.ok(hits[0] < hits[1])
 })
+
+test('one pitched reply per electric volley, capped magnet and distinct hammer accents', () => {
+  const { game, hits } = harness()
+  const heard: {key: string; rate: number; voices: number}[] = []
+  game['assets']!.effect = (key, _volume, _gap, _vary, extra) => {
+    heard.push({key, rate: extra?.rate ?? 0, voices: extra?.voices ?? 0})
+    return true
+  }
+  const link = (hop: number) => ({...event(pellet), source: 'round-arc', roundHop: hop, element: 'electric'} as CombatEvent)
+  game.play([link(1)])
+  game.play(Array.from({length: 32}, (_, i) => link(i % 4 + 1)))
+  assert.deepEqual(heard.map(a => a.key), ['electric', 'electric'])
+  assert.ok(heard[0].rate < heard[1].rate)
+  assert.equal(heard[1].voices, 2)
+  assert.equal(hits.length, 0)
+  game.play([{...event(pistol),type:'magnet'}])
+  assert.equal(heard.at(-1)?.voices, 1)
+  game.impact('build')
+  game.impact('build', .25)
+  game.impact('build', 1)
+  assert.ok(heard[3].rate < heard[4].rate && heard[4].rate < heard[5].rate)
+  game['levels'].effects = 0
+  game.play([link(4), {...event(pistol),type:'magnet'}])
+  assert.equal(heard.length, 6)
+})

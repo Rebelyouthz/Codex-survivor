@@ -286,6 +286,8 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
     )()
   }
   if (e.source === 'stone') return electrocuted()
+  if (e.source === 'round-arc')
+    return plan('conducted', { shock: span(.53, .84), stand: span(.21, .46), char: .24, forward: span(.5, 1.1), spin: lean * .43 })
   // An open wound finishes what the blow began: no force, only legs that give way.
   if (e.source === 'bleed')
     return pick(

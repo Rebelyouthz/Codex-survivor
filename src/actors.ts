@@ -994,6 +994,7 @@ export class Actors {
   }
   private tickBudget = 0
   private strikes = 0
+  private readonly linkedRounds = new Set<number>()
   private readonly matrix = new THREE.Matrix4()
   private readonly modelPosition = new THREE.Vector3()
   private readonly modelScale = new THREE.Vector3()
@@ -2439,6 +2440,14 @@ export class Actors {
       if (p) event = { ...event, x: p.x, y: p.z, z: p.y, zone: 'leg' }
     }
     if (!killed && event.bug && event.lostWing) this.flies.fell(event)
+    const arc = event.source === 'round-arc'
+    // Overlapping pellets conduct independently but share one visible link per target per tick.
+    if (arc && !killed && event.roundSpan !== undefined && event.targetId !== undefined &&
+      this.linkedRounds.size < Math.max(4, Math.round(10 * this.effects.density)) && !this.linkedRounds.has(event.targetId)) {
+      this.linkedRounds.add(event.targetId)
+      this.poolFx('arc', event.x, event.y, event.z, event.dx, event.dy, event.roundRise ?? 0, .145, event.roundSpan, ROUND_ARC).soft = true
+      this.flare.spot('star', event.x, event.y, event.z, .26, .085, ROUND_ARC, .42)
+    }
     if (event.gilded) return this.gild(event, killed)
     if (!killed && event.denizen) event = this.bestiary.hit(event, false, this.effects.blood)
     // Fire and foul water work many times a second: a lick of flame, a flinch, nothing more.
@@ -2449,11 +2458,11 @@ export class Actors {
     const living = body
       ? SPECIES[body].inside !== 'bone'
       : !!event.bug || !!event.hunter || weaverEvent(event) || event.enemyKind === 'grunt' || event.enemyKind === 'shooter'
-    const direct = !event.powerId && event.source !== 'level' && event.source !== 'counter' && event.source !== 'pet'
+    const direct = !arc && !event.powerId && event.source !== 'level' && event.source !== 'counter' && event.source !== 'pet'
     const solar = direct && event.weapon === 'sun'
     const storm = direct && event.weapon === 'storm'
     const current = electricRound(event)
-    const chain = event.powerId === 'lightning' || event.powerId === 'shock'
+    const chain = arc || event.powerId === 'lightning' || event.powerId === 'shock'
     const elemental = current || (direct && !solar && event.weapon !== 'katana' && (event.element === 'ice' || event.element === 'fire'))
     const ballistic = !solar && !storm && direct && !UNBORED.has(event.weapon)
     const profile = direct ? signature(event.weapon) : undefined
@@ -2622,6 +2631,8 @@ export class Actors {
       }
     }
 
+    // Arcs are not new gunshots. Show a reaction but no second puncture or spray.
+    if (arc) return
     if (this.effects.blood > 0) {
       const tone = event.bug ? FLY_ICHOR : this.sap(event.enemyKind, this.creatures.bodyIn(event), event.hunter)
       if (tone) {
@@ -3360,6 +3371,7 @@ export class Actors {
     this.seenTick = sim.tick
     this.tickBudget = Math.round(69 * this.effects.density)
     this.strikes = 0
+    if (this.linkedRounds.size) this.linkedRounds.clear()
     this.surfaceBudget = coarsePointer ? 1 : 2
     this.gore.budget = this.effects.blood > 0 ? Math.round(12 * this.effects.density) : 0
     for (const event of sim.events) {
@@ -3454,6 +3466,9 @@ export class Actors {
               GOLD,
             )
           }
+          break
+        case 'magnet':
+          this.poolFx('ring', event.x, event.y, .16, 0, 0, 0, .32, event.power, WATER).soft = true
           break
         case 'surge':
           this.light.position.set(event.x, 2, event.y)
@@ -5984,7 +5999,7 @@ export class Actors {
         }
         case 'arc': {
           const { x, y, z, dx, dy, scale, rotation, color } = effect
-          this.drawArc(x, y, z, dx, dy, scale, rotation, strokePower(lifetime), color)
+          this.drawArc(x, y, z, dx, dy, scale, rotation, strokePower(lifetime), color, effect.dz, effect.soft)
           break
         }
         case 'ice-gate': {

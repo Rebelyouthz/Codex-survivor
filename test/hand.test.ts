@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { CARDS, CombatSim, type CardChoice } from '../src/combat.ts'
 import { worth } from '../src/deal.ts'
 import { cardMetric } from '../src/presentation.ts'
-import { handLines, rankTable } from '../src/tablet.ts'
+import { handLines, pathEffect, rankTable } from '../src/tablet.ts'
 
 test('hand comparison keeps units, showing the new value alone when a change is too long', () => {
   assert.deepEqual(handLines('33.91 damage · 2.77 m', '42.04 damage · 3.09 m · 4.33 s'), [
@@ -60,4 +60,12 @@ test('the tuned preview matches the selected weapon path without committing the 
   assert.equal(read(true), numbers[1]!.split(' ')[0])
   assert.equal(run.allocation(card.id).force, 0)
   assert.equal(run.pathRank(card.id, 'focus'), 0)
+})
+
+test('a trade-off keeps both its recovery and its movement cost separate and readable', () => {
+  assert.equal(pathEffect('+1 HP/s · −5% move speed'),
+    '<b class="better">+1 HP/s</b> · <b class="worse">−5% move speed</b>')
+  assert.equal(pathEffect('1.2 → 0.9 s reload · -5% walk speed'),
+    '1.2 <b class="better">→ 0.9</b> s reload · <b class="worse">-5% walk speed</b>')
+  assert.equal(pathEffect('1 hit < 5 s'), '1 hit &lt; 5 s')
 })

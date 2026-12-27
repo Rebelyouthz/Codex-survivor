@@ -1,3 +1,4 @@
+import { canJump, JUMP_METRES, JUMP_CARRY } from './electric.ts'
 import { isFieldWeapon } from './fieldWeapons.ts'
 import { MAX_PASSES, remainingEnergy } from './penetration.ts'
 import { fan, cuts } from './choke.ts'
@@ -74,6 +75,9 @@ export function sunKit(kit: CombatOptions) {
           : ammo === 'fire' || ammo === 'ice' || ammo === 'poison' || ammo === 'electric'
             ? ammo
             : 'physical'
+  // Giza carries the weapon bench loadout, not run-card ranks. A cartridge
+  // conducts once to its nearest neighbour instead of splashing the room.
+  const jump = element === 'electric' && canJump(gun) ? JUMP_CARRY : 0
   const spread = spec.pellets > 1
   const die = gun === 'shotgun' ? (kit.shotChoke ?? 'echo') : 'echo'
   const pattern = fan(spec.pellets, die)
@@ -92,6 +96,7 @@ export function sunKit(kit: CombatOptions) {
     Math.min(61, Math.max(41, (0.55 * spec.damage * spec.pellets) / spec.cadence)) * spec.cadence * bonus(gun)
   return {
     gun,
+    jump,
     round: loaded ?? 'standard',
     period,
     element,
@@ -109,7 +114,7 @@ export function sunKit(kit: CombatOptions) {
     },
     secondary(distance: number, dot: number, fromFirst: number) {
       if (gun === 'rocket' || gun === 'mortar') return fromFirst < 3.6 ? 0.8 - fromFirst * 0.15 : 0
-      if (element === 'electric' && fromFirst < 4.2) return 0.43
+      if (!jump && element === 'electric' && fromFirst < JUMP_METRES) return 0.43
       if (spread && distance < 8 && dot > Math.cos(spec.spread * width)) return 0.44
       if (!field && (gun === 'rifle' || gun === 'prism' || ammo === 'armor') && dot > 0.996) return 0.68
       return 0
@@ -126,12 +131,14 @@ export function sunDeath(
   boss: boolean,
   distance: number,
   seed: number,
+  conducted = false,
 ) {
   const side = Math.sin(dir - heading)
   const zone = boss || combo === 3 ? 'head' : weapon === 'katana' ? (combo === 2 ? 'leg' : 'arm') : 'core'
   return planDemise(
     {
       type: 'kill',
+      source: conducted ? 'round-arc' : undefined,
       targetId: seed,
       x: 0,
       y: 0,

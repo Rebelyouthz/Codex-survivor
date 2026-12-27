@@ -286,7 +286,7 @@ export const AMMUNITION = {
   ice: { label: 'Ice', description: 'Slows targets on hit.' },
   fire: { label: 'Fire', description: 'Ignites targets on hit.' },
   poison: { label: 'Poison', description: 'Deals damage over time.' },
-  electric: { label: 'Electric', description: 'Charges hits with electricity.' },
+  electric: { label: 'Electric', description: 'Jumps to 1 foe within 4.2 m. −10% per jump. Electric Rounds grants up to 4 jumps.' },
 } satisfies Partial<Record<AmmoId, { label: string; description: string }>>
 type SelectableAmmo = keyof typeof AMMUNITION
 

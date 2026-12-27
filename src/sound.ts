@@ -321,12 +321,19 @@ export class GameSound {
   play(events: readonly CombatEvent[]): void {
     if (!this.enabled || !this.context || !this.output || this.context.state !== 'running') return
     let lastRune: CombatEvent | undefined, impact: CombatEvent | undefined
+    let links = 0
     let contactTime: number | undefined
     let best = 0
     // Resolve pellet clouds and area attacks once. Keep the independent creature reactions below.
     for (const event of events) {
       if (event.type === 'pickup' && event.message === 'xp') lastRune = event
       if (event.type !== 'hit' || !this.levels.effects) continue
+      // All the links of a round arrive in one step. A shotgun can send
+      // dozens of them. One rising answer leaves the initial impact clear.
+      if (event.source === 'round-arc') {
+        links = Math.max(links, event.roundHop ?? 1)
+        continue
+      }
       contactTime ??= this.context.currentTime
       const strength = this.thud.priority(event, contactTime)
       if (strength > best || (strength === best && best && event.zone === 'head')) {
@@ -335,7 +342,15 @@ export class GameSound {
       }
     }
     const contact = impact && this.thud.play(this.context, this.output, impact, contactTime)
+    if (links && !this.assets?.effect('electric', .26, .092, false, {
+      group: 'round-chain', voices: 2, delay: .024, rate: .82 + .11 * Math.min(4, links),
+    })) this.noise('round-chain', 1290 + 300 * links, .115, .16)
     for (const event of events) {
+      if (event.type === 'magnet') {
+        if (this.levels.effects && !this.assets?.effect('rift', .24, .45, false,
+          { group: 'magnet', voices: 1, rate: 1.55 })) this.tone('magnet', 360, 870, .18, .09, 'sine')
+        continue
+      }
       if (event.type === 'pickup' && event.message === 'xp') {
         if (event === lastRune) this.drop.play(this.context, this.output, event.xpFill ?? 0)
         continue

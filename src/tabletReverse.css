@@ -1,69 +1,341 @@
-/* A blurred modal backdrop would hide the face as it turns away. Darken the
-   hand only after the face has left it, and uncover it on the return turn. */
+/* Only the physical tablet turns. Supporting controls are outside its hinge,
+   so even an expanded rank table cannot change the shape of the card. */
+dialog.refine.tablet-info[open] {
+  --edge-x: max(8px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --edge-y: max(8px, env(safe-area-inset-top), env(safe-area-inset-bottom));
+  --available: calc(100dvh - 2 * var(--edge-y));
+  --rarity: var(--tone);
+  display: grid;
+  grid-template: auto minmax(0, auto) auto / minmax(0, 1fr);
+  width: min(680px, 100vw - 2 * var(--edge-x));
+  max-width: none;
+  height: var(--available);
+  max-height: var(--available);
+  align-content: center;
+  overflow: hidden;
+  margin: auto;
+  padding: 0;
+  gap: 7px;
+  color: #fff3da;
+  background: none;
+  border: none;
+  box-shadow: none;
+  text-align: left;
+}
 dialog.refine.tablet-info::backdrop {
   backdrop-filter: none;
-  background-color: #010809e8;
+  background: #02080bf7;
+}
+.tablet-info .tablet-overview {
+  container: tablet / size;
+  position: relative;
+  place-self: center;
+  aspect-ratio: var(--ratio);
+  width: min(100%, var(--width), var(--available) * .42 * var(--ratio));
+  isolation: isolate;
+}
+/* Same mask, atlas, metal studs and compass. Reflect the tablet horizontally,
+   including the tall variant rotated by the face stylesheet. Never mirror type. */
+.tablet-overview .reverse-skin { position: absolute; inset: 0; transform: scaleX(-1) }
+.tablet-overview .inlay-art .card-portrait { transform: translate(-50%,-50%) scaleX(-1) }
+.tablet-overview .tablet-socket::after { opacity: .43 }
+.tablet-overview .reverse-effect {
+  position: absolute;
+  inset: 20% 39% 25% 15%;
+  display: grid;
+  align-content: center;
+  text-align: center;
+  font: 600 min(5cqw, 11cqh)/1.07 var(--display);
+  text-wrap: balance;
+  color: white;
+}
+.reverse-effect > strong { color: #ffe3a2 }
+.tablet-info .reverse-effect > span { color: white }
+.tablet-info .path-list {
+  position: absolute;
+  inset: 21% 16.5% 27%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(44px, 1fr);
+  counter-reset: path;
+  gap: 3px;
+  align-content: center;
+}
+dialog.refine.tablet-info .path-list .route-pick {
+  --light: color-mix(in srgb, var(--ink) 46%, #ffe1aa);
+  display: flex;
+  grid-column: auto;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  position: relative;
+  padding: 1px 5px;
+  counter-increment: path;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  color: #fff4d6;
+  font: 600 clamp(14px, 4.1cqw, 22px)/1.04 var(--display);
+  letter-spacing: 0;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  border: 1px solid color-mix(in srgb, var(--light) 50%, #18151a);
+  border-radius: 6px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ink) 18%, #0d161c), #0c1019e8);
+  animation: none;
+  touch-action: manipulation;
+}
+dialog.refine.tablet-info .route-pick b { min-width: 0; font: inherit; color: inherit; position: static }
+dialog.refine.tablet-info .path-list .route-pick[aria-pressed=true] {
+  border-color: #ffe0a4;
+  color: #fffce5;
+  background: linear-gradient(125deg,#704323,#332015);
+  box-shadow: inset 0 0 0 2px #1f120d, inset 0 0 12px #ffd07599;
+}
+.tablet-info .path-symbol { flex: none; display: grid; place-items: center; color: var(--ink) }
+dialog.refine.tablet-info .path-symbol svg { width: 23px; height: 23px }
+.tablet-info .path-symbol::after, .tablet-info .route-row label::before {
+  content: counter(path, upper-roman);
+  color: color-mix(in srgb, var(--ink) 70%, #fff4ca);
+  font: 600 14px/1 var(--display);
+}
+@container tablet (aspect-ratio >= 1.2) {
+  dialog.refine.tablet-info .route-pick:first-child { border-top-left-radius: 24px }
+  dialog.refine.tablet-info .route-pick:nth-child(2) { border-top-right-radius: 24px }
+  dialog.refine.tablet-info .route-pick:nth-child(3) { border-bottom-left-radius: 24px }
+  dialog.refine.tablet-info .route-pick:nth-child(4) { border-bottom-right-radius: 24px }
+}
+@container tablet (aspect-ratio >= 1.2) and (height < 160px) {
+  .tablet-info .path-list { grid-template-columns: repeat(4,minmax(44px,1fr)); inset: 22% 16% 28%; justify-content: center }
+  dialog.refine.tablet-info .path-list .route-pick { border-radius: 8px }
+}
+@container tablet (aspect-ratio < 1.2) {
+  .tablet-info .path-list { grid-template-columns: minmax(0,1fr); inset: 16% 27% 16% 21% }
+  dialog.refine.tablet-info .path-list .route-pick { font-size: clamp(14px,6.4cqw,24px) }
+  .tablet-info .tablet-overview .reverse-effect { inset: 43% 24% 16% 19%; font-size: min(8cqw,5.25cqh) }
+}
+@container tablet (aspect-ratio < 1.2) and (height < 285px) {
+  .tablet-info .path-list { grid-template-columns: repeat(2,minmax(44px,1fr)); justify-content: center }
+}
+@container tablet ((aspect-ratio >= 1.2) and (height < 160px)) or ((aspect-ratio < 1.2) and (height < 285px)) {
+  dialog.refine.tablet-info .path-list .route-pick { flex-direction: column; gap: 1px; padding: 0 }
+  dialog.refine.tablet-info .path-list .route-pick b { display: none }
+}
+@container tablet ((width < 340px) and (height >= 160px) and (aspect-ratio >= 1.2)) or
+                  ((width < 215px) and (height >= 285px) and (aspect-ratio < 1.2)) {
+  dialog.refine.tablet-info .path-list .path-symbol svg { display: none }
+  dialog.refine.tablet-info .path-list .route-pick { flex-direction: column; gap: 1px }
+}
+dialog.refine.tablet-info .tablet-body {
+  padding: 10px clamp(8px, 2.8vw, 18px);
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-color: #a7804d transparent;
+  scrollbar-width: thin;
+  border-block: 1px solid #b3976275;
+  background: radial-gradient(ellipse at top, color-mix(in srgb, var(--tone) 12%, #0c151c), #071215 75%);
+}
+dialog.refine.tablet-info header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  margin-bottom: 5px;
+}
+.tablet-heading { flex: 1; min-width: 0 }
+dialog.refine.tablet-info .tablet-heading small {
+  display: block;
+  color: color-mix(in srgb, var(--tone) 72%, white);
+  font: 600 13px/1.1 var(--display);
+  text-transform: uppercase;
+  letter-spacing: .035em;
+}
+dialog.refine.tablet-info .tablet-heading h2 {
+  margin: 3px 0 0;
+  font: 700 clamp(21px, 3.2dvh, 29px)/1.04 var(--display);
+  color: #fff1cd;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.reverse-badge {
+  position: relative;
+  flex: none;
+  width: clamp(40px,6dvh,58px);
+  aspect-ratio: 1;
+  margin-right: 4px;
+  border-radius: 50%;
+  border: 2px ridge #e6bb6d;
+}
+dialog.refine.tablet-info header .type-crest {
+  position: absolute;
+  width: 50%;
+  right: -9%;
+  bottom: -3%;
+}
+.tablet-info .readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: white;
+  font: 600 clamp(17px,4.6vw,20px)/1.12 var(--display);
+  margin: 6px 0;
+}
+.tablet-info .readout > span { color: inherit }
+.tablet-info .readout b { white-space: nowrap }
+.tablet-info .path-head { display: flex; gap: 5px }
+.tablet-info .path-notes { display: grid; gap: 4px; counter-reset: path }
+.tablet-info .route-row { counter-increment: path; display: grid; grid-template-columns: minmax(0,1fr); gap: 5px }
+.tablet-info .path-notes[data-reserve] .route-row { grid-template-columns: minmax(0,1fr) 55px }
+dialog.tablet-info.editing-order .path-notes .route-row { grid-template-columns: minmax(0,1fr) 44px }
+dialog.refine.tablet-info:not(.editing-order) .route-row [data-first],
+dialog.refine.tablet-info.editing-order .route-row [data-exclude] { display: none }
+dialog.refine.tablet-info :is(.path-head,.route-row) button {
+  position: static; display: block; grid-column: auto; text-align: center;
+  font: 600 15px/1.1 var(--display);
+  padding: 2px 6px; width: auto; min-height: 44px; min-width: 44px;
+  border: 1px solid #927547; color: #ffdfa5; animation: none;
+  background: linear-gradient(#212e32,#0c1317); border-radius: 4px; margin: 0;
+}
+dialog.refine.tablet-info .route-row [data-exclude] {
+  color: #ffccac;
+  border-color: #995737;
+  background: linear-gradient(150deg,#37241c,#151315);
+}
+dialog.refine.tablet-info .route-row button[aria-pressed=true] {
+  background: linear-gradient(#5f4526,#352617); border-color: #eeca7e;
+}
+.tablet-info .route-row label {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 7px;
+  min-height: 44px;
+  cursor: pointer;
+  touch-action: manipulation;
+  padding: 6px 8px;
+  color: #fff3da;
+  font: 600 18px/1.04 var(--display);
+  overflow-wrap: anywhere;
+  border: 1px solid #a68e674d;
+  border-left: 3px solid var(--ink);
+  border-radius: 3px 7px 7px 3px;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--ink) 10%, #122025),#0b151a);
+}
+.tablet-info .route-row label::before {
+  text-align: center;
+  font-size: 17px;
+  padding-right: 5px;
+  border-right: 1px solid color-mix(in srgb, var(--ink) 38%, transparent);
+}
+.tablet-info .route-row label b { font-weight: 600 }
+.tablet-info .route-row label span { font: 500 17px/1.12 var(--display); color: #fff }
+.tablet-info .route-row label small { color: var(--ink); font: 600 12px var(--mono); letter-spacing: 0 }
+.tablet-info .route-row[data-selected=true] label {
+  border-color: #ffda8b;
+  background: linear-gradient(115deg,#53381c, #271d12);
+}
+.tablet-info .route-row[data-selected=true] label::before { color: #ffda8b }
+dialog.tablet-info .path-key { display: block; margin: 5px 0; font: 500 15px/1.1 var(--display); text-align: center; color: #f0d7a8; letter-spacing: 0 }
+.tablet-info .grade-perks { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 7px }
+.tablet-info .grade-perks span {
+  font: 600 15px/1.2 var(--display);
+  padding: 3px 6px;
+  color: #98f2c3;
+  background: #8ad2b512;
+  border-left: 2px solid var(--tone);
+}
+dialog.tablet-info p.card-explanation { font: 400 14px/1.35 var(--sans); margin: 6px 0 }
+dialog.tablet-info .advanced > summary { text-align: center }
+.tablet-info details { border-top: 1px solid #edcd882e; margin-top: 5px }
+.tablet-info summary {
+  min-height: 44px;
+  line-height: 1.25;
+  padding: 12px 0;
+  color: #f7d198;
+  cursor: pointer;
+}
+.tablet-info .facts {
+  display: grid;
+  grid-template-columns: 29% minmax(0, 1fr);
+  gap: 6px;
+  padding: 10px 0;
+  border-top: 1px solid #ffe4ae24;
+  font: 500 15px/1.35 var(--sans);
+  overflow-wrap: anywhere;
+}
+.tablet-info .facts b { color: var(--tone) }
+.tablet-info .facts span { color: #dce8df }
+dialog.refine.tablet-info footer {
+  display: flex;
+  gap: 7px;
+}
+dialog.refine.tablet-info footer button {
+  display: block;
+  flex: 1;
+  margin: 0;
+  min-height: 50px;
+  text-align: center;
+  padding: 4px;
+  font: 600 15px/1.12 var(--sans);
+  border-radius: 5px;
+  color: #fff4d7;
+  border: 1px solid #bca97f;
+  background: #17151a;
+  animation: none;
+}
+dialog.refine.tablet-info footer [value=take] {
+  flex: 2;
+  background: linear-gradient(#ffe3a9,#d4ad70);
+  color: #20160a;
+}
+dialog.refine.tablet-info footer [value=take]:disabled {
+  opacity: 1;
+  background: #18272a;
+  color: #c1ccc6;
+  border-color: #445556;
+}
+dialog.refine.tablet-info footer [value=take] span {
+  display: block;
+  color: #412805;
+  font: 600 14px/1.1 var(--display);
+  overflow-wrap: anywhere;
+}
+@media (orientation: landscape) and (min-width: 550px) {
+  dialog.refine.tablet-info[open] {
+    grid-template: minmax(0, auto) 50px / minmax(0, 43fr) minmax(0, 57fr);
+    gap: 7px 12px;
+    width: min(1116px, 100vw - 2 * var(--edge-x));
+  }
+  .tablet-info .tablet-overview {
+    grid-area: 1 / 1 / 3;
+    width: min(100%, var(--width), var(--available) * var(--ratio));
+  }
+  .tablet-info :is(.tablet-body,footer) { grid-column: 2 }
+}
+@media (max-height: 699px) {
+  dialog.refine.tablet-info .tablet-body { padding: 5px 8px }
+  .tablet-info .route-row label { padding: 3px 6px; font-size: 16px }
+  .tablet-info .route-row label span { font-size: 16px }
+  .tablet-info .readout { margin: 4px 0; font-size: 17px }
+  dialog.refine.tablet-info footer button { min-height: 44px }
+}
+@media (max-width: 360px), (max-height: 350px) {
+  .tablet-info .reverse-badge { display: none }
+  dialog.refine.tablet-info .tablet-heading small { font-size: 11px }
+  dialog.refine.tablet-info .tablet-heading h2 { font-size: 20px }
+  dialog.refine.tablet-info footer button { font-size: 14px }
 }
 @media (prefers-reduced-motion: no-preference) {
   dialog.refine.tablet-info::backdrop { transition: background-color 155ms ease-out }
   dialog.refine.tablet-info.turning::backdrop { background-color: transparent }
-}
-
-/* Keep each comparison and its unit together even if the second stat wraps. */
-dialog.tablet-info .readout {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 14px;
-}
-dialog.tablet-info .readout > span { color: inherit }
-dialog.tablet-info .readout b { white-space: nowrap }
-dialog.refine.tablet-info .path-head h3 { font-size: 20px }
-dialog.refine.tablet-info .path-head button[data-edit] { padding-inline: 8px }
-
-@media (max-height: 699px) {
-  dialog.refine.tablet-info .tablet-overview header {
-    margin-bottom: 5px;
-    padding-block: 0 4px;
+  dialog.refine.tablet-info :is(.tablet-body,footer) { transition: opacity 155ms ease-out }
+  dialog.refine.tablet-info.turning :is(.tablet-body,footer) { opacity: 0; pointer-events: none }
+  dialog.refine.tablet-info .path-list .route-pick.dealt { animation: path-dealt 260ms ease-out }
+  @keyframes path-dealt {
+    from { opacity: .15; transform: perspective(520px) rotateX(-77deg) }
   }
-  dialog.refine.tablet-info .tablet-heading h2 {
-    margin-block: 1px;
-    font-size: 21px;
-  }
-  dialog.refine.tablet-info .tablet-heading small { font-size: 12px }
-  dialog.refine.tablet-info .readout { font-size: 17px }
-  dialog.refine.tablet-info .path-head { margin: 3px 0 }
-  dialog.refine.tablet-info .path-list { gap: 3px }
-  dialog.refine.tablet-info .path-list .route-row .route-pick {
-    font-size: 17px;
-    min-height: 44px;
-    padding: 3px 7px;
-  }
-  dialog.refine.tablet-info .path-list .route-row .route-pick span { margin-top: 0 }
-}
-
-/* In a short single column, place the actionable rows before the flavour
-   text and bonus list. Keep the numbers and replacement warnings above them. */
-@media (orientation: portrait) and (max-height: 699px), (max-width: 549px) and (orientation: landscape) {
-  dialog.tablet-info[data-paths] .tablet-body {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-  }
-  dialog.tablet-info[data-paths] :is(.tablet-overview,section) { display: contents }
-  dialog.tablet-info[data-paths] :is(.card-explanation,.grade-perks) { order: 1; text-align: left }
-  dialog.tablet-info[data-paths] .advanced { order: 2; margin-top: 6px }
-  dialog.tablet-info[data-paths] .readout { color: white; text-align: left; padding-inline: 5px }
-}
-
-
-@media (max-height: 540px) {
-  dialog.tablet-info .tablet-heading {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    column-gap: 8px;
-  }
-  dialog.tablet-info .tablet-heading small { width: 100% }
-  dialog.refine.tablet-info .tablet-heading span { font-size: 13px }
-  dialog.refine.tablet-info .tablet-body .path-head { margin: 0 0 3px }
 }

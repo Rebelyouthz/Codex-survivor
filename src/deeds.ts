@@ -101,17 +101,18 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, style = '', text = 
 }
 
 function deedItem({ deed, won, part }: Entry, state: ProgressionState) {
-  const card = deckCard(deed.card)!
-  const rarity = state.vault.find((c) => c.id === deed.card)?.rarity ?? card.rarity
+  const card = won ? deckCard(deed.card) : undefined
+  const rarity = state.vault.find((c) => c.id === deed.card)?.rarity ?? card?.rarity
   const item = make('li', won ? 'won' : 'shut')
-  item.dataset.rarity = rarity.toLowerCase()
+  if (rarity) item.dataset.rarity = rarity.toLowerCase()
   const details = make('details')
   const summary = make('summary')
   const art = make('i', 'seal-art')
   art.setAttribute('aria-hidden', 'true')
-  art.innerHTML = lootIcon(deed.card)
+  art.innerHTML = lootIcon(won ? deed.card : 'lock')
   const info = make('span', 'seal-info')
-  info.append(make('small', '', family(deed.card) + ' · ' + rarity), make('b', '', card.title))
+  info.append(make('small', '', card ? family(deed.card) + ' · ' + rarity : 'Unopened seal'),
+    make('b', '', card?.title ?? 'Undiscovered'))
   const goal = make('span', 'seal-goal')
   goal.append(make('span', '', deed.text))
   if (won) {
@@ -129,7 +130,7 @@ function deedItem({ deed, won, part }: Entry, state: ProgressionState) {
     if (have === deed.goal) goal.append(make('span', 'seal-ready', 'Advance this goal in a run to claim the card.'))
   }
   summary.append(art, info, goal)
-  details.append(summary, make('p', '', card.description))
+  details.append(summary, make('p', '', card?.description ?? 'Complete this goal to reveal the card and add it to future draws.'))
   details.ontoggle = () => {
     if (details.open && details.isConnected) details.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
