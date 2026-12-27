@@ -1,6 +1,5 @@
 """Isolated browser regression suite. Requires Chromium, Python Playwright, and installed npm dependencies."""
 from playwright.sync_api import sync_playwright
-from pathlib import Path
 import subprocess
 js=subprocess.check_output(['node_modules/.bin/esbuild','src/session.ts','--bundle','--global-name=GameSave']).decode()
 with sync_playwright() as p:
@@ -26,11 +25,55 @@ with sync_playwright() as p:
   assert z.evaluate("s.behind()")
   assert page().evaluate("s.snapshot.mark") == 3
   if mode=='abort':
+   # A synchronous put exception must settle flush, leave the last revision
+   # intact and let the next retry through without a page-level exception.
+   errors=[]
+   a.on('pageerror',lambda e: errors.append(str(e)))
+   assert a.evaluate('''async()=>{
+    const orig=IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put=()=>{throw new DOMException('Write denied','QuotaExceededError')}
+    try {
+     s.save({mark:4})
+     const ok=await Promise.race([s.flush(),new Promise((_,reject)=>setTimeout(()=>reject(Error('hung save')),5000))])
+     return !ok && s.status==='unsaved' && issues.includes('unsaved')
+    } finally {IDBObjectStore.prototype.put=orig}
+   }''')
+   assert page().evaluate('s.snapshot.mark')==3
+   assert a.evaluate('s.retry()')
+   assert page().evaluate('s.snapshot.mark')==4
+   assert not errors,errors
    a.evaluate("""()=>{let orig=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(...v){let r=orig.apply(this,v);r.onsuccess=()=>this.transaction.abort();return r}}""")
    assert a.evaluate("s.writeReset().then(()=>false,()=>true)")
-   assert page().evaluate("s.snapshot.mark")==3
+   assert page().evaluate("s.snapshot.mark")==4
   else:
-   assert a.evaluate("async()=>{s.save({mark:4});await s.writeReset();return s.retry()}")
+   # Unlike z, this tab loaded the very profile about to be reset.
+   old=page()
+   assert old.evaluate('s.snapshot.mark')==3
+   if mode=='both':
+    # Hold a reset in flight until an old tab has queued its save behind it.
+    assert a.evaluate("()=>{s.save({mark:4});return s.flush()}")
+    old=page()
+    assert old.evaluate('s.snapshot.mark')==4
+    a.evaluate("""()=>new Promise(ready=>{
+      navigator.locks.request('noll.profile',()=>new Promise(resolve=>{
+        window.release=resolve; ready()
+      }))
+    })""")
+    a.evaluate("""()=>{window.reset=s.writeReset()}""")
+    a.wait_for_function("""async()=> (await navigator.locks.query()).pending.filter(l=>l.name==='noll.profile').length===1""",timeout=5000)
+    old.evaluate("()=>{s.save({mark:56})}")
+    a.wait_for_function("""async()=> (await navigator.locks.query()).pending.filter(l=>l.name==='noll.profile').length===2""",timeout=5000)
+    a.evaluate("()=>{s.save({mark:55});release()}")
+    a.evaluate("reset")
+    assert not a.evaluate("s.flush()")
+    assert not old.evaluate("s.flush()")
+   else:
+    assert a.evaluate("async()=>{s.save({mark:4});await s.writeReset();return s.retry()}")
+   for late in (old,a):
+    assert late.evaluate('''async()=>{
+     s.save({mark:55})
+     return !(await s.flush()) && !(await s.retry()) && s.status==='stale'
+    }''')
    for _ in range(2):
     k=page().evaluate("s.snapshot")
     assert k['revision']==5 and 'mark' not in k,k

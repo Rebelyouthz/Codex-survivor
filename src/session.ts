@@ -187,6 +187,7 @@ export async function connectProfile(trouble: (kind: SaveTrouble) => void) {
   let stale = false
   let latest: unknown
   let resetting = false
+  let retired = false
   let pending = Promise.resolve(true)
   let issued = 0
   let status: 'pending' | 'saved' | SaveTrouble = 'saved'
@@ -220,8 +221,10 @@ export async function connectProfile(trouble: (kind: SaveTrouble) => void) {
       const tx = database.transaction('profile', 'readwrite')
       const store = tx.objectStore('profile')
       const read = store.get('primary')
+      let verified = false
       tx.onabort = () => resolve(false)
       tx.oncomplete = () => {
+        if (!verified) return resolve(false)
         known = value
         resolve(true)
       }
@@ -232,10 +235,17 @@ export async function connectProfile(trouble: (kind: SaveTrouble) => void) {
           tx.abort()
           return
         }
-        store.put(value, 'primary')
-        const check = store.get('primary')
-        check.onsuccess = () => {
-          if (behind() || check.result?.writer !== writer || check.result?.revision !== value.revision) tx.abort()
+        // This callback runs after the Promise executor. Synchronous denials
+        // here (e.g. DataCloneError) must take the same retry path as aborts.
+        try {
+          store.put(value, 'primary')
+          const check = store.get('primary')
+          check.onsuccess = () => {
+            verified = !behind() && check.result?.writer === writer && check.result?.revision === value.revision
+            if (!verified) tx.abort()
+          }
+        } catch {
+          tx.abort()
         }
       }
     })
@@ -268,7 +278,20 @@ export async function connectProfile(trouble: (kind: SaveTrouble) => void) {
     return pending
   }
   function save(state: unknown) {
-    if (resetting) throw new Error('Reset in progress')
+    // A verified reset owns the newest stamp, but the live game still
+    // references the old inventory until reload. Retire this writer too.
+    if (retired) {
+      stale = true
+      pending = Promise.resolve(false)
+      return
+    }
+    if (resetting) {
+      // A late gameplay callback must not escape the frame as an exception.
+      // Keep its state for retry only if the reset itself fails.
+      latest = state
+      pending = pending.then(() => false)
+      return
+    }
     latest = state
     void enqueue(state)
   }
@@ -287,10 +310,11 @@ export async function connectProfile(trouble: (kind: SaveTrouble) => void) {
       return pending
     },
     async writeReset() {
-      if (resetting || behind()) throw new Error('Profile changed or reset pending')
+      if (retired || resetting || behind()) throw new Error('Profile changed or reset pending')
       resetting = true
       try {
         if (!(await enqueue({}, true))) throw new Error('Profile reset could not be verified')
+        retired = true
         latest = undefined
       } finally {
         resetting = false

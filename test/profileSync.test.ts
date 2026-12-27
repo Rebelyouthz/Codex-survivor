@@ -179,3 +179,48 @@ test('a failed expedition retry reuses one receipt and pays exactly once', async
   assert.equal(profile.state.echoes, 1)
   assert.equal(profile.finishRun(run), false)
 })
+
+test('verified reset also retires its own in-memory writer until the reload finishes', async () => {
+  const { items } = browser()
+  const a = await tab()
+  a.profile.remember('wake')
+  const old = a.profile.state
+  await a.storage.writeReset()
+  const reset = items.get('noll.profile')
+  a.storage.save(old)
+  assert.equal(await a.storage.flush(), false)
+  assert.equal(a.storage.status, 'stale')
+  assert.equal(await a.storage.retry(), false)
+  await assert.rejects(a.storage.writeReset())
+  assert.equal(items.get('noll.profile'), reset)
+  const fresh = await tab()
+  assert.deepEqual(fresh.profile.state.memories, [])
+  fresh.profile.remember('capsule')
+  assert.equal(await fresh.storage.flush(), true)
+  assert.deepEqual((await tab()).profile.state.memories, ['capsule'])
+})
+
+test('reset failure leaves the writer live and keeps the newest unsaved progress available for retry', async () => {
+  const { disk } = browser()
+  const a = await tab()
+  a.profile.remember('wake')
+  disk.full = true
+  a.profile.remember('stone')
+  await assert.rejects(a.storage.writeReset())
+  assert.equal(a.storage.status, 'unsaved')
+  disk.full = false
+  assert.equal(await a.storage.retry(), true)
+  assert.deepEqual((await tab()).profile.state.memories, ['wake','stone'])
+})
+
+test('a same-frame save during reset does not throw or queue an old snapshot after the reset', async () => {
+  const { items } = browser()
+  const a = await tab()
+  a.profile.remember('wake')
+  const resetting = a.storage.writeReset()
+  a.storage.save(a.profile.state)
+  await resetting
+  assert.equal(await a.storage.flush(), false)
+  assert.equal(await a.storage.retry(), false)
+  assert.deepEqual(Object.keys(JSON.parse(items.get('noll.profile')!)).sort(), ['revision', 'writer'])
+})
