@@ -1901,14 +1901,14 @@ export class World {
       [-9.3, 11.1],
       [-7.9, 21.6],
       // Frame the paths between houses. Keep the centre and the bridge sightline open.
-      [-10.03, -1.42],
+      [-11.26, -1.42],
       [-9.74, 2.55],
       [-4.34, 2.19],
-      [-4.3, -9.93],
-      [-6.52, 7.51],
+      [-4.39, -11.54],
+      [-7.76, 8.44],
       [-0.88, 10.2],
       [3.78, 10.73],
-      [7.28, 3.73],
+      [11.24, 3.73],
       [10.23, -3.49],
       [3.16, -10.16],
     ]
@@ -2224,7 +2224,7 @@ export class World {
         day: { value: 1 }, sun: { value: 0 }, time: { value: 0 },
         fall: { value: waterfall ? 1 : 0 }, brook: { value: kind === 'brook' ? 1 : 0 },
         impact: { value: new THREE.Vector2(FALL.x, FALL.z + FALL.reach) },
-        spans: { value: BRIDGES.map(x => new THREE.Vector2(x, deckWidth(x) / 2)) },
+        span: { value: new THREE.Vector2(BRIDGES[0], deckWidth(BRIDGES[0]) / 2) },
       },
       vertexShader: `
         varying vec2 uvSurface, surfaceXZ;
@@ -2236,7 +2236,7 @@ export class World {
       fragmentShader: `
         uniform float time;
         uniform float fall, brook;
-        uniform vec2 impact, spans[3];
+        uniform vec2 impact, span;
         uniform float day, sun;
         varying vec2 uvSurface, surfaceXZ;
         float grain(vec2 p) {
@@ -2280,9 +2280,7 @@ export class World {
             float edge = abs(uv.y*2.-1.);
             float lip = smoothstep(.49,1.,edge+.14*(drift-.5));
             float light = 1.-smoothstep(.12,1.08,abs(p.x-1.08-sun*.39+.68*(drift-.5)));
-            float shade = 1.;
-            for (int i=0; i<3; i++)
-              shade *= .46+.54*smoothstep(-.05,.34,abs(surfaceXZ.x-spans[i].x)-spans[i].y);
+            float shade = .46+.54*smoothstep(-.05,.34,abs(surfaceXZ.x-span.x)-span.y);
             water = mix(vec3(.026,.16,.19),vec3(.11,.42,.41),.52*drift+.4*glitter+.31*lip);
             water += vec3(.19,.35,.37)*rings*exp(-dist*1.37);
             water += vec3(1.,.84,.58)*light*day*pow(glitter,5.);

@@ -5,12 +5,12 @@ import { BRIDGES, SKILL_SPOT, SKILL_TREE, doorstep, keepOut } from '../src/campL
 import { BRANCHES } from '../src/talents.ts'
 import { WeaveTree, atWeave } from '../src/weaveTree.ts'
 
-test('the Memory Weave is reached across the broad bridge, apart from the clinic and Cabin', () => {
+test('the Memory Weave is reached across the broad bridge, apart from the smithy and mill', () => {
   assert.deepEqual(SKILL_TREE, { x: 2.02, z: -7.12 })
-  assert.deepEqual(SKILL_SPOT, { x: BRIDGES[1], y: -5.85, reach: 1.1 })
-  assert.ok(atWeave({ x: BRIDGES[1], y: -4.8 }))
-  assert.ok(!atWeave({ x: BRIDGES[1], y: -4.7 }))
-  for (const site of ['home', 'ripperdoc'] as const) {
+  assert.deepEqual({ ...SKILL_SPOT }, { x: BRIDGES[0], y: -5.85, reach: 1.1 })
+  assert.ok(atWeave({ x: BRIDGES[0], y: -4.8 }))
+  assert.ok(!atWeave({ x: BRIDGES[0], y: -4.7 }))
+  for (const site of ['forge', 'stash'] as const) {
     const [x, y] = doorstep(site)
     assert.ok(!atWeave({ x, y }))
   }

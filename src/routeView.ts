@@ -1,5 +1,5 @@
 import { BROOK, FALL, bankZ, deckWidth, deckLength } from './campBrook.ts'
-import { RELIQUARY, CAMP_PATHS, TRADE_POST, SPAWN, CAPSULE, MILL, BRIDGES } from './campLayout.ts'
+import { RELIQUARY, CAMP_PATHS, TRADE_POST, SPAWN, CAPSULE, MILL, BRIDGES, PLOTS } from './campLayout.ts'
 import { lamp } from './lanterns.ts'
 import { redKnot, KNOT_TIP } from './redKnot.ts'
 import { ReliquaryView } from './machineView.ts'
@@ -420,21 +420,117 @@ function trader() {
   return p.build('wandering-trader')
 }
 
+const hubHeight = 0.83
+// The north end of the horizontal shaft is mortised into the storage deck.
+// Measured along local +Z from the wheel, with the barn on the negative side.
+const millWall = PLOTS.stash.z + PLOTS.stash.depth / 2 - MILL.z
+
 function millWheel() {
-  const parts = new Props()
-  for (let i=0;i<24;i++) {
-    const a = i*tau/24, x = Math.cos(a), y = Math.sin(a)
-    for (const z of [-.23,.23]) {
-      parts.add('box',0x663618,.81*x,.81*y,z,.115,.23,.09,0,a)
-      if (i%3===0) parts.add('box',0x975835,.42*x,.42*y,z,.8,.082,.08,0,a)
-      if (i%2===0) parts.add('lamp',0xe8a451,.81*x,.81*y,z*1.23,.055,.055,.04,0,a)
-    }
-    if (i%2===0) parts.add('box',0x996543,.9*x,.9*y,0,.24,.055,.6,0,a)
+  const p = new Props()
+  const brass = 0xbf8a43
+  const collar = (z: number, diameter: number, length: number, color: number) =>
+    p.add('post', color, 0, 0, z, diameter, length, diameter, 0, 0, Math.PI / 2)
+
+  // A single rigid rotor. Eight facets of heartwood run right through the
+  // bearings. Their alternating grain makes the slow turn visible from above.
+  const back = millWall - 0.12, end = 0.38
+  for (let i = 0; i < 8; i++) {
+    const a = i * tau / 8
+    p.add('box', i % 2 ? 0x865132 : 0x99663e,
+      0.061 * Math.cos(a), 0.061 * Math.sin(a), (back + end) / 2, 0.122, 0.102, end - back, 0, a)
   }
-  parts.add('post',bronze,0,0,0,.26,1.3,.26,0,0,Math.PI/2)
-  const wheel = parts.build('mill-wheel')
-  wheel.position.set(MILL.x,.83,MILL.z)
+  collar(back, 0.33, 0.058, iron)
+  for (const z of [millWall + 0.29, -1.34, -0.84, -0.4]) {
+    collar(z, 0.34, 0.12, iron)
+    collar(z + 0.045, 0.36, 0.027, brass)
+  }
+  // Twin flanges of a timber pulley with iron staves between the cheeks.
+  for (const z of [-1.76, -1.56]) {
+    collar(z, 0.49, 0.06, 0x64371f)
+    collar(z + 0.03, 0.46, 0.024, bronze)
+  }
+  for (let i = 0; i < 10; i++) {
+    const a = i * tau / 10
+    p.add('box', iron, 0.17 * Math.cos(a), 0.17 * Math.sin(a), -1.66, 0.046, 0.06, 0.18, 0, a)
+  }
+
+  for (let i = 0; i < 24; i++) {
+    const a = i * tau / 24, x = Math.cos(a), y = Math.sin(a)
+    for (const side of [-1, 1]) {
+      const z = side * 0.23
+      p.add('box', i % 2 ? 0x663618 : 0x774425, 0.81 * x, 0.81 * y, z, 0.115, 0.218, 0.09, 0, a)
+      p.add('box', iron, 0.857 * x, 0.857 * y, side * 0.28, 0.042, 0.23, 0.026, 0, a)
+      if (i % 3 === 0) {
+        p.add('box', 0x975835, 0.46 * x, 0.46 * y, z, 0.72, 0.092, 0.08, 0, a)
+        p.add('box', brass, 0.68 * x, 0.68 * y, z, 0.063, 0.108, 0.099, 0, a)
+      }
+      if (i % 2 === 0) p.add('box', 0xe7a85a, 0.81 * x, 0.81 * y, side * 0.298, 0.056, 0.056, 0.05, 0, a)
+    }
+    if (i % 2 === 0) {
+      p.add('box', 0x996543, 0.9 * x, 0.9 * y, 0, 0.24, 0.055, 0.6, 0, a)
+      p.add('box', 0x553826, 1.006 * x, 1.006 * y, 0, 0.032, 0.068, 0.61, 0, a)
+    }
+  }
+  collar(0, 0.39, 0.57, 0x633822)
+  collar(0.295, 0.46, 0.064, iron)
+  collar(0.343, 0.37, 0.044, brass)
+  collar(0.387, 0.24, 0.056, dark)
+  p.add('box', brass, 0, 0, 0.42, 0.11, 0.11, 0.028, 0, Math.PI / 4)
+  const wheel = p.build('mill-wheel')
+  wheel.position.set(MILL.x, hubHeight, MILL.z)
   return wheel
+}
+
+function millDrive() {
+  const p = new Props()
+  // The river end is cantilevered. Both stone courses and the full weight
+  // of the bearing stay on the dry side, with room for the open barn door.
+  const pier = -1.1, sill = millWall + 0.11
+  for (let row = 0; row < 3; row++) {
+    const w = 0.88 - row * 0.055, seam = row % 2 ? -0.12 : 0.1
+    for (const side of [-1, 1]) {
+      const span = w / 2 - side * seam
+      p.add('box', [0x545754, 0x747466, 0x83796b][row], seam + side * span / 2,
+        0.032 + row * 0.13, pier, span - 0.012, 0.125, 0.39 - row * 0.028)
+    }
+  }
+  // Sill, paired stringers and knee braces below the exposed drive.
+  p.add('box', 0x553826, 0.09, 0.39, millWall, 0.63, 0.14, 0.43)
+  const span = pier - millWall
+  for (const side of [-1, 1]) {
+    const x = side * 0.177
+    p.add('box', 0x72442c, x, 0.445, millWall + span / 2, 0.101, 0.17, span + 0.35)
+    p.add('box', 0x9a7350, x, 0.532, millWall + span / 2, 0.11, 0.033, span + 0.39)
+    p.add('box', 0x714029, side * 0.269, 0.474, pier, 0.105, 0.34, 0.172, 0, side * 0.52)
+  }
+
+  for (const z of [sill, pier]) {
+    const wall = z === sill
+    const width = wall ? 0.62 : 0.82
+    const center = wall ? 0.09 : 0
+    p.add('box', 0x573321, center, 0.597, z, width, 0.134, 0.278)
+    // Brass bearing faces, secured with iron straps and square-headed nails.
+    p.add('box', iron, 0, hubHeight, z, 0.39, 0.35, 0.224)
+    p.add('box', bronze, 0, hubHeight, z, 0.343, 0.325, 0.27)
+    for (const side of [-1, 1]) {
+      const x = center + side * (width / 2 - 0.056)
+      p.add('box', iron, x, 0.597, z, 0.073, 0.148, 0.29)
+      p.add('box', 0xd4a15b, x, 0.597, z + 0.155, 0.044, 0.044, 0.024, 0, Math.PI / 4)
+    }
+  }
+  // The hood echoes the red gambrel. Its upright ties into the deck even
+  // during the first construction stage, before the facade exists.
+  p.add('box', 0x65412c, 0.308, 0.773, millWall, 0.14, 0.886, 0.22)
+  p.add('box', 0x744328, 0.088, 1.064, sill, 0.61, 0.123, 0.355)
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 3; i++)
+      p.add('box', i % 2 ? 0x7a3a2a : 0x984532, 0.097 + side * (0.065 + i * 0.108),
+        1.305 - i * 0.067, sill, 0.151, 0.054, 0.52, 0, -side * 0.56)
+  }
+  p.add('box', 0x49332b, 0.097, 1.356, sill, 0.077, 0.066, 0.55)
+  const frame = p.build('mill-drive')
+  frame.position.set(MILL.x, 0, MILL.z)
+  return frame
 }
 
 function wetSlate() {
@@ -446,41 +542,29 @@ function wetSlate() {
 function millBanks() {
   const p = new Props()
   // Thicker stringers and paired bronze studs flank the clear strip for the names.
-  for (const x of BRIDGES) {
-    const main = x === BRIDGES[1]
-    const w = deckWidth(x), length = deckLength(x)
-    const boards = main ? 14 : 12, step = length / boards
-    for (let i = 0; i < boards; i++) {
-      const z = MILL.z - length / 2 + (i + 0.5) * step
-      p.add('box', [0x996740, 0x865330, 0x99613a, 0x895934][i % 4], x, 0.045, z, w, 0.082, step - 0.008)
-      for (const side of [-1, 1]) {
-        p.add('post', bronze, x + side * (w / 2 - 0.19), 0.088, z, 0.048, 0.012, 0.048)
-      }
-    }
+  const x = BRIDGES[0]
+  const w = deckWidth(x), length = deckLength(x)
+  const boards = 14, step = length / boards
+  for (let i = 0; i < boards; i++) {
+    const z = MILL.z - length / 2 + (i + 0.5) * step
+    p.add('box', [0x996740, 0x865330, 0x99613a, 0x895934][i % 4], x, 0.045, z, w, 0.082, step - 0.008)
     for (const side of [-1, 1]) {
-      const px = x + (w / 2 - 0.054) * side
-      p.add('box', 0x54311f, px, 0.081, MILL.z, 0.094, 0.16, length)
-      if (main) {
-        p.add('box', 0x9e6335, px, 0.46, MILL.z, 0.082, 0.082, length - 0.32)
-        p.add('post', 0x472922, px, 0.31, MILL.z, 0.11, 0.42, 0.11)
-      }
-      for (const end of [-1, 1]) {
-        const z = MILL.z + end * (length / 2 - 0.16)
-        const top = main ? 0.63 : 0.42
-        p.add('post', 0x563320, px, top / 2, z, 0.158, top + 0.1, 0.158)
-        p.add('post', bronze, px, top, z, 0.176, 0.065, 0.176)
-        p.add('lamp', 0xffca70, px, top + 0.1, z, 0.096, 0.14, 0.096)
-        p.add('post', 0x513328, px, top + 0.18, z, 0.176, 0.044, 0.176)
-      }
+      p.add('post', bronze, x + side * (w / 2 - 0.19), 0.088, z, 0.048, 0.012, 0.048)
     }
   }
-  // Two fixed trestles carry the axle across the mill race.
   for (const side of [-1, 1]) {
-    const z = MILL.z + side * 0.53
-    for (const leg of [-1, 1])
-      p.add('box', 0x61442d, MILL.x + leg * 0.21, 0.38, z, 0.12, 1.06, 0.14, 0, leg * 0.45)
-    p.add('box', 0x955d3d, MILL.x, 0.71, z, 0.62, 0.105, 0.18)
-    p.add('box', bronze, MILL.x, 0.86, z, 0.29, 0.22, 0.135)
+    const px = x + (w / 2 - 0.054) * side
+    p.add('box', 0x54311f, px, 0.081, MILL.z, 0.094, 0.16, length)
+    p.add('box', 0x9e6335, px, 0.46, MILL.z, 0.082, 0.082, length - 0.32)
+    p.add('post', 0x472922, px, 0.31, MILL.z, 0.11, 0.42, 0.11)
+    for (const end of [-1, 1]) {
+      const z = MILL.z + end * (length / 2 - 0.16)
+      const top = 0.63
+      p.add('post', 0x563320, px, top / 2, z, 0.158, top + 0.1, 0.158)
+      p.add('post', bronze, px, top, z, 0.176, 0.065, 0.176)
+      p.add('lamp', 0xffca70, px, top + 0.1, z, 0.096, 0.14, 0.096)
+      p.add('post', 0x513328, px, top + 0.18, z, 0.176, 0.044, 0.176)
+    }
   }
   // Stacked slate surrounding a recessed spring. The spillway meets the top slab.
   const ledges = [
@@ -498,7 +582,7 @@ function millBanks() {
 
   for (let i = 0; i <= 63; i++) {
     const x = BROOK.west + i * (BROOK.east - BROOK.west) / 63
-    if (BRIDGES.some(b => Math.abs(x - b) < deckWidth(b) / 2 + 0.085)) continue
+    if (Math.abs(x - BRIDGES[0]) < w / 2 + 0.085) continue
     for (const side of [-1, 1]) {
       const z = bankZ(x, side)
       const size = 0.24 + 0.1 * Math.sin(i * 1.9 + side)
@@ -532,8 +616,9 @@ function millBanks() {
 export class CampView extends THREE.Group {
   private readonly keeper = trader()
   private readonly wheel = millWheel()
-  setBuildings(stages: Record<string,number>) {
-    this.wheel.visible = stages.forge >= 4
+  private readonly drive = millDrive()
+  setBuildings(stages: Record<string, number>) {
+    this.drive.visible = this.wheel.visible = stages.stash >= 1
   }
   readonly machine = new ReliquaryView()
   /** Beacons and stones all round the camp. Only those near the picture need drawing. */
@@ -547,8 +632,8 @@ export class CampView extends THREE.Group {
   constructor(random: () => number) {
     super()
     this.name = 'forest-camp'
-    this.wheel.visible = false
-    this.add(millBanks(), this.wheel)
+    this.drive.visible = this.wheel.visible = false
+    this.add(millBanks(), this.drive, this.wheel)
     const p = new Props()
     const gate = Math.atan2(TRADE_POST.x, TRADE_POST.y)
     // A chain of low beacons marks the exact sanctuary edge, with tall
@@ -617,7 +702,8 @@ export class CampView extends THREE.Group {
     const distance = Math.hypot(hero?.x??0,hero?.y??0)
     this.ward.material.opacity = smoothstep(distance,CAMP_RADIUS-3,CAMP_RADIUS-.4) * (.63+.15*Math.sin(seconds*1.7))
     this.clearing.material.opacity = .3*smoothstep(distance,CAMP_RADIUS-1,CLEAR_RADIUS-2)
-    if (this.wheel.visible) this.wheel.rotation.z = -seconds*.42
+    // The bottom paddle travels east with the brook.
+    if (this.wheel.visible) this.wheel.rotation.z = seconds * 0.42
     this.marker.scale.setScalar(1 + 0.035 * Math.sin(seconds * 2.9))
     const mx = (hero?.x ?? 0) - RELIQUARY.x
     const mz = (hero?.y ?? 0) - RELIQUARY.z

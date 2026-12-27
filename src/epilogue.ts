@@ -11,7 +11,7 @@ const endings = {
     title: 'Give back the map',
     action: 'Pass the plate to Sera',
     change:
-      'A red mailbox by the pine northeast of the clinic. Complete each side trail again to recover four unsent letters.',
+      'A red mailbox by the pine northeast of the watermill. Complete each side trail again to recover four unsent letters.',
   },
 }
 const plates = [
@@ -104,7 +104,7 @@ function readPage(game: Progression, leaf: string | undefined) {
           ? 'Nadir leans across her wrist and draws from the other end.'
           : 'A pencil moves on the far side of the glass, drawing from the other end.'
       }</p>
-      <p>The lines meet at a pine northeast of the clinic. In a red mailbox I find a cup with the mark of Sera’s first tooth under the handle. I put it beside the one at home and fill them both.</p>`
+      <p>The lines meet at a pine northeast of the watermill. In a red mailbox I find a cup with the mark of Sera’s first tooth under the handle. I put it beside the one at home and fill them both.</p>`
   const portrait = home
     ? `<p>${nadirAtTable ? 'That evening' : 'The evening we finally bring him home'}, Nadir draws us at the table. “Your turn,” Sera says, taking the pencil. “There’s no room,” he says. She slides another sheet against the first and draws right across the seam.</p>`
     : '<p>One chair is still empty. Find the paper birds on the Terrace of Rain in Giza.</p>'

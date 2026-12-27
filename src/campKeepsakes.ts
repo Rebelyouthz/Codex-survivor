@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { BRIDGES, MILL } from './campLayout.ts'
 import { cutAway } from './visibility.ts'
 
-// The pine just beyond the clinic is also one of the fixed trees in the supply field.
+// The pine just beyond the watermill is also one of the fixed trees in the supply field.
 export const letterPine = [9.3, -11.1] as const
 const brass = 0xffc15e, edge = 0xffe6a8, ink = 0x213130, wood = 0x764125
 
@@ -68,7 +68,7 @@ function nameplates(nadir: boolean) {
     }
   }
   const mesh = p.finish('Brass names', 0.32)
-  mesh.position.set(BRIDGES[1], 0, MILL.z)
+  mesh.position.set(BRIDGES[0], 0, MILL.z)
   return mesh
 }
 

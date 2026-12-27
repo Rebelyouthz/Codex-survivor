@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { pasture, trails, meadow, bridgeHeight } from '../src/petTrails.ts'
 import { BRIDGES, MILL } from '../src/campLayout.ts'
-test('a home pet can reach both banks through all three bridges without crossing a house or the fire', () => {
+test('a home pet can reach both banks over the skill tree bridge without crossing a house or the fire', () => {
   const seen = new Set([0])
   for (const a of seen) {
     for (const b of trails[a]!) {

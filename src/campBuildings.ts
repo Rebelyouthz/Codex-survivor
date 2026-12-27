@@ -425,6 +425,7 @@ function roof(
     color?: number
     gable?: number
     courses?: number
+    frontRun?: number
   },
 ) {
   const along = o.along ?? 'x'
@@ -433,10 +434,11 @@ function roof(
   const span = (along === 'x' ? o.d : o.w) / 2
   const rise = span * Math.tan(o.pitch)
   const ridge = o.eave + rise
-  const slope = (span + over) / Math.cos(o.pitch)
+  const run = (side: number) => side === 1 && o.frontRun !== undefined ? o.frontRun : span + over
   const t = 0.08
   const color = o.color ?? C.shingle
   for (const side of [-1, 1]) {
+    const slope = run(side) / Math.cos(o.pitch)
     // u runs down the slope, n points out of the roof.
     const uy = -Math.sin(o.pitch),
       uv = Math.cos(o.pitch) * side
@@ -463,8 +465,8 @@ function roof(
   }
   // Fascia boards along both eaves.
   for (const side of [-1, 1]) {
-    const v = side * (span + over * 0.98)
-    const y = o.eave - over * Math.tan(o.pitch) - 0.02
+    const v = side * (run(side) - over * 0.02)
+    const y = ridge - run(side) * Math.tan(o.pitch) - 0.02
     if (along === 'x') k.box(C.beam, 0, y, v, length, 0.16, 0.06)
     else k.box(C.beam, v, y, 0, 0.06, 0.16, length)
   }
@@ -724,14 +726,20 @@ function forge(k: Kit, w: number, d: number) {
   }
   const post = 2.45
   if (k.stage(2)) {
-    for (const x of [-w / 2 + 0.15, 0, w / 2 - 0.15])
-      for (const z of [-d / 2 + 0.15, d / 2 - 0.15]) k.box(C.beam, x, post / 2 + 0.12, z, 0.24, post, 0.24)
-    for (const z of [-d / 2 + 0.15, d / 2 - 0.15]) k.box(C.beam, 0, post + 0.12, z, w + 0.1, 0.24, 0.26)
-    for (const x of [-w / 2 + 0.15, 0, w / 2 - 0.15]) k.box(C.beam, x, post + 0.12, 0, 0.26, 0.24, d)
-    // Knee braces.
-    for (const x of [-w / 2 + 0.15, w / 2 - 0.15])
-      for (const z of [-d / 2 + 0.15, d / 2 - 0.15])
-        k.box(C.beam, x - Math.sign(x) * 0.32, post - 0.2, z, 0.62, 0.12, 0.12, { rz: Math.sign(x) * 0.78 })
+    // Two open end frames carry the roof. Nothing crosses the working bay
+    // between the trip hammer and the anvil on the approach from the brook.
+    const back = -d / 2 + 0.15
+    for (const z of [back, 0]) k.box(C.beam, 0, post + 0.12, z, w + 0.1, 0.24, 0.26)
+    for (const side of [-1, 1]) {
+      const x = side * (w / 2 - 0.15)
+      for (const z of [back, 0]) {
+        k.box(C.beam, x, post / 2 + 0.12, z, 0.24, post, 0.24)
+        k.box(C.beam, x - side * 0.32, post - 0.2, z, 0.77, 0.12, 0.12, { rz: side * 0.78 })
+        k.box(C.iron, x, 0.34, z, 0.29, 0.28, 0.29, { surface: 'metal' })
+      }
+      k.box(C.beam, x, post + 0.12, back / 2, 0.26, 0.24, -back + 0.62)
+      k.box(C.beam, x, post + 0.65, 0, 0.2, 0.93, 0.2)
+    }
     // A dry-stone back wall and half wall on the west against the wind.
     for (let row = 0; row < 3; row++)
       for (let i = 0; i < 8; i++) {
@@ -743,12 +751,12 @@ function forge(k: Kit, w: number, d: number) {
         k.stone(C.stone, -w / 2 + 0.2, 0.3 + row * 0.33, -d / 2 + 0.7 + i * 0.55, 0.34, 0.34, 0.56)
   }
   if (k.stage(3)) {
-    roof(k, { w, d, eave: post + 0.24, pitch: 0.5, overhang: 0.42, color: 0x4b3d33 })
+    roof(k, { w, d, eave: post + 0.24, pitch: 0.5, overhang: 0.42, frontRun: 0.47, color: 0x4b3d33 })
     // A raised vent along the ridge lets the forge breathe.
     k.box(C.beam, 0, post + 0.24 + (d / 2) * Math.tan(0.5) + 0.22, 0, w * 0.5, 0.22, 0.5)
   }
   if (k.stage(4)) {
-    // Oak flume feeding the wheel along the smithy's northern gable.
+    // Quenching trough on the waterfall side of the yard.
     const flume = d / 2 + 0.39
     for (const side of [-1, 1]) {
       k.box(C.logDark, -2.18, 0.35, flume + side * 0.17, 1.74, 0.22, 0.07, { rz: 0.09 })
@@ -764,10 +772,19 @@ function forge(k: Kit, w: number, d: number) {
     for (let row = 0; row < 3; row++)
       for (let i = 0; i < 3; i++)
         k.stone(row % 2 ? 0x8a5a44 : 0x7a4c3a, fx - 0.42 + i * 0.42, 0.25 + row * 0.27, fz, 0.44, 0.28, 0.95)
-    k.box(0x1f1a17, fx, 0.97, fz + 0.05, 1.1, 0.06, 0.7)
-    k.box(C.ember, fx, 1.0, fz + 0.05, 0.74, 0.05, 0.42, { surface: 'glow' })
-    k.flame(fx, 1.0, fz + 0.05, 0.6)
-    k.embers(fx, 1.1, fz, 0.2, 7)
+    // Project the coal bed out from under the hood so the mouth remains
+    // luminous even when the mobile lamp pool is lighting the campfire.
+    const mouth = fz + 0.41
+    k.box(0x1f1a17, fx, 0.97, mouth - 0.14, 1.18, 0.09, 0.81)
+    k.box(C.ember, fx, 1.02, mouth, 0.86, 0.055, 0.4, { surface: 'glow' })
+    for (const side of [-1, 1])
+      k.stone(0x874631, fx + side * 0.51, 1.21, fz + 0.1, 0.21, 0.42, 0.84)
+    for (let i = 0; i < 12; i++)
+      k.box(i % 3 ? 0xff951e : 0xffd469, fx + (i % 6 - 2.5) * 0.14,
+        1.055 + hash(i) * 0.035, mouth + Math.floor(i / 6) * 0.14, 0.115, 0.06, 0.11,
+        { ry: i, surface: 'glow' })
+    k.flame(fx, 1.06, mouth, 0.78)
+    k.embers(fx, 1.16, mouth, 0.2, 7)
     for (let i = 0; i < 9; i++) {
       const s = Math.max(0.5, 1.1 - i * 0.09)
       k.box(i % 2 ? 0x7a3f30 : 0x6b3628, fx, 1.6 + i * 0.36, fz - 0.15, s, 0.36, Math.max(0.5, 0.8 - i * 0.05))
@@ -787,6 +804,11 @@ function forge(k: Kit, w: number, d: number) {
     k.box(C.iron, ax, 0.72, az, 0.18, 0.12, 0.16, { surface: 'metal' })
     k.box(0x4b4e52, ax, 0.84, az, 0.56, 0.12, 0.2, { surface: 'metal' })
     k.cyl(0x4b4e52, ax + 0.4, 0.84, az, 0.085, 0.26, 'x', { r2: 0.01, surface: 'metal', rz: -Math.PI / 2 })
+    // A billet cooling from the struck end, laid across the polished face.
+    k.box(0x919597, ax, 0.907, az + 0.076, 0.53, 0.017, 0.035, { surface: 'metal' })
+    for (const [i, tint] of [0x582921, 0xb43917, 0xff6617, 0xffbc41].entries())
+      k.box(tint, ax - 0.3 + i * 0.14, 0.938, az + 0.082 - i * 0.042, 0.15, 0.069, 0.082,
+        { ry: 0.29, surface: 'glow' })
     // Quench barrel, grinding wheel, tool rack and a coal heap.
     barrel(k, fx + 1.0, 0.14, fz + 1.05, 0.25, 0.65, 0x1f3e44)
     k.cyl(0x8f8a80, w / 2 - 0.7, 0.62, 0.9, 0.34, 0.1, 'x', { seg: 16 })

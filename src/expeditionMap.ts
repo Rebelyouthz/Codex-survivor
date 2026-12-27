@@ -1,3 +1,4 @@
+import { BROOK, BRIDGES, MILL, bankZ, brookApproach, deckWidth, deckLength } from './campBrook.ts'
 import type { SurveyCover } from './world.ts'
 import { CAMP_PATHS, PLOTS, SKILL_SPOT, RELIQUARY_SPOT } from './campLayout.ts'
 import { recipeRoute } from './recipeRoute.ts'
@@ -160,6 +161,12 @@ export class SurveyBook {
   }
 }
 
+// Cache the outline rather than sampling both banks on every map refresh.
+const bank = Array.from({ length: 41 }, (_, i) => BROOK.west + (BROOK.east - BROOK.west) * i / 40)
+const water = [
+  ...bank.map(x => ({ x, y: bankZ(x, -1) })),
+  ...bank.reverse().map(x => ({ x, y: bankZ(x, 1) })),
+]
 /** North is -y, matching the compass. Use the same metre scale for both axes. */
 export function drawSurvey(
   canvas: HTMLCanvasElement,
@@ -236,6 +243,17 @@ export function drawSurvey(
       ctx.lineWidth = Math.max(u, scale * 0.48)
       ctx.stroke()
       ctx.lineWidth = u
+      ctx.beginPath()
+      for (const v of water) ctx.lineTo(x(v), y(v))
+      ctx.fillStyle = '#327a83'
+      ctx.fill()
+      const bridge = BRIDGES[0], bw = deckWidth(bridge), bl = deckLength(bridge)
+      ctx.fillStyle = '#bd9054'
+      ctx.strokeStyle = '#ffd9a1'
+      ctx.beginPath()
+      ctx.rect(cx + (bridge - bw / 2) * scale, cy + (MILL.z - bl / 2) * scale, bw * scale, bl * scale)
+      ctx.fill()
+      ctx.stroke()
       for (const plot of Object.values(PLOTS)) {
         ctx.save()
         ctx.translate(cx + plot.x * scale, cy + plot.z * scale)
@@ -256,6 +274,14 @@ export function drawSurvey(
   if (target) {
     ctx.beginPath()
     ctx.moveTo(x(p), y(p))
+    if (sim.inCamp) {
+      const first = brookApproach(p, target)
+      if (first !== target) {
+        ctx.lineTo(x(first), y(first))
+        const last = brookApproach(first, target)
+        if (last !== target) ctx.lineTo(x(last), y(last))
+      }
+    }
     ctx.lineTo(x(target), y(target))
     ctx.setLineDash([3 * u, 3 * u])
     ctx.strokeStyle = '#ffdfa9'

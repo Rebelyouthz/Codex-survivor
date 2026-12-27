@@ -1,5 +1,5 @@
 import type { Building } from './progression.ts'
-import { BRIDGES, keepOnBank } from './campBrook.ts'
+import { BRIDGES, MILL, keepOnBank } from './campBrook.ts'
 export { BRIDGES, MILL } from './campBrook.ts'
 
 /** Village coordinates, with independently turned doors. Keep plot IDs stable in saves. */
@@ -8,14 +8,16 @@ function plot(x: number, z: number, degrees: number, width: number, depth: numbe
   return { x, z, width, depth, angle: (degrees * Math.PI) / 180 }
 }
 export const PLOTS: Record<Exclude<Building, 'hearth'>, Plot> = {
-  observatory: plot(-3.52, 8.15, -158, 3.8, 3.8),
-  hatchery: plot(-7.82, 4.9, -105, 3.7, 3.3),
-  shop: plot(-7.28, -0.29, -90, 4, 3.2),
-  home: plot(-1.1, -8.55, -4, 3.9, 3.3),
-  questboard: plot(-6.46, -6.8, -23, 3.4, 3),
-  ripperdoc: plot(5.58, -7.12, 26, 4, 3),
-  forge: plot(8.78, 0.2, 88, 4.6, 3.8),
-  stash: plot(6.05, 6.52, 145, 3.3, 3.5),
+  // The camera looks north. Keep the smithy and mill open to the clearing
+  // and the low cabin in the foreground, clear of the capsule.
+  observatory: plot(8.05, 5.86, 115, 3.8, 3.8),
+  hatchery: plot(-7.82, 4.9, -99, 3.7, 3.3),
+  shop: plot(-7.96, -0.25, -68, 4, 3.2),
+  home: plot(-3.92, 8.48, -150, 3.9, 3.3),
+  questboard: plot(-6.88, -7.2, -18, 3.4, 3),
+  ripperdoc: plot(8.65, 0.18, 61, 4, 3),
+  forge: plot(-1.26, -8.67, -3, 4.6, 3.8),
+  stash: plot(5.44, -7.8, 0, 3.3, 3.5),
 }
 
 /** Local +z runs out through the front wall, local +x to the right when facing the facade. */
@@ -33,7 +35,7 @@ export function doorstep(name: Building): [number, number] {
 
 export const RELIQUARY = { x: 3.03, z: 8.36, angle: (160 * Math.PI) / 180 }
 export const RELIQUARY_SPOT = { x: 2.62, y: 7.23 }
-export const SKILL_TREE = { x: BRIDGES[1], z: -7.12 }
+export const SKILL_TREE = { x: BRIDGES[0], z: -7.12 }
 export const SKILL_SPOT = { x: SKILL_TREE.x, y: -5.85, reach: 1.1 }
 export const TRADE_POST = { x: -16, y: -6 } as const
 export const WEST_GATE = { x: -10.4, y: -3.9 }
@@ -45,22 +47,22 @@ type Stop = readonly [number, number]
 const start: Stop = [SPAWN.x, SPAWN.y], fire = doorstep('hearth')
 const tree: Stop = [SKILL_SPOT.x, SKILL_SPOT.y]
 const east: Stop = [1.96, 0.21], west: Stop = [-1.84, 0.3]
-const falls: Stop = [-1.54, -1.62], mill: Stop = [2.89, -1.19], fork: Stop = [-5.48, -3.22]
+const falls: Stop = [-1.54, -1.62], fork: Stop = [-5.48, -3.22]
 const nests: Stop = [-1.55, 3.87], store: Stop = [2.1, 3.19]
 export const CAMP_PATHS: readonly (readonly Stop[])[] = [
   [fire, [1.35, 1.21], east, [tree[0], -1.8], [tree[0], -4.89], tree],
-  [fire, [-1.4, 1.15], west, falls, [BRIDGES[0], -2.05], [BRIDGES[0], -4.89], doorstep('home')],
+  [fire, [-1.4, 1.15], west, falls],
   [west, [-3, 0.04], doorstep('shop')],
   [falls, [-3.72, -1.93], [-4.74, -2.68], fork, doorstep('questboard')],
   [fork, [-7.55, -3.53], [WEST_GATE.x, WEST_GATE.y], [TRADE_POST.x, TRADE_POST.y]],
-  [east, mill, [4.4, -0.92], doorstep('forge')],
-  [mill, [BRIDGES[2], -1.95], [BRIDGES[2], -4.68], doorstep('ripperdoc')],
-  [start, nests, doorstep('observatory')],
+  [east, [4.32, 0.53], doorstep('ripperdoc')],
+  [tree, [3.65, -5.3], doorstep('stash')],
+  [start, nests, doorstep('home')],
   [nests, [-3.4, 3.6], doorstep('hatchery')],
-  [start, store, [3.62, 3.49], doorstep('stash')],
+  [start, store, [3.62, 3.49], doorstep('observatory')],
   [store, [2.6, 5.25], [RELIQUARY_SPOT.x, RELIQUARY_SPOT.y]],
   [start, fire],
-  [doorstep('home'), tree],
+  [tree, doorstep('forge'), [-3.44, -6.03], [-4.83, -5.54], doorstep('questboard')],
 ]
 
 function pushFrom(p: { x: number; y: number }, center: { x: number; z: number }, radius: number) {
@@ -92,6 +94,12 @@ export function keepOut(p: { x: number; y: number }, stage: (name: Building) => 
   }
   pushFrom(p, RELIQUARY, 0.95)
   pushFrom(p, SKILL_TREE, 0.7)
+  // The mill shaft joins the wall to the stream. Slide sideways so neither
+  // bank nor wall can push Liv back inside the timber frame.
+  if (p.y > PLOTS.stash.z + PLOTS.stash.depth / 2 && p.y < MILL.z &&
+      Math.abs(p.x - MILL.x) < 0.72 && stage('stash')) {
+    p.x = MILL.x + (p.x < MILL.x ? -0.72 : 0.72)
+  }
   keepOnBank(p)
   // The stone ring around the fire.
   if (stage('hearth') >= 2) {
@@ -127,6 +135,7 @@ const foundations = sites.map((name, i) => ({
 export function campFootprint(x: number, z: number) {
   if (Math.abs(x) > 13 || Math.abs(z) > 13) return 0
   let mask = x * x + z * z <= 1.6 * 1.6 ? 1 << sites.length : 0
+  if (Math.abs(x - MILL.x) < 0.7 && z >= PLOTS.stash.z && z < MILL.z) mask |= 1 << sites.indexOf('stash')
   for (const p of foundations) {
     const dx = x - p.x, dz = z - p.z
     if (Math.abs(dx) > 4 || Math.abs(dz) > 4) continue

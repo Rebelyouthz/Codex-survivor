@@ -1,5 +1,6 @@
 import { WeaveTree, atWeave } from './weaveTree.ts'
 import { SKILL_SPOT } from './campLayout.ts'
+import { brookApproach } from './campBrook.ts'
 import { DEPARTURE, atDeparture, CampWayfinding, type CampDestination } from './campWayfinding.ts'
 import './campWayfinding.css'
 import { prepared } from './progression.ts'
@@ -5035,7 +5036,8 @@ function pointToGoal(p: Location) {
     !t || !!sim?.guardian?.cinematic || (t === sim?.guardian?.foe && distance < 10) || distance < (t === DEPARTURE ? DEPARTURE.reach : t === SKILL_SPOT ? SKILL_SPOT.reach : 1.65) || !!modalKind || claiming || panelOpen
   if (marker.hidden !== hidden) marker.hidden = hidden
   if (hidden || !t) return
-  const angle = Math.atan2(t.x - p.x, (p.y - t.y) * 0.87)
+  const next = sim?.inCamp ? brookApproach(p, t) : t
+  const angle = Math.atan2(next.x - p.x, (p.y - next.y) * 0.87)
   projected.set(p.x, 0.82, p.y).project(camera)
   const radius = Math.min(84, canvasHeight * 0.128, canvasWidth * 0.2)
   const x = ((1 + projected.x) * canvasWidth) / 2 + Math.sin(angle) * radius

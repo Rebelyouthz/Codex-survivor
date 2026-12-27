@@ -16,7 +16,7 @@ test('the bridge keeps a blank space until Nadir returns, then replaces it once'
     world.setBuildings({}, false, {}, {}, 'names')
     const blank = plaque()
     const limits = new T.Box3().setFromObject(blank)
-    assert.ok(limits.min.x > BRIDGES[1] - 0.65 && limits.max.x < BRIDGES[1] + 0.65)
+    assert.ok(limits.min.x > BRIDGES[0] - 0.65 && limits.max.x < BRIDGES[0] + 0.65)
     assert.ok(limits.min.z > MILL.z - 1 && limits.max.z < MILL.z + 1)
     assert.ok(limits.max.y < 0.155)
     let freed = false
