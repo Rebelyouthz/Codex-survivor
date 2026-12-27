@@ -1,7 +1,7 @@
 import { benchBackdrop } from './benchBackdrop.ts'
 import type { Actors } from './actors.ts'
 import type { CircuitRanks } from './clinic.ts'
-import type { Inspection } from './inspect.ts'
+import type { HeldWeapon, Inspection } from './inspect.ts'
 import type { Knock } from './mount.ts'
 import type { Outfit } from './outfit.ts'
 import type { Showpiece, Shot } from './showpiece.ts'
@@ -35,6 +35,8 @@ export class FittingRoom {
   private readonly props: Props
   private mode: '' | 'piece' | 'body' = ''
   private canvas?: HTMLCanvasElement
+  private focus = 0
+  private weapon?: HeldWeapon
   private tint = SPARK
   private readonly at = { x: SPOT.x, y: 1.3, z: SPOT.z }
   private readonly clear: [number, number] = [1, 1]
@@ -57,7 +59,11 @@ export class FittingRoom {
         return this.window(width, height, zoom * near, (w, h) => Math.min((w * 0.43) / long, (h * 0.255) / extent))
       }),
       body: shot(0, 30, 0.09, (width, height) =>
-        this.window(width, height, props.body.zoom, (w, h) => Math.min(h * 0.43, w * 0.78)),
+        this.window(width, height, props.body.zoom, (w, h) => {
+          const full = Math.min(h * .43, w * .78)
+          const portrait = Math.min(h * .62, w / (this.weapon?.span ?? 1.23))
+          return full + (portrait - full) * this.focus
+        }),
       ),
     }
     props.piece.knock = (key, knock, at) => {
@@ -87,6 +93,11 @@ export class FittingRoom {
   /** The weapon that was just set stands by the fire. */
   piece(canvas: HTMLCanvasElement, tint: string) {
     const { actors, piece } = this.props
+    actors.previewWeapon()
+    this.weapon = undefined
+    this.focus = 0
+    this.at.x = SPOT.x
+    this.at.z = SPOT.z
     this.tint = tint
     this.at.y = 1.34
     piece.stage.position.set(this.at.x, this.at.y, this.at.z)
@@ -97,10 +108,12 @@ export class FittingRoom {
     actors.stand.armed = false
     this.enter('piece', canvas)
   }
-  body(canvas: HTMLCanvasElement, worn: Outfit, ranks: CircuitRanks) {
+  body(canvas: HTMLCanvasElement, worn: Outfit, ranks: CircuitRanks, held?: HeldWeapon) {
     const { actors, body } = this.props
     body.live = true
-    body.watch(canvas)
+    body.watch(canvas, held)
+    actors.previewWeapon(held ?? null)
+    this.weapon = held
     actors.dress(worn, ranks)
     actors.stand.x = SPOT.x
     actors.stand.y = SPOT.z
@@ -128,13 +141,24 @@ export class FittingRoom {
     if (this.mode === 'piece') return piece.animate(now, dt)
     const walks = this.canvas!.dataset.walk === 'yes' ? 1 : 0
     stand.stride += (walks - stand.stride) * Math.min(1, dt * 8)
-    stand.yaw = body.angle - 0.2
-    // Closer means closer to her face.
-    this.at.y = 1.0 + 0.62 * Math.max(0, 1 - 1 / body.zoom)
+    const ease = this.props.still() ? 1 : 1 - Math.exp(-dt * 11)
+    this.focus += (Number(!!this.weapon) - this.focus) * ease
+    const blade = this.weapon?.id === 'katana'
+    const yaw = body.angle - .2 + (blade ? .37 : -.03) * this.focus
+    stand.yaw = yaw
+    // Keep the focus halfway between Liv and the prop, including while
+    // turning the model. The same controls still zoom on an outfit or face.
+    const side = this.weapon?.side ?? 0
+    this.at.x = SPOT.x + (side * Math.cos(yaw) + .27 * Math.sin(yaw)) * this.focus
+    this.at.z = SPOT.z + (.27 * Math.cos(yaw) - side * Math.sin(yaw)) * this.focus
+    this.at.y = 1 + .31 * this.focus + .62 * (1 - this.focus) * Math.max(0, 1 - 1 / body.zoom)
   }
   leave() {
     const { showpiece, actors, piece, body, panel, undress } = this.props
     if (this.mode === 'body') undress()
+    actors.previewWeapon()
+    this.weapon = undefined
+    this.focus = 0
     this.mode = ''
     this.canvas = undefined
     piece.clear()

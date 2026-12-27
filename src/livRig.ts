@@ -39,6 +39,8 @@ export interface LivPose {
   forward?: number
   turn?: number
   weapon?: WeaponId
+  /** Inspect a weapon held across the chest in the fitting room. */
+  display?: boolean
   profile?: { handX: number; handY: number; handZ: number; recoil: number }
   /** Strike, stab, recoil and dash decay from 1 to 0. Reload and tool advance from 0 to 1. */
   rising?: boolean
@@ -1764,7 +1766,12 @@ export class LivRig {
         lerp(lerp(0.56, -arc * 0.34, swing), -lead * 0.31, ready),
         'YXZ',
       )
-      if (carry > 0.001) {
+      if (params.display) {
+        // Turn the blade up and across the body. The second hand is solved
+        // against the pommel below, as it is during a two-handed strike.
+        right.position.set(-.106, 1.016 + level, .36)
+        right.rotation.set(-.96 + .015 * breath, 1.16, .12, 'YXZ')
+      } else if (carry > 0.001) {
         // Hung from the shoulders too: the sword rides the stride and never floats beside it.
         relative(this.point, chest, 0.2, -0.07 + 0.35 * (steps.hipUp - 0.9), 0.17)
         right.position.lerp(this.point, carry)
@@ -1798,6 +1805,10 @@ export class LivRig {
         (tubeFed ? 1.18 : 0.81) * loading + kick * 0.22,
         'YXZ',
       )
+      if (params.display) {
+        right.position.set(.204, 1.114 + level, .343)
+        right.rotation.set(-.36 + .014 * breath, -1.17, .05, 'YXZ')
+      }
       const support = weapon === 'pistol' ? 0.035 : weapon === 'rocket' ? 0.273 : 0.207
       relative(left.position, right, -0.068, 0, support - pump * 0.19)
       // Reach down to the belt, return under the grip, then settle back.
@@ -1813,7 +1824,7 @@ export class LivRig {
         relative(this.point, right, -0.062, 0.085, (weapon === 'pistol' ? 0.09 : 0.21) - rack * 0.105)
         left.position.lerp(this.point, grip)
       }
-      left.rotation.set(-0.11 - rack * 0.4, 0.2 * loading, 0.64 - 0.85 * grab - rack * 0.7)
+      left.rotation.set(-0.11 - rack * 0.4, params.display ? -1.05 : 0.2 * loading, 0.64 - 0.85 * grab - rack * 0.7)
     }
     if (gun && params.dual) {
       const phase = leftCycle(reload)

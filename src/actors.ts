@@ -36,7 +36,7 @@ import { FliesView, ICHOR as FLY_ICHOR } from './fliesView.ts'
 import { Blaze } from './blaze.ts'
 import { BREEDS, FLIGHT, SPECIES, due, type Breed } from './bestiary.ts'
 import { fallStyle, reaction } from './reaction.ts'
-import { addSockets, fit } from './inspect.ts'
+import { addSockets, fit, type HeldWeapon } from './inspect.ts'
 import type { Item } from './progression.ts'
 import { FRONT_SPEED, ballisticBurst } from './pressure.ts'
 import * as THREE from 'three'
@@ -891,6 +891,13 @@ export class Actors {
   private nextMark = 0
   dress(worn: import('./outfit.ts').Outfit, ranks: import('./clinic.ts').CircuitRanks) {
     this.hero.rig.dress(worn, ranks)
+  }
+  // null shows the outfit with empty hands. undefined restores ordinary play.
+  private heldPreview?: HeldWeapon | null
+  previewWeapon(held?: HeldWeapon | null) {
+    this.heldPreview?.model.removeFromParent()
+    this.heldPreview = held
+    if (held) this.hero.rig.right.add(held.model)
   }
   modelFor(id: WeaponId) {
     return id === 'katana'
@@ -3424,6 +3431,7 @@ export class Actors {
   }
 
   work(tool: 'axe' | 'pick' | 'hammer', yaw: number, progress: number) {
+    if (this.heldPreview !== undefined) return
     this.hero.rig.root.rotation.y = this.yaw = yaw
     this.hero.weapon.visible = false
     this.tools.visible = true
@@ -3572,6 +3580,19 @@ export class Actors {
       const lift = bridgeHeight(pivot.x, pivot.z)
       pivot.y += lift
       this.heroShadow.position.y += lift
+    }
+    if (this.heldPreview !== undefined) {
+      this.hero.weapon.visible = false
+      this.reticle.visible = false
+      this.aimTip.visible = false
+      this.hero.rig.pose({
+        time: sim.elapsed + this.stand.time,
+        move: this.stand.stride,
+        gait: this.stand.time * 8.6,
+        weapon: this.heldPreview?.id,
+        display: !!this.heldPreview,
+      })
+      return
     }
     if (sword && this.flourish) this.hero.rig.root.rotation.y -= 2 * Math.PI * this.flourish ** 1.35
     if (sword && this.plunge) this.hero.rig.root.position.y += 0.55 * this.plunge ** 2

@@ -5,6 +5,7 @@ import type { Outfit } from './outfit.ts'
 import * as THREE from 'three'
 import type { Item } from './progression.ts'
 import type { WeaponId } from './combat.ts'
+import { gunProfiles } from './gunProfiles.ts'
 import { lightGuns, modPart } from './gunModels.ts'
 import { hoverPose, leavePose, mounting, mountKnocks, mountPose, mountTime, type Knock } from './mount.ts'
 
@@ -171,6 +172,38 @@ export function fit(root: THREE.Object3D, item?: Item, rune?: string) {
   })
 }
 
+export interface HeldWeapon {
+  id: WeaponId
+  model: THREE.Object3D
+  /** Horizontal centre and width of the inspection pose, in metres. */
+  side: number
+  span: number
+}
+
+export function heldWeapon(id: WeaponId, source: THREE.Object3D, item: Item, rune?: string): HeldWeapon {
+  const model = displayModel(source, item, rune)
+  if (id === 'katana') return { id, model, side: .085, span: 1.23 }
+  // With the barrel angled across Liv, the extra length of a fitted muzzle
+  // shifts both the edge of frame and its centre. Leave room for the stock.
+  const length = id === 'storm' ? 1.3 : id === 'sun' ? .64 : gunProfiles[id].length + (item.mods.muzzle ? .216 : 0)
+  return { id, model, side: .2 - .42 * length, span: .94 + .76 * length }
+}
+
+/** A temporary copy shares its meshes and materials with the combat prop.
+ * Socket visibility and moving parts belong to the inspected inventory item. */
+export function displayModel(model: THREE.Object3D, item: Item, rune?: string) {
+  const clone = model.clone()
+  // Inspection can open after a death mid-reload. Display a fully seated prop.
+  for (const name of ['action', 'magazine']) {
+    const part = clone.getObjectByName(name)
+    part?.position.set(0, 0, 0)
+    part?.rotation.set(0, 0, 0)
+  }
+  clone.visible = true
+  fit(clone, item, rune)
+  return clone
+}
+
 // In the camp the piece itself stands in the world and the panel leaves a window to it, so it costs one object and
 // no copy of the picture. Without the showpiece it is drawn into the existing WebGL buffer before the game clears
 // it for the next frame: the inspection panel never opens a second WebGL context on mobile.
@@ -193,6 +226,7 @@ export class Inspection {
   private canvas?: HTMLCanvasElement
   private ctx?: CanvasRenderingContext2D | null
   private rig?: LivRig
+  private held?: HeldWeapon
   private stride = 0
   angle = 0
   pitch = 0.1
@@ -236,6 +270,8 @@ export class Inspection {
   clear() {
     this.live = this.stage.visible = false
     this.canvas = undefined
+    this.held?.model.removeFromParent()
+    this.held = undefined
     this.sockets.length = 0
     this.moves.clear()
     this.near = 1
@@ -266,15 +302,7 @@ export class Inspection {
     this.lastId = item.id
     const now = performance.now()
     const tried = trial === 'rune' ? (rune === 'frost-rune' ? 'ice' : 'fire') : trial
-    const clone = model.clone()
-    // Inspection can open after a death mid-reload. Display a fully seated prop.
-    for (const name of ['action', 'magazine']) {
-      const part = clone.getObjectByName(name)
-      part?.position.set(0, 0, 0)
-      part?.rotation.set(0, 0, 0)
-    }
-    clone.visible = true
-    fit(clone, item, rune)
+    const clone = displayModel(model, item, rune)
     const turn = new THREE.Group()
     turn.rotation.y = Math.PI / 2
     turn.add(clone)
@@ -325,7 +353,7 @@ export class Inspection {
     this.stage.visible = this.live
     this.controls(canvas)
   }
-  setBody(canvas: HTMLCanvasElement, worn: Outfit, ranks: CircuitRanks) {
+  setBody(canvas: HTMLCanvasElement, worn: Outfit, ranks: CircuitRanks, held?: HeldWeapon) {
     if (!this.rig) {
       this.rig = new LivRig()
       this.rig.root.position.y = -1.05
@@ -338,10 +366,18 @@ export class Inspection {
     this.ctx = canvas.getContext('2d', { alpha: false })
     this.start = performance.now()
     this.rig.dress(worn, ranks)
-    this.controls(canvas)
+    this.watch(canvas, held)
+    if (held) this.rig.right.add(held.model)
   }
   /** Only the hand on the window: what is behind it is somebody else's. */
-  watch(canvas: HTMLCanvasElement) {
+  watch(canvas: HTMLCanvasElement, held?: HeldWeapon) {
+    if (this.held !== held) this.held?.model.removeFromParent()
+    if (held?.id !== this.held?.id) {
+      this.angle = 0
+      this.pitch = .08
+      this.zoom = 1
+    }
+    this.held = held
     this.canvas = canvas
     this.controls(canvas)
   }
@@ -475,14 +511,17 @@ export class Inspection {
       c.height = h
     }
     const aspect = w / h
-    const top = (Math.max(this.extent, this.width / aspect) * 1.32) / this.zoom
+    const top = this.held
+      ? Math.max(.81, this.held.span / (2 * aspect)) / this.zoom
+      : (Math.max(this.extent, this.width / aspect) * 1.32) / this.zoom
     Object.assign(this.camera, { left: -top * aspect, right: top * aspect, top, bottom: -top })
     this.camera.updateProjectionMatrix()
     const reduced = calm.matches
     if (this.rig) {
       this.stride = THREE.MathUtils.damp(this.stride, c.dataset.walk === 'yes' ? 1 : 0, 10, dt)
       const time = reduced && this.stride < 0.01 ? 0 : now / 1000
-      this.rig.pose({ time, move: this.stride, gait: time * 8.6, forward: 1 })
+      this.rig.root.position.set(-(this.held?.side ?? 0), this.held ? -1.29 : -1.05, 0)
+      this.rig.pose({ time, move: this.stride, gait: time * 8.6, forward: 1, weapon: this.held?.id, display: !!this.held })
     }
     const glide = this.pose(now)
     this.lamp.position.set(-1 + glide * 6, 2, 2)

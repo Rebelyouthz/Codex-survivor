@@ -446,7 +446,7 @@ export class HideoutPanel {
   /** Opens the machine with three wheels. */
   cutting?: () => void
   reliquary?: () => void
-  fitBody?: (canvas: HTMLCanvasElement, worn: Outfit, ranks?: CircuitRanks) => void
+  fitBody?: (canvas: HTMLCanvasElement, worn: Outfit, ranks?: CircuitRanks, held?: InventoryItem) => void
   /** `trial` is the socket of a part that is only being tried. */
   inspect?: (canvas: HTMLCanvasElement, item: InventoryItem, rune?: string, trial?: string) => void
   letter?: (index: number) => void
@@ -2431,11 +2431,16 @@ export class HideoutPanel {
       }
       if (gains.childElementCount) canvas.after(gains)
     }
-    const body = (preview?: InventoryItem) => {
+    const body = (preview?: InventoryItem, held?: InventoryItem) => {
       const figure = element('div', 'fit-stage')
       const canvas = element('canvas')
       canvas.setAttribute('aria-label', 'Liv · drag to rotate')
-      figure.append(canvas, element('small', '', preview ? 'PREVIEW' : 'EQUIPPED'))
+      if (held) {
+        canvas.dataset.weapon = weapons[held.kind]
+        canvas.setAttribute('aria-label', 'Liv · ' + ITEMS[held.kind].label + ' · drag to rotate')
+      }
+      const trying = preview || (held && !active.has(held.id))
+      figure.append(canvas, element('small', '', trying ? 'PREVIEW' : 'EQUIPPED'))
       stage.append(figure)
       const actual = outfitStats(outfit(inventory))
       const worn = outfit(inventory, preview)
@@ -2486,7 +2491,7 @@ export class HideoutPanel {
       }
       tools.append(zoom('−', '.8'), walk, info, zoom('+', '1.25'))
       figure.append(tools)
-      this.fitBody?.(canvas, worn)
+      this.fitBody?.(canvas, worn, undefined, held)
     }
 
     if (modding) {
@@ -2808,7 +2813,10 @@ export class HideoutPanel {
         b.setAttribute('aria-label', b.title)
         stage.append(b)
       }
-      body(selected && isWearSlot(ITEMS[selected.kind].slot) && !active.has(selected.id) ? selected : undefined)
+      body(
+        selected && isWearSlot(ITEMS[selected.kind].slot) && !active.has(selected.id) ? selected : undefined,
+        selected && weapons[selected.kind] ? selected : undefined,
+      )
       if (this.focusSlot) {
         filter = EQUIPMENT_LABELS[this.focusSlot as EquipmentSlot]
         pool = sorted.filter((i) => ITEMS[i.kind].slot === this.focusSlot)
@@ -2912,7 +2920,10 @@ export class HideoutPanel {
           this.socket = ITEMS[item.kind].slot
           this.inventoryPage = 0
         }
-        this.selectedItem = selected === item ? '' : item.id
+        // A slot already selects its equipped weapon. Tapping the corresponding
+        // bag tile keeps it in Liv's hands until the player clears the filter.
+        const inspectWeapon = !modding && !guns && !!weapons[item.kind]
+        this.selectedItem = selected === item && !inspectWeapon ? '' : item.id
         this.original = false
         this.message = ''
         this.render()

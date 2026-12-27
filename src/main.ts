@@ -93,7 +93,7 @@ import {
 import { letters } from './letters.ts'
 import { sealCard, gatherFlight } from './presentation.ts'
 import { GRADES } from './deal.ts'
-import { Inspection } from './inspect.ts'
+import { heldWeapon, Inspection } from './inspect.ts'
 import { campGoal, houseLine, FieldWork, deposits, costText, isResource, type FieldNode } from './field'
 import { FieldView } from './fieldView'
 import * as THREE from 'three'
@@ -1746,10 +1746,13 @@ hideout.go = (site, tab, id) => {
   if (tab === 'improve' && id) hideout.openBench(id)
   else hideout.select(tab)
 }
-hideout.fitBody = (canvas, worn, ranks = progression.state.clinic.ranks) => {
-  if (fitsLive()) return fitting.body(canvas, worn, ranks)
+hideout.fitBody = (canvas, worn, ranks = progression.state.clinic.ranks, item) => {
+  const id = item && weapons[item.kind]
+  const rune = item?.runeId && progression.state.inventory.items.find((i) => i.id === item.runeId)?.kind
+  const held = item && id ? heldWeapon(id, actors.modelFor(id), item, rune) : undefined
+  if (fitsLive()) return fitting.body(canvas, worn, ranks, held)
   wardrobe.live = false
-  wardrobe.setBody(canvas, worn, ranks)
+  wardrobe.setBody(canvas, worn, ranks, held)
 }
 hideout.inspect = (canvas, item, rune, trial) => {
   inspection.live = fitsLive()
