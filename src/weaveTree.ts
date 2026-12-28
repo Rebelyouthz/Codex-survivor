@@ -1,15 +1,11 @@
 import * as T from 'three'
 import { SKILL_SPOT, SKILL_TREE } from './campLayout.ts'
 import { BRANCHES, type Skill } from './talents.ts'
+export { atDesk as atSera } from './campPeople.ts'
 import { cutAway } from './visibility.ts'
 
 export function atWeave(p: { x: number; y: number }) {
   return Math.hypot(p.x - SKILL_SPOT.x, p.y - SKILL_SPOT.y) <= SKILL_SPOT.reach
-}
-
-/** On the porch beside the bridge. Approaching the middle of the steps always opens Skills. */
-export function atSera(p: { x: number; y: number }) {
-  return Math.hypot(p.x - SKILL_TREE.x - 1.27, p.y - SKILL_TREE.z - 1.04) < 0.76 && !atWeave(p)
 }
 
 // Each step adds a prefix to one indexed mesh. No rebuilding when the Cabin
@@ -47,44 +43,11 @@ class Inlay {
   }
 }
 
-// Sera at the porch desk. Silver braid, oversized coat, scarf, a folded
-// survey and the two cups from the first return. Part of the same caster.
+// Keep the stool, desk and tea here. Sera and her survey live on a
+// single skeleton that moves here from the hearth when the Cabin opens.
 function surveyor(house: Inlay, light: Inlay) {
   const box = house.block.bind(house)
-  const oval = (x: number,y: number,z: number,w: number,h: number,d: number,tint: number) =>
-    house.add(new T.IcosahedronGeometry(1).scale(w,h,d).translate(x,y,z), tint)
-  const coat = 0x29495b, face = 0xcf8862, silver = 0xe9ddd2, scarf = 0x9d372b
-  const x = .79, z = .15
-  box(x,.49,z,.55,.49,.35,0x563321)
-  for (const side of [-1,1]) {
-    const leg = x + side*.113
-    box(leg,.52,z+.25,.153,.48,.16,0x352929)
-    box(leg,.29,z+.32,.16,.13,.28,0x251d1d)
-    box(leg,.72,z+.174,.18,.16,.32,0x28313c)
-    oval(x + side*.204,1.091,z+.055,.118,.24,.135,coat)
-    oval(x + side*.19,.972,z+.225,.101,.112,.207,0x3e6475)
-  }
-  house.add(new T.CylinderGeometry(.217,.25,.49,9).scale(1,.99,.75).translate(x,1,z),coat)
-  house.add(new T.CylinderGeometry(.215,.24,.122,10).scale(1,.98,.89).translate(x,1.27,z),scarf)
-  box(x-.094,1.124,z+.168,.097,.284,.037,scarf,-.32)
-  oval(x-.016,1.459,z+.05,.177,.214,.175,face)
-  oval(x,1.55,z-.021,.228,.2,.205,silver)
-  oval(x-.117,1.565,z+.107,.11,.095,.124,0xf3e9d8)
-  for (const side of [-1,1]) {
-    oval(x+side*.151,1.47,z,.057,.14,.12,0xc3b9b1)
-    box(x-.035+side*.051,1.466,z+.19,.027,.014,.017,0x392b2f,-.1)
-  }
-  for (let i=0; i<7; i++)
-    oval(x+.18+.018*Math.cos(i*3),1.417-.068*i,z+.04*i,.059,.069,.058,i%2 ? 0xb1a598 : silver)
-  // Two parchment pages meet on the stitch. Her fingers rest on the edges.
-  for (const side of [-1,1]) {
-    const page = x+.113*side
-    box(page,.938,z+.366,.236,.043,.298,0x663223,side*.18)
-    box(page,.965,z+.366,.217,.024,.274,0xe5c188,side*.18)
-    for (let i=0; i<3; i++)
-      box(page,.979,z+.29+i*.05,.115,.005,.012,0x735640,side*.18)
-    oval(x+.224*side,.99,z+.355,.055,.047,.085,face)
-  }
+  box(.79,.49,.15,.55,.49,.35,0x563321)
   box(-.17,.807,.132,.99,.11,.528,0x9a5d34)
   for (const side of [-1,1]) {
     box(-.17+side*.37,.492,.14,.096,.52,.396,0x572f23)

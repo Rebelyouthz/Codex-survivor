@@ -3,6 +3,7 @@ import { purpose } from './coach.ts'
 import { LANDING, type TimberImpact } from './timber.ts'
 import { ITEMS, BUILDINGS, type Progression, type Resource, type Building } from './progression.ts'
 import { doorstep } from './campLayout.ts'
+import { eliasScene } from './campPeople.ts'
 import { CAMP_GROUND, groundKey, millSite, type MillChoice } from './campFinds.ts'
 import { REGROW, TOUGH } from './goods.ts'
 
@@ -381,7 +382,7 @@ export class FieldWork {
 }
 
 export const projects: Building[] = itinerary
-export type Goal = { project?: Building; chapter: string; title: string; node?: FieldNode; trader?: boolean; claim?: boolean }
+export type Goal = { project?: Building; chapter: string; title: string; node?: FieldNode; trader?: boolean; claim?: boolean; elias?: boolean }
 export function campGoal(stock: Progression, field: FieldWork, p: Point, tracked?: Building, pin?: FieldNode): Goal {
   const hearth = field.nodes.find((n) => n.kind === 'hearth')
   function supplies(cost: Cost, chapter: string, needed = shortfalls(stock, cost)): Goal | undefined {
@@ -435,6 +436,12 @@ export function campGoal(stock: Progression, field: FieldWork, p: Point, tracked
     if (!advice.info.completed) return buildGoal(tracked, advice, 'TRACKED · ' + advice.info.label.toUpperCase())
   }
   const state = stock.state
+  const scene = eliasScene(state.memories)
+  if (scene) return {
+    chapter: 'A SECOND HEARTBEAT',
+    title: scene === 'elias-home' ? 'Meet Elias by the fire' : 'Elias · Reinforce your suit',
+    elias: true,
+  }
   for (const [index, site] of projects.entries()) {
     const advice = buildAdvice(stock, site)
     const { info } = advice

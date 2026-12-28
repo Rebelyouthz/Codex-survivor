@@ -214,3 +214,35 @@
     font-size: 11px;
   }
 }
+
+/* Each entry sets a map pin, including the first fire-pit visit. */
+.camp-contacts {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+#modal-content.desk .camp-contacts button {
+  min-width: 0;
+  min-height: 54px;
+  padding: 6px 3px;
+  display: grid;
+  place-content: center;
+  gap: 2px;
+  background: linear-gradient(160deg, #193738, #0b2124);
+  border: 1px solid #68c5ae7a;
+  color: #fff3d8;
+  font: 600 18px/1.1 var(--display);
+}
+#modal-content.desk .camp-contacts button:is(:hover, :focus-visible) {
+  border-color: #ffcb68;
+  color: #ffda93;
+}
+#modal-content.desk .camp-contacts small {
+  text-transform: none;
+  letter-spacing: 0;
+  font: 500 12px/1.1 var(--body, sans-serif);
+  color: #96dfcf;
+  overflow-wrap: anywhere;
+}

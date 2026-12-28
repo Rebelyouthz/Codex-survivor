@@ -463,31 +463,6 @@ function marketStall() {
   return p.build('trader-wagon')
 }
 
-function trader() {
-  const p = new Props()
-  const coat = 0x314558
-  const cape = 0x674777
-  p.add('post', coat, 0, 0.78, 0, 0.83, 0.93, 0.76)
-  p.add('post', bronze, 0, 0.92, 0, 0.83, 0.13, 0.75)
-  p.add('rock', cape, 0, 1.22, 0, 1.15, 0.72, 0.86)
-  p.add('post', 0xd27d3d, 0, 1.41, 0, 0.84, 0.22, 0.75)
-  p.add('rock', dark, 0, 1.63, 0, 0.61, 0.58, 0.59)
-  p.add('post', 0x56352a, 0, 1.84, -0.07, 1.04, 0.14, 0.91, 0, -0.09, -0.17)
-  p.add('post', bronze, 0, 1.99, -0.11, 0.64, 0.29, 0.63, 0, -0.09, -0.17)
-  p.add('rock', 0x287a74, -0.36, 2.07, 0, 0.21, 0.66, 0.12, 0.3, 0.44)
-  for (const side of [-1, 1]) {
-    p.add('lamp', amber, side * 0.1, 1.64, 0.274, 0.083, 0.066, 0.055)
-    p.add('rock', dark, side * 0.18, 0.19, 0.04, 0.31, 0.38, 0.53)
-    p.add('post', coat, side * 0.41, 1.08, 0.18, 0.25, 0.49, 0.27, 0, -0.16 * side, -0.53)
-    p.add('rock', 0x97633e, side * 0.39, 0.92, 0.33, 0.25, 0.24, 0.23)
-  }
-  p.add('box', bronze, 0.08, 0.84, 0.4, 0.39, 0.31, 0.18)
-  p.add('lamp', amber, 0.09, 0.92, 0.51, 0.09, 0.06, 0.04)
-  p.add('post', 0x704635, -0.47, 0.93, 0.4, 0.085, 1.86, 0.085, 0, 0.056)
-  p.add('spark', mint, -0.53, 1.91, 0.4, 0.18, 0.31, 0.18)
-  return p.build('wandering-trader')
-}
-
 const hubHeight = 0.83
 // The north end of the horizontal shaft is mortised into the storage deck.
 // Measured along local +Z from the wheel, with the barn on the negative side.
@@ -753,7 +728,6 @@ function millBanks() {
 }
 
 export class CampView extends THREE.Group {
-  private readonly keeper = trader()
   private readonly wheel = millWheel()
   private readonly drive = millDrive()
   setBuildings(stages: Record<string, number>) {
@@ -817,7 +791,7 @@ export class CampView extends THREE.Group {
     const tent = new THREE.Group()
     tent.position.set(TRADE_POST.x, 0, TRADE_POST.y)
     tent.rotation.y = 0.39
-    tent.add(marketStall(), this.keeper, this.marker)
+    tent.add(marketStall(), this.marker)
     this.machine.position.set(RELIQUARY.x, 0, RELIQUARY.z)
     this.machine.rotation.y = -RELIQUARY.angle
     const lanterns = p.build('camp-lanterns')
@@ -833,13 +807,6 @@ export class CampView extends THREE.Group {
     const mz = (hero?.y ?? 0) - RELIQUARY.z
     if (this.machine.visible) this.machine.animate(Math.min(0.1, Math.max(0, seconds - this.last)), mx * mx + mz * mz < 7)
     this.last = seconds
-    const dx = (hero?.x ?? 0) - TRADE_POST.x
-    const dz = (hero?.y ?? 0) - TRADE_POST.y
-    const nearby = dx * dx + dz * dz < 20
-    const x = Math.sin(seconds * 0.74) * 0.39
-    this.keeper.position.set(x, 0.04 + Math.abs(Math.sin(seconds * 2.22)) * 0.035, 0.29 + x * 0.15)
-    this.keeper.rotation.y = nearby ? Math.atan2(dx, dz) - 0.39 : Math.cos(seconds * 0.74) * 0.61
-    this.keeper.rotation.z = Math.sin(seconds * 2.22) * 0.039
   }
 }
 

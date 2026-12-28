@@ -95,19 +95,20 @@
   display: none;
 }
 @media (any-pointer: coarse), (max-width: 970px), (max-height: 610px) {
-  #hud .hud-readout:has(#quest-panel[data-project]) :is(#work, #notification) {
+  #hud .hud-readout:has(#quest-panel:is([data-project], [data-guiding])) :is(#work, #notification) {
     grid-area: 2 / 1;
   }
+  #hud .hud-readout:has(#quest-panel[data-guiding]) #work-next { display: none }
   #hud .hud-readout:has(#quest-panel[data-project]) #work.at-project {
     min-width: min(212px, 100%);
     padding: 0 8px 4px;
     margin-top: -4px;
     border-color: #e6bb78;
   }
-  #hud .hud-readout:has(#quest-panel[data-project]) #work:not(.at-project) #work-title {
+  #hud .hud-readout:has(#quest-panel:is([data-project], [data-guiding])) #work:not(.at-project) #work-title {
     font-size: 15px;
   }
 }
 @media (orientation: landscape) and (max-height: 610px) {
-  #hud .hud-readout:has(#quest-panel[data-project]) #work:not(.at-project) { grid-area: 1 / 2 }
+  #hud .hud-readout:has(#quest-panel:is([data-project], [data-guiding])) #work:not(.at-project) { grid-area: 1 / 2 }
 }

@@ -1,7 +1,9 @@
 import { tepeDeposits, tepeApproach } from './tepePlan.ts'
 import { arrowName, isArchery, fieldNames } from './fieldWeapons.ts'
 import { GoldBat } from './goldBat.ts'
-import { WeaveTree, atSera, atWeave } from './weaveTree.ts'
+import { WeaveTree, atWeave } from './weaveTree.ts'
+import { CampResidents } from './campResidents.ts'
+import { campPeople, conversationSpot, eliasScene, inezSpot, ELIAS_FIRE, SERA_FIRE, SERA_DESK, INEZ_STALL } from './campPeople.ts'
 import { SKILL_SPOT } from './campLayout.ts'
 import { CampBearing } from './campBearing.ts'
 import { DEPARTURE, atDeparture, CampWayfinding, type CampDestination } from './campWayfinding.ts'
@@ -471,6 +473,7 @@ function applyGraphics() {
 }
 const fieldView = new FieldView(scene, element('field-labels'))
 const weave = new WeaveTree(scene)
+const residents = new CampResidents(scene)
 let trackingTree = false
 let overview = 0
 let openingCamp = false
@@ -1241,7 +1244,8 @@ function trader() {
   showModal(
     'trader',
     panelArt(3) +
-      '<article><div class="scene-foot"><div><span class="kicker">THE WANDERER · WEST TRAIL</span><h2 id="modal-heading">Inez</h2></div><b class="purse">' +
+      '<article><div class="scene-foot"><div><span class="kicker">THE WANDERER · ' +
+      (inezSpot(progression.state) === INEZ_STALL ? 'TRADING POST' : 'WEST TRAIL') + '</span><h2 id="modal-heading">Inez</h2></div><b class="purse">' +
       lootIcon('coins') +
       gold +
       '</b></div><p>' +
@@ -1565,9 +1569,16 @@ function showReturnRelay() {
   }, 'modal-heading'))
 }
 
+function campContacts() {
+  const people = campPeople(progression.state)
+  return '<div class="camp-contacts" aria-label="Find people">' + people.map(person =>
+    '<button data-person="' + person.name + '" aria-label="Find ' + person.name + ' · ' + person.place + '">' +
+      '<strong>' + person.name + '</strong><small>' + person.place + '</small></button>').join('') + '</div>'
+}
+
 function campDirectory() {
   if (!sim?.inCamp) return
-  const goal = campGoal(progression, field, sim.player, undefined, campErrand?.node)
+  const goal = campGoal(progression, field, sim.player, trackedBuilding, campErrand?.node)
   const abroad = goal.chapter === 'NEXT EXPEDITION'
   showModal(
     'directory',
@@ -1577,7 +1588,7 @@ function campDirectory() {
       (abroad ? 'deploy' : 'lead') +
       '">' +
       (abroad ? 'Deploy' : 'Show me') +
-      '</button></section>' + readinessPanel() + '<ol class="houses">' +
+      '</button></section>' + campContacts() + readinessPanel() + '<ol class="houses">' +
       directory(progression)
         .map(
           (house) =>
@@ -4178,6 +4189,21 @@ document.addEventListener('click', async (event) => {
     updateMission()
     return
   }
+  if (target.dataset.person && modalKind === 'directory' && sim?.perimeter) {
+    const spot = campPeople(progression.state).find(a => a.name === target.dataset.person)?.spot
+    if (!spot) return
+    const read = () => surveyBook.read(sim!, field, progression, undefined, eliasObjective(progression, sim!))
+    const pin = read().pins.find(a => a.anchor === spot)
+    if (!pin) return
+    closeModal()
+    showTheWay()
+    surveyBook.follow(pin)
+    read()
+    chartTick = -10
+    updateHud()
+    audio.fieldCue('field-pin')
+    return
+  }
   if (target.dataset.house) {
     const house = target.dataset.house as Building
     closeModal()
@@ -4309,9 +4335,15 @@ document.addEventListener('click', async (event) => {
         audio.signal(2)
       }
       break
+    case 'signal-replay': {
+      const known = progression.state.memories
+      const line = known.includes('elias-repair') ? 'elias-repair' : 'elias-home'
+      if (known.includes(line)) playScene(line, talkToElias, true)
+      break
+    }
     case 'study-plan':
       closeModal()
-      showTheWay()
+      showTheWay(trackedBuilding)
       break
     case 'study-skills':
       closeModal()
@@ -4344,7 +4376,7 @@ document.addEventListener('click', async (event) => {
       break
     case 'lead':
       closeModal()
-      showTheWay()
+      showTheWay(trackedBuilding)
       break
     case 'directory':
       campDirectory()
@@ -4760,22 +4792,13 @@ function placeLid() {
   lidTag.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`
 }
 function updateRescue(active: CombatSim, p: Location, dt: number) {
+  // At home the same signal belongs to a person. Never open a story over
+  // a held construction input or interrupt a trip across the clearing.
+  if (active.perimeter) return false
   const spot = eliasObjective(progression, active, rescuePod)
   if (!spot || !dt) return false
   const dist = Math.hypot(spot.x - p.x, spot.y - p.y)
   const known = progression.state.memories
-  if (active.perimeter) {
-    if (dist < 1.6) {
-      const scene = known.includes('elias-home') ? 'elias-repair' : 'elias-home'
-      playScene(scene, () => {
-        closeModal()
-        if (scene === 'elias-repair') toast('Elias · +5 max HP on future expeditions')
-        else toast(known.includes('a2-shard') ? 'Elias · Signal recovered' : 'Find the Echo Shard in the Glass Desert')
-      })
-      return true
-    }
-    return false
-  }
   if (dist < 5 && !known.includes('elias-call')) {
     trackRescue = true
     playScene('elias-call')
@@ -4807,21 +4830,50 @@ function updateRescue(active: CombatSim, p: Location, dt: number) {
   })
   return true
 }
-// The study and the Cabin share a single unlock. Sera uses the actual camp
-// itinerary so her advice never sends Liv after an exhausted deposit.
+function talkToElias() {
+  const memories = progression.state.memories
+  const scene = eliasScene(memories)
+  if (scene) {
+    playScene(scene, () => {
+      closeModal()
+      if (scene === 'elias-repair') {
+        audio.reward()
+        toast('Elias · +5 max HP on future expeditions')
+      } else if (eliasScene(progression.state.memories) === 'elias-repair') talkToElias()
+      else toast('Find the Echo Shard in the Glass Desert')
+    })
+    return
+  }
+  const repaired = memories.includes('elias-repair')
+  const note = repaired
+    ? 'I ran the signal through the lining again. Feel the pulse at your wrist? Your suit is ready. You’ll have five extra health when you leave.'
+    : 'I hear it best when the fire dies down. Next time you reach the Glass Desert, follow the purple echo in the second sector. Break the shard and bring its signal back to me.'
+  showModal('story', panelArt(scenes['elias-home'].picture) +
+    `<article><div class="scene-name"><div class="talker elias"></div><div><span class="kicker">HEARTH · FIELD ENGINEER</span>
+      <h2 id="modal-heading">Elias</h2></div></div><p>${note}</p><div class="modal-actions">
+      <button class="primary" data-action="signal-replay">Replay signal</button>
+      <button class="secondary" data-action="close">Leave</button></div></article>`)
+}
+
 function talkToSera(p: Location) {
-  const errand = campGoal(progression, field, p, undefined, campErrand?.node)
-  const points = progression.state.hero.skillPoints
-  const mark = errand.node || errand.trader || errand.chapter === 'NEXT EXPEDITION'
-  const note = points
-    ? `I kept the lamp lit. Bring your cup over here. You have ${points} skill point${points === 1 ? '' : 's'} to spend.`
-    : 'Two cups, same as always. I marked the next job in your notebook while you were out.'
-  showModal('story', panelArt(scenes.home.picture) +
-    `<article><div class="scene-name"><div class="talker sera"></div><div><span class="kicker">THE STUDY · CAMP PLAN</span>
+  const errand = campGoal(progression, field, p, trackedBuilding, campErrand?.node)
+  const { hero, buildings } = progression.state
+  const study = buildings.home === BUILDINGS.home.phases.length
+  const points = hero.skillPoints
+  const mark = errand.node || errand.trader || errand.elias || errand.chapter === 'NEXT EXPEDITION'
+  const note = !study
+    ? buildings.hearth < BUILDINGS.hearth.phases.length
+      ? 'I saved the dry wood under my coat. Let’s get a fire going. I’ll mark exactly what we need next.'
+      : 'Your cup is by the fire. Once the Cabin is up, come across the bridge. We can work on your skills there.'
+    : points
+      ? `I kept the lamp lit. Bring your cup over here. You have ${points} skill point${points === 1 ? '' : 's'} to spend.`
+      : 'Two cups, same as always. I marked the next job in your notebook while you were out.'
+  showModal('story', panelArt(scenes[study ? 'home' : 'hearth'].picture) +
+    `<article><div class="scene-name"><div class="talker sera"></div><div><span class="kicker">${study ? 'THE STUDY' : 'FIRE PIT'} · CAMP PLAN</span>
       <h2 id="modal-heading">Sera</h2></div></div><p>${note}</p>
-      <p><strong>${errand.title}</strong></p><div class="modal-actions">
-      <button class="primary" data-action="study-skills">Skill Tree</button>
-      ${mark ? '<button class="secondary" data-action="study-plan">Show me</button>' : ''}
+      <p><strong>${errand.project ? BUILDINGS[errand.project].label + ' · ' : ''}${errand.title}</strong></p><div class="modal-actions">
+      ${study ? '<button class="primary" data-action="study-skills">Skill Tree</button>' : ''}
+      ${mark ? '<button class="' + (study ? 'secondary' : 'primary') + '" data-action="study-plan">Show me</button>' : ''}
       <button class="secondary" data-action="close">Later</button></div></article>`)
 }
 
@@ -4833,12 +4885,14 @@ function updateField(p: Location, dt: number, interact: boolean) {
     (o) => !o.complete && (!sim?.route || o === sim.activeObjective) && Math.hypot(o.x - p.x, o.y - p.y) < 1.75,
   )
   const tree = field.camp && sim?.inCamp && atWeave(p)
-  const sera = field.camp && sim?.inCamp && atSera(p) && progression.buildInfo('home').completed
+  const person = field.camp ? conversationSpot(p, progression.state) : undefined
+  const sera = person === SERA_FIRE || person === SERA_DESK
+  const elias = person === ELIAS_FIRE
   const departing = field.camp && sim?.inCamp && atDeparture(p)
-  const isTrader = field.camp && Math.hypot(p.x - TRADE_POST.x, p.y - TRADE_POST.y) < 2.4
+  const isTrader = person === TRADE_POST || person === INEZ_STALL
   const machine = field.camp && progression.state.hero.level >= artifactGate && !isTrader && Math.hypot(p.x - RELIQUARY_SPOT.x, p.y - RELIQUARY_SPOT.y) < 1.35
   const lid = !field.camp && !aim && sim?.status === 'active' ? sim.atHand : undefined
-  const n = tree || sera || departing || aim || isTrader || machine || lid ? undefined : field.nearest(p)
+  const n = tree || person || departing || aim || machine || lid ? undefined : field.nearest(p)
   // One hold belongs to one site. Crossing into a different work ring
   // must not spend that house's materials or enter it by accident.
   if (interact && working && workTarget && !isResource(workTarget) && workTarget !== n) needRelease = true
@@ -4848,9 +4902,13 @@ function updateField(p: Location, dt: number, interact: boolean) {
   useHeld = interact && !needRelease
   const site = n && !isResource(n) ? (n.kind as Building) : undefined
   const built = site && progression.buildInfo(site).completed
-  if (sera && interact && !needRelease) {
+  if (person && interact && !needRelease) {
     needRelease = true
-    talkToSera(p)
+    if (surveyBook.focus?.anchor === person) surveyBook.clear()
+    if (elias) talkToElias()
+    else if (sera) talkToSera(p)
+    else if (progression.state.memories.includes('trader')) trader()
+    else playScene('trader', trader)
     return true
   }
   if (tree && interact && !needRelease) {
@@ -4870,18 +4928,12 @@ function updateField(p: Location, dt: number, interact: boolean) {
     titleRunSelector()
     return true
   }
-  if (isTrader && interact && !needRelease) {
-    needRelease = true
-    if (progression.state.memories.includes('trader')) trader()
-    else playScene('trader', trader)
-    return true
-  }
   if (machine && interact && !needRelease) {
     needRelease = true
     reliquary()
     return true
   }
-  let ready = !!tree || !!sera || !!departing || isTrader || machine || !!built || !!lid || (!!n && field.canWork(n, progression))
+  let ready = !!tree || !!person || !!departing || machine || !!built || !!lid || (!!n && field.canWork(n, progression))
   if (interact && !needRelease && n && ready) {
     if (site && built) {
       visit(site)
@@ -5014,7 +5066,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
     (a) =>
       a.phase === run.phase && a.state === 'waiting' && run.tick >= a.readyAt && Math.hypot(a.x - p.x, a.y - p.y) < 2.6,
   )
-  hide(element('work'), !tree && !sera && !departing && !n && !aim && !isTrader && !machine && !altar)
+  hide(element('work'), !tree && !person && !departing && !n && !aim && !machine && !altar)
   nameLid(altar ? undefined : lid)
   element('work').classList.toggle('blocked', !ready && !aim && !altar)
   const bar = element<HTMLProgressElement>('work-progress')
@@ -5032,14 +5084,19 @@ function updateField(p: Location, dt: number, interact: boolean) {
     changeText('work-info', pressHint() + (complete ? ' · Skills' : ' · Track Cabin construction'))
     if (complete) next = 'To the right · Talk to Sera'
   } else if (sera) {
-    changeText('work-title', 'Sera · Study')
+    changeText('work-title', person === SERA_FIRE ? 'Sera · Fire pit' : 'Sera · Study')
     changeText('work-info', pressHint() + ' · Talk and plan')
+  } else if (elias) {
+    const signal = eliasScene(progression.state.memories)
+    changeText('work-title', 'Elias · Field engineer')
+    changeText('work-info', pressHint() + (signal === 'elias-repair' ? ' · Reinforce suit' : signal ? ' · Hear signal' : ' · Talk'))
   } else if (departing) {
     changeText('work-title', 'Expedition')
     changeText('work-info', holdHint() + ' · Choose destination')
   } else if (isTrader) {
-    changeText('work-title', 'Inez · Traveling Trader')
-    changeText('work-info', holdHint() + ' to trade')
+    changeText('work-title', person === INEZ_STALL ? 'Inez · Trading Post' :
+      inezSpot(progression.state) === INEZ_STALL ? 'Inez’s caravan' : 'Inez · Traveling Trader')
+    changeText('work-info', pressHint() + ' · Trade')
   } else if (machine) {
     const { tokens } = progression.state.coffer
     changeText('work-title', 'Artifact Machine')
@@ -5059,10 +5116,11 @@ function updateField(p: Location, dt: number, interact: boolean) {
       const info = progression.buildInfo(site)
       if (info.completed) {
         campErrand ??= campGoal(progression, field, p, trackedBuilding)
-        changeText('work-title', houseLine(campErrand, n))
-        changeText('work-info', holdHint() + ' · ' + info.label)
+        const pin = surveyBook.focus?.anchor ?? goalPoint
+        changeText('work-title', guided && pin && pin !== n ? 'Nearby · ' + info.label : houseLine(campErrand, n))
+        changeText('work-info', guided && pin && pin !== n ? pressHint() + ' · Open' : holdHint() + ' · ' + info.label)
         // On a phone this box covers the objective, so it carries the next errand as well.
-        if (guided && campErrand.node !== n) next = 'Next · ' + campErrand.title
+        if (guided && pin && pin !== n) next = 'Next · ' + (surveyBook.focus?.label ?? (trackingTree ? 'Skill Tree' : campErrand.title))
       } else {
         const cost = costText(n, progression)
         changeText('work-title', info.label + ' · ' + info.next)
@@ -5089,7 +5147,7 @@ function updateField(p: Location, dt: number, interact: boolean) {
   if (trackedBuilding && campErrand && site !== trackedBuilding)
     next = BUILDINGS[trackedBuilding].label + ' · ' + campErrand.title
   changeText('work-next', next)
-  return !!tree || !!sera || !!departing || !!n || isTrader || machine || !!aim
+  return !!tree || !!person || !!departing || !!n || machine || !!aim
 }
 /** What a finished house gives: the house itself, its lasting bonus and the menu it opens. */
 function buildingRewards(site: Building): Reward[] {
@@ -5192,7 +5250,7 @@ function guideHome(p: Location) {
       : campGoal(progression, field, p, trackedBuilding, previous?.node)
   campErrand = goal
   element('leave-camp').classList.toggle('quest-deploy', goal.chapter === 'NEXT EXPEDITION')
-  goalPoint = goal.chapter === 'NEXT EXPEDITION' ? DEPARTURE : goal.trader ? TRADE_POST : goal.node
+  goalPoint = goal.chapter === 'NEXT EXPEDITION' ? DEPARTURE : goal.trader ? TRADE_POST : goal.elias ? ELIAS_FIRE : goal.node
   const near = goalPoint && atCampGoal(p, goalPoint)
   panel.toggleAttribute('data-project', !!goal.project && !!goal.node)
   if (goal.project && goal.node) {
@@ -5207,7 +5265,7 @@ function guideHome(p: Location) {
     goal.node?.cooldown && goal.node.cooldown > 1
       ? 'Back in ' + Math.ceil(goal.node.cooldown) + ' s'
       : near
-        ? holdHint() + (goal.claim ? ' · Quests' : ' at the goal')
+        ? goal.elias ? pressHint() + ' · Talk' : holdHint() + (goal.claim ? ' · Quests' : ' at the goal')
         : goalPoint
           ? campHint(p, goalPoint)
           : '',
@@ -5219,10 +5277,12 @@ function atCampGoal(p: Location, target: Location) {
   if (target === DEPARTURE) return atDeparture(p)
   if (target === SKILL_SPOT) return atWeave(p)
   const d = Math.hypot(target.x - p.x, target.y - p.y)
-  if (target === TRADE_POST) return d < 2.4
+  if (target === TRADE_POST || target === INEZ_STALL || target === ELIAS_FIRE || target === SERA_FIRE || target === SERA_DESK)
+    return conversationSpot(p, progression.state) === target
   if (target === RELIQUARY_SPOT) return d < 1.35
   if ('kind' in target) return d < 2.05 && field.nearest(p) === target &&
-    !atWeave(p) && !(atSera(p) && progression.buildInfo('home').completed)
+    !atWeave(p) && !conversationSpot(p, progression.state) && !atDeparture(p) &&
+    !(progression.state.hero.level >= artifactGate && Math.hypot(RELIQUARY_SPOT.x - p.x, RELIQUARY_SPOT.y - p.y) < 1.35)
   return d < 1.6
 }
 function campHint(p: Location, target: Location) {
@@ -5241,6 +5301,8 @@ function pointToGoal(p: Location, seconds: number) {
   const hidden =
     !t || !!sim?.guardian?.cinematic || (t === sim?.guardian?.foe && distance < 10) || reached || !!modalKind || claiming || panelOpen
   if (marker.hidden !== hidden) marker.hidden = hidden
+  // Passing a different doorstep must not hide the destination or distance on phones.
+  element('quest-panel').toggleAttribute('data-guiding', !!inVillage && !!t && !reached)
   if (!inVillage || !t) campBearing.clear()
   if (hidden || !t) return
   const next = sim?.inEnclosures ? tepeApproach(p, t) : t
@@ -6121,6 +6183,7 @@ function frame(now: number): void {
   tellSticks(delta)
   if (sim) fieldView.render(hero, camera, now / 1000, progression, sim, world.window)
   const profile = progression.state
+  residents.update(screen === 'camp', now / 1000, hero, profile, calmMotion.matches, settling === 'no' && !panelOpen && !modalKind && !claiming)
   weave.update(screen === 'camp', now / 1000, profile.buildings.home === BUILDINGS.home.phases.length,
     profile.hero.skills, calmMotion.matches, profile.buildings.home)
   const signGoal = screen === 'camp' && sim?.inCamp && !panelOpen && !modalKind &&

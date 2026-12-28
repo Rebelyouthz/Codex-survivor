@@ -3,6 +3,7 @@ import type { SurveyCover } from './world.ts'
 import { artifactGate } from './coffer.ts'
 import type { CampBearing } from './campBearing.ts'
 import { CAMP_PATHS, PLOTS, SKILL_SPOT, RELIQUARY_SPOT } from './campLayout.ts'
+import { campPeople, ELIAS_FIRE, eliasScene } from './campPeople.ts'
 import { recipeRoute } from './recipeRoute.ts'
 import type { ItemKind } from './progression.ts'
 import { gate, seals } from './paths.ts'
@@ -20,6 +21,7 @@ const ink = {
   passage: '#f5ae50',
   echo: '#c899ff',
   rescue: '#65e2ff',
+  resident: '#ffcb82',
   chest: '#f0dcb0',
   altar: '#94ddc8',
   fire: '#ffb451',
@@ -31,8 +33,7 @@ const ink = {
   harvest: '#ffd584',
 }
 export type Pin = Point & { anchor: Point; type: keyof typeof ink; label: string; tint?: string; number?: number }
-export const eliasFire = { x: 0, y: 1.6 }
-export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue?: Point, level = 1): Pin[] {
+export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue?: Point, level = 1, study = true): Pin[] {
   const pins: Pin[] = []
   function add(p: Point, type: Pin['type'], label: string) {
     pins.push({ x: p.x, y: p.y, type, label, anchor: p })
@@ -80,7 +81,7 @@ export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue
     for (const urn of sim.urns) if (urn.phase === sim.phase && urn.brokenAt < 0) add(urn, 'altar', 'Urn')
   }
   if (sim.perimeter) {
-    add(SKILL_SPOT, 'home', 'Memory Weave')
+    if (study) add(SKILL_SPOT, 'home', 'Memory Weave')
     if (level >= artifactGate) add(RELIQUARY_SPOT, 'home', 'Reliquary')
     for (const n of field.nodes) if (!isResource(n)) add(n, 'home', BUILDINGS[n.kind as Building].label)
   }
@@ -117,8 +118,7 @@ export function fieldPins(sim: CombatSim, field: FieldWork, echo?: Point, rescue
 export function eliasObjective(p: Progression, sim: CombatSim, pod?: Point) {
   const seen = p.state.memories
   if (!seen.includes('elias-free')) return sim.route && sim.stage === 2 && sim.phase === 1 ? pod : undefined
-  if (sim.perimeter && (!seen.includes('elias-home') || (seen.includes('a2-shard') && !seen.includes('elias-repair'))))
-    return eliasFire
+  if (sim.perimeter && eliasScene(seen)) return ELIAS_FIRE
 }
 export function sectorName(sim: CombatSim) {
   if (sim.passage) return sim.passage.name
@@ -161,7 +161,14 @@ export class SurveyBook {
       this.room = room
       this.waypoint = undefined
     }
-    const pins = fieldPins(sim, field, echo, rescue, profile.state.hero.level)
+    const pins = fieldPins(sim, field, echo, rescue, profile.state.hero.level,
+      profile.state.buildings.home >= BUILDINGS.home.phases.length)
+    if (sim.perimeter) {
+      for (const { spot, name, place } of campPeople(profile.state)) {
+        if (spot === rescue) continue
+        pins.push({ ...spot, anchor: spot, type: 'resident', label: name + ' · ' + place })
+      }
+    }
     if (sim.canFindArchive && !sim.needleActive) {
       const known = profile.vaultProgress(sim.stage)
       if (known) {
@@ -364,6 +371,7 @@ export function drawSurvey(
     passage: '↓',
     echo: '◆',
     rescue: '+',
+    resident: '',
     boss: '!',
     home: '⌂',
     chest: '▪',
@@ -377,9 +385,16 @@ export function drawSurvey(
     if (f < 1 && pin !== target) continue
     const a = w / 2 + (x(pin) - w / 2) * f,
       b = w / 2 + (y(pin) - w / 2) * f,
-      r = (pin.tint || pin.number ? 7 : pin.type === 'chest' || pin.type === 'home' || pin.type === 'altar' ? 5 : 9) * u
+      r = (pin.tint || pin.number ? 7 : pin.type === 'chest' || pin.type === 'home' || pin.type === 'altar' || pin.type === 'resident' ? 5 : 9) * u
     onPin?.(pin, a, b)
     disc(a, b, r, pin.tint ?? ink[pin.type], '#09191c')
+    if (pin.type === 'resident') {
+      disc(a, b - r * 0.3, r * 0.31, '#061d23')
+      ctx.beginPath()
+      ctx.arc(a, b + r * 0.65, r * 0.55, Math.PI, 2 * Math.PI)
+      ctx.fill()
+      continue
+    }
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.font = 'bold ' + r * 1.6 + 'px sans-serif'
@@ -525,7 +540,7 @@ export function mapView(
     const choices = new Map<Pin, HTMLButtonElement>()
     const rows = pins.slice().sort((a, b) => d(a) - d(b))
     rows.forEach((a, i) => {
-      const clickable = !sim.passage && ['home', 'altar', 'chest', 'echo', 'rescue', 'harvest'].includes(a.type)
+      const clickable = !sim.passage && ['home', 'altar', 'chest', 'echo', 'rescue', 'resident', 'harvest'].includes(a.type)
       const row = clickable
         ? control('pin' + i, '', a === pin, () => {
             book.follow(a)

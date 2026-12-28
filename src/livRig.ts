@@ -185,7 +185,7 @@ const cloths: Record<SetId, readonly [Finish, Finish]> = {
     [0xc98f4b, 0.68, 0.16],
   ],
 }
-class Pattern {
+export class Pattern {
   bones: THREE.Bone[] = []
   private vertices: number[] = []
   private indices: number[] = []

@@ -164,8 +164,8 @@
     margin: 4px 0 0;
     height: 4px;
   }
-  #hud .hud-readout:has(#work:not([hidden])) :is(.hud-objective:not([data-project]), #notification),
-  #hud .hud-readout:has(#notification:not([hidden])) .hud-objective:not([data-project]),
+  #hud .hud-readout:has(#work:not([hidden])) :is(.hud-objective:not([data-project], [data-guiding]), #notification),
+  #hud .hud-readout:has(#notification:not([hidden])) .hud-objective:not([data-project], [data-guiding]),
   #hud .hud-readout #field-stock,
   #hud .hud-score span:first-child,
   #hud .control-strip {

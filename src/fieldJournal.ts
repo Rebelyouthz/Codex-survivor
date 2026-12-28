@@ -74,11 +74,13 @@ export function journalText(page: JournalPage, profile: Progression, sim?: Comba
     case 'Quests': {
       const task = !rescued
         ? 'Find the sealed capsule in Göbekli Tepe, sector one. Stand by the hatch to free the engineer.'
-        : !has('a2-shard')
-          ? 'Break the purple Echo Shard in the Glass Desert, sector two. Return to the hearth.'
-          : !has('elias-repair')
-            ? 'Meet Elias at the hearth in the Hideout.'
-            : 'Elias reinforces your suit before every expedition. +5 max HP.'
+        : !has('elias-home')
+          ? 'Talk to Elias on the east bench by the fire. Use Camp to find him.'
+          : !has('a2-shard')
+            ? 'Break the purple Echo Shard in the Glass Desert, sector two. Return to the hearth.'
+            : !has('elias-repair')
+              ? 'Give Elias the signal at the hearth in the Hideout.'
+              : 'Elias reinforces your suit before every expedition. +5 max HP.'
       const keys = Object.keys(contracts) as Contract[]
       const rank = (k: Contract) => (s.claimed.includes(k) ? 2 : profile.questReady(k) ? 0 : 1)
       return (
