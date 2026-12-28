@@ -38,7 +38,8 @@ test('three foundries supply distinct models through Forge, caravan, field and e
     const { items } = game.state.inventory
     const base = items[0], mod = items.at(-1)!
     const rail = sockets(base).find(s => s.slot === m.slot)!
-    assert.equal(rail.options.length, 4)
+    assert.equal(rail.options.length, 6)
+    for (const other of modelIds.filter(k => MODEL[k].slot === m.slot)) assert.ok(rail.options.includes(other))
     assert.ok(rail.options.includes(id))
     assert.ok(traits(id, GEAR.edge).includes('%'))
     const trial = trialFit(items, base, id, mod)!
@@ -54,7 +55,7 @@ test('three foundries supply distinct models through Forge, caravan, field and e
     assert.equal(sim.player.maxMagazine, WEAPON_SPECS.pistol.magazine + m.capacity)
     effects.add(JSON.stringify(preview))
   }
-  assert.equal(effects.size, 9)
+  assert.equal(effects.size, 15)
 })
 
 test('one seeded roll still allocates exactly one eighth of field drops per rail', () => {
@@ -110,7 +111,7 @@ test('copies rank by availability then rarity and level, and different brands ca
   assert.equal(after.magazine, start.magazine)
 })
 
-test('all nine sockets use the matching 3D assembly in combat and inspection without changing the source model', async () => {
+test('all fifteen attachments use the matching 3D assembly in combat and inspection without changing the source model', async () => {
   const { buildGun } = await import('../src/gunModels.ts')
   const { addSockets, displayModel, fit } = await import('../src/inspect.ts')
   const { gunProfiles } = await import('../src/gunProfiles.ts')

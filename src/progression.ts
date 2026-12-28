@@ -1,4 +1,5 @@
 import type { FieldWeapon } from './fieldWeapons.ts'
+import { campaignFrom, chapterLimit, isHero, winChapter, type Campaign, type CampaignHero } from './campaign.ts'
 import { MODEL, type ModelId } from './makers.ts'
 import { noteDefeat, restoreStudies, type AttackStudy } from './attackStudies.ts'
 import { SEAL_KILLS, SEAL_SECONDS } from './seals.ts'
@@ -758,7 +759,28 @@ export const VAULT_CARDS = [
   'tuningfork',
 ] as const
 export const STARTER_IDS = ['harpoon', 'quake', 'opener', 'blades', 'scythe'] as const
-export const TRAINABLE = [...VAULT_CARDS, ...STARTER_IDS, ...SEALED_IDS, ...arcanaIds]
+import { TRIAL_ARMS, trialArm } from './trialArms.ts'
+import { catalogue, readLedger, ranks, marketOffers, sold, type Prize, type Ledger } from './challenges.ts'
+import type { Hunt } from './huntLedger.ts'
+
+export const CHALLENGES = catalogue(BUILDINGS)
+const blueprintsByGoal = new Map(CHALLENGES.flatMap(g =>
+  g.prize.kind === 'arm' ? [[g.prize.id as string, g.id] as const] : []))
+
+function deliverPrize(s: ProgressionState, prize: Prize) {
+  switch (prize.kind) {
+    case 'arm': grantCard(s, prize.id, trialArm(prize.id)!.rarity); break
+    case 'item':
+      s.inventory.items.push({ id: nextId(s, 'item-'), kind: prize.id, rarity: prize.rarity, level: 1, tier: 1, mods: {} })
+      break
+    case 'coins': s.coins = count(s.coins + prize.amount); break
+    case 'tokens': s.coffer.tokens = count(s.coffer.tokens + prize.amount); break
+    case 'essence': addStock(s, { essence: prize.amount }); break
+    default: s.workshop[prize.kind] = count(s.workshop[prize.kind] + prize.amount)
+  }
+}
+
+export const TRAINABLE = [...VAULT_CARDS, ...STARTER_IDS, ...SEALED_IDS, ...arcanaIds, ...TRIAL_ARMS.map(c => c.id)]
 export type VaultCard = (typeof TRAINABLE)[number]
 export const VAULT_COST = 60
 export type Etching = 'prime' | 'mend'
@@ -884,6 +906,7 @@ export type ProgressionState = {
   vault: VaultEntry[]
   /** What every run together has counted towards the deeds of the forbidden shelf. */
   deeds: Tally
+  ledger: Ledger
   veteranControls: boolean
   version: 2
   paths: {
@@ -909,6 +932,7 @@ export type ProgressionState = {
     reverse: boolean
   }
   unlockedStage: number
+  campaign: Campaign
   /** Highest threat open on each map. A map won at its highest threat opens the next. */
   threat: number[]
   resources: Record<Resource, number>
@@ -979,6 +1003,7 @@ export type RunResult = {
   threat?: number
   run?: RunSummary
   /** What the run counted towards deeds, and the cards it won by them. */
+  hunt?: Partial<Hunt>
   tally?: Partial<Tally>
   unsealed?: readonly string[]
 }
@@ -1208,6 +1233,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
   const w = record(saved.workshop)
   const effort = record(w.effort)
   const inherited = saved.workshop === undefined
+  const ledger = readLedger(saved.ledger, CHALLENGES)
   const completed = BUILDING_IDS.filter((id) => count(buildings[id]) >= BUILDINGS[id].phases.length)
   const grimoire = restoreGrimoire(completed.includes('observatory') ? w.grimoire : undefined)
   const oldChapter = phases.findIndex((pair) => pair.some((id) => !completed.includes(id)))
@@ -1327,7 +1353,10 @@ export function normalizeSave(raw: unknown): ProgressionState {
         .find((r) => r.id === id)
       return entry && isOneOf(RARITIES, entry.rarity) ? [{ id, rarity: entry.rarity }] : []
     }),
+    ledger,
     vault: TRAINABLE.flatMap((id) => {
+      const trial = blueprintsByGoal.get(id)
+      if (trial && !ledger.claimed.includes(trial)) return []
       if (isArcanum(id) && !learnedSkill(id, grimoire)) return []
       const entry = list(saved.vault)
         .map(record)
@@ -1375,6 +1404,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
       reverse: paths.reverse === true,
     },
     unlockedStage: count(saved.unlockedStage, STAGES) || 1,
+    campaign: campaignFrom(undefined, 0),
     threat: normalizeThreat(saved.threat ?? [1, 2, 3].map((n) => Number(count(saved.unlockedStage, STAGES) > n))),
     resources: keyed(RESOURCES, (resource) => count(resources[resource])),
     buildings: keyed(BUILDING_IDS, (building) => count(buildings[building], BUILDINGS[building].phases.length)),
@@ -1420,6 +1450,7 @@ export function normalizeSave(raw: unknown): ProgressionState {
   // from normalized victory evidence only. Do not replay loot or invent a time.
   if (state.threat[2] || state.records.map3.time || state.memories.includes('a3-won') || reachedGiza(state))
     state.unlockedStage = 4
+  state.campaign = campaignFrom(saved.campaign, reachedGiza(state) ? 4 : state.unlockedStage - 1)
   // Old slots did not record entry into Ringbreaker's arena. Keep access
   // when an earlier run is ambiguous, including before versioned saves.
   const legacy = saved.preparation === undefined && (
@@ -1540,6 +1571,17 @@ export class Progression {
     } finally {
       this.#committing = false
     }
+  }
+
+  chooseCampaign(hero: CampaignHero, hard: boolean) {
+    const active = this.#state.campaign
+    if (!isHero(hero) || typeof hard !== 'boolean' || active.cleared.liv !== 4 ||
+        (active.hero === hero && active.hard === hard)) return false
+    return this.#change(({ campaign }) => {
+      campaign.hero = hero
+      campaign.hard = hard
+      return true
+    })
   }
 
   remember(key: string) {
@@ -1769,12 +1811,57 @@ export class Progression {
       return true
     })
   }
+  claimChallenge(id: string) {
+    const goal = CHALLENGES.find(g => g.id === id)
+    if (!goal) return false
+    return this.#change(s => {
+      if (s.ledger.claimed.includes(id) || goal.read(s) < goal.target) return false
+      deliverPrize(s, goal.prize)
+      s.ledger.claimed.push(id)
+      if (!s.ledger.featured) s.ledger.featured = id
+      return true
+    })
+  }
+  featureChallenge(id: string) {
+    return this.#change(({ ledger }) => {
+      if (!ledger.claimed.includes(id) || ledger.featured === id) return false
+      ledger.featured = id
+      return true
+    })
+  }
+  openMarket(tier: number) {
+    return this.#change(s => {
+      const rank = ranks[s.ledger.market]
+      if (!rank || tier !== s.ledger.market + 1 || !isComplete(s, 'shop') ||
+          s.ledger.claimed.length < rank.medals || s.stats.victories < rank.victories || s.coins < rank.cost) return false
+      s.coins -= rank.cost
+      s.ledger.market++
+      return true
+    })
+  }
+  buyMarket(id: string, shipment: number) {
+    return this.#change(s => {
+      if (!isComplete(s, 'shop') || shipment !== s.workshop.sorties || sold(s,id)) return false
+      const offer = marketOffers(s).find(o => o.id === id)
+      if (!offer || s.coins < offer.price) return false
+      if (s.ledger.shipment !== shipment) s.ledger.orders = []
+      s.coins -= offer.price
+      s.ledger.shipment = shipment
+      s.ledger.orders.push(id)
+      s.ledger.trades = count(s.ledger.trades + 1)
+      deliverPrize(s, offer.prize)
+      return true
+    })
+  }
+
   finishRun(result: RunResult, eggRandom: () => number = Math.random) {
     if (!['death', 'extract', 'victory'].includes(result.outcome)) return false
     if (result.id && this.#state.completedRuns.includes(result.id)) return false
     const stage = result.stage ?? 1
     if (!Number.isInteger(stage) || stage < 1 || stage > this.#state.unlockedStage) return false
     const { run, activity, safeReturn } = result
+    if (result.outcome === 'victory' &&
+        (stage > chapterLimit(this.#state.campaign) || (run && run.mode !== 'map' + stage))) return false
     if ((activity || safeReturn) && (typeof result.id !== 'string' || !result.id)) return false
     if (activity && run?.mode !== 'map' + stage) return false
     if (safeReturn && (
@@ -1793,13 +1880,19 @@ export class Progression {
       state.stats[stat]++
       if (result.outcome === 'death' && result.defeatMove && result.run?.mode !== 'quick' && result.run?.mode !== 'endless')
         noteDefeat(state.studies, result.defeatMove)
-      if (bonus) fieldReturn(state, result, isComplete)
+      if (bonus) {
+        const previous = state.workshop.sorties
+        fieldReturn(state, result, isComplete)
+        if (result.outcome === 'extract' && result.id && run?.mode === 'map' + stage && state.workshop.sorties > previous)
+          state.ledger.extracts = count(state.ledger.extracts + 1)
+      }
       if (bonus && defeat) state.echoes = count(state.echoes + 1)
       // A living first return earns the skill training a Death Echo could buy.
       // The permanent blueprint remains even after the pistol is salvaged.
       if (safeReturn && !state.blueprints.includes('pistol')) state.hero.skillPoints = count(state.hero.skillPoints + 1)
       if (safeReturn || defeat || result.outcome === 'victory') grantSidearm(state)
       if (result.outcome === 'victory') {
+        winChapter(state.campaign, stage)
         const threat = Math.min(state.threat[stage - 1]!, count(result.threat))
         state.coins = count(state.coins + Math.round(20 * stage * threatPay(threat)))
         if (threat === state.threat[stage - 1]) state.threat[stage - 1] = Math.min(THREAT_MAX, threat + 1)
@@ -1811,6 +1904,11 @@ export class Progression {
       state.wings += count(result.wings)
       state.perfectDodges = count(state.perfectDodges + count(result.perfectDodges))
       state.bestChain = Math.max(state.bestChain, count(result.bestChain))
+      if (result.hunt && result.id && run?.mode === 'map' + stage) {
+        const h = state.ledger.hunt
+        for (const id of Object.keys(h) as (keyof Hunt)[])
+          h[id] = count(h[id] + Math.min(count(run.kills), count(result.hunt[id])))
+      }
       if (result.tally)
         for (const id of TALLIES)
           state.deeds[id] = count(Math.floor(reached(id, state.deeds[id], count(Math.floor(result.tally[id] ?? 0)))))

@@ -5,6 +5,11 @@ export type Gun = Exclude<WeaponId, 'katana' | 'sun' | 'storm'>
 export const recoilRate = (settle: number, steady: number) => settle / (1 - steady)
 
 export const gunProfiles = {
+  cinderlock: { length:.43, width:.11, muzzle:.49, flash:1.75, recoil:.32, settle:7.6, handX:.195, handY:1.23, handZ:.42 },
+  keelbolt: { length:1.1, width:.16, muzzle:1.12, flash:1.9, recoil:.47, settle:5.7, handX:.215, handY:1.19, handZ:.4 },
+  hornetgun: { length:.64, width:.14, muzzle:.7, flash:.84, recoil:.16, settle:11, handX:.21, handY:1.18, handZ:.43 },
+  saltshot: { length:.77, width:.17, muzzle:.85, flash:2.33, recoil:.59, settle:5.4, handX:.22, handY:1.17, handZ:.38 },
+  glacerifle: { length:1.02, width:.12, muzzle:1.1, flash:1.72, recoil:.28, settle:6.7, handX:.21, handY:1.25, handZ:.4 },
   longbow: { length:.43, width:.075, muzzle:.035, flash:.07, recoil:.08, settle:12, handX:.19, handY:1.22, handZ:.59 },
   crossbow: { length:.9, width:.13, muzzle:.12, flash:.1, recoil:.19, settle:9, handX:.22, handY:1.19, handZ:.41 },
   revolver: { length:.48, width:.105, muzzle:.51, flash:1.38, recoil:.26, settle:7, handX:.18, handY:1.24, handZ:.42 },

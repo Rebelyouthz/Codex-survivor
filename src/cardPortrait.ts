@@ -1,3 +1,4 @@
+import { isTrialTerrain } from './trialArms.ts'
 import { isField, petSlot, type CardDefinition } from './combat.ts'
 import { isAction } from './fieldActions.ts'
 import type { FusionId } from './mastery.ts'
@@ -9,7 +10,7 @@ export type CardType = 'manual' | 'auto' | 'environment' | 'passive'
 
 export function cardType({ id, kind }: Pick<CardDefinition, 'id' | 'kind'>): CardType {
   if (kind === 'manual' || isAction(id) || petSlot(id) === 'Pet command' || id === 'slot-manual') return 'manual'
-  if (isField(id) || terrain.has(id)) return 'environment'
+  if (isField(id) || terrain.has(id) || isTrialTerrain(id)) return 'environment'
   if (kind === 'power' || id === 'slot-automatic') return 'auto'
   return 'passive'
 }
@@ -83,6 +84,12 @@ const sheets = [
   ], [
     'magnet-pill blade-rush',
     'rapid-fire heartseed',
+  ], [
+    'cinderlock keelbolt hornetgun',
+    'saltshot glacerifle emberkite',
+    'hailwheel thornshot voltlance',
+    'gravechoir firefault glacialrift',
+    'briarwell thunderhead twinfall',
   ],
 ]
 

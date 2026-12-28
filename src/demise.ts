@@ -158,8 +158,8 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
     // grazing chord the same impulse rotates the torso around the far hip.
     // Keep supernatural finishes and externally triggered blasts intact.
     if (!e.powerId && (!e.source || e.source === e.weapon) && !d.frost &&
-        (e.round || e.weapon === 'shotgun' || e.weapon === 'blunderbuss')) {
-      const pellets = e.weapon === 'shotgun' || e.weapon === 'blunderbuss'
+        (e.round || e.weapon === 'shotgun' || e.weapon === 'blunderbuss' || e.weapon === 'saltshot')) {
+      const pellets = e.weapon === 'shotgun' || e.weapon === 'blunderbuss' || e.weapon === 'saltshot'
       const lever = e.eccentricity ?? 0
       const centre = 1 - Math.abs(lever)
       const momentum = transfer(e, range)
@@ -894,6 +894,21 @@ export function planDemise(e: CombatEvent, species: Pick<Species, 'height' | 'in
         () => plan('double tap', {stand:.14,rattle:.21,forward:2.9,up:.34,tumble:-1.6}),
         () => plan('lowered shoulder', {clip:'dieSpin',hold:.26,forward:2.6,up:.48,spin:3.8*lean}),
         () => plan('sudden halt', {clip:'dieKnees',hold:.55,forward:.45,up:.29}),
+      )()
+    case 'saltshot':
+      return range > 4
+        ? pick(
+            () => plan('scraped shoulder', {clip:'dieSpin',hold:.29,forward:2.6,spin:3.64*lean}),
+            () => plan('salt stumble', {clip:'dieKnees',hold:.39,forward:1.75,up:.19,spin:1.47*lean}),
+          )()
+        : pick(
+            () => plan('salt recoil', {clip:'dieBack',hold:.17,forward:7.8,up:1.63,tumble:-4.8,slide:.41}),
+            () => plan('swept away', {forward:6.4,spin:5.4*lean,up:1.98,cuts:zone==='arm'?[cut(arm,upperArm)]:zone==='leg'?[cut(leg,shin)]:[]}),
+          )()
+    case 'keelbolt':
+      return pick(
+        () => plan('iron keel', {clip:'dieBack',hold:.2,forward:7.6,up:1.26,tumble:-2.06,spin:.85*lean}),
+        () => plan('through the ribs', {clip:'dieSpin',hold:.32,forward:4.7,up:.83,spin:4.7*lean}),
       )()
     case 'blunderbuss':
       if (range > 4.5) return pick(

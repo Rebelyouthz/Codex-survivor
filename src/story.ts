@@ -1,4 +1,5 @@
 import { etchEffect } from './etching.ts'
+import { campaignStories } from './campaignStories.ts'
 import { PETS } from './pets.ts'
 import { ammoPaths, phases, type Round } from './workshop.ts'
 import { firmware, grade, linked, links, readout, serial } from './clinic.ts'
@@ -18,11 +19,12 @@ export const introSteps = [
 ] as const
 export { canReturn } from './return.ts'
 type Line = readonly [speaker: 'Sera' | 'Liv' | 'Inez' | 'Elias', text: string]
-type Scene = { title: string; picture: number; action: string; lines: Line[] }
+export type Scene = { title: string; picture: number; action: string; lines: Line[] }
 function page(title: string, picture: number, action: string, ...lines: Line[]): Scene {
   return { title, picture, action, lines }
 }
 export const scenes: Record<string, Scene> = {
+  ...campaignStories(),
   'elias-call': page('FIELD SIGNAL / A second heartbeat', 5, 'Reach the hatch', [
     'Elias',
     'Wait. I can hear you through the glass. Stay by the hatch. The seal needs a second heartbeat.',

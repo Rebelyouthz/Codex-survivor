@@ -212,7 +212,7 @@ dialog.refine.tablet-info .route-row button[aria-pressed=true] {
   display: grid;
   align-items: center;
   grid-template-columns: 24px minmax(0, 1fr) auto;
-  gap: 7px;
+  gap: 2px 6px;
   min-height: 44px;
   cursor: pointer;
   touch-action: manipulation;
@@ -226,19 +226,37 @@ dialog.refine.tablet-info .route-row button[aria-pressed=true] {
   background: linear-gradient(110deg, color-mix(in srgb, var(--ink) 10%, #122025),#0b151a);
 }
 .tablet-info .route-row label::before {
+  grid-row: 1 / 3;
   text-align: center;
   font-size: 17px;
   padding-right: 5px;
   border-right: 1px solid color-mix(in srgb, var(--ink) 38%, transparent);
 }
 .tablet-info .route-row label b { font-weight: 600 }
-.tablet-info .route-row label span { font: 500 17px/1.12 var(--display); color: #fff }
-.tablet-info .route-row label small { color: var(--ink); font: 600 12px var(--mono); letter-spacing: 0 }
+.tablet-info .route-row label strong {
+  font: 600 15px/1.04 var(--display);
+  color: color-mix(in srgb, var(--ink) 57%, #fff);
+}
+.tablet-info .route-row label span {
+  grid-column: 2 / -1;
+  font: 500 17px/1.12 var(--display);
+  color: #fff;
+}
+.tablet-info .route-row label small {
+  color: #d3ddda;
+  font: 500 12px/1.05 var(--mono);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
 .tablet-info .route-row[data-selected=true] label {
   border-color: #ffda8b;
   background: linear-gradient(115deg,#53381c, #271d12);
 }
-.tablet-info .route-row[data-selected=true] label::before { color: #ffda8b }
+.tablet-info .route-row[data-selected=true] label::before {
+  content: "✓";
+  color: #ffda8b;
+}
+.tablet-info .route-row[data-selected=true] label :is(strong,small) { color: #ffe2a6 }
 dialog.tablet-info .path-key { display: block; margin: 5px 0; font: 500 15px/1.1 var(--display); text-align: center; color: #f0d7a8; letter-spacing: 0 }
 .tablet-info .grade-perks { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 7px }
 .tablet-info .grade-perks span {
@@ -335,6 +353,12 @@ dialog.refine.tablet-info footer [value=take] span {
   dialog.refine.tablet-info :is(.tablet-body,footer) { transition: opacity 155ms ease-out }
   dialog.refine.tablet-info.turning :is(.tablet-body,footer) { opacity: 0; pointer-events: none }
   dialog.refine.tablet-info .path-list .route-pick.dealt { animation: path-dealt 260ms ease-out }
+  dialog.refine.tablet-info .path-list .route-pick.attuned { animation: path-set 240ms ease-out }
+  @keyframes path-set {
+    from { transform: scale(.93) }
+    55% { transform: scale(1.035) }
+    to { transform: scale(1) }
+  }
   @keyframes path-dealt {
     from { opacity: .15; transform: perspective(520px) rotateX(-77deg) }
   }

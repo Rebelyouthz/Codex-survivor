@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Progression, SKILLS } from '../src/progression.ts'
+import { CHALLENGES, Progression, SKILLS } from '../src/progression.ts'
+import { trialPowers } from '../src/trialArms.ts'
 import { BRANCHES, CIRCUITS } from '../src/talents.ts'
 import { CombatSim } from '../src/combat.ts'
 test('every node is reachable in one of sixteen distinct paths, including migrated skills', () => {
@@ -36,9 +37,21 @@ test('power workshop charges only once per upgrade and preserves the tuning', ()
   const count = Object.keys(CIRCUITS).length
   const p = new Progression({
     buildings: { questboard: 3 },
+    unlockedStage: 4,
+    deeds: { burned: 150, dead: 180, trials: 2, wardens: 5 },
+    perfectDodges: 15,
+    bestChain: 200,
+    ledger: { hunt: { shot: 50, electric: 50 } },
     workshop: { parts: 3 * count, powers: Object.fromEntries(Object.keys(CIRCUITS).map((id) => [id, 3])) },
     resources: { essence: 6 * count, ore: 3 * count, scrap: 3 * count },
   })
+  for (const { id } of trialPowers) {
+    // Recorded uses alone must not open either socket on a locked challenge card.
+    assert.equal(p.tune(id, 0), false, id)
+    const goal = CHALLENGES.find(g => g.prize.kind === 'arm' && g.prize.id === id)!
+    assert.ok(p.claimChallenge(goal.id), goal.id)
+    assert.equal(p.tune(id, 1), false, id)
+  }
   for (const id of Object.keys(CIRCUITS) as (keyof typeof CIRCUITS)[]) {
     assert.ok(p.tune(id, 0))
     assert.equal(p.tune(id, 0), false)

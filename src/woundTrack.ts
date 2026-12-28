@@ -56,6 +56,7 @@ export function followUp(round: AmmoId, hits: number) {
 }
 
 export const channelRadius: Record<WeaponId, number> = {
+  cinderlock:.028, keelbolt:.044, hornetgun:.014, saltshot:.026, glacerifle:.023,
   longbow:.017, crossbow:.032, revolver:.025, blunderbuss:.022, chakram:-.048, railgun:.038, repeater:.021,
   pistol: .019, smg: .014, nailer: .012, viper: .016, shard: .018, rifle: .029,
   machineGun: .026, shotgun: .023, harpoon: .037, foldbow: .021, glassgun: .027,
@@ -69,7 +70,7 @@ export function momentum(e: CombatEvent, distance = e.pelletTravel) {
   if (e.powerId || (e.source && e.source !== e.weapon)) return 1
   const passes = Math.min(MAX_PASSES, Math.max(0, e.priorPasses ?? 0))
   const speed = residualSpeed[passes]
-  if (distance === undefined || (e.weapon !== 'shotgun' && e.weapon !== 'blunderbuss')) return speed
+  if (distance === undefined || (e.weapon !== 'shotgun' && e.weapon !== 'blunderbuss' && e.weapon !== 'saltshot')) return speed
   // The short-barrelled blunderbuss opens earlier than a shotgun.
   const t = Math.min(1, Math.max(0, (distance - 1) / (e.weapon === 'shotgun' ? 7.5 : 5.5)))
   return speed * (1.13 - .61 * t * t * (3 - 2 * t))
@@ -114,13 +115,14 @@ export function pressureAt(t: number) {
 // Share of arm still attached. A tight cluster, not a random crit, can
 // progress through fingers, palm, wrist and forearm. No extra damage roll.
 export function armRemaining(weapon: CombatEvent['weapon'], hits: number, share: number) {
-  if (weapon !== 'shotgun' && weapon !== 'machineGun' && weapon !== 'rifle') return 1
-  const impulse = weapon === 'shotgun' ? 1.4 : weapon === 'rifle' ? 1.18 : 1
+  const scatter = weapon === 'shotgun' || weapon === 'saltshot'
+  if (!scatter && weapon !== 'machineGun' && weapon !== 'rifle' && weapon !== 'keelbolt') return 1
+  const impulse = scatter ? 1.4 : weapon === 'rifle' ? 1.18 : weapon === 'keelbolt' ? 1.32 : 1
   const load = Math.min(.38,share) * hits * impulse
   if (hits >= 4 && load >= .40) return .24
   if (hits >= 3 && load >= .24) return .41
   if (hits >= 2 && load >= .14) return .54
-  if (load >= .09 && (hits >= 2 || weapon !== 'shotgun')) return .68
+  if (load >= .09 && (hits >= 2 || !scatter)) return .68
   return 1
 }
 

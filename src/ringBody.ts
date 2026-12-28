@@ -37,7 +37,7 @@ function forge(m: T.MeshStandardMaterial, heat: T.Vector3) {
       float breast = smoothstep(.27,.39,r.z) * (maze*dark*.73+core*1.35);
       float rim = length(r.xy-vec2(0.,4.11));
       float halo = (1.-smoothstep(.0,.034,abs(rim-.486)))*step(3.66,r.y)*(1.-smoothstep(.035,.081,abs(r.z)));
-      vec3 fire = mix(vec3(1.,.34,.056),vec3(1.65,.145,.012),uFurnace.z);
+      vec3 fire = uFurnace.z < 0. ? vec3(.08,.72,1.8) : mix(vec3(1.,.34,.056),vec3(1.65,.145,.012),uFurnace.z);
       totalEmissiveRadiance += fire*(uFurnace.x*(eyes+halo*.4)+uFurnace.y*breast);
       totalEmissiveRadiance += vec3(1.,.86,.52)*lens*uFurnace.x*step(.16,r.z);
       `,
@@ -297,6 +297,11 @@ export class RingBody {
     const strike = fist ? swing : 0
     const extension = attacking && !fist ? (hurl ? pulse(t, 0.14, 0.335, 0.65) : pulse(t, 0.72, 0.92, 1)) : 0
     const recoil = recovery ? pulse(a, 0, 4, 20) : 0
+    // A captured return hits the plated shoulder. Recoil into the knees,
+    // then push upright before the next approach, without sliding the feet.
+    const recoilAge = d.breakAge
+    const snap = recoilAge < 0 ? 0 : pulse(recoilAge, 0, 5, 15)
+    const kneel = recoilAge < 0 ? 0 : s(recoilAge, 4, 19) * (1 - s(recoilAge, 47, 72))
     const walk = d.mode === 'hunt' ? s(a, 0, 10) * min(1, d.speed / 2.4) : 0
     const gait = (d.march / 1.55) * PI + PI * 0.5
     const breath = sin(time * 2.35)
@@ -330,6 +335,7 @@ export class RingBody {
       0.17 * step +
       0.13 * wind +
       0.39 * gather +
+      0.49 * kneel +
       swing * (hurl ? 0.24 : 0.56) +
       0.19 * stagger +
       0.14 * grunt +
@@ -360,6 +366,7 @@ export class RingBody {
       0.14 * step -
       0.17 * wind +
       0.29 * gather +
+      0.41 * kneel - 0.19 * snap +
       swing * (hurl ? 0.45 : 0.91) +
       0.065 * recoil +
       0.24 * stagger +
@@ -370,7 +377,7 @@ export class RingBody {
       1.236, strike,
     )
     const twist = mix(
-      sideOfBlow * (0.31 * wind - 0.52 * swing) + 0.105 * walk * sin(gait) +
+      sideOfBlow * (0.31 * wind - 0.52 * swing + 0.18 * snap - 0.13 * kneel) + 0.105 * walk * sin(gait) +
         0.5 * thrash - 0.17 * (1 - emerge) + 0.066 * alive,
       -1.148 * sideOfBlow, strike,
     )
@@ -434,6 +441,9 @@ export class RingBody {
         curl += 0.44 * (1 - stand) + 0.28 * wind - 0.21 * swing
       }
       out += 0.61 * chest
+      out += 0.36 * snap
+      forward += 0.3 * kneel
+      curl += driving ? 0.47 * kneel : -0.15 * kneel
       const grapple = right ? latch * (1 - rip) : s(impact, 0, 27) * (1 - s(impact, 39, 68))
       forward += 1.76 * grapple + 0.68 * thrash + (right ? 0.91 : 0.42) * buckle
       out += 0.19 * grapple + 0.47 * buckle
@@ -486,6 +496,7 @@ export class RingBody {
     const glow =
       lit * (0.64 + 0.074 * alive + 0.33 * wind + 0.46 * extension + 0.42 * step + 0.71 * chest + 0.45 * pain)
     this.heat.set(glow * 1.75, glow * (d.enraged ? 1.1 : 0.51), d.enraged ? 1 : 0)
+    if (d.recalling) this.heat.set(glow * 1.65 + snap, glow * (1.55 - 0.63 * kneel), -1)
     this.metal?.emissive.setRGB(0.22 + 0.92 * hit, 0.193 + 0.31 * hit, 0.164 + 0.13 * hit)
   }
 }

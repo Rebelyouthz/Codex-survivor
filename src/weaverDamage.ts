@@ -1,6 +1,6 @@
 import type { CombatEvent, Enemy } from './combat.ts'
 
-export function isWeaver(e: Enemy) {
+export function isWeaver(e: Pick<Enemy, 'kind'|'bug'|'breed'|'guise'|'hunter'|'gilded'|'practiceDummy'>) {
   return (e.kind === 'ram' || e.kind === 'brute') && !e.bug && !e.breed && !e.guise && !e.hunter && !e.gilded && !e.practiceDummy
 }
 

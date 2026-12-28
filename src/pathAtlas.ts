@@ -1,3 +1,4 @@
+import { trialGuns, trialEngines } from './trialArms.ts'
 import { fieldNames } from './fieldWeapons.ts'
 import { SEALED } from './arsenal.ts'
 import { ceiling, completion, fused, twinPowers, unisons } from './mastery.ts'
@@ -8,6 +9,8 @@ export const fusionNames: Record<string, string> = {
   ...Object.fromEntries(SEALED.map((card) => [card.id, card.title])),
   sunspike: 'Sun Spear',
   ...fieldNames,
+  ...trialGuns,
+  ...trialEngines,
   foldbow: 'Foldbow',
   glassgun: 'Glass Rifle',
   harpoon: 'Coil Harpoon',

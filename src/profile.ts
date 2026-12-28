@@ -1,3 +1,5 @@
+import { displayedMedal, medallion } from './medallions.ts'
+import { heroNames } from './campaign.ts'
 import { change, heroSheet, type Reading } from './heroKit.ts'
 import { levelGifts, totalXp, type LevelGift } from './levelPath.ts'
 import type { Progression, ProgressionState } from './progression.ts'
@@ -11,19 +13,22 @@ const plural = (count: number, word: string) => count + ' ' + word + (count === 
 type Hero = ProgressionState['hero']
 
 /** The plaque in the camp's upper left corner. Written only when something on it changed. */
-export function paintBanner(banner: HTMLElement, hero: Hero) {
+export function paintBanner(banner: HTMLElement, state: ProgressionState) {
+  const who = state.campaign.hero
+  const hero = state.hero
+  const medal = displayedMedal(state)
   const gauge = xpGauge(hero.xp, hero.level)
   const points = hero.attributePoints + hero.skillPoints
-  const key = [gauge.level, gauge.gained, points].join()
+  const key = [gauge.level, gauge.gained, points, who, medal?.id].join()
   if (banner.dataset.key === key) return
   banner.dataset.key = key
   banner.setAttribute(
     'aria-label',
-    `Liv, level ${gauge.level}. Show total stats${points ? '. ' + plural(points, 'point') + ' to spend' : ''}`,
+    `${heroNames[who]}, level ${gauge.level}. Show total stats${points ? '. ' + plural(points, 'point') + ' to spend' : ''}`,
   )
   banner.innerHTML = `<span class="banner-plate"></span>
-    <span class="banner-seal"><span class="talker liv"></span></span>
-    <span class="banner-copy"><b>Liv</b><i>Level ${gauge.level}</i><span class="banner-track"><i style="transform:scaleX(${gauge.fill})"></i></span></span>
+    <span class="banner-seal">${medal ? medallion(medal) : '<span class="talker chronicle-face '+who+'"></span>'}</span>
+    <span class="banner-copy"><b>${heroNames[who]}</b><i>Level ${gauge.level}</i><span class="banner-track"><i style="transform:scaleX(${gauge.fill})"></i></span></span>
     ${points ? `<em class="banner-points">${points}</em>` : ''}`
 }
 
@@ -74,6 +79,8 @@ function pathRow(level: number, hero: Hero) {
 /** Open Liv's page. `spend` leads to where points are spent, when that place is built. */
 export function openProfile(progression: Progression, gunName: string, on: { done: () => void; spend?: () => void }) {
   const hero = progression.state.hero
+  const who = progression.state.campaign.hero
+  const medal = displayedMedal(progression.state)
   const gauge = xpGauge(hero.xp, hero.level)
   const points = hero.attributePoints + hero.skillPoints
   const groups = heroSheet(progression, gunName)
@@ -88,15 +95,15 @@ export function openProfile(progression: Progression, gunName: string, on: { don
   dialog.setAttribute('aria-labelledby', 'profile-name')
   dialog.innerHTML = `<section class="regal-frame profile-card">
     <header>
-      <span class="medal profile-medal" aria-hidden="true"><span class="medal-heart"><span class="talker liv"></span></span><b class="crest-level">${gauge.level}</b></span>
+      <span class="medal profile-medal" aria-hidden="true"><span class="medal-heart">${medal ? medallion(medal) : '<span class="talker chronicle-face '+who+'"></span>'}</span><b class="crest-level">${gauge.level}</b></span>
       <div class="profile-who">
         <span class="kicker">${escapeText(hero.rarity)} resonance</span>
-        <h2 id="profile-name"><span class="gilt">Liv</span> <small>Level ${gauge.level}</small></h2>
+        <h2 id="profile-name"><span class="gilt">${heroNames[who]}</span> <small>Level ${gauge.level}</small></h2>
         <div class="profile-xp" role="progressbar" aria-label="Profile XP" aria-valuemin="0" aria-valuemax="${gauge.need}" aria-valuenow="${gauge.gained}"><i style="--fill:${gauge.fill}"></i><span>${number.format(gauge.gained)} / ${number.format(gauge.need)} XP</span></div>
       </div>
       <button type="button" class="icon-button profile-close" aria-label="Close">×</button>
     </header>
-    <div class="profile-tabs" role="tablist" aria-label="Liv's profile">
+    <div class="profile-tabs" role="tablist" aria-label="${heroNames[who]}’s profile">
       <button type="button" role="tab" id="tab-stats" aria-selected="true">Total stats</button>
       <button type="button" role="tab" id="tab-levels" aria-selected="false" tabindex="-1">Milestones</button>
     </div>

@@ -8,6 +8,8 @@ import { BUILDINGS, IMPLANTS, ITEMS, SKILLS, normalizeSave } from '../src/progre
 import { lootIcon } from '../src/rewards.ts'
 
 const powers: Record<SurvivorPowerId, true> = {
+  emberkite:true, hailwheel:true, thornshot:true, voltlance:true, gravechoir:true,
+  firefault:true, glacialrift:true, briarwell:true, thunderhead:true, twinfall:true,
   sunwheel: true, bonefan: true, frostchain: true, scarab: true, prismray: true,
   bramble: true, geyser: true, sundial: true, mire: true, avalanche: true,
   lodestar: true,

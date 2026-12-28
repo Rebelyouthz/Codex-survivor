@@ -1,3 +1,4 @@
+import { TRIAL_ARMS } from '../src/trialArms.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { SEALED } from '../src/arsenal.ts'
@@ -27,7 +28,7 @@ const unlocked = new CombatSim({
   skills: ['keen', 'harness'],
   starter: 'pistol',
   unlockedManuals: MANUALS.map((c) => c.id),
-  discoveries: [...VAULT, ...SEALED],
+  discoveries: [...VAULT, ...SEALED, ...TRIAL_ARMS],
   autoPowers: { waterfall: 1 },
   pet: { species: 'grim', traits: [], grade: 1, level: 2 },
   sweepScenery: () => {},
@@ -47,7 +48,7 @@ const ranked = [...pool, ...SYNERGIES, ...ALL_CALLING_CARDS]
 const cards = [...ranked, ...callings, ...instant]
 
 test('the unlocked draw pool includes every weapon, power, and passive exactly once', () => {
-  const sources = [...CARDS, ...BALLISTICS, ...ARMS, ...EXTRAS, ...MANUALS, ...VAULT, ...SEALED]
+  const sources = [...CARDS, ...BALLISTICS, ...ARMS, ...EXTRAS, ...MANUALS, ...VAULT, ...SEALED, ...TRIAL_ARMS]
   assert.deepEqual(ids(pool), new Set([...ids(sources), 'katana']))
   assert.deepEqual(ids([...manuals, ...powers]), new Set(Object.keys(forms)))
   assert.equal(ids(cards).size, cards.length)

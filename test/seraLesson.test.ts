@@ -16,7 +16,7 @@ test('Sera waits for a real Ringbreaker impact, a finished Cabin and spendable s
 
 test('her first lesson guards against a fist and gets Liv out of a marked landing', () => {
   const hits: Record<RingImpact, Skill> = {
-    slam: 'dash', landing: 'dash', throw: 'dash', shockwave: 'dash', 'left fist': 'block', 'right fist': 'block',
+    slam: 'dash', landing: 'dash', throw: 'dash', shockwave: 'dash', 'return wave': 'dash', 'left fist': 'block', 'right fist': 'block',
   }
   for (const [impact, skill] of Object.entries(hits)) {
     const game = profile(['keen'], SKILLS[skill].cost)

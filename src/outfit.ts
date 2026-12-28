@@ -66,6 +66,7 @@ export function outfitStats(worn: Outfit) {
   }
   for (const id of SET_IDS) {
     if (sets[id] >= 2) for (const key of STATS) total[key] += SETS[id].two[key] ?? 0
+    if (sets[id] >= 6 && SETS[id].six) for (const key of STATS) total[key] += SETS[id].six?.[key] ?? 0
     if (sets[id] >= 4) for (const key of STATS) total[key] += SETS[id].four[key] ?? 0
   }
   return { ...total, sets, kestrel: sets.Kestrel, bastion: sets.Bastion }

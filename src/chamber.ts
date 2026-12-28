@@ -16,6 +16,7 @@ const transfer: Record<WeaponId | 'enemy', number> = {
   shotgun: 1.6,
   machineGun: 1.1,
   rifle: 1.32,
+  cinderlock:.91, keelbolt:1.88, hornetgun:.28, saltshot:1.57, glacerifle:.64,
   longbow:.54, crossbow:1.85, revolver:1.15, blunderbuss:1.21, chakram:.82, railgun:1.97, repeater:.66,
   sunspike: 1.5,
   foldbow: 0.48,

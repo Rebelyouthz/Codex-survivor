@@ -299,6 +299,7 @@ export interface Ground {
     dy: number,
     element: ElementId,
     cast: boolean,
+    halfWidth?: number,
   ): void
 }
 

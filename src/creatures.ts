@@ -1,4 +1,5 @@
 import { remainsFar } from './remains.ts'
+import { isTrialManual } from './trialArms.ts'
 import { isFieldWeapon } from './fieldWeapons.ts'
 import { bodyReaction } from './bodyLanguage.ts'
 import { channelRadius, intensity, pressureAt, transfer, widening } from './woundTrack.ts'
@@ -1662,7 +1663,7 @@ export class Creatures {
   private force(event: CombatEvent) {
     if (event.powerId) return reaction(event).force * 0.7
     if (event.source === 'pool') return 0.12
-    if (isFieldWeapon(event.weapon)) return reaction(event).force * .58
+    if (isFieldWeapon(event.weapon) || isTrialManual(event.weapon)) return reaction(event).force * .58
     switch (event.weapon) {
       case 'sunspike':
         return 1.26

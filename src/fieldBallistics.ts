@@ -184,6 +184,10 @@ export function roundShape(id: WeaponId | 'enemy', ammo: AmmoId): keyof typeof f
     case 'harpoon': case 'sunspike': return 'lance'
     case 'foldbow': case 'viper': return 'bodkin'
     case 'rocket': case 'chakram': return id
+    case 'keelbolt': return 'lance'
+    case 'hornetgun': return 'barbed'
+    case 'cinderlock': return 'soft'
+    case 'glacerifle': return 'ice'
     case 'railgun': return 'ap'
     case 'frost': case 'shard': return 'ice'
     case 'prism': case 'glassgun': return 'prism'

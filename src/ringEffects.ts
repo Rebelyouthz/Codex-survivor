@@ -284,6 +284,8 @@ export class RingEffects {
         hit('shatter', p.x, p.y, d.lastAttack === 'smash' ? 1.19 : 1, 0)
       }
     } else if (d.mode === 'rest' && at(0)) hit('step', d.aim.x, d.aim.y, 1.15, 0)
+    if (d.guardBroken && at(d.age - d.breakAge))
+      hit('shoulder', shoulder.x, shoulder.z, 0.53, d.age - d.breakAge, shoulder.y)
     if (d.finishing && d.moving) {
       if (d.phase === 0 && at(1)) hit('land', d.start.x, d.start.y, 0.46, 1)
       if (d.phase === 1 && at(22)) hit('shoulder', shoulder.x, shoulder.z, 0.8, 22, shoulder.y)

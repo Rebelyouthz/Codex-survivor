@@ -64,6 +64,7 @@ import { GEAR, specialistFit, weapons, weaponBonuses } from './equipment.ts'
 import { BONDS, deckCard, FIELD_CARDS, STARTER_CARDS, WEAPON_SPECS } from './combat.ts'
 import { letters, nextLetter } from './letters.ts'
 import { openTree } from './constellation.ts'
+import { isTrialPower } from './trialArms.ts'
 import { CIRCUITS, tuneCosts, type Skill } from './talents.ts'
 import { lootIcon } from './rewards.ts'
 import {
@@ -453,6 +454,7 @@ export function weaponStats(
 }
 
 export class HideoutPanel {
+  openBoard?: (market: boolean) => void
   private implant: keyof typeof IMPLANTS = 'infrared-optics'
   survey?: () => HTMLElement | undefined
   trackBuilding?: (site: Building) => void
@@ -689,6 +691,13 @@ export class HideoutPanel {
     this.root.classList.toggle('has-fitting', fitting)
     this.root.closest('#camp')?.classList.toggle('gear-open', fitting)
     const page = views[this.activeTab]()
+    if (this.openBoard && (this.station === 'questboard' || this.station === 'shop')) {
+      const shop = this.station === 'shop'
+      const ledger = this.progression.state.ledger
+      const title = shop ? 'Black Market · ' + (ledger.market ? 'Rank ' + ledger.market : 'Unlock') :
+        'Challenge Board · ' + ledger.claimed.length + ' / 100 medals'
+      page.prepend(choice('open-challenges', title + ' →', undefined, () => this.openBoard?.(shop)))
+    }
     if (this.station === 'questboard' && this.activeTab === 'vault' && this.progression.buildInfo('hearth').completed)
       page.append(choice('open-hearth-chests', 'Hearth · Chests →', undefined, () => this.go?.('hearth', 'coffer')))
     const goods = fitting || (this.station === 'ripperdoc' && this.activeTab !== 'station') ? [] : this.goods()
@@ -1415,7 +1424,7 @@ export class HideoutPanel {
     )
     const state = this.progression.state
     for (const id of keys(CIRCUITS)) {
-      if (['orbit', 'pyre', 'lodestar', 'sunbee', 'sandclock'].includes(id) && !state.vault.some((c) => c.id === id))
+      if ((isTrialPower(id) || ['orbit', 'pyre', 'lodestar', 'sunbee', 'sandclock'].includes(id)) && !state.vault.some((c) => c.id === id))
         continue
       const [name, ...mods] = CIRCUITS[id]
       const mask = state.tuning[id] ?? 0

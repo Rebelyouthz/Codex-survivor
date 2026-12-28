@@ -1,3 +1,4 @@
+import { isTrialManual, type TrialManual } from './trialArms.ts'
 import { buildFieldWeapon } from './fieldModels.ts'
 import { isFieldWeapon, type FieldWeapon } from './fieldWeapons.ts'
 // Detailed firearm models. Each gun is built from many small machined parts
@@ -28,6 +29,7 @@ export class WeaponGroup extends THREE.Group {
 }
 
 export type GunId =
+  | TrialManual
   | FieldWeapon
   | 'sunspike'
   | 'foldbow'
@@ -281,6 +283,70 @@ export function buildGun(id: GunId, length: number, width: number) {
   const mag = new Kit()
   const L = length
   switch (id) {
+    case 'cinderlock':
+    case 'keelbolt':
+    case 'hornetgun':
+    case 'saltshot':
+    case 'glacerifle': {
+      // Common grip datum for Liv's hand. Keep each receiver, moving action
+      // and reload pack in its own baked kit just like the field weapons.
+      const flint = id === 'cinderlock', salt = id === 'saltshot'
+      const heavy = id === 'keelbolt', hornet = id === 'hornetgun'
+      const hot = flint || salt
+      const accent = hot ? 'ember' : heavy ? 'brass' : hornet ? 'glow' : 'ice'
+      const w = width * .85
+      grip(body, hot ? 'wood' : 'polymer', 0, .195, flint ? .25 : .13)
+      triggerGroup(body,.04)
+      body.box(hot ? 'wood' : 'metal', w, .102, .52*L, 0, BORE-.02, L*.17, .018)
+      action.box('dark',w+.012,.066,.36*L,0,BORE+.041,.124*L,.012)
+      for (const sign of [-1,1]) {
+        for (let k=0;k<4;k++)
+          action.box(accent,.005,.028,.012,sign*(w/2+.006),BORE+.044,L*(.04+k*.047),.002,-.34)
+        for (const z of [.04,.34])
+          body.add(new THREE.CylinderGeometry(.009,.009,.012,8).rotateZ(Math.PI/2),
+            'brass',sign*w/2,BORE-.022,L*z)
+      }
+      if (!flint) {
+        body.box(hot ? 'wood' : 'dark',w*.72,.112,.27,0,BORE-.046,-.2,.018,-.22)
+        body.box('dark',w*.8,.158,.036,0,BORE-.084,-.32,.014,-.22)
+        body.box('dark',w,.074,.23*L,0,BORE-.058,.48*L,.015)
+      }
+      if (flint) {
+        body.tube('brass',.041,L*.64,0,BORE,L*.67,8)
+        body.tube('dark',.023,.022,0,BORE,L-.008,12)
+        for (let j=0;j<3;j++) body.tube('dark',.044,.012,0,BORE,L*(.63+j*.14),8)
+        action.box('brass',.026,.081,.036,0,BORE+.089,.01,.006,-.4)
+        mag.tube('metal',.076,L*.27,0,BORE,L*.31,10)
+        mag.tube('ember',.077,.014,0,BORE,L*.33,10)
+      } else {
+        const bores = hornet || salt ? 2 : 1
+        const radius = heavy ? .066 : salt ? .043 : hornet ? .027 : .038
+        for (let j=0;j<bores;j++) {
+          const bx = (2*j - bores + 1)*(radius+.005)
+          body.tube('metal',radius,L*.61,bx,BORE,L*.69,12)
+          body.tube('dark',radius*.74,.024,bx,BORE,L-.01,12)
+          for (let k=0;k<(heavy ? 6 : 3);k++)
+            body.tube(k===1 || k===4 ? accent : 'bright',radius+.006,.021,bx,BORE,L*(.92-k*.081),12)
+        }
+        mag.box('polymer',w*.76,.164,.109,0,BORE-.122,.21*L,.013,-.1)
+        mag.box(accent,w*.77,.021,.111,0,BORE-.162,.21*L+.003,.005,-.1)
+        mag.box('metal',w*.91,.033,.122,0,BORE-.204,.21*L+.008,.005,-.1)
+        if (heavy) {
+          for (const s of [-1,1]) body.box('brass',.025,.022,.47*L,s*.072,BORE,.57*L,.005)
+        } else if (hornet) {
+          for (const s of [-1,1]) body.tube('glow',.016,.26,s*.057,BORE-.022,L*.49,8)
+        } else if (salt) {
+          body.tube('wood',.039,.26,0,BORE-.068,.55*L,12)
+          body.box('brass',.186,.042,.032,0,BORE,.72*L,.008)
+        } else {
+          body.box('dark',.047,.062,.105,0,BORE+.094,.238,.008)
+          body.tube('metal',.037,.31,0,BORE+.139,.236,12)
+          body.tube('ice',.033,.315,0,BORE+.139,.236,12)
+          for (const s of [-1,1]) body.box('ice',.016,.018,L*.44,s*.04,BORE,L*.59,.004)
+        }
+      }
+      break
+    }
     case 'longbow':
     case 'crossbow':
     case 'revolver':
@@ -786,7 +852,7 @@ export function buildGun(id: GunId, length: number, width: number) {
     }
   }
   // A glowing status light on top, as on every Meridian gun (the pistol carries it on its sights).
-  if (!isFieldWeapon(id) && !['pistol', 'lantern', 'censer', 'mortar', 'foldbow', 'glassgun', 'sunspike'].includes(id))
+  if (!isFieldWeapon(id) && !isTrialManual(id) && !['pistol', 'lantern', 'censer', 'mortar', 'foldbow', 'glassgun', 'sunspike'].includes(id))
     body.box('glow', 0.03, 0.012, 0.05, 0, 0.17, L * 0.18, 0.004)
   const model = new WeaponGroup()
   model.name = id
@@ -935,7 +1001,16 @@ function buildRail(id: ModelId, length: number, small: boolean) {
       kit.box('brass', .008, .016, .082 * s, sign * .04 * s, .17, z, .003)
       kit.add(cylinder(.011, .011, .006, 10), 'metal', sign * .046 * s, .17, z, 0, Math.PI / 2)
     }
-    if (id === 'svale-dot') {
+    if (id === 'lind-prism') {
+      const y = .18 + .04 * s
+      kit.tube('metal', .056*s, .115*s, 0,y,z,6)
+      for (const side of [-1,1]) {
+        kit.tube('brass', .052*s, .012*s, 0,y,z+side*.059*s,6)
+        kit.tube('dark', .044*s, .014*s, 0,y,z+side*.064*s,6)
+        kit.tube(enamel, .034*s, .01*s, 0,y,z+side*.071*s,6)
+        kit.box('brass', .007, .063*s, .125*s, side*.041*s,y,z,.002)
+      }
+    } else if (id === 'svale-dot') {
       // Open top with a single floating bead.
       for (const sign of [-1, 1])
         kit.box('metal', .01, .056*s, .045*s, sign*.035*s, .185+.023*s, z, .004, .28)
@@ -943,8 +1018,8 @@ function buildRail(id: ModelId, length: number, small: boolean) {
       kit.tube(enamel,.006,.008,0,.215,z,10)
     } else {
       const long = id === 'lind-scope'
-      const radius = (long ? .036 : .052) * s
-      const half = (long ? .125 : .048) * s
+      const radius = (long ? .036 : id === 'mork-eclipse' ? .062 : .052) * s
+      const half = (long ? .125 : id === 'mork-eclipse' ? .065 : .048) * s
       const y = .18 + radius
       kit.tube('metal',radius,half*2,0,y,z,20)
       for (const sign of [-1, 1]) {
@@ -952,7 +1027,10 @@ function buildRail(id: ModelId, length: number, small: boolean) {
         kit.tube('brass',radius*1.17,.009*s,0,y,z+sign*(half-.009*s),20)
         kit.tube(enamel,radius*.92,.004,0,y,z+sign*(half+.019*s),20)
         kit.tube('metal',radius*.75,.003,0,y,z+sign*(half+.022*s),20)
-        kit.tube(enamel,radius*.15,.004,0,y,z+sign*(half+.025*s),10)
+        if (id === 'mork-eclipse') {
+          kit.tube(enamel,radius*.58,.004,0,y,z+sign*(half+.025*s),20)
+          kit.tube('dark',radius*.5,.004,.006*s,y+.003*s,z+sign*(half+.028*s),20)
+        } else kit.tube(enamel,radius*.15,.004,0,y,z+sign*(half+.025*s),10)
       }
       kit.add(cylinder(.018,.018,.036,12),'dark',0,y+radius,z,Math.PI/2)
       kit.add(cylinder(.019,.019,.005,12),enamel,0,y+radius+.012,z,Math.PI/2)
@@ -961,13 +1039,23 @@ function buildRail(id: ModelId, length: number, small: boolean) {
     // All sleeves terminate at the original bore, including on the shortest pistol.
     const short = id === 'svale-short'
     const bull = id === 'mork-bull'
-    const r = bull ? .061 : .05
+    const r = bull ? .061 : id === 'mork-breaker' ? .064 : id === 'svale-whistle' ? .042 : .05
     const start = length * (short ? .71 : .56)
     const span = length * .985 - start
     kit.tube('metal',r,span,0,BORE,start+span/2,18)
     for (const t of [.09,.91]) kit.tube('brass',r+.005,span*.13,0,BORE,start+t*span,18)
     for (const t of [.19,.81]) kit.tube(enamel,r+.002,span*.032,0,BORE,start+t*span,18)
-    if (bull) {
+    if (id === 'mork-breaker') {
+      for (const side of [-1,1]) for (const t of [.36,.65]) {
+        kit.box('metal',.035,.089,span*.22,side*r,BORE,start+t*span,.006)
+        kit.box('dark',.01,.048,span*.14,side*(r+.017),BORE,start+t*span,.002)
+      }
+    } else if (id === 'svale-whistle') {
+      for (const side of [-1,1]) for (let i=0;i<4;i++) {
+        const t = .31+i*.13
+        kit.add(cylinder(.009,.009,.012,8),'dark',side*r,BORE+.013,start+t*span,0,Math.PI/2)
+      }
+    } else if (bull) {
       for (const t of [.34,.5,.66]) kit.tube('dark',r+.004,span*.10,0,BORE,start+t*span,18)
     } else if (short) {
       for (const sign of [-1,1]) for (const t of [.3,.5,.7])
@@ -987,7 +1075,22 @@ function buildRail(id: ModelId, length: number, small: boolean) {
     const at = (t: number): [number, number] =>
       [top-t*len*Math.cos(rake),(small ? -.005 : .185)-t*len*Math.sin(rake)]
     kit.box('dark', .07,len,small ? .082 : .102,0,...at(.5),.008,rake)
-    if (drum) {
+    if (id === 'svale-twin') {
+      for (const side of [-1,1]) {
+        kit.box('metal',.043,len*.72,.094,side*.032,...at(.65),.006,rake)
+        kit.box(enamel,.045,.02,.10,side*.032,...at(.98),.003,rake)
+        kit.box('brass',.006,len*.35,.016,side*.055,...at(.66),.002,rake)
+      }
+      kit.box('dark',.119,.028,.108,0,...at(.46),.004,rake)
+    } else if (id === 'lind-vault') {
+      kit.box('metal',.08,len*.56,.129,0,...at(.75),.012,rake)
+      kit.box(enamel,.086,.029,.135,0,...at(.99),.003,rake)
+      const [y,z] = at(.74)
+      for (const side of [-1,1]){
+        kit.add(cylinder(.04,.04,.008,10),'brass',side*.042,y,z,0,Math.PI/2)
+        kit.add(cylinder(.027,.027,.009,6),enamel,side*.047,y,z,0,Math.PI/2)
+      }
+    } else if (drum) {
       const [y,z] = at(1)
       const r = small ? .084 : .101
       kit.add(cylinder(r,r,.124,20),'metal',0,y,z,0,Math.PI/2)

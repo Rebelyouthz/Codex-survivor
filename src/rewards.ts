@@ -192,6 +192,91 @@ const weaponArt = {
     disc('221c35', 19, 33, 30) +
     disc('0b0b17', 17, 34, 29) +
     paint('fff8be', 'M2 42 15 39 17 30 19 39 34 42 19 44 17 54 15 44Z'),
+  cinderlock:
+    group('rotate(-27 32 32)',
+      paint('361f25','M4 17H59V30H35L28 37H20L14 55H1L9 33 3 29Z') +
+      paint('b0572b','M9 34H22L14 53H3ZM7 16H31V34H7Z') +
+      paint('efb451','M4 13H12V21H4ZM13 17H36V32H13ZM4 48H17V53H4ZM36 20H61V28H36Z') +
+      paint('fff0ae','M13 17H36V20H13ZM38 19H61V23H38Z') +
+      paint('502d37','M17 21H32V25H17ZM17 27H32V30H17ZM45 18H48V29H45ZM54 18H57V29H54Z') +
+      paint('ff682b','M17 22H30V24H17ZM17 27H28V29H17Z')) + mirroredShine,
+  keelbolt:
+    group('rotate(-36 32 32)',
+      paint('263147','M-1 22H62V38H29V50H18V38H9L0 45Z') +
+      paint('987049','M13 17H52V37H13ZM4 24H13V31H4Z') +
+      paint('f3c469','M17 15H21V39H17ZM27 15H31V39H27ZM37 15H41V39H37ZM46 15H50V39H46Z') +
+      paint('86a5bb','M10 21H55V14L70 27 55 39V32H10Z') +
+      paint('e2f5ff','M10 21H55V14L70 27 10 26Z') +
+      paint('425168','M12 31 54 28 55 39 61 34 55 32Z')) + mirroredShine,
+  hornetgun:
+    group('rotate(-33 32 32)',
+      paint('1b423b','M3 17H57V38H40V48H27V37H20L12 53H3L10 36H3Z') +
+      paint('9bb268','M4 17H31V36H4ZM28 35H39V40H28Z') +
+      paint('15836f','M32 13H62V24H32ZM32 27H62V38H32Z') +
+      paint('aeff62','M15 15H20V36H15ZM7 15H12V36H7ZM32 13H62V17H32ZM32 27H62V31H32Z') +
+      paint('f6ffc5','M50 12H54V25H50ZM50 26H54V39H50ZM28 42H39V45H28Z')) + mirroredShine,
+  saltshot:
+    group('rotate(-37 32 32)',
+      paint('612f28','M-1 19H52V40H14L0 48Z') + paint('e2914e','M-1 19H49V27H10L0 35Z') +
+      paint('3f5269','M16 10H60V34H16ZM11 31H24V44H11Z') +
+      paint('91acba','M19 11H59V18H19ZM19 24H59V31H19Z') +
+      paint('edf8ff','M18 10H60V13H18ZM18 23H60V26H18Z') +
+      paint('ffce73','M31 8H36V36H31ZM51 8H56V36H51ZM12 40H23V43H12Z')) + mirroredShine,
+  glacerifle:
+    group('rotate(-36 32 32)',
+      paint('192b50','M-3 24H65V32H34L29 45H19L21 33H10L-2 41Z') +
+      paint('507dab','M9 19H45V34H9ZM18 12H33V22H18Z') +
+      paint('74dbea','M4 24H44V28H4ZM13 10H42V17H13ZM40 19H65V24H40Z') +
+      paint('defaff','M34 10H42V17H34ZM25 36H31L28 43H22ZM46 26H66V29H46Z') +
+      paint('3bf9ff','M13 21H17V32H13ZM19 21H23V32H19ZM25 21H29V32H25ZM57 18H61V34H57Z')) + mirroredShine,
+  emberkite:
+    pair(paint('ac3321','M32 20 2 7 11 28 23 34 15 58 32 46Z') +
+      paint('ff8629','M32 25 3 9 19 27 26 27 22 48 32 39Z') +
+      paint('ffd34d','M7 11 26 19 32 31 22 19ZM20 51 31 34 32 42Z')) +
+    paint('fff5c3','M32 6 40 27 32 42 24 27Z') + shine,
+  hailwheel:
+    disc('234970',25) + disc('45b2e8',21) + disc('103355',18) +
+    radial(6,paint('82e3fb','M32 1 41 10 34 21 32 34 29 13Z') +
+      paint('f0ffff','M32 1 31 21 27 14Z')) + disc('edfeff',6),
+  thornshot:
+    [-34,0,34].map(a=>group('rotate('+a+' 32 50)',
+      paint('275a2d','M31 60 24 22 26 25 32 3 39 26 43 20 34 59Z') +
+      paint('8ae04f','M31 56 26 24 32 3 33 40Z') + paint('e6ff99','M32 4 34 31 37 25Z'))).join('') + shine,
+  voltlance:
+    paint('5541ae','M2 55 20 25 24 31 34 22 23 18 61 3 47 39 43 31 31 42 39 45 12 61Z') +
+    paint('a079fc','M4 59 32 32 23 18 61 3 42 25Z') +
+    paint('7addff','M6 56 29 28 32 31 61 3 32 42 27 38Z') +
+    paint('f9ffff','M3 60 30 32 27 28 61 3 32 36 29 34Z') + mirroredShine,
+  gravechoir:
+    pair(paint('573868','M5 46V23L16 11 24 19 26 54Z') + paint('c79beb','M5 46V23L16 11 13 32Z')) +
+    paint('713856','M12 54 20 41 21 21Q32-4 43 21L44 41 52 54Z') +
+    paint('f2b567','M15 48H49L53 55H11ZM24 16H40L36 8H28ZM21 22H27V41L20 46Z') +
+    paint('fdf4cb','M26 50H50L52 53H31Z') + disc('ffdc7f',4,32,58) + shine,
+  firefault:
+    paint('842422','M5 51 2 22 15 29 24 9 32 27 43 1 45 34 59 17 55 49 32 62Z') +
+    paint('f35021','M6 50 6 28 19 38 24 10 36 42 43 8 46 41 58 22 53 49 32 57Z') +
+    paint('ffb23e','M11 46 19 41 25 29 32 39 43 24 48 48 34 55Z') +
+    paint('fff6ad','M4 48 26 44 31 49 58 42 34 54Z'),
+  glacialrift:
+    paint('26589b','M3 10 20 22 28 2 42 24 57 11 61 54 4 57Z') +
+    paint('439eec','M4 11 19 22 12 51ZM29 3 38 26 28 53ZM57 11 53 54 35 52Z') +
+    paint('87f1fa','M4 11 12 51 6 52ZM29 3 28 52 17 49ZM57 11 56 51 61 43Z') +
+    paint('e2ffff','M28 2 27 27 18 21ZM43 22 57 11 46 27ZM3 10 13 22 7 23Z') + shine,
+  briarwell:
+    disc('26452b',24) + disc('77a438',18) + disc('1c2b26',14) +
+    radial(6,paint('78d463','M6 14 28 2 24 9 39 6 18 27 22 18Z') +
+      paint('dcfe89','M28 2 24 9 6 14Z')) + disc('d8ff75',5),
+  thunderhead:
+    disc('5442aa',17,20,26) + disc('7353ce',18,34,19) + disc('8f77e1',14,47,26) +
+    paint('c1a8ff','M7 21Q15 9 22 14Q32-8 49 15Q30 6 25 23Z') +
+    paint('7ad9ff','M34 17 16 44 30 42 21 63 48 32 35 34 45 17Z') +
+    paint('fff9da','M34 17 22 39 35 37 21 63 42 34 32 36 41 17Z') + mirroredShine,
+  twinfall:
+    [0,1].map(i=>group('translate('+(i*24)+' '+(i*9)+') scale(.67)',
+      paint('ac3125','M0 55 46 1 43 20 55 15 32 64Z') +
+      paint('fe802c','M8 55 45 1 35 29 51 18 26 62Z') +
+      paint('ffe78c','M10 48 37 20 25 51Z') +
+      disc('933821',15,17,50) + disc('ffc067',12,17,50) + disc('fff9d8',7,18,47))).join('') + mirroredShine,
   sunspike:
     paint('5a241c', 'M3 55 42 13 50 21 10 62Z') +
     paint('f59b27', 'M4 55 43 14 46 17 7 58ZM11 39 25 53 30 48 16 34Z') +
@@ -969,6 +1054,15 @@ function makerIcon(id: ModelId) {
   if (part.slot === 'sight') {
     const foot = paint(dark, 'M12 43H52L60 57H4Z') + paint(rim, 'M12 43H52L54 47H10Z') +
       paint(tint, 'M11 50H23L20 55H8ZM41 50H53L56 55H44Z')
+    if (id === 'mork-eclipse') return foot +
+      disc(dark,26,32,27) + disc(tint,23,32,27) + disc('321c29',19,32,27) +
+      disc('f3ad69',14,32,27) + disc('111929',13,36,23) +
+      paint(glint,'M11 26H21V29H11ZM43 26H53V29H43ZM31 8H33V16H31ZM31 37H33V48H31Z') +
+      disc(tint,3,32,27)
+    if (id === 'lind-prism') return foot +
+      paint(dark,'M2 25L19 4H45L62 25 46 47H18Z') + paint(tint,'M6 25L21 8H43L58 25 43 43H21Z') +
+      paint('10325f','M13 25L24 12H40L51 25 40 39H24Z') +
+      paint(glint,'M20 30L32 18 44 30 32 24ZM12 25L24 10H38L25 14Z')
     if (id === 'svale-dot') return foot +
       paint(steel, 'M8 46V14L17 4H47L56 14V46Z') + paint(tint, 'M9 35V14L17 4H47L55 14V35L48 16H16Z') +
       paint('132438', 'M14 43V17L20 11H44L50 17V43Z') + paint('315c66','M14 43V17L20 11H42Z') +
@@ -985,6 +1079,13 @@ function makerIcon(id: ModelId) {
       paint(tint,'M25 28Q25 12 41 11L26 30ZM40 16V35H42V16ZM30 25H52V27H30Z') + disc(glint,2,41,26)
   }
   if (part.slot === 'magazine') {
+    if (id === 'svale-twin') return group('rotate(10 32 32)',
+      [5,33].map(x => group('translate('+x+' 0)',paint(dark,'M0 5H25V59H0Z') +
+        paint(steel,'M2 8H18V56H2Z') + paint(tint,'M0 4H25V11H0ZM0 49H25V57H0Z') +
+        paint(glint,'M6 15H11V42H6Z'))).join('') + paint(tint,'M2 28H60V34H2Z'))
+    if (id === 'lind-vault') return group('rotate(15 32 32)',paint(dark,'M10 1H47L55 50 14 60 8 22Z') +
+      paint(steel,'M14 4H43L51 47 17 56 12 23Z') + paint(tint,'M8 3H49V11H8ZM12 49L53 39 56 50 14 60Z') +
+      disc(dark,14,32,28) + disc(rim,11,32,28) + gem(32,28,8,dark,tint,glint))
     if (id === 'mork-drum') return paint(steel,'M17 3H47V22H17Z') + paint(tint,'M15 1H49V8H15Z') +
       disc(dark,26,32,37) + disc(rim,23,32,37) + disc(steel,21,32,37) +
       group('translate(0 5)',radial(8,paint(dark,'M28 12H36L34 21H30Z')) +
@@ -997,6 +1098,14 @@ function makerIcon(id: ModelId) {
         'M13 3H51V12H13ZM13 51H51V60H13ZM39 18H43V44H39Z') +
       paint(glint, fast ? 'M11 7H37V11H11ZM25 22L30 17 35 22V28L30 23 25 28ZM25 33L30 28 35 33V39L30 34 25 39Z' :
         'M13 3H37V7H13ZM25 16H32V21H25ZM25 24H32V29H25ZM25 32H32V37H25ZM25 40H32V45H25Z'))
+  }
+  if (id === 'mork-breaker' || id === 'svale-whistle') {
+    const wide = id === 'mork-breaker'
+    return group('rotate(37 32 32)',paint(dark,'M22 4H42L48 16V52H16V16Z') +
+      paint(steel,'M24 7H40V48H19V18Z') + paint(tint,'M17 11H47V18H17ZM15 48H49V56H15Z') +
+      paint(rim,'M20 18H26V48H20Z') +
+      paint(dark, wide ? 'M15 22H37V29H15ZM15 35H37V42H15Z' : 'M21 21H25V44H21ZM31 26H35V44H31ZM40 32H44V44H40Z') +
+      '<ellipse cx="32" cy="6" rx="11" ry="5" stroke="#fefcdb" stroke-width="2" fill="#121e36"/>')
   }
   const short = id === 'svale-short', width = id === 'mork-bull' ? 16 : short ? 13 : 10
   const muzzle = short ? 14 : 5
@@ -1563,11 +1672,11 @@ function weave(x: number, y: number, w: number, h: number, nx: number, ny: numbe
 const ember = (x: number, y: number, r: number) => gem(x, y, r, '8a2c0c', 'ff8a2a', 'fff0b0')
 const blood = (x: number, y: number, r: number) => gem(x, y, r, '4a0d18', 'd8344a', 'ffc0b8')
 const mound = (x: number, y: number, r: number) => gem(x, y, r, '1a2f5c', '6fa4ff', 'eaf6ff')
-function coastIcon(sun: boolean, slot: number) {
-  const dark = sun ? '552b1a' : '112746',
-    cloth = sun ? 'a35c23' : '236391',
-    edge = sun ? 'ffce65' : '73dfed',
-    gloss = sun ? 'fff4bc' : 'cdfeff'
+function coastIcon(sun: boolean, slot: number, night = false) {
+  const dark = night ? '160f30' : sun ? '552b1a' : '112746',
+    cloth = night ? '503a86' : sun ? 'a35c23' : '236391',
+    edge = night ? 'c0a3fe' : sun ? 'ffce65' : '73dfed',
+    gloss = night ? 'fff6cf' : sun ? 'fff4bc' : 'cdfeff'
   const d = [
     'M12 9L24 4 32 13 40 4 52 9 62 25 51 35 50 54 32 62 14 54 13 35 2 25Z',
     'M14 4H50L56 52 40 60 32 32 24 60 8 52Z',
@@ -1576,7 +1685,10 @@ function coastIcon(sun: boolean, slot: number) {
     'M4 31A17 17 0 1 1 38 31A17 17 0 1 1 4 31 M12 31A9 9 0 1 0 30 31A9 9 0 1 0 12 31 M26 39A16 16 0 1 1 58 39A16 16 0 1 1 26 39 M34 39A8 8 0 1 0 50 39A8 8 0 1 0 34 39',
     'M16 3L24 11 19 24 29 44 16 61 3 44 13 24 8 11ZM48 3L56 11 51 24 61 44 48 61 35 44 45 24 40 11Z',
   ][slot]
-  const crest = sun
+  const crest = night
+    ? paint(edge, 'M0 -16L11 -2 0 15 -11 -2Z') + paint('2e146b', 'M0 -11L6 -2 0 11 -6 -2Z') +
+      paint(gloss,'M-8 -2L-2 -4 0 -12 2 -4 8 -2 2 0 0 8 -2 0Z')
+    : sun
     ? paint(edge, 'M0 -14L4 -5 13 -7 8 0 13 8 4 5 0 14 -4 5 -13 8 -8 0 -13 -7 -4 -5Z') +
       paint(gloss, 'M0 -7L6 0 0 7 -6 0Z')
     : paint(edge, 'M0 -14Q17 5 0 13Q-17 5 0 -14Z') + paint(gloss, 'M-1 -7Q-8 3 -2 6Z')
@@ -1739,6 +1851,12 @@ const wearArt: Record<Extract<WearKind, `${string}-${string}`>, string> = {
   'watch-dial': coastIcon(true, 3),
   'watch-rings': coastIcon(true, 4),
   'watch-rays': coastIcon(true, 5),
+  'night-mantle': coastIcon(false, 0, true),
+  'night-stride': coastIcon(false, 1, true),
+  'night-boots': coastIcon(false, 2, true),
+  'night-drop': coastIcon(false, 3, true),
+  'night-bands': coastIcon(false, 4, true),
+  'night-shards': coastIcon(false, 5, true),
   'shore-coat': coastIcon(false, 0),
   'shore-silk': coastIcon(false, 1),
   'shore-boots': coastIcon(false, 2),

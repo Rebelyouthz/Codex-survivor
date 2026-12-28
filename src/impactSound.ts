@@ -6,11 +6,14 @@ type Weight = 'brush' | 'light' | 'punch' | 'heavy' | 'blast' | 'crash'
 const weapons: Record<WeaponId | 'enemy', Weight> = {
   enemy: 'punch', pistol: 'light', smg: 'brush', machineGun: 'light', rifle: 'punch', shotgun: 'heavy',
   katana: 'punch', sun: 'punch', sunspike: 'heavy', foldbow: 'light', glassgun: 'heavy', rocket: 'blast',
+  cinderlock:'punch', keelbolt:'heavy', hornetgun:'light', saltshot:'blast', glacerifle:'punch',
   longbow:'light', crossbow:'heavy', revolver:'punch', blunderbuss:'blast', chakram:'punch', railgun:'heavy', repeater:'light',
   harpoon: 'heavy', viper: 'brush', shard: 'punch', frost: 'punch', flame: 'brush', nailer: 'light',
   lantern: 'punch', mortar: 'blast', prism: 'punch', censer: 'heavy', storm: 'heavy',
 }
 const powers: Record<PowerEffectId, Weight> = {
+  emberkite:'heavy', hailwheel:'punch', thornshot:'light', voltlance:'heavy', gravechoir:'brush',
+  firefault:'blast', glacialrift:'punch', briarwell:'light', thunderhead:'heavy', twinfall:'crash',
   sunwheel:'heavy', bonefan:'light', frostchain:'heavy', scarab:'brush', prismray:'punch',
   bramble:'punch', geyser:'blast', sundial:'punch', mire:'brush', avalanche:'crash',
   meteor: 'crash', quake: 'blast', lightning: 'heavy', waterfall: 'heavy', scythe: 'heavy', bell: 'heavy',
@@ -43,7 +46,7 @@ export function contactWeight(e: Contact) {
 // Secondary effects carry the held weapon too. Only the shot itself groups pellets.
 function isPellet(e: Contact) {
   return !e.powerId && (!e.source || e.source === e.weapon) &&
-    (e.weapon === 'shotgun' || e.weapon === 'blunderbuss' || e.weapon === 'shard' || e.weapon === 'frost')
+    (e.weapon === 'shotgun' || e.weapon === 'blunderbuss' || e.weapon === 'saltshot' || e.weapon === 'shard' || e.weapon === 'frost')
 }
 
 export function thudMix(e: Contact, variation: number, previousRate = 0, force = contactWeight(e)) {

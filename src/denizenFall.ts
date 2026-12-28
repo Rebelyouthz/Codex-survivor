@@ -25,7 +25,7 @@ function kick(e: CombatEvent) {
   if (e.powerId) return e.powerId === 'meteor' || e.powerId === 'avalanche' ? .98 : edged(e) ? .47 : .28
   switch (e.weapon) {
     case 'rocket': case 'mortar': return .96
-    case 'shotgun': case 'blunderbuss': return .78
+    case 'shotgun': case 'blunderbuss': case 'saltshot': return .78
     case 'rifle': case 'railgun': case 'harpoon': return .54
     case 'machineGun': case 'crossbow': case 'revolver': return .4
     case 'smg': case 'nailer': return .16

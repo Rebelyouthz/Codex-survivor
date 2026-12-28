@@ -1,4 +1,5 @@
 import { KNOT_GRIP } from './redKnot.ts'
+import type { CampaignHero } from './campaign.ts'
 import { signal, type CircuitRanks } from './clinic.ts'
 import { family, gem, type Outfit } from './outfit.ts'
 import type { SetId } from './sets.ts'
@@ -176,6 +177,10 @@ const cloths: Record<SetId, readonly [Finish, Finish]> = {
     [0x752d19, 0.68, 0.08],
     [0xffbf4f, 0.7, 0.25],
   ],
+  Nightglass: [
+    [0x211c39, 0.23, 0.21],
+    [0xbda2f2, 0.48, 0.33],
+  ],
   Shoreline: [
     [0x134570, 0.16, 0.09],
     [0x76e6fb, 0.45, 0.32],
@@ -185,7 +190,19 @@ const cloths: Record<SetId, readonly [Finish, Finish]> = {
     [0xc98f4b, 0.68, 0.16],
   ],
 }
+const fieldDyes = {
+  sera: new Map<Finish, number>([
+    [hair, 0xaaa79a], [strand, 0xe9e9d8], [ember, 0xcf7623], [saffron, 0xffc362], [oxblood, 0x74421b],
+    [turquoise, 0x80ffc2], [jade, 0x597366], [weave, 0x22252c], [graphite, 0x554c40],
+  ]),
+  inez: new Map<Finish, number>([
+    [hair, 0x372221], [strand, 0x7d4327], [ember, 0x8e333a], [saffron, 0xeeba60], [oxblood, 0x59232a],
+    [turquoise, 0xffcb70], [visor, 0xffdf8f], [glass, 0x98621d], [weave, 0x133735], [graphite, 0x28514c],
+  ]),
+}
+
 export class Pattern {
+  hero: CampaignHero = 'liv'
   bones: THREE.Bone[] = []
   private vertices: number[] = []
   private indices: number[] = []
@@ -209,7 +226,7 @@ export class Pattern {
   // Closed elliptical panels or partial wraps, with optional squared-off sides.
   loft(owner: Skin, paint: Finish, rows: Section[], count = 12, from = -PI, to = PI, power = 1) {
     const [hex, metalness, glow = 0] = typeof paint === 'number' ? [paint, 0.04] : paint
-    const color = new THREE.Color(hex)
+    const color = new THREE.Color(this.hero === 'liv' ? hex : fieldDyes[this.hero].get(paint) ?? hex)
     // Sew shadows into the fold and brighten the exposed bevels once, in
     // linear colour. The contrast then follows the cloth and survives a turn.
     const scarf = paint === ember || paint === oxblood || paint === saffron
@@ -720,7 +737,33 @@ function portrait(p: Pattern, head: THREE.Bone) {
     p.pad(head, copper, s * 128, -21, 1, 9, 35, 29)
     p.pad(head, turquoise, s * 137, -20, 5, 6, 21, 18)
   }
-  p.loft(head, hair, [
+  if (p.hero === 'inez') {
+    // A sewn hood open at the face, with a matching gilt seam at each edge.
+    const mantle: Finish = [0x1d5147, 0.1, 0.08]
+    const folds: Section[] = [
+      [-163, 216, 205, 0, -42, 0, 68], [-110, 197, 197, 0, -51, 0, 53],
+      [-21, 179, 209, 0, -22, 0, 17], [94, 171, 202, 0, -14],
+      [169, 146, 180, 0, -1], [215, 91, 131, 0, -3], [240, 6, 18, 0, -13],
+    ]
+    p.loft(head, mantle, folds, 26, 0.59, 2 * PI - 0.59)
+    for (const sign of [-1, 1]) {
+      p.loft(head, copper, folds.map(([y, w, d, , z = 0, , rise = 0]): Section =>
+        [y + 0.83 * rise, 6, 7, sign * w * 0.56, z + d * 0.83]), 7)
+      p.pad(head, copper, 113 * sign, -88, 59, 13, 19, 7)
+    }
+    // Close the crown above the forehead, retaining the dark undercut.
+    p.loft(head, mantle, [[132, 143, 175], [177, 142, 175], [214, 90, 130], [235, 8, 17]], 20)
+  } else {
+    if (p.hero === 'sera') {
+      // Plaited strands fall in front of one ear and meet a brass ferrule.
+      for (let i = 0; i < 3; i++) p.loft(head, i ? hair : strand,
+        Array.from({ length: 28 }, (_, j): Section => {
+          const phase = i * 2 * PI / 3 + j * 0.86
+          return [154 - j * 11, 10, 10, 119 + 11 * sin(phase) - 48 * Math.max(0, 1 - j / 9), 81 + 11 * cos(phase)]
+        }), 6)
+      p.pad(head, copper, 119, -134, 81, 19, 17, 18)
+    }
+    p.loft(head, hair, [
     [69, 33, 39, 0, -129],
     [120, 55, 58, 0, -139],
     [164, 37, 31, 0, -139],
@@ -733,6 +776,7 @@ function portrait(p: Pattern, head: THREE.Bone) {
     [122, 56, 56, 0, -156],
     [139, 55, 57, 0, -154],
   ])
+  }
   // The lens curves around both temples and has a sharp illuminated brow.
   p.loft(
     head,
@@ -1042,19 +1086,38 @@ function tails(p: Pattern) {
       )
     }
   }
-  for (const s of [-1, 0, 1]) {
+  if (p.hero !== 'inez') for (const s of [-1, 0, 1]) {
     p.loft(
       pony,
       s === -1 ? strand : hair,
       Array.from({ length: 15 }, (_, j): Section => {
         const t = j / 14
         const r = (0.81 + sin(PI * 1.13 * t) * 0.51 - t * 0.55) * (s === 0 ? 49 : 28)
-        return [-t * (470 - 51 * s ** 2), r, r * 0.94, s * (27 + 15 * sin(6 * t)) + 37 * t ** 2, 14 * s * cos(5 * t)]
+        return [-t * ((p.hero === 'sera' ? 294 : 470) - 51 * s ** 2), r, r * 0.94, s * (27 + 15 * sin(6 * t)) + 37 * t ** 2, 14 * s * cos(5 * t)]
       }),
       9,
     )
   }
   return { scarf, short, pony }
+}
+
+// Each cut uses the same bone order. A hero switch replaces the base mesh
+// geometry once on deployment, keeping the live rig, kit and draw count.
+function tailor(hero: CampaignHero) {
+  const p = new Pattern()
+  p.hero = hero
+  const hips = p.bone('pelvis'), chest = p.bone('chest'), head = p.bone('head')
+  suit(p, hips, chest)
+  portrait(p, head)
+  const sides = [limbs(p, -1), limbs(p, 1)]
+  const cloth = tails(p)
+  const marks = [[103, 289, 145], [-64, 156, 107], [40, 100, 112]].map(([x, y, z], i) => {
+    const bone = p.bone('mark' + i)
+    p.pad(bone, 0x7e1420, x, y, z, 32, 11, 9, 14)
+    p.pad(bone, 0x7e1420, x - 14, y - 25, z, 8, 15, 7)
+    return bone
+  })
+  return { p, hips, chest, head, sides, cloth, marks }
 }
 
 function relative(target: THREE.Vector3, parent: THREE.Object3D, x: number, y: number, z: number) {
@@ -1098,25 +1161,14 @@ export class LivRig {
     this.root.name = 'Liv'
     this.right.name = 'rightGrip'
     this.left.name = 'leftGrip'
-    const p = new Pattern()
-    this.hips = p.bone('pelvis')
-    this.chest = p.bone('chest')
-    this.head = p.bone('head')
-    suit(p, this.hips, this.chest)
-    portrait(p, this.head)
-    this.sides = [limbs(p, -1), limbs(p, 1)]
-    this.cloth = tails(p)
-    this.marks = [
-      [103, 289, 145],
-      [-64, 156, 107],
-      [40, 100, 112],
-    ].map(([x, y, z], i) => {
-      const bone = p.bone('mark' + i)
-      p.pad(bone, 0x7e1420, x, y, z, 32, 11, 9, 14)
-      p.pad(bone, 0x7e1420, x - 14, y - 25, z, 8, 15, 7)
-      return bone
-    })
-    this.body = p.sew()
+    const cut = tailor('liv')
+    this.hips = cut.hips
+    this.chest = cut.chest
+    this.head = cut.head
+    this.sides = cut.sides
+    this.cloth = cut.cloth
+    this.marks = cut.marks
+    this.body = cut.p.sew()
     this.root.add(this.body, this.right, this.left, this.sash.mesh)
     this.limbs = [
       ...this.sides.map(({ hip, shin }) => ({ from: hip.position, to: shin.position, radius: 0.118 })),
@@ -1126,6 +1178,14 @@ export class LivRig {
     this.pose({ time: 0 })
   }
 
+  private fieldHero: CampaignHero = 'liv'
+  fieldLook(hero: CampaignHero) {
+    if (hero === this.fieldHero) return
+    const geometry = tailor(hero).p.cut()
+    this.body.geometry.dispose()
+    this.body.geometry = geometry
+    this.fieldHero = hero
+  }
   // Snapshot the bone matrices once. Geometry and bind data stay shared with Liv.
   captureMirror(prior?: THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>) {
     const live = this.body
@@ -1141,6 +1201,7 @@ export class LivRig {
           blending: THREE.AdditiveBlending,
         }),
       )
+    copy.geometry = live.geometry
     if (!prior) {
       copy.bind(
         new THREE.Skeleton(

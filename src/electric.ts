@@ -4,7 +4,7 @@ import type { CombatEvent, Enemy } from './combat.ts'
 // Only convertible projectiles. Storm's own bolts, beams, pets and powers
 // keep their reactions even when a gun happens to be in the player's hand.
 const guns = new Set<CombatEvent['weapon']>([
-  ...FIELD_WEAPONS,
+  ...FIELD_WEAPONS, 'keelbolt', 'saltshot',
   'pistol', 'smg', 'machineGun', 'rifle', 'shotgun', 'nailer', 'harpoon', 'foldbow', 'rocket',
 ])
 
@@ -30,7 +30,7 @@ export function roundStatus(e: Enemy) {
 /** The local discharge scales with the weapon, not the number of pellets. */
 export function discharge(e: CombatEvent) {
   if (!electricRound(e)) return 0
-  const heavy = e.weapon === 'shotgun' || e.weapon === 'harpoon' || e.weapon === 'rocket'
+  const heavy = e.weapon === 'shotgun' || e.weapon === 'saltshot' || e.weapon === 'keelbolt' || e.weapon === 'harpoon' || e.weapon === 'rocket'
   const quick = e.weapon === 'smg' || e.weapon === 'nailer'
   return (heavy ? 0.26 : quick ? 0.13 : e.weapon === 'rifle' ? 0.22 : 0.18) * (e.primed ? 1.18 : 1)
 }

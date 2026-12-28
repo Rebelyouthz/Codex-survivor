@@ -1,4 +1,5 @@
 import { fieldClips, fieldCue, fieldShot, fieldSample, fieldReload } from './fieldSound.ts'
+import { isTrialManual, isTrialPower, type TrialPower } from './trialArms.ts'
 import { isFieldWeapon } from './fieldWeapons.ts'
 import { weaverEvent } from './weaverDamage.ts'
 import { contactWeight, fallMix, ImpactSound, surfacePitch } from './impactSound.ts'
@@ -1472,6 +1473,11 @@ const FIREARMS: Record<string, { voices: number; brass: number; shell: number }>
 
 /** Dedicated weapon recordings. Only use the synthesized foley on a cold load. */
 const SIGNATURES: Record<string, { clip: string; rate: number; level: number; voices: number; gap: number }> = {
+  cinderlock: { clip: 'fx-revolver', rate: .87, level: .59, voices: 3, gap: .06 },
+  keelbolt: { clip: 'fx-railgun', rate: .74, level: .61, voices: 2, gap: .07 },
+  hornetgun: { clip: 'fx-repeater', rate: 1.21, level: .37, voices: 3, gap: .045 },
+  saltshot: { clip: 'fx-blunderbuss', rate: 1.14, level: .7, voices: 2, gap: .06 },
+  glacerifle: { clip: 'fx-glassgun', rate: .84, level: .52, voices: 2, gap: .06 },
   sunspike: { clip: 'fx-sunspike', rate: 1, level: 0.58, voices: 3, gap: 0.05 },
   foldbow: { clip: 'fx-foldbow', rate: 1, level: 0.46, voices: 3, gap: 0.04 },
   glassgun: { clip: 'fx-glassgun', rate: 1, level: 0.48, voices: 3, gap: 0.04 },
@@ -1503,6 +1509,8 @@ const MIX: Record<string, number> = {
 
 /** Which reload foley a weapon uses. */
 function reloadKit(weapon: string) {
+  if (weapon === 'hornetgun' || weapon === 'cinderlock') return 'light'
+  if (weapon === 'keelbolt') return 'heavy'
   if (weapon === 'pistol' || weapon === 'smg' || weapon === 'nailer') return 'light'
   if (weapon === 'mortar') return 'heavy'
   if (weapon === 'rifle' || weapon === 'repeater') return 'rifle'
@@ -1511,7 +1519,19 @@ function reloadKit(weapon: string) {
   return 'energy'
 }
 
+const challengeSounds = {
+  emberkite:'fx-emberfan', hailwheel:'fx-rimegate', thornshot:'fx-bonefan', voltlance:'fx-prismray',
+  gravechoir:'fx-lantern', firefault:'fx-geyser', glacialrift:'fx-avalanche', briarwell:'fx-bramble',
+  thunderhead:'fx-boltstep', twinfall:'fx-bolide',
+} satisfies Record<TrialPower,string>
 export function combatSound(event: CombatEvent): string | undefined {
+  if (event.type === 'power' && event.powerId && isTrialPower(event.powerId))
+    return event.powerPhase === 'impact' ? undefined : challengeSounds[event.powerId]
+  if (isTrialManual(event.weapon)) {
+    if (event.type === 'special') return SIGNATURES[event.weapon].clip
+    if (event.weapon === 'saltshot' && (event.type === 'reload' || event.type === 'loaded'))
+      return event.type === 'reload' ? 'reload-shells' : 'pump'
+  }
   if (isFieldWeapon(event.weapon)) {
     if (event.type === 'attack' || event.type === 'special')
       return fieldSample(event.weapon,event.volleySize,event.shotForce,event.type === 'special')

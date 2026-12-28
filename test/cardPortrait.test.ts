@@ -1,3 +1,4 @@
+import { trialPowers } from '../src/trialArms.ts'
 import { learnedCards } from '../src/arcana.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -13,7 +14,7 @@ import { lootIcon } from '../src/rewards.ts'
 
 test('all offers have distinct artwork, including oaths, sealed cards and emergency supplies', () => {
   const offers = [
-    ...CARDS, ...MANUALS, ...ARMS, ...BALLISTICS, ...EXTRAS, ...SYNERGIES, ...VAULT, ...SEALED, ...learnedCards,
+    ...CARDS, ...MANUALS, ...ARMS, ...BALLISTICS, ...EXTRAS, ...SYNERGIES, ...VAULT, ...SEALED, ...trialPowers, ...learnedCards,
     ...CALLINGS, ...ALL_CALLING_CARDS, ...SLOT_CARDS, ...RESUPPLY, OVERDRIVE, { id: 'katana' },
   ]
   const art = new Map<string, string>()

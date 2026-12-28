@@ -55,6 +55,7 @@ const ringAdvice: Record<RingImpact, string> = {
   'right fist': 'Move as he winds up. His left fist comes next.',
   'left fist': 'Move as he winds up. His right fist comes next.',
   shockwave: 'Run out early or dash through the wave.',
+  'return wave': 'Step out, then run back to the green centre.',
 }
 /** How it ended, in Liv's world. `seed` picks among the closing lines, so repeat deaths do not repeat words. */
 export function recallLine(outcome: RecallReport['outcome'], foe: string, time: string, seed: number, ringHit?: RingImpact) {

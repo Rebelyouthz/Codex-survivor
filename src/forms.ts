@@ -15,6 +15,21 @@ export const validAllocation = (a: Allocation, rank: number) =>
   spent(a) <= points(rank)
 const pattern = (title: string, effect: string): Pattern => ({ title, effect })
 export const forms: Record<WeaponId | SurvivorPowerId, Pattern> = {
+  cinderlock: pattern('Flying sparks', 'Even the ordinary rounds now split into three sparks at 42% each.'),
+  keelbolt: pattern('Twin keels', 'Fire a pair of steel bolts at 64% damage apiece. Both pierce.'),
+  hornetgun: pattern('Queen’s eye', 'Group the dart barrels 67% closer to the aim line.'),
+  saltshot: pattern('Cold brine', 'Halve the salt cone and add 10% pellet damage.'),
+  glacerifle: pattern('Ice flutes', 'Reduce frost needle spread by 58%.'),
+  emberkite: pattern('Solar knot', 'The inner half also gets the 30% damage bonus.'),
+  hailwheel: pattern('Winter lock', 'Repel light foes across the entire wheel and hold them for 0.45 s.'),
+  thornshot: pattern('Twin hedges', 'Grow an opposite cone behind Liv. Overlapping thorns strike once.'),
+  voltlance: pattern('Back current', 'The lance also fires straight back through Liv.'),
+  gravechoir: pattern('Last rites', 'The double damage threshold rises from 30% to 50% health.'),
+  firefault: pattern('Updraft', 'The fire pillars launch lighter foes into the air.'),
+  glacialrift: pattern('Ice crossing', 'Raise a second wall across the first. Each foe takes one hit.'),
+  briarwell: pattern('Knotweed', 'Hold lighter foes for 0.65 s as the roots pull.'),
+  thunderhead: pattern('Storm eye', 'The first lightning strike hits 40% harder.'),
+  twinfall: pattern('Conjunction', 'Add 45% damage where both blasts overlap, even on a lone target.'),
   longbow: pattern('Close flight', 'Draw the outer arrows 45% closer to the centre line.'),
   crossbow: pattern('Twin stirrup', 'Split each primary bolt into a pair at 64% damage apiece. Both pierce.'),
   revolver: pattern('Match cylinder', 'Reduce cylinder spread by 75%, including the last chamber.'),

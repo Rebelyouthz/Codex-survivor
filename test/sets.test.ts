@@ -47,7 +47,7 @@ const strikeDown = (sim: CombatSim, foe: ReturnType<typeof foeOf>, element: 'phy
 }
 const still = { moveX: 0, moveY: 0, aimX: 0, aimY: 1, attack: false }
 
-test('seven families of six, one piece for every place on the body, each with its own picture', () => {
+test('eight families of six, one piece for every place on the body, each with its own picture', () => {
   for (const set of SET_IDS)
     assert.deepEqual(
       piecesOf(set)
@@ -55,8 +55,8 @@ test('seven families of six, one piece for every place on the body, each with it
         .sort(),
       [...BODY_SLOTS].sort(),
     )
-  assert.equal(new Set(WEAR_KINDS.map((kind) => lootIcon(kind))).size, 42)
-  assert.equal(new Set(WEAR_KINDS.map((kind) => ITEMS[kind].label)).size, 42)
+  assert.equal(new Set(WEAR_KINDS.map((kind) => lootIcon(kind))).size, 48)
+  assert.equal(new Set(WEAR_KINDS.map((kind) => ITEMS[kind].label)).size, 48)
 })
 
 test('every level and every rarity makes every number of a piece bigger, enough to read', () => {
@@ -73,11 +73,12 @@ test('every level and every rarity makes every number of a piece bigger, enough 
     }
 })
 
-test('two and four pieces of a family add what its book says', () => {
+test('two, four and six pieces of a family add what its book says', () => {
   for (const set of SET_IDS)
     for (const [count, gain] of [
       [2, SETS[set].two],
       [4, SETS[set].four],
+      [6, SETS[set].six ?? {}],
     ] as const) {
       const bare = outfitStats(dress(set, count - 1))
       const last = pieceStats(piece(piecesOf(set)[count - 1]!))

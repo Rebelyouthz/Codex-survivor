@@ -1,3 +1,5 @@
+import { isTrialPower } from './trialArms.ts'
+import { trialProfile } from './trialPowers.ts'
 import { CRASH_FIRST, CRASH_GAP, CRASH_STRIDE, isTerrainPower, PULSE_GAP, SWEEP_TICKS, terrainProfile } from './terrainPowers.ts'
 import { DIVE, FLOCK, GRASP, HEX_ARM, TOLL_SPEED } from './arsenal.ts'
 import { isAutoRelic, relicStats } from './autoRelics.ts'
@@ -52,6 +54,43 @@ export function powerMetric(id: SurvivorPowerId, rank: number, view: PowerView) 
     ]
     if (details) facts.push(['Effect', details])
     return { metric, damage, interval, facts }
+  }
+  if (isTrialPower(id)) {
+    const p = trialProfile(id,n,area,wide,strong,sig,tech,echo,form)
+    const range = metres(p.reach), r = metres(p.radius)
+    const target = 'Nearest foe within ' + range
+    const impact = (summary: string, trigger: string, detail: string) =>
+      result(p.damage,p.wait,'damage',summary,trigger,detail)
+    switch (id) {
+      case 'emberkite':
+        return impact(r + ' radius','Farthest foe within ' + range,form ? '+30% across the blast' : '+30% in outer half')
+      case 'hailwheel':
+        return impact(r + ' radius','Foe within ' + r,value(.75 + .65*tech) + ' s chill · ' +
+          (form ? 'repel and hold light foes for 0.45 s' : 'repel light foes in inner half') + (echo ? ' · +35% in inner half' : ''))
+      case 'thornshot':
+        return impact((form ? '2 × ' : '') + p.width + '° cone','Nearest foe within ' + r,'+30% below half health')
+      case 'voltlance':
+        return impact(metres(p.radius*2) + ' width','Highest HP within ' + range,
+          (form ? 'Fires both ways' : 'Pierces the line') + (echo ? ' · +35% on primary target' : ''))
+      case 'gravechoir':
+        return impact(p.count + ' targets','Lowest HP within ' + r,'Double below ' + (form ? 50 : 30) + '% HP' +
+          (echo ? ' · +35% on first target' : ''))
+      case 'firefault':
+        return impact(p.count + ' pillars',target,r + ' radius · once per foe' +
+          (echo ? ' · +40% in centre pillar' : '') + (form ? ' · launches lighter foes' : ''))
+      case 'glacialrift':
+        return impact(metres(2*p.radius) + (form ? ' cross' : ' wall'),target,
+          metres(2*p.width) + ' thick · ' + value(1.4 + .9*echo) + ' s chill')
+      case 'briarwell':
+        return impact(r + ' radius',target,'Pulls lighter foes' + (tech ? ' 75% harder' : '') +
+          (form ? ' · 0.65 s hold' : '') + (echo ? ' · 1 s slow' : ''))
+      case 'thunderhead':
+        return impact(p.count + ' targets','Highest HP within ' + range,r + ' per jump · −' + (echo ? 4 : 10) +
+          '% per jump' + (form ? ' · +40% on first strike' : ''))
+      case 'twinfall':
+        return impact('2 × ' + r,'Nearest and farthest within ' + range,'One hit per foe' +
+          (form ? ' · +45% in overlap' : '') + (echo ? ' · +30% in inner half' : ''))
+    }
   }
   if (isTerrainPower(id)) {
     const p = terrainProfile(id, n, area, wide, strong, sig, tech, echo, form, !!paired)

@@ -1,4 +1,6 @@
+import { readyGoals, displayedMedal, medallion } from './medallions.ts'
 import { tepeDeposits, tepeApproach } from './tepePlan.ts'
+import { isTrialManual, trialGuns, trialEngines } from './trialArms.ts'
 import { arrowName, isArchery, fieldNames } from './fieldWeapons.ts'
 import { GoldBat } from './goldBat.ts'
 import { WeaveTree, atWeave } from './weaveTree.ts'
@@ -38,6 +40,7 @@ import type { Allocation } from './forms.ts'
 import { WardenView } from './wardenView.ts'
 import type { RingView } from './ringView.ts'
 import { frameMaw } from './mawCamera.ts'
+import { flashLevel } from './levelFlash.ts'
 import { FinishCue } from './finishCue.ts'
 import { HOST_STAGE } from './bestiary.ts'
 import './expeditionMap.css'
@@ -88,6 +91,7 @@ import { Narrator } from './narrator.ts'
 import { CAPSULE, RELIQUARY_SPOT, SPAWN, keepOut } from './campLayout.ts'
 import { liveSlotMarkup, slotMarkup, tendSlot } from './slotView.ts'
 import { openHaul } from './haul.ts'
+import { isCaptain } from './captains.ts'
 import { ALTAR, CHEST_TICKS, temperOfFoe, TRIALS } from './champions.ts'
 import { giftWorth } from './giftWorth.ts'
 import { CACHE_TICKS } from './spoils.ts'
@@ -146,7 +150,8 @@ import {
   type VaultCard,
 } from './progression'
 import { TRAIL, TRADE_POST, World } from './world'
-import { audio, settings, session, paintMission, title, padMenus, bindGame, showBuild } from './title.ts'
+import { audio, settings, session, paintMission, title, padMenus, bindGame, showBuild, campaignSwitch } from './title.ts'
+import { campaignScene, chapterCount, chapterLimit } from './campaign.ts'
 import {
   type SaveTrouble,
   formatTime,
@@ -553,7 +558,7 @@ function championName(foe: import('./combat.ts').Enemy) {
   const breed = foe.breed ?? foe.guise
   const name = foe.hunter ? 'Skinwalker' : breed ? SPECIES[breed].name : (FOE_NAMES[foe.kind] ?? 'Raider')
   const temper = temperOfFoe(foe.temper)
-  return temper ? temper.name + ' ' + name : name
+  return !temper ? name : isCaptain(temper.id) ? temper.name : temper.name + ' ' + name
 }
 let lastBark = -20000
 function feedback(event: import('./combat.ts').CombatEvent) {
@@ -952,7 +957,7 @@ function storageTrouble(kind: SaveTrouble) {
         {
           badge: 'twin',
           kicker: 'Two timelines',
-          title: 'Liv has moved on in another tab',
+          title: 'Your expedition has moved on in another tab',
           text: 'You played on in another tab or window. Its progress is newer, so this one has stopped saving to protect it.',
           points: [['drive', 'Everything from the other tab is saved']],
         },
@@ -998,7 +1003,7 @@ function closeModal(): void {
 
 function updateMission() {
   element('echo-track').querySelector('i')!.innerHTML = lootIcon('fragments')
-  paintMission(menu, progression, selectedStage)
+  paintMission(menu, progression, selectedStage, stage => { selectedStage = stage })
 }
 
 function refreshBuildings(): void {
@@ -1018,7 +1023,7 @@ function refreshCamp(): void {
     'aria-label',
     waiting ? 'Camp, ' + waiting + ' houses with something waiting' : 'Camp',
   )
-  paintBanner(element('hero-banner'), state.hero)
+  paintBanner(element('hero-banner'), state)
   actors.dress(outfit(state.inventory), state.clinic.ranks)
   refreshBuildings()
   actors.pets.settle(
@@ -1172,6 +1177,7 @@ function playScene(key: string, done: () => void = closeModal, replay = false) {
       panelArt(scene.picture) +
         '<article><div class="scene-name"><div class="talker ' +
         speaker.toLowerCase() +
+        (key.endsWith('-boss') ? ' danger' : key.endsWith('-entry') ? ' resolve' : '') +
         '"></div><div><span class="kicker">' +
         scene.title +
         '</span><h2 id="modal-heading">' +
@@ -1389,6 +1395,7 @@ function reliquary() {
     still: calmMotion.matches,
   })
 }
+hideout.openBoard = showChallenges
 hideout.reliquary = reliquary
 hideout.cutting = () => {
   gemFamily = -1
@@ -1615,13 +1622,47 @@ function campContacts() {
   }).join('') + '</div>'
 }
 
+function boardButton() {
+  const count = readyGoals(progression.state).length
+  const badge = displayedMedal(progression.state)
+  return `<button class="camp-board" data-action="challenges">${badge ? medallion(badge) : ''}Challenges${count ? ' <b>+' + count + '</b>' : ''}</button>`
+}
+async function showChallenges(market = false) {
+  if (claiming || !sim?.inCamp) return
+  claiming = true
+  const release = () => {
+    claiming = false
+    needRelease = true
+    if (sim?.inCamp) {
+      refreshCamp()
+      if (panelOpen) hideout.render()
+      if (modalKind === 'directory') {
+        const old = modalContent.querySelector<HTMLElement>('.camp-board')
+        if (old) old.outerHTML = boardButton()
+        modalContent.querySelector<HTMLElement>('.camp-board')?.focus({ preventScroll: true })
+      }
+    }
+    controller.setEnabled(!modalKind && screen !== 'menu' && !panelOpen)
+  }
+  try {
+    controller.setEnabled(false)
+    const { openBoard } = await import('./challengeView.ts')
+    if (!sim?.inCamp) { release(); return }
+    openBoard(progression, market, () => audio.reward(), release)
+  } catch {
+    document.querySelector('dialog.quest-wall')?.remove()
+    release()
+    toast('Could not open Challenges. Check your connection and try again.')
+  }
+}
+
 function campDirectory() {
   if (!sim?.inCamp) return
   const goal = campGoal(progression, field, sim.player, trackedBuilding, campErrand?.node)
   const abroad = goal.chapter === 'NEXT EXPEDITION'
   showModal(
     'directory',
-    '<span class="kicker">THE HIDEOUT</span><h2 id="modal-heading">Camp</h2><section class="next-step"><div><small>' +
+    '<span class="kicker">THE HIDEOUT</span><h2 id="modal-heading"><span class="camp-directory-title">Camp</span>' + boardButton() + '</h2><section class="next-step"><div><small>' +
       (trackedBuilding ? 'WORKING TOWARDS · ' + BUILDINGS[trackedBuilding].label : 'NEXT') + '</small><strong>' +
       planLabel(goal) +
       '</strong></div><button class="primary" data-action="' +
@@ -1833,6 +1874,7 @@ const weaponNames: Record<WeaponId, string> = {
   sun: 'Solar Disc',
   sunspike: 'Sun Spear',
   ...fieldNames,
+  ...trialGuns,
   foldbow: 'Foldbow',
   glassgun: 'Glass Rifle',
   harpoon: 'Coil Harpoon',
@@ -1851,6 +1893,7 @@ const weaponNames: Record<WeaponId, string> = {
 }
 
 const powerNames: Record<SurvivorPowerId, string> = {
+  ...trialEngines,
   sunwheel: 'Sunwheel', bonefan: 'Bone Fan', frostchain: 'Frost Chain', scarab: 'Scarab Swarm', prismray: 'Prism Ray',
   bramble: 'Thornwake', geyser: 'Boiling Vent', sundial: 'Meridian Ray', mire: 'Fen Breath', avalanche: 'Glacier Run',
   ravens: 'Raven Flock',
@@ -2171,6 +2214,8 @@ function pathControls(target: HTMLButtonElement) {
 }
 
 function startRun(endless = false, short = false, perimeter = false, trail = false, trailTier = 0): void {
+  const route = !trail && !perimeter && !short && !endless
+  if (route && selectedStage > chapterLimit(progression.state.campaign)) return
   if (trail && (!progression.pathOpen(selectedStage) || progression.state.paths.pending)) return
   const attempt = crypto.randomUUID?.() ?? Date.now() + '-' + Math.random()
   if (trail && !progression.beginPath(selectedStage, attempt, trailTier)) return
@@ -2186,7 +2231,7 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
   showScreen(perimeter ? 'camp' : 'run')
   trial = short
   pendingScenes.length = 0
-  if (!trail && !trial && !perimeter && !endless) pendingScenes.push(chapterKey(selectedStage, 'entry'))
+  if (route) pendingScenes.push(campaignScene(profile.campaign, chapterKey(selectedStage, 'entry')))
   hudSignature = ''
   tray.reset()
   finds.clear()
@@ -2202,7 +2247,7 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
   const bladeRune = profile.inventory.items.find((item) => item.id === melee?.runeId)
 
   const worn = outfit(profile.inventory)
-  actors.dress(worn, profile.clinic.ranks)
+  actors.dress(worn, profile.clinic.ranks, route ? profile.campaign.hero : 'liv')
   const firearm = weapons[ranged?.kind ?? 'pistol'] ?? 'pistol'
   for (const id of Object.values(weapons)) actors.equipModel(id)
   actors.equipModel('katana', melee, bladeRune?.kind)
@@ -2212,7 +2257,6 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
     if (item)
       actors.equipModel(weapons[item.kind], item, profile.inventory.items.find((i) => i.id === item.runeId)?.kind, profile.inventory.items)
   }
-  const route = !trail && !perimeter && !short && !endless
   let taken: ProvisionId[] = []
   if (!trail && !perimeter && !trial)
     try {
@@ -2235,6 +2279,7 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
   for (const id of taken) finds.show('packed-' + id, id, 'uncommon', PROVISIONS[id].gain, PROVISIONS[id].title)
   sim = new CombatSim({
     ...heroKit(progression, 'standard', taken),
+    campaign: profile.campaign,
     weaponAmmo: hideout.loadedAmmo(),
     passage: trail ? 'trail' : undefined,
     trailTier,
@@ -2322,7 +2367,7 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
       : endless
         ? 'Endless · survive as long as you can'
         : sim.oneHand
-          ? 'One hand · Move to engage. Liv aims and attacks.'
+          ? 'One hand · Move to aim and attack automatically.'
           : padMenus.active || compactGraphics
             ? 'Move with the left stick. Push the right stick outward to strike.'
             : 'Aim with the mouse and hold the left mouse button.',
@@ -2471,7 +2516,7 @@ function changePhase(): void {
       : mission.title.toUpperCase()
   element('hud-place').textContent = mission.places[renderedPhase - 1]
   if (!trial && !sim.endless && renderedPhase > 1)
-    pendingScenes.push(chapterKey(sim.stage, renderedPhase === 2 ? 'veil' : 'vault'))
+    pendingScenes.push(campaignScene(progression.state.campaign, chapterKey(sim.stage, renderedPhase === 2 ? 'veil' : 'vault')))
 }
 
 function advancePassage(active: CombatSim, dt: number) {
@@ -2550,7 +2595,7 @@ function campaignBeats(active: CombatSim) {
   )
     return
   if (active.enemies.some((e) => e.active && e.kind === 'boss')) {
-    const key = chapterKey(active.stage, 'boss')
+    const key = campaignScene(progression.state.campaign, chapterKey(active.stage, 'boss'))
     if (!progression.state.memories.includes(key) && !pendingScenes.includes(key)) pendingScenes.push(key)
   }
   while (pendingScenes.length) {
@@ -2753,6 +2798,7 @@ function updateHud(): void {
   if (sim.guardian?.foe) {
     const d = sim.guardian
     kind = (d.enraged ? 'ENRAGED' : 'GUARDIAN') + ' · ' + (6 - d.fallen.length) + ' / 6 STONES'
+    if (d.recalling) kind = d.guardBroken ? 'GUARD BROKEN · +40% POWER' : 'RETURN WAVE · INWARD'
     guide = d.hint(player, sim.canDash)
   } else if (objective?.id === 'door1' && sim.guardian && !sim.sealRemaining(objective)) {
     if (sim.preparationBlocked) {
@@ -3121,6 +3167,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
       spoils: sim.spoils,
       secured,
       tally: sim.tally,
+      hunt: journey ? sim.hunt : undefined,
       unsealed: sim.unsealed,
     })
     if (!granted) throw new Error('Rejected expedition receipt')
@@ -3152,6 +3199,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
   claiming = false
   if (storage.behind()) return
   // The level itself is celebrated on its own screen; the points it gave are still handed over here.
+  const medals = readyGoals(progression.state).filter(g => g.read(previousState) < g.target)
   const loot = rewardsSince(previousState, progression.state).filter((item) => !/^Profile level /.test(item.label))
   for (const key of Object.keys(haul) as Resource[]) loot.push({ key, amount: haul[key]!, label: deposits[key].name })
   const title = perimeter
@@ -3171,6 +3219,8 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
     const before = previousState.hero,
       after = progression.state.hero
     const gates: [string, string, string][] = []
+    if (previousState.campaign.cleared.liv < 4 && progression.state.campaign.cleared.liv === 4)
+      gates.push(['archive', 'Two new stories · Hard', 'Choose Sera or Inez at Expedition or on the title screen. Each has a new story and a signature move. Hard opens a separate four-chapter route for all three.'])
     if (previousState.stats.deaths === 0 && finalOutcome === 'death')
       gates.push(['focus', 'One hand mode', fieldLines.oneHand])
     if (!previousState.veteranControls) {
@@ -3187,7 +3237,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
       ])
     for (const id of won) {
       const card = deckCard(id)!
-      gates.push([id, card.title, card.description + ' From now on it can turn up when Liv levels up.'])
+      gates.push([id, card.title, card.description + ' From now on it can turn up when you level up.'])
     }
     const risen = progression.state.threat[stage - 1]! > previousState.threat[stage - 1]!
     if (risen) threatPick[stage - 1] = undefined
@@ -3266,6 +3316,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
         goal: near.deed.goal,
       },
       notes: [
+        ...(medals.length ? ['Challenges · ' + (medals.length === 1 ? medals[0].title : medals.length + ' new medals') + ' · Claim in Camp'] : []),
         ...(safeReturn && !previousState.blueprints.includes('pistol') ? ['Safe return · Pistol + 1 skill point'] : []),
         ...(journey && !prepared(progression.state) ? [readinessLines()[progression.state.preparation.hero ? 1 : 0]] : []),
         ...(journey && progression.state.workshop.sorties === previousState.workshop.sorties
@@ -3337,8 +3388,8 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
     })
   }
   if (journey && finalOutcome === 'victory')
-    playScene(chapterKey(stage, 'won'), () => {
-      if (stage === 3) showEnding(showLoot)
+    playScene(campaignScene(previousState.campaign, chapterKey(stage, 'won')), () => {
+      if (stage === 3 && previousState.campaign.hero === 'liv') showEnding(showLoot)
       else showLoot()
     })
   else if (finalOutcome === 'death' && !progression.state.memories.includes('anchor')) playScene('anchor', showLoot)
@@ -3725,7 +3776,7 @@ function showControls(): void {
           'WASD · Space',
         ],
         assisted
-          ? ['katana', 'Auto attack', 'Close the distance. Liv aims and chains her strikes automatically.', 'Move']
+          ? ['katana', 'Auto attack', 'Close the distance to aim and chain strikes automatically.', 'Move']
           : ['pistol', 'Aim & attack', 'Hold the right stick toward a target to chain attacks.', 'Mouse · Hold click'],
         [
           'guard',
@@ -3838,8 +3889,8 @@ function showSettings(): void {
           'one-hand',
           'One hand · auto aim &amp; attack',
           available
-            ? 'Liv aims and attacks automatically from your next expedition. Enemy health stays the same.'
-            : 'Unlocks after your first death. Liv aims and attacks for you.',
+            ? 'Aim and attack automatically from your next expedition. Enemy health stays the same.'
+            : 'Unlocks after your first death. Aim and attack automatically.',
         ),
         toggle('swipe-setting', 'Long right-stick swipe for special'),
         slider(
@@ -4095,10 +4146,12 @@ function showProvisions(): void {
 
 function titleRunSelector(): void {
   const records = progression.state.records
+  const campaign = progression.state.campaign
+  const alternate = campaign.hard || campaign.hero !== 'liv'
   const list =
     missions
       .map((mission, index) => {
-        const locked = index + 1 > progression.state.unlockedStage
+        const locked = index + 1 > chapterLimit(campaign)
         const fastest = records[('map' + (index + 1)) as RecordMode].time
         return (
           '<div class="mission"><button class="upgrade-card" data-place="' +
@@ -4108,7 +4161,8 @@ function titleRunSelector(): void {
           '" ' +
           (locked ? 'disabled' : '') +
           '><small>' +
-          (locked ? 'LOCKED' : fastest ? 'BEST ' + formatTime(fastest) : '8 MIN') +
+          (locked ? 'LOCKED' : alternate ? index < chapterCount(campaign) ? 'COMPLETE' : 'NEXT CHAPTER'
+            : fastest ? 'BEST ' + formatTime(fastest) : '8 MIN') +
           '</small><strong>' +
           mission.title +
           '</strong><span>' +
@@ -4125,7 +4179,7 @@ function titleRunSelector(): void {
     '</div>'
   showModal(
     'deploy',
-    '<span class="kicker">MISSIONS</span><h2 id="modal-heading">Choose expedition</h2>' + readinessPanel() + '<div class="cards">' +
+    '<span class="kicker">MISSIONS</span><h2 id="modal-heading">Choose expedition</h2><div data-campaign></div>' + readinessPanel() + '<div class="cards">' +
       list +
       '</div>' +
       pathLinks(progression) +
@@ -4140,6 +4194,10 @@ function titleRunSelector(): void {
     true,
   )
   showProvisions()
+  campaignSwitch(modalContent.querySelector<HTMLElement>('[data-campaign]')!, progression, stage => {
+    selectedStage = stage
+    titleRunSelector()
+  })
   narrator.once(narration.deploy)
 }
 
@@ -4289,6 +4347,9 @@ document.addEventListener('click', async (event) => {
       if (choice) audio.rewardCue('slam')
       audio.tablet('choose')
       audio.tablet('dust')
+      // A challenge gun's first use should never compile its mesh mid-shot.
+      // Bake the chosen model while the level-up prompt still has play paused.
+      if (isTrialManual(spokenCard.id)) actors.modelFor(spokenCard.id)
       await sealCard(target)
     } finally {
       tools.inert = false
@@ -4424,6 +4485,9 @@ document.addEventListener('click', async (event) => {
       closeModal()
       showTheWay(trackedBuilding)
       break
+    case 'challenges':
+      void showChallenges()
+      break
     case 'directory':
       campDirectory()
       break
@@ -4438,7 +4502,7 @@ document.addEventListener('click', async (event) => {
       enterIntro()
       break
     case 'start':
-      if (!progression.state.memories.includes('flash') && selectedStage === 1) enterIntro()
+      if (!progression.state.campaign.cleared.liv && !progression.state.memories.includes('flash') && selectedStage === 1) enterIntro()
       else startRun()
       break
     case 'trial':
@@ -5968,11 +6032,7 @@ function frame(now: number): void {
             if (notice.hidden) narrator.once(narration.redRing, 'Narrator', false)
             toast('Red circle · leave the area or dash')
           }
-          if (event.type === 'charge') {
-            const text = element('level-flash')
-            text.textContent = 'LEVEL UP  ·  ' + event.power
-            text.hidden = false
-          }
+          if (event.type === 'charge') flashLevel(element('level-flash'), event.power, calmMotion.matches)
           if (event.type === 'special' && event.message) toast(event.message)
           if (event.type === 'feat') {
             if (settings.shake) shake = Math.max(shake, event.z ? 0.12 : 0.42)

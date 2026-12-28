@@ -1085,8 +1085,16 @@ export class SpoilsView {
       omens.add('disc', blast.x, blast.y, 0, 1, 0, blast.radius, share, blast.element === 'ice' ? RIME : EMBER, 1)
     }
     for (const foe of sim.champions) {
-      if (!foe.active || Math.abs(foe.x - hx) > SEEN || Math.abs(foe.y - hy) > SEEN) continue
+      if (!foe.active) continue
       const tint = TEMPER_LIGHT.get(foe.temper!)!
+      // A shove can move the caster off screen. Its locked warning stays
+      // exactly where the hit will land and advances only on combat ticks.
+      const cast = foe.captainCast
+      if (cast) for (const m of cast.marks) {
+        if (cast.age >= m.at) continue
+        omens.add(m.reach ? 'line' : 'disc', m.x, m.y, m.dx, m.dy, m.reach, m.radius, cast.age / m.at, tint, 1, true)
+      }
+      if (Math.abs(foe.x - hx) > SEEN || Math.abs(foe.y - hy) > SEEN) continue
       const body = foe.breed ?? foe.guise
       const tall = body ? SPECIES[body].height * (foe.bulk ?? 1) : foe.radius * 5.2
       this.mark.add(this.pose(foe.x, foe.z + tall + 0.45 + 0.06 * Math.sin(t * 3), foe.y, t * 1.9, 0.92), tint, 1.7)

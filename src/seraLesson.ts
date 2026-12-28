@@ -11,6 +11,7 @@ const lessons: Record<RingImpact, readonly Skill[]> = {
   'right fist': fists,
   'left fist': fists,
   shockwave: ['dash', 'slip', 'afterimage', 'block'],
+  'return wave': ['dash', 'slip', 'afterimage'],
 }
 
 /** Recheck the live profile on each visit. A suggestion never reserves points. */
@@ -30,6 +31,7 @@ const advice: Record<RingImpact, string> = {
   'right fist': 'That was his right. He leads with the left next. Keep moving across his reach.',
   'left fist': 'He switches hands with every blow. Move as he raises the next fist.',
   shockwave: 'The wave rolls out from the impact. Cross it towards the centre and you’ll have a moment to hit back.',
+  'return wave': 'The blue wave closes in. Dodge the first hit, then reach the green centre before it closes to break his guard.',
 }
 
 export function fieldAdvice(hit: RingImpact, suggested?: Skill) {

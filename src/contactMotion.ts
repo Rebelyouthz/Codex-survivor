@@ -14,8 +14,9 @@ function load(e: CombatEvent): Load {
   if (e.powerId || (e.source && e.source !== e.weapon)) return 'other'
   switch (e.weapon) {
     case 'longbow': case 'crossbow': case 'foldbow': case 'harpoon': return 'shaft'
-    case 'shotgun': case 'blunderbuss': return 'scatter'
+    case 'shotgun': case 'blunderbuss': case 'saltshot': return 'scatter'
     case 'pistol': case 'smg': case 'machineGun': case 'rifle':
+    case 'keelbolt': case 'glacerifle': case 'hornetgun': case 'cinderlock':
     case 'nailer': case 'revolver': case 'repeater': case 'railgun': return 'bullet'
     case 'katana': case 'chakram': return 'edge'
     default: return 'other'

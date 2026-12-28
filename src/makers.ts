@@ -28,6 +28,12 @@ export const MODEL = {
   'svale-short': model('Svale', 'Short', 'barrel', 4, -6, 12, 18),
   'mork-bull': model('Mork', 'Bull', 'barrel', 6, 14, -12, 0),
   'lind-flute': model('Lind', 'Flute', 'barrel', 5, -3, 2, -26),
+  'mork-eclipse': model('Mork', 'Eclipse', 'sight', 7, 12, -9, -34),
+  'lind-prism': model('Lind', 'Prism', 'sight', 6, -4, 6, -46),
+  'svale-twin': model('Svale', 'Twin Feed', 'magazine', 6, -5, 14, 8, 6),
+  'lind-vault': model('Lind', 'Vault', 'magazine', 7, 0, -6, -14, 12),
+  'mork-breaker': model('Mork', 'Breaker', 'barrel', 8, 16, -8, 21),
+  'svale-whistle': model('Svale', 'Whistle', 'barrel', 6, -8, 9, -18),
 } as const
 export type ModelId = keyof typeof MODEL
 export const modelIds = Object.keys(MODEL) as ModelId[]

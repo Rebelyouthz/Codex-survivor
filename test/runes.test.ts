@@ -109,3 +109,38 @@ test('a rune left behind waits on the ground until the hero comes for it', () =>
   assert.equal(rune.active, false)
   assert.equal(sim.xp, 12)
 })
+
+test('soft and heavy kills give one and two visible hops, one clink and a stationary final pose', () => {
+  for (const force of [0, 1]) {
+    const sim = new CombatSim({ seed: 3, profileLevel: 1 })
+    const rune = sim['spawnPickup'](7, 3, 'xp', 8, 1, 0, force)!
+    const crests = [0, 0, 0, 0]
+    for (let i = 0; i < 150; i++) {
+      sim['updatePickups']()
+      crests[rune.bounces] = Math.max(crests[rune.bounces], rune.z)
+    }
+    assert.equal(rune.landed, true)
+    assert.equal(rune.bounces, 2 + force, 'one final contact after all hops')
+    assert.ok(crests[1] > 0.18 && crests[1] < crests[0])
+    if (force) assert.ok(crests[2] > 0.04 && crests[2] < crests[1])
+    assert.equal(sim.events.filter(e => e.type === 'rune').length, 1)
+    const settled = { ...rune }
+    sim['updatePickups']()
+    assert.deepEqual(rune, settled)
+  }
+})
+
+test('tempering a common foe upgrades its rune shell without changing awarded XP or launch rolls', () => {
+  function drop(crowned: boolean) {
+    const sim = new CombatSim({ seed: 3, profileLevel: 1 })
+    sim['spawnEnemy']('grunt', 7)
+    const foe = sim.enemies.find(enemy => enemy.active)!
+    if (crowned) sim['crown'](foe, 'gale')
+    sim['kill'](foe, 'katana', 'physical', 1, 0, 'core')
+    const rune = sim.pickups.find(item => item.active && item.kind === 'xp')!
+    return { rarity: rune.rarity, value: rune.value, spin: [rune.spinX, rune.spinY, rune.spinZ] }
+  }
+  const ordinary = drop(false)
+  assert.equal(ordinary.rarity, 0)
+  assert.deepEqual(drop(true), { ...ordinary, rarity: 3 })
+})

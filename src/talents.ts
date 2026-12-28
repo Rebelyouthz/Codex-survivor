@@ -394,6 +394,16 @@ export const BRANCHES: Path[] = [
   { name: 'Evolution', color: '#ffb35c', ids: ['quickening', 'second-look', 'wide-draw', 'apex'] },
 ]
 export const CIRCUITS = {
+  emberkite: ['Ember Kite', 'Heat wave · +20% radius', 'Sun knot · +16% damage'],
+  hailwheel: ['Hail Wheel', 'Snow bank · +20% radius', 'Rime · +16% damage'],
+  thornshot: ['Thorn Volley', 'Long thorn · +20% reach', 'Sap · +16% damage'],
+  voltlance: ['Volt Lance', 'Corona · +20% width', 'Copper · +16% damage'],
+  gravechoir: ['Grave Choir', 'Resonance · +20% reach', 'Toll · +16% damage'],
+  firefault: ['Fire Fault', 'Hot bed · +20% radius', 'Magma · +16% damage'],
+  glacialrift: ['Ice Rift', 'Ice floe · +20% length', 'Snow melt · +16% damage'],
+  briarwell: ['Briar Well', 'Root mass · +20% radius', 'Barb · +16% damage'],
+  thunderhead: ['Thunderhead', 'Relay · +20% jump range', 'Static · +16% damage'],
+  twinfall: ['Twinfall', 'Dust cloud · +20% radius', 'Iron core · +16% damage'],
   ravens: ['Raven Flock', 'Nest mate · +1 raven', 'Iron beaks · +16% damage'],
   hands: ['Grave Hands', 'Open graves · +0.4 m radius', 'Broken nails · +16% damage'],
   totem: ['Bone Totem', 'Deep roots · stands 2 s longer', 'Sour marrow · +16% damage'],

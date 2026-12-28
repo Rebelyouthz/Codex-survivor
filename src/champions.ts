@@ -1,21 +1,36 @@
 import type { ElementId } from './combat.ts'
 import type { Grade } from './deal.ts'
+import { isCaptain, type Captain } from './captains.ts'
 
 /**
  * What stands out of the crowd in a run: champions with a power of their own, trial stones that
  * ask for something and pay for it, and the war chests both of them leave behind.
  * This file holds the numbers and the choices; the fight itself plays them.
  */
-export type TemperId = 'cinder' | 'rime' | 'storm' | 'blood' | 'stone' | 'gale'
+export type TemperId = Captain | 'cinder' | 'rime' | 'storm' | 'blood' | 'stone' | 'gale'
 export type Temper = {
   id: TemperId
-  /** Goes in front of the foe's own name. */
+  /** Prefix for ordinary champions, full name for captains. */
   name: string
   tint: string
   hint: string
   element: ElementId
 }
 export const TEMPERS: readonly Temper[] = [
+  {
+    id: 'orsa',
+    name: 'Orsa, Ember Vicar',
+    tint: '#ffa544',
+    hint: 'Leave the centre. Step back between the twin fires.',
+    element: 'fire',
+  },
+  {
+    id: 'veyr',
+    name: 'Veyr, the Glasswright',
+    tint: '#78ecff',
+    hint: 'Dodge diagonally. The ice cuts twice.',
+    element: 'ice',
+  },
   {
     id: 'cinder',
     name: 'Cinderborn',
@@ -75,7 +90,7 @@ export const CHAMPION = {
 
 /** Which power the next champion brings. The same one never comes twice in a row. */
 export function pickTemper(roll: number, last?: TemperId): TemperId {
-  const pool = TEMPERS.filter((t) => t.id !== last)
+  const pool = TEMPERS.filter((t) => !isCaptain(t.id) && t.id !== last)
   return pool[Math.min(pool.length - 1, Math.floor(roll * pool.length))]!.id
 }
 

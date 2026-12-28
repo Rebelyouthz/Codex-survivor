@@ -1,0 +1,38 @@
+.chronicle-face, .scene-name .talker:is(.liv,.sera,.inez) {
+  background-image: url('/art/chronicle-voices.webp');
+  background-size: 300% 300%;
+  background-position: var(--speaker, 0%) var(--mood, 50%);
+}
+.chronicle-face { --mood: 0% }
+:is(.chronicle-face, .scene-name .talker).sera { --speaker: 50% }
+:is(.chronicle-face, .scene-name .talker).inez { --speaker: 100% }
+.scene-name .talker.danger { --mood: 100% }
+.scene-name .talker.resolve { --mood: 0% }
+button.chronicle-switch {
+  display: inline-flex; gap: 8px; align-items: center; justify-content: center;
+  font: 600 18px/1.1 var(--display);
+  border: 1px solid #deb87980;
+  background: #0c2026;
+  color: #ffe4a8;
+  border-radius: 6px;
+  min-height: 44px;
+  padding: 4px 10px 4px 5px;
+  white-space: nowrap;
+}
+button.chronicle-switch i { width: 32px; border: 1px solid #cbb07b; aspect-ratio: 1; border-radius: 50% }
+button.chronicle-switch:after { content: '▾' }
+#modal-content button.chronicle-switch { display: flex; width: 100%; margin-block: 10px }
+#modal-content button.chronicle-switch:before { content: 'Change story'; order: 1; margin-left: auto; font-size: 16px; color: #9ce8d9 }
+@media (max-width: 930px) {
+  #main-menu .masthead:has(.chronicle-switch) .brand > :not(.sigil,strong) { display:none }
+}
+@media (max-width: 480px) {
+  #main-menu .masthead:has(.chronicle-switch) .brand strong { display: none }
+}
+@media (max-width: 355px) {
+  #main-menu button.chronicle-switch { font-size: 16px; gap: 5px }
+  #main-menu button.chronicle-switch i { width: 27px }
+}
+@media (max-width: 355px) {
+  #main-menu .masthead:has(.chronicle-switch) .header-actions { gap: 4px }
+}

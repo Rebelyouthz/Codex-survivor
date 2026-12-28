@@ -3,7 +3,7 @@ import { upload } from './instanceUpload.ts'
 // tumbles on every axis, lands with a low bounce and lies flat, a white rune
 // glowing in its face inside a frame and edges lit in the colour of its grade.
 //
-// Everything is instanced: one batch of stones, one of face decals (all five
+// Everything is instanced: one batch of stones, one of face decals (all six
 // glyphs in one atlas), one of ground light, one of loot beams and one of
 // contact shadows, so a screen full of runes costs five draw calls.
 import * as THREE from 'three'
@@ -24,6 +24,7 @@ const POOL = [0.42, 0.5, 0.6, 0.74, 1.15, 1.38] as const
 /** Loot beam height per grade: only epic and higher stand out from afar. */
 const BEAM = [0, 0, 0, 1.7, 3.4, 4.1] as const
 
+const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)')
 const HALF_THICKNESS = 0.14
 const CELL = 128
 const CELLS = 8
@@ -405,7 +406,15 @@ export class RuneView {
     }
     if (item.landed) this.rested[item.id] = this.rested[item.id]! + dt
     const size = SIZE[grade]
-    const pulse = 0.82 + 0.18 * Math.sin(elapsed * 3.1 + item.id * 1.7)
+    const still = calm && calm.matches
+    // Lift the arc clear of Liv and the crowd, without delaying first contact
+    // or the magnet. Keep air-dropped rewards close to their actual altitude.
+    const z = still ? item.z * 0.65 : item.z + Math.min(0.44, item.z * 0.32)
+    const rx = still ? 0 : item.rx
+    const ry = still ? 0 : item.ry
+    const rz = still ? 0 : item.rz
+    const kick = !still && item.bounces === 1 ? Math.max(0, item.vz / 3.9) : 0
+    const pulse = still ? 0.91 : 0.82 + 0.18 * Math.sin(elapsed * 3.1 + item.id * 1.7)
     const slot = this.stones.count++
     this.decals.count++
     const a = this.poses,
@@ -421,22 +430,24 @@ export class RuneView {
       changed ||
       a[k + 1] !== item.x ||
       a[k + 2] !== item.y ||
-      a[k + 3] !== item.z ||
-      a[k + 4] !== item.rx ||
-      a[k + 5] !== item.ry ||
-      a[k + 6] !== item.rz
+      a[k + 3] !== z ||
+      a[k + 4] !== rx ||
+      a[k + 5] !== ry ||
+      a[k + 6] !== rz
     ) {
       a[k] = grade
       a[k + 1] = item.x
       a[k + 2] = item.y
-      a[k + 3] = item.z
-      a[k + 4] = item.rx
-      a[k + 5] = item.ry
-      a[k + 6] = item.rz
-      const flat = Math.abs(Math.cos(item.rx)) * Math.abs(Math.cos(item.rz))
-      const center = item.z + size * (HALF_THICKNESS + (1 - flat) * (0.42 - HALF_THICKNESS))
+      a[k + 3] = z
+      a[k + 4] = rx
+      a[k + 5] = ry
+      a[k + 6] = rz
+      const flat = Math.abs(Math.cos(rx)) * Math.abs(Math.cos(rz))
+      // Heading rotates the already tipped rune about world up. The rim
+      // touches first on an edge landing, then the face settles onto the turf.
+      const center = z + size * (HALF_THICKNESS * flat + 0.47 * Math.sqrt(1 - flat * flat))
       this.position.set(item.x, center, item.y)
-      this.euler.set(item.rx, item.ry, item.rz)
+      this.euler.set(rx, ry, rz, 'YXZ')
       this.rotation.setFromEuler(this.euler)
       this.scale.setScalar(size)
       this.matrix.compose(this.position, this.rotation, this.scale)
@@ -444,17 +455,17 @@ export class RuneView {
       this.poseStart = Math.min(this.poseStart, slot)
       this.poseEnd = slot + 1
     }
-    const ground = Math.max(0, 1 - item.z / 1.8)
+    const ground = Math.max(0, 1 - z / 1.8)
     this.color.copy(RUNE_COLORS[grade]!).multiplyScalar(EDGE[grade] * (item.landed ? pulse : 1.15))
     this.glow.setXYZ(slot, this.color.r, this.color.g, this.color.b)
     this.color.setScalar(item.landed ? 0.78 + 0.32 * pulse : 1.2)
     this.decals.setColorAt(slot, this.color)
 
-    this.shadow(item.x, item.y, item.z, size * 0.5)
+    this.shadow(item.x, item.y, z, size * 0.5)
 
-    // Light thrown on the ground below, strongest once it rests.
-    const pool = POOL[grade] * (0.9 + 0.1 * pulse)
-    this.color.copy(RUNE_COLORS[grade]!).multiplyScalar((0.16 + 0.08 * grade) * ground * (item.landed ? pulse : 0.7))
+    // First contact flares through the existing pool, no extra particles or draws.
+    const pool = POOL[grade] * (0.9 + 0.1 * pulse + 0.52 * kick)
+    this.color.copy(RUNE_COLORS[grade]!).multiplyScalar((0.16 + 0.08 * grade) * ground * (item.landed ? pulse : 0.7 + 1.7 * kick))
     this.upright(this.pools, item.x, 0.03, item.y, pool, pool, this.color)
 
     // A loot beam rises from resting epic and higher runes.

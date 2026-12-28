@@ -361,3 +361,40 @@
   letter-spacing: normal;
   font: 500 14px/1.3 var(--body, sans-serif);
 }
+.quest-medal {
+  display:block;
+  width:100%;
+  aspect-ratio:1;
+  background-size:500% 500%;
+  background-repeat:no-repeat;
+  border-radius:50%;
+}
+#modal-content.desk[data-view='directory'] > h2 {
+  display:flex; align-items:center; max-width:100%;
+}
+#modal-content.desk[data-view='directory'] .camp-board {
+  display:inline-flex; gap:7px; align-items:center; vertical-align:middle;
+  margin:-5px 0 0 12px; min-height:40px; padding:4px 9px;
+  color:#ffe1a0; background:#0b1c20ee; border:1px solid #bc904f;
+  border-radius:6px; font:500 17px/1.1 var(--display);
+}
+.camp-board .quest-medal { width:27px }
+.camp-board b { color:#8efad6; font:700 15px/1 var(--mono) }
+@media (orientation:landscape) and (max-height:550px) {
+  #modal-content.desk[data-view='directory'] .camp-board { font-size:15px; margin-left:6px; padding:4px 6px }
+  .camp-board .quest-medal { display:none }
+}
+@media (orientation:landscape) and (max-width:660px) {
+  #modal-content.desk[data-view='directory'] .camp-board { margin:0 }
+  .camp-directory-title { display:none }
+}
+@media (max-width:380px) {
+  #modal-content.desk[data-view='directory'] .camp-board { font-size:15px; padding:4px 6px; margin-left:4px }
+  .camp-board .quest-medal { display:none }
+}
+
+@media (orientation:portrait) and (max-width:414px) {
+  #modal-content.desk[data-view='directory'] > h2 { font-size:clamp(23px,7vw,29px) }
+  #modal-content.desk[data-view='directory'] .camp-board { font-size:15px; padding:4px 6px; margin:0 0 0 6px }
+  .camp-board .quest-medal { display:none }
+}

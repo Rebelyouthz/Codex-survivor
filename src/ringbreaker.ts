@@ -2,7 +2,7 @@ import type { Enemy } from './combat.ts'
 import { Footwork } from './bossFootwork.ts'
 type Point = { x: number; y: number }
 type Action = 'sleep' | 'rise' | 'hunt' | 'lift' | 'hurl' | 'smash' | 'rest' | 'finish' | 'dead'
-export type RingImpact = 'throw' | 'slam' | 'landing' | 'right fist' | 'left fist' | 'shockwave'
+export type RingImpact = 'throw' | 'slam' | 'landing' | 'right fist' | 'left fist' | 'shockwave' | 'return wave'
 export type StoneCue =
   | 'stone-heave'
   | 'megalith-crash'
@@ -22,6 +22,7 @@ export const riseDuration = 246
 export const liftDuration = 65
 export const waveHalfWidth = 0.36
 const waveStart = 11, waveEnd = 54, waveSpeed = 0.104
+const breakEnd = waveEnd + 72
 const waveReach = (waveEnd - waveStart) * waveSpeed + waveHalfWidth
 // Distance from planted feet to the centre of the bare knuckles at contact.
 const fistReach = 1.85
@@ -64,6 +65,10 @@ export class RingDuel {
   private takeoff = { x: 0, y: 0 }
   private travel = { x: 0, y: 0 }
   private overextended = false
+  private returnBlow = false
+  private returnedLast = false
+  private centreOpen = false
+  private broken = false
   private bearing = 0
   private vaulting = false
   private striking = 0
@@ -104,17 +109,35 @@ export class RingDuel {
   get radius() {
     return (this.mode === 'rest' ? this.lastAttack : this.mode) === 'hurl' ? 2.25 : 2.8
   }
-  /** One delayed aftershock. Its safe centre is intentional: dash in, or clear the outer edge. */
+  // Every other late strike calls the shock back to the impact point.
+  // Lock the direction at aim time. Taking damage cannot flip a live tell.
+  get recalling() {
+    return this.returnBlow && (this.mode === 'smash' || this.mode === 'hurl' || this.mode === 'rest')
+  }
+  get waveOrigin() {
+    return this.radius + (this.recalling ? (waveEnd - waveStart) * waveSpeed : 0)
+  }
+  get captureRadius() {
+    return this.mode === 'rest' && this.returnBlow && this.centreOpen && this.age < waveEnd
+      ? this.radius - waveHalfWidth : 0
+  }
+  get guardBroken() {
+    return this.mode === 'rest' && this.broken
+  }
+  get breakAge() {
+    return this.guardBroken ? this.age - waveEnd : -1
+  }
+  /** One delayed aftershock. The protected centre is always inside the marked edge. */
   get wave() {
     return this.mode === 'rest' && this.fractured && this.age >= waveStart && this.age <= waveEnd
-      ? this.radius + (this.age - waveStart) * waveSpeed
+      ? this.radius + (this.returnBlow ? waveEnd - this.age : this.age - waveStart) * waveSpeed
       : 0
   }
   /** Death freezes this clock in rest, both on the initial blow and on a
    * later wave. Never pass an earlier attack on to another defeat report. */
   get lastImpact(): RingImpact | undefined {
     if (this.mode !== 'rest' || this.clock !== this.contactClock) return
-    if (this.waveSpent) return 'shockwave'
+    if (this.waveSpent) return this.returnBlow ? 'return wave' : 'shockwave'
     if (this.lastAttack === 'hurl') return 'throw'
     if (this.vaulting) return 'landing'
     if (this.fist) return this.fist > 0 ? 'right fist' : 'left fist'
@@ -126,6 +149,8 @@ export class RingDuel {
     if (this.mode === 'hurl' || this.mode === 'smash') {
       const gap = Math.hypot(player.x - this.aim.x, player.y - this.aim.y)
       if (gap >= this.radius) {
+        if (this.returnBlow) return gap > this.waveOrigin + waveHalfWidth
+          ? 'Clear · Stay outside' : 'After impact · Run in'
         if (this.aftershock && gap < this.radius + waveReach)
           return ready ? 'Clear · Save Dash for wave' : 'Wave next · Keep moving'
         return 'Clear · Stay outside'
@@ -133,12 +158,24 @@ export class RingDuel {
       // Allow a thumb about 0.3 s to respond. A dash earlier in the
       // wind-up can end before impact and leave no dash for the crest.
       if (this.windup - this.age <= 18) return ready ? 'Dash out now' : 'Keep moving out'
+      if (this.returnBlow) return 'Step out · Then back in'
       if (this.leaping) return 'Sidestep the landing'
       if (this.mode === 'hurl') return 'Throw · Leave the circle'
       if (this.fist) return this.fist > 0 ? 'Right fist · Sidestep' : 'Left fist · Sidestep'
       return 'Slam · Leave the circle'
     }
     if (this.mode === 'rest') {
+      if (this.guardBroken) return 'Guard broken · Strike now'
+      if (this.returnBlow && this.age < waveEnd) {
+        const gap = Math.hypot(player.x - this.aim.x, player.y - this.aim.y)
+        const crest = this.wave || this.waveOrigin
+        if (gap > crest + waveHalfWidth) return 'Clear · Stay outside'
+        if (gap < this.radius - waveHalfWidth)
+          return this.centreOpen ? 'Hold centre · Break guard' : 'Safe · Strike now'
+        if (this.waveSpent) return this.centreOpen ? 'Reach the centre' : 'Recovering · Strike now'
+        if (this.centreOpen && ready && crest - gap < 2.2) return 'Dash into the centre'
+        return this.centreOpen ? 'Run to the centre' : 'Avoid the closing wave'
+      }
       if (this.fractured && !this.waveSpent && this.age <= waveEnd) {
         const gap = Math.hypot(player.x - this.aim.x, player.y - this.aim.y)
         const crest = this.wave
@@ -320,6 +357,10 @@ export class RingDuel {
     this.takeoff.x = e.x
     this.takeoff.y = e.y
     this.urgent = this.enraged
+    this.returnBlow = this.urgent && e.health <= 0.30 * e.maxHealth && !this.returnedLast
+    this.returnedLast = this.returnBlow
+    this.broken = this.centreOpen = false
+    if (this.returnBlow) this.cues.push('charge')
     this.enter(thrown ? 'hurl' : 'smash')
   }
   advance(p: Point & { z?: number; invulnerable?: number }, hurt: (amount: number, dx: number, dy: number) => void) {
@@ -352,14 +393,23 @@ export class RingDuel {
         // crossing earns the same opening as jumping the moving crest.
         if ((p.invulnerable ?? 0) <= 0) {
           this.overextended = false
+          this.centreOpen = false
           this.contactClock = this.clock
         }
-        hurt(12, p.x - this.aim.x, p.y - this.aim.y)
+        const sign = this.returnBlow ? -1 : 1
+        hurt(12, sign * (p.x - this.aim.x), sign * (p.y - this.aim.y))
+        // A parry may have entered the finisher in the contact callback.
+        if (this.finishing) return
+      }
+      if (this.returnBlow && this.age === waveEnd && this.centreOpen &&
+          Math.hypot(p.x - this.aim.x, p.y - this.aim.y) < this.radius - waveHalfWidth) {
+        this.broken = true
+        this.cues.push('shard', 'iron-rattle')
       }
       // A missed vault costs him the extra plant. Evade the wave as well
       // and the centre stays open for a half second more of close attacks.
       const opening = this.overextended ? 30 : 0
-      if (this.age >= (this.fractured ? 65 : 63) + opening) this.enter('hunt')
+      if (this.age >= (this.broken ? breakEnd : (this.fractured ? 65 : 63) + opening)) this.enter('hunt')
     } else if (this.mode === 'hunt' || this.mode === 'lift') {
       const lead = Math.min(0.44, d * 0.075)
       const diff = Math.atan2(dx + this.trail.vx * lead, dy + this.trail.vy * lead) - this.face
@@ -429,6 +479,7 @@ export class RingDuel {
       this.escape.x = awayX * remember
       this.escape.y = awayY * remember
       this.overextended = this.leaping && (!caught || (p.invulnerable ?? 0) > 0)
+      this.centreOpen = this.returnBlow && (!caught || (p.invulnerable ?? 0) > 0)
       this.lastAttack = this.mode
       this.fractured = this.urgent || !this.intact
       this.waveSpent = false

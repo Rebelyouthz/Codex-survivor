@@ -69,3 +69,10 @@ test('a trade-off keeps both its recovery and its movement cost separate and rea
     '1.2 <b class="better">→ 0.9</b> s reload · <b class="worse">-5% walk speed</b>')
   assert.equal(pathEffect('1 hit < 5 s'), '1 hit &lt; 5 s')
 })
+
+test('path costs and perks follow the direction of their stat even without a comparison arrow', () => {
+  assert.equal(pathEffect('+12% damage · −8% base cooldown'),
+    '<b class="better">+12% damage</b> · <b class="better">−8% base cooldown</b>')
+  assert.equal(pathEffect('+10% damage taken · −3% radius'),
+    '<b class="worse">+10% damage taken</b> · <b class="worse">−3% radius</b>')
+})

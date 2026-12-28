@@ -5,6 +5,8 @@ import { canReturn } from './return.ts'
 import { GameSound } from './sound.ts'
 import { PadMenus } from './pad.ts'
 import { buildLabel } from './update.ts'
+import { campaignLabel, chapterCount, chapterLimit } from './campaign.ts'
+import './chronicle.css'
 
 export const title = { stage: 1 }
 export const settings = readPreferences()
@@ -22,7 +24,10 @@ export function bindGame(trouble: typeof onTrouble, press: (index: number) => vo
 }
 async function openProfile() {
   const storage = await connectProfile((kind) => onTrouble(kind))
-  return { storage, progression: new Progression(storage.snapshot, storage.save) }
+  const progression = new Progression(storage.snapshot, storage.save)
+  const c = progression.state.campaign
+  if (c.hard || c.hero !== 'liv') title.stage = chapterLimit(c)
+  return { storage, progression }
 }
 let opened: ReturnType<typeof openProfile> | undefined
 export function session() {
@@ -36,8 +41,44 @@ export function showBuild(menu: HTMLElement) {
   menu.append(tag)
 }
 
-export function paintMission(menu: HTMLElement, progression: Progression, selectedStage: number) {
+export function campaignSwitch(host: HTMLElement, progression: Progression, changed: (stage: number) => void) {
+  const c = progression.state.campaign
+  host.querySelector('.chronicle-switch')?.remove()
+  if (c.cleared.liv !== 4) return
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.className = 'chronicle-switch'
+  b.setAttribute('aria-haspopup', 'dialog')
+  b.setAttribute('aria-label', 'Change story and difficulty. ' + campaignLabel(c))
+  b.innerHTML = '<i aria-hidden="true" class="chronicle-face ' + c.hero + '"></i>' + campaignLabel(c)
+  b.onclick = async event => {
+    event.stopPropagation()
+    b.disabled = true
+    try {
+      const { openCampaign } = await import('./campaignPicker.ts')
+      b.disabled = false
+      if (b.isConnected && !b.closest('[hidden],[inert]')) openCampaign(progression, () => {
+        title.stage = chapterLimit(progression.state.campaign)
+        changed(title.stage)
+      })
+    } catch {
+      b.disabled = false
+      b.textContent = 'Retry stories'
+    }
+  }
+  host.prepend(b)
+}
+
+export function paintMission(menu: HTMLElement, progression: Progression, selectedStage: number, picked?: (stage: number) => void) {
   const element = (id: string) => document.getElementById(id)!
+  const campaign = progression.state.campaign
+  const limit = chapterLimit(campaign)
+  const alternate = campaign.hard || campaign.hero !== 'liv'
+  campaignSwitch(menu.querySelector<HTMLElement>('.header-actions')!, progression, stage => {
+    picked?.(stage)
+    paintMission(menu, progression, stage, picked)
+    menu.querySelector<HTMLButtonElement>('.chronicle-switch')?.focus()
+  })
   menu.querySelector<HTMLButtonElement>('[data-action="pyramid"]')!.hidden=!progression.gizaUnlocked
   const mission = missions[selectedStage - 1]
   menu.dataset.stage = String(selectedStage)
@@ -45,18 +86,34 @@ export function paintMission(menu: HTMLElement, progression: Progression, select
   element('region-title').textContent = mission.title
   element('region-location').textContent = mission.location
   element('region-coordinate').textContent = mission.coordinate
-  const allowed = selectedStage <= progression.state.unlockedStage
+  const allowed = selectedStage <= limit
   const start = menu.querySelector<HTMLButtonElement>('[data-action="start"]')!
   start.disabled = !allowed
   const unlocked = canReturn(progression.state)
   for (const name of ['hideout', 'trial'])
     menu.querySelector<HTMLButtonElement>('[data-action="' + name + '"]')!.hidden = !unlocked
   menu.querySelector<HTMLButtonElement>('[data-action="prologue"]')!.hidden =
-    !progression.state.memories.includes('flash')
-  element('menu-chapter').textContent = unlocked
+    alternate || !progression.state.memories.includes('flash')
+  element('menu-chapter').textContent = alternate
+    ? campaignLabel(campaign).toUpperCase() + ' · EXPEDITION 0' + selectedStage
+    : unlocked
     ? 'EXPEDITION 0' + selectedStage + ' · PROFILE ' + progression.state.hero.level
     : 'PROLOGUE · SALISBURY'
-  menu.querySelector('.hero-copy > p')!.textContent = unlocked
+  menu.querySelector('.hero-copy > p')!.textContent = campaign.hero === 'sera'
+    ? [
+        'Sera finds a trail of chalk in the kitchen. Follow it back to the stones and find out who moved the empty chair.',
+        'A brass fox, a child’s game. Read the shadows of the pillars at Göbekli Tepe.',
+        'Follow a child’s trail under the ice. Who keeps a kitchen light burning all night?',
+        'A chair at the long table is laid for two. Bring the girl in the yellow coat home.',
+      ][selectedStage - 1]
+    : campaign.hero === 'inez'
+    ? [
+        'A bill arrives bearing the signature of a dead woman. Follow Inez into the chalk to find the buyer.',
+        'Who paid for nine minutes of silence? Find the die that struck the glass coin.',
+        'Trace the last shipment to the polar station. Someone has left a line open.',
+        'A bargain older than Meridian waits in the drowned church. Bring a dry match.',
+      ][selectedStage - 1]
+    : unlocked
     ? [
         "Follow Sera's signal beneath the stone circle. Two passages lead to the relay and the first Warden.",
         'Trace the stolen voice through the Glass Desert. Who has been listening all these years?',
@@ -64,7 +121,7 @@ export function paintMission(menu: HTMLElement, progression: Progression, select
         'Three knocks was always Sera. Last night there were four. Follow the last one to the island where the witches met.',
       ][selectedStage - 1]
     : "You promised you'd be gone for nine minutes. Your daughter has waited a lifetime. Follow the signal to Stonehenge."
-  const showIntro = selectedStage === 1 && !progression.state.memories.includes('flash')
+  const showIntro = campaign.cleared.liv === 0 && selectedStage === 1 && !progression.state.memories.includes('flash')
   element('start-label').textContent = allowed
     ? showIntro
       ? 'Wake in the capsule'
@@ -73,13 +130,15 @@ export function paintMission(menu: HTMLElement, progression: Progression, select
   const fastest = progression.state.records[('map' + selectedStage) as RecordMode].time
   element('region-duration').textContent = !allowed
     ? 'CLEAR THE PREVIOUS MAP'
+    : alternate
+      ? selectedStage <= chapterCount(campaign) ? 'CHAPTER COMPLETE' : 'NEXT CHAPTER'
     : fastest
       ? 'BEST ' + formatTime(fastest)
       : '8 MIN'
   menu.querySelectorAll<HTMLButtonElement>('[data-stage]').forEach((button) => {
     const active = Number(button.dataset.stage) === selectedStage
     button.classList.toggle('chosen', active)
-    button.classList.toggle('sealed', Number(button.dataset.stage) > progression.state.unlockedStage)
+    button.classList.toggle('sealed', Number(button.dataset.stage) > limit)
     button.setAttribute('aria-pressed', String(active))
   })
 }

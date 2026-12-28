@@ -4,6 +4,7 @@ import { DenizenRig } from './denizenRig.ts'
 import { denizens } from './burrow.ts'
 import { approachHeight, basalt, fallingStone, impactBasin, thermalState } from './impactStone.ts'
 import { crownLoss, intensity, momentum, plumeContact, widening } from './woundTrack.ts'
+import { isTrialManual, isTrialPower } from './trialArms.ts'
 import { isBullet } from './penetration.ts'
 import { bridgeHeight } from './campBrook.ts'
 import { discharge, electricRound, roundStatus } from './electric.ts'
@@ -89,6 +90,7 @@ const ROUND_ARC = new THREE.Color('#67ffeb')
 const HOSTILE_ARC = new THREE.Color('#80d9ff')
 const COPPER = new THREE.Color('#bf5c24')
 const GOLD = new THREE.Color('#ffd274')
+const STRAW = new THREE.Color('#ffd98a')
 const EMBERS = new THREE.Color('#7a1c08')
 const HOT_CORE = new THREE.Color('#ffeac0')
 const GIB = new THREE.Color('#5c1512')
@@ -123,6 +125,11 @@ const MUZZLES: Record<Gun | Relic, { width: number; length: number; life: number
   frost: { width: 1.25, length: 1.3, life: 0.17, heat: 0.45, hue: new THREE.Color('#58c4f0') },
   viper: { width: 0.72, length: 1.05, life: 0.13, heat: 0.4, hue: new THREE.Color('#8fe02c') },
   sunspike: { width: 1.36, length: 1.6, life: 0.17, heat: 0.68, hue: SUN },
+  cinderlock:{width:.98,length:1.16,life:.107,heat:.84,hue:SUN},
+  keelbolt:{width:1.26,length:1.61,life:.12,heat:.68,hue:GOLD},
+  hornetgun:{width:.68,length:.91,life:.066,heat:.28,hue:VENOM},
+  saltshot:{width:1.82,length:1.49,life:.097,heat:.73,hue:STRAW},
+  glacerifle:{width:1.07,length:1.82,life:.141,heat:.38,hue:FROSTBITE},
   longbow: {width:.18,length:.32,life:.055,heat:.05,hue:GOLD},
   crossbow: {width:.23,length:.47,life:.063,heat:.1,hue:STEEL},
   revolver: {width:1.04,length:1.24,life:.098,heat:.83,hue:new THREE.Color('#ff9c4a')},
@@ -145,6 +152,7 @@ const MUZZLES: Record<Gun | Relic, { width: number; length: number; life: number
 /** Weapons of the shelf borrow the shape that fits them; the others have one of their own. */
 const PUFF_SHAPES: Partial<Record<Gun, Glint>> = {
   sunspike: 'sun',
+  cinderlock:'ember', keelbolt:'rifle', hornetgun:'viper', saltshot:'shotgun', glacerifle:'shard',
   longbow:'crack', crossbow:'viper', revolver:'pistol', blunderbuss:'shotgun',
   chakram:'sun', railgun:'prism', repeater:'rifle',
   foldbow: 'viper',
@@ -168,6 +176,11 @@ const STRIKES: Record<WeaponId, { glint: Glint; size: number; life: number; hue:
   frost: { glint: 'shard', size: 0.85, life: 0.2, hue: new THREE.Color('#6cc8ee'), flesh: 0.8 },
   viper: { glint: 'viper', size: 0.7, life: 0.2, hue: new THREE.Color('#8fe02c'), flesh: 0.8 },
   sunspike: { glint: 'sun', size: 1.27, life: 0.2, hue: SUN, flesh: 0.72 },
+  cinderlock:{glint:'ember',size:.78,life:.135,hue:SUN,flesh:.37},
+  keelbolt:{glint:'crack',size:1.16,life:.146,hue:GOLD,flesh:.59},
+  hornetgun:{glint:'viper',size:.51,life:.105,hue:VENOM,flesh:.38},
+  saltshot:{glint:'star',size:.88,life:.113,hue:STRAW,flesh:.47},
+  glacerifle:{glint:'shard',size:.8,life:.17,hue:FROSTBITE,flesh:.61},
   longbow: {glint:'star',size:.43,life:.1,hue:GOLD,flesh:.14},
   crossbow: {glint:'crack',size:.69,life:.14,hue:STEEL,flesh:.36},
   revolver: {glint:'ember',size:.76,life:.12,hue:SUN,flesh:.25},
@@ -198,6 +211,11 @@ const WOUNDS: Record<WeaponId, { entry: number; exit: number; width: number }> =
   longbow: {entry:.33, exit:1.27, width:.32},
   crossbow: {entry:.47, exit:2.31, width:.52},
   revolver: {entry:.42, exit:1.65, width:.5},
+  cinderlock:{entry:.65,exit:1.28,width:1.12},
+  keelbolt:{entry:1.1,exit:2.07,width:1.83},
+  hornetgun:{entry:.37,exit:.69,width:.62},
+  saltshot:{entry:.74,exit:1.65,width:1.26},
+  glacerifle:{entry:.53,exit:1.05,width:.89},
   blunderbuss: {entry:.71, exit:1.83, width:1.37},
   chakram: {entry:.55, exit:1.49, width:1.11},
   railgun: {entry:.53, exit:2.72, width:.7},
@@ -240,7 +258,6 @@ const CHOIR = FEAT_TONES.choir
 const BLUE = new THREE.Color('#9cdeff')
 const OXBLOOD = new THREE.Color('#e2485a')
 const MOUND = new THREE.Color('#7fb0ff')
-const STRAW = new THREE.Color('#ffd98a')
 const BRASS = new THREE.Color('#b38543')
 const POWDER = new THREE.Color('#322f2c')
 const SMOKE = new THREE.Color('#79858a')
@@ -260,6 +277,11 @@ const flight = {
   longbow: {core:.47, tail:.88, width:.017, hue:GOLD, impulse:.63},
   crossbow: {core:.52, tail:.63, width:.023, hue:STEEL, impulse:1.38},
   revolver: {core:.31, tail:1.08, width:.034, hue:SUN, impulse:1.22},
+  cinderlock:{core:.26,tail:.79,width:.043,hue:EMBERS,impulse:1.11},
+  keelbolt:{core:.72,tail:1.44,width:.072,hue:GOLD,impulse:1.75},
+  hornetgun:{core:.21,tail:.54,width:.024,hue:VENOM,impulse:.61},
+  saltshot:{core:.14,tail:.49,width:.033,hue:STRAW,impulse:1.61},
+  glacerifle:{core:.53,tail:1.22,width:.036,hue:FROSTBITE,impulse:.98},
   blunderbuss: {core:.135, tail:.64, width:.025, hue:EMBERS, impulse:1.67},
   chakram: {core:.34, tail:.54, width:.037, hue:WATER, impulse:1.14},
   railgun: {core:.81, tail:2.28, width:.042, hue:FROSTBITE, impulse:1.81},
@@ -292,6 +314,7 @@ const CORES: Record<Gun, THREE.Color> = {
   rifle: new THREE.Color('#f4fbff'),
   rocket: new THREE.Color('#c25a22'),
   sunspike: SUN,
+  cinderlock:SUN, keelbolt:STEEL, hornetgun:VENOM, saltshot:STRAW, glacerifle:WATER,
   longbow:GOLD, crossbow:STEEL, revolver:SUN, blunderbuss:EMBERS, chakram:WATER, railgun:FROSTBITE, repeater:GOLD,
   foldbow: WATER,
   glassgun: FROSTBITE,
@@ -325,6 +348,9 @@ function signature(id: WeaponId | 'enemy') {
 
 /** Elements a weapon always carries. They already sit in its own colour. */
 const INNATE: Partial<Record<Gun, string>> = {
+  cinderlock: 'fire',
+  hornetgun: 'poison',
+  glacerifle: 'ice',
   sunspike: 'fire',
   glassgun: 'electric',
   viper: 'poison',
@@ -347,6 +373,7 @@ function flightTint(gun: WeaponId | 'enemy', element: CombatEvent['element']) {
     : elementTint[element]
 }
 
+const calmLevel = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)')
 const coarsePointer = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
 
 function standard(color: number, metalness = 0.1, roughness = 0.75) {
@@ -446,6 +473,7 @@ export const CASE_COLORS: Record<CaseKind, THREE.Color> = {
   frost: new THREE.Color('#bdf6ff'),
 }
 const CASE_OF: Partial<Record<Gun, CaseKind>> = {
+  cinderlock:'pistol', keelbolt:'machineGun', hornetgun:'smg', saltshot:'shotgun', glacerifle:'frost',
   blunderbuss:'shotgun', railgun:'prism', repeater:'rifle',
   pistol: 'pistol',
   smg: 'smg',
@@ -610,19 +638,25 @@ function buildHero() {
   weapon.add(sword)
 
   const guns = new Map<Gun, { model: THREE.Group; action: THREE.Object3D; magazine: THREE.Object3D }>()
-  for (const key of Object.keys(gunProfiles) as Gun[]) {
+  // Challenge weapons are never paid for during boot. Build a model once,
+  // when its card is first equipped, and reuse it across later swaps.
+  function gunFor(key: Gun) {
+    const cached = guns.get(key)
+    if (cached) return cached
     const { length, width } = gunProfiles[key]
     const gun = buildGun(key, length, width)
     gun.model.visible = false
     weapon.add(gun.model)
     guns.set(key, gun)
+    addSockets(gun.model, key, length, gun.magazine)
+    return gun
   }
+  for (const key of Object.keys(gunProfiles) as Gun[]) if (!isTrialManual(key)) gunFor(key)
 
   const relics = buildRelics(weapon)
   addSockets(sword, 'katana', 1)
   addSockets(relics.sun, 'sun', 0.42)
   addSockets(relics.storm, 'storm', 0.97)
-  for (const [id, g] of guns) addSockets(g.model, id, gunProfiles[id].length, g.magazine)
   const secondary = guns.get('pistol')!.model.clone()
   secondary.visible = false
   rig.left.add(secondary)
@@ -635,7 +669,7 @@ function buildHero() {
   model.visible = false
   rig.left.add(model)
   const leftSMG = { model, action: model.getObjectByName('action')!, magazine: model.getObjectByName('magazine')! }
-  return { rig, weapon, sword, guns, secondary, leftPistol, leftSMG, ...relics }
+  return { rig, weapon, sword, guns, gunFor, secondary, leftPistol, leftSMG, ...relics }
 }
 
 /** A part taken off a foe, flying on its own until it settles and fades. */
@@ -967,7 +1001,9 @@ export class Actors {
   private nextFallen = 0
   private readonly lineDirection = new THREE.Vector3()
   private nextMark = 0
-  dress(worn: import('./outfit.ts').Outfit, ranks: import('./clinic.ts').CircuitRanks) {
+  dress(worn: import('./outfit.ts').Outfit, ranks: import('./clinic.ts').CircuitRanks,
+    hero: import('./campaign.ts').CampaignHero = 'liv') {
+    this.hero.rig.fieldLook(hero)
     this.hero.rig.dress(worn, ranks)
   }
   // null shows the outfit with empty hands. undefined restores ordinary play.
@@ -984,7 +1020,7 @@ export class Actors {
         ? this.hero.storm
         : id === 'sun'
           ? this.hero.sun
-          : this.hero.guns.get(id)!.model
+          : this.hero.gunFor(id).model
   }
   equipModel(id: WeaponId, item?: Item, rune?: string, items?: readonly Item[]) {
     fit(this.modelFor(id), item, rune, items)
@@ -1395,6 +1431,63 @@ export class Actors {
     return effect
   }
 
+  /** Mirror the exact warning footprint. Fragments share the normal effects budget. */
+  private captainImpact(event: CombatEvent) {
+    const { x, y, dx, dy, power, strikeReach: length = 0 } = event
+    const count = Math.min(this.tickBudget, Math.round((length ? 17 : 10) * this.effects.density))
+    this.tickBudget -= count
+    if (length) {
+      for (let i = 0; i < count; i++) {
+        const d = length * (i + .5) / count, side = i % 2 ? -1 : 1
+        this.poolFx('splinter', x + d * dx, y + d * dy, .12, dy * side * power * 3, -dx * side * power * 3,
+          1.8 + (i % 3) * .85, .4, .11, i % 2 ? WHITE : FROSTBITE)
+      }
+    } else {
+      this.poolFx('front', x, y, .12, 0, 0, 0, .28, power, METEOR)
+      this.poolFx('flare', x, y, .36, 0, 0, 0, .18, power * .72, GOLD)
+      for (let i = 0; i < count; i++) {
+        const a = i * TAU / count
+        this.poolFx('ember', x, y, .14, Math.cos(a) * power * 6, Math.sin(a) * power * 6,
+          3 + (i % 4) * .9, .45, .087, GOLD)
+      }
+    }
+  }
+
+  /** A hot, fast leading edge, then a slower crown of falling cinders.
+   * Replaces the generic surge. Keep the same point light and particle pool. */
+  private levelBurst({ x, y, power }: CombatEvent) {
+    if (calmLevel && calmLevel.matches) {
+      this.poolFx('ring', x, y, .12, 0, 0, 0, .38, power, GOLD)
+      return
+    }
+    this.light.position.set(x, 2, y)
+    this.light.color.copy(GOLD)
+    this.light.intensity = 74
+    this.poolFx('front', x, y, .19, 0, 0, 0, .31, power, WHITE)
+    this.poolFx('ring', x, y, .12, 0, 0, 0, .62, power, GOLD)
+    this.poolFx('flare', x, y, .78, 0, 0, 0, .18, 1.82, GOLD)
+    const count = Math.min(this.tickBudget, Math.round(48 * this.effects.density))
+    this.tickBudget -= count
+    const heading = this.nextFx * .003
+    for (let i = 0; i < count; i++) {
+      // Interleave three different trajectories around the entire circle
+      // even when a busy mobile frame only has a few sparks left.
+      const a = i * 2.399963 + heading
+      const dx = Math.cos(a), dy = Math.sin(a)
+      const reach = (i * 13 % 19) / 19
+      if (i % 3 === 0) {
+        const speed = 10 + 7 * reach
+        this.poolFx('spark', x, y, .28, dx * speed, dy * speed, 1 + reach, .3, .11, WHITE)
+      } else if (i % 3 === 1) {
+        const speed = 2.4 + 3.5 * reach
+        this.poolFx('spark', x, y, .54, dx * speed, dy * speed, 3.4 + 3 * reach, .47 + .14 * reach, .086, GOLD)
+      } else {
+        this.poolFx('ember', x + dx * .8, y + dy * .8, .36, dx * 14, dy * 14,
+          2.6 + 4 * reach, .48, .065, METEOR)
+      }
+    }
+  }
+
   private burst(
     event: CombatEvent,
     count: number,
@@ -1770,7 +1863,7 @@ export class Actors {
       ? gun === 'smg'
         ? this.hero.leftSMG.model
         : this.hero.secondary
-      : this.hero.guns.get(gun)!.model
+      : this.hero.gunFor(gun).model
     const side = left ? -1 : 1
     model.localToWorld(this.port.set(0.083 * side, 0.13, 0.13))
     const dx = Math.sin(this.yaw),
@@ -1907,7 +2000,7 @@ export class Actors {
     if (gun === 'flame' || gun === 'censer' || gun === 'lantern' || gun === 'nailer') return
     if ((gun !== 'machineGun' && gun !== 'smg') || this.seenTick % 3 === 0) {
       // Propellant clears the barrel and curls up after losing forward speed.
-      const cloud = gun === 'rocket' ? .81 : gun === 'shotgun' || gun === 'blunderbuss' ? .62 : .32
+      const cloud = gun === 'rocket' ? .81 : gun === 'shotgun' || gun === 'blunderbuss' || gun === 'saltshot' ? .62 : .32
       this.blaze.puff(x, y, height, ax * 2.4, ay * 2.4, .11, 9.5, .08, cloud, .42, POWDER, .52)
     }
     if (gun === 'rocket') {
@@ -2508,7 +2601,7 @@ export class Actors {
         this.poolFx('ring', event.x, event.y, 0.16, 0, 0, 0, 0.32, heavy ? 1.56 : 1.09, tint)
     } else {
       // The simulation emits a hit followed by a kill on the same tick. Draw the contact only once.
-      const spray = direct && (event.weapon === 'shotgun' || event.weapon === 'blunderbuss')
+      const spray = direct && (event.weapon === 'shotgun' || event.weapon === 'blunderbuss' || event.weapon === 'saltshot')
       const strength =
         (spray ? 0.51 : 1) *
         (event.zone === 'head' ? 1.1 : 0.88) *
@@ -2745,7 +2838,7 @@ export class Actors {
     const crown = killed ? crownLoss(event) : 0
     const physical = event.element === 'physical'
     const fractured = physical && (crown || (event.grouping ?? 0) >= 3 || (event.round === 'dumdum' && event.exitX !== undefined))
-    const pellet = direct && (event.weapon === 'shotgun' || event.weapon === 'blunderbuss')
+    const pellet = direct && (event.weapon === 'shotgun' || event.weapon === 'blunderbuss' || event.weapon === 'saltshot')
     const close = pellet && (event.pelletTravel ?? Infinity) < (event.weapon === 'shotgun' ? 3.6 : 2.8)
     const shorn = killed && (event.powerId === 'meteor' || event.powerId === 'scythe' ||
       (direct && (event.weapon === 'rocket' || close || (event.weapon === 'katana' && event.bladeCut !== 'stab'))))
@@ -3029,6 +3122,63 @@ export class Actors {
   private power(event: CombatEvent) {
     const radius = Math.max(0.8, event.power)
     const cast = event.powerPhase === 'cast'
+    if (event.powerId && isTrialPower(event.powerId)) {
+      // One cast cue per footprint. All particles use existing fixed pools.
+      const id = event.powerId
+      const {x,y,dx,dy} = event
+      const steps = this.effects.density < .8 ? 6 : 10
+      const width = event.halfWidth ?? .5
+      if (id === 'voltlance' || id === 'thunderhead') {
+        const lance = id === 'voltlance'
+        const ex = x + (lance ? dx*radius : 0), ey = y + (lance ? dy*radius : 0)
+        this.poolFx('arc',ex,ey,.93,dx,dy,0,.19,radius,lance ? ROUND_ARC : STORM)
+        if (lance) {
+          this.flare.muzzle('prism',x,y,.93,dx,dy,width*2.7,1.3,.16,ROUND_ARC,.7)
+          for (const side of [-1,1]) {
+            this.poolFx('arc',ex-dy*width*side,ey+dx*width*side,.93,dx,dy,0,.11,radius,LIGHTNING)
+          }
+        } else {
+          this.poolFx('ring',x,y,.13,0,0,0,.28,.84,STORM)
+          this.poolFx('flare',x,y,.9,0,0,.5,.21,1.14,LIGHTNING)
+        }
+      } else if (id === 'thornshot') {
+        const centre = Math.atan2(dy,dx)
+        for (let i=0;i<=steps;i++) {
+          const a = centre + width*(2*i/steps-1)
+          this.poolFx('spark',x,y,.93,Math.cos(a)*radius*5,Math.sin(a)*radius*5,.3,.2,.11,i%2 ? ICHOR : PLAGUE)
+        }
+      } else if (id === 'glacialrift') {
+        for (let i=0;i<=steps;i++) {
+          const offset = radius*(2*i/steps-1)
+          const bx = x-dy*offset, by = y+dx*offset
+          this.poolFx('debris',bx,by,.15,dx*.32,dy*.32,3.8+.7*Math.sin(3*i),.6,.27*width,i%2 ? FROSTBITE : WATER)
+          this.poolFx('afterglow',bx,by,.2,0,0,.5,.37,width*1.1,BLUE)
+        }
+      } else if (id === 'gravechoir') {
+        this.poolFx('ring',x,y,.11,0,0,1.8,.51,.83,CHOIR)
+        this.poolFx('flare',x,y,.76,0,0,1.2,.24,.63,OXBLOOD)
+      } else if (id === 'hailwheel' || id === 'briarwell') {
+        const inward = id === 'briarwell'
+        const tint = inward ? ICHOR : FROSTBITE
+        this.poolFx('ring',x,y,.14,0,0,0,.36,radius,tint)
+        for (let i=0;i<steps;i++) {
+          const u = Math.cos(TAU*i/steps)*radius, v = Math.sin(TAU*i/steps)*radius
+          if (inward) this.poolFx('afterglow',x+u,y+v,.2,-u*3,-v*3,1,.32,.27,VENOM)
+          else this.poolFx('debris',x,y,.43,3*u,3*v,1.91,.36,.15,i%2 ? WATER : BLUE)
+        }
+      } else {
+        const pillar = id === 'firefault', twin = id === 'twinfall'
+        this.poolFx('ring',x,y,.13,0,0,0,.32,radius,twin ? HOT_CORE : METEOR)
+        if (twin) this.chips(x,y,6,radius*.7,3.7,STONE)
+        if (!pillar && !twin) this.flare.muzzle('ember',x,y,.71,dx,dy,radius,1.23,.23,SUN,.74)
+        for (let i=0;i<(pillar ? 4 : steps);i++) {
+          const a = 2.4*i, d = radius * (pillar ? .46 : .83)
+          const u = Math.cos(a)*d, v = Math.sin(a)*d
+          this.blaze.puff(x+.42*u,y+.42*v,.17,u,v,pillar ? 5.2 : 2.46,.83,.4,.55,.72,i%2 ? FLAME : SUN,.84)
+        }
+      }
+      return
+    }
     // The active skill uses the resolved origin, bearing and targets from the
     // press. The renderer never seeks a second target or allocates a new mesh.
     if (event.source === 'emberfan') {
@@ -3483,32 +3633,37 @@ export class Actors {
           }
           break
         case 'rupture':
+          if (event.source === 'orsa' || event.source === 'veyr') {
+            this.captainImpact(event)
+            break
+          }
           this.poolFx('ring', event.x, event.y, 0.35, 0, 0, 0, 0.4, event.power, RED)
           this.poolFx('flare', event.x, event.y, 0.47, 0, 0, 0.1, 0.24, 1.22, METEOR)
           this.burst(event, 27, RED, 6.2)
           break
-        case 'charge':
-          this.poolFx('flare', event.x, event.y, 1, 0, 0, 0, 0.27, 0.87, GOLD)
-          for (let i = 0; i < 16; i++) {
-            const a = (i * TAU) / 16
-            this.poolFx(
-              'spark',
-              event.x + Math.cos(a) * 1.8,
-              event.y + Math.sin(a) * 1.8,
-              0.12,
-              -Math.cos(a) * 8,
-              -Math.sin(a) * 8,
-              6,
-              0.24,
-              0.16,
-              GOLD,
-            )
+        case 'charge': {
+          if (calmLevel && calmLevel.matches) break
+          // The runes converge on Liv just before the impact at tick 13.
+          const count = Math.min(this.tickBudget, Math.round(16 * this.effects.density))
+          this.tickBudget -= count
+          this.poolFx('flare', event.x, event.y, .9, 0, 0, 0, .24, .69, WATER)
+          for (let i = 0; i < count; i++) {
+            const a = i * TAU / count
+            const d = i % 2 ? 2.45 : 1.72
+            const x = Math.cos(a) * d, y = Math.sin(a) * d
+            this.poolFx('spark', event.x + x, event.y + y, .14, -x * 4.65, -y * 4.65,
+              i % 2 ? 4.6 : 6.4, .235, .11, i % 2 ? WATER : GOLD)
           }
           break
+        }
         case 'magnet':
           this.poolFx('ring', event.x, event.y, .16, 0, 0, 0, .32, event.power, WATER).soft = true
           break
         case 'surge':
+          if (event.source === 'level') {
+            this.levelBurst(event)
+            break
+          }
           this.light.position.set(event.x, 2, event.y)
           this.light.color.copy(GOLD)
           this.light.intensity = 74
@@ -3876,6 +4031,7 @@ export class Actors {
     this.hero.sword.visible = weapon === 'katana'
     this.hero.sun.visible = weapon === 'sun'
     this.hero.storm.visible = weapon === 'storm'
+    if (isTrialManual(weapon)) this.hero.gunFor(weapon)
     for (const [id, gun] of this.hero.guns) gun.model.visible = id === weapon
   }
 
@@ -4325,7 +4481,7 @@ export class Actors {
       this.bounds.center.set(enemy.x, enemy.z + species.height * 0.5, enemy.y)
       visible = this.view.intersectsSphere(this.bounds)
     }
-    if (enemy.telegraph > 0 && enemy.strike !== undefined) {
+    if (enemy.telegraph > 0 && enemy.strike !== undefined && !enemy.captainCast) {
       const s = species.strikes[enemy.strike] ?? species.strikes[0]
       const magic = s.shape === 'volley'
       this.omens.add(
@@ -5156,7 +5312,7 @@ export class Actors {
         }
         const shine = rail ? .32 : disc ? r * 1.45 : tracer ? .23 : elemental ? .184 : .127
         this.draw(this.flares, x, y, z, shine, shine, disc ? shine : shine * 1.87, yaw, bright, pitch)
-      } else if (weapon === 'shotgun' || weapon === 'blunderbuss') {
+      } else if (weapon === 'shotgun' || weapon === 'blunderbuss' || weapon === 'saltshot') {
         // Only a few hot pellets leave luminous wakes. Each remaining pellet
         // still reads as lead well after the glow of the propellant fades.
         const heat = Math.exp(-age * 7)

@@ -1,9 +1,9 @@
 /**
- * The seven families of clothing, piece by piece. Two come from Liv's own forge. The other five were
+ * The eight families of clothing. Two come from Liv's own forge, one from the board. The other five were
  * worn by those who lie under the maps, and are mostly found where they fell.
  * Everything about a piece stands here: what it is called, what it costs and what it gives.
  */
-export const SET_IDS = ['Kestrel', 'Bastion', 'Wicker', 'Herla', 'Barrow', 'Sunwatch', 'Shoreline'] as const
+export const SET_IDS = ['Kestrel', 'Bastion', 'Wicker', 'Herla', 'Barrow', 'Sunwatch', 'Shoreline', 'Nightglass'] as const
 export type SetId = (typeof SET_IDS)[number]
 export type GearSlot = 'armor' | 'trousers' | 'boots' | 'amulet' | 'rings' | 'earrings'
 /** What each gain is called after its number. */
@@ -62,6 +62,7 @@ export type GearSet = {
   tint: string
   /** What 2, 4 and 6 pieces give. */
   notes: readonly [string, string, string]
+  six?: Partial<Record<GearStat, number>>
   two: Partial<Record<GearStat, number>>
   four: Partial<Record<GearStat, number>>
   /** The map whose caches and chests hold it. */
@@ -119,6 +120,14 @@ export const SETS: Record<SetId, GearSet> = {
     two: {},
     four: {},
     stage: 4,
+  },
+  Nightglass: {
+    id: 'Nightglass',
+    lore: 'Sera recut the black windows of the relay into mirrors. In each one a spark waits for its other half.',
+    bent: 'Range and rapid powers',
+    tint: '#c2aaff',
+    notes: ['+0.35 m pickup reach', '+6% faster powers', '+9% area and +4% rate'],
+    two: { reach: 0.35 }, four: { haste: 6 }, six: { area: 9, rate: 4 },
   },
   Shoreline: {
     id: 'Shoreline',
@@ -217,6 +226,12 @@ export const WEAR = {
   'watch-dial': cut('Sunwatch', 'amulet', 'Noon Dial', { ore: 3, essence: 4 }, { damage: 2.8, area: 1.2 }),
   'watch-rings': cut('Sunwatch', 'rings', 'Oath of Ash', { ore: 4, essence: 3 }, { damage: 2, rate: 1.7 }),
   'watch-rays': cut('Sunwatch', 'earrings', 'Last Rays', { scrap: 4, essence: 3 }, { guard: 5, haste: 1.6 }),
+  'night-mantle': cut('Nightglass', 'armor', 'Lacquered Mantle', { ore: 5, essence: 3 }, { haste: 2 }, [7, 2, 22]),
+  'night-stride': cut('Nightglass', 'trousers', 'Glassweave', { wood: 3, essence: 4 }, { evasion: 1, area: 4 }),
+  'night-boots': cut('Nightglass', 'boots', 'Whisper Soles', { scrap: 4, wood: 3 }, { speed: 0.11, reach: 0.12 }),
+  'night-drop': cut('Nightglass', 'amulet', 'Twilight Drop', { ore: 3, essence: 4 }, { guard: 1, haste: 2 }),
+  'night-bands': cut('Nightglass', 'rings', 'Black Halo', { ore: 4, scrap: 2 }, { area: 4, rate: 2 }),
+  'night-shards': cut('Nightglass', 'earrings', 'Echo Shards', { scrap: 3, essence: 4 }, { affliction: 5, luck: 0.6 }),
   'shore-coat': cut('Shoreline', 'armor', 'Tide Coat', { wood: 4, scrap: 5, essence: 2 }, { speed: 0.1 }, [8, 2, 24]),
   'shore-silk': cut('Shoreline', 'trousers', 'Seasilk Breeches', { wood: 4, scrap: 3 }, { speed: 0.07, evasion: 1.5 }),
   'shore-boots': cut('Shoreline', 'boots', 'Reefwalkers', { scrap: 5, wood: 3 }, { speed: 0.17, rate: 1.4 }),

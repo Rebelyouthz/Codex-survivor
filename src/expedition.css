@@ -216,27 +216,28 @@
 #level-flash {
   left: 50%;
   top: 42%;
+  transform: translate(-50%, -50%);
   white-space: nowrap;
-  color: #ffb148;
-  font: 800 clamp(29px, 5vw, 58px)/1 var(--display);
-  text-shadow:
-    0 3px #8e3510,
-    0 0 20px #ff832e;
-  animation: ascend 0.87s cubic-bezier(0.15, 0.55, 0.2, 1) both;
+  color: #ffe8ad;
+  font: 600 clamp(28px, 5vw, 52px)/1 var(--display);
+  text-shadow: 0 2px 6px #160e04;
+  letter-spacing: .04em;
+}
+#level-flash canvas {
+  display: block;
+  width: min(81vw, clamp(266px, 45vw, 462px));
+  height: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #level-flash { animation: ascend .87s both }
 }
 @keyframes ascend {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, 10px) scale(0.5);
-  }
-  35% {
-    opacity: 1;
-    transform: translate(-50%, -20px) scale(1.12);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -66px) scale(0.94);
-  }
+  0% { opacity: 0; transform: translate(-50%, -26%) scale(.66) }
+  14% { opacity: 1; transform: translate(-50%, -42%) scale(.98) }
+  26% { transform: translate(-50%, -52%) scale(1.13) }
+  39% { transform: translate(-50%, -58%) scale(1) }
+  77% { opacity: 1 }
+  100% { opacity: 0; transform: translate(-50%, -92%) scale(1) }
 }
 .hud-top,
 .hud-objective,

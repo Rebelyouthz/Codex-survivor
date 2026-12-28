@@ -1,3 +1,4 @@
+import { trialPowers } from './trialArms.ts'
 import { isAction } from './fieldActions.ts'
 import { piecesOf, SETS } from './sets.ts'
 import { ARMS, CARDS, EXTRAS, MANUALS, SYNERGIES, VAULT, type CardClock, type CombatSim } from './combat.ts'
@@ -26,7 +27,7 @@ export interface TrayEntry {
 }
 
 const catalog = new Map(
-  [...ARMS, ...MANUALS, ...EXTRAS, ...SYNERGIES, ...VAULT, ...SEALED, ...CARDS, ...ALL_CALLING_CARDS].map((card) => [
+  [...ARMS, ...MANUALS, ...EXTRAS, ...SYNERGIES, ...VAULT, ...SEALED, ...trialPowers, ...CARDS, ...ALL_CALLING_CARDS].map((card) => [
     card.id,
     card,
   ]),
@@ -61,6 +62,9 @@ const tints: Record<string, string> = {
   frostchain: ICE,
   scarab: '#cde767',
   prismray: '#d697ff',
+  cinderlock:FIRE, keelbolt:STONE, hornetgun:WIND, saltshot:'#ffd98a', glacerifle:ICE,
+  emberkite:FIRE, hailwheel:ICE, thornshot:'#bcde62', voltlance:VOLT, gravechoir:LIFE,
+  firefault:FIRE, glacialrift:ICE, briarwell:'#92d251', thunderhead:VOLT, twinfall:STONE,
   bramble: '#9ddb75',
   geyser: FIRE,
   sundial: '#ffe67d',
@@ -281,6 +285,8 @@ const moves: Record<string, keyof typeof gestures> = {
   frostchain: 'jolt',
   scarab: 'wave',
   prismray: 'flare',
+  emberkite:'flare', hailwheel:'circle', thornshot:'burst', voltlance:'jolt', gravechoir:'wave',
+  firefault:'slam', glacialrift:'wave', briarwell:'circle', thunderhead:'jolt', twinfall:'drop',
   bramble: 'slam',
   geyser: 'burst',
   sundial: 'circle',

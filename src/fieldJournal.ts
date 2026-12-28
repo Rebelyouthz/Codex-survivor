@@ -8,6 +8,7 @@ import { TRIALS } from './champions.ts'
 import { shelfOrder } from './deeds.ts'
 import { missions } from './session.ts'
 import { wardenNames } from './wardens.ts'
+import { campaignLabel, chapterCount, storyNames } from './campaign.ts'
 import { lootIcon } from './rewards.ts'
 
 export const pages = ['Map', 'Storyline', 'Quests', 'Challenges', 'Achievements', 'Codex'] as const
@@ -23,6 +24,12 @@ function itinerary(profile: Progression, sim?: CombatSim) {
     const next = sim.activeObjective
     const action = sim.guardian?.foe ? 'Ringbreaker' : next?.label ?? wardenNames[sim.stage - 1]
     text += row(mission.places[sim.phase - 1] ?? mission.title, action, 'Here')
+  }
+  if (s.campaign.hero !== 'liv' || s.campaign.hard) {
+    const n = chapterCount(s.campaign)
+    text += row(storyNames[s.campaign.hero], n === 4 ? 'All four chapters complete. Replay any expedition.'
+      : 'Next · ' + missions[n].location + '. Defeat ' + wardenNames[n] + ' to continue.',
+      campaignLabel(s.campaign) + ' · ' + n + '/4')
   }
   if (!profile.gizaUnlocked) {
     const notes = [

@@ -29,8 +29,13 @@ export function pathEffect(text: string) {
   return text.split(' · ').map(part => {
     const html = compareMetric(part)
     if (part.includes('→')) return html
-    if (/^[−-]\d.*(?:move|walk) ?speed/i.test(part)) return '<b class="worse">' + html + '</b>'
-    if (/^\+\d.*(?:HP|shield)/i.test(part)) return '<b class="better">' + html + '</b>'
+    if (/^[+−-]\d/.test(part)) {
+      const lower = /cooldown|reload time|damage taken/i.test(part)
+      if (lower || /HP|shield|damage|area|radius|(?:move|walk|attack) ?speed|critical chance|target/i.test(part)) {
+        const better = lower === /^[−-]/.test(part)
+        return '<b class="' + (better ? 'better' : 'worse') + '">' + html + '</b>'
+      }
+    }
     return html
   }).join(' · ')
 }
@@ -224,12 +229,12 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
     }
     menu = pathMenu(run, card)
     selected = menu.options.find(p => p.id === selected?.id)
-    if (draft) {
-      const quality = (run.quality[card.id] ?? 0) + (card.worth ?? 0)
-      const tuned = run.tabletMetric(card.id, card.nextLevel, quality, draft, selected?.id)
-      dialog.querySelector('.readout')!.innerHTML = changes(tuned ?? after)
-      facts.innerHTML = projection(tuned ?? after, draft)
-    } else facts.innerHTML = projection(after)
+    // Show the actual selected result for passive and skill cards too.
+    // Always return to the base offer if a chosen path gets banished.
+    const quality = (run.quality[card.id] ?? 0) + (card.worth ?? 0)
+    const tuned = (draft || selected) ? run.tabletMetric(card.id, card.nextLevel, quality, draft, selected?.id) : undefined
+    dialog.querySelector('.readout')!.innerHTML = changes(tuned ?? after)
+    facts.innerHTML = projection(tuned ?? after, draft)
     const reserve = dialog.querySelector<HTMLDetailsElement>('.alternates')!
     reserve.hidden = !menu.remaining.length
     reserve.querySelector('div')!.innerHTML = menu.remaining.map(p =>
@@ -237,9 +242,9 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
     reset.hidden = !menu.changed
     notes.toggleAttribute('data-reserve', menu.canExclude)
     dialog.querySelector('.path-key')!.textContent = dialog.classList.contains('editing-order')
-      ? '↑ Offer this path first on future ranks.'
-      : menu.canExclude ? 'Banish for this run · ' + menu.remaining.length + ' in reserve'
-      : menu.changed ? 'Reset to restore your paths.' : 'All available paths shown.'
+      ? '↑ Offer first at future ranks · Tap again to unpin'
+      : menu.canExclude ? 'Banish for this run · Next up · ' + menu.remaining[0]!.title
+      : menu.changed ? 'Reset to restore your paths.' : 'Choose one path for this rank.'
     // A single button per path. Its stat line is an associated label, so that
     // touching the comparison is just as reliable as touching the engraving.
     list.innerHTML = menu.options.map((p, i) => `<button id="reverse-${i}" value="${p.id}" aria-pressed="${selected?.id === p.id}"
@@ -247,16 +252,17 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
         <i class="path-symbol" aria-hidden="true">${lootIcon(p.icon)}</i><b>${p.title}</b></button>`).join('')
     notes.innerHTML = menu.options.map((p, i) => `<div class="route-row" data-selected="${selected?.id === p.id}">
       <label for="reverse-${i}" style="--ink:${p.color}">
-        <span id="effect-${i}">${pathEffect(run.tabletPath(card, p, draft))}</span>
-        <small aria-label="Rank ${p.picked + 1} of ${p.cap}">${p.picked + 1}/${p.cap}</small></label>
-      <button data-first value="${p.id}" aria-label="Offer ${p.title} first" aria-pressed="${menu.first === p.id}">↑</button>
+        <strong>${p.title}</strong>
+        <small aria-label="Rank ${p.picked} to ${p.picked + 1} of ${p.cap}">${p.picked} → ${p.picked + 1}/${p.cap}</small>
+        <span id="effect-${i}">${pathEffect(run.tabletPath(card, p, draft))}</span></label>
+      <button data-first value="${p.id}" aria-label="Offer ${p.title} first" aria-pressed="${menu.first === p.id}">${menu.first === p.id ? '✓' : '↑'}</button>
       ${menu.canExclude ? `<button data-exclude value="${p.id}" aria-label="Banish ${p.title} this run">Banish</button>` : ''}</div>`).join('')
     confirm.disabled = !selected
-    confirm.textContent = selected ? 'Take card' : 'Select a path'
+    confirm.textContent = selected ? 'Take card' : 'Choose one path'
     if (selected) {
       // Keep the choice visible when tuning, comparing stats or rotating.
       const path = document.createElement('span')
-      path.textContent = selected.title
+      path.textContent = '✓ ' + selected.title
       confirm.append(path)
     }
   }
@@ -296,6 +302,7 @@ export function inspectTablet(card: CardChoice, run: CombatSim, tuning: Tuning, 
         dialog.querySelector('.path-key')!.textContent = option.title + ' → ' + swap.title + ' · ' + menu.remaining.length + ' left'
         next.classList.add('dealt')
       }
+      if (action.classList.contains('route-pick')) next?.classList.add('attuned')
       if (swap || action.classList.contains('route-pick')) next?.labels?.[0]?.scrollIntoView({ block: 'nearest' })
       next?.focus({ preventScroll: true })
       if (action.hasAttribute('data-first') || action === reset) next?.scrollIntoView({ block: 'nearest' })

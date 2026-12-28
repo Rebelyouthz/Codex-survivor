@@ -1,3 +1,4 @@
+import { isTrialPower } from './trialArms.ts'
 import { modelIds, partModel } from './makers.ts'
 import { CAMP_GROUND, campSpent, groundKey, type MillChoice } from './campFinds.ts'
 import type { ProvisionId } from './provisions.ts'
@@ -215,7 +216,8 @@ const tiers: ItemKind[][] = [
 export function pattern(s: ProgressionState, id: ItemKind) {
   const w = s.workshop
   // What came out of a mound is copied from the real thing: find a piece first, and the pattern is yours.
-  const buried = isWear(id) && !!SETS[WEAR[id].set].stage
+  const night = isWear(id) && WEAR[id].set === 'Nightglass'
+  const buried = isWear(id) && (night || !!SETS[WEAR[id].set].stage)
   const spec = partModel(id)
   const tier = buried ? 4 : spec?.marks ?? tiers.findIndex((row) => row.includes(id))
   const cost = 1 + Number(tier >= 3) + Number(tier >= 5)
@@ -237,12 +239,14 @@ export function pattern(s: ProgressionState, id: ItemKind) {
     known,
     hint: known
       ? ''
+      : night ? 'Challenge Board · Earn this piece first'
       : buried
         ? 'Find one first · ' + MAPS[SETS[WEAR[id].set].stage! - 1]
         : 'Pattern · ' + score + '/' + tier + ' marks · expeditions, first 3 chests or Wardens (+2)',
   }
 }
 export function tuneGate(s: ProgressionState, id: keyof Tuning, index: 0 | 1) {
+  if (isTrialPower(id) && !s.vault.some(card => card.id === id)) return 'Claim this challenge card first'
   const w = s.workshop
   if (index && !(s.tuning[id]! & 1)) return 'Fit the first circuit first'
   const needed = index ? 3 : 1

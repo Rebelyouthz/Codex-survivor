@@ -1,3 +1,4 @@
+import { isTrialTerrain } from './trialArms.ts'
 import { isTerrainPower } from './terrainPowers.ts'
 import { DEEDS, isSealed, type Deed } from './arsenal.ts'
 import { deckCard } from './combat.ts'
@@ -9,7 +10,7 @@ import { lootIcon } from './rewards.ts'
  * and the row of locks on the cards page that says what opens each one.
  */
 const FAMILY = { manual: 'Manual', power: 'Automatic', stat: 'Passive', weapon: 'Passive' } as const
-export const family = (id: string) => isTerrainPower(id) ? 'Environment' : FAMILY[deckCard(id)!.kind as keyof typeof FAMILY] ?? 'Passive'
+export const family = (id: string) => isTerrainPower(id) || isTrialTerrain(id) ? 'Environment' : FAMILY[deckCard(id)!.kind as keyof typeof FAMILY] ?? 'Passive'
 
 const waiting: string[] = []
 let plate: HTMLElement | undefined
