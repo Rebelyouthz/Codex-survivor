@@ -2,6 +2,7 @@ import type { Enemy } from './combat.ts'
 import { Footwork } from './bossFootwork.ts'
 type Point = { x: number; y: number }
 type Action = 'sleep' | 'rise' | 'hunt' | 'lift' | 'hurl' | 'smash' | 'rest' | 'finish' | 'dead'
+export type RingImpact = 'throw' | 'slam' | 'landing' | 'right fist' | 'left fist' | 'shockwave'
 export type StoneCue =
   | 'stone-heave'
   | 'megalith-crash'
@@ -20,6 +21,8 @@ export type StoneCue =
 export const riseDuration = 246
 export const liftDuration = 65
 export const waveHalfWidth = 0.36
+const waveStart = 11, waveEnd = 54, waveSpeed = 0.104
+const waveReach = (waveEnd - waveStart) * waveSpeed + waveHalfWidth
 // Distance from planted feet to the centre of the bare knuckles at contact.
 const fistReach = 1.85
 export const beats = [
@@ -51,6 +54,7 @@ export class RingDuel {
   private heldFinish = true
   private urgent = false
   private waveSpent = false
+  private contactClock = -1
   private fractured = false
   private stride = 0
   private trail = new Footwork()
@@ -102,24 +106,52 @@ export class RingDuel {
   }
   /** One delayed aftershock. Its safe centre is intentional: dash in, or clear the outer edge. */
   get wave() {
-    return this.mode === 'rest' && this.fractured && this.age >= 11 && this.age <= 54
-      ? this.radius + (this.age - 11) * 0.104
+    return this.mode === 'rest' && this.fractured && this.age >= waveStart && this.age <= waveEnd
+      ? this.radius + (this.age - waveStart) * waveSpeed
       : 0
   }
-  hint(player: Point) {
-    if (this.leaping) return 'Sidestep the landing'
-    if (this.mode === 'smash') {
-      if (this.fist) return this.fist > 0 ? 'Right fist · Sidestep' : 'Left fist · Sidestep'
-      return 'Dodge the stone slam'
-    }
-    if (this.mode === 'hurl') return 'Stone throw · Clear the mark'
-    if (this.mode === 'rest') {
-      if (this.fractured && !this.waveSpent && this.age <= 54) {
-        const gap = Math.hypot(player.x - this.aim.x, player.y - this.aim.y)
-        if (gap >= (this.wave || this.radius) - waveHalfWidth)
-          return this.wave ? 'Dash through the shockwave' : 'Shockwave coming · Dash in'
+  /** Death freezes this clock in rest, both on the initial blow and on a
+   * later wave. Never pass an earlier attack on to another defeat report. */
+  get lastImpact(): RingImpact | undefined {
+    if (this.mode !== 'rest' || this.clock !== this.contactClock) return
+    if (this.waveSpent) return 'shockwave'
+    if (this.lastAttack === 'hurl') return 'throw'
+    if (this.vaulting) return 'landing'
+    if (this.fist) return this.fist > 0 ? 'right fist' : 'left fist'
+    return 'slam'
+  }
+  hint(player: Point & { dashCooldown?: number }, canDash = true) {
+    const ready = canDash && (player.dashCooldown ?? 0) <= 0
+    if (this.mode === 'lift') return 'Watch for the circle'
+    if (this.mode === 'hurl' || this.mode === 'smash') {
+      const gap = Math.hypot(player.x - this.aim.x, player.y - this.aim.y)
+      if (gap >= this.radius) {
+        if (this.aftershock && gap < this.radius + waveReach)
+          return ready ? 'Clear · Save Dash for wave' : 'Wave next · Keep moving'
+        return 'Clear · Stay outside'
       }
-      return 'Recovering · Strike now'
+      // Allow a thumb about 0.3 s to respond. A dash earlier in the
+      // wind-up can end before impact and leave no dash for the crest.
+      if (this.windup - this.age <= 18) return ready ? 'Dash out now' : 'Keep moving out'
+      if (this.leaping) return 'Sidestep the landing'
+      if (this.mode === 'hurl') return 'Throw · Leave the circle'
+      if (this.fist) return this.fist > 0 ? 'Right fist · Sidestep' : 'Left fist · Sidestep'
+      return 'Slam · Leave the circle'
+    }
+    if (this.mode === 'rest') {
+      if (this.fractured && !this.waveSpent && this.age <= waveEnd) {
+        const gap = Math.hypot(player.x - this.aim.x, player.y - this.aim.y)
+        const crest = this.wave
+        if (gap >= this.radius + waveReach) return 'Clear · Stay outside'
+        if (gap >= (crest || this.radius) - waveHalfWidth) {
+          if (!ready) return 'Wave · Keep moving out'
+          // A short flick covers about 2 m. Once the crest moves, it
+          // closes another metre in that same dash. Farther out, wait.
+          if (gap - (crest || this.radius) > (crest ? 2.8 : 1.8)) return 'Shockwave coming'
+          return crest ? 'Dash through the shockwave' : 'Shockwave coming · Dash in'
+        }
+      }
+      return this.overextended ? 'Missed leap · Strike now' : 'Recovering · Strike now'
     }
     return this.intact ? 'Watch the stones' : 'Watch his fists'
   }
@@ -200,9 +232,11 @@ export class RingDuel {
     this.enter('finish')
     this.cues.push('timebreak')
   }
-  execute(press: boolean) {
+  execute(press: boolean, tap = false) {
     if (!this.finishing) return false
-    const edge = press && !this.heldFinish
+    // The prompt owns the tap, even if a different control is still held.
+    // Do not bank a tap from the camera move before this prompt appeared.
+    const edge = (tap && this.waiting) || (press && !this.heldFinish)
     this.heldFinish = press
     this.age++
     this.clock++
@@ -316,7 +350,10 @@ export class RingDuel {
         this.waveSpent = true
         // Dash contact still feeds perfect-dodge counters. A protected
         // crossing earns the same opening as jumping the moving crest.
-        if ((p.invulnerable ?? 0) <= 0) this.overextended = false
+        if ((p.invulnerable ?? 0) <= 0) {
+          this.overextended = false
+          this.contactClock = this.clock
+        }
         hurt(12, p.x - this.aim.x, p.y - this.aim.y)
       }
       // A missed vault costs him the extra plant. Evade the wave as well
@@ -400,6 +437,7 @@ export class RingDuel {
       // or overwrite the newly started finisher with a recovery.
       this.enter('rest')
       if (caught) {
+        if ((p.invulnerable ?? 0) <= 0) this.contactClock = this.clock
         const x = p.x - this.aim.x, y = p.y - this.aim.y
         if (x || y) hurt(thrown ? 19 : 24, x, y)
         else hurt(thrown ? 19 : 24, p.x - e.x, p.y - e.y)

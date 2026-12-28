@@ -5,10 +5,12 @@ import { tepeApproach } from '../src/tepePlan.ts'
 // expert: perfect aim, straight lines, dashes through every rift, picks powers.
 // casual: late and noisy aim, weaves while travelling, misses half the dashes,
 //         rarely spends specials and picks cards at random.
-// Both go to the active objective and hunt the nearest foe while a seal holds.
+// duelist: opt-in expert who also reacts to Ringbreaker's visible attack marks.
+// All go to the active objective and hunt the nearest foe while a seal holds.
 
 import type { CombatSim } from '../src/combat.ts'
 import { STRENGTH } from '../src/deal.ts'
+import { waveHalfWidth } from '../src/ringbreaker.ts'
 
 export function rng(seed: number) {
   let s = seed >>> 0
@@ -20,7 +22,53 @@ export function rng(seed: number) {
   }
 }
 
-export type Pilot = 'expert' | 'casual'
+export type Pilot = 'expert' | 'casual' | 'duelist'
+
+/** Leave the copper disc on foot. Keep Dash for the returning wave whenever
+ * possible. Read the visible shrinking line, never the boss's next move. */
+function readRing(s: CombatSim) {
+  const d = s.guardian
+  if (!d?.foe?.active) return
+  const casting = d.mode === 'smash' || d.mode === 'hurl'
+  const wave = d.mode === 'rest' && d.aftershock && (d.wave > 0 || d.age < 11)
+  if (!casting && !wave) return
+  if (casting && d.age / 60 < 0.22) return
+
+  const p = s.player, dx = p.x - d.aim.x, dy = p.y - d.aim.y
+  const gap = Math.hypot(dx, dy)
+  const ready = s.canDash && p.dashCooldown <= 0
+  const hold = { x: 0, y: 0, dash: false }
+  if (wave) {
+    const edge = gap - (d.wave || d.radius)
+    if (edge < -waveHalfWidth) return // already in the safe centre
+    // Let the shock front approach. A dash too early ends outside it.
+    if (ready) {
+      if (edge > 1.65 || d.age < 8) return hold
+      return { x: -dx / gap, y: -dy / gap, dash: true }
+    }
+  } else if (gap > d.radius + 0.5) return hold
+
+  // Head for the near edge. Directly under the mark, strafe across his aim.
+  // Try both sides when the rim cuts off the shortest exit.
+  let x = dx, y = dy
+  if (gap < 0.1) {
+    x = p.y - d.foe.y
+    y = d.foe.x - p.x
+    if (!x && !y) x = 1
+  }
+  const len = Math.hypot(x, y)
+  x /= len
+  y /= len
+  const room = s.arenaRadius - p.radius
+  const travel = Math.max(1, d.radius + 0.6 - gap)
+  if (Math.hypot(p.x + x * travel, p.y + y * travel) > room) {
+    const side = p.x * y > p.y * x ? 1 : -1
+    const r = Math.hypot(p.x, p.y)
+    x = (-side * p.y - 0.2 * p.x) / r
+    y = (side * p.x - 0.2 * p.y) / r
+  }
+  return { x, y, dash: casting && ready && gap < d.radius && d.windup - d.age <= 8 }
+}
 
 /** How a good player reads a card: what the grade gives, and whether it adds to what is carried already. */
 function value(card: CombatSim['cardChoices'][number]) {
@@ -164,6 +212,14 @@ export function pilotStep(s: CombatSim, seed: number, pilot: Pilot, profile: { s
     }
     // The expert reads the floor all the time, the casual player every other second or so.
     let leap = false
+    if (pilot === 'duelist' && duel) {
+      const way = readRing(s)
+      if (way) {
+        mx = dx = way.x
+        my = dy = way.y
+        leap = way.dash
+      }
+    }
     if (s.host.here && (!casual || Math.sin(i / 47) > -0.35)) {
       const way = evade(s, mx, my)
       mx = way.x

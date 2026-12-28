@@ -127,8 +127,10 @@ export class WardenFinale {
   get follow() {
     return this.phase === 3 ? ease(this.age, 0, this.rite.hit) : 0
   }
-  tick(press: boolean) {
-    const edge = press && !this.held
+  tick(press: boolean, tap = false) {
+    // A touch on the first visible frame is already a fresh down edge.
+    // Keep the hold latch separate so it still takes two distinct actions.
+    const edge = tap || (press && !this.held)
     this.held = press
     this.clock++
     this.age++

@@ -4,7 +4,7 @@ import { count, play, profiles, select } from './route-report.mjs'
 
 const runs = count(12)
 const names = select('PROFILES', Object.keys(profiles), ['first', 'ready', 'hearth', 'veteran'])
-const pilots = select('PILOTS', ['expert', 'casual'], ['expert'])
+const pilots = select('PILOTS', ['expert', 'casual', 'duelist'], ['expert'])
 const seconds = (t) => t === null ? '-' : Math.round(t)
 for (const pilot of pilots)
   for (const name of names) {

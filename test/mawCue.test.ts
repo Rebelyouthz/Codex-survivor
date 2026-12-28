@@ -83,4 +83,15 @@ test('a second thumb tears the maw free, but its release cannot fire the next sh
   assert.equal(title.dataset.phase, '01 / 04')
   assert.equal(button.dataset.maw, undefined)
   assert.ok(!button.classes.has('urgent'))
+  assert.ok(cue.takePress(true), 'a fresh F keydown on the visible cue counts immediately')
+  assert.ok(!cue.takePress())
+  guardian.moving = true
+  cue.sync(sim, true, true)
+  assert.ok(!cue.takePress(true), 'a press during the cut is discarded')
+  guardian.moving = false
+  cue.sync(sim, true, true)
+  assert.ok(!cue.takePress())
+  press()
+  assert.ok(cue.takePress(true), 'simultaneous R3 and touch count once')
+  assert.ok(!cue.takePress())
 })

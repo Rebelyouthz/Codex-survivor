@@ -32,10 +32,12 @@ export class FinishCue {
     this.titleCard.innerHTML = '<small>Keeper of the circle</small>Ringbreaker'
     document.body.append(this.key, this.titleCard)
   }
-  takePress() {
+  // F and R3 already come from a key/button edge. Treat them like a touch,
+  // but never bank an attack during a cut for a prompt that is still hidden.
+  takePress(actionEdge = false) {
     const tap = this.pressed
     this.pressed = false
-    return tap
+    return !this.key.hidden && (tap || actionEdge)
   }
   sync(sim: CombatSim | undefined, live: boolean, pad: boolean) {
     const d = sim?.guardian

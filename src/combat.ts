@@ -317,6 +317,8 @@ export type EventType =
 
 export interface InputFrame {
   finish?: boolean
+  /** One fresh down event from a displayed prompt. Held controls use finish. */
+  finishTap?: boolean
   working?: boolean
   moveX: number
   moveY: number
@@ -1866,6 +1868,9 @@ export class CombatSim {
   readonly guardian?: RingDuel
   finale?: WardenFinale
   private finaleAvailable: boolean
+  // The level pulse can cross 5%. Pick the earned card first, then start
+  // the camera and the full input window without another combat tick.
+  private afterCards?: WardenFinale | RingDuel
   private readonly ownedKinds: readonly string[]
   private readonly fieldGuns: NonNullable<CombatOptions['fieldGuns']>
   readonly route: boolean
@@ -4172,15 +4177,18 @@ export class CombatSim {
     power?: PowerEffectId,
     source?: string,
   ) {
-    if (!this.finaleAvailable || e.kind !== 'boss' || e.health > e.maxHealth * 0.05 || this.status !== 'active') return
+    if (!this.finaleAvailable || e.kind !== 'boss' || e.health > e.maxHealth * 0.05) return
+    if (this.status !== 'active' && this.status !== 'surge') return
     this.finaleAvailable = false
-    this.finale = new WardenFinale(
+    const finale = new WardenFinale(
       this.stage,
       e,
       this.player,
       { weapon, element, zone, dx, dy, power, source, lethal: e.health <= 0 },
       this.oneHand,
     )
+    if (this.status === 'surge') this.afterCards = finale
+    else this.finale = finale
     e.health = Math.max(1, e.health)
     e.flash = e.telegraph = e.knockX = e.knockY = 0
     e.volley = undefined
@@ -4188,7 +4196,7 @@ export class CombatSim {
     this.vulnerable = undefined
   }
   private closeFight(f: WardenFinale, input: InputFrame) {
-    const action = f.tick(!!input.finish)
+    const action = f.tick(!!input.finish, input.finishTap)
     if (action === 'hit') {
       const { yaw } = f.pose(),
         x = Math.sin(yaw),
@@ -4290,7 +4298,7 @@ export class CombatSim {
       }
       if (this.surgeTicks > 13) {
         for (const e of this.activeEnemies) {
-          if (e.warden?.planted(e)) continue
+          if (e === this.guardian?.foe || e === this.afterCards?.foe || e.warden?.planted(e)) continue
           e.x += e.knockX * STEP
           e.y += e.knockY * STEP
           e.knockX *= 0.9
@@ -4309,7 +4317,7 @@ export class CombatSim {
       return
     }
     if (duel?.finishing && duel.foe) {
-      if (duel.execute(!!input.finish)) {
+      if (duel.execute(!!input.finish, input.finishTap)) {
         const foe = duel.foe
         const end = duel.landing()
         const clamp = Math.min(1, (this.arenaRadius - this.player.radius) / Math.max(1,Math.hypot(end.x,end.y)))
@@ -4488,7 +4496,7 @@ export class CombatSim {
     }
     if (this.finale || this.status !== 'active') return
     this.updateEnemies()
-    if (this.burrow.grip.active) return
+    if (this.burrow.grip.active || this.guardian?.finishing) return
     if (this.inEnclosures) {
       for (const e of this.activeEnemies) {
         if (e.active && !e.bug && !e.gilded && !e.held && e.kind !== 'wing' && e.kind !== 'boss' && e.z < .25)
@@ -4514,15 +4522,15 @@ export class CombatSim {
     if (this.status !== 'active' || this.finale) return
     this.updateProjectiles()
     if (this.shafts.pins.length) this.shafts.step(this.tick, this.traceScenery)
-    if (this.finale || this.status !== 'active') return
+    if (this.finale || this.guardian?.finishing || this.status !== 'active') return
     if (combatActive) this.updatePowers()
-    if (this.finale || this.status !== 'active') return
+    if (this.finale || this.guardian?.finishing || this.status !== 'active') return
     if (combatActive && (this.calling || this.relicPower)) this.updateCalling(input)
-    if (this.finale || this.status !== 'active') return
+    if (this.finale || this.guardian?.finishing || this.status !== 'active') return
     this.updatePickups()
     if (this.pet) this.updatePet(this.pet, input)
     if (this.wicker) this.burstHusks()
-    if (this.finale || this.status !== 'active') return
+    if (this.finale || this.guardian?.finishing || this.status !== 'active') return
     if (!this.endless && this.status === 'active' && this.elapsed >= this.duration) {
       this.endReason = 'timeout'
       this.status = 'dead'
@@ -4560,6 +4568,12 @@ export class CombatSim {
     this.mirrorBack = undefined
     this.cardChoices = []
     this.status = 'active'
+    const pending = this.afterCards
+    if (pending) {
+      this.afterCards = undefined
+      if (pending instanceof RingDuel) pending.check(this.player)
+      else this.finale = pending
+    }
     return true
   }
 
@@ -8111,14 +8125,37 @@ export class CombatSim {
     return this.endless ? Math.min(STAGES, this.depth) : this.stage
   }
 
+  // One shell for the full second, including lingering effects. A burn or
+  // wound cannot bypass the shell by splitting its damage into small ticks.
+  private ringDamage(enemy: Enemy, amount: number) {
+    if (this.tick >= enemy.wardUntil) {
+      enemy.wardLoad = 0
+      enemy.wardUntil = this.tick + 60
+    }
+    const prior = enemy.wardLoad
+    enemy.wardLoad += amount / enemy.maxHealth
+    return (temper(enemy.wardLoad, 0.039, 65) - temper(prior, 0.039, 65)) * enemy.maxHealth
+  }
+
+  private lingeringDamage(enemy: Enemy, amount: number, duel?: RingDuel) {
+    if (!duel) {
+      enemy.health -= enemy.kind === 'boss' ? this.brace(enemy, amount) : amount
+      return false
+    }
+    enemy.health -= this.ringDamage(enemy, amount)
+    duel.check(this.player)
+    return duel.finishing
+  }
+
   private updateEnemies() {
     const player = this.player
     for (let index = this.activeEnemies.length - 1; index >= 0; index -= 1) {
       const enemy = this.activeEnemies[index]
-      if (!enemy?.active || this.guardian?.foe === enemy) continue
-      const spec = ENEMIES[enemy.kind]
-      enemy.flash = Math.max(0, enemy.flash - STEP)
-      enemy.attackTimer = Math.max(0, enemy.attackTimer - STEP)
+      if (!enemy?.active) continue
+      // RingDuel owns movement, attack timing and the flash clock. It
+      // still needs the same status clocks and damage as the other foes.
+      const duel = this.guardian?.foe === enemy ? this.guardian : undefined
+      if (duel?.cinematic) continue
       enemy.statusTime = Math.max(0, enemy.statusTime - STEP)
       enemy.chill = Math.max(0, enemy.chill - STEP)
       if (enemy.statusTime > 0 && (enemy.statusElement === 'fire' || enemy.statusElement === 'poison')) {
@@ -8126,7 +8163,7 @@ export class CombatSim {
           ? 12 * (1 + 0.06 * this.pathRank('linger', 'p4'))
           : 8 * (1 + 0.07 * this.pathRank('linger', 'p5'))
         const burnt = STEP * rate * this.damageScale * this.affliction
-        enemy.health -= enemy.kind === 'boss' ? this.brace(enemy, burnt) : burnt
+        if (this.lingeringDamage(enemy, burnt, duel)) return
         if (enemy.kind === 'boss')
           this.openFinale(
             enemy,
@@ -8155,7 +8192,7 @@ export class CombatSim {
       if (enemy.wound) {
         const lost = Math.min(enemy.wound, STEP * (2 + 0.9 * enemy.wound))
         enemy.wound -= lost
-        enemy.health -= enemy.kind === 'boss' ? this.brace(enemy, lost) : lost
+        if (this.lingeringDamage(enemy, lost, duel)) return
         if (enemy.kind === 'boss')
           this.openFinale(enemy, enemy.woundWeapon ?? this.currentWeapon, 'physical', 'core', 0, 0, undefined, 'bleed')
         if (this.finale) return
@@ -8164,6 +8201,10 @@ export class CombatSim {
           continue
         }
       }
+      if (duel) continue
+      const spec = ENEMIES[enemy.kind]
+      enemy.flash = Math.max(0, enemy.flash - STEP)
+      enemy.attackTimer = Math.max(0, enemy.attackTimer - STEP)
       if (enemy.warden?.planted(enemy)) enemy.knockX = enemy.knockY = 0
       enemy.x += enemy.knockX * STEP
       enemy.y += enemy.knockY * STEP
@@ -8991,7 +9032,7 @@ export class CombatSim {
     bladeCut?: Cut,
     bladeStep?: number,
   ) {
-    if (!enemy.active || this.finale) return
+    if (!enemy.active || this.finale || this.afterCards?.foe === enemy) return
     const roundArc = source === 'round-arc'
     if (this.guardian?.foe === enemy && (this.guardian.finishing || this.guardian.mode === 'rise')) return
     if (
@@ -9233,15 +9274,7 @@ export class CombatSim {
     if (rivet) impact *= 1 + 0.1 * this.pathRank('last-rivet', 'p3')
     if (this.cardLevels.executioner && weapon !== 'enemy' && enemy.health < enemy.maxHealth * 0.3)
       impact *= 1 + 0.08 * this.pathRank('executioner', 'p4')
-    if (this.guardian?.foe === enemy) {
-      if (this.tick >= enemy.wardUntil) {
-        enemy.wardLoad = 0
-        enemy.wardUntil = this.tick + 60
-      }
-      const prior = enemy.wardLoad
-      enemy.wardLoad += impact / enemy.maxHealth
-      impact = (temper(enemy.wardLoad, 0.039, 65) - temper(prior, 0.039, 65)) * enemy.maxHealth
-    }
+    if (this.guardian?.foe === enemy) impact = this.ringDamage(enemy, impact)
     if (enemy.kind === 'boss') impact = this.brace(enemy, impact)
     if (
       this.route &&
@@ -9301,7 +9334,12 @@ export class CombatSim {
       this.garbAct('ward', this.player.x, this.player.y, 1.3, 'fire')
     }
     if (enemy.kind === 'boss') this.openFinale(enemy, weapon, element, zone, dx, dy, contact?.powerId, source)
-    if (this.guardian?.foe === enemy) this.guardian.check(this.player)
+    if (this.guardian?.foe === enemy) {
+      if (this.status === 'surge' && enemy.health <= enemy.maxHealth * 0.05) {
+        this.afterCards = this.guardian
+        enemy.health = Math.max(1, enemy.health)
+      } else this.guardian.check(this.player)
+    }
     // Executioner: a foe left barely standing is cut down.
     const execute = this.cardLevel('executioner')
     if (

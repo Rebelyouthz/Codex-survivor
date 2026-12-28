@@ -1,12 +1,13 @@
 // Fixed campaign snapshots, one terminal receipt per seed. Examples:
 // MAP=1 PROFILES=first,ready,veteran node scripts/pacing.mjs 2
 // REPORT=1 MAP=1 PILOTS=casual PROFILES=ready node scripts/pacing.mjs 12
+// MAP=1 PILOTS=expert,duelist PROFILES=ready node scripts/pacing.mjs 12
 // First = unprepared, can return at the relay. Ready = Keen + level-two pistol.
 // Ring = Ringbreaker at the first stair. Boss = Warden at the end of the map.
 import { count, play, profiles, select } from './route-report.mjs'
 
 const runs = count(10)
-const pilots = select('PILOTS', ['expert', 'casual'])
+const pilots = select('PILOTS', ['expert', 'casual', 'duelist'], ['expert', 'casual'])
 const names = select('PROFILES', Object.keys(profiles))
 const stages = select('MAP', ['1', '2', '3', '4'], ['1', '2', '3']).map(Number)
 const report = process.env.REPORT === '1'

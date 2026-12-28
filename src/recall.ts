@@ -4,6 +4,7 @@ import type { Cue } from './rewards.ts'
 import { lootIcon } from './rewards.ts'
 import { compassLogo, crestMarkup } from './regalia.ts'
 import { auraLooks, lightAura } from './aura.ts'
+import type { RingImpact } from './ringbreaker.ts'
 
 /** What the last run was worth, told as Liv wakes up in the capsule. */
 export interface RecallReport {
@@ -47,12 +48,22 @@ const foes: Record<string, string> = {
   rift: 'A tear in the ground',
 }
 const article = (name: string) => (/^The /.test(name) ? name : 'The ' + name)
+const ringAdvice: Record<RingImpact, string> = {
+  throw: 'Reverse direction when the copper circle appears.',
+  slam: 'Step past the copper rim before the stone lands.',
+  landing: 'Sidestep his leap. Strike as he gets back up.',
+  'right fist': 'Move as he winds up. His left fist comes next.',
+  'left fist': 'Move as he winds up. His right fist comes next.',
+  shockwave: 'Run out early or dash through the wave.',
+}
 /** How it ended, in Liv's world. `seed` picks among the closing lines, so repeat deaths do not repeat words. */
-export function recallLine(outcome: RecallReport['outcome'], foe: string, time: string, seed: number) {
+export function recallLine(outcome: RecallReport['outcome'], foe: string, time: string, seed: number, ringHit?: RingImpact) {
   if (outcome === 'victory') return 'The Warden is down. For the first time in ages, nothing is hunting you.'
   if (outcome === 'extract') return 'You walked out on your own two feet, with everything you carried.'
-  if (foe === 'Ringbreaker')
-    return 'The Ringbreaker got you at ' + time + '. Step out of the copper circle. Dash through the wave to get back in.'
+  if (foe === 'Ringbreaker') {
+    if (ringHit) return "The Ringbreaker's " + ringHit + ' got you at ' + time + '. ' + ringAdvice[ringHit]
+    return 'The Ringbreaker got you at ' + time + '. Step past the copper rim before impact.'
+  }
   const who = foe ? (foes[foe] ?? article(foe)) : 'The dark'
   const closing = [
     'The capsule caught your last heartbeat.',

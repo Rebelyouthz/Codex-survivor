@@ -2712,7 +2712,7 @@ function updateHud(): void {
   if (sim.guardian?.foe) {
     const d = sim.guardian
     kind = (d.enraged ? 'ENRAGED' : 'GUARDIAN') + ' · ' + (6 - d.fallen.length) + ' / 6 STONES'
-    guide = d.hint(player)
+    guide = d.hint(player, sim.canDash)
   } else if (objective?.id === 'door1' && sim.guardian && !sim.sealRemaining(objective)) {
     if (sim.preparationBlocked) {
       kind = 'RETURN RELAY'
@@ -3034,6 +3034,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
   const chain = sim.bestChain
   const perimeter = sim.perimeter
   const foe = sim.fallenTo
+  const ringHit = foe === 'Ringbreaker' ? sim.guardian?.lastImpact : undefined
   const move = outcome === 'death' ? sim.defeatMove : undefined
   const impact = move ? sim.defeatGuard : undefined
   if (move) practiceMove = move
@@ -3194,7 +3195,7 @@ async function finishRun(outcome: 'death' | 'victory' | 'extract'): Promise<void
       title,
       place,
       line:
-        recallLine(finalOutcome, foe, formatTime(elapsed), before.xp + kills) +
+        recallLine(finalOutcome, foe, formatTime(elapsed), before.xp + kills, ringHit) +
         (move ? ' ' + describeAttack(move).tell : ''),
       impact,
       drill: move ? 'attack' : 'guard',
@@ -5773,7 +5774,7 @@ function frame(now: number): void {
         if (active.finale && active.status === 'active') {
           const f = active.finale
           const phase = f.phase
-          input.finish = finishCue.takePress() || input.rite || input.special
+          input.finishTap = finishCue.takePress(input.rite || input.special)
           between = undefined
           active.step(input)
           accumulator -= step
@@ -5792,8 +5793,7 @@ function frame(now: number): void {
         }
         if (active.guardian?.cinematic && active.status === 'active') {
           const closing = active.guardian.finishing
-          const tap = finishCue.takePress()
-          input.finish = tap || input.rite || input.special
+          input.finishTap = finishCue.takePress(input.rite || input.special)
           active.step(input)
           accumulator -= step
           if (closing && !active.guardian.finishing) {
