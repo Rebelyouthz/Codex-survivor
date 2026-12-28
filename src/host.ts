@@ -268,6 +268,15 @@ export class Host {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 
+  private answered = false
+  get opportunity() {
+    return this.exposed && !this.warded && !this.answered
+  }
+  answer() {
+    if (!this.opportunity) return false
+    this.answered = true
+    return true
+  }
   get exposed() {
     return this.here && this.act === 'kneel'
   }
@@ -325,6 +334,7 @@ export class Host {
 
   private begin(act: Act, length: number) {
     this.act = act
+    this.answered = false
     this.time = this.before = 0
     this.length = length
     this.count = 0

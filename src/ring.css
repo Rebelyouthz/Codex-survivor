@@ -230,3 +230,11 @@ body.ring-fight #boss-health::-moz-progress-bar {
   box-shadow: 0 0 0 1px #371910, 0 0 4px #ffb84e;
   pointer-events: none;
 }
+/* Reuse the health rail. The gold finisher notch stays in place. */
+#boss-hud[data-opening] #boss-name { color: #b7ffe6; text-shadow: 0 1px 3px #001914 }
+#boss-hud[data-opening] #boss-health {
+  filter: none; accent-color: #6bedbd;
+  box-shadow: 0 0 0 1px #e1fff5, 0 0 8px #42c492;
+}
+#boss-hud[data-opening] #boss-health::-webkit-progress-value { background: #6bedbd }
+#boss-hud[data-opening] #boss-health::-moz-progress-bar { background: #6bedbd }

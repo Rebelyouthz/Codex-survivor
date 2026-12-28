@@ -22,7 +22,7 @@ function gift(prize: Prize) {
     const id = prize.id
     const slot = partModel(id)?.slot ?? ITEMS[id].slot
     return {label: ITEMS[id].label, tag: prize.rarity + ' · ' + slot,
-      text: isWear(id) ? gearGuide(id) : traits(id as ModelId, GEAR.edge), key:id}
+      text: isWear(id) ? gearGuide(id, prize.rarity) : traits(id as ModelId, GEAR.edge), key:id}
   }
   const label = units[prize.kind]
   return { label: prize.amount + ' ' + (prize.amount === 1 ? label.replace(/s$/,'') : label),

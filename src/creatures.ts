@@ -7,6 +7,7 @@ import { Recoil, frozenTilt, characterPose, collapsePose, releaseAccent, strikeC
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { fieldSpec, RAIDERS } from './raiders.ts'
 import { BREEDS, due, guises, SPECIES, type Breed, type Species } from './bestiary.ts'
 import { ContactMotion, contract } from './contactMotion.ts'
 import { Conduction, roundStatus } from './electric.ts'
@@ -612,14 +613,15 @@ class Mover {
     this.seed = r() * 40
     this.phase = r()
     this.clock = r() * 10
-    const armed = !!SPECIES[breed].armed
+    const styled = fieldSpec(breed, enemy.raider)
+    const armed = !!styled.armed
     this.mirror = r() < 0.5 && !armed
     this.strikeMirror = r() < 0.5 && !armed
     this.after = 9
     this.prepared = this.strikeAt = 0
     this.warned = this.alternate = false
     this.nextAlternate = this.seed < 20
-    this.strikeClip = SPECIES[breed].strikes[0].clip
+    this.strikeClip = styled.strikes[0].clip
     this.look = this.shoveX = this.shoveZ = this.sag = this.sink = this.tumble = this.height = 0
     this.sway.fill(0)
     this.size = SPECIES[breed].height * (0.94 + r() * 0.13)
@@ -637,10 +639,10 @@ class Mover {
     this.channels.fill(0)
     this.from.fill(0)
     this.to.fill(1)
-    const value = (0.86 + r() * 0.26) * (SPECIES[breed].lift ?? 1),
+    const value = (0.86 + r() * 0.26) * (styled.lift ?? 1),
       warm = (r() - 0.5) * 0.12
     // The coat of the species first, then what sets this one apart from its pack.
-    const { tint: coat } = SPECIES[breed]
+    const { tint: coat } = styled
     this.tint[0] = (value * (1 + warm) * ((coat >> 16) & 255)) / 255
     this.tint[1] = (value * ((coat >> 8) & 255)) / 255
     this.tint[2] = (value * (1 - warm) * (coat & 255)) / 255
@@ -1083,7 +1085,7 @@ export class Creatures {
 
   /** Integrate gait, blows and flinches for one creature. */
   private advance(m: Mover, rig: Rig, enemy: Enemy, heading: number, dt: number) {
-    const { species } = rig
+    const species = enemy.raider ? RAIDERS[enemy.raider] : rig.species
     m.seen = this.frame
     m.clock += dt
     if (dt > 0) {
@@ -1132,7 +1134,7 @@ export class Creatures {
 
     if (enemy.strike !== undefined) {
       // The blow is its own, whoever's body it wears.
-      const { strikes } = enemy.breed ? SPECIES[enemy.breed] : species
+      const { strikes } = enemy.breed ? fieldSpec(enemy.breed, enemy.raider) : species
       const strike = strikes[enemy.strike] ?? strikes[0]
       if (!m.striking) {
         m.striking = true
@@ -1324,7 +1326,8 @@ export class Creatures {
   /** Build the pose of a living creature in `poseA`, then place it in the world. */
   private compose(m: Mover, rig: Rig, enemy: Enemy) {
     const library = this.library!,
-      { species, skeleton } = rig,
+      species = enemy.raider ? RAIDERS[enemy.raider] : rig.species,
+      skeleton = rig.skeleton,
       { clips } = library
     const pose = library.sample(species.walk, m.phase * clips[species.walk].seconds, poseA, m.mirror)
     if (m.run > 0.01 && species.run)
@@ -1353,6 +1356,18 @@ export class Creatures {
       // The simulation carries a leap across the ground; the clip only shapes it.
       if (m.strikeClip === 'pounce') take.x *= 0.12
       if (m.strikeClip === 'cast') this.summon(take, m)
+      if (enemy.raider && enemy.strike !== undefined) {
+        const press = 1 - smoothstep(m.strikeAt, clips[m.strikeClip].contact * .73, clips[m.strikeClip].contact)
+        if (enemy.raider === 'thornbinder') {
+          // Draw both darts apart, then bring the wrists together at release.
+          swing(take, 7, 10, 1, 0, 0, .51 * press)
+          swing(take, 12, 15, 1, 0, 0, -.51 * press)
+        } else if (m.strikeClip === 'sword') {
+          // Load on the back foot before driving a low, straight blade.
+          swing(take, 1, 15, 0, 0, 1, .19 * press - .13)
+          swing(take, 3, 15, 0, 1, 0, -.26 * press)
+        }
+      }
       // Legs keep walking under a light swipe; heavy blows take the whole body.
       const light =
         m.strikeClip === 'claw' ||

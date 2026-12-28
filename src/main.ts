@@ -92,6 +92,7 @@ import { CAPSULE, RELIQUARY_SPOT, SPAWN, keepOut } from './campLayout.ts'
 import { liveSlotMarkup, slotMarkup, tendSlot } from './slotView.ts'
 import { openHaul } from './haul.ts'
 import { isCaptain } from './captains.ts'
+import { isRaider, RAIDERS } from './raiders.ts'
 import { ALTAR, CHEST_TICKS, temperOfFoe, TRIALS } from './champions.ts'
 import { giftWorth } from './giftWorth.ts'
 import { CACHE_TICKS } from './spoils.ts'
@@ -151,7 +152,7 @@ import {
 } from './progression'
 import { TRAIL, TRADE_POST, World } from './world'
 import { audio, settings, session, paintMission, title, padMenus, bindGame, showBuild, campaignSwitch } from './title.ts'
-import { campaignScene, chapterCount, chapterLimit } from './campaign.ts'
+import { campaignScene, chapterCount, chapterLimit, heroNames } from './campaign.ts'
 import {
   type SaveTrouble,
   formatTime,
@@ -564,6 +565,11 @@ let lastBark = -20000
 function feedback(event: import('./combat.ts').CombatEvent) {
   const { type, dx, dy } = event
   if (type === 'warning' && event.message === 'Skinwalker') combatCue('Skinwalker', 'Dodge twice or parry the rush')
+  if (type === 'warning' && isRaider(event.source)) {
+    const { name, hint } = RAIDERS[event.source]
+    combatCue(name, hint)
+    return
+  }
   if (event.source === 'champion' && type === 'warning') {
     const temper = temperOfFoe(sim?.champions.at(-1)?.temper)
     if (temper) combatCue(championName(sim!.champions.at(-1)!), temper.hint)
@@ -593,11 +599,12 @@ function feedback(event: import('./combat.ts').CombatEvent) {
             : undefined
     if (bark) {
       lastBark = performance.now()
-      narrator.say(bark, 'Liv')
+      narrator.say(bark, heroNames[sim?.fieldHero ?? 'liv'])
     }
   }
   if (execution) combatCue('Mercy cut', 'Execution')
-  if (type === 'hit' && event.message?.toLowerCase().includes('critical'))
+  if (type === 'hit' && event.opening) combatCue('Riposte', event.opening)
+  else if (type === 'hit' && event.message?.toLowerCase().includes('critical'))
     combatCue(event.message, (event.zone === 'head' && event.source === event.weapon && event.weapon !== 'katana' ? 'Headshot · ' : '') + Math.round(event.power) + ' damage')
   if (type === 'attack' && event.message === 'spin') combatCue('Red orbit', '360° cut')
   if (type === 'evade' || type === 'parry')
@@ -2296,9 +2303,7 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
     duration: trial ? trialDuration : undefined,
     trainingOpening: trial,
     denizenReady: id => actors.bestiary.ready(id),
-    creatureReady: (breed) => {
-      return actors.creatures.welcome(breed)
-    },
+    creatureReady: (breed, exact) => exact ? actors.creatures.ready(breed) : actors.creatures.welcome(breed),
     breakDeposit: (x, y, r) => {
       const node = field.resonate(x, y, r)
       if (node) feltBlow(node, 'broken')
@@ -2754,6 +2759,9 @@ function updateHud(): void {
     }
   hide(element('boss-hud'), !boss && !champion)
   element('boss-hud').toggleAttribute('data-duel', !!boss && sim.route)
+  const opening = !!boss && sim.route && boss !== sim.guardian?.foe && !sim.finale &&
+    (boss.warden?.opportunity(boss) ?? sim.host.opportunity)
+  element('boss-hud').toggleAttribute('data-opening', opening)
   if (champion) {
     changeText('boss-name', championName(champion))
     const plate = element('boss-hud')
@@ -2784,6 +2792,7 @@ function updateHud(): void {
     guide = sim.route
       ? boss.warden
         ? boss.warden.hint(boss)
+        : sim.host.opportunity ? 'Strike now · Speed up special'
         : wardenHints[sim.stage - 1]![sim.host.here ? sim.host.part : Number(boss.health <= boss.maxHealth * 0.5)]!
       : 'The time window closes at ' + formatTime(sim.duration) + '.'
   else if (objective) {

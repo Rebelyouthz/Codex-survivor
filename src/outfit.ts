@@ -71,9 +71,9 @@ export function outfitStats(worn: Outfit) {
   }
   return { ...total, sets, kestrel: sets.Kestrel, bastion: sets.Bastion }
 }
-export function gearGuide(kind: WearKind) {
+export function gearGuide(kind: WearKind, rarity: Item['rarity'] = 'Common') {
   const slot = ITEMS[kind].slot
-  const profile = outfitStats({ [slot]: { kind, id: 'preview', rarity: 'Common', level: 1, tier: 1, mods: {} } })
+  const profile = outfitStats({ [slot]: { kind, id: 'preview', rarity, level: 1, tier: 1, mods: {} } })
   return (
     stitches[kind] +
     ' · ' +

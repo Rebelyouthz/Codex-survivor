@@ -487,6 +487,7 @@ export class GameSound {
         this.tone('charged-round', 154, 38, 0.15, 0.33, 'sine')
       }
       if (event.type === 'hit') {
+        if (event.opening) this.tone('riposte', 460, 1100, .14, .14, 'triangle')
         if (event !== impact || !contact) continue
         impact = undefined
         // Recorded material and element over a single shared low transient. Keep this layer

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { BUILDINGS, CHALLENGES, ITEMS, Progression, type RunResult } from '../src/progression.ts'
 import { marketOffers, sold } from '../src/challenges.ts'
+import { gearGuide } from '../src/outfit.ts'
 import { countHunt, emptyHunt } from '../src/huntLedger.ts'
 import { medallion, readyGoals } from '../src/medallions.ts'
 import { pattern } from '../src/workshop.ts'
@@ -144,4 +145,11 @@ test('leaving immediately or cashing out a trial never earns a story supply meda
   assert.equal(bank.state.ledger.extracts,3)
   assert.ok(bank.claimChallenge('wreath'))
   assert.ok(!bank.claimChallenge('wreath'))
+})
+
+test('the 500-skeleton mantle preview uses the awarded rarity at level one', () => {
+  const grant = CHALLENGES.find(g => g.target === 500 && g.prize.kind === 'item' && g.prize.id === 'night-mantle')?.prize
+  assert.ok(grant && grant.kind === 'item')
+  assert.equal(gearGuide('night-mantle', grant.rarity), 'Nightglass · +20 HP · +4% faster powers')
+  assert.equal(gearGuide('night-mantle'), 'Nightglass · +9 HP · +2% faster powers')
 })

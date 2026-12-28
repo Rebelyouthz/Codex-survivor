@@ -183,6 +183,10 @@ import {
   type PathId,
   type PathOption,
 } from './refinement.ts'
+import {
+  RAIDERS, RAIDER_FIRST, RAIDER_GAP, THORN_HEIGHT, THORN_SPEED, fieldSpec, needleLanes, raiderAt,
+  type Raider, type NeedleLane,
+} from './raiders.ts'
 import { CAPTAIN, captainCast, captainHit, isCaptain, pickCaptain, type Captain, type CaptainCast } from './captains.ts'
 import {
   ALTAR,
@@ -463,7 +467,8 @@ export interface CombatOptions {
   attuned?: Attuned
   /** Says whether a breed can be drawn yet. One that cannot waits outside the ring. */
   denizenReady?: (id: Denizen) => boolean
-  creatureReady?: (breed: Breed) => boolean
+  /** Optional variants require their own loaded body and never request an early download. */
+  creatureReady?: (breed: Breed, exact?: boolean) => boolean
 }
 
 export interface Player {
@@ -563,6 +568,8 @@ export interface Enemy {
   temper?: TemperId
   temperAt?: number
   captainCast?: CaptainCast
+  raider?: Raider
+  needles?: NeedleLane[]
   /** How much larger than its kind it stands. */
   bulk?: number
   /** The golden scarab: it never attacks, it only wants to get away. Holds the tick at which it leaves. */
@@ -753,6 +760,8 @@ const DROP_BOUNCE = 0.36
 const DROP_FRICTION = 0.58
 const DROP_START = 0.8
 export interface CombatEvent {
+  /** A manual riposte on a chapter boss, once per opening. */
+  opening?: string
   /** Return vector from the conductive hit to the preceding body. */
   roundSpan?: number
   roundRise?: number
@@ -2542,7 +2551,7 @@ export class CombatSim {
     for (const e of this.activeEnemies) {
       if (
         !e.active ||
-        (e.breed ? SPECIES[e.breed].grade : RUNE_GRADE[e.kind]) < 2 ||
+        (e.breed ? fieldSpec(e.breed, e.raider).grade : RUNE_GRADE[e.kind]) < 2 ||
         e.health / e.maxHealth > (e.kind === 'boss' ? 0.08 : 0.25)
       )
         continue
@@ -4989,6 +4998,7 @@ export class CombatSim {
     event.weapon = weapon
     event.element = element
     event.zone = zone
+    event.opening = undefined
     event.leftYaw = undefined
     event.volleySize = event.shotForce = undefined
     event.primed = false
@@ -7878,7 +7888,11 @@ export class CombatSim {
         nest.eligible(this.stage, this.tick) && (this.origin.denizenReady?.(type) ?? true)
       const distance = this.tick === 1 ? (this.route && this.stage > 2 ? 5.8 : 3.7) : 5 + this.random() * 4.5
       if (!(replace && type === 'worm' && nest.dive(this.player, this.tick, this.arenaRadius, this.openGround))) {
-        if (this.spawnEnemy(kind, distance) && replace && type !== 'worm') nest.wake(this.activeEnemies.at(-1)!, type, this.tick)
+        if (this.spawnEnemy(kind, distance)) {
+          const foe = this.activeEnemies.at(-1)!
+          if (replace && type !== 'worm') nest.wake(foe, type, this.tick)
+          else if (!replace && this.tick >= this.nextRaider) this.dressRaider(foe)
+        }
       }
     }
     if (this.phase > 1 && pressure > 1 && roll > 0.6) this.spawnEnemy('grunt', 6.6 + this.random() * 3)
@@ -7893,12 +7907,61 @@ export class CombatSim {
       (this.route && this.stage === 1 ? (this.phase === 1 ? 1.39 : 1.28) : BALANCE.spawnInterval)
   }
 
+  /** A reward for playing into the boss’s actual recovery, never a timer
+   * running separately from its attack. Leave authored finish thresholds intact. */
+  private riposte(foe: Enemy) {
+    const p = this.player
+    if (foe === this.hostBody) {
+      if (!this.host.answer()) return
+      p.specialCooldown = Math.max(0, p.specialCooldown - 2)
+      return p.specialCooldown ? 'Special · −2 s' : this.expedition && !this.specialTier ? 'Special cooldown clear' : 'Special ready'
+    }
+    if (!foe.warden?.answer(foe)) return
+    if (this.stage === 1) {
+      p.guard = Math.min(p.maxGuard, p.guard + 16)
+      return p.guard === p.maxGuard ? 'Guard full' : 'Guard +16'
+    }
+    if (this.stage === 2) {
+      this.charge = Math.min(12, this.charge + 2)
+      return this.charge === 12 ? 'Fully charged' : 'Charge +2'
+    }
+    p.dashCooldown = 0
+    return 'Dash ready'
+  }
+
   /** What reaches a Warden. Far ahead of the pace of the duel each blow counts for less, so that nobody misses it. */
   private brace(warden: Enemy, blow: number) {
     if (warden === this.hostBody) return this.host.brace(warden, blow)
     if (!this.route) return blow
     const paced = 1 - (this.elapsed - this.bossSince) / WARDEN_PACE[this.stage - 1]!
     return ahead(blow, warden.health - warden.maxHealth * paced, 0.3)
+  }
+
+  private nextRaider = RAIDER_FIRST
+  private raidersSeen = 0
+
+  /** Only a successful solitary wave spawn is eligible. Keep its health, XP and hitbox. */
+  private dressRaider(foe: Enemy) {
+    if (!this.profileRun || !(this.route || this.endless) || this.trainingOpening || this.trial ||
+        this.tick < this.nextRaider || foe.swarm || foe.breed || foe.temper || foe.denizen) return
+    const role = raiderAt(foe.kind, this.tick, this.pathSeed, this.realm)
+    if (!role) return
+    const variant = RAIDERS[role]
+    if (this.creatureReady && !this.creatureReady(variant.body, true)) return
+    this.nextRaider = this.tick + RAIDER_GAP
+    foe.raider = role
+    foe.breed = variant.body
+    foe.guise = undefined
+    foe.bulk = variant.size
+
+    const bit = role === 'fencer' ? 1 : 2
+    if (this.raidersSeen & bit) return
+    const cue = this.emit('warning', foe.x, foe.y, 1, 1, 0, 0, 'enemy', 'physical', 'core', foe.kind, variant.name)
+    if (cue) {
+      cue.breed = variant.body
+      cue.source = role
+      this.raidersSeen |= bit
+    }
   }
 
   /** The bestiary keeps its own clock and its own random stream, so it never reorders the rest of a run. */
@@ -7910,7 +7973,7 @@ export class CombatSim {
       living = 0,
       crowned = false
     for (const e of this.activeEnemies) {
-      if (!e.breed) continue
+      if (!e.breed || e.raider) continue
       living++
       if (SPECIES[e.breed].health > 90) heavy++
       if (e.breed === 'king') crowned = true
@@ -8146,6 +8209,7 @@ export class CombatSim {
     enemy.y = y * scale
     enemy.z = kind === 'wing' && !breed ? 1 : 0
     enemy.breed = breed
+    enemy.raider = enemy.needles = undefined
     enemy.strike = undefined
     enemy.strikeTime = enemy.strikeX = enemy.strikeY = enemy.strikeReach = 0
     enemy.practiceDummy = false
@@ -8395,7 +8459,7 @@ export class CombatSim {
         }
       }
       if (enemy.breed) {
-        this.stalk(enemy, SPECIES[enemy.breed])
+        this.stalk(enemy, fieldSpec(enemy.breed, enemy.raider))
         continue
       }
       if (enemy.kind === 'seer') {
@@ -8634,6 +8698,7 @@ export class CombatSim {
   /** The bestiary: close in, commit to one readable blow with a locked aim, then recover. */
   private stalk(e: Enemy, species: (typeof SPECIES)[Breed]) {
     if (e.captainCast) return
+    if (e.needles && e.strike === undefined) e.needles = undefined
     const p = this.player
     const leaping = e.strike !== undefined && species.strikes[e.strike]?.shape === 'leap'
     if (!leaping && (e.z > 0 || e.liftSpeed > 0)) {
@@ -8667,7 +8732,7 @@ export class CombatSim {
         if (e.lostArm && s.shape === 'disc') continue
         // Leaps are for closing a gap, never for point-blank range.
         if (distance > s.range + p.radius || (s.shape === 'leap' && distance < s.range * 0.45)) continue
-        if (pick < 0 || this.wild() < 0.5) pick = i
+        if (pick < 0 || (!e.raider && this.wild() < 0.5)) pick = i
       }
       if (pick >= 0) {
         const s = species.strikes[pick]
@@ -8675,7 +8740,18 @@ export class CombatSim {
         e.strikeTime = 0
         e.strikeX = ux
         e.strikeY = uy
-        e.strikeReach = s.reach
+        e.strikeReach = e.raider === 'fencer' && s.shape === 'leap' ? Math.min(distance + .65, s.reach) : s.reach
+        if (e.raider === 'thornbinder') {
+          // A wall between either hand and its dart cancels just that lane.
+          const lanes = needleLanes(e, p)
+          e.needles = this.origin.blastBlocked ? lanes.filter(lane =>
+            !this.origin.blastBlocked!(e.x, e.y, lane.x, lane.y)) : lanes
+          if (!e.needles.length) {
+            e.strike = undefined
+            e.attackTimer = .35
+            return
+          }
+        }
         e.telegraph = s.windup
         if (e.breed === 'cantor' && this.route) this.gatherChoir(e, s.windup)
         e.grazed = false
@@ -8727,7 +8803,7 @@ export class CombatSim {
     e.strikeTime = time
     const leap = s.shape === 'leap'
     const lock = s.windup - (leap ? FLIGHT + 0.14 : Math.min(LOCK, s.windup * 0.5))
-    if (time < lock) {
+    if (!e.raider && time < lock) {
       e.strikeX = ux
       e.strikeY = uy
       if (leap) e.strikeReach = Math.min(s.reach, distance + 0.9)
@@ -8744,7 +8820,7 @@ export class CombatSim {
       e.x += ax * step
       e.y += ay * step
       // The scout drives the knife low across the lane, barely leaving the ground.
-      e.z = Math.sin(u * Math.PI) * (e.breed === 'mothman' ? 1.25 : e.breed === 'lizard' ? .24 : .62)
+      e.z = Math.sin(u * Math.PI) * (e.raider === 'fencer' ? .14 : e.breed === 'mothman' ? 1.25 : e.breed === 'lizard' ? .24 : .62)
       // The painted lane is the body's path; the ring at its end is the landing.
       const landing = u >= 1 ? LANDING_RING : 1
       if (!e.grazed && Math.hypot(p.x - e.x, p.y - e.y) <= s.width * landing + p.radius) {
@@ -8765,23 +8841,31 @@ export class CombatSim {
         ax,
         ay,
         'enemy',
-        'physical',
+        e.raider === 'thornbinder' ? 'poison' : 'physical',
         'core',
         e.kind,
         s.clip,
       )
       if (event) {
         event.breed = e.breed
+        event.source = e.raider
         event.strike = s.shape
         event.strikeReach = s.reach
       }
-      if (s.shape === 'volley') this.castVolley(e, s, ax, ay)
+      if (e.raider === 'thornbinder') {
+        // Each dart travels exactly the length of its own warning.
+        if (e.needles) for (const lane of e.needles)
+          this.spawnProjectile(lane.x, lane.y, THORN_HEIGHT, lane.dx, lane.dy, THORN_SPEED,
+            s.damage * BALANCE.shots, false, 'enemy', 'poison', s.width,
+            (s.reach - s.width) / THORN_SPEED, 1, false, e.breed)
+        e.needles = undefined
+      } else if (s.shape === 'volley') this.castVolley(e, s, ax, ay)
       else if (!leap && strikes(s, p.x - e.x, p.y - e.y, ax, ay, p.radius)) this.maul(e, species, s, ux, uy)
       if (e.strike === undefined) return
     }
     if (time >= s.windup + s.recovery) {
       e.strike = undefined
-      e.attackTimer = s.rest * (0.8 + 0.4 * this.wild())
+      e.attackTimer = e.raider ? s.rest : s.rest * (0.8 + 0.4 * this.wild())
     }
   }
 
@@ -9397,6 +9481,11 @@ export class CombatSim {
     if (rivet) impact *= 1 + 0.1 * this.pathRank('last-rivet', 'p3')
     if (this.cardLevels.executioner && weapon !== 'enemy' && enemy.health < enemy.maxHealth * 0.3)
       impact *= 1 + 0.08 * this.pathRank('executioner', 'p4')
+    const opening = enemy.kind === 'boss' && this.route && enemy !== this.guardian?.foe &&
+      impact > 0 && !contact?.powerId && weapon !== 'enemy' &&
+      (source === weapon || source === 'air' || source === 'launch') ? this.riposte(enemy) : undefined
+    // The Host already exposes his own weak point when he kneels.
+    if (opening && enemy.warden) impact += Math.min(impact * 0.4, enemy.maxHealth * 0.0125)
     if (this.guardian?.foe === enemy) impact = this.ringDamage(enemy, impact)
     if (enemy.kind === 'boss') impact = this.brace(enemy, impact)
     if (
@@ -9521,6 +9610,7 @@ export class CombatSim {
       event.rank = contact?.powerId ? this.cardLevel(contact.powerId) : weapon === 'enemy' ? 0 : this.cardLevel(weapon)
       event.trauma = impact / Math.max(1, enemy.maxHealth)
       event.primed = contact?.primed ?? false
+      event.opening = opening
       if (crit) event.message = crit
       event.eccentricity = eccentricity
       event.bladeCut = bladeCut
@@ -9936,7 +10026,7 @@ export class CombatSim {
           ? 4
           : Math.min(
               3,
-              (enemy.breed ? SPECIES[enemy.breed].grade : enemy.bug ? BUGS[enemy.bug].grade : RUNE_GRADE[enemy.kind]) +
+              (enemy.breed ? fieldSpec(enemy.breed, enemy.raider).grade : enemy.bug ? BUGS[enemy.bug].grade : RUNE_GRADE[enemy.kind]) +
                 (this.scatter() < LUCKY_RUNE + 0.004 * this.luck ? 1 : 0),
             )
     this.spawnPickup(
@@ -10143,6 +10233,7 @@ export class CombatSim {
     if (source === 'Shrike') return 'wing'
     if (source) return source
     if (!origin) return ''
+    if ('friendly' in origin && origin.emitter === 'grey' && origin.element === 'poison') return RAIDERS.thornbinder.name
     if ('friendly' in origin)
       return origin.bossVolley && this.route ? wardenNames[this.stage - 1] : 'shot'
     if (origin.hunter) return 'hunter'

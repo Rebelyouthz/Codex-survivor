@@ -46,6 +46,7 @@ import { PET_ACT, type Companion } from './companion.ts'
 import { PetsView } from './petsView.ts'
 import { FliesView, ICHOR as FLY_ICHOR } from './fliesView.ts'
 import { Blaze } from './blaze.ts'
+import { fieldSpec, RAIDERS, THORN_HEIGHT } from './raiders.ts'
 import { BREEDS, FLIGHT, SPECIES, due, type Breed } from './bestiary.ts'
 import { fallStyle, reaction } from './reaction.ts'
 import { addSockets, fit, type HeldWeapon } from './inspect.ts'
@@ -4475,7 +4476,7 @@ export class Actors {
 
   /** Draw one creature with its shadow and warning. False while its body is still loading. */
   private beast(enemy: Enemy, breed: Breed, heading: number, dt: number, cull: boolean, sim: CombatSim) {
-    const species = SPECIES[breed]
+    const species = fieldSpec(breed, enemy.raider)
     let visible = true
     if (cull) {
       this.bounds.center.set(enemy.x, enemy.z + species.height * 0.5, enemy.y)
@@ -4483,12 +4484,23 @@ export class Actors {
     }
     if (enemy.telegraph > 0 && enemy.strike !== undefined && !enemy.captainCast) {
       const s = species.strikes[enemy.strike] ?? species.strikes[0]
-      const magic = s.shape === 'volley'
-      this.omens.add(
-        s.shape, enemy.x, enemy.y, enemy.strikeX ?? 0, enemy.strikeY ?? 1,
-        s.shape === 'leap' ? (enemy.strikeReach ?? s.reach) * Math.min(1, enemy.telegraph / FLIGHT) : s.reach,
-        s.width, 1 - enemy.telegraph / s.windup, !magic ? DANGER : breed === 'draconian' ? EMBER : STORM, 1, true,
-      )
+      const progress = 1 - enemy.telegraph / s.windup
+      if (enemy.raider === 'thornbinder' && enemy.needles) {
+        for (const lane of enemy.needles) {
+          this.omens.add('line', lane.x, lane.y, lane.dx, lane.dy, s.reach, s.width, progress, ICHOR, 1, true)
+          const yaw = Math.atan2(lane.dx, lane.dy)
+          const r = .1 + .15 * progress
+          this.draw(this.hostileRounds, lane.x, lane.y, THORN_HEIGHT + .08, .09, .09, r, yaw, ICHOR)
+          this.draw(this.flares, lane.x, lane.y, THORN_HEIGHT + .08, r, r, r * 1.4, yaw, VENOM)
+        }
+      } else {
+        const tint = enemy.raider === 'fencer' ? GOLD : s.shape !== 'volley' ? DANGER : breed === 'draconian' ? EMBER : STORM
+        this.omens.add(
+          s.shape, enemy.x, enemy.y, enemy.strikeX ?? 0, enemy.strikeY ?? 1,
+          s.shape === 'leap' ? (enemy.strikeReach ?? s.reach) * Math.min(1, enemy.telegraph / FLIGHT) : s.reach,
+          s.width, progress, tint, 1, true,
+        )
+      }
     }
     if (!this.creatures.live(enemy, heading, dt, visible, sim.realm)) return false
     if (!visible) return true
@@ -4503,6 +4515,14 @@ export class Actors {
     const angle = Math.atan2(event.dx, event.dy)
     const reach = event.strikeReach ?? 2
     const height = SPECIES[event.breed!].height
+    if (event.source === 'fencer') {
+      const dash = event.strike === 'leap'
+      const span = dash ? .87 : RAIDERS.fencer.strikes[1].width * 2
+      this.flare.arc('blade', event.x, event.y, height * .44, angle, dash ? .84 : reach,
+        .15, span, dash ? -.16 : .55, .19, GOLD, .89)
+      return
+    }
+    if (event.source === 'thornbinder') return // Only the two live darts travel down the lanes.
     switch (event.strike) {
       case 'arc':
         if (event.breed === 'lizard') {

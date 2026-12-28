@@ -243,3 +243,53 @@ test('a lethal boss volley keeps its own name and the exact projectile for guard
   assert.equal(sim.fallenTo, 'Ring Warden')
   assert.equal(sim.defeatMove?.type, 'projectile')
 })
+
+test('each Warden rewards one manual riposte per safe recovery. A power, pet or pellet spray cannot farm it', () => {
+  for (const stage of [1,2,3]) {
+    const { sim, foe } = duel(stage)
+    sim.player.x = foe.x + 2.85
+    sim.player.invulnerable = 100
+    const w = foe.warden!
+    for (let t = 0; t < 300 && !w.opportunity(foe); t++) sim.step(idle)
+    assert.ok(w.opportunity(foe), 'stage ' + stage)
+    const hit = (source:string) => sim['hit'](foe, 3,'pistol','physical',-1,0,'core',source,
+      source==='meteor' ? {powerId:'meteor'} : undefined)
+    sim.player.guard = 10
+    sim.player.dashCooldown = 1
+    sim.charge = 1
+    for (const source of ['meteor','level','round-arc','pet','garb']) hit(source)
+    assert.ok(w.opportunity(foe))
+    assert.ok(!sim.events.some(e=>e.opening))
+    hit('pistol')
+    assert.ok(!w.opportunity(foe))
+    assert.doesNotMatch(w.hint(foe),/Strike now/)
+    for (let pellet = 0;pellet < 6;pellet++) hit('pistol')
+    assert.equal(sim.events.filter(e=>e.opening).length,1)
+    assert.equal(sim.player.guard, stage===1 ? 26 : 10)
+    assert.equal(sim.charge, stage===2 ? 3 : 1)
+    assert.equal(sim.player.dashCooldown, stage===3 ? 0 : 1)
+    for (let t=0;t<400 && !w.opportunity(foe);t++) sim.step(idle)
+    assert.ok(w.opportunity(foe), 'rearmed '+stage)
+    assert.ok(!sim.events.some(e=>e.opening))
+  }
+})
+
+test('the Host yields special recovery only once while kneeling and never through a phase gate',()=>{
+  const {sim,foe} = duel(4)
+  sim['receive'](foe)
+  const hit = () => sim['hit'](foe,5,'katana','physical',-1,0,'core','katana')
+  sim.player.specialCooldown = 6
+  hit()
+  assert.equal(sim.player.specialCooldown,6)
+  sim.host['begin']('kneel',1)
+  hit()
+  hit()
+  assert.equal(sim.player.specialCooldown,4)
+  sim.host['begin']('kneel',1)
+  hit()
+  assert.equal(sim.player.specialCooldown,2)
+  sim.host['begin']('kneel',1)
+  sim.host['owed'] = true
+  hit()
+  assert.equal(sim.player.specialCooldown,2)
+})

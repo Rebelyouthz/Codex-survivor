@@ -104,6 +104,7 @@ export class Warden {
   private lastCast?: Volley
   private clearAfter = 0
   private inRift = false
+  private answered = false
 
   constructor(stage: number) {
     this.stage = stage
@@ -171,12 +172,24 @@ export class Warden {
     return window >= 0.4 && e.attackTimer <= window
   }
 
+  /** A direct blow can turn each recovery into one riposte. Status ticks,
+   * automatic attacks and additional pellets cannot take the opportunity. */
+  opportunity(e: Enemy) {
+    return !this.inRift && !this.answered && this.canCounter(e)
+  }
+
+  answer(e: Enemy) {
+    if (!this.opportunity(e)) return false
+    this.answered = true
+    return true
+  }
+
   hint(e: Enemy): string {
     if (this.inRift) return 'Rift · Leave the circle'
     // Keep the advice on the announced attack all the way through a phase break.
     const cast = e.volley ?? ((e.volleyIndex ?? 0) && e.attackTimer > 0 ? this.lastCast : undefined)
+    if (this.canCounter(e)) return this.answered ? 'Counter landed · Keep moving' : openings[this.stage - 1]
     if (this.lastStand) return lastStandHint(e, this.stage, cast)
-    if (this.canCounter(e)) return 'Recovering · Strike now'
     if (!cast) return wardenHints[this.stage - 1][Number(!!e.secondPhase)]
     if (this.stage === 1) {
       if (cast === ringSplit) return 'Split fan · Take the centre'
@@ -280,6 +293,7 @@ export class Warden {
         : bearing + clamp(Math.atan2(across * 0.34, Math.max(3, d)), 0.23)
       angle = this.axis
     }
+    this.answered = false
     this.lastCast = e.volley = plan
     this.clearAfter = plan.slam ? 0 : Infinity
     e.chargeX = Math.cos(angle)
@@ -297,6 +311,7 @@ export function lastStandHint(e: Enemy, stage: number, cast = e.volley) {
   return 'Hold the wide lane for both waves'
 }
 
+const openings = ['Strike now · Regain guard', 'Strike now · Steal charge', 'Strike now · Reset dash'] as const
 export const wardenNames = ['Ring Warden', 'The Prism', 'The Curator', 'Bockfot, Host of Blåkulla'] as const
 export const wardenHints = [
   ['Two pulses · Follow the wide gaps.', 'Phase II · Reverse as the fan lights up.'],
