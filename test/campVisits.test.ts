@@ -22,19 +22,24 @@ function visit() {
   return { sim, field, book, stock, read, pin }
 }
 
-test('a visit and a paused map waypoint both move with their residents, without revealing locked names', () => {
-  const { book, read, pin } = visit()
+test('directory and map visits move with residents, then return to the original building', () => {
+  const { book, read, pin, field } = visit()
   assert.ok(!read().pins.some(a => /Inez|Elias|Study/.test(a.label)))
-  book.follow(pin(SERA_FIRE))
+  const forge = field.nodes.find(n => n.kind === 'forge')!
+  assert.equal(book.follow(pin(forge)), false)
   book.followResident(pin(TRADE_POST))
   assert.equal(read().pin?.label, 'Wanderer · West trail')
   const built = new Progression({ buildings: { home: 4, shop: 3 }, memories: ['trader'] })
   assert.equal(read(built).pin?.anchor, INEZ_STALL)
   assert.equal(book.focus?.label, 'Inez · Trading Post')
   assert.ok(book.endVisit())
+  assert.equal(read().pin?.anchor, forge)
+  assert.ok(book.follow(pin(SERA_FIRE)))
   assert.equal(read(built).pin?.anchor, SERA_DESK)
   assert.equal(book.focus?.label, 'Sera · Study')
+  assert.ok(book.follow(read(built).pin!))
   assert.ok(!book.endVisit())
+  assert.equal(read(built).pin?.anchor, forge)
   assert.equal(book.follow(read(built).pin!), false)
   assert.equal(book.tracking, false)
   assert.equal(read(built).pin, undefined)
@@ -49,7 +54,7 @@ test('a chain of visits resumes the same recipe ingredient unless that deposit h
   Object.assign(sim.player, { x: other.x, y: other.y })
   assert.equal(read().pin?.anchor, SERA_FIRE)
   stock.remember('elias-free')
-  book.followResident(pin(ELIAS_FIRE))
+  assert.ok(book.follow(pin(ELIAS_FIRE)))
   assert.equal(read().pin?.type, 'rescue')
   stock.remember('elias-home')
   assert.equal(read().pin?.type, 'resident')
@@ -63,10 +68,32 @@ test('a chain of visits resumes the same recipe ingredient unless that deposit h
   assert.equal(book.recipe, 'pistol')
   assert.equal(read().pin?.anchor, other)
   book.followResident(pin(SERA_FIRE))
-  assert.equal(book.follow(pin(TRADE_POST)), false)
-  assert.equal(book.recipe, undefined)
+  assert.ok(book.follow(pin(TRADE_POST)))
+  assert.equal(book.recipe, 'pistol')
   assert.equal(read().pin?.anchor, TRADE_POST)
+  assert.ok(book.follow(read().pin!))
+  assert.equal(read().pin?.anchor, other)
+  const door = field.nodes.find(a => a.kind === 'forge')!
+  assert.equal(book.follow(pin(door)), false)
+  assert.equal(book.recipe, undefined)
+  assert.equal(read().pin?.anchor, door)
   book.clear()
+  assert.ok(!book.tracking)
+})
+
+test('an expedition rescue remains a normal map waypoint, independent of camp visits', () => {
+  const { book, stock } = visit()
+  const sim = new CombatSim({ route: true, stage: 2, expedition: true })
+  const field = new FieldWork(false, 1)
+  const pod = { x: 7, y: 3 }
+  const read = () => book.read(sim, field, stock, undefined, eliasObjective(stock, sim, pod))
+  const rescue = read().pins.find(a => a.anchor === pod)!
+  book.track('pistol')
+  assert.equal(book.follow(rescue), false)
+  assert.ok(!book.visiting)
+  assert.equal(book.recipe, undefined)
+  assert.equal(read().pin?.anchor, pod)
+  assert.equal(book.follow(rescue), false)
   assert.ok(!book.tracking)
 })
 

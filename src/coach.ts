@@ -1,5 +1,6 @@
 import type { Building, ProgressionState } from './progression.ts'
-import { VAULT_COST } from './progression.ts'
+import { BUILDINGS, VAULT_COST } from './progression.ts'
+import { COUPLING_COST } from './spoils.ts'
 import { lesson } from './workshop.ts'
 
 /** One thing to do in a house. The first of its buttons that can be pressed right now is the one that glows. */
@@ -18,9 +19,13 @@ export const purpose: Record<Building, string> = {
   observatory: 'Raise cards and learn spells',
 }
 
-/** The first forged part, still waiting for its weapon. */
-const looseWrap = (state: ProgressionState) =>
-  state.workshop.calibrated || !state.buildings.forge ? undefined : state.inventory.items.find((i) => i.kind === 'wrap')
+/** A rare field drop may cost more than the new Forge has supplied.
+ * Guide the player only to a grip they can actually fit in Gear. */
+export function looseWrap({ buildings, inventory, workshop }: ProgressionState) {
+  if (workshop.calibrated || !workshop.couplings || buildings.forge !== BUILDINGS.forge.phases.length) return
+  const wrap = inventory.items.find(i => i.kind === 'wrap' && COUPLING_COST[i.rarity] <= workshop.couplings)
+  if (wrap && inventory.items.some(i => i.kind === 'katana')) return wrap
+}
 
 /**
  * The first visit, one press at a time. `seen` holds the buttons pressed since the guide opened.
@@ -86,8 +91,8 @@ export function steps(state: ProgressionState, site: Building, seen: ReadonlySet
           buttons: workshop.parts ? ['forge-wrap', 'filter-parts', 'tab-forge'] : [],
           done:
             workshop.calibrated ||
-            workshop.crafted.includes('wrap') ||
-            state.inventory.items.some((i) => i.kind === 'wrap'),
+            !!looseWrap(state) ||
+            (!workshop.couplings && state.inventory.items.some(i => i.kind === 'wrap' && i.rarity === 'Common')),
         },
       ]
     case 'questboard':

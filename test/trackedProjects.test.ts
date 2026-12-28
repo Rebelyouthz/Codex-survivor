@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { campGoal, FieldWork } from '../src/field.ts'
 import { BUILDINGS, Progression } from '../src/progression.ts'
 import { SPAWN } from '../src/campLayout.ts'
+import { looseWrap, steps } from '../src/coach.ts'
+import { COUPLING_COST } from '../src/spoils.ts'
 
 test('tracking the Skill Tree on a new save builds the Hearth first and returns to the Cabin', () => {
   const game = new Progression()
@@ -119,4 +121,32 @@ test('a required Grip Wrap uses a pending Forge part before suggesting another t
   assert.ok(game.findBlade())
   assert.ok(game.forge('wrap'))
   assert.equal(next().node?.kind, 'stash')
+})
+
+test('a costly field grip cannot trap the first fitting on a disabled Fit button', () => {
+  const game = new Progression({
+    buildings: { hearth: 3, home: 4, stash: 3, forge: 4 },
+    claimed: ['hearth', 'home', 'forge'],
+    workshop: { chapter: 1, visited: ['stash'], parts: 1, couplings: COUPLING_COST.Epic - 1 },
+    inventory: {
+      items: [{ id: 'k', kind: 'katana' }, { id: 'costly', kind: 'wrap', rarity: 'Epic' }],
+      equipped: { melee: 'k' },
+    },
+    resources: { wood: 1, scrap: 2 },
+  })
+  const field = new FieldWork(true)
+  const next = () => campGoal(game, field, SPAWN, 'questboard')
+  assert.equal(game.attachMod('k', 'wrap', 'costly'), false)
+  assert.equal(looseWrap(game.state), undefined)
+  assert.equal(next().node?.kind, 'forge')
+  assert.equal(steps(game.state, 'forge', new Set())[0].done, false)
+  assert.ok(game.forge('wrap'))
+  const choice = looseWrap(game.state)!
+  assert.equal(choice.rarity, 'Common')
+  assert.equal(next().node?.kind, 'stash')
+  assert.ok(steps(game.state, 'stash', new Set())[0].buttons.includes('item-' + choice.id))
+  assert.ok(game.attachMod('k', 'wrap', choice.id))
+  assert.ok(game.state.workshop.calibrated)
+  assert.ok(game.state.inventory.items.some(item => item.id === 'costly'))
+  assert.equal(next().chapter, 'NEXT EXPEDITION')
 })

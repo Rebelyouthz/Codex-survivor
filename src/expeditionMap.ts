@@ -126,6 +126,9 @@ export function sectorName(sim: CombatSim) {
 }
 const layers = { chest: 'Loot', altar: 'Sites', home: 'Buildings', echo: 'Echoes' }
 type Layer = keyof typeof layers
+// Elias keeps the rescue symbol for his first conversation at the fire.
+// The sealed capsule on the expedition map remains an ordinary objective.
+const resident = (pin: Pin) => pin.type === 'resident' || (pin.type === 'rescue' && pin.anchor === ELIAS_FIRE)
 export class SurveyBook {
   zoom = false
   hidden = new Set<Layer>()
@@ -150,13 +153,13 @@ export class SurveyBook {
     this.recipe = undefined
     this.focus = undefined
   }
-  /** The directory opens a temporary detour. Keep the original ingredient
+  /** Both the directory and the map open a detour. Keep the original ingredient
    * while Liv walks past other deposits on the way to a conversation. */
   followResident(pin: Pin) {
-    if (pin.type !== 'resident' && !(pin.type === 'rescue' && pin.anchor === ELIAS_FIRE)) return
-    if (this.waypoint === pin.anchor) this.waypoint = undefined
+    if (!resident(pin)) return false
     this.visitor = pin.anchor
     this.focus = undefined
+    return true
   }
   endVisit() {
     if (!this.visitor) return false
@@ -166,6 +169,7 @@ export class SurveyBook {
   }
   follow(pin: Pin) {
     if (this.visitor === pin.anchor) return this.endVisit()
+    if (this.followResident(pin)) return true
     const same = !this.visitor && this.waypoint === pin.anchor
     this.clear()
     if (!same) this.waypoint = pin.anchor
@@ -188,7 +192,6 @@ export class SurveyBook {
     const pins = fieldPins(sim, field, echo, rescue, profile.state.hero.level,
       profile.state.buildings.home >= BUILDINGS.home.phases.length)
     if (sim.perimeter) {
-      if (this.waypoint) this.waypoint = residentAnchor(this.waypoint, profile.state)
       if (this.visitor) this.visitor = residentAnchor(this.visitor, profile.state)
       for (const { spot, name, place } of campPeople(profile.state)) {
         if (spot === rescue) continue
@@ -450,7 +453,7 @@ export function mapView(
   book: SurveyBook,
   read: () => ReturnType<SurveyBook['read']>,
   goal: Point | undefined,
-  onTrack: (resumed: boolean) => void,
+  onTrack: (keepCampJob: boolean) => void,
   cover: readonly SurveyCover[] = [],
   guide?: CampBearing,
 ) {
@@ -579,7 +582,9 @@ export function mapView(
       const distance = a.anchor === anchor ? directions : d(a) + ' m ' + bearing(a)
       row.append(dot, create('span', '', (a === pin ? '✓ ' : '') + a.label), create('b', '', distance))
       if (row instanceof HTMLButtonElement) {
-        row.title = a === pin ? book.visiting ? 'End visit' : 'Stop tracking' : (recipe ? 'Replace recipe with ' : 'Track ') + a.label
+        row.title = a === pin
+          ? (book.visiting ? 'End visit' : 'Stop tracking')
+          : (resident(a) ? 'Visit ' : recipe ? 'Replace recipe with ' : 'Track ') + a.label
         choices.set(a, row)
       }
       bearings.append(row)

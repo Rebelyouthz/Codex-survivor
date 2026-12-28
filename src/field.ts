@@ -1,5 +1,5 @@
 import { itinerary, lessons, lesson, phases } from './workshop.ts'
-import { purpose } from './coach.ts'
+import { looseWrap, purpose } from './coach.ts'
 import { LANDING, type TimberImpact } from './timber.ts'
 import { ITEMS, BUILDINGS, contracts, type Progression, type Resource, type Building } from './progression.ts'
 import { doorstep } from './campLayout.ts'
@@ -486,7 +486,7 @@ export function campGoal(stock: Progression, field: FieldWork, p: Point, tracked
       (site === 'hearth' || site === 'home' || site === 'forge' || site === 'questboard') &&
       !state.claimed.includes(site) &&
       (!required || site === 'hearth' ||
-        (site === 'forge' && !state.workshop.parts && !state.inventory.items.some(i => i.kind === 'wrap')))
+        (site === 'forge' && !state.workshop.parts && !stock.gripRepair && !looseWrap(state)))
     ) {
       const title = required ? 'Hearth · Claim “' + contracts[site].title + '”' : 'Claim your reward at the hearth'
       return { chapter, title, node: hearth, claim: true }
@@ -499,12 +499,7 @@ export function campGoal(stock: Progression, field: FieldWork, p: Point, tracked
             title: 'Fit your Grip Wrap for free',
             node: field.nodes.find((n) => n.kind === 'forge'),
           }
-        if (
-          !state.workshop.calibrated &&
-          state.inventory.items.some((item) => item.kind === 'wrap') &&
-          state.inventory.items.some((item) => item.kind === 'katana')
-        ) {
-          if (!state.workshop.couplings) return { chapter: 'NEXT EXPEDITION', title: 'Open a sealed cache in the field for a coupling' }
+        if (looseWrap(state)) {
           return {
             chapter: 'FIRST FIT · GEAR & INVENTORY',
             title: 'Mods · Katana → Wrap → Fit',

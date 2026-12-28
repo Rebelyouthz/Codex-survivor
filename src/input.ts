@@ -183,8 +183,13 @@ export class GameInput {
   }
 
   setEnabled(enabled: boolean): void {
-    if (this.enabled !== enabled) this.clear()
-    this.enabled = enabled
+    if (this.enabled !== enabled) {
+      this.clear()
+      this.enabled = enabled
+      // Capture held buttons as the modal closes. A new R3 press before
+      // the first simulation frame belongs to the visible finisher.
+      if (this.active) this.readPad()
+    }
     this.updateTouchControls()
   }
 

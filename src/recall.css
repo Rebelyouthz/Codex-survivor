@@ -76,6 +76,16 @@
 .recall-frame .regal-actions {
   margin-top: 0;
 }
+/* Both exits collect the same haul. The second also guides Liv to Sera. */
+.recall-frame .regal-actions:has([data-action='recall-sera']) {
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 9px;
+}
+.recall-frame .regal-actions:has([data-action='recall-sera']) button {
+  min-height: 46px;
+  padding: 5px;
+  font-size: 15px;
+}
 
 /* Meters. The fill scales, so the bar never relayouts while it climbs. */
 .recall-meter {
@@ -318,19 +328,15 @@
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 }
-/* Short phones keep all four numbers on one row and the button in view. */
-@media (orientation: portrait) and (max-height: 760px) {
+/* Short phones keep all four numbers on one row and both actions in view. */
+@media (orientation: portrait) and (max-height: 900px) {
   .recall-frame.regal-card {
-    --crest: 116px;
+    --crest: clamp(116px, 16dvh, 146px);
     padding-bottom: 16px;
   }
   .crest-level {
     font-size: 20px;
     min-width: 40px;
-  }
-  .recall-frame .regal-rule,
-  .recall-frame .wordmark {
-    display: none;
   }
   #modal-content .recall-frame .recall-line {
     margin: 4px 0 10px;
@@ -356,9 +362,6 @@
     padding-inline: 4px;
     font-size: 9px;
   }
-  .recall-build small {
-    display: none;
-  }
   .recall-build ul {
     gap: 6px;
   }
@@ -370,9 +373,20 @@
   .recall-notes {
     margin-bottom: 9px;
   }
+}
+@media (orientation: portrait) and (max-height: 810px) {
+  .recall-frame .regal-rule,
+  .recall-frame .wordmark,
+  .recall-build small {
+    display: none;
+  }
+}
+@media (orientation: portrait) {
   .recall-frame .regal-actions {
     position: sticky;
-    bottom: 0;
+    bottom: env(safe-area-inset-bottom, 0px);
+    background: #051218;
+    box-shadow: 0 0 10px 4px #051218;
   }
 }
 /* Laptops: the whole report and its button on one screen. */
@@ -425,7 +439,7 @@
 @media (orientation: landscape) and (max-height: 550px) {
   #modal-content:has(> .recall-frame) {
     width: min(100%, 860px);
-    padding: 10px;
+    padding: 4px 10px;
   }
   .recall-frame.regal-card {
     --crest: 86px;
@@ -461,11 +475,11 @@
     font-size: 19px;
     min-width: 38px;
   }
-  .recall-frame .kicker {
+  .regal-card.recall-frame .kicker {
     grid-row: 2;
     margin-top: 2px;
   }
-  #modal-content .recall-frame h2 {
+  #modal-content .regal-card.recall-frame h2 {
     grid-row: 3;
     font-size: 34px;
   }
@@ -485,6 +499,11 @@
   }
   .recall-frame .regal-actions {
     grid-row: 6;
+  }
+  .recall-frame .regal-actions:has([data-action='recall-sera']) button {
+    min-height: 44px;
+    font-size: 14px;
+    padding: 4px;
   }
   .recall-frame .primary {
     min-height: 42px;

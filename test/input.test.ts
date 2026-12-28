@@ -522,6 +522,41 @@ test('visibility changes suppress background touches and rearm after a new press
   assert.equal(input.sample().attack, true)
 })
 
+test('a fresh R3 or F after a card counts on the first frame, held inputs cannot pass two prompts', (context) => {
+  const buttons = Array.from({ length: 17 }, () => ({ pressed: false }))
+  pads = [{ buttons, axes: [0, 0, 0, 0], connected: true, index: 0 }]
+  const { input } = glass(false)
+  context.after(() => {
+    input.dispose()
+    pads = []
+  })
+  input.sample()
+  input.setEnabled(false)
+  input.setEnabled(true)
+  buttons[11].pressed = true
+  assert.equal(input.sample().rite, true)
+  assert.equal(input.sample().rite, false)
+  input.setEnabled(false)
+  fire(windowEvents, 'keydown', { code: 'KeyF' })
+  input.setEnabled(true)
+  fire(windowEvents, 'keydown', { code: 'KeyF', repeat: true })
+  const held = input.sample()
+  assert.equal(held.rite, false)
+  assert.equal(held.special, false)
+  buttons[11].pressed = false
+  assert.equal(input.sample().rite, false)
+  buttons[11].pressed = true
+  assert.equal(input.sample().rite, true)
+  buttons[11].pressed = false
+  fire(windowEvents, 'keyup', { code: 'KeyF' })
+  input.setEnabled(false)
+  input.setEnabled(true)
+  fire(windowEvents, 'keydown', { code: 'KeyF' })
+  assert.equal(input.sample().special, true)
+  fire(windowEvents, 'keydown', { code: 'KeyF', repeat: true })
+  assert.equal(input.sample().special, false)
+})
+
 test('held gamepad fire requires neutral or release after a modal', (context) => {
   const buttons = Array.from({ length: 8 }, () => ({ pressed: false }))
   const pad = { buttons, axes: [0, 0, 0, 0], connected: true, index: 0 }

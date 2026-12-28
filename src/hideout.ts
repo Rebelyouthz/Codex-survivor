@@ -36,7 +36,7 @@ import {
   tuneGate,
 } from './workshop.ts'
 import { runSpeed } from './handling.ts'
-import { needsGuide, steps } from './coach.ts'
+import { looseWrap, needsGuide, steps } from './coach.ts'
 import { buildAdvice } from './field.ts'
 import {
   firmware,
@@ -539,14 +539,12 @@ export class HideoutPanel {
       this.select('arsenal')
       return
     }
-    const lesson =
-      station === 'stash' &&
-      this.progression.buildInfo('forge').completed &&
-      !this.progression.state.workshop.calibrated &&
-      this.progression.state.inventory.items.some((i) => i.kind === 'wrap')
+    const lesson = station === 'stash' && looseWrap(this.progression.state)
     if (lesson) {
       this.activeTab = 'mods'
       this.socket = 'wrap'
+      this.selectedItem = lesson.id
+      this.revealSelected = true
       this.modTarget = this.progression.state.inventory.items.find((i) => i.kind === 'katana')?.id ?? ''
     }
     this.select(
@@ -1480,7 +1478,7 @@ export class HideoutPanel {
       const game = this.progression
       const next = currentPair.find((id) => !game.buildInfo(id).completed || !lesson(game.state, id))
       const task =
-        next === 'forge' && !game.state.workshop.calibrated && game.state.inventory.items.some((i) => i.kind === 'wrap')
+        next === 'forge' && (game.gripRepair || looseWrap(game.state))
           ? game.gripRepair ? 'Forge → Fit Grip Wrap · Free repair' : 'Gear → Mods → Katana → Wrap → Fit'
           : next
             ? game.buildInfo(next).completed
@@ -1916,11 +1914,11 @@ export class HideoutPanel {
       )
       bench.append(step.view)
     } else if (!w.calibrated) {
-      const wrap = this.progression.state.inventory.items.some((i) => i.kind === 'wrap')
+      const wrap = looseWrap(this.progression.state)
       const step = row(
         wrap ? '02 · Return to Gear & Inventory' : '01 · Craft a Grip Wrap',
         wrap
-          ? 'Open Mods. Select Katana, tap the Wrap socket, then the grip below. Compare with Original and tap Fit.'
+          ? 'Open Mods. Your Grip Wrap is ready to preview on the katana. Compare with Original and tap Fit.'
           : 'Craft under Parts · 1 precision part, 1 wood and 2 scrap. Fitting costs 1 coupling.',
         'wrap',
         'ready',
@@ -2918,7 +2916,7 @@ export class HideoutPanel {
         hint(
           !pool.length
             ? 'No items here yet. Tap the slot again for all items.'
-            : workshop.crafted.includes('wrap') && !workshop.calibrated
+            : looseWrap(game.state)
               ? 'Open Mods → Katana → Wrap. Preview the grip and tap Fit.'
               : 'Tap a slot to filter. Drag an item onto its slot or tap to compare.',
         )

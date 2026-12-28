@@ -1603,9 +1603,16 @@ function planLabel(goal: ReturnType<typeof campGoal>) {
 
 function campContacts() {
   const people = campPeople(progression.state)
-  return '<div class="camp-contacts" aria-label="Find people">' + people.map(person =>
-    '<button data-person="' + person.name + '" aria-label="Find ' + person.name + ' · ' + person.place + '">' +
-      '<strong>' + person.name + '</strong><small>' + person.place + '</small></button>').join('') + '</div>'
+  return '<div class="camp-contacts" aria-label="Find people">' + people.map(person => {
+    const active = surveyBook.visiting && surveyBook.focus?.anchor === person.spot
+    const portrait = person.name === 'Wanderer'
+      ? '<span class="contact-seal">' + stationLogo('shop') + '</span>'
+      : '<span class="talker ' + person.name.toLowerCase() + '"></span>'
+    return `<button data-person="${person.name}" aria-pressed="${active}"
+      aria-label="${active ? 'End visit with' : 'Find'} ${person.name} · ${person.place}">
+      <span class="scene-name" aria-hidden="true">${portrait}</span>
+      <span><strong>${person.name}</strong><small>${active ? 'End visit' : person.place}</small></span></button>`
+  }).join('') + '</div>'
 }
 
 function campDirectory() {
@@ -1621,7 +1628,7 @@ function campDirectory() {
       (abroad ? 'deploy' : 'lead') +
       '">' +
       (abroad ? 'Deploy' : 'Show me') +
-      '</button></section>' + campContacts() + readinessPanel() + '<ol class="houses">' +
+      '</button></section>' + campContacts() + '<div class="camp-list">' + readinessPanel() + '<ol class="houses">'  +
       directory(progression)
         .map(
           (house) =>
@@ -1640,9 +1647,10 @@ function campDirectory() {
             '</button></li>',
         )
         .join('') +
-      '</ol><div class="modal-actions"><button class="secondary" data-action="weave-route">' +
-      (progression.buildInfo('home').completed ? 'Skill Tree · Find the study' : 'Skill tree · Build Cabin') +
-      '</button><button class="secondary" data-action="memories">Memory Archive</button><button class="secondary" data-action="close">Back</button></div>',
+      '</ol></div><div class="modal-actions"><button class="secondary" data-action="weave-route" aria-label="' +
+      (progression.buildInfo('home').completed ? 'Skill Tree · Find the study' : 'Skill Tree · Build Cabin') +
+      '">Skill Tree</button><button class="secondary" data-action="memories" aria-label="Memory Archive">Archive</button>' +
+      '<button class="secondary" data-action="close">Back</button></div>',
     true,
   )
 }
@@ -3564,9 +3572,9 @@ function showJournal(page: JournalPage = 'Map') {
         surveyBook,
         () => surveyBook.read(active, field, progression, echo, rescue),
         goalPoint,
-        resumed => {
+        keepCampJob => {
           trackEcho = trackRescue = false
-          if (active.perimeter && !resumed) {
+          if (active.perimeter && !keepCampJob) {
             trackedSupply = undefined
             trackingTree = false
             trackedBuilding = undefined
@@ -4232,7 +4240,8 @@ document.addEventListener('click', async (event) => {
   }
   if (target.dataset.person && modalKind === 'directory' && sim?.perimeter) {
     closeModal()
-    findResident(target.dataset.person)
+    if (surveyBook.visiting && target.getAttribute('aria-pressed') === 'true') endVisit()
+    else findResident(target.dataset.person)
     return
   }
   if (target.dataset.house) {
