@@ -1,5 +1,6 @@
 import type { Building } from './progression.ts'
-import { BRIDGES, MILL, brookApproach, keepOnBank } from './campBrook.ts'
+import { BRIDGES, MILL, BROOK, deckLength, keepOnBank } from './campBrook.ts'
+import { CampRoutes } from './campRouting.ts'
 export { BRIDGES, MILL } from './campBrook.ts'
 
 /** Village coordinates, with independently turned doors. Keep plot IDs stable in saves. */
@@ -78,50 +79,103 @@ export const CAMP_PATHS: readonly (readonly Stop[])[] = [
   [tree, [0.57, -5.89], doorstep('forge'), [-2.47, -6.31], [-3.83, -5.91], [-5.2, -4.92], fork],
 ]
 
-// Use the very same bends as the paving and the paper map. Bake the first turn
-// between every pair of stops once so the HUD can steer without a per-frame search.
 type Point = { x: number; y: number }
-const stops: Point[] = []
-const routes = CAMP_PATHS.map(path => path.map(([x, y]) => {
-  const match = stops.findIndex(p => p.x === x && p.y === y)
-  return match >= 0 ? match : stops.push({ x, y }) - 1
-}))
-const turns = stops.map(() => new Int16Array(stops.length).fill(-1))
-function survey() {
-  const distance = stops.map((_, i) => new Float64Array(stops.length).fill(Infinity).fill(0, i, i + 1))
-  for (const route of routes) for (let i = 1; i < route.length; i++) {
-    const a = route[i - 1], b = route[i]
-    distance[a][b] = distance[b][a] = Math.hypot(stops[a].x - stops[b].x, stops[a].y - stops[b].y)
-    turns[a][b] = b
-    turns[b][a] = a
-  }
-  for (let k = 0; k < stops.length; k++)
-    for (let a = 0; a < stops.length; a++)
-      for (let b = 0; b < stops.length; b++) {
-        const via = distance[a][k] + distance[k][b]
-        if (via < distance[a][b]) {
-          distance[a][b] = via
-          turns[a][b] = turns[a][k]
-        }
-      }
-}
-survey()
+const hearthBit = 1 << Object.keys(PLOTS).length
+const reliquaryBit = hearthBit << 1
+const complete = (reliquaryBit << 1) - 1
+let survey: CampRoutes | undefined
+let surveyMask = -1
 
-export function campApproach(from: Point, goal: Point): Point {
-  let nearest = 2.35 ** 2, start = -1, end = -1
-  for (let i = 0; i < stops.length; i++) {
-    const p = stops[i]
-    if (p.x === goal.x && p.y === goal.y) end = i
-    const d = (p.x - from.x) ** 2 + (p.y - from.y) ** 2
-    if (d < nearest) {
-      nearest = d
-      start = i
+export function campRoutes(mask = complete) {
+  if (survey && surveyMask === mask) return survey
+  const active = foundations.filter(p => p.bit & mask)
+  const stage = (b: Building) => b === 'hearth' ? (mask & hearthBit ? 2 : 0) : (mask >> sites.indexOf(b)) & 1
+  const relic = !!(mask & reliquaryBit)
+  const corners: Point[] = []
+  const probe = { x: 0, y: 0 }
+  function corner(x: number, y: number) {
+    probe.x = x
+    probe.y = y
+    keepOut(probe, stage, relic)
+    if (Math.abs(probe.x - x) + Math.abs(probe.y - y) < 1e-6) corners.push({ x, y })
+  }
+  for (const p of active)
+    for (const x of [-1, 1]) for (const z of [-1, 1])
+      corner(...plotPoint(p, x * (p.width / 2 + 0.62), z * (p.depth / 2 + 0.62)))
+  function rim(x: number, y: number, radius: number) {
+    for (let i = 0; i < 10; i++) {
+      const t = Math.PI * i / 5
+      corner(x + Math.cos(t) * radius, y + Math.sin(t) * radius)
     }
   }
-  // Resource finds in the woods are off the surveyed paths.
-  if (start < 0 || end < 0) return brookApproach(from, goal)
-  const next = turns[start][end]
-  return next < 0 || next === end ? goal : stops[next]
+  if (mask & hearthBit) rim(0, 0, 1.59)
+  if (relic) rim(RELIQUARY.x, RELIQUARY.z, 1.29)
+  if (stage('home')) {
+    for (const dx of [-1.4, 1.4]) for (const dz of [-1.4, 1.4]) corner(studyX + dx, studyZ + dz)
+  } else rim(SKILL_TREE.x, SKILL_TREE.z, 0.99)
+  // Guaranteed clear landings on both sides of the rails, the falls and the mill.
+  for (const path of CAMP_PATHS) for (const [x, y] of path)
+    if (y <= -1.6 && y >= -6.4 && !corners.some(v => v.x === x && v.y === y)) corner(x, y)
+  for (const side of [-1, 1]) {
+    const z = MILL.z + side * (deckLength(BRIDGES[0]) / 2 + 0.37)
+    for (const dx of [-0.48, 0, 0.48]) corner(BRIDGES[0] + dx, z)
+    for (const x of [BROOK.west - 0.5, BROOK.east + 0.5, 0.23, 3.8, 5.32]) corner(x, z)
+  }
+  const mill = !!stage('stash'), study = !!stage('home')
+  function clear(a: Point, b: Point) {
+    const dx = b.x - a.x, dy = b.y - a.y
+    const minX = Math.min(a.x, b.x), maxX = Math.max(a.x, b.x)
+    const minY = Math.min(a.y, b.y), maxY = Math.max(a.y, b.y)
+    // Separating axes of the segment and each occupied plot in its own frame.
+    for (const p of active) {
+      if (minX > p.x + 4 || maxX < p.x - 4 || minY > p.z + 4 || maxY < p.z - 4) continue
+      const x = (a.x - p.x) * p.c + (a.y - p.z) * p.s
+      const y = (a.y - p.z) * p.c - (a.x - p.x) * p.s
+      if (crossesBox(x, y, dx * p.c + dy * p.s, dy * p.c - dx * p.s, p.width / 2 + 0.3, p.depth / 2 + 0.3))
+        return false
+    }
+    const lengthSq = dx * dx + dy * dy
+    if ((mask & hearthBit) && crossesDisc(a.x, a.y, dx, dy, lengthSq, 1.25)) return false
+    if (relic && crossesDisc(a.x - RELIQUARY.x, a.y - RELIQUARY.z, dx, dy, lengthSq, 0.95)) return false
+    if (study ? crossesBox(a.x - studyX, a.y - studyZ, dx, dy, studyHalf, studyHalf) :
+      crossesDisc(a.x - SKILL_TREE.x, a.y - SKILL_TREE.z, dx, dy, lengthSq, 0.7)) return false
+    if (mill) {
+      const half = (MILL.z - PLOTS.stash.z - PLOTS.stash.depth / 2) / 2
+      if (crossesBox(a.x - MILL.x, a.y - MILL.z + half, dx, dy, 0.72, half)) return false
+    }
+    if (minX > BROOK.east + 0.2 || maxX < BROOK.west - 0.2 ||
+        minY > MILL.z + 1.5 || maxY < MILL.z - 2.5) return true
+    // Reuse the curved water collision, including the bridge rail caps.
+    const n = Math.ceil(Math.sqrt(lengthSq) / 0.1)
+    for (let i = 1; i < n; i++) {
+      const y = a.y + dy * i / n
+      if (Math.abs(y - MILL.z) > 2.5) continue
+      const x = a.x + dx * i / n
+      probe.x = x
+      probe.y = y
+      keepOnBank(probe)
+      if (Math.abs(probe.x - x) + Math.abs(probe.y - y) > 1e-6) return false
+    }
+    return true
+  }
+  surveyMask = mask
+  return survey = new CampRoutes(corners, clear)
+}
+
+function crossesBox(x: number, y: number, dx: number, dy: number, w: number, h: number) {
+  return Math.abs(x * 2 + dx) < w * 2 + Math.abs(dx) - 1e-7 &&
+    Math.abs(y * 2 + dy) < h * 2 + Math.abs(dy) - 1e-7 &&
+    Math.abs(x * dy - y * dx) < w * Math.abs(dy) + h * Math.abs(dx) - 1e-8
+}
+function crossesDisc(x: number, y: number, dx: number, dy: number, lengthSq: number, radius: number) {
+  const t = Math.min(1, Math.max(0, -(x * dx + y * dy) / (lengthSq || 1)))
+  return (x + dx * t) ** 2 + (y + dy * t) ** 2 < radius * radius - 1e-7
+}
+export function navigationMask(buildings: Record<string, number>, reliquary: boolean) {
+  return clearedPlots(buildings) | (reliquary ? reliquaryBit : 0)
+}
+export function campApproach(from: Point, goal: Point) {
+  return campRoutes().path(from, goal)[0]
 }
 
 function pushFrom(p: { x: number; y: number }, center: { x: number; z: number }, radius: number) {

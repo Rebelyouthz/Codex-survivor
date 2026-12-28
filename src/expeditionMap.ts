@@ -1,7 +1,8 @@
 import { BROOK, BRIDGES, MILL, bankZ, deckWidth, deckLength } from './campBrook.ts'
 import type { SurveyCover } from './world.ts'
 import { artifactGate } from './coffer.ts'
-import { campApproach, CAMP_PATHS, PLOTS, SKILL_SPOT, RELIQUARY_SPOT } from './campLayout.ts'
+import type { CampBearing } from './campBearing.ts'
+import { CAMP_PATHS, PLOTS, SKILL_SPOT, RELIQUARY_SPOT } from './campLayout.ts'
 import { recipeRoute } from './recipeRoute.ts'
 import type { ItemKind } from './progression.ts'
 import { gate, seals } from './paths.ts'
@@ -169,7 +170,7 @@ export class SurveyBook {
           label: known === 1 ? 'Detour · Solve inscription' : known === 2 ? 'Detour · Open vault' : 'Detour · Revisit vault' })
       }
     }
-    const recipe = this.recipe ? recipeRoute(this.recipe, profile.state, sim, field) : undefined
+    const recipe = this.recipe ? recipeRoute(this.recipe, profile.state, sim, field, this.focus?.anchor) : undefined
     if (!recipe) this.recipe = undefined
     const node = recipe?.node
     if (node && isResource(node))
@@ -222,6 +223,7 @@ export function drawSurvey(
   zoom = false,
   cover: readonly SurveyCover[] = [],
   onPin?: (pin: Pin, x: number, y: number) => void,
+  route?: readonly Point[],
 ) {
   const ctx = canvas.getContext('2d')
   if (!ctx) return
@@ -320,16 +322,8 @@ export function drawSurvey(
   if (target) {
     ctx.beginPath()
     ctx.moveTo(x(p), y(p))
-    if (sim.inCamp) {
-      let step: Point = p
-      for (let i = 0; i < 32; i++) {
-        const next = campApproach(step, target)
-        if (next === target || next === step) break
-        ctx.lineTo(x(next), y(next))
-        step = next
-      }
-    }
-    ctx.lineTo(x(target), y(target))
+    if (route) for (const step of route) ctx.lineTo(x(step), y(step))
+    else ctx.lineTo(x(target), y(target))
     ctx.setLineDash([3 * u, 3 * u])
     ctx.strokeStyle = '#ffdfa9'
     ctx.lineWidth = 1.3 * u
@@ -412,6 +406,7 @@ export function mapView(
   goal: Point | undefined,
   onTrack: () => void,
   cover: readonly SurveyCover[] = [],
+  guide?: CampBearing,
 ) {
   const node = document.createElement('section')
   node.className = 'sector-map'
@@ -429,6 +424,8 @@ export function mapView(
   function paint(focus = '') {
     const { pins, recipe, pin, urgent, layers: available } = read()
     const target = book.focus ?? goal
+    const anchor = book.focus?.anchor ?? goal
+    const route = guide && anchor ? guide.route(sim.player, anchor) : undefined
     const chart = create('div', 'survey-plot'),
       bearings = create('div', 'bearings')
     const canvas = create('canvas', '')
@@ -512,7 +509,8 @@ export function mapView(
         create(
           'p',
           'map-tracking',
-          (book.focus?.label ?? 'Current objective') + ' · ' + d(target) + ' m ' + bearing(target),
+          (book.focus?.label ?? 'Current objective') + ' · ' +
+            (guide && anchor ? guide.range(sim.player, anchor) : d(target)) + ' m ' + bearing(route?.[0] ?? target),
         ),
       )
     if (pin || recipe) {
@@ -546,7 +544,7 @@ export function mapView(
     })
     node.replaceChildren(chart, bearings)
     const marks: { pin: Pin; x: number; y: number }[] = []
-    drawSurvey(canvas, sim, pins, target, book.zoom, cover, (pin, x, y) => marks.push({ pin, x, y }))
+    drawSurvey(canvas, sim, pins, target, book.zoom, cover, (pin, x, y) => marks.push({ pin, x, y }), route)
     if (choices.size)
       canvas.onclick = (event) => {
         // object-fit:contain leaves gutters in landscape. Use the actual square, at either zoom.

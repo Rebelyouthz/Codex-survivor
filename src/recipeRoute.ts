@@ -29,7 +29,7 @@ export function recipeBill(id: ItemKind, state: ProgressionState, sim?: CombatSi
 }
 
 /** Only positions live on this floor may be followed. Carried goods count once, after pickup. */
-export function recipeRoute(id: ItemKind, state: ProgressionState, sim: CombatSim, field: FieldWork) {
+export function recipeRoute(id: ItemKind, state: ProgressionState, sim: CombatSim, field: FieldWork, pin?: { x: number; y: number }) {
   const bill = recipeBill(id, state, sim)
   if (!bill) return
   const { label, rows, ready, missing } = bill
@@ -41,7 +41,11 @@ export function recipeRoute(id: ItemKind, state: ProgressionState, sim: CombatSi
         node = n
         break
       }
-      if (!missing.has(n.kind) || n.cooldown > 0 || n.fallAge !== undefined) continue
+      if (!missing.has(n.kind) || n.cooldown > 0 || (!sim.perimeter && n.fallAge !== undefined)) continue
+      if (sim.perimeter && n === pin) {
+        node = n
+        break
+      }
       const d = (n.x - sim.player.x) ** 2 + (n.y - sim.player.y) ** 2
       if (d < nearest && n.x ** 2 + n.y ** 2 <= sim.arenaRadius ** 2) {
         nearest = d

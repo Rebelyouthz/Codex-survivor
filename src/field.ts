@@ -468,14 +468,14 @@ export function campGoal(stock: Progression, field: FieldWork, p: Point, tracked
           state.inventory.items.some((item) => item.kind === 'wrap') &&
           state.inventory.items.some((item) => item.kind === 'katana')
         ) {
-          if (!state.workshop.couplings) return { chapter, title: 'Open a sealed cache in the field for a coupling' }
+          if (!state.workshop.couplings) return { chapter: 'NEXT EXPEDITION', title: 'Open a sealed cache in the field for a coupling' }
           return {
             chapter: 'FIRST FIT · GEAR & INVENTORY',
             title: 'Mods · Katana → Wrap → Fit',
             node: field.nodes.find((n) => n.kind === 'stash'),
           }
         }
-        if (!state.workshop.parts) return { chapter, title: 'Return from an expedition for parts' }
+        if (!state.workshop.parts) return { chapter: 'NEXT EXPEDITION', title: 'Return from an expedition for parts' }
         const missing = supplies(ITEMS.wrap.cost, chapter)
         if (missing) return missing
       }
@@ -492,15 +492,10 @@ export function campGoal(stock: Progression, field: FieldWork, p: Point, tracked
   }
   if (!state.memories.includes('trader'))
     return { chapter: 'SIDE QUEST · WEST', title: 'Find Inez the wanderer', trader: true }
-  if (!stock.state.memories.includes('mined-gold'))
-    return {
-      chapter: 'SIDE QUEST · GOLD',
-      title: 'Search the northeastern quarry',
-      node: field.nodes.find((n) => n.kind === 'goldOre'),
-    }
-  return {
-    chapter: 'THE HIDEOUT',
-    title: 'Choose an expedition or search for more loot',
-    node: field.nodes.find((n) => n.kind === 'questboard'),
+  if (!state.memories.includes('mined-gold')) {
+    const vein = field.nodes.find(n => n.kind === 'goldOre' && !n.cooldown)
+    if (vein) return { chapter: 'SIDE QUEST · GOLD', title: 'Search the northeastern quarry', node: vein }
   }
+  // The Mission House decodes cards. The bronze dial actually starts a trip.
+  return { chapter: 'NEXT EXPEDITION', title: 'Choose an expedition' }
 }

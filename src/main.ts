@@ -996,6 +996,7 @@ function updateMission() {
 
 function refreshBuildings(): void {
   const state = progression.state
+  campBearing.layout(state.buildings, state.hero.level >= artifactGate)
   world.setBuildings(state.buildings, progression.hasFinding('nadir'), state.workshop.stations, campSigns(progression), state.epilogue, state.unsentLetters.length)
 }
 
@@ -1420,7 +1421,7 @@ hideout.survey = () => {
   )
 }
 hideout.describe = (text) => (text ? narrator.once(text, 'Narrator', false) : audio.stopVoice())
-hideout.next = () => campGoal(progression, field, sim?.player ?? { x: 0, y: 0 }, trackedBuilding)
+hideout.next = () => campGoal(progression, field, sim?.player ?? { x: 0, y: 0 }, trackedBuilding, campErrand?.node)
 hideout.trackBuilding = (site) => {
   resumeCamp()
   showTheWay(site)
@@ -1566,7 +1567,7 @@ function showReturnRelay() {
 
 function campDirectory() {
   if (!sim?.inCamp) return
-  const goal = campGoal(progression, field, sim.player)
+  const goal = campGoal(progression, field, sim.player, undefined, campErrand?.node)
   const abroad = goal.chapter === 'NEXT EXPEDITION'
   showModal(
     'directory',
@@ -2172,6 +2173,7 @@ function startRun(endless = false, short = false, perimeter = false, trail = fal
   trackedSupply = undefined
   trackingTree = false
   trackedBuilding = undefined
+  campErrand = undefined
   if (perimeter) localCamp = new FieldWork(true, 0, profile.depleted)
   field = perimeter ? localCamp : new FieldWork(false, route ? 1 : 0)
   if (trail) field.nodes.length = 0
@@ -2886,8 +2888,9 @@ function updateHud(): void {
   }
   if (surveyBook.focus) {
     const pin = surveyBook.focus
-    const hint = direction(player, pin)
+    const hint = sim.perimeter ? campHint(player, pin.anchor) : direction(player, pin)
     if (sim.perimeter) {
+      element('quest-panel').removeAttribute('data-project')
       changeText('objective-kind', surveyBook.recipe ? 'FORGE · TRACKED' : 'MAP · TRACKED')
       changeText('objective', pin.label)
       changeText('objective-guide', hint)
@@ -3521,6 +3524,7 @@ function showJournal(page: JournalPage = 'Map') {
           audio.fieldCue('field-pin')
         },
         world.surveyCover(active.arenaRadius),
+        active.perimeter ? campBearing : undefined,
       ),
     )
     const objective = document.createElement('p')
@@ -4806,7 +4810,7 @@ function updateRescue(active: CombatSim, p: Location, dt: number) {
 // The study and the Cabin share a single unlock. Sera uses the actual camp
 // itinerary so her advice never sends Liv after an exhausted deposit.
 function talkToSera(p: Location) {
-  const errand = campGoal(progression, field, p)
+  const errand = campGoal(progression, field, p, undefined, campErrand?.node)
   const points = progression.state.hero.skillPoints
   const mark = errand.node || errand.trader || errand.chapter === 'NEXT EXPEDITION'
   const note = points
@@ -5159,13 +5163,16 @@ function guideHome(p: Location) {
   const tracking = trackingTree || trackedBuilding || trackedSupply || surveyBook.tracking
   hide(toggle, !tracking && !sim?.inCamp)
   changeText('compass-toggle', tracking ? 'Stop tracking' : guided ? 'Hide arrow' : 'Show arrow')
-  if (surveyBook.focus) return
+  if (surveyBook.focus) {
+    element('leave-camp').classList.remove('quest-deploy')
+    return
+  }
   if (trackingTree) {
     goalPoint = SKILL_SPOT
     element('leave-camp').classList.remove('quest-deploy')
     changeText('objective-kind', 'MEMORY WEAVE')
     changeText('objective', 'Skill Tree · Study across the bridge')
-    changeText('objective-guide', atWeave(p) ? pressHint() + ' · Skills' : direction(p, SKILL_SPOT))
+    changeText('objective-guide', atWeave(p) ? pressHint() + ' · Skills' : campHint(p, SKILL_SPOT))
     return
   }
   if (!guided) {
@@ -5182,17 +5189,16 @@ function guideHome(p: Location) {
   const goal: ReturnType<typeof campGoal> =
     trackedSupply && isResource(trackedSupply)
       ? { chapter: 'SUPPLY RUN · TRACKED', title: 'Gather ' + deposits[trackedSupply.kind].name, node: trackedSupply }
-      : (campErrand = campGoal(progression, field, p, trackedBuilding, previous?.node))
+      : campGoal(progression, field, p, trackedBuilding, previous?.node)
+  campErrand = goal
   element('leave-camp').classList.toggle('quest-deploy', goal.chapter === 'NEXT EXPEDITION')
   goalPoint = goal.chapter === 'NEXT EXPEDITION' ? DEPARTURE : goal.trader ? TRADE_POST : goal.node
-  const near = goalPoint === DEPARTURE ? atDeparture(p) :
-    goalPoint && Math.hypot(goalPoint.x - p.x, goalPoint.y - p.y) < (goal.trader ? 2.4 : 2.05)
+  const near = goalPoint && atCampGoal(p, goalPoint)
   panel.toggleAttribute('data-project', !!goal.project && !!goal.node)
   if (goal.project && goal.node) {
     showProject(goal.project, goal.node, p, !!near)
     return
   }
-  const routeHint = sim?.inCamp ? 'Follow the arrow' : goal.node && !isResource(goal.node) ? 'Back to camp' : 'In the woods'
   // On phones the chapter is hidden. Keep the chosen house in the visible action.
   changeText('objective-kind', trackedBuilding ? 'TRACKED BUILD' : goal.chapter)
   changeText('objective', trackedBuilding ? BUILDINGS[trackedBuilding].label + ' · ' + goal.title : goal.title)
@@ -5203,24 +5209,42 @@ function guideHome(p: Location) {
       : near
         ? holdHint() + (goal.claim ? ' · Quests' : ' at the goal')
         : goalPoint
-          ? direction(p, goalPoint) + ' · ' + routeHint
+          ? campHint(p, goalPoint)
           : '',
   )
+}
+// The position of a survey pin is copied every map refresh. Its anchor
+// survives the refresh and is the same object as the interaction target.
+function atCampGoal(p: Location, target: Location) {
+  if (target === DEPARTURE) return atDeparture(p)
+  if (target === SKILL_SPOT) return atWeave(p)
+  const d = Math.hypot(target.x - p.x, target.y - p.y)
+  if (target === TRADE_POST) return d < 2.4
+  if (target === RELIQUARY_SPOT) return d < 1.35
+  if ('kind' in target) return d < 2.05 && field.nearest(p) === target &&
+    !atWeave(p) && !(atSera(p) && progression.buildInfo('home').completed)
+  return d < 1.6
+}
+function campHint(p: Location, target: Location) {
+  if (atCampGoal(p, target)) return pressHint() + ' · Here'
+  const first = campBearing.route(p, target)[0]
+  const next = compassNames[Math.round((Math.atan2(first.x - p.x, p.y - first.y) * 4) / Math.PI + 8) % 8]
+  return next + ' · ' + Math.max(1, campBearing.range(p, target)) + ' m'
 }
 function pointToGoal(p: Location, seconds: number) {
   placeLid()
   const marker = element('guide-arrow')
-  const t = (screen === 'run' || screen === 'camp' ? surveyBook.focus : undefined) ?? goalPoint
+  const inVillage = screen === 'camp' && sim?.perimeter
+  const t = (inVillage ? surveyBook.focus?.anchor : screen === 'run' ? surveyBook.focus : undefined) ?? goalPoint
   const distance = t ? Math.hypot(t.x - p.x, t.y - p.y) : 0
-  const reach = t === DEPARTURE ? DEPARTURE.reach : t === SKILL_SPOT ? SKILL_SPOT.reach :
-    t === TRADE_POST ? 2.4 : sim?.perimeter && t === campErrand?.node ? 2.05 : 1.65
+  const reached = t && inVillage ? atCampGoal(p, t) : distance < 1.65
   const hidden =
-    !t || !!sim?.guardian?.cinematic || (t === sim?.guardian?.foe && distance < 10) || distance < reach || !!modalKind || claiming || panelOpen
+    !t || !!sim?.guardian?.cinematic || (t === sim?.guardian?.foe && distance < 10) || reached || !!modalKind || claiming || panelOpen
   if (marker.hidden !== hidden) marker.hidden = hidden
-  if (!sim?.inCamp || !t) campBearing.clear()
+  if (!inVillage || !t) campBearing.clear()
   if (hidden || !t) return
   const next = sim?.inEnclosures ? tepeApproach(p, t) : t
-  const angle = sim?.inCamp ? campBearing.steer(p, t, seconds, calmMotion.matches)
+  const angle = inVillage ? campBearing.steer(p, t, seconds, calmMotion.matches)
     : Math.atan2(next.x - p.x, (p.y - next.y) * 0.87)
   projected.set(p.x, 0.82, p.y).project(camera)
   const radius = Math.min(84, canvasHeight * 0.128, canvasWidth * 0.2)
